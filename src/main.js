@@ -6,7 +6,7 @@ import { setSurfaceQuality } from './building-surface.js';
 import { bindLookSky, lookUniforms, setLookQuality, softSun, toneBlit } from './look.js';
 import { createPicture } from './picture.js';
 import { createWeather } from './weather.js';
-import { growLook } from './look-grain.js';
+import { growLook, growRelief } from './look-grain.js';
 import { bindGlassSky, loadRooms } from './building-glass.js';
 import { setMaxTextureSize } from './atlas.js';
 import { warmUp } from './warm-up.js';
@@ -216,9 +216,12 @@ const props = loadProps();
 props.catch(() => {}); // reported where it is awaited
 const later = readBaked('later'); // asked for at once: nobody walks before all of it is there, and it takes a worker a second to unpack
 const first = startFirst(ctx, { buildings: loadBuildings, collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
+let relief = null; // (the skin of the street close up, 22 MB: only for who sees it)
+function needRelief() { if (!relief && quality.name !== 'low' && quality.name !== 'medium') lookUniforms.lookRelief.value = relief = growRelief(renderer); }
 { // the surfaces of the street, made by the graphics card: no files
   const grown = growLook(renderer);
   for (const k of ['lookGrain', 'lookMarks']) lookUniforms[k].value = grown[k];
+  needRelief();
 }
 const cooledDown = warmUp(renderer, camera, scene, target);
 picture.ask(); ao.ask();
@@ -347,6 +350,7 @@ function applyQuality() {
   const q = quality.preset;
   setSurfaceQuality(quality.name);
   setLookQuality(quality.name);
+  needRelief();
   systems.forest?.setQuality(quality.name);
   systems.drift?.setQuality(quality.name);
   systems.traffic?.setShare?.(q.traffic); // (nobody vanishes or appears in view: the simulations see to it)

@@ -16,7 +16,8 @@
 //            surfaces, the buffer strip, brick crossing surfaces
 //   line     lane lines, edge lines, stop lines, crossing bars, bike lane lines, kerb lines,
 //            seal ring, tree pits, brick course lines
-//   symbol   bike symbols
+//   symbol   bike symbols, arrows, words: each a rectangle with a piece of one small sheet (src/road-glyphs.js)
+// How paint looks (edges, wear, what shows under it): src/street-paint.js.
 //
 // What is drawn, and where it comes from (refs/survey/b5/CHANGE-PLAN.md (b), chunk 1, chunk 3,
 // refs/survey/street-life-and-night.md, refs/survey/sidewalks.json):
@@ -43,14 +44,15 @@
 
 import * as THREE from 'three';
 import { baked } from './baked.js';
-import { FlatBuilder, chunkFlat, lowOpenings, PALETTE, GROUND_OPTIONS } from './ground.js';
+import { FlatBuilder, chunkFlat, lowOpenings, roadUnder, PALETTE, GROUND_OPTIONS } from './ground.js';
 import { sinkFlat } from './land.js';
 import { KIND, groundMaterial } from './street-surface.js';
+import { UNDER, UNDER_COLORS, boxMark, signMark, signSheet } from './street-paint.js';
 import { ChunkedBatch } from './chunks.js';
 import { ROAD_Y, KERB_WIDTH, isLowered } from './surface.js';
 import { PAINT_LINES, STOP_DEPTH } from './road-paint.js';
 import { GLYPHS, MARK_COLORS } from './road-marks.js';
-import { glyph } from './road-glyphs.js';
+import { glyphSheet } from './road-glyphs.js';
 import { arenaPlaza } from './arena-plaza.js';
 import { stuviGrounds } from './stuvi-grounds.js';
 import { comPlaza } from './com-plaza.js';
@@ -68,15 +70,15 @@ export const MARKINGS_LOD = { paving: 600, line: 300, symbol: 150 };
 export const MARKING_COLORS = {
   white: 0xe8e8e4,          // sidewalks.json crosswalk stripe
   yellow: 0xe8b434,
-  green: 0x5c9a48,          // fresh green on the bike lanes (markings_covers.md 1c)
-  seaGreen: 0x3f7d6c,       // the older bluish one
-  blue: 0x2b62b8,           // accessible bays
+  green: UNDER_COLORS.green,          // fresh green on the bike lanes (markings_covers.md 1c)
+  seaGreen: UNDER_COLORS.seaGreen,       // the older bluish one
+  blue: UNDER_COLORS.blue,           // accessible bays
   ghost: 0x929398,          // what is left of old paint
   blackout: 0x717277,       // old paint covered up
   kenmoreAsphalt: PALETTE.road,
   granite: 0xbcbdbb,        // pale grey granite kerb
-  trackAsphalt: 0x4a4c51,   // ESTIMATE: black asphalt between granite kerbs
-  trackBrick: 0x9b5b49,     // the red brick track at the student union block
+  trackAsphalt: UNDER_COLORS.track,   // ESTIMATE: black asphalt between granite kerbs
+  trackBrick: UNDER_COLORS.brick,     // the red brick track at the student union block
   buffer: 0x9a4a3c,         // the raised buffer strip west of the bridge: red herringbone pavers (surfaces.md 1c)
   charcoal: 0x3a3a3d,       // bike symbols on brick
   brickBand: 0x9c6454,      // sidewalk brick band
@@ -172,14 +174,17 @@ export async function createMarkings(ctx) {
   if (!net || !ground?.data || !ctx.surface) return { update() {}, stats: () => 'markings: off' };
   const layout = ctx.transit?.layout ?? null;
   const t0 = performance.now();
-  const { frozen, counts } = await baked('markings', () => { // everything to the end of `build`, once, at build time
+  const { frozen, counts, sheet } = await baked('markings', () => { // everything to the end of `build`, once, at build time
 
   // P, L, S: paving, lines, symbols on the sidewalk's level; Pr, Lr, Sr: on the road
-  const level = (y) => { const b = new FlatBuilder(); b.y = y; return b; };
+  const level = (y) => { const b = new FlatBuilder(true); b.y = y; return b; };
   const P = level(0), L = level(0), S = level(0), Pr = level(ROAD_Y), Lr = level(ROAD_Y), Sr = level(ROAD_Y);
   const surface = ctx.surface;
+  const streets = roadUnder(ground.data, surface, net); Pr.streets = Lr.streets = Sr.streets = streets;
   const col = {};
   for (const [k, v] of Object.entries(MARKING_COLORS)) col[k] = Object.assign(P.color(v), { kind: KIND[k] });
+  // (a colour with an `age`, 0 fresh to 1, is paint with an edge of its own: rect() and lines tell the shader where that is)
+  for (const k of ['white', 'stuviBay', 'kcbBay']) col[k].age = 0.35;
   const counts = { laneLines: 0, stopLines: 0, crossings: 0, brickCrossings: 0, bikeLanes: 0, tracks: 0, bikeSymbols: 0 };
 
   const chain = (x, z) => (layout ? layout.project(x, z).s : -1);
@@ -218,7 +223,7 @@ export async function createMarkings(ctx) {
   // ---- 2. lane lines and stop lines ----------------------------------------------------------
   // no two pieces of paint are the same age: from fresh to four years old, by place
   // (green: one tone for a whole lane, its pieces join)
-  const worn = (c, x, z, step = 0) => { if (step) { x = Math.round(x / step) * step; z = Math.round(z / step) * step; } const h = Math.sin(x * 0.731 + z * 1.377) * 9631.7, a = 0.26 * (h - Math.floor(h)), g = grey; return Object.assign([c[0] + (g[0] - c[0]) * a, c[1] + (g[1] - c[1]) * a, c[2] + (g[2] - c[2]) * a], { kind: c.kind }); };
+  const worn = (c, x, z, step = 0) => { if (step) { x = Math.round(x / step) * step; z = Math.round(z / step) * step; } const h = Math.sin(x * 0.731 + z * 1.377) * 9631.7, a = 0.26 * (h - Math.floor(h)), g = grey; return Object.assign([c[0] + (g[0] - c[0]) * a, c[1] + (g[1] - c[1]) * a, c[2] + (g[2] - c[2]) * a], { age: h - Math.floor(h), kind: c.kind }); };
   const grey = L.color(PALETTE.road);
   // (worked out in the bake: src/road-paint.js)
   // (what lies on a raised deck is drawn by src/streets/bridges.js, at its height)
@@ -228,7 +233,7 @@ export async function createMarkings(ctx) {
   for (const [k, whole] of low.lines) for (const pts of whole.some((v, i) => i % 2 === 0 && v > 770 && v < 1060) ? without(whole, onPavers) : [whole]) {
     const p = PAINT_LINES[k], c = col[p.color];
     const sides = p.double ? [-(p.double + p.w) / 2, (p.double + p.w) / 2] : [0], w = worn(c, pts[0], pts[1]);
-    for (const at of sides) if (p.dash) Lr.dashes(at ? offsetPolyline(pts, at) : pts, p.w / 2, Lr.y, w, p.dash[0], p.dash[1], 0.5); else line(Lr, pts, at, p.w, w);
+    for (const at of sides) if (p.dash) painted(Lr, w, () => Lr.dashes(at ? offsetPolyline(pts, at) : pts, p.w / 2, Lr.y, w, p.dash[0], p.dash[1], 0.5)); else line(Lr, pts, at, p.w, w);
     counts.laneLines++;
   }
   for (const [x, z, ux, uz, left, right] of low.stops) {
@@ -237,21 +242,37 @@ export async function createMarkings(ctx) {
   }
   // arrows, words, bicycles, green paint, stalls, old paint (src/road-marks.js)
   // (on the road, or on a raised track: at the level of the ground under their middle)
-  for (const [c, ...p] of low.fields) {
+  const greens = [], sheet = glyphSheet(GLYPHS), joined = (p, q) => p && q && p[0] === q[0] && p.length === 9 && q.length === 9 && Math.hypot(p[3] - q[1], p[4] - q[2]) < 0.02 && Math.hypot(p[5] - q[7], p[6] - q[8]) < 0.02;
+  // what lies under a sign: where the paint is gone, that shows
+  const under = (x, z) => {
+    let u = null; for (const [n, p] of greens) if (insideRing(p, x, z)) u = n;
+    return u ?? (surface.isRoad(x, z) ? UNDER.road : net.bikeways[net.nearestBikeway(x, z, {})?.bikeway]?.surface === 'brick' ? UNDER.brick : UNDER.track);
+  };
+  low.fields.forEach(([c, ...p], k) => {
     let mx = 0, mz = 0; for (let i = 0; i < p.length; i += 2) { mx += (2 * p[i]) / p.length; mz += (2 * p[i + 1]) / p.length; }
-    if (onPavers(mx, mz)) continue;
-    const road = surface.isRoad(mx, mz), B = MARK_COLORS[c] === 'white' ? (road ? Lr : L) : road ? Pr : P, w = worn(col[MARK_COLORS[c]], p[0], p[1], /reen/.test(MARK_COLORS[c]) ? 40 : 0), v = [];
-    for (let i = 0; i < p.length; i += 2) v.push(B.vert(p[i], B.y, p[i + 1], w));
+    if (onPavers(mx, mz)) return;
+    const name = MARK_COLORS[c], sheetOf = /green|blue/i.test(name), road = surface.isRoad(mx, mz), B = name === 'white' ? (road ? Lr : L) : road ? Pr : P, w = worn(col[name], p[0], p[1], /reen/.test(name) ? 40 : 0), v = [];
+    const old = name === 'ghost' ? 0.95 : name === 'blackout' ? 0.5 : w.age;
+    // a strip comes in pieces of 3 m: only where it really ends has it an edge
+    const L1 = Math.hypot(p[2] - p[0], p[3] - p[1]), half = Math.hypot(p[4] - p[2], p[5] - p[3]) / 2, back = joined(low.fields[k - 1], low.fields[k]), on = joined(low.fields[k], low.fields[k + 1]), far = back || on ? 100 : L1 / 2;
+    const a0 = back && on ? 0 : back ? far - L1 : -far, u = sheetOf || p.length !== 8 ? null : under(mx, mz);
+    B.street = B.streets?.(mx, mz) ?? null;
+    for (let i = 0; i < p.length; i += 2) { const j = i / 2; B.mark = u === null ? [0, 8 * Math.round(old * 15), 0, 0] : boxMark(j < 2 ? -half : half, half, a0 + (j === 1 || j === 2 ? L1 : 0), far, old, u); v.push(B.vert(p[i], B.y, p[i + 1], w)); }
+    B.street = B.mark = null;
     facing(B, v, p);
-  }
+    if (sheetOf) greens.push([UNDER[name], p]);
+  });
+  // a sign is one rectangle with a piece of the sheet (src/road-glyphs.js) on it
   for (const [k, x, z, ux, uz, c] of low.glyphs) {
     if (onPavers(x, z)) continue;
-    const w = worn(col[MARK_COLORS[c]], x, z), B = surface.isRoad(x, z) ? Sr : S;
-    for (const q of glyph(GLYPHS[k]).polys) {
-      const p = []; for (let i = 0; i < q.length; i += 2) p.push(x - uz * q[i] + ux * q[i + 1], z + ux * q[i] + uz * q[i + 1]);
-      const v = []; for (let i = 0; i < p.length; i += 2) v.push(B.vert(p[i], B.y, p[i + 1], w));
-      facing(B, v, p);
+    const w = worn(col[MARK_COLORS[c]], x, z), B = surface.isRoad(x, z) ? Sr : S, g = sheet.cells[GLYPHS[k]], r = -g.x0, f0 = g.y0, f1 = f0 + g.h * sheet.m * sheet.texel, p = [], v = [];
+    const fm = (f0 + f1) / 2, mx = x + ux * fm, mz = z + uz * fm, u = under(mx, mz); B.street = B.streets?.(mx, mz) ?? null;
+    for (const [a, b] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
+      const f = b ? f1 : f0, px = x - uz * r * a + ux * f, pz = z + ux * r * a + uz * f; p.push(px, pz);
+      B.mark = signMark(g.u + (g.flip ? 1 - a : 1 + a) / 2 * g.w, g.v + b * g.h, w.age, u); v.push(B.vert(px, B.y, pz, w));
     }
+    B.street = B.mark = null;
+    facing(B, v, p);
     counts.bikeSymbols += GLYPHS[k] === 'bike' ? 1 : 0;
   }
 
@@ -262,7 +283,7 @@ export async function createMarkings(ctx) {
   for (const c of net.crosswalks) {
     const ax = c.a[0], az = c.a[1], dx = c.b[0] - ax, dz = c.b[1] - az, len = Math.hypot(dx, dz), ux = dx / len, uz = dz / len, w = c.width;
     // rect's r0..r1 count to the left of a -> b; `left`/`right` hold where that side starts and ends
-    const rails = (at) => { for (const [side, sg] of [[c.left, 1], [c.right, -1]]) rect(Lr, ax, az, ux, uz, side[0], side[1], sg * at - RAIL_W / 2, sg * at + RAIL_W / 2, col.white); };
+    const rails = (at) => { for (const [side, sg] of [[c.left, 1], [c.right, -1]]) rect(Lr, ax, az, ux, uz, side[0], side[1], sg * at - RAIL_W / 2, sg * at + RAIL_W / 2, worn(col.white, ax, az)); };
     if (inKenmore((ax + c.b[0]) / 2, (az + c.b[1]) / 2)) {
       kenmoreCrossings.push({ ax, az, ux, uz, a0: c.bars[0], a1: c.bars[1], left: c.left, right: c.right, w });
     } else if (c.busy) {
@@ -377,18 +398,19 @@ export async function createMarkings(ctx) {
   for (const [B, kind, far] of [[S, 'mk-symbol', MARKINGS_LOD.symbol], [L, 'mk-line', MARKINGS_LOD.line], [P, 'mk-paving', MARKINGS_LOD.paving],
     [Sr, 'mk-symbol', MARKINGS_LOD.symbol], [Lr, 'mk-line', MARKINGS_LOD.line], [Pr, 'mk-paving', MARKINGS_LOD.paving]]) {
     if (!B.idx.length) continue;
-    const low = sinkFlat(B, new FlatBuilder(), B.y < 0 ? [] : open); // what lies lower than the avenue (src/land.js)
+    const low = sinkFlat(B, new FlatBuilder(true), B.y < 0 ? [] : open); // what lies lower than the avenue (src/land.js)
     sinkBanks(B, low);
     if (low.idx.length) for (const piece of chunkFlat(low, ground.bounds)) lowParts.push({ geometry: piece.geometry, cell: piece.cell, kind, far });
     const list = B.y < 0 ? roadParts : parts;
     for (const piece of chunkFlat(B, ground.bounds)) list.push({ geometry: piece.geometry, cell: piece.cell, kind, far });
   }
-  return { counts, frozen: [new ChunkedBatch(parts, null, 'markings').freeze(), new ChunkedBatch(roadParts, null, 'markings-road').freeze(), new ChunkedBatch(lowParts, null, 'markings-low').freeze()] };
+  return { counts, sheet: { n: sheet.n, m: sheet.m, data: sheet.data }, frozen: [new ChunkedBatch(parts, null, 'markings').freeze(), new ChunkedBatch(roadParts, null, 'markings-road').freeze(), new ChunkedBatch(lowParts, null, 'markings-low').freeze()] };
   });
+  signSheet(sheet);
   const group = new THREE.Group();
   group.name = 'markings';
   const batches = [[frozen[0], -10.6], [frozen[1], -10.8], [frozen[2], -10.4]].map(([f, order]) => {
-    const batch = ChunkedBatch.thaw(f, groundMaterial(f.name, PALETTE.road, f !== frozen[0]));
+    const batch = ChunkedBatch.thaw(f, groundMaterial(f.name, PALETTE.road, f !== frozen[0], true));
     batch.renderOrder = order;
     batch.receiveShadow = true;
     group.add(batch);
@@ -425,12 +447,18 @@ function strip(B, pts, lo, hi, c) {
 
 /** A solid line of width w, its centre `off` m left of the polyline. */
 function line(B, pts, off, w, c) {
-  strip(B, pts, off - w / 2, off + w / 2, c);
+  painted(B, c, () => strip(B, pts, off - w / 2, off + w / 2, c));
+}
+
+/** What `draw` adds to B is one stroke of paint of colour c: each vertex says where on it it lies. */
+function painted(B, c, draw) {
+  if (c.age !== undefined) B.mark = (along, across, half, length) => boxMark(across, half, along, length / 2, c.age);
+  draw(); B.mark = null;
 }
 
 /** A dashed line, `on` m painted every on + gap. */
 function dashed(B, pts, off, w, c, on, gap, skip = null) {
-  B.dashes(offsetPolyline(pts, off), w / 2, B.y, c, on, gap, 0.5, skip);
+  painted(B, c, () => B.dashes(offsetPolyline(pts, off), w / 2, B.y, c, on, gap, 0.5, skip));
 }
 
 /** Rectangle in the frame at (x, z) with unit direction (ux, uz): a0..a1 along it, r0..r1 to
@@ -458,10 +486,11 @@ function transit_ground_patio(P, L, r, q, col) {
 
 function rect(B, x, z, ux, uz, a0, a1, r0, r1, c) {
   const lx = uz, lz = -ux;
-  const p = (a, r) => B.vert(x + ux * a + lx * r, B.y, z + uz * a + lz * r, c);
-  B.frame = [ux, uz];
+  const am = (a0 + a1) / 2, rm = (r0 + r1) / 2, edged = B.wide && c.age !== undefined;
+  const p = (a, r) => { if (edged) B.mark = boxMark(r - rm, Math.abs(r1 - r0) / 2, a - am, Math.abs(a1 - a0) / 2, c.age); return B.vert(x + ux * a + lx * r, B.y, z + uz * a + lz * r, c); };
+  B.frame = [ux, uz]; B.street = B.streets?.(x + ux * am + lx * rm, z + uz * am + lz * rm) ?? null;
   B.quad(p(a0, r0), p(a1, r0), p(a1, r1), p(a0, r1));
-  B.frame = null;
+  B.frame = B.street = B.mark = null;
 }
 
 function ring(B, x, z, r0, r1, n, c) {
@@ -664,7 +693,7 @@ function clipPolygon(poly, clip) {
 /** Every triangle of `src` cut to the convex polygon `clip`, appended to `dst` at its height (in
  *  its own colour, or `c`). Returns the triangles added. */
 function clipInto(src, dst, clip, c = null) {
-  const P = src.pos, C = src.col, I = src.idx, X = src.ext;
+  const P = src.pos, C = src.col, I = src.idx, X = src.ext; // (paving: four numbers a vertex)
   let n = 0;
   for (let t = 0; t < I.length; t += 3) {
     const a = I[t], b = I[t + 1], d = I[t + 2];

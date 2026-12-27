@@ -94,7 +94,7 @@ export function glyph(name) {
 }
 
 // ---- the sheet ------------------------------------------------------------------------------------------------------
-export const SHEET = { n: 512, m: 576, texel: 1 / 64, reach: 0.12, pad: 0.125 }; // texels across and up; metres of a texel; the farthest distance it knows; empty rim round a glyph
+export const SHEET = { n: 512, m: 608, texel: 1 / 64, reach: 0.12, pad: 0.125 }; // texels across and up; metres of a texel; the farthest distance it knows; empty rim round a glyph
 const FINE = 4; // the outlines are drawn so many times finer, and measured there
 const TWIN = { arrow_l: 'arrow_r', arrow_sl: 'arrow_sr' }; // the same piece of the sheet, the other way round
 

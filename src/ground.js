@@ -140,10 +140,18 @@ const ROAD_RANK = {
 // half width of the ribbon + 64 x width of a lane in decimetres (0: no lanes); metres along; metres
 // across, to the left. The kind comes with the colour (`c.kind`); a colour without one stays plain.
 
+//
+// A builder that is `wide` gives each vertex four numbers more, the attribute `mark` (PAINT_GLSL in src/street-paint.js):
+// where it lies on its own piece of paint. stripe() and glyph pieces of src/markings.js set them.
+
 const EXT = 4, CAMPUS_AXIS = [0.98795, 0.15689]; // along Commonwealth Avenue at Marsh Plaza
 
 export class FlatBuilder {
-  constructor() {
+  constructor(wide = false) {
+    this.wide = wide;
+    this.mark = null;    // the next vertices' four numbers, or (along, across, half, whole length) => them, for a ribbon and dashes
+    this.street = null;  // the street they lie on, whose lanes and metres they take: one that roadUnder() gave
+    this.streets = null; // roadUnder(), for dashes: each has a street of its own
     this.pos = [];
     this.col = [];
     this.idx = [];
@@ -163,9 +171,10 @@ export class FlatBuilder {
   vert(x, y, z, c) {
     this.pos.push(x, y, z);
     this.col.push(c[0], c[1], c[2]);
-    const a = this.at, l = this.lane, kind = c.kind ?? 0;
+    const S = this.street, a = S ? S.at(x, z) : this.at, l = S ? S.lane : this.lane, kind = c.kind ?? 0, m = this.mark;
     if (a) this.ext.push(kind + (l ? 0.95 * mod(l.at / l.w + 0.5, 1) : 0), Math.min(63, a[2]) + (l ? 64 * Math.round(l.w * 10) : 0), a[0], a[1]);
     else { const [ux, uz] = this.frame ?? CAMPUS_AXIS; this.ext.push(kind, 0, x * ux + z * uz, x * uz - z * ux); }
+    if (this.wide) { const q = typeof m === 'function' ? this._m : m; if (q) this.ext.push(q[0], q[1], q[2], q[3]); else this.ext.push(0, 0, 0, 0); }
     return this.pos.length / 3 - 1;
   }
 
@@ -246,7 +255,7 @@ export class FlatBuilder {
     // left of travel on the map (north up, +z south): direction east -> left is north (-z)
     const run = new Float64Array(n), half = Math.max(hl, hr);
     for (let i = 1; i < n; i++) run[i] = run[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
-    const put = (x, z, along, across) => { this.at = [along, across, half]; const v = this.vert(x, y, z, c); this.at = null; return v; };
+    const put = (x, z, along, across) => { this.at = [along, across, half]; if (this.wide && typeof this.mark === 'function') this._m = this.mark(along - run[n - 1] / 2, across - (hl - hr) / 2, (hl + hr) / 2, run[n - 1]); const v = this.vert(x, y, z, c); this.at = null; return v; };
     const edge = (i, nx, nz, s) => [
       put(pts[i * 2] + nx * hl * s, pts[i * 2 + 1] + nz * hl * s, run[i], hl),
       put(pts[i * 2] - nx * hr * s, pts[i * 2 + 1] - nz * hr * s, run[i], -hr),
@@ -323,14 +332,13 @@ export class FlatBuilder {
         this.frame = [ux, uz];
         const ax = x0 + ux * ds, az = z0 + uz * ds, bx = x0 + ux * de, bz = z0 + uz * de;
         if (skip?.((ax + bx) / 2, (az + bz) / 2)) continue;
-        this.quad(
-          this.vert(ax + nx, y, az + nz, c), this.vert(bx + nx, y, bz + nz, c),
-          this.vert(bx - nx, y, bz - nz, c), this.vert(ax - nx, y, az - nz, c),
-        );
+        this.street = this.streets?.((ax + bx) / 2, (az + bz) / 2) ?? null;
+        const v = (px, pz, s, side) => { if (this.wide && typeof this.mark === 'function') this._m = this.mark(s - start - on / 2, side * hw, hw, on); return this.vert(px, y, pz, c); };
+        this.quad(v(ax + nx, az + nz, a + ds, 1), v(bx + nx, bz + nz, a + de, 1), v(bx - nx, bz - nz, a + de, -1), v(ax - nx, az - nz, a + ds, -1));
       }
       a = b;
     }
-    this.frame = null;
+    this.frame = this.street = null;
   }
 
   geometry() {
@@ -367,9 +375,9 @@ export class FlatBuilder {
 
 const OUTSIDE = -1;
 
-/** Clip the polygon (flat array, STRIDE floats per vertex) to axis value >= v (sign 1) or <= v (sign -1). */
-const STRIDE = 6 + EXT; // x y z r g b, and `ground`
-function clipPoly(poly, axis, v, sign) {
+/** Clip the polygon (flat array, STRIDE floats per vertex) to axis value >= v (sign 1) or <= v (sign -1).
+ *  STRIDE: x y z r g b, and `ground` (and `mark`). */
+function clipPoly(poly, axis, v, sign, STRIDE) {
   const out = [];
   const n = poly.length / STRIDE;
   for (let i = 0; i < n; i++) {
@@ -414,26 +422,26 @@ export function chunkFlat(b, bounds, bottomFirst = false) {
     if (!c) chunks.set(key, (c = { key, pos: [], col: [], ext: [], idx: [], shared: new Map(), cut: new Map() }));
     return c;
   };
-  const P = b.pos, C = b.col, X = b.ext;
+  const P = b.pos, C = b.col, X = b.ext, EXT = X.length / (P.length / 3) || 4, STRIDE = 6 + EXT;
   const addShared = (c, v) => {
     let i = c.shared.get(v);
     if (i === undefined) {
       i = c.pos.length / 3;
       c.pos.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
       c.col.push(C[v * 3], C[v * 3 + 1], C[v * 3 + 2]);
-      c.ext.push(X[v * EXT], X[v * EXT + 1], X[v * EXT + 2], X[v * EXT + 3]);
+      for (let k = 0; k < EXT; k++) c.ext.push(X[v * EXT + k]);
       c.shared.set(v, i);
     }
     return i;
   };
   const addCut = (c, poly, o) => {
-    const k = poly[o] + ',' + poly[o + 1] + ',' + poly[o + 2] + ',' + poly[o + 3] + ',' + poly[o + 4] + ',' + poly[o + 5] + ',' + poly[o + 6] + ',' + poly[o + 8] + ',' + poly[o + 9];
+    const k = poly[o] + ',' + poly[o + 1] + ',' + poly[o + 2] + ',' + poly[o + 3] + ',' + poly[o + 4] + ',' + poly[o + 5] + ',' + poly[o + 6] + ',' + poly[o + 8] + ',' + poly[o + 9] + (EXT > 4 ? ',' + poly[o + 10] + ',' + poly[o + 11] + ',' + poly[o + 12] + ',' + poly[o + 13] : '');
     let i = c.cut.get(k);
     if (i === undefined) {
       i = c.pos.length / 3;
       c.pos.push(poly[o], poly[o + 1], poly[o + 2]);
       c.col.push(poly[o + 3], poly[o + 4], poly[o + 5]);
-      c.ext.push(poly[o + 6], poly[o + 7], poly[o + 8], poly[o + 9]);
+      for (let k = 6; k < STRIDE; k++) c.ext.push(poly[o + k]);
       c.cut.set(k, i);
     }
     return i;
@@ -451,16 +459,16 @@ export function chunkFlat(b, bounds, bottomFirst = false) {
       continue;
     }
     const tri = [];
-    for (const v of [a, bb, cc]) tri.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], C[v * 3], C[v * 3 + 1], C[v * 3 + 2], X[v * EXT], X[v * EXT + 1], X[v * EXT + 2], X[v * EXT + 3]);
+    for (const v of [a, bb, cc]) tri.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], C[v * 3], C[v * 3 + 1], C[v * 3 + 2], ...X.slice(v * EXT, v * EXT + EXT));
     for (let ix = ix0; ix <= ix1; ix++) {
       let px = tri;
-      if (ix > 0) px = clipPoly(px, 0, xe[ix - 1], 1);
-      if (ix < xe.length) px = clipPoly(px, 0, xe[ix], -1);
+      if (ix > 0) px = clipPoly(px, 0, xe[ix - 1], 1, STRIDE);
+      if (ix < xe.length) px = clipPoly(px, 0, xe[ix], -1, STRIDE);
       if (px.length < STRIDE * 3) continue;
       for (let iz = iz0; iz <= iz1; iz++) {
         let pz = px;
-        if (iz > 0) pz = clipPoly(pz, 2, ze[iz - 1], 1);
-        if (iz < ze.length) pz = clipPoly(pz, 2, ze[iz], -1);
+        if (iz > 0) pz = clipPoly(pz, 2, ze[iz - 1], 1, STRIDE);
+        if (iz < ze.length) pz = clipPoly(pz, 2, ze[iz], -1, STRIDE);
         const n = pz.length / STRIDE;
         if (n < 3) continue;
         const c = get(keyOf(ix, iz));
@@ -484,7 +492,10 @@ export function chunkFlat(b, bounds, bottomFirst = false) {
     const count = c.pos.length / 3;
     g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(c.col, 3));
-    if (!bottomFirst) g.setAttribute('ground', new THREE.Float32BufferAttribute(c.ext, EXT));
+    if (!bottomFirst) {
+      const four = (from) => { const o = new Float32Array(count * 4); for (let i = 0; i < count; i++) for (let k = 0; k < 4; k++) o[i * 4 + k] = c.ext[i * EXT + from + k]; return new THREE.BufferAttribute(o, 4); };
+      g.setAttribute('ground', four(0)); if (EXT > 4) g.setAttribute('mark', four(4));
+    }
     const normals = new Float32Array(count * 3);
     for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
     g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
@@ -744,6 +755,34 @@ function lanesOf(net, surface) {
     return { w, at: ((o.x - x) * dz - (o.z - z) * dx) / L };
   };
 }
+/** The streets as buildFlat() lays them: (x, z) => null, or the one that lies on top there { lane, at(x, z) -> [along, across, half width] },
+ *  so that paint takes the seams, repairs and wheel tracks of the street it lies on. */
+export function roadUnder(data, surface, net) {
+  const lanes = lanesOf(net, surface), CELL = 24, cells = new Map();
+  const list = (data.roads ?? []).map((r, i) => ({ r, pts: surface.ways[i].pts, half: r.w / 2, l: r.l ?? 0, rank: ROAD_RANK[r.k] ?? 2 })).filter(({ r }) => isLowered(r) && !r.deck).sort((p, q) => p.l - q.l || p.rank - q.rank);
+  list.forEach((w, order) => {
+    const { pts, half } = w; w.order = order; w.run = [0];
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      w.run.push(w.run[i / 2] + Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]));
+      for (let a = Math.floor((Math.min(pts[i], pts[i + 2]) - half) / CELL); a <= Math.floor((Math.max(pts[i], pts[i + 2]) + half) / CELL); a++) for (let b = Math.floor((Math.min(pts[i + 1], pts[i + 3]) - half) / CELL); b <= Math.floor((Math.max(pts[i + 1], pts[i + 3]) + half) / CELL); b++) { const k = a + ':' + b; (cells.get(k) ?? cells.set(k, new Set()).get(k)).add(w); }
+    }
+  });
+  const near = ({ pts, run, half }, x, z) => { // the nearest piece of its middle line, that line drawn on past its ends
+    let best = Infinity, out = null;
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      const ex = pts[i + 2] - pts[i], ez = pts[i + 3] - pts[i + 1], L = Math.hypot(ex, ez); if (L < 1e-6) continue;
+      const s = ((x - pts[i]) * ex + (z - pts[i + 1]) * ez) / L, across = ((x - pts[i]) * ez - (z - pts[i + 1]) * ex) / L, d = Math.hypot(across, Math.max(0, -s, s - L));
+      if (d < best) { best = d; out = [run[i / 2] + s, across, half]; }
+    }
+    return { d: best, out };
+  };
+  return (x, z) => {
+    let top = null; for (const w of cells.get(Math.floor(x / CELL) + ':' + Math.floor(z / CELL)) ?? []) if ((!top || w.order > top.order) && near(w, x, z).d <= w.half) top = w;
+    if (!top) return null;
+    if (top.lane === undefined) top.lane = lanes(top.pts, top.half);
+    return { lane: top.lane, at: (px, pz) => near(top, px, pz).out };
+  };
+}
 const mod = (a, b) => a - b * Math.floor(a / b);
 const STREET_RIBBON = new Set(['road', 'bed']);
 
@@ -833,7 +872,7 @@ export function groundMaterials() {
     fragmentShader: 'void main(){ gl_FragColor = vec4(0.0); }',
     vertexColors: true, colorWrite: false, depthWrite: true, depthTest: true, depthFunc: THREE.AlwaysDepth, fog: false,
   });
-  return { pave: groundMaterial('ground', PALETTE.road, false), road: groundMaterial('ground-road', PALETTE.road, true), opening, plate: new THREE.MeshBasicMaterial({ colorWrite: false }), low: groundMaterial('ground-low', PALETTE.road, true), lowDepth: new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 6 }) };
+  return { pave: groundMaterial('ground', PALETTE.road, false), road: groundMaterial('ground-road', PALETTE.road, true), paint: groundMaterial('markings', PALETTE.road, false, true), opening, plate: new THREE.MeshBasicMaterial({ colorWrite: false }), low: groundMaterial('ground-low', PALETTE.road, true), lowDepth: new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 6 }) };
 }
 
 function assembleGround({ bounds, attribution, trees, treePlan, batches, triangles }) {
