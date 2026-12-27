@@ -395,7 +395,7 @@ def build(mesh, b, ctx, rng, vols):
 
 # ---- walls other modules build -----------------------------------------------------------------------------
 
-ARENA, FITREC, RICH, GARAGE = "way/102384832", "way/102385045", "way/29680668", "way/1026274040"
+ARENA, RICH, GARAGE = "way/102384832", "way/29680668", "way/1026274040"
 
 
 def rich(mesh, b, ctx, vols, top):
@@ -500,34 +500,6 @@ def sconce(mesh, ctx, w, u, y0=2.35, y1=4.0):
         K.glow(ctx, w, K.Rect(u - .1, u + .1, y, y + .5), .235, "lit_soft", 16.2, 30.4)
 
 
-def fitrec(mesh, b, ctx):
-    """Buick Street and the north. Seen, at the corner of the avenue: slim white louvred lamps upright on the tan base. The rest is
-    seen in no photograph: the same lamps, vents and cameras, ESTIMATE. Nothing touches the ground: the street there is to be
-    lowered, and where the doors are is NOT RESOLVED."""
-    ring = A.shell(b, ctx.frame)
-    P = lambda x, z: ring[A.nearest(ring, (x, z))]
-    se, be, n1, n2, ne, nm, p1, p2 = (P(*q) for q in ((-686.0, -153.1), (-680.3, -187.5), (-685.4, -193.4), (-679.5, -192.4), (-676.4, -211.5), (-746.7, -223.1), (-742.3, -249.5), (-775.8, -255.1)))
-    for p, q, us, vents, o in ((se, be, (3.0, 12.0, 21.0, 30.0), (16.5, 25.5), .1), (n2, ne, (4.5, 14.5), (9.5,), .1),
-                               (ne, nm, (4.0, 16.0, 28.0, 40.0, 52.0, 64.0), (10.0, 22.0, 34.0, 58.0), .1), (nm, p1, (6.0, 20.0), (13.0,), 0), (p1, p2, (6.0, 28.0), (17.0,), 0)):
-        w = A.W(p, q).out(o)
-        for u in us:
-            if u < w.L - 1:
-                slim_lamp(mesh, ctx, w, u)
-        F.bare_wall(mesh, ctx, w, [("louvre", u, {"y0": 3.0, "wide": 1.8, "high": 1.0}) for u in vents if u < w.L - 1.2] + [("camera", w.L - 1.0, {"y": 4.3})])
-        up = w.out(-o)
-        for u in vents:                                                       # overflow mouths under the coping
-            if u < w.L - 1.2:
-                up.box(mesh.detail, "kit_lead", u + 2.0, u + 2.35, 9.2, 9.4, 0, .16, "flrb")
-
-
-def slim_lamp(mesh, ctx, w, u):
-    w.box(mesh.detail, "kit_white", u - .12, u + .12, 2.3, 3.5, 0, .16, "flrtb")
-    for k in range(5):
-        w.rect(mesh.close, "kit_steel", u - .1, u + .1, 2.4 + .2 * k, 2.46 + .2 * k, .166)
-    for y in (2.4, 2.9):
-        K.glow(ctx, w, K.Rect(u - .1, u + .1, y, y + .5), .17, "lit_soft", 16.2, 30.4)
-
-
 def garage(mesh, b, ctx, vols, top):
     """The field's garage: brick with limestone trim (read, a precaster's project page); seen in no photograph. The bays the
     generator paints get stone sills and heads, wires and a strip light close by, lamps and pipes stand between them: all ESTIMATE. No gate: which drive leads in is NOT RESOLVED."""
@@ -607,7 +579,7 @@ def b1032(mesh, b, ctx, vols, top):
 
 
 DRESS = {"way/109337434": b1039, "way/1119478976": b1030, "way/1119478975": b1032,
-         ARENA: lambda m, b, c, v, t: arena(m, b, c), FITREC: lambda m, b, c, v, t: fitrec(m, b, c), RICH: rich, GARAGE: garage}
+         ARENA: lambda m, b, c, v, t: arena(m, b, c), RICH: rich, GARAGE: garage}
 BUILDINGS = IDS | set(DRESS)
 
 
