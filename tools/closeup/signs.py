@@ -716,7 +716,7 @@ def _clear(mesh, ctx, w, r, old):
 
 def number(s, faces, text):
     """The house number under the left end of a sign (over it, where the sign hangs low), pale on glass and dark
-    walls, dark on pale ones."""
+    walls, dark on pale ones. In the close tier: 17 cm high, nobody reads it from across the street."""
     r, h = s.row, .17
     low = r["y"] - r["h"] / 2 - (r.get("valance", .24) if r["form"] == "awning" else 0)
     y = min(low - .26, 3.05) if low > 2.35 else r["y"] + r["h"] / 2 + .22
@@ -738,7 +738,7 @@ def number(s, faces, text):
     mat = max(sorted(set(mats)), key=mats.count)
     c = G.PLAIN.get(mat)
     pale = c is not None and "glass" not in mat and _lum("%02x%02x%02x" % tuple(int(x) for x in c[:3])) > .42
-    letters(s.det, s.w, u, y, text, h, paint("#2e2a27" if pale else "#f2f0ea"), o + .03)
+    letters(s.close, s.w, u, y, text, h, paint("#2e2a27" if pale else "#f2f0ea"), o + .03)
 
 
 def place(mesh, b, ctx):
