@@ -863,7 +863,7 @@ def buckminster(T, vols, top):
     lay(T, short, [("tap", 9.5), ("camera", 12.2, {"y": 3.9}), ("cabinet", 5.0)], top)
 
 
-NEAR = {B655: .02, S552: .09, YAW: .035, KIL: .06, KCB: .012}
+NEAR = {B655: .02, S552: .09, YAW: .035, KIL: .075, KCB: .012}
 DO = {KIL: kilachand, TOWERS: towers, HOJO: hojo, KCB: classroom, S580: tower580, BANK: bank, YAW: yawkey,
       B655: beacon655, S552: side552, RALEIGH: raleigh, BUCK: buckminster}
 BUILDINGS = set(DO)
