@@ -9,7 +9,8 @@ floors()  The shadow map holds the backs of things only (src/look.js). Of a hous
           seen from the sun, nothing covers the ground inside it, for there is no floor. A soft shadow asks what lies
           round a point too, so the ground at the foot of a shaded wall took light from inside the house: a bright line
           along it, and along the top of a stone base. A sheet looking down, a little above the highest of
-          those, covers it. Nobody can see it (it has no upper side), and it is drawn in the shadow map only.
+          those, covers it. It has no upper side, and the picture leaves it out (the kind `shade` in
+          src/building-surface.js): it is in the shadow map only.
 apart()   Two sheets in one plane flicker, and windows 6 mm before their wall do so from 130 m on: torn triangles of
           wall over the glass. What lies on top is brought forward, with the light in it.
 """

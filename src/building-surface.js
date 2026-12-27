@@ -104,6 +104,7 @@ const KINDS = {
   indoor: kind({ tile: 1.1, grain: [0.045, 0.05, 0, 0.05], dirt: 0, tint: 0 }), // open parking levels: under lamps that burn day and night
   indoorlamp: kind({ dirt: 0, tint: 0 }),       // those lamps
   greens: kind({ dirt: 0, tint: 0 }),           // clipped hedges and shrubs, modelled as plain bodies: leaves (src/foliage.js)
+  shade: kind({ dirt: 0, tint: 0 }),            // the sheets that shade the ground inside the houses (tools/closeup/seams.py): in the shadow map only
 };
 const KIND_NAMES = Object.keys(KINDS);
 /** id of every kind of surface, as in the vertex attribute and the shader */
@@ -131,7 +132,7 @@ const BY_NAME = {
   gsu_paving: 'paving', row_area: 'paving', shops_floor: 'paving', kenmore_stucco: 'stucco', glass_rail: 'glass_sheet',
   photonics_glass: 'glass', trim_white: 'painted', trim_brown: 'trim_brown', trim_metal: 'metal',
   grass: 'none', seat_green: 'none', pole_yellow: 'none', board_black: 'none', cas_void: 'none', cds_terrace: 'none',
-  bay_lime_panels: 'ashlar_large', bay_rubble: 'rockface', bay_ssw_courses: 'rustic', bay_acad_concrete: 'trim_concrete',
+  shade_floor: 'shade', bay_lime_panels: 'ashlar_large', bay_rubble: 'rockface', bay_ssw_courses: 'rustic', bay_acad_concrete: 'trim_concrete',
 };
 const RULES = [
   [/^deck_lamp$/, 'indoorlamp'], [/^deck_/, 'indoor'], // tools/closeup/parking.py
@@ -967,6 +968,9 @@ ${surfaceHooks.vertexPars}`);
     #endif
   }
 ${surfaceHooks.vertex}`);
+    // A shade sheet hangs 1.3 m over the floor, also over recesses and passages one can walk into: from a camera below it, it was a
+    // black ceiling. The picture leaves it out; the shadow map has a material of its own and keeps it.
+    v = put(v, '#include <begin_vertex>', `#ifndef USE_MAP\n  if (normal.y < -0.99 && abs(surf.x - ${SURFACE_KIND.shade.toFixed(1)}) < 0.5) transformed = vec3(0.0);\n#endif`);
     f = put(f, '#include <lights_lambert_pars_fragment>', `${pars}\n${LEAVES_GLSL}\n${WALL_LIGHT_GLSL}\n${surfaceHooks.pars}`);
     f = f.replace('#include <map_fragment>', () => body);
     f = put(f, '#include <normal_fragment_maps>', `  normal = normalize(normal - surfSlope.x * surfTv - surfSlope.y * surfBv);\n${surfaceHooks.glass}`);
