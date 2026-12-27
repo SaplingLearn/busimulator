@@ -45,13 +45,17 @@
 //   -10.7  ground-road   the carriageways at ROAD_Y: the same
 //   -10.6                markings at the sidewalk's level, without a depth test: wherever nothing is yet
 //   -10.5  ground-flat   the sidewalk level: everything but the lowered carriageways, the same
+//   -10.47 road-depth    the plane y = ROAD_Y into the depth buffer, but not over the low ground
+//   -10.46               the openings of the river (src/streets/river.js) and, with them, of the railway (src/transit.js): the
+//                        depth back to the far plane and the stencil's marks off, because over the water one looks on
+//                        to the low bank as well
 //   -10.45 low-depth     the ground that lies lower than the avenue (src/land.js): cut out of everything above and
 //                        laid on its slopes, sidewalk and carriageway as real surfaces. First its depth alone, a
 //                        hair too far away, because a slope can hide what lies behind it
 //   -10.4                markings down there
 //   -10.35 ground-low    ... and all the ground, both levels, painted top first like the rest, with a depth test
-//   -8.8   road-depth    the plane y = ROAD_Y into the depth buffer, but not over the low ground
-//   -8.5                 the railway's own opening (src/transit.js), into its bed and its open cut
+//   -8.5                 the railway's own opening where there is no river to share it with
+//   -8.45                the sheet of water
 //   -8.4                 kerbs, ramps, aprons (src/street-kerbs.js): ordinary geometry from here on
 //
 // The ground material is MeshLambertMaterial: the scene needs lights (a hemisphere or ambient
@@ -65,7 +69,7 @@ import { applyStreetRecords, RECORDS_PATH } from './street-records.js';
 import { KIND, groundMaterial } from './street-surface.js';
 import { createSurface, isLowered, ribbonPieces, ROAD_Y } from './surface.js';
 import { trees_landscape_plan } from './trees-landscape.js';
-import { CELLS, KIND as LAND_KIND, LAND_BOX, landPieces, sinkFlat } from './land.js';
+import { CELLS, KIND as LAND_KIND, LAND_BOXES, landPieces, sinkFlat } from './land.js';
 
 /** Flat, soft colours. Tune here. */
 export const PALETTE = {
@@ -665,7 +669,7 @@ export function buildFlat(data, river, surface, omitRails = null, net = null) {
 }
 /** Where the sidewalk's level is open over the low ground: the carriageways and the mouths of ramps and drives, convex outlines. */
 export function lowOpenings(surface) {
-  const near = (q) => { let hit = false; for (let i = 0; i < q.length && !hit; i += 2) hit = q[i] > LAND_BOX[0] - 60 && q[i] < LAND_BOX[2] + 60 && q[i + 1] > LAND_BOX[1] - 60 && q[i + 1] < LAND_BOX[3] + 60; return hit; };
+  const near = (q) => LAND_BOXES.some(([x0, z0, x1, z1]) => { for (let i = 0; i < q.length; i += 2) if (q[i] > x0 - 60 && q[i] < x1 + 60 && q[i + 1] > z0 - 60 && q[i + 1] < z1 + 60) return true; return false; });
   return [...maskPieces(surface).filter((p) => p.open && p.kind !== 'bed' && near(p.q)).map((p) => p.q), ...surface.facets.filter((f) => !f.over && near(f.poly)).map((f) => f.poly)];
 }
 const areaOf = (r) => { let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1]; return Math.abs(a) / 2; };
@@ -808,7 +812,7 @@ function assembleGround({ bounds, attribution, trees, treePlan, batches, triangl
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setIndex(b.idx);
     const plate = new THREE.Mesh(g, plateMaterial);
     plate.name = 'road-depth';
-    plate.renderOrder = -8.8;
+    plate.renderOrder = -10.47;
     plate.matrixAutoUpdate = false;
     group.add(plate);
     triangles += nx * nz * 2;

@@ -16,13 +16,13 @@ import { Kit, structureMaterial } from './mesh-kit.js';
 import { buildBridges } from './bridges.js';
 import { onBank } from './bank.js';
 import { buildParkway } from './parkway.js';
-import { bankUniforms } from './water-light.js';
+import { WATER_PART, bankUniforms } from './water-light.js';
 import { cuttingMask, drawCutting } from './cutting-draw.js';
 import { drawLand } from './land-draw.js';
 import { createSkyline } from './skyline.js';
 import { createWaterLife } from './water-life.js';
 import { lookUniforms } from '../look.js';
-import { LIGHTS, WATER_Y, createRiver, bindWaterSky, rowingBoat, waterMaterial } from './river.js';
+import { LIGHTS, MASK_ORDER, WATER_Y, createRiver, bindWaterSky, rowingBoat, waterMaterial } from './river.js';
 
 export { markDecks };
 
@@ -41,7 +41,7 @@ function* planSteps({ data, river, surface = null, collision = null, net = null 
   yield;
   onBank(decks); // the noise bank is ground too
   drawCutting(decks.cut, K, data);
-  drawLand(K); // the steps and walls where the ground lies lower than the avenue (src/land.js)
+  drawLand(K, decks); // the steps and walls where the ground lies lower than the avenue (src/land.js)
   yield;
   const walls = [...decks.walls(), ...decks.cut.walls(), ...water.walls, ...road.walls];
   decks.paintLow = paint?.low ?? null; // and the rest by src/markings.js
@@ -55,10 +55,10 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
   if (!plan) return { decks: null, bindSky() {}, attach() {}, update() {}, stats: () => 'river: the map data moved, nothing raised' };
   const { decks, K, water } = plan, counts = K.stats();
   const batch = K.batch();
-  // the river's openings go into the railway cut's mask (src/transit.js, renderOrder -8.5): one draw call for both,
-  // always drawn (it costs a few hundred triangles and no colour); the sheet of water comes right after it
+  // the river's openings go into the railway cut's mask (src/transit.js), which so comes before the low ground
+  // (src/ground.js has the order): one draw call for both, always drawn (a few hundred triangles and no colour)
   const shared = cutMask ? joinMasks(water.maskMesh, cutMask) : false;
-  if (shared) water.water.renderOrder = -8.45; else scene.add(water.maskMesh);
+  if (shared) cutMask.renderOrder = MASK_ORDER; else scene.add(water.maskMesh);
   scene.add(water.water, batch);
   const hole = cuttingMask(decks.cut); scene.add(hole); // the turnpike's cutting: the street level opens over it
   // a rowing boat goes up and down the basin, through the arch, with a long pause at each end
@@ -90,6 +90,7 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
       ctx = c;
       // the camera stays on the player's side of a deck
       const q = {};
+      c.player?.setRiver?.((x, z) => (z < WATER_PART && water.wet(x, z) && !water.covered(x, z) ? WATER_Y + 0.05 : NaN));
       c.player?.setRoof?.((focus, dir, want, feet) => {
         let lim = want;
         for (let s = 0.4; s <= want; s += 0.4) {
@@ -105,14 +106,15 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
     },
     update(dt, c) {
       if (!batch.chunks.managed) c.culling?.manage(batch);
-      hole.visible = false; for (const s of decks.cut.sections) for (const o of s.openings) { const b = o.ball ??= ballOf(o.ring), d = Math.hypot(b.center.x - c.camera.position.x, b.center.z - c.camera.position.z) - b.radius; if (d < 640 && c.frustum.intersectsSphere(b)) hole.visible = true; }
+      // (who stands on the low ground looks up at the street's level: from there the cutting's openings would cut into the slopes before them)
+      hole.visible = false; if (c.camera.position.y > 0) for (const s of decks.cut.sections) for (const o of s.openings) { const b = o.ball ??= ballOf(o.ring), d = Math.hypot(b.center.x - c.camera.position.x, b.center.z - c.camera.position.z) - b.radius; if (d < 640 && c.frustum.intersectsSphere(b)) hole.visible = true; }
       // no water in sight: neither mask nor sheet is drawn
       let see = !c.scene.fog || c.camera.position.y > 14; const P = water.spots, cam = c.camera.position;
       for (let i = 0; i < P.length && !see; i += 2) {
         const dx = P[i] - cam.x, dz = P[i + 1] - cam.z; const d2 = dx * dx + dz * dz, far = P[i + 1] < -110 ? 520 : 240; // the basin; the Muddy River and the pond
         if (d2 > far * far) continue;
-        ball.center.set(P[i], WATER_Y, P[i + 1]);
-        see = d2 < 6400 ? c.frustum.intersectsSphere(ball) : c.frustum.containsPoint(ball.center) && !c.culling?.occluded(P[i], WATER_Y, P[i + 1], 2);
+        const y = water.levelAt(P[i + 1]); ball.center.set(P[i], y, P[i + 1]);
+        see = d2 < 6400 ? c.frustum.intersectsSphere(ball) : c.frustum.containsPoint(ball.center) && !c.culling?.occluded(P[i], y, P[i + 1], 2);
       }
       water.water.visible = see; if (!shared) water.maskMesh.visible = see;
       row(c.clock.seconds);

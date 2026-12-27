@@ -11,6 +11,7 @@ import { planRiverBridges } from '../src/streets/river-bridges.js';
 import { waterEdges } from '../src/street-solids.js';
 import { deckLamps } from '../src/streets/deck-lamps.js';
 import { placeCityLamps } from '../src/citylights.js';
+import { footing, landY } from '../src/land.js';
 import { applyStreetRecords } from '../src/street-records.js';
 
 const J = (f) => JSON.parse(fs.readFileSync(new URL(`../public/data/${f}`, import.meta.url)));
@@ -66,8 +67,8 @@ check(steps.length === 0, 'no lane jumps', `${steps.length}: ${steps.slice(0, 14
 
 // ---- where can the player get to? flood from the river path at walking steps, on every level ----
 const S = 0.6, R = 0.35, box = { x0: -430, x1: 640, z0: -430, z1: -60 }, seen = new Map();
-const key = (i, j, y) => (i * 4096 + j) * 2 + (y > 1.8 ? 1 : 0);
-const free = (x, z, y) => { const f = y > 1.5 ? y : 0; return collision.isFree(x, z, R - 0.03, f, f + 1.75); };
+const key = (i, j, y) => (i * 4096 + j) * 2 + (y - landY(box.x0 + i * S, box.z0 + j * S) > 1.8 ? 1 : 0);
+const free = (x, z, y) => { const f = footing(x, y, z); return collision.isFree(x, z, R - 0.03, f, f + 1.75); };
 const flood = (sx, sz, sy) => {
   const q = [[Math.round((sx - box.x0) / S), Math.round((sz - box.z0) / S), sy]]; seen.set(key(...q[0]), sy);
   for (let h = 0; h < q.length; h++) { const [i, j, y] = q[h]; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -78,18 +79,18 @@ const flood = (sx, sz, sy) => {
   } }
   return q.length;
 };
-flood(300, -154.5, 0);
+flood(300, -154.5, landY(300, -154.5));
 const at = (x, z, y) => { for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const v = seen.get(key(Math.round((x - box.x0) / S) + a, Math.round((z - box.z0) / S) + b, y)); if (v !== undefined && Math.abs(v - y) < 0.8) return true; } return false; };
-for (const [n, x, z, y] of [['the bridge, east walk', -249.8, -290, 6.6], ['the bridge, west walk', -264.6, -290, 6.6], ['the Cambridge end', -240, -395, 0], ['under the bridge', -268, -197.6, 0], ['the boardwalk', -280, -247.3, 0], ['the river path at the boathouse', -225, -216.4, 0], ['the chapel footbridge', 80.4, -163, 4.2], ['the footbridge at Silber Way', 561.8, -106, 4.2], ['its ramp', 570, -118.5, 3.3], ['the top of the west iron stair', -279.4, -181, 4.9], ['the avenue side', -276, -92, 0], ['the alley behind Bay State Road', 470, -92, 0]]) check(at(x, z, y), `one can walk to ${n}`);
-const wetAt = [], lowAt = []; let inWater = 0, under = 0; for (const [k, y] of seen) { const c = Math.floor(k / 2), i = Math.floor(c / 4096), j = c % 4096, x = box.x0 + i * S, z = box.z0 + j * S; if (y < 1 && water.wet(x, z) && !water.covered(x, z)) { const p = way(data, 'p734').pts; let d = 9; for (let q = 0; q + 3 < p.length; q += 2) { const ex = p[q + 2] - p[q], ez = p[q + 3] - p[q + 1], u = Math.max(0, Math.min(1, ((x - p[q]) * ex + (z - p[q + 1]) * ez) / (ex * ex + ez * ez))); d = Math.min(d, Math.hypot(p[q] + ex * u - x, p[q + 1] + ez * u - z)); } if (d > 2.1) { inWater++; if (inWater % 40 === 1) wetAt.push(`${x.toFixed(0)},${z.toFixed(0)}`); } } if (y < 0.5 && decks.over(x, z) < 1.6 && H(x, z, 0) < 0.2 && decks.over(x, z) > 0.2) { under++; if (under % 40 === 1) lowAt.push(`${x.toFixed(1)},${z.toFixed(1)}:${decks.over(x, z).toFixed(1)}`); } }
+for (const [n, x, z, y] of [['the bridge, east walk', -249.8, -290, 6.6], ['the bridge, west walk', -264.6, -290, 6.6], ['the Cambridge end', -240, -395, 0], ['under the bridge', -268, -197.6], ['the boardwalk', -280, -247.3], ['the river path at the boathouse', -225, -216.4], ['the chapel footbridge', 80.4, -163, 1.5], ['the footbridge at Silber Way', 561.8, -106, 0.9], ['its ramp', 570, -118.5, 0.3], ['the top of the west iron stair', -279.4, -181, 4.9], ['the avenue side', -276, -92, 0], ['the alley behind Bay State Road', 470, -92, 0]]) check(at(x, z, y ?? landY(x, z)), `one can walk to ${n}`);
+const wetAt = [], lowAt = []; let inWater = 0, under = 0; for (const [k, y] of seen) { const c = Math.floor(k / 2), i = Math.floor(c / 4096), j = c % 4096, x = box.x0 + i * S, z = box.z0 + j * S; if (y < 1 && water.wet(x, z) && !water.covered(x, z)) { const p = way(data, 'p734').pts; let d = 9; for (let q = 0; q + 3 < p.length; q += 2) { const ex = p[q + 2] - p[q], ez = p[q + 3] - p[q + 1], u = Math.max(0, Math.min(1, ((x - p[q]) * ex + (z - p[q + 1]) * ez) / (ex * ex + ez * ez))); d = Math.min(d, Math.hypot(p[q] + ex * u - x, p[q + 1] + ez * u - z)); } if (d > 2.1) { inWater++; if (inWater % 40 === 1) wetAt.push(`${x.toFixed(0)},${z.toFixed(0)}`); } } if (y - landY(x, z) < 0.5 && decks.over(x, z) < 1.6 && H(x, z, landY(x, z)) - landY(x, z) < 0.2 && decks.over(x, z) > 0.2) { under++; if (under % 40 === 1) lowAt.push(`${x.toFixed(1)},${z.toFixed(1)}:${decks.over(x, z).toFixed(1)}`); } }
 check(inWater === 0, 'nobody walks on the water', `${inWater} cells ${wetAt.join(' ')}`); check(under === 0, 'nowhere under a deck too low to stand', `${under} cells ${lowAt.join(' ')}`);
-const cut = []; for (let n = 0; n < net.walk.nodes.length; n++) { const x = net.walk.nodeX[n], z = net.walk.nodeZ[n]; if (x > box.x0 + 5 && x < box.x1 - 5 && z > box.z0 + 5 && z < box.z1 - 5 && !at(x, z, H(x, z)) && !at(x, z, 0)) cut.push(`${x.toFixed(0)},${z.toFixed(0)}`); }
+const cut = []; for (let n = 0; n < net.walk.nodes.length; n++) { const x = net.walk.nodeX[n], z = net.walk.nodeZ[n]; if (x > box.x0 + 5 && x < box.x1 - 5 && z > box.z0 + 5 && z < box.z1 - 5 && !at(x, z, H(x, z)) && !at(x, z, landY(x, z))) cut.push(`${x.toFixed(0)},${z.toFixed(0)}`); }
 check(cut.length < 4, 'the walking network is not cut off', `${cut.length}: ${cut.slice(0, 10).join(' ')}`);
 
 // ---- nobody steps off the edge of a deck, on any of them ----
 const falls = []; let stood = 0;
 for (const l of decks.legs) for (let s = 0; s <= l.length; s += 0.3) {
-  const p = decks.station(l, s); if (p.y < 1.8) continue;
+  const p = decks.station(l, s); if (p.y - landY(p.x, p.z) < 1.8) continue;
   for (let u = -p.l + 0.15; u < p.r; u += 0.3) {
     const x = p.x + p.nx * u, z = p.z + p.nz * u, y = H(x, z, p.y); if (Math.abs(y - p.y) > 0.5 || !free(x, z, y)) continue;
     stood++;

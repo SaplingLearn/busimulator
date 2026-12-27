@@ -1,15 +1,15 @@
 // What stands where the low ground of src/land.js meets the ground at the avenue's level: the steps from Buick Street
 // up to the court with the main door (treads, landing, side walls, rails), the wall under the lawn, the car park's
-// walls and fences. Goes into the batch of structures of src/streets/river-bridges.js, so it costs no draw call.
+// walls and fences; and the long stone wall between the campus and the parkway. Goes into the batch of structures of src/streets/river-bridges.js, so it costs no draw call.
 // The walls of buildings go down by themselves (tools/closeup/land.py).
 
 import { FIN } from './mesh-kit.js';
-import { LEDGE, OUTLINE, STAIR, landY } from '../land.js';
+import { LEDGE, OUTLINE, RIVER_EDGE, STAIR, landY } from '../land.js';
 
 const STONE = 0xc9bda8, CAP = 0xd6ccb8, TREAD = 0xc9c4b6, NOSE = 0xe2ddd0, BRICK = 0xa86a54, CONCRETE = 0xaaa79d, CONCRETE_CAP = 0xbab7ad, IRON = 0x2f3235, WIRE = 0x9aa09f, POST = 0x7d8483, SOIL = 0x6f5443, SHRUB = [0x5c7a42, 0x44602f, 0x6b8b4b], IVY = [0x4f6b38, 0x5f7d43, 0x46603a];
 const hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
 
-export function drawLand(K) {
+export function drawLand(K, decks = null) {
   const set = (tier, fin, col) => { K.tier = tier; K.fin = fin; K.col = col; };
   /** How much longer a wall's low face is at its end e (-1 the first), so that it meets the face of the wall beside it. */
   const mitre = (i, e, side, out) => {
@@ -73,6 +73,24 @@ export function drawLand(K) {
           for (let k = 0; k < 6; k++) if (side < 0) K.tri(c, ring[(k + 1) % 6], ring[k]); else K.tri(c, ring[k], ring[(k + 1) % 6]);
         }
       }
+    }
+  });
+
+  // ---- the wall beside the parkway: big rough grey blocks, a smooth band on top, an iron fence (LOOK 2018) --------------
+  RIVER_EDGE.forEach(([x, z, kind], i) => {
+    if (kind !== 'wall' || x < 0) return; // (the other one is the freight track's bank: bridges.js)
+    const a = [x, z], b = RIVER_EDGE[(i + 1) % RIVER_EDGE.length], { L, u } = along(a, b); if (L < 0.05) return;
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], side = landY(m[0] - u[1] * 0.3, m[1] + u[0] * 0.3) < landY(m[0] + u[1] * 0.3, m[1] - u[0] * 0.3) ? 1 : -1, at = (s) => [a[0] + u[0] * s, a[1] + u[1] * s];
+    set('main', FIN.stone, 0x8f8d86); down(a, b, side, 0, 0.32, -1, 4);
+    // the band and the fence stop where a footbridge passes over
+    const n = Math.max(1, Math.round(L / 0.4)), free = (k) => { const [px, pz] = at((k + 0.5) * L / n), q = {}; return !decks?.legs.some((l) => { if (l.closed) return false; decks.on(l, px, pz, 0.15, q); return q.hit; }); };
+    for (let k = 0; k < n;) {
+      if (!free(k)) { k++; continue; } let e = k; while (e < n && free(e)) e++;
+      const p = at(k * L / n), q = at(e * L / n), o = along(p, q), c = o.m, w = -side * 0.14; // the wall is 0.6 m thick, most of it behind its face
+      set('main', FIN.stone, 0x8f8d86); { const s = side * 0.44, P = ([X, Z], y) => [X + o.u[1] * s, y, Z - o.u[0] * s]; if (side > 0) K.quad(P(q, -0.1), P(p, -0.1), P(p, 0.32), P(q, 0.32)); else K.quad(P(p, -0.1), P(q, -0.1), P(q, 0.32), P(p, 0.32)); }
+      K.fin = FIN.concrete; K.col = 0xb1ada2; K.box([c[0] - o.u[1] * w, 0.4, c[1] + o.u[0] * w], [o.L / 2 + 0.03, 0.08, 0.34], o.u);
+      const f = (P) => [P[0] - o.u[1] * w, P[1] + o.u[0] * w]; pickets(f(p), 0.48, f(q), 0.48, 0.95);
+      k = e;
     }
   });
 

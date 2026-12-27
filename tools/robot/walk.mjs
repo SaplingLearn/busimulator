@@ -11,6 +11,7 @@
 // The id and the seed fix everything, so --replay <id> does the same walk again.
 
 import { cross, edgeGrid, blockerAt, MAX_STEP, RES } from './static.mjs';
+import { footing } from '../../src/land.js';
 import { createObstacles } from '../../src/obstacles.js';
 
 const hyp = Math.hypot, TAU = Math.PI * 2;
@@ -61,7 +62,7 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     ring.fill(NaN); ringK = 0;
     if (obst.blocked(pos.x, pos.z, R, obst.KIND.player) >= 0) return false; // inside a parked car: nobody starts there
     // (a mapped node can lie inside a closed pier or a wall: nobody gets there)
-    const f = pos.y > 1.5 ? pos.y : 0; // (up on a deck: the reach grid is the street's)
+    const f = footing(pos.x, pos.y, pos.z); // (up on a deck: the reach grid is the street's)
     return hyp(pos.x - x, pos.z - z) < 1.2 && (f > 0 || reach.near(pos.x, pos.z, 0.25)) && col.isFree(pos.x, pos.z, R - 0.01, f, f + HEIGHT);
   }
   const find = (kind, x, z, more) => add({ kind, x, z, dir: look * 180 / Math.PI, size: 0.5, much: 1, gait, how: `--replay ${task}`, step, ...more });
@@ -83,7 +84,7 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     if (state === p.rideState && d > vmax * dt * 1.6 + 0.12) find('thrown', x0, z0, { much: d, touch: blockerAt(w, x0, z0), to: [x, z] });
     // through a wall of the collision world?
     const L = near((x + x0) / 2, (z + z0) / 2);
-    const foot = y0 > 1.5 ? y0 : 0; // (a bridge's parapet is no wall to who walks below, nor its pier to who walks above: footing() of src/player.js)
+    const foot = footing(x0, y0, z0); // (a bridge's parapet is no wall to who walks below, nor its pier to who walks above: footing() of src/player.js)
     if (L) for (let i = 0; i < L.length; i++) { const e = edges[L[i]]; if (e.s.top <= foot || e.s.base >= foot + w.HEIGHT) continue; if (cross(x0, z0, x, z, e.ax, e.az, e.bx, e.bz) && !(mounting && /^(bike hoop|rack|ring|dock)$/.test(e.s.name))) { find('slipped through', x0, z0, { touch: e.s.name ?? e.s.kind, osm: e.s.osm }); break; } }
     // through something drawn?
     hits.drawn = -1;
@@ -195,7 +196,7 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
   const RUN = {
     edge(id, [k, way, g]) {
       const e = w.net.walk.edges[k], a = WN[way === 'b' ? e.b : e.a], b = WN[way === 'b' ? e.a : e.b];
-      if (!(reach.near(a.x, a.z, 0.5) || w.groundY(a.x, a.z) > 1.5) || !begin(id, a.x, a.z, yawTo(a.x, a.z, b.x, b.z), g)) return;
+      if (!(reach.near(a.x, a.z, 0.5) || footing(a.x, w.groundY(a.x, a.z), a.z) > 0) || !begin(id, a.x, a.z, yawTo(a.x, a.z, b.x, b.z), g)) return;
       goto(b.x, b.z, 0.45, reach.near(b.x, b.z, 0.35)); // (a path that ends inside a building ends at its door)
     },
     platform(id, [k]) { // from the street onto the platform, by its ramp or its kerb step

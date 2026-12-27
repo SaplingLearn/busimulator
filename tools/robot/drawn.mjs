@@ -24,7 +24,7 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
   const idOf = (n) => { let i = nameId.get(n); if (i === undefined) { i = names.length; names.push(n); nameId.set(n, i); } return i; };
   const out = [], seen = new Set(), doorFaces = [];
   const groundY = world.groundY;
-  const { landY, LAND_BOX: LB } = await src('land.js');
+  const { landY, LAND_BOXES } = await src('land.js');
   /** The ground a drawn face stands before: where it is lower than the avenue, the ground outside the wall and not that under the house. */
   const groundBefore = (x, z, ax, ay, az, bx, by, bz) => {
     const g = groundY(x, z), nx = ay * bz - az * by, nz = ax * by - ay * bx, L = Math.hypot(nx, az * bx - ax * bz, nz);
@@ -41,7 +41,7 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
   };
   function tri(id, x0, y0, z0, x1, y1, z1, x2, y2, z2, door, over = HI) {
     const top = Math.max(y0, y1, y2), bot = Math.min(y0, y1, y2);
-    const x = (x0 + x1 + x2) / 3, z = (z0 + z1 + z2) / 3, low = x > LB[0] && z > LB[1] && x < LB[2] && z < LB[3];
+    const x = (x0 + x1 + x2) / 3, z = (z0 + z1 + z2) / 3, low = LAND_BOXES.some((b) => x > b[0] && z > b[1] && x < b[2] && z < b[3]);
     if ((top < LO - 0.3 && !low) || bot > over + 1.2) return;
     const g = low ? groundBefore(x, z, x1 - x0, y1 - y0, z1 - z0, x2 - x0, y2 - y0, z2 - z0) : groundY(x, z), lo = g + LO, hi = g + over;
     if (top <= lo || bot >= hi) return;
