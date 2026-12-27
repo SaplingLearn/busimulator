@@ -601,6 +601,44 @@ export function poseClap(pose, t) {
   armTo(pose, -1, _a.set(-o, 1.2, -0.31), _v.set(-0.9, -0.7, 0.2)); armTo(pose, 1, _a.set(o, 1.2, -0.31), _v.set(0.9, -0.7, 0.2));
   return pose;
 }
+/** Playing a guitar that hangs before the body: the right hand strums, the left one sits on the neck. Loop 8 s. */
+export function poseStrum(pose, t) {
+  poseStand(pose, t);
+  const beat = wave(t, 0.5), sway = wave(t, 4);
+  setE(pose.q[BONE.chest], -0.1, 0.04 * sway, 0.03 * sway);
+  setE(pose.q[BONE.head], -0.12 - 0.05 * wave(t, 1), 0.3 * wave(t, 8, 0.1), 0.05 * sway);
+  armTo(pose, 1, _a.set(0.1, 1.05 + 0.055 * beat, -0.25), _v.set(0.9, -0.3, 0.5)); setE(pose.q[BONE.handR], 0.15 + 0.15 * beat, -1.1, -0.35);
+  armTo(pose, -1, _a.set(-0.4 - 0.05 * (wave(t, 8, 0.3) > 0 ? 1 : 0), 1.17, -0.24), _v.set(-0.4, -1, 0.3)); setE(pose.q[BONE.handL], 0.3, 1.2, 0.5);
+  return pose;
+}
+/** Something held before the body with both hands: a box, a clipboard, a camera. Loop 8 s. */
+export function poseHold(pose, t) {
+  poseStand(pose, t);
+  const br = wave(t, 4);
+  setE(pose.q[BONE.head], -0.1 + 0.12 * wave(t, 8), 0.12 * wave(t, 8, 0.2), 0);
+  armTo(pose, -1, _a.set(-0.16, 1.07 + 0.004 * br, -0.27), _v.set(-0.8, -0.8, 0.4)); setE(pose.q[BONE.handL], 0.2, 0.6, 0);
+  armTo(pose, 1, _a.set(0.16, 1.07 + 0.004 * br, -0.27), _v.set(0.8, -0.8, 0.4)); setE(pose.q[BONE.handR], 0.2, -0.6, 0);
+  return pose;
+}
+/** Showing something over there with the right arm, now and then a little higher. Loop 8 s. */
+export function posePoint(pose, t) {
+  poseStand(pose, t);
+  const u = wave(t, 4);
+  setE(pose.q[BONE.chest], 0.02, -0.12, 0);
+  setE(pose.q[BONE.head], 0.08, 0.35 * wave(t, 8) - 0.15, 0);
+  armTo(pose, 1, _a.set(0.46, 1.5 + 0.03 * u, -0.3), _v.set(0.5, -1, 0.2)); setE(pose.q[BONE.handR], 0, -0.6, 0);
+  return pose;
+}
+/** A wind instrument at the lips, both hands on it. Loop 8 s. */
+export function poseHorn(pose, t) {
+  poseStand(pose, t);
+  const s = wave(t, 2), up = 0.02 * wave(t, 4);
+  setE(pose.q[BONE.chest], 0.05 - 0.03 * s, 0.05 * wave(t, 4), 0.02 * s);
+  setE(pose.q[BONE.head], 0.04, 0, 0);
+  armTo(pose, -1, _a.set(-0.05, 1.42 + up, -0.27), _v.set(-0.9, -0.7, 0)); setE(pose.q[BONE.handL], 0.2, 1.1, 0.3);
+  armTo(pose, 1, _a.set(0.07, 1.42 + up, -0.33), _v.set(0.9, -0.7, 0)); setE(pose.q[BONE.handR], 0.2, -1.1, -0.3);
+  return pose;
+}
 const _l = new THREE.Vector3();
 
 const _s0 = new Pose(), _s1 = new Pose(), _p0 = new THREE.Vector3(), _p1 = new THREE.Vector3(), _k0 = new THREE.Vector3(), _k1 = new THREE.Vector3(), _f0 = new THREE.Quaternion(), _f1 = new THREE.Quaternion(), _h = new THREE.Vector3();
@@ -757,6 +795,10 @@ export const CLIPS = [
   { name: 'give', frames: 24, duration: 4, pose: (p, ph) => poseGive(p, ph * 4) },
   { name: 'cheer', frames: 32, duration: 2, pose: (p, ph) => poseCheer(p, ph * 2) },
   { name: 'clap', frames: 48, duration: 2, pose: (p, ph) => poseClap(p, ph * 2) },
+  { name: 'strum', frames: 96, duration: 8, pose: (p, ph) => poseStrum(p, ph * 8) },
+  { name: 'hold', frames: 24, duration: 8, pose: (p, ph) => poseHold(p, ph * 8) },
+  { name: 'point', frames: 24, duration: 8, pose: (p, ph) => posePoint(p, ph * 8) },
+  { name: 'horn', frames: 40, duration: 8, pose: (p, ph) => poseHorn(p, ph * 8) },
 ];
 // sitting down on each of the seats: played once, not a loop
 for (const [name, p] of Object.entries(POSE)) if (FEET[p] !== undefined) { const c = CLIPS.find((o) => o.name === name); CLIPS.push({ name: `${name}Down`, frames: 20, once: true, pose: (q, u) => poseDown(q, (o, t) => c.pose(o, t), FEET[p], u) }); }
