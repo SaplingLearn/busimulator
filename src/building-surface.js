@@ -124,7 +124,7 @@ const BY_NAME = {
   slate: 'slate', slate_grey: 'slate', chapel_slate: 'slate', copper: 'copper', copper_green: 'copper', morse_copper: 'copper',
   row_copper: 'copper', myles_copper: 'panel', fin_sand: 'panel', fin_rust: 'panel',
   penthouse: 'panel', cds_pent: 'panel', mech: 'panel', shops_rtu: 'panel', photonics_hvac: 'panel', morse_booth_alu: 'panel',
-  morse_booth_alu_warm: 'panel', morse_booth_alu_cool: 'panel', morse_booth_ipe: 'wood', water_tank: 'wood', door: 'painted',
+  morse_booth_alu_warm: 'panel', morse_booth_alu_cool: 'panel', morse_booth_ipe: 'wood', morse_booth_ipe_old: 'painted', water_tank: 'wood', door: 'painted',
   gsu_paving: 'paving', row_area: 'paving', shops_floor: 'paving', kenmore_stucco: 'stucco', glass_rail: 'glass_sheet',
   photonics_glass: 'glass', trim_white: 'painted', trim_brown: 'trim_brown', trim_metal: 'metal',
   grass: 'none', seat_green: 'none', pole_yellow: 'none', board_black: 'none', cas_void: 'none', cds_terrace: 'none',

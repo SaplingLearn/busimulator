@@ -11369,7 +11369,7 @@ def morse_cfa_booth_booth_ipe(mesh, ctx, W, y_eave, rng):
         ns = 7
         for s in range(ns):
             y = y0 + (y1 - y0) * (s + 0.75) / ns
-            B(dm, W, "morse_booth_ipe_old", u0, u1, y - 0.07, y, 0.07, 0.17, faces="fud")
+            B(dm, W, "morse_booth_ipe_old", u0, u1, y - 0.035, y, 0.07, 0.17, faces="fud")
         if rng.random() < 0.55:
             on = 16.3 + rng.random() * 2.0
             morse_cfa_booth_lit_plate(ctx, W, [(u0 + 0.03, y0 + 0.03), (u1 - 0.03, y0 + 0.03), (u1 - 0.03, y1 - 0.03), (u0 + 0.03, y1 - 0.03)],
