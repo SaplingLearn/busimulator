@@ -49,8 +49,9 @@ export const FURNITURE_TYPES = Object.fromEntries(FURNITURE.flatMap((m) => Objec
 /** The types this file still places and src/street-furniture.js draws itself (signs, pay stations and signal
  *  cabinets belong to other crews). */
 export const SF_TYPE = ['pay', 'cabinet', 'blade', 'bladeLamp', 'sign', 'signpost'];
-/** Recorded things: nearest a rule may put one of the same type (m), and how far a record may move. */
-export const RECORD = { reach: 2.2, lampMount: 1.0, lantern: 0.95, oneStack: 0.8, benchWalk: 9 };
+/** Recorded things: nearest a rule may put one of the same type (m), and how far a record may move; how much a path's lantern
+ *  and a mast more than 1 m away take on (m of plates). */
+export const RECORD = { reach: 2.2, lampMount: 1.5, lantern: 0.95, mast: 2.2, oneStack: 0.8, benchWalk: 9 };
 /** Plates of parking rules come in pairs, one for each way along the kerb; of any other a post carries one. */
 const PAIRS = new Set(['parking', 'no-parking', 'no-stopping', 'cleaning', 'pay-here', 'plain', 'guide', 'route']);
 const once = (plates) => plates.filter((p, i) => PAIRS.has(p.kind) || plates.findIndex((q) => q.kind === p.kind) === i);
@@ -426,12 +427,13 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
     for (const p of R.signs) {
       // strapped to the lamp or signal pole it stands beside (to a path's lantern what goes under it), else on its own post
       const plates = once(p.plates); let at = null, bd = RECORD.lampMount;
+      const full = (x, z, most) => high([...plates, ...(hung.get(here(x, z)) ?? []).flatMap((o) => (o.x === x && o.z === z ? o.plates : []))]) > most;
       for (const L of lampAt) {
         const d = Math.hypot(L[0] - p.x, L[1] - p.z); if (d >= bd) continue;
-        if (L[2] === 1 && high([...plates, ...(hung.get(here(L[0], L[1])) ?? []).flatMap((o) => (o.x === L[0] && o.z === L[1] ? o.plates : []))]) > RECORD.lantern) continue;
+        if (L[2] === 1 ? full(L[0], L[1], RECORD.lantern) : d > 1 && full(L[0], L[1], RECORD.mast)) continue;
         bd = d; at = { x: L[0], z: L[1], d: 0 };
       }
-      for (const L of poles) { const d = Math.hypot(L.x - p.x, L.z - p.z); if (d < bd) { bd = d; at = { x: L.x, z: L.z, d: 0 }; } }
+      for (const L of poles) { const d = Math.hypot(L.x - p.x, L.z - p.z); if (d < bd && !(d > 1 && full(L.x, L.z, RECORD.mast))) { bd = d; at = { x: L.x, z: L.z, d: 0 }; } }
       const way = (h) => (o) => Math.cos(o.h - h) > 0.6;
       // another post a step away that looks the same way takes the plates too; one that looks elsewhere keeps its distance
       const next = !at && p.dir !== null && beside(p.x, p.z, RECORD.oneStack, (o) => o.v === 0 && way(p.dir)(o) && once([...o.plates, ...plates]).length <= 4);
@@ -439,7 +441,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
       const own = () => settle(p.x, p.z, SZ.signpost, true, RECORD.oneStack, { soft: true }) ?? settle(p.x, p.z, SZ.signpost, true, 0.15, { soft: true });
       const q = tally('signpost', at ?? own()); if (!q) continue;
       let h = p.dir;
-      if (h === null) { const s = nearestSeg(roadSegs, q.x, q.z, 0); h = s ? Math.atan2(s.ux, s.uz) : 0; }
+      if (h === null) { const s = nearestSeg(roadSegs, q.x, q.z, 0), right = s && (q.z - s.z) * s.ux > (q.x - s.x) * s.uz ? -1 : 1; h = s ? Math.atan2(s.ux * right, s.uz * right) : 0; } // toward the cars that keep to its side
       // records that share a pole and look the same way are one stack
       const mate = at && beside(q.x, q.z, 0.01, (o) => o.v === 1 && way(h)(o));
       if (mate) { mate.plates = once([...mate.plates, ...plates]); continue; }
