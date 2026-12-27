@@ -37,10 +37,11 @@ floor lies 2.5 m over the court in truth and level with it in the game. That dif
 - Student Village's side of Buick Street: street storey from Y -4.5, windows -4.2 to -0.7 with a bar at -2.7, as it was already drawn (E).
 
 ## ESTIMATE
-Doors under the canopies: how many leaves, their bars; the doors in the gap; windows at u 52.4 and 58.5 of the north wall (trees hide them); the
-doors under the deep roof (drawn on the wall, the recess is left out); the flags' colours; the lamps on the north wall; the rail on the court's
+Doors under the canopies: how many leaves, their bars; windows at u 52.4 and 58.5 of the north wall (trees hide them); the
+doors under the deep roof (drawn on the wall, the recess is left out); the lamps on the north wall; the rail on the court's
 edge wall; the handrail's exact line. The terrace is 1.2 m high in the game, eight risers, since the court there is not 2.5 m under the ground floor.
 
 ## NOT RESOLVED
-1. What the glazed foot of the gap is. 2. Which of the doors are used and which are only ways out. 3. A red thing at the wall near the gap and what
-grows there. 4. Whether the pool's bays on the lawn are clear glass.
+1. What the glazed foot of the gap is, a door or a window: drawn as plain panes. 2. Which of the doors are used and which are only ways out. 3. A red thing at the wall near the gap and what
+grows there. Neither is drawn. 4. Whether the pool's bays on the lawn are clear glass.
+5. The colours of the three flags on Buick Street: the poles stand without cloths.

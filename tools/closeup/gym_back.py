@@ -177,17 +177,18 @@ def at_the_avenue(mesh, ctx, w):
     brick(mesh, w, 14.9, holes, (26.55, 33.4), [(0, end, 6.05, 6.27), (0, end, 13.02, 13.3)])
     for a, z in w.spans([(r.u0, r.u1) for r in holes], 0, end):
         w.rect(mesh, A.COURSE, a, z, 12.3, 13.02, .02)
-    for u, flag in ((6.4, "white"), (13.1, "crimson"), (19.9, "green")):
-        A.pole(mesh, w, u, flag, turn=1)
+    for u in (6.4, 13.1, 19.9):                     # without cloths: their colours are NOT RESOLVED
+        A.pole(mesh, w, u, None, turn=1)
     K.camera(mesh.close, w.out(OUT), .45, 3.35, "kit_white")
 
 
 def notch(mesh, ctx, south, west, north):
-    """The gap between the two blocks: its floor is the street's; doors at its back, a window in its north side."""
+    """The gap between the two blocks: its floor is the street's; glass at the foot of its back (what it is, a door or a window: NOT RESOLVED,
+    so plain panes), a window in its north side."""
     base(mesh, ctx, south, (.6, south.L - .3), (None,), bottom=True)
     brick(mesh, south, 14.9)
     g = foot(west, west.L / 2)
-    base(mesh, ctx, west, (.2, west.L - .2), (lambda a, z: (way_out(mesh, ctx, west, west.L / 2 - 1.3, west.L / 2 + 1.3, g, g + 3.7), None),), bottom=True)
+    base(mesh, ctx, west, (.2, west.L - .2), (lambda a, z: (grid(mesh, ctx, west, west.L / 2 - 1.4, west.L / 2 + 1.4, g + .12, g + 3.8, slope=False), None),), bottom=True)
     brick(mesh, west, 14.9)                         # (the higher block's own wall)
     base(mesh, ctx, north, (.2, north.L - .6), (lambda a, z: (grid(mesh, ctx, north, a + .35, min(z, a + 3.5), LOW_SILL, HEAD), LOW_SILL),), bottom=True)
     brick(mesh, north, 10.6, courses=[(0, north.L, 6.05, 6.27), (0, north.L, 8.86, 9.1)])

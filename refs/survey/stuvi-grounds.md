@@ -18,7 +18,7 @@ World metres, x east, z south. Code: `src/stuvi-grounds.js` (paving, lawns, beds
 - North court: paving rings round (-695, -282.5), a raised edge at r 9.5 with a planted bank half a metre up, a wall to the street (high).
 - North court, from the 2025 photo brightened (it lies in shade; medium): planted strips between the paving and the raised edge
   and along the wall south of the way out. The way out looks reddish there, the map says concrete: drawn like the court.
-- Brick from the steps to the recreation center's wall; the planted patch at x -703 to -694 belongs to the raised landing (medium).
+- Brick from the steps to the recreation center's wall; the raised terrace at x -706 to -694 is built with the gym (`gym-back.md`).
   The south-west walk ends in a paved corner at that wall (medium).
 - Car parks (`src/stuvi-lot.js`; 2021 and 2025, high): one sheet of asphalt with two grass islands, a concrete apron before the
   arena's docks, double and single rows of bays about 2.7 m wide in worn yellow, five hatched places. To about 1 m.
@@ -53,11 +53,10 @@ The alley's four lamps are not in the public record: number and places are estim
 
 ## NOT RESOLVED
 1. The stone's artist, title and true height. 2. Kinds of trees and shrubs. 3. Number and places of tables and benches on the terrace.
-4. Bike racks in the two courts: none seen, none drawn. 5. What the south-west walk and the raised landing at FitRec's north-east corner (x -704 to
--695, z -219 to -216; not built) lead to. 6. Whether the edge at r 9.5 is a seat; what furniture the north court has (in shadow).
+4. Bike racks in the two courts: none seen, none drawn. 5. (Settled in `gym-back.md`: the south-west walk ends under a deep roof at the gym's
+wall, the raised landing before a door.) 6. Whether the edge at r 9.5 is a seat; what furniture the north court has (in shadow).
 7. The step-free way from Buick Street to the south court. 8. The parapet's material, any fence on it. 9. A row of pale
-stripes along the wall at x -785 to -777, z -274 in 2025 only (loose tables or seats?): not drawn. 10. FitRec's wall to the south court and along
-the alley, and the two higher ends of the arena's alley wall, at eye level: no windows invented. A ledge with a row of white dots runs along FitRec's alley side: unknown. 11. Left out at the car parks: the
+stripes along the wall at x -785 to -777, z -274 in 2025 only (loose tables or seats?): not drawn. 10. FitRec's wall along the alley (that to the south court: `gym-back.md`), and the two higher ends of the arena's alley wall, at eye level: no windows invented. A ledge with a row of white dots runs along FitRec's alley side: unknown. 11. Left out at the car parks: the
 pay booths and gates at the way in (x -767 to -757, z -340 to -329), the signs of the accessible bays under the wall, the fence and
 low wall between the western car park and the yard, parked cars, the framed opening by the north court's wall (x -690 to -684,
 z -277 to -272), use unknown.
