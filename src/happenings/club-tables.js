@@ -71,7 +71,7 @@ const cot = (kit, where) => kit.put({ ...where, solid: { w: 0.78, d: 2 } }, (p) 
 function wayOf(s, t, i) {
   const west = s < 0, off = ((i * 0.618) % 1) * 2 - 1, back = (t > 0 ? -3.3 : -4.1) + off * 0.35, side = west ? -9.5 : 9.5;
   const way = t > 0 ? [at(s, 1.9 + off * 0.3), at((west ? -0.9 : 0.9) + off * 0.5, 1.7), at((west ? -0.9 : 0.9) + off * 0.5, back)] : [at(s + off * 0.3, back)];
-  if (Math.abs(s) < 9.5) way.push(at(side + off, back - 0.6));
+  if (t > 0 || Math.abs(s) < 9.5) way.push(at(side + off, back - 0.6));
   return west ? [...way, [64.2 + off * 0.8, -49], [64.3 + off * 0.5, -62.5]] : [...way, [100.8 + off * 0.9, -46.5], [103.4 + off * 0.5, -59]];
 }
 
