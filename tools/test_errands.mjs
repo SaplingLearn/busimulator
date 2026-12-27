@@ -89,12 +89,12 @@ check(new Set(ERRANDS.map((e) => e.id)).size === ERRANDS.length && ERRANDS.every
     const ev = errands.events.find((q) => q.id === `errand/${e.id}/${p.id}`), P = planOf(ev, 3), tag = `${e.id}/${p.id}`;
     for (const t of P.things) {
       const q = new Parts(lay, ev.id); t.make(q); tris += q.triangles;
-      for (const [x, z, r] of postsOf(t)) { all.set(`${tag} ${name(x, z)}`, [x, z, r]); if (!free.isFree(x, z, r, places.groundY(x, z) + 0.05, 1.8 + places.groundY(x, z)) || places.roadClear(x, z) < r + 0.3) wrong.ground.push(`${tag} thing ${name(x, z)}`); if (offWalk(x, z) < r + 0.6) wrong.walk.push(`${tag} thing ${name(x, z)}`); if (Math.abs(places.groundY(x, z) - places.groundY(t.x, t.z)) > 0.06) wrong.ground.push(`${tag} slope ${name(x, z)}`); }
+      for (const [x, z, r] of postsOf(t)) { all.set(`${tag} ${name(x, z)}`, [x, z, r]); if (!free.isFree(x, z, r, places.groundY(x, z) + 0.05, 1.8 + places.groundY(x, z)) || places.kerbClear(x, z) < r + 0.2) wrong.ground.push(`${tag} thing ${name(x, z)}`); if (offWalk(x, z) < r + 0.6) wrong.walk.push(`${tag} thing ${name(x, z)}`); if (Math.abs(places.groundY(x, z) - places.groundY(t.x, t.z)) > 0.06) wrong.ground.push(`${tag} slope ${name(x, z)}`); }
     }
     for (const q of [...P.people, ...(p.actor ? [p.actor] : [])]) {
       const sits = /^sit/.test(q.pose ?? ''), y = places.groundY(q.x, q.z); if (q.pose && POSE[q.pose] === undefined) wrong.words.push(`${tag} pose ${q.pose}`);
       if (!sits && !free.isFree(q.x, q.z, 0.22, y + 0.05, y + 1.7)) wrong.ground.push(`${tag} person ${name(q.x, q.z)}`);
-      if (places.roadClear(q.x, q.z) < 0.4) wrong.ground.push(`${tag} on the road ${name(q.x, q.z)}`); if (!sits && offWalk(q.x, q.z) < 0.6) wrong.walk.push(`${tag} person ${name(q.x, q.z)}`);
+      if (places.kerbClear(q.x, q.z) < 0.4) wrong.ground.push(`${tag} on the road ${name(q.x, q.z)}`); if (!sits && offWalk(q.x, q.z) < 0.6) wrong.walk.push(`${tag} person ${name(q.x, q.z)}`);
       const k = keep.find((k) => Math.hypot(k[0] - q.x, k[1] - q.z) < k[2] + 0.3); if (k) wrong.other.push(`${tag} ${k[3]}`);
       if (sits) { let d = 9; for (let o = 0; o < w.spots.length; o += 7) d = Math.min(d, Math.hypot(w.spots[o] - q.x, w.spots[o + 1] - q.z)); if (d > 0.1) wrong.ground.push(`${tag} no seat there (${d.toFixed(2)} m)`); }
     }

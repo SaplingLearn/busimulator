@@ -127,33 +127,35 @@ export function createErrands(ctx, { people, storage } = {}) {
   }
   function eventOf(e, p) {
     const id = `errand/${e.id}/${p.id}`, stand = { x: 0, y: NaN, z: 0, h: 0, v: 0, gone: 0 }, dog = p.actor?.dog;
-    let ids = null, sat = 1, lastT = NaN, ph = 0, was = false, askedAt = -1e9, askedH = 0;
+    const V = new Float64Array([-1e9, 0, NaN, 1, 0]), AT = 0, HOUR = 1, LAST = 2, SAT = 3, PH = 4; // (numbers of its own: in a plain variable each new one would be a new thing in memory)
+    let ids = null, was = false, posed = false;
     /** Nobody comes or goes while one looks: only while nobody sees the place, or when the time was set or the player has just come here. */
     const isOpen = (h) => {
-      const want = now?.id === e.id || inHours(e, h), T = clock(), fresh = !begun || T - askedAt > 1 || T < askedAt || Math.abs(h - askedH) > 0.3; if (!begun) return want;
-      askedAt = T; askedH = h; if (want !== was && (fresh || !ctx.culling?.sphereVisible?.(p.x, 1 + places.groundY(p.x, p.z), p.z, 3, 120))) was = want; return was;
+      const want = now?.id === e.id || inHours(e, h), T = clock(), fresh = !begun || T - V[AT] > 1 || T < V[AT] || Math.abs(h - V[HOUR]) > 0.3; if (!begun) return want;
+      V[AT] = T; V[HOUR] = h; if (want !== was && (fresh || !ctx.culling?.sphereVisible?.(p.x, 1 + places.groundY(p.x, p.z), p.z, 3, 120))) was = want; return was;
     };
     const tell = { who: p.who, x: p.talk.x, z: p.talk.z, r: p.talk.r ?? 2, lines: ['.'], get hint() { return hintAt(e, p); }, on: () => !fixed && hintAt(e, p) !== '', say: () => sayAt(e, p) };
     return {
       id, title: e.title, everyDay: true, errand: e.id, pictures: p.pictures, keep: p.keep,
       at: { x: p.x, z: p.z, r: p.r ?? 3 }, open: isOpen, atOnce: true,
       props(kit) {
-        p.props?.(kit, { mine: () => now?.id === e.id, isDone: () => isDone(e), step: () => (now?.id === e.id ? now.step : -1), put: (k) => (now?.id === e.id ? !open(e, k) : isDone(e)), carried });
+        posed = false; p.props?.(kit, { mine: () => now?.id === e.id, isDone: () => isDone(e), step: () => (now?.id === e.id ? now.step : -1), put: (k) => (now?.id === e.id ? !open(e, k) : isDone(e)), carried });
         const s = p.sign; kit.put({ x: s.x, z: s.z, y: s.y, moves: true, faces: true, far: ERRAND.signFar, on: () => signOn(e, p), key: 'sign' }, (q) => sign(q, p.id !== 'giver'));
         if (dog) ids = putDog(kit, p.actor.x, p.actor.z, () => isHome(e, p));
       },
       people: () => (p.people ?? []).concat(p.actor && !dog ? [{ ...p.actor, moves: true, on: () => isHome(e, p) }] : []),
       talk: () => [tell],
       step: !p.actor ? undefined : (T, out, m) => {
-        const dt = T > lastT ? Math.min(0.1, T - lastT) : 0; lastT = T;
+        const dt = T > V[LAST] ? Math.min(0.1, T - V[LAST]) : 0; V[LAST] = T;
         const a = p.actor, s = settle.get(p) ?? stand; if (s === stand) { if (stand.y !== stand.y) { stand.x = a.x; stand.z = a.z; stand.h = a.h; stand.y = places.groundY(a.x, a.z); } else if (dog || !m.player || hyp(m.player.x - a.x, m.player.z - a.z) > 4) stand.h += wrap(a.h - stand.h) * Math.min(1, dt * 3); } else if (s.v > 0.1 || !m.player || dog || hyp(m.player.x - s.x, m.player.z - s.z) > 4 || hyp(s.x - a.x, s.z - a.z) > 0.05) goHome(s, a, dt, dog ? 2 : 1.3);
         if (!isHome(e, p)) return;
         if (!dog) {
           const q = m.player, near = s.v < 0.1 && q && hyp(q.x - s.x, q.z - s.z) < 3.4; if (near) s.h += wrap(Math.atan2(s.x - q.x, s.z - q.z) - s.h) * Math.min(1, dt * 5);
           out.person((p.people ?? []).length, s.x, s.z, s.h, s.v > 0.1 ? 'walk' : near ? 'talk' : a.pose ?? 'stand', s.v, s.y); return;
         }
-        const at = m.player, d = at ? hyp(at.x - s.x, at.z - s.z) : 99, want = s.v > 0.1 ? 0 : 1; sat += Math.max(-dt * 3, Math.min(dt * 2.2, want - sat)); ph += dt;
-        mood.sit = sat; mood.sniff = Math.max(0, Math.sin(ph * 0.5) * 2 - 1.2) * (d > 8 ? 1 : 0); mood.wag = d < 6 ? 1 : isDone(e) ? 0.5 : 0; mood.look = d < 8 ? Math.max(-1, Math.min(1, wrap(Math.atan2(s.x - at.x, s.z - at.z) - s.h))) : 0.5 * Math.sin(ph * 0.7);
+        const cam = ctx.camera.position; if (posed && hyp(cam.x - s.x, cam.z - s.z) > 95) return; posed = true; // (nobody sees it)
+        const at = m.player, d = at ? hyp(at.x - s.x, at.z - s.z) : 99, want = s.v > 0.1 ? 0 : 1; V[SAT] += Math.max(-dt * 3, Math.min(dt * 2.2, want - V[SAT])); V[PH] += dt; const ph = V[PH];
+        mood.sit = V[SAT]; mood.sniff = Math.max(0, Math.sin(ph * 0.5) * 2 - 1.2) * (d > 8 ? 1 : 0); mood.wag = d < 6 ? 1 : isDone(e) ? 0.5 : 0; mood.look = d < 8 ? Math.max(-1, Math.min(1, wrap(Math.atan2(s.x - at.x, s.z - at.z) - s.h))) : 0.5 * Math.sin(ph * 0.7);
         moveDog(out, ids, s, T, mood);
       },
     };

@@ -2,7 +2,7 @@
 import { before } from './things.js';
 
 const OWNER = { x: 101, z: -104, h: 2.7 }, HOME = { x: 101.75, z: -103.45, h: 2.7 }, DOG = { x: 158, z: 36.5, h: 2.97 };
-const ONE = { x: 118, z: -60, h: 1.2 }, TWO = { x: 100, z: 28, h: 0.2 };
+const ONE = { x: 118, z: -60, h: 1.2 }, TWO = { x: 94.2, z: 25.6, h: 0.2 };
 
 export default {
   id: 'dog', title: 'Biscuit comes home', blurb: 'A brown dog with short legs has gone for lunch without telling anybody.', hours: [8, 21],
