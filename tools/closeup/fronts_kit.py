@@ -49,13 +49,17 @@ def entrance(mesh, ctx, w, u, plan="2", kind="canopy", y=0.0, width=.95, height=
     far=False: no plain copy on the detail tier. Triangles main / detail / close for a pair: canopy 12 / 16 / 276,
     portal 26 / 16 / 262, doors 2 / 16 / 196; "s22s" under a canopy 12 / 48 / 482."""
     m, up = mesh.close, K.Wall(w.a, w.b, tops=True)
-    q = K.door_bank(m, w, u, plan, y, width, height, side, transom, mat=mat, glass=glass, metal=metal, opener=opener, far=mesh.detail if far else None)
+    # from the wall out: the glass from afar and the panes .012, the light at night .018 (settle_lit), the stiles .024;
+    # from afar the frame alone shows, its leaves lie behind the glass so that they never cover the light
+    q = K.door_bank(m, w, u, plan, y, width, height, side, transom, mat=mat, glass=glass, metal=metal, opener=opener, o=.024)
+    if far:
+        K.door_bank(mesh.detail, w, u, plan, y, width, height, side, transom, mat=mat, glass=glass, handle=None, metal=metal, closed_by=False, pivots=False, o=.008, effort=0)
     w.rect(mesh, glass, q.u0 + .02, q.u1 - .02, y, q.y1 - .02, .012)                 # from afar; and what the night light lies on
     if kick:
         x = q.u0 + LEAF_JAMB
         for c in plan:
             for _ in range({"2": 2, "1": 1, "s": 0}[c]):
-                K.kick_plate(m, w, x, x + width, y + .012, .2, .037, metal)
+                K.kick_plate(m, w, x, x + width, y + .012, .2, .025, metal)
                 x += width
             x += LEAF_JAMB + (side if c == "s" else 0)
     if ctx is not None:

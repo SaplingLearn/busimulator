@@ -93,7 +93,7 @@ def booth(mesh, b, ctx, raw, v):
     slim = dict(glass="morse_booth_glass", wide=.36)
     F.bare_wall(mesh, ctx, west, [
         ("door", 14.2, {"mat": "kit_bronze", "lamp": False}), ("louvre", 14.2, {"y0": 2.75, "wide": 1.2, "high": 1.5, "pitch": .12}),
-        ("roller", 18.0, {"wide": 5.4, "height": 4.25, "mat": "morse_booth_uhpc", "slat": .2}),
+        ("roller", 18.0, {"wide": 5.4, "height": 4.25, "mat": "kit_alum", "slat": .2}),
         ("louvre", 21.4, {"y0": .3, "wide": .9, "high": 3.95, "pitch": .16}),
         ("hood", 17.75, {"wide": 8.6, "y": 4.35, "high": .5}), ("lamp", 23.0, {"y": 3.2}),
         *[("slit", u, {"y0": 6.2, "high": 3.3, **slim}) for u in (14.4, 19.6, 21.2, 23.6, 31.0, 33.5)],
