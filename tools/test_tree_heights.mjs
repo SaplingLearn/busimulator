@@ -13,6 +13,7 @@ import { parseClose } from '../src/buildings-close.js';
 import { ChunkedBatch } from '../src/chunks.js';
 import { soilY } from '../src/raised-beds.js';
 import { intoDeck } from '../src/stand-height.js';
+import { inRing } from '../src/street-records.js';
 import { TREES_LANDSCAPE } from '../src/trees-landscape.js';
 import { treeAt } from '../src/trees/place.js';
 import { drawnAt, readBeyond } from './heights.mjs';
@@ -57,9 +58,12 @@ for (let i = 0; i < A.treeKind.length; i++) { const t = treeAt(A.trees[i * 2] / 
 for (let i = 0; i < A.lampKind.length; i++) add('lamp outside', A.lamps[i * 2] / 10, A.lamps[i * 2 + 1] / 10, 0, 7, { out: true });
 
 const draw = drawnAt(pts, w), town = ChunkedBatch.thaw(B.town, new THREE.MeshBasicMaterial());
+// (their roofs are drawn over the rectangle a house fills, so out there the true outlines say who stands in a house)
+const inHouse = (() => { const cells = new Map(); let o = 0; for (const n of A.counts) { const r = Array.from(A.corners.subarray(o * 2, (o + n) * 2), (v) => v / 10), X = r.filter((_, i) => !(i & 1)), Z = r.filter((_, i) => i & 1); o += n; for (let i = Math.floor(Math.min(...X) / 40); i <= Math.floor(Math.max(...X) / 40); i++) for (let j = Math.floor(Math.min(...Z) / 40); j <= Math.floor(Math.max(...Z) / 40); j++) { const k = i * 100003 + j; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(r); } } return (x, z) => (cells.get(Math.floor(x / 40) * 100003 + Math.floor(z / 40)) ?? []).some((r) => inRing(r, x, z)); })();
 for (let i = 0; i < town.chunks.count; i++) if (/^beyond-near$/.test(town.chunks.kind[i])) { // (true outlines; from farther away they are simpler)
   const r = town.getGeometryRangeAt(i); draw.mesh('beyond', town.geometry.attributes.position.array, town.geometry.index.array, r.start, r.count); }
 draw.sort();
+for (const p of pts) if (p.out && !inHouse(p.x, p.z)) p.hits = p.hits.filter((h) => h.of !== 'beyond' || h.y < 0.2);
 const b = w.ground.bounds, outside = (p) => p.out || p.x < b.minX || p.x > b.maxX || p.z < b.minZ || p.z > b.maxZ;
 for (const p of pts) if (outside(p) && !p.hits.some((h) => h.y > -0.2 && h.y < 0.2)) p.hits.unshift({ y: 0, of: 'ground' }); // (out there the ground is one plane, src/beyond.js)
 
@@ -79,8 +83,9 @@ check(trees.filter((p) => p.t.kind !== 'shrub' && (D.over(p.x, p.z) < p.t.h || D
   check(stuck, 'no trunk or post in a parapet, a railing or a retaining wall', walls.length);
 }
 if (close) { // what a part lays or plants on the ground all but everywhere (grass, leaves, covers, feet), it lays there everywhere (what the edge of a
-  // cell, 25 m, cuts in two begins anywhere: not looked at)
-  const cut = (v) => Math.abs(v / 25 - Math.round(v / 25)) * 25 < 1.5, by = new Map(), off = (p) => p.y - (near(p)?.y ?? 99); for (const p of pts) if (p.close && !/railings/.test(p.what) && !outside(p) && !cut(p.x) && !cut(p.z)) { const l = by.get(p.what); if (l) l.push(p); else by.set(p.what, [p]); }
+  // cell, 25 m, cuts in two begins anywhere, and what hangs on
+  // posts, walls and fences: not looked at)
+  const cut = (v) => Math.abs(v / 25 - Math.round(v / 25)) * 25 < 1.5, by = new Map(), off = (p) => p.y - (near(p)?.y ?? 99); for (const p of pts) if (p.close && !/railings|low_walls|grey_paint|paper/.test(p.what) && !outside(p) && !cut(p.x) && !cut(p.z)) { const l = by.get(p.what); if (l) l.push(p); else by.set(p.what, [p]); }
   const wrong = []; for (const l of by.values()) { const out = l.filter((p) => Math.abs(off(p)) > 1.6); if (out.length < l.length * 0.05) wrong.push(...out); else wrong.push(...out.filter((p) => p.hits.length && p.y < p.hits[0].y - 0.35)); }
   check(wrong.map((p) => say(p, `; there is: ${p.hits.map((h) => `${h.of} ${h.y}`).join(', ')}`)), 'what the close tier lays on the ground lies on it', close);
 }
