@@ -49,8 +49,9 @@ check(TITLES.at(-1)[0] === PLACES.length && nextTitle(PLACES.length) === null &&
 
 console.log('\nthe way there');
 const world = await loadWorld(), reach = reachOf(world), nearest = [], spawn = world.collision.spawn;
-/** Nothing stands between his eyes and the thing up there (its own roof apart). */
-const sees = (q, [x, y, z]) => { const n = Math.ceil(Math.hypot(x - q.x, z - q.z)), e = q.y + 1.7; for (let i = 2; i < n - 9; i++) { const t = i / n, h = e + (y - e) * t; if (!world.collision.isFree(q.x + (x - q.x) * t, q.z + (z - q.z) * t, 0.05, h, h + 0.1)) return false; } return true; };
+/** Nothing stands between his eyes and the thing up there (its own roof apart), no wall and no crown of a tree. */
+const sees = (q, [x, y, z]) => { const n = Math.ceil(Math.hypot(x - q.x, z - q.z)), e = q.y + 1.7; for (let i = 2; i < n - 9; i++) { const t = i / n, h = e + (y - e) * t; if (!world.collision.isFree(q.x + (x - q.x) * t, q.z + (z - q.z) * t, 0.05, h, h + 0.1)) return false; }
+  const ex = x - q.x, ez = z - q.z; return !world.trees.trees.some((o) => { const t = ((o.x - q.x) * ex + (o.z - q.z) * ez) / (ex * ex + ez * ez), h = e + (y - e) * t; return t > 0 && t < 1 && h < o.h && h > o.h * 0.2 && Math.hypot(q.x + ex * t - o.x, q.z + ez * t - o.z) < o.w / 2; }); };
 for (const p of PLACES) {
   if (p.inside) {
     const b = fs.readFileSync(new URL(`../public/interiors/${p.inside.replace('/', '-')}.bin`, import.meta.url)), d = await decodeBuilding(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), names = new Set(d.rooms.map((r) => r.name));

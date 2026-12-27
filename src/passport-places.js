@@ -55,5 +55,5 @@ export const PLACES = [
   P('east', 'landing', 706, -147, 12, 'The landing at sunset', 'A small float on the river. Come when the sun goes down.', 'You did not say anything for a minute.', { hours: [17.75, 19.5] }),
   P('east', 'deck', 721, 40, 22, 'The parking deck', 'An old motor hotel, with its cars on the first floor.', 'Ice machine: broken since 1974.', { y: [0.4, 3] }),
   P('east', 'canopy', 970, 122, 16, 'The glass canopy', 'At Kenmore everybody waits under the same roof.', 'The next bus is behind the last one.'),
-  P('east', 'sign', 1062, 118, 36, 'The sign, lit', 'Look up at it from the middle of the square, after dark.', 'Half the city finds its way home by it.', { hours: [19.25, 24], look: [949.8, 54, 70.3] }),
+  P('east', 'sign', 1040, 96, 24, 'The sign, lit', 'Look up at it from the middle of the square, after dark.', 'Half the city finds its way home by it.', { hours: [19.25, 24], look: [949.8, 54, 70.3] }),
 ];
