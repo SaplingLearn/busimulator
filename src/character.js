@@ -563,6 +563,45 @@ export function poseCall(pose, t) {
   return pose;
 }
 const _tp = new Pose();
+/** Waving to somebody with the right hand, high up. Loop 2 s. */
+export function poseWave(pose, t) {
+  poseStand(pose, 0);
+  const w = wave(t, 0.5), br = wave(t, 2);
+  setE(pose.q[BONE.chest], -0.02 - 0.012 * br, 0.05, -0.05);
+  setE(pose.q[BONE.head], 0.02, 0.03 * br, 0.05);
+  armTo(pose, 1, _a.set(0.47 + 0.09 * w, 1.77 - 0.03 * Math.abs(w), -0.1), _v.set(1, -0.8, 0.1));
+  hand(pose, 1, 1.5, 1.45, -0.35 * w);
+  return pose;
+}
+/** Holding something out with the right hand, for somebody to take. Loop 4 s. */
+export function poseGive(pose, t) {
+  poseStand(pose, t);
+  const br = wave(t, 4), nod = Math.max(0, wave(t, 2));
+  setE(pose.q[BONE.chest], -0.09 - 0.012 * br, 0.1, 0);
+  setE(pose.q[BONE.head], 0.03 - 0.06 * nod, -0.08, 0);
+  armTo(pose, 1, _a.set(0.13, 1.13 + 0.015 * br, -0.43), _v.set(0.7, -0.9, 0.3));
+  setE(pose.q[BONE.handR], 0.1, -0.5, -0.1);
+  return pose;
+}
+/** Both arms up, bouncing. Loop 2 s. */
+export function poseCheer(pose, t) {
+  poseStand(pose, 0);
+  const b = Math.abs(wave(t, 1)), s = wave(t, 1);
+  pose.root.y -= 0.05 * (1 - b);
+  setE(pose.q[BONE.chest], 0.05 * b, 0.04 * s, 0.03 * s); setE(pose.q[BONE.head], 0.12 * b, 0, 0);
+  legTo(pose, -1, _l.set(-0.11, ANKLE_H, 0.02), 0, 0.12); legTo(pose, 1, _l.set(0.11, ANKLE_H, -0.02), 0, 0.12);
+  armTo(pose, -1, _a.set(-0.3, 1.7 + 0.12 * b, -0.08), _v.set(-1, -0.4, 0.2)); armTo(pose, 1, _a.set(0.3, 1.7 + 0.12 * b, -0.08), _v.set(1, -0.4, 0.2));
+  return pose;
+}
+/** Applause, before the chest. Loop 2 s. */
+export function poseClap(pose, t) {
+  poseStand(pose, 0);
+  const o = 0.03 + 0.11 * (0.5 + 0.5 * wave(t, 0.5)), br = wave(t, 2);
+  setE(pose.q[BONE.chest], -0.03 - 0.012 * br, 0, 0); setE(pose.q[BONE.head], 0.02, 0.06 * br, 0.02 * br);
+  armTo(pose, -1, _a.set(-o, 1.2, -0.31), _v.set(-0.9, -0.7, 0.2)); armTo(pose, 1, _a.set(o, 1.2, -0.31), _v.set(0.9, -0.7, 0.2));
+  return pose;
+}
+const _l = new THREE.Vector3();
 
 const _s0 = new Pose(), _s1 = new Pose(), _p0 = new THREE.Vector3(), _p1 = new THREE.Vector3(), _k0 = new THREE.Vector3(), _k1 = new THREE.Vector3(), _f0 = new THREE.Quaternion(), _f1 = new THREE.Quaternion(), _h = new THREE.Vector3();
 /**
@@ -714,6 +753,10 @@ export const CLIPS = [
   { name: 'talk', frames: 64, duration: 8, pose: (p, ph) => poseTalk(p, ph * 8) },
   { name: 'arms', frames: 32, duration: 8, pose: (p, ph) => poseArms(p, ph * 8) },
   { name: 'call', frames: 32, duration: 8, pose: (p, ph) => poseCall(p, ph * 8) },
+  { name: 'wave', frames: 48, duration: 2, pose: (p, ph) => poseWave(p, ph * 2) },
+  { name: 'give', frames: 24, duration: 4, pose: (p, ph) => poseGive(p, ph * 4) },
+  { name: 'cheer', frames: 32, duration: 2, pose: (p, ph) => poseCheer(p, ph * 2) },
+  { name: 'clap', frames: 48, duration: 2, pose: (p, ph) => poseClap(p, ph * 2) },
 ];
 // sitting down on each of the seats: played once, not a loop
 for (const [name, p] of Object.entries(POSE)) if (FEET[p] !== undefined) { const c = CLIPS.find((o) => o.name === name); CLIPS.push({ name: `${name}Down`, frames: 20, once: true, pose: (q, u) => poseDown(q, (o, t) => c.pose(o, t), FEET[p], u) }); }
