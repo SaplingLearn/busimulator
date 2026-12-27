@@ -25,8 +25,7 @@
 //       attribution
 //     }
 //   river.json   the Charles: { polygons: [ { name, polygon: [[lng,lat], ...] } ] }, projected
-//                here with frame.js. It overlaps areas.water (same colour, same layer) and
-//                carries the river on past the north edge of the map.
+//                here with frame.js. Coarser than areas.water, which is taken where it is there.
 //
 // Everything flat is painted: vertex colours, cut into grid cells for culling (see chunkFlat below: one
 // geometry per cell in a ChunkedBatch, one draw call), triangles emitted bottom layer first, no depth
@@ -45,14 +44,18 @@
 //   -10.7  ground-road   the carriageways at ROAD_Y: the same
 //   -10.6                markings at the sidewalk's level, without a depth test: wherever nothing is yet
 //   -10.5  ground-flat   the sidewalk level: everything but the lowered carriageways, the same
+//   -10.47 road-depth    the plane y = ROAD_Y into the depth buffer, but not over the low ground
+//   -10.46               the openings of the river (src/streets/river.js) and, with them, of the railway (src/transit.js): the
+//                        depth back to the far plane and the stencil's marks off, because over the water one looks on
+//                        to the low bank as well
 //   -10.45 low-depth     the ground that lies lower than the avenue (src/land.js): cut out of everything above and
 //                        laid on its slopes, sidewalk and carriageway as real surfaces. First its depth alone, a
 //                        hair too far away, because a slope can hide what lies behind it
 //   -10.4                markings down there
 //   -10.4  ground-skirt  bare ground outside the map; src/beyond.js puts the town's ground in its place
 //   -10.35 ground-low    ... and all the ground, both levels, painted top first like the rest, with a depth test
-//   -8.8   road-depth    the plane y = ROAD_Y into the depth buffer, but not over the low ground
-//   -8.5                 the railway's own opening (src/transit.js), into its bed and its open cut
+//   -8.5                 the railway's own opening where there is no river to share it with
+//   -8.45                the sheet of water
 //   -8.4                 kerbs, ramps, aprons (src/street-kerbs.js): ordinary geometry from here on
 //
 // The ground material is MeshLambertMaterial: the scene needs lights (a hemisphere or ambient
@@ -71,7 +74,7 @@ import { paintBorder, aboveGround, drivePlan, kerbStrips, paintCourses, paintDri
 import { paintBrick } from './questrom-walks.js';
 import { createCutting } from './streets/cutting.js';
 import { trees_landscape_plan } from './trees-landscape.js';
-import { CELLS, KIND as LAND_KIND, LAND_BOXES, landPieces, sinkFlat } from './land.js';
+import { CELLS, KIND as LAND_KIND, LAND_BOXES, RIVER_CELLS, landPieces, landY, sinkFlat } from './land.js';
 import { bankFloor, sinkBanks } from './com-banks.js';
 import { isDrive } from './drive-shape.js';
 
@@ -511,10 +514,16 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   // 1. base plane; round it lies a skirt (assembleGround), until the town outside is there (src/beyond.js)
   b.rect(minX, minZ, maxX, maxZ, Y, col.base);
 
+  // 1a. the low strip beside the river is green where the map says nothing: lawn, and the dark belt of trees behind the
+  //     union and the law tower. No walk runs beside the parkway and its ramps
+  const mid = (t, k) => (t[k] + t[k + 2] + t[k + 4]) / 3, parkway = (r) => r.k.startsWith('motorway') && r.pts.some((v, i) => i % 2 === 0 && landY(v, r.pts[i + 1]) < -0.2);
+  const green = (t) => (mid(t, 0) > -151 && mid(t, 0) < 70 ? col.wood : col.grass);
+  for (const c of RIVER_CELLS) if (c.kind === LAND_KIND.ground) b.polygon([c.t], Y, green(c.t));
+
   // 1b. beside a street the ground is paved up to the walls: a wide band under everything the map
   //     knows better (grass, plazas, car parks), so that ribbon, footway and what lies between merge
   for (const [i, r] of (data.roads ?? []).entries()) {
-    if (isLowered(r)) b.ribbon(surface.ways[i].pts, r.w / 2 + O.pavedReach, r.w / 2 + O.pavedReach, Y, col.sidewalk);
+    if (isLowered(r) && !parkway(r)) b.ribbon(surface.ways[i].pts, r.w / 2 + O.pavedReach, r.w / 2 + O.pavedReach, Y, col.sidewalk);
   }
   paintWalks(b, col, Y, fronts); // and on to the houses, where they stand farther back
   // the decks over the turnpike's cutting: what runs down there is not painted on them
@@ -522,6 +531,8 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
 
   // 1c. what the map does not know, from the land cover survey: yards, courts, lots, the rail yard. The mapped things go over it
   if (data.cover) paintCover(b, ties, data.cover, col, Y);
+  // 1d. the slopes down to the river's low strip are green, whatever is paved along the lane on their crest; what the map names lies over them
+  for (const c of RIVER_CELLS) if (c.kind === LAND_KIND.ground && Math.hypot(c.a, c.b) > 0.12) b.polygon([c.t], Y, green(c.t));
 
   // 2. soft ground: grass, wood, pitches
   const areas = data.areas ?? {};
@@ -530,9 +541,8 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
     for (const rings of areas[kind] ?? []) b.polygon(rings, Y, colour);
   }
 
-  // 3. water: the river from river.json, then OSM water (ponds, and the river again so there is
-  //    water under the bridges, where river.json stops short)
-  for (const poly of river?.polygons ?? []) {
+  // 3. water, as OSM has it; river.json's coarser river only where there is none (it would wash over the shore)
+  for (const poly of areas.water?.length ? [] : river?.polygons ?? []) {
     const ring = [];
     for (const [lng, lat] of poly.polygon) ring.push(...toWorld(lng, lat));
     b.polygon([ring], Y, col.water);
@@ -701,7 +711,7 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
 }
 /** Where the sidewalk's level is open over the low ground: the carriageways and the mouths of ramps and drives, convex outlines. */
 export function lowOpenings(surface) {
-  const near = (q) => { let hit = false; for (const LAND_BOX of LAND_BOXES) for (let i = 0; i < q.length && !hit; i += 2) hit = q[i] > LAND_BOX[0] - 60 && q[i] < LAND_BOX[2] + 60 && q[i + 1] > LAND_BOX[1] - 60 && q[i + 1] < LAND_BOX[3] + 60; return hit; };
+  const near = (q) => LAND_BOXES.some(([x0, z0, x1, z1]) => { for (let i = 0; i < q.length; i += 2) if (q[i] > x0 - 60 && q[i] < x1 + 60 && q[i + 1] > z0 - 60 && q[i + 1] < z1 + 60) return true; return false; });
   return [...maskPieces(surface).filter((p) => p.open && p.kind !== 'bed' && near(p.q)).map((p) => p.q), ...surface.facets.filter((f) => !f.over && near(f.poly)).map((f) => f.poly)];
 }
 const areaOf = (r) => { let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1]; return Math.abs(a) / 2; };
@@ -848,7 +858,7 @@ function assembleGround({ bounds, attribution, trees, treePlan, batches, triangl
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setIndex(b.idx);
     const plate = new THREE.Mesh(g, plateMaterial);
     plate.name = 'road-depth';
-    plate.renderOrder = -8.8;
+    plate.renderOrder = -10.47;
     plate.matrixAutoUpdate = false;
     group.add(plate);
     triangles += nx * nz * 2;

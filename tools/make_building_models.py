@@ -17192,9 +17192,8 @@ def main():
                     else:
                         top = max(top, build_volume(mesh, v, ctx, {b.ref} | {f"{p['type']}/{p['id']}" for p in b.parts}, rng))
             if not backdrop:
+                ctx.level = (lambda: facades.end(mesh, b, ctx, vols, kind, top)) if facades else None
                 closeup.finish(CLOSEUP, mesh, b, ctx, vols, top)
-                if facades:
-                    facades.end(mesh, b, ctx, vols, kind, top)
             for m, q in ctx.lit.prims.items():
                 ctx.lit_owner.setdefault(m, array.array("H")).extend([len(ctx.lit_refs)] * ((q.n - lit_before.get(m, 0)) // 4))
             ctx.lit_refs.append(b.ref)

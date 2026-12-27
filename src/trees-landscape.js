@@ -18,6 +18,7 @@
 
 import * as THREE from 'three';
 import { baked } from './baked.js';
+import { landSlope, landY } from './land.js';
 import { reservationTrees, treeAt } from './trees/place.js';
 import { ARENA_TREES } from './arena-plaza.js';
 import { STUVI_TREES, stuviTree } from './stuvi-grounds.js';
@@ -344,9 +345,12 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
     gTrisAcc += tplTris[t];
   }
   /** template t at (x, y, z), turned by yaw about +y, scaled (sx, sy, sz) */
+  const fall = {};
   function put(t, x, y, z, yaw, sx, sy, sz, rgb) {
     qq.setFromAxisAngle(up, yaw);
-    piece(t, m4.compose(tv.set(x, y, z), qq, sv.set(sx, sy, sz)), rgb);
+    // on the slopes down to the parkway: so deep that it does not float on its lower side
+    landSlope(x, z, fall); const c = Math.cos(yaw), s = Math.sin(yaw), sink = (Math.abs(fall.a * c - fall.b * s) * sx + Math.abs(fall.a * s + fall.b * c) * sz) * (t === TPL.dome ? 0.8 : 0.5);
+    piece(t, m4.compose(tv.set(x, y + landY(x, z) - sink, z), qq, sv.set(sx, sy, sz)), rgb);
   }
   /** a limb-like template from point a to point b, thickness r (the unit is 1 tall along +y) */
   const da = new THREE.Vector3();
