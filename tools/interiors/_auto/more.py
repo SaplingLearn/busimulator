@@ -623,7 +623,9 @@ def lamps(K):
     for k in range(3):
         with p.at(-0.7 + 0.7 * k, -0.12, 0.04, rx=35, rz=(k - 1) * 12):
             p.cyl("plastic_black", 0, 0, -0.16, 0.02, 0.05, n=6)
-            p.cyl("lamp_warm", 0, 0, -0.165, -0.16, 0.042, n=6)
+            c = [(0.042 * math.cos(math.pi * i / 3), -0.162, -0.042 * math.sin(math.pi * i / 3)) for i in range(6)][::-1]
+            p.quad("lamp_warm", c[0], c[1], c[2], c[3])
+            p.quad("lamp_warm", c[3], c[4], c[5], c[0])
     p.light(-0.35, -0.35, 0.1, 0.8)
     p.light(0.35, -0.35, 0.1, 0.8)
     p = K.part("auto_ring", "ceiling", tags="lamp")                  # thin ring of light 1.4 m

@@ -14,8 +14,8 @@ from ._builder import rot_of
 from ._dress import _bb, rot
 
 TOP = {"fw_grill_table": .75, "fw_table_banquet": .75, "fw_table_four": .75, "fw_counter_tile": 1.0, "fw_counter_slat": 1.0, "fw_sushi_case": 1.06, "fw_donut_case": 1.2, "fw_ice_case": 1.21,
-       "table_cafe": .74, "table_cafe_square": .74, "table_canteen": .74, "table_high": 1.06, "booth": .755, "table_prep": .9, "counter_plain": 1.0, "bar_counter": 1.08, "counter_pastry": 1.25,
-       "table_dining": .75, "table_dining_large": .75, "table_round": .75, "table_display": .8}
+       "fw_table_round": .74, "table_cafe_square": .74, "table_canteen": .74, "table_high": 1.06, "fw_booth": .755, "table_prep": .9, "counter_plain": 1.0, "bar_counter": 1.08, "counter_pastry": 1.25,
+       "table_dining": .75, "fw_table_long": .75, "table_round": .75, "table_display": .8}
 
 
 class Eat:
@@ -317,7 +317,7 @@ def order(E, side, t0, line, back=1.0, gear=(), board=None, boards=1, tops=(), q
 def booths(E, side, t0, n, tint, tint2=None, lay=(), lamp=None, low=1.75, pitch=1.80):
     out = []
     for k in range(n):
-        q = E.wall(side, "booth", t0 + .9 + pitch * k, tint=tint, tint2=tint2, step=.04)
+        q = E.wall(side, "fw_booth", t0 + .9 + pitch * k, tint=tint, tint2=tint2, step=.04)
         if q and lay:
             R = E.D.rng
             E.on(q, lay[1], 0, .22) if len(lay) > 1 and lay[1] else None
@@ -419,11 +419,11 @@ def coffee(D, side=None, street=None):
     window_bar(E, lay=("mug", "laptop"))
     bench(E, o, 2.7, max(0, int((E.Z - 5.6) / 1.2)), "cloth", lay=(None, "mug"), top="#E8E2D4", seat2="wood", lamp=("fw_drop", "#2F5D50"))
     for z in (E.Z * .52,):
-        E.table("table_dining_large", E.W * .5 + (.2 if o == "left" else -.2), z, 90, "stool_low", 6, ("laptop", "plant_table"), tint="wood", seat="wood")
+        E.table("fw_table_long", E.W * .5 + (.2 if o == "left" else -.2), z, 90, "stool_low", 6, ("laptop", "plant_table"), tint="wood", seat="wood")
     if E.W > 9:                                              # a big room: deep chairs in the middle and at the back
         for x, z in ((.50, .27), (.56, .82)):
             easy(E, E.W * (x if o == "left" else 1 - x), E.Z * z, "#7A4A32" if z > .5 else "#5E6B4A")
-    fill(E, "table_cafe", "fw_chair_bow", 2, ("mug",), tint="#E8E2D4", seat2="wood", most=9)
+    fill(E, "fw_table_round", "fw_chair_bow", 2, ("mug",), tint="#E8E2D4", seat2="wood", most=9)
     rest(E, "pendant_globe", 2.6, 2.4, "#BA9650", 3, 3, True, ducts=.3)
     D.finish()
 
@@ -436,7 +436,7 @@ def donuts(D, side=None, street=None):
     order(E, s, 1.9, ["fw_donut_case"] * n + ["fw_counter_tile"], 1.0, gear=("fw_donut_wall",) * (1 if n < 2 else 2) + ("unit_sink",), board="fw_menu_donuts", boards=1, tint=("#E7A0AE", "#F0E6D2"), tint2="#F4F0E6",
           tops=((n, "till", -.3, 0, 180), (n, "coffee_maker", .25, -.1, 180), (0, "fw_donuts", .2, 0, 0)))
     window_bar(E, top="#F0E6D2", seat="#D86A82", lay=("fw_donuts", "cup_paper"))
-    fill(E, "table_cafe", "fw_chair_bow", 2, ("fw_donuts",), tint="#F7F3EA", seat="#D86A82", seat2="#EFE4D0") if E.W > 4.2 else None
+    fill(E, "fw_table_round", "fw_chair_bow", 2, ("fw_donuts",), tint="#F7F3EA", seat="#D86A82", seat2="#EFE4D0") if E.W > 4.2 else None
     E.wall(other(s), "fw_neon_cup", E.Z * .45)
     rest(E, "pendant_globe", 2.2, 2.4, "#E7A0AE", 1, 2, kinds=("picture_abstract",))
     D.finish()
@@ -454,9 +454,9 @@ def bubble_tea(D, side=None, street=None, ices=False):
     o = other(s)
     E.wall(o, "fw_neon_cup", E.Z * .40)
     if E.W > 4.6:
-        bench(E, o, 2.2, int((E.Z - 3.4) / 1.2), "#8FB8A8", "#F2EDE2", "table_cafe", lay=("fw_tea_cups",), top="#FBF8F0", seat="#E8A0A8", seat2="#D9B98C")
+        bench(E, o, 2.2, int((E.Z - 3.4) / 1.2), "#8FB8A8", "#F2EDE2", "fw_table_round", lay=("fw_tea_cups",), top="#FBF8F0", seat="#E8A0A8", seat2="#D9B98C")
     window_bar(E, top="#F2EDE2", seat="#E8A0A8", lay=("fw_tea_cups",))
-    fill(E, "table_cafe", "stool_low", 2, ("fw_tea_cups",), tint="#FBF8F0", seat="#D9B98C")
+    fill(E, "fw_table_round", "stool_low", 2, ("fw_tea_cups",), tint="#FBF8F0", seat="#D9B98C")
     rest(E, "pendant_globe_large" if E.r.h > 3.5 else "pendant_globe", 2.3, 2.3, "#F2EDE2", 2, 2, kinds=("picture_abstract",))
     D.finish()
 
@@ -535,7 +535,7 @@ def pasta(D, side=None, street=None):
     E = Eat(D, street)
     s = side or far(E)
     n = max(3, min(5, int((E.Z - 4.6) / 1.2)))
-    c = order(E, s, 2.4, ["fw_counter_tile"] * n, 1.15, gear=("range_restaurant", "table_prep", "range_restaurant", "sink_commercial"), tint="#9C3B2C", tint2="#E8DEC8", stools=("stool_wood", 2, "#5B3322"),
+    c = order(E, s, 2.4, ["fw_counter_tile"] * n, 1.15, gear=("range_restaurant", "table_prep", "range_restaurant", "sink_commercial"), tint="#9C3B2C", tint2="#E8DEC8", stools=("fw_stool_wood", 2, "#5B3322"),
               tops=((0, "till", .2, 0, 180), (1, "fw_pasta_rack", 0, -.1, 0), (3, "fw_pasta_rack", 0, -.1, 0), (2, "fw_wine", .3, 0, 0), (4, "fw_wine", .2, 0, 0)))
     for k, p in enumerate(c):
         E.over(p, "fw_drop", 1.85, 0, "#9C3B2C")
@@ -676,7 +676,7 @@ def pho(D, side=None, street=None):
     order(E, s, 2.2, ["bar_counter"] * n, 1.1, gear=("range_restaurant", "range_restaurant", "table_prep", "sink_commercial"), tint="#7A9A6A", tint2="#E9DFC8", stools=("fw_stool", 3, "#C2452F", "#5B3A28"),
           tops=((0, "till", -.5, 0, 180), (0, "flats_noodles", .3, .12, 0), (1, "flats_noodles", -.4, .12, 0), (1, "flats_bowls", .4, -.12, 0), (2, "flats_noodles", .2, .12, 0)))
     for p in [p for p in D.placed if p["part"] == "range_restaurant"]:
-        D.on(p, "flats_pots", 0, .38, top=.94)
+        D.on(p, "fw_pots", 0, .38, top=.94)
         _sets.above(D, p, "hood_kitchen")
     o = other(s)
     bench(E, o, 2.0, max(0, int((E.Z - 3.3) / 1.2)), "#5E7F58", "#8A5A36", lay=("flats_noodles", "fw_sauces"), top="#C99A5A", seat="#5E7F58", seat2="#8A5A36") if E.W > 4.4 else None
@@ -748,7 +748,7 @@ def burritos(D, side=None, street=None):
           tops=((n, "till", -.2, 0, 180), (n, "fw_cups", .3, 0, 0)))
     o = other(s)
     booths(E, o, 2.2, max(0, int((E.Z - 3.4) / 1.8)), "#7A3A2A", "#C99A5A", ("fw_burrito", "fw_sauces"))
-    fill(E, "table_high", "stool_wood", 6, ("fw_burrito", "fw_sauces"), tint="#C99A5A", seat="#6B4A33", most=3, area=(0, 1.0, E.W, E.Z * .55))
+    fill(E, "table_high", "fw_stool_wood", 6, ("fw_burrito", "fw_sauces"), tint="#C99A5A", seat="#6B4A33", most=3, area=(0, 1.0, E.W, E.Z * .55))
     fill(E, "fw_table_four", "fw_chair_shell", 4, ("fw_burrito", "fw_sauces"), tint="#C99A5A", tint2="#3A3634", seat="#4A4E50")
     E.wall(o, "fw_neon_sun", E.Z * .5, y=.45)
     rest(E, "fw_dome", 2.6, 2.4, "#4A4E50", 2, 3, ducts=.35)
@@ -790,9 +790,9 @@ def blue_caffe(D, side=None, street=None):
     order(E, s, 2.8, ["counter_pastry", "counter_pastry", "bar_counter", "bar_counter"], 1.05, gear=("back_bar", "unit_sink", "unit_base", "fridge_reach"), board="fw_menu_coffee", tint="#2F4F7A", tint2="#EDEBE4",
           tops=((2, "espresso_machine", -.2, -.05, 180), (2, "till", .55, 0, 180), (3, "glasses_row", 0, 0, 0), (3, "coffee_grinder", .5, -.1, 180)))
     o = other(s)
-    bench(E, o, 2.4, max(0, min(8, int((E.Z - 5) / 1.2))), "#2F4F7A", "#3A2A20", "table_cafe", lay=("mug",), top="#EDEBE4", seat="#C9A24A", seat2="#3A2A20", lamp=("fw_drop", "#2F4F7A"))
+    bench(E, o, 2.4, max(0, min(8, int((E.Z - 5) / 1.2))), "#2F4F7A", "#3A2A20", "fw_table_round", lay=("mug",), top="#EDEBE4", seat="#C9A24A", seat2="#3A2A20", lamp=("fw_drop", "#2F4F7A"))
     easy(E, E.W * (.36 if o == "left" else .64), E.Z * .8, "#2F4F7A", rug="#C9A24A")
-    fill(E, "table_cafe", "fw_chair_bow", 3, ("mug",), tint="#EDEBE4", seat2="#3A2A20", most=7)
+    fill(E, "fw_table_round", "fw_chair_bow", 3, ("mug",), tint="#EDEBE4", seat2="#3A2A20", most=7)
     rest(E, "pendant_globe", 2.6, 2.4, "#BA9650", 3, 5, True)
     D.finish()
 
@@ -815,7 +815,7 @@ def market(D, side=None, street=None):
         for k, p in enumerate(("gondola", "gondola_b")):
             E.put(p, X, E.Z - 2.75 - 1.22 * k, 90)
     window_bar(E, top="#D0B48C", seat="#E98A3A", lay=("fw_donuts", "cup_paper"))
-    fill(E, "table_cafe", "fw_chair_bow", 2, ("fw_donuts",), tint="#F7F3EA", seat="#E98A3A", seat2="#D0B48C", most=7)
+    fill(E, "fw_table_round", "fw_chair_bow", 2, ("fw_donuts",), tint="#F7F3EA", seat="#E98A3A", seat2="#D0B48C", most=7)
     rest(E, "pendant_drum", 2.8, 2.5, "#EFE6D2", 2, 3)
     D.finish()
 
@@ -873,9 +873,9 @@ def food_hall(D, stalls=()):
     for k, z in enumerate((5.6, 14.4)):                      # planting beds as islands
         for x in (mid - 4.4, mid + 4.4):
             E.put("plant_palm", x, z, 40 * k, tint="#2A8C84")
-    fill(E, "table_dining_large", "fw_chair_shell", 6, ("fw_curry", "flats_noodles"), gap=(1.15, .85), a=0, tint="#C99A5A", seat="#2A8C84", area=(area[0], 4.0, area[2], E.Z * .55), most=12)
-    fill(E, "table_high", "stool_wood", 6, ("fw_basket", "fw_tea_cups"), gap=(1.1, .8), a=0, tint="#8A5A36", seat="#3A3634", area=(area[0], E.Z * .55, area[2], E.Z * .55 + 2.6), most=6)
-    fill(E, "table_cafe", "fw_chair_slat", 3, ("fw_tacos",), gap=(.9, .8), tint="#EFE8DA", seat="#B4553A", seat2="#3A3634", area=(area[0], E.Z * .55 + 2.6, area[2], area[3]), most=14)
+    fill(E, "fw_table_long", "fw_chair_shell", 6, ("fw_curry", "flats_noodles"), gap=(1.15, .85), a=0, tint="#C99A5A", seat="#2A8C84", area=(area[0], 4.0, area[2], E.Z * .55), most=12)
+    fill(E, "table_high", "fw_stool_wood", 6, ("fw_basket", "fw_tea_cups"), gap=(1.1, .8), a=0, tint="#8A5A36", seat="#3A3634", area=(area[0], E.Z * .55, area[2], E.Z * .55 + 2.6), most=6)
+    fill(E, "fw_table_round", "fw_chair_slat", 3, ("fw_tacos",), gap=(.9, .8), tint="#EFE8DA", seat="#B4553A", seat2="#3A3634", area=(area[0], E.Z * .55 + 2.6, area[2], area[3]), most=14)
     for k in range(5):
         for j in range(4):
             E.hang("fw_rattan" if (k + j) % 2 else "fw_dome", area[0] + (area[2] - area[0]) * (j + .5) / 4, 4.6 + (area[3] - 4.6) * (k + .5) / 5, 0, E.r.h - 4.1, "#C9A05A" if (k + j) % 2 else hue[0])
@@ -894,7 +894,10 @@ def food_hall(D, stalls=()):
 def back_kitchen(D):
     """The kitchen behind: ranges under a hood, steel tables, the wash-up."""
     from .flats_shops import big_kitchen
+    n = len(D.I.placed)
     big_kitchen(D)
+    for p in D.I.placed[n:]:                                 # its heaviest pieces in the light make
+        p["part"] = {"rack_dishes": "fw_rack", "flats_pots": "fw_pots", "duct_round": "fw_duct"}.get(p["part"], p["part"])
 
 
 SHOPS = {f.__name__: f for f in (coffee, donuts, bubble_tea, bubble_tea_ices, sushi, seafood_house, seafood_boil, thai, pasta, viet, korean_grill, halal_grill, taqueria, taco_bar, cantina, chicken, fiery, southern, pho, pizza, pizzeria, subs, bowls, burritos,

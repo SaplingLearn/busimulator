@@ -200,7 +200,7 @@ def shops(K):
         for i in range(6):
             x, c = -0.48 + i * 0.19, ("plastic_black", "auto_red", "oak_dark", "auto_drum", "chrome")[(i * 2 + k * 3) % 5]
             for s in (-1, 1):
-                p.box(c, x + s * 0.035 - 0.028, y + 0.02, 0.13, x + s * 0.035 + 0.028, y + 0.06, 0.137)
+                p.box(c, x + s * 0.035 - 0.028, y + 0.02, 0.13, x + s * 0.035 + 0.028, y + 0.06, 0.137, "-z-y-x+x")
     p.light(0, 2.1, 0.3, 0.5)
     f = p.far
     f.box("auto_wood_tint", -0.6, 0, 0, 0.6, 0.62, 0.32, "-z")
@@ -248,9 +248,9 @@ def shops(K):
                 p.box("pine", -0.24, -0.1, -0.2, 0.24, 0.04, 0.2, "+y")
                 m = ("auto_red", "auto_orange", "auto_leaf", "auto_yellow", "auto_leaf_dark", "auto_plum")[r * 3 + c]
                 p.box(m, -0.22, -0.02, -0.18, 0.22, 0.0, 0.18, "-y")
-                for i in range(4):
+                for i in range(3):
                     for j in range(3):
-                        p.lathe(m, -0.16 + i * 0.107, -0.12 + j * 0.12, [(0.052, 0), (0.042, 0.045), (0, 0.07)], 5, False)
+                        p.lathe(m, -0.145 + i * 0.145, -0.12 + j * 0.12, [(0.066, 0), (0.05, 0.05), (0, 0.08)], 5, False)
     p.far.quad("auto_orange", (-0.74, 0.5, 0.42), (0.74, 0.5, 0.42), (0.74, 0.92, -0.42), (-0.74, 0.92, -0.42))
     p.far.box("auto_wood_tint", -0.74, 0, -0.42, 0.74, 0.5, 0.42)
     p.solid(-0.75, -0.42, 0.75, 0.42, 0.95)
