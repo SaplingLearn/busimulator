@@ -202,7 +202,7 @@ function frontBeds(S, F) {
       const far = F.hit(x + nx * 2, z + nz * 2, nx, nz, reach - 2) + 2;
       let wall = far, osm = null;
       for (let d = 2; d <= Math.min(far + 5, reach + 2); d += 0.5) if ((osm = S.buildingAt(x + nx * d, z + nz * d))) { let lo = d - 0.5, hi = d; for (let i = 0; i < 5; i++) { const c = (lo + hi) / 2; if (S.buildingAt(x + nx * c, z + nz * c)) hi = c; else lo = c; } wall = Math.min(wall, hi); break; }
-      if (wall >= reach - 0.01 || wall < walk + thin || PAVED_TO_THE_WALL.has(osm) || statueCorner(x, z) || castleGate(x, z)) return stop();
+      if (wall >= reach - 0.01 || wall < walk + thin || PAVED_TO_THE_WALL.has(osm) || statueCorner(x, z) || castleGate(x, z) || (osm === 'way/29787983' && z < 122)) return stop(); // (before the College of Communication: src/com-plaza.js)
       let d0 = walk, d = 2.2; while (d < wall && PAVED.has(S.surface(x + nx * d, z + nz * d))) d += 0.2;
       d0 = Math.max(walk, d - 0.1);
       let d1 = Math.min(wall, d0 + deep);

@@ -16,6 +16,7 @@ import { SPOT_FIELDS } from './poses.js';
 import { chairs, SIZE } from './furniture/cafe_tables.js';
 import { LENGTH as IRON } from './furniture/bench_iron.js';
 import { LENGTH as OTHERS } from './furniture/bench_others.js';
+import { seats as lawnSeats, types as LAWN } from './furniture/lawn_chairs.js';
 import { RIVER_BENCHES, RIVER_TABLES } from './streets/river-things.js';
 
 export { SPOT_FIELDS };
@@ -30,6 +31,7 @@ function seatsOf(it) {
   if (it.t === 'bench') return row(IRON[it.v & 1], 0.232, SPOT.bench);
   if (it.t === 'benchOther') return row(OTHERS[it.v], it.v < 2 ? 0.215 : 0.245, it.v < 2 ? SPOT.bench : SPOT.sit);
   if (it.t === 'river') return row(1.8, 0.15, SPOT.bench);
+  if (LAWN[it.t]) return lawnSeats(it.t).map(([x, z, turn, table]) => [x, z, turn, table ? SPOT.table : it.t === 'lawnchair' ? SPOT.bench : SPOT.sit]);
   if (it.t !== 'cafe') return [];
   if (it.v === 3) return [-1, 1].flatMap((s) => [-0.48, 0.42].map((x) => [x * s, s * (SIZE.picnic.reach - 0.24), s > 0 ? Math.PI : 0, SPOT.table]));
   return chairs(it.v).map(([x, z, t]) => [x + (Math.sin(t) * SIZE.chair) / 2, z + (Math.cos(t) * SIZE.chair) / 2, t, SPOT.table]);

@@ -72,6 +72,7 @@ import { paintBrick } from './questrom-walks.js';
 import { createCutting } from './streets/cutting.js';
 import { trees_landscape_plan } from './trees-landscape.js';
 import { CELLS, KIND as LAND_KIND, LAND_BOXES, landPieces, sinkFlat } from './land.js';
+import { bankFloor, sinkBanks } from './com-banks.js';
 import { isDrive } from './drive-shape.js';
 
 /** Flat, soft colours. Tune here. */
@@ -695,6 +696,7 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   for (const c of CELLS) if (c.kind === LAND_KIND.ground) floor.tri(floor.vert(c.t[0], 0, c.t[1], SHUT), floor.vert(c.t[2], 0, c.t[3], SHUT), floor.vert(c.t[4], 0, c.t[5], SHUT));
   sinkFlat(floor, lowDepth, open);
   for (const q of open) for (const p of landPieces(q, ROAD_Y)) { const v = p.map(([x, y, z]) => lowDepth.vert(x, y, z, SHUT)); for (let k = 1; k + 1 < v.length; k++) lowDepth.tri(v[0], v[k], v[k + 1]); }
+  { const bank = new FlatBuilder(); bankFloor(bank, SHUT); sinkBanks(bank, lowDepth); sinkBanks(b, low); sinkBanks(mask, gone); } // before the College of Communication (src/com-banks.js)
   return { pave: b, road: extra, mask, ties, low, lowDepth };
 }
 /** Where the sidewalk's level is open over the low ground: the carriageways and the mouths of ramps and drives, convex outlines. */
@@ -842,6 +844,7 @@ function assembleGround({ bounds, attribution, trees, treePlan, batches, triangl
     const b = new FlatBuilder(), c = [0, 0, 0], sx = w / nx, sz = d / nz;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) b.rect(minX + i * sx, minZ + j * sz, minX + (i + 1) * sx, minZ + (j + 1) * sz, ROAD_Y, c);
     sinkFlat(b, new FlatBuilder());
+    sinkBanks(b, new FlatBuilder());
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setIndex(b.idx);
     const plate = new THREE.Mesh(g, plateMaterial);
     plate.name = 'road-depth';
@@ -854,6 +857,7 @@ function assembleGround({ bounds, attribution, trees, treePlan, batches, triangl
     const S = GROUND_OPTIONS.skirt, b = new FlatBuilder();
     b.rect(bounds.minX - S, bounds.minZ - S, bounds.maxX + S, bounds.maxZ + S, 0, Object.assign(b.color(PALETTE.base), { kind: KIND.base }));
     sinkFlat(b, new FlatBuilder()); // (not over the low ground, which is painted after it)
+    sinkBanks(b, new FlatBuilder());
     const skirt = new THREE.Mesh(b.geometry(), pave);
     skirt.name = 'ground-skirt'; skirt.renderOrder = -10.4; skirt.receiveShadow = true; skirt.matrixAutoUpdate = false;
     group.add(skirt);

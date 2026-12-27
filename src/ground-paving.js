@@ -9,6 +9,7 @@
 //                             drawn there (src/streets/cutting-draw.js), not on the deck over it
 import { driveShape } from './drive-shape.js';
 import { KERB_WIDTH } from './surface-levels.js';
+import { comZone } from './com-plaza.js';
 
 const hyp = Math.hypot;
 const FRONT = 24;                    // m from the kerb within which a house stands on the street
@@ -50,7 +51,7 @@ export function walkFronts({ surface, collision }) {
   const out = [], { kerbs, segs } = surface;
   const wallAt = (x, z, nx, nz) => { // metres to the first wall; NaN: none, or another street comes before it
     for (let d = 1.5; d <= FRONT; d += 0.75) {
-      if (surface.isRoad(x + nx * d, z + nz * d)) return NaN;
+      if (surface.isRoad(x + nx * d, z + nz * d) || comZone(x + nx * d, z + nz * d)) return NaN; // (what stands in a lawn is no house)
       if (collision.isFree(x + nx * d, z + nz * d, 0.12)) continue;
       let a = d - 0.75, b = d; for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (collision.isFree(x + nx * m, z + nz * m, 0.12)) a = m; else b = m; }
       return b + 0.12;

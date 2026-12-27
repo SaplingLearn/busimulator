@@ -22,6 +22,7 @@ import { trunkRadius } from './trees/stand.js';
 import { cutWalls } from './trolley-cut.js';
 import { ARENA_MASTS } from './arena-plaza.js';
 import { COURT_SHRUBS, STAIR_111 } from './cummington-court.js';
+import { comWalls } from './com-plaza.js';
 import { checkedPlaces } from './seats.js';
 
 const POST = 0.01;
@@ -48,6 +49,8 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   for (const [x, z] of ARENA_MASTS) walls.push(post(x, z, 0.12, 3, 'mast'));
   STAIR_111.forEach(([ax, az], i) => { const [bx, bz] = STAIR_111[(i + 1) % 4]; walls.push({ ax, az, bx, bz, top: 4.3, name: 'steel stair' }); });
   for (const [ax, az, bx, bz, pad] of COURT_SHRUBS) walls.push({ ax, az, bx, bz, top: 0.85, pad, name: 'shrubs' });
+
+  walls.push(...comWalls());
 
   // ---- posts of src/street-furniture.js (everything of src/furniture has walls already, by its `solid`) --------
   const along = (x, z, h, half, r, top, name) => ({ ax: x - Math.cos(h) * half, az: z + Math.sin(h) * half, bx: x + Math.cos(h) * half, bz: z - Math.sin(h) * half, top, pad: r, name });
