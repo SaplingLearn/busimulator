@@ -233,6 +233,9 @@ def _strip(m, key, L, s, t):
     other = next((q for q in big[1:] if N[0] * q[0] + N[2] * q[2] < .999), None)
     x, z = N[0], N[2]
     deep, wide = DEEP / 2, WIDE
+    flat = [e for e in L if N[0] * e[2][0] + N[2] * e[2][2] > .999]
+    if not other and len({_side(e, len(key) == 2) for e in flat}) < 2:
+        return 0                                                # all on one side of it: the edge of an opening, and the strip would show in there
     if other:
         x, z = N[0] + other[0], N[2] + other[2]
         k = math.hypot(x, z)
@@ -245,13 +248,19 @@ def _strip(m, key, L, s, t):
         if not out:
             c = x * N[0] + z * N[2]                             # cosine of half the angle between the two normals
             wide = min(WIDE, .9 * deep * c / max(1e-3, math.sqrt(max(0.0, 1 - c * c))))
-    e = max(L, key=lambda e: e[1] - e[0])
+    e = max(flat, key=lambda e: (round(e[5][0] * N[0] + e[5][2] * N[2], 3), e[1] - e[0]))       # (of two sheets the one in front)
     uv = None
     if e[7] is not None:                                        # a painted wall: its plain strip
-        (a, b), (lo, hi) = G.blank_u(e[7]), G.band_v(e[7])
+        a, b, lo, hi = G.plain_strip(e[7])
         uv = ((a, lo), (b, lo), (b, hi), (a, hi))
     _quad(m, e[4], len(key) == 2, L[0][5], L[0][6], s + .004, t - .004, x, z, deep, wide, uv)
     return 1
+
+
+def _side(e, upright):
+    """On which side of its edge a face lies: they run round it to the left, seen from outside."""
+    (x, _, z), A, B = e[2], e[5], e[6]
+    return (B[1] > A[1]) if upright else (B[0] - A[0]) * z - (B[2] - A[2]) * x > 0
 
 
 def _quad(m, mat, upright, A, B, s, t, x, z, deep, wide, uv):

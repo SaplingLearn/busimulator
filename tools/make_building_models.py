@@ -3374,6 +3374,14 @@ def blank_u(band):
     return BLANK_U if x0 - 5 >= BLANK_U[1] * TEX_W or x0 < 12 else (1 / TEX_W, (x0 - 5) / TEX_W)
 
 
+def plain_strip(band):
+    """(u0, u1, v0, v1) of plain wall to go with a band. One that is glass from edge to edge has none, and pulled over a
+    whole end wall it is a single window without a frame: brick beside the ribbons, concrete beside the glass."""
+    if band in CURTAIN_BANDS and min(w[0] for w in WINDOWS[band]) < 12:
+        band = B_BRICK if band in (B_MODERN, B_MED_BRICK, B_SHOP) else B_CONCRETE
+    return blank_u(band) + band_v(band)
+
+
 def is_alley(name):
     """The service ways behind the houses have names too (Public Alley 437, Back Street)."""
     return bool(name) and ("Alley" in name or name == "Back Street")
@@ -13411,7 +13419,8 @@ def east_sheets_flat_wall(mesh, ctx, v, sg, y0, y1, mat, wins, k, T, lights=True
         mesh.wall(mat, row_off(p, eu, u0), row_off(p, eu, u1), gy1, y1)
         s = u1
         # reveals and the glass
-        W.block(mesh, mat, u0, u1, gy0, gy1, -rev, 0.0, "ud")
+        W.block(mesh, mat, u0, u1, gy0, gy0, -rev, 0.0, "u")          # the sill looks up, the head down
+        W.block(mesh, mat, u0, u1, gy1, gy1, -rev, 0.0, "d")
         W.block(mesh, mat, u0, u0, gy0, gy1, -rev, 0.0, "r")
         W.block(mesh, mat, u1, u1, gy0, gy1, -rev, 0.0, "l")
         mesh.wall("glass_dark", row_off(row_off(p, eu, u0), nrm, -rev), row_off(row_off(p, eu, u1), nrm, -rev), gy0, gy1)
