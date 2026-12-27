@@ -125,8 +125,24 @@ export function sinkFlat(b, low, open = []) {
   for (const R of REGIONS) sinkInto(R, b, low, open);
   return low;
 }
+/** Convex parts of one flat triangle, joined again wherever the two together are convex too: fewer triangles for the same picture. */
+function joined(parts) {
+  const same = (a, b) => Math.abs(a[0] - b[0]) < 1e-5 && Math.abs(a[2] - b[2]) < 1e-5, turn = (a, b, c) => (b[0] - a[0]) * (c[2] - b[2]) - (b[2] - a[2]) * (c[0] - b[0]);
+  const tidy = (p) => p.filter((v, i) => { const a = p[(i + p.length - 1) % p.length], c = p[(i + 1) % p.length], L = Math.hypot(c[0] - a[0], c[2] - a[2]); return !same(v, c) && !(L > 1e-5 && Math.abs(turn(a, v, c)) / L < 1e-5); });
+  const L = parts.map((p) => tidy(areaOf(p) < 0 ? [...p].reverse() : p)).filter((p) => p.length > 2);
+  const two = (p, q) => {
+    for (let i = 0; i < p.length; i++) for (let j = 0; j < q.length; j++) {
+      const a = p[i], b = p[(i + 1) % p.length]; if (!same(a, q[(j + 1) % q.length]) || !same(b, q[j])) continue;
+      const o = []; for (let k = 0; k < p.length; k++) o.push(p[(i + 1 + k) % p.length]); for (let k = 2; k < q.length; k++) o.push(q[(j + k) % q.length]);
+      const t = tidy(o); return t.length > 2 && t.every((v, k) => turn(v, t[(k + 1) % t.length], t[(k + 2) % t.length]) > -1e-6) ? t : null;
+    }
+    return null;
+  };
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const o = two(L[i], L[j]); if (o) { L[i] = o; L.splice(j, 1); j = i; } }
+  return L;
+}
 function sinkInto(R, b, low, open) {
-  const P = b.pos, C = b.col, E = b.ext, keep = [], n = E.length / (P.length / 3), { x0: X0, x1: X1, z0: Z0, z1: Z1 } = R;
+  const drawn = new Map(), P = b.pos, C = b.col, E = b.ext, keep = [], n = E.length / (P.length / 3), { x0: X0, x1: X1, z0: Z0, z1: Z1 } = R;
   const cuts = open.map((q) => { const t = lined(q); let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < t.length; i += 2) { x0 = Math.min(x0, t[i]); x1 = Math.max(x1, t[i]); z0 = Math.min(z0, t[i + 1]); z1 = Math.max(z1, t[i + 1]); } return { t, x0, x1, z0, z1 }; }).filter((c) => !beside(R, c.x0, c.x1, c.z0, c.z1));
   const put = (B, p, to) => {
     const at = [];
@@ -143,13 +159,18 @@ function sinkInto(R, b, low, open) {
     // on the level: beside the box, and in it
     let rest = tri;
     for (const [ax, az, bx, bz] of [[X0, Z0, X1, Z0], [X1, Z0, X1, Z1], [X1, Z1, X0, Z1], [X0, Z1, X0, Z0]]) { if (rest.length < 3) break; const o = half(rest, ax, az, bx, bz, -1); if (o.length > 2) put(b, o, keep); rest = half(rest, ax, az, bx, bz, 1); }
-    if (rest.length > 2) for (const c of near(R, x0, x1, z0, z1, R.levelCols)) { const p = within(rest, c.t); if (p) put(b, p, keep); }
+    if (rest.length > 2) for (const p of joined(near(R, x0, x1, z0, z1, R.levelCols).map((c) => within(rest, c.t)).filter((p) => p && Math.abs(areaOf(p)) > 1e-7))) put(b, p, keep);
     for (const [c, p] of hits) {
       if (c.kind !== KIND.ground) continue; // the steps and the bed beside them are built
-      let list = [p]; const [bx0, bx1, bz0, bz1] = boxOf(p);
-      for (const q of cuts) if (q.x0 < bx1 && q.x1 > bx0 && q.z0 < bz1 && q.z1 > bz0) list = list.flatMap((o) => without(o, q.t));
-      for (const o of list) if (Math.abs(areaOf(o)) > 1e-4) put(low, o.map((v) => { const w = v.slice(); w[1] += c.a * v[0] + c.b * v[2] + c.c; return w; }), low.idx);
+      // (layers lie one over the other, the lowest first: what covers all of a cell leaves nothing to be seen of those below it)
+      let layers = drawn.get(c); if (!layers) drawn.set(c, (layers = [])); if (Math.abs(areaOf(p)) > (c.area ??= Math.abs((c.t[2] - c.t[0]) * (c.t[5] - c.t[1]) - (c.t[3] - c.t[1]) * (c.t[4] - c.t[0])) / 2) - 1e-3) layers.length = 0;
+      layers.push(p);
     }
+  }
+  for (const [c, layers] of drawn) for (const p of layers) {
+    let list = [p]; const [bx0, bx1, bz0, bz1] = boxOf(p);
+    for (const q of cuts) if (q.x0 < bx1 && q.x1 > bx0 && q.z0 < bz1 && q.z1 > bz0) list = list.flatMap((o) => without(o, q.t));
+    for (const o of list) if (Math.abs(areaOf(o)) > 1e-4) put(low, o.map((v) => { const w = v.slice(); w[1] += c.a * v[0] + c.b * v[2] + c.c; return w; }), low.idx);
   }
   b.idx = keep;
 }
