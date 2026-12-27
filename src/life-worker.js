@@ -11,6 +11,7 @@
 //   out  { input, frames }      the answer to each input: `input` to be used again, a frame for every step
 //        { error }              it cannot go on: the main thread takes over
 import { baked, setBaked } from './baked.js';
+import { joinLanes, joinWays, WAYS_PATH } from './beyond-ways.js';
 import { buildCollision, BAKED_SEGMENTS_PATH, decodeGlbSegments } from './collision.js';
 import { createLifeCore, FRAME_LENGTH } from './life-core.js';
 import { createOccluders } from './occlusion.js';
@@ -35,9 +36,11 @@ async function build({ base, baked: files, seed, busSpacing, warmSeconds, trees,
   const values = Promise.all(files.map(async (url) => {
     for (const bytes of packsOf(await inflated(url))) { const pack = decodePack(bytes, (meta) => OURS.test(meta.name)); if (pack) setBaked(pack.meta.name, decodeValues({ tree: pack.meta.tree, arrays: pack.arrays })); }
   })).catch((err) => console.info('[life] not baked, worked out here:', err.message)); // the dev server while it bakes
-  const [map, records, raw, models, footprints, river, segments] = await Promise.all([get('data/ground.json'), get(RECORDS_PATH).catch(() => null), get('data/roadnet.json'),
+  const [map, beyond, records, raw, models, footprints, river, segments] = await Promise.all([get('data/ground.json'), get(WAYS_PATH).catch(() => null), get(RECORDS_PATH).catch(() => null), get('data/roadnet.json'),
     get('data/building-models.json'), get('data/building-footprints.json'), get('data/river.json').catch(() => null), get(BAKED_SEGMENTS_PATH, 'arrayBuffer')]);
   await values;
+  joinWays(map, null, beyond);
+  joinLanes(raw, beyond);
   const ground = applyStreetRecords(map, records);
   markDecks(ground);
   const net = buildRoadnet(raw), collision = buildCollision({ models, footprints, river, glbSegments: decodeGlbSegments(segments).segments });

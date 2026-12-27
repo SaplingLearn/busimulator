@@ -30,6 +30,8 @@ import { createPlanting } from './planting.js';
 import { bakeDecks, bakeFields, bakeLamps } from './look-fields.js';
 import { createStreets } from './streets.js';
 import { addStreetSolids } from './street-solids.js';
+import { edge } from './world-edge.js';
+import { createBeyond, loadBeyond } from './beyond.js';
 
 /** ctx: with scene and params. load: { buildings(), collision(), props(), baked? }, promises of what they are named for. */
 export async function startFirst(ctx, load, mark = () => {}) {
@@ -52,16 +54,18 @@ export async function startFirst(ctx, load, mark = () => {}) {
     return { data, river, roadnet, transit, surface };
   })());
   ctx.start = { street, props: load.props };
-  const ground = timed('ground', (load.baked?.() ?? Promise.resolve()).then(() => bakedGround(async () => { const s = await street(); return [s.data, s.river, { omitRails: transitRailIds, surface: s.surface, net: s.roadnet }]; })));
-  const kerbs = ground.then(() => streetKerbs(async () => (await street()).surface));
+  const ground = timed('ground', (load.baked?.() ?? Promise.resolve()).then(() => bakedGround(async () => { const s = await street(); return [s.data, s.river, { omitRails: transitRailIds, surface: s.surface, net: s.roadnet, layout: s.transit.layout, collision: await collision }]; })));
+  const kerbs = ground.then(() => streetKerbs(street));
   Object.assign(ctx, { buildings: await buildings, ground: await ground, collision: await collision });
   ctx.ground.group.add(await kerbs);
   ctx.collision.setBounds(ctx.ground.bounds);
+  ctx.collision.setBorder(edge); // the player's own, narrower world
   ctx.scene.add(ctx.ground.group, ctx.buildings.group);
 }
 
 export async function* startRest(ctx) {
   const { scene, start, ground, buildings, dayNight, culling, params } = ctx;
+  const outside = ctx.renderer.render && params.get('beyond') !== '0' ? loadBeyond() : null; // comes while the rest is made
   const { data, river, roadnet, transit, surface } = await start.street();
   data.trees = ground.trees;
   Object.assign(ground, { data, surface });
@@ -70,7 +74,7 @@ export async function* startRest(ctx) {
   const add = (o) => { scene.add(o); dayNight.adopt(o); culling.manage(o); };
   // raised ways, water, parkway (src/streets/); first, because the water's openings go into the railway cut's mask
   const riverBridges = await inSteps(riverSteps({ scene, data, river, collision: ctx.collision, surface, net: roadnet, cutMask: transit.group.getObjectByName('transit-cut-mask') }));
-  if (riverBridges.batch) dayNight.adopt(riverBridges.batch);
+  if (riverBridges.batch) dayNight.adopt(riverBridges.batch, riverBridges.nets);
   ctx.decks = riverBridges.decks;
   if (dayNight.sky) riverBridges.bindSky(dayNight.sky.material.uniforms); // what the water mirrors
   // until people.js knows the platforms and steps too
@@ -103,7 +107,11 @@ export async function* startRest(ctx) {
   yield ['people', people];
   if (ctx.decks) for (const t of ground.treePlan.trees) t.y = ctx.decks.standY(t.x, t.z, 0); // on the bank: on its slope
   if (ctx.renderer.render) { // (not where the world is baked: the trees' pictures need a graphics card)
-    const forest = await createForest({ renderer: ctx.renderer, camera: ctx.camera, plan: ground.treePlan, season: seasonNow(params), quality: ctx.preset, culling });
+    const beyond = ctx.beyond = await createBeyond(ctx, outside); // the town round the map; its trees stand in the same forest
+    if (beyond) { scene.add(beyond.group); culling.manage(beyond.group); cityLights.addFar(beyond.lamps); }
+    yield ['beyond', beyond];
+    const everyTree = beyond ? { ...ground.treePlan, trees: [...ground.treePlan.trees, ...beyond.trees] } : ground.treePlan;
+    const forest = await createForest({ renderer: ctx.renderer, camera: ctx.camera, plan: everyTree, season: seasonNow(params), quality: ctx.preset, culling });
     scene.add(forest.mesh); // every tree
     forest.setLamps(cityLights.lamps, cityLights.lampHeads); // light on the crowns, and room in them for the lanterns
     yield ['forest', forest];

@@ -94,7 +94,7 @@
   <body>
     <canvas id="view"></canvas>
     <div id="stats" hidden></div>
-    <div id="help">WASD move · Arrow keys or mouse (click first) look around · Shift run · E bike · Wheel zoom · Esc release · C character · F3 stats</div>
+    <div id="help">WASD move · Arrow keys or mouse (click first) look around · Shift run · E bike, door, lift · Wheel zoom · Esc release · C character · F3 stats</div>
     <div id="hint" hidden><span></span></div>
     <div id="lost" role="alert" hidden><b>The 3D graphics stopped</b><p>The graphics driver reset, so nothing can be drawn. Reload the game. If this comes back, quit the browser completely and open it again.</p><button type="button" onclick="location.reload()">Reload the game</button></div>
     <main id="loading">
@@ -133,7 +133,7 @@
         <button id="loading-enter" type="button" hidden>Start walking</button>
       </div>
     </main>
-    <div id="credit"><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · Street records: <a href="https://data.boston.gov/" target="_blank" rel="noopener">City of Boston</a>, <a href="https://data.cambridgema.gov/" target="_blank" rel="noopener">City of Cambridge</a> · Independent fan project, not affiliated with Boston University</span></div>
+    <div id="credit"><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · Street records: <a href="https://data.boston.gov/" target="_blank" rel="noopener">City of Boston</a>, <a href="https://data.cambridgema.gov/" target="_blank" rel="noopener">City of Cambridge</a> · Land cover: <a href="https://www.mass.gov/info-details/massgis-data-2016-land-coverland-use" target="_blank" rel="noopener">MassGIS and NOAA</a> · Independent fan project, not affiliated with Boston University</span></div>
     <script>
       // What goes wrong before or beside the game's own script; src/loading.js uses it too.
       { // the graphics driver takes the picture away: without a word there would be an empty page

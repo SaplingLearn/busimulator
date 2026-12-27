@@ -57,7 +57,5 @@ Every sign, awning and band is blank. The Packard Building's carved name and clo
 
 ## Not built, or still wrong next to this row
 
-- 1027-1033 (way/29588471): only the east 45 % of the front is four storeys (15.1 m); the rest is a shop row of 5.6 m.
-- 1028 (way/1119478977): rebuilt since; LiDAR 13.4 m at the front, 16.1 m further back. Its look is NOT RESOLVED.
-- 1065 (way/29680682): roof 8.1 m, parapet 8.3 m (the code has 6.6 and 7.8); pale piers with stepped pinnacles in 2011.
+- 1027-1033, 1028 and 1065 are built since: `avenue-west-as-built.md` (it corrects what stood here).
 - 1090 (way/1051737244), a car-repair shed in the second row, and 1126-1132, past the map edge.

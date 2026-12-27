@@ -26,8 +26,10 @@ const SLOW_ZONES = [
   [694.2, 698.4], [700.4, 774.5], [910.9, 916], [922.6, 933.9], [1030.6, 1034.8], [1041, 1052],
   [1063.3, 1067.5], [1283.7, 1287.9], [1328.5, 1397.1], [1434.8, 1439], [1444.4, 1454.2], [1458, 1462.2],
   [1644.7, 1648.9], [1651.7, 1661.6], [1672.5, 1682.3], [1687.5, 1691.7], [1759.5, 1828.1], [1893.1, 1897.3],
-  [1902.1, 1911.9], [1913.9, 1918.1], [2175.5, 2193.5], [2196.8, 2211], [2215.7, 2223.6], [2225.6, 2262.3],
+  [1902.1, 1911.9], [1913.9, 1918.1], [2175.5, 2194.1], [2196.2, 2210.7], [2215.7, 2223.6], [2225.6, 2262.3],
 ];
+
+const CRUISE = 11.2, BEYOND = 760; // m/s; m that trains run on beyond the point 60 m past the map's edge
 
 /**
  * The line as the schedule sees it: chainages of the stopping points (platform middles), of
@@ -38,7 +40,7 @@ const SLOW_ZONES = [
 export const B_BRANCH_LINE = Object.freeze({
   length: 2264.3,                      // portal mouth to the west map edge
   enter: -150,                         // trains appear / vanish here, deep in the tunnel
-  exit: 2264.3 + 60,                   // ... and here, past the west map edge
+  exit: 2264.3 + 60 + BEYOND,          // ... and here, past the west map edge, where they are too small to see
   stops: Object.freeze([
     Object.freeze({ id: 'blandford', s: 138.7 }),
     Object.freeze({ id: 'bu-east', s: 494.3 }),
@@ -52,14 +54,14 @@ export const B_BRANCH_LINE = Object.freeze({
 
 export const SERVICE = Object.freeze({
   headway: 480,       // s between trains, each way (8 min, the weekday peak; 8-12 min otherwise)
-  cruise: 11.2,       // m/s (25 mph) between stops
+  cruise: CRUISE,     // m/s (25 mph) between stops
   slow: 4.5,          // m/s (10 mph) through crossings and along platforms
   trainHalf: 23.4,    // half a two-car train (src/transit.js TRAIN_LENGTH / 2)
   accel: 1,           // m/s^2
   decel: 1,           // m/s^2
   dwell: 20,          // s at each stop
   outboundPhase: 0,   // an outbound train leaves `enter` when (t - phase) is a multiple of headway
-  inboundPhase: 240,  // inbound trains leave `exit` half a headway later
+  inboundPhase: 240 - BEYOND / CRUISE, // inbound trains pass a point 60 m past the map's edge half a headway later: how far out they appear changes nothing on the map
 });
 
 const PLAN_STEP = 0.5; // m: the speed profile is worked out on this grid

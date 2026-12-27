@@ -9,6 +9,7 @@
 //   B.lathe(x, y, z, prof, n)   a turned shape: prof [[r, y], ...]
 //   B.batch()                   -> ChunkedBatch
 //   B.shade = (p) => 0..1       darkens what is built while it is set (under a deck)
+//   a fourth number in a point  added to the finish there: metres from the middle of the track / 10 (FIN.bed), of the rail / 0.2 (FIN.rail)
 //
 // Finishes are flat colour plus a pattern worked out in the fragment shader from the world position
 // (no textures): grain, joints, courses, planks, rust. They fade out with distance.
@@ -16,9 +17,12 @@
 import * as THREE from 'three';
 import { ChunkedBatch } from '../chunks.js';
 import { lookUniforms, skyUniforms } from '../look.js';
+import { STONE_GLSL, TRACK, trackFenceMaterial } from '../transit-surface.js';
 import { CAUSTIC_GLSL, bankUniforms } from './water-light.js';
 
-export const FIN = { plain: 0, concrete: 1, asphalt: 2, steel: 3, wood: 4, stone: 5, grass: 6, ballast: 7, mesh: 8, lamp: 9, bars: 10, lattice: 11, picket: 12 };
+export const FIN = { plain: 0, concrete: 1, asphalt: 2, steel: 3, wood: 4, stone: 5, grass: 6, ballast: 7, mesh: 8, lamp: 9, bars: 10, lattice: 11, picket: 12, crushed: 13, bed: 14, rail: 15 };
+/** What one sees through goes into a batch of its own (nets()), where a pixel gets the share the wires have of it. By finish: how it is woven. */
+const NETS = { [FIN.mesh]: { pitch: 0, bar: 0 }, [FIN.bars]: { pitch: 0.13, bar: 0.025 }, [FIN.lattice]: { pitch: 0, bar: 0.03, mesh: 0.3 }, [FIN.picket]: { pitch: 0.09, bar: 0.045 } }, NET_KINDS = Object.keys(NETS);
 // (main: only the river bridge is big enough to be seen from everywhere; rails, walls and barriers along the parkway go earlier)
 const BIG = { x: [-340, -180], z: [-420, -130] }, SMALL_FAR = 650;
 export const TIERS = { main: { far: 1500, cell: 100 }, mid: { far: 200, cell: 60 }, close: { far: 55, cell: 30 } };
@@ -28,7 +32,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 export class Kit {
-  constructor() { this.cells = new Map(); this.tier = 'main'; this.fin = FIN.plain; this.col = 0xffffff; this._c = new THREE.Color(); this._hex = -1; this._rgb = [1, 1, 1]; this.shade = null; }
+  constructor() { this.cells = new Map(); this.woven = new Map(); this.tier = 'main'; this.fin = FIN.plain; this.col = 0xffffff; this._c = new THREE.Color(); this._hex = -1; this._rgb = [1, 1, 1]; this.shade = null; }
   rgb() { if (this._hex !== this.col) { this._hex = this.col; this._c.setHex(this.col); this._rgb = [this._c.r, this._c.g, this._c.b]; } return this._rgb; }
   bucket(x, z) {
     const c = TIERS[this.tier].cell, k = `${this.tier}|${Math.floor(x / c)}|${Math.floor(z / c)}`;
@@ -38,11 +42,16 @@ export class Kit {
   }
   tri(a, b, c, n = null) {
     const N = n ?? unit(cross(sub(b, a), sub(c, a))), o = this.bucket((a[0] + b[0] + c[0]) / 3, (a[2] + b[2] + c[2]) / 3), k = this.rgb();
-    for (const p of [a, b, c]) { const d = this.shade ? this.shade(p) : 1; o.pos.push(p[0], p[1], p[2]); o.nor.push(N[0], N[1], N[2]); o.col.push(k[0] * d, k[1] * d, k[2] * d); o.fin.push(this.fin); }
+    for (const p of [a, b, c]) { const d = this.shade ? this.shade(p) : 1; o.pos.push(p[0], p[1], p[2]); o.nor.push(N[0], N[1], N[2]); o.col.push(k[0] * d, k[1] * d, k[2] * d); o.fin.push(this.fin + (p[3] ?? 0)); }
   }
   quad(a, b, c, d) { this.tri(a, b, c); this.tri(a, c, d); }
-  /** A quad seen from both sides. */
-  sheet(a, b, c, d) { this.quad(a, b, c, d); this.quad(d, c, b, a); }
+  /** A quad seen from both sides; a and b its foot. Of a see-through finish it goes to nets(). */
+  sheet(a, b, c, d) {
+    const kind = NET_KINDS.indexOf(String(this.fin)); if (kind < 0) { this.quad(a, b, c, d); this.quad(d, c, b, a); return; }
+    const s = TIERS.mid.cell, k = `${Math.floor((a[0] + b[0]) / 2 / s)}|${Math.floor((a[2] + b[2]) / 2 / s)}`; let o = this.woven.get(k); if (!o) this.woven.set(k, (o = { pos: [], nor: [], col: [], trk: [] }));
+    const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, tx = (b[0] - a[0]) / l, tz = (b[2] - a[2]) / l, rgb = this.rgb(), foot = (p) => (p === a || p === d ? a : b)[1];
+    for (const p of [a, b, c, a, c, d]) { const g = this.shade ? this.shade(p) : 1; o.pos.push(p[0], p[1], p[2]); o.nor.push(-tz, 0, tx); o.col.push(rgb[0] * g, rgb[1] * g, rgb[2] * g, 1); o.trk.push(p[0] * tx + p[2] * tz, p[1] - foot(p), TRACK.fence + kind); }
+  }
   poly(pts, y, up = true) { // a convex ring [x, z, ...] at one height
     for (let i = 1; i + 1 < pts.length / 2; i++) {
       const a = [pts[0], y, pts[1]], b = [pts[i * 2], y, pts[i * 2 + 1]], c = [pts[i * 2 + 2], y, pts[i * 2 + 3]];
@@ -80,7 +89,7 @@ export class Kit {
       if (prof[k][0] > 0) this.tri(a, c, b); if (prof[k + 1][0] > 0) this.tri(a, d, c);
     }
   }
-  get triangles() { let n = 0; for (const c of this.cells.values()) n += c.pos.length / 9; return n; }
+  get triangles() { let n = 0; for (const m of [this.cells, this.woven]) for (const c of m.values()) n += c.pos.length / 9; return n; }
   stats() { const o = {}; for (const c of this.cells.values()) o[c.tier] = (o[c.tier] ?? 0) + c.pos.length / 9; return o; }
   /** Everything in one geometry (for a thing that moves). */
   geometry() {
@@ -103,6 +112,18 @@ export class Kit {
     b.castShadow = true; b.receiveShadow = true;
     return b;
   }
+  /** The see-through fences and railings: one more draw call where any is near. They throw no shadow (a sheet would throw a solid one). */
+  nets(name = 'river-nets') {
+    const parts = [...this.woven.values()].map((c) => {
+      const g = new THREE.BufferGeometry(), put = (n, a, size) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, size));
+      put('position', c.pos, 3); put('normal', c.nor, 3); put('color', c.col, 4); put('aTrack', c.trk, 3);
+      return { geometry: g, kind: 'river-mid', far: TIERS.mid.far, noShadow: true };
+    });
+    this.woven.clear(); if (!parts.length) return null;
+    const b = new ChunkedBatch(parts, trackFenceMaterial(Object.values(NETS)), name, { small: true });
+    b.castShadow = false; b.receiveShadow = true; b.renderOrder = 7; // (after the lamps' pools of light, as the trolley line's)
+    return b;
+  }
 }
 
 /** MeshLambert with the finishes. uNight lights the lamp lenses (FIN.lamp). */
@@ -121,6 +142,8 @@ uniform float uNight, uWaterT, skySunVis;
 uniform vec3 skySun, skySunC;
 uniform sampler2D lookMarks;
 ${CAUSTIC_GLSL}
+${STONE_GLSL}
+vec2 rbTilt = vec2(0.0);
 float rbHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float rbNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(rbHash(i), rbHash(i + vec2(1, 0)), f.x), mix(rbHash(i + vec2(0, 1)), rbHash(i + vec2(1, 1)), f.x), f.y); }
@@ -154,25 +177,18 @@ float rbLine(float v, float w) { float d = abs(fract(v - 0.5) - 0.5), a = fwidth
     k += (rbNoise(q * 42.0) - 0.5) * 0.34 * nearF + (rbNoise(q * 0.8) - 0.5) * 0.18;
   } else if (f == 7.0) { // ballast and rip-rap
     float s = rbNoise(q * 17.0) * 0.6 + rbNoise(q * 41.0) * 0.4; k += (s - 0.5) * 0.75 * nearF + (rbNoise(q * 2.0) - 0.5) * 0.15;
-  } else if (f == 8.0) { // chain link, 50 mm: wire near, a veil far off
-    vec2 w = vec2(q.x + q.y, q.x - q.y) / 0.075; float a = max(fwidth(w.x), fwidth(w.y));
-    float wire = max(1.0 - smoothstep(0.05, 0.05 + a, abs(fract(w.x) - 0.5)), 1.0 - smoothstep(0.05, 0.05 + a, abs(fract(w.y) - 0.5)));
-    float dith = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-    if (mix(wire, step(dith, 0.26), smoothstep(0.35, 0.8, a)) < 0.5) discard;
   }
-  else if (f == 11.0 || f == 12.0) { // crossed flat bars, 30 mm; flat pickets, 45 mm wide and as far apart
-    vec2 w = f == 11.0 ? vec2(q.x + q.y, q.x - q.y) / 0.30 : vec2(q.x / 0.09, 0.5); float a = max(fwidth(w.x), fwidth(w.y)), h = f == 11.0 ? 0.05 : 0.25;
-    float bar = max(1.0 - smoothstep(h, h + a, abs(fract(w.x) - 0.5)), f == 11.0 ? 1.0 - smoothstep(h, h + a, abs(fract(w.y) - 0.5)) : 0.0);
-    float dith = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-    if (mix(bar, step(dith, f == 11.0 ? 0.3 : 0.55), smoothstep(0.3, 0.8, a)) < 0.5) discard;
-  }
-  else if (f == 10.0) { // railing bars, 25 mm every 130 mm
-    float v = q.x / 0.13, a = fwidth(v), bar = 1.0 - smoothstep(0.1, 0.1 + a, abs(fract(v) - 0.5));
-    float dith = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-    if (mix(bar, step(dith, 0.3), smoothstep(0.3, 0.7, a)) < 0.5) discard;
+  else if (f == 13.0 || f == 14.0) { // crushed stone; the bed of a track, trodden and oily between the rails
+    diffuseColor.rgb = tballast(diffuseColor.rgb, vWp.xz, dFdx(vWp.xz), dFdy(vWp.xz), rbTilt);
+    if (f == 14.0) diffuseColor.rgb = ttrodden(diffuseColor.rgb, vWp.x + vWp.z, (vFin - 14.0) * 10.0);
+  } else if (f == 15.0) { // rails: a bright band on the head, rust below
+    if (flatTop) diffuseColor.rgb = trailtop(diffuseColor.rgb, vWp.x + vWp.z, (vFin - 15.0) * 0.2, px);
+    else { float a = tnoise(q * 5.0); k *= 0.72 + 0.5 * mix(0.5, tnoise(q * vec2(38.0, 90.0)), tsee(0.02, px)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.115, 0.065), 0.25 + 0.3 * a); }
   }
   diffuseColor.rgb *= clamp(k, 0.25, 1.6);
 }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (dot(rbTilt, rbTilt) > 0.0) normal = normalize(normal + (viewMatrix * vec4(rbTilt.x, 0.0, rbTilt.y, 0.0)).xyz);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (vFin > 8.5 && vFin < 9.5) totalEmissiveRadiance += diffuseColor.rgb * (uNight * 1.6);
 float hW = vWp.y + 1.05;

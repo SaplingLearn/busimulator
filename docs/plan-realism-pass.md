@@ -13,7 +13,8 @@ previous pass: its rules on windows, paint and light still hold where this file 
 
 - Every rule in `CLAUDE.md`: no logos, seals, mascots, wordmarks or lettering of real
   organisations, no brand names, nothing from a photo in the repo, Warren Towers finished.
-  Blank sign panels, plain street numbers and generic pictograms are fine.
+  Blank sign panels, plain street numbers and generic pictograms are fine. Shop signs keep the real sign's
+  kind, shape and colours and say a word of the trade or an invented name (`tools/closeup/signs.py`), never the real one.
 - Heights, storey counts, opening counts, colours and massing already applied from the survey.
 - No new dependencies. The generator is standard-library Python, offline and deterministic: the
   same input gives the same bytes. Sources of facts, best first: `refs/survey/b6-quick-checks.md`,
@@ -99,7 +100,7 @@ from a hash of the id gives way to any published description. The area's owner a
 | Booth Theatre | The glass wall leans toward Commonwealth Avenue. Its lobby outline must reach the collision data |
 | Morse Auditorium | Seven bays on the north front, door on the axis. Dome unchanged |
 | Fuller Building | Five storeys plus penthouse in the applied height, three wide windows a bay |
-| 1010 Comm Ave | Unchanged at four storeys. 163-173 Amory St: filed height |
+| 1010 Comm Ave | A shop hall with a five-storey block behind it (`refs/survey/avenue-west-as-built.md`; this plan had four storeys throughout). 163-173 Amory St: filed height |
 | Lansdowne garage | Two decks |
 | Ballpark | Street fronts from the National Register text; a player cannot walk onto the field |
 | Arena | Roof clipped to the walls; facade storeys as filed |

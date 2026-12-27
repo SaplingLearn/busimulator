@@ -16,6 +16,7 @@ export const BUS_SHELTER = {
 };
 export const BUS_POST = { r: 0.03, height: 2.9, plate: { w: 0.32, h: 0.46, y: 2.45 }, disc: 0.17 };
 const MATCH = 70;        // m: a recorded stop this near to a served one, on the same side, is that stop
+const SHARE = 14;        // m: two lines that stop one behind the other wait under one shelter
 const KERB_TO_POST = 0.62;
 
 function segD(px, pz, ax, az, bx, bz) {
@@ -64,7 +65,7 @@ export function busStopPlaces({ net, ground, surface, collision = null }) {
   for (const [list, d] of [[R?.trees, 0.75], [R?.lamps, 0.45], [R?.signs, 0.3], [R?.hydrants, 1.2], [R?.pay, 0.6], [R?.benches, 1.2], [R?.postboxes, 0.7], [R?.docks, 1.5], [R?.racks, 0.8]]) for (const t of list ?? []) things.push([t.x, t.z, d]);
   const B = BUS_SHELTER, W = net.walk;
   for (const o of out) {
-    if (!o.wantShelter) continue;
+    if (!o.wantShelter || out.some((p) => p.shelter && Math.hypot(p.x - o.x, p.z - o.z) < SHARE && p.nx * o.nx + p.nz * o.nz > 0.8)) continue;
     const tx = Math.cos(o.h), tz = -Math.sin(o.h); // +x of the place: the bus runs towards -x (traffic keeps right)
     const near = (x, z, r) => Math.hypot(x - o.x, z - o.z) < r;
     const obstacles = things.filter((t) => near(t[0], t[1], 26));

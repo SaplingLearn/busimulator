@@ -9,7 +9,9 @@ export const bankUniforms = { uBankMap: { value: null }, uBankBox: { value: new 
 export const CAUSTIC_GLSL = /* glsl */ `
 uniform sampler2D uBankMap; uniform vec4 uBankBox;
 vec2 bankMap(vec2 p) { vec2 u = (p - uBankBox.xy) * uBankBox.zw; return any(lessThan(u, vec2(0.0))) || any(greaterThan(u, vec2(1.0))) ? vec2(0.0) : textureLod(uBankMap, u, 0.0).rg; }
-float shoreAt(vec2 p) { return bankMap(p).r * ${(BANK_FAR - BANK_LOW).toFixed(1)} + ${BANK_LOW.toFixed(1)}; }
+float shoreAt(vec2 p) { // past the map's box the river goes on, far from any bank
+  vec2 u = abs((p - uBankBox.xy) * uBankBox.zw - 0.5); return max(u.x, u.y) > 0.5 ? ${BANK_FAR.toFixed(1)} : bankMap(p).r * ${(BANK_FAR - BANK_LOW).toFixed(1)} + ${BANK_LOW.toFixed(1)};
+}
 float bankAt(vec2 p) { return bankMap(p).g * ${BANK_FAR.toFixed(1)}; }
 /** The level of the marks that suits a pixel's width in p. */
 float causticLod(vec2 p) { return max(0.0, log2(max(length(fwidth(p)), 1e-5) * 0.052 * 1024.0)); }

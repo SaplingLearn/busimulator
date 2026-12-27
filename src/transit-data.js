@@ -63,6 +63,8 @@ export const STOPS = [
  *            bus-stop shelter, 'canopy' a simple open canopy, 'wavy' the long canopy with wavy
  *            panels, 'dome' the narrow black frame with two white domed roof sections
  *   sign     name board on the shelter at mid height, facing the track
+ *   reach    per side, the ends one walks up to along the reservation, over a paved walk between the crossing and
+ *            the ramp (WALK); the other end is shut: there is no room for a walk between the track and the lane
  * Unsurveyed details (colours at BU East, Amory, Babcock, Packard's; their fences) keep what was
  * built or use a neutral.
  */
@@ -95,12 +97,14 @@ export const STOP_DESIGN = {
     length: 68.6, height: 0.44, width: 3.0, ramp: 5, back: { 1: 'bar', [-1]: 'bar' },
     floor: 'concrete', edge: 'domes', middle: 'tall',
     shelters: [1, -1].map((side) => ({ kind: 'wavy', side, at: 0, length: 45.7 })),
+    reach: { 1: ['east', 'west'], [-1]: ['east'] }, // (ESTIMATE)
     sign: true,
   },
   babcock: {
     length: 68.6, height: 0.44, width: 3.0, ramp: 5, back: { 1: 'bar', [-1]: 'bar' },
     floor: 'concrete', edge: 'domes', middle: 'tall',
     shelters: [1, -1].map((side) => ({ kind: 'wavy', side, at: 0, length: 45.7 })),
+    reach: { 1: ['west'], [-1]: ['east'] }, // (ESTIMATE)
     sign: true,
   },
   packards: {
@@ -131,6 +135,8 @@ export const EDGE_STRETCHES = [
   { from: 'lastCrossing', to: 'end', fence: { 1: null, [-1]: 'jersey' }, verge: null, middle: null },
 ];
 const ISLAND = 12, STUB = 6;
+/** The walk along the reservation up to a platform (STOP_DESIGN reach): the fence between it and the track; `from`: metres beyond the track where the paving starts. */
+export const WALK = { fence: 'black', from: 2.3 };
 /** Heights, m, and how each fence is made: pickets every `pitch`, `bar` wide, rails, a post every `post`. */
 export const FENCES = {
   rust: { height: 1.35, post: 2.4, pitch: 0.125, bar: 0.02, rails: [0.12, 1.22] },
@@ -143,6 +149,12 @@ export const FENCES = {
 };
 /** Weathered guard rail in front of the rust-brown fence: metres beyond the track, top of the beam. */
 export const GUARD = { offset: 3.05, top: 0.7, beam: 0.31, post: 1.9 };
+
+/** The middle between the tracks past the map's west edge (© OpenStreetMap contributors, as in ground.json), so that the line does not end where the map does. */
+const OUTSIDE = [-1502.4, -157.7, -1550.1, -119.2, -1567.4, -107.3, -1585.3, -96.4, -1605.7, -85.9, -1628.3, -76.9, -1646.4, -71.3, -1667.8, -66.9, -1688.2, -64.1, -1714.8, -62.6, -1726.7, -62.7, -1739.4, -63.7,
+  -1821.9, -75.1, -1836, -76.4, -1853.4, -76.4, -1867.4, -75.1, -1881.5, -72, -1895.6, -67.7, -1909, -62, -1933.1, -48.1, -1991.9, -9.9, -2272.4, 170.3];
+/** m past the edge over which the bed rises from the trough to the open ground, and how high it lies there. */
+const RISE = { over: 60, y: -0.02 };
 
 /** Kenmore (underground): only used to check the portal lies between it and Blandford Street. */
 export const KENMORE_LNGLAT = [-71.095169, 42.348949];
@@ -433,13 +445,18 @@ export function buildTransitLayout(ground, D = DIMS) {
     const w = nearestOn(id.wbPts, x, z);
     raw.push({ x: (x + e.x) / 2, z: (z + e.z) / 2, ox: (x - e.x) / 2, oz: (z - e.z) / 2, layer: id.wbLayer[Math.min(id.wbLayer.length - 1, w.seg + 1)] ?? 0 });
   }
+  const last = raw[raw.length - 1], hOut = Math.hypot(last.ox, last.oz);
+  for (let k = 0, [x, z] = [last.x, last.z], sg = Math.sign((last.x - raw[raw.length - 3].x) * last.oz - (last.z - raw[raw.length - 3].z) * last.ox); k < OUTSIDE.length; k += 2) {
+    const ex = OUTSIDE[k] - x, ez = OUTSIDE[k + 1] - z, l = Math.hypot(ex, ez); x += ex; z += ez;
+    raw.push({ x, z, ox: (-ez / l) * sg * hOut, oz: (ex / l) * sg * hOut, layer: 0 });
+  }
   // resample the centre to exactly `step` m by chainage
-  const cs = [0];
+  const onMap = raw.length - OUTSIDE.length / 2, cs = [0];
   for (let i = 1; i < raw.length; i++) cs.push(cs[i - 1] + Math.hypot(raw[i].x - raw[i - 1].x, raw[i].z - raw[i - 1].z));
-  const length = cs[cs.length - 1];
-  const N = Math.floor(length / step) + 1;
-  const X = new Float64Array(N), Z = new Float64Array(N), OX = new Float64Array(N), OZ = new Float64Array(N), LAYER = new Int8Array(N);
-  for (let i = 0, j = 0; i < N; i++) {
+  // N samples on the map, ALL with the piece outside it
+  const length = cs[onMap - 1], N = Math.floor(length / step) + 1, ALL = Math.floor(cs[cs.length - 1] / step) + 1, outside = (ALL - 1) * step;
+  const X = new Float64Array(ALL), Z = new Float64Array(ALL), OX = new Float64Array(ALL), OZ = new Float64Array(ALL), LAYER = new Int8Array(ALL);
+  for (let i = 0, j = 0; i < ALL; i++) {
     const s = i * step;
     while (j + 2 < raw.length && cs[j + 1] < s) j++;
     const t = Math.max(0, Math.min(1, (s - cs[j]) / (cs[j + 1] - cs[j] || 1)));
@@ -449,21 +466,35 @@ export function buildTransitLayout(ground, D = DIMS) {
     LAYER[i] = t < 0.5 ? a.layer : b.layer;
   }
   // smooth the half-separation a little (the pairing jitters where a track has a kink)
-  const SM = 3, ox2 = new Float64Array(N), oz2 = new Float64Array(N);
-  for (let i = 0; i < N; i++) {
+  const SM = 3, ox2 = new Float64Array(ALL), oz2 = new Float64Array(ALL);
+  for (let i = 0; i < ALL; i++) {
     let sx = 0, sz = 0, n = 0;
-    for (let k = Math.max(0, i - SM); k <= Math.min(N - 1, i + SM); k++) { sx += OX[k]; sz += OZ[k]; n++; }
+    for (let k = Math.max(0, i - SM); k <= Math.min(ALL - 1, i + SM); k++) { sx += OX[k]; sz += OZ[k]; n++; }
     ox2[i] = sx / n; oz2[i] = sz / n;
   }
   OX.set(ox2); OZ.set(oz2);
+  // the map draws a bend with a few corners: round them, rails and wires do not turn on the spot (a straight stretch
+  // stays where it is; the bend at Packard's Corner moves in by up to 0.3 m)
+  const ROUND = 5;
+  for (const V of [X, Z, OX, OZ]) {
+    const w = Float64Array.from(V);
+    for (let i = 1; i + 1 < ALL; i++) {
+      const r = Math.min(ROUND, i, ALL - 1 - i); let sum = 0, n = 0;
+      for (let k = -r; k <= r; k++) { const c = r + 1 - Math.abs(k); sum += w[i + k] * c; n += c; }
+      V[i] = sum / n;
+    }
+  }
+
+  /** The bed: profileY(), and past the map's edge up on to the open ground. */
+  const heightAt = (s) => { if (s <= length) return profileY(s, D); const u = Math.min(1, (s - length) / RISE.over); return -RAIL_DROP + (RISE.y + RAIL_DROP) * u * u * (3 - 2 * u); };
 
   /**
-   * The centre line at chainage s (extrapolated straight beyond both ends):
+   * The centre line at chainage s (past `length` as far as `outside`, then and before 0 straight on):
    * { x, z, tx, tz (unit, toward +s), ox, oz (centre -> outbound track), h (half separation), layer }
    */
   function at(s, out = {}) {
     const f = s / step;
-    const i = Math.max(0, Math.min(N - 2, Math.floor(f)));
+    const i = Math.max(0, Math.min(ALL - 2, Math.floor(f)));
     const t = f - i; // may be < 0 or > 1 beyond the ends: straight extrapolation
     const tc = Math.max(0, Math.min(1, t));
     let tx = X[i + 1] - X[i], tz = Z[i + 1] - Z[i];
@@ -476,7 +507,7 @@ export function buildTransitLayout(ground, D = DIMS) {
     out.oz = OZ[i] + (OZ[i + 1] - OZ[i]) * tc;
     out.h = Math.hypot(out.ox, out.oz);
     out.layer = LAYER[tc < 0.5 ? i : i + 1];
-    out.y = profileY(s, D);
+    out.y = heightAt(s);
     return out;
   }
 
@@ -575,7 +606,7 @@ export function buildTransitLayout(ground, D = DIMS) {
       shelter, shelters,
       miniHigh: mh ? { side: mh.side, s0: s0 + ramp + mh.east, s1: s0 + ramp + mh.east + mh.deck, rampEnd: s0 + ramp + mh.east + mh.deck + mh.ramp, deckHeight: mh.deckHeight } : null,
       floor: des.floor ?? 'asphalt', edge: des.edge ?? 'paint',
-      endBarrier: !!des.endBarrier, cabinet: !!des.cabinet, lifts: !!des.lifts, sign: des.sign !== false,
+      endBarrier: !!des.endBarrier, cabinet: !!des.cabinet, lifts: !!des.lifts, sign: des.sign !== false, reach: des.reach ?? null,
     };
   });
 
@@ -622,8 +653,9 @@ export function buildTransitLayout(ground, D = DIMS) {
       const between = (s, sg) => gapList.some((g) => Math.abs((sg > 0 ? g.s0 : g.s1) - s) < 0.01);
       const island = s1 - s0 < STUB || (s1 - s0 < ISLAND && between(s0, -1) && between(s1, 1));
       for (const side of [1, -1]) {
-        const style = island ? null : both(e.fence, side);
-        edges.push({ s0, s1, side, style, guard: !!e.guard && !island, verge: island && s1 - s0 >= STUB ? null : e.verge });
+        const walk = stops.some((st) => st.reach && ((Math.abs(st.s0 - s1) < 0.01 && st.reach[side].includes('east')) || (Math.abs(st.s1 - s0) < 0.01 && st.reach[side].includes('west'))));
+        const style = walk ? WALK.fence : island ? null : both(e.fence, side);
+        edges.push({ s0, s1, side, style, guard: !!e.guard && !island, verge: walk ? 'walk' : island && s1 - s0 >= STUB ? null : e.verge });
         if (style) barriers.push({ s0, s1: Math.abs(s1 - where[e.to]) < 0.01 ? s1 - (e.short?.[side] ?? 0) : s1, side, kind: style === 'jersey' ? 'jersey' : 'fence', style, guard: !!e.guard });
       }
     }
@@ -648,8 +680,12 @@ export function buildTransitLayout(ground, D = DIMS) {
       if (t < 4 || t > length - 2 || inRanges(t, avoid, 1)) continue;
       best = t; break;
     }
+    // (on an island hardly wider than its own foundation, rather than none for sixty metres)
+    for (let d = 1; best == null && d < 13; d++) for (const t of [s + d, s - d]) if (best == null && t < length - 2 && !inRanges(t, avoid, 0.7)) best = t;
     if (best != null && (!poleS.length || best - poleS[poleS.length - 1] > 10)) poleS.push(best);
   }
+  const outerPoles = []; // past the edge, drawn only
+  for (let s = length + 22; s < outside - 30; s += D.poleSpacing) for (const side of [1, -1]) outerPoles.push({ s, side, off: D.poleOffset, base: 0 });
   const onPlatform = (s) => stops.find((st) => s >= st.s0 && s <= st.s1) ?? null;
   const poles = [];
   for (const s of poleS) {
@@ -705,6 +741,8 @@ export function buildTransitLayout(ground, D = DIMS) {
         const off = kind === 'jersey' ? D.platformEdge + st.width + D.jerseyBase / 2 : backOff; // on the street behind
         wallAlong(st.s0 + r, st.s1 - r, side, off, backTop[kind] + (kind === 'jersey' ? 0 : st.height), `${st.id} back ${kind.startsWith('bar') ? 'fence' : kind}`);
       }
+      // the end of a ramp: shut where no walk comes up to it, else only the piece beside the trough
+      if (st.reach) for (const [end, s] of [['east', st.s0], ['west', st.s1]]) wallAcross(s, side, D.platformEdge, st.reach[side].includes(end) ? D.fenceOffset : backOff, FENCES[WALK.fence].height, `${st.id} ramp end`);
       if (st.endBarrier) wallAcross(st.s0 - 0.4, side, D.platformEdge, D.platformEdge + st.width, D.jerseyHeight, `${st.id} end barrier`);
     }
     for (const sh of st.shelters) {
@@ -748,7 +786,7 @@ export function buildTransitLayout(ground, D = DIMS) {
   };
 
   return {
-    D, length, step, at, project, profileY: (s) => profileY(s, D),
+    D, length, outside, step, at, project, profileY: heightAt,
     centre: { X, Z, OX, OZ, N },
     rails: id,
     extras: id.extras.map((e) => ground.rails[e].pts),
@@ -759,7 +797,7 @@ export function buildTransitLayout(ground, D = DIMS) {
     barriers, edges, middle,
     fenceEnd, platformY, bedEdge,
     slow: slowZones(gapList, stops),
-    poles,
+    poles, outerPoles,
     walls,
   };
 }

@@ -16,11 +16,11 @@ from . import kit as K
 G = None
 BUILDINGS = {"relation/20512578"}
 PLAIN = {
-    "warren_sign_coffee": (150, 100, 62), "warren_base_coffee": (70, 50, 38),
+    "warren_sign_coffee": (34, 84, 62), "warren_base_coffee": (70, 50, 38),
     "warren_sign_sushi": (47, 50, 56), "warren_base_sushi": (188, 152, 108),
     "warren_sign_cash": (112, 122, 134), "warren_base_cash": (96, 104, 114),
     "warren_sign_store": (40, 88, 148), "warren_base_store": (206, 210, 212),
-    "warren_sign_deli": (172, 62, 42), "warren_base_deli": (222, 206, 176),
+    "warren_sign_deli": (34, 118, 62), "warren_base_deli": (222, 206, 176),
     "warren_sign_plate": (238, 234, 222), "warren_sign_amber": (222, 158, 62),
     "warren_noren_cloth_fabric": (46, 62, 104),
 }

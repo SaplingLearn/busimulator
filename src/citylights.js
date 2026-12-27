@@ -34,6 +34,7 @@ import { LAMPS as STATION_LAMPS } from './kenmore-station.js';
 import { buildWindows } from './citylights-windows.js';
 import { glassUniforms } from './building-glass.js';
 import { skyUniforms } from './look.js';
+import { sportsPlan } from './sports-fields.js';
 import { addFrontLight, addPointLight, addStreetLight, addTowerLight, addUnderLight, frontOf, wallLightUniforms } from './wall-lights.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -139,6 +140,11 @@ export const WINDOWS = {
     // cool white, the centre one dim (photos of 2016 and August 2022, refs/survey/west-small-as-built.md)
     'way/212272917': { shops: false, share: 1, color: 0xffeccb, gain: 0.95, jitter: 0.04, zones: [{ x0: -552, x1: -547.5, z0: -80, z1: -73, share: 1, color: 0xff8c2e, gain: 0.9 },
       { x0: -569, x1: -563.5, z0: -82, z1: -75, share: 1, color: 0xeef3ff, gain: 1.15 }, { x0: -563, x1: -558, z0: -82, z1: -74, share: 1, color: 0xffeccb, gain: 0.4 }] },
+    // The western avenue (tools/closeup/avenue_west.py): shop glass lit over its full height, transoms with the panes under
+    // them; offices and homes above a scatter. None of them was seen after dark: ESTIMATE.
+    ...Object.fromEntries(['way/1189678818', 'way/29680682'].map((id) => [id, { shops: false, share: 1, color: 0xf0d3ae, gain: 0.72, jitter: 0.05 }])),
+    ...Object.fromEntries([['way/29591283', 5.7, 0.4], ['way/29588471', 4.2, 0.56], ['way/1119478977', 4.2, 0.56]].map(([id, y, share]) => [id, { shops: false, share, gain: 0.8,
+      colors: share < 0.5 ? [[0xf2efe6, 1]] : [[0xf2efe6, 3], [0xcfd6db, 2], [0xf0cfa4, 3]], low: [y, 0.9, 1, 0xf0d3ae] }])),
     // Leventhal Center and the glass room beside the Castle: the glass of the ground floor, the stair tower and the
     // upper windows all lit and warm, the limestone dark (the architect's dusk photograph, refs/survey/realism/bay_state.md)
     'way/822625894': { share: 1, color: 0xffe0b0, gain: 0.6, jitter: 0.2, on: [16, 17.2], off: [22.5, 24.5], shops: false },
@@ -242,6 +248,9 @@ export const PHOTONICS_LAMPS = [...[1.0, 5.6, 9.9, 16.25, 22.5, 28.9, 35.3, 41.6
 
 // --------------------------------------------------------------------------------------------
 
+const FAR_LAMPS = 3600; // glows at most from outside the map (api.addFar)
+/** Masts of the playing fields: the glow of their heads, and the light each pool of src/sports-fields.js lays on the ground. */
+const FIELD_LIGHT = { thr: 0.42, glow: 3.2, color: 0xf0f3ff, top: 1.15, y: 24 };
 const KIND_MAIN = 0, KIND_PATH = 1, KIND_SIDE = 2, KIND_PLATFORM = 3, KIND_FLOOD = 4, KIND_CHAPEL = 5;
 
 async function getJson(path) {
@@ -543,6 +552,9 @@ export async function createCityLights(ctx) {
   }
 
   for (const [x, y, z] of PHOTONICS_LAMPS) heads.push({ x, y, z, ang: 0, kind: KIND_PATH, thr: LAMPS.rippleFrom, lamp: -1, light: 'path', floor: 0, lens: null, glow: null });
+  // the playing fields the map calls lit (src/sports-fields.js): on after dark like the street lamps, for what they throw on the grass is baked once
+  const fields = sportsPlan();
+  for (const m of fields.things) if (m.t === 'mast') heads.push({ x: m.x, y: (m.y ?? 0) + m.top, z: m.z, ang: 0, kind: KIND_PLATFORM, thr: FIELD_LIGHT.thr, lamp: -1, light: null, lens: null, glow: FIELD_LIGHT.glow });
 
   // Marsh Chapel front, and the lamps at its steps
   if (chapel) {
@@ -588,7 +600,7 @@ export async function createCityLights(ctx) {
   const glowBase = new THREE.PlaneGeometry(2, 2);
   const glows = lightMesh(glowBase, lightMaterial(GLOW_VERT, GLOW_FRAG, {
     uMinAngle: { value: GLOW.glowMinAngle }, uFarGain: { value: GLOW.glowFarGain },
-  }), nH, 'citylights-glows');
+  }), nH + FAR_LAMPS, 'citylights-glows');
   glows.mesh.material.uniforms.uColors.value = lanternColors;
   const G = GLOW.glowGain;
   glows.mesh.material.uniforms.uGain.value = [G.street, G.path, G.street, G.platform, G.flood, G.chapel];
@@ -623,6 +635,7 @@ export async function createCityLights(ctx) {
   const allMats = [lenses, glows].map((l) => l.mesh.material);
   const e = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), back = new THREE.Vector3();
 
+  let far = new Float32Array(0); // [x, z, main street ? 1 : 0, ...]
   function cull(fx, fz, lightsVisible) {
     const fr = ctx.frustum;
     let nLe = 0, nG = 0;
@@ -649,6 +662,16 @@ export async function createCityLights(ctx) {
         gB[o] = kind; gB[o + 1] = thr; gB[o + 2] = hGlow[j]; gB[o + 3] = 0;
         nG++;
       }
+    }
+    if (lightsVisible) for (let j = 0; j < far.length; j += 3) { // the lamps of the town round the map: a point of light each
+      const x = far[j], z = far[j + 1], main = far[j + 2] > 0, y = main ? 8.2 : 6.4, dx = x - fx, dz = z - fz;
+      if (dx * dx + dz * dz > dGlow2) continue;
+      sphere.center.set(x, y, z); sphere.radius = 2;
+      if (!fr.intersectsSphere(sphere) || (ctx.culling?.occluded && ctx.culling.occluded(x, y, z, 0.5))) continue;
+      const o = nG * 4;
+      gA[o] = x; gA[o + 1] = y; gA[o + 2] = z; gA[o + 3] = 0;
+      gB[o] = main ? KIND_MAIN : KIND_SIDE; gB[o + 1] = LAMPS.rippleFrom + 0.05 * ((j * 0.618) % 1); gB[o + 2] = GLOW.glow.street; gB[o + 3] = 0;
+      nG++;
     }
     for (const [l, n] of [[lenses, nLe], [glows, nG]]) {
       l.n = n;
@@ -678,7 +701,10 @@ export async function createCityLights(ctx) {
     lamps, lampY0, lampDirs, lampHeads, banners, group, footprints, headPoints: { n: nH, x: heads.map((h) => h.x), y: heads.map((h) => h.y), z: heads.map((h) => h.z) },
     /** every light that falls on the street, for bakeLamps() of src/look-fields.js; y: above the ground or deck it lights */
     lights: [...heads.filter((h) => h.light).map(({ x, y, z, light, thr, floor }) => ({ x, y: y - (floor ?? 0), z, light, thr })),
+      ...fields.light.map(({ x, z, far }) => ({ x, y: FIELD_LIGHT.y, z, thr: FIELD_LIGHT.thr, own: { ...FIELD_LIGHT, far } })),
       ...(windows?.neons ?? []).map(({ x, y, z, color }) => ({ x, y, z, thr: WINDOWS.neonLight.thr, own: { color, ...WINDOWS.neonLight } }))],
+    /** more lamps, outside the map: only their glow. list: [x, z, main street ? 1 : 0, ...] */
+    addFar(list) { far = list.subarray(0, FAR_LAMPS * 3); lastCam.fill(NaN); },
     update(dt, c = ctx) {
       const t0 = performance.now();
       const night = clock.night, hours = clock.hours;

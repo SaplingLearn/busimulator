@@ -12,15 +12,17 @@
 // sizes not marked otherwise.
 
 import { FIN } from './mesh-kit.js';
+import { drawViaduct } from './viaduct-draw.js';
 import { BRIDGE, KERB, archChords } from './decks.js';
 import { PAINT_LINES, STOP_DEPTH } from '../road-paint.js';
 import { GLYPHS, MARK_COLORS } from '../road-marks.js';
 import { glyph } from '../road-glyphs.js';
 import { PALETTE } from '../ground.js';
+import { ASPHALT } from './cutting-draw.js';
 
 export const C = {
   road: PALETTE.road, walk: PALETTE.sidewalk, kerb: 0xbcbdbb, white: 0xe4e3dc, yellow: 0xd9b048,
-  archGreen: 0x93a097, tan: 0xc4b99f, tanCap: 0xcec4ad, bikeGreen: 0x5a8a4e, bikeNew: 0x86b85c, teal: 0x2f5a50, steelDark: 0x3f4a47, stone: 0xa59d8c, stoneCap: 0xb8b1a1, concrete: 0xa7a49b, concreteDark: 0x8d8b84,
+  archGreen: 0x93a097, tan: 0xc4b99f, tanCap: 0xcec4ad, bikeGreen: 0x5a8a4e, bikeNew: 0x5c9a48, teal: 0x2f5a50, steelDark: 0x3f4a47, stone: 0xa59d8c, stoneCap: 0xb8b1a1, concrete: 0xa7a49b, concreteDark: 0x8d8b84,
   rail: 0x5a6a70, rust: 0x646b64, girder: 0x5d5f5e, tie: 0x5a4b3c, railHead: 0xa3a4a4, ballast: 0x8b857b, grey: 0x8c9296, dark: 0x2c2e2e, timber: 0x8c7a62, iron: 0x3b4543,
 };
 
@@ -32,7 +34,7 @@ export function buildBridges(D, K, paint = null) {
   /** A strip between two stations: sec(p) -> [[u, y], ...], left to right faces up, upward faces left. */
   const strip = (a, b, sec) => { const A = sec(a), B = sec(b); for (let k = 0; k + 1 < A.length; k++) K.quad(pt(a, ...A[k]), pt(a, ...A[k + 1]), pt(b, ...B[k + 1]), pt(b, ...B[k])); };
   const run = (l, s0, s1, sec, step = 3) => { const n = Math.max(1, Math.round((s1 - s0) / step)); let a = D.station(l, s0); for (let k = 1; k <= n; k++) { const b = D.station(l, s0 + ((s1 - s0) * k) / n); strip(a, b, sec); a = b; } };
-  const line = (l, s0, s1, u, w, col, y = 0.018) => { set('mid', FIN.plain, col); run(l, s0, s1, (p) => [[(typeof u === 'number' ? u : u(p)) - w / 2, p.y - (l.kind === 'bridge' ? KERB : 0) + y], [(typeof u === 'number' ? u : u(p)) + w / 2, p.y - (l.kind === 'bridge' ? KERB : 0) + y]]); };
+  const line = (l, s0, s1, u, w, col, y = 0.018, step = 3) => { set('mid', FIN.plain, col); run(l, s0, s1, (p) => [[(typeof u === 'number' ? u : u(p)) - w / 2, p.y - (l.kind === 'bridge' ? KERB : 0) + y], [(typeof u === 'number' ? u : u(p)) + w / 2, p.y - (l.kind === 'bridge' ? KERB : 0) + y]], step); };
   const dashes = (l, s0, s1, u, col = C.white) => { for (let s = s0; s + 3 <= s1; s += 12) line(l, s, s + 3, u, 0.12, col); };
   const isOpen = (l, a, b) => D.isOpen(l, (a.s + b.s) / 2);
   const postsAlong = (l, side, every, fn) => { // evenly along every run of the edge that has a parapet
@@ -53,11 +55,8 @@ export function buildBridges(D, K, paint = null) {
       const ry = (p) => p.y - KERB;
       set('main', FIN.asphalt, C.road); strip(a, b, (p) => [[-p.rl, ry(p)], [p.rr, ry(p)]]);
       set('main', FIN.concrete, C.kerb); strip(a, b, (p) => [[-p.rl - 0.15, p.y], [-p.rl, p.y], [-p.rl, ry(p)]]); strip(a, b, (p) => [[p.rr, ry(p)], [p.rr, p.y], [p.rr + 0.15, p.y]]);
-      // a grass strip where the approach is wider than road and sidewalk
-      const wide = (p) => Math.max(0, p.l - p.rl - 3.6);
-      set('main', FIN.concrete, C.walk);
-      strip(a, b, (p) => [[-p.l, p.y], [-p.rl - 0.15 - wide(p), p.y]]); strip(a, b, (p) => [[p.rr + 0.15, p.y], [p.r, p.y]]);
-      if (wide(a) + wide(b) > 0.2) { set('main', FIN.grass, 0x7c9a5e); strip(a, b, (p) => [[-p.rl - 0.15 - wide(p), p.y], [-p.rl - 0.15, p.y]]); }
+      set('main', FIN.concrete, C.walk); // (from the kerb to the parapet, also where the approach is wider: a strip of grass at the kerb looked like a part of the road)
+      strip(a, b, (p) => [[-p.l, p.y], [-p.rl - 0.15, p.y]]); strip(a, b, (p) => [[p.rr + 0.15, p.y], [p.r, p.y]]);
       const sm = (a.s + b.s) / 2;
       if (isOpen(l, a, b)) { // the slab's underside and fascia
         set('main', FIN.concrete, C.concreteDark); strip(a, b, (p) => [[p.r, p.y - 0.42], [-p.l, p.y - 0.42]]);
@@ -100,8 +99,11 @@ export function buildBridges(D, K, paint = null) {
     for (const e of [-1, 1]) {
       const s0 = e < 0 ? l.project(-273, -132) : l.project(-271, -154), s1 = l.length - 8, at = (p) => (e < 0 ? -p.rl - 0.17 : p.rr + 0.17);
       set('main', FIN.concrete, C.tan); run(l, s0, s1, (p) => [[at(p) - 0.16, p.y - (e > 0 ? KERB : 0)], [at(p) - 0.11, p.y + 0.42], [at(p) + 0.11, p.y + 0.42], [at(p) + 0.16, p.y - (e < 0 ? KERB : 0)]]);
-      set('mid', FIN.steel, 0x9aa09f); run(l, s0, s1, (p) => { const u = at(p) - e * 0.02, h = p.y + 0.76; return [[u - 0.05, h - 0.06], [u - 0.05, h + 0.06], [u + 0.05, h + 0.06], [u + 0.05, h - 0.06], [u - 0.05, h - 0.06]]; });
-      for (let s = s0 + 1; s < s1; s += 2.5) { const p = D.station(l, s); K.col = 0x3d4543; K.box(pt(p, at(p), p.y + 0.57), [0.05, 0.16, 0.05], [p.tx, p.tz], 'tb'); }
+      // the tube goes from the first post to the last and there bends down into the wall
+      const t0 = s0 + 0.9, t1 = s1 - 0.9, bays = Math.max(1, Math.round((t1 - t0) / 2.5));
+      set('mid', FIN.steel, 0x9aa09f); for (const [s, d] of [[t0, -1], [t1, 1]]) { const p = D.station(l, s), q = D.station(l, s + d * 0.55), u = (o) => at(o) - e * 0.02; K.beam(pt(p, u(p), p.y + 0.75), pt(q, u(q), q.y + 0.38), 0.1, 0.12, true); }
+      run(l, t0, t1, (p) => { const u = at(p) - e * 0.02, h = p.y + 0.76; return [[u - 0.05, h - 0.06], [u - 0.05, h + 0.06], [u + 0.05, h + 0.06], [u + 0.05, h - 0.06], [u - 0.05, h - 0.06]]; });
+      for (let k = 0; k <= bays; k++) { const p = D.station(l, t0 + ((t1 - t0) * k) / bays); K.col = 0x3d4543; K.box(pt(p, at(p), p.y + 0.57), [0.05, 0.16, 0.05], [p.tx, p.tz], 'tb'); }
       for (const s of [s0, s1]) { const p = D.station(l, s), d = s === s0 ? -1 : 1; set('main', FIN.concrete, C.tan); K.box([p.x + p.nx * at(p) + p.tx * d * 0.3, p.y + 0.12, p.z + p.nz * at(p) + p.tz * d * 0.3], [0.32, 0.16, 0.16], [p.tx, p.tz], 'b'); }
     }
     // expansion joints: a steel comb across the deck at towers and abutments, lids of the drains
@@ -223,20 +225,21 @@ export function buildBridges(D, K, paint = null) {
 
   // ---- flyovers -----------------------------------------------------------------------------------
   function flyover(l) {
+    if (l.pike) drawViaduct(l, D, { K, set, strip, line, C });
     const g = l.half > 6 ? [-6.6, -3.3, 0, 3.3, 6.6] : [-3.3, 0, 3.3];
-    for (let i = 0; i + 1 < l.st.length; i++) {
+    for (let i = 0; i + 1 < l.st.length && !l.pike; i++) {
       const a = l.st[i], b = l.st[i + 1];
-      set('main', FIN.asphalt, C.road); strip(a, b, (p) => [[-p.l, p.y + 0.005], [p.r, p.y + 0.005]]);
+      set('main', FIN.asphalt, l.slip ? ASPHALT : C.road); strip(a, b, (p) => [[-p.l, p.y + 0.005], [p.r, p.y + 0.005]]);
       if (isOpen(l, a, b)) {
         set('main', FIN.concrete, C.concreteDark); strip(a, b, (p) => [[p.r, p.y - 0.25], [-p.l, p.y - 0.25]]);
         set('mid', FIN.steel, 0x5f716b);
-        for (const u of g) { const f = (p) => u * (p.l / l.half); strip(a, b, (p) => [[f(p) + 0.04, p.y - 0.25], [f(p) + 0.04, p.y - l.thick + 0.05], [f(p) + 0.19, p.y - l.thick + 0.05], [f(p) + 0.19, p.y - l.thick], [f(p) - 0.19, p.y - l.thick], [f(p) - 0.19, p.y - l.thick + 0.05], [f(p) - 0.04, p.y - l.thick + 0.05], [f(p) - 0.04, p.y - 0.25]]); }
+        for (const u of g) { const f = (p) => u * (p.l / (l.half ?? 4.5)); strip(a, b, (p) => [[f(p) + 0.04, p.y - 0.25], [f(p) + 0.04, p.y - l.thick + 0.05], [f(p) + 0.19, p.y - l.thick + 0.05], [f(p) + 0.19, p.y - l.thick], [f(p) - 0.19, p.y - l.thick], [f(p) - 0.19, p.y - l.thick + 0.05], [f(p) - 0.04, p.y - l.thick + 0.05], [f(p) - 0.04, p.y - 0.25]]); }
       }
     }
-    for (const s of l.open) if (s > 1 && s < l.length - 1) { const p = D.station(l, s), A = pt(p, -p.l, -0.2), B = pt(p, p.r, -0.2), U = pt(p, p.r, p.y - 0.2), V = pt(p, -p.l, p.y - 0.2); set('main', FIN.concrete, C.concrete); if (s < l.length / 2) K.quad(B, A, V, U); else K.quad(A, B, U, V); }
+    for (const s of l.pike ? [] : l.open) if (s > 1 && s < l.length - 1) { const p = D.station(l, s), A = pt(p, -p.l, -0.2), B = pt(p, p.r, -0.2), U = pt(p, p.r, p.y - 0.2), V = pt(p, -p.l, p.y - 0.2); set('main', FIN.concrete, C.concrete); if (s < l.length / 2) K.quad(B, A, V, U); else K.quad(A, B, U, V); }
     D.edges(l, (i, side, a, b, w) => {
-      const o = (p) => w(p), n = (p) => w(p) - side * 0.4, m = (p) => w(p) - side * 0.18, open = isOpen(l, a, b), dn = (p) => (open ? p.y - 0.45 : -0.3);
-      const k = (p) => Math.min(1, p.y / 0.5); // the barrier grows out of the ground
+      const o = (p) => w(p), n = (p) => w(p) - side * 0.4, m = (p) => w(p) - side * 0.18, open = isOpen(l, a, b) || (l.pike && side < 0 && a.s < l.open[0]), dn = (p) => (open ? p.y - 0.45 : l.pike ? Math.min(p.y - 0.2, 0) : -0.3);
+      const k = (p) => (l.pike && p.s < l.open[0] ? 1 : Math.min(1, p.y / 0.5)); // the barrier grows out of the ground (the turnpike's goes on from the cutting's parapet)
       set('main', FIN.concrete, C.concrete);
       const face = side < 0 ? (p) => [[o(p), dn(p)], [o(p), p.y + 0.86 * k(p)], [m(p), p.y + 0.86 * k(p)], [m(p) + 0.05, p.y + 0.33 * k(p)], [n(p), p.y + 0.2 * k(p)], [n(p), p.y]]
         : (p) => [[n(p), p.y], [n(p), p.y + 0.2 * k(p)], [m(p) - 0.05, p.y + 0.33 * k(p)], [m(p), p.y + 0.86 * k(p)], [o(p), p.y + 0.86 * k(p)], [o(p), dn(p)]];
@@ -249,9 +252,10 @@ export function buildBridges(D, K, paint = null) {
       set('mid', FIN.steel, C.grey); K.box(at(0.09, 1.16), [half, 0.04, 0.05], [p.nx, p.nz]);
     }
     for (const side of [-1, 1]) postsAlong(l, side, 2.6, (p, w) => { if (p.y > 1.1) { set('mid', FIN.steel, C.grey); K.box(pt(p, w - side * 0.09, p.y + 1.0), [0.05, 0.15, 0.05], [p.tx, p.tz], 'tb'); } });
+    if (l.pike) return; // (its lines: viaduct-draw.js)
     const e = (d, side) => (p) => side * ((side < 0 ? p.rl : p.rr) - d);
     line(l, 1, l.length - 1, e(0.35, -1), 0.12, l.lanes === 'two' ? C.white : C.yellow, 0.025); line(l, 1, l.length - 1, e(0.35, 1), 0.12, C.white, 0.025);
-    const plain = l.id.startsWith('cg-') && l.id !== 'cg-main' ? 45 : 0; // no lines where the four ramps still share one deck
+    const plain = l.id.startsWith('cg-') && l.id !== 'cg-main' ? 45 : l.bare ?? 0; // no lines where the four ramps still share one deck
     if (l.lanes === 'two') { line(l, 1, l.length - 2, -0.13, 0.1, C.yellow, 0.025); line(l, 1, l.length - 2, 0.13, 0.1, C.yellow, 0.025); dashes(l, 2, l.length - 2, -3.5); dashes(l, 2, l.length - 2, 3.5); }
     else if (!l.taper) dashes(l, plain + 2, l.length - 2, 0);
   }
@@ -269,7 +273,7 @@ export function buildBridges(D, K, paint = null) {
         set('main', FIN.steel, C.dark); strip(a, b, (p) => [[2.4, p.y - 0.55], [-2.4, p.y - 0.55]]);
         set('main', FIN.wood, 0x4a4036); strip(a, b, (p) => [[-2.4, p.y - 0.1], [2.4, p.y - 0.1]]);
       } else {
-        set('main', FIN.ballast, C.ballast); strip(a, b, (p) => [[-p.l, p.y - 0.05], [-1.6, p.y - 0.03], [1.6, p.y - 0.03], [p.r, p.y - 0.05]]);
+        set('main', FIN.crushed, C.ballast); strip(a, b, (p) => [[-p.l, p.y - 0.05], [-1.6, p.y + 0.01], [1.6, p.y + 0.01], [p.r, p.y - 0.05]]);
         if (b.y > 0.1 || a.y > 0.1) { set('main', FIN.stone, C.stone); strip(a, b, (p) => [[-p.l, -0.3], [-p.l, p.y + 0.12], [-p.l + 0.35, p.y + 0.12], [-p.l + 0.35, p.y - 0.1]]); strip(a, b, (p) => [[p.r - 0.35, p.y - 0.1], [p.r - 0.35, p.y + 0.12], [p.r, p.y + 0.12], [p.r, -0.3]]); }
       }
       for (const e of [-1, 1]) { set('mid', FIN.steel, C.railHead); const u = e * 0.75; strip(a, b, (p) => [[u - 0.035, p.y - 0.03], [u - 0.035, p.y + 0.15], [u + 0.035, p.y + 0.15], [u + 0.035, p.y - 0.03]]); }
@@ -353,9 +357,9 @@ export function buildBridges(D, K, paint = null) {
     for (const p of D.piers()) {
       const ax = [p.tx, p.tz];
       if (p.kind === 'column') {
-        set('main', FIN.concrete, C.concrete); K.tube([p.x, -0.2, p.z], [p.x, p.top - 0.75, p.z], 0.5, 10);
+        set('main', FIN.concrete, C.concrete); K.tube([p.x, p.foot ?? -0.2, p.z], [p.x, p.top - 0.75, p.z], p.hw, 10);
         const key = `${p.leg.id}${p.s}`; if (done.has(key)) continue; done.add(key);
-        const c = D.station(p.leg, p.s); K.box(pt(c, 0, p.top - 0.4), [0.55, 0.4, p.leg.half > 6 ? 6.9 : 3.8], ax);
+        const c = D.station(p.leg, p.s); K.box(pt(c, 0, p.top - 0.4), [0.55, 0.4, p.leg.pike ? c.r - 1.2 : p.leg.slip ? c.r - 0.6 : p.leg.half > 6 ? 6.9 : 3.8], ax);
       } else if (p.kind === 'foot') { set('main', FIN.concrete, C.concrete); K.box([p.x, p.top / 2 - 0.1, p.z], [p.hl, p.top / 2 + 0.1, p.hw], ax, 'b'); }
       else if (p.kind === 'wall') { set('main', FIN.stone, C.stone); K.box([p.x, (p.top - 0.4) / 2 - 0.2, p.z], [p.hl, (p.top - 0.4) / 2 + 0.2, p.hw], ax, 'b'); }
       else if (p.kind === 'mass') { set('main', FIN.stone, C.stone); K.box([p.x, (p.top + 0.5 - 2.2) / 2, p.z], [p.hl, (p.top + 0.5 + 2.2) / 2, p.hw], ax, 'b'); }
