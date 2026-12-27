@@ -97,7 +97,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E3 = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
   function place(o) {
     E3.set(o.rx, o.h, o.rz, 'YXZ'); const s = Math.max(0.001, o.up);
-    batch.setMatrixAt(o.inst, M.compose(P3.set(o.x, o.y, o.z), Q.setFromEuler(E3), S3.set(0.3 + 0.7 * s, s, 0.3 + 0.7 * s)));
+    batch.setMatrixAt(o.inst, M.compose(P3.set(o.x, o.y, o.z), Q.setFromEuler(E3), S3.set(0.3 + 0.7 * s, s, (0.3 + 0.7 * s) * o.long)));
   }
 
   // ---- slots of the crowd ------------------------------------------------------------------------------------------
@@ -105,7 +105,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   const groundY = (x, z) => places.groundY(x, z);
   /** The ground under a thing or a person, asked for again only when it has moved: the question is dear (src/streets/decks.js). */
   const under = (o) => { const dx = o.x - o.gx, dz = o.z - o.gz; if (!(dx * dx + dz * dz < 0.0144)) { o.gx = o.x; o.gz = o.z; o.gy = groundY(o.x, o.z); } return o.gy; };
-  const lookOf = (ev, day, i, p) => { const l = randomLook(hash(`${ev.id}/${day}/${i}`) + (p.look?.seed ?? 0)); return compileLook({ ...l, ...(p.role === 'host' ? { bag: null, hand: null, headphones: null } : null), ...p.look }); }; // (who looks after a table has put his things down)
+  const lookOf = (ev, day, i, p) => { const l = randomLook(hash(p.as ?? `${ev.id}/${day}/${i}`) + (p.look?.seed ?? 0)); return compileLook({ ...l, ...(p.role === 'host' ? { bag: null, hand: null, headphones: null } : null), ...p.look }); }; // (who looks after a table has put his things down)
   /** His place is x, z now: who is moved by step() comes to where that has him, and leaves from there. */
   function leadTo(f, x, z) { const w = f.way; w.pts[0][0] = x; w.pts[0][1] = z; if (w.pts.length < 2) return; const more = hyp(w.pts[1][0] - x, w.pts[1][1] - z) - w.sum[1]; for (let k = 1; k < w.sum.length; k++) w.sum[k] += more; w.long += more; f.gone += more; }
   /** The way in for somebody: from the end of the event's `way` to his place; lengths added up. */
@@ -120,7 +120,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     e.things = plan.things.map((t, i) => {
       const shape = shapeOf(e.ev, t), y0 = t.y + groundY(t.x, t.z);
       if (inUse >= batch.maxInstanceCount) batch.setInstanceCount(Math.ceil(inUse * 1.5));
-      const o = { t, shape, inst: batch.addInstance(shape.id), x: t.x, y: y0, z: t.z, gx: NaN, gz: NaN, gy: 0.5, h: t.h, rx: 0, rz: 0, up: atOnce ? 1 : 0, wait: i * H.apart, far: t.small ? H.smallFar : H.thingFar, shown: true, solids: t.moves ? [] : solidsOf(t) };
+      const o = { t, shape, inst: batch.addInstance(shape.id), x: t.x, y: y0, z: t.z, gx: NaN, gz: NaN, gy: 0.5, h: t.h, rx: 0, rz: 0, long: 1, up: atOnce ? 1 : 0, wait: i * H.apart, far: t.far ?? (t.small ? H.smallFar : H.thingFar), shown: true, solids: t.moves ? [] : solidsOf(t) };
       inUse++; place(o); return o;
     });
     e.folk = plan.people.map((p, i) => {
@@ -149,6 +149,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     people.setStanding(Float32Array.from(out));
   }
   const movers = new Float64Array(1 + PEOPLE.movers * 4);
+  const addMover = (x, z, vx, vz) => { if (movers[0] >= PEOPLE.movers) return; const o = 1 + movers[0]++ * 4; movers[o] = x; movers[o + 1] = z; movers[o + 2] = vx; movers[o + 3] = vz; };
   people.setMovers(movers);
   people.setKeep(Float32Array.from(all.flatMap((e) => keepOf(e.ev)).flat()));
 
@@ -157,18 +158,23 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   const out = {
     /** Thing k (the number the kit gave) is at x, z, y above the ground, turned by h, tipped by pitch and roll. */
     prop(k, x, y, z, h = 0, pitch = 0, roll = 0) { const o = cur.things[k]; if (!o) return; o.x = x; o.z = z; o.y = y + under(o); o.h = h; o.rx = pitch; o.rz = roll; if (o.shown) place(o); },
-    /** Person i of `people` is at x, z, faces h, does `pose` (a name or a number of POSE) at `speed` m/s. */
-    person(i, x, z, h, pose = 'stand', speed = 0) {
+    /** The same with y above sea level, so to say: for what is carried, also over a bridge. `long`: so many times as long, front to back. */
+    lift(k, x, y, z, h = 0, pitch = 0, roll = 0, long = 1) { const o = cur.things[k]; if (!o) return; o.x = x; o.z = z; o.y = y; o.h = h; o.rx = pitch; o.rz = roll; o.long = long; if (o.shown) place(o); },
+    /** Something without a body of the crowd (a dog) goes here: walkers and cars take care of it. */
+    mover(x, z, vx, vz) { addMover(x, z, vx, vz); },
+    /** Person i of `people` is at x, z, faces h, does `pose` (a name or a number of POSE) at `speed` m/s; y: the height of his feet, where it is not the ground's. */
+    person(i, x, z, h, pose = 'stand', speed = 0, y = undefined) {
       const f = cur.folk[i]; if (!f) return;
       if (f.is !== HERE) { if (f.is === COMING && f.p.moves) leadTo(f, x, z); return; }
       if (stepDt > 0) { f.vx = (x - f.x) / stepDt; f.vz = (z - f.z) / stepDt; if (f.vx * f.vx + f.vz * f.vz > 25) f.vx = f.vz = 0; }
+      if (y !== undefined) f.y = y;
       f.x = x; f.z = z; f.h = f.turned = h; f.pose = typeof pose === 'number' ? pose : POSE[pose] ?? 0; f.speed = speed;
     },
   };
   const now = { day: 0, hours: 0, player: null, asked: null };
 
   // ---- the player ------------------------------------------------------------------------------------------------------
-  const pocket = createPocket(), card = createCard();
+  const pocket = createPocket(ctx.passport), card = createCard();
   let talkTo = null, talkK = -1, talkD = 0, speaker = -1;
   const talkOf = () => (talkTo ? talkTo.talk[talkK] : null);
   ctx.player?.setInteract?.({
@@ -177,6 +183,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     act() {
       const t = talkOf(); if (!t) return false;
       const e = talkTo, k = e.told[talkK]++; e.asked[talkK] = ctx.clock.seconds;
+      if (t.say) { const s = t.say(); if (s) card.say(s.who ?? t.who ?? '', s.line, s.note ?? '', t); return true; }
       let note = '';
       if (t.gift && pocket.take(t.gift)) note = `${t.gift.say ?? `You take a ${t.gift.kind}.`} ${pocket.line()}`;
       card.say(t.who ?? '', t.lines[k % t.lines.length], note, t);
@@ -187,6 +194,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     talkTo = null; talkK = -1; talkD = Infinity;
     for (const e of all) if (e.on && !e.closing && e.dist < 20) for (let k = 0; k < e.talk.length; k++) {
       const t = e.talk[k], d = hyp(t.x - px, t.z - pz);
+      if (t.on && !t.on()) continue;
       if (d < t.r && d < talkD) { talkTo = e; talkK = k; talkD = d; }
     }
   }
@@ -197,6 +205,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     const T = ctx.clock.seconds;
     for (let i = 0; i < e.folk.length; i++) {
       const f = e.folk[i];
+      if (f.p.on && !f.p.on()) { if (f.shown) { crowd.setVisible(f.slot, false); f.shown = false; } continue; }
       let pose = f.pose, speed = f.speed, h = f.h, up = true;
       if (f.is !== HERE) { // on the way: `gone` m from his place (more than there is of it: not there yet)
         const w = f.way; f.gone += (f.is === COMING ? -1 : 1) * H.walk * dt;
@@ -228,8 +237,8 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       if (vis !== f.shown) { crowd.setVisible(f.slot, vis); f.shown = vis; }
       if (vis) { crowd.setTransform(f.slot, f.x, y, f.z, h); crowd.setSpeed(f.slot, speed); crowd.setPose(f.slot, pose); drawn++; }
       if (!up) continue;
-      if (Math.abs(f.x - px) + Math.abs(f.z - pz) < 12) ob.addCircle(f.x, f.z, H.body, f.vx, f.vz, KIND.person, y);
-      if ((f.p.moves || f.is !== HERE) && movers[0] < PEOPLE.movers) { const o = 1 + movers[0]++ * 4; movers[o] = f.x; movers[o + 1] = f.z; movers[o + 2] = f.vx; movers[o + 3] = f.vz; }
+      if (!f.p.soft && Math.abs(f.x - px) + Math.abs(f.z - pz) < 12) ob.addCircle(f.x, f.z, H.body, f.vx, f.vz, KIND.person, y);
+      if (f.p.moves || f.is !== HERE) addMover(f.x, f.z, f.vx, f.vz);
     }
   }
   /** Who of the hosts answers: the nearest to the player. */
@@ -249,7 +258,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     let any = false;
     for (const e of all) {
       const at = e.ev.at; e.dist = Math.max(0, hyp(at.x - fx, at.z - fz) - at.r);
-      const want = e.dist < (e.on ? H.leave : H.near) && !!e.ev.open(hours, day) && (!e.on || e.day === day || (e.day === day - 1 && hours < 6 && e.ev.open(0, day))), quick = held || jumped || e.dist > H.near || !inSight(e);
+      const want = e.dist < (e.on ? H.leave : H.near) && !!e.ev.open(hours, day) && (!e.on || e.day === day || !!e.ev.everyDay || (e.day === day - 1 && hours < 6 && e.ev.open(0, day))), quick = held || jumped || !!e.ev.atOnce || e.dist > H.near || !inSight(e);
       // (another day: other clubs; only what runs past midnight stays as it was)
       if (want && e.closing) takeDown(e);
       if (want && !e.on) setUp(e, quick);
@@ -271,9 +280,10 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
             o.up = e.closing ? 1 - k : k; if (o.shown) place(o);
           }
           left += o.up > 0 ? 1 : 0;
-          const d = hyp(o.x - camera.x, o.z - camera.z), vis = o.up > 0 && d < o.far + (o.shown ? 3 : 0);
+          const d = hyp(o.x - camera.x, o.z - camera.z), vis = o.up > 0 && d < o.far + (o.shown ? 3 : 0) && (!o.t.on || o.t.on());
           if (vis !== o.shown) { batch.setVisibleAt(o.inst, vis); o.shown = vis; if (vis) place(o); }
           if (vis) tris += o.shape.n / 3;
+          if (vis && o.t.faces) { o.h = Math.atan2(o.x - camera.x, o.z - camera.z); place(o); }
           if (d < 60 && o.up > 0.5) for (const q of o.solids) if (Math.abs(q[0] - px) + Math.abs(q[1] - pz) < 12) { if (q.length === 3) c.obstacles.addCircle(q[0], q[1], q[2], 0, 0, KIND.other, o.y); else c.obstacles.addBox(q[0], q[1], q[2], q[3], q[4], 0, 0, KIND.other, o.y); }
         }
         if (e.closing && left === 0 && e.folk.every((f) => f.gone >= f.way.long)) takeDown(e);
@@ -285,6 +295,8 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
 
   return {
     update, batch, pocket, lay,
+    /** Something is said without having been asked: { who, line, note? } as long as the player stays within r of x, z. */
+    say(s, x, z, r = 6) { card.say(s.who ?? '', s.line, s.note ?? '', { x, z, r }); },
     list: () => all.map(({ ev, on }) => ({ id: ev.id, title: ev.title, x: ev.at.x, z: ev.at.z, open: !!ev.open(ctx.clock.hours, ctx.clock.day ?? 3), here: on })),
     /** For tests and the console: what is set up now. */
     get active() { return all.filter((e) => e.on); },
