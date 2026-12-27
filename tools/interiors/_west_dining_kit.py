@@ -375,3 +375,19 @@ def parts(K):
                 m.box(c, x, y + 0.02, -0.14, x + w, y + 0.20 + 0.06 * ((i * 3 + k) % 3), 0.15, "-y")
         if P:
             P.solid(-0.43, -0.2, 0.43, 0.2, 1.8)
+
+    @part("wd_range", mount="wall")                        # a cooker as one sees it over a counter: burners, a pot, a shelf
+    def _(m, P):
+        m.box("stainless", -0.45, 0.12, 0, 0.45, 0.90, 0.80, "-z")
+        m.box("wd_black", -0.43, 0, 0.05, 0.43, 0.12, 0.74, "+y")
+        m.box("stainless", -0.45, 0.90, 0, 0.45, 1.40, 0.04, "-z")
+        m.box("stainless", -0.45, 1.36, 0.04, 0.45, 1.40, 0.26)
+        m.box("wd_dim", -0.38, 0.30, 0.80, 0.38, 0.72, 0.81, "-z")
+        m.box("wd_dim", -0.42, 0.90, 0.08, 0.42, 0.93, 0.74, "-y")
+        m.lathe("stainless", -0.20, 0.28, [(0.15, 0.93), (0.15, 1.16)], 8 if P else 5)
+        m.lathe("wd_black", 0.20, 0.54, [(0.10, 0.93), (0.14, 0.99)], 8 if P else 5)
+        if P:
+            m.rod("wd_black", (0.28, 0.98, 0.62), (0.40, 1.02, 0.80), 0.012, 4)
+            for i in range(5):
+                m.cyl("wd_black", -0.32 + 0.16 * i, 0.81, 0.78, 0.83, 0.02, n=5)
+            P.solid(-0.45, 0, 0.45, 0.80, 0.93)

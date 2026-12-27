@@ -297,15 +297,15 @@ def north(H):
     counter(H, r, N, 16.4, 18.4, y, glass=True)
     N.on(r, "wd_soup", 17.4, y + 0.42, 0.92, 0)
     sign(H, r, N, "PASTA", 15.6, y)
-    on_wall(H, r, N, "range_restaurant", 15.4, back)
-    on_wall(H, r, N, "range_restaurant", 16.4, back)
+    on_wall(H, r, N, "wd_range", 15.4, back)
+    on_wall(H, r, N, "wd_range", 16.4, back)
     hood(H, r, N, 15.9, 10.9, 2.4, 1.1, STEEL, 2.05, False)
     # halal
     N.put(r, "counter_hot", 21.0, y + 0.4, 0, tint=OLIVE)
     counter(H, r, N, 22.4, 23.7, y, glass=True)
     N.on(r, "wd_cold_pans", 23.05, y + 0.42, 0.92, 0)
     sign(H, r, N, "HALAL", 21.6, y)
-    on_wall(H, r, N, "range_restaurant", 21.0, back)
+    on_wall(H, r, N, "wd_range", 21.0, back)
     on_wall(H, r, N, "fridge_reach", 22.7, back)
     hood(H, r, N, 21.0, 10.9, 1.5, 1.1, STEEL, 2.05, False)
     # the grill at the far end, under copper
@@ -407,14 +407,14 @@ def servery(H):
     counter(H, r, L, 6.4, 7.9, y, glass=True)
     L.on(r, "wd_cold_pans", 7.15, y + 0.42, 0.92, 0)
     sign(H, r, L, "VEGAN", 5.7, y)
-    on_wall(H, r, L, "range_restaurant", 5.2, back)
+    on_wall(H, r, L, "wd_range", 5.2, back)
     hood(H, r, L, 5.2, 8.6, 1.5, 1.1, STEEL, 2.05, False)
     # the hot meal of the day, and what was called comfort food
     for x in (10.6, 13.05):
         L.put(r, "counter_hot", x, y + 0.4, 0, tint=OLIVE)
     sign(H, r, L, "HOT MEALS", 11.8, y)
-    on_wall(H, r, L, "range_restaurant", 11.2, back)
-    on_wall(H, r, L, "range_restaurant", 12.2, back)
+    on_wall(H, r, L, "wd_range", 11.2, back)
+    on_wall(H, r, L, "wd_range", 12.2, back)
     L.put(r, "table_prep", 13.5, 8.75, 0)
     hood(H, r, L, 11.7, 8.6, 2.4, 1.1, STEEL, 2.05, False)
     # soups
@@ -527,7 +527,7 @@ def south(H):
             m.prism("wd_black", [(2.3 + (x - 2.3) * 1.015, -(7.75 + (y - 7.75) * 1.015)) for x, y in ring], a, e, caps=False)
         m.box("wd_glow", 2.2, 2.085, -8.9, 2.4, 2.092, -6.6, "+y")
     I.light(r, *S.p(2.4, 7.75), 1.95, 1.2)
-    for y, part in ((6.2, "wd_griddle"), (7.3, "range_restaurant"), (8.35, "range_restaurant"), (9.6, "fridge_reach")):
+    for y, part in ((6.2, "wd_griddle"), (7.3, "wd_range"), (8.35, "wd_range"), (9.6, "fridge_reach")):
         on_wall(H, r, S, part, 0.4, y)
     for t, part in ((-0.45, "wd_cold_pans"), (-0.12, "wd_cold_pans"), (0.3, "wd_soup")):
         S.on(r, part, *arc((R0 + R1) / 2 - 0.05, t), 0.92, 90 + math.degrees(t))
