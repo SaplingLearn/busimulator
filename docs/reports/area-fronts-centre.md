@@ -48,7 +48,7 @@ start of this branch does the same once its buildings are baked. Not touched her
 | University Road | 117,741 / 48 | 118,481 / 48 |
 | 850, looking west | 288,052 / 66 | 292,522 / 66 |
 
-Differences of this size also come from trees and from what had streamed in. The seven buildings: main 10,480 to 10,524, detail 31,891 to
+Differences of this size also come from trees and from what had streamed in. The seven buildings: main 10,432 to 10,524, detail 31,891 to
 31,535, close 16,677 to 25,997 triangles.
 
 ## Bakes the merge needs
