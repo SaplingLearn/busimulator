@@ -133,7 +133,7 @@ for (const [ref, bytes, doors] of index.buildings) {
     const back = walk([ix, iz], out, i.y);
     check(back.there && Math.abs(back.y) < 0.05, `${at}: walk out again`, `at height ${back.y.toFixed(2)}`);
     // along the front at arm's length, past the open door, both ways; one does not get stuck in the doorway, nor pulled about
-    if (o.y0 < 0.3) for (const way of [1, -1]) {
+    if (o.y0 - b.down < 0.3) for (const way of [1, -1]) {
       const p = (s) => [mx - o.n[0] * (e.reach + 0.02) - o.n[1] * s, mz - o.n[1] * (e.reach + 0.02) + o.n[0] * s], from = p(-1.1 * way), to = p(1.1 * way);
       if (![-1.1, -0.7, 0.7, 1.1].every((s) => collision.isFree(...toWorld(...p(s)), BODY))) continue;
       const by = walk(from, to, 0);

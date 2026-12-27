@@ -120,8 +120,9 @@ export async function decodeBuilding(buffer) {
     rooms[lo].voids.push(v); rooms[hi].voids.push(v);
     return v;
   });
-  return {
-    ref: j.ref, x: j.x, z: j.z, yaw: j.yaw, mats: j.mats, names: j.names, parts: j.parts, tints: j.tints,
+  const down = j.down ?? 0; // a house that stands whole on low ground (tools/closeup/land.py DOWN): the file counts from its own ground
+  return letDown({
+    down, ref: j.ref, x: j.x, z: j.z, yaw: j.yaw, mats: j.mats, names: j.names, parts: j.parts, tints: j.tints,
     floors: j.floors.map(([k, y, h, label]) => ({ k, y, h, label })),
     rooms, ports, doors, links, voids, moves, runs: j.runs, glass: j.glass, opaque: j.opaque, surfaces: surf,
     walks: j.walks.map(([kind, y0, y1, ring, dir]) => ({ kind: ['flight', 'landing', 'platform'][kind], y0, y1, ring: pairs(ring), dir: dir ? [dir[0], -dir[1]] : null })),
@@ -131,7 +132,17 @@ export async function decodeBuilding(buffer) {
     extra: j.extra.map(([room, ...v]) => ({ room, o: v.slice(0, 3), s: v.slice(3, 6), t: v.slice(6, 9), n: v.slice(9, 12) })),
     placed: { n, part: col('ii'), x: place('x'), y: place('y'), z: place('z'), turn: col('it').map((x) => x / 65536 * 2 * Math.PI), room: col('ir'), tint: col('ic'), tint2: col('id') },
     quads: decodeQuads(cols, j.unit),
-  };
+  });
+}
+/** Every height of a building by b.down. */
+function letDown(b) {
+  const d = b.down; if (!d) return b;
+  for (const o of [...b.floors, ...b.rooms, ...b.lamps, ...b.doors.flatMap((q) => q.leaves)]) o.y += d;
+  for (const o of [...b.ports, ...b.voids, ...b.walks, ...b.solids]) { o.y0 += d; o.y1 += d; }
+  for (const e of b.extra) e.o[1] += d;
+  for (let i = 0; i < b.placed.n; i++) b.placed.y[i] += d;
+  for (let i = 1; i < b.quads.pos.length; i += 3) b.quads.pos[i] += d;
+  return b;
 }
 
 export function inRing(ring, x, z) {

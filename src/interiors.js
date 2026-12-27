@@ -281,7 +281,7 @@ export function createInteriors(ctx, target) {
     let t = from;
     while (t < len && !(collision.pointInSolid(p.x + dir.x * t, p.y + dir.y * t, p.z + dir.z * t) && t > from + 0.45)) t += 0.05;
     let reach = Math.max(0, Math.min(t, len) - GAP * 2);
-    if (dir.y < -1e-4) reach = Math.min(reach, Math.max(0, (p.y - 0.35) / -dir.y));
+    if (dir.y < -1e-4) reach = Math.min(reach, Math.max(0, (p.y - (here?.data.down ?? 0) - 0.35) / -dir.y));
     return reach;
   }
 
