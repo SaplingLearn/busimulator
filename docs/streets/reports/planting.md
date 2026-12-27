@@ -11,7 +11,7 @@ Jobs 61 to 72 of `JOBS.md`. Branch `realism/planting`, with `realism/streets-nex
 | `front_gardens` | the beds between walk and house: ivy, mulch with shrubs, lawn; the low granite edge stones, broken at every stoop; the railed areas of the row houses planted | 360,000 |
 | `hedges` | clipped yew and box, 0.7 to 1.1 m, in the deeper beds | 175,000 |
 | `beds` | annuals in some mulch beds, pots beside doors at street level | 39,000 |
-| `lawn_edges` | worn tongues of soil and tufts where a lawn meets a walk | 139,000 |
+| `lawn_edges` | tufts where a lawn meets a walk | 170,000 |
 | `ivy_weeds` | weeds behind the kerb stone, at wall feet, along the railway's fences | 130,000 |
 | `leaves` | single leaves under each tree, size and colour by its recorded kind | 70,000 |
 | `drifts` | leaves and grit in the gutter, at the garden edging, beside doors | 183,000 |
