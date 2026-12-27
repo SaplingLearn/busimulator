@@ -93,7 +93,7 @@ const params = new URLSearchParams(location.search);
 const unasked = ['view', 't', 'bench', 'debug'].some((k) => params.has(k));
 const menu = unasked ? null : createMenu();
 const screen = createLoading({
-  canvas, auto: unasked, onProgress: menu?.progress,
+  canvas, auto: unasked,
   ahead: params.has('streetsFile') ? [] : ['models/streets-close.bin'], // by far the biggest, and asked for last
 });
 const stage = (name) => { mark(name); screen.done(name); };
@@ -547,6 +547,7 @@ function autoStep() {
 // there and the streets are full, `playing` once the player is in (src/loading.js).
 window.__sim = { get interiors() { return systems.interiors; }, steady, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, passport, book, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
+menu?.open({ player, collision, clock: ctx.clock, quality, setQuality, moved: () => ctx.focus.copy(player.position) }); // what was chosen meanwhile is done before the streets fill
 await theRest();
 systems.interiors = createInteriors(ctx, () => target); // the insides of the buildings: docs/plan-interiors.md
 await systems.interiors.ready; // ?inside=
@@ -555,9 +556,7 @@ if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); awa
 loading = false;
 stage('settled');
 mark('complete');
-menu?.open({ player, collision, clock: ctx.clock, quality, setQuality });
 await screen.ready(); // until the player comes in
-menu?.close();
 mark('ready');
 playing = true;
 acc = n = 0; quality.slow = 0; quality.settle = AUTO_SETTLE; // slow pictures of the start say nothing about the game
