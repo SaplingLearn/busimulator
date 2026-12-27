@@ -62,18 +62,8 @@ const LEVEL = [
 /** Footways the map leads over the water at street level: a plain footbridge with a railing. */
 const FOOTWAYS = ['p171', 'p172', 'p173', 'p733'];
 
-export function createRiver({ data, river, decks, K }) {
-  const { minX, maxX, minZ, maxZ } = data.bounds;
-  const polys = [];
-  for (const p of data.areas.water) polys.push({ ring: p[0], big: p[0].length > 100 && p[0].some((v, i) => i % 2 && v < -300) });
-  // past the edge of the map. (river.json's own polygons are the same river with a coarser shore: nothing of them but slivers of up to 4 m
-  // lies outside the mapped water, and there one would look in under the land)
-  const outer = [...(river?.outer ?? []), ...(polys.length ? [] : (river?.polygons ?? []).map((p) => p.polygon.flatMap(([a, b]) => toWorld(a, b))))];
-  const levelOf = (big) => (big ? WATER_LOW : WATER_HIGH);
-  const waters = [...polys.map((p) => p.ring), ...outer].map(ringTest);
-  const wet = (x, z) => waters.some((t) => t(x, z));
-  const boundary = (ax, az, bx, bz) => [[ax, bx, minX], [ax, bx, maxX], [az, bz, minZ], [az, bz, maxZ]].some(([p, q, e]) => Math.abs(p - e) < 1.5 && Math.abs(q - e) < 1.5);
-
+/** The ways that cross the water at street level: there the ground goes on over it (quad), everywhere else over the water it is open. */
+export function levelWays(data) {
   // ---- level bridges -------------------------------------------------------------------------------
   const level = LEVEL.map((l) => {
     const [[ax, az], [bx, bz]] = l.at, L = hyp(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L, nx = -tz, nz = tx;
@@ -95,6 +85,22 @@ export function createRiver({ data, river, decks, K }) {
     // (it goes on by half its width: where two meet at a corner, the corner is floor)
     level.push({ id: `footway-${id}`, foot: true, L, tx, tz, nx, nz, P, left: -h, right: h, style: 'steel', quad: [...P(-h, -h), ...P(L + h, -h), ...P(L + h, h), ...P(-h, h)] });
   }
+  return level;
+}
+
+export function createRiver({ data, river, decks, K }) {
+  const { minX, maxX, minZ, maxZ } = data.bounds;
+  const polys = [];
+  for (const p of data.areas.water) polys.push({ ring: p[0], big: p[0].length > 100 && p[0].some((v, i) => i % 2 && v < -300) });
+  // past the edge of the map. (river.json's own polygons are the same river with a coarser shore: nothing of them but slivers of up to 4 m
+  // lies outside the mapped water, and there one would look in under the land)
+  const outer = [...(river?.outer ?? []), ...(polys.length ? [] : (river?.polygons ?? []).map((p) => p.polygon.flatMap(([a, b]) => toWorld(a, b))))];
+  const levelOf = (big) => (big ? WATER_LOW : WATER_HIGH);
+  const waters = [...polys.map((p) => p.ring), ...outer].map(ringTest);
+  const wet = (x, z) => waters.some((t) => t(x, z));
+  const boundary = (ax, az, bx, bz) => [[ax, bx, minX], [ax, bx, maxX], [az, bz, minZ], [az, bz, maxZ]].some(([p, q, e]) => Math.abs(p - e) < 1.5 && Math.abs(q - e) < 1.5);
+
+  const level = levelWays(data);
   const covered = (x, z) => level.some((l) => inRing(l.quad, x, z));
 
   // ---- the opening --------------------------------------------------------------------------------

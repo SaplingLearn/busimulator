@@ -66,7 +66,7 @@ export function drawnAt(points, w) {
   w.still.transit.traverse((o) => { if (o.name === 'transit-static') parts('station', o, /station|shelter|bed/); });
   // the river's openings in the street's level (src/streets/river.js): who stands low at the shore has no ground over him there, but where a street over the water closes them again
   w.still.scene.traverse((o) => { if (o.name !== 'river-mask') return; const P = o.geometry.attributes.position.array, open = o.geometry.attributes.aOpen.array; for (let i = 0; i < P.length; i += 9) if (P[i + 1] === P[i + 4] && P[i + 1] === P[i + 7]) tri(open[i / 3] > 0.5 ? 'open' : 'shut', P, i, i + 3, i + 6); });
-  for (const p of points) { const has = (k) => p.hits.some((h) => h.of === k); if (has('open') || has('shut')) { const gone = p.y < -1 && has('open') && !has('shut'); p.hits = p.hits.filter((h) => h.of !== 'open' && h.of !== 'shut' && !(gone && h.of === 'ground')); } }
+  for (const p of points) { const has = (k) => p.hits.some((h) => h.of === k); if (has('open') || has('shut')) { const gone = has('open') && !has('shut'); p.hits = p.hits.filter((h) => h.of !== 'open' && h.of !== 'shut' && !(gone && h.of === 'ground')); } }
   w.still.scene.traverse((o) => { if (o.name === 'river-structures') parts('deck', o, /main/); if (o.name === 'river-water') whole('water', o); });
   buildingFaces((P, a, b, c) => tri('building', P, a, b, c));
   for (const p of points) p.hits.sort((a, b) => a.y - b.y);
