@@ -479,6 +479,7 @@ function tick(now) {
   bench?.beforeDraw();
   renderer.info.reset();
   systems.interiors?.before();
+  picture.before(systems.interiors?.depthCamera() ?? camera);
   renderer.setRenderTarget(target);
   renderer.render(scene, camera);
   systems.interiors?.render();
