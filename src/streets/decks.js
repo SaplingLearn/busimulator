@@ -10,7 +10,7 @@
 //     D.standY(x, z)       for things that are put somewhere: on the river bridge its deck, under a flyover the street
 //     D.laneY(x, z, layer) the same for a vehicle on a lane of that OSM layer
 //     D.arch(leg)          [s0, s1] of the bridge's arch
-//     D.banked(x, z, pad)  on the turnpike's viaduct where it is a bank?
+//     D.banked(x, z, pad)  in a flyover's ramp or the turnpike's viaduct where it is a bank?
 //     D.over(x, z)         metres of clear height under the lowest deck there; Infinity when open sky
 //     D.walls()            collision walls (src/collision.js addWalls)
 //                          (all three add how low the ground itself lies there, src/land.js: `low` is the street's
@@ -32,11 +32,13 @@
 import { DEEP, DIVIDE, clipWater, createCutting } from './cutting.js';
 import { PIKE_WAYS, grades, pikeSpecs } from './viaduct.js';
 import { landWalls, landY } from '../land.js';
+import { behindRails } from './parkway-sides.js';
 import { lineOf, way, wayIds } from './ways.js';
 
 export const KERB = 0.15;            // READ: city standard, 6 in
 export const STEP = 3;               // metres between stations
 const SMOOTH = 1e-6;
+const SLIT = 0.15;                   // m: how far beyond its edge a deck still carries whoever comes from another beside it
 
 // profile: [x, z, y]; sect: [x, z, L, rl, rr, R]: half widths of the deck and of its carriageway
 const BRIDGE_SECT = [
@@ -123,10 +125,22 @@ export function markDecks(g) {
     if (D.cut.open(g.trees[i], g.trees[i + 1], 1)) hit = true;
     if (!hit) { t.push(g.trees[i], g.trees[i + 1]); info?.push(g.treeInfo[i / 2]); }
   }
+  // the parkway's rails and stone wall: whose place is in them stands behind them
+  const at = []; for (let i = 0; i < t.length; i += 2) at.push({ x: t[i], z: t[i + 1] });
+  behindRails(g.roads, at, 0.45); behindRails(g.roads, g.cover?.trees ?? [], 0.45); behindRails(g.roads, g.records?.lamps ?? [], 0.3); at.forEach((o, i) => { t[i * 2] = o.x; t[i * 2 + 1] = o.z; if (info?.[i]) Object.assign(info[i], o); });
   g.trees = t; if (info) g.treeInfo = info;
   // nor does anything of the city's records stand in the air over a cutting
   if (g.records) for (const k of ['trees', 'lamps', 'hydrants', 'signals', 'signs', 'pay', 'meters', 'bins', 'benches', 'racks', 'docks', 'postboxes', 'fountains', 'tables', 'busStops', 'catchBasins', 'pits']) g.records[k] = g.records[k]?.filter((o) => !D.cut.open(o.x, o.z, 0.4));
+  // The lists know a place on the plan and no height. A sign may stand on the river bridge, but never on stairs or a footbridge:
+  // it stands on the ground beside them
+  if (g.records) for (const k of ['signs', 'hydrants', 'bins', 'benches', 'racks']) for (const o of g.records[k] ?? []) beside(D, o);
   return true;
+}
+const SLIM = new Set(['stair', 'landing', 'footramp', 'footbridge']);
+function beside(D, o, room = 0.45) {
+  const q = {}, blocked = (x, z) => D.legs.some((l) => SLIM.has(l.kind) && D.on(l, x, z, room, q).hit);
+  if (!blocked(o.x, o.z)) return;
+  for (let r = 0.25; r < 4; r += 0.25) for (let k = 0; k < 16; k++) { const x = o.x + Math.cos(k * Math.PI / 8) * r, z = o.z + Math.sin(k * Math.PI / 8) * r; if (!blocked(x, z)) { o.x = x; o.z = z; return; } }
 }
 
 /** How far a street's line lies to the right of a point beside it (looking along its points); null past its ends. */
@@ -281,6 +295,9 @@ export function createDecks(g) {
       const d = y === undefined ? -q.y : Math.abs(q.y - y);
       if (d < bd) { bd = d; best = q.y; }
     }
+    if (y !== undefined && y > low + 1 && !(bd < 0.6)) { // up here, and no deck under the feet: a slit where two of them part
+      for (let k = 0; k < walk.length; k++) { on(walk[k], x, z, SLIT, q); if (q.hit && Math.abs(q.y - y) < 0.6) return q.y; }
+    }
     if (best !== best) return low;
     if (solid === solid) return y === undefined || !(best > solid) ? solid : Math.abs(best - y) < Math.abs(solid - y) ? best : solid;
     if (y === undefined) return nearLow(x, z) ? low : best;
@@ -323,9 +340,9 @@ export function createDecks(g) {
     const l = legs.find((m) => m.pike), w = cut.sections.find((c) => c.id === 'west'); if (!l || !w) return null;
     const p = l.st[0], u = p.r - 0.12; return [[...w.north[0]], [p.x + p.nx * u, p.z + p.nz * u]];
   }
-  /** Is this on the turnpike where it stands on a bank (and not on columns)? */
+  /** Is this in the solid part of a flyover's ramp, or on the turnpike where it stands on a bank (and not on columns)? */
   function banked(x, z, pad = 0) {
-    for (const l of legs) if ((l.pike || l.slip) && on(l, x, z, pad, q).hit && !isOpen(l, q.s)) return true;
+    for (const l of legs) if (l.kind === 'flyover' && on(l, x, z, pad, q).hit && !isOpen(l, q.s)) return true;
     return false;
   }
   function over(x, z) {

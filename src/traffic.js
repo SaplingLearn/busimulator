@@ -143,7 +143,7 @@ export async function createTraffic(ctx) {
       for (let k = 0; k < l.length; k += 2) {
         // the edge in the car's frame: v across, u along
         const v0 = (l[k].x - x) * c - (l[k].z - z) * s, u0 = -(l[k].x - x) * s - (l[k].z - z) * c, v1 = (l[k + 1].x - x) * c - (l[k + 1].z - z) * s, u1 = -(l[k + 1].x - x) * s - (l[k + 1].z - z) * c;
-        const dv = v1 - v0, du = u1 - u0; const wide = Math.abs(dv) < 0.36 * Math.abs(du) ? 0.6 : 1.35; // a path along the street only counts when it lies under the car
+        const dv = v1 - v0, du = u1 - u0; const wide = Math.abs(dv) < 0.36 * Math.abs(du) ? 0.95 : 1.35; // a path along the street only counts when it lies under the car
         // does it come within the car's box and a person's half width? (clipped to the box)
         let t0 = 0, t1 = 1;
         for (const [p0, d, m] of [[v0, dv, wide], [u0, du, 2.85]]) {

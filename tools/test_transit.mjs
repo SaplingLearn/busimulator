@@ -85,7 +85,7 @@ console.log('\n2. stops and platforms');
   const hi = L.stops.filter((st) => Math.abs(st.height - (DIMS.railTop + 0.2)) < 1e-9).map((st) => st.id), low = L.stops.filter((st) => st.height <= DIMS.railTop).map((st) => st.id);
   check(hi.join() === 'bu-east,bu-central,amory,babcock' && low.join() === 'blandford,packards', 'platform heights: top of rail + 8 in, Blandford and Packard\'s low', `raised ${hi.join(' ')}; low ${low.join(' ')}`);
   const count = (id, kind, side) => L.stops.find((x) => x.id === id).shelters.filter((sh) => sh.kind === kind && sh.side === side).length;
-  check(count('bu-central', 'redgreen', 1) === 2 && count('bu-central', 'redgreen', -1) === 2 && count('bu-east', 'canopy', 1) === 2 && count('blandford', 'bus', -1) === 1 && count('amory', 'wavy', 1) === 1 && count('packards', 'dome', -1) === 1 && count('packards', 'dome', 1) === 0,
+  check(count('bu-central', 'redgreen', 1) === 2 && count('bu-central', 'redgreen', -1) === 2 && count('bu-east', 'canopy', 1) === 2 && count('blandford', 'bus', -1) === 2 && count('blandford', 'bus', 1) === 2 && count('amory', 'wavy', 1) === 1 && count('packards', 'dome', -1) === 1 && count('packards', 'dome', 1) === 0,
     'shelters per stop as surveyed');
   const shOk = L.stops.every((st) => st.shelters.every((sh) => sh.s0 >= st.s0 + st.ramp - 1e-6 && sh.s1 <= st.s1 - st.ramp + 1e-6));
   check(shOk, 'every shelter stands on the level part of its platform');

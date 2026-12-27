@@ -5,6 +5,8 @@ import { leaf, shrubBody, shrubLeaves, tuft } from '../plants.mjs';
 import { rand } from '../site.mjs';
 import { AREA, BEDS, STEPS_BED, STUVI_STONE, STUVI_TREES, WALKS } from '../../../src/stuvi-grounds.js';
 
+import { soilY } from '../../../src/raised-beds.js';
+
 export const id = 'stuvi_grounds';
 export const order = 26;
 export const budget = 6500;
@@ -69,7 +71,7 @@ function blades(o, mats, v, n, H, lean, w) {
 
 export function far(S, out) {
   const L = plants(S);
-  for (const s of L.shrubs) out.stand(s.x, s.z, s.turn, (o) => shrubBody(o, `stuvi_grounds_body${s.m}`, s.r, s.h, s.v), { y: s.y - 0.02 });
+  for (const s of L.shrubs) out.stand(s.x, s.z, s.turn, (o) => shrubBody(o, `stuvi_grounds_body${s.m}`, s.r, s.h, s.v), { y: s.y - soilY(s.x, s.z) - 0.02 });
   for (const g of L.grass) out.stand(g.x, g.z, g.h, (o) => blades(o, ['stuvi_grounds_grass', 'stuvi_grounds_grass2'], g.v, 12, 1.15, 0.7, 0.02));
   for (const g of L.lilies) out.stand(g.x, g.z, g.h, (o) => {
     blades(o, ['stuvi_grounds_lily'], g.v, 7, 0.48, 0.3, 0.025);
@@ -78,7 +80,7 @@ export function far(S, out) {
 }
 export function build(S, out) {
   const L = plants(S);
-  for (const s of L.shrubs) out.stand(s.x, s.z, s.turn, (o) => shrubLeaves(o, s.m ? ['stuvi_grounds_leaf', 'stuvi_grounds_leaf', 'stuvi_grounds_leaf2'] : ['stuvi_grounds_leaf2', 'stuvi_grounds_leaf2', 'stuvi_grounds_leaf'], s.r, s.h, s.v, 22, 0.16), { y: s.y - 0.02 });
+  for (const s of L.shrubs) out.stand(s.x, s.z, s.turn, (o) => shrubLeaves(o, s.m ? ['stuvi_grounds_leaf', 'stuvi_grounds_leaf', 'stuvi_grounds_leaf2'] : ['stuvi_grounds_leaf2', 'stuvi_grounds_leaf2', 'stuvi_grounds_leaf'], s.r, s.h, s.v, 22, 0.16), { y: s.y - soilY(s.x, s.z) - 0.02 });
   for (const g of L.grass) out.stand(g.x, g.z, g.h, (o) => blades(o, ['stuvi_grounds_grass', 'stuvi_grounds_grass', 'stuvi_grounds_grass2'], g.v + 5, 9, 1.25, 0.9, 0.014));
   for (const e of L.edge) out.stand(e.x, e.z, e.h, (o) => tuft(o, ['stuvi_grounds_leaf', 'stuvi_grounds_grass2'], e.v, 0.08, 0.09, 6));
 }
