@@ -25,8 +25,8 @@ BUILDINGS = {"relation/20512578"}
 PLAIN = {
     "warren_old_frame": (34, 36, 40), "warren_old_panel_paint": (48, 58, 76), "warren_old_silver_frame": (158, 160, 160),
     "warren_new_panel_paint": (92, 97, 100), "warren_coping_stone": (206, 200, 188),
-    "warren_wrap_canvas": (222, 221, 214), "warren_wrap_shade_canvas": (206, 206, 200), "warren_wrap_seam_fabric": (240, 239, 233), "warren_wrap_fold_fabric": (212, 211, 205),
-    "warren_net_fabric": (50, 47, 46), "warren_net_pale_fabric": (62, 58, 56), "warren_net_dark_fabric": (41, 39, 39), "warren_net_cord_fabric": (166, 84, 58),
+    "warren_wrap_fabric": (236, 235, 228), "warren_wrap_shade_fabric": (222, 222, 216), "warren_wrap_seam_fabric": (247, 246, 240), "warren_wrap_fold_fabric": (227, 226, 220),
+    "warren_net_fabric": (62, 59, 58), "warren_net_pale_fabric": (76, 72, 70), "warren_net_dark_fabric": (52, 50, 50), "warren_net_cord_fabric": (166, 84, 58),
     "warren_tube_steel": (150, 151, 150), "warren_beam_steel": (92, 98, 108), "warren_plank_wood": (150, 134, 110), "warren_deck_wood": (128, 112, 90),
     "warren_shed_board": (226, 226, 220), "warren_shed_board_grey": (208, 209, 205), "warren_shed_under_wood": (176, 158, 128),
     "warren_ply_wood": (182, 132, 92), "warren_hoist_paint": (206, 150, 46), "warren_cloth_fabric": (38, 74, 60),
@@ -42,6 +42,7 @@ WRAP = 1.83         # m from the wall to the wrap: "approximately 6' from buildi
 NET = {"front": 1.35, "east": 1.1, "west": 1.1, "alley": 0.95}
 SHED = dict(out=3.7, under=3.14, top=3.34, board=4.5, bay=2.4)      # the covered walkway: outer posts, deck, head of its panels, a bay
 OPEN = (5.1, 97.1, 118.9, 155.0)    # metres from the west corner: crossings and the bus stop, where a post is left out
+ROAD = -.15                         # m: the roadway lies a kerb lower than the pavement (src/surface.js)
 STACK = {"B": (88.0, 93.2)}         # the hoist's landings behind a tower in its works, metres from the west corner
 
 
@@ -149,10 +150,10 @@ def wrapped(mesh, ctx, T, R, ends, n_ax, y0, y_roof):
         rng = K.rng("warren", f"wrap{i}")
         foot = _here["cap"] - .1 if abs(out) > .7 else y0       # on the podium's roof; over the street and the alley down to the net
         for u0, u1, d in line:
-            pale = "warren_wrap_canvas" if d else ("warren_wrap_canvas" if out > .7 else "warren_wrap_shade_canvas")
+            pale = "warren_wrap_fabric" if d else ("warren_wrap_fabric" if out > .7 else "warren_wrap_shade_fabric")
             w.rect(mesh, pale, u0, u1, foot, y1, d)
             if d:
-                w.box(mesh, "warren_wrap_shade_canvas", u0, u1, foot, y1, 0, d, "lrtb")
+                w.box(mesh, "warren_wrap_shade_fabric", u0, u1, foot, y1, 0, d, "lrtb")
             for y in seams[1:-1]:
                 w.box(mesh, "warren_wrap_seam_fabric", u0 - (.02 if d else 0), u1 + (.02 if d else 0), y - .07, y + .07, d, d + .05, "ft" if not d else "flr")
             for k in range(rows):                               # creases of the sheets, and here and there a patch
@@ -170,7 +171,7 @@ def wrapped(mesh, ctx, T, R, ends, n_ax, y0, y_roof):
     cap = G.offset_ring(T, WRAP + .02)
     mesh.flat("warren_deck_wood", [cap], y1 - .25, True)
     for i in range(n):                                          # the sheets' inner side over the deck
-        mesh.wall("warren_wrap_shade_canvas", ring[(i + 1) % n], ring[i], y1 - .25, y1)
+        mesh.wall("warren_wrap_shade_fabric", ring[(i + 1) % n], ring[i], y1 - .25, y1)
         w = K.Wall(ring[i], ring[(i + 1) % n], tops=True)
         for m in range(int(w.L / 4.8) + 1):                     # tubes that stand over it
             u = min(w.L - .1, .1 + m * 4.8)
@@ -496,7 +497,7 @@ def hoist(mesh, ctx, ys, place):
     w.box(mesh, "warren_beam_steel", u0 - .5, u1 + .5, foot - .55, foot, o0, 26.9, "flrbt")
     for o in (22.4, 26.6):                                      # its legs: one pair behind the footway, one in the gutter
         for u in (u0, u1):
-            w.box(mesh, "warren_beam_steel", u - .14, u + .14, 0, foot - .5, o - .14, o + .14, "flrk")
+            w.box(mesh, "warren_beam_steel", u - .14, u + .14, ROAD if o > 25 else 0, foot - .5, o - .14, o + .14, "flrk")
         for y in (3.4, 7.0):
             w.box(mesh, "warren_beam_steel", u0, u1, y - .08, y + .08, o - .05, o + .05, "ftbk")
     for u in (u0, u1):
@@ -555,7 +556,7 @@ def yard(mesh, ctx):
     w, det = K.Wall(P(40, kerb(40)), P(160, kerb(160)), tops=True), mesh.detail
     at = lambda x: (x - 40) * w.L / 120.0
     def crate(x0, x1, o0, o1, h, mat):
-        w.box(mesh, mat, at(x0), at(x1), 0, h, o0, o1, "flrk")
+        w.box(mesh, mat, at(x0), at(x1), ROAD, h, o0, o1, "flrk")
         n = round((x1 - x0) / .6)
         for k in range(n + 1):
             u = at(x0 + (x1 - x0) * k / n)
@@ -574,20 +575,20 @@ def yard(mesh, ctx):
     # fence panels with cloth at both ends of the strip, a barrier before each
     for x in (60.6, 84.8):
         for o in (.2, 2.5):
-            w.box(mesh, "warren_tube_steel", at(x) - .03, at(x) + .03, 0, 2.0, o - .03, o + .03, "flrkt")
-        w.box(mesh, "warren_cloth_fabric", at(x) - .01, at(x) + .01, .1, 1.95, .2, 2.5, "lr")
+            w.box(mesh, "warren_tube_steel", at(x) - .03, at(x) + .03, ROAD, 2.0, o - .03, o + .03, "flrkt")
+        w.box(mesh, "warren_cloth_fabric", at(x) - .01, at(x) + .01, ROAD + .1, 1.95, .2, 2.5, "lr")
     # tower C's hoist: four lattice legs, joined on top; its landings come later
     for x in (46.6, 50.2):
         for o in (.45, 2.35):
             u = at(x)
             for a, b in ((-.2, -.2), (.2, -.2), (-.2, .2), (.2, .2)):
-                w.box(mesh, "warren_tube_steel", u + a - .035, u + a + .035, 0, 9.4, o + b - .035, o + b + .035, "flrk")
+                w.box(mesh, "warren_tube_steel", u + a - .035, u + a + .035, ROAD, 9.4, o + b - .035, o + b + .035, "flrk")
             for k in range(6):
                 y = 1.55 * k + .1
                 for o2, s in ((o + .24, 1), (o - .24, -1)):
                     p = [(u - .2, y, o2), (u - .12, y, o2), (u + .2, y + 1.5, o2), (u + .12, y + 1.5, o2)]
                     w.face(det, "warren_tube_steel", p if s > 0 else p[::-1])
-            w.box(mesh, "warren_barrier_concrete", u - .4, u + .4, 0, .3, o - .4, o + .4, "flrkt")
+            w.box(mesh, "warren_barrier_concrete", u - .4, u + .4, ROAD, .15, o - .4, o + .4, "flrkt")
     for y in (4.6, 9.2):
         for o in (.45, 2.35):
             w.box(mesh, "warren_beam_steel", at(46.4), at(50.4), y, y + .25, o - .08, o + .08, "ftbk")

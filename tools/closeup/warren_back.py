@@ -95,6 +95,7 @@ def alley(mesh, ctx, w, y_par):
         here = [u for u in doors if u0 < u < u1]
         if here:                                             # a wall with a steel door in the place of the opening
             w.rect(mesh, conc, u0, u1, sill, head, -.06)
+            w.box(mesh, conc, u0, u1, head, head + 1, -.06, 0, "b")      # (or the sky shows through the step under the beam)
             K.door(mesh.close, w, min(max(here[0], u0 + .7), u1 - .7), 0, .95, 2.15, 1, "flush", "warren_door_steel", "kit_grey", handle="lever", metal="kit_steel", far=d)
             K.wall_pack(d, w, here[0], 2.75, effort=0)
             K.glow(ctx, w, K.Rect(here[0] - .13, here[0] + .13, 2.7, 2.83), .17, "lit_neutral", 16.2, 30.6)
