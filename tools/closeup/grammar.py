@@ -375,15 +375,18 @@ class Site:
 
     def entrances(self, e, w, nb):
         """Where a long wall on a street or over open ground has ways in of its own, besides the front's: one every 45 m."""
-        if self.far or self.base or self.p.foot or e.w.L < 18 or not e.open or self.band(0) in G.CURTAIN_BANDS and self.band(0) != G.B_MODERN or self.band(0) == G.B_GARAGE:
+        if self.far or self.base or self.p.foot or e.w.L < 18 or not e.open or self.band(0) in G.CURTAIN_BANDS and self.band(0) not in (G.B_MODERN, G.B_GLASS) or self.band(0) == G.B_GARAGE:
             return []
         n, step = max(1, round(w.L / 45)), w.L / nb
         at = [(int(nb * (k + 0.5) / n) + 0.5) * step for k in range(n)]
         return [t for t in at if all(abs(t - s) > h + 1.2 for s, h in self.rollers(w))]
 
     def enter(self, w, at):
-        """The doors there, each under a hood, a step before it."""
+        """The doors there, each under a hood, a step before it; in a glass front framed in its metal."""
         for t in at:
+            if self.band(0) == G.B_GLASS:
+                P.doorway(self.mesh, self.ctx, w, t, 0.02, "light", "house_door_steel", "trim_metal", "glazed", "kit_steel", wide=1.8, tall=2.3, lamp=False, near=bool(self.close(w, t)))
+                continue
             self.way_in(w, t, 0.06, "hood", self.p.door)
             w.box(self.m, self.stone_trim, t - 1.15, t + 1.15, -0.1, 0.06, 0.0, 0.6, "ftlr")
 
