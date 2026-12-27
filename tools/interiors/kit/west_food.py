@@ -1105,7 +1105,7 @@ def fw_chair_slat(P, wood="walnut", seat="walnut"):
 
 
 @part("fw_chair_shell", "west_food", tint=("shell",), note="A moulded shell on four steel legs, light to draw.")
-def fw_chair_shell(P, shell="slate_blue", frame="metal"):
+def fw_chair_shell(P, shell="slate_blue", frame="chrome"):
     P.solid(-.21, .21, 0, .8, -.23, .22)
     P.seat(0, .45, 0)
     P.box(shell, -.20, .20, .432, .452, -.17, .21, skip="")
