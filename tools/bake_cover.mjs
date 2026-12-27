@@ -41,6 +41,7 @@ const T = {
   yard: 420,          // m2: an enclosed yard up to this size is paved in slabs
   front: 7.5,         // m from a street: what a crown hides here is as what lies beside it (a street tree stands in the walk)
   fore: 22, stoop: 12, neck: 7, // m from a street and from a house: a forecourt, where it is open to other asphalt no wider than this
+  skirt: 2, court: 5, // m: the strip of slabs along a house, beside a lot at least twice this wide
   bed: 1.75,          // m that a crown hangs out over the paving beside its bed
   grove: 260,         // m2: from this on the ground under trees is a grove's
   least: { [LOT]: 24, [COURT]: 14, [BRICK]: 14, [GRAVEL]: 30, [WOOD]: 30, [LAWN]: 20 }, // m2
@@ -157,6 +158,11 @@ const FACADES = fs.readFileSync(path.join(ROOT, 'tools/interiors/facades.json'),
   for (const b of FACADES) for (const [x, y, nx, ny] of b.doors) for (const r of [0.6, 1.6]) { const c = cellAt(x + nx * r, -(y + ny * r)); if (c >= 0 && P.id[c] >= 0) door[P.id[c]] = 1; }
   const go = P.list.map((p, k) => p.n * m2 < 700 && !door[k] && soft[k] > 2.2 * hard[k]); for (let i = 0; i < N; i++) if (P.id[i] >= 0 && go[P.id[i]]) { label[i] = LAWN; m++; }
   say(`paving that leads nowhere: ${go.filter(Boolean).length} pieces, ${Math.round(m * m2)} m2, now lawn`);
+}
+{ // along the houses beside a wide lot runs a strip of slabs: no asphalt up to the wall. (An alley stays asphalt from wall to wall)
+  const houses = nearest(mask((i) => own[i] === HOUSE), g).d2, wide = open(mask((i) => (paved[i] && label[i] === LOT) || own[i] === DRIVE || own[i] === HARD), T.court, g); let m = 0;
+  for (let i = 0; i < N; i++) if (paved[i] && label[i] === LOT && wide[i] && near(houses, i, T.skirt) && !near(drives, i, 1)) { label[i] = COURT; m++; }
+  say(`${Math.round(m * m2)} m2 of slabs along the houses beside wide lots`);
 }
 { // from a door that looks at the street slabs lead to the sidewalk, and no scrap of lawn stays at the foot of its steps
   let doors = 0; const feet = new Uint8Array(N), way = (x, z, nx, nz, r, v) => cellAt(x + nx * r - nz * v, z + nz * r + nx * v);
