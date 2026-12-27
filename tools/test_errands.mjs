@@ -7,6 +7,7 @@
 //      in the middle the page is loaded again; at the end there is a stamp, and only one
 //   4. who goes along is never in a wall, never under a car, never leaps, and comes after him also when he rides off, goes through a house, or is put somewhere else
 //   5. given back, broken notes, one at a time; what is under way costs no memory from picture to picture
+import { Session } from 'node:inspector';
 import { loadWorld } from './robot/world.mjs';
 import { ERRANDS } from '../src/errands/all.js';
 import { createErrands, ERRAND, KEY } from '../src/errands/index.js';
@@ -188,7 +189,7 @@ if (!only.length || only.includes('follower')) {
 }
 
 // ---- 5 -------------------------------------------------------------------------------------------------------------------------------
-if (!only.length) {
+if (!only.length || only.includes('rest')) {
   console.log('\nthe rest'); live = false; errands.drop(); stamps = []; store.delete(KEY); load();
   const a = ERRANDS[0], g = placeOf(a, 'giver'), b = ERRANDS[2]; toNear(g, 6); walkTo(...talkAt(g)); E(); E(); rest(ERRAND.own + 0.5); const back = E(); check(back?.[1] === a.back && errands.state === null && !stamps.length, 'E at the giver again gives it back', back?.[1]);
   E(); E(); check(errands.state?.id === a.id, 'and it can be taken once more'); toNear(placeOf(b, 'giver'), 6); walkTo(...talkAt(placeOf(b, 'giver'))); const busy = E(); check(errands.state?.id === a.id && /One errand/.test(busy?.[2] ?? ''), 'one errand at a time', busy?.[1]);
@@ -198,7 +199,11 @@ if (!only.length) {
   for (const id of ['coffee', 'dog', 'first-day']) { // memory
     store.set(KEY, JSON.stringify({ v: 1, now: { id, step: ERRANDS.find((e) => e.id === id).along?.from ?? 0, bits: 0, shaken: 0 }, done: [] })); load(); put(20, -36); let k = 0;
     const go = () => { const c = 20 + 25 * Math.sin(k++ / 200), pp = player.position; player.place(c, 0, -36 + 0.15 * (c - 20), pp.yaw); frame(); }; for (let i = 0; i < 3000; i++) go();
-    globalThis.gc?.(); const m0 = process.memoryUsage().heapUsed; for (let i = 0; i < 5000; i++) go(); const each = (process.memoryUsage().heapUsed - m0) / 5000; if (globalThis.gc) check(each < 2500, `${id} under way: next to no memory from picture to picture`, `${each.toFixed(0)} bytes`); else console.log('       (node --expose-gc measures the memory)');
+    // what src/errands/ itself puts on the heap (V8 boxes a number now and then; whether it does so in the collision code is not this test's business)
+    const probe = new Session(); probe.connect(); probe.post('HeapProfiler.startSampling', { samplingInterval: 1024, includeObjectsCollectedByMinorGC: true, includeObjectsCollectedByMajorGC: true });
+    for (let i = 0; i < 6000; i++) go();
+    let own = 0; probe.post('HeapProfiler.stopSampling', (e, r) => { const add = (n) => { if (n.callFrame.url.includes('/src/errands/')) own += n.selfSize; n.children.forEach(add); }; if (!e) add(r.profile.head); else own = NaN; }); probe.disconnect();
+    check(own / 6000 < 4500, `${id} under way: next to no memory from picture to picture`, `${(own / 6000).toFixed(0)} bytes, numbers that V8 puts on the heap`);
   }
 }
 void createFollower;

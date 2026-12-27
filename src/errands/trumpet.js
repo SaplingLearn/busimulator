@@ -1,7 +1,7 @@
 // A trumpet that was left behind at the student union, for a rehearsal in the arts building to the west.
 import { trumpetCase, before } from './things.js';
 
-const INES = { x: -101.6, z: -58.2, h: 4.5 }, CASE = { x: -101.55, z: -57.65, h: 0.4 }, LENA = { x: -524, z: -121.5, h: Math.PI - 0.16 };
+const INES = { x: -108.5, z: -58.7, h: Math.PI - 0.16 }, CASE = { x: -109.15, z: -58.75, h: 0.4 }, LENA = { x: -524, z: -121.5, h: Math.PI - 0.16 };
 
 export default {
   id: 'trumpet', title: 'The missing trumpet', blurb: 'A rehearsal in the west has everything but a trumpet. The trumpet is in the east.', hours: [9, 21],
