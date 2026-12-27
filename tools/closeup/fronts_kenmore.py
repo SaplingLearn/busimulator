@@ -35,8 +35,8 @@ VERDIGRIS, SASHWHITE = _COLOURS[19], _COLOURS[20]
 def finish(mesh, b, ctx, vols, top):
     T = types.SimpleNamespace(mesh=mesh, far=mesh.detail, m=mesh.close, ctx=ctx, b=b, v=vols[0])
     DO[b.ref](T, vols, top)
-    if b.ref in (B655, S552, YAW, KIL, KCB):
-        slivers_near(T)
+    if b.ref in NEAR:
+        slivers_near(T, NEAR[b.ref], min(v.top for v in vols))
 
 
 # ---- shared ------------------------------------------------------------------------------------------
@@ -90,14 +90,14 @@ def repaint(T, v, w, y0, y1, band, mat=None, bays=None, o=0.0, floor=1, light=Tr
     return len(todo)
 
 
-def slivers_near(T, area=.012):
+def slivers_near(T, area, below):
     """The smallest faces of the detail tier (ends of sills, sides of bars) go to the close one, where they can be seen: they pay
     for what a wall gets."""
     def test(mat, pts):
         a, b, c = pts[0], pts[1], pts[-1]
         u, v = [b[i] - a[i] for i in range(3)], [c[i] - a[i] for i in range(3)]
         n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
-        return (n[0] ** 2 + n[1] ** 2 + n[2] ** 2) ** .5 < area
+        return (n[0] ** 2 + n[1] ** 2 + n[2] ** 2) ** .5 < area and max(p[1] for p in pts) < below
     K.take(T.mesh, T.ctx, test, "detail", "close")
 
 
@@ -136,7 +136,7 @@ def kilachand(T, vols, top):
         w.box(m, STONE, -.06, w.L + .06, -.2, .5, 0, .06, "ft")
     line = ring_of(v)
     K.sweep(m, line, [(0, 0), (.09, .05), (.09, .3), (0, .36)], STONE, 7.98, closed=True)                   # under the third floor's windows
-    K.sweep(T.far, line, [(0, 0), (.06, 0), (.06, .12), (0, .16)], STONE, 11.55, closed=True)
+    K.sweep(T.far, line, [(.05, 0), (.05, .14)], STONE, 11.55, closed=True)
     K.sweep(m, line, [(0, 0), (.1, .1), (.12, .35), (.42, .5), (.42, .68), (0, .78)], STONE, 28.55, closed=True)
     # tall windows with many panes where people walk past them
     for i in (6, 7, 8, 9, 10):
@@ -164,8 +164,8 @@ def kilachand(T, vols, top):
         while y < 11.4:
             d0, d1 = (.62, .34) if k % 2 else (.34, .62)
             if not 7.6 < y < 8.2:
-                P.rect(tier, STONE, P.L - d0, P.L + .03, y + .012, y + .4, .03)
-                Q.rect(tier, STONE, -.03, d1, y + .012, y + .4, .03)
+                for w, a, b in ((P, P.L - d0, P.L + .03), (Q, -.03, d1)):
+                    w.rect(T.m if min(d0, d1) == b - a - .03 else tier, STONE, a, b, y + .012, y + .4, .03)
             y, k = y + .42, k + 1
     for w, e in ((walls[7], .35), (walls[9], walls[9].L - .35)):
         lay(T, w, [("pipe", e, {"top": 28.4, "mat": "kit_lead"})], top)
@@ -230,7 +230,7 @@ def balconette(T, w, u, o=0.0):
     for k in range(n + 1):
         s = a + (b - a) * k / n
         if abs(s - u) > .3:
-            w.box(T.far if k % 3 == 0 else T.m, VERDIGRIS, s - .011, s + .011, y, y + .86, o + d - .03, o + d - .01, "f" if k % 3 == 0 else "flr")
+            w.box(T.m, VERDIGRIS, s - .011, s + .011, y, y + .86, o + d - .03, o + d - .01, "flr")
     for k in range(1, 4):
         for s in (a, b):
             e = o + d * k / 4
@@ -551,19 +551,18 @@ def classroom(T, vols, top):
         elif i == 2:
             deep_porch(T, w, 1.0, L - 1.0, 2.75, eave, 1.3, 0, doors=2)
         elif L > 6:
-            hs = plain_windows(T, f, STUCCO, -.2, eave, [(1.25, 2.55)], 2.6, 5.2, 1.6, .12, FRAME, "office", 2, rows=())
+            hs = plain_windows(T, f, STUCCO, -.2, eave, [(1.25, 2.55)], 2.6, 5.8, 1.6, .12, FRAME, "office", 1, rows=())
             for h in hs:
                 w.box(T.m, DARK, h[0] - .06, h[1] + .06, h[2] - .1, h[2], 0, .07, "ftb")
         else:
             w.rect(m, STUCCO, 0, L, -.2, eave)
         if i not in (0, 2):
-            w.box(T.far, "trim_concrete", 0, L, -.1, .3, 0, .03, "ft")
+            w.box(T.m, "trim_concrete", 0, L, -.1, .3, 0, .03, "ft")
     line = ring_of(v)
     K.sweep(m, line, [(0, 0), (.08, .06), (.08, .2), (.34, .26), (.34, .42), (0, .5)], DARK, eave - .5, closed=True)
     for i, w in enumerate(walls):
         if i < 7:
             K.dentils(T.m, w, eave - .24, DARK, .14, .13, .14, .42, .08)
-    K.sweep(T.far, line, [(0, 0), (.04, 0), (.04, .1), (0, .1)], DARK, top - .12, closed=True)
     lay(T, walls[5], [("lamp", 3.2, {"y": 3.0}), ("lamp", walls[5].L - 3.2, {"y": 3.0}), ("pipe", .3, {"top": 3.6}), ("tap", .9)], top)
     lay(T, walls[4], [("pipe", .3, {"top": 3.6})], top)
     lay(T, walls[1], [("pipe", walls[1].L - .2, {"top": 3.6})], top)
@@ -822,8 +821,8 @@ def beacon655(T, vols, top):
     for h in hs:
         sash(T, front(back), h, .14, "kit_grey", 3, 3)
     night(T, front(back), hs, -.14, 0, "office", .5)
-    lay(T, back, [("door", 9.0, {"wide": 1.05}), ("louvre", 11.6, {"y0": 2.6}), ("lamp", 2.0), ("pipe", 19.0, {"top": eave - .2}), ("gas", 12.8)], top, base=.35)
-    lay(T, east, F.typical(T.b, east, eave - .2, door=False) + [("gas", 28.9), ("cabinet", 3.4)], top, base=.35)
+    lay(T, back, [("door", 9.0, {"wide": 1.05}), ("louvre", 11.6, {"y0": 2.6}), ("lamp", 2.0), ("pipe", 19.0, {"top": eave - .2}), ("gas", 12.8)], top)
+    lay(T, east, F.typical(T.b, east, eave - .2, door=False) + [("gas", 28.9), ("cabinet", 3.4)], top)
     # two addresses: a pier between them and the second pair of doors
     u = street.L * .52
     street.box(m, "wall_brick", u - .3, u + .3, -.2, 4.4, 0, .14, "flr")
@@ -832,7 +831,7 @@ def beacon655(T, vols, top):
 def side552(T, vols, top):
     w = side(T.v, 2)
     eave = T.v.top + G.roof_up(T.v.top)
-    lay(T, w, F.typical(T.b, w, eave - .2), top, base=.4)
+    lay(T, w, F.typical(T.b, w, eave - .2), top)
 
 
 def raleigh(T, vols, top):
@@ -854,6 +853,7 @@ def buckminster(T, vols, top):
     lay(T, short, [("tap", 9.5), ("camera", 12.2, {"y": 3.9}), ("cabinet", 5.0)], top)
 
 
+NEAR = {B655: .02, S552: .09, YAW: .035, KIL: .06, KCB: .012}
 DO = {KIL: kilachand, TOWERS: towers, HOJO: hojo, KCB: classroom, S580: tower580, BANK: bank, YAW: yawkey,
       B655: beacon655, S552: side552, RALEIGH: raleigh, BUCK: buckminster}
 BUILDINGS = set(DO)
