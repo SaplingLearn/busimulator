@@ -4,6 +4,7 @@
 // is cut into it. No numbers, no lettering.
 import { bend, box, dome, lathe, level, tube, LAY } from '../kit.mjs';
 import { DATA, inTheWay, wallAt } from '../alleys.mjs';
+import { frontage } from '../frontage.mjs';
 
 export const id = 'loading_docks';
 export const order = 29;
@@ -26,6 +27,8 @@ export function claim(S) {
     // along the wall towards its end with the larger room: the wall runs either way
     let x = w.x, z = w.z; for (const k of [c, -c]) { const qx = w.x + tx * k, qz = w.z + tz * k; if (S.buildingAt(qx - w.nx * 0.3, qz - w.nz * 0.3) && !S.buildingAt(qx + w.nx * 0.5, qz + w.nz * 0.5)) { x = qx; z = qz; break; } }
     const P = (u, v) => [x + tx * u + w.nx * v, z + tz * u + w.nz * v];
+    const out = 0.9 - S.collision.clearance(...P(0, 0.9), 0.5, 2); if (out > 0.02 && out < 0.6) { x += w.nx * out; z += w.nz * out; } // the wall is drawn outside its outline on the map
+    if (frontage(S).doors.some((d) => Math.abs((d.x - x) * w.nx + (d.z - z) * w.nz) < 1.2 && Math.abs((d.x - x) * tx + (d.z - z) * tz) < (wide + d.w) / 2 + 0.3)) continue; // the way in stands there
     if (S.y(...P(0, 1)) < -0.001 || S.buildingAt(...P(0, 2)) || S.surface(...P(0, 1.2)) === 'sidewalk' && dock || places.some((q) => Math.hypot(q.x - x, q.z - z) < wide + 1)) continue;
     const door = (a, b) => (S.ground.cover?.openings ?? []).some((o) => Math.abs(o.x - a) < 4 && Math.hypot(o.x - a, o.z - b) < o.r + 0.6);
     const post = (u, v) => { const [a, b] = P(u, v); return !door(a, b) && !inTheWay(S, a, b, 0.12, ['service']) && S.collision.isFree(a, b, 0.2) && S.free(a, b, 0.15) ? [u, v] : null; };

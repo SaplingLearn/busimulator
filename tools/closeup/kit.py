@@ -80,7 +80,7 @@ PLAIN = {
     "kit_lamp": (250, 238, 206),     # lamp glass by day
     "kit_lead": (118, 122, 126),     # flashings
     "kit_pot": (164, 98, 70),        # clay chimney pots
-    "kit_canvas": (52, 70, 62), "kit_canvas_red": (122, 40, 38), "kit_canvas_blue": (44, 62, 92),
+    "kit_canvas": (52, 70, 62), "kit_canvas_red": (122, 40, 38), "kit_canvas_blue": (60, 86, 130),
     "kit_sign": (54, 54, 52),        # blank sign panels
     "kit_plate": (240, 238, 230),    # number plates, numerals
     "kit_yellow": (214, 172, 44),    # bollards, clearance bars, dock edges
