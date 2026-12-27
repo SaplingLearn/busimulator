@@ -129,7 +129,7 @@ export async function createSite({ cover = true } = {}) {
   for (const c of net.crossings) crossSegs.line([...c.a, ...c.b], (c.width ?? 3) / 2, c);
   for (const b of net.bikeways) if (b.kind === 'track') trackSegs.line(b.pts, 0.75, b);
   const buildings = new Polys(); for (const f of footprints) buildings.poly(f.rings, f);
-  const flat = {}; for (const k of ['plaza', 'parking', 'pitch', 'grass', 'wood', 'water']) { flat[k] = new Polys(80); for (const p of areas[k] ?? []) flat[k].poly(p, k); }
+  const flat = {}; for (const k of ['plaza', 'parking', 'pitch', 'grass', 'wood', 'water', 'yard']) { flat[k] = new Polys(80); for (const p of areas[k] ?? []) flat[k].poly(p, k); }
   const seams = new Polys(80); for (const p of ground.cover?.seams ?? []) seams.poly(p, 1); // slivers of lawn between two walks, paved
 
   /** What is on top at (x, z): 'building' 'crossing' 'carriageway' 'driveway' 'track' (rails) 'cycletrack'
@@ -148,7 +148,7 @@ export async function createSite({ cover = true } = {}) {
   };
   // what lies on the ground no map names, where S.surface says 'base': 'lot', 'court', 'brick', 'gravel', 'wood', 'lawn' (src/cover.js), or null
   const under = Object.entries(ground.cover?.areas ?? {}).reverse().map(([k, list]) => { const p = new Polys(80); for (const q of list) p.poly(q, k); return p; });
-  S.cover = (x, z) => { for (const p of under) { const hit = p.hit(x, z); if (hit) return hit.tag; } return null; };
+  S.cover = (x, z) => { if (flat.yard.hit(x, z)) return 'lawn'; /* round the houses: over what the survey saw */ for (const p of under) { const hit = p.hit(x, z); if (hit) return hit.tag; } return null; };
   /** The road over (x, z): its record in ground.json ({ k, w, pts, l }), or null. */
   S.roadAt = (x, z) => roadSegs.hit(x, z)?.tag ?? null;
   /** The building over (x, z), as an OSM id, or null. */
