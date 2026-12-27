@@ -126,8 +126,8 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
         for (const [f, u] of [[0.16, 0.03], [0.26, 0.1], [0.27, 0.2]]) { const b = [p.x + p.tx * d * f + p.nx * u, y + 0.565, p.z + p.tz * d * f + p.nz * u]; K.beam(a, b, 0.03, 0.31, true); a = b; }
         continue;
       }
-      const e = { x: p.x + p.tx * d * 2.4 + p.nx * 0.5, z: p.z + p.tz * d * 2.4 + p.nz * 0.5 };
-      set('mid', FIN.steel, col); K.beam([p.x, y + 0.56, p.z], [e.x, y + 0.12, e.z], 0.06, 0.3, true);
+      const e = { x: p.x + p.tx * d * 2.4 + p.nx * 0.5, z: p.z + p.tz * d * 2.4 + p.nz * 0.5 }, g = landY(p.x, p.z) - landY(e.x, e.z), up = Math.abs(g) > 0.5 ? g : 0; // (into a wall beside it: not up on to what lies behind)
+      set('mid', FIN.steel, col); K.beam([p.x, y + 0.56, p.z], [e.x, y + 0.12 + up, e.z], 0.06, 0.3, true);
       set('close', FIN.plain, 0xe0b429); K.box([p.x + p.tx * d * 0.2 - p.nx * 0.05, y + 0.6, p.z + p.tz * d * 0.2 - p.nz * 0.05], [0.02, 0.16, 0.14], [p.tx, p.tz]);
       K.col = 0x1f2020; for (const k of [-0.08, 0.04]) K.box([p.x + p.tx * d * 0.2 - p.nx * 0.05, y + 0.6 + k, p.z + p.tz * d * 0.2 - p.nz * 0.05], [0.024, 0.025, 0.142], [p.tx, p.tz]);
     }

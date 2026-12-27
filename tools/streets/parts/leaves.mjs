@@ -37,7 +37,7 @@ export function build(S, out) {
     const [size, wide, mats] = L, R = Math.min(5.5, t.radius), n = Math.round((zone === 'path' ? 9 : 16) + R * (size < 0.05 ? 7 : 3)), r = (k, w) => S.rand(id, t.x, t.z, k, w), y0 = S.lie(t.x, t.z), list = [];
     for (let k = 0; k < n; k++) {
       const a = k * 2.4 + r(k, 'a'), d = R * (0.12 + 1.1 * Math.pow(r(k, 'd'), 0.7)), x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
-      const g = S.slope(x, z); if (Math.abs(S.lie(x, z) - y0) > 0.002 || g && Math.hypot(...g) > 0.05 || r(k, 'on') > (SOFT[S.surface(x, z)] ?? 0)) continue;
+      const g = S.slope(x, z); if (Math.abs(S.lie(x, z) - y0) > 0.002 || Math.abs(S.y(x, z) - S.y(t.x, t.z)) > 0.6 || g && Math.hypot(...g) > 0.05 || r(k, 'on') > (SOFT[S.surface(x, z)] ?? 0)) continue;
       if (list.some((q) => Math.hypot(q[0] + t.x - x, q[1] + t.z - z) < size)) continue; // none on top of another
       list.push([x - t.x, z - t.z, Math.floor(r(k, 't') * 16), Math.round((0.75 + 0.5 * r(k, 's')) * 5) / 5 * size, mats[Math.floor(r(k, 'm') ** 1.4 * mats.length)], S.y(x, z) - S.y(t.x, t.z)]);
     }

@@ -28,12 +28,14 @@ const bars = (w, every) => 8 * Math.max(1, Math.round(w / every / 8));
 
 export function claim(S) {
   runs.length = 0;
+  // beside the stairs and landings of a footbridge the map draws their own rails once more (src/streets/bridges.js has them)
+  const q = {}, stairs = (S.decks?.legs ?? []).filter((l) => l.kind === 'stair' || l.kind === 'landing'), notHere = (x, z) => isPierFence(x, z) || stairs.some((l) => { S.decks.on(l, x, z, 3, q); return q.hit; });
   // the map's own, and along the railway what the ground beside it asks for (src/cover.js; tools/cover/things.mjs)
   const fields = sportsPlan().fences.filter((f) => f.kind !== 'pad').map((f) => ({ ...f, field: true })), near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.3;
   const known = (b) => fields.some(({ from }) => from?.length === b.pts.length && near(from, b.pts) && near(from.slice(-2), b.pts.slice(-2))); // the same line of the map: the field knows its kind and height
   for (const b of [...fields, ...DATA.barriers.filter((q) => !known(q)), ...(S.ground.cover?.fences ?? []).map((pts) => ({ kind: 'chain', h: 2, pts }))]) {
     if (b.kind.startsWith('wall')) continue;
-    const P = b.pts, free = freeRuns(S, P, { not: isPierFence }), len = (s) => Math.hypot(s[2] - s[0], s[3] - s[1]);
+    const P = b.pts, free = freeRuns(S, P, { not: notHere }), len = (s) => Math.hypot(s[2] - s[0], s[3] - s[1]);
     let round = 0; for (let i = 0; i + 3 < P.length; i += 2) round += Math.hypot(P[i + 2] - P[i], P[i + 3] - P[i + 1]);
     if (free.length && Math.hypot(P[0] - P.at(-2), P[1] - P.at(-1)) < 1 && round - free.reduce((n, s) => n + len(s), 0) < 1.5) { // a closed ring without a mapped gate: leave a way in
       const s = free.reduce((a, c) => (len(c) > len(a) ? c : a)), L = len(s), k = (L - 1.3) / L; if (L > 4) { s[2] = s[0] + (s[2] - s[0]) * k; s[3] = s[1] + (s[3] - s[1]) * k; }

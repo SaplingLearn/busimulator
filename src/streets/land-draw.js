@@ -39,13 +39,13 @@ export function drawLand(K, decks = null) {
     if (rail) K.beam(p(0, y0 + h), p(n, y0 + h), 0.045, 0.045);
   };
   /** What grows on a wall's low face (ivy, creeper), in stretches: strings of tufts from its top, some from its foot. */
-  const grow = (a, u, L, side, top, step, least) => {
+  const grow = (a, u, L, side, top, step, least, wild = 0) => {
     for (let s = 0.4; s < L; s += step) {
       const cx = a[0] + u[0] * s, cz = a[1] + u[1] * s, foot = landY(cx - u[1] * side * 0.5, cz + u[0] * side * 0.5), wave = Math.sin(cx * 0.21 + cz * 0.13) + Math.sin(cx * 0.083 - cz * 0.31);
       if (foot > -1.2 || wave < least) continue; // (it grows in stretches)
       const up = wave > 0.9, reach = Math.min(top - foot, (0.5 + wave) * (1.3 + 1.6 * hash(cx, cz))), n = Math.max(1, Math.round(reach / 0.65));
       for (let q = 0; q < n; q++) { // a string of small tufts, thinner towards its end
-        const y = up && q % 2 ? foot + 0.2 + q * 0.55 : top - q * 0.62, r = (0.62 - 0.35 * q / n) * (0.75 + 0.5 * hash(cx + q, cz)), e = 0.5 * (hash(cz, cx + q) - 0.5), d = 0.1 + 0.12 * hash(q, cx), at = (h, v, o) => [cx + u[0] * (h + e) - u[1] * side * (0.14 + o), v, cz + u[1] * (h + e) + u[0] * side * (0.14 + o)];
+        const y = (up && q % 2 ? foot + 0.2 + q * 0.55 : top - q * 0.62) - wild * 0.6 * hash(cz + q * 3.1, cx), r = (0.62 - 0.35 * q / n) * (0.75 + 0.5 * hash(cx + q, cz)) * (1 + wild * 0.7 * (hash(cx, cz + q * 1.7) - 0.4)), e = (0.5 + wild) * (hash(cz, cx + q) - 0.5), d = 0.1 + 0.12 * hash(q, cx), at = (h, v, o) => [cx + u[0] * (h + e) - u[1] * side * (0.14 + o), v, cz + u[1] * (h + e) + u[0] * side * (0.14 + o)];
         if (y - r < foot - 0.2) continue;
         set('mid', FIN.grass, IVY[Math.floor(hash(cx, q) * 97) % 3]);
         const ring = [0, 1, 2, 3, 4, 5].map((k) => { const w = k * 1.047 + e * 3, m = r * (0.7 + 0.5 * hash(k + q, cx)); return at(Math.cos(w) * m, y + Math.sin(w) * m, 0); }), c = at(0, y, d);
@@ -87,8 +87,8 @@ export function drawLand(K, decks = null) {
     if (kind !== 'wall' || (x < 0 && !last)) return; // (the other one is the freight track's bank: bridges.js; but its last two stretches, round the abutment)
     const a = [x, z], b = RIVER_EDGE[(i + 1) % RIVER_EDGE.length], { L, u } = along(a, b); if (L < 0.05) return;
     const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], side = landY(m[0] - u[1] * 0.3, m[1] + u[0] * 0.3) < landY(m[0] + u[1] * 0.3, m[1] - u[0] * 0.3) ? 1 : -1, at = (s) => [a[0] + u[0] * s, a[1] + u[1] * s];
-    set('main', FIN.stone, x < 0 ? 0xa59d8c : 0x8f8d86); down(a, b, side, x < 0 ? -0.03 : 0, x < 0 ? 0 : 0.1, -1, x < 0 ? 1.5 : 8); if (x < 0) return;
-    grow(a, u, L, side, 0.45, 0.8, 0.95);
+    set('main', FIN.stone, x < 0 ? 0xa59d8c : 0x8f8d86); down(a, b, side, 0, x < 0 ? 0 : 0.1, -1, x < 0 ? 1.5 : 8); if (x < 0) return;
+    grow(a, u, L, side, 0.5, 0.6, 0.95, 1);
     // the band and the fence stop where a footbridge passes over
     const inner = [i + 1, i - 1 + RIVER_EDGE.length].every((k) => RIVER_EDGE[k % RIVER_EDGE.length][2] === 'wall'); // between two more of its stretches: no end to be seen
     const n = Math.max(1, Math.round(L / 0.4)), free = (k) => { const [px, pz] = at((k + 0.5) * L / n), q = {}; return !decks?.legs.some((l) => { if (l.closed) return false; decks.on(l, px, pz, 0.15, q); return q.hit; }); };
