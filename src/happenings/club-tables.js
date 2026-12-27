@@ -76,7 +76,7 @@ function planOf(day) {
     put(s - 0.48, -0.82, FRONT, 'stand', 'host', { look: shirt });
     put(s + 0.5, -0.9, FRONT, k % 2 ? 'wait' : 'talk', 'host', slot % 3 === 0 ? {} : { look: shirt });
     if (slot % 3 === 1) put(s - 1.32, -0.35, FRONT - 0.25, 'give', 'host', { look: shirt }); // hands out flyers at the corner
-    if (id === 'naps') put(slot === 0 ? s - 1.95 : s + 1.95, 0.5, FRONT, 'lie', 'sleeper', { y: COT, look: { ...shirt, bag: null, headwear: null, height: 0.96 }, way: [] });
+    if (id === 'naps') put(slot === 0 ? s - 1.95 : s + 1.95, -0.35, FRONT, 'lie', 'sleeper', { y: COT, look: { ...shirt, bag: null, headwear: null, height: 0.96 }, way: [] });
     if (id === 'planes') { // two behind the tables throw a plane to and fro
       const t = -2.75, a = put(s - 0.1 - (slot ? 4.1 : 0.4), t, FRONT - Math.PI / 2, 'stand', 'pilot', { moves: true, look: shirt }), b = put(s + (slot ? 3.4 : 7), t, FRONT + Math.PI / 2, 'stand', 'pilot', { moves: true, look: shirt });
       P.flight = { a, b, k: -1, A: people[a], B: people[b] };
@@ -149,9 +149,9 @@ for (const [id, c] of Object.entries(CLUBS)) {
   } };
   pictures[`${id}-flyer`] = { w: 48, h: 68, paint(g, w, h) { wash(g, w, h, PAPER); g.fillStyle = css(c.cloth); g.fillRect(-9, -9, w + 18, 25); letter(g, c.big, w / 2, 12, fit(c.big, w - 6, 9), c.ink, { align: 0.5, shaky: 0 }); icon(g, c, 6, 20, 36); g.fillStyle = '#8f8c86'; g.fillRect(6, 58, 36, 2); g.fillRect(6, 62, 26, 2); } };
   pictures[`${id}-board`] = { w: 132, h: 200, paint(g, w, h) {
-    wash(g, w, h, '#2b302f'); const most = Math.min(...c.board.map((q) => fit(q, w - 22, 40)));
+    wash(g, w, h, '#2b302f'); const n = c.board.length, most = Math.min(...c.board.map((q) => fit(q, w - 22, n > 2 ? 28 : 40)));
     c.board.forEach((q, i) => letter(g, q, w / 2, 14 + (i + 1) * (most + 11), most, i % 2 ? '#f6d532' : PAPER, { align: 0.5, shaky: 1.2, weight: 0.15 }));
-    icon(g, c, 34, 126, 64);
+    icon(g, c, 34, 128, 62);
   } };
 }
 
