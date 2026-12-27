@@ -42,8 +42,8 @@ import { addFrontLight, addPointLight, addStreetLight, addTowerLight, addUnderLi
 // pole, a pair of banners); spacing is a low-confidence estimate.
 export const LAMPS = {
   street: {
-    classes: ['primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street'],
-    mainClasses: ['primary', 'secondary', 'tertiary'], // the full-size lamp; the rest get the short one
+    classes: ['trunk', 'primary', 'secondary', 'tertiary', 'trunk_link', 'unclassified', 'residential', 'living_street'],
+    mainClasses: ['trunk', 'primary', 'secondary', 'tertiary', 'trunk_link'], // the full-size lamp; the rest get the short one
     wideWidthMajor: 8.5,   // main streets at least this wide get lamps on both sides, staggered
     wideWidth: 11,         // other streets need this width for both sides
     spacingMin: 25, spacingMax: 30,   // metres along a side of a main street (per street, seeded)
