@@ -294,8 +294,10 @@ vec3 glassAfar(GlassAt a, GlassPane w, vec3 day, vec3 sun, vec3 works) {
     if (q.y < 0.0) c = vec3(0.34, 0.27, 0.2) * (day * glassIn(5.5 * a.p.y / max(a.p.y - q.y, 0.01)) + works * 0.8);
     else if (q.y > top) c = vec3(0.16) * works + works * 3.0 * step(fract(3.3 * (top - a.p.y) / max(q.y - a.p.y, 0.01)), 0.13);
     else if (kind == 2) {
-      vec2 g = floor(q / vec2(0.7, 0.42)); float h = glassRand(g.x + r.y * 7.0, g.y);
-      c = q.y > 2.1 ? tone : q.y < 0.9 && r.w > 0.4 ? vec3(0.3, 0.2, 0.12) : h > 0.3 ? mix(glassGoods(h * 3.1), tone, 0.4) : tone * 0.8;
+      vec2 g = q / vec2(0.55, 0.42); float h = glassRand(floor(g.x + 0.37 * floor(g.y)) + r.y * 7.0, floor(g.y)), up = fract(g.y);
+      vec3 goods = mix(glassGoods(h * 3.1), vec3(0.42, 0.37, 0.3), 0.5);                        // on boards, with the dark of the shelf over them
+      goods *= mix(0.72, up < 0.1 ? 0.55 : up < 0.45 + 0.4 * fract(h * 7.3) ? 1.0 : 0.3, 1.0 - smoothstep(0.03, 0.1, a.px));
+      c = q.y > 2.1 ? tone : q.y < 0.9 && r.w > 0.4 ? vec3(0.3, 0.2, 0.12) : goods;
       c *= day * glassIn(4.0) + works * (0.8 + 0.3 * q.y / top);
     } else {
       float h = glassRand(floor(q.x / 2.7), r.x * 9.0);
