@@ -274,6 +274,8 @@ def _before(tier, grid):
                     q = (round(f[3], 2), round(max(ds), 3), mat)
                     s.feet[q] = s.feet.get(q, 0) + f[1] - f[0]
                 if f[1] > s.u0 and f[0] < s.u1 and f[3] > s.y0 and f[2] < s.y1:
+                    if f[1] - f[0] < .07 and max(ds) < .035:            # the joint between two panels
+                        continue
                     # a base or a string course is no hindrance: things stand out over it
                     course = f[1] - f[0] > 1.5 and max(ds) < .2 and (f[3] - f[2] < .5 or f[2] < .3 and f[3] < 1.1)
                     if course:
@@ -321,12 +323,14 @@ def tone(sort, rgb, k=1.0, by=(0, 0, 0)):
 MASONRY = {"brick", "brick_old", "block", "ashlar", "ashlar_large", "sandstone", "brownstone", "rockface", "granite", "rustic", "trim_brown"}
 BRICKS = {"brick", "brick_old"}
 WOODEN = {"clapboard", "wood", "shake", "shingle"}
+RUNS = MASONRY | {"trim_concrete", "trim_granite", "trim_stone", "aggregate", "precast", "boards", "stucco", "render"}   # what water leaves its marks on
 SHEETS = {"trim_concrete": "precast", "aggregate": "precast", "trim_granite": "ashlar_large", "trim_stone": "ashlar_large", "stucco": "render", "painted": "render", "metal": "panel"}
 #        a smooth sheet, and what it becomes: the same surface with its joints (src/building-surface.js KINDS)
 
 
 # ---- dressing them ----------------------------------------------------------------------------------
 
+_pipes = {}                     # building -> where its rain pipes come down
 FLOOR = 2.75                    # m: the windows of the storey standing on the ground are left out
 DOORS = ("kit_grey", "kit_bronze", "kit_green", "kit_grey", "kit_door_blue")
 
@@ -342,6 +346,7 @@ def run(mesh, ctx, done, note=None):
     done = [d if d.massing else d._replace(massing=[(ring, 0.0, d.top) for ring in outlines.get(d.ref, {}).values()]) for d in done]
     seams.apart(mesh, ctx, done)
     walls, fronts = find(mesh, done, solids(done))
+    _pipes.clear()
     drop = {}                                   # material -> numbers of the faces of the main mesh that are replaced
     for w in walls:
         lit = {m: q.n for m, q in ctx.lit.prims.items()}
@@ -402,7 +407,8 @@ class _Dress:
         self.r = K.rng(f"{d.ref}|bare {x:.0f} {y:.0f} {bare.y0:.0f}", "")
         self.big = max(bare.faces, key=lambda f: (f[1] - f[0]) * (f[3] - f[2]))
         self.kind, self.rgb = stuff(self.big[4], self.big[6])
-        self.front = front
+        self.front, self.now = front, {}         # now: number of a face -> what joints() made of it
+        self.drops = K.rng(f"{d.ref}|bare {x:.0f} {y:.0f} {bare.y0:.0f}", " drops")
         self.H = bare.y1 - max(0.0, bare.y0)
         self.ground = bare.y0 < .6
         R = grammar.REACH
@@ -421,11 +427,22 @@ class _Dress:
             return
         self.trim(windows)
         self.piers = [] if windows else self.stand_piers()
+        if not windows and not self.piers:
+            self.relief()
         self.plan_foot()
         if self.near and self.ground:
             self.pipes()
             self.along_the_ground()
         self.foot()
+
+    def here(self, u, y):
+        """(kind of surface, sRGB, foot) of the wall at that spot: it may be stone below and brick above."""
+        if self.now is not None:
+            for u0, u1, y0, y1, mat, k, band in self.bare.faces:
+                if u0 - .01 <= u <= u1 + .01 and y0 - .01 <= y <= y1 + .01:
+                    kind, rgb = stuff(mat, band)
+                    return self.now.get(k, kind), rgb, y0
+        return self.kind, self.rgb, self.bare.y0
 
     # -- main tier: the sheet itself
 
@@ -442,6 +459,7 @@ class _Dress:
             if to and "paint" not in mat:
                 self.drop.setdefault(mat, set()).add(k)
                 self.w.rect(self.mesh, tone(to, rgb), u0, u1, y0, y1)
+                self.now[k] = to
                 if mat == self.big[4]:
                     self.kind = to
 
@@ -517,6 +535,7 @@ class _Dress:
         for y0, y1, c in open_:
             G.light_windows(self.ctx, self.d.vol, band, self.w.at(c), self.w.at(c + bay), y0, y1, 1, self.w.n, floor=rows.index((y0, y1)) + 1)
         self.kind, self.rgb = stuff(mat, band)
+        self.now = None                         # one stuff all over now
         for q in got + self.shut:
             self.bare.take(q.u0 - .2, q.u1 + .2, q.y0 - .15, q.y1 + .25)
         return got
@@ -527,7 +546,6 @@ class _Dress:
         """Sills, lintels, stains under them; the windows that were bricked up."""
         w, far, m, r = self.w, self.far, self.m, self.r
         stone = K.pick(self.d.ref, "bare sills", "trim_stone", "trim_stone", "trim_concrete")
-        soot = tone(self.kind, self.rgb, .84)
         lintels = self.kind in MASONRY and K.pick(self.d.ref, "bare heads", True, True, False)
         for q in windows + getattr(self, "shut", []):
             w.box(far, stone, q.u0 - .09, q.u1 + .09, q.y0 - .11, q.y0, 0, .07, "flrt" if q.y0 < 9 else "f")
@@ -536,7 +554,7 @@ class _Dress:
             if q.y0 < 16 and self.near:
                 for u in (q.u0 - .03, q.u1 + .03):
                     if r.random() < .7:
-                        self.stain(u, q.y0 - .11, r.uniform(.07, .13), r.uniform(.4, 1.3), soot)
+                        self.stain(u, q.y0 - .11, r.uniform(.07, .13), r.uniform(.4, 1.3))
         old = tone(self.kind, self.rgb, .93, (4, 0, -3))
         for q in getattr(self, "shut", []):
             w.rect(far, old, q.u0, q.u1, q.y0, q.y1, .02)
@@ -545,51 +563,104 @@ class _Dress:
                 w.rect(m, "kit_soot", q.u0, q.u1, q.y1 - .014, q.y1 + .002, .024)
                 w.rect(m, "kit_mortar", q.u1 - .01, q.u1 + .002, q.y0, q.y1, .024)
 
-    def stain(self, u, y, wide, long, mat, o=.005):
-        """A streak that runs down from y and narrows out, kept above the ground."""
-        long = min(long, y - .02)
-        if long > .15:
-            self.w.face(self.m, mat, [(u - wide * .25, y - long, o), (u + wide * .25, y - long, o), (u + wide / 2, y, o), (u - wide / 2, y, o)])
+    def stain(self, u, y, wide, long, k=.94):
+        """Where water has run down from y: a few thin streaks that end at different heights, hardly darker than the wall is there."""
+        kind, rgb, foot = self.here(u, y - .05)
+        long, r = min(long, y - .02, y - foot), self.drops
+        if long < .15 or kind not in RUNS:
+            return
+        n = max(2, min(5, round(wide / .06)))
+        for i in range(n):
+            x, a, h = u + wide * ((i + r.uniform(.2, .8)) / n - .5), r.uniform(.006, .015), long * r.uniform(.3, 1.0)
+            self.w.face(self.m, tone(kind, rgb, k if i % 2 else (1 + k) / 2), [(x + r.uniform(-.006, .006), y - h, .005), (x + a, y, .005), (x - a, y, .005)])
 
     def stand_piers(self):
         """Piers every five metres or so on a long low wall, with a course or two stepping out over the bays between them; on a
         high one a string course at every other floor. -> the middles of the piers."""
         w, far, b = self.w, self.far, self.bare
         L, got = w.L, []
-        top = b.y1
         if self.kind in WOODEN or self.kind in ("panel", "ribbed", "terracotta", "glass"):
             return got
-        mine = tone(self.kind, self.rgb)
         brick = self.kind in BRICKS
-        if self.ground and L > 7.5 and 3.4 < self.H < 13.5 and (brick or self.kind not in MASONRY):
-            n = max(2, round((L - .5) / K.rng(self.d.ref, "piers").uniform(4.4, 6.0)))
-            half, d = (.24 if self.H < 8 else .3), .11
-            for i in range(n + 1):
-                u = half + .04 + (L - 2 * half - .08) * i / n
-                if not b.free(u - half, u + half, max(.0, b.y0), top - .3) or any(y1 > .8 and a < u < c and o > .02 for a, c, y0, y1, o in b.bands if y1 < top - .8):
-                    continue
-                w.box(far, mine, u - half, u + half, min(b.y0, -.25), top - .32, 0, d, "flr")
-                w.bracket(far, mine, [(d, top - .32), (.0, top - .16)], u - half, u + half, caps=False)
-                b.take(u - half, u + half, b.y0, top)
-                got.append(u)
-            if len(got) > 2 and brick:
-                for u0, u1 in zip(got, got[1:]):
-                    if u1 - u0 < 7 and b.free(u0 + half + .05, u1 - half - .05, top - .9, top - .35):
-                        w.box(far, mine, u0 + half, u1 - half, top - .72, top - .4, 0, .055, "fb")
-                        for k in range(2) if self.near and top < 9 else ():
-                            w.box(self.m, mine, u0 + half, u1 - half, top - .72 - .068 * (k + 1), top - .72 - .068 * k, 0, .036 - .018 * k, "fb")
-            self.fill_bays(got, half)
-        elif self.H > 11 and L > 4 and self.d.kind != "own":
+        if self.ground and (brick or self.kind not in MASONRY):
+            got = self.stand_between(0.0, L, b.y1, brick)
+            if not got:                         # windows above: the piers end under them
+                low = max((q for q in self.rects if q[2] < .6 and q[3] < b.y1 - .5), key=lambda q: q[1] - q[0], default=None)
+                got = low and self.stand_between(low[0], low[1], low[3], brick) or []
+        if not got and self.H > 11 and L > 4 and self.d.kind != "own":
             stone = "trim_stone" if brick else tone("trim_concrete", self.rgb, .95)
             for y in sorted({round(q[0], 2) for q in self.front if q[0] > 3})[::3]:
                 for u0, u1 in b.spans(y - .3, y + .3, 2.0):
                     w.box(far, stone, u0, u1, y - .12, y + .12, 0, .05, "fb" if y > 3 else "f")
         return got
 
+    def stand_between(self, a, c, top, brick):
+        """The piers from a to c along the wall, up to `top`: their middles, none where fewer than three have room."""
+        w, far, b, L = self.w, self.far, self.bare, c - a
+        if L < 7.5 or not 3.4 < top - max(0.0, b.y0) < 13.5:
+            return []
+        n = max(2, round((L - .5) / K.rng(self.d.ref, "piers").uniform(4.4, 6.0)))
+        half, d, got = (.24 if top < 8 else .3), .11, []
+        at = [a + half + .04 + (L - 2 * half - .08) * i / n for i in range(n + 1)]
+        at = [u for u in at if b.free(u - half, u + half, max(.0, b.y0), top - .3) and not any(y1 > .8 and p < u < q and o > .02 for p, q, y0, y1, o in b.bands if y1 < top - .8)]
+        if len(at) < 3 and L > 12:
+            return []
+        for u in at:
+            y = min(b.y0, -.25)
+            while y < top - .33:                # each stretch in the stuff the wall has there
+                kind, rgb, _ = self.here(u, max(y, b.y0) + .02)
+                up = min([f[3] for f in b.faces if f[0] <= u <= f[1] and f[2] <= max(y, b.y0) + .02 < f[3] and self.now is not None and f[3] < top - .4] + [top - .32])
+                w.box(far, tone(kind, rgb), u - half, u + half, y, up, 0, d, "flr")
+                y = up
+            w.bracket(far, tone(kind, rgb), [(d, top - .32), (.0, top - .16)], u - half, u + half, caps=False)
+            b.take(u - half, u + half, b.y0, top)
+            got.append(u)
+        if len(got) > 2 and brick:
+            mine = tone(self.kind, self.rgb)
+            for u0, u1 in zip(got, got[1:]):
+                if u1 - u0 < 7 and b.free(u0 + half + .05, u1 - half - .05, top - .9, top - .35):
+                    w.box(far, mine, u0 + half, u1 - half, top - .72, top - .4, 0, .055, "fb")
+                    for k in range(2) if self.near and top < 9 else ():
+                        w.box(self.m, mine, u0 + half, u1 - half, top - .72 - .068 * (k + 1), top - .72 - .068 * k, 0, .036 - .018 * k, "fb")
+        self.fill_bays(got, half)
+        return got
+
+    def relief(self):
+        """A large sheet without windows or piers, seen across a yard: a coping, a course over the ground storey, slots
+        from there to the top every few metres and banks of louvres between them."""
+        w, far, b, r = self.w, self.far, self.bare, K.rng(self.d.ref, "bare relief")
+        L, top = w.L, b.y1
+        if not self.ground or self.H < 6.5 or L < 9 or self.kind in WOODEN or self.kind in MASONRY - BRICKS:
+            return
+        dark, edge = tone("painted", self.rgb, .62), tone("metal", self.rgb, .8)
+        for u0, u1 in b.spans(top - .3, top, 2.0):
+            w.box(far, edge, u0, u1, top - .26, top - .02, 0, .07, "fb")
+        y = 3.55
+        for u0, u1 in b.spans(y - .1, y + .2, 3.0):
+            w.box(far, edge, u0, u1, y, y + .16, 0, .05, "fb")
+        n = max(2, round(L / r.uniform(5.2, 7.0)))
+        pitch = L / n
+        if top - y > 2.5:
+            for i in range(1, n):
+                u = pitch * i
+                if b.free(u - .06, u + .06, y + .3, top - .4):
+                    w.rect(far, dark, u - .05, u + .05, y + .2, top - .3, .008)
+        high = min(1.5, (top - y) * .32)
+        for i in range(r.randrange(2), n, 2 if n > 3 else 3):
+            u, y0 = pitch * (i + .5), y + (top - y) * .52
+            q = K.Rect(u - min(1.3, pitch * .3), u + min(1.3, pitch * .3), y0, y0 + high)
+            if high > .7 and b.free(q.u0 - .1, q.u1 + .1, q.y0 - .1, q.y1 + .1):
+                w.rect(far, "kit_dark", q.u0, q.u1, q.y0, q.y1, .01)
+                K.frame(far, w, edge, q, q.grow(-.07), .05, 0, returns="")
+                k = max(3, round(high / .3))
+                for j in range(k):
+                    h = (q.h - .14) / k
+                    w.rect(far, edge, q.u0 + .07, q.u1 - .07, q.y0 + .07 + h * j, q.y0 + .07 + h * (j + .55), .03)
+                b.take(q.u0 - .1, q.u1 + .1, q.y0 - .1, q.y1 + .1)
+
     def fill_bays(self, piers, half):
         """Between the piers of a hall or a garage: an opening long bricked up, a barred window, a louvre, or nothing."""
         w, far, m, r, b = self.w, self.far, self.m, self.r, self.bare
-        old = tone(self.kind, self.rgb, .92, (5, 0, -4))
         sash = K.pick(self.d.ref, "bare sash", "kit_iron", "kit_grey", "kit_green")
         pane = K.pick(self.d.ref, "bare panes", "bricked", "barred", "mixed")
         sill = min(max(1.5, self.H * .42), 3.0)
@@ -602,7 +673,8 @@ class _Dress:
             x = r.random()
             if u1 - u0 > 7.5 or x < .3 or not b.free(q.u0 - .1, q.u1 + .1, q.y0 - .2, q.y1 + .3):
                 continue
-            stone = "trim_stone" if self.kind in BRICKS else "trim_concrete"
+            kind, rgb, _ = self.here(u, sill + high / 2)
+            old, stone = tone(kind, rgb, .92, (5, 0, -4)), "trim_stone" if kind in BRICKS else "trim_concrete"
             w.box(far, stone, q.u0 - .08, q.u1 + .08, q.y0 - .1, q.y0, 0, .06, "flrt" if q.y0 < 2.6 else "flr")
             w.box(far, stone, q.u0 - .15, q.u1 + .15, q.y1, q.y1 + .2, 0, .02, "f")
             if pane == "bricked" or pane == "mixed" and x < .65:
@@ -622,9 +694,8 @@ class _Dress:
                     w.rect(m, sash, q.u0 + .04, q.u1 - .04, y - .013, y + .013, .026)
                 if q.y0 < 2.4:
                     K.window_bars(m, w, q, pitch=.16, effort=1)
-            soot = tone(self.kind, self.rgb, .84)
             for s in (q.u0 - .02, q.u1 + .02):
-                self.stain(s, q.y0 - .1, r.uniform(.08, .16), r.uniform(.4, 1.1), soot)
+                self.stain(s, q.y0 - .1, r.uniform(.08, .16), r.uniform(.4, 1.1))
             b.take(q.u0 - .15, q.u1 + .15, q.y0 - .2, q.y1 + .2)
 
     def plan_foot(self):
@@ -674,7 +745,7 @@ class _Dress:
         L, top = w.L, b.y1 - .25
         if top < 2.6 or self.d.kind == "own" and (top > 25 or L < 9):      # (a short one of those is the side of a porch)
             return
-        n = max(1, round(L / 14))
+        n, there = max(1, round(L / 14)), _pipes.setdefault(self.d.ref, [])
         for i in range(n):
             goal = L * (i + .5) / n if n > 1 else r.choice((.3, L - .3))
             if self.piers:
@@ -683,20 +754,15 @@ class _Dress:
                 if abs(u - goal) > 3 or u < .2 or u > L - .2:
                     continue
                 (base, out), over = b.over(u)
+                if any(G.dist(w.at(u), q) < 6.0 for q in there):          # (a wall in short steps has one for them all)
+                    continue
                 if b.free(u - .12, u + .12, base, top) and not any(abs(u - p) < .36 for p in self.piers):
-                    mat = K.pick(self.d.ref, "bare pipe", "kit_steel", "kit_bronze", tone("metal", self.rgb, .9))
+                    there.append(w.at(u))
+                    mat = K.pick(self.d.ref, "bare pipe", "kit_steel", tone("metal", self.rgb, .72), tone("metal", self.rgb, .9))
                     w.box(self.far, mat, u - .045, u + .045, base + .15, top, 0, .085, "flr")
                     K.downspout(self.m, w, u, top, foot=base, mat=mat, over=over, hopper=top < 12, effort=2 if top < 9 else 1, every=2.4)
-                    self.m_stain_foot(u, base, out)
                     b.take(u - .2, u + .2, base, top)
                     break
-
-    def m_stain_foot(self, u, base, out):
-        """Where the shoe throws the water: the wall is dark to knee height."""
-        soot = tone(self.kind, self.rgb, .78)
-        y = base + .02
-        for a, h, o in ((.32, .28, .004), (.16, .62, .006)):
-            self.w.face(self.m, soot, [(u - a, y, o), (u + a, y, o), (u + a * .5, y + h, o), (u - a * .5, y + h, o)])
 
     def along_the_ground(self):
         """Doors, meters, louvres, vents, taps and lamps: more of them the longer the wall, none beside its like."""
@@ -753,6 +819,11 @@ class _Dress:
         w.box(self.far, "trim_concrete", q.u0 - .15, q.u1 + .15, -.2, y, 0, .29, "flrt")
         K.flashing(m, w.part(q.u0 - .08, q.u1 + .08), q.y1 + .02, .06, "kit_steel")
         self.doors.append((q.u0 - .02, q.u1 + .02))
+        if self.H > 6 and self.bare.free(q.u0 - .35, q.u1 + .35, 2.9, 3.3):
+            a, c = q.u0 - .3, q.u1 + .3
+            w.box(self.far, "trim_concrete", a, c, 3.02, 3.16, 0, .8, "flrb")
+            for x in (a + .08, c - .12):        # held by two brackets
+                w.bracket(m, "kit_steel", [(.0, 2.62), (.06, 2.62), (.7, 3.0), (.7, 3.02), (0, 3.02)], x, x + .04)
         self.lamp(u, q.y1 + .45)
         if r.random() < .4 and self.bare.free(q.u1 + .1, q.u1 + .5, 1.0, 1.7):
             K.junction_box(m, w, q.u1 + .28, 1.35, size=.12)
@@ -775,8 +846,7 @@ class _Dress:
         q = K.Rect(u - .36, u + .36, 2.3, 2.86)
         K.louvre(self.m, self.w, q, mat=K.pick(self.d.ref, "bare vents", "kit_steel", "kit_bronze"), pitch=.07, depth=.03)
         self.w.rect(self.far, "kit_dark", q.u0, q.u1, q.y0, q.y1, .005)
-        self.stain(u - .2, q.y0, .3, self.r.uniform(.4, .9), tone(self.kind, self.rgb, .82))
-        self.stain(u + .22, q.y0, .2, self.r.uniform(.3, .7), tone(self.kind, self.rgb, .86), .006)
+        self.stain(u, q.y0, .6, self.r.uniform(.4, .9) * self.r.uniform(.8, 1.0))
 
     def low(self, u, base, out):
         if base > .3:
@@ -788,7 +858,7 @@ class _Dress:
     def hood(self, u, base, out):
         K.vent_hood(self.m, self.w, u, 2.5, .4, .32, .19)
         self.w.box(self.far, "kit_steel", u - .19, u + .19, 2.51, 2.76, 0, .15, "flr")
-        self.stain(u, 2.5, .5, self.r.uniform(.6, 1.2), tone(self.kind, self.rgb, .74))
+        self.stain(u, 2.5, .34, self.r.uniform(.5, 1.0), .9)
 
     def dryers(self, u, base, out):
         for i in range(self.r.choice((2, 3))):
@@ -796,7 +866,7 @@ class _Dress:
 
     def tap(self, u, base, out):
         K.hose_bib(self.m, self.w, u, max(.6, base + .15))
-        self.stain(u, max(.6, base + .15) - .06, .16, .5, tone(self.kind, self.rgb, .8))
+        self.stain(u, max(.6, base + .15) - .06, .12, .5, .9)
 
     def conduit(self, u, base, out):
         side = self.r.choice((-1, 1))
