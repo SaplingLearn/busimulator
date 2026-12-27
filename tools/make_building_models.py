@@ -1821,18 +1821,17 @@ def paint_warren_bands(cv, rng):
     frame = (172, 104, 68)
     glass_t, glass_b = (74, 86, 100), (38, 46, 58)
 
-    # 1 tower long-face bay (3.2 m x one 2.85 m storey) between the pale precast ribs (modelled):
-    # a dark recessed strip, a wide window over a dark spandrel panel
+    # 1 long-face bay of a finished tower (3.55 m x one 2.85 m storey; the brick piers between the strips are modelled):
+    # a strip in copper-coloured metal, a wide light beside a narrow one that opens, a grey panel under them
     oy = B_WARREN_1 * BAND_H
-    cv.rect(0, oy, TEX_W, oy + 64, (66, 64, 62))
-    paint_window(cv, oy, 16, 4, 112, 46, frame, glass_t, glass_b, rng, fw=3, cols=1, rows=0)
-    cv.rect(16, oy + 31, 112, oy + 32, frame)                      # the vent rail of the lower lights
-    cv.rect(10, oy + 50, 118, oy + 62, (84, 80, 76))
-    cv.rect(10, oy + 50, 118, oy + 50.25, (100, 96, 92))
-    for x in (37.5, 64, 90.5):
-        cv.shade(x - 0.25, oy + 50, x + 0.25, oy + 62, 0.8)        # panel joints
-    cv.shade(10, oy + 46, 118, oy + 49, 0.7)
-    cv.shade_v(10, oy + 62, 118, oy + 63, 0.8, 1.0)
+    paint_brick(cv, oy, brick, mortar, rng, var=6)
+    cv.rect(30, oy, 98, oy + 64, (92, 97, 100))
+    paint_window(cv, oy, 32, 3, 96, 45, frame, glass_t, glass_b, rng, fw=3, cols=0, rows=0)
+    cv.rect(71, oy + 6, 74, oy + 42, frame)
+    cv.rect(74, oy + 30, 93, oy + 32, frame)                       # the rail of the light that opens
+    cv.rect(32, oy + 47, 96, oy + 62, (96, 102, 104))
+    cv.shade(32, oy + 45, 96, oy + 48, 0.7)
+    cv.shade_v(32, oy + 61, 96, oy + 63, 0.8, 1.0)
 
     # 2 plain tan brick (end walls, podium, parapets, penthouses)
     oy = B_WARREN_2 * BAND_H
@@ -2078,11 +2077,15 @@ def paint_specific_bands(cv, rng):
     stone = (214, 204, 180)      # Indiana limestone, warm cream (~#D6CCB4)
     glass_t, glass_b = (66, 80, 96), (34, 42, 54)
 
-    # Warren Towers (1965), from photos: tan masonry, one narrow window per bay between piers
+    # Warren Towers as built (1965), from photographs of December 2026: between brick piers (modelled) a black-edged strip,
+    # a silver-framed window over a navy panel on every storey
     oy = B_WARREN * BAND_H
-    paint_brick(cv, oy, (186, 168, 142), (198, 186, 168), rng, var=4)
-    paint_window(cv, oy, 40, 8, 88, 56, (150, 156, 164), (70, 84, 100), (40, 48, 60), rng, fw=3, cols=0, rows=1)
-    paint_sill(cv, oy, 36, 92, 56, (200, 190, 172), rng, h=4)
+    paint_brick(cv, oy, WARREN_BRICK, (218, 206, 186), rng, var=6)
+    cv.rect(30, oy, 98, oy + 64, (36, 38, 42))
+    paint_window(cv, oy, 35, 4, 93, 43, (150, 153, 154), (84, 94, 106), (48, 56, 68), rng, fw=2, cols=0, rows=0)
+    cv.rect(77, oy + 6, 79, oy + 41, (150, 153, 154))
+    cv.rect(35, oy + 45, 93, oy + 61, (50, 60, 78))
+    cv.shade(35, oy + 43, 93, oy + 46, 0.7)
 
     # Warren podium / garages: tan masonry, long horizontal openings onto a dark deck
     oy = B_GARAGE * BAND_H
@@ -6516,7 +6519,8 @@ def landmark_hayden(mesh, b, ctx, rng, vols):
 
 
 def landmark_warren(mesh, b, ctx, rng, vols):
-    """Warren Towers (1965), shown as finished by the 2025-2028 renovation (Miller Dyer Spears),
+    """Warren Towers (1965) in the midst of the renovation of 2025-2028 (Miller Dyer Spears): how far each tower and the
+    podium are says one table, STATE and FRONT in tools/closeup/warren_works.py, which draws what is not finished. Finished:
     after BU's own rendering of the finished design. Three identical 18-storey rectangular slab
     towers (Shields, Marshall, Fairfield, west to east, staggered as OSM places them) set
     perpendicular to Comm Ave on one long podium of B+3 (BU filings). Towers: 15 residential floors
@@ -6548,14 +6552,14 @@ def landmark_warren(mesh, b, ctx, rng, vols):
     n_ax = eu if eu[1] > 0 else (-eu[0], -eu[1])
     s_ax = (n_ax[1], -n_ax[0])
     ring = warren_podium_ring(vols, n_ax, s_ax)
-    mid = towers[len(towers) // 2]
-    entrance_u = ring_centroid(mid.rings[0])[0] * s_ax[0] + ring_centroid(mid.rings[0])[1] * s_ax[1]
+    # the lobby lies between the west tower and the middle one (the works' plan of December 2026)
+    entrance_u = sum(ring_centroid(v.rings[0])[k] * s_ax[k] for v in towers[:2] for k in (0, 1)) / len(towers[:2])
     vp = Volume(b.ref + "#podium", [ring], 0.0, WARREN_POD_YS[-1], len(WARREN_POD_YS) - 1, "buff")
     vp.use = "retail"
     top = warren_podium(mesh, ctx, vp, ring, n_ax, s_ax, entrance_u)
-    for v in towers:
+    for i, v in enumerate(towers):
         v.use = "dorm"
-        top = max(top, warren_tower(mesh, ctx, v, n_ax, WARREN_POD_YS[-1]))
+        top = max(top, warren_tower(mesh, ctx, v, n_ax, WARREN_POD_YS[-1], CLOSEUP.warren_works.state(i)))
     return top
 
 
@@ -6694,6 +6698,7 @@ def warren_punched(mesh, ctx, a, b, nrm, y_floor, spec, mat, spans, skip=(), lig
 
 def warren_podium(mesh, ctx, vp, ring, n_ax, s_ax, entrance_u):
     ys = WARREN_POD_YS
+    works = CLOSEUP.warren_works if CLOSEUP.warren_works.FRONT == "works" else None
     wo = wall_out(ys[-1])
     ro = offset_ring(ring, wo)
     rb = offset_ring(ring, wo + 0.12)   # belt course and coping
@@ -6701,6 +6706,7 @@ def warren_podium(mesh, ctx, vp, ring, n_ax, s_ax, entrance_u):
     y_roof = ys[-1] + roof_up(ys[-1])
     y_par = y_roof + 0.8
     y_cap = y_par + 0.3
+    CLOSEUP.warren_works.begin(y_cap)
     for i in range(n):
         j = (i + 1) % n
         a, bb = ro[i], ro[j]
@@ -6708,6 +6714,7 @@ def warren_podium(mesh, ctx, vp, ring, n_ax, s_ax, entrance_u):
         L = dist(a, bb)
         eu = ((bb[0] - a[0]) / L, (bb[1] - a[1]) / L)
         front = nrm[0] * n_ax[0] + nrm[1] * n_ax[1] > 0.7
+        CLOSEUP.warren_works.side(a, bb, nrm, n_ax)
         segs = [(a, bb, False)] if front else []
         if not front:                       # the alley wall and the two ends
             CLOSEUP.warren_back.podium(mesh, ctx, a, bb, y_par)
@@ -6724,7 +6731,7 @@ def warren_podium(mesh, ctx, vp, ring, n_ax, s_ax, entrance_u):
         ent_t = (0.0, 0.0)
         for p, q, ent in segs:
             if ent:
-                warren_entrance(mesh, ctx, p, q, nrm, eu)
+                (works.entrance if works else warren_entrance)(mesh, ctx, p, q, nrm, eu)
                 ent_t = (dist(a, p) / L, dist(a, q) / L)
             elif front:
                 # floor-to-ceiling glazing the whole length of the front, tan brick above
@@ -6740,6 +6747,7 @@ def warren_podium(mesh, ctx, vp, ring, n_ax, s_ax, entrance_u):
                     warren_doors(mesh.detail, wl, tile * m + tile * 0.5 - 1.0, tile * m + tile * 0.5 + 1.0, 2, 2.6)
         if front:
             warren_brick(mesh, a, bb, ys[-2], y_par)
+        if front and not works:
             warren_canopy(mesh, ctx, a, bb, nrm)
             # groups of terracotta fins, clear of the entrance; punched windows between them
             fs, fn, fp, fw, fd = WARREN_FINS
@@ -6833,8 +6841,10 @@ def warren_entrance(mesh, ctx, p, q, nrm, eu):
     mesh.box("warren_trim", (cc[0] + nrm[0] * 0.15, cc[1] + nrm[1] * 0.15), eu, dist(p, q) / 2 + 0.35, 0.2, ys[-2] - 0.6, ys[-2], top_mat="warren_trim")
 
 
-def warren_tower(mesh, ctx, v, n_ax, y0):
-    """One residential slab from the podium roof (y0) up. Returns its top (m)."""
+def warren_tower(mesh, ctx, v, n_ax, y0, state="new"):
+    """One residential slab from the podium roof (y0) up, as far as it is renovated (tools/closeup/warren_works.py STATE).
+    Returns its top (m)."""
+    works = CLOSEUP.warren_works
     R = oriented(v.rings[0], True)
     n = len(R)
     ends = []
@@ -6846,42 +6856,24 @@ def warren_tower(mesh, ctx, v, n_ax, y0):
     ys = [y0 + k * WARREN_FLOOR for k in range(WARREN_FLOORS + 1)]
     y_roof = ys[-1]
     y_par = y_roof + 1.0
-    y_cap = y_par + 0.3
+    if state == "works":
+        return works.wrapped(mesh, ctx, T, R, ends, n_ax, y0, y_roof)
     recs = []
     for i in range(n):
         a, b = T[i], T[(i + 1) % n]
         L = dist(a, b)
         if L < 0.5:
             continue
-        eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
         nrm = right_normal(a, b)
         if not ends[i]:
-            # long face: pale precast ribs with a dark recessed window strip in every bay
-            nb = 1
-            for k in range(WARREN_FLOORS):
-                nb = warren_wall(mesh, a, b, ys[k], ys[k + 1], B_WARREN_1, WARREN_BAY, ctx=ctx, v=v, floor=k + 3)
-                recs.append((LmbWall(a, b, nrm), ys[k], ys[k + 1], B_WARREN_1, nb, k))
-            for m in range(nb + 1):
-                c = warren_lerp(a, b, m / nb)
-                mesh.box("warren_rib_pale", (c[0] + nrm[0] * 0.22, c[1] + nrm[1] * 0.22), eu, 0.36, 0.22, y0, y_roof,
-                         top_mat="warren_rib_pale")
-        elif nrm[0] * n_ax[0] + nrm[1] * n_ax[1] < 0:
-            CLOSEUP.warren_back.tower_end(mesh, ctx, a, b, ys, v.key)
+            recs += works.long_face(mesh, ctx, v, a, b, ys, state)
         else:
-            # the end over the avenue: tan brick with two columns of paired windows
-            w = WARREN_BAY / L
-            cuts = [0.0, 0.3 - w / 2, 0.3 + w / 2, 0.7 - w / 2, 0.7 + w / 2, 1.0]
-            pts = [warren_lerp(a, b, t) for t in cuts]
-            for k in range(WARREN_FLOORS):
-                for s in range(5):
-                    if s in (1, 3):
-                        nb = warren_wall(mesh, pts[s], pts[s + 1], ys[k], ys[k + 1], B_WARREN_3, WARREN_BAY, ctx=ctx, v=v, floor=k + 3)
-                        recs.append((LmbWall(pts[s], pts[s + 1], nrm), ys[k], ys[k + 1], B_WARREN_3, nb, k))
-                    else:
-                        warren_wall(mesh, pts[s], pts[s + 1], ys[k], ys[k + 1], B_WARREN_2, WARREN_BAY)
-    # close up: pale window frames with their centre mullions and precast sills on the lowest
-    # four residential floors, only the sills above (the painted frames stay where they are)
-    lmb_windows(mesh.detail, recs, "lmb_frame_pale", "warren_trim", full=4, upper="sill")
+            works.end(mesh, ctx, a, b, ys, v.key, state, nrm[0] * n_ax[0] + nrm[1] * n_ax[1] > 0)
+    # close up: window frames on the lowest four residential floors (the painted ones stay where they are)
+    lmb_windows(mesh.detail, recs, works.LOOK[state]["frame"], full=4, upper=None)
+    if state == "old":
+        ctx.record(R, 0.0, y_par)
+        return works.roof_old(mesh, ctx, T, R, n_ax, y_roof)
     # the new roof screen: a band of copper-tan metal wrapping the whole tower at the top, standing just
     # proud of the faces and the piers
     y_band = y_roof + WARREN_ROOF_BAND
@@ -9324,7 +9316,7 @@ LMB_FRAME_D = 0.15     # how far a frame stands off the wall (lit quads are at 0
 # Painted subdivisions inside each band's window rectangles, as fractions of the rectangle:
 # (vertical mullions, horizontal transoms). Read off the painted bands (paint_* functions).
 LMB_LIGHTS = {
-    B_WARREN_1: ((0.5,), ()), B_BUFF: ((0.5,), ()), B_BRICK: ((), (0.5,)),
+    B_WARREN_1: ((0.68,), ()), B_WARREN: ((0.8,), ()), B_BUFF: ((0.5,), ()), B_BRICK: ((), (0.5,)),
     B_QUESTROM: ((0.5,), ()), B_QUESTROM_BASE: ((0.5,), (0.25,)),
     B_PHOTONICS: ((), ()), B_BRICK_GROUND: ((0.32, 0.69), ()), B_SERT: ((0.235, 0.51, 0.77), ()),
 }

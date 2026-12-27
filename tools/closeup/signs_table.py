@@ -6,6 +6,8 @@ stands is found by itself. Sizes are ESTIMATES from looking at the city's sign p
 "+" sets a second word in ink2. night: "box" the face shines, "letters" the words do, "lamps" goosenecks, "off".
 A sign in several pieces has several lines, key+piece. Rows marked B in the notes (refs/survey/signs.md) know the trade
 and the place but nobody has seen the sign.
+works: what is different while Warren Towers is a building site (FRONT in tools/closeup/warren_works.py): the boards hang
+on the covered walkway then.
 """
 
 
@@ -122,12 +124,12 @@ SIGNS = [
     S("CONV10", "way/1189253164", 163.8, 43.5, (0.14, -0.99), "sheet", 2.6, 0.42, 1.15, "SNACKS & MORE", "#D9702A", "#FFFFFF", "box", du=-2.8),
     S("COOK", "way/1189253165", 170.6, 44.6, (0.16, -0.99), "sheet", 2.6, 0.42, 4.21, "late cookies", "#4A2C6B", "#FFFFFF", "box", face="script", letter=0.75, du=-2.8),
     S("NEWS", "way/1189253165", 170.6, 44.6, (0.16, -0.99), "sheet", 2.6, 0.42, 1.15, "NEWSROOM", "#42464C", "#EDEDEA", "off", du=-2.8),
-    S("W-DELI", "relation/20512578", 219.1, 45.5, (0.16, -0.99), "sheet", 5.2, 0.47, 3.65, "SUBS", "#1E7A3E", "#F6D03B", "box"),
-    S("W-STORE", "relation/20512578", 236.2, 48.3, (0.16, -0.99), "sheet", 5.2, 0.47, 3.65, "CORNER STORE", "#1F4E96", "#FFFFFF", "box", stripes=('#D8352C',)),
-    S("W-ATM", "relation/20512578", 313.8, 60.8, (0.15, -0.99), "sheet", 4.0, 0.47, 3.65, "ATM", "#F3F3F1", "#1F3C7A", "box"),
-    S("W-SUSHI", "relation/20512578", 344.1, 65.6, (0.16, -0.99), "sheet", 5.2, 0.47, 3.65, "SUSHI BOWLS", "#1C1B1C", "#FFFFFF", "letters"),
-    S("W-COF", "relation/20512578", 361.3, 68.5, (0.19, -0.98), "sheet", 5.2, 0.47, 3.65, "COFFEE", "#1D5A41", "#FFFFFF", "letters"),
-    S("W-COF+disc", "relation/20512578", 366.0, 69.3, (0.19, -0.98), "blade", 0.8, 0.8, 3.3, "", "#1D5A41", "#FFFFFF", "box", round=True, ring='#FFFFFF', sign=("cup", "#FFFFFF", "#1D5A41")),
+    S("W-DELI", "relation/20512578", 214.4, 44.4, (0.16, -0.99), "sheet", 5.2, 0.47, 3.65, "SUBS", "#1E7A3E", "#F6D03B", "box", works=dict(x=214.9, z=40.9, y=3.85, h=0.8, w=6.0)),
+    S("W-STORE", "relation/20512578", 232.0, 47.3, (0.16, -0.99), "sheet", 5.2, 0.47, 3.65, "CORNER STORE", "#1F4E96", "#FFFFFF", "box", stripes=('#D8352C',), works=dict(x=232.6, z=43.8, y=3.85, h=0.75)),
+    S("W-ATM", "relation/20512578", 337.0, 64.5, (0.15, -0.99), "sheet", 4.0, 0.47, 3.65, "ATM", "#F3F3F1", "#1F3C7A", "box", works=dict(x=337.6, z=61.0, y=3.85, h=0.7, w=2.6)),
+    S("W-SUSHI", "relation/20512578", 325.4, 62.6, (0.16, -0.99), "sheet", 5.2, 0.47, 3.65, "SUSHI BOWLS", "#1C1B1C", "#FFFFFF", "letters", works=dict(x=326.0, z=59.1, y=3.85, h=0.75)),
+    S("W-COF", "relation/20512578", 360.5, 68.3, (0.19, -0.98), "sheet", 5.2, 0.47, 3.65, "COFFEE", "#1D5A41", "#FFFFFF", "letters", works=dict(x=361.1, z=64.8, y=3.85, h=0.75)),
+    S("W-COF+disc", "relation/20512578", 366.0, 69.3, (0.19, -0.98), "blade", 0.8, 0.8, 3.3, "", "#1D5A41", "#FFFFFF", "box", round=True, ring='#FFFFFF', sign=("cup", "#FFFFFF", "#1D5A41"), works=dict(x=365.6, z=65.6, y=3.85, w=1.0, h=1.0, form="round")),
     S("BANK60", "way/29802508", 750.6, 132.6, (0.18, -0.98), "band", 7, 0.6, 4.0, "BANK", "#1F2A44", "#FFFFFF", "letters"),
     S("HOTP", "way/29952155", 656.4, 120.8, (0.17, -0.99), "band", 7.0, 0.55, 3.42, "HOT POT", "#7C1E22", "#F3D58A", "letters"),
     S("SANT", "way/485214631", 854.9, 176.4, (-0.57, -0.82), "band", 5.0, 0.7, 4.0, "BANK", "#C81E1E", "#FFFFFF", "box"),
@@ -174,7 +176,8 @@ SIGNS = [
     # side streets
     S("BUIM", "way/29927783", -682.7, -224.1, (-0.16, 0.99), "glass", 3.0, 0.4, 3.2, "MARKET CAFE", None, "#F2F2F0", "letters", letter=0.8, wait="the wall here has no shop glass yet"),
     S("BUID", "way/29927783", -687.6, -224.9, (-0.16, 0.99), "glass", 1.4, 0.35, 2.4, "DONUTS", None, "#F07A22", "letters", wait="the wall here has no shop glass yet"),
-    S("COPY", "relation/20512578", 205.0, 55.2, (-0.99, -0.16), "sheet", 1.8, 0.45, 2.45, "COPY & PRINT", "#3B2F6E", "#FFFFFF", "off", stripes=("#F07A22",)),
+    S("COPY+walk", "relation/20512578", 209.7, 40.0, (0.16, -0.99), "sheet", 2.4, 0.9, 3.85, "COPY & PRINT", "#3B2F6E", "#FFFFFF", "off", stripes=("#F07A22",), works=dict()),      # (on the covered walkway only)
+    S("COPY", "relation/20512578", 205.0, 55.2, (-0.99, -0.16), "sheet", 1.8, 0.45, 2.45, "COPY & PRINT", "#3B2F6E", "#FFFFFF", "off", stripes=("#F07A22",), works=dict(wait="scaffold and net hang before it")),
 ]
 
 # Street numbers, white or dark, on the glass or the wall under these signs (key, number). 1030, 880, 534, 540 and 660

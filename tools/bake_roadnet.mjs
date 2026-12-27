@@ -58,6 +58,7 @@ import { streetClass } from './true_widths.mjs';
 import { createDecks, markDecks } from '../src/streets/decks.js';
 import { DEEP } from '../src/streets/cutting.js';
 import { STOREY } from '../src/obstacles.js';
+import { pastWarren } from '../src/warren-works.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'public/data/roadnet.json');
@@ -1239,7 +1240,7 @@ function besideTracks(pts) {
 for (const p of ground.paths) {
   if (!PATH_KIND[p.k]) continue;
   let pts = []; for (let i = 0; i < p.pts.length; i += 2) pts.push([p.pts[i], p.pts[i + 1]]);
-  if (p.k === 'f') pts = besideTracks(pts);
+  if (p.k === 'f') pts = pastWarren(besideTracks(pts)); // (round the works at Warren Towers)
   if (p.k === 'c' && alongMain(pts)) continue;
   walkPolys.push({ pts, kind: PATH_KIND[p.k], layer: p.l ?? 0, w: p.k === 'x' ? 3 : p.w, rankX: p.k === 'x' && !p.bare ? 3 : 2 });
   for (let i = 0; i + 1 < pts.length; i++) {

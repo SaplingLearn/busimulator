@@ -53,7 +53,9 @@ compression); that is fine, but always re-run `npm run collision` after regenera
   texture, and no measurements or geometry are taken from Google's 3D view.
 - The page keeps "© OpenStreetMap contributors", the City of Boston and City of Cambridge record credits, the MassGIS and NOAA land cover credit and "Independent fan project, not affiliated with
   Boston University".
-- The scene shows the campus finished: Warren Towers has no scaffolding.
+- Warren Towers stands as it does today (owner, 27 December 2026; this concerns Warren only, everything else is shown finished): the first
+  renovated tower (A, east) new, the second (B, middle) in its wrap with scaffolding, the third (C, west) old, the podium in scaffold and net
+  behind a covered walkway. When a tower moves on, change its word in `STATE` in `tools/closeup/warren_works.py`. Sources: `refs/survey/warren-today.md`
 - Stylized low-poly, flat colours, MeshLambert or a shader that matches it. No photo textures.
 
 ## How the code is organised
@@ -88,6 +90,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Lamps, lit windows | `src/citylights*.js` |
 | The street's close tier: covers, bolts, feet, plates | `tools/streets/` (one file per part; read `docs/streets/KIT.md`), `src/streets.js`, `src/street-materials.js` |
 | Ground round Student Village 1 | `src/stuvi-grounds.js` (outlines, trees, seats), `src/stuvi-lot.js` (car parks north of it), `tools/closeup/stuvi_grounds.py` (walls, stone), `tools/streets/parts/stuvi_grounds.mjs` (planting); `refs/survey/stuvi-grounds.md` |
+| Warren Towers under renovation | `tools/closeup/warren_works.py` (`STATE` a word a tower, `FRONT` the podium: scaffold, wrap, net, covered walkway, hoist, yard), `src/warren-works.js` (`WALKWAY`: the footways led round it, used by the `roadnet` and `records` bakes only); `refs/survey/warren-today.md` |
 | Recorded places (public records) | `tools/fetch_street_records.mjs`, `src/street-records.js`, `src/tree-kinds.js`; sources and licences in `docs/streets/reports/records.md` |
 | Street furniture, trees close up | `src/street-furniture*.js`, `src/trees-landscape.js` |
 | Green Line | `src/transit-data.js`, `src/transit-schedule.js`, `src/transit.js` |

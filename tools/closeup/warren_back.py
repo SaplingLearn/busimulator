@@ -1,9 +1,8 @@
-"""Warren Towers (relation/20512578) from behind: the podium's back in the alley, its two ends, and the south
-ends of the three towers. landmark_warren() in the generator calls podium() and tower_end(); the shops on the
-avenue are tools/closeup/warren.py.
+"""Warren Towers (relation/20512578) from behind: the podium's back in the alley, its two ends, and the short
+sides of the towers. landmark_warren() in the generator calls podium(), tools/closeup/warren_works.py tower_end();
+the shops on the avenue are tools/closeup/warren.py. While the works last most of the podium is behind their net.
 
-The south end of a tower follows the finished Tower A in a photograph of August 2026; the other two are drawn
-alike (their work ends in 2027 and 2028). The garage's pierced concrete screens, the order of its openings on
+The short sides follow photographs of August to December 2026: Tower A finished, Tower C as built. The garage's pierced concrete screens, the order of its openings on
 Hinsdale Mall and the concrete at the foot of the alley wall were seen in published photographs; every size is
 by eye. refs/survey/mall-warren-back-as-built.md, refs/survey/realism/warren.md.
 """
@@ -173,44 +172,53 @@ def west(mesh, ctx, w, y_par):
     windows(mesh, ctx, w, spread(2.0, 19.0, 2.6) + spread(L - 12.4, L - 1.6, 2.6), ys[-2] + .85)
 
 
-GROUPS = (4, 3, 2, 2, 1, 1, 1, 1)   # storeys between the copper cross bars, from the top down
+GROUPS = (4, 3, 2, 2, 1, 1, 1, 1)   # storeys between the copper cross bars of the finished south end, from the top down
 
 
-def tower_end(mesh, ctx, a, b, ys, key):
-    """The south end of a tower: tan brick with a pale line at every floor, one tall strip of glass in copper-coloured
-    metal up the middle, and one small window a storey on each side of it."""
+def tower_end(mesh, ctx, a, b, ys, key, look):
+    """A short side of a tower: tan brick, one tall strip of glass in a metal frame up the middle, and toward the alley
+    one small window a storey on each side of it. `look` (tools/closeup/warren_works.py) says finished or old, and
+    whether this is the side over the avenue."""
     w, d = K.Wall(a, b), mesh.detail
     L, n, y0, y1 = w.L, len(ys) - 1, ys[0], ys[-1]
+    old, avenue, edge = look["old"], look["avenue"], look["edge"]
     brick(mesh, w, 0, L, y0, y1)
-    c, half, copper = .515 * L, 1.95, "warren_copper_frame"
-    for y in ys[1:-1]:
-        for p, q in ((0, c - half - .25), (c + half + .25, L)):
-            w.box(mesh, "warren_line_stone", p, q, y - .07, y + .07, 0, .05, "f")
+    c, half, first = (.5 if avenue else .515) * L, 1.8 if avenue else 1.95, 1 if old and avenue else 0
+    foot = ys[first]
+    if old or not avenue:
+        for i in range(1, n):
+            for p, q in ((0, c - half - .25), (c + half + .25, L)):
+                w.box(mesh, "warren_line_stone", p, q, ys[i] - (.035 if old else .07), ys[i] + (.035 if old else .07), 0, .05, "f")
     for p in (c - half - .25, c + half):
-        w.box(mesh, copper, p, p + .25, y0, y1, 0, .2, "flr")
-    w.rect(mesh, "warren_strip_metal", c - half, c + half, y0, y1, .06)
+        w.box(mesh, edge, p, p + .25, foot, y1, 0, .2, "flr")
+    w.rect(mesh, look["back"], c - half, c + half, foot, y1, .06)
     k, bars = n, [n]
-    for g in GROUPS:
+    for g in (look["groups"] if avenue or old else GROUPS):
         k -= g
-        bars.append(k)
+        if k >= first:
+            bars.append(k)
     for i in bars:
-        w.box(mesh, copper, c - half, c + half, ys[i] - .16, ys[i] + (.16 if i < n else 0), 0, .18, "ftb")
-    rng = K.rng(key, "southend")
-    for i in range(n):
+        w.box(mesh, edge, c - half, c + half, ys[i] - (.1 if old else .16), ys[i] + (0 if i == n else .1 if old else .16), 0, .18, "ftb")
+    rng = K.rng(key, "southend" if not avenue else "avenue")
+    lights = 2 if old else 3
+    for i in range(first, n):
         y = ys[i]
-        g = K.Rect(c - half, c + half, y + .95, y + 2.6)
-        w.rect(mesh, "warren_glass", g.u0, g.u1, g.y0, g.y1, .08)
-        for j in range(4):
-            u = c - half + 2 * half * j / 3
-            w.box(d, "lmb_frame_dark", max(c - half, u - .05), min(c + half, u + .05), y + .16, y + 2.7, .06, .14, "flr")
-        for j in range(3):
+        g = K.Rect(c - half, c + half, y + (1.0 if old else .95), y + (2.65 if old else 2.6))
+        w.rect(mesh, look["glass"], g.u0, g.u1, g.y0, g.y1, .08)
+        if old:
+            for y2 in (g.y0, g.y1):
+                w.box(d, look["sash"], g.u0, g.u1, y2 - .035, y2 + .035, .06, .13, "ftb")
+        for j in range(lights + 1):
+            u = c - half + 2 * half * j / lights
+            w.box(d, look["sash"], max(c - half, u - .05), min(c + half, u + .05), y + .16, y + 2.7, .06, .14, "flr")
+        for j in range(lights):
             if rng.random() < .5:
-                u = c - half + 2 * half * j / 3
+                u = c - half + 2 * half * j / lights
                 on = 16.4 + rng.random() * 2.2
-                K.glow(ctx, w, K.Rect(u + .07, u + 2 * half / 3 - .07, g.y0 + .05, g.y1 - .05), .1, "lit_soft", on, on + 5 + rng.random() * 3.5)
-        for t in (.28, .745):
+                K.glow(ctx, w, K.Rect(u + .07, u + 2 * half / lights - .07, g.y0 + .05, g.y1 - .05), .1, "lit_soft", on, on + 5 + rng.random() * 3.5)
+        for t in (() if avenue else (.28, .745)):
             r = K.Rect(t * L - .48, t * L + .48, y + .95, y + 2.3)
-            K.frame(mesh, w, "warren_strip_metal", r.grow(.07), r, .1, returns="o")
+            K.frame(mesh, w, "warren_old_silver_frame" if old else "warren_strip_metal", r.grow(.07), r, .1, returns="o")
             w.rect(mesh, "warren_glass", r.u0, r.u1, r.y0, r.y1, .06)
             if rng.random() < .5:
                 on = 16.4 + rng.random() * 2.5
