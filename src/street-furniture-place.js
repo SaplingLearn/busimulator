@@ -50,7 +50,10 @@ export const FURNITURE_TYPES = Object.fromEntries(FURNITURE.flatMap((m) => Objec
  *  cabinets belong to other crews). */
 export const SF_TYPE = ['pay', 'cabinet', 'blade', 'bladeLamp', 'sign', 'signpost'];
 /** Recorded things: nearest a rule may put one of the same type (m), and how far a record may move. */
-export const RECORD = { reach: 2.2, lampMount: 1.0, benchWalk: 9 };
+export const RECORD = { reach: 2.2, lampMount: 1.0, lantern: 0.95, oneStack: 0.8, benchWalk: 9 };
+/** Plates of parking rules come in pairs, one for each way along the kerb; of any other a post carries one. */
+const PAIRS = new Set(['parking', 'no-parking', 'no-stopping', 'cleaning', 'pay-here', 'plain', 'guide', 'route']);
+const once = (plates) => plates.filter((p, i) => PAIRS.has(p.kind) || plates.findIndex((q) => q.kind === p.kind) === i);
 /** Sign post variants (v of a 'sign'): blank plates. */
 export const SF_SIGN = { parking: 0, parkingEnd: 1, speed: 2 };
 
@@ -411,19 +414,31 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
 
   if (R) {
     for (const p of R.pay) { const q = tally('pay', settle(p.x, p.z, SZ.pay)); if (q) add('pay', q.x, q.z, facing(q.x, q.z), hash01(Math.round(p.x), Math.round(p.z), 5) < 0.2 ? 1 : 0); } // v 1: kiosk (share ESTIMATE)
+    const hung = new Map(), here = (x, z) => Math.floor(x) * 100003 + Math.floor(z); // sign posts by square metres
+    const beside = (x, z, r, fits) => { let b = null, bd = r; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hung.get(here(x + i, z + j)) ?? []) { const d = Math.hypot(o.x - x, o.z - z); if (d < bd && fits(o)) { bd = d; b = o; } } return b; };
+    const high = (plates) => plates.reduce((s, q) => s + (q.kind === 'button' ? 0 : q.h), 0);
     for (const p of R.signs) {
-      // strapped to the lamp or signal pole it stands beside, else on its own post
-      let at = null, bd = RECORD.lampMount;
-      for (const L of lampAt) { const d = Math.hypot(L[0] - p.x, L[1] - p.z); if (d < bd && L[2] !== 1) { bd = d; at = { x: L[0], z: L[1], d: 0 }; } }
+      // strapped to the lamp or signal pole it stands beside (to a path's lantern what goes under it), else on its own post
+      const plates = once(p.plates); let at = null, bd = RECORD.lampMount;
+      for (const L of lampAt) {
+        const d = Math.hypot(L[0] - p.x, L[1] - p.z); if (d >= bd) continue;
+        if (L[2] === 1 && high([...plates, ...(hung.get(here(L[0], L[1])) ?? []).flatMap((o) => (o.x === L[0] && o.z === L[1] ? o.plates : []))]) > RECORD.lantern) continue;
+        bd = d; at = { x: L[0], z: L[1], d: 0 };
+      }
       for (const L of poles) { const d = Math.hypot(L.x - p.x, L.z - p.z); if (d < bd) { bd = d; at = { x: L.x, z: L.z, d: 0 }; } }
-      const q = tally('signpost', at ?? settle(p.x, p.z, SZ.signpost, true, 0.15, { soft: true })); if (!q) continue;
+      const way = (h) => (o) => Math.cos(o.h - h) > 0.6;
+      // another post a step away that looks the same way takes the plates too; one that looks elsewhere keeps its distance
+      const next = !at && p.dir !== null && beside(p.x, p.z, RECORD.oneStack, (o) => o.v === 0 && way(p.dir)(o) && once([...o.plates, ...plates]).length <= 4);
+      if (next) { tally('signpost', { d: 0 }); next.plates = once([...next.plates, ...plates]); continue; }
+      const own = () => settle(p.x, p.z, SZ.signpost, true, RECORD.oneStack, { soft: true }) ?? settle(p.x, p.z, SZ.signpost, true, 0.15, { soft: true });
+      const q = tally('signpost', at ?? own()); if (!q) continue;
       let h = p.dir;
       if (h === null) { const s = nearestSeg(roadSegs, q.x, q.z, 0); h = s ? Math.atan2(s.ux, s.uz) : 0; }
       // records that share a pole and look the same way are one stack
-      const mate = at && items.find((o) => o.t === 'signpost' && o.v === 1 && o.x === q.x && o.z === q.z && Math.cos(o.h - h) > 0.6);
-      if (mate) { mate.plates = [...mate.plates, ...p.plates]; continue; }
-      const it = { t: 'signpost', x: q.x, z: q.z, h, v: at ? 1 : 0, plates: p.plates };
-      items.push(it); byType.sign.add(q.x, q.z, 0);
+      const mate = at && beside(q.x, q.z, 0.01, (o) => o.v === 1 && way(h)(o));
+      if (mate) { mate.plates = once([...mate.plates, ...plates]); continue; }
+      const it = { t: 'signpost', x: q.x, z: q.z, h, v: at ? 1 : 0, plates }, k = here(q.x, q.z);
+      items.push(it); byType.sign.add(q.x, q.z, 0); if (!hung.has(k)) hung.set(k, []); hung.get(k).push(it);
       if (!at) mine.add(q.x, q.z, SZ.signpost);
     }
   }
