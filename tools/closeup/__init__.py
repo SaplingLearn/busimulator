@@ -53,7 +53,12 @@ def finish(closeup, mesh, b, ctx, vols, top):
     for mod in closeup._modules:
         if b.ref in getattr(mod, "BUILDINGS", ()) and hasattr(mod, "finish"):
             mod.finish(mesh, b, ctx, vols, top)
+    early = b.ref in closeup.party_lines.BUILDINGS     # (its last() counts on nothing being taken down after it)
+    if early:
+        closeup.signs.place(mesh, b, ctx)
     for mod in closeup._modules:
         if b.ref in getattr(mod, "BUILDINGS", ()) and hasattr(mod, "last"):
             mod.last(mesh, b, ctx, vols, top)
+    if not early:
+        closeup.signs.place(mesh, b, ctx)               # shop signs and street numbers, in front of whatever is there
     closeup.generic_roofs.tops(mesh, b, ctx, vols)      # roof edges, drains and bulkheads no area has dressed

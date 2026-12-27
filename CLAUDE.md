@@ -38,6 +38,8 @@ compression); that is fine, but always re-run `npm run collision` after regenera
 - No BU logos, seal, mascot or wordmarks. No real business, brand, agency or vehicle-maker names
   or logos, and no lettering of real organisations, on anything. (The arena's existing painted
   name is the one exception the owner allowed.) No roof sign at Kenmore.
+- Shop signs carry words: each keeps the real sign's kind, shape, place, main colours and light, and says a word of
+  the trade or an invented name that hints at it, never the real name, logo, mascot, slogan or letter style.
 - Reference photos, Street View and maps are for looking only. Nothing from them ships as a
   texture, and no measurements or geometry are taken from Google's 3D view.
 - The page keeps "© OpenStreetMap contributors", the City of Boston and City of Cambridge record credits and "Independent fan project, not affiliated with
@@ -55,6 +57,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 |---|---|
 | Buildings (generated) | `tools/make_building_models.py`: generic types plus one `landmark_*` function per landmark. `docs/plan-facade-pass.md` explains the two tiers (`mesh` for the silhouette, `mesh.detail` for close-up pieces), the painted atlas and who owns which functions |
 | Background houses | `tools/closeup/backdrop.py`: every mapped building of the walkable map (and 50 m beyond) that nothing else models, picked by rule, so one that gets a model of its own drops out. How they are built up: the rules in `tools/closeup/grammar*.py`; a wall stays bare only against a neighbour or where nobody can see it. Manifest entries carry `backdrop`; `yard` and `walk` become lawns in `npm run ground:patch`. Heights: map tags, else an estimate by kind and size. The street's close tier leaves their walls and doors alone (`S.backdrop` in `tools/streets/site.mjs`) |
+| Shop signs, street numbers | `tools/closeup/signs.py` (letters as flat faces, the sign bodies, placing in front of what is modelled) and `tools/closeup/signs_table.py` (one row per sign: place, form, colours, text). `sg_lit_` colours shine while the shops are open (`signlit` in `src/building-surface.js`). Sources: `refs/survey/signs.md` |
 | Loading screen, entry | `index.html` (`#loading`, and the lines of script that speak when the game's own never comes), `src/loading.js` (bar, downloads tried again, no key before the player is in), `theRest()` and `settle()` in `src/main.js`. A new system in `src/world-start.js` may get a line in `STAGES`; a big new file one in `FILES`. `node tools/test_loading.mjs` (not in `npm test`) |
 | Start menu | `src/menu.js`: the map with the train that shows the progress, then the stops to start from (`PLACES`), time of day, character, graphics. Its HTML and CSS are in `index.html`; the font is `public/fonts/overpass.woff2` (OFL) |
 | Static world, culling | `src/buildings.js`, `src/atlas.js`, `src/ground.js`, `src/chunks.js`, `src/culling.js`, `src/occlusion.js` |

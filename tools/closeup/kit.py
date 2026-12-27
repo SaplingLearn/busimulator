@@ -5232,6 +5232,10 @@ def dish(m, w, u, y, mat="kit_grey", r=0.24, turn=25.0, effort=None):
             tube(m, w, [f, _v(f, ax, -.07)], round_section(.025, 5), "kit_white")
 
 
+HUNG = []      # (mesh, wall, Rect, least, to) of every blank board, blade and awning of the building at work, its faces reaching at least
+               # `least` and at most `to` out: signs.py takes down those a sign replaces
+
+
 def letter_boxes(m, w, u, y, cols=3, rows=2, mat="kit_brass", cell=(0.13, 0.15), effort=None):
     """A bank of apartment letter boxes: frame and a little door each with its slot and lock (10 a
     box, 4 at effort 1). u, y: its middle."""
@@ -5282,6 +5286,7 @@ def number_plate(m, w, u, y, text="", h=0.1, mat="kit_black", ink="kit_plate", e
 def sign_panel(m, w, r, mat="kit_sign", rim="kit_bronze", d=0.08, effort=None):
     """A blank sign panel in a slim raised frame, r its outside (22 / 22 / 14 triangles). Never
     lettered."""
+    HUNG.append((m, w, r, 0.0, d))
     e = _eff(effort, r.y0 - 2)
     q = r.grow(-.035)
     w.rect(m, mat, q.u0, q.u1, q.y0, q.y1, d - .015)
@@ -5292,6 +5297,7 @@ def sign_panel(m, w, r, mat="kit_sign", rim="kit_bronze", d=0.08, effort=None):
 def blade_sign(m, w, u, y, width=0.7, h=0.6, mat="kit_sign", iron="kit_iron", gap=0.12, d=0.05, effort=None):
     """A blank projecting sign hung from an iron arm, square to the wall at u, its top at y - 0.08.
     Keep y - h above 2.4 m (52 / 36 / 10 triangles)."""
+    HUNG.append((m, w, Rect(u - d / 2 - .02, u + d / 2 + .02, y - .08 - h, y + .34), 0.0, gap + width + .06))
     e, t = _eff(effort, y - 3), d / 2
     y1, y0 = y - .08, y - .08 - h
     w.box(m, mat, u - t, u + t, y0, y1, gap, gap + width, "flrbk")
@@ -5308,6 +5314,7 @@ def awning(m, w, u0, u1, y, proj=0.95, drop=0.6, valance=0.22, mat="kit_canvas",
     lower, a valance (straight, or `scallops` cut points), closed or open ends, its bars seen from
     below. Keep y - drop - valance above 2.2 m. Its outline reads from afar: put it on the main
     mesh. 2 m wide 80 / 48 / 20 triangles."""
+    HUNG.append((m, w, Rect(u0, u1, y - drop - valance, y), .3, proj + .06))
     e = _eff(effort, y - 3)
     yf, tw = y - drop, Wall(w.a, w.b, tops=True)
     top = [(u0, y, .02), (u0, yf, proj), (u1, yf, proj), (u1, y, .02)]

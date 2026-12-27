@@ -178,6 +178,7 @@ def even(n, u0, u1):
 
 def awning(s, w, u0, u1, y, mat, proj=1.0, drop=.75, val=.25):
     m, yf = s.m, y - drop
+    K.HUNG.append((m, w, K.Rect(u0, u1, yf - val, y), .3, proj + .06))
     w.face(m, mat, [(u0, yf, proj), (u1, yf, proj), (u1, y, .02), (u0, y, .02)])
     w.face(m, mat, [(u0, yf - val, proj), (u1, yf - val, proj), (u1, yf, proj), (u0, yf, proj)])
     w.face(s.d, mat, [(u0, y - .02, .02), (u1, y - .02, .02), (u1, yf - .02, proj - .02), (u0, yf - .02, proj - .02)])     # from below

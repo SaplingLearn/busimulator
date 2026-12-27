@@ -794,7 +794,7 @@ vec3 glassMirror(vec3 R, vec2 p, mat3 axes, vec3 L, float seed, bool upright, bo
 // underside of awnings in the sun.
 const through = /* glsl */ `
   #ifndef USE_MAP
-  if (surfK >= ${SURFACE_KIND.cloth} && surfK <= ${SURFACE_KIND.lampglass}) {
+  if (surfK >= ${SURFACE_KIND.cloth} && surfK <= ${SURFACE_KIND.signlit}) {
     vec3 own = max(diffuseColor.rgb, vec3(1e-3));
     float run = surfHash(vec2(floor(surfSeed * 255.0 + 0.5), floor(dot(own, vec3(37.0, 91.0, 57.0))))); // one board or awning from the next
     if (surfK == ${SURFACE_KIND.cloth}) {
@@ -823,6 +823,8 @@ const through = /* glsl */ `
           totalEmissiveRadiance += sqrt(own) * own * mix(vec3(1.0, 0.78, 0.56), vec3(1.15, 1.08, 0.98), hot) * (glassShops * (0.9 + 0.7 * hot) * (1.0 - 0.75 * dot(own, vec3(0.333)))); // (a pale face is as bright as a dark one, not a white hole)
         }
       }
+    } else if (surfK == ${SURFACE_KIND.signlit}) { // its own colour, a pale one held back so that the words on it stay readable
+      totalEmissiveRadiance += own * mix(vec3(1.0, 0.86, 0.7), vec3(1.0), 0.6) * (glassShops * 1.2 * (1.0 - 0.6 * dot(own, vec3(0.333))));
     } else if (surfK == ${SURFACE_KIND.neon}) { // a glass tube: on by day too, though hardly seen then
       vec3 tone = own / max(own.r, max(own.g, own.b)); tone *= tone;
       float to = abs(dot(surfV, vec3(0.0, 0.0, 1.0)));
