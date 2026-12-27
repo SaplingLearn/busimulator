@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { fetchSurvey, readSurvey, scan } from './cover/survey.mjs';
 import { areaOf, blur, inRing, nearest, open, outlines, pieces, simplify } from './cover/grid.mjs';
 import { railFences, setStalls } from './cover/things.mjs';
+import { plazaTrees } from './cover/plaza_trees.mjs';
 import { setTrees } from './cover/trees.mjs';
 import { tidy } from './cover/outline.mjs';
 import { createSite } from './streets/site.mjs';
@@ -343,14 +344,15 @@ if (arg('--look')) {
   for (const t of S.treePlan.trees) if (t.kind !== 'shrub') dot(t.x, t.z, 2, [20, 60, 160]); for (const t of trees) dot(t.x, t.z, 2, t.place === 'needles' ? [0, 0, 0] : [220, 30, 30]);
   fs.writeFileSync(arg('--look'), Buffer.concat([Buffer.from(`P6 ${w} ${h} 255\n`), px]));
 }
-// ---- where nothing may stand against a wall: the doors and low windows (tools/interiors/facades.json) along this paving -------
-const openings = [], paving = (x, z) => { const i = cellAt(x, z); return i >= 0 && drawn[i] >= 1 && drawn[i] <= COVER_KINDS.indexOf('brick') + 1; };
-const keepOff = (x, z, r) => { for (let a = 0; a < 6.28; a += 0.785) if (paving(x + Math.cos(a) * 1.2, z + Math.sin(a) * 1.2)) { openings.push({ x, z, r }); return; } };
-for (const b of FACADES) {
+// ---- where nothing may stand against a wall: the doors and low windows of every front (tools/interiors/facades.json) -------
+const openings = [], keepOff = (x, z, r) => openings.push({ x, z, r });
+for (const text of fs.readFileSync(path.join(ROOT, 'tools/interiors/facades.json'), 'utf8').split('\n')) {
+  if (!text.trim()) continue; const row = JSON.parse(text), b = row.plain ?? row;
   for (const [x, y, , , half, foot] of b.doors) if (foot < 1.6) keepOff(x, -y, half + 0.9); // (y: north)
   for (const [x0, y0, x1, y1, low] of b.windows) if (low < 1.1) { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.6), r = Math.hypot(x1 - x0, y1 - y0) / n / 2 + 0.2; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; keepOff(x0 + (x1 - x0) * t, -(y0 + (y1 - y0) * t), r); } }
 }
-say(`${openings.length} pieces of doors and low windows along it`);
+say(`${openings.length} pieces of doors and low windows`);
+{ const list = plazaTrees({ S, courts: areas.court, openings, trees, fences }); trees.push(...list); say(`${list.length} trees on empty squares: ${list.map((t) => `${t.x},${t.z}`).join(' ')}`); }
 if (argv.includes('--check')) process.exit(left > 0.03 * count(bare) ? 1 : 0);
 // no tree stands in what has been paved since
 const stand = trees.filter((t) => !seams.some((p) => inRing(p[0], t.x, t.z)));

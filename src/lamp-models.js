@@ -84,12 +84,9 @@ function build(look, near) {
 /** a pair of blank banners on rods either side of the post, one before and one behind (in the plane of the arm) */
 function banner(near) {
   const s = new Shape();
-  for (const k of [-1, 1]) {
-    const z0 = k * 0.13, z1 = k * 1.04, y0 = 4.3, y1 = 5.82;
-    s.quad([0.004, y0, z1], [0.004, y0, z0], [0.004, y1, z0], [0.004, y1, z1], 0xffffff); s.quad([-0.004, y0, z0], [-0.004, y0, z1], [-0.004, y1, z1], [-0.004, y1, z0], 0xffffff);
-    if (k < 0) { // wind both faces outward on this side too
-      const p = s.p.splice(-36), c = s.c.splice(-36); // (their normals are worked out later) for (let t = 0; t < 36; t += 9) { s.p.push(...p.slice(t, t + 3), ...p.slice(t + 6, t + 9), ...p.slice(t + 3, t + 6)); } s.c.push(...c);
-    }
+  for (const k of [-1, 1]) for (const x of [0.004, -0.004]) { // each side's cloth, its two faces wound outward
+    const a = k * 0.13, b = k * 1.04, [z0, z1] = (x > 0) === (k > 0) ? [b, a] : [a, b], y0 = 4.3, y1 = 5.82;
+    s.quad([x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0], 0xffffff);
   }
   const tint = s.p.length / 3;
   if (near) for (const y of [4.27, 5.85]) s.pipe([[0, y, -1.06], [0, y, 1.06]], 0.016, 4, 0x1b1e1e);

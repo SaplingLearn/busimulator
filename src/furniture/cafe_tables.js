@@ -45,7 +45,7 @@ const CAFES = [[333, -2, 4], [82, -40, 4], [-1256, -251, 3], [575, 558, 3], [592
 export function place(P) {
   for (const t of P.R?.tables ?? []) {
     const [w, d] = boxOf(3), w0 = P.walk(t.x, t.z), h0 = w0 ? P.headingOf(w0.x - t.x, w0.z - t.z) : 0, h = h0 + 0.5 * (rand(id, t.x, t.z, 'turn') - 0.5); let at = null;
-    for (let r = 0; r <= 2.2 && !at; r += 0.3) for (let k = 0; k < (r ? 12 : 1) && !at; k++) { const x = t.x + Math.cos((k * Math.PI) / 6) * r, z = t.z + Math.sin((k * Math.PI) / 6) * r; if (P.room(x, z, h, w, d)) at = { x, z, d: r }; }
+    for (let r = 0; r <= 2.2 && !at; r += 0.3) for (let k = 0; k < (r ? 12 : 1) && !at; k++) { const x = t.x + Math.cos((k * Math.PI) / 6) * r, z = t.z + Math.sin((k * Math.PI) / 6) * r; if (P.room(x, z, h, w, d, { soft: true })) at = { x, z, d: r }; }
     P.tally('picnic table', at); if (at) P.addBox('cafe', at.x, at.z, h, 3, w, d);
   }
   for (const [cx, cz, n] of CAFES) {

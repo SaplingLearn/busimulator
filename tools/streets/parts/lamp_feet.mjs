@@ -16,6 +16,7 @@ const hex = (r) => Array.from({ length: 6 }, (_, i) => [r * Math.cos((i / 6) * T
 /** The avenue's foot wears the twelve-sided casting of lamp_avenue.mjs: how far that stands off the post, [y, m].
  *  The other posts are as the game draws them, eight-sided or six. */
 const CASTING = [[0, 0.004], [0.31, 0.004], [0.37, 0.011], [0.51, 0.004], [0.535, 0.025], [0.655, 0.005], [0.675, 0.02], [0.722, 0.014]];
+const RIBS = { avenue: 0.007, acorn: 0.015 }; // m: how far the ribs of a fluted post stand out
 const sidesOf = (lamp) => (lamp.look === 'avenue' ? 12 : Math.min(8, lamp.spec.sides));
 /** distance of the middle of a side from the post's centre at height y */
 function flat(lamp, S, y) {
@@ -121,10 +122,10 @@ function wound(o, mat, r, y, h, t, from = 0, some = 12) {
 }
 /** What years leave on a post at eye and hand height: tape, the band of a sign that is gone, a small blank tag. By version, so half the posts have none. */
 function left(o, S, lamp, v, R) {
-  const y = 1.25 + 0.45 * R(), r = S.lampRadius(lamp, y);
+  const y = 1.25 + 0.45 * R(), r = S.lampRadius(lamp, y) + (RIBS[lamp.look] ?? 0);
   if (v === 0) wound(o, R() < 0.5 ? 'grey_paint' : 'paper', r, y, 0.045, 0.002, Math.floor(R() * 12), 5 + Math.floor(R() * 3));
   if (v === 2) wound(o, 'stainless', r, y + 0.5, 0.019, 0.002);
-  if (v === 4) on(o, S, lamp, Math.PI / 2, y + 0.15, 0.004, () => sheet(o, 'aluminium', rect(0.055, 0.085), 0.003, { at: [0, 0, 0] }));
+  if (v === 4) on(o, S, lamp, Math.PI / 2, y + 0.15, 0.004, () => sheet(o, 'aluminium', rect(0.055, 0.085), 0.003, { at: [0, 0, RIBS[lamp.look] ?? 0] }));
 }
 const walled = (S, p, r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => S.buildingPoly(p.x + a, p.z + b)); // the records put a few against or in a wall
 const DRAW = { avenue: wrap, acorn: wrap, octagon: steel, highway: steel, river: steel, concrete: stone, timber: pole, path };

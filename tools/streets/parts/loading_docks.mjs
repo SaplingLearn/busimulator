@@ -27,7 +27,8 @@ export function claim(S) {
     let x = w.x, z = w.z; for (const k of [c, -c]) { const qx = w.x + tx * k, qz = w.z + tz * k; if (S.buildingAt(qx - w.nx * 0.3, qz - w.nz * 0.3) && !S.buildingAt(qx + w.nx * 0.5, qz + w.nz * 0.5)) { x = qx; z = qz; break; } }
     const P = (u, v) => [x + tx * u + w.nx * v, z + tz * u + w.nz * v];
     if (S.y(...P(0, 1)) < -0.001 || S.buildingAt(...P(0, 2)) || S.surface(...P(0, 1.2)) === 'sidewalk' && dock || places.some((q) => Math.hypot(q.x - x, q.z - z) < wide + 1)) continue;
-    const post = (u, v) => { const [a, b] = P(u, v); return !inTheWay(S, a, b, 0.12, ['service']) && S.collision.isFree(a, b, 0.2) && S.free(a, b, 0.15) ? [u, v] : null; };
+    const door = (a, b) => (S.ground.cover?.openings ?? []).some((o) => Math.abs(o.x - a) < 4 && Math.hypot(o.x - a, o.z - b) < o.r + 0.6);
+    const post = (u, v) => { const [a, b] = P(u, v); return !door(a, b) && !inTheWay(S, a, b, 0.12, ['service']) && S.collision.isFree(a, b, 0.2) && S.free(a, b, 0.15) ? [u, v] : null; };
     const posts = [-1, 1].map((k) => post(k * (wide / 2 + 0.3), 0.75)).filter(Boolean);
     const rail = dock ? [-1, 1].map((k) => { const u = k * (wide / 2 + 0.95); return [0.3, 1, 1.8, 2.6].every((v) => post(u, v)) ? u : null; }).find((v) => v !== null) ?? null : null;
     places.push({ x, z, h: w.h, nx: w.nx, nz: w.nz, tx, tz, wide, high: Math.min(dock ? d.h || 3.4 : 2.7, 4.5), dock, colour: d.colour, posts, rail });

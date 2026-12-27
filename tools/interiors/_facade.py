@@ -12,7 +12,8 @@ Two halves:
 
 File: tools/interiors/facades.json, a head and one line per building. The head's `ways` are the places nothing may be
 planted before (tools/streets/frontage.mjs): every door, the background houses' too, and every big door that goes up,
-[x, y, nx, ny, half width, foot] each. Lines: Metres in the generator's own local
+[x, y, nx, ny, half width, foot] each; its `plain` the doors of the background houses and their glass down to the
+ground, before which nothing is stood (tools/bake_cover.mjs). Lines: Metres in the generator's own local
 frame (x east, y NORTH; the game's z is -y), rounded to a millimetre for doors and a centimetre for
 windows.
 """
@@ -148,6 +149,7 @@ class Recorder:
         """G: the generator's globals(), whose door functions are wrapped in place. kit: closeup.kit."""
         import inspect
         self.G, self.rows, self.ways, self.doors, self.panes, self.leads, self.on = G, [], [], [], [], [], False      # panes: openings before a sheet of glass; leads: the chapel's windows
+        self.bare = {"doors": [], "windows": []}      # those of the background houses, in the shape of a row
         here, there = _wrappers(G, self._note, self._way)
 
         def wrap(fn, tell):
@@ -310,6 +312,40 @@ class Recorder:
                           # [x0, y0, x1, y1, foot, head, glass?]: left to right seen from inside, outside is on the right of 0 -> 1
                           "windows": [[cm(p[0]), cm(p[1]), cm(q[0]), cm(q[1]), cm(y0), cm(y1), g] for p, q, y0, y1, nx, ny, g in win]})
 
+    def plain(self, mesh, ctx):
+        """The doors of a background house and its glass down to the ground; it has no inside: only so that nothing is stood before
+        them (tools/bake_cover.mjs). Read off what was drawn: a leaf is an upright board as high and wide as a door."""
+        G = self.G
+        nb, tw, bh = G["NBANDS"], G["TEX_W"], G["BAND_H"]
+        for tier, x in (("main", mesh), ("detail", mesh.detail)):
+            for m, q in x.prims.items():
+                v, k0, _ = ctx.start[tier].get(m, (0, 0, 0))
+                for n in q.polys[k0:]:
+                    P, N, v = q.pos[v * 3:(v + n) * 3], q.nrm[v * 3:v * 3 + 3], v + n
+                    if n != 4 or abs(N[1]) > 0.1:
+                        continue
+                    xs, ys = [(P[i], -P[i + 2]) for i in range(0, 12, 3)], P[1::3]
+                    t = (N[2], N[0])                      # along the wall: outside is on the right of it
+                    s = [p[0] * t[0] + p[1] * t[1] for p in xs]
+                    i, j, y0, y1 = s.index(min(s)), s.index(max(s)), min(ys), max(ys)
+                    a, b, L = xs[i], xs[j], s[j] - s[i]
+                    if tier == "detail" and 0.8 < L < 1.9 and 1.7 < y1 - y0 < 2.5 and y0 < 1.6:
+                        c = _at(a, b, 0.5)
+                        if not any(math.dist(c, d[:2]) < 0.4 for d in self.bare["doors"][-8:]):
+                            self.bare["doors"].append([round(c[0], 2), round(c[1], 2), 0, 0, round(L / 2, 2), round(y0, 2)])
+                    elif tier == "main" and q.uv is not None and y0 < 0.8:
+                        uv = q.uv[(v - 4) * 2:v * 2]
+                        u0, u1, va, vb = uv[2 * i], uv[2 * j], min(uv[1::2]), max(uv[1::2])
+                        if abs(u1 - u0) < 0.02 or vb <= va:
+                            continue
+                        band = int((va + vb) / 2 * nb)
+                        for px0, _y, px1, py1 in G["WINDOWS"].get(band, ()):
+                            low = y1 - (y1 - y0) * (py1 / bh - va * nb + band) / ((vb - va) * nb)
+                            for u in range(math.floor(min(u0, u1)), math.ceil(max(u0, u1))) if low < 0.55 else ():
+                                f, g = sorted((min(1.0, max(0.0, (u + px / tw - u0) / (u1 - u0))) for px in (px0, px1)))
+                                if (g - f) * L > 0.25:
+                                    self.bare["windows"].append([round(c, 2) for c in (*_at(a, b, f), *_at(a, b, g), low)])
+
     @staticmethod
     def _behind(g, h):
         """Is the pane g the sheet in which the opening h lies?"""
@@ -412,7 +448,7 @@ class Recorder:
 
     def write(self, path=FILE):
         with open(path, "w", newline="\n") as f:
-            f.write(json.dumps({"version": VERSION, "buildings": len(self.rows), "ways": self.ways}, separators=(",", ":")) + "\n")
+            f.write(json.dumps({"version": VERSION, "buildings": len(self.rows), "ways": self.ways, "plain": self.bare}, separators=(",", ":")) + "\n")
             for r in self.rows:
                 f.write(json.dumps(r, separators=(",", ":")) + "\n")
         return pathlib.Path(path).stat().st_size

@@ -18016,6 +18016,8 @@ def main():
                 facades.begin()
             if backdrop:
                 top, vols = CLOSEUP.backdrop.build(mesh, b, ctx)
+                if facades:
+                    facades.plain(mesh, ctx)
             elif kind:
                 top = LANDMARK_FN[kind](mesh, b, ctx, rng, vols)
             else:

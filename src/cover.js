@@ -5,7 +5,7 @@
 //   const ground = withCover(applyStreetRecords(map, records), cover)
 //   ground.cover.trees   [{ x, z, place, room }]  trees the survey sees and no list has (src/trees-landscape.js)
 //   ground.cover.stalls  [{ x, z, h, kind }]  parking bays: the middle, the way in (0: +z); kind 1: in a lot whose aisles no map has
-//   ground.cover.openings [{ x, z, r }]   doors and windows down to a man's hip along this paving: nothing is put down before them
+//   ground.cover.openings [{ x, z, r }]   doors and windows down to a man's hip, all round the houses: nothing is put down before them
 //   ground.cover.fences  [[x, z, ...]]          chain-link fence along the railway (tools/streets/parts/railings.mjs)
 //   ground.cover.areas   { lot, court, brick, gravel, wood, lawn }: polygons like ground.areas (ring 0 the outer, holes)
 //   ground.cover.seams   polygons of the same kind: slivers of lawn between two walks, which are paved as the walks are
@@ -19,8 +19,8 @@ export const COVER_PATH = 'data/cover.json';
 /** In the order they are painted. */
 export const COVER_KINDS = ['lot', 'court', 'brick', 'gravel', 'wood', 'lawn'];
 const UNIT = 0.1; // m
-/** Where a tree of the cover stands, the names of BY_PLACE in src/trees/place.js; shrub: a bush under the trees of a grove. */
-export const TREE_PLACES = ['yard', 'grove', 'lawn', 'back', 'needles', 'shrub'];
+/** Where a tree of the cover stands, the names of BY_PLACE in src/trees/place.js; shrub: a bush under the trees of a grove; plaza: in a pit on an empty square. */
+export const TREE_PLACES = ['yard', 'grove', 'lawn', 'back', 'needles', 'shrub', 'plaza'];
 
 const SIGN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', VALUE = new Uint8Array(128); for (let i = 0; i < 64; i++) VALUE[SIGN.charCodeAt(i)] = i;
 /** Whole numbers as letters: five bits in each, the smallest first, the sixth says that more follow; the lowest bit is the sign. */
