@@ -72,10 +72,10 @@ export const MARKING_COLORS = {
   kenmoreAsphalt: PALETTE.road,
   granite: 0xbcbdbb,        // pale grey granite kerb
   trackAsphalt: 0x4a4c51,   // ESTIMATE: black asphalt between granite kerbs
-  trackBrick: 0xa04c37,     // the red brick track at the student union block
+  trackBrick: 0x9b5b49,     // the red brick track at the student union block
   buffer: 0x9a4a3c,         // the raised buffer strip west of the bridge: red herringbone pavers (surfaces.md 1c)
   charcoal: 0x3a3a3d,       // bike symbols on brick
-  brickBand: 0x9d4f3b,      // sidewalk brick band
+  brickBand: 0x9c6454,      // sidewalk brick band
   treePit: 0x594a3d,
   crossBrickA: 0xa2573f,    // terracotta brick pattern at St Mary's St
   crossBrickB: 0x955039,
@@ -120,14 +120,12 @@ const RAIL_W = 0.3;              // ladder side rails
 const MARSH = {
   O: [86.79, -25.18], E: [0.98795, 0.15689],   // N = left of E (north-ish)
   t: [-37.5, 26.2],          // the bollard span
-  band: [0.3, 3.3],          // red brick band just inside the bollards (3 m: modest of 3-4.3 m)
-  field: [3.3, 29.9],        // granite field to the chapel front
+  field: [-0.1, 29.9],       // granite field from the bollards to the chapel front (the brick is outside them: air photos)
   axisT: -7.45,              // the chapel axis
-  sealV: 16.0,               // the field's middle on the axis
+  sealV: 16.0,               // on the axis
   sealR: 0.9,                // 1.8 m across (modest of 1.8-2.4 m)
   bandEvery: 6, bandW: 0.4,  // banding course (spacing not in the survey: ESTIMATE)
 };
-const UNION_PLACE = [-68.2, -81.2];   // roadnet place 'plaza' at the student union (-71.10833, 42.35073)
 const UNION_BAND_S = [780, 872];     // the student union block, north side (repo Street View)
 // Kenmore Square paving (refs/survey/b5/11-second-pass-transit-and-street.md, READ: "intersection
 // paving Hanover Prest Brick pavers; sidewalks wire-cut brick"; OPEN-ITEMS (b)1). World x, z.
@@ -286,7 +284,6 @@ export async function createMarkings(ctx) {
       const p = [at(t0, v0), at(t1, v0), at(t1, v1), at(t0, v1)];
       B.quad(B.vert(p[0][0], B.y, p[0][1], c), B.vert(p[1][0], B.y, p[1][1], c), B.vert(p[2][0], B.y, p[2][1], c), B.vert(p[3][0], B.y, p[3][1], c));
     };
-    box(P, M.t[0], M.t[1], M.band[0], M.band[1], col.brickBand);
     box(P, M.t[0], M.t[1], M.field[0], M.field[1], col.plazaGranite);
     const half = M.bandW / 2;
     for (let t = M.axisT + M.bandEvery / 2 - Math.ceil((M.axisT - M.t[0]) / M.bandEvery) * M.bandEvery; t < M.t[1]; t += M.bandEvery) {
@@ -299,32 +296,7 @@ export async function createMarkings(ctx) {
     P.disc(sx, sz, M.sealR, P.y, col.seal, 24);
     ring(L, sx, sz, M.sealR - 0.16, M.sealR - 0.08, 24, col.sealRing);
   }
-  {
-    // the student union plaza: the base map's plaza polygon at the union's place, in brick
-    const poly = (ground.data.areas?.plaza ?? []).find((rings) => insideRing(rings[0], UNION_PLACE[0], UNION_PLACE[1] + 4)) ??
-      (ground.data.areas?.plaza ?? []).find((rings) => insideRing(rings[0], UNION_PLACE[0], UNION_PLACE[1] + 12));
-    if (poly) {
-      P.polygon([poly[0]], P.y, col.unionBrick);
-      // running-bond courses along the avenue
-      let ex = 1, ez = 0;
-      if (layout) { const q = layout.at(chain(UNION_PLACE[0], UNION_PLACE[1]), {}); ex = q.tx; ez = q.tz; }
-      const nx = ez, nz = -ex;
-      const r = poly[0];
-      let v0 = Infinity, v1 = -Infinity, t0 = Infinity, t1 = -Infinity;
-      for (let i = 0; i < r.length; i += 2) {
-        const t = r[i] * ex + r[i + 1] * ez, v = r[i] * nx + r[i + 1] * nz;
-        t0 = Math.min(t0, t); t1 = Math.max(t1, t); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
-      }
-      for (let v = Math.ceil(v0) + 0.5; v < v1; v += 1.0) {
-        const ax = ex * t0 + nx * v, az = ez * t0 + nz * v, bx = ex * t1 + nx * v, bz = ez * t1 + nz * v;
-        for (const [s0, s1] of segmentInside(r, ax, az, bx, bz)) {
-          const len = Math.hypot(bx - ax, bz - az);
-          rect(L, ax, az, ex, ez, s0 * len, s1 * len, -0.03, 0.03, col.unionCourse);
-        }
-      }
-      paintBorder(L, r, 0.45, col.granite, L.y); // ends in a flush granite course
-    }
-  }
+  // (the student union's plaza and the brick before Marsh Plaza's bollards: src/questrom-walks.js, painted with the ground)
   arenaPlaza(P, L, rect, segmentInside, col);
   stuviGrounds(P, L, { rect, ring, inside: segmentInside, hit: insideRing }, col, ground.data, surface);
   cummingtonCourt(P, L, col);

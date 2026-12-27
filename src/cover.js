@@ -12,6 +12,7 @@
 // gravel ballast and earth: the rail yard    wood   under groups of trees                   lawn   lawn
 import { onHojo } from './hojo-grounds.js';
 import { onField } from './sports-fields.js';
+import { questromGround } from './questrom-walks.js';
 
 export const COVER_PATH = 'data/cover.json';
 /** In the order they are painted. */
@@ -68,5 +69,5 @@ export function paintCover(b, near, cover, col, y) {
 export function withCover(ground, json) {
   if (!json) return ground;
   const cover = decodeCover(json); cover.trees = cover.trees.filter((t) => !onField(t.x, t.z)); // (seen from the air a crown hangs over a court; its trunk does not stand in it)
-  return { ...ground, cover };
+  return questromGround({ ...ground, cover });
 }

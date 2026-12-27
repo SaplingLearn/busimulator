@@ -31,6 +31,8 @@
 import { onField } from './sports-fields.js';
 import { RIVER_BENCHES, RIVER_BINS, RIVER_FOUNTAINS, RIVER_TABLES, farFrom } from './streets/river-things.js';
 
+import { realBenches } from './questrom-walks.js';
+
 export const RECORDS_PATH = 'data/street-records.json';
 
 /** Which places a list is complete for ('boston', 'cambridge'). */
@@ -76,7 +78,7 @@ export function decodeStreetRecords(J) {
     }),
     pay: rows(J.pay, xz), meters: rows(J.meters, xz),
     bins: rows(J.bins, (d, i, x, z) => ({ x, z, type: d[i + 2], src: d[i + 3] })).filter(farFrom(RIVER_BINS)).filter((b) => !onField(b.x, b.z)),
-    benches: rows(J.benches, (d, i, x, z) => ({ x, z, dir: d[i + 2] < 0 ? null : d[i + 2] * DEG, back: d[i + 3] === 1 })).filter(farFrom(RIVER_BENCHES)),
+    benches: realBenches(rows(J.benches, (d, i, x, z) => ({ x, z, dir: d[i + 2] < 0 ? null : d[i + 2] * DEG, back: d[i + 3] === 1 })).filter(farFrom(RIVER_BENCHES))),
     racks: rows(J.racks, (d, i, x, z) => ({ x, z, n: d[i + 2] })),
     docks: rows(J.docks, (d, i, x, z) => ({ x, z, n: d[i + 2] })),
     postboxes: rows(J.postboxes, xz), fountains: rows(J.fountains, xz).filter(farFrom(RIVER_FOUNTAINS)), tables: rows(J.tables, xz).filter(farFrom(RIVER_TABLES)),

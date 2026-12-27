@@ -97,6 +97,12 @@ export function paintWalks(b, col, y, fronts) {
   }
 }
 
+/** (g, from, to, colour): a course along the kerb segment g, mitred with its neighbours. */
+export const kerbStrips = (b, segs, y) => (g, w0, w1, c) => {
+  const N = (h) => { if (h < 0 || segs[h].nx * g.nx + segs[h].nz * g.nz < 0.5) return [g.nx, g.nz]; let x = g.nx + segs[h].nx, z = g.nz + segs[h].nz; const l = hyp(x, z), k = 1 / ((x * g.nx + z * g.nz) / l); return [(x / l) * k, (z / l) * k]; }, a = N(g.prev), e = N(g.next);
+  flat(b, [g.ax + a[0] * w0, g.az + a[1] * w0, g.bx + e[0] * w0, g.bz + e[1] * w0, g.bx + e[0] * w1, g.bz + e[1] * w1, g.ax + a[0] * w1, g.az + a[1] * w1], [g.c0, 0, g.c0 + g.L, 0, g.c0 + g.L, w1 - w0, g.c0, w1 - w0], c, y);
+};
+
 /** The course of pavers along the walls and the avenue's brick strip: over the ribbons of the sidewalk. */
 export function paintCourses(b, col, y, { fronts, surface, layout }) {
   for (const { run } of fronts) for (let i = 0; i + 1 < run.length; i++) {
@@ -105,10 +111,7 @@ export function paintCourses(b, col, y, { fronts, surface, layout }) {
   }
   if (!layout) return;
   const { kerbs, segs } = surface, o = {};
-  const strip = (g, w0, w1, c) => { // mitred with its neighbours
-    const N = (h) => { if (h < 0 || segs[h].nx * g.nx + segs[h].nz * g.nz < 0.5) return [g.nx, g.nz]; let x = g.nx + segs[h].nx, z = g.nz + segs[h].nz; const l = hyp(x, z), k = 1 / ((x * g.nx + z * g.nz) / l); return [(x / l) * k, (z / l) * k]; }, a = N(g.prev), e = N(g.next);
-    flat(b, [g.ax + a[0] * w0, g.az + a[1] * w0, g.bx + e[0] * w0, g.bz + e[1] * w0, g.bx + e[0] * w1, g.bz + e[1] * w1, g.ax + a[0] * w1, g.az + a[1] * w1], [g.c0, 0, g.c0 + g.L, 0, g.c0 + g.L, w1 - w0, g.c0, w1 - w0], c, y);
-  };
+  const strip = kerbStrips(b, segs, y);
   for (const k of kerbs) {
     if (k.kind !== 'street' || !k.main || k.layer !== 0) continue;
     const m = k.pts.length > 4 ? 2 * Math.floor(k.pts.length / 4) : 0, s = layout.project(k.pts[m], k.pts[m + 1]); if (s.s < 150 || s.s > 1100) continue;

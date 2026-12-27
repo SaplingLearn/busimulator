@@ -20,16 +20,17 @@ import { lookUniforms } from './look.js';
 import { sinkPoly } from './land.js';
 import { KERB_GLSL, KERB_PARS, RELIEF_GLSL } from './street-surface.js';
 import { trackRuns } from './ground-paving.js';
+import { onBrick } from './questrom-walks.js';
 
 export const STREET_COLORS = {
   granite: 0xbcbdbb,
   graniteFace: 0xb2b3b1,
   concrete: 0xcbc6bb,     // ramps: a shade greyer than the sidewalk's 0xd6d1c6, poured later
-  apron: 0xc2bdb3,
+  apron: 0xc2bdb3, walkBrick: 0x8f6357,
   tactile: 0xe0a62a,      // the city's yellow (Roadway Design Standards 2026, sheet R.5; docs/streets/markings_covers.md), a little weathered
  
   track: 0x4a4c51,        // MARKING_COLORS.trackAsphalt
-  trackBrick: 0xa04c37,   // ... .trackBrick
+  trackBrick: 0x9b5b49,   // ... .trackBrick
   asphalt: 0x838489,      // PALETTE.road: the slopes of the raised crossing
   table: 0xa2573f,        // its top: brick, as the other brick crossings
 };
@@ -173,7 +174,7 @@ export function buildStreetKerbs(surface, net = null) {
   const up = (f) => { const l = Math.hypot(f.a, 1, f.b); return [-f.a / l, 1 / l, -f.b / l]; };
   const tracks = trackStrips(S, net);
   for (const m of [...S.ramps, ...S.aprons]) {
-    const ramp = m.kind === 'ramp', slip = !ramp && S.roads[m.road]?.k !== 'service', color = slip ? C.asphalt : ramp ? C.concrete : C.apron, k = slip ? KIND.plain : KIND.concrete; // (a slip road climbs in asphalt, no stone across it)
+    const ramp = m.kind === 'ramp', brick = !ramp && onBrick(m.x + m.nx * 2, m.z + m.nz * 2), slip = !ramp && S.roads[m.road]?.k !== 'service', color = slip ? C.asphalt : ramp ? C.concrete : brick ? C.walkBrick : C.apron, k = slip ? KIND.plain : brick ? KIND.brick : KIND.concrete; // (a slip road climbs in asphalt, no stone across it)
     const y0 = ROAD_Y + m.lip, slope = -y0 / m.depth, l = Math.hypot(slope, 1), n = [-m.nx * slope / l, 1 / l, -m.nz * slope / l];
     const P = (u, v) => [m.x - m.nz * u + m.nx * v, y0 + slope * v + (v >= m.depth ? TOP_Y : 0), m.z + m.nx * u + m.nz * v];
     const strip = (v0, v1, hex, kind) => M.poly([P(-m.half, v0), P(m.half, v0), P(m.half, v1), P(-m.half, v1)], n, hex, kind, [[-m.half, v0], [m.half, v0], [m.half, v1], [-m.half, v1]]);

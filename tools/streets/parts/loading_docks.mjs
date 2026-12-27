@@ -5,6 +5,7 @@
 import { bend, box, dome, lathe, level, tube, LAY } from '../kit.mjs';
 import { onHojo } from '../../../src/hojo-grounds.js';
 import { DATA, inTheWay, wallAt } from '../alleys.mjs';
+import { isGarageWay } from '../../../src/questrom-walks.js';
 
 export const id = 'loading_docks';
 export const order = 29;
@@ -23,6 +24,7 @@ export function claim(S) {
   places.length = 0;
   for (const [list, dock] of [[DATA.docks, true], [DATA.garages, false]]) for (const d of list) {
     if (onHojo(d.x, d.z, 1.5)) continue; // (its doorways are real: tools/closeup/hojo.py)
+    if (!dock && isGarageWay(d.x, d.z)) continue; // (built with the house)
     const w = wallAt(S, d.x, d.z, 4); if (!w || w.L < 3.2) continue;
     const wide = Math.min(dock ? d.w || 3 : 5, w.L - 0.8), c = Math.max(wide / 2 + 0.4, Math.min(w.L - wide / 2 - 0.4, w.along)) - w.along, tx = Math.cos(w.h), tz = -Math.sin(w.h);
     // along the wall towards its end with the larger room: the wall runs either way

@@ -67,7 +67,8 @@ import { COVER_PATH, paintCover, withCover } from './cover.js';
 import { joinWays, WAYS_PATH } from './beyond-ways.js';
 import { KIND, groundMaterial } from './street-surface.js';
 import { createSurface, isLowered, ribbonPieces, ROAD_Y } from './surface.js';
-import { paintBorder, aboveGround, drivePlan, paintCourses, paintDrives, paintWalks, walkFronts, without } from './ground-paving.js';
+import { paintBorder, aboveGround, drivePlan, kerbStrips, paintCourses, paintDrives, paintWalks, walkFronts, without } from './ground-paving.js';
+import { paintBrick } from './questrom-walks.js';
 import { createCutting } from './streets/cutting.js';
 import { trees_landscape_plan } from './trees-landscape.js';
 import { CELLS, KIND as LAND_KIND, LAND_BOXES, landPieces, sinkFlat } from './land.js';
@@ -92,7 +93,8 @@ export const PALETTE = {
   laneEdge: 0xb3b1ab, // the flush granite along a driveway
   driveWalk: 0xcbc6bb, // the sidewalk where a driveway goes over it: concrete, a shade greyer (src/ground-paving.js)
   wallCourse: 0xa9a49a, // the pavers along the walls
-  kerbBrick: 0x9a5746, // the avenue's brick strip (docs/streets/central.md 2)
+  kerbBrick: 0x95604f, // the avenue's brick strip (docs/streets/central.md 2)
+  walkBrick: 0x8f6357, plazaBrick: 0x9c6454, walkGranite: 0xb4aba2, walkBand: 0xbdb4a8, bedSoil: 0x64503f, // src/questrom-walks.js
   roadService: 0x939392, // driveways, alleys, parking aisles
   crossing: 0xf8f6ee, // zebra bars
   railBed: 0xb9b0a3,
@@ -650,6 +652,7 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   }
 
   paintCourses(b, col, Y, { fronts, surface, layout });
+  paintBrick(b, col, Y, { surface, areas, kerbStrip: kerbStrips(b, surface.segs, Y) }); // where the whole sidewalk is brick
 
   // 7. what the streets have besides their ribbons (rounded corners, cut islands, the way over the
   //    railway), first: the ribbons paint over it
