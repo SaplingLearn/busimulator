@@ -142,6 +142,8 @@ def shell(H):
         I.lift((21.12, v - 0.95, 22.95, v + 0.95), [(0, lift1, "right"), (1, lift2, "right")], f"W{i + 1}")
     for i, v in enumerate((20.5, 22.9)):
         I.lift((82.62, v - 0.95, 84.45, v + 0.95), [(0, elift1, "right"), (1, elift2, "right")], f"E{i + 1}")
+        o = next(o for o in reversed(I.ports) if o.kind == "lift" and elift1 in (o.a, o.b))          # the coloured film on its doors, without words
+        o.leaves = [(q[0].replace("stainless", ("qu_film_green", "qu_film_red")[i]), *q[1:]) for q in o.leaves]
 
     # ---- what stays closed
     wood = dict(h=2.15, leaf="qu_wood_door", frame="qu_frame", style="flush")
@@ -189,7 +191,7 @@ def stairs(H):
         H.barrier(h, (a1 - w - 0.03, b0 - 0.12), (a1 - 0.03, b0 - 0.12), UP, 0)
         for r in (l, h):
             for v in (b0 - 1.0, b1 + 0.8):
-                I.ceil_put(r, "qu_lamp", (a0 + a1) / 2, v), I.light(r, (a0 + a1) / 2, v, 2.6, 0.7)
+                I.ceil_put(r, "qu_lamp", (a0 + a1) / 2, v), I.light(r, (a0 + a1) / 2, v, 2.6, 1.2)
 
 
 def finishes(H):
@@ -282,7 +284,9 @@ def first(H):
     H.lamps(side, (2.2, 5.2, 8.2, 11.2), (18.8, 21.8, 24.8), 0.9), H.lamps(side, (8.2, 11.2, 14.4, 16.8), (15.3, 28.3), 0.75)
     for u, v, rot in ((7.6, 17.6, 0 + 180), (9.0, 17.6, 180), (7.6, 20.1, 0), (9.0, 20.1, 0)):
         I.put(side, "qu_armchair", u, v, rot, tint="#8c3a34")
-    I.put(side, "table_coffee", 8.3, 18.85, 0, tint="#7a3222"), I.put(side, "plant_floor", 1.0, 17.5, tint="#d8d2c0"), I.put(side, "plant_floor", 1.0, 26.0, tint="#d8d2c0"), I.put(side, "bin_recycling", 13.4, 17.0, 270)
+    for u, v, rot in ((7.6, 23.9, 180), (9.0, 23.9, 180), (7.6, 26.4, 0), (9.0, 26.4, 0)):
+        I.put(side, "qu_armchair", u, v, rot, tint="#8c3a34")
+    I.put(side, "table_coffee", 8.3, 25.15, 0, tint="#7a3222"), I.put(side, "table_coffee", 8.3, 18.85, 0, tint="#7a3222"), I.put(side, "plant_floor", 1.0, 17.5, tint="#d8d2c0"), I.put(side, "plant_floor", 1.0, 26.0, tint="#d8d2c0"), I.put(side, "bin_recycling", 13.4, 17.0, 270)
     word(side, "right", 21.8, 2.75, "< WEST LIFTS >", 0.16), I.wall_put(side, "picture_abstract", "right", 20.3, y=0.15), I.wall_put(side, "picture_abstract", "right", 23.3, y=0.15), I.wall_put(side, "qu_sheets", "back", 13.0)
     word(side, "front", 9.5, 2.45, "CAREER OFFICE", 0.11, 1.8), word(side, "back", 9.0, 2.45, "STUDENT OFFICE", 0.11, 1.8), word(lift1, "right", 22.0, 2.6, "WEST LIFTS", 0.15), I.wall_put(lift1, "poster", "right", 22.0, y=0.05, tint="#7a2c34")
     word(lift1, "right", 15.2, 2.0, "ATRIUM >", 0.14)

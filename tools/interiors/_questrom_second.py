@@ -241,7 +241,7 @@ def team_rooms(H):
     meeting(H, "230 D", (87.9, 35.7, 90), FOUR, "right", 35.65), meeting(H, "230 E", (87.9, 32.6, 90), FOUR, "right", 32.6)
     meeting(H, "214 A", (16.2, 29.75, 0), FOUR, "front", 16.0), meeting(H, "214 B", (16.5, 39.1, 0), FOUR, "left", 39.0), meeting(H, "214 C", (16.4, 7.75, 0), FOUR, "left", 7.8)
     r = R["team rooms 230"]
-    H.lamps(r, (84.6,), (32.2, 34.0, 36.0), 0.7), I.wall_put(r, "poster", "left", 33.0, tint="#7a2c34"), H.words(r, "back", 84.4, 2.35, "A - E", 0.12, 1.2, "qu_ink")
+    H.lamps(r, (84.6,), (32.2, 34.0, 36.0), 0.7), I.wall_put(r, "poster", "left", 33.0, tint="#7a2c34"), H.words(R["north gallery"], "back", 84.6, 2.63, "TEAM ROOMS A - E", 0.12, 2.4, "qu_ink")
     r = R["room 205"]
     for v, rot in ((20.4, 0), (22.9, 180)):
         I.put(r, "qu_sofa", 47.2, v - (0.9 if rot == 180 else 0) + (0.9 if rot == 180 else 0), 180 - rot, tint=CLOTH[0 if rot else 2])
@@ -373,7 +373,7 @@ def cafe(H):
                 I._letters(f, name, x - 0.40 + w / 2, h, 0.05, w + 0.01, 0.068, 0.003, mat="qu_menu_text"), I._letters(f, price, x + 0.40, h, 0.05, 0.2, 0.068, 0.003, mat="qu_menu_text")
     I.light(r, 93.0, 11.9, 2.6, 0.7), I.light(r, 96.0, 11.9, 2.6, 0.7)
     with I.on_wall(r, "right", 7.2) as f:
-        I._letters(f, "DOUBLE ENTRY", 0, 2.30, 0.0, 3.2, 0.26, 0.015, mat="qu_wood"), I._letters(f, "COFFEE & DELI", 0, 1.98, 0.0, 2.2, 0.14, 0.012, mat="qu_ink")
+        I._letters(f, "DOUBLE ENTRY", 0, 2.74, 0.0, 3.2, 0.26, 0.015, mat="qu_wood"), I._letters(f, "COFFEE & DELI", 0, 2.45, 0.0, 2.2, 0.14, 0.012, mat="qu_ink")
     for u in (87.3, 88.6):
         I.wall_put(r, "qu_cooler", "back", u)
     I.put(r, "cds_snacks", 96.9, 4.2, 270), I.put(r, "counter_plain", 89.6, 6.4, 90, tint="#8a4430"), I.put(r, "condiments", 89.6, 6.3, 90, y=1.0, loose=True), I.put(r, "bin_recycling", 89.1, 4.4, 90)

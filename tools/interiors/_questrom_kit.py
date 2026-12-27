@@ -20,6 +20,7 @@ MATERIALS = {
     "qu_black": M((34, 35, 38), gloss=0.2), "qu_steel": M((150, 150, 148), "metal", gloss=0.7), "qu_steel_dark": M((104, 104, 104), "metal", gloss=0.6), "qu_gold": M((184, 142, 66), "metal", gloss=0.5),
     "qu_table": M((240, 239, 233), gloss=0.4), "qu_leather": M((206, 146, 52), "fabric", gloss=0.1), "qu_ring": M((226, 150, 138)), "qu_glow": M((255, 246, 226), glow=1.0, glow_on="always"),
     "qu_day": M((226, 236, 244), glow=0.9, glow_on="day"), "qu_books": M((112, 84, 70), "books"), "qu_shelf": M((44, 42, 44), gloss=0.1),
+    "qu_film_red": M((150, 30, 44), gloss=0.4), "qu_film_green": M((24, 104, 66), gloss=0.4),
     "qu_ink": M((58, 48, 42)), "qu_ink_white": M((244, 242, 236)), "qu_red": M((178, 34, 38)), "qu_teal": M((62, 158, 148)), "qu_menu": M((30, 28, 28), gloss=0.3), "qu_menu_text": M((248, 236, 208), glow=0.9, glow_on="always"),
     # the rugs
     "qu_rug": M((30, 32, 44), "carpet"), "qu_rug_red": M((164, 36, 44), "carpet"), "qu_rug_blue": M((96, 132, 152), "carpet"), "qu_rug_cream": M((214, 204, 178), "carpet"),

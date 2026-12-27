@@ -54,6 +54,9 @@ class House(cds.House):
     def cell(self, name, k, ring, y=None, h=None, floor="qu_floor", wall="qu_panel", ceil="qu_tiles", lamps="always", skirting=None, **o):
         return super().cell(name, k, ring, y, h, floor, wall, ceil, lamps, skirting, **o)
 
+    def hole(self, a, b, e, f, lo, hi, y0, y1, mat="qu_cream", more=(False, False)):
+        return super().hole(a, b, e, f, lo, hi, y0, y1, mat, more)
+
     def join(self, a, b, y0, y1, only=None, mat="qu_panel"):
         return super().join(a, b, y0, y1, only, mat)
 
