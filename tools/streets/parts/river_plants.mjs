@@ -27,7 +27,9 @@ export function far(S, out) {
     const n = c.reed ? 18 : 11, H = c.reed ? 1.3 + 0.7 * c.h : 0.45 + 0.35 * c.h, R = c.reed ? 0.55 : 0.4;
     for (let i = 0; i < n; i++) {
       const a = i * 2.4, d = R * Math.sqrt((i + 0.5) / n), h = H * (0.7 + 0.4 * rand('reed', c.v, i)), x = Math.cos(a) * d, z = Math.sin(a) * d, l = 0.18 * h * (0.5 + rand('reed', c.v, i, 'l')), w = c.reed ? 0.016 + 0.01 * rand('reed', c.v, i, 'w') : 0.022, m = c.reed ? (i & 1 ? 'river_plants_reed' : 'river_plants_reed2') : 'river_plants_long', s = Math.sin(a) * w, k = Math.cos(a) * w, T = [x + Math.cos(a) * l, h, z + Math.sin(a) * l];
-      o.tri(m, [x - s, 0, z + k], [x + s, 0, z - k], T); o.tri(m, [x + s, 0, z - k], [x - s, 0, z + k], T);
+      if (c.reed && i % 6 === 0) { // a stalk as wide at the top as below, or from afar its head hangs in the air
+        const A = [x - s, 0, z + k], B = [x + s, 0, z - k], C = [T[0] + s * 0.7, T[1], T[2] - k * 0.7], D = [T[0] - s * 0.7, T[1], T[2] + k * 0.7]; o.quad(m, A, B, C, D); o.quad(m, B, A, D, C);
+      } else { o.tri(m, [x - s, 0, z + k], [x + s, 0, z - k], T); o.tri(m, [x + s, 0, z - k], [x - s, 0, z + k], T); }
       if (c.reed && i % 6 === 0) { const q = [T[0], h - 0.02, T[2]]; for (const f of [1, -1]) o.quad('river_plants_plume', [q[0] - 0.03 * f, q[1], q[2]], [q[0], q[1] - 0.05, q[2]], [q[0] + 0.03 * f, q[1], q[2]], [q[0] + 0.02, q[1] + 0.22, q[2]]); }
     }
   });
