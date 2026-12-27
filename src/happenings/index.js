@@ -298,7 +298,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
         if (e.closing && left === 0 && e.folk.every((f) => f.gone >= f.way.long)) takeDown(e);
       }
     } else talkTo = null;
-    card.update(dt, px, pz);
+    if (p) card.update(dt, p.x, p.z); // (the true place: people inside the buildings speak through it too)
     ms += (performance.now() - t0 - ms) * 0.05;
   }
 

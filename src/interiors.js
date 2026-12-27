@@ -6,6 +6,7 @@
 //   src/interiors-light.js      the light, worked out when a building is loaded
 //   src/interiors-material.js   how surfaces are drawn
 //   src/interiors-building.js   one building on the graphics card, and what of it is in view
+//   src/interiors-people.js     the people in the rooms (src/inside-places.js: where they can be, and who is there when)
 //   src/interiors.js            this: streaming, doors, the player's way in and out, the pictures
 //
 // HOW IT IS DRAWN. The inside is a scene of its own, drawn after the outdoors into the same target.
@@ -32,6 +33,7 @@
 import * as THREE from 'three';
 import { decodeBuilding, decodeKit } from './interiors-data.js';
 import { DIM, Inside } from './interiors-building.js';
+import { createInsiders } from './interiors-people.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 const FETCH = 40;                 // m from a front door: its building is loaded
@@ -48,7 +50,7 @@ const FRONT_AT = 1.5;             // m before the door's leaf: it opens for some
 const DOOR_AT = 1.2;              // the same for the doors inside
 // What the outdoors does without while the camera is in a room: seen through panes these shadows change nothing or a few dozen
 // pixels (measured in five rooms on the busiest streets, by day and at night), and each costs a draw call.
-const NO_SHADOW = new Set(['streets', 'transit-signs', 'transit-trains', 'signal-metal', 'signal-heads', 'signal-ped-heads', 'bicycles', 'crowd-distant', 'river-structures']);
+const NO_SHADOW = new Set(['streets', 'transit-signs', 'transit-trains', 'signal-metal', 'signal-heads', 'signal-ped-heads', 'bicycles', 'crowd-distant', 'river-structures', 'people-furniture', 'props-art', 'happenings', 'transit-static']);
 const NOT_DRAWN = new Set(['drift']);
 const HOLD = 0.9;                 // s a door stays open behind you
 const LIFT_TIME = 1.5;            // s between the doors closing and opening
@@ -65,8 +67,8 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 const D = Math.PI / 180;
 const BASE = 'interiors/';
 
-/** target: () => the render target the frame is drawn into. */
-export function createInteriors(ctx, target) {
+/** target: () => the render target the frame is drawn into; say: () => what shows a card with words (src/happenings/). */
+export function createInteriors(ctx, target, say = () => null) {
   const { renderer, scene, camera, params, player, collision, clock } = ctx;
   const off = params.get('interiors') === '0';
   let index = null, kit = null, kitWanted = null;
@@ -138,6 +140,7 @@ export function createInteriors(ctx, target) {
     renderer.render(beyond, eye);
     byEye = true;
   }
+  const insiders = off || params.get('insiders') === '0' ? null : createInsiders({ inner, uniforms, player, clock, say });
   const planes = [0, 1, 2, 3].map(() => new THREE.Plane());
   const NONE = [];
 
@@ -167,7 +170,7 @@ export function createInteriors(ctx, target) {
     houses.set(ref, h);
     file(ref).then((b) => {
       if (houses.get(ref) !== h) return;
-      h.inside = new Inside(b, kit, uniforms);
+      h.inside = new Inside(b, kit, uniforms, !insiders);
       h.steps = h.inside.build();
     }).catch((e) => { console.warn(`interiors: ${ref}: ${e.message}`); files.delete(ref); });
     return h;
@@ -211,6 +214,7 @@ export function createInteriors(ctx, target) {
     I.casters.visible = false;
     scene.add(I.casters);
     I.casters.updateMatrixWorld(true);
+    insiders?.settle(I);
     pair(I);
     warm(I);
   }
@@ -732,6 +736,7 @@ export function createInteriors(ctx, target) {
         for (const d of fixed.I.data.doors) if (d.state === 'open') d.want = 1;
       }
       aim();
+      insiders?.update(dt, shown, beside, mode, eye);
     },
     before, render, visit,
     get ready() { return ready; },
@@ -743,11 +748,11 @@ export function createInteriors(ctx, target) {
     get room() { return here && room >= 0 ? here.data.rooms[room] : null; },
     get mode() { return mode; },
     get feet() { return feet; },
-    houses, doors, numbers, uniforms, act,
+    houses, doors, numbers, uniforms, act, insiders,
     stats() {
       const I = shown;
       const list = [...houses.values()].map((h) => h.ref + (h.inside?.ready ? '' : ' (loading)')).join(', ');
-      return `inside: ${mode}${here && room >= 0 ? ` ${here.data.rooms[room].name}` : ''}${I ? `, ${I.numbers.rooms} rooms, ${numbers.calls} calls ${numbers.tris.toLocaleString()} tris, ${numbers.ms.toFixed(2)} ms` : ''}${list ? `  loaded ${list}` : ''}`;
+      return `inside: ${mode}${here && room >= 0 ? ` ${here.data.rooms[room].name}` : ''}${I ? `, ${I.numbers.rooms} rooms, ${numbers.calls} calls ${numbers.tris.toLocaleString()} tris, ${numbers.ms.toFixed(2)} ms` : ''}${insiders && mode !== 'none' ? `  ${insiders.stats()}` : ''}${list ? `  loaded ${list}` : ''}`;
     },
   };
 }
