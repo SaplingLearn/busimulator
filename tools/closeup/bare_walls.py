@@ -18,6 +18,7 @@ sills and pipes are on the detail tier, all the rest on the close one.
 import math
 import re
 
+from . import fronts_kit
 from . import grammar
 from . import kit as K
 from . import seams
@@ -409,6 +410,9 @@ class _Dress:
         self.near = R[0] < x < R[1] and R[2] < y < R[3]
         self.seen = R[0] - 120 < x < R[1] + 120 and R[2] - 120 < y < R[3] + 120
         self.doors = []
+        # what hangs on it comes from its own module, by a photograph or as an estimate (fronts_kit.bare_wall): not a second time from here
+        self.furnished = any(n[0] * w.n[0] + n[1] * w.n[1] > .98 and abs((x - p[0]) * n[0] + (y - p[1]) * n[1]) < .7
+                             and abs((x - p[0]) * n[1] - (y - p[1]) * n[0]) < (L + w.L) / 2 - .5 * min(L, w.L) for p, n, L in fronts_kit.DRESSED)
 
     def all(self):
         self.rects = self.bare.rects()
@@ -422,7 +426,7 @@ class _Dress:
         self.trim(windows)
         self.piers = [] if windows else self.stand_piers()
         self.plan_foot()
-        if self.near and self.ground:
+        if self.near and self.ground and not self.furnished:
             self.pipes()
             self.along_the_ground()
         self.foot()

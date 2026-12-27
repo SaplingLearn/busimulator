@@ -19,13 +19,13 @@ GLASS = "glass_dark"
 
 TAN, TAN_UP, STUCCO = "brick_b19a7a", "brick_a98f6e", "stucco_b7a88c"                     # 949
 BEIGE, RUST = "brick_cdbb95", "brick_8a4a34"                                               # 972
-SLATE, PALE = "fw_slate_metal", "fw_pale_post_trim"                                        # 950, 966
+SLATE, PALE = "fw_dark_metal", "fw_pale_post_trim"                                        # 950, 966
 CASE, RIB, EDGE = "brick_6f5048", "ribbed_dcdedb", "fw_case_edge_metal"                    # 285 Babcock
 GRID, SLABS = "trim_concrete_cfc8b8", "trim_concrete_c9c1af"                               # the podium of 277 Babcock
 PLAIN = {
     TAN: (177, 154, 122), TAN_UP: (169, 143, 110), STUCCO: (183, 168, 140), "rockface_857d6e": (133, 125, 110),
     BEIGE: (205, 187, 149), RUST: (138, 74, 52),
-    SLATE: (47, 55, 64), PALE: (206, 203, 190), "fw_slate_foot_trim": (74, 82, 86),
+    SLATE: (47, 55, 64), PALE: (206, 203, 190), "fw_foot_trim": (74, 82, 86),
     CASE: (111, 80, 72), RIB: (220, 222, 219), EDGE: (214, 206, 176),
     GRID: (207, 200, 184), SLABS: (201, 193, 175), "fw_joint_trim": (158, 151, 136), "fw_pattern_trim": (198, 178, 144),
     "fw_roller_white": (226, 226, 220), "fw_roller_line": (170, 171, 167), "fw_wood_post": (126, 82, 56),
@@ -99,7 +99,7 @@ def g950(s):
     """One storey: a dark metal band over a row of glazed service doors between pale posts, plain pale wall at the west end;
     the east wing is the shop, glass on two sides under a taller band."""
     top, raw = 5.4, s.raw
-    ws = mass(s, raw, top, [None, None, None, ("fw_pale_post_trim", -.2), (SLATE, -.2), ("fw_pale_post_trim", -.2)], cap=SLATE)
+    ws = mass(s, raw, top, [None, None, None, (PALE, -.2), (PALE, -.2), (PALE, -.2)], cap=SLATE)
     shop, ret, bays = ws[0], ws[1], ws[2]
     f = Front(s, bays, PALE, -.2, 3.7)
     n, a, p = 7, .55, 4.12
@@ -131,7 +131,7 @@ def g950(s):
 def g966(s):
     """The same firm's second garage: the dark band in two tones, broad glazed doors between pale posts with dark feet."""
     top = 5.3
-    ws = mass(s, s.raw, top, [None, ("fw_pale_post_trim", -.2), (SLATE, -.2), ("fw_pale_post_trim", -.2)], cap=SLATE)
+    ws = mass(s, s.raw, top, [None, (PALE, -.2), (PALE, -.2), (PALE, -.2)], cap=SLATE)
     w = ws[0]
     f = Front(s, w, PALE, -.2, 3.6)
     n = 5                                                                     # ESTIMATE: trees hide all but the two at the west
@@ -139,14 +139,14 @@ def g966(s):
     for k in range(n):
         u = 6.3 + p * k
         up_and_over(s, f, u, u + p - .55, 3.3, rows=5, glazed=(1, 2, 3, 4), cols=4)
-        w.box(s.d, "fw_slate_foot_trim", u + p - .5, u + p - .05, 0, 1.0, 0, .03, "ft")
+        w.box(s.d, "fw_foot_trim", u + p - .5, u + p - .05, 0, 1.0, 0, .03, "ft")
     b = f.recess(.6, 5.8, .012, 3.3, .3, None, GLASS, floor=GRID)                            # the counter: ESTIMATE
     q = F.entrance(s.m, s.ctx, b, 4.4, "2", "doors", 0, .92, 2.25, transom=.6, mat="kit_black", lamps=0, pane=False)
-    F.lobby_front(s.m, s.ctx, b, [(.6, 5.8, 4)], 0, 3.3, (2.3,), (q,), "kit_black", kerb=("fw_slate_foot_trim", .4, .1))
+    F.lobby_front(s.m, s.ctx, b, [(.6, 5.8, 4)], 0, 3.3, (2.3,), (q,), "kit_black", kerb=("fw_foot_trim", .4, .1))
     K.glow(s.ctx, b, K.Rect(.7, 5.7, .4, 3.2), .02, "lit_soft", *SHOP_HOURS)
     f.done()
     w.box(s.m, SLATE, -.3, w.L + .3, 4.25, top + .02, 0, .34, "flrtb")
-    w.box(s.m, "fw_slate_foot_trim", -.3, w.L + .3, 3.6, 4.25, 0, .3, "flrb")
+    w.box(s.m, "fw_foot_trim", -.3, w.L + .3, 3.6, 4.25, 0, .3, "flrb")
     for u in (3.2, 12.8, 22.0):
         K.wall_pack(s.c, w.out(.34), u, 4.9, "kit_white")
         K.glow(s.ctx, w.out(.34), K.Rect(u - .13, u + .13, 4.84, 4.98), .16, "lit_neutral", *NIGHT)
@@ -249,7 +249,6 @@ def g949(s):
         q = [(u, 3.2, 0), (u, 3.2, .75), (u, 3.35, .75), (u, 4.62, .05), (u, 4.62, 0)]
         ave.face(s.m, "fw_black_metal", q if fl > 0 else q[::-1])
     ave.face(s.d, "kit_grey", [(4.9, 3.2, 0), (ave.L - 3.1, 3.2, 0), (ave.L - 3.1, 3.2, .75), (4.9, 3.2, .75)])
-    ave.rect(s.m, "fw_red_field", 6.3, 9.6, .9, 2.8, .012)                       # a painted panel, its lettering left out
     F.bare_wall(s.m, s.ctx, ave, [("bell", 5.3, {}), ("tap", 10.4)], gaps=[K.Rect(6.3, 9.6, .9, 2.8)], base=0)
     f = Front(s, ave, STUCCO, -.2, lo + .55, ave.L - 3.1, ave.L)
     f.win(ave.L - 2.6, ave.L - .6, .75, 2.75, (.5,), (.3,), "kit_black", .14, lit="shop")
@@ -497,7 +496,8 @@ def sconce(mesh, ctx, w, u, y0=2.35, y1=4.0):
     """A tall box of dark metal with a rust-coloured head, light washing down from it."""
     w.box(mesh.detail, "fw_sconce_metal", u - .13, u + .13, y0, y1 - .3, 0, .22, "flrb")
     w.box(mesh.detail, "fw_rust_lamp_metal", u - .15, u + .15, y1 - .3, y1, 0, .26, "flrtb")
-    K.glow(ctx, w, K.Rect(u - .1, u + .1, y0 + .1, y1 - .5), .235, "lit_soft", 16.2, 30.4)
+    for y in (y0 + .1, y0 + .6):                                               # in pieces under 0.57 m: longer ones the game takes for windows
+        K.glow(ctx, w, K.Rect(u - .1, u + .1, y, y + .5), .235, "lit_soft", 16.2, 30.4)
 
 
 def fitrec(mesh, b, ctx):
@@ -524,7 +524,8 @@ def slim_lamp(mesh, ctx, w, u):
     w.box(mesh.detail, "kit_white", u - .12, u + .12, 2.3, 3.5, 0, .16, "flrtb")
     for k in range(5):
         w.rect(mesh.close, "kit_steel", u - .1, u + .1, 2.4 + .2 * k, 2.46 + .2 * k, .166)
-    K.glow(ctx, w, K.Rect(u - .1, u + .1, 2.4, 3.4), .17, "lit_soft", 16.2, 30.4)
+    for y in (2.4, 2.9):
+        K.glow(ctx, w, K.Rect(u - .1, u + .1, y, y + .5), .17, "lit_soft", 16.2, 30.4)
 
 
 def garage(mesh, b, ctx, vols, top):

@@ -27,6 +27,7 @@ from .generic_walls import Room
 
 G = None
 
+DRESSED = []                        # the walls bare_wall() has dressed, each (middle, out of it, length): bare_walls.py leaves them alone
 LEAF_JAMB = .055                    # the metal between two leaves in door_bank()
 
 
@@ -255,6 +256,7 @@ def bare_wall(mesh, ctx, w, items, gaps=(), base=0.0, base_mat="trim_concrete", 
     coping: the height of a metal coping's foot, the wall's top.
     Triangles close / detail: door with its lamp 138 / 14, roller 146 / 18 (and 36 of posts on the main mesh), lamp 22 / 6, louvre
     38 / 2, slit 20 / 8, pipe 88 / 2, two meters 132, gas 130, fire 116, bell 90, tap 70, camera 76, cabinet 24, hood 0 / 10."""
+    DRESSED.append((w.at(w.L / 2), w.n, w.L))
     taken = [(g.u0, g.u1, g.y0, g.y1, "gap") for g in gaps]
     for it in items:
         kind, u, k = it[0], it[1], it[2] if len(it) > 2 else {}

@@ -11,23 +11,29 @@ import { ATLAS_BANDS } from './images.js';
 
 const LEAST = 0.2, STEP = Math.log2(1.052);  // m; a step of size is 5 %: rooms are at most 2.5 % too wide or narrow
 const sizeCode = (m) => Math.max(1, Math.min(127, Math.round(Math.log2(Math.max(m, LEAST) / LEAST) / STEP) + 1));
-export const SHEET = Object.freeze({ plain: 0, shop: 2, lobby: 3, office: 5, home: 6, blind: 7 }); // the numbers of src/building-glass.js
+export const SHEET = Object.freeze({ plain: 0, shop: 2, lobby: 3, bays: 4, office: 5, home: 6, blind: 7 }); // the numbers of src/building-glass.js
 
 /** Fronts of shops whose glass is a plain material: by the map's id, since no table says so. The rest are halls and offices. */
 const SHOPS = new Set(['way/109337434', 'way/1119478975', 'way/1119478976', 'way/408045323', 'way/29588471', 'way/29580235', 'way/212272917', 'way/29613388']);
 export const isShopfront = (osm) => SHOPS.has(osm);
 /** Colleges with single sashes in a brick or stone front down to the ground: rooms behind those, no hall. */
 const SASHES = new Set(['way/822626746', 'way/277435862']);
+/** Garages for cars: the strips of glass in their roller doors, wide and low, show the service bays. */
+const BAYS = new Set(['way/29827118', 'way/29941560', 'way/29904687']);
+/** Ways in that are no hall to sit and read in: the desks of an office (the Case building's). */
+const DESKS = new Set(['way/29904697']);
 /** That as bits of sheetRoom()'s use. */
-export const frontUse = (osm) => (isShopfront(osm) ? 2 : SASHES.has(osm) ? 4 : 0);
+export const frontUse = (osm) => (isShopfront(osm) ? 2 : SASHES.has(osm) ? 4 : BAYS.has(osm) ? 8 : DESKS.has(osm) ? 16 : 0);
 
-/** What lies behind a pane. foot, top: heights; use: 1 homes (else an institution), 2 shops below, 4 single windows below. */
+/** What lies behind a pane. foot, top: heights; use: 1 homes (else an institution), 2 shops below, 4 single windows below, 8 roller doors, 16 desks below. */
 export function sheetRoom(name, w, h, foot, top, use) {
   if (/blind/.test(name)) return SHEET.blind;
+  if (use & 8 && h < 0.72 && w > 2.4) return SHEET.bays;
   if (/spandrel|_paint$|^wall_glass$/.test(name) || h < 0.42 || w < 0.16) return SHEET.plain;
   const street = foot < 1.6 && (h > 1.5 || w > 2.4) || foot < 4.2 && top < 5.6;
   if (/^(warren_glass)$/.test(name)) return SHEET.home;
   if (/^(af_|morse_booth_|lmb_)/.test(name)) return SHEET.lobby;
+  if (street && use & 16) return SHEET.office;
   if (street && use & 4 && w < 2.4 && h < 3) return SHEET.office;
   if (street) return use & 2 ? SHEET.shop : use & 1 && w < 2.4 ? SHEET.home : SHEET.lobby;
   return use & 1 ? SHEET.home : SHEET.office;
@@ -157,7 +163,8 @@ GlassPane glassSheet(inout GlassAt a, vec2 size, vec2 q, vec2 wall, int room, fl
     a.p = vec2(left + q.x, wall.y - low);
     a.key = way + own + 41.0;
   }
-  w.kind = vec4(float(room), 0.03, 1.0, far);
+  if (room == ${SHEET.bays}) { low = 0.0; high = 4.3; a.storey = 4.6; a.bay = 24.0; a.p.y = wall.y; a.key = way; left = wall.x - (q.x - number * lite.x); } // rows of one door: one hall behind them all
+  w.kind = vec4(room == ${SHEET.bays} ? 7.0 : float(room), 0.03, 1.0, far); // 7: PARK of src/building-glass.js
   w.rect = vec4(left, foot - low, left + lite.x, foot - low + lite.y);
   w.at = clamp(a.p, w.rect.xy, w.rect.zw);
   w.number = number + own * 3.0; w.side = 0.0; w.deep = 0.0; w.face = vec2(0.0);
