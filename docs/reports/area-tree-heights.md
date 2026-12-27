@@ -29,3 +29,48 @@ No tree or shrub of the walkable map stands on a roof, a parking deck, the viadu
 close tier's things against the drawn triangles over and under them, not against the rule that placed them. Limits: 0.2 m of tolerance;
 in the close tier only sunk things and those over 1.6 m off are found, and nothing within 1.5 m of a cell's edge is looked at.
 One known entry: the bollards before the School of Theology are drawn twice (model and furniture), at the same height.
+
+## Certain and estimated
+- Certain (drawn triangles, lidar places): the level of the ten trees; everything the check measures.
+- Estimate: how far a trunk steps aside for a rail (0.45 m) or a crown over a parapet (0.35 m); the bank's soil as one height, 0.3 m (0.19 to 0.36).
+- NOT RESOLVED: whether the three signs at the footbridges hang on the bridge; whether the canopy at Warren Towers is too deep or the
+  city's tree places are out (moved by 0.2 to 0.7 m, one by 2.5 m).
+
+## Tests (after the bakes below, in parts that ran side by side)
+Every part of `npm test` was run. Exit 0: world, cover, sports, loading, steady, facing, surface, land, **tree_heights**, rooms, river, levels,
+water, collision, edge, occlusion, transit, roadnet, people, life, meet, street_records, robot --check, clear_lanes --check.
+Exit 1, four, and none of them comes from this branch's code:
+
+| Test | What | On untouched `campus-round-six` |
+|---|---|---|
+| `test_doors` | doors without a free spot before them | the same doors fail once the buildings are baked from its own sources |
+| `test_interiors` | way/1189678818 (2 checks), way/1189253161 (1) | the same three, likewise |
+| `test_flow` | turns 2392, 2741, 3433, 3434 not off the sidewalks | the same four, once `roadnet` is baked again there |
+| `test_traffic 5` | BU Bridge, one car stuck on lane 666 | passes with the default seed 7, fails on the same lane with seeds 9 and 10 (of 7 to 12). The test reads only ground and road network; mine differs by centimetres in 14 lanes because it was baked after the new records |
+
+`npm run interiors` exits 1 and writes nothing: way/29591283 (lift out of reach, no entry), way/1189678818 (a wash room outside the building).
+This branch changes nothing it reads, but it was not run on the untouched branch. So the insides tested are the committed ones.
+
+Robot, `--near` x,z,60: -690,-275, 300,50 and 80,-150: exit 0 each, "nothing of the worst kind".
+
+## Budgets (high, 18:00, software drawing, one frozen picture each; buildings baked alike)
+| View | Before: calls, triangles | After |
+|---|---|---|
+| Kenmore, looking west | 67, 281,308 | 67, 270,527 |
+| Warren Towers, looking east | 68, 419,776 | 68, 404,700 |
+| Marsh Plaza | 71, 435,945 | 71, 431,610 |
+| BU Bridge junction | 64, 433,298 | 63, 410,922 |
+No new draw call and no work per frame. (Up to 71 calls is over the 62 aimed at, before as after.)
+
+## Bakes the merge needs
+In this order: `buildings`, `ground:patch`, `collision`, `roadnet`, `records`, `cover`, `beyond`, `streets`; `interiors` once it runs again.
+`collision` must come before `roadnet`: the other way round the lanes are cleared against old walls. Until `buildings`, `records` and
+`beyond` are baked `test_tree_heights` fails. No generated file is committed.
+
+## Not done
+- Four parking signs of Lansdowne Street and one lamp near (973,128) found no free place within 4.5 m and are left out.
+- Crowns still reach into awnings and walls, as before; only trunks were looked at there.
+- Shrubs and litter of the close tier are checked only roughly (see "The check").
+- A self-sown tree at (-668,-245) stands on Buick Street's brick sidewalk, at the right height; it may be one of the listed ones twice.
+- Looked at in the browser: the north court by day, at night and from the air, Warren Towers, the hotel at Kenmore, the parkway's
+  wall, the chapel footbridge, the arena's beds, the traffic circle. Not compared with new photographs.
