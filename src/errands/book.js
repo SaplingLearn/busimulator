@@ -1,8 +1,8 @@
-// A library book that is due, from a bench before the three towers to the return box at the big library's front door.
+// A library book that is due, from a bench across the avenue from the three towers to the return box at the big library's front door.
 import { letter } from '../happenings/sheet.js';
 import { before } from './things.js';
 
-const SEAT = { x: 267.32, z: 47.46, h: 2.98 }, BOX = { x: -36, z: -84.45, h: Math.PI - 0.154 };
+const SEAT = { x: 268.695, z: 8.997, h: -0.167 }, BOX = { x: -36, z: -84.45, h: Math.PI - 0.154 };
 
 export default {
   id: 'book', title: 'Returned, slightly late', blurb: 'Hal has a book that is due and legs that are not willing.', hours: [8, 23],

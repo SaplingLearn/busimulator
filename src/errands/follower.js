@@ -25,6 +25,7 @@ const JUMP = 8;                    // m in one picture: he did not walk there
 const PUT = 40;                    // m in one picture without a door or wings: it comes along
 const HURRY = 11;                  // m/s, far behind and out of sight
 const LOOK = 2.4;                  // s: cars that will be here so soon count
+const DODGE = 3.4; // m/s out of the way of a car
 const TURNS = [0.6, -0.6, 1.2, -1.2, 1.9, -1.9];
 const hyp = (x, z) => Math.sqrt(x * x + z * z);
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
@@ -194,6 +195,12 @@ export function createFollower(w, F) {
           if (want === 0) stuckFor += dt;
         }
         gx = ux * want; gz = uz * want;
+      }
+    }
+    if (gx === 0 && gz === 0 && onRoad && danger(0, 0) === 2) { // it stands in a lane (the player does too) and something comes: out of its way
+      for (let q = 0; q < 8; q++) {
+        const a = f.h + ((q + 1) >> 1) * (q & 1 ? -1 : 1) * (Math.PI / 4), vx = -Math.sin(a), vz = -Math.cos(a);
+        if (danger(vx * DODGE, vz * DODGE) === 0 && room(f.x + vx * 0.45, f.z + vz * 0.45, f.y)) { gx = vx * DODGE; gz = vz * DODGE; want = DODGE; f.waiting = false; break; }
       }
     }
     const k = 1 - Math.exp(-F.accel * dt * (want === 0 ? 1.6 : 1)); f.vx += (gx - f.vx) * k; f.vz += (gz - f.vz) * k;
