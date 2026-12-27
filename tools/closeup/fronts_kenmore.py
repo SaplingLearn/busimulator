@@ -20,7 +20,7 @@ B655, S552, RALEIGH, BUCK = ("way/" + n for n in "485214628 485214631 485214630 
 OUT = 0.3                                            # the walls stand this far outside the map's outline, as everywhere
 
 _COLOURS = """trim_stone_d6ccb6 brick_a9583f panel_dcdcd6 trim_concrete_a9a69c rockface_948d7e trim_concrete_c6c2b6 ribbed_a9a294 trim_concrete_d4d1c8
-    stucco_dcc9b4 painted_3b3a37 painted_26282a ashlar_large_d3cec2 metal_7d9791 panel_dddbd3 brick_8c4a3a clapboard_6b7074 seam_62676b brick_b87a52
+    stucco_dcc9b4 painted_3b3a37 painted_26282a ashlar_large_d3cec2 metal_8a9a96 panel_dddbd3 brick_8c4a3a clapboard_6b7074 seam_62676b brick_aa7452
     painted_33373a metal_6f9a83 painted_dfe3e2 stucco_ceb99f""".split()
 PLAIN = {n: tuple(int(n[-6:][k:k + 2], 16) for k in (0, 2, 4)) for n in _COLOURS}
 PLAIN["glass_frosted"] = (176, 194, 192)
