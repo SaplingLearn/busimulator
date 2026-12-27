@@ -64,6 +64,7 @@ export const DRAW = {
 };
 
 const MAXV = 640, PARK_CAP = 6000;
+const DECK2 = 120 ** 2, GARAGE2 = 62 ** 2; // m squared: how far the cars on the hotel's deck and in its garage are drawn (walls hide them from further off)
 
 export async function createTraffic(ctx) {
   const net = ctx.roadnet, signals = ctx.signals;
@@ -372,7 +373,7 @@ export async function createTraffic(ctx) {
     }
     for (let k = 0; k < park.n; k++) {
       const dx = park.x[k] - cam.x, dz = park.z[k] - cam.z, d2 = dx * dx + dz * dz;
-      visP[k] = d2 <= PK2 && visible(park.x[k], park.z[k], 3) ? 1 : 0;
+      visP[k] = d2 <= (k < hotelFrom ? PK2 : HOJO_CARS[k - hotelFrom]?.[3] ? DECK2 : GARAGE2) && visible(park.x[k], park.z[k], 3) ? 1 : 0;
       if (visP[k]) rank(d2); else lvP[k * 2] = -1;
     }
     cd = Math.min(cd, Math.sqrt(nearest[DRAW.closeMost]));
