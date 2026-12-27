@@ -52,6 +52,7 @@ In the code: `STATE = {"A": "new", "B": "works", "C": "old"}` and `FRONT = "work
 - Cummington Mall is a fenced yard: green and dark red skips, a pale office box, green cloth fence, the foot of a four-post hoist for C
   (PHOTO [1]), a roof of planks over the way along 111 (plan [1]). Exact places ESTIMATE.
 - **Not as in truth:** the street is shut to through traffic; the model keeps its one lane open, so the yard is a strip by the kerb.
+- The scaffold on Cummington Mall West is 0.62 m deep (1.1 m elsewhere): the city's kerb leaves only 1.7 to 2.1 m of pavement there. ESTIMATE.
 - The people's footways are led inside the walkway and round the scaffold (`src/warren-works.js`). One small tree recorded 0.7 m inside
   the posts stands 1.7 m farther out, in the row of its neighbours (`tools/fetch_street_records.mjs`): INFERRED.
 
@@ -64,9 +65,14 @@ the other covered ways (STATED that it is lit; number and colour ESTIMATE).
 
 | When | What to do |
 |---|---|
-| August 2027 | `STATE["B"] = "new"`: the hoist goes with it; take the two zones of the middle tower out of `src/citylights.js` (they keep it dark) |
-| December 2027 | `STATE["C"] = "works"`; give its hoist a place in `STACK` (only B has one), a dark zone in `src/citylights.js`, and the net before it the depth of the wrap (`podium_works()`) |
-| August 2028 | `STATE["C"] = "new"`, `FRONT = "new"`, `WALKWAY = false` in `src/warren-works.js` |
+| August 2027 | `STATE["B"] = "new"`: wrap and hoist go with it. In `src/citylights.js` (`relation/20512578`) take out the two zones `x0: 278, x1: 315, y0: 12.7` ("lamps on the hoist's landings ..., then its wrap"): they keep the middle tower dark, and would dim its finished windows too |
+| December 2027 | `STATE["C"] = "works"`; give its hoist a place in `STACK` (only B has one), two dark zones in `src/citylights.js` like those of B, with the west tower's box (about `x0: 235, x1: 272`; the entrance's zone ends at y 3 and is not touched), and the net before it the depth of the wrap (`podium_works()`) |
+| August 2028 | `STATE["C"] = "new"`, `FRONT = "new"`, `WALKWAY = false` in `src/warren-works.js`; take C's dark zones out of `src/citylights.js`, and the zone of the caged lamps (`y0: 2.55, y1: 3.35`) |
+
+After any of these: `npm run buildings`, `ground:patch`, `interiors`, `collision`, `roadnet`, `records`, `cover`, `streets`, then `npm test`.
+
+Two traps for whoever adds to the works. A material with "canvas" in its name is awning cloth to `src/building-surface.js` and glows at night:
+end sheets in `_fabric`. A post slimmer than `POST` (9.6 cm) is left out of the collision bake and stops nobody.
 
 ## Sources (all read December 2026)
 

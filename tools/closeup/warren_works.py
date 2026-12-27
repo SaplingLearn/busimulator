@@ -159,6 +159,8 @@ def wrapped(mesh, ctx, T, R, ends, n_ax, y0, y_roof):
             for y in seams[1:-1]:
                 w.box(mesh, "warren_wrap_seam_fabric", u0 - (.02 if d else 0), u1 + (.02 if d else 0), y - .07, y + .07, d, d + .05, "ft" if not d else "flr")
             for k in range(rows):                               # creases of the sheets, and here and there a patch
+                if d and k % 2 == 0:                            # (none across the lights below)
+                    continue
                 for _ in range(max(1, int((u1 - u0) / 6))):
                     lo, hi = seams[k] + .1, seams[k + 1] - .1
                     x, wide, lean = u0 + .2 + rng.random() * max(.1, u1 - u0 - 2.2), .5 + rng.random() * .8, rng.random() * .7
