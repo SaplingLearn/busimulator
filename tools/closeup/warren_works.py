@@ -572,7 +572,8 @@ def yard(mesh, ctx):
     for x in (63.2, 66.0):
         w.rect(det, "kit_dark", at(x), at(x + 1.0), 1.0, 2.0, 2.67)
         w.rect(det, "kit_dark", at(x), at(x + 1.0), 1.0, 2.0, 2.67)
-    for x0, x1, h, mat in ((70.4, 76.4, 1.7, "warren_skip_paint"), (78.0, 83.4, 1.35, "warren_skip_red_paint")):
+    # (the second ends well before the street tree at 83 m: between the two a rider would be wedged)
+    for x0, x1, h, mat in ((70.4, 76.4, 1.7, "warren_skip_paint"), (77.3, 81.6, 1.35, "warren_skip_red_paint")):
         crate(x0, x1, .35, 2.55, h, mat)
         w.box(mesh, "warren_plank_wood", at(x0) + .06, at(x1) - .06, h - .45, h - .4, .41, 2.49, "t")
         for o, s in ((.41, "f"), (2.49, "k")):
