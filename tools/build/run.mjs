@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The whole bake and all tests, as fast as the machine allows:
 //
-//   npm run world                 every bake whose inputs changed, those that do not need each other at the same time
+//   npm run bake                  every bake whose inputs changed, those that do not need each other at the same time
 //   npm run test:fast             every part of `npm test` whose inputs changed since it passed, several at once
 //   ... -- --all                  also what has not changed      -- --dry    only says what would run
 //   ... -- --jobs 4               so many at once               -- roadnet  only these (and, for bakes, what they change)
@@ -40,7 +40,7 @@ const BAKES = {
 const args = process.argv.slice(2), what = args.shift(), flag = (n) => args.includes(n);
 const jobs = flag('--jobs') ? +args.splice(args.indexOf('--jobs'), 2)[1] : what === 'test' ? Math.min(6, os.cpus().length >> 1) : 4;
 const only = args.filter((a) => !a.startsWith('--'));
-const steps = what === 'world'
+const steps = what === 'bake'
   ? Object.entries(BAKES).map(([name, s]) => ({ name, cmd: scripts[name], ...s }))
   : scripts.test.split('&&').map((c) => ({ name: c.trim().replace(/^node tools\//, ''), cmd: c.trim(), after: [] }));
 
@@ -96,7 +96,7 @@ function run(s) {
   }));
 }
 
-if (what !== 'world' && what !== 'test') { console.error('run.mjs world | test'); process.exit(2); }
+if (what !== 'bake' && what !== 'test') { console.error('run.mjs bake | test'); process.exit(2); }
 const wrong = only.filter((n) => !steps.some((s) => s.name === n || what === 'test' && s.name.includes(n)));
 if (wrong.length) { console.error(`no such step: ${wrong.join(', ')}. There are: ${[...byName.keys()].join(', ')}`); process.exit(2); }
 const chosen = only.length ? steps.filter((s) => only.includes(s.name) || what === 'test' && only.some((n) => s.name.includes(n))) : steps;

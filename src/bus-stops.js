@@ -81,9 +81,9 @@ export function busStopPlaces({ net, ground, surface, collision = null }) {
         const x = cx + tx * u * (B.L / 2 + 0.15) + o.nx * v * (B.D / 2 + 0.1), z = cz + tz * u * (B.L / 2 + 0.15) + o.nz * v * (B.D / 2 + 0.1);
         if (Math.abs(surface.surfaceY(x, z)) > 0.004 || (collision && !collision.isFree(x, z, 0.25))) { ok = false; break; }
         for (const b of bikes) if (segD(x, z, b[0], b[1], b[2], b[3]) < 1.0) { ok = false; break; }
-        for (const t of obstacles) if (Math.hypot(x - t[0], z - t[1]) < t[2]) { ok = false; break; }
         for (const w of walks) walk = Math.min(walk, segD(x, z, w[0], w[1], w[2], w[3]));
       }
+      for (const t of obstacles) if (Math.abs((t[0] - cx) * tx + (t[1] - cz) * tz) < B.L / 2 + t[2] && Math.abs((t[0] - cx) * o.nx + (t[1] - cz) * o.nz) < B.D / 2 + t[2]) { ok = false; break; } // (no lamp up through its roof)
       if (!ok || walk < 0.45) continue;
       const cost = Math.abs(a - 2) * 0.12 + Math.abs(z0 - (o.far ? 1.1 : 1.5)) * 0.5 + Math.max(0, 0.9 - walk) * 3;
       if (!best || cost < best.cost) best = { cost, x: cx, z: cz, h: o.h, L: B.L, D: B.D };
