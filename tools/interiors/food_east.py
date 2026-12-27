@@ -9,6 +9,7 @@ Each has a trade's own counter, floor, seats and light, so that no two look alik
                      what the other arches hold is not known: those stay closed, as does the hotel
     way/825276179    pizza and coffee to eat at the window, a chequered floor
     way/825276169    a Yemeni kitchen: low seats along the wall, bread from a clay oven
+    way/29952155     hot pot under the tower at 580: a pot in the middle of every table, a bar of sauces
     way/29716750     636 Beacon: behind one hall a skewer house, a curry house and a Korean chicken house
     relation/20512578  Warren Towers, the shops of the podium only: coffee, sushi bowls, a corner store, sandwiches
 """
@@ -221,6 +222,45 @@ def yemeni_room(D):
     D.wall("picture_landscape", "any", D.side("left"), front=0, tint="frame"), D.wall("picture_set", "any", D.side("left"), front=0)
     D.wall("plant_palm", "corner", D.side("front"), front=0, tint="#B0694A"), D.wall("plant_floor", "corner", D.side("front"), front=0, tint="#B0694A")
     D.look["wood"] = "#5A3E2C"
+    ends(D)
+
+
+# ---- 580 Commonwealth Avenue ------------------------------------------------------------------------------------------------
+
+@draws("way/29952155")
+def tower_580(I, b):
+    """The restaurant behind the one door of the front; the flats above and what lies beside it stay shut."""
+    P = House(I, b, "T7", "U4", "S")
+    d = b.doors[0]
+    P.floors((0.0, 3.5))
+    r = P.room(0, "hot pot", "room", (12.4, None, 25.4, 12.0), hot_pot, opts=fin("east_tile_slate", "#EADFCB/plaster", "east_black", "#3A2420/wood", dado=("#7C1E22/wood", 1.1), walls={"back": "#7C1E22/plaster", "right": "east_slats_dark"}))
+    k = P.room(0, "hot pot kitchen", "kitchen", (12.4, 12.12, 20.0, 17.6), kitchen, opts=dict(KITCHEN, h=3.0))
+    w = P.room(0, "hot pot washroom", "bath", (20.12, 12.12, 23.0, 14.6), washroom, opts=dict(WASH, h=2.7))
+    I.entry(r, d)
+    P.door(r, k, at=18.9, w=0.95, leaf="door_dark", style="vision"), P.door(r, w, at=21.6, leaf="door_dark")
+    P.dress()
+
+
+def hot_pot(D):
+    """A pot in the middle of every table, booths on both sides with lamps hung low over them, sauces to mix at a bar."""
+    u0, v0, u1, v1 = D.r.rect
+    pot = ("east_hotpot", 0.0, 0.62, 90)
+    t = dict(tint="#7C1E22", tint2="#4A3026")
+    booths(D, [(u0 + 0.03, v0 + v) for v in (1.3, 3.2, 5.1, 7.0, 8.9)], 90, ([pot], [pot, ("east_soy", 0.55, 0.3, 90)]), **t)
+    booths(D, [(u1 - 0.03, v0 + v) for v in (1.3, 3.2, 5.1, 7.0)], 270, ([pot, ("east_soy", 0.55, 0.3, 90)], [pot]), **t)
+    for i, (u, v) in enumerate(((4.0, 4.0), (4.0, 6.4), (8.9, 4.0), (8.9, 6.4), (3.4, 1.6), (9.6, 1.6))):
+        table(D, "table_canteen", u0 + u, v0 + v, 0, "chair_dining", "4long", (("east_hotpot", 0, 0),), _tint="#4A3026", tint="#B98A3E", tint2="#3A2420")
+    c = run(D, ["east_sauce_bar", "east_sauce_bar"], u0 + 5.9, v0 + 6.0, 0, tint="#7C1E22", tint2="#2E2A28")
+    k = run(D, ["counter_plain", "counter_plain"], u0 + 8.6, v1 - 1.5, 0, tint="#4A3026", tint2="#2E2A28")
+    if k:
+        D.on(k[0], "till", 0.1, 0, 180), D.on(k[-1], "flats_bamboo", 0.2, 0)
+    D.wall("fridge_drinks", "any", D.side("back"), front=0.6, tint="#7C1E22"), D.wall("east_sake", 1.6, D.side("back"), front=0), D.wall("flats_menu", "any", D.side("back"), front=0, y=-0.2)
+    lamps(D, "east_lantern_low", [(u0 + 0.75, v0 + v) for v in (1.3, 3.2, 5.1, 7.0, 8.9)] + [(u1 - 0.75, v0 + v) for v in (1.3, 3.2, 5.1, 7.0)], "#B8863C")
+    lamps(D, "flats_lantern_big", [(u0 + u, v0 + v) for u, v in ((4.0, 4.0), (4.0, 6.4), (8.9, 4.0), (8.9, 6.4), (6.5, 2.0), (6.5, 9.2))], "#D9472F")
+    lamps(D, "downlight", [(u0 + 6.5, v0 + v) for v in (4.0, 6.2)] + [(u1 - 2.6, v1 - 0.8)])
+    D.pictures(2, ("picture_landscape", "picture_abstract"), D.side("left") + D.side("right"))
+    D.wall("plant_palm", "corner", D.side("back"), front=0, tint="#7C1E22"), D.wall("plant_floor", "corner", D.side("front"), front=0, tint="#7C1E22")
+    D.look["wood"] = "#3A2420"
     ends(D)
 
 
