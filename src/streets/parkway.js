@@ -331,8 +331,8 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
       const a = run[i], b = run[i + 1], w = (q) => 0.1 + 0.62 * hash(Math.round(q.x * 1.3) + Math.round(q.z) * 7.7) ** 1.6, q = [V(a, 0.007), [a.x + a.nx * w(a), 0.007, a.z + a.nz * w(a)], [b.x + b.nx * w(b), 0.007, b.z + b.nz * w(b)], V(b, 0.007)];
       set('mid', FIN.ballast, 0xa4957a); if (side > 0) K.quad(...q); else K.quad(q[3], q[2], q[1], q[0]);
     }
-    // one yellow dashed line down the middle: 0.9 m, every 3.65 m (LOOK 2025)
-    for (const run of runs(p.pts, 1, 0, 0.45, (x, z) => !onDeck(x, z) && !wet(x, z))) for (let i = 0; i + 2 < run.length; i += 8) { const a = run[i], b = run[i + 2], P = (q, u) => [q.x + q.nx * u, 0.012, q.z + q.nz * u]; set('mid', FIN.plain, 0xd2ab45); K.quad(P(a, -0.05), P(a, 0.05), P(b, 0.05), P(b, -0.05)); }
+    // one yellow dashed line down the middle: 0.9 m, every 3.65 m (LOOK 2025); not over a street and its walks
+    for (const run of runs(p.pts, 1, 0, 0.45, (x, z, nx, nz) => !onDeck(x, z) && !wet(x, z) && roads.gap(x, z, (o, s) => Math.abs((s[2] - s[0]) * nx + (s[3] - s[1]) * nz) > 0.45 * hyp(s[2] - s[0], s[3] - s[1])) > 2.6)) for (let i = 0; i + 2 < run.length; i += 8) { const a = run[i], b = run[i + 2], P = (q, u) => [q.x + q.nx * u, 0.012, q.z + q.nz * u]; set('mid', FIN.plain, 0xd2ab45); K.quad(P(a, -0.05), P(a, 0.05), P(b, 0.05), P(b, -0.05)); }
   }
   // MAP: the benches, green timber, facing the river; the bin, the fountain, the map boards (blank)
   for (const [x, z] of BENCHES) bench({ x, z, nx: 0, nz: -1, tx: 1, tz: 0 });
