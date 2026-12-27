@@ -4157,10 +4157,11 @@ def pitched_top(mesh, v, ring_o, y_eave, shape, rise=None):
     return max(roof_h(p) for p in ring_o + [centre])
 
 
-def mansard_top(mesh, v, rings_o, y_eave, front_edges, ctx=None):
+def mansard_top(mesh, v, rings_o, y_eave, front_edges, ctx=None, end=None):
     """Brownstone mansard: steep slate slopes up to a flat top, dormers on the street side. On a
     row house the dormers stand over its window bays (no wider than a window, b5 8a), each with a
-    small pediment, a sill and, given ctx, a window lit in the evening."""
+    small pediment, a sill and, given ctx, a window lit in the evening. end: what its ends on the party walls
+    are made of, where those walls are not of the style's own colour."""
     _, _, _, family, cornice, _ = facade_mats(v)
     ring = rings_o[0]
     centre, eu, ev, hu, hv = obb(ring)
@@ -4194,7 +4195,7 @@ def mansard_top(mesh, v, rings_o, y_eave, front_edges, ctx=None):
             # the end of the mansard on a party wall: up to the eave straight, then along the slopes
             up = [(ring[j], y0), (inset[j], y0 + r)] if dist(ring[j], inset[j]) > 0.01 else [(inset[j], y0 + r)]
             up += [(inset[i], y0 + r), (ring[i], y0)] if dist(ring[i], inset[i]) > 0.01 else [(inset[i], y0 + r)]
-            mesh.face("wall_" + family, [row_p3(p, y) for p, y in [(ring[i], y_eave - 0.45), (ring[j], y_eave - 0.45)] + up])
+            mesh.face(end or "wall_" + family, [row_p3(p, y) for p, y in [(ring[i], y_eave - 0.45), (ring[j], y_eave - 0.45)] + up])
             continue
         mesh.face("slate", [(ring[i][0], y0, -ring[i][1]), (ring[j][0], y0, -ring[j][1]),
                             (inset[j][0], y0 + r, -inset[j][1]), (inset[i][0], y0 + r, -inset[i][1])])
@@ -13225,7 +13226,7 @@ def landmark_east_sheets(mesh, b, ctx, rng, vols):
     if T["roof"] == "mansard" and len(v.rings) == 1:
         v.mansard = T["mansard"]
         v.otype, v.ord = "row", {"nwin": 2 if not sp.get("flat_front") else 5}
-        tm = mansard_top(mesh, v, rings_o, ct - 0.15, [front["info"]], ctx=ctx)
+        tm = mansard_top(mesh, v, rings_o, ct - 0.15, [front["info"]], ctx=ctx, end="wall_brick")      # as its party walls above
         v.otype = None
         if tm is not None:
             top = tm
