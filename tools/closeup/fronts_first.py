@@ -95,13 +95,13 @@ def booth(mesh, b, ctx, raw, v):
         ("door", 14.2, {"mat": "kit_bronze", "lamp": False}), ("louvre", 14.2, {"y0": 2.75, "wide": 1.2, "high": 1.5, "pitch": .12}),
         ("roller", 18.0, {"wide": 5.4, "height": 4.25, "mat": "morse_booth_uhpc", "slat": .2}),
         ("louvre", 21.4, {"y0": .3, "wide": .9, "high": 3.95, "pitch": .16}),
-        ("hood", 17.75, {"wide": 8.6, "y": 4.35, "high": .5, "mat": "morse_booth_alu"}), ("lamp", 23.0, {"y": 3.2}),
+        ("hood", 17.75, {"wide": 8.6, "y": 4.35, "high": .5}), ("lamp", 23.0, {"y": 3.2}),
         *[("slit", u, {"y0": 6.2, "high": 3.3, **slim}) for u in (14.4, 19.6, 21.2, 23.6, 31.0, 33.5)],
         *[("slit", u, {"y0": 1.1, "high": 2.7, **slim}) for u in (27.5, 29.2, 33.0, 36.0)],
         *[("bollard", u, {"o": 1.1}) for u in (12.6, 25.0, 31.0)],
         ("lamp", 45.0, {"y": 3.4}), ("lamp", 58.0, {"y": 3.4}), ("door", 51.0, {}), ("pipe", west.L - .5, {"top": top - .3}), ("fire", 25.3)],     # from 40 m on: ESTIMATE
-        base=.42, bands=(4.9,), band_mat="morse_booth_alu")
-    F.bare_wall(mesh, ctx, east.part(0, east.L - 12.2), F.typical(b, east.part(0, east.L - 12.2), top - .3), base=.42, bands=(4.9,), band_mat="morse_booth_alu")
+        base=.42, bands=(4.9,))
+    F.bare_wall(mesh, ctx, east.part(0, east.L - 12.2), F.typical(b, east.part(0, east.L - 12.2), top - .3), base=.42, bands=(4.9,))
 
 
 def ribs(mesh, ctx, w):
