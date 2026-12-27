@@ -54,6 +54,7 @@ const BANDS = { // by number in tools/make_building_models.py (B_...); the rest 
 /** Warren Towers' storefront band, and the atlas u its shops start at (tools/closeup/warren.py unit_u): UNIT_U * (8 * kind + bays - 1). */
 const UNIT_BAND = 46, UNIT_U = 16;
 const MAX_PANES = 4, ENTRY = 3.6; // m: a hall's band with one bay up to so wide is a door
+const STRIP = 2.1, STRIP_HEAD = 3.5;   // m: a pane painted for a whole storey but squeezed lower than STRIP is the light over a door; its head is so high above the floor
 const TABLE_W = Math.max(4 + MAX_PANES, KIT_W); // the furnished rooms' rows are longer (src/room-kits.js)
 /** Rows of glassTable for a lit pane on glass without paint: the quad is the pane. */
 export const GLASS_ROW = { window: ATLAS_BANDS, shop: ATLAS_BANDS + 1, hall: ATLAS_BANDS + 2 };
@@ -729,6 +730,7 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     }
   }
   float bays = max(w.kind.z, 1.0), storey = a.storey;
+  bool strip = storey < ${STRIP.toFixed(1)};
   // what lies behind a single door is not another shop than the one beside it
   bool entry = (kind == ${SHOP} && a.bay < 1.3) || (kind == ${LOBBY} && bays < 1.5 && a.bay < ${ENTRY.toFixed(1)});
   if (entry) { kind = ${LOBBY}; bays = 1.0; }
@@ -769,14 +771,14 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
       thin = mix(1.0, 0.7 + 1.9 * (fold - 0.6), c1); // stretched on the back of a fold, doubled in its valley
     }
   }
-  if (kind == ${SHOP} && shut < 0.16) {
-    float foot = 1.55 + 0.9 * fract(shut * 47.0), seen = 1.0 - smoothstep(0.02, 0.06, a.px);
+  if (kind == ${SHOP} && shut < 0.16 && !strip) {
+    float foot = 2.0 + 0.7 * fract(shut * 47.0), seen = 1.0 - smoothstep(0.02, 0.06, a.px);
     cover = clamp((q.y - foot) / max(a.px, 0.002) + 0.5, 0.0, 1.0);
     cloth = (0.42 + 0.16 * cos(6.283 * (r.y + vec3(0.0, 0.08, 0.2)))) * (1.0 - 0.5 * seen * step(abs(q.y - foot - 0.02), 0.02)) * (1.0 - 0.06 * seen * step(0.5, fract(q.y / 0.35)));
   }
   vec3 seenC = vec3(0.0);
   if (cover < 0.995) {
-    float ground = min(0.02, w.rect.y), left = room * bays * a.bay;
+    float ground = strip ? w.rect.w - (kind == ${HOME} ? 2.3 : ${STRIP_HEAD.toFixed(1)}) : min(0.02, w.rect.y), left = room * bays * a.bay; // (behind a strip: the upper wall, the ceiling and its lamps, never a floor of its own; a home's is a basement)
     float ceiling = max(storey - 0.3, w.rect.w + 0.03);
     vec3 S = vec3(bays * a.bay, ceiling - ground, w.kind.w * (0.8 + 0.45 * r.y));
     vec4 win = w.rect - vec4(left, ground, left, ground);
