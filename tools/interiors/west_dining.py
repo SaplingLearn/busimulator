@@ -95,6 +95,7 @@ def merge(b):
             mine.append(_facade.Window(w.i + (10000 if ref == LINK else 20000), u, v, w.w, w.y0, w.y1, (w.facing + turn) % 360, w.kind, w.storey))
         b.windows += mine
         out[ref] = (o, mine, to, turn)
+    b.W = max(b.W, *(abs(c) for v in b.volumes for p in v.ring for c in p)) + 2      # how far from the origin: the file's unit comes from it
     return out
 
 
