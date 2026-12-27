@@ -115,7 +115,7 @@ async function build(wantDrawn) {
   const seen = { ...collision, ...(collision.forPlayer ?? {}) };
   const world = {
     THREE, edge, surface, decks: raised.decks, collision: seen, STEP_UP: playerMod.STEP_UP ?? Infinity, player, net: ctx.roadnet, ground: ground.data, bounds: ground.bounds, layout: transit.layout, places: people.places, bikes: parkedBikes.list,
-    parked, items: furniture.items, lamps: cityLights.lamps, trees: ground.treePlan, signals: ctx.signals, ...told,
+    parked, items: furniture.items, lamps: cityLights.lamps, trees: ground.treePlan, signals: ctx.signals, still: { ground: ground.group, transit: transit.group, scene }, lampFoot: cityLights.lampY0, near: trees.mesh, hardware: traffic.hardware, ...told,
     streetWalls: streets ? (await src('streets.js')).solidWalls(streets.solids) : [],
     groundY: (x, z, from) => groundOf(x, z, from), // from: the height one has now (src/streets/decks.js)
     WALK: playerMod.WALK_SPEED, RUN: playerMod.RUN_SPEED, RADIUS: playerMod.PLAYER_RADIUS, HEIGHT: playerMod.PLAYER_HEIGHT,
