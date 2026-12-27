@@ -74,7 +74,8 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
   quad's size and room go into `surf` (`packSheets` in `src/glass-sheets.js`). Which room: `sheetRoom` there, by the material's name,
   the size and height of the pane, and whether the building is lived in; a front of shops goes into `SHOPS`, or its ground floor is a hall.
   A name with `blind` is a blind that stays down, one with `spandrel` has nothing behind it.
-- A hall behind plain glass has no lit quads: the wall's shader keeps its lamps on (`glassShops`). All other windows are lit by
+- A hall behind plain glass has no lit quads: the wall's shader keeps its lamps on (`glassShops`). `packSheets` notes where such panes are (`isHallPane`);
+  a lit quad that does not lie on one is kept, so a front the generator took for plain glass does not go dark. All other windows are lit by
   `src/citylights-windows.js`, which finds the same room by the same numbers. Shops and halls are lit by day too and are
   handed over at dusk without a gap (`SHOP_ON`).
 - Beyond 60 to 85 m, and on low from the start, `glassAfar` draws a pane without its room: the same blind, the same colours. Where a

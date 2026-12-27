@@ -27,7 +27,7 @@ import { WALL_LIGHT_GLSL, wallLightUniforms } from './wall-lights.js';
 import { LEDGE_ROWS, NOISE_SIZE, maskLevels, noisePixels, readSurface } from './images.js';
 import { ANISOTROPY, ATLAS_BANDS, atlasLookupGlsl, halve, maxTextureSize, patchAtlasMaterial } from './atlas.js';
 import { toWorld } from './frame.js';
-import { isShopfront, packSheets } from './glass-sheets.js';
+import { frontUse, hallFinder, packSheets } from './glass-sheets.js';
 
 export const TABLES_URL = '/models/facade-surface.bin';
 const FOOTPRINTS_URL = '/data/building-footprints.json';
@@ -299,16 +299,20 @@ function noiseTexture(data = noisePixels(), n = NOISE_SIZE) {
 
 // ---- which building, and which way its walls run ------------------------------------------------
 let buildingIndex = null, homes = new Set();
+let halls = [], halls_ = null; // panes with a hall behind them (packSheets), of the silhouette; the finder made of them
 
 /** What the walls' numbers were worked out with, as plain data for tools/bake_world.mjs, and back. */
 export function freezeWalls() {
   const { grid, w, h, x0, z0, seed, axis, shops } = buildingIndex;
-  return { grid, w, h, x0, z0, seed, axis, shops, angles: [...wallAngles] };
+  return { grid, w, h, x0, z0, seed, axis, shops, halls: Int16Array.from(halls), angles: [...wallAngles] };
 }
-export function thawWalls({ grid, w, h, x0, z0, seed, axis, shops, angles }) {
+export function thawWalls({ grid, w, h, x0, z0, seed, axis, shops, halls: panes, angles }) {
+  halls = null; halls_ = hallFinder(panes);
   buildingIndex = buildingLookup(grid, w, h, x0, z0, seed, axis, shops);
   addWallAngles(angles);
 }
+/** Is there plain glass with a hall behind it at (x, y, z)? The walls' shader lights that itself, by night too. */
+export const isHallPane = (x, y, z) => (halls_ ??= hallFinder(halls ?? []))(x, y, z);
 export function addWallAngles(angles) { for (const [k, v] of angles) wallAngles.set(k, v); }
 const buildingLookup = (grid, w, h, x0, z0, seed, axis, shops) => ({
   grid, w, h, x0, z0, seed, axis, shops,
@@ -366,7 +370,7 @@ function indexFootprints(feet) {
     }
     for (let k = 0; k < add.length; k += 2) grid[add[k]] = add[k + 1];
   }
-  return buildingLookup(grid, w, h, x0, z0, seed, axis, feet.map((f) => (isShopfront(f.osm) ? 1 : 0)));
+  return buildingLookup(grid, w, h, x0, z0, seed, axis, feet.map((f) => frontUse(f.osm)));
 }
 
 // One wall direction per building and 0.17 degrees: quads of one wall have normals that differ in
@@ -398,10 +402,10 @@ export function wallNumbers(x, z, nx, nz) {
 }
 const turns = (angle) => Math.round((angle / (2 * Math.PI) + 0.5) * 65536) & 65535;
 
-/** What stands behind plain glass at (x, z): 1 homes, 2 shops on the ground floor (src/glass-sheets.js). */
+/** What stands behind plain glass at (x, z): sheetRoom()'s use (src/glass-sheets.js). */
 const useAt = (x, z) => {
   const b = buildingIndex ? buildingIndex.at(x, z) : -1;
-  return b < 0 ? 0 : (buildingIndex.seed[b] % 2 ? 0 : 1) + (buildingIndex.shops?.[b] ? 2 : 0);
+  return b < 0 ? 0 : (buildingIndex.seed[b] % 2 ? 0 : 1) + buildingIndex.shops[b];
 };
 
 const DIM = 65535 / 128; // wallDim: metres, 0..128
@@ -503,7 +507,7 @@ export function addSurfaceAttributes(geometry, ranges) {
   }
   if (!uv) { // panes: their size and room take the place of the wall's direction
     const panes = ranges.filter(([, , c]) => c === SURFACE_KIND.glass).map(([first, count, , name = '']) => [first, count, name]);
-    if (panes.length) packSheets(surf, P, N, I, panes, useAt);
+    if (panes.length) packSheets(surf, P, N, I, panes, useAt, halls);
   }
   geometry.setAttribute('surf', new THREE.BufferAttribute(surf, 4, false));
   return geometry;

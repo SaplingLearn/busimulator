@@ -73,7 +73,7 @@ export async function loadBuildings(url = MODEL_URL) {
     // worked out at build time (tools/bake_world.mjs)
     await surface;
     const { meta } = near;
-    thawWalls({ ...meta.walls, grid: near.arrays['walls.grid'], angles: packedAngles(near) });
+    thawWalls({ ...meta.walls, grid: near.arrays['walls.grid'], halls: near.arrays['walls.halls'], angles: packedAngles(near) });
     atlas = new THREE.Texture(); // as GLTFLoader would make it
     atlas.flipY = false;
     atlas.wrapS = atlas.wrapT = THREE.RepeatWrapping;

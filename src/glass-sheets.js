@@ -16,14 +16,19 @@ export const SHEET = Object.freeze({ plain: 0, shop: 2, lobby: 3, office: 5, hom
 /** Fronts of shops whose glass is a plain material: by the map's id, since no table says so. The rest are halls and offices. */
 const SHOPS = new Set(['way/109337434', 'way/1119478975', 'way/1119478976', 'way/408045323', 'way/29588471', 'way/29580235', 'way/212272917', 'way/29613388']);
 export const isShopfront = (osm) => SHOPS.has(osm);
+/** Colleges with single sashes in a brick or stone front down to the ground: rooms behind those, no hall. */
+const SASHES = new Set(['way/822626746', 'way/277435862']);
+/** That as bits of sheetRoom()'s use. */
+export const frontUse = (osm) => (isShopfront(osm) ? 2 : SASHES.has(osm) ? 4 : 0);
 
-/** What lies behind a pane. foot, top: heights; use: 0 an institution, 1 homes, 2 shops below, 3 both. */
+/** What lies behind a pane. foot, top: heights; use: 1 homes (else an institution), 2 shops below, 4 single windows below. */
 export function sheetRoom(name, w, h, foot, top, use) {
   if (/blind/.test(name)) return SHEET.blind;
   if (/spandrel|_paint$|^wall_glass$/.test(name) || h < 0.42 || w < 0.16) return SHEET.plain;
   const street = foot < 1.6 && (h > 1.5 || w > 2.4) || foot < 4.2 && top < 5.6;
   if (/^(warren_glass)$/.test(name)) return SHEET.home;
   if (/^(af_|morse_booth_|lmb_)/.test(name)) return SHEET.lobby;
+  if (street && use & 4 && w < 2.4 && h < 3) return SHEET.office;
   if (street) return use & 2 ? SHEET.shop : use & 1 && w < 2.4 ? SHEET.home : SHEET.lobby;
   return use & 1 ? SHEET.home : SHEET.office;
 }
@@ -39,15 +44,16 @@ export function paneNumber(u, y, nx, nz) {
 const NAMES = { 'relation/20512578': 'warren_glass', 'way/102385045': 'af_glass', 'way/825285416': 'morse_booth_glass' };
 /** A hall behind such glass: one room, lit as a whole. Panes the generator took for lit panels (leaning glass) are among them. */
 export const isHall = (osm) => /^(af_|morse_booth_)/.test(NAMES[osm] ?? '');
-export const litRoom = (osm, w, h, foot, home) => sheetRoom(NAMES[osm] ?? '', w, h, foot, foot + h, (home ? 1 : 0) + (isShopfront(osm) ? 2 : 0));
+export const litRoom = (osm, w, h, foot, home) => sheetRoom(NAMES[osm] ?? '', w, h, foot, foot + h, (home ? 1 : 0) + frontUse(osm));
 
 /**
  * Write surf of all panes in one range of vertices.
  * @param surf   the attribute's array; P, N, I: positions, normals, index of the geometry
  * @param first, count   the vertices of one source material, name its name
  * @param useAt  (x, z) -> use of the building there (sheetRoom)
+ * @param halls  the box of every pane with a hall behind it is added here, six numbers in 1/16 m (hallFinder), or null
  */
-export function packSheets(surf, P, N, I, panes, useAt) {
+export function packSheets(surf, P, N, I, panes, useAt, halls = null) {
   const whose = new Int32Array(P.length / 3).fill(-1); // vertex -> pane material
   panes.forEach(([first, count], k) => whose.fill(k, first, first + count));
   const face = new Map(), of = new Map(); // a face: the vertices of triangles that share some
@@ -72,11 +78,26 @@ export function packSheets(surf, P, N, I, panes, useAt) {
     const square = upright && vs.length === 4 && vs.every((v) => edge(at(v), u0, u1) && edge(P[v * 3 + 1], y0, y1));
     const size = square ? sizeCode(w) * 128 + sizeCode(h) : 0;
     const r = paneNumber((u0 + u1) / 2, (y0 + y1) / 2, nx, nz);
+    if (halls && room === SHEET.lobby) for (let c = 0; c < 3; c++) { const q = vs.map((v) => P[v * 3 + c] * 16); halls.push(Math.floor(Math.min(...q)), Math.ceil(Math.max(...q))); }
     for (const v of vs) {
       const bits = size + (square && at(v) - u0 > w / 2 ? 32768 : 0) + (square && P[v * 3 + 1] - y0 > h / 2 ? 16384 : 0);
       surf[v * 4 + 1] = room * 32 + r; surf[v * 4 + 2] = bits >> 8; surf[v * 4 + 3] = bits & 255;
     }
   }
+}
+
+/** (x, y, z) -> is there a pane with a hall behind it, whose lamps the walls' shader keeps on? halls: as packSheets() left them. */
+export function hallFinder(halls) {
+  const cells = new Map(), key = (i, k) => i * 65536 + k, SLACK = 4; // 1/16 m
+  for (let n = 0; n < halls.length; n += 6) {
+    for (let i = (halls[n] - SLACK) >> 6; i <= (halls[n + 1] + SLACK) >> 6; i++) for (let k = (halls[n + 4] - SLACK) >> 6; k <= (halls[n + 5] + SLACK) >> 6; k++) {
+      const c = cells.get(key(i, k)); if (c) c.push(n); else cells.set(key(i, k), [n]);
+    }
+  }
+  return (...p) => {
+    const q = p.map((v) => v * 16);
+    return cells.get(key(Math.floor(q[0]) >> 6, Math.floor(q[2]) >> 6))?.some((n) => q.every((v, c) => v > halls[n + c * 2] - SLACK && v < halls[n + c * 2 + 1] + SLACK)) ?? false;
+  };
 }
 
 /** One number for all panes of a front, 0..1, by the way it looks; T: along it (x, z). */

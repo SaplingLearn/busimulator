@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import { ATLAS_BANDS, atlasLookupGlsl } from './atlas.js';
 import { SHEET, SHEET_BAND, SHEET_WAY, isHall, isShopfront, litRoom, paneNumber } from './glass-sheets.js';
 import { GLASS_GLSL, GLASS_KEY, glassRow, glassUniforms, isGlassUnit } from './building-glass.js';
-import { surfaceRects, surfaceUniforms, wallNumbers } from './building-surface.js';
+import { isHallPane, surfaceRects, surfaceUniforms, wallNumbers } from './building-surface.js';
 import { hash01 } from './citylights-place.js';
 
 /** Colours of the generator's lamp materials (LIT_MATERIALS there): warm, soft, neutral, cool. As bright
@@ -362,13 +362,39 @@ function placeOnWall(d, i, shop, cell, pane, who, qi) {
   }
 }
 
+/** Does quad i lie on plain glass with a hall behind it, which the walls' shader lights? (Prisms, painted blinds and the like do not count.) */
+function onHallPane(d, i) {
+  if (isHall(d.refs[d.bld[i]])) return true;
+  let n = 0;
+  for (const s of [0.12, 0.5, 0.88]) for (const t of [0.3, 0.7]) if (isHallPane(d.x[i] + d.ux[i] * s, d.y[i] + d.vy[i] * t, d.z[i] + d.uz[i] * s)) n++;
+  return n > 2;
+}
+/**
+ * A whole front lit as one run counts as plain glass when its middle happens to meet the door (settle_lit in
+ * tools/make_building_models.py). If the front is painted it gets the storey of the painted runs round the corner.
+ */
+function joinPaintedRuns(d) {
+  for (let i = 0; i < d.n; i++) {
+    const w = Math.hypot(d.ux[i], d.uz[i]);
+    if (d.band[i] !== BAND_PLAIN || w < 5 || onHallPane(d, i)) continue;
+    for (let j = 0; j < d.n; j++) {
+      if (d.bld[j] !== d.bld[i] || !glassRow(d.band[j]) || Math.abs(d.y[j] - d.y[i]) > 0.3 || Math.abs(d.vy[j] - d.vy[i]) > 0.3) continue;
+      const bays = Math.max(1, Math.round(w / d.bay[j]));
+      d.band[i] = d.band[j]; d.bay[i] = w / bays; d.u[i] = d.vy[i] > 0 ? 0 : bays; d.above[i] = d.above[j]; d.storey[i] = d.storey[j];
+      break;
+    }
+  }
+}
+
 /** A pane without paint, as src/glass-sheets.js numbers it by day: the same room behind it. */
 const sheetOf = (d, i, home) => litRoom(d.refs[d.bld[i]], Math.hypot(d.ux[i], d.uz[i]), Math.abs(d.vy[i]), Math.min(d.y[i], d.y[i] + d.vy[i]), home);
 function placeOnSheet(d, i, shop, cell, pane, who, o) {
   const [number, turn] = numbersOf(d, i), a = (turn / 65536 - 0.5) * 2 * Math.PI, tx = Math.cos(a), tz = -Math.sin(a);
   const x0 = d.x[i] * tx + d.z[i] * tz, x1 = x0 + d.ux[i] * tx + d.uz[i] * tz, y0 = d.y[i], y1 = y0 + d.vy[i];
   const L = Math.min(x0, x1), R = Math.max(x0, x1), lo = Math.min(y0, y1), hi = Math.max(y0, y1);
-  const room = shop && isShopfront(d.refs[d.bld[i]]) ? SHEET.shop : sheetOf(d, i, number % 2 === 0), own = paneNumber((L + R) / 2, (lo + hi) / 2, -tz, tx);
+  let room = shop && isShopfront(d.refs[d.bld[i]]) ? SHEET.shop : sheetOf(d, i, number % 2 === 0);
+  if (room === SHEET.lobby && hi - lo < 0.9) room = SHEET.plain; // (only what is no pane gets here:) prisms over a shop window glow as a whole
+  const own = paneNumber((L + R) / 2, (lo + hi) / 2, -tz, tx);
   for (let v = 0; v < 4; v++) {
     const c = o + v * 4;
     cell.set([v === 1 || v === 2 ? x1 : x0, v > 1 ? y1 : y0, R - L, hi - lo], c);
@@ -406,6 +432,7 @@ function neonOf(d, i, salt, out) {
 export async function buildWindows(buf, T) {
   const d = await decodeLitWindows(buf);
   for (let i = 0; i < d.n; i++) if (d.band[i] === BAND_LOOSE && Math.abs(d.vy[i]) > 1.2 && Math.hypot(d.ux[i], d.uz[i]) > 1 && isHall(d.refs[d.bld[i]])) d.band[i] = BAND_PLAIN;
+  joinPaintedRuns(d);
   const c = new THREE.Color();
   const palette = LIT_COLORS.map((h) => new THREE.Color(h));
   const leds = T.ledColors.map((h) => new THREE.Color(h));
@@ -465,7 +492,7 @@ export async function buildWindows(buf, T) {
     // a house door and the light over it: one warm lamp in the hall
     if (m === 0 && d.band[i] === BAND_PLAIN && !shop && (h > 1.9 || h < 0.9)) { c.copy(palette[1]); out.k = 0.45 + 0.15 * r2; }
     // a hall behind plain glass is one room: the wall's own shader lights it as a whole, by day and by night
-    if (d.band[i] === BAND_PLAIN && !(shop && isShopfront(d.refs[d.bld[i]])) && sheetOf(d, i, isHome(d, i)) === SHEET.lobby) continue;
+    if (d.band[i] === BAND_PLAIN && !(shop && isShopfront(d.refs[d.bld[i]])) && sheetOf(d, i, isHome(d, i)) === SHEET.lobby && onHallPane(d, i)) continue;
     if (!out.keep) continue;
     if (shop || glassRow(d.band[i]) === 'hall') out.on = SHOP_ON;
     // no two rooms have quite the same bulb
