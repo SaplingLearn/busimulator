@@ -276,7 +276,20 @@ def build(mesh, ctx, p, v, beside, eave_of, plans_of, snap):
     s = Site(mesh, ctx, p, v, lot, r, out)
     {"house": house, "decker": decker, "row": row, "block": block, "shop": shop, "mass": mass}.get(p.sort, plain)(s)
     s.foundation()
+    if p.kind == "boathouse":
+        _quay(s)
     return out
+
+
+def _quay(s):
+    """What a boathouse at the bank stands on: a granite wall down into the river, its top a way round the house."""
+    ring, stone = G.offset_ring(s.p.drawn, 1.6), "blk_granite"
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        s.mesh.wall(stone, a, b, -1.9, 0.08)
+    s.mesh.flat(stone, [ring, s.p.drawn[::-1]], 0.08, True)
+    for e in s.lot.walls:                           # and the foot of its walls
+        if e.w.L > 0.5:
+            e.w.box(s.m, s.stone_trim, 0.0, e.w.L, 0.08, 0.5, 0.0, 0.06, "ft")
 
 
 def _mouths(ctx):
