@@ -529,6 +529,19 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
     b.polygon([ring], Y, col.water);
   }
   for (const rings of areas.water ?? []) b.polygon(rings, Y, col.water);
+  // a bridge at street level is paved from railing to railing, also between its walks, lanes and cycleways (beside it
+  // src/streets/river.js opens the ground, so what is too wide here is never seen)
+  {
+    const wet = (x, z) => (areas.water ?? []).some((R) => R.every((q, k) => inRing(q, x, z) === (k === 0)));
+    for (const r of data.roads ?? []) if ((r.l ?? 0) > 0 && !r.deck) for (let i = 0; i + 3 < r.pts.length; i += 2) {
+      const [ax, az, bx, bz] = r.pts.slice(i, i + 4), L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 4), h = r.w / 2 + 8, nx = (-(bz - az) / L) * (h - 1), nz = ((bx - ax) / L) * (h - 1);
+      for (const e of [-1, 1]) for (let k = 0, from = -1; k <= n; k++) {
+        const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n, on = wet(x, z) && wet(x + nx * e, z + nz * e);
+        if (on && from < 0) from = k;
+        if (from >= 0 && (!on || k === n)) { const to = on ? k : k - 1; if (to > from) b.ribbon([from, to].flatMap((q) => [ax + ((bx - ax) * q) / n, az + ((bz - az) * q) / n]), e < 0 ? h : 0, e < 0 ? 0 : h, Y, col.sidewalk); from = -1; }
+      }
+    }
+  }
 
   // 4. hard ground: parking, plazas
   for (const rings of areas.parking ?? []) b.polygon(rings, Y, col.parking);
