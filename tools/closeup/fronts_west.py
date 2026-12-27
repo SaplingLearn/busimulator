@@ -522,28 +522,85 @@ def slim_lamp(mesh, ctx, w, u):
 
 
 def garage(mesh, b, ctx, vols, top):
-    """The field's garage: brick with limestone trim (read, a precaster's project page); its bays, gates and lamps are in no
-    photograph. Piers every 9.75 m with a stone course between them, lamps, pipes: ESTIMATE. No gate: which drive leads in is NOT RESOLVED."""
-    ring = G.offset_ring_var(vols[0].rings[0], [G.wall_out(vols[0].top)] * len(vols[0].rings[0]))
-    n = len(ring)
-    for i in range(n):
-        w = K.Wall(ring[i], ring[(i + 1) % n])
-        k = round(w.L / 9.75)
-        w.rect(mesh, "brick_9a6a58", 0, w.L, -.2, 3.15, .02)
-        w.box(mesh.detail, "fw_joint_trim", 0, w.L, 2.5, 2.72, 0, .07, "fbt")
-        w.box(mesh.detail, "fw_joint_trim", 0, w.L, -.1, .5, 0, .06, "ft")
-        for j in range(k + 1):
-            u = min(max(w.L * j / k, .3), w.L - .3)
-            w.box(mesh, "brick_9a6a58", u - .3, u + .3, -.2, 3.15, 0, .14, "flr")
-        items = [("lamp", w.L * (j + .5) / k, {"y": 2.0}) for j in range(0, k, 2)]
-        items += [("louvre", w.L * (j + .5) / k, {"y0": 1.1, "wide": 3.0, "high": 1.1, "pitch": .14}) for j in range(1, k, 2)]
-        items += [("pipe", w.L * j / k + .5, {"top": 3.1, "hopper": False}) for j in range(1, k, 3)]
-        F.bare_wall(mesh, ctx, w.out(.02), items)
+    """The field's garage: brick with limestone trim (read, a precaster's project page); seen in no photograph. The bays the
+    generator paints get stone sills and heads, wires and a strip light close by, lamps and pipes stand between them: all ESTIMATE. No gate: which drive leads in is NOT RESOLVED."""
+    for f in K.painted(mesh, ctx):
+        w, st = f.w, f.storeys[0]
+        if w.L < 20:
+            continue
+        n, h = round(st.uv[1] - st.uv[0]), st.y1 - st.y0                     # the dark strip painted in every bay (B_GARAGE)
+        p = w.L / n
+        wins = [K.Rect(p * (k + 10 / 128), p * (k + 118 / 128), st.y1 - h * 44 / 64, st.y1 - h * 18 / 64) for k in range(n)]
+        for o in wins:
+            for y0, y1, d, face in ((o.y0 - .16, o.y0, .07, "t"), (o.y1, o.y1 + .2, .06, "b")):
+                w.rect(mesh.detail, GRID, o.u0 - .12, o.u1 + .12, y0, y1, d)
+                w.box(mesh.close, GRID, o.u0 - .12, o.u1 + .12, y0, y1, 0, d, "lr" + face)
+            K.garage_bay(mesh.close, w, o, ctx=ctx, cables=3, effort=1)
+        mids = [(p.u1 + q.u0) / 2 for p, q in zip(wins, wins[1:])]
+        items = [("lamp", u, {"y": 2.75}) for u in mids[1::3]] + [("pipe", u, {"top": 3.1, "hopper": False}) for u in mids[2::6]]
+        F.bare_wall(mesh, ctx, w, items)
 
 
-PLAIN["brick_9a6a58"] = (154, 106, 88)
+def b1039(mesh, b, ctx, vols, top):
+    """The low shop beside 1041. Seen (2023): its fascia is ribbed off-white metal with one broad green stripe, the piers and the
+    foot of the glass are rubble stone."""
+    raw = vols[0].rings[0]
+    w = K.Wall(raw[0], raw[1])
+    w = K.Wall(w.at(0, .3), w.at(15.4, .3))
+    L, f = w.L, w.out(.29)
+    f.rect(mesh, RIB, .1, L - .1, 3.47, 4.93)
+    f.box(mesh, "fw_green_stripe", .1, L - .1, 3.95, 4.4, 0, .02, "fb")
+    for u0, u1 in ((0, .8), (L / 2 - .35, L / 2 + .35), (L - .8, L)):
+        w.box(mesh, "rockface_857d6e", u0, u1, -.2, 3.42, 0, .1, "flr")
+        w.box(mesh.detail, "fw_joint_trim", u0 - .02, u1 + .02, 3.34, 3.44, 0, .14, "flrb")
+    for u in (L * .25, L * .75):
+        F.can_lamps(mesh, ctx, w, [(u, .2)], 3.45, mat="kit_black")
 
-DRESS = {ARENA: lambda m, b, c, v, t: arena(m, b, c), FITREC: lambda m, b, c, v, t: fitrec(m, b, c), RICH: rich, GARAGE: garage}
+
+def b1030(mesh, b, ctx, vols, top):
+    """Seen (2025): beside the glass, next to 1028, a way up in a pale classical surround, its door black; over the glass a white
+    metal fascia held by bolts; a moulding at the foot of the big window; an alarm, a camera."""
+    raw = G.offset_ring_var(vols[0].rings[0], [.3, .04, .3, .1])
+    w, P = K.Wall(raw[2], raw[3]), "wf_1030_plaster"
+    w.box(mesh, P, .1, 1.62, -.1, 3.05, -.28, .03, "flrt")
+    q = w.out(.03)
+    r = K.door(mesh.close, q, .86, .0, .88, 2.2, 1, "flush", "kit_black", "kit_black", handle="pull", kick=False, closed_by=True, far=mesh.detail)
+    for u in (r.u0 - .13, r.u1 + .13):
+        q.box(mesh.detail, "wf_1032_plaster", u - .1, u + .1, 0, 2.62, 0, .07, "flr")
+        q.box(mesh.close, "wf_1032_plaster", u - .13, u + .13, 2.45, 2.62, 0, .1, "flrb")
+    q.rect(mesh.detail, "wf_1032_plaster", r.u0, r.u1, r.y1, 2.62, .012)
+    K.sweep(mesh.close, q.returns(.12, 1.6, .02), K.shop_cornice_profile(.24, .2), "wf_1032_plaster", 2.62)
+    q.box(mesh.detail, "wf_1032_plaster", .12, 1.6, 2.62, 2.84, 0, .12, "flrb")
+    w.box(mesh.detail, P, 0, w.L, 4.62, 4.84, 0, .1, "fbt")
+    w.box(mesh.detail, P, .8, w.L - .8, 8.0, 8.16, 0, .07, "fb")
+    for k in range(7):                                                       # the bolts of the fascia
+        for y in (3.45, 4.1):
+            K.disc(mesh.close, w, 1.15 + (w.L - 2.3) * k / 6, y, .146, .022, "kit_steel", 6)
+    K.alarm_bell(mesh.close, w, .4, 3.7, "kit_red", .1)
+    K.camera(mesh.close, w, .72, 3.45, "kit_white")
+    p = (w.L - 1.4) / 5                                                      # the pale foot of the glass, up to its door
+    for u0, u1 in ((1.64, .66 + 2 * p), (.74 + 3 * p, w.L - .7)):
+        w.box(mesh.detail, "kit_white", u0, u1, -.1, .32, -.05, .02, "ftlr")
+
+
+def b1032(mesh, b, ctx, vols, top):
+    """Seen (2018, 2025): the same pale plaster without a moulding; two lamps over the dark fascia. The long side towards the lane
+    was seen in no photograph: ESTIMATE."""
+    fr = K.Wall(*(G.offset_ring_var(vols[0].rings[0], [0, 0, 0, 1.2])[k] for k in (3, 0)))
+    w = K.Wall(fr.at(0, .3), fr.at(fr.L, .3))
+    for u in (w.L * .32, w.L * .68):
+        K.gooseneck(mesh.close, w, u, 4.45, reach=.55)
+        K.glow(ctx, w, K.Rect(u - .16, u + .16, 4.2, 4.34), .55, "lit_soft", 16.3, 24.0)
+    w.box(mesh.detail, "kit_steel", 0, w.L, 8.72, 8.84, 0, .06, "fb")
+    e = K.Wall(fr.at(fr.L, .1), fr.at(fr.L, -41.1))
+    if e.n[0] * fr.eu[0] + e.n[1] * fr.eu[1] < 0:
+        e = K.Wall(e.b, e.a)
+    e = e.out(.1)
+    F.bare_wall(mesh, ctx, e, F.typical(b, e, 8.4), base=.35)
+
+
+DRESS = {"way/109337434": b1039, "way/1119478976": b1030, "way/1119478975": b1032,
+         ARENA: lambda m, b, c, v, t: arena(m, b, c), FITREC: lambda m, b, c, v, t: fitrec(m, b, c), RICH: rich, GARAGE: garage}
 BUILDINGS = IDS | set(DRESS)
 
 
