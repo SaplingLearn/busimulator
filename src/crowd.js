@@ -39,6 +39,7 @@ const WALK_STRIDES = [0.95, 1.6];   // the two baked walk clips (metres per cycl
 const RUN_STRIDES = [2.1, 3.4];
 const LEAN_RATE = 6;
 const SHADOW_DISTANCE = 90;      // m: no blob shadow beyond this
+const CONTACT = { opacity: 0.36, foot: 0.68, tyre: 0.42, distance: 45 }; // the blob while the sun casts shadows too: small and faint, where the shoes or tyres stand (the map's texels are wider than a leg)
 const CAST_DISTANCE = 120;       // m: nor one from the sun (a person is 14 pixels tall there, the shadow a line; it is the same body once more)
 
 // ---- the animation texture -------------------------------------------------------------------
@@ -114,7 +115,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   object.name = riders ? 'riders' : 'crowd';
   object.add(nearMesh, farMesh, distMesh);
 
-  let shadowMesh = null;
+  let shadowMesh = null, contact = false;
   if (blobShadows) {
     shadowMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), blobMaterial(riders ? 0.5 : 0.55), capacity);
     shadowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -124,6 +125,12 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     shadowMesh.name = 'crowd-shadows';
     object.add(shadowMesh);
   }
+
+  function setSunShadows(on) {
+    if (!shadowMesh || on === contact) return;
+    contact = on; shadowMesh.material.opacity = on ? CONTACT.opacity : riders ? 0.5 : 0.55;
+  }
+  setSunShadows(castShadow);
 
   // ---- per person state ----
   const N = capacity;
@@ -305,11 +312,11 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
         writeRecord(dd, nCast++, i); nDist++;
       }
 
-      if (sm && d < SHADOW_DISTANCE) {
+      if (sm && d < (contact ? CONTACT.distance : SHADOW_DISTANCE)) {
         const o = nShadow++ * 16;
         const c = Math.cos(hd[i]), s = Math.sin(hd[i]);
         const rider = e === POSE.ride;
-        const sx = (rider ? 0.42 : 0.5) * h, sz = (rider ? 1.05 : 0.5) * h;
+        const sx = (rider ? 0.42 : 0.5) * h * (contact ? (rider ? CONTACT.tyre : CONTACT.foot) : 1), sz = (rider ? 1.05 : 0.5 * (contact ? CONTACT.foot : 1)) * h;
         sm[o] = c * sx; sm[o + 1] = 0; sm[o + 2] = -s * sx; sm[o + 3] = 0;
         sm[o + 4] = 0; sm[o + 5] = 1; sm[o + 6] = 0; sm[o + 7] = 0;
         sm[o + 8] = s * sz; sm[o + 9] = 0; sm[o + 10] = c * sz; sm[o + 11] = 0;
@@ -335,6 +342,8 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     setCloseUp(share) { closeUp = lodDistance * share; },
     /** Number of people in use (0..capacity); those beyond are not drawn. */
     setCount(n) { const old = count; count = clamp(n | 0, 0, capacity); for (let i = old; i < count; i++) fresh[i] = 1; },
+    /** Does the sun cast shadows? Then the blobs shrink to what darkens the ground right under the feet. */
+    setSunShadows,
     /** Nobody from slot `from` to below `to` is shown (the caller hid them): update() steps over them. */
     setGap(from, to) { gapFrom = from; gapTo = to; },
     setTransform(i, x, y, z, heading) { if (Math.abs(x - px[i]) + Math.abs(z - pz[i]) > 3) fresh[i] = 1; px[i] = x; py[i] = y; pz[i] = z; hd[i] = heading; }, // (put elsewhere: no half-way pose from what he did there)
