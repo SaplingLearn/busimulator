@@ -46,6 +46,10 @@ const GAP = 0.1;                  // m between the camera and a wall
 const WALK = 2.1, RUN = 4.2;      // m/s indoors
 const FRONT_AT = 1.5;             // m before the door's leaf: it opens for somebody who walks up to it
 const DOOR_AT = 1.2;              // the same for the doors inside
+// What the outdoors does without while the camera is in a room: seen through panes these shadows change nothing or a few dozen
+// pixels (measured in five rooms on the busiest streets, by day and at night), and each costs a draw call.
+const NO_SHADOW = new Set(['streets', 'transit-signs', 'transit-trains', 'signal-metal', 'signal-heads', 'signal-ped-heads', 'bicycles', 'crowd-distant', 'river-structures']);
+const NOT_DRAWN = new Set(['drift']);
 const HOLD = 0.9;                 // s a door stays open behind you
 const LIFT_TIME = 1.5;            // s between the doors closing and opening
 const FACE_OUT = 0.12;            // m: how far the drawn door's hardware stands out from its leaf
@@ -281,7 +285,7 @@ export function createInteriors(ctx, target) {
     let t = from;
     while (t < len && !(collision.pointInSolid(p.x + dir.x * t, p.y + dir.y * t, p.z + dir.z * t) && t > from + 0.45)) t += 0.05;
     let reach = Math.max(0, Math.min(t, len) - GAP * 2);
-    if (dir.y < -1e-4) reach = Math.min(reach, Math.max(0, (p.y - 0.35) / -dir.y));
+    if (dir.y < -1e-4) reach = Math.min(reach, Math.max(0, (p.y - (here?.data.down ?? 0) - 0.35) / -dir.y));
     return reach;
   }
 
@@ -391,7 +395,7 @@ export function createInteriors(ctx, target) {
   function stream(dt) {
     if ((look -= dt) <= 0 && index) {
       look = 0.25;
-      const p = fixed && !fixed.walk ? camera.position : player.position, near = new Map();
+      const p = fixed ?? player.position, near = new Map();
       for (const d of doors) {
         const g = Math.hypot(d.x - p.x, d.z - p.z);
         if (g < DROP && g < (near.get(d.ref) ?? Infinity)) near.set(d.ref, g);
@@ -514,9 +518,30 @@ export function createInteriors(ctx, target) {
     return r;
   }
 
+  // ---- what the outdoors leaves out for a camera in a room
+  const plain = [], were = [];     // the objects; what they were before this frame
+  let looked = 0, less = false;
+  function spare() {
+    if (looked-- <= 0) { // now and then: some of them come later than the first room
+      looked = 240; plain.length = 0;
+      scene.traverse((o) => { if (o.isMesh && (NO_SHADOW.has(o.name) || NOT_DRAWN.has(o.name))) plain.push(o); });
+    }
+    for (let i = 0; i < plain.length; i++) {
+      const o = plain[i], k = NOT_DRAWN.has(o.name) ? 'visible' : 'castShadow';
+      were[i] = o[k]; o[k] = false;
+    }
+    less = true;
+  }
+  function giveBack() {
+    if (!less) return;
+    less = false;
+    for (let i = 0; i < plain.length; i++) plain[i][NOT_DRAWN.has(plain[i].name) ? 'visible' : 'castShadow'] = were[i];
+  }
+
   /** Just before the outdoors is drawn. */
   function before() {
     if (mode !== 'inside') return;
+    spare();
     target().viewport.copy(port);
     if (outRect) cutLeaf();
   }
@@ -576,6 +601,7 @@ export function createInteriors(ctx, target) {
   /** Just after it. */
   function render() {
     byEye = false;
+    giveBack();
     if (mode === 'none') return;
     const t0 = performance.now(), into = target();
     const calls = renderer.info.render.calls, tris = renderer.info.render.triangles;

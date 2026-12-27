@@ -24,6 +24,7 @@ import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
 import { createForest } from './trees/forest.js';
 import { standTrees } from './stand-height.js';
+import { startNursery } from './trees/nursery.js';
 import { createDrift } from './drift.js';
 import { seasonNow } from './trees/season.js';
 import { createStreetFurniture } from './street-furniture.js';
@@ -72,6 +73,7 @@ export async function* startRest(ctx) {
   const { scene, start, ground, buildings, dayNight, culling, params } = ctx;
   const outside = ctx.renderer.render && params.get('beyond') !== '0' ? loadBeyond() : null; // comes while the rest is made
   const { data, river, roadnet, transit, surface } = await start.street();
+  const nursery = ctx.renderer.render ? startNursery(ground.treePlan.trees, seasonNow(params)) : null; // the trees grow meanwhile
   data.trees = ground.trees;
   Object.assign(ground, { data, surface });
   Object.assign(ctx, { roadnet, surface, transit });
@@ -123,7 +125,7 @@ export async function* startRest(ctx) {
     if (beyond) { scene.add(beyond.group); culling.manage(beyond.group); cityLights.addFar(beyond.lamps); }
     yield ['beyond', beyond];
     const everyTree = beyond ? { ...ground.treePlan, trees: [...ground.treePlan.trees, ...beyond.trees] } : ground.treePlan;
-    const forest = await createForest({ renderer: ctx.renderer, camera: ctx.camera, plan: everyTree, season: seasonNow(params), quality: ctx.preset, culling });
+    const forest = await createForest({ renderer: ctx.renderer, camera: ctx.camera, plan: everyTree, season: seasonNow(params), quality: ctx.preset, culling, nursery });
     scene.add(forest.mesh); // every tree
     forest.setLamps(cityLights.lamps, cityLights.lampHeads, cityLights.bannerY); // light on the crowns, and room in them for the lanterns and banners
     yield ['forest', forest];

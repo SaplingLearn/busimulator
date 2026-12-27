@@ -1,7 +1,7 @@
 // S, the street as the bake knows it (docs/streets/KIT.md lists every call). It asks the game's own
 // placing code, so a bolt lands on the very post the game draws. Everything is made when first asked
 // for: a part that only wants kerbs does not wait for the people's benches.
-import { landSlope } from '../../src/land.js';
+import { landSlope, landY } from '../../src/land.js';
 import { soilY } from '../../src/raised-beds.js';
 import { onBank } from '../../src/streets/bank.js';
 import { onHojo } from '../../src/hojo-grounds.js';
@@ -113,6 +113,8 @@ export async function createSite({ cover = true } = {}) {
   const over = (f) => (decks ? (x, z) => decks.standY(x, z, f(x, z)) + soilY(x, z) : f); // on a bridge: its deck; in a raised bed: its soil
   S.y = over(S.lowered ? (x, z) => S.core.surfaceY(x, z) : () => DRAWN_Y);
   S.foot = over(S.lowered ? (x, z) => S.core.surfaceY(x, z) : () => STAND_Y);
+  /** The same over the ground's level there: 0 on the sidewalk's level, also where the ground lies lower than the avenue (src/land.js). */
+  S.lie = (x, z) => { const y = S.y(x, z) - landY(x, z); return Math.abs(y) < 1e-6 ? 0 : y; };
   /** The uphill gradient of the paving, [per m of x, per m of z], or null where it is level. */
   const slope = {}, fall = {}; S.slope = (x, z) => { if (!S.lowered) return null; S.core.slopeAt(x, z, slope); landSlope(x, z, fall); slope.nx += fall.a; slope.nz += fall.b; return slope.nx || slope.nz ? [slope.nx, slope.nz] : null; };
   /** Kerb ramps and driveway aprons of src/surface.js: { x, z (middle of the kerb), h, nx, nz, half, flare, depth ... }. */

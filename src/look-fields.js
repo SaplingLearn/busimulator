@@ -7,6 +7,7 @@
 //   lookLamps   LAMP_CELL m a pixel: the light of every lamp on the ground, square root of a share of LAMP_MAX; a: the
 //               clock.night at which the lamps that light this spot come on.
 import * as THREE from 'three';
+import { baked } from './baked.js';
 import { LAND_BOXES, landY } from './land.js';
 import { DECK_LOW, DECK_MAX, LAMP_MAX, lookUniforms } from './look.js';
 import { toWorld } from './frame.js';
@@ -76,7 +77,12 @@ export function bakeFields({ bounds, surface, footprints }) {
 }
 
 /** How high the bridge decks stand (src/streets/decks.js) and how low the ground lies (src/land.js), on the grid of the lamps. */
-export function bakeDecks({ minX, maxX, minZ, maxZ }, decks) {
+export function bakeDecks(bounds, decks) {
+  const { data, w, h } = baked('look-deck', () => deckHeights(bounds, decks));
+  texture('lookDeck', data, w, h, THREE.RGFormat, THREE.UnsignedByteType);
+  lookUniforms.lookDeck.value.unpackAlignment = 1;
+}
+function deckHeights({ minX, maxX, minZ, maxZ }, decks) {
   const S = LAMP_CELL, w = Math.ceil((maxX - minX) / S), h = Math.ceil((maxZ - minZ) / S), px = new Uint8Array(w * h), seen = new Uint8Array(w * h);
   for (const l of decks?.legs ?? []) for (const p of l.st) {
     const R = Math.max(p.l, p.r) + 6, c0 = Math.max(0, Math.floor((p.x - R - minX) / S)), c1 = Math.min(w - 1, Math.floor((p.x + R - minX) / S)), r0 = Math.max(0, Math.floor((p.z - R - minZ) / S)), r1 = Math.min(h - 1, Math.floor((p.z + R - minZ) / S));
@@ -88,11 +94,10 @@ export function bakeDecks({ minX, maxX, minZ, maxZ }, decks) {
   }
   const both = new Uint8Array(w * h * 2);
   for (let i = 0; i < w * h; i++) both[i * 2] = px[i];
-  for (const LAND_BOX of LAND_BOXES) for (let r = Math.max(0, Math.floor((LAND_BOX[1] - minZ) / S)); r < h && r * S + minZ < LAND_BOX[3]; r++) for (let c = Math.max(0, Math.floor((LAND_BOX[0] - minX) / S)); c < w && c * S + minX < LAND_BOX[2]; c++) {
+  for (const [x0, z0, x1, z1] of LAND_BOXES) for (let r = Math.max(0, Math.floor((z0 - minZ) / S)); r < h && r * S + minZ < z1; r++) for (let c = Math.max(0, Math.floor((x0 - minX) / S)); c < w && c * S + minX < x1; c++) {
     both[(r * w + c) * 2 + 1] = Math.min(255, Math.max(0, Math.round(-landY((c + 0.5) * S + minX, (r + 0.5) * S + minZ) / DECK_LOW * 255)));
   }
-  texture('lookDeck', both, w, h, THREE.RGFormat, THREE.UnsignedByteType);
-  lookUniforms.lookDeck.value.unpackAlignment = 1;
+  return { data: both, w, h };
 }
 
 const LAMP_MOST = 2;  // where many lamps stand close together the light nears this and no more
@@ -100,7 +105,7 @@ const LAMP_MOST = 2;  // where many lamps stand close together the light nears t
 export function bakeLamps({ minX, maxX, minZ, maxZ }, heads) {
   const S = LAMP_CELL, w = Math.ceil((maxX - minX) / S), h = Math.ceil((maxZ - minZ) / S), sum = new Float32Array(w * h * 5), c = new THREE.Color();
   for (const L of heads) {
-    const { color, top, far } = L.own ?? LAMP_LIGHT[L.light], y = Math.max(2.2, L.y), y2 = y * y, f2 = far * far;
+    const { color, top, far } = L.own ?? LAMP_LIGHT[L.light], y = Math.max(2.2, L.y - landY(L.x, L.z)), y2 = y * y, f2 = far * far;
     c.setHex(color);
     const x0 = Math.max(0, Math.floor((L.x - far - minX) / S)), x1 = Math.min(w - 1, Math.ceil((L.x + far - minX) / S));
     const z0 = Math.max(0, Math.floor((L.z - far - minZ) / S)), z1 = Math.min(h - 1, Math.ceil((L.z + far - minZ) / S));

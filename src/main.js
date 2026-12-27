@@ -214,6 +214,7 @@ bindLookSky(dayNight.sky.material.uniforms); // what wet ground mirrors
 const weather = ctx.weather = createWeather(ctx);
 const props = loadProps();
 props.catch(() => {}); // reported where it is awaited
+const later = readBaked('later'); // asked for at once: nobody walks before all of it is there, and it takes a worker a second to unpack
 const first = startFirst(ctx, { buildings: loadBuildings, collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
 { // the surfaces of the street, made by the graphics card: no files
   const grown = growLook(renderer);
@@ -269,7 +270,7 @@ async function join(name, system = null) {
 async function theRest() {
   const rooms = loadRooms(); // the furniture behind the windows
   scene.add = (...objects) => { waiting.push(...objects); return scene; };
-  await readBaked('later');
+  await later;
   stage('later-files');
   for await (const [name, system] of startRest(ctx)) await join(name, system);
   await join('street-solids');

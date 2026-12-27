@@ -446,7 +446,7 @@ void main() {
     vUv.y = 1.0 - far * 0.2;
     float across = position.x * (1.3 + 0.09 * far) * iB.y / 0.95;
     p = iA.xy + fwd * along + right * across;
-    vCol = vec3(1.0, 0.9, 0.72) * 0.42 * uNight * iB.w;
+    vCol = vec3(1.0, 0.9, 0.72) * 0.25 * uNight * iB.w;
   } else {
     float along = -iB.x - 0.9 + position.z * 1.1;
     p = iA.xy + fwd * along + right * position.x * iB.y * 1.05;

@@ -17,7 +17,7 @@ Confidence words are the researcher's: READ, ESTIMATE, NOT RESOLVED. Chainage `s
 of the tunnel portal.
 
 Standing decisions:
-- **D1** The scene shows Warren finished (CLAUDE.md).
+- **D1** The scene shows Warren finished (CLAUDE.md). REPLACED on 27 December 2026 by the owner: Warren as it stands today, `../warren-today.md`.
 - **D2** No Kenmore roof sign. (Changed by the owner on 27 December 2026: the CITGO sign is built, `refs/survey/roof-sign.md`.)
 - **D3** No Type 10 cars.
 - **D4** No BU mascot or wordmarks (CLAUDE.md).
@@ -156,7 +156,7 @@ Checked and applied: 8 items.
    - Built: `src/props-data.js` at -71.1065638 / 42.350349, near the plaza centre (from the OSM node moved by Flowcast).
    - The repo's photo survey and #55 put it at the plaza's EAST edge on a low plinth.
    - To settle: a photo.
-4. **SKIPPED (D1). Warren frontage:** a covered walkway until Aug 2028, and a dorm hotspot reduced for the closed tower.
+4. **APPLIED December 2026 (the walkway; the hotspot is not reduced). Warren frontage:** a covered walkway until Aug 2028, and a dorm hotspot reduced for the closed tower.
 5. **SKIPPED (D4). The Rhett bench:** a mascot sculpture.
 
 Checked and applied: 9 items.
@@ -176,7 +176,7 @@ Checked and applied: 9 items.
    - Apply at the Kenmore end; elsewhere this is an ESTIMATE.
 2. **DROPPED, 25 December 2026. The CDS crown at night:** there is no open-air pavilion on top, the finished building ends in a closed box (`refs/survey/cds-as-built.md`).
 3. **PARTLY (low). CAS / Theology limestone at night:** a cool grey wash on the lower 2-3 storeys and an amber bleed from the chapel floodlight at CAS's west end (ESTIMATE). Missing from the `looks` entries.
-4. **SKIPPED (D1). Warren:** Tower B dark, construction floods, the lit covered walkway.
+4. **APPLIED December 2026. Warren:** Tower B dark, construction floods, the lit covered walkway.
 5. **DONE, 27 December 2026. The Kenmore roof sign and its two night states**: `refs/survey/roof-sign.md`.
 
 Checked and applied: 10 items.

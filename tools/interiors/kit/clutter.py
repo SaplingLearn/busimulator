@@ -272,11 +272,11 @@ def picture_set(P, frame="black"):
 @part("poster", "clutter", mount="wall", tint=("ground",))
 def poster(P, ground="slate_blue", w=.6, h=.9, y=1.05):
     """Unframed poster: a coloured ground with plain shapes."""
-    P.box(ground, -w / 2, w / 2, y, y + h, 0, .002, only="f")
-    P.poly((236, 200, 120), [(.06 + .15 * math.cos(math.radians(a)), y + .58 + .15 * math.sin(math.radians(a)), .003) for a in range(0, 360, 45)])
-    P.shape((32, 40, 52), [(-w / 2 + .02, y + .16), (w / 2 - .02, y + .16), (w / 2 - .02, y + .34), (.1, y + .46), (-.05, y + .34), (-.17, y + .52), (-w / 2 + .02, y + .38)], lambda u, v: (u, v, .004))
+    P.box(ground, -w / 2, w / 2, y, y + h, 0, .010, only="fltr")         # nearer to the wall it flickers from across the room
+    P.poly((236, 200, 120), [(.06 + .15 * math.cos(math.radians(a)), y + .58 + .15 * math.sin(math.radians(a)), .013) for a in range(0, 360, 45)])
+    P.shape((32, 40, 52), [(-w / 2 + .02, y + .16), (w / 2 - .02, y + .16), (w / 2 - .02, y + .34), (.1, y + .46), (-.05, y + .34), (-.17, y + .52), (-w / 2 + .02, y + .38)], lambda u, v: (u, v, .016))
     for i in range(2):
-        P.box("paper", -w / 2 + .05, w / 2 - .05 - .16 * i, y + .09 - .045 * i, y + .11 - .045 * i, .002, .004, only="f")
+        P.box("paper", -w / 2 + .05, w / 2 - .05 - .16 * i, y + .09 - .045 * i, y + .11 - .045 * i, 0, .013, only="f")
 
 
 @part("mirror_wall", "clutter", mount="wall", tint=("frame",))

@@ -128,7 +128,7 @@ export async function createCulling(ctx) {
     for (const b of batches) {
       const ch = b.chunks;
       for (let i = 0; i < ch.count; i++, s++) {
-        let k = kinds.indexOf(ch.kind[i]);
+        let k = kinds.findIndex((q, j) => q === ch.kind[i] && defNear[j] === ch.near[i] && defFar[j] === ch.far[i]); // parts of one kind may have bands of their own
         if (k < 0) { k = kinds.length; kinds.push(ch.kind[i]); defNear.push(ch.near[i]); defFar.push(ch.far[i]); }
         kindOf[s] = k;
         const lim = T.outside[ch.kind[i]], o = i * 6;

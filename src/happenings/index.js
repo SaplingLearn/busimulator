@@ -106,6 +106,8 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   /** The ground under a thing or a person, asked for again only when it has moved: the question is dear (src/streets/decks.js). */
   const under = (o) => { const dx = o.x - o.gx, dz = o.z - o.gz; if (!(dx * dx + dz * dz < 0.0144)) { o.gx = o.x; o.gz = o.z; o.gy = groundY(o.x, o.z); } return o.gy; };
   const lookOf = (ev, day, i, p) => { const l = randomLook(hash(p.as ?? `${ev.id}/${day}/${i}`) + (p.look?.seed ?? 0)); return compileLook({ ...l, ...(p.role === 'host' ? { bag: null, hand: null, headphones: null } : null), ...p.look }); }; // (who looks after a table has put his things down)
+  /** His place is x, z now: who is moved by step() comes to where that has him, and leaves from there. */
+  function leadTo(f, x, z) { const w = f.way; w.pts[0][0] = x; w.pts[0][1] = z; if (w.pts.length < 2) return; const more = hyp(w.pts[1][0] - x, w.pts[1][1] - z) - w.sum[1]; for (let k = 1; k < w.sum.length; k++) w.sum[k] += more; w.long += more; f.gone += more; }
   /** The way in for somebody: from the end of the event's `way` to his place; lengths added up. */
   function wayOf(ev, p) { const pts = [[p.x, p.z], ...(p.way ?? ev.way ?? [])], sum = [0]; for (let i = 1; i < pts.length; i++) sum.push(sum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return { pts, sum, long: sum[sum.length - 1] }; }
 
@@ -128,6 +130,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       return { p, slot, way, x: p.x, z: p.z, gx: NaN, gz: NaN, gy: 0.5, y, h: p.h, pose: POSE[p.pose] ?? POSE.stand, speed: 0, is: atOnce || way.long === 0 ? HERE : COMING, gone: atOnce ? 0 : way.long + i * 1.1, host: p.role === 'host', met: -1, far: false, shown: false, vx: 0, vz: 0, turned: p.h };
     }).filter(Boolean);
     if (!atOnce) { let first = Infinity; for (const g of e.folk) if (!g.p.moves) first = Math.min(first, g.gone / H.walk); if (first < Infinity) for (const o of e.things) o.wait += first; } // nothing is put up before somebody is there to do it
+    e.alone = !atOnce && e.folk.length > 0 && e.folk.every((f) => f.p.moves); // (where all of them move, nobody knows beforehand when the first is there)
     stand();
   }
   function takeDown(e) {
@@ -161,7 +164,8 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     mover(x, z, vx, vz) { addMover(x, z, vx, vz); },
     /** Person i of `people` is at x, z, faces h, does `pose` (a name or a number of POSE) at `speed` m/s; y: the height of his feet, where it is not the ground's. */
     person(i, x, z, h, pose = 'stand', speed = 0, y = undefined) {
-      const f = cur.folk[i]; if (!f || f.is !== HERE) return;
+      const f = cur.folk[i]; if (!f) return;
+      if (f.is !== HERE) { if (f.is === COMING && f.p.moves) leadTo(f, x, z); return; }
       if (stepDt > 0) { f.vx = (x - f.x) / stepDt; f.vz = (z - f.z) / stepDt; if (f.vx * f.vx + f.vz * f.vz > 25) f.vx = f.vz = 0; }
       if (y !== undefined) f.y = y;
       f.x = x; f.z = z; f.h = f.turned = h; f.pose = typeof pose === 'number' ? pose : POSE[pose] ?? 0; f.speed = speed;
@@ -186,12 +190,14 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       return true;
     },
   });
+  /** Somebody of the event has arrived and is near the spot. */
+  function answers(e, t) { for (let i = 0; i < e.folk.length; i++) { const f = e.folk[i]; if (f.is === HERE && hyp(f.x - t.x, f.z - t.z) < 4) return true; } return false; }
   function findTalk(px, pz) {
     talkTo = null; talkK = -1; talkD = Infinity;
     for (const e of all) if (e.on && !e.closing && e.dist < 20) for (let k = 0; k < e.talk.length; k++) {
       const t = e.talk[k], d = hyp(t.x - px, t.z - pz);
       if (t.on && !t.on()) continue;
-      if (d < t.r && d < talkD) { talkTo = e; talkK = k; talkD = d; }
+      if (d < t.r && d < talkD && (t.on || answers(e, t))) { talkTo = e; talkK = k; talkD = d; } // (a board or a dog speaks for itself: its own `on` says when)
     }
   }
 
@@ -205,7 +211,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       let pose = f.pose, speed = f.speed, h = f.h, up = true;
       if (f.is !== HERE) { // on the way: `gone` m from his place (more than there is of it: not there yet)
         const w = f.way; f.gone += (f.is === COMING ? -1 : 1) * H.walk * dt;
-        if (f.is === COMING && (f.gone <= 0 || (f.gone < w.long && !f.shown && f.far && !seen(f.p.x, e.y, f.p.z, 1)))) { f.is = HERE; f.x = f.p.x; f.z = f.p.z; f.vx = f.vz = 0; f.turned = f.p.h; }
+        if (f.is === COMING && (f.gone <= 0 || (f.gone < w.long && !f.shown && f.far && !seen(f.p.x, e.y, f.p.z, 1)))) { f.is = HERE; f.x = f.way.pts[0][0]; f.z = f.way.pts[0][1]; f.vx = f.vz = 0; f.turned = f.p.h; }
         else if (f.gone >= w.long || (f.is === GOING && !f.shown && f.gone > 0.5)) { up = false; f.vx = f.vz = 0; if (f.is === GOING) f.gone = 1e9; }
         else {
           const g = Math.max(0, f.gone); let k = 1; while (k < w.sum.length - 1 && w.sum[k] < g) k++;
@@ -258,14 +264,14 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       // (another day: other clubs; only what runs past midnight stays as it was)
       if (want && e.closing) takeDown(e);
       if (want && !e.on) setUp(e, quick);
-      else if (!want && e.on && !e.closing) { if (quick) takeDown(e); else { e.closing = true; e.since = 0; e.folk.forEach((f, i) => { f.is = GOING; f.gone = f.way.long ? -i * 1.3 : 1e9; }); } }
+      else if (!want && e.on && !e.closing) { if (quick) takeDown(e); else { e.closing = true; e.since = 0; e.folk.forEach((f, i) => { if (f.p.moves && f.is === HERE) leadTo(f, f.x, f.z); f.is = GOING; f.gone = f.way.long ? -i * 1.3 : 1e9; }); } }
       if (e.on) any = true;
     }
     batch.visible = any;
     if (any) {
       findTalk(px, pz); whoSpeaks(px, pz);
       for (const e of all) if (e.on) {
-        cur = e; e.since += stepDt;
+        cur = e; e.since += stepDt; if (e.alone) { for (let i = 0; i < e.folk.length; i++) if (e.folk[i].is === HERE) e.alone = false; if (e.alone) e.since = 0; }
         if (e.ev.step) { now.day = e.day; now.hours = hours; now.player = away ? null : p; now.asked = e.asked; e.ev.step(T, out, now); }
         folkOf(e, stepDt, still, px, pz, c.obstacles);
         let left = 0;

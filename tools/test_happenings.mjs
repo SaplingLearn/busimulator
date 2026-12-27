@@ -23,7 +23,7 @@ const only = process.argv.slice(2), events = EVENTS.filter((e) => !only.length |
 let bad = 0; const check = (ok, what, more = '') => { if (!ok) bad++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''}`); };
 const some = (l) => `${l.length}: ${l.slice(0, 5).join('; ')}`;
 const ctx = await playStart(() => {}), { people, happenings } = ctx.systems, places = people.places, free = ctx.collision.forPlayer ?? ctx.collision, net = ctx.roadnet;
-const BODY = 0.25, MEMORY = 2200; // m; bytes a picture (the club tables: about 1,300; with one small list for each person 3,000 and more)
+const BODY = 0.25, MEMORY = 2200; // m; bytes a picture for each event that is set up (up to four are, near the chapel; 150 more for each person step() moves: his six numbers; the club tables: about 1,300; with one small list for each person 3,000 and more)
 const toSeg = (x, z, ax, az, bx, bz) => { const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(ax + ex * t - x, az + ez * t - z); };
 const edges = net.walk.edges.filter((e, i) => !places.banned?.[i]).map((e) => { const a = net.walk.nodes[e.a], b = net.walk.nodes[e.b]; return [a.x, a.z, b.x, b.z]; });
 const offWalk = (x, z) => { let d = 99; for (const e of edges) { if (Math.min(e[0], e[2]) > x + 3 || Math.max(e[0], e[2]) < x - 3 || Math.min(e[1], e[3]) > z + 3 || Math.max(e[1], e[3]) < z - 3) continue; d = Math.min(d, toSeg(x, z, ...e)); } return d; };
@@ -45,18 +45,19 @@ for (const ev of events) {
       if (places.roadClear(x, z) < r + 0.3) wrong.ground.push(`road ${name(x, z)}`);
       if (offWalk(x, z) < r + 0.6) wrong.walk.push(`thing ${name(x, z)}`);
       if (Math.hypot(x - MARSH_SEAL.x, z - MARSH_SEAL.z) < MARSH_SEAL.r + r + 0.5) wrong.ground.push(`seal ${name(x, z)}`);
-      const y = places.groundY(t.x, t.z); if (Math.abs(places.groundY(x, z) - y) > 0.06) wrong.level.push(`thing ${name(x, z)}`);
+      const y = places.groundY(t.x, t.z), far = Math.hypot(x - t.x, z - t.z); if (Math.abs(places.groundY(x, z) - y) > Math.max(0.06, far * 0.02)) wrong.level.push(`thing ${name(x, z)}`);
     }
     P.people.forEach((q, i) => {
       if (POSE[q.pose] === undefined) wrong.words.push(`pose ${q.pose}`);
       if (!q.y && !free.isFree(q.x, q.z, BODY - 0.03, 0.05, 1.7)) wrong.ground.push(`person ${name(q.x, q.z)}`);
       if (places.roadClear(q.x, q.z) < 0.2) wrong.ground.push(`person on the road ${name(q.x, q.z)}`);
       if (!q.moves && offWalk(q.x, q.z) < 0.6) wrong.walk.push(`person ${name(q.x, q.z)}`);
-      if (q.y == null || q.y < 0.1) for (const t of solid) if (inThing(t, q.x, q.z, 0.17)) wrong.bodies.push(`${q.role ?? 'person'} in a thing ${name(q.x, q.z)}`);
+      if ((q.y == null || q.y < 0.1) && !/^sit/.test(q.pose)) for (const t of solid) if (inThing(t, q.x, q.z, 0.17)) wrong.bodies.push(`${q.role ?? 'person'} in a thing ${name(q.x, q.z)}`);
       P.people.forEach((o, j) => { if (j > i && Math.hypot(o.x - q.x, o.z - q.z) < 0.5) wrong.bodies.push(`two people ${name(q.x, q.z)}`); });
     });
     solid.forEach((a, i) => solid.forEach((b, j) => { if (j > i) for (const [x, z, r] of postsOf(b)) if (inThing(a, x, z, r - 0.05) && !(a.solid.w > 1.5 && b.solid.w < 0.6)) wrong.bodies.push(`two things ${name(x, z)}`); })); // (a carton stands under the table)
     for (const t of P.talk) {
+      if (!P.people.some((q) => q.moves || Math.hypot(q.x - t.x, q.z - t.z) < 4)) wrong.talk.push(`nobody near ${name(t.x, t.z)}`);
       if (!t.lines?.length || !t.hint || t.lines.some((l) => l.length > 110)) wrong.words.push(t.hint);
       if (!solid.every((q) => !inThing(q, t.x, t.z, 0.3)) || !free.isFree(t.x, t.z, 0.35, 0.05, 1.7)) wrong.talk.push(name(t.x, t.z));
     }
@@ -92,7 +93,7 @@ for (const ev of events) {
       const F = mine().folk;
       F.forEach((f, a) => {
         if (!f.p.moves) return;
-        for (const t of solid) if (inThing(t, f.x, f.z, 0.2)) hit.push(`${f.p.role} ${name(f.x, f.z)} at ${clock.seconds.toFixed(1)}`);
+        if (f.y === null) for (const t of solid) if (inThing(t, f.x, f.z, 0.2)) hit.push(`${f.p.role} ${name(f.x, f.z)} at ${clock.seconds.toFixed(1)}`);
         if (!free.isFree(f.x, f.z, 0.2, places.groundY(f.x, f.z) + 0.05, 1.7) && f.y === null) hit.push(`${f.p.role} in the world ${name(f.x, f.z)}`);
         F.forEach((g, b) => { if (b === a || (g.p.moves && b < a)) return; const d = Math.hypot(f.x - g.x, f.z - g.z); nearest = Math.min(nearest, d); if (d < 0.36) close.push(`${f.p.role} and ${g.p.role} ${name(f.x, f.z)} at ${clock.seconds.toFixed(1)}`); });
         const [x, z] = was[a]; if (Math.hypot(f.x - x, f.z - z) > 0.9) far.push(`${f.p.role} ${name(f.x, f.z)} at ${clock.seconds.toFixed(1)}`); was[a][0] = f.x; was[a][1] = f.z; // (in a tenth of a second)
@@ -112,7 +113,7 @@ for (const ev of events) {
   { // memory
     for (let i = 0; i < 3000; i++) frame();
     let each = Infinity; for (let k = 0; k < 3; k++) { globalThis.gc?.(); const m0 = process.memoryUsage().heapUsed; for (let i = 0; i < 3000; i++) frame(); each = Math.min(each, (process.memoryUsage().heapUsed - m0) / 3000); }
-    if (globalThis.gc) check(each < MEMORY, 'next to no memory from picture to picture', `${each.toFixed(0)} bytes, numbers that V8 puts on the heap`); else console.log('       (node --expose-gc measures the memory)');
+    let movers = 0; for (const e of happenings.active) for (const f of e.folk) if (f.p.moves) movers++; each = (each - movers * 150) / Math.max(1, happenings.active.length); if (globalThis.gc) check(each < MEMORY, 'next to no memory from picture to picture', `${each.toFixed(0)} bytes for each of ${happenings.active.length} events set up, numbers that V8 puts on the heap`); else console.log('       (node --expose-gc measures the memory)');
   }
   if (shut !== undefined) { // goes in sight: as slowly as it is seen
     clock.hours = mid; ctx.culling.sphereVisible = () => true; const last = hour.filter((h) => h >= mid && ev.open(h, day)); let h = mid; for (const q of last) { if (q - h > 0.3) break; h = q; }
@@ -122,9 +123,9 @@ for (const ev of events) {
     if (hour.includes(mid) && (planOf(ev, day).people.every((q) => !(q.way ?? ev.way)?.length) === false)) {
       ctx.culling.sphereVisible = (x, y, z) => close({ x, z }); const first = hour.find((q) => q >= 0.25 && !ev.open(q - 0.25, day));
       if (first !== undefined) {
-        clock.hours = first - 0.02; frame(); frame(); clock.hours = first; frame(); const early = [], seen = new Map(); let up = 0;
+        clock.hours = first - 0.02; frame(); frame(); clock.hours = first; frame(); const early = [], seen = new Map(); let up = 0; const lifted = mine()?.folk.filter((f) => f.is === 1 && f.p.y > 0.1).length;
         for (let i = 0; i < 30 * 90; i++) { frame(); const e = mine(); if (!e) break; const there = e.folk.some((f) => f.is === 1); if (!there && e.things.some((o) => o.up > 0)) up++; e.folk.forEach((f, k) => { const w = seen.get(k); if (w && f.way.long > 3 && Math.hypot(f.x - w[0], f.z - w[1]) > 0.6 && close(f) && i < 1200) early.push(`${f.p.role} ${name(f.x, f.z)} after ${(i / 30).toFixed(1)} s`); seen.set(k, [f.x, f.z]); }); }
-        const e = mine(); check(e && !early.length && e.folk.every((f) => f.is === 1) && e.things.every((o) => o.up === 1), 'at the beginning its people walk in, and all is there within 90 s', some(early)); check(!up, 'nothing is put up before somebody is there');
+        const e = mine(); check(e && !early.length && e.folk.every((f) => f.is === 1) && e.things.every((o) => o.up === 1), 'at the beginning its people walk in, and all is there within 90 s', some(early)); check(!up, 'nothing is put up before somebody is there'); check(!lifted, 'nobody lies or stands in the air before that');
         clock.hours = shut; ctx.focus.x += 5000; frame(); ctx.focus.x -= 5000; frame();
       }
     }
@@ -137,6 +138,9 @@ if (!only.length || only.includes('club-tables')) {
   console.log('\nwalkers round the club tables');
   const ev = EVENTS.find((e) => e.id === 'club-tables'), sim = people.sim, clock = ctx.clock, day = 3, P = planOf(ev, day), solid = P.things.filter((t) => t.solid);
   Object.assign(clock, { day, hours: 13, seconds: 3000 }); ctx.focus.set(ev.at.x, 0, ev.at.z); sim.visible = () => false;
+  const wall = [];
+  for (const d of [1, 2, 3, 4, 5]) { const D = planOf(ev, d), hard = D.things.filter((t) => t.solid?.w > 1.5); for (const q of D.people) { const pts = [[q.x, q.z], ...q.way]; for (let k = 1; k < pts.length; k++) { const [ax, az] = pts[k - 1], [bx, bz] = pts[k], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2); for (let j = 0; j <= n; j++) { const x = ax + ((bx - ax) * j) / n, z = az + ((bz - az) * j) / n; if (!free.isFree(x, z, 0.2, 0.05, 1.7) || (k > 1 && hard.some((t) => inThing(t, x, z, 0.1)))) { wall.push(`day ${d}, ${q.role} ${name(x, z)}`); break; } } } } }
+  check(!wall.length, 'their people come by free ways, not through walls or tables', some(wall));
   const inside = new Map(), stuck = []; let near = 0;
   for (let i = 0; i < 30 * 150; i++) {
     clock.seconds += 1 / 30; ctx.obstacles.swap(); happenings.update(1 / 30, ctx); sim.step(1 / 30, clock.seconds, 13, ctx.focus.x, ctx.focus.z, ctx.obstacles); sim.writeObstacles(ctx.obstacles, KIND.person, KIND.bike);

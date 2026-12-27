@@ -28,6 +28,7 @@
 // each other, the player and vehicles (ctx.obstacles, last frame), and stop rather than walk into
 // a moving vehicle.
 
+import { landY } from './land.js';
 import { stopTimes, B_BRANCH_LINE, SERVICE } from './transit-schedule.js';
 import { SPOT, SEAT_HEIGHT } from './people-places.js';
 import { SPOT_FIELDS } from './poses.js';
@@ -220,6 +221,11 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const SEAT_KIND = (k) => k === SPOT.bench || k === SPOT.sit || k === SPOT.table, seatN = []; // the seats round the player
   /** The share of the seats that is taken: about noon more than at breakfast, few at night. */
   const seatShare = () => (0.06 + 0.42 * busy * (1 - 0.8 * night)) * share;
+  /** At the full share: how likely somebody sits or stands at spot s (not at a stop), how many groups talk on a plaza. */
+  const usualAt = (s) => { const k = spots.kind[s]; return k === SPOT.grass ? lawnFactor(hours) : SEAT_KIND(k) ? seatShare() / share : spots.hot[s] >= 0 && hot[spots.hot[s]].kind === 'dorm' ? 0.3 + 0.25 * night : 0.08 + 0.7 * busy * (1 - night * 0.6); };
+  const usualGroups = () => (1 + 4 * busy) * (1 - 0.7 * night);
+  const atStop = (k) => k === SPOT.platform || k === SPOT.bus, GROUP = 2.6; // people in a group on average (spawnStandingGroup)
+  let resting = 0; // so many sit and stand round the focus at the full share, those at the stops left out
   function refreshLists() {
     nLocal = 0; wLocal = 0; nEdge = 0; nFront = 0;
     const R2 = R * R, Re = (R * 0.8) ** 2;
@@ -242,6 +248,11 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       hotW[k] = d < R - 10 && h.nodes.length ? (h.day * (1 - night) + h.night * night) * (h.kind === 'lawn' ? lawnFactor(hours) / 0.5 : 1) : 0;
       if (h.kind === 'platform' || h.kind === 'bus') hotW[k] /= share; // of fewer people more go to the stops
       hotSum += hotW[k];
+    }
+    resting = 0;
+    if (share < 1) {
+      for (let s = 0; s < spots.n; s++) if (!atStop(spots.kind[s]) && hyp(spots.x[s] - fx, spots.z[s] - fz) <= R - 5) resting += usualAt(s);
+      for (let k = 0; k < hot.length; k++) if (hot[k].kind === 'plaza' && hotW[k]) resting += Math.round(usualGroups()) * GROUP;
     }
     seatN.length = 0;
     for (let s = 0; s < spots.n; s++) if (SEAT_KIND(spots.kind[s]) && hyp(spots.x[s] - fx, spots.z[s] - fz) < R - 12) seatN.push(s);
@@ -278,7 +289,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     const ax = nX[e.a], az = nZ[e.a], ex = nX[e.b] - ax, ez = nZ[e.b] - az, L = hyp(ex, ez) || 1e-3;
     let ok = true;
     for (let s = 0; s <= L && ok; s += 0.5) {
-      const px = ax + ex / L * s, pz = az + ez / L * s, gy = places.groundY(px, pz);
+      const px = ax + ex / L * s, pz = az + ez / L * s, gy = places.groundY(px, pz) - landY(px, pz);
       ok = false;
       for (let o = 0; o <= 2.5 && !ok; o += 0.35) ok = collision.isFree(px - ez / L * o, pz + ex / L * o, 0.24, gy, gy + 1.7) || (o > 0 && collision.isFree(px + ez / L * o, pz - ex / L * o, 0.24, gy, gy + 1.7));
     }
@@ -402,8 +413,9 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   /** Can the camera see (x, z)? Never during the warm start, so it comes out the same however the camera looks. */
   const isVisible = (px, pz, r) => !warming && viewFn(px, pz, r);
   /** Room for walker i at (px, pz) at the height he is at: on a footbridge the walls down below are no concern of his, nor is the next tread of a stair. */
-  const feet = (i) => (y[i] > 0.4 ? y[i] + 0.3 : y[i]);
-  const clear = (i, px, pz, r) => collision.isFree(px, pz, girth(i, r), feet(i), y[i] + 1.7);
+  const over = (i) => y[i] - landY(x[i], z[i]); // over the ground there, as the collision counts (src/land.js)
+  const feet = (h) => (h > 0.4 ? h + 0.3 : h);
+  const clear = (i, px, pz, r) => { const h = over(i); return collision.isFree(px, pz, girth(i, r), feet(h), h + 1.7); };
   const girth = (i, r) => (state[i] === ST.goto && (act[i] === ACT.spot || act[i] === ACT.route) ? Math.min(r, 0.13) : r); // to and from a seat: past its arm, knees by the wall (src/seats.js has checked the way at 0.14)
   /** Well out of sight: the place he has to be at, and the body that is drawn after it (8 m: a head turns fast, the simulation is a moment ahead). */
   // (nor if one turns round quickly: 35 degrees of turning are 0.6 m per metre of distance)
@@ -603,9 +615,15 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   }
 
   // ---- population targets -------------------------------------------------------------------
+  /** So many walk. Below the full share it is that share of those who really would: where many sit, stand and wait the
+   *  slots are all taken before everybody walks who is wanted, and a share of the wish would be nearly all of them. */
   function targets() {
-    const walking = Math.round(P.capacity * 0.68 * busy * areaFactor * share);
-    return walking;
+    let walking = P.capacity * 0.68 * busy * areaFactor;
+    if (share < 1) {
+      let waiting = 0; for (let i = 0; i < used; i++) if (state[i] && act[i] === ACT.spot && spotOf[i] >= 0 && atStop(spots.kind[spotOf[i]])) waiting++;
+      walking = Math.min(walking, Math.max(0, N - waiting - resting));
+    }
+    return Math.round(walking * share);
   }
   const bikeTarget = () => Math.round(P.bikeCapacity * busy * 0.95 * (0.5 + 0.5 * areaFactor) * share);
   // the share of the usual number (setShare)
@@ -1107,7 +1125,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     // walls: every step close to one (known every fifth step)
     if ((i + frame) % 5 === 0) nearWall[i] = clear(i, x[i], z[i], BODY + 1) ? 0 : 1;
     if (nearWall[i] && !clear(i, x[i], z[i], BODY - 0.04)) {
-      const r = collision.resolve(x[i], z[i], girth(i, BODY), feet(i), y[i] + 1.7);
+      const h = over(i), r = collision.resolve(x[i], z[i], girth(i, BODY), feet(h), h + 1.7);
       // a big jump means the wall was thin (a fence) and the way out is the far side: stay put
       if (hyp(r.x - x0, r.z - z0) > 0.6) {
         // a big jump goes over a fence or a screen: stay, or step to the nearest free spot close by
@@ -2008,17 +2026,16 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     warming = true;
     // sitting, standing and waiting at their spots
     for (let s = 0; s < spots.n; s++) {
-      const hs = spots.hot[s] >= 0 ? hot[spots.hot[s]] : null;
       if (hyp(spots.x[s] - fx, spots.z[s] - fz) > R - 5) continue;
       const k = spots.kind[s];
       const p = k === SPOT.platform ? (2 + 9 * busy * (1 - 0.6 * night)) / spotsPerHot[spots.hot[s]] : k === SPOT.bus ? 0.15 + 0.45 * busy
-        : k === SPOT.grass ? lawnFactor(h) * share : SEAT_KIND(k) ? seatShare() : (hs?.kind === 'dorm' ? 0.3 + 0.25 * night : 0.08 + 0.7 * busy * (1 - night * 0.6)) * share;
+        : usualAt(s) * share;
       if (rng() < p) spawnAtSpot(s, SEAT_KIND(k) || k === SPOT.step || k === SPOT.stand ? 10 + rng() * 300 : k === SPOT.bus ? 30 + rng() * 300 : k === SPOT.grass ? 60 + rng() * 900 : 1e9);
     }
     // groups talking on the plazas
     for (let hi = 0; hi < hot.length; hi++) {
       if (hot[hi].kind !== 'plaza' || !hotW[hi]) continue;
-      const all = (1 + 4 * busy) * (1 - 0.7 * night), n = Math.max(Math.min(1, Math.round(all)), Math.round(all * share));
+      const all = usualGroups(), n = Math.max(Math.min(1, Math.round(all)), Math.round(all * share));
       for (let g = 0; g < n; g++) spawnStandingGroup(hi);
     }
     // walkers on their way, spread along their routes

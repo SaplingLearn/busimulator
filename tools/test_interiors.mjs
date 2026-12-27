@@ -66,6 +66,7 @@ const collision = buildCollision({
 const world = (b, x, z) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw); return [b.x + x * c + z * s, b.z - x * s + z * c]; };
 const local = (b, x, z) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw), dx = x - b.x, dz = z - b.z; return [dx * c - dz * s, dx * s + dz * c]; };
 const entered = (b) => b.ports.some((o) => o.kind === 'entry');
+const downs = new Map(); // how far a house stands under the avenue's level (tools/closeup/land.py DOWN)
 const nextDoor = new Map(); // decoded a second time: what is next to somebody's way out
 
 for (const [ref, bytes, doors] of index.buildings) {
@@ -101,6 +102,7 @@ for (const [ref, bytes, doors] of index.buildings) {
   }
 
   // ---- the way in
+  downs.set(ref, b.down);
   const W = createWorld(b, kit), cos = Math.cos(b.yaw), sin = Math.sin(b.yaw);
   const toWorld = (x, z) => [b.x + x * cos + z * sin, b.z - x * sin + z * cos], toLocal = (x, z) => [(x - b.x) * cos - (z - b.z) * sin, (x - b.x) * sin + (z - b.z) * cos];
   for (const d of b.doors) d.open = 1;
@@ -120,23 +122,24 @@ for (const [ref, bytes, doors] of index.buildings) {
         const g = Math.hypot(to[0] - x, to[1] - z), wx = x + (to[0] - x) / g * 0.05, wz = z + (to[1] - z) / g * 0.05;
         const outside = W.atEntry(o, wx, wz).d > 0 && W.roomAt(wx, y + 0.9, wz) < 0;
         let q = outside ? W.onSteps(e, wx, wz, x, z) : W.step(wx, wz, x, z, y);
-        if (!q) { const [ax, az] = toWorld(wx, wz), r = collision.resolve(ax, az, BODY, 0, 1.75), [nx, nz] = toLocal(r.x, r.z); q = { x: nx, z: nz, y: W.inFront(e, nx, nz, 0.4) ? W.approach(e, W.atEntry(o, nx, nz).d) : 0 }; }
+        if (!q) { const [ax, az] = toWorld(wx, wz), r = collision.resolve(ax, az, BODY, 0, 1.75), [nx, nz] = toLocal(r.x, r.z); q = { x: nx, z: nz, y: W.inFront(e, nx, nz, 0.4) ? W.approach(e, W.atEntry(o, nx, nz).d) : b.down }; }
         jump = Math.max(jump, Math.abs(q.y - y), Math.hypot(q.x - x, q.z - z));
         x = q.x; z = q.z; y = q.y;
       }
       return { x, z, y, jump, there: steps < 900 };
     };
     const far = e.run + 0.8, out = [mx - o.n[0] * far, mz - o.n[1] * far];
-    const i = walk(out, [ix, iz], 0), room = W.roomAt(i.x, i.y + 0.9, i.z);
+    const i = walk(out, [ix, iz], b.down), room = W.roomAt(i.x, i.y + 0.9, i.z);
     check(i.there && room === o.a, `${at}: walk in`, i.there ? `ends in ${b.rooms[room]?.name ?? 'nothing'}` : `stuck ${W.atEntry(o, i.x, i.z).d.toFixed(2)} m before it`);
     check(i.jump < 0.45, `${at}: no jump on the way in`, `${i.jump.toFixed(2)} m`);
     const back = walk([ix, iz], out, i.y);
-    check(back.there && Math.abs(back.y) < 0.05, `${at}: walk out again`, `at height ${back.y.toFixed(2)}`);
+    check(back.there && Math.abs(back.y - b.down) < 0.05, `${at}: walk out again`, `at height ${back.y.toFixed(2)}`);
     // along the front at arm's length, past the open door, both ways; one does not get stuck in the doorway, nor pulled about
-    if (o.y0 < 0.3) for (const way of [1, -1]) {
+    if (o.y0 - b.down < 0.3) for (const way of [1, -1]) {
       const p = (s) => [mx - o.n[0] * (e.reach + 0.02) - o.n[1] * s, mz - o.n[1] * (e.reach + 0.02) + o.n[0] * s], from = p(-1.1 * way), to = p(1.1 * way);
       if (![-1.1, -0.7, 0.7, 1.1].every((s) => collision.isFree(...toWorld(...p(s)), BODY))) continue;
-      const by = walk(from, to, 0);
+      if ([-1.1, 1.1].some((s) => W.roomAt(p(s)[0], b.down + 0.9, p(s)[1]) >= 0)) continue; // a door in a niche: beside it are rooms, no front to walk along
+      const by = walk(from, to, b.down);
       check(by.there && by.jump < 0.2, `${at}: walk past it`, by.there ? `jump ${by.jump.toFixed(2)} m` : 'stuck');
     }
     if (i.there) starts.push([i.x, i.z, i.y]);
@@ -224,7 +227,7 @@ for (const [ref, , doors] of index.buildings) {
   if (only.length && !only.includes(ref)) continue;
   const f = drawn.get(ref);
   if (!check(!!f, `${ref} is in facades.json`) || !f.doors.length) continue;
-  for (const [x, y, z, , w] of doors) check(f.doors.some((d) => Math.hypot(d[0] - x, d[1] + z) < 0.75 && Math.abs(d[4] - w) < 0.1 && Math.abs(d[5] - y) < 0.3), `${ref}: its front door is one that is drawn`, `at ${x}, ${z}, ${w} m wide`);
+  for (const [x, y, z, , w] of doors) check(f.doors.some((d) => Math.hypot(d[0] - x, d[1] + z) < 0.75 && Math.abs(d[4] - w) < 0.1 && Math.abs(d[5] + (downs.get(ref) ?? 0) - y) < 0.3), `${ref}: its front door is one that is drawn`, `at ${x}, ${z}, ${w} m wide`);
 }
 
 console.log(failures ? `${failures} of ${checks} checks FAILED` : `all ${checks} checks passed`);

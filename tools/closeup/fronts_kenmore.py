@@ -181,6 +181,7 @@ def portal(T, w):
     u, H = w.L / 2, 7.35
     K.clear_box(m, ctx, w, K.Rect(u - 2.75, u + 2.75, -.3, 10.7), .6, ("detail",))
     K.clear_lit(ctx, w, K.Rect(u - 1.9, u + 1.9, 4.5, 7.9))
+    cutwall(T, w, u - 1.6, u + 1.6, H + .84)                         # no painted window behind doors and glass: at night those would follow its light
     dw, dh = 1.06, 3.55
     w.slab(m, STONE, [(u - 2.4, -.2), (u - dw, -.2), (u - dw, dh), (u + dw, dh), (u + dw, -.2), (u + 2.4, -.2), (u + 2.4, H), (u - 2.4, H)], .012, .16)
     w.rect(m, STONE, u - dw, u + dw, 0, dh, .006)                    # over the painted window behind the doors
@@ -213,7 +214,7 @@ def portal(T, w):
             a = u + s * (.42 + .13 * k)
             y = 4.32 - .2 * (1 - ((k - 2) / 2) ** 2)
             w.box(c, STONE, a - .07, a + .07, y - .06, y + .06, .16, .2, "flrtb")
-    F.entrance(m, ctx, w, u, "2", "doors", 0, .96, 2.3, transom=.95, mat=FRAME, lit="lit_warm", hours=(15.8, 30.5), opener=False)
+    F.entrance(m, ctx, w, u, "2", "doors", 0, .96, 2.3, transom=.95, mat=FRAME, lit="lit_soft", hours=(15.8, 30.5), opener=False)
     # green lamps on posts before the door
     for s in (-1, 1):
         a, o = u + s * 3.05, 1.35
@@ -254,6 +255,9 @@ def balconette(T, w, u, o=0.0):
 
 def towers(T, vols, top):
     ctx, m = T.ctx, T.mesh
+    for v in vols[:3]:                                                # the sides of the sills that went, before anything new hangs there
+        for i in range(4):
+            strip(T, side(v, i), -.3, v.top + G.roof_up(v.top), tiers=("close",))
     for v in (vols[0], vols[2]):
         T.v = v
         raw = v.rings[0]
@@ -392,7 +396,7 @@ def glass_porch(T, w, a, b):
         for y in (0, h - .12):
             s.rect(m, SASHWHITE, 0, s.L, y, y + (.2 if y == 0 else .12), .045)
     w.box(m, WHITE, a - .25, b + .25, h, h + .25, 0, d + .3, "flrtb")
-    q = F.entrance(m, T.ctx, p, (a + b) / 2, "2", "doors", 0, .92, 2.15, transom=.3, mat=SASHWHITE, lit="lit_warm", hours=(15.8, 30.6))
+    q = F.entrance(m, T.ctx, p, (a + b) / 2, "2", "doors", 0, .92, 2.15, transom=.3, mat=SASHWHITE, lit="lit_soft", hours=(15.8, 30.6))
     for s, t in ((a + .1, q.u0), (q.u1, b - .1)):
         p.rect(T.m, SASHWHITE, s, t, 1.0, 1.06, .05)
     for s in sides:
@@ -414,7 +418,7 @@ def classroom(T, vols, top):
     eave = v.top + G.roof_up(v.top)
     walls = [side(v, i) for i in range(n)]
     for w in walls:
-        strip(T, w, -.4, eave, proud=2.4)
+        strip(T, w, -.4, eave, proud=2.4, tiers=("main", "detail", "close"))
     recolour(T, {"wall_brick": STUCCO, "blk_granite": "trim_concrete"})
     for i, w in enumerate(walls):
         f, L = front(w), w.L
@@ -463,7 +467,7 @@ def deep_porch(T, w, a, b, head, eave, deep, posts, doors=1):
         w.box(m, STUCCO, x - .17, x + .17, 0, head, -.36, -.02, "flrk")
         w.box(T.m, DARK, x - .2, x + .2, head - .12, head, -.38, 0, "flrb")
     for k, u in enumerate(spread(2, a, b) if doors == 2 else [a + (b - a) * .5]):
-        F.entrance(m, T.ctx, back, u, "2" if doors == 2 else "s2s", "doors", 0, .92, 2.15, transom=.3, mat=FRAME, lit="lit_warm", hours=(15.8, 24.5))
+        F.entrance(m, T.ctx, back, u, "2" if doors == 2 else "s2s", "doors", 0, .92, 2.15, transom=.3, mat=FRAME, lit="lit_soft", hours=(15.8, 24.5))
     for u in spread(3, a, b):
         K.downlight(T.m, w, u, -deep / 2, head, .09, ctx=T.ctx)
     if doors == 2:
@@ -484,7 +488,8 @@ def tower580(T, vols, top):
     for f in faces:                                                  # the pale second storey and what stood on it
         w = f.w
         if w.n[1] > .3 or w.n[0] < -.5 or w.L < 3:
-            K.take(m, ctx, lambda mat, pts: (lambda q: q[0] > -.1 and q[1] < w.L + .1 and q[4] > -.1 and q[5] < .4 and q[2] > ys[1] + .3 and q[3] < ys[2] + .02)(K.on(w, pts)), "detail")
+            for t in ("detail", "close"):
+                K.take(m, ctx, lambda mat, pts: (lambda q: q[0] > -.1 and q[1] < w.L + .1 and q[4] > -.1 and q[5] < .4 and q[2] > ys[1] + .3 and q[3] < ys[2] + .02)(K.on(w, pts)), t)
     north, west = side(v, 7), side(v, 14)
     corner = [side(v, i) for i in range(8, 14)]
     p = north.L / 11
@@ -496,8 +501,14 @@ def tower580(T, vols, top):
         w.box(m, PRECAST, -.05, w.L + .05, ys[2] - .2, ys[2] + .25, -.02, .16, "fb")
         w.box(m, PRECAST, -.05, w.L + .05, ys[10] - .15, ys[10] + .2, -.02, .16, "fb")
     for w in corner:
-        K.take(m, ctx, lambda mat, pts: (lambda q: q[0] > -.15 and q[1] < w.L + .15 and q[4] > -.1 and q[5] < .4 and q[2] > ys[1] + .3)(K.on(w, pts)) and "roof" not in mat and mat != "trim_metal", "detail")
+        for t in ("detail", "close"):
+            K.take(m, ctx, lambda mat, pts: (lambda q: q[0] > -.15 and q[1] < w.L + .15 and q[4] > -.1 and q[5] < .4 and q[2] > ys[1] + .3)(K.on(w, pts)) and "roof" not in mat and mat != "trim_metal", t)
         repaint(T, v, w, ys[1], ys[11], G.B_CAS_1, grey, 1)
+    for w in (north, west):                                          # the foot is a pale storey with tall openings, not one sheet of shop glass
+        n = round(w.L / (1.47 if w is north else 1.4))                # its panes; the doors stand between two piers
+        for c in [w.L * k / n for k in range(3, n - 1, 3)] + [w.L - .31]:
+            w.box(m, PRECAST, c - .31, c + .31, -.2, ys[1] - .25, 0, .16, "flr")
+            w.box(T.far, "blk_granite", c - .34, c + .34, -.1, .4, 0, .19, "flrt")
     turn = Front([c.a for c in corner] + [corner[-1].b])
     for k in range(1, 12, 2):
         turn.box(m, PRECAST, 0, turn.L, ys[k] - .2, ys[k] + .22, -.02, .14, "fb")
@@ -519,7 +530,8 @@ def bay580(T, v, w, a, b, n, ys):
     """A pale bay, `n` windows wide, standing .4 before the brick from the third storey to under the top one."""
     m, O = T.mesh, .4
     y0, y1 = ys[2], ys[10]
-    K.take(m, T.ctx, lambda mat, pts: (lambda q: q[0] > a - .3 and q[1] < b + .3 and -.1 < q[4] and q[5] < .3 and q[2] > y0 and q[3] < y1 + .05)(K.on(w, pts)), "detail")
+    for t in ("detail", "close"):
+        K.take(m, T.ctx, lambda mat, pts: (lambda q: q[0] > a - .3 and q[1] < b + .3 and -.1 < q[4] and q[5] < .3 and q[2] > y0 and q[3] < y1 + .05)(K.on(w, pts)), t)
     K.clear_lit(T.ctx, w, K.Rect(a, b, y0, y1))
     e = .28
     g = w.out(O)
@@ -583,7 +595,7 @@ def bank(T, vols, top):
         f.rect(m, PALE, 0, f.L, -.2, eave)
     whole = [north, nose, tip, south, *W]
     for f in whole:                                                  # the base, left out at the two doors
-        gap = {id(south): (south.L * .22 - 1.6, south.L * .22 + 1.6), id(W[1]): (W[1].L * .3 - .6, W[1].L * .3 + .6)}.get(id(f), (f.L, f.L))
+        gap = {id(south): (south.L * .22 - 1.6, south.L * .22 + 1.6), id(W[1]): (W[1].L * .82 - .6, W[1].L * .82 + .6)}.get(id(f), (f.L, f.L))
         f.box(m, "blk_granite", 0, gap[0], -.2, .45, 0, .05, "ftr")
         f.box(m, "blk_granite", gap[1], f.L, -.2, .45, 0, .05, "ftl")
     K.sweep(m, ring, [(0, 0), (.1, 0), (.1, 1.5), (0, 1.5)], TEAL, eave - 1.5, closed=True)
@@ -593,8 +605,8 @@ def bank(T, vols, top):
     F.entrance(m, ctx, sw, south.L * .22, "s2s", "canopy", 0, .95, 2.3, transom=.5, mat="kit_alum", shell=TEAL, depth=1.2, lamps=2, thick=.25)
     lay(T, sw, [("louvre", south.L * .10, {"y0": 5.4, "wide": 1.6, "high": .8}), ("lamp", south.L * .33, {"y": 3.1}), ("lamp", south.L * .93, {"y": 3.1})], top)
     lane = W[1].wall(0, W[1].L)
-    F.entrance(m, ctx, lane, lane.L * .3, "1", "canopy", 0, .95, 2.2, transom=0, mat="kit_alum", shell="kit_alum", depth=.9, lamps=1, over=.35, thick=.12)
-    lay(T, lane, [("louvre", lane.L * .75, {"y0": 4.6, "wide": 1.4, "high": .9}), ("meters", lane.L * .6, {"n": 2}), ("pipe", .2, {"top": eave - 1.6})], top)
+    F.entrance(m, ctx, lane, lane.L * .82, "1", "canopy", 0, .95, 2.2, transom=0, mat="kit_alum", shell="kit_alum", depth=.9, lamps=1, over=.35, thick=.12)
+    lay(T, lane, [("louvre", lane.L * .3, {"y0": 4.6, "wide": 1.4, "high": .9}), ("meters", lane.L * .56, {"n": 2}), ("pipe", .2, {"top": eave - 1.6})], top)
     nw = north.wall(0, north.L)
     lay(T, nw, [("louvre", north.L - 2.6, {"y0": 5.2, "wide": 1.8, "high": .9}), ("camera", north.L - 4.4, {"y": 4.2}), ("fire", north.L - 1.2)], top)
 
@@ -653,6 +665,7 @@ def yawkey(T, vols, top):
     for x in (c - 1.9, c, c + 1.6):
         K.downlight(T.m, w, x, 1.2, 3.05, .1, ctx=ctx)
     w.box(T.far, "blk_granite", a, c - 2.5, -.1, .35, 0, .05, "ftr")
+    lay(T, w, [("louvre", 3.75, {"y0": 2.3, "wide": .8, "high": .55}), ("fire", b - .7)], top)      # ESTIMATE
     w.box(T.far, "blk_granite", c + 2.5, b, -.1, .35, 0, .05, "ftl")
     # orange brick with its glass bay
     a, b = brick
@@ -681,7 +694,7 @@ def cutwall(T, w, a, b, top):
     def test(mat, pts):
         u0, u1, y0, y1, o0, o1 = K.on(w, pts)
         return -.35 < o0 and o1 < 2.6 and u0 > a - .4 and u1 < b + .4 and y1 < top + .02
-    for t in ("detail",):
+    for t in ("detail", "close"):
         K.take(T.mesh, T.ctx, test, t)
     K.clear_lit(T.ctx, w, K.Rect(a - .2, b + .2, -1, top))
     small = lambda mat, pts: test(mat, pts) and mat not in G.TEXTURED and "roof" not in mat

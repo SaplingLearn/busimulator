@@ -143,9 +143,12 @@ export function treeMaterial(U) {
             else size *= smoothstep(0.0, 0.3, room);
           }
           if (aK.y >= LEAF) size *= smoothstep(0.5, 1.9, distance(cameraPosition, (batchingMatrix * vec4(position - aOff, 1.0)).xyz)); // no spray in the camera's face
-          if (tree.w > 1.5) { // pruned to let people pass (stand.js pruning): over 4 on a lawn, there only wood
-            vec3 c = (batchingMatrix * vec4(position - aOff, 1.0)).xyz - foot; bool wood = aK.y < LEAF && aK.x > 0.0;
-            if (c.y < ${F(HEAD)} && (tree.w < 3.5 ? wood || aK.y >= LEAF : wood && length(c.xz) > ${F(FORK)})) { size = 0.0; cutUp = (${F(HEAD)} - c.y) / length(bm3[1]); } // the limb ends in a point at that height
+          if (tree.w > 1.5) { // pruned to let people pass (stand.js pruning): over 4 not in a pit, there only wood; 4 to 5 not at the fork
+            vec3 c = (batchingMatrix * vec4(position - aOff, 1.0)).xyz - foot; bool leaf = aK.y >= LEAF, wood = !leaf && aK.x > 0.0;
+            if (tree.w < 3.5 ? wood || leaf : wood && (tree.w > 5.5 || length(c.xz) > ${F(FORK)})) {
+              if (c.y < ${F(HEAD)}) { size = 0.0; cutUp = (${F(HEAD)} - c.y) / length(bm3[1]); } // the limb ends in a point at that height
+              else if (wood) cutUp = max(0.0, ${F(HEAD)} - c.y - (bm3 * aOff).y * size) / length(bm3[1]); // nor does the underside of a thick one hang lower
+            }
           }
           placed += aOff * (size - 1.0); placed.y += cutUp;
         }
@@ -263,13 +266,13 @@ export function treeMaterial(U) {
       .replace('#include <color_fragment>', '')
       .replace('#include <normal_fragment_begin>', /* glsl */`
         float faceDirection = 1.0;
-        vec3 normal = normalize(vNormal);
+        vec3 normal = normalize(vNormal), dx = dFdx(vViewPosition), dy = dFdy(vViewPosition); // (here, for all pixels: inside the branch of only some of a block of four they are undefined, and came out as no number at all)
         if (vLeaf.z >= 31.0) normal = normalize(vR * tilt.x + vUp * tilt.y + cross(vR, vUp) * sqrt(max(0.02, 1.0 - dot(tilt.xy, tilt.xy))));
         else if (leafy > 0.5) {
           // each leaf lies a little differently
           normal = normalize(normal + vec3(tilt.x, tilt.y * 0.8, 0.0) * 0.7);
         } else if (dot(tilt, tilt) > 0.0) {
-          vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition), a = cross(dy, normal), b = cross(normal, dx);
+          vec3 a = cross(dy, normal), b = cross(normal, dx);
           float det = dot(dx, a);
           normal = normalize(abs(det) * normal - 0.018 * sign(det) * (tilt.x * a + tilt.y * b));
         }

@@ -172,7 +172,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   }
   /** 0..1 between the short and the long baked stride for person i at its speed. */
   function strideWeight(i, run) {
-    const v = speed[i], h = looks[i * LOOK + 2];
+    const v = Math.abs(speed[i]), h = looks[i * LOOK + 2];
     const [s0, s1] = run ? RUN_STRIDES : WALK_STRIDES;
     const natural = run ? 1.2 + 0.05 * v : 0.74 + 0.2 * v;
     return clamp((v / (natural * h) - s0) / (s1 - s0), 0, 1);
@@ -187,7 +187,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     const w = want[i];
     if ((w === POSE.cross || w === POSE.knees) && looks[i * LOOK + 22] & HANGING) return POSE.stretched; // (in a skirt or a long coat)
     if (w !== POSE.walk && w !== POSE.run) return w;
-    const v = speed[i];
+    const v = Math.abs(speed[i]); // (below zero: backwards)
     if (v < STOP_SPEED) return POSE.stand;
     if (w === POSE.run) return v > 1.2 ? POSE.run : POSE.walk;
     const run = eff[i] === POSE.run ? v > RUN_FROM - 0.2 : v > RUN_FROM;
@@ -245,7 +245,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
       if (was) { seat[i] = down ? e : -1; sat[i] = down ? 1 : 0; } else if (down) { if (seat[i] !== e && sat[i] <= 0) idleT[i] = -SIT_TIME; seat[i] = e; if (sat[i] < 1) sat[i] = Math.min(1, sat[i] + dt / SIT_TIME); } // (the loop starts as he has sat down)
       else if (seat[i] >= 0 && (sat[i] -= dt / SIT_TIME) <= 0) { sat[i] = 0; seat[i] = -1; }
       const gaitOn = e === POSE.walk || e === POSE.run || pr === POSE.walk || pr === POSE.run;
-      if (gaitOn && speed[i] > 1e-3) gait[i] = (gait[i] + cadence(i, e === POSE.run || (e !== POSE.walk && pr === POSE.run)) * dt) % 1;
+      if (gaitOn && Math.abs(speed[i]) > 1e-3) gait[i] = (gait[i] + cadence(i, e === POSE.run || (e !== POSE.walk && pr === POSE.run)) * dt) % 1;
       idleT[i] += dt;
       if (e === POSE.ride || pr === POSE.ride) ride[i] = (ride[i] + speed[i] / (RIDE.metresPerCrank * h) * dt) % 1;
 
@@ -340,7 +340,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     setTransform(i, x, y, z, heading) { px[i] = x; py[i] = y; pz[i] = z; hd[i] = heading; },
     setPosition(i, x, y, z) { px[i] = x; py[i] = y; pz[i] = z; },
     setHeading(i, heading) { hd[i] = heading; },
-    /** Speed over the ground, m/s: drives the walk / run cycle and the pedalling. */
+    /** Speed over the ground, m/s: drives the walk / run cycle and the pedalling. Below zero he walks backwards. */
     setSpeed(i, v) { speed[i] = v; },
     /** POSE.* or its name. Cross-fades unless `instant`. */
     setPose(i, pose, instant = false) { want[i] = poseIndex(pose); if (instant) fresh[i] = 1; },
