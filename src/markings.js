@@ -52,6 +52,7 @@ import { GLYPHS, MARK_COLORS } from './road-marks.js';
 import { glyph } from './road-glyphs.js';
 import { arenaPlaza } from './arena-plaza.js';
 import { paintBorder, trackRuns, without } from './ground-paving.js';
+import { clipBox, sportsPlan } from './sports-fields.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 /** Distance bands, metres from the camera to the nearest point of a grid cell's box. */
@@ -93,6 +94,10 @@ export const MARKING_COLORS = {
   turfA: 0x6fa25a,
   turfB: 0x4f8446,
 
+  // playing fields and courts (src/sports-fields.js); all ESTIMATE but the kinds of ground, which the map has
+  fieldLine: 0xe9ebe2, fieldFaint: 0xc9bf62, courtLine: 0xe8e8e2, // on grass and turf; the second sport's; on courts and the track
+  fieldTurf: 0x5c9a55, fieldGrass: PALETTE.pitch, fieldDirt: 0xa28260,
+  trackRubber: 0xa4594b, courtClay: 0x8b9a83, courtOut: 0x4f7a5c, courtIn: 0x6d9c7a, courtAsphalt: 0x74757a,
   patioPaver: 0xd0c8ba,     // Fox Fountain Patio: concrete pavers (material ESTIMATE: "hard terrace")
   patioJoint: 0xb1a898,
 };
@@ -316,6 +321,12 @@ export async function createMarkings(ctx) {
     }
   }
   arenaPlaza(P, L, rect, segmentInside, col);
+  { // playing fields: the ground of the courts and diamonds, and the lines
+    const plan = sportsPlan();
+    for (const q of plan.paint) P.polygon(q.hole ? [q.ring, q.hole] : [q.ring], P.y, col[q.c]);
+    for (const q of plan.lines) { const r = clipBox(q.ring, ground.data.bounds); if (r) { const v = []; for (let i = 0; i < r.length; i += 2) v.push(L.vert(r[i], L.y, r[i + 1], col[q.c])); for (let k = 1; k + 1 < v.length; k++) L.tri(v[0], v[k], v[k + 1]); } }
+    counts.fields = plan.lines.length;
+  }
   counts.kenmore = kenmorePaving(P, Pr, Lr, col, ground.data, kenmoreCrossings, surface);
   {
     // the turf weave at the Booth Theatre plaza: over-under strips, the paving showing in the gaps
