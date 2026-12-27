@@ -306,6 +306,11 @@ export function growTree(kind, size, seed, opt = {}) {
   });
 
   // ---- tubes -----------------------------------------------------------------------------------
+  const nTrunk = trunk.pts.length; // so many points without the end below, which only the near tree has
+  { // the trunk runs out between its uppermost limbs, or it ends in a flat cut
+    const P = trunk.pts[nTrunk - 1], d = norm(sub(P, trunk.pts[nTrunk - 2])), R = trunk.rad[nTrunk - 1];
+    if (R > 0.02) for (const [k, q] of [[1, 0.7], [2.2, 0.08]]) { trunk.pts.push(add(P, d, R * k)); trunk.rad.push(R * q); }
+  }
   /** 1 at the trunk's bark, 0 a trunk's width out: there a limb takes the trunk's light and roundness, or its foot is a stub laid on it. */
   const joins = (q, y = clamp(q[1], 0, leaderTop), c = onTrunk(y), x = q[0] - c[0], z = q[2] - c[2], l = Math.hypot(x, z)) => [clamp(2 - l / trunkR(y), 0, 1) * clamp((leaderTop - q[1]) * 2, 0, 1), l > 1e-4 ? V(x / l, 0, z / l) : V(1, 0, 0)];
   const flare = f.flare ?? 0.55, buttress = Array.from({ length: 5 }, (_, i) => [(i / 5) * TAU + rnd(-0.35, 0.35), rnd(0.5, 1)]);
@@ -313,7 +318,7 @@ export function growTree(kind, size, seed, opt = {}) {
   function tube(b, sides, fine) {
     const { pts, rad } = b, n = pts.length, idx = [], cap = sides >= 9;
     let X = null, v = 0;
-    const at = fine ? pts.map((_, i) => i) : b.trunk ? [1, 3, 5, Math.floor((n + 4) / 2), n - 1] : (b.far ? b.far > 1 : n > 3) ? [0, Math.floor(n / 2), n - 1] : [0, n - 1], rank = b.far && !fine ? Math.min(b.rank, 0.08) : b.rank;
+    const at = fine ? pts.map((_, i) => i) : b.trunk ? [1, 3, 5, Math.floor((nTrunk + 4) / 2), nTrunk - 1] : (b.far ? b.far > 1 : n > 3) ? [0, Math.floor(n / 2), n - 1] : [0, n - 1], rank = b.far && !fine ? Math.min(b.rank, 0.08) : b.rank;
     const rings = [];
     at.forEach((i, ri) => {
       const p = pts[i], T = norm(sub(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]));
