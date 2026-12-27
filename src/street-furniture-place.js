@@ -311,6 +311,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   for (const a of avoid) own.add(a.x, a.z, a.r ?? 0);
   // (nor at the foot of the steps to a door)
   for (const f of collision.flights ?? []) for (const d of [0.1, 0.8]) for (const s of f.w > 1.6 ? [-0.3, 0.3] : [0]) own.add(f.x + f.nx * (f.foot + d) - f.nz * s * f.w, f.z + f.nz * (f.foot + d) + f.nx * s * f.w, Math.min(f.w / 2, 0.8));
+  for (const u of [-4.5, -2.7, -0.9, 0.9, 2.7, 4.5]) own.add(650.6 + 0.987 * u, 67.3 + 0.159 * u, 1.7); // (nor in the porch of 595 Commonwealth Ave: tools/closeup/questrom.py)
   const posts = new StreetFurniturePoints(8);   // trunks, lamps and signal poles by their own size
   for (let i = 0; i + 1 < tr.length; i += 2) posts.add(tr[i], tr[i + 1], 0.35);
   for (const L of lampAt) posts.add(L[0], L[1], 0.25);

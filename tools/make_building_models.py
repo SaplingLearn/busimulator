@@ -2273,17 +2273,19 @@ def paint_specific_bands(cv, rng):
     cv.rect(48, oy + 57, 80, oy + 63, (92, 86, 76))
     cv.rect(48, oy + 57, 80, oy + 57.25, (110, 104, 94))
 
-    # Questrom (Hariri Building), from photos: warm red brick; wide and narrow rectangular windows,
-    # each under a white louvred sunshade panel, on cast-stone sills
+    # 595 Commonwealth Avenue, from photos: warm red brick; wide and narrow rectangular windows in dark
+    # frames on a stone course, each under a pale ribbed panel (tools/closeup/questrom.py builds both)
     oy = B_QUESTROM * BAND_H
-    paint_brick(cv, oy, (196, 132, 114), (212, 194, 182), rng, var=5)  # warm salmon-pink brick (photo)
+    paint_brick(cv, oy, (178, 113, 94), (204, 186, 174), rng, var=5)
     for x0, x1 in ((10, 80), (92, 118)):
-        cv.rect(x0 - 2, oy + 10, x1 + 2, oy + 25, (240, 238, 232))       # bold white louvred sunshade
-        for y in range(13, 25, 4):
-            cv.rect(x0, oy + y, x1, oy + y + 1, (188, 190, 192))
-            cv.rect(x0, oy + y + 1, x1, oy + y + 1.25, (250, 250, 248))
+        cv.rect(x0 - 2, oy + 10, x1 + 2, oy + 25, (232, 229, 220))
+        for k in range(4):                                               # four half-round ribs: light above, shade below
+            y = 10.4 + 3.55 * k
+            cv.rect(x0 - 2, oy + y, x1 + 2, oy + y + 1, (246, 244, 238))
+            cv.rect(x0 - 2, oy + y + 2.25, x1 + 2, oy + y + 3, (212, 208, 198))
+            cv.rect(x0 - 2, oy + y + 3, x1 + 2, oy + y + 3.55, (180, 176, 167))
         cv.shade_v(x0 - 2, oy + 25, x1 + 2, oy + 27, 0.7, 1.0)
-        paint_window(cv, oy, x0, 25, x1, 52, (196, 198, 200), (82, 96, 112), (46, 56, 70), rng, fw=2, cols=1 if x1 - x0 > 40 else 0, rows=0)
+        paint_window(cv, oy, x0, 25, x1, 52, (62, 64, 67), (82, 96, 112), (46, 56, 70), rng, fw=2, cols=1 if x1 - x0 > 40 else 0, rows=0)
         paint_sill(cv, oy, x0 - 2, x1 + 2, 52, (214, 208, 196), rng)
 
     # Questrom base: cream cast stone, square piers, recessed glazing with a transom
@@ -8229,190 +8231,6 @@ def sign_text(mesh, lit_mesh, text, centre, eu, nrm, y0, height, mat="trim_white
                     lit_mesh.wall("lit_neutral", a, b, yb, yb + px * 0.96, (15.0, 15.0, 24.5, 24.5))
 
 
-def landmark_questrom(mesh, b, ctx, rng, vols):
-    """Questrom School of Business, Rafik B. Hariri Building (Canon Associates, 1996), rebuilt from
-    photos (Wikimedia Commons: "BU School of Management", "Boston University Graduate School of
-    Management", Blandford Street station views). What they show:
-    - a big flat-topped block of warm red brick that steps back in tiers: full footprint to about
-      the 7th floor, a ~3 m setback for two more floors, then a top storey set back again, with a
-      light-grey metal penthouse and a ridged glass skylight (over the six-storey atrium) on the roof;
-    - rectangular windows in wide and narrow pairs, each under a white louvred sunshade panel,
-      on cast-stone sills;
-    - light cast-stone band courses where the tiers step, a tall cast-stone base with square piers
-      and recessed glazing, and stone coping on every parapet;
-    - a tall recessed glass slot (stone-framed curtain wall) in the middle of the Comm Ave front over
-      the main entrance, and a second, narrower one towards the east end."""
-    v0 = vols[0]
-    raw = v0.rings[0]
-    tiers = [(raw, 0.0, 26.0, 7)]
-    r1 = offset_ring(raw, -3.0)
-    if inset_ok(raw, r1):
-        tiers.append((r1, 26.0, 33.0, 2))
-        r2 = offset_ring(raw, -6.0)
-        if inset_ok(raw, r2):
-            tiers.append((r2, 33.0, 36.5, 1))
-    top = 0
-    tier_vols = []
-    for k, (ring, base, height, levels) in enumerate(tiers):
-        v = Volume(v0.key if k == 0 else f"{v0.key}#t{k}", [ring], base, height, levels, "brick")
-        v.tags = v0.tags
-        v.bands = (B_QUESTROM, B_QUESTROM_BASE, 4.2)
-        v.tint = "facade_0"
-        v.door = False
-        v.mech = False
-        v.cornice = True
-        v.parapet = 0.9
-        v.party = False
-        v.use = "office"
-        v.library_floors = (1, 2) if k == 0 else ()
-        if k:
-            v.ground = False
-        top = max(top, build_volume(mesh, v, ctx, {b.ref}, rng))
-        tier_vols.append(v)
-    v = tier_vols[0]
-    ring_o = offset_ring(raw, wall_out(v.top))
-    centre, eu, ev, hu, hv = obb(ring_o)
-    ys = storey_lines(v, -0.2, v.top + roof_up(v.top))
-    # cast-stone band course over the base, and one under the first setback
-    n = len(ring_o)
-    for i in range(n):
-        a, bb = ring_o[i], ring_o[(i + 1) % n]
-        if dist(a, bb) < 1:
-            continue
-        nrm = right_normal(a, bb)
-        a2 = (a[0] + nrm[0] * 0.25, a[1] + nrm[1] * 0.25)
-        b2 = (bb[0] + nrm[0] * 0.25, bb[1] + nrm[1] * 0.25)
-        for y, hgt in ((ys[1], 1.1), (ys[-2], 0.7)):
-            mesh.wall("stone_cream", a2, b2, y - hgt, y)
-            mesh.face("stone_cream", [(a2[0], y, -a2[1]), (b2[0], y, -b2[1]), (bb[0], y, -bb[1]), (a[0], y, -a[1])])
-            mesh.face("stone_cream", [(a[0], y - hgt, -a[1]), (bb[0], y - hgt, -bb[1]), (b2[0], y - hgt, -b2[1]), (a2[0], y - hgt, -a2[1])])
-    south = min((eu, ev, (-eu[0], -eu[1]), (-ev[0], -ev[1])), key=lambda d: d[1])
-    east = (-south[1], south[0]) if -south[1] > 0 else (south[1], -south[0])
-    face = max(ring_o, key=lambda q: q[0] * south[0] + q[1] * south[1])
-    fd = face[0] * south[0] + face[1] * south[1] - (centre[0] * south[0] + centre[1] * south[1])
-    # tall glass slots in stone frames on the Comm Ave front
-    gvb, gvt = band_v(B_GLASS)
-    for along, w in ((0.0, 9.0), (0.62 * hu, 4.5)):
-        c = (centre[0] + east[0] * along + south[0] * (fd + 0.35), centre[1] + east[1] * along + south[1] * (fd + 0.35))
-        y0, y1 = ys[1] + 0.2, ys[-2] - 0.8
-        mesh.box("stone_cream", (c[0] - east[0] * (w / 2 + 0.5), c[1] - east[1] * (w / 2 + 0.5)), east, 0.5, 0.4, ys[1], ys[-2], top_mat="stone_cream")
-        mesh.box("stone_cream", (c[0] + east[0] * (w / 2 + 0.5), c[1] + east[1] * (w / 2 + 0.5)), east, 0.5, 0.4, ys[1], ys[-2], top_mat="stone_cream")
-        ga = (c[0] - east[0] * w / 2, c[1] - east[1] * w / 2)
-        gb = (c[0] + east[0] * w / 2, c[1] + east[1] * w / 2)
-        nb = max(1, round(w / 3.0))
-        storeys = max(1, round((y1 - y0) / 3.6))
-        for k in range(storeys):
-            ya = y0 + (y1 - y0) * k / storeys
-            yb = y0 + (y1 - y0) * (k + 1) / storeys
-            mesh.wall("glassfacade_0", ga, gb, ya, yb, (0.0, float(nb), gvb, gvt))
-            light_windows(ctx, v, B_GLASS, ga, gb, ya, yb, nb, south, floor=k + 1)
-            lmb_curtain(mesh.detail, [(LmbWall(ga, gb, south), ya, yb, B_GLASS, nb, 0)], "lmb_frame_dark", d=0.12, mw=0.05)
-    # two tall projecting brick bays on the Comm Ave front, rising to the first setback (photo)
-    qvb, qvt = band_v(B_QUESTROM)
-    for along in (-0.45 * hu, 0.36 * hu):
-        c = (centre[0] + east[0] * along + south[0] * (fd + 0.9), centre[1] + east[1] * along + south[1] * (fd + 0.9))
-        bay_ring = oriented([(c[0] + sx * 4.5 * east[0] + sy * 1.2 * south[0], c[1] + sx * 4.5 * east[1] + sy * 1.2 * south[1])
-                             for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
-        for i in range(4):
-            a, bb = bay_ring[i], bay_ring[(i + 1) % 4]
-            for k in range(1, len(ys) - 1):
-                mesh.wall("facade_0", a, bb, ys[k], ys[k + 1], (0.0, max(1.0, round(dist(a, bb) / 4.2)), qvb, qvt))
-            mesh.wall("stone_cream", a, bb, -0.2, ys[1])
-        mesh.prism("stone_cream", offset_ring(bay_ring, 0.25), ys[-1], ys[-1] + 0.9, top_mat="stone_cream")
-    # main entrance: recessed under the centre slot, with a stone portal
-    pc = (centre[0] + south[0] * (fd + 0.6), centre[1] + south[1] * (fd + 0.6))
-    mesh.box("stone_cream", pc, east, 6.0, 0.6, ys[1] - 1.1, ys[1] + 0.3, top_mat="stone_cream")
-    lmb_questrom_detail(mesh, ctx, b, tier_vols, pc, east, south)
-    # roof: metal penthouse to the west, ridged glass skylight over the atrium in the middle
-    t2 = tier_vols[-1]
-    y_r = t2.top + roof_up(t2.top)
-    # photos: a long, prominent light-grey ribbed metal penthouse runs along the top
-    pc_ = (centre[0] - east[0] * hu * 0.12, centre[1] - east[1] * hu * 0.12)
-    pen = oriented([(pc_[0] + sx * hu * 0.62 * east[0] + sy * hv * 0.30 * south[0], pc_[1] + sx * hu * 0.62 * east[1] + sy * hv * 0.30 * south[1])
-                    for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
-    mesh.prism("penthouse", pen, y_r, y_r + 4.6, top_mat="roof_light")
-    for i in range(4):  # standing ribs
-        a, bb = pen[i], pen[(i + 1) % 4]
-        L = dist(a, bb)
-        e2 = ((bb[0] - a[0]) / L, (bb[1] - a[1]) / L)
-        nrm = right_normal(a, bb)
-        for k in range(1, int(L // 2.4)):
-            c = (a[0] + e2[0] * k * 2.4 + nrm[0] * 0.08, a[1] + e2[1] * k * 2.4 + nrm[1] * 0.08)
-            mesh.box("roof_metal", c, e2, 0.08, 0.08, y_r, y_r + 4.6)
-    sw, sd, rise = 7.0, 4.5, 2.4
-    sk = (centre[0] + east[0] * hu * 0.72, centre[1] + east[1] * hu * 0.72)
-    lo = oriented([(sk[0] + sx * sw * east[0] + sy * sd * south[0], sk[1] + sx * sw * east[1] + sy * sd * south[1])
-                   for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
-    mesh.prism("trim_metal", lo, y_r, y_r + 0.8)
-
-    def P(u, w, y):
-        return (sk[0] + east[0] * u + south[0] * w, y, -(sk[1] + east[1] * u + south[1] * w))
-    y0 = y_r + 0.8
-    # three parallel glass ridges (photos show a ridged glazed roof)
-    for r in range(3):
-        w0 = -sd + 2 * sd * r / 3
-        w1 = w0 + 2 * sd / 3
-        wm = (w0 + w1) / 2
-        for (wa, wb) in ((w0, wm), (wm, w1)):
-            ha = y0 + (rise if wa == wm else 0)
-            hb = y0 + (rise if wb == wm else 0)
-            q = [P(-sw, wa, ha), P(sw, wa, ha), P(sw, wb, hb), P(-sw, wb, hb)]
-            mesh.face("glass_rail", q)
-            mesh.face("glass_rail", q[::-1])
-            if ctx.lit is not None:
-                pr = ctx.lit.prim("lit_soft")
-                base_i = pr.n
-                for qq in q:
-                    pr.pos.extend((qq[0], qq[1] - 0.05, qq[2]))
-                    pr.nrm.extend((0.0, 1.0, 0.0))
-                    pr.uv.extend((15.5, 23.5))
-                pr.idx.extend((base_i, base_i + 1, base_i + 2, base_i, base_i + 2, base_i + 3, base_i, base_i + 2, base_i + 1, base_i, base_i + 3, base_i + 2))
-                pr.n += 4
-        for end in (-1, 1):
-            tri = [P(end * sw, w0, y0), P(end * sw, w1, y0), P(end * sw, wm, y0 + rise)]
-            mesh.face("glass_rail", tri)
-            mesh.face("glass_rail", tri[::-1])
-    return max(top, y_r + 4.6, y0 + rise)
-
-
-def lmb_questrom_detail(mesh, ctx, b, tier_vols, door_c, east, south):
-    """Close-up pieces for Questrom (facade pass): on the brick tiers, cast-stone sills, a light
-    frame and centre mullion on the lowest storeys and the white louvred sunshade over every window
-    standing off the wall; on the cast-stone base, square piers standing proud so the dark-framed
-    glazing reads recessed; a door set under the main portal."""
-    det = mesh.detail
-    clear = [(door_c[0], door_c[1], 6.0)]
-    for t, v in enumerate(tier_vols):
-        recs = lmb_volume_storeys(v, ctx, {b.ref})
-        if t == 0:
-            lmb_windows(det, recs, "trim_white", "lmb_precast", full=2, upper=None, only=(B_QUESTROM,))
-        lmb_windows(det, recs, "lmb_frame_dark", None, full=1, upper=None, only=(B_QUESTROM_BASE,))
-        for (wl, y0, y1, band, nb, k) in recs:
-            h, tile = y1 - y0, wl.L / nb
-            if band == B_QUESTROM:
-                # sunshades: painted at px 8-81 and 90-120, rows 10-25 of the storey
-                for i in range(nb):
-                    for x0, x1 in ((8, 81), (90, 120)):
-                        wl.block(det, "trim_white", tile * (i + x0 / TEX_W), tile * (i + x1 / TEX_W),
-                                 y1 - h * 25 / BAND_H, y1 - h * 10 / BAND_H, 0.0, 0.32, "fdlr" if k < 3 else "fd")
-            elif band == B_QUESTROM_BASE:
-                gaps = lmb_gaps(wl, clear)
-                edges = [0.0] + [tile * (i + 22 / TEX_W) for i in range(nb)] + [wl.L]
-                ends = [tile * (i - 1 + 106 / TEX_W) for i in range(nb)] + [tile * (nb - 1 + 106 / TEX_W), wl.L]
-                for k2 in range(nb + 1):
-                    u0 = 0.0 if k2 == 0 else tile * (k2 - 1 + 106 / TEX_W)
-                    u1 = wl.L if k2 == nb else tile * (k2 + 22 / TEX_W)
-                    if u1 - u0 < 0.1 or any(g0 < (u0 + u1) / 2 < g1 for g0, g1 in gaps):
-                        continue
-                    wl.block(det, "stone_cream", u0, u1, y0, y1 - 0.02, 0.0, 0.26, "fulr")
-    # the main doors: four glass leaves in a dark frame under the portal
-    a = (door_c[0] - south[0] * 0.6 - east[0] * 3.2, door_c[1] - south[1] * 0.6 - east[1] * 3.2)
-    bq = (door_c[0] - south[0] * 0.6 + east[0] * 3.2, door_c[1] - south[1] * 0.6 + east[1] * 3.2)
-    wl = LmbWall(a, bq, south)
-    warren_doors(det, wl, 0.6, wl.L - 0.6, 4, 2.7, o0=0.02, backing=True)
-    wl.block(det, "lmb_rubber", 0.6, wl.L - 0.6, -0.15, -0.13, 0.2, 1.6, "u")
-
-
 def landmark_garage(mesh, b, ctx, rng, vols):
     """Langsam Garage (278 Babcock St): one level, partly below grade, with New Balance Field on its
     roof deck (~3.5 m up) behind a ~0.9 m parapet."""
@@ -9295,7 +9113,7 @@ def landmark_ballpark(mesh, b, ctx, rng, vols):
     return top
 
 
-LANDMARK_FN = {"whoop": lambda *a: CLOSEUP.kenmore.build(*a), "theology": landmark_theology, "questrom": landmark_questrom, "garage": landmark_garage, "chapel": landmark_chapel, "cas": landmark_cas, "warren": landmark_warren,
+LANDMARK_FN = {"whoop": lambda *a: CLOSEUP.kenmore.build(*a), "theology": landmark_theology, "questrom": lambda *a: CLOSEUP.questrom.build(*a), "garage": landmark_garage, "chapel": landmark_chapel, "cas": landmark_cas, "warren": landmark_warren,
                "arena": landmark_arena, "mugar": landmark_modern, "gsu": landmark_modern, "lawtower": landmark_lawtower, "lawlibrary": landmark_lawlibrary,
                "cds": landmark_cds, "ballpark": landmark_ballpark,
                "church": lambda mesh, b, ctx, rng, vols: CLOSEUP.corner_church.build(mesh, b, ctx, vols)}
