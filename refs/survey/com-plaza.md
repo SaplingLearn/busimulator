@@ -55,6 +55,12 @@ See `COM_TREES`. The dense one at (393.5, 92.5) is green in the spring photos: a
 - Lamps 6.2 m high at (413.6, 105.9), (446, 88.7), (450.4, 104), (448, 109.8) (L, high); two of them are in the city's records.
 - A square red pillar 3.4 m high at (401.4, 76.9) beside the avenue's walk (P all years, L): the campus sign kind of `campus-maps`.
 
+## What the model adds to that (E)
+The rail along the upper edge of the banks: one was seen before the west end in the photographs of `com-cummington-as-built.md`; the rest goes by it.
+Basement windows stand under those of the ground floor; number and size are ours. Two trunks were moved up to 2.8 m off the walks they would have stood
+on: the lidar gives the middle of a crown, not a trunk. Tree forms are what comes nearest to the crown seen from above. The benches lie 0.3 to
+0.6 m nearer the lawn than in the photos, off the mapped walk. All colours, and the chairs' and tables' sizes, are ours.
+
 ## NOT RESOLVED
 1. The party lights: from where to where they hang, and whether they still do. Not drawn. 2. The kinds of all trees, shrubs and hedges. 3. What the
 fountain looks like at eye level: finish, letters, where the water falls. 4. Whether a rail runs along the top of the banks. 5. Bike racks and bins: none can be told in
