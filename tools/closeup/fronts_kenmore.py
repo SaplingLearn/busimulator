@@ -281,7 +281,7 @@ def tower_side(T, v, w, ys):
     for a, b in piers:
         w.box(m, TOWER_BRICK, a, b, ys[1] - .3, ys[-1], -.14, 0, "flr")
     for a, b in ((-.06, e), (L - e, L + .06)):
-        w.box(m, POST, a, b, ys[0], ys[-1], -.02, .06, "flr")
+        w.box(m, POST, a, b, ys[0], ys[-1], -.2, .06, "flr")
     for k in range(1, 9):                                          # white panels under the windows, the floor lines over them
         w.rect(m, WHITE, e, L - e, ys[k] - (.3 if k == 1 else .02), ys[k] + .82, -.1)
         w.rect(T.far, POST, e, L - e, ys[k] - .12, ys[k], .008)
@@ -317,7 +317,7 @@ def tower_end(T, v, w, ys, street):
         K.glow(T.ctx, w, K.Rect(a + .08, b - .08, y + .6, min(y + 2.45, ys[-1] - .1)), -.08, "lit_cool" if k % 3 else "lit_neutral", 16.4, 31.0)
         w.rect(T.far, POST, .5, a - .45, y - .06, y + .02, .006)
     for p, q in ((-.06, .5), (L - .5, L + .06)):
-        w.box(m, POST, p, q, ys[0], ys[-1], -.02, .06, "flr")
+        w.box(m, POST, p, q, ys[0], ys[-1], -.2, .06, "flr")
     w.box(m, POST, 0, L, ys[-1] - .3, ys[-1], -.14, .09, "fb")
     # the open ground storey: dark behind concrete posts
     w.box(m, POST, 0, L, ys[1] - .38, ys[1], -.1, .06, "fb")
@@ -708,8 +708,10 @@ def bank(T, vols, top):
     for f in W:
         f.rect(m, PALE, 0, f.L, -.2, eave)
     whole = [north, nose, tip, south, *W]
-    for f in whole:
-        f.box(m, "blk_granite", 0, f.L, -.2, .45, 0, .05, "ft")
+    for f in whole:                                                  # the base, left out at the two doors
+        gap = {id(south): (south.L * .22 - 1.6, south.L * .22 + 1.6), id(W[1]): (W[1].L * .3 - .6, W[1].L * .3 + .6)}.get(id(f), (f.L, f.L))
+        f.box(m, "blk_granite", 0, gap[0], -.2, .45, 0, .05, "ftr")
+        f.box(m, "blk_granite", gap[1], f.L, -.2, .45, 0, .05, "ftl")
     K.sweep(m, ring, [(0, 0), (.1, 0), (.1, 1.5), (0, 1.5)], TEAL, eave - 1.5, closed=True)
     K.sweep(T.far, ring, [(.1, 0), (.14, 0), (.14, .08), (.1, .08)], "kit_alum", eave - 1.52, closed=True)
     # doors: the public one beside the big window (its place is an ESTIMATE), the small one on the lane
@@ -733,10 +735,10 @@ def yawkey(T, vols, top):
     ring = ring_of(v)
     n = len(ring)
     y1, y2 = 4.8, 7.98
-    drum_n, zinc, brick = 2.6, (2.6, 12.0), (12.0, 21.0)
     street = side(v, 12)
     east = side(v, 7)
-    e0 = east.L - 5.0
+    drum_n, zinc, brick = 2.6, (2.6, 12.0), (12.0, street.L / 2)         # up to the middle, where a bay of the painted wall begins
+    e0 = east.L - 5.53                                              # as far as the low wing goes
     for w, a, z in ((east, e0, east.L), *((side(v, i), 0, None) for i in (8, 9, 10, 11)), (street, 0, brick[1])):
         cutwall(T, w, a, w.L if z is None else z, y2)
     round_ = Front([east.at(e0)] + [ring[i] for i in range(8, 13)] + [street.at(drum_n)])
@@ -758,6 +760,9 @@ def yawkey(T, vols, top):
         K.glow(ctx, w, K.Rect(.13, .27, 2.3, 4.2), .1, "lit_neutral", 16.2, 30.6)
     # the grey stretch and the doors
     w = street
+    for t in ("main", "detail"):                                     # the base that ran along the whole wall
+        K.take(m, ctx, lambda mat, pts: "granite" in mat and (lambda q: q[4] > -.05 and q[5] < .2 and q[0] < 14 and q[1] > 22)(K.on(w, pts)), t)
+    w.box(T.far, "blk_granite", brick[1], w.L, -.1, .35, 0, .05, "ft")
     f = front(w)
     a, b = zinc
     c = (a + b) / 2 + .4
@@ -773,7 +778,8 @@ def yawkey(T, vols, top):
         w.rect(T.m, "kit_steel", x - .015, x + .015, 3.05, 3.5, 2.31)
     for x in (c - 1.9, c, c + 1.6):
         K.downlight(T.m, w, x, 1.2, 3.05, .1, ctx=ctx)
-    w.box(T.far, "blk_granite", a, c - 2.5, -.1, .35, 0, .05, "ft")
+    w.box(T.far, "blk_granite", a, c - 2.5, -.1, .35, 0, .05, "ftr")
+    w.box(T.far, "blk_granite", c + 2.5, b, -.1, .35, 0, .05, "ftl")
     # orange brick with its glass bay
     a, b = brick
     p, q = a + 2.2, a + 6.6
