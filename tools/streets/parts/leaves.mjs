@@ -34,13 +34,13 @@ export function build(S, out) {
   S.trees.forEach((t, i) => {
     const zone = S.zone(t.x, t.z); if (zone === 'far') return;
     const L = leafOf(S, t, i); if (!L) return;
-    const [size, wide, mats] = L, R = Math.min(5.5, t.radius), n = Math.round((zone === 'path' ? 9 : 16) + R * (size < 0.05 ? 7 : 3)), r = (k, w) => S.rand(id, t.x, t.z, k, w), y0 = S.y(t.x, t.z), list = [];
+    const [size, wide, mats] = L, R = Math.min(5.5, t.radius), n = Math.round((zone === 'path' ? 9 : 16) + R * (size < 0.05 ? 7 : 3)), r = (k, w) => S.rand(id, t.x, t.z, k, w), y0 = S.lie(t.x, t.z), list = [];
     for (let k = 0; k < n; k++) {
       const a = k * 2.4 + r(k, 'a'), d = R * (0.12 + 1.1 * Math.pow(r(k, 'd'), 0.7)), x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
-      if (Math.abs(S.y(x, z) - y0) > 0.002 || S.slope(x, z) || r(k, 'on') > (SOFT[S.surface(x, z)] ?? 0)) continue;
+      const g = S.slope(x, z); if (Math.abs(S.lie(x, z) - y0) > 0.002 || g && Math.hypot(...g) > 0.05 || r(k, 'on') > (SOFT[S.surface(x, z)] ?? 0)) continue;
       if (list.some((q) => Math.hypot(q[0] + t.x - x, q[1] + t.z - z) < size)) continue; // none on top of another
-      list.push([x - t.x, z - t.z, Math.floor(r(k, 't') * 16), Math.round((0.75 + 0.5 * r(k, 's')) * 5) / 5 * size, mats[Math.floor(r(k, 'm') ** 1.4 * mats.length)]]);
+      list.push([x - t.x, z - t.z, Math.floor(r(k, 't') * 16), Math.round((0.75 + 0.5 * r(k, 's')) * 5) / 5 * size, mats[Math.floor(r(k, 'm') ** 1.4 * mats.length)], S.y(x, z) - S.y(t.x, t.z)]);
     }
-    if (list.length) out.stand(t.x, t.z, 0, (o) => { list.forEach(([x, z, k, s, m], e) => fallen(o, m, x, z, k, s, 0.005 + (e % 11) * 0.0012, wide)); });
+    if (list.length) out.stand(t.x, t.z, 0, (o) => { list.forEach(([x, z, k, s, m, y], e) => fallen(o, m, x, z, k, s, y + 0.005 + (e % 11) * 0.0012, wide)); });
   });
 }

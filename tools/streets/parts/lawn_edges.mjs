@@ -30,7 +30,7 @@ export function build(S, out) {
         const px = ax + ux * t, pz = az + uz * t, zone = S.zone(px, pz); if (zone === 'far') continue;
         const q = S.rand(id, px, pz), busy = zone === 'path' ? 0.4 : 1; if (q > 0.85 * busy) continue;
         const d = edge(t); if (d === null) continue;
-        const x = px + nx * d, z = pz + nz * d; if (S.y(x + nx * 0.3, z + nz * 0.3) !== 0 || S.y(x, z) !== 0 || !S.free(x, z, 0.1)) continue;
+        const x = px + nx * d, z = pz + nz * d; if (S.lie(x + nx * 0.3, z + nz * 0.3) !== 0 || S.lie(x, z) !== 0 || !S.free(x, z, 0.1)) continue;
         const e2 = edge(Math.min(L, t + 0.6)), e0 = edge(Math.max(0, t - 0.6)); if (e2 === null || e0 === null || Math.abs(e2 - d) > 0.25 || Math.abs(e0 - d) > 0.25) continue;
         if (q < 0.5 * busy && S.free(x + nx * 0.2, z + nz * 0.2, 0.3) && alone(x, z)) out.at(x, z, h, (o) => { // a worn tongue: thin grass, bare soil in it
           const v = Math.floor(q * 40) % 4, W = [0.2, 0.13, 0.26, 0.1][v], w = [0.58, 0.5, 0.6, 0.55][v], s = v & 1 ? -1 : 1, P = (k, y) => [[-w, -0.03], [w, -0.03], [w * 0.62, W * 0.6 * k], [w * 0.2 * s, W * k], [-w * 0.5, W * 0.75 * k]].map(([a, b]) => [a * (k < 1 ? 0.72 : 1), y, b]).reverse();

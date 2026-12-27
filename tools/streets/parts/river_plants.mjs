@@ -16,7 +16,7 @@ function clumps(S) {
     const j = (i + 2) % r.length, ax = r[i], az = r[i + 1], len = Math.hypot(r[j] - ax, r[j + 1] - az); if (len < 0.5) continue; const ux = (r[j] - ax) / len, uz = (r[j + 1] - az) / len;
     for (let t = 0.7; t < len; t += 1.9) {
       const x = ax + ux * t, z = az + uz * t, stretch = rand('bank', Math.round(x / 22), Math.round(z / 22)); if (stretch > 0.55 || rand('bank', x, z) > 0.75) continue;
-      for (const s of [1, -1]) { const px = x - uz * s * (0.35 + 0.5 * rand('bank', z, x)), pz = z + ux * s * (0.35 + 0.5 * rand('bank', z, x)); if (!['grass', 'wood', 'base'].includes(S.surface(px, pz)) || S.surface(x + uz * s * 0.8, z - ux * s * 0.8) !== 'water' || S.y(px, pz) !== 0 || !S.free(px, pz, 0.4)) continue; L.push({ x: px, z: pz, reed: stretch < 0.28, v: Math.floor(rand('bank', x, z, 'v') * 5), h: rand('bank', x, z, 'h') }); break; }
+      for (const s of [1, -1]) { const px = x - uz * s * (0.35 + 0.5 * rand('bank', z, x)), pz = z + ux * s * (0.35 + 0.5 * rand('bank', z, x)); if (!['grass', 'wood', 'base'].includes(S.surface(px, pz)) || S.surface(x + uz * s * 0.8, z - ux * s * 0.8) !== 'water' || S.lie(px, pz) !== 0 || !S.free(px, pz, 0.4)) continue; L.push({ x: px, z: pz, reed: stretch < 0.28, v: Math.floor(rand('bank', x, z, 'v') * 5), h: rand('bank', x, z, 'h') }); break; }
     }
   }
   lists.set(S, L); return L;

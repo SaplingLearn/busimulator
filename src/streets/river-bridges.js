@@ -106,8 +106,9 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
     },
     update(dt, c) {
       if (!batch.chunks.managed) c.culling?.manage(batch);
-      // (who stands on the low ground looks up at the street's level: from there the cutting's openings would cut into the slopes before them)
-      hole.visible = false; if (c.camera.position.y > 0) for (const s of decks.cut.sections) for (const o of s.openings) { const b = o.ball ??= ballOf(o.ring), d = Math.hypot(b.center.x - c.camera.position.x, b.center.z - c.camera.position.z) - b.radius; if (d < 640 && c.frustum.intersectsSphere(b)) hole.visible = true; }
+      // (who stands on the low ground looks up at the street's level: from there the cutting's openings would cut into the slopes before them, and the river's and the railway's would cover the sky)
+      const above = c.camera.position.y > 0; if (shared) cutMask.visible = above;
+      hole.visible = false; if (above) for (const s of decks.cut.sections) for (const o of s.openings) { const b = o.ball ??= ballOf(o.ring), d = Math.hypot(b.center.x - c.camera.position.x, b.center.z - c.camera.position.z) - b.radius; if (d < 640 && c.frustum.intersectsSphere(b)) hole.visible = true; }
       // no water in sight: neither mask nor sheet is drawn
       let see = !c.scene.fog || c.camera.position.y > 14; const P = water.spots, cam = c.camera.position;
       for (let i = 0; i < P.length && !see; i += 2) {
@@ -116,7 +117,7 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
         const y = water.levelAt(P[i + 1]); ball.center.set(P[i], y, P[i + 1]);
         see = d2 < 6400 ? c.frustum.intersectsSphere(ball) : c.frustum.containsPoint(ball.center) && !c.culling?.occluded(P[i], y, P[i + 1], 2);
       }
-      water.water.visible = see; if (!shared) water.maskMesh.visible = see;
+      water.water.visible = see; if (!shared) water.maskMesh.visible = see && above;
       row(c.clock.seconds);
       const u = U(), night = c.clock.night;
       u.uT.value = bankUniforms.uWaterT.value = c.clock.seconds % 3600; u.uNight.value = night;
