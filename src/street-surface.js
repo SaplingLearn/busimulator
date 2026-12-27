@@ -118,7 +118,7 @@ vec3 sHerring(vec2 g, float w, float h, float jointW, float dark, float worn, ou
     rim.xy += (vec2(id2, fract(id * 91.7)) - 0.5) * 0.045 * (1.0 - gone);
   }
   vec3 t = 1.0 + (1.0 - gone) * 0.28 * (id - 0.5) * vec3(1.0, 0.86, 0.8);
-  t *= mix(1.0 - 0.45 * step(id2, dark), 1.0 - 0.45 * dark, gone) / (1.0 - 0.45 * dark);
+  t *= mix(1.0 - 0.26 * step(id2, dark), 1.0 - 0.26 * dark, gone) / (1.0 - 0.26 * dark); // (single darker stones, not blots)
   return mix(t * (1.0 + 0.4 * jointW / h), vec3(0.62, 0.68, 0.7), joint);
 }
 `;
@@ -353,6 +353,10 @@ const body = /* glsl */ `
     vec3 b = sHerring(turn * g, max(W.x, W.y), 0.104, 0.004, 0.16, tread, rim);
     rim.xy = rim.xy * turn;
     c *= b * sLots(g, W, 0.15) * (1.0 + grain + 0.2 * slow + 0.16 * mid + 0.07 * (tread - 0.6));
+    if (edge < -0.3) { // a whole crossing of them: laid in fields between courses of darker stone, which show from far off, and greyed by tyres
+      vec2 line_ = vec2(sLine(sNear(g.x, 4.6), 0.22, W.x), sLine(sNear(g.y, 4.6), 0.22, W.y)) * (1.0 - smoothstep(vec2(0.5), vec2(2.2), W));
+      c *= 1.0 - 0.24 * max(line_.x, line_.y); c *= 0.95 + 0.42 * slow + 0.3 * mid;
+    }
   } else if (kind == ${K.paver}) {
     vec2 s = vec2(0.92, 0.61), id = floor(g / s), q = g - s * (id + 0.5), o = 0.5 * s - abs(q);
     float h = lookHash(id * 1.7 + 11.0), gone = smoothstep(0.25, 0.7, max(W.x / s.x, W.y / s.y));
