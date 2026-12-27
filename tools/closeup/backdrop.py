@@ -361,7 +361,8 @@ def _plan(b, ring, i):
     return p
 
 
-DOORS = ("house_trim_green", "house_trim_red", "house_trim_blue", "house_door_oak", "house_door_red", "house_door_blue", "house_door_grey", "house_door_green")
+# (tools/streets/frontage.mjs knows a door by "door" in the name of its paint: hedges and beds leave it free)
+DOORS = ("house_door_moss", "house_door_wine", "house_door_slate", "house_door_oak", "house_door_red", "house_door_blue", "house_door_grey", "house_door_green")
 
 
 def _dress(p, looks):

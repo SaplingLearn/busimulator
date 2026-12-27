@@ -58,6 +58,7 @@ PLAIN = {
 FLOOR = "house_porch_floor"     # of porches, their steps, foundations
 SHINGLES = ("house_shingle_slate_grey", "house_shingle_slate_brown", "house_shingle_slate_red", "house_shingle_slate_green", "house_shingle_slate_blue", "house_shingle_slate_straw")
 ACCENTS = ("trim_white",) * 6 + ("house_trim_green", "house_trim_red", "house_trim_ochre", "house_trim_grey", "house_trim_blue")
+    "house_door_moss": (60, 82, 68), "house_door_wine": (112, 48, 42), "house_door_slate": (72, 90, 114), "house_door_steel": (142, 146, 144),
 ROOFS = ("slate", "slate_grey", "backdrop_slate", "house_roof_slate_brown", "house_roof_slate_green", "house_roof_slate_red")
 TINTS = {               # more paint for timber: factors over the atlas's cream clapboard, as in backdrop.py
     "facade_timber_red": (176, 104, 92), "facade_timber_navy": (124, 144, 172), "facade_timber_green": (140, 166, 138), "facade_timber_straw": (255, 226, 158),
@@ -397,7 +398,7 @@ class Site:
             self.bands[0] = own
         if out:                                                 # a steel door or a plain wooden one, a step before it
             h = G.h32(p.key + "|back")
-            style, leaf = (("flush", "kit_grey"), ("vision", "house_door_grey"), ("half", p.door), ("panel4", p.door))[h % 4]
+            style, leaf = (("flush", "house_door_steel"), ("vision", "house_door_grey"), ("half", p.door), ("panel4", p.door))[h % 4]
             self.way_in(w, at, 0.06, "plain", leaf, style=style)
             w.box(self.m, self.stone_trim, at - 0.75, at + 0.75, -0.1, 0.06, 0.0, 0.45, "ftlr")
 
