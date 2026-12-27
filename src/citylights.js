@@ -34,6 +34,7 @@ import { LAMPS as STATION_LAMPS } from './kenmore-station.js';
 import { buildWindows } from './citylights-windows.js';
 import { glassUniforms } from './building-glass.js';
 import { skyUniforms } from './look.js';
+import { sportsPlan } from './sports-fields.js';
 import { addFrontLight, addPointLight, addStreetLight, addTowerLight, addUnderLight, frontOf, wallLightUniforms } from './wall-lights.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -231,6 +232,8 @@ export const THEOLOGY_LAMPS = [[57.54, 3.03, -54.19], [58.02, 3.03, -57.46]];
 // --------------------------------------------------------------------------------------------
 
 const FAR_LAMPS = 3600; // glows at most from outside the map (api.addFar)
+/** Masts of the playing fields: the glow of their heads, and the light each pool of src/sports-fields.js lays on the ground. */
+const FIELD_LIGHT = { thr: 0.42, glow: 3.2, color: 0xf0f3ff, top: 1.15, y: 24 };
 const KIND_MAIN = 0, KIND_PATH = 1, KIND_SIDE = 2, KIND_PLATFORM = 3, KIND_FLOOD = 4, KIND_CHAPEL = 5;
 
 async function getJson(path) {
@@ -531,6 +534,10 @@ export async function createCityLights(ctx) {
     }
   }
 
+  // the playing fields the map calls lit (src/sports-fields.js): on after dark like the street lamps, for what they throw on the grass is baked once
+  const fields = sportsPlan();
+  for (const m of fields.things) if (m.t === 'mast') heads.push({ x: m.x, y: (m.y ?? 0) + m.top, z: m.z, ang: 0, kind: KIND_PLATFORM, thr: FIELD_LIGHT.thr, lamp: -1, light: null, lens: null, glow: FIELD_LIGHT.glow });
+
   // Marsh Chapel front, and the lamps at its steps
   if (chapel) {
     for (const [x, y, z] of [...CHAPEL.stepLamps.map(([u, dv, y]) => { const p = chapel.at(u, 0, dv); return [p[0], y, p[2]]; }), ...THEOLOGY_LAMPS]) {
@@ -676,6 +683,7 @@ export async function createCityLights(ctx) {
     lamps, lampY0, lampDirs, lampHeads, banners, group, footprints, headPoints: { n: nH, x: heads.map((h) => h.x), y: heads.map((h) => h.y), z: heads.map((h) => h.z) },
     /** every light that falls on the street, for bakeLamps() of src/look-fields.js; y: above the ground or deck it lights */
     lights: [...heads.filter((h) => h.light).map(({ x, y, z, light, thr, floor }) => ({ x, y: y - (floor ?? 0), z, light, thr })),
+      ...fields.light.map(({ x, z, far }) => ({ x, y: FIELD_LIGHT.y, z, thr: FIELD_LIGHT.thr, own: { ...FIELD_LIGHT, far } })),
       ...(windows?.neons ?? []).map(({ x, y, z, color }) => ({ x, y, z, thr: WINDOWS.neonLight.thr, own: { color, ...WINDOWS.neonLight } }))],
     /** more lamps, outside the map: only their glow. list: [x, z, main street ? 1 : 0, ...] */
     addFar(list) { far = list.subarray(0, FAR_LAMPS * 3); lastCam.fill(NaN); },

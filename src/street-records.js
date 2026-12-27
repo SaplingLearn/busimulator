@@ -28,6 +28,7 @@
 //
 // `src`: 0 City of Boston, 1 City of Cambridge, 2 OpenStreetMap.
 
+import { onField } from './sports-fields.js';
 import { RIVER_BENCHES, RIVER_BINS, RIVER_FOUNTAINS, RIVER_TABLES, farFrom } from './streets/river-things.js';
 
 export const RECORDS_PATH = 'data/street-records.json';
@@ -74,7 +75,7 @@ export function decodeStreetRecords(J) {
       return { x: p[0] * u, z: p[1] * u, dir: p[2] < 0 ? null : p[2] * 22.5 * DEG, plates };
     }),
     pay: rows(J.pay, xz), meters: rows(J.meters, xz),
-    bins: rows(J.bins, (d, i, x, z) => ({ x, z, type: d[i + 2], src: d[i + 3] })).filter(farFrom(RIVER_BINS)),
+    bins: rows(J.bins, (d, i, x, z) => ({ x, z, type: d[i + 2], src: d[i + 3] })).filter(farFrom(RIVER_BINS)).filter((b) => !onField(b.x, b.z)),
     benches: rows(J.benches, (d, i, x, z) => ({ x, z, dir: d[i + 2] < 0 ? null : d[i + 2] * DEG, back: d[i + 3] === 1 })).filter(farFrom(RIVER_BENCHES)),
     racks: rows(J.racks, (d, i, x, z) => ({ x, z, n: d[i + 2] })),
     docks: rows(J.docks, (d, i, x, z) => ({ x, z, n: d[i + 2] })),
