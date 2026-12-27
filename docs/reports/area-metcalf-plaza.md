@@ -38,7 +38,7 @@ Exit 1, and not from this branch:
   after `buildings`, so its models and insides disagree already. The two bakes were not run to the end there.
 - After a new `npm run roadnet`, `test_flow` (4 turns over a kerb) and `test_traffic` (one car stuck at the BU Bridge) fail, on untouched
   campus-round-six too. With that new network `test_meet` failed once here (0.6 s inside a car) and passed there.
-`npm run build` was not finished: it was stopped after 60 s while baking.
+`npm run build`: exit 0.
 
 ## Budgets (high, software drawing, after settling; most triangles / calls)
 | View | before | after |
