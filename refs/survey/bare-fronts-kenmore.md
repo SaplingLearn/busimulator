@@ -48,7 +48,7 @@ pocket-park pictures named under the classroom building.
 | A white end wall with a dark strip of windows in the middle | yes (east) |
 | A deep pale beam over the open deck, big square columns, round lamps in the ceiling; one stretch closed with frosted glass and dark uprights, the lobby | yes, its place between the columns ESTIMATE |
 | The front block: a blank pale box with a slot, raised on columns with cars under it, a slanted roof edge, an outside stair | the box, slot and columns; **the space under it is shut** (dark), no slant, no stair |
-| About **five** floors of rooms | no: the model has seven in the same height (the count came with the building data and was not ours to change) |
+| About **five** floors of rooms | no: the model has seven in the same height, after the filed basement and eight storeys (READ, `b5/OPEN-ITEMS.md`) |
 | A glazed room on the roof at the east end | no |
 
 NOT RESOLVED: the north side (built like the south), the number of floors against the height of the map.
