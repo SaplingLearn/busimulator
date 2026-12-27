@@ -228,6 +228,7 @@ class KitPart(Mesh):
             raise ValueError(f"{name}: no mount {mount!r}")
         self.name, self.mount, self.tags = name, mount, tags
         self.solids, self.lights, self.tints, self.far = [], [], [], Mesh()
+        self._box = -1, None
 
     def _ground(self, y):
         return self.mount != "ceiling" and abs(y) < 1e-6 and self._m[1] == (0, 1, 0, 0)
@@ -245,8 +246,12 @@ class KitPart(Mesh):
 
     @property
     def box_(self):
-        p = [q for f in self.faces for q in f[0]]
-        return tuple(f(q[i] for q in p) for i in range(3) for f in (min, max)) if p else (0.0,) * 6
+        """x0, x1, y0, y1, z0, z1 of what is drawn. Kept until more is drawn: every piece put anywhere asks for it."""
+        n = len(self.faces)
+        if self._box[0] != n:
+            p = [q for f in self.faces for q in f[0]]
+            self._box = n, tuple(f(q[i] for q in p) for i in range(3) for f in (min, max)) if p else (0.0,) * 6
+        return self._box[1]
 
 
 class Kit:

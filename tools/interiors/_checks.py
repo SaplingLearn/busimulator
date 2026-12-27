@@ -11,16 +11,26 @@ CLIMB = 0.5               # m: the highest step one takes (STEP of src/interiors
 def overlap(a, b, slack=0.02):
     """Two convex polygons overlap by more than slack in every direction (separating axes)."""
     for r in (a, b):
-        for i in range(len(r)):
-            p, q = r[i - 1], r[i]
+        p = r[-1]
+        for q in r:
             L = math.dist(p, q)
-            if L < 1e-6:
-                continue
-            n = ((q[1] - p[1]) / L, -(q[0] - p[0]) / L)
-            A, B = [[s[0] * n[0] + s[1] * n[1] for s in c] for c in (a, b)]
-            if min(max(A), max(B)) - max(min(A), min(B)) < slack:
-                return False
+            if L >= 1e-6:
+                x, y = (q[1] - p[1]) / L, -(q[0] - p[0]) / L
+                A, B = [u * x + v * y for u, v in a], [u * x + v * y for u, v in b]
+                if min(max(A), max(B)) - max(min(A), min(B)) < slack:
+                    return False
+            p = q
     return True
+
+
+def bounds(q):
+    us, vs = [p[0] for p in q], [p[1] for p in q]
+    return min(us), min(vs), max(us), max(vs)
+
+
+def boxed(solids):
+    """(ring, y0, y1) with the ring's bounds, as _standing takes them."""
+    return [(q, y0, y1, bounds(q)) for q, y0, y1 in solids]
 
 
 def footprints(kit, p):
@@ -163,9 +173,11 @@ def _furniture(I, err, warn):
                     err.append(f"{name}: stands over a {o.kind}")
         if p["how"] == "ceiling":
             continue
-        for ring, y0, y1 in footprints(I.kit, p):
-            if p["loose"]:
-                continue
+        if p["loose"]:
+            continue
+        feet = footprints(I.kit, p)
+        for ring, y0, y1 in feet:
+            a, b, c, d = bounds(ring)
             for q in ring:
                 if not r.holds(q) and min(seg_dist(q, *r.edge(e)[:2]) for e in range(len(r.ring))) > 0.035:
                     err.append(f"{name}: sticks into a wall")
@@ -173,36 +185,85 @@ def _furniture(I, err, warn):
             for z, z0, z1, what in I.zones:
                 if y0 < z1 - 0.05 and y1 > z0 + 0.05 and overlap(ring, z, 0.03):
                     err.append(f"{name}: is in {what}")
-            for ring2, q0, q1, n2, i2 in solid:
-                if i2 != p["i"] and y0 < q1 - 0.03 and y1 > q0 + 0.03 and overlap(ring, ring2, 0.03):
+            for ring2, q0, q1, n2, i2, (a2, b2, c2, d2) in solid:
+                if a < c2 and c > a2 and b < d2 and d > b2 and i2 != p["i"] and y0 < q1 - 0.03 and y1 > q0 + 0.03 and overlap(ring, ring2, 0.03):
                     err.append(f"{name}: stands in {n2}")
-            solid.append((ring, y0, y1, name, p["i"]))
+            solid.append((ring, y0, y1, name, p["i"], (a, b, c, d)))
         for ring, q0, q1, what in I.solids:
-            if what in ("item", "solid") and not p["loose"]:
-                for f, y0, y1 in footprints(I.kit, p):
+            if what in ("item", "solid"):
+                for f, y0, y1 in feet:
                     if y0 < q1 - 0.03 and y1 > q0 + 0.03 and overlap(f, ring, 0.03):
                         err.append(f"{name}: stands in a built-in {what}")
 
 
-def _standing(r, solids, walks):
+def _edges(ring):
+    """The edges of a ring for _near: (its start, its direction, its length squared or 1, its ends)."""
+    out = []
+    for i in range(len(ring)):
+        a, b = ring[i - 1], ring[i]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        out.append((a[0], a[1], dx, dy, dx * dx + dy * dy or 1.0, a, b))
+    return out
+
+
+def _near(edges, x, y, d, lo, hi):
+    """min(seg_dist((x, y), a, b)) of all edges < d, without its calls: this is asked millions of times. lo, hi: _band(d).
+    Within a hair of d seg_dist itself decides, so that the answer is always the one it gives."""
+    for ax, ay, dx, dy, L, a, b in edges:
+        px, py = x - ax, y - ay
+        t = px * dx + py * dy
+        if t > 0.0:
+            if t < L:
+                t /= L
+                px -= dx * t
+                py -= dy * t
+            else:
+                px -= dx
+                py -= dy
+        q = px * px + py * py
+        if q < hi and (q < lo or seg_dist((x, y), a, b) < d):
+            return True
+    return False
+
+
+def _band(d):
+    return (d - 1e-9) ** 2, (d + 1e-9) ** 2
+
+
+NEAR_WALL, NEAR_SOLID = PERSON - 0.01, PERSON - 0.02
+BAND_WALL, BAND_SOLID = _band(NEAR_WALL), _band(NEAR_SOLID)
+
+
+def _floor_of(r, g, ni, nj):
+    """{(i, j): (place, on the floor?)} of the cells of a room's grid where the walls leave room to stand. Kept with the
+    room: furnishing asks again after every piece it takes away, and check() once more."""
+    key = (tuple(map(tuple, r.ring)), tuple(map(tuple, r.floor_voids)), g)
+    old = r.__dict__.get("_grid")
+    if old and old[0] == key:
+        return old[1]
+    u0, v0, *_ = r.rect
+    ring, voids, edges, at = r.ring, r.floor_voids, _edges(r.ring), {}
+    for i in range(ni):
+        for j in range(nj):
+            p = (u0 + g * (i + 0.5), v0 + g * (j + 0.5))
+            if _facade._inside(ring, p) and not _near(edges, *p, NEAR_WALL, *BAND_WALL):
+                at[i, j] = (p, not any(a < p[0] < c and b < p[1] < d for a, b, c, d in voids))
+    r._grid = key, at
+    return at
+
+
+def _standing(r, solids, walks):                         # solids: boxed()
     """Where one can stand in a room: {(i, j, height): piece}, numbers of connected pieces. Heights are the
     floor, platforms, steps and stairs; one gets from cell to cell where they differ by at most a high step."""
     u0, v0, u1, v1 = r.rect
     g = GRID if r.area < 400 else 0.28
-    edges = [r.edge(e)[:2] for e in range(len(r.ring))]
-    near = lambda q: (min(p[0] for p in q), min(p[1] for p in q), max(p[0] for p in q), max(p[1] for p in q))
     ni, nj = int((u1 - u0) / g) + 1, int((v1 - v0) / g) + 1
     span = lambda a, b, o, n: range(max(0, int((a - o) / g) - 1), min(n, int((b - o) / g) + 2))
-    at = {}
-    for i in range(ni):
-        for j in range(nj):
-            p = (u0 + g * (i + 0.5), v0 + g * (j + 0.5))
-            if _facade._inside(r.ring, p) and min(seg_dist(p, *e) for e in edges) >= PERSON - 0.01:
-                at[i, j] = (p, [] if any(a < p[0] < c and b < p[1] < d for a, b, c, d in r.floor_voids) else [r.y])
+    at = {c: (p, [r.y] if floor else []) for c, (p, floor) in _floor_of(r, g, ni, nj).items()}
     for ring, y0, y1, d, _ in walks:
         if max(y0, y1) < r.y - 0.3 or min(y0, y1) > r.y + r.h - 1.7:
             continue
-        a, b, c, e = near(ring)
+        a, b, c, e = bounds(ring)
         ts = [q[0] * d[0] + q[1] * d[1] for q in ring] if d else None
         for i in span(a, c, u0, ni):
             for j in span(b, e, v0, nj):
@@ -210,24 +271,41 @@ def _standing(r, solids, walks):
                     p, hs = at[i, j]
                     hs.append(y0 if not d else y0 + (y1 - y0) * (p[0] * d[0] + p[1] * d[1] - min(ts)) / (max(ts) - min(ts)))
     shut = {}
-    for q, y0, y1 in solids:
+    for q, y0, y1, (a, b, c, e) in solids:
         if y0 > r.y + r.h or y1 < r.y:
             continue
-        a, b, c, e = near(q)
         if a > u1 or c < u0 or b > v1 or e < v0:
             continue
+        edges, js = _edges(q), span(b - PERSON, e + PERSON, v0, nj)
         for i in span(a - PERSON, c + PERSON, u0, ni):
-            for j in span(b - PERSON, e + PERSON, v0, nj):
+            for j in js:
                 if (i, j) in at:
                     p = at[i, j][0]
-                    if _facade._inside(q, p) or min(seg_dist(p, q[k - 1], q[k]) for k in range(len(q))) < PERSON - 0.02:
+                    if _near(edges, *p, NEAR_SOLID, *BAND_SOLID) or _facade._inside(q, p):
                         shut.setdefault((i, j), []).append((y0, y1))
     cells = {}
     for c, (p, hs) in at.items():
-        ok = [h for h in hs if not any(y0 < h + 1.62 and y1 > h + CLIMB for y0, y1 in shut.get(c, ()))]
-        if ok:
-            cells[c] = sorted(set(ok))
+        if c in shut:
+            hs = [h for h in hs if not any(y0 < h + 1.62 and y1 > h + CLIMB for y0, y1 in shut[c])]
+        if hs:
+            cells[c] = sorted(set(hs)) if len(hs) > 1 else hs
     comp, k = {}, 0
+    if all(len(hs) == 1 and hs[0] == r.y for hs in cells.values()):      # one level, as in most rooms: the same, and quicker
+        left, h = set(cells), r.y
+        for c in sorted(cells):
+            if c not in left:
+                continue
+            k += 1
+            left.remove(c)
+            todo = [c]
+            while todo:
+                x, y = todo.pop()
+                comp[x, y, h] = k
+                for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if n in left:
+                        left.remove(n)
+                        todo.append(n)
+        return g, u0, v0, comp, cells
     for c in sorted(cells):
         for h in cells[c]:
             if (*c, h) in comp:
@@ -251,6 +329,7 @@ def _reach(I, err, warn):
     solids = [(r_, y0, y1) for r_, y0, y1, w in I.solids]
     for p in I.placed:
         solids += footprints(I.kit, p)
+    solids = boxed(solids)
     free = [_standing(r, solids, I.walks) for r in rooms]
 
     def spot(r, p, y, reach=0.75):
