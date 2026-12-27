@@ -13,7 +13,8 @@ from .bay_state import back, even, fill
 G = None
 
 PRB, MORSE, CILSE, TWO, WHEELOCK, CDS = ("way/29630569", "way/337210330", "way/337489367", "way/29680831", "way/277435862", "way/277434241")
-BUILDINGS = {PRB, MORSE, CILSE, TWO, WHEELOCK, CDS}
+FORTY_FOUR, STABLE = "way/697017102", "way/1189269258"
+BUILDINGS = {PRB, MORSE, CILSE, TWO, WHEELOCK, CDS, FORTY_FOUR, STABLE}
 
 PLAIN = {
     "mall_prb_frame": (150, 153, 154),            # pale aluminium
@@ -26,7 +27,7 @@ PLAIN = {
 
 
 def finish(mesh, b, ctx, vols, top):
-    {PRB: laboratories, MORSE: auditorium, CILSE: kilachand, TWO: corner_two, WHEELOCK: alley_side, CDS: lane}[b.ref](mesh, b, ctx, vols)
+    {PRB: laboratories, MORSE: auditorium, CILSE: kilachand, TWO: corner_two, WHEELOCK: alley_side, CDS: lane, FORTY_FOUR: lamps_44, STABLE: lamp_110}[b.ref](mesh, b, ctx, vols)
 
 
 def near_lamp(mesh, ctx, w, u, y=3.2, mat="kit_bronze", hours=(16.2, 30.6)):
@@ -418,3 +419,22 @@ def lane(mesh, b, ctx, vols):
         items += [("near_lamp", west, {"y": 2.6}), ("fire", west - 2.0), ("camera", west - 2.6, {"y": 3.2})]
         K.louvre(mesh.close, w, K.Rect(west - 1.1, west + 1.1, .5, 1.9), "cds_edge_metal", .12)
         F.bare_wall(mesh, ctx, w, [i for i in items if free(i[1])], gaps=[r.grow(-.06) for r in doors])
+
+
+# ---- lamps at two doors of the Mall that stood in the dark (ESTIMATE; the doors: cummington.py, cummington_west.py) ------
+
+def lamps_44(mesh, b, ctx, vols):
+    raw = vols[0].rings[0]
+    w = outer(raw, max(range(len(raw)), key=lambda i: G.right_normal(raw[i], raw[(i + 1) % len(raw)])[1] * G.dist(raw[i], raw[(i + 1) % len(raw)])), .3)
+    for u in (41.55, 46.45):                                # on the two brick piers of the entrance
+        w.box(mesh.close, "cum_44_frame", u - .09, u + .09, 2.3, 2.85, 0, .13, "flrtb")
+        w.box(mesh.close, "kit_lamp", u - .06, u + .06, 2.38, 2.77, .13, .135, "f")
+        K.glow(ctx, w, K.Rect(u - .07, u + .07, 2.36, 2.79), .15, "lit_neutral", 16.2, 30.6)
+
+
+def lamp_110(mesh, b, ctx, vols):
+    raw = vols[0].rings[0]
+    w = outer(raw, max(range(len(raw)), key=lambda i: G.right_normal(raw[i], raw[(i + 1) % len(raw)])[0]), .3)
+    u, y = 15.7, 4.75
+    K.gooseneck(mesh.close, w, u, y, reach=.6)
+    K.glow(ctx, w, K.Rect(u - .13, u + .13, y - .2, y - .04), .62, "lit_warm", 16.2, 30.6)
