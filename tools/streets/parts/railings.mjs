@@ -1,10 +1,11 @@
 // Railings and fences the map has on the campus side of the parkway: iron railings with pickets, metal bar
 // fences, chain-link and board fences, each at its mapped height (1 to 3 m). They open where a walk, a lane or a gate
-// goes through. Sizes of posts and pickets ESTIMATE (docs/streets/service.md 2). From afar: src/street-lines.js.
+// goes through. Round the playing fields: the fences of src/sports-fields.js, and their backstops. Sizes of posts and pickets ESTIMATE (docs/streets/service.md 2). From afar: src/street-lines.js.
 import { box, tube } from '../kit.mjs';
 import { DATA, freeRuns, claimRun, lay } from '../alleys.mjs';
 import { FENCES } from '../../../src/props-data.js';
 import { toWorld } from '../../../src/frame.js';
+import { sportsPlan } from '../../../src/sports-fields.js';
 
 export const id = 'railings';
 export const order = 27;
@@ -28,7 +29,9 @@ const bars = (w, every) => 8 * Math.max(1, Math.round(w / every / 8));
 export function claim(S) {
   runs.length = 0;
   // the map's own, and along the railway what the ground beside it asks for (src/cover.js; tools/cover/things.mjs)
-  for (const b of [...DATA.barriers, ...(S.ground.cover?.fences ?? []).map((pts) => ({ kind: 'chain', h: 2, pts }))]) {
+  const fields = sportsPlan().fences.filter((f) => f.kind !== 'pad').map((f) => ({ ...f, field: true })), near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.3;
+  const known = (b) => fields.some(({ from }) => from?.length === b.pts.length && near(from, b.pts) && near(from.slice(-2), b.pts.slice(-2))); // the same line of the map: the field knows its kind and height
+  for (const b of [...fields, ...DATA.barriers.filter((q) => !known(q)), ...(S.ground.cover?.fences ?? []).map((pts) => ({ kind: 'chain', h: 2, pts }))]) {
     if (b.kind.startsWith('wall')) continue;
     const P = b.pts, free = freeRuns(S, P, { not: isPierFence }), len = (s) => Math.hypot(s[2] - s[0], s[3] - s[1]);
     let round = 0; for (let i = 0; i + 3 < P.length; i += 2) round += Math.hypot(P[i + 2] - P[i], P[i + 3] - P[i + 1]);
