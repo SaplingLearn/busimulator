@@ -251,8 +251,8 @@ if (arg('--look')) {
 }
 // ---- where nothing may stand against a wall: the doors and low windows of every front (tools/interiors/facades.json) -------
 const openings = [], keepOff = (x, z, r) => openings.push({ x, z, r });
-for (const text of fs.readFileSync(path.join(ROOT, 'tools/interiors/facades.json'), 'utf8').split('\n').slice(1)) {
-  if (!text.trim()) continue; const b = JSON.parse(text);
+for (const text of fs.readFileSync(path.join(ROOT, 'tools/interiors/facades.json'), 'utf8').split('\n')) {
+  if (!text.trim()) continue; const row = JSON.parse(text), b = row.plain ?? row;
   for (const [x, y, , , half, foot] of b.doors) if (foot < 1.6) keepOff(x, -y, half + 0.9); // (y: north)
   for (const [x0, y0, x1, y1, low] of b.windows) if (low < 1.1) { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.6), r = Math.hypot(x1 - x0, y1 - y0) / n / 2 + 0.2; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; keepOff(x0 + (x1 - x0) * t, -(y0 + (y1 - y0) * t), r); } }
 }
