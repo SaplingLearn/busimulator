@@ -57,7 +57,9 @@ compression); that is fine, but always re-run `npm run collision` after regenera
   texture, and no measurements or geometry are taken from Google's 3D view.
 - The page keeps "© OpenStreetMap contributors", the City of Boston and City of Cambridge record credits, the MassGIS and NOAA land cover credit and "Independent fan project, not affiliated with
   Boston University".
-- The scene shows the campus finished: Warren Towers has no scaffolding.
+- Warren Towers stands as it does today (owner, 27 December 2026; this concerns Warren only, everything else is shown finished): the first
+  renovated tower (A, east) new, the second (B, middle) in its wrap with scaffolding, the third (C, west) old, the podium in scaffold and net
+  behind a covered walkway. When a tower moves on, change its word in `STATE` in `tools/closeup/warren_works.py`. Sources: `refs/survey/warren-today.md`
 - Stylized low-poly, flat colours, MeshLambert or a shader that matches it. No photo textures.
 
 ## How the code is organised
@@ -77,8 +79,6 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | What lies on flat roofs | `tools/closeup/fronts_roofs.py`: seams, drains, walk pads, units, fans, skylights by rule, the solar arrays that are known (`refs/survey/bare-roofs.md`). Its colours are named `aloft_*`: those pieces are drawn only when the eye is over 7 m up (`ALOFT` in `src/main.js`), so a street view pays nothing for them |
 | The former hotel at 575 Commonwealth Avenue: deck, forecourt, ramps, garage, lowered alley | `tools/hojo_levels.mjs` works out every level, wall, column and parked car once and writes `src/hojo-data.js`; `src/land.js` (what lies low), `src/hojo-grounds.js` (deck, feet, walls, camera), `src/traffic.js` (the cars) and `tools/closeup/hojo.py` (the building) read it. After a change: `buildings`, `collision`, `streets`. Test: `node tools/test_hojo.mjs`. Sources: `refs/survey/hojo-decks-and-garage.md` |
 | Bare fronts and blank walls | `tools/closeup/fronts_kit.py` (`entrance`, `lobby_front`, `bare_wall`; `docs/closeup-kit.md`), one `fronts_<area>.py` each; `refs/survey/bare-fronts.md`, `bare-fronts-kenmore.md` |
-| Bare fronts and blank walls | `tools/closeup/fronts_kit.py` (`entrance`, `lobby_front`, `bare_wall`; `docs/closeup-kit.md`), one `fronts_<area>.py` each; `refs/survey/bare-fronts.md` |
-| Shop signs, street numbers | `tools/closeup/signs.py` (letters as flat faces, the sign bodies, placing in front of what is modelled) and `tools/closeup/signs_table.py` (one row per sign: place, form, colours, text). `sg_lit_` colours shine while the shops are open (`signlit` in `src/building-surface.js`). Sources: `refs/survey/signs.md` |
 | Loading screen, entry | `index.html` (`#loading`, and the lines of script that speak when the game's own never comes), `src/loading.js` (bar, downloads tried again, no key before the player is in), `theRest()` and `settle()` in `src/main.js`. A new system in `src/world-start.js` may get a line in `STAGES`; a big new file one in `FILES`. `node tools/test_loading.mjs` (not in `npm test`) |
 | Start menu | `src/menu.js`: the map with the train that shows the progress, then the stops to start from (`PLACES`), time of day, character, graphics. Its HTML and CSS are in `index.html`; the font is `public/fonts/overpass.woff2` (OFL) |
 | Static world, culling | `src/buildings.js`, `src/atlas.js`, `src/ground.js`, `src/chunks.js`, `src/culling.js`, `src/occlusion.js` |
@@ -104,6 +104,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Ground round Student Village 1 | `src/stuvi-grounds.js` (outlines, trees, seats), `src/stuvi-lot.js` (car parks north of it), `tools/closeup/stuvi_grounds.py` (walls, stone), `tools/streets/parts/stuvi_grounds.mjs` (planting); `refs/survey/stuvi-grounds.md` |
 | Brick sidewalks; Questrom's beds and garage way in | `src/questrom-walks.js` (which stretches are brick all over; outlines, benches, the ramp's hole in the ground), `tools/streets/parts/questrom_beds.mjs`, `tools/closeup/questrom_garage.py`; `refs/survey/questrom-walks.md` |
 | Ground round the Kenmore Classroom Building: garden, car park, booth and gate, walk to the dining hall | `src/kcb-grounds.js` (outlines, bays, trees; `kcbZone`: no rule puts anything there), `tools/closeup/kcb_grounds.py` (walls, rails, booth, gate), `tools/streets/parts/kcb_grounds.mjs` (planting); `refs/survey/kcb-grounds.md` |
+| Warren Towers under renovation | `tools/closeup/warren_works.py` (`STATE` a word a tower, `FRONT` the podium: scaffold, wrap, net, covered walkway, hoist, yard), `src/warren-works.js` (`WALKWAY`: the footways led round it, used by the `roadnet` and `records` bakes only); `refs/survey/warren-today.md` |
 | Recorded places (public records) | `tools/fetch_street_records.mjs`, `src/street-records.js`, `src/tree-kinds.js`; sources and licences in `docs/streets/reports/records.md` |
 | Campus map tables and pillars on the sidewalks | `src/furniture/campus_maps.js` (places, shapes), `tools/streets/parts/campus_maps.mjs` (close up, the words), `refs/survey/campus-maps.md`; the picture is triangles made by `node tools/make_campus_map.mjs` (offline; after a change of ground, buildings or their list), then `npm run streets` |
 | Street furniture, trees close up | `src/street-furniture*.js`, `src/trees-landscape.js` |

@@ -42,6 +42,8 @@ const T = {
   yard: 420,          // m2: an enclosed yard up to this size is paved in slabs
   front: 7.5,         // m from a street: what a crown hides here is as what lies beside it (a street tree stands in the walk)
   fore: 22, stoop: 12, neck: 7, // m from a street and from a house: a forecourt, where it is open to other asphalt no wider than this
+  scrap: 24,          // m2: a lawn up to this size that lies in asphalt is none
+  gap: 0.8,           // m: half the width up to which a gap between two walks is no strip of its own
   bed: 1.75,          // m that a crown hangs out over the paving beside its bed
   grove: 260,         // m2: from this on the ground under trees is a grove's
   least: { [LOT]: 14, [COURT]: 10, [BRICK]: 10, [GRAVEL]: 30, [WOOD]: 24, [LAWN]: 9 }, // m2
@@ -81,6 +83,14 @@ ground.roads.forEach((r, i) => {
 for (const p of ground.paths) if ((p.l ?? 0) <= 0 && !p.deck) line(p.pts, p.w / 2, put(own, WALK));
 ground.roads.forEach((r, i) => { if (!r.deck && (r.l ?? 0) <= 0) line(ways[i].pts, r.w / 2, put(own, r.k === 'service' ? DRIVE : ROAD)); });
 for (const r of ground.rails) if ((r.l ?? 0) <= 0) line(r.pts, r.w / 2, put(own, RAIL));
+// a street that crosses the turnpike or the railway at the level of the town (the avenue at the bridge): it and what lies along it
+// is what one sees and walks on, not the road and the tracks far below
+const over = new Uint8Array(N), aloft = ground.roads.map((r, i) => i).filter((i) => { const r = ground.roads[i]; return (r.l ?? 0) > 0 && !r.deck && !lowered.has(r.k); });
+// (12 m on past both ends of the avenue's own pieces: the walk lies on the abutment there, the tracks still under it)
+const past = (q, d) => { const n = q.length, e = (i, j) => { const x = q[i] - q[j], z = q[i + 1] - q[j + 1], l = Math.hypot(x, z) || 1; return [q[i] + x / l * d, q[i + 1] + z / l * d]; }; return [...e(0, 2), ...q, ...e(n - 2, n - 4)]; };
+for (const i of aloft) line(ground.roads[i].k === 'primary' ? past(Array.from(ways[i].pts), 12) : ways[i].pts, ground.roads[i].w / 2 + T.front + 3, put(over, 1));
+for (let i = 0; i < N; i++) if (over[i] && [ROAD, DRIVE, RAIL].includes(own[i]) && !street[i]) own[i] = 0;
+for (const i of aloft) { const r = ground.roads[i], q = ways[i].pts; line(q, r.w / 2, put(street, 1)); line(q, r.w / 2, put(own, ROAD)); }
 { // houses: the outlines with their courts open, and what of the models stands outside them
   const F = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/building-footprints.json'), 'utf8'));
   for (const f of F) scan(f.rings.map((r) => r.flatMap(([a, b]) => S.toWorld(a, b))), g, put(own, HOUSE));
@@ -101,7 +111,8 @@ const paved = mask((i) => bare(i) && (g.kind[i] === 1 || g.kind[i] === 0 || g.ki
   const hard = nearest(mask((i) => paved[i] || own[i] === DRIVE || own[i] === HARD), g).d2, crown = mask((i) => bare(i) && g.kind[i] === 3 && !paved[i] && !near(hard, i, T.bed)), P = pieces(crown, g);
   for (let i = 0; i < N; i++) if (bare(i) && g.kind[i] === 3 && !paved[i]) { if (!crown[i] || near(toStreet, i, T.front)) continue; label[i] = P.list[P.id[i]].n * m2 >= T.grove ? WOOD : LAWN; }
 }
-for (let i = 0; i < N; i++) if (bare(i) && !paved[i]) { if (g.kind[i] === 2) label[i] = LAWN; else if (g.kind[i] === 4) label[i] = GRAVEL; }
+// (bare earth in the strip along a street was a building site in the summer of the survey: it is paved like the walk beside it)
+for (let i = 0; i < N; i++) if (bare(i) && !paved[i]) { if (g.kind[i] === 2) label[i] = LAWN; else if (g.kind[i] === 4) label[i] = near(toStreet, i, T.front) ? COURT : GRAVEL; }
 say('under trees');
 // paving: wide or narrow
 {
@@ -128,6 +139,13 @@ say('under trees');
   for (let i = 0; i < N; i++) if (P.id[i] >= 0 && !way[P.id[i]]) { label[i] = COURT; m++; if (argv.includes('--fore') && P.list[P.id[i]].n) { const q = P.list[P.id[i]]; if (q.n * m2 > 40) console.log('  forecourt', Math.round(q.x), Math.round(q.z), Math.round(q.n * m2), 'm2, open to asphalt', join[P.id[i]].toFixed(0), 'm'); q.n = 0; } }
   say(`forecourts: ${Math.round(m * m2)} m2 of slabs instead of asphalt`);
 }
+{ // asphalt between the walk and the carriageway or cycle track, where no driveway goes over and no lot begins: slabs like the walk round it
+  const P = pieces(mask((i) => paved[i] && label[i] === LOT && near(toStreet, i, T.front + 2)), g), way = new Uint8Array(P.list.length), join = new Float32Array(P.list.length); let m = 0;
+  for (let i = w; i < N - w; i++) if (P.id[i] >= 0) { if (near(drives, i, 1.5)) way[P.id[i]] = 1; for (const d of [i - 1, i + 1, i - w, i + w]) if (P.id[d] < 0 && label[d] === LOT) join[P.id[i]] += step; }
+  for (let i = 0; i < N; i++) { const k = P.id[i]; if (k >= 0 && !way[k] && join[k] <= T.neck) { label[i] = COURT; m++; } }
+  say(`islands in the walk: ${Math.round(m * m2)} m2 of slabs instead of asphalt`);
+}
+for (let i = 0; i < N; i++) if (over[i] && bare(i)) label[i] = COURT; // (what the survey saw there is the cutting before the walks were made anew)
 function hash(x, z) { const s = Math.sin(Math.round(x) * 12.9898 + Math.round(z) * 78.233) * 43758.5453; return s - Math.floor(s); }
 say(`first reading: ${COVER_KINDS.map((k, i) => `${k} ${count((c) => label[c] === i + 1)}`).join(', ')}, open ${count((i) => bare(i) && !label[i])}`);
 
@@ -143,6 +161,17 @@ for (let round = 0; round < 2; round++) {
   fill(60, (i) => thin[i]); for (let i = 0; i < N; i++) if (!bare(i)) label[i] = 0;
   const P = pieces(label, g), small = P.list.map((p) => p.n * m2 < T.least[p.value]);
   fill(60, (i) => P.id[i] >= 0 && small[P.id[i]]); for (let i = 0; i < N; i++) if (!bare(i)) label[i] = 0;
+}
+{ // a scrap of lawn at the edge of a car park or drive, no bed with a kerb of its own: what a crown left over in the survey
+  const P = pieces(mask((i) => label[i] === LAWN), g), dark = new Float32Array(P.list.length), rim = new Float32Array(P.list.length); let m = 0;
+  for (let i = w; i < N - w; i++) if (P.id[i] >= 0) for (const d of [i - 1, i + 1, i - w, i + w]) if (P.id[d] < 0) { rim[P.id[i]]++; if (label[d] === LOT || own[d] === DRIVE) dark[P.id[i]]++; }
+  for (let i = 0; i < N; i++) { const k = P.id[i]; if (k >= 0 && P.list[k].n * m2 < T.scrap && dark[k] > 0.5 * rim[k]) { label[i] = LOT; m++; } }
+  say(`scraps of lawn on asphalt: ${Math.round(m * m2)} m2`);
+}
+{ // the gap between two walks that lie side by side is paved like them: no green or black stripe along the slabs
+  const wide = nearest(mask((i) => own[i] === WALK), g).d2, shut = nearest(mask((i) => !near(wide, i, T.gap)), g).d2; let m = 0;
+  for (let i = 0; i < N; i++) if (bare(i) && label[i] && label[i] !== COURT && !near(shut, i, T.gap)) { label[i] = COURT; m++; }
+  say(`gaps between walks: ${Math.round(m * m2)} m2 of slabs`);
 }
 const seen = label.slice();
 say(`evened out:    ${COVER_KINDS.map((k, i) => `${k} ${count((c) => label[c] === i + 1)}`).join(', ')}, open ${count((i) => bare(i) && !label[i])}`);
@@ -167,7 +196,9 @@ function wayAt(x, z, dir) {
 }
 const MAIN = /^(primary|secondary|tertiary|trunk)/, lineNear = (p, x, z, r) => { for (let i = 0; i + 3 < p.length; i += 2) { const ex = p[i + 2] - p[i], ez = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((x - p[i]) * ex + (z - p[i + 1]) * ez) / (ex * ex + ez * ez || 1))); if (Math.hypot(x - p[i] - ex * t, z - p[i + 1] - ez * t) < r) return true; } return false; };
 const cellAt = (x, z) => { const i = Math.floor((x - g.x0) / step), j = Math.floor((z - g.z0) / step); return i < 0 || j < 0 || i >= w || j >= h ? -1 : j * w + i; };
-const open_ = nearest(mask((i) => seen[i]), g).d2, hidden = (x, z) => { const c = cellAt(x, z); return c < 0 || open_[c] * m2 > 0.64; };
+const open_ = nearest(mask((i) => seen[i]), g).d2;
+/** m that an outline may lie off here: more where nothing of it shows, but never so far that it would come out beside what covers it. */
+const slack = (x, z, k) => { const c = cellAt(x, z); return c < 0 ? 3 : Math.max(T.line[k], Math.min(3, 0.8 * Math.sqrt(open_[c]) * step)); };
 /** Long edges along the walls beside them; corners where the turned edges meet. */
 function straighten(ring) {
   const n = ring.length / 2, E = [];
@@ -189,7 +220,7 @@ let points = 0;
 for (let k = 1; k <= 6; k++) {
   // each lies a little under the next, which is drawn over it: no gap between two outlines
   const over = nearest(mask((i) => label[i] === k), g).d2, M = mask((i) => label[i] === k || (label[i] > k && over[i] * m2 < 2.5)), rings = outlines(blur(M, T.even[k], g), 0.5, g);
-  const list = rings.map((r) => straighten(simplify(simplify(r, (x, z) => (hidden(x, z) ? 3 : T.line[k])), () => 0.15))).filter((r) => r.length >= 6 && Math.abs(areaOf(r)) >= T.least[k] * 0.8);
+  const list = rings.map((r) => straighten(simplify(simplify(r, (x, z) => slack(x, z, k)), () => 0.15))).filter((r) => r.length >= 6 && Math.abs(areaOf(r)) >= T.least[k] * 0.8);
   const outer = list.filter((r) => areaOf(r) > 0).map((r) => [r]), holes = list.filter((r) => areaOf(r) < 0);
   outer.sort((a, b) => areaOf(a[0]) - areaOf(b[0])); // a hole belongs to the smallest that holds it
   for (const q of holes) {
@@ -236,7 +267,7 @@ const inStreet = (r) => { let n = 0, on = 0; for (let i = 0; i + 3 < r.pts.lengt
 const railway = new Uint8Array(N); for (const r of ground.rails) if ((r.l ?? 0) <= 0 && !inStreet(r)) line(r.pts, 9, put(railway, 1));
 const fences = railFences({
   rings: areas.gravel.filter((p) => { let n = 0; scan(p, g, (s, e, row) => { for (let i = row * w + s; i <= row * w + e; i++) n += railway[i]; }); return n * m2 > 150; }).flat().map((r) => simplify(r, () => 1.6)),
-  open: (ox, oz, x, z) => { const o = cellAt(ox, oz), c = cellAt(x, z); return o >= 0 && c >= 0 && (bare(o) ? seen[o] && seen[o] !== GRAVEL : [DRIVE, WALK, HARD, SOFT, YARD, PITCH].includes(own[o])) && (bare(c) || own[c] === own[o]); },
+  open: (ox, oz, x, z) => { const o = cellAt(ox, oz), c = cellAt(x, z); return o >= 0 && c >= 0 && (bare(o) ? seen[o] && seen[o] !== GRAVEL : [DRIVE, WALK, HARD, SOFT, YARD, PITCH].includes(own[o])) && (bare(c) || own[c] === own[o]) && !near(toStreet, c, T.front); }, // (a street has its own railing, and no fence stands across a walk)
 });
 say(`${fences.length} fences along the railway, ${Math.round(fences.reduce((a, f) => { for (let i = 2; i < f.length; i += 2) a += Math.hypot(f[i] - f[i - 2], f[i + 1] - f[i - 1]); return a; }, 0))} m`);
 const trees = setTrees({ g, own, seen, S, code: { HOUSE, ROAD, DRIVE, WALK, RAIL, WATER, HARD, SOFT, YARD, PITCH, WOOD }, green: (k) => k >= WOOD });

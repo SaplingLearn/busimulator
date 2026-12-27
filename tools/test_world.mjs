@@ -39,7 +39,7 @@ const inputs = { ...files };
   console.log(`2. ${made.size} values, the same for another seed and hour (first picture: ${first.join(', ')})`);
 }
 { // 3
-  const twice = [], used = await playStart(null, { use: (name, make) => (made.has(name) ? back(made.get(name)) : (twice.push(name), make())) });
+  const twice = [], used = await playStart(null, { use: Object.assign((name, make) => (made.has(name) ? back(made.get(name)) : (twice.push(name), make())), { has: (name) => made.has(name) }) });
   assert.deepEqual(twice, [], 'made again although baked');
   console.log('3. the start runs on the baked values alone');
   // 4
@@ -52,6 +52,14 @@ const inputs = { ...files };
   }
   assert.deepStrictEqual(one.ground.data.trees, used.ground.data.trees);
   console.log('4. the baked surface answers like the fresh one at 40,000 places');
+  // what is only drawn is left out where it is baked (src/streets/river-bridges.js): the decks must answer as if it had been built
+  const D = one.decks, E = used.decks;
+  for (let i = 0; i < 40000; i++) {
+    const x = b.minX + rnd() * (b.maxX - b.minX), z = b.minZ + rnd() * (b.maxZ - b.minZ), y = rnd() * 9;
+    assert.equal(D.groundY(x, z, y, 0), E.groundY(x, z, y, 0)); assert.equal(D.standY(x, z, 0), E.standY(x, z, 0)); assert.equal(D.laneY(x, z, 1), E.laneY(x, z, 1));
+  }
+  assert.deepStrictEqual(one.systems.riverBridges.plan.walls, used.systems.riverBridges.plan.walls);
+  console.log('   and so do the decks');
 }
 { // 5
   const key = keyOf(inputs), list = Object.keys(inputs), code = modules();

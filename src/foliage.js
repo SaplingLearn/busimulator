@@ -2,9 +2,13 @@
 // are plain boxes and domes; this breaks their colour into lit leaves and dark gaps, by the place in the world,
 // so that a hedge, its neighbour and the single leaves that stand out of it are one plant.
 //
-//   leafy(material, { mulch, bright })    a vertexColors Lambert material: green vertices get leaves; mulch: brown ones chips; bright: greens above it are lawn
+//   leafy(material, { mulch, bright, lawn })    a vertexColors Lambert material: green vertices get leaves; mulch: brown ones chips; bright: greens above it are
+//                                            no leaves; lawn: they are mown grass, like the ground's
 //
 // Nothing is drawn for a leaf that is under a pixel: from there on only the average is left, so it does not shimmer.
+import { lookUniforms } from './look.js';
+import { LAWN_GLSL } from './street-surface.js';
+
 /** flLeaves(): also in the walls' shader (src/building-surface.js), for the hedges and shrubs the building models have. */
 export const LEAVES_GLSL = /* glsl */ `
 float flHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -20,17 +24,20 @@ vec4 flLeaves(vec2 p, float d) {
   return vec4(flHash(id + 7.0), smoothstep(0.02, 0.34, sqrt(b) - sqrt(a)), (vec2(flHash(id + 31.0), flHash(id + 53.0)) - 0.5) * 1.3 - at * 0.8);
 }`;
 
-export function leafy(material, { mulch = false, bright = 0.3 } = {}) {
+export function leafy(material, { mulch = false, bright = 0.3, lawn = false } = {}) {
   const before = material.onBeforeCompile, had = material.customProgramCacheKey?.();
   material.onBeforeCompile = (sh, r) => {
     before?.call(material, sh, r);
+    if (lawn) Object.assign(sh.uniforms, { lookGrain: lookUniforms.lookGrain, lookMarks: lookUniforms.lookMarks });
     const swap = (at, text) => { if (!sh.fragmentShader.includes(at)) throw new Error(`foliage: three.js no longer has ${at}`); sh.fragmentShader = sh.fragmentShader.replace(at, () => text); };
-    swap('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\n${LEAVES_GLSL}`);
+    swap('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\n${LEAVES_GLSL}${lawn ? `\nuniform sampler2D lookGrain, lookMarks;\n${LAWN_GLSL}` : ''}`);
     swap('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
 {
   vec3 C = diffuseColor.rgb;
   bool green = C.g > C.r * 1.12 && C.g > C.b * 1.25 && C.g < ${bright.toFixed(2)}, chips = ${mulch ? 'C.r > C.g * 1.15 && C.g > C.b && C.r < 0.13' : 'false'};
-  if (green || chips) {
+${lawn ? `  vec2 G = lookFromEye(vViewPosition).xz, Gx = dFdx(G), Gy = dFdy(G);
+  if (C.g >= ${bright.toFixed(2)} && C.g > C.r * 1.12 && C.g > C.b * 1.25) diffuseColor.rgb = lawnAt(C, cameraPosition.xz + G, Gx, Gy);
+` : ''}  if (green || chips) {
     vec3 E = lookFromEye(vViewPosition), P = cameraPosition + E, N = abs((vec4(normal, 0.0) * viewMatrix).xyz);
     vec2 p = N.y > max(N.x, N.z) ? P.xz : N.x > N.z ? P.zy : P.xy;
     float w = min(length(dFdx(P)), length(dFdy(P))), d = green ? 0.055 : 0.04, see = 1.0 - smoothstep(0.35, 0.9, w / d);
@@ -50,6 +57,6 @@ export function leafy(material, { mulch = false, bright = 0.3 } = {}) {
   }
 }`);
   };
-  material.customProgramCacheKey = () => `leafy${bright}${mulch ? '-mulch' : ''}/${had ?? ''}`;
+  material.customProgramCacheKey = () => `leafy${bright}${mulch ? '-mulch' : ''}${lawn ? '-lawn' : ''}/${had ?? ''}`;
   return material;
 }

@@ -24,6 +24,7 @@ export function drawCutting(cut, K, data, decks = null) {
   const water = data.areas.water.map((p) => p[0]).filter((r) => { for (let i = 0; i < r.length; i += 2) if (r[i] > 1240 && r[i] < 1320 && r[i + 1] > 180 && r[i + 1] < 320) return true; return false; });
   const wet = (x, z) => water.some((r) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; });
 
+  K.deep = true;
   for (const sec of cut.sections) {
     if (sec.pit) { railPit(sec); continue; }
     const edges = sec.openings.flatMap((o) => o.ring.map((p, i) => [p, o.ring[(i + 1) % o.ring.length]]));
@@ -100,6 +101,7 @@ export function drawCutting(cut, K, data, decks = null) {
     }
     const prof = BARRIER;
     const barrier = (mid) => { for (let i = 0; i + 1 < st.length; i++) { const a = st[i], b = st[i + 1]; if (b.s - a.s < 0.01 || (!lit[i] && !lit[i + 1])) continue; set('main', FIN.concrete, C.concrete); for (let k = 0; k + 1 < prof.length; k++) K.quad(P(b, mid(b) + prof[k][0], b.y + prof[k][1]), P(b, mid(b) + prof[k + 1][0], b.y + prof[k + 1][1]), P(a, mid(a) + prof[k + 1][0], a.y + prof[k + 1][1]), P(a, mid(a) + prof[k][0], a.y + prof[k][1])); } };
+    K.deep = false; // (the barriers are too thin to be missed from far off)
     if (!sec.lanes) { barrier((q) => (q.up.u + q.up.h + q.down.u - q.down.h) / 2); barrier((q) => q.down.u + q.down.h + 1.0); }
 
     // ---- under the decks: their lower side (it throws the shadow), piers in the two gaps
@@ -114,8 +116,9 @@ export function drawCutting(cut, K, data, decks = null) {
         set('main', FIN.concrete, C.concrete); K.box([x, (q.y - DECK) / 2, z], [0.7, (-DECK - q.y) / 2, 0.36], [q.tx, q.tz], 'tb');
       }
     }
-    K.shade = null;
+    K.shade = null; K.deep = true;
   }
+  K.deep = false;
 
   /** The tracks' pit under the viaduct: bed, the old wall towards the town, a new one that carries the road's bank. */
   function railPit(sec) {

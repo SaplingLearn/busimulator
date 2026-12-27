@@ -38,18 +38,27 @@ export function drawLand(K, decks = null) {
     set('mid', FIN.steel, POST); for (let k = 0; k <= n; k++) K.beam(p(k, y0), p(k, y0 + h + 0.05), 0.06, 0.06);
     if (rail) K.beam(p(0, y0 + h), p(n, y0 + h), 0.045, 0.045);
   };
-  /** What grows on a wall's low face (ivy, creeper), in stretches: strings of tufts from its top, some from its foot. */
-  const grow = (a, u, L, side, top, step, least, wild = 0) => {
-    for (let s = 0.4; s < L; s += step) {
-      const cx = a[0] + u[0] * s, cz = a[1] + u[1] * s, foot = landY(cx - u[1] * side * 0.5, cz + u[0] * side * 0.5), wave = Math.sin(cx * 0.21 + cz * 0.13) + Math.sin(cx * 0.083 - cz * 0.31);
+  /** What grows on a wall's low face (ivy, creeper), hanging from the height `top`, in some places climbing from the foot; the higher `least`, the fewer its stretches. */
+  const grow = (a, u, L, side, top, least) => {
+    // a dark curtain with a ragged edge, column by column, and small leafy tufts all over it, none in line with the next
+    const D = 0.6, high = (q) => { const x = a[0] + u[0] * q, z = a[1] + u[1] * q; return Math.sin(x * 0.21 + z * 0.13) + Math.sin(x * 0.083 - z * 0.31); };
+    const on = (h, v, o) => [a[0] + u[0] * h - u[1] * side * (0.13 + o), v, a[1] + u[1] * h + u[0] * side * (0.13 + o)], tri = (p, q, r) => (side < 0 ? K.tri(p, r, q) : K.tri(p, q, r));
+    for (let s = 0.1; s + D < L; s += D) {
+      const h0 = hash(s + a[0], a[1]), h1 = hash(a[1], s + a[0]), m = s + D / 2, wave = high(m), foot = landY(on(m, 0, 0.4)[0], on(m, 0, 0.4)[2]);
       if (foot > -1.2 || wave < least) continue; // (it grows in stretches)
-      const up = wave > 0.9, reach = Math.min(top - foot, (0.5 + wave) * (1.3 + 1.6 * hash(cx, cz))), n = Math.max(1, Math.round(reach / 0.65));
-      for (let q = 0; q < n; q++) { // a string of small tufts, thinner towards its end
-        const y = (up && q % 2 ? foot + 0.2 + q * 0.55 : top - q * 0.62) - wild * 0.6 * hash(cz + q * 3.1, cx), r = (0.62 - 0.35 * q / n) * (0.75 + 0.5 * hash(cx + q, cz)) * (1 + wild * 0.7 * (hash(cx, cz + q * 1.7) - 0.4)), e = (0.5 + wild) * (hash(cz, cx + q) - 0.5), d = 0.1 + 0.12 * hash(q, cx), at = (h, v, o) => [cx + u[0] * (h + e) - u[1] * side * (0.14 + o), v, cz + u[1] * (h + e) + u[0] * side * (0.14 + o)];
-        if (y - r < foot - 0.2) continue;
-        set('mid', FIN.grass, IVY[Math.floor(hash(cx, q) * 97) % 3]);
-        const ring = [0, 1, 2, 3, 4, 5].map((k) => { const w = k * 1.047 + e * 3, m = r * (0.7 + 0.5 * hash(k + q, cx)); return at(Math.cos(w) * m, y + Math.sin(w) * m, 0); }), c = at(0, y, d);
-        for (let k = 0; k < 6; k++) if (side < 0) K.tri(c, ring[(k + 1) % 6], ring[k]); else K.tri(c, ring[k], ring[(k + 1) % 6]);
+      const reach = Math.min(top - foot, (0.5 + wave) * (1.5 + 0.5 * h0) + 0.5 * h1), climbs = wave > 0.9 ? Math.min(top - foot - reach, (wave - 0.8) * (2.2 + h1)) : 0;
+      for (const [y0, y1] of [[top, top - reach], ...(climbs > 0.3 ? [[foot - 0.05, foot + climbs]] : [])]) {
+        const way = Math.sign(y1 - y0), len = Math.abs(y1 - y0), neck = y0 + way * len * 0.7;
+        set('mid', FIN.grass, IVY[2]);
+        const A = on(s - 0.04, y0, 0), B = on(s + D + 0.04, y0, 0), C = on(s + D + 0.04, neck, 0.01), E = on(s - 0.04, neck, 0.01), T = on(m + 0.3 * (h0 - 0.5), y1, 0.01);
+        if (way < 0) { tri(E, C, B); tri(E, B, A); tri(T, C, E); } else { tri(A, B, C); tri(A, C, E); tri(E, C, T); }
+        for (let q = 0, y = 0.15 * h1; y < len; q++, y += 0.44 + 0.2 * hash(q + s, a[0])) {
+          const e = hash(q * 7 + s, a[1]), f = hash(s, q * 3 + a[0]), r = (0.2 + 0.15 * f) * (1 - 0.35 * y / len), cx = s + D * (0.1 + 0.8 * e), cy = y0 + way * y, d = 0.05 + 0.07 * f;
+          if (cy - r < foot) continue;
+          set('mid', FIN.grass, IVY[Math.floor(e * 97) % 3]);
+          const ring = [0, 1, 2, 3, 4].map((k) => { const w = k * 1.257 + f * 6, g = r * (0.65 + 0.6 * hash(k + q, s)); return on(cx + Math.cos(w) * g, cy + Math.sin(w) * g, 0.015); }), c = on(cx, cy + 0.04, d);
+          for (let k = 0; k < 5; k++) tri(c, ring[k], ring[(k + 1) % 5]);
+        }
       }
     }
   };
@@ -76,7 +85,7 @@ export function drawLand(K, decks = null) {
       fence(a, b, 0.25, kind === 'bank' ? 1.2 : 1.8);
       if (kind !== 'street') return;
       // what grows over the tall wall behind the street: hangs down from the fence, climbs from the foot (by eye)
-      grow(a, u, L, side, 0.3, 0.75, -0.35);
+      grow(a, u, L, side, 0.2, -0.35);
     }
   });
 
@@ -88,7 +97,7 @@ export function drawLand(K, decks = null) {
     const a = [x, z], b = RIVER_EDGE[(i + 1) % RIVER_EDGE.length], { L, u } = along(a, b); if (L < 0.05) return;
     const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], side = landY(m[0] - u[1] * 0.3, m[1] + u[0] * 0.3) < landY(m[0] + u[1] * 0.3, m[1] - u[0] * 0.3) ? 1 : -1, at = (s) => [a[0] + u[0] * s, a[1] + u[1] * s];
     set('main', FIN.stone, x < 0 ? 0xa59d8c : 0x8f8d86); down(a, b, side, 0, x < 0 ? 0 : 0.1, -1, x < 0 ? 1.5 : 8); if (x < 0) return;
-    grow(a, u, L, side, 0.5, 0.6, 0.95, 1);
+    grow(a, u, L, side, 0.5, 0.95);
     // the band and the fence stop where a footbridge passes over
     const inner = [i + 1, i - 1 + RIVER_EDGE.length].every((k) => RIVER_EDGE[k % RIVER_EDGE.length][2] === 'wall'); // between two more of its stretches: no end to be seen
     const n = Math.max(1, Math.round(L / 0.4)), free = (k) => { const [px, pz] = at((k + 0.5) * L / n), q = {}; return !decks?.legs.some((l) => { if (l.closed) return false; decks.on(l, px, pz, 0.15, q); return q.hit; }); };
