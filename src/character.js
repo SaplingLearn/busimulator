@@ -1295,9 +1295,9 @@ function headPoint(phi, th, s, out = [0, 0, 0], bump = 0, face = 0) {
 }
 /**
  * A shell over the head. phiMax(theta) gives the lower edge, phiMin(theta) the upper (0 = crown).
- * theta range [th0, th1] (default all round).
+ * theta range [th0, th1] (default all round). hem: the edge is tucked under the skin, so that nobody looks in below it.
  */
-function headShell(B, { s, segs, rings, phiMax, phiMin = () => 0, th0 = -Math.PI, th1 = Math.PI, bump = null, slot, bindFn, face = 0, at = null, locks = false, pow = 1 }) {
+function headShell(B, { s, segs, rings, phiMax, phiMin = () => 0, th0 = -Math.PI, th1 = Math.PI, bump = null, slot, bindFn, face = 0, at = null, locks = false, pow = 1, hem = false }) {
   if (at) segs = at.length; // the columns' own angles, all round
   const closed = at !== null || th1 - th0 >= TAU - 1e-6;
   const cols = closed ? segs : segs + 1;
@@ -1316,6 +1316,13 @@ function headShell(B, { s, segs, rings, phiMax, phiMin = () => 0, th0 = -Math.PI
     verts.push(row);
   }
   gridTris(B, verts, closed ? segs : cols, HEAD_C, false, closed);
+  if (!hem) return;
+  const tuck = [0, 1].map((under) => Array.from({ length: cols }, (_, k) => {
+    const th = at ? at[k] : th0 + (th1 - th0) * (k / segs), ph = phiMax(th);
+    headPoint(ph, th, under ? 0.94 : s, pt, !under && bump ? bump(ph, th, k) : 0, face);
+    return B.v(pt[0], pt[1], pt[2], bindFn ? bindFn(pt) : [P_.head], locks && k & 1 ? SLOT.lock : slot, HEAD_C[0], HEAD_C[1], HEAD_C[2]);
+  }));
+  gridTris(B, tuck, closed ? segs : cols, [0, 1.95, 0], false, closed); // (seen from below: away from the crown)
 }
 const edge = (front, side, back) => (th) => {
   const c = Math.cos(th);
@@ -1536,7 +1543,7 @@ export function buildPersonGeometry(lod = 0) {
   // ---- hair ----
   // (from the middle distance on, in the head's own columns: else its corners stand out through the hair)
   const own = near ? null : Array.from({ length: S.head }, (_, k) => (k / S.head) * TAU);
-  const hair = (part, opts) => { B.begin({ region: REGION.none, part }); headShell(B, { segs: S.hair, rings: S.hairRings, at: own, slot: T.hair, ...opts }); B.end(); };
+  const hair = (part, opts) => { B.begin({ region: REGION.none, part }); headShell(B, { segs: S.hair, rings: S.hairRings, at: own, slot: T.hair, hem: near, ...opts }); B.end(); };
   if (!near) hair(PART.hairShort | PART.hairLong | PART.hairBuzz | PART.hairBun | PART.hairPony, { s: 1.1, pow: 0.85, phiMax: edge(0.95, 1.72, 2.08) });
   else {
     // the last ring lies on the skin, so that nobody looks in under the hair, and its ends are uneven
@@ -1611,7 +1618,7 @@ export function buildPersonGeometry(lod = 0) {
   B.end();
   B.begin({ region: REGION.none, part: PART.hijab });
   const faceEdge = (th) => { const w = smoothstep(Math.cos(th), 0.5, 0.82); return lerp(2.72, 1.08, w); };
-  headShell(B, { s: near ? 1.15 : 1.22, segs: 16, rings: near ? 6 : 3, at: own, phiMax: faceEdge, slot: T.headwear, bump: near ? (ph, th) => (ph > faceEdge(th) - 0.01 && Math.cos(th) > 0.4 ? -0.07 : 0) : null });
+  headShell(B, { s: near ? 1.15 : 1.22, segs: 16, rings: near ? 6 : 3, at: own, phiMax: faceEdge, slot: T.headwear, hem: near, bump: near ? (ph, th) => (ph > faceEdge(th) - 0.01 && Math.cos(th) > 0.4 ? -0.07 : 0) : null });
   tube(B, keep([
     { y: 1.585, rx: 0.07, rz: 0.075, cz: 0.012, bind: [P_.head], slot: T.headwear, far: 1 },
     { y: 1.50, rx: 0.088, rz: 0.088, cz: 0.012, bind: [P_.head, P_.chest, 0.6], slot: T.headwear },
@@ -1882,13 +1889,13 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
     B.end();
     // bob: chin length all round, a fringe at the front, flaring a little at the ends
     part(PART2.bob);
-    headShell(B, { s: 1.09, segs: 14, rings: 4, phiMax: edge(0.98, 2.08, 2.2), slot: T.hair, locks: true, bump: (ph) => 0.07 * smoothstep(ph, 1.35, 2.15) });
+    headShell(B, { s: 1.09, segs: 14, rings: 4, phiMax: edge(0.98, 2.08, 2.2), slot: T.hair, locks: true, hem: true, bump: (ph) => 0.07 * smoothstep(ph, 1.35, 2.15) });
     B.end();
     // afro: a big rounded shell over the curly one
     part(PART2.afro);
     // rounder than the head: full over the crown and back, closing in onto the hairline at its edge
     const afroEdge = edge(0.92, 1.74, 2.05);
-    headShell(B, { s: 1.36, segs: 12, rings: 5, phiMax: afroEdge, slot: T.hair, locks: true,
+    headShell(B, { s: 1.36, segs: 12, rings: 5, phiMax: afroEdge, slot: T.hair, locks: true, hem: true,
       bump: (ph, th) => { const k = ph / afroEdge(th); return 0.16 * Math.sin(Math.PI * Math.min(1, 0.2 + k * 1.1)) - 0.3 * smoothstep(k, 0.62, 1) + 0.02 * Math.sin(5 * th) * Math.sin(4 * ph + 1); } });
     B.end();
     // water bottle (right hand) and a book or folder (left hand)
