@@ -1,10 +1,12 @@
 // The streets and the river do not end at the edge of the map: public/data/beyond.json (tools/bake_beyond.mjs) has
-// what goes on. The first BAND metres of the streets outside are ways like all others in ground.json, so that the
+// what goes on. The first BAND metres of the streets and tracks outside are ways like all others in ground.json, so that the
 // ground, the kerbs and the lamps run on through the edge without a seam; `out: 1` marks them. Nobody walks or drives
 // there. Farther off the ground is painted (src/beyond.js).
 //
 //   joinWays(ground, river, json)      ground.json and river.json as parsed, or null; both are changed
 export const WAYS_PATH = 'data/beyond.json';
+
+const pairs = (p) => { const o = []; for (let i = 0; i < p.length; i += 2) o.push([p[i], p[i + 1]]); return o; };
 
 export function joinWays(ground, river, json) {
   if (!json || ground.beyond) return;
@@ -14,6 +16,11 @@ export function joinWays(ground, river, json) {
   // goes: is there more of it past its first and its last end
   for (const r of ground.roads) { const p = r.pts, n = p.length, at = (i) => p[i] < B.minX + 1 || p[i] > B.maxX - 1 || p[i + 1] < B.minZ + 1 || p[i + 1] > B.maxZ - 1; if (at(0) || at(n - 2)) r.goes = [at(0) && met(p[0], p[1]), at(n - 2) && met(p[n - 2], p[n - 1])]; }
   ground.roads.push(...json.roads);
+  // a track goes on as one with ours (pts1: the map's own line, by which src/streets/ways.js knows it)
+  for (const on of json.rails ?? []) for (const r of ground.rails) {
+    const p = r.pts, n = p.length, last = Math.hypot(p[n - 2] - on[0], p[n - 1] - on[1]) < 0.1; if (!last && Math.hypot(p[0] - on[0], p[1] - on[1]) > 0.1) continue;
+    r.pts1 ??= p; r.pts = last ? [...p, ...on.slice(2)] : [...pairs(on.slice(2)).reverse().flat(), ...p]; break;
+  }
   if (river) river.outer = json.river; // rings of [x, z, ...]: more water of the same kind (src/streets/river.js)
   ground.beyond = true;
 }
