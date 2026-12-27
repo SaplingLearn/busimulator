@@ -31,6 +31,7 @@ import { enableShadows } from './daynight.js';
 import { send } from './send.js';
 import { landY } from './land.js';
 import { stuviBays } from './stuvi-lot.js';
+import { kcbBays } from './kcb-grounds.js';
 
 export { TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, HARDWARE };
 
@@ -213,9 +214,9 @@ export async function createTraffic(ctx) {
         if (!skip) addCar(st, l, s, x, z, o.heading, rx, rz);
       }
     }
-    // the car park under Student Village I: clear of its aisles, its walks and its lamps
+    // the car parks under Student Village I and beside the classroom building at Kenmore: clear of its aisles, its walks and its lamps
     const lamps = ctx.ground?.data?.records?.lamps ?? [];
-    for (const [x, z, h] of stuviBays()) {
+    for (const [x, z, h] of [...stuviBays(), ...kcbBays()]) {
       const nose = h + (rnd() < 0.75 ? 0 : Math.PI);
       if (rnd() > P.stuviFill || park.n >= PARK_CAP || onPath(x, z, h) || (net.nearestLane(x, z, pass)?.dist ?? 9) < 2.9 || lamps.some((m) => Math.hypot(m.x - x, m.z - z) < 1.9)) continue;
       const t = pickW(P.types), n = park.n++, body = pickBody(t, n + 4096), B = BODIES[body];

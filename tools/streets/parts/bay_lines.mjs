@@ -4,6 +4,7 @@
 import { level, LAY } from '../kit.mjs';
 import { LONG, bayRuns } from '../../cover/things.mjs';
 import { inStuviLot } from '../../../src/stuvi-lot.js'; // its bays are drawn from the air photo
+import { kcbZone } from '../../../src/kcb-grounds.js'; // and these
 
 export const id = 'bay_lines';
 export const order = 70; // paint goes where nothing else is
@@ -19,7 +20,7 @@ export function claim(S) {
     if (S.claimAt(x, z, 1.7, id) || !pts.every(([a, b]) => S.free(a, b, 0.12)) || !S.claim(id, x, z, 0.3, { h })) return;
     for (const q of pts) { const k = key(...q); if (!there.has(k)) there.set(k, []); there.get(k).push(q); }
   };
-  for (const run of bayRuns(S, (x, z) => { if (inStuviLot(x, z)) return false; const on = S.surface(x, z); return on === 'parking' || (on === 'base' && S.cover(x, z) === 'lot'); })) for (const l of run.lines) line(l.x, l.z, run.h);
+  for (const run of bayRuns(S, (x, z) => { if (inStuviLot(x, z) || kcbZone(x, z)) return false; const on = S.surface(x, z); return on === 'parking' || (on === 'base' && S.cover(x, z) === 'lot'); })) for (const l of run.lines) line(l.x, l.z, run.h);
   // lots without a mapped aisle: a line on both sides of every bay that tools/bake_cover.mjs laid out
   for (const q of S.ground.cover?.stalls ?? []) if (q.kind) for (const s of [-1, 1]) line(q.x + Math.cos(q.h) * 1.35 * s, q.z - Math.sin(q.h) * 1.35 * s, q.h);
 }

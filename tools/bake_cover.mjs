@@ -28,6 +28,7 @@ import { createSite } from './streets/site.mjs';
 import { encodeCover, COVER_KINDS, TREE_PLACES } from '../src/cover.js';
 import { inStuviLot } from '../src/stuvi-lot.js';
 import { stuviZone } from '../src/stuvi-grounds.js';
+import { inKcbLot, kcbZone } from '../src/kcb-grounds.js'; // the same at the Kenmore Classroom Building
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), OUT = path.join(ROOT, 'public/data/cover.json');
 const argv = process.argv.slice(2), arg = (n) => (argv.includes(n) ? argv[argv.indexOf(n) + 1] ?? true : null);
@@ -83,7 +84,7 @@ for (const r of ground.rails) if ((r.l ?? 0) <= 0) line(r.pts, r.w / 2, put(own,
   for (const f of F) scan(f.rings.map((r) => r.flatMap(([a, b]) => S.toWorld(a, b))), g, put(own, HOUSE));
 }
 // round Student Village I everything is drawn from photographs (src/stuvi-grounds.js, src/stuvi-lot.js): paving, lawns, bays, trees
-for (let i = 0; i < N; i++) if (!own[i]) { const x = g.x0 + ((i % w) + 0.5) * step, z = g.z0 + (Math.floor(i / w) + 0.5) * step; if (stuviZone(x, z) || inStuviLot(x, z)) own[i] = HARD; }
+for (let i = 0; i < N; i++) if (!own[i]) { const x = g.x0 + ((i % w) + 0.5) * step, z = g.z0 + (Math.floor(i / w) + 0.5) * step; if (stuviZone(x, z) || inStuviLot(x, z) || kcbZone(x, z)) own[i] = HARD; }
 const bare = (i) => own[i] === 0;
 say(`the game's own ground: bare ${count(bare)} m2 of ${Math.round(N * m2)}`);
 
@@ -215,7 +216,7 @@ say(`${edges.length / 5} edges between green and paving`);
 
 // bays in the lots (cars: src/traffic.js), the fence along the railway
 const parking = new Uint8Array(N); for (const p of A.parking ?? []) scan(p, g, put(parking, 1));
-const lotAt = (x, z) => { if (inStuviLot(x, z)) return false; const c = cellAt(x, z); return c >= 0 && ((bare(c) && label[c] === LOT) || (own[c] === HARD && parking[c] === 1)); }, wayAt_ = (x, z) => { const c = cellAt(x, z); return c >= 0 && own[c] === DRIVE; };
+const lotAt = (x, z) => { if (inStuviLot(x, z) || inKcbLot(x, z) || kcbZone(x, z)) return false; const c = cellAt(x, z); return c >= 0 && ((bare(c) && label[c] === LOT) || (own[c] === HARD && parking[c] === 1)); }, wayAt_ = (x, z) => { const c = cellAt(x, z); return c >= 0 && own[c] === DRIVE; };
 const lots = [];
 {
   const M = mask((i) => (bare(i) && label[i] === LOT) || own[i] === DRIVE || (own[i] === HARD && parking[i])), W = open(M, 8.5, g), P = pieces(mask((i) => W[i] && bare(i) && label[i] === LOT && !near(toStreet, i, 3)), g), row = new Float32Array(P.list.length), stony = new Float32Array(P.list.length), gate = new Float32Array(P.list.length), far = new Float32Array(P.list.length), rail = nearest(mask((i) => label[i] === GRAVEL && bare(i)), g).d2;

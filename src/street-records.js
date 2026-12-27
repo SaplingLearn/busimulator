@@ -29,6 +29,7 @@
 // `src`: 0 City of Boston, 1 City of Cambridge, 2 OpenStreetMap.
 
 import { onField } from './sports-fields.js';
+import { kcbZone } from './kcb-grounds.js'; // (the garden's four benches went with its renewal in 2026)
 import { RIVER_BENCHES, RIVER_BINS, RIVER_FOUNTAINS, RIVER_TABLES, farFrom } from './streets/river-things.js';
 
 export const RECORDS_PATH = 'data/street-records.json';
@@ -76,7 +77,7 @@ export function decodeStreetRecords(J) {
     }),
     pay: rows(J.pay, xz), meters: rows(J.meters, xz),
     bins: rows(J.bins, (d, i, x, z) => ({ x, z, type: d[i + 2], src: d[i + 3] })).filter(farFrom(RIVER_BINS)).filter((b) => !onField(b.x, b.z)),
-    benches: rows(J.benches, (d, i, x, z) => ({ x, z, dir: d[i + 2] < 0 ? null : d[i + 2] * DEG, back: d[i + 3] === 1 })).filter(farFrom(RIVER_BENCHES)),
+    benches: rows(J.benches, (d, i, x, z) => ({ x, z, dir: d[i + 2] < 0 ? null : d[i + 2] * DEG, back: d[i + 3] === 1 })).filter(farFrom(RIVER_BENCHES)).filter((b) => !kcbZone(b.x, b.z)),
     racks: rows(J.racks, (d, i, x, z) => ({ x, z, n: d[i + 2] })),
     docks: rows(J.docks, (d, i, x, z) => ({ x, z, n: d[i + 2] })),
     postboxes: rows(J.postboxes, xz), fountains: rows(J.fountains, xz).filter(farFrom(RIVER_FOUNTAINS)), tables: rows(J.tables, xz).filter(farFrom(RIVER_TABLES)),

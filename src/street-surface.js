@@ -35,6 +35,7 @@ export const KIND = {
   unionBrick: K.brick, arenaBrick: K.brick, unionCourse: K.plain, kenmorePaver: K.herring, kenmoreBrick: K.brick, kenmoreSoldier: K.brickRoad,
   turfA: K.turf, turfB: K.turf, patioPaver: K.paver, patioJoint: K.granite,
   stuviLawn: K.grass, stuviMulch: K.soil, stuviCourt: K.paver, stuviRing: K.granite, stuviLot: K.lot, stuviBay: K.paint, stuviApron: K.flag,
+  kcbBrick: K.brick, kcbCourse: K.brickRoad, kcbMulch: K.soil, kcbLawn: K.grass, kcbGravel: K.gravel, kcbLot: K.lot, kcbBay: K.paint, kcbBlue: K.paint, kcbWalk: K.slab, // src/kcb-grounds.js
   fieldLine: K.turf, fieldFaint: K.turf, fieldTurf: K.turf, fieldGrass: K.turf, fieldDirt: K.soil, courtLine: K.plain, trackRubber: K.plain, courtClay: K.soil, courtOut: K.plain, courtIn: K.plain, courtAsphalt: K.fresh, // src/sports-fields.js
   coverLot: K.lot, coverCourt: K.slab, coverBrick: K.brick, coverGravel: K.ballast, coverWood: K.litter, coverLawn: K.grass, coverKerb: K.granite, coverEarth: K.soil, // src/cover.js
 };

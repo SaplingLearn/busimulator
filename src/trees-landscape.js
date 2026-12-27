@@ -21,6 +21,7 @@ import { baked } from './baked.js';
 import { reservationTrees, treeAt } from './trees/place.js';
 import { ARENA_TREES } from './arena-plaza.js';
 import { STUVI_TREES, stuviTree } from './stuvi-grounds.js';
+import { KCB_TREES, kcbTree } from './kcb-grounds.js';
 import { COURT_TREES } from './cummington-court.js';
 import { hash01 } from './trees/hash.js';
 import { leafy } from './foliage.js';
@@ -208,6 +209,7 @@ export function trees_landscape_plan(data) {
     const t = stuviTree(treeAt, row);
     t.pit = row[3] ? TL_PIT.plain : TL_PIT.none; t.yaw = 0.16; t.away = 0; t.kerb = 9; t.where = 'plaza'; list.push(t);
   }
+  for (const row of KCB_TREES) list.push(Object.assign(kcbTree(treeAt, row), { pit: row[4] ? TL_PIT.plain : TL_PIT.none, yaw: -0.16, away: 0, kerb: 9, where: 'plaza' }));
   for (const c of data.cover?.trees ?? []) { // back yards, groves: seen from the air (src/cover.js)
     const t = c.place === 'shrub' ? { x: c.x, z: c.z, kind: 'shrub', dbh: 0.03, h: 0.9 + 0.9 * hash01(c.x, c.z, 73), w: 1.2 + 0.8 * hash01(c.x, c.z, 74), tint: 0, bloom: 0, row: true } : treeAt(c.x, c.z, c.place, { kind: -1, room: c.room }, kinds);
     t.pit = TL_PIT.none; t.yaw = t.away = 0; t.kerb = 9; t.where = c.place; list.push(t);
