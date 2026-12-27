@@ -17,7 +17,7 @@ import { toWorld } from './frame.js';
 import { STOPS, KENMORE_LNGLAT } from './transit-data.js';
 import { WEEK } from './clock.js';
 
-const NOTE = 7;            // s that the mark stays
+const NOTE = 7, SHORT = 2.5; // s that the mark stays; at least, when the next one waits
 const TURN = 380;          // ms to turn a leaf
 const PAGES = [{ id: 'bearer', name: 'You' }, ...STRETCHES.map((s) => ({ id: s.id, name: s.name })), { id: 'things', name: 'Things' }, { id: 'days', name: 'Events, errands' }];
 const LAND = { land: '#dde4da', water: '#a5c6d9', house: '#c39483', near: '#b4705c', bed: '#ffffff', line: '#1d6b45' };
@@ -50,7 +50,7 @@ export function createPassportBook({ passport, player, clock, errands = [], read
 
   // ---- the mark at the edge of the screen --------------------------------------------------------------------------------
   const note = el('div'), queue = []; note.id = 'found'; note.hidden = true; note.setAttribute('role', 'status'); document.body.append(note);
-  let gone = 0;
+  let gone = 0, since = 0;
   function show() {
     const what = queue.shift(); clearTimeout(gone);
     if (!what || open) { note.hidden = true; queue.length = 0; return; }
@@ -61,15 +61,16 @@ export function createPassportBook({ passport, player, clock, errands = [], read
     say.append(name, more, el('small', '', 'B opens your passport'));
     note.replaceChildren(pic, say); note.hidden = false;
     note.classList.remove('in'); void note.offsetWidth; note.classList.add('in');
-    gone = setTimeout(show, NOTE * 1000);
+    since = performance.now(); gone = setTimeout(show, (queue.length ? SHORT : NOTE) * 1000);
     return undefined;
   }
   passport.on((what) => {
-    if (!what) { fresh.clear(); if (open) turnTo(page, false); return; }
+    if (!what) { fresh.clear(); queue.length = 0; last = null; if (open) turnTo(page, false); return; }
     fresh.add(`${what.kind}/${what.id}`); if (what.kind === 'gift' && !gifts.some((g) => g.key === what.id)) return;
     last = what;
     if (open) { turnTo(page, false); return; }
-    queue.push(what); if (note.hidden || queue.length > 3) show();
+    queue.push(what);
+    if (note.hidden) show(); else { clearTimeout(gone); gone = setTimeout(show, Math.max(0, SHORT * 1000 - (performance.now() - since))); }
   });
   let last = null;
   const tick = (word, c, turn) => `<svg class="stamp" viewBox="0 0 120 64" aria-hidden="true" style="rotate:${turn.toFixed(1)}deg"><rect x="4" y="6" width="112" height="52" rx="8" fill="none" stroke="${c}" stroke-width="6"/><rect x="11" y="13" width="98" height="38" rx="3" fill="none" stroke="${c}" stroke-width="2"/><text x="60" y="43" text-anchor="middle" font-family="Overpass, sans-serif" font-weight="800" font-size="27" letter-spacing="2" fill="${c}">${word}</text></svg>`;
@@ -176,7 +177,7 @@ export function createPassportBook({ passport, player, clock, errands = [], read
   /** Flyers, stickers, buttons: stuck in as they came. */
   function things() {
     const [l, r] = halves('things'), split = Math.ceil(gifts.length / 2); let n = 0;
-    for (const h of [l, r]) h.style.setProperty('--cols', split > 6 ? 4 : 3);
+    for (const h of [l, r]) { h.style.setProperty('--cols', split > 9 ? 4 : 3); h.classList.toggle('dense', split > 6); }
     gifts.forEach((g, i) => {
       const got = passport.has('gift', g.key), cell = el('figure', got ? 'got' : 'gap'), pic = el('div', 'pic');
       pic.style.rotate = `${crooked(g.key, 9).toFixed(1)}deg`; pic.append(paintGift(g, 240)); const words = el('figcaption', '', !got ? `A ${g.kind}` : g.who ? '' : g.name); if (got && g.who) words.append(el('b', '', g.name.split(',')[0]), el('span', '', g.who)); cell.append(pic, words); if (got && fresh.has(`gift/${g.key}`)) press(cell, 'gift', g.key, n++);
