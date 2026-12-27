@@ -464,8 +464,8 @@ function car(spec, L) {
   if (!far) { tub = mend(tub); gh = mend(gh); numberPanels(tub, gh, S, hl); }
   const half = [...tub, ...gh, ...O, ...parts, ...bedParts];
   let all = [...half, ...mirrorLamps(mirrorX(half))];
-  if (near && S.lampR && !S.bed && S.exhaust) { // the fuel flap, on the right
-    const u = axles[1] - (S.trunk ? 0.02 : 0.28), y = topC(u) - (S.slide ? 0.38 : 0.17), a = 0.078, r = 0.03, o = [[-a + r, -a], [a - r, -a], [a, -a + r], [a, a - r], [a - r, a], [-a + r, a], [-a, a - r], [-a, -a + r], [-a + r, -a]];
+  if (near && S.lampR && !S.bed && !S.slide && S.exhaust) { // the fuel flap, on the right (where a sliding door has its rail there is none)
+    const u = axles[1] - (S.trunk ? 0.02 : 0.28), y = topC(u) - 0.17, a = 0.078, r = 0.03, o = [[-a + r, -a], [a - r, -a], [a, -a + r], [a, a - r], [a - r, a], [-a + r, a], [-a, a - r], [-a, -a + r], [-a + r, -a]];
     all = cutSeam(all, VIEW.side, o.map(([p, q]) => [u + p, y + q]), 0.017, seamOf, { pick: (f) => f.v[0][3] > 0.35 && f.v[0][6] < 90 && f.m.cls === CLS.paint });
   }
   const gl = near ? [...glass, ...mirrorX(glass)] : [];
@@ -477,8 +477,9 @@ function car(spec, L) {
     pl(0, S.plateF); if (S.lampR) pl(1, S.plateR);
   }
   if (S.spoiler && !far) { // the lip over the rear glass, with the high stop lamp in it
-    const u = g.rg[1] + 0.05, y = roofC(u) + 0.012, w = g.w[1] * 0.87, z = -u, d = S.spoiler, P = [[], [], [], []];
-    const n = near ? 6 : 2; for (let k = 0; k <= n; k++) { const x = lerp(-w, w, k / n), s = 1 - 0.35 * (x / w) ** 4, b = 0.05 * (1 - (x / w) ** 2); P[0].push([x, y - 0.02 + b * 0.3, z - 0.12]); P[1].push([x, y - 0.012 + b * 0.3, z + d * 0.4 * s]); P[2].push([x, y - 0.045 + b * 0.3, z + d * s]); P[3].push([x, y - 0.075 + b * 0.2, z + d * 0.75 * s]); }
+    const u = g.rg[1] + 0.05, y = roofC(u) + 0.012, w = g.w[1] * 0.87, z = -u, d = S.spoiler, P = [[], [], [], []], onRoof = (x) => Math.min(0, (probe(gh, VIEW.top, x, u + 0.12, (f) => f.v[0][4] > 0.4)?.[1] ?? y) - roofC(u + 0.12)); // (it goes down with the roof to both sides)
+    const n = near ? 6 : 2; for (let k = 0; k <= n; k++) { const x = lerp(-w, w, k / n), s = 1 - 0.35 * (x / w) ** 4, b = 0.05 * (1 - (x / w) ** 2), q = y + onRoof(x); P[0].push([x, q - 0.02 + b * 0.3, z - 0.12]); P[1].push([x, q - 0.012 + b * 0.3, z + d * 0.4 * s]); P[2].push([x, q - 0.045 + b * 0.3, z + d * s]); P[3].push([x, q - 0.075 + b * 0.2, z + d * 0.75 * s]); }
+    for (const k of [0, n]) { const c = [P[0][k], P[1][k], P[2][k], P[3][k], [P[3][k][0], P[3][k][1], z - 0.12]]; all.push(...flat(k ? [...c].reverse() : c, T.paint)); } // its two ends are closed
     all.push(...grid(P, T.paint, (a, b) => [0, 1, (a[2] + b[2]) / 2 - z - d * 0.4]));
     if (near) all.push(...flat([[-0.17, y - 0.052, z + d + 0.004], [0.17, y - 0.052, z + d + 0.004], [0.17, y - 0.03, z + d + 0.004], [-0.17, y - 0.03, z + d + 0.004]], T.stop));
   } else if (S.trunk && near) { const v = 0.8, u = ghp.R(v), y = yAt(u, v); all.push(...box(0, y, -u - 0.04, 0.3, 0.03, 0.03, T.stop)); }
