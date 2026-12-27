@@ -260,7 +260,8 @@ def turned(cells):
     c, n = (TURN["s"], TURN["t"]), 6
     rim = [(c[0] + TURN["r"] * math.cos(TURN["to"] * k / n), c[1] + TURN["r"] * math.sin(TURN["to"] * k / n)) for k in range(n + 1)]
     ends = [at(s1)] + [y(P(*q)) for q in rim[1:-1]] + [y(P(rim[-1][0] + .02, rim[-1][1]))]
-    pieces = [([P(8.0, 2.0), P(s1, 2.0), P(s1, c[1]), P(*c)], plane3((*P(8.0, 2.0), at(8.0)), (*P(s1, 2.0), y1), (*P(s1, c[1]), y1)))]
+    # (3 cm over the straight steps, on the same plane: rounded corners left a slit between them)
+    pieces = [([P(8.0, 1.97), P(s1, 1.97), P(s1, c[1]), P(*c)], plane3((*P(8.0, 2.0), at(8.0)), (*P(s1, 2.0), y1), (*P(s1, c[1]), y1)))]
     pieces += [([P(*c), P(*rim[k]), P(*rim[k + 1])], plane3((*P(*c), at(c[0])), (*P(*rim[k]), ends[k]), (*P(*rim[k + 1]), ends[k + 1]))) for k in range(n)]
     out = []
     fan = lambda kind, poly, plane: [[kind, *(round(v, 3) for p in (poly[0], poly[k], poly[k + 1]) for v in p), *(float(f"{v:.6g}") for v in plane)]
