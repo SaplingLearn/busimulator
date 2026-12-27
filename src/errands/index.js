@@ -18,7 +18,7 @@ import { moveDog, moveLead, putDog, putLead } from './dog.js';
 import { CARRIED, sign } from './things.js';
 
 export const KEY = 'busimulator.errand', VERSION = 1;
-export const ERRAND = { signFar: 44, own: 6, slow: 3.6, near: 12 }; // m a sign is seen from; s after a yes in which E does not give it back; m/s that shake; m: "here"
+export const ERRAND = { signFar: 44, own: 6, slow: 3.6, near: 5 }; // m a sign is seen from; s after a yes in which E does not give it back; m/s that shake; m: "here"
 const hyp = (x, z) => Math.sqrt(x * x + z * z);
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 
@@ -245,7 +245,7 @@ function createLine(fixed) {
       if (!far || fixed) return;
       if (todo !== was) { was = todo; el.hidden = !todo; if (todo) text.textContent = todo; }
       if (!todo) return;
-      const d = hyp(dx, dz), m = d < ERRAND.near ? 0 : Math.max(10, Math.round(d / 10) * 10), turn = Math.round((-wrap(Math.atan2(-dx, -dz) - yaw) * 180) / Math.PI / 3) * 3;
+      const d = hyp(dx, dz), m = d < ERRAND.near ? 0 : d < 20 ? Math.round(d) : Math.round(d / 10) * 10, turn = Math.round((-wrap(Math.atan2(-dx, -dz) - yaw) * 180) / Math.PI / 3) * 3;
       if (m !== wasFar) { wasFar = m; far.textContent = m ? `${m} m` : 'here'; }
       if (turn !== wasTurn) { wasTurn = turn; arrow.style.transform = `rotate(${turn}deg)`; }
     },
