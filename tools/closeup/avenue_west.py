@@ -28,7 +28,7 @@ PLAIN = {
     "aw_1027_brick": (106, 75, 65), "aw_1027_side_brick": (142, 108, 92), "aw_1027_field_paint": (138, 74, 67), "aw_1027_worn_paint": (146, 96, 84),
     "aw_1027_band_paint": (174, 167, 169), "aw_1027_fascia": (58, 53, 53), "aw_1027_frame": (211, 211, 207), "aw_1027_sill_stone": (150, 138, 130),
     "aw_1027_sign_green": (62, 84, 74), "aw_1027_sign_grey": (120, 122, 126), "aw_1027_sign_cream": (214, 206, 186),
-    "aw_1028_wall_paint": (201, 200, 204), "aw_1028_coping_metal": (69, 70, 75), "aw_1028_frame": (31, 32, 35), "aw_1028_front_brick": (168, 100, 80), "aw_1028_strip_stone": (170, 164, 154), "aw_1028_pier_granite": (66, 68, 74), "aw_1028_rail_paint": (216, 194, 74),
+    "aw_1028_wall_paint": (201, 200, 204), "aw_1028_coping_metal": (69, 70, 75), "aw_1028_frame": (31, 32, 35), "aw_1028_front_brick": (160, 104, 90), "aw_1028_strip_stone": (170, 164, 154), "aw_1028_pier_granite": (66, 68, 74), "aw_1028_rail_paint": (216, 194, 74),
     "aw_1065_stone": (207, 200, 186), "aw_1065_shade_stone": (179, 171, 157), "aw_1065_frame": (74, 59, 48), "aw_1065_sign_dark": (38, 38, 42), "aw_1065_sign_white": (232, 230, 222),
     "aw_1065_niche_pane_panel_blank": (157, 181, 165), "aw_1065_niche_rust_panel_blank": (168, 103, 76), "aw_1065_red_sign": (142, 52, 46), "aw_1065_yard_brick": (140, 88, 72),
     "aw_flag_banner": (226, 228, 230), "aw_flag_banner_blue": (72, 88, 122),
