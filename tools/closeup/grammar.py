@@ -57,8 +57,8 @@ PLAIN = {
     "house_roof_slate_brown": (88, 76, 68), "house_roof_slate_green": (72, 82, 76), "house_roof_slate_red": (98, 66, 58),
     "house_trim_green": (60, 82, 68), "house_trim_red": (112, 48, 42), "house_trim_ochre": (196, 160, 96), "house_trim_grey": (120, 126, 130),
     "house_trim_blue": (72, 90, 114), "house_porch_floor": (118, 116, 110),
-    "house_door_oak": (122, 82, 50), "house_door_red": (128, 42, 36), "house_door_blue": (58, 82, 116), "house_door_grey": (96, 102, 106), "house_door_green": (58, 92, 72),
-    "house_door_moss": (60, 82, 68), "house_door_wine": (112, 48, 42), "house_door_slate": (72, 90, 114), "house_door_steel": (142, 146, 144),
+    "house_door_oak": (122, 82, 50), "house_door_red": (128, 42, 36), "house_door_blue": (72, 100, 140), "house_door_grey": (96, 102, 106), "house_door_green": (76, 118, 92),
+    "house_door_moss": (94, 122, 98), "house_door_wine": (128, 54, 48), "house_door_slate": (90, 110, 136), "house_door_steel": (142, 146, 144),
 }
 FLOOR = "house_porch_floor"     # of porches, their steps, foundations
 SHINGLES = ("house_shingle_slate_grey", "house_shingle_slate_brown", "house_shingle_slate_red", "house_shingle_slate_green", "house_shingle_slate_blue", "house_shingle_slate_straw")
@@ -520,6 +520,8 @@ class Site:
     def way_in(self, w, sd, y, look, leaf, room=9.0, k=0, style=None):
         """The door at sd, y its threshold. -> how high it reaches"""
         p = self.p
+        if any(wall in p.tint and leaf.endswith(paint) for wall, paint in (("green", ("moss", "green")), ("sage", ("moss", "green")), ("navy", ("blue", "slate")), ("red", ("red", "wine")))):
+            leaf = "house_door_oak"                             # (not the wall's own colour: in the shade of a porch it is lost)
         tall, h = min(2.12, self.ys[k + 1] - y - (0.75 if look != "plain" else 0.4)), G.h32(p.key + "|leaf")
         two = p.area >= 330 and not style                       # (a back door is a single one)
         style = style or (("glazed", "half", "panel4", "glazed") if two and p.use not in ("home",) else ("panel6", "half", "panel4", "half9", "oval", "panel6"))[h % (4 if two and p.use not in ("home",) else 6)]
