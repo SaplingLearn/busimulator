@@ -25,7 +25,7 @@ GRID, SLABS = "trim_concrete_cfc8b8", "trim_concrete_c9c1af"                    
 PLAIN = {
     TAN: (177, 154, 122), TAN_UP: (169, 143, 110), STUCCO: (183, 168, 140), "rockface_857d6e": (133, 125, 110),
     BEIGE: (205, 187, 149), RUST: (138, 74, 52),
-    SLATE: (47, 55, 64), PALE: (206, 203, 190), "fw_foot_trim": (74, 82, 86),
+    SLATE: (62, 76, 92), PALE: (206, 203, 190), "fw_foot_trim": (74, 82, 86),
     CASE: (111, 80, 72), RIB: (220, 222, 219), EDGE: (214, 206, 176),
     GRID: (207, 200, 184), SLABS: (201, 193, 175), "fw_joint_trim": (158, 151, 136), "fw_pattern_trim": (198, 178, 144),
     "fw_roller_white": (226, 226, 220), "fw_roller_line": (170, 171, 167), "fw_wood_post": (126, 82, 56),
