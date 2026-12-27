@@ -2,7 +2,7 @@
 // For tools/test_passport.mjs. A flood over a grid of STEP metres; a cell is known once for each level it has.
 //   const reach = reachOf(world)      world: loadWorld() of tools/robot/world.mjs
 //   reach.near(x, z, r) -> [{ x, y, z }]
-import { footing } from './robot/static.mjs';
+import { footing } from '../src/land.js';
 
 const STEP = 1, FINE = 0.2, LEVEL = 1.2; // m: the grid, the samples along a step from cell to cell, two levels lie at least so far apart
 
