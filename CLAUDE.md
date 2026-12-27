@@ -180,7 +180,8 @@ seem to hang in mid-air (that was the "floating frames" once reported at Theolog
   drawing at 2 pictures a second): Kenmore at 18:00 422,000, the student union 429,000, Packard's Corner 421,000, Blandford
   404,000, Marsh Plaza 341,000, the BU Bridge 332,000; 57 to 65 draw calls. The crossing east of Kenmore station, looking west
   into its crowd at 18:00, is the tightest: 436,000 on average and 449,900 at most in 201 frames; in
-  another run a rush of cars took it to 459,000 for one frame of 116. The
+  another run a rush of cars took it to 459,000 for one frame of 116. After the scan of the map (27 December 2026): 438,000 on
+  average, 460,000 at most, 7 % of the frames over 450,000 (5 % before it, measured the same day). The
   first pictures after arriving may be over (Blandford 464,000). Over the budget: `?view=top` (nobody gets there in the game).
   Not measured on a real graphics card (`?bench=1`).
 - On the Carlton St bridge the painted bike lane lies inside the traffic lane, so cyclists and
