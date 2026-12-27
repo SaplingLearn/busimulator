@@ -95,6 +95,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Lamps, lit windows | `src/citylights*.js` |
 | Printed cloth and boards (lamp banners) | `src/street-prints.js` (one texture painted at the start; free fields for more), `src/banner-art.js`, `src/print-letters.js`; `refs/survey/lamp-banners.md` |
 | The street's close tier: covers, bolts, feet, plates | `tools/streets/` (one file per part; read `docs/streets/KIT.md`), `src/streets.js`, `src/street-materials.js` |
+| Plaza before the science center (590) | `src/metcalf-plaza.js` (one PLAN for all: beds, seats, slabs, trees, bins, docks), `tools/closeup/metcalf_plaza.py` (walls, soil; reads the PLAN), `tools/streets/parts/metcalf_plaza.mjs` (joints, grass); after a change `npm run ground:patch`, `buildings`, `collision`, `streets`; `refs/survey/metcalf-plaza.md` |
 | Ground round Student Village 1 | `src/stuvi-grounds.js` (outlines, trees, seats), `src/stuvi-lot.js` (car parks north of it), `tools/closeup/stuvi_grounds.py` (walls, stone), `tools/streets/parts/stuvi_grounds.mjs` (planting); `refs/survey/stuvi-grounds.md` |
 | Brick sidewalks; Questrom's beds and garage way in | `src/questrom-walks.js` (which stretches are brick all over; outlines, benches, the ramp's hole in the ground), `tools/streets/parts/questrom_beds.mjs`, `tools/closeup/questrom_garage.py`; `refs/survey/questrom-walks.md` |
 | Recorded places (public records) | `tools/fetch_street_records.mjs`, `src/street-records.js`, `src/tree-kinds.js`; sources and licences in `docs/streets/reports/records.md` |

@@ -13,5 +13,6 @@ otherwise.
 - `transit.json`: Green Line B branch: stops, shelters, track bed, fencing, overhead wire, cars.
 - `campus-maps.md`: the red campus map tables and pillars on the sidewalks.
 - `landmark-corrections.md`: corrections checked against photos that override the sheets.
+- `metcalf-plaza.md`: the plaza before the science center (590), measured from the lidar and the state's air photos.
 
 Newer batches arrive as Trov artifacts named `busim survey b<N> ...`.

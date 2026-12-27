@@ -24,6 +24,7 @@ import { STUVI_TREES, stuviTree } from './stuvi-grounds.js';
 import { COURT_TREES } from './cummington-court.js';
 import { hash01 } from './trees/hash.js';
 import { leafy } from './foliage.js';
+import { METCALF_TREES, metcalfTree } from './metcalf-plaza.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 export const TREES_LANDSCAPE = {
@@ -200,6 +201,7 @@ export function trees_landscape_plan(data) {
     list.push(t);
   }
   for (const t of reservationTrees(data, (x, z) => ix.roads.nearest(x, z, 6, null, near).d)) { t.pit = TL_PIT.none; t.yaw = t.away = 0; t.kerb = 9; t.where = 'track'; list.push(t); }
+  for (const m of METCALF_TREES) list.push(Object.assign(metcalfTree(treeAt, m), { pit: TL_PIT.none, yaw: 0.16, away: 0, kerb: 9, where: 'plaza' }));
   for (const [x, z, dbh, pit, shape] of [...ARENA_TREES, ...COURT_TREES]) {
     const t = Object.assign(treeAt(x, z, 'plaza', { kind: -1, dbh, room: 1.6 }, kinds), shape);
     t.pit = pit ? TL_PIT.plain : TL_PIT.none; t.yaw = 0.16; t.away = 0; t.kerb = 9; t.where = 'plaza'; list.push(t);

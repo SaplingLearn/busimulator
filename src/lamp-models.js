@@ -38,6 +38,11 @@ class Shape {
     });
     for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < n; k++) { const m = (k + 1) % n; this.quad(rings[i][k], rings[i][m], rings[i + 1][m], rings[i + 1][k], hex); }
   }
+  /** a three-sided rod between any two points */
+  beam(a, b, r, hex) {
+    const d = Math.atan2(b[0] - a[0], b[2] - a[2]), c = Math.cos(d) * r, e = -Math.sin(d) * r, ring = (p) => [[p[0] + c, p[1], p[2] + e], [p[0] - c, p[1], p[2] - e], [p[0], p[1] - 1.6 * r, p[2]]], A = ring(a), B = ring(b);
+    for (let k = 0; k < 3; k++) { const m = (k + 1) % 3; this.quad(A[k], B[k], B[m], A[m], hex); }
+  }
   box(w, h, d, x, y, z, hex) {
     const a = [x - w / 2, y, z - d / 2], q = (i, j, k) => [a[0] + i * w, a[1] + j * h, a[2] + k * d];
     this.quad(q(0, 0, 1), q(1, 0, 1), q(1, 1, 1), q(0, 1, 1), hex); this.quad(q(1, 0, 0), q(0, 0, 0), q(0, 1, 0), q(1, 1, 0), hex);
@@ -79,6 +84,9 @@ function build(look, near) {
     // the leafy cup and the pointed cap; the globe itself is the lens of citylights.js
     s.lathe(near ? [[0.085, T.y0 - 0.12], [0.16, T.y0 - 0.02], [0.17, T.y0 + 0.08], [0.13, T.y0 + 0.1]] : [[0.08, T.y0 - 0.1], [0.16, T.y0 + 0.08]], near ? 8 : 4, L.color);
     s.lathe(near ? [[0.13, T.y1 - 0.275], [0.19, T.y1 - 0.27], [0.12, T.y1 - 0.15], [0.03, T.y1 - 0.08], [0, T.y1]] : [[0.12, T.y1 - 0.275], [0.18, T.y1 - 0.27], [0, T.y1]], near ? 8 : 4, L.color);
+  } else if (L.globes) { // arms and cups; the globes are lenses of citylights.js
+    const cup = (x, y, z) => s.lathe([[0.05, y - 0.26], [0.1, y - 0.15]], near ? 6 : 4, L.color, x, z);
+    cup(0, L.lens.y, 0); for (const [x, y, z] of L.globes) { cup(x, y, z); s.beam([0, y - 0.45, 0], [x, y - 0.24, z], 0.02, L.color); }
   } else {
     s.lathe(near ? [[T.r, T.y0 + 0.02], [0.05, T.y1], [0, T.y1 + 0.18]] : [[T.r, T.y0 + 0.02], [0, T.y1 + 0.1]], near ? 8 : 5, L.color);
   }

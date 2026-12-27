@@ -29,6 +29,7 @@
 // `src`: 0 City of Boston, 1 City of Cambridge, 2 OpenStreetMap.
 
 import { onField } from './sports-fields.js';
+import { metcalfBench, metcalfBins, metcalfLamp } from './metcalf-plaza.js';
 import { RIVER_BENCHES, RIVER_BINS, RIVER_FOUNTAINS, RIVER_TABLES, farFrom } from './streets/river-things.js';
 
 import { realBenches } from './questrom-walks.js';
@@ -67,7 +68,7 @@ export function decodeStreetRecords(J) {
     treeKinds: J.trees.kinds.map(([name, latin]) => ({ name, latin })),
     trees: rows(J.trees, (d, i, x, z) => ({ x, z, kind: d[i + 2], dbh: d[i + 3], room: d[i + 4] / 10, src: d[i + 5], pit: d[i + 6] })),
     pits: rows(J.pits, xz),
-    lamps: rows(J.lamps, (d, i, x, z) => ({ x, z, type: d[i + 2], dx: Math.sin(d[i + 3] * DEG), dz: Math.cos(d[i + 3] * DEG), cls: J.lamps.classes[d[i + 4]], layer: d[i + 5], height: d[i + 6] / 10, src: d[i + 7], look: J.lamps.looks[d[i + 8]] })),
+    lamps: rows(J.lamps, (d, i, x, z) => ({ x, z, type: d[i + 2], dx: Math.sin(d[i + 3] * DEG), dz: Math.cos(d[i + 3] * DEG), cls: J.lamps.classes[d[i + 4]], layer: d[i + 5], height: d[i + 6] / 10, src: d[i + 7], look: J.lamps.looks[d[i + 8]] })).map(metcalfLamp),
     hydrants: rows(J.hydrants, (d, i, x, z) => ({ x, z, src: d[i + 2] })),
     signals: rows(J.signals, (d, i, x, z) => ({ x, z, src: d[i + 2] })),
     signKinds: J.signs.kinds,
@@ -77,8 +78,8 @@ export function decodeStreetRecords(J) {
       return { x: p[0] * u, z: p[1] * u, dir: p[2] < 0 ? null : p[2] * 22.5 * DEG, plates };
     }),
     pay: rows(J.pay, xz), meters: rows(J.meters, xz),
-    bins: rows(J.bins, (d, i, x, z) => ({ x, z, type: d[i + 2], src: d[i + 3] })).filter(farFrom(RIVER_BINS)).filter((b) => !onField(b.x, b.z)),
-    benches: realBenches(rows(J.benches, (d, i, x, z) => ({ x, z, dir: d[i + 2] < 0 ? null : d[i + 2] * DEG, back: d[i + 3] === 1 })).filter(farFrom(RIVER_BENCHES))),
+    bins: metcalfBins(rows(J.bins, (d, i, x, z) => ({ x, z, type: d[i + 2], src: d[i + 3] })).filter(farFrom(RIVER_BINS)).filter((b) => !onField(b.x, b.z))),
+    benches: realBenches(rows(J.benches, (d, i, x, z) => ({ x, z, dir: d[i + 2] < 0 ? null : d[i + 2] * DEG, back: d[i + 3] === 1 })).filter(farFrom(RIVER_BENCHES)).filter(metcalfBench)),
     racks: rows(J.racks, (d, i, x, z) => ({ x, z, n: d[i + 2] })),
     docks: rows(J.docks, (d, i, x, z) => ({ x, z, n: d[i + 2] })),
     postboxes: rows(J.postboxes, xz), fountains: rows(J.fountains, xz).filter(farFrom(RIVER_FOUNTAINS)), tables: rows(J.tables, xz).filter(farFrom(RIVER_TABLES)),

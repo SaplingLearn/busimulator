@@ -56,6 +56,7 @@ import { stuviGrounds } from './stuvi-grounds.js';
 import { cummingtonCourt } from './cummington-court.js';
 import { paintBorder, trackRuns, without } from './ground-paving.js';
 import { clipBox, sportsPlan } from './sports-fields.js';
+import { metcalfPlaza } from './metcalf-plaza.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 /** Distance bands, metres from the camera to the nearest point of a grid cell's box. */
@@ -99,6 +100,7 @@ export const MARKING_COLORS = {
   turfA: 0x6fa25a,
   turfB: 0x4f8446,
 
+  metcalfBrick: 0xa3614f, metcalfSlab: 0xc4b9a9, metcalfSoil: 0x64503f, metcalfStep: 0xa79f93, // src/metcalf-plaza.js; the brick is that of src/questrom-walks.js
   // playing fields and courts (src/sports-fields.js); all ESTIMATE but the kinds of ground, which the map has
   fieldLine: 0xe9ebe2, fieldFaint: 0xc9bf62, courtLine: 0xe8e8e2, // on grass and turf; the second sport's; on courts and the track
   fieldTurf: 0x5c9a55, fieldGrass: PALETTE.pitch, fieldDirt: 0xa28260,
@@ -299,6 +301,7 @@ export async function createMarkings(ctx) {
   // (the student union's plaza and the brick before Marsh Plaza's bollards: src/questrom-walks.js, painted with the ground)
   arenaPlaza(P, L, rect, segmentInside, col);
   stuviGrounds(P, L, { rect, ring, inside: segmentInside, hit: insideRing }, col, ground.data, surface);
+  metcalfPlaza(P, L, { rect }, col);
   cummingtonCourt(P, L, col);
   { // playing fields: the ground of the courts and diamonds, and the lines
     const plan = sportsPlan();
