@@ -67,5 +67,5 @@ export const types = { hydrant: { size: 0.22, solid: [0.17, 0.17, 0.85],
 } };
 /** The recorded ones; src/street-furniture-place.js adds some by rule where no list is complete. */
 export function place(P) {
-  for (const p of P.R?.hydrants ?? []) { const q = P.tally('hydrant', P.settle(p.x, p.z, types.hydrant.size)); if (q) P.add('hydrant', q.x, q.z, P.facing(q.x, q.z) + Math.PI); } // the large cap looks at the street
+  for (const p of P.R?.hydrants ?? []) { const q = P.tally('hydrant', P.settle(p.x, p.z, types.hydrant.size) ?? P.settle(p.x, p.z, types.hydrant.size, false, 0.35, { reach: 8 })); /* (further: out of a planted bed) */ if (q) P.add('hydrant', q.x, q.z, P.facing(q.x, q.z) + Math.PI); } // the large cap looks at the street
 }

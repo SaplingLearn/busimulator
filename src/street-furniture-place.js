@@ -242,6 +242,14 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   });
   const onPlaza = (x, z) => plazas.some((p) => x > p.minX && x < p.maxX && z > p.minZ && z < p.maxZ && inRings(p.poly, x, z));
 
+  // the planted beds in a plaza, their kerb round them: only a bench or a sign post may stand in one
+  const beds = (ground.areas?.grass ?? []).filter((g) => plazas.some((p) => g[0].filter((_, i) => !(i & 1) && inRings(p.poly, g[0][i], g[0][i + 1])).length > g[0].length / 8)).map((g) => { // (as src/ground.js draws them)
+    const xs = g[0].filter((_, i) => !(i & 1)), zs = g[0].filter((_, i) => i & 1);
+    return { g, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+  });
+  const inBed = (x, z, r) => beds.some((b) => x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r &&
+    (inRings(b.g, x, z) || b.g.some((o) => { for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) if (segD2(x, z, o[j], o[j + 1], o[i], o[i + 1]) < r * r) return true; return false; })));
+
   const mine = new StreetFurniturePoints(8);
   const byType = {};
   for (const k of [...SF_TYPE, ...Object.keys(FURNITURE_TYPES)]) byType[k] = new StreetFurniturePoints(32);
@@ -311,17 +319,17 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   for (const L of lampAt) posts.add(L[0], L[1], 0.25);
   for (const p of poles) posts.add(p.x, p.z, 0.25);
   /** Looser than free(): a record is a fact, so only what would look wrong in this map moves it. */
-  function stands(x, z, r, walkOk, apart = 0.35) {
+  function stands(x, z, r, walkOk, apart = 0.35, soft = false) {
     if (!(x > B.minX + 1 && x < B.maxX - 1 && z > B.minZ + 1 && z < B.maxZ - 1)) return false;
     if (surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < r + 0.05)) return false; // on the road, a ramp, an apron
     return !roadSegs.hit(x, z, r + 0.08) && !railSegs.hit(x, z, r + 1.7) && !crossSegs.hit(x, z, r) && !bikeSegs.hit(x, z, r + 0.1) && !posts.near(x, z, r + apart - 0.15) &&
-      !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05);
+      !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05) && (soft || !inBed(x, z, r + 0.15));
   }
-  function settle(x, z, r, walkOk = false, apart = 0.35) {
-    if (stands(x, z, r, walkOk, apart)) return { x, z, d: 0 };
-    for (let d = 0.2; d <= RECORD.reach; d += 0.2) {
+  function settle(x, z, r, walkOk = false, apart = 0.35, { soft = false, reach = RECORD.reach } = {}) {
+    if (stands(x, z, r, walkOk, apart, soft)) return { x, z, d: 0 };
+    for (let d = 0.2; d <= reach; d += 0.2) {
       const n = Math.max(8, Math.ceil(d * 10));
-      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (stands(px, pz, r, walkOk, apart)) return { x: px, z: pz, d }; }
+      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (stands(px, pz, r, walkOk, apart, soft)) return { x: px, z: pz, d }; }
     }
     return null;
   }
@@ -337,8 +345,8 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
     for (let k = L > 0.01 ? -n : 0; k <= (L > 0.01 ? n : 0); k++) { const u = (k / n) * L; out.push(w > d ? [x + c * u, z - s2 * u] : [x + s2 * u, z + c * u]); }
     return { r, list: out };
   }
-  /** Is there room for a box w by d? walkOk: it may stand on a walking line. apart: metres to other things. */
-  function room(x, z, h, w, d, { walkOk = false, apart = 0.3 } = {}) { const D = discs(x, z, h, w, d); return D.list.every(([a, b]) => stands(a, b, D.r, walkOk, apart)); }
+  /** Is there room for a box w by d? walkOk: it may stand on a walking line. apart: metres to other things. soft: on a planted bed too. */
+  function room(x, z, h, w, d, { walkOk = false, apart = 0.3, soft = false } = {}) { const D = discs(x, z, h, w, d); return D.list.every(([a, b]) => stands(a, b, D.r, walkOk, apart, soft)); }
   /** Put a wide thing (w by d): add() and keep its whole box. */
   function addBox(t, x, z, h, v, w, d, extra = null) { const it = add(t, x, z, h, v, extra), D = discs(x, z, h, w, d); for (const [a, b] of D.list) mine.add(a, b, D.r); return it; }
   const ave = []; for (const l of net.lanes ?? []) if (l.main && l.kind === 'lane') for (let i = 0; i + 3 < l.pts.length; i += 2) ave.push([l.pts[i], l.pts[i + 1], l.pts[i + 2], l.pts[i + 3]]);
@@ -403,7 +411,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
       let at = null, bd = RECORD.lampMount;
       for (const L of lampAt) { const d = Math.hypot(L[0] - p.x, L[1] - p.z); if (d < bd && L[2] !== 1) { bd = d; at = { x: L[0], z: L[1], d: 0 }; } }
       for (const L of poles) { const d = Math.hypot(L.x - p.x, L.z - p.z); if (d < bd) { bd = d; at = { x: L.x, z: L.z, d: 0 }; } }
-      const q = tally('signpost', at ?? settle(p.x, p.z, SZ.signpost, true, 0.15)); if (!q) continue;
+      const q = tally('signpost', at ?? settle(p.x, p.z, SZ.signpost, true, 0.15, { soft: true })); if (!q) continue;
       let h = p.dir;
       if (h === null) { const s = nearestSeg(roadSegs, q.x, q.z, 0); h = s ? Math.atan2(s.ux, s.uz) : 0; }
       // records that share a pole and look the same way are one stack

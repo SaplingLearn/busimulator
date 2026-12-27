@@ -75,7 +75,7 @@ const lamps = lampsFor(ground), items = furnitureFor(ground, lamps), again = fur
 check(JSON.stringify(items) === JSON.stringify(again), 'the same every time', `${items.length} items, ${lamps.length} lamps`);
 check(R.lamps.every((l, i) => lamps[i].x === l.x && lamps[i].z === l.z), 'every recorded lamp stands where the record has it', R.lamps.length);
 check(!lamps.slice(R.lamps.length).some((l) => l.kind === 0 && R.covered('lamps', l.x, l.z)), 'no street lamp by rule inside Boston');
-const hyd = items.filter((i) => i.t === 'hydrant'), ruled = hyd.filter((h) => R.covered('hydrants', h.x, h.z) && !R.hydrants.some((r) => Math.hypot(r.x - h.x, r.z - h.z) < 2.5));
+const hyd = items.filter((i) => i.t === 'hydrant'), ruled = hyd.filter((h) => R.covered('hydrants', h.x, h.z) && !R.hydrants.some((r) => Math.hypot(r.x - h.x, r.z - h.z) < 8.1)); // (8: out of a planted bed, src/furniture/hydrants.js)
 check(ruled.length === 0, 'no hydrant by rule where the lists are complete', hyd.length);
 for (const [t, c] of Object.entries(items.records)) check(c.dropped <= 0.03 * c.records + 1, `${t}: recorded ones are placed`, `${c.placed} of ${c.records}, ${c.nudged} nudged, ${c.dropped} dropped`);
 {
