@@ -31,7 +31,7 @@ function truck(p) { // its right (+x) is where the cab is; the hatch is open, so
 export default {
   id: 'market', title: 'Lunch at the union', at: { x: -53, z: -63.5, r: 22 },
   open: (hours, day) => day % 7 !== 0 && hours >= 10.5 && hours < 15.5,
-  way: [[-46.5, -60.5], [-44.5, -49]],
+  way: [[-46.5, -60.5], [-44.5, -49], [-27, -46.2]],
   pictures: {
     truck: sign(420, 84, '#2d6b70', [['THE WRAP SHEET', 0.68, 0.5, '#fff8ea'], ['CHARGES MAY APPLY', 0.93, 0.14, '#f0c24a']], { shaky: 0.3 }),
     menu: sign(180, 220, '#26272b', [['WRAP 8', 0.17, 0.11, '#f4f1e8'], ['BIG WRAP 10', 0.32, 0.1, '#f4f1e8'], ['UNWRAP 9', 0.47, 0.1, '#f4f1e8'], ['SOUP IN A', 0.62, 0.09, '#f4f1e8'], ['WRAP 7', 0.73, 0.09, '#f4f1e8'], ['NO REFUNDS ON SOUP', 0.9, 0.065, '#f0c24a']], { border: '#8a5a34', shaky: 0.8 }),
