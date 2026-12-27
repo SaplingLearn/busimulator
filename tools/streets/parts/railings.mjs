@@ -89,7 +89,7 @@ const BAY = {
     for (let i = 1; i < n; i++) box(o, m, 0.018, h - 0.06, 0.018, { bevel: 0, open: '-y', at: [(w * i) / n, 0.06, 0] });
   },
   chain(o, w, h) {
-    const m = 'railings_mesh', t = 0.003, step = 0.14; // the mesh as a net of flat wires, wider than the real one
+    const m = 'railings_mesh', t = 0.003, step = 0.18; // the mesh as a net of flat wires, wider than the real one
     tube(o, m, [[0, h - 0.03, 0], [w, h - 0.03, 0]], 0.021, { n: 6, caps: '' });
     const y0 = 0.12, H = h - 0.15; // (from the lower rail, which src/street-lines.js draws, to the upper one)
     for (const way of [1, -1]) for (let c = -H + step / 2; c < w; c += step) {
