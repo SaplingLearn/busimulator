@@ -27,8 +27,8 @@ PLAIN = {
     "aloft_roof_seam_dark": (62, 62, 64), "aloft_roof_seam_pale": (124, 124, 120),
     "aloft_roof_skirt_dark": (68, 68, 70), "aloft_roof_skirt_pale": (188, 188, 183), "aloft_roof_edge": (82, 81, 79),
     "aloft_roof_patch_dark": (66, 66, 69), "aloft_roof_patch_pale": (186, 186, 181), "aloft_roof_patch_gravel": (96, 93, 89),
-    "aloft_pad": (112, 111, 107), "aloft_pad_pale": (120, 121, 119), "aloft_sump": (54, 54, 55), "aloft_dark": (38, 39, 41), "aloft_curb": (92, 94, 96),
-    "aloft_steel": (150, 154, 157), "aloft_alum": (186, 190, 193), "aloft_lead": (106, 109, 112), "aloft_glass": (74, 92, 104),
+    "aloft_pad": (112, 111, 107), "aloft_pad_pale": (120, 121, 119), "aloft_sump": (86, 85, 83), "aloft_dark": (38, 39, 41), "aloft_curb": (92, 94, 96),
+    "aloft_steel": (150, 154, 157), "aloft_alum": (186, 190, 193), "aloft_lead": (106, 109, 112), "aloft_glass": (92, 98, 100),
     "aloft_wood": (128, 104, 78), "aloft_gas_pipe": (196, 160, 60), "aloft_pv": (24, 32, 54), "aloft_pv_rim": (150, 154, 160),
 }
 KIT = {"kit_steel": "aloft_steel", "kit_alum": "aloft_alum", "kit_lead": "aloft_lead", "kit_dark": "aloft_dark", "kit_grey": "aloft_curb", "glass_dark": "aloft_glass"}
@@ -184,8 +184,8 @@ def _sheet(mat):
 
 def roofs(mesh, ctx):
     """The building's sheets of roof with what stands on each, the walls that rise at their edges, and the plain boxes:
-    ([Roof], [((a, b), foot, top)], [(centre, eu, half u, half v, foot, top)])."""
-    level, over, walls, lids = {}, [], [], []
+    ([Roof], [(a, b, foot, top)], [(centre, eu, half u, half v, top)], the same for lids of the size of a room)."""
+    level, over, walls, lids, rooms = {}, [], [], [], []
     for tier, m in (("main", mesh), ("detail", mesh.detail), ("close", mesh.close)):
         for mat, ny, pts, idx in _faces(m, ctx.start[tier]):
             y = max(p[1] for p in pts)
@@ -195,6 +195,10 @@ def roofs(mesh, ctx):
                 if tier == "main" and ny > .99 and y > 3.0 and _sheet(mat):
                     level.setdefault((mat, round(y, 2)), []).append(tris)
                 over.append((y, tris))
+                if tier == "main" and ny > .99 and len(pts) == 4:
+                    c, eu, _, hu, hv = G.obb(flat)
+                    if hu > 3.4 and hv > 1.6 and abs(4 * hu * hv - sum(abs(G.signed_area(t)) for t in tris)) < .5:
+                        rooms.append((c, eu, hu, hv, y))
                 if tier == "main" and ny > .99 and len(pts) == 4 and mat in ("mech", "roof_metal", "shops_rtu", "trim_metal", "blk_unit", "photonics_hvac"):
                     c, eu, _, hu, hv = G.obb(flat)
                     if .5 < hu < 9 and .4 < hv < 7:
@@ -247,7 +251,7 @@ def roofs(mesh, ctx):
                 for t in tris:
                     r.cover(t)
         r.ready()
-    return out, walls, lids
+    return out, walls, lids, rooms
 
 
 # ---- the sheet itself -------------------------------------------------------------------------------------
@@ -355,6 +359,26 @@ def louvres(m, w, hu, hv, y0, y1):
             y = y0 + .15 + (y1 - y0 - .3) * (k + .5) / 3
             f.rect(m, "aloft_steel", 0, f.L * .55, y - .05, y + .05, .024)
         f.rect(m, "aloft_steel", f.L * .62, f.L * .63, y0 + .05, y1 - .05, .012)
+
+
+def plant_room(m, c, eu, hu, hv, y0, y1, rng):
+    """A plain box of a plant room: joints of its panels, a bank of louvres at each long side, a door, the edge of its lid. 60 to 160 triangles."""
+    ring = K.ring(c, eu, hu, hv)
+    for k, (a, b) in enumerate(zip(ring, ring[1:] + ring[:1])):
+        w = K.Wall(a, b)
+        n = max(1, round(w.L / 2.6))
+        for i in range(1, n):
+            w.rect(m, "aloft_roof_seam_pale", w.L * i / n - .025, w.L * i / n + .025, y0 + .1, y1 - .15, .012)
+        w.rect(m, "aloft_steel", 0, w.L, y1 - .16, y1 + .02, .02)
+        if w.L > 7:
+            i = rng.randrange(max(1, n - 2))
+            q = K.Rect(w.L * i / n + .15, w.L * min(n, i + 2) / n - .15, y0 + .9, y1 - .45)
+            w.rect(m, "aloft_dark", q.u0, q.u1, q.y0, q.y1, .02)
+            for j in range(5):
+                y = q.y0 + q.h * (j + .5) / 5
+                w.rect(m, "aloft_steel", q.u0, q.u1, y - .07, y + .07, .035)
+        elif k in (0, 1, 3) and w.L > 2.4 and y1 - y0 > 2.2:
+            w.rect(m, "aloft_curb", w.L / 2 - .48, w.L / 2 + .48, y0 + .1, y0 + 2.15, .02)
 
 
 def unit(mesh, m, r, u, v, hu, hv, h, down):
@@ -517,8 +541,8 @@ def solar(m, r, count):
     sign = 1 if (along[0] * r.eu[0] + along[1] * r.eu[1] if flat else along[0] * r.ev[0] + along[1] * r.ev[1]) > 0 else -1
     w = K.at_point(r.c, along, tops=True)
     a, d = MODULE
-    left, o = count, -B + 1.8
-    while left > 0 and o < B - 1.4:
+    left, lines = count, [-B + 1.8 + PITCH * k for k in range(max(1, int((2 * B - 3.2) / PITCH)))]
+    for o in sorted(lines, key=abs):                                # from the middle outwards
         run, u, n = [], -A + 1.5 + a / 2, 0
         while u < A - 1.5 and left > 0:
             p = r.to(w.at(u, o))
@@ -538,7 +562,6 @@ def solar(m, r, count):
             if i == 0 or u - run[i - 1] > a + .1:
                 e = next((x for x, y in zip(run[i:], run[i + 1:]) if y - x > a + .1), run[-1])
                 w.face(m, "aloft_steel", [(e + a / 2, r.y + .02, o - d / 2), (u - a / 2, r.y + .02, o - d / 2), (u - a / 2, r.y + .16 + d * TILT, o - d / 2), (e + a / 2, r.y + .16 + d * TILT, o - d / 2)])
-        o += PITCH
     return count - left
 
 
@@ -548,7 +571,7 @@ def dress(mesh, b, ctx, vols):
     """Called by generic_roofs.tops() for every building of the campus, when all else on it stands."""
     if b.ref in NOT or G.LANDMARKS.get(b.ref) in NOT_KIND or not vols:
         return
-    found, walls, lids = roofs(mesh, ctx)
+    found, walls, lids, rooms = roofs(mesh, ctx)
     found = [r for r in found if r.share() > .3]
     if not found:
         return
@@ -571,9 +594,15 @@ def dress(mesh, b, ctx, vols):
             ways = [r.to((h["c"][0] + h["eu"][0] * (h["hu"] + .7), h["c"][1] + h["eu"][1] * (h["hu"] + .7))) for h in ups if abs(h["y0"] - r.y) < .3]
             v = min(vols, key=lambda v: abs(v.top - r.y))
             drains(m, r, rng)
-            equip(mesh, m, r, v, rng, ways, lids)
+            if G.B_GARAGE not in (getattr(v, "bands", None) or ()):                    # the deck of a garage: cars, no plant
+                equip(mesh, m, r, v, rng, ways, lids)
         elif r.area >= 60:
             drains(m, r, rng)
+    for c, eu, hu, hv, y in rooms:
+        on = next((r for r in found if r.y + 2 < y < r.y + 7 and r.area > 4 * hu * hv and all(abs(x) < h for x, h in zip(r.to(c), (r.hu, r.hv))) and not r.sky(*r.to(c))), None)
+        ring = K.ring(c, eu, hu, hv)
+        if on and all(any(y0 < on.y + .3 and t > y - .1 and _along(p, q, p1, q1) for p1, q1, y0, t in walls) for p, q in zip(ring, ring[1:] + ring[:1])):       # its walls are plain sheets from the roof up
+            plant_room(m, c, eu, hu, hv, on.y, y, rng)
     for c, eu, hu, hv, y in lids:
         if any(r.y + .6 < y < r.y + 5 and all(abs(x) < h for x, h in zip(r.to(c), (r.hu, r.hv))) for r in found):
             fans(m, c, eu, hu, hv, y)
