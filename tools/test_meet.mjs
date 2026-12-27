@@ -4,6 +4,8 @@
 //      cars pass under (lane.under, src/streets/decks.js)
 //   2. a cyclist whose bikeway ends does not vanish, he rides on in the car lane; and nobody is set over by metres
 //   3. no cyclist rides through a car, none waits for ever, and the cars do not come to a stop behind them
+//   4. after a leap, when everybody is set down anew, no wheel of a cyclist is in a vehicle or in another cyclist, from
+//      the first picture on
 import fs from 'node:fs';
 import { buildRoadnet } from '../src/roadnet.js';
 import { buildCollision, decodeGlbSegments, BAKED_SEGMENTS_PATH } from '../src/collision.js';
@@ -96,6 +98,34 @@ for (const [name, [fx, fz]] of Object.entries(SITES)) {
   check(through <= 15, 'nor rides through a car', `${(through / 15).toFixed(1)} s`);
   if (name === 'kenmore') check(road / riders > 0.05 && speed / cars > 1.2, 'they ride on in the car lanes, and the cars get along');
   for (const n of [...new Set(notes)].slice(0, 6)) console.log(`       ${n}`);
+}
+
+// ---- leaps: everybody is set down anew, and seen at once ----------------------------------------------------------
+if (!ONLY) {
+  const core = createLifeCore({ net, signals, layout, decks, places, collision, seed: SEED }), I = new Float64Array(IN.length), F = new Float32Array(FRAME_LENGTH), p = core.people, t = core.cars, notes = [];
+  for (let k = 0; k < 6; k++) I[IN.planes + k * 4 + 3] = 1e6;
+  /** two boxes [x, z, heading, half length, half width] in one another by more than a hand */
+  const meet = (a, b) => [a, b].every(([, , h]) => [[-Math.sin(h), -Math.cos(h)], [Math.cos(h), -Math.sin(h)]].every(([ux, uz]) => {
+    const reach = ([, , g, l, w]) => Math.abs(l * (Math.sin(g) * ux + Math.cos(g) * uz)) + Math.abs(w * (Math.cos(g) * ux - Math.sin(g) * uz)); return Math.abs((a[0] - b[0]) * ux + (a[1] - b[1]) * uz) < reach(a) + reach(b) - 0.1; }));
+  let riders = 0, first = 0, later = 0, n = 0;
+  // (the bridge road at the east end, where cyclists share the lane with the cars; the avenue; Kenmore)
+  for (const [k, [fx, fz]] of [[1307, -543], [1321, -506], [1326, -549], [1360, -420], [1300, -580], [920, 145], [55, 110], [1340, -470], [600, 90], [1390, -330]].entries()) {
+    I[IN.cars] = I[IN.people] = k + 1; I[IN.hours] = [11, 8.5, 17][k % 3]; I[IN.fx] = I[IN.px] = I[IN.eye] = fx; I[IN.fz] = I[IN.pz] = I[IN.eye + 2] = fz; I[IN.eye + 1] = 2; I[IN.near] = 0.1; I[IN.aspect] = 1.7;
+    let pictures = 0;
+    const see = () => {
+      if (pictures++ === 0) { n++; riders += p.cyclists; }
+      for (let i = 0; i < p.NB; i++) if (p.bAlive[i]) {
+        const me = [p.bx[i], p.bz[i], p.bh[i], 0.9, 0.25], bad = (what) => { if (pictures === 1) first++; else later++; if (notes.length < 40) notes.push(`a cyclist in ${what} at ${me[0].toFixed(0)}, ${me[1].toFixed(0)}, picture ${pictures}`); };
+        for (let j = 0; j < i; j++) if (p.bAlive[j] && meet(me, [p.bx[j], p.bz[j], p.bh[j], 0.9, 0.25])) bad('another');
+        for (let q = 0; q < t.count; q++) { const c = t.act[q]; if (Math.hypot(t.x[c] - me[0], t.z[c] - me[1]) < 12 && !bodies.underDeck(t, c) && meet(me, [t.x[c], t.z[c], t.heading[c], t.len[c] / 2, t.wid[c] / 2])) bad('a vehicle'); }
+      }
+    };
+    for (let T = 0; T < 3; T += 0.5) { I[IN.now] = I[IN.target] = T0 + 100 * k + T; core.go(I, () => F, see); }
+  }
+  console.log(`leaps: ${n} places, ${(riders / n).toFixed(0)} cyclists each`);
+  check(riders / n > 8 && !first, 'nobody is set down in a vehicle or in another cyclist', `${first}`);
+  check(later <= 6, 'nor in one within three seconds', `${(later / 30).toFixed(1)} s`);
+  for (const s of [...new Set(notes)].slice(0, 6)) console.log(`       ${s}`);
 }
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

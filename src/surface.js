@@ -47,7 +47,7 @@
 // side and closed ground on the other.
 
 import { baked } from './baked.js';
-import { ROAD_Y, KERB_WIDTH, RAIL_BED_Y, RAIL_PAVING_Y, RESERVATION } from './surface-levels.js';
+import { ROAD_Y, KERB_WIDTH, RAIL_BED_Y, RAIL_PAVING_Y, RESERVATION, CROSSING_END } from './surface-levels.js';
 export { ROAD_Y, KERB_WIDTH, RAIL_BED_Y, RAIL_PAVING_Y, RESERVATION };
 
 export const KERB_CAP = 4;
@@ -293,6 +293,15 @@ export function createSurface({ ground, layout = null, net = null, collision = n
         if (reach.length < 2) continue;
         const far = Math.max(...reach) + 0.3;
         if (far > out + 0.3) band(g.s0, g.s1, (s) => side > 0 ? [H(s) + out - 0.05, H(s) + far] : [-(H(s) + far), -(H(s) + out - 0.05)], 880, true, 'xing');
+      }
+      // before and behind it the bed rises to the paving: the header, and the ballast banked up against it
+      for (const [s, e] of [[g.s0, -1], [g.s1, 1]]) {
+        const { head, fall } = CROSSING_END, S = [s, s + e * head, s + e * (head + fall)], Y = [RAIL_PAVING_Y, RAIL_PAVING_Y, RAIL_BED_Y];
+        if (S[2] < sTop || S[2] > end) continue;
+        for (const k of [0, 1]) {
+          const w = [S[k], S[k + 1]].map((t) => H(t) + layout.bedEdge(t)), a = [...at(S[k], -w[0]), Y[k]], b = [...at(S[k + 1], -w[1]), Y[k + 1]], c = [...at(S[k + 1], w[1]), Y[k + 1]], d = [...at(S[k], w[0]), Y[k]];
+          facet3('rail', a, b, c, true); facet3('rail', a, c, d, true);
+        }
       }
       const ss = runs(g.s0, g.s1), bh = D.ballastHalf;
       for (let k = 0; k + 1 < ss.length; k++) {

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The town round the map (src/beyond.js), from tools/beyond-snapshot/ (offline; tools/fetch_beyond.mjs fetches it):
 //
-//   public/data/beyond.json   what the ground inside goes on with (src/beyond-ways.js): the streets of the first BAND metres
-//                             outside, joined to the ends of ours, and the river's two ends
+//   public/data/beyond.json   what the ground inside goes on with (src/beyond-ways.js): the streets and tracks of the first BAND
+//                             metres outside, joined to the ends of ours, and the river's two ends
 //   public/data/beyond.bin    the rest (src/pack.js, gzipped): outlines and heights of buildings, a map of the ground, trees,
 //                             lamps, the river's far banks and bridges
 //
@@ -14,6 +14,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { toWorld } from '../src/frame.js';
 import { encodePack } from '../src/pack.js';
 import { isLowered } from '../src/surface.js';
+import { identifyBBranch } from '../src/transit-data.js';
 import { BAYS, SIDE, STYLE, ROOF, SURE } from '../src/beyond-kinds.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), at = (p) => resolve(ROOT, p);
@@ -106,6 +107,16 @@ for (const o of outer) if (STREETS(o)) for (const p of between(o.p, 0, BAND)) {
 // (footpaths too: three metres of path in pixels of three metres fall to pieces)
 const bandPaths = [];
 for (const o of outer) if (o.k === 'path' || o.k === 'cycleway') for (const p of between(o.p, 0, BAND)) { const q = thin(p, 0.25); if (q.length > 2 || hyp(q[1][0] - q[0][0], q[1][1] - q[0][1]) > 1) bandPaths.push({ k: o.k === 'path' ? 'f' : 'c', w: r1(Math.max(1.8, o.w)), pts: flat(q), out: 1 }); }
+// our tracks that the edge cuts off, TRACK metres on from their ends (the trolley line of src/transit.js ends for itself)
+const TRACK = 160, bandRails = [], ownRails = identifyBBranch(ground).ids, railsOut = outer.filter((o) => /rail/.test(o.k)).flatMap((o) => [o.p, [...o.p].reverse()]);
+ground.rails.forEach((r, i) => { for (const e of [0, r.pts.length - 2]) {
+  const line = [[r.pts[e], r.pts[e + 1]]], used = new Set(); if (ownRails.has(i) || inBox(...line[0], -1)) continue;
+  for (let L = 0, on; L < TRACK && (on = railsOut.find((p) => !used.has(p) && hyp(p[0][0] - line.at(-1)[0], p[0][1] - line.at(-1)[1]) < 0.6));) {
+    used.add(on).add(railsOut[railsOut.indexOf(on) ^ 1]);
+    for (const q of on.slice(1)) { const a = line.at(-1), d = hyp(q[0] - a[0], q[1] - a[1]), t = Math.min(1, (TRACK - L) / (d || 1)); if (t <= 0) break; line.push([a[0] + (q[0] - a[0]) * t, a[1] + (q[1] - a[1]) * t]); L += d * t; }
+  }
+  if (line.length > 1) bandRails.push(flat(thin(line, 0.1)));
+} });
 /** Over water a way is a bridge of its own (below); elsewhere all lies in one plane out here. */
 function wetWay() { return false; }
 
@@ -126,7 +137,7 @@ const riverParts = [];
 for (const r of big) for (const box of [[B.minX - 700, B.minZ - RIVER_REACH, B.maxX + RIVER_REACH, B.minZ], [B.maxX, B.minZ, B.maxX + RIVER_REACH, B.maxZ]]) { const c = thin(clipRing(thin(r[0], 1, true), box), 0.8, true); if (c.length > 3 && Math.abs(area(c)) > 400) riverParts.push(c); }
 const wetRiver = (x, z) => big.some((r) => inRing(r[0], x, z));
 
-writeFileSync(at('public/data/beyond.json'), JSON.stringify({ attribution: '© OpenStreetMap contributors, ODbL 1.0', roads: bandRoads, paths: bandPaths, river: riverParts.map(flat) }));
+writeFileSync(at('public/data/beyond.json'), JSON.stringify({ attribution: '© OpenStreetMap contributors, ODbL 1.0', roads: bandRoads, paths: bandPaths, rails: bandRails, river: riverParts.map(flat) }));
 
 // ---- 3. buildings -------------------------------------------------------------------------------------------
 const known = new Near(); for (const f of footprints) { const r = f.rings[0].map(([a, b]) => toWorld(a, b)); known.add(boxOf(r), r); }

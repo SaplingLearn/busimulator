@@ -234,8 +234,17 @@ export function paintDrives(b, col, y, plan) {
  * track, the riders are on the road there (src/markings.js draws them a dotted lane: `road`).
  */
 export function trackRuns(surface, net) {
-  const EDGE = 0.55, GRAZE = 1.8, LEAST = 15, STEP = 0.4, out = [], road = [];
-  const add = (pts, of) => {
+  const EDGE = 0.55, GRAZE = 1.8, LEAST = 15, STEP = 0.4, out = [], road = [], ends = [];
+  /** An end that comes down nowhere: the paving stops where the line begins to turn away to the street, cut square, with a stone across. */
+  const square = (pts, last) => {
+    const p = last ? pts : pts.reduceRight((a, _, i) => (i % 2 ? a : [...a, pts[i], pts[i + 1]]), []), n = p.length; let i = n - 2, d = 0;
+    while (i > 2 && d < 9) { d += hyp(p[i] - p[i - 2], p[i + 1] - p[i - 1]); i -= 2; }
+    const l = hyp(p[i + 2] - p[i], p[i + 3] - p[i + 1]) || 1, ux = (p[i + 2] - p[i]) / l, uz = (p[i + 3] - p[i + 1]) / l; let k = i;
+    while (k + 3 < n && (p[k + 2] - p[k]) * ux + (p[k + 3] - p[k + 1]) * uz > 0.995 * hyp(p[k + 2] - p[k], p[k + 3] - p[k + 1])) k += 2;
+    ends.push([p[k], p[k + 1], ux, uz]);
+    const q = p.slice(0, k + 2); return last ? q : q.reduceRight((a, _, j) => (j % 2 ? a : [...a, q[j], q[j + 1]]), []);
+  };
+  const add = (pts, of, open0 = false, open1 = false) => {
     const cum = [0]; for (let i = 2; i < pts.length; i += 2) cum.push(cum[cum.length - 1] + hyp(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]));
     const L = cum[cum.length - 1], n = Math.max(1, Math.round(L / STEP)); let e = 1;
     const at = (s) => { while (e > 1 && cum[e - 1] > s) e--; while (e < cum.length - 1 && cum[e] < s) e++; const l = cum[e] - cum[e - 1] || 1, t = (s - cum[e - 1]) / l, i = 2 * e; return [pts[i - 2] + (pts[i] - pts[i - 2]) * t, pts[i - 1] + (pts[i + 1] - pts[i - 1]) * t, (pts[i] - pts[i - 2]) / l, (pts[i + 1] - pts[i - 1]) / l]; };
@@ -243,14 +252,14 @@ export function trackRuns(surface, net) {
     const down = []; for (let k = 0; k <= n; k++) { const [x, z, ux, uz] = at((L * k) / n); down.push([-EDGE, EDGE].filter((r) => surface.isRoad(x - uz * r, z + ux * r)).length); }
     const bad = down.map((v) => v > 0); // (short ones are where a track goes over the kerb)
     for (let k = 0; k <= n;) { let j = k; while (j <= n && bad[j] === bad[k]) j++; if (bad[k] && ((j - k) * L) / n <= GRAZE) bad.fill(false, k, j); k = j; }
-    for (let k = 0; k <= n;) { let j = k; while (j <= n && bad[j] === bad[k]) j++; const a = (L * Math.max(0, k - (k ? 0.5 : 0))) / n, b = (L * Math.min(n, j - (j <= n ? 0.5 : 0))) / n; if (!bad[k] && (b - a > LEAST || (!k && j > n))) out.push({ ...of, whole: !k && j > n, pts: !k && j > n ? pts : part(a, b) }); else if (b - a > 1) road.push(part(a, b)); k = j; }
+    for (let k = 0; k <= n;) { let j = k; while (j <= n && bad[j] === bad[k]) j++; const a = (L * Math.max(0, k - (k ? 0.5 : 0))) / n, b = (L * Math.min(n, j - (j <= n ? 0.5 : 0))) / n; if (!bad[k] && (b - a > LEAST || (!k && j > n))) { let p = !k && j > n ? pts : part(a, b); if (!of.link && (k || open0)) p = square(p, false); if (!of.link && (j <= n || open1)) p = square(p, true); out.push({ ...of, whole: !k && j > n && !open0 && !open1, pts: p }); } else if (b - a > 1) road.push(part(a, b)); k = j; }
   };
   for (const b of net?.bikeways ?? []) {
     if (b.kind !== 'track' || b.length < 2) continue;
-    const pts = Array.from(b.pts);
-    for (const r of surface.bikeRamps) if (r.bikeway === b.id) { if (r.last) pts.push(...r.path.slice(2)); else for (let k = 2; k < r.path.length; k += 2) pts.unshift(r.path[k], r.path[k + 1]); }
-    add(pts, { bikeway: b.id, brick: b.surface === 'brick', link: false });
+    const pts = Array.from(b.pts), open = [false, false];
+    for (const r of surface.bikeRamps) if (r.bikeway === b.id) { if (!r.ramp) open[r.last ? 1 : 0] = true; if (r.last) pts.push(...r.path.slice(2)); else for (let k = 2; k < r.path.length; k += 2) pts.unshift(r.path[k], r.path[k + 1]); }
+    add(pts, { bikeway: b.id, brick: b.surface === 'brick', link: false }, ...open);
   }
   for (const l of surface.bikeLinks) add(Array.from(l.pts), { bikeway: -1, brick: false, link: true });
-  return { runs: out, road };
+  return { runs: out, road, ends };
 }

@@ -1554,7 +1554,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       if (r === R_.red || r === R_.rail || r === R_.dwell || r === R_.stopsign || r === R_.ped) return true;
       const b = blockBy[j];
       if (b < 0 || b === i || !alive[b]) return false;
-      if ((r === R_.lead || r === R_.box) && v[b] > 0.5) return true; // a queue that is moving off ahead of him
+      if ((r === R_.lead || r === R_.box) && (v[b] > 0.5 || still[b] < 5)) return true; // a queue that is moving off ahead of him, or moved up just now
       j = b;
     }
     return false;

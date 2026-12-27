@@ -144,7 +144,7 @@ export async function createPeople(ctx) {
       if (life.fills !== fills) { fills = life.fills; shownLook.fill(-1); } // other people
       started = true;
     } else if (!started || jumped) {
-      sim.reset(T, hours, fx, fz, seed);
+      sim.reset(T, hours, fx, fz, seed, c.obstacles.added); // (src/traffic.js has set its vehicles down already)
       started = true;
       for (let i = 0; i < N; i++) shownLook[i] = -1;
     } else if (T !== lastT) {

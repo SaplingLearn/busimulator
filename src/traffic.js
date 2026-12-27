@@ -153,7 +153,7 @@ export async function createTraffic(ctx) {
     };
     /** Stand a car on the strip st beside lane l, heading h: (x, z) is the strip's middle, (rx, rz) points to the lane's right. */
     const addCar = (st, l, along, x, z, h, rx, rz) => {
-      const t = pickW(P.types), id = park.n + 4096, body = pickBody(t, id), B = BODIES[body], side = Math.sign(st.offset) || 1;
+      const t = st.type ?? pickW(P.types), id = park.n + 4096, body = pickBody(t, id), B = BODIES[body], side = Math.sign(st.offset) || 1;
       const g0 = rnd(), crooked = (rnd() - 0.5) * 0.05, turned = rnd() < 0.35 ? (rnd() - 0.5) * 0.95 : (rnd() - 0.5) * 0.12, ci0 = rnd();
       // how far the kerb is from the strip's middle, along its own cross line (the strip's edge where none is found)
       const k = K?.nearestKerb(x, z, 3.2, kerb), c = k ? (k.nx * rx + k.nz * rz) * side : 0;
@@ -208,6 +208,15 @@ export async function createTraffic(ctx) {
         let skip = false;
         for (let b = 0; b < barrierPts.length; b += 2) if (Math.hypot(barrierPts[b] - x, barrierPts[b + 1] - z) < P.barrierClear + 1) { skip = true; break; }
         if (!skip) addCar(st, l, s, x, z, o.heading, rx, rz);
+      }
+    }
+    // along a kerb hatched against parking (roadnet strips of kind 2) a van stands and delivers here and there
+    for (const l of net.lanes) for (const [r0, r1, k] of l.strips ?? []) {
+      if (k !== 2 || l.kind !== 'lane') continue;
+      const st = { offset: (r0 + r1) / 2, width: Math.abs(r1 - r0), type: 0 };
+      for (let s = 14 + rnd() * 20; s < l.length - 14 && park.n < PARK_CAP; s += 26 + rnd() * 34) {
+        st.type = rnd() < 0.7 ? 4 : 3; net.sampleLane(l, s, o); const rx = Math.cos(o.heading), rz = -Math.sin(o.heading);
+        addCar(st, l, s, o.x + rx * st.offset, o.z + rz * st.offset, o.heading, rx, rz);
       }
     }
     // the lots and yards (src/cover.js): a bay each, nose in or backed in; some lots are fuller than others

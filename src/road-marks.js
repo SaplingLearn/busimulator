@@ -180,7 +180,8 @@ export function roadMarks(net, shape, at, data) {
     let a = st.s, b = st.s; const free = (s) => { const g = pose(l, s), e = off(g, r1), f = off(g, r0); return s > 1 && s < l.length - 1 && on(...e) && on(...f) && !onWalk(...e, 1) && !onWalk(...f, 1) && !net.parking.some((x) => x.lane === l.id && s > x.s0 - 0.5 && s < x.s1 + 0.5); };
     while (b - st.s < 5 && free(b + 0.5)) b += 0.5; while (b - a < 27 && free(a - 0.5)) a -= 0.5;
     if (b - a < 10) continue;
-    strip(WHITE, l, a, b, r0, r0 + 0.2); for (const s of [a, b]) strip(WHITE, l, s - 0.15, s + 0.15, r0, r1);
+    // (beside a bicycle lane that lane's own line, dotted here, is the long side: not two lines a hand apart)
+    if (!painted) strip(WHITE, l, a, b, r0, r0 + 0.2); for (const s of [a, b]) strip(WHITE, l, s - 0.15, s + 0.15, r0, r1);
     const m = (r0 + r1) / 2; put('word:BUS', l, a + 2.44, m); put('word:STOP', l, a + 2.44 + 3.9, m); if (b - a > 20) { put('word:BUS', l, b - 9, m); put('word:STOP', l, b - 5.1, m); }
   }
   // ---- old paint: ghosts of moved stop lines and lane lines, some of them painted out ------------------------
