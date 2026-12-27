@@ -5,7 +5,7 @@
 Every low region is an outline and a coarse grid of heights fitted to the bare-earth survey. The survey is the federal
 lidar of 2021 (USGS 3DEP, about 1 m, public domain, elevation.nationalmap.gov); dem.npz holds it as int16 centimetres
 above sea level, D[floor(z + 800), floor(x + 1470)]. y = h - DATUM: at Student Village 1 the south court lies at 0.
-What is chosen and why: refs/survey/street-levels.md. World metres, x east, z south.
+What is chosen and why: refs/survey/stuvi-levels.md. World metres, x east, z south.
 """
 import json
 import math

@@ -41,7 +41,7 @@ World metres, x east, z south. Code: `src/stuvi-grounds.js` (paving, lawns, beds
 
 ## The levels
 The court, the lawns and the alley are level with the avenue; Buick Street, the north court, the car park and the yard lie at their
-real heights, 3 to 6 m lower, with the steps between: `refs/survey/street-levels.md`. Still left out: the sunken bed at the west tower
+real heights, 3 to 6 m lower, with the steps between: `refs/survey/stuvi-levels.md`. Still left out: the sunken bed at the west tower
 (its railing stands on level ground) and the slope of the lawns.
 
 ## Estimates

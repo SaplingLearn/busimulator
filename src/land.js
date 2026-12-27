@@ -21,7 +21,7 @@
 // 1 m stops one in the car park as it does on the avenue.
 //
 // Data: src/land-data.js, by tools/fit_land.py from the federal lidar of 2021. Why these levels and what is an estimate:
-// refs/survey/street-levels.md.
+// refs/survey/stuvi-levels.md.
 
 import { LAND } from './land-data.js';
 
