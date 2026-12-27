@@ -37,7 +37,7 @@ const bush = (g, fill, x, y, r) => { g.beginPath(); for (let i = 0; i < 5; i++) 
 
 /** Head and hair; x, y the middle of the face, r its half width. */
 function head(g, x, y, r, skin, hair, cut) {
-  if (cut === 'long') { g.beginPath(); g.moveTo(x - r * 1.25, y + r * 2.5); g.quadraticCurveTo(x - r * 1.7, y - r * 1.9, x, y - r * 1.65); g.quadraticCurveTo(x + r * 1.7, y - r * 1.9, x + r * 1.25, y + r * 2.5); g.closePath(); done(g, hair, null); }
+  if (cut === 'long') { g.beginPath(); g.moveTo(x - r * 1.25, y + r * 2.5); g.quadraticCurveTo(x - r * 1.7, y - r * 1.9, x, y - r * 1.65); g.quadraticCurveTo(x + r * 1.7, y - r * 1.9, x + r * 1.25, y + r * 2.5); g.closePath(); done(g, hair, null); limb(g, skin, r * 0.8, [x, y + r], [x, y + r * 2]); }
   if (cut === 'curls') for (let i = 0; i < 9; i++) { const a = -0.35 + (i / 8) * (Math.PI + 0.7); disc(g, hair, x + r * 0.95 * Math.cos(a), y - r * 0.35 - r * 0.95 * Math.sin(a), r * 0.55, null); }
   disc(g, skin, x, y, r, null, r * 1.22);
   if (cut !== 'curls') { g.beginPath(); g.ellipse(x, y - r * 0.12, r * 1.1, r * 1.28, 0, Math.PI * 1.02, Math.PI * 1.98); g.quadraticCurveTo(x, y - r * 0.95, x - r * 1.05, y - r * 0.2); g.closePath(); done(g, hair, null); } else disc(g, hair, x, y - r * 1.05, r * 0.85, null, r * 0.45);
