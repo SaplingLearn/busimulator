@@ -194,8 +194,7 @@ void main() {
     a.bay = vDim.x; a.storey = vDim.y; a.home = 1.0 - mod(vWho.y, 2.0);
     float up = floor(vAt.y / a.storey); // a plate of light may cover several storeys
     a.p = vec2(vAt.x, vAt.y - up * a.storey);
-    a.foot = vWho.w + up * a.storey;
-    a.key = glassKey(vWho.z, a.foot, vWho.y);
+    a.key = glassKey(vWho.z, vWho.w + up * a.storey, vWho.y);
     vec3 T = vec3(vDim.z, 0.0, vDim.w), V = vEye / dist;
     a.V = vec3(dot(V, T), V.y, -abs(dot(V, vec3(-T.z, 0.0, T.x))));
     a.V.z = min(a.V.z, -0.004); a.eye = dist;
