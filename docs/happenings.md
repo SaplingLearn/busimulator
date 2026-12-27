@@ -27,7 +27,7 @@ export default {
 ```
 
 `props`, `people` and `talk` may depend on the day: `props(kit, day)`, `people: (day) => [...]`, `talk: (day) => [...]`.
-A night event that runs past midnight is open on two days: `hours >= 21 || hours < 1`.
+A night event that runs past midnight is open on two days: `hours >= 21 || hours < 1`; what is set up stays as it is past midnight, but who comes after midnight sees the new day's choice, so keep such an event the same on both.
 
 **Headings.** `h` as everywhere: who has heading h looks along `(-sin h, -cos h)`; 0 north, `Math.PI` south. A thing's front
 is its local -z, its right +x. `kit.from(at, right, ahead)` gives a point of a thing's own frame.
