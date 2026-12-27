@@ -7,6 +7,7 @@
 //   lookLamps   LAMP_CELL m a pixel: the light of every lamp on the ground, square root of a share of LAMP_MAX; a: the
 //               clock.night at which the lamps that light this spot come on.
 import * as THREE from 'three';
+import { baked } from './baked.js';
 import { LAND_BOX, landY } from './land.js';
 import { DECK_LOW, DECK_MAX, LAMP_MAX, lookUniforms } from './look.js';
 import { toWorld } from './frame.js';
@@ -76,7 +77,12 @@ export function bakeFields({ bounds, surface, footprints }) {
 }
 
 /** How high the bridge decks stand (src/streets/decks.js) and how low the ground lies (src/land.js), on the grid of the lamps. */
-export function bakeDecks({ minX, maxX, minZ, maxZ }, decks) {
+export function bakeDecks(bounds, decks) {
+  const { data, w, h } = baked('look-deck', () => deckHeights(bounds, decks));
+  texture('lookDeck', data, w, h, THREE.RGFormat, THREE.UnsignedByteType);
+  lookUniforms.lookDeck.value.unpackAlignment = 1;
+}
+function deckHeights({ minX, maxX, minZ, maxZ }, decks) {
   const S = LAMP_CELL, w = Math.ceil((maxX - minX) / S), h = Math.ceil((maxZ - minZ) / S), px = new Uint8Array(w * h), seen = new Uint8Array(w * h);
   for (const l of decks?.legs ?? []) for (const p of l.st) {
     const R = Math.max(p.l, p.r) + 6, c0 = Math.max(0, Math.floor((p.x - R - minX) / S)), c1 = Math.min(w - 1, Math.floor((p.x + R - minX) / S)), r0 = Math.max(0, Math.floor((p.z - R - minZ) / S)), r1 = Math.min(h - 1, Math.floor((p.z + R - minZ) / S));
@@ -91,8 +97,7 @@ export function bakeDecks({ minX, maxX, minZ, maxZ }, decks) {
   for (let r = Math.max(0, Math.floor((LAND_BOX[1] - minZ) / S)); r < h && r * S + minZ < LAND_BOX[3]; r++) for (let c = Math.max(0, Math.floor((LAND_BOX[0] - minX) / S)); c < w && c * S + minX < LAND_BOX[2]; c++) {
     both[(r * w + c) * 2 + 1] = Math.min(255, Math.max(0, Math.round(-landY((c + 0.5) * S + minX, (r + 0.5) * S + minZ) / DECK_LOW * 255)));
   }
-  texture('lookDeck', both, w, h, THREE.RGFormat, THREE.UnsignedByteType);
-  lookUniforms.lookDeck.value.unpackAlignment = 1;
+  return { data: both, w, h };
 }
 
 const LAMP_MOST = 2;  // where many lamps stand close together the light nears this and no more
