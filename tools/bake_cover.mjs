@@ -80,6 +80,14 @@ ground.roads.forEach((r, i) => {
 for (const p of ground.paths) if ((p.l ?? 0) <= 0 && !p.deck) line(p.pts, p.w / 2, put(own, WALK));
 ground.roads.forEach((r, i) => { if (!r.deck && (r.l ?? 0) <= 0) line(ways[i].pts, r.w / 2, put(own, r.k === 'service' ? DRIVE : ROAD)); });
 for (const r of ground.rails) if ((r.l ?? 0) <= 0) line(r.pts, r.w / 2, put(own, RAIL));
+// a street that crosses the turnpike or the railway at the level of the town (the avenue at the bridge): it and what lies along it
+// is what one sees and walks on, not the road and the tracks far below
+const over = new Uint8Array(N), aloft = ground.roads.map((r, i) => i).filter((i) => { const r = ground.roads[i]; return (r.l ?? 0) > 0 && !r.deck && !lowered.has(r.k); });
+// (12 m on past both ends of the avenue's own pieces: the walk lies on the abutment there, the tracks still under it)
+const past = (q, d) => { const n = q.length, e = (i, j) => { const x = q[i] - q[j], z = q[i + 1] - q[j + 1], l = Math.hypot(x, z) || 1; return [q[i] + x / l * d, q[i + 1] + z / l * d]; }; return [...e(0, 2), ...q, ...e(n - 2, n - 4)]; };
+for (const i of aloft) line(ground.roads[i].k === 'primary' ? past(Array.from(ways[i].pts), 12) : ways[i].pts, ground.roads[i].w / 2 + T.front + 3, put(over, 1));
+for (let i = 0; i < N; i++) if (over[i] && [ROAD, DRIVE, RAIL].includes(own[i]) && !street[i]) own[i] = 0;
+for (const i of aloft) { const r = ground.roads[i], q = ways[i].pts; line(q, r.w / 2, put(street, 1)); line(q, r.w / 2, put(own, ROAD)); }
 { // houses: the outlines with their courts open, and what of the models stands outside them
   const F = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/building-footprints.json'), 'utf8'));
   for (const f of F) scan(f.rings.map((r) => r.flatMap(([a, b]) => S.toWorld(a, b))), g, put(own, HOUSE));
@@ -134,6 +142,7 @@ say('under trees');
   for (let i = 0; i < N; i++) { const k = P.id[i]; if (k >= 0 && !way[k] && join[k] <= T.neck) { label[i] = COURT; m++; } }
   say(`islands in the walk: ${Math.round(m * m2)} m2 of slabs instead of asphalt`);
 }
+for (let i = 0; i < N; i++) if (over[i] && bare(i)) label[i] = COURT; // (what the survey saw there is the cutting before the walks were made anew)
 function hash(x, z) { const s = Math.sin(Math.round(x) * 12.9898 + Math.round(z) * 78.233) * 43758.5453; return s - Math.floor(s); }
 say(`first reading: ${COVER_KINDS.map((k, i) => `${k} ${count((c) => label[c] === i + 1)}`).join(', ')}, open ${count((i) => bare(i) && !label[i])}`);
 
