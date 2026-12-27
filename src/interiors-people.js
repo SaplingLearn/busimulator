@@ -36,6 +36,7 @@ export const INSIDERS = {
   hold: 0.7,                 // s a place must be out of sight before it changes
 };
 const H = INSIDERS, LOOKS = 192;
+const NOBODY = { near: 0, far: 0, distant: 0, trianglesNear: 0, trianglesFar: 0, trianglesDistant: 0 };
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 
 /** Dressed for indoors: no hats against the cold, no helmets, no packs on the back. */
@@ -134,7 +135,7 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
 
   function update(dt, shown, beside, mode, eye) {
     const t0 = performance.now();
-    if (mode === 'none') { if (free < H.most) for (let s = 0; s < H.most; s++) if (slots[s]) drop(slots[s]); crowd.object.visible = false; talker = null; N[TALK_D] = Infinity; N[LAST] = clock.hours; return; }
+    if (mode === 'none') { if (free < H.most) for (let s = 0; s < H.most; s++) if (slots[s]) drop(slots[s]); crowd.object.visible = false; now = NOBODY; drawn = 0; talker = null; N[TALK_D] = Infinity; N[LAST] = clock.hours; return; }
     crowd.object.visible = true;
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse));
     const gone = Math.abs(clock.hours - N[LAST]), jumped = gone > 0.3 && gone < 23.7; N[LAST] = clock.hours; N[DT] = dt;
