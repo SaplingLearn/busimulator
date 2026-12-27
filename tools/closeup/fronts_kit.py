@@ -26,6 +26,7 @@ from . import kit as K
 from .generic_walls import Room
 
 G = None
+PLAIN = {"glass_door": (42, 50, 62)}                   # the glass_dark of a door
 
 LEAF_JAMB = .055                    # the metal between two leaves in door_bank()
 
@@ -60,7 +61,8 @@ def entrance(mesh, ctx, w, u, plan="2", kind="canopy", y=0.0, width=.95, height=
     if far:
         K.door_bank(mesh.detail, w, u, plan, y, width, height, side, transom, mat=mat, glass=glass, handle=None, metal=metal, closed_by=False, pivots=False, o=.008, effort=0)
     if pane:
-        w.rect(mesh, glass, q.u0 + .02, q.u1 - .02, y, q.y1 - .02, .012)             # from afar; and what the night light lies on
+        # named as a door, so that hedges and gardens keep off it (tools/streets/frontage.mjs) and the robot knows it
+        w.rect(mesh, "glass_door" if glass == "glass_dark" else glass, q.u0 + .02, q.u1 - .02, y, q.y1 - .02, .012)             # from afar; and what the night light lies on
     if kick:
         x = q.u0 + LEAF_JAMB
         for c in plan:
