@@ -1155,7 +1155,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     const aE = rN[base + n - 1];
     const dEnd = hyp(x[i] - nX[aE], z[i] - nZ[aE]);
     const aL = rN[base + Math.max(0, n - 2)], past = k >= n - 2 && n > 1 && along >= hyp(nX[aE] - nX[aL], nZ[aE] - nZ[aL]) - 0.3; // beside it
-    if ((k >= n - 2 && dEnd < 1.3) || past || n < 2) { arrive(i); return; }
+    if ((k >= n - 2 && dEnd < 1.3 && (dEnd < 0.4 || places.roadClear(nX[aE], nZ[aE]) < 0 || !cutsRoad(i))) || past || n < 2) { arrive(i); return; }
 
     const c = computeCarrot(i, along, k, P.look);
     let dx = c.x - x[i], dz = c.z - z[i];
@@ -1188,6 +1188,13 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   }
   const goJayOf = new Uint8Array(N);
 
+  /** The straight way from here to his place leads over the corner of a road: he goes on to the end of the path first. */
+  function cutsRoad(i) {
+    const s = goal[i] === GOAL.spot ? spotOf[i] : -1; if (s < 0 && goal[i] !== GOAL.wander) return false;
+    const dx = (s < 0 ? wx[i] : spots.x[s]) - x[i], dz = (s < 0 ? wz[i] : spots.z[s]) - z[i], d = hyp(dx, dz) || 1;
+    for (let t = 0.4; t < Math.min(d, 4); t += 0.4) if (places.roadClear(x[i] + dx / d * t, z[i] + dz / d * t) < 0) return true;
+    return false;
+  }
   function arrive(i) {
     const g = goal[i];
     onEdgeCrossing[i] = -1;

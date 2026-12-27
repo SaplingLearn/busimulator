@@ -73,7 +73,7 @@ export const PALETTE = {
   outside: 0xa09d84, // beyond the map: land, seen from afar only
   grass: 0x87a864,
   wood: 0x7b9c62,
-  pitch: 0x74a86f,
+  pitch: 0x74a45a,
   water: 0x7c98a8, // far off only: near the eye src/streets/river.js draws the river
   parking: 0x8a8988, // worn asphalt, like the aisles through it
   plaza: 0xddd2bd,
