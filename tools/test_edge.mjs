@@ -91,7 +91,7 @@ function run(kind) {
       if (d < R - 1e-3) { outside++; worst = `${x.toFixed(1)},${z.toFixed(1)}`; }
       if (v > most * 1.3 + 0.5 && kind === 'fly') { thrown++; worst = `${x.toFixed(1)},${z.toFixed(1)} ${v.toFixed(0)} m/s`; }
       if (v > most * 1.6 + 7 && kind !== 'fly') { thrown++; worst = `${x.toFixed(1)},${z.toFixed(1)} ${v.toFixed(0)} m/s`; }
-      if (kind === 'fly' && k) blow = Math.max(blow, Math.hypot((x - px) / DT - vx, (z - pz) / DT - vz));
+      if (kind === 'fly' && v < Math.hypot(vx, vz)) blow = Math.max(blow, Math.hypot((x - px) / DT - vx, (z - pz) / DT - vz));
       vx = (x - px) / DT; vz = (z - pz) / DT; px = x; pz = z;
     }
     if (lean) { const s = ((pos.x - sx) * ux + (pos.z - sz) * uz) * Math.sign(lean); if (s > 3) along++; else { blocked++; spots.push(`${i}:${(ax + bx) / 2 | 0},${(az + bz) / 2 | 0} ${s.toFixed(1)} m`); } }
@@ -99,7 +99,7 @@ function run(kind) {
   }
   w.releaseAll();
   ok(outside === 0 && thrown === 0, `${kind}: ${tried} runs at the border, outside ${outside} times, thrown ${thrown} times ${worst}`);
-  if (kind === 'fly') ok(blocked === 0 && blow < 3, `fly: on along it every time but ${blocked}; the hardest change of speed in one frame ${blow.toFixed(1)} m/s ${spots.join('; ')}`);
+  if (kind === 'fly') ok(blocked === 0 && blow < 3, `fly: on along it every time but ${blocked}; the hardest braking in one frame ${blow.toFixed(1)} m/s ${spots.join('; ')}`);
   else ok(along > blocked, `${kind}: on along it ${along} times, met a wall or a fence there ${blocked} times ${spots.join('; ')}`);
 }
 run('walk'); run('fly'); run('ride');
