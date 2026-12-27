@@ -69,7 +69,7 @@ import { applyStreetRecords, RECORDS_PATH } from './street-records.js';
 import { KIND, groundMaterial } from './street-surface.js';
 import { createSurface, isLowered, ribbonPieces, ROAD_Y } from './surface.js';
 import { trees_landscape_plan } from './trees-landscape.js';
-import { CELLS, KIND as LAND_KIND, LAND_BOXES, landPieces, sinkFlat } from './land.js';
+import { CELLS, KIND as LAND_KIND, LAND_BOXES, RIVER_CELLS, landPieces, landY, sinkFlat } from './land.js';
 
 /** Flat, soft colours. Tune here. */
 export const PALETTE = {
@@ -494,10 +494,15 @@ export function buildFlat(data, river, surface, omitRails = null, net = null) {
   // 1. base plane with its skirt
   b.rect(minX - O.skirt, minZ - O.skirt, maxX + O.skirt, maxZ + O.skirt, Y, col.base);
 
+  // 1a. the low strip beside the river is green where the map says nothing: lawn, and the dark belt of trees behind the
+  //     union and the law tower. No walk runs beside the parkway and its ramps
+  const mid = (t, k) => (t[k] + t[k + 2] + t[k + 4]) / 3, parkway = (r) => r.k.startsWith('motorway') && r.pts.some((v, i) => i % 2 === 0 && landY(v, r.pts[i + 1]) < -0.2);
+  for (const c of RIVER_CELLS) if (c.kind === LAND_KIND.ground) b.polygon([c.t], Y, mid(c.t, 0) > -151 && mid(c.t, 0) < 70 ? col.wood : col.grass);
+
   // 1b. beside a street the ground is paved up to the walls: a wide band under everything the map
   //     knows better (grass, plazas, car parks), so that ribbon, footway and what lies between merge
   for (const [i, r] of (data.roads ?? []).entries()) {
-    if (isLowered(r)) b.ribbon(surface.ways[i].pts, r.w / 2 + O.pavedReach, r.w / 2 + O.pavedReach, Y, col.sidewalk);
+    if (isLowered(r) && !parkway(r)) b.ribbon(surface.ways[i].pts, r.w / 2 + O.pavedReach, r.w / 2 + O.pavedReach, Y, col.sidewalk);
   }
 
   // 2. soft ground: grass, wood, pitches

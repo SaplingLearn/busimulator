@@ -23,6 +23,8 @@
 // wing span of 1.4 m, house sparrow 0.15 m, grey squirrel 0.25 m and as much tail.
 // Local axes: x right, y up, f forward (world forward is (-sin h, -cos h), as everywhere here).
 
+import { landY } from './land.js';
+import { WATER_LOW } from './streets/water-light.js';
 import * as THREE from 'three';
 import { KIND } from './obstacles.js';
 
@@ -937,6 +939,7 @@ export function createBirds(ctx, extra = {}) {
   const t0 = performance.now();
   const data = ctx.ground.data, collision = ctx.collision, places = extra.places ?? null;
   const groundY = (x, z) => { const low = ctx.surface?.surfaceY?.(x, z) ?? 0; return ctx.decks ? ctx.decks.standY(x, z, low) : low; }; // the one place a ground height comes from
+  const restY = (s, x, z) => (s.swim ? WATER_LOW : groundY(x, z)); // (all who swim do so in the Charles)
   const st32 = new Uint32Array(1); st32[0] = (Number(ctx.params?.get('seed')) || 1) * 2654435761;
   const rnd = () => { let t = (st32[0] = (st32[0] + 0x6d2b79f5) >>> 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
@@ -951,7 +954,7 @@ export function createBirds(ctx, extra = {}) {
     for (const [k, r] of [['racks', 0.6], ['benches', 0.55], ['docks', 0.8], ['stations', 0.5]]) for (const p of places[k] ?? []) avoid.push({ x: p.x, z: p.z, r });
     for (const p of places.planters ?? []) avoid.push({ x: p.x, z: p.z, r: hyp(p.w ?? 1.4, p.l ?? 3) / 2 });
   }
-  const env = { data, collision, trees, avoid, raised: places?.groundY ? (x, z) => places.groundY(x, z) : null };
+  const env = { data, collision, trees, avoid, raised: places?.groundY ? (x, z) => (Math.abs(places.groundY(x, z) - landY(x, z)) < 1e-6 ? 0 : 1) : null };
   const sites = [];
   let total = 0;
   for (const [kind, x, z, count, R, how] of extra.sites ?? SITES) {
@@ -1013,7 +1016,7 @@ export function createBirds(ctx, extra = {}) {
       choose(i, s, true);
       left[i] *= rnd();
       if (state[i] === S.walk) { sp[i] = speedWant[i]; hd[i] = Math.atan2(-(tx[i] - px[i]), -(tz[i] - pz[i])); }
-      py[i] = groundY(px[i], pz[i]);
+      py[i] = restY(s, px[i], pz[i]);
     }
   });
 
@@ -1198,7 +1201,7 @@ export function createBirds(ctx, extra = {}) {
       gait[i] += kind === SPARROW ? dt * 6.2 : kind === SQUIRREL ? dt * (1.2 + sp[i] * 1.75) : (sp[i] * dt * 0.6) / (W.step * strideOf(sp[i], kind));
       gait[i] -= Math.floor(gait[i]);
     } else if (kind === SPARROW) gait[i] = 0;
-    py[i] = groundY(px[i], pz[i]);
+    py[i] = restY(s, px[i], pz[i]);
     lookT[i] -= dt;
     if (lookT[i] < 0) { lookT[i] = (kind === SPARROW ? 0.15 : kind === GOOSE ? 1.5 : 0.4) + rnd() * (kind === GOOSE ? 4 : 1.5); look[i] = (rnd() - 0.5) * (kind === GOOSE ? 1.6 : 1.9); }
   }
@@ -1267,7 +1270,7 @@ export function createBirds(ctx, extra = {}) {
         HP[2] = -0.08; fan = 0.35 + 0.65 * Math.max(slow, st === S.fly ? 1 - smooth(0.2, 1, age[i]) : 0); tuck = (1 - smooth(0.2, 0.8, slow)) * smooth(0, 0.3, st === S.fly ? age[i] : 1);
         if (gull) a1 *= 0.7;
       }
-      gy = py[i] - groundY(px[i], pz[i]);
+      gy = py[i] - restY(s, px[i], pz[i]);
       if (kind === GULL && st === S.soar) gy = 20;
     } else {
       yaw = look[i];
@@ -1333,7 +1336,7 @@ export function createBirds(ctx, extra = {}) {
     pose[o + 8] = air ? hf : SPc.hips[0] + qf * cp + qy * sn; pose[o + 9] = air ? hy : SPc.hips[1] - qf * sn + qy * cp; pose[o + 10] = hp - pitch; pose[o + 11] = yw;
     pose[o + 12] = op; pose[o + 13] = a1; pose[o + 14] = a2; pose[o + 15] = fn;
     pose[o + 16] = lf; pose[o + 17] = ly + (tk < 0.5 ? dr : 0); pose[o + 18] = rf; pose[o + 19] = ry + (tk < 0.5 ? dr : 0);
-    pose[o + 20] = s.swim ? 50 : air ? gy : climb ? 50 : y - groundY(px[i], pz[i]); pose[o + 21] = kind === SQUIRREL ? climb : tk; pose[o + 22] = rand[i]; pose[o + 23] = na - SPc.top[2] * D2R - (air ? 0 : pitch);
+    pose[o + 20] = s.swim ? 50 : air ? gy : climb ? 50 : y - restY(s, px[i], pz[i]); pose[o + 21] = kind === SQUIRREL ? climb : tk; pose[o + 22] = rand[i]; pose[o + 23] = na - SPc.top[2] * D2R - (air ? 0 : pitch);
   }
   const threatX = (i) => px[i] - lastX, threatZ = (i) => pz[i] - lastZ;
   let lastX = 0, lastZ = 0;
