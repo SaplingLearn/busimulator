@@ -10,6 +10,7 @@ import { frontage } from './frontage.mjs';
 export const BED_SHARE = 0.25;
 const RAILED = [[120, 525], [-930, -860]], PLANTED = [-230, 760];
 const FLAT = new Set(['sidewalk', 'plaza', 'path', 'base', 'cycletrack']), WALK = new Set(['sidewalk', 'plaza', 'path', 'base']);
+const GREEN = new Set(['grass', 'wood']);
 const HARD = new Set(['brick', 'court', 'lot']); // of the ground no map names (src/cover.js)
 const cache = new WeakMap();
 
@@ -20,10 +21,11 @@ export function treeBeds(S) {
   const corners = (t, z0, z1, l, on) => { const c = Math.cos(t.h), s = Math.sin(t.h); for (const x of [-l / 2, 0, l / 2]) for (const z of [z0, z1]) if (!on(t.x + x * c + z * s, t.z - x * s + z * c)) return false; return true; };
   // a tree the plan gave no pit, a yard's or a park walk's, has one all the same where it comes up through paving
   // (not in a front garden: tools/streets/frontage.mjs)
-  const inBed = (x, z) => frontage(S).beds.some((b) => Math.hypot(b.x - x, b.z - z) < b.len + 6 && b.cols.some((c) => { const d = (x - c.x) * c.nx + (z - c.z) * c.nz; return d > b.d0 - 0.5 && d < c.d1 + 0.3 && Math.abs((x - c.x) * c.nz - (z - c.z) * c.nx) < 0.7; }));
+  const inBed = (x, z, m = 0) => frontage(S).beds.some((b) => Math.hypot(b.x - x, b.z - z) < b.len + 6 && b.cols.some((c) => { const d = (x - c.x) * c.nx + (z - c.z) * c.nz; return d > b.d0 - m && d < c.d1 + m && Math.abs((x - c.x) * c.nz - (z - c.z) * c.nx) < 0.4 + m; }));
+  const soft = (x, z) => (FLAT.has(S.surface(x, z)) || GREEN.has(S.surface(x, z))) && !inBed(x, z); // at the edge of a lawn
   const paved = (x, z) => { const k = S.surface(x, z); return k === 'base' ? HARD.has(S.cover(x, z)) : FLAT.has(k); };
-  for (const t of [...S.trees.filter((t) => t.pit !== 'none' || (t.where !== 'track' && paved(t.x, t.z) && !inBed(t.x, t.z))), ...S.emptyPits.map((p) => ({ ...p, pit: 'kerb', empty: true, dbh: 0, where: 'side', kind: '' }))]) {
-    const flat = t.pit === 'none' ? paved : (x, z) => FLAT.has(S.surface(x, z));
+  for (const t of [...S.trees.filter((t) => t.pit !== 'none' || (t.where !== 'track' && paved(t.x, t.z) && !inBed(t.x, t.z, 0.12))), ...S.emptyPits.map((p) => ({ ...p, pit: 'kerb', empty: true, dbh: 0, where: 'side', kind: '' }))]) {
+    const flat = t.pit === 'none' ? (x, z) => paved(x, z) && !inBed(x, z) : (x, z) => FLAT.has(S.surface(x, z));
     let w = 1.22, l = 1.83, z0 = -0.76; // READ: the trunk at least 0.76 m from the kerb, so not in the middle
     const atKerb = t.pit === 'kerb' && t.kerb < 1.75;
     if (atKerb) { z0 = -t.kerb + 0.02; w = Math.max(1.22, Math.min(1.6, t.kerb + 0.45)); if (t.kerb > 1.15) z0 = Math.max(z0, 0.45 - w); }
@@ -46,7 +48,8 @@ export function treeBeds(S) {
     const free = (l) => !posts.some(([u, v]) => Math.abs(u) < l / 2 + 0.17 && v > z0 - 0.17 && v < z0 + w + 0.17);
     let ok = bed; for (; !ok && l > 0.7; l *= 0.8) if (free(l) && corners(t, z0 + 0.06, z0 + w - 0.04, l, flat)) { ok = true; break; }
     // no room for that beside a post or where the paving ends: a square hole round the trunk
-    if (!ok && !t.empty) for (const k of [0.94, 0.74]) { z0 = Math.max(-k / 2, atKerb ? 0.02 - t.kerb : -9); w = l = k; if (free(l) && corners(t, z0 + 0.04, z0 + w - 0.04, l, flat)) { ok = true; break; } }
+    // (moved a little away from the post)
+    if (!ok && !t.empty) for (const [k, off] of [[0.94, 0], [0.94, 0.2], [0.94, -0.2], [0.74, 0], [0.74, 0.15], [0.74, -0.15]]) { z0 = Math.max(off - k / 2, atKerb ? 0.02 - t.kerb : -9); w = l = k; if (free(l) && corners(t, z0 + 0.04, z0 + w - 0.04, l, t.pit === 'none' ? soft : flat)) { ok = true; break; } }
     if (!ok) continue;
     const c = Math.cos(t.h), s = Math.sin(t.h), mid = z0 + w / 2;
     out.push({ x: t.x, z: t.z, h: t.h, w, l, mid, bed, rail, dbh: t.dbh, kind: t.kind, empty: !!t.empty, cx: t.x + mid * s, cz: t.z + mid * c });
