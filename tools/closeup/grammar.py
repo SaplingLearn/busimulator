@@ -26,7 +26,9 @@ What a player can bump into stands inside the mapped outline, or is on the main 
 from: stoops, bays from the ground, porches of houses. A house with porches cut into its outline gets volumes
 in the manifest instead (Drawn.volumes), so that nothing is taken for hidden behind an open porch.
 """
+import json
 import math
+import pathlib
 import random
 
 from . import grammar_parts as P
@@ -45,6 +47,8 @@ LAP = 0.1               # m: likewise over a wall without a board under the eave
 REACH = (-1480.0, 1575.0, -620.0, 670.0)        # west, east, south, north of the walkable map: nobody stands close to what lies farther out
 LIGHT = 45.0            # m from a street: walls farther off stay dark
 
+_MOUTHS = []            # doors of docks and garages: ((x, y) on the footprint, the wall's direction, half their width); see _mouths()
+
 PLAIN = {
     # wooden shingles on gables and upper storeys ("slate": the pattern of small units src/building-surface.js draws)
     "house_shingle_slate_grey": (132, 126, 116), "house_shingle_slate_brown": (112, 86, 66), "house_shingle_slate_red": (122, 70, 56),
@@ -54,11 +58,11 @@ PLAIN = {
     "house_trim_green": (60, 82, 68), "house_trim_red": (112, 48, 42), "house_trim_ochre": (196, 160, 96), "house_trim_grey": (120, 126, 130),
     "house_trim_blue": (72, 90, 114), "house_porch_floor": (118, 116, 110),
     "house_door_oak": (122, 82, 50), "house_door_red": (128, 42, 36), "house_door_blue": (58, 82, 116), "house_door_grey": (96, 102, 106), "house_door_green": (58, 92, 72),
+    "house_door_moss": (60, 82, 68), "house_door_wine": (112, 48, 42), "house_door_slate": (72, 90, 114), "house_door_steel": (142, 146, 144),
 }
 FLOOR = "house_porch_floor"     # of porches, their steps, foundations
 SHINGLES = ("house_shingle_slate_grey", "house_shingle_slate_brown", "house_shingle_slate_red", "house_shingle_slate_green", "house_shingle_slate_blue", "house_shingle_slate_straw")
 ACCENTS = ("trim_white",) * 6 + ("house_trim_green", "house_trim_red", "house_trim_ochre", "house_trim_grey", "house_trim_blue")
-    "house_door_moss": (60, 82, 68), "house_door_wine": (112, 48, 42), "house_door_slate": (72, 90, 114), "house_door_steel": (142, 146, 144),
 ROOFS = ("slate", "slate_grey", "backdrop_slate", "house_roof_slate_brown", "house_roof_slate_green", "house_roof_slate_red")
 TINTS = {               # more paint for timber: factors over the atlas's cream clapboard, as in backdrop.py
     "facade_timber_red": (176, 104, 92), "facade_timber_navy": (124, 144, 172), "facade_timber_green": (140, 166, 138), "facade_timber_straw": (255, 226, 158),
@@ -275,6 +279,28 @@ def build(mesh, ctx, p, v, beside, eave_of, plans_of, snap):
     return out
 
 
+def _mouths(ctx):
+    """Where tools/streets/parts/loading_docks.mjs puts its roller doors: on the nearest wall within 4 m, clear of its ends."""
+    if not _MOUTHS:
+        D = json.loads((pathlib.Path(__file__).parents[1] / "streets" / "alleys.json").read_text())
+        for q, dock in [(q, True) for q in D["docks"]] + [(q, False) for q in D["garages"]]:
+            x, y, best = q["x"], -q["z"], None
+            for gx in {int((x + d) // ctx.cell) for d in (-4, 4)}:
+                for gy in {int((y + d) // ctx.cell) for d in (-4, 4)}:
+                    for _, rings in ctx.grid.get((gx, gy), ()):
+                        for a, b in ((r[i - 1], r[i]) for r in rings for i in range(len(r))):
+                            e = Side(a, b)
+                            s = min(e.L, max(0.0, e.s((x, y)))) if e.L >= 2.0 else 0.0
+                            d = math.dist(e.p(s), (x, y))
+                            if e.L >= 2.0 and d <= (best[0] if best else 4.0):
+                                best = d, e, s
+            if best and best[1].L >= 3.2:
+                _, e, s = best
+                half = min((q.get("w") or 3.0) if dock else 5.0, e.L - 0.8) / 2
+                _MOUTHS.append((e.p(max(half + 0.4, min(e.L - half - 0.4, s))), e.u, half))
+    return _MOUTHS
+
+
 class Site:
     """One house while it is drawn: the meshes, the plan p, the lot, and what the rules have chosen."""
 
@@ -314,9 +340,9 @@ class Site:
         return self.mesh.close if not self.far and REACH[0] < x < REACH[1] and REACH[2] < y < REACH[3] else None
 
     # ---- storeys
-    def behind(self, w, nb, band, sd):
+    def behind(self, w, nb, band, sd, half=None):
         """The bays of a storey nb windows wide whose windows a door at sd would touch: from the first to the last."""
-        half = (1.0 if self.p.area < 330 else 1.55) / 2 + 0.26
+        half = half or (1.0 if self.p.area < 330 else 1.55) / 2 + 0.26
         step, wins = w.L / nb, G.OPENINGS.get(band) or G.WINDOWS.get(band, ())
         side = 0.42 if self.p.stuff == "wood" else 0.12         # shutters, the ends of a sill
         hit = [i for i in range(nb) for x0, _, x1, _ in wins if (i + x0 / G.TEX_W) * step - side < sd + half and (i + x1 / G.TEX_W) * step + side > sd - half]
@@ -325,26 +351,29 @@ class Site:
 
     def storeys(self, w, nb, lit, ks=None, door=None, m=None, o=0.0, base=True, doors=(0,)):
         """The painted storeys of a wall, nb windows wide, with their lights; door: metres along it to a door on the
-        storeys `doors`: the wall is plain there, without the windows it would stand over."""
+        storeys `doors`: the wall is plain there, without the windows it would stand over. Likewise behind a roller door."""
         ys, p = self.ys, self.p
+        at = [(w.s(q), half) for q, u, half in _mouths(self.ctx) if abs(u[0] * w.u[0] + u[1] * w.u[1]) > 0.99 and math.dist(q, w.p(w.s(q))) < 0.8]
+        at = [(s, h) for s, h in at if h < s < w.L - h and (door is None or abs(s - door) > h + 1.0)]
         for k in range(p.levels) if ks is None else ks:
             band = self.band(k)
             y0, y1 = (ys[k] if k or self.base else -0.25), ys[k + 1]
             if k == p.levels - 1:
                 y1 = max(y1, self.top)
-            out = self.behind(w, nb, band, door) if door is not None and k in doors else None
-            if out and G.WINDOWS.get(band) and band not in G.CURTAIN_BANDS:
-                step, a, b = w.L / nb, *out
-                for f, t in ((0, a), (b, nb)):
-                    if t > f:
-                        w.quad(m or self.mesh, self.tint(k), step * f, step * t, y0, y1, o, (float(f), float(t), *G.band_v(band)))
-                w.quad(m or self.mesh, self.tint(k), step * a, step * b, y0, y1, o, G.blank_u(band) + G.band_v(band))
-            else:
-                w.quad(m or self.mesh, self.tint(k), 0.0, w.L, y0, y1, o, (0.0, float(nb), *G.band_v(band)))
-            if lit:
-                for f, t in ((0, nb),) if not out else ((0, out[0]), (out[1], nb)):
-                    if t > f:
-                        G.light_windows(self.ctx, self.v, band, w.p(w.L * f / nb), w.p(w.L * t / nb), y0, y1, t - f, w.n, floor=k)
+            step, bare = w.L / nb, [self.behind(w, nb, band, s, h + 0.2) for s, h in at] if k == 0 else []
+            if door is not None and k in doors and band not in G.CURTAIN_BANDS:
+                bare.append(self.behind(w, nb, band, door))
+            open_, f = [], 0
+            for a, b in sorted(bare) if G.WINDOWS.get(band) else ():
+                if b > f:
+                    w.quad(m or self.mesh, self.tint(k), step * max(a, f), step * b, y0, y1, o, G.plain_strip(band))
+                    open_.append((f, a))
+                    f = b
+            for f, t in open_ + [(f, nb)]:
+                if t > f:
+                    w.quad(m or self.mesh, self.tint(k), step * f, step * t, y0, y1, o, (float(f), float(t), *G.band_v(band)))
+                    if lit:
+                        G.light_windows(self.ctx, self.v, band, w.p(step * f), w.p(step * t), y0, y1, t - f, w.n, floor=k)
         if self.base and base:
             self.blank(w, -0.25, self.base, mat=self.stone)
 
