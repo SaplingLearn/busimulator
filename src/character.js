@@ -738,7 +738,7 @@ export const PART2 = {
   coat: 1 << 0, scarf: 1 << 1, shoulderBag: 1 << 2, sling: 1 << 3, daypack: 1 << 4, rolltop: 1 << 5,
   helmet: 1 << 6, bucket: 1 << 7, pompom: 1 << 8, shades: 1 << 9, bob: 1 << 10, afro: 1 << 11,
   bottle: 1 << 12, book: 1 << 13, suitcase: 1 << 14, straps: 1 << 15, hem: 1 << 16,
-  coatFar: 1 << 19, hatAny: 1 << 20, packAny: 1 << 21, hemAny: 1 << 22,
+  ears: 1 << 17, coatFar: 1 << 19, hatAny: 1 << 20, packAny: 1 << 21, hemAny: 1 << 22,
 };
 /** Colour slots (per person) used by the body triangles. 16 and up are fixed colours. */
 export const SLOT = {
@@ -1021,6 +1021,7 @@ export function compileLook(look) {
   if (hw === 'helmet') mask2 |= PART2.helmet;
   if (hw === 'bucket') mask2 |= PART2.bucket;
   if (hw && hw !== 'hijab') mask2 |= PART2.hatAny;
+  if (!(mask & (PART.hijab | PART.hairLong)) && !(mask2 & PART2.bob)) mask2 |= PART2.ears; // (else they come out through what covers them)
   if (top.kind === 'hoodie') mask |= PART.hood;
   if (top.kind === 'shirt' || top.kind === 'jacket' || top.kind === 'polo' || top.kind === 'flannel' || top.kind === 'blazer' || top.kind === 'coat') mask |= PART.collar;
   if (top.kind === 'shirt' || top.kind === 'jacket' || top.kind === 'puffer' || top.kind === 'vest' || top.kind === 'flannel' || top.kind === 'blazer'
@@ -1468,7 +1469,7 @@ export function buildPersonGeometry(lod = 0) {
       const row = [];
       const n = i === 0 || i === S.headRings ? 1 : S.head;
       for (let k = 0; k < n; k++) {
-        { const th = (k / S.head) * TAU, hair = 1 - smoothstep(Math.cos(th), -0.1, 0.45) * smoothstep(ph, 0.75, 1.15); headPoint(ph, th, 1, pt, near ? -0.032 * hair * (1 - smoothstep(ph, 1.9, 2.3)) : 0, near ? 1 : 0); } // (flatter under the hair)
+        { const th = (k / S.head) * TAU, line = LINE_SHORT(th); headPoint(ph, th, 1, pt, near ? -0.045 * (1 - smoothstep(ph, line - 0.3, line + 0.12)) : 0, near ? 1 : 0); } // (flatter under the hair)
         row.push(B.v(pt[0], pt[1], pt[2], [P_.head], T.skin));
       }
       verts.push(row);
@@ -1480,6 +1481,7 @@ export function buildPersonGeometry(lod = 0) {
   if (near) {
     B.begin({ region: REGION.none, part: PART.face });
     for (const side of [-1, 1]) {
+      B.end(); B.begin({ region: REGION.none, part: -PART2.ears });
       ellipsoid(B, onHead(Math.PI / 2 + 0.03, side * Math.PI / 2, 1.02), [0.011, 0.025, 0.017], [P_.head], T.skin, { segs: 6, rings: 3 });
       B.end(); B.begin({ region: REGION.none, part: PART.face });
       const eye = (r, c, k) => onFace(1.6 + r, side * (0.43 + c), k), at = (p, slot) => B.v(...p, [P_.head], slot);
@@ -1505,6 +1507,16 @@ export function buildPersonGeometry(lod = 0) {
     B.end();
   }
 
+  const cloth = torso.filter((q) => q.y !== 1.004); // (without the turned-in edge at the waist)
+  const torsoZ = (y, back, x = 0) => { // front (or back) surface z of the torso at height y, x to the side
+    for (let i = 0; i < cloth.length - 1; i++) {
+      if (y < cloth[i].y || y > cloth[i + 1].y) continue;
+      const t = (y - cloth[i].y) / (cloth[i + 1].y - cloth[i].y), rx = lerp(cloth[i].rx, cloth[i + 1].rx, t);
+      return lerp(cloth[i].cz, cloth[i + 1].cz, t) + (back ? 1 : -1) * lerp(cloth[i].rz, cloth[i + 1].rz, t) * Math.max(0, 1 - Math.abs(x / rx) ** 2.5) ** 0.4;
+    }
+    return 0;
+  };
+
   // ---- hair ----
   // (from the middle distance on, in the head's own columns: else its corners stand out through the hair)
   const own = near ? null : Array.from({ length: S.head }, (_, k) => (k / S.head) * TAU);
@@ -1514,36 +1526,33 @@ export function buildPersonGeometry(lod = 0) {
     // the last ring lies on the skin, so that nobody looks in under the hair, and its ends are uneven
     const ends = (line) => (th) => line(th) + 0.035 * Math.sin(9 * th + 1), shape = (line, f) => (ph, th, k) => { const u = ph / ends(line)(th); return u > 0.99 ? (Math.cos(th) > 0.1 ? -0.042 : -0.006) : f(ph, th, u) + (k & 1 ? 0.012 : -0.004) * u; };
     // short: combed over from a parting on one side, full on top and in front, close at the sides and the nape
-    hair(PART.hairShort, { s: 1.06, at: HAIR_AT, rings: 4, locks: true, phiMax: ends(LINE_SHORT), bump: shape(LINE_SHORT, (ph, th, u) => {
+    hair(PART.hairShort, { s: 1.06, at: HAIR_AT, rings: 5, locks: true, phiMax: ends(LINE_SHORT), bump: shape(LINE_SHORT, (ph, th, u) => {
       const front = Math.max(0, Math.cos(th - 0.25)), top = 1 - smoothstep(ph, 0.9, 1.5);
       return 0.045 * top + 0.075 * front * front * smoothstep(u, 0.3, 0.75) * top - 0.05 * dent(th + 0.92, 0.3) * dent(ph - 0.8, 0.45);
     }) });
     // long: parted in the middle, falling past the cheeks into the curtain below
-    hair(PART.hairLong, { s: 1.06, at: HAIR_AT, rings: 4, locks: true, phiMax: LINE_LONG, bump: (ph, th, k) => 0.022 * smoothstep(Math.abs(Math.sin(th / 2)), 0.05, 0.4) * smoothstep(ph, 0.1, 0.7) * (1 - smoothstep(ph, 1.3, 1.8)) + (k & 1 ? 0.01 : -0.004) });
-    hair(PART.hairBuzz, { s: 1.045, at: HAIR_AT, rings: 3, phiMax: LINE_SHORT, bump: (ph, th) => (ph > LINE_SHORT(th) - 0.01 ? -0.03 : 0) });
-    hair(PART.hairBun | PART.hairPony, { s: 1.06, at: HAIR_AT, rings: 4, locks: true, phiMax: ends(LINE_BACK), bump: shape(LINE_BACK, () => 0.008) }); // combed back
+    hair(PART.hairLong, { s: 1.06, at: HAIR_AT, rings: 5, locks: true, phiMax: LINE_LONG, bump: (ph, th, k) => 0.022 * smoothstep(Math.abs(Math.sin(th / 2)), 0.05, 0.4) * smoothstep(ph, 0.1, 0.7) * (1 - smoothstep(ph, 1.3, 1.8)) + (k & 1 ? 0.01 : -0.004) });
+    hair(PART.hairBuzz, { s: 1.045, at: HAIR_AT, rings: 5, phiMax: LINE_SHORT, bump: (ph, th) => (ph > LINE_SHORT(th) - 0.01 ? (Math.cos(th) > 0.1 ? -0.03 : -0.006) : 0) });
+    hair(PART.hairBun | PART.hairPony, { s: 1.06, at: HAIR_AT, rings: 5, locks: true, phiMax: ends(LINE_BACK), bump: shape(LINE_BACK, () => 0.008) }); // combed back
   }
   if (near) hair(PART.hairCurly, { s: 1.19, at: HAIR_AT, rings: 5, locks: true, phiMax: LINE_SHORT, bump: (ph, th, k) => { // tufts, every other one standing out
     const u = ph / LINE_SHORT(th), i = Math.round(u * 5); return u > 0.99 ? -0.15 : ((i + k) & 1 ? 0.05 : -0.035) - 0.05 * smoothstep(ph, 1.2, 2); } });
   else hair(PART.hairCurly, { s: 1.2, phiMax: edge(0.88, 1.78, 2.15) });
-  // long hair: a curtain down the back and sides, both faces drawn
+  // long hair: a curtain down the sides to the shoulders and on down the back, over the clothes; both faces drawn
   {
     B.begin({ region: REGION.none, part: PART.hairLong });
-    const segs = near ? 9 : 3;
-    const st = near ? [1.66, 1.58, 1.49, 1.40, 1.32] : [1.64, 1.32];
-    const th0 = 0.95, th1 = TAU - 0.95;
+    const segs = near ? 12 : 4, rows = near ? 5 : 2, th0 = 0.95, th1 = TAU - 0.95;
     for (const flip of near ? [false, true] : [false]) {
-      const verts = [];
-      for (const y of st) {
-        const t = (1.66 - y) / 0.34;
-        const rx = lerp(0.092, 0.135, t) * (flip ? 0.9 : 1), rz = lerp(0.112, 0.085, t) * (flip ? 0.85 : 1);
-        const cz = lerp(0.006, 0.07, t * t);
-        const w = smoothstep(y, 1.56, 1.38);
+      const verts = [], f = flip ? 0.92 : 1;
+      for (let i = 0; i <= rows; i++) {
         const row = [];
         for (let k = 0; k <= segs; k++) {
-          const th = th0 + (th1 - th0) * (k / segs);
-          const x = rx * Math.sin(th), z = cz - rz * Math.cos(th);
-          row.push(B.v(x, y, z, [P_.head, P_.chest, w], near && k & 1 ? T.lock : T.hair));
+          const th = th0 + (th1 - th0) * (k / segs), back = smoothstep(-Math.cos(th), 0, 0.55);
+          const y = lerp(1.66, lerp(1.478, 1.325, back) + (near ? 0.014 * Math.sin(k * 2.4) : 0), i / rows), low = smoothstep(y, 1.62, 1.47);
+          const x = lerp(0.092, 0.115, low) * f * Math.sin(th), z = 0.006 + 0.012 * low - lerp(0.112, 0.1, low) * f * Math.cos(th), on = y < 1.485;
+          const lie = on ? Math.max(z, lerp(z, torsoZ(Math.min(y, 1.465), true, x) + (flip ? 0.006 : 0.017), back)) : z;
+          B.ctx.region = on ? REGION.torso : REGION.none; B.ctx.infl = on ? 1 : 0; // (as wide as the body and the coat it lies on)
+          row.push(B.v(x, y, lie, [P_.head, P_.chest, low], near && k & 1 ? T.lock : T.hair));
         }
         verts.push(row);
       }
@@ -1552,13 +1561,14 @@ export function buildPersonGeometry(lod = 0) {
     B.end();
   }
   // bun / ponytail
-  B.begin({ region: REGION.none, part: PART.hairBun | (near ? 0 : PART.hairPony) });
+  B.begin({ region: REGION.none, part: PART.hairBun });
   ellipsoid(B, [0, 1.735, 0.078], [0.044, 0.04, 0.04], [P_.head], T.hair, { segs: near ? 8 : 4, rings: near ? 4 : 2 });
   B.end();
-  if (near) B.begin({ region: REGION.none, part: PART.hairPony });
+  B.begin({ region: REGION.none, part: PART.hairPony });
   if (near) pathTube(B, [[0, 1.705, 0.095], [0, 1.66, 0.13], [0, 1.58, 0.145], [0, 1.50, 0.14], [0, 1.43, 0.125]],
     { w: 0.028, t: 0.024, segs: 6, slot: T.hair, widths: [1, 1.15, 1, 0.8, 0.4], bindFn: (p) => (p.y > 1.56 ? [P_.head] : [P_.head, P_.chest, 0.5]) });
-  if (near) B.end();
+  else ellipsoid(B, [0, 1.575, 0.125], [0.03, 0.09, 0.026], [P_.head], T.hair, { segs: 4, rings: 2 });
+  B.end();
   // beard
   if (near) {
     B.begin({ region: REGION.none, part: PART.beard });
@@ -1568,21 +1578,21 @@ export function buildPersonGeometry(lod = 0) {
 
   // ---- headwear ----
   B.begin({ region: REGION.none, part: PART.cap });
-  headShell(B, { s: 1.12, segs: S.hair, rings: S.hairRings, phiMax: edge(1.2, 1.35, 1.42), slot: T.headwear });
+  headShell(B, { s: near ? 1.13 : 1.19, segs: S.hair, rings: near ? 5 : 2, at: own, phiMax: edge(1.2, 1.35, 1.42), slot: T.headwear });
   ellipsoid(B, onHead(1.2, 0, 1.12).map((v, i) => v + [0, -0.004, -0.045][i]), [0.082, 0.007, 0.06], [P_.head], T.headwear, { segs: near ? 10 : 4, rings: 2, rotX: -0.12 });
   B.end();
   B.begin({ region: REGION.none, part: PART.beanie });
-  headShell(B, { s: 1.13, segs: S.hair, rings: S.hairRings, phiMax: edge(1.38, 1.5, 1.6), slot: T.headwear, bump: (ph) => 0.06 * smoothstep(0.9 - ph, 0, 0.9) });
+  headShell(B, { s: near ? 1.13 : 1.2, segs: S.hair, rings: S.hairRings, at: own, phiMax: edge(1.38, 1.5, 1.6), slot: T.headwear, bump: (ph) => 0.06 * smoothstep(0.9 - ph, 0, 0.9) });
   if (near) headShell(B, { s: 1.17, segs: S.hair, rings: 1, phiMin: edge(1.12, 1.22, 1.3), phiMax: edge(1.38, 1.5, 1.6), slot: T.headwear });
   B.end();
   B.begin({ region: REGION.none, part: PART.hijab });
   const faceEdge = (th) => { const w = smoothstep(Math.cos(th), 0.5, 0.82); return lerp(2.72, 1.08, w); };
-  headShell(B, { s: 1.12, segs: near ? 14 : 8, rings: near ? 5 : 2, phiMax: faceEdge, slot: T.headwear });
+  headShell(B, { s: near ? 1.15 : 1.22, segs: 16, rings: near ? 6 : 3, at: own, phiMax: faceEdge, slot: T.headwear, bump: near ? (ph, th) => (ph > faceEdge(th) - 0.01 && Math.cos(th) > 0.4 ? -0.07 : 0) : null });
   tube(B, keep([
     { y: 1.585, rx: 0.07, rz: 0.075, cz: 0.012, bind: [P_.head], slot: T.headwear, far: 1 },
     { y: 1.50, rx: 0.088, rz: 0.088, cz: 0.012, bind: [P_.head, P_.chest, 0.6], slot: T.headwear },
-    { y: 1.455, rx: 0.15, rz: 0.11, cz: 0.012, bind: [P_.chest], slot: T.headwear },
-    { y: 1.39, rx: 0.20, rz: 0.13, cz: 0.01, bind: [P_.chest], slot: T.headwear, far: 1 },
+    { y: 1.462, rx: 0.155, rz: 0.112, cz: 0.012, bind: [P_.chest], slot: T.headwear, region: REGION.torso, infl: 1 }, // (over the coat, as wide as it is)
+    { y: 1.385, rx: 0.212, rz: 0.134, cz: 0.01, bind: [P_.chest], slot: T.headwear, far: 1, region: REGION.torso, infl: 1 },
   ]), { segs: near ? 12 : 6, caps: [false, false], exp: 2.3 });
   B.end();
   if (near) B.begin({ region: REGION.none, part: PART.headphones });
@@ -1608,15 +1618,6 @@ export function buildPersonGeometry(lod = 0) {
   }
 
   // ---- clothes on the torso ----
-  const cloth = torso.filter((q) => q.y !== 1.004); // (without the turned-in edge at the waist)
-  const torsoZ = (y, back, x = 0) => { // front (or back) surface z of the torso at height y, x to the side
-    for (let i = 0; i < cloth.length - 1; i++) {
-      if (y < cloth[i].y || y > cloth[i + 1].y) continue;
-      const t = (y - cloth[i].y) / (cloth[i + 1].y - cloth[i].y), rx = lerp(cloth[i].rx, cloth[i + 1].rx, t);
-      return lerp(cloth[i].cz, cloth[i + 1].cz, t) + (back ? 1 : -1) * lerp(cloth[i].rz, cloth[i + 1].rz, t) * Math.max(0, 1 - Math.abs(x / rx) ** 2.5) ** 0.4;
-    }
-    return 0;
-  };
   /** A strap over the body: from [x, y] to [x, y] on the front (or the back), a point every 5 cm, `off` above the cloth. */
   const laid = (pts, back, off = 0.0095) => pts.flatMap(([x, y], i) => {
     const q = pts[i + 1], n = q ? Math.max(1, Math.round(Math.hypot(q[0] - x, q[1] - y) / 0.05)) : 1;
@@ -1842,7 +1843,7 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
     B.end();
   } else {
     part(PART2.helmet | PART2.bucket);
-    headShell(B, { s: 1.18, segs: 6, rings: 2, phiMax: edge(1.2, 1.4, 1.55), slot: T.headwear });
+    headShell(B, { s: 1.2, rings: 2, at: Array.from({ length: S.head }, (_, k) => (k / S.head) * TAU), phiMax: edge(1.2, 1.4, 1.55), slot: T.headwear });
     B.end();
   }
 
