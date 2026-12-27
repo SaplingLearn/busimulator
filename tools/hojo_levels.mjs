@@ -109,7 +109,7 @@ wall('sill', 0, [[689.9, 30.7], [N[0][0] - 0.2, N[0][1]]], [ALLEY - 0.2, SOFFIT]
 // ---- closed blocks: [outline, foot, top]: the stair in the link to the neighbour, the lifts in the middle; the lobby on the deck ----
 const box4 = (s0, s1, t0, t1) => [P(s0, t0), P(s1, t0), P(s1, t1), P(s0, t1)].map((p) => p.map(r2));
 const blocks = { link: [[686.5, 52.9], [689.2, 53.3], [690, 47.7], [687.3, 47.3]], lifts: box4(23, 34.5, 5.5, 10.6) };
-const lobby = box4(16.9, 41.2, 8, 17.35);
+const lobby = box4(16.9, 41.2, 8, 17.35), posts = [-3.55, 3].map((s) => box4(29.05 + s, 29.6 + s, 17.3, 18.3)); // posts: the frame round its doors
 
 // ---- parked cars: [x, z, heading of the nose (0: north, positive turns left), level] ---------------------------------
 const cars = [], H = -Math.atan2(u[1], u[0]), car = (s, t, turn, l) => { const [x, z] = P(s, t); cars.push([r2(x), r2(z), r2(H + turn), l]); };
@@ -120,7 +120,7 @@ for (let i = 0; i < 24; i++) { const s = 1.9 + i * 2.72; if (slot(i, 4) < 0.62 &
 for (const [s, t] of [[23, 27.3], [25.8, 27.3], [31.4, 27.3], [34.2, 27.3]]) car(s, t, Math.PI, 1);                      // under the front block
 const near = (x, z, d) => columns.some((c) => Math.hypot(c[0] - x, c[1] - z) < d);
 
-const data = { box, level, cells: low, upper: upper.map(([n, q, p]) => [n, q.map((s) => s.map(r2)), p]), deck: DECK, soffit: SOFFIT, floor: FLOOR, outline: out, garage: garage.map((p) => p.map(r2)), ramps, drives: DRIVE, steps: STEPS, walls, columns, blocks, lobby, cars: cars.filter((c) => !near(c[0], c[1], 1.2)) };
+const data = { box, level, cells: low, upper: upper.map(([n, q, p]) => [n, q.map((s) => s.map(r2)), p]), deck: DECK, soffit: SOFFIT, floor: FLOOR, outline: out, garage: garage.map((p) => p.map(r2)), ramps, drives: DRIVE, steps: STEPS, walls, columns, blocks, lobby, posts, cars: cars.filter((c) => !near(c[0], c[1], 1.2)) };
 const text = Object.entries(data).map(([k, val]) => `"${k}":${Array.isArray(val) && Array.isArray(val[0]) ? `[${val.map((q) => JSON.stringify(q)).join(',\n')}]` : JSON.stringify(val)}`).join(',\n');
 fs.writeFileSync(new URL('../src/hojo-data.js', import.meta.url), `// Written by tools/hojo_levels.mjs: the levels, walls, columns and cars of the former hotel's decks and garage.\n// Read by src/land.js, src/hojo-grounds.js, tools/closeup/land.py and tools/closeup/hojo.py. The numbers are explained there.\nexport const HOJO = {\n${text}\n};\n`);
 const area = (t, o = 0) => Math.abs((t[o + 2] - t[o]) * (t[o + 5] - t[o + 1]) - (t[o + 3] - t[o + 1]) * (t[o + 4] - t[o])) / 2, sum = (l, o) => l.reduce((a, t) => a + area(t, o), 0);

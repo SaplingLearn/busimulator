@@ -670,7 +670,8 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
     }
   }
 
-  return items.filter((it) => !onHojo(it.x, it.z, 0.6)); // (not on the hotel's deck and ramps)
+  for (let i = items.length - 1; i >= 0; i--) if (onHojo(items[i].x, items[i].z, 0.6)) items.splice(i, 1); // (not on the hotel's deck and ramps; in place: the list carries more than its items)
+  return items;
 }
 
 function toWorldLng(lng) { return toWorld(lng, 42.35); }

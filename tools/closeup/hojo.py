@@ -312,13 +312,15 @@ def floor_y(e, n):
 
 def grounds(T):
     m = T.mesh
-    for name, ring, (a, b, c) in D["upper"]:
+    for name, ring, _ in D["upper"]:
         if name == "deck":
             m.flat(FLOOR, [G.oriented([pt(p) for p in ring], True)], D["deck"], True)
-        elif name == "steps":
-            continue
-        else:
-            up(m, WALK, [(p[0], p[1], a * p[0] + b * p[1] + c) for p in ring])
+    for p, q, r, o in D["drives"].values():                                                          # top, top, foot, foot; in strips, each nearly level
+        side = lambda t, k: (p[k] + (o[k] - p[k]) * t, q[k] + (r[k] - q[k]) * t)
+        for i in range(4):
+            t, v = i / 4, (i + 1) / 4
+            (x0, x1), (z0, z1), (x2, x3), (z2, z3) = side(t, 0), side(t, 1), side(v, 0), side(v, 1)
+            up(m, WALK, [(x0, z0, D["deck"] * (1 - t)), (x1, z1, D["deck"] * (1 - t)), (x3, z3, D["deck"] * (1 - v)), (x2, z2, D["deck"] * (1 - v))])
     steps(T)
     for w in D["walls"]:
         if w["l"] and w["k"] != "portal":

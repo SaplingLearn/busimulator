@@ -75,7 +75,7 @@ export function hojoWalls() {
   const square = (x, z, h) => { const u = [0.9879 * h, 0.1551 * h], v = [-0.1551 * h, 0.9879 * h]; return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => [x + u[0] * s + v[0] * t, z + u[1] * s + v[1] * t]); };
   for (const [x, z, h, foot, top] of HOJO.columns) { if (foot < 0) ring(square(x, z, h), -0.2, HOJO.soffit + UP, 'column'); if (top > 1) ring(square(x, z, h), HOJO.deck + UP, top + UP, 'column'); }
   for (const [name, q] of Object.entries(HOJO.blocks)) { ring(q, -0.2, HOJO.soffit + UP, name); ring(q, HOJO.deck + UP - 0.1, 4.3 + UP, name); }
-  ring(HOJO.lobby, HOJO.deck + UP - 0.1, 4.3 + UP, 'lobby');
+  for (const q of [HOJO.lobby, ...HOJO.posts]) ring(q, HOJO.deck + UP - 0.1, 4.3 + UP, 'lobby');
   for (const [x, z, h, l] of HOJO.cars) {
     const f = [-Math.sin(h), -Math.cos(h)], s = [-f[1], f[0]], q = [[2.35, 0.93], [2.35, -0.93], [-2.35, -0.93], [-2.35, 0.93]].map(([a, b]) => [x + f[0] * a + s[0] * b, z + f[1] * a + s[1] * b]), y = l ? hojoTop(x, z) + UP : 0;
     ring(q, y, y + 1.4, 'car');
