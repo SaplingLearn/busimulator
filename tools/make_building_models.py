@@ -48,6 +48,7 @@ Data (c) OpenStreetMap contributors, ODbL.
 """
 
 import array
+import gc
 import gzip
 import hashlib
 import json
@@ -58,6 +59,7 @@ import re
 import struct
 import sys
 import time
+import traceback
 import types
 import urllib.error
 import urllib.parse
@@ -17440,7 +17442,43 @@ def write_lit_bin(path, lit, owner, refs, mesh):
 # Main
 # ------------------------------------------------------------------------------------------------
 
+def at_once(*work):
+    """Run functions at the same time, each in a process of its own that has everything built so far (fork), and return what they
+    return. For writing files: what they change in memory is gone afterwards. Without fork (Windows) one after the other."""
+    if not hasattr(os, "fork") or sys.platform == "darwin":
+        return [w() for w in work]
+    sys.stdout.flush()
+    kids = []
+    for w in work:
+        r, wr = os.pipe()
+        pid = os.fork()
+        if pid == 0:
+            code = 1
+            try:
+                os.close(r)
+                out = json.dumps(w()).encode()
+                sys.stdout.flush()
+                with os.fdopen(wr, "wb") as f:
+                    f.write(out)
+                code = 0
+            except BaseException:
+                traceback.print_exc()
+            finally:
+                sys.stderr.flush()
+                os._exit(code)
+        os.close(wr)
+        kids.append((pid, r))
+    got = []
+    for pid, r in kids:
+        with os.fdopen(r, "rb") as f:
+            got.append(f.read())
+    if any([os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) for pid, _ in kids]):
+        raise SystemExit("a file could not be written, see above")
+    return [json.loads(g) for g in got]
+
+
 def main():
+    gc.disable()    # nothing built here is thrown away before the end; looking for it cost more than a quarter of the time
     write_lights = "--lights" in sys.argv[1:]
     # interiors: doors, windows and storeys as really drawn, for tools/make_interiors.py (docs/plan-interiors.md)
     facades = interiors_facade.Recorder(globals(), getattr(CLOSEUP, "kit", None)) if "--facades" in sys.argv[1:] else None
@@ -17602,13 +17640,13 @@ def main():
         out = MODELS_DIR / f"buildings-{cid}.glb"
         detail_triangles = sum(len(p.idx) // 3 for p in mesh.detail.prims.values())
         # flat normals are rebuilt at load (src/buildings.js), so the glb carries none
-        size = write_glb(out, mesh, png, normals=False)
-        size += write_detail_bin(MODELS_DIR / f"buildings-{cid}-detail.bin", mesh.detail)
-        size += write_close_bin(MODELS_DIR / f"buildings-{cid}-close.bin", mesh.close)
         for old in MODELS_DIR.glob(f"buildings-{cid}-lights-*.glb"):
             old.unlink()
         lp = MODELS_DIR / f"buildings-{cid}-lights.glb"
         lights = None
+        files = [lambda: write_glb(out, mesh, png, normals=False),
+                 lambda: write_detail_bin(MODELS_DIR / f"buildings-{cid}-detail.bin", mesh.detail),
+                 lambda: write_close_bin(MODELS_DIR / f"buildings-{cid}-close.bin", mesh.close)]
         if lp.exists():
             lp.unlink()
         if write_lights:
@@ -17616,7 +17654,8 @@ def main():
             # binary (write_lit_bin) instead of the 3.7 MB glb Flowcast used. It is loaded by a
             # fixed path, so the manifest stays exactly as without --lights (the collision bake
             # fingerprints it). Without --lights the existing file is left alone.
-            size += write_lit_bin(LIT_BIN, ctx.lit, ctx.lit_owner, ctx.lit_refs, mesh)
+            files.append(lambda: write_lit_bin(LIT_BIN, ctx.lit, ctx.lit_owner, ctx.lit_refs, mesh))
+        size = sum(at_once(*files))
         total += size
         manifest["campuses"].append({
             "id": cid, "name": campus["name"], "origin": [campus["origin"][0], campus["origin"][1]],
