@@ -313,11 +313,11 @@ const body = /* glsl */ `
       float s = kind == ${K.flag} ? 1.2 : 1.5;
       float corner = 0.0;
       if (kind <= ${K.slab} && edge > 0.0 && edge < 7.6 && max(W.x, W.y) < s) { // slabs count from the back of the kerb, where that runs straight on
-        vec2 d = vec2(dFdx(g.x), dFdy(g.x)), T = vec2(d.x * Dy.y - d.y * Dx.y, d.y * Dx.x - d.x * Dy.x);
-        T *= 1.5 / max(length(T), 1e-12);
-        float e0 = textureLod(lookField, lookAt(P - T), 0.0).r, e1 = textureLod(lookField, lookAt(P + T), 0.0).r;
-        if (abs(e0 + e1 - 2.0 * edge) < 0.05 && abs(e1 - e0) < 0.25) { g.y = edge - 0.15; gy = ey; }
-        else corner = 1.0 - smoothstep(5.0, 7.0, edge); // round a corner the walk is poured in one piece with the ramps
+        // N: away from the kerb, T: along it. Bent more than a street bends (radius under 20 m), it is a corner
+        vec2 d = vec2(dFdx(g.x), dFdy(g.x)), own = vec2(d.x * Dy.y - d.y * Dx.y, d.y * Dx.x - d.x * Dy.x), N = vec2(ey.x * Dy.y - ey.y * Dx.y, ey.y * Dx.x - ey.x * Dy.x); N /= max(length(N), 1e-12);
+        vec2 T = 1.5 * vec2(-N.y, N.x); float bend = abs(textureLod(lookField, lookAt(P - T), 0.0).r + textureLod(lookField, lookAt(P + T), 0.0).r - 2.0 * edge);
+        if (bend > 0.12) corner = 1.0 - smoothstep(5.0, 7.0, edge); // round a corner the walk is poured in one piece with the ramps
+        else if (abs(dot(own, N)) < 0.09 * length(own)) { g.y = edge - 0.15; gy = ey; } // (paving that lies askew to the kerb keeps its own joints)
       }
       vec2 id = floor(g / s), q = g - s * (id + 0.5), o = 0.5 * s - abs(q);
       float h = lookHash(id * 1.7 + 11.0), h2 = fract(h * 57.3), wide = max(W.x, W.y) / s;
