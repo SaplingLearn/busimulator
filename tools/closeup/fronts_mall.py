@@ -291,8 +291,7 @@ def kilachand(mesh, b, ctx, vols):
         solid = [a for a in got if a > first and a + pw < last]
         lobby = [(0, solid[0] - .05)] if w is south else [(solid[-1] + pw + .05, w.L)]
         for a in solid:
-            w.box(mesh, "myles_gfrc", a, a + pw, -.2, y1 + .4, 0, .16, "flr")
-            w.box(mesh.close, "mall_gfrc_shade", a, a + pw, y1 / 2 - .008, y1 / 2 + .008, .16, .17, "f")
+            w.box(mesh, "myles_gfrc", a, a + pw, -.2, y1 + .4, 0, .2, "flrt")      # (the old lobby's bars, .16 deep, stay inside)
         for a, z in zip(solid, solid[1:]):                     # a slim window between two of them
             r = K.Rect(a + pw + .1, z - .1, .9, y1 - .45)
             for y0, h in ((-.1, .9), (r.y1, y1 + .3)):
@@ -306,7 +305,7 @@ def kilachand(mesh, b, ctx, vols):
                 K.glow(ctx, w, K.Rect(a + i * p + .03, a + (i + 1) * p - .03, 0, y1 - .5), .012, "lit_warm", 15.6, 26.0)
             w.box(mesh.close, "blk_granite", a, z, -.1, .16, 0, .1, "ftlr")
         # doors, grilles and lamps on the panels, not on the glass between them
-        p = w.out(.16)
+        p = w.out(.2)
         c = [a + pw / 2 for a in solid]
         if w is south:                                         # the yard's end: deliveries, a pair of steel doors, the plant's grilles
             items = [("roller", c[-2], {"wide": 2.3, "height": 3.1, "guard": False}), ("door", c[-3], {"leaves": 2, "wide": .9}), ("louvre", c[-1], {"y0": .5, "wide": 1.8, "high": 2.6, "pitch": .14}),
