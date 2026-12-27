@@ -164,7 +164,10 @@ function track(outs, angle, at, most) {
         const v = F[o + at[f]];
         if (same) by[f][slot] = angle[f] ? turned(from[f][slot], v) : v - from[f][slot]; else { from[f][slot] = v; by[f][slot] = 0; }
       }
+      return same;
     },
+    /** One that was not there a step before goes on all the same: by (dx, dz) a step, field f and the next. */
+    goes(slot, f, dx, dz) { from[f][slot] -= dx; by[f][slot] = dx; from[f + 1][slot] -= dz; by[f + 1][slot] = dz; },
     at(slot, k) { for (let f = 0; f < n; f++) outs[f][slot] = from[f][slot] + by[f][slot] * k; },
     speed: (f, slot) => by[f][slot] / STEP,
   };
@@ -180,10 +183,13 @@ function mirrorCars(net) {
     P: 2, path: new Int32Array(CAP * 2), plen: u8(), layerOf: Int8Array.from(net.lanes, (l) => l.layer), ms: 0, share: undefined, setShare: null, read, at,
   };
   const T = track([m.x, m.z, m.heading, m.speed, m.x2, m.z2, m.h2], [0, 0, 1, 0, 0, 0, 1], [2, 3, 4, 5, 6, 7, 8], 4);
+  const ENDS = [[0, 4], [4, 8]]; // the front and what it pulls: field of its x, where its heading lies in a record
   const first = (F, o) => T.first(F[o], F[o + 1], F, o);
   const second = (F, o) => {
     const i = F[o];
-    m.act[m.count++] = i; T.second(i, F[o + 1], F, o);
+    m.act[m.count++] = i;
+    // (new in this step, at 20 m/s perhaps: when the next steps come late it would stand still, then leap 3 m)
+    if (!T.second(i, F[o + 1], F, o)) for (const [f, h] of ENDS) { const d = -F[o + 5] * STEP; T.goes(i, f, Math.sin(F[o + h]) * d, Math.cos(F[o + h]) * d); }
     m.serial[i] = F[o + 1]; m.type[i] = F[o + 9]; m.color[i] = F[o + 10]; m.band[i] = F[o + 11]; m.variant[i] = F[o + 12]; m.brake[i] = F[o + 13];
     m.len[i] = F[o + 14]; m.wid[i] = F[o + 15]; m.lane[i] = F[o + 16]; m.s[i] = F[o + 17]; m.reason[i] = F[o + 18]; m.plen[i] = F[o + 19]; m.path[i * 2 + 1] = F[o + 20];
   };

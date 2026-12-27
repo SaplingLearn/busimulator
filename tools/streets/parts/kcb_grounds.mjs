@@ -29,7 +29,9 @@ const lists = new WeakMap();
 export function plants(S) {
   let L = lists.get(S); if (L) return L; L = { pink: [], red: [], tufts: [], shrubs: [], airy: [], low: [] }; lists.set(S, L);
   const put = (k, x, z, more = {}) => L[k].push({ x, z, v: Math.floor(rand(id, x, z, 'v') * 4), h: (Math.floor(rand(id, z, x, 'h') * 12) * Math.PI) / 6, y: 0, ...more }), near = (k, x, z, r) => L[k].some((q) => Math.hypot(q.x - x, q.z - z) < r);
-  const bed = (x, z, r) => (['north', 'south'].some((k) => inside(GARDEN[k], x, z) && toRing(GARDEN[k], x, z) > r)) && !(inside(GARDEN.green, x, z) || toRing(GARDEN.green, x, z) < r);
+  // (at the tip before the doors in the corner the brick is not 0.8 m wide beside the end of their rail: nothing that stops a walker)
+  const tip = (x, z) => x > 769 && x < 771.4 && z < 71.05;
+  const bed = (x, z, r) => !tip(x, z) && (['north', 'south'].some((k) => inside(GARDEN[k], x, z) && toRing(GARDEN[k], x, z) > r)) && !(inside(GARDEN.green, x, z) || toRing(GARDEN.green, x, z) < r);
   for (const [k, d] of DRIFTS.entries()) along(d, k ? 1.15 : 1.35, (x, z, ux, uz, n) => { for (const s of [-1, 1]) { const o = 0.48 * s + 0.12 * (rand(id, n, s, k) - 0.5), a = s * 0.28, X = x - uz * o + ux * a, Z = z + ux * o + uz * a; if (bed(X, Z, 0.35)) put('pink', X, Z, { r: 0.34 + 0.1 * rand(id, n, s, 'r'), m: rand(id, n, k, 'm') < 0.6 ? '' : '2' }); } });
   along(SHRUBS, 0.95, (x, z, ux, uz, n) => { if (bed(x, z, 0.4)) put('shrubs', x, z, { r: 0.48, tall: 0.7 + 0.25 * rand(id, n, 'a') }); });
   along(WALL, 1.3, (x, z, ux, uz, n) => put('shrubs', x, z, { r: 0.4, tall: 0.5 + 0.2 * rand(id, n, 'w') }));

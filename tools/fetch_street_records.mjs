@@ -22,7 +22,9 @@ import { buildCollision, decodeGlbSegments, BAKED_SEGMENTS_PATH } from '../src/c
 import { buildRoadnet } from '../src/roadnet.js';
 import { trees_landscape_plan } from '../src/trees-landscape.js';
 import { LAMP_LOOK_NAMES } from '../src/lamp-looks.js';
-import { inRing } from '../src/street-records.js';
+import { applyStreetRecords, inRing } from '../src/street-records.js';
+import { placeCityLamps } from '../src/citylights.js';
+import { COVER_PATH, withCover } from '../src/cover.js';
 import { roofs } from './heights.mjs';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { createSurface } from '../src/surface.js';
@@ -523,6 +525,21 @@ const out = {
   catchBasins: table(3, basins, (p) => [Math.round(NUM(p.a[0]) ?? 0)]), ramps: table(3, pts('boston-ramps'), (p) => [mat(p.a[1]) || mat(p.a[0])]),
   materials: MATERIALS, kerbs, sidewalks, land: snap['boston-contours'].rows[0], report,
 };
+// The lamps that stand by rule (src/citylights-place.js) know the houses' outlines only: where one would come up through
+// an awning, an eave or a stoop, the place is noted and the rule looks for the next one, until none does.
+{
+  const cover = fs.existsSync(path.join(ROOT, 'public', COVER_PATH)) ? readJson(`public/${COVER_PATH}`) : null, prints = readJson('public/data/building-footprints.json'), n = buildRoadnet(net), spots = [];
+  out.roofed = table(2, spots);
+  for (let round = 0, found = 1; found && round < 12; round++) {
+    found = 0;
+    for (const l of placeCityLamps(withCover(applyStreetRecords(ground, out), cover), prints, n, surface).placed.slice(lamps.length)) {
+      if (l.layer || !over(l.x, l.z, l.kind ? 4.5 : 8, 0.15) || spots.some((p) => Math.hypot(p.x - l.x, p.z - l.z) < 0.5)) continue;
+      spots.push({ x: l.x, z: l.z }); found++;
+    }
+    out.roofed = table(2, spots);
+  }
+  console.log(`no lamp by rule at ${spots.length} places under an awning or on a stoop: ${spots.map((p) => `${p.x.toFixed(0)},${p.z.toFixed(0)}`).join(' ')}`);
+}
 const text = JSON.stringify(out);
 console.log(Object.entries(report).map(([k, r]) => `${k}: ${r.records} records, ${r.kept} as recorded, ${r.moved} moved (median ${r.movedBy} m), ${r.dropped} dropped ${JSON.stringify(r.why)}`).join('\n'));
 console.log(`signals ${signals.length}, sign posts ${signs.length} with ${signs.reduce((n, s) => n + s.plates.length, 0)} plates, kerb lines ${kerbs.length}, sidewalks ${sidewalks.length}`);

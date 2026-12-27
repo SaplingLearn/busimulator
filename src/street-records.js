@@ -83,6 +83,7 @@ export function decodeStreetRecords(J) {
     benches: realBenches(rows(J.benches, (d, i, x, z) => ({ x, z, dir: d[i + 2] < 0 ? null : d[i + 2] * DEG, back: d[i + 3] === 1 })).filter(farFrom(RIVER_BENCHES)).filter(metcalfBench).filter((b) => !kcbZone(b.x, b.z))),
     racks: rows(J.racks, (d, i, x, z) => ({ x, z, n: d[i + 2] })),
     docks: rows(J.docks, (d, i, x, z) => ({ x, z, n: d[i + 2] })),
+    roofed: J.roofed ? rows(J.roofed, xz) : [], // no lamp by rule there: an awning or a stoop of the house (src/citylights-place.js)
     postboxes: rows(J.postboxes, xz), fountains: rows(J.fountains, xz).filter(farFrom(RIVER_FOUNTAINS)), tables: rows(J.tables, xz).filter(farFrom(RIVER_TABLES)),
     busStops: rows(J.busStops, (d, i, x, z) => ({ x, z, shelter: d[i + 2] === 1, bench: d[i + 3] === 1 })),
     catchBasins: rows(J.catchBasins, (d, i, x, z) => ({ x, z, rot: d[i + 2] * DEG })),
