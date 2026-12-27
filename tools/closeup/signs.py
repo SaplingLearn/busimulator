@@ -569,16 +569,18 @@ def marquee(s):
 
 
 def tube(s):
-    """A word in a bent glass tube, or with frame=True an outline round a window."""
+    """A word in a bent glass tube, a frame round it. (Painted as lit letters: the shader's own tubes burn white, and the word goes.)"""
     r = s.row
     face = "script" if r.get("face") == "script" else "light"
     k = .62 if r.get("frame") else 1.0                                          # inside its frame it needs air round it
     K_ = fitted(r["text"], r["h"] * k, r["w"] * (.8 if r.get("frame") else 1.0), face) if r["text"] else 0
     if r["text"]:
-        letters(s.close, s.w, s.u, r["y"], r["text"], K_, paint(r["ink"], "neon"), s.front + .05, face)
+        a, b = width(r["text"], face) * K_ / 2 + .05, K_ / 2 + .05                 # on a dark plate, or a lit room behind drowns it
+        s.w.rect(s.close, paint("#17171a"), s.u - a, s.u + a, r["y"] - b, r["y"] + b, s.front + .035)
+        letters(s.close, s.w, s.u, r["y"], r["text"], K_, paint(r["ink"], "lit"), s.front + .05, face)
     if r.get("frame"):
         a = K.Rect(s.u - r["w"] / 2, s.u + r["w"] / 2, r["y"] - r["h"] / 2, r["y"] + r["h"] / 2)
-        K.frame(s.close, s.w, paint(r["frame"], "neon"), a, a.grow(-.03), s.front + .05, returns="")
+        K.frame(s.close, s.w, paint(r["frame"], "lit"), a, a.grow(-.03), s.front + .05, returns="")
 
 
 FORMS = {"band": band, "box": box, "rail": rail, "wall": wall, "glass": glass, "sheet": sheet, "awning": cloth, "blade": blade, "round": disc, "dome": dome, "marquee": marquee, "tube": tube}
