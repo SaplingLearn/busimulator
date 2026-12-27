@@ -211,9 +211,9 @@ def shop(f, u0, u1, y1=3.2, sign=None, aw=None, frame="wf_frame_dark", bulk="wf_
     at = [u0 + (u1 - u0) * k / n for k in range(n + 1)]
     k = (n // 2 if way is None else way) if dooru is None else dooru
     d0, d1 = at[k], at[k + 1]
-    for a, b in ((u0, d0), (d1, u1)):
+    for a, b in ((u0, d0 - .04), (d1 + .04, u1)):                # (beside the door's posts, which come down to the ground)
         if b - a > .1:
-            back.box(s.d, bulk, a, b, y0, .5, 0, .1, "ft")
+            back.box(s.d, bulk, a, b, y0, .5, 0, .1, "flrt")
     for x in at:
         a, b = max(u0, x - .04), min(u1, x + .04)
         back.rect(s.d, frame, a, b, .5 if not d0 - .01 < x < d1 + .01 else 0, y1, .06)
@@ -240,6 +240,17 @@ def flat_grid(s, w, n, rows, width, h, mat=None, us=(.5,), frame="kit_white", u0
     for y in rows:
         for u in even(n, u0, w.L if u1 is None else u1):
             f.win(u - width / 2, u + width / 2, y, y + h, us, (), frame, flat=True, lit=lit, sill=sill)
+
+
+def back_windows(s, w, n, rows, width, h, trim, base, base_y):
+    """flat_grid() for the side of a brick block that can be walked past: sashes with sill and lintel, the
+    base and the band over it going on round the corner from the front."""
+    f = Front(s, w, None, 0, 0)
+    for y in rows:
+        for u in even(n, 0, w.L):
+            f.win(u - width / 2, u + width / 2, y, y + h, (), (.5,), flat=True, lit="home", sill=trim, head=trim)
+    w.rect(s.m, base, 0, w.L, -.2, base_y, .03)
+    w.box(s.d, trim, 0, w.L, base_y, base_y + .18, 0, .07, "ft")
 
 
 def girdle(m, line, y, h, d, mat, slope=0.0):
@@ -597,8 +608,9 @@ def flats(s, front, party, y, brick, trim, style, bays, door_u, base="wf_flats_b
         g = Front(s, q, brick, base_y, top)
         h = Front(s, q, base, -.2, base_y)
         wide = q.L > 2 * A + .3
-        us = [q.L / 2] if not flat_bit else [q.L * .28, q.L * .72] if q.L < 2 * A + .3 else even(max(1, round(q.L / 2.6)), .2, q.L - .2)
-        ww = .42 if not flat_bit else .5
+        # as many as there is brick for: none on a strip at the party wall, one on a pier's width, two on a bay's front
+        us = [q.L / 2] if not flat_bit or q.L < 2.4 else [q.L * .28, q.L * .72] if q.L < 2 * A + .3 else even(max(1, round(q.L / 2.6)), .2, q.L - .2)
+        ww = .42 if not flat_bit or q.L < 1.7 else .5
         u_door = None
         if wide and flat_bit:
             x = (door_u * L - ((q.a[0] - w.a[0]) * w.eu[0] + (q.a[1] - w.a[1]) * w.eu[1]))
@@ -607,7 +619,7 @@ def flats(s, front, party, y, brick, trim, style, bays, door_u, base="wf_flats_b
         for k in range(n_floor):
             yy = foot + .75 + pitch * k
             for u in us:
-                if q.L < 1.0 or (u_door is not None and k == 0 and abs(u - u_door) < 1.6):
+                if q.L < 1.3 or (u_door is not None and k == 0 and abs(u - u_door) < 1.6):
                     continue
                 g.win(u - ww, u + ww, yy, yy + H, (), (.5,), "kit_white" if style == "dark" else "kit_black", .13, bar=.05, sill=trim, head=trim, key=style != "dark")
                 if k == 2 and style != "dark" and flat_bit and not wide:          # the third storey's little pediments
@@ -686,7 +698,8 @@ def flats(s, front, party, y, brick, trim, style, bays, door_u, base="wf_flats_b
     # behind: a few windows where the yard is open, so the back is no blank cliff
     for i, q in enumerate(walls):
         if i not in party and i not in (front, side) and q.L > 7:
-            flat_grid(s, q, max(2, round(q.L / 3.6)), [foot + .75 + pitch * k for k in range(n_floor)], .95, 1.6, us=(), lit="home")
+            k = max(2, round(q.L / 3.6))
+            back_windows(s, q, k, [foot + .75 + pitch * j for j in range(n_floor)], .95, 1.6, trim, base, base_y)
     return w
 
 
@@ -726,10 +739,13 @@ def b1086(s):
 
 
 def small_shops(s, w, bays):
-    """1066 and 1082 have a shop below (assessors): a blank band under the first windows of each bay."""
+    """1066 and 1082 have a shop below (assessors): a blank framed board under the first windows of each bay,
+    between the band of the base and the sills."""
     for f in bays:
-        u = w.L * f
-        w.box(s.d, "wf_sign_white", u - 1.25, u + 1.25, 1.18, 1.75, .95, 1.04, "flrtb")
+        q, u = w.out(.95), w.L * f
+        r = K.Rect(u - 1.05, u + 1.05, 1.4, 1.84)
+        q.box(s.d, "wf_sign_dark", r.u0, r.u1, r.y0, r.y1, 0, .045, "flrtb")
+        K.frame(s.c, q, "wf_frame_dark", r.grow(.03), r.grow(-.03), .07, returns="io")
 
 
 def b1114(s):
@@ -1181,7 +1197,11 @@ def fork(s):
         f = Front(s, q, None, 0, 0)
         if q.L > 1:
             f.win(.22, q.L - .22, 5.45, 7.35, () if q.L < 1.6 else (.5,), (), "wf_fork_maroon_frame", flat=True, lit="office")
+            f.win(.26, q.L - .26, .72, 2.95, () if q.L < 1.6 else (.5,), (.76,), "wf_frame_dark", flat=True, lit="shop")
+            q.box(s.d, "wf_sign_dark", .2, q.L - .2, .56, .7, 0, .1, "flrt")
+            q.box(s.c, F, .16, q.L - .16, 2.99, 3.2, 0, .05, "flrb")
     K.sweep(s.m, line, [(0, 0), (.35, .02), (.35, 1.55), (0, 1.58)], "wf_sign_dark", 3.45, tops=True)
+    girdle(s.d, line, -.2, .56, .05, "wf_fork_panel")             # a base under the glazed brick
     girdle(s.m, [w[se].a, *line, w[no].b], top - .1, .18, .08, M)
 
 

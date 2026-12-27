@@ -18,6 +18,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { Color } from 'three';
 import { fileURLToPath } from 'node:url';
 import { buildTransitLayout, identifyBBranch, STOPS, STOP_DESIGN, KENMORE_LNGLAT, DIMS } from '../src/transit-data.js';
 import { trainsAt, stopTimes, planTrip, B_BRANCH_LINE, SERVICE } from '../src/transit-schedule.js';
@@ -71,8 +72,8 @@ console.log('\n2. stops and platforms');
   const fence = L.barriers.filter((r) => r.kind === 'fence'), jersey = L.barriers.filter((r) => r.kind === 'jersey'), at = (id) => L.stops.find((st) => st.id === id);
   const styles = (from, to, side) => [...new Set(L.edges.filter((e) => e.s0 >= from && e.s1 <= to && e.side === side && e.s1 - e.s0 > 12).map((e) => e.style ?? 'open'))].join();
   const bridge = L.middle.find((m) => m.style === 'tall')?.s0 ?? 0;
-  check(styles(at('blandford').s1, at('bu-east').s0, 1) === 'rust' && styles(at('bu-east').s1, at('bu-central').s0, -1) === 'picket' && styles(at('bu-central').s1, at('bu-central').s1 + 140, 1) === 'greypicket' && styles(at('bu-central').s1 + 140, bridge, -1) === 'black' && styles(at('bu-central').s1 + 140, bridge, 1) === 'open' && styles(bridge, L.fenceEnd, 1) === 'open',
-    'five kinds of edge, east to west: rust, picket, grey picket, black on the south only, open', `${fence.length} fenced runs`);
+  check(styles(at('blandford').s1, at('bu-east').s0, 1) === 'rust' && styles(at('bu-east').s1, at('bu-central').s0, -1) === 'picket' && styles(at('bu-central').s1, at('bu-central').s1 + 140, 1) === 'greypicket' && styles(at('bu-central').s1 + 140, bridge, -1) === 'black' && styles(at('bu-central').s1 + 140, bridge, 1) === 'open' && [1, -1].every((side) => styles(bridge, L.fenceEnd, side) === 'open,black'),
+    'five kinds of edge, east to west: rust, picket, grey picket, black on the south only, open but for the walks up to the platforms', `${fence.length} fenced runs`);
   check(fence.every((r) => r.s1 <= L.fenceEnd + 1e-6 && r.s1 - r.s0 > 1), 'no fence west of the crossover, none on the little islands between two crossings');
   const tall = L.middle.filter((m) => m.style === 'tall').reduce((a, m) => a + m.s1 - m.s0, 0);
   check(tall > 700 && L.middle.every((m) => !L.gaps.some((g) => g.s0 < m.s1 - 1e-6 && g.s1 > m.s0 + 1e-6)), 'a fence between the tracks west of the bridge, at Blandford Street and BU Central, open at every crossing', `${f1(tall)} m tall, ${L.middle.length} runs`);
@@ -88,6 +89,30 @@ console.log('\n2. stops and platforms');
     'shelters per stop as surveyed');
   const shOk = L.stops.every((st) => st.shelters.every((sh) => sh.s0 >= st.s0 + st.ramp - 1e-6 && sh.s1 <= st.s1 - st.ramp + 1e-6));
   check(shOk, 'every shelter stands on the level part of its platform');
+}
+
+console.log('\n2b. bends, the walks to the platforms, past the edge of the map');
+{
+  const a = {}, b = {}; let worst = 0, at = 0, step = 0;
+  for (let s = L.D.cutLength; s + 2 < L.outside - 2; s += 1) {
+    L.at(s, a); L.at(s + 2, b); const t = Math.acos(Math.min(1, a.tx * b.tx + a.tz * b.tz)) * 180 / Math.PI; if (t > worst) { worst = t; at = s; }
+    step = Math.max(step, Math.abs(b.y - a.y));
+  }
+  check(worst < 5, 'the rails bend, they have no kink', `${worst.toFixed(1)} degrees in 2 m at ${at.toFixed(0)}`);
+  check(L.outside > L.length + 800 && step < 0.12, 'the line goes on past the edge of the map, without a step', `${(L.outside - L.length).toFixed(0)} m`);
+  const net = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/roadnet.json'), 'utf8')).walk, bad = [];
+  for (let k = 0; k < net.e.length; k += 4) { // nobody is led along the open track: beside it only on a paved walk behind its fence, over it only on a crossing
+    const [i, j] = [net.e[k], net.e[k + 1]], ax = net.n[2 * i], az = net.n[2 * i + 1], bx = net.n[2 * j], bz = net.n[2 * j + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
+    let m = 0;
+    for (let q = 0; q <= n; q++) {
+      const x = ax + (bx - ax) * q / n, z = az + (bz - az) * q / n, p = L.project(x, z); if (p.s < L.D.cutLength || p.s > L.length - 1) continue;
+      L.at(p.s, a); const off = p.d - a.h, side = (x - a.x) * a.ox + (z - a.z) * a.oz > 0 ? 1 : -1;
+      if (off > 2.9 || L.gaps.some((g) => p.s > g.s0 - 3.5 && p.s < g.s1 + 3.5) || L.stops.some((st) => p.s > st.s0 - 3.5 && p.s < st.s1 + 3.5)) continue;
+      if (!L.edges.some((e) => e.side === side && e.verge === 'walk' && p.s > e.s0 && p.s < e.s1 && off > 2.3)) m++;
+    }
+    if (m > 2) bad.push(`${ax.toFixed(0)},${az.toFixed(0)}`);
+  }
+  check(!bad.length, 'nobody is led along the open track', bad.slice(0, 5).join(' '));
 }
 
 console.log('\n3. the schedule\'s line matches the layout');
@@ -107,6 +132,11 @@ console.log('\n4. schedule');
   const st = stopTimes();
   check(st.outbound.stops.length === 6 && st.inbound.stops.length === 6, 'every trip stops six times', `trip ${f1(st.outbound.duration)} s each way`);
   check(st.outbound.stops.every((x) => Math.abs(x.depart - x.arrive - SERVICE.dwell) < 1e-9), 'dwell 20 s');
+  { // the signals, the people who wait and the traffic go by the trains: how far beyond the map these appear must not move them (the profile is worked out on a grid of half a metre)
+    const near = stopTimes({ ...B_BRANCH_LINE, exit: B_BRANCH_LINE.length + 60 }, { ...SERVICE, inboundPhase: 240 }).inbound.stops;
+    const off = Math.max(...st.inbound.stops.map((x, k) => Math.abs(x.phase + x.arrive - near[k].phase - near[k].arrive)));
+    check(off < 0.2, 'inbound trains keep their times however far out they appear', `${off.toFixed(3)} s`);
+  }
   // sample a long stretch of time at a fine step and follow each train
   const dt = 0.25, T0 = 1765000000;
   const seen = new Map();
@@ -216,15 +246,17 @@ console.log('\n5. collision');
 
 console.log('\n6. ground.js');
 {
-  let buildGround;
-  try { ({ buildGround } = await import('../src/ground.js')); } catch (err) { console.log(`  (skipped: ${err.message})`); }
+  let buildGround, PALETTE;
+  try { ({ buildGround, PALETTE } = await import('../src/ground.js')); } catch (err) { console.log(`  (skipped: ${err.message})`); }
   if (buildGround) {
     const ids = identifyBBranch(ground).ids;
     const all = buildGround(ground, null), without = buildGround(ground, null, { omitRails: () => ids });
     check(without.stats.triangles < all.stats.triangles, 'omitRails removes the B branch rails from the ground mesh', `${all.stats.triangles - without.stats.triangles} triangles fewer`);
     const otherOnly = { ...ground, rails: ground.rails.filter((_, i) => !ids.has(i)) };
     const ref = buildGround(otherOnly, null);
-    check(ref.stats.triangles === without.stats.triangles, 'and draws every other rail line exactly as before');
+    // (only the beds of the rails: the decks over the turnpike reach as far as the lines on them, src/streets/cutting.js)
+    const bed = new Color(PALETTE.railBed), beds = (g) => { let n = 0; g.group.traverse((o) => { const c = o.name === 'ground-flat' && o.geometry.attributes.color; if (c) for (let i = 0; i < c.count; i++) if (Math.abs(c.getX(i) - bed.r) + Math.abs(c.getY(i) - bed.g) + Math.abs(c.getZ(i) - bed.b) < 0.01) n++; }); return n; };
+    check(beds(without) > 0 && beds(ref) === beds(without) && beds(all) > beds(without), 'and draws every other rail line exactly as before', `${beds(without)} corners`);
   }
 }
 

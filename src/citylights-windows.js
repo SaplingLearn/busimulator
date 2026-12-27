@@ -200,7 +200,7 @@ void main() {
     a.key = glassKey(vWho.z, vWho.w + up * a.storey, vWho.y);
     vec3 T = vec3(vDim.z, 0.0, vDim.w), V = vEye / dist;
     a.V = vec3(dot(V, T), V.y, -abs(dot(V, vec3(-T.z, 0.0, T.x))));
-    a.V.z = min(a.V.z, -0.004);
+    a.V.z = min(a.V.z, -0.004); a.eye = dist;
     a.px = max(length(vec2(atX.x, atY.x)), length(vec2(atX.y, atY.y))) * 1.15;
     float glass = 1.0;
     if (a.band < ${ATLAS_BANDS}) { // painted sash bars and frames stay dark
@@ -567,7 +567,7 @@ export async function buildWindows(buf, T) {
       uT: { value: 12 }, uFade: { value: 0 }, uSec: { value: 0 }, uIntensity: { value: T.intensity },
     }]),
   });
-  for (const k of ['glassTable', 'glassForce']) material.uniforms[k] = glassUniforms[k]; // shared, not copies
+  for (const k of ['glassTable', 'glassForce', 'roomSheet']) material.uniforms[k] = glassUniforms[k]; // shared, not copies
   for (const k of ['surfLevel', 'surfMask']) material.uniforms[k] = surfaceUniforms[k];
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'citylights-windows';

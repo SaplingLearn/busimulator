@@ -54,12 +54,12 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
   const plan = yield* planSteps({ data, river, surface, collision, net });
   if (!plan) return { decks: null, bindSky() {}, attach() {}, update() {}, stats: () => 'river: the map data moved, nothing raised' };
   const { decks, K, water } = plan, counts = K.stats();
-  const batch = K.batch();
+  const batch = K.batch(), nets = K.nets();
   // the river's openings go into the railway cut's mask (src/transit.js, renderOrder -8.5): one draw call for both,
   // always drawn (it costs a few hundred triangles and no colour); the sheet of water comes right after it
   const shared = cutMask ? joinMasks(water.maskMesh, cutMask) : false;
   if (shared) water.water.renderOrder = -8.45; else scene.add(water.maskMesh);
-  scene.add(water.water, batch);
+  scene.add(water.water, batch); if (nets) scene.add(nets);
   const hole = cuttingMask(decks.cut); scene.add(hole); // the turnpike's cutting: the street level opens over it
   // a rowing boat goes up and down the basin, through the arch, with a long pause at each end
   const rk = new Kit(); rowingBoat(rk);
@@ -84,7 +84,7 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
   let ctx = null, lampT = 0, heads = null;
   const U = () => water.water.material.uniforms;
   return {
-    decks, batch, plan,
+    decks, batch, nets, plan,
     bindSky(sky) { bindWaterSky(sky); water.water.material.dispose(); water.water.material = waterMaterial(); },
     attach(c) {
       ctx = c;
@@ -104,7 +104,7 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
       });
     },
     update(dt, c) {
-      if (!batch.chunks.managed) c.culling?.manage(batch);
+      if (!batch.chunks.managed) c.culling?.manage(batch); if (nets && !nets.chunks.managed) c.culling?.manage(nets);
       // (who has flown down into the cutting looks up through the openings: from there they would cover the sky)
       const above = c.camera.position.y > 0; if (shared) cutMask.visible = above;
       hole.visible = false; if (above) for (const s of decks.cut.sections) for (const o of s.openings) { const b = o.ball ??= ballOf(o.ring), d = Math.hypot(b.center.x - c.camera.position.x, b.center.z - c.camera.position.z) - b.radius; if (d < 640 && c.frustum.intersectsSphere(b)) hole.visible = true; }

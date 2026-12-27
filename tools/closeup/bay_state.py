@@ -688,8 +688,9 @@ def ssw_wall(t, w, kind, east):
         if not blocked:
             r = K.Rect(a, z, .45, 1.3)
             w.rect(mesh, GLASS, a, z, r.y0, r.y1, .02)
-            if seen:
-                K.window_bars(t.m, w, r, "kit_iron", effort=0)
+            K.frame(far, w, F, K.Rect(a - .06, z + .06, r.y0 - .06, r.y1 + .06), r, .06, 0, "i")
+            w.box(far, S, a - .1, z + .1, r.y0 - .14, r.y0 - .06, 0, .1, "flrt")
+            K.window_bars(t.m, w, r, "kit_iron", effort=0)
         for k, (y0, y1) in enumerate(SSW_ROWS):
             if k == 0 and blocked:
                 continue
@@ -699,6 +700,8 @@ def ssw_wall(t, w, kind, east):
             if not seen:
                 w.box(far, S, a - .08, z + .08, y0 - .14, y0, 0, .07, "fb")
                 w.box(far, S, a - .08, z + .08, y1, y1 + .2, 0, .05, "fb")
+                if k < 2:
+                    K.frame(far, w, F, K.Rect(a - .07, z + .07, y0, y1), K.Rect(a, z, y0, y1), .06, 0, "i")
                 if k < 3:
                     K.hung(t.m, w.out(.02), K.opening(a, z, y0, y1), F, (1, 1), effort=0)
                 continue

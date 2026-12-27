@@ -43,6 +43,7 @@ import { toWorld } from './frame.js';
 import { inRing } from './street-records.js';
 import { landY } from './land.js';
 import { FURNITURE } from './furniture/index.js';
+import { driveEnds } from './drive-shape.js';
 
 /** Every type of item from src/furniture (one file a thing), by its name: { size, solid, mid, far, each, of: the file's module }. */
 export const FURNITURE_TYPES = Object.fromEntries(FURNITURE.flatMap((m) => Object.entries(m.types).map(([t, d]) => [t, { ...d, of: m }])));
@@ -651,6 +652,22 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
       for (const [x, z] of pts) add('bollard', x, z, Math.atan2(-ux, -uz), 0);
     }
   });
+
+  // ---- and a row across the end of a driveway or an alley that leads nowhere (not at a wall, a street or in a car park) -------
+  if (surface) {
+    const lots = ground.areas?.parking ?? [], dead = driveEnds(surface.roads, surface.ways ?? surface.roads, (x, z) => surface.isRoad(x, z));
+    const clear = (x, z) => surface.surfaceY(x, z) > -0.005 && surface.kerbDist(x, z) > 0.2 && !railSegs.hit(x, z, 1.8) && !crossSegs.hit(x, z, 0.1) && !bikeSegs.hit(x, z, 0.2) && !posts.near(x, z, 0.3) && !own.near(x, z, 0.3) && !mine.near(x, z, 0.4) && walkSegs.dist(x, z) > 0.35 && collision.isFree(x, z, 0.15);
+    const under = (x, z) => collision.outlined?.(x, z) ?? false, inLot = (x, z) => lots.some((rings) => inRings(rings, x, z));
+    const cars = (x, z) => (net.lanes ?? []).some((l) => { for (let i = 0, p = l.pts; i + 3 < p.length; i += 2) if (Math.abs(p[i] - x) + Math.abs(p[i + 1] - z) < 90 && segD2(x, z, p[i], p[i + 1], p[i + 2], p[i + 3]) < 1.7) return true; return false; });
+    for (const e of dead) {
+      if (e.x < B.minX + 6 || e.x > B.maxX - 6 || e.z < B.minZ + 6 || e.z > B.maxZ - 6 || inLot(e.x + e.ux, e.z + e.uz) || inLot(e.x - e.ux, e.z - e.uz)) continue;
+      let on = true; for (let d = 0.4; d < 5 && on; d += 0.4) on = !surface.isRoad(e.x + e.ux * d, e.z + e.uz * d) && (d > 1.7 || collision.isFree(e.x + e.ux * d, e.z + e.uz * d, 0.3));
+      if (!on || [0.5, 2, 4].some((d) => under(e.x + e.ux * d, e.z + e.uz * d))) continue; // (it goes on into a building: a garage)
+      if (cars(e.x + e.ux * 1.2, e.z + e.uz * 1.2)) continue; // (cars go on there)
+      const w = e.half - 0.2, n = Math.max(1, Math.ceil((2 * w) / 1.55)), row = []; for (let k = 0; k <= n; k++) { const o = -w + (2 * w * k) / n, x = e.x + e.ux * 0.35 - e.uz * o, z = e.z + e.uz * 0.35 + e.ux * o; if (clear(x, z)) row.push([x, z]); }
+      if (row.length >= 2 && row.length >= n) for (const [x, z] of row) add('bollard', x, z, Math.atan2(-e.ux, -e.uz), 0);
+    }
+  }
 
   return items;
 }

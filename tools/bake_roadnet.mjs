@@ -1217,9 +1217,29 @@ function alongMain(pts) {
   return mainSegsW.some(([a, b, e]) => { const r = projSeg(q, a, b); if (r.d > e.attrs.w / 2 + 5) return false; const l = dist(a, b); return Math.abs(((b[0] - a[0]) * d[0] + (b[1] - a[1]) * d[1]) / l) > 0.85; });
 }
 const mappedFoot = new Grid(20), mappedFootSegs = [];
+/**
+ * A mapped path that runs beside the tracks from crossing to crossing over a platform: along the paved walks
+ * (T.edges, verge 'walk') in the middle between their fence and the kerb, over the platform, and where there is no
+ * walk not at all, for there lies ballast. Any other path as it is.
+ */
+function besideTracks(pts) {
+  const q = {}, on = pts.map(([x, z]) => { const s = T.project(x, z).s; T.at(s, q); return { s, lat: ((x - q.x) * q.ox + (z - q.z) * q.oz) / (q.h || 1) }; });
+  if (pts.length !== 2 || on.some((o) => Math.abs(o.lat) > 7 || Math.abs(o.lat) < 2)) return pts;
+  const side = Math.sign(on[0].lat), [a, b] = on[0].s < on[1].s ? [0, 1] : [1, 0], st = T.stops.find((x) => x.reach && x.s0 > on[a].s && x.s1 < on[b].s);
+  if (!st || Math.sign(on[1].lat) !== side) return pts;
+  const at = (s, d) => { T.at(s, q); return [q.x + (q.ox / q.h) * side * (q.h + d), q.z + (q.oz / q.h) * side * (q.h + d)]; };
+  const walk = (s) => { let d = T.D.fenceOffset + 0.4; while (d < 5.5 && shape.S.kerbDist(...at(s, d)) > 0.02) d += 0.05; return T.D.fenceOffset + Math.min((d - T.D.fenceOffset) / 2, 1.3); };
+  const out = [], mid = T.D.platformEdge + st.width / 2, along = (s0, s1) => { const n = Math.max(1, Math.round((s1 - s0) / 9)); for (let k = 0; k <= n; k++) { const s = s0 + ((s1 - s0) * k) / n; out.push(at(s, walk(s))); } };
+  if (st.reach[side].includes('east')) { out.push(pts[a]); along(on[a].s + 3.2, st.s0 - 1); }
+  for (const s of [st.s0 + st.ramp + 1, st.s, st.s1 - st.ramp - 1]) out.push(at(s, mid));
+  if (st.reach[side].includes('west')) { along(st.s1 + 1, on[b].s - 3.2); out.push(pts[b]); }
+  console.log(`walk beside the tracks: ${st.id} ${side > 0 ? 'outbound' : 'inbound'}, ${st.reach[side].join(' and ')} end, ${polyLen(out).toFixed(0)} of ${polyLen(pts).toFixed(0)} m`);
+  return out;
+}
 for (const p of ground.paths) {
   if (!PATH_KIND[p.k]) continue;
-  const pts = []; for (let i = 0; i < p.pts.length; i += 2) pts.push([p.pts[i], p.pts[i + 1]]);
+  let pts = []; for (let i = 0; i < p.pts.length; i += 2) pts.push([p.pts[i], p.pts[i + 1]]);
+  if (p.k === 'f') pts = besideTracks(pts);
   if (p.k === 'c' && alongMain(pts)) continue;
   walkPolys.push({ pts, kind: PATH_KIND[p.k], layer: p.l ?? 0, w: p.k === 'x' ? 3 : p.w, rankX: p.k === 'x' && !p.bare ? 3 : 2 });
   for (let i = 0; i + 1 < pts.length; i++) {
@@ -3088,10 +3108,11 @@ const ramps = []; // { x, z (kerb), nx, nz (kerb's normal, to the sidewalk), ux,
     { const L = dist(x.a, x.b), u = [(x.b[0] - x.a[0]) / L, (x.b[1] - x.a[1]) / L], s = shape.span(x.a[0], x.a[1], u[0], u[1], -3, L + 3, L / 2, (px, pz) => shape.layer(px, pz) === x.layer); if (s && s[0] > -2.9 && s[1] < L + 2.9) { const p = x.a; x.a = [p[0] + u[0] * s[0], p[1] + u[1] * s[0]]; x.b = [p[0] + u[0] * s[1], p[1] + u[1] * s[1]]; } }
     x.signal = x.crossings.find((c) => c.signal != null)?.signal ?? -1;
     // what is painted (docs/streets/markings_covers.md 1b): a ladder where a crossing is mapped or has a
-    // signal, or what the map says of it (tools/street-marks.mjs); nothing where only a path meets the street
+    // signal, or what the map says of it (tools/street-marks.mjs); two lines where only a path meets the street and
+    // ramps lead down to it (ESTIMATE); nothing where a crossing is mapped as unpainted
     const mid = [(x.a[0] + x.b[0]) / 2, (x.a[1] + x.b[1]) / 2], near = (list) => list.some(([a, b]) => Math.hypot(a - mid[0], b - mid[1]) < 9);
 const known = styled.map((k) => ({ k, d: Math.hypot(k.x - mid[0], k.z - mid[1]) })).filter((k) => k.d < 6.5).sort((p, q) => p.d - q.d)[0]?.k;
-    x.style = known ? { ladder: 1, lines: 2, bars: 3, surface: 0, none: 0 }[known.style] : near(BARE_CROSSINGS) || (x.rank < 3 && x.signal < 0) ? 0 : 1;
+    x.style = known ? { ladder: 1, lines: 2, bars: 3, surface: 0, none: 0 }[known.style] : near(BARE_CROSSINGS) ? 0 : x.rank < 3 && x.signal < 0 ? 2 : 1;
     x.busy = x.crossings.some((c) => c.busy); if (x.busy) x.w = Math.max(x.w, WIDE_CROSSING_W);
     const L = (x.L = dist(x.a, x.b)); x.u = [(x.b[0] - x.a[0]) / L, (x.b[1] - x.a[1]) / L]; x.n = right(x.u);
     // the kerbs along the crosswalk's two sides (a kerb at an angle, a rounded corner)
@@ -3119,8 +3140,10 @@ const known = styled.map((k) => ({ k, d: Math.hypot(k.x - mid[0], k.z - mid[1]) 
     for (let s = 0.3; s < x.L; s += 0.4) { n++; const px = x.a[0] + x.u[0] * s - y.a[0], pz = x.a[1] + x.u[1] * s - y.a[1], a = px * y.u[0] + pz * y.u[1], b = px * y.n[0] + pz * y.n[1]; if (a > -0.2 && a < y.L + 0.2 && Math.abs(b) < (x.w + y.w) / 2 - 0.2) on++; }
     return n ? on / n : 0;
   };
+  // two that run side by side with less than a metre and a half between them are one crossing the map has twice
+  const twin = (x, y) => { if (Math.abs(x.u[0] * y.u[0] + x.u[1] * y.u[1]) < 0.94) return false; const m = [(x.a[0] + x.b[0]) / 2 - y.a[0], (x.a[1] + x.b[1]) / 2 - y.a[1]], a = m[0] * y.u[0] + m[1] * y.u[1]; return a > 0 && a < y.L && Math.abs(m[0] * y.n[0] + m[1] * y.n[1]) < (x.w + y.w) / 2 + 1.5; };
   for (const x of cand) {
-    if (kept.some((y) => y.layer === x.layer && Math.hypot(x.a[0] - y.a[0], x.a[1] - y.a[1]) < 80 && Math.max(overlap(x, y), overlap(y, x)) > 0.12)) continue;
+    if (kept.some((y) => y.layer === x.layer && Math.hypot(x.a[0] - y.a[0], x.a[1] - y.a[1]) < 80 && (Math.max(overlap(x, y), overlap(y, x)) > 0.12 || twin(x, y)))) continue;
     kept.push(x);
   }
   crosswalks.length = 0; crosswalks.push(...kept);

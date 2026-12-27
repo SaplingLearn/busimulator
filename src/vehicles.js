@@ -17,8 +17,9 @@
 //   createPoolMesh(capacity)  light on the road ahead and behind at night, and the dark under each vehicle
 //
 // Model frame: front toward -z, right +x, ground at y = 0, centred on the footprint.
-// Per vertex: position, normal (int16), aCol (square root of the colour, ambient occlusion), aMat
-// (surface class CLS, paint code, lamp code LAMP, variant bits VAR). Per vehicle four texels:
+// The shading is in src/vehicle-paint.js. Per vertex: position, normal (int16), aCol (square root of the colour, ambient
+// occlusion; some classes keep other numbers there), aMat (surface class CLS, paint code + 4 x panel, lamp code LAMP,
+// variant bits VAR). Per vehicle four texels:
 //   paint rgb, lights (LIGHT bits) | band rgb, variant bits | fade, wheel pattern + 16 metallic, roll, seed |
 //   where the street lamps about it pull from (world), how strongly
 // fade: 1 whole; 0..1 only the pixels whose dither is below it; -1..0 only those above; 2 shadow only.
@@ -29,7 +30,7 @@ import { TYPES, ARTIC, BUS } from './traffic-sim.js';
 import { CARS, car, CLS, LAMP, VAR, MATS } from './vehicle-bodies.js';
 import { BIG } from './vehicle-big.js';
 import { lathe, flat, circle, box, triangles, turn, grid } from './vehicle-kit.js';
-import { glassUniforms } from './building-glass.js';
+import { vehicleMaterial } from './vehicle-paint.js';
 import { send } from './send.js';
 
 export { VAR };
@@ -57,7 +58,7 @@ export function pickBody(type, id) {
 }
 /**
  * The extras of a vehicle (VAR bits). Shares are ESTIMATES: rails on 45 % of SUVs and wagons, a blank
- * ride-hail card on 8 % of cars, a black roof on 12 %, a rack with ladders on 40 % of vans, a load or
+ * ride-hail card on 8 % of cars, a roof box on 7 % of the tall ones, a black roof on 12 %, a rack with ladders on 40 % of vans, a load or
  * a tool chest in half the pickups, a snow brush on one back seat in four, a child's seat in one of six.
  */
 export function vehicleBits(body, id, parked) {
@@ -65,6 +66,7 @@ export function vehicleBits(body, id, parked) {
   if (t === 2 || (t === 1 && BODIES[body].name === 'wagon')) b |= chance(id, 2) < 0.45 ? VAR.rails : 0;
   if (t <= 2 && chance(id, 3) < (parked ? 0.03 : 0.08)) b |= VAR.permit;
   if ((t === 1 || t === 2) && chance(id, 4) < 0.12) b |= VAR.blackRoof;
+  if (t === 2 && chance(id, 22) < 0.07) b |= VAR.rails | VAR.cargo; // a box on the roof
   if (t === 4 && chance(id, 5) < 0.4) b |= VAR.rack | (chance(id, 6) < 0.6 ? VAR.cargo : 0);
   if (t === 3) b |= (chance(id, 5) < 0.3 ? VAR.rack : 0) | (chance(id, 6) < 0.35 ? VAR.cargo : 0);
   if (chance(id, 7) < 0.25) b |= VAR.brush;
@@ -77,26 +79,23 @@ const M = MATS, RIMS = 9;
 /** A close wheel: hub at the origin, axle along x, outside toward +x; radius 1/3 m, scaled when placed. */
 function buildWheel(p, w = 0.225, R = 0.335) {
   const truck = p >= 7, rr = R * (truck ? 0.6 : 0.69), x = w / 2, N = 26, f = [];
-  // tyre: bead, bulging wall, shoulder, tread with two grooves
-  f.push(...lathe([[rr, x - 0.012], [rr + 0.012, x + 0.002, true], [lerpN(rr, R, 0.5), x + 0.008, true], [R - 0.016, x - 0.004, true], [R - 0.004, x - 0.018, true], [R, x - 0.036], [R, w * 0.03], [R - 0.009, w * 0.015], [R - 0.009, -w * 0.015], [R, -w * 0.03], [R, -x + 0.03], [R - 0.02, -x]], 0, 0, N, M.tyre));
+  // tyre: bead, bulging wall, shoulder, tread (its blocks and the ribs of the wall: src/vehicle-paint.js)
+  f.push(...lathe([[rr, x - 0.012], [rr + 0.012, x + 0.002, true], [lerpN(rr, R, 0.5), x + 0.008, true], [R - 0.013, x - 0.006, true], [R, x - 0.032], [R, -x + 0.032], [R - 0.016, -x]], 0, 0, N, M.tyre));
   const face = p === 4 || p === 2 ? M.gloss : p === 5 ? M.steel : p === 7 ? { ...M.steel, c: [0.09, 0.09, 0.095] } : M.satin, deep = truck ? 0.05 : 0.075;
   // rim: lip, barrel, disc and drum behind
   f.push(...lathe([[rr - 0.016, x - 0.008], [rr + 0.002, x - 0.006], [rr + 0.002, x - 0.014]], 0, 0, N, p === 2 ? M.satin : face));
   f.push(...grid([0, 1].map((k) => Array.from({ length: N + 1 }, (_, i) => { const a = (i / N) * 2 * Math.PI; return [x - 0.008 - k * (deep + 0.05), (rr - 0.016 - k * 0.012) * Math.sin(a), (rr - 0.016 - k * 0.012) * Math.cos(a)]; })), M.steel, (a) => [0, -a[1], -a[2]]));
   const disc = (r, xx, m) => flat(circle(0, 0, r, 20).map(([z, y]) => [xx, y, z]).reverse(), m, [1, 0, 0]);
   if (p < 7) {
-    f.push(...disc(rr - 0.02, x - deep - 0.055, M.well), ...disc(rr * 0.76, x - deep - 0.03, M.steel), ...disc(rr * 0.4, x - deep - 0.02, M.liner));
-    for (const m of [M.clad]) f.push(...box(x - deep - 0.02, rr * 0.2, rr * 0.56, 0.05, rr * 0.62, rr * 0.3, m)); // caliper
-    const n = [5, 10, 5, 7, 5, 6, 6][p], half = [0.13, 0.055, 0.1, 0.09, 0.26, 0.13, 0.17][p], split = p === 1 || p === 2;
+    f.push(...disc(rr - 0.014, x - deep - 0.045, M.brakeDisc)); // brake disc and caliper: src/vehicle-paint.js
+    // the spokes, cast: a rounded back, waisted, flaring into the rim, dished toward the hub
+    const n = [5, 10, 5, 7, 5, 6, 6][p], half = [0.13, 0.055, 0.065, 0.09, 0.2, 0.13, 0.17][p], split = p === 2;
     for (let k = 0; k < n; k++) for (const s of split ? [-1, 1] : [0]) {
-      // a spoke: a bar from hub to rim, dished, with bevelled flanks
-      const a = ((k + s * (p === 1 ? 0.0 : 0.13)) / n) * 2 * Math.PI, C = Math.cos(a), S = Math.sin(a), hw0 = rr * half * (p === 4 ? 0.7 : 1.15), hw1 = rr * half * (p === 4 ? 1.75 : 0.9), r0 = rr * 0.16, r1 = rr - 0.012;
-      if (p === 1 && s < 0) continue;
-      const pt = (r, t, xx) => [xx, r * S + t * C, r * C - t * S], x0 = x - 0.035, x1 = x - 0.014, b = 0.022;
-      const A = [pt(r0, -hw0, x0), pt(r0, hw0, x0), pt(r1, hw1, x1), pt(r1, -hw1, x1)];
-      f.push(...flat(A, face));
-      const B = [pt(r0, -hw0 * 1.1, x0 - b), pt(r0, hw0 * 1.1, x0 - b), pt(r1, hw1 * 1.15, x1 - b * 1.6), pt(r1, -hw1 * 1.15, x1 - b * 1.6)];
-      f.push(...flat([A[1], B[1], B[2], A[2]], face), ...flat([A[0], A[3], B[3], B[0]], face));
+      const rows = [[0.17, 1.25, -0.036, 0], [0.5, 0.82, -0.03, 0.07], [0.8, p === 4 ? 1.5 : 0.92, -0.02, 0.12], [0.955, p === 4 ? 2.1 : 1.35, -0.013, 0.14]].map(([q, wide, dx, lean]) => {
+        const a = (k / n) * 2 * Math.PI, C = Math.cos(a), S = Math.sin(a), r = rr * q, h = rr * half * wide, mid = s * rr * (0.09 + lean);
+        return [[-1.2, -0.024], [-0.86, 0], [0, 0.005], [0.86, 0], [1.2, -0.024]].map(([t, up]) => [x + dx + up, r * S + (mid + t * h) * C, r * C - (mid + t * h) * S, 9, 9, C, -S, mid]);
+      });
+      f.push(...grid(rows, face, (a, b) => { const y = (a[1] + b[1]) / 2, z = (a[2] + b[2]) / 2, t = y * a[5] + z * a[6] - (a[7] + b[7]) / 2; return [0.012 + (a[0] + b[0]) / 2 - x + 0.036, t * a[5], t * a[6]]; }));
     }
     f.push(...lathe([[0, x - 0.02], [rr * 0.17, x - 0.022], [rr * 0.24, x - 0.036], [rr * 0.24, x - 0.07]], 0, 0, 14, face));
     for (let k = 0; k < 5; k++) { const a = ((k + 0.5) / 5) * 2 * Math.PI; f.push(...lathe([[0, x - 0.026], [0.009, x - 0.026], [0.011, x - 0.045]], rr * 0.2 * Math.sin(a), rr * 0.2 * Math.cos(a), 5, M.steel)); }
@@ -116,10 +115,10 @@ function flatWheels(wheels, L) {
   const f = [], n = L === 1 ? 14 : 7;
   for (const w of wheels) for (const s of [1, -1]) {
     const x = s * (w.x + w.w / 2 + (L === 1 ? -0.006 : 0.07)), ring = (r) => circle(0, 0, r, n, 0.2).map(([z, y]) => [x, w.r + y, -w.u + z]);
-    const tyre = L === 1 ? grid([0, 1].map((k) => Array.from({ length: n + 1 }, (_, i) => { const a = 0.2 + (i / n) * 2 * Math.PI; return [x - s * k * (w.w - 0.02), w.r + w.r * Math.sin(a), -w.u + w.r * Math.cos(a)]; })), M.tyre, (a, b) => [0, (a[1] + b[1]) / 2 - w.r, (a[2] + b[2]) / 2 + w.u]) : [];
+    const tyre = L === 1 ? grid([0, 1].map((k) => Array.from({ length: n + 1 }, (_, i) => { const a = 0.2 + (i / n) * 2 * Math.PI; return [x - s * k * (w.w - 0.02), w.r + w.r * Math.sin(a), -w.u + w.r * Math.cos(a)]; })), M.rubberM, (a, b) => [0, (a[1] + b[1]) / 2 - w.r, (a[2] + b[2]) / 2 + w.u]) : [];
     f.push(...tyre);
     const order = (v) => (s > 0 ? v.reverse() : v);
-    if (L === 1) f.push(...flat(order(ring(w.r)), M.tyre, [s, 0, 0]));
+    if (L === 1) f.push(...flat(order(ring(w.r)), M.rubberM, [s, 0, 0]));
     const q = 1.08, sq = L === 1 ? [[-q, -q], [q, -q], [q, q], [-q, q]] : ring(1).map((p) => [p[2] + w.u, p[1] - w.r]);
     const r = L === 1 ? w.r * 0.7 : w.r;
     f.push({ v: order(sq.map(([z, y]) => [x + s * (L === 1 ? 0.004 : 0), w.r + y * r, -w.u + z * r, s, 0, 0, 9, 9, z / 1.1, y / 1.1])), m: { ...M.tyre, cls: CLS.face, ao: L === 1 ? 0 : 1, disc: true } });
@@ -191,16 +190,15 @@ function cutUp(f) {
 }
 
 // ---- packing ------------------------------------------------------------------------------------
-const PAINTS = { 0: 0, 1: 1, 2: 2, 3: 3 };
 /** Faces to an indexed geometry with small vertex attributes (equal vertices shared). */
 export function pack(faces) {
   const pos = [], nor = [], col = [], mat = [], idx = [], seen = new Map(), I = (x) => Math.round(Math.max(-1, Math.min(1, x)) * 32767), B = (x) => Math.round(Math.max(0, Math.min(1, x)) * 255);
   for (const f of faces) {
     const m = f.m, c = m.c.map((x) => B(Math.sqrt(x))), ao = B(m.ao), id = f.v.map((v) => {
-      const cc = m.disc ? [B(v[8] * 0.5 + 0.5), B(v[9] * 0.5 + 0.5), 0] : c;
-      const k = `${Math.round(v[0] * 4000)},${Math.round(v[1] * 4000)},${Math.round(v[2] * 4000)},${Math.round(v[3] * 60)},${Math.round(v[4] * 60)},${Math.round(v[5] * 60)},${cc},${m.cls},${m.paint},${m.lamp},${m.var},${ao}`;
+      const cc = m.disc || m.seam ? [B(v[8] * 0.5 + 0.5), m.disc ? B(v[9] * 0.5 + 0.5) : B(m.grey), m.disc ? 0 : B(m.shine)] : m.patch ? [B(v[8]), B(v[9]), B(m.kind)] : m.asIs ? m.asIs.map(B) : c;
+      const k = `${Math.round(v[0] * 4000)},${Math.round(v[1] * 4000)},${Math.round(v[2] * 4000)},${Math.round(v[3] * 60)},${Math.round(v[4] * 60)},${Math.round(v[5] * 60)},${cc},${m.cls},${m.paint},${m.panel ?? 0},${m.lamp},${m.var},${ao}`;
       let i = seen.get(k);
-      if (i === undefined) { i = pos.length / 3; seen.set(k, i); pos.push(v[0], v[1], v[2]); nor.push(I(v[3]), I(v[4]), I(v[5])); col.push(...cc, ao); mat.push(m.cls, PAINTS[m.paint], m.lamp, m.var); }
+      if (i === undefined) { i = pos.length / 3; seen.set(k, i); pos.push(v[0], v[1], v[2]); nor.push(I(v[3]), I(v[4]), I(v[5])); col.push(...cc, ao); mat.push(m.cls, m.paint + 4 * (m.panel ?? 0), m.lamp, m.var); }
       return i;
     });
     const t = cutUp(f);
@@ -216,186 +214,6 @@ export function pack(faces) {
   return g;
 }
 
-// ---- shaders ------------------------------------------------------------------------------------
-const VERT_PARS = /* glsl */`#include <common>
-#if defined(VEH_FAR)
-uniform highp sampler2D uShapes;
-attribute vec4 i0; attribute vec4 i1; attribute vec4 i2; attribute vec4 i3; attribute float iShape;
-#else
-uniform highp sampler2D uVData;
-attribute vec4 aCol; attribute vec4 aMat;
-#endif
-centroid varying vec4 vCol; centroid varying vec3 vLoc; centroid varying vec3 vWorld; flat varying vec3 vSeed;
-flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet;`;
-const VERT_DATA = /* glsl */`
-#if defined(VEH_FAR)
-  vec4 d0 = i0, d1 = i1, d2 = i2, d3 = i3;
-  ivec2 vAt = ivec2(gl_VertexID * 2, int(iShape + 0.5));
-  vec4 s0 = texelFetch(uShapes, vAt, 0), s1 = texelFetch(uShapes, vAt + ivec2(1, 0), 0);
-  vec3 vehPos = s0.xyz;
-  int packN = int(s1.w); vec3 vehNor = normalize(vec3(float(packN & 255), float((packN >> 8) & 255), float((packN >> 16) & 255)) / 127.0 - 1.0);
-  int packM = int(s0.w); vec4 aMat = vec4(float(packM & 15), float((packM >> 4) & 3), float((packM >> 6) & 15), float((packM >> 10) & 255));
-  vec4 aCol = vec4(s1.rgb, 1.0);
-#else
-  int vw = textureSize(uVData, 0).x, vj = int(getIndirectIndex(gl_DrawID)) * 4;
-  vec4 d0 = texelFetch(uVData, ivec2(vj % vw, vj / vw), 0), d1 = texelFetch(uVData, ivec2((vj + 1) % vw, (vj + 1) / vw), 0), d2 = texelFetch(uVData, ivec2((vj + 2) % vw, (vj + 2) / vw), 0), d3 = texelFetch(uVData, ivec2((vj + 3) % vw, (vj + 3) / vw), 0);
-  vec3 vehPos = position, vehNor = normal;
-#endif
-  int vehBits = int(d1.a + 0.5);
-  if (aMat.w > 0.5 && (int(aMat.w + 0.5) & vehBits) == 0) vehPos = vec3(0.0, 0.3, 0.0);`;
-const VERT_COLOR = /* glsl */`
-  vCol = vec4(aCol.rgb * aCol.rgb, aCol.a);
-  if (aMat.x > 7.5 && aMat.x < 8.5) vCol = aCol;
-  vec3 vehPaint = aMat.y > 2.5 ? ((vehBits & 4) != 0 ? vec3(0.006) : d0.rgb) : aMat.y > 1.5 ? d1.rgb : aMat.y > 0.5 ? d0.rgb : vec3(1.0);
-  if (aMat.x < 7.5 || aMat.x > 8.5) vCol.rgb *= vehPaint;
-  vKind = vec4(aMat.xyz, d0.a); vInst = vec4(d2.yzw, aMat.y); vFade = d2.x; vStreet = d3; vLoc = vehPos;
-  vSeed = fract(vec3(d2.w * 7.13, d2.w * 31.7, d2.w * 113.3));`;
-const VERT_WORLD = /* glsl */`
-  { vec4 vw4 = vec4(transformed, 1.0);
-  #ifdef USE_BATCHING
-    vw4 = batchingMatrix * vw4;
-  #endif
-  #ifdef USE_INSTANCING
-    vw4 = instanceMatrix * vw4;
-  #endif
-  vWorld = (modelMatrix * vw4).xyz; }
-#if defined(VEH_FAR)
-  if (vFade > 1.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-#endif`;
-
-const FRAG_PARS = /* glsl */`#include <common>
-centroid varying vec4 vCol; centroid varying vec3 vLoc; centroid varying vec3 vWorld; flat varying vec3 vSeed;
-flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet;
-uniform float uNight; uniform float uBlink;
-uniform vec3 skyZenith; uniform vec3 skyHorizon; uniform vec3 skyGlow; uniform vec3 skySun; uniform vec3 skySunDir; uniform float skySunVis; uniform float skyTwilight;
-float vh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(vh(i), vh(i + vec2(1, 0)), f.x), mix(vh(i + vec2(0, 1)), vh(i + vec2(1, 1)), f.x), f.y); }
-/** What the bodywork mirrors: sky, a row of houses along the street, the road. soft: 0 mirror .. 1 blurred */
-vec3 vehSky(vec3 r, float soft) {
-  float a = atan(r.z, r.x), h = r.y;
-  vec3 sky = mix(skyHorizon, skyZenith, pow(max(h, 0.0), 0.55));
-  if (skyTwilight > 0.01) { float t = dot(normalize(skySunDir.xz + 1e-5), normalize(r.xz + 1e-5)) * 0.5 + 0.5; sky = mix(sky, skyGlow, clamp(skyTwilight * t * t * t * exp(-max(h, 0.0) * 5.0) * 0.9, 0.0, 0.9)); }
-  float c = a * 5.0 + dot(vWorld.xz, vec2(0.021, 0.017)), k = floor(c), j = smoothstep(0.44 - 0.4 * soft, 0.56 + 0.4 * soft, fract(c)), roof = mix(mix(0.16, 0.4, vh(vec2(k, 3.0))), mix(0.16, 0.4, vh(vec2(k + 1.0, 3.0))), j);
-  vec3 wall = skyHorizon * mix(mix(0.24, 0.36, vh(vec2(k, 9.0))), mix(0.24, 0.36, vh(vec2(k + 1.0, 9.0))), j) * vec3(1.0, 0.93, 0.86);
-  float e = 0.05 + 0.3 * soft;
-  vec3 col = mix(wall, sky, smoothstep(roof - e, roof + e, h));
-  col += uNight * vec3(1.0, 0.76, 0.5) * mix(0.2, 0.1, soft) * pow(max(0.0, cos(c * 3.1)), mix(60.0, 6.0, soft)) * smoothstep(0.05 + soft * 0.25, 0.0, abs(h - 0.3));
-  return mix(skyHorizon * 0.17, col, smoothstep(-0.06 - soft * 0.4, 0.03 + soft * 0.4, h));
-}`;
-const FRAG_START = /* glsl */`
-  if (vFade < 0.999 && vFade > -0.999) { float d = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); if (vFade >= 0.0 ? d >= vFade : d < -vFade) discard; }
-  int cls = int(vKind.x + 0.5), lamp = int(vKind.z + 0.5), lights = int(vKind.w + 0.5);
-  float vGloss = 0.0, vF0 = 0.04, vMetal = 0.0;
-  diffuseColor.rgb *= vCol.rgb;
-  float vAo = vCol.a;
-  bool vPaint = cls == 1;
-  if (cls == 8) { // a wheel seen from the side: tyre, rim, spokes by pattern
-    vec2 q = (vCol.rg * 2.0 - 1.0) * 1.1; float full = vCol.a, R = length(q) * (full > 0.5 ? 1.43 : 1.0), px = max(fwidth(R), 0.01);
-    if (full < 0.5 && R > 1.0) discard;
-    int pat = int(mod(vInst.x, 16.0) + 0.5); float n = pat == 1 ? 10.0 : pat == 3 ? 7.0 : pat == 5 || pat == 6 ? 6.0 : pat >= 7 ? 8.0 : 5.0;
-    float a = atan(q.y, q.x) + vInst.y, s = abs(fract(a / 6.28318 * n) - 0.5) / n * 6.28318 * R, w = pat == 4 ? 0.13 + 0.22 * R : pat == 1 ? 0.075 : 0.15;
-    if (pat == 2) s = abs(s - 0.13), w = 0.075;
-    float spoke = pat >= 7 ? 1.0 - 0.8 * (1.0 - smoothstep(0.08, 0.08 + px, length(vec2(R - 0.68, s)))) : 1.0 - smoothstep(w - px * 0.7, w + px * 0.7, s);
-    spoke = max(spoke, 1.0 - smoothstep(0.24, 0.24 + px, R)); spoke = max(spoke, smoothstep(0.9 - px, 0.9, R));
-    vec3 rim = pat == 4 || pat == 2 ? vec3(0.02) : pat == 7 ? vec3(0.1) : vec3(0.21, 0.215, 0.225);
-    vec3 c = mix(vec3(0.018), rim, mix(spoke, 0.6, smoothstep(0.25, 0.7, px)));
-    float tyre = smoothstep(1.0 - px * 0.5, 1.0 + px * 0.5, R);
-    diffuseColor.rgb = mix(c, vec3(0.012), tyre); vAo = 1.0; vGloss = 0.5 * (1.0 - tyre) * spoke; vF0 = 0.2;
-  }
-  if (cls == 1 || cls == 7) vGloss = 1.0;
-  if (cls == 2) { vGloss = 1.0; vF0 = 0.07; }
-  if (cls == 3) { vGloss = 0.75; vF0 = 0.45; diffuseColor.rgb *= 0.55; }
-  if (cls == 4) { vGloss = 1.0; vF0 = 0.05; }
-  if (cls == 5) vAo *= 0.62;
-  if (cls == 6) { float px = fwidth(vLoc.y) * 45.0; diffuseColor.rgb *= mix(mix(0.25, 1.6, smoothstep(0.35, 0.65, abs(fract(vLoc.y * 45.0) - 0.5) * 2.0)), 0.8, clamp(px * 1.4, 0.0, 1.0)); vGloss = 0.15; }
-  // road film: low on the doors, behind the wheels, on tyres; washed cars have little
-  float film = 0.0;
-  if (cls != 5 && cls != 4 && cls != 2) {
-    float amt = 0.15 + 0.85 * vSeed.x * vSeed.x, n = vn(vec2(vLoc.z * 5.0, vLoc.y * 9.0) + vSeed.yz * 40.0) * 0.6 + vn(vec2(vLoc.z * 23.0, vLoc.y * 17.0)) * 0.4;
-    film = amt * smoothstep(0.95, 0.12, vLoc.y + (n - 0.5) * 0.35) * (0.35 + 0.65 * n);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.18, 0.155), film * (cls == 1 ? 0.62 : 0.32)); vGloss *= 1.0 - film * 0.75;
-  }
-  vAo *= mix(0.55, 1.0, smoothstep(0.02, 0.6, vLoc.y));`;
-const FRAG_NORMAL = /* glsl */`
-#include <normal_fragment_maps>
-#ifdef VEH_DENTS
-  if (cls == 1 && vSeed.y > 0.6) { // a dent or two in a door or a wing
-    vec3 c = vec3(vSeed.z > 0.5 ? 0.9 : -0.9, 0.55 + 0.25 * vSeed.x, mix(-1.7, 1.7, fract(vSeed.z * 5.0))), d = vLoc - c; d.x *= 0.3;
-    float r = length(d) / (0.09 + 0.1 * vSeed.x); if (r < 1.0) normal = normalize(normal + (viewMatrix * vec4(0.0, d.y, 0.0, 0.0)).xyz * 5.0 * r * (1.0 - r) * (1.0 - r));
-  }
-#endif`;
-const FRAG_LIGHT = /* glsl */`
-  bool lampOn = (lights & 1) != 0; float amber = uBlink * (0.9 + 1.4 * uNight);
-  if (lamp == 1) totalEmissiveRadiance += vec3(1.0, 0.96, 0.88) * (lampOn ? 0.25 + 2.6 * uNight : 0.0);
-  else if (lamp == 3) totalEmissiveRadiance += vec3(1.0, 0.98, 0.94) * (lampOn ? 1.1 + 0.8 * uNight : 0.0);
-  else if (lamp == 2) totalEmissiveRadiance += vec3(1.0, 0.045, 0.03) * ((lampOn ? 0.03 + 0.85 * uNight : 0.0) + ((lights & 2) != 0 ? 0.9 + 1.4 * uNight : 0.0));
-  else if (lamp == 10) totalEmissiveRadiance += vec3(1.0, 0.045, 0.03) * ((lights & 2) != 0 ? 0.9 + 1.4 * uNight : 0.0);
-  else if (lamp == 5 || lamp == 8) totalEmissiveRadiance += ((lights & (lamp == 5 ? 8 : 4)) != 0 ? amber : 0.0) * (vCol.g > 0.05 ? vec3(1.0, 0.5, 0.06) : vec3(1.0, 0.06, 0.03));
-  else if (lamp == 9) totalEmissiveRadiance += (lights & 32) != 0 ? vec3(1.2) : vec3(0.0);
-  else if (lamp == 4) { if (cls == 2) totalEmissiveRadiance += lampOn ? vec3(0.95, 0.88, 0.7) * 0.3 * uNight : vec3(0.0); else totalEmissiveRadiance += lampOn ? diffuseColor.rgb * vec3(1.0, 0.94, 0.8) * 1.5 * uNight : vec3(0.0); }
-  else if (lamp == 6) totalEmissiveRadiance += lampOn ? vec3(1.0, 0.6, 0.16) * (0.02 + 0.32 * uNight) : vec3(0.0);
-  else if (lamp == 11) totalEmissiveRadiance += lampOn ? vec3(1.0, 0.9, 0.7) * (0.25 + 0.9 * uNight) : vec3(0.0);
-  else if (lamp == 7) totalEmissiveRadiance += lampOn ? vec3(1.0, 0.45, 0.06) * 0.9 * uNight : vec3(0.0);
-  if (cls == 5 && (lights & 16) != 0) totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.86, 0.62) * (0.3 + 1.6 * uNight);
-#include <emissivemap_fragment>`;
-const FRAG_OUT = /* glsl */`
-  outgoingLight = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * vAo + totalEmissiveRadiance;
-  #ifdef VEH_GLASS
-    float vAlpha = lamp == 12 ? 0.66 : 0.52;
-    outgoingLight = vec3(0.0);
-  #endif
-  // the street lamps about it: one light standing where they pull, as strong as they are together
-  vec3 toLamp = normalize(vStreet.xyz - vWorld), Nw = inverseTransformDirection(normal, viewMatrix);
-  vec3 lampLight = vec3(1.0, 0.94, 0.84) * vStreet.w * uNight;
-  #ifndef VEH_GLASS
-    outgoingLight += diffuseColor.rgb * lampLight * (0.13 + 0.8 * max(dot(Nw, toLamp), 0.0)) * vAo * (cls == 5 ? 0.35 : 1.0);
-  #endif
-  if (vGloss > 0.01) {
-    vec3 N = inverseTransformDirection(normal, viewMatrix), V = normalize(cameraPosition - vWorld), R = reflect(-V, N);
-    float nv = clamp(dot(N, V), 0.0, 1.0), F = (vF0 + (1.0 - vF0) * pow(1.0 - nv, 5.0)) * vGloss;
-    float lit = clamp(dot(reflectedLight.directDiffuse, vec3(1.0)) / (dot(diffuseColor.rgb, vec3(1.0)) * 0.25 + 1e-4), 0.0, 1.0);
-    float under = smoothstep(-0.3, 0.35, N.y + 0.35) * (0.45 + 0.55 * vAo);
-    vec3 env = vehSky(R, cls == 3 || cls == 8 ? 0.5 : 0.0) * under;
-    #ifdef VEH_GLASS
-      lit = 1.0; vAlpha = mix(vAlpha, 1.0, F); outgoingLight = env * F;
-    #else
-      outgoingLight = outgoingLight * (1.0 - F * 0.9) + env * F * (cls == 3 ? vec3(0.95, 0.97, 1.0) : vec3(1.0));
-      if (cls == 1 && vInst.x > 15.5) outgoingLight += vehSky(normalize(R + N * 0.6), 1.0) * vCol.rgb * 0.3 * vGloss * under * (0.35 + 0.65 * nv); // flakes in the paint
-      if (cls == 2) outgoingLight += vec3(0.012) * dot(skyHorizon, vec3(0.33));
-      if (cls == 1) { // the lacquer: toward the edge of a panel the light of sky and lamps lies on it like a skin
-        float skin = 1.0 - nv; skin *= skin; skin *= skin * vGloss * under;
-        outgoingLight += skin * (0.1 * mix(skyHorizon, skyZenith, clamp(N.y, 0.0, 1.0)) + 0.045 * lampLight * (0.25 + max(dot(N, toLamp), 0.0)));
-      }
-    #endif
-    outgoingLight += lampLight * vGloss * (F * 14.0 * pow(max(dot(R, toLamp), 0.0), 500.0) + (cls == 1 ? 0.12 : 0.03) * pow(max(dot(R, toLamp), 0.0), 40.0));
-    float sun = max(dot(R, skySunDir), 0.0);
-    outgoingLight += skySun * skySunVis * lit * vGloss * (F * 22.0 * pow(sun, 1400.0) + (cls == 1 ? 0.09 : 0.02) * pow(sun, 60.0));
-  }
-  #ifdef VEH_GLASS
-    diffuseColor.a = vAlpha;
-  #endif
-#include <opaque_fragment>`;
-
-/** kind: 'batch' | 'glass' | 'far'. `data`: the per-vehicle texture, or the far shapes. */
-function vehicleMaterial(kind, uniforms, data) {
-  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  m.defines = { VEH: 1, NO_LAMP_MAP: 1 };
-  if (kind === 'far') m.defines.VEH_FAR = 1; else if (kind === 'glass') m.defines.VEH_GLASS = 1; else m.defines.VEH_DENTS = 1;
-  if (kind === 'glass') { m.transparent = true; m.premultipliedAlpha = true; m.depthWrite = false; }
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNight: uniforms.uNight, uBlink: uniforms.uBlink, [kind === 'far' ? 'uShapes' : 'uVData']: { value: data } });
-    for (const k of ['skyZenith', 'skyHorizon', 'skyGlow', 'skySun', 'skySunDir', 'skySunVis', 'skyTwilight']) sh.uniforms[k] = glassUniforms[k];
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', VERT_PARS).replace('#include <uv_vertex>', VERT_DATA)
-      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vehNor;').replace('#include <begin_vertex>', 'vec3 transformed = vehPos;')
-      .replace('#include <color_vertex>', VERT_COLOR).replace('#include <fog_vertex>', `#include <fog_vertex>\n${VERT_WORLD}`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', FRAG_PARS).replace('#include <color_fragment>', FRAG_START)
-      .replace('#include <normal_fragment_maps>', FRAG_NORMAL).replace('#include <emissivemap_fragment>', FRAG_LIGHT).replace('#include <opaque_fragment>', FRAG_OUT)
-      .replace('#include <premultiplied_alpha_fragment>', '');
-  };
-  m.customProgramCacheKey = () => `vehicle-${kind}`;
-  return m;
-}
-
 // ---- the meshes ---------------------------------------------------------------------------------
 /**
  * All the bodies' vertices, as plain data (src/baked.js 'vehicles'): cutting and rounding them takes seconds.
@@ -404,9 +222,9 @@ function vehicleMaterial(kind, uniforms, data) {
 export function vehicleShapes({ farMost = 196 } = {}) {
   const built = BODIES.map((b) => [0, 1, 2].map((L) => b.build(L)));
   // where the lamps are, for their haloes: mean height of the lit faces of the middle model
-  const lampAt = (faces, m, z0) => { let x = 0, y = 0, z = 0, n = 0; for (const f of faces) if (f.m === m) for (const v of f.v) { x += Math.abs(v[0]); y += v[1]; z += v[2]; n++; } return n ? [x / n, y / n, z / n] : [0.6, 0.8, z0]; };
+  const lampAt = (faces, lamp, z0) => { let x = 0, y = 0, z = 0, n = 0; for (const f of faces) if (f.m.lamp === lamp) for (const v of f.v) { x += Math.abs(v[0]); y += v[1]; z += v[2]; n++; } return n ? [x / n, y / n, z / n] : [0.6, 0.8, z0]; };
   const bodies = BODIES.map((b, k) => { const f = built[k][1].faces; return {
-    lamps: [lampAt(f, M.lampHead, -b.len / 2), lampAt(f, M.tail, b.len / 2)], // [head, tail]: [x, y, z]
+    lamps: [lampAt(f, LAMP.head, -b.len / 2), lampAt(f, LAMP.tail, b.len / 2)], // [head, tail]: [x, y, z]
     wheels: built[k][0].wheels.map(({ x, r, u, w }) => ({ x, r, u, w })), rims: [...(b.rims ?? built[k][0].S.rim)],
   }; });
 
@@ -556,7 +374,7 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
             const w = B.wheels[i], st = i === 0 && b !== BODY.articR ? v.steer : 0, k = w.r / 0.335, q = w.w / 0.225, C = Math.cos(st), S = Math.sin(st), a = -v.roll * sd, ca = Math.cos(a), sa = Math.sin(a), e = sd * q;
             // spin about the axle, turn the left wheel round (its outside is -x), steer, place
             l4.set(C * e, S * sd * k * sa, S * sd * k * ca, sd * w.x, 0, k * ca, -k * sa, w.r, -S * e, C * sd * k * sa, C * sd * k * ca, -w.u, 0, 0, 0, 1);
-            m4.multiplyMatrices(w4, l4); const j = batch.put(2 * NB + v.rim, m4); if (j >= 0) write(batch.data, j, close);
+            m4.multiplyMatrices(w4, l4); const j = batch.put(2 * NB + v.rim, m4); if (j >= 0) { write(batch.data, j, close); batch.data[j + 9] = v.rim + (sd < 0 ? 96 : 64); batch.data[j + 10] = v.roll * sd; }
           }
         }
       }

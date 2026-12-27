@@ -7,7 +7,7 @@
 //
 // It follows sidewalks, alleys, fences and the water, and nothing is drawn there. It holds for the player only, on foot, on the
 // bike and in the air (src/collision.js `forPlayer`); cars, trams and people cross it as if it were not there. What lies outside
-// is scenery: src/far-land.js draws the city beyond the map, `beyond()` says what may be left out before that.
+// is scenery: src/beyond.js draws the town round the map, `beyond()` says what may be left out before that.
 //
 // To move the border change BORDER, then: node tools/test_edge.mjs, npm run robot -- --near x,z,60 at the place.
 // World metres, x east, z SOUTH.

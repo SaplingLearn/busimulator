@@ -106,7 +106,8 @@ vec3 lookLampLight(vec3 p, vec3 n) {
 // answers "lit or not at this depth", so four places round the pixel are asked twice: is something 3 m nearer to the
 // sun in the way, or something 20 m nearer? That gives the width of the edge. Every place is asked at the depth that
 // the surface itself has there (its slope, from the triangle), so that a wide edge neither shades its own ground nor
-// lets light in at the foot of a wall.
+// lets light in at the foot of a wall. Where the sun only strokes a wall (less than 7 degrees) its depth changes too fast
+// to be known: the little light it has fades out there, or it would be striped.
 // The cheap form (medium): three places are asked once, about what is 8 m nearer to the sun, and the edge has 8 samples
 // where something is, 4 in the open.
 // It is part of three.js's own shadow lookup; a material without the uniform (value 0) keeps the plain one.
@@ -119,7 +120,8 @@ vec3 lookLampLight(vec3 p, vec3 n) {
         vec3 sx = dFdx(shadowCoord.xyz), sy = dFdy(shadowCoord.xyz); float det = sx.x * sy.y - sx.y * sy.x;
         vec2 slope = vec2(sy.y * sx.z - sx.y * sy.z, sx.x * sy.z - sy.x * sx.z) / (abs(det) < 1e-14 ? 1e-14 : det);`).replace(at, /* glsl */ `
         if (lookSunSoft.y > 0.0) {
-          slope *= min(1.0, 8.0 * lookSunSoft.x / (lookSunSoft.y * max(length(slope), 1e-9)));
+          float steep = min(1.0, 8.0 * lookSunSoft.x / (lookSunSoft.y * max(length(slope), 1e-9))); slope *= steep;
+          float slack = length(slope) / shadowMapSize.x; // a texel holds one depth: that much is lost across it
           float turn = interleavedGradientNoise(gl_FragCoord.xy) * PI2, near3 = 0.0, near20 = 0.0; bool fine = lookSunSoft.z > 1.5;
           for (int i = 0; i < 4; i++) {
             vec2 o = vogelDiskSample(i, 4, turn) * lookSunSoft.y * (fine ? 0.9 : 0.6); vec3 q = vec3(shadowCoord.xy + o, shadowCoord.z + dot(o, slope));
@@ -130,9 +132,9 @@ vec3 lookLampLight(vec3 p, vec3 n) {
           int n = fine ? (near3 > 0.0 ? 14 : 5) : near3 > 0.0 ? 8 : 4; // a sharp edge needs few
           for (int i = 0; i < 14; i++) {
             if (i >= n) break;
-            vec2 o = vogelDiskSample(i, n, turn) * wide; sum += texture(shadowMap, vec3(shadowCoord.xy + o, shadowCoord.z + (n > 5 ? dot(o, slope) - 0.04 * lookSunSoft.x : 0.0)));
+            vec2 o = vogelDiskSample(i, n, turn) * wide; sum += texture(shadowMap, vec3(shadowCoord.xy + o, shadowCoord.z + dot(o, slope) - slack - (n > 5 ? 0.04 * lookSunSoft.x : 0.0)));
           }
-          return mix(1.0, sum / float(n), shadowIntensity);
+          return mix(1.0, sum / float(n) * smoothstep(0.3, 1.0, steep), shadowIntensity);
         }
         ${at}`);
     C.shadowmap_pars_fragment = t;
