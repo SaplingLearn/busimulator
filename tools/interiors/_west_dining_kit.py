@@ -82,7 +82,7 @@ def parts(K):
         m.cyl("paint_tint", 0, 0, 1.02, 1.05, 0.38, n=12 if P else 7)
         pedestal(m, P, 0, 1.02)
         if P:
-            P.tint("paint_tint"), P.solid(-0.3, -0.3, 0.3, 0.3, 1.05)
+            P.tint("paint_tint"), P.solid(-0.22, -0.22, 0.22, 0.22, 1.05)
 
     @part("wd_stool", tags="stools")
     def _(m, P):
@@ -157,7 +157,7 @@ def parts(K):
         for s in (-1, 1):
             m.box("wd_shade", -0.13, 1.95, min(s * 0.455, s * 0.55), 0.13, 2.25, max(s * 0.455, s * 0.55))
         if P:
-            P.solid(-0.47, -0.47, 0.47, 0.47, 3.1), P.light(0, 2.1, 0.75, 0.3), P.light(0, 2.1, -0.75, 0.3)
+            P.solid(-0.47, -0.47, 0.47, 0.47, 3.1)
 
     @part("wd_round_column", tags="walls")
     def _(m, P):
@@ -319,3 +319,59 @@ def parts(K):
         m.box("stainless", 0.25, 0, -0.18, 0.62, 0.12, 0.16)
         with m.at(0.44, 0.27, 0.0, rx=90):
             m.cyl("wd_tube", 0, 0, -0.01, 0.01, 0.15, n=10)
+
+    @part("wd_cold_pans")                                  # six cold pans let into a steel frame
+    def _(m, P):
+        m.box("stainless", -0.45, 0, -0.27, 0.45, 0.02, 0.27)
+        for i in range(3):
+            for j in range(2):
+                x, z = -0.29 + 0.29 * i, -0.125 + 0.25 * j
+                c = ("wd_leaf", "wd_apple", "wd_banana", "wd_milk", "wd_orange", "wd_bread")[i + 3 * j]
+                m.box("wd_dim", x - 0.13, 0.02, z - 0.11, x + 0.13, 0.024, z + 0.11, "-y")
+                if P:
+                    m.poly(c, [(x - 0.12, 0.026, z + 0.10), (x + 0.12, 0.026, z + 0.10), (x + 0.03, 0.065, z)]), m.poly(c, [(x + 0.12, 0.026, z + 0.10), (x + 0.12, 0.026, z - 0.10), (x + 0.03, 0.065, z)])
+                    m.poly(c, [(x + 0.12, 0.026, z - 0.10), (x - 0.12, 0.026, z - 0.10), (x + 0.03, 0.065, z)]), m.poly(c, [(x - 0.12, 0.026, z - 0.10), (x - 0.12, 0.026, z + 0.10), (x + 0.03, 0.065, z)])
+                else:
+                    m.box(c, x - 0.12, 0.024, z - 0.10, x + 0.12, 0.045, z + 0.10, "-y")
+
+    @part("wd_buns")                                       # burgers in a row under the glass
+    def _(m, P):
+        m.box("stainless", -0.42, 0, -0.24, 0.42, 0.02, 0.24)
+        for i in range(5):
+            for j in range(3):
+                x, z = -0.32 + 0.16 * i, -0.15 + 0.15 * j
+                if P:
+                    m.lathe("wd_bread", x, z, [(0.05, 0.02), (0.058, 0.045), (0.045, 0.08), (0.0, 0.092)], 6)
+                    m.cyl("wd_cake", x, z, 0.045, 0.055, 0.062, n=6)
+                else:
+                    m.box("wd_bread", x - 0.05, 0.02, z - 0.05, x + 0.05, 0.085, z + 0.05, "-y")
+
+    @part("wd_griddle", mount="wall")                      # the flat grill, patties on it
+    def _(m, P):
+        m.box("stainless", -0.60, 0.10, 0, 0.60, 0.88, 0.80, "-z")
+        m.box("wd_black", -0.58, 0, 0.05, 0.58, 0.10, 0.74, "+y")
+        m.box("wd_dim", -0.56, 0.88, 0.08, 0.56, 0.90, 0.70, "-y")
+        m.box("stainless", -0.60, 0.88, 0, 0.60, 1.12, 0.05, "-z")
+        for i in range(6 if P else 3):
+            for j in range(3):
+                x, z = (-0.42 + 0.17 * i if P else -0.35 + 0.35 * i), 0.20 + 0.18 * j
+                m.cyl("wd_cake", x, z, 0.90, 0.918, 0.055, n=7) if P else m.box("wd_cake", x - 0.05, 0.90, z - 0.05, x + 0.05, 0.915, z + 0.05, "-y")
+        if P:
+            for i in range(4):
+                m.cyl("wd_black", -0.42 + 0.28 * i, 0.81, 0.70, 0.76, 0.025, n=6)
+            P.solid(-0.60, 0, 0.60, 0.80, 1.12)
+
+    @part("wd_shelf")                                      # pantry: packets, tins and bread on wire shelves
+    def _(m, P):
+        for x in (-0.42, 0.42):
+            for z in (-0.18, 0.18):
+                m.rod("stainless", (x, 0, z), (x, 1.8, z), 0.012, 4 if P else 3)
+        for k, y in enumerate((0.2, 0.65, 1.1, 1.55)):
+            m.box("stainless", -0.42, y, -0.19, 0.42, y + 0.02, 0.19)
+            for i in range(5 if P else 2):
+                w = 0.13 if P else 0.36
+                x = -0.38 + (0.155 if P else 0.40) * i
+                c = ("wd_bread", "wd_mustard", "wd_leaf", "wd_berry", "wd_milk", "wd_orange")[(k * 2 + i) % 6]
+                m.box(c, x, y + 0.02, -0.14, x + w, y + 0.20 + 0.06 * ((i * 3 + k) % 3), 0.15, "-y")
+        if P:
+            P.solid(-0.43, -0.2, 0.43, 0.2, 1.8)
