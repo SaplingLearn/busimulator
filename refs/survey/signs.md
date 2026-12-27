@@ -94,7 +94,7 @@ upload, for looking only. [BU24], [BU26], [KEN] the university's public shop gui
 | KIMB | way/1119478977 | 1026 | -1187.9 | -182.5 | 0.15,-0.99 | band | 4.6 x 0.6, 3.8 | #F4F0E4 / #26352B / #E06A2C | KIMBAP (0.36) | - | lit | B | OSM 2026-12 (new) |
 | BOBA26 | way/1119478977 | 1026 | -1182.8 | -181.7 | 0.15,-0.99 | band + round blade 0.8 | 4.6 x 0.6, 3.8 | #2C5A46 / #FFFFFF / - | BUBBLE TEA (0.36) | round green-white blade at the W party wall, a square white one under it | lit | B | OSM 2026-12; CITY 2025-12 (blades) |
 | CHIX22 | way/1119478978 | 1022 | -1177.0 | -180.8 | 0.16,-0.99 | band + round red blade 0.8 | 3.8 x 0.8, 3.7 | #D9531E / #FFFFFF / #8E1F1B | SOUTHERN CHICKEN (0.26) | - | lit | B | OSM 2026-12; CITY 2023-10 (red round blade) |
-| CHIX24 | way/1119478978 | 1024 | -1172.2 | -180.1 | 0.16,-0.99 | band | 4 x 0.7, 3.7 | #1D1B1B / #F2562E / - | HOT CHICKEN (0.4) | - | red-orange letters | B | OSM 2026-12 (new) |
+| CHIX24 | way/1119478978 | 1024 | -1172.2 | -180.1 | 0.16,-0.99 | band | 4 x 0.7, 3.7 | #1D1B1B / #F2562E / - | FIERY CHICKEN (0.4) | - | red-orange letters | B | OSM 2026-12 (new) |
 | PHO | way/1119478978 | 1022 | -1167.2 | -179.3 | 0.16,-0.99 | band | 5 x 0.7, 3.7 | #C2342B / #F6D24A / - | PHO (0.42) | second line NOODLES & SANDWICHES small | lit | B | OSM 2026-12; BU26 |
 | SUB20 | way/1119478979 | 1020 | -1161.8 | -172.5 | 0.15,-0.99 | band | 4.4 x 0.7, 3.8 | #1B1B1C / #FFFFFF / #C8202A | FAST SUBS (0.42) | was a red awning coffee shop in 2023 | lit | B | OSM 2026-12 |
 | DON18 | way/1119478979 | 1018 | -1157.3 | -171.8 | 0.15,-0.99 | band | 4.6 x 0.7, 3.8 | #F5F2EC / #F07A22 / #D83A84 | DONUTS (0.42) | second word COFFEE in pink | lit | B | OSM 2026-12 |
@@ -112,10 +112,10 @@ upload, for looking only. [BU24], [BU26], [KEN] the university's public shop gui
 | PIZ88 | way/1189678820 | 888 | -637.4 | -91.1 | 0.15,-0.99 | flat band under the arch + round glass sign 0.7 | 6.5 x 0.7, 4.2 | #263247 / #FFFFFF / #E8C98C | SLICE PIZZA (0.42) | SLICE cream slab, PIZZA white; round window sign cream ring text PIZZA | lit | A | CITY 2023-10; OSM 2026-10 |
 | CLIMB | way/1189678818 | 880 | -603.6 | -84.6 | 0.16,-0.99 | small plate by the W door | 1.4 x 0.6, 2.6 | #232428 / #F08A24 / - | CLIMBING (0.19) | hall is at the back (z -6) | off | C | OSM 2025-06 |
 | BANK80 | way/1189678818 | 880 | -599.5 | -83.9 | 0.16,-0.99 | dark band in the bay head | 5 x 0.7, 4.2 | #26282C / #FFFFFF / #2D6FC2 | BANK (0.42) | small plain blue square right of the word; 880 on the glass | lit white | A | CITY 2026-05; OSM 2026-10 |
-| BURR | way/1189678818 | 878 | -590.3 | -82.4 | 0.16,-0.99 | plate with rounded ends on the glass head | 2.3 x 0.6, 4.2 | #6E2A20 / #FFFFFF / #A6432B rim | BURRITOS (0.32) | small line under it: MEXICAN GRILL | lit | A | CITY 2026-05, 2026-06; OSM 2026-10 |
+| BURR | way/1189678818 | 878 | -590.3 | -82.4 | 0.16,-0.99 | plate with rounded ends on the glass head | 2.3 x 0.6, 4.2 | #6E2A20 / #FFFFFF / #A6432B rim | BURRITOS (0.32) | small line under it: RICE & BEANS | lit | A | CITY 2026-05, 2026-06; OSM 2026-10 |
 | TACO72 | way/212272917 | 872 | -567.1 | -78.7 | 0.15,-0.99 | band | 6 x 0.8, 4 | #1C1A20 / #FFFFFF / #6A2C91 | TACO NIGHTS (0.48) | purple outline tube in the glass | purple glow | B | OSM 2026-10 |
 | LOCK | way/212272917 | 874 | -557.7 | -77.3 | 0.15,-0.99 | small plate over the door | 2 x 0.45, 3.2 | #2B3A44 / #FFFFFF / #1F9BC4 | PARCEL PICKUP (0.17) | - | off | B | OSM 2026-10 |
-| DEPT | way/212272917 | 860 | -542.3 | -74.9 | 0.15,-0.99 | letters over the entrance + square red blade 0.9 | 5 x 0.8, 6.6 | taupe wall / #C8102E / #FFFFFF | EVERYDAY GOODS (0.39) | blade plain red, no rings | red letters, blade lit | B | OSM 2026-10; arrowstreet.com 2016 |
+| DEPT | way/212272917 | 860 | -542.3 | -74.9 | 0.15,-0.99 | letters over the entrance + square red blade 0.9 | 5 x 0.8, 6.6 | taupe wall / #C8102E / #FFFFFF | EVERYDAY GOODS (0.39) | blade red with a plain white shopping bag, no rings | red letters, blade lit | B | OSM 2026-10; arrowstreet.com 2016 |
 | TEA71 | way/1189678830 | 171 | -508.1 | -19.7 | 0.99,0.15 | awning | 5 x 0.6, 3.2 | #E8A9BE / #FFFFFF / - | BUBBLE TEA & ICES (0.32) | Amory Street side | lit | B | OSM 2025-12 |
 | HAIR69 | way/1189678830 | 169 | -509.8 | -8.4 | 0.99,0.15 | band | 4 x 0.5, 3.2 | #F1EFEA / #2A2A2E / - | HAIR (0.3) | barber pole NOT RESOLVED | off | B | OSM 2026-10 |
 | VAC73 | way/1189678830 | 173 | -506.6 | -29.3 | 0.99,0.15 | blank | 4.5 x 0.6, 3.2 | #4A4B4E / - / - | blank  | closed restaurant | off | B | OSM 2026-10 |
@@ -137,13 +137,13 @@ upload, for looking only. [BU24], [BU26], [KEN] the university's public shop gui
 | W-STORE | relation/20512578 | 702 | 236.2 | 48.3 | 0.16,-0.99 | plate on the fascia | 5.2 x 0.47, 3.65 | #1F4E96 / #FFFFFF / #D8352C | CORNER STORE (0.28) | colours a guess | lit | C | W6 |
 | W-ATM | relation/20512578 | - | 313.8 | 60.8 | 0.15,-0.99 | plate + hanging blade | 4 x 0.47, 3.65 | #F3F3F1 / #1F3C7A / #C8242E | ATM (0.28) | red-white-blue blade plain | lit | B | W6 |
 | W-SUSHI | relation/20512578 | - | 344.1 | 65.6 | 0.16,-0.99 | plate on the fascia | 5.2 x 0.47, 3.65 | #1C1B1C / #FFFFFF / #C8302B | SUSHI BOWLS (0.28) | - | lit | B | OSM 2025-06; W6 |
-| W-COF | relation/20512578 | 700 | 361.3 | 68.5 | 0.19,-0.98 | plate + round blade 0.8, plain disc | 5.2 x 0.47, 3.65 | #1D5A41 / #FFFFFF / - | COFFEE (0.28) | plain green disc: no figure, no ring of words, no stars | lit | B | OSM 2024-06; BU26 |
+| W-COF | relation/20512578 | 700 | 361.3 | 68.5 | 0.19,-0.98 | plate + round blade 0.8, plain disc | 5.2 x 0.47, 3.65 | #1D5A41 / #FFFFFF / - | COFFEE (0.28) | green disc with a plain paper cup: no figure, no ring of words, no stars | lit | B | OSM 2024-06; BU26 |
 | BANK60 | way/29802508 | 560 | 750.6 | 132.6 | 0.18,-0.98 | letters on the dark blue fascia | 5 x 0.6, 4 | #1F2A44 / #FFFFFF / #1F8A4F | BANK (0.36) | green poster panels in the glass, no flower mark | lit | B | OSM 2026-10; CITY 2023-10 (green poster) |
 | HOTP | way/29952155 | 580 | 656.4 | 120.8 | 0.17,-0.99 | band | 7 x 0.7, 4 | #7C1E22 / #F3D58A / - | HOT POT (0.42) | - | warm lit | B | BU24 |
 | SANT | way/485214631 | 552 | 854.9 | 176.4 | -0.57,-0.82 | band | 5 x 0.7, 4 | #C81E1E / #FFFFFF / - | BANK (0.42) | - | lit | B | OSM 2026-07 |
 | BANK40 | way/485214630 | 540 | 863.1 | 166.1 | -0.63,-0.78 | white band in a pale stone bay | 5 x 0.8, 4 | #F2F1EE / #1F2F66 / #C8242E short stripes | BANK & ATM (0.48) | - | lit | A | CITY 2023-10; OSM 2026-07 |
 | VAC40 | way/485214630 | 540 | 873.3 | 160.9 | -0.40,-0.91 | black band | 5 x 0.7, 4 | #1E1F22 / #C9CCD0 / - | SWEATSHIRTS (0.42) | "hoodies" shop lettering still there 2026-11, map says closed: small grey words or blank | off | A | CITY 2026-11; OSM 2026-07 |
-| BURG | way/485214630 | 540 | 886.1 | 156.9 | 0.04,-1.00 | red blade 0.7 x 0.8 + white band | 6 x 0.6, 3.9 | #C9211E / #F8C51C / #FFFFFF | BURGERS (0.36) | blade plain red with a yellow round bun; no arches | blade + band lit | A | CITY 2025-10; OSM 2026-07 |
+| BURG | way/485214630 | 540 | 886.1 | 156.9 | 0.04,-1.00 | red blade 0.7 x 0.8 + white band | 6 x 0.6, 3.9 | #C9211E / #F8C51C / #FFFFFF | BURGERS (0.36) | blade plain red with a burger of four flat layers; no arches | blade + band lit | A | CITY 2025-10; OSM 2026-07 |
 | TICK | way/29806578 | 534 | 902.1 | 156.7 | -0.05,-1.00 | slanted black blade, rough ends, tilted 15 deg, both sides of the portal | 1.6 x 0.9, 3.7 | #141414 / #E2262B / #FFFFFF | TICKETS (0.25) | black posters 0.8 x 1.3 with red letters in the piers | red letters lit | A | CITY 2025-10; OSM 2026-07 |
 | DOME34 | way/29806578 | 534 | 898.1 | 156.9 | -0.05,-1.00 | round dome canopy over the flats' door | 1.8 x 1, 3.4 | #2A2A2E / #F2F0EA / - | 534 (0.22) | letters 0.22 | lamp | A | CITY 2025-10 |
 | CORN | way/29745294 | 532 | 910.0 | 156.3 | -0.03,-1.00 | band with 3 stripes | 6 x 0.7, 3.9 | #F5F3EC / #C8262B / #F07A22 + #1C7F4B | CORNER STORE (0.42) | stripes orange, green, red run the width; no numeral | lit all | B | OSM 2026-07; CITY 2025-10 (small boards) |
@@ -166,13 +166,13 @@ upload, for looking only. [BU24], [BU26], [KEN] the university's public shop gui
 
 | key | building | no. | x | z | faces | form | W x H, y | board / ink / accent | TEXT (letter h) | extras | night | sure | source |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| OK-W | way/1188211556 | 1 | 862.4 | 98.2 | -0.38,0.93 | small letters on the glass head | 2.6 x 0.35, 3.6 | glass / #F2F2F0 / - | WINE SHOP (0.21) | front NOT RESOLVED; no roof letters | lit | C | nerej.com 2025-11 |
-| OK-E | way/1188211556 | 1 | 903.0 | 97.9 | -0.02,1.00 | small letters on the glass head | 2.6 x 0.35, 3.6 | glass / #F2F2F0 / - | PILATES (0.21) | front NOT RESOLVED, "expected summer 2026" | lit | C | nerej.com 2026-04 |
+| OK-W | way/1188211556 | 1 | 862.4 | 98.2 | -0.38,0.93 | small letters on the glass head | 2.6 x 0.35, 3.6 | glass / #F2F2F0 / - | WINE SHOP (0.21) | front NOT RESOLVED, so not drawn; no roof letters | lit | C | nerej.com 2025-11 |
+| OK-E | way/1188211556 | 1 | 903.0 | 97.9 | -0.02,1.00 | small letters on the glass head | 2.6 x 0.35, 3.6 | glass / #F2F2F0 / - | PILATES (0.21) | front NOT RESOLVED, "expected summer 2026", so not drawn | lit | C | nerej.com 2026-04 |
 | N660 | way/29559484 | 660 | 928.1 | 93.8 | 0.30,0.95 | number on the dark fascia | 1.2 x 0.35, 3.9 | #232428 / #E8E8E6 / - | 660 (0.21) | shop windows had blue/orange letting posters 2023: leave blank | halo | A | CITY 2023-10 |
 | ALE | way/485216314 | 644 | 985.3 | 73.6 | 0.33,0.94 | band on black timber front | 9 x 0.6, 4 | #17171A / #C9A35A / - | ALE HOUSE (0.36) | slab gold letters 0.35 | goosenecks | A | CITY 2023-10; OSM 2026-08 |
 | SUS36 | way/29716750 | 636 | 1008.4 | 63.8 | 0.33,0.94 | dark front, orange square blade 0.9 | 5 x 0.6, 3.8 | #1B1B1D / #FFFFFF / #E8622A | IZAKAYA (0.36) | the orange square plain | lit | B | CITY 2023-10; KEN |
 | CUR36 | way/29716750 | 636 | 1012.2 | 62.5 | 0.33,0.94 | white wall panel | 2.2 x 1.6, 3.2 | #F2EFE8 / #1B1B1D / - | CURRY HOUSE (0.22) | Korean until 2024 or later, Indian in KEN 2026 | lit | B | KEN; OSM 2024-07 |
-| CHK36 | way/29716750 | 636 | 1019.1 | 60.1 | 0.33,0.94 | round white board 1.1 + black awning | 4.5 x 0.6, 3.2 | #1C1C1E / #FFFFFF / #C8282B | KOREAN CHICKEN (0.35) | round board: plain drumstick or blank, no rooster | lit | A | CITY 2023-10; OSM 2026-08 |
+| CHK36 | way/29716750 | 636 | 1019.1 | 60.1 | 0.33,0.94 | round white board 1.1 + black awning | 4.5 x 0.6, 3.2 | #1C1C1E / #FFFFFF / #C8282B | KOREAN CHICKEN (0.35) | round board: a plain drumstick, no rooster | lit | A | CITY 2023-10; OSM 2026-08 |
 
 ### Brookline Avenue
 

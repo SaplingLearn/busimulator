@@ -250,6 +250,34 @@ def _lum(hexa):
     return .3 * r + .6 * g + .1 * b
 
 
+def _ink(text):
+    """How far joined letters reach under and over the line, in heights of a capital."""
+    ys = [y for c in text if c in SCRIPT for st in SCRIPT[c][1] for _, y in st]
+    return (min(ys) - .04, max(ys) + .04) if ys else (0.0, 1.0)
+
+
+def pictogram(m, w, kind, u, y, k, paints, o):
+    """A small picture of what is sold, 2k high, flat: cup, bag, bun, leg (a drumstick). paints: its colours."""
+    c, c2 = paints[0], paints[-1]
+    if kind == "cup":                                                           # cup, lid, a dot on the cup
+        w.shape(m, c, [(u - k * .42, y - k * .9), (u + k * .42, y - k * .9), (u + k * .62, y + k * .5), (u - k * .62, y + k * .5)], o)
+        w.shape(m, c, [(u - k * .74, y + k * .58), (u + k * .74, y + k * .58), (u + k * .56, y + k * .9), (u - k * .56, y + k * .9)], o)
+        w.shape(m, c2, _disc(w, u, y - k * .16, (k * .24, k * .24), 8), o + .008)
+    elif kind == "bag":
+        w.shape(m, c, [(u - k * .72, y - k * .9), (u + k * .72, y - k * .9), (u + k * .6, y + k * .35), (u - k * .6, y + k * .35)], o)
+        K.trim(m, w, [(u - k * .3, y + k * .3), (u - k * .3, y + k * .7), (u - k * .12, y + k * .9), (u + k * .12, y + k * .9), (u + k * .3, y + k * .7), (u + k * .3, y + k * .3)], [(-k * .07, o), (k * .07, o)], c, ends=False)
+    elif kind == "bun":                                                         # bread, salad, meat, bread
+        w.shape(m, c, [(u - k, y + k * .22), (u + k, y + k * .22), (u + k * .8, y + k * .66), (u + k * .3, y + k * .9), (u - k * .3, y + k * .9), (u - k * .8, y + k * .66)], o)
+        w.rect(m, paints[1], u - k * 1.08, u + k * 1.08, y + k * .02, y + k * .18, o)
+        w.rect(m, c2, u - k * .98, u + k * .98, y - k * .3, y - k * .02, o)
+        w.shape(m, c, [(u - k * .85, y - k * .74), (u + k * .85, y - k * .74), (u + k, y - k * .36), (u - k, y - k * .36)], o)
+    elif kind == "leg":
+        K.trim(m, w, [(u - k * .1, y - k * .1), (u + k * .62, y - k * .62)], [(-k * .12, o), (k * .12, o)], c, ends=False)
+        for a, b in ((.62, -.78), (.78, -.6)):
+            w.shape(m, c, _disc(w, u + k * a, y + k * b, (k * .17, k * .17), 7), o)
+        w.shape(m, c2, _disc(w, u - k * .24, y + k * .24, (k * .6, k * .56), 12), o + .008)
+
+
 def words(s, w, u, y, room, high, o, thick=True, m=None):
     """The words of a sign inside room x high, one line or several ("/" between them), the small ones under."""
     r = s.row
@@ -261,9 +289,10 @@ def words(s, w, u, y, room, high, o, thick=True, m=None):
     sub = r.get("sub")
     if sub:
         tall *= .74
-    tall = min(fitted(t.replace("+", " "), tall, room, face) for t in lines)
+    lo, hi = _ink("".join(lines)) if face == "script" else (0.0, 1.0)
+    tall = min([fitted(t.replace("+", " "), tall, room, face) for t in lines] + [high * .84 / (hi - lo) if face == "script" else tall])
     step = tall * 1.32
-    top = y + step * (len(lines) - 1) / 2 + (tall * .32 if sub else 0) - (tall * .08 if face == "script" else 0)
+    top = y + step * (len(lines) - 1) / 2 + (tall * .32 if sub else 0) - tall * ((lo + hi) / 2 - .5)
     for k, t in enumerate(lines):
         colour = r["ink2"] if k == 1 and r.get("ink2") else r["ink"]
         side = (s.close, paint(shade(colour, .55))) if thick and tall > .22 else None
@@ -425,7 +454,10 @@ def cloth(s):
     face = r.get("face", "sans")
     if r.get("on") == "valance":
         h = fitted(r["text"], val * .66, 2 * half * .9, face)
-        letters(s.det, w0, s.u, yf - val * .5, r["text"], h, paint(ink, "awning"), proj + .02, face)
+        if n > 1:                                                               # on stripes the words need a plain strip
+            half_w = width(r["text"], face) * h / 2 + .12
+            w0.rect(s.det, paint(r["board2"], "awning"), s.u - half_w, s.u + half_w, yf - val + .02, yf - .02, proj + .012)
+        letters(s.det, w0, s.u, yf - val * .5, r["text"], h, paint(ink, "awning"), proj + .03, face)
     else:
         slope = math.hypot(proj, drop)
         q = w0.lean(-proj / drop, top)
@@ -467,10 +499,8 @@ def blade(s):
             if r.get("rim"):
                 a = K.Rect(0, 2 * mid, y0, y1)
                 K.frame(s.close, q, paint(r["rim"], "lit" if r["night"] == "box" else ""), a, a.grow(-.04), .012, 0, returns="")
-        if r.get("bun"):                                                        # a round bun: a dome, a line, a flat foot
-            c, u, y, k = s.ink(r["bun"]), mid, r["y"], r["w"] * .34
-            q.shape(s.det, c, [(u - k, y + .02), (u + k, y + .02), (u + k * .8, y + k * .6), (u + k * .3, y + k * .85), (u - k * .3, y + k * .85), (u - k * .8, y + k * .6)], .015)
-            q.shape(s.det, c, [(u - k, y - k * .55), (u + k, y - k * .55), (u + k, y - k * .25), (u - k, y - k * .25)], .015)
+        if r.get("sign"):
+            pictogram(s.det, q, r["sign"][0], mid, r["y"], r["w"] * (.27 if r.get("round") else .36), [s.ink(c) for c in r["sign"][1:]], .024)
         if tall and r["text"]:
             t = r["text"]
             h = min(r["w"] * .62, (r["h"] - .3) / (len(t) * 1.26))
@@ -494,6 +524,8 @@ def disc(s):
     if r.get("ring"):
         w.shape(s.det, s.ink(r["ring"]), _disc(w, s.u, r["y"], (rr[0] * .92, rr[1] * .92), 18), s.front + .1)
         w.shape(s.det, s.board(), _disc(w, s.u, r["y"], (rr[0] * .84, rr[1] * .84), 18), s.front + .115)
+    if r.get("sign"):
+        pictogram(s.det, w, r["sign"][0], s.u, r["y"], r["w"] * .27, [s.ink(c) for c in r["sign"][1:]], s.front + .13)
     words(s, w, s.u, r["y"], r["w"] * .72, r["h"] * .8, s.front + .14)
 
 
@@ -540,7 +572,8 @@ def tube(s):
     """A word in a bent glass tube, or with frame=True an outline round a window."""
     r = s.row
     face = "script" if r.get("face") == "script" else "light"
-    K_ = fitted(r["text"], r["h"], r["w"], face) if r["text"] else 0
+    k = .62 if r.get("frame") else 1.0                                          # inside its frame it needs air round it
+    K_ = fitted(r["text"], r["h"] * k, r["w"] * (.8 if r.get("frame") else 1.0), face) if r["text"] else 0
     if r["text"]:
         letters(s.close, s.w, s.u, r["y"], r["text"], K_, paint(r["ink"], "neon"), s.front + .05, face)
     if r.get("frame"):
@@ -652,7 +685,8 @@ def _tidy(mesh, ctx, w, r, front):
 
     def gone(mat, pts):
         u0, u1, y0, y1, a, b = K.on(w, pts)
-        return u1 - u0 < .8 and r.y0 < y0 and y1 < r.y1 + .95 and front - .8 < a and front + .003 < b < front + 1.3 and any(abs((u0 + u1) / 2 - x) < .3 for x in spots) and not mat.startswith("sg_") and mat not in G.TEXTURED
+        near = r.y0 < y0 and y1 < r.y1 + .95 or BOARDS.match(mat) and y0 < r.y1 and y1 > r.y0 - .4
+        return u1 - u0 < .8 and near and front - .8 < a and front + .003 < b < front + 1.3 and any(abs((u0 + u1) / 2 - x) < .3 for x in spots) and not mat.startswith("sg_") and mat not in G.TEXTURED
     for tier in ("main", "detail", "close"):
         K.take(mesh, ctx, gone, tier)
     for x in set(round(x, 1) for x in spots):
@@ -745,7 +779,8 @@ def place(mesh, b, ctx):
             u = _adopt(r, u, blanks)
         deep = r.get("deep", REACH)
         probe = K.Rect(u - .25, u + .25, r["y"] - .25, r["y"] + .25) if r["form"] in ("blade",) else K.Rect(u - r["w"] / 2, u + r["w"] / 2, r["y"] - r["h"] / 2, r["y"] + r["h"] / 2)
-        hits, n = _depths(w, faces, probe, deep)
+        fine = max(17, round(probe.h / .07))                                     # (a tall banner must not miss the bars of a window)
+        hits, n = _depths(w, faces, probe, deep, ny=fine)
         if hits:                                                                # turn to the face that is there
             around = {}
             for o, m, _ in hits.values():
@@ -757,7 +792,7 @@ def place(mesh, b, ctx):
             if m[0] * w.n[0] + m[1] * w.n[1] < .99999:
                 c, eu = w.at(u), (-m[1], m[0])
                 w = K.Wall((c[0] - eu[0] * u, c[1] - eu[1] * u), (c[0] + eu[0] * u, c[1] + eu[1] * u))
-                hits, n = _depths(w, faces, probe, deep)
+                hits, n = _depths(w, faces, probe, deep, ny=fine)
         if "front" in r:
             front = r["front"]
         elif not hits or len(hits) < .15 * n:
