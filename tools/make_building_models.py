@@ -10846,10 +10846,10 @@ def morse_cfa_booth_morse_wall(mesh, ctx, v, W, front, rng, face_name):
         if e > u:
             morse_cfa_booth_block(mesh, W, "morse_marble_dk", u, e, -0.2, 0.62, 0.0, 0.08, faces="fu")
         u = uc + hw + 0.2
-    # vine: irregular green masses climbing the piers from the ground and spreading along the strips
-    # between the levels, built from overlapping blobs kept clear of the openings, darker clumps on
-    # top (flat colour patches on the wall)
+    # vine: irregular green masses that wander up the piers, wide at the foot, and creep along the strips between
+    # the levels, thinning out; kept clear of the openings. Its leaves (close up) hide the edges of the patches.
     share = MORSE_VINE.get(face_name, MORSE_VINE_REST)
+    vr = random.Random(h32(f"vine|{face_name}|{L:.1f}"))
     cols = []
     u = 0.0
     centres = [o[0] for o in levels[0]]
@@ -10858,47 +10858,58 @@ def morse_cfa_booth_morse_wall(mesh, ctx, v, W, front, rng, face_name):
         cols.append((u + 0.04 if u > 0 else 0.12, uc - hw - 0.24))
         u = uc + hw + 0.24
     cols.append((u + 0.04, L - 0.12))
-    strips = [(MORSE_WINDOWS[0][1] + MORSE_WINDOWS[0][2] + 0.26, MORSE_WINDOWS[1][0] - 0.18),
-              (MORSE_WINDOWS[1][1] + MORSE_WINDOWS[1][2] + 0.26, MORSE_WINDOWS[2][0] - 0.18),
-              (MORSE_WINDOWS[2][1] + MORSE_WINDOWS[2][2] + 0.26, MORSE_CORNICE[0] - 0.05)]
+    s0, s1 = MORSE_WINDOWS[0][1] + MORSE_WINDOWS[0][2] + 0.2, MORSE_WINDOWS[1][0] - 0.18     # over the ground floor's windows
+
+    def patch(uc, yc, rx, ry, ulim, ylim):
+        dark = vr.random() < 0.25
+        morse_cfa_booth_morse_blob(mesh, W, "morse_vine_dk" if dark else "morse_vine", uc, yc, rx, ry, ulim, ylim, 0.09 + 0.035 * vr.random(), vr, 9)
+        morse_cfa_booth_morse_leaves(dm, W, uc, yc, rx, ry, ulim, ylim, vr)
+
     for ci, (c0, c1) in enumerate(cols):
-        if c1 - c0 < 0.4 or rng.random() > share:
+        if c1 - c0 < 0.4 or vr.random() > share:
             continue
-        hgt = 2.5 + rng.random() * 8.5
-        cu, half = (c0 + c1) / 2, (c1 - c0) / 2
-        y = 0.25
+        hgt = 2.0 + vr.random() ** 1.3 * 8.6
+        cu, half, turn = (c0 + c1) / 2, (c1 - c0) / 2, vr.random() * 6.3
+        y = 0.15
         while y < hgt:
-            # wider low down, narrowing as it climbs
-            rx = half * (1.0 - 0.3 * y / 11.0) * rng.uniform(0.75, 1.0)
-            ry = rng.uniform(0.35, 0.6)
-            morse_cfa_booth_morse_blob(mesh, W, "morse_vine", cu + rng.uniform(-0.1, 0.1) * half, y, rx, ry,
-                                       (c0, c1), None, 0.11, rng)
-            if rng.random() < 0.3:
-                morse_cfa_booth_morse_blob(mesh, W, "morse_vine_dk", cu + rng.uniform(-0.4, 0.4) * half, y + 0.1,
-                                           rx * 0.45, ry * 0.6, (c0, c1), None, 0.125, rng)
-            y += ry * 1.1
-        # spreading along the strips it reaches, both ways, thinning out
-        for s0, s1 in strips:
-            if hgt < s0 + 0.1 or rng.random() > 0.7:
-                continue
-            sm, sh = (s0 + s1) / 2, (s1 - s0) / 2
-            for dirn in (-1, 1):
-                ext = rng.uniform(0.6, 3.5)
-                uu = cu
-                while abs(uu - cu) < ext:
-                    k = 1.0 - abs(uu - cu) / (ext + 0.5)
-                    rx = rng.uniform(0.35, 0.6)
-                    morse_cfa_booth_morse_blob(mesh, W, "morse_vine", uu, sm + rng.uniform(-0.2, 0.2) * sh, rx,
-                                               sh * (0.6 + 0.4 * k), (0.12, L - 0.12), (s0, s1), 0.112, rng)
-                    uu += dirn * rx * 1.2
+            k = y / hgt
+            ry = vr.uniform(0.35, 0.65)
+            patch(cu + half * (0.15 + 0.4 * k) * math.sin(turn + 1.1 * y), y, half * (1.0 - 0.6 * k ** 1.4) * vr.uniform(0.6, 1.0), ry, (c0, c1), None)
+            y += ry * vr.uniform(0.8, 1.15)
+        for dirn in (-1, 1):
+            beside = levels[0][ci - (dirn < 0)] if 0 <= ci - (dirn < 0) < len(levels[0]) else None
+            if beside and beside[2] > 0.5 and vr.random() < 0.75:       # under the sill of the window beside it
+                for k in range(vr.randint(1, 3)):
+                    patch(cu + dirn * (half + 0.45 * k), 0.12, 0.5, 0.62 - 0.14 * k, (0.12, L - 0.12), (0.0, beside[2] - 0.2))
+            if hgt > s1 and vr.random() < 0.75:                         # and over it
+                ext, d = vr.uniform(0.5, 2.2), 0.3
+                while d < ext:
+                    k = 1.0 - d / ext
+                    ry = (s1 - s0) / 2 * (0.35 + 0.75 * k) * vr.uniform(0.7, 1.1)
+                    patch(cu + dirn * d, s0 + (s1 - s0) * (0.35 + 0.3 * k) + vr.uniform(-0.12, 0.12), vr.uniform(0.35, 0.6), ry, (0.12, L - 0.12), (s0, s1))
+                    d += vr.uniform(0.3, 0.55)
+
+
+def morse_cfa_booth_morse_leaves(m, W, uc, yc, rx, ry, ulim, ylim, rng):
+    """Leaves over a patch of the vine and past its rim, each a face hanging point down and tilted out of the wall."""
+    P = W["P"]
+    for _ in range(max(4, int(rx * ry * 60))):
+        t, r, k = rng.uniform(0.0, 6.283), 1.2 * rng.random() ** 0.4, rng.uniform(0.11, 0.18)
+        u, y = uc + rx * r * math.cos(t), yc + ry * r * math.sin(t)
+        if not ulim[0] + k * 0.6 < u < ulim[1] - k * 0.6 or y < k or ylim and not ylim[0] + k * 0.6 < y < ylim[1] - k * 0.6:
+            continue
+        a, o = -1.571 + rng.uniform(-0.9, 0.9), rng.uniform(0.13, 0.17)
+        (c, s), lift = (math.cos(a), math.sin(a)), rng.uniform(0.2, 0.9) * k
+        morse_cfa_booth_face(m, "morse_vine" if rng.random() < 0.6 else "morse_vine_dk", [
+            P(u + (c * x - s * z) * k, y + (s * x + c * z) * k, o + lift * w) for x, z, w in ((-1.0, 0.0, 0.0), (0.0, 0.8, 0.4), (1.0, 0.0, 1.0), (0.0, -0.8, 0.4))], W["N"])
 
 
 def morse_cfa_booth_morse_blob(mesh, W, mat, uc, yc, rx, ry, ulim, ylim, o, rng, k=7):
     """One irregular leafy blob (a star-shaped polygon) at (uc, yc), clipped to the u range ulim
     and the y range ylim (the clear wall between the openings)."""
-    pts = [(uc, yc)]
+    pts, turn = [(uc, yc)], rng.random()
     for j in range(k + 1):
-        t = 2 * math.pi * (j % k) / k + 0.3
+        t = 2 * math.pi * (j % k + turn) / k
         r = rng.uniform(0.7, 1.15)
         u = uc + rx * r * math.cos(t)
         y = yc + ry * r * math.sin(t)
