@@ -26,7 +26,7 @@ export const STREET_COLORS = {
   granite: 0xbcbdbb,
   graniteFace: 0xb2b3b1,
   concrete: 0xcbc6bb,     // ramps: a shade greyer than the sidewalk's 0xd6d1c6, poured later
-  apron: 0xc2bdb3, walkBrick: 0x93594a,
+  apron: 0xc2bdb3, walkBrick: 0x8f6357,
   tactile: 0xe0a62a,      // the city's yellow (Roadway Design Standards 2026, sheet R.5; docs/streets/markings_covers.md), a little weathered
  
   track: 0x4a4c51,        // MARKING_COLORS.trackAsphalt

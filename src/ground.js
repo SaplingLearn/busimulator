@@ -94,7 +94,7 @@ export const PALETTE = {
   driveWalk: 0xcbc6bb, // the sidewalk where a driveway goes over it: concrete, a shade greyer (src/ground-paving.js)
   wallCourse: 0xa9a49a, // the pavers along the walls
   kerbBrick: 0x9a5746, // the avenue's brick strip (docs/streets/central.md 2)
-  walkBrick: 0x93594a, plazaBrick: 0xa3614f, walkGranite: 0xb4aba2, walkBand: 0xbdb4a8, bedSoil: 0x64503f, // src/questrom-walks.js
+  walkBrick: 0x8f6357, plazaBrick: 0x9c6454, walkGranite: 0xb4aba2, walkBand: 0xbdb4a8, bedSoil: 0x64503f, // src/questrom-walks.js
   roadService: 0x939392, // driveways, alleys, parking aisles
   crossing: 0xf8f6ee, // zebra bars
   railBed: 0xb9b0a3,

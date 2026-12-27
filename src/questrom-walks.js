@@ -86,7 +86,16 @@ export function paintBrick(b, col, y, { surface, areas, kerbStrip }) {
     const L = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = (q[1] - p[1]) / L * w, nz = -(q[0] - p[0]) / L * w;
     along([(q[0] - p[0]) / L, (q[1] - p[1]) / L]); b.quad(b.vert(p[0], y, p[1], c), b.vert(q[0], y, q[1], c), b.vert(q[0] - nx, y, q[1] - nz, c), b.vert(p[0] - nx, y, p[1] - nz, c)); b.frame = null;
   };
-  const path = (p, w, c) => { for (let i = 0; i + 3 < p.length; i += 2) line([p[i], p[i + 1]], [p[i + 2], p[i + 3]], w, c); };
+  /** An open path w wide on one side of p, its joints mitred. */
+  const path = (p, w, c) => {
+    const n = p.length / 2, nor = (i) => { const x = p[2 * i + 2] - p[2 * i], z = p[2 * i + 3] - p[2 * i + 1], l = Math.hypot(x, z); return [-z / l, x / l]; };
+    const at = []; for (let i = 0; i < n; i++) { const a = nor(Math.max(0, i - 1)), e = nor(Math.min(n - 2, i)), k = w / Math.max(0.3, 1 + a[0] * e[0] + a[1] * e[1]); at.push([p[2 * i] + (a[0] + e[0]) * k, p[2 * i + 1] + (a[1] + e[1]) * k]); }
+    for (let i = 0; i + 1 < n; i++) {
+      const P = [[p[2 * i], p[2 * i + 1]], [p[2 * i + 2], p[2 * i + 3]], at[i + 1], at[i]];
+      const L = Math.hypot(p[2 * i + 2] - p[2 * i], p[2 * i + 3] - p[2 * i + 1]);
+      along([(p[2 * i + 2] - p[2 * i]) / L, (p[2 * i + 3] - p[2 * i + 1]) / L]); b.quad(...P.map(([x, z]) => b.vert(x, y, z, c))); b.frame = null;
+    }
+  };
   for (const [k, r] of Object.entries(BRICK)) { along(k === 'silber' ? N : E); b.polygon([r], y, PLAZA.has(k) ? col.plazaBrick : col.walkBrick); b.frame = null; }
 
   // ---- along the kerbs: slabs of granite behind the stone at Questrom; the narrow strip of brick where the walk is concrete
