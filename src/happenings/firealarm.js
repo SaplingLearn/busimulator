@@ -26,7 +26,7 @@ const held = (i) => ({ x: OUT[i][0], z: Z(OUT[i][0], OUT[i][1]), h: OUT[i][2] })
 export default {
   id: 'firealarm', title: 'It was popcorn', at: { x: 243.5, z: 46, r: 15 },
   open: (hours, day) => day % 7 !== 6 && (hours >= 21 && hours < 23.75),
-  way: [],
+  way: [[236, Z(236, 0)], [207, Z(207, 0)]],
   pictures: { list: sign(170, 220, '#f4f1e8', [['ALARMS THIS', 0.16, 0.09], ['WEEK', 0.28, 0.09], ['POPCORN 4', 0.47, 0.12, '#a8322d'], ['TOAST 2', 0.63, 0.12, '#a8322d'], ['HAIR 1', 0.79, 0.12, '#a8322d'], ['FIRE 0', 0.94, 0.12, '#2e4a38']], { border: '#26272b' }) },
   props(kit) {
     kit.put(held(0), (p) => { p.tube(0.09, 0.14, 0.1, 10, 0, 1.0, -0.36, 0xbfdcec); p.tube(0.14, 0.1, 0.1, 10, 0, 1.1, -0.36, 0xd8ecf4, { open: true }); p.box(0.02, 0.035, 0.06, 0.03, 1.09, -0.4, 0xe2762f); p.box(0.01, 0.045, 0.03, 0.03, 1.085, -0.36, 0xe2762f); });

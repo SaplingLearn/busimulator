@@ -36,7 +36,7 @@ export default {
     { x: CART.x - 0.1, z: CART.z + 0.65, h: CART.h, pose: 'talk', role: 'host', look: plain(1330, { scarf: 0xf0c24a, headwear: { kind: 'beanie', color: 0x2d6b70, pompom: true } }) },
     { x: CART.x + 0.45, z: CART.z - 1.05, h: Math.PI + 0.1, pose: 'hold', role: 'buyer', look: dressed(1331) }, { x: CART.x - 0.5, z: CART.z - 1.15, h: Math.PI - 0.3, pose: 'talk', role: 'buyer', look: dressed(1332) },
   ],
-  step(s, out) { const [x, z] = QUEUE[4]; out.prop(this.hand, x - 0.26, 1.78 + 0.1 * Math.abs(Math.sin(s * 3.14)), z + 0.08, Math.PI, 0, 0.25 * Math.sin(s * 3.14)); },
+  step(s, out) { const x = QUEUE[4][0], z = QUEUE[4][1]; out.prop(this.hand, x - 0.26, 1.78 + 0.1 * Math.abs(Math.sin(s * 3.14)), z + 0.08, Math.PI, 0, 0.25 * Math.sin(s * 3.14)); },
   talk: [
     { x: CART.x - 1.3, z: CART.z - 0.5, r: 1.8, hint: 'look at the scarves', who: 'Scarves', gift: { kind: 'button', id: 'go-team', say: 'You get a button: TEAM.' }, lines: [
       'Home on one side, away on the other. You turn it when the score changes.',

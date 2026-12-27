@@ -1,17 +1,20 @@
 // The Great Egg Drop on the plaza before the science center: a tower of poles, a pulley, and one egg after another in
 // something its owner believes in. A drop every 36 s; which contraption, and how it ends, follows from the clock alone.
 import { board, clipboard, dressed, plain, sign, smooth, toward } from './props-more.js';
+const WAITS = ['stand', 'wait', 'arms', 'phone', 'stand', 'talk', 'stand'];
 
 const T = { x: 624.5, z: 133.2, h: 0 };           // the target; the tower's arm hangs over it
 const HIGH = 5.3, EVERY = 36, UP = 20, LET = 25;  // m; s: hoisted until, let go at
 const WAYS = [ // [name, metres a second at most (a parachute), does the egg live?]
   ['box', 99, false], ['chute', 1.9, true], ['balloons', 1.3, true], ['wings', 99, false]];
 /** Which one it is, how high it hangs, and how long ago it landed (below zero: not yet). */
-export function drop(s) {
+const _o = { run: 0, t: 0, k: 0, y: 0, since: 0, lives: false };
+export function drop(s, o = _o) {
   const run = Math.floor(s / EVERY), t = s - run * EVERY, k = (((run * 7 + (run >> 2)) % 4) + 4) % 4, fast = WAYS[k][1];
   const u = Math.max(0, t - LET), fall = Math.min(4.9 * u * u, fast * u), y = t < LET ? 0.75 + (HIGH - 0.75) * smooth(6, UP, t) : Math.max(0.02, HIGH - fall);
   const down = LET + (fast > 50 ? Math.sqrt(HIGH / 4.9) : HIGH / fast);
-  return { run, t, k, y, since: t - down, lives: WAYS[k][2] };
+  o.run = run; o.t = t; o.k = k; o.y = y; o.since = t - down; o.lives = WAYS[k][2];
+  return o;
 }
 const CROWD = [[620.6, 131.2], [621.1, 134.9], [622.2, 136.2], [627.9, 135.9], [628.7, 134.2], [628.9, 131.9], [627.6, 130.5]];
 
@@ -58,16 +61,16 @@ export default {
     { x: 625.75, z: 135.15, h: 0.5, pose: 'hold', role: 'winch', look: plain(301, { headwear: { kind: 'helmet', color: 0xf0c24a }, top: { kind: 'vest', color: 0xe2762f, under: 0xe7e5e0 } }) },
     { x: 617.85, z: 134.6, h: -Math.PI / 2, pose: 'arms', role: 'host', look: dressed(302, { top: { kind: 'coat', color: 0xe7e5e0, accent: 0xd8d6d0 }, glasses: true, bag: null, hand: null }) },
     { x: 627.0, z: 136.6, h: toward(627, 136.6, T.x, T.z), pose: 'hold', role: 'statistics', look: plain(303, { top: { kind: 'coat', color: 0xe7e5e0, accent: 0xd8d6d0 } }) },
-    ...CROWD.map(([x, z], i) => ({ x, z, h: toward(x, z, T.x, T.z), pose: ['stand', 'wait', 'arms', 'phone', 'stand', 'talk', 'stand'][i], role: 'crowd', look: dressed(310 + i) })),
+    ...CROWD.map(([x, z], i) => ({ x, z, h: toward(x, z, T.x, T.z), pose: WAITS[i], role: 'crowd', look: dressed(310 + i) })),
   ],
   step(s, out) {
     const d = drop(s);
-    this.ways.forEach((w, k) => { const on = k === d.k && !(d.since > 0 && !d.lives && d.since > 7); out.prop(w, T.x, on ? d.y : -9, T.z, d.k === 3 && d.t > LET ? d.y * 1.4 : 0.4 + 0.25 * Math.sin(s * 0.9), d.since > 0 && !d.lives ? 1.2 : 0.06 * Math.sin(s * 1.7), 0); });
+    for (let k = 0; k < this.ways.length; k++) { const w = this.ways[k], on = k === d.k && !(d.since > 0 && !d.lives && d.since > 7); out.prop(w, T.x, on ? d.y : -9, T.z, d.k === 3 && d.t > LET ? d.y * 1.4 : 0.4 + 0.25 * Math.sin(s * 0.9), d.since > 0 && !d.lives ? 1.2 : 0.06 * Math.sin(s * 1.7), 0); }
     const hangs = d.t < LET; // (the rope is as long as it has to be: it goes up into the pulley)
     out.prop(this.rope, T.x, hangs ? d.y + 0.35 : HIGH - 0.1, T.z, 0);
     out.prop(this.splat, T.x + 0.12, d.since > 0 && !d.lives ? 0.01 : -9, T.z - 0.1, d.run);
     for (let i = 0; i < CROWD.length; i++) { // they watch it go up, and have an opinion when it is down
-      const [x, z] = CROWD[i], after = d.since > 0.2 + i * 0.12 && d.since < 5.5, pose = after ? (d.lives ? (i % 2 ? 'cheer' : 'clap') : (i % 3 ? 'arms' : 'talk')) : ['stand', 'wait', 'arms', 'phone', 'stand', 'talk', 'stand'][i];
+      const x = CROWD[i][0], z = CROWD[i][1], after = d.since > 0.2 + i * 0.12 && d.since < 5.5, pose = after ? (d.lives ? (i % 2 ? 'cheer' : 'clap') : (i % 3 ? 'arms' : 'talk')) : WAITS[i];
       out.person(3 + i, x, z, Math.atan2(x - T.x, z - T.z), pose, 0);
     }
   },

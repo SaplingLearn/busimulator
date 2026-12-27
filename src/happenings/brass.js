@@ -4,6 +4,7 @@ import { board, dressed, plain, sign, slide, sousaphone, sway, toward, trombone,
 const PLAYERS = [[-613.1, -144.6, 'trumpet'], [-611.6, -144.9, 'sousaphone'], [-610.1, -144.4, 'trombone']];
 const BAND = (seed, over) => plain(seed, { top: { kind: 'vest', color: 0x27344f, under: 0xe7e5e0, accent: 0x27344f }, bottom: { kind: 'trousers', color: 0x222327 }, scarf: 0xc79a37, headphones: null, ...over });
 const EARS = [[-614, -141.7, 'clap'], [-612.4, -141.4, 'stand'], [-611.2, -141.2, 'phone'], [-609.4, -141.5, 'cheer'], [-608.3, -142.1, 'arms']];
+const pos = (n) => ((n * 7 + ((n * n) % 5)) % 6) / 6; // where the slide is for note n
 
 export default {
   id: 'brass', title: 'Low Brass Expectations', at: { x: -611.5, z: -143, r: 5 },
@@ -21,7 +22,7 @@ export default {
     ...EARS.map(([x, z, pose], i) => ({ x, z, h: toward(x, z, -611.6, -144.8), pose, role: 'listener', look: dressed(930 + i) })),
   ],
   step(s, out) { // the slide: a few positions, each held for a beat
-    const [x, z] = PLAYERS[2], h = Math.PI + (x + 611.6) * 0.12, b = s * 1.5, k = Math.floor(b), pos = (n) => ((n * 7 + ((n * n) % 5)) % 6) / 6, u = Math.min(1, (b - k) * 4), d = 0.4 * (pos(k) + (pos(k + 1) - pos(k)) * u) * 0.9 + 0.01 * sway(s, 0.4);
+    const x = PLAYERS[2][0], z = PLAYERS[2][1], h = Math.PI + (x + 611.6) * 0.12, b = s * 1.5, k = Math.floor(b), u = Math.min(1, (b - k) * 4), d = 0.4 * (pos(k) + (pos(k + 1) - pos(k)) * u) * 0.9 + 0.01 * sway(s, 0.4);
     out.prop(this.slide, x - Math.sin(h) * d, 0, z - Math.cos(h) * d, h);
   },
   talk: [

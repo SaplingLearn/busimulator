@@ -7,14 +7,17 @@ const seen = toward(LENS.x, LENS.z, MARK[0], MARK[1]);
 const OTHER = [344.4, 11.4];
 
 /** Where the actor is in the take: [x, z, h, pose, speed]. */
-export function actor(s) {
-  const t = ((s % TAKE) + TAKE) % TAKE, dx = MARK[0] - IN[0], dz = MARK[1] - IN[1], L = Math.hypot(dx, dz), h = Math.atan2(-dx, -dz), v = 0.75, go = L / v;
-  if (t < 9) return [IN[0], IN[1], h, t < 4 ? 'phone' : 'stand', 0];
-  if (t < 9 + go) { const u = (t - 9) / go; return [IN[0] + dx * u, IN[1] + dz * u, h, 'walk', v]; }
-  if (t < 32) return [MARK[0], MARK[1], h + (toward(...MARK, ...OTHER) - h) * smooth(9 + go, 10 + go, t), t < 20 ? 'talk' : t < 26 ? 'point' : 'talk', 0];
-  if (t < 34) return [MARK[0], MARK[1], h + Math.PI, 'arms', 0];
-  if (t < 34 + go) { const u = (t - 34) / go; return [MARK[0] - dx * u, MARK[1] - dz * u, h + Math.PI, 'walk', v]; }
-  return [IN[0], IN[1], h, 'wait', 0];
+const RAIN_H = toward(343.6, 10.75, ...OTHER);
+const DX = MARK[0] - IN[0], DZ = MARK[1] - IN[1], LEN = Math.hypot(DX, DZ), WALKS = 0.75, HEAD = Math.atan2(-DX, -DZ), TO = toward(...MARK, ...OTHER), _a = [0, 0, 0, '', 0];
+const put = (u, h, pose, v) => { _a[0] = IN[0] + DX * u; _a[1] = IN[1] + DZ * u; _a[2] = h; _a[3] = pose; _a[4] = v; return _a; };
+export function actor(s) { // -> [x, z, heading, pose, speed], the same list every time
+  const t = ((s % TAKE) + TAKE) % TAKE, go = LEN / WALKS;
+  if (t < 9) return put(0, HEAD, t < 4 ? 'phone' : 'stand', 0);
+  if (t < 9 + go) return put((t - 9) / go, HEAD, 'walk', WALKS);
+  if (t < 32) return put(1, HEAD + (TO - HEAD) * smooth(9 + go, 10 + go, t), t >= 20 && t < 26 ? 'point' : 'talk', 0);
+  if (t < 34) return put(1, HEAD + Math.PI, 'arms', 0);
+  if (t < 34 + go) return put(1 - (t - 34) / go, HEAD + Math.PI, 'walk', WALKS);
+  return put(0, HEAD, 'wait', 0);
 }
 
 export default {
@@ -49,7 +52,7 @@ export default {
     { x: 349.5, z: 13.2, h: 1.2, pose: 'hold', role: 'script', look: plain(508) },
   ],
   step(s, out) {
-    const a = actor(s), t = ((s % TAKE) + TAKE) % TAKE, rain = t > 14 && t < 31, h = toward(343.6, 10.75, ...OTHER);
+    const a = actor(s), t = ((s % TAKE) + TAKE) % TAKE, rain = t > 14 && t < 31, h = RAIN_H;
     out.person(0, a[0], a[1], a[2], a[3], a[4]);
     const cx = 343.6 - Math.sin(h) * 0.42, cz = 10.75 - Math.cos(h) * 0.42;
     out.prop(this.can, cx, rain ? 1.86 : 1.2, cz, h, rain ? -0.7 : 0, 0);
