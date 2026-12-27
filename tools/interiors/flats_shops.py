@@ -184,7 +184,7 @@ def noodle_bar(I, b):
         for x in (-0.6, 0.0, 0.6):
             D.at(c, "stool_bar", x, 0.62, 180, tint="leather", tint2="metal")
         D.on(c, "flats_noodles", -0.5, 0.12, 20 * k, top=1.08, tint=None) if k % 2 == 0 else None
-        D.on(c, "condiments", 0.12, 0.1, top=1.08)
+        D.on(c, "east_soy", 0.12, 0.1, top=1.08)
         D.on(c, ("flats_bowls", "glasses_row", "flats_bamboo")[k % 3], 0.5, -0.12, top=1.08)
     D.on(c, "till", 0.35, -0.05, 180, top=1.08)
     w = [e for e in range(len(r.ring)) if r.edge(e)[4][0] < -0.9]
@@ -204,7 +204,7 @@ def noodle_bar(I, b):
     for k in range(int((end - F - 1.2) / 1.95)):
         q = D.wall("booth", 1.3 + 1.95 * k, e, front=0, tint="cloth", tint2="wood")
         D.on(q, "flats_noodles", 0.25, 0.5, 90, top=0.75) if k % 3 != 1 else None
-        D.on(q, "condiments", 0.0, 0.25, top=0.75)
+        D.on(q, "east_soy", 0.0, 0.25, top=0.75)
         D.on(q, "flats_noodles", -0.3, 0.8, 200, top=0.75) if k % 3 == 0 else None
     D.wall("flats_menu", "mid", D.side("back"), front=0, y=-0.2)
     D.pictures(4, ("picture_landscape", "picture_set"))

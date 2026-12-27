@@ -259,8 +259,9 @@ def taproom(D):
         D.on(q, ("till", "beer_taps", "beer_taps", "glasses_row")[i], 0.2, -0.06, 180, top=1.08), D.on(q, "east_pitcher", -0.5, 0.12, top=1.08) if i % 2 else D.on(q, "candle_jar", -0.5, 0.14, top=1.08)
     e = max(D.side("right"), key=lambda e: D.r.edge(e)[2])
     o = v1 - D.r.edge(e)[2]
-    for v in (3.0, 5.45):
-        D.wall("back_bar", v1 - v - o - 0.2, e, front=0.4, tint="#3E2A20", step=0.05)
+    for v in (3.0, 5.6):
+        D.wall("back_bar", v1 - v - o - 0.2, e, front=0.4, tint="#3E2A20", step=0.05) or D.wall("back_bar", "any", [e], front=0.4, tint="#3E2A20", step=0.1)
+    D.wall("east_board_burger", v0 + 1.9 - o, e, front=0, tint="#3E2A20"), D.wall("picture_landscape", v0 + 3.6 - o, e, front=0, tint="frame")
     for i, v in enumerate((3.6, 5.9, 8.2)):
         t = D.spot("table_high", u0 + 0.42, v0 + v, 90, tint="#6B4630")
         for x in (-0.5, 0.15, 0.68)[: 3 if i else 2]:
