@@ -102,7 +102,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   // ---- slots of the crowd ------------------------------------------------------------------------------------------
   const freeSlots = []; for (let i = guests.most - 1; i >= 0; i--) freeSlots.push(guests.first + i);
   const groundY = (x, z) => places.groundY(x, z);
-  const lookOf = (ev, day, i, p) => { const l = randomLook(hash(`${ev.id}/${day}/${i}`) + (p.look?.seed ?? 0)); return compileLook({ ...l, ...(p.role === 'host' ? { bag: null, hand: null, headphones: null } : null), ...p.look }); // (who looks after a table has put his things down) };
+  const lookOf = (ev, day, i, p) => { const l = randomLook(hash(`${ev.id}/${day}/${i}`) + (p.look?.seed ?? 0)); return compileLook({ ...l, ...(p.role === 'host' ? { bag: null, hand: null, headphones: null } : null), ...p.look }); }; // (who looks after a table has put his things down)
   /** The way in for somebody: from the end of the event's `way` to his place; lengths added up. */
   function wayOf(ev, p) { const pts = [[p.x, p.z], ...(p.way ?? ev.way ?? [])], sum = [0]; for (let i = 1; i < pts.length; i++) sum.push(sum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return { pts, sum, long: sum[sum.length - 1] }; }
 
