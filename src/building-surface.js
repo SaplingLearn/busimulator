@@ -134,7 +134,7 @@ const BY_NAME = {
   bay_lime_panels: 'ashlar_large', bay_rubble: 'rockface', bay_ssw_courses: 'rustic', bay_acad_concrete: 'trim_concrete',
 };
 const RULES = [
-  [/^deck_lamp$/, 'indoorlamp'], [/^deck_/, 'indoor'], // tools/closeup/parking.py
+  [/^deck_lamp$/, 'indoorlamp'], [/^deck_/, 'indoor'], // tools/closeup/hojo.py
   [/awning|canvas|noren/, 'cloth'],
   [/neon/, 'neon'],
   [/^sg_lit/, 'signlit'],

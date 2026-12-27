@@ -1,6 +1,7 @@
 // The robot's map work: where the player can get to at all, and the checks that need no walking.
 // Everything asks the game's own collision world and ground height.
 
+import { hojoFeet } from '../../src/hojo-grounds.js';
 import { LO } from './drawn.mjs';
 
 export const RES = 0.25;          // m, the reach grid
@@ -144,7 +145,7 @@ export function invisibleWalls(w, D, reach, edges, add) {
 }
 
 /** What the feet's height counts as for the walls, as footing() of src/player.js: on a deck its own, else the street's. */
-const footing = (y) => (y > 1.5 ? y : 0);
+export const footing = (x, y, z) => { const d = hojoFeet(x, y, z); return d >= 0 ? d : y > 1.5 ? y : 0; };
 
 /** (b) Drawn at body height, and the player walks through it. */
 export function walkThrough(w, D, reach, add, from = 0, to = D.n) {
@@ -155,7 +156,7 @@ export function walkThrough(w, D, reach, add, from = 0, to = D.n) {
     for (let k = 0; k <= n; k++) {
       const x = D.ax[i] + ex * k / n, z = D.az[i] + ez * k / n;
       if (reach.at(x, z) !== 2) continue;
-      const f = footing(w.groundY(x, z)); if (!col.isFree(x, z, R - 0.05, f, f + H)) continue;
+      const f = footing(x, w.groundY(x, z), z); if (!col.isFree(x, z, R - 0.05, f, f + H)) continue;
       add({ kind: 'walk-through', x, z, size: 0.3, much: D.hi[i], touch: D.names[D.src[i]], how: 'static: drawn piece in open ground' });
     }
   }
@@ -167,7 +168,7 @@ export function corridor(w, e, solidCars, add) {
   if (L < 0.8) return;
   const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, G = 0.15, r = 0.3, n = Math.ceil(L / G);
   // the path's own height along it: up a stair, over a bridge, or under it
-  const foot = new Float64Array(n + 1); for (let i = 0, y; i <= n; i++) { const s = Math.min(L, i * G); y = w.groundY(a.x + ux * s, a.z + uz * s, y); foot[i] = footing(y); }
+  const foot = new Float64Array(n + 1); for (let i = 0, y; i <= n; i++) { const s = Math.min(L, i * G); y = w.groundY(a.x + ux * s, a.z + uz * s, y); foot[i] = footing(a.x + ux * s, y, a.z + uz * s); }
   const tryWidth = (half) => {
     const m = Math.floor(half / G), W = 2 * m + 1, seen = new Uint8Array((n + 1) * W), st = [];
     const free = (i, k) => { const s = Math.min(L, i * G), d = (k - m) * G, x = a.x + ux * s - uz * d, z = a.z + uz * s + ux * d; return w.collision.isFree(x, z, r, foot[i], foot[i] + w.HEIGHT) && !(foot[i] === 0 && solidCars(x, z, r)); };

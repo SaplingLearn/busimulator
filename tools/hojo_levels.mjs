@@ -24,11 +24,11 @@ export const face = (x) => 59.5 + ((x - 687.85) * (69.8 - 59.5)) / (753.45 - 687
 const north = (x) => 30.5 + ((x - 689.9) * (40.2 - 30.5)) / (758.1 - 689.9);       // the deck's edge over the alley
 // the ramps: [outer x, z, inner x, z], from the drive down to the doorway in the slab's face
 const RAMPS = {
-  west: [[692.5, 73.7, 697, 73.6], [690.9, 72.1, 696.9, 68.3], [689, 70, 695, 68.6], [687.5, 67.2, 692, 67.3], [686.5, 64.4, 690.4, 64.3], [686.2, 61.8, 690.1, 61.9], [686, 59.21, 690.1, 59.853]],
+  west: [[692.5, 73.7, 697, 73.6], [690.9, 72.1, 696.9, 68.3], [689, 70, 695, 68.6], [687.5, 67.2, 692, 67.3], [686.5, 64.4, 690.4, 64.3], [686.2, 61.8, 690.1, 61.9], [685.3, 59.1, 690.1, 59.853]],
   east: [[741.4, 81.1, 741.2, 76.4], [745.2, 80.6, 743.6, 76.8], [748.5, 79.6, 745.8, 76.8], [751.1, 77.2, 748, 75.6], [752.6, 73.8, 749.5, 72.9], [752.95, 69.721, 749.4, 69.164]],
 };
 const GARAGE = { // round the lower level, west side first, on the way south
-  w: [[689.75, 31.3], [687.2, 47.6], [686.4, 52.6], [685.7, 57.2]], e: [[753.2, 69.6], [756, 52.2], [758.1, 40.2]],
+  w: [[689.75, 31.3], [687.2, 47.6], [686.4, 52.6], [685.6, 57.3]], e: [[753.2, 69.6], [756, 52.2], [758.1, 40.2]],
 };
 const low = [], add = (kind, p) => { const [a, b, c] = plane(...p); low.push([kind, ...p.flatMap((q) => [r2(q[0]), r2(q[1])]), a, b, c]); };
 
@@ -65,7 +65,7 @@ const box = [650, 10, 764, 86], level = tris([[box[0], box[1]], [box[2], box[1]]
 const I = (k) => ramps[k].map((s) => [s[2], s[3]]), [wi, ei] = [I('west'), I('east')];
 const DRIVE = { west: [[697.1, 67.9], [702.4, 68.7], [702, 76], [697, 75.2]], east: [[734.35, 66.95], [741.35, 68.05], [741.2, 76.4], [733.95, 76.9]] };   // top, top, foot, foot
 const STEPS = [[703.4, 72.52], [706.6, 73], [706.35, 74.65], [703.15, 74.17]];
-const deck = [[689.9, 30.5], [758.1, 40.2], [756, 52.2], [753.2, 69.6], [752.95, 69.721], ...[...ei].reverse().slice(0, -1), [741.2, 76.4], DRIVE.east[1], DRIVE.east[0], DRIVE.east[3], [727.05, 75.8], [726.65, 78.05], [707.65, 75.05], [707.95, 73.2], [702.15, 72.33], DRIVE.west[1], DRIVE.west[0], ...wi.slice(2), [686, 59.21], [685.7, 57.2], [686.4, 52.6], [687.2, 47.6], [689.75, 31.3]];
+const deck = [[689.9, 30.5], [758.1, 40.2], [756, 52.2], [753.2, 69.6], [752.95, 69.721], ...[...ei].reverse().slice(0, -1), [741.2, 76.4], DRIVE.east[1], DRIVE.east[0], DRIVE.east[3], [727.05, 75.8], [726.65, 78.05], [707.65, 75.05], [707.95, 73.2], [702.15, 72.33], DRIVE.west[1], DRIVE.west[0], ...wi.slice(2), [685.3, 59.1], [685.6, 57.3], [686.4, 52.6], [687.2, 47.6], [689.75, 31.3]];
 const upper = [['deck', deck, [0, 0, DECK]]];
 const slope = (name, q) => { const h = q.map((p, i) => [...p, i < 2 ? DECK : 0]); upper.push([name, [q[0], q[1], q[2]], plane(h[0], h[1], h[2])], [name, [q[0], q[2], q[3]], plane(h[0], h[2], h[3])]); };
 slope('drive west', DRIVE.west); slope('drive east', DRIVE.east); slope('steps', STEPS);
@@ -79,12 +79,13 @@ wall('ramp', 1, wi.slice(1), wY('west').slice(1).map((y) => [y - 0.3, GUARD])); 
 wall('ramp', 1, ei, wY('east').map((y, i) => [y - 0.3, i ? GUARD : DECK + 0.35]));
 wall('ramp', 2, ramps.west.map((s) => [s[0], s[1]]), wY('west').map((y, i) => [y - 0.3, i ? 0.8 : 0.45]));   // their outer walls
 wall('ramp', 2, ramps.east.map((s) => [s[0], s[1]]), wY('east').map((y, i) => [y - 0.3, i ? 0.8 : 0.45]));
-wall('ramp', 2, [[697, 75.0], [697, 73.6], [696.95, 70.8], wi[1]], [[-0.2, 0.5], [-0.2, 0.75], [-0.6, 1.1], [wY('west')[1] - 0.3, GUARD]]);     // between the drive and the ramp
+wall('ramp', 1, [[697, 75.0], [697, 73.6], [696.95, 70.8], wi[1]], [[-0.2, 0.5], [-0.2, 0.75], [-0.6, 1.1], [wY('west')[1] - 0.3, GUARD]]);     // between the drive and the ramp
 wall('front', 1, [lerp(DRIVE.west[1], DRIVE.west[2], 0.2), [702.15, 72.33], [702, 76]], [[0.3, GUARD], [-0.2, GUARD], [-0.2, 0.45]]);
 wall('front', 1, [[702.15, 72.33], STEPS[0]], [-0.2, GUARD]); wall('front', 1, [STEPS[1], [707.95, 73.2]], [-0.2, GUARD]);
 wall('front', 1, [STEPS[0], STEPS[3]], [[-0.2, GUARD], [-0.2, 0.5]]); wall('front', 1, [STEPS[1], STEPS[2]], [[-0.2, GUARD], [-0.2, 0.5]]);
 wall('front', 1, [[707.95, 73.2], [707.65, 75.05], [726.65, 78.05], [727.05, 75.8], DRIVE.east[3]], [-0.2, GUARD]);
-wall('front', 1, [DRIVE.east[3], lerp(DRIVE.east[3], DRIVE.east[0], 0.78)], [[-0.2, 0.5], [0.5, GUARD]]);
+wall('front', 1, [DRIVE.east[3], lerp(DRIVE.east[3], DRIVE.east[0], 0.78)], [[-0.2, GUARD], [0.5, GUARD]]);
+for (const e of [wi.at(-1), ei.at(-1)]) wall('portal', 1, [e, ...(e === wi.at(-1) ? [[685.3, 59.1]] : [[752.95, 69.721]])], [SOFFIT, GUARD]);   // the deck's edge over the ramps' doorways
 wall('front', 1, [[741.2, 76.4], lerp(DRIVE.east[2], DRIVE.east[1], 0.78)], [[-0.2, DECK + 0.35], [0.4, DECK + 0.3]]);
 // below: the earth behind the street face, the neighbours' foundations, the openings towards the alley
 wall('earth', 0, [wi.at(-1), ei.at(-1)], [FOOT - 0.3, DECK], 0.1);

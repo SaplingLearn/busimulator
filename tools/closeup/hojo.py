@@ -1,7 +1,8 @@
 """The former motor hotel at 575 Commonwealth Avenue (way/316156067), its raised deck, its forecourt and the garage under it.
 
-Levels, walls, columns and parked cars come from src/hojo-data.js (tools/hojo_levels.mjs), which the player's feet and the
-collision read too; here they are only drawn. The building over them: five floors of rooms behind a pale concrete grid,
+Levels, walls and columns come from src/hojo-data.js (tools/hojo_levels.mjs), which the player's feet and the
+collision read too; here they are only drawn (the parked cars by
+src/traffic.js, as every other). The building over them: five floors of rooms behind a pale concrete grid,
 standing on columns; a full-height link, 5 m wide, to the school next door; a blank box on columns before the slab with the
 covered drive under it; the lobby on the deck, under the slab. What was seen, read and estimated: refs/survey/hojo-decks-and-garage.md.
 No name, number or sign. World metres in the data (x east, z south); plan points here are (x, -z).
@@ -13,7 +14,6 @@ from . import fronts_kit as F, kit as K
 from .kenmore import night
 from .kenmore_front import Front
 from .land import HOJO as D
-from .parking import OUTDOOR, car
 
 G = None
 
@@ -23,6 +23,10 @@ GRANITE, FRAME, FLOOR, WALK = "granite_77736c", "painted_2b2d2f", "paving_c6c2b7
 PLAIN = {n: tuple(int(n[-6:][k:k + 2], 16) for k in (0, 2, 4)) for n in (GRID, BEAM, RIBS, BOARDS, PANELS, COPING, GRANITE, FRAME, FLOOR, WALK)}
 PLAIN.update({"glass_frosted": (176, 194, 192), "deck_ceiling": (186, 183, 174), "deck_wall": (168, 165, 156), "deck_floor": (128, 127, 122), "deck_ramp": (150, 148, 141),
               "deck_white": (214, 212, 202), "deck_panel": (166, 158, 138), "deck_granite": (112, 107, 99)})
+# materials that begin with deck_ have a light of their own, day and night (src/building-surface.js): no daylight gets in there
+PLAIN.update({"deck_concrete": (172, 169, 160), "deck_band": (112, 138, 132), "deck_band_up": (188, 160, 112), "deck_line": (222, 220, 210),
+    "deck_lamp": (255, 250, 232), "deck_pipe": (148, 74, 62), "deck_conduit": (150, 152, 152), "deck_yellow": (232, 184, 44), "deck_black": (40, 40, 42),
+    "deck_door": (124, 72, 54), "deck_drain": (48, 48, 50), "deck_stop": (196, 192, 180), "deck_sign": (58, 92, 138)})
 
 OUT = .3                                                      # walls stand this far outside the map's outline, as everywhere
 SOFFIT, Y0, STOREY, FLOORS, BAYS = 4.3, 5.0, 2.72, 5, 16
@@ -58,7 +62,6 @@ def build(mesh, b, ctx, vols):
     lobby(T)
     grounds(T)
     garage(T)
-    parked(T)
     return EAVE + 3.1
 
 
@@ -318,7 +321,7 @@ def grounds(T):
             up(m, WALK, [(p[0], p[1], a * p[0] + b * p[1] + c) for p in ring])
     steps(T)
     for w in D["walls"]:
-        if w["l"] and w["k"] != "earth":
+        if w["l"] and w["k"] != "portal":
             wall(T, w)
     for k in ("west", "east"):                                                                    # the roadway of the two curved ramps, and a grated drain at its foot
         st = D["ramps"][k]
@@ -477,13 +480,3 @@ def floor_at(s, t):
     x, z = at(s, t)
     return floor_y(x, -z) + .004
 
-
-def parked(T):
-    r = K.rng(T.b, "cars")
-    fa, fb, fc = D["floor"]
-    for x, z, h, level in D["cars"]:
-        # a wall through the car's middle that looks backwards: nose at o = -2.12
-        w = K.at_point(pt((x, z)), (math.cos(h), math.sin(h)))
-        back = z > 60 or (level and z < at((x - A[0]) / U[0], 0)[1])                              # under the open sky
-        y = D["deck"] if level else fa * x + fb * z + fc
-        car(T.mesh, w, 0.0, y, -2.12, 4.24, f"deck_car_{r.randrange(6)}", names=OUTDOOR if level and back else None)

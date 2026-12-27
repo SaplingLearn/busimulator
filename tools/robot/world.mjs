@@ -109,7 +109,8 @@ async function build(wantDrawn) {
   const parkedBikes = (await src('parked-bikes.js')).createParkedBikes(ctx, { items: furniture.items, places: people.places }); // gives the player its bikes
 
   const pk = traffic.parkedCars, parked = [];
-  for (let k = 0; k < pk.n; k++) { parked.push({ x: pk.x[k], z: pk.z[k], h: pk.h[k], hl: pk.hl[k], hw: pk.hw[k] }); }
+  const { onHojo } = await src('hojo-grounds.js'); // (its cars are walls of the collision)
+  for (let k = 0; k < pk.n; k++) if (!onHojo(pk.x[k], pk.z[k])) { parked.push({ x: pk.x[k], z: pk.z[k], h: pk.h[k], hl: pk.hl[k], hw: pk.hw[k] }); }
 
   // the player's own view of the collision world, trees and lamps included
   const seen = { ...collision, ...(collision.forPlayer ?? {}) };

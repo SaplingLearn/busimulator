@@ -8,6 +8,7 @@
 //   hojoFeet(x, y, z)         the height src/collision.js is asked with for somebody on the deck; -1: not on it
 //   hojoWalls()               walls, columns, blocks and cars for src/collision.js
 //   hojoBoom(focus, dir, want, feet)   how far the camera may go: it stays on the player's side of the deck
+//   HOJO_CARS                 [x, z, heading, level] of the parked cars (1 on the deck, 0 below): src/traffic.js draws them
 //   onHojo(x, z, pad)         over the deck's plan, grown by pad: nothing of the street stands or parks there
 //
 // HEIGHTS IN THE COLLISION WORLD count from the ground a thing stands on (src/land.js), so the garage would share them with
@@ -32,6 +33,7 @@ export function hojoY(x, z, y, low) {
 }
 export function hojoFeet(x, y, z) { if (y < ON || y > 1.5 || !boxed(x, z)) return -1; const t = hojoTop(x, z); return t === t && Math.abs(y - t) < 0.4 ? y + UP : -1; }
 
+export const HOJO_CARS = HOJO.cars;
 const DECK_RING = HOJO.upper[0][1].flat();
 export function onHojo(x, z, pad = 0) {
   if (!boxed(x, z)) return false;
@@ -75,7 +77,7 @@ export function hojoWalls() {
   for (const [name, q] of Object.entries(HOJO.blocks)) { ring(q, -0.2, HOJO.soffit + UP, name); ring(q, HOJO.deck + UP - 0.1, 4.3 + UP, name); }
   ring(HOJO.lobby, HOJO.deck + UP - 0.1, 4.3 + UP, 'lobby');
   for (const [x, z, h, l] of HOJO.cars) {
-    const f = [-Math.sin(h), -Math.cos(h)], s = [-f[1], f[0]], q = [[2.12, 0.86], [2.12, -0.86], [-2.12, -0.86], [-2.12, 0.86]].map(([a, b]) => [x + f[0] * a + s[0] * b, z + f[1] * a + s[1] * b]), y = l ? hojoTop(x, z) + UP : 0;
+    const f = [-Math.sin(h), -Math.cos(h)], s = [-f[1], f[0]], q = [[2.35, 0.93], [2.35, -0.93], [-2.35, -0.93], [-2.35, 0.93]].map(([a, b]) => [x + f[0] * a + s[0] * b, z + f[1] * a + s[1] * b]), y = l ? hojoTop(x, z) + UP : 0;
     ring(q, y, y + 1.4, 'car');
   }
   return out;
