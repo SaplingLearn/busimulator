@@ -11,7 +11,7 @@ from ._dress import Dress
 
 G = 0.12
 OPEN = 3                                                    # flats a floor that one can walk into
-KINDS = (("own hall", "lobby"), ("hall+stair", "core"), ("hall", "lobby"), ("lobby", "lobby"), ("core", "core"), ("stairs", "core"), ("stair2", "spare"), ("corridor", "corridor"), ("passage", "corridor"),
+KINDS = (("own hall", "lobby"), ("hall+stair", "core"), ("hall", "lobby"), ("lobby", "lobby"), ("core", "core"), ("stairs", "core"), ("stair2", "spare"), ("corridor", "corridor"), ("passage", "corridor"), ("yard passage", "corridor"),
          ("link", "corridor"), ("house", "house"), ("shop", "shop"), ("store", "store"), ("bath", "F"), ("front", "F"), ("rear", "F"), ("corner", "F"), ("F", "F"), ("O", "O"))
 
 
@@ -361,6 +361,10 @@ class Block:
                 self.done.add((id(q), k))
                 m = self.room(k, "corridor", "hall", q.rect, S.hall, seat=False, coats=False, always=True)
                 self.join(r, m, wall, w=0.95, glazed=0.6 if kind == "office" else 0.0)
+                if k == 0 and q.name.startswith("yard"):    # the way in from behind, where shops have the front
+                    for d in self.b.doors:
+                        if abs((d.facing - 180 + 180) % 360 - 180) < 20 and q.u0 < d.u < q.u1 and abs(d.v - q.v1) < 1.6:
+                            self.I.entry(m, d)
                 ways.append((q, m, None))
                 todo += [y for y in left if y is not q and shared(q.rect, y.rect)]
                 for p, d in entries:                        # a lobby that lies on the corridor
