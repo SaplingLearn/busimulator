@@ -9,12 +9,11 @@ for the level sheets of roof on the main mesh, whoever drew them, and for what s
                      fans and curbs for the plain boxes the generator left there
     solar panels     on the five roofs that have them, by the number of modules the university publishes
 
-Two tiers. The bodies of the units are on the main mesh (they throw a shadow; it is what one sees from 100 m). All the rest is
-on the detail tier in materials named aloft_*: src/buildings.js keeps those in parts of their own, drawn only
-when the eye is above the street (ALOFT in src/main.js). From the pavement a parapet hides them, so there they cost
-nothing. Nothing that shows from the street may be made of aloft_*; what does is risers() in generic_roofs.py.
+All of it is on the detail tier in materials named aloft_*: src/buildings.js keeps those in parts of their own, drawn only when
+the eye is above the street (ALOFT in src/main.js). From the pavement a parapet hides them, so there they cost nothing, and
+the main mesh stays as it was. Nothing that shows from the street may be made of aloft_*; what does is risers() in generic_roofs.py.
 
-Only the solar arrays are known (refs/survey/bare-roofs.md). The rest is what such roofs have in Boston, by rule and
+Only the solar arrays and the planted roof are known (refs/survey/bare-roofs.md). The rest is what such roofs have in Boston, by rule and
 seed: ESTIMATE. Costs: 120 to 900 triangles a roof, the arrays 2 a module.
 """
 import math
@@ -27,9 +26,11 @@ PLAIN = {
     "aloft_roof_seam_dark": (62, 62, 64), "aloft_roof_seam_pale": (124, 124, 120),
     "aloft_roof_skirt_dark": (68, 68, 70), "aloft_roof_skirt_pale": (188, 188, 183), "aloft_roof_edge": (82, 81, 79),
     "aloft_roof_patch_dark": (66, 66, 69), "aloft_roof_patch_pale": (186, 186, 181), "aloft_roof_patch_gravel": (96, 93, 89),
+    "aloft_roof_patch_shade": (128, 128, 126), "aloft_mech": (156, 158, 160),
     "aloft_pad": (112, 111, 107), "aloft_pad_pale": (120, 121, 119), "aloft_sump": (86, 85, 83), "aloft_dark": (38, 39, 41), "aloft_curb": (92, 94, 96),
     "aloft_steel": (150, 154, 157), "aloft_alum": (186, 190, 193), "aloft_lead": (106, 109, 112), "aloft_glass": (92, 98, 100),
     "aloft_wood": (128, 104, 78), "aloft_gas_pipe": (196, 160, 60), "aloft_pv": (24, 32, 54), "aloft_pv_rim": (150, 154, 160),
+    "aloft_plant_red": (142, 98, 76), "aloft_plant_pale": (152, 156, 96), "aloft_plant_deep": (84, 112, 66), "aloft_plant_gold": (170, 158, 88),
 }
 KIT = {"kit_steel": "aloft_steel", "kit_alum": "aloft_alum", "kit_lead": "aloft_lead", "kit_dark": "aloft_dark", "kit_grey": "aloft_curb", "glass_dark": "aloft_glass"}
 
@@ -40,6 +41,7 @@ NOT_KIND = {"cas", "castle", "warren", "ballpark", "garage", "stuvi1", "stuvi2",
 
 # way: (modules, year or None). The counts are the university's; how they lie is ours.
 SOLAR = {"way/29930171": 1500, "way/29888004": 525, "way/825285416": 207, "way/29863053": 16, "way/277435862": 7}
+YAWKEY = "way/316156069"
 MODULE, PITCH, TILT = (2.1, 1.05), 1.5, math.tan(math.radians(10))     # m: a 480 W module lying on its long side; from row to row; the slope
 
 STEP = .5                       # m: the squares a roof is looked at by
@@ -247,7 +249,7 @@ def roofs(mesh, ctx):
                 out.append(Roof(mat, y, mine, [r] + [h for h in loops if G.signed_area(h) < 0 and G.point_in_ring(h[0], r)]))
     for r in out:
         for y, tris in over:
-            if y > r.y + .1:
+            if y > r.y + .05:
                 for t in tris:
                     r.cover(t)
         r.ready()
@@ -381,16 +383,17 @@ def plant_room(m, c, eu, hu, hv, y0, y1, rng):
             w.rect(m, "aloft_curb", w.L / 2 - .48, w.L / 2 + .48, y0 + .1, y0 + 2.15, .02)
 
 
-def unit(mesh, m, r, u, v, hu, hv, h, down):
-    """A packaged air unit on its curb: 20 triangles on the main mesh, about 90 aloft. down: the side its duct goes down at."""
+def unit(m, r, u, v, hu, hv, h, down):
+    """A packaged air unit on its curb, on a soft shade of its own (this tier throws no shadow): about 110 triangles. down: the side its duct goes down at."""
     c, y = r.at(u, v), r.y
     w = K.at_point(c, r.eu, tops=True)
+    r.quad(m, "aloft_roof_patch_" + ("dark" if tone(r) == "dark" else "gravel" if tone(r) == "gravel" else "shade"), u + down * .4, v, hu + .75, hv + .35, .045)
     w.box(m, "aloft_curb", -hu + .08, hu - .08, y, y + .3, -hv + .08, hv - .08, "flrk")
-    w.box(mesh, "mech", -hu, hu, y + .28, y + .28 + h, -hv, hv, "flrkt")
+    w.box(m, "aloft_mech", -hu, hu, y + .28, y + .28 + h, -hv, hv, "flrkt")
     fans(m, c, r.eu, hu, hv, y + .28 + h)
     louvres(m, w, hu, hv, y + .28, y + .28 + h)
     s = down * (hu + .4)
-    w.box(mesh, "mech", s - .4, s + .4, y + .02, y + .28 + h * .62, -hv * .55, hv * .55, "flrkt")          # supply and return, down through the roof
+    w.box(m, "aloft_mech", s - .4, s + .4, y + .02, y + .28 + h * .62, -hv * .55, hv * .55, "flrkt")          # supply and return, down through the roof
     r.take(u + down * .4, v, hu + .4, hv, .5)
     r.things.append((u, v, hu, hv, h))
 
@@ -441,7 +444,7 @@ def scatter(r, rng, hu, hv, room=.6, edge=1.2, tries=40):
             return u, v
 
 
-def equip(mesh, m, r, v, rng, ways, lids):
+def equip(m, r, v, rng, ways, lids):
     """What a large roof carries, in rows along the building: ESTIMATE."""
     on = [(r.to(c), hu, hv) for c, eu, hu, hv, y in lids if r.y + .4 < y < r.y + 5 and r.sky(*r.to(c)) == 0 and all(abs(x) < h for x, h in zip(r.to(c), (r.hu, r.hv)))]
     otype = getattr(v, "otype", None)
@@ -456,7 +459,7 @@ def equip(mesh, m, r, v, rng, ways, lids):
         row, u = [], -r.hu + 2.2 + hu + rng.random() * 3
         while want > 0 and u < r.hu - 2 - hu:
             if r.free(u + down * .4, line, hu + .4, hv, 1.1):
-                unit(mesh, m, r, u, line, hu, hv, h, down)
+                unit(m, r, u, line, hu, hv, h, down)
                 row.append(u)
                 want -= 1
                 u += pitch
@@ -565,6 +568,27 @@ def solar(m, r, count):
     return count - left
 
 
+def sedum(m, mesh, ctx, rng):
+    """The planted roof of the Yawkey Center: ten kinds of sedum are there (READ), here four colours in drifts on the green bed. How they lie: ESTIMATE."""
+    for mat, ny, pts, idx in list(_faces(mesh, ctx.start["main"])):
+        if mat != "roof_green" or ny < .99:
+            continue
+        flat = [(p[0], -p[2]) for p in pts]
+        c, eu, ev, hu, hv = G.obb(flat)
+        at = lambda u, v: (c[0] + eu[0] * u + ev[0] * v, c[1] + eu[1] * u + ev[1] * v)
+        inside = lambda p: any(abs(sum(abs(G.signed_area([p, t[i], t[i - 1]])) for i in range(3)) - abs(G.signed_area(t))) < .001 for t in ([flat[i] for i in q] for q in idx))
+        nu, nv = max(1, int(2 * hu / 1.9)), max(1, int(2 * hv / 1.3))
+        for j in range(nv):
+            for i in range(nu):
+                if rng.random() < .3:
+                    continue
+                u0, u1, v0, v1 = (-hu + 2 * hu * i / nu, -hu + 2 * hu * (i + 1) / nu, -hv + 2 * hv * j / nv, -hv + 2 * hv * (j + 1) / nv)
+                lean = rng.uniform(-.5, .5)
+                q = [at(u0 + lean, v0), at(u1 + lean, v0), at(u1 - lean, v1), at(u0 - lean, v1)]
+                if all(map(inside, q)):
+                    m.face("aloft_plant_" + rng.choice(("red", "pale", "deep", "gold", "deep")), [(p[0], pts[0][1] + .03, -p[1]) for p in q])
+
+
 # ---- every building ----------------------------------------------------------------------------------------
 
 def dress(mesh, b, ctx, vols):
@@ -578,6 +602,8 @@ def dress(mesh, b, ctx, vols):
     m, rng = Aloft(mesh.detail), K.rng(b, "aloft")
     row = any(getattr(v, "otype", None) == "row" for v in vols)
     ups = [h for v in vols for h in getattr(v, "bulkheads", ()) if h["kind"] == "stair"]
+    if b.ref == YAWKEY:
+        sedum(m, mesh, ctx, rng)
     if b.ref in SOLAR:
         left = SOLAR[b.ref]
         for r in sorted(found, key=lambda r: -r.area):
@@ -595,13 +621,13 @@ def dress(mesh, b, ctx, vols):
             v = min(vols, key=lambda v: abs(v.top - r.y))
             drains(m, r, rng)
             if G.B_GARAGE not in (getattr(v, "bands", None) or ()):                    # the deck of a garage: cars, no plant
-                equip(mesh, m, r, v, rng, ways, lids)
+                equip(m, r, v, rng, ways, lids)
         elif r.area >= 60:
             drains(m, r, rng)
     for c, eu, hu, hv, y in rooms:
         on = next((r for r in found if r.y + 2 < y < r.y + 7 and r.area > 4 * hu * hv and all(abs(x) < h for x, h in zip(r.to(c), (r.hu, r.hv))) and not r.sky(*r.to(c))), None)
         ring = K.ring(c, eu, hu, hv)
-        if on and all(any(y0 < on.y + .3 and t > y - .1 and _along(p, q, p1, q1) for p1, q1, y0, t in walls) for p, q in zip(ring, ring[1:] + ring[:1])):       # its walls are plain sheets from the roof up
+        if on and all(any(y0 < on.y + .7 and t > y - .1 and _along(p, q, p1, q1) for p1, q1, y0, t in walls) for p, q in zip(ring, ring[1:] + ring[:1])):       # its walls are plain sheets from the roof up
             plant_room(m, c, eu, hu, hv, on.y, y, rng)
     for c, eu, hu, hv, y in lids:
         if any(r.y + .6 < y < r.y + 5 and all(abs(x) < h for x, h in zip(r.to(c), (r.hu, r.hv))) for r in found):
