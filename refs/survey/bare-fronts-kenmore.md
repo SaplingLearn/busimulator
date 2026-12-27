@@ -36,7 +36,7 @@ Sources: Wikimedia Commons, `File:BU Towers3.jpg` (from the road, looking south-
 
 ESTIMATE: the garden ends of the towers (same as the street ends), the outer long sides.
 
-## 575 Commonwealth Avenue, `way/316156067`
+## 575 Commonwealth Avenue, `way/316156067` (superseded by `hojo-decks-and-garage.md`)
 
 Sources: `File:575 Commonwealth Ave.jpeg` (Wikimedia Commons, from the avenue); bu.edu/housing, 575 Commonwealth Avenue; the
 pocket-park pictures named under the classroom building.
