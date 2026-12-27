@@ -33,6 +33,7 @@ vec3 flBlossoms(vec2 p, float d) {
   }
   return r;
 }
+const vec3 flMean = vec3(0.83, 0.79, 0.72); // what flPlant comes to from afar, its leaves tilted: a hedge across the street is no lighter than one close by
 /** What to multiply the colour of a plant with at p, a place on the plane its surface lies in; lean: how its leaves tilt. Two layers and the dark behind them. */
 vec3 flPlant(vec2 p, float d, out vec2 lean) {
   vec4 a = flLeaves(p, d); float light = a.y; vec2 tone = a.xx;
@@ -57,13 +58,13 @@ export function leafy(material, { mulch = false, bright = 0.3, cards = false } =
     vec2 p = N.y > max(N.x, N.z) ? P.xz : N.x > N.z ? P.zy : P.xy;
     float w = min(length(dFdx(P)), length(dFdy(P))), d = green ? 0.055 : 0.04, see = 1.0 - smoothstep(0.35, 0.9, w / d);
     float big = flHash(floor(p * 3.0)) - 0.5;
-    C *= green ? 1.25 : 1.35;
+    vec3 far = C * (green ? 1.25 * flMean : vec3(1.35)); C *= green ? 1.25 : 1.35;
     if (see > 0.0) {
       vec2 lean; vec3 L = C * flPlant(p, d, lean);
-      C = mix(C, L, see);
+      C = mix(far, L, see);
       vec3 T = N.y > max(N.x, N.z) ? vec3(lean.x, 0.0, lean.y) : N.x > N.z ? vec3(0.0, lean.y, lean.x) : vec3(lean.x, lean.y, 0.0);
       normal = normalize(normal + (viewMatrix * vec4(T, 0.0)).xyz * 0.7 * see);
-    }
+    } else C = far;
     diffuseColor.rgb = C * (1.0 + 0.12 * big * see);
   }
 }`);

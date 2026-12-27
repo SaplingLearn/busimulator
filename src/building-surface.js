@@ -872,13 +872,14 @@ const body = /* glsl */ `
       diffuseColor.rgb *= 1.25; surfAO = 1.0; surfSun = 1.0; surfSlope = vec3(0.0);
       bool blooms = diffuseColor.r > diffuseColor.g || diffuseColor.b > diffuseColor.g; // a cushion of flowers: green shows between them
       if (blooms && see <= 0.0) diffuseColor.rgb = mix(vec3(0.05, 0.1, 0.025), diffuseColor.rgb, 0.7);
-      if (see > 0.0) {
+      if (see <= 0.0) { if (!blooms) diffuseColor.rgb *= flMean; }
+      else {
         vec2 lean; vec3 shade = flPlant(p, 0.055, lean), C = diffuseColor.rgb;
         if (blooms) {
           vec3 f = flBlossoms(p, 0.05); vec3 G = vec3(0.07, 0.14, 0.035) * shade;
           if (f.y > 0.0) { G = f.z > 0.5 ? vec3(0.35, 0.2, 0.03) : C * (0.75 + 0.6 * f.x) * (0.35 + 0.8 * f.y); lean *= 0.4; }
           diffuseColor.rgb = mix(mix(vec3(0.05, 0.1, 0.025), C, 0.7), G, see);
-        } else diffuseColor.rgb = C * mix(vec3(1.0), shade, see) * (1.0 + 0.12 * (flHash(floor(p * 3.0)) - 0.5) * see);
+        } else diffuseColor.rgb = C * mix(flMean, shade, see) * (1.0 + 0.12 * (flHash(floor(p * 3.0)) - 0.5) * see);
         surfSlope = vec3(-0.7 * see * lean, 0.0);
       }
     }
