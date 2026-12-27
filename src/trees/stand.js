@@ -6,15 +6,17 @@ import { KINDS } from './kinds/index.js';
 
 /** m above the ground: no limb hangs lower where people walk. Decided by the owner; src/trees/shade.js prunes there. */
 export const HEAD = 2.25;
-/** m from the trunk: this near, a tree on a lawn may fork lower; the player is stopped there (stopRadius). */
+/** m from the trunk: this near, a cherry on a lawn forks lower; the player is stopped there (trunkRadius). */
 export const FORK = 0.7;
 const CLEAR = 2.4, LOW = 1.8; // m: the lowest first limb of a tree; of a cherry on a lawn, which forks low
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Conifers keep their skirt and shrubs are bushes: neither is pruned. */
 const wild = (kind) => kind === 'conifer' || kind === 'shrub';
-/** What is pruned below HEAD: 0 nothing; 2 a street tree, leaves and wood; 4 one on a lawn, the wood farther out than FORK. */
-export const pruning = (t) => (wild(KINDS[t.kind] ? t.kind : 'maple') ? 0 : t.pit ? 2 : 4);
+/** What is pruned below HEAD: 0 nothing; 2 a street tree, leaves and wood; elsewhere the wood only: 4 a cherry, farther out
+ *  than FORK, 6 any other tree. (Those fork over HEAD, but the limbs of a pin oak or a linden come down again right beside
+ *  the trunk, where nothing stops the player.) */
+export const pruning = (t) => { const kind = KINDS[t.kind] ? t.kind : 'maple'; return wild(kind) ? 0 : t.pit ? 2 : kind === 'cherry' ? 4 : 6; };
 
 /** The variant (kind, grown form, seed) that suits a tree best: by height, then by crown and trunk. */
 export function formOf(t) {
@@ -33,7 +35,7 @@ export function formOf(t) {
 /** Scale, turn and lean of the form for this tree; girth: the trunk's own factor. */
 export function standing(t, size) {
   const h = (salt) => hash01(t.x, t.z, salt), lean = 0.035;
-  const cut = pruning(t), fork = !cut ? 0 : cut === 4 && t.kind === 'cherry' ? LOW : CLEAR;
+  const cut = pruning(t), fork = !cut ? 0 : cut === 4 ? LOW : CLEAR;
   const wide = clamp(t.w / size.w, 0.72, 1.4), high = Math.max(clamp(t.h / size.h, 0.72, 1.4), fork / (size.clear ?? size.h * 0.3));
   return {
     wide, high, sx: wide * (h(32) < 0.5 ? -1 : 1), sy: high, sz: wide * (0.94 + h(35) * 0.12),
