@@ -371,18 +371,21 @@ function glbWallSegments(data, covered, minTop = GLB_STEP_UP, slopes = false, le
  * millimetres; whoever stood in it sank through the porch. A tread carries up to SEAM beyond its sides.
  */
 const SEAM = 0.02; // m
-export function stepHeights(treads) {
+export function stepHeights(treads, seam = SEAM) {
   if (!treads?.length) return () => 0;
   const C = 4, cells = new Map(), rings = treads.map((t) => Float64Array.from(t.slice(1)));
   rings.forEach((r, n) => {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); }
-    for (let i = Math.floor((x0 - SEAM) / C); i <= Math.floor((x1 + SEAM) / C); i++) for (let j = Math.floor((z0 - SEAM) / C); j <= Math.floor((z1 + SEAM) / C); j++) { const k = i * 100003 + j, l = cells.get(k); if (l) l.push(n); else cells.set(k, [n]); }
+    for (let i = Math.floor((x0 - seam) / C); i <= Math.floor((x1 + seam) / C); i++) for (let j = Math.floor((z0 - seam) / C); j <= Math.floor((z1 + seam) / C); j++) { const k = i * 100003 + j, l = cells.get(k); if (l) l.push(n); else cells.set(k, [n]); }
   });
   return (x, z) => {
     const l = cells.get(Math.floor(x / C) * 100003 + Math.floor(z / C)); let y = 0;
     if (l) for (let i = 0; i < l.length; i++) if (treads[l[i]][0] > y && ringContains(rings[l[i]], x, z)) y = treads[l[i]][0];
-    if (l && y === 0) for (let i = 0; i < l.length; i++) if (treads[l[i]][0] > y && ringNear(rings[l[i]], x, z, SEAM)) y = treads[l[i]][0];
+    if (l && seam > 0) { // (over the ground, or over something lower than the step before it)
+      const over = y > 0 ? y + GLB_STEP_RISE + 0.01 : 0;
+      for (let i = 0; i < l.length; i++) if (treads[l[i]][0] > over && treads[l[i]][0] > y && ringNear(rings[l[i]], x, z, seam)) y = treads[l[i]][0];
+    }
     return y;
   };
 }
@@ -397,7 +400,7 @@ function ringNear(r, x, z, d) {
 }
 /** Of the glb's wall segments those that are no riser: a riser has a tread at its top and one a step lower (or the ground) before it. */
 function withoutRisers(segs, treads, solidAt) {
-  const at = stepHeights(treads), OUT = 0.07;
+  const at = stepHeights(treads, 0), OUT = 0.07;
   return segs.filter((g) => {
     if (g.top > 1.6) return true;
     const dx = g.bx - g.ax, dz = g.bz - g.az, L = Math.hypot(dx, dz) || 1, nx = -dz / L * OUT, nz = dx / L * OUT;

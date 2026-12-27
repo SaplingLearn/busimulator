@@ -796,7 +796,7 @@ if (USE_GLB && glb && !BAKED) {
       const m = k + 2 < t.length ? k + 2 : 1, dx = t[m] - t[k], dz = t[m + 1] - t[k + 1], L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L;
       for (let q = 0.01; q < L; q += 0.02) {
         const x = t[k] + dx * q / L, z = t[k + 1] + dz * q / L, low = Math.min(col.stepAt(x + nx * 0.04, z + nz * 0.04), col.stepAt(x - nx * 0.04, z - nz * 0.04)) - GLB_STEP_RISE - 0.01;
-        for (let e = -0.03; low > 0 && e <= 0.03; e += 0.002) if (col.stepAt(x + nx * e, z + nz * e) < low && col.isFree(x + nx * e, z + nz * e, PLAYER_RADIUS - 0.01)) { slits.push(`${f2(x)},${f2(z)}`); break; }
+        for (let e = -0.03; low > 0 && e <= 0.03; e += 0.002) if (col.stepAt(x + nx * e, z + nz * e) < low && col.isFree(x + nx * e, z + nz * e, 0.34)) { slits.push(`${f2(x)},${f2(z)}`); break; }
       }
     }
     check(!slits.length, 'no slit in the floor of a porch or a stoop', `${slits.length}: ${slits.slice(0, 8).join('; ')}`);
