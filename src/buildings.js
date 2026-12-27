@@ -339,12 +339,15 @@ export function mergeBuildings(root, options = {}) {
 
     if (bucket.detailParts.length) {
       // the detail tier: same material (same program, same atlas), its own batch and band
-      const dg = mergeBucket({ ...bucket, parts: bucket.detailParts });
-      detailTriangles += dg.index.count / 3;
+      // what lies on the flat roofs (tools/closeup/fronts_roofs.py) in parts of its own: only an eye up high sees it
+      const aloft = options.chunked ? bucket.detailParts.filter((p) => p.material.name.startsWith('aloft_')) : [];
+      const dg = mergeBucket({ ...bucket, parts: bucket.detailParts.filter((p) => !aloft.includes(p)) }), up = aloft.length ? mergeBucket({ ...bucket, parts: aloft }) : null;
+      detailTriangles += (dg.index.count + (up?.index.count ?? 0)) / 3;
       let dm;
       if (options.chunked) {
-        const parts = [...splitGeometry(dg, detailCellKey).values()]
-          .map((g) => ({ geometry: g, kind: 'building-detail', far: DETAIL_FAR, occluder: false }));
+        const cut = (geometry, kind) => [...splitGeometry(geometry, detailCellKey).values()].map((g) => ({ geometry: g, kind, far: DETAIL_FAR, occluder: false }));
+        const parts = [...cut(dg, 'building-detail'), ...(up ? cut(up, 'building-aloft') : [])];
+        up?.dispose();
         dm = new ChunkedBatch(parts, material, `${material.name}-detail`, { facing: opaqueFront(material) });
       } else {
         dm = new THREE.Mesh(dg.clone(), material);

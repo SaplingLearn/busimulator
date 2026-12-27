@@ -493,6 +493,7 @@ OTHER_ROWS = {BS72, "relation/9679571", "relation/9712515"}      # the row house
 def tops(mesh, b, ctx, vols):
     """Roof edges, drains and bulkheads of every ordinary building that nobody dressed (see the head). The
     tops of the row houses are rows_roofline's."""
+    G.CLOSEUP.fronts_roofs.dress(mesh, b, ctx, vols)     # what lies and stands on the flat roofs, for the eye in the air
     if b.ref not in OTHER_ROWS and any(getattr(v, "otype", None) == "row" for v in vols):
         return
     edges = [e for v in vols for e in getattr(v, "top_edges", ()) if not e["off"] and not e.get("done")]
