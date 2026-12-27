@@ -31,8 +31,9 @@ const HOURS = [3, 7.5, 9, 10, 12.5, 15, 18, 20, 22], DAYS = [0, 3, 5];
 /** The height of the highest face that looks up at a point between lo and hi, of all furniture of a room: read from the triangles. */
 function under(b, room, x, z, lo, hi) {
   const P = b.placed, Q = kit.quads; let best = null;
-  for (let i = 0; i < P.n; i++) {
-    if (P.room[i] !== room) continue;
+  if (!b.inRoom) { b.inRoom = new Map(); for (let i = 0; i < P.n; i++) { if (!b.inRoom.has(P.room[i])) b.inRoom.set(P.room[i], []); b.inRoom.get(P.room[i]).push(i); } }
+  for (const i of b.inRoom.get(room) ?? []) {
+    if (Math.abs(P.x[i] - x) > 5 || Math.abs(P.z[i] - z) > 5) continue;
     const part = kit.parts.get(b.parts[P.part[i]]), B = part.box, c = Math.cos(P.turn[i]), s = Math.sin(P.turn[i]), dx = x - P.x[i], dz = z - P.z[i], lx = dx * c - dz * s, lz = dx * s + dz * c;
     if (lx < B[0] || lx > B[1] || lz < B[4] || lz > B[5] || P.y[i] + B[3] < lo || P.y[i] + B[2] > hi) continue;
     for (let q = part.near.first; q < part.near.first + part.near.opaque; q++) for (const t of Q.tri[q] ? [[0, 1, 2]] : [[0, 1, 2], [0, 2, 3]]) {
@@ -93,7 +94,7 @@ for (const [ref] of index.buildings) {
     if (p.soft) all.soft++;
     if (p.seat) {
       all.seats++;
-      if (i % 3 === 0 || only.length) { const y = under(b, p.room, hips[0], hips[1], p.y + 0.3, p.y + 0.62); if (y === null || Math.abs(y - p.y - 0.45) > 0.1) wrong.seat.push(`${name(p)}: ${y === null ? 'nothing' : (y - p.y).toFixed(2)}`); }
+      { const y = under(b, p.room, hips[0], hips[1], p.y + 0.3, p.y + 0.62); if (y === null || Math.abs(y - p.y - 0.45) > 0.1) wrong.seat.push(`${name(p)}: ${y === null ? 'nothing' : (y - p.y).toFixed(2)}`); }
     } else {
       all.stand++;
       if (Math.abs((W.ground(p.x, p.z, p.y) ?? 99) - p.y) > 0.03) wrong.floor.push(name(p));
@@ -186,7 +187,7 @@ if (campus) {
   check(folk.talker === k && /^E · /.test(player.offer.hint) && player.offer.act() && said?.line.length > 10, '665: the barista has a word for the player', JSON.stringify(said));
   // walking on a place where somebody stands is not possible
   k.folk.on = true; const q = W.resolve(k.x + 0.1, k.z, 0, k.x + 1, k.z); check(Math.hypot(q.x - k.x, q.z - k.z) > 0.4, '665: the player cannot walk through a person');
-  if (globalThis.gc) { gc(); const h0 = process.memoryUsage().heapUsed; for (let i = 0; i < 2000; i++) { clock.seconds += 1e-3; folk.update(1e-3, I, [], 'inside', eye); } const grown = (process.memoryUsage().heapUsed - h0) / 2000; check(grown < 12000, // (numbers in boxes; no object of ours)
+  if (globalThis.gc) { gc(); const h0 = process.memoryUsage().heapUsed; for (let i = 0; i < 2000; i++) { clock.seconds += 1e-3; folk.update(1e-3, I, [], 'inside', eye); } const grown = (process.memoryUsage().heapUsed - h0) / 2000; check(grown < 5000, // (nearly all of it in the crowd of the streets and in three.js)
     '665: hardly anything allocated from picture to picture', `${Math.round(grown)} bytes`); }
 }
 void classAt; void kindOf;

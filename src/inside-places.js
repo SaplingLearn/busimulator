@@ -2,7 +2,7 @@
 // runs it under node. src/interiors-people.js draws them.
 //
 //   steps = places(b, world, kit)     a generator (a building is made in slices): its value is the list of places
-//   filled(b, places, i, day, hour)   is somebody at place i then? A pure function: the same for the same day and hour
+//   filled(place, day, hour)          is somebody there then? A pure function: the same for the same day and hour
 //
 // PLACES ARE READ OFF THE FURNITURE the building's file carries, so nothing is baked for them: the seat of a chair (how high, how
 // deep, how many side by side) from the chair's own faces, the table before it and what lies there from the parts round it, the
@@ -12,7 +12,7 @@
 // NOBODY IS IN THE WAY. Whoever stands or sits is as solid to the player as a chair (createWorld().folk): somebody one can walk
 // through is no person, and one who leans aside would have to leave the seat. So a place is taken only where a person closes
 // nothing: the free floor round it has to be in one piece with everybody else at his place too, or the place is dropped (standing)
-// or lets the player by (seated: `soft`).
+// or lets the player by (`soft`: a few seats in narrow rows, and staff who stand before a door behind their counter).
 
 import { RADIUS } from './interiors-world.js';
 
@@ -246,11 +246,11 @@ export function* places(b, world, kit) {
       return false;
     };
     /** Room for somebody who stands: floor under him, nothing in him, no door shut by him. */
-    const stands = (x, z, y, far = 0.8) => {
+    const stands = (x, z, y, far = 0.8, behind = false) => { // behind: a counter, where nobody else has a way
       const g = world.ground(x, z, y);
       if (g === null || Math.abs(g - y) > 0.02 || world.roomAt(x, y + 0.9, z) !== r.i) return false;
-      if (world.resolve(x, z, y, x, z, 0.24).hit || low(x, z, y, 0.17) || !clearOfDoors(x, z, y, far)) return false;
-      for (const wide of [0.22, 0.38]) { const o = open(x, z, y, wide, 72); if (!o.free || !o.whole) return false; }
+      if (world.resolve(x, z, y, x, z, behind ? 0.2 : 0.24).hit || low(x, z, y, 0.17) || !clearOfDoors(x, z, y, far)) return false;
+      if (!behind) for (const wide of [0.22, 0.38]) { const o = open(x, z, y, wide, 72); if (!o.free || !o.whole) return false; }
       return true;
     };
     /** Something lower than a step, that the player would climb and a person cannot stand in. */
@@ -270,12 +270,14 @@ export function* places(b, world, kit) {
         if (!back) continue;
         const teacher = kind === 'class';
         if (staff >= (teacher ? 1 : kind === 'cafe' ? 2 : 1)) continue;
-        for (const side of teacher ? [-1, 1] : [-1]) for (const dx of teacher ? [0.1, 0.9, -0.9, 0] : [-0.35, 0.35, 0]) {
+        for (const side of teacher ? [-1, 1] : [-1]) for (const dx of teacher ? [0.1, 0.9, -0.9, 0] : [-0.35, 0.35, 0, -0.7, 0.7]) {
           const [x, z] = put(i, dx, back * side), high = kit.parts.get(n).box[3];
-          if (staff && mine.some((p) => Math.hypot(p.x - x, p.z - z) < 1.1) || !stands(x, z, P.y[i], teacher ? 0.7 : 0.4)) continue;
+          if (staff && mine.some((p) => Math.hypot(p.x - x, p.z - z) < 1.1) || !stands(x, z, P.y[i], teacher ? 0.7 : 0.4, !teacher)) continue;
           let turn = P.turn[i] + (side < 0 ? 0 : Math.PI);
           if (teacher) { const c = middle(list.filter((k) => shape(kit, name(k)).seats).map((k) => [P.x[k], P.z[k]])); if (c) turn = Math.atan2(c[0] - x, c[1] - z); }
-          add({ role: teacher ? 'teacher' : 'staff', x, y: P.y[i], z, y0: P.y[i], turn, does: teacher ? ['give'] : [high < 1.12 && Math.abs(turn - P.turn[i]) < 0.01 ? 'work' : 'stand'], r: 0.2, rank: staff });
+          // a door behind the counter: whoever goes there may pass him
+          const past = !teacher && r.ports.some((o) => { if (!world.passable(o)) return false; const f = o.a === r.i ? o.pa : o.pb, [, lz] = local(i, (f[0][0] + f[1][0]) / 2, (f[0][1] + f[1][1]) / 2); return lz < -0.3 && Math.hypot(f[0][0] - x, f[0][1] - z) < 5; }) && !open(x, z, P.y[i], 0.2, 72).whole;
+          add({ role: teacher ? 'teacher' : 'staff', soft: past, x, y: P.y[i], z, y0: P.y[i], turn, does: teacher ? ['give'] : [high < 1.12 && Math.abs(turn - P.turn[i]) < 0.01 ? 'work' : 'stand'], r: past ? 0 : 0.2, rank: staff });
           staff++;
           if (!teacher && (kind === 'cafe' || kind === 'shop' || kind === 'lobby')) { // whoever is served, and the next ones behind
             const b0 = kit.parts.get(n).box;
@@ -324,6 +326,8 @@ export function* places(b, world, kit) {
         const bx = x - fx * 0.16, bz = z - fz * 0.16;
         if (mine.some((p) => p.seat && (Math.hypot(p.bx - bx, p.bz - bz) < 0.45 || Math.hypot(p.x - x + (Math.sin(p.turn) - fx) * 0.15, p.z - z + (Math.cos(p.turn) - fz) * 0.15) < 0.42))) continue; // side by side, and no knees in knees
         if (blocked(world, bx, bz, top + 0.12, top + 0.75, 0.13, i) || walled(world, x + fx * 0.22, z + fz * 0.22, top - 0.1, 0.1)) continue;
+        // somebody has left his things on this seat: nobody sits on them
+        if (round.some((k) => /laptop|tablet|book|paper|bag|backpack|cup|mug|tray|headphones|coat/.test(name(k)) && !/case|shelf|rack/.test(name(k)) && Math.abs(P.y[k] - top) < 0.08 && Math.hypot(P.x[k] - x + fx * 0.05, P.z[k] - z + fz * 0.05) < 0.36)) continue;
         if (table) for (const k of round) { // what lies there
           const n = name(k);
           if (P.y[k] < table - 0.05 || P.y[k] > table + 0.1 || Math.hypot(P.x[k] - x - fx * 0.35, P.z[k] - z - fz * 0.35) > 0.42) continue;
