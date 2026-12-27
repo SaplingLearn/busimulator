@@ -80,9 +80,9 @@ export function createPassportBook({ passport, player, clock, errands = [], read
     root = el('div'); root.id = 'passport'; root.hidden = true;
     root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Campus passport');
     root.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="worn" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
-      <feTurbulence type="fractalNoise" baseFrequency=".045" numOctaves="2" seed="7" result="wide"/><feDisplacementMap in="SourceGraphic" in2="wide" scale="2.2" xChannelSelector="R" yChannelSelector="G" result="rough"/>
-      <feTurbulence type="fractalNoise" baseFrequency=".5" numOctaves="2" seed="3" result="fine"/><feColorMatrix in="fine" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -5 0 0 0 3.75" result="specks"/>
-      <feColorMatrix in="wide" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 -2.6 0 0 2.25" result="patches"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".045" numOctaves="2" seed="7" result="wide"/><feDisplacementMap in="SourceGraphic" in2="wide" scale="1.6" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="1" seed="3" result="fine"/><feColorMatrix in="fine" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -6 0 0 0 5.1" result="specks"/>
+      <feColorMatrix in="wide" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 -1.9 0 0 2.02" result="patches"/>
       <feComposite in="rough" in2="specks" operator="in" result="dry"/><feComposite in="dry" in2="patches" operator="in"/></filter></svg>`;
     const nav = el('div', 'line'); nav.setAttribute('role', 'tablist'); nav.setAttribute('aria-label', 'Pages');
     tabs = PAGES.map((q, i) => {
@@ -96,7 +96,7 @@ export function createPassportBook({ passport, player, clock, errands = [], read
     document.body.append(root);
   }
   const halves = (cls = '') => { const l = el('section', `half left ${cls}`), r = el('section', `half right ${cls}`); return [l, r]; };
-  const press = (e, kind, id, n) => { if (fresh.has(`${kind}/${id}`)) { e.classList.add('fresh'); e.style.setProperty('--n', n); } };
+  const press = (e, kind, id, n) => { if (fresh.has(`${kind}/${id}`)) { e.classList.add('fresh'); e.style.setProperty('--n', Math.min(n, 4)); } };
 
   /** The bearer: who, how much, and the map. */
   function bearer() {
@@ -132,7 +132,7 @@ export function createPassportBook({ passport, player, clock, errands = [], read
   })));
   const A0 = -70, A1 = long + 250, MIDDLE = 0.6; // m of the avenue from one edge of the map to the other; how far down it lies
   function map() {
-    const box = el('div', 'map'), canvas = el('canvas'), say = el('p', 'where'), spots = el('div', 'spots'), hint = 'A ring is a stamp you do not have yet.';
+    const box = el('div', 'map'), canvas = el('canvas'), say = el('p', 'where'), spots = el('div', 'spots'), hint = countOf('place') < total.place ? 'A ring is a stamp you do not have yet.' : 'Every stop has been stamped.';
     say.textContent = hint; say.setAttribute('aria-live', 'polite'); canvas.setAttribute('aria-hidden', 'true');
     const wide = A1 - A0;
     for (const p of passport.places) {
@@ -168,7 +168,7 @@ export function createPassportBook({ passport, player, clock, errands = [], read
     here.forEach((p, i) => {
       const when = passport.when('place', p.id), cell = el('figure', when ? 'got' : 'gap'); cell.dataset.id = p.id;
       if (when) { const pic = el('div', 'pic'), words = el('figcaption'); pic.innerHTML = stampSvg(p.id, { when: dateOf(when).toUpperCase(), turn: crooked(p.id) }); words.append(el('b', '', p.name), el('span', '', p.note)); cell.append(pic, words); if (fresh.has(`place/${p.id}`)) press(cell, 'place', p.id, n++); }
-      else cell.append(el('p', '', p.hint));
+      else { const pic = el('div', 'pic'); pic.innerHTML = stampSvg(p.id, { turn: crooked(p.id) }); cell.append(pic, el('figcaption', '', p.hint)); } // (its shape only: src/passport-book.css)
       (i < split ? l : r).append(cell);
     });
     body.append(l, r);
@@ -178,8 +178,8 @@ export function createPassportBook({ passport, player, clock, errands = [], read
     const [l, r] = halves('things'), split = Math.ceil(gifts.length / 2); let n = 0;
     for (const h of [l, r]) h.style.setProperty('--cols', split > 6 ? 4 : 3);
     gifts.forEach((g, i) => {
-      const got = passport.has('gift', g.key), cell = el('figure', got ? 'got' : 'gap');
-      if (got) { const pic = el('div', 'pic'); pic.style.rotate = `${crooked(g.key, 9).toFixed(1)}deg`; pic.append(paintGift(g, 240)); cell.append(pic, el('figcaption', '', g.name)); if (fresh.has(`gift/${g.key}`)) press(cell, 'gift', g.key, n++); } else cell.append(el('p', '', `A ${g.kind}`));
+      const got = passport.has('gift', g.key), cell = el('figure', got ? 'got' : 'gap'), pic = el('div', 'pic');
+      pic.style.rotate = `${crooked(g.key, 9).toFixed(1)}deg`; pic.append(paintGift(g, 240)); cell.append(pic, el('figcaption', '', got ? g.name : `A ${g.kind}`)); if (got && fresh.has(`gift/${g.key}`)) press(cell, 'gift', g.key, n++);
       (i < split ? l : r).append(cell);
     });
     if (!gifts.length) l.append(el('p', 'none', 'Nobody has given you anything yet.'));
@@ -226,7 +226,7 @@ export function createPassportBook({ passport, player, clock, errands = [], read
     note.hidden = true; clearTimeout(gone); queue.length = 0;
     player.release?.(); document.exitPointerLock?.();
     page = to ?? (last ? Math.max(0, pageOf(last)) : page); last = null;
-    root.hidden = false; fill(); tabs[page].focus({ preventScroll: true });
+    root.hidden = false; fill(); body.focus({ preventScroll: true });
   }
   function close() {
     if (!open) return;

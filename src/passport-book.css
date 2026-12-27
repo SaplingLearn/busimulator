@@ -17,7 +17,7 @@ body:has(#passport:not([hidden])) :is(#help, #hint, #say, #stats) { display: non
 #passport .stop[aria-selected="true"] span { color: #fff; background: var(--green); }
 #passport .stop:focus-visible { outline: none; }
 #passport .stop:focus-visible span { outline: .19em solid #f3c33c; outline-offset: .1em; }
-#passport .shut { position: absolute; justify-self: end; grid-row: 1; grid-column: 1; align-self: start; margin-top: .3em; padding: .42em .5em .3em .8em; font-weight: 700; color: #fff; background: var(--ink); border: 0; border-radius: .38em; }
+#passport .shut { position: absolute; justify-self: end; grid-row: 1; grid-column: 1 / 2; align-self: start; margin-top: .3em; padding: .42em .5em .3em .8em; font-weight: 700; color: #fff; background: var(--ink); border: 0; border-radius: .38em; }
 #passport kbd { margin-left: .55em; padding: .15em .42em 0; font: inherit; color: var(--ink); background: #fff; border-radius: .2em; }
 
 /* the book */
@@ -65,15 +65,16 @@ body:has(#passport:not([hidden])) :is(#help, #hint, #say, #stats) { display: non
 #passport .stamps { display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: .4em 1.2em; padding: .9em 1.5em 1em; }
 #passport figure { margin: 0; min-width: 0; min-height: 0; }
 #passport .stamps figure { display: grid; grid-template-rows: 12.2em auto; justify-items: center; align-content: start; text-align: center; }
-#passport .stamp { display: block; width: 100%; height: 100%; overflow: visible; filter: url(#worn); mix-blend-mode: multiply; }
+#passport .stamp { display: block; width: 100%; height: 100%; overflow: visible; filter: url(#worn); }
+#passport .pic { mix-blend-mode: multiply; } #passport .things .got .pic { mix-blend-mode: normal; }
 #passport .stamp .over, #found .stamp .over { mix-blend-mode: multiply; }
 #passport .stamps .pic { width: 12.2em; height: 12.2em; }
-#passport figcaption b { display: block; margin-top: .25em; font-weight: 700; line-height: 1.2; } #passport .stamps figcaption span { display: block; font-size: .9em; line-height: 1.25; }
-#passport .stamps .gap { display: grid; grid-template-rows: none; place-content: center; margin: .6em .4em; border: .08em solid #a9bbb0; border-radius: .5em; }
-#passport .gap p { max-width: 11.5em; margin: 0; text-wrap: balance; color: #43554b; }
-#passport .here { border-color: var(--ink) !important; box-shadow: 0 0 0 .14em var(--ink); border-radius: .5em; }
-#passport .got.here { box-shadow: none; } #passport .got.here b { text-decoration: underline; text-decoration-thickness: .16em; text-underline-offset: .2em; }
-#passport .fresh .pic { animation: press .34s cubic-bezier(.3, .7, .3, 1) calc(.25s + var(--n, 0) * .22s) both; }
+#passport figcaption b { display: block; margin-top: .25em; font-weight: 700; line-height: 1.2; } #passport .stamps figcaption span { display: block; font-size: .94em; line-height: 1.25; text-wrap: balance; }
+/* a missing one leaves its shape in the paper */
+#passport .gap .stamp, #passport .gap canvas { filter: brightness(0) opacity(.075); }
+#passport .stamps .gap figcaption { max-width: 15em; margin-top: .25em; text-wrap: balance; }
+#passport .here :is(b, figcaption):not(:has(b)) { text-decoration: underline; text-decoration-thickness: .16em; text-underline-offset: .2em; }
+#passport .fresh .pic { animation: press .34s cubic-bezier(.3, .7, .3, 1) calc(.2s + var(--n, 0) * .16s) both; }
 @keyframes press { from { opacity: 0; transform: scale(1.5); } 62% { opacity: 1; transform: scale(.965); } to { opacity: 1; transform: none; } }
 
 /* things that were given */
@@ -81,7 +82,6 @@ body:has(#passport:not([hidden])) :is(#help, #hint, #say, #stats) { display: non
 #passport .things figure { display: grid; grid-template-rows: 1fr auto; justify-items: center; text-align: center; }
 #passport .things .pic { display: grid; place-items: center; min-height: 0; } #passport .things canvas { width: 10.4em; height: 10.4em; max-width: 100%; max-height: 100%; object-fit: contain; }
 #passport .things figcaption { font-size: .9em; line-height: 1.2; min-height: 2.4em; text-wrap: balance; }
-#passport .things .gap { display: grid; grid-template-rows: none; place-content: center; margin: .8em .6em; border: .08em solid #a9bbb0; border-radius: .5em; }
 
 /* events and errands */
 #passport h3 { margin: 0 0 .5em; font-size: 1.5em; font-weight: 800; letter-spacing: -.01em; line-height: 1.1; }

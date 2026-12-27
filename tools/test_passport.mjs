@@ -24,7 +24,15 @@ const none = (l, what, n = '') => check(!l.length, what, l.length ? l.slice(0, 6
 const shop = (o = {}) => { const m = new Map(Object.entries(o)); return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 const mid = (h) => (!h ? 13 : h[0] < h[1] ? (h[0] + h[1]) / 2 : ((h[0] + h[1] + 24) / 2) % 24);
 
-console.log('places');
+console.log('memory'); // (first, before the world fills it)
+{
+  const player = { position: { x: 480.5, y: 0, z: -20 }, cameraYaw: 0, flying: false }, clock = { hours: 3.9, day: 2 }, at = { player, clock }, pass = createPassport({ storage: null, clock, events: EVENTS }), out = { inside: null, room: null }, STEPS = 200000;
+  let per = Infinity; // the least of a few goes: the first ones still hold what the engine needs to make the code fast
+  for (let go = 0; go < 5; go++) { globalThis.gc?.(); const before = process.memoryUsage().heapUsed; for (let i = 0; i < STEPS; i++) { player.position.x = 480.5 + (i % 40); pass.update(0.3, at, out); } per = Math.min(per, (process.memoryUsage().heapUsed - before) / STEPS); }
+  check(!globalThis.gc || per < 16, 'next to nothing is allocated from look to look', globalThis.gc ? `${per.toFixed(2)} bytes` : 'not measured: node --expose-gc');
+}
+
+console.log('\nplaces');
 const ids = PLACES.map((p) => p.id);
 check(new Set(ids).size === ids.length && ids.every((i) => /^[a-z]+$/.test(i)), `${ids.length} places, each with an id of its own`);
 none([...ids.filter((i) => !hasStamp(i)), ...STAMP_IDS.filter((i) => !ids.includes(i))], 'each has a stamp, and no stamp is left over');
@@ -88,12 +96,5 @@ none(broken.filter((t) => { const p = createPassport({ storage: shop({ [KEY]: t 
 { const no = () => { throw new Error('no'); }, p = createPassport({ storage: { getItem: no, setItem: no, removeItem: no } }); check(p.add('place', 'arena') && p.has('place', 'arena') && createPassport({ storage: null }).add('place', 'arena'), 'a full or forbidden one is no reason to stop'); }
 { const s = shop({ [OLD_POCKET]: '{"flyer":["pigeons"],"button":["naps",3]}' }), p = createPassport({ storage: s }); check(p.has('gift', 'flyer/pigeons') && p.count('gift') === 2 && !s.m.has(OLD_POCKET) && createPassport({ storage: s }).count('gift') === 2 && createPocket(p).has({ kind: 'flyer', id: 'pigeons' }), 'what was in the pocket before moves over once'); }
 
-console.log('\nmemory');
-{
-  const pass = createPassport({ storage: null, clock, events: EVENTS }), out = { inside: null, room: null }, STEPS = 200000; clock.hours = 3.9; clock.day = 2; player.position.x = 500; player.position.y = 0; player.position.z = -20;
-  let per = Infinity; // the least of a few goes: the first ones still hold what the engine needs to make the code fast
-  for (let go = 0; go < 5; go++) { globalThis.gc?.(); const before = process.memoryUsage().heapUsed; for (let i = 0; i < STEPS; i++) { player.position.x = 480.5 + (i % 40); pass.update(0.3, ctx, out); } per = Math.min(per, (process.memoryUsage().heapUsed - before) / STEPS); }
-  check(!globalThis.gc || per < 16, 'next to nothing is allocated from look to look', globalThis.gc ? `${per.toFixed(2)} bytes` : 'not measured: node --expose-gc');
-}
 console.log(bad ? `\n${bad} checks FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);
