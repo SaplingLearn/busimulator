@@ -57,6 +57,42 @@ class House(cds.House):
     def join(self, a, b, y0, y1, only=None, mat="qu_panel"):
         return super().join(a, b, y0, y1, only, mat)
 
+    def melt(self, hall, a, b, y0, y1, floor=None):
+        """The atrium's cell and the two halls round it are one space: nothing is left standing where their corners meet,
+        neither the ends of walls nor their posts. floor: what fills the slits between the cells there."""
+        near = lambda p: min(self._to_line(p, ATRIUM[i - 1], ATRIUM[i]) for i in range(len(ATRIUM))) < 0.13
+        for r in (a, b):
+            for e, f, lo, hi in self.shared(hall, r):
+                self.hole(hall, r, e, f, lo, hi, y0, y1, "qu_cream", (True, True))
+        for e, f, lo, hi in self.shared(a, b):
+            p, _, _, d, _ = a.edge(e)
+            ends = [near((p[0] + d[0] * t, p[1] + d[1] * t)) for t in (lo, hi)]
+            self.hole(a, b, e, f, lo, hi, y0, y1, "qu_panel", ends)
+        for r in (hall, a, b):                             # the few centimetres left at the ends of these walls and between the two halls
+            for e in range(len(r.ring)):
+                p, q, L, _, _ = r.edge(e)
+                if not (near(p) and near(q)):
+                    continue
+                at = 0.0
+                for o in sorted((o for o in r.openings[e] if abs(o[2] - y0) < 1e-3), key=lambda o: o[0]) + [None]:
+                    to = o[0] if o else L
+                    if 1e-3 < to - at < 0.2:
+                        r.openings[e].append((at, to, y0, y1, r.openings[e][0][4]))
+                    at = o[1] if o else L
+        if floor:
+            big = ring_off(ATRIUM, -G)
+            for c, d in zip(ATRIUM, big):
+                u0, u1, v0, v1 = *sorted((c[0], d[0])), *sorted((c[1], d[1]))
+                face(hall.trim, floor, [Z((u0, v0), y0), Z((u1, v0), y0), Z((u1, v1), y0), Z((u0, v1), y0)], (0, 1, 0))
+            for u, v in ((big[0][0], 22.0), (A1, 24.5)):
+                face(hall.trim, floor, [Z((u, v), y0), Z((u + G, v), y0), Z((u + G, v + G), y0), Z((u, v + G), y0)], (0, 1, 0))
+
+    @staticmethod
+    def _to_line(p, a, b):
+        L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2
+        t = max(0, min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L2))
+        return math.dist(p, (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+
     @staticmethod
     def block(m, mat, u0, v0, y0, u1, v1, y1, skip=""):
         m.box(mat, u0, y0, -v1, u1, y1, -v0, skip)

@@ -108,7 +108,7 @@ def skyline(m, y):
     v = (a[1] + b[1]) / 2
     Q = lambda mat, s0, h0, s1, h1, z: face(m, mat, [Z((a[0] - z, v - s), y + h) for s, h in ((s0, h0), (s1, h0), (s1, h1), (s0, h1))], (-1, 0, 0))
     Q("qu_white", -2.35, -0.66, 2.35, 0.72, 0.03), Q("#8c1f2c", -2.29, -0.60, 2.29, 0.66, 0.034)
-    s = -2.0
+    s = -1.05
     for w, h, k in ((0.34, 0.62, 2), (0.26, 0.86, 1), (0.42, 0.50, 3), (0.30, 1.02, 2), (0.36, 0.70, 2), (0.24, 0.42, 1)):
         Q("qu_ink_white", s, -0.52, s + w, -0.52 + h, 0.038)
         for i in range(k):                                  # rows of windows as dark bands

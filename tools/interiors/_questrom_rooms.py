@@ -2,6 +2,7 @@
 Sources and what is estimated: refs/survey/questrom-inside.md."""
 import math
 
+from . import _builder
 from ._cds_kit import face
 from ._mesh import Mesh
 from .questrom import ATRIUM, G, H1, H2, ROOM, STAIR, UP, Z, ring_off
@@ -91,10 +92,9 @@ def shell(H):
 
     # ---- one open space
     t0, t1 = H1 - 0.01, UP + H2 - 0.01
-    H.join(ent, south, 0, t0), H.join(south, north, 0, t0), H.join(corr, south, 0, 2.99), H.join(corr, lift1, 0, 2.99), H.join(side, lift1, 0, 2.99)
-    H.join(hall, south, 0, t0, mat="qu_cream"), H.join(hall, north, 0, t0, mat="qu_cream")
-    H.join(hall, sgal, UP, t1, mat="qu_cream"), H.join(hall, ngal, UP, t1, mat="qu_cream")
-    H.join(sgal, ngal, UP, t1), H.join(ncorr, ngal, UP, t1), H.join(scorr, sgal, UP, t1), H.join(passage, ncorr, UP, t1), H.join(passage, scorr, UP, t1)
+    H.join(ent, south, 0, t0), H.join(corr, south, 0, 2.99), H.join(corr, lift1, 0, 2.99), H.join(side, lift1, 0, 2.99)
+    H.melt(hall, south, north, 0, t0, "qu_marble"), H.melt(hall, sgal, ngal, UP, t1)
+    H.join(ncorr, ngal, UP, t1), H.join(scorr, sgal, UP, t1), H.join(passage, ncorr, UP, t1), H.join(passage, scorr, UP, t1)
     H.join(lift2, ncorr, UP, t1), H.join(lift2, scorr, UP, t1), H.join(ls, ln, UP, UP + ROOM - 0.01)
     for a, c, y in ((south, elift1, 0), (sgal, elift2, UP)):                  # the broad opening before the east lifts
         e, f, *_ = H.shared(a, c)[0]
@@ -155,7 +155,8 @@ def shell(H):
 def stairs(H):
     I, R = H.I, H.r
     low, high = R["atrium hall north"], R["north gallery"]
-    rail = ("qu_cream", "qu_cream", "qu_wood")
+    _builder.RAILS["questrom"] = (I.mat("qu_cream"), I.mat("qu_cream"), I.mat("qu_wood"), "steel")       # four cream pipes one over the other, a wooden hand rail
+    rail = "questrom"
     # ---- the main stair, one straight flight; the rails beside it are ours
     u0, v0, u1, v1 = STAIR
     I.stair(low, high, STAIR, up="back", kind="straight", mat="qu_plinth", side="qu_cream", rail=rail)
