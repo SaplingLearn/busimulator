@@ -8,8 +8,10 @@ import * as THREE from 'three';
 import { ChunkedBatch } from './chunks.js';
 import { leafy } from './foliage.js';
 
-/** 0..1, the same for the same place: how light the plants are there, so that no lawn and no hedge is one flat tone. */
+/** 0..1, the same for the same place: how light the plants are there, so that no hedge is one flat tone. (A lawn has its patches from lawnAt.) */
 const patchy = (x, z) => { const q = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return q - Math.floor(q); };
+/** Linear green: lawn above it, leaves below. (It must lie clear of both: at 0.3 the lawns' own tones fell on either side, and half a lawn was ivy.) */
+const LAWN = 0.25;
 export const PLANTING = { far: 320 }; // m: a hedge is two pixels high there
 const KIND = 'planting';
 
@@ -27,7 +29,7 @@ export function parsePlanting(bytes, far = PLANTING.far) {
         const o = k * 12 + v * 3;
         P[o] = dv.getUint16(p + v * 6, true) * H.unit - H.pad + i * H.cell; P[o + 1] = dv.getInt16(p + v * 6 + 2, true) * H.unit; P[o + 2] = dv.getUint16(p + v * 6 + 4, true) * H.unit - H.pad + j * H.cell;
         for (let e = 0; e < 3; e++) N[o + e] = dv.getInt8(a + e) / 127;
-        const t = 0.88 + 0.24 * patchy(Math.round(P[o] * 4), Math.round(P[o + 2] * 4)); C[o] = c.r * t; C[o + 1] = c.g * t; C[o + 2] = c.b * t;
+        const t = c.g > LAWN && c.g > c.r * 1.12 ? 1 : 0.88 + 0.24 * patchy(Math.round(P[o] * 4), Math.round(P[o + 2] * 4)); C[o] = c.r * t; C[o + 1] = c.g * t; C[o + 2] = c.b * t;
       }
       const b = k * 4, o = k * 12 + 6; I.push(b, b + 1, b + 2);
       if (P[o] !== P[o + 3] || P[o + 1] !== P[o + 4] || P[o + 2] !== P[o + 5]) I.push(b, b + 2, b + 3); // a blade repeats its tip: one triangle
@@ -50,7 +52,7 @@ export async function createPlanting(ctx, file = 'planting-far.bin') {
     }
   } catch (err) { console.warn('[planting] unreadable, drawing without it:', err); }
   if (!parts?.length) { console.info(`[planting] no public/models/${file}: npm run streets`); return null; }
-  const batch = new ChunkedBatch(parts, leafy(new THREE.MeshLambertMaterial({ vertexColors: true }), { mulch: true }), 'planting', { small: true });
+  const batch = new ChunkedBatch(parts, leafy(new THREE.MeshLambertMaterial({ vertexColors: true }), { mulch: true, bright: LAWN, lawn: true }), 'planting', { small: true });
   batch.castShadow = false; batch.receiveShadow = true;
   ctx.scene.add(batch);
   ctx.culling?.manage?.(batch);
