@@ -48,12 +48,14 @@
 import * as THREE from 'three';
 import { atOnce } from './baked.js';
 import { SKY_GLSL, skyUniforms } from './look.js';
-import { buildTransitLayout, DIMS, STOPS, FENCES, GUARD, WALK } from './transit-data.js';
+import { buildTransitLayout, DIMS, STOPS, FENCES, GUARD, WALK, wireHeight } from './transit-data.js';
+import { CUT_COLORS, STORED, alongTrack, drawCut, drawEndRail, drawIsland, drawPad, storedAt } from './trolley-cut.js';
 import { FACING, TRACK, trackMaterial, trackFenceMaterial } from './transit-surface.js';
 import { ROAD_Y, KERB_WIDTH, RAIL_DROP, RAIL_PAVING_Y, RESERVATION } from './surface-levels.js';
 import { busStopPlaces, drawBusStops } from './bus-stops.js';
 import { OPENINGS, stationGlass } from './kenmore-station.js';
 import { trainsAt, B_BRANCH_LINE } from './transit-schedule.js';
+import { KIND } from './obstacles.js';
 import { ChunkedBatch, splitGeometry, cellIndex, cellKey } from './chunks.js';
 
 /**
@@ -62,7 +64,7 @@ import { ChunkedBatch, splitGeometry, cellIndex, cellKey } from './chunks.js';
  */
 /** Metres: the fixed parts are cut into pieces of this size, so that those beside and behind the camera drop out. */
 const PIECE = 50;
-export const TRANSIT_LOD = { shelterFar: 900, detailFar: 320, tieFar: 420, poleFar: 800, wireFar: Infinity };
+export const TRANSIT_LOD = { shelterFar: 900, detailFar: 320, tieFar: 420, poleFar: 800, cutFar: 240, wireFar: Infinity };
 
 /** Flat colours (sRGB hex). Survey values from refs/survey/transit.json where it gives them. */
 export const TRANSIT_COLORS = {
@@ -71,12 +73,10 @@ export const TRANSIT_COLORS = {
   tie: 0x6b5a46,
   railTop: 0xb9bec2,
   railSide: 0x6e6258,
-  cutFloor: 0x6d6c68,
+  cutFloor: 0x6d6c68,       // (the cut itself: CUT_COLORS in src/trolley-cut.js)
+  cutBallast: CUT_COLORS.ballast, mulch: CUT_COLORS.mulch,
   concrete: 0xbab5ab,
   concreteShade: 0x8a867e,
-  parapetRail: 0x8d9295,
-  tunnelMouth: 0x2a2b2c,
-  tunnelDeep: 0x050506,
   platform: 0x505356,      // dark asphalt
   platformBand: 0xe8b23a,  // broad yellow painted band
   platformLip: 0xd6d1c6,   // pale concrete lip
@@ -177,6 +177,7 @@ const T8_END = (T8_LENGTH - 2 * ART - T8_MID) / 2; // 9.0: each cab section
 const T7_SEC = (T7_LENGTH - ART) / 2;              // 10.75
 const TRAIN_LENGTH = T8_LENGTH + COUPLE + T7_LENGTH; // 45.5 (the schedule's SERVICE.trainHalf, 23.4, pads it)
 const MAX_TRAINS = 8;
+const SLOTS = MAX_TRAINS + 1; // and the one that stands on the storage track (src/trolley-cut.js STORED)
 /**
  * The five sections of a train, front to back: which geometry, the middle as a distance behind
  * the train's front, the length, and whether the section's +x end faces forward (1) or back (-1).
@@ -1100,7 +1101,7 @@ function track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0
       B.post(p.x, p.armY - 0.13, p.z, p.armY + 0.13, 0.155, 6, col.poleBand);
       B.post(p.x, p.topY, p.z, p.topY + 0.05, 0.16, 6, col.poleBand);
       const armY = p.armY, aBot = armY - 0.055;
-      const Mh = ry + D.messengerHeight, Ch = ry + D.wireHeight;
+      const Mh = ry + wireHeight(s, true), Ch = ry + wireHeight(s);
       const wl = side * (h + st), dl = side * (h + st + 0.75);
       // insulator in the arm near the pole
       track_wires_insulator(B, P(s, side * (h + p.off - 0.45), 0, armY), P(s, side * (h + p.off - 0.8), 0, armY), 3, 0.075, col.insulator, false);
@@ -1140,7 +1141,7 @@ function track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0
     for (const s of secS) {
       if (s <= sp.a.s || s > sp.b.s) continue;
       const u = (s - sp.a.s) / (sp.b.s - sp.a.s), stg = sp.a.stagger + (sp.b.stagger - sp.a.stagger) * u;
-      const lat = sp.side * (H(s) + stg), Ch = railY(s) + D.wireHeight;
+      const lat = sp.side * (H(s) + stg), Ch = railY(s) + wireHeight(s);
       const A = P(s - 0.45, lat, 0, Ch), Bq = P(s + 0.45, lat, 0, Ch);
       for (const e of [-1, 1]) B.beam(P(s - 0.45, lat + e * 0.06, 0, Ch - 0.01), P(s + 0.45, lat + e * 0.06, 0, Ch - 0.01), 0.022, 0.026, col.sectionInsulator);
       B.beam(P(s - 0.15, lat, 0, Ch + 0.035), P(s + 0.15, lat, 0, Ch + 0.035), 0.07, 0.05, col.insulator);
@@ -1305,10 +1306,10 @@ export function* transitSteps(groundData) {
   const D = DIMS, C = TRANSIT_COLORS;
   const col = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, rgb(v)]));
   const is = (kind, ...names) => { for (const n of names) madeOf(col[n], TRACK[kind]); };
-  is('ballast', 'ballast', 'ballastShoulder'); is('timber', 'tie'); is('railTop', 'railTop'); is('rust', 'railSide', 'railWeb', 'tiePlate', 'spike', 'guardRail', 'frog');
+  is('ballast', 'ballast', 'ballastShoulder', 'cutBallast'); is('timber', 'tie'); is('railTop', 'railTop'); is('rust', 'railSide', 'railWeb', 'tiePlate', 'spike', 'guardRail', 'frog');
   is('asphalt', 'platform', 'crossingRoad', 'crossingWalk'); is('paint', 'platformBand'); is('domes', 'platformDomes', 'crossingStrip'); is('pavers', 'platformPavers');
   is('flags', 'platformConcrete', 'walk'); is('concrete', 'concrete', 'concreteShade', 'platformLip', 'platformFace', 'pier', 'cutFloor'); is('rubber', 'crossingPanel');
-  is('grass', 'verge'); is('bark', 'bark'); is('leaves', 'bush', 'bushDark');
+  is('grass', 'verge'); is('bark', 'bark', 'mulch'); is('leaves', 'bush', 'bushDark');
   const group = new THREE.Group();
   group.name = 'transit';
 
@@ -1319,6 +1320,8 @@ export function* transitSteps(groundData) {
   const Ssh = new Builder();         // shelters, benches, cabinets: to SHELTER_FAR
   const Sd = new Builder();          // fences, railings, back fence bars, ribs, frames: to DETAIL_FAR
   const Sp = new Builder();          // overhead poles and arms: to POLE_FAR
+  const Sc = new Builder();          // the relief of the cut's walls: to cutFar, no shadow
+  const cutLit = new Builder();      // lamps in the tunnel and the signal before it, at night
   const G = new Builder(true);       // glass + chain link (vertex alpha)
 
   // point at chainage s, `lat` metres across (+ toward the outbound / north track), `dy` above
@@ -1375,12 +1378,15 @@ export function* transitSteps(groundData) {
     const b = i < xGaps.length ? xGaps[i].s0 : sTrack1;
     if (b - a > 1e-3) {
       // a sample either side of every place where the trough changes its width
-      const ends = L.stops.flatMap((st) => [st.s0, ...st.up, st.s1]).concat(L.fenceEnd, L.length, L.edges.flatMap((e) => [e.s0, e.s1])).filter((s) => s > a + 0.1 && s < b - 0.1).flatMap((s) => [s - 0.005, s + 0.005]);
+      const ends = L.stops.flatMap((st) => [st.s0, ...st.up, st.s1]).concat(D.cutLength, L.fenceEnd, L.length, L.edges.flatMap((e) => [e.s0, e.s1])).filter((s) => s > a + 0.1 && s < b - 0.1).flatMap((s) => [s - 0.005, s + 0.005]);
       const ss = [...samplesBetween(a, b), ...ends].sort((p, q) => p - q), bh = D.ballastHalf;
       for (const m of [-1, 1]) {
         // the shoulder: down to the kerb the trough lies between, or up over it where the ground beside the tracks is grass or ballast
-        strip(Sb, ss, (s) => [[m * (H(s) + bh), D.ballastTop, bh], vergeAt(s, m) ? [m * (H(s) + VERGE.from), RAIL_DROP + VERGE.lift, VERGE.from] : onMap(s) ? [m * toe(s), 0.03, toe(s) - H(s)] : [m * (H(s) + VERGE.from), 0.035 - Y(s), VERGE.from]], col.ballast);
-        strip(Sb, ss, (s) => [[0, D.ballastTop, -H(s)], [m * (H(s) + bh), D.ballastTop, bh]], col.ballast);
+        for (const [part, stone] of [[ss.filter((s) => s <= D.cutLength + 1e-6), col.cutBallast], [ss.filter((s) => s >= D.cutLength - 1e-6), col.ballast]]) {
+        if (part.length < 2) continue;
+        strip(Sb, part, (s) => [[m * (H(s) + bh), D.ballastTop, bh], s > D.cutLength && vergeAt(s, m) ? [m * (H(s) + VERGE.from), RAIL_DROP + VERGE.lift, VERGE.from] : onMap(s) ? [m * toe(s), 0.03, toe(s) - H(s)] : [m * (H(s) + VERGE.from), 0.035 - Y(s), VERGE.from]], stone);
+        strip(Sb, part, (s) => [[0, D.ballastTop, -H(s)], [m * (H(s) + bh), D.ballastTop, bh]], stone);
+        }
       }
     }
     if (i < xGaps.length) a = xGaps[i].s1;
@@ -1446,63 +1452,10 @@ export function* transitSteps(groundData) {
   });
   for (const tw of turnouts) track_wires_blade(Sb, tw, D, col);
 
-  // ---- portal: open cut, parapets, tunnel mouth ------------------------------------------------
-  const cutS = samplesBetween(0, D.cutLength, true);
-  const wallLat = (s) => H(s) + D.cutWall;
-  strip(S, cutS, (s) => [[-wallLat(s), -0.02], [wallLat(s), -0.02]], col.cutFloor);
-  for (const side of [1, -1]) {
-    // inner face of the retaining wall: from below the floor up to the parapet top, shaded low down
-    for (let i = 0; i + 1 < cutS.length; i++) {
-      const s0 = cutS[i], s1 = cutS[i + 1];
-      const l0 = side * wallLat(s0), l1 = side * wallLat(s1);
-      const top = D.parapetHeight;
-      S.quad(P(s0, l0, -0.3), P(s1, l1, -0.3), P(s1, l1, top, 0), P(s0, l0, top, 0), col.concreteShade, col.concreteShade, col.concrete, col.concrete);
-      // parapet top and street-side face
-      const o0 = side * (wallLat(s0) + 0.35), o1 = side * (wallLat(s1) + 0.35);
-      S.quad(P(s0, l0, top, 0), P(s1, l1, top, 0), P(s1, o1, top, 0), P(s0, o0, top, 0), col.concrete);
-      S.quad(P(s0, o0, 0, 0), P(s1, o1, 0, 0), P(s1, o1, top, 0), P(s0, o0, top, 0), col.concrete);
-    }
-    // grey rail on the parapet, roadway side
-    const railLat = (s) => side * (wallLat(s) + 0.2);
-    for (let s = 0; s <= D.cutLength + 1e-6; s += 2.5) {
-      Sd.beam(P(s, railLat(s), D.parapetHeight, 0), P(s, railLat(s), D.parapetHeight + 0.42, 0), 0.05, 0.05, col.parapetRail, false);
-    }
-    for (let i = 0; i + 1 < cutS.length; i++) {
-      const s0 = cutS[i], s1 = cutS[i + 1];
-      Sd.beam(P(s0, railLat(s0), D.parapetHeight + 0.42, 0), P(s1, railLat(s1), D.parapetHeight + 0.42, 0), 0.06, 0.06, col.parapetRail, false);
-      Sd.beam(P(s0, railLat(s0), D.parapetHeight + 0.2, 0), P(s1, railLat(s1), D.parapetHeight + 0.2, 0), 0.04, 0.04, col.parapetRail, false);
-    }
-    // west end of each parapet
-    const sE = D.cutLength;
-    S.quad(P(sE, side * wallLat(sE), 0, 0), P(sE, side * (wallLat(sE) + 0.35), 0, 0), P(sE, side * (wallLat(sE) + 0.35), D.parapetHeight, 0), P(sE, side * wallLat(sE), D.parapetHeight, 0), col.concrete);
-  }
-  {
-    // headwall at s = 0, facing west, with the mouth cut out of it
-    const W = wallLat(0), M = H(0) + D.tunnelHalfWidth, yFloor = -D.cutDepth - 0.3, yTop = -D.cutDepth + D.tunnelHeight;
-    const hw = (l0, l1, y0, y1, c0 = col.concrete, c1 = col.concrete) => S.quad(P(0, l0, y0, 0), P(0, l1, y0, 0), P(0, l1, y1, 0), P(0, l0, y1, 0), c0, c0, c1, c1);
-    hw(-W, -M, yFloor, D.parapetHeight, col.concreteShade, col.concrete);
-    hw(M, W, yFloor, D.parapetHeight, col.concreteShade, col.concrete);
-    hw(-M, M, yTop, D.parapetHeight, col.concreteShade, col.concrete);
-    // parapet across the top of the headwall, and its rail
-    const back = -0.4;
-    S.quad(P(0, -W - 0.35, D.parapetHeight, 0), P(0, W + 0.35, D.parapetHeight, 0), P(back, W + 0.35, D.parapetHeight, 0), P(back, -W - 0.35, D.parapetHeight, 0), col.concrete);
-    S.quad(P(back, -W - 0.35, 0, 0), P(back, W + 0.35, 0, 0), P(back, W + 0.35, D.parapetHeight, 0), P(back, -W - 0.35, D.parapetHeight, 0), col.concrete);
-    for (const side of [1, -1]) S.quad(P(0, side * (W + 0.35), 0, 0), P(back, side * (W + 0.35), 0, 0), P(back, side * (W + 0.35), D.parapetHeight, 0), P(0, side * (W + 0.35), D.parapetHeight, 0), col.concrete);
-    Sd.beam(P(-0.2, -W - 0.15, D.parapetHeight + 0.42, 0), P(-0.2, W + 0.15, D.parapetHeight + 0.42, 0), 0.06, 0.06, col.parapetRail, false);
-    for (let l = -W; l <= W + 1e-6; l += (2 * W) / 4) Sd.beam(P(-0.2, l, D.parapetHeight, 0), P(-0.2, l, D.parapetHeight + 0.42, 0), 0.05, 0.05, col.parapetRail, false);
-    // the tunnel: dark box behind the mouth, darker with depth
-    const deep = -40;
-    const tunS = [0, -4, -10, -20, deep];
-    const shade = (s) => { const k = Math.min(1, -s / 18); return col.tunnelMouth.map((v, i) => v + (col.tunnelDeep[i] - v) * k); };
-    const yF = -D.cutDepth - 0.05;
-    for (let i = 0; i + 1 < tunS.length; i++) {
-      const a = tunS[i], b = tunS[i + 1], ca = shade(a), cb = shade(b);
-      for (const side of [1, -1]) S.quad(P(a, side * M, yF, 0), P(b, side * M, yF, 0), P(b, side * M, yTop, 0), P(a, side * M, yTop, 0), ca, cb, cb, ca);
-      S.quad(P(a, -M, yTop, 0), P(b, -M, yTop, 0), P(b, M, yTop, 0), P(a, M, yTop, 0), ca, cb, cb, ca);
-      S.quad(P(a, -M, yF, 0), P(b, -M, yF, 0), P(b, M, yF, 0), P(a, M, yF, 0), ca, cb, cb, ca);
-    }
-    S.quad(P(deep, -M, yF, 0), P(deep, M, yF, 0), P(deep, M, yTop, 0), P(deep, -M, yTop, 0), col.tunnelDeep);
-  }
+  // ---- portal: open cut, parapets, tunnel mouth (src/trolley-cut.js) ------------------------------
+  const cutS = samplesBetween(0, D.cutLength, true), wallLat = (s) => H(s) + D.cutWall, K = { L, D, P, H, strip, rgb, madeOf };
+  drawCut({ S, Sc, lit: cutLit }, K);
+  if (L.extras.length) drawPad({ S, Sb, Sc }, K, L.extras[0]);
 
   // ---- jersey barriers: a concrete New Jersey profile between two points on the ground ---------
   // profile across the barrier: [half width, height], from the foot up
@@ -1656,8 +1609,8 @@ export function* transitSteps(groundData) {
       // the ends of the ramps: a fence across where no walk comes up to one, else between the walk and the trough
       if (st.reach) for (const [end, s] of [['east', st.s0 + 0.03], ['west', st.s1 - 0.03]]) fenceAcross(s, lat(s, E + 0.05), lat(s, st.reach[side].includes(end) ? D.fenceOffset : backD - 0.08), ph(s));
 
-      // Blandford: a jersey barrier across the east end of the platform
-      if (st.endBarrier) jersey(Ssh, P(st.s0 - 0.4, lat(st.s0 - 0.4, D.platformEdge + 0.1), 0, 0), P(st.s0 - 0.4, lat(st.s0 - 0.4, backD), 0, 0), D.ballastTop - RAIL_DROP);
+      // Blandford: a pipe rail across the east end of the platform
+      if (st.endBarrier) drawEndRail(Ssh, K, st.s0 - 0.05, lat(st.s0, D.platformEdge + 0.1), lat(st.s0, backD), L.platformY(st, st.s0), D.pipeRailHeight);
 
       // local frame at chainage sm on this side: a along the line, d across from the track
       // centre (toward the back of the platform), y up from the platform top
@@ -1871,7 +1824,7 @@ export function* transitSteps(groundData) {
   for (const p of [...L.poles, ...L.outerPoles]) {
     const lat = p.side * (H(p.s) + p.off);
     const [x, y, z] = P(p.s, lat, p.base);
-    const topY = Math.max(railY(p.s) + D.messengerHeight + 0.35, y + 2.5);
+    const topY = Math.max(railY(p.s) + wireHeight(p.s, true) + 0.35, y + 2.9);
     const fade = ((Math.sin(p.s * 12.9898 + p.side) * 43758.5453) % 1 + 1) % 1, paint = col.pole.map((v, i) => v + (col.poleFaded[i] - v) * fade * fade);
     Sp.post(x, y, z, topY, 0.14, 8, paint);
     // cast-in-place foundation pier under every pole off the platforms (on a platform it is part
@@ -1888,7 +1841,7 @@ export function* transitSteps(groundData) {
   const bend = (a, b) => { const A = L.at(a, {}), B = L.at(b, {}); return Math.asin(Math.max(-1, Math.min(1, (A.tx * B.tz - A.tz * B.tx) * Math.sign(A.tx * A.oz - A.tz * A.ox)))); };
   const spans = []; // track-wires wave 3: the wire points of every span, for the close-up tubes
   for (const side of [1, -1]) {
-    const list = [{ s: 0, armY: null }, ...wireAt[side]];
+    const list = [{ s: -12, armY: null }, ...wireAt[side]]; // (from inside the tunnel)
     const lat = (s) => side * H(s);
     // from side to side on the straight, always to the outside of a bend
     list.forEach((p, i) => { const t = bend(Math.max(0, p.s - 8), p.s + 8); p.stagger = Math.abs(t) > 0.08 ? -0.2 * Math.sign(t) * side : (i % 2 ? 1 : -1) * 0.2; });
@@ -1902,8 +1855,9 @@ export function* transitSteps(groundData) {
       for (let k = 0; k <= n; k++) {
         const u = k / n, s = a.s + (b.s - a.s) * u;
         const st = a.stagger + (b.stagger - a.stagger) * u;
-        const C2 = P(s, lat(s) + side * st, 0, railY(s) + D.wireHeight);
-        const M2 = P(s, lat(s) + side * st, 0, railY(s) + D.messengerHeight - sag * 4 * u * (1 - u));
+        const hC = wireHeight(s), hM = wireHeight(s, true); // (closer together, and with less slack, on the way into the tunnel)
+        const C2 = P(s, lat(s) + side * st, 0, railY(s) + hC);
+        const M2 = P(s, lat(s) + side * st, 0, railY(s) + hM - sag * ((hM - hC) / (D.messengerHeight - D.wireHeight)) * 4 * u * (1 - u));
         if (prevC) { line(prevC, C2); line(prevM, M2); }
         if (k > 0 && k < n && !(tight && k % 2)) line(C2, M2);
         prevC = C2; prevM = M2;
@@ -1954,18 +1908,18 @@ export function* transitSteps(groundData) {
   function* finishSteps(env = {}) {
     if (finished) return;
     finished = true;
-    if (env.surface) verges(env.surface);
+    if (env.surface) { verges(env.surface); drawIsland({ S, Sb }, K, env.surface); }
     yield;
-    const lit = []; // stations wave 3: shelter lamp lenses, and the panels of the bus shelters, night only
+    const lit = [cutLit]; // stations wave 3: shelter lamp lenses, and the panels of the bus shelters, night only
     if (env.surface && env.net) api.busStops = busStopPlaces({ net: env.net, ground: groundData, surface: env.surface, collision: env.collision });
     if (api.busStops) stats.busStops = drawBusStops({ solid: Ssh, detail: Sd, glass: G, rgb, glassAlpha: GLASS_ALPHA, lamp: () => { const B = new Builder(); lit.push(B); return B; } }, api.busStops);
     stationGlass(G, rgb);
     yield;
     const staticParts = [];
-    for (const [B, kind, far] of [[S, 'transit-bed', Infinity], [Sb, 'transit-track', Infinity], [St, 'transit-ties', TRANSIT_LOD.tieFar], [Ssh, 'transit-shelter', TRANSIT_LOD.shelterFar], [Sd, 'transit-detail', TRANSIT_LOD.detailFar], [Sp, 'transit-pole', TRANSIT_LOD.poleFar]]) {
+    for (const [B, kind, far] of [[S, 'transit-bed', Infinity], [Sb, 'transit-track', Infinity], [St, 'transit-ties', TRANSIT_LOD.tieFar], [Ssh, 'transit-shelter', TRANSIT_LOD.shelterFar], [Sd, 'transit-detail', TRANSIT_LOD.detailFar], [Sp, 'transit-pole', TRANSIT_LOD.poleFar], [Sc, 'transit-cut', TRANSIT_LOD.cutFar]]) {
       if (B.triangles === 0) continue;
       const g = B.geometry();
-      for (const piece of splitGeometry(g, (x, z) => cellKey(Math.floor(x / PIECE), Math.floor(z / PIECE))).values()) staticParts.push({ geometry: piece, kind, far, noShadow: B === Sb || B === St });
+      for (const piece of splitGeometry(g, (x, z) => cellKey(Math.floor(x / PIECE), Math.floor(z / PIECE))).values()) staticParts.push({ geometry: piece, kind, far, noShadow: B === Sb || B === St || B === Sc });
       g.dispose();
     }
     staticParts.push(...stations.parts); // stations wave 3: near-only furniture, same batch
@@ -1977,14 +1931,14 @@ export function* transitSteps(groundData) {
     glassMesh.renderOrder = 7; // after the lamps' pools of light (6), or these would wash out the pickets in front of them
     glassMesh.matrixAutoUpdate = false;
     group.add(staticMesh, glassMesh, stations.lampBatch(lit.map((B) => B.geometry())));
-    stats.triangles.static = S.triangles + Sb.triangles + St.triangles + Ssh.triangles + Sd.triangles + Sp.triangles; stats.triangles.glass = G.triangles;
+    stats.triangles.static = S.triangles + Sb.triangles + St.triangles + Ssh.triangles + Sd.triangles + Sp.triangles + Sc.triangles; stats.triangles.glass = G.triangles;
   }
   /** Grass, ballast or a paved walk from the edge of the trough to the road's kerb. */
   function verges(surface) {
     const c = { x: 0, z: 0 };
     for (const e of L.edges) {
       if (!e.verge) continue;
-      const walk = e.verge === 'walk', lift = e.verge === 'grass' ? 0.035 : 0;
+      const walk = e.verge === 'walk', mulch = e.verge === 'mulch', lift = e.verge === 'grass' || mulch ? 0.035 : 0, from = mulch ? D.cutWall + 0.34 : VERGE.from; // (beside the cut from the parapet on)
       const m = e.side, kerb = (s) => { // metres from the track to where the ground drops to the road
         for (let d = RESERVATION.outer - 0.1; d < 9; d += 0.05) { const p = P(s, m * (H(s) + d)); c.x = p[0]; c.z = p[2]; if (surface.surfaceY(c.x, c.z) < -0.01) return d - 0.025 - KERB_WIDTH; }
         return 9;
@@ -1997,13 +1951,15 @@ export function* transitSteps(groundData) {
         while (j + 1 < all.length && all[j + 1][0] - all[i][0] < 14 && all.slice(i + 1, j + 1).every(([s, d]) => Math.abs(all[i][1] + ((all[j + 1][1] - all[i][1]) * (s - all[i][0])) / (all[j + 1][0] - all[i][0]) - d) < 0.04)) j++;
         ss.push(all[j]); i = j;
       }
-      const cc = e.verge === 'grass' ? col.verge : walk ? col.walk : col.ballast, up = RAIL_DROP + (walk ? 0.012 : VERGE.lift);
+      const cc = e.verge === 'grass' ? col.verge : walk ? col.walk : mulch ? col.mulch : col.ballast;
+      const up = (s) => (mulch ? -Y(s) : RAIL_DROP) + (walk ? 0.012 : VERGE.lift), low = (s) => (mulch ? -Y(s) : RAIL_DROP) + 0.006; // above the bed
       for (let k = 0; k + 1 < ss.length; k++) {
         const [a, da] = ss[k], [b, db] = ss[k + 1];
-        if (Math.max(da, db) < VERGE.from + 0.25) continue;
-        const D0 = (s) => (s === a ? da : db), to = (s) => Math.max(VERGE.from + 0.02, D0(s)), mid = (s) => (VERGE.from + to(s)) / 2;
-        strip(Sb, [a, b], (s) => [[m * (H(s) + VERGE.from), up, VERGE.from], [m * (H(s) + mid(s)), up + lift, mid(s)]], cc);
-        strip(Sb, [a, b], (s) => [[m * (H(s) + mid(s)), up + lift, mid(s)], [m * (H(s) + to(s)), RAIL_DROP + 0.006, to(s)]], cc);
+        if (Math.max(da, db) < from + 0.25) continue;
+        const D0 = (s) => da + ((db - da) * (s - a)) / (b - a), to = (s) => Math.max(from + 0.02, D0(s)), mid = (s) => (from + to(s)) / 2;
+        const ab = mulch ? samplesBetween(a, b).filter((s, i, l) => i === 0 || i === l.length - 1 || i % 4 === 0) : [a, b];
+        strip(Sb, ab, (s) => [[m * (H(s) + from), up(s), from], [m * (H(s) + mid(s)), up(s) + lift, mid(s)]], cc);
+        strip(Sb, ab, (s) => [[m * (H(s) + mid(s)), up(s) + lift, mid(s)], [m * (H(s) + to(s)), low(s), to(s)]], cc);
       }
     }
   }
@@ -2062,7 +2018,7 @@ export function* transitSteps(groundData) {
   // every section of every train in one BatchedMesh (one multi-draw call): fifteen geometries (each
   // of the five sections far, near, and near with the platform-side doors open; trains wave 3),
   // five instances a train
-  const trainMat = trains_material();
+  const trainMat = trains_material(L);
   const T8_DOOR = [{ at: 0.42, w: 1.3, fold: false }], T7_DOOR = [{ at: 0.74, w: 1.25, fold: true }];
   const facingOf = Object.fromEntries(TRAIN_SECTIONS.map((sec) => [sec.geo, sec.facing]));
   const secSpec = {
@@ -2079,7 +2035,7 @@ export function* transitSteps(groundData) {
   const geoSets = [secB, secNearB, secOpenB].map((set) => Object.fromEntries(Object.entries(set).map(([k, b]) => [k, b.geometry()])));
   let maxVerts = 0;
   for (const set of geoSets) for (const g of Object.values(set)) maxVerts += g.attributes.position.count;
-  const trains = new THREE.BatchedMesh(MAX_TRAINS * TRAIN_SECTIONS.length, maxVerts, 0, trainMat);
+  const trains = new THREE.BatchedMesh(SLOTS * TRAIN_SECTIONS.length, maxVerts, 0, trainMat);
   trains.name = 'transit-trains';
   trains.frustumCulled = false;   // instances move every frame; per-section culling still runs
   trains.sortObjects = false;
@@ -2089,9 +2045,9 @@ export function* transitSteps(groundData) {
   const geoId = lodGeo[0];
   const NSEC = TRAIN_SECTIONS.length;
   const secLodGeo = TRAIN_SECTIONS.map((sec) => [lodGeo[0][sec.geo], lodGeo[1][sec.geo], lodGeo[2][sec.geo]]);
-  const instLod = new Int8Array(MAX_TRAINS * NSEC);
+  const instLod = new Int8Array(SLOTS * NSEC);
   const white = new THREE.Color(1, 1, 1);
-  for (let i = 0; i < MAX_TRAINS; i++) {
+  for (let i = 0; i < SLOTS; i++) {
     for (const sec of TRAIN_SECTIONS) {
       const id = trains.addInstance(geoId[sec.geo]);
       trains.setColorAt(id, white);
@@ -2108,10 +2064,10 @@ export function* transitSteps(groundData) {
   };
   // the panes of the close sections: one more draw call, and only while a train is close
   const paneSets = [secNearB, secOpenB].map((set) => Object.fromEntries(Object.entries(set).map(([k, b]) => [k, b.panes.geometry()])));
-  const panes = new THREE.BatchedMesh(MAX_TRAINS * NSEC, paneSets.reduce((a, set) => a + Object.values(set).reduce((n, g) => n + g.attributes.position.count, 0), 0), 0, trains_glass(trainMat.userData.uniforms));
+  const panes = new THREE.BatchedMesh(SLOTS * NSEC, paneSets.reduce((a, set) => a + Object.values(set).reduce((n, g) => n + g.attributes.position.count, 0), 0), 0, trains_glass(trainMat.userData.uniforms));
   panes.name = 'transit-train-glass'; panes.frustumCulled = false; panes.sortObjects = false; panes.visible = false; panes.renderOrder = 7;
   const paneGeo = paneSets.map((set) => { const o = Object.fromEntries(Object.entries(set).map(([k, g]) => [k, panes.addGeometry(g)])); return TRAIN_SECTIONS.map((sec) => o[sec.geo]); });
-  for (let i = 0; i < MAX_TRAINS * NSEC; i++) { panes.addInstance(paneGeo[0][i % NSEC]); panes.setColorAt(i, white); panes.setVisibleAt(i, false); }
+  for (let i = 0; i < SLOTS * NSEC; i++) { panes.addInstance(paneGeo[0][i % NSEC]); panes.setColorAt(i, white); panes.setVisibleAt(i, false); }
   trains.onAfterShadow = function () {
     for (let id = 0; id < instLod.length; id++) if (instLod[id]) this.setGeometryIdAt(id, secLodGeo[id % NSEC][instLod[id]]);
   };
@@ -2125,13 +2081,16 @@ export function* transitSteps(groundData) {
   const tc = new THREE.Color();
   const trackPoint = (s, dir) => { const lat = dir * H(s); return P(s, lat, D.railTop); };
   const secMid = new Float32Array(3);
-  function placeSection(id, sc, len, dir, facing) {
-    const f = trackPoint(sc + (dir * len) / 2, dir), b = trackPoint(sc - (dir * len) / 2, dir);
+  /** m4 and secMid for a section whose ends stand at f (front) and b. */
+  function stand(f, b, facing) {
     vx.set(f[0] - b[0], f[1] - b[1], f[2] - b[2]).normalize().multiplyScalar(facing);
     vy.copy(up).addScaledVector(vx, -vx.dot(up)).normalize();
     vz.crossVectors(vx, vy);
     secMid[0] = (f[0] + b[0]) / 2; secMid[1] = (f[1] + b[1]) / 2; secMid[2] = (f[2] + b[2]) / 2;
     m4.makeBasis(vx, vy, vz).setPosition(secMid[0], secMid[1], secMid[2]);
+  }
+  function placeSection(id, sc, len, dir, facing) {
+    stand(trackPoint(sc + (dir * len) / 2, dir), trackPoint(sc - (dir * len) / 2, dir), facing);
     trains.setMatrixAt(id, m4);
     // darker in the cut and the tunnel
     const k = sc < 0 ? Math.max(0.08, 0.7 + sc / 30) : 0.7 + 0.3 * Math.min(1, sc / D.cutLength);
@@ -2139,7 +2098,42 @@ export function* transitSteps(groundData) {
     trains.setVisibleAt(id, true);
   }
 
-  const state = { trains: [] };
+  // ---- the train that waits on the storage track: placed once, shown at its hours, never of the timetable
+  // (trainsAt() does not know it: signals and cars have nothing to do with it)
+  const stored = { on: false, hour: NaN, mid: new Float32Array(NSEC * 3), boxes: [], x: 0, z: 0 };
+  if (L.extras.length) {
+    const on = alongTrack(L, L.extras[0], STORED.s), y = 0.004 - RAIL_DROP + D.railTop, pt = (d) => { const [x, z] = on(TRAIN_LENGTH / 2 - d); return [x, y, z]; }; // d: metres behind its front, which looks east
+    TRAIN_SECTIONS.forEach((sec, k) => {
+      const id = MAX_TRAINS * NSEC + k; stand(pt(sec.off - sec.len / 2), pt(sec.off + sec.len / 2), sec.facing); stored.mid.set(secMid, k * 3);
+      trains.setMatrixAt(id, m4); panes.setMatrixAt(id, m4); tc.setRGB(DARK, DARK, DARK); trains.setColorAt(id, tc); panes.setColorAt(id, tc);
+    });
+    for (const [a, b] of [[0, T8_LENGTH], [T8_LENGTH + COUPLE, TRAIN_LENGTH]]) { const f = pt(a), e = pt(b); stored.boxes.push({ x: (f[0] + e[0]) / 2, z: (f[2] + e[2]) / 2, heading: Math.atan2(e[0] - f[0], e[2] - f[2]), hl: (b - a) / 2 }); }
+    [stored.x, , stored.z] = pt(TRAIN_LENGTH / 2);
+  }
+  /** It comes and goes where nobody looks: far off, behind the camera, or when the hour jumps. */
+  function storedTrain(ctx, near2) {
+    const hour = ctx?.clock?.hours ?? NaN, want = stored.boxes.length > 0 && storedAt(hour), cam = ctx?.camera;
+    if (want !== stored.on) {
+      const jump = !(Math.abs(hour - stored.hour) < 0.3); let hidden = jump || !cam;
+      if (!hidden) { const e = cam.matrixWorld.elements, dx = stored.x - e[12], dz = stored.z - e[14], d = Math.hypot(dx, dz); hidden = d > 450 || (d > 40 && dx * e[8] + dz * e[10] > 0.35 * d); } // (e[8], e[10]: backwards)
+      if (hidden) stored.on = want;
+    }
+    stored.hour = hour;
+    let close = 0;
+    for (let k = 0; k < NSEC; k++) {
+      const id = MAX_TRAINS * NSEC + k; let lod = 0;
+      if (stored.on && cam) { const p = cam.position, dx = stored.mid[k * 3] - p.x, dy = stored.mid[k * 3 + 1] - p.y, dz = stored.mid[k * 3 + 2] - p.z; if (dx * dx + dy * dy + dz * dz < near2) lod = 1; }
+      if (trains.getVisibleAt(id) !== stored.on) trains.setVisibleAt(id, stored.on);
+      if (instLod[id] !== lod) { instLod[id] = lod; trains.setGeometryIdAt(id, secLodGeo[k][lod]); if (lod) panes.setGeometryIdAt(id, paneGeo[0][k]); }
+      if (panes.getVisibleAt(id) !== (lod > 0)) panes.setVisibleAt(id, lod > 0);
+      close += lod;
+    }
+    // nobody walks through it
+    if (stored.on && ctx?.obstacles) for (let k = 0; k < stored.boxes.length; k++) { const b = stored.boxes[k]; ctx.obstacles.addBox(b.x, b.z, b.heading, b.hl, SW / 2, 0, 0, KIND.train, 0); }
+    return close;
+  }
+
+  const state = { trains: [], stored };
   // ctx (optional): ctx.camera picks near or far geometry per section, ctx.clock.night lights the
   // lamps. Without it every section stays far and unlit, as before.
   function update(t, ctx = null) {
@@ -2169,6 +2163,7 @@ export function* transitSteps(groundData) {
         if (panes.getVisibleAt(id) !== (lod > 0)) panes.setVisibleAt(id, lod > 0);
       }
     }
+    close += storedTrain(ctx, near2);
     panes.visible = close > 0;
   }
 
@@ -2184,7 +2179,7 @@ export function* transitSteps(groundData) {
       train: trainTris,
       trainNear: TRAIN_SECTIONS.reduce((a, sec) => a + secNearB[sec.geo].triangles, 0),
       trainNearOpen: TRAIN_SECTIONS.reduce((a, sec) => a + secOpenB[sec.geo].triangles, 0),
-      trainsMax: MAX_TRAINS * trainTris,
+      trainsMax: SLOTS * trainTris,
     },
     wireSegments: wirePos.length / 6,
     poles: L.poles.length,
@@ -2268,7 +2263,10 @@ function buildSignGeometry(list) {
 // detail, no lettering, and the destination panel is blank.
 
 /** Lamp codes in the aLamp attribute. */
-const TRAINS_LAMP = { lamp: 1, tail: 2, sign: 3, interior: 4, cabin: 5, strip: 6 }; // cabin: what stands inside, in the light of the strips under the ceiling
+const TRAINS_LAMP = { lamp: 1, tail: 2, sign: 3, interior: 4, cabin: 5, strip: 6, rider: 5.2, arm: 0.3 }; // cabin: what stands inside, in the light of the strips under the ceiling
+/** Instance colour of a train that is switched off: no lamp burns and nobody is in it. Riders and the pantograph's arm have lamp codes of
+ *  their own (rider, arm): the shader takes the riders away, and folds the arm down to the wire, which is lower before the tunnel. */
+const DARK = 1.02;
 /** Near/far switch, metres from the camera to a section's middle, as a share of the quality
  *  preset's building-detail distance (high 220 m -> 99 m; low 90 m -> 40 m). */
 const TRAINS_NEAR = { share: 0.45, fallbackDetailFar: 220 };
@@ -2407,12 +2405,14 @@ const TRAINS_CLOTHES = [0x2c3442, 0x6d2a2c, 0x3d4a3a, 0x8a8478, 0x22252b, 0x4160
 const TRAINS_SKIN = [0xe2b896, 0xc68e66, 0x8f5d3c, 0x5a3a28].map((c) => rgb(c)), TRAINS_HAIR = [0x17130f, 0x3a2617, 0x6b4a2a, 0x201c1a].map((c) => rgb(c));
 /** Somebody in the car: seated with the floor of the car at `floor`, or standing. n picks the clothes. */
 function trains_rider(B, x, z, floor, sits, n) {
+  const was = B.lamp; B.lamp = TRAINS_LAMP.rider;
   const pick = (L, k) => L[Math.floor((((Math.sin(n * 12.9898 + k * 78.233) * 43758.5453) % 1) + 1) % 1 * L.length)], c = pick(TRAINS_CLOTHES, 1), skin = pick(TRAINS_SKIN, 2), hair = pick(TRAINS_HAIR, 3);
   const hip = floor + (sits ? 0.46 : 0.84), neck = hip + 0.52, legs = pick(TRAINS_CLOTHES, 4);
   if (sits) trains_taper(B, x + 0.2, z, hip - 0.03, hip + 0.12, 0.26, 0.17, 0.24, 0.16, legs); else trains_taper(B, x, z, floor, hip, 0.09, 0.13, 0.11, 0.17, legs);
   trains_taper(B, x, z, hip, neck, 0.13, 0.19, 0.1, 0.2, c); trains_taper(B, x, z, neck, neck + 0.05, 0.1, 0.2, 0.05, 0.06, c);
   trains_round(B, x + 0.012, z, [[neck + 0.04, 0.05], [neck + 0.14, 0.08], [neck + 0.24, 0.084]], skin);
   trains_round(B, x - 0.016, z, [[neck + 0.13, 0.074], [neck + 0.21, 0.094], [neck + 0.29, 0.076], [neck + 0.325, 0]], hair);
+  B.lamp = was;
 }
 /**
  * What one sees through the panes: floor, walls, ceiling with two strips of lamps, seats in pairs, poles and riders.
@@ -2713,7 +2713,7 @@ function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, fac
       const gx = acA + (acB - acA) * k;
       B.quad([gx - 0.5, 3.585, -0.5], [gx + 0.5, 3.585, -0.5], [gx + 0.5, 3.585, 0.5], [gx - 0.5, 3.585, 0.5], R.roofGrille);
     }
-    if (pantograph) trains_pantograph(B, x1 - 3.2, col);
+    if (pantograph) { B.lamp = W.arm; trains_pantograph(B, x1 - 3.2, col); B.lamp = 0; }
     else trains_box(B, x1 - 3.9, x1 - 2.3, 3.25, 3.45, -0.55, 0.55, R.roofBox);
   } else {
     trains_box(B, -1.0, 1.0, 3.25, 3.42, -0.55, 0.55, R.roofBox);
@@ -2734,7 +2734,8 @@ function litFace(m) {
  * The trains' material: MeshLambertMaterial with vertex colours, double-sided as before, plus the
  * lamp emission (see TRAINS_LAMP). uniforms.uNight: 0 day .. 1 night (ctx.clock.night).
  */
-function trains_material() {
+function trains_material(L) {
+  const o = L.at(0, {}), W = DIMS.wireDrop, f = (v) => v.toFixed(5), low = 3.41; // low: where the pantograph's arm begins
   const uniforms = { uNight: { value: 0 } };
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
@@ -2749,7 +2750,10 @@ varying float vTrainIn;`)
 vTrainE = vec3(0.0); vTrainIn = step(4.5, aLamp);
 float tLit = uNight;
 #ifdef USE_BATCHING_COLOR
-  tLit = max(tLit, smoothstep(0.7, 0.45, getBatchingColor(getIndirectIndex(gl_DrawID)).r)); // tunnel, deep cut
+  float tKind = getBatchingColor(getIndirectIndex(gl_DrawID)).r, tOff = step(1.01, tKind);
+  tLit = max(tLit, smoothstep(0.7, 0.45, tKind)); // tunnel, deep cut
+#else
+  float tOff = 0.0;
 #endif
 #ifdef USE_COLOR
 if (aLamp > 0.5 && aLamp < 1.5) vTrainE = color.rgb * (0.18 + 1.9 * tLit);        // head and marker lamps
@@ -2758,6 +2762,15 @@ else if (aLamp > 2.5 && aLamp < 3.5) vTrainE = color.rgb * (0.12 + 0.8 * tLit); 
 else if (aLamp > 5.5) vTrainE = color.rgb * (0.75 + 0.45 * tLit);                 // the strips under the ceiling
 else if (aLamp > 4.5) vTrainE = color.rgb * vec3(1.0, 0.93, 0.81) * (0.16 + 0.62 * tLit); // what they light
 else if (aLamp > 3.5) vTrainE = vec3(1.0, 0.82, 0.56) * (0.3 + 0.32 * clamp((position.y - 1.2) / 1.3, 0.0, 1.0)) * tLit; // interior glow, brighter toward the ceiling lights
+vTrainE *= 1.0 - tOff;
+#endif`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+if (tOff > 0.5 && aLamp > 5.1 && aLamp < 5.3) transformed = vec3(0.0, 0.6, 0.0); // nobody rides a train that is put away
+#ifdef USE_BATCHING
+if (aLamp > 0.2 && aLamp < 0.4) {
+  float down = clamp((${f(W.from)} - dot((batchingMatrix * vec4(position, 1.0)).xz - vec2(${f(o.x)}, ${f(o.z)}), vec2(${f(o.tx)}, ${f(o.tz)}))) / ${f(W.from - W.to)}, 0.0, 1.0);
+  transformed.y = ${f(low)} + (max(position.y, ${f(low)}) - ${f(low)}) * mix(1.0, ${f((W.contact - low) / (DIMS.wireHeight - low))}, down) + min(position.y - ${f(low)}, 0.0);
+}
 #endif`)
       // Riders and seats sit a hand behind the side one looks at. Of a face seen edge-on the depth is not exact enough for that, and
       // single pixels of it came through the closed side: what is inside on the near side counts as farther away, by the window most (so its order from the aisle to the window stays).
@@ -2908,11 +2921,13 @@ function buildSection({ len, cab, pantograph, doors, role = null }, col) {
     const px = x1 - 3.2, base = 3.25;
     box(px - 0.8, px + 0.8, base, base + 0.18, -0.6, 0.6, col.pantograph);
     const knee = [px - 0.9, base + 1.15], head = [px + 0.1, 5.4];
+    B.lamp = W.arm;
     for (const z of [-0.35, 0.35]) {
       B.beam([px + 0.5, base + 0.18, z], [knee[0], knee[1], z * 0.4], 0.06, 0.06, col.pantograph);
       B.beam([knee[0], knee[1], z * 0.4], [head[0], head[1], z * 0.15], 0.05, 0.05, col.pantograph);
     }
     B.beam([head[0], head[1], -0.85], [head[0], head[1], 0.85], 0.08, 0.06, col.pantograph);
+    B.lamp = 0;
   }
   return B;
 }

@@ -92,6 +92,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Street furniture, trees close up | `src/street-furniture*.js`, `src/trees-landscape.js` |
 | At which height things stand | `src/stand-height.js` (trees; a crown ends at a deck's side), `src/raised-beds.js` (soil of the beds built with a building: a new one goes in here), `src/streets/parkway-sides.js` (trunks out of rails and the stone wall). `node tools/test_tree_heights.mjs --all` holds everything planted or put up against what is drawn over and under it (`tools/heights.mjs`) |
 | Green Line | `src/transit-data.js`, `src/transit-schedule.js`, `src/transit.js` |
+| The cut down to the tunnel, the lawn behind its front, the train that waits on the third track | `src/trolley-cut.js` (drawn into `src/transit.js`); `refs/survey/trolley-levels.md` |
 | Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js`. `tools/clear_lanes.mjs` (part of `npm run roadnet`) moves lanes and turns off sidewalks, islands, piers and walls; `--check` only looks |
 | Bridges, underpasses | Which level a lane is on: `src/streets/decks.js` (`laneY`, `groundY`); lanes under the avenue lie in a cutting, layer `DEEP` (`src/streets/cutting.js`, drawn by `cutting-draw.js`) |
 | Traffic | `src/traffic-sim.js`, `src/traffic.js`, `src/vehicles.js` (shapes: `src/vehicle-bodies.js`, `src/vehicle-big.js`; shading: `src/vehicle-paint.js`; pictures: `dev/vehicles.html`), `src/signal-hardware.js` |
