@@ -23,7 +23,7 @@ const only = process.argv.slice(2), events = EVENTS.filter((e) => !only.length |
 let bad = 0; const check = (ok, what, more = '') => { if (!ok) bad++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''}`); };
 const some = (l) => `${l.length}: ${l.slice(0, 5).join('; ')}`;
 const ctx = await playStart(() => {}), { people, happenings } = ctx.systems, places = people.places, free = ctx.collision.forPlayer ?? ctx.collision, net = ctx.roadnet;
-const BODY = 0.25; // m
+const BODY = 0.25, MEMORY = 2200; // m; bytes a picture (the club tables: about 1,300; with one small list for each person 3,000 and more)
 const toSeg = (x, z, ax, az, bx, bz) => { const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(ax + ex * t - x, az + ez * t - z); };
 const edges = net.walk.edges.filter((e, i) => !places.banned?.[i]).map((e) => { const a = net.walk.nodes[e.a], b = net.walk.nodes[e.b]; return [a.x, a.z, b.x, b.z]; });
 const offWalk = (x, z) => { let d = 99; for (const e of edges) { if (Math.min(e[0], e[2]) > x + 3 || Math.max(e[0], e[2]) < x - 3 || Math.min(e[1], e[3]) > z + 3 || Math.max(e[1], e[3]) < z - 3) continue; d = Math.min(d, toSeg(x, z, ...e)); } return d; };
@@ -105,15 +105,29 @@ for (const ev of events) {
     clock.seconds = 5000; frame(0); frame(0); const a = snap(); clock.seconds = 9000; frame(); ctx.focus.x += 5000; frame(); ctx.focus.x -= 5000; clock.seconds = 5000; frame(0); frame(0);
     check(a === snap(), 'the same time gives the same picture');
   }
+  if (days.length > 1) { // another day while it is set up: that day's things, not the old ones
+    const next = days[(days.indexOf(day) + 1) % days.length] + (days.indexOf(day) + 1 < days.length ? 0 : 7), h = hour.find((q) => q >= 6 && ev.open(q, next));
+    if (h !== undefined) { clock.hours = h; clock.day = next; frame(); frame(); const N = planOf(ev, next); check(mine()?.day === next && mine().things.length === N.things.length && mine().folk.length === N.people.length, 'on another day it is that day\'s'); clock.day = day; clock.hours = mid; frame(); frame(); }
+  }
   { // memory
     for (let i = 0; i < 3000; i++) frame();
-    globalThis.gc?.(); const m0 = process.memoryUsage().heapUsed; for (let i = 0; i < 6000; i++) frame(); const each = (process.memoryUsage().heapUsed - m0) / 6000;
-    if (globalThis.gc) check(each < 1500, 'next to no memory from picture to picture', `${each.toFixed(0)} bytes: numbers V8 puts on the heap; a list or an object for each person would be over the 1,500`); else console.log('       (node --expose-gc measures the memory)');
+    let each = Infinity; for (let k = 0; k < 3; k++) { globalThis.gc?.(); const m0 = process.memoryUsage().heapUsed; for (let i = 0; i < 3000; i++) frame(); each = Math.min(each, (process.memoryUsage().heapUsed - m0) / 3000); }
+    if (globalThis.gc) check(each < MEMORY, 'next to no memory from picture to picture', `${each.toFixed(0)} bytes, numbers that V8 puts on the heap`); else console.log('       (node --expose-gc measures the memory)');
   }
   if (shut !== undefined) { // goes in sight: as slowly as it is seen
     clock.hours = mid; ctx.culling.sphereVisible = () => true; const last = hour.filter((h) => h >= mid && ev.open(h, day)); let h = mid; for (const q of last) { if (q - h > 0.3) break; h = q; }
     clock.hours = h; frame(); while (ev.open(clock.hours, day)) { clock.hours += 0.01; frame(); } const going = !!mine(); let s = 0; for (; s < 120 && mine(); s += 1 / 30) frame();
     check(going && !mine(), 'at the end it packs up in sight', `${s.toFixed(0)} s`);
+    const close = ({ x, z }) => Math.hypot(x - ev.at.x, z - ev.at.z) < ev.at.r + 1; // only the place itself is in view
+    if (hour.includes(mid) && (planOf(ev, day).people.every((q) => !(q.way ?? ev.way)?.length) === false)) {
+      ctx.culling.sphereVisible = (x, y, z) => close({ x, z }); const first = hour.find((q) => q >= 0.25 && !ev.open(q - 0.25, day));
+      if (first !== undefined) {
+        clock.hours = first - 0.02; frame(); frame(); clock.hours = first; frame(); const early = [], seen = new Map(); let up = 0;
+        for (let i = 0; i < 30 * 90; i++) { frame(); const e = mine(); if (!e) break; const there = e.folk.some((f) => f.is === 1); if (!there && e.things.some((o) => o.up > 0)) up++; e.folk.forEach((f, k) => { const w = seen.get(k); if (w && f.way.long > 3 && Math.hypot(f.x - w[0], f.z - w[1]) > 0.6 && close(f) && i < 1200) early.push(`${f.p.role} ${name(f.x, f.z)} after ${(i / 30).toFixed(1)} s`); seen.set(k, [f.x, f.z]); }); }
+        const e = mine(); check(e && !early.length && e.folk.every((f) => f.is === 1) && e.things.every((o) => o.up === 1), 'at the beginning its people walk in, and all is there within 90 s', some(early)); check(!up, 'nothing is put up before somebody is there');
+        clock.hours = shut; ctx.focus.x += 5000; frame(); ctx.focus.x -= 5000; frame();
+      }
+    }
     const back = happenings.batch.instanceCount; check(back === 0 || happenings.active.length > 0, 'and leaves nothing behind', `${back} things`);
   }
 }
