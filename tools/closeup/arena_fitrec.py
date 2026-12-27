@@ -254,6 +254,9 @@ def canopy(mesh, ctx, outer, inner, top=5.15, lip=.2, slope=1.35, under=4.62, la
         a, b = inside[i], inside[i + 1]
         yl = lambda k: top - lip if k in (0, len(outer) - 1) else under
         G.lmb_quad(mesh, TAUPE, [(p[0], top - lip, p[1]), (q[0], top - lip, q[1]), (b[0], yl(i + 1), b[1]), (a[0], yl(i), a[1])], (w.n[0] * .5, -1.0, -w.n[1] * .5))
+        if yl(i) != yl(i + 1):                  # at its two ends the slope runs out above the soffit: the wedge between them
+            h, l = (a, b) if yl(i) > yl(i + 1) else (b, a)
+            G.lmb_quad(mesh, TAUPE, [(h[0], top - lip, h[1]), (h[0], under, h[1]), (l[0], under, l[1])], (w.n[0], -.2, -w.n[1]))
         t = W(a, b)
         if lamps and t.L > 2:
             n = max(1, int(t.L // lamps))
