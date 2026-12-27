@@ -54,6 +54,7 @@ function wayRound(p) {
   const dirA = Math.atan2(p[2] - p[0], p[3] - p[1]), dirB = Math.atan2(B[0] - p[2 * n - 4], B[1] - p[2 * n - 3]);
   const x0 = Math.min(A[0], B[0]) - WIDE, z0 = Math.min(A[1], B[1]) - WIDE, W = Math.ceil((Math.max(A[0], B[0]) + WIDE - x0) / G), H = Math.ceil((Math.max(A[1], B[1]) + WIDE - z0) / G);
   const air = new Float32Array(W * H).fill(NaN), airAt = (c) => { if (air[c] !== air[c]) { const x = x0 + (c % W) * G, z = z0 + Math.floor(c / W) * G, y = w.surface.surfaceY(x, z); air[c] = Math.min(-kd(x, z), C.clearance(x, z, y + LOW, y + HIGH, 3)); } return air[c]; };
+  let first = null;
   for (const need of [1.05, 0.7]) for (const lead of [3, 1.5, 0]) {
     const a = [A[0] + Math.sin(dirA) * lead, A[1] + Math.cos(dirA) * lead], b = [B[0] - Math.sin(dirB) * lead, B[1] - Math.cos(dirB) * lead], cell = ([x, z]) => Math.round((z - z0) / G) * W + Math.round((x - x0) / G), from = cell(a), to = cell(b);
     const cost = new Float64Array(W * H).fill(Infinity), back = new Int32Array(W * H).fill(-1), heap = [[0, from]]; cost[from] = 0;
@@ -89,9 +90,12 @@ function wayRound(p) {
       }
     }
     let len = 0; for (let k = 1; k < q.length; k++) len += Math.hypot(q[k][0] - q[k - 1][0], q[k][1] - q[k - 1][1]);
-    if (kink(q) < 110) return { q, len };
+    if (kink(q) >= 110) continue;
+    first ??= { q, len };
+    let over = -9; for (let k = 1; k < q.length; k++) for (const t of [0, 0.5]) over = Math.max(over, kd(q[k][0] + (q[k - 1][0] - q[k][0]) * t, q[k][1] + (q[k - 1][1] - q[k][1]) * t));
+    if (over < 0) return { q, len }; // (round the tip of an island the two leads may meet right across it: then the next way is tried)
   }
-  return null;
+  return first;
 }
 if (!CHECK) {
   const none = []; let round = 0;
