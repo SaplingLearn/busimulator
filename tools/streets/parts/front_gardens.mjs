@@ -14,7 +14,7 @@ export const materials = {
   front_gardens_ivy2: { color: 0x55753c, kind: 'leaf', vary: 0.12 },
   front_gardens_ivy3: { color: 0x2f4a2b, kind: 'leaf', vary: 0.1 },
   front_gardens_ivyground: { color: 0x3a4d2e, kind: 'soil', vary: 0.16 },
-  front_gardens_lawn: { color: 0x8c9f66, kind: 'leaf', vary: 0.07 },
+  front_gardens_lawn: { color: 0x87a864, kind: 'leaf', vary: 0.02 }, // PALETTE.grass (src/ground.js): it lies on the ground's own lawns,
   front_gardens_blade: { color: 0x6f9147, kind: 'leaf', vary: 0.14 },
   front_gardens_blade2: { color: 0x93a860, kind: 'leaf', vary: 0.14 },
   front_gardens_shrub: { color: 0x39502c, kind: 'leaf', vary: 0.16 },

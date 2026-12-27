@@ -15,6 +15,7 @@
 // (no textures): grain, joints, courses, planks, rust. They fade out with distance.
 
 import * as THREE from 'three';
+import { LAWN_GLSL } from '../street-surface.js';
 import { ChunkedBatch } from '../chunks.js';
 import { lookUniforms, skyUniforms } from '../look.js';
 import { STONE_GLSL, TRACK, trackFenceMaterial } from '../transit-surface.js';
@@ -34,10 +35,10 @@ const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] 
 export class Kit {
   constructor() { this.cells = new Map(); this.woven = new Map(); this.tier = 'main'; this.fin = FIN.plain; this.col = 0xffffff; this._c = new THREE.Color(); this._hex = -1; this._rgb = [1, 1, 1]; this.shade = null; }
   rgb() { if (this._hex !== this.col) { this._hex = this.col; this._c.setHex(this.col); this._rgb = [this._c.r, this._c.g, this._c.b]; } return this._rgb; }
-  bucket(x, z) {
-    const c = TIERS[this.tier].cell, k = `${this.tier}|${Math.floor(x / c)}|${Math.floor(z / c)}`;
+  bucket(x, z) { // deep: what lies in a hole of the ground. The hole is open at any distance, and so its floor and walls are drawn at any
+    const deep = this.deep && this.tier === 'main', c = TIERS[this.tier].cell, k = `${deep ? 'deep' : this.tier}|${Math.floor(x / c)}|${Math.floor(z / c)}`;
     let b = this.cells.get(k);
-    if (!b) this.cells.set(k, (b = { tier: this.tier, pos: [], nor: [], col: [], fin: [] }));
+    if (!b) this.cells.set(k, (b = { tier: this.tier, deep, pos: [], nor: [], col: [], fin: [] }));
     return b;
   }
   tri(a, b, c, n = null) {
@@ -105,7 +106,7 @@ export class Kit {
       g.setAttribute('normal', new THREE.Float32BufferAttribute(c.nor, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(c.col, 3));
       g.setAttribute('aFin', new THREE.Float32BufferAttribute(c.fin, 1));
-      parts.push({ geometry: g, kind: `river-${c.tier}`, far: c.tier === 'main' && !(c.pos[0] > BIG.x[0] && c.pos[0] < BIG.x[1] && c.pos[2] > BIG.z[0] && c.pos[2] < BIG.z[1]) ? SMALL_FAR : TIERS[c.tier].far });
+      parts.push({ geometry: g, kind: `river-${c.tier}`, far: c.deep ? Infinity : c.tier === 'main' && !(c.pos[0] > BIG.x[0] && c.pos[0] < BIG.x[1] && c.pos[2] > BIG.z[0] && c.pos[2] < BIG.z[1]) ? SMALL_FAR : TIERS[c.tier].far });
     }
     this.cells.clear();
     const b = new ChunkedBatch(parts, structureMaterial(), name, { facing: true, small: true });
@@ -131,7 +132,7 @@ export function structureMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.userData.uniforms = { uNight: { value: 0 } };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, m.userData.uniforms, bankUniforms, { lookMarks: lookUniforms.lookMarks, skySun: skyUniforms.skySun, skySunC: skyUniforms.skySunC, skySunVis: skyUniforms.skySunVis });
+    Object.assign(sh.uniforms, m.userData.uniforms, bankUniforms, { lookGrain: lookUniforms.lookGrain, lookMarks: lookUniforms.lookMarks, skySun: skyUniforms.skySun, skySunC: skyUniforms.skySunC, skySunVis: skyUniforms.skySunVis });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aFin;\nvarying float vFin;\nvarying vec3 vWp;\nvarying vec3 vWn;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFin = aFin; vWp = position; vWn = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -149,12 +150,14 @@ float rbNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 
   return mix(mix(rbHash(i), rbHash(i + vec2(1, 0)), f.x), mix(rbHash(i + vec2(0, 1)), rbHash(i + vec2(1, 1)), f.x), f.y); }
 // a joint every 1.0 in v, w wide, softened to the pixel
 float rbLine(float v, float w) { float d = abs(fract(v - 0.5) - 0.5), a = fwidth(v); return (1.0 - smoothstep(w, w + a * 1.2, d)) * clamp(1.0 - a * 1.6, 0.0, 1.0); }`)
+      .replace('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\nuniform sampler2D lookGrain;\n${LAWN_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec3 n = abs(vWn);
   bool flatTop = n.y > 0.7;
   // u along the face, v up it
   vec2 q = flatTop ? vWp.xz : vec2(n.x > n.z ? vWp.z : vWp.x, vWp.y);
+  vec2 wx = dFdx(vWp.xz), wz = dFdy(vWp.xz);
   float px = max(length(fwidth(q)), 1e-4), nearF = clamp(1.2 - px * 14.0, 0.0, 1.0), midF = clamp(1.3 - px * 2.2, 0.0, 1.0);
   float f = floor(vFin + 0.5), k = 1.0;
   if (f == 1.0) { // concrete: board marks, stains running down, damp foot
@@ -174,7 +177,8 @@ float rbLine(float v, float w) { float d = abs(fract(v - 0.5) - 0.5), a = fwidth
     k += (id - 0.5) * 0.16 * midF + (rbNoise(q * 24.0) - 0.5) * 0.12 * nearF;
     if (!flatTop) { k -= max(rbLine(q.y / 0.6, 0.014), rbLine(c, 0.007)) * 0.30; k -= smoothstep(0.62, 0.95, rbNoise(vec2(q.x * 1.8, q.y * 0.2))) * 0.18 * midF; k -= smoothstep(0.5, -0.9, vWp.y) * 0.22; }
   } else if (f == 6.0) { // grass
-    k += (rbNoise(q * 42.0) - 0.5) * 0.34 * nearF + (rbNoise(q * 0.8) - 0.5) * 0.18;
+    if (flatTop && diffuseColor.g > 0.3) diffuseColor.rgb = lawnAt(diffuseColor.rgb, vWp.xz, wx, wz); // mown, as on the flat ground beside it
+    else k += (rbNoise(q * 42.0) - 0.5) * 0.34 * nearF + (rbNoise(q * 0.8) - 0.5) * 0.18;
   } else if (f == 7.0) { // ballast and rip-rap
     float s = rbNoise(q * 17.0) * 0.6 + rbNoise(q * 41.0) * 0.4; k += (s - 0.5) * 0.75 * nearF + (rbNoise(q * 2.0) - 0.5) * 0.15;
   }
