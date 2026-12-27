@@ -66,7 +66,8 @@ export function place(P) {
       P.addBox('alleybin', x, z, h + turn, v, b.w, b.d); return true;
     };
     if (p.key < 0.35 && !near(skips, p, 38)) { // where the wall has neither door nor window
-      const a = [0, 1.6, -1.6].find((s) => put(R('green') < 0.4 ? 1 : 0, s));
+      const at = (a, d) => P.collision.isFree(p.x + p.nx * d + ux * a, p.z + p.nz * d + uz * a, 0.04), straight = (s) => [s - 1, s + 1].every((a) => at(a, p.deep - 0.15) && !at(a, p.deep + 0.15)); // no corner of the house there
+      const a = [0, 1.6, -1.6].find((s) => (!s || straight(s)) && put(R('green') < 0.4 ? 1 : 0, s));
       if (a !== undefined) { skips.push(p); if (R('bags') < 0.4) put(5, a + 1.5); if (R('card') < 0.5) put(6, a - 1.35, 0.04); continue; }
     }
     if (near(groups, p, 17) || near(skips, p, 5)) continue;
