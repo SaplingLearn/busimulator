@@ -53,6 +53,7 @@ import { GLYPHS, MARK_COLORS } from './road-marks.js';
 import { glyph } from './road-glyphs.js';
 import { arenaPlaza } from './arena-plaza.js';
 import { stuviGrounds } from './stuvi-grounds.js';
+import { metcalfPlaza } from './metcalf-plaza.js';
 import { cummingtonCourt } from './cummington-court.js';
 import { paintBorder, trackRuns, without } from './ground-paving.js';
 import { clipBox, sportsPlan } from './sports-fields.js';
@@ -89,6 +90,7 @@ export const MARKING_COLORS = {
   arenaBand: 0xb5b0a6,
   // round Student Village I (src/stuvi-grounds.js)
   stuviLawn: PALETTE.grass, stuviMulch: 0x6f5443, stuviCourt: 0xa89c92, stuviRing: 0xc9c2b6, stuviLot: 0x8d8e8f, stuviBay: 0xd2ab3a, stuviApron: 0xc3beb4,
+  metcalfBrick: 0xa3614f, metcalfSlab: 0xc4b9a9, metcalfSoil: 0x64503f, metcalfStep: 0xa79f93, // src/metcalf-plaza.js; the brick is that of src/questrom-walks.js
   // Kenmore Square (ESTIMATE colours; the materials are READ): Hanover-style concrete pavers in
   // the junction, wire-cut red brick sidewalks with a darker soldier course at the kerb, and
   // crossings as paver paths in a contrasting pale buff
@@ -327,6 +329,7 @@ export async function createMarkings(ctx) {
   }
   arenaPlaza(P, L, rect, segmentInside, col);
   stuviGrounds(P, L, { rect, ring, inside: segmentInside, hit: insideRing }, col, ground.data, surface);
+  metcalfPlaza(P, L, { rect }, col);
   cummingtonCourt(P, L, col);
   { // playing fields: the ground of the courts and diamonds, and the lines
     const plan = sportsPlan();

@@ -48,6 +48,12 @@ export const LAMP_LOOKS = {
   path: { material: 'lamp_black', color: 0x1b1e1e, sides: 8,
     post: [[0.13, 0], [0.1, 0.4], [0.055, 0.42], [0.04, 3.2]],
     arm: null, top: 3.72, lantern: { y0: 3.18, y1: 3.54, r: 0.38 }, lens: { y: 3.18, r: 0.3, h: 0.045 } },
+  // before the science center: a bunch of globes on short arms round a taller one (height and spread from the lidar of 2021;
+  // number of globes ESTIMATE; src/metcalf-plaza.js). globes: the others' middles, [x, y, z]
+  cluster: { material: 'lamp_black', color: 0x1b1e1e, sides: 8,
+    post: [[0.16, 0], [0.15, 0.3], [0.07, 0.45], [0.06, 4.5]],
+    arm: null, top: 4.98, lantern: { y0: 4.5, y1: 4.98, r: 0.2 }, lens: { y: 4.76, r: 0.19, h: 0.19 },
+    globes: Array.from({ length: 6 }, (_, i) => [0.56 * Math.sin((i * Math.PI) / 3), 4.5, 0.56 * Math.cos((i * Math.PI) / 3)]) },
 };
 export const LAMP_LOOK_NAMES = Object.keys(LAMP_LOOKS);
 

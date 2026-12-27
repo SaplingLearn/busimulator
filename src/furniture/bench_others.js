@@ -1,6 +1,7 @@
 // The other benches, each at its place (docs/streets/furniture.md 1.2, benches B to F). benchOther v: 0 grey metal,
 // 1 bleached teak garden bench, 2 backless slats on iron, 3 slats on stone blocks, 4 granite slab. +z: where the sitter looks.
 // Each has one drawing in the grades 'close', 'mid' and 'far', used here and by tools/streets/parts/bench_others.mjs.
+import { metcalfZone } from '../metcalf-plaza.js';
 import * as K from '../../tools/streets/kit.mjs';
 import { placeBenches, settleBench, ironBench, rib, boss, slat } from './bench_iron.js';
 export const id = 'bench_others';
@@ -136,7 +137,7 @@ export function place(P) {
   // second one (ESTIMATE; at most six benches a place).
   for (const [r] of P.ground.areas?.plaza ?? []) {
     let a = 0, cx = 0, cz = 0; const m = r.length / 2; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length; a += r[i] * r[j + 1] - r[j] * r[i + 1]; cx += r[i] / m; cz += r[i + 1] / m; }
-    if (Math.abs(a) / 2 < 150 || (Math.abs(a) / 2 < 900 && ['bench', 'benchOther', 'cafe'].some((t) => P.near(t, cx, cz, 14)))) continue;
+    if (metcalfZone(cx, cz) || Math.abs(a) / 2 < 150 || (Math.abs(a) / 2 < 900 && ['bench', 'benchOther', 'cafe'].some((t) => P.near(t, cx, cz, 14)))) continue;
     let n = 0, run = 5; const inn = Math.sign(a);
     for (let i = 0; i < r.length && n < 6; i += 2) {
       const j = (i + 2) % r.length, ex = r[j] - r[i], ez = r[j + 1] - r[i + 1], L = Math.hypot(ex, ez), ux = ex / L, uz = ez / L, nx = -uz * inn, nz = ux * inn; // inwards

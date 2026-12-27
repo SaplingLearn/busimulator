@@ -122,19 +122,18 @@ function art_untitled775(B, C) {
   B.loft(rings, [C.ferro, C.ferroShade]);
 }
 
-/** "Explosions": a sheaf of bare stainless square bars pinched at a narrow waist, flaring up and
- *  down from it, on a granite block (LOOK: the university's photos; number and lengths ESTIMATE). */
+/** "Explosions": a sheaf of bare stainless square bars that leans to the avenue (local +z), pinched at a narrow waist, flaring
+ *  up and down from it, on a granite block as high as a man (form LOOK: the university's photos; block, lean, height and
+ *  spread: lidar of 2021 and air photos; number and lengths of the bars ESTIMATE). */
 function art_explosions(B, C) {
-  B.box(0, 0, 0.62, 0.62, 0, 0.42, C.granite);
-  B.box(0, 0, 0.5, 0.5, 0.42, 0.5, C.graniteCap);
-  const waist = 1.35, N = 15;
+  B.box(0, 0, 1.1, 1.8, 0, 1.68, C.granite); B.box(0, 0, 1.12, 1.82, 1.68, 1.76, C.graniteCap);
+  const W = [0, 3.55, -0.35], N = 22; // the waist
   for (let k = 0; k < N; k++) {
     // golden-angle spread: the bars in the middle steep, the outer ones flung wide
-    const az = k * 2.39996, r = Math.sqrt((k + 0.5) / N), out = 0.08 + 0.62 * r;
-    const up = 1.9 - 0.75 * r + 0.28 * Math.sin(k * 5.1);
-    const c = Math.cos(az), s = Math.sin(az), off = 0.055 + 0.05 * (k % 3); // each passes the axis a little to one side
-    const at = (t) => [c * out * t - s * off, waist + t * (t > 0 ? up : 1.37), s * out * t + c * off];
-    B.beam(at(-0.62), at(1), 0.07, 0.07, k % 3 ? C.stainless : C.stainlessShade);
+    const a = k * 2.39996, r = Math.sqrt((k + 0.5) / N), c = Math.cos(a), t = Math.sin(a), off = 0.07 + 0.05 * (k % 3), q = 0.5 + 0.5 * Math.sin(k * 5.1);
+    const top = [1.05 * r * c, 7.55 - 2.1 * r * r * (0.45 + 0.55 * q) + 0.35 * r * t, 1.35 + 1.05 * r * t], foot = [-0.55 * r * c, 1.74, -1.05 - 0.5 * r * t];
+    const mid = [W[0] - t * off, W[1], W[2] + c * off], w = 0.075 + 0.03 * (k % 2), col = k % 3 ? C.stainless : C.stainlessShade;
+    B.beam(foot, mid, w, w, col); B.beam(mid, top, w, w, col);
   }
 }
 

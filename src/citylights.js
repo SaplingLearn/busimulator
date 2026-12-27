@@ -514,6 +514,7 @@ export async function createCityLights(ctx) {
       lens: [look.lens.r, look.lens.h],
       glow: Math.max(look.lens.r, look.lens.h) * GLOW.haloPerLens[look.arm && look.lantern.long ? 'flat' : look.arm ? 'bell' : 'globe'],
     });
+    for (const [x, y, z] of look.globes ?? []) heads.push({ x: L.x + x, y: y0 + y, z: L.z + z, ang, kind, thr: lampThr[i], lamp: i, light: null, lens: [look.lens.r, look.lens.h], glow: look.lens.r * GLOW.haloPerLens.globe });
   });
 
   // Green Line platforms: light along both platforms and a light under each shelter roof

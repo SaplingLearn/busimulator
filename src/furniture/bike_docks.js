@@ -3,6 +3,7 @@
 // pay post, which takes the place of one dock, 'dockmap' the map panel at the end of the row. `station` is the same
 // for all of one station. All faces blank: no operator, sponsor or lettering.
 // Sizes: docs/streets/furniture.md 1.3; shape of a dock: city sign photo P38 (Boylston St), looked at only.
+import { METCALF_DOCKS } from '../metcalf-plaza.js';
 import * as K from '../../tools/streets/kit.mjs';
 import { BIKE_SHARE } from './shared.js';
 export const id = 'bike_docks';
@@ -70,9 +71,9 @@ export const types = {
 /** The operator's live station list, read 2026-12-22 (docs/streets/furniture.md section 4): [docks, x, z]. It is newer than the
  * city's list of P.R.docks, which has older sizes for two of these (19 for 43, 27 for 52) and lacks three. */
 const LIVE = [[27, -1342, -251.4], [19, -1339.3, -212.5], [19, -1298.6, -356.7], [15, -1161.9, 457.1], [15, -1131, -172.1], [15, -947.9, -188.1], [19, -181.4, -635.3], [11, -64, -45.1],
-  [15, 17.5, 422.9], [15, 180.7, 306.8], [53, 292.2, -622.9], [16, 302, 16], [15, 559.3, 474.5], [19, 569, 56], [20, 577.6, 111.2], [52, 602.5, 295.2], [15, 836.2, 594.8], [43, 839.7, 84.1],
+  [15, 17.5, 422.9], [15, 180.7, 306.8], [53, 292.2, -622.9], [16, 302, 16], [15, 559.3, 474.5], [19, 569, 56], METCALF_DOCKS, [52, 602.5, 295.2], [15, 836.2, 594.8], [43, 839.7, 84.1],
   [27, 862.1, 143.9], [15, 965.5, 86.7], [15, 987.3, 466], [19, 1453.6, -91.9]];
-export const stations = () => LIVE.map(([n, x, z]) => ({ x, z, n }));
+export const stations = () => LIVE.map(([n, x, z, h]) => ({ x, z, n, h }));
 
 /** One row of plates: n docks, two: back to back, pay: with the pay post and the map panel. Its box, bikes included. */
 function rowOf(n, two, pay) {
@@ -144,9 +145,11 @@ function layout(P, s) {
   }
   return best;
 }
+/** A row whose place and heading (its bikes' side) are known. */
+const known = (P, s) => { const r = rowOf(s.n, false, true); return { rows: [{ r, at: { x: s.x, z: s.z, h: s.h, b: box(P, r, s) } }], cost: 0 }; };
 export function place(P) {
   for (const s of stations(P)) {
-    const l = layout(P, s), key = P.items.length; let sx = 0, sz = 0;
+    const l = s.h === undefined ? layout(P, s) : known(P, s), key = P.items.length; let sx = 0, sz = 0;
     if (!l) { P.tally('station', null); continue; }
     for (const { r, at } of l.rows) {
       const to = (a, b) => P.local(at.x, at.z, at.h, a, b), col = (k) => (k - (r.places - 1) / 2) * PITCH, side = r.two ? Math.ceil((r.n + (r.pay ? 1 : 0)) / 2) - (r.pay ? 1 : 0) : r.n, payAt = r.places - 1;

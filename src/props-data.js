@@ -36,13 +36,13 @@ export const PROPS = [
     solid: { half: 0.75, top: 2.6 },
   },
   {
-    // "Explosions" (Sergio Castillo), on the plaza in front of 590 Comm Ave (Metcalf): at the
-    // centre of the ring walk OSM maps on that plaza (ESTIMATE that the ring is round the piece).
+    // "Explosions" (Sergio Castillo), in the middle of the plaza in front of 590 Comm Ave (Metcalf):
+    // place, block and height from the state's air photos and the lidar of 2021 (refs/survey/metcalf-plaza.md).
     id: 'explosions',
     shape: 'explosions',
-    lnglat: [-71.1003143, 42.3488489],
-    bearing: 10,
-    solid: { half: 0.8, top: 3.2 },
+    lnglat: [-71.1002956, 42.3488436],
+    bearing: 9,
+    solid: { half: 1.8, along: 1.1, top: 7.6 },
   },
   {
     // "Armillary Sphere" (Carl Berkowitz), outside COM: on the College of Communication lawn, the
