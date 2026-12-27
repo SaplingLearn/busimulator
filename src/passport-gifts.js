@@ -1,6 +1,6 @@
 // What people give away at the events of src/happenings/, as things to stick into the passport.
 //
-//   giftsOf(events) -> [{ key: 'flyer/pigeons', kind, id, who, name }]   every gift of the week, once. Pure
+//   giftsOf(events) -> [{ key: 'flyer/pigeons', kind, id, who ('' when the gift has a name of its own), name }]   every gift of the week, once. Pure
 //   paintGift(gift, size) -> a canvas with the thing on it
 //
 // A club's flyer, button or sticker carries the club's own drawing (src/happenings/clubs.js); a gift of another event may bring
@@ -16,7 +16,7 @@ export function giftsOf(events) {
   for (const ev of events) for (let day = 0; day < 7; day++) for (const t of (typeof ev.talk === 'function' ? ev.talk(day) : ev.talk) ?? []) {
     const g = t.gift; if (!g || all.has(`${g.kind}/${g.id}`)) continue;
     const who = t.who ?? ev.title, club = Object.hasOwn(CLUBS, g.id) && CLUBS[g.id].gift?.kind === g.kind ? CLUBS[g.id] : null;
-    all.set(`${g.kind}/${g.id}`, { key: `${g.kind}/${g.id}`, kind: g.kind, id: g.id, who, name: g.name ?? `${g.kind[0].toUpperCase()}${g.kind.slice(1)}, ${who}`, icon: g.icon ?? club?.icon ?? null, big: (g.big ?? club?.big ?? g.kind).toUpperCase(), small: club?.small ?? '', color: css(g.color ?? club?.cloth ?? 0x5b7f95), ink: club?.ink ?? PAPER });
+    all.set(`${g.kind}/${g.id}`, { key: `${g.kind}/${g.id}`, kind: g.kind, id: g.id, who: g.name ? '' : who, name: g.name ?? `${g.kind[0].toUpperCase()}${g.kind.slice(1)}, ${who}`, icon: g.icon ?? club?.icon ?? null, big: (g.big ?? club?.big ?? g.kind).toUpperCase(), small: club?.small ?? '', color: css(g.color ?? club?.cloth ?? 0x5b7f95), ink: club?.ink ?? PAPER });
   }
   return [...all.values()];
 }
@@ -34,7 +34,7 @@ export function paintGift(q, size) {
     if (q.kind === 'bookmark') { g.fillRect(x, y, w, h - 44); g.fillStyle = q.color; for (let i = 0; i < 5; i++) g.fillRect(x + 9, y + h - 34 + i * 6, i % 2 ? 48 : 38, 2); icon(x + 5, y + 14, 56); words(q.big.split(' ')[0], 100, y + 112, w - 12, 15, q.ink); g.beginPath(); g.fillStyle = '#eef1ea'; g.arc(100, y + 8, 4, 0, 7); g.fill(); }
     else if (q.icon) { g.fillRect(x, y, w, 40); words(q.big, 100, y + 27, w - 14, 17, q.ink); icon(x + 22, y + 48, 82); g.fillStyle = INK; words(q.small, 100, y + 147, w - 16, 10, INK, { shaky: 0.2 }); g.globalAlpha = 0.35; for (let i = 0; i < 2; i++) g.fillRect(x + 18, y + 155 + i * 7, w - 36 - i * 24, 2.5); g.globalAlpha = 1; }
     else { g.fillRect(x, y, 12, h); words(q.big, 106, 108, w - 34, 26, INK); }
-    if (q.kind !== 'bookmark') { g.fillStyle = 'rgba(214,205,160,.72)'; g.save(); g.translate(100, y + 1); g.rotate(-0.05); g.fillRect(-24, -8, 48, 16); g.restore(); } // tape
+    if (q.kind !== 'bookmark') { g.fillStyle = 'rgba(214,205,160,.72)'; g.save(); g.translate(100, y - 3); g.rotate(-0.05); g.fillRect(-24, -7, 48, 14); g.restore(); } // tape
   } else if (q.kind === 'button' || q.kind === 'badge') {
     shade(7, 4, 0.4); g.fillStyle = q.color; g.beginPath(); g.arc(100, 98, 70, 0, 7); g.fill(); flat();
     g.save(); g.beginPath(); g.arc(100, 98, 70, 0, 7); g.clip(); icon(48, 42, 104);

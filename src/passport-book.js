@@ -179,7 +179,7 @@ export function createPassportBook({ passport, player, clock, errands = [], read
     for (const h of [l, r]) h.style.setProperty('--cols', split > 6 ? 4 : 3);
     gifts.forEach((g, i) => {
       const got = passport.has('gift', g.key), cell = el('figure', got ? 'got' : 'gap'), pic = el('div', 'pic');
-      pic.style.rotate = `${crooked(g.key, 9).toFixed(1)}deg`; pic.append(paintGift(g, 240)); cell.append(pic, el('figcaption', '', got ? g.name : `A ${g.kind}`)); if (got && fresh.has(`gift/${g.key}`)) press(cell, 'gift', g.key, n++);
+      pic.style.rotate = `${crooked(g.key, 9).toFixed(1)}deg`; pic.append(paintGift(g, 240)); const words = el('figcaption', '', !got ? `A ${g.kind}` : g.who ? '' : g.name); if (got && g.who) words.append(el('b', '', g.name.split(',')[0]), el('span', '', g.who)); cell.append(pic, words); if (got && fresh.has(`gift/${g.key}`)) press(cell, 'gift', g.key, n++);
       (i < split ? l : r).append(cell);
     });
     if (!gifts.length) l.append(el('p', 'none', 'Nobody has given you anything yet.'));
