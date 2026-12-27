@@ -46,8 +46,8 @@ def entrance(mesh, ctx, w, u, plan="2", kind="canopy", y=0.0, width=.95, height=
          high; jambs `jamb` wide, a lintel, each foot set in by splay (left, right); infill closes it round the doors.
          "doors": the doors alone, where canopy or recess is there already.
     shell: material of the canopy or the portal. edge: the canopy's metal edge. mat_out: how far the mat lies out.
-    far=False: no plain copy on the detail tier. Triangles main / detail / close for a pair: canopy 12 / 22 / 380,
-    portal 34 / 22 / 400, doors 2 / 22 / 260."""
+    far=False: no plain copy on the detail tier. Triangles main / detail / close for a pair: canopy 12 / 16 / 276,
+    portal 26 / 16 / 262, doors 2 / 16 / 196; "s22s" under a canopy 12 / 48 / 482."""
     m, up = mesh.close, K.Wall(w.a, w.b, tops=True)
     q = K.door_bank(m, w, u, plan, y, width, height, side, transom, mat=mat, glass=glass, metal=metal, opener=opener, far=mesh.detail if far else None)
     w.rect(mesh, glass, q.u0 + .02, q.u1 - .02, y, q.y1 - .02, .012)                 # from afar; and what the night light lies on
@@ -89,7 +89,7 @@ def portal(mesh, ctx, w, q, shell, head, y=0.0, jamb=.4, lintel=.4, splay=(0.0, 
 
 
 def can_lamps(mesh, ctx, w, spots, y, r=.12, h=.26, mat="kit_bronze", hours=(16.3, 30.5)):
-    """Round lamps hanging under a lid at the height y: spots [(u, o)]. 34 triangles each on the close tier."""
+    """Round lamps hanging under a lid at the height y: spots [(u, o)]. 38 triangles each on the close tier."""
     for u, o in spots:
         K.lathe(mesh.close, w, (u, y - h, o), [(r, 0), (r, h)], mat, sides=8, back=True, caps=False)
         K.downlight(mesh.close, w, u, o, y - h, r, rim=mat, ctx=ctx, on=hours[0], off=hours[1], effort=1)
@@ -117,7 +117,7 @@ def lobby_front(mesh, ctx, w, bays, y0, y1, bars=(), gaps=(), mat="kit_bronze", 
     kerb: (material, height, out) of a stone kerb under the glass. fittings: [y] rows of steel clamps where the panes meet
     beside the uprights, for a tall glass wall (mat=None: the clamps alone). piers: [(u, width, out)] flat columns before the glass, foot and cap in pier_mat.
     lamps: (count, out, height) of lamps under an overhang. far=False: nothing on the detail tier.
-    A bay of three lights with one bar: detail 14, close 48. A pair of clamps 16, a pier 28."""
+    A bay of three lights with one bar: detail 14, close 42. A pair of clamps 16, a pier 26."""
     m = mesh.close
     for u0, u1, n in bays:
         r = K.Rect(u0, u1, y0, y1)
@@ -242,8 +242,8 @@ def bare_wall(mesh, ctx, w, items, gaps=(), base=0.0, base_mat="trim_concrete", 
     stop the bake with a message. gaps: Rects of what is there already (doors, windows).
     base: height of a plain base course (0: none), left out at doors. bands: heights of level metal bands.
     coping: the height of a metal coping's foot, the wall's top.
-    Close / detail triangles: door 150 / 30, roller 170 / 20 (and 36 of posts on the main mesh), lamp 22 / 6, louvre 45 / 2, pipe 90 / 2,
-    slit 24 / 8, meters 88 and 38 more each, gas 130, fire 116, bell 90, tap 70, camera 76."""
+    Triangles close / detail: door with its lamp 138 / 14, roller 146 / 18 (and 36 of posts on the main mesh), lamp 22 / 6, louvre
+    38 / 2, slit 20 / 8, pipe 88 / 2, two meters 132, gas 130, fire 116, bell 90, tap 70, camera 76, cabinet 24, hood 0 / 10."""
     taken = [(g.u0, g.u1, g.y0, g.y1, "gap") for g in gaps]
     for it in items:
         kind, u, k = it[0], it[1], it[2] if len(it) > 2 else {}
