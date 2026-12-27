@@ -61,16 +61,25 @@ export function drawLand(K) {
       fence(a, b, 0.25, kind === 'bank' ? 1.2 : 1.8);
       if (kind !== 'street') return;
       // what grows over the tall wall behind the street: hangs down from the fence, climbs from the foot (by eye)
-      for (let s = 0.4; s < L; s += 0.75) {
-        const cx = a[0] + u[0] * s, cz = a[1] + u[1] * s, foot = landY(cx - u[1] * side * 0.5, cz + u[0] * side * 0.5), wave = Math.sin(cx * 0.21 + cz * 0.13) + Math.sin(cx * 0.083 - cz * 0.31);
+      // a dark curtain with a ragged edge, column by column, and small leafy tufts all over it, none in line with the next
+      const D = 0.6, high = (q) => { const x = a[0] + u[0] * q, z = a[1] + u[1] * q; return Math.sin(x * 0.21 + z * 0.13) + Math.sin(x * 0.083 - z * 0.31); };
+      const on = (h, v, o) => [a[0] + u[0] * h - u[1] * side * (0.13 + o), v, a[1] + u[1] * h + u[0] * side * (0.13 + o)], tri = (p, q, r) => (side < 0 ? K.tri(p, r, q) : K.tri(p, q, r));
+      for (let s = 0.1; s + D < L; s += D) {
+        const h0 = hash(s + a[0], a[1]), h1 = hash(a[1], s + a[0]), m = s + D / 2, wave = high(m), foot = landY(on(m, 0, 0.4)[0], on(m, 0, 0.4)[2]);
         if (foot > -1.2 || wave < -0.35) continue; // (it grows in stretches)
-        const up = wave > 0.9, reach = Math.min(-foot, (0.5 + wave) * (1.3 + 1.6 * hash(cx, cz))), n = Math.max(1, Math.round(reach / 0.65));
-        for (let q = 0; q < n; q++) { // a string of small tufts, thinner towards its end
-          const y = up && q % 2 ? foot + 0.2 + q * 0.55 : 0.3 - q * 0.62, r = (0.62 - 0.35 * q / n) * (0.75 + 0.5 * hash(cx + q, cz)), e = 0.5 * (hash(cz, cx + q) - 0.5), d = 0.1 + 0.12 * hash(q, cx), at = (h, v, o) => [cx + u[0] * (h + e) - u[1] * side * (0.14 + o), v, cz + u[1] * (h + e) + u[0] * side * (0.14 + o)];
-          if (y - r < foot - 0.2) continue;
-          set('mid', FIN.grass, IVY[Math.floor(hash(cx, q) * 97) % 3]);
-          const ring = [0, 1, 2, 3, 4, 5].map((k) => { const w = k * 1.047 + e * 3, m = r * (0.7 + 0.5 * hash(k + q, cx)); return at(Math.cos(w) * m, y + Math.sin(w) * m, 0); }), c = at(0, y, d);
-          for (let k = 0; k < 6; k++) if (side < 0) K.tri(c, ring[(k + 1) % 6], ring[k]); else K.tri(c, ring[k], ring[(k + 1) % 6]);
+        const reach = Math.min(0.2 - foot, (0.5 + wave) * (1.5 + 0.5 * h0) + 0.5 * h1), climbs = wave > 0.9 ? Math.min(0.2 - foot - reach, (wave - 0.8) * (2.2 + h1)) : 0;
+        for (const [y0, y1] of [[0.2, 0.2 - reach], ...(climbs > 0.3 ? [[foot - 0.05, foot + climbs]] : [])]) {
+          const way = Math.sign(y1 - y0), len = Math.abs(y1 - y0), neck = y0 + way * len * 0.7;
+          set('mid', FIN.grass, IVY[2]);
+          const A = on(s - 0.04, y0, 0), B = on(s + D + 0.04, y0, 0), C = on(s + D + 0.04, neck, 0.01), E = on(s - 0.04, neck, 0.01), T = on(m + 0.3 * (h0 - 0.5), y1, 0.01);
+          if (way < 0) { tri(E, C, B); tri(E, B, A); tri(T, C, E); } else { tri(A, B, C); tri(A, C, E); tri(E, C, T); }
+          for (let q = 0, y = 0.15 * h1; y < len; q++, y += 0.44 + 0.2 * hash(q + s, a[0])) {
+            const e = hash(q * 7 + s, a[1]), f = hash(s, q * 3 + a[0]), r = (0.2 + 0.15 * f) * (1 - 0.35 * y / len), cx = s + D * (0.1 + 0.8 * e), cy = y0 + way * y, d = 0.05 + 0.07 * f;
+            if (cy - r < foot) continue;
+            set('mid', FIN.grass, IVY[Math.floor(e * 97) % 3]);
+            const ring = [0, 1, 2, 3, 4].map((k) => { const w = k * 1.257 + f * 6, g = r * (0.65 + 0.6 * hash(k + q, s)); return on(cx + Math.cos(w) * g, cy + Math.sin(w) * g, 0.015); }), c = on(cx, cy + 0.04, d);
+            for (let k = 0; k < 5; k++) tri(c, ring[k], ring[(k + 1) % 5]);
+          }
         }
       }
     }
