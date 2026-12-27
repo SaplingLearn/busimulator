@@ -78,7 +78,7 @@ export function drawLand(K, decks = null) {
     if (kind === 'parapet') { set('main', FIN.stone, STONE); down(a, b, side, 0.175, 0, i); } // the parapet on it: tools/closeup/stuvi_grounds.py
     else if (kind === 'bed') { // the court's edge beside the recreation center: stands up a hand's breadth, a rail on it (ESTIMATE)
       const s0 = Math.max(0, L - 0.36), e = [a[0] + u[0] * s0, a[1] + u[1] * s0], w = 0.32, o = side * w / 2, c = [(a[0] + e[0]) / 2 + u[1] * o, (a[1] + e[1]) / 2 - u[0] * o], k = (p) => [p[0] + u[1] * o, p[1] - u[0] * o];
-      set('main', FIN.stone, STONE); down(a, b, side, 0.0, 0.36); K.box([c[0], 0.13, c[1]], [s0 / 2, 0.23, w / 2 - 0.002], u, 'tb');
+      set('main', FIN.stone, STONE); down(a, b, side, 0.0, 0.36, -1, 1.1); K.box([c[0], 0.13, c[1]], [s0 / 2, 0.23, w / 2 - 0.002], u, 'tb');
       set('main', FIN.plain, CAP); K.box([c[0], 0.4, c[1]], [s0 / 2 + 0.02, 0.05, w / 2 + 0.04], u, 'b'); pickets(k([a[0] + u[0] * 0.1, a[1] + u[1] * 0.1]), 0.45, k(e), 0.45, 0.7);
       const at = (s, y) => [a[0] + u[0] * s - u[1] * side * 0.005, y, a[1] + u[1] * s + u[0] * side * 0.005], line = (y, h) => { const q = [at(0.02, y), at(L - 0.02, y), at(L - 0.02, y + h), at(0.02, y + h)]; if (side < 0) K.quad(q[1], q[0], q[3], q[2]); else K.quad(...q); };
       set('close', FIN.plain, JOINT); line(-1.92, 0.03);
