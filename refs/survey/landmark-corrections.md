@@ -72,6 +72,7 @@ Confidence words are the researcher's: READ = seen, ESTIMATE = partly obscured c
   arcade arches west (CAS), at the 685/705 break near lng -71.1050.
 
 ### The two plaza towers are NOT a matched pair
+(The CAS tower and end wall: `realism/cas-castle-722.md` of 26 December 2026 replaces the lines on them here.)
 **Theology, corrected:** its tower stands about 4 m behind the plaza face (tip about 40.5 m), and the plaza side is plain
 stone with its own doorway under a tall window: `realism/chapel-law-as-built.md`.
 - East tower (CAS west end): SQUARE shaft, 2 stages above the roofline plus spire. Belfry: one

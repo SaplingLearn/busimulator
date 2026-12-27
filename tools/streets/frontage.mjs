@@ -153,6 +153,8 @@ const PAVED_TO_THE_WALL = new Set(['way/102384832', 'way/102385045', 'way/697017
   'way/221299025', 'way/221299026', 'way/1189269258', 'way/29680807']);  // ... 64, 96-100, 110-112 and 111 (refs/survey/mall-warren-back-as-built.md)
 /** The kerb at the arena's south-west corner, where the statue's bed is met before the building. */
 const statueCorner = (x, z) => x > -902 && x < -880 && z > -215 && z < -170;
+/** The kerb before the Castle's garden gate (tools/closeup/castle.py): the pavement runs up to it. */
+const castleGate = (x, z) => x > 317 && x < 326 && z > -83 && z < -75;
 function frontBeds(S, F) {
   const beds = [], { step, walk, deep, reach, thin, short } = FRONT;
   // what stands about: its surroundings stay free
@@ -200,7 +202,7 @@ function frontBeds(S, F) {
       const far = F.hit(x + nx * 2, z + nz * 2, nx, nz, reach - 2) + 2;
       let wall = far, osm = null;
       for (let d = 2; d <= Math.min(far + 5, reach + 2); d += 0.5) if ((osm = S.buildingAt(x + nx * d, z + nz * d))) { let lo = d - 0.5, hi = d; for (let i = 0; i < 5; i++) { const c = (lo + hi) / 2; if (S.buildingAt(x + nx * c, z + nz * c)) hi = c; else lo = c; } wall = Math.min(wall, hi); break; }
-      if (wall >= reach - 0.01 || wall < walk + thin || PAVED_TO_THE_WALL.has(osm) || statueCorner(x, z)) return stop();
+      if (wall >= reach - 0.01 || wall < walk + thin || PAVED_TO_THE_WALL.has(osm) || statueCorner(x, z) || castleGate(x, z)) return stop();
       let d0 = walk, d = 2.2; while (d < wall && PAVED.has(S.surface(x + nx * d, z + nz * d))) d += 0.2;
       d0 = Math.max(walk, d - 0.1);
       let d1 = Math.min(wall, d0 + deep);

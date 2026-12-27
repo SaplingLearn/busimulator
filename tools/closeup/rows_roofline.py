@@ -178,6 +178,8 @@ def _brick(s, way=1):
     """The brick of the top storey's own wall, for what stands on it: the front's, or (way -1) the rear's."""
     n = s.main["n"]
     best = max((f for f in s.faces if f.storeys), key=lambda f: ((f.w.n[0] * n[0] + f.w.n[1] * n[1]) * way > .7, f.w.L), default=None)
+    if way == 1 and (G.ROWS_KNOWN.get(s.v.key) or {}).get("cream"):
+        return G.ROWS_KNOWN[s.v.key]["cream"]
     return best.storeys[-1].brick() if best else "wall_brick"
 
 

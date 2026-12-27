@@ -1,6 +1,5 @@
 """The university buildings of Bay State Road's west end and two on Commonwealth Avenue, each built whole
-from published photographs: the Leventhal Center (233 Bay State Road) with the glass room beside the
-Castle, BU Academy, the School of Social Work (264 and 270 Bay State Road), Sargent College and BU
+from published photographs: the Leventhal Center (233 Bay State Road), BU Academy, the School of Social Work (264 and 270 Bay State Road), Sargent College and BU
 Wheelock. Sources, what is measured and what is an estimate, what nobody could settle:
 refs/survey/realism/bay_state.md. No lettering, names or flags on any of them.
 
@@ -14,10 +13,10 @@ from . import kit as K
 
 G = None
 
-LEV, PUB = "way/822625894", "way/1563657701"
+LEV = "way/822625894"
 ACADEMY, SARGENT, WHEELOCK = "way/29922737", "way/29579939", "way/277435862"
 SSW_264, SSW_270 = "way/29631663", "way/822626746"
-BUILDINGS = {LEV, PUB, ACADEMY, SARGENT, WHEELOCK, SSW_264, SSW_270}
+BUILDINGS = {LEV, ACADEMY, SARGENT, WHEELOCK, SSW_264, SSW_270}
 
 PLAIN = {
     # Leventhal Center
@@ -26,7 +25,7 @@ PLAIN = {
     "bay_head_strip_glass": (150, 166, 158), "bay_canopy_fascia": (196, 46, 52), "bay_canopy_void": (96, 24, 28),
     "bay_red_paint": (122, 34, 37), "bay_drum_wood": (168, 121, 76), "bay_plant_alu": (154, 157, 160),
     "bay_channel_glass_sheet": (168, 190, 190), "bay_channel_rib_paint": (204, 218, 216), "bay_stair_paint": (182, 112, 104),
-    "bay_edge_metal": (58, 62, 66), "bay_white_roof": (222, 222, 216), "bay_bronze_frame": (62, 54, 46),
+    "bay_edge_metal": (58, 62, 66), "bay_white_roof": (222, 222, 216),
     # BU Academy
     "bay_acad_concrete": (205, 191, 169), "bay_acad_shade_concrete": (183, 169, 148), "bay_acad_frame": (31, 32, 34), "bay_acad_board": (138, 135, 128),
     # School of Social Work
@@ -981,7 +980,7 @@ def leventhal(mesh, b, ctx, rng, vols):
         if not G.point_in_ring(w.out(.05).at(w.L / 2), big_roof):
             w.rect(mesh, "bay_edge_metal", 0, w.L, L0, L1)
     side = K.Wall(at(iS + 1), at(iS + 2))
-    fill(mesh, side, R, 8.0, LEV_TOP, u1=side.L - stub_w.L)
+    fill(mesh, side, R, -.2, LEV_TOP, u1=side.L - stub_w.L)                   # the Castle's back stands 6 m south of its map outline
     for w in (st.part(s(.07), st.L), wr.part(0, cut)):
         K.sweep(mesh, w, [(0, 0), (.06, 0), (.06, .14), (-.35, .14)], "bay_edge_metal", LEV_TOP - .1)
         w.out(-.35)
@@ -1098,38 +1097,4 @@ def grooves(t, w, u0, u1):
                     w.rect(t.m, "bay_lime_groove", x + a * k / 4 - .006, x + a * k / 4 + .006, y + .06, y + h - .06, .003)
 
 
-# ---- the glass room beside the Castle -------------------------------------------------------------------
-
-def pub_room(mesh, b, ctx, rng, vols):
-    """No building of its own: one garden-level glass room behind the Castle with a terrace on its roof.
-    Its place along the wall is an estimate; it stands against the Castle's river wall as the game draws it."""
-    t = Site(mesh, b, ctx, vols, "venue")
-    a, z = (330.6, 110.7), (306.0, 113.0)                                    # that wall on the map, east to west
-    line = K.Wall(a, z).out(G.WALL_OUT)
-    u0, u1, d, H = 8.0, 20.5, 3.6, 3.4
-    front = line.part(u0, u1).out(d)
-    east, west = K.Wall(line.at(u0), line.at(u0, d)), K.Wall(line.at(u1, d), line.at(u1))
-    F = "bay_bronze_frame"
-    for w, n in ((east, 3), (front, 8), (west, 3)):
-        w.rect(mesh, "blk_granite", 0, w.L, -.2, .3 if w is not east else .12)
-        w.rect(mesh, GLASS, 0, w.L, .3 if w is not east else .12, 2.85)
-        w.box(mesh, "bay_dark_frame", 0, w.L, 2.85, H, 0, .06, "flrb")
-        us = [w.L * k / n for k in range(n + 1)]
-        for u in us:
-            w.box(t.far, F, max(0, u - .05), min(w.L, u + .05), .1, 2.85, 0, .09, "flr")
-        for q in (w, K.Wall(w.b, w.a)):
-            q.rect(t.far, "glass_rail", 0, w.L, H, H + 1.05)
-        w.box(t.far, F, 0, w.L, H + 1.03, H + 1.09, -.03, .03, "fktb")
-        for p, q in zip(us, us[1:]):
-            light(t, w, K.Rect(p + .05, q - .05, .35, 2.8), 0, 0, "lit_warm", 0)
-    K.door(t.m, east, east.L / 6, .0, .9, 2.2, 1, "entrance", F, F, handle="pull", far=t.far)
-    ring = [east.a, east.b, west.a, west.b]
-    mesh.flat("roof_light", [ring if G.signed_area(ring) > 0 else ring[::-1]], H, True)
-    raw = K.Wall(a, z)
-    q = [raw.at(u0 + .3), raw.at(u0 + .3, d), raw.at(u1 - .3, d), raw.at(u1 - .3)]
-    ctx.record(q if G.signed_area(q) > 0 else q[::-1], 0.0, H)
-    ctx.record(q if G.signed_area(q) > 0 else q[::-1], 0.0, 2.8)             # (see named_west_occluder: one box alone is not written out)
-    return H
-
-
-KINDS = {"bay_leventhal": leventhal, "bay_pub": pub_room, "bay_academy": academy, "bay_sargent": sargent, "bay_wheelock": wheelock, "bay_social_work": social_work}
+KINDS = {"bay_leventhal": leventhal, "bay_academy": academy, "bay_sargent": sargent, "bay_wheelock": wheelock, "bay_social_work": social_work}

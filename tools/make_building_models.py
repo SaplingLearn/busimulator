@@ -5877,7 +5877,7 @@ THEOLOGY_LEVELS = 7             # OSM building:levels; arcade storey + 6
 # shaft (m), heights of the stages above the parapet, spire tip (m). Tips 1.75-1.8 x the chapel's
 # 19.8 m ridge.
 # CAS's stands on the 5.82 m corner of the outline beside the plaza (ESTIMATE, from the map).
-CAS_TOWER = dict(ll=(-71.106089, 42.350341), width=5.82, stage=2.8, belfry=4.4, tip=35.0)
+CAS_TOWER = dict(ll=(-71.106089, 42.350341), width=5.82)     # its stages: tools/closeup/cas_plaza.py
 THEOLOGY_TOWER = dict(ll=(-71.106933, 42.350445), tip=40.5)     # its stages: tools/closeup/theology_plaza.py
 
 
@@ -6202,87 +6202,6 @@ def cas_shaft(mesh, ring, rows, y_top, nb):
         mesh.wall("cas_lime", a, bb, rows[-1][1], y_top)
 
 
-def cas_tower_east(mesh, ctx, spec, axis, body_top):
-    """The tower on CAS's west end, east of Marsh Plaza: a SQUARE shaft rising two stages over the
-    roofline, a corbel table at the stage change, a belfry with one tall two-light pointed opening
-    per face with green louvres behind, corner buttresses with set-offs capped by small gablets, and
-    an octagonal straight-sided stone spire."""
-    c = ctx.frame.to_local(*spec["ll"])
-    L = math.hypot(*axis)
-    eu = (axis[0] / L, axis[1] / L)
-    ev = (-eu[1], eu[0])
-
-    def sq(r):
-        return oriented([(c[0] + sx * r * eu[0] + sy * r * ev[0], c[1] + sx * r * eu[1] + sy * r * ev[1])
-                         for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], True)
-    h = spec["width"] / 2
-    shaft = sq(h)
-    y_s1 = body_top + spec["stage"]
-    # the building's own walls are the shaft below the roof; it starts under their coping
-    for i in range(4):
-        mesh.wall("cas_lime", shaft[i], shaft[(i + 1) % 4], body_top - CAS_PARAPET - 0.05, y_s1)
-    mesh.prism("cas_trim", sq(h + 0.2), body_top - 0.35, body_top, top_mat="cas_trim", bottom=True)
-    # stage 1: a narrow slit per face
-    for i in range(4):
-        fc, fe, fn, P = cas_face_frame(shaft[i], shaft[(i + 1) % 4])
-        _face_toward(mesh, "cas_metal", [P(-0.25, body_top + 0.6, 0.03), P(0.25, body_top + 0.6, 0.03),
-                                         P(0.25, y_s1 - 0.6, 0.03), P(-0.25, y_s1 - 0.6, 0.03)], (fn[0], 0.0, -fn[1]))
-    # corbel table at the stage change
-    y_b0 = y_s1 + 0.4
-    mesh.prism("cas_trim", sq(h + 0.3), y_s1, y_b0, top_mat="cas_trim", bottom=True)
-    for i in range(4):
-        fc, fe, fn, P = cas_face_frame(shaft[i], shaft[(i + 1) % 4])
-        for k in range(6):
-            s = -h + 0.5 + (2 * h - 1.0) * k / 5
-            mesh.box("cas_trim", (fc[0] + fe[0] * s + fn[0] * 0.15, fc[1] + fe[1] * s + fn[1] * 0.15), fe, 0.14, 0.15,
-                     y_s1 - 0.45, y_s1)
-    # belfry
-    y_b1 = y_b0 + spec["belfry"]
-    half, bot, spring, apex = opening = (0.95, y_b0 + 0.5, y_b1 - 2.15, y_b1 - 0.45)      # tall and pointed (ESTIMATE)
-    for i in range(4):
-        a, bb = shaft[i], shaft[(i + 1) % 4]
-        mesh.wall("cas_lime", a, bb, y_b0, y_b1)
-        fc, fe, fn, P = cas_face_frame(a, bb)
-        want = (fn[0], 0.0, -fn[1])
-        _face_toward(mesh, "cas_trim", [P(s, y, 0.02) for s, y in cas_arch_pts(half + 0.22, bot - 0.15, spring, apex + 0.3)], want)
-        _face_toward(mesh, "cas_metal", [P(s, y, 0.04) for s, y in cas_arch_pts(half, bot, spring, apex)], want)
-        for s0 in (-half / 2, half / 2):
-            hw = half / 2 - 0.1
-            y = bot + 0.15
-            while y + 0.14 < spring + 0.2:
-                _face_toward(mesh, "cas_louvre", [P(s0 - hw, y, 0.07), P(s0 + hw, y, 0.07),
-                                                  P(s0 + hw, y + 0.16, 0.09), P(s0 - hw, y + 0.16, 0.09)], want)
-                y += 0.32
-        # the mullion; its Y in the head is in tools/closeup/cas_hayden.py
-        mesh.box("cas_lime", (fc[0] + fn[0] * 0.08, fc[1] + fn[1] * 0.08), fe, 0.1, 0.08, bot, spring + 0.05)
-        mesh.box("cas_trim", (fc[0] + fn[0] * 0.12, fc[1] + fn[1] * 0.12), fe, half + 0.3, 0.12, bot - 0.3, bot)
-    # corner buttresses with set-offs, capped by gablets at the belfry
-    for p in shaft:
-        d = (p[0] - c[0], p[1] - c[1])
-        Ld = math.hypot(*d)
-        d = (d[0] / Ld, d[1] / Ld)
-        mesh.box("cas_lime", (p[0] + d[0] * 0.25, p[1] + d[1] * 0.25), d, 0.6, 0.42, body_top - 1.5, y_b0 + 0.6, top_mat="cas_trim", bottom=True)
-        mesh.box("cas_lime", (p[0] + d[0] * 0.12, p[1] + d[1] * 0.12), d, 0.45, 0.34, y_b0 + 0.6, y_b1 - 1.1, top_mat="cas_trim")
-        cas_gablet(mesh, (p[0] + d[0] * 0.12, p[1] + d[1] * 0.12), d, 0.45, 0.34, y_b1 - 1.1, 0.95)
-        for k, (rl, rw) in enumerate(((0.52, 0.36), (0.36, 0.26))):       # stepped corbels carry each one
-            y = body_top - 1.5 - 0.3 * k
-            mesh.box("cas_trim", (p[0] + d[0] * (rl - 0.35), p[1] + d[1] * (rl - 0.35)), d, rl, rw, y - 0.3, y, bottom=True)
-    ctx.cas_tower = dict(shaft=shaft, y_s0=body_top, y_s1=y_s1, y_b0=y_b0, y_b1=y_b1, opening=opening)      # for tools/closeup/cas_hayden.py
-    # cornice and spire
-    y_sp = y_b1 + 0.5
-    mesh.prism("cas_trim", sq(h + 0.3), y_b1, y_sp, top_mat="cas_trim", bottom=True)
-    rot = math.atan2(eu[1], eu[0])
-    R = h * 0.62 / math.cos(math.pi / 8)
-    octo = [(c[0] + R * math.cos(rot + math.pi / 8 + k * math.pi / 4), c[1] + R * math.sin(rot + math.pi / 8 + k * math.pi / 4))
-            for k in range(8)]
-    mesh.prism("cas_trim", octo, y_sp, y_sp + 0.35)
-    tip = spec["tip"]
-    mesh.pyramid("cas_lime", octo, y_sp + 0.35, tip)
-    mesh.box("cas_trim", c, eu, 0.09, 0.09, tip - 0.6, tip + 0.7)
-    ctx.record(shaft, 0.0, y_sp)
-    return tip + 0.7
-
-
 def cas_tower_west(mesh, ctx, spec, axis, rows, body_top):
     """The tower on Theology's east end, west of Marsh Plaza: an OCTAGONAL shaft rising two stages
     over the roofline, the belfry's tall pointed openings filled with pierced stone tracery (a
@@ -6378,6 +6297,7 @@ def landmark_cas(mesh, b, ctx, rng, vols, plaza_side="west"):
             rows.append((y_fr, y_roof, None))
             for e in edges:
                 e["open"] = True
+                e["own"] = vi == 0 and e["i"] in CLOSEUP.cas_plaza.OWN
         bays = cas_walls(mesh, v, ctx, edges, rows, None if theology else CAS_FRONT_BAYS, CAS_BAY_PITCH, None)
         if not theology and not vi:
             ctx.cas_walls = dict(v=v, edges=edges, bays=bays, y_arc=y_arc, y_fr=y_fr, y_roof=y_roof, y_top=y_top)
@@ -6400,8 +6320,10 @@ def landmark_cas(mesh, b, ctx, rng, vols, plaza_side="west"):
                 top = max(top, y_roof + 9.5)
             top = max(top, cas_tower_west(mesh, ctx, THEOLOGY_TOWER, eu, rows, y_top))
         else:
-            top = max(top, cas_upper(mesh, ctx, edges, y_roof, CAS_TOP_STOREY, 4.5, 10.0, B_CAS_1, CAS_BAY_PITCH, 0.9, v=v))
-            top = max(top, cas_tower_east(mesh, ctx, CAS_TOWER, eu, y_top))
+            # the set-back storey: on the east part only (none shows behind the west end in the photographs of 1956 and 2009)
+            fr = max((e for e in edges if e["front"]), key=lambda e: e["L"])
+            top = max(top, cas_upper(mesh, ctx, [dict(fr, a=cas_at(fr, 0.62), L=fr["L"] * 0.38)], y_roof, CAS_TOP_STOREY, 4.5, 10.0, B_CAS_1, CAS_BAY_PITCH, 0.96, v=v))
+            top = max(top, CLOSEUP.cas_plaza.main(mesh, b, ctx, CAS_TOWER, eu, y_top))
     return top
 
 
@@ -8422,211 +8344,6 @@ def lmb_questrom_detail(mesh, ctx, b, tier_vols, door_c, east, south):
     wl.block(det, "lmb_rubber", 0.6, wl.L - 0.6, -0.15, -0.13, 0.2, 1.6, "u")
 
 
-def _gable(mesh, a, b, nrm, y_eave, rise, depth, wall_mat, roof_mat, trim_mat, finial=True):
-    """A cross gable on wall a->b: triangular stone gable face with a coped edge and finial, and a
-    small pitched roof running back into the main roof."""
-    L = dist(a, b)
-    e2 = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
-    m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-    apex = (m[0], y_eave + rise, -m[1])
-    mesh.face(wall_mat, [(a[0], y_eave, -a[1]), (b[0], y_eave, -b[1]), apex])
-    back = (-nrm[0] * depth, -nrm[1] * depth)
-    a2 = (a[0] + back[0], a[1] + back[1])
-    b2 = (b[0] + back[0], b[1] + back[1])
-    m2 = (m[0] + back[0], m[1] + back[1])
-    ov = 0.35  # eaves overhang
-    ao = (a[0] - e2[0] * ov + nrm[0] * ov, a[1] - e2[1] * ov + nrm[1] * ov)
-    bo = (b[0] + e2[0] * ov + nrm[0] * ov, b[1] + e2[1] * ov + nrm[1] * ov)
-    mo = (m[0] + nrm[0] * ov, m[1] + nrm[1] * ov)
-    yl = y_eave - ov * rise / (L / 2)
-    for (p, q, pb, qb) in (((ao, mo, a2, m2)), ((mo, bo, m2, b2))):
-        yp = yl if p is ao else y_eave + rise
-        yq = y_eave + rise if q is mo else yl
-        quad = [(p[0], yp, -p[1]), (q[0], yq, -q[1]), (qb[0], yq if q is mo else y_eave, -qb[1]), (pb[0], yp if p is mo else y_eave, -pb[1])]
-        mesh.face(roof_mat, quad[::-1])
-        mesh.face(roof_mat, quad)
-    # coping along the gable edges and a stone finial on the apex
-    for p, q in ((a, m), (m, b)):
-        yp = y_eave if p is a else y_eave + rise
-        yq = y_eave + rise if q is m else y_eave
-        pp = (p[0] + nrm[0] * 0.15, p[1] + nrm[1] * 0.15)
-        qq = (q[0] + nrm[0] * 0.15, q[1] + nrm[1] * 0.15)
-        mesh.face(trim_mat, [(pp[0], yp, -pp[1]), (qq[0], yq, -qq[1]), (qq[0], yq + 0.35, -qq[1]), (pp[0], yp + 0.35, -pp[1])])
-    # close up: kneeler blocks where the coping meets the eaves
-    for p, sgn in ((a, 1), (b, -1)):
-        k0 = (p[0] + nrm[0] * 0.05, p[1] + nrm[1] * 0.05)
-        mesh.detail.box(trim_mat, (k0[0] + e2[0] * sgn * 0.2 + nrm[0] * 0.1, k0[1] + e2[1] * sgn * 0.2 + nrm[1] * 0.1), e2, 0.32, 0.2,
-                        y_eave - 0.35, y_eave + 0.45, top_mat=trim_mat, bottom=True)
-    if finial:
-        sq = [(m[0] + sx * 0.3, m[1] + sy * 0.3) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        mesh.prism(trim_mat, sq, y_eave + rise, y_eave + rise + 0.9)
-        mesh.pyramid(trim_mat, sq, y_eave + rise + 0.9, y_eave + rise + 1.7)
-    return y_eave + rise + 1.7
-
-
-def lmb_castle_windows(mesh, recs, door_c, e2, nrm):
-    """Close-up stonework for the Castle (facade pass): each painted three-light window gets a
-    stone surround, stone mullions between its lights, a projecting sill and a hood mould with
-    short returns (the photos' Tudor drip moulding); the entrance door gets planked leaves, iron
-    strap hinges and a ring pull, and a stone step."""
-    det = mesh.detail
-    for (wl, y0, y1, band, nb, k) in recs:
-        if band != B_TUDOR:
-            continue
-        rects = lmb_rects(wl, y0, y1, band, nb)
-        per = len(WINDOWS.get(B_TUDOR) or ()) or 1
-        for g in range(0, len(rects), per):
-            grp = rects[g:g + per]
-            u0, u1 = grp[0][0], grp[-1][1]
-            ya, yb = min(r[2] for r in grp), max(r[3] for r in grp)
-            wl.frame(det, "sand_trim", u0, u1, ya, yb, 0.1, 0.16)
-            for r0, r1 in zip(grp, grp[1:]):
-                wl.bar(det, "sand_trim", r0[1], r1[0], ya, yb, 0.16)
-            wl.block(det, "sand_trim", u0 - 0.2, u1 + 0.2, ya - 0.24, ya - 0.1, 0.0, 0.26, "fudlr")
-            wl.block(det, "sand_trim", u0 - 0.3, u1 + 0.3, yb + 0.1, yb + 0.28, 0.0, 0.26, "fudlr")
-            for ua, ub in ((u0 - 0.3, u0 - 0.12), (u1 + 0.12, u1 + 0.3)):
-                wl.block(det, "sand_trim", ua, ub, yb - 0.3, yb + 0.1, 0.0, 0.26, "fdlr")
-    # the door: two planked leaves, strap hinges, a ring pull, a stone step
-    a = (door_c[0] + nrm[0] * 0.16 - e2[0] * 0.8, door_c[1] + nrm[1] * 0.16 - e2[1] * 0.8)
-    b = (door_c[0] + nrm[0] * 0.16 + e2[0] * 0.8, door_c[1] + nrm[1] * 0.16 + e2[1] * 0.8)
-    wl = LmbWall(a, b, nrm)
-    for k in range(1, 6):
-        wl.bar(det, "lmb_rubber", 0.8 + (k - 3) * 0.27 - 0.015, 0.8 + (k - 3) * 0.27 + 0.015, 0.05, 2.85, 0.02)
-    for y in (0.5, 2.2):
-        for ua, ub in ((0.05, 0.6), (1.0, 1.55)):
-            wl.block(det, "lmb_iron", ua, ub, y, y + 0.07, 0.0, 0.035, "fud")
-    wl.block(det, "lmb_iron", 0.62, 0.72, 1.0, 1.12, 0.0, 0.06, "fudlr")
-    wl.block(det, "sand_trim", -0.7, 2.3, -0.2, 0.0, 0.0, 0.55, "fulr")
-
-
-def landmark_castle(mesh, b, ctx, rng, vols):
-    """The Castle, Dahod Family Alumni Center (Chapman & Frazer, c. 1915; 225 Bay State Rd), rebuilt
-    from Wikimedia Commons photos: a Tudor Revival mansion of buff Amherst sandstone, three storeys
-    under steep grey-slate roofs with copper-green flashing; several steep cross gables with coped
-    edges and stone finials; a square battlemented entrance tower with a Gothic arched doorway; three-
-    light mullioned and transomed leaded windows with hood moulds; tall stone chimney stacks (and one
-    red-brick stack at the back); and a raised terrace with a stone balustrade along the street.
-    Warm light glows through the leaded windows in the evening."""
-    v = vols[0]
-    v.style = "gothic"
-    v.top = 11.0
-    v.levels = 3
-    v.bands = (B_TUDOR, B_TUDOR, 4.8)
-    v.tint = "facade_0"
-    v.use = "venue"
-    v.party = False
-    v.door = False
-    v.ground = True
-    rings_o = [offset_ring(r, wall_out(v.top)) for r in v.rings]
-    y_eave = v.top + roof_up(v.top)
-    info, ys = build_walls(mesh, v, ctx, rings_o, -0.2, y_eave, {b.ref})
-    tudor = lmb_storeys(v, ctx, rings_o, -0.2, y_eave, {b.ref})  # for the stone window surrounds (lmb_castle_windows)
-    ctx.record(v.rings[0], 0.0, y_eave)
-    ring_o = rings_o[0]
-    centre, eu, ev, hu, hv = obb(ring_o)
-    # stone string courses between storeys and a moulded eaves course
-    n = len(ring_o)
-    for i in range(n):
-        a, bb = ring_o[i], ring_o[(i + 1) % n]
-        if dist(a, bb) < 0.5:
-            continue
-        nrm = right_normal(a, bb)
-        a2 = (a[0] + nrm[0] * 0.18, a[1] + nrm[1] * 0.18)
-        b2 = (bb[0] + nrm[0] * 0.18, bb[1] + nrm[1] * 0.18)
-        for y, hgt in ((ys[1], 0.3), (ys[2], 0.3), (y_eave, 0.5)):
-            mesh.wall("sand_trim", a2, b2, y - hgt, y)
-            mesh.face("sand_trim", [(a2[0], y, -a2[1]), (b2[0], y, -b2[1]), (bb[0], y, -bb[1]), (a[0], y, -a[1])])
-    # steep slate roof (hipped, ridge along the longer axis) with a copper ridge
-    v.roof_mat = "slate_grey"
-    ridge = pitched_top(mesh, v, ring_o, y_eave, "hipped", rise=7.0)
-    long_ax, half = (eu, hu) if hu >= hv else (ev, hv)
-    for sgn in (-1, 1):
-        pass
-    mesh.box("copper_green", centre, long_ax, max(0.5, half - (min(hu, hv))), 0.22, ridge - 0.15, ridge + 0.12, top_mat="copper_green")
-    top = ridge + 0.12
-    # cross gables on every long-enough outer wall facing a street or the river (photos: 2-3 per side)
-    fronts = street_edges(v, info, ctx, v.tags)
-    front = fronts[0] if fronts else max(info, key=lambda e: e["L"])
-    for e in sorted([e for e in info if e["outer"] and e["L"] > 5.5], key=lambda e: -e["L"])[:5]:
-        L = e["L"]
-        w = min(L * 0.6, 10.0)
-        e2 = ((e["b"][0] - e["a"][0]) / L, (e["b"][1] - e["a"][1]) / L)
-        t = 0.3 if e is front else 0.5
-        c = (e["a"][0] + e2[0] * L * t, e["a"][1] + e2[1] * L * t)
-        ga = (c[0] - e2[0] * w / 2 + e["n"][0] * 0.05, c[1] - e2[1] * w / 2 + e["n"][1] * 0.05)
-        gb = (c[0] + e2[0] * w / 2 + e["n"][0] * 0.05, c[1] + e2[1] * w / 2 + e["n"][1] * 0.05)
-        top = max(top, _gable(mesh, ga, gb, e["n"], y_eave, w * 1.0, 6.5, "sandstone", "slate_grey", "sand_trim"))
-        # attic window in the gable
-        wa = (c[0] - e2[0] * 1.0 + e["n"][0] * 0.1, c[1] - e2[1] * 1.0 + e["n"][1] * 0.1)
-        wb = (c[0] + e2[0] * 1.0 + e["n"][0] * 0.1, c[1] + e2[1] * 1.0 + e["n"][1] * 0.1)
-        tvb, tvt = band_v(B_TUDOR)
-        mesh.wall("facade_0", wa, wb, y_eave + 0.5, y_eave + 2.6, (0.0, 1.0, tvb, tvt))
-        tudor.append((LmbWall(wa, wb, e["n"]), y_eave + 0.5, y_eave + 2.6, B_TUDOR, 1, 3))
-        light_windows(ctx, v, B_TUDOR, wa, wb, y_eave + 0.5, y_eave + 2.6, 1, e["n"], floor=3)
-    # battlemented entrance tower on the street front, Gothic arched doorway
-    a, bb, nrm = front["a"], front["b"], front["n"]
-    L = front["L"]
-    e2 = ((bb[0] - a[0]) / L, (bb[1] - a[1]) / L)
-    tc = (a[0] + e2[0] * L * 0.72 + nrm[0] * 1.2, a[1] + e2[1] * L * 0.72 + nrm[1] * 1.2)
-    ts = 3.4
-    tring = oriented([(tc[0] + sx * ts * e2[0] + sy * ts * nrm[0], tc[1] + sx * ts * e2[1] + sy * ts * nrm[1])
-                      for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
-    ty = y_eave + 2.5
-    tvb, tvt = band_v(B_TUDOR)
-    for i in range(4):
-        p0, p1 = tring[i], tring[(i + 1) % 4]
-        for k in range(3):
-            mesh.wall("facade_0", p0, p1, ys[k] if k else -0.2, ys[k + 1] if k < 2 else ty, (0.0, 1.0, tvb, tvt))
-            rn = right_normal(p0, p1)
-            if k or rn[0] * nrm[0] + rn[1] * nrm[1] < 0.7:  # not behind the door
-                tudor.append((LmbWall(p0, p1), ys[k] if k else -0.2, ys[k + 1] if k < 2 else ty, B_TUDOR, 1, k))
-    mesh.flat("roof_dark", [tring], ty, True)
-    rc = offset_ring(tring, 0.25)
-    for i in range(4):
-        p0, p1 = rc[i], rc[(i + 1) % 4]
-        mesh.wall("sand_trim", p0, p1, ty - 0.4, ty + 0.5)
-        Lq = dist(p0, p1)
-        eq = ((p1[0] - p0[0]) / Lq, (p1[1] - p0[1]) / Lq)
-        nq = right_normal(p0, p1)
-        for m in range(4):
-            c = (p0[0] + eq[0] * Lq * (m + 0.5) / 4 - nq[0] * 0.2, p0[1] + eq[1] * Lq * (m + 0.5) / 4 - nq[1] * 0.2)
-            mesh.box("sand_trim", c, eq, 0.45, 0.2, ty + 0.5, ty + 1.3)
-    top = max(top, ty + 1.3)
-    door_c = (tc[0] + nrm[0] * (ts + 0.08), tc[1] + nrm[1] * (ts + 0.08))
-    mesh.box("sand_trim", door_c, e2, 1.3, 0.12, -0.2, 3.6, top_mat="sand_trim")
-    mesh.box("door", (door_c[0] + nrm[0] * 0.1, door_c[1] + nrm[1] * 0.1), e2, 0.8, 0.06, 0.0, 2.9, top_mat="door")
-    sq = [(door_c[0] + nrm[0] * 0.18 + e2[0] * dx, door_c[1] + nrm[1] * 0.18 + e2[1] * dx) for dx in (-0.8, 0.8)]
-    mesh.face("door", [(sq[0][0], 2.9, -sq[0][1]), (sq[1][0], 2.9, -sq[1][1]), ((sq[0][0] + sq[1][0]) / 2, 3.5, -(sq[0][1] + sq[1][1]) / 2)])
-    lmb_castle_windows(mesh, tudor, door_c, e2, nrm)
-    # chimney stacks: tall stone stacks with pots, one red-brick stack at the back
-    stacks = [(0.55, 0.6, "sandstone"), (-0.5, 0.3, "sandstone"), (0.1, -0.7, "chimney_brick")]
-    for su, sv, mat in stacks:
-        c = (centre[0] + eu[0] * su * hu + ev[0] * sv * hv, centre[1] + eu[1] * su * hu + ev[1] * sv * hv)
-        mesh.box(mat, c, eu, 0.9, 0.55, y_eave, ridge + 2.6, top_mat="sand_trim")
-        # close up: a stone band round the stack where it clears the ridge
-        mesh.detail.box("sand_trim", c, eu, 0.98, 0.63, ridge + 0.5, ridge + 0.75, top_mat="sand_trim", bottom=True)
-        mesh.box("sand_trim", c, eu, 1.05, 0.7, ridge + 2.0, ridge + 2.3, top_mat="sand_trim")
-        for k in (-0.45, 0.0, 0.45):
-            mesh.box("chimney_brick", (c[0] + eu[0] * k, c[1] + eu[1] * k), eu, 0.13, 0.13, ridge + 2.6, ridge + 3.3)
-        top = max(top, ridge + 3.3)
-    # raised terrace with a stone balustrade along the street front
-    ta = (a[0] + nrm[0] * 0.3, a[1] + nrm[1] * 0.3)
-    tb = (bb[0] + nrm[0] * 0.3, bb[1] + nrm[1] * 0.3)
-    depth = 4.5
-    terr = oriented([ta, tb, (tb[0] + nrm[0] * depth, tb[1] + nrm[1] * depth), (ta[0] + nrm[0] * depth, ta[1] + nrm[1] * depth)])
-    mesh.prism("sandstone", terr, -0.2, 1.5, top_mat="roof_gravel")
-    ea, eb = (ta[0] + nrm[0] * depth, ta[1] + nrm[1] * depth), (tb[0] + nrm[0] * depth, tb[1] + nrm[1] * depth)
-    mesh.wall("sand_trim", ea, eb, 1.5, 1.65)
-    k = int(L / 0.35)
-    for m in range(k + 1):
-        c = (ea[0] + (eb[0] - ea[0]) * m / k - nrm[0] * 0.1, ea[1] + (eb[1] - ea[1]) * m / k - nrm[1] * 0.1)
-        mesh.box("sand_trim", c, e2, 0.07, 0.07, 1.65, 2.35)
-    mesh.box("sand_trim", ((ea[0] + eb[0]) / 2 - nrm[0] * 0.1, (ea[1] + eb[1]) / 2 - nrm[1] * 0.1), e2, L / 2, 0.16, 2.35, 2.5, top_mat="sand_trim")
-    for p_ in (ea, eb):
-        mesh.box("sandstone", (p_[0] - nrm[0] * 0.1, p_[1] - nrm[1] * 0.1), e2, 0.3, 0.3, 1.5, 2.8, top_mat="sand_trim")
-    return top
-
-
 def landmark_garage(mesh, b, ctx, rng, vols):
     """Langsam Garage (278 Babcock St): one level, partly below grade, with New Balance Field on its
     roof deck (~3.5 m up) behind a ~0.9 m parapet. The deck is left plain for the field layer."""
@@ -9356,7 +9073,7 @@ def landmark_ballpark(mesh, b, ctx, rng, vols):
     return top
 
 
-LANDMARK_FN = {"whoop": lambda *a: CLOSEUP.kenmore.build(*a), "castle": landmark_castle, "theology": landmark_theology, "questrom": landmark_questrom, "garage": landmark_garage, "chapel": landmark_chapel, "cas": landmark_cas, "warren": landmark_warren,
+LANDMARK_FN = {"whoop": lambda *a: CLOSEUP.kenmore.build(*a), "theology": landmark_theology, "questrom": landmark_questrom, "garage": landmark_garage, "chapel": landmark_chapel, "cas": landmark_cas, "warren": landmark_warren,
                "arena": landmark_arena, "mugar": landmark_modern, "gsu": landmark_modern, "lawtower": landmark_lawtower, "lawlibrary": landmark_lawlibrary,
                "cds": landmark_cds, "ballpark": landmark_ballpark,
                "church": lambda mesh, b, ctx, rng, vols: CLOSEUP.corner_church.build(mesh, b, ctx, vols)}
@@ -14114,6 +13831,7 @@ LANDMARKS.update({
     "way/277435862": "bay_wheelock", "way/29631663": "bay_social_work", "way/822626746": "bay_social_work",
 })
 LANDMARK_FN.update(CLOSEUP.bay_state.KINDS)
+LANDMARK_FN.update(CLOSEUP.castle.KINDS)           # the Castle and the glass room behind it
 
 
 # ------------------------------------------------------------------------------------------------
@@ -14390,7 +14108,7 @@ ORD_ARCHED = {"way/825276176", "relation/9712512", "way/825276174", "relation/97
 # blocks has shop windows (photos 2014-2025, refs/survey/realism/warren.md section 6): 704 is tan brick,
 # 718 cream, 728 brown, each over a stone half-basement; what trades in them is a door below the
 # pavement (closeup/comm_shops.py). 708-714 and 722-726 are built in closeup/apartments_shops.py.
-ORD_TERRACE = {"way/1189253166": "rowlime", "way/1189253161": "rowlime", "way/1189253159": "brownstone"}
+ORD_TERRACE = {"way/1189253166": "rowlime", "way/1189253161": "rowbrick", "way/1189253159": "brownstone"}
 ORD_GABLED = {"relation/9712515"}
 
 # Row houses the survey describes facade by facade (refs/survey/facades.json, terraces east of
@@ -14495,6 +14213,7 @@ ROWS_KNOWN = {
     "relation/9685915": dict(idiom="queen", plain=True), "relation/9685916": dict(idiom="queen", plain=True),     # 906, 908 Beacon: a pair, 1891 (HS)
     "relation/9685892": dict(idiom="queen", plain=True), "way/1258740896": dict(idiom="queen", plain=True),       # 832, 845 Beacon (HS)
     "relation/9685897": dict(idiom="queen", plain=True), "relation/9685898": dict(idiom="queen", plain=True),     # 822 Beacon (HS)
+    "way/1189253161": dict(square=True, quiet=True, arch=True, cream="court_cream_brick"),       # 718 Commonwealth: cream brick, a round-arched stone doorway (city photographs 2023 to 2026)
     "way/1189420784": dict(idiom="federal", plain=True),                                         # 90 St Mary's St: Georgian Revival (HS)
 }
 ROWS_CORNICE = {"italianate": "bracket", "federal": "dentil", "classical": "dentil", "queen": "corbel",
