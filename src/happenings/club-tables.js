@@ -76,7 +76,7 @@ function planOf(day) {
     put(s - 0.48, -0.82, FRONT, 'stand', 'host', { look: shirt });
     put(s + 0.5, -0.9, FRONT, k % 2 ? 'wait' : 'talk', 'host', slot % 3 === 0 ? {} : { look: shirt });
     if (slot % 3 === 1) put(s - 1.32, -0.35, FRONT - 0.25, 'give', 'host', { look: shirt }); // hands out flyers at the corner
-    if (id === 'naps') put(slot === 0 ? s - 1.95 : s + 1.95, 0.5, FRONT, 'lie', 'sleeper', { y: COT, look: { ...shirt, bag: null, headwear: null, height: 0.96 }, way: [] });
+    if (id === 'naps') put(slot === 0 ? s - 1.95 : s + 1.95, -0.35, FRONT, 'lie', 'sleeper', { y: COT, look: { ...shirt, bag: null, headwear: null, height: 0.96 }, way: [] });
     if (id === 'planes') { // two behind the tables throw a plane to and fro
       const t = -2.75, a = put(s - 0.1 - (slot ? 4.1 : 0.4), t, FRONT - Math.PI / 2, 'stand', 'pilot', { moves: true, look: shirt }), b = put(s + (slot ? 3.4 : 7), t, FRONT + Math.PI / 2, 'stand', 'pilot', { moves: true, look: shirt });
       P.flight = { a, b, k: -1, A: people[a], B: people[b] };
