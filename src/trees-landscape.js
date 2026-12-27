@@ -45,6 +45,7 @@ const COL = {
   fence: 0x24272a,      // low black iron fence
   hedge: 0x4f7d45,
   shrub: [0x5d8f4e, 0x6b9a52, 0x527f4a, 0x77a35a],
+  soil: 0x5a4030,       // the mulched strip under a row at a wall
 };
 
 /** Tree pit types. */
@@ -357,7 +358,7 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
   const brickRGB = lin(COL.brick), shrubRGB = COL.shrub.map(lin);
 
   // ---- 2. Commonwealth Ave Mall lawns: granite kerb and low black iron fence -----------------
-  const granRGB = lin(COL.granite), fenceRGB = lin(COL.fence), hedgeRGB = lin(COL.hedge);
+  const soilRGB = lin(COL.soil), granRGB = lin(COL.granite), fenceRGB = lin(COL.fence), hedgeRGB = lin(COL.hedge);
   const pathTmp = {}, roadTmp = {};
   /** clear of every mapped path, crossing and carriageway by `pad` (m) */
   const pathClear = (x, z, pad) => ix.paths.nearest(x, z, pad + 4, null, pathTmp).d > pad;
@@ -596,6 +597,7 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
           const x0 = ax + (bx - ax) * t0 + nx * OFF, z0 = az + (bz - az) * t0 + nz * OFF;
           const x1 = ax + (bx - ax) * t1 + nx * OFF, z1 = az + (bz - az) * t1 + nz * OFF;
           beginGroup(KIND_LAND);
+          run(TPL.box, x0, z0, x1, z1, hedgy ? 1.05 : 1.25, 0.035, 0, soilRGB); // also where the ground at the wall is paved
           if (hedgy) {
             const h = 0.8 + hash01(x0, z0, 71) * 0.25;
             run(TPL.box, x0, z0, x1, z1, 0.75, h, 0, hedgeRGB);
@@ -671,6 +673,7 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
             const x1 = ax + (bx - ax) * t1 + nx * OFF, z1 = az + (bz - az) * t1 + nz * OFF;
             beginGroup(KIND_LAND);
             const n = q - first;
+            run(TPL.box, x0, z0, x1, z1, 0.85, 0.035, 0, soilRGB);
             for (let u = 0; u < n; u++) {
               const tt = (u + 0.5) / n, sx = x0 + (x1 - x0) * tt, sz = z0 + (z1 - z0) * tt;
               const h = 0.4 + hash01(sx, sz, 80) * 0.25;
@@ -722,7 +725,7 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
   geo.setAttribute('position', aPos); geo.setAttribute('normal', aNor); geo.setAttribute('color', aCol);
   geo.setDrawRange(0, 0);
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-  const material = leafy(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), { bright: 0.5, cards: true });
+  const material = leafy(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), { mulch: true, bright: 0.5, cards: true });
   const mesh = new THREE.Mesh(geo, material);
   mesh.name = 'trees-landscape-near';
   mesh.frustumCulled = false;     // the groups were tested one by one when the mesh was built
