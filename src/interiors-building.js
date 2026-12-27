@@ -6,6 +6,7 @@
 // narrowing the view at each, and lists only the rooms that show.
 
 import * as THREE from 'three';
+import { inRing } from './interiors-data.js';
 import { createWorld } from './interiors-world.js';
 import { bakeMap, createLight, encode, soft } from './interiors-light.js';
 import { createInteriorMaterial, materialTexture } from './interiors-material.js';
@@ -23,6 +24,8 @@ class Batch extends THREE.BatchedMesh { // the draw list is written by look()
 
 
 const WALL = 0.12; // m: how thick a wall is to the sun
+const LID = 0.32;  // m: how far a ceiling reaches over the wall, or the soft edge of the light runs along the top of the wall
+const OVER = 0.8;  // m: the soft sun (src/look.js) asks up to 0.7 m along a wall, so also above the ceiling: where nothing is built there, a second one is
 export class Inside {
   constructor(data, kit, uniforms) {
     this.data = data; this.kit = kit;
@@ -280,6 +283,40 @@ export class Inside {
     };
     for (let i = 0; i < b.opaque; i++) wall(i, null);
     for (const r of runs) if (r.move) for (let i = r.first; i < r.first + r.count; i++) wall(i, b.moves[r.move - 1]);
+    // the slit over each wall, between the ceiling and that second face, is closed; so is the corner between two such faces
+    const both = (p, q, r, s) => { for (const v of [p, q, r, p, r, s, p, r, q, p, s, r]) dp.push(v[0], v[1], v[2]); };
+    for (const r of b.rooms) {
+      const R = r.ring, top = r.y + r.h, bare = !b.rooms.some((o) => o !== r && o.y > top - 0.05 && o.y < top + OVER + 0.4 && o.box.x0 < r.box.x1 + OVER && o.box.x1 > r.box.x0 - OVER && o.box.z0 < r.box.z1 + OVER && o.box.z1 > r.box.z0 - OVER);
+      let turn = 0;
+      for (let i = 0, j = R.length - 1; i < R.length; j = i++) turn += R[j][0] * R[i][1] - R[i][0] * R[j][1];
+      const side = turn > 0 ? 1 : -1;
+      for (let i = 0; i < R.length; i++) {
+        const p = R[i], q = R[(i + 1) % R.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (l < 1e-3) continue;
+        const dx = (q[0] - p[0]) / l, dz = (q[1] - p[1]) / l, nx = dz * side, nz = -dx * side; // n: out of the room
+        const mx = (p[0] + q[0]) / 2 + nx * LID, mz = (p[1] + q[1]) / 2 + nz * LID;
+        // not out into a higher room next door
+        const w = b.rooms.some((o) => o !== r && o.y < top - 0.05 && o.y + o.h > top + 0.05 && inRing(o.ring, mx, mz)) ? WALL : LID;
+        const at = (s, o, y) => [p[0] + dx * s + nx * o, y, p[1] + dz * s + nz * o];
+        both(at(-w, 0, top), at(l + w, 0, top), at(l + w, w, top), at(-w, w, top));
+        if (bare) both(at(-OVER, 0, top + OVER), at(l + OVER, 0, top + OVER), at(l + OVER, LID, top + OVER), at(-OVER, LID, top + OVER));
+        const inward = (o) => ((o[0] - p[0]) * nx + (o[1] - p[1]) * nz) < 0.01; // the wall round the corner stays on the room's side
+        const ends = [];
+        if (inward(R[(i + R.length - 1) % R.length])) ends.push([-WALL, 0]);
+        if (inward(R[(i + 2) % R.length])) ends.push([l, l + WALL]);
+        for (const s of ends) both(at(s[0], WALL, r.y), at(s[1], WALL, r.y), at(s[1], WALL, top), at(s[0], WALL, top));
+      }
+    }
+    for (const r of b.rooms) {
+      const top = r.y + r.h, y = top + OVER;
+      const under = b.rooms.filter((o) => o !== r && o.y > top - 0.05 && o.y < y + 0.4);
+      const R = r.ring.map(([x, z]) => new THREE.Vector2(x, z));
+      for (const t of THREE.ShapeUtils.triangulateShape(R, [])) {
+        const [p, q, s] = t.map((i) => r.ring[i]), x0 = Math.min(p[0], q[0], s[0]), x1 = Math.max(p[0], q[0], s[0]), z0 = Math.min(p[1], q[1], s[1]), z1 = Math.max(p[1], q[1], s[1]);
+        if (under.some((o) => o.box.x0 < x1 - 0.1 && o.box.x1 > x0 + 0.1 && o.box.z0 < z1 - 0.1 && o.box.z1 > z0 + 0.1)) continue;
+        for (const v of [p, q, s, p, s, q]) dp.push(v[0], y, v[1]);
+      }
+    }
     // and the ways into the next building, and the front doors while they are shut
     const fronts = b.doors.filter((d) => d.port.kind === 'entry' && !d.clear), thick = dp.length / 3 + b.links.length * 12;
     for (const o of [...b.links.map((l) => l.port), ...fronts.map((d) => d.port)]) for (const [p, q] of [[o.pb[0], o.pb[1]], [o.pb[1], o.pb[0]]]) dp.push(p[0], o.y0, p[1], q[0], o.y0, q[1], q[0], o.y1, q[1], p[0], o.y0, p[1], q[0], o.y1, q[1], p[0], o.y1, p[1]);
