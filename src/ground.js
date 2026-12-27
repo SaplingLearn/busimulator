@@ -684,8 +684,9 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   // 8. the plane y = 0, then its openings and what closes them again, lowest rank first
   const mask = new FlatBuilder(), OPEN = [1, 0, 0], SHUT = [0, 0, 0];
   mask.rect(minX - O.skirt, minZ - O.skirt, maxX + O.skirt, maxZ + O.skirt, 0, SHUT);
-  for (const p of pieces) poly(mask, p.q, 0, p.open && p.kind !== 'bed' ? OPEN : SHUT); // the bed: src/transit.js opens it
-  for (const f of surface.facets) if (!f.over) poly(mask, f.poly, 0, OPEN);
+  // (each opening a little wider than its piece: where the corner of one lies on the side of another, the paving would show through in dots)
+  for (const p of pieces) { const open = p.open && p.kind !== 'bed'; poly(mask, open ? wider(p.q, 0.006) : p.q, 0, open ? OPEN : SHUT); } // the bed: src/transit.js opens it
+  for (const f of surface.facets) if (!f.over) poly(mask, wider(f.poly, 0.006), 0, OPEN);
   return { pave: b, road: extra, mask, ties };
 }
 const areaOf = (r) => { let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1]; return Math.abs(a) / 2; };
@@ -719,6 +720,14 @@ function lanesOf(net, surface) {
   };
 }
 const mod = (a, b) => a - b * Math.floor(a / b);
+/** A convex outline [x, z, ...] moved outwards by `by` m. */
+function wider(q, by) {
+  const n = q.length / 2, P = []; let a = 0;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; a += q[i * 2] * q[j * 2 + 1] - q[j * 2] * q[i * 2 + 1]; if (Math.hypot(q[j * 2] - q[i * 2], q[j * 2 + 1] - q[i * 2 + 1]) > 1e-3) P.push([q[i * 2], q[i * 2 + 1]]); }
+  if (P.length < 3) return q;
+  const s = a > 0 ? by : -by, m = P.length, N = P.map(([x, z], i) => { const [u, v] = P[(i + 1) % m], L = Math.hypot(u - x, v - z); return [((v - z) / L) * s, (-(u - x) / L) * s]; });
+  return P.flatMap(([x, z], i) => { const [ax, az] = N[(i + m - 1) % m], [bx, bz] = N[i], k = Math.min(3, 2 / Math.max(1e-6, 1 + (ax * bx + az * bz) / (by * by))) / 2; return [x + (ax + bx) * k, z + (az + bz) * k]; });
+}
 const STREET_RIBBON = new Set(['road', 'bed']);
 
 const DISC_GRID = 0.2; // m
