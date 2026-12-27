@@ -96,7 +96,7 @@ export function stuviGrounds(P, L, paint, col, data, surface) {
 
 /** Buick Street's west sidewalk in brick, wall to kerb, as strips that end where the kerb stone, a ramp or an apron begins. */
 function buick(surface) {
-  const back = [[-686, -154], [-681, -188], [-677, -211.5], [-676, -219], [-678.8, -224], [-677.8, -227.4], [-673.6, -228], [-668.6, -270], [-671.2, -274.5], [-673, -275.8], [-672.8, -284.4]], out = [];
+  const back = [[-686, -154], [-681, -188], [-677, -211.5], [-679.3, -218], [-679.7, -224], [-680.7, -227.4], [-673.6, -228], [-668.6, -270], [-671.2, -274.5], [-673, -275.8], [-672.8, -284.4]], out = [];
   const at = (z) => { let i = 1; while (i < back.length - 1 && back[i][1] > z) i++; const [a, b] = [back[i - 1], back[i]], t = (z - a[1]) / (b[1] - a[1]); return a[0] + (b[0] - a[0]) * t; };
   const kerb = (z) => { let x = at(z); while (x < -640 && !(surface.kerbDist(x, z) < 0.17 || surface.surfaceY(x, z) < -0.002)) x += 0.05; return x; };
   let last = null;

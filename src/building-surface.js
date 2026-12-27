@@ -27,6 +27,7 @@ import { WALL_LIGHT_GLSL, wallLightUniforms } from './wall-lights.js';
 import { LEDGE_ROWS, NOISE_SIZE, maskLevels, noisePixels, readSurface } from './images.js';
 import { ANISOTROPY, ATLAS_BANDS, atlasLookupGlsl, halve, maxTextureSize, patchAtlasMaterial } from './atlas.js';
 import { toWorld } from './frame.js';
+import { LAND_BOX, landY } from './land.js';
 
 export const TABLES_URL = '/models/facade-surface.bin';
 const FOOTPRINTS_URL = '/data/building-footprints.json';
@@ -185,6 +186,7 @@ export const surfaceUniforms = {
   surfKind: { value: kindTable },   // 4 vec4 per kind
   surfBand: { value: zeros(ATLAS_BANDS * 3) }, // per band: slot A, slot B (kind, joint rgb), then (B's first and last row / 64, softness, windows)
   surfMask: { value: null },        // the class image: r glass, g frame, b trim, rest wall; a: 1 under a sill, falling to 0 LEDGE_ROWS lower
+  surfLand: { value: null },        // how low the ground lies round Student Village I (landTexture())
   surfNoise: { value: null },       // tiling grain, average 0.5: r fine, g mottling, b along u, a pits
 };
 /** Rectangles per band as painted, units of the 128 x 64 cell with y down: [x0, y0, x1, y1]. */
@@ -230,6 +232,16 @@ export function setSurfaceQuality(preset) {
 }
 
 // ---- loading ------------------------------------------------------------------------------------
+const LAND_STEP = 1.5; // m
+/** The heights of src/land.js as a picture: the walls that stand on the low ground have their dirty foot down there. */
+function landTexture() {
+  const [x0, z0, x1, z1] = LAND_BOX, w = Math.ceil((x1 - x0) / LAND_STEP), h = Math.ceil((z1 - z0) / LAND_STEP), px = new Float32Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) px[j * w + i] = landY(x0 + (i + 0.5) * LAND_STEP, z0 + (j + 0.5) * LAND_STEP);
+  const t = new THREE.DataTexture(px, w, h, THREE.RedFormat, THREE.FloatType);
+  t.needsUpdate = true;
+  return t;
+}
+
 /** Fetch the tables and the footprints. Never rejects: without them the walls are drawn plain. */
 export async function loadSurface({ footprints = true, made = null } = {}) { // false: thawWalls() brings them
   const get = (url, as) => fetch(url).then((r) => (r.ok ? r[as]() : null)).catch(() => null);
@@ -281,6 +293,7 @@ export function setSurfaceTables(bytes, made = null) {
     table[b * 3 + 2].set(slots[1] ? slots[1][1] / cell[1] : 2, slots[1] ? slots[1][2] / cell[1] : 2, soft[b], (head.windows[b] ?? []).length);
   }
   surfaceUniforms.surfNoise.value ??= noiseTexture(made?.noise);
+  surfaceUniforms.surfLand.value ??= landTexture();
   ready = true;
 }
 
@@ -556,6 +569,7 @@ uniform vec4 surfKind[${KIND_NAMES.length * 4}];
 uniform sampler2D surfNoise;
 flat varying vec4 vSurfT;
 flat varying vec4 vSurfN;
+varying float vSurfLow; // the ground before the wall, where it is lower than the avenue
 #ifdef USE_MAP
 uniform sampler2D surfMask;
 flat varying vec4 vSurfDim;
@@ -687,7 +701,7 @@ const body = /* glsl */ `
   vec4 surfSlot = surfSlotB ? vSurfB : vSurfA;
   int surfK = int(surfSlot.x + 0.5);
   vec3 surfJoint = surfSlot.yzw;
-  float surfFoot = surfDim.z, surfTop = surfDim.w;
+  float surfFoot = surfDim.z < 1.5 && vSurfLow < -0.05 ? vSurfLow : surfDim.z, surfTop = surfDim.w;
 #else
   int surfK = int(vSurfT.w + 0.5);
   vec4 surfW = surfK == ${SURFACE_KIND.glass} || surfK == ${SURFACE_KIND.glass_sheet} || surfK == ${SURFACE_KIND.mirror} ? vec4(1.0, 0.0, 0.0, 0.0) : vec4(0.0, 0.0, 0.0, 1.0);
@@ -699,7 +713,7 @@ const body = /* glsl */ `
     float m = max(c.r, max(c.g, c.b));
     surfJoint = (0.1 + 0.95 * m) * pow(c / m, vec3(0.3333)) / c;
   }
-  float surfFoot = 0.0, surfTop = 128.0;
+  float surfFoot = vSurfLow, surfTop = 128.0;
 #endif
   vec3 surfSlope = vec3(0.0);
   float surfAO = 1.0, surfSun = 1.0;
@@ -883,8 +897,10 @@ export function patchSurfaceMaterial(material, early = false) { // early: the ta
     let v = shader.vertexShader, f = shader.fragmentShader;
     v = put(v, '#include <common>', /* glsl */ `
 attribute vec4 surf;
+uniform highp sampler2D surfLand;
 flat varying vec4 vSurfT;
 flat varying vec4 vSurfN;
+varying float vSurfLow;
 #ifdef USE_MAP
 attribute vec4 wallDim;
 uniform vec4 surfBand[${ATLAS_BANDS * 3}];
@@ -899,6 +915,8 @@ ${surfaceHooks.vertexPars}`);
     float a = ((surf.z * 256.0 + surf.w) / 65536.0 - 0.5) * 6.283185307179586;
     vSurfT = vec4(cos(a), 0.0, -sin(a), surf.x);
     vSurfN = vec4(normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz), surf.y / 255.0);
+    ivec2 q = ivec2(floor((position.xz + 1.2 * normal.xz - vec2(${LAND_BOX[0].toFixed(2)}, ${LAND_BOX[1].toFixed(2)})) / ${LAND_STEP.toFixed(2)})), m = textureSize(surfLand, 0);
+    vSurfLow = q.x < 0 || q.y < 0 || q.x >= m.x || q.y >= m.y ? 0.0 : texelFetch(surfLand, q, 0).r;
     #ifdef USE_MAP
     int b = int(surf.x + 0.5) * 3;
     vSurfDim = wallDim * 128.0;
