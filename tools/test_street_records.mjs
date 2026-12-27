@@ -73,7 +73,8 @@ const lamps = lampsFor(ground), items = furnitureFor(ground, lamps), again = fur
   check(rows.length > 20 && !lot.length && !bay.length, 'no bollards across an aisle of a car park or before a garage', `${rows.length} rows: ${lot.length}, ${bay.length} ${[...lot, ...bay].slice(0, 3).map((e) => `${e.x.toFixed(0)},${e.z.toFixed(0)}`).join(' ')}`);
 }
 check(JSON.stringify(items) === JSON.stringify(again), 'the same every time', `${items.length} items, ${lamps.length} lamps`);
-check(R.lamps.every((l, i) => lamps[i].x === l.x && lamps[i].z === l.z), 'every recorded lamp stands where the record has it', R.lamps.length);
+const aside = R.lamps.map((l, i) => Math.hypot(lamps[i].x - l.x, lamps[i].z - l.z)), steps = (l) => l.look === 'acorn' || l.look === 'path'; // (a lantern steps off the asphalt cars use)
+check(aside.every((d, i) => d === 0 || (steps(R.lamps[i]) && d <= LAMPS_T.street.asideReach + 0.01)), 'every recorded lamp stands where the record has it, a lantern on asphalt at its edge', `${R.lamps.length}, ${aside.filter((d) => d > 0).length} beside a lot`);
 check(!lamps.slice(R.lamps.length).some((l) => l.kind === 0 && R.covered('lamps', l.x, l.z)), 'no street lamp by rule inside Boston');
 const hyd = items.filter((i) => i.t === 'hydrant'), ruled = hyd.filter((h) => R.covered('hydrants', h.x, h.z) && !R.hydrants.some((r) => Math.hypot(r.x - h.x, r.z - h.z) < 8.1)); // (8: out of a planted bed, src/furniture/hydrants.js)
 check(ruled.length === 0, 'no hydrant by rule where the lists are complete', hyd.length);
@@ -106,7 +107,7 @@ console.log('4. everything placed, by record or by rule');
     check(n === 0, `${name}: none in a road, on a ramp, in a cycle track, crossing or wall`, n ? `${Object.entries(bad).map(([k, l]) => `${k} ${l.length}`).join(', ')}; first ${first[1][0].t ?? ''} ${first[1][0].x.toFixed(1)}, ${first[1][0].z.toFixed(1)}` : list.length);
   }
   const touch = (a, b, r) => a.filter((p) => b.some((q) => q !== p && Math.abs(p.x - q.x) < r && Math.hypot(p.x - q.x, p.z - q.z) < r));
-  for (const [label, a, b, r] of [['lamps in a trunk', lamps, R.trees, 0.8], ['furniture in a trunk', own, R.trees, 0.3], ['signal poles in a trunk', poles, R.trees, 0.6], ['lamps in a signal pole', lamps, poles, 0.4], ['furniture in a lamp post', own.filter((i) => !(i.t === 'streetbox' && i.v === 0)), lamps, 0.25] /* (the lamp's own supply box stands round its post) */, ['two lamps in one place', lamps, lamps, 1.5], ['furniture in furniture', own, own, 0.15], ['hydrants right by a lamp', hyd, lamps, 0.5]]) {
+  for (const [label, a, b, r] of [['lamps in a trunk', lamps, R.trees, 0.8], ['furniture in a trunk', own, R.trees, 0.3], ['signal poles in a trunk', poles, R.trees, 0.6], ['lamps in a signal pole', lamps, poles, 0.4], ['furniture in a lamp post', own.filter((i) => !(i.t === 'streetbox' && i.v === 0) && !(i.t === 'bollard' && i.v === 4)), lamps, 0.25] /* (the lamp's own supply box and its concrete base stand round its post) */, ['two lamps in one place', lamps, lamps, 1.5], ['furniture in furniture', own, own, 0.15], ['hydrants right by a lamp', hyd, lamps, 0.5]]) {
     const n = touch(a, b, r); check(n.length === 0, `no ${label}`, n.length ? `${n.length}, first ${n[0].t ?? ''} ${n[0].x.toFixed(1)}, ${n[0].z.toFixed(1)}` : a.length);
   }
 }
