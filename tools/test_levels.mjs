@@ -46,6 +46,13 @@ check(leg && west && pit, 'viaduct, cutting and the tracks\' pit are there');
   check(!hit.length, 'nothing runs into the bank', [...new Set(hit)].slice(0, 5).join('; '));
   const piers = D.piers().filter((p) => p.leg === leg), rows = new Set(piers.map((p) => p.s)); check(rows.size > 18 && [...rows].every((s) => piers.filter((p) => p.s === s).length > 1), 'every row has two columns or more', `${piers.length} columns in ${rows.size} rows`);
 }
+// ---- where cutting and viaduct meet nobody squeezes through on to the road
+{
+  const [a, b] = D.pikeSeam(), L = Math.hypot(b[0] - a[0], b[1] - a[1]), W = [...D.walls(), ...D.cut.walls()];
+  const off = (x, z) => Math.min(...W.filter((w) => w.base <= 0 && w.top > 1).map((w) => { const ex = w.bx - w.ax, ez = w.bz - w.az, t = Math.max(0, Math.min(1, ((x - w.ax) * ex + (z - w.az) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(w.ax + ex * t - x, w.az + ez * t - z); }));
+  let gap = 0; for (let t = 0; t <= 1; t += 0.05) gap = Math.max(gap, off(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t));
+  check(L < 1.6 && gap < 0.1, 'the parapet and the barrier are joined', `${L.toFixed(1)} m between them`);
+}
 // ---- openings: watertight where they meet, no building over them, the decks high enough over the road
 {
   const a = pit.st[pit.st.length - 1], b = west.st[0]; check(Math.hypot(a.x - b.x, a.z - b.z) < 0.01 && Math.abs(a.r - b.r) < 0.01 && a.y === b.bed, 'the tracks\' pit goes on where the cutting ends');

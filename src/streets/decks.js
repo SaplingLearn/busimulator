@@ -10,6 +10,7 @@
 //     D.standY(x, z)       for things that are put somewhere: on the river bridge its deck, under a flyover the street
 //     D.laneY(x, z, layer) the same for a vehicle on a lane of that OSM layer
 //     D.arch(leg)          [s0, s1] of the bridge's arch
+//     D.banked(x, z, pad)  on the turnpike's viaduct where it is a bank?
 //     D.over(x, z)         metres of clear height under the lowest deck there; Infinity when open sky
 //     D.walls()            collision walls (src/collision.js addWalls)
 //     D.cut                the turnpike's cutting below the streets (cutting.js); its viaduct is a leg (viaduct.js)
@@ -312,6 +313,16 @@ export function createDecks(g) {
     }
     return top === top ? top : low;
   }
+  /** On the river side the viaduct's barrier begins a step outside the cutting's parapet: [the parapet's end, the barrier's]. */
+  function pikeSeam() {
+    const l = legs.find((m) => m.pike), w = cut.sections.find((c) => c.id === 'west'); if (!l || !w) return null;
+    const p = l.st[0], u = p.r - 0.12; return [[...w.north[0]], [p.x + p.nx * u, p.z + p.nz * u]];
+  }
+  /** Is this on the turnpike where it stands on a bank (and not on columns)? */
+  function banked(x, z, pad = 0) {
+    for (const l of legs) if ((l.pike || l.slip) && on(l, x, z, pad, q).hit && !isOpen(l, q.s)) return true;
+    return false;
+  }
   function over(x, z) {
     let h = Infinity;
     for (let k = 0; k < legs.length; k++) { on(legs[k], x, z, 0, q); if (q.hit) h = Math.min(h, q.top - legs[k].thick); }
@@ -390,6 +401,7 @@ export function createDecks(g) {
       else if (l.kind === 'stair' || l.kind === 'footramp') { const hiEnd = l.st[0].y > l.st[l.st.length - 1].y ? l.st[0] : l.st[l.st.length - 1]; across(hiEnd, 0, hiEnd.y - 0.6, `${l.id} foot`); }
       if (l.closed) for (const p of [station(l, 2), station(l, l.length - 2)]) across(p, 0, 2, `${l.id} gate`);
     }
+    const seam = pikeSeam(); if (seam) add(...seam[0], ...seam[1], -1, 2.6, 'pike seam');
     for (const p of piers(legs)) for (let k = 0; k < 4; k++) {
       const c = p.box, n = (k + 1) % 4;
       add(c[k * 2], c[k * 2 + 1], c[n * 2], c[n * 2 + 1], Math.min(-2, p.foot ?? 0), p.top - 0.8, 'pier');
@@ -473,5 +485,5 @@ export function createDecks(g) {
 
   /** Between which stations the arch stands. */
   const arch = (l) => [l.project(-262, BRIDGE.towers[0]), l.project(-255, BRIDGE.towers[1])];
-  return { legs, cut, on, groundY, sunkY, standY, laneY, over, walls, edges, shoulders, joined, station, piers, isOpen, nearLow, arch };
+  return { legs, cut, on, groundY, sunkY, standY, laneY, over, banked, pikeSeam, walls, edges, shoulders, joined, station, piers, isOpen, nearLow, arch };
 }

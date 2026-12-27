@@ -41,12 +41,18 @@ crosses it, and gives the road the slopes.
 - The two slip roads at the edge of the map (OSM layer 1) leave the viaduct at its height.
 - Files: `src/streets/viaduct.js`, `viaduct-draw.js`, `cutting.js` (`railPit`, `bedY`), `cutting-draw.js`, `decks.js`.
 
+- Reviewed the same day: the wedge of ground that showed between cutting and viaduct is covered, the barrier begins at its full
+  height and is joined to the cutting's parapet, and skips and carts no longer take the turnpike's parapets for the backs of
+  houses (`banked` and `pikeSeam` in `decks.js`, `onPike` in `street-furniture-place.js`).
+
 ## Looked at and left as it was
 - x 100..510 and x 930..1270: the road lies 3.5 m and 6 m deeper than it should against the land beside it. Rising in
   between would make it wave by 3 to 6 m, which reality has not: there the streets hump over the bridges. ESTIMATE, a choice.
 - The overpass at x 1246 comes down to street level at z 224 and crosses the turnpike as a street on a deck, 6 m over
   the road, which is the true difference. Its slip roads meet it at street level. In reality all of them are still 7.7 to
   8.3 m up south of the turnpike.
+- Five of the city's recorded sign posts at the west end stand on the ground under the viaduct; they may belong to the road above.
+- Under the avenue the road is almost black even at noon (the shading of `cutting-draw.js`).
 - Trains do not run on the freight and commuter tracks, so nothing moves in the pit.
 
 ## NOT RESOLVED

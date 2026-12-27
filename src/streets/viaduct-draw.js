@@ -13,6 +13,8 @@ const GIRDERS = [-13.6, -9.2, -4.6, 0, 4.6, 9.2, 13.6];
 export function drawViaduct(l, D, { K, set, strip, line, C }) {
   const pt = (p, u, y) => [p.x + p.nx * u, y, p.z + p.nz * u], mid = (p) => l.gap(p.s) / 2;
   const pit = (p) => { const q = D.cut.find(p.x, p.z, 0.5); return q.in && q.sec.pit ? -q.l : null; }; // its north wall, in the viaduct's own u
+  // the cutting's last station lies a little askew to this one: a metre of roadway over the wedge between them
+  { const p = l.st[0], back = { ...p, x: p.x - p.tx, z: p.z - p.tz, y: p.y - 0.01, s: -1 }; set('main', FIN.asphalt, ASPHALT); strip(back, p, (o) => [[-o.l + 0.3, o.y + 0.005], [o.r - 0.3, o.y + 0.005]]); }
   for (let i = 0; i + 1 < l.st.length; i++) {
     const a = l.st[i], b = l.st[i + 1], open = D.isOpen(l, (a.s + b.s) / 2), early = a.s < l.open[0];
     set('main', FIN.asphalt, ASPHALT); strip(a, b, (p) => [[-p.l, p.y + 0.005], [p.r, p.y + 0.005]]);
@@ -33,6 +35,7 @@ export function drawViaduct(l, D, { K, set, strip, line, C }) {
   set('main', FIN.concrete, WALL);
   K.quad(pt(shut, shut.r, -0.3), pt(shut, w, -0.3), pt(shut, w, shut.y - 0.25), pt(shut, shut.r, shut.y - 0.25));
   K.quad(pt(far, -far.l, -0.3), pt(far, far.r, -0.3), pt(far, far.r, far.y - 0.25), pt(far, -far.l, far.y - 0.25));
+  { const [[ax, az], [bx, bz]] = D.pikeSeam(), L = Math.hypot(bx - ax, bz - az); set('main', FIN.concrete, C.concrete); K.box([(ax + bx) / 2, 0.33, (az + bz) / 2], [L / 2 + 0.15, 0.53, 0.14], [(bx - ax) / L, (bz - az) / L]); }
   // the barrier in the middle, the lines
   for (let i = 0; i + 1 < l.st.length; i++) { set('main', FIN.concrete, C.concrete); strip(l.st[i], l.st[i + 1], (p) => BARRIER.map(([u, y]) => [-u, p.y + y])); }
   const end = l.length - 0.5;

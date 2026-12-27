@@ -239,7 +239,7 @@ export function buildBridges(D, K, paint = null) {
     for (const s of l.pike ? [] : l.open) if (s > 1 && s < l.length - 1) { const p = D.station(l, s), A = pt(p, -p.l, -0.2), B = pt(p, p.r, -0.2), U = pt(p, p.r, p.y - 0.2), V = pt(p, -p.l, p.y - 0.2); set('main', FIN.concrete, C.concrete); if (s < l.length / 2) K.quad(B, A, V, U); else K.quad(A, B, U, V); }
     D.edges(l, (i, side, a, b, w) => {
       const o = (p) => w(p), n = (p) => w(p) - side * 0.4, m = (p) => w(p) - side * 0.18, open = isOpen(l, a, b) || (l.pike && side < 0 && a.s < l.open[0]), dn = (p) => (open ? p.y - 0.45 : l.pike ? Math.min(p.y - 0.2, 0) : -0.3);
-      const k = (p) => Math.min(1, p.y / 0.5); // the barrier grows out of the ground
+      const k = (p) => (l.pike && p.s < l.open[0] ? 1 : Math.min(1, p.y / 0.5)); // the barrier grows out of the ground (the turnpike's goes on from the cutting's parapet)
       set('main', FIN.concrete, C.concrete);
       const face = side < 0 ? (p) => [[o(p), dn(p)], [o(p), p.y + 0.86 * k(p)], [m(p), p.y + 0.86 * k(p)], [m(p) + 0.05, p.y + 0.33 * k(p)], [n(p), p.y + 0.2 * k(p)], [n(p), p.y]]
         : (p) => [[n(p), p.y], [n(p), p.y + 0.2 * k(p)], [m(p) - 0.05, p.y + 0.33 * k(p)], [m(p), p.y + 0.86 * k(p)], [o(p), p.y + 0.86 * k(p)], [o(p), dn(p)]];
