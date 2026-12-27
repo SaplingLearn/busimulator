@@ -69,31 +69,31 @@ def board_wall(H, r, wall, at, w, lectern, seed, screen=0.0):
         f.box("qu_wood", x0, 0.0, 0, x1, 0.80, 0.16, "-z"), f.box("qu_wood", x0 - 0.02, 0.80, 0, x1 + 0.02, 0.84, 0.20, "-z")
         n = round(w / 0.72)
         for k in range(n):
-            f.quad("qu_front", (x0 + w * k / n + 0.03, 0.08, 0.163), (x0 + w * (k + 1) / n - 0.03, 0.08, 0.163), (x0 + w * (k + 1) / n - 0.03, 0.76, 0.163), (x0 + w * k / n + 0.03, 0.76, 0.163))
+            f.quad("qu_front", (x0 + w * k / n + 0.03, 0.08, 0.169), (x0 + w * (k + 1) / n - 0.03, 0.08, 0.169), (x0 + w * (k + 1) / n - 0.03, 0.76, 0.169), (x0 + w * k / n + 0.03, 0.76, 0.169))
         c = 3 if w > 5 else 2
         f.box("qu_slate", x0, 0.88, 0, x1, 2.62, 0.05, "-z")
         for k in range(c):
             a, b = x0 + w * k / c + 0.05, x0 + w * (k + 1) / c - 0.05
             for j, (y0, y1, z) in enumerate(((0.94, 1.76, 0.085), (1.72, 2.56, 0.065))):
                 f.box("qu_slate", a, y0, 0.05, b, y1, z, "-z-y")
-                f.quad("qu_slate_dust" if (k + j) % 2 else "qu_slate", (a + 0.06, y0 + 0.06, z + 0.002), (b - 0.06, y0 + 0.06, z + 0.002), (b - 0.06, y1 - 0.05, z + 0.002), (a + 0.06, y1 - 0.05, z + 0.002))
+                f.quad("qu_slate_dust" if (k + j) % 2 else "qu_slate", (a + 0.06, y0 + 0.06, z + 0.008), (b - 0.06, y0 + 0.06, z + 0.008), (b - 0.06, y1 - 0.05, z + 0.008), (a + 0.06, y1 - 0.05, z + 0.008))
                 f.box("qu_frame", a, y0 - 0.02, z, b, y0, z + 0.03, "-z")
         for k in range(rng.randrange(3, 6)):                # something is still written there
             y, a = 1.62 - 0.12 * k, x0 + 0.2
-            f.quad("qu_ink_white", (a, y, 0.09), (a + rng.uniform(0.5, w / c - 0.5), y, 0.09), (a + 0.3, y + 0.018, 0.09), (a, y + 0.018, 0.09))
+            f.quad("qu_ink_white", (a, y, 0.102), (a + rng.uniform(0.5, w / c - 0.5), y, 0.102), (a + 0.3, y + 0.018, 0.102), (a, y + 0.018, 0.102))
         f.box("qu_white", screen - 1.18, 2.70, 0.06, screen + 1.18, 2.80, 0.20, "-z")       # the screen, let down half
         f.sheet("qu_black", (screen - 1.1, 1.12, 0.150), (screen + 1.1, 1.12, 0.150), (screen + 1.1, 2.70, 0.150), (screen - 1.1, 2.70, 0.150))
-        f.quad("qu_screen", (screen - 1.06, 1.16, 0.153), (screen + 1.06, 1.16, 0.153), (screen + 1.06, 2.40, 0.153), (screen - 1.06, 2.40, 0.153))
+        f.quad("qu_screen", (screen - 1.06, 1.16, 0.159), (screen + 1.06, 1.16, 0.159), (screen + 1.06, 2.40, 0.159), (screen - 1.06, 2.40, 0.159))
         words = ("SUPPLY & DEMAND", "CASH FLOW", "WEEK 9", "TEAM PROJECT", "MARKET ENTRY", "PRICING")[rng.randrange(6)]
-        I._letters(f, words, screen, 2.18, 0.153, 1.7, 0.12, 0.003, mat="qu_ink")
+        I._letters(f, words, screen, 2.18, 0.159, 1.7, 0.12, 0.009, mat="qu_ink")
         if rng.random() < 0.6:
             pts = [(screen - 0.8 + 0.32 * i, 1.35 + 0.1 * i + rng.uniform(-0.05, 0.16)) for i in range(6)]
             for a, b in zip(pts, pts[1:]):
-                f.quad("qu_red", (a[0], a[1], 0.157), (b[0], b[1], 0.157), (b[0], b[1] + 0.025, 0.157), (a[0], a[1] + 0.025, 0.157))
+                f.quad("qu_red", (a[0], a[1], 0.168), (b[0], b[1], 0.168), (b[0], b[1] + 0.025, 0.168), (a[0], a[1] + 0.025, 0.168))
         else:
             for i in range(4):
                 h = rng.uniform(0.25, 0.75)
-                f.quad(("#3a6a9a", "#c8782c", "#3f8a5a", "#8a3a4a")[i], (screen - 0.75 + 0.4 * i, 1.28, 0.157), (screen - 0.47 + 0.4 * i, 1.28, 0.157), (screen - 0.47 + 0.4 * i, 1.28 + h, 0.157), (screen - 0.75 + 0.4 * i, 1.28 + h, 0.157))
+                f.quad(("#3a6a9a", "#c8782c", "#3f8a5a", "#8a3a4a")[i], (screen - 0.75 + 0.4 * i, 1.28, 0.168), (screen - 0.47 + 0.4 * i, 1.28, 0.168), (screen - 0.47 + 0.4 * i, 1.28 + h, 0.168), (screen - 0.75 + 0.4 * i, 1.28 + h, 0.168))
         for s in (-1, 1):                                    # loudspeakers beside it
             f.box("qu_black", s * (w / 2 + 0.24) - 0.09, 2.15, 0, s * (w / 2 + 0.24) + 0.09, 2.52, 0.16, "-z")
     u, v, rot = lectern
@@ -254,7 +254,7 @@ def team_rooms(H):
         I.put(r, "desk_office", u, v, 0, tint="#8a4430"), I.put(r, "qu_chair_net", u, v + 0.75, 0, tint=NET), I.put(r, "monitor", u + 0.2, v + 0.05, 180, y=0.74, loose=True), I.put(r, "papers", u - 0.4, v, 20, y=0.74, loose=True)
         for s in (-0.5, 0.5):
             I.put(r, "qu_chair_four", u + s, v - 0.95, 180, tint=CLOTH[1], tint2="#8a8c8e")
-        I.wall_put(r, "bookcase_low", "right", v, tint="#74301f"), I.wall_put(r, "picture_abstract", wall, v, y=0.1), I.ceil_put(r, "qu_panel_lamp", 58.7, v - 1.6), I.ceil_put(r, "qu_panel_lamp", 58.7, v + 0.9)
+        I.wall_put(r, "bookcase_low", "right", v, tint="#74301f"), I.wall_put(r, "picture_abstract", wall, v, y=0.1), I.ceil_put(r, "qu_panel_lamp", 58.7, v - 1.6), I.ceil_put(r, "qu_panel_lamp", 58.7, v + 0.9), I.light(r, 58.7, v - 0.3, 2.3, 0.8)
 
 
 def halls(H):
@@ -364,13 +364,13 @@ def cafe(H):
     menu = (("COFFEE", ("DRIP 3", "LATTE 5", "MOCHA 5", "COLD BREW 4")), ("DELI", ("TURKEY 9", "CAPRESE 9", "TUNA MELT 10", "SOUP 6")), ("BAKES", ("BAGEL 3", "MUFFIN 4", "COOKIE 3", "SCONE 4")))
     for k, (head, rows) in enumerate(menu):
         with I.frame(r, 91.0 + 2.2 * k, 11.3, 0, 2.12) as f:
-            f.box("qu_menu", -1.0, 0, 0, 1.0, 0.72, 0.05), I._letters(f, head, 0, 0.60, 0.05, 1.2, 0.10, 0.003, mat="qu_menu_text")
+            f.box("qu_menu", -1.0, 0, 0, 1.0, 0.72, 0.05), I._letters(f, head, 0, 0.60, 0.05, 1.2, 0.10, 0.009, mat="qu_menu_text")
             for x in (-0.8, 0.8):
                 f.rod("qu_black", (x, 0.72, 0.025), (x, 0.98, 0.025), 0.01, 3)
             for j, t in enumerate(rows):
                 name, price = t.rsplit(" ", 1)
                 x, h, w = -0.50 + 1.0 * (j % 2), 0.40 - 0.2 * (j // 2), 0.0095 * (6 * len(name) - 1)
-                I._letters(f, name, x - 0.40 + w / 2, h, 0.05, w + 0.01, 0.068, 0.003, mat="qu_menu_text"), I._letters(f, price, x + 0.40, h, 0.05, 0.2, 0.068, 0.003, mat="qu_menu_text")
+                I._letters(f, name, x - 0.40 + w / 2, h, 0.05, w + 0.01, 0.068, 0.009, mat="qu_menu_text"), I._letters(f, price, x + 0.40, h, 0.05, 0.2, 0.068, 0.009, mat="qu_menu_text")
     I.light(r, 93.0, 11.9, 2.6, 0.7), I.light(r, 96.0, 11.9, 2.6, 0.7)
     with I.on_wall(r, "right", 7.2) as f:
         I._letters(f, "DOUBLE ENTRY", 0, 2.74, 0.0, 3.2, 0.26, 0.015, mat="qu_wood"), I._letters(f, "COFFEE & DELI", 0, 2.45, 0.0, 2.2, 0.14, 0.012, mat="qu_ink")
@@ -446,7 +446,7 @@ def library(H):
     I.wall_put(n, "picture_abstract", "right", 25.5, y=0.15), H.words(n, "front", 20.4, 2.5, "QUIET FLOOR", 0.14, 2.4, "qu_ink"), H.words(s, "back", 18.6, 2.5, "REFERENCE", 0.14, 2.4, "qu_ink")
     I.put(s, "qu_periodicals", 15.9, 12.55, 0), I.put(n, "copier", 25.9, 39.7, 180), I.put(n, "bin_recycling", 13.3, 23.4, 270)
     with I.frame(n, 4.45, 22.9, 0, 2.35) as f:               # a board with a word hung from the ceiling
-        f.box("qu_wood", -0.75, 0, -0.02, 0.75, 0.2, 0.02), I._letters(f, "PERIODICALS", 0, 0.10, 0.02, 1.3, 0.1, 0.002, mat="qu_gold")
+        f.box("qu_wood", -0.75, 0, -0.02, 0.75, 0.2, 0.02), I._letters(f, "PERIODICALS", 0, 0.10, 0.02, 1.3, 0.1, 0.009, mat="qu_gold")
         for x in (-0.6, 0.6):
             f.rod("qu_black", (x, 0.2, 0), (x, 0.75, 0), 0.008, 3)
     # the curved stair: twenty steps on half a circle, up through the ceiling; it stays closed

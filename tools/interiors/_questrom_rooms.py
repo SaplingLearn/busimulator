@@ -220,7 +220,7 @@ def reception(H, r, words, desk, seats, seed):
     with I.frame(r, u, v, rot) as f:
         f.box("qu_wood", -1.5, 0, 0.02, 1.5, 1.08, 0.30), f.box("qu_plinth", -1.55, 1.08, -0.02, 1.55, 1.12, 0.36), f.box("qu_wood", -1.5, 0.70, -0.45, 1.5, 0.74, 0.02)
         for k in range(4):
-            f.quad("qu_front", (-1.42 + 0.72 * k, 0.12, 0.303), (-0.76 + 0.72 * k, 0.12, 0.303), (-0.76 + 0.72 * k, 1.0, 0.303), (-1.42 + 0.72 * k, 1.0, 0.303))
+            f.quad("qu_front", (-1.42 + 0.72 * k, 0.12, 0.309), (-0.76 + 0.72 * k, 0.12, 0.309), (-0.76 + 0.72 * k, 1.0, 0.309), (-1.42 + 0.72 * k, 1.0, 0.309))
     c, s = math.cos(math.radians(rot)), math.sin(math.radians(rot))
     I.solid(r, [(u + x * c + z * s, v + x * s - z * c) for x, z in ((-1.5, 0.32), (1.5, 0.32), (1.5, -0.45), (-1.5, -0.45))], 0, 1.1)
     P = lambda x, z: (u + x * c + z * s, v + x * s - z * c)
@@ -243,9 +243,9 @@ def first(H):
     for wall, v in (("left", 5.05), ("right", 5.05)):
         I.put(ent, "plant_floor", 61.45 if wall == "left" else 70.15, v, tint="#d8d2c0")
     with I.frame(ent, 62.6, 9.7, 180 + 25) as f:                             # a stand with the list of the floors
-        f.box("qu_wood", -0.36, 0, -0.03, 0.36, 1.75, 0.03), f.box("qu_ink_white", -0.31, 0.55, 0.03, 0.31, 1.70, 0.036)
+        f.box("qu_wood", -0.36, 0, -0.03, 0.36, 1.75, 0.03), f.box("qu_ink_white", -0.31, 0.55, 0.03, 0.31, 1.70, 0.039)
         for k, t in enumerate(("6 OFFICES", "5 OFFICES", "4 STUDY ROOMS", "3 LIBRARY", "2 CLASSROOMS", "2 COFFEE & DELI", "1 LECTURE HALL")):
-            I._letters(f, t, 0, 1.60 - 0.15 * k, 0.036, 0.56, 0.05, 0.002, mat="qu_ink")
+            I._letters(f, t, 0, 1.60 - 0.15 * k, 0.039, 0.56, 0.05, 0.008, mat="qu_ink")
     I.solid(ent, (62.25, 9.5, 62.95, 9.9), 0, 1.75)
     # ---- the atrium's walls: portraits of nobody, a banner, a model under glass, words over the lifts
     word(south, "right", 21.7, 2.92, "EAST LIFTS", 0.17), word(south, "right", 21.7, 2.68, "FLOORS 1 - 6", 0.09)

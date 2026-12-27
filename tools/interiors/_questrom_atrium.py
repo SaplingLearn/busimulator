@@ -74,13 +74,13 @@ def flag(m, kind, colours, p, d, n, y, w=0.92, h=1.42):
         return
     Q(c[0], -w / 2, 0, w / 2, h)
     if kind == "x":
-        Q(c[1], -w * 0.10, 0, w * 0.10, h, 0.004), Q(c[1], -w / 2, h * 0.32, w / 2, h * 0.45, 0.004)
+        Q(c[1], -w * 0.10, 0, w * 0.10, h, 0.012), Q(c[1], -w / 2, h * 0.32, w / 2, h * 0.45, 0.012)
     elif kind == "o":
         k = [(0.27 * math.cos(math.pi * i / 4), h / 2 + 0.27 * math.sin(math.pi * i / 4)) for i in range(8)]
         for i in range(1, 7, 2):
-            face(m, c[1], [P(*k[0], 0.004), P(*k[i], 0.004), P(*k[i + 1], 0.004)] + ([P(*k[i + 2], 0.004)] if i + 2 < 8 else []), o)
+            face(m, c[1], [P(*k[0], 0.012), P(*k[i], 0.012), P(*k[i + 1], 0.012)] + ([P(*k[i + 2], 0.012)] if i + 2 < 8 else []), o)
     else:
-        Q(c[1], 0, 0, w / 2, h, 0.004), face(m, c[2], [P(-w / 2, 0, 0.008), P(w / 2, 0, 0.008), P(0, h * 0.42, 0.008)], o)
+        Q(c[1], 0, 0, w / 2, h, 0.012), face(m, c[2], [P(-w / 2, 0, 0.024), P(w / 2, 0, 0.024), P(0, h * 0.42, 0.024)], o)
 
 
 def flags(m, y, start, skip=()):
@@ -107,14 +107,14 @@ def skyline(m, y):
     a, b, n = edges(0.0)[5]
     v = (a[1] + b[1]) / 2
     Q = lambda mat, s0, h0, s1, h1, z: face(m, mat, [Z((a[0] - z, v - s), y + h) for s, h in ((s0, h0), (s1, h0), (s1, h1), (s0, h1))], (-1, 0, 0))
-    Q("qu_white", -2.35, -0.66, 2.35, 0.72, 0.03), Q("#8c1f2c", -2.29, -0.60, 2.29, 0.66, 0.034)
+    Q("qu_white", -2.35, -0.66, 2.35, 0.72, 0.03), Q("#8c1f2c", -2.29, -0.60, 2.29, 0.66, 0.042)
     s = -1.05
     for w, h, k in ((0.34, 0.62, 2), (0.26, 0.86, 1), (0.42, 0.50, 3), (0.30, 1.02, 2), (0.36, 0.70, 2), (0.24, 0.42, 1)):
-        Q("qu_ink_white", s, -0.52, s + w, -0.52 + h, 0.038)
+        Q("qu_ink_white", s, -0.52, s + w, -0.52 + h, 0.054)
         for i in range(k):                                  # rows of windows as dark bands
             for j in range(int(h / 0.2)):
                 x = s + 0.05 + (w - 0.05) * i / k
-                Q("#26282b", x, -0.46 + 0.2 * j, x + (w - 0.05) / k - 0.05, -0.36 + 0.2 * j, 0.041)
+                Q("#26282b", x, -0.46 + 0.2 * j, x + (w - 0.05) / k - 0.05, -0.36 + 0.2 * j, 0.066)
         s += w + 0.03
 
 
@@ -134,15 +134,15 @@ def gallery(m, y, seed):
             s = (L - int(L / 3.1) * 3.1) / 2 + 3.1 * j + 1.55
             k = (k * 5 + 3) % 17
             if k % 3 == 0:                                  # a door in its light frame, a narrow window beside it
-                Q("qu_frame", s - 0.58, 0, s + 0.95, 2.22, 0.035), Q("qu_wood_door", s - 0.5, 0, s + 0.45, 2.15, 0.04), Q("qu_day", s + 0.55, 0.1, s + 0.87, 2.15, 0.04)
+                Q("qu_frame", s - 0.58, 0, s + 0.95, 2.22, 0.030), Q("qu_wood_door", s - 0.5, 0, s + 0.45, 2.15, 0.042), Q("qu_day", s + 0.55, 0.1, s + 0.87, 2.15, 0.042)
             elif k % 3 == 1:                                # a picture of colours
                 w = (0.6, 0.9, 1.2)[k % 2]
-                Q("qu_black", s - w - 0.03, 1.12, s + w + 0.03, 2.13, 0.03), Q(("#d8a838", "#c8d2d0", "#3a7a8a")[k % 3 if k < 9 else 2], s - w, 1.15, s + w, 2.10, 0.034)
-                Q(("#a8482c", "#3f5f9a", "#e0c890")[k % 5 % 3], s - w * 0.4, 1.15, s + w * 0.2, 2.10, 0.037), Q(("#efe6c8", "#d06a3a")[k % 2], s - w * 0.8, 1.45, s + w * 0.7, 1.62, 0.039)
+                Q("qu_black", s - w - 0.03, 1.12, s + w + 0.03, 2.13, 0.03), Q(("#d8a838", "#c8d2d0", "#3a7a8a")[k % 3 if k < 9 else 2], s - w, 1.15, s + w, 2.10, 0.042)
+                Q(("#a8482c", "#3f5f9a", "#e0c890")[k % 5 % 3], s - w * 0.4, 1.15, s + w * 0.2, 2.10, 0.054), Q(("#efe6c8", "#d06a3a")[k % 2], s - w * 0.8, 1.45, s + w * 0.7, 1.62, 0.066)
             else:                                           # the glass front of a room where the light is on
                 Q("qu_frame", s - 1.25, 0.95, s + 1.25, 2.35, 0.03)
                 for q in range(3):
-                    Q("qu_screen", s - 1.2 + 0.82 * q, 1.0, s - 0.45 + 0.82 * q, 2.3, 0.034)
+                    Q("qu_screen", s - 1.2 + 0.82 * q, 1.0, s - 0.45 + 0.82 * q, 2.3, 0.042)
         for j in range(max(1, int(L / 4.2))):
             s = L * (j + 0.5) / max(1, int(L / 4.2))
             for h in (1.55,):
@@ -209,7 +209,7 @@ def globe(H, r):
 def rug(H, rooms, u0, v0, u1, v1, seed):
     """A dark rug full of arcs and rings in red, blue and cream."""
     rng = H.b.rng(f"rug {seed}")
-    m, y = Mesh(), 0.010
+    m, y = Mesh(), 0.006
     face(m, "qu_rug", [Z((u0, v0), y), Z((u1, v0), y), Z((u1, v1), y), Z((u0, v1), y)], (0, 1, 0))
     n, inside = 0, lambda p: u0 + 0.02 < p[0] < u1 - 0.02 and v0 + 0.02 < p[1] < v1 - 0.02
     cols = ("qu_rug_red", "qu_rug_blue", "qu_rug_cream", "qu_rug_red", "qu_rug_cream", "qu_rug_blue")
@@ -221,7 +221,7 @@ def rug(H, rooms, u0, v0, u1, v1, seed):
                 q, w, span = 0.95 - 0.31 * k, (0.20, 0.10, 0.16)[k], (230, 300, 360)[k]
                 mat = cols[(i + 2 * j + k * 2 + (i * j) % 3) % 6]
                 n += 1
-                z = y + 0.002 + 0.0012 * (n % 9)
+                z = y + 0.003 * (1 + n % 7)
                 N = (7, 6, 6)[k]
                 for g in range(N):
                     t0, t1 = [math.radians(a0 + 70 * k + span * h / N) for h in (g, g + 1)]
@@ -231,7 +231,7 @@ def rug(H, rooms, u0, v0, u1, v1, seed):
     H.I.stair_runs.append((m, rooms))
 
 
-def seats(H, r, rng, u, v, n, kind="low", start=0.0, part="qu_chair_shell", q=0.80, y=0.02):
+def seats(H, r, rng, u, v, n, kind="low", start=0.0, part="qu_chair_shell", q=0.80, y=0.024):
     """A round table with chairs round it."""
     I = H.I
     where = lambda a, b: next(x for x in (r if isinstance(r, tuple) else (r,)) if x.holds((a, b)) and I._wall_gap(x, (a, b)) > 0.05)
@@ -261,10 +261,10 @@ def floor(H):
         if n:
             seats(H, here, rng, u, v, n, kind, s, part, q)
     for u, v, rot in ((69.35, 17.0, 40), (71.9, 17.0, 200), (76.1, 17.1, 300)):
-        I.put(hall, "qu_chair_ring", u, v, rot, y=0.02)
+        I.put(hall, "qu_chair_ring", u, v, rot, y=0.024)
     # the west half stays open: a table with a cloth where somebody tells about something, two high tables, plants
     with I.frame(hall, 62.6, 20.2, 285) as f:
-        f.box("#23406e", -1.3, 0.02, -0.40, 1.3, 0.76, 0.40), I._letters(f, "WELCOME WEEK", 0, 0.42, 0.40, 1.9, 0.17, 0.004, mat="qu_ink_white")
+        f.box("#23406e", -1.3, 0.02, -0.40, 1.3, 0.76, 0.40), I._letters(f, "WELCOME WEEK", 0, 0.42, 0.40, 1.9, 0.17, 0.009, mat="qu_ink_white")
     s, c = math.sin(math.radians(285)), math.cos(math.radians(285))
     I.solid(hall, [(62.6 + x * c - z * s, 20.2 + x * s + z * c) for x, z in ((-1.3, -0.4), (1.3, -0.4), (1.3, 0.4), (-1.3, 0.4))], 0, 0.76)
     for k, part in enumerate(("papers", "coffee_urn", "papers")):

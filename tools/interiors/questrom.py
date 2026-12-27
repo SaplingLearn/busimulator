@@ -160,6 +160,11 @@ class House(cds.House):
                     break
         return o
 
+    def words(self, r, wall, at, y, text, h=0.16, w=3.0, mat="qu_ink", off=0.0):
+        """Letters on a wall. The file's grid is 3 mm wide in a house of this length: what lies on something keeps 6 mm off it."""
+        with self.I.on_wall(r, wall, at) as m:
+            self.I._letters(m, text, 0, y, off, w, h, 0.009, mat=mat)
+
     @staticmethod
     def side(r, c, axis=0):
         """The longest wall of a room that lies at u = c (axis 1: at v = c), as an edge number."""
@@ -192,14 +197,14 @@ class House(cds.House):
             if L < 0.7:
                 continue
             for h in at:
-                self.strip(r, h - 0.008, h + 0.008, "qu_joint", 0.004, (e,), False)
+                self.strip(r, h - 0.008, h + 0.008, "qu_joint", 0.009, (e,), False)
             k = max(1, round(L / step))
             for i in range(1, k):
                 t = L * i / k
-                self.strip(r, y0, y1, "qu_joint", 0.004, (e,), False, t - 0.008, t + 0.008)
+                self.strip(r, y0, y1, "qu_joint", 0.009, (e,), False, t - 0.008, t + 0.008)
                 if studs:
                     for h in at:
-                        self.strip(r, h - 0.03, h + 0.03, "qu_dado", 0.008, (e,), False, t - 0.03, t + 0.03)
+                        self.strip(r, h - 0.03, h + 0.03, "qu_dado", 0.012, (e,), False, t - 0.03, t + 0.03)
 
     def stone_walls(self, r, walls=None):
         """The first floor's walls: stone up to a moulding at 1.05 m, cream panels over it."""
@@ -212,7 +217,7 @@ class House(cds.House):
         for e in range(len(r.ring)) if walls is None else walls:           # a darker course of tiles along the wall
             a, b, L, d, n = r.edge(e)
             if L > 1.2:
-                P = lambda t, z: (a[0] + d[0] * t + n[0] * z, r.y + 0.004, -(a[1] + d[1] * t + n[1] * z))
+                P = lambda t, z: (a[0] + d[0] * t + n[0] * z, r.y + 0.007, -(a[1] + d[1] * t + n[1] * z))
                 r.trim.quad("qu_border", P(L - 0.3, 0.30), P(0.3, 0.30), P(0.3, 0.60), P(L - 0.3, 0.60))
 
     def lamps(self, r, us, vs, power=None, part="qu_lamp", y=None):
@@ -252,7 +257,7 @@ class House(cds.House):
         self.I.stair_runs.append((m, rooms or (r,)))
         with self.I.frame(r, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, rot, y - r.y) as f:
             f.box("qu_white", -0.34, 0.60, 0.02, 0.34, 0.90, 0.035)
-            self.I._letters(f, "FLOORS 3 - 6", 0, 0.80, 0.0, 0.56, 0.055, 0.037, mat="qu_ink"), self.I._letters(f, "CLOSED TODAY", 0, 0.69, 0.0, 0.56, 0.055, 0.037, mat="qu_red")
+            self.I._letters(f, "FLOORS 3 - 6", 0, 0.80, 0.0, 0.56, 0.055, 0.044, mat="qu_ink"), self.I._letters(f, "CLOSED TODAY", 0, 0.69, 0.0, 0.56, 0.055, 0.044, mat="qu_red")
 
     def steps_up(self, m, u0, v0, u1, v1, y0, y1, n, up=1, slab=0.3):
         """A flight nobody walks on, along v: up 1 into the block, -1 towards the avenue."""
