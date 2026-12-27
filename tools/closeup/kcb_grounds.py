@@ -50,7 +50,7 @@ def finish(mesh, b, ctx, vols, top):
     guard_rail(mesh, GUARD)
     two_rails(d, RAIL_S)
     booth(mesh, ctx)
-    raised(mesh, PLANTER, .28, .12)
+    raised(mesh, PLANTER, .36, .12)
     raised(mesh, WAY, .22, .12)
     mesh.box(CABINET, loc((827.2, 94.75)), unit((827.2, 94.75), (828.2, 94.93)), .85, .42, FOOT, 1.2)
     gate(mesh)
@@ -187,7 +187,9 @@ def booth(mesh, ctx):
         if north:
             w.box(d, TRIM, w.L * .36, w.L * .64, .02, 2.1, 0, .03, "flrt")
             w.rect(d, BOOTH, w.L * .39, w.L * .61, .06, 1.1, .034)
-            w.rect(d, PANE, w.L * .39, w.L * .61, 1.2, 2.02, .034)
+            for y in (1.2, 1.63):
+                w.rect(d, PANE, w.L * .39, w.L * .61, y, y + .39, .034)
+            w.rect(d, BOOTH, w.L * .39, w.L * .61, 1.59, 1.63, .034)
     # the roof: a fascia, a soffit, four slopes to a short ridge
     for i in range(n):
         mesh.wall(TRIM, eave[i], eave[(i + 1) % n], 2.42, 2.54)

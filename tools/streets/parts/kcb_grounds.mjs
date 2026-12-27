@@ -60,15 +60,15 @@ function spray(o, v, n, H, lean, w) {
     o.tri(m, A, B, T); o.tri(m, B, A, T);
   }
 }
-/** Stonecrop: a round clump of leafy stems and on it flat heads of flowers, each its own, at several heights [42]. */
+/** Stonecrop: a round clump of leafy stems and on it flat heads of flowers, each its own, at several heights [48]. */
 function stonecrop(o, r, v, m) {
   const n = 6, ring = (k, y) => Array.from({ length: n }, (_, i) => { const a = (-i / n) * Math.PI * 2, q = 0.88 + 0.24 * rand('sc', v, i); return [Math.cos(a) * r * k * q, y, Math.sin(a) * r * k * q]; }), a = ring(0.7, 0), b = ring(0.92, 0.26);
-  for (let i = 0; i < n; i++) { const j = (i + 1) % n; o.quad('kcb_grounds_stem', a[i], a[j], b[j], b[i]); }
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; o.quad('kcb_grounds_stem', a[i], a[j], b[j], b[i]); o.tri('kcb_grounds_stem', b[i], b[j], [0, 0.36, 0]); }
   for (let k = 0; k < 6; k++) {
-    const t = k * 1.257 + v, d = k === 5 ? 0 : r * (0.58 + 0.12 * rand('sc', v, k, 'd')), X = d * Math.cos(t), Z = d * Math.sin(t), y = (k === 5 ? 0.42 : 0.31) + 0.08 * rand('sc', v, k, 'y'), R = r * (0.42 + 0.12 * rand('sc', v, k, 'r'));
+    const t = k * 1.257 + v, d = k === 5 ? 0 : r * (0.6 + 0.1 * rand('sc', v, k, 'd')), X = d * Math.cos(t), Z = d * Math.sin(t), y = (k === 5 ? 0.42 : 0.31) + 0.08 * rand('sc', v, k, 'y'), R = r * ((k === 5 ? 0.46 : 0.38) + 0.1 * rand('sc', v, k, 'r'));
     const e = Array.from({ length: 5 }, (_, i) => { const q = (-i / 5) * Math.PI * 2 + v + k; return [X + R * Math.cos(q), y - 0.05, Z + R * Math.sin(q)]; });
     const M = `kcb_grounds_pink${(rand('sc', v, k, 'm') < 0.25) !== (m === '2') ? '2' : ''}`;
-    for (let i = 0; i < 5; i++) o.tri(M, e[i], e[(i + 1) % 5], [X, y + 0.06, Z]);
+    for (let i = 0; i < 5; i++) o.tri(M, e[i], e[(i + 1) % 5], [X, y + 0.035, Z]);
   }
 }
 function coneflowers(o, v, close) {
@@ -98,5 +98,5 @@ export function build(S, out) {
   for (const s of L.airy) out.stand(s.x, s.z, s.h, (o) => spray(o, s.v + 7, 8, 1.2, 0.5, 0.01));
   for (const s of L.tufts) out.stand(s.x, s.z, s.h, (o) => tuft(o, ['kcb_grounds_lime', 'kcb_grounds_airy2'], s.v + 1, 0.42, 0.09, 8));
 }
-/** Shrubs and stonecrops stop the player; grasses and flowers give way. */
-export const solid = (S) => plants(S).shrubs.map((s) => ({ x: s.x, z: s.z, h: 0, w: s.r * 1.3, d: s.r * 1.3, top: s.tall }));
+/** What grows in the garden stops the player (as round Student Village I); the low clumps in the car park's strips give way. */
+export const solid = (S) => { const L = plants(S), box = (s, w, top) => ({ x: s.x, z: s.z, h: 0, w, d: w, top }); return [...L.shrubs.map((s) => box(s, s.r * 1.3, s.tall)), ...L.pink.map((s) => box(s, s.r * 1.3, 0.5)), ...L.airy.map((s) => box(s, 0.5, 1.1)), ...L.red.map((s) => box(s, 0.35, 0.45)), ...L.tufts.map((s) => box(s, 0.35, 0.4))]; };

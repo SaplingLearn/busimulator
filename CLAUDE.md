@@ -89,6 +89,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Lamps, lit windows | `src/citylights*.js` |
 | The street's close tier: covers, bolts, feet, plates | `tools/streets/` (one file per part; read `docs/streets/KIT.md`), `src/streets.js`, `src/street-materials.js` |
 | Ground round Student Village 1 | `src/stuvi-grounds.js` (outlines, trees, seats), `src/stuvi-lot.js` (car parks north of it), `tools/closeup/stuvi_grounds.py` (walls, stone), `tools/streets/parts/stuvi_grounds.mjs` (planting); `refs/survey/stuvi-grounds.md` |
+| Ground round the Kenmore Classroom Building: garden, car park, booth and gate, walk to the dining hall | `src/kcb-grounds.js` (outlines, bays, trees; `kcbZone`: no rule puts anything there), `tools/closeup/kcb_grounds.py` (walls, rails, booth, gate), `tools/streets/parts/kcb_grounds.mjs` (planting); `refs/survey/kcb-grounds.md` |
 | Recorded places (public records) | `tools/fetch_street_records.mjs`, `src/street-records.js`, `src/tree-kinds.js`; sources and licences in `docs/streets/reports/records.md` |
 | Street furniture, trees close up | `src/street-furniture*.js`, `src/trees-landscape.js` |
 | Green Line | `src/transit-data.js`, `src/transit-schedule.js`, `src/transit.js` |
