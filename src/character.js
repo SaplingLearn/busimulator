@@ -631,9 +631,9 @@ export function poseRide(pose, phase) {
     legTo(pose, side, _a, pitch, 0.02);
   }
   const [gx, gy, gz] = RIDE.grip;
-  armTo(pose, -1, _a.set(-gx + 0.015, gy + 0.03, gz + 0.06), _v.set(-0.5, -0.3, 0.8));
-  armTo(pose, 1, _a.set(gx - 0.015, gy + 0.03, gz + 0.06), _v.set(0.5, -0.3, 0.8));
-  setE(pose.q[BONE.handL], 0.9, 0.2, 0.1); setE(pose.q[BONE.handR], 0.9, -0.2, -0.1);
+  armTo(pose, -1, _a.set(-gx + 0.015, gy + 0.072, gz + 0.053), _v.set(-0.5, -0.3, 0.8));
+  armTo(pose, 1, _a.set(gx - 0.015, gy + 0.072, gz + 0.053), _v.set(0.5, -0.3, 0.8));
+  for (const side of [1, -1]) hand(pose, side, 0.06, -1.35, side * 0.08); // the palms on the grips, the fingers round them
   return pose;
 }
 
@@ -681,9 +681,9 @@ export function poseMount(pose, u, phase = 0) {
   legTo(pose, -1, _a.set(m[8], Math.max(ANKLE_H, m[9]), m[10]), m[11], 0.08);
   legTo(pose, 1, _a.set(m[12], Math.max(ANKLE_H, m[13]), m[14]), m[15], 0.04);
   const [gx, gy, gz] = RIDE.grip;
-  armTo(pose, -1, _a.set(-gx + 0.015, gy + 0.03, gz + 0.06), _v.set(-0.5, -0.3, 0.8));
-  armTo(pose, 1, _a.set(gx - 0.015, gy + 0.03, gz + 0.06), _v.set(0.5, -0.3, 0.8));
-  setE(pose.q[BONE.handL], 0.9, 0.2, 0.1); setE(pose.q[BONE.handR], 0.9, -0.2, -0.1);
+  armTo(pose, -1, _a.set(-gx + 0.015, gy + 0.072, gz + 0.053), _v.set(-0.5, -0.3, 0.8));
+  armTo(pose, 1, _a.set(gx - 0.015, gy + 0.072, gz + 0.053), _v.set(0.5, -0.3, 0.8));
+  for (const side of [1, -1]) hand(pose, side, 0.06, -1.35, side * 0.08); // the palms on the grips, the fingers round them
   return pose;
 }
 
@@ -726,7 +726,7 @@ export const PART = {
   hairShort: 1 << 0, hairLong: 1 << 1, hairBun: 1 << 2, hairCurly: 1 << 3, hairPony: 1 << 4, hairBuzz: 1 << 5,
   cap: 1 << 6, beanie: 1 << 7, hijab: 1 << 8, hood: 1 << 9, collar: 1 << 10, placket: 1 << 11,
   skirt: 1 << 12, dress: 1 << 13, backpack: 1 << 14, messenger: 1 << 15, tote: 1 << 16, headphones: 1 << 17,
-  cup: 1 << 18, phone: 1 << 19, glasses: 1 << 20, beard: 1 << 21, face: 1 << 22,
+  cup: 1 << 18, phone: 1 << 19, glasses: 1 << 20, beard: 1 << 21, open: 1 << 22, // (open: the fingers of a hand that holds no bar)
 };
 /**
  * Second look-mask word (instance float 7, iAnim.w): more overlay parts. A geometry part of this
@@ -738,7 +738,7 @@ export const PART2 = {
   coat: 1 << 0, scarf: 1 << 1, shoulderBag: 1 << 2, sling: 1 << 3, daypack: 1 << 4, rolltop: 1 << 5,
   helmet: 1 << 6, bucket: 1 << 7, pompom: 1 << 8, shades: 1 << 9, bob: 1 << 10, afro: 1 << 11,
   bottle: 1 << 12, book: 1 << 13, suitcase: 1 << 14, straps: 1 << 15, hem: 1 << 16,
-  ears: 1 << 17, coatFar: 1 << 19, hatAny: 1 << 20, packAny: 1 << 21, hemAny: 1 << 22,
+  ears: 1 << 17, fist: 1 << 18, coatFar: 1 << 19, hatAny: 1 << 20, packAny: 1 << 21, hemAny: 1 << 22, // (fist: the fingers round a bar)
 };
 /** Colour slots (per person) used by the body triangles. 16 and up are fixed colours. */
 export const SLOT = {
@@ -979,7 +979,7 @@ export function randomLook(seed = 1, { season = 0.45, rider = false } = {}) {
   else if (b < 0.71 && fem) { const c = pick(r, [CLOTH.black, CLOTH.brown, CLOTH.tan, CLOTH.cream, CLOTH.maroon, CLOTH.camel]); look.bag = { kind: 'shoulder', color: c, strap: c }; }
   if (r() < 0.14) look.headphones = pick(r, [CLOTH.black, CLOTH.white, CLOTH.charcoal, CLOTH.beige]);
   const h = r();
-  if (rider) { /* both hands on the bars */ }
+  if (rider) look.rider = true; // both hands closed on the bars
   else if (h < 0.11) look.hand = 'cup';
   else if (h < 0.19 && look.bag?.kind !== 'tote') look.hand = 'phone';
   else if (h < 0.24) look.hand = 'bottle';
@@ -1015,7 +1015,7 @@ export function compileLook(look) {
   const bottom = look.bottom ?? { kind: 'jeans', color: DENIM[1] };
   const skin = look.skin ?? SKIN_TONES[3];
   const hair = look.hair ?? { style: 'short', color: HAIR_COLORS[2] };
-  let mask = PART.face | (HAIR_BITS[hair.style] ?? PART.hairShort);
+  let mask = (look.rider ? 0 : PART.open) | (HAIR_BITS[hair.style] ?? PART.hairShort);
   let mask2 = 0;
   if (hair.style === 'bob') mask2 |= PART2.bob;
   if (hair.style === 'afro') mask2 |= PART2.afro;
@@ -1032,6 +1032,7 @@ export function compileLook(look) {
   if (hw === 'helmet') mask2 |= PART2.helmet;
   if (hw === 'bucket') mask2 |= PART2.bucket;
   if (hw && hw !== 'hijab') mask2 |= PART2.hatAny;
+  if (look.rider) mask2 |= PART2.fist;
   if (!(mask & (PART.hijab | PART.hairLong)) && !(mask2 & PART2.bob)) mask2 |= PART2.ears; // (else they come out through what covers them)
   if (top.kind === 'hoodie') mask |= PART.hood;
   if (top.kind === 'shirt' || top.kind === 'jacket' || top.kind === 'polo' || top.kind === 'flannel' || top.kind === 'blazer' || top.kind === 'coat') mask |= PART.collar;
@@ -1412,7 +1413,10 @@ export function buildPersonGeometry(lod = 0) {
       ].map((s) => ({ ...s, cx: cx - side * 0.003, cz: -0.002 })), { segs: S.hand, caps: [true, true] });
       B.end();
       for (const [z, l, w] of [[-0.033, 0.92, 1], [-0.011, 1.04, 1.04], [0.011, 0.98, 1], [0.031, 0.78, 0.88]]) {
-        B.begin({ region: REGION.armShift, side });
+        B.begin({ region: REGION.armShift, side, part: -PART2.fist }); // closed round a bar
+        pathTube(B, [[cx - side * 0.002, 0.8, z], [cx - side * 0.012, 0.767, z], [cx - side * 0.036, 0.761, z], [cx - side * 0.048, 0.783, z], [cx - side * 0.04, 0.802, z]],
+          { w: 0.0098 * w, t: 0.0098 * w, bindFn: () => [ha], slot: T.skin, segs: 4, up: [0, 0, 1], widths: [1, 1, 1, 0.9, 0.66] });
+        B.end(); B.begin({ region: REGION.armShift, side, part: PART.open });
         pathTube(B, [[cx - side * 0.002, 0.796, z], [cx - side * 0.005, 0.796 - 0.043 * l, z * 1.05], [cx - side * 0.018, 0.796 - 0.071 * l, z * 1.02], [cx - side * 0.034, 0.796 - 0.084 * l, z * 0.98]],
           { w: 0.0098 * w, t: 0.0098 * w, bindFn: () => [ha], slot: T.skin, segs: 4, up: [0, 0, 1], widths: [1, 1, 0.92, 0.66] });
         B.end();
@@ -1490,11 +1494,11 @@ export function buildPersonGeometry(lod = 0) {
   B.end();
   const onHead = (phi, th, s, out = [0, 0, 0]) => headPoint(phi, th, s, out), onFace = (phi, th, s) => headPoint(phi, th, s, [0, 0, 0], 0, 1);
   if (near) {
-    B.begin({ region: REGION.none, part: PART.face });
+    B.begin({ region: REGION.none });
     for (const side of [-1, 1]) {
       B.end(); B.begin({ region: REGION.none, part: -PART2.ears });
       ellipsoid(B, onHead(Math.PI / 2 + 0.03, side * Math.PI / 2, 1.02), [0.011, 0.025, 0.017], [P_.head], T.skin, { segs: 6, rings: 3 });
-      B.end(); B.begin({ region: REGION.none, part: PART.face });
+      B.end(); B.begin({ region: REGION.none });
       const eye = (r, c, k) => onFace(1.6 + r, side * (0.43 + c), k), at = (p, slot) => B.v(...p, [P_.head], slot);
       const patch = (rim, mid, slot) => { const m = at(mid, slot), v = rim.map((q) => at(q, slot)); for (let i = 0; i < v.length; i++) B.tri(v[i], v[(i + 1) % v.length], m, ...HEAD_C); };
       patch([[0, -0.2], [-0.062, -0.09], [-0.07, 0.05], [-0.01, 0.2], [0.045, 0.09], [0.05, -0.07]].map(([r, c]) => eye(r, c, 1.012)), eye(-0.01, 0, 1.035), T.white);
@@ -1509,7 +1513,7 @@ export function buildPersonGeometry(lod = 0) {
       for (const [a, b, c] of [[br, l1, m1], [br, m1, r1], [l1, wl, m1], [l1, l2, wl], [r1, m1, wr], [r1, wr, r2], [m1, wl, tip], [m1, tip, wr], [l2, base, wl], [wl, base, tip], [tip, base, wr], [wr, base, r2]]) B.tri(a, b, c, ...I);
     }
     B.end();
-    B.begin({ region: REGION.none, part: PART.face }); // the mouth
+    B.begin({ region: REGION.none }); // the mouth
     {
       const at = (phi, th, k) => B.v(...onFace(phi, th, k), [P_.head], T.lip), C = [-0.27, -0.12, 0, 0.12, 0.27];
       const up = [2.13, 2.095, 2.105, 2.095, 2.13].map((p, i) => at(p, C[i], i % 4 ? 1.02 : 1.004)), mid = [2.135, 2.15, 2.155, 2.15, 2.135].map((p, i) => at(p, C[i], i % 4 ? 1.022 : 1.004)), low = [2.14, 2.205, 2.225, 2.205, 2.14].map((p, i) => at(p, C[i], i % 4 ? 1.022 : 1.004));
@@ -2379,7 +2383,7 @@ const IDLE_FN = { stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait
  */
 function people_wornIndex(c) {
   const base = personGeometry(0), info = base.getAttribute('aInfo').array, idx = base.index.array;
-  const m1 = c.mask | PART.phone, m2 = c.mask2 ?? 0, out = [];
+  const m1 = c.mask | PART.phone, m2 = (c.mask2 ?? 0) | PART2.fist, out = [];
   for (let i = 0; i < idx.length; i += 3) {
     const pm = info[idx[i] * 4];
     if (pm === 0 || (pm > 0 ? pm & m1 : -pm & m2)) out.push(idx[i], idx[i + 1], idx[i + 2]);
@@ -2484,8 +2488,9 @@ export function createCharacter(look = LOOKS[0]) {
       blendPose(pose, from, pose, smoothstep(fromT, 0, 1));
     }
     writeSkinRows(pose, rows, 0);
-    const mask = poseName === 'phone' ? compiled.mask | PART.phone : compiled.mask;
-    if (data[10] !== mask) { data[10] = mask; buffer.needsUpdate = true; }
+    const mask = poseName === 'phone' ? compiled.mask | PART.phone : poseName === 'ride' ? compiled.mask & ~PART.open : compiled.mask;
+    const mask2 = (compiled.mask2 ?? 0) | (poseName === 'ride' ? PART2.fist : 0);
+    if (data[10] !== mask || data[7] !== mask2) { data[10] = mask; data[7] = mask2; buffer.needsUpdate = true; }
 
     // lean: forward when speeding up, back when braking, into turns
     const accel = (speed - lastSpeed) / dt;
