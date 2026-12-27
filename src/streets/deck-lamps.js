@@ -10,6 +10,7 @@
 //     - lamps by rule that would stand under a deck go; `extra` are the rule's own where no list covers the ground
 
 import { BRIDGE, archChords } from './decks.js';
+import { landY } from '../land.js';
 
 const TALL = 9.5, SMALL = 4.5;     // m of clear height a street lamp and a path lamp need
 const PAIR = 12;                   // m along the bridge: closer ones are one pair
@@ -52,6 +53,8 @@ export function deckLamps(decks, placed, { data, extra = [] }) {
       }
     } else if (l.kind === 'footbridge' && l.length > 15) { const p = decks.station(l, l.length / 2); put(l, l.length / 2, -p.l + 0.12, { kind: 1, look: 'path', cls: 'path' }); }
   }
+  // on the ground that lies lower than the avenue (src/land.js): their foot and their pool of light
+  for (const L of placed) if (L.y === undefined && landY(L.x, L.z)) L.y = landY(L.x, L.z);
   return placed;
 }
 

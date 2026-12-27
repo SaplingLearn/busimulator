@@ -38,6 +38,7 @@ import { buildCollision, encodeGlbSegments, decodeGlbSegments, readGlbTriangles,
 import { findOpenings } from './collision_openings.mjs';
 import { findSteps } from './collision_steps.mjs';
 import { findSheets } from './collision_sheets.mjs';
+import { aboveLand } from '../src/land.js';
 import { outlinesOf, seeThrough } from '../src/occlusion.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -51,6 +52,7 @@ export const INPUTS = {
   models: 'public/data/building-models.json',
   footprints: 'public/data/building-footprints.json',
   props: 'src/props-data.js',
+  land: 'src/land-data.js', // heights are kept above the ground there
 };
 
 /** The glb's detail node, if any (by name, see GLB_DETAIL_NODE). */
@@ -87,8 +89,8 @@ export function staleInputs(baked, current = fingerprint()) {
 
 /** Recesses and passages in the outlines (tools/collision_openings.mjs). */
 /** The steps before the doors, in the outlines with their openings cut. */
-export const bakeTreads = ({ models, footprints, glb, openings }) => findSteps(buildCollision({ models, footprints, openings }), readGlbTriangles(glb));
-export const bakeOpenings = ({ models, footprints, glb }) => findOpenings(buildCollision({ models, footprints }), readGlbTriangles(glb));
+export const bakeTreads = ({ models, footprints, glb, openings }) => findSteps(buildCollision({ models, footprints, openings }), aboveLand(readGlbTriangles(glb)));
+export const bakeOpenings = ({ models, footprints, glb }) => findOpenings(buildCollision({ models, footprints }), aboveLand(readGlbTriangles(glb)));
 
 /** What things may be hidden behind (src/occlusion.js): sheets inside the rows of buildings, and walls that are not drawn. */
 export function bakeHiding({ models, footprints, glb, openings }) {

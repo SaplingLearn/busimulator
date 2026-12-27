@@ -45,7 +45,12 @@
 //   -10.7  ground-road   the carriageways at ROAD_Y: the same
 //   -10.6                markings at the sidewalk's level, without a depth test: wherever nothing is yet
 //   -10.5  ground-flat   the sidewalk level: everything but the lowered carriageways, the same
-//   -8.8   road-depth    the plane y = ROAD_Y into the depth buffer
+//   -10.45 low-depth     the ground that lies lower than the avenue (src/land.js): cut out of everything above and
+//                        laid on its slopes, sidewalk and carriageway as real surfaces. First its depth alone, a
+//                        hair too far away, because a slope can hide what lies behind it
+//   -10.4                markings down there
+//   -10.35 ground-low    ... and all the ground, both levels, painted top first like the rest, with a depth test
+//   -8.8   road-depth    the plane y = ROAD_Y into the depth buffer, but not over the low ground
 //   -8.5                 the railway's own opening (src/transit.js), into its bed and its open cut
 //   -8.4                 kerbs, ramps, aprons (src/street-kerbs.js): ordinary geometry from here on
 //
@@ -60,6 +65,7 @@ import { applyStreetRecords, RECORDS_PATH } from './street-records.js';
 import { KIND, groundMaterial } from './street-surface.js';
 import { createSurface, isLowered, ribbonPieces, ROAD_Y } from './surface.js';
 import { trees_landscape_plan } from './trees-landscape.js';
+import { CELLS, KIND as LAND_KIND, LAND_BOX, landPieces, sinkFlat } from './land.js';
 
 /** Flat, soft colours. Tune here. */
 export const PALETTE = {
@@ -647,7 +653,20 @@ export function buildFlat(data, river, surface, omitRails = null, net = null) {
   mask.rect(minX - O.skirt, minZ - O.skirt, maxX + O.skirt, maxZ + O.skirt, 0, SHUT);
   for (const p of pieces) poly(mask, p.q, 0, p.open && p.kind !== 'bed' ? OPEN : SHUT); // the bed: src/transit.js opens it
   for (const f of surface.facets) if (!f.over) poly(mask, f.poly, 0, OPEN);
-  return { pave: b, road: extra, mask, ties };
+
+  // 9. the ground that lies lower: out of all of these, down on to its slopes
+  const low = new FlatBuilder(), lowDepth = new FlatBuilder(), open = lowOpenings(surface), gone = new FlatBuilder();
+  sinkFlat(b, low, open); sinkFlat(extra, low); sinkFlat(mask, gone);
+  const floor = new FlatBuilder();
+  for (const c of CELLS) if (c.kind === LAND_KIND.ground) floor.tri(floor.vert(c.t[0], 0, c.t[1], SHUT), floor.vert(c.t[2], 0, c.t[3], SHUT), floor.vert(c.t[4], 0, c.t[5], SHUT));
+  sinkFlat(floor, lowDepth, open);
+  for (const q of open) for (const p of landPieces(q, ROAD_Y)) { const v = p.map(([x, y, z]) => lowDepth.vert(x, y, z, SHUT)); for (let k = 1; k + 1 < v.length; k++) lowDepth.tri(v[0], v[k], v[k + 1]); }
+  return { pave: b, road: extra, mask, ties, low, lowDepth };
+}
+/** Where the sidewalk's level is open over the low ground: the carriageways and the mouths of ramps and drives, convex outlines. */
+export function lowOpenings(surface) {
+  const near = (q) => { let hit = false; for (let i = 0; i < q.length && !hit; i += 2) hit = q[i] > LAND_BOX[0] - 60 && q[i] < LAND_BOX[2] + 60 && q[i + 1] > LAND_BOX[1] - 60 && q[i + 1] < LAND_BOX[3] + 60; return hit; };
+  return [...maskPieces(surface).filter((p) => p.open && p.kind !== 'bed' && near(p.q)).map((p) => p.q), ...surface.facets.filter((f) => !f.over && near(f.poly)).map((f) => f.poly)];
 }
 const areaOf = (r) => { let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1]; return Math.abs(a) / 2; };
 /** Is most of the outline of a lawn inside one larger plaza? */
@@ -742,16 +761,16 @@ function groundValue(data, river, { surface, omitRails, net }) {
   for (let i = 0, p = {}; i + 1 < (data.trees?.length ?? 0); i += 2) {
     if (surface.isRoad(data.trees[i], data.trees[i + 1])) { surface.offRoad(data.trees[i], data.trees[i + 1], 0.75, p); data.trees[i] = p.x; data.trees[i + 1] = p.z; }
   }
-  const { pave, road, mask, ties } = buildFlat(data, river, surface, omitRails?.(data) ?? null, net ?? null);
+  const { pave, road, mask, ties, low, lowDepth } = buildFlat(data, river, surface, omitRails?.(data) ?? null, net ?? null);
   let triangles = 0; // before clipping: what is drawn when nothing is culled
   // one geometry per grid cell, clipped to it (see chunkFlat), plus one for outside the map
   const paint = (builder, name, first = []) => {
     triangles += builder.idx.length / 3;
-    return new ChunkedBatch([...first, ...chunkFlat(builder, data.bounds, builder === mask).map((p) => ({ geometry: p.geometry, kind: 'ground', cell: p.cell }))], null, name).freeze();
+    return new ChunkedBatch([...first, ...chunkFlat(builder, data.bounds, builder === mask || builder === lowDepth).map((p) => ({ geometry: p.geometry, kind: 'ground', cell: p.cell }))], null, name).freeze();
   };
   const tieParts = ties.idx.length ? chunkFlat(ties, data.bounds).map((p) => ({ geometry: p.geometry, kind: 'ground-ties', cell: p.cell, far: GROUND_OPTIONS.tiesFar })) : [];
   triangles += ties.idx.length / 3;
-  const batches = [paint(pave, 'ground-flat', tieParts), paint(mask, 'ground-depth'), paint(road, 'ground-road')];
+  const batches = [paint(pave, 'ground-flat', tieParts), paint(mask, 'ground-depth'), paint(road, 'ground-road'), paint(low, 'ground-low'), paint(lowDepth, 'low-depth')];
   const { index, ...treePlan } = trees_landscape_plan(data); // drawn by src/trees/forest.js; the index: only for who asks for a plan itself
   return { bounds: { ...data.bounds }, attribution: data.attribution, trees: data.trees, treePlan, batches, triangles };
 }
@@ -765,14 +784,14 @@ export function groundMaterials() {
     fragmentShader: 'void main(){ gl_FragColor = vec4(0.0); }',
     vertexColors: true, colorWrite: false, depthWrite: true, depthTest: true, depthFunc: THREE.AlwaysDepth, fog: false,
   });
-  return { pave: groundMaterial('ground', PALETTE.road, false), road: groundMaterial('ground-road', PALETTE.road, true), opening, plate: new THREE.MeshBasicMaterial({ colorWrite: false }) };
+  return { pave: groundMaterial('ground', PALETTE.road, false), road: groundMaterial('ground-road', PALETTE.road, true), opening, plate: new THREE.MeshBasicMaterial({ colorWrite: false }), low: groundMaterial('ground-low', PALETTE.road, true), lowDepth: new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 6 }) };
 }
 
 function assembleGround({ bounds, attribution, trees, treePlan, batches, triangles }) {
   const group = new THREE.Group();
   group.name = 'ground';
-  const { pave, road, opening, plate: plateMaterial } = groundMaterials();
-  const HOW = { 'ground-flat': [pave, -10.5, true], 'ground-depth': [opening, -11, false], 'ground-road': [road, -10.7, true] }; // material, renderOrder, shadows on it
+  const { pave, road, opening, plate: plateMaterial, low, lowDepth } = groundMaterials();
+  const HOW = { 'ground-flat': [pave, -10.5, true], 'ground-depth': [opening, -11, false], 'ground-road': [road, -10.7, true], 'low-depth': [lowDepth, -10.45, false], 'ground-low': [low, -10.35, true] }; // material, renderOrder, shadows on it
   for (const frozen of batches) {
     const [material, order, receives] = HOW[frozen.name], batch = ChunkedBatch.thaw(frozen, material);
     batch.renderOrder = order; batch.receiveShadow = receives;
@@ -783,10 +802,11 @@ function assembleGround({ bounds, attribution, trees, treePlan, batches, triangl
     // to 0.2 m too high near the camera, more than the kerb
     const { minX, maxX, minZ, maxZ } = bounds, w = maxX - minX + 100, d = maxZ - minZ + 100;
     const nx = Math.ceil(w / 200), nz = Math.ceil(d / 200);
-    const plate = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, d, nx, nz).rotateX(-Math.PI / 2).translate((minX + maxX) / 2, ROAD_Y, (minZ + maxZ) / 2),
-      plateMaterial,
-    );
+    const b = new FlatBuilder(), c = [0, 0, 0], sx = w / nx, sz = d / nz;
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) b.rect(minX - 50 + i * sx, minZ - 50 + j * sz, minX - 50 + (i + 1) * sx, minZ - 50 + (j + 1) * sz, ROAD_Y, c);
+    sinkFlat(b, new FlatBuilder());
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setIndex(b.idx);
+    const plate = new THREE.Mesh(g, plateMaterial);
     plate.name = 'road-depth';
     plate.renderOrder = -8.8;
     plate.matrixAutoUpdate = false;

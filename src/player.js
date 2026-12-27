@@ -39,6 +39,7 @@
 import * as THREE from 'three';
 import { CHARACTER_NAMES, DEFAULT_CHARACTER, MOUNT_BACK, MOUNT_SIDE, REFERENCE_HEIGHT, RIDE, createBlobShadow, createCharacter } from './character.js';
 import { GLB_STEP_RISE } from './collision.js';
+import { landY } from './land.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // The gait (src/character.js gaitRate) walks up to about 2 m/s and runs from about 2.7 m/s, with
@@ -263,8 +264,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   let canFly = false, fly = FLY_NONE, flyFast = false, tapCode = '', tapAt = 0, noLanding = 0;
   const flyVel = new THREE.Vector3();
   const under = (x, z, y) => (groundAt ? groundAt(x, z, y) : 0);
-  /** Is the body, feet at y, out of every building? */
-  const airFree = (x, y, z) => !collision.pointInSolid || !(collision.pointInSolid(x, y + 0.05, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT / 2, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT, z));
+  /** Is the body, feet at y, out of every building and of the ground (from the low car park towards the lawn)? */
+  const airFree = (x, y, z) => under(x, z, y) <= y + 1 && (!collision.pointInSolid || !(collision.pointInSolid(x, y + 0.05, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT / 2, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT, z)));
   /** Can one stand on the ground at height g there? (not in the river, not in a wall) */
   const canStand = (g) => !collision.isFree || collision.isFree(pos.x, pos.z, PLAYER_RADIUS, g > 1.5 ? g : 0, (g > 1.5 ? g : 0) + PLAYER_HEIGHT);
 
@@ -635,6 +636,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   }
 
   // ---- camera ----------------------------------------------------------------------------------
+  /** No place for the camera: in a building or, from down on the low ground (src/land.js), in the earth behind its walls. */
+  const shut = (x, y, z) => (landY(x, z) > y && landY(pos.x, pos.z) < 0) || !!collision.pointInSolid?.(x, y, z);
   /**
    * How far the boom can reach from the focus along `dir` before the camera would be inside a
    * building (or under the ground): walk out in steps, stop at the first blocked sample, bisect,
@@ -643,10 +646,10 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
    */
   function freeBoom(wanted) {
     let limit = wanted;
-    if (dir.y < -1e-4) limit = Math.min(limit, Math.max(0, (focus.y - CAM_MIN_Y - (pos.y > 1.5 ? pos.y : 0)) / -dir.y));
+    if (dir.y < -1e-4) limit = Math.min(limit, Math.max(0, (focus.y - CAM_MIN_Y - (pos.y > 1.5 ? pos.y : Math.min(0, pos.y + 0.15))) / -dir.y));
     limit = roofBoom?.(focus, dir, limit, pos.y) ?? limit;
     if (!collision.pointInSolid) return limit;
-    const blocked = (s) => collision.pointInSolid(focus.x + dir.x * s, focus.y + dir.y * s, focus.z + dir.z * s);
+    const blocked = (s) => shut(focus.x + dir.x * s, focus.y + dir.y * s, focus.z + dir.z * s);
     if (blocked(0)) return 0;
     let reach = limit, free = 0;
     for (let s = CAM_BOOM_STEP; ; s += CAM_BOOM_STEP) {
@@ -687,7 +690,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const reach = freeBoom(camDistance);
     // pull in at once (never show the inside of a wall), let out gently
     boom = snap || reach < boom ? reach : boom + (reach - boom) * damp(CAM_BOOM_OUT_RATE, dt);
-    if (boom !== reach && collision.pointInSolid?.(focus.x + dir.x * boom, focus.y + dir.y * boom, focus.z + dir.z * boom)) boom = reach;
+    if (boom !== reach && shut(focus.x + dir.x * boom, focus.y + dir.y * boom, focus.z + dir.z * boom)) boom = reach;
 
     camera.position.set(focus.x + dir.x * boom, focus.y + dir.y * boom, focus.z + dir.z * boom);
     // Same as lookAt(focus), but well defined when the boom is 0.

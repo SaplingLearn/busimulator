@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { bakedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
 import { ROAD_Y, KERB_WIDTH, RAIL_BED_Y } from './surface.js';
 import { lookUniforms } from './look.js';
+import { sinkPoly } from './land.js';
 import { KERB_GLSL, KERB_PARS, RELIEF_GLSL } from './street-surface.js';
 
 export const STREET_COLORS = {
@@ -43,6 +44,10 @@ class Mesh3 {
   rgb(hex) { let c = this.colors.get(hex); if (!c) { this.c.setHex(hex); this.colors.set(hex, (c = [this.c.r, this.c.g, this.c.b])); } return c; }
   /** A flat convex polygon p: [[x, y, z], ...], uv: [[along, across], ...], seen from the side n points to. */
   poly(p, n, hex, kind, uv) {
+    const whole = p.map((v, i) => [v[0], v[1], v[2], uv ? uv[i][0] : 0, uv ? uv[i][1] : 0]);
+    for (const q of sinkPoly(whole)) this.piece(q, n, hex, kind, q.map((v) => [v[3], v[4]])); // on the low ground in its place (src/land.js)
+  }
+  piece(p, n, hex, kind, uv) {
     let cx = 0, cz = 0; for (const v of p) { cx += v[0] / p.length; cz += v[2] / p.length; }
     const key = cellKey(cellIndex(cx), cellIndex(cz));
     let g = this.cells.get(key); if (!g) this.cells.set(key, (g = { pos: [], nor: [], col: [], st: [], idx: [] }));

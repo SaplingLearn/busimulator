@@ -40,6 +40,7 @@
 
 import { PROPS, bearingToRotationY } from './props-data.js';
 import { toWorld } from './frame.js';
+import { aboveLand } from './land.js';
 
 /** Treat the Charles River polygons (public/data/river.json) as not walkable. */
 export const BLOCK_RIVER = true;
@@ -678,7 +679,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   // are added as they are.)
   if (USE_GLB_DETAIL && (glb || glbSegments)) {
     const covered = coveredBy();
-    const drawn = glb ? glbWallSegments(glb, covered, GLB_STEP_UP, true) : glbSegments;
+    const drawn = glb ? glbWallSegments(aboveLand(readGlbTriangles(glb)), covered, GLB_STEP_UP, true) : glbSegments;
     for (const g of glb && treads ? withoutRisers(drawn, treads, (x, z) => solidAt(x, z)) : drawn) {
       addSolid(Float64Array.of(g.ax, g.az, g.bx, g.bz), Math.max(0, g.base), g.top, null, null, 'glb', { open: true });
       stats.glbSegments++;
@@ -715,7 +716,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     const ids = query(x - WALL_OUT, z - WALL_OUT, x + WALL_OUT, z + WALL_OUT);
     for (let k = 0; k < candN; k++) {
       const s = solids[ids[k]];
-      if (s.walkOnly || s.open || y < s.base || y > s.top) continue;
+      if (s.walkOnly || s.open || (y < s.base && s.base > 0.5) || y > s.top) continue; // (one that stands on the ground goes down to it where that lies lower, src/land.js)
       if (x + s.pad <= s.minX || x - s.pad >= s.maxX || z + s.pad <= s.minZ || z - s.pad >= s.maxZ) continue;
       const rings = s.whole && y > OPENING_TOP ? s.whole : s.rings;
       if (solidContains(s, x, z, rings)) return true;
@@ -953,7 +954,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   function drawnWalls(list, name, minTop = GLB_STEP_UP) {
     extras = true;
     let segs;
-    try { segs = glbWallSegments(list, coveredBy(0.12), minTop); } finally { extras = false; }
+    try { segs = glbWallSegments(aboveLand(list), coveredBy(0.12), minTop); } finally { extras = false; }
     return segs.map((g) => ({ ...g, base: Math.max(0, g.base), name }));
   }
 

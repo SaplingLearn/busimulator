@@ -20,7 +20,7 @@ export const lookUniforms = {
   lookField: { value: blank(255, 255, 0, 0) },               // src/look-fields.js: r metres to the kerb line, below 0 on the road; g to a wall
   lookLamps: { value: blank(0, 0, 0, 0) },                   // src/look-fields.js: light of the lamps on the ground; a: when they come on
   lookBox: { value: shared(new THREE.Vector4(0, 0, 1e-6, 1e-6)) }, // west and north edge, 1 / width, 1 / depth of the maps
-  lookDeck: { value: blank(0, 0, 0, 0) },                    // src/look-fields.js: height of a bridge deck there, a share of DECK_MAX
+  lookDeck: { value: blank(0, 0, 0, 0) },                    // src/look-fields.js: r height of a bridge deck there, a share of DECK_MAX; g how low the ground lies (src/land.js), of DECK_LOW
   lookSun: { value: shared(new THREE.Vector4(0, 1, 0, 1)) }, // level direction to the sun (x, z), y its height, w strength of relief
   lookSunSoft: { value: shared(new THREE.Vector4()) },       // softSun(): share of the shadow map's depth in a metre, share of its width in a metre, level
   lookWet: { value: 0 },                                     // src/weather.js: 0 dry .. 1 just after rain
@@ -70,6 +70,7 @@ float lookHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx
 // A material that works out its own light from the nearest lamps (cars, crowns) has defines.NO_LAMP_MAP.
 export const LAMP_MAX = 2.5;     // the light that the map's white stands for
 export const DECK_MAX = 20;      // m: the height the deck map's white stands for
+export const DECK_LOW = 8;        // m: and its green's, downwards
 export const LAMP_FADE = 0.05;   // of clock.night: how long a lamp takes to come on
 const LAMP_GLSL = /* glsl */ `
 uniform sampler2D lookLamps;
@@ -82,7 +83,7 @@ vec3 lookFromEye(vec3 view) { return (vec4(-view, 0.0) * viewMatrix).xyz; }
 /** Light of the street and path lamps at p on a surface facing n (world). */
 vec3 lookLampLight(vec3 p, vec3 n) {
   vec4 c = textureLod(lookLamps, lookAt(p.xz + n.xz * 1.5), 0.0);
-  float deck = textureLod(lookDeck, lookAt(p.xz), 0.0).r * ${DECK_MAX.toFixed(1)}, over = p.y - deck;       // on a bridge its lamps stand on it, and light nothing below
+  float deck = dot(textureLod(lookDeck, lookAt(p.xz), 0.0).rg, vec2(${DECK_MAX.toFixed(1)}, -${DECK_LOW.toFixed(1)})), over = p.y - deck;       // on a bridge its lamps stand on it, and light nothing below
   float up = n.y > 0.0 ? 0.55 + 0.45 * n.y : 0.55 + 0.35 * n.y;     // what faces up takes the light in full
   return c.rgb * c.rgb * (${LAMP_MAX.toFixed(1)} * up * smoothstep(c.a, c.a + ${LAMP_FADE}, lookState.x) * (1.0 - 0.9 * smoothstep(4.0, 11.0, over)) * (deck > 2.5 ? smoothstep(-3.0, -1.0, over) : 1.0));
 }

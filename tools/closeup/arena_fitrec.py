@@ -13,6 +13,7 @@ are plain cloths, the statue has no face and no plaque text.
 import math
 
 from . import kit as K
+from .land import foot, lowered
 
 G = None
 
@@ -379,11 +380,13 @@ def arena(mesh, b, ctx):
             continue
         plain_side(mesh, w, "north")
         if i == 1:                                  # two dock doors, sill height ESTIMATE
-            for u in (w.L * .28, w.L * .72):
-                w.box(mesh, "af_granite", u - 1.6, u + 1.6, FOOT, 1.1, .1, .34, "flrt")
-                dock_door(mesh, w, K.Rect(u - 1.35, u + 1.35, 1.1, 4.1))
+            for u in (w.L * .28, w.L * .72):         # (on the yard, some 3 m under the plaza)
+                with lowered(mesh, foot(w, u)):
+                    w.box(mesh, "af_granite", u - 1.6, u + 1.6, FOOT, 1.1, .1, .34, "flrt")
+                    dock_door(mesh, w, K.Rect(u - 1.35, u + 1.35, 1.1, 4.1))
         if i == 2:                                  # the drive-in door
-            dock_door(mesh, w, K.Rect(w.L / 2 - 1.9, w.L / 2 + 1.9, 0, 4.27))
+            with lowered(mesh, foot(w, w.L / 2)):
+                dock_door(mesh, w, K.Rect(w.L / 2 - 1.9, w.L / 2 + 1.9, 0, 4.27))
     nw_in = ring[nearest(ring, (-864.5, -306.9))]
     c, e, f, g = WW(-281.0), WW(-241.0), WW(-236.0), WW(-223.0)
     plain_side(mesh, W(nw_in, nw), "wing", (2.6, 6.6), ctx, louvres=False)     # plain metal over it (photo D)

@@ -1,6 +1,7 @@
 // S, the street as the bake knows it (docs/streets/KIT.md lists every call). It asks the game's own
 // placing code, so a bolt lands on the very post the game draws. Everything is made when first asked
 // for: a part that only wants kerbs does not wait for the people's benches.
+import { landSlope } from '../../src/land.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -108,7 +109,7 @@ export async function createSite() {
   S.y = over(S.lowered ? (x, z) => S.core.surfaceY(x, z) : () => DRAWN_Y);
   S.foot = over(S.lowered ? (x, z) => S.core.surfaceY(x, z) : () => STAND_Y);
   /** The uphill gradient of the paving, [per m of x, per m of z], or null where it is level. */
-  const slope = {}; S.slope = (x, z) => { if (!S.lowered) return null; S.core.slopeAt(x, z, slope); return slope.nx || slope.nz ? [slope.nx, slope.nz] : null; };
+  const slope = {}, fall = {}; S.slope = (x, z) => { if (!S.lowered) return null; S.core.slopeAt(x, z, slope); landSlope(x, z, fall); slope.nx += fall.a; slope.nz += fall.b; return slope.nx || slope.nz ? [slope.nx, slope.nz] : null; };
   /** Kerb ramps and driveway aprons of src/surface.js: { x, z (middle of the kerb), h, nx, nz, half, flare, depth ... }. */
   for (const k of ['ramps', 'aprons']) lazy(S, k, () => (S.core?.[k] ?? []).map((r) => ({ ...r, h: facing(r.nx, r.nz) })));
 
