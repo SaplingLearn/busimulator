@@ -45,7 +45,7 @@ const T = {
   grove: 260,         // m2: from this on the ground under trees is a grove's
   least: { [LOT]: 24, [COURT]: 14, [BRICK]: 14, [GRAVEL]: 30, [WOOD]: 30, [LAWN]: 20 }, // m2
   verge: 2.4,         // m: the lawn between a car park and the sidewalk
-  lead: 12, stub: 20, // m: a path that ends in the green goes on this far to other paving; one no longer than this is left out
+  lead: 12, bend: 26, stub: 20, // m: a path that ends in the green goes on this far to other paving, straight or bent; one no longer than this is left out
   scrap: 34,          // m2: a lawn no larger than this at the foot of a street door's steps is paved
   sliver: 1.2, island: 14, // m, m2: what is no paving between two walks no wider than this is paved; and what lies in the paving by itself up to this size
   round: { [WOOD]: 1.8, [LAWN]: 1.5 }, // m: how round their corners are
@@ -313,8 +313,16 @@ const seams = [], stubs = [];
     for (const [a, b] of [[0, 2], [n - 2, n - 4]]) {
       const x = q[a], z = q[a + 1], l = Math.hypot(x - q[b], z - q[b + 1]) || 1, nx = (x - q[b]) / l, nz = (z - q[b + 1]) / l, e = p.w / 2;
       if (!soft(cellAt(x + nx * (e + 0.6), z + nz * (e + 0.6))) || touches(x, z, p)) continue;
-      const d = reach(x + nx * e, z + nz * e, nx, nz, T.lead);
-      if (d) { slab(x, z, nx, nz, 0, e + d, e); on++; } else if (L < T.stub && S.collision.isFree(x, z, 3.5)) { stubs.push([x, z]); break; }
+      const d = reach(x + nx * e, z + nz * e, nx, nz, T.lead); let turn = null;
+      // or it bends, to other paving or to a playing field, clear of trunks and walls
+      if (!d) for (let k = -5; k <= 5; k++) {
+        const c = Math.cos(k * Math.PI / 12), s = Math.sin(k * Math.PI / 12), ux = nx * c - nz * s, uz = nx * s + nz * c;
+        for (let v = e + 0.6; v < T.bend; v += 0.4) {
+          const i = cellAt(x + ux * v, z + uz * v); if (paved(i) || (i >= 0 && own[i] === PITCH)) { const cost = v * (1 + Math.abs(k) * 0.06); if (!turn || cost < turn.cost) turn = { ux, uz, v, cost }; break; }
+          if (!soft(i) || !S.collision.isFree(x + ux * v, z + uz * v, e + 0.2)) break;
+        }
+      }
+      if (d) { slab(x, z, nx, nz, 0, e + d, e); on++; } else if (turn) { slab(x, z, turn.ux, turn.uz, 0, turn.v + 0.4, e); on++; } else if (L < T.stub && S.collision.isFree(x, z, 3.5)) { stubs.push([x, z]); break; }
     }
   }
   say(`${on} footpaths led on to the next paving, ${stubs.length} stubs in the lawn left out`);
@@ -338,5 +346,7 @@ for (const b of FACADES) {
 }
 say(`${openings.length} pieces of doors and low windows along it`);
 if (argv.includes('--check')) process.exit(left > 0.03 * count(bare) ? 1 : 0);
-const json = JSON.stringify(encodeCover({ areas, edges, trees, stalls, fences, openings, seams, stubs, source: 'Land Cover Land Use (2016), MassGIS (Bureau of Geographic Information), Commonwealth of Massachusetts EOTSS, and NOAA Office for Coastal Management' }));
+// no tree stands in what has been paved since
+const stand = trees.filter((t) => !seams.some((p) => inRing(p[0], t.x, t.z)));
+const json = JSON.stringify(encodeCover({ areas, edges, trees: stand, stalls, fences, openings, seams, stubs, source: 'Land Cover Land Use (2016), MassGIS (Bureau of Geographic Information), Commonwealth of Massachusetts EOTSS, and NOAA Office for Coastal Management' }));
 fs.writeFileSync(OUT, json); say(`${path.relative(ROOT, OUT)}: ${Math.round(json.length / 1024)} kB`);
