@@ -6,8 +6,10 @@ import { MATS as T, CLS, LAMP, VAR, seamOf, tint, grille, car, CAB, delivery } f
 
 const as = (m, o) => ({ ...m, ...o });
 const own = (hex, cls = 0, o = {}) => ({ c: [16, 8, 0].map((s) => (((hex >> s) & 255) / 255) ** 2.2), cls, paint: 0, lamp: 0, var: 0, ao: 1, ...o });
-const DEST = own(0x120d08, CLS.gloss, { lamp: LAMP.display }), ROOFG = own(0xc6c9cb), POD = own(0xb4b7ba), DOOR = own(0x191b1e, CLS.gloss);
+const DEST = own(0x120d08, CLS.gloss, { lamp: LAMP.display }), ROOFG = own(0xc6c9cb), POD = own(0xb4b7ba), DOOR = own(0x26292c, CLS.gloss);
 const ROOM = own(0x9a9c9c, CLS.room, { lamp: LAMP.cabin }), CEIL = own(0xc9cac6, CLS.room, { lamp: LAMP.cabin }), FLOOR = own(0x33363a, CLS.room, { lamp: LAMP.cabin }), SEATB = own(0x28406e, CLS.room, { lamp: LAMP.cabin }), POLE = own(0xd2a52a, CLS.room, { lamp: LAMP.cabin }), GLASSB = as(tint(0.55), { lamp: 12 }), GLASSN = as(T.glass, { lamp: LAMP.cabin });
+// (from further off nothing stands behind the panes: a bus's big windows show the pale ceiling above and the seats below)
+const VIEW_UP = own(0x4a555a, CLS.glass, { lamp: LAMP.cabin }), VIEW_LOW = own(0x262d31, CLS.glass, { lamp: LAMP.cabin });
 const LOUV = own(0x2b2d2f, CLS.mesh), BELL = own(0x121314), BELL2 = own(0x1f2022), MARK = own(0xb06414, CLS.lens, { lamp: LAMP.marker }), MARKR = own(0x7a0a0c, CLS.lens, { lamp: LAMP.tail });
 
 const isSide = (f) => f.v[0][3] > 0.6 && f.v[0][6] < 90;
@@ -46,14 +48,14 @@ function hull(o, L) {
         if (s0 - s1 < 0.3) continue;
         if (!far) side(rect(s1, belt, s0, head), T.gloss);
         const k = far ? 1 : Math.max(1, Math.round((s0 - s1) / 1.45));
-        for (let i = 0; i < k; i++) { const p = rect(lerp(s1, s0, i / k) + 0.035, belt + 0.035, lerp(s1, s0, (i + 1) / k) - 0.035, head - 0.035); if (!near) side(p, GLASSN);
+        for (let i = 0; i < k; i++) { const p = rect(lerp(s1, s0, i / k) + 0.035, belt + 0.035, lerp(s1, s0, (i + 1) / k) - 0.035, head - 0.035); if (!near) { const m = far ? head : lerp(belt, head, 0.42); side(rect(p[0][0], p[0][1], p[1][0], far ? p[2][1] : m), far ? VIEW_UP : VIEW_LOW); if (!far) side(rect(p[0][0], m, p[1][0], p[2][1]), VIEW_UP); }
           else if (o.dest && i % 2 === 0) { side(rect(p[0][0], p[0][1], p[1][0], head - 0.36), GLASSB, glassOf(glass, sd)); side(rect(p[0][0], head - 0.325, p[1][0], p[2][1]), GLASSB, glassOf(glass, sd)); } // the upper part tips open
           else side(p, GLASSB, glassOf(glass, sd)); }
       }
     } else if (o.cabWin && fr) { const p = [[hl - 1.4, 1.35], [hl - 0.5, 1.3], [hl - 0.66, head], [hl - 1.4, head]]; if (!far) side(inset(p, 0.03), T.gloss); if (near) side(p, GLASSB, glassOf(glass, sd)); else side(p, T.glass); }
     for (const [u, w, leaves] of doors) {
       side(rect(u - w / 2 - 0.04, gc + 0.02, u + w / 2 + 0.04, o.doorTop ?? 2.5), DOOR);
-      for (let k = 0; k < leaves; k++) { const c = u - w / 2 + (w / leaves) * (k + 0.5), q = w / leaves / 2 - 0.06; for (const [y0, y1] of far ? [[0.5, 2.4]] : [[gc + 0.16, 1.12], [1.2, (o.doorTop ?? 2.5) - 0.07]]) { const p = rect(c - q, y0, c + q, y1); if (near) side(p, GLASSB, glassOf(glass, sd)); else side(p, GLASSN); } }
+      for (let k = 0; k < leaves; k++) { const c = u - w / 2 + (w / leaves) * (k + 0.5), q = w / leaves / 2 - 0.06; for (const [y0, y1] of far ? [[0.5, 2.4]] : [[gc + 0.16, 1.12], [1.2, (o.doorTop ?? 2.5) - 0.07]]) { const p = rect(c - q, y0, c + q, y1); if (near) side(p, GLASSB, glassOf(glass, sd)); else side(p, y1 < 1.3 ? VIEW_LOW : VIEW_UP); } }
       if (near && leaves > 1) S = cut(S, VIEW.side, rect(u - 0.011, gc + 0.03, u + 0.011, 2.5), T.seam, { pick: isSide });
     }
     for (const u of o.axles) if (!far) {
@@ -131,7 +133,7 @@ function farHull(o) {
   const end = (e, x0, x1, y0, y1, m, d = 0.012) => { const z = e * (hl + d); out.push(...flat(e < 0 ? [[x1, y0, z], [x0, y0, z], [x0, y1, z], [x1, y1, z]] : [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], m, [0, 0, e])); };
   for (const s of [1, -1]) {
     if (o.skirt) strip(s, -hl, hl, gc, o.skirt, T.clad); if (o.band) strip(s, -hl, hl, o.band[0], o.band[1], T.band);
-    if (o.win !== false) strip(s, -hl + (o.tailSolid ?? 0.75), hl - (fr ? o.nose ?? 0.42 : 0.95), belt, head, GLASSN); else if (o.cabWin) strip(s, hl - 1.35, hl - 0.42, 1.35, head, T.glass);
+    if (o.win !== false) strip(s, -hl + (o.tailSolid ?? 0.75), hl - (fr ? o.nose ?? 0.42 : 0.95), belt, head, VIEW_UP); else if (o.cabWin) strip(s, hl - 1.35, hl - 0.42, 1.35, head, T.glass);
     if (s > 0) for (const [u, w] of o.doors ?? []) strip(s, u - w / 2, u + w / 2, gc + 0.05, o.doorTop ?? 2.5, DOOR, 0.02);
     if (fr) end(-1, s * hw - s * 0.45, s * hw - s * 0.12, (o.lampY ?? 0.72) - 0.08, (o.lampY ?? 0.72) + 0.08, T.lampHead, 0.02);
     if (re) { end(1, s * hw - s * 0.275, s * hw - s * 0.125, 1.075, 1.225, T.tail, 0.02); end(1, s * hw - s * 0.275, s * hw - s * 0.125, 0.865, 1.015, s > 0 ? T.redR : T.redL, 0.02); }

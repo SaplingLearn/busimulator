@@ -388,11 +388,14 @@ function car(spec, L) {
 
   // the plate at the back sits in a hollow
   if (near && S.lampR && !S.bumper) {
-    const w0 = 0.255, w1 = 0.225, b0 = S.plateR - 0.105, b1 = S.plateR + 0.125, deep = 0.028, pick = (f) => isRear(f) && f.v[0][6] < 90, into = [], rim = [[0, b0], [w0 * 0.5, b0], [w0, b0], [w1, b1], [w1 * 0.5, b1], [0, b1]].map(([x, y]) => probe(tub, VIEW.front, x, y, pick)), m = as(T.paint, { ao: 0.6 });
+    const w0 = 0.255, w1 = 0.225, b0 = S.plateR - 0.105, b1 = S.plateR + 0.125, deep = 0.028, pick = (f) => isRear(f) && f.v[0][6] < 90, into = [], m = as(T.paint, { ao: 0.6 });
+    // (its rim follows the bulge of the tailgate: between two far points one would see through the car)
+    const rim = [], way = []; for (const [p, q, n, k] of [[[0, b0], [w0, b0], 3, 0], [[w0, b0], [w1, b1], 6, 1], [[w1, b1], [0, b1], 3, 2]]) for (let i = 0; i < n; i++) { rim.push([lerp(p[0], q[0], i / n), lerp(p[1], q[1], i / n)]); way.push(k); } rim.push([0, b1]);
+    rim.forEach(([x, y], i) => { rim[i] = probe(tub, VIEW.front, x, y, pick); });
     if (rim.every(Boolean)) {
       tub = cut(tub, VIEW.front, [[-0.001, b0], [w0, b0], [w1, b1], [-0.001, b1]], null, { pick, into });
       for (const f of into) tub.push({ v: f.v.map((v) => { const q = [...v]; q[2] -= deep; return q; }), m });
-      for (let k = 0; k + 1 < rim.length; k++) { const [p, q] = [rim[k], rim[k + 1]]; O.push(...flat([[p[0], p[1], p[2] - deep], [q[0], q[1], q[2] - deep], [q[0], q[1], q[2]], [p[0], p[1], p[2]]], as(T.paint, { ao: k > 2 ? 0.35 : 0.8 }), [k === 2 ? -1 : 0, k < 2 ? 1 : k > 2 ? -1 : 0, 0.2])); }
+      for (let k = 0; k + 1 < rim.length; k++) { const [p, q] = [rim[k], rim[k + 1]]; O.push(...flat([[p[0], p[1], p[2]], [q[0], q[1], q[2]], [q[0], q[1], q[2] - deep], [p[0], p[1], p[2] - deep]], as(T.paint, { ao: way[k] > 1 ? 0.35 : 0.8 }), [way[k] === 1 ? -1 : 0, 1 - way[k], 0.2])); }
     }
   }
 
@@ -409,7 +412,7 @@ function car(spec, L) {
     else tub = cut(tub, VIEW.top, [[-0.001, a], [x, a], [x, b], [-0.001, b]], T.under, { pick: isUp });
     if (!far) {
       const y = belt(-1.5) + 0.02, m = T.clad;
-      bedParts.push(...flat([[x, fl, -a], [x, fl, -b], [x, y, -b], [x, y, -a]].reverse(), m, [-1, 0, 0]), ...flat([[0, fl, -b], [x, fl, -b], [x, fl, -a], [0, fl, -a]], m, [0, 1, 0]), ...flat([[0, fl, -b], [0, y, -b], [x, y, -b], [x, fl, -b]], m, [0, 0, -1]), ...flat([[0, fl, -a], [x, fl, -a], [x, y, -a], [0, y, -a]], m, [0, 0, 1]));
+      bedParts.push(...flat([[x, fl, -a], [x, fl, -b], [x, y, -b], [x, y, -a]], m, [-1, 0, 0]), ...flat([[0, fl, -b], [x, fl, -b], [x, fl, -a], [0, fl, -a]], m, [0, 1, 0]), ...flat([[0, fl, -b], [0, y, -b], [x, y, -b], [x, fl, -b]], m, [0, 0, -1]), ...flat([[0, fl, -a], [x, fl, -a], [x, y, -a], [0, y, -a]], m, [0, 0, 1]));
       if (near) { for (let k = 0; k < 6; k++) bedParts.push(...box(0.07 + k * 0.14, fl + 0.006, -(a + b) / 2, 0.05, 0.012, a - b - 0.06, m)); const wx = hw - 0.13 - 0.1; bedParts.push(...blob(wx, fl + 0.1, -S.axR, 0.24, 0.3, 0.86, m, { p: 5, nu: 8, nv: 4 }));
         bedParts.push(...box(hw * planC(-2) - 0.07, y + 0.012, -(a + b) / 2, 0.1, 0.02, a - b, T.trim)); }
     }
@@ -461,7 +464,7 @@ function car(spec, L) {
   const half = [...tub, ...gh, ...O, ...parts, ...bedParts];
   let all = [...half, ...mirrorLamps(mirrorX(half))];
   if (near && S.lampR && !S.bed && S.exhaust) { // the fuel flap, on the right
-    const u = axles[1] - (S.trunk ? 0.02 : 0.28), y = topC(u) - 0.17, a = 0.078, r = 0.03, o = [[-a + r, -a], [a - r, -a], [a, -a + r], [a, a - r], [a - r, a], [-a + r, a], [-a, a - r], [-a, -a + r], [-a + r, -a]];
+    const u = axles[1] - (S.trunk ? 0.02 : 0.28), y = topC(u) - (S.slide ? 0.38 : 0.17), a = 0.078, r = 0.03, o = [[-a + r, -a], [a - r, -a], [a, -a + r], [a, a - r], [a - r, a], [-a + r, a], [-a, a - r], [-a, -a + r], [-a + r, -a]];
     all = cutSeam(all, VIEW.side, o.map(([p, q]) => [u + p, y + q]), 0.017, seamOf, { pick: (f) => f.v[0][3] > 0.35 && f.v[0][6] < 90 && f.m.cls === CLS.paint });
   }
   const gl = near ? [...glass, ...mirrorX(glass)] : [];
@@ -496,20 +499,27 @@ function car(spec, L) {
   if (spec === CARS.sedanB && !far) { // a cab's roof light, blank (its bit is the vans' rack)
     const y = roofC(-0.2) + 0.075; all.push(...blob(0, y, 0.2, 0.5, 0.13, 0.17, as(M(0xe9e6d8, CLS.lens), { var: VAR.rack, lamp: LAMP.roof }), { p: 5, nu: near ? 10 : 6, nv: near ? 5 : 3 }));
   }
-  if (S.type === 2 && !far) { // a luggage box on two bars (some)
-    const m = as(T.gloss, { var: VAR.cargo }), y = roofC(-0.5) + 0.27; all.push(...blob(0.1, y, 0.5, 0.8, 0.36, 1.95, m, { p: 5, nu: near ? 12 : 8, nv: near ? 6 : 3 }));
-    for (const z of [-0.05, 0.95]) all.push(...box(0, y - 0.19, z, g.w[1] * 1.9, 0.025, 0.05, as(T.trim, { var: VAR.cargo }), near ? '' : '-y'));
+  if (S.type === 2 && !far) { // a luggage box on two bars (some): flat below, falling off to the front
+    const c = (g.ws[1] + g.rg[1]) / 2 - 0.05, L = Math.min(1.7, (g.ws[1] - g.rg[1]) * 0.86), at = [c + L * 0.27, c - L * 0.27], y = Math.max(...at.map(roofC), roofC(c)) + 0.075, o = (m) => as(m, { var: VAR.cargo });
+    const ring = (t, h0, h1, w) => { const z = -(c + L * (0.5 - t)), W = w * 0.39; return [[-0.9, h0], [-1, h0 + 0.02], [-1, lerp(h0, h1, 0.55)], [-0.86, h1 - 0.015], [-0.6, h1], [0.6, h1], [0.86, h1 - 0.015], [1, lerp(h0, h1, 0.55)], [1, h0 + 0.02], [0.9, h0], [-0.9, h0]].map(([x, q]) => [x * W + 0.06, y + 0.02 + q, z]); };
+    const hull = (m, R) => { const from = R.map((r) => ring(...r)), mid = (r) => r[0].map((_, k) => (r[0][k] + r[5][k]) / 2), P = [from[0].map(() => mid(from[0])), ...from, from.at(-1).map(() => mid(from.at(-1)))]; return grid(P, m, (a, b) => [(a[0] + b[0]) / 2 - 0.06, ((a[1] + b[1]) / 2 - y - 0.15) * 2, ((a[2] + b[2]) / 2 + c) * 0.3]); };
+    all.push(...hull(o(T.clad), [[0, 0.07, 0.13, 0.7], [0.1, 0.01, 0.21, 0.93], [0.4, 0, 0.32, 1], [0.85, 0, 0.31, 1], [1, 0.03, 0.22, 0.88]]));
+    for (const u of at) {
+      const foot = roofC(u) - 0.02, x = g.w[1] - 0.09; all.push(...box(0, y, -u, g.w[1] * 1.9, 0.03, 0.06, o(T.trim), near ? '' : '-y'));
+      for (const sd of [1, -1]) all.push(...box(sd * x, (foot + y) / 2, -u, 0.07, y - foot, 0.1, o(T.trim), '-y')); // its feet, on the rails
+    }
   }
   if (S.van && !S.cab && !far) all.push(...delivery(hl, near));
   if (S.van && !S.cab && !far) { // ladder rack (some)
     const m = as(T.alu, { var: VAR.rack }), y = S.hei + 0.12;
-    for (const u of [0.7, -0.9, -2.3]) if (u > -hl) { for (const sd of [1, -1]) all.push(...box(sd * (g.w[1] - 0.05), y - 0.07, -u, 0.03, 0.14, 0.03, m)); all.push(...box(0, y, -u, g.w[1] * 2, 0.03, 0.03, m)); }
+    const u0 = Math.min(0.7, g.ws[1] - 0.15), u1 = Math.max(-2.3, g.rg[1] + 0.25); for (const u of [u0, (u0 + u1) / 2, u1]) { const foot = Math.min(S.hei, roofC(u)) - 0.15; for (const sd of [1, -1]) all.push(...box(sd * (g.w[1] - 0.05), (y + foot) / 2, -u, 0.04, y - foot, 0.05, m)); all.push(...box(0, y, -u, g.w[1] * 2, 0.03, 0.03, m)); }
+    for (const sd of [1, -1]) all.push(...box(sd * (g.w[1] - 0.05), y - 0.02, -(u0 + u1) / 2, 0.03, 0.03, u0 - u1 + 0.1, m)); // (the legs reach the roof where it rounds off to its sides; a rail joins them)
     if (near) for (const x of [0.12, 0.5]) all.push(...box(x, y + 0.05, 0.7, 0.03, 0.07, 3.4, as(T.alu, { var: VAR.cargo, ao: 0.9 }))); else all.push(...box(0.31, y + 0.05, 0.7, 0.42, 0.05, 3.4, as(T.alu, { var: VAR.cargo })));
     if (near) for (let k = 0; k < 11; k++) all.push(...box(0.31, y + 0.05, -0.9 + k * 0.32, 0.36, 0.025, 0.025, as(T.alu, { var: VAR.cargo })));
   }
   if (S.bed && !far) { // something in the bed (some)
     const m = as(T.wood, { var: VAR.cargo }); all.push(...box(-0.3, S.bed[2] + 0.2, 2.0 * S.len / 5.88, 0.7, 0.38, 0.9, m), ...box(0.4, S.bed[2] + 0.13, 1.8 * S.len / 5.88, 0.5, 0.24, 0.6, as(M(0x2f5d8a), { var: VAR.cargo })));
-    all.push(...box(0, belt(-1) - 0.08, -S.bed[0] - 0.3 + 0.62, S.wid - 0.3, 0.3, 0.5, as(M(0x3a3c3e, CLS.metal), { var: VAR.rack }), '-y'));
+    all.push(...box(0, belt(-1) - 0.08, -S.bed[0] - 0.3 + 0.62, S.wid - 0.3, 0.3, 0.5, as(M(0x303234), { var: VAR.rack }), '-y'));
   }
   return { faces: all, glass: gl, wheels, S };
 }
