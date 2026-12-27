@@ -89,19 +89,17 @@ export const boom = (kit, at) => kit.put({ key: 'boom', ...at }, (p) => { p.pole
 export const clipboard = (kit, at) => kit.put({ small: true, key: 'clipboard', ...at }, (p) => { p.box(0.24, 0.012, 0.32, 0, 1.13, -0.38, 0x8a5a34, { rx: 0.5 }); p.box(0.21, 0.004, 0.27, 0, 1.146, -0.38, 0xf4f1e8, { rx: 0.5 }); });
 
 /** Lights on a string between posts (metres of the world): bulbs that glow as it gets dark. */
-export const stringLights = (kit, posts, { y = 2.9, sag = 0.45, every = 0.75, poles = true, color = 0xffd27a } = {}) => {
-  const [x0, z0] = posts[0];
-  return kit.put({ x: x0, z: z0, solid: poles ? posts.map(([x, z]) => ({ x: x - x0, z: z - z0, r: 0.07 })) : null }, (p) => {
-    posts.forEach(([x, z], i) => {
-      if (poles) { p.pole([x - x0, 0, z - z0], [x - x0, y + 0.05, z - z0], 0.025, 0x6b4f38); p.box(0.36, 0.09, 0.36, x - x0, 0, z - z0, 0x7f8389); }
-      const n = posts[i + 1]; if (!n) return;
-      const L = Math.hypot(n[0] - x, n[1] - z), k = Math.max(2, Math.round(L / every)), at = (t) => [x - x0 + (n[0] - x) * t, y - sag * 4 * t * (1 - t), z - z0 + (n[1] - z) * t];
-      for (let j = 0; j < k; j++) { const a = at(j / k); p.pole(a, at((j + 1) / k), 0.006, 0x2b2c2e); if (j) p.box(0.055, 0.085, 0.055, a[0], a[1] - 0.1, a[2], color, { glow: 1, ry: j }); }
-    });
-  });
+export const stringLights = (kit, posts, { y = 2.9, sag = 0.45, every = 0.75, color = 0xffd27a } = {}) => {
+  const [x0, z0, g0 = 0] = posts[0]; // [x, z, how high the ground is there: only what differs from post to post counts]
+  for (const [x, z] of posts) kit.put({ x, z, solid: { r: 0.07 }, key: `post/${y}` }, (p) => { p.pole([0, -0.1, 0], [0, y + 0.05, 0], 0.025, 0x6b4f38); p.box(0.36, 0.12, 0.36, 0, -0.05, 0, 0x7f8389); });
+  return kit.put({ x: x0, z: z0 }, (p) => posts.forEach(([x, z, g = 0], i) => {
+    const n = posts[i + 1]; if (!n) return;
+    const L = Math.hypot(n[0] - x, n[1] - z), k = Math.max(2, Math.round(L / every)), at = (t) => [x - x0 + (n[0] - x) * t, y + g - g0 + ((n[2] ?? 0) - g) * t - sag * 4 * t * (1 - t), z - z0 + (n[1] - z) * t];
+    for (let j = 0; j < k; j++) { const a = at(j / k); p.pole(a, at((j + 1) / k), 0.006, 0x2b2c2e); if (j) p.box(0.055, 0.085, 0.055, a[0], a[1] - 0.1, a[2], color, { glow: 1, ry: j }); }
+  }));
 };
 /** A cloth on the grass, in squares of two colours. */
-export const blanket = (kit, at, { w = 1.9, d = 1.5, color = 0xa8322d, other = 0xe7dcc6 } = {}) => kit.put({ key: `blanket/${w}/${d}/${color}/${other}`, ...at }, (p) => {
+export const blanket = (kit, at, { w = 1.9, d = 1.5, color = 0xa8322d, other = 0xe7dcc6 } = {}) => kit.put({ key: `blanket/${w}/${d}/${color}/${other}`, lies: true, ...at }, (p) => {
   const n = 4, m = 3; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) p.quad([w / 2 - (w * i) / n, 0.022, -d / 2 + (d * j) / m], [w / 2 - (w * (i + 1)) / n, 0.022, -d / 2 + (d * j) / m], [w / 2 - (w * (i + 1)) / n, 0.022, -d / 2 + (d * (j + 1)) / m], [w / 2 - (w * i) / n, 0.022, -d / 2 + (d * (j + 1)) / m], (i + j) % 2 ? color : other);
 });
 /** A picnic basket, or a box with a lid. */

@@ -77,7 +77,7 @@ export function createKit(day = 0) {
   const things = [];
   const kit = {
     day, things,
-    put(at, make) { things.push({ x: at.x, z: at.z, h: at.h ?? 0, y: at.y ?? 0, solid: at.solid ?? null, small: !!at.small, far: at.far ?? null, moves: !!at.moves, faces: !!at.faces, on: at.on ?? null, key: at.key ?? null, make }); return things.length - 1; },
+    put(at, make) { things.push({ x: at.x, z: at.z, h: at.h ?? 0, y: at.y ?? 0, solid: at.solid ?? null, small: !!at.small, far: at.far ?? null, moves: !!at.moves, lies: !!at.lies, hangs: !!at.hangs, faces: !!at.faces, on: at.on ?? null, key: at.key ?? null, make }); return things.length - 1; },
     /** A point of a thing's own frame in the world: `right` of it, `ahead` of it. */
     from: (at, right, ahead) => [at.x + Math.cos(at.h ?? 0) * right - Math.sin(at.h ?? 0) * ahead, at.z - Math.sin(at.h ?? 0) * right - Math.cos(at.h ?? 0) * ahead],
 
