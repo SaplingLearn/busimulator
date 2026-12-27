@@ -154,7 +154,7 @@ def _roof(mesh, ctx, made, c, east, south):
             tri = [P(e * sw, w0, 0), P(e * sw, w1, 0), P(e * sw, wm, rise)]
             mesh.face("glass_rail", tri)
             mesh.face("glass_rail", tri[::-1])
-    return y + rise
+    return max(y + rise, y + 3.8)
 
 
 # ---- what stands on the walls ----------------------------------------------------------------------------
@@ -229,7 +229,7 @@ def _storey(mesh, f, s, gone, back, crown):
                              [(U0 + i + x0 / G.TEX_W, va), (U0 + i + x1 / G.TEX_W, va), (U0 + i + x1 / G.TEX_W, vb), (U0 + i + x0 / G.TEX_W, vb)])
             w.box(mesh.detail, PALE, u0, u1, ya, yb, 0, d, "blr" if near else "b")
             if near and not (back and s.k > 1):
-                K.sweep(mesh.close, w.part(u0, u1), K.reeded_profile(yb - ya, .07, 4, 1), PALE, ya, out=d, ends=s.k == 1)
+                K.sweep(mesh.close, w.part(u0, u1), K.reeded_profile(yb - ya, .055, 4, 1), PALE, ya, out=d, ends=s.k == 1)
     if near:
         for r in s.windows:
             if not gone(r):
@@ -240,6 +240,7 @@ def _base(mesh, ctx, f, s, door, side, plain, garage, back):
     """The stone base: square piers with plinth, joints and cap, tall dark-framed windows between them."""
     w, m = s.w, mesh.close
     y1 = s.y1 - BASE_BAND
+    bar = s.y1 - (s.y1 - s.y0) * 27 / G.BAND_H              # the painted transom
     bays = [r for r in s.windows if not (door and door.u0 - .1 < r.u < door.u1 + .1)]
     skip = [(door.u0 + .01, door.u1 - .01)] if door else []
     fill = [(r.u0 - r.fx, r.u1 + r.fx) for r in bays]
@@ -260,9 +261,9 @@ def _base(mesh, ctx, f, s, door, side, plain, garage, back):
             continue
         near = not garage and f.ahead >= 1.5
         w.box(mesh.detail, FRAME, r.u - .035, r.u + .035, 0, y1, 0, .11, "f" if near else "flr")
-        w.box(mesh.detail, FRAME, r.u0, r.u1, 2.7, 2.78, 0, .1, "f" if near else "ft")
+        w.box(mesh.detail, FRAME, r.u0, r.u1, bar - .04, bar + .04, 0, .1, "f" if near else "ft")
         if near and not (side and abs(r.u - side.u) < .1):
-            K.storefront(m, w, K.Rect(r.u0, r.u1, 0, y1), FRAME, mullions=1, transom=2.74, bulkhead=.3 if not back else 0, bar=.06, proud=.14, effort=1)
+            K.storefront(m, w, K.Rect(r.u0, r.u1, 0, y1), FRAME, mullions=1, transom=bar, bulkhead=.3 if not back else 0, bar=.06, proud=.14, effort=1)
     if s.y1 < 6 and not garage and f.ahead >= 1.5 and w.L > 3:
         K.joints(m, w.out(.25), [w.L * i / round(w.L / 1.45) for i in range(1, round(w.L / 1.45)) if not (door and door.u0 - .1 < w.L * i / round(w.L / 1.45) < door.u1 + .1)], y0=y1, y1=s.y1 - .14, mat="qw_joint")
 

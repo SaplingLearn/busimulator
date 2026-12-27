@@ -30,7 +30,7 @@ second, narrower one towards the east end; two tall projecting brick bays that r
 
 | part | built | from | certain? |
 |---|---|---|---|
-| place of the main entrance | bays 4 to 6 of the long wall, middle at along 16.5 (world about x 657, z 64) | 5, and "centre-right" in 1 | strong |
+| place of the main entrance | bays 4 to 6 of the long wall, middle at along 16.5 (world about x 651, z 66) | 5, and "centre-right" in 1 | strong |
 | tall glass over it in a stone frame, up to the first setback | glass 10 m wide, frame 12.9 m, 0.75 m proud | 1, 2 | shape READ, sizes ESTIMATE |
 | glass blue-green | atlas band of blue-green glass | 1 | READ |
 | doors recessed in the stone base, level, no canopy | porch 9.9 x 3.6 m, 1.6 m behind the wall, two pairs of doors between sidelights | 1 | READ; number of leaves and depth ESTIMATE |
