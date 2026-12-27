@@ -165,15 +165,26 @@ export function drawCutting(cut, K, data, decks = null) {
   }
 }
 
+const MASK_FLAT = 200; // times the eye's height: an opening in the street farther off than that is thinner than a pixel or two
+
 export function cuttingMask(cut) {
-  const pos = [];
-  for (const s of cut.sections) for (const o of s.openings) { const v = o.ring.map((p) => new THREE.Vector2(p[0], p[1])); for (const f of THREE.ShapeUtils.triangulateShape(v, [])) for (const i of f) pos.push(v[i].x, 0, v[i].y); }
+  const pos = [], balls = [];
+  for (const s of cut.sections) for (const o of s.openings) { balls.push(new THREE.Box2().setFromPoints(o.ring.map((p) => new THREE.Vector2(p[0], p[1])))); const v = o.ring.map((p) => new THREE.Vector2(p[0], p[1])); for (const f of THREE.ShapeUtils.triangulateShape(v, [])) for (const i of f) pos.push(v[i].x, 0, v[i].y); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
     vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.9999; }',
     fragmentShader: 'void main(){ gl_FragColor = vec4(0.0); }',
     colorWrite: false, depthWrite: true, depthTest: true, depthFunc: THREE.AlwaysDepth, side: THREE.DoubleSide, fog: false,
   }));
+  // none of the openings in sight: nothing is drawn, not even an empty call
+  const seen = balls.map((b) => new THREE.Sphere(new THREE.Vector3((b.min.x + b.max.x) / 2, 0, (b.min.y + b.max.y) / 2), b.getSize(new THREE.Vector2()).length() / 2 + 0.5));
+  const view = new THREE.Frustum(), M = new THREE.Matrix4();
+  m.onBeforeRender = (renderer, scene, camera) => {
+    const e = camera.matrixWorld.elements, far = MASK_FLAT * Math.max(1, e[13]); let any = false;
+    view.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (let i = 0; i < seen.length && !any; i++) { const c = seen[i]; any = Math.hypot(c.center.x - e[12], c.center.z - e[14]) - c.radius < far && view.intersectsSphere(c); }
+    g.setDrawRange(0, any ? Infinity : 0);
+  };
   m.name = 'cutting-mask'; m.renderOrder = -8.42; m.matrixAutoUpdate = false; m.frustumCulled = false; m.userData.noShadow = true;
   return m;
 }

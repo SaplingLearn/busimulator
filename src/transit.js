@@ -1976,6 +1976,13 @@ export function* transitSteps(groundData) {
 
   const signMesh = new THREE.Mesh(signGeo.geometry, new THREE.MeshLambertMaterial({ map: signGeo.texture, side: THREE.FrontSide }));
   signMesh.name = 'transit-signs';
+  // their shadows only near one of them: far off nobody sees them, and they cost a draw call
+  signMesh.onBeforeShadow = (renderer, object, camera) => {
+    const e = camera.matrixWorld.elements; let near = false;
+    for (let i = 0; i < signs.length && !near; i++) { const c = signs[i].corners[0]; near = (c[0] - e[12]) ** 2 + (c[2] - e[14]) ** 2 < SIGN_SHADOW * SIGN_SHADOW; }
+    signGeo.geometry.setDrawRange(0, near ? Infinity : 0);
+  };
+  signMesh.onAfterShadow = () => signGeo.geometry.setDrawRange(0, Infinity);
   signMesh.matrixAutoUpdate = false;
 
   // wires: segments sorted by grid cell (west to east), one range per cell; culling.js draws the
@@ -2192,6 +2199,7 @@ export function* transitSteps(groundData) {
 }
 
 /** Plain-text station name boards: one canvas atlas, one row per stop, white on dark green. */
+const SIGN_SHADOW = 130; // m, as for cars
 function buildSignGeometry(list) {
   const rows = STOPS.length, RW = 1024, RH = 160;
   const canvas = document.createElement('canvas');
