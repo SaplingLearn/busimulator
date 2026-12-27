@@ -323,7 +323,7 @@ export function growTree(kind, size, seed, opt = {}) {
         let r = rad[i];
         if (b.trunk) {
           const g = Math.exp(-Math.max(0, p[1]) / (0.14 + r0 * 0.7));
-          let k = 0; for (const [ba, bs] of buttress) k += bs * Math.max(0, Math.cos((a - ba) * 0.5)) ** 18;
+          let k = 0; for (const [ba, bs] of buttress) k += bs * Math.cos((a - ba) * 0.5) ** 18; // (the same at 0 and a full turn, where the bark closes)
           r *= 1 + g * flare * (0.55 + 0.75 * k);
           if (sides > 6) r *= 1 + 0.02 * Math.sin(a * 3 + p[1] * 2.1);
         }
