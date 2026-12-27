@@ -203,8 +203,9 @@ def check_close(gen, rec, tops, cells):
     ctx = rec["ctx"]
     main = [t for part in rec["parts"]["main"] for t in triangles(part)]
     walls = Near(main, FAR)
+    down = gen.CLOSEUP.land.DOWN.get(rec["ref"], 0.0)              # a house that stands whole on low ground
     # the main geometry a player meets below head height, laid flat
-    low = Near([tuple((q[0], 0.0, q[2]) for q in t) for t in main if min(q[1] for q in t) < HEAD], STAND)
+    low = Near([tuple((q[0], 0.0, q[2]) for q in t) for t in main if min(q[1] for q in t) < HEAD + down], STAND)
     foot = {}
     for part in rec["parts"]["close"]:
         mat = part[0]
@@ -227,14 +228,14 @@ def check_close(gen, rec, tops, cells):
                 if key in seen:
                     continue
                 seen.add(key)
-                if q[1] < BELOW:
+                if q[1] < BELOW + down:
                     faults.append(("below ground", f"{mat} at {where(q)}"))
                 elif q[1] > rec["top"] + OVER:
                     faults.append(("above the top", f"{mat} at {where(q)}, the building's top is {rec['top']:.2f}"))
                 if not walls.within(q, FAR + SLACK):
                     faults.append(("far from its building", f"{mat} at {where(q)}"))
                     continue
-                if q[1] < HEAD - SLACK:
+                if q[1] < HEAD + down - SLACK:
                     k = (key[0], key[2])
                     if k not in stands:
                         stands.add(k)
