@@ -214,7 +214,7 @@ def portal(T, w):
             a = u + s * (.42 + .13 * k)
             y = 4.32 - .2 * (1 - ((k - 2) / 2) ** 2)
             w.box(c, STONE, a - .07, a + .07, y - .06, y + .06, .16, .2, "flrtb")
-    F.entrance(m, ctx, w, u, "2", "doors", 0, .96, 2.3, transom=.95, mat=FRAME, lit="lit_warm", hours=(15.8, 30.5), opener=False)
+    F.entrance(m, ctx, w, u, "2", "doors", 0, .96, 2.3, transom=.95, mat=FRAME, lit="lit_soft", hours=(15.8, 30.5), opener=False)
     # green lamps on posts before the door
     for s in (-1, 1):
         a, o = u + s * 3.05, 1.35
@@ -396,7 +396,7 @@ def glass_porch(T, w, a, b):
         for y in (0, h - .12):
             s.rect(m, SASHWHITE, 0, s.L, y, y + (.2 if y == 0 else .12), .045)
     w.box(m, WHITE, a - .25, b + .25, h, h + .25, 0, d + .3, "flrtb")
-    q = F.entrance(m, T.ctx, p, (a + b) / 2, "2", "doors", 0, .92, 2.15, transom=.3, mat=SASHWHITE, lit="lit_warm", hours=(15.8, 30.6))
+    q = F.entrance(m, T.ctx, p, (a + b) / 2, "2", "doors", 0, .92, 2.15, transom=.3, mat=SASHWHITE, lit="lit_soft", hours=(15.8, 30.6))
     for s, t in ((a + .1, q.u0), (q.u1, b - .1)):
         p.rect(T.m, SASHWHITE, s, t, 1.0, 1.06, .05)
     for s in sides:
@@ -605,7 +605,7 @@ def deep_porch(T, w, a, b, head, eave, deep, posts, doors=1):
         w.box(m, STUCCO, x - .17, x + .17, 0, head, -.36, -.02, "flrk")
         w.box(T.m, DARK, x - .2, x + .2, head - .12, head, -.38, 0, "flrb")
     for k, u in enumerate(spread(2, a, b) if doors == 2 else [a + (b - a) * .5]):
-        F.entrance(m, T.ctx, back, u, "2" if doors == 2 else "s2s", "doors", 0, .92, 2.15, transom=.3, mat=FRAME, lit="lit_warm", hours=(15.8, 24.5))
+        F.entrance(m, T.ctx, back, u, "2" if doors == 2 else "s2s", "doors", 0, .92, 2.15, transom=.3, mat=FRAME, lit="lit_soft", hours=(15.8, 24.5))
     for u in spread(3, a, b):
         K.downlight(T.m, w, u, -deep / 2, head, .09, ctx=T.ctx)
     if doors == 2:
