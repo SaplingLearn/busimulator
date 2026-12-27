@@ -22,7 +22,7 @@ import { CAUSTIC_GLSL, bankUniforms } from './water-light.js';
 
 export const FIN = { plain: 0, concrete: 1, asphalt: 2, steel: 3, wood: 4, stone: 5, grass: 6, ballast: 7, mesh: 8, lamp: 9, bars: 10, lattice: 11, picket: 12, crushed: 13, bed: 14, rail: 15 };
 /** What one sees through goes into a batch of its own (nets()), where a pixel gets the share the wires have of it. By finish: how it is woven. */
-const NETS = { [FIN.mesh]: { pitch: 0, bar: 0 }, [FIN.bars]: { pitch: 0.13, bar: 0.025 }, [FIN.lattice]: { pitch: 0, bar: 0.03, mesh: 0.3 }, [FIN.picket]: { pitch: 0.09, bar: 0.045 } }, NET_KINDS = Object.keys(NETS);
+const NETS = { [FIN.mesh]: { pitch: 0, bar: 0 }, [FIN.bars]: { pitch: 0.13, bar: 0.025 }, [FIN.lattice]: { pitch: 0, bar: 0.03, mesh: 0.3 }, [FIN.picket]: { pitch: 0.09, bar: 0.045, deep: 0.3 } }, NET_KINDS = Object.keys(NETS);
 // (main: only the river bridge is big enough to be seen from everywhere; rails, walls and barriers along the parkway go earlier)
 const BIG = { x: [-340, -180], z: [-420, -130] }, SMALL_FAR = 650;
 export const TIERS = { main: { far: 1500, cell: 100 }, mid: { far: 200, cell: 60 }, close: { far: 55, cell: 30 } };

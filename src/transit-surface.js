@@ -175,14 +175,14 @@ const FENCE = (fences) => /* glsl */`
   float tk = vTrack.z;
   if (tk > 99.5) {
     int k = int(tk - 99.5);
-    vec3 F = vec3(0.12, 0.018, 0.0);
-    ${fences.map((f, i) => `${i ? 'else ' : ''}if (k == ${i}) F = vec3(${f.pitch.toFixed(4)}, ${(f.pitch ? f.bar : f.bar || 0.0049).toFixed(4)}, ${(f.mesh ?? 0.075).toFixed(4)});`).join('\n    ')}
+    vec4 F = vec4(0.12, 0.018, 0.0, 0.9);
+    ${fences.map((f, i) => `${i ? 'else ' : ''}if (k == ${i}) F = vec4(${f.pitch.toFixed(4)}, ${(f.pitch ? f.bar : f.bar || 0.0049).toFixed(4)}, ${(f.mesh ?? 0.075).toFixed(4)}, ${(f.deep ?? 0.9).toFixed(4)});`).join('\n    ')}
     vec3 tdx = dFdx(vTrack), tdy = dFdy(vTrack);
     float a;
     if (F.x > 0.0) {
-      // square pickets: seen aslant a picket shows its side too
-      float ca = clamp(abs(dot(normalize(vViewPosition), normal)), 0.08, 1.0), w = F.y * (1.0 + 0.9 * sqrt(1.0 - ca * ca) / ca) / F.x;
-      float x = vTrack.x / F.x, fw = max(length(vec2(tdx.x, tdy.x)) / F.x, 1e-4); fw = mix(fw, max(1.0, floor(fw + 0.5)), smoothstep(0.55, 1.0, fw)); float x0 = x - fw * 0.5, x1 = x + fw * 0.5; w = min(w, 1.0);
+      // square pickets (deep: a flat one's thickness, as a share of its width): seen aslant a picket shows its side too
+      float ca = clamp(abs(dot(normalize(vViewPosition), normal)), 0.08, 1.0), w = F.y * (1.0 + F.w * sqrt(1.0 - ca * ca) / ca) / F.x;
+      float x = vTrack.x / F.x, fw = max(length(vec2(tdx.x, tdy.x)) / F.x, 1e-4); fw = mix(fw, max(1.0, floor(fw + 0.5)), smoothstep(0.55, 1.0, fw)); float x0 = x - fw * 0.5, x1 = x + fw * 0.5; w = min(w, F.w < 0.8 ? 0.88 : 1.0);
       a = clamp((floor(x1) * w + min(fract(x1), w) - floor(x0) * w - min(fract(x0), w)) / fw, 0.0, 1.0);
       float s = fract(x) / max(w, 0.01); diffuseColor.rgb *= mix(1.0, 0.75 + 0.9 * step(0.62, s), 1.0 - smoothstep(0.02, 0.12, fw));
     } else {
@@ -226,9 +226,9 @@ vTrackW = (modelMatrix * trackW).xyz; vTrack = aTrack;`);
 export function trackMaterial() {
   return patched(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'transit-track', '#include <normal_fragment_maps>', SURFACE);
 }
-/** Glass, and what one sees through of the fences: [{ pitch, bar }] pickets, [{ pitch: 0, bar, mesh }] wires or bars crossed on the slant (none given: chain link). */
+/** Glass, and what one sees through of the fences: [{ pitch, bar, deep? }] pickets, [{ pitch: 0, bar, mesh }] wires or bars crossed on the slant (none given: chain link). */
 export function trackFenceMaterial(fences) {
-  const m = patched(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }), `transit-fence ${fences.map((f) => [f.pitch, f.bar, f.mesh]).join('|')}`, '#include <normal_fragment_maps>', FENCE(fences));
+  const m = patched(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }), `transit-fence ${fences.map((f) => [f.pitch, f.bar, f.mesh, f.deep]).join('|')}`, '#include <normal_fragment_maps>', FENCE(fences));
   m.forceSinglePass = true; // one draw call, not a back pass plus a front pass
   return m;
 }
