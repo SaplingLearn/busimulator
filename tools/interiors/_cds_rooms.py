@@ -834,7 +834,7 @@ def project_floor(H):
             I._letters(f, t, 0, y, 0.01, 0.70, 0.05, 0.002, mat=WH)
     I.solid(r, (2.3, 10.62, 3.2, 10.88), 0, 2.0)
     I.wall_put(r, "cds_wall_notes", 5, 8.55), screen(H, r, 5, 10.6, 0.1, ("DEMO NIGHT", "TEAMS: 12", "PIZZA AT 6", "DOORS 5:30"))
-    I.put(r, "whiteboard_mobile", 6.2, 19.2, 270), I.put(r, "cds_crates", 9.35, 28.75, 0), I.put(r, "cds_crates", 8.7, 28.75, 0), I.put(r, "shelf_stock", 7.6, 28.75, 180)
+    I.put(r, "whiteboard_mobile", 1.6, 20.75, 90), I.put(r, "cds_crates", 9.35, 28.75, 0), I.put(r, "cds_crates", 8.7, 28.75, 0), I.put(r, "shelf_stock", 7.6, 28.75, 180)
     I.put(r, "box_carton", 7.3, 28.75, 180, y=1.905, loose=True), I.put(r, "cds_drone", 7.85, 28.75, 150, y=1.905, loose=True)
     for u in (2.4, 5.4, 8.6):
         for v in (12.0, 14.8, 17.8, 20.8, 23.8, 26.8, 29.8):
@@ -972,7 +972,7 @@ def teaching_second(H):
     front_of(H, r, (70.9, 8.8), 67.0)
     fours = [(u, v, (i + j) % 2 == 0) for i, u in enumerate((76.6, 79.5, 82.4, 85.2)) for j, v in enumerate((7.1, 4.6, 1.95))]
     classroom(H, R["classroom 206"], [p for p in fours if p[:2] != (76.6, 7.1) and p[:2] != (76.6, 1.95)], (77.3, 8.3), 81.0, "#3a4a5e", "left")
-    for n, wall, vs in ((205, "left", (3.0, 6.8)), (205, "right", (5.0, 8.0)), (206, "left", (4.4, 8.1))):
+    for n, wall, vs in ((205, "left", (3.0, 6.8)), (205, "right", (4.3, 8.05)), (206, "left", (4.4, 8.1))):
         for v in vs:
             I.wall_put(R[f"classroom {n}"], "cds_plan", wall, v)
     r, rng = R["study room 203"], H.b.rng("203")
