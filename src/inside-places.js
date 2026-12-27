@@ -69,11 +69,9 @@ const CLASSES = [[8, 9.25], [9.5, 10.75], [11, 12.25], [12.5, 13.75], [14, 15.25
 const OPEN = { cafe: [6.8, 22.6], shop: [9.3, 20.1], lobby: [7, 23], library: [8, 23.5], office: [8.5, 17.5] };
 export const STAY = 1.4; // h: how long somebody stays at a place
 
-export function hash(...n) {
-  let h = 2166136261;
-  for (let i = 0; i < n.length; i++) { h = Math.imul(h ^ (n[i] | 0), 16777619); h ^= h >>> 13; h = Math.imul(h, 1540483477); h ^= h >>> 15; }
-  return (h >>> 0) / 4294967296;
-}
+const stir = (h, n) => { h = Math.imul(h ^ (n | 0), 16777619); h ^= h >>> 13; h = Math.imul(h, 1540483477); return h ^ h >>> 15; };
+/** 0..1 from up to five whole numbers, always the same. */
+export function hash(a, b = 0, c = 0, d = 0, e = 0) { return (stir(stir(stir(stir(stir(2166136261, a), b), c), d), e) >>> 0) / 4294967296; }
 const seedOf = (s) => { let h = 7; for (let i = 0; i < s.length; i++) h = Math.imul(h, 31) + s.charCodeAt(i) | 0; return h; };
 function share(kind, hour) {
   const c = DAY[kind];
@@ -217,11 +215,11 @@ export function* places(b, world, kit) {
       return p;
     };
     /** Would a person here leave the floor round him in one piece? */
-    const open = (x, z, y, r0) => {
+    const open = (x, z, y, r0, n = 20) => { // n: a way may be hardly wider than a body, then it shows in few of the directions
       let turns = 0, was = null, first = null, some = false;
-      for (let k = 0; k < 20; k++) {
-        const a = k * Math.PI / 10, d = r0 + RADIUS + 0.03, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d;
-        const free = !world.resolve(X, Z, y, X, Z).hit && Math.abs((world.ground(X, Z, y) ?? 99) - y) < 0.3;
+      for (let k = 0; k < n; k++) {
+        const a = k * 2 * Math.PI / n, d = r0 + RADIUS + 0.03, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d;
+        const q = world.resolve(X, Z, y, X, Z), free = Math.abs(q.x - X) + Math.abs(q.z - Z) < (n > 20 ? 0.05 : 1e-6) && Math.abs((world.ground(X, Z, y) ?? 99) - y) < 0.3;
         if (was !== null && free !== was) turns++;
         first ??= free; was = free; some ||= free;
       }
@@ -252,8 +250,8 @@ export function* places(b, world, kit) {
       const g = world.ground(x, z, y);
       if (g === null || Math.abs(g - y) > 0.02 || world.roomAt(x, y + 0.9, z) !== r.i) return false;
       if (world.resolve(x, z, y, x, z, 0.24).hit || low(x, z, y, 0.17) || !clearOfDoors(x, z, y, far)) return false;
-      const o = open(x, z, y, 0.22);
-      return o.free && o.whole;
+      for (const wide of [0.22, 0.38]) { const o = open(x, z, y, wide, 72); if (!o.free || !o.whole) return false; }
+      return true;
     };
     /** Something lower than a step, that the player would climb and a person cannot stand in. */
     const low = (x, z, y, rad) => world.solids.some((s) => s.y0 < y + 0.5 && s.y1 > y + 0.03 && x > s.x0 - rad && x < s.x1 + rad && z > s.z0 - rad && z < s.z1 + rad && near(s.ring, x, z) < rad);
@@ -264,40 +262,43 @@ export function* places(b, world, kit) {
       const a = look * Math.PI / 180, x = u, z = -v;
       add({ role, x, y: r.y, z, y0: r.y, turn: Math.atan2(-Math.sin(a), -Math.cos(a)), does: [does], r: 0.2, ...more });
     }
-    // ---- behind the counters, and before the desk of a class
+    // ---- behind the counters, and before the desk of a class (there after the seats: he stands where a way is left)
     let staff = 0;
-    for (const i of list) {
-      const n = name(i), back = kind === 'class' ? DESKS[n] : COUNTERS[n];
-      if (!back) continue;
-      const teacher = kind === 'class';
-      if (staff >= (teacher ? 1 : kind === 'cafe' ? 2 : 1)) continue;
-      for (const side of teacher ? [-1, 1] : [-1]) for (const dx of teacher ? [0.1, 0.9, -0.9, 0] : [-0.35, 0.35, 0]) {
-        const [x, z] = put(i, dx, back * side), high = kit.parts.get(n).box[3];
-        if (staff && mine.some((p) => Math.hypot(p.x - x, p.z - z) < 1.1) || !stands(x, z, P.y[i], teacher ? 0.7 : 0.4)) continue;
-        let turn = P.turn[i] + (side < 0 ? 0 : Math.PI);
-        if (teacher) { const c = middle(list.filter((k) => shape(kit, name(k)).seats).map((k) => [P.x[k], P.z[k]])); if (c) turn = Math.atan2(c[0] - x, c[1] - z); }
-        add({ role: teacher ? 'teacher' : 'staff', x, y: P.y[i], z, y0: P.y[i], turn, does: teacher ? ['give'] : [high < 1.12 && Math.abs(turn - P.turn[i]) < 0.01 ? 'work' : 'stand'], r: 0.2, rank: staff });
-        staff++;
-        if (!teacher && (kind === 'cafe' || kind === 'shop' || kind === 'lobby')) { // whoever is served, and the next ones behind
-          const b0 = kit.parts.get(n).box;
-          for (let k = 0; k < (kind === 'cafe' ? 3 : 1); k++) {
-            const [lx, lz] = put(i, dx, b0[5] + 0.42 + 0.75 * k);
-            if (!stands(lx, lz, P.y[i], 0.9)) break;
-            add({ role: 'line', x: lx, y: P.y[i], z: lz, y0: P.y[i], turn: P.turn[i] + Math.PI, does: [k ? 'phone' : 'stand'], r: 0.2, rank: k + (kind === 'cafe' ? 0 : 1) });
+    const works = () => {
+      for (const i of list) {
+        const n = name(i), back = kind === 'class' ? DESKS[n] : COUNTERS[n];
+        if (!back) continue;
+        const teacher = kind === 'class';
+        if (staff >= (teacher ? 1 : kind === 'cafe' ? 2 : 1)) continue;
+        for (const side of teacher ? [-1, 1] : [-1]) for (const dx of teacher ? [0.1, 0.9, -0.9, 0] : [-0.35, 0.35, 0]) {
+          const [x, z] = put(i, dx, back * side), high = kit.parts.get(n).box[3];
+          if (staff && mine.some((p) => Math.hypot(p.x - x, p.z - z) < 1.1) || !stands(x, z, P.y[i], teacher ? 0.7 : 0.4)) continue;
+          let turn = P.turn[i] + (side < 0 ? 0 : Math.PI);
+          if (teacher) { const c = middle(list.filter((k) => shape(kit, name(k)).seats).map((k) => [P.x[k], P.z[k]])); if (c) turn = Math.atan2(c[0] - x, c[1] - z); }
+          add({ role: teacher ? 'teacher' : 'staff', x, y: P.y[i], z, y0: P.y[i], turn, does: teacher ? ['give'] : [high < 1.12 && Math.abs(turn - P.turn[i]) < 0.01 ? 'work' : 'stand'], r: 0.2, rank: staff });
+          staff++;
+          if (!teacher && (kind === 'cafe' || kind === 'shop' || kind === 'lobby')) { // whoever is served, and the next ones behind
+            const b0 = kit.parts.get(n).box;
+            for (let k = 0; k < (kind === 'cafe' ? 3 : 1); k++) {
+              const [lx, lz] = put(i, dx, b0[5] + 0.42 + 0.75 * k);
+              if (!stands(lx, lz, P.y[i], 0.9)) break;
+              add({ role: 'line', x: lx, y: P.y[i], z: lz, y0: P.y[i], turn: P.turn[i] + Math.PI, does: [k ? 'phone' : 'stand'], r: 0.2, rank: k + (kind === 'cafe' ? 0 : 1) });
+            }
           }
+          break;
         }
-        break;
       }
-      if (++work % 8 === 0) yield;
-    }
-    if (kind === 'class' && !staff) for (const i of list) { // no desk: before the board
-      if (staff || !/board|tv_wall|screen/.test(name(i)) || kit.parts.get(name(i)).mount !== 'wall' || kit.parts.get(name(i)).box[1] < 0.6) continue;
-      for (const dx of [0.5, -0.5, 1.1, -1.1, 0]) for (const out of [0.65, 0.95]) {
-        const [x, z] = put(i, dx, out);
-        if (staff || !stands(x, z, r.y, 0.7)) continue;
-        add({ role: 'teacher', x, y: r.y, z, y0: r.y, turn: P.turn[i], does: ['give'], r: 0.2 }); staff++;
+      if (kind === 'class' && !staff) for (const i of list) { // no desk: before the board
+        if (staff || !/board|tv_wall|screen/.test(name(i)) || kit.parts.get(name(i)).mount !== 'wall' || kit.parts.get(name(i)).box[1] < 0.6) continue;
+        for (const dx of [0.5, -0.5, 1.1, -1.1, 0]) for (const out of [0.65, 0.95]) {
+          const [x, z] = put(i, dx, out);
+          if (staff || !stands(x, z, r.y, 0.7)) continue;
+          add({ role: 'teacher', x, y: r.y, z, y0: r.y, turn: P.turn[i], does: ['give'], r: 0.2 }); staff++;
+        }
       }
-    }
+    };
+    if (kind !== 'class') works();
+    yield;
     // ---- on the seats
     for (const i of list) {
       const s = shape(kit, name(i));
@@ -321,6 +322,7 @@ export function* places(b, world, kit) {
         if (backed > Math.max(0.02, q.deep - 0.3)) continue; // pushed in under the table: nobody fits there
         x -= fx * backed; z -= fz * backed;
         const bx = x - fx * 0.16, bz = z - fz * 0.16;
+        if (mine.some((p) => p.seat && (Math.hypot(p.bx - bx, p.bz - bz) < 0.45 || Math.hypot(p.x - x + (Math.sin(p.turn) - fx) * 0.15, p.z - z + (Math.cos(p.turn) - fz) * 0.15) < 0.42))) continue; // side by side, and no knees in knees
         if (blocked(world, bx, bz, top + 0.12, top + 0.75, 0.13, i) || walled(world, x + fx * 0.22, z + fz * 0.22, top - 0.1, 0.1)) continue;
         if (table) for (const k of round) { // what lies there
           const n = name(k);
@@ -328,11 +330,11 @@ export function* places(b, world, kit) {
           on ??= /laptop|monitor|computer|auto_pc|tablet/.test(n) ? 'type' : /book|paper|laid_work/.test(n) ? 'read' : /cup|mug|laid_cafe|tray|place_setting|plate/.test(n) ? 'drink' : null;
         }
         const own = table ? { x: x + fx * 0.33, y: table + 0.005, z: z + fz * 0.33, turn } : { x: x + fx * 0.14, y: top + 0.185, z: z + fz * 0.14, turn };
-        const p = { role: 'guest', x, y: top - 0.45, z, y0: r.y, bx, bz, turn, seat: true, table: table > 0, on, pod: name(i) === 'cds_pod', prop: on === null && name(i) !== 'cds_pod' ? own : null, r: 0.2, part: i, does: null };
+        const p = { role: 'guest', x, y: top - 0.45, z, y0: r.y, bx, bz, turn, seat: true, table: table > 0, on, pod: name(i) === 'cds_pod', prop: on === null && name(i) !== 'cds_pod' ? own : null, r: kit.parts.get(name(i)).solids.some((q) => q[3] > 0.6) ? 0.1 : 0.2, part: i, does: null };
         p.y0 = world.ground(bx, bz, top - 0.2) ?? r.y;
         p.does = doings(kind, p);
         p.like = kind === 'lobby' && !table ? 0.8 : 1;
-        let o = open(bx, bz, p.y0, 0.2);
+        let o = open(bx, bz, p.y0, p.r);
         if (o.free && !o.whole) o = open(bx, bz, p.y0, p.r = 0.1); // slim, in a narrow row
         p.soft = o.free && !o.whole;
         if (p.soft) p.r = 0;
@@ -340,6 +342,7 @@ export function* places(b, world, kit) {
       }
       if (++work % 6 === 0) yield;
     }
+    if (kind === 'class') works();
     // ---- on their feet: before the goods of a shop, in twos in a hall
     if (kind === 'shop' || kind === 'workshop' || kind === 'library') {
       let n = 0;

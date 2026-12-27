@@ -55,8 +55,8 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
   inner.add(crowd.object);
   const slots = new Array(H.most).fill(null), looks = new Array(LOOKS * 2).fill(null);
   const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(), view = { camera: null, frustum };
-  const up = [0, 0, 0], down = [0, 0, 0], light = new Float32Array(6);
-  let free = H.most, turn = 0, last = NaN, share = 1, drawn = 0, talker = null, talkD = Infinity, ms = 0, middle = H.middle;
+  const away = new Float32Array(H.most), up = [0, 0, 0], down = [0, 0, 0], light = new Float32Array(6);
+  let free = H.most, turn = 0, last = NaN, share = 1, drawn = 0, talker = null, talkD = Infinity, ms = 0, middle = H.middle, now = crowd.info; // now: what was drawn last
 
   const look = (p) => {
     const staff = p.role === 'staff', k = Math.floor(hash(p.of.seed, p.key, p.slotOf, 31) * LOOKS) + (staff ? LOOKS : 0);
@@ -79,11 +79,10 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
   function take(I, p) {
     if (!free) return;
     let s = 0; while (slots[s]) s++;
-    slots[s] = p; p.slot = s; free--;
-    const [x, z] = I.toWorld(p.x, p.z);
-    p.wx = x; p.wz = z; p.h = p.turn + Math.PI + I.data.yaw;
+    slots[s] = p; p.slot = s; away[s] = 0; free--;
+    p.h = p.turn + Math.PI + I.data.yaw;
     crowd.setLook(s, look(p));
-    crowd.setTransform(s, x, p.y, z, p.h + p.heading); crowd.setSpeed(s, 0);
+    crowd.setTransform(s, p.wx, p.y, p.wz, p.h + p.heading); crowd.setSpeed(s, 0);
     crowd.setPose(s, p.act, true); crowd.setIdleTime(s, hash(p.key, 33) * 24 + clock.seconds % 960);
     I.light.at(p.room, p.x, p.y + 1.1, p.z, 0, 1, 0, up); I.light.at(p.room, p.x, p.y + 1.1, p.z, 0, -1, 0, down);
     for (let k = 0; k < 3; k++) { light[k] = up[k]; light[k + 3] = down[k] * 0.65 + up[k] * 0.35; }
@@ -92,19 +91,18 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
   }
   const inSight = (I, p) => {
     if (!I.seen[p.room].on) return false;
-    if (p.slot < 0) { const w = I.toWorld(p.x, p.z); p.wx = w[0]; p.wz = w[1]; }
     ball.center.set(p.wx, p.y + 0.9, p.wz); ball.radius = 1.15;
     return frustum.intersectsSphere(ball);
   };
 
   function settle(I) {
-    for (const p of I.places) { p.slot = -1; p.wx = p.wz = p.away = 0; change(I, p, filled(p, clock.day, clock.hours)); }
+    for (const p of I.places) { p.slot = -1; p.due = 0; [p.wx, p.wz] = I.toWorld(p.x, p.z); change(I, p, filled(p, clock.day, clock.hours)); }
     I.turn = 0;
   }
 
   /** The pose of somebody who is drawn: his work, a word with his neighbour, a look at the player. */
   function live(I, p, dt, px, py, pz) {
-    const dx = px - p.wx, dz = pz - p.wz, d = Math.hypot(dx, dz), level = Math.abs(py - p.y0) < 1.2;
+    const dx = px - p.wx, dz = pz - p.wz, d = Math.sqrt(dx * dx + dz * dz), level = Math.abs(py - p.y0) < 1.2;
     if (d > H.forget || !level) p.met = false;
     else if (d < H.meet && !p.met) { p.met = true; p.looks = p.of.kind !== 'church' ? H.glance : 0; }
     if (p.looks > 0) p.looks -= dt;
@@ -146,29 +144,28 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
       for (let i = 0; i < L.length; i++) {
         const p = L[i];
         if (!p.on || !I.seen[p.room].on) { if (p.slot >= 0) drop(p); continue; }
-        const sees = inSight(I, p) && Math.hypot(p.wx - cx, p.wz - cz) < H.far;
-        if (sees) p.away = 0; else if ((p.away += dt) > 1 && p.slot >= 0) { drop(p); continue; }
-        if (sees && p.slot < 0) { p.in = I; take(I, p); p.posed = -1; }
+        const ex = p.wx - cx, ez = p.wz - cz, sees = ex * ex + ez * ez < H.far * H.far && inSight(I, p);
+        if (p.slot >= 0) { if (sees) away[p.slot] = 0; else if ((away[p.slot] += dt) > 1) { drop(p); continue; } } else if (sees) { p.in = I; take(I, p); p.posed = -1; }
         if (p.slot >= 0) live(I, p, dt, P.x, P.y, P.z);
       }
       // the hour goes on: a few places at a time, where nobody sees it
       for (let n = Math.min(12, L.length); n > 0; n--) {
         const p = L[I.turn = (I.turn + 1) % L.length], on = filled(p, clock.day, clock.hours);
         if (on === p.on || p.slot >= 0) { p.due = 0; continue; }
-        if (inSight(I, p) || Math.hypot(p.wx - P.x, p.wz - P.z) < 2 && Math.abs(P.y - p.y0) < 2) { p.due = 0; continue; }
+        if (inSight(I, p) || (p.wx - P.x) ** 2 + (p.wz - P.z) ** 2 < 4 && Math.abs(P.y - p.y0) < 2) { p.due = 0; continue; }
         if (!p.due) p.due = clock.seconds; else if (clock.seconds - p.due > H.hold) { change(I, p, on); p.due = 0; }
       }
     }
     if (spoke !== talker && talker) talker.looks = Math.max(talker.looks, 0.6);
     const most = drawn > H.many ? H.few : H.close;
-    if (crowd.info.near > most) share = Math.max(0.3, share - dt * 0.5); else if (crowd.info.near < most - 2 || crowd.info.near === 0) share = Math.min(1, share + dt * 0.25);
+    if (now.near > most) share = Math.max(0.3, share - dt * 0.5); else if (now.near < most - 2 || now.near === 0) share = Math.min(1, share + dt * 0.25);
     const door = mode === 'door'; // through an open door from the street: one level of detail, one draw call
     crowd.setCloseUp(door ? 0 : share);
-    if (crowd.info.far > H.crowded) middle = Math.max(H.least, middle - dt * 8); else if (crowd.info.far < H.crowded - 8) middle = Math.min(H.middle, middle + dt * 2);
+    if (now.far > H.crowded) middle = Math.max(H.least, middle - dt * 8); else if (now.far < H.crowded - 8) middle = Math.min(H.middle, middle + dt * 2);
     crowd.setMiddle(door ? Infinity : middle);
     view.camera = eye;
     crowd.update(dt, view);
-    const c = crowd.info; drawn = c.near + c.far + c.distant;
+    now = crowd.info; drawn = now.near + now.far + now.distant;
     ms += (performance.now() - t0 - ms) * 0.05;
   }
 
@@ -186,7 +183,7 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
   return {
     settle, update, object: crowd.object, crowd,
     get talker() { return talker; },
-    get info() { const c = crowd.info; return { drawn, near: c.near, far: c.far, distant: c.distant, ms, tris: c.near * c.trianglesNear + c.far * c.trianglesFar + c.distant * c.trianglesDistant }; },
-    stats: () => `${drawn} people in the rooms (${crowd.info.near} near, ${crowd.info.far} middle), ${ms.toFixed(2)} ms`,
+    get info() { const c = now; return { drawn, near: c.near, far: c.far, distant: c.distant, ms, tris: c.near * c.trianglesNear + c.far * c.trianglesFar + c.distant * c.trianglesDistant }; },
+    stats: () => `${drawn} people in the rooms (${now.near} near, ${now.far} middle), ${ms.toFixed(2)} ms`,
   };
 }
