@@ -1,23 +1,20 @@
-// What the player has been given: flyers, stickers, buttons ... Counted and kept in the browser; nothing is done with
-// them yet. A gift { kind: 'flyer', id: 'pigeons' } is one thing: taken twice it is still one.
-const KEY = 'busimulator.pocket';
-const PLURAL = (kind, n) => (n === 1 ? `1 ${kind}` : `${n} ${/(s|x|ch)$/.test(kind) ? `${kind}es` : /[^aeiou]y$/.test(kind) ? `${kind.slice(0, -1)}ies` : `${kind}s`}`);
+// What the player has been given: flyers, stickers, buttons ... They go into the campus passport (src/passport.js), which
+// keeps them and shows them (B). A gift { kind: 'flyer', id: 'pigeons' } is one thing: taken twice it is still one.
+import { createPassport } from '../passport.js';
 
-export function createPocket(storage = null) {
-  const store = storage ?? (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })();
-  let has = {};
-  try { const v = JSON.parse(store?.getItem(KEY) ?? '{}'); if (v && typeof v === 'object') for (const [k, l] of Object.entries(v)) if (Array.isArray(l)) has[k] = l.filter((q) => typeof q === 'string'); } catch { has = {}; }
+const PLURAL = (kind, n) => (n === 1 ? `1 ${kind}` : `${n} ${/(s|x|ch)$/.test(kind) ? `${kind}es` : /[^aeiou]y$/.test(kind) ? `${kind.slice(0, -1)}ies` : `${kind}s`}`);
+const nameOf = ({ kind, id }) => `${kind}/${id}`;
+
+/** from: the passport; or a storage for one of its own (tests). */
+export function createPocket(from = undefined) {
+  const passport = from?.add ? from : createPassport({ storage: from });
+  const kinds = () => { const n = new Map(); for (const k of passport.list('gift')) { const kind = k.slice(0, k.indexOf('/')); n.set(kind, (n.get(kind) ?? 0) + 1); } return n; };
   return {
-    has: ({ kind, id }) => !!has[kind]?.includes(id),
+    has: (gift) => passport.has('gift', nameOf(gift)),
     /** True when it is new. */
-    take({ kind, id }) {
-      if (has[kind]?.includes(id)) return false;
-      (has[kind] ??= []).push(id);
-      try { store?.setItem(KEY, JSON.stringify(has)); } catch { /* private window, storage full */ }
-      return true;
-    },
-    count: (kind) => has[kind]?.length ?? 0,
+    take: (gift) => passport.add('gift', nameOf(gift)),
+    count: (kind) => kinds().get(kind) ?? 0,
     /** 'You have 3 flyers and 1 button.' */
-    line() { const l = Object.entries(has).filter(([, q]) => q.length).map(([k, q]) => PLURAL(k, q.length)); return l.length ? `You have ${l.length > 1 ? `${l.slice(0, -1).join(', ')} and ` : ''}${l[l.length - 1]}.` : ''; },
+    line() { const l = [...kinds()].map(([k, n]) => PLURAL(k, n)); return l.length ? `You have ${l.length > 1 ? `${l.slice(0, -1).join(', ')} and ` : ''}${l[l.length - 1]}.` : ''; },
   };
 }
