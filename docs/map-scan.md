@@ -23,6 +23,9 @@ places nobody photographed. The commit messages between the merge of the insides
 | Rooms behind glass that hang in the air, tall bare shop walls | transoms show ceiling and lamps only; garage columns reach a beam; walls over 3.3 m have a frieze over a moulding, pictures hang above the racks | `src/room-shader.js`, `src/room-kits.js` |
 | Willows with spikes on top | sprays on top of the dome lie over it before they hang | `src/trees/grow.js` |
 
+The traffic test turned up one more cause of jams on the way: at a junction the first car also gave way to the car right behind it, or
+to itself round the block, and nobody moved (`onlyBehind` in `src/traffic-sim.js`).
+
 ## How much is gone
 
 The 93 severe findings were photographed again and looked at one by one: 85 are gone, 8 are open or half mended (first two lines
@@ -44,6 +47,7 @@ by cell second, so that neighbours stay in one run of the draw list.
 - Crosswalks and centre lines the map does not know (1663b, 1667a, 1111b, 1390a, 1448a, 1522a, 1593b, 1028b, 1556b).
 - 1785a: the trolley's tunnel mouth is plain. 1773a, 1982b: roof edges at corners. 2027a: once, the feet of a row of
   windows were sheared sideways; in ten tries it did not come back and the cause is not known.
+- (229, 472): a kerb bulges into the road beside two lanes; their middles come within a metre of each other and once in a while two cars touch.
 - 1695b: a stretch of street without utility poles between two that have them.
 - In the sample, still there: hedges read as boxes of cells close up (482b, 1765a), yards without fences, bins or sheds (1030b),
   back walls of large blocks without a door (1901b), a wall that rises straight from the asphalt (734b, 1516b), bands of worn earth or
