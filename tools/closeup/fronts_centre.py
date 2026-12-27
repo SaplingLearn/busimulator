@@ -53,6 +53,7 @@ def redstone(mesh, b, ctx, v):
         w, u = facing(walls, p)
         if kind == "side":                            # the plain doors of the generic style, with step, hood and rods
             K.clear_box(mesh, ctx, w, K.Rect(u - 2.6, u + 2.6, -.3, 5.2), 2.0)
+            K.take(mesh, ctx, lambda mat, pts: mat == "blk_iron" and abs((K.on(w, pts)[0] + K.on(w, pts)[1]) / 2 - u) < 3.5 and K.on(w, pts)[3] < 7, "detail")
         K.clear_lit(ctx, w, K.Rect(u - 1.3, u + 1.3, 0, 2.9), reach=.2)
         # before the bars of the glass that is there (.14 deep); the portal closes the gap
         F.entrance(mesh, ctx, w.out(.16), u, plan, "portal", 0, .95, 2.3, transom=.4, side=.55, shell=SHELL, head=2.95, jamb=.16, lintel=.34,
@@ -165,7 +166,11 @@ STATION_POSTS, STATION_LAMPS = (.32, 7.1, 13.9), (3.5, 10.7, 17.0)      # from t
 
 def amory(mesh, b, ctx, v):
     """Rain pipes and a gutter head on the ribbed wall, a lamp and a small lid over its door (ESTIMATE)."""
-    w, _ = facing(edges(v.rings[0], G.WALL_OUT), (-532.0, 54.0))
+    walls = edges(v.rings[0], G.WALL_OUT)
+    w, _ = facing(walls, (-532.0, 54.0))
+    front, back = facing(walls, (-551.0, 76.2))[0], v.rings[0][9]
+    deep = (front.a[0] - back[0]) * front.n[0] + (front.a[1] - back[1]) * front.n[1]
+    w = w.part(0, w.L - deep)                          # the wing alone, up to where the arches of the head block begin
     door = w.L - 12.5                                  # as in west_small.amory_wing()
     for u in (w.L - 21.5, w.L - 37.5, w.L - 53.5):
         if u > .5:
