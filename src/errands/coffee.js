@@ -1,8 +1,8 @@
-// A coffee from the cart on the avenue's south side (an invented one), for somebody on a bench beside the chapel.
+// A coffee from a cart before the brick houses on the avenue's south side (an invented one), for somebody on a bench beside the chapel.
 import { letter } from '../happenings/sheet.js';
 import { before } from './things.js';
 
-const CART = { x: 12, z: 5.5, h: Math.PI - 0.157 }, BEHIND = before(CART.x, CART.z, CART.h, -0.8), ASK = before(CART.x, CART.z, CART.h, 1.1);
+const CART = { x: 105.5, z: 29.3, h: -0.157 }, BEHIND = before(CART.x, CART.z, CART.h, -0.8), ASK = before(CART.x, CART.z, CART.h, 1.1);
 const SEAT = { x: 72.46, z: -87.01, h: 4.57 };
 const RED = 0xa8442f, CREAM = 0xf3ead6, STEEL = 0xb9bfc2;
 
@@ -18,7 +18,7 @@ function cart(kit) {
     for (const s of [-1, 1]) p.pole([s * 0.9, 0.95, 0.28], [s * 0.9, 2.2, 0.28], 0.018, 0x33363a);
     for (let k = 0; k < 8; k++) { const a = -1.12 + k * 0.28, col = k % 2 ? CREAM : RED; p.sheet([[a + 0.28, 1.98, -0.72], [a, 1.98, -0.72], [a, 2.28, 0.42], [a + 0.28, 2.28, 0.42]], col); p.sheet([[a + 0.28, 1.84, -0.725], [a, 1.84, -0.725], [a, 1.98, -0.72], [a + 0.28, 1.98, -0.72]], col); }
   });
-  const b = before(CART.x, CART.z, CART.h, 0.35); kit.aboard({ x: b.x + 1.75, z: b.z + 0.28, h: CART.h - 0.2 }, { pic: 'board', w: 0.55, h: 0.9 });
+  const b = before(CART.x, CART.z, CART.h, 0.35); kit.aboard({ x: b.x - 1.6, z: b.z - 0.25, h: CART.h + 0.2 }, { pic: 'board', w: 0.55, h: 0.9 });
 }
 
 export default {

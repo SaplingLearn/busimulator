@@ -1,7 +1,7 @@
 // Something in a cool box, from the photonics building to the life science building on the mall. It does not like to be shaken.
 import { coolBox, before } from './things.js';
 
-const JO = { x: 68.1, z: 88, h: 1.45 }, MEI = { x: 461.4, z: 166.8, h: Math.PI - 0.15 }, STOOL = { x: 68.35, z: 88.75, h: 1.45 };
+const JO = { x: 68.1, z: 88, h: 1.45 }, MEI = { x: 460, z: 169.1, h: -0.2 }, STOOL = { x: 68.35, z: 88.75, h: 1.45 };
 const COAT = { top: { kind: 'coat', color: 0xf4f5f3 }, bag: null, hand: null, headwear: null };
 
 export default {
@@ -19,7 +19,7 @@ export default {
         kit.put({ ...STOOL, solid: { r: 0.2 } }, (p) => { p.box(0.36, 0.03, 0.3, 0, 0.5, 0, 0xc9ccd0, { under: true }); for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) p.pole([x * 0.16, 0, z * 0.13], [x * 0.14, 0.5, z * 0.11], 0.012, 0x7d8387); });
         kit.put({ ...STOOL, y: 0.63, moves: true, far: 90, on: () => !s.mine() && !s.isDone() }, (p) => coolBox(p));
       } },
-    { id: 'lab', who: 'Mei, in a white coat', x: MEI.x, z: MEI.z, r: 2.5, talk: { ...before(MEI.x, MEI.z, MEI.h, 1), r: 2.1 }, sign: { ...MEI, y: 2.3 },
+    { id: 'lab', who: 'Mei, in a white coat', x: MEI.x, z: MEI.z, r: 2.5, talk: { ...before(MEI.x, MEI.z, MEI.h, 0.85), r: 2.1 }, sign: { ...MEI, y: 2.3 },
       people: [{ ...MEI, pose: 'wait', role: 'host', as: 'mei', look: COAT }],
       idle: { when: 'done', hint: 'Talk', who: 'Mei, in a white coat', line: 'It is doing well. It has asked for you. That is what we are writing the paper about.' } },
   ],

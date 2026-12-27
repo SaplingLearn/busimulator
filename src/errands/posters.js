@@ -3,7 +3,7 @@ import { letter } from '../happenings/sheet.js';
 import { before, board } from './things.js';
 
 const SAM = { x: 505, z: 43, h: Math.PI - 0.16 };
-const BOARDS = [{ id: 'west', x: 470.4, z: 41.6, h: -0.15 }, { id: 'mall', x: 610, z: 104.4, h: 2.94 }, { id: 'square', x: 923.9, z: 100.6, h: 0.29 }];
+const BOARDS = [{ id: 'west', x: 470.4, z: 41.6, h: -0.15 }, { id: 'mall', x: 610, z: 104.4, h: 2.94 }, { id: 'square', x: 923.4, z: 99.2, h: 0.29 }];
 const TODO = ['Put up a poster on the board west of the park', 'Put up a poster on the board south of the avenue', 'Put up a poster on the board at the square'];
 
 const paper = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(40,40,40,.35)'; for (let i = 0; i < 4; i++) g.fillRect(x + 8, y + h * 0.42 + i * h * 0.13, (w - 16) * (i % 2 ? 0.7 : 1), 3); g.fillStyle = '#c23b2e'; g.fillRect(x + w / 2 - 4, y + 3, 8, 8); };
