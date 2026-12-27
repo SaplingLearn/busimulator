@@ -21,7 +21,7 @@ export const PAINT_LINES = [
   { name: 'hatchY', w: 0.15, color: 'yellow' },    // ... of the middle of a street, of a kerb nobody may stop at
   { name: 'kerbY', w: 0.12, color: 'yellow' },     // the line along that kerb
   { name: 'box', w: 0.2, color: 'white' },         // round the clear place at a hydrant
-  { name: 'contra', w: 0.1, color: 'yellow', dash: [0.6, 0.9], double: 0.15 },   // between cars and riders the other way
+  { name: 'contra', w: 0.1, color: 'yellow', double: 0.15 },   // between cars and riders the other way (docs/streets/kenmore.md: a double line)
 ];
 export const STOP_DEPTH = 0.32, SOLID_BEFORE = 20; // m; city sheets A302 to A311
 const BIG = new Set(['primary', 'secondary', 'tertiary', 'trunk', 'primary_link', 'secondary_link', 'tertiary_link', 'trunk_link']);
@@ -69,7 +69,7 @@ export function roadPaint(net, shape, chainageOf, data = {}) {
     for (let k = 0; k <= n; k++) {
       net.sampleLane(l, (l.length * k) / n, o);
       const ux = -Math.sin(o.heading), uz = -Math.cos(o.heading), w = typeof off === 'number' ? off : off(k / n), x = o.x + uz * w, z = o.z - ux * w;
-      const ok = shape.layer(x, z) === layer && shape.clear(x, z) < -0.15 && !crossed(x, z, ux, uz, road, layer) && (name === 'bike' || name === 'bikeDots' || !onWalk(x, z)) && (!also || also(x, z, ux, uz, (l.length * k) / n));
+      const ok = shape.layer(x, z) === layer && shape.clear(x, z) < -0.15 && !crossed(x, z, ux, uz, road, layer) && (name === 'bikeDots' || !onWalk(x, z)) && (!also || also(x, z, ux, uz, (l.length * k) / n));
       if (!ok) { flush(); continue; }
       if (!cur) { cur = { pts: [x, z], x, z, len: 0 }; dir = o.heading; continue; }
       cur.len += Math.hypot(x - cur.x, z - cur.z);
@@ -149,10 +149,15 @@ export function roadPaint(net, shape, chainageOf, data = {}) {
     paint('lane', a, (t) => (l.width + (n.width - l.width) * t) / 2, 2, a.layer ?? 0, l.road, (x, z, ux, uz, s) => s <= end);
   }
   const painted = (b) => b?.kind === 'lane', into = new Map(); for (const b of net.bikeways) for (const i of b.next) (into.get(i) ?? into.set(i, []).get(i)).push(b);
+  const across = [];
   for (const b of net.bikeways) if (b.kind === 'connector' && b.length > 4 && b.next.some((i) => painted(net.bikeways[i])) && into.get(b.id)?.some(painted)) {
     if (b.next.every((i) => net.bikeways[i].contra) && into.get(b.id).every((q) => q.contra)) continue; // (between two pieces of a lane against the traffic its yellow line runs on)
-    net.sampleLane(b, 0.1, o); const h = o.heading; net.sampleLane(b, b.length - 0.1, o); if (Math.cos(o.heading - h) < 0.8) continue;
-    for (const sg of [1, -1]) paint('bikeDots', b, (sg * BIKE_W) / 2, 1.8, 0, -1, (x, z) => !onWalk(x, z)); // (on the ground: a road on a deck has its own)
+    net.sampleLane(b, 0.1, o); const h = o.heading, x = o.x, z = o.z; net.sampleLane(b, b.length - 0.1, o); if (Math.cos(o.heading - h) < 0.8) continue;
+    across.push({ b, from: into.get(b.id), aside: Math.abs((o.x - x) * Math.cos(h) - (o.z - z) * Math.sin(h)) });
+  }
+  for (const a of across) { // (where the way forks or two come together only the straighter one is dotted: both at once are a field of dashes)
+    if (across.some((c) => c !== a && c.aside < a.aside && (c.from.some((q) => a.from.includes(q)) || c.b.next.some((i) => a.b.next.includes(i))))) continue;
+    for (const sg of [1, -1]) paint('bikeDots', a.b, (sg * BIKE_W) / 2, 1.8, 0, -1, (x, z) => !onWalk(x, z)); // (on the ground: a road on a deck has its own)
   }
   // hatched strips: their edges, and bars that slant away from the traffic
   const marksAt = [];
