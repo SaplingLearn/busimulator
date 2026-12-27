@@ -810,8 +810,8 @@ export function poseSitDrink(pose, t) {
   legTo(pose, -1, _a.set(-0.12, ANKLE_H, -0.2), 0, 0.12);
   legTo(pose, 1, _a.set(0.12, ANKLE_H, -0.29), 0, 0.1);
   armTo(pose, -1, _a.set(-0.13, 0.785, -0.24), _v.set(-0.9, -0.6, 0.2));
-  armTo(pose, 1, _a.set(lerp(0.17, 0.075, sip), lerp(0.84, 1.13, sip), lerp(-0.26, -0.135, sip)), _v.set(0.8, -0.7, 0.2));
-  setE(pose.q[BONE.handL], 0.35, 0.8, 0); hand(pose, 1, 1.45, -1.4 - 0.45 * sip, 0.5 * sip);
+  armTo(pose, 1, _a.set(lerp(0.17, 0.116, sip), lerp(0.84, 1.155, sip), lerp(-0.26, -0.01, sip)), _v.set(lerp(0.8, 0.65, sip), lerp(-0.7, -1, sip), 0.2));
+  setE(pose.q[BONE.handL], 0.35, 0.8, 0); hand(pose, 1, lerp(1.45, 0.87, sip), -1.4 - 0.47 * sip, 1.23 * sip); // (fitted: the lid's rim at the lips)
   return pose;
 }
 /** Seated, telling somebody something: the hands speak too, with pauses. */
