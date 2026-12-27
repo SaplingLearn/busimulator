@@ -453,8 +453,8 @@ export function poseSitForward(pose, t) {
   setE(pose.q[BONE.head], 0.4 + 0.05 * sl, 0.3 * sl, 0);
   legTo(pose, -1, _a.set(-0.17, ANKLE_H, -0.3), 0, 0.2);
   legTo(pose, 1, _a.set(0.17, ANKLE_H, -0.33), 0, 0.2);
-  armTo(pose, -1, _a.set(-0.045, 0.56, -0.46), _v.set(-0.9, -0.7, 0.2));
-  armTo(pose, 1, _a.set(0.055, 0.575, -0.45), _v.set(0.9, -0.7, 0.2));
+  armTo(pose, -1, _a.set(-0.05, 0.63, -0.37), _v.set(-0.9, -0.7, 0.2)); // (the forearms lie on the thighs, the hands meet over the knees)
+  armTo(pose, 1, _a.set(0.055, 0.645, -0.36), _v.set(0.9, -0.7, 0.2));
   setE(pose.q[BONE.handL], 0.2, 0.9, 0.1); setE(pose.q[BONE.handR], 0.2, -0.9, -0.1);
   return pose;
 }
@@ -1793,8 +1793,8 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
   tube(B, (near ? [[1.464, 0.121, 0.081], [1.474, 0.126, 0.093], [1.497, 0.111, 0.092], [1.518, 0.083, 0.077], [1.514, 0.07, 0.066]] : [[1.425, 0.12, 0.092], [1.515, 0.08, 0.075]]) // (near: a roll that lies on the shoulders, its rim just off the cloth)
     .map(([y, rx, rz], i) => ({ y, rx, rz, cz: near ? 0.019 : 0.012, bind: i > (near ? 1 : 0) ? [P_.chest, P_.head, 0.45] : [P_.chest], slot: T.headwear })), { segs: near ? S.torso : 4, exp: near ? 2.5 : 2.2, caps: [false, false] });
   if (near) {
-    pathTube(B, [[0.05, 1.476, -0.062], [0.053, 1.43, torsoZ(1.43) - 0.014], [0.058, 1.36, torsoZ(1.36) - 0.016], [0.062, 1.26, torsoZ(1.26) - 0.013], [0.064, 1.2, torsoZ(1.2) - 0.012]],
-      { w: 0.034, t: 0.008, slot: T.headwear, segs: 4, up: [0, 0, -1], bindFn: () => [P_.chest], ctrFn: axis });
+    pathTube(B, [[0.05, 1.476, -0.064], [0.053, 1.43, torsoZ(1.43) - 0.01], [0.058, 1.36, torsoZ(1.36) - 0.01], [0.062, 1.26, torsoZ(1.26) - 0.008], [0.064, 1.2, torsoZ(1.2) - 0.007]],
+      { w: 0.034, t: 0.006, slot: T.headwear, segs: 4, up: [0, 0, -1], bindFn: byY, ctrFn: axis }); // (flat on the cloth)
   }
   B.end();
 
