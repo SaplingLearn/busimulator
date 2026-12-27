@@ -36,7 +36,7 @@ export const MATS = {
   reverse: M(0xd9dbdc, CLS.lens, { lamp: LAMP.reverse }), reflA: M(0xa85312, CLS.lens), reflR: M(0x6a0a0c, CLS.lens),
   headU: M(0, CLS.head, { lamp: LAMP.head, patch: true, kind: 0 }), tailU: M(0, CLS.tail, { lamp: LAMP.tail, patch: true, kind: 0 }), brakeDisc: M(0, CLS.disc), rubberM: M(0x1b1b1d),
   plate: M(0xe4e3dc), plateDark: M(0x141516), mirror: M(0x9fb0bb, CLS.metal),
-  skin: M(0x8a5f49, CLS.room), coat: M(0x2a3242, CLS.room), hair: M(0x1d1613, CLS.room), permit: M(0xe2ded2),
+  skin: M(0xd6a486, CLS.room), coat: M(0x8494ab, CLS.room), hair: M(0x35261f, CLS.room), permit: M(0xe2ded2),
   white: M(0xe9e9e6, CLS.paint), whiteRib: M(0xcfcfcb, CLS.paint), wood: M(0x6f5b43), alu: M(0xa4a7aa, CLS.metal), rubber: M(0x131314), yellow: M(0xe0a11c, CLS.paint),
 };
 const T = MATS;
