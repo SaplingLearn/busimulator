@@ -30,6 +30,11 @@ walls 0.65 m thick whose tops are level, so they stand 4.4 m over the sidewalk a
 flight, pale stone, handrails (one is read in a photograph, its form is not), pickets on the side walls, the shrubs on the ledge
 north of the steps. Nobody's feet follow the treads: like the bridges' stairs they walk on the slope through the treads' middles.
 
+## What else follows the low ground
+The camera behind the player (never in the earth behind a wall, `shut()` in `src/player.js`), the dirty foot of walls
+(`landTexture()` in `src/building-surface.js`), the haze under lamps (green of `lookDeck`, `src/look-fields.js`). The landscape
+architect's photographs show the arena's steps in grey granite; none shows the steps to Buick Street.
+
 ## Estimates
 Buick Street's blend up to the avenue; walls of the car parks (concrete, chain link, ivy); the lawn's wall in cut stone; how many cars
 stand in the car park (62 % of the bays that are clear); windows and courses of the storey under the court's level.

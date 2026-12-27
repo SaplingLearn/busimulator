@@ -11,12 +11,22 @@ const hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.54
 
 export function drawLand(K) {
   const set = (tier, fin, col) => { K.tier = tier; K.fin = fin; K.col = col; };
-  /** A wall's low face along a-b, `out` metres off the line towards the low ground, from top down to the ground. */
-  const down = (a, b, side, out, top, step = 6) => {
+  /** How much longer a wall's low face is at its end e (-1 the first), so that it meets the face of the wall beside it. */
+  const mitre = (i, e, side, out) => {
+    const n = OUTLINE.length, k = (i + e + n) % n, wall = (q) => (q === 'street' ? 'bank' : q);
+    if (i < 0 || wall(OUTLINE[k][2]) !== wall(OUTLINE[i][2])) return 0;
+    const way = (j) => { const [p, q] = [OUTLINE[j], OUTLINE[(j + 1) % n]]; return Math.atan2(q[1] - p[1], q[0] - p[0]); }, first = e < 0 ? k : i, next = e < 0 ? i : k;
+    const turn = Math.atan2(Math.sin(way(next) - way(first)), Math.cos(way(next) - way(first)));
+    return -side * out * Math.tan(turn / 2); // (away from the low ground the wall's face grows longer)
+  };
+  /** A wall's low face along a-b, `out` metres off the line towards the low ground, from top down to the ground. i: the
+   *  number of the outline's stretch: its ends are mitred against the walls beside it, or a slit stays open there. */
+  const down = (a, b, side, out, top, i = -1, step = 6) => {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ex = (b[0] - a[0]) / L, ez = (b[1] - a[1]) / L, nx = -ez * side, nz = ex * side, n = Math.max(1, Math.ceil(L / step));
     const at = (s, y) => [a[0] + ex * s + nx * out, y, a[1] + ez * s + nz * out], foot = (s) => Math.min(top, landY(a[0] + ex * s + nx * 0.3, a[1] + ez * s + nz * 0.3)) - 0.25;
-    for (let i = 0; i < n; i++) {
-      const s = L * i / n, t = L * (i + 1) / n, p = at(s, foot(Math.max(0.05, s))), q = at(t, foot(Math.min(L - 0.05, t))), r = at(t, top), o = at(s, top);
+    const m0 = mitre(i, -1, side, out), m1 = mitre(i, 1, side, out);
+    for (let k = 0; k < n; k++) {
+      const s = L * k / n, t = L * (k + 1) / n, s1 = k ? s : -m0, t1 = k < n - 1 ? t : L + m1, p = at(s1, foot(Math.max(0.05, s))), q = at(t1, foot(Math.min(L - 0.05, t))), r = at(t1, top), o = at(s1, top);
       if (side < 0) K.quad(q, p, o, r); else K.quad(p, q, r, o); // (faces the low ground)
     }
   };
@@ -41,12 +51,12 @@ export function drawLand(K) {
     const b = OUTLINE[(i + 1) % OUTLINE.length], a = [x, z], { L, u, m } = along(a, b); if (L < 0.05) return;
     // which side is the low one: the outline runs one way round
     const side = LOW_SIDE, lo = landY(m[0] - u[1] * side * 0.4, m[1] + u[0] * side * 0.4);
-    if (kind === 'parapet') { set('main', FIN.stone, STONE); down(a, b, side, 0.175, 0); } // the parapet on it: tools/closeup/stuvi_grounds.py
+    if (kind === 'parapet') { set('main', FIN.stone, STONE); down(a, b, side, 0.175, 0, i); } // the parapet on it: tools/closeup/stuvi_grounds.py
     else if (kind === 'bed') { set('main', FIN.stone, STONE); down(a, b, side, 0.0, 0.05); }
     else if (kind === 'ledge') { set('main', FIN.stone, STONE); down(a, b, side, 0.0, LEDGE.y + 0.3); set('mid', FIN.plain, CAP); K.box([m[0], LEDGE.y + 0.33, m[1]], [L / 2, 0.05, 0.2], u); }
     else if (kind === 'bank' || kind === 'street') {
       if (lo > -0.25 && landY(a[0] - u[1] * side * 0.4, a[1] + u[0] * side * 0.4) > -0.25 && landY(b[0] - u[1] * side * 0.4, b[1] + u[0] * side * 0.4) > -0.25) { fence(a, b, Math.max(0, lo), 1.8); return; }
-      set('main', FIN.concrete, CONCRETE); down(a, b, side, 0.12, 0.12);
+      set('main', FIN.concrete, CONCRETE); down(a, b, side, 0.12, 0.12, i);
       set('main', FIN.concrete, CONCRETE_CAP); K.box([m[0], 0.16, m[1]], [L / 2 + 0.1, 0.09, 0.22], u, 'b'); // coping
       fence(a, b, 0.25, kind === 'bank' ? 1.2 : 1.8);
       if (kind !== 'street') return;

@@ -10,6 +10,7 @@ import { createSurface } from '../src/surface.js';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { markDecks, planRiverBridges } from '../src/streets/river-bridges.js';
 import { CELLS, KIND, LAND_BOX, LEDGE, OUTLINE, STAIR, aboveLand, landPieces, landSlope, landY, isLow, sinkFlat } from '../src/land.js';
+import { drawLand } from '../src/streets/land-draw.js';
 import { stuviBays } from '../src/stuvi-lot.js';
 import { streetFurnitureWalls } from '../src/street-furniture-place.js';
 
@@ -68,6 +69,17 @@ const H = (x, z, y) => decks.groundY(x, z, y, surface.surfaceY(x, z)), [X0, Z0, 
   check(!open.length, 'a wall stands along every drop', open.slice(0, 12).map(([x, z, k, d]) => `${k} ${x.toFixed(1)},${z.toFixed(1)}: ${d.toFixed(1)} m`).join('; '));
 }
 
+// ---- the walls' faces meet at the corners ----
+{
+  const quads = [], K = new Proxy({}, { get: (o, k) => (k === 'quad' ? (...v) => quads.push(v) : k in o ? o[k] : () => {}), set: (o, k, v) => { o[k] = v; return true; } }), wall = (k) => (k === 'street' ? 'bank' : k), apart = [];
+  drawLand(K);
+  OUTLINE.forEach(([x, z, k], i) => {
+    if (wall(k) !== wall(OUTLINE.at(i - 1)[2]) || !['bank', 'parapet'].includes(wall(k))) return;
+    const at = new Set(quads.flat().filter((v) => Math.hypot(v[0] - x, v[2] - z) < 0.4 && Math.abs(v[1]) < 0.13).map((v) => `${v[0].toFixed(2)},${v[2].toFixed(2)}`)); if (at.size > 1) apart.push(`${x},${z}`);
+  });
+  check(!apart.length, 'no slit between two walls at a corner', apart.join('; '));
+}
+
 // ---- where one gets to on foot from the main door ----
 {
   const S = 0.3, R = 0.35, B = [-870, -425, -600, -140], W = Math.ceil((B[2] - B[0]) / S), seen = new Float32Array(W * Math.ceil((B[3] - B[1]) / S)).fill(NaN), q = [];
@@ -81,7 +93,7 @@ const H = (x, z, y) => decks.groundY(x, z, y, surface.surfaceY(x, z)), [X0, Z0, 
   }
   const at = (x, z) => { for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) { const y = seen[(Math.round((z - B[1]) / S) + b) * W + Math.round((x - B[0]) / S) + a]; if (y === y) return y; } return NaN; };
   check(!jumps.length, 'nobody can step up or down more than a kerb', jumps.join('; '));
-  for (const [n, x, z, y] of [['the landing of the steps', -684, -220, -2.12], ['the foot of the steps', -676, -218.8, -4.25], ['Buick Street', -664, -200, -3.2], ['the avenue', -700, -145, 0], ['the north court', -695, -282.5, -4.6], ['the car park', -745, -300, -5.4], ['the foot of the lawn\'s wall', -758, -274, -5.7], ['the yard', -790, -330, -2.6], ['the street behind', -740, -343, -5], ['the western car park', -815, -349, 0], ['the lawn', -750, -262, 0], ['the gym\'s door side', -770, -160, 0], ['the alley', -790, -240, 0]]) { const g = at(x, z); check(Math.abs(g - y) < 0.6, `one can walk from the main door to ${n}`, `${g.toFixed(2)}`); }
+  for (const [n, x, z, y] of [['the landing of the steps', -684, -220, -2.12], ['the foot of the steps', -676, -218.8, -4.25], ['Buick Street', -664, -200, -3.2], ['the avenue', -700, -145, 0], ['the north court', -695, -282.5, -4.6], ['the car park', -745, -300, -5.4], ['the foot of the lawn\'s wall', -758, -274, -5.7], ['the yard', -790, -330, -2.6], ['the street behind', -740, -343, -5], ['the western car park', -815, -349, 0], ['the lawn', -750, -262, 0], ['the gym\'s door side', -770, -160, 0], ['the alley', -790, -240, 0], ['the arena\'s own doors', -816, -184, 0]]) { const g = at(x, z); check(Math.abs(g - y) < 0.6, `one can walk from the main door to ${n}`, `${g.toFixed(2)}`); }
 }
 
 // ---- cars in the car park ----
