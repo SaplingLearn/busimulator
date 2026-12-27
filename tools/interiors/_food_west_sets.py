@@ -19,22 +19,30 @@ TOP = {"fw_grill_table": .75, "fw_table_banquet": .75, "fw_table_four": .75, "fw
 
 
 class Eat:
-    """A room as its guests see it: x from its left wall, z from the wall with the street door."""
+    """A room as its guests see it: x from its left wall, z from the wall with the street door. street: a place, the door nearest
+    to it counts; or the turn of the plan's front (0: the avenue), where the door is in another wall than the glass."""
 
     def __init__(self, D, street=None):
         self.D, self.I, self.r = D, D.I, D.r
+        self.staff = []                                     # behind counters: no table for guests there
         r = self.r
         doors = [d for d in D.doors if d[3].kind == "entry"] or D.doors[:1]
-        self.door = doors[0] if street is None else min(doors, key=lambda d: math.dist(self._mid(d), street))
+        turned = isinstance(street, (int, float))
+        self.door = doors[0] if street is None or turned else min(doors, key=lambda d: math.dist(self._mid(d), street))
         n = r.edge(self.door[0])[4]
-        self.turn = rot_of(n) - 180
+        self.turn = (rot_of((0.0, 1.0)) + street if turned else rot_of(n)) - 180
         self.ex, self.ez = rot((1, 0), self.turn), rot((0, -1), self.turn)
         dot = lambda p, e: p[0] * e[0] + p[1] * e[1]
         self.x0, self.z0 = min(dot(p, self.ex) for p in r.ring), min(dot(p, self.ez) for p in r.ring)
         self.W, self.Z = max(dot(p, self.ex) for p in r.ring) - self.x0, max(dot(p, self.ez) for p in r.ring) - self.z0
         m = self._mid(self.door)
         self.dx, self.dz = self.local(m)
-        self.free(self.dx - .65, self.dz, self.dx + .65, min(self.Z, self.dz + 1.9))        # the way in
+        nx, nz = n[0] * self.ex[0] + n[1] * self.ex[1], n[0] * self.ez[0] + n[1] * self.ez[1]
+        self.side = nz < .7                                 # the door is in a side wall
+        if self.side:
+            self.free(min(self.dx, self.dx + 1.9 * nx), self.dz - .65, max(self.dx, self.dx + 1.9 * nx), self.dz + .65)
+        else:
+            self.free(self.dx - .65, self.dz, self.dx + .65, min(self.Z, self.dz + 1.9))        # the way in
 
     def _mid(self, d):
         a, _, _, q, _ = self.r.edge(d[0])
@@ -118,16 +126,16 @@ class Eat:
             x, z = self.local((p["u"], p["v"]))
             return self.hang(part, x, z, p["rot"] - self.turn + a, self.r.h + self.D.box(part)[2] - low, tint)
 
-    def lane(self, x, back=0.0, w=.9, z=.3):
+    def lane(self, x, back=0.0, w=.9, z=.3, skip=()):
         """A way at x from the front to the doors in the back wall, and from the street door to it. back: how far from the
         back wall it turns (a counter stands there)."""
         h, z1 = w / 2, self.Z - back
         self.free(x - h, z, x + h, z1)
         if abs(x - self.dx) > .7:
             a, b = sorted((x, self.dx))
-            self.free(a, self.dz + 1.25, b, self.dz + 1.25 + w)
+            self.free(a, self.dz - .5, b, self.dz + .5) if self.side else self.free(a, self.dz + 1.25, b, self.dz + 1.25 + w)
         for d in self.D.doors:
-            if d is self.door:
+            if d is self.door or d in skip:
                 continue
             u, v = self.local(self._mid(d))
             if v > self.Z - .8:                              # in the back wall
@@ -183,37 +191,61 @@ class Eat:
                 self.on(t, meal, .31, -.17, 180 + R.choice((0, 5, -6)))
 
 
-def fill(E, table="table_cafe_square", chair="chair_bentwood", n=2, lay=(), gap=(.62, .55), a=None, most=99, area=None, lamp=None, low=1.75, **c):
+def easy(E, x, z, tint, seat="armchair_club", n=4, table="table_coffee", rug="#B8A58A", lay="mug"):
+    """Deep chairs round a low table on a carpet."""
+    D = E.D
+    t = E.put(table, x, z, 0, tint="wood")
+    if not t:
+        return None
+    E.put("rug_round", x, z, 0, tint=rug, y=.001)
+    D.on(t, lay, .2, .05, 20, top=D.box(table)[3])
+    g = D.box(seat)[5]
+    for k in range(n):
+        q = (0, 180, 90, 270)[k]
+        r = (D.box(table)[5] if q in (0, 180) else D.box(table)[1]) + .32 + g
+        D.at(t, seat, r * math.sin(math.radians(q)), r * math.cos(math.radians(q)), q + 180 + D.rng.uniform(-9, 9), tint=tint)
+    return t
+
+
+def fill(E, table="table_cafe_square", chair="chair_bentwood", n=2, lay=(), gap=(.62, .55), a=None, most=16, area=None, lamp=None, low=1.75, **c):
     """Tables with chairs on the grid that takes most of them. gap: what stays free between two groups, across and along."""
     D = E.D
     b, q = D.box(table), D.box(chair)
     s = q[5] - q[4] + .02
-    best = None
     x0, z0, x1, z1 = area or (0.0, 0.0, E.W, E.Z)
-    for ang in ((0, 90) if a is None else (a,)):
-        if "banquet" in table or "round" in table:
-            w = d = 2 * (b[1] - .06 + s)
-        else:
-            m = max(1, int(2 * b[1] / .58))
-            w, d = 2 * b[1] + (2 * s if n > 2 * m else 0), 2 * b[5] + 2 * s
-        if ang == 90:
-            w, d = d, w
-        px, pz = w + gap[0], d + gap[1]
-        for i in range(6):
-            for j in range(6):
-                got, x = [], x0 + .12 + w / 2 + px * i / 6
-                while x + w / 2 < x1 - .08:
-                    z = z0 + .12 + d / 2 + pz * j / 6
-                    while z + d / 2 < z1 - .08:
-                        ring = [E.plan(*p) for p in ((x - w / 2, z - d / 2), (x + w / 2, z - d / 2), (x + w / 2, z + d / 2), (x - w / 2, z + d / 2))]
-                        if D.free(ring, E.r.y + .05, E.r.y + 1.1):
-                            got.append((x, z))
-                        z += pz
-                    x += px
-                if best is None or len(got) > len(best[0]):
-                    best = (got, ang)
-    out = []
-    for x, z in best[0][:most]:
+    for wide in (1, 1.4, 1.9, 2.5):                         # a big room: farther apart, not one full end
+        best = None
+        for ang in ((0, 90) if a is None else (a,)):
+            if "banquet" in table or "round" in table:
+                w = d = 2 * (b[1] - .06 + s)
+            else:
+                m = max(1, int(2 * b[1] / .58))
+                w, d = 2 * b[1] + (2 * s if n > 2 * m else 0), 2 * b[5] + 2 * s
+            if ang == 90:
+                w, d = d, w
+            px, pz = w + gap[0] * wide, d + gap[1] * wide
+            for i in range(6):
+                for j in range(6):
+                    got, x = [], x0 + .12 + w / 2 + px * i / 6
+                    while x + w / 2 < x1 - .08:
+                        z = z0 + .12 + d / 2 + pz * j / 6
+                        while z + d / 2 < z1 - .08:
+                            ring = [E.plan(*p) for p in ((x - w / 2, z - d / 2), (x + w / 2, z - d / 2), (x + w / 2, z + d / 2), (x - w / 2, z + d / 2))]
+                            if any(x + w / 2 > p[0] and x - w / 2 < p[2] and z + d / 2 > p[1] and z - d / 2 < p[3] for p in E.staff):
+                                z += pz
+                                continue
+                            if D.free(ring, E.r.y + .05, E.r.y + 1.1):
+                                got.append((x, z))
+                            z += pz
+                        x += px
+                    if best is None or len(got) > len(best[0]):
+                        best = (got, ang)
+        if len(best[0]) <= most * 1.1:
+            break
+    out, got = [], best[0]
+    if len(got) > most:                                     # fewer than would fit: all over the room, not one end of it full
+        got = [got[int((k + .5) * len(got) / most)] for k in range(most)]
+    for x, z in got:
         t = E.table(table, x, z, best[1], chair, n, lay, **c)
         if t:
             out.append(t)
@@ -227,6 +259,10 @@ def order(E, side, t0, line, back=1.0, gear=(), board=None, boards=1, tops=(), q
     wall); tops: (number in the line, part, dx, dz, turn[, tint]); gear: what stands against the wall behind; board: a
     menu hung over it; stools: (part, how many a piece, tint, tint2); queue: metres kept free before it."""
     D, out, t = E.D, [], t0
+    end = t0 + sum(D.box(p)[1] - D.box(p)[0] for p in line)
+    inner = [d for d in D.doors if side in ("left", "right") and d is not E.door and d[0] == E.edge(side) and t0 - .3 < E.local(E._mid(d))[1] < end + .3]
+    if inner:                                               # a kitchen door behind the counter: room for its leaf
+        back = max(back, 1.32)
     tint_of = lambda k: tint if isinstance(tint, (str, type(None))) else tint[k % len(tint)]
     for k, part in enumerate(line):
         b = D.box(part)
@@ -239,12 +275,14 @@ def order(E, side, t0, line, back=1.0, gear=(), board=None, boards=1, tops=(), q
     for i, part, dx, dz, turn, *c in tops:
         if i < len(out):
             E.on(out[i], part, dx, dz, turn, *c)
-    c = back + max(D.box(p["part"])[5] - D.box(p["part"])[4] for p in out) + (.70 if stools else 0)
+    c = back + max(D.box(p["part"])[5] - D.box(p["part"])[4] for p in out)
+    E.staff.append((0, t0 - 1.2, c, t + 1.4) if side == "left" else (E.W - c, t0 - 1.2, E.W, t + 1.4) if side == "right" else (t0 - .8, E.Z - c, t + .8, E.Z))
+    c += (.70 if stools else 0)
     if side in ("left", "right"):                           # room to stand in line, and the way past it to the back
         if queue and not stools:
             E.free(*((c, t0) if side == "left" else (E.W - c - queue, t0)), *((c + queue, t) if side == "left" else (E.W - c, t)))
         w = .95
-        E.lane(c + w / 2 if side == "left" else E.W - c - w / 2, w=w, z=t0 - .4)
+        E.lane(c + w / 2 if side == "left" else E.W - c - w / 2, w=w, z=t0 - .4, skip=inner)
     else:
         E.free(t0, E.Z - c - queue, t, E.Z - c)
         E.lane(E.dx, c + .02)
@@ -315,7 +353,7 @@ def window_bar(E, top="wood", seat="leather", lay=(), side="front", stool="stool
     """High tables along the glass with stools: one looks at the avenue."""
     D, out = E.D, []
     a, b = (.12, E.dx - .72), (E.dx + .72, E.W - .12)
-    x, x1 = max((a, b), key=lambda q: q[1] - q[0])
+    x, x1 = (.12, E.W - .12) if E.side else max((a, b), key=lambda q: q[1] - q[0])
     while x + 1.8 <= x1 + .02:
         t = E.off(side, "table_high", x + .9, .10, tint=top)
         if t:
@@ -381,7 +419,10 @@ def coffee(D, side=None, street=None):
     bench(E, o, 2.7, max(0, int((E.Z - 5.6) / 1.2)), "cloth", lay=(None, "mug"), top="#E8E2D4", seat2="wood", lamp=("fw_drop", "#2F5D50"))
     for z in (E.Z * .52,):
         E.table("table_dining_large", E.W * .5 + (.2 if o == "left" else -.2), z, 90, "stool_low", 6, ("laptop", "plant_table"), tint="wood", seat="wood")
-    fill(E, "table_cafe", "chair_bentwood", 2, ("mug",), tint="#E8E2D4", seat2="wood")
+    if E.W > 9:                                              # a big room: deep chairs in the middle and at the back
+        for x, z in ((.50, .27), (.56, .82)):
+            easy(E, E.W * (x if o == "left" else 1 - x), E.Z * z, "#7A4A32" if z > .5 else "#5E6B4A")
+    fill(E, "table_cafe", "chair_bentwood", 2, ("mug",), tint="#E8E2D4", seat2="wood", most=9)
     rest(E, "pendant_globe", 2.6, 2.4, "#BA9650", 3, 3, True, ducts=.3)
     D.finish()
 
@@ -394,7 +435,7 @@ def donuts(D, side=None, street=None):
     order(E, s, 1.9, ["fw_donut_case"] * n + ["fw_counter_tile"], 1.0, gear=("fw_donut_wall",) * (1 if n < 2 else 2) + ("unit_sink",), board="fw_menu_donuts", boards=1, tint=("#E7A0AE", "#F0E6D2"), tint2="#F4F0E6",
           tops=((n, "till", -.3, 0, 180), (n, "coffee_maker", .25, -.1, 180), (0, "fw_donuts", .2, 0, 0)))
     window_bar(E, top="#F0E6D2", seat="#D86A82", lay=("fw_donuts", "cup_paper"))
-    fill(E, "table_cafe", "chair_bentwood", 2, ("fw_donuts",), tint="#F7F3EA", seat="#D86A82", seat2="#EFE4D0")
+    fill(E, "table_cafe", "chair_bentwood", 2, ("fw_donuts",), tint="#F7F3EA", seat="#D86A82", seat2="#EFE4D0") if E.W > 4.2 else None
     E.wall(other(s), "fw_neon_cup", E.Z * .45)
     rest(E, "pendant_globe", 2.2, 2.4, "#E7A0AE", 1, 2, kinds=("picture_abstract",))
     D.finish()
@@ -417,6 +458,10 @@ def bubble_tea(D, side=None, street=None, ices=False):
     fill(E, "table_cafe", "stool_low", 2, ("fw_tea_cups",), tint="#FBF8F0", seat="#D9B98C")
     rest(E, "pendant_globe_large" if E.r.h > 3.5 else "pendant_globe", 2.3, 2.3, "#F2EDE2", 2, 2, kinds=("picture_abstract",))
     D.finish()
+
+
+def bubble_tea_ices(D, side=None, street=None):
+    return bubble_tea(D, side, street, True)
 
 
 def sushi(D, side=None, street=None):
@@ -745,7 +790,8 @@ def blue_caffe(D, side=None, street=None):
           tops=((2, "espresso_machine", -.2, -.05, 180), (2, "till", .55, 0, 180), (3, "glasses_row", 0, 0, 0), (3, "coffee_grinder", .5, -.1, 180)))
     o = other(s)
     bench(E, o, 2.4, max(0, min(8, int((E.Z - 5) / 1.2))), "#2F4F7A", "#3A2A20", "table_cafe", lay=("mug",), top="#EDEBE4", seat="#C9A24A", seat2="#3A2A20", lamp=("fw_drop", "#2F4F7A"))
-    fill(E, "table_cafe", "chair_bentwood", 3, ("mug",), tint="#EDEBE4", seat2="#3A2A20")
+    easy(E, E.W * (.36 if o == "left" else .64), E.Z * .8, "#2F4F7A", rug="#C9A24A")
+    fill(E, "table_cafe", "chair_bentwood", 3, ("mug",), tint="#EDEBE4", seat2="#3A2A20", most=7)
     rest(E, "pendant_globe", 2.6, 2.4, "#BA9650", 3, 5, True)
     D.finish()
 
@@ -755,12 +801,14 @@ def market(D, side=None, street=None):
     E = Eat(D, street)
     s = side or far(E)
     o = other(s)
-    order(E, s, 1.9, ["fw_donut_case", "fw_donut_case", "fw_counter_slat", "fw_counter_slat"], 1.05, gear=("fw_donut_wall", "unit_sink", "unit_base", "fridge_reach"), board="fw_menu_donuts", boards=2, tint=("#E98A3A", "#E98A3A", "#D0B48C", "#D0B48C"), tint2="#F4F0E6",
-          tops=((2, "till", -.3, 0, 180), (2, "coffee_urn", .25, -.1, 180), (3, "espresso_machine", -.1, -.05, 180), (3, "fw_cups", .4, .1, 0)))
     x = 1.2
     while x < E.W - 1.2:                                     # coolers and shelves along the back
         E.wall("back", ("fridge_drinks_double", "shelf_shop", "shelf_shop_drinks")[int(x / 1.45) % 3], x)
         x += 1.45
+    order(E, s, 1.9, ["fw_donut_case", "fw_donut_case", "fw_counter_slat", "fw_counter_slat"], 1.05, gear=("fw_donut_wall", "unit_sink", "unit_base", "fridge_reach"), board="fw_menu_donuts", boards=2, tint=("#E98A3A", "#E98A3A", "#D0B48C", "#D0B48C"), tint2="#F4F0E6",
+          tops=((2, "till", -.3, 0, 180), (2, "coffee_urn", .25, -.1, 180), (3, "espresso_machine", -.1, -.05, 180), (3, "fw_cups", .4, .1, 0)))
+    if E.W > 11:                                             # the second counter: greens in a bowl
+        order(E, o, 5.4, ["fw_line_green", "fw_counter_tile"], 1.05, gear=("unit_base", "unit_sink"), board="fw_menu_green", tint="#6F9A62", tint2="#F4F0E6", tops=((1, "till", 0, 0, 180), (1, "fw_greens", .35, .05, 0)))
     for x in (.36, .50, .64) if E.W > 9 else (.45,):
         X = E.W * x if o == "right" else E.W * (1 - x)
         for k, p in enumerate(("gondola", "gondola_b")):
@@ -784,11 +832,9 @@ def stall(E, side, t, kind):
         return p
     line, gear, tint, tops, seat = {
         "noodles": (["bar_counter", "bar_counter"], ("range_restaurant", "table_prep", "sink_commercial"), "#7A3A2A", ((0, "till", -.5, 0, 180), (0, "flats_noodles", .3, .1, 0), (1, "flats_noodles", -.3, .1, 0), (1, "flats_bowls", .4, -.1, 0)), "#C2452F"),
-        "dumplings": (["fw_counter_slat"] * 3, ("range_restaurant", "table_prep", "fridge_reach"), "#8A5A36", ((0, "till", 0, 0, 180), (1, "fw_rolls", 0, .05, 0), (2, "fw_teapot", 0, 0, 0)), None),
-        "grill": (["fw_line_grill", "fw_counter_tile"], ("fw_griddle", "table_prep", "fryer"), "#2F5F4A", ((1, "till", 0, 0, 180), (1, "fw_sauces", .3, .15, 0)), None),
-        "curry": (["fw_line_grill", "fw_counter_tile"], ("range_restaurant", "table_prep", "fryer"), "#C9782E", ((1, "till", 0, 0, 180), (1, "fw_curry", .3, .1, 0)), None),
-        "ices": (["fw_ice_case", "fw_counter_tile", "fw_counter_tile"], ("unit_sink", "unit_base", "fridge_reach"), "#F2C4C8", ((1, "till", 0, 0, 180), (2, "fw_sealer", -.2, 0, 180), (2, "fw_tea_cups", .3, .05, 0)), None),
-        "bakery": (["counter_pastry", "counter_pastry", "fw_counter_slat"], ("fw_donut_wall", "unit_sink"), "#B98A4E", ((2, "till", .2, 0, 180), (2, "fw_cups", -.3, .1, 0)), None)}[kind]
+        "skewers": (["fw_line_grill", "fw_counter_tile"], ("fw_griddle", "fryer", "fryer", "table_prep"), "#33496A", ((1, "till", 0, 0, 180), (1, "fw_basket", .3, .1, 0)), None),
+        "wok": (["fw_line_grill", "fw_counter_tile"], ("range_restaurant", "range_restaurant", "table_prep"), "#C9782E", ((1, "till", 0, 0, 180), (1, "fw_curry", .3, .1, 0)), None),
+        "vegan": (["fw_line_green", "fw_counter_tile"], ("table_prep", "sink_commercial", "fridge_reach"), "#5F8F5A", ((1, "till", 0, 0, 180), (1, "fw_greens", .3, .1, 0)), None)}[kind]
     d = max(D.box(q)[5] - D.box(q)[4] for q in line)
     x, back = t - 1.95, 3.0 - d
     for k, q in enumerate(line):
@@ -826,7 +872,7 @@ def food_hall(D, stalls=()):
     for k, z in enumerate((5.6, 14.4)):                      # planting beds as islands
         for x in (mid - 4.4, mid + 4.4):
             E.put("plant_palm", x, z, 40 * k, tint="#2A8C84")
-    fill(E, "table_dining_large", "chair_stack", 6, ("fw_curry", "flats_noodles"), gap=(1.15, .85), a=0, tint="#C99A5A", seat="#2A8C84", area=(area[0], 4.0, area[2], E.Z * .55), most=10)
+    fill(E, "table_dining_large", "chair_stack", 6, ("fw_curry", "flats_noodles"), gap=(1.15, .85), a=0, tint="#C99A5A", seat="#2A8C84", area=(area[0], 4.0, area[2], E.Z * .55), most=12)
     fill(E, "table_high", "stool_wood", 6, ("fw_basket", "fw_tea_cups"), gap=(1.1, .8), a=0, tint="#8A5A36", seat="#3A3634", area=(area[0], E.Z * .55, area[2], E.Z * .55 + 2.6), most=6)
     fill(E, "table_cafe", "chair_bentwood", 3, ("fw_tacos",), gap=(.9, .8), tint="#EFE8DA", seat="#B4553A", seat2="#3A3634", area=(area[0], E.Z * .55 + 2.6, area[2], area[3]), most=14)
     for k in range(5):
@@ -850,7 +896,7 @@ def back_kitchen(D):
     big_kitchen(D)
 
 
-SHOPS = {f.__name__: f for f in (coffee, donuts, bubble_tea, sushi, seafood_house, seafood_boil, thai, pasta, viet, korean_grill, halal_grill, taqueria, taco_bar, cantina, chicken, fiery, southern, pho, pizza, pizzeria, subs, bowls, burritos,
+SHOPS = {f.__name__: f for f in (coffee, donuts, bubble_tea, bubble_tea_ices, sushi, seafood_house, seafood_boil, thai, pasta, viet, korean_grill, halal_grill, taqueria, taco_bar, cantina, chicken, fiery, southern, pho, pizza, pizzeria, subs, bowls, burritos,
                                  kimbap, wraps, blue_caffe, market)}
 
 # floor, walls, ceiling, dado and wall of its own for each kind: I.room options
@@ -879,7 +925,8 @@ LOOKS = {
     "burritos": dict(floor_mat="concrete_polished", wall_mat="brick_red", ceil_mat="#38393B/plaster", dado=("#8A5A36/wood", 1.1), skirting="trim_black"),
     "kimbap": dict(floor_mat="fw_pale_boards", wall_mat="#F6EFDC/plaster", dado=("fw_slats", 1.1), skirting="trim_white"),
     "wraps": dict(floor_mat="vinyl_grey", wall_mat="#F0E4CC/plaster", dado=("#C46A3C", 1.1), skirting="trim_white"),
-    "blue_caffe": dict(floor_mat="marble", wall_mat="#C9D6E4/plaster", dado=("#2F4F7A", 1.1), skirting="#2F4F7A", crown="trim_white"),
+    "blue_caffe": dict(floor_mat="checker_bw", wall_mat="#C9D6E4/plaster", dado=("#2F4F7A", 1.1), skirting="#2F4F7A", crown="trim_white"),
 }
 LOOKS["market"] = dict(floor_mat="terrazzo", wall_mat="#F2EEE2/plaster", walls={"right": "#E9B27A/plaster"}, skirting="trim_grey")
 LOOKS["cantina"] = dict(LOOKS["taco_bar"], wall_mat="#E9D6AE/plaster", floor_mat="fw_terracotta", dado=("#2A6F8C", 1.1), skirting="#2A6F8C")
+LOOKS["bubble_tea_ices"] = dict(LOOKS["bubble_tea"], floor_mat="checker_bw", walls={"back": "#F2C4C8/plaster"})

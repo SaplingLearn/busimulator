@@ -600,7 +600,7 @@ def shutter(P, paint="smoke/plain", w=2.6, h=2.5, y=.0):
     P.box("steel", -.12, .12, y + .10, y + .13, .036, .06)
 
 
-STALLS = {"noodles": ("NOODLES", (178, 52, 40)), "grill": ("GRILL", (40, 74, 62)), "ices": ("TEA & ICES", (214, 120, 146)), "bakery": ("BAKERY", (196, 146, 76)), "curry": ("CURRY", (206, 120, 40)), "dumplings": ("DUMPLINGS", (58, 88, 120)),
+STALLS = {"noodles": ("NOODLES", (178, 52, 40)), "skewers": ("SKEWERS", (40, 58, 84)), "wok": ("SPICY WOK", (206, 120, 40)), "vegan": ("VEGAN", (74, 122, 70)),
           "shut": ("", (96, 100, 104))}
 
 

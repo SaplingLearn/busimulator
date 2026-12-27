@@ -122,12 +122,13 @@ def bent_row(I, b):
 
 
 def food_hall(I, b):
+    """Four stalls are let, the kinds the map shows in December 2026; the others have their shutters down (refs/survey/signs.md, 1 Brighton)."""
     P = plan(I, b, 5.6)
     v = 27.0
     q = 0.35
     corner = [(q, q), (27.8, q), (b.W - q, 2.55), (b.W - q, v), (q, v)]      # the glass goes across the corner of the street
-    r = P.room(0, "food hall", "room", None, F.food_hall, (("left", 6.4, "noodles"), ("left", 10.8, "shut"), ("left", 15.2, "curry"), ("left", 19.6, "shut"),
-                                                                       ("back", 6.2, "bakery"), ("back", 10.6, "shut"), ("back", 16.4, "ices"), ("back", 20.8, "shut"), ("back", 25.2, "grill")), always=True, poly=corner,
+    r = P.room(0, "food hall", "room", None, F.food_hall, (("left", 6.4, "noodles"), ("left", 10.8, "shut"), ("left", 15.2, "wok"), ("left", 19.6, "shut"),
+                                                                       ("back", 6.2, "shut"), ("back", 10.6, "vegan"), ("back", 16.4, "shut"), ("back", 20.8, "skewers"), ("back", 25.2, "shut")), always=True, poly=corner,
                opts=dict(floor_mat="concrete_polished", wall_mat="#EFEAE0/plaster", ceil_mat="#54585A/plaster", skirting="trim_black", walls={"right": "brick_white"}))
     for d in b.doors:
         I.entry(r, d)
