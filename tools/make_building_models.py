@@ -9373,6 +9373,9 @@ def landmark_ballpark(mesh, b, ctx, rng, vols):
     outline_o = offset_ring_var(outline, [0.0 if {outline[i], outline[(i + 1) % on]} == set(chord) else WALL_OUT
                                           for i in range(on)])
     lans, over = _ballpark_lansdowne(ctx, outline, outline_o)
+    party = [{outline[i], outline[(i + 1) % on]} == set(chord) for i in range(on)]
+    foot = offset_ring_var(outline, [0.0 if party[i] else WALL_OUT + (0.0 if i in lans else 0.12) for i in range(on)])
+    base = ys[0] + (ys[1] - ys[0]) * 12 / BAND_H + 0.02         # over the granite painted at the foot of the band
     fen_recs = []
     for i in range(on):
         if {outline[i], outline[(i + 1) % on]} == set(chord) or i in lans:
@@ -9388,12 +9391,13 @@ def landmark_ballpark(mesh, b, ctx, rng, vols):
             if u0 == 0.0:
                 fen_recs.append((LmbWall(a, c), ys[k], ys[k + 1], band, int(u1), k))
         mesh.wall("trim_stone", a, c, H - 0.7, H)
+        p, q = foot[i], foot[(i + 1) % on]                      # the water table goes round the corners
+        mesh.detail.wall("trim_stone", p, q, ys[0], base)
+        _face_up(mesh.detail, "trim_stone", [(p[0], base, -p[1]), (q[0], base, -q[1]), (c[0], base, -c[1]), (a[0], base, -a[1])])
     # close up, only on the street walls a player walks past: white frames with their mullions
     # and stone heads on the ground storey, sills on the first floor, a granite water table
-    lmb_windows(mesh.detail, fen_recs, "trim_white", "trim_stone", full=1, upper="sill", head_mat="trim_stone", upto=2)
-    for (wl, y0, y1, band, nb, k) in fen_recs:
-        if k == 0:
-            wl.block(mesh.detail, "trim_stone", 0.0, wl.L, -0.2, 0.45, 0.0, 0.12, "fu")
+    lmb_windows(mesh.detail, fen_recs, "trim_white", "trim_stone", full=1, upper="sill", head_mat="trim_stone", upto=2, bars=0.55,
+                cross=(0.3,), stone={B_BRICK_GROUND: (5, 51.5, 34), B_BRICK: (7, 56, 31)})
     _ballpark_lansdowne_walls(mesh, ctx, outline_o, lans, over, ys, H, facade)
     # 4. The bowl: padded wall, then NROWS rows of green seats on stepped terraces up to the
     #    concourse roof, with a concrete cross-aisle walkway part way up and
@@ -9764,10 +9768,12 @@ def lmb_rects(w, y0, y1, band, nb):
 
 
 def lmb_windows(det, storeys, frame_mat, sill_mat=None, full=4, upper="sill", skip_bands=(), lights=True,
-                w=LMB_FRAME_W, d=LMB_FRAME_D, sill=0.07, head_mat=None, only=None, upto=999):
+                w=LMB_FRAME_W, d=LMB_FRAME_D, sill=0.07, head_mat=None, only=None, upto=999, bars=1.0, cross=(), stone=None):
     """Frames, sills (and optional heads) round every painted window of `storeys`. Storeys with
     index < `full` get the whole frame and its lights; above them `upper` is "frame" (a shallow
-    frame, no outer edges), "sill" (only the sill) or None, up to storey `upto`."""
+    frame, no outer edges), "sill" (only the sill) or None, up to storey `upto`. bars: how stout the bars are beside the
+    frame; cross: transoms besides the painted ones; stone: band -> the texels (top of the lintel, foot of the sill, half
+    their width) of the painted stones, which head and sill then cover whole."""
     n = 0
     for (wl, y0, y1, band, nb, k) in storeys:
         if k >= upto or band in skip_bands or band in LMB_CURTAIN or (only is not None and band not in only):
@@ -9776,22 +9782,27 @@ def lmb_windows(det, storeys, frame_mat, sill_mat=None, full=4, upper="sill", sk
         if hi and upper is None:
             continue
         mull, trans = LMB_LIGHTS.get(band, ((), ()))
+        px = (stone or {}).get(band)
         for (u0, u1, ya, yb) in lmb_rects(wl, y0, y1, band, nb):
+            side, y_head, y_sill = w + 0.08, yb + w + 0.18, ya - w - sill
+            if px:
+                side = max(side, px[2] / TEX_W * wl.L / nb - (u1 - u0) / 2 + 0.01)
+                y_head, y_sill = y1 - (y1 - y0) * px[0] / BAND_H + 0.01, y1 - (y1 - y0) * px[1] / BAND_H - 0.01
             if not hi:
                 wl.frame(det, frame_mat, u0, u1, ya, yb, w, d)
                 if lights:
                     for f in mull:
                         uc = u0 + (u1 - u0) * f
-                        wl.bar(det, frame_mat, uc - w * 0.4, uc + w * 0.4, ya, yb, d * 0.9)
-                    for f in trans:
+                        wl.bar(det, frame_mat, uc - w * 0.4 * bars, uc + w * 0.4 * bars, ya, yb, d * 0.9 * bars)
+                    for f in (*trans, *cross):
                         yc = yb - (yb - ya) * f
-                        wl.bar(det, frame_mat, u0, u1, yc - w * 0.4, yc + w * 0.4, d * 0.9)
+                        wl.bar(det, frame_mat, u0, u1, yc - w * 0.4 * bars, yc + w * 0.4 * bars, d * 0.9 * bars)
                 if head_mat:
-                    wl.block(det, head_mat, u0 - w - 0.08, u1 + w + 0.08, yb + w, yb + w + 0.18, 0.0, d + 0.03, "fudlr")
+                    wl.block(det, head_mat, u0 - side, u1 + side, yb + w, y_head, 0.0, d + 0.03, "fudlr")
             elif upper == "frame":
                 wl.frame(det, frame_mat, u0, u1, ya, yb, w, d * 0.7, outer=False)
             if sill_mat and (not hi or upper in ("sill", "frame")):
-                wl.block(det, sill_mat, u0 - w - 0.06, u1 + w + 0.06, ya - w - sill, ya - w, 0.0, d + 0.06, "fudlr" if not hi else "fd")     # (from the street: its underside)
+                wl.block(det, sill_mat, u0 - side + 0.02, u1 + side - 0.02, y_sill, ya - w, 0.0, d + 0.06, "fudlr" if not hi else "fd")     # (from the street: its underside)
             n += 1
     return n
 
