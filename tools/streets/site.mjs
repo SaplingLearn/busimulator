@@ -2,6 +2,8 @@
 // placing code, so a bolt lands on the very post the game draws. Everything is made when first asked
 // for: a part that only wants kerbs does not wait for the people's benches.
 import { landSlope } from '../../src/land.js';
+import { soilY } from '../../src/raised-beds.js';
+import { onBank } from '../../src/streets/bank.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -91,7 +93,7 @@ export async function createSite({ cover = true } = {}) {
   S.ground = ground; S.bounds = ground.bounds;
   // the ways that stand above the ground, as src/main.js marks them: nothing is laid on the street in their place
   const [{ createDecks, markDecks }, { deckLamps }] = await Promise.all([import('../../src/streets/decks.js'), import('../../src/streets/deck-lamps.js')]);
-  const decks = markDecks(ground) ? S.decks = createDecks(ground) : null;
+  const decks = markDecks(ground) ? S.decks = onBank(createDecks(ground)) : null;
   const [{ buildRoadnet }, { buildTransitLayout }] = await Promise.all([import('../../src/roadnet.js'), import('../../src/transit-data.js')]);
   const net = S.net = buildRoadnet(readJson('public/data/roadnet.json'));
   const layout = S.transit = buildTransitLayout(ground);
@@ -107,7 +109,7 @@ export async function createSite({ cover = true } = {}) {
   const surfaceFile = path.join(ROOT, 'src/surface.js'), has = fs.existsSync(surfaceFile), surface = has ? await import(pathToFileURL(surfaceFile)) : null;
   S.lowered = has && /from '\.\/surface(-levels)?\.js'/.test(fs.readFileSync(path.join(ROOT, 'src/ground.js'), 'utf8'));
   lazy(S, 'core', () => (surface ? surface.createSurface({ ground, net, layout, collision: S.collision }) : null));
-  const over = (f) => (decks ? (x, z) => decks.standY(x, z, f(x, z)) : f); // on a bridge: its deck
+  const over = (f) => (decks ? (x, z) => decks.standY(x, z, f(x, z)) + soilY(x, z) : f); // on a bridge: its deck; in a raised bed: its soil
   S.y = over(S.lowered ? (x, z) => S.core.surfaceY(x, z) : () => DRAWN_Y);
   S.foot = over(S.lowered ? (x, z) => S.core.surfaceY(x, z) : () => STAND_Y);
   /** The uphill gradient of the paving, [per m of x, per m of z], or null where it is level. */
@@ -278,7 +280,7 @@ export async function createSite({ cover = true } = {}) {
     const l = S.lamps, lamps = new Float32Array(l.length * 4), g = S.signals;
     l.forEach((e, i) => lamps.set([e.x, e.z, e.height, e.kind === 'path' ? 1 : e.kind === 'side' ? 2 : 0], i * 4));
     const poles = [...g.heads.map((h) => ({ x: h.poleX, z: h.poleZ })), ...g.pedHeads, ...g.bikeHeads];
-    return sf.placeStreetFurniture({ ground, net, collision: S.collision, surface: S.lowered ? S.core : null, lamps, poles, avoid: sf.streetFurnitureAvoidList(S.places), places: S.places });
+    return sf.placeStreetFurniture({ ground, net, collision: S.collision, surface: S.lowered ? S.core : null, lamps, poles, avoid: sf.streetFurnitureAvoidList(S.places), places: S.places, decks });
   });
   /** Recorded sign posts: { x, z, h, strapped, r, top, plates: [{ kind, w, h, y, z }] } in the item's own frame:
    *  +z is the way the plates look, y the plate's middle, z its face (src/street-signs.js signLayout). strapped:

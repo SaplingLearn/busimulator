@@ -13,6 +13,7 @@ import { FIN } from './mesh-kit.js';
 import { C } from './bridges.js';
 import { way } from './ways.js';
 import { BANK, bankY } from './bank.js';
+import { RAIL, RAMP_RAIL, STONE, walled } from './parkway-sides.js';
 import { PALETTE } from '../ground.js';
 import { identifyBBranch } from '../transit-data.js';
 
@@ -171,7 +172,7 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
       // the parkway (docs/streets/river.md 3): the green picket fence on the river side, a guard rail on
       // the city side only west of the bridge, the rough stone wall from x 337 to 720
       const main = r.k === 'motorway' && !pike;
-      for (const run of runs(r.pts, side, h + (main ? 1.5 : 0.75), main ? 2.4 : 1.9, (x, z, nx, nz) => clear(x, z, nx, nz, 0.5) && !facing(x, z, nx, nz) && rails.gap(x, z) > 0.4 && (!main || nz < 0 || x < -240 || x > 990))) if (run.length > (pike || main ? 4 : 7)) { if (pike) jersey(run); else if (main && run[0].nz < 0 && run[0].x > -760) pickets(run); else guardRail(run, C.teal); }
+      for (const run of runs(r.pts, side, h + (main ? RAIL : RAMP_RAIL), main ? 2.4 : 1.9, (x, z, nx, nz) => clear(x, z, nx, nz, 0.5) && !facing(x, z, nx, nz) && rails.gap(x, z) > 0.4 && (!main || nz < 0 || x < -240 || x > 990))) if (run.length > (pike || main ? 4 : 7)) { if (pike) jersey(run); else if (main && run[0].nz < 0 && run[0].x > -760) pickets(run); else guardRail(run, C.teal); }
       if (main) for (const run of runs(r.pts, side, h + 0.02, 2.4, (x, z, nx, nz) => clear(x + nx * 0.2, z + nz * 0.2, nx, nz, 0.15))) if (run.length > 4) kerb(run);
       // between the carriageways: on the parkway one green rail for each, on the turnpike one barrier for both
       if (main) { for (const run of runs(r.pts, side, h + 0.5, 1.9, (x, z, nx, nz) => clear(x, z, nx, nz, 0.4) && facing(x, z, nx, nz))) if (run.length > 4) guardRail(run, C.teal); }
@@ -185,7 +186,7 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
       // a fence behind: chain-link on a low wall along the turnpike, on the town side of the parkway
       const back = pike ? 1.35 : 2.3;
       for (const run of runs(r.pts, side, h + back, 3, (x, z, nx, nz) => clear(x, z, nx, nz, 0.4) && !facing(x, z, nx, nz) && rails.gap(x, z) > 0.4 && pike)) if (run.length > 3) fence(run, 1.8, 0.35);
-      if (main) for (const run of runs(r.pts, side, h + 3.6, 2.4, (x, z, nx, nz) => nz > 0.3 && x > 337 && x < 720 && clear(x, z, nx, nz, 0.5))) if (run.length > 3) stoneWall(run);
+      if (main) for (const run of runs(r.pts, side, h + STONE.off, 2.4, (x, z, nx, nz) => walled(x, nz) && clear(x, z, nx, nz, 0.5))) if (run.length > 3) stoneWall(run);
     }
   }
   /** One barrier in each gap: refused where one already stands within 5 m. */

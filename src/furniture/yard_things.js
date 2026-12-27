@@ -27,6 +27,7 @@ export const types = { yardthing: { size: 0.5, solid: (it) => { const b = boxOf(
   far(o, v) { const b = boxOf(v); K.box(o, v < 2 ? 'yard_things_case' : v === 2 ? 'yard_things_wood' : 'yard_things_crate', b.w, b.h, b.d, { bevel: 0, at: [0, b.foot ?? 0, 0] }); },
 } };
 
+const BALLPARK = 'relation/18354422'; // the hole in its outline is the field, no courtyard
 export function place(P) {
   const cover = P.ground.cover; if (!cover) return;
   const groups = [], near = (p, r) => groups.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), blocked = (x, z) => !P.collision.isFree(x, z, 0.04);
@@ -42,7 +43,7 @@ export function place(P) {
     for (let a = Math.floor(x0 / 40); a <= x1 / 40; a++) for (let b = Math.floor(z0 / 40); b <= z1 / 40; b++) { const k = a * 100003 + b; if (!squares.has(k)) squares.set(k, []); squares.get(k).push({ kind, rings }); }
   }
   const pavedAt = (x, z) => squares.get(sq(x, z))?.find((q) => P.inRings(q.rings, x, z))?.kind ?? null;
-  for (const house of P.collision.solids) if (!(house.base > 0.5)) for (const ring of house.rings ?? []) for (let i = 0; i < ring.length; i += 2) {
+  for (const house of P.collision.solids) if (!(house.base > 0.5)) for (const ring of (house.osm === BALLPARK ? house.rings.slice(0, 1) : house.rings) ?? []) for (let i = 0; i < ring.length; i += 2) {
     const k = (i + 2) % ring.length, ax = ring[i], az = ring[i + 1], L = Math.hypot(ring[k] - ax, ring[k + 1] - az); if (L < 2.5) continue;
     const ux = (ring[k] - ax) / L, uz = (ring[k + 1] - az) / L, n = Math.max(1, Math.floor(L / 6));
     for (let j = 0; j < n; j++) {

@@ -22,6 +22,7 @@ import { buildRoadnet } from '../src/roadnet.js';
 import { trees_landscape_plan } from '../src/trees-landscape.js';
 import { LAMP_LOOK_NAMES } from '../src/lamp-looks.js';
 import { inRing } from '../src/street-records.js';
+import { roofs } from './heights.mjs';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { createSurface } from '../src/surface.js';
 
@@ -281,8 +282,11 @@ const water = ground.areas.water ?? [];
 const outlines = readJson('public/data/building-footprints.json').map((f) => { const rings = f.rings.map((r) => r.flatMap(([a, b]) => toWorld(a, b))), xs = rings[0].filter((_, i) => !(i & 1)), zs = rings[0].filter((_, i) => i & 1); return { rings, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });
 const inOutline = (x, z) => outlines.some((o) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && inPoly(o.rings, x, z));
 const inPoly = (poly, x, z) => poly.reduce((c, r) => c !== inRing(r, x, z), false);
-/** why nothing can stand at (x, z), or null. T = { road, drive, wall, rail } clearances in m */
+/** What hangs or lies there of a building and is no solid: awnings, eaves, stoops, the field of the ballpark (its models, tools/heights.mjs). */
+const over = roofs(0.08, 12);
+/** why nothing can stand at (x, z), or null. T = { road, drive, wall, rail } clearances in m; tall: up to here nothing of a building over it */
 function trouble(x, z, T) {
+  if (T.tall && over(x, z, T.tall, 0.3)) return 'under an awning or on a stoop';
   if (roads.near(x, z, street).d < T.road) return 'in a carriageway';
   if (roads.near(x, z, drive).d < T.drive) return 'in a driveway';
   if (rails.near(x, z).d < T.rail) return 'on the tracks';
@@ -368,7 +372,7 @@ without(osmNodes, osmTrees, 4, (n, t) => {
 // two that no list has: beside the steps of Marsh Chapel (photographs of 2021, 2022 and 2025; kind NOT RESOLVED)
 for (const [x, z] of [[79.0, -53.5], [88.3, -52.0]]) osmTrees.push({ x, z, kind: -1, dbh: 0, src: 2 });
 const treeT = { track: 0.8, road: 0.5,   // the brick round a tree (0.75 m) stays out of the cycle track too
-  drive: 0.2, wall: 0.8, rail: 2.4, reach: 4, gap: 1.2 };
+  drive: 0.2, wall: 0.8, rail: 2.4, reach: 4, gap: 1.2, tall: 12 };
 const trees = clean('trees', [...cityTrees, ...without(cityTrees, osmTrees, 3.5)], treeT, [[signalPoles, 0.9]]);
 for (const t of trees) { let r = 1; while (r < 9.9 && collision.clearance(t.x, t.z, 0, 8, 10.5) > r) r += 0.3; t.room = Math.min(9.9, r); }
 trees.sort((a, b) => a.x - b.x || a.z - b.z);
@@ -383,7 +387,7 @@ const pits = clean('pits', without(trees, emptyPits, 1.5), treeT);
 const NUM = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
 const lampsCity = pts('boston-lights').map((p) => ({ x: p.x, z: p.z, src: 0, t: {} })), lampsOsm = osmOf('street_lamp').map((p) => ({ ...p, src: 2 }));
 const lampsRest = without(lampsCity, lampsOsm, 5, (c, o) => { c.t = o.t; });
-const lamps = clean('lamps', [...lampsCity, ...lampsRest], { road: 0.3, drive: 0.1, wall: 0.3, rail: 2.2, reach: 4.5, gap: 2.5, bridge: true }, [[trees, 0.95], [signalPoles, 0.6]]);
+const lamps = clean('lamps', [...lampsCity, ...lampsRest], { road: 0.3, drive: 0.1, wall: 0.3, rail: 2.2, reach: 4.5, gap: 2.5, bridge: true, tall: 8 }, [[trees, 0.95], [signalPoles, 0.6]]);
 const classes = [], MAIN_CLASS = /^(primary|secondary|tertiary)/;
 const named = new Segs();
 for (const w of JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(ROOT, 'tools/osm-snapshot/736e6c676573b84d.json.gz'))))) if (w.tags?.name && w.geometry) named.add(w.geometry.flatMap((q) => toWorld(q.lon, q.lat)), 0, w.tags.name);
@@ -448,7 +452,7 @@ for (const { x, z, a: [code, w, h, dir] } of pts('boston-signs')) {
   if (COMPASS.includes(dir)) p.dirs.push(COMPASS.indexOf(dir));
   p.plates.push([SIGN_KINDS.indexOf(k), W, H]);
 }
-const signs = clean('signs', posts.filter((p) => p.plates.length), { road: 0.25, drive: 0.1, wall: 0.12, rail: 3.2, reach: 4.5, gap: 0.4 });
+const signs = clean('signs', posts.filter((p) => p.plates.length), { road: 0.25, drive: 0.1, wall: 0.12, rail: 3.2, reach: 4.5, gap: 0.4, tall: 2.6 });
 for (const s of signs) {
   // the compass direction is the way the plate looks: to rotation.y of +z (south) = 180 - bearing
   const c = {}; for (const d of s.dirs) c[d] = (c[d] ?? 0) + 1;
