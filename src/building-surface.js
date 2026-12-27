@@ -55,10 +55,10 @@ const KINDS = {
   ashlar: kind({ h: 0.406, l: 0.84, jh: 0.005, jl: 0.005, off: -1, tone: 0.035, relief: 0.002, joint: 0.72, grain: [0.055, 0.045, 0.01, 0.03] }),
   ashlar_large: kind({ h: 0.61, l: 1.42, jh: 0.006, jl: 0.006, off: -1, tone: 0.028, relief: 0.002, joint: 0.74, grain: [0.055, 0.045, 0.006, 0.03] }),
   block: kind({ h: 0.38, l: 0.56, jh: 0.005, jl: 0.005, off: 0.5, tone: 0.035, relief: 0.002, joint: 0.72, grain: [0.035, 0.05, 0, 0.02] }),
-  sandstone: kind({ h: 0.3, l: 0.62, jh: 0.007, jl: 0.007, off: -1, tone: 0.08, relief: 0.003, joint: 0.72, grain: [0.06, 0.06, 0.05, 0.02] }),
-  rustic: kind({ h: 0.45, l: 1.05, jh: 0.024, jl: 0.02, off: 0.5, tone: 0.03, relief: 0.014, joint: 0.55, grain: [0.045, 0.045, 0.03, 0.02] }),
+  sandstone: kind({ h: 0.3, l: 0.62, jh: 0.007, jl: 0.007, off: -1, tone: 0.08, relief: 0.003, joint: 0.72, grain: [0.06, 0.06, 0.018, 0.02] }),
+  rustic: kind({ h: 0.45, l: 1.05, jh: 0.024, jl: 0.02, off: 0.5, tone: 0.03, relief: 0.014, joint: 0.55, grain: [0.045, 0.045, 0.01, 0.02] }),
   granite: kind({ h: 0.46, l: 1.1, jh: 0.007, jl: 0.007, off: -1, tone: 0.05, relief: 0.003, joint: 0.66, tile: 0.7, grain: [0.13, 0.04, 0, 0.16] }),
-  brownstone: kind({ h: 0.4, l: 0.8, jh: 0.004, jl: 0.004, off: -1, tone: 0.05, relief: 0.0018, joint: 0.7, grain: [0.05, 0.07, 0.07, 0.03] }),
+  brownstone: kind({ h: 0.4, l: 0.8, jh: 0.004, jl: 0.004, off: -1, tone: 0.05, relief: 0.0018, joint: 0.7, grain: [0.05, 0.07, 0.025, 0.03] }),
   rockface: kind({ h: 0.28, l: 0.52, jh: 0.014, jl: 0.013, off: -1, tone: 0.08, relief: 0.014, lap: -0.022, joint: 0.58, tile: 0.9, grain: [0.09, 0.2, 0, 0.08] }),
   // concrete
   boards: kind({ h: 0.145, l: 2.4, jh: 0.0045, jl: 0.004, off: -1, tone: 0.045, relief: 0.0016, joint: 0.74, tile: 1.3, grain: [0.035, 0.05, 0.09, 0.03] }),
@@ -77,8 +77,8 @@ const KINDS = {
   gravel: kind({ tile: 1.1, grain: [0.22, 0.1, 0, 0.3], dirt: 0 }),
   membrane: kind({ h: 2.1, l: 11, jh: 0.03, jl: 0.03, off: -1, tone: 0.04, relief: 0.002, joint: 0.82, tile: 2.3, grain: [0.03, 0.09, 0, 0.03], dirt: 0 }),
   // pieces: no joints, so a sill or a cornice doesn't get cut at random
-  trim_stone: kind({ joint: 0.8, grain: [0.05, 0.05, 0.03, 0.02] }),
-  trim_brown: kind({ joint: 0.8, grain: [0.05, 0.07, 0.07, 0.03] }),
+  trim_stone: kind({ joint: 0.8, grain: [0.05, 0.05, 0.008, 0.02] }),
+  trim_brown: kind({ joint: 0.8, grain: [0.05, 0.07, 0.025, 0.03] }),
   trim_concrete: kind({ joint: 0.8, tile: 1.3, grain: [0.05, 0.06, 0, 0.06] }),
   trim_granite: kind({ tile: 0.7, grain: [0.13, 0.04, 0, 0.16] }),
   painted: kind({ tile: 1.6, grain: [0.012, 0.03, 0, 0], dirt: 0.35, tint: 0.3 }),
@@ -798,7 +798,7 @@ const body = /* glsl */ `
       vec4 n = textureGrad(surfNoise, surfP / tile + vec2(id * 7.0, id * 3.0), surfPx / tile, surfPy / tile) * 2.0 - 1.0;
       wall *= max(0.0, 1.0 + dot(n, kc));
       if (best) { // near by the grain is rough to the light as well: grains that know nothing of each other say which way it leans
-        vec2 lean = vec2(n.r * kc.x + n.a * kc.w, 0.7 * n.b * (kc.z > 0.0 ? min(kc.x + kc.z, 4.0 * kc.z) : kc.x) - 0.5 * n.a * kc.w) * 2.6; // (b runs along the course: smooth stone must not look like brushed wood)
+        vec2 lean = vec2(n.r * kc.x + n.a * kc.w, (0.55 * n.r - 0.6 * n.g) * kc.x + 0.7 * n.b * kc.z - 0.5 * n.a * kc.w) * 2.6; // (b runs along the course, only where a tool did: smooth stone must not look like brushed wood)
         surfSlope.xy += clamp(lean, -0.35, 0.35) * (1.0 - smoothstep(0.004, 0.01, max(surfF.x, surfF.y))) * (surfW.w + surfW.z);
       }
       trim *= 1.0 + dot(n, vec4(0.05, 0.05, 0.02, 0.03));
