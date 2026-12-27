@@ -870,6 +870,9 @@ const through = /* glsl */ `
     float run = surfHash(vec2(floor(surfSeed * 255.0 + 0.5), floor(dot(own, vec3(37.0, 91.0, 57.0))))); // one board or awning from the next
     if (surfK == ${SURFACE_KIND.cloth}) {
       vec3 deep = own * sqrt(own / max(own.r, max(own.g, own.b)));                 // the colour is fuller for having come through
+      #if NUM_HEMI_LIGHTS > 0 // the sky through it, most from under it: dark cloth in the shade is still cloth, not a hole
+        totalEmissiveRadiance += mix(own, deep, 0.5) * hemisphereLights[0].skyColor * (RECIPROCAL_PI * (surfN.y < -0.05 ? 0.62 : 0.25));
+      #endif
       #if NUM_DIR_LIGHTS > 0
       if (surfN.y < -0.05 && surfL.z < 0.0 && surfLevel > 0) { // from under it: the sun on its back
         float open = 1.0;
