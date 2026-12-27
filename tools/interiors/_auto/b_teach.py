@@ -76,37 +76,44 @@ def college(I, b):
 
 
 def corner_academy(I, b):
-    """way/29591283: a block with its middle pushed forward; computer rooms, a reading room, offices round a lounge on every floor."""
+    """way/29591283: a tall hall at the avenue with a tower in its corner (cafe, reading room, lobby), and behind it a block of
+    five storeys: computer rooms, class rooms and offices. The block starts 19 m behind the front; its storeys are 3.9 m."""
     P = Plan(I, b, look(floor={"way": "auto_carpet_slate", "hall": "auto_floor_dark", "class": "auto_carpet_tile", "office": "auto_carpet_tile"}, wall={"way": "auto_mist", "hall": "paint_white"}, accents={"class": "auto_teal", "office": "auto_mist", "hall": "auto_teal"},
-                        columns="round", column=0.44, seats=("#2F6E72", "#B9C0BE", "#D28C3C"), woods=("#D0AA76", "#8D6A48"), pots=("#2F6E72", "#D28C3C", "#EAE5D8"), frame="aluminium", rail="glass", blinds="roller", blind="#C6CFCF"))
+                        columns="round", column=0.44, seats=("#2F6E72", "#B9C0BE", "#D28C3C"), woods=("#D0AA76", "#8D6A48"), pots=("#2F6E72", "#D28C3C", "#EAE5D8"), frame="aluminium", rail="glass", blinds="roller", blind="#C6CFCF"),
+             levels=[(0.0, 3.8), (4.2, 3.4), (8.1, 3.4), (12.0, 3.4), (15.9, 3.4)], upper=(0, 19.35, b.W, b.D))
     W, D = P.W, P.D
-    c0, c1 = 19.4, 22.0
+    hall, c0, c1, tower = 19.0, 25.4, 27.8, (32.4, 5.2)      # the end of the hall, the corridor, the tower's inner corner
     a = P.core(14.0, c1, "back", "A")
     dep = c1 + P.depth
     F = P.floor(0)
-    F.z("lobby", "lobby", 24.0, 3.5, W, c0)
-    F.z("cafe", "cafe", 12.8, 0, 24.0, c0)
-    F.z("reading room", "library", 0, 3.5, 12.8, c0)
+    high = {"more": 1.35}                                    # under the hall's own roof, over the glass of its front
+    F.ring("lobby", "lobby", [(23.0, 0), (tower[0], 0), tower, (W, tower[1]), (W, hall), (23.0, hall)], **high)
+    F.z("tower hall", "lobby", tower[0], 0, W, tower[1], more=3.7)
+    F.z("cafe", "cafe", 11.6, 0, 23.0, hall, **high)
+    F.z("reading room", "library", 0, 0, 11.6, hall, **high)
+    F.link("reading room", "cafe", "glass")
+    F.link("cafe", "lobby", "wide")
+    F.z("commons", "commons", 23.0, hall, W, c0)
+    F.run(0, hall, 23.0, c0, ["seminar", "office", "office", "seminar"])
     F.z("corridor", "corridor", 0, c0, W, c1)
-    F.z("loading hall", "loading", 0, c1, 14.0, 33.0, **{"with": {"van": False}})
-    F.z("store", "store", 0, 33.0, 14.0, D, to="loading hall")
-    F.z("corridor", "corridor", a, c1, a + 2.4, 34.0, **CALM)
-    F.z("lecture hall", "lecture", a + 2.4, c1, W, 34.0)
+    F.z("corridor", "corridor", a, c1, a + 2.4, 36.4, **CALM)
+    F.z("lecture hall", "lecture", 0, c1, 14.0, D)
     F.z("computer room", "pc", 14.0, dep, a, D)
-    F.z("seminar room", "seminar", a, 34.0, W, D)
-    front = {1: ("class", "commons", ["class"]), 2: ("pc", "commons", ["seminar", "office"]), 3: ("open office", "meeting", ["open office"])}
+    F.z("back hall", "corridor", a, 36.4, a + 2.4, D, **CALM)      # the back door is in its side
+    F.z("class room", "class", a + 2.4, c1, W, 32.6)
+    F.z("loading hall", "loading", a + 2.4, 32.6, W, D, **{"with": {"van": False}})
+    front = {1: ["class", "commons", "class"], 2: ["pc", ("commons", 0.7), "seminar", "office"], 3: ["open office", "meeting", "open office"], 4: ["design", ("lounge", 0.6), "class"]}
+    left = {1: ["office", "office"], 2: ["seminar", "office"], 3: ["office", "office"], 4: ["class"]}
+    right = {1: ["class"], 2: ["office", "office"], 3: ["office", "pantry"], 4: ["seminar", "office"]}
+    back = {1: "seminar", 2: "library", 3: "meeting", 4: "seminar"}
     for F in P.floors[1:]:
-        k = min(F.k, 3)
+        F.run(0, hall, W, c0, front[F.k], along="u")
         F.z("corridor", "corridor", 0, c0, W, c1)
-        F.z("corridor", "corridor", a, c1, a + 2.4, dep, **CALM)
-        F.z("corridor", "corridor", 0, dep, a + 2.4, dep + 2.4, **CALM)
-        left, mid, right = front[k]
-        F.run(0, 3.4, 12.8, c0, [left])
-        F.run(12.8, 0, 22.0, c0, [mid])
-        F.run(22.0, 3.4, W, c0, right)
-        F.run(0, c1, 14.0, dep, ["office", "office", "office"], along="u")
-        F.run(0, dep + 2.4, a + 2.4, D, [["seminar", "office", "office", "office"], ["seminar", "seminar", "office"], ["office", "office", "office", "office"]][k - 1])
-        F.run(a + 2.4, c1, W, D, [["class", "seminar"], ["class", "office", "office"], ["office", "pantry", "office"]][k - 1], along="v")
+        F.z("corridor", "corridor", a, c1, a + 2.4, 36.4, **CALM)
+        F.run(0, c1, 14.0, D, left[F.k], along="u")
+        F.z(P.uses[back[F.k]]["name"], back[F.k], 14.0, dep, a, D)
+        F.z("copy room", "copy", a, 36.4, a + 2.4, D)
+        F.run(a + 2.4, c1, W, D, right[F.k], along="u")
     P.finish()
 
 

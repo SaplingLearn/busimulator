@@ -166,7 +166,9 @@ class Room(Dress):
 
 
 class Plan:
-    def __init__(self, I, b, look=None, typical=True):
+    def __init__(self, I, b, look=None, typical=True, levels=None, upper=None):
+        """levels: [(height of the floor, clear height), ...] where the storeys of the facade table are not the drawn ones.
+        upper: (u0, v0, u1, v1), what the floors over the ground floor cover when that is less than the outline."""
         from . import uses
         self.I, self.b, self.W, self.D = I, b, b.W, b.D
         self.uses, self.look = uses.USES, {**LOOK, **(look or {})}
@@ -179,17 +181,23 @@ class Plan:
         s = b.storeys
         n = len(s) - 1
         up = [s[k + 1] - s[k] for k in range(1, n)]
-        for k in range(n):
-            if k == 0:
+        for k in range(len(levels) if levels else n):
+            if levels:
+                y, h = I.floor(k, y=levels[k][0], h=levels[k][1])
+            elif k == 0:
                 y, h = I.floor(0)
             elif typical and max(up) - min(up) < 0.12:
                 y, h = I.floor(k, y=round(s[1] + (s[n] - s[1]) / (n - 1) * (k - 1), 4), h=round(min(up) - 0.36, 3))
             else:
                 y, h = I.floor(k)
             self.floors.append(Floor(self, k, y, h))
-        if n > 3:
+        if len(self.floors) > 3:
             I.even_windows()
         self.outer = b.inset(0.35)
+        self.upper = self.outer
+        if upper:
+            u0, v0, u1, v1 = upper
+            self.upper = geo.common(self.outer, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)])[0]
         self.ground = self.outer                            # the ground floor steps back round doors that stand in a recess
         for d in b.doors:
             if d.y < 1.0:
@@ -211,7 +219,8 @@ class Plan:
 
     def edges(self, k):
         """The inner faces of the outer walls on floor k: pairs of points."""
-        out = [(self.outer[i - 1], self.outer[i]) for i in range(len(self.outer))]
+        r = self.upper if k else self.outer
+        out = [(r[i - 1], r[i]) for i in range(len(r))]
         if self.yard and k:
             u0, v0, u1, v1 = self.yard
             q = [(u0 - 0.45, v0 - 0.45), (u0 - 0.45, v1 + 0.45), (u1 + 0.45, v1 + 0.45), (u1 + 0.45, v0 - 0.45)]
@@ -378,7 +387,7 @@ class Plan:
             U = self.uses[c.use]
             if U.get("none"):
                 continue
-            got = geo.common(geo.inset(c.ring, T), self.outer if F.k else self.ground)
+            got = geo.common(geo.inset(c.ring, T), self.upper if F.k else self.ground)
             if not got:
                 raise PlanError(f"{c.name} on {F.k} lies outside the building")
             if len(got) > 1 and area(got[1]) > 1.0:
