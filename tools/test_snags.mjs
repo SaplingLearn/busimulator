@@ -15,7 +15,7 @@ const check = (ok, label, detail = '') => { console.log(`  ${ok ? 'ok  ' : 'FAIL
 const on = {}, target = () => ({ addEventListener: (type, fn) => { on[type] = fn; }, removeEventListener() {} });
 const doc = { ...target(), defaultView: target(), pointerLockElement: null, hidden: false }, canvas = { ...target(), ownerDocument: doc, requestPointerLock() {} };
 const key = (type, code) => on[type]({ code, repeat: false, target: {}, preventDefault() {} }), tap = (code) => { key('keydown', code); key('keyup', code); };
-const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI; let DT = 1 / 30; // (4 runs at the game's own 60 a second as well: small steps are another case)
+const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI; let DT = 1 / 30; // (3 and 4 run at the game's own 60 a second as well: small steps are another case)
 
 const col = buildCollision({ models: { campuses: [{ id: 'charles-river', buildings: [] }] }, footprints: [] });
 col.setBounds({ minX: -100, maxX: 100, minZ: -100, maxZ: 100 });
@@ -58,7 +58,7 @@ if (!await p.characterReady) check(false, 'the character is built without a brow
 else {
   const inst = { wheel: 0, crank: 0, steer: 0, lean: 0 }, bike = { x: 0, z: 0, h: 0 };
   p.setBikes({ list: [bike], crowd: { setTransform() {}, setScale() {}, setWheel(i, v) { inst.wheel = v; }, setCrank(i, v) { inst.crank = v; }, setSteer(i, v) { inst.steer = v; }, setLean(i, v) { inst.lean = v; }, getWheel: () => inst.wheel, getCrank: () => inst.crank, getSteer: () => inst.steer, getLean: () => inst.lean } });
-  const mount = (x, z, px, pz, h = 0) => { on.blur({}); if (p.riding) { tap('KeyE'); for (let i = 0; i < 90; i++) frame(); } Object.assign(bike, { x, z, h }); p.teleport(px, pz, 0); bodies(); tap('KeyE'); };
+  const mount = (x, z, px, pz, h = 0) => { on.blur({}); if (p.riding) { tap('KeyE'); for (let i = 0; i < 3 / DT; i++) frame(); } Object.assign(bike, { x, z, h }); p.teleport(px, pz, 0); bodies(); tap('KeyE'); };
   // the bike points at a parked car half a metre before it, the rider stands on that side: it used to be rolled into the car
   cars = [[-20, -1.9, Math.PI / 2]]; bodies(); mount(-20, 0, -20.7, -0.4);
   let most = 0; pushes = 0; for (let i = 0; i < 120; i++) most = Math.max(most, frame());
@@ -71,13 +71,18 @@ else {
   check(p.riding && near > 0.2, 'nobody glides through a trunk on the way to the saddle', `riding ${p.riding}, ${near.toFixed(2)} m from its middle at the nearest`);
 
   console.log('3. riding against things');
-  const ride = (x, z, yaw, seconds) => { mount(80, 0, 81, 0); for (let i = 0; i < 120; i++) frame(); p.teleport(x, z, yaw); key('keydown', 'KeyW'); let slow = 0, run = 0, spin = 0; for (let i = 0; i < seconds / DT; i++) { const y = p.yaw; frame(); run = i > 30 && p.speed < 0.3 ? run + 1 : 0; slow = Math.max(slow, run); spin = Math.max(spin, Math.abs(wrap(p.yaw - y))); } on.blur({}); return { slow: slow * DT, spin }; };
-  let r = ride(20.25, 6, 0, 5);
-  check(p.riding && p.position.z < -3 && r.slow < 0.5 && r.spin < 0.5, 'a tree brushed off its middle is gone round, not stuck to', `z 6 -> ${p.position.z.toFixed(1)}, slow for ${r.slow.toFixed(1)} s`);
-  r = ride(37, 8, -0.7, 4);
-  check(p.position.x < 40 && p.position.z < -3 && p.speed > BIKE_SPEED * 0.5, 'along a wall met at a slant it rides on', `z 8 -> ${p.position.z.toFixed(1)}, ${p.speed.toFixed(1)} m/s`);
-  r = ride(37, 0, -Math.PI / 2, 3);
-  check(p.position.x < 40 && Math.abs(p.position.z) < 0.5 && p.speed < 0.3, 'straight into a wall it stops', `${p.speed.toFixed(2)} m/s`);
+  const ride = (x, z, yaw, seconds) => { mount(80, 0, 81, 0); for (let i = 0; i < 4 / DT; i++) frame(); p.teleport(x, z, yaw); key('keydown', 'KeyW'); let slow = 0, run = 0, spin = 0; for (let i = 0; i < seconds / DT; i++) { const y = p.yaw; frame(); run = i > 1 / DT && p.speed < 0.3 ? run + 1 : 0; slow = Math.max(slow, run); spin = Math.max(spin, Math.abs(wrap(p.yaw - y))); } on.blur({}); return { slow: slow * DT, spin }; };
+  let r;
+  for (const hz of [30, 60, 144]) {
+    DT = 1 / hz;
+    r = ride(20.25, 6, 0, 5);
+    check(p.riding && p.position.z < -3 && r.slow < 0.5 && r.spin < 0.5, `${hz} a second: a tree brushed off its middle is gone round, not stuck to`, `z 6 -> ${p.position.z.toFixed(1)}, slow for ${r.slow.toFixed(1)} s`);
+    r = ride(37, 8, -0.7, 4);
+    check(p.position.x < 40 && p.position.z < -3 && p.speed > BIKE_SPEED * 0.5, `${hz} a second: along a wall met at a slant it rides on`, `z 8 -> ${p.position.z.toFixed(1)}, ${p.speed.toFixed(1)} m/s`);
+    r = ride(37, 0, -Math.PI / 2, 3);
+    check(p.position.x < 40 && Math.abs(p.position.z) < 0.5 && p.speed < 0.3, `${hz} a second: straight into a wall it stops`, `${p.speed.toFixed(2)} m/s`);
+  }
+  DT = 1 / 30;
   mount(80, 0, 81, 0); for (let i = 0; i < 90; i++) frame(); tap('KeyE'); for (let i = 0; i < 90; i++) frame();
 }
 

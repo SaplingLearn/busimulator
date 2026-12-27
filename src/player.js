@@ -603,7 +603,10 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
         // slid along something: the bike turns that way and keeps the speed it slid with; head-on it stops
         const mx = pos.x - x0, mz = pos.z - z0, a = Math.hypot(mx, mz) / dt;
         if (a > 0.02 && mx * fx + mz * fz > 0) yaw = wrapAngle(yaw + wrapAngle(Math.atan2(-mx, -mz) - yaw) * damp(BIKE_SLIDE_RATE, dt));
-        bSpeed = mx * fx + mz * fz > 0 ? Math.min(a, bSpeed) : 0;
+        // (what the slide costs is taken per second, not per picture: else it crawls at 60 a second and flies at 30)
+        if (!(mx * fx + mz * fz > 0)) bSpeed = 0;
+        else if (a < 0.3 * bSpeed) bSpeed = a;
+        else bSpeed += (Math.min(a, bSpeed) - bSpeed) * damp(BIKE_SLIDE_RATE, dt);
       }
     }
     vel.set(fx * bSpeed, fz * bSpeed);
