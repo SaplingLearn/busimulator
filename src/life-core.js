@@ -91,12 +91,12 @@ export function createVehicleBodies({ net, decks = null }) {
     for (let q = 0; q < sim.count; q++) {
       const i = sim.act[q], x = sim.x[i], z = sim.z[i], h = sim.heading[i], v = sim.speed[i], dx = x - fx, dz = z - fz;
       if (dx * dx + dz * dz > MOVING * MOVING || net.lanes[sim.lane[i]].layer <= DEEP || underDeck(sim, i)) continue; // (down in the cutting: in nobody's way)
-      const y = decks ? decks.laneY(x, z, net.lanes[sim.lane[i]].layer) : 0;
+      const y = decks ? decks.laneY(x, z, net.lanes[sim.lane[i]].layer) : 0, open = sim.type[i] >= BUS && sim.dwell?.[i] > 0 ? 1 : 0; // (the picture's own list has no stops, nor does anybody need them there)
       if (sim.type[i] === ARTIC) {
-        ob.addBox(x, z, h, ARTIC_FRONT / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, KIND.bus, y);
+        ob.addBox(x, z, h, ARTIC_FRONT / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, KIND.bus, y, open);
         const g = sim.h2[i];
         ob.addBox(sim.x2[i], sim.z2[i], g, (sim.len[i] - ARTIC_FRONT) / 2, sim.wid[i] / 2, -Math.sin(g) * v, -Math.cos(g) * v, KIND.bus, y);
-      } else ob.addBox(x, z, h, sim.len[i] / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, sim.type[i] >= BUS ? KIND.bus : KIND.car, y);
+      } else ob.addBox(x, z, h, sim.len[i] / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, sim.type[i] >= BUS ? KIND.bus : KIND.car, y, open);
     }
     for (let k = 0; k < trains.count; k++) {
       const b = trains[k];

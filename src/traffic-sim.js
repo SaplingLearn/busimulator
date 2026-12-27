@@ -1654,7 +1654,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
   return {
     TYPES, PALETTE, routes,
     get count() { return count; }, act,
-    x, z, heading, speed: v, x2, z2, h2, band, variant, dpark, latOff, gLane, get laneChanges() { return lcCount; }, layerOf, blockBy, stuckT, gap: gapOut, path, plen, P, type, color, brake, len, wid, reason, still, lane, s, near, alive, accel: acc, serial,
+    x, z, heading, speed: v, x2, z2, h2, band, variant, dpark, latOff, gLane, get laneChanges() { return lcCount; }, layerOf, blockBy, stuckT, gap: gapOut, path, plen, P, type, color, brake, len, wid, dwell, reason, still, lane, s, near, alive, accel: acc, serial,
     reset, step, trainBoxes, setShare, get share() { return share; },
     get spawned() { return spawned; }, get removedStuck() { return removedStuck; },
     closed, badTurn, risky, separated, stopPos, stuckLog, waitingLegally,
