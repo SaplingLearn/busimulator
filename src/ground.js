@@ -800,7 +800,7 @@ function assembleGround({ bounds, attribution, trees, treePlan, batches, triangl
   {
     // in pieces of at most 200 m: SwiftShader (every headless picture) puts a plane kilometres long up
     // to 0.2 m too high near the camera, more than the kerb
-    const { minX, maxX, minZ, maxZ } = bounds, w = maxX - minX + 100, d = maxZ - minZ + 100;
+    const { minX, maxX, minZ, maxZ } = bounds, w = maxX - minX + 400, d = maxZ - minZ + 400; // (as far as streets run on past the edge: beyond the plate the sky would show in them)
     const nx = Math.ceil(w / 200), nz = Math.ceil(d / 200);
     const b = new FlatBuilder(), c = [0, 0, 0], sx = w / nx, sz = d / nz;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) b.rect(minX - 50 + i * sx, minZ - 50 + j * sz, minX - 50 + (i + 1) * sx, minZ - 50 + (j + 1) * sz, ROAD_Y, c);

@@ -25,6 +25,7 @@ export const STAGES = [
   ['culling', 2, 'Putting up the walls'],
   ['later-files', 7, 'Fetching the rest of the campus'],
   ['riverBridges', 15, 'Laying the river and the bridges'],
+  ['farLand', 2, 'Drawing the city around it'],
   ['building-tiers', 3, 'Fitting windows and doors'],
   ['markings', 1, 'Painting the streets'],
   ['look-fields', 6, 'Hanging the street lamps'],

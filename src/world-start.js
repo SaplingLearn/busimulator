@@ -30,6 +30,8 @@ import { createPlanting } from './planting.js';
 import { bakeDecks, bakeFields, bakeLamps } from './look-fields.js';
 import { createStreets } from './streets.js';
 import { addStreetSolids } from './street-solids.js';
+import { edge } from './world-edge.js';
+import { createFarLand } from './far-land.js';
 
 /** ctx: with scene and params. load: { buildings(), collision(), props(), baked? }, promises of what they are named for. */
 export async function startFirst(ctx, load, mark = () => {}) {
@@ -57,6 +59,7 @@ export async function startFirst(ctx, load, mark = () => {}) {
   Object.assign(ctx, { buildings: await buildings, ground: await ground, collision: await collision });
   ctx.ground.group.add(await kerbs);
   ctx.collision.setBounds(ctx.ground.bounds);
+  ctx.collision.setBorder(edge); // the player's own, narrower world
   ctx.scene.add(ctx.ground.group, ctx.buildings.group);
 }
 
@@ -79,6 +82,9 @@ export async function* startRest(ctx) {
   await breathe();
   add(transit.group);
   yield ['riverBridges', riverBridges];
+  const farLand = await createFarLand(ctx); // the plain city beyond the map; null until `node tools/bake_far_land.mjs`
+  if (farLand) add(farLand.group);
+  yield ['farLand', farLand && { update() {}, stats: farLand.stats }];
   ctx.props = await start.props();
   add(ctx.props.group);
   yield ['props'];
