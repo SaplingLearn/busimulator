@@ -815,8 +815,9 @@ export function groundMaterials() {
     // the far plane is written through z = w, not gl_FragDepth: every multisample keeps its own depth.
     // 0.9999 is still 6 km away; closer to 1 the clipping of long quads under the camera goes wrong
     vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); if (color.r > 0.5) gl_Position.z = gl_Position.w * 0.9999; }',
-    fragmentShader: 'void main(){ gl_FragColor = vec4(0.0); }',
-    vertexColors: true, colorWrite: false, depthWrite: true, depthTest: true, depthFunc: THREE.AlwaysDepth, fog: false,
+    // dark as tar: where two pieces of road meet in a crack thinner than a pixel, the bright sky would show in a row of dots
+    fragmentShader: 'void main(){ gl_FragColor = vec4(0.012, 0.012, 0.013, 1.0); }',
+    vertexColors: true, depthWrite: true, depthTest: true, depthFunc: THREE.AlwaysDepth, fog: false,
   });
   return { pave: groundMaterial('ground', PALETTE.road, false), road: groundMaterial('ground-road', PALETTE.road, true), opening, plate: new THREE.MeshBasicMaterial({ colorWrite: false }) };
 }
