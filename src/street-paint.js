@@ -59,7 +59,7 @@ export const PAINT_BODY = /* glsl */ `
         }
         if (under > 0) c *= gUnder[min(under, 5)] / gAsphalt;
         // gone first on the stones that stand up and where wheels run, then here and there in flakes, whole
-        float wear = 0.26 + 0.34 * age + 0.26 * wheel + 0.6 * mid + 0.6 * slow + (full ? 0.5 * (lift - 0.5) : 0.55 * grain);
+        float wear = 0.26 + 0.34 * age + 0.26 * wheel + 0.6 * mid + 0.6 * slow + (full ? 0.5 * (lift - 0.38) : 0.55 * grain);
         float gone = 0.86 * smoothstep(0.5, 0.86, wear);
         gone = max(gone, 0.9 * smoothstep(0.0, 0.05, shred - 0.86 + 0.16 * age + 0.1 * wheel + 0.4 * max(mid, 0.0)) * (1.0 - smoothstep(0.02, 0.06, px)));
         vec3 p = tint * (1.0 + 0.1 * mid + 0.05 * grain) * (1.0 - 0.1 * wheel - 0.1 * age * smoothstep(0.45, 0.6, shred)); // grime in its pores, rubber

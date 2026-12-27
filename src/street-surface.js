@@ -224,7 +224,7 @@ const body = /* glsl */ `
 #endif
   // the skin near by: lift 0..1 how far a stone stands up, skin its slope (world), A what has aged (lookRelief's last layer), smooth_ 0..1 filled or worn even
   bool road_ = kind >= ${K.road} && kind <= ${K.paint}, stone_ = road_ || kind <= ${K.flag} || kind == ${K.brick} || kind == ${K.brickRoad} || kind == ${K.herring};
-  float near_ = full && stone_ ? 1.0 - smoothstep(0.02, 0.045, px) : 0.0, lift = 0.5, smooth_ = 0.0; vec2 skin = vec2(0.0), face = vec2(0.0); vec4 A = vec4(1.0, 1.0, 0.5, 0.0);
+  float near_ = full && stone_ ? 1.0 - smoothstep(0.02, 0.045, px) : 0.0, lift = 0.38, smooth_ = 0.0; vec2 skin = vec2(0.0), face = vec2(0.0); vec4 A = vec4(1.0, 1.0, 0.5, 0.0);
   if (near_ > 0.0) {
     A = mix(A, sRelief(P, Dx, Dy, 3), near_);
     if (road_) { vec4 R = sRelief(P, Dx, Dy, 0); grain = 0.72 * R.b; lift = R.a; skin = R.rg; }

@@ -18,8 +18,8 @@ export const MARKS_TILE = 12;
 const MEAN = { stone: 0.33, concrete: 0, crystal: 0.1, grass: 0.5 };
 
 /** Metres of ground one tile of each layer covers; the slope its first two channels end at; what its tone averages (measured: dev/street.html). */
-export const RELIEF_TILE = [1.28, 1.28, 0.64, 5.12], RELIEF_LEAN = 1.2, RELIEF_MEAN = [0.5, 0.5, 0.5];
-const HIGH = [0.0026, 0.0011, 0.0016]; // m: from the lowest to the highest
+export const RELIEF_TILE = [1.28, 1.28, 0.64, 5.12], RELIEF_LEAN = 1.2, RELIEF_MEAN = [0.411, 0.496, 0.482];
+const HIGH = [0.0026, 0.0034, 0.0018]; // m: from the lowest to the highest
 
 const COMMON = /* glsl */ `
 precision highp float;
@@ -85,13 +85,13 @@ void main() {
   } else if (layer == 1) {
     vec2 w = u + vec2(0.004 * lat(u, vec2(7.0, 5.0), 31.0) + 0.0012 * lat(u, vec2(40.0, 9.0), 32.0), 0.0);
     float broom = 0.55 * lat(w, vec2(310.0, 9.0), 33.0) + 0.45 * lat(w, vec2(170.0, 5.0), 34.0), firm = 0.5 + 0.5 * lat(u, vec2(6.0), 35.0), sand = lat(u, vec2(420.0), 36.0);
-    vec3 p = cells(u, 46.0, 37.0); float pore = p.y < 0.1 ? smoothstep(0.35, 0.75, p.x) : 0.0;
+    vec3 p = cells(u, 105.0, 37.0); float pore = p.y < 0.07 ? smoothstep(0.35, 0.75, p.x) : 0.0;
     vec3 q = cells(u, 260.0, 38.0); float speck = q.y < 0.08 ? -1.0 : q.y > 0.95 ? 0.8 : 0.0; speck *= smoothstep(0.1, 0.4, q.x);
-    h = clamp(0.55 + 0.3 * broom * (0.45 + 0.55 * firm) + 0.09 * sand - 0.5 * pore, 0.0, 1.0);
-    tone = 0.5 + 0.17 * broom * (0.45 + 0.55 * firm) + 0.08 * sand + 0.22 * speck - 0.3 * pore + 0.1 * lat(u, vec2(17.0), 39.0);
+    h = clamp(0.55 + 0.3 * broom * (0.45 + 0.55 * firm) + 0.04 * sand - 0.5 * pore, 0.0, 1.0);
+    tone = 0.5 + 0.24 * broom * (0.45 + 0.55 * firm) + 0.08 * sand + 0.22 * speck - 0.3 * pore + 0.1 * lat(u, vec2(17.0), 39.0);
   } else {
     float drag = lat(u + vec2(0.0, 0.003 * lat(u, vec2(21.0), 41.0)), vec2(14.0, 190.0), 42.0), sand = lat(u, vec2(300.0), 43.0), lump = lat(u, vec2(38.0), 44.0);
-    vec3 p = cells(u, 64.0, 45.0); float pit = p.y < 0.22 ? smoothstep(0.3, 0.8, p.x) : 0.0, burnt = p.y > 0.93 ? smoothstep(0.1, 0.5, p.x) : 0.0;
+    vec3 p = cells(u, 92.0, 45.0); float pit = p.y < 0.17 ? smoothstep(0.3, 0.8, p.x) : 0.0, burnt = p.y > 0.93 ? smoothstep(0.1, 0.5, p.x) : 0.0;
     h = clamp(0.6 + 0.16 * drag + 0.11 * sand + 0.14 * lump - 0.5 * pit, 0.0, 1.0);
     tone = 0.5 + 0.1 * drag + 0.12 * sand + 0.13 * lump - 0.24 * pit - 0.36 * burnt;
   }
