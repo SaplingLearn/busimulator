@@ -16,7 +16,7 @@ RAIL, PIPE = "kcb_rail_iron", "kcb_pipe_iron"               # (src/street-solids
 BOOTH, TRIM, ROOF, PANE, INSIDE = "kcb_booth_panel", "kcb_booth_frame", "kcb_booth_roof", "kcb_booth_glass", "kcb_booth_board"
 CABINET, ARM, STRIPE, POST = "kcb_cabinet_paint", "kcb_arm_paint", "kcb_stripe_paint", "kcb_gate_paint"
 PLAIN = {WALL: (182, 178, 168), CAP: (198, 195, 186), BLUSH: (206, 178, 160), SOIL: (106, 76, 61), KERB: (188, 186, 180), ZINC: (172, 179, 184),
-         RAIL: (30, 30, 31), PIPE: (132, 138, 142), BOOTH: (207, 200, 186), TRIM: (92, 88, 82), ROOF: (178, 173, 164), PANE: (48, 58, 66), INSIDE: (150, 140, 124),
+         RAIL: (30, 30, 31), PIPE: (132, 138, 142), BOOTH: (226, 224, 217), TRIM: (92, 88, 82), ROOF: (178, 173, 164), PANE: (48, 58, 66), INSIDE: (150, 140, 124),
          CABINET: (205, 204, 197), ARM: (232, 230, 224), STRIPE: (168, 54, 46), POST: (206, 172, 62)}
 FOOT = -.2
 
@@ -151,7 +151,8 @@ def pipe(d, line, foot, h, mat):
 
 def booth(mesh, ctx):
     """The attendant's hut: a square house with a low hipped roof (air photos, lidar). The kind of its walls and where its windows and door
-    are is NOT RESOLVED: drawn pale, with a band of windows all round, the counter to the way in."""
+    are is NOT RESOLVED: drawn like the other booth of the same owner that has a hipped roof (docs/streets/service.md, lot R: white
+    timber, windows of small panes), the counter to the way in. Panes under 0.42 m high get no furnished room (src/glass-sheets.js)."""
     eave = [loc(p) for p in BOOTH_ROOF]
     eave = G.oriented(eave, True)
     ring = G.offset_ring(eave, -.42)
@@ -164,14 +165,21 @@ def booth(mesh, ctx):
         w.box(mesh, BOOTH, 0, w.L, 2.1, 2.5, -.1, 0, "f")
         for u0, u1 in ((0, .22), (w.L - .22, w.L)):
             w.rect(mesh, BOOTH, u0, u1, 1.0, 2.1)
-        w.rect(mesh, PANE, .22, w.L - .22, 1.0, 2.1, -.04)
-        K.glow(ctx, w, K.Rect(.28, w.L - .28, 1.06, 2.04), -.03, "lit_warm", 16.0, 26.0)
         d = mesh.detail
+        cols, bar = 5, .05
+        pw, ph = (w.L - .44 - bar * (cols - 1)) / cols, (1.1 - 2 * bar) / 3
+        for i_ in range(cols):
+            for j_ in range(3):
+                u, y = .22 + i_ * (pw + bar), 1.0 + j_ * (ph + bar)
+                w.rect(mesh, PANE, u, u + pw, y, y + ph, -.04)
+                K.glow(ctx, w, K.Rect(u + .01, u + pw - .01, y + .01, y + ph - .01), -.03, "lit_warm", 16.0, 26.0)
+        for i_ in range(1, cols):
+            u = .22 + i_ * (pw + bar)
+            w.rect(mesh, BOOTH, u - bar, u, 1.0, 2.1, -.025)
+        for j_ in (1, 2):
+            y = 1.0 + j_ * (ph + bar)
+            w.rect(mesh, BOOTH, .22, w.L - .22, y - bar, y, -.02)
         w.box(d, TRIM, .18, w.L - .18, .96, 1.02, 0, .05, "ftlr")
-        k = 3
-        for j in range(1, k):
-            u = .22 + (w.L - .44) * j / k
-            w.box(d, TRIM, u - .025, u + .025, 1.02, 2.1, -.04, 0, "flr")
         if east:                                    # the counter where drivers pay, under a blank board
             w.box(mesh, TRIM, w.L * .3, w.L * .7, .95, 1.0, 0, .28, "flrtb")
             w.rect(d, ARM, w.L * .32, w.L * .68, .35, .85, .012)

@@ -288,7 +288,7 @@ export function patchGround(ground, { snapshot, models, footprints, kerbs = [] }
   for (const p of g.paths) if (p.k === 'f') {
     const at = (i, x, z) => Math.hypot(p.pts.at(i) - x, p.pts.at(i + 1) - z) < 0.3, set = (pts) => { p.pts0 ??= p.pts; p.pts = pts; };
     if (at(0, 787.8, 71.5) && at(-2, 824.6, 58.4)) set([788.7, 72.2, 792.5, 50.4, 793, 46.2, 798, 45.8, 803, 45.7, 808.4, 46.3, 815.5, 48.1, 822.3, 50.7, 824.6, 58.4]);
-    else if (at(0, 764.1, 87.5) && at(-2, 787.8, 71.5)) set([764.1, 87.5, 783.6, 72.7, 788.7, 72.2]);
+    else if (at(0, 764.1, 87.5) && at(-2, 787.8, 71.5)) set([764.1, 87.5, 768.4, 84.6, 772.5, 80.9, 775.3, 78.25, 778.3, 75.9, 781.2, 73.8, 784, 72.3, 788.7, 72.2]);
     else { const i = p.pts.findIndex((v, k) => k % 2 === 0 && v === 824.6 && p.pts[k + 1] === 58.4 && p.pts[k + 2] === 837.6); if (i >= 0) set([...p.pts.slice(0, i + 2), 829, 69, 833.4, 74.8, 836.3, 84.5, ...p.pts.slice(i + 2)]); }
   }
   const deckCrossings = cutDeckFootways(g);

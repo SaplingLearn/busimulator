@@ -46,7 +46,7 @@ export function plants(S) {
     if (nearPink ? q < 0.62 : inside(GARDEN.north, X, Z) && q < 0.3) put('red', X, Z);
     else if (inside(GARDEN.south, X, Z) && !nearPink && !near('airy', X, Z, 0.66) && X < 785.9 - (Z - 75) * 0.155) put('airy', X, Z);
   }
-  for (const [k, step, y] of [['avenue', 1.7, 0], ['east', 1.9, 0.32], ['way', 1.1, 0.2]]) {
+  for (const [k, step, y] of [['avenue', 0.95, 0], ['east', 1.05, 0.32], ['way', 0.8, 0.2]]) {
     const r = STRIPS[k], b = [Infinity, Infinity, -Infinity, -Infinity]; for (let i = 0; i < r.length; i += 2) { b[0] = Math.min(b[0], r[i]); b[1] = Math.min(b[1], r[i + 1]); b[2] = Math.max(b[2], r[i]); b[3] = Math.max(b[3], r[i + 1]); }
     for (let z = b[1]; z < b[3]; z += 0.35) for (let x = b[0]; x < b[2]; x += 0.35) if (inside(r, x, z) && toRing(r, x, z) > (k === 'avenue' ? 0.62 : 0.42) && !near('low', x, z, step * (0.75 + 0.5 * rand(id, x, z, 's'))) && !(k === 'way' && x > 825.4) && !KCB_TREES.some(([a, c]) => Math.hypot(a - x, c - z) < 0.5)) put('low', x, z, { y });
   }
@@ -60,10 +60,16 @@ function spray(o, v, n, H, lean, w) {
     o.tri(m, A, B, T); o.tri(m, B, A, T);
   }
 }
-/** Stonecrop: a sheaf of stems and on it a shallow dome of flowers [30]. */
+/** Stonecrop: a round clump of leafy stems and on it flat heads of flowers, each its own, at several heights [42]. */
 function stonecrop(o, r, v, m) {
-  const n = 6, at = (k, y, t = 0) => Array.from({ length: n }, (_, i) => { const a = (-(i + t) / n) * Math.PI * 2, q = 0.88 + 0.24 * rand('sc', v, i); return [Math.cos(a) * r * k * q, y, Math.sin(a) * r * k * q]; }), a = at(0.45, 0), b = at(0.86, 0.33), c = at(1.06, 0.36), d = at(0.7, 0.5), top = [0, 0.55, 0], P = `kcb_grounds_pink${m}`;
-  for (let i = 0; i < n; i++) { const j = (i + 1) % n; o.quad('kcb_grounds_stem', a[i], a[j], b[j], b[i]); o.quad(P, c[i], c[j], d[j], d[i]); o.tri(P, d[i], d[j], top); }
+  const n = 6, ring = (k, y) => Array.from({ length: n }, (_, i) => { const a = (-i / n) * Math.PI * 2, q = 0.88 + 0.24 * rand('sc', v, i); return [Math.cos(a) * r * k * q, y, Math.sin(a) * r * k * q]; }), a = ring(0.7, 0), b = ring(0.92, 0.26);
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; o.quad('kcb_grounds_stem', a[i], a[j], b[j], b[i]); }
+  for (let k = 0; k < 6; k++) {
+    const t = k * 1.257 + v, d = k === 5 ? 0 : r * (0.58 + 0.12 * rand('sc', v, k, 'd')), X = d * Math.cos(t), Z = d * Math.sin(t), y = (k === 5 ? 0.42 : 0.31) + 0.08 * rand('sc', v, k, 'y'), R = r * (0.42 + 0.12 * rand('sc', v, k, 'r'));
+    const e = Array.from({ length: 5 }, (_, i) => { const q = (-i / 5) * Math.PI * 2 + v + k; return [X + R * Math.cos(q), y - 0.05, Z + R * Math.sin(q)]; });
+    const M = `kcb_grounds_pink${(rand('sc', v, k, 'm') < 0.25) !== (m === '2') ? '2' : ''}`;
+    for (let i = 0; i < 5; i++) o.tri(M, e[i], e[(i + 1) % 5], [X, y + 0.06, Z]);
+  }
 }
 function coneflowers(o, v, close) {
   tuft(o, ['kcb_grounds_body', 'kcb_grounds_leaf2'], v, 0.3, 0.12, 7);
