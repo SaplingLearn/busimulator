@@ -2,10 +2,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { Builder, worldQuad, cellOf } from './builder.mjs';
+import { Builder, worldQuad, cellOf, CELL } from './builder.mjs';
+import { beyond } from '../../src/world-edge.js';
 import { ROOT } from './site.mjs';
 
 const DIR = path.join(ROOT, 'tools/streets/parts');
+/** Metres past the border of the player's world (src/world-edge.js) at which a cell can still be drawn: the close tier at ultra
+ *  (QUALITY streetFar in src/main.js, 60), the camera zoomed out as far as it goes (CAM_MAX_DISTANCE in src/player.js, 40), the
+ *  tier's hysteresis. What lies in cells farther out no player can ever see: two quads in five of the whole file were that.
+ *  The far shapes there (lines(), far(), the game's own) stay. */
+const REACH = 60 + 40 + 4;
+const inReach = (known = new Map()) => (x, z) => {
+  const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = i * 100003 + j; let r = known.get(k);
+  if (r === undefined) known.set(k, (r = beyond(i * CELL, j * CELL, (i + 1) * CELL, (j + 1) * CELL) < REACH));
+  return r;
+};
+
 /** Every part in tools/streets/parts, by listing the folder; `only`: a list of ids. Lower order first. */
 export async function loadParts(only = null, drafts = []) {
   const parts = []; // a file that starts with _ is an example or a draft: only taken when asked for by name
@@ -25,6 +37,7 @@ export async function loadParts(only = null, drafts = []) {
  *  far (a part's lines(S): poles, wires, fences, src/street-lines.js). */
 export function bakeParts(S, parts, log = () => {}) {
   const B = new Builder(S), solids = [], extra = { far: [] };
+  B.reach = inReach();
   B.replaces = []; // types of src/furniture that a part draws wholly: the game folds up its far shape there
   for (const p of parts) if (p.claim) { const t = performance.now(); p.claim(S); p.ms = performance.now() - t; }
   for (const p of parts) {
@@ -34,7 +47,7 @@ export function bakeParts(S, parts, log = () => {}) {
     for (const name of Object.keys(B.partMaterials)) if (!name.startsWith(p.id)) B.problem(`its own material '${name}' must start with '${p.id}'`);
     p.build(S, B);
     if (p.replaces) B.replaces.push(...p.replaces);
-    if (p.solid) for (const s of p.solid(S) ?? []) solids.push({ part: p.id, x: s.x, z: s.z, h: s.h ?? 0, w: s.w ?? 2 * s.r, d: s.d ?? 2 * s.r, top: s.top ?? 1, r: s.r ?? 0 });
+    if (p.solid) for (const s of p.solid(S) ?? []) if (!(beyond(s.x, s.z, s.x, s.z) - Math.max(s.w ?? 0, s.d ?? 0, s.r ?? 0) / 2 > REACH + 2 * CELL)) solids.push({ part: p.id, x: s.x, z: s.z, h: s.h ?? 0, w: s.w ?? 2 * s.r, d: s.d ?? 2 * s.r, top: s.top ?? 1, r: s.r ?? 0 });
     extra.far.push(...(p.lines?.(S) ?? []));
     p.quads = B.n - n0; p.items = B.items.length - i0;
     log(`  ${p.id.padEnd(22)} ${String(p.items).padStart(7)} items ${(2 * p.quads).toLocaleString().padStart(11)} triangles  ${((p.ms ?? 0) + performance.now() - t).toFixed(0).padStart(5)} ms`);

@@ -21,6 +21,7 @@ export class Builder {
     this._room(4096);
     this.part = null; this.item = null; this.m = null;
     this.problems = [];        // [part, text, x, z]
+    this.reach = null;         // (x, z) => can a camera of the game ever come near enough to draw it? What cannot is left out
   }
   _room(cap) {
     const grow = (T, k, old) => { const a = new T(cap * k); if (old) a.set(old); return a; };
@@ -52,6 +53,7 @@ export class Builder {
   _item(x, z, h, fn, opts, standing) {
     if (this.item) return this.put([x, opts.y ?? 0, z], [0, h, 0], fn);
     if (!Number.isFinite(x + z + h)) { this.problem('an item at a place that is no number', x, z); return this; }
+    if (this.reach && !this.reach(x, z)) return this;
     const S = this.S, ground = S ? (standing ? S.foot(x, z) : S.y(x, z)) : 0;
     const r = (v) => Math.round(v * inv) / inv;
     const tone = opts.tone ?? (S ? S.rand(this.part, 'tone', x, z) * 2 - 1 : 0);
