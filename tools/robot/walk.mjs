@@ -32,6 +32,7 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
   const inst = { wheel: 0, crank: 0, steer: 0, lean: 0 }, own = [{ x: 0, z: 0, h: 0 }];
   const crowd = { setTransform() {}, setScale() {}, setWheel(i, v) { inst.wheel = v; }, setCrank(i, v) { inst.crank = v; }, setSteer(i, v) { inst.steer = v; }, setLean(i, v) { inst.lean = v; }, getWheel: () => inst.wheel, getCrank: () => inst.crank, getSteer: () => inst.steer, getLean: () => inst.lean };
   p.setBikes({ crowd, list: own });
+  p.setBodies?.((x, z, r) => obst.blocked(x, z, r, obst.KIND.player) >= 0); // as src/main.js does
   const tap = (c) => { w.press(c); w.release(c); };
 
   function cars() { // the parked cars, as src/traffic.js adds them to the frame's obstacles

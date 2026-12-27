@@ -109,6 +109,13 @@ for (const l of decks.legs) for (let s = 0; s <= l.length; s += 0.3) {
 }
 check(stood > 5000 && !falls.length, 'nobody steps off the edge of a deck', `${stood} places; ${falls.slice(0, 12).map(([x, z, id, d]) => `${id} ${x.toFixed(1)},${z.toFixed(1)}: ${d.toFixed(1)} m`).join('; ')}`);
 
+// ---- where two raised roads part there is no slit to fall through (5 m down to the street, once) ----
+const slits = [];
+for (const [X, Z, Y] of [[1243.5, -3.7, 5.2], [1243.59, -2.21, 5.2], [1233.66, -9.89, 5.16], [1133.08, -90.27, 1.89]]) for (let i = -30; i <= 30; i++) for (let j = -30; j <= 30; j++) {
+  const x = X + i * 0.02, z = Z + j * 0.02; if (free(x, z, Y) && H(x, z, Y) < Y - 0.8 && slits.length < 9) slits.push(`${x.toFixed(2)},${z.toFixed(2)}: ${H(x, z, Y).toFixed(1)}`);
+}
+check(!slits.length, 'no slit between raised roads that part', slits.join('; '));
+
 // ---- the footways the map leads over the water have a floor and railings: to the far end, and not into the water ----
 for (const [n, sx, sz, tx, tz] of [['the loop at the Cambridge-bound bridge', 1448.9, -231.2, 1445.2, -264.1], ['the footbridge over the Muddy River', 1246.5, -19.6, 1224.1, -11.6]]) {
   const T = 0.3, got = new Set(['0,0']), q = [[0, 0]]; let there = false, wet = 0;

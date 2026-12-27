@@ -43,7 +43,11 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
     const top = Math.max(y0, y1, y2), bot = Math.min(y0, y1, y2);
     const x = (x0 + x1 + x2) / 3, z = (z0 + z1 + z2) / 3, low = x > LB[0] && z > LB[1] && x < LB[2] && z < LB[3];
     if ((top < LO - 0.3 && !low) || bot > over + 1.2) return;
-    const g = low ? groundBefore(x, z, x1 - x0, y1 - y0, z1 - z0, x2 - x0, y2 - y0, z2 - z0) : groundY(x, z), lo = g + LO, hi = g + over;
+    let g = low ? groundBefore(x, z, x1 - x0, y1 - y0, z1 - z0, x2 - x0, y2 - y0, z2 - z0) : groundY(x, z);
+    // (the flank of a step stands on the ground beside the step, not on its tread)
+    const mx = (x0 + x1 + x2) / 3, mz = (z0 + z1 + z2) / 3, ux = (y1 - y0) * (z2 - z0) - (z1 - z0) * (y2 - y0), uz = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0), uy = (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0), uh = Math.hypot(ux, uz);
+    if (!low && uh > Math.abs(uy) && g > 0.02 && g < 1.5) g = Math.min(g, groundY(mx + ux / uh * 0.12, mz + uz / uh * 0.12), groundY(mx - ux / uh * 0.12, mz - uz / uh * 0.12));
+    const lo = g + LO, hi = g + over;
     if (top <= lo || bot >= hi) return;
     A.length = 0; A.push(x0, y0, z0, x1, y1, z1, x2, y2, z2);
     clip(A, T, lo, true); clip(T, A, hi, false);
@@ -163,7 +167,7 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
 
   // ---- index -------------------------------------------------------------------------------------------------
   const n = out.length / 7;
-  const D = { n, names, ax: new Float32Array(n), az: new Float32Array(n), bx: new Float32Array(n), bz: new Float32Array(n), lo: new Float32Array(n), hi: new Float32Array(n), src: new Uint8Array(n) };
+  const D = { n, names, ax: new Float32Array(n), az: new Float32Array(n), bx: new Float32Array(n), bz: new Float32Array(n), lo: new Float32Array(n), hi: new Float32Array(n), src: new Uint16Array(n) };
   for (let i = 0; i < n; i++) { const o = i * 7; D.ax[i] = out[o]; D.az[i] = out[o + 1]; D.bx[i] = out[o + 2]; D.bz[i] = out[o + 3]; D.lo[i] = out[o + 4]; D.hi[i] = out[o + 5]; D.src[i] = out[o + 6]; }
   D.doors = clusterDoors(doorFaces, world);
   return indexDrawn(D, world.bounds);

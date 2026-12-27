@@ -38,6 +38,7 @@ import { lineOf, way, wayIds } from './ways.js';
 export const KERB = 0.15;            // READ: city standard, 6 in
 export const STEP = 3;               // metres between stations
 const SMOOTH = 1e-6;
+const SLIT = 0.15;                   // m: how far beyond its edge a deck still carries whoever comes from another beside it
 
 // profile: [x, z, y]; sect: [x, z, L, rl, rr, R]: half widths of the deck and of its carriageway
 const BRIDGE_SECT = [
@@ -293,6 +294,9 @@ export function createDecks(g) {
       if (!isOpen(l, q.s)) { if (!(solid >= q.y)) solid = q.y; }
       const d = y === undefined ? -q.y : Math.abs(q.y - y);
       if (d < bd) { bd = d; best = q.y; }
+    }
+    if (y !== undefined && y > low + 1 && !(bd < 0.6)) { // up here, and no deck under the feet: a slit where two of them part
+      for (let k = 0; k < walk.length; k++) { on(walk[k], x, z, SLIT, q); if (q.hit && Math.abs(q.y - y) < 0.6) return q.y; }
     }
     if (best !== best) return low;
     if (solid === solid) return y === undefined || !(best > solid) ? solid : Math.abs(best - y) < Math.abs(solid - y) ? best : solid;

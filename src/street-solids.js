@@ -84,7 +84,7 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
 
   // ---- planters and the repair station of src/people.js -------------------------------------------------
   // (what is worked out from drawn triangles is found at build time: src/baked.js)
-  const drawn = async (name, list, what, minTop) => { n += col.addWalls(await baked(`solid-${name}`, async () => { const l = await list(); return l?.length ? col.drawnWalls(l, what, minTop) : []; }), 'street-solid', { extra: true }); await breathe(); };
+  const drawn = async (name, list, what, minTop, least) => { n += col.addWalls(await baked(`solid-${name}`, async () => { const l = await list(); return l?.length ? col.drawnWalls(l, what, minTop, least) : []; }), 'street-solid', { extra: true }); await breathe(); };
   await drawn('furniture', () => {
   const list = [];
   people?.object?.traverse((o) => { if (o.name === 'people-furniture') list.push({ pos: o.geometry.attributes.position.array, idx: null }); });
@@ -110,7 +110,7 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   // ---- iron railings and free-standing columns of the buildings ---------------------------------------------------------------------------
   // They are in the detail file, which the collision bake leaves out on purpose (its sills and frames
   // must not become walls), so they are read from it here.
-  await drawn('railings', () => ironwork().catch((err) => { console.warn('[street-solids] railings unavailable:', err); return null; }), 'railing', 0.6);
+  await drawn('railings', () => ironwork().catch((err) => { console.warn('[street-solids] railings unavailable:', err); return null; }), 'railing', 0.6, 0.04);
 
   // ---- and where, with all that standing there, people sit, stand and lie -------------------------------------------------
   await breathe();
@@ -121,7 +121,7 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   return { walls: n, ms };
 }
 
-const IRON = /_iron$|^lmb_frame_dark$/;
+const IRON = /_iron$|^lmb_frame_dark$|^comm_board_/; // (and the small boards on posts)
 async function ironwork() {
   const { decodeDetail } = await import('./buildings.js');
   const res = await fetch(`${import.meta.env?.BASE_URL ?? '/'}models/buildings-charles-river-detail.bin`);
