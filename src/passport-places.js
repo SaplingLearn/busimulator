@@ -5,7 +5,7 @@
 //   x, z, r  metres of the world, and how near he must come
 //   y        [from, to]: only at this height (on the bridge, not under it)
 //   hours    [from, to): only at this time of day; may run over midnight
-//   look     [x, z]: only while the view is turned towards it
+//   look     [x, y, z]: only while the view is turned towards it, y metres up
 //   inside   the building, and rooms: any of these rooms in it; x, z are its door then, for the map
 //   name     what the book calls it; hint: while it is missing; note: once it is there
 // tools/test_passport.mjs walks to every one of them. Names: what a place is or its plain everyday name, never a mark.
@@ -55,5 +55,5 @@ export const PLACES = [
   P('east', 'landing', 706, -147, 12, 'The landing at sunset', 'A small float on the river. Come when the sun goes down.', 'You did not say anything for a minute.', { hours: [17.75, 19.5] }),
   P('east', 'deck', 721, 40, 22, 'The parking deck', 'An old motor hotel, with its cars on the first floor.', 'Ice machine: broken since 1974.'),
   P('east', 'canopy', 970, 122, 16, 'The glass canopy', 'At Kenmore everybody waits under the same roof.', 'The next bus is behind the last one.'),
-  P('east', 'sign', 1036, 66, 30, 'The sign, lit', 'Look up at it from the east side of the square, after dark.', 'Half the city finds its way home by it.', { hours: [19.25, 24], look: [949.8, 70.3] }),
+  P('east', 'sign', 1062, 118, 36, 'The sign, lit', 'Look up at it from the middle of the square, after dark.', 'Half the city finds its way home by it.', { hours: [19.25, 24], look: [949.8, 54, 70.3] }),
 ];

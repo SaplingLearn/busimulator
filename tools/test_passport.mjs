@@ -22,11 +22,13 @@ let bad = 0;
 const check = (ok, what, more = '') => { if (!ok) bad++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''}`); };
 const none = (l, what, n = '') => check(!l.length, what, l.length ? l.slice(0, 6).join('; ') : n);
 const shop = (o = {}) => { const m = new Map(Object.entries(o)); return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+/** The way to look for a place that wants it: yaw, and pitch downwards, as the player has them. */
+const towards = (p, x, y, z) => (p.look ? [Math.atan2(-(p.look[0] - x), -(p.look[2] - z)), -Math.atan2(p.look[1] - y - 1.7, Math.hypot(p.look[0] - x, p.look[2] - z))] : [0, 0.3]);
 const mid = (h) => (!h ? 13 : h[0] < h[1] ? (h[0] + h[1]) / 2 : ((h[0] + h[1] + 24) / 2) % 24);
 
 console.log('memory'); // (first, before the world fills it)
 {
-  const player = { position: { x: 480.5, y: 0, z: -20 }, cameraYaw: 0, flying: false }, clock = { hours: 3.9, day: 2 }, at = { player, clock }, pass = createPassport({ storage: null, clock, events: EVENTS }), out = { inside: null, room: null }, STEPS = 200000;
+  const player = { position: { x: 480.5, y: 0, z: -20 }, cameraYaw: 0, cameraPitch: 0.3, flying: false }, clock = { hours: 3.9, day: 2 }, at = { player, clock }, pass = createPassport({ storage: null, clock, events: EVENTS }), out = { inside: null, room: null }, STEPS = 200000;
   let per = Infinity; // the least of a few goes: the first ones still hold what the engine needs to make the code fast
   for (let go = 0; go < 5; go++) { globalThis.gc?.(); const before = process.memoryUsage().heapUsed; for (let i = 0; i < STEPS; i++) { player.position.x = 480.5 + (i % 40); pass.update(0.3, at, out); } per = Math.min(per, (process.memoryUsage().heapUsed - before) / STEPS); }
   check(!globalThis.gc || per < 16, 'next to nothing is allocated from look to look', globalThis.gc ? `${per.toFixed(2)} bytes` : 'not measured: node --expose-gc');
@@ -47,6 +49,8 @@ check(TITLES.at(-1)[0] === PLACES.length && nextTitle(PLACES.length) === null &&
 
 console.log('\nthe way there');
 const world = await loadWorld(), reach = reachOf(world), nearest = [], spawn = world.collision.spawn;
+/** Nothing stands between his eyes and the thing up there (its own roof apart). */
+const sees = (q, [x, y, z]) => { const n = Math.ceil(Math.hypot(x - q.x, z - q.z)), e = q.y + 1.7; for (let i = 2; i < n - 9; i++) { const t = i / n, h = e + (y - e) * t; if (!world.collision.isFree(q.x + (x - q.x) * t, q.z + (z - q.z) * t, 0.05, h, h + 0.1)) return false; } return true; };
 for (const p of PLACES) {
   if (p.inside) {
     const b = fs.readFileSync(new URL(`../public/interiors/${p.inside.replace('/', '-')}.bin`, import.meta.url)), d = await decodeBuilding(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), names = new Set(d.rooms.map((r) => r.name));
@@ -55,19 +59,19 @@ for (const p of PLACES) {
     if (!doors.some(([x, , z]) => Math.hypot(x - p.x, z - p.z) < p.r && reach.near(x, z, 9).length)) nearest.push(`${p.id}: its door is not reached`);
     continue;
   }
-  const spots = reach.near(p.x, p.z, p.r).filter((q) => isAt(p, q.x, q.y, q.z, p.look ? Math.atan2(-(p.look[0] - q.x), -(p.look[1] - q.z)) : 0, mid(p.hours)));
-  if (spots.length < 12) nearest.push(`${p.id}: ${spots.length} m² of ${reach.near(p.x, p.z, p.r).length}`);
+  const spots = reach.near(p.x, p.z, p.r).filter((q) => isAt(p, q.x, q.y, q.z, ...towards(p, q.x, q.y, q.z), mid(p.hours)) && (!p.look || sees(q, p.look)));
+  if (spots.length < 12 || (p.look && spots.length < 0.6 * reach.near(p.x, p.z, p.r).length)) nearest.push(`${p.id}: ${spots.length} m² of ${reach.near(p.x, p.z, p.r).length}`);
 }
 none(nearest, 'each can be reached on foot from the start', `${reach.count} m² walked`);
-none(PLACES.filter((p) => isAt(p, spawn.x, 0, spawn.z, spawn.yaw, 13)).map((p) => p.id), 'none is given for standing where the game starts');
+none(PLACES.filter((p) => isAt(p, spawn.x, 0, spawn.z, spawn.yaw, 0.3, 13)).map((p) => p.id), 'none is given for standing where the game starts');
 none(PLACES.filter((p) => !p.inside && PLACES.some((q) => q !== p && !q.inside && Math.hypot(p.x - q.x, p.z - q.z) < Math.max(p.r, q.r) && !(p.y && q.y && (p.y[1] < q.y[0] || q.y[1] < p.y[0])))).map((p) => p.id), 'no two lie in each other');
 
 console.log('\ngiving');
 check(within(20, [19, 5]) && within(2, [19, 5]) && !within(5, [19, 5]) && !within(12, [19, 5]) && within(19, [19, 5]) && within(18, [17.5, 19.5]) && !within(19.5, [17.5, 19.5]) && within(3, undefined), 'hours, also over midnight');
-const look = { id: 'l', x: 0, z: 0, r: 10, look: [0, -100] };
-check(isAt(look, 0, 0, 5, 0, 13) && !isAt(look, 0, 0, 5, Math.PI, 13) && !isAt(look, 0, 0, 5, Math.PI / 2, 13) && isAt(look, 0, 0, 5, 2 * Math.PI + 0.3, 13), 'a place to look from wants the view turned there');
-const player = { position: { x: 9e3, y: 0, z: 9e3 }, cameraYaw: 0, flying: false }, clock = { hours: 13, day: 3 }, ctx = { player, clock };
-const stand = (p) => { player.position.x = p.x; player.position.z = p.z; player.position.y = p.y ? (p.y[0] + p.y[1]) / 2 : 0; player.cameraYaw = p.look ? Math.atan2(-(p.look[0] - p.x), -(p.look[1] - p.z)) : 0; clock.hours = mid(p.hours); return p.inside ? { inside: { ref: p.inside }, room: { name: p.rooms[0] } } : { inside: null, room: null }; };
+const look = { id: 'l', x: 0, z: 0, r: 10, look: [0, 50, -95] };
+check(isAt(look, 0, 0, 5, 0, -0.4, 13) && !isAt(look, 0, 0, 5, 0, 0.3, 13) && !isAt(look, 0, 0, 5, Math.PI, -0.4, 13) && !isAt(look, 0, 0, 5, Math.PI / 2, -0.4, 13) && isAt(look, 0, 0, 5, 2 * Math.PI + 0.3, -0.3, 13), 'a place to look from wants the view turned there');
+const player = { position: { x: 9e3, y: 0, z: 9e3 }, cameraYaw: 0, cameraPitch: 0.3, flying: false }, clock = { hours: 13, day: 3 }, ctx = { player, clock };
+const stand = (p) => { player.position.x = p.x; player.position.z = p.z; player.position.y = p.y ? (p.y[0] + p.y[1]) / 2 : 0; [player.cameraYaw, player.cameraPitch] = towards(p, p.x, 0, p.z); clock.hours = mid(p.hours); return p.inside ? { inside: { ref: p.inside }, room: { name: p.rooms[0] } } : { inside: null, room: null }; };
 {
   const store = shop(), pass = createPassport({ storage: store, clock, events: [] }), told = []; pass.on((w) => told.push(w));
   player.flying = true; for (const p of PLACES) pass.update(1, ctx, stand(p)); check(!told.length, 'nothing from the air'); player.flying = false;

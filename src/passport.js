@@ -98,7 +98,7 @@ export function createPassport({ storage, clock = null, places = PLACES, events 
       const ref = inside ? inside.ref : '', room = inside ? interiors.room.name : '';
       for (let i = 0; i < places.length; i++) {
         const q = places[i], dx = q.x - x, dz = q.z - z;
-        if ((q.inside ? inside : dx * dx + dz * dz <= q.r * q.r) && !api.has('place', q.id) && isAt(q, x, y, z, p.cameraYaw, hours, ref, room)) api.add('place', q.id);
+        if ((q.inside ? inside : dx * dx + dz * dz <= q.r * q.r) && !api.has('place', q.id) && isAt(q, x, y, z, p.cameraYaw, p.cameraPitch, hours, ref, room)) api.add('place', q.id);
       }
       if (inside) return;
       for (let i = 0; i < events.length; i++) {
@@ -112,10 +112,10 @@ export function createPassport({ storage, clock = null, places = PLACES, events 
 }
 
 /**
- * Is whoever stands at x, y, z and looks along `yaw` (src/player.js) at this place, as it wants to be visited? Nothing is allocated.
+ * Is whoever stands at x, y, z and looks along `yaw`, `pitch` radians down (cameraYaw, cameraPitch of src/player.js) at this place, as it wants to be visited? Nothing is allocated.
  * ref, room: the building and the room he is in, '' outdoors.
  */
-export function isAt(p, x, y, z, yaw, hours, ref = '', room = '') {
+export function isAt(p, x, y, z, yaw, pitch, hours, ref = '', room = '') {
   if (p.inside) return ref === p.inside && (!p.rooms || p.rooms.includes(room)) && within(hours, p.hours);
   if (ref) return false;
   const dx = p.x - x, dz = p.z - z;
@@ -123,9 +123,9 @@ export function isAt(p, x, y, z, yaw, hours, ref = '', room = '') {
   if (p.y && (y < p.y[0] || y > p.y[1])) return false;
   if (!within(hours, p.hours)) return false;
   if (p.look) { // turned towards something: the way of the view against the way there
-    const lx = p.look[0] - x, lz = p.look[1] - z, d = Math.sqrt(lx * lx + lz * lz);
-    if (d > 0.01 && (-Math.sin(yaw) * lx - Math.cos(yaw) * lz) / d < TOWARDS) return false;
+    const lx = p.look[0] - x, ly = p.look[1] - y - EYE, lz = p.look[2] - z, d = Math.sqrt(lx * lx + ly * ly + lz * lz), c = Math.cos(pitch);
+    if (d > 0.01 && (-Math.sin(yaw) * c * lx - Math.sin(pitch) * ly - Math.cos(yaw) * c * lz) / d < TOWARDS) return false;
   }
   return true;
 }
-const TOWARDS = Math.cos((28 * Math.PI) / 180);
+const TOWARDS = Math.cos((27 * Math.PI) / 180), EYE = 1.7; // the picture is 60 degrees high
