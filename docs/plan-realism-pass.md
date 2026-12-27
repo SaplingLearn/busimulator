@@ -100,7 +100,7 @@ from a hash of the id gives way to any published description. The area's owner a
 | Booth Theatre | The glass wall leans toward Commonwealth Avenue. Its lobby outline must reach the collision data |
 | Morse Auditorium | Seven bays on the north front, door on the axis. Dome unchanged |
 | Fuller Building | Five storeys plus penthouse in the applied height, three wide windows a bay |
-| 1010 Comm Ave | Unchanged at four storeys. 163-173 Amory St: filed height |
+| 1010 Comm Ave | A shop hall with a five-storey block behind it (`refs/survey/avenue-west-as-built.md`; this plan had four storeys throughout). 163-173 Amory St: filed height |
 | Lansdowne garage | Two decks |
 | Ballpark | Street fronts from the National Register text; a player cannot walk onto the field |
 | Arena | Roof clipped to the walls; facade storeys as filed |
