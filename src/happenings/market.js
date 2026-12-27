@@ -39,7 +39,7 @@ export default {
     apple: sign(120, 80, '#f4f1e8', [['APPLES', 0.44, 0.28], ['CRUNCHY', 0.74, 0.2, '#a8322d'], ['OR FREE', 0.94, 0.16, '#a8322d']], { shaky: 1 }),
   },
   props(kit, day) {
-    kit.put({ ...TRUCK, solid: { w: 6.1, d: 2.2 } }, truck);
+    kit.put({ ...TRUCK, solid: [{ z: -0.98, x: -0.65, w: 4.6, d: 0.3 }, { z: 0.8, x: -0.65, w: 4.6, d: 0.5 }, { x: -2.85, w: 0.2, d: 2.1 }, { x: 2.3, w: 1.6, d: 2.1 }] }, truck);
     if (!stalls(day)) return;
     kit.canopy(A, { color: 0x2e4a38, trim: 0xf2efe6 }); kit.canopy(B, { color: 0xa65a32, trim: 0xf2efe6 });
     for (const [at, pic] of [[A, 'market'], [B, 'bread']]) {

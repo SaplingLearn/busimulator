@@ -47,10 +47,10 @@ export default {
     out.person(0, g[0], g[1], w.stop >= 0 && w.stop % 11 > 6 ? gh + 0.5 * w.dir : gh, turning ? 'walk' : w.v ? 'walk' : w.stop % 11 > 6 ? 'point' : 'talk', turning ? 1.1 : w.v ? -w.v : 0);
     out.prop(this.flag, g[0], 0, g[1], gh);
     for (let i = 0; i < FAMILY.length; i++) {
-      const [p, q] = FAMILY[i], [x, z] = at(w.d + p, q), looks = w.stop > 6 && (w.stop + i * 1.3) % 11 > 7.5, h = w.turn >= 0 ? face + Math.PI * smooth(0.3 + i * 0.03, 0.6 + i * 0.03, w.turn) : looks ? wall + (i % 3 - 1) * 0.25 : face;
+      const [p, q] = FAMILY[i], [x, z] = at(w.d + p, q - (q > 0 ? 0.32 * Math.sin(Math.PI * t) : 0)), looks = w.stop > 6 && (w.stop + i * 1.3) % 11 > 7.5, h = w.turn >= 0 ? face + Math.PI * smooth(0.3 + i * 0.03, 0.6 + i * 0.03, w.turn) : looks ? wall + (i % 3 - 1) * 0.25 : face;
       out.person(1 + i, x, z, h, w.v ? 'walk' : looks && i % 4 === 1 ? 'phone' : i === 8 ? 'call' : i % 5 === 2 ? 'arms' : 'stand', w.v);
     }
-    const [x, z] = at(w.d - w.dir * 3.3 * Math.cos(Math.PI * t), 0.85 * Math.sin(Math.PI * t));
+    const [x, z] = at(w.d - w.dir * 3.3 * Math.cos(Math.PI * t), 1.05 * Math.sin(Math.PI * t));
     out.person(1 + FAMILY.length, x, z, turning ? back + Math.PI : t > 0.5 ? face + Math.PI : face, w.v || turning ? 'walk' : 'phone', turning ? 1.1 : w.v);
   },
   talk: [0, HALF, LONG].map((d, i) => { const [x, z] = at(d, 0); return { x, z, r: 4, hint: 'listen to the guide', who: 'The guide', lines: [
