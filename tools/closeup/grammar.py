@@ -1240,7 +1240,8 @@ SIGNS = ("blk_sign", "blk_sign_red", "blk_sign_blue", "blk_sign_green", "house_t
 
 
 def _shopfront(s, w, nb, y1):
-    """Over a painted shop storey: a blank sign band under a small cornice, piers, here and there an awning."""
+    """Over a painted shop storey: a blank sign band under a small cornice, piers, a glass door to every shop, here and
+    there an awning."""
     r, m = s.r, s.m
     top, step = y1 - 0.05, w.L / nb
     a = 0
@@ -1251,6 +1252,10 @@ def _shopfront(s, w, nb, y1):
         x0, x1 = a * step, (a + n) * step
         w.box(m, r.choice(SIGNS), x0 + 0.15, x1 - 0.15, top - 0.72, top - 0.1, 0.0, 0.12, "fblr")
         w.box(m, s.stone_trim, x0, x0 + 0.24, 0.0, top - 0.05, 0.0, 0.14, "flr")
+        at = (a + n // 2 + 0.5) * step
+        if not s.far and step > 1.7 and all(abs(at - q) > h + 1.0 for q, h in s.rollers(w)):
+            P.doorway(s.mesh, s.ctx, w, at, 0.02, "light", ("house_door_slate", "house_door_steel", "house_door_grey")[(G.h32(s.p.key) + a) % 3], "trim_metal", "glazed", "kit_steel",
+                      wide=1.0, tall=min(2.12, top - 1.4), lamp=False, near=bool(s.close(w, at)))
         if r.random() < 0.55:
             P.awning(m, w, x0 + 0.3, x1 - 0.2, top - 0.75, 1.1, r.choice(("kit_canvas", "kit_canvas_red", "kit_canvas_blue")))
         a += n
