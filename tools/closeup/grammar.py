@@ -53,6 +53,7 @@ PLAIN = {
     "house_roof_slate_brown": (88, 76, 68), "house_roof_slate_green": (72, 82, 76), "house_roof_slate_red": (98, 66, 58),
     "house_trim_green": (60, 82, 68), "house_trim_red": (112, 48, 42), "house_trim_ochre": (196, 160, 96), "house_trim_grey": (120, 126, 130),
     "house_trim_blue": (72, 90, 114), "house_porch_floor": (118, 116, 110),
+    "house_door_oak": (122, 82, 50), "house_door_red": (128, 42, 36), "house_door_blue": (58, 82, 116), "house_door_grey": (96, 102, 106), "house_door_green": (58, 92, 72),
 }
 FLOOR = "house_porch_floor"     # of porches, their steps, foundations
 SHINGLES = ("house_shingle_slate_grey", "house_shingle_slate_brown", "house_shingle_slate_red", "house_shingle_slate_green", "house_shingle_slate_blue", "house_shingle_slate_straw")
@@ -306,18 +307,41 @@ class Site:
     def share(self, what):
         return self.r.random() < self.rule.get(what, 0.0)
 
+    def close(self, w, s=0.0):
+        """The close tier, where somebody may come near that place of a wall; else None."""
+        x, y = w.p(s)
+        return self.mesh.close if not self.far and REACH[0] < x < REACH[1] and REACH[2] < y < REACH[3] else None
+
     # ---- storeys
-    def storeys(self, w, nb, lit, ks=None, door=None, m=None, o=0.0, base=True):
-        """The painted storeys of a wall, nb windows wide, with their lights; door: the bay that stays dark below."""
+    def behind(self, w, nb, band, sd):
+        """The bays of a storey nb windows wide whose windows a door at sd would touch: from the first to the last."""
+        half = (1.0 if self.p.area < 330 else 1.55) / 2 + 0.26
+        step, wins = w.L / nb, G.OPENINGS.get(band) or G.WINDOWS.get(band, ())
+        side = 0.42 if self.p.stuff == "wood" else 0.12         # shutters, the ends of a sill
+        hit = [i for i in range(nb) for x0, _, x1, _ in wins if (i + x0 / G.TEX_W) * step - side < sd + half and (i + x1 / G.TEX_W) * step + side > sd - half]
+        at = min(nb - 1, max(0, int(sd / step)))
+        return min(hit + [at]), max(hit + [at]) + 1
+
+    def storeys(self, w, nb, lit, ks=None, door=None, m=None, o=0.0, base=True, doors=(0,)):
+        """The painted storeys of a wall, nb windows wide, with their lights; door: metres along it to a door on the
+        storeys `doors`: the wall is plain there, without the windows it would stand over."""
         ys, p = self.ys, self.p
         for k in range(p.levels) if ks is None else ks:
             band = self.band(k)
             y0, y1 = (ys[k] if k or self.base else -0.25), ys[k + 1]
             if k == p.levels - 1:
                 y1 = max(y1, self.top)
-            w.quad(m or self.mesh, self.tint(k), 0.0, w.L, y0, y1, o, (0.0, float(nb), *G.band_v(band)))
+            out = self.behind(w, nb, band, door) if door is not None and k in doors else None
+            if out and G.WINDOWS.get(band) and band not in G.CURTAIN_BANDS:
+                step, a, b = w.L / nb, *out
+                for f, t in ((0, a), (b, nb)):
+                    if t > f:
+                        w.quad(m or self.mesh, self.tint(k), step * f, step * t, y0, y1, o, (float(f), float(t), *G.band_v(band)))
+                w.quad(m or self.mesh, self.tint(k), step * a, step * b, y0, y1, o, G.blank_u(band) + G.band_v(band))
+            else:
+                w.quad(m or self.mesh, self.tint(k), 0.0, w.L, y0, y1, o, (0.0, float(nb), *G.band_v(band)))
             if lit:
-                for f, t in ((0, nb),) if k or door is None else ((0, door), (door + 1, nb)):
+                for f, t in ((0, nb),) if not out else ((0, out[0]), (out[1], nb)):
                     if t > f:
                         G.light_windows(self.ctx, self.v, band, w.p(w.L * f / nb), w.p(w.L * t / nb), y0, y1, t - f, w.n, floor=k)
         if self.base and base:
@@ -326,7 +350,7 @@ class Site:
     def blank(self, w, y0, y1, s0=0.0, s1=None, mat=None, m=None, o=0.0):
         """Plain wall."""
         mat = mat or self.p.tint
-        w.quad(m or self.mesh, mat, s0, w.L if s1 is None else s1, y0, y1, o, G.blank_u(self.p.band) + G.band_v(self.p.band) if mat in G.TEXTURED else None)
+        w.quad(m or self.mesh, mat, s0, w.L if s1 is None else s1, y0, y1, o, G.plain_strip(self.p.band) if mat in G.TEXTURED else None)
 
     def sides(self, but=()):
         """Every wall but the front."""
@@ -366,14 +390,16 @@ class Site:
         own = self.bands.get(0)
         if self.band(0) == G.B_SHOP:
             self.bands[0] = p.band
-        self.storeys(w.cut(a, b) if b - a < w.L else w, round((b - a) / step), False)
+        out = door and 1.2 < at < w.L - 1.2 and not self.base
+        self.storeys(w.cut(a, b) if b - a < w.L else w, round((b - a) / step), False, door=at - a if out and a < at < b else None)
         self.bands.pop(0, None)
         if own is not None:
             self.bands[0] = own
-        if door and 1.2 < at < w.L - 1.2 and not self.base:
-            if len(G.WINDOWS.get(p.band, ())) == 1:
-                w.quad(self.m, self.stone_trim, at - 0.58, at + 0.58, -0.05, 2.26, 0.02)
-                w.quad(self.m, p.door, at - 0.46, at + 0.46, 0.0, 2.14, 0.035)
+        if out:                                                 # a steel door or a plain wooden one, a step before it
+            h = G.h32(p.key + "|back")
+            style, leaf = (("flush", "kit_grey"), ("vision", "house_door_grey"), ("half", p.door), ("panel4", p.door))[h % 4]
+            self.way_in(w, at, 0.06, "plain", leaf, style=style)
+            w.box(self.m, self.stone_trim, at - 0.75, at + 0.75, -0.1, 0.06, 0.0, 0.45, "ftlr")
 
     # ---- openings
     def coolers(self, w, nb):
@@ -410,18 +436,23 @@ class Site:
             for a, b in ((0.0, self.gap[0]), (self.gap[1], f.w.L)):
                 if b - a > 0.8:
                     f.w.quad(self.m, FLOOR, a, b, -0.25, 0.42, 0.045)
+            for e in self.lot.walls:                            # and round the sides that show
+                if e is not f and e.seen and e.shut < 0.3 and not any(e.cut) and e.w.L > 1.5 and self.shown(*e.n):
+                    e.w.quad(self.m, FLOOR, 0.0, e.w.L, -0.25, 0.42, 0.045)
 
     def shown(self, nx, ny):
         """Does what looks that way matter to somebody in the street?"""
         f = self.lot.front
         return not self.far and (f is None or nx * f.n[0] + ny * f.n[1] > -0.3)
 
-    def way_in(self, w, sd, y, look, leaf, patch=True, room=9.0, k=0, nb=None):
-        band, y0, y1 = self.band(k), self.ys[k] if k or self.base else -0.05, self.ys[k + 1]
-        holes = P.openings(w, y0, y1, nb or max(1, round(w.L / self.p.bay)), band) if patch else ()
-        tall = min(2.12, y1 - y - (0.75 if look != "plain" else 0.4))
-        P.doorway(self.m, self.ctx, w, sd, y, look, leaf, self.trim if self.p.stuff == "wood" else self.stone_trim,
-                  wide=1.0 if self.p.area < 330 else 1.55, tall=tall, patch=(self.tint(k), band, y0, y1 - 0.1, holes) if holes else None, room=room, floor=k)
+    def way_in(self, w, sd, y, look, leaf, room=9.0, k=0, style=None):
+        """The door at sd, y its threshold. -> how high it reaches"""
+        p = self.p
+        tall, h = min(2.12, self.ys[k + 1] - y - (0.75 if look != "plain" else 0.4)), G.h32(p.key + "|leaf")
+        two = p.area >= 330 and not style                       # (a back door is a single one)
+        style = style or (("glazed", "half", "panel4", "glazed") if two and p.use not in ("home",) else ("panel6", "half", "panel4", "half9", "oval", "panel6"))[h % (4 if two and p.use not in ("home",) else 6)]
+        return P.doorway(self.mesh, self.ctx, w, sd, y, look, leaf, self.trim if p.stuff == "wood" else self.stone_trim, style,
+                         ("kit_brass", "kit_brass", "kit_black", "kit_steel")[h // 7 % 4], wide=1.55 if two else 1.0, tall=tall, room=room, floor=k, near=bool(self.close(w, sd)))
 
     # ---- roofs
     def flat_roof(self, y=None):
@@ -468,16 +499,16 @@ def house(s):
     s.sides(but=(f,))
     if f:
         w, nb = f.w, max(1, round(f.w.L / p.bay))
-        door = min(nb - 1, int(lot.sd / w.L * nb))
-        s.storeys(w, nb, f.street < LIGHT, door=door)
+        s.storeys(w, nb, f.street < LIGHT, door=lot.sd)
         front = _porch(s, w) if p.levels * 3.0 <= p.eave + 1.5 else None
         _house_bay(s, w, front)
         s.coolers(w, nb)
         y = front[3] if front else 0.18
-        s.way_in(w, lot.sd, y, "plain" if front else r.choice(("posts", "plain", "arch")), p.door)
+        look = "plain" if front else r.choice(("light", "plain", "light"))
+        head = s.way_in(w, lot.sd, y, look, p.door)
         if not front:
             P.steps(m, w, lot.sd, 1.5, 0.36, 0.0, FLOOR)
-            P.small_roof(m, w, lot.sd, 2.95, 1.9, 0.95, p.cover, s.trim, gabled=r.random() < 0.5)
+            P.small_roof(m, w, lot.sd, head + 0.06, 1.9 if p.area < 330 else 2.4, 0.95, p.cover, s.trim, gabled=r.random() < 0.5)
     _house_roof(s)
 
 
@@ -531,7 +562,7 @@ def _porch(s, w):
             for t in spots:
                 if 0.1 <= t <= q.L - 0.1:
                     P.post(m, q, t, y, foot, thick, s.trim, fancy)
-        P.rail(m, q, y, style if k == 1 or style == "solid" else "bars", s.trim, gap, back=k != 1)
+        P.rail(m, q, y, style if k == 1 or style == "solid" else "bars", s.trim, gap, back=k != 1, close=s.close(w, sd))
     P.steps(m, w, a + sum(way) / 2, 1.3, y, deep, FLOOR)
     s.gap = a, b
     return a, b, deep, y
@@ -550,7 +581,10 @@ def _house_bay(s, w, porch):
     wide = min(3.2, room - 0.2)
     c = left - wide / 2 if left >= right else b + 0.3 + wide / 2
     n = p.levels if r.random() < 0.6 else 1
-    s_bay(s, w, c - wide / 2, c + wide / 2, 0.75, 0, n, roof=True)
+    line = s_bay(s, w, c - wide / 2, c + wide / 2, 0.75, 0, n, roof=True)
+    if p.stuff == "wood" and not s.far:             # its foundation, as under the front
+        for q in P.run(w, line):
+            q.quad(s.m, FLOOR, -0.03, q.L + 0.03, -0.25, 0.42, 0.045)
 
 
 def s_bay(s, w, a, b, deep, k0, k1, roof=False):
@@ -681,7 +715,7 @@ def _gable_end(s, T, x, to, half, rise, pitch, over):
     if s.shingle:
         s.mesh.face(s.shingle, tri)
     else:
-        (u0, u1), (vb, vt) = G.blank_u(p.band), G.band_v(p.band)
+        u0, u1, vb, vt = G.plain_strip(p.band)
         s.mesh.face(s.tint(p.levels - 1), tri, [(u0, vb), (u1, vb), ((u0 + u1) / 2, vb + (vt - vb) * 0.95)])
     if rise > 2.7 and s.shown(T.er[0] * to, T.er[1] * to):
         _attic(s, T, x, to, 0.55, min(1.35, rise * 0.4), (-0.62, 0.62) if half > 4.4 and rise > 3.3 else (0.0,))
@@ -854,8 +888,8 @@ def decker(s):
             s.blank(q, -0.25, s.top)
     back = w.cut(a, b, -deep)
     nb = max(1, round(back.L / 2.4))
-    door = min(nb - 1, int((sd - a) / back.L * nb))
-    s.storeys(back, nb, lit, door=door)
+    mid = min(max(sd - a, 0.75), back.L - 0.75)
+    s.storeys(back, nb, lit, door=mid, doors=range(p.levels))
     if a > 0:
         s.blank(Side(w.p(a, 0.0), w.p(a, -deep)), -0.25, s.top)
         line = [(a, 0.0)]
@@ -892,8 +926,8 @@ def decker(s):
                     spots = [t for t in spots if not gap[0] - 0.1 < t < gap[1] + 0.1] + [gap[1] + 0.06]
                 for t in spots:
                     P.post(m, q, t, y0, y1, thick, s.trim, fancy=k == p.levels - 1)
-            P.rail(m, q, y0, style, s.trim, gap, back=not main)
-        s.way_in(back, min(max(sd - a, 0.75), back.L - 0.75), y0 + 0.02, "plain", p.door, k=k, nb=nb)
+            P.rail(m, q, y0, style, s.trim, gap, back=not main, close=s.close(w, sd))
+        s.way_in(back, mid, y0 + 0.02, "plain", p.door, k=k)
     P.steps(m, w, sd, 1.3, floor, 0.0, FLOOR)
     s.sides(but=(f,))
     _top(s, [w.p(0.0), w.p(L)])
@@ -963,8 +997,7 @@ def row(s):
             bays.append((m0, m1, x0, x1))
     if not bays:                                    # a flat front: one quad a storey
         nb = max(1, round(L / p.bay))
-        door = min(nb - 1, int(sd / L * nb))
-        s.storeys(w, nb, lit, door=door)
+        s.storeys(w, nb, lit, door=sd)
         s.coolers(w, nb)
         s.way_in(w, sd, s.base or 0.18, _vary(p, r, "door", ("posts", "hood", "arch")), p.door)
     else:
@@ -985,7 +1018,7 @@ def row(s):
             elif inner:
                 s.storeys(q, 1, lit, ks=range(1, p.levels), base=False)
                 s.blank(q, -0.25, s.ys[1])
-                s.way_in(w, sd, s.base or 0.18, _vary(p, r, "door", ("posts", "hood", "arch")), p.door, patch=False, room=x1 - x0)
+                s.way_in(w, sd, s.base or 0.18, _vary(p, r, "door", ("posts", "hood", "arch")), p.door, room=x1 - x0)
             else:
                 nb = max(1, round(q.L / p.bay)) if q.L > 1.3 else 0
                 if nb:
@@ -1029,7 +1062,7 @@ def _mansard(s, w):
     mesh.face(cover, [at(a, y0), at(b, y0), at(B, y1), at(A, y1)])
     mesh.face(cover, [at(c, y0), at(d, y0), at(D, y1), at(C, y1)])
     for q0, q1, q2, q3 in ((b, c, C, B), (d, a, A, D)):
-        (u0, u1), (vb, vt) = G.blank_u(p.band), G.band_v(p.band)
+        u0, u1, vb, vt = G.plain_strip(p.band)
         mesh.face(p.tint, [at(q0, y0), at(q1, y0), at(q2, y1), at(q3, y1)], [(u0, vb), (u1, vb), (u1, vt), (u0, vt)])
     mesh.face("roof_dark", [at(A, y1), at(B, y1), at(C, y1), at(D, y1)])
     # its dormers; they show against the sky, so their boxes stand on the main tier
@@ -1080,9 +1113,8 @@ def block(s):
     if f:
         w, L, sd = f.w, f.w.L, lot.sd
         nb = max(1, round(L / p.bay))
-        door = min(nb - 1, int(sd / L * nb))
         shop = s.band(0) == G.B_SHOP
-        s.storeys(w, nb, f.street < LIGHT, door=None if shop else door)
+        s.storeys(w, nb, f.street < LIGHT, door=None if shop else sd)
         path = [(0.0, 0.0)]
         if L > 9 and p.levels >= 3 and s.share("bay"):          # oriels over the ground floor, never over the door
             wide = 3.3
@@ -1096,12 +1128,12 @@ def block(s):
         if shop:
             _shopfront(s, w, nb, s.ys[1])
         else:
-            s.way_in(w, sd, 0.18, _vary(p, r, "door", ("posts", "hood", "arch")), p.door)
+            look, tent = _vary(p, r, "door", ("posts", "hood", "arch")), r.random() < 0.35
+            head = s.way_in(w, sd, 0.18, "light" if tent else look, p.door)
             P.steps(m, w, sd, 2.4, 0.36, 0.0, s.stone)
             P.course(m, w, s.ys[1] - 0.08, 0.2, 0.1, s.stone_trim)
-            if r.random() < 0.35:
-                top = s.ys[1] - 0.1
-                P.awning(m, w, sd - 1.3, sd + 1.3, top, 1.5, r.choice(("kit_canvas", "kit_canvas_red", "kit_canvas_blue")), 0.45)
+            if tent:                                            # canvas out over the steps, right over the door
+                P.awning(m, w, sd - 1.3, sd + 1.3, max(head + 0.42, 3.0), 1.5, r.choice(("kit_canvas", "kit_canvas_red", "kit_canvas_blue")), 0.45)
         _crown(s, [w.p(*q) for q in path], w, form, mat)
     for e in _fronts(s)[1 if f else 0:]:
         _crown(s, [e.w.p(0.0), e.w.p(e.w.L)], e.w, form, mat, main=False)
@@ -1198,7 +1230,7 @@ def mass(s):
         street = e.faces and e.street < LIGHT
         seen = street or ((here[0] - p.x) * e.n[0] - p.y * e.n[1]) / away > -0.12
         first = next(k for k in range(p.levels) if s.ys[k + 1] > foot + 0.5 or k == p.levels - 1)
-        door = min(nb - 1, int(lot.sd / w.L * nb)) if e is f else None
+        door = lot.sd if e is f else None
         if nb and (seen or e.seen):
             s.storeys(w, nb, e.faces, ks=range(first, p.levels), door=door, base=False)
         else:
@@ -1225,9 +1257,8 @@ def plain(s):
     s.sides(but=(f,) if f else ())
     if f:
         nb = max(1, round(f.w.L / p.bay))
-        door = min(nb - 1, int(lot.sd / f.w.L * nb))
         open_ = s.band(0) in (G.B_GARAGE, G.B_GLASS, G.B_SHOP)
-        s.storeys(f.w, nb, f.street < LIGHT, door=None if open_ else door)
+        s.storeys(f.w, nb, f.street < LIGHT, door=None if open_ else lot.sd)
         if not open_ or s.band(0) == G.B_GLASS:
             s.way_in(f.w, lot.sd, 0.02, "plain" if p.sort == "works" else r.choice(("posts", "hood")), p.door)
         if p.sort in ("tower", "work", "hall"):

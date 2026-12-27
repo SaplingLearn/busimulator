@@ -361,6 +361,9 @@ def _plan(b, ring, i):
     return p
 
 
+DOORS = ("house_trim_green", "house_trim_red", "house_trim_blue", "house_door_oak", "house_door_red", "house_door_blue", "house_door_grey", "house_door_green")
+
+
 def _dress(p, looks):
     """Wall and colours, not those of a building it touches or faces across a yard."""
     r, near = p.rng, []
@@ -406,7 +409,8 @@ def _dress(p, looks):
     p.band, p.bay, p.ground, p.tint = band, bay, band if ground is None else ground, tint
     p.trim = "trim_white" if p.stuff == "wood" else "trim_brown" if band == G.B_BROWNSTONE else "trim_metal" if band == G.B_GLASS else r.choice(("trim_stone", "trim_stone", "trim_concrete", "trim_brown"))
     p.cover = r.choice(("slate", "slate", "slate_grey", G.plain_material("backdrop_slate", (63, 66, 69)))) if p.roof != "flat" else r.choice(("roof_dark", "roof_gravel", "roof_light", "roof_dark"))
-    p.door = r.choice(("kit_black", "house_trim_green", "house_trim_red", "trim_brown"))
+    r.choice("door")                                # (the lawns lead to doors that this rng places next: it goes on as it did)
+    p.door = DOORS[G.h32(p.key + "|paint") % len(DOORS)]
     looks.setdefault((gx, gy), []).append((p.x, p.y, (band, tint)))
 
 

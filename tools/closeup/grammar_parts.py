@@ -7,6 +7,7 @@ it from the left, o out of it. Colours are the generator's plain materials.
 """
 import math
 
+from . import kit as K
 from .grammar_mass import Side, offset_path
 
 G = None
@@ -81,36 +82,40 @@ def cornice(mesh, m, path, y0, y1, proud, style, mat, close=(True, True), under=
 
 # ---- the way in ------------------------------------------------------------------------------------
 
-def doorway(m, ctx, w, s, y, look, leaf, trim, wide=0.98, tall=2.1, patch=None, lamp=True, room=9.0, floor=0):
-    """A door in its frame, y its threshold. look: `plain` a flat frame, `posts` pilasters under a beam, `arch` a
-    low arch over a light, `hood` a stone head. The frame is one plain board behind the leaf.
-    patch: (material, band, foot, head, the painted windows there): plain wall over those it would half cover."""
-    d = min(wide, room - 0.3) / 2
-    f, top = {"plain": 0.13, "posts": 0.24, "arch": 0.17, "hood": 0.18}[look], y + tall
+def doorway(mesh, ctx, w, s, y, look, leaf, trim, style="panel6", metal="kit_brass", wide=0.98, tall=2.1, lamp=True, room=9.0, floor=0, near=True):
+    """A door in its frame, y its threshold; the wall behind it is plain (Site.storeys). look: `plain` a flat frame,
+    `light` the same with a light over the door, `posts` pilasters under a beam, `arch` a low arch over a light,
+    `hood` a stone head on brackets. style: the leaf's (kit.LEAVES). near: close by it has its panels, its handle and
+    its glass; the detail tier has the flat of it. Returns how high it reaches."""
+    d, m, close = min(wide, room - 0.3) / 2, mesh.detail, mesh.close if near and not floor else None
+    f, top = {"plain": 0.13, "light": 0.15, "posts": 0.24, "arch": 0.17, "hood": 0.18}[look], y + tall
+    over = 0.0 if look == "plain" else 0.27
     head = top + (0.13 if look == "plain" else 0.46)
-    if patch and not floor:
-        mat, band, y0, y1, holes = patch
-        out = [q for q in holes if q[1] > s - d - f and q[0] < s + d + f]
-        a, b = min((q[0] for q in out), default=s), max((q[1] for q in out), default=s)
-        if a < s - d - f + 0.1 or b > s + d + f - 0.1:
-            w.quad(m, mat, max(a - 0.14, 0.0), min(b + 0.14, w.L), y0, y1, 0.012, G.blank_u(band) + G.band_v(band))
     w.quad(m, trim, s - d - f, s + d + f, y - 0.05, head, 0.03)
-    w.quad(m, leaf, s - d, s + d, y, top, 0.045)
-    if leaf != "kit_black" and look == "plain" and not floor:           # its glass
-        w.quad(m, "kit_black", s - d + 0.13, s + d - 0.13, y + 1.05, top - 0.17, 0.055)
+    W, n = K.Wall(w.p(0.0), w.p(w.L)), 2 if d > 0.7 else 1
+    kw = dict(width=(2 * d - 0.006 * (n - 1)) / n, height=tall, leaves=n, style=style, mat=leaf, frame_mat=trim, transom=over, o=0.06)
+    if close:
+        K.door(close, W, s, y, metal=metal, kick=n > 1, slot=n == 1, effort=1, far=m, **kw)
+    else:
+        kw["o"] -= 0.022
+        K.door(m, W, s, y, handle=None, sill_mat=None, effort=0, **kw)
     if floor:                                                           # on a porch upstairs
         return head
-    if look != "plain":                                                 # a light over the door
-        w.quad(m, "kit_black", s - d, s + d, top + 0.08, head - 0.06, 0.045)
-        if lamp and ctx.lit is not None:
-            ctx.lit.wall("lit_warm", w.p(s - d + 0.05, 0.05), w.p(s + d - 0.05, 0.05), top + 0.12, top + 0.3, (16.4, 16.4, 30.2, 30.2))
+    if look != "plain" and lamp and ctx.lit is not None:                # the hall light shows over the door
+        ctx.lit.wall("lit_warm", w.p(s - d + 0.05, 0.05), w.p(s + d - 0.05, 0.05), top + 0.12, top + 0.3, (16.4, 16.4, 30.2, 30.2))
+    x, D = d + f, m
     if look == "posts":
-        ledge(m, w, trim, s - d - f - 0.1, s + d + f + 0.1, head, head + 0.4, 0.26, 0.05)
-    elif look == "hood":
-        ledge(m, w, trim, s - d - f - 0.12, s + d + f + 0.12, head, head + 0.3, 0.42, 0.03)
-    elif look == "arch":
-        P, r = w.at, d + f
-        m.face(trim, [P(s + a * r, head + b, 0.05) for a, b in ((1.0, 0.0), (0.7, 0.26), (0.0, 0.4), (-0.7, 0.26), (-1.0, 0.0))])
+        W.bracket(D, trim, [(0.03, head), (0.14, head), (0.2, head + 0.26), (0.28, head + 0.3), (0.28, head + 0.4), (0.0, head + 0.46)], s - x - 0.08, s + x + 0.08)
+        return head + 0.46
+    if look == "hood":
+        W.bracket(D, trim, [(0.0, head + 0.12), (0.4, head + 0.12), (0.42, head + 0.24), (0.0, head + 0.34)], s - x - 0.14, s + x + 0.14)
+        for t in (s - x - 0.02, s + x - 0.1):
+            W.bracket(D, trim, [(0.03, head - 0.28), (0.09, head - 0.24), (0.33, head + 0.12)], t, t + 0.12)
+        return head + 0.34
+    if look == "arch":
+        P = w.at
+        m.face(trim, [P(s + a * x, head + b, 0.05) for a, b in ((1.0, 0.0), (0.7, 0.26), (0.0, 0.4), (-0.7, 0.26), (-1.0, 0.0))])
+        return head + 0.4
     if lamp and look == "plain":
         a = s + d + f + 0.18
         if ctx.lit is not None:
@@ -119,8 +124,10 @@ def doorway(m, ctx, w, s, y, look, leaf, trim, wide=0.98, tall=2.1, patch=None, 
 
 
 def small_roof(m, w, s, y, wide, deep, cover, trim, gabled=False):
-    """A little roof over a door, over head height."""
+    """A little roof over a door, over head height, on two brackets."""
     P, a, b = w.at, s - wide / 2, s + wide / 2
+    for t in (a + 0.06, b - 0.13):
+        K.Wall(w.p(0.0), w.p(w.L)).bracket(m, trim, [(0.0, y - 0.62), (0.07, y - 0.62), (deep * 0.8, y - 0.08), (deep * 0.8, y)], t, t + 0.07)
     if gabled:
         h = wide * 0.36
         m.face(trim, [P(a, y, deep), P(b, y, deep), P(s, y + h, deep)])
@@ -135,13 +142,14 @@ def small_roof(m, w, s, y, wide, deep, cover, trim, gabled=False):
 
 
 def awning(m, w, s0, s1, y, deep, mat, drop=0.75):
-    """Canvas over a shop window: a wedge, closed all round (nothing is seen through it from below)."""
-    P, low = w.at, y - 0.3
-    A, B, C, D, E, F = P(s0, y - drop, deep), P(s1, y - drop, deep), P(s1, y, 0.0), P(s0, y, 0.0), P(s1, low, 0.0), P(s0, low, 0.0)
-    m.face(mat, [A, B, C, D])
-    m.face(mat, [F, E, B, A])
-    m.face(mat, [F, A, D])
-    m.face(mat, [B, E, C])
+    """Canvas over a shop window or a door: it slopes down to a valance, closed all round (nothing is seen through it from below)."""
+    P, low, v = w.at, y - drop, 0.2
+    m.face(mat, [P(s0, low, deep), P(s1, low, deep), P(s1, y, 0.0), P(s0, y, 0.0)])
+    m.face(mat, [P(s0, low - v, deep), P(s1, low - v, deep), P(s1, low, deep), P(s0, low, deep)])
+    m.face(mat, [P(s0, low - v, 0.0), P(s1, low - v, 0.0), P(s1, low - v, deep), P(s0, low - v, deep)])
+    m.face(mat, [P(s0, low - v, 0.0), P(s0, low - v, deep), P(s0, low, deep), P(s0, y, 0.0)])
+    m.face(mat, [P(s1, low - v, deep), P(s1, low - v, 0.0), P(s1, y, 0.0), P(s1, low, deep)])
+    w.quad(m, "kit_cream", s0, s1, low - 0.05, low - 0.01, deep + 0.004)
 
 
 def stoop(mesh, m, w, s, top, wide, rails, stone, iron="kit_black"):
@@ -196,20 +204,26 @@ def run(w, line):
     return [Side(w.p(*p), w.p(*q)) for p, q in zip(line, line[1:])]
 
 
-def rail(m, e, y, style, mat, gap=None, h=0.88, back=False):
-    """A balustrade along the side e; gap: (from, to) left open for the steps; back: seen from the porch's other side too."""
+def rail(m, e, y, style, mat, gap=None, h=0.88, back=False, close=None):
+    """A balustrade along the side e; gap: (from, to) left open for the steps; back: seen from the porch's other side too;
+    close: the close tier, for the balusters between the few uprights that show from afar."""
     if back:                                                            # the same from behind: right to left
-        rail(m, Side(e.p(e.L, -0.1), e.p(0.0, -0.1)), y, style, mat, gap and (e.L - gap[1], e.L - gap[0]), h)
+        rail(m, Side(e.p(e.L, -0.1), e.p(0.0, -0.1)), y, style, mat, gap and (e.L - gap[1], e.L - gap[0]), h, close=close)
     spans = [(0.06, e.L - 0.06)] if not gap else [(0.06, gap[0]), (gap[1], e.L - 0.06)]
     for a, b in spans:
-        if b - a < 0.25:
+        if b - a < (0.7 if gap else 0.25):          # (beside the steps of a small porch there is none)
             continue
         e.box(m, mat, a, b, y + h - 0.07, y + h, -0.1, 0.0, "ft" if gap else "f")
         if style == "solid":
             e.quad(m, mat, a, b, y + 0.05, y + h - 0.07, -0.02)
             continue
+        if close:
+            n, t = max(2, round((b - a) / (0.13 if style == "bars" else 0.16))), 0.017 if style == "bars" else 0.032
+            for k in range(1, n):
+                s = a + (b - a) * k / n
+                e.quad(close, mat, s - t, s + t, y + 0.1, y + h - 0.07, -0.055)
         if style == "bars":
-            e.quad(m, mat, a, b, y + 0.34, y + 0.41, -0.05)
+            e.quad(m, mat, a, b, y + 0.1, y + 0.16, -0.05)
             continue
         e.quad(m, mat, a, b, y + 0.1, y + 0.17, -0.03)
         n = max(1, round((b - a) / 0.8))
