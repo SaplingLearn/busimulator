@@ -12,7 +12,7 @@ export function place(P) {
   const trees = (P.ground.cover?.trees ?? []).filter((t) => t.place === 'plaza');
   /** nobody walks here and no door or low window is near */
   const quiet = (x, z) => { const w = P.walk(x, z); return P.level(x, z) && !(w && Math.hypot(w.x - x, w.z - z) < 2) && !P.opening(x, z, 3); };
-  for (const [ring] of P.ground.areas?.plaza ?? []) {
+  for (const [ring] of [...(P.ground.areas?.plaza ?? []), ...(P.ground.cover?.areas?.court ?? [])]) {
     const mine = trees.filter((t) => P.inRings([ring], t.x, t.z)); if (!mine.length) continue;
     let L = 0, h = 0; for (let i = 0; i < ring.length; i += 2) { const j = (i + 2) % ring.length, dx = ring[j] - ring[i], dz = ring[j + 1] - ring[i + 1], l = Math.hypot(dx, dz); if (l > L) { L = l; h = P.headingOf(-dz, dx); } } // across the longest side
     let tables = 0, bin = P.near('bin', mine[0].x, mine[0].z, 12);

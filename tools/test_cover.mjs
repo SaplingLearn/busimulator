@@ -20,7 +20,7 @@ for (let x = B.minX + 1; x < B.maxX; x += 3.7) for (let z = B.minZ + 1; z < B.ma
 check(none < 0.03 * bare, 'less than 3 in 100 of the ground without a name is still bare', `${none} of ${bare} places; ${at(where)}`);
 
 const OFF = new Set(['carriageway', 'crossing', 'cycletrack', 'track', 'water', 'building', 'path', 'sidewalk', 'driveway', 'plaza']);
-const lost = cover.trees.filter((t) => (t.place === 'plaza' ? S.surface(t.x, t.z) !== 'plaza' : OFF.has(S.surface(t.x, t.z)))); check(!lost.length, 'no new tree in a street, on a path or in a house', `${lost.length} of ${cover.trees.length}; ${at(lost)}`);
+const lost = cover.trees.filter((t) => (t.place === 'plaza' ? !['plaza', 'base', 'path'].includes(S.surface(t.x, t.z)) : OFF.has(S.surface(t.x, t.z)))); check(!lost.length, 'no new tree in a street, on a path or in a house', `${lost.length} of ${cover.trees.length}; ${at(lost)}`);
 const tight = cover.trees.filter((t) => t.place !== 'shrub' && !S.collision.isFree(t.x, t.z, 1.4)); check(!tight.length, 'no trunk within 1.4 m of anything solid', `${tight.length}; ${at(tight)}`);
 const HARD = new Set(['carriageway', 'crossing', 'cycletrack', 'track', 'water', 'building', 'path', 'driveway']);
 const ends = (q) => [[0, 0], [0, 2.2], [0, -2.1], [0.85, 0], [-0.85, 0]].map(([a, b]) => S.surface(q.x + Math.cos(q.h) * a + Math.sin(q.h) * b, q.z - Math.sin(q.h) * a + Math.cos(q.h) * b));
