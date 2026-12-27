@@ -50,6 +50,9 @@ export function roadPaint(net, shape, chainageOf, data = {}) {
   // on a painted crosswalk
   const walks = net.crosswalks.filter((c) => c.style !== 'none').map((c) => { const L = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]); return { c, L, ux: (c.b[0] - c.a[0]) / L, uz: (c.b[1] - c.a[1]) / L }; });
   const onWalk = (x, z) => walks.some(({ c, L, ux, uz }) => { const px = x - c.a[0], pz = z - c.a[1], s = px * ux + pz * uz; return s > -0.5 && s < L + 0.5 && Math.abs(pz * ux - px * uz) < c.width / 2 + 0.4; });
+  // beyond a stop line, up to the crossing: no lane or centre line there
+  const halts = net.lanes.filter((l) => l.kind === 'lane' && l.cls !== 'service' && (l.stop?.control === 'signal' || l.stop?.control === 'stop')).map((l) => { net.sampleLane(l, Math.min(l.length, l.stop.s + STOP_DEPTH / 2 + 0.1), o); return { x: o.x, z: o.z, ux: -Math.sin(o.heading), uz: -Math.cos(o.heading), w: l.width / 2 + 0.3, layer: l.layer ?? 0 }; });
+  const past = (x, z, ux, uz, layer) => halts.some((g) => { const dx = x - g.x, dz = z - g.z, f = dx * g.ux + dz * g.uz; return f > 0.1 && f < 6 && g.layer === layer && Math.abs(dz * g.ux - dx * g.uz) < g.w && Math.abs(ux * g.ux + uz * g.uz) > 0.9; });
   // where a painted bicycle lane is dotted: past the mouth of a driveway or an alley, and along a bus stop
   const stopsAt = []; for (const r of net.busRoutes) for (const st of r.stops) { net.sampleLane(st.lane, st.s, o); stopsAt.push({ x: o.x, z: o.z, ux: -Math.sin(o.heading), uz: -Math.cos(o.heading) }); }
   const dotted = (x, z, ux, uz, layer) => {
@@ -69,7 +72,7 @@ export function roadPaint(net, shape, chainageOf, data = {}) {
     for (let k = 0; k <= n; k++) {
       net.sampleLane(l, (l.length * k) / n, o);
       const ux = -Math.sin(o.heading), uz = -Math.cos(o.heading), w = typeof off === 'number' ? off : off(k / n), x = o.x + uz * w, z = o.z - ux * w;
-      const ok = shape.layer(x, z) === layer && shape.clear(x, z) < -0.15 && !crossed(x, z, ux, uz, road, layer) && (name === 'bikeDots' || !onWalk(x, z)) && (!also || also(x, z, ux, uz, (l.length * k) / n));
+      const ok = shape.layer(x, z) === layer && shape.clear(x, z) < -0.15 && !crossed(x, z, ux, uz, road, layer) && (name === 'bikeDots' || !onWalk(x, z)) && !((name === 'lane' || name === 'centre') && past(x, z, ux, uz, layer)) && (!also || also(x, z, ux, uz, (l.length * k) / n));
       if (!ok) { flush(); continue; }
       if (!cur) { cur = { pts: [x, z], x, z, len: 0 }; dir = o.heading; continue; }
       cur.len += Math.hypot(x - cur.x, z - cur.z);
@@ -96,7 +99,7 @@ export function roadPaint(net, shape, chainageOf, data = {}) {
             const [x, z, ux, uz] = end(pa), [, , vx, vz] = end(back(pc)), dx = pc[0] - x, dz = pc[1] - z, gap = Math.hypot(dx, dz);
             if (gap > 18 || (gap > 0.01 && ((dx * ux + dz * uz) / gap < 0.985 || (gap > 1 && -(dx * vx + dz * vz) / gap < 0.985)))) continue;
             let ok = gap < 1 || !through(x + dx / 2, z + dz / 2);
-            for (let s = 0.2; s < gap && ok; s += 0.5) { const q = [x + (dx * s) / gap, z + (dz * s) / gap]; ok = shape.layer(q[0], q[1]) === A.layer && !crossed(q[0], q[1], ux, uz, -1, A.layer) && !onWalk(q[0], q[1]) && !(A.k === kindOf('bike') && dotted(q[0], q[1], ux, uz, A.layer)); }
+            for (let s = 0.2; s < gap && ok; s += 0.5) { const q = [x + (dx * s) / gap, z + (dz * s) / gap]; ok = shape.layer(q[0], q[1]) === A.layer && !crossed(q[0], q[1], ux, uz, -1, A.layer) && !onWalk(q[0], q[1]) && !(A.k < 2 && past(q[0], q[1], ux, uz, A.layer)) && !(A.k === kindOf('bike') && dotted(q[0], q[1], ux, uz, A.layer)); }
             if (!ok) continue;
             A.p = [...pa, ...pc]; live[j] = null; again = true; break;
           }
