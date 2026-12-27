@@ -1090,4 +1090,32 @@ def cups(P):
             P.lathe(shade(c, .85), [(.0405, h * (k + 1) / 5), (.0405, h * (k + 1) / 5 + .004)], x, 0, z, n=8)
 
 
+@part("fw_chair_slat", "west_food", tint=("seat", "wood"), note="A plain wooden restaurant chair, light to draw: for rooms with many.")
+def fw_chair_slat(P, wood="walnut", seat="walnut"):
+    P.solid(-.21, .21, 0, .86, -.23, .21)
+    P.seat(0, .455, 0)
+    P.box(seat, -.20, .20, .435, .458, -.19, .20, skip="b")
+    P.box(shade(wood, .85), -.18, .18, .39, .435, -.17, .18, skip="tb")
+    for x in (-1, 1):
+        P.box(wood, x * .185 - .016, x * .185 + .016, 0, .435, .165, .195, skip="tb")
+        P.tube(wood, [(x * .18, 0, -.215), (x * .18, .44, -.18), (x * .185, .86, -.245)], [.018, .021, .015], 4, caps=False)
+    for y, z in ((.56, -.198), (.67, -.215), (.79, -.234)) if P.near else ((.69, -.218),):
+        h = .032 if P.near else .13
+        P.box(shade(wood, 1.06), -.18, .18, y - h, y + h, z - .008, z + .010, skip="lr")
+
+
+@part("fw_chair_shell", "west_food", tint=("shell",), note="A moulded shell on four steel legs, light to draw.")
+def fw_chair_shell(P, shell="slate_blue", frame="metal"):
+    P.solid(-.21, .21, 0, .8, -.23, .22)
+    P.seat(0, .45, 0)
+    P.box(shell, -.20, .20, .432, .452, -.17, .21, skip="")
+    q = [(-.17, .452), (-.205, .54), (-.225, .80)]
+    for (z0, y0), (z1, y1) in zip(q, q[1:]):
+        P.poly(shell, [(-.195, y0, z0), (.195, y0, z0), (.185, y1, z1), (-.185, y1, z1)])
+        P.poly(shade(shell, .86), [(.195, y0, z0 - .008), (-.195, y0, z0 - .008), (-.185, y1, z1 - .008), (.185, y1, z1 - .008)])
+    for x in (-1, 1):
+        for z in (.19, -.20):
+            P.tube(frame, [(x * .205, 0, z), (x * .165, .432, z * .8)], .010, 4, caps=False)
+
+
 parts = family(__name__)

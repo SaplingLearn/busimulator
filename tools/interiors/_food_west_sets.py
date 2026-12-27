@@ -332,7 +332,7 @@ def booths(E, side, t0, n, tint, tint2=None, lay=(), lamp=None, low=1.75, pitch=
     return out
 
 
-def bench(E, side, t0, n, tint, tint2="wood", table="table_cafe_square", chair="chair_bentwood", lay=(), seat=None, seat2=None, top=None, lamp=None, low=1.75):
+def bench(E, side, t0, n, tint, tint2="wood", table="table_cafe_square", chair="fw_chair_slat", lay=(), seat=None, seat2=None, top=None, lamp=None, low=1.75):
     """A padded bench along a wall, small tables before it, a chair on their other side."""
     D, out = E.D, []
     for k in range(n):
@@ -386,6 +386,7 @@ def rest(E, lamp=None, spacing=2.6, low=2.35, tint=None, plants=1, prints=0, coa
         from ._plans import ducts as run
         run(D, ducts)
     if lamp:
+        spacing *= 1.0 if r.area < 75 else 1.18 if r.area < 130 else 1.35
         D.lamp(lamp, spacing=spacing, tint=tint, drop=max(0.0, r.h + D.box(lamp)[2] - low))
     if spots:
         n = max(1, int(E.Z / 3.2))
@@ -477,7 +478,7 @@ def sushi(D, side=None, street=None):
     o = other(s)
     if E.W > 5.6:
         bench(E, o, 2.3, int((E.Z - 3.4) / 1.2), "#3E4A52", "#B8925E", lay=("fw_sushi_set", None), top="#D9BC8C", seat="#3E4A52", seat2="#B8925E")
-    fill(E, "fw_table_four", "chair_bentwood", 4, ("fw_sushi_set", "fw_teapot"), tint="#D9BC8C", tint2="#2E2A28", seat="#3E4A52", seat2="#B8925E", most=6)
+    fill(E, "fw_table_four", "fw_chair_slat", 4, ("fw_sushi_set", "fw_teapot"), tint="#D9BC8C", tint2="#2E2A28", seat="#3E4A52", seat2="#B8925E", most=6)
     E.wall(o, "fw_neon_fish", E.Z * .55, y=.35)
     rest(E, "flats_lantern_big", 3.0, 2.3, "#F2E2BE", 2, 2, True, bins=False)
     D.finish()
@@ -523,7 +524,7 @@ def thai(D, side=None, street=None):
           tops=((0, "till", 0, 0, 180), (1, "fw_teapot", -.2, 0, 0, "#2F7F7A"), (1, "flats_bamboo", .35, 0, 0)))
     for q, w in ((other(s), "#2F7F7A"), (s, "#B8862F")):
         bench(E, q, 2.1, int((E.Z - 4.6) / 1.2), w, "#6B3E26", lay=("fw_curry", None), top="#8A5030", seat=w, seat2="#6B3E26")
-    fill(E, "fw_table_four", "chair_bentwood", 4, ("fw_curry", "fw_sauces"), tint="#8A5030", tint2="#3A2A20", seat="#2F7F7A", seat2="#6B3E26", lamp=("fw_rattan", "#C9A05A"), low=1.95)
+    fill(E, "fw_table_four", "fw_chair_slat", 4, ("fw_curry", "fw_sauces"), tint="#8A5030", tint2="#3A2A20", seat="#2F7F7A", seat2="#6B3E26", lamp=("fw_rattan", "#C9A05A"), low=1.95)
     E.wall(s, "fw_mural_leaf", E.Z * .45, y=.15) if E.r.h > 3.1 else None
     rest(E, "fw_rattan", 3.0, 2.3, "#C9A05A", 4, 4, True, bins=False)
     D.finish()
@@ -567,7 +568,7 @@ def korean_grill(D, side=None, street=None):
     s = side or far(E)
     pipe = "fw_exhaust_long" if E.r.h > 3.9 else "fw_exhaust"
     order(E, "back", .9 if s == "right" else E.W - 2.8, ["bar_counter"], .95, gear=("back_bar",), tops=((0, "till", .4, 0, 180), (0, "glasses_row", -.4, 0, 0)), tint="#3A2E28", tint2="#8C8A86", queue=.8)
-    ts = fill(E, "fw_grill_table", "chair_bentwood", 4, (), gap=(.5, .5), tint="#4A4A4C", seat="#A8432F", seat2="#4B3224", most=18)
+    ts = fill(E, "fw_grill_table", "fw_chair_slat", 4, (), gap=(.5, .5), tint="#4A4A4C", seat="#A8432F", seat2="#4B3224", most=18)
     for t in ts:
         E.over(t, pipe, 1.62, 0, "#B4693E")
     E.wall(s, "fw_neon_flame", E.Z * .35, y=.35)
@@ -588,7 +589,7 @@ def halal_grill(D, side=None, street=None):
         E.on(p, "fw_spit", -.38, .02, 0), E.on(p, "fw_spit", .32, .02, 0)
     o = other(s)
     booths(E, o, 2.0, max(0, int((E.Z - 3.4) / 1.8)), "#C9862F", "#EFEADF", ("fw_curry", "fw_sauces")) if E.W > 5.4 else None
-    fill(E, "table_canteen", "chair_stack", 4, ("fw_curry", "fw_sauces"), tint="#EFEADF", seat="#2F7F5A")
+    fill(E, "table_canteen", "fw_chair_shell", 4, ("fw_curry", "fw_sauces"), tint="#EFEADF", seat="#2F7F5A")
     E.wall(o, "fw_neon_flame", E.Z * .5, y=.4)
     E.wall("back", "fridge_drinks_double", E.W * (.3 if o == "left" else .7), tint="#2A2E30")
     rest(E, "pendant_dome", 2.4, 2.3, "#2F7F5A", 1, 3)
@@ -654,7 +655,7 @@ def chicken(D, side=None, street=None, hue="#D9A02E", dark="#3A2E28", neon="fw_n
         bench(E, o, 1.9, max(0, int((E.Z - 3.2) / 1.2)), hue, dark, lay=("fw_basket", None), top="#EFE6D4", seat=hue, seat2=dark)
     E.wall(o, neon, E.Z * .45, y=.45)
     window_bar(E, top="#C99A5A", seat=hue, lay=("fw_basket", "cup_paper"))
-    fill(E, "fw_table_four", "chair_bentwood", 4, ("fw_basket", "fw_sauces"), tint="#C99A5A", tint2=dark, seat=hue, seat2=dark)
+    fill(E, "fw_table_four", "fw_chair_slat", 4, ("fw_basket", "fw_sauces"), tint="#C99A5A", tint2=dark, seat=hue, seat2=dark)
     rest(E, "pendant_dome", 2.4, 2.3, dark, 1, 3)
     D.finish()
 
@@ -679,7 +680,7 @@ def pho(D, side=None, street=None):
         _sets.above(D, p, "hood_kitchen")
     o = other(s)
     bench(E, o, 2.0, max(0, int((E.Z - 3.3) / 1.2)), "#5E7F58", "#8A5A36", lay=("flats_noodles", "fw_sauces"), top="#C99A5A", seat="#5E7F58", seat2="#8A5A36") if E.W > 4.4 else None
-    fill(E, "fw_table_four", "chair_bentwood", 4, ("flats_noodles", "fw_sauces"), tint="#C99A5A", tint2="#3A2A20", seat="#5E7F58", seat2="#8A5A36")
+    fill(E, "fw_table_four", "fw_chair_slat", 4, ("flats_noodles", "fw_sauces"), tint="#C99A5A", tint2="#3A2A20", seat="#5E7F58", seat2="#8A5A36")
     E.wall("back", "flats_menu", E.W * .5, y=0, tint="#2E4A3A")
     rest(E, "flats_lantern", 2.4, 2.25, "#F0D6A0", 3, 3)
     D.finish()
@@ -713,8 +714,8 @@ def subs(D, side=None, street=None):
     o = other(s)
     E.wall(o, "fridge_drinks_double", E.Z - 1.4, tint="#2A2E30")
     window_bar(E, top="#C99A5A", seat="#2F7A55", lay=("fw_sub", "cup_paper"))
-    fill(E, "table_canteen", "chair_stack", 4, ("fw_sub", None), tint="#EFEADF", seat="#2F7A55")
-    fill(E, "table_cafe_square", "chair_stack", 2, ("fw_sub", None), tint="#EFEADF", seat="#2F7A55")
+    fill(E, "table_canteen", "fw_chair_shell", 4, ("fw_sub", None), tint="#EFEADF", seat="#2F7A55")
+    fill(E, "table_cafe_square", "fw_chair_shell", 2, ("fw_sub", None), tint="#EFEADF", seat="#2F7A55")
     rest(E, "pendant_school", 2.4, 2.4, "#2F7A55", 1, 3)
     D.finish()
 
@@ -731,7 +732,7 @@ def bowls(D, side=None, street=None):
     E.wall(o, "fw_neon_leaf", E.Z * .25, y=.2)
     window_bar(E, top="#D0B48C", seat="#6F8F6A", lay=("fw_greens", "laptop"))
     bench(E, o, 2.6, max(0, int((E.Z - 4.0) / 1.2)), "#6F8F6A", "#D0B48C", lay=("fw_greens", None), top="#F4F1E8", seat="#6F8F6A", seat2="#D0B48C")
-    fill(E, "fw_table_four", "chair_bentwood", 4, ("fw_greens", None), tint="#D0B48C", tint2="#F4F1E8", seat="#6F8F6A", seat2="#D0B48C")
+    fill(E, "fw_table_four", "fw_chair_slat", 4, ("fw_greens", None), tint="#D0B48C", tint2="#F4F1E8", seat="#6F8F6A", seat2="#D0B48C")
     for k in range(int(E.Z / 2.4)):
         E.hang("plant_hanging", .7 if o == "left" else E.W - .7, 1.4 + 2.4 * k, 40 * k, max(0, E.r.h - 3.6), "#EFEADF")
     rest(E, "pendant_drum", 2.6, 2.4, "#EFE6D2", 3, 1)
@@ -748,7 +749,7 @@ def burritos(D, side=None, street=None):
     o = other(s)
     booths(E, o, 2.2, max(0, int((E.Z - 3.4) / 1.8)), "#7A3A2A", "#C99A5A", ("fw_burrito", "fw_sauces"))
     fill(E, "table_high", "stool_wood", 6, ("fw_burrito", "fw_sauces"), tint="#C99A5A", seat="#6B4A33", most=3, area=(0, 1.0, E.W, E.Z * .55))
-    fill(E, "fw_table_four", "chair_stack", 4, ("fw_burrito", "fw_sauces"), tint="#C99A5A", tint2="#3A3634", seat="#4A4E50")
+    fill(E, "fw_table_four", "fw_chair_shell", 4, ("fw_burrito", "fw_sauces"), tint="#C99A5A", tint2="#3A3634", seat="#4A4E50")
     E.wall(o, "fw_neon_sun", E.Z * .5, y=.45)
     rest(E, "pendant_dome", 2.6, 2.4, "#4A4E50", 2, 3, ducts=.35)
     D.finish()
@@ -872,9 +873,9 @@ def food_hall(D, stalls=()):
     for k, z in enumerate((5.6, 14.4)):                      # planting beds as islands
         for x in (mid - 4.4, mid + 4.4):
             E.put("plant_palm", x, z, 40 * k, tint="#2A8C84")
-    fill(E, "table_dining_large", "chair_stack", 6, ("fw_curry", "flats_noodles"), gap=(1.15, .85), a=0, tint="#C99A5A", seat="#2A8C84", area=(area[0], 4.0, area[2], E.Z * .55), most=12)
+    fill(E, "table_dining_large", "fw_chair_shell", 6, ("fw_curry", "flats_noodles"), gap=(1.15, .85), a=0, tint="#C99A5A", seat="#2A8C84", area=(area[0], 4.0, area[2], E.Z * .55), most=12)
     fill(E, "table_high", "stool_wood", 6, ("fw_basket", "fw_tea_cups"), gap=(1.1, .8), a=0, tint="#8A5A36", seat="#3A3634", area=(area[0], E.Z * .55, area[2], E.Z * .55 + 2.6), most=6)
-    fill(E, "table_cafe", "chair_bentwood", 3, ("fw_tacos",), gap=(.9, .8), tint="#EFE8DA", seat="#B4553A", seat2="#3A3634", area=(area[0], E.Z * .55 + 2.6, area[2], area[3]), most=14)
+    fill(E, "table_cafe", "fw_chair_slat", 3, ("fw_tacos",), gap=(.9, .8), tint="#EFE8DA", seat="#B4553A", seat2="#3A3634", area=(area[0], E.Z * .55 + 2.6, area[2], area[3]), most=14)
     for k in range(5):
         for j in range(4):
             E.hang("fw_rattan" if (k + j) % 2 else "pendant_dome", area[0] + (area[2] - area[0]) * (j + .5) / 4, 4.6 + (area[3] - 4.6) * (k + .5) / 5, 0, E.r.h - 4.1, "#C9A05A" if (k + j) % 2 else hue[0])
@@ -882,10 +883,10 @@ def food_hall(D, stalls=()):
         E.wall("right", "trash_station", t, tint="#C99A5A")
         E.wall("right", "bin_recycling", t + 1.6)
     from ._plans import ducts
-    ducts(D, .3), ducts(D, .7)
+    ducts(D, .5)
     for q in ("extinguisher", "clock_wall", "exit_wall"):
         D.wall(q, "any", front=0, y=.1 if q == "exit_wall" else 0, step=.5)
-    D.lamp("highbay", spacing=6.5, tint=None, drop=.3)
+    D.lamp("highbay", spacing=8.5, tint=None, drop=.3)
     D.switches()
     D.finish()
 
