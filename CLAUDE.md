@@ -68,7 +68,8 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Loading screen, entry | `index.html` (`#loading`, and the lines of script that speak when the game's own never comes), `src/loading.js` (bar, downloads tried again, no key before the player is in), `theRest()` and `settle()` in `src/main.js`. A new system in `src/world-start.js` may get a line in `STAGES`; a big new file one in `FILES`. `node tools/test_loading.mjs` (not in `npm test`) |
 | Start menu | `src/menu.js`: the map with the train that shows the progress, then the stops to start from (`PLACES`), time of day, character, graphics. Its HTML and CSS are in `index.html`; the font is `public/fonts/overpass.woff2` (OFL) |
 | Static world, culling | `src/buildings.js`, `src/atlas.js`, `src/ground.js`, `src/chunks.js`, `src/culling.js`, `src/occlusion.js` |
-| Ground the map does not name (yards, courts, lots, rail yard), its trees and parking bays | `tools/bake_cover.mjs` (from `tools/city-snapshot/massgis-land-cover.bin.gz`), `tools/cover/`, `src/cover.js`; painted in `src/ground.js`, trees through `src/trees-landscape.js`, cars in lots `src/traffic.js` |
+| Ground the map does not name (yards, courts, lots, rail yard), its trees and parking bays | `tools/bake_cover.mjs` (from `tools/city-snapshot/massgis-land-cover.bin.gz`), `tools/cover/`, `src/cover.js`; painted in `src/ground.js`, trees through `src/trees-landscape.js`, cars in lots `src/traffic.js`. Rules in `tools/cover/`: clean outlines, `slits.mjs` (thin strips of lawn along a walk are paved), `plaza_trees.mjs` and `lawn_trees.mjs` (large empty squares and lawns get trees); benches on them `src/furniture/plaza_seats.js`, `park_seats.js` (never on a playing field) |
+| What the scan of the whole map found, which rule mended it, what is open | `docs/map-scan.md` |
 | Road and sidewalk heights, kerbs | `src/surface.js` (`surfaceY(x, z)`: 0 sidewalk, -0.15 road; kerb lines, ramps, aprons; pure), `src/surface-levels.js` (the heights), `src/street-kerbs.js` (draws kerbs, ramps, aprons). The drawing order that makes the step work is at the top of `src/ground.js` |
 | Ground markings | `src/markings.js` (one batch per level); lane paint is worked out in the bake by `src/road-paint.js` |
 | Playing fields and courts: lines, goals, nets, hoops, bases, dugouts, stands, fences, light masts | one plan in `src/sports-fields.js` from `src/sports-data.js` (`tools/fetch_sports.mjs`); painted in `src/markings.js`, stands through `tools/streets/parts/sports.mjs` and `railings.mjs` (after a change `npm run streets`), light in `src/citylights.js`. The ballpark and the hockey field on the garage roof are in `tools/make_building_models.py`. Test: `node tools/test_sports.mjs` |
@@ -99,6 +100,8 @@ allocation in update loops. What keeps a view under it:
 
 - `src/facing.js` sorts a mesh's triangles by the side they face and `src/faced-batch.js` leaves out the
   groups that face away (`tools/test_facing.mjs`).
+- Kerbs flush with the ground, thin grass and footpaths are kinds of the ground of their own (`FlatBuilder.thin` in `src/ground.js`,
+  `GROUND_OPTIONS.far`): drawn up to 160 and 700 m, farther from a roof. The distance belongs to a kind, not to a part.
 - The basic tier's small separate things are parts of their own (`SMALL` in `src/buildings.js`): what stands on a roof
   (vents, chimneys, dormers under 2, 4 and 8 m) is drawn up to 400, 750 and 1,300 m, windows and bands up to 1,000 and
   1,700 m. `tools/building_small.mjs` finds them at build time and keeps every one behind which a hole into the building
@@ -168,6 +171,7 @@ seem to hang in mid-air (that was the "floating frames" once reported at Theolog
 
 ## Known problems
 
+- What a scan of the whole map found and nobody has mended yet: the end of `docs/map-scan.md`.
 - Kenmore Square, the BU Bridge junction and Packard's Corner still jam at rush hour (stuck cars
   are removed out of sight: per ten minutes about 60 at Kenmore at 18:00, 50 at the bridge at
   8:30 and 130 at the west end at 17:30). Packard's Corner has not been worked on.

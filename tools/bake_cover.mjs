@@ -28,6 +28,8 @@ import { areaOf, blur, inRing, nearest, open, outlines, pieces, simplify } from 
 import { railFences, setStalls } from './cover/things.mjs';
 import { plazaTrees } from './cover/plaza_trees.mjs';
 import { setTrees } from './cover/trees.mjs';
+import { lawnTrees } from './cover/lawn_trees.mjs';
+import { slits } from './cover/slits.mjs';
 import { tidy } from './cover/outline.mjs';
 import { createSite } from './streets/site.mjs';
 import { encodeCover, COVER_KINDS, TREE_PLACES } from '../src/cover.js';
@@ -353,7 +355,10 @@ for (const text of fs.readFileSync(path.join(ROOT, 'tools/interiors/facades.json
 }
 say(`${openings.length} pieces of doors and low windows`);
 { const list = plazaTrees({ S, courts: areas.court, openings, trees, fences }); trees.push(...list); say(`${list.length} trees on empty squares: ${list.map((t) => `${t.x},${t.z}`).join(' ')}`); }
+{ const list = lawnTrees({ g, lawn: mask((i) => bare(i) && drawn[i] === LAWN), trees, openings, S }); trees.push(...list); say(`${list.length} trees on large empty lawns`); }
 if (argv.includes('--check')) process.exit(left > 0.03 * count(bare) ? 1 : 0);
+// a hand's breadth of lawn between the edge of a walk and the slabs beside it is paved
+{ const list = slits({ S, areas, seams }); seams.push(...list); say(`${list.length} thin strips of lawn along walks paved`); }
 // no tree stands in what has been paved since
 const stand = trees.filter((t) => !seams.some((p) => inRing(p[0], t.x, t.z)));
 const json = JSON.stringify(encodeCover({ areas, edges, trees: stand, stalls, fences, openings, seams, stubs, source: 'Land Cover Land Use (2016), MassGIS (Bureau of Geographic Information), Commonwealth of Massachusetts EOTSS, and NOAA Office for Coastal Management' }));
