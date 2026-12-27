@@ -145,7 +145,13 @@ function areaIndex(lists) {
 /** { pieces, lines, ends } of src/drive-shape.js, and `walks`: where the sidewalk goes on over a driveway,
  *  { q: [x, z, ...], at: [along, across, ...] }. `inLot(x, z)`: on a parking lot, whose aisles have no edge. */
 export function drivePlan({ data, surface }) {
-  const shape = driveShape(surface.roads, surface.ways, surface.isRoad), walks = [], near = {};
+  const strips = new Map(), cell = (v) => Math.floor(v / 8);
+  for (const p of data.paths ?? []) if ((p.k === 'f' || p.k === 'c') && !(p.l ?? 0)) for (let i = 0; i + 3 < p.pts.length; i += 2) {
+    const [ax, az, bx, bz] = p.pts.slice(i, i + 4), g = [ax, az, bx - ax, bz - az, p.w / 2];
+    for (let u = cell(Math.min(ax, bx) - 2); u <= cell(Math.max(ax, bx) + 2); u++) for (let v = cell(Math.min(az, bz) - 2); v <= cell(Math.max(az, bz) + 2); v++) { const k = u * 100003 + v; if (!strips.has(k)) strips.set(k, []); strips.get(k).push(g); }
+  }
+  const walkAt = (x, z) => (strips.get(cell(x) * 100003 + cell(z)) ?? []).some(([ax, az, ex, ez, r]) => { const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); return hyp(ax + ex * t - x, az + ez * t - z) < r; });
+  const shape = driveShape(surface.roads, surface.ways, surface.isRoad, walkAt), walks = [], near = {};
   for (const a of surface.aprons) {
     const r = surface.roads[a.road]; if (r.k !== 'service') continue;
     const k = surface.nearestKerb(a.x, a.z, 1, near), most = k && surface.kerbs[k.kerb].main ? WALK.main : WALK.other;
