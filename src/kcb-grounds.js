@@ -1,6 +1,6 @@
 // The ground round the Kenmore Classroom Building (way/316156068) and the way to the dining hall on Deerfield Street:
 // the garden in the building's notch as rebuilt in 2026, the car park with its bays, the walk between building and car
-// park, the forecourt on the alley, Deerfield Street's west sidewalk and the two forecourts of the hotel next door.
+// park, the forecourt on the alley and Deerfield Street's west sidewalk. (The hotel next door, west of x 757, is not here.)
 // Here is what lies flat (drawn by src/markings.js), trees (src/trees-landscape.js) and where cars stand (src/traffic.js).
 // What stands up, walls, rails, booth and gate: tools/closeup/kcb_grounds.py; what grows: tools/streets/parts/kcb_grounds.mjs.
 // World metres, x east, z south, read off the state's air photos of 2019 to 2025 (to about 0.5 m) and three photographs
@@ -35,13 +35,8 @@ const WALK = [791.6, 44.6, 793.9, 45, 789.6, 73, 787.4, 72.6], FORE = [791.6, 43
 /** The brick panels among the avenue's trees (city record of its sidewalks). */
 const PANELS = [
   [792.8, 94.2, 792.5, 96.2, 804.6, 98.3, 804.9, 96, 800.6, 95.1], [777.5, 93.8, 789.5, 95.7, 790, 93.4, 785.6, 92.6, 782.2, 92.2, 777.9, 91.5],
-  [744.8, 88.5, 758.3, 90.7, 758.7, 88.6, 753.7, 87.4, 750.3, 86.8, 745.3, 86.1], [772, 91.2, 777.5, 92.1, 777.2, 94, 771.7, 93.1],
+  [772, 91.2, 777.5, 92.1, 777.2, 94, 771.7, 93.1],
 ];
-/** The hotel's forecourts on both sides of its lobby; the arcs beside the ramps and the beds outside them. */
-const HOTEL = {
-  pave: [[736.2, 67.9, 753.9, 70.5, 753.3, 74, 751.8, 77.4, 748.7, 80.2, 742, 81.6, 731, 80, 731.5, 76, 735, 75.4], [686, 60, 702.6, 62.8, 701.5, 70, 705, 71.2, 704.5, 75.8, 692.5, 73.7, 688.7, 70.3, 686.3, 65.7]],
-  beds: [[748, 80.6, 752, 77.7, 751.3, 83.2], [683.5, 68, 688, 70.7, 692.3, 73.9, 683, 72.3]],
-};
 
 /** Rows of bays: [from x, z, to x, z, how many, metres to the left, to the right of that line, line painted]. */
 const ROWS = [[792.1, 54.1, 819.5, 58.6, 11, 6.2, 0, 0], [789.8, 69, 812.4, 72.4, 9, 5.2, 5.2, 1], [785.1, 87.1, 812.8, 91.8, 11, 5.3, 0, 1]];
@@ -55,9 +50,8 @@ const HATCHED = [
 
 const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
 const ZONE = [762.9, 84.5, 765.5, 68.2, 787.3, 70.4, 791.5, 43.2, 809, 45.2, 822.5, 50.2, 825.5, 58, 836, 87, 836, 93, 833, 97, 770, 87.2];
-const AT_HOTEL = [684.5, 58, 704, 60, 704, 76.5, 731, 80.5, 734, 66.5, 755, 69.5, 752.5, 84, 731, 81, 683, 73.5];
 /** What this file draws whole: no rule puts lawn, court, bays, gardens or lamps here. */
-export const kcbZone = (x, z) => x > 683 && x < 836 && z > 43 && z < 97 && (inRing(ZONE, x, z) || inRing(AT_HOTEL, x, z));
+export const kcbZone = (x, z) => x > 762 && x < 836 && z > 43 && z < 97 && inRing(ZONE, x, z);
 export const inKcbLot = (x, z) => x > 785 && x < 834 && z > 47 && z < 95 && inRing(LOT, x, z);
 
 /** Where a car can stand: [x, z, heading]; the bays for the disabled stay free, so that their blue squares are seen. */
@@ -81,8 +75,6 @@ export function kcbGrounds(P, L, { rect, inside }, col, surface) {
   deerfield(P, surface, col);
   poly(FORE, col.kcbWalk); poly(WALK, col.kcbWalk);
   for (const r of PANELS) poly(r, col.kcbBrick);
-  for (const r of HOTEL.pave) poly(r, col.kcbWalk);
-  for (const r of HOTEL.beds) poly(r, col.kcbMulch);
   // the car park
   poly(LOT, col.kcbLot);
   for (const k in STRIPS) poly(STRIPS[k], col.kcbMulch);

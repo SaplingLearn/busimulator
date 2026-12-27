@@ -1,6 +1,6 @@
 """The ground round the Kenmore Classroom Building (way/316156068): what is built there and stands up. The car park's
 walls, kerbs, guard rail and railings, the attendant's booth with its gate, the rails of the garden and of the walk beside
-the building, the bicycle hoops on the alley, the low walls of the hotel's two ramps. Paving, bays and trees are in
+the building, the bicycle hoops on the alley. Paving, bays and trees are in
 src/kcb-grounds.js, plants in tools/streets/parts/kcb_grounds.mjs; the outlines agree with those. The building itself is
 not touched here. Sources, and what is not known: refs/survey/kcb-grounds.md. World metres, x east, z south.
 """
@@ -34,8 +34,6 @@ WAY = [(822.35, 93.3), (826, 93.95), (825.8, 95.3), (822.15, 94.7)]
 WALK_EDGE = [(793.7, 47.5), (789.75, 72.7)]
 FORE = [(792.1, 43.45), (796.6, 44.15)]
 HOOPS = [(801, 46.9), (801.75, 47), (802.5, 47.1), (803.25, 47.25), (806.4, 47.6)]
-HOTEL = [[(752.9, 70.7), (752.9, 73.6), (751.4, 77.1), (748.4, 79.9), (742, 81.3)], [(741, 73.9), (742.6, 76.1), (745, 76.7), (747.7, 75.5), (749.3, 72.9)],
-         [(686.4, 62), (686.8, 65.5), (689.1, 70), (692.5, 73.4)], [(690.3, 63.7), (692.2, 67.1), (695, 68.4), (697.2, 67.7)]]
 
 
 def loc(p):
@@ -70,8 +68,6 @@ def finish(mesh, b, ctx, vols, top):
     w = K.at_point(loc((777, 70.7)), unit((773.8, 70), (783, 71.4)), tops=True)
     w.box(d, RAIL, -.02, .02, FOOT, .55, -.02, .02, "flr")
     w.box(d, CAP, -.15, .15, .5, .72, .02, .04, "flrtk")
-    for line in HOTEL:
-        wall(mesh, line, .72, .13, CAP)
 
 
 def unit(p, q):
