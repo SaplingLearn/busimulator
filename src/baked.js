@@ -26,7 +26,8 @@ export function baked(name, make) {
   values.delete(name);
   return v;
 }
-export const hasBaked = (name) => values.has(name);
+/** Is it there? (For who can then leave out more than `make`.) */
+export const hasBaked = (name) => (record ? Boolean(record.has?.(name)) : values.has(name));
 /** Only for src/world-pack.js (hands over what it read) and tools/bake_world.mjs (listens). */
 export const setBaked = (name, value) => values.set(name, value);
 export const recordBaked = (fn) => { record = fn; };

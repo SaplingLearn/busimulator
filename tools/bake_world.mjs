@@ -167,14 +167,14 @@ export async function playStart(onValue, { vary = false, use = null } = {}) {
   };
   const inside = new AsyncLocalStorage(), names = new Set(); // inside: a value asked for while another is made
   let first = true;
-  recordBaked((name, make) => {
+  recordBaked(Object.assign((name, make) => {
     if (names.has(name)) throw new Error(`baked '${name}': the name is used twice`);
     names.add(name);
     if (use) return use(name, make);
     const now = first && !inside.getStore(), value = inside.run(true, make);
     const keep = (v) => { onValue(name, v, now); return v; }; // at once: whoever asked may change it
     return typeof value?.then === 'function' ? value.then(keep) : keep(value);
-  });
+  }, { has: (name) => Boolean(use?.has(name)) }));
   const info = console.info; console.info = () => {};
   try {
     await startFirst(ctx, { buildings: async () => ({ group: group(), detail: [], loadTiers: async () => {} }), collision: loadCollision, props: async () => ({ group: group() }) });

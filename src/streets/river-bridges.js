@@ -8,12 +8,13 @@
 //     R.bindSky(skyUniforms); R.attach(ctx) once culling and the player exist; R.update(dt, ctx); R.stats()
 
 import { BufferAttribute, BufferGeometry, Mesh, Sphere, Vector3 } from 'three';
-import { atOnce } from '../baked.js';
+import { atOnce, baked, hasBaked } from '../baked.js';
+import { ChunkedBatch } from '../chunks.js';
 import { KERB, createDecks, markDecks } from './decks.js';
 import { hojoBoom } from '../hojo-grounds.js';
 import { deckLamps } from './deck-lamps.js';
 import { splitPaint } from './deck-paint.js';
-import { Kit, structureMaterial } from './mesh-kit.js';
+import { Kit, MuteKit, batchLook, netsLook, netsMaterial, structureMaterial } from './mesh-kit.js';
 import { buildBridges } from './bridges.js';
 import { onBank } from './bank.js';
 import { buildParkway } from './parkway.js';
@@ -29,11 +30,23 @@ export { markDecks };
 
 /** Everything without a browser: also used by tools/test_river.mjs. */
 export const planRiverBridges = (o) => atOnce(planSteps(o));
-function* planSteps({ data, river, surface = null, collision = null, net = null }) {
-  const decks = createDecks(data), K = new Kit();
+/**
+ * What all of this draws, its walls and its lamps are a baked value (src/baked.js) where `keep` is set: three seconds of the start.
+ * With the value there, only what has to answer questions later is built (decks, water); so whatever draws into K must leave
+ * `decks` as it was, or tools/test_world.mjs finds the difference.
+ */
+const DRAWN = 'river-structures';
+function* planSteps({ data, river, surface = null, collision = null, net = null, keep = false }) {
+  const decks = createDecks(data), have = keep && hasBaked(DRAWN), K = have ? new MuteKit() : new Kit();
   if (!decks.legs.length) return null;
   const paint = net ? splitPaint(net, decks) : null; // what the network paints on a deck is drawn here
   yield; // a frame may pass here (src/baked.js inSteps)
+  if (have) {
+    const water = createRiver({ data, river, decks, K });
+    onBank(decks);
+    decks.paintLow = paint?.low ?? null;
+    return { decks, K, water, paint, ...baked(DRAWN) };
+  }
   buildBridges(decks, K, paint?.high ?? null);
   yield;
   const water = createRiver({ data, river, decks, K });
@@ -46,16 +59,17 @@ function* planSteps({ data, river, surface = null, collision = null, net = null 
   yield;
   const walls = [...decks.walls(), ...decks.cut.walls(), ...water.walls, ...road.walls];
   decks.paintLow = paint?.low ?? null; // and the rest by src/markings.js
-  return { decks, K, water, walls, paint, lamps: road.lamps };
+  const plan = { decks, K, water, walls, paint, lamps: road.lamps };
+  return keep ? Object.assign(plan, baked(DRAWN, () => ({ walls, lamps: road.lamps, counts: K.stats(), drawn: K.batch().freeze(), woven: K.nets()?.freeze() ?? null }))) : plan;
 }
 
 export const createRiverBridges = (o) => atOnce(riverSteps(o));
 /** The same, for inSteps() (src/baked.js). */
 export function* riverSteps({ scene, data, river, collision, surface, net = null, cutMask = null }) {
-  const plan = yield* planSteps({ data, river, surface, collision, net });
+  const plan = yield* planSteps({ data, river, surface, collision, net, keep: true });
   if (!plan) return { decks: null, bindSky() {}, attach() {}, update() {}, stats: () => 'river: the map data moved, nothing raised' };
-  const { decks, K, water } = plan, counts = K.stats();
-  const batch = K.batch(), nets = K.nets();
+  const { decks, water, counts } = plan;
+  const batch = batchLook(ChunkedBatch.thaw(plan.drawn, structureMaterial())), nets = plan.woven && netsLook(ChunkedBatch.thaw(plan.woven, netsMaterial()));
   // the river's openings go into the railway cut's mask (src/transit.js, renderOrder -8.5): one draw call for both,
   // always drawn (it costs a few hundred triangles and no colour); the sheet of water comes right after it
   const shared = cutMask ? joinMasks(water.maskMesh, cutMask) : false;
