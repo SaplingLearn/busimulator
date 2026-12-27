@@ -241,10 +241,10 @@ def floor(H):
     rug(H, (hall, south), 69.2, 14.0, 76.0, 19.9, 1), rug(H, (hall, north), 69.2, 22.4, 76.0, 28.3, 2)
     both = ("qu_chair_shell", "qu_chair_ring", "qu_chair_shell", "qu_chair_shell")
     for u, v, n, kind, s, part, q in ((70.9, 18.4, 4, "low", 20, both, 0.92), (74.4, 18.5, 4, "low", 60, "qu_chair_shell", 0.84), (72.6, 17.6, 3, "high", 10, "qu_stool", 0.66),
-                                      (71.4, 23.9, 4, "low", 45, both, 0.92), (74.5, 24.0, 4, "low", 10, ("qu_chair_shell",) * 3 + ("qu_chair_ring",), 0.92), (73.0, 25.7, 3, "high", 40, "qu_stool", 0.66), (70.8, 26.4, 4, "low", 30, "qu_chair_shell", 0.84), (75.0, 26.2, 3, "low", 75, both, 0.92)):
+                                      (71.4, 23.9, 4, "low", 45, both, 0.92), (74.5, 24.0, 4, "low", 10, ("qu_chair_shell",) * 3 + ("qu_chair_ring",), 0.92), (73.0, 25.7, 3, "high", 40, "qu_stool", 0.66), (70.8, 26.4, 4, "low", 30, "qu_chair_shell", 0.84), (75.1, 26.4, 3, "low", 105, "qu_chair_shell", 0.84)):
         if n:
             seats(H, here, rng, u, v, n, kind, s, part, q)
-    for u, v, rot in ((69.35, 17.0, 40), (71.9, 15.6, 200), (76.1, 17.1, 300)):
+    for u, v, rot in ((69.35, 17.0, 40), (71.9, 17.0, 200), (76.1, 17.1, 300)):
         I.put(hall, "qu_chair_ring", u, v, rot, y=0.02)
     # the west half stays open: a table with a cloth where somebody tells about something, two high tables, plants
     with I.frame(hall, 62.6, 20.2, 285) as f:

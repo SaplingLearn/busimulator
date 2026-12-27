@@ -121,6 +121,11 @@ class House(cds.House):
                     break
         return o
 
+    @staticmethod
+    def side(r, c, axis=0):
+        """The longest wall of a room that lies at u = c (axis 1: at v = c), as an edge number."""
+        return max((e for e in range(len(r.ring)) if all(abs(p[axis] - c) < 0.02 for p in r.edge(e)[:2])), key=lambda e: r.edge(e)[2])
+
     # ---- what runs along walls -------------------------------------------------------------------
 
     def strip(self, r, y0, y1, mat, out=0.02, walls=None, top=True, lo=None, hi=None, y=None):

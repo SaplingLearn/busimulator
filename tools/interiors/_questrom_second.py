@@ -204,7 +204,7 @@ def teaching(H):
                 I.put(r, "qu_folding", *P(a, d), 0)
                 for k in range(3):
                     t = a - 0.60 + 0.60 * k
-                    I.put(r, "qu_chair_four", *P(t, d + 0.50), P.rot(0, -1) + rng.uniform(-10, 10), tint=BLACK, tint2=BLACK)
+                    I.put(r, "qu_chair_four", *P(t, d + 0.60), P.rot(0, -1) + rng.uniform(-10, 10), tint=BLACK, tint2=BLACK)
                     if rng.random() < 0.10:
                         I.put(r, "laptop", *P(t, d + 0.05), P.rot(0, 1), y=0.74, loose=True)
         board_wall(H, r, "back", (u0 + u1) / 2, 4.7, (*P(-1.6, 1.3), P.rot(0.25, 1)), n)
@@ -237,9 +237,9 @@ def team_rooms(H):
         meeting(H, n, (TEAM[n][0] + 1.5, 26.5, 90), FOUR, "right" if n == "223" else "left", 26.6)
     for n in ("209", "207"):
         meeting(H, n, (TEAM[n][0] + 1.5, 17.6, 90), FOUR, "right" if n == "209" else "left", 17.4)
-    meeting(H, "230 A", (80.9, 35.9, 90), FOUR, "left", 35.92), meeting(H, "230 B", (81.6, 38.9, 0), FOUR, "left", 38.6), meeting(H, "230 C", (87.2, 38.9, 0), FOUR, "right", 38.7)
+    meeting(H, "230 A", (80.9, 35.9, 90), FOUR, "back", 81.3), meeting(H, "230 B", (81.6, 38.9, 0), FOUR, "left", 38.6), meeting(H, "230 C", (87.2, 38.9, 0), FOUR, "right", 38.7)
     meeting(H, "230 D", (87.9, 35.7, 90), FOUR, "right", 35.65), meeting(H, "230 E", (87.9, 32.6, 90), FOUR, "right", 32.6)
-    meeting(H, "214 A", (16.2, 29.75, 0), FOUR, "right", 29.86), meeting(H, "214 B", (16.5, 39.1, 0), FOUR, "left", 39.0), meeting(H, "214 C", (16.4, 7.75, 0), FOUR, "left", 7.8)
+    meeting(H, "214 A", (16.2, 29.75, 0), FOUR, "front", 16.0), meeting(H, "214 B", (16.5, 39.1, 0), FOUR, "left", 39.0), meeting(H, "214 C", (16.4, 7.75, 0), FOUR, "left", 7.8)
     r = R["team rooms 230"]
     H.lamps(r, (84.6,), (32.2, 34.0, 36.0), 0.7), I.wall_put(r, "poster", "left", 33.0, tint="#7a2c34"), H.words(r, "back", 84.4, 2.35, "A - E", 0.12, 1.2, "qu_ink")
     r = R["room 205"]
@@ -267,18 +267,17 @@ def halls(H):
         H.block(bench, "qu_wood", u0, 31.60, UP + 0.38, u1, 32.07, UP + 0.45, "-z"), H.block(bench, "qu_wood", u0, 31.70, UP, u1, 32.07, UP + 0.38, "-z"), H.block(bench, "qu_wood", u0, 32.0, UP + 0.45, u1, 32.07, UP + 0.86, "-z")
         I.solid(ng, (u0, 31.62, u1, 32.07), 0, 0.86)
     I.stair_runs.append((bench, (ng,)))
-    for r, wall, at in ((sg, "front", 58.4), (n, "back", 42.4), (n, "back", 31.6), (n, "front", 39.3), (n, "front", 28.2), (s, "back", 28.3), (s, "back", 39.0), (s, "front", 37.7), (s, "front", 29.0), (s, "front", 49.5), (ng, "left", 25.9), (sg, "left", 17.6), (sg, "right", 18.2), (ng, "right", 26.8), (p, "right", 24.8), (p, "right", 19.6), (ng, "front", 84.0)):
+    for r, wall, at in ((sg, "front", 57.75), (n, "back", 42.4), (n, "back", 31.6), (n, "front", 39.3), (n, "front", 28.2), (s, "back", 28.3), (s, "back", 39.0), (s, "front", 37.7), (s, "front", 29.0), (s, "front", 49.5), (ng, "left", 25.9), (sg, "left", 17.6), (sg, "right", 18.2), (ng, H.side(ng, 79.7), 26.6), (p, "right", 24.8), (p, "right", 19.6), (ng, "front", 84.0)):
         I.wall_put(r, "qu_sheets", wall, at)
     for r, wall, at, t in ((ng, "front", 86.9, "picture_landscape"), (n, "front", 22.6, "picture_abstract"), (s, "front", 20.4, "picture_abstract"), (s, "front", 22.4, "poster"), (l2, "left", 21.0, "picture_landscape"), (l2, "left", 24.5, "poster")):
         I.wall_put(r, t, wall, at, y=0.12)
     I.wall_put(p, "fountain", "right", 22.35), I.wall_put(ng, "extinguisher_cabinet", "back", 71.0 - 0.3 + 9.6), I.wall_put(s, "extinguisher_cabinet", "back", 24.0)
-    for r, u, v, rot in ((n, 25.8, 30.3, 0), (sg, 54.3, 14.0, 90), (ng, 90.9, 29.3, 0)):
-        I.put(r, "bin_recycling", u, v if r is not sg else 13.4, 0 if r is sg else (180 if r is n else 0)) if r is not n else None
+    I.put(sg, "bin_recycling", 60.95, 13.4, 180), I.put(ng, "bin_recycling", 90.9, 29.3, 180)
     word = lambda r, wall, at, y, t, h=0.12, w=2.4: H.words(r, wall, at, y, t, h, w, "qu_ink")
     for r, ats in ((n, (("220", 31.7), ("222", 42.4))), (ng, (("224", 56.4), ("228", 75.1), ("240", 90.9))), (s, (("212", 29.0), ("210", 37.7), ("208", 46.0)))):
         for t, at in ats:
             word(r, "back" if r is not s else "front", at, 2.42, "ROOM " + t)
-    word(p, "left", 22.1, 2.42, "ROOM 211"), word(p, "right", 26.2, 2.42, "MEN"), word(p, "right", 18.2, 2.42, "WOMEN"), word(ng, "right", 26.8, 2.42, "TEAM ROOMS >"), word(ng, "left", 25.9, 2.42, "< WEST LIFTS")
+    word(p, "left", 22.1, 2.42, "ROOM 211"), word(p, "right", 26.2, 2.42, "MEN"), word(p, "right", 18.2, 2.42, "WOMEN"), word(ng, H.side(ng, 79.7), 26.6, 2.42, "TEAM ROOMS >"), word(ng, "left", 25.9, 2.42, "< WEST LIFTS")
     word(n, "back", 24.6, 2.42, "LIBRARY"), word(sg, "right", 21.7, 2.58, "EAST LIFTS", 0.12), word(l2, "right", 22.0, 2.42, "WEST LIFTS"), word(sg, "front", 58.4, 2.42, "STUDENT LOUNGE >")
     for wall, at, r in (("left", 17.3 + 1.6, l2),):
         I.wall_put(r, "poster", wall, at, y=0.1, tint="#7a2c34")
@@ -375,8 +374,8 @@ def cafe(H):
     I.light(r, 93.0, 11.9, 2.6, 0.7), I.light(r, 96.0, 11.9, 2.6, 0.7)
     with I.on_wall(r, "right", 7.2) as f:
         I._letters(f, "DOUBLE ENTRY", 0, 2.30, 0.0, 3.2, 0.26, 0.015, mat="qu_wood"), I._letters(f, "COFFEE & DELI", 0, 1.98, 0.0, 2.2, 0.14, 0.012, mat="qu_ink")
-    for v in (8.8, 5.4):
-        I.wall_put(r, "qu_cooler", "right", v)
+    for u in (87.3, 88.6):
+        I.wall_put(r, "qu_cooler", "back", u)
     I.put(r, "cds_snacks", 96.9, 4.2, 270), I.put(r, "counter_plain", 89.6, 6.4, 90, tint="#8a4430"), I.put(r, "condiments", 89.6, 6.3, 90, y=1.0, loose=True), I.put(r, "bin_recycling", 89.1, 4.4, 90)
     m = Mesh()                                               # a rail for the line before the counter
     posts = [(90.6, 8.35), (92.2, 8.35), (93.8, 8.35)]
@@ -420,8 +419,8 @@ def library(H):
         I.put(n, "qu_range", u, 35.4, 90)
     for v in (10.9, 12.4):
         I.put(s, "qu_range", 9.3, v), I.put(s, "qu_range", 21.2, 10.2, 90) if v < 11 else None
-    for u in (5.2, 7.1, 9.0):
-        I.put(n, "qu_periodicals", u, 22.75, 0)
+    for u in (3.5, 5.4, 9.0):
+        I.put(n, "qu_periodicals", u, 22.9, 0)
     for u, v, t in ((10.8, 35.0, 4), (8.0, 35.2, 4), (16.6, 33.2, 4), (16.6, 35.8, 4)):
         round_table(H, n, rng, u, v, t, "qu_table_library", "qu_chair_four", 1.02, tint="#8f9396", tint2="#8f9396", few=0.5)
     for u, v, t in ((21.4, 7.9, 4), (12.2, 7.9, 4), (3.4, 11.2, 4)):
@@ -435,13 +434,18 @@ def library(H):
     for u in (10.9, 12.0):
         I.put(n, "qu_armchair", u, 30.1 - 0.4, 0, tint="#ce9234"), I.put(n, "qu_armchair", u, 27.2, 180, tint="#ce9234")
     I.put(n, "table_coffee", 11.45, 28.4, 0, tint="#7a3222")
+    def desk(r, v):
+        """A desk of red-brown wood at the window with a screen on it."""
+        I.item(r, (0.40, v - 0.62, 0.70, 1.02, v + 0.62, 0.74), "qu_wood", solid=False), I.item(r, (0.42, v - 0.60, 0, 0.98, v - 0.57, 0.70), "qu_wood", solid=False), I.item(r, (0.42, v + 0.57, 0, 0.98, v + 0.60, 0.70), "qu_wood", solid=False)
+        I.solid(r, (0.40, v - 0.62, 1.02, v + 0.62), 0, 0.74), I.put(r, "computer_set", 0.72, v, 90, y=0.74, loose=True)
+
     for v in (24.2, 25.6, 27.0, 28.4, 29.8, 32.2, 33.6):     # desks with screens at the windows on Silber Way
-        I.wall_put(n, "carrel", "left", v, tint="#7a3222"), I.put(n, "qu_chair_four", 1.40, v, 90 + 180 + 0, tint="#4a4e52", tint2="#8f9396")
+        desk(n, v), I.put(n, "qu_chair_four", 1.40, v, 270, tint="#4a4e52", tint2="#8f9396")
     for v in (12.4, 13.8, 15.2, 16.6, 18.0, 19.4):
-        I.wall_put(s, "carrel", "left", v, tint="#7a3222"), I.put(s, "qu_chair_four", 1.40, v, 270, tint="#4a4e52", tint2="#8f9396")
+        desk(s, v), I.put(s, "qu_chair_four", 1.40, v, 270, tint="#4a4e52", tint2="#8f9396")
     I.wall_put(n, "picture_abstract", "right", 25.5, y=0.15), H.words(n, "front", 20.4, 2.5, "QUIET FLOOR", 0.14, 2.4, "qu_ink"), H.words(s, "back", 18.6, 2.5, "REFERENCE", 0.14, 2.4, "qu_ink")
     I.wall_put(s, "bookcase_wide", "back", 16.0, tint="#74301f"), I.wall_put(s, "bookcase_wide", "back", 17.3, tint="#74301f"), I.put(n, "copier", 25.9, 39.7, 180), I.put(n, "bin_recycling", 13.3, 23.4, 270)
-    with I.frame(n, 7.1, 22.75, 0, 2.35) as f:               # a board with a word hung from the ceiling
+    with I.frame(n, 4.45, 22.9, 0, 2.35) as f:               # a board with a word hung from the ceiling
         f.box("qu_wood", -0.75, 0, -0.02, 0.75, 0.2, 0.02), I._letters(f, "PERIODICALS", 0, 0.10, 0.02, 1.3, 0.1, 0.002, mat="qu_gold")
         for x in (-0.6, 0.6):
             f.rod("qu_black", (x, 0.2, 0), (x, 0.75, 0), 0.008, 3)
@@ -462,7 +466,6 @@ def library(H):
         if k % 2 == 0:
             for q in (q0 + 0.05, q1 - 0.05):
                 H.pipe_rail(m, at(q, t0), at(q, t1 - step), y + rise, y + 3 * rise, 0.94, 5, posts=9)
-    I.solid(s, [at(q1, a0 - 18 * k) for k in range(8)] + [at(q0, a0 - 126)] + [at(q0, a0 - 63), at(q0, a0)], 0, 2.6) if False else None
     for k in range(9):
         t0, t1 = a0 - 20 * k, a0 - 20 * (k + 1)
         I.solid(s, [at(q0, t0), at(q1, t0), at(q1, t1), at(q0, t1)], max(0.0, rise * 20 * k / 9 - 0.3), rise * 20 * (k + 1) / 9 + 1.0)
