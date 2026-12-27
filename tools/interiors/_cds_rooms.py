@@ -834,7 +834,7 @@ def project_floor(H):
             I._letters(f, t, 0, y, 0.01, 0.70, 0.05, 0.002, mat=WH)
     I.solid(r, (2.3, 10.62, 3.2, 10.88), 0, 2.0)
     I.wall_put(r, "cds_wall_notes", 5, 8.55), screen(H, r, 5, 10.6, 0.1, ("DEMO NIGHT", "TEAMS: 12", "PIZZA AT 6", "DOORS 5:30"))
-    I.put(r, "whiteboard_mobile", 6.2, 19.2, 270), I.put(r, "cds_crates", 9.35, 28.75, 0), I.put(r, "cds_crates", 8.7, 28.75, 0), I.put(r, "shelf_stock", 7.6, 28.75, 180)
+    I.put(r, "whiteboard_mobile", 1.6, 20.75, 90), I.put(r, "cds_crates", 9.35, 28.75, 0), I.put(r, "cds_crates", 8.7, 28.75, 0), I.put(r, "shelf_stock", 7.6, 28.75, 180)
     I.put(r, "box_carton", 7.3, 28.75, 180, y=1.905, loose=True), I.put(r, "cds_drone", 7.85, 28.75, 150, y=1.905, loose=True)
     for u in (2.4, 5.4, 8.6):
         for v in (12.0, 14.8, 17.8, 20.8, 23.8, 26.8, 29.8):
