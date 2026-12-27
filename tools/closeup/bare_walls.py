@@ -545,6 +545,14 @@ class _Dress:
                 w.rect(m, "kit_soot", q.u0, q.u1, q.y1 - .014, q.y1 + .002, .024)
                 w.rect(m, "kit_mortar", q.u1 - .01, q.u1 + .002, q.y0, q.y1, .024)
 
+    def dirty(self, u, y, k):
+        """The surface the wall has at u, y, k times as light. (A brick wall may stand on stone: brick-coloured streaks ran down that.)"""
+        for u0, u1, y0, y1, mat, _, band in self.bare.faces:
+            if u0 <= u <= u1 and y0 <= y <= y1 and mat != self.big[4]:
+                kind, rgb = stuff(mat, band)
+                return tone(kind, rgb, k)
+        return tone(self.kind, self.rgb, k)
+
     def stain(self, u, y, wide, long, mat, o=.005):
         """A streak that runs down from y and narrows out, kept above the ground."""
         long = min(long, y - .02)
@@ -693,8 +701,8 @@ class _Dress:
 
     def m_stain_foot(self, u, base, out):
         """Where the shoe throws the water: the wall is dark to knee height."""
-        soot = tone(self.kind, self.rgb, .78)
         y = base + .02
+        soot = self.dirty(u, y + .1, .78)
         for a, h, o in ((.32, .28, .004), (.16, .62, .006)):
             self.w.face(self.m, soot, [(u - a, y, o), (u + a, y, o), (u + a * .5, y + h, o), (u - a * .5, y + h, o)])
 
@@ -775,8 +783,8 @@ class _Dress:
         q = K.Rect(u - .36, u + .36, 2.3, 2.86)
         K.louvre(self.m, self.w, q, mat=K.pick(self.d.ref, "bare vents", "kit_steel", "kit_bronze"), pitch=.07, depth=.03)
         self.w.rect(self.far, "kit_dark", q.u0, q.u1, q.y0, q.y1, .005)
-        self.stain(u - .2, q.y0, .3, self.r.uniform(.4, .9), tone(self.kind, self.rgb, .82))
-        self.stain(u + .22, q.y0, .2, self.r.uniform(.3, .7), tone(self.kind, self.rgb, .86), .006)
+        self.stain(u - .2, q.y0, .3, self.r.uniform(.4, .9), self.dirty(u - .2, q.y0 - .2, .82))
+        self.stain(u + .22, q.y0, .2, self.r.uniform(.3, .7), self.dirty(u + .22, q.y0 - .2, .86), .006)
 
     def low(self, u, base, out):
         if base > .3:
@@ -788,7 +796,7 @@ class _Dress:
     def hood(self, u, base, out):
         K.vent_hood(self.m, self.w, u, 2.5, .4, .32, .19)
         self.w.box(self.far, "kit_steel", u - .19, u + .19, 2.51, 2.76, 0, .15, "flr")
-        self.stain(u, 2.5, .5, self.r.uniform(.6, 1.2), tone(self.kind, self.rgb, .74))
+        self.stain(u, 2.5, .5, self.r.uniform(.6, 1.2), self.dirty(u, 2.3, .74))
 
     def dryers(self, u, base, out):
         for i in range(self.r.choice((2, 3))):
@@ -796,7 +804,7 @@ class _Dress:
 
     def tap(self, u, base, out):
         K.hose_bib(self.m, self.w, u, max(.6, base + .15))
-        self.stain(u, max(.6, base + .15) - .06, .16, .5, tone(self.kind, self.rgb, .8))
+        self.stain(u, max(.6, base + .15) - .06, .16, .5, self.dirty(u, max(.6, base + .15) - .1, .8))
 
     def conduit(self, u, base, out):
         side = self.r.choice((-1, 1))
