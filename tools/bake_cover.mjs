@@ -248,9 +248,8 @@ if (arg('--look')) {
   for (const t of S.treePlan.trees) if (t.kind !== 'shrub') dot(t.x, t.z, 2, [20, 60, 160]); for (const t of trees) dot(t.x, t.z, 2, t.place === 'needles' ? [0, 0, 0] : [220, 30, 30]);
   fs.writeFileSync(arg('--look'), Buffer.concat([Buffer.from(`P6 ${w} ${h} 255\n`), px]));
 }
-// ---- where nothing may stand against a wall: the doors and low windows (tools/interiors/facades.json) along this paving -------
-const openings = [], paving = (x, z) => { const i = cellAt(x, z); return i >= 0 && drawn[i] >= 1 && drawn[i] <= COVER_KINDS.indexOf('brick') + 1; };
-const keepOff = (x, z, r) => { for (let a = 0; a < 6.28; a += 0.785) if (paving(x + Math.cos(a) * 1.2, z + Math.sin(a) * 1.2)) { openings.push({ x, z, r }); return; } };
+// ---- where nothing may stand against a wall: the doors and low windows of every front (tools/interiors/facades.json) -------
+const openings = [], keepOff = (x, z, r) => openings.push({ x, z, r });
 for (const text of fs.readFileSync(path.join(ROOT, 'tools/interiors/facades.json'), 'utf8').split('\n').slice(1)) {
   if (!text.trim()) continue; const b = JSON.parse(text);
   for (const [x, y, , , half, foot] of b.doors) if (foot < 1.6) keepOff(x, -y, half + 0.9); // (y: north)

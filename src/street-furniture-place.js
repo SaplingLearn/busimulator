@@ -369,7 +369,13 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
       }
     }
   }
+  // doors and low windows (src/cover.js), by 4 m squares
+  const panes = new Map(), pane = (x, z) => Math.floor(x / 4) * 100003 + Math.floor(z / 4);
+  for (const o of ground.cover?.openings ?? []) { const k = pane(o.x, o.z); if (!panes.has(k)) panes.set(k, []); panes.get(k).push(o); }
+  /** a door or a low window in the wall at (x, z), behind a thing `half` wide to either side? */
+  const opening = (x, z, half) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of panes.get(pane(x + 4 * i, z + 4 * j)) ?? []) if (Math.hypot(o.x - x, o.z - z) < o.r + half + 0.35) return true; return false; };
   const P = {
+    opening,
     R, ground, net, collision, places, items, town, add, addBox, room, stands, settle, tally, facing, inRings,
     free, kerbSpot, frontage, onPlaza, headingOf, hash01, nearestSeg, polyLen, sampleAt, toWorld,
     /** nearest street (not service) / any road / walking line within 9 m of (x, z): { x, z (nearest point), d (m beyond its edge), ux, uz } or null */
