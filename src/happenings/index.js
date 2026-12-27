@@ -244,7 +244,8 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     let any = false;
     for (const e of all) {
       const at = e.ev.at; e.dist = Math.max(0, hyp(at.x - fx, at.z - fz) - at.r);
-      const want = e.dist < (e.on ? H.leave : H.near) && !!e.ev.open(hours, day) && (!e.on || e.day === day || !e.ev.open(0, day)), quick = held || jumped || e.dist > H.near || !inSight(e);
+      const want = e.dist < (e.on ? H.leave : H.near) && !!e.ev.open(hours, day) && (!e.on || e.day === day || (e.day === day - 1 && hours < 6 && e.ev.open(0, day))), quick = held || jumped || e.dist > H.near || !inSight(e);
+      // (another day: other clubs; only what runs past midnight stays as it was)
       if (want && e.closing) takeDown(e);
       if (want && !e.on) setUp(e, quick);
       else if (!want && e.on && !e.closing) { if (quick) takeDown(e); else { e.closing = true; e.since = 0; e.folk.forEach((f, i) => { f.is = GOING; f.gone = f.way.long ? -i * 1.3 : 1e9; }); } }

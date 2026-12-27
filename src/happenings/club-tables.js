@@ -149,9 +149,9 @@ for (const [id, c] of Object.entries(CLUBS)) {
   } };
   pictures[`${id}-flyer`] = { w: 48, h: 68, paint(g, w, h) { wash(g, w, h, PAPER); g.fillStyle = css(c.cloth); g.fillRect(-9, -9, w + 18, 25); letter(g, c.big, w / 2, 12, fit(c.big, w - 6, 9), c.ink, { align: 0.5, shaky: 0 }); icon(g, c, 6, 20, 36); g.fillStyle = '#8f8c86'; g.fillRect(6, 58, 36, 2); g.fillRect(6, 62, 26, 2); } };
   pictures[`${id}-board`] = { w: 132, h: 200, paint(g, w, h) {
-    wash(g, w, h, '#2b302f'); const most = Math.min(...c.board.map((q) => fit(q, w - 22, 40)));
+    wash(g, w, h, '#2b302f'); const n = c.board.length, most = Math.min(...c.board.map((q) => fit(q, w - 22, n > 2 ? 28 : 40)));
     c.board.forEach((q, i) => letter(g, q, w / 2, 14 + (i + 1) * (most + 11), most, i % 2 ? '#f6d532' : PAPER, { align: 0.5, shaky: 1.2, weight: 0.15 }));
-    icon(g, c, 34, 126, 64);
+    icon(g, c, 34, 128, 62);
   } };
 }
 
