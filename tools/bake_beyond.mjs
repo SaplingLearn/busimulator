@@ -313,6 +313,17 @@ const listed = trees.length;
 // woods, parks and gardens, which no list names: where the survey saw crowns
 { let i = 0; const q = cover.rows[0], wood = new Uint8Array(cover.w * cover.h); for (let k = 0; k < q.length; k += 2) { if (q[k] === 2) wood.fill(1, i, i + q[k + 1]); i += q[k + 1]; }
   for (let r = 2; r < cover.h - 2; r += 3) for (let c = 2; c < cover.w - 2; c += 3) { if (!wood[r * cover.w + c]) continue; const x = cover.x0 + (c + hash(c, r, 1) * 1.6 - 0.3) * cover.cell, z = cover.z0 + (r + hash(c, r, 2) * 1.6 - 0.3) * cover.cell, far = outBy(x, z); if (hash(c, r, 3) < (far < 200 ? 0.6 : far < 450 ? 0.3 : 0.15)) plant(x, z, 0, Math.round(26 + 40 * hash(c, r, 4) ** 1.5)); } }
+// cars in the bays, where nobody comes near them: [x, z, way (0 or 1) + 2 * colour]
+const cars = [];
+{
+  const bay = (x, z) => { const c = (x - X0) / CELL - 0.5, q = (z - Z0) / CELL - 0.5, i = Math.floor(q) * W + Math.floor(c), u = c % 1, v = q % 1; return kind[i] === SURE.parking && (other[i] * (1 - u) + other[i + 1] * u) * (1 - v) + (other[i + W] * (1 - u) + other[i + W + 1] * u) * v < -0.1; };
+  const [ux, uz] = BAYS.u, [vx, vz] = BAYS.v, far = Math.ceil((hyp(B.maxX, B.maxZ) + 1400) / BAYS.wide);
+  for (let k = -far; k < far; k++) for (let n = -Math.ceil((far * BAYS.wide) / BAYS.row); n * BAYS.row < far * BAYS.wide; n++) for (const side of [-1, 1]) {
+    const u = (k + 0.5) * BAYS.wide, v = n * BAYS.row + side * (BAYS.island + BAYS.deep / 2), x = ux * u + vx * v, z = uz * u + vz * v, out = outBy(x, z); if (out < 45 || out > 300 || hash(x, z, 21) > 0.42) continue;
+    if ([[-1.2, -2.3], [1.2, -2.3], [1.2, 2.3], [-1.2, 2.3], [0, 0]].every(([a, b]) => { const p = x + ux * a + vx * b, q = z + uz * a + vz * b; return bay(p, q) && !inHouse(p, q); })) cars.push(Math.round(x * 10), Math.round(z * 10), (hash(x, z, 22) < 0.5 ? 1 : 0) + 2 * Math.floor(hash(x, z, 23) * 8));
+  }
+  console.log(`${cars.length / 3} cars in them`);
+}
 // and on the lawns and islands that were made up above
 { const was = trees.length; for (const [x, z, island] of seeds) { const far = outBy(x, z), c = Math.round(x / CELL), q = Math.round(z / CELL); if (hash(c, q, 11) < (island ? 0.22 : 0.05) * (far < 200 ? 1 : far < 450 ? 0.4 : 0.12)) plant(x + hash(c, q, 12) - 0.5, z + hash(c, q, 13) - 0.5, 0, Math.round(16 + 30 * hash(c, q, 14))); } console.log(`${trees.length - was} trees on them`); }
 trees.sort((a, b) => Math.floor(a[0] / 60) - Math.floor(b[0] / 60) || a[1] - b[1]);
@@ -356,7 +367,7 @@ const pack = encodePack({ attribution: '© OpenStreetMap contributors (ODbL 1.0)
   { name: 'map', array: planes, how: 'raw' },
   { name: 'trees', array: Int32Array.from(trees.flatMap(([x, z]) => [dm(x), dm(z)])), k: 2 }, { name: 'treeKind', array: Uint8Array.from(trees, (t) => t[2]) }, { name: 'treeSize', array: Uint8Array.from(trees, (t) => t[3]) },
   { name: 'lamps', array: Int32Array.from(lamps.flatMap(([x, z]) => [dm(x), dm(z)])), k: 2 }, { name: 'lampKind', array: Uint8Array.from(lamps, (l) => l[2]) },
-  { name: 'banks', array: Int32Array.from(banks, dm), k: 4 }, { name: 'spans', array: Int32Array.from(spans, dm), k: 6 }, { name: 'lines', array: Int32Array.from(marks) },
+  { name: 'banks', array: Int32Array.from(banks, dm), k: 4 }, { name: 'spans', array: Int32Array.from(spans, dm), k: 6 }, { name: 'lines', array: Int32Array.from(marks) }, { name: 'cars', array: Int32Array.from(cars), k: 3 },
 ]);
 if (list.some((b) => b.r.length > 255)) throw new Error('an outline with more than 255 corners');
 const file = gzipSync(pack, { level: 9 }); writeFileSync(at('public/data/beyond.bin'), file);
