@@ -21,6 +21,9 @@ where the table says so. No name, number, letter or sign is built: those fields 
 | 949, `way/408045401` | red brick, two storeys, 8.5 m throughout | in front (south of z -204) 4.2-4.7, behind 8.2-8.6 | tan brick; stucco corner with a thin steel canopy; black windows with one low bar, soldier courses, black lamps; on the avenue a stone-faced entry under a red fascia and a letter board, a black standing-seam eave, a painted red panel; the stages: patterned brick over a stone band | the size of the patterns; the stages' doors, louvre, cabinet; west and north |
 | 285 Babcock St (Case), `way/29904697` | concrete office block with rows of windows, 15.8 m | ice hall 8.6, gymnasium 18.4, hall 16.2, towers 21.1 and 21.3, south part 12.9 | dark red-brown brick; the upper half of the long wall white ribbed metal with a yellowish edge; brick tower with a metal cap; hall with two upright light boxes, its foot set back; white canopy with a face that leans in; aluminium doors in a glass wall; a brick pier against 277's podium; a red door further north | where the metal starts (8.2); everything north, east and south |
 
+The insides of 949, 950, 966 and 972 (`tools/interiors/_auto/b_*.py`) follow these storeys; they are invented rooms (ESTIMATE): a tyre shop
+and service bays in the garages, a theatre behind the stone entry of 949 and a shop in its glass corner.
+
 The hall of 285 is built out to the podium of 277 as in the photograph and the lidar; the map leaves a slot of 4 m between the two outlines.
 
 ## Dressed
@@ -40,7 +43,7 @@ The hall of 285 is built out to the podium of 277 as in the photograph and the l
 - 285: the raised landing before the doors with its steps, rails and planter (the real street falls there; it needs `street-solids.js`
   and the collision steps), the red post.
 - 950 and 966: hedge and low black railing along the pavement; pole signs (signs team).
-- 949: the letter board's letters, the rails at the side door.
+- 949: the rails at the side door. (Its fascia, letter board and red square carry words now, `signs_table.py`: PLAYHOUSE, TONIGHT 8 PM, CHICKEN TENDERS; invented words, the places as seen.)
 
 ## NOT RESOLVED
 

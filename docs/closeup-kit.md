@@ -199,7 +199,7 @@ F.bare_wall(mesh, ctx, side, [("door", 6), ("louvre", 8), ("lamp", 14), ("pipe",
 |---|---|---|
 | `entrance(kind="canopy", "portal" or "doors")` | a bank of doors with what shelters it, threshold, mat, kick plates, lamps; returns its Rect | 12/16/276 |
 | `lobby_front(bays, y0, y1, bars=, gaps=, kerb=, fittings=, piers=, lamps=)` | frames, uprights and bars before a sheet of glass, clamps, columns with foot and cap | 0/14/42 a bay |
-| `bare_wall(items, gaps=, base=, bands=, coping=)` | things on a wall by name (the keys of `ITEMS`); two in one place stop the bake | by item |
+| `bare_wall(items, gaps=, base=, bands=, coping=)` | things on a wall by name (the keys of `ITEMS`); two in one place stop the bake; `bare_walls.py` then hangs nothing more on that wall | by item |
 | `typical(b, w, top)` | a list of ordinary items for a wall nobody has a picture of: an ESTIMATE, say so | |
 | `can_lamps`, `step_rail` | round lamps under a lid; a rail down steps that also stops the player | close |
 

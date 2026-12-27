@@ -18,7 +18,7 @@ const SHOPS = new Set(['way/109337434', 'way/1119478975', 'way/1119478976', 'way
 export const isShopfront = (osm) => SHOPS.has(osm);
 /** Colleges with single sashes in a brick or stone front down to the ground: rooms behind those, no hall. */
 const SASHES = new Set(['way/822626746', 'way/277435862']);
-/** Garages for cars: the strips of glass in their roller doors, wide and low, show the service bays. */
+/** Garages for cars: the strips of glass in their roller doors, wide and low, show the service bays, the glass beside them the desk where one waits. */
 const BAYS = new Set(['way/29827118', 'way/29941560', 'way/29904687']);
 /** Ways in that are no hall to sit and read in: the desks of an office (the Case building's). */
 const DESKS = new Set(['way/29904697']);
@@ -33,7 +33,7 @@ export function sheetRoom(name, w, h, foot, top, use) {
   const street = foot < 1.6 && (h > 1.5 || w > 2.4) || foot < 4.2 && top < 5.6;
   if (/^(warren_glass)$/.test(name)) return SHEET.home;
   if (/^(af_|morse_booth_|lmb_)/.test(name)) return SHEET.lobby;
-  if (street && use & 16) return SHEET.office;
+  if (street && use & 24) return SHEET.office;
   if (street && use & 4 && w < 2.4 && h < 3) return SHEET.office;
   if (street) return use & 2 ? SHEET.shop : use & 1 && w < 2.4 ? SHEET.home : SHEET.lobby;
   return use & 1 ? SHEET.home : SHEET.office;
