@@ -214,6 +214,24 @@ class Recorder:
             for i in range(pairs):
                 at = u + (i - (pairs - 1) / 2) * (2 * leaf + 0.12)
                 self._note(w.at(at), w.n, leaf, 0.0, cds.HEAD, "cds_doorframe", True, "kit", "glass", 2)
+
+        def hotel_doors(a, k, _):                    # kenmore_hotel.py: leaves in the arches of the ground floor
+            p = {"height": 2.3, **dict(zip(("T", "f", "s", "o", "leaves", "mat", "height"), a)), **k}
+            q0, q1 = (p["f"].at(p["s"] + d, p["o"]) for d in (-0.1, 0.1))
+            t = _eu(q0, q1)
+            self._note(p["f"].at(p["s"], p["o"]), (t[1], -t[0]), 0.475 * p["leaves"] - 0.02, 0.02, p["height"], p["mat"], True, "block", "glass", p["leaves"])
+
+        def upper_door(a, k, _):                     # comm_shops.py: the shop door over the steps, 0.3 m back in its wall
+            p = dict(zip(("mesh", "ctx", "b", "h", "facade", "blank", "top"), a), **k)
+            if p["b"].ref in shops.EATING:           # the other shops have no room behind the glass yet
+                w = p["h"]["walls"][4]
+                self._note(w.at(p["h"]["door_u"], -0.3), w.n, 0.48, shops.MAIN, shops.MAIN + 2.06, shops.HOUSES[p["b"].ref]["up"]["frame"], True, "block", "glass", 1)
+
+        def deck_door(a, k, _):                      # comm_shops.py: a pane of the last bay of a shop under the car park
+            p = dict(zip(("mesh", "ctx", "w", "a", "c", "y1", "which", "k", "n", "brick"), a), **k)
+            if p["k"] == p["n"] - 1:
+                x, L = p["a"] + 0.35, (p["c"] - p["a"] - 0.7) / 4
+                self._note(p["w"].at(x + L * (2.5 if p["which"] == "C" else 1.5)), p["w"].n, L / 2 - 0.1, 0.0, 2.36, shops.DECK[p["which"]]["frame"], True, "block", "glass", 1)
         front, ken = sys.modules.get("closeup.kenmore_front"), sys.modules.get("closeup.kenmore")
         cds = sys.modules.get("closeup.cds")
         if cds:
@@ -223,6 +241,12 @@ class Recorder:
             put(west.door, street_door)
         if small:
             put(small.glass_doors, shop_doors)
+        hotel, shops = sys.modules.get("closeup.kenmore_hotel"), sys.modules.get("closeup.comm_shops")
+        if hotel:
+            put(hotel.doors, hotel_doors)
+        if shops:
+            put(shops.house, upper_door)
+            put(shops.deck_shop, deck_door)
         if front:
             put(front.holes, holes)
         if ken:

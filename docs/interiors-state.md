@@ -10,6 +10,9 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
 - The former car showrooms, garages and other automatic types (`auto`, 37 buildings, 2026-12-26): 1,529 rooms, 1.40 MB.
   `tools/interiors/auto.py` lists them; `tools/interiors/_auto/base.py` lays a floor out from cells, `uses.py`, `learn.py`, `work.py` and
   `trade.py` furnish the kinds of room, the `b_*.py` files hold one plan per building.
+- Restaurants of Commonwealth Avenue east of the bridge and of Kenmore Square: `food_east.py` (whole ground floors: the hotel's sushi bar and
+  oyster house, pizza, the Yemeni kitchen, hot pot at 580, 636 Beacon, the four shops of Warren Towers), `_food_shops.py` (shops inside houses that another module draws:
+  the parking house way/468538536, 708 to 714, burgers, doughnuts, the tap room and the tandoor), `_food_kit.py` (laying out by hand), `_food_east_kit.py` (furniture).
 - Apartment buildings and shops (`flats_shops.py`, 12), other generic buildings (`generic.py`, 15) and the School of Theology (`theology.py`),
   2026-12-26. The two open arcades beside it (way/1007090934, way/1007090938) have nothing inside.
 
