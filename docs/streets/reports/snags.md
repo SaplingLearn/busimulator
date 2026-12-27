@@ -6,7 +6,23 @@ this repository; no photo or map was needed. Coordinates are world metres, x eas
 
 ## Result
 
-RESULTS
+Full robot runs, places left open:
+
+| | seed 1 before | seed 1 after | seed 2 after |
+|---|---|---|---|
+| thrown | 4 | 0 | 0 |
+| trapped | 0 | 0 | 0 |
+| shaking | 1 | 0 | 0 |
+| stuck | 36 | 11 | 11 |
+| walk-through | 8 | 3 | 3 |
+| closed recess | 8 | 5 | 5 |
+| invisible wall | 24 | 21 | 21 |
+| edge | 5 | 2 | 2 |
+| door out of reach | 2 | 2 | 2 |
+| path pinched | 1 | 1 | 1 |
+| cut off | 195 | 195 | 195 |
+
+Seed 2 had 6 thrown, 1 trapped and 3 shaking before.
 
 ## Causes and fixes
 
@@ -42,7 +58,7 @@ made-up world, so only the robot watches for it.
 
 ## Needs a building model
 
-- 18 corners of background houses ("footprint" under Invisible wall in the report): where the neighbour's front lies
+- 18 corners of background houses ("footprint" under Invisible wall when `npm run robot` is run): where the neighbour's front lies
   farther back, the free 0.4 to 1.6 m of the shared wall is not drawn. `_beside` and `_walls` in `tools/closeup/backdrop.py`
   would have to split the wall where the neighbour ends. Seven were checked, the others are inferred.
 - Two background doors that face a neighbour: (870.62, -606.74) and (-877.39, 391.06), `_door` in the same file.
