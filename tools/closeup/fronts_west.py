@@ -64,7 +64,7 @@ def side(s, w, top, gaps=(), tag="", y=0.0, **k):
 
 def up_and_over(s, f, u0, u1, h, mat="fw_roller_white", rows=5, glazed=(2, 3, 4), cols=4, depth=.28, lit=WORK_HOURS, line="fw_roller_line"):
     """A sectional door set back in a bay: rows of panels, some of them glazed."""
-    b = f.recess(u0, u1, 0, h, depth, None, mat)
+    b = f.recess(u0, u1, .012, h, depth, None, mat, floor=GRID)
     dy = h / rows
     for i in range(1, rows):
         b.rect(s.d, line, u0, u1, i * dy - .015, i * dy + .015, .008)
@@ -138,7 +138,7 @@ def g966(s):
         u = 6.3 + p * k
         up_and_over(s, f, u, u + p - .55, 3.3, rows=5, glazed=(1, 2, 3, 4), cols=4)
         w.box(s.d, "fw_slate_foot_trim", u + p - .5, u + p - .05, 0, 1.0, 0, .03, "ft")
-    b = f.recess(.6, 5.8, 0, 3.3, .3, None, GLASS)                            # the counter: ESTIMATE
+    b = f.recess(.6, 5.8, .012, 3.3, .3, None, GLASS, floor=GRID)                            # the counter: ESTIMATE
     q = F.entrance(s.m, s.ctx, b, 4.4, "2", "doors", 0, .92, 2.25, transom=.6, mat="kit_black", lamps=0, pane=False)
     F.lobby_front(s.m, s.ctx, b, [(.6, 5.8, 4)], 0, 3.3, (2.3,), (q,), "kit_black", kerb=("fw_slate_foot_trim", .4, .1))
     K.glow(s.ctx, b, K.Rect(.7, 5.7, .4, 3.2), .02, "lit_soft", *SHOP_HOURS)
@@ -172,7 +172,7 @@ def g972(s):
     line = [w.a for w in ws[:5]] + [ws[4].b]
     K.sweep(s.m, line, [(0, 0), (.07, 0), (.07, .2), (0, .2)], "kit_plate", hi - .16, tops=True)
     f = Front(s, n0, RUST, -.2, head, 0, 3.4)
-    b = f.recess(1.5, 3.4, 0, head, 1.1, RUST, GLASS)
+    b = f.recess(1.5, 3.4, .012, head, 1.1, RUST, GLASS, floor=GRID)
     door = F.entrance(s.m, s.ctx, b, 2.45, "1", "doors", 0, .95, 2.25, transom=.7, mat="kit_bronze", lamps=0, lit="lit_soft", hours=SHOP_HOURS)
     f.done()
     glass_wall(s, n0, 3.4, n0.L, -.2, head, 5, (2.6,), ("kit_bronze", .4, .06))
@@ -230,7 +230,7 @@ def g949(s):
     ave, east = front[1], front[2]
     # -- the avenue: from the west a stone entry, brick under a metal eave, the stucco corner
     f = Front(s, ave, "rockface_857d6e", -.2, 3.05, 0, 4.9)
-    b = f.recess(1.3, 3.6, 0, 2.75, .9, None, GLASS)
+    b = f.recess(1.3, 3.6, .012, 2.75, .9, None, GLASS, floor=GRID)
     F.entrance(s.m, s.ctx, b, 2.45, "2", "doors", 0, .92, 2.2, transom=.4, mat="kit_black", lamps=0, hours=(16.0, 26.0))
     f.done()
     ave.rect(s.m, TAN, 0, 4.9, 3.05, lo)
@@ -265,7 +265,7 @@ def g949(s):
     wins = [(4.4, 6.3), (9.4, 12.1), (12.7, 14.7)]
     for a, z in wins:
         f.win(a, z, .35, 2.7, (.5,) if z - a < 2.3 else (.33, .67), (.3,), "kit_black", .16, lit="shop")
-    b = f.recess(7.3, 8.5, 0, 2.7, .16, None, GLASS)
+    b = f.recess(7.3, 8.5, .012, 2.7, .16, None, GLASS, floor=GRID)
     F.entrance(s.m, s.ctx, b, 7.9, "1", "doors", 0, .95, 2.15, transom=.4, mat="kit_black", lamps=0, hours=SHOP_HOURS)
     f.done()
     for a, z in wins + [(7.3, 8.5)]:
@@ -279,7 +279,7 @@ def g949(s):
     q.rect(s.m, TAN, 0, q.L, lo - .5, hi)
     tall = K.Wall(east.at(15.2), back[4].a)
     f = Front(s, tall, TAN, -.2, hi)
-    f.recess(tall.L - 9.0, tall.L - 7.0, 0, 2.5, .3, None, "kit_grey")
+    f.recess(tall.L - 9.0, tall.L - 7.0, .012, 2.5, .3, None, "kit_grey", floor=GRID)
     f.done()
     F.bare_wall(s.m, s.ctx, tall.out(-.28), [("door", tall.L - 8.0, {"wide": .92, "leaves": 2, "lamp": False})])
     F.bare_wall(s.m, s.ctx, tall, [("lamp", tall.L - 8.0, {"y": 3.0}), ("door", 6.0, {}), ("cabinet", 1.6), ("pipe", 13.0, {"top": 4.6, "hopper": False}),
@@ -340,7 +340,7 @@ def case(s):
     w.rect(s.m, CASE, L - 1.1, L, 10.6, halls)
     f = Front(s, w.out(-.5), CASE, -.2, up)
     deep = 1.6
-    b = f.recess(.5, L - 1.5, 0, 4.55, deep, None, GLASS)
+    b = f.recess(.5, L - 1.5, .012, 4.55, deep, None, GLASS, floor=GRID)
     f.done()
     w.face(s.m, CASE, [(0, up, -.5), (L - 1.1, up, -.5), (L - 1.1, up, 0), (0, up, 0)])
     w.box(s.m, CASE, L - 1.2, L, -.2, 10.6, -.5, .7, "flrt")                          # the pier next to the podium
