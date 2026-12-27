@@ -50,6 +50,7 @@ const LOOK_POOL = 320;            // distinct compiled looks, shared by slot
 // Travellers: within this circle (Kenmore Square, the two hotels on it) about this share of the
 // people pull a wheeled suitcase. ESTIMATES.
 const SUITCASE_AT = [-71.0953, 42.3488], SUITCASE_RADIUS = 170, SUITCASE_SHARE = 0.16;
+const GLASS = [9, 75];             // m: from inside a room people farther than the first are drawn as the distant ones, beyond the second not at all
 const GUESTS = 128;                // places in the crowd for those who take part in something (src/happenings/), beyond the simulation's
 const NIGHT_LAMPS = 0.5;          // clock.night above which ridden bikes light their lamps
 
@@ -229,7 +230,7 @@ export async function createPeople(ctx) {
   console.info(`[people] ready in ${(performance.now() - t0).toFixed(0)} ms: ${places.spots.n} spots, ${places.benches.length} benches, ${places.racks.length} racks`);
 
   return {
-    update, setCloseUp: (k) => crowd.setCloseUp(k), setShare: (k) => sim.setShare?.(k), setPosts(list) { posts = list; sim.setPosts?.(allPosts()); }, setSpots(list) { spots = kept(list); sim.setSpots?.(spots); },
+    update, setCloseUp: (k) => crowd.setCloseUp(k), setGlass: (on) => crowd.setGlass(on, GLASS[0], GLASS[1]), setShare: (k) => sim.setShare?.(k), setPosts(list) { posts = list; sim.setPosts?.(allPosts()); }, setSpots(list) { spots = kept(list); sim.setSpots?.(spots); },
     // for src/happenings/: slots of the crowd from guests.first; what of theirs people walk round (setPosts of the simulation); who of
     // them moves; where nobody stands about or sits (before setSpots)
     guests: { first: N + NB, most: GUESTS }, setStanding(list) { standing = list; sim.setPosts?.(allPosts()); }, setMovers(list) { movers = list; sim.setMovers?.(list); }, setKeep(list) { keep = list; sim.setKeep?.(list); }, get spots() { return spots; },

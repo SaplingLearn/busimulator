@@ -477,6 +477,7 @@ function tick(now) {
   systems.traffic?.update(dt, ctx);
   systems.errands?.update(dt, ctx); // who goes along with the player, what he carries; drawn by the next line
   systems.happenings?.update(dt, ctx); // before the people: its own are drawn with them
+  systems.people?.setGlass?.(systems.interiors?.mode === 'inside'); // from a room the street's people are seen through panes
   systems.people?.update(dt, ctx);
   dayNight.update(dt, ctx);
   weather.update(dt, ctx);
@@ -549,7 +550,7 @@ window.__sim = { get interiors() { return systems.interiors; }, steady, THREE, r
 
 menu?.open({ player, collision, clock: ctx.clock, quality, setQuality, moved: () => ctx.focus.copy(player.position) }); // what was chosen meanwhile is done before the streets fill
 await theRest();
-systems.interiors = createInteriors(ctx, () => target); // the insides of the buildings: docs/plan-interiors.md
+systems.interiors = createInteriors(ctx, () => target, () => systems.happenings?.say); // the insides of the buildings: docs/plan-interiors.md
 await systems.interiors.ready; // ?inside=
 const more = whole ? null : holdBack();
 if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); }

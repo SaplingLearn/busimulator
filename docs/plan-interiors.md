@@ -421,3 +421,17 @@ threshold on the drawn wall in the game's metres, the yaw of the way out, clear 
     &at=u,v&yaw=<deg>&eye=1.6&pitch=0       that spot; yaw 0 looks into the building, away from the street; + turns left
     &out=3&door=0&open=1                    from the street, so many metres in front of a front door that stands open
     &walk=1                                 stands the player there instead of a fixed camera
+
+## People
+
+`src/inside-places.js` reads the places off the furniture when a building is made: a seat's height, depth and front from the chair's own faces, the
+table before it and what lies there from the parts round it, the staff's place behind a counter from the counter. Nothing is baked, so new
+furniture gets its people by itself. What a room is comes from its `use` (`KINDS`); a use that is not there stays empty: bedrooms, flats, washrooms, stores.
+
+- **When.** `filled(place, day, hour)` is a pure function of `DAY` (share of the places by the hour), `CLASSES` and `OPEN`; `MOST` is what a large room is filled to.
+- **In nobody's way.** They are solid, as a chair is: somebody one walks through is no person, and one who leans aside would have to leave the
+  seat. So a place is taken only where the free floor round it stays in one piece with everybody else there too.
+- **No coming and going in sight.** A place changes only out of the picture and not beside the player; when the clock is set by hand all change at once.
+- **Drawn** by `createCrowd` with `room`: each lit by the light of his place, up to three calls (one through an open door from the street). Indoors
+  the street's crowd shows its distant body only and up to 75 m (`GLASS` in `src/people.js`), and some small things outdoors throw no shadow.
+- The figures have no shadow of their own on the floor, and the body beyond 4.5 m has no face.
