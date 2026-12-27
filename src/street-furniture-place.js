@@ -39,6 +39,7 @@
 // RECORD.reach m clear of the game's own trees, lamps, tracks and walking lines), and a rule adds one
 // only where the records are not complete. items.records says how many were placed, nudged, dropped.
 
+import { soilY } from './raised-beds.js';
 import { toWorld } from './frame.js';
 import { inRing } from './street-records.js';
 import { landY } from './land.js';
@@ -198,8 +199,8 @@ function inRings(rings, x, z) {
 
 // ---- placement -------------------------------------------------------------------------------------
 export function placeStreetFurniture({ ground, net, collision, surface = null, lamps = null, poles = [], avoid = [], places = null, decks = null }, T = SF_PLACE) {
-  /** In the turnpike's cutting, or where its viaduct stands on a bank: no place for anything of the street's. */
-  const onPike = (x, z, pad = 0.6) => !!decks && (decks.cut.open(x, z, pad) || decks.banked(x, z, pad));
+  /** In the turnpike's cutting, where a flyover or its viaduct stands on a bank, on a building's steps or in a raised bed: no place for anything of the street's. */
+  const onPike = (x, z, pad = 0.6) => (!!decks && (decks.cut.open(x, z, pad) || decks.banked(x, z, pad))) || collision.stepAt?.(x, z) > 0.05 || soilY(x, z) > 0;
   const roads = ground.roads ?? [], paths = ground.paths ?? [], B = ground.bounds;
   const C = T.clear, SZ = T.size;
   const MAIN = new Set(T.mainClasses), SIDE = new Set(T.sideClasses);

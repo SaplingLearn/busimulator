@@ -3,7 +3,9 @@
 // Nothing is asked of standY() or any other rule for heights, so it can judge them.
 //
 //   await drawnAt(points, w)   points: [{ x, z }]; w: loadWorld() of tools/robot/world.mjs
-//     each gets .hits: [{ y, of }], the lowest first; of: 'ground' 'low' 'deck' 'station' 'water' 'building' 'detail' 'beyond'
+//   roofs(low, high)           (x, z, y1, r) -> is there a level piece of a building between low and y1 (at most high) within r?
+//                              awnings, eaves, stoops, the stands and the field of the ballpark: for tools/fetch_street_records.mjs
+//     each gets .hits: [{ y, of }], the lowest first; of: 'ground' 'low' 'deck' 'station' 'water' 'building' 'beyond'
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { decodeDetail } from '../src/buildings.js';
@@ -20,6 +22,27 @@ const file = (name) => { const b = fs.readFileSync(new URL(`../public/${name}`, 
 export function readBeyond() {
   const b = file('data/beyond.bin'), { meta, arrays } = decodePack(new Uint8Array(b.buffer, b.byteOffset, b.byteLength));
   return { meta, arrays, town: atOnce(townSteps(arrays, meta, { road: PALETTE.road, sidewalk: PALETTE.sidewalk })) };
+}
+
+/** Every triangle of the buildings that is level enough: fn(positions, a, b, c), the corners' places in the list. */
+function buildingFaces(fn) {
+  const each = (P, idx) => { for (let i = 0; i < idx.length; i += 3) fn(P, idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3); };
+  for (const m of readGlbTriangles(file('models/buildings-charles-river.glb'))) each(m.pos, m.idx);
+  for (const m of decodeDetail(new Uint8Array(file('models/buildings-charles-river-detail.bin')), null).children) each(m.geometry.attributes.position.array, m.geometry.index.array);
+}
+export function roofs(low, high) {
+  const cells = new Map(), key = (i, j) => i * 100003 + j;
+  buildingFaces((P, a, b, c) => {
+    if (Math.max(P[a + 1], P[b + 1], P[c + 1]) < low || Math.min(P[a + 1], P[b + 1], P[c + 1]) > high) return;
+    const t = [P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2], P[c], P[c + 1], P[c + 2]], [ax, ay, az, bx, by, bz, cx, cy, cz] = t, den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(den) < 1e-6) return;
+    const nx = (ay - cy) * (bz - cz) - (az - cz) * (by - cy), nz = (ax - cx) * (by - cy) - (ay - cy) * (bx - cx); if (Math.abs(den) / Math.hypot(nx, den, nz) < LEVEL) return;
+    for (let i = Math.floor(Math.min(ax, bx, cx) / C); i <= Math.floor(Math.max(ax, bx, cx) / C); i++) for (let j = Math.floor(Math.min(az, bz, cz) / C); j <= Math.floor(Math.max(az, bz, cz) / C); j++) { const k = key(i, j), l = cells.get(k); if (l) l.push(t); else cells.set(k, [t]); }
+  });
+  const at = (x, z, y1) => (cells.get(key(Math.floor(x / C), Math.floor(z / C))) ?? []).some(([ax, ay, az, bx, by, bz, cx, cy, cz]) => {
+    const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz), u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / den, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / den; if (u < 0 || v < 0 || u + v > 1) return false;
+    const y = u * ay + v * by + (1 - u - v) * cy; return y > low && y < y1;
+  });
+  return (x, z, y1, r) => at(x, z, y1) || [[r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => at(x + a, z + b, y1));
 }
 
 export function drawnAt(points, w) {
@@ -42,8 +65,7 @@ export function drawnAt(points, w) {
   w.still.ground.traverse((o) => { if (!o.isMesh || /skirt|depth/.test(o.name)) return; const of = /low/.test(o.name) ? 'low' : 'ground'; if (o.chunks) parts(of, o, /./); else whole(of, o); });
   w.still.transit.traverse((o) => { if (o.name === 'transit-static') parts('station', o, /station|shelter|bed/); });
   w.still.scene.traverse((o) => { if (o.name === 'river-structures') parts('deck', o, /main/); if (o.name === 'river-water') whole('water', o); });
-  for (const m of readGlbTriangles(file('models/buildings-charles-river.glb'))) mesh('building', m.pos, m.idx);
-  for (const m of decodeDetail(new Uint8Array(file('models/buildings-charles-river-detail.bin')), null).children) whole('detail', m);
+  buildingFaces((P, a, b, c) => tri('building', P, a, b, c));
   for (const p of points) p.hits.sort((a, b) => a.y - b.y);
   return { mesh, sort: () => { for (const p of points) p.hits.sort((a, b) => a.y - b.y); } };
 }
