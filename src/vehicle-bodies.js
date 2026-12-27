@@ -446,8 +446,8 @@ function car(spec, L) {
   if (!far) { const x = hw - S.tw - 0.13, y = S.gc + 0.03; O.push(...flat([[0, y, -hl + 0.25], [x, y, -hl + 0.3], [x, y, hl - 0.25], [0, y, hl - 0.2]], T.under, [0, -1, 0])); if (axles[1]) O.push(...flat([[x, y, -axles[0] + ra], [hw - 0.1, y, -axles[0] + ra], [hw - 0.1, y, -axles[1] - ra], [x, y, -axles[1] - ra]], T.under, [0, -1, 0])); }
 
   if (near) {
-    // inner skin of the pillars, inner door panels, ceiling
-    parts.push(...inside(gh.filter((f) => f.v.every((v) => v[4] < 0.5)), T.trim, 0.03));
+    // inner skin of the pillars (those of a flat windscreen too), inner door panels, ceiling
+    parts.push(...inside(gh.filter((f) => f.v.every((v) => v[4] < 0.9) && f.v.some((v) => v[4] < 0.5 || v[1] < S.hei - 0.14)), T.trim, 0.03));
     const zf = -(g.ws[0] - 0.42), zr = -(Math.max(g.rg[0] + 0.3, -hl + 0.35)), x = hw * 0.985 - 0.13, fl = S.gc + 0.14, yb = (u) => belt(u) - 0.01;
     const N = 4, P = [[], []]; for (let k = 0; k <= N; k++) { const z = lerp(zf, zr, k / N); P[0].push([x, fl, z]); P[1].push([Math.min(x + 0.04, g.w[0] - 0.055), yb(-z), z]); }
     parts.push(...grid(P, T.room, () => [-1, 0, 0]));
@@ -481,7 +481,7 @@ function car(spec, L) {
     all.push(...grid(P, T.paint, (a, b) => [0, 1, (a[2] + b[2]) / 2 - z - d * 0.4]));
     if (near) all.push(...flat([[-0.17, y - 0.052, z + d + 0.004], [0.17, y - 0.052, z + d + 0.004], [0.17, y - 0.03, z + d + 0.004], [-0.17, y - 0.03, z + d + 0.004]], T.stop));
   } else if (S.trunk && near) { const v = 0.8, u = ghp.R(v), y = yAt(u, v); all.push(...box(0, y, -u - 0.04, 0.3, 0.03, 0.03, T.stop)); }
-  if (S.van && !S.cab && near) all.push(...box(0, S.hei - 0.12, hl - 0.04, 0.36, 0.035, 0.03, T.stop));
+  if (S.van && !S.cab && near) { const y = S.hei - 0.14, p = probe(gh, VIEW.front, 0.1, y, isRear); all.push(...box(0, y, p ? p[2] : hl - 0.04, 0.36, 0.035, 0.04, T.stop)); } // (on the door, which leans in)
   if (near) {
     if (!S.van && !S.bed) { const u = g.rg[1] + 0.3, y = roofC(u) + 0.025; all.push(...turn(blob(0, y + 0.012, -u, 0.045, 0.085, 0.17, T.roof, { p: 2.3, nu: 8, nv: 4 }), 'x', 0.3, [0, y, -u])); } // aerial fin
     // wipers at rest on the screen

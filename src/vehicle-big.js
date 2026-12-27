@@ -9,7 +9,7 @@ const own = (hex, cls = 0, o = {}) => ({ c: [16, 8, 0].map((s) => (((hex >> s) &
 const DEST = own(0x120d08, CLS.gloss, { lamp: LAMP.display }), ROOFG = own(0xc6c9cb), POD = own(0xb4b7ba), DOOR = own(0x26292c, CLS.gloss);
 const ROOM = own(0x9a9c9c, CLS.room, { lamp: LAMP.cabin }), CEIL = own(0xc9cac6, CLS.room, { lamp: LAMP.cabin }), FLOOR = own(0x33363a, CLS.room, { lamp: LAMP.cabin }), SEATB = own(0x28406e, CLS.room, { lamp: LAMP.cabin }), POLE = own(0xd2a52a, CLS.room, { lamp: LAMP.cabin }), GLASSB = as(tint(0.55), { lamp: 12 }), GLASSN = as(T.glass, { lamp: LAMP.cabin });
 // (from further off nothing stands behind the panes: a bus's big windows show the pale ceiling above and the seats below)
-const VIEW_UP = own(0x4a555a, CLS.glass, { lamp: LAMP.cabin }), VIEW_LOW = own(0x262d31, CLS.glass, { lamp: LAMP.cabin });
+const VIEW_UP = own(0x4a555a, CLS.gloss, { lamp: LAMP.cabin }), VIEW_LOW = own(0x262d31, CLS.gloss, { lamp: LAMP.cabin });
 const LOUV = own(0x2b2d2f, CLS.mesh), BELL = own(0x121314), BELL2 = own(0x1f2022), MARK = own(0xb06414, CLS.lens, { lamp: LAMP.marker }), MARKR = own(0x7a0a0c, CLS.lens, { lamp: LAMP.tail });
 
 const isSide = (f) => f.v[0][3] > 0.6 && f.v[0][6] < 90;
