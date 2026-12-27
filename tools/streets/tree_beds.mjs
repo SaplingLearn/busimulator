@@ -15,7 +15,7 @@ export function treeBeds(S) {
   if (cache.has(S)) return cache.get(S);
   const out = [], q = {};
   const corners = (t, z0, z1, l, on) => { const c = Math.cos(t.h), s = Math.sin(t.h); for (const x of [-l / 2, 0, l / 2]) for (const z of [z0, z1]) if (!on.has(S.surface(t.x + x * c + z * s, t.z - x * s + z * c))) return false; return true; };
-  for (const t of [...S.trees.filter((t) => t.pit !== 'none'), ...S.emptyPits.map((p) => ({ ...p, pit: 'kerb', empty: true, dbh: 0, where: 'side', kind: '' }))]) {
+  for (const t of [...S.trees.filter((t) => t.pit !== 'none' && !inBed(t.x, t.z)), ...S.emptyPits.map((p) => ({ ...p, pit: 'kerb', empty: true, dbh: 0, where: 'side', kind: '' }))]) {
     let w = 1.22, l = 1.83, z0 = -0.76; // READ: the trunk at least 0.76 m from the kerb, so not in the middle
     const atKerb = t.pit === 'kerb' && t.kerb < 1.75;
     if (atKerb) { z0 = -t.kerb + 0.02; w = Math.max(1.22, Math.min(1.6, t.kerb + 0.45)); if (t.kerb > 1.15) z0 = Math.max(z0, 0.45 - w); }

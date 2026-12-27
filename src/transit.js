@@ -53,6 +53,7 @@ import { FACING, TRACK, trackMaterial, trackFenceMaterial } from './transit-surf
 import { ROAD_Y, KERB_WIDTH, RAIL_DROP, RAIL_PAVING_Y, RESERVATION } from './surface-levels.js';
 import { busStopPlaces, drawBusStops } from './bus-stops.js';
 import { OPENINGS, stationGlass } from './kenmore-station.js';
+import { RAMP } from './questrom-walks.js';
 import { trainsAt, B_BRANCH_LINE } from './transit-schedule.js';
 import { ChunkedBatch, splitGeometry, cellIndex, cellKey } from './chunks.js';
 
@@ -1938,7 +1939,7 @@ export function* transitSteps(groundData) {
       strip(maskB, ss, (s) => [[-(H(s) + w), 0], [H(s) + w, 0]], col.cutFloor, col.cutFloor, y);
     }
   }
-  for (const [a, b, c, d] of OPENINGS) maskB.quad([a[0], 0, a[1]], [b[0], 0, b[1]], [c[0], 0, c[1]], [d[0], 0, d[1]], col.cutFloor); // and over the stairs at Kenmore
+  for (const [a, b, c, d] of [...OPENINGS, ...RAMP]) maskB.quad([a[0], 0, a[1]], [b[0], 0, b[1]], [c[0], 0, c[1]], [d[0], 0, d[1]], col.cutFloor); // and over the stairs at Kenmore, and the ramp of Questrom's garage
 
   // ---- sign boards: plain text on a canvas atlas -----------------------------------------------
   const signGeo = buildSignGeometry(signs);
