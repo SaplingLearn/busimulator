@@ -138,15 +138,17 @@ vec3 glassKit(vec3 o, vec3 d, float wide, float high, int kit, vec4 r, vec4 win,
   } else if (n.y < 0.0) {                                  // the ceiling and its lamps
     int f = int(h0.w + 0.5);
     c = f == 3 ? vec3(0.1, 0.095, 0.09) : vec3(0.7, 0.69, 0.66);
-    vec2 q;
     float soft = max(per, 0.02);
-    if (f == 1) { q = abs(fract(p.xz / vec2(3.0, 1.9)) - 0.5) * vec2(3.0, 1.9) - vec2(1.2, 0.07); glow = 4.2 * clamp(0.5 - max(q.x, q.y) / soft, 0.0, 1.0); }
-    else if (f == 2) { q = abs(fract(p.xz / vec2(2.4, 1.8) + vec2(0.0, 0.2)) - 0.5) * vec2(2.4, 1.8) - vec2(0.6, 0.3); glow = 2.4 * clamp(0.5 - max(q.x, q.y) / soft, 0.0, 1.0); }
+    vec2 grid = f == 1 ? vec2(3.0, 1.9) : f == 2 ? vec2(2.4, 1.8) : f == 5 ? vec2(3.0, 5.0) : f == 4 ? vec2(3.0, 1.9) : vec2(1.5, 1.7);
+    grid = S.xz / max(floor(S.xz / grid), 1.0);            // a whole number of fields from wall to wall: none cuts a lamp
+    vec2 q = abs(fract(p.xz / grid) - 0.5) * grid;
+    if (f == 1) { q -= vec2(min(1.2, 0.5 * grid.x - 0.2), 0.07); glow = 4.2 * clamp(0.5 - max(q.x, q.y) / soft, 0.0, 1.0); }
+    else if (f == 2) { q -= vec2(0.6, 0.3); glow = 2.4 * clamp(0.5 - max(q.x, q.y) / soft, 0.0, 1.0); }
     else if (f == 5) {
       c = vec3(0.4, 0.39, 0.36) * (1.0 - 0.45 * clamp((0.2 - abs(fract(p.x / 6.0) - 0.5) * 6.0) / soft + 0.5, 0.0, 1.0));
-      q = abs(fract(p.xz / vec2(3.0, 5.0) + vec2(0.0, 0.3)) - 0.5) * vec2(3.0, 5.0) - vec2(0.62, 0.06); glow = 4.0 * clamp(0.5 - max(q.x, q.y) / soft, 0.0, 1.0);
-    } else if (f == 4) glow = 3.6 * clamp(0.5 - (abs(fract(p.z / 1.9 + 0.3) - 0.5) * 1.9 - 0.05) / soft, 0.0, 1.0);
-    else { q = (fract(p.xz / vec2(1.5, 1.7) + 0.25) - 0.5) * vec2(1.5, 1.7); glow = 5.0 * clamp(0.5 - (length(q) - 0.085) / soft, 0.0, 1.0); }
+      q -= vec2(0.62, 0.06); glow = 4.0 * clamp(0.5 - max(q.x, q.y) / soft, 0.0, 1.0);
+    } else if (f == 4) glow = 3.6 * clamp(0.5 - (q.y - 0.05) / soft, 0.0, 1.0);
+    else glow = 5.0 * clamp(0.5 - (length(q) - 0.085) / soft, 0.0, 1.0);
   } else {                                                 // walls: paint, a skirting board, and what covers the side ones
     c = h1.rgb * (0.86 + 0.24 * vec3(k.y, 0.5 * (k.y + k.z), k.z)); // paint is never quite the same in two rooms
     if (h0.w > 4.5) { if (p.y < 1.0) c = vec3(0.12, 0.23, 0.21); } else if (p.y < 0.1) c *= 0.5;
