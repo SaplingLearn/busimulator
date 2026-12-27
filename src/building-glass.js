@@ -24,7 +24,7 @@ import { ATLAS_BANDS } from './atlas.js';
 import { SURFACE_KIND, surfaceHooks, surfaceRects, surfaceUniforms } from './building-surface.js';
 import { KIT_NAMES, KIT_ROWS, KIT_W, kitTable } from './room-kits.js';
 import { SHEET } from './room-sheet.js';
-import { FRONT_TOP, roomGlsl } from './room-shader.js';
+import { FRONT_TOP, SLAB, roomGlsl } from './room-shader.js';
 
 // ---- which band has which glass ----------------------------------------------------------------
 // room: what is behind the panes. deep: how far the glass lies behind the wall's face (m). bays: how
@@ -53,7 +53,9 @@ const BANDS = { // by number in tools/make_building_models.py (B_...); the rest 
 };
 /** Warren Towers' storefront band, and the atlas u its shops start at (tools/closeup/warren.py unit_u): UNIT_U * (8 * kind + bays - 1). */
 const UNIT_BAND = 46, UNIT_U = 16;
-const MAX_PANES = 4;
+const MAX_PANES = 4, ENTRY = 3.6; // m: a hall's band with one bay up to so wide is a door
+const SHOP_WALL = { band: 9, bay: 2.6, foot: -0.25 }; // a whole ground floor of shops without a modelled front: its cells are at least so wide and start so far below the street. Each shop gets a door (glassDoor)
+const STRIP = 2.1, STRIP_HEAD = 3.5;   // m: a pane painted for a whole storey but squeezed lower than STRIP is the light over a door; its head is so high above the floor
 const TABLE_W = Math.max(4 + MAX_PANES, KIT_W); // the furnished rooms' rows are longer (src/room-kits.js)
 /** Rows of glassTable for a lit pane on glass without paint: the quad is the pane. */
 export const GLASS_ROW = { window: ATLAS_BANDS, shop: ATLAS_BANDS + 1, hall: ATLAS_BANDS + 2 };
@@ -172,7 +174,7 @@ uniform highp sampler2D glassTable;
 uniform int glassForce;
 
 /** One place: which storey of which wall, and where on it. */
-struct GlassAt { int band; float bay, storey, key, home; vec2 p; vec3 V; float px, eye; };
+struct GlassAt { int band; float bay, storey, foot, key, home; vec2 p; vec3 V; float px, eye; }; // foot: height of the storey's floor above the street
 /** The pane there, and what the eye meets first: the glass, or a side of the reveal. */
 struct GlassPane { vec4 rect; vec4 kind; vec2 at; float side, deep; vec2 face; float number; };
 
@@ -217,6 +219,12 @@ float glassSun(vec2 at, float z, vec4 rect, vec3 L) {
   vec2 q = at + L.xy * (z / L.z);
   vec2 past = max(rect.xy - q, q - rect.zw);
   return 1.0 - smoothstep(-0.006, 0.006 + 0.03 * z, max(past.x, past.y));
+}
+
+/** Of a pixel w wide at x: the share that lies in the first \`part\` of each whole number. */
+float glassShare(float x, float part, float w) {
+  float a = x - 0.5 * w, b = x + 0.5 * w;
+  return ((floor(b) - floor(a)) * part + min(fract(b), part) - min(fract(a), part)) / w;
 }
 
 /** Ray against a box: distance or 1e9; n: the side it meets. */
@@ -338,6 +346,16 @@ vec3 glassRoom(vec3 o, vec3 d, vec3 S, int kind, vec4 r, vec4 win, vec3 day, vec
     aC = vec3(0.5, 0.45, 0.38);
     bLo = vec3(S.x * (r.y < 0.5 ? 0.1 : 0.8), 0.0, 2.4); bHi = bLo + vec3(0.5, S.y, 0.5);  // a column
     bC = vec3(0.6, 0.58, 0.54);
+    if (S.x < ${ENTRY.toFixed(1)}) { // behind a door: a lobby as wide as it, a mat, and the inner doors with the light of the house behind them
+      if (n.z != 0.0) {
+        vec2 q = abs(p.xy - vec2(S.x * 0.5, 1.08)) - vec2(min(0.95, S.x * 0.5 - 0.1), 1.08);
+        float leaf = max(max(q.x, q.y), 0.03 - abs(p.x - S.x * 0.5));
+        wall = mix(vec3(0.6, 0.56, 0.49), vec3(0.13, 0.11, 0.09), clamp(0.5 - max(q.x, q.y) / max(per, 0.01), 0.0, 1.0));
+        float pane = clamp(0.5 - (leaf + 0.09) / max(per, 0.01), 0.0, 1.0);
+        glow = 0.42 * pane; wall = mix(wall, mix(vec3(0.42, 0.33, 0.24), vec3(0.72, 0.66, 0.56), smoothstep(0.7, 1.5, p.y)), pane);
+      } else if (n.y > 0.0) floorC = mix(floorC, vec3(0.09, 0.085, 0.08), step(abs(p.x - S.x * 0.5), S.x * 0.5 - 0.2) * step(abs(p.z - 0.9), 0.65));
+      aLo = aHi = bLo = bHi = vec3(-9.0);
+    }
     lampAt = vec3(0.0);
   }
   vec3 c = n.y > 0.0 ? floorC : n.y < 0.0 ? vec3(0.74, 0.73, 0.7) : wall;
@@ -354,17 +372,23 @@ vec3 glassRoom(vec3 o, vec3 d, vec3 S, int kind, vec4 r, vec4 win, vec3 day, vec
   float near = max(min(e.x, e.y), min(max(e.x, e.y), e.z));
   c *= 1.0 - 0.32 * exp(-4.5 * max(near, 0.0));
   // daylight falls off quickly behind a window
-  vec3 light = day * (n.y > 0.0 ? 1.1 : n.y < 0.0 ? 0.75 : 0.85) * (0.2 / (1.0 + 0.45 * p.z * p.z) + 0.022);
+  vec3 light = day * (n.y > 0.0 ? 1.1 : n.y < 0.0 ? 0.75 : 0.85) * (0.2 / (1.0 + 0.45 * p.z * p.z) + 0.034);
   if (L.z > 0.02 && sun.r + sun.g > 0.01) { // a patch of sun
     light += sun * glassSun(p.xy, p.z, win, L) * max(dot(n, vec3(L.xy, -L.z)), 0.0) / L.z * 0.3;
   }
   if (kind == ${HOME}) {
     vec3 q = lampAt - p;
     light += lamp * (0.34 + 1.5 / (1.0 + 0.8 * dot(q, q)));
-    // the lamp itself: a shade
+    // the lamp itself: a shade, on a cord from the ceiling or on a stand
     vec3 h = lampAt - o;
-    float at = dot(h, d);
-    if (at < t) glow = 3.2 * clamp(0.5 - (length((h - d * at) * vec3(1.0, 1.25, 1.0)) - 0.17 - 0.06 * k.w) / max(per, 0.015), 0.0, 1.0);
+    float flat2 = max(dot(d.xz, d.xz), 1e-6), at = dot(h.xz, d.xz) / flat2;
+    if (at > 0.0 && at < t) {
+      float side = abs(h.x * d.z - h.z * d.x) / sqrt(flat2), up = d.y * at - h.y; // where the ray passes it: beside it, over it
+      float shade_ = clamp(0.5 - max(side - (0.17 + 0.06 * k.w) * (1.0 - 2.2 * up), abs(up) - 0.13) / max(per, 0.01), 0.0, 1.0);
+      float rod = clamp(0.5 - (side - 0.011) / max(per, 0.004), 0.0, 1.0) * min(1.0, 0.03 / max(per, 0.004)) * step(0.1, r.z < 0.55 ? up : -up);
+      c = mix(mix(c * light, vec3(0.1, 0.085, 0.07) * (day * 0.12 + lamp * 0.5), rod), vec3(0.62, 0.54, 0.42) * day * 0.13, shade_);
+      light = vec3(1.0); glow = 3.2 * shade_;
+    }
   } else {
     light += lamp * (n.y > 0.0 ? 0.95 : n.y < 0.0 ? 0.7 : 0.72 + 0.4 * p.y / S.y);
   }
@@ -540,7 +564,7 @@ vec3 glassUnit(vec3 o, vec3 d, float wide, int shop, vec3 day, vec3 lamp, float 
   float near = max(min(e.x, e.y), min(max(e.x, e.y), e.z));
   c *= 1.0 - 0.32 * exp(-4.5 * max(near, 0.0));
   lamp *= shop == 1 ? vec3(1.0, 1.1, 1.26) : shop == 5 ? vec3(0.95, 1.06, 1.22) : shop == 4 ? vec3(1.0, 0.86, 0.68) : vec3(1.0, 0.95, 0.86);
-  vec3 light = day * (n.y > 0.0 ? 1.1 : 0.85) * (0.2 / (1.0 + 0.45 * p.z * p.z) + 0.022);
+  vec3 light = day * (n.y > 0.0 ? 1.1 : 0.85) * (0.2 / (1.0 + 0.45 * p.z * p.z) + 0.034);
   light += lamp * (n.y > 0.0 ? 0.95 : n.y < 0.0 ? 0.7 : 0.72 + 0.4 * p.y / S.y);
   return c * light + (lamp + day * 0.03) * glow;
 }
@@ -676,9 +700,26 @@ vec3 glassTrade(vec3 o, vec3 d, float wide, int shop, vec3 day, vec3 lamp, float
   float near = max(min(e.x, e.y), min(max(e.x, e.y), e.z));
   c *= 1.0 - 0.32 * exp(-4.5 * max(near, 0.0));
   lamp *= shop == 7 || shop == 10 ? vec3(1.0, 1.04, 1.08) : shop == 11 ? vec3(1.0, 0.82, 0.6) : vec3(1.0, 0.92, 0.78);
-  vec3 light = day * (n.y > 0.0 ? 1.1 : 0.85) * (0.2 / (1.0 + 0.45 * p.z * p.z) + 0.022);
+  vec3 light = day * (n.y > 0.0 ? 1.1 : 0.85) * (0.2 / (1.0 + 0.45 * p.z * p.z) + 0.034);
   light += lamp * (n.y > 0.0 ? 0.95 : n.y < 0.0 ? 0.7 : 0.72 + 0.4 * p.y / S.y);
   return c * light + (lamp + day * 0.03) * glow;
+}
+
+/** Share of a pixel soft wide at x that lies between lo and hi. */
+float glassBar(float x, float lo, float hi, float soft) {
+  return clamp(min(x - lo, hi - x) / soft + 0.5, 0.0, 1.0) * min(1.0, (hi - lo) / soft);
+}
+/** A glazed door in a shop's pane: posts and a transom, a leaf with its rails, a pull handle, a sill. at: from the pane's middle and foot; wide: half the pane. */
+vec3 glassDoor(vec2 at, float wide, vec3 c, vec4 r, vec3 light, float soft) {
+  float h = min(0.5, wide - 0.07), x = abs(at.x), k = fract(r.x * 23.3), leaf = h - 0.01;
+  float posts = max(glassBar(x, leaf, h + 0.06, soft) * glassBar(at.y, -1.0, 2.17, soft), glassBar(at.y, 2.1, 2.17, soft));
+  float rails = max(glassBar(x, h - 0.095, leaf, soft) * glassBar(at.y, 0.03, 2.09, soft), glassBar(x, -1.0, leaf, soft) * max(glassBar(at.y, 0.03, 0.25, soft), glassBar(at.y, 2.0, 2.09, soft)));
+  float pull = glassBar(at.x * (r.z < 0.5 ? -1.0 : 1.0), h - 0.17, h - 0.14, soft) * glassBar(at.y, 0.8, 1.35, soft);
+  vec3 paint = k < 0.45 ? vec3(0.03) : k < 0.6 ? vec3(0.018, 0.055, 0.04) : k < 0.74 ? vec3(0.13, 0.02, 0.017) : k < 0.88 ? vec3(0.017, 0.033, 0.075) : vec3(0.19, 0.095, 0.042);
+  c = mix(c, vec3(0.025) * light, posts);
+  c = mix(c, paint * light, rails);
+  c = mix(c, vec3(0.5, 0.49, 0.46) * light, max(pull, glassBar(x, -1.0, h, soft) * glassBar(at.y, -0.1, 0.028, soft)));
+  return c;
 }
 
 /**
@@ -706,7 +747,12 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
       return glassUnit(o, d, wide, shop, day + sun * 0.3, lamp + works * 2.2, a.px);
     }
   }
-  float bays = max(w.kind.z, 1.0), room = floor(a.p.x / a.bay / bays), storey = a.storey;
+  float bays = max(w.kind.z, 1.0), storey = a.storey;
+  bool strip = storey < ${STRIP.toFixed(1)};
+  // what lies behind a single door is not another shop than the one beside it
+  bool entry = (kind == ${SHOP} && a.bay < 1.3) || (kind == ${LOBBY} && bays < 1.5 && a.bay < ${ENTRY.toFixed(1)});
+  if (entry) { kind = ${LOBBY}; bays = 1.0; }
+  float room = floor(a.p.x / a.bay / bays);
   vec4 r = glassHash(vec3(room, 3.7, 0.0) + vec3(0.0, w.kind.x, a.key));
   vec4 s = glassHash(vec3(floor(a.p.x / a.bay) * 4.0 + w.number, 11.0, a.key + 0.5));
   vec3 d = vec3(a.V.xy, -a.V.z);
@@ -726,13 +772,13 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
   float cover = 0.0, thin = 1.0, leak = 0.0;  // thin: how readily light comes through it here; leak: bare light between the slats
   if (kind == ${HOME} || kind == ${OFFICE}) {
     float drop = s.x < 0.34 ? 0.0 : s.x < 0.9 ? 0.12 + 0.62 * s.x * s.y : 0.985;
-    float foot = w.rect.w - size.y * drop, slats = step(0.5, r.w);
+    float foot = w.rect.w - size.y * drop, slats = max(step(0.5, r.w), step(0.9, s.x)); // (one all the way down is never a plain grey board)
     float edge = clamp((q.y - foot) / max(a.px, 0.002) + 0.5, 0.0, 1.0) * step(0.001, drop);
-    float seen = 1.0 - smoothstep(0.012, 0.04, a.px);
-    float rib = fract(q.y / 0.05);
-    cloth = mix(vec3(0.68, 0.64, 0.55), vec3(0.62, 0.64, 0.64), step(0.5, r.z)) * (1.0 - slats * seen * (0.34 * smoothstep(0.55, 1.0, rib) + 0.1 * rib));
-    cloth *= 1.0 - 0.45 * seen * step(abs(q.y - foot - 0.012), 0.012);
-    leak = slats * seen * (1.0 - smoothstep(0.03, 0.12, rib));
+    // slats of 5 cm, each averaged over the pixel; long before two of them share one they give way to their mean, or they beat against the picture in rings
+    float rib = q.y / 0.05, w1 = max(a.px / 0.05, 0.04), seen = 1.0 - smoothstep(0.16, 0.4, w1);
+    cloth = mix(vec3(0.68, 0.64, 0.55), vec3(0.62, 0.64, 0.64), step(0.5, r.z)) * (1.0 - slats * (0.05 + 0.3 * mix(0.28, 1.0 - glassShare(rib, 0.72, w1), seen)));
+    cloth *= 1.0 - 0.45 * clamp((0.012 - abs(q.y - foot - 0.012)) / max(a.px, 0.002) + 0.5, 0.0, 1.0) * min(1.0, 0.024 / a.px);
+    leak = slats * mix(0.075, glassShare(rib, 0.075, w1), seen);
     cover = edge;
     if (kind == ${HOME} && s.z < 0.5) { // curtains drawn back to the sides
       float wide = size.x * (0.13 + 0.17 * s.w), in0 = min(q.x - w.rect.x, w.rect.z - q.x) + 0.02 * sin(q.y * 2.1 + s.w * 9.0);
@@ -743,19 +789,20 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
       thin = mix(1.0, 0.7 + 1.9 * (fold - 0.6), c1); // stretched on the back of a fold, doubled in its valley
     }
   }
-  if (kind == ${SHOP} && shut < 0.16) {
-    float foot = 1.55 + 0.9 * fract(shut * 47.0), seen = 1.0 - smoothstep(0.02, 0.06, a.px);
+  if (kind == ${SHOP} && shut < 0.16 && !strip) {
+    float foot = 2.0 + 0.7 * fract(shut * 47.0), seen = 1.0 - smoothstep(0.02, 0.06, a.px);
     cover = clamp((q.y - foot) / max(a.px, 0.002) + 0.5, 0.0, 1.0);
     cloth = (0.42 + 0.16 * cos(6.283 * (r.y + vec3(0.0, 0.08, 0.2)))) * (1.0 - 0.5 * seen * step(abs(q.y - foot - 0.02), 0.02)) * (1.0 - 0.06 * seen * step(0.5, fract(q.y / 0.35)));
   }
   vec3 seenC = vec3(0.0);
   if (cover < 0.995) {
-    float ground = min(0.02, w.rect.y), left = room * bays * a.bay;
+    float ground = strip ? w.rect.w - (kind == ${HOME} ? 2.3 : ${STRIP_HEAD.toFixed(1)}) : min(0.02, w.rect.y), left = room * bays * a.bay; // (behind a strip: the upper wall, the ceiling and its lamps, never a floor of its own; a home's is a basement)
     float ceiling = max(storey - 0.3, w.rect.w + 0.03);
     vec3 S = vec3(bays * a.bay, ceiling - ground, w.kind.w * (0.8 + 0.45 * r.y));
     vec4 win = w.rect - vec4(left, ground, left, ground);
     vec3 from = vec3(w.at - vec2(left, ground), 0.0);
-    if (kind != ${HOME} && roomsReady()) seenC = glassKit(from, d, S.x, S.y, roomPick(kind == ${SHOP} ? 0 : kind == ${OFFICE} ? 2 : 1, a.home > 0.5, S.x, r.w), r, win, day, sun, L, lamp, a.px, a.eye);
+    if (entry) S.z = 2.6;
+    if (kind != ${HOME} && !entry && roomsReady()) seenC = glassKit(from, d, S.x, S.y, roomPick(kind == ${SHOP} ? 0 : kind == ${OFFICE} ? 2 : 1, a.home > 0.5, S.x, r.w), r, win, day, sun, L, lamp, a.px, a.eye);
     else seenC = glassRoom(from, d, S, kind, r, win, day, sun, L, lamp, a.px);
   }
   if (cover > 0.005) {
@@ -775,6 +822,8 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     }
     seenC = mix(seenC, cloth * lit, cover);
   }
+  if (a.band == ${SHOP_WALL.band} && w.number > 0.5 && a.bay > ${SHOP_WALL.bay.toFixed(1)} && abs(a.foot - ${SHOP_WALL.foot.toFixed(2)}) < 0.12 && mod(floor(a.p.x / a.bay), bays) < 0.5)
+    seenC = glassDoor(vec2(w.at.x - 0.5 * (w.rect.x + w.rect.z), w.at.y - w.rect.y), 0.5 * size.x, seenC, r, day + sun + lamp * 0.1, max(a.px, 0.002));
   return seenC;
 }
 `;
@@ -833,10 +882,11 @@ vec3 glassMirror(vec3 R, vec2 p, mat3 axes, vec3 L, float seed, bool upright, bo
     vec2 q = p + R.xy * far;
     float soft = 0.3 + far * blur;
     float top = 13.0, tone = 0.5;
-    if (full) {
-      float h = surfHash(vec2(floor(q.x / 15.0), floor(seed * 255.0)));
-      top = h < 0.12 ? 3.0 : 8.0 + 12.0 * h;
-      tone = 0.25 + 0.5 * fract(h * 7.3);
+    if (full) { // a closed row: a gap or a high step in it would stand in the pane as a square patch of sky
+      float x = q.x / 15.0, i = floor(x), b = floor(seed * 255.0), k = smoothstep(0.8, 1.0, x - i);
+      float h = surfHash(vec2(i, b)), g = surfHash(vec2(i + 1.0, b));
+      top = 11.3 + 2.6 * mix(h, g, k);
+      tone = 0.25 + 0.5 * mix(fract(h * 7.3), fract(g * 7.3), k);
     }
     vec3 lit = amb;
     #if NUM_DIR_LIGHTS > 0
@@ -850,6 +900,13 @@ vec3 glassMirror(vec3 R, vec2 p, mat3 axes, vec3 L, float seed, bool upright, bo
     house = mix(vec3(0.24) * lit, house, smoothstep(-0.4, 0.4, q.y));
     house = mix(skyHorizon * 0.8, house, exp(-far / 260.0));
     c = mix(house, c, smoothstep(-soft, soft, q.y - top));
+    if (full) { // and the crowns of the trees on that side of the street before it, 14 m away
+      float near = 14.0 / max(R.z, 0.1), i = floor((p.x + R.x * near) / 7.0), h = surfHash(vec2(i, 7.0 + floor(seed * 255.0)));
+      vec2 t = p + R.xy * near - vec2((i + 0.4 + 0.2 * h) * 7.0, 6.2 + 1.6 * h), rough = vec2(sin(t.x * 2.3 + h * 40.0), sin(t.y * 2.9 - h * 60.0));
+      float e = length(t / vec2(2.7, 3.1 + h)) + 0.09 * rough.x * rough.y + 0.05 * sin(t.x * 6.1 + t.y * 4.7);
+      vec3 leaf = vec3(0.115, 0.15, 0.06) * lit * (0.75 + 0.1 * t.y + 0.25 * rough.x * rough.y * smoothstep(0.6, 0.1, near * blur));
+      c = mix(c, leaf, step(h, 0.72) * exp(-near / 200.0) * smoothstep(1.0 + 0.4 * (soft - 0.3), 0.92 - 0.4 * (soft - 0.3), e));
+    }
   } else {
     c = mix(amb * 0.3, c, smoothstep(-0.05, 0.05, w.y));
   }
@@ -926,7 +983,7 @@ const after = /* glsl */ `
       a.band = int(atlasBand + 0.5);
       a.bay = surfDim.x; a.storey = surfDim.y;
       a.key = vGlass.x; a.home = vGlass.y;
-      a.p = vec2(vMapUv.x * surfDim.x, (1.0 - surfCell.y) * surfDim.y);
+      a.p = vec2(vMapUv.x * surfDim.x, (1.0 - surfCell.y) * surfDim.y); a.foot = surfP.y - a.p.y;
       a.V = V; a.px = px; a.eye = dist;
       vec3 old = texelFetch(glassTable, ivec2(2, a.band), 0).rgb * vColor.rgb;
       vec3 frame = texelFetch(glassTable, ivec2(3, a.band), 0).rgb * vColor.rgb;
@@ -976,9 +1033,11 @@ const after = /* glsl */ `
     #else
       // glass without paint: its own colour, and a sheet that is never quite flat
       behind = paint * (sunOn + skyOn) * 0.75;
-      if (full && surfK == ${SURFACE_KIND.glass} && abs(surfN.y) < 0.2 && surfP.y < ${(FRONT_TOP + 0.1).toFixed(2)}) { // at the ground floor: rooms, some light in them day and night
+      if (full && surfK == ${SURFACE_KIND.glass} && abs(surfN.y) < 0.2 && surfP.y < ${(FRONT_TOP + SLAB + 0.1).toFixed(2)}) { // at the ground floor: rooms, some light in them day and night
         vec3 lamp = vec3(1.0, 0.86, 0.68) * (0.32 * smoothstep(0.12, 0.3, skyOn.g) + 0.2 * glassShops);
-        vec4 room = roomGround(surfP, V, floor(surfSeed * 255.0 + 0.5), surfL, skyOn, sunOn, lamp, px, dist);
+        // (the panes of a bow share one room: surfT is along it, surfN out of the single pane)
+        float in1 = dot(normalize(surfE), (viewMatrix * vec4(-surfT.z, 0.0, surfT.x, 0.0)).xyz);
+        vec4 room = roomGround(surfP, vec3(V.xy, min(in1, -0.05)), floor(surfSeed * 255.0 + 0.5), surfL, skyOn, sunOn, lamp, px, dist);
         behind = mix(behind, room.rgb * vec3(0.8, 0.84, 0.82), room.a * near);
       }
       vec3 rest = vec3(0.0);

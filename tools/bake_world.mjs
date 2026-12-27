@@ -110,7 +110,7 @@ function bakeBuildings(out) {
   const near = mergeBuildings(root, { chunked: true, small: smallParts });
   const arrays = [], meta = { stats: near.stats, buildings: near.group.children.map((b, i) => putBatch(b, `b${i}`, arrays)) };
   const walls = freezeWalls();
-  meta.walls = { w: walls.w, h: walls.h, x0: walls.x0, z0: walls.z0, seed: walls.seed, axis: walls.axis };
+  meta.walls = { w: walls.w, h: walls.h, x0: walls.x0, z0: walls.z0, seed: walls.seed, axis: walls.axis, bows: walls.bows };
   arrays.push({ name: 'walls.grid', array: walls.grid });
   const putAngles = (list, to) => to.push({ name: 'angle.keys', array: Int32Array.from(list, (a) => a[0]) }, { name: 'angle.values', array: new Uint32Array(Float64Array.from(list, (a) => a[1]).buffer), k: 2 });
   putAngles(walls.angles, arrays);

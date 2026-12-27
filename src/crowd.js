@@ -39,6 +39,7 @@ const WALK_STRIDES = [0.95, 1.6];   // the two baked walk clips (metres per cycl
 const RUN_STRIDES = [2.1, 3.4];
 const LEAN_RATE = 6;
 const SHADOW_DISTANCE = 90;      // m: no blob shadow beyond this
+const CONTACT = { opacity: 0.7, side: 0.28, front: 0.36, stride: 0.22, tyre: 0.18, distance: 45 }; // the blob while the sun casts shadows too (the map's texels are wider than a leg): small and soft, and as long as the step, so that it lies under both shoes, or both tyres
 const CAST_DISTANCE = 120;       // m: nor one from the sun (a person is 14 pixels tall there, the shadow a line; it is the same body once more)
 
 // ---- the animation texture -------------------------------------------------------------------
@@ -82,7 +83,7 @@ function sharedMaterials() {
 
 // What a person in these poses cannot be carrying (the hands are busy or the body is seated).
 const PACKS = PART.backpack, PACKS2 = PART2.daypack | PART2.rolltop | PART2.straps | PART2.packAny; // (off for who leans back: it is under the seat, or a cushion)
-const OFF = POSE_NAMES.map((n) => (/^(sit|sitPhone|sitLegs|sitTable|lie)$/.test(n) ? PACKS : 0) | (/^(sit(?!Step)|cross|stretched|knees|lie|arms)/.test(n) ? PART.cup : 0)), OFF2 = POSE_NAMES.map((n, p) => (seated(p) ? PART2.suitcase | PART2.book : 0) | (/^(phone|call|talk|arms)$/.test(n) ? PART2.book : 0) | (OFF[p] ? PACKS2 : 0));
+const OFF = POSE_NAMES.map((n) => (/^(sit|sitPhone|sitLegs|sitTable|lie)$/.test(n) ? PACKS : 0) | (/^(sit(?!Step)|cross|stretched|knees|lie|arms)/.test(n) ? PART.cup | PART.tote : 0)), OFF2 = POSE_NAMES.map((n, p) => (seated(p) ? PART2.suitcase | PART2.book : 0) | (/^(phone|call|talk|arms)$/.test(n) ? PART2.book : 0) | (OFF[p] ? PACKS2 : 0));
 const HOLDS = POSE_NAMES.map((n) => (/^(phone|sitPhone|call)$/.test(n) ? PART.phone : 0)); // a phone in the left hand
 
 /**
@@ -114,7 +115,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   object.name = riders ? 'riders' : 'crowd';
   object.add(nearMesh, farMesh, distMesh);
 
-  let shadowMesh = null;
+  let shadowMesh = null, contact = false;
   if (blobShadows) {
     shadowMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), blobMaterial(riders ? 0.5 : 0.55), capacity);
     shadowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -124,6 +125,12 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     shadowMesh.name = 'crowd-shadows';
     object.add(shadowMesh);
   }
+
+  function setSunShadows(on) {
+    if (!shadowMesh || on === contact) return;
+    contact = on; shadowMesh.material.opacity = on ? CONTACT.opacity : riders ? 0.5 : 0.55;
+  }
+  setSunShadows(castShadow);
 
   // ---- per person state ----
   const N = capacity;
@@ -305,11 +312,11 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
         writeRecord(dd, nCast++, i); nDist++;
       }
 
-      if (sm && d < SHADOW_DISTANCE) {
+      if (sm && d < (contact ? CONTACT.distance : SHADOW_DISTANCE)) {
         const o = nShadow++ * 16;
         const c = Math.cos(hd[i]), s = Math.sin(hd[i]);
         const rider = e === POSE.ride;
-        const sx = (rider ? 0.42 : 0.5) * h, sz = (rider ? 1.05 : 0.5) * h;
+        const sx = (contact ? (rider ? CONTACT.tyre : CONTACT.side) : rider ? 0.42 : 0.5) * h, sz = (rider ? 1.05 : contact ? CONTACT.front + CONTACT.stride * Math.min(speed[i], 1.8) : 0.5) * h;
         sm[o] = c * sx; sm[o + 1] = 0; sm[o + 2] = -s * sx; sm[o + 3] = 0;
         sm[o + 4] = 0; sm[o + 5] = 1; sm[o + 6] = 0; sm[o + 7] = 0;
         sm[o + 8] = s * sz; sm[o + 9] = 0; sm[o + 10] = c * sz; sm[o + 11] = 0;
@@ -335,9 +342,11 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     setCloseUp(share) { closeUp = lodDistance * share; },
     /** Number of people in use (0..capacity); those beyond are not drawn. */
     setCount(n) { const old = count; count = clamp(n | 0, 0, capacity); for (let i = old; i < count; i++) fresh[i] = 1; },
+    /** Does the sun cast shadows? Then the blobs shrink to what darkens the ground right under the feet. */
+    setSunShadows,
     /** Nobody from slot `from` to below `to` is shown (the caller hid them): update() steps over them. */
     setGap(from, to) { gapFrom = from; gapTo = to; },
-    setTransform(i, x, y, z, heading) { px[i] = x; py[i] = y; pz[i] = z; hd[i] = heading; },
+    setTransform(i, x, y, z, heading) { if (Math.abs(x - px[i]) + Math.abs(z - pz[i]) > 3) fresh[i] = 1; px[i] = x; py[i] = y; pz[i] = z; hd[i] = heading; }, // (put elsewhere: no half-way pose from what he did there)
     setPosition(i, x, y, z) { px[i] = x; py[i] = y; pz[i] = z; },
     setHeading(i, heading) { hd[i] = heading; },
     /** Speed over the ground, m/s: drives the walk / run cycle and the pedalling. */
