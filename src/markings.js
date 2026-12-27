@@ -120,7 +120,7 @@ const RAIL_W = 0.3;              // ladder side rails
 const MARSH = {
   O: [86.79, -25.18], E: [0.98795, 0.15689],   // N = left of E (north-ish)
   t: [-37.5, 26.2],          // the bollard span
-  field: [0.3, 29.9],        // granite field from the bollards to the chapel front (the brick is outside them: air photos)
+  field: [-0.1, 29.9],       // granite field from the bollards to the chapel front (the brick is outside them: air photos)
   axisT: -7.45,              // the chapel axis
   sealV: 16.0,               // on the axis
   sealR: 0.9,                // 1.8 m across (modest of 1.8-2.4 m)
