@@ -42,6 +42,9 @@ About 40 buildings of all kinds on a real graphics card, a ground floor, a stair
 - A hand rail ends where its wall ends. The mirror over a row of basins stands in front of the cap of a tiled dado.
 - The Law library's wing (way/29936567) has a plan of its own; `testhouse.py` now only shows how the calls are used.
 
+- One inside may go through several buildings: `west_dining.py` adds walls and windows of its neighbours to its own (`merge()`), has a front
+  door in two of them, and draws each in a plan turned to it (`Plan`). `b.W` then has to cover the farthest corner: the file's unit comes from it.
+
 ## Known faults
 - 477 of 15,395 windows have something tall (a wardrobe, a bookcase, a refrigerator) before at least a quarter of them.
 - 3,573 of the 15,205 windows of the row houses have no room behind them: 3,050 in the 27 wide blocks, where most flats are closed

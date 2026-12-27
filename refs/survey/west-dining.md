@@ -40,9 +40,16 @@ begins to expand West Campus dining hall"; [D] bu.edu/dining/location/west; [T] 
   tables near the end; counters with a rounded end in green mosaic, wire fruit bowls.
 - Chairs: aluminium tube, black seat and back. Tables: cream, grey and brown tops on black feet.
 
-## ESTIMATE
-Order of the stations along the servery; all sizes; place of the washrooms (off the south lobby), of the tray return (south hall, away from the
-field), of the kitchen (behind the servery, lane side, closed); number of seats of each kind.
+## ESTIMATE (as built in tools/interiors/west_dining.py)
+- The three parts are one inside. South hall: window strip, aisle, allergy kitchen and pantry at its east end, gates toward the lobby, booths,
+  drinks, tray return. Link: the bowl along the glass, the servery behind it. Middle hall: window strip, aisle, servery along the far side.
+- Order of the stations, from the south: desserts, vegan, hot meals, soups, cereal and milk; salad bar, fruit and drinks in the middle of the
+  link; then deli, pizza, pasta, halal, and the grill under the second copper hood at the far end (that one is seen in [P]).
+- All sizes. Ceilings 3.1 m, dark tiles at 2.86, the bowl 4.75. 442 seats: what fits with the tables as seen, not a number from a source.
+- Washrooms off the south lobby; tray return in the south hall on the side away from the field; the kitchens behind steel doors that stay shut.
+- The lobby of the south hall: a desk with its shutter down, lifts and doors that do not open behind a rail. Only that there is a new lobby is
+  known. In the middle hall's lobby a card reader on a stand and a rail, not gates: [P] shows gates in the south hall only.
+- The words on the boards are ours, plain names of what is served there.
 
 ## NOT RESOLVED
 The number of seats (one page without a source says over 940); the plan of the kitchen; whether the mountain pictures of the 2000s [W] still

@@ -532,8 +532,8 @@ def south(H):
     for t, part in ((-0.45, "wd_cold_pans"), (-0.12, "wd_cold_pans"), (0.3, "wd_soup")):
         S.on(r, part, *arc((R0 + R1) / 2 - 0.05, t), 0.92, 90 + math.degrees(t))
     P2 = Plan(I, S.p(4.62, 7.75), S.a + 90)              # seen from the aisle, looking east
-    P2.box(r, "wd_cherry", -1.55, 0, 2.42, 1.55, 0.06, 2.74, solid=False)
-    P2.words(r, "NO GLUTEN - NO NUTS", 0, -0.004, 2.58, 2.8, 0.17, mat="wd_sign")
+    P2.box(r, "wd_cherry", -1.3, 0, 2.42, 1.3, 0.06, 2.74, solid=False)
+    P2.words(r, "ALLERGY KITCHEN", 0, -0.004, 2.58, 2.3, 0.17, mat="wd_sign")
     P2 = Plan(I, S.p(3.83, 3.2), S.a + 90)
     P2.words(r, "PANTRY", 0, 0, 2.45, 0.9, 0.12)
     counter(H, r, S, 5.7, 6.5, 8.6, d=0.5, h=0.86, panels=False)
@@ -651,6 +651,9 @@ def lobbies(H):
     I._fence(S.p(12.2, 20.6), S.p(16.2, 20.6), 0, 0.99)
     for x in (5.4, 7.4):
         S.put(r, "bench_wood", x, 12.85, 180, tint="#8a5a34")
+    for x in (3.6, 5.6):                                 # seats to wait on, between the way in and the gates
+        S.put(r, "wd_bench", x, 15.6, 0, tint=BROWN)
+        S.put(r, "wd_bench", x, 15.02, 180, tint=BROWN)
     on_wall(H, r, S, "noticeboard", 6.4, 12.45)
     on_wall(H, r, S, "fountain", 17.4, 17.2)
     P2 = Plan(I, S.p(13.1, 12.46), S.a + 180)
@@ -660,7 +663,7 @@ def lobbies(H):
     P2 = Plan(I, S.p(17.38, 21.15), S.a + 90)
     P2.words(r, "WASHROOM", 0, 0, 2.4, 0.9, 0.10)
     for x in (2.0, 5.2, 8.4, 11.6, 14.8):
-        for y in (14.4, 18.4):
+        for y in (13.6, 15.9, 18.2, 20.0):
             S.ceil(r, "wd_spot", x, y)
     S.ceil(r, "exit_ceiling", 1.0, 18.7, 90)
 
