@@ -785,7 +785,7 @@ class _Dress:
                 k = r.choices(can, [weight[q] for q in can])[0]
                 x = u + half[k]
                 base, out = b.over(x)[0]
-                if out > .16 or base > 1.0 or not b.free(x - half[k], x + half[k], base if k != "door" else 0.0, up[k]):
+                if out > .16 or base > 1.0 or self.ctx.footprint_at(w.at(x, .7)) is not None or not b.free(x - half[k], x + half[k], base if k != "door" else 0.0, up[k]):
                     u += .5
                     continue
                 if getattr(self, k)(x, base, out) is not False:
