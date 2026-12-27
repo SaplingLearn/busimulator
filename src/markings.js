@@ -72,10 +72,10 @@ export const MARKING_COLORS = {
   kenmoreAsphalt: PALETTE.road,
   granite: 0xbcbdbb,        // pale grey granite kerb
   trackAsphalt: 0x4a4c51,   // ESTIMATE: black asphalt between granite kerbs
-  trackBrick: 0xa04c37,     // the red brick track at the student union block
+  trackBrick: 0x9b5b49,     // the red brick track at the student union block
   buffer: 0x9a4a3c,         // the raised buffer strip west of the bridge: red herringbone pavers (surfaces.md 1c)
   charcoal: 0x3a3a3d,       // bike symbols on brick
-  brickBand: 0x9d4f3b,      // sidewalk brick band
+  brickBand: 0x9c6454,      // sidewalk brick band
   treePit: 0x594a3d,
   crossBrickA: 0xa2573f,    // terracotta brick pattern at St Mary's St
   crossBrickB: 0x955039,

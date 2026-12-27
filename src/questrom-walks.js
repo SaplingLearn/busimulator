@@ -102,10 +102,18 @@ export function paintBrick(b, col, y, { surface, areas, kerbStrip }) {
   for (const k of surface.kerbs) {
     if (k.kind !== 'street' || k.layer !== 0) continue;
     for (const id of k.segs) {
-      const g = surface.segs[id], x = (g.ax + g.bx) / 2, z = (g.az + g.bz) / 2, K = KERB_WIDTH;
-      if (g.nz < 0 && x > 576 && x < 673.6 && z > 15 && z < 80 && inRing(BRICK[z > 60 ? 'avenue' : 'silber'], x + g.nx, z + g.nz)) kerbStrip(g, K, K + 0.45, col.walkGranite);
-      else if (g.nx > 0.7 && x > 576 && x < 586 && z > 15.4 && z < 62) kerbStrip(g, K, K + 0.45, col.walkGranite);
-      if (k.main && ((g.nz > 0.7 && x > 679.4 && x < 776 && z > 105) || (g.nz < -0.7 && x > 547 && x < 565 && z > 50 && z < 64))) kerbStrip(g, K, K + 0.5, col.kerbBrick);
+      const g = surface.segs[id], mid = (g.ax + g.bx) / 2, z = (g.az + g.bz) / 2, K = KERB_WIDTH;
+      // a straight kerb may be one piece for the whole block: only what of it lies between x0 and x1
+      const lay = (x0, x1, w, c) => {
+        const t = [x0, x1].map((x) => Math.min(1, Math.max(0, (x - g.ax) / (g.bx - g.ax || 1e-9)))).sort((p, q) => p - q); if ((t[1] - t[0]) * g.L < 0.05) return;
+        const P = (k) => [g.ax + (g.bx - g.ax) * k, g.az + (g.bz - g.az) * k], [ax, az] = P(t[0]), [bx, bz] = P(t[1]);
+        kerbStrip({ ...g, ax, az, bx, bz, c0: g.c0 + g.L * t[0], L: g.L * (t[1] - t[0]), prev: t[0] > 0 ? -1 : g.prev, next: t[1] < 1 ? -1 : g.next }, K, K + w, c);
+      };
+      if (g.nz < -0.7 && Math.abs(z - at(mid, 0)[1]) < 3 && Math.min(g.ax, g.bx) < 673.6 && Math.max(g.ax, g.bx) > 576) lay(576, DRIVE.x0 - DRIVE.round, 0.45, col.walkGranite); // Questrom
+      else if (g.nz < 0 && mid > 576 && mid < 590 && z > 15 && z < 80 && inRing(BRICK[z > 60 ? 'avenue' : 'silber'], mid + g.nx, z + g.nz)) kerbStrip(g, K, K + 0.45, col.walkGranite); // the corner
+      else if (g.nx > 0.7 && mid > 576 && mid < 586 && z > 15.4 && z < 62) kerbStrip(g, K, K + 0.45, col.walkGranite);
+      if (k.main && g.nz > 0.7 && z > 105 && z < 135) lay(679.4, 776, 0.5, col.kerbBrick);
+      if (k.main && g.nz < -0.7 && z > 50 && z < 64) lay(547, 565, 0.5, col.kerbBrick);
     }
   }
   // ---- Questrom: two pairs of pale bands before the main door, the lawn, the beds, the drive
