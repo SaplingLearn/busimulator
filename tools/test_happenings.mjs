@@ -57,6 +57,7 @@ for (const ev of events) {
     });
     solid.forEach((a, i) => solid.forEach((b, j) => { if (j > i) for (const [x, z, r] of postsOf(b)) if (inThing(a, x, z, r - 0.05) && !(a.solid.w > 1.5 && b.solid.w < 0.6)) wrong.bodies.push(`two things ${name(x, z)}`); })); // (a carton stands under the table)
     for (const t of P.talk) {
+      if (!P.people.some((q) => q.moves || Math.hypot(q.x - t.x, q.z - t.z) < 4)) wrong.talk.push(`nobody near ${name(t.x, t.z)}`);
       if (!t.lines?.length || !t.hint || t.lines.some((l) => l.length > 110)) wrong.words.push(t.hint);
       if (!solid.every((q) => !inThing(q, t.x, t.z, 0.3)) || !free.isFree(t.x, t.z, 0.35, 0.05, 1.7)) wrong.talk.push(name(t.x, t.z));
     }
