@@ -197,6 +197,7 @@ export function trees_landscape_plan(data) {
       else if (inParking || svc.d < 2.5) where = 'lot';
       else if (inPlaza) where = 'plaza';
       pit = r && near.d > 0.2 && near.d < 3.4 ? TL_PIT.kerb : inParking || inPlaza || where === 'avenue' || (r && near.d < 7) ? TL_PIT.plain : TL_PIT.none;
+      if (!pit) { ix.paths.nearest(x, z, 3, null, motor); if (motor.seg && motor.d < 0) pit = TL_PIT.plain; } // far from any street, but in the middle of a walk
     }
     const t = treeAt(x, z, where, info, kinds);
     t.pit = pit; t.yaw = near.seg ? segYaw(near.seg) : 0;

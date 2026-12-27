@@ -36,7 +36,8 @@ export function formOf(t) {
 export function standing(t, size) {
   const h = (salt) => hash01(t.x, t.z, salt), lean = 0.035;
   const cut = pruning(t), fork = !cut ? 0 : cut === 4 ? LOW : CLEAR;
-  const wide = clamp(t.w / size.w, 0.72, 1.4), high = Math.max(clamp(t.h / size.h, 0.72, 1.4), fork / (size.clear ?? size.h * 0.3));
+  const wide = clamp(t.w / size.w, t.tight ? 0.4 : 0.72, 1.4), // (tight: beside a bridge, src/stand-height.js: no twig through its parapet)
+    high = Math.max(clamp(t.h / size.h, 0.72, 1.4), fork / (size.clear ?? size.h * 0.3));
   return {
     wide, high, sx: wide * (h(32) < 0.5 ? -1 : 1), sy: high, sz: wide * (0.94 + h(35) * 0.12),
     yaw: h(31) * Math.PI * 2, rx: (h(33) - 0.5) * lean, rz: (h(34) - 0.5) * lean,

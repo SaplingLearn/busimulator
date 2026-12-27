@@ -28,6 +28,7 @@ import { buildTransitLayout } from '../src/transit-data.js';
 import { createSurface } from '../src/surface.js';
 import { createDecks } from '../src/streets/decks.js';
 import { levelWays } from '../src/streets/river.js';
+import { trackRuns } from '../src/ground-paving.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SNAP = path.join(ROOT, 'tools/city-snapshot'), OUT = path.join(ROOT, 'public/data/street-records.json');
@@ -276,6 +277,8 @@ const surface = (() => {
   return createSurface({ ground, layout, net: buildRoadnet(net), collision: world });
 })();
 const LEAN = [[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]];   // places are stored in steps of a tenth of a metre
+// (a track goes on past the network's line, down to the road or to the next one: src/ground-paving.js)
+for (const r of trackRuns(surface, buildRoadnet(net)).runs) lanes.add(Array.from(r.pts), 0.75, 'bike');
 // signal masts, posts and walk signals already stand (the road network has them)
 const signalPoles = (() => { const n = buildRoadnet(net); return [...n.headData.map((h) => ({ x: h[5], z: h[6] })), ...n.pedHeadData.map((h) => ({ x: h[1], z: h[2] })), ...n.bikeHeadData.map((h) => ({ x: h[1], z: h[2] }))]; })();
 const street = (r) => r.k !== 'service', drive = (r) => r.k === 'service';
