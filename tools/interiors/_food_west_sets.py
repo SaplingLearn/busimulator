@@ -159,7 +159,9 @@ class Eat:
             return None
         b, c = D.box(part), D.box(chair)
         w, d, g = b[1], b[5], c[5]
-        if "banquet" in part or "round" in part:
+        if "banquet" in part:                                # round: chairs stand where the corners of its box are
+            o = D.near[-1]
+            D.near[-1] = ([(t["u"] + .94 * w * math.cos(math.pi * i / 6), t["v"] + .94 * w * math.sin(math.pi * i / 6)) for i in range(12)], *o[1:])
             for k in range(n):
                 q = math.radians(360 * k / n + 30)
                 D.at(t, chair, (w - .06 + g) * math.sin(q), (w - .06 + g) * math.cos(q), math.degrees(q) + 180 + D.rng.uniform(-6, 6), tint=seat, tint2=seat2)
@@ -216,7 +218,7 @@ def fill(E, table="table_cafe_square", chair="fw_chair_bow", n=2, lay=(), gap=(.
     for wide in (1, 1.4, 1.9, 2.5):                         # a big room: farther apart, not one full end
         best = None
         for ang in ((0, 90) if a is None else (a,)):
-            if "banquet" in table or "round" in table:
+            if "banquet" in table:
                 w = d = 2 * (b[1] - .06 + s)
             else:
                 m = max(1, int(2 * b[1] / .58))

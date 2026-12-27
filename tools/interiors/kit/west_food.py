@@ -217,7 +217,8 @@ def grill_table(P, top="charcoal", w=1.24, d=.80, h=.75):
 @part("fw_table_banquet", "west_food", tint=("cloth",))
 def table_banquet(P, cloth="burgundy/plain", r=.76, h=.75):
     """Round table under a cloth with a turning tray in its middle, a teapot and dishes on it."""
-    P.solid(-r * .8, r * .8, 0, h, -r * .8, r * .8)
+    for x, z in ((.89, .33), (.68, .68), (.33, .89)):          # round, as near as three blocks get
+        P.solid(-r * x, r * x, 0, h, -r * z, r * z)
     n = 20 if P.near else 12
     P.lathe([cloth], [(r + .05, h - .30), (r, h)], n=n)
     P.lathe([shade(cloth, .8)], [(.62, .02), (r * .95, h - .3)], n=n)
