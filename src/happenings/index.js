@@ -190,12 +190,14 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       return true;
     },
   });
+  /** Somebody of the event has arrived and is near the spot. */
+  function answers(e, t) { for (let i = 0; i < e.folk.length; i++) { const f = e.folk[i]; if (f.is === HERE && hyp(f.x - t.x, f.z - t.z) < 4) return true; } return false; }
   function findTalk(px, pz) {
     talkTo = null; talkK = -1; talkD = Infinity;
     for (const e of all) if (e.on && !e.closing && e.dist < 20) for (let k = 0; k < e.talk.length; k++) {
       const t = e.talk[k], d = hyp(t.x - px, t.z - pz);
       if (t.on && !t.on()) continue;
-      if (d < t.r && d < talkD) { talkTo = e; talkK = k; talkD = d; }
+      if (d < t.r && d < talkD && (t.on || answers(e, t))) { talkTo = e; talkK = k; talkD = d; } // (a board or a dog speaks for itself: its own `on` says when)
     }
   }
 

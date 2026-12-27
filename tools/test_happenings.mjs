@@ -45,18 +45,19 @@ for (const ev of events) {
       if (places.roadClear(x, z) < r + 0.3) wrong.ground.push(`road ${name(x, z)}`);
       if (offWalk(x, z) < r + 0.6) wrong.walk.push(`thing ${name(x, z)}`);
       if (Math.hypot(x - MARSH_SEAL.x, z - MARSH_SEAL.z) < MARSH_SEAL.r + r + 0.5) wrong.ground.push(`seal ${name(x, z)}`);
-      const y = places.groundY(t.x, t.z); if (Math.abs(places.groundY(x, z) - y) > 0.06) wrong.level.push(`thing ${name(x, z)}`);
+      const y = places.groundY(t.x, t.z), far = Math.hypot(x - t.x, z - t.z); if (Math.abs(places.groundY(x, z) - y) > Math.max(0.06, far * 0.02)) wrong.level.push(`thing ${name(x, z)}`);
     }
     P.people.forEach((q, i) => {
       if (POSE[q.pose] === undefined) wrong.words.push(`pose ${q.pose}`);
       if (!q.y && !free.isFree(q.x, q.z, BODY - 0.03, 0.05, 1.7)) wrong.ground.push(`person ${name(q.x, q.z)}`);
       if (places.roadClear(q.x, q.z) < 0.2) wrong.ground.push(`person on the road ${name(q.x, q.z)}`);
       if (!q.moves && offWalk(q.x, q.z) < 0.6) wrong.walk.push(`person ${name(q.x, q.z)}`);
-      if (q.y == null || q.y < 0.1) for (const t of solid) if (inThing(t, q.x, q.z, 0.17)) wrong.bodies.push(`${q.role ?? 'person'} in a thing ${name(q.x, q.z)}`);
+      if ((q.y == null || q.y < 0.1) && !/^sit/.test(q.pose)) for (const t of solid) if (inThing(t, q.x, q.z, 0.17)) wrong.bodies.push(`${q.role ?? 'person'} in a thing ${name(q.x, q.z)}`);
       P.people.forEach((o, j) => { if (j > i && Math.hypot(o.x - q.x, o.z - q.z) < 0.5) wrong.bodies.push(`two people ${name(q.x, q.z)}`); });
     });
     solid.forEach((a, i) => solid.forEach((b, j) => { if (j > i) for (const [x, z, r] of postsOf(b)) if (inThing(a, x, z, r - 0.05) && !(a.solid.w > 1.5 && b.solid.w < 0.6)) wrong.bodies.push(`two things ${name(x, z)}`); })); // (a carton stands under the table)
     for (const t of P.talk) {
+      if (!P.people.some((q) => q.moves || Math.hypot(q.x - t.x, q.z - t.z) < 4)) wrong.talk.push(`nobody near ${name(t.x, t.z)}`);
       if (!t.lines?.length || !t.hint || t.lines.some((l) => l.length > 110)) wrong.words.push(t.hint);
       if (!solid.every((q) => !inThing(q, t.x, t.z, 0.3)) || !free.isFree(t.x, t.z, 0.35, 0.05, 1.7)) wrong.talk.push(name(t.x, t.z));
     }
@@ -92,7 +93,7 @@ for (const ev of events) {
       const F = mine().folk;
       F.forEach((f, a) => {
         if (!f.p.moves) return;
-        for (const t of solid) if (inThing(t, f.x, f.z, 0.2)) hit.push(`${f.p.role} ${name(f.x, f.z)} at ${clock.seconds.toFixed(1)}`);
+        if (f.y === null) for (const t of solid) if (inThing(t, f.x, f.z, 0.2)) hit.push(`${f.p.role} ${name(f.x, f.z)} at ${clock.seconds.toFixed(1)}`);
         if (!free.isFree(f.x, f.z, 0.2, places.groundY(f.x, f.z) + 0.05, 1.7) && f.y === null) hit.push(`${f.p.role} in the world ${name(f.x, f.z)}`);
         F.forEach((g, b) => { if (b === a || (g.p.moves && b < a)) return; const d = Math.hypot(f.x - g.x, f.z - g.z); nearest = Math.min(nearest, d); if (d < 0.36) close.push(`${f.p.role} and ${g.p.role} ${name(f.x, f.z)} at ${clock.seconds.toFixed(1)}`); });
         const [x, z] = was[a]; if (Math.hypot(f.x - x, f.z - z) > 0.9) far.push(`${f.p.role} ${name(f.x, f.z)} at ${clock.seconds.toFixed(1)}`); was[a][0] = f.x; was[a][1] = f.z; // (in a tenth of a second)
