@@ -1,6 +1,7 @@
 """Bare fronts between Kenmore Square and The Towers: Kilachand Hall, The Towers, the low
 classroom building at 565 Commonwealth Avenue (the hotel beside it: hojo.py), 580 Commonwealth Avenue, the bank on the wedge, the
-corner of the student services building, and the blank sides of the small shops on Beacon Street and Brookline Avenue.
+corner of the student services building, and the backs and corners of the small ones on Beacon Street.
+What ordinary walls get along the ground (pipes, meters, lamps) is bare_walls.py's, after this module: nothing here repeats it.
 
 Photographs (for looking only) showed that five of them wore the wrong clothes; those are dressed anew here from finish():
 what the generator hung on the walls goes first (clean, strip), so the detail tier does not grow. Outlines, heights and
@@ -16,7 +17,7 @@ from .kenmore import night, plain_windows
 G = None
 
 KIL, TOWERS, KCB, S580, BANK, YAW = ("way/" + n for n in "29863053 242272535 316156068 29952155 29802508 316156069".split())
-B655, S552, RALEIGH, BUCK = ("way/" + n for n in "485214628 485214631 485214630 286531247".split())
+B655, RALEIGH, BUCK = ("way/" + n for n in "485214628 485214630 286531247".split())
 OUT = 0.3                                            # the walls stand this far outside the map's outline, as everywhere
 
 _COLOURS = """trim_stone_d6ccb6 brick_a9583f panel_dcdcd6 trim_concrete_a9a69c rockface_948d7e trim_concrete_c6c2b6 ribbed_a9a294 trim_concrete_d4d1c8
@@ -703,24 +704,17 @@ def rest(m, w, a, b, mat, pts, uvs):
 def beacon655(T, vols, top):
     v = T.v
     m, ctx = T.mesh, T.ctx
-    east, back, street = side(v, 3), side(v, 2), side(v, 0)
+    back, street = side(v, 2), side(v, 0)
     eave = v.top + G.roof_up(v.top)
     strip(T, back, -.3, eave, proud=.6)                                # no shop looks out on a yard
     hs = holes(T, front(back), "wall_brick", -.2, eave, [(1.5, 2.6, [(4.0, 5.3), (14.6, 15.9)])], depth=.14)
     for h in hs:
         sash(T, front(back), h, .14, "kit_grey", 3, 3)
     night(T, front(back), hs, -.14, 0, "office", .5)
-    lay(T, back, [("door", 9.0, {"wide": 1.05}), ("louvre", 11.6, {"y0": 2.6}), ("lamp", 2.0), ("pipe", 19.0, {"top": eave - .2}), ("gas", 12.8)], top)
-    lay(T, east, F.typical(T.b, east, eave - .2, door=False) + [("gas", 28.9), ("cabinet", 3.4)], top)
+    lay(T, back, [("door", 9.0, {"wide": 1.05}), ("louvre", 11.6, {"y0": 2.6})], top)       # the rest, and the whole east side: bare_walls.py
     # two addresses: a pier between them and the second pair of doors
     u = street.L * .5
     street.box(m, "wall_brick", u - .3, u + .3, -.2, 4.4, 0, .14, "flr")
-
-
-def side552(T, vols, top):
-    w = side(T.v, 2)
-    eave = T.v.top + G.roof_up(T.v.top)
-    lay(T, w, F.typical(T.b, w, eave - .2), top)
 
 
 def raleigh(T, vols, top):
@@ -742,7 +736,7 @@ def buckminster(T, vols, top):
     lay(T, short, [("tap", 9.5), ("camera", 12.2, {"y": 3.9}), ("cabinet", 5.0)], top)
 
 
-NEAR = {B655: .02, S552: .09, YAW: .035, KIL: .075, KCB: .012}
+NEAR = {B655: .02, YAW: .035, KIL: .075, KCB: .012}
 DO = {KIL: kilachand, TOWERS: towers, KCB: classroom, S580: tower580, BANK: bank, YAW: yawkey,
-      B655: beacon655, S552: side552, RALEIGH: raleigh, BUCK: buckminster}
+      B655: beacon655, RALEIGH: raleigh, BUCK: buckminster}
 BUILDINGS = set(DO)
