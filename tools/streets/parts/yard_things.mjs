@@ -18,9 +18,9 @@ function fan(o, y) { // the guard over the fan, seen from outside: a dark disc, 
 function pipes(o, { d, foot }, back) {
   const wall = -d / 2 - back, y = foot + 0.42;
   for (const [x, r] of [[0.2, 0.02], [0.27, 0.012]]) K.tube(o, 'yard_things_pipe', [[x, foot + 0.2, -d / 2 + 0.01], [x, foot + 0.2, -d / 2 - 0.1], [x, y, -d / 2 - 0.16], [x, y, wall - 0.02]], r, { n: 5 });
-  o.put([0.235, y - 0.07, wall], null, () => K.box(o, 'yard_things_case', 0.2, 0.14, 0.02, { bevel: 0, open: '-z' }));
+  o.put([0.235, y - 0.07, wall], null, () => K.box(o, 'yard_things_case', 0.15, 0.14, 0.02, { bevel: 0, open: '-z' }));
 }
-function unit(o, v, back) {
+function unit(o, v) {
   const b = boxOf(v), { w, d, h, foot } = b, top = foot + h;
   K.box(o, 'yard_things_slab', w + 0.16, foot, d + 0.16, { bevel: 0.012, edges: 'top', open: '-y' });
   K.box(o, 'yard_things_coil', w - 0.05, h - 0.13, d - 0.05, { bevel: 0, open: '-y+y', at: [0, foot + 0.06, 0] });
@@ -28,7 +28,6 @@ function unit(o, v, back) {
   for (const x of [-1, 1]) for (const z of [-1, 1]) K.box(o, 'yard_things_case', 0.05, h - 0.13, 0.05, { bevel: 0, open: '-y+y', at: [x * (w / 2 - 0.025), foot + 0.06, z * (d / 2 - 0.025)] });
   for (let y = foot + 0.13; y < top - 0.1; y += 0.075) for (const s of [0, 1, 2, 3]) { if (v && s === 0) continue; const L = (s % 2 ? d : w) / 2 - 0.05, e = (s % 2 ? w : d) / 2 - 0.014; o.put([0, 0, 0], [0, (s * Math.PI) / 2, 0], () => o.quad('yard_things_case', [-L, y, e], [L, y, e], [L, y + 0.022, e + 0.006], [-L, y + 0.022, e + 0.006])); }
   if (v) o.put([-0.06, foot + 0.41, d / 2 - 0.02], [Math.PI / 2, 0, 0], () => fan(o, 0.02)); else fan(o, top + 0.002);
-  pipes(o, b, back);
 }
 function pallets(o, R) {
   const { w, d, one } = PALLETS;
@@ -46,5 +45,8 @@ function crates(o, R) {
   });
 }
 export function build(S, out) {
-  for (const it of S.furniture) if (it.t === 'yardthing') { const k = Math.floor(S.rand(id, it.x, it.z, 'v') * 5), R = (w) => S.rand(id, k, w); out.stand(it.x, it.z, it.h, (o) => (it.v < 2 ? unit(o, it.v, it.back ?? 0.32) : it.v === 2 ? pallets(o, R) : crates(o, R))); }
+  for (const it of S.furniture) if (it.t === 'yardthing') { const k = Math.floor(S.rand(id, it.x, it.z, 'v') * 5), R = (w) => S.rand(id, k, w); out.stand(it.x, it.z, it.h, (o) => (it.v < 2 ? unit(o, it.v) : it.v === 2 ? pallets(o, R) : crates(o, R)));
+    // the pipes by themselves (nobody gets behind a unit), where the wall is the first thing behind it
+    if (it.v < 2) { const b = boxOf(it.v), far = it.back ?? 0.32, inWall = (v) => S.buildingPoly(it.x - Math.sin(it.h) * (b.d / 2 + v), it.z - Math.cos(it.h) * (b.d / 2 + v)); let back = far - 0.15; if (inWall(back)) continue; while (back < far && !inWall(back + 0.02)) back += 0.02; out.stand(it.x, it.z, it.h, (o) => pipes(o, b, back)); }
+  }
 }
