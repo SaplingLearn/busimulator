@@ -108,12 +108,13 @@ check(new Set(ERRANDS.map((e) => e.id)).size === ERRANDS.length && ERRANDS.every
 
 // ---- 3, 4: the player does them ----------------------------------------------------------------------------------------------------
 const face = (yaw) => { let d = wrap(yaw - player.cameraYaw); d = Math.max(-0.3, Math.min(0.3, d)); w.mouse(-d / 0.0024); };
-const seen = { wall: [], leap: [], car: [], far: 0 }; let was = null, wild = false;
+const seen = { wall: [], leap: [], car: [], far: 0, met: 0, waited: 0 }; let was = null, wild = false;
 function watch(dt) {
   const who = errands.with; if (!who) { was = null; return; } const F = errands.followers[who]; if (was !== null && was.F === F && !was.cut) { const d = Math.hypot(F.x - was.x, F.z - was.z), most = (wild ? 11.5 : FOLLOW[who].run + 0.6) * dt + 0.02; if (d > most) seen.leap.push(`${d.toFixed(2)} m at ${name(F.x, F.z)}`); }
   if (!free.isFree(F.x, F.z, 0.18, F.y + 0.28, F.y + 1.5)) seen.wall.push(name(F.x, F.z)); seen.far = Math.max(seen.far, F.dist);
-  for (let i = 0; i < ob.count; i++) if ((ob.kind[i] === KIND.car || ob.kind[i] === KIND.bus || ob.kind[i] === KIND.train) && Math.abs(ob.y[i] - F.y) < 2.5) { const s = Math.sin(ob.heading[i]), c = Math.cos(ob.heading[i]), dx = F.x - ob.x[i], dz = F.z - ob.z[i]; if (Math.abs(dx * s + dz * c) < ob.hl[i] - 0.1 && Math.abs(dx * c - dz * s) < ob.hw[i] - 0.1) seen.car.push(`${name(F.x, F.z)} at ${ctx.clock.seconds.toFixed(1)}, car ${Math.hypot(ob.vx[i], ob.vz[i]).toFixed(1)} m/s`); }
-  was = { F, x: F.x, z: F.z, cut: false };
+  let near = false; if (F.waiting) seen.waited += dt;
+  for (let i = 0; i < ob.count; i++) if ((ob.kind[i] === KIND.car || ob.kind[i] === KIND.bus || ob.kind[i] === KIND.train) && Math.abs(ob.y[i] - F.y) < 2.5) { const s = Math.sin(ob.heading[i]), c = Math.cos(ob.heading[i]), dx = F.x - ob.x[i], dz = F.z - ob.z[i]; if (dx * dx + dz * dz < 64 && Math.hypot(ob.vx[i], ob.vz[i]) > 1) near = true; if (Math.abs(dx * s + dz * c) < ob.hl[i] - 0.1 && Math.abs(dx * c - dz * s) < ob.hw[i] - 0.1) seen.car.push(`${name(F.x, F.z)} at ${ctx.clock.seconds.toFixed(1)}, car ${Math.hypot(ob.vx[i], ob.vz[i]).toFixed(1)} m/s`); }
+  if (near) seen.met += dt; was = { F, x: F.x, z: F.z, cut: false };
 }
 const tick = (dt = 1 / 30) => { frame(dt); watch(dt); };
 /** Walks (or runs) to x, z with the keys. mid(share of the way) is called on the way. */
@@ -128,6 +129,8 @@ function walkTo(x, z, { run = false, mid = null, stop = 0.35 } = {}) {
   }
   w.releaseAll(); return `stuck at ${name(p.x, p.z)}`;
 }
+/** Straight over, whatever comes; round what stands there. */
+const cross = ([x, z]) => { const p = player.position, g = grid(p.x, p.z, x, z); if (!g) return 'no way over'; return walkTo(x, z); };
 const E = () => { said = null; w.press('KeyE'); w.release('KeyE'); tick(); return said; }, rest = (s) => { for (let i = 0; i < s * 30; i++) tick(); };
 const placeOf = (e, id) => e.places.find((p) => p.id === id), talkAt = (p) => [p.talk.x, p.talk.z];
 const put = (x, z) => { const f = free.findFree(x, z, 0.4, places.groundY(x, z), places.groundY(x, z) + 1.75); player.teleport(f.x, f.z, 0); was = null; tick(); tick(); was = null; };
@@ -135,7 +138,7 @@ const put = (x, z) => { const f = free.findFree(x, z, 0.4, places.groundY(x, z),
 function toNear(p, d = 14) { const [x, z] = talkAt(p), l = way(w.collision.spawn.x, w.collision.spawn.z, x, z); let k = l.length - 1, s = 0; while (k > 0 && s < d) { s += Math.hypot(l[k][0] - l[k - 1][0], l[k][1] - l[k - 1][1]); k--; } put(...l[k]); }
 live = LIVE;
 for (const e of list) {
-  console.log(`\n${e.id}: ${e.title}`); const t0 = performance.now(); stamps = stamps.filter((s) => s !== e.id); Object.assign(seen, { wall: [], leap: [], car: [], far: 0 });
+  console.log(`\n${e.id}: ${e.title}`); const t0 = performance.now(); stamps = stamps.filter((s) => s !== e.id); Object.assign(seen, { wall: [], leap: [], car: [], far: 0, met: 0, waited: 0 });
   const g = placeOf(e, 'giver'), from = ctx.clock.seconds; toNear(g); rest(1.5);
   const ev = () => happenings.active.find((a) => a.ev.id === `errand/${e.id}/giver`), signs = () => happenings.active.filter((a) => a.ev.errand).flatMap((a) => a.things.filter((o) => o.t.faces && o.shown).map(() => a.ev.id));
   check(ev() && signs().includes(`errand/${e.id}/giver`), 'the giver is there, with a sign over the head');
@@ -154,7 +157,7 @@ for (const e of list) {
   if (!ok) { errands.drop(); continue; }
   check(errands.state === null && stamps.filter((s) => s === e.id).length === 1 && /Done/.test(last?.[2] ?? ''), 'done: thanks, and one stamp for the book', last?.join(' | ')); check(reloaded, 'it was loaded again on the way');
   rest(4); if (e.along) { const h = placeOf(e, e.along.home).actor; check(happenings.active.some((a) => a.ev.id.startsWith(`errand/${e.id}`)), 'who came along stays there', name(h.x, h.z)); }
-  check(!seen.wall.length && !seen.leap.length && !seen.car.length, 'who goes along: in no wall, under no car, no leap', `walls ${some(seen.wall)}, leaps ${some(seen.leap)}, cars ${some(seen.car)}`);
+  check(!seen.wall.length && !seen.leap.length && !seen.car.length, 'who goes along: in no wall, under no car, no leap', `walls ${some(seen.wall)}, leaps ${some(seen.leap)}, cars ${some(seen.car)}${e.along ? `; ${seen.met.toFixed(0)} s with something driving within 8 m, ${seen.waited.toFixed(1)} s waited for it` : ''}`);
   err = walkTo(...talkAt(g).map((v, i) => (e.along?.at === 'giver' || e.steps.at(-1).at !== 'giver' ? [player.position.x, player.position.z][i] : v)));
   console.log(`       ${(ctx.clock.seconds - from).toFixed(0)} s in the game, ${((performance.now() - t0) / 1000).toFixed(0)} s here`);
 }
@@ -165,7 +168,7 @@ if (!only.length || only.includes('follower')) {
   live = false; for (let i = 0; i < 3; i++) frame();
   for (const who of ['dog', 'person']) {
     const e = ERRANDS.find((q) => q.along?.who === who); stamps = stamps.filter((s) => s !== e.id); errands.drop(); store.set(KEY, JSON.stringify({ v: 1, now: { id: e.id, step: e.along.from, bits: 0, shaken: 0 }, done: [] })); load(); const F = errands.followers[who];
-    put(79.9, -32.6); rest(0.5); Object.assign(seen, { wall: [], leap: [], car: [], far: 0 }); was = null; check(F.dist < 2, `${who}: beside him after loading`, `${F.dist.toFixed(2)} m`);
+    put(79.9, -32.6); rest(0.5); Object.assign(seen, { wall: [], leap: [], car: [], far: 0, met: 0, waited: 0 }); was = null; check(F.dist < 2, `${who}: beside him after loading`, `${F.dist.toFixed(2)} m`);
     const p = player.position; let err = walkTo(157, 33, { run: true }); rest(8); check(!err && F.dist < 3, 'he runs over the avenue and up the street', `${err} ${F.dist.toFixed(1)} m, at most ${seen.far.toFixed(0)} m`);
     { // as fast as a bike, along the walks, the camera somewhere else
       const path = way(p.x, p.z, 460, 41); let i = 0; wild = true; visible = () => false; for (let k = 0; k < 6000 && i < path.length; k++) { const [x, z] = path[i], d = Math.hypot(x - p.x, z - p.z), s = Math.min(d, 9 / 30); if (d < 0.4) { i++; continue; } player.place(p.x + ((x - p.x) / d) * s, places.groundY(p.x, p.z, p.y), p.z + ((z - p.z) / d) * s, 0); tick(); }
@@ -174,6 +177,11 @@ if (!only.length || only.includes('follower')) {
     { // into a house and out of another door, 60 m on
       const q = way(p.x, p.z, 400, 32), [x, z] = q[q.length - 1]; void x; void z; let indoors = true; const real = ctx.player; ctx.player = new Proxy(player, { get: (t, k) => (k === 'indoors' ? indoors : k === 'setInteract' ? () => {} : t[k]) });
       for (let k = 0; k < 60; k++) tick(); player.place(400, places.groundY(400, 33), 33, 0); tick(); indoors = false; ctx.player = real; let t = 0; for (; t < 60 && F.dist > 2.5 || t < 1; t += 1 / 30) tick(); check(F.dist < 3, 'he comes out of another door: it finds the way', `${t.toFixed(0)} s, ${F.dist.toFixed(1)} m`);
+    }
+    { // to and fro over the avenue in the evening traffic, whatever the light says
+      ctx.clock.hours = 17.5; live = true; put(66, -15); rest(3); Object.assign(seen, { car: [], met: 0, waited: 0 }); let err = '';
+      for (let k = 0; k < 10 && !err; k++) { err = cross(k % 2 ? [66, -15] : [60, 11]); rest(4); }
+      check(!err && !seen.car.length && F.dist < 6, 'ten times over the avenue whatever the light says: never under one', `${err}${some(seen.car)}; ${seen.met.toFixed(0)} s with something driving within 8 m, ${seen.waited.toFixed(1)} s waited, ${F.dist.toFixed(1)} m at the end`); live = false; ctx.clock.hours = 13;
     }
     check(!seen.wall.length && !seen.leap.length, 'all that in no wall and without a leap', `walls ${some(seen.wall)}, leaps ${some(seen.leap)}`);
   }
