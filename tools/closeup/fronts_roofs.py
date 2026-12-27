@@ -30,7 +30,7 @@ PLAIN = {
     "aloft_pad": (112, 111, 107), "aloft_pad_pale": (120, 121, 119), "aloft_sump": (86, 85, 83), "aloft_dark": (38, 39, 41), "aloft_curb": (92, 94, 96),
     "aloft_steel": (150, 154, 157), "aloft_alum": (186, 190, 193), "aloft_lead": (106, 109, 112), "aloft_glass": (92, 98, 100),
     "aloft_wood": (128, 104, 78), "aloft_gas_pipe": (196, 160, 60), "aloft_pv": (24, 32, 54), "aloft_pv_rim": (150, 154, 160),
-    "aloft_plant_red": (142, 98, 76), "aloft_plant_pale": (152, 156, 96), "aloft_plant_deep": (84, 112, 66), "aloft_plant_gold": (170, 158, 88),
+    "aloft_plant_red": (108, 108, 70), "aloft_plant_pale": (112, 134, 84), "aloft_plant_deep": (86, 114, 68), "aloft_plant_gold": (120, 130, 76),
 }
 KIT = {"kit_steel": "aloft_steel", "kit_alum": "aloft_alum", "kit_lead": "aloft_lead", "kit_dark": "aloft_dark", "kit_grey": "aloft_curb", "glass_dark": "aloft_glass"}
 
@@ -577,7 +577,7 @@ def sedum(m, mesh, ctx, rng):
         c, eu, ev, hu, hv = G.obb(flat)
         at = lambda u, v: (c[0] + eu[0] * u + ev[0] * v, c[1] + eu[1] * u + ev[1] * v)
         inside = lambda p: any(abs(sum(abs(G.signed_area([p, t[i], t[i - 1]])) for i in range(3)) - abs(G.signed_area(t))) < .001 for t in ([flat[i] for i in q] for q in idx))
-        nu, nv = max(1, int(2 * hu / 1.9)), max(1, int(2 * hv / 1.3))
+        nu, nv = max(1, int(2 * hu / 1.5)), max(1, int(2 * hv / .9))
         for j in range(nv):
             for i in range(nu):
                 if rng.random() < .3:
