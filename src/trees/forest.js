@@ -370,9 +370,9 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
     /**
      * lamps: x, z, height of the lantern, kind (1: a warm path lantern), four numbers each; heads: x, y, z, half
      * width of each lamp's lantern (src/citylights.js). Each tree is lit by the nearest one, and is pruned round
-     * the one that hangs deepest in its crown.
+     * the one that hangs deepest in its crown, and round that one's banners. bannerY: height of their middle, 0 without.
      */
-    setLamps(lamps, heads = null) {
+    setLamps(lamps, heads = null, bannerY = null) {
       let pruned = 0;
       const hx = (k) => (heads ? heads[k] : lamps[k]), hz = (k) => (heads ? heads[k + 2] : lamps[k + 1]);
       // the lamps by squares of 16 m: a tree asks its own and the eight round it
@@ -388,7 +388,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
         }
         const o = i * 16 + 4;
         if (b >= 0) data.set([hx(b), lamps[b + 2], hz(b), lamps[b + 3] === 1 ? 2 : 1], o); else data.fill(0, o, o + 4);
-        if (c >= 0) { data.set([heads[c], heads[c + 1], heads[c + 2], heads[c + 3] + LAMP_ROOM, lamps[c], lamps[c + 1], 0, 0], o + 4); pruned++; } else data.fill(0, o + 4, o + 12);
+        if (c >= 0) { data.set([heads[c], heads[c + 1], heads[c + 2], heads[c + 3] + LAMP_ROOM, lamps[c], lamps[c + 1], bannerY?.[c / 4] ?? 0, 0], o + 4); pruned++; } else data.fill(0, o + 4, o + 12);
       }
       U.uTree.value.needsUpdate = true;
       return pruned;

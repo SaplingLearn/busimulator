@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { breathe } from './baked.js';
 import { ChunkedBatch } from './chunks.js';
 import { LAMP_LOOKS } from './lamp-looks.js';
-import { BANNERS, CLOTH } from './banner-art.js';
+import { BANNERS, CLOTH, HANG } from './banner-art.js';
 import { PLAIN, streetPrints, uvOf } from './street-prints.js';
 
 export const LAMP_POSTS = { cell: 24, nearFar: 50, far: 380 }; // m: culling squares; near shapes to here (10 m of hysteresis: they are there before the close tier, 40 m, that fits on them); far ones to here
@@ -88,7 +88,6 @@ function build(look, near) {
  * A pair of printed banners on rods either side of the post, one before and one behind (in the plane of the arm). From
  * either side the pair is one picture: design.left on the reader's left. Near by the cloth bellies a little between its rods.
  */
-const HANG = { y: 4.3, gap: 0.1, belly: 0.035, rows: 4 }; // m: lower hem, post's middle to the cloth, how far the wind pushes it; rows of the near shape
 function banner(near, design) {
   const s = new Shape(), uv = [], rows = near ? HANG.rows : 1;
   for (const face of [1, -1]) for (const [side, field] of [[-1, design.left], [1, design.right]]) {

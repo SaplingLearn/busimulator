@@ -7,6 +7,7 @@
 // are our own, and no name stands on any of them.
 //
 //   CLOTH            { w, h } metres of one cloth
+//   HANG             where it hangs on the post
 //   BANNERS          per design: { left, right } the two cloths as fields [x, y, w, h] of the sheet (src/street-prints.js),
 //                    as seen from either side of the post: the back is printed like the front, never mirrored
 //   chooseBanners(posts)   which design hangs where
@@ -14,6 +15,7 @@
 import { PAD, write } from './print-letters.js';
 
 export const CLOTH = { w: 0.79, h: 1.52 }; // 31 x 60 inches: the city's rule for banners, two to a post
+export const HANG = { y: 4.3, gap: 0.1, belly: 0.035, rows: 4 }; // m: lower hem, post's middle to the cloth, how far the wind pushes it; rows of the near shape (src/lamp-models.js)
 const PX = { w: 196, h: 377 }, STEP = [PX.w + 2 * PAD, PX.h + 2 * PAD], COLUMNS = 7;
 const field = (k) => [(k % COLUMNS) * STEP[0] + PAD, Math.floor(k / COLUMNS) * STEP[1] + PAD, PX.w, PX.h];
 

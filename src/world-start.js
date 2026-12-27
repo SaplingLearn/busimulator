@@ -113,7 +113,7 @@ export async function* startRest(ctx) {
     const everyTree = beyond ? { ...ground.treePlan, trees: [...ground.treePlan.trees, ...beyond.trees] } : ground.treePlan;
     const forest = await createForest({ renderer: ctx.renderer, camera: ctx.camera, plan: everyTree, season: seasonNow(params), quality: ctx.preset, culling });
     scene.add(forest.mesh); // every tree
-    forest.setLamps(cityLights.lamps, cityLights.lampHeads); // light on the crowns, and room in them for the lanterns
+    forest.setLamps(cityLights.lamps, cityLights.lampHeads, cityLights.bannerY); // light on the crowns, and room in them for the lanterns and banners
     yield ['forest', forest];
     const drift = createDrift(ctx, { plan: ground.treePlan, season: seasonNow(params), heightAt: (x, z) => (ctx.decks ? ctx.decks.standY(x, z, ctx.surface.surfaceY(x, z)) : ctx.surface.surfaceY(x, z)) });
     if (drift) { scene.add(drift.mesh); yield ['drift', drift]; } // leaves and petals on the wind
