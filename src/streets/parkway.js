@@ -342,7 +342,7 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
     const ax = [q.tx, q.tz], P = (s, y, u) => [q.x + q.tx * s + q.nx * u, y, q.z + q.tz * s + q.nz * u];
     set('mid', FIN.wood, 0x4b6652); for (const [y, u] of [[0.45, -0.18], [0.45, 0.0], [0.45, 0.18]]) K.box(P(0, y, u), [0.9, 0.02, 0.075], ax);
     for (const y of [0.62, 0.8]) K.box(P(0, y, -0.28 - (y - 0.6) * 0.2), [0.9, 0.065, 0.018], ax);
-    set('close', FIN.steel, 0x2e3331); for (const s of [-0.75, 0.75]) { K.beam(P(s, 0, 0.2), P(s, 0.44, 0.2), 0.05, 0.05); K.beam(P(s, 0, -0.26), P(s, 0.88, -0.36), 0.05, 0.05); K.beam(P(s, 0.42, -0.27), P(s, 0.42, 0.22), 0.05, 0.04); K.beam(P(s, 0.64, -0.3), P(s, 0.64, 0.2), 0.05, 0.03); }
+    set('close', FIN.steel, 0x2e3331); for (const s of [-0.75, 0.75]) { K.beam(P(s, 0, 0.2), P(s, 0.64, 0.2), 0.05, 0.05); K.beam(P(s, 0, -0.26), P(s, 0.88, -0.36), 0.05, 0.05); K.beam(P(s, 0.42, -0.27), P(s, 0.42, 0.22), 0.05, 0.04); K.beam(P(s, 0.64, -0.3), P(s, 0.64, 0.2), 0.05, 0.03); }
     set('mid', FIN.concrete, 0xb9b4a8); K.box(P(0, 0.0, 0), [1.15, 0.012, 0.5], ax, 'b');
     walls.push({ ax: P(-0.9, 0, 0)[0], az: P(-0.9, 0, 0)[2], bx: P(0.9, 0, 0)[0], bz: P(0.9, 0, 0)[2], base: -1, top: 0.85, name: 'bench' });
   }
