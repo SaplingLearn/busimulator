@@ -99,6 +99,9 @@ export const GROUND_OPTIONS = {
   skirt: 6000, // metres of base plane beyond the map on every side
   sidewalkWidth: 2.4, // how far the sidewalk ribbon sticks out on each side of a street
   tiesFar: 150, // m: the ties of the commuter railway are drawn this near; stripes 0.35 m wide
+  // m: so near are drawn: the flush kerbs of the lawns, 0.16 m, and the thin grass along the beds; the footpaths, for whoever
+  // stands on the street (all the ground farther off is two or three pixels high; from a height src/culling.js draws them farther)
+  far: { 'ground-thin': 160, 'ground-paths': 700 },
   pavedReach: 6.5, // bare ground this near a street's carriageway is paved like its sidewalk
   curbWidth: 0.4, // ... and on a side OSM says has no sidewalk
   zebra: true, // draw road crossings as striped bars (false: a plain light ribbon)
@@ -140,6 +143,8 @@ export class FlatBuilder {
     this.frame = null;   // [ux, uz]: the way the pieces that follow lie; null: the campus's own
     this.at = null;      // [along, across, half width] of the next vertex
     this.lane = null;    // { w, at }: lanes of the ribbon that follows, `at` the middle of one, metres to the left
+    this.fine = [];      // [from, to, ...] in idx: pieces too narrow to be seen from afar
+    this.fineKinds = []; // and what each of these runs is, a name in GROUND_OPTIONS.far
   }
 
   /** hex (sRGB) -> [r,g,b] in the linear working space vertex colours are read in */
@@ -155,6 +160,12 @@ export class FlatBuilder {
     if (a) this.ext.push(kind + (l ? 0.95 * mod(l.at / l.w + 0.5, 1) : 0), Math.min(63, a[2]) + (l ? 64 * Math.round(l.w * 10) : 0), a[0], a[1]);
     else { const [ux, uz] = this.frame ?? CAMPUS_AXIS; this.ext.push(kind, 0, x * ux + z * uz, x * uz - z * ux); }
     return this.pos.length / 3 - 1;
+  }
+
+  /** What `paint` adds is drawn near the eye only (GROUND_OPTIONS.far), between what lies below it and what comes over it. */
+  thin(paint, kind = 'ground-thin') {
+    const from = this.idx.length; paint();
+    if (this.idx.length > from) { this.fine.push(from, this.idx.length); this.fineKinds.push(kind); }
   }
 
   /** Add a triangle, wound so its normal is +y. Degenerate triangles are skipped. */
@@ -352,6 +363,10 @@ export class FlatBuilder {
 // computed from the edge's endpoints in a fixed order, so the pieces on both sides of a cut line
 // share bit-identical vertices (no cracks). Everything outside the map rectangle (the skirt, the
 // river beyond the north edge) goes to one 'outside' chunk.
+//
+// What is too narrow to be seen from afar (FlatBuilder.thin) becomes a piece of its own, and with it what lies below and what
+// comes over it: the list has the topmost pieces of all cells first, then those below, and is drawn in that order. (Cell after
+// cell would do as well, but then the near-only pieces lie between the others and the draw falls into hundreds of runs.)
 
 const OUTSIDE = -1;
 
@@ -397,9 +412,10 @@ export function chunkFlat(b, bounds, bottomFirst = false) {
     ? OUTSIDE : cellKey(cellIndex(xe[ix - 1], GROUND_CELL), cellIndex(ze[iz - 1], GROUND_CELL)));
 
   const chunks = new Map();
+  const fine = b.fine ?? [], LAYERS = fine.length + 1; let layer = 0; // odd: a thin one
   const get = (key) => {
-    let c = chunks.get(key);
-    if (!c) chunks.set(key, (c = { key, pos: [], col: [], ext: [], idx: [], shared: new Map(), cut: new Map() }));
+    let c = chunks.get(key * LAYERS + layer);
+    if (!c) chunks.set(key * LAYERS + layer, (c = { key, layer, pos: [], col: [], ext: [], idx: [], shared: new Map(), cut: new Map() }));
     return c;
   };
   const P = b.pos, C = b.col, X = b.ext;
@@ -429,6 +445,7 @@ export function chunkFlat(b, bounds, bottomFirst = false) {
 
   const I = b.idx;
   for (let t = 0; t < I.length; t += 3) {
+    while (t >= fine[layer]) layer++;
     const a = I[t], bb = I[t + 1], cc = I[t + 2];
     const xs = [P[a * 3], P[bb * 3], P[cc * 3]], zs = [P[a * 3 + 2], P[bb * 3 + 2], P[cc * 3 + 2]];
     const ix0 = slab(xe, Math.min(...xs)), ix1 = slab(xe, Math.max(...xs));
@@ -479,10 +496,11 @@ export function chunkFlat(b, bounds, bottomFirst = false) {
     g.setIndex(count > 65535 ? new THREE.Uint32BufferAttribute(c.idx, 1) : new THREE.Uint16BufferAttribute(c.idx, 1));
     g.computeBoundingBox();
     g.computeBoundingSphere();
-    out.push({ key: c.key, geometry: g, cell: c.key === OUTSIDE ? null : keyCell(c.key) });
+    out.push({ key: c.key, layer: c.layer, kind: c.layer % 2 ? b.fineKinds[(c.layer - 1) / 2] : 'ground', geometry: g, cell: c.key === OUTSIDE ? null : keyCell(c.key) });
   }
-  // the outside first (it holds the skirt, the very bottom layer), then the cells in grid order
-  out.sort((p, q) => (p.key === OUTSIDE ? -1 : q.key === OUTSIDE ? 1 : p.key - q.key));
+  // layer by layer; in each the outside first (it holds the skirt, the very bottom layer), then the cells in grid order
+  const up = bottomFirst ? 1 : -1;
+  out.sort((p, q) => up * (p.layer - q.layer) || (p.key === q.key ? 0 : p.key === OUTSIDE ? -1 : q.key === OUTSIDE ? 1 : p.key - q.key));
   return out;
 }
 
@@ -520,9 +538,10 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   for (const [kind, colour] of [['yard', col.grass], ['walk', col.path], ['grass', col.grass], ['wood', col.wood], ['pitch', col.pitch]]) {
     for (const rings of areas[kind] ?? []) b.polygon(rings, Y, colour);
   }
-  lawnFringe(b, data, Y, col.coverFringe);
-  for (const rings of data.cover?.seams ?? []) b.polygon(rings, Y, col.path);
-  for (const run of lawnEdges(data, EDGE)) b.ribbon(run, EDGE / 2, EDGE / 2, Y, col.coverKerb, null, 6);
+  b.thin(() => {
+    lawnFringe(b, data, Y, col.coverFringe);
+    for (const run of lawnEdges(data, EDGE)) b.ribbon(run, EDGE / 2, EDGE / 2, Y, col.coverKerb, null, 6);
+  });
 
   // 3. water: the river from river.json, then OSM water (ponds, and the river again so there is
   //    water under the bridges, where river.json stops short)
@@ -576,7 +595,8 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
     const hit = (x, z) => (grid.get(Math.floor(x / G) * 100003 + Math.floor(z / G)) ?? []).some((q) => inRing(q, x, z));
     return (x, z, r) => { for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2 + 0.01; if (!hit(x + Math.cos(a) * r * 0.97, z + Math.sin(a) * r * 0.97) || !hit(x + Math.cos(a) * r * 0.5, z + Math.sin(a) * r * 0.5)) return false; } return true; };
   })();
-  {
+  b.thin(() => {
+    for (const rings of data.cover?.seams ?? []) b.polygon(rings, Y, col.path);
     const caps = new Map(), done = new Map();
     let cur = null;
     const flush = () => {
@@ -595,7 +615,7 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
       }
     }
     flush();
-  }
+  }, 'ground-paths');
 
   // 6. streets, one OSM layer at a time (cuttings, ground, bridges): sidewalk ribbons, then
   //    carriageways minor to major, then tracks, crossing bars and footbridges of that layer
@@ -813,7 +833,7 @@ function groundValue(data, river, { surface, omitRails, net, layout, collision }
   // one geometry per grid cell, clipped to it (see chunkFlat), plus one for outside the map
   const paint = (builder, name, first = []) => {
     triangles += builder.idx.length / 3;
-    return new ChunkedBatch([...first, ...chunkFlat(builder, wide, builder === mask).map((p) => ({ geometry: p.geometry, kind: 'ground', cell: p.cell }))], null, name, { cell: GROUND_CELL }).freeze();
+    return new ChunkedBatch([...first, ...chunkFlat(builder, wide, builder === mask).map((p) => ({ geometry: p.geometry, kind: p.kind, cell: p.cell, far: GROUND_OPTIONS.far[p.kind] }))], null, name, { cell: GROUND_CELL }).freeze();
   };
   const tieParts = ties.idx.length ? chunkFlat(ties, wide).map((p) => ({ geometry: p.geometry, kind: 'ground-ties', cell: p.cell, far: GROUND_OPTIONS.tiesFar })) : [];
   triangles += ties.idx.length / 3;

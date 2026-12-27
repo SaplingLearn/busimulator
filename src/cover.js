@@ -64,11 +64,11 @@ export function paintCover(b, cover, col, y) {
   }
   // where a lawn or bed ends at paving: a flush kerb of concrete. Painted here, so that every walk and street that goes over
   // the lawn goes over its edge as well. [kind, polygon, ring, corner, segments]
-  for (let i = 0; i + 4 < cover.edges.length; i += 5) {
+  b.thin(() => { for (let i = 0; i + 4 < cover.edges.length; i += 5) {
     const [k, p, q, at, n] = cover.edges.slice(i, i + 5), ring = cover.areas[COVER_KINDS[k]][p]?.[q]; if (!ring) continue;
     const N = ring.length / 2, pts = []; for (let j = 0; j <= n; j++) pts.push(ring[((at + j) % N) * 2], ring[((at + j) % N) * 2 + 1]);
     b.ribbon(pts, EDGE / 2, EDGE / 2, y, col.coverKerb, null, 6);
-  }
+  } });
 }
 
 /** Is a mapped path such a stub? */

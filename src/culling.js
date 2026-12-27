@@ -41,6 +41,7 @@
 
 import * as THREE from 'three';
 import { SUB, findChunkedBatches } from './chunks.js';
+import { GROUND_OPTIONS } from './ground.js';
 import { STREETS_LOD } from './street-kerbs.js';
 import { TIERS } from './streets/mesh-kit.js';
 import { PLANTING } from './planting.js';
@@ -77,6 +78,8 @@ export const TUNABLES = {
     'river-mid': { far: TIERS.mid.far, always: true },        // rails, fences, steps of the bridges and the parkway
     'river-close': { far: TIERS.close.far, always: true },
     planting: { far: PLANTING.far, always: true },            // hedges, front gardens
+    // the ground's footpaths (src/ground.js). `high`: metres farther for every metre the eye is above a man's height
+    'ground-paths': { far: GROUND_OPTIONS.far['ground-paths'], high: 60 },
   },
   hysteresis: 10,          // metres either side of a band edge before an instance switches
   bandsNeedFog: true,      // distance bands only apply while the scene has fog: the fog-free
@@ -209,7 +212,8 @@ export async function createCulling(ctx) {
       const off = noBands && !(o && o.always);
       kNear[k] = off ? (defNear[k] > 0 ? Infinity : 0) : (o && o.near !== undefined ? o.near : defNear[k]);
       kPad[k] = o && o.pad !== undefined ? o.pad : 0;
-      kFar[k] = off ? Infinity : Math.min(o && o.far !== undefined ? o.far + kPad[k] : defFar[k], fogFar);
+      const up = o && o.high ? o.high * 4 * Math.max(0, Math.floor((cam.y - 3) / 4)) : 0; // in steps of 4 m: every change looks at all instances anew
+      kFar[k] = off ? Infinity : Math.min(o && o.far !== undefined ? o.far + kPad[k] + up : defFar[k], fogFar);
       if (kNear[k] !== wasNear || kFar[k] !== wasFar) changed = true;
     }
     const doOcc = T.occlusion && occ.enabled;
