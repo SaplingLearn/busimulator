@@ -424,12 +424,13 @@ function car(spec, L) {
   if (far) parts.push(...(S.mirror === 'tall' ? box(mx + 0.13, my, -mu, 0.16, 0.32, 0.1, T.trim, '-x-y') : box(mx + 0.09, my, -mu, 0.18, 0.12, 0.1, T.roof, '-y-x')));
   else if (S.mirror === 'tall') {
     parts.push(...blob(mx + 0.13, my, -mu + 0.02, 0.17, 0.32, 0.12, T.trim, { p: 5, nu: near ? 10 : 6, nv: near ? 6 : 3 }));
-    if (near) parts.push(...box(mx + 0.02, my - 0.06, -mu, 0.12, 0.05, 0.06, T.trim), ...box(mx + 0.02, my + 0.08, -mu, 0.12, 0.04, 0.05, T.trim));
+    parts.push(...box(mx - 0.02, my - 0.06, -mu, 0.2, 0.05, 0.06, T.trim)); // (its arm, from inside the door)
+    if (near) parts.push(...box(mx + 0.02, my + 0.08, -mu, 0.12, 0.04, 0.05, T.trim));
     if (near) parts.push(...flat([[mx + 0.065, my - 0.12, -mu + 0.082], [mx + 0.2, my - 0.12, -mu + 0.082], [mx + 0.2, my + 0.13, -mu + 0.082], [mx + 0.065, my + 0.13, -mu + 0.082]], T.mirror));
   } else if (!far) {
-    parts.push(...blob(mx + 0.09, my + 0.015, -mu, 0.2, 0.135, 0.15, T.roof, { p: 3.4, nu: near ? 12 : 6, nv: near ? 7 : 3 }));
+    parts.push(...blob(mx + 0.09, my + 0.015, -mu, 0.2, 0.135, 0.15, T.roof, { p: 3.4, nu: near ? 12 : 6, nv: near ? 7 : 3 }), ...box(mx - 0.05, my - 0.05, -mu + 0.01, 0.2, 0.05, 0.085, T.trim, '+x')); // (and its arm, from inside the door)
     if (near) {
-      parts.push(...blob(mx + 0.075, my - 0.045, -mu + 0.005, 0.17, 0.055, 0.12, T.trim, { p: 4, nu: 8, nv: 3 }), ...box(mx - 0.02, my - 0.05, -mu + 0.01, 0.12, 0.05, 0.085, T.trim, '+x'), ...flat([[mx + 0.01, my - 0.03, -mu + 0.077], [mx + 0.165, my - 0.025, -mu + 0.077], [mx + 0.165, my + 0.055, -mu + 0.077], [mx + 0.01, my + 0.06, -mu + 0.077]], T.mirror));
+      parts.push(...blob(mx + 0.075, my - 0.045, -mu + 0.005, 0.17, 0.055, 0.12, T.trim, { p: 4, nu: 8, nv: 3 }), ...flat([[mx + 0.01, my - 0.03, -mu + 0.077], [mx + 0.165, my - 0.025, -mu + 0.077], [mx + 0.165, my + 0.055, -mu + 0.077], [mx + 0.01, my + 0.06, -mu + 0.077]], T.mirror));
       parts.push(...flat([[mx + 0.06, my + 0.0, -mu - 0.078], [mx + 0.19, my + 0.0, -mu - 0.055], [mx + 0.19, my + 0.012, -mu - 0.055], [mx + 0.06, my + 0.012, -mu - 0.078]].reverse(), T.ambR));
     }
   }
