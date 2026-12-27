@@ -107,6 +107,7 @@ def step_rail(mesh, ctx, w, u, run, h=.9, mat="kit_steel", stops=True):
     for y, o in run if stops else ():
         ring = [w.at(u + a, o + c) for a, c in ((-.05, -.05), (.05, -.05), (.05, .05), (-.05, .05))]
         ctx.record(G.oriented(ring, True), 0.0, y + h)
+        w.box(mesh, mat, u - .014, u + .014, y - .05, y + h - .03, o - .014, o + .014, "flrb")     # inside the round post: what stops shows from afar
 
 
 # ---- the glass of a ground floor --------------------------------------------------------------------
