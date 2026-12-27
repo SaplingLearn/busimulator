@@ -99,17 +99,18 @@ const BAY = {
       if (way > 0) { o.quad(m, ...q); o.quad(m, ...[...q].reverse()); } else { o.quad(m, ...[...q].reverse()); o.quad(m, ...q); }
     }
   },
-  wood(o, w, h) {
-    const n = Math.max(1, Math.round(w / 0.15));
-    for (const y of [0.3, h - 0.4]) box(o, 'railings_boards', w, 0.09, 0.04, { bevel: 0, at: [w / 2, y, -0.035] });
-    for (let i = 0; i < n; i++) box(o, 'railings_boards', w / n - 0.008, h - 0.05 - (i % 3) * 0.006, 0.02, { bevel: 0, open: '-y', at: [(w * (i + 0.5)) / n, 0.05, 0] });
+  wood(o, w, h) { // boards by turns on this side and on that of the far form (lines() below), two rails and a cap
+    const n = Math.max(1, Math.round(w / 0.14));
+    for (const y of [0.3, h - 0.4]) box(o, 'railings_boards', w, 0.09, 0.04, { bevel: 0, at: [w / 2, y, -0.044] });
+    for (let i = 0; i < n; i++) box(o, 'railings_boards', w / n - 0.004, h - 0.04 - (i % 3) * 0.004, 0.022, { bevel: 0, open: '-y', at: [(w * (i + 0.5)) / n, 0.04, i % 2 ? 0.013 : -0.013] });
+    box(o, 'railings_boards', w, 0.026, 0.11, { bevel: 0, at: [w / 2, h - 0.006, 0] });
   },
 };
 const POST = {
   rail: (o, h) => { box(o, 'railings_iron', 0.05, h + 0.03, 0.05, { bevel: 0.004, edges: 'top' }); box(o, 'railings_iron', 0.13, 0.01, 0.13, { bevel: 0, open: '-y' }); },
   bars: (o, h) => { box(o, 'railings_iron', 0.06, h + 0.05, 0.06, { bevel: 0.006, edges: 'top' }); box(o, 'railings_iron', 0.075, 0.02, 0.075, { bevel: 0.004, at: [0, h + 0.05, 0] }); },
   chain: (o, h) => { tube(o, 'railings_mesh', [[0, 0, 0], [0, h + 0.03, 0]], 0.03, { n: 7, caps: 'end' }); box(o, 'concrete', 0.2, 0.02, 0.2, { bevel: 0.006, edges: 'top' }); },
-  wood: (o, h) => { box(o, 'railings_boards', 0.09, h - 0.05, 0.09, { bevel: 0, open: '-y', at: [0, 0, -0.1] }); },
+  wood: (o, h) => { box(o, 'railings_boards', 0.09, h - 0.05, 0.09, { bevel: 0, open: '-y', at: [0, 0, -0.109] }); },
 };
 
 export function build(S, out) {
@@ -128,4 +129,4 @@ export function build(S, out) {
 }
 
 export const solid = () => runs.map((r) => ({ x: r.x, z: r.z, h: r.h, w: r.L, d: 0.06, top: r.top }));
-export const lines = (S) => runs.map((r) => ({ kind: 'fence', a: [r.s[0], r.s[1]], b: [r.s[2], r.s[3]], y: S.foot(r.x, r.z), h: r.top, bay: 2.4, color: COLOR[r.kind], body: { rail: 0.9, bars: 0.9, chain: 0, wood: 1 }[r.kind], solid: r.kind === 'wood' ? 0.03 : 0 }));
+export const lines = (S) => runs.map((r) => ({ kind: 'fence', a: [r.s[0], r.s[1]], b: [r.s[2], r.s[3]], y: S.foot(r.x, r.z), h: r.top, bay: 2.4, color: COLOR[r.kind], body: { rail: 0.9, bars: 0.9, chain: 0, wood: 1 }[r.kind], solid: r.kind === 'wood' ? 0.003 : 0 }));
