@@ -129,6 +129,7 @@ export async function createSite({ cover = true } = {}) {
   for (const b of net.bikeways) if (b.kind === 'track') trackSegs.line(b.pts, 0.75, b);
   const buildings = new Polys(); for (const f of footprints) buildings.poly(f.rings, f);
   const flat = {}; for (const k of ['plaza', 'parking', 'pitch', 'grass', 'wood', 'water']) { flat[k] = new Polys(80); for (const p of areas[k] ?? []) flat[k].poly(p, k); }
+  const seams = new Polys(80); for (const p of ground.cover?.seams ?? []) seams.poly(p, 1); // slivers of lawn between two walks, paved
 
   /** What is on top at (x, z): 'building' 'crossing' 'carriageway' 'driveway' 'track' (rails) 'cycletrack'
    *  'sidewalk' 'path' 'plaza' 'parking' 'pitch' 'grass' 'wood' 'water' or 'base' (bare paving). */
@@ -140,7 +141,7 @@ export async function createSite({ cover = true } = {}) {
     if (road) return cross ? 'crossing' : road.tag.k === 'service' ? 'driveway' : 'carriageway';
     if (trackSegs.hit(x, z)) return 'cycletrack';
     if (walkSegs.hit(x, z)) return 'sidewalk';
-    if (pathSegs.hit(x, z)) return 'path';
+    if (pathSegs.hit(x, z) || seams.hit(x, z)) return 'path';
     for (const k of ['plaza', 'parking', 'pitch', 'water', 'wood', 'grass']) if (flat[k].hit(x, z)) return k;
     return 'base';
   };

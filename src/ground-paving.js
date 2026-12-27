@@ -21,11 +21,11 @@ const WALK = { main: 5.6, other: 3.4 }; // m of sidewalk that goes on over a dri
 
 /** A way without what runs in the cutting: runs of points. */
 export const aboveGround = (pts, cut) => without(pts, (x, z) => cut.within(x, z));
-/** A line without the parts where `not(x, z)`, looked at every 2 m. */
-export function without(pts, not) {
+/** A line without the parts where `not(x, z)`, looked at every `step` m. */
+export function without(pts, not, step = 2) {
   const runs = []; let cur = null;
   for (let i = 0; i + 3 < pts.length; i += 2) {
-    const ex = pts[i + 2] - pts[i], ez = pts[i + 3] - pts[i + 1], n = Math.max(1, Math.ceil(hyp(ex, ez) / 2));
+    const ex = pts[i + 2] - pts[i], ez = pts[i + 3] - pts[i + 1], n = Math.max(1, Math.ceil(hyp(ex, ez) / step));
     for (let k = 0; k < n; k++) {
       const a = k / n, b = (k + 1) / n, t = (a + b) / 2, gone = not(pts[i] + ex * t, pts[i + 1] + ez * t);
       if (gone) { if (cur) cur.push(pts[i] + ex * a, pts[i + 1] + ez * a); cur = null; continue; }
@@ -68,7 +68,7 @@ export function walkFronts({ surface, collision }) {
         if (!(d > 2)) { if (d > 0 || ++miss > 2) close(); continue; } // (a doorway, a gap between two houses: the paving goes on across it)
         const v = { x, z, nx: g.nx, nz: g.nz, d, s: along(x, z) }; miss = 0;
         if (last && (last.nx * v.nx + last.nz * v.nz < 0.98 || hyp(x - last.x, z - last.z) > 5)) close();
-        else if (last && Math.abs(last.d - d) > 1.2) { const m = (a, b) => (a + b) / 2, p = { x: m(last.x, x), z: m(last.z, z), nx: v.nx, nz: v.nz, s: m(last.s, v.s) }; run.push({ ...p, d: last.d }, { ...p, d }); }
+        else if (last && Math.abs(last.d - d) > 1.2 && !(Math.abs(wallAt((last.x + x) / 2, (last.z + z) / 2, g.nx, g.nz) - (last.d + d) / 2) < 0.4)) /* (not a wall that runs askew to the kerb) */ { const m = (a, b) => (a + b) / 2, p = { x: m(last.x, x), z: m(last.z, z), nx: v.nx, nz: v.nz, s: m(last.s, v.s) }; run.push({ ...p, d: last.d }, { ...p, d }); }
         run.push(v);
       }
     }
@@ -98,10 +98,20 @@ export function paintWalks(b, col, y, fronts) {
 }
 
 /** The course of pavers along the walls and the avenue's brick strip: over the ribbons of the sidewalk. */
-export function paintCourses(b, col, y, { fronts, surface, layout }) {
-  for (const { run } of fronts) for (let i = 0; i + 1 < run.length; i++) {
-    const p = run[i], q = run[i + 1], P = (v, d) => [v.x + v.nx * d, v.z + v.nz * d]; if (Math.min(p.d, q.d) < 2.6 || hyp(p.x - q.x, p.z - q.z) < 1e-3) continue;
-    flat(b, [...P(p, p.d - COURSE), ...P(q, q.d - COURSE), ...P(q, q.d + UNDER), ...P(p, p.d + UNDER)], [p.s, 0, q.s, 0, q.s, COURSE + UNDER, p.s, COURSE + UNDER], col.wallCourse, y);
+export function paintCourses(b, col, y, { fronts, surface, layout, green = () => false }) {
+  for (const { run } of fronts) for (let i = 0, on = 0; i + 1 < run.length; i++) {
+    const p = run[i], q = run[i + 1], P = (v, d) => [v.x + v.nx * d, v.z + v.nz * d], step = (j) => hyp(run[j].x - run[j + 1].x, run[j].z - run[j + 1].z); if (step(i) < 1e-3) continue;
+    if (!i || step(i - 1) < 1e-3) { on = 0; for (let j = i; j + 1 < run.length && step(j) >= 1e-3; j++) on += step(j); } // metres to the next corner of the wall
+    if (Math.min(p.d, q.d) < 2.6 || on < 2.4) continue; // (nobody lays two slabs by themselves)
+    // (none where the house stands in its lawn: only the pieces of it with paving in front)
+    const l = step(i), n = Math.max(1, Math.round(l / 0.8)), mix = (t) => ({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t, nx: p.nx + (q.nx - p.nx) * t, nz: p.nz + (q.nz - p.nz) * t, d: p.d + (q.d - p.d) * t, s: p.s + (q.s - p.s) * t });
+    for (let k = 0, from = -1; k <= n; k++) {
+      const m = k < n ? mix((k + 0.5) / n) : null, bare = m && !green(...P(m, m.d - COURSE - 0.4));
+      if (bare && from < 0) from = k;
+      if (bare || from < 0) continue;
+      const u = mix(from / n), v = mix(k / n), whole = from === 0 && k === n; from = -1;
+      if (whole || hyp(u.x - v.x, u.z - v.z) > 2.4) flat(b, [...P(u, u.d - COURSE), ...P(v, v.d - COURSE), ...P(v, v.d + UNDER), ...P(u, u.d + UNDER)], [u.s, 0, v.s, 0, v.s, COURSE + UNDER, u.s, COURSE + UNDER], col.wallCourse, y);
+    }
   }
   if (!layout) return;
   const { kerbs, segs } = surface, o = {};
@@ -133,27 +143,67 @@ export function paintBorder(b, ring, w, c, y) {
 
 const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
 /** Is a point in one of these areas (rings, the first the outer)? Looked up by box. */
-function areaIndex(lists) {
+export function areaIndex(lists) {
   const all = lists.flat().map((p) => { const r = p[0]; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); } return { p, x0, x1, z0, z1 }; });
   return (x, z) => all.some((a) => x > a.x0 && x < a.x1 && z > a.z0 && z < a.z1 && a.p.every((r, k) => inRing(r, x, z) === (k === 0)));
+}
+
+/** Where the lawns of the map end at asphalt or slabs, in the open: runs of points for a flush kerb, half its width inside the lawn. */
+export function lawnEdges({ areas = {}, cover }, wide) {
+  const green = areaIndex([areas.grass ?? [], areas.wood ?? [], areas.pitch ?? [], areas.yard ?? [], cover?.areas.lawn ?? [], cover?.areas.wood ?? []]), hard = areaIndex([areas.parking ?? [], areas.plaza ?? [], cover?.areas.lot ?? [], cover?.areas.court ?? [], cover?.areas.brick ?? []]), out = [];
+  for (const p of [...areas.grass ?? [], ...areas.wood ?? []]) p.forEach((r, k) => {
+    let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1];
+    const side = a > 0 === (k === 0) ? 1 : -1, n = r.length / 2; let run = null, last = -1; // (out of the lawn: to the right of its way round, z down)
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, ax = r[i * 2], az = r[i * 2 + 1], ex = r[j * 2] - ax, ez = r[j * 2 + 1] - az, L = hyp(ex, ez); if (L < 0.05) continue; const nx = (ez / L) * side, nz = (-ex / L) * side, m = Math.max(1, Math.round(L / 0.8));
+      for (let t = 0; t < m; t++) {
+        const x = ax + (ex * (t + 0.5)) / m, z = az + (ez * (t + 0.5)) / m, at = (s) => [ax + ex * s - (nx * wide) / 2, az + ez * s - (nz * wide) / 2];
+        if (!hard(x + nx * 0.4, z + nz * 0.4) || green(x + nx * 0.4, z + nz * 0.4)) { run = null; continue; }
+        if (!run) { out.push((run = at(t / m))); last = -1; } if (last === i) run.length -= 2; run.push(...at((t + 1) / m)); last = i;
+      }
+    }
+  });
+  return out.filter((q) => { let l = 0; for (let i = 2; i < q.length; i += 2) l += hyp(q[i] - q[i - 2], q[i + 1] - q[i - 1]); return l > 1.2; });
+}
+
+const FRINGE = 1.7; // m
+/** Grass thins out into the bare earth under trees: a band outside the lawns, whose share of grass (across) falls from 1 to 0. */
+export function lawnFringe(b, { areas = {}, cover }, y, c) {
+  if (!cover) return;
+  const lawns = [...areas.grass ?? [], ...areas.yard ?? [], ...cover.areas.lawn], lawn = areaIndex([lawns, areas.wood ?? [], areas.pitch ?? []]), bed = areaIndex([cover.areas.wood]), firm = areaIndex([areas.walk ?? [], areas.plaza ?? [], areas.parking ?? []]);
+  for (const p of lawns) p.forEach((r, k) => {
+    const n = r.length / 2, q = []; let a = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n, ex = r[j * 2] - r[i * 2], ez = r[j * 2 + 1] - r[i * 2 + 1], L = hyp(ex, ez); a += r[i * 2] * r[j * 2 + 1] - r[j * 2] * r[i * 2 + 1]; if (L > 0.02) q.push({ x: r[i * 2], z: r[i * 2 + 1], ex: ex / L, ez: ez / L, L }); }
+    const side = a > 0 === (k === 0) ? 1 : -1; let last = null;
+    const point = (x, z, nx, nz) => { let w = 0; while (w < FRINGE && bed(x + nx * (w + 0.35), z + nz * (w + 0.35)) && !lawn(x + nx * (w + 0.35), z + nz * (w + 0.35)) && !firm(x + nx * (w + 0.35), z + nz * (w + 0.35))) w += 0.35; return { x, z, w, nx, nz }; };
+    const next = (v) => {
+      if (last && Math.max(last.w, v.w) > 0.3) flat(b, [last.x, last.z, v.x, v.z, v.x + v.nx * v.w, v.z + v.nz * v.w, last.x + last.nx * last.w, last.z + last.nz * last.w], [0, 1, 0, 1, 0, 0, 0, 0], c, y);
+      last = v;
+    };
+    for (let i = 0; i <= q.length; i++) {
+      const e = q[i % q.length], o = q[(i + q.length - 1) % q.length]; let nx = (e.ez + o.ez) * side, nz = -(e.ex + o.ex) * side; const l = hyp(nx, nz) || 1, wide = Math.min(1.5, 2 / l); nx *= wide / l; nz *= wide / l; // (mitred)
+      next(point(e.x, e.z, nx, nz)); if (i === q.length) break;
+      const m = Math.max(1, Math.round(e.L / 2)); for (let t = 1; t < m; t++) next(point(e.x + e.ex * e.L * t / m, e.z + e.ez * e.L * t / m, e.ez * side, -e.ex * side));
+    }
+  });
 }
 
 /** { pieces, lines, ends } of src/drive-shape.js, and `walks`: where the sidewalk goes on over a driveway,
  *  { q: [x, z, ...], at: [along, across, ...] }. `inLot(x, z)`: on a parking lot, whose aisles have no edge. */
 export function drivePlan({ data, surface }) {
-  const shape = driveShape(surface.roads, surface.ways, surface.isRoad), walks = [], near = {};
+  const shape = driveShape(surface.roads, surface.ways, surface.isRoad), walks = [], near = {}, inLot = areaIndex([data.areas?.parking ?? [], data.cover?.areas?.lot ?? []]);
   for (const a of surface.aprons) {
     const r = surface.roads[a.road]; if (r.k !== 'service') continue;
     const k = surface.nearestKerb(a.x, a.z, 1, near), most = k && surface.kerbs[k.kerb].main ? WALK.main : WALK.other;
     let deep = 0; while (deep < most && !surface.isRoad(a.x + a.nx * (deep + 0.2), a.z + a.nz * (deep + 0.2))) deep += 0.2;
     if (deep < 1.2) continue;
+    for (let d = 2.4; d < deep; d += 0.2) if ([-1, 1].some((s) => inLot(a.x + a.nx * d - a.nz * s * (r.w / 2 + 1), a.z + a.nz * d + a.nx * s * (r.w / 2 + 1)))) deep = d; // (beside a lot it is no deeper than the sidewalk)
     // along the driveway itself, which may meet the kerb askew
     const p = r.pts; let best = Infinity, ux = a.nx, uz = a.nz;
     for (let i = 0; i + 3 < p.length; i += 2) { const ex = p[i + 2] - p[i], ez = p[i + 3] - p[i + 1], L = hyp(ex, ez) || 1, t = Math.max(0, Math.min(1, ((a.x - p[i]) * ex + (a.z - p[i + 1]) * ez) / (L * L))), d = hyp(p[i] + ex * t - a.x, p[i + 1] + ez * t - a.z); if (d < best) { best = d; const sg = ex * a.nx + ez * a.nz < 0 ? -1 : 1; ux = (ex / L) * sg; uz = (ez / L) * sg; } }
     const c = Math.max(0.5, ux * a.nx + uz * a.nz), half = (r.w / 2 + EDGING + 0.1) / c, tx = -a.nz, tz = a.nx, P = (u, v) => [a.x + tx * u + (ux * v) / c, a.z + tz * u + (uz * v) / c];
     walks.push({ q: [...P(-half, -0.3), ...P(half, -0.3), ...P(half, deep), ...P(-half, deep)], at: [-half, -0.3, half, -0.3, half, deep, -half, deep] });
   }
-  return { ...shape, walks, inLot: areaIndex([data.areas?.parking ?? [], data.cover?.areas?.lot ?? []]) };
+  return { ...shape, walks, inLot };
 }
 
 /** In the place of the ribbons of service ways. */
@@ -166,10 +216,12 @@ export function paintDrives(b, col, y, plan) {
     const out = []; for (let i = 0; i < n; i++) { const a = closed || i > 0 ? nor(i - 1) : nor(i), e = closed || i < n - 1 ? nor(i) : a; let x = a[0] + e[0], z = a[1] + e[1]; const l = hyp(x, z) || 1, k = 1 / Math.max(0.4, (x * a[0] + z * a[1]) / l); out.push([(x / l) * k, (z / l) * k]); }
     let run = 0;
     for (let i = 0; i < m; i++) {
-      const j = (i + 1) % n, L = hyp(X(j) - X(i), Z(j) - Z(i)), e = nor(i), mx = (X(i) + X(j)) / 2, mz = (Z(i) + Z(j)) / 2, s0 = run; run += L;
-      if (plan.inLot(mx + e[0] * 0.6, mz + e[1] * 0.6)) continue;
-      const S = (w0, w1, c) => flat(b, [X(i) + out[i][0] * w0, Z(i) + out[i][1] * w0, X(j) + out[j][0] * w0, Z(j) + out[j][1] * w0, X(j) + out[j][0] * w1, Z(j) + out[j][1] * w1, X(i) + out[i][0] * w1, Z(i) + out[i][1] * w1], [s0, w0, s0 + L, w0, s0 + L, w1, s0, w1], c, y);
-      S(0, EDGING, col.laneEdge);
+      const j = (i + 1) % n, L = hyp(X(j) - X(i), Z(j) - Z(i)), e = nor(i), s0 = run, k = Math.max(1, Math.round(L / 0.6)); run += L;
+      const at = (t, w) => [X(i) + (X(j) - X(i)) * t + (out[i][0] + (out[j][0] - out[i][0]) * t) * w, Z(i) + (Z(j) - Z(i)) * t + (out[i][1] + (out[j][1] - out[i][1]) * t) * w];
+      for (let a = 0, c = 0; a < k; a = c + 1) { // (as far as no lot lies beside it)
+        for (c = a; c < k; c++) { const t = (c + 0.5) / k; if (plan.inLot(X(i) + (X(j) - X(i)) * t + e[0] * 0.6, Z(i) + (Z(j) - Z(i)) * t + e[1] * 0.6)) break; }
+        if (c > a) flat(b, [...at(a / k, 0), ...at(c / k, 0), ...at(c / k, EDGING), ...at(a / k, EDGING)], [s0 + (L * a) / k, 0, s0 + (L * c) / k, 0, s0 + (L * c) / k, EDGING, s0 + (L * a) / k, EDGING], col.laneEdge, y);
+      }
     }
   }
   for (const w of plan.walks) flat(b, w.q, w.at, col.driveWalk, y);

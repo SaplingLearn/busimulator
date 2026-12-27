@@ -58,11 +58,11 @@ import { toWorld } from './frame.js';
 import { baked } from './baked.js';
 import { CELL_SIZE, ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
 import { applyStreetRecords, RECORDS_PATH } from './street-records.js';
-import { COVER_PATH, paintCover, withCover } from './cover.js';
+import { COVER_PATH, EDGE, paintCover, withCover } from './cover.js';
 import { joinWays, WAYS_PATH } from './beyond-ways.js';
 import { KIND, groundMaterial } from './street-surface.js';
 import { createSurface, isLowered, ribbonPieces, ROAD_Y } from './surface.js';
-import { paintBorder, aboveGround, drivePlan, paintCourses, paintDrives, paintWalks, walkFronts, without } from './ground-paving.js';
+import { paintBorder, aboveGround, areaIndex, drivePlan, lawnEdges, lawnFringe, paintCourses, paintDrives, paintWalks, walkFronts, without } from './ground-paving.js';
 import { createCutting } from './streets/cutting.js';
 import { trees_landscape_plan } from './trees-landscape.js';
 import { isDrive } from './drive-shape.js';
@@ -75,7 +75,7 @@ export const PALETTE = {
   wood: 0x7b9c62,
   pitch: 0x74a45a,
   water: 0x7c98a8, // far off only: near the eye src/streets/river.js draws the river
-  parking: 0x8a8988, // worn asphalt, like the aisles through it
+  parking: 0x8e8e8d, // worn asphalt, the same as the aisles through it
   plaza: 0xddd2bd,
   sidewalk: 0xd6d1c6, // the ribbon under streets
   path: 0xd6d1c6, // mapped footways and paths: the same paving as the ribbon, so that they merge
@@ -87,18 +87,18 @@ export const PALETTE = {
   driveWalk: 0xcbc6bb, // the sidewalk where a driveway goes over it: concrete, a shade greyer (src/ground-paving.js)
   wallCourse: 0xa9a49a, // the pavers along the walls
   kerbBrick: 0x9a5746, // the avenue's brick strip (docs/streets/central.md 2)
-  roadService: 0x939392, // driveways, alleys, parking aisles
+  roadService: 0x8e8e8d, // driveways, alleys, parking aisles
   crossing: 0xf8f6ee, // zebra bars
   railBed: 0xb9b0a3,
   railTie: 0x8f8579,
   // what the map says nothing about (src/cover.js)
-  coverLot: 0x888785, coverCourt: 0xcbc6bb, coverBrick: 0xa67a68, coverGravel: 0xa19b91, coverWood: 0x84795a, coverLawn: 0x83a45f, coverKerb: 0xb9b5ab, coverEarth: 0x8d8068,
+  coverLot: 0x8e8e8d, coverCourt: 0xd6d1c6, coverBrick: 0xa67a68, coverGravel: 0xa19b91, coverWood: 0x84795a, coverLawn: 0x83a45f, coverFringe: 0x83a45f, coverKerb: 0xb9b5ab,
 };
 
 export const GROUND_OPTIONS = {
   skirt: 6000, // metres of base plane beyond the map on every side
   sidewalkWidth: 2.4, // how far the sidewalk ribbon sticks out on each side of a street
-  tiesFar: 150, // m: the ties of the commuter railway and the edges of the cover (src/cover.js) are drawn this near; stripes 0.1 to 0.35 m wide
+  tiesFar: 150, // m: the ties of the commuter railway are drawn this near; stripes 0.35 m wide
   pavedReach: 6.5, // bare ground this near a street's carriageway is paved like its sidewalk
   curbWidth: 0.4, // ... and on a side OSM says has no sidewalk
   zebra: true, // draw road crossings as striped bars (false: a plain light ribbon)
@@ -512,7 +512,7 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   for (const sec of cut.sections) for (const c of sec.covers ?? []) if (c.ring?.length > 2) b.polygon([c.ring.flat()], Y, col.sidewalk);
 
   // 1c. what the map does not know, from the land cover survey: yards, courts, lots, the rail yard. The mapped things go over it
-  if (data.cover) paintCover(b, ties, data.cover, col, Y);
+  if (data.cover) paintCover(b, data.cover, col, Y);
 
   // 2. soft ground: grass, wood, pitches
   const areas = data.areas ?? {};
@@ -520,6 +520,9 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   for (const [kind, colour] of [['yard', col.grass], ['walk', col.path], ['grass', col.grass], ['wood', col.wood], ['pitch', col.pitch]]) {
     for (const rings of areas[kind] ?? []) b.polygon(rings, Y, colour);
   }
+  lawnFringe(b, data, Y, col.coverFringe);
+  for (const rings of data.cover?.seams ?? []) b.polygon(rings, Y, col.path);
+  for (const run of lawnEdges(data, EDGE)) b.ribbon(run, EDGE / 2, EDGE / 2, Y, col.coverKerb, null, 6);
 
   // 3. water: the river from river.json, then OSM water (ponds, and the river again so there is
   //    water under the bridges, where river.json stops short)
@@ -538,7 +541,8 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
 
   // 5. paths at ground level. Crossings are drawn here too as plain footway so the walking
   //    network stays connected under the streets; their bars come later, on top of the road.
-  const pathColor = (p) => (p.asphalt ? col.pathAsphalt : p.k === 'c' ? col.cycleway : p.k === 's' ? col.steps : col.path);
+  //    (Mapped steps and cycleways without a track of their own are pieces of sidewalk; in a plaza a path is the plaza's own paving.)
+  const pathColor = (p) => (p.asphalt ? col.pathAsphalt : col.path), plazaAt = areaIndex([areas.plaza ?? []]), greenAt = areaIndex([areas.grass ?? []]);
   const pathRank = { c: 0, s: 1 };
   const groundPaths = [], raisedPaths = [];
   // `deck`: drawn as a real structure by src/streets/bridges.js
@@ -569,7 +573,11 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
     for (const p of groundPaths) {
       const c = pathColor(p);
       if (c !== cur) { flush(); cur = c; }
-      for (const pts of p.k === 'c' && trackAt ? without(p.pts, trackAt) : [p.pts]) b.ribbon(pts, p.w / 2, p.w / 2, Y, c, caps, 8);
+      const n = p.pts.length, whole = (x, z) => (x === p.pts[0] && z === p.pts[1]) || (x === p.pts[n - 2] && z === p.pts[n - 1]);
+      for (const part of p.k === 'c' && trackAt ? without(p.pts, trackAt) : [p.pts]) for (const pts of c === col.path ? without(part, (x, z) => plazaAt(x, z) && !greenAt(x, z), 0.4) : [part]) {
+        b.ribbon(pts, p.w / 2, p.w / 2, Y, c, caps, 8);
+        for (const i of [0, pts.length - 2]) if (!whole(pts[i], pts[i + 1])) caps.delete(pts[i] + ',' + pts[i + 1]); // cut off square
+      }
     }
     flush();
   }
@@ -643,7 +651,7 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
     if (!green) b.polygon([ring], Y, col.sidewalk);
   }
 
-  paintCourses(b, col, Y, { fronts, surface, layout });
+  paintCourses(b, col, Y, { fronts, surface, layout, green: areaIndex([areas.yard ?? [], areas.grass ?? [], areas.wood ?? [], data.cover?.areas.lawn ?? [], data.cover?.areas.wood ?? []]) });
 
   // 7. what the streets have besides their ribbons (rounded corners, cut islands, the way over the
   //    railway), first: the ribbons paint over it

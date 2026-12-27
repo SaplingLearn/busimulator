@@ -24,7 +24,7 @@ import { LOOK_GLSL, NEAR_LAMPS, SKY_GLSL, lookUniforms, skyUniforms } from './lo
 import { MIRROR_GLSL, mirrorUniforms } from './look-mirror.js';
 import { MARKS_TILE } from './look-grain.js';
 
-const K = { plain: 0, base: 1, slab: 2, flag: 3, road: 4, lot: 5, fresh: 6, paint: 7, brick: 8, herring: 9, brickRoad: 10, paver: 11, granite: 12, soil: 13, gravel: 14, grass: 15, turf: 16, water: 17, litter: 18, ballast: 19 };
+const K = { plain: 0, base: 1, slab: 2, flag: 3, road: 4, lot: 5, fresh: 6, paint: 7, brick: 8, herring: 9, brickRoad: 10, paver: 11, granite: 12, soil: 13, gravel: 14, grass: 15, turf: 16, water: 17, litter: 18, ballast: 19, fringe: 20 };
 /** What a colour of PALETTE (src/ground.js) or MARKING_COLORS (src/markings.js) is made of. One that is not here stays plain. */
 export const KIND = {
   base: K.base, outside: K.litter, grass: K.grass, wood: K.grass, pitch: K.turf, water: K.water, parking: K.lot, plaza: K.flag, sidewalk: K.slab, path: K.slab, pathAsphalt: K.lot,
@@ -35,14 +35,15 @@ export const KIND = {
   unionBrick: K.brick, arenaBrick: K.brick, unionCourse: K.plain, kenmorePaver: K.herring, kenmoreBrick: K.brick, kenmoreSoldier: K.brickRoad,
   turfA: K.turf, turfB: K.turf, patioPaver: K.paver, patioJoint: K.granite,
   fieldLine: K.turf, fieldFaint: K.turf, fieldTurf: K.turf, fieldGrass: K.turf, fieldDirt: K.soil, courtLine: K.plain, trackRubber: K.plain, courtClay: K.soil, courtOut: K.plain, courtIn: K.plain, courtAsphalt: K.fresh, // src/sports-fields.js
-  coverLot: K.lot, coverCourt: K.slab, coverBrick: K.brick, coverGravel: K.ballast, coverWood: K.litter, coverLawn: K.grass, coverKerb: K.granite, coverEarth: K.soil, // src/cover.js
+  coverLot: K.lot, coverCourt: K.slab, coverBrick: K.brick, coverGravel: K.ballast, coverWood: K.litter, coverLawn: K.grass, coverFringe: K.fringe, coverKerb: K.granite, // src/cover.js
 };
 const KINDS = Object.keys(K).length;
 /** Per kind: metres of ground one tile of lookGrain covers, its channel, how strongly it shows. */
 const GRAIN = { plain: [1.5, 'g', 0.1], base: [2.2, 'g', 0.24], slab: [2.2, 'g', 0.2], flag: [2.2, 'g', 0.2], road: [0.75, 'r', 0.44], lot: [0.7, 'r', 0.44], fresh: [0.75, 'r', 0.36], paint: [0.75, 'r', 0.44],
-  brick: [1.3, 'g', 0.2], herring: [1.3, 'g', 0.2], brickRoad: [1.3, 'g', 0.2], paver: [0.7, 'b', 0.2], granite: [0.6, 'b', 0.3], soil: [0.9, 'r', 0.6], gravel: [1.1, 'r', 0.4], grass: [1.7, 'a', 0.55], turf: [1.7, 'a', 0.3], water: [2.2, 'g', 0], litter: [1.3, 'a', 0.5], ballast: [1.1, 'r', 0.5] };
+  brick: [1.3, 'g', 0.2], herring: [1.3, 'g', 0.2], brickRoad: [1.3, 'g', 0.2], paver: [0.7, 'b', 0.2], granite: [0.6, 'b', 0.3], soil: [0.9, 'r', 0.6], gravel: [1.1, 'r', 0.4], grass: [1.7, 'a', 0.55], turf: [1.7, 'a', 0.3], water: [2.2, 'g', 0], litter: [1.3, 'a', 0.5], ballast: [1.1, 'r', 0.5], fringe: [1.7, 'a', 0.5] };
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : String(x));
+const EARTH = new THREE.Color(0x84795a).toArray().map((v) => v.toFixed(4)).join(', '); // coverWood of src/ground.js
 const ROUGH = 0.4; // how far the grain leans, for a grain that shows with strength 1
 
 /** Shared by the three shaders. */
@@ -370,7 +371,8 @@ const body = /* glsl */ `
     c *= 1.0 + 0.3 * a * exp(-px * 0.7);
   } else if (kind == ${K.soil} || kind == ${K.gravel}) {
     c *= 1.0 + grain + 0.24 * mid + 0.16 * slow;
-  } else if (kind == ${K.litter}) { // under trees: old leaves on bare earth, and low green in between, never cut
+  } else if (kind == ${K.litter} || kind == ${K.fringe}) { // under trees: old leaves on bare earth, and low green in between, never cut
+    vec3 lawn_ = c; if (kind == ${K.fringe}) tint = vec3(${EARTH});
     float b1 = textureGrad(lookMarks, P / 3.7 + 0.37, Dx / 3.7, Dy / 3.7).b - 0.5, low = smoothstep(-0.12, 0.16, 0.8 * mid + 0.9 * slow + 0.6 * b1);
     c = mix(tint * vec3(1.06, 0.95, 0.83) * (1.0 + 0.8 * grain), tint * vec3(0.7, 1.04, 0.56) * (1.0 + 1.25 * grain), low) * (1.0 + 0.3 * b1 + 0.2 * slow);
     if (mid_ && px < 0.06) { // leaves that lie by themselves
@@ -380,6 +382,11 @@ const body = /* glsl */ `
       c = mix(c, tint * mix(vec3(1.7, 1.2, 0.7), vec3(1.0, 0.72, 0.55), fract(h * 211.0)), 0.75 * on);
     }
     c *= mix(vec3(1.0), vec3(0.55, 0.52, 0.56), lookState.x);
+    if (kind == ${K.fringe}) { // where the lawn begins: g.y is its share of the ground
+      lawn_ *= (1.0 + grain) * (1.0 + 0.3 * mid + 0.25 * slow);
+      lawn_ = mix(lawn_, lawn_ * vec3(1.18, 1.01, 0.8), smoothstep(-0.02, 0.3, slow + 0.7 * mid)) * mix(vec3(1.0), vec3(0.46, 0.44, 0.50), lookState.x);
+      float far_ = 2.0 * g.y - 1.0; c = mix(c, lawn_, smoothstep(-0.22, 0.22, far_ + (1.0 - abs(far_)) * (2.2 * b1 + 1.6 * mid + 0.5 * grain)));
+    }
   } else if (kind == ${K.ballast}) { // broken stone and cinders, driven over: grey, rusty and earthy by turns, weeds where nobody drives
     float b1 = textureGrad(lookMarks, P / 9.3 + 0.21, Dx / 9.3, Dy / 9.3).b - 0.5, b2 = textureGrad(lookMarks, P.yx / 47.0 + 0.63, Dx.yx / 47.0, Dy.yx / 47.0).b - 0.5;
     c *= 1.0 + grain + 0.26 * mid + 0.3 * b1 + 0.45 * b2;
@@ -409,7 +416,7 @@ const body = /* glsl */ `
   }
   if (lookWet > 0.003 && kind != ${K.water} && kind != ${K.grass} && kind != ${K.turf} && kind != ${K.base}) {
     // low places: slow waves of the ground, the gutter, the ruts of the wheels; the film dries last where they are
-    bool hard = kind != ${K.soil} && kind != ${K.gravel} && kind != ${K.litter} && kind != ${K.ballast};
+    bool hard = kind != ${K.soil} && kind != ${K.gravel} && kind != ${K.litter} && kind != ${K.fringe} && kind != ${K.ballast};
     float road_ = float(kind >= ${K.road} && kind <= ${K.paint});
     float low = 0.5 + 1.25 * slow + 0.75 * mid + 0.30 * smoothstep(-0.8, -0.03, edge) * step(edge, 0.02) + 0.10 * road_ + 0.3 * rim.z; // and it stands in the joints when the stones are dry already
     if (!mid_) grain = 0.0;
