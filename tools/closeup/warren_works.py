@@ -25,7 +25,7 @@ BUILDINGS = {"relation/20512578"}
 PLAIN = {
     "warren_old_frame": (34, 36, 40), "warren_old_panel_paint": (48, 58, 76), "warren_old_silver_frame": (158, 160, 160),
     "warren_new_panel_paint": (92, 97, 100), "warren_coping_stone": (206, 200, 188),
-    "warren_wrap_fabric": (236, 235, 228), "warren_wrap_shade_fabric": (222, 222, 216), "warren_wrap_seam_fabric": (247, 246, 240), "warren_wrap_fold_fabric": (227, 226, 220),
+    "warren_wrap_fabric": (236, 235, 228), "warren_wrap_panel_fabric": (236, 235, 228), "warren_wrap_shade_fabric": (222, 222, 216), "warren_wrap_seam_fabric": (247, 246, 240), "warren_wrap_fold_fabric": (227, 226, 220),
     "warren_net_fabric": (62, 59, 58), "warren_net_pale_fabric": (76, 72, 70), "warren_net_dark_fabric": (52, 50, 50), "warren_net_cord_fabric": (166, 84, 58),
     "warren_tube_steel": (150, 151, 150), "warren_beam_steel": (92, 98, 108), "warren_plank_wood": (150, 134, 110), "warren_deck_wood": (128, 112, 90),
     "warren_shed_board": (226, 226, 220), "warren_shed_board_grey": (208, 209, 205), "warren_shed_under_wood": (176, 158, 128),
@@ -150,7 +150,7 @@ def wrapped(mesh, ctx, T, R, ends, n_ax, y0, y_roof):
         rng = K.rng("warren", f"wrap{i}")
         foot = _here["cap"] - .1 if abs(out) > .7 else y0       # on the podium's roof; over the street and the alley down to the net
         for u0, u1, d in line:
-            pale = "warren_wrap_fabric" if d else ("warren_wrap_fabric" if out > .7 else "warren_wrap_shade_fabric")
+            pale = "warren_wrap_panel_fabric" if d else ("warren_wrap_fabric" if out > .7 else "warren_wrap_shade_fabric")
             w.rect(mesh, pale, u0, u1, foot, y1, d)
             if d:
                 w.box(mesh, "warren_wrap_shade_fabric", u0, u1, foot, y1, 0, d, "lrtb")
@@ -164,10 +164,11 @@ def wrapped(mesh, ctx, T, R, ends, n_ax, y0, y_roof):
                         continue
                     f = [(x, lo, d + .03), (x + wide, lo, d + .03), (x + wide * .5 + lean, hi, d + .03)] if rng.random() < .5 else [(x + lean, lo, d + .03), (x + wide, hi, d + .03), (x, hi, d + .03)]
                     w.face(mesh.detail, "warren_wrap_fold_fabric", f)
-        # what shines through it at night: the lamps of the stair in the core, a few working lights; dim (citylights.js)
+        # what shines through it at night: the lamps of the stair in the core, a few working lights; dim (citylights.js).
+        # "panel" in the sheet's name and lit_soft: a glow on a board, no window with a room behind it (settle_lit() in the generator)
         for u0, u1, d in bays:
             for k in (1, 3, 5, 7, 9):
-                K.glow(ctx, w, K.Rect(u0 + .5, u1 - .5, seams[k] - 1.5, seams[k] - .3), d + .06, "lit_neutral", 15.4, 31.5)
+                K.glow(ctx, w, K.Rect(u0 + .5, u1 - .5, seams[k] - 1.5, seams[k] - .3), d + .06, "lit_soft", 15.4, 31.5)
     cap = G.offset_ring(T, WRAP + .02)
     mesh.flat("warren_deck_wood", [cap], y1 - .25, True)
     for i in range(n):                                          # the sheets' inner side over the deck

@@ -161,7 +161,7 @@ export const WINDOWS = {
         { x0: 271, x1: 284, z0: 50, z1: 61, y1: 3, share: 1, color: 0xf4ead6, gain: 0.9, jitter: 0 },
         // lamps on the hoist's landings south of the middle tower, then its wrap
         { x0: 278, x1: 315, z0: 101, z1: 1e4, y0: 12.7, share: 1, color: 0xfff1d8, gain: 1, jitter: 0 },
-        { x0: 278, x1: 315, z0: -1e4, z1: 1e4, y0: 12.7, share: 1, color: 0xffe9c8, gain: 0.15, jitter: 0.5 },
+        { x0: 278, x1: 315, z0: -1e4, z1: 1e4, y0: 12.7, share: 1, color: 0xffe9c8, gain: 0.3, jitter: 0.5 },
         // the caged lamps under the covered ways
         { x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y0: 2.55, y1: 3.35, share: 1, color: 0xfff0d2, gain: 1, jitter: 0 }],
     },
