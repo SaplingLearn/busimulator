@@ -115,7 +115,7 @@ export const SITES = [
   ['M1', [435.6, 31.0], [437.7, 31.3], -0.16, 3],
   ['M2', [107.0, -24.5], [105.3, -25.8], -0.17, 5],
   ['M3', null, [-46, -74], -0.16, 4],
-  ['M4', [-96.4, -54.5], null, -0.1, 3],                    // mapped at (-96.3, -56.0), in the fence of the lawn: on the walk before it
+  ['M4', [-96.4, -54.8], null, -0.1, 3],                    // mapped at (-96.3, -56.0), in the fence of the lawn: on the walk before it
   ['M5', [-469.6, -116.9], [-467.5, -116.7], -0.16, 3],   // the pillar was worked out at (-470.3, -118.7), on the car park's asphalt here: on the grass strip
   ['M6', [-640.0, -144.7], [-638.0, -145.0], -0.16, 2],   // mapped at (-641.9, -144.9), before the door of 881: 1.9 m east, clear of the way in
   ['M7', [-889.9, -185.2], [-891.7, -186.0], -0.18, 6],
