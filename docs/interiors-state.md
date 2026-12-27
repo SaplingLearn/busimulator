@@ -45,7 +45,7 @@ itself (`docs/interiors-kit.md`, "The way in"):
 
 ## After an outside changes
     npm run buildings
-    python3 tools/make_interiors.py --jobs 3
+    npm run interiors                    draws only the buildings that changed; exit code 1 and a list if one is faulty
     node tools/test_interiors.mjs
     node tools/test_doors.mjs            every front door, reached from the street past everything that stands there
 `npm run buildings` also renews `tools/interiors/facades.json`. If a merge touches

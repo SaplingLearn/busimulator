@@ -77,7 +77,16 @@ report.
     python3 tools/make_interiors.py --out <folder> way/...   write elsewhere, to try something; test_interiors.mjs --dir <folder>
     python3 tools/make_interiors.py --facade way/29936567   what the facade gives: size, storeys, every door and window
     python3 tools/make_interiors.py --plan way/29936567 out.svg [--floor 0]   a plan drawing: LOOK at it before a screenshot
-    python3 tools/make_interiors.py --jobs 3 --fine   several at a time; write those without errors even when others have some
+    python3 tools/make_interiors.py --jobs 6   processes at a time (4, or fewer on a small machine, when not given)
+    python3 tools/make_interiors.py --anew     draw every building, whatever the cache holds
+
+Only what changed is drawn: each building's result is kept in `tools/cache/interiors/` (not committed) under a hash of its row in
+`facades.json` (and of the neighbours it asked for), its module with all that it imports, the engine and the kit
+(`tools/interiors/_cache.py`). The files are the same bytes with one process, with several and from the cache.
+
+A building with errors does not hold up the others. It keeps the file it has as long as that still fits its outside (every front
+door where the facade draws it) and else STAYS CLOSED: it is left out of `index.json`. The last lines of the run name it and say
+which of the two it was, and the exit code is 1.
     node tools/test_interiors.mjs way/29936567   walks it with the game's own code: in, everywhere, out (part of npm test)
     npm run build && npx vite preview --port <yours>, then
     NODE_PATH=$(npm root -g) node tools/shoot_inside.cjs <port> <folder> [--rooms hall,lounge|street] [--floor 0] [--hour 13,21]
@@ -323,7 +332,7 @@ door_panel, door_wood, door_dark, door_steel, screen, lamp_warm, lamp_white, exi
 
 ## Checks
 
-`make_interiors.py` refuses (and then writes nothing at all; name your own buildings to be independent of others): rooms that cross themselves, reach outside the outline,
+`make_interiors.py` refuses a building (the others are written all the same) for: rooms that cross themselves, reach outside the outline,
 overlap or have less than 0.055 m of wall between them; openings over the end of a wall or over each other; furniture in a
 wall, over a door or window, in a stair, a lift, a door's swing or another part; a room that a person 0.6 m wide cannot walk
 to from an entry; anything across the foot or head of a stair or in its headroom (behind a `state="shut"` door it is only a warning); no entry; a file over 400 kB, over 250,000 triangles

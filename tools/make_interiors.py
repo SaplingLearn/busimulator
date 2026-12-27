@@ -4,20 +4,25 @@
     python3 tools/make_interiors.py                              everything
     python3 tools/make_interiors.py way/29936567 way/...         only these; the kit and the index are always rewritten
     python3 tools/make_interiors.py --check [way/...]            build and check, write nothing
-    python3 tools/make_interiors.py --jobs 3                     three processes at once; the same bytes
+    python3 tools/make_interiors.py --jobs 1                     in one process (usual: four at most); the same bytes
+    python3 tools/make_interiors.py --anew                       build also what has not changed since the last time
     python3 tools/make_interiors.py --plan way/29936567 out.svg [--floor 0]
     python3 tools/make_interiors.py --facade way/29936567        what the facade gives: doors, windows, storeys
 
 Standard library only; the same input always gives the same bytes. Reads tools/interiors/facades.json
 (written by npm run buildings) and the modules of tools/interiors/: every *.py without a leading
-underscore is one area. Stops with a list when a building breaks a rule of _checks.py.
+underscore is one area. A building that breaks a rule of _checks.py is named at the end and makes the exit code 1; it
+keeps the file it had, if the doors of that are still where the facade has them, or stays closed. All others are written.
+What has not changed since the last time comes from tools/cache/interiors/ (_cache.py).
 """
 import argparse
+import gc
 import gzip
 import importlib
 import json
 import math
 import multiprocessing
+import os
 import pathlib
 import sys
 import time
@@ -25,10 +30,13 @@ import traceback
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from interiors import _builder, _checks, _doors, _facade, _format, _materials, _mesh, _plan  # noqa: E402
+from interiors import _builder, _cache, _checks, _doors, _facade, _format, _materials, _mesh, _plan  # noqa: E402
+from interiors.kit import _draw  # noqa: E402
 
 OUT = HERE.parent / "public" / "interiors"
+KEPT = HERE / "cache" / "interiors"
 MOST_ALL, MOST_FLOOR = 25_000_000, 250_000
+JOBS = min(4, os.cpu_count() or 1)      # more only share out the power of a laptop's processor
 
 
 def file_of(ref):
@@ -51,8 +59,9 @@ class Kit(_mesh.Kit):
         return self.parts[name]
 
 
-def load():
+def load(jobs=1):
     areas, families = modules()
+    _draw.ready(jobs)
     kit, mats = Kit(), dict(_materials.MATERIALS)
     for m in (*families, *areas):
         if hasattr(m, "parts"):
@@ -113,6 +122,59 @@ def work(ref):
     return ref, name, data, doors, list(parts), st, list(I.errors), list(I.warnings)
 
 
+def work_apart(ref):
+    """work() in a process of the pool, with the other buildings it looked at. What it leaves behind is thrown away at
+    once; the kit, which never changes, is not looked through for that (main(): gc.freeze)."""
+    _cache.asked()
+    got = work(ref)
+    gc.collect()
+    return got, _cache.asked()
+
+
+def size_of(row):
+    """Something like how long a building takes."""
+    return sum(abs(_facade._ring_area(v["ring"])) * max(1, len(v["ys"]) - 1) for v in row["volumes"])
+
+
+def build(todo, areas, rows, jobs, cache):
+    """{ref: what work() gives} of all, from the cache or built, the largest first."""
+    done, keys = {}, {}
+    for ref in todo:
+        mod = module_for(areas, _facade.Facade(rows[ref])) if cache else None
+        if mod:
+            keys[ref] = cache.key(ref, mod)
+            got = cache.get(ref, keys[ref])
+            if got:
+                done[ref] = got
+    left = sorted((r for r in todo if r not in done), key=lambda r: -size_of(rows[r]))
+    if not left:
+        return done
+    gc.collect()
+    gc.freeze()
+    gc.disable()
+    if jobs > 1 and len(left) > 1:                       # forked: every process has the kit already
+        pool = multiprocessing.get_context("fork").Pool(min(jobs, len(left)))
+        built = pool.imap_unordered(work_apart, left, chunksize=1)
+    else:
+        built = map(work_apart, left)
+    for got, beside in built:
+        done[got[0]] = got
+        if got[0] in keys:
+            cache.put(got[0], keys[got[0]], beside, got)
+    gc.enable()
+    return done
+
+
+def fits(entry, row):
+    """Are the front doors of an index entry still doors of the facade? As tools/test_interiors.mjs asks it."""
+    return not row["doors"] or all(any(math.dist((d[0], -d[1]), (x, z)) < 0.75 and abs(d[4] - w) < 0.1 and abs(d[5] - y) < 0.3 for d in row["doors"]) for x, y, z, _, w, *_ in entry[2])
+
+
+def parts_of(file):
+    raw = gzip.decompress(file.read_bytes())
+    return json.loads(raw[8:8 + int.from_bytes(raw[4:8], "little")])["parts"]
+
+
 def most_in_view(I, k):
     """(triangles of all furniture in rooms of floor k that have ways to one another, one of the rooms): the most of all such groups."""
     of = {r: r for r in I.rooms if r.k == k}
@@ -132,8 +194,9 @@ def most_in_view(I, k):
 
 
 def meet(ways, into, rows):
-    """The ways from one building into another: the other one has the same, at the same place. Prints what is not so."""
-    bad = 0
+    """The ways from one building into another: the other one has the same, at the same place. Prints what is not so and
+    returns the buildings of this run whose ways do not meet."""
+    bad = {}
     old = {}
     for ref in sorted(ways):
         for to, x, z, y, h, w in ways[ref]:
@@ -146,8 +209,10 @@ def meet(ways, into, rows):
                 continue
             near = [max(math.dist((x, z), (a, c)), abs(y - y2), abs(h - h2), abs(w - w2)) for r2, a, c, y2, h2, w2 in other if r2 == ref]
             if min(near, default=9) > 0.04:
-                print(f"{ref}: its way into {to} at height {y:.2f} is not met by one of the same place and size there" + (f" ({min(near):.2f} m off)" if near else ""))
-                bad += to in ways                        # built before: only said, or neither of the two could be changed
+                say = f"its way into {to} at height {y:.2f} is not met by one of the same place and size there" + (f" ({min(near):.2f} m off)" if near else "")
+                print(f"{ref}: {say}")
+                if to in ways:                           # built before: only said, or neither of the two could be changed
+                    bad[ref] = say
     return bad
 
 
@@ -159,8 +224,9 @@ def main():
     ap.add_argument("--facade", action="store_true")
     ap.add_argument("--floor", type=int, default=0)
     ap.add_argument("--out", type=pathlib.Path, default=OUT, help="write there instead of public/interiors, for trying something")
-    ap.add_argument("--jobs", type=int, default=1, help="so many processes at once")
-    ap.add_argument("--fine", action="store_true", help="write the buildings without errors even when others have some")
+    ap.add_argument("--jobs", type=int, default=JOBS, help=f"so many processes at once (usual: {JOBS})")
+    ap.add_argument("--anew", action="store_true", help="build also what has not changed since the last time")
+    ap.add_argument("--fine", action="store_true", help=argparse.SUPPRESS)      # how it always is now
     ap.add_argument("-v", action="store_true", help="one line a building")
     a = ap.parse_args()
     t0 = time.time()
@@ -171,7 +237,7 @@ def main():
         for x in (*b.doors, *b.windows):
             print(" ", x)
         return 0
-    areas, kit, mats = load()
+    areas, kit, mats = load(a.jobs)
     if a.plan:
         ref, out = a.refs
         I = draw(module_for(areas, _facade.Facade(rows[ref])), rows[ref], kit, mats)
@@ -181,29 +247,26 @@ def main():
     unknown = [r for r in a.refs if r not in rows]
     if unknown:
         raise SystemExit(f"no such building: {', '.join(unknown)}")
-    old = {}
     into = a.out
     index = into / "index.json"
-    if a.refs and index.exists():
-        old = {r[0]: r for r in json.loads(index.read_text())["buildings"]}
-    used, files, entries, ways, bad, warned = {}, {}, {}, {}, 0, 0
+    before = {r[0]: r for r in json.loads(index.read_text())["buildings"]} if index.exists() else {}
+    old = before if a.refs else {}
+    files, entries, ways, faulty, warned = {}, {}, {}, {}, 0
+    cache = None if a.anew else _cache.Cache(KEPT, kit, mats, rows, [pathlib.Path(__file__).resolve()])
     work.of = areas, kit, mats, rows
     todo = [ref for ref in rows if not a.refs or ref in a.refs]
-    if a.jobs > 1:                                       # forked: every process has the kit already; results come in order
-        pool = multiprocessing.get_context("fork").Pool(a.jobs)
-        done = pool.imap(work, todo, chunksize=4)
-    else:
-        done = map(work, todo)
-    for ref, name, *got in done:
+    done = build(todo, areas, rows, a.jobs, cache)
+    for ref in todo:                                     # in the order of the facades, whoever was ready first
+        _, name, *got = done[ref]
         if not name:
             if a.refs:
                 raise SystemExit(f"{ref}: no module draws it")
             continue
         data, doors, parts, st, errors, warnings = got
-        for e in errors:
+        for e in errors if a.refs or a.v else errors[:4]:
             print(f"{ref} ({name}): {e}")
-        bad += bool(errors)
-        if data is None or errors and a.fine:
+        if errors:
+            faulty[ref] = errors[0] + (f" (and {len(errors) - 1} more)" if len(errors) > 1 else "")
             continue
         for w in warnings if a.refs or a.v else ():
             print(f"{ref}: warning: {w}")
@@ -211,35 +274,52 @@ def main():
         if a.refs or a.v:
             print(f"{ref}: {st['rooms']} rooms, {st['placed']} placements, {st['quads']:,} own quads, " + (f"{st['same']} rooms again, " if st['same'] else "") + f"{len(data) / 1000:.1f} kB")
         files[ref], entries[ref], ways[ref] = data, doors, st["links"]
-        used.update(dict.fromkeys(parts))
-    bad += meet(ways, into, rows)
-    for m in areas:                                      # what a module has to say about its own tables
-        for e in getattr(m, "alike", list)():
-            print(f"{m.__name__.split('.')[-1]}: {e}")
-            bad += 1
-    if bad and not (a.fine and files):
-        print(f"{bad} building(s) with errors, nothing written")
-        return 1
+    for ref, say in meet(ways, into, rows).items():
+        faulty[ref] = say
+        del files[ref], entries[ref]
+    tables = [f"{m.__name__.split('.')[-1]}: {e}" for m in areas for e in getattr(m, "alike", list)()]      # what a module has to say about its own tables
+    keep, closed = {r: old[r] for r in old if r not in files and r not in faulty}, []
+    for ref in faulty:
+        if ref in before and (into / file_of(ref)).exists() and fits(before[ref], rows[ref]):
+            keep[ref] = before[ref]
+        else:
+            closed.append(ref)
+    used = {n for ref in files for n in done[ref][4]}
+    for ref in list(keep):                               # the kit keeps what these use
+        parts = parts_of(into / file_of(ref))
+        if ref in faulty and not all(p in kit.parts or p.startswith("~") for p in parts):
+            closed.append(ref)
+            del keep[ref]
+        else:
+            used.update(parts)
+    if not a.check:
+        into.mkdir(parents=True, exist_ok=True)
+        used = sorted(used)
+        kitdata, quads = _format.kit_file({n: kit.get(n) for n in used}, used, mats)
+        for ref, data in files.items():
+            (into / file_of(ref)).write_bytes(data)
+        (into / "kit.bin").write_bytes(kitdata)
+        out = [[ref, len(files[ref]), entries[ref]] if ref in files else keep[ref] for ref in rows if ref in files or ref in keep]
+        index.write_text(json.dumps({"v": 1, "kit": len(kitdata), "buildings": out}, separators=(",", ":")) + "\n")
+        here = {file_of(r[0]) for r in out} | {"kit.bin"}
+        for p in into.glob("*.bin"):
+            if p.name not in here and (not a.refs or p.name in map(file_of, closed)):
+                p.unlink()
+    total = 0
     if a.check:
         print(f"{len(files)} building(s) are fine ({warned} with warnings), {time.time() - t0:.1f} s")
-        return 0
-    into.mkdir(parents=True, exist_ok=True)
-    keep = [r for r in old if r not in files]
-    for ref in keep:                                     # the kit keeps what the other buildings use
-        raw = gzip.decompress((into / file_of(ref)).read_bytes())
-        used.update(dict.fromkeys(json.loads(raw[8:8 + int.from_bytes(raw[4:8], "little")])["parts"]))
-    kitdata, quads = _format.kit_file({n: kit.get(n) for n in used}, sorted(used), mats)
-    if not a.refs:
-        for p in into.glob("*.bin"):
-            p.unlink()
-    for ref, data in files.items():
-        (into / file_of(ref)).write_bytes(data)
-    (into / "kit.bin").write_bytes(kitdata)
-    out = [[ref, len(files[ref]), entries[ref]] if ref in files else old[ref] for ref in rows if ref in files or ref in old]
-    index.write_text(json.dumps({"v": 1, "kit": len(kitdata), "buildings": out}, separators=(",", ":")) + "\n")
-    total = len(kitdata) + sum(r[1] for r in out)
-    print(f"{len(files)} building(s) built, {len(out)} in all; kit: {len(used)} parts, {quads:,} quads, {len(kitdata) / 1000:.0f} kB; {total / 1e6:.2f} MB of {MOST_ALL / 1e6:.0f}; {time.time() - t0:.1f} s")
-    return 1 if bad or total > MOST_ALL else 0
+    else:
+        total = len(kitdata) + sum(r[1] for r in out)
+        print(f"{len(files)} building(s) built, {len(out)} in all; kit: {len(used)} parts, {quads:,} quads, {len(kitdata) / 1000:.0f} kB; {total / 1e6:.2f} MB of {MOST_ALL / 1e6:.0f}; {time.time() - t0:.1f} s")
+    if total > MOST_ALL:
+        print("TOO MUCH: all files together are over the limit")
+    for e in tables:
+        print(e)
+    if faulty:
+        print(f"\n{'!' * 20}  {len(faulty)} BUILDING(S) WITH ERRORS, NOT BUILT  {'!' * 20}")
+        for ref, say in faulty.items():
+            print(f"  {ref} ({'keeps its old file' if ref in keep else 'STAYS CLOSED'}): {say}")
+    return 1 if faulty or tables or total > MOST_ALL else 0
 
 
 if __name__ == "__main__":
