@@ -907,4 +907,26 @@ def pans(P, w=1.2, y=1.55):
         P.box(shade(c, .8), x - .01, x + .01, y + .05 + r, y + .32, .03, .042)
 
 
+@part("east_soy", "east", mount="top")
+def soy(P):
+    """A soy bottle with a red cap, a beaker of chopsticks, a napkin holder."""
+    P.lathe([(44, 26, 20), (44, 26, 20), "sign_red", "sign_red"], [(.028, 0), (.028, .07), (.012, .10), (.014, .125), (0, .13)], -.10, 0, .01, n=8)
+    P.lathe((92, 110, 128), [(.032, 0), (.036, .11)], .0, 0, 0, n=8)
+    for i in range(6):
+        a = i * 1.05
+        P.box((168, 60, 44) if i % 2 else (198, 160, 110), .016 * math.cos(a) - .003, .016 * math.cos(a) + .003, .03, .22 + .01 * (i % 3), .016 * math.sin(a) - .003, .016 * math.sin(a) + .003, skip="b")
+    P.box("paper", .07, .15, 0, .07, -.05, .05)
+
+
+@part("east_sub", "east", mount="top")
+def sub(P):
+    """A long filled roll on its paper, half unwrapped."""
+    P.poly("paper", [(-.20, .004, .10), (.18, .004, .12), (.20, .004, -.09), (-.17, .004, -.11)])
+    P.bev((206, 150, 84), -.15, .15, .008, .035, -.035, .035, .010, "tv")
+    P.box((92, 146, 62), -.145, .145, .035, .043, -.042, .042)
+    P.box((206, 60, 46), -.14, .14, .043, .050, -.038, .038, skip="b")
+    P.box((236, 214, 140), -.143, .143, .050, .055, -.040, .040, skip="b")
+    P.bev((214, 160, 92), -.15, .15, .055, .092, -.036, .036, .014, "tv")
+
+
 parts = kit.family(__name__)
