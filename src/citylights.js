@@ -652,7 +652,6 @@ export async function createCityLights(ctx) {
   let lastLit = -1, lightsOn = false, ms = 0, litCount = 0, winLit = 0, winT = -1;
   const dLens2 = GLOW.drawDistance.lens ** 2, dGlow2 = GLOW.drawDistance.glow ** 2;
   const allMats = [lenses, glows].map((l) => l.mesh.material);
-  const e = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), back = new THREE.Vector3();
 
   let far = new Float32Array(0); // [x, z, main street ? 1 : 0, ...]
   function cull(fx, fz, lightsVisible) {
@@ -699,21 +698,6 @@ export async function createCityLights(ctx) {
     }
   }
 
-  function windowRange() {
-    if (!windows) return;
-    const R = WINDOWS.drawDistance;
-    const me = camera.matrixWorld.elements;
-    right.set(me[0], me[1], me[2]); up.set(me[4], me[5], me[6]); back.set(me[8], me[9], me[10]);
-    const px = me[12];
-    const tv = Math.tan((camera.fov * Math.PI) / 360), th = tv * camera.aspect;
-    let lo = px, hi = px;
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-      e.copy(back).multiplyScalar(-1).addScaledVector(right, sx * th).addScaledVector(up, sy * tv).multiplyScalar(R);
-      lo = Math.min(lo, px + e.x); hi = Math.max(hi, px + e.x);
-    }
-    windows.setXRange(Math.max(lo, ctx.focus.x - R), Math.min(hi, ctx.focus.x + R));
-  }
-
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
   const api = {
@@ -746,7 +730,6 @@ export async function createCityLights(ctx) {
         for (let k = 0; k < 16; k++) lastCam[k] = me[k] + pe[k] * 1e-3;
         lightsOn = vis;
         cull(c.focus.x, c.focus.z, vis);
-        windowRange();
       }
 
       if (windows) {
@@ -754,6 +737,7 @@ export async function createCityLights(ctx) {
         u.uT.value = tAxis; u.uSec.value = clock.seconds % 3600;
         u.uFade.value = smooth(0.08, 0.75, night);
         windows.mesh.visible = u.uFade.value > 0.002;
+        windows.mesh.hidden = c.culling?.occluded ?? null;
       }
       glassUniforms.glassShops.value = smooth(0.08, 0.6, night) * (1 - 0.8 * smooth(23, 24.6, tAxis)); // awnings and boards; most go out with the shops
       if (night !== lastLit) {
@@ -771,7 +755,7 @@ export async function createCityLights(ctx) {
       if (glows.mesh.visible && glows.n) { calls++; tris += glows.n * 2; }
       let w = '';
       if (windows) {
-        if (windows.mesh.visible) { calls++; tris += windows.range.count * 2; }
+        if (windows.mesh.visible) { calls++; tris += windows.mesh.quads * 2; }
         const t = Math.round((clock.hours < 12 ? clock.hours + 24 : clock.hours) * 20) / 20;
         if (t !== winT) { winT = t; winLit = windows.countLit(t); }
         w = `  windows ${windows.mesh.visible ? winLit : 0}/${windows.count}`;
