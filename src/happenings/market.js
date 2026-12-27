@@ -17,6 +17,7 @@ function truck(p) { // its right (+x) is where the cab is; the hatch is open, so
   const wall = (x0, x1, y0, y1, z) => p.box(x1 - x0, y1 - y0, 0.05, (x0 + x1) / 2, y0, z, body);
   wall(X0, X1, 0.42, 1.12, -D); wall(X0, X1, 2.02, 2.75, -D); wall(X0, a, 1.12, 2.02, -D); wall(b, X1, 1.12, 2.02, -D); wall(X0, X1, 0.42, 2.75, D);
   p.box(0.05, 2.33, 2 * D, X0, 0.42, 0, body); p.box(0.05, 2.33, 2 * D, X1, 0.42, 0, body); p.box(L + 0.1, 0.06, 2 * D + 0.1, X0 + L / 2, 2.75, 0, cream);
+  for (const [z, d] of [[-D + 0.08, 0.04], [D - 0.08, 0.04]]) p.box(L - 0.1, 0.36, d, X0 + L / 2, 0.07, z, 0x26272b); p.box(0.04, 0.36, 2 * D - 0.2, X0 + 0.06, 0.07, 0, 0x26272b); p.box(0.04, 0.36, 2 * D - 0.2, X1 - 0.06, 0.07, 0, 0x26272b); // a skirt: the feet of who cooks are nobody's business
   p.box(L - 0.2, 2.2, 0.03, X0 + L / 2, 0.46, 0.55, 0xd8dbdc); p.box(L - 0.3, 0.03, 1.4, X0 + L / 2, 2.68, -0.2, 0xfff0c4, { glow: 0.8 }); p.box(0.7, 0.5, 0.35, -1.2, 1.2, 0.35, 0x9ea3a6); p.tube(0.12, 0.14, 0.2, 9, 0.35, 1.2, 0.35, 0xa8322d); // the kitchen
   p.box(b - a + 0.1, 0.05, 0.4, (a + b) / 2, 1.08, -D - 0.16, 0xd8dbdc); for (let i = 0; i < 3; i++) p.tube(0.03, 0.03, 0.16, 6, -1.5 + i * 0.09, 1.13, -D - 0.2, [0xa8322d, 0xc79a37, 0x5b6240][i]);
   p.sheet([[b + 0.05, 2.36, -D - 1], [a - 0.05, 2.36, -D - 1], [a - 0.05, 2.5, -D - 0.03], [b + 0.05, 2.5, -D - 0.03]], 0xe2762f, { back: 0xf0a860 }); for (const x of [a, b]) p.pole([x, 2.02, -D - 0.03], [x, 2.36, -D - 0.95], 0.012, 0xd8dbdc); // the flap is the roof

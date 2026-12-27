@@ -29,7 +29,12 @@ export const amp = (kit, at) => kit.put({ solid: { w: 0.42, d: 0.26 }, key: 'amp
   p.box(0.02, 0.02, 0.01, 0.15, 0.36, -0.13, 0xff5a3c, { glow: 1 }); p.box(0.16, 0.025, 0.04, 0, 0.43, 0, 0x3c3f45);
 });
 
-const bell = (p, r0, r1, l, x, y, z, rx = -Math.PI / 2) => { p.tube(r0, r1, l, 10, x, y, z, BRASS, { open: true, rx }); p.tube(r1 * 0.96, r0 * 0.9, l * 0.98, 10, x, y + (rx > -1 ? l : 0), z - (rx > -1 ? 0 : l * 1.0), darker(BRASS, 0.62), { open: true, rx: rx + Math.PI }); };
+/** The mouth of a horn, to the front: r0 at x, y, z, r1 l further on, its inside a darker brass. */
+const bell = (p, r0, r1, l, x, y, z) => {
+  p.tube(r0, r1, l, 10, x, y, z, BRASS, { open: true, rx: -Math.PI / 2 });
+  const at = (k, r, d) => { const a = (k / 10) * Math.PI * 2; return [x + Math.cos(a) * r, y + Math.sin(a) * r, z - d]; };
+  for (let k = 0; k < 10; k++) p.quad(at(k + 1, r1, l), at(k, r1, l), at(k, r0 * 0.9, 0.01), at(k + 1, r0 * 0.9, 0.01), darker(BRASS, 0.7));
+};
 /** In the pose 'horn': a trumpet, a trombone (its slide is slide, a thing of its own that goes to and fro), a sousaphone. */
 export const trumpet = (kit, at) => kit.put({ key: 'trumpet', ...at }, (p) => {
   p.pole([0, 1.535, -0.15], [0, 1.5, -0.5], 0.009, BRASS); p.pole([0, 1.43, -0.22], [0, 1.41, -0.44], 0.009, BRASS); bell(p, 0.012, 0.065, 0.13, 0, 1.5, -0.5);

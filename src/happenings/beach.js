@@ -37,8 +37,8 @@ export default {
       p.tube(0.11, 0.11, 0.08, 10, -0.1, 0, -0.38, 0xf6efd8); p.box(0.01, 0.07, 0.01, -0.1, 0.08, -0.38, 0x86a8cc);
     });
     // asleep: a towel, a book over the face, a note
-    kit.put({ x: 125.6, z: -144.7, h: 1.1 }, (p) => { p.box(0.85, 0.018, 2, 0, 0, 0, 0x2d6b70); for (const z of [-0.7, -0.35, 0, 0.35, 0.7]) p.box(0.85, 0.003, 0.09, 0, 0.018, z, 0xe7dcc6); p.box(0.2, 0.03, 0.15, 0, 0.245, 0.68, 0x34508f, { rx: 0.1 }); });
-    kit.card({ x: 124.7, z: -143.6, h: 0.4, y: 0, small: false }, { w: 0.36, h: 0.26, pic: 'wake' });
+    kit.put({ x: 125.6, z: -144.7, h: 1.1 }, (p) => { p.box(0.85, 0.018, 2, 0, 0, 0, 0x2d6b70); for (const z of [-0.7, -0.35, 0, 0.35, 0.7]) p.box(0.85, 0.003, 0.09, 0, 0.018, z, 0xe7dcc6); p.box(0.2, 0.03, 0.15, 0, 0.29, 0.74, 0x34508f, { rx: 0.1 }); });
+    kit.card({ x: 124.7, z: -143.6, h: 2.6, y: 0, small: false }, { w: 0.36, h: 0.26, pic: 'wake' });
     // the slack line: the band, its ratchet, cloth round the trunks
     kit.put({ x: LINE[0][0], z: LINE[0][1], solid: [0.2, 0.35, 0.5, 0.65, 0.8].map((u) => ({ x: (LINE[1][0] - LINE[0][0]) * u, z: (LINE[1][1] - LINE[0][1]) * u, r: 0.12 })) }, (p) => {
       const d = [LINE[1][0] - LINE[0][0], LINE[1][1] - LINE[0][1]]; p.pole([0, TREAD, 0], [d[0], TREAD, d[1]], 0.018, 0xe2762f);
@@ -51,7 +51,7 @@ export default {
     { x: LINE[0][0] + 1, z: LINE[0][1], y: ROOTS + TREAD, h: -Math.PI / 2, pose: 'cheer', role: 'slack line', moves: true, look: plain(205, { bottom: { kind: 'leggings', color: 0x3c3f45 }, shoes: { color: 0xd29c74, sole: 0xd29c74 }, skin: 0xd29c74 }) },
     { x: 135.2, z: -133.4, h: 0.1, pose: 'talk', role: 'host', look: plain(206) },
     seat(-0.45, -1.05, 'cross', 210, 0), seat(1.2, 0.15, 'stretched', 211, Math.PI / 2), seat(-0.4, 1.1, 'knees', 212, Math.PI),
-    { x: 125.6, z: -144.7, h: 1.1, pose: 'lie', role: 'asleep', look: plain(213, { glasses: null, bottom: { kind: 'shorts', color: 0x6f88a8 } }) },
+    { x: 125.6, z: -144.7, h: 1.1, pose: 'lie', role: 'asleep', look: plain(213, { glasses: null, headwear: null, bottom: { kind: 'shorts', color: 0x6f88a8 } }) },
   ],
   step(s, out) {
     const d = disc(s), N = (d.n + 1) % 3;

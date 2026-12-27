@@ -13,7 +13,7 @@ export default {
   props(kit) {
     board(kit, { x: 393.0, z: 97.6, h: -0.5 }, { w: 0.92, h: 0.8, y: 0.75, pic: 'chart', frame: 0x5b6240 });
     clipboard(kit, { x: 394.1, z: 95.5, h: toward(394.1, 95.5, ...TREE) });
-    kit.put({ x: 396.1, z: 97.35, h: 0.2, solid: { w: 0.8, d: 0.4 } }, (p) => { // a stool with nuts
+    kit.put({ x: 396.1, z: 97.35, h: 0.2, solid: { w: 0.8, d: 0.4 } }, (p) => { // nuts on a board, on the stone block that is there
       p.box(0.8, 0.03, 0.4, 0, 0.45, 0, 0xa9743c); for (const x of [-0.35, 0.35]) for (const z of [-0.15, 0.15]) p.pole([x, 0, z], [x, 0.45, z], 0.015, 0x7b5a34); for (let k = 0; k < 3; k++) { p.tube(0.07, 0.09, 0.06, 8, -0.3 + k * 0.2, 0.48, 0, [0x86a8cc, 0xe7e5e0, 0xd89aa6][k]); for (let i = 0; i < 4; i++) p.ball(0.022, -0.325 + k * 0.2 + (i % 2) * 0.05, 0.545, -0.02 + (i >> 1) * 0.045, [0x8a5a34, 0xb9793f, 0xc98f4e][k], { n: 5 }); }
     });
     kit.card({ x: 395.9, z: 97.23, h: 0.2, y: 0.48 }, { w: 0.24, h: 0.15, pic: 'please' });
