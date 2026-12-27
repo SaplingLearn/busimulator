@@ -59,7 +59,7 @@ the fronts or this ground was not taken apart. The building with this ground: 1,
 2,900 more close up.
 
 ## Bakes the merge needs
-ground:patch, buildings, interiors (see above), collision, roadnet, records, cover, streets. No regenerated file is committed.
+ground:patch, buildings, interiors (see above), collision, roadnet, records, cover, streets. No file regenerated here is committed; under public/ the branch differs only by what the merge of area-fronts-kenmore brought (its building-models.json beside the older glb), so `buildings` has to run before anything is tested.
 
 ## Not done
 - **The other car parks near Kenmore.** The session's network let no map or photo service through. Notes, snapshots and
