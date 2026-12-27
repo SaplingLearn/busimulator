@@ -6,7 +6,7 @@
 import { FIN } from './mesh-kit.js';
 import { LEDGE, OUTLINE, RIVER_EDGE, STAIR, landY } from '../land.js';
 
-const STONE = 0xc9bda8, CAP = 0xd6ccb8, TREAD = 0xc9c4b6, NOSE = 0xe2ddd0, BRICK = 0xa86a54, CONCRETE = 0xaaa79d, CONCRETE_CAP = 0xbab7ad, IRON = 0x2f3235, WIRE = 0x9aa09f, POST = 0x7d8483, SOIL = 0x6f5443, BAND = 0xa09b8f, SHRUB = [0x5c7a42, 0x44602f, 0x6b8b4b], IVY = [0x4f6b38, 0x5f7d43, 0x46603a];
+const STONE = 0xc9bda8, CAP = 0xd6ccb8, TREAD = 0xbdb7a8, NOSE = 0xd3cdbf, JOINT = 0x8f8470, STEEL = 0x9b9ea0, BRICK = 0xa86a54, CONCRETE = 0xaaa79d, CONCRETE_CAP = 0xbab7ad, IRON = 0x2f3235, WIRE = 0x9aa09f, POST = 0x7d8483, SOIL = 0x6f5443, BAND = 0xa09b8f, SHRUB = [0x5c7a42, 0x44602f, 0x6b8b4b], IVY = [0x4f6b38, 0x5f7d43, 0x46603a];
 const hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
 
 export function drawLand(K, decks = null) {
@@ -76,7 +76,13 @@ export function drawLand(K, decks = null) {
     // which side is the low one: the outline runs one way round
     const side = LOW_SIDE, lo = landY(m[0] - u[1] * side * 0.4, m[1] + u[0] * side * 0.4);
     if (kind === 'parapet') { set('main', FIN.stone, STONE); down(a, b, side, 0.175, 0, i); } // the parapet on it: tools/closeup/stuvi_grounds.py
-    else if (kind === 'bed') { set('main', FIN.stone, STONE); down(a, b, side, 0.0, 0.05); }
+    else if (kind === 'bed') { // the court's edge beside the recreation center: stands up a hand's breadth, a rail on it (ESTIMATE)
+      const s0 = Math.max(0, L - 0.36), e = [a[0] + u[0] * s0, a[1] + u[1] * s0], w = 0.32, o = side * w / 2, c = [(a[0] + e[0]) / 2 + u[1] * o, (a[1] + e[1]) / 2 - u[0] * o], k = (p) => [p[0] + u[1] * o, p[1] - u[0] * o];
+      set('main', FIN.stone, STONE); down(a, b, side, 0.0, 0.36); K.box([c[0], 0.13, c[1]], [s0 / 2, 0.23, w / 2 - 0.002], u, 'tb');
+      set('main', FIN.plain, CAP); K.box([c[0], 0.4, c[1]], [s0 / 2 + 0.02, 0.05, w / 2 + 0.04], u, 'b'); pickets(k([a[0] + u[0] * 0.1, a[1] + u[1] * 0.1]), 0.45, k(e), 0.45, 0.7);
+      const at = (s, y) => [a[0] + u[0] * s - u[1] * side * 0.005, y, a[1] + u[1] * s + u[0] * side * 0.005], line = (y, h) => { const q = [at(0.02, y), at(L - 0.02, y), at(L - 0.02, y + h), at(0.02, y + h)]; if (side < 0) K.quad(q[1], q[0], q[3], q[2]); else K.quad(...q); };
+      set('close', FIN.plain, JOINT); line(-1.92, 0.03);
+    }
     else if (kind === 'ledge') { set('main', FIN.stone, STONE); down(a, b, side, 0.0, LEDGE.y + 0.3); set('mid', FIN.plain, CAP); K.box([m[0], LEDGE.y + 0.33, m[1]], [L / 2, 0.05, 0.2], u); }
     else if (kind === 'bank' || kind === 'street') {
       if (lo > -0.25 && landY(a[0] - u[1] * side * 0.4, a[1] + u[0] * side * 0.4) > -0.25 && landY(b[0] - u[1] * side * 0.4, b[1] + u[0] * side * 0.4) > -0.25) { fence(a, b, Math.max(0, lo), 1.8); return; }
@@ -114,35 +120,52 @@ export function drawLand(K, decks = null) {
   // ---- the steps ----------------------------------------------------------------------------------------------------
   const T = STAIR, [ux, uz] = T.u, H = T.half, P = (s, y, t) => [T.head[0] + ux * s - uz * t, y, T.head[1] + uz * s + ux * t];
   const N = 13, flat = (s0, s1, y, t0, t1) => K.quad(P(s0, y, t1), P(s1, y, t1), P(s1, y, t0), P(s0, y, t0));
+  /** The same tread (and its riser r) beyond the end of the south side wall: straight to the wall's outer line, then round its end in a quarter. */
+  const Q = T.turn, turn = (s0, s1, y, r) => {
+    if (s1 <= Q.s + 0.01) return;
+    const a = Math.max(s0, Q.s), r0 = a - Q.s, r1 = s1 - Q.s, n = 6, A = (q, k, h) => P(Q.s + q * Math.cos(Q.to * k / n), h, Q.t + q * Math.sin(Q.to * k / n));
+    flat(a, s1, y, H, Q.t); if (r) K.quad(P(s1, y - r, Q.t), P(s1, y - r, H), P(s1, y, H), P(s1, y, Q.t));
+    for (let k = 0; k < n; k++) {
+      if (r0 > 0.01) K.quad(A(r0, k + 1, y), A(r1, k + 1, y), A(r1, k, y), A(r0, k, y)); else K.tri(A(0, 0, y), A(r1, k + 1, y), A(r1, k, y));
+      if (r) K.quad(A(r1, k + 1, y - r), A(r1, k, y - r), A(r1, k, y), A(r1, k + 1, y));
+    }
+  };
   for (const [s0, s1, y0, y1] of T.flights) {
     const d = (s1 - s0) / N, r = (y0 - y1) / N; let from = s0;
     for (let k = 0; k < N; k++) { // the middle of every tread at the height the feet are told there
       const s = s0 + (k + 0.5) * d, y = y0 - k * r;
-      set('main', FIN.concrete, TREAD); flat(from, s, y, -H, H); K.quad(P(s, y - r, H), P(s, y - r, -H), P(s, y, -H), P(s, y, H));
-      set('close', FIN.plain, NOSE); flat(s - 0.05, s, y + 0.004, -H, H);
+      set('main', FIN.concrete, TREAD); flat(from, s, y, -H, H); K.quad(P(s, y - r, H), P(s, y - r, -H), P(s, y, -H), P(s, y, H)); turn(from, s, y, r);
+      set('close', FIN.plain, NOSE); flat(s - 0.05, s, y + 0.004, -H, H); turn(s - 0.05, s, y + 0.004, 0);
       from = s;
     }
-    set('main', FIN.concrete, TREAD); flat(from, s1, y1, -H, H);
+    set('main', FIN.concrete, TREAD); flat(from, s1, y1, -H, H); turn(from, s1, y1, 0);
   }
   flat(T.flights[0][1], T.flights[1][0], T.flights[0][3] + 0.001, -H, H);
   { const s = T.end + 0.05, y = T.flights[1][3]; flat(T.end - 0.01, s, y, -H, H); K.quad(P(s, y - 0.5, H), P(s, y - 0.5, -H), P(s, y, -H), P(s, y, H)); } // its foot, down into the brick
   // the side walls, level on top; they stand 4.4 m over the sidewalk at the street's end
-  const TOP = 0.25, END = T.end + 0.05;
+  const TOP = 0.25;
   for (const e of [-1, 1]) {
+    const END = e > 0 ? Q.s : T.end + 0.05, low = e > 0 ? -3.6 : 0; // (the south one ends at the court's edge, over the steps)
     const inner = e * H, outer = e * (H + T.wall), foot = (s, t) => landY(...(([x, , z]) => [x, z])(P(s, 0, t))) - 0.3;
-    const face = (t, way) => { const cut = [-0.3, 0, ...T.flights.flat().filter((_, i) => i % 4 < 2), END]; const S = [...new Set(cut)].sort((a, b) => a - b);
-      for (let i = 0; i + 1 < S.length; i++) { const a = S[i], b = S[i + 1], y = way * e < 0 ? [foot(a, inner - e * 0.1), foot(Math.min(b, T.end - 0.02), inner - e * 0.1)] : [foot(END + 0.3, t + e * 0.1), foot(END + 0.3, t + e * 0.1)]; if (way > 0) K.quad(P(a, y[0], t), P(b, y[1], t), P(b, TOP, t), P(a, TOP, t)); else K.quad(P(b, y[1], t), P(a, y[0], t), P(a, TOP, t), P(b, TOP, t)); } };
+    const face = (t, way) => { const cut = [-0.3, 0, ...T.flights.flat().filter((_, i) => i % 4 < 2), END]; const S = [...new Set(cut)].filter((s) => s <= END).sort((a, b) => a - b);
+      for (let i = 0; i + 1 < S.length; i++) { const a = S[i], b = S[i + 1], y = way * e < 0 ? [foot(a, inner - e * 0.1), foot(Math.min(b, T.end - 0.02), inner - e * 0.1)] : (low ? [low, low] : [foot(END + 0.3, t + e * 0.1), foot(END + 0.3, t + e * 0.1)]); if (way > 0) K.quad(P(a, y[0], t), P(b, y[1], t), P(b, TOP, t), P(a, TOP, t)); else K.quad(P(b, y[1], t), P(a, y[0], t), P(a, TOP, t), P(b, TOP, t)); } };
     set('main', FIN.stone, STONE); face(inner, -e); face(outer, e);
-    const [t0, t1] = [Math.min(inner, outer), Math.max(inner, outer)], fy = foot(END + 0.3, inner);
+    const [t0, t1] = [Math.min(inner, outer), Math.max(inner, outer)], fy = low || foot(END + 0.3, inner);
     K.quad(P(END, fy, t1), P(END, fy, t0), P(END, TOP, t0), P(END, TOP, t1)); K.quad(P(-0.3, -0.2, t0), P(-0.3, -0.2, t1), P(-0.3, TOP, t1), P(-0.3, TOP, t0));
     set('main', FIN.plain, CAP); const c = P((END - 0.3) / 2, TOP + 0.04, (t0 + t1) / 2); K.box(c, [(END + 0.3) / 2 + 0.05, 0.05, T.wall / 2 + 0.05], T.u, 'b');
     // pickets on the walls, a handrail along the steps
     const top = TOP + 0.09, mt = (t0 + t1) / 2, A = P(-0.1, 0, mt), B = P(END - 0.12, 0, mt); pickets([A[0], A[2]], top, [B[0], B[2]], top, 0.85);
     const t = e * (H - 0.09), line = [[-0.35, 0], [0, 0], [T.flights[0][1], T.flights[0][3]], [T.flights[1][0], T.flights[1][2]], [T.flights[1][1], T.flights[1][3]], [T.flights[1][1] + 0.35, T.flights[1][3]]];
+    if (e > 0) line.splice(4, 2, [Q.s - 0.05, T.flights[1][2] - (Q.s - 0.05 - T.flights[1][0]) * 2.07 / 3.8]);
     for (let i = 0; i + 1 < line.length; i++) {
-      const [a, ya] = line[i], [b, yb] = line[i + 1]; set('mid', FIN.plain, IRON); K.tube(P(a, ya + 0.95, t), P(b, yb + 0.95, t), 0.022, 6);
+      const [a, ya] = line[i], [b, yb] = line[i + 1]; set('mid', FIN.plain, STEEL); K.tube(P(a, ya + 0.95, t), P(b, yb + 0.95, t), 0.022, 6);
       const n = Math.max(1, Math.round((b - a) / 1.3)); if (b - a > 1) for (let k = 0; k <= n; k++) { const s = a + (b - a) * k / n, y = ya + (yb - ya) * k / n; K.tube(P(s, y - 0.1, t), P(s, y + 0.95, t), 0.018, 5); }
     }
+  }
+  { // the rail on the court's edge wall, down with the steps that turn there: steel tube on brackets
+    const y0 = T.flights[1][2] - (Q.s - T.flights[1][0]) * 2.07 / 3.8, y1 = -4.1, c = Math.cos(Q.to), sn = Math.sin(Q.to), at = (r, y, o) => P(Q.s + r * c + o * sn, y, Q.t + r * sn - o * c);
+    set('mid', FIN.plain, STEEL); K.tube(at(0.12, y0 + 0.9, 0.09), at(Q.r, y1 + 0.95, 0.09), 0.022, 6); K.tube(at(Q.r, y1 + 0.95, 0.09), at(Q.r + 0.35, y1 + 0.95, 0.09), 0.022, 6);
+    for (const r of [0.3, Q.r - 0.1]) { const y = y0 + 0.9 + (y1 + 0.05 - y0) * (r - 0.12) / (Q.r - 0.12); K.tube(at(r, y - 0.07, 0), at(r, y - 0.02, 0.09), 0.012, 5); }
   }
   // the planted ledge between the steps and the tower: soil, shrubs, the court's wall behind it with a rail
   const g = LEDGE.ring, y = LEDGE.y; set('main', FIN.grass, SOIL); for (let k = 1; k + 1 < g.length; k++) K.tri([g[0][0], y + 0.25, g[0][1]], [g[k + 1][0], y + 0.25, g[k + 1][1]], [g[k][0], y + 0.25, g[k][1]], [0, 1, 0]);

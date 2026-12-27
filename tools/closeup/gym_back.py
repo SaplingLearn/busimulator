@@ -36,13 +36,17 @@ def deepest(w, u0, u1):
     return min(foot(w, u0 + .05), foot(w, (u0 + u1) / 2), foot(w, u1 - .05)) - .3
 
 
-def joints(d, w, u0, u1, o, top=5.14, gaps=(), step=5.14 / 8, floor=None):
+COURSES = [5.14 - 5.14 / 8 * k for k in range(1, 8)] + [.643 - .8 * k for k in range(1, 8)]    # the precast's joints: one lattice round the house, taller in the plinth
+
+
+def joints(d, w, u0, u1, o, top=5.14, gaps=(), floor=None):
     """The level joints of the precast from `top` down to the ground, which may fall along the wall."""
-    n = max(1, round((u1 - u0) / 1.5))
+    n = 1 if floor is not None else max(1, round((u1 - u0) / 1.5))
     us = [u0 + (u1 - u0) * k / n for k in range(n + 1)]
     ground = [foot(w, min(max(u, u0 + .05), u1 - .05)) if floor is None else floor for u in us]
-    y = top - step
-    while y > min(ground) + .06:
+    for y in COURSES:
+        if y > top - .1:
+            continue
         runs = []
         for k in range(n):
             if max(ground[k], ground[k + 1]) < y - .04:
@@ -53,7 +57,6 @@ def joints(d, w, u0, u1, o, top=5.14, gaps=(), step=5.14 / 8, floor=None):
         for a, z in runs:
             for p, q in w.spans([(g.u0, g.u1) for g in gaps if g.y0 < y < g.y1], a, z):
                 w.rect(d, JOINT, p, q, y - .027, y + .027, o + .006)
-        y -= step
 
 
 def grid(mesh, ctx, w, u0, u1, y0, y1, o=IN, deep=.28, side=A.BASE, glass="af_blue_glass", on=DAY, slope=True):
@@ -140,7 +143,7 @@ def base(mesh, ctx, w, piers, bays, bottom=None, lamps=None, floor=None):
         lo = down(a, z)
         if plinth is not None:                      # the plinth under a window stands level with the piers
             t.box(mesh, A.BASE, a, z, lo, plinth, IN, OUT, "ft")
-            joints(d, w, a, z, OUT, plinth, step=.76, floor=floor)
+            joints(d, w, a, z, OUT, plinth, floor=floor)
             w.rect(d, JOINT, a, a + .03, lo, plinth, OUT + .006)
         y0 = lo if plinth is None else plinth
         A.panel(mesh, w, A.BASE, a, z, y0, BAND, [r] if r else [], IN)

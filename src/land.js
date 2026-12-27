@@ -213,9 +213,10 @@ export function landWalls() {
   RIVER_EDGE.forEach(([x, z, k], i) => { if (k === 'wall') add([x, z], RIVER_EDGE[(i + 1) % RIVER_EDGE.length], RIVER_WALL); });
   add(...LEDGE.back, 'level ledge');
   // the steps' side walls, inner faces
-  for (const t of [-T.half, T.half]) add(P(-0.3, t), P(T.end, t), 'level steps');
-  for (const t of [-(T.half + T.wall), T.half + T.wall]) add(P(0, t), P(T.end, t), 'level steps');
-  for (const s of [T.half, -T.half - T.wall]) add(P(T.end, s), P(T.end, s + T.wall), 'level steps');
+  // (the south one ends where the lower steps turn the corner)
+  for (const [t, end] of [[-T.half, T.end], [T.half, T.turn.s]]) add(P(-0.3, t), P(end, t), 'level steps');
+  for (const [t, end] of [[-(T.half + T.wall), T.end], [T.half + T.wall, T.turn.s]]) add(P(0, t), P(end, t), 'level steps');
+  for (const [s, end] of [[T.half, T.turn.s], [-T.half - T.wall, T.end]]) add(P(end, s), P(end, s + T.wall), 'level steps');
   for (const s of [T.half, -T.half - T.wall]) add(P(-0.3, s), P(-0.3, s + T.wall), 'level steps');
   return out;
 }
