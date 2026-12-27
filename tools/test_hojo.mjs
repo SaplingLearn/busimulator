@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The former hotel at 575 Commonwealth Avenue: every level (forecourt, raised deck, lower garage, alley) can be reached from the
-// avenue and left again, by each drive, ramp and step, walking, running and on a bicycle; nobody falls, floats, is thrown,
+// avenue and left again, by each drive, ramp and step, walking and running; nobody falls, floats, is thrown,
 // passes a wall or steps over an edge. With the game's own player, collision and ground.    node tools/test_hojo.mjs
 import { HOJO } from '../src/hojo-data.js';
 import { hojoFeet, hojoTop, hojoY } from '../src/hojo-grounds.js';
