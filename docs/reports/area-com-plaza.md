@@ -1,6 +1,6 @@
 # The plaza and lawn in front of the College of Communication
 
-Built and tested 27 December 2026 (last re-run of two tests pending). Survey, sources and open questions: `refs/survey/com-plaza.md`.
+Finished 27 December 2026. Survey, sources and open questions: `refs/survey/com-plaza.md`.
 
 ## What was done
 - **The fountain** (granite, Edward Monti, 1976), the largest thing on the lawn and missing in the game until now: 19 blocks and 2 hollow squares
@@ -31,8 +31,9 @@ them should look at the fountain first (finish, water) and at the chairs' colour
 All 27 commands of `npm test` were run one by one, in three groups side by side.
 - Exit 0: 25 of them, the robot's `--check` among them. `node tools/test_com_plaza.mjs`: exit 0.
 - Exit 1: `test_doors` (21 doors) and `test_interiors` (3 checks). On `campus-round-six` with its buildings and collision baked afresh both fail with
-  exactly the same lines, none of them at this building. `npm run interiors` had not been run again for
-  these results; a second run after it is going on.
+  exactly the same lines, none of them at this building. `npm run interiors` was tried
+  afterwards: after 10 minutes it stopped with "2 building(s) with errors, nothing written", so the insides are still the committed ones, and both tests
+  gave the same lines again. Whether that bake also stops on `campus-round-six` was NOT checked; the lead should run it there.
 - `test_cover` fails on that freshly baked start branch too (one tree at 181.5, 121.9) until `npm run cover` is run again; here it passes.
 - Robot, `--near 420,97,45`: exit 0, nothing of the worst kind, nothing open on the plaza (two explained places at the old porch).
 
