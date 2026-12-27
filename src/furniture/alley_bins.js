@@ -12,7 +12,7 @@ export const materials = {
   alley_bins_cart_grey: plastic(0x3f4246), alley_bins_cart_green: plastic(0x34503f), alley_bins_cart_blue: plastic(0x2f5f9e),
   alley_bins_bag: plastic(0x1e2023), alley_bins_bag_white: plastic(0xc9cac6), alley_bins_shine: plastic(0x43474c),
   alley_bins_card: { color: 0xa9875f, kind: 'plain', vary: 0.09 }, alley_bins_card_in: { color: 0x8a6c49, kind: 'plain', vary: 0.09 },
-  alley_bins_wet: { color: 0xa19c91, kind: 'concrete', vary: 0.1 },
+  alley_bins_wet: { color: 0x5a5751, kind: 'concrete', vary: 0.1 },
 };
 export const SKIP = { w: 1.6, d: 0.91, h: 1.27, low: 0.98, y0: 0.11 }, CART = { w: 0.58, d: 0.72, h: 1.08, r: 0.1 }, HEAP = { w: 1.1, d: 0.65, h: 0.55 }, CARD = { w: 0.9, d: 0.26, h: 0.7 };
 export const COLOR = ['alley_bins_blue', 'alley_bins_green', 'alley_bins_cart_grey', 'alley_bins_cart_green', 'alley_bins_cart_blue'];
