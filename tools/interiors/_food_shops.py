@@ -1,7 +1,7 @@
-"""Eating places inside buildings that another module draws: the shops in the front of the parking house at 730 Commonwealth
-Avenue, those on the decks of 708, 712 and 714, burgers and doughnuts on Kenmore Square, the noodle bar's own kind of table.
-The building's module draws the house and calls one of these for the shop. Kinds from refs/survey/signs.md; every layout is an
-ESTIMATE."""
+"""Eating places inside buildings that another module draws: the two shops in the front of the parking house way/468538536 (736
+and 738 Commonwealth Avenue), those on the decks of 708, 712 and 714, burgers and doughnuts on Kenmore Square, a tap room and a
+tandoor in the 470s and 480s. The building's module draws the house and calls one of these for the shop. Kinds from
+refs/survey/signs.md; every layout is an ESTIMATE."""
 import math
 
 from . import _sets
@@ -23,7 +23,7 @@ def dress(I, b, r, what):
     what(Guests(I, r, b.rng(r.name), dict(_sets.LOOK)))
 
 
-# ---- the parking house, 730 to 736 Commonwealth Avenue -----------------------------------------------------------------------
+# ---- the parking house, way/468538536 -----------------------------------------------------------------------
 
 PARKING = 20.6, 9.0               # what the shops take of its front: up to u, v
 
@@ -166,7 +166,7 @@ DECKS = {"grill": fin("east_check_black", "#EFE6D6/plaster", "ceiling_white", "#
          "cookies": fin("east_tile_white", "#F7DCE2/plaster", "ceiling_white", "trim_white", dado=("#F6F2EA/wood", 0.95))}
 
 
-# ---- Kenmore Square: 648 and 650 Beacon Street's neighbours by rule ---------------------------------------------------------------------
+# ---- Kenmore Square and the 470s and 480s: shops in houses drawn by rule -------------------------------------------------------------------
 
 def panes(b, spans, y0=0.42, y1=3.4):
     """The show windows of a front whose glass the outside does not name: (from, to) along the front."""
