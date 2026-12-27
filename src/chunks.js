@@ -96,7 +96,7 @@ export function splitGeometry(geometry, keyOf) {
 export const splitByCell = (geometry) => splitGeometry(geometry, (x, z) => cellKey(cellIndex(x), cellIndex(z)));
 
 /**
- * One material, many cells. parts: [{ geometry, kind?, near?, far?, occluder?, noShadow? }], all with the
+ * One material, many cells. parts: [{ geometry, kind?, near?, far?, occluder?, noShadow?, onlyShadow? }], all with the
  * same attributes, all indexed or all not. The geometries are copied and disposed.
  * facing: put each part's triangles in order of the direction they face and draw only those that can show
  * their front (src/facing.js). For opaque geometry that does not move; nothing looks different by it.
@@ -161,6 +161,7 @@ export class ChunkedBatch extends FacedBatch {
       main: new Uint8Array(n).fill(1),
       shadow: new Uint8Array(n).fill(1),
       noShadow: new Uint8Array(n),  // 1: lies flat on the ground, never drawn into the shadow map
+      onlyShadow: new Uint8Array(n), // 1: drawn into the shadow map alone
       facing: null,
       managed: false, // set by culling.js once it writes `main` every frame
       camera: null,   // the camera `main` is for
@@ -177,6 +178,7 @@ export class ChunkedBatch extends FacedBatch {
       chunks.kind.push(p.kind ?? name);
       chunks.occluder[i] = p.occluder ? 1 : 0;
       chunks.noShadow[i] = p.noShadow ? 1 : 0;
+      chunks.onlyShadow[i] = p.onlyShadow ? 1 : 0;
       if (p.cell) { chunks.cellX[i] = p.cell[0]; chunks.cellZ[i] = p.cell[1]; } else chunks.outside[i] = 1;
       chunks.tris[i] = (indexed ? g.index.count : g.attributes.position.count) / 3;
       subBoxes(g, b, chunks.sub, i * SUB * SUB * 6);
@@ -253,7 +255,7 @@ export class ChunkedBatch extends FacedBatch {
     this._nextVertexStart = v; this._nextIndexStart = x;
     const facing = f.chunks.facing;
     if (facing?.group) { for (const p of this._geometryInfo) orderTriangles(f.index, p.indexStart, 3, facing.group, p.indexStart / 3, p.indexCount / 3); facing.group = null; }
-    this._setChunks({ noShadow: new Uint8Array(n), facing: null, ...f.chunks, managed: false, camera: null });
+    this._setChunks({ noShadow: new Uint8Array(n), onlyShadow: new Uint8Array(n), facing: null, ...f.chunks, managed: false, camera: null });
   }
 
   /**
@@ -316,7 +318,8 @@ export class ChunkedBatch extends FacedBatch {
     let o = 0, end = -1, open = -1; // where the last range ends; up to where everything after it may be drawn too
     for (let k = 0, n = c.count; k < n; k++) {
       const i = order[k], from = first[i], to = from + size[i];
-      if (mask[i] !== 1) { if (from === open && c.shadow[i] && !(forShadow && c.noShadow[i])) open = to; continue; }
+      const other = forShadow ? c.noShadow?.[i] : c.onlyShadow?.[i]; // belongs to the other pass
+      if (mask[i] !== 1 || other) { if (from === open && c.shadow[i] && !other) open = to; continue; }
       if (from !== open) end = -1;
       let r = 2;
       if (faced) r = visibleRuns(c.facing, i, E[0], E[1], E[2], E[3], runs, 0); else { runs[0] = 0; runs[1] = size[i] / 3; }
