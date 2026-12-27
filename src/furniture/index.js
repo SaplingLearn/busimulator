@@ -15,6 +15,7 @@ import * as alley_bins from './alley_bins.js';
 import * as yard_things from './yard_things.js';
 import * as cafe_tables from './cafe_tables.js';
 import * as plaza_seats from './plaza_seats.js';
+import * as park_seats from './park_seats.js';
 import * as scooters from './scooters.js';
 
-export const FURNITURE = [bike_docks, hydrants, letter_boxes, compactors, litter_baskets, bench_iron, bench_others, rack_ring, rack_hoop, bollards, street_cabinets, alley_bins, yard_things, cafe_tables, plaza_seats, scooters];
+export const FURNITURE = [bike_docks, hydrants, letter_boxes, compactors, litter_baskets, bench_iron, bench_others, rack_ring, rack_hoop, bollards, street_cabinets, alley_bins, yard_things, cafe_tables, plaza_seats, park_seats, scooters];
