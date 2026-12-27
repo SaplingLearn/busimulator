@@ -7,7 +7,7 @@ event says what they are. They follow the clock (`clock.hours`, `clock.day`, `cl
 
 1. Write `src/happenings/<id>.js` with a default export as below.
 2. Add one import and one entry, each on its own line, to `src/happenings/all.js`.
-3. `node tools/test_happenings.mjs` (about 25 s): is everything on free ground, off the roads and walks, not in each other?
+3. `node --expose-gc tools/test_happenings.mjs` (about 40 s): is everything on free ground, off the roads and walks, not in each other?
 4. Look at it: `?day=3&hour=13`; with `&t=40` it stands still. `__sim.systems.happenings.list()` says what is open.
 
 ```js
