@@ -832,7 +832,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const BACK = 0.8; // m/s
   function offTracks(dt) {
     for (let i = 0; i < used; i++) {
-      if (state[i] === ST.goto) { // on the way to his place on the platform: a little away from the rails, as he walks
+      if (state[i] === ST.goto || state[i] === ST.waitX) { // on the way to his place on the platform, or to where he waits for the light among many: a little away from the rails, as he walks
         const s0 = places.railSlack(x[i], z[i]); if (s0 >= 0 || places.railSlack(tx[i], tz[i]) < 0) continue;
         const gx = places.railSlack(x[i] + 0.1, z[i]) - s0, gz = places.railSlack(x[i], z[i] + 0.1) - s0, g = hyp(gx, gz); if (g < 0.02 || g > 0.2) continue; // (no way up there, or the end of the tracks' reach)
         const nx = x[i] + gx / g * BACK * dt, nz = z[i] + gz / g * BACK * dt; if (clear(i, nx, nz, 0.15)) { x[i] = nx; z[i] = nz; }
@@ -1340,7 +1340,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       const c0 = places.kerbClear(x0, z0), c1 = places.kerbClear(x[i], z[i]);
       if (c1 < 0.15 && c1 < c0 && (c0 >= 0.15 || places.kerbClear(tx[i], tz[i]) < 0.15)) { x[i] = x0; z[i] = z0; vx[i] = vz[i] = speed[i] = 0; }
       if (speed[i] < 0.1) still[i] += dt;
-      if (still[i] > 0.8) { tx[i] = x[i]; tz[i] = z[i]; } // no getting closer: here, then
+      if (still[i] > 0.8 && places.railSlack(x[i], z[i]) >= 0) { tx[i] = x[i]; tz[i] = z[i]; } // no getting closer: here, then (but not on the tracks)
       pose[i] = POSE.walk;
     } else { vx[i] = vz[i] = speed[i] = 0; turnTo(i, dt, tYaw[i]); pose[i] = idlePose[i]; still[i] = 0; }
   }
