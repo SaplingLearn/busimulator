@@ -87,7 +87,7 @@ export function drawLand(K, decks = null) {
     const a = [x, z], b = RIVER_EDGE[(i + 1) % RIVER_EDGE.length], { L, u } = along(a, b); if (L < 0.05) return;
     const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], side = landY(m[0] - u[1] * 0.3, m[1] + u[0] * 0.3) < landY(m[0] + u[1] * 0.3, m[1] - u[0] * 0.3) ? 1 : -1, at = (s) => [a[0] + u[0] * s, a[1] + u[1] * s];
     set('main', FIN.stone, 0x8f8d86); down(a, b, side, 0, 0.1, -1, 4);
-    grow(a, u, L, side, 0.8, 1.3, 0.55);
+    grow(a, u, L, side, 0.8, 0.8, 0.95);
     // the band and the fence stop where a footbridge passes over
     const n = Math.max(1, Math.round(L / 0.4)), free = (k) => { const [px, pz] = at((k + 0.5) * L / n), q = {}; return !decks?.legs.some((l) => { if (l.closed) return false; decks.on(l, px, pz, 0.15, q); return q.hit; }); };
     for (let k = 0; k < n;) {

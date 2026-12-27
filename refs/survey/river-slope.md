@@ -37,7 +37,7 @@ Roads down there climb 10 % at most, over 6 m of their line. Both ends of the st
 
 ## The footbridges
 Deck of the chapel's 1.5 m, of Silber Way's 0.9 m over the campus: 4.6 and 4.0 m over the parkway's paving, 24 steps of 0.17 m from
-the path (MAP, READ) make the first. The map gives 4.27 m clear under the chapel's; 3.7 m are left. The chapel's flight on the campus side
+the path (MAP, READ) make the first. The map gives 4.27 m clear under the chapel's; 3.9 m are left. The chapel's flight on the campus side
 has 9 steps here and 18 in truth, because the lawn's own fall is not drawn.
 
 ## Left as it was
