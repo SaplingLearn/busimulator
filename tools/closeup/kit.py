@@ -1552,26 +1552,43 @@ def join(faces, gap=0.5, off=0.03):
     return out
 
 
-def skin(m, face, mat, o=0.012):
+def skin(m, face, mat, o=0.012, ends=None):
     """A painted wall in another plain material (stucco, shiplap, stone) with only its painted windows
     kept: a sheet over the Face, `o` proud, open at every window's painted frame. The plain sills and
     lintels on the detail tier show through: clear_windows() and clear_bands() first. The windows stay
     where they were: face.windows(). Put it on the main mesh, or the paint shows again from afar, and
-    frame every window or its edge is seen. 4 triangles a storey and 2 a pier."""
+    frame every window or its edge is seen. 4 triangles a storey and 2 a pier. ends: from where to where
+    along the wall, when not all of it (arrises())."""
     w = face.w
+    a0, b0 = ends or (0, w.L)
     for s in face.storeys:
         rs = [r.painted for r in s.windows]
         if not rs:
-            w.rect(m, mat, 0, w.L, s.y0, s.y1, o)
+            w.rect(m, mat, a0, b0, s.y0, s.y1, o)
             continue
         lo, hi = min(r.y0 for r in rs), max(r.y1 for r in rs)
-        w.rect(m, mat, 0, w.L, s.y0, lo, o)
-        w.rect(m, mat, 0, w.L, hi, s.y1, o)
-        for a, b in w.spans([(r.u0, r.u1) for r in rs], least=.002):
+        w.rect(m, mat, a0, b0, s.y0, lo, o)
+        w.rect(m, mat, a0, b0, hi, s.y1, o)
+        for a, b in w.spans([(r.u0, r.u1) for r in rs], a0, b0, least=.002):
             w.rect(m, mat, a, b, lo, hi, o)
         for r in rs:                                         # a window lower than its neighbours
             w.rect(m, mat, r.u0, r.u1, lo, r.y0, o)
             w.rect(m, mat, r.u0, r.u1, r.y1, hi, o)
+
+
+def arrises(face, faces, o=0.012):
+    """From where to where along `face` a sheet `o` proud has to run to meet the sheets of the walls beside it
+    (`faces`): a little further at an outer corner, or the paint shows as a line there, and less at an inner one."""
+    w, ends = face.w, [0.0, face.w.L]
+    for i, p in ((0, w.a), (1, w.b)):
+        for f in faces:
+            t = f.w
+            if t is not w and math.dist(p, t.b if i == 0 else t.a) < .02 and f.y0 < face.y1 and face.y0 < f.y1:
+                e = (-t.eu[0], -t.eu[1]) if i == 0 else t.eu
+                away = e[0] * w.n[0] + e[1] * w.n[1]                                       # below 0 at an outer corner
+                ends[i] += (o * abs(away) / (1 + t.n[0] * w.n[0] + t.n[1] * w.n[1]) + .001) * (1 if away < 0 else -1) * (1 if i else -1)
+                break
+    return ends
 
 
 def fit_door(storey, u, width=0.91, leaves=1, jamb=0.055, case=0.16, least=0.76):

@@ -18,7 +18,7 @@ from . import kit as K
 G = None
 
 PLAIN = {"apt_slate_band": (88, 80, 86), "apt_path": (176, 170, 158), "apt_path_edge": (150, 92, 72),
-         "court_cream_brick": (214, 205, 186)}           # 722 and 726: pale cream brick (city photograph, 17 November 2026)
+         "court_cream_brick": (226, 211, 182)}           # 718, 722 and 726: pale cream brick (city photograph, 17 November 2026)
 
 SHOPS = {  # which of the two has which colour is not known: they are only told apart
     "relation/9686032": dict(fascia="ord_fascia_red", awning=False, metal="kit_black"),
@@ -121,9 +121,14 @@ def window(m, far, f, s, r, kind, course, e, sash="kit_white"):
 
 # ---- service walls ----------------------------------------------------------------------------------
 
-def blanked(mesh, ctx, f, s, r):
+def blanked(mesh, ctx, f, s, r, skinned=True):
     """Plain wall, the whole storey high, over a painted window that makes way for a door or a louvre; its light goes out."""
     K.clear_lit(ctx, f.w, r.painted.grow(.05))
+    if not skinned:                                         # a wall that shows its painted brick
+        w, V, (a, b) = f.w, s.uv[2:], G.blank_u(s.band)
+        u0, u1 = max(0.0, r.painted.u0 - .12), min(w.L, r.painted.u1 + .12)
+        mesh.face(s.mat, [w.P(u0, s.y0, .012), w.P(u1, s.y0, .012), w.P(u1, s.y1, .012), w.P(u0, s.y1, .012)], [(a, V[0]), (b, V[0]), (b, V[1]), (a, V[1])])
+        return
     u0, u1 = max(0.0, r.painted.u0 - .02), min(f.w.L, r.painted.u1 + .02)
     f.w.rect(mesh, CREAM, u0, u1, STONE_TOP, s.y1, SKIN)
     f.w.rect(mesh, "trim_stone", u0, u1, s.y0, STONE_TOP, SKIN)
@@ -571,27 +576,48 @@ CREAM, SKIN, STONE_TOP = "court_cream_brick", .012, .8      # the brick, how far
 def cream(mesh, faces):
     """The walls in cream brick over the red that is painted, with a stone base; the painted windows stay (kit.py, skin())."""
     for f in faces:
-        K.skin(mesh, f, CREAM, SKIN)
+        ends = K.arrises(f, faces, SKIN)
+        K.skin(mesh, f, CREAM, SKIN, ends)
         if f.y0 < 0:
             low = min([r.painted.y0 for r in f.storeys[0].windows] + [9])
-            f.w.rect(mesh, "trim_stone", 0, f.w.L, f.y0, min(STONE_TOP, low), SKIN + .008)
+            f.w.rect(mesh, "trim_stone", *ends, f.y0, min(STONE_TOP, low), SKIN + .008)
 
 
 def fire_balconies(mesh, w, s, pairs):
-    """Black iron balconies before pairs of windows in the flat walls of the front (seen; which pairs is ESTIMATE)."""
+    """Black iron balconies before the pair of windows in the flat walls of the front, the lowest pair in a stone frame
+    on two consoles (seen on every storey over the ground floor of 722)."""
     for a, c in pairs:
         K.balcony(mesh, w, a.painted.u0 - .25, c.painted.u1 + .25, a.painted.y0 - .16, .85, kind="iron", rail="iron", h=.85, small=mesh.close, effort=1, light=True)
+        if s.k == 1:
+            a0, b0, y0, y1 = a.painted.u0 - .42, c.painted.u1 + .42, a.painted.y0 - .2, min(a.painted.y1 + .5, s.y1 - .12)
+            for u0, u1 in w.spans([(r.painted.u0 - .02, r.painted.u1 + .02) for r in (a, c)], a0, b0):
+                w.box(mesh.close, "trim_stone", u0, u1, y0, a.painted.y1 + .02, 0, .035, "flr")
+            w.box(mesh.close, "trim_stone", a0, b0, a.painted.y1 + .02, y1, 0, .035, "flrtb")
+            w.box(mesh.close, "trim_stone", a0 - .08, b0 + .08, y1, y1 + .1, 0, .16, "flrtb")
+            for u in (a0 + .12, b0 - .12):
+                K.console(mesh.close, w, u, y0, "trim_stone", .42, .16, .2, effort=1)
+
 
 def dorm(mesh, b, ctx, v):
     """The five-storey dormitory round its court: a stone doorway in each wing, a way in from the court, sash in every wall
     a player can stand before, stone courses in blocks, and a service side on the street behind."""
     m, far, st, rl = mesh.close, mesh.detail, "trim_stone", K.roofline(v)
     faces = K.painted(mesh, ctx)
-    cream(mesh, faces)
-    K.take(mesh, ctx, lambda mat, pts: mat == "wall_brick" and 18.4 < min(q[1] for q in pts) and max(q[1] for q in pts) < 19.6, "main",
-           lambda source, mat, pts, uvs: source.face(CREAM, pts))             # the strip under the cornice
-    faces = [f for f in faces if f.y0 < 0]
     mid = lambda f: f.w.at(f.w.L / 2)
+    # The street behind and the light wells keep the common red brick, as the back of 718 next door has (seen 2023; here an ESTIMATE).
+    red = [f for f in faces if f.w.n[1] < -.9 and f.w.L > 20 or mid(f)[1] < -38.5 and (mid(f)[0] < 98 or mid(f)[0] > 127.5)]
+    cream(mesh, [f for f in faces if f not in red])
+
+    def pale(mat, pts):
+        if mat != "wall_brick":
+            return False
+        if min(q[1] for q in pts) < 18.4 or max(q[1] for q in pts) > 19.6:
+            return max(q[2] for q in pts) < 47 and max(q[1] for q in pts) > 10     # the party walls: their front ends stand out past the neighbours
+        at = [K.on(f.w, pts) for f in red]
+        return not any(o0 > -.3 and o1 < .3 and u0 > -.3 and u1 < f.w.L + .3 for f, (u0, u1, _, _, o0, o1) in zip(red, at))
+    K.take(mesh, ctx, pale, "main",
+           lambda source, mat, pts, uvs: source.face(CREAM, pts))             # the strip under the cornice, the ends of the party walls
+    faces = [f for f in faces if f.y0 < 0]
     rear = max((f for f in faces if f.w.n[1] < -.9), key=lambda f: f.w.L)
     inner = [f for f in faces if f is not rear and 108 < mid(f)[0] < 119.8 and f.w.L > 9]        # the three walls of the court
     end = next(f for f in inner if f.w.n[1] > .9)
@@ -628,7 +654,7 @@ def dorm(mesh, b, ctx, v):
     gaps[id(end)] = [court_door(mesh, ctx, v, end, court.u)]
     gaps[id(rear)] = []
     for i, r in out.items():
-        blanked(mesh, ctx, rear, s0, r)
+        blanked(mesh, ctx, rear, s0, r, skinned=False)
         s0.windows.remove(r)
         if i in (5, 7):
             grille(m, far, rear.w, K.Rect(r.u - .45, r.u + .45, 1.75, 2.35))
@@ -679,7 +705,7 @@ def dorm(mesh, b, ctx, v):
                         K.trim(m, f.w, K.around(q, "ring"), [(0, 0), (0, .03), (.05, .04), (.07, .04), (.07, 0)], CREAM, closed=True)
 
     for f in flat:
-        for s in f.storeys[2:]:
+        for s in f.storeys[1:]:
             fire_balconies(mesh, f.w, s, [s.windows[:2]] if len(s.windows) > 1 else [])
 
     court_ground(mesh, ctx, end, court.u, [f for f in inner if f is not end], rl)

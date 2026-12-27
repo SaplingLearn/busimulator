@@ -1,4 +1,4 @@
-# As built: 722-726 Commonwealth Avenue, the College of Arts and Sciences, the Castle
+# As built: 718 to 726 Commonwealth Avenue, the College of Arts and Sciences, the Castle
 
 26 December 2026. Where older notes differ (`cas_hayden.md` on CAS, `lawtower_castle.md` on the Castle, `bay_state.md` on
 the glass room, `landmark-corrections.md` on the CAS tower, `warren.md` on 722), this note wins. World metres, z south.
@@ -8,7 +8,9 @@ STATED: text, drawing or public data. SEEN: in a photograph, only looked at. EST
 
 | What | Where |
 |---|---|
-| 722-726: cream brick, white sash, black iron balconies | City of Boston sign photograph of 17 November 2026 (open data) at 42.349774, -71.105989 |
+| 718 and 722: cream brick, white sash, arched doorway, black iron balconies | City of Boston sign photographs (open data) at 42.349774, -71.105989: October 2023, October 2025, 17 November 2026. They look EAST: the red houses 708 to 714 stand behind the house with the arched door, so that one is 718 and the near one with the balconies is the east wing of 722 |
+| Back of 718: red-brown common brick | City sign photograph, October 2023, at world (144, 69) |
+| Castle: Granby Street side, garden wall | City sign photographs at world (331, -93), (330, -86) of 2025 and November 2026, and (321, -74) of October 2023 |
 | CAS: end wall and tower | https://www.bu.edu/files/2025/09/13-2009-plaza4-feat.jpg (2009), https://www.bu.edu/files/2025/09/4-56-2002A-004-feat.jpg (1956) |
 | CAS: avenue front | City sign photographs of 7 October 2025 and 12 November 2026 |
 | Castle and glass room: plans, elevations, levels | https://content.boston.gov/sites/default/files/embed/file/2016-12/buac_2016_12_13_landmarks.pdf (architect's filing, 13 December 2016) |
@@ -19,9 +21,21 @@ STATED: text, drawing or public data. SEEN: in a photograph, only looked at. EST
 
 - One outline on the map, one building here. The brick was red by a rule of the generator; it is laid over in cream
   (`cream()`: `K.skin`, no new band in the atlas), rear and court too (ESTIMATE), with a pale stone base.
-- Black balconies before pairs of windows in the flat front walls: SEEN; which pairs is ESTIMATE.
-- The shops (`pub()`), the half-basements, 708 to 714 (red, SEEN 2025), 718 and 728 are as they were.
+  The street behind and the light wells keep the red common brick, as the back of 718 has: ESTIMATE. The brick is a little
+  lighter and warmer than the stone, or lintels and courses do not show.
+- Black balconies on every storey over the ground floor before the pair in the flat front wall, the lowest pair in a stone
+  frame: SEEN on 722, the same on 726 by ESTIMATE. The real flat wall has four windows (the pair in the middle), the game's two.
+- The real 722 stands on a stone half-basement with sash windows behind a planted strip, and no door is SEEN in its flat wall.
+  The game keeps its doors at the pavement and three-light ground-floor windows: they are painted on the wall.
+- The shops (`pub()`), 708 to 714 (red, SEEN 2025) and 728 are as they were.
 - Height 19.4 m kept; the city's roof data says 17.4 and 17.9 (doors and shops are laid out on the storeys).
+
+## 718 Commonwealth Avenue, `way/1189253161` (`ROWS_KNOWN`, `ORD_TERRACE` in the generator; `closeup/rows_windows.py`)
+
+- Not one of the red houses, but it was grey stone with black sash and a brownstone foot. SEEN: the same cream brick as 722,
+  white sash, stone lintels, pale stone half-basement, a round-arched stone doorway with a glazed dark red-brown door.
+- `cream` in `ROWS_KNOWN` lays the brick over a painted red row house (`_base()`); the back stays red (SEEN). The front steps,
+  the railing and the stepped parapet are the terrace's own: ESTIMATE.
 
 ## College of Arts and Sciences, `way/1007090939` (`tools/closeup/cas_plaza.py`; the back is still `cas_hayden.py`)
 
@@ -46,7 +60,11 @@ Widths are the map's. Heights are scaled from the photographs against them: a me
   traceried window, two round-headed doors onto the balcony, and the studio window in the metal roof.
 - **Street side**: the wing with eight lights in two tiers; the Gothic bay in the recess (not on the projection, as
   `lawtower_castle.md` E2 has it); the porch tower, lower than the gables; an eight-sided bow; the great chimney.
-- **Granby Street**: gable, oriel, arched side door between two lanterns, blank tablet.
+- **Granby Street**: gable, arched side door between two lanterns, blank tablet, iron grilles before the ground floor's paired
+  windows (SEEN 2026). The oriel has one light a side with a transom, a dark roof (it was drawn in green copper) and tapers to
+  a corbel (SEEN; the real one is a carved head, here plain).
+- **Garden**: shrubs stand higher than the balustrade all along the wall (SEEN 2023 to 2026); kinds and places are ESTIMATES. A small
+  tree west of the gate and the climber at the house corner are SEEN and not built.
 - **Glass room**: 12.9 x 5.8 m, seven panels of 1.84 m, terrace at 2.45, guard to 3.5; clad service bay to 5.1 m; patio with
   the black fence and the old post. The portico under the balcony cannot be seen through the game's dark glass: left out.
 - **Leventhal**: its east wall, uncovered between z -107 and -110, goes on down in the same rubble (ESTIMATE).
@@ -55,8 +73,8 @@ Widths are the map's. Heights are scaled from the photographs against them: a me
 
 ## NOT RESOLVED
 
-- 722-726: brick of the rear and the court; exact places of the balconies; which wing has the arched stone doorway (SEEN, not built).
+- 722-726: brick of the rear and the court; whether 726 has the same balconies; where the front doors are.
 - CAS: exact heights; what stands at the foot of the plaza window (left plain); the other sides of the tower; number of
   front bays and whether they repeat all along; the main door of 725; the river side (left as it was).
 - Castle: what changed between the drawings of 2016 and the finished house; Leventhal's uncovered wall; the roof
-  behind the ridge and the party wall; the plants in the garden (lawn only).
+  behind the ridge and the party wall.

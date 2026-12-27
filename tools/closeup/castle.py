@@ -388,15 +388,21 @@ def granby(t):
     a, z = 1.0, 2.7
     pts = [w.at(a), w.at(a + .35, .6), w.at(z - .35, .6), w.at(z)]
     for q in K.bow(pts):
-        n = 2 if q.L > .9 else 1
-        h = q.L / 2 - .1
-        wall(t, q, plain(q, 2.9, 5.0), [lights(t, q, R(q.L / 2 - h, q.L / 2 + h, 3.3, 4.8), n, 0, None, hood=False)], TRIM)
-    m.flat(TRIM, [frame_ring(pts)], 2.9, False)
+        h = q.L / 2 - .1                                        # one light a side, crossed by a transom
+        wall(t, q, plain(q, 3.1, 5.0), [lights(t, q, R(q.L / 2 - h, q.L / 2 + h, 3.35, 4.8), 1, 0, None, 4.2, hood=False)], TRIM)
+    foot = [w.at(a + .35), w.at(a + .6, .28), w.at(z - .6, .28), w.at(z - .35)]                # it tapers to a corbel: plain where the real one is carved
+    for (p, q), (r, s) in zip(zip(pts, pts[1:]), zip(foot, foot[1:])):
+        m.face(TRIM, [(r[0], 2.78, -r[1]), (s[0], 2.78, -s[1]), (q[0], 3.1, -q[1]), (p[0], 3.1, -p[1])])
+    m.flat(TRIM, [frame_ring(foot)], 2.78, False)
+    K.console(far, w, (a + z) / 2, 2.8, TRIM, .5, .24, .36, effort=1)
     top = [w.at(a - .1, .0), w.at(a + .3, .68), w.at(z - .3, .68), w.at(z + .1)]
     apex = w.at((a + z) / 2, .0)
     for p, q in zip(top, top[1:]):
-        m.face("copper_green", [(p[0], 5.0, -p[1]), (q[0], 5.0, -q[1]), (apex[0], 5.55, -apex[1])])
-    m.flat("copper_green", [frame_ring(top)], 5.0, False)
+        m.face("castle_metal_roof", [(p[0], 5.0, -p[1]), (q[0], 5.0, -q[1]), (apex[0], 5.4, -apex[1])])
+    m.flat("castle_metal_roof", [frame_ring(top)], 5.0, False)
+    for u0, u1 in ((1.6, 2.95), (8.9, 10.2)):                   # iron grilles before the ground floor's pairs of windows
+        for b0, b1 in ((u0, (u0 + u1) / 2 - .07), ((u0 + u1) / 2 + .07, u1)):
+            K.joints(t.m, w, [b0 + (b1 - b0) * i / 6 for i in range(7)], [.87, 1.05, 1.42, 1.8, 1.98], b0, b1, .85, 2.0, "kit_iron", .022, -.03)
     # the eaves: slate running out steeply over the wall on both sides of the gable
     k = K.Wall(w.a, w.b, tops=True)
     for u0, u1 in ((.1, 2.8), (8.55, L - .1)):
@@ -507,6 +513,11 @@ def garden(t):
         w = w if (w.n[0] > 0) == (a[0] < 321) else K.Wall(b_, a)
         w.rect(m, STONE, 0, w.L, -.2, GARDEN)
     m.flat("castle_paving", [frame_ring([(319.95, 83.4), (322.05, 83.4), (322.05, 84.4), (319.95, 84.4)])], .02, True)
+    rng = K.rng("castle", "garden")                             # shrubs along the wall, higher than its rail (seen 2023 to 2026; which, and where each, is an ESTIMATE)
+    for x, y, r, h in ((314.6, 85.5, .7, 1.5), (316.2, 85.0, .85, 1.9), (318.2, 84.6, .75, 1.6), (324.0, 83.6, .7, 1.4), (325.6, 83.7, .85, 1.7),
+                       (327.1, 84.2, .8, 1.6), (327.3, 86.0, .85, 1.9), (327.5, 87.8, .8, 1.7), (327.7, 89.6, .75, 2.0)):
+        G.CLOSEUP.chapel_theology.bush(m, (x, y), r, GARDEN, h, 45 * rng.random())
+        G.CLOSEUP.chapel_theology._leaves(t.m, rng, (x, y), r, GARDEN, h)
 
 
 # ---- the glass room ---------------------------------------------------------------------------------

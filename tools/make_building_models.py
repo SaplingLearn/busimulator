@@ -14202,7 +14202,7 @@ ORD_ARCHED = {"way/825276176", "relation/9712512", "way/825276174", "relation/97
 # blocks has shop windows (photos 2014-2025, refs/survey/realism/warren.md section 6): 704 is tan brick,
 # 718 cream, 728 brown, each over a stone half-basement; what trades in them is a door below the
 # pavement (closeup/comm_shops.py). 708-714 and 722-726 are built in closeup/apartments_shops.py.
-ORD_TERRACE = {"way/1189253166": "rowlime", "way/1189253161": "rowlime", "way/1189253159": "brownstone"}
+ORD_TERRACE = {"way/1189253166": "rowlime", "way/1189253161": "rowbrick", "way/1189253159": "brownstone"}
 ORD_GABLED = {"relation/9712515"}
 
 # Row houses the survey describes facade by facade (refs/survey/facades.json, terraces east of
@@ -14307,6 +14307,7 @@ ROWS_KNOWN = {
     "relation/9685915": dict(idiom="queen", plain=True), "relation/9685916": dict(idiom="queen", plain=True),     # 906, 908 Beacon: a pair, 1891 (HS)
     "relation/9685892": dict(idiom="queen", plain=True), "way/1258740896": dict(idiom="queen", plain=True),       # 832, 845 Beacon (HS)
     "relation/9685897": dict(idiom="queen", plain=True), "relation/9685898": dict(idiom="queen", plain=True),     # 822 Beacon (HS)
+    "way/1189253161": dict(square=True, quiet=True, arch=True, cream="court_cream_brick"),       # 718 Commonwealth: cream brick, a round-arched stone doorway (city photographs 2023 to 2026)
     "way/1189420784": dict(idiom="federal", plain=True),                                         # 90 St Mary's St: Georgian Revival (HS)
 }
 ROWS_CORNICE = {"italianate": "bracket", "federal": "dentil", "classical": "dentil", "queen": "corbel",
