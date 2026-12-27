@@ -6,16 +6,26 @@
 // the north side at x 137 .. 507 and at x -910 .. -881 (furniture.md 2). Which other trees stand in a raised bed
 // is NOT RESOLVED: BED_SHARE of the avenue's trees between the bridge and Kenmore is an ESTIMATE, 0 turns it off.
 import { inBed } from '../../src/questrom-walks.js';
+import { trackRuns } from '../../src/ground-paving.js';
 
 export const BED_SHARE = 0.25;
 const RAILED = [[120, 525], [-930, -860]], PLANTED = [-230, 760];
 const FLAT = new Set(['sidewalk', 'plaza', 'path', 'base', 'cycletrack']), WALK = new Set(['sidewalk', 'plaza', 'path', 'base']);
+const TRACK = 0.93; // m from the middle of a cycle track to the outside of its granite edge, as src/markings.js draws it (a pit starts beyond)
 const cache = new WeakMap();
 
 /** [{ x, z, h, w (across), l (along), mid (z of the middle, seen from the trunk), bed, rail, dbh, kind, empty }] */
 export function treeBeds(S) {
   if (cache.has(S)) return cache.get(S);
-  const out = [], q = {};
+  const out = [], q = {}, tracks = new Map(), sq = (v) => Math.floor(v / 8);
+  for (const { pts: p } of trackRuns(S.core, S.net).runs) for (let i = 0; i + 3 < p.length; i += 2) for (let a = sq(Math.min(p[i], p[i + 2]) - 4); a <= sq(Math.max(p[i], p[i + 2]) + 4); a++) for (let b = sq(Math.min(p[i + 1], p[i + 3]) - 4); b <= sq(Math.max(p[i + 1], p[i + 3]) + 4); b++) { const k = a * 100003 + b; if (!tracks.has(k)) tracks.set(k, []); tracks.get(k).push([p[i], p[i + 1], p[i + 2] - p[i], p[i + 3] - p[i + 1]]); }
+  /** Does a pit (z0 .. z0 + w across, l along) keep clear of the cycle track's edge? */
+  const offTrack = (t, z0, w, l) => {
+    const near = tracks.get(sq(t.x) * 100003 + sq(t.z)); if (!near) return true;
+    const c = Math.cos(t.h), s = Math.sin(t.h);
+    for (let i = -3; i <= 3; i++) for (const z of [z0, z0 + w / 2, z0 + w]) { const u = (i / 6) * l, x = t.x + u * c + z * s, y = t.z - u * s + z * c; for (const [ax, az, ex, ez] of near) { const k = Math.max(0, Math.min(1, ((x - ax) * ex + (y - az) * ez) / (ex * ex + ez * ez || 1))); if (Math.hypot(ax + ex * k - x, az + ez * k - y) < TRACK) return false; } }
+    return true;
+  };
   const corners = (t, z0, z1, l, on) => { const c = Math.cos(t.h), s = Math.sin(t.h); for (const x of [-l / 2, 0, l / 2]) for (const z of [z0, z1]) if (!on.has(S.surface(t.x + x * c + z * s, t.z - x * s + z * c))) return false; return true; };
   for (const t of [...S.trees.filter((t) => t.pit !== 'none' && !inBed(t.x, t.z)), ...S.emptyPits.map((p) => ({ ...p, pit: 'kerb', empty: true, dbh: 0, where: 'side', kind: '' }))]) {
     let w = 1.22, l = 1.83, z0 = -0.76; // READ: the trunk at least 0.76 m from the kerb, so not in the middle
@@ -38,7 +48,11 @@ export function treeBeds(S) {
       for (let i = -n; i <= n; i++) for (let j = -m; j <= m; j++) { const a = (i / n) * wide, b = (j / m) * deep, dx = f.x + a * C + b * N - t.x, dz = f.z - a * N + b * C - t.z; posts.push([dx * c - dz * s, dx * s + dz * c]); }
     }
     const free = (l) => !posts.some(([u, v]) => Math.abs(u) < l / 2 + 0.17 && v > z0 - 0.17 && v < z0 + w + 0.17);
-    let ok = bed; for (; !ok && l > 0.7; l *= 0.8) if (free(l) && corners(t, z0 + 0.06, z0 + w - 0.04, l, FLAT)) { ok = true; break; }
+    if (!bed && !offTrack(t, z0, w, l)) { // moved away from the track, else narrower, the trunk well inside
+      const Z = z0, W = w, full = l; let found = false;
+      for (const part of [1, 0.75, 0.5]) for (let less = 0; less <= 0.45 && !found; less += 0.05) for (let by = 0; by <= 0.5 && !found; by += 0.05) for (const g of [1, -1]) { const a = Z + g * by + (g > 0 ? less : 0); if (a < -0.28 && a + W - less > 0.28 && offTrack(t, a, W - less, full * part)) { z0 = a; w = W - less; l = full * part; found = true; break; } }
+    }
+    let ok = bed; for (; !ok && l > 0.7; l *= 0.8) if (free(l) && offTrack(t, z0, w, l) && corners(t, z0 + 0.06, z0 + w - 0.04, l, FLAT)) { ok = true; break; }
     if (!ok) continue;
     const c = Math.cos(t.h), s = Math.sin(t.h), mid = z0 + w / 2;
     out.push({ x: t.x, z: t.z, h: t.h, w, l, mid, bed, rail, dbh: t.dbh, kind: t.kind, empty: !!t.empty, cx: t.x + mid * s, cz: t.z + mid * c });
