@@ -64,19 +64,30 @@ const cot = (kit, where) => kit.put({ ...where, solid: { w: 0.78, d: 2 } }, (p) 
   p.ball(0.26, 0, 0.36, 0.76, 0xf4f1ea, { sy: 0.24, sz: 0.62, n: 8 }); p.box(0.7, 0.02, 0.5, 0, 0.34, -0.7, 0x7a6fae);
 });
 
+/**
+ * How number i comes to s, t (backwards): from behind the chapel, on the side that is nearer, a little beside the one before;
+ * who stands before the tables comes through the middle, where the row is open.
+ */
+function wayOf(s, t, i) {
+  const west = s < 0, off = ((i * 0.618) % 1) * 2 - 1, back = (t > 0 ? -3.3 : -4.1) + off * 0.35, side = west ? -9.5 : 9.5;
+  const way = t > 0 ? [at(s, 1.9 + off * 0.3), at((west ? -0.9 : 0.9) + off * 0.5, 1.7), at((west ? -0.9 : 0.9) + off * 0.5, back)] : [at(s + off * 0.3, back)];
+  if (t > 0 || Math.abs(s) < 9.5) way.push(at(side + off, back - 0.6));
+  return west ? [...way, [64.2 + off * 0.8, -49], [64.3 + off * 0.5, -62.5]] : [...way, [100.8 + off * 0.9, -46.5], [103.4 + off * 0.5, -59]];
+}
+
 // ---- who is there ---------------------------------------------------------------------------------------------------------
 /** What step() needs of a day; made when it is first asked for. The order of the people: hosts, sleeper, flyers, slow one, visitors. */
 const plans = new Map();
 function planOf(day) {
   const wd = day % 7; let P = plans.get(wd); if (P) return P;
-  const row = DAYS[wd] ?? [], people = [], put = (s, t, h, pose, role, more) => { const [x, z] = at(s, t); people.push({ x, z, h, pose, role, ...more }); return people.length - 1; };
+  const row = DAYS[wd] ?? [], people = [], put = (s, t, h, pose, role, more) => { const [x, z] = at(s, t); people.push({ x, z, h, pose, role, way: wayOf(s, t, people.length), ...more }); return people.length - 1; };
   P = { people, visitors: -1, routes: [], ends: [], flight: null, slow: null, n: row.length, starts: STARTS[wd]?.[0], lanes: STARTS[wd]?.[1] };
   row.forEach(([slot, id], k) => {
     const s = SLOTS[slot], c = CLUBS[id], shirt = { top: { kind: k % 3 === 2 ? 'hoodie' : 'tshirt', color: c.cloth, accent: c.cloth } };
     put(s - 0.48, -0.82, FRONT, 'stand', 'host', { look: shirt });
     put(s + 0.5, -0.9, FRONT, k % 2 ? 'wait' : 'talk', 'host', slot % 3 === 0 ? {} : { look: shirt });
     if (slot % 3 === 1) put(s - 1.32, -0.35, FRONT - 0.25, 'give', 'host', { look: shirt }); // hands out flyers at the corner
-    if (id === 'naps') put(slot === 0 ? s - 1.95 : s + 1.95, -0.35, FRONT, 'lie', 'sleeper', { y: COT, look: { ...shirt, bag: null, headwear: null, height: 0.96 }, way: [] });
+    if (id === 'naps') put(slot === 0 ? s - 1.95 : s + 1.95, -0.35, FRONT, 'lie', 'sleeper', { y: COT, look: { ...shirt, bag: null, headwear: null, height: 0.96 } });
     if (id === 'planes') { // two behind the tables throw a plane to and fro
       const t = -2.75, a = put(s - 0.1 - (slot ? 4.1 : 0.4), t, FRONT - Math.PI / 2, 'stand', 'pilot', { moves: true, look: shirt }), b = put(s + (slot ? 3.4 : 7), t, FRONT + Math.PI / 2, 'stand', 'pilot', { moves: true, look: shirt });
       P.flight = { a, b, k: -1, A: people[a], B: people[b] };
@@ -158,7 +169,6 @@ for (const [id, c] of Object.entries(CLUBS)) {
 export default {
   id: 'club-tables', title: 'Club tables on the plaza', at: { x: at(-1.7, 0)[0], z: at(-1.7, 0)[1], r: 18 },
   open: (hours, day) => hours >= OPEN && hours < CLOSE && !!DAYS[day % 7],
-  way: [at(-1, -4.2), at(8, -8), [100.5, -47], [103.2, -58]], // from behind the chapel's east side
   pictures, step,
   props(kit, day) { props(kit, day); const P = planOf(day); if (P.flight) P.flight.k = kit.things.findIndex((t) => t.key === P.key); },
   people: (day) => planOf(day).people,
