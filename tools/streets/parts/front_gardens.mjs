@@ -2,6 +2,7 @@
 // of low granite edge stones is what tells the street (docs/streets/baystate.md section 2). Ivy, mulch with shrubs,
 // or lawn; the edging stops at every stoop. The floors of the railed areas in front of row houses are planted too.
 // tools/streets/frontage.mjs finds the places. The ground of a bed and its shrubs' bodies are far shapes.
+import { inRing } from '../../cover/grid.mjs';
 import { box } from '../kit.mjs';
 import { frontage, FRONT } from '../frontage.mjs';
 import { ivyPatch, leaf, shrubBody, shrubLeaves, tuft } from '../plants.mjs';
@@ -32,12 +33,14 @@ const plans = new WeakMap();
 export function gardens(S) {
   let P = plans.get(S); if (P) return P;
   const F = frontage(S), R = (b, w) => S.rand('garden', b.x, b.z, w);
+  const lawns = S.ground.areas.yard ?? [], soft = (x, z) => ['grass', 'wood'].includes(S.surface(x, z)) || ['lawn', 'wood'].includes(S.cover(x, z)) || lawns.some((p) => inRing(p[0], x, z));
+  const green = (b) => b.cols.every((c) => soft(c.x + c.nx * (b.d0 + 0.58), c.z + c.nz * (b.d0 + 0.58)));
   P = F.beds.map((b) => {
     const r = b.seed, deep = b.depth, kind = b.row ? (r < 0.42 ? 'ivy' : r < 0.74 || deep < 1.4 ? 'mulch' : 'lawn') : deep < 1.2 ? 'mulch' : r < 0.6 ? 'lawn' : 'mulch';
     // a clipped hedge behind the edge stone of some, never of the thin ones
     const hedge = deep > 1.5 && b.len > 2 && kind !== 'ivy' && R(b, 'hedge') < (b.row ? 0.45 : 0.55);
-    // a background house has its lawn from the ground bake, and here a hedge or nothing
-    if (S.backdrop.has(b.osm)) return { ...b, kind: 'plain', hedge: deep > 1.2 && b.len > 2 && R(b, 'hedge') < 0.24, shrubs: [], edged: false };
+    // a background house has its lawn from the ground bake, and here a hedge or nothing (nothing where it stands on paving)
+    if (S.backdrop.has(b.osm)) return { ...b, kind: 'plain', hedge: deep > 1.2 && b.len > 2 && R(b, 'hedge') < 0.24 && green(b), shrubs: [], edged: false };
     const shrubs = [], n = b.cols.length, at = (i, d) => { const c = b.cols[i]; return [c.x + c.nx * d, c.z + c.nz * d]; };
     if (kind !== 'lawn') for (let i = 0; i < n; i += kind === 'ivy' ? 5 : 2) {
       const c = b.cols[i], room = c.d1 - b.d0 - EDGE.w, q = S.rand('garden', c.x, c.z, 'shrub'); if (q > (kind === 'ivy' ? 0.3 : b.row ? 0.66 : 0.4)) continue;
