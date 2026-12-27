@@ -535,6 +535,30 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     return lat < rq.h + 0.3 ? -1 : lat - (rq.h + D.fenceOffset);
   }
 
+  // the short pieces of such a way along the rails go with the long ones; what leads straight across stays (the
+  // second half of a crossing)
+  for (const e of W.edges) {
+    if (e.crossing != null || e.kind === 'crossing' || e.length >= 10 || banned[e.id]) continue;
+    const x = (nX[e.a] + nX[e.b]) / 2, z = (nZ[e.a] + nZ[e.b]) / 2;
+    if (railSlack(x, z) > -0.9) continue; // (rq: the rails there)
+    if (Math.abs((nX[e.b] - nX[e.a]) * rq.ox + (nZ[e.b] - nZ[e.a]) * rq.oz) < 0.6 * rq.h * e.length) banned[e.id] = 1;
+  }
+
+  // A point of the paths where a post, a tree or a hydrant stands (the paths are older than the street
+  // furniture): moved to the nearest free place, or whoever makes for it walks on the spot against the
+  // post. Never nearer to the road or the rails than it was; what finds no place within a metre stays.
+  const ASIDE = { body: 0.3, step: 0.05, most: 1, ways: 24 };
+  for (let n = 0; n < nN; n++) {
+    const x = nX[n], z = nZ[n];
+    if (!deg(n) || W.nodes[n].layer || collision.isFree(x, z, ASIDE.body)) continue;
+    const road = Math.min(0.4, kerbClear(x, z)), rails = Math.min(0.1, railSlack(x, z));
+    search: for (let d = ASIDE.step; d <= ASIDE.most; d += ASIDE.step) for (let k = 0; k < ASIDE.ways; k++) {
+      const a = k / ASIDE.ways * Math.PI * 2, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+      if (!collision.isFree(px, pz, ASIDE.body) || kerbClear(px, pz) < road - 0.02 || railSlack(px, pz) < rails - 0.02) continue;
+      nX[n] = px; nZ[n] = pz; break search;
+    }
+  }
+
   yield; // a frame may pass here (src/baked.js inSteps)
   // ---- node weights and frontage --------------------------------------------------------------
   const nodeDay = new Float32Array(nN), nodeNight = new Float32Array(nN), frontage = new Uint8Array(nN);
