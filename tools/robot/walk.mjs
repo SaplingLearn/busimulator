@@ -10,7 +10,7 @@
 //   bike:9:3            get on parked bike 9 from the third side, and off again
 // The id and the seed fix everything, so --replay <id> does the same walk again.
 
-import { cross, edgeGrid, blockerAt, MAX_STEP, RES } from './static.mjs';
+import { cross, edgeGrid, blockerAt, profile, MAX_STEP, RES } from './static.mjs';
 import { footing } from '../../src/land.js';
 import { onHojo } from '../../src/hojo-grounds.js';
 import { createObstacles } from '../../src/obstacles.js';
@@ -95,7 +95,9 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     // (getting on or off a bike that stands in a hoop or a dock goes through it)
     if (hits.drawn >= 0 && !(mounting && /^bike (hoop|ring|dock)$/.test(D.names[D.src[hits.drawn]]))) find('walk-through', x, z, { much: D.hi[hits.drawn], touch: D.names[D.src[hits.drawn]] });
     // the ground under the feet
-    const g = w.groundY(x, z, y0) - g0;
+    let g = w.groundY(x, z, y0) - g0;
+    // (whoever gets off a bike is set 0.35 m aside in one frame: along a stair's slope that is a rise, not a step. The highest one on the way counts)
+    if (Math.abs(g) > MAX_STEP + 0.005 && d < 0.6) g = profile(w, x0, z0, x, z, 0.02, g0).step;
     if (Math.abs(g) > MAX_STEP + 0.005 && d < 0.6) find(g < -w.STEP_UP ? 'edge' : 'high step', x, z, { much: Math.abs(g), touch: `step of ${Math.abs(g).toFixed(2)} m ${g > 0 ? 'up' : 'down'}` });
     return d;
   }

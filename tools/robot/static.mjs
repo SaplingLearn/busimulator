@@ -202,8 +202,8 @@ export function blockerAt(w, x, z, osm = false) {
 }
 
 /** Heights every 5 cm from (ax, az) to (bx, bz): the largest jump between two neighbours, and where. */
-export function profile(w, ax, az, bx, bz, G = 0.05) {
-  const L = hyp(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / G)); let py = w.groundY(ax, az, landY(ax, az)), step = 0, x = ax, z = az;
+export function profile(w, ax, az, bx, bz, G = 0.05, from = landY(ax, az)) {
+  const L = hyp(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / G)); let py = w.groundY(ax, az, from), step = 0, x = ax, z = az;
   for (let i = 1; i <= n; i++) { const qx = ax + (bx - ax) * i / n, qz = az + (bz - az) * i / n, y = w.groundY(qx, qz, py); if (Math.abs(y - py) > Math.abs(step)) { step = y - py; x = qx; z = qz; } py = y; }
   return { step, x, z };
 }
