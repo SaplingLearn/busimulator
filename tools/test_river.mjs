@@ -89,7 +89,7 @@ check(cut.length < 4, 'the walking network is not cut off', `${cut.length}: ${cu
 
 // ---- the footbridges, from the campus to the river path and back, as a player goes ----
 for (const [n, line] of [['the chapel footbridge', [[77, -141], [78.6, -152.8], [82.1, -173.4], [82.65, -176.65], [82.7, -177.7], [81.6, -177.8], [76.3, -178.4]]],
-  ['the footbridge at Silber Way', [[586.6, -90.8], [571.6, -92.1], [561.8, -92.95], [563.2, -119.3], [577.4, -117.7], [578.4, -118], [578.4, -120.1], [577.4, -120.15], [556.4, -122.6]]]]) for (const back of [false, true]) {
+  ['the footbridge at Silber Way', [[586.6, -90.8], [571.6, -92.1], [560.9, -93], [562.9, -119.4], [563.8, -119.3], [577.4, -117.7], [578.4, -118], [578.4, -120.1], [577.4, -120.15], [556.4, -122.6]]]]) for (const back of [false, true]) {
   const L = back ? [...line].reverse() : line; let y = landY(...L[0]), stop = '', top = -9;
   for (let k = 0; k + 1 < L.length && !stop; k++) { const [ax, az] = L[k], [bx, bz] = L[k + 1], m = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.1);
     for (let i = 1; i <= m && !stop; i++) { const x = ax + (bx - ax) * i / m, z = az + (bz - az) * i / m, h = H(x, z, y); if (Math.abs(h - y) > 0.25 || !free(x, z, h)) stop = `${x.toFixed(1)}, ${z.toFixed(1)}: ${y.toFixed(2)} to ${h.toFixed(2)}`; y = h; top = Math.max(top, y); } }
