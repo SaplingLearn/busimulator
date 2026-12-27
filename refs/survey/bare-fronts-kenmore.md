@@ -73,7 +73,7 @@ calls NOT RESOLVED.
 | SEEN | built |
 |---|---|
 | Red brick with single dark windows between tall pale bays (white frames, grey panels, dark glass) about three windows wide: one round the corner, two on the avenue, one on the west side; a white band every second storey | yes |
-| A foot of two pale storeys with tall openings; a white band under the top storey | yes; the openings of the second storey are ordinary windows |
+| A foot of two pale storeys with tall openings; a white band under the top storey | yes: pale piers divide the shop glass every three panes (their number is an ESTIMATE); the openings of the second storey are ordinary windows |
 | A curved glazed shop front with a grey metal canopy next to the corner on the west side | the canopy, straight |
 | A greyish top storey | no |
 
@@ -104,11 +104,11 @@ Sources: bu.edu/cpo, the building's project pictures (`css20.jpg`, `14-8034-100B
 | Then orange brick with a glazed bay | yes |
 | The main block: orange-brown brick, double windows not in line, a prism of glass over the corner, a grey metal top | no: it keeps the painted brick with threes of narrow windows |
 
-The entrance's hours are the generator's for the dining hall. The door further west stays: NOT RESOLVED whether there is one.
+The grille and the fire connection beside the doors are ESTIMATES. The entrance's hours are the generator's for the dining hall. The door further west stays: NOT RESOLVED whether there is one.
 
 ## Nobody photographed these: ESTIMATE, ordinary things only
 
 `way/485214628` (655 and 665 Beacon Street): the back is a brick wall with a service door, a grille and two steel windows instead of a shop
-front; the east side has pipes, lamps and meters; a pier between the two addresses. `way/485214631` (552 Commonwealth Avenue): the side on
-Brookline Avenue. `way/286531247` (Hotel Buckminster): the back, plus the square duct at its south corner (LOOK, `realism/kenmore.md`).
+front; a pier between the two addresses. Its east side and the side of `way/485214631` (552 Commonwealth Avenue) on Brookline Avenue are
+left to `tools/closeup/bare_walls.py`, which puts pipes, meters, doors and lamps on any blank wall. `way/286531247` (Hotel Buckminster): the back, plus the square duct at its south corner (LOOK, `realism/kenmore.md`).
 `way/485214630`: a small hood over the corner door.
