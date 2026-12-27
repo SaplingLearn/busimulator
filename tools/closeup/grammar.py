@@ -362,20 +362,39 @@ class Site:
         at = min(nb - 1, max(0, int(sd / step)))
         return min(hit + [at]), max(hit + [at]) + 1
 
+    def rollers(self, w):
+        """The roller doors of docks and garages in a wall: [(metres along it, half as wide)]."""
+        at = [(w.s(q), half) for q, u, half in _mouths(self.ctx) if abs(u[0] * w.u[0] + u[1] * w.u[1]) > 0.99 and math.dist(q, w.p(w.s(q))) < 0.8]
+        return [(s, h) for s, h in at if h < s < w.L - h]
+
+    def entrances(self, e, w, nb):
+        """Where a long wall on a street or over open ground has ways in of its own, besides the front's: one every 45 m."""
+        if self.far or self.base or self.p.foot or e.w.L < 22 or not e.open or self.band(0) in G.CURTAIN_BANDS and self.band(0) != G.B_MODERN or self.band(0) == G.B_GARAGE:
+            return []
+        n, step = max(1, round(w.L / 45)), w.L / nb
+        at = [(int(nb * (k + 0.5) / n) + 0.5) * step for k in range(n)]
+        return [t for t in at if all(abs(t - s) > h + 1.2 for s, h in self.rollers(w))]
+
+    def enter(self, w, at):
+        """The doors there, each under a hood, a step before it."""
+        for t in at:
+            self.way_in(w, t, 0.06, "hood", self.p.door)
+            w.box(self.m, self.stone_trim, t - 1.15, t + 1.15, -0.1, 0.06, 0.0, 0.6, "ftlr")
+
     def storeys(self, w, nb, lit, ks=None, door=None, m=None, o=0.0, base=True, doors=(0,)):
-        """The painted storeys of a wall, nb windows wide, with their lights; door: metres along it to a door on the
+        """The painted storeys of a wall, nb windows wide, with their lights; door: metres along it to a door (or to several) on the
         storeys `doors`: the wall is plain there, without the windows it would stand over. Likewise behind a roller door."""
         ys, p = self.ys, self.p
-        at = [(w.s(q), half) for q, u, half in _mouths(self.ctx) if abs(u[0] * w.u[0] + u[1] * w.u[1]) > 0.99 and math.dist(q, w.p(w.s(q))) < 0.8]
-        at = [(s, h) for s, h in at if h < s < w.L - h and (door is None or abs(s - door) > h + 1.0)]
+        door = [] if door is None else door if isinstance(door, list) else [door]
+        at = [(s, h) for s, h in self.rollers(w) if all(abs(s - d) > h + 1.0 for d in door)]
         for k in range(p.levels) if ks is None else ks:
             band = self.band(k)
             y0, y1 = (ys[k] if k or self.base else -0.25), ys[k + 1]
             if k == p.levels - 1:
                 y1 = max(y1, self.top)
             step, bare = w.L / nb, [self.behind(w, nb, band, s, h + 0.2) for s, h in at] if k == 0 else []
-            if door is not None and k in doors and (band == G.B_MODERN or band not in G.CURTAIN_BANDS):     # (a ribbon of windows stands in a wall)
-                bare.append(self.behind(w, nb, band, door))
+            if k in doors and (band == G.B_MODERN or band not in G.CURTAIN_BANDS):     # (a ribbon of windows stands in a wall)
+                bare += [self.behind(w, nb, band, d) for d in door]
             open_, f = [], 0
             for a, b in sorted(bare) if G.WINDOWS.get(band) else ():
                 if b > f:
@@ -412,7 +431,9 @@ class Site:
             if not e.open:
                 self.back(e, w, nb, e is yard)
                 continue
-            self.storeys(w, nb, e.faces and e.street < LIGHT)
+            at = self.entrances(e, w, nb) if self.p.sort != "house" else []
+            self.storeys(w, nb, e.faces and e.street < LIGHT, door=at)
+            self.enter(w, at)
             if e.faces and e.street < 30:
                 self.coolers(w, nb)
         self.boards()
@@ -1276,7 +1297,7 @@ def mass(s):
         street = e.faces and e.street < LIGHT
         seen = street or ((here[0] - p.x) * e.n[0] - p.y * e.n[1]) / away > -0.12
         first = next(k for k in range(p.levels) if s.ys[k + 1] > foot + 0.5 or k == p.levels - 1)
-        door = lot.sd if e is f else None
+        door = (None if s.far else lot.sd) if e is f else s.entrances(e, w, nb) if nb and not e.shut else []
         if nb and (seen or e.seen):
             s.storeys(w, nb, e.faces, ks=range(first, p.levels), door=door, base=False)
         else:
@@ -1285,6 +1306,8 @@ def mass(s):
                 s.storeys(w, nb, False, ks=range(first, p.levels), m=m, o=0.01, base=False)
         if e is f and not s.far:
             s.way_in(w, lot.sd, 0.02, "hood", p.door)
+        elif e is not f:
+            s.enter(w, door)
         if nb and street and not s.far:
             P.ledge(m, w, s.stone_trim, 0.0, w.L, s.top - 0.42, s.top + 0.03, 0.12, 0.03)
     s.flat_roof(s.top)
