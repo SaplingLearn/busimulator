@@ -12,6 +12,7 @@
 import { BRIDGE, archChords } from './decks.js';
 
 const TALL = 9.5, SMALL = 4.5;     // m of clear height a street lamp and a path lamp need
+const FOOT = 0.3;                  // m from a flyover's edge to its lamps: their foot (0.25) stays behind the barrier's outer face
 const PAIR = 12;                   // m along the bridge: closer ones are one pair
 
 export function deckLamps(decks, placed, { data, extra = [] }) {
@@ -44,10 +45,10 @@ export function deckLamps(decks, placed, { data, extra = [] }) {
         else for (const u of [-p.rl - 0.75, p.rr + 0.75]) put(l, s, u);
       }
     } else if (l.kind === 'flyover') {
-      for (const a of list) { const p = decks.station(l, a.s); put(l, a.s, a.u < 0 ? -p.l + 0.1 : p.r - 0.1); }
+      for (const a of list) { const p = decks.station(l, a.s); put(l, a.s, a.u < 0 ? -p.l + FOOT : p.r - FOOT); }
       // (a leg without a single recorded lamp, where no list covers it: one every 36 m on its left)
       if (!list.length && l.id !== 'cg-ne') for (let s = l.id === 'cg-main' ? 12 : 58, k = 0; s < l.length - 12; s += 36, k++) {
-        const e = l.id === 'cg-main' && k % 2 ? 1 : -1, p = decks.station(l, s), u = e < 0 ? -p.l + 0.15 : p.r - 0.15;
+        const e = l.id === 'cg-main' && k % 2 ? 1 : -1, p = decks.station(l, s), u = e < 0 ? -p.l + FOOT : p.r - FOOT;
         if (!decks.joined(l, p.x + p.nx * (u + e * 0.6), p.z + p.nz * (u + e * 0.6), p.y)) put(l, s, u);
       }
     } else if (l.kind === 'footbridge' && l.length > 15) { const p = decks.station(l, l.length / 2); put(l, l.length / 2, -p.l + 0.12, { kind: 1, look: 'path', cls: 'path' }); }
