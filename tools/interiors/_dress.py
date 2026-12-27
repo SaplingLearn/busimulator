@@ -191,7 +191,7 @@ class Dress:
                     continue
                 if any(k == e and s0 < q1 + 0.04 and s1 > q0 - 0.04 and lo < r.y + w1 + 0.1 and hi > r.y + w0 - 0.12 for k, q0, q1, w0, w1, _ in self.windows):
                     continue
-                if flat and any(k == e and s0 < q1 + 0.02 and s1 > q0 - 0.02 and lo < w1 + 0.02 and hi > w0 - 0.02 for k, q0, q1, w0, w1 in self.hung):
+                if flat and any(k == e and s0 < q1 + 0.06 and s1 > q0 - 0.06 and lo < w1 + 0.03 and hi > w0 - 0.03 for k, q0, q1, w0, w1 in self.hung):
                     continue
                 u, v = a[0] + d[0] * t + n[0] * back, a[1] + d[1] * t + n[1] * back
                 ring = self.foot(part, u, v, ang)

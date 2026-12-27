@@ -395,7 +395,7 @@ export function createInteriors(ctx, target) {
   function stream(dt) {
     if ((look -= dt) <= 0 && index) {
       look = 0.25;
-      const p = fixed && !fixed.walk ? camera.position : player.position, near = new Map();
+      const p = fixed ?? player.position, near = new Map();
       for (const d of doors) {
         const g = Math.hypot(d.x - p.x, d.z - p.z);
         if (g < DROP && g < (near.get(d.ref) ?? Infinity)) near.set(d.ref, g);
