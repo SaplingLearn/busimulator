@@ -109,7 +109,7 @@ def lecture(H, n, frame, W, D, rows, rise=0.30, chair="qu_chair_net", tint=NET, 
     at = lambda R, t: P(R * math.sin(t), -c + R * math.cos(t))
     m, last = Mesh(), 0.0
     for k, seats in enumerate(rows):
-        R, half = r0 + pitch * k, seats // 2
+        R, half = r0 + pitch * k, (seats + 1) // 2
         t0, t1 = gang / 2 / R, (gang / 2 + half * spacing + 0.06) / R
         y = rise * k
         if k:                                                # the step this row stands on, with the lower half steps at its sides and in the gangway
@@ -151,8 +151,8 @@ def lecture(H, n, frame, W, D, rows, rise=0.30, chair="qu_chair_net", tint=NET, 
                     p = [(x[0] + d[0] * 0.02 * o, x[1] + d[1] * 0.02 * o) for x in p]
                     face(m, "qu_wood", [Z(p[0], Y), Z(p[1], Y), Z(p[1], Y + 0.735), Z(p[0], Y + 0.735)], (d[0] * o, 0, -d[1] * o))
             for i in range(half):
-                if seats % 2 and s > 0 and i == half - 1:
-                    pass
+                if seats % 2 and s > 0 and i == half - 1:            # an odd row: the last place stays without a chair
+                    continue
                 t = s * (t0 + (0.03 + spacing * (i + 0.5)) / R)
                 p = at(R + 0.47, t)
                 rot = P.rot(-math.sin(t), -math.cos(t))
@@ -171,7 +171,7 @@ def teaching(H):
     I, R = H.I, H.r
     north = lambda n: Frame(((NORTH[n][0] + NORTH[n][2]) / 2, NORTH[n][1]), (0, 1))
     for n, rows, chair, tint, t2, bw in (("220", (10, 10, 10, 10), "qu_chair_net", NET, None, 5.0), ("222", (10, 16, 18, 16), "qu_chair_net", NET, None, 7.2), ("224", (10, 16, 18, 16), "qu_chair_net", NET, None, 7.2),
-                                         ("228", (10, 10, 10, 10), "qu_chair_net", NET, None, 5.0), ("240", (10, 10, 10, 10), "qu_chair_four", SEA, "#d8d2c0", 5.0)):
+                                         ("228", (10, 10, 10, 10), "qu_chair_net", NET, None, 5.0), ("240", (10, 10, 10, 9), "qu_chair_four", SEA, "#d8d2c0", 5.0)):
         u0, v0, u1, v1 = NORTH[n]
         P, r = north(n), R[f"classroom {n}"]
         lecture(H, n, P, (u1 - u0) / 2, v1 - v0, rows, chair=chair, tint=tint, tint2=t2)
@@ -183,7 +183,7 @@ def teaching(H):
         I.ceil_put(r, "exit_ceiling", *P(-(u1 - u0) / 2 + 0.9 if n != "240" else -3.5, 0.5), 0, drop=0.24)
     # 211 lies along the passage, its board on the passage's side
     r, P = R["classroom 211"], Frame((32.42, 22.1), (-1, 0))
-    lecture(H, "211", P, 6.45, 8.12, (10, 14, 16, 16))
+    lecture(H, "211", P, 6.45, 8.12, (10, 14, 16, 15))
     board_wall(H, r, "right", 22.1, 7.2, (*P(-1.5, 1.35), P.rot(0.25, 1)), "211"), I.put(r, "qu_folding", *P(0.55, 1.45), 90)
     ceiling(H, r, 3, False), I.wall_put(r, "qu_clock", "left", 24.6, y=0.25), I.ceil_put(r, "qu_projector", *P(0, 4.6), P.rot(0, -1))
     # 208, the big one over the avenue: six rows, 96 seats

@@ -61,7 +61,11 @@ In our plan u runs east from Silber Way, v north from the avenue, floor 1 at 0.0
 | Main stair: one straight broad flight from the atrium up to the north, pale steps, cream pipe rails | READ | 1, 4 |
 | East lifts behind a broad opening in the atrium's east wall, words over it, coloured films on the doors | READ | 3. Two doors are seen; how many there are is NOT RESOLVED. The films are ours, without words of the school |
 | West lifts and west stair near the side entrance | READ | 1; number of cars NOT RESOLVED |
-| Two portraits in gold frames, a banner, a model in a glass case | READ | 3. Ours show nobody and no real building |
+| Two portraits in gold frames, a teal banner, a model in a glass case | READ | 3. Ours show nobody and no real building |
+| A wide red cloth with a white skyline on the brick over the east lifts | READ | 3. Ours without its words; the houses on it are made up |
+| Clothed table with urns, two high tables in the west half, stand with the list of floors | ESTIMATE | the west half is hardly seen in 3 and 4 |
+| Lobby on Silber Way: its outline round the west stair | READ | 1; its armchairs, pictures and boards ESTIMATE, no photograph found |
+| Career center and admissions left and right of the entrance hall | READ | 1; only their front rooms are built, glass front, counter and chairs ESTIMATE, the doors behind closed |
 | Plaques with donors' names | READ | 10. Left out on purpose |
 | Stock ticker | READ for 2013 (6), not seen in 2024 and 2025 | not built |
 | Cash machine | READ for 2013 (6) | place NOT RESOLVED, not built |
@@ -107,3 +111,13 @@ In our plan u runs east from Silber Way, v north from the avenue, floor 1 at 0.0
   u 42.5 to 56.5 comes forward. Ours is one plane at v 0.
 - Map 1, floor 2: the west wall lies 4.9 m back between v 13.8 and 33. Ours is one plane at u 0.
 - The windows of floor 2 end 2.2 m above its floor as drawn; the photos show them up to about 2.8 m.
+
+## What is built (27 December 2026) and how it was checked
+- `tools/interiors/questrom.py` (helpers), `_questrom_rooms.py` (outlines, openings, stairs, first floor), `_questrom_atrium.py`,
+  `_questrom_second.py`, `_questrom_kit.py`. 61 rooms, 1,494 pieces, 128 kB.
+- Seats as READ in 2: 208: 96, 211: 55, 220: 40, 222: 60, 224: 60, 228: 40, 240: 39, 210 and 212: 36 each.
+- Closed on purpose: everything over floor 2 (cord and plate on the main, east, west and library stairs, lifts end there), lecture hall 105,
+  the office suites behind their front rooms, washrooms of floor 1, copy room, kitchen and stores.
+- The atrium's cell and the halls round it are separate rooms for the light and the culling: `House.melt()` takes away what
+  would be left standing where their corners meet.
+- The file's grid is 3 mm wide in a house of 98 m: anything painted on something else keeps at least 6 mm off it, or it vanishes.
