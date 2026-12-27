@@ -209,6 +209,8 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   const roadPad = [0, C.service - C.road];
   const railSegs = new StreetFurnitureSegs(20);
   for (const r of ground.rails ?? []) railSegs.addLine(r.pts, (r.w ?? 2.8) / 2);
+  const wire = new StreetFurnitureSegs(20); // the fences along the railway (src/cover.js)
+  for (const w of ground.cover?.fences ?? []) wire.addLine(w, 0.05);
   const crossSegs = new StreetFurnitureSegs(20);
   for (const c of net.crossings ?? []) {
     const ax = c.a[0], az = c.a[1], bx = c.b[0], bz = c.b[1], L = Math.hypot(bx - ax, bz - az) || 1;
@@ -229,6 +231,8 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   const fixed = new StreetFurniturePoints(8);   // trees, lamps, poles, other systems' things
   const tr = ground.trees ?? [];
   for (let i = 0; i + 1 < tr.length; i += 2) fixed.add(tr[i], tr[i + 1], C.tree);
+  const planted = (ground.cover?.trees ?? []).filter((t) => t.place !== 'shrub'); // (with its pit on a square)
+  for (const t of planted) fixed.add(t.x, t.z, C.tree);
   const lampAt = [];
   if (lamps) for (let i = 0; i + 3 < lamps.length; i += 4) { fixed.add(lamps[i], lamps[i + 1], C.lamp); lampAt.push([lamps[i], lamps[i + 1], lamps[i + 3]]); }
   for (const p of poles) fixed.add(p.x, p.z, C.pole);
@@ -316,13 +320,14 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   for (const f of collision.flights ?? []) for (const d of [0.1, 0.8]) for (const s of f.w > 1.6 ? [-0.3, 0.3] : [0]) own.add(f.x + f.nx * (f.foot + d) - f.nz * s * f.w, f.z + f.nz * (f.foot + d) + f.nx * s * f.w, Math.min(f.w / 2, 0.8));
   const posts = new StreetFurniturePoints(8);   // trunks, lamps and signal poles by their own size
   for (let i = 0; i + 1 < tr.length; i += 2) posts.add(tr[i], tr[i + 1], 0.35);
+  for (const t of planted) posts.add(t.x, t.z, t.place === 'plaza' ? 0.8 : 0.35);
   for (const L of lampAt) posts.add(L[0], L[1], 0.25);
   for (const p of poles) posts.add(p.x, p.z, 0.25);
   /** Looser than free(): a record is a fact, so only what would look wrong in this map moves it. */
   function stands(x, z, r, walkOk, apart = 0.35, soft = false) {
     if (!(x > B.minX + 1 && x < B.maxX - 1 && z > B.minZ + 1 && z < B.maxZ - 1)) return false;
     if (surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < r + 0.05)) return false; // on the road, a ramp, an apron
-    return !roadSegs.hit(x, z, r + 0.08) && !railSegs.hit(x, z, r + 1.7) && !crossSegs.hit(x, z, r) && !bikeSegs.hit(x, z, r + 0.1) && !posts.near(x, z, r + apart - 0.15) &&
+    return !roadSegs.hit(x, z, r + 0.08) && !railSegs.hit(x, z, r + 1.7) && !wire.hit(x, z, r + 0.15) && !crossSegs.hit(x, z, r) && !bikeSegs.hit(x, z, r + 0.1) && !posts.near(x, z, r + apart - 0.15) &&
       !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05) && (soft || !inBed(x, z, r + 0.15));
   }
   function settle(x, z, r, walkOk = false, apart = 0.35, { soft = false, reach = RECORD.reach } = {}) {

@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { fetchSurvey, readSurvey, scan } from './cover/survey.mjs';
 import { areaOf, blur, inRing, nearest, open, outlines, pieces, simplify } from './cover/grid.mjs';
 import { railFences, setStalls } from './cover/things.mjs';
+import { plazaTrees } from './cover/plaza_trees.mjs';
 import { setTrees } from './cover/trees.mjs';
 import { createSite } from './streets/site.mjs';
 import { encodeCover, COVER_KINDS, TREE_PLACES } from '../src/cover.js';
@@ -255,7 +256,8 @@ for (const text of fs.readFileSync(path.join(ROOT, 'tools/interiors/facades.json
   for (const [x, y, , , half, foot] of b.doors) if (foot < 1.6) keepOff(x, -y, half + 0.9); // (y: north)
   for (const [x0, y0, x1, y1, low] of b.windows) if (low < 1.1) { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.6), r = Math.hypot(x1 - x0, y1 - y0) / n / 2 + 0.2; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; keepOff(x0 + (x1 - x0) * t, -(y0 + (y1 - y0) * t), r); } }
 }
-say(`${openings.length} pieces of doors and low windows along it`);
+say(`${openings.length} pieces of doors and low windows`);
+{ const list = plazaTrees({ S, openings, trees, fences }); trees.push(...list); say(`${list.length} trees on empty squares: ${list.map((t) => `${t.x},${t.z}`).join(' ')}`); }
 if (argv.includes('--check')) process.exit(left > 0.03 * count(bare) ? 1 : 0);
 const json = JSON.stringify(encodeCover({ areas, edges, trees, stalls, fences, openings, source: 'Land Cover Land Use (2016), MassGIS (Bureau of Geographic Information), Commonwealth of Massachusetts EOTSS, and NOAA Office for Coastal Management' }));
 fs.writeFileSync(OUT, json); say(`${path.relative(ROOT, OUT)}: ${Math.round(json.length / 1024)} kB`);
