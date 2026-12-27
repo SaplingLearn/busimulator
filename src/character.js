@@ -1655,10 +1655,10 @@ export function buildPersonGeometry(lod = 0) {
   if (near) {
     B.begin({ region: REGION.torso, part: PART.collar, infl: 1 });
     tube(B, [
-      { y: 1.44, rx: 0.10, rz: 0.075, cz: 0.012, bind: [P_.chest], slot: T.accent },
-      { y: 1.465, rx: 0.09, rz: 0.072, cz: 0.012, bind: [P_.chest], slot: T.accent },
-      { y: 1.505, rx: 0.068, rz: 0.066, cz: 0.016, bind: [P_.chest, P_.head, 0.3], slot: T.accent },
-    ], { segs: 10, caps: [false, false] });
+      { y: 1.467, rx: 0.115, rz: 0.0765, cz: 0.0195, bind: [P_.chest], slot: T.accent }, // (its rim just off the cloth and divided like it: where two tubes cut each other the edge is a saw)
+      { y: 1.488, rx: 0.08, rz: 0.0725, cz: 0.02, bind: [P_.chest], slot: T.accent },
+      { y: 1.517, rx: 0.067, rz: 0.066, cz: 0.018, bind: [P_.chest, P_.head, 0.3], slot: T.accent },
+    ], { segs: S.torso, exp: 2.5, caps: [false, false] });
     B.end();
   }
   if (near) {
@@ -1783,13 +1783,10 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
 
   // scarf: a thick roll round the neck and one end hanging down the front
   part(PART2.scarf, { region: REGION.torso, infl: 1 });
-  tube(B, keep([
-    { y: 1.425, rx: 0.12, rz: 0.092, cz: 0.012, bind: [P_.chest], slot: T.headwear, far: 1 },
-    { y: 1.462, rx: 0.108, rz: 0.088, cz: 0.014, bind: [P_.chest], slot: T.headwear },
-    { y: 1.515, rx: 0.08, rz: 0.075, cz: 0.018, bind: [P_.chest, P_.head, 0.45], slot: T.headwear, far: 1 },
-  ]), { segs: near ? 10 : 4, exp: 2.2, caps: [false, false] });
+  tube(B, (near ? [[1.464, 0.121, 0.081], [1.474, 0.126, 0.093], [1.497, 0.111, 0.092], [1.518, 0.083, 0.077], [1.514, 0.07, 0.066]] : [[1.425, 0.12, 0.092], [1.515, 0.08, 0.075]]) // (near: a roll that lies on the shoulders, its rim just off the cloth)
+    .map(([y, rx, rz], i) => ({ y, rx, rz, cz: near ? 0.019 : 0.012, bind: i > (near ? 1 : 0) ? [P_.chest, P_.head, 0.45] : [P_.chest], slot: T.headwear })), { segs: near ? S.torso : 4, exp: near ? 2.5 : 2.2, caps: [false, false] });
   if (near) {
-    pathTube(B, [[0.05, 1.44, torsoZ(1.44) - 0.03], [0.058, 1.36, torsoZ(1.36) - 0.016], [0.062, 1.26, torsoZ(1.26) - 0.013], [0.064, 1.2, torsoZ(1.2) - 0.012]],
+    pathTube(B, [[0.05, 1.476, -0.062], [0.053, 1.43, torsoZ(1.43) - 0.014], [0.058, 1.36, torsoZ(1.36) - 0.016], [0.062, 1.26, torsoZ(1.26) - 0.013], [0.064, 1.2, torsoZ(1.2) - 0.012]],
       { w: 0.034, t: 0.008, slot: T.headwear, segs: 4, up: [0, 0, -1], bindFn: () => [P_.chest], ctrFn: axis });
   }
   B.end();
@@ -1949,7 +1946,7 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
  * The distant body (lod 2, people beyond ~40 m): the same skeleton, colour slots and skinning as
  * the others, much coarser tubes, and only the overlays that change the silhouette, by summary
  * flags (any hat, any backpack, anything hanging below the waist) and the hair / hijab shells.
- * About 270 triangles (lod 1: about 610, lod 0: about 6,300; the player draws only what it wears).
+ * About 280 triangles (lod 1: about 650, lod 0: about 7,100; the player draws only what it wears).
  */
 function people_distantGeometry() {
   const B = new Builder();
