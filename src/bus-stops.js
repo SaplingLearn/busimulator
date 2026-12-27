@@ -16,7 +16,7 @@ export const BUS_SHELTER = {
 };
 export const BUS_POST = { r: 0.03, height: 2.9, plate: { w: 0.32, h: 0.46, y: 2.45 }, disc: 0.17 };
 const MATCH = 70;        // m: a recorded stop this near to a served one, on the same side, is that stop
-const SHARE = 14;        // m: two lines that stop one behind the other wait under one shelter
+const SHARE = 14;        // m: two lines that stop one behind the other wait at one post, under one shelter
 const KERB_TO_POST = 0.62;
 
 function segD(px, pz, ax, az, bx, bz) {
@@ -53,7 +53,10 @@ export function busStopPlaces({ net, ground, surface, collision = null }) {
     });
     // the post at the front door: the network's place is the middle of the bus
     const q = [p.x + fwd[0] * 4.5, p.z + fwd[1] * 4.5], k = kerbAt(q[0], q[1], right) ?? kerbAt(p.x, p.z, right);
-    if (k) add(k, { px: p.x, pz: p.z, far: !!p.far, served: true, wantShelter: !!flags?.shelter || !!p.far, bench: !!flags?.bench });
+    if (!k) continue;
+    const same = out.find((o) => o.served && Math.hypot(o.kx - k.x, o.kz - k.z) < SHARE && o.nx * k.nx + o.nz * k.nz > 0.8); // another line's stop just before or behind: one post for both
+    if (same) { same.far ||= !!p.far; same.wantShelter ||= !!flags?.shelter || !!p.far; same.bench ||= !!flags?.bench; continue; }
+    add(k, { px: p.x, pz: p.z, far: !!p.far, served: true, wantShelter: !!flags?.shelter || !!p.far, bench: !!flags?.bench });
   }
   recorded.forEach((r, i) => {
     if (used.has(i) || !inside(r.x, r.z) || out.some((o) => Math.hypot(o.x - r.x, o.z - r.z) < 12)) return;
