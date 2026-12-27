@@ -70,7 +70,7 @@ import { createSurface, isLowered, ribbonPieces, ROAD_Y } from './surface.js';
 import { paintBorder, aboveGround, drivePlan, paintCourses, paintDrives, paintWalks, walkFronts, without } from './ground-paving.js';
 import { createCutting } from './streets/cutting.js';
 import { trees_landscape_plan } from './trees-landscape.js';
-import { CELLS, KIND as LAND_KIND, LAND_BOX, landPieces, sinkFlat } from './land.js';
+import { CELLS, KIND as LAND_KIND, LAND_BOXES, landPieces, sinkFlat } from './land.js';
 import { isDrive } from './drive-shape.js';
 
 /** Flat, soft colours. Tune here. */
@@ -696,7 +696,7 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
 }
 /** Where the sidewalk's level is open over the low ground: the carriageways and the mouths of ramps and drives, convex outlines. */
 export function lowOpenings(surface) {
-  const near = (q) => { let hit = false; for (let i = 0; i < q.length && !hit; i += 2) hit = q[i] > LAND_BOX[0] - 60 && q[i] < LAND_BOX[2] + 60 && q[i + 1] > LAND_BOX[1] - 60 && q[i + 1] < LAND_BOX[3] + 60; return hit; };
+  const near = (q) => { let hit = false; for (const LAND_BOX of LAND_BOXES) for (let i = 0; i < q.length && !hit; i += 2) hit = q[i] > LAND_BOX[0] - 60 && q[i] < LAND_BOX[2] + 60 && q[i + 1] > LAND_BOX[1] - 60 && q[i + 1] < LAND_BOX[3] + 60; return hit; };
   return [...maskPieces(surface).filter((p) => p.open && p.kind !== 'bed' && near(p.q)).map((p) => p.q), ...surface.facets.filter((f) => !f.over && near(f.poly)).map((f) => f.poly)];
 }
 const areaOf = (r) => { let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1]; return Math.abs(a) / 2; };

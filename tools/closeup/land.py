@@ -16,25 +16,38 @@ import re
 G = None
 
 FITREC, ARENA, SV1, SV2 = "way/102385045", "way/102384832", "way/29927783", "way/155291470"
-BUILDINGS = {FITREC, ARENA, SV1, SV2, "way/29888004", "way/29822911"}
+BUILDINGS = {FITREC, ARENA, SV1, SV2, "way/29888004", "way/29822911", "way/256604722"}     # (the last: its back stands on the alley, src/hojo-data.js)
 PLAIN = {"land_base": (146, 141, 131)}
 SKIP = {"stuvi_wall_stone"}         # the lawn's wall and the bed's: src/streets/land-draw.js builds them down in cut stone
 UNDER, STEP = .25, 3.0
 
-_text = (pathlib.Path(__file__).resolve().parents[2] / "src/land-data.js").read_text()
-BOX = json.loads(re.search(r'"box":(\[.*?\])', _text).group(1))
-_cells = json.loads(re.search(r'"cells":(\[.*\])\s*\}', _text, re.S).group(1))
+_src = pathlib.Path(__file__).resolve().parents[2] / "src"
+_text = (_src / "land-data.js").read_text()
+_PARTS = [(json.loads(re.search(r'"box":(\[.*?\])', _text).group(1)), json.loads(re.search(r'"cells":(\[.*\])\s*\}', _text, re.S).group(1)))]
+_text = (_src / "hojo-data.js").read_text()
+HOJO = json.loads(_text[_text.index("= {") + 2:_text.rindex(";")])             # the hotel's alley, garage and deck: tools/hojo_levels.mjs
+_PARTS.append((HOJO["box"], HOJO["cells"]))
 CELL = 5.0
-_grid = {}
-for _c in _cells:
-    _xs, _zs = _c[1:7:2], _c[2:7:2]
-    for _i in range(int((min(_xs) - BOX[0]) // CELL), int((max(_xs) - BOX[0]) // CELL) + 1):
-        for _j in range(int((min(_zs) - BOX[1]) // CELL), int((max(_zs) - BOX[1]) // CELL) + 1):
-            _grid.setdefault((_i, _j), []).append(_c)
+_grids = []
+for BOX, _cells in _PARTS:
+    _grid = {}
+    for _c in _cells:
+        _xs, _zs = _c[1:7:2], _c[2:7:2]
+        for _i in range(int((min(_xs) - BOX[0]) // CELL), int((max(_xs) - BOX[0]) // CELL) + 1):
+            for _j in range(int((min(_zs) - BOX[1]) // CELL), int((max(_zs) - BOX[1]) // CELL) + 1):
+                _grid.setdefault((_i, _j), []).append(_c)
+    _grids.append((BOX, _grid))
 
 
 def land_y(x, z):
-    for c in _grid.get((int((x - BOX[0]) // CELL), int((z - BOX[1]) // CELL)), ()):
+    for box, grid in _grids:
+        if box[0] < x < box[2] and box[1] < z < box[3]:
+            return _at(box, grid, x, z)
+    return 0.0
+
+
+def _at(box, grid, x, z):
+    for c in grid.get((int((x - box[0]) // CELL), int((z - box[1]) // CELL)), ()):
         _, ax, az, bx, bz, cx, cz, a, b, k = c
         s = [(bx - ax) * (z - az) - (bz - az) * (x - ax), (cx - bx) * (z - bz) - (cz - bz) * (x - bx), (ax - cx) * (z - cz) - (az - cz) * (x - cx)]
         if min(s) >= -1e-3 or max(s) <= 1e-3:

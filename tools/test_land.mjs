@@ -45,7 +45,7 @@ const H = (x, z, y) => decks.groundY(x, z, y, surface.surfaceY(x, z)), [X0, Z0, 
   const put = (x, z) => { b.pos.push(x, 0, z); b.col.push(1, 1, 1); b.ext.push(0, 0, 0, 0); return b.pos.length / 3 - 1; };
   for (let x = X0 - 40; x < X1 + 40; x += 37) for (let z = Z0 - 40; z < Z1 + 40; z += 41) { const q = [put(x, z), put(x + 37, z), put(x + 37, z + 41), put(x, z + 41)]; b.idx.push(q[0], q[2], q[1], q[0], q[3], q[2]); }
   const area = (B) => { let a = 0; for (let i = 0; i < B.idx.length; i += 3) { const [p, q, r] = [0, 1, 2].map((k) => B.idx[i + k] * 3), P = B.pos; a += Math.abs((P[q] - P[p]) * (P[r + 2] - P[p + 2]) - (P[q + 2] - P[p + 2]) * (P[r] - P[p])) / 2; } return a; };
-  const cells = (k) => CELLS.filter((c) => (c.kind === KIND.ground) === k).reduce((s, { t }) => s + Math.abs((t[2] - t[0]) * (t[5] - t[1]) - (t[3] - t[1]) * (t[4] - t[0])) / 2, 0);
+  const cells = (k) => CELLS.filter((c) => c.x1 <= LAND_BOX[2] && (c.kind === KIND.ground) === k).reduce((s, { t }) => s + Math.abs((t[2] - t[0]) * (t[5] - t[1]) - (t[3] - t[1]) * (t[4] - t[0])) / 2, 0);
   const before = area(b); sinkFlat(b, low);
   check(Math.abs(before - area(b) - area(low) - cells(false)) < 1 && Math.abs(area(low) - cells(true)) < 1, 'what is cut out of the level is laid lower, whole', `${before.toFixed(0)} = ${area(b).toFixed(0)} + ${area(low).toFixed(0)} + ${cells(false).toFixed(0)} m2`);
   let off = 0; for (let i = 0; i < low.pos.length; i += 3) if (Math.abs(low.pos[i + 1] - landY(low.pos[i], low.pos[i + 2])) > 0.03 && isLow(low.pos[i], low.pos[i + 2])) off++;

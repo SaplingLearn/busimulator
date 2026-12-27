@@ -1,5 +1,5 @@
-"""Bare fronts between Kenmore Square and The Towers: Kilachand Hall, The Towers, the hotel turned dormitory at 575
-Commonwealth Avenue with the low classroom building beside it, 580 Commonwealth Avenue, the bank on the wedge, the
+"""Bare fronts between Kenmore Square and The Towers: Kilachand Hall, The Towers, the low
+classroom building at 565 Commonwealth Avenue (the hotel beside it: hojo.py), 580 Commonwealth Avenue, the bank on the wedge, the
 corner of the student services building, and the blank sides of the small shops on Beacon Street and Brookline Avenue.
 
 Photographs (for looking only) showed that five of them wore the wrong clothes; those are dressed anew here from finish():
@@ -15,7 +15,7 @@ from .kenmore import night, plain_windows
 
 G = None
 
-KIL, TOWERS, HOJO, KCB, S580, BANK, YAW = ("way/" + n for n in "29863053 242272535 316156067 316156068 29952155 29802508 316156069".split())
+KIL, TOWERS, KCB, S580, BANK, YAW = ("way/" + n for n in "29863053 242272535 316156068 29952155 29802508 316156069".split())
 B655, S552, RALEIGH, BUCK = ("way/" + n for n in "485214628 485214631 485214630 286531247".split())
 OUT = 0.3                                            # the walls stand this far outside the map's outline, as everywhere
 
@@ -402,144 +402,6 @@ def glass_porch(T, w, a, b):
     K.sweep(T.m, w.returns(a - .25, b + .25, d + .3), [(0, 0), (.03, 0), (.03, .06), (0, .06)], "kit_alum", h + .19)
 
 
-# ---- 575 Commonwealth Avenue ----------------------------------------------------------------------------
-# Seen from the avenue: a pale concrete grid of posts and floor edges, about sixteen bays, in each a ribbed tan panel and a narrow dark
-# window beside it; here and there a balcony with a solid white front and dark behind it; the top floor all windows. Under
-# it a deep pale beam, big square columns, round lamps in the soffit, and one stretch closed with frosted glass, the lobby.
-# The north side was not seen: the same, ESTIMATE. The picture shows about five floors of rooms where the model has seven.
-
-HOJO_BAYS = 16
-
-def hojo(T, vols, top):
-    m, ctx, v = T.mesh, T.ctx, T.v
-    eave = v.top + G.roof_up(v.top)
-    y0 = G.HOJO_DECK * 2
-    ys = [y0 + (eave - y0) * k / 7 for k in range(8)]
-    for i in (1, 7):
-        w = side(v, i)
-        strip(T, w, y0, eave)
-        hojo_grid(T, v, w, ys, south=w.n[1] < 0)
-    # the ends: white, with a dark strip in the middle (seen on the east end)
-    w = side(v, 0)
-    f = front(w)
-    K.take(m, ctx, lambda mat, pts: mat == "photonics_spandrel" and (lambda q: abs(q[4]) < .02 and abs(q[5]) < .02 and q[3] > 20)(K.on(w, pts)), "main")
-    a = w.L / 2
-    w.rect(m, GRID, 0, a - .8, -.2, eave)
-    w.rect(m, GRID, a + .8, w.L, -.2, eave)
-    w.rect(m, GRID, a - .8, a + .8, -.2, y0 + .4)
-    w.rect(m, "glass_dark", a - .8, a + .8, y0 + .4, eave, -.12)
-    for y in ys[1:-1]:
-        w.box(T.far, GRID, a - .8, a + .8, y - .15, y + .15, -.12, 0, "fb")
-    for s in (a - .8, a + .8):
-        KF.Front.end(f, T.far, GRID, s, y0 + .4, eave, -.12, 0, s < a)
-    for k, y in enumerate(ys[:-1]):
-        K.glow(ctx, w, K.Rect(a - .7, a + .7, max(y + .2, y0 + .45), ys[k + 1] - .2), -.1, "lit_neutral", 16.4, 31.0)
-    recolour(T, {"photonics_spandrel": GRID}, ("main", "detail"))
-    lobby(T, side(v, 7))
-    front_block(T, vols[1])
-
-
-def hojo_grid(T, v, w, ys, south):
-    m, L, n, D = T.mesh, w.L, HOJO_BAYS, .32
-    f, p = front(w), L / HOJO_BAYS
-    w.rect(m, "glass_dark", 0, L, ys[0], ys[-1], -D)
-    for k, y in enumerate(ys):                                       # floor edges: they stand a little behind the posts
-        h = .42 if k in (0, 7) else .2
-        w.box(m, GRID, 0, L, y - (h if k else 0), y + (.1 if k < 7 else 0), -D, -.02, "fb" + ("t" if k < 3 else ""))
-    for i in range(n + 1):
-        x = min(max(p * i, .16), L - .16)
-        w.box(m, GRID, x - .16, x + .16, ys[0], ys[-1], -D, .04, "flr")
-    r = K.rng(T.b, "grid" + str(south))
-    wins = {}
-    for k in range(6):
-        open_ = set()
-        while len(open_) < (2 if k else 1):
-            open_.add(r.randrange(1, n - 1))
-        for i in range(n):
-            a, b, y, z = p * i + .16, p * (i + 1) - .16, ys[k] + .1, ys[k + 1] - .2
-            if i in open_:                                           # a balcony with a solid front
-                w.box(m, BEAM, a - .1, b + .1, y - .15, y + .95, -.06, .3, "flrtb")
-                wins.setdefault(k, []).append((a + .1, b - .1, y + .95, z))
-                continue
-            left = (i + k) % 3 != 0
-            c, d = (a + 1.15, b - .55) if left else (a + .55, b - 1.15)      # the panel; a wide light at one side, a narrow one at the other
-            w.box(m, RIBS, c, d, y, z, -D, -D + .12, "f")
-            for s, e in ((c, "l"), (d, "r")):
-                w.box(T.far, RIBS, s, s + .001, y, z, -D, -D + .12, e)
-            wins.setdefault(k, []).append((a, c, y, z) if left else (d, b, y, z))
-    wins[6] = [(p * i + .16, p * (i + 1) - .16, ys[6] + .1, ys[7] - .42) for i in range(n)]
-    o = -D + .05
-    for k, hs in wins.items():
-        for a, b, y, z in hs:
-            if k == 6:
-                for x in (a + (b - a) * .25, a + (b - a) * .75):
-                    w.rect(T.far, FRAME, x - .03, x + .03, y, z, o)
-            w.rect(T.far, FRAME, a, b, y + (z - y) * .3, y + (z - y) * .3 + .05, o)
-        night(T, f, hs, -D, k + 2, "dorm", .9)
-
-
-def lobby(T, w):
-    """The lobby between two of the deck's columns, west of the front block, and the lamps in the deck's ceiling."""
-    m, L = T.mesh, w.L
-    nc = max(1, round(L / G.HOJO_SPAN))
-    s = L / nc
-    a, b = s * 2 + .35, s * 4 - .35                                 # as you face it: left of the front block
-    mid = s * 3
-    w.rect(m, "glass_frosted", a, b, .12, G.HOJO_DECK - .35, -.32)
-    w.box(m, "trim_concrete", a, b, -.1, .12, -.32, -.2, "ft")
-    q = F.entrance(m, T.ctx, w.out(-.31), a + 2.1, "2", "doors", .0, .95, 2.05, transom=0, mat=FRAME, lit="lit_soft", hours=(15.8, 30.6))
-    F.lobby_front(m, T.ctx, w.out(-.32), [(q.u1 + .1, mid - .4, 2), (mid + .4, b, 4)], .12, G.HOJO_DECK - .35, mat=FRAME)
-    for c, d in ((q.u1 + .15, mid - .45), (mid + .45, b - .05)):
-        K.glow(T.ctx, w, K.Rect(c, d, .2, G.HOJO_DECK - .45), -.29, "lit_soft", 15.8, 30.6)
-    F.can_lamps(m, T.ctx, w, [(s * (i + .5), -1.2) for i in range(nc)], G.HOJO_DECK - .37, r=.14, h=.06, mat="kit_alum")
-    w.box(m, BEAM, 0, L, 4.55, 5.2, -.02, .02, "fb")
-
-
-def front_block(T, v):
-    """Seen: a blank pale box with a slot in it, raised on columns over parked cars. The model opens the space below only
-    DEEP metres behind the columns, on the three sides that stand free; behind that it is shut and dark."""
-    m, ctx = T.mesh, T.ctx
-    T.v = v
-    n = len(v.rings[0])
-    eave = v.top + G.roof_up(v.top)
-    y1, DEEP = 3.0, 1.7
-    for i in range(n):
-        w = side(v, i)
-        if w.L < 3:
-            continue
-        f, deep = front(w), DEEP if w.L > 9 else .12
-        strip(T, w, -.3, eave, proud=2.0)
-        w.box(m, BEAM, 0, w.L, y1, y1 + .45, -.3, .1, "fb" if w.L > 6 else "f")
-        south, west = w.n[1] < -.5, w.n[0] < -.5                    # w.n is (east, north)
-        a = DEEP if deep > 1 and (south or not west) else 0          # inside the corners two of these spaces meet
-        b = w.L - DEEP if deep > 1 and (south or west) else w.L
-        w.rect(m, "photonics_deck_core", a, b, -.2, y1, -deep)
-        if deep > 1:
-            f.lid(m, "photonics_deck_soffit", 0, w.L, y1 + .01, -DEEP, 0, up=False)
-            f.lid(m, "photonics_deck_floor", 0, w.L, .012, -DEEP, 0)
-            if not south:
-                f.end(m, "photonics_deck_core", 0 if west else w.L, -.2, y1, -DEEP, 0, right=west)
-            for x in spread(round(w.L / 5), 0, w.L):
-                K.downlight(T.m, w, x, -.8, y1, .14, ctx=ctx)
-        k = max(1, round(w.L / 5))
-        for j in range(k + 1):
-            x = min(max(w.L * j / k, .3), w.L - .3)
-            w.box(m, BEAM, x - .3, x + .3, -.2, y1, -min(deep, .54), .06, "flrk" if deep > 1 else "flr")
-        slot = w.L * .3
-        w.rect(m, GRID, 0, slot, y1 + .45, eave)
-        w.rect(m, GRID, slot + .9, w.L, y1 + .45, eave)
-        w.rect(m, "glass_dark", slot, slot + .9, y1 + .45, eave, -.12)
-        for s, e in ((slot, "r"), (slot + .9, "l")):
-            front(w).end(T.far, GRID, s, y1 + .45, eave, -.12, 0, e == "r")
-        w.rect(T.far, FRAME, slot, slot + .9, y1 + 2.3, y1 + 2.36, -.08)
-        if w.L > 9:
-            for q in range(1, round(w.L / 3.2)):                      # the joints of the panels
-                x = w.L * q / round(w.L / 3.2)
-                if not slot - .1 < x < slot + 1:
-                    w.rect(T.far, POST, x - .015, x + .015, y1 + .45, eave, .005)
-            F.bare_wall(m, ctx, w.out(.1), [("lamp", w.L * .5, {"y": 3.14})])
-
-
 # ---- the classroom building beside it ------------------------------------------------------------------
 # Seen: one storey of cream stucco under a dark cornice with blocks and a flat parapet. The wing toward the avenue has wide dark shop
 # windows on its east side and an open porch on square posts at its end; two pairs of doors stand in the inner corner under a
@@ -881,6 +743,6 @@ def buckminster(T, vols, top):
 
 
 NEAR = {B655: .02, S552: .09, YAW: .035, KIL: .075, KCB: .012}
-DO = {KIL: kilachand, TOWERS: towers, HOJO: hojo, KCB: classroom, S580: tower580, BANK: bank, YAW: yawkey,
+DO = {KIL: kilachand, TOWERS: towers, KCB: classroom, S580: tower580, BANK: bank, YAW: yawkey,
       B655: beacon655, S552: side552, RALEIGH: raleigh, BUCK: buckminster}
 BUILDINGS = set(DO)

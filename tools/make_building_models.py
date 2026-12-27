@@ -9858,203 +9858,9 @@ def landmark_metcalf(mesh, b, ctx, rng, vols):
     return max(top, y_eave + ph + 0.9)
 
 
-# ---- The HoJo, 575 Comm Ave (a 1963 motor hotel, now a BU residence) --------------------------
-# b5 8a row 89, OPEN-ITEMS (h)2: seven room floors over two open-sided parking decks (B+8 READ;
-# the decks ESTIMATE), long unbroken horizontal ribbon-window banding (a motel), the only mid-
-# century slab in a brick run; spandrel #B8B2A6, deck #A8A69F, glass #36424A (ESTIMATE,
-# unsourced). Height 24.0 m, the lower end of the 24-26 m ESTIMATE. No name and no sign.
-# The low two-level front part (OSM building:part) is not described: the generic treatment of a
-# lobby block, a glazed ground storey and one banded storey.
-HOJO_DECK = 2.6         # storey of each open parking deck (ESTIMATE)
-HOJO_SPAN = 6.6         # deck column spacing (ESTIMATE)
-HOJO_CORE = 5.0         # the decks are open this deep before the enclosed core (ESTIMATE)
-HOJO_SPANDREL = 1.0     # spandrel band under each ribbon window (ESTIMATE)
-HOJO_ROOM = 3.9         # room width along the ribbon, two lights a room (ESTIMATE)
-HOJO_RECESS = 0.1       # glass behind the spandrel face
-
-
-def photonics_metcalf_hojo_ribbon(mesh, ctx, v, a, b, nrm, floors, y_top, rooms=True):
-    """Motel banding on one wall: per floor a spandrel (proud) and a recessed ribbon window with
-    mullions (detail), lit room by room at night; a solid band from the last floor to y_top."""
-    wl = LmbWall(a, b, nrm)
-    L = wl.L
-    det = mesh.detail
-    nr = max(1, round(L / HOJO_ROOM))
-    R = -HOJO_RECESS
-    for k, (y0, y1) in enumerate(floors):
-        ys = y0 + HOJO_SPANDREL
-        mesh.wall("photonics_spandrel", a, b, y0, ys)
-        # recess: sill (up), head (down), glass
-        wl.block(mesh, "photonics_spandrel", 0.0, L, ys - 0.02, ys, R, 0.0, "u")
-        wl.block(mesh, "photonics_spandrel", 0.0, L, y1, y1 + 0.02, R, 0.0, "d")
-        mesh.wall("photonics_glass", wl.xy(0.0, R), wl.xy(L, R), ys, y1)
-        for (uu, sg) in ((0.0, 1), (L, -1)):   # ends of the recess
-            photonics_metcalf_hojo_vquad(mesh, "photonics_spandrel", wl.xy(uu, R), wl.xy(uu, 0.0), ys, y1,
-                                         (wl.eu[0] * sg, wl.eu[1] * sg))
-        # mullions: a heavier one between rooms, a light one mid-room
-        for i in range(nr):
-            u = L * i / nr
-            if i:
-                wl.block(det, "photonics_mullion", u - 0.06, u + 0.06, ys, y1, R, 0.0, "flr")
-            um = L * (i + 0.5) / nr
-            wl.block(det, "photonics_mullion", um - 0.03, um + 0.03, ys, y1, R, -0.02, "flr")
-        if rooms and ctx.lit is not None:
-            r = random.Random(h32(f"{v.key}|{k}|{a[0]:.1f},{a[1]:.1f}"))
-            for i in range(nr):
-                room = _room_schedule(r, v.use)
-                if room is None:
-                    continue
-                on, off, morning = room
-                spans = [(on, off)] + ([(29.3 + r.random() * 0.8, 31.0 + r.random() * 0.6)] if morning and off < 29 else [])
-                mat = "lit_warm" if r.random() < 0.6 else "lit_soft"
-                _lit_quad(ctx, wl.xy(0.0, R), wl.xy(L, R), nrm, 0.02, (i + 0.03) / nr, (i + 0.97) / nr,
-                          ys + 0.04, y1 - 0.04, mat, spans)
-    mesh.wall("photonics_spandrel", a, b, floors[-1][1], y_top)
-
-
-def hojo_end_wall(mesh, ctx, v, a, b, nrm, floors, y_top):
-    w, dm = LmbWall(a, b, nrm), mesh.detail
-    if w.L < 8.0:
-        mesh.wall("photonics_spandrel", a, b, -0.2, y_top)
-        return
-    u0, u1 = w.L / 2 - 0.65, w.L / 2 + 0.65
-    for p, q in ((0.0, u0), (u1, w.L)):
-        mesh.wall("photonics_spandrel", w.xy(p), w.xy(q), -0.2, y_top)
-    y = -0.2
-    for k, (f0, _) in enumerate(floors):
-        mesh.wall("photonics_spandrel", w.xy(u0), w.xy(u1), y, f0 + 0.9)
-        mesh.wall("photonics_glass", w.xy(u0), w.xy(u1), f0 + 0.9, f0 + 2.3)
-        y = f0 + 2.3
-        w.frame(dm, "photonics_frame", u0 + 0.06, u1 - 0.06, f0 + 0.96, y - 0.06, w=0.06, d=0.05)
-        w.bar(dm, "photonics_frame", (u0 + u1) / 2 - 0.03, (u0 + u1) / 2 + 0.03, f0 + 0.96, y - 0.06, 0.04)
-        w.block(dm, "photonics_deck", u0 - 0.1, u1 + 0.1, f0 + 0.78, f0 + 0.9, 0.0, 0.08, "flrd")
-        w.block(dm, "photonics_deck", 0.0, w.L, f0 - 0.14, f0 + 0.14, 0.0, 0.03, "fud" if f0 < 8 else "fd")
-        _lit_quad(ctx, a, b, nrm, LIT_OUT, (u0 + 0.06) / w.L, (u1 - 0.06) / w.L, f0 + 0.96, y - 0.06, "lit_neutral", [(15.0, 35.9)])
-    mesh.wall("photonics_spandrel", w.xy(u0), w.xy(u1), y, y_top)
-
-
 def landmark_hojo(mesh, b, ctx, rng, vols):
-    """The HoJo: the slab's long faces are two open parking decks (columns, deck edges with a
-    guard wall, a dim core behind) under seven floors of ribbon windows and spandrels; the end
-    walls are blank; a parapet with a coping; the low front part a glazed lobby block."""
-    exclude = {b.ref} | {f"{p['type']}/{p['id']}" for p in b.parts}
-    top = 0.0
-    for v in vols:
-        raw = oriented(v.rings[0], True)
-        n = len(raw)
-        out = wall_out(v.top)
-        ring = offset_ring(raw, out)
-        y_eave = v.top + roof_up(v.top)
-        v.style, v.use = "concrete", "dorm"
-        if v.top > 12.0:
-            # ---- the slab: 2 decks + 7 room floors
-            y_d = HOJO_DECK * 2
-            rise = (y_eave - y_d) / 7.0
-            floors = [(y_d + rise * k, y_d + rise * (k + 1)) for k in range(7)]
-            longs = [i for i in range(n) if dist(raw[i], raw[(i + 1) % n]) > 20.0]
-            for i in range(n):
-                j = (i + 1) % n
-                a, bb = ring[i], ring[j]
-                nrm = right_normal(raw[i], raw[j])
-                if i in longs:
-                    photonics_metcalf_hojo_ribbon(mesh, ctx, v, a, bb, nrm, floors, y_eave)
-                    wl = LmbWall(a, bb, nrm)
-                    L = wl.L
-                    # the deck edges: a beam and guard wall at the upper deck, the first room
-                    # floor's slab edge above it; columns between
-                    wl.block(mesh, "photonics_deck", 0.0, L, HOJO_DECK - 0.35, HOJO_DECK + 1.0, -0.25, 0.0, "fud")
-                    wl.block(mesh, "photonics_deck", 0.0, L, y_d - 0.4, y_d, -0.25, 0.0, "fd")
-                    nc = max(1, round(L / HOJO_SPAN))
-                    for c in range(nc + 1):
-                        uc = min(max(L * c / nc, 0.3), L - 0.3)
-                        wl.block(mesh, "photonics_deck", uc - 0.3, uc + 0.3, -0.2, y_d - 0.4, -0.55, 0.05, "flr")
-                    # a pale line along the upper deck's guard top (detail): its steel rail
-                    wl.bar(mesh.detail, "trim_metal", 0.0, L, HOJO_DECK + 1.0, HOJO_DECK + 1.06, 0.03, -0.2)
-                else:
-                    # end walls (and the stair jog), full height: the window of the corridor on every room
-                    # floor, slab edges between them; their backs show between the decks' columns
-                    hojo_end_wall(mesh, ctx, v, a, bb, nrm, floors, y_eave)
-                    back = offset_ring(raw, out - 0.25)
-                    mesh.wall("photonics_deck_core", back[j], back[i], -0.2, y_d)
-            # inside the decks: the core, the deck floors and their undersides (lamps, stalls and cars: closeup/parking.py)
-            centre, eu, ev, hu, hv = obb(raw)
-            core = [(centre[0] + eu[0] * su * (hu - HOJO_CORE) + ev[0] * sv * (hv - HOJO_CORE),
-                     centre[1] + eu[1] * su * (hu - HOJO_CORE) + ev[1] * sv * (hv - HOJO_CORE))
-                    for su, sv in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-            core = oriented(core, True)
-            if hv > HOJO_CORE + 1.0:
-                for i in range(len(core)):
-                    p, q = core[i], core[(i + 1) % len(core)]
-                    mesh.wall("photonics_deck_core", p, q, -0.2, y_d)
-                inner = offset_ring(raw, out - 0.25)
-                hole = list(reversed(core))
-                mesh.flat("photonics_deck_floor", [inner, hole], 0.04, True)
-                mesh.flat("photonics_deck_floor", [inner, hole], HOJO_DECK, True)
-                mesh.flat("photonics_deck_soffit", [inner, hole], HOJO_DECK - 0.35, False)
-                mesh.flat("photonics_deck_soffit", [inner, hole], y_d - 0.4, False)
-                # painted stall lines on both deck floors, in the open bays (detail)
-                for i in range(len(core)):
-                    p, q = core[i], core[(i + 1) % len(core)]
-                    Lc = dist(p, q)
-                    if Lc < 20.0:
-                        continue
-                    cw = LmbWall(p, q)
-                    for yfl in (0.05, HOJO_DECK + 0.01):
-                        for c in range(1, int(Lc / 2.6)):
-                            u = c * 2.6
-                            photonics_metcalf_hojo_hquad(mesh.detail, "trim_white", [cw.xy(u - 0.05, 0.3), cw.xy(u + 0.05, 0.3),
-                                                                                       cw.xy(u + 0.05, 4.6), cw.xy(u - 0.05, 4.6)], yfl)
-                # interior columns along the core face (detail)
-                for i in range(len(core)):
-                    p, q = core[i], core[(i + 1) % len(core)]
-                    Lc = dist(p, q)
-                    if Lc < 20.0:
-                        continue
-                    cw = LmbWall(p, q)
-                    ncol = max(1, round(Lc / HOJO_SPAN))
-                    for c in range(1, ncol):
-                        cw.block(mesh.detail, "deck_concrete", Lc * c / ncol - 0.25, Lc * c / ncol + 0.25, -0.2, y_d - 0.4,
-                                 0.0, 0.5, "flr")
-            y_p = y_eave + 0.9
-            photonics_metcalf_hojo_parapet(mesh, ring, y_eave, y_p, "photonics_spandrel", "photonics_deck", roof="roof_light")
-            # a small lift overrun and stair bulkhead at the west end (generic)
-            centre, eu, ev, hu, hv = obb(raw)
-            wend = (centre[0] - eu[0] * hu * 0.8, centre[1] - eu[1] * hu * 0.8) if eu[0] > 0 else \
-                (centre[0] + eu[0] * hu * 0.8, centre[1] + eu[1] * hu * 0.8)
-            mesh.box("photonics_spandrel", wend, eu, 3.0, 2.6, y_eave, y_eave + 3.0, top_mat="roof_dark")
-            mesh.box("mech", (centre[0], centre[1]), eu, 4.0, 2.2, y_eave, y_eave + 1.6, top_mat="roof_metal")
-            ctx.record(v.rings[0], 0.0, y_p)
-            top = max(top, y_eave + 3.0)
-        else:
-            # ---- the low front part: glazed ground storey, one banded storey, a coping
-            y1 = min(3.8, y_eave * 0.5)
-            fronts = []
-            for i in range(n):
-                j = (i + 1) % n
-                a, bb = ring[i], ring[j]
-                nrm = right_normal(raw[i], raw[j])
-                L = dist(a, bb)
-                vb, vt = band_v(B_LOBBY)
-                if L > 3.0:
-                    nl = max(1, round(L / 2.8))
-                    mesh.wall("facade_0", a, bb, -0.2, y1, (0.0, float(nl), vb, vt))
-                    way_in = (L * 0.5 - 1.2, L * 0.5 + 1.2, 2.72) if nrm[1] < -0.9 and not fronts else None
-                    photonics_metcalf_hojo_lobby_bars(mesh.detail, LmbWall(a, bb, nrm), nl, -0.2, y1, door=way_in)
-                    _lit_quad(ctx, a, bb, nrm, 0.06, 0.0, 1.0, 0.0, y1 - (y1 + 0.2) * 6.5 / BAND_H, "lit_soft", [(15.2, 24.2)])   # (not 15.0-24.5: LIT_SKIP_SCHEDULE)
-                    photonics_metcalf_hojo_ribbon(mesh, ctx, v, a, bb, nrm, [(y1, y_eave - 0.4)], y_eave, rooms=False)
-                    blk_slab(mesh, "photonics_deck", a, bb, nrm, y1 - 0.25, y1 + 0.05, 0.12, ends=False, bottom=True)
-                    if nrm[1] < -0.9:
-                        fronts.append((a, bb, nrm))
-                else:
-                    mesh.wall("photonics_spandrel", a, bb, -0.2, y_eave)
-            for (a, bb, nrm) in fronts[:1]:
-                blk_doorway(mesh, a, bb, nrm, 0.5, 1.0, 0.0, 2.5, "photonics_frame", "photonics_frame", glazed=True)
-                blk_canopy(mesh, a, bb, nrm, 0.5, 2.2, 2.9, depth=1.4, mat="photonics_deck")
-            y_p = y_eave + 0.6
-            photonics_metcalf_hojo_parapet(mesh, ring, y_eave, y_p, "photonics_spandrel", "photonics_deck", roof="roof_gravel")
-            ctx.record(v.rings[0], 0.0, y_p)
-            top = max(top, y_p)
-    return top
+    """The former hotel at 575 Commonwealth Avenue, its decks and its garage: tools/closeup/hojo.py."""
+    return CLOSEUP.hojo.build(mesh, b, ctx, vols)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -12339,7 +12145,7 @@ LANDMARKS.update({
     "way/316156067": "hojo",       # [89] the HoJo, 575 Comm Ave (its parts way/814309584 and way/814309585)
 })
 HEIGHT_OVERRIDES.update({
-    # heights stay as filed in ORD_HEIGHTS: Photonics 49.5, Metcalf 18.3, the HoJo's slab 24.0
+    # heights stay as filed in ORD_HEIGHTS: Photonics 49.5, Metcalf 18.3, the hotel's slab 18.3
 })
 LANDMARK_FN.update({
     "photonics": lambda *a: CLOSEUP.photonics.build(*a),
@@ -14512,7 +14318,7 @@ ORD_HEIGHTS = {
     "way/29922737": 12.0,     # [173] BU Academy, 1 University Rd: two tall storeys (closeup/bay_state.py; the filed 46 ft does not fit the front)
     "way/29557600": 24.4,     # F [26] Myles Standish Hall: B+9, 80 ft
     "way/814006894": 24.1, "way/814006896": 24.1,  # F [94] The Towers (its two 9-level parts): 79 ft 2 in
-    "way/814309584": 24.0,    # E [89] HoJo's 8-level block: 24-26 m (the filed 60 ft is an error), the lower figure
+    "way/814309584": 18.3,    # F [89] 575: 60 ft; five room floors over the open deck (refs/survey/hojo-decks-and-garage.md)
 }
 HEIGHT_OVERRIDES.update({k: h - 1.4 for k, h in ORD_HEIGHTS.items()})
 CURTAIN_BANDS.add(B_ORD_SHOW)

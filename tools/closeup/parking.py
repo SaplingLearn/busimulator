@@ -1,9 +1,8 @@
-"""Open parking levels under a building: painted walls, beams, pipes, lamps, stalls and what stands in them.
+"""A parked car as a cheap body, for decks and garages of buildings (tools/closeup/hojo.py).
 
-The levels themselves (deck floors, soffits, the closed core, the columns) are built by the building's own function in
-the generator; this dresses them. What the lamps shine on has materials whose names begin with "deck_": src/building-surface.js
-gives those a light of their own, day and night, for no daylight gets in there. The cars are cheap (about 50 triangles) and
-the lower body of each is on the main mesh, so that it stops the player. Which stalls are taken is ours, not surveyed.
+What stands under lamps that burn all day has materials whose names begin with "deck_": src/building-surface.js gives those a
+light of their own, for no daylight gets in there. A car outdoors is drawn in the plain paints of OUTDOOR instead. The lower
+body is on the main mesh, so that it shows from afar (about 50 triangles in all).
 """
 from . import kit as K
 
@@ -16,14 +15,23 @@ PLAIN = {
     "deck_car_0": (182, 184, 186), "deck_car_1": (66, 70, 76), "deck_car_2": (52, 78, 118), "deck_car_3": (142, 42, 38),
     "deck_car_4": (226, 226, 220), "deck_car_5": (92, 108, 88), "deck_car_dark": (30, 32, 36), "deck_car_rim": (150, 152, 154), "deck_car_red": (196, 40, 34),
 }
-HOJO = "way/316156067"
-BUILDINGS = {HOJO}
-STALL = 2.6
+OUTDOOR = {"deck_car_dark": "car_paint_dark", "deck_car_rim": "car_paint_rim", "deck_car_red": "car_paint_red", "deck_line": "car_paint_plate",
+           **{f"deck_car_{k}": f"car_paint_{k}" for k in range(6)}}
+PLAIN.update({v: PLAIN[k] for k, v in OUTDOOR.items()})
 
 
-def car(mesh, w, u, y, o0, long, mat, nose_in=True, low=True):
+class _As:
+    """A mesh that takes the names of `names` for others."""
+    def __init__(self, mesh, names):
+        self.mesh, self.names = mesh, names
+
+    def face(self, mat, pts, uvs=None):
+        self.mesh.face(self.names.get(mat, mat), pts, uvs)
+
+
+def car(mesh, w, u, y, o0, long, mat, nose_in=True, low=True, names=None):
     """A parked car across the wall w, from o0 to o0 + long out of it. low: with its lower body; else what shows over a guard wall."""
-    m, d, c = mesh, mesh.detail, mesh.close
+    m, d, c = [_As(t, names) if names else t for t in (mesh, mesh.detail, mesh.close)]
     h, o1 = .86, o0 + long
     at = (lambda t: o0 + long * t) if nose_in else (lambda t: o1 - long * t)     # t: 0 the nose, 1 the tail
     a0, a1, r0, r1 = at(.27), at(.93), at(.45), at(.80)
@@ -57,84 +65,3 @@ def car(mesh, w, u, y, o0, long, mat, nose_in=True, low=True):
     plate("deck_line", u - .16, u + .16, y + .42, y + .54, tail, out)
     for o, s in ((tail, out), (nose, -out)):
         plate("deck_car_dark", u - h + .06, u + h - .06, y + .29, y + .38, o, s)
-
-
-def level(mesh, w, D, y, yc, columns, r, band, cars, up=False):
-    """One side of one level. w: the core's wall; D: from it to the open edge; y, yc: floor and ceiling; columns: where those of
-    the open edge stand along w; cars: share of the stalls taken; up: an upper level, of which the street sees the ceiling."""
-    d, c, L = mesh.detail, mesh.close, w.L
-    w.rect(d, band, 0, L, y, y + 1.0, .012)
-    w.rect(d, "deck_line", 0, L, y + 1.0, y + 1.07, .014)
-    n = max(1, round(L / G.HOJO_SPAN))
-    for k in range(n + 1):
-        u = min(max(L * k / n, .15), L - .15)
-        w.box(d, "deck_concrete", u - .15, u + .15, yc - .22, yc, 0, D - .3, "blr")          # beams
-        if 0 < k < n and not up:
-            w.box(d, "deck_yellow", u - .265, u + .265, y, y + .95, 0, .515, "flr")            # the core's columns: guards, a black ring
-            w.box(c, "deck_black", u - .27, u + .27, y + .42, y + .58, 0, .52, "flr")
-    for o, r0, mat in ((1.35, .055, "deck_pipe"), (3.55, .035, "deck_conduit"), (3.7, .025, "deck_conduit")):
-        w.box(d, mat, -G.HOJO_CORE + .6, L + G.HOJO_CORE - .6, yc - .24 - 2 * r0, yc - .24, o - r0, o + r0, "fkb")
-    for k in range(n):
-        for f in (.27, .73):
-            u = L * (k + f) / n
-            w.box(d, "deck_lamp", u - .62, u + .62, yc - .11, yc - .04, 2.35, 2.5, "fkblr")
-        u = L * (k + .5) / n                                                                   # a sprinkler and its branch
-        w.box(c, "deck_pipe", u - .02, u + .02, yc - .3, yc - .26, 1.4, 2.9, "blr")
-        w.box(c, "deck_conduit", u - .03, u + .03, yc - .42, yc - .3, 2.84, 2.9, "fklrb")
-    stalls = int(L / STALL)
-    doors = {round(stalls * .3), round(stalls * .8)}
-    for k in range(stalls):
-        u, roll, tone, way = (k + .5) * STALL, r.random(), r.randrange(6), r.random()
-        if k in doors:                                                                         # a way in instead of a stall: door, lamp, hatching
-            w.box(d, "deck_line", u - .55, u + .55, y, y + 2.02, 0, .03, "flr")
-            w.rect(d, "deck_door", u - .46, u + .46, y, y + 1.95, .035)
-            w.box(c, "deck_conduit", u + .3, u + .36, y + .9, y + 1.06, .035, .09, "flrtb")
-            w.box(d, "deck_sign", u + .75, u + 1.05, y + 1.25, y + 1.75, 0, .03, "flrtb")     # a plain blue plate
-            if not up:
-                for j in range(4):
-                    a = .5 + 1.0 * j
-                    w.face(c, "deck_line", [(u - 1.15, y + .014, a + .12), (u + 1.15, y + .014, a + 1.12), (u + 1.15, y + .014, a + 1.0), (u - 1.15, y + .014, a)])
-            continue
-        if not up:
-            w.box(c, "deck_stop", u - .85, u + .85, y, y + .12, .3, .46, "flrt")
-        if roll < cars:
-            tight = any(abs(u - q) < 1.25 for q in columns)
-            car(mesh, w, u + (way - .5) * .2, y, .42 if way < .7 else .55, 3.75 if tight else 4.25, f"deck_car_{tone}", nose_in=way < .7, low=not up)
-    if not up:
-        for u in columns:
-            w.box(d, "deck_yellow", u - .31, u + .31, y, y + .95, D - .56, D + .06, "fklr")    # the columns at the open edge
-            w.box(c, "deck_black", u - .315, u + .315, y + .42, y + .58, D - .565, D + .065, "fklr")
-        for k in range(1, n, 2):
-            u = L * (k + .5) / n
-            w.face(c, "deck_drain", [(u - .2, y + .012, 4.75), (u + .2, y + .012, 4.75), (u + .2, y + .012, 4.35), (u - .2, y + .012, 4.35)])
-
-
-def finish(mesh, b, ctx, vols, top):
-    v = max(vols, key=lambda q: q.top)
-    raw = G.oriented(v.rings[0], True)
-    out = G.wall_out(v.top)
-    ring = G.offset_ring(raw, out)
-    centre, eu, ev, hu, hv = G.obb(raw)
-    if hv <= G.HOJO_CORE + 1.0:
-        return
-    core = G.oriented([(centre[0] + eu[0] * su * (hu - G.HOJO_CORE) + ev[0] * sv * (hv - G.HOJO_CORE),
-                        centre[1] + eu[1] * su * (hu - G.HOJO_CORE) + ev[1] * sv * (hv - G.HOJO_CORE)) for su, sv in ((-1, -1), (1, -1), (1, 1), (-1, 1))], True)
-    for i in range(4):
-        w = K.Wall(core[i], core[(i + 1) % 4])
-        if w.L < 20.0:
-            continue
-        # the columns of the face before this wall, as the generator sets them
-        columns, D = [], G.HOJO_CORE + out
-        for a, q in zip(ring, ring[1:] + ring[:1]):
-            face = K.Wall(a, q)
-            if face.L > 20.0 and face.n[0] * w.n[0] + face.n[1] * w.n[1] > .9:
-                n = max(1, round(face.L / G.HOJO_SPAN))
-                D = (a[0] - w.a[0]) * w.n[0] + (a[1] - w.a[1]) * w.n[1]
-                for k in range(n + 1):
-                    p = face.at(min(max(face.L * k / n, .3), face.L - .3))
-                    columns.append((p[0] - w.a[0]) * w.eu[0] + (p[1] - w.a[1]) * w.eu[1])
-        if not columns:
-            continue
-        r = K.rng(b, f"deck{i}")
-        level(mesh, w, D, .04, G.HOJO_DECK - .35, columns, r, "deck_band", .62)
-        level(mesh, w, D, G.HOJO_DECK, 2 * G.HOJO_DECK - .4, columns, r, "deck_band_up", .5, up=True)
