@@ -97,6 +97,9 @@ function cutBy(poly, q) {
   return p ? [p, rest] : [null, [poly]];
 }
 
+/** Is (x, z) in the convex piece q, whichever way round it goes? */
+function inConvex(q, x, z) { let l = 0, r = 0; for (let i = 0; i < q.length; i += 2) { const j = (i + 2) % q.length, c = (q[j] - q[i]) * (z - q[i + 1]) - (q[j + 1] - q[i + 1]) * (x - q[i]); if (c > 0) l++; else if (c < 0) r++; } return !l || !r; }
+
 /** The geometry alone (no scene: also runs under node). Returns { parts, triangles }. net: src/roadnet.js, for the cycle tracks. */
 export function buildStreetKerbs(surface, net = null) {
   const M = new Mesh3(), F = new Mesh3(), C = STREET_COLORS, S = surface, W = KERB_WIDTH;
@@ -106,6 +109,8 @@ export function buildStreetKerbs(surface, net = null) {
   const dir = (s) => [(s.bx - s.ax) / s.L, (s.bz - s.az) / s.L];
   const footOf = (s) => (S.pieces[s.piece].kind === 'bed' ? RAIL_BED_Y - BED_FOOT : ROAD_Y - FOOT);
   const isRail = (s) => { const k = S.pieces[s.piece].kind; return k === 'bed' || k === 'railkerb' || k === 'platform'; };
+  // where the bed runs on into the cut to the tunnel the surface stops (nobody goes there), but no kerb lies across the rails
+  const cut = S.pieces.filter((p) => p.kind === 'rail'), intoCut = (r) => r.rail && cut.some((p) => inConvex(p.q, (r.ax + r.bx) / 2 + r.nx * 0.1, (r.az + r.bz) / 2 + r.nz * 0.1));
   const runs = []; // { ax, az, bx, bz, nx, nz, foot, rail, u0, cuts: [[m0, m1]], prev, next } in metres
   const runOf = new Int32Array(segs.length).fill(-1);
   for (let i = 0; i < segs.length; i++) {
@@ -137,6 +142,7 @@ export function buildStreetKerbs(surface, net = null) {
     return [mx * W * k, mz * W * k];
   };
   for (const r of runs) {
+    if (intoCut(r)) continue;
     const pv = segs[r.first].prev, nx = segs[r.last].next, L = Math.hypot(r.bx - r.ax, r.bz - r.az), ux = (r.bx - r.ax) / L, uz = (r.bz - r.az) / L;
     const m0 = mitre(r, pv >= 0 ? runs[runOf[pv]] : null), m1 = mitre(r, nx >= 0 ? runs[runOf[nx]] : null);
     r.cuts.sort((a, b) => a[0] - b[0]);

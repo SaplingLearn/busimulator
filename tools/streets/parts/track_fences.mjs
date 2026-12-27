@@ -34,7 +34,7 @@ export function build(S, out) {
   const buried = (p) => { const q = T.at(p.s, p.side, p.d); return S.lamps.some((l) => Math.hypot(l.x - q.x, l.z - q.z) < 0.5); }; // a foot plate under the bed of a street lamp
   for (const p of T.posts) T.put(out, p.s, p.side, p.d, p.y, (o) => post(o, p, buried(p)), { tone: 0 });
   // the top rail of the chain link is a pipe
-  for (const m of T.L.middle) if (m.style === 'chain') for (let s = m.s0 + 1.25; s < m.s1; s += 2.5) T.put(out, s, 0, 0, Y.bed - 0.03 + FENCES.chain.rails[1] + 0.02, (o) => tube(o, 'galvanised', [[-1.26, 0, 0], [1.26, 0, 0]], 0.021, { n: 6, caps: '' }), { tone: 0 });
+  for (const m of T.L.middle) if (m.style === 'chain') for (let s = m.s0 + 1.25; s < m.s1; s += 2.5) if (s > T.D.cutLength + 1.3) T.put(out, s, 0, 0, Y.bed - 0.03 + FENCES.chain.rails[1] + 0.02, (o) => tube(o, 'galvanised', [[-1.26, 0, 0], [1.26, 0, 0]], 0.021, { n: 6, caps: '' }), { tone: 0 });
   // the guard rail: a splice with eight bolts every second bay, one bolt at the others, a block between beam and post
   for (const b of T.L.barriers) {
     if (!b.guard || b.s1 - b.s0 < 3.2) continue;

@@ -19,6 +19,7 @@ import { GARDEN, hang } from './furniture/bollards.js';
 import { landY } from './land.js';
 import { busStopWalls } from './bus-stops.js';
 import { trunkRadius } from './trees/stand.js';
+import { cutWalls } from './trolley-cut.js';
 import { ARENA_MASTS } from './arena-plaza.js';
 import { COURT_SHRUBS, STAIR_111 } from './cummington-court.js';
 import { checkedPlaces } from './seats.js';
@@ -60,13 +61,14 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   for (const p of layout?.poles ?? []) { layout.at(p.s, q); walls.push(post(q.x + (q.ox / q.h) * p.side * (q.h + p.off), q.z + (q.oz / q.h) * p.side * (q.h + p.off), 0.12, 6, 'trolley pole')); }
   // ---- the bus stops: posts, shelters (src/bus-stops.js)
   walls.push(...busStopWalls(ctx.transit?.busStops));
-  // where the ramp down to the tunnel begins (the cut is 6 m deep at its mouth and the player's
+  // where the ramp down to the tunnel begins (the cut is 5.3 m deep at its mouth and the player's
   // ground stays at street level): across the tracks from parapet to parapet
   if (layout) {
     const D = layout.D, s = D.cutLength - 1;
     layout.at(s, q);
     const w = q.h + D.cutWall + 0.35, nx = q.ox / q.h, nz = q.oz / q.h;
     walls.push({ ax: q.x - nx * w, az: q.z - nz * w, bx: q.x + nx * w, bz: q.z + nz * w, top: 3, name: 'top of the tunnel ramp' });
+    walls.push(...cutWalls(layout)); // the stone edge of the lawn behind the tunnel's front, the box between the tracks
   }
 
   // ---- the iron rail up the middle of Marsh Chapel's steps (step_rail in tools/closeup/chapel_theology.py) ----
