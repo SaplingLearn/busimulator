@@ -26,7 +26,7 @@ const collision = buildCollision({ models: read('building-models.json'), footpri
 collision.setBounds(ground.bounds);
 const layout = buildTransitLayout(ground); collision.addWalls(layout.walls, 'transit');
 const signals = createSignals({ roadnet: net, clock: { seconds: 0 } }), decks = createDecks(ground), surface = createSurface({ ground, layout, net, collision });
-const places = buildPlaces({ net, collision, layout, ground, surface }), bodies = createVehicleBodies({ net, decks });
+const places = buildPlaces({ net, collision, layout, ground, surface, decks }), bodies = createVehicleBodies({ net, decks });
 
 let failed = 0;
 const check = (ok, what, more = '') => { if (!ok) failed++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${more ? `: ${more}` : ''}`); };
