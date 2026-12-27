@@ -2559,7 +2559,7 @@ PLAIN = {
     "trim_metal": (92, 96, 102), "trim_concrete": (190, 186, 178),
     "roof_dark": (84, 84, 86), "roof_light": (164, 164, 160), "roof_gravel": (124, 120, 114),
     "slate": (74, 78, 88), "roof_green": (96, 122, 74), "roof_metal": (176, 182, 188),
-    "roof_copper": (104, 146, 128), "mech": (156, 158, 160), "door": (56, 42, 34),
+    "roof_copper": (104, 146, 128), "mech": (156, 158, 160), "door": (88, 61, 44),
     "glass_dark": (42, 50, 62), "stone": (176, 168, 152), "chimney": (128, 66, 52),
     "glass_rail": (150, 172, 180), "fin_white": (226, 228, 226), "fin_metal": (120, 126, 132),
     "concrete_fin": (184, 178, 164), "water_tank": (112, 92, 72), "hatch": (120, 120, 118),
@@ -2705,8 +2705,8 @@ PLAIN.update({
     "blk_sign_red": (140, 47, 40),
     "blk_sign_blue": (31, 58, 95),
     "blk_sign_green": (46, 72, 60),
-    "blk_leaf": (60, 44, 36),           # panelled door leaves
-    "blk_panel": (78, 60, 50),          # their raised panels
+    "blk_leaf": (86, 58, 42),           # panelled door leaves
+    "blk_panel": (106, 75, 55),          # their raised panels
     "blk_service": (96, 108, 100),      # flush painted metal service doors, grey-green (facades.json row 9)
     "blk_slat": (72, 72, 70),           # roller-door slats
     "blk_iron": (28, 28, 28),           # security grilles and tie rods (#1C1C1C)
@@ -10806,6 +10806,13 @@ def morse_cfa_booth_morse_wall(mesh, ctx, v, W, front, rng, face_name):
                                           spring - 0.05, -R, -R + 0.05, faces="f")
                     morse_cfa_booth_block(dm, W, "morse_frame", uc + s * hw * 0.5 - 0.05, uc + s * hw * 0.5 + 0.05, 1.05, 1.15,
                                           -R + 0.05, -R + 0.08, faces="fud")
+                for s in (-1, 1):                                # close up: a light over two panels in each leaf
+                    m, wide = uc + s * (hw - 0.06) / 2, hw / 2 - 0.17
+                    for y0, y1, mat in ((0.2, 0.92, "blk_panel"), (1.26, spring - 0.2, "glass_dark")):
+                        morse_cfa_booth_block(mesh.close, W, mat, m - wide, m + wide, y0, y1, -R, -R + 0.06, faces="f")
+                        for a0, a1, b0, b1 in ((m - wide - 0.05, m - wide, y0 - 0.05, y1 + 0.05), (m + wide, m + wide + 0.05, y0 - 0.05, y1 + 0.05),
+                                               (m - wide, m + wide, y1, y1 + 0.05), (m - wide, m + wide, y0 - 0.05, y0)):
+                            morse_cfa_booth_block(mesh.close, W, "door", a0, a1, b0, b1, -R, -R + 0.075, faces="fudlr")
                 morse_cfa_booth_block(dm, W, "morse_frame", u0, u1, spring - 0.05, spring + 0.05, -R, -R + 0.08, faces="fud")
                 morse_cfa_booth_block(dm, W, "morse_frame", uc - 0.03, uc + 0.03, 0.0, spring, -R + 0.05, -R + 0.08, faces="f")
             # lit after dark (an auditorium: most windows lit for an evening event), at the glass plane
@@ -13946,6 +13953,7 @@ def east_sheets_entrance(mesh, ctx, v, b, sp, T, front, lay, ys, stone, lr):
             h = 2.55
             tr = 0.5
             row_door(mesh, ctx, v, c, feu, fn, yf, hw, h, tr, "case", "blk_leaf", T["trim"], lr, head=ys[2])
+            door_ware(mesh.close, row_off(c, fn, ROW_LEAF), feu, fn, yf, h, "blk_panel")
             D = ord_stoop(mesh, c, feu, fn, yf, hw, mat=T["trim"], steps=6, depth=1.65)
         # planted forecourt: a railed sunken areaway on both sides of the stoop, low shrubs
         ra = 1.65
@@ -13972,6 +13980,19 @@ def east_sheets_entrance(mesh, ctx, v, b, sp, T, front, lay, ys, stone, lr):
         for k, (d0, d1) in enumerate(((0.0, 0.7), (0.0, 0.35))):
             yy = yf * (k + 1) / 2
             W.block(mesh, T["trim"], dc - hw - 0.15, dc + hw + 0.15, -0.1, yy, d0, d1 if k == 0 else 0.35, "fulr")
+
+
+def door_ware(m, c, eu, nrm, y, h, stile, gap=0.09, knob="kit_brass"):
+    """What a pair of leaves drawn as one sheet lacks close up: the meeting stile, a plate and a knob on each leaf and a
+    kick rail. c: the middle of the leaves, in their plane."""
+    w = CLOSEUP.kit.Wall(row_off(c, eu, -1.0), row_off(c, eu, 1.0))
+    if (w.n[0] * nrm[0] + w.n[1] * nrm[1]) < 0:
+        w = CLOSEUP.kit.Wall(row_off(c, eu, 1.0), row_off(c, eu, -1.0))
+    w.box(m, stile, 0.97, 1.03, y + 0.02, y + h - 0.02, 0, 0.035, "flr")
+    for s in (-1, 1):
+        u = 1.0 + s * gap
+        w.box(m, knob, u - 0.024, u + 0.024, y + 0.88, y + 1.14, 0.02, 0.03, "flrt")
+        w.box(m, knob, u - 0.026, u + 0.026, y + 0.99, y + 1.04, 0.03, 0.085, "flrtb")
 
 
 def east_sheets_chimneys(mesh, v, info, y0, y1, r):
@@ -14316,6 +14337,11 @@ def named_east_tudor_door(mesh, e, y_floor, hw=0.8, spring=2.3, rise=0.55, ow=1.
     for (u0, h0), (u1, h1) in zip(head, head[1:]):
         named_east_face(dm, "blk_leaf", [P(u0, spring, Dl), P(u1, spring, Dl), P(u1, h1, Dl), P(u0, h0, Dl)], out3)
     blk_post(dm, "trim_metal", e["a"], e["b"], 0.5, e["n"], 0.025, y_floor + 0.05, y_floor + spring + rise - 0.12, Dl + 0.006)
+    for s in (-1, 1):
+        for h0, h1 in ((0.16, 0.86), (1.02, 1.62), (1.74, spring - 0.06)):
+            q = [P(u, h, Dl + 0.012) for u, h in ((s * hw / 2 - 0.27, h0), (s * hw / 2 + 0.27, h0), (s * hw / 2 + 0.27, h1), (s * hw / 2 - 0.27, h1))]
+            named_east_face(mesh.close, "blk_panel", q, out3)
+    door_ware(mesh.close, row_off(blk_at(e["a"], e["b"], 0.5, e["n"]), e["n"], Dl), e["eu"], e["n"], y_floor, spring + rise - 0.14, "blk_panel", knob="kit_iron")
     # the square label (hood mould) over the plate, its drops, and a step at the door
     blk_slab(mesh, "trim_stone", blk_at(e["a"], e["b"], 0.5 - (ow + 0.12) / e["L"], e["n"]), blk_at(e["a"], e["b"], 0.5 + (ow + 0.12) / e["L"], e["n"]),
              e["n"], y_floor + oh, y_floor + oh + 0.2, D + 0.08, bottom=True)
@@ -15720,7 +15746,7 @@ def row_door(mesh, ctx, v, c, eu, nrm, yf, hw, h, tr, kind, leaf, trim, rng, hea
     for cx in (-0.5, 0.5):
         for y0, y1 in ((0.12, 0.42), (0.52, 0.92)):
             pc = row_off(row_off(c, eu, cx * hw), nrm, ROW_LEAF + 0.02)
-            det.wall("row_panel", row_off(pc, eu, -hw * 0.36), row_off(pc, eu, hw * 0.36), yf + h * y0, yf + h * y1)
+            det.wall("blk_panel" if leaf in ("blk_leaf", "door") else "row_panel", row_off(pc, eu, -hw * 0.36), row_off(pc, eu, hw * 0.36), yf + h * y0, yf + h * y1)
     if tr > 0.15:
         mesh.wall("glass_dark", a, b, yf + h + 0.07, top - 0.02)
         row_ledge(det, trim, a, b, nrm, yf + h, yf + h + 0.07, 0.03, top=True, bottom=True)
