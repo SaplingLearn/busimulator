@@ -45,6 +45,10 @@ has 9 steps here and 18 in truth, because the lawn's own fall is not drawn.
 Feet: the collision counts heights from the ground, and whoever stands less than 1.5 m over it counts as standing on it. So no wall may stand
 under the top of a stair lower than 1.9 m (it shut Silber Way's from the campus). `tools/test_river.mjs` walks both footbridges both ways.
 
+## Together with the rebuilt bridges and the town round the map
+The shore is the mapped water (`areas.water`); `river.json` is coarser and lies up to 4 m inland, so it is no longer painted or opened where the mapped one is there.
+The slopes steeper than 12 % are painted green last: the paving beside the lanes ended half way down them. Water levels: `src/streets/water-level.js`.
+
 ## Left as it was
 - The Muddy River and the pond in the Fens lie 1.05 m under level ground: nothing round them is lowered (true at the mouth: 2.8 m under the avenue).
 - Cambridge's bank and the parkway east of x 1103 stay at 0 with a bank of 3.8 m to the water: true 2.5 to 3.8 m.
