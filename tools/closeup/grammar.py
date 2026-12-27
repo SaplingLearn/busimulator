@@ -461,11 +461,14 @@ class Site:
         for e in walls:
             if e.w.L < 1.5 or e.blind:
                 continue
-            if p.stuff == "wood" and e is f and not any(e.cut) and not self.far:
+            if p.stuff == "wood" and (e is f or e.seen and e.shut < 0.3 and self.shown(*e.n)) and not any(e.cut) and not self.far:
                 for x in (0.0, e.w.L - 0.14):
                     e.w.quad(m, self.trim, x, x + 0.14, 0.3, self.top, 0.02)
             if p.roof == "flat" and (e.open and self.shown(*e.n) or e.seen and e.w.L > 6.0) and e is not f and not (e.faces and e.street < 30 and e.w.L > 5 and p.sort in ("block", "shop", "tower", "work", "hall", "decks")):
                 e.w.quad(m, self.trim if p.stuff == "wood" else self.stone_trim, 0.0, e.w.L, self.top - 0.16, self.top + 0.04, 0.05)
+                if p.stuff == "wood" and not self.far:          # boards under an edge that stands out, as along the front
+                    e.w.quad(m, self.trim, 0.0, e.w.L, self.top - 0.5, self.top - 0.12, 0.03)
+                    P.ledge(m, e.w, self.trim, 0.0, e.w.L, self.top - 0.12, self.top + 0.06, 0.26, 0.03)
 
     def party(self, e):
         """What the neighbour leaves bare of the wall between them, up to where that one ends."""
