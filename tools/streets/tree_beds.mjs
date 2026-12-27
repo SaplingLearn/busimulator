@@ -5,6 +5,8 @@
 // granite planters from Kenmore to the bridge (planting.md 1.5). LOOK: planted beds with the low black rail on
 // the north side at x 137 .. 507 and at x -910 .. -881 (furniture.md 2). Which other trees stand in a raised bed
 // is NOT RESOLVED: BED_SHARE of the avenue's trees between the bridge and Kenmore is an ESTIMATE, 0 turns it off.
+import { inBed } from '../../src/questrom-walks.js';
+
 export const BED_SHARE = 0.25;
 const RAILED = [[120, 525], [-930, -860]], PLANTED = [-230, 760];
 const FLAT = new Set(['sidewalk', 'plaza', 'path', 'base', 'cycletrack']), WALK = new Set(['sidewalk', 'plaza', 'path', 'base']);
