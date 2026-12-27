@@ -42,6 +42,7 @@
 import { toWorld } from './frame.js';
 import { inRing } from './street-records.js';
 import { landY } from './land.js';
+import { onHojo } from './hojo-grounds.js';
 import { FURNITURE } from './furniture/index.js';
 import { driveEnds } from './drive-shape.js';
 
@@ -669,7 +670,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
     }
   }
 
-  return items;
+  return items.filter((it) => !onHojo(it.x, it.z, 0.6)); // (not on the hotel's deck and ramps)
 }
 
 function toWorldLng(lng) { return toWorld(lng, 42.35); }

@@ -1,7 +1,7 @@
 // The robot's map work: where the player can get to at all, and the checks that need no walking.
 // Everything asks the game's own collision world and ground height.
 
-import { hojoFeet } from '../../src/hojo-grounds.js';
+import { hojoFeet, onHojo } from '../../src/hojo-grounds.js';
 import { LO } from './drawn.mjs';
 
 export const RES = 0.25;          // m, the reach grid
@@ -229,7 +229,7 @@ export function highSteps(w, reach, j0, j1, add) {
       const k = j * W + i; if (free[k] !== 2) { row[i] = NaN; continue; }
       const y = row[i] = w.groundY(X(i), Z(j), 0); // the level of the street; the decks are walked by tools/test_river.mjs
       for (const [o, dx, dz] of [[i ? row[i - 1] : NaN, -RES, 0], [prev ? prev[i] : NaN, 0, -RES]]) {
-        if (!(Math.abs(y - o) > MAX_STEP + 0.005)) continue;
+        if (!(Math.abs(y - o) > MAX_STEP + 0.005) || onHojo(X(i), Z(j), 0.4)) continue; // (two levels over each other there: tools/test_hojo.mjs walks them)
         const q = profile(w, X(i), Z(j), X(i) + dx, Z(j) + dz, 0.02);
         if (Math.abs(q.step) > MAX_STEP + 0.005) add({ kind: Math.abs(q.step) > w.STEP_UP ? 'edge' : 'high step', x: q.x, z: q.z, dir: headingDeg(dx, dz), size: RES, much: Math.abs(q.step), touch: `step of ${Math.abs(q.step).toFixed(2)} m`, how: 'static: ground height' });
       }
