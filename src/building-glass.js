@@ -219,6 +219,12 @@ float glassSun(vec2 at, float z, vec4 rect, vec3 L) {
   return 1.0 - smoothstep(-0.006, 0.006 + 0.03 * z, max(past.x, past.y));
 }
 
+/** Of a pixel w wide at x: the share that lies in the first \`part\` of each whole number. */
+float glassShare(float x, float part, float w) {
+  float a = x - 0.5 * w, b = x + 0.5 * w;
+  return ((floor(b) - floor(a)) * part + min(fract(b), part) - min(fract(a), part)) / w;
+}
+
 /** Ray against a box: distance or 1e9; n: the side it meets. */
 float glassBox(vec3 o, vec3 inv, vec3 lo, vec3 hi, out vec3 n) {
   vec3 a = (lo - o) * inv, b = (hi - o) * inv, m = min(a, b), M = max(a, b);
@@ -728,11 +734,11 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     float drop = s.x < 0.34 ? 0.0 : s.x < 0.9 ? 0.12 + 0.62 * s.x * s.y : 0.985;
     float foot = w.rect.w - size.y * drop, slats = step(0.5, r.w);
     float edge = clamp((q.y - foot) / max(a.px, 0.002) + 0.5, 0.0, 1.0) * step(0.001, drop);
-    float seen = 1.0 - smoothstep(0.012, 0.04, a.px);
-    float rib = fract(q.y / 0.05);
-    cloth = mix(vec3(0.68, 0.64, 0.55), vec3(0.62, 0.64, 0.64), step(0.5, r.z)) * (1.0 - slats * seen * (0.34 * smoothstep(0.55, 1.0, rib) + 0.1 * rib));
-    cloth *= 1.0 - 0.45 * seen * step(abs(q.y - foot - 0.012), 0.012);
-    leak = slats * seen * (1.0 - smoothstep(0.03, 0.12, rib));
+    // slats of 5 cm, each averaged over the pixel; long before two of them share one they give way to their mean, or they beat against the picture in rings
+    float rib = q.y / 0.05, w1 = max(a.px / 0.05, 0.04), seen = 1.0 - smoothstep(0.16, 0.4, w1);
+    cloth = mix(vec3(0.68, 0.64, 0.55), vec3(0.62, 0.64, 0.64), step(0.5, r.z)) * (1.0 - slats * (0.05 + 0.3 * mix(0.28, 1.0 - glassShare(rib, 0.72, w1), seen)));
+    cloth *= 1.0 - 0.45 * clamp((0.012 - abs(q.y - foot - 0.012)) / max(a.px, 0.002) + 0.5, 0.0, 1.0) * min(1.0, 0.024 / a.px);
+    leak = slats * mix(0.075, glassShare(rib, 0.075, w1), seen);
     cover = edge;
     if (kind == ${HOME} && s.z < 0.5) { // curtains drawn back to the sides
       float wide = size.x * (0.13 + 0.17 * s.w), in0 = min(q.x - w.rect.x, w.rect.z - q.x) + 0.02 * sin(q.y * 2.1 + s.w * 9.0);
@@ -833,10 +839,11 @@ vec3 glassMirror(vec3 R, vec2 p, mat3 axes, vec3 L, float seed, bool upright, bo
     vec2 q = p + R.xy * far;
     float soft = 0.3 + far * blur;
     float top = 13.0, tone = 0.5;
-    if (full) {
-      float h = surfHash(vec2(floor(q.x / 15.0), floor(seed * 255.0)));
-      top = h < 0.12 ? 3.0 : 8.0 + 12.0 * h;
-      tone = 0.25 + 0.5 * fract(h * 7.3);
+    if (full) { // a closed row: a gap or a high step in it would stand in the pane as a square patch of sky
+      float x = q.x / 15.0, i = floor(x), b = floor(seed * 255.0), k = smoothstep(0.94, 1.0, x - i);
+      float h = surfHash(vec2(i, b)), g = surfHash(vec2(i + 1.0, b));
+      top = 10.5 + 4.5 * mix(h, g, k);
+      tone = 0.25 + 0.5 * mix(fract(h * 7.3), fract(g * 7.3), k);
     }
     vec3 lit = amb;
     #if NUM_DIR_LIGHTS > 0
@@ -871,6 +878,13 @@ const through = /* glsl */ `
     if (surfK == ${SURFACE_KIND.cloth}) {
       vec3 deep = own * sqrt(own / max(own.r, max(own.g, own.b)));                 // the colour is fuller for having come through
       #if NUM_DIR_LIGHTS > 0
+    if (full) { // and the crowns of the trees on that side of the street before it, 14 m away
+      float near = 14.0 / max(R.z, 0.1), i = floor((p.x + R.x * near) / 7.0), h = surfHash(vec2(i, 7.0 + floor(seed * 255.0)));
+      vec2 t = p + R.xy * near - vec2((i + 0.4 + 0.2 * h) * 7.0, 6.2 + 1.6 * h), rough = vec2(sin(t.x * 2.3 + h * 40.0), sin(t.y * 2.9 - h * 60.0));
+      float e = length(t / vec2(2.7, 3.1 + h)) + 0.09 * rough.x * rough.y + 0.05 * sin(t.x * 6.1 + t.y * 4.7);
+      vec3 leaf = vec3(0.115, 0.15, 0.06) * lit * (0.75 + 0.1 * t.y + 0.25 * rough.x * rough.y * smoothstep(0.6, 0.1, near * blur));
+      c = mix(c, leaf, step(h, 0.72) * exp(-near / 200.0) * smoothstep(1.0 + 0.4 * (soft - 0.3), 0.92 - 0.4 * (soft - 0.3), e));
+    }
       if (surfN.y < -0.05 && surfL.z < 0.0 && surfLevel > 0) { // from under it: the sun on its back
         float open = 1.0;
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
