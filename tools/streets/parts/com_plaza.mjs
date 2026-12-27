@@ -17,7 +17,7 @@ export const materials = {
 function pieces() {
   const out = [];
   for (const e of COM_HEDGES) for (let i = 0; i + 3 < e.line.length; i += 2) {
-    const [ax, az, bx, bz] = e.line.slice(i, i + 4), l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / 1.1)), k = 0.28; // (a little longer at the bends)
+    const [ax, az, bx, bz] = e.line.slice(i, i + 4), l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / 1.1)), k = 0.7; // (a little longer at the bends)
     for (let q = 0; q < n; q++) { const t = (q + 0.5) / n; out.push({ x: ax + (bx - ax) * t, z: az + (bz - az) * t, h: Math.atan2(-(bz - az), bx - ax), L: l / n + (e.cut ? k / n : 0), w: e.w, top: e.h * (e.cut ? 1 : 0.9 + 0.2 * rand(id, ax, q)), cut: e.cut, first: q === 0, last: q === n - 1, seed: Math.floor(rand(id, ax, az, q) * 4) }); }
   }
   return out;

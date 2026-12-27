@@ -12,7 +12,8 @@
 export const comZone = (x, z) => x > 382 && x < 457 && z > 74 + (x - 384) * 0.125 && z < 111.5 + (x - 380) * 0.169;
 
 /** Mulch in the walks' corners, at the crossing and round the fountain, as [x, z, ...]. */
-export const COM_BEDS = {
+const round = (r) => { for (let n = 0; n < 2; n++) r = r.flatMap((v, i) => { if (i & 1) return []; const j = (i + 2) % r.length; return [0.8 * v + 0.2 * r[j], 0.8 * r[i + 1] + 0.2 * r[j + 1], 0.2 * v + 0.8 * r[j], 0.2 * r[i + 1] + 0.8 * r[j + 1]]; }); return r; };
+export const COM_BEDS = Object.fromEntries(Object.entries({
   corner: [386.2, 73.9, 391.5, 79.9, 388.4, 80.6, 385.3, 79.6],
   north: [393.2, 74.9, 398.4, 75.7, 397.7, 78.7, 395.9, 79.6, 392.9, 76.2],
   crossN: [403.8, 90.2, 405.2, 89.9, 407.1, 90.6, 408.7, 91.9, 406.2, 93.1, 405.6, 92.9],
@@ -27,7 +28,7 @@ export const COM_BEDS = {
   top: [433.6, 83.7, 437.8, 82.2, 439.4, 82.5, 440.5, 83.4, 437, 84.5],
   fountain: [430.7, 89.2, 431.6, 88.1, 433.2, 87.3, 435.4, 87, 437.4, 87.4, 439.1, 88.5, 440.3, 90.6, 435.5, 90.1],
   strip: [427.5, 105.5, 446.4, 108.6, 446.3, 109.3, 427.4, 106.2],
-};
+}).map(([k, r]) => [k, round(r)]));
 /** The armillary sphere's round bed (the sphere: src/props-data.js). */
 export const SPHERE_BED = { x: 429.6, z: 102.1, r: 1.7 };
 

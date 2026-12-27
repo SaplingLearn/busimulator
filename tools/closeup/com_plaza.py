@@ -17,7 +17,7 @@ BUILDINGS = {"way/29787983"}
 ROCK, ROCK2, EDGE, WALLS, FALL = "com_fountain_granite", "com_fountain_pink_granite", "com_basin_granite", "com_low_wall_concrete", "com_fall_light"
 PLAIN = {
     ROCK: (188, 176, 164), ROCK2: (178, 148, 134), EDGE: (205, 196, 184), WALLS: (200, 196, 186), FALL: (206, 224, 228),
-    "com_pillar_paint": (181, 32, 42), "com_pillar_metal": (174, 179, 182), "com_pillar_granite": (138, 128, 122), "com_pillar_light": (233, 218, 218),
+    "com_basement_mirror": (70, 84, 96), "com_pillar_paint": (181, 32, 42), "com_pillar_metal": (174, 179, 182), "com_pillar_granite": (138, 128, 122), "com_pillar_light": (233, 218, 218),
 }
 _js = (pathlib.Path(__file__).resolve().parents[2] / "src/com-plaza.js").read_text()
 BANKS = json.loads("[" + re.search(r"export const BANKS = \[(.*?)\n\];", _js, re.S).group(1).rstrip().rstrip(",") + "]")
@@ -96,10 +96,10 @@ def fountain(mesh):
     def sheet(a, b0, b1, y0, y1, out=.03):
         p, q = fount(a - out, b0), fount(a - out, b1)
         mesh.detail.face(FALL, [(p[0], y1, -p[1]), (p[0], y0, -p[1]), (q[0], y0, -q[1]), (q[0], y1, -q[1])])
-    sheet(2.0, 3.6, 4.5, .88, 3.45)
-    sheet(1.45, 3.4, 4.7, 0, .86, .04)
-    s = [fount(a, b) for a, b in ((1.42, 3.4), (1.42, 4.7), (2.0, 4.5), (2.0, 3.6))]
-    mesh.detail.face(FALL, [(p[0], .925, -p[1]) for p in s])
+    for b0, b1, y1 in ((3.52, 3.6, 3.3), (3.68, 3.86, 3.5), (3.93, 3.98, 3.42), (4.05, 4.3, 3.52), (4.38, 4.44, 3.3), (4.52, 4.6, 3.46)):
+        sheet(2.0, b0, b1, .88, y1)
+    for b0, b1 in ((3.3, 3.36), (3.45, 3.72), (3.82, 3.9), (4.0, 4.38), (4.46, 4.6), (4.7, 4.74)):
+        sheet(1.45, b0, b1, 0, .86, .04)
 
 
 def pillar(mesh, c):
@@ -129,11 +129,12 @@ def basement(mesh, ctx):
     # the stair tower's side above the eastern bank
     s, d, _, y = BANKS[1][-1]
     p, q = front(s, d + .4), front(s, WALL)
-    mesh.face("cum_com_granite", [(q[0], y - .3, -q[1]), (p[0], y - .3, -p[1]), (p[0], -.15, -p[1]), (q[0], -.15, -q[1])])
+    side = [(q[0], y - .3, -q[1]), (p[0], y - .3, -p[1]), (p[0], -.15, -p[1]), (q[0], -.15, -q[1])]
+    mesh.face("cum_com_granite", side[::-1])
     # basement windows under those of the ground floor
     for s0, s1 in ((5.6, 8.7), (10.4, 14.4), (16.2, 21.2), (43.5, 48.1), (49.7, 54.3)):
         u0, u1, y0, y1 = far - s1, far - s0, -1.6, -.45
-        w.rect(mesh, "cum_glass", u0, u1, y0, y1, .015)
+        w.rect(mesh, "com_basement_mirror", u0, u1, y0, y1, .015)
         n = max(2, round((u1 - u0) / 1.1))
         for k in range(n + 1):
             u = u0 + (u1 - u0) * k / n

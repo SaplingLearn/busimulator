@@ -91,7 +91,7 @@ export const MARKING_COLORS = {
   arenaBand: 0xb5b0a6,
   // round Student Village I (src/stuvi-grounds.js)
   stuviLawn: PALETTE.grass, stuviMulch: 0x6f5443, stuviCourt: 0xa89c92, stuviRing: 0xc9c2b6, stuviLot: 0x8d8e8f, stuviBay: 0xd2ab3a, stuviApron: 0xc3beb4,
-  comGranite: 0x9c8a80, comWater: 0x7fa3a6, comEdge: 0xcfc6ba, // before the College of Communication (src/com-plaza.js)
+  comGranite: 0x9c8a80, comWater: 0x86989a, comEdge: 0xcfc6ba, // before the College of Communication (src/com-plaza.js)
   // Kenmore Square (ESTIMATE colours; the materials are READ): Hanover-style concrete pavers in
   // the junction, wire-cut red brick sidewalks with a darker soldier course at the kerb, and
   // crossings as paver paths in a contrasting pale buff
