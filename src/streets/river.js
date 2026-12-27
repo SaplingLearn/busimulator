@@ -23,7 +23,7 @@ import { lookUniforms, skyUniforms } from '../look.js';
 import { CLOUD_GLSL, cloudUniforms } from '../clouds.js';
 import { MIRROR_GLSL, mirrorUniforms } from '../look-mirror.js';
 import { BANK_CELL, BANK_FAR, BANK_LOW, CAUSTIC_GLSL, WATER_HIGH, WATER_LOW, WATER_PART, bankUniforms } from './water-light.js';
-import { landY } from '../land.js';
+import { RIVER_EDGE, landY } from '../land.js';
 import { FAR_GLSL, farUniforms } from './skyline.js';
 import { FISH, LIFE_GLSL, SHOALS, lifeUniforms } from './water-life.js';
 
@@ -66,7 +66,9 @@ export function createRiver({ data, river, decks, K }) {
   const { minX, maxX, minZ, maxZ } = data.bounds;
   const polys = [];
   for (const p of data.areas.water) polys.push({ ring: p[0], big: p[0].length > 100 && p[0].some((v, i) => i % 2 && v < -300) });
-  const outer = [...(river?.polygons ?? []).map((p) => p.polygon.flatMap(([a, b]) => toWorld(a, b))), ...(river?.outer ?? [])]; // the second: past the edge of the map
+  // past the edge of the map. (river.json's own polygons are the same river with a coarser shore: nothing of them but slivers of up to 4 m
+  // lies outside the mapped water, and there one would look in under the land)
+  const outer = [...(river?.outer ?? []), ...(polys.length ? [] : (river?.polygons ?? []).map((p) => p.polygon.flatMap(([a, b]) => toWorld(a, b))))];
   const levelOf = (big) => (big ? WATER_LOW : WATER_HIGH);
   const waters = [...polys.map((p) => p.ring), ...outer].map(ringTest);
   const wet = (x, z) => waters.some((t) => t(x, z));
@@ -103,6 +105,11 @@ export function createRiver({ data, river, decks, K }) {
   };
   for (const p of polys) fan([...p.ring], 1);
   for (const r of outer) fan([...r], 1);
+  // Who stands low at the shore sees the plate at ROAD_Y begin a little below where the opening at y 0 does: a black bar. Down to it.
+  RIVER_EDGE.forEach(([ax, az, k], i) => {
+    if (k !== 'water') return; const [bx, bz] = RIVER_EDGE[(i + 1) % RIVER_EDGE.length], y = ROAD_Y - 0.05;
+    mask.push(ax, 0, az, bx, 0, bz, bx, y, bz, ax, 0, az, bx, y, bz, ax, y, az); open.push(1, 1, 1, 1, 1, 1);
+  });
   for (const l of level) fan([...l.quad], 0);
   const mg = new THREE.BufferGeometry();
   mg.setAttribute('position', new THREE.Float32BufferAttribute(mask, 3)); mg.setAttribute('aOpen', new THREE.Float32BufferAttribute(open, 1));
@@ -215,7 +222,7 @@ export function createRiver({ data, river, decks, K }) {
       const [, , fin, col] = prof[j], last = profs[steps];
       if (profs.every((p) => p[j + 1][0] - p[j][0] < 0.01)) continue;
       const A0 = inner(e, prof[j][0], 0), B0 = inner(e, last[j][0], 1), A1 = inner(e, prof[j + 1][0], 0), B1 = inner(e, last[j + 1][0], 1);
-      K.tier = 'main'; K.fin = fin; K.col = col;
+      K.tier = j ? 'main' : 'mid'; K.fin = fin; K.col = col; // (the first: a hand's breadth between lawn and bank)
       for (let s = 0; s < steps; s++) {
         const m = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], t0 = s / steps, t1 = (s + 1) / steps;
         const a = m(A0, B0, t0), b = m(A0, B0, t1), c = m(A1, B1, t1), d = m(A1, B1, t0);

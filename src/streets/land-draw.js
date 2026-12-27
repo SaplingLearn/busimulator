@@ -83,10 +83,11 @@ export function drawLand(K, decks = null) {
   // ---- the wall beside the parkway: big rough grey blocks, a smooth concrete band above, which is a parapet
   // of 0.9 m for the lane behind it, and an iron fence (docs/streets/river.md 3, baystate.md 8) -------------------------------
   RIVER_EDGE.forEach(([x, z, kind], i) => {
-    if (kind !== 'wall' || x < 0) return; // (the other one is the freight track's bank: bridges.js)
+    const last = [1, 2].some((k) => RIVER_EDGE[(i + k) % RIVER_EDGE.length][2] !== 'wall');
+    if (kind !== 'wall' || (x < 0 && !last)) return; // (the other one is the freight track's bank: bridges.js; but its last two stretches, round the abutment)
     const a = [x, z], b = RIVER_EDGE[(i + 1) % RIVER_EDGE.length], { L, u } = along(a, b); if (L < 0.05) return;
     const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], side = landY(m[0] - u[1] * 0.3, m[1] + u[0] * 0.3) < landY(m[0] + u[1] * 0.3, m[1] - u[0] * 0.3) ? 1 : -1, at = (s) => [a[0] + u[0] * s, a[1] + u[1] * s];
-    set('main', FIN.stone, 0x8f8d86); down(a, b, side, 0, 0.1, -1, 8);
+    set('main', FIN.stone, x < 0 ? 0xa59d8c : 0x8f8d86); down(a, b, side, x < 0 ? -0.03 : 0, x < 0 ? 0 : 0.1, -1, x < 0 ? 1.5 : 8); if (x < 0) return;
     grow(a, u, L, side, 0.45, 0.8, 0.95);
     // the band and the fence stop where a footbridge passes over
     const inner = [i + 1, i - 1 + RIVER_EDGE.length].every((k) => RIVER_EDGE[k % RIVER_EDGE.length][2] === 'wall'); // between two more of its stretches: no end to be seen

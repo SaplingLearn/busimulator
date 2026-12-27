@@ -25,8 +25,7 @@
 //       attribution
 //     }
 //   river.json   the Charles: { polygons: [ { name, polygon: [[lng,lat], ...] } ] }, projected
-//                here with frame.js. It overlaps areas.water (same colour, same layer) and
-//                carries the river on past the north edge of the map.
+//                here with frame.js. Coarser than areas.water, which is taken where it is there.
 //
 // Everything flat is painted: vertex colours, cut into grid cells for culling (see chunkFlat below: one
 // geometry per cell in a ChunkedBatch, one draw call), triangles emitted bottom layer first, no depth
@@ -515,7 +514,8 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   // 1a. the low strip beside the river is green where the map says nothing: lawn, and the dark belt of trees behind the
   //     union and the law tower. No walk runs beside the parkway and its ramps
   const mid = (t, k) => (t[k] + t[k + 2] + t[k + 4]) / 3, parkway = (r) => r.k.startsWith('motorway') && r.pts.some((v, i) => i % 2 === 0 && landY(v, r.pts[i + 1]) < -0.2);
-  for (const c of RIVER_CELLS) if (c.kind === LAND_KIND.ground) b.polygon([c.t], Y, mid(c.t, 0) > -151 && mid(c.t, 0) < 70 ? col.wood : col.grass);
+  const green = (t) => (mid(t, 0) > -151 && mid(t, 0) < 70 ? col.wood : col.grass);
+  for (const c of RIVER_CELLS) if (c.kind === LAND_KIND.ground) b.polygon([c.t], Y, green(c.t));
 
   // 1b. beside a street the ground is paved up to the walls: a wide band under everything the map
   //     knows better (grass, plazas, car parks), so that ribbon, footway and what lies between merge
@@ -528,6 +528,8 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
 
   // 1c. what the map does not know, from the land cover survey: yards, courts, lots, the rail yard. The mapped things go over it
   if (data.cover) paintCover(b, ties, data.cover, col, Y);
+  // 1d. the slopes down to the river's low strip are green, whatever is paved along the lane on their crest; what the map names lies over them
+  for (const c of RIVER_CELLS) if (c.kind === LAND_KIND.ground && Math.hypot(c.a, c.b) > 0.12) b.polygon([c.t], Y, green(c.t));
 
   // 2. soft ground: grass, wood, pitches
   const areas = data.areas ?? {};
@@ -536,9 +538,8 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
     for (const rings of areas[kind] ?? []) b.polygon(rings, Y, colour);
   }
 
-  // 3. water: the river from river.json, then OSM water (ponds, and the river again so there is
-  //    water under the bridges, where river.json stops short)
-  for (const poly of river?.polygons ?? []) {
+  // 3. water, as OSM has it; river.json's coarser river only where there is none (it would wash over the shore)
+  for (const poly of areas.water?.length ? [] : river?.polygons ?? []) {
     const ring = [];
     for (const [lng, lat] of poly.polygon) ring.push(...toWorld(lng, lat));
     b.polygon([ring], Y, col.water);
