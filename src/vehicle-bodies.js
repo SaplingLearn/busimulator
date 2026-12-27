@@ -554,14 +554,14 @@ function interior(all, S, g, belt, hw) {
   const seat = (x, u, w, m, hr = true, v = 0) => {
     const q = v ? as(m, { var: v }) : m;
     all.push(...blob(x, hip - 0.06, -u, w, 0.17, 0.5, q, { p: 5, nu: 8, nv: 4 }), ...turn(blob(x, (hip + top) / 2 - 0.02, -u + 0.3, w * 0.96, top - hip + 0.02, 0.15, q, { p: 4, nu: 8, nv: 5 }), 'x', 0.2, [0, hip, -u + 0.24]));
-    if (hr) all.push(...blob(x, top + 0.09, -u + 0.4 + (top - hip) * 0.0, 0.26, 0.17, 0.1, q, { p: 3.5, nu: 8, nv: 4 }));
+    if (hr) all.push(...blob(x, top + 0.06, -u + 0.38, 0.26, 0.17, 0.1, q, { p: 3.5, nu: 8, nv: 4 }), ...box(x, top - 0.06, -u + 0.37, 0.13, 0.12, 0.025, q, '-y+y'));
   };
   const cloth = S.type === 0 && S.len > 4.85 ? T.seatL : T.seat, sx = hw * 0.41;
   seat(-sx, front, 0.5, cloth); seat(sx, front, 0.5, cloth);
   all.push(...box(0, hip - 0.05, -front + 0.05, 0.2, 0.2, 0.9, T.dash));
   if (!S.van) {
     const glassY = (z) => { const u = -z, t = clamp((u - g.rg[0]) / (g.rg[1] - g.rg[0]), 0, 1); return lerp(belt(g.rg[0]), S.hei - 0.08, t); };
-    const rows = S.seats ?? 2; for (let k = 1; k < rows; k++) { const u = front - 0.87 * k - 0.03; if (u - 0.5 < g.rg[0]) break; const w = hw * 1.42; all.push(...blob(0, hip - 0.05, -u, w, 0.16, 0.5, cloth, { p: 7, nu: 8, nv: 4 }), ...turn(blob(0, (hip + Math.min(top, glassY(-u + 0.42) - 0.05)) / 2, -u + 0.3, w * 0.97, Math.min(top, glassY(-u + 0.42) - 0.05) - hip, 0.15, cloth, { p: 6, nu: 8, nv: 5 }), 'x', 0.2, [0, hip, -u + 0.24])); if (glassY(-u + 0.46) - 0.1 > top + 0.04) for (const x of [-sx, sx]) all.push(...blob(x, top + 0.06, -u + 0.41, 0.25, 0.14, 0.09, cloth, { p: 3.5, nu: 8, nv: 4 }));
+    const rows = S.seats ?? 2; for (let k = 1; k < rows; k++) { const u = front - 0.87 * k - 0.03; if (u - 0.5 < g.rg[0]) break; const w = hw * 1.42; all.push(...blob(0, hip - 0.05, -u, w, 0.16, 0.5, cloth, { p: 7, nu: 8, nv: 4 }), ...turn(blob(0, (hip + Math.min(top, glassY(-u + 0.42) - 0.05)) / 2, -u + 0.3, w * 0.97, Math.min(top, glassY(-u + 0.42) - 0.05) - hip, 0.15, cloth, { p: 6, nu: 8, nv: 5 }), 'x', 0.2, [0, hip, -u + 0.24])); if (glassY(-u + 0.46) - 0.1 > top + 0.04) for (const x of [-sx, sx]) all.push(...blob(x, top + 0.04, -u + 0.38, 0.25, 0.14, 0.09, cloth, { p: 3.5, nu: 8, nv: 4 }), ...box(x, top - 0.06, -u + 0.37, 0.12, 0.1, 0.025, cloth, '-y+y'));
       if (k === 1) { // a snow brush and a coat, or a child's seat, on some back seats
         all.push(...tube([[0.1, hip + 0.06, -u - 0.16], [0.62 * hw, hip + 0.09, -u - 0.02]], 0.013, as(M(0x2b63b0), { var: VAR.brush }), 5), ...box(0.6 * hw, hip + 0.08, -u - 0.0, 0.2, 0.09, 0.05, as(M(0x1a1a1c), { var: VAR.brush })));
         const m = as(M(0x34363c, CLS.room), { var: VAR.seat }); all.push(...blob(sx, hip + 0.14, -u - 0.02, 0.44, 0.24, 0.42, m, { p: 4 }), ...turn(blob(sx, hip + 0.4, -u + 0.16, 0.45, 0.58, 0.16, m, { p: 4 }), 'x', 0.2, [0, hip, -u]));
@@ -575,7 +575,7 @@ function interior(all, S, g, belt, hw) {
   if (!S.van) { const y = S.hei - 0.17, u = g.ws[1] + 0.12; all.push(...blob(0, y, -u, 0.24, 0.065, 0.04, T.trim, { p: 4, nu: 8, nv: 3 })); }
   // a driver (only in a car that drives)
   const m = (q) => as(q, { var: VAR.driver }), x = -sx, z = -front + 0.14;
-  all.push(...turn(blob(x, hip + 0.3, z, 0.44, 0.6, 0.27, m(T.coat), { p: 2.8, nu: 10, nv: 6 }), 'x', 0.12, [0, hip, z]), ...blob(x, hip + 0.73, z + 0.05, 0.165, 0.235, 0.2, m(T.skin), { p: 2.2, nu: 8, nv: 6 }), ...blob(x, hip + 0.775, z + 0.075, 0.19, 0.2, 0.21, m(T.hair), { p: 2.3, nu: 8, nv: 5 }));
+  all.push(...turn(blob(x, hip + 0.3, z, 0.44, 0.6, 0.27, m(T.coat), { p: 2.8, nu: 10, nv: 6 }), 'x', 0.12, [0, hip, z]), ...tube([[x, hip + 0.52, z + 0.05], [x, hip + 0.66, z + 0.05]], 0.06, m(T.skin), 7), ...blob(x, hip + 0.72, z + 0.05, 0.165, 0.235, 0.2, m(T.skin), { p: 2.2, nu: 8, nv: 6 }), ...blob(x, hip + 0.765, z + 0.075, 0.19, 0.2, 0.21, m(T.hair), { p: 2.3, nu: 8, nv: 5 }));
   for (const s of [-1, 1]) all.push(...tube([[x + s * 0.21, hip + 0.48, z], [x + s * 0.24, hip + 0.22, z - 0.12], [x + s * 0.14, wy + 0.06, -wu + 0.04]], 0.048, m(T.coat), 6), ...blob(x + s * 0.14, wy + 0.08, -wu + 0.02, 0.08, 0.09, 0.08, m(T.skin), { p: 2.2, nu: 6, nv: 3 }));
 }
 
