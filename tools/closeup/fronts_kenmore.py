@@ -129,6 +129,7 @@ def kilachand(T, vols, top):
     for f in faces:                                              # what belonged to the arches, and the plain base
         zone = lambda mat, pts, f=f: (lambda q: q[4] > -.1 and .001 < q[5] < .5 and q[0] > -.35 and q[1] < f.w.L + .35 and q[3] < 4.39)(K.on(f.w, pts)) and mat not in G.TEXTURED
         K.take(m, ctx, zone, "detail")
+    K.clear_bands(m, ctx, faces, 4.1, 5.1)                       # no string over the ground storey
     brick = "facade_deep"
     K.take(m, ctx, lambda mat, pts: mat == "facade_faded", "main", lambda s, mat, pts, uvs: s.face(brick, pts, uvs))
     for w in walls:
@@ -150,12 +151,16 @@ def kilachand(T, vols, top):
                     K.clear_lit(ctx, w, r.painted)
                     continue
                 K.window(T.m, w, r, "hung", "painted_33373a", lights=(4, 3), sill_mat=STONE, head_mat=STONE, far=T.far, head_h=.24)
+                q = r.painted                                     # two sashes side by side: the post between them, and their meeting rails
+                w.rect(T.far, "painted_33373a", r.u - .07, r.u + .07, q.y0 + .05, q.y1 - .05, .075)
+                w.rect(T.far, "painted_33373a", q.u0 + .05, q.u1 - .05, (q.y0 + q.y1) / 2 - .05, (q.y0 + q.y1) / 2 + .05, .07)
     portal(T, court)
     u = court.L / 2
     for c in [court.L * (i + .5) / 5 for i in (0, 1, 3, 4)]:
         balconette(T, court, c)
     for i in (6, 10):
-        balconette(T, walls[i], walls[i].L / 2)
+        for k in (1.5, 2.5):
+            balconette(T, walls[i], walls[i].L * k / 4)
     for i in (1, 2, 3, 4):
         K.ornament(T.m, court, court.L * i / 5, 9.75, .5, "oval", STONE, .05, ratio=1.35)
     for a, z, tier in ((5, 6, T.m), (6, 7, T.far), (9, 10, T.far), (10, 11, T.m)):     # the wings' corners; the two on the court are seen from afar
@@ -275,7 +280,7 @@ def tower_side(T, v, w, ys):
     piers = [(e + k * (pier + gap), e + k * (pier + gap) + pier) for k in range(n + 1)]
     for a, b in piers:
         w.box(m, TOWER_BRICK, a, b, ys[1] - .3, ys[-1], -.14, 0, "flr")
-    for a, b in ((0, e), (L - e, L)):
+    for a, b in ((-.06, e), (L - e, L + .06)):
         w.box(m, POST, a, b, ys[0], ys[-1], -.02, .06, "flr")
     for k in range(1, 9):                                          # white panels under the windows, the floor lines over them
         w.rect(m, WHITE, e, L - e, ys[k] - (.3 if k == 1 else .02), ys[k] + .82, -.1)
@@ -311,7 +316,7 @@ def tower_end(T, v, w, ys, street):
     for k, y in enumerate(ys[1:-1]):
         K.glow(T.ctx, w, K.Rect(a + .08, b - .08, y + .6, min(y + 2.45, ys[-1] - .1)), -.08, "lit_cool" if k % 3 else "lit_neutral", 16.4, 31.0)
         w.rect(T.far, POST, .5, a - .45, y - .06, y + .02, .006)
-    for p, q in ((0, .5), (L - .5, L)):
+    for p, q in ((-.06, .5), (L - .5, L + .06)):
         w.box(m, POST, p, q, ys[0], ys[-1], -.02, .06, "flr")
     w.box(m, POST, 0, L, ys[-1] - .3, ys[-1], -.14, .09, "fb")
     # the open ground storey: dark behind concrete posts
@@ -521,7 +526,7 @@ def front_block(T, v):
                 x = w.L * q / round(w.L / 3.2)
                 if not slot - .1 < x < slot + 1:
                     w.rect(T.far, POST, x - .015, x + .015, y1 + .45, eave, .005)
-            F.bare_wall(m, ctx, w, [("lamp", w.L * .5, {"y": 2.45})])
+            F.bare_wall(m, ctx, w.out(.1), [("lamp", w.L * .5, {"y": 3.14})])
 
 
 # ---- the classroom building beside it ------------------------------------------------------------------
@@ -536,11 +541,11 @@ def classroom(T, vols, top):
     walls = [side(v, i) for i in range(n)]
     for w in walls:
         strip(T, w, -.4, eave, proud=2.4)
-    recolour(T, {"wall_brick": STUCCO, "trim_stone": DARK, "blk_granite": "trim_concrete"})
+    recolour(T, {"wall_brick": STUCCO, "blk_granite": "trim_concrete"})
     for i, w in enumerate(walls):
         f, L = front(w), w.L
         if i == 0:
-            deep_porch(T, w, .5, L - .5, 3.0, eave, 1.9, 3)
+            deep_porch(T, w, .5, L - .5, 3.0, eave, 1.9, 4)
         elif i == 1:
             k = 4
             hs = holes(T, f, STUCCO, -.2, eave, [(.55, 2.95, [(c - 1.55, c + 1.55) for c in spread(k, .4, L - .4)])], depth=.16)
@@ -624,6 +629,11 @@ def tower580(T, vols, top):
         turn.box(m, PRECAST, 0, turn.L, ys[k] - .2, ys[k] + .22, -.02, .14, "fb")
     for c in corner:
         c.box(T.far, PRECAST, -.1, .1, ys[1], ys[11], -.02, .1, "flr")
+        if c.L > 1.5:                                                # tall openings in the corner's foot
+            h = (.42, c.L - .42, .5, 3.15)
+            c.rect(m, "glass_dark", *h, .012)
+            sash(T, front(c), h, 0, FRAME, 1, (.76,))
+            K.glow(ctx, c, K.Rect(*h).grow(-.07), .03, "lit_soft", 16.0, 24.0)
     for w, a, b, k in bays:
         bay580(T, v, w, a, b, k, ys)
     # the shop beside the corner on the west side: a flat canopy
@@ -700,7 +710,7 @@ def bank(T, vols, top):
     whole = [north, nose, tip, south, *W]
     for f in whole:
         f.box(m, "blk_granite", 0, f.L, -.2, .45, 0, .05, "ft")
-    K.sweep(m, ring, [(0, 0), (.1, 0), (.1, 1.35), (0, 1.35)], TEAL, eave - 1.5, closed=True)
+    K.sweep(m, ring, [(0, 0), (.1, 0), (.1, 1.5), (0, 1.5)], TEAL, eave - 1.5, closed=True)
     K.sweep(T.far, ring, [(.1, 0), (.14, 0), (.14, .08), (.1, .08)], "kit_alum", eave - 1.52, closed=True)
     # doors: the public one beside the big window (its place is an ESTIMATE), the small one on the lane
     sw = K.Wall(south.pts[0], south.pts[1])
@@ -824,7 +834,7 @@ def beacon655(T, vols, top):
     lay(T, back, [("door", 9.0, {"wide": 1.05}), ("louvre", 11.6, {"y0": 2.6}), ("lamp", 2.0), ("pipe", 19.0, {"top": eave - .2}), ("gas", 12.8)], top)
     lay(T, east, F.typical(T.b, east, eave - .2, door=False) + [("gas", 28.9), ("cabinet", 3.4)], top)
     # two addresses: a pier between them and the second pair of doors
-    u = street.L * .52
+    u = street.L * .5
     street.box(m, "wall_brick", u - .3, u + .3, -.2, 4.4, 0, .14, "flr")
 
 
