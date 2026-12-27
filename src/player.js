@@ -91,7 +91,8 @@ const BIKE_BRAKE = 6.5;            // m/s^2 braking: to get off, or when asked t
 const BIKE_LATERAL = 6.5;           // m/s^2: the most a turn may pull sideways (the steering lock at speed)
 const BIKE_STEER_MAX = 0.6;        // rad of steering at a crawl
 const BIKE_STEER_RATE = 7;         // 1/s
-const STILL = 0.02;                // m: a step back smaller than this, with the same key held, is a tremble in a corner
+const STILL = 0.02;                // m: steps to and fro smaller than this, with the same key held, are a tremble in a corner
+const STILL_TURNS = 3;              // so many turns back in a row: one alone is a slide that changes its side
 const BIKE_SLIDE_RATE = 14;        // 1/s: how fast the bike turns along a wall or a post it brushes
 const BIKE_LEAN_RATE = 6;          // 1/s
 const BIKE_PULL_OUT = 1.25;        // m the bike is rolled out of its rack, toward the rider, before mounting
@@ -359,7 +360,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (Math.abs(keyPitch) > 1e-3) lookPitch = clamp(lookPitch + keyPitch * dt, CAM_MIN_PITCH, CAM_MAX_PITCH); else keyPitch = 0;
   }
 
-  let stepX = 0, stepZ = 0, wishX = 0, wishZ = 0; // the last step along a wall and what was wished then
+  let stepX = 0, stepZ = 0, wishX = 0, wishZ = 0, turns = 0, stillX = NaN, stillZ = NaN; // the last step along a wall, what was wished then, turns back in a row, where it stands still
   function updateMovement(dt) {
     // wish direction from the keys, relative to where the camera looks
     const ix = (held(KEY_RIGHT) ? 1 : 0) - (held(KEY_LEFT) ? 1 : 0);
@@ -386,16 +387,19 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       const x0 = pos.x, z0 = pos.z;
       if (moveBy(vel.x * dt, vel.y * dt)) {
         // keep only the velocity that actually happened: no pushing into walls, no speed stored up
-        // (two walls that answer each other push to and fro: there it stands still)
-        const mx = pos.x - x0, mz = pos.z - z0, same = Math.abs(wantX - wishX) + Math.abs(wantZ - wishZ) < 0.3;
-        if (same && mx * stepX + mz * stepZ < 0 && Math.hypot(mx, mz) < STILL) { pos.x = x0; pos.z = z0; }
-        else { stepX = mx; stepZ = mz; }
-        wishX = wantX; wishZ = wantZ;
+        // (two walls that answer each other push to and fro: there it stands still until the wish changes)
+        const mx = pos.x - x0, mz = pos.z - z0, same = Math.abs(wantX - wishX) + Math.abs(wantZ - wishZ) < 0.02, small = Math.hypot(mx, mz) < STILL;
+        if (same && x0 === stillX && z0 === stillZ) { pos.x = x0; pos.z = z0; }
+        else {
+          turns = same && small && mx * stepX + mz * stepZ < 0 ? turns + 1 : 0;
+          if (turns >= STILL_TURNS) { stillX = pos.x; stillZ = pos.z; turns = 0; } else stillX = stillZ = NaN;
+          stepX = mx; stepZ = mz; wishX = wantX; wishZ = wantZ;
+        }
         const ax = (pos.x - x0) / dt, az = (pos.z - z0) / dt;
         const a = Math.hypot(ax, az);
         const k = a > speed ? speed / a : 1;
         vel.set(ax * k, az * k);
-      }
+      } else { stepX = stepZ = 0; turns = 0; }
     }
     // face the direction of travel
     const yaw0 = yaw;

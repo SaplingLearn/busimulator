@@ -15,7 +15,7 @@ const check = (ok, label, detail = '') => { console.log(`  ${ok ? 'ok  ' : 'FAIL
 const on = {}, target = () => ({ addEventListener: (type, fn) => { on[type] = fn; }, removeEventListener() {} });
 const doc = { ...target(), defaultView: target(), pointerLockElement: null, hidden: false }, canvas = { ...target(), ownerDocument: doc, requestPointerLock() {} };
 const key = (type, code) => on[type]({ code, repeat: false, target: {}, preventDefault() {} }), tap = (code) => { key('keydown', code); key('keyup', code); };
-const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI, DT = 1 / 30;
+const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI; let DT = 1 / 30; // (4 runs at the game's own 60 a second as well: small steps are another case)
 
 const col = buildCollision({ models: { campuses: [{ id: 'charles-river', buildings: [] }] }, footprints: [] });
 col.setBounds({ minX: -100, maxX: 100, minZ: -100, maxZ: 100 });
@@ -81,5 +81,17 @@ else {
   mount(80, 0, 81, 0); for (let i = 0; i < 90; i++) frame(); tap('KeyE'); for (let i = 0; i < 90; i++) frame();
 }
 
-console.log(failures ? `\n${failures} CHECK(S) FAILED` : '\nall checks passed');
+console.log('4. along a wall on foot, whichever way the slide goes');
+cars = []; bodies();
+for (const hz of [30, 60, 144]) {
+  DT = 1 / hz; const go = (s) => { const x = p.position.x, z = p.position.z; for (let i = 0; i < s * hz; i++) frame(); return Math.hypot(p.position.x - x, p.position.z - z); };
+  const turn = (code, s) => { key('keydown', code); go(s); key('keyup', code); go(0.5); };
+  // the wall x = 40, met a little to one side, then the view turns slowly past square to the other side
+  p.teleport(39, 0, -Math.PI / 2 + 0.25); key('keydown', 'KeyW'); go(1.5); turn('ArrowRight', 0.4); const a = go(1); on.blur({});
+  // running along it one way, then straight at it with the view a little to the other
+  p.teleport(39.6, 0, -Math.PI / 2 - 0.25); key('keydown', 'KeyA'); go(0.7); key('keydown', 'KeyW'); key('keyup', 'KeyA'); go(0.5); const b = go(1); on.blur({});
+  check(a > 0.3 && b > 0.3, `${hz} pictures a second: a slide that changes its side goes on`, `${a.toFixed(2)} and ${b.toFixed(2)} m in a second`);
+}
+
+console.log(failures ? `\n\n${failures} CHECK(S) FAILED` : '\nall checks passed');
 process.exit(failures ? 1 : 0);
