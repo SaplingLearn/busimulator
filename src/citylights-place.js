@@ -260,6 +260,9 @@ export function placeLamps(data, footprints, T, net = null) {
     for (const b of P.thin ?? []) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) return hash01(seed, 51) > b.keep;
     return false;
   };
+  // asphalt that cars cross: a lantern there stands in the way; it goes to the other side of the path or further out
+  const wheels = new PolyIndex(60);
+  for (const poly of [...(data.areas?.parking ?? []), ...(data.cover?.areas?.lot ?? [])]) wheels.add(poly);
   paths.forEach((p, pi) => {
     if (!P.kinds.includes(p.k) || (p.l ?? 0) < 0) return;
     const L = polyLength(p.pts);
@@ -276,12 +279,17 @@ export function placeLamps(data, footprints, T, net = null) {
         // a street's sidewalk: its street lamps light it already
         if (streetGrid.hit(q.x, q.z, P.sidewalkClear)) break;
         const nx = q.dz * side, nz = -q.dx * side;
-        const x = q.x + nx * off, z = q.z + nz * off;
+        let x = q.x + nx * off, z = q.z + nz * off, back = -1; // back: the way from the lamp to the path
+        if (!onBridge && wheels.hit(x, z)) {
+          const side = [[-1, 0], [1, 1], [-1, 1], [1, 2], [-1, 2], [1, 3], [-1, 3]].find(([g, far]) => !wheels.hit(q.x + nx * g * (off + far), q.z + nz * g * (off + far)));
+          if (!side) continue;
+          back = -side[0]; x = q.x - nx * back * (off + side[1]); z = q.z - nz * back * (off + side[1]);
+        }
         if (!ok(x, z, P.minGap, -1, onBridge)) continue;
         if (onBridge && p.w < 4 && water.hit(x, z)) continue; // beside a footbridge's rail there is only the river
         if (thinned(x, z, pi * 31 + Math.round(s))) break;
         placed.add(x, z);
-        lamps.push({ x, z, kind: 1, cls: 'path', dx: -nx, dz: -nz, ax: q.dx, az: q.dz, layer: 0 });
+        lamps.push({ x, z, kind: 1, cls: 'path', dx: nx * back, dz: nz * back, ax: q.dx, az: q.dz, layer: 0 });
         break;
       }
     }
