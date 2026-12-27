@@ -9,6 +9,7 @@
 //   ground.cover.fences  [[x, z, ...]]          chain-link fence along the railway (tools/streets/parts/railings.mjs)
 //   ground.cover.areas   { lot, court, brick, gravel, wood, lawn }: polygons like ground.areas (ring 0 the outer, holes)
 //   ground.cover.seams   polygons of the same kind: slivers of lawn between two walks, which are paved as the walks are
+//   ground.cover.stubs   [[x, z]]         ends of mapped footpaths that stop after a few steps in a lawn: not drawn (isStub)
 //
 // lot    asphalt: yards, alleys, lots        court  slabs: passages, forecourts, courts     brick  small yards behind rows
 // gravel ballast and earth: the rail yard    wood   under groups of trees                   lawn   lawn
@@ -29,14 +30,14 @@ const read = (t) => { const out = []; for (let i = 0, v = 0, s = 0; i < t.length
 const pack = (r) => { let x = 0, z = 0; const o = []; for (let i = 0; i < r.length; i += 2) { const a = Math.round(r[i] / UNIT), b = Math.round(r[i + 1] / UNIT); if (i && a === x && b === z) continue; o.push(a - x, b - z); x = a; z = b; } return write(o); };
 const unpack = (t) => { const d = read(t); let x = 0, z = 0; const o = new Array(d.length); for (let i = 0; i < d.length; i += 2) { x += d[i]; z += d[i + 1]; o[i] = Math.round(x * UNIT * 10) / 10; o[i + 1] = Math.round(z * UNIT * 10) / 10; } return o; };
 
-export function encodeCover({ areas, edges, trees, stalls = [], fences = [], openings = [], seams = [], source }) {
+export function encodeCover({ areas, edges, trees, stalls = [], fences = [], openings = [], seams = [], stubs = [], source }) {
   let px = 0, pz = 0; const flat = []; // [steps of 0.1 m from the tree before, x and z; room in half metres + 32 x place]
   for (const t of [...trees].sort((a, b) => Math.floor(a.x / 50) - Math.floor(b.x / 50) || a.z - b.z)) { const x = Math.round(t.x / UNIT), z = Math.round(t.z / UNIT); flat.push(x - px, z - pz, Math.min(31, Math.floor(t.room * 2)) + 32 * TREE_PLACES.indexOf(t.place)); px = x; pz = z; }
   let sx = 0, sz = 0; const bays = []; // [steps of 0.1 m from the bay before, x and z; half degrees x 2 + 1 where no aisle is mapped]
   for (const q of stalls) { const x = Math.round(q.x / UNIT), z = Math.round(q.z / UNIT); bays.push(x - sx, z - sz, (((Math.round((q.h * 360) / Math.PI) % 720) + 720) % 720) * 2 + (q.kind ? 1 : 0)); sx = x; sz = z; }
   let ox = 0, oz = 0; const free = []; // [steps of 0.1 m from the opening before, x and z; how far to either side, 0.1 m]
   for (const q of openings) { const x = Math.round(q.x / UNIT), z = Math.round(q.z / UNIT); free.push(x - ox, z - oz, Math.round(q.r / UNIT)); ox = x; oz = z; }
-  return { version: 1, source, edges: write(edges), trees: write(flat), stalls: write(bays), fences: fences.map(pack), openings: write(free), seams: seams.map((p) => p.map(pack)), areas: Object.fromEntries(COVER_KINDS.map((k) => [k, (areas[k] ?? []).map((p) => p.map(pack))])) };
+  return { version: 1, source, edges: write(edges), trees: write(flat), stalls: write(bays), fences: fences.map(pack), openings: write(free), seams: seams.map((p) => p.map(pack)), stubs, areas: Object.fromEntries(COVER_KINDS.map((k) => [k, (areas[k] ?? []).map((p) => p.map(pack))])) };
 }
 export function decodeCover(J) {
   const trees = []; let x = 0, z = 0;
@@ -45,7 +46,7 @@ export function decodeCover(J) {
   for (let i = 0, T = read(J.stalls ?? ''); i + 2 < T.length; i += 3) { x += T[i]; z += T[i + 1]; stalls.push({ x: Math.round(x * UNIT * 10) / 10, z: Math.round(z * UNIT * 10) / 10, h: (Math.floor(T[i + 2] / 2) * Math.PI) / 360, kind: T[i + 2] % 2 }); }
   const openings = []; x = z = 0;
   for (let i = 0, T = read(J.openings ?? ''); i + 2 < T.length; i += 3) { x += T[i]; z += T[i + 1]; openings.push({ x: x * UNIT, z: z * UNIT, r: T[i + 2] * UNIT }); }
-  return { source: J.source, edges: read(J.edges ?? ''), trees, stalls, openings, fences: (J.fences ?? []).map(unpack), seams: (J.seams ?? []).map((p) => p.map(unpack)), areas: Object.fromEntries(COVER_KINDS.map((k) => [k, (J.areas[k] ?? []).map((p) => p.map(unpack))])) };
+  return { source: J.source, edges: read(J.edges ?? ''), trees, stalls, openings, fences: (J.fences ?? []).map(unpack), seams: (J.seams ?? []).map((p) => p.map(unpack)), stubs: J.stubs ?? [], areas: Object.fromEntries(COVER_KINDS.map((k) => [k, (J.areas[k] ?? []).map((p) => p.map(unpack))])) };
 }
 
 // ---- drawing (src/ground.js, buildFlat) ------------------------------------------------------------------------
@@ -68,6 +69,12 @@ export function paintCover(b, cover, col, y) {
     const N = ring.length / 2, pts = []; for (let j = 0; j <= n; j++) pts.push(ring[((at + j) % N) * 2], ring[((at + j) % N) * 2 + 1]);
     b.ribbon(pts, EDGE / 2, EDGE / 2, y, col.coverKerb, null, 6);
   }
+}
+
+/** Is a mapped path such a stub? */
+export function isStub(cover) {
+  const at = new Set((cover?.stubs ?? []).map(([x, z]) => `${x},${z}`));
+  return (p) => at.size > 0 && (at.has(`${p.pts[0]},${p.pts[1]}`) || at.has(`${p.pts[p.pts.length - 2]},${p.pts[p.pts.length - 1]}`));
 }
 
 /** The map with its cover; without one it stays as it is. */

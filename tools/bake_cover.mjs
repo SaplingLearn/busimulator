@@ -45,8 +45,9 @@ const T = {
   grove: 260,         // m2: from this on the ground under trees is a grove's
   least: { [LOT]: 24, [COURT]: 14, [BRICK]: 14, [GRAVEL]: 30, [WOOD]: 30, [LAWN]: 20 }, // m2
   verge: 2.4,         // m: the lawn between a car park and the sidewalk
+  lead: 12, stub: 20, // m: a path that ends in the green goes on this far to other paving; one no longer than this is left out
   scrap: 34,          // m2: a lawn no larger than this at the foot of a street door's steps is paved
-  sliver: 1, island: 14, // m, m2: green between two walks no wider than this is paved; and what lies in the paving by itself up to this size
+  sliver: 1.2, island: 14, // m, m2: what is no paving between two walks no wider than this is paved; and what lies in the paving by itself up to this size
   round: { [WOOD]: 1.8, [LAWN]: 1.5 }, // m: how round their corners are
   even: { [LOT]: 0.9, [COURT]: 0.9, [BRICK]: 0.7, [GRAVEL]: 1.2, [WOOD]: 1.4, [LAWN]: 1.2 }, // m: how far the steps are blurred
   line: { [LOT]: 0.6, [COURT]: 0.6, [BRICK]: 0.4, [GRAVEL]: 1.1, [WOOD]: 0.9, [LAWN]: 0.62 }, // m: how far the outline may lie off
@@ -269,15 +270,15 @@ say(`${trees.length} trees where the survey sees crowns: ${TREE_PLACES.map((n) =
 // ---- held against the survey, as it will be drawn ------------------------------------------------------------------------
 const drawn = new Uint8Array(N);
 COVER_KINDS.forEach((k, i) => { for (const p of areas[k]) scan(p, g, put(drawn, i + 1)); });
-// slivers of green between two walks, narrower than a mower: paved across, whoever's lawn it is
-const seams = [];
+// slivers of green, asphalt or gravel between two walks, narrower than a mower: paved across, whoever's they are
+const seams = [], stubs = [];
 {
   // (a gap may be narrower than a cell: the walks are taken `thin` narrower on each side, and the gaps wider by as much)
   const thin = 0.35, core = new Uint8Array(N), slim = (pts, l, r) => line(pts, 0, put(core, 1), l - thin, r - thin);
   ground.roads.forEach((r, i) => { if (!r.deck && !((r.l ?? 0) > 0) && !lowered.has(r.k)) slim(ways[i].pts, r.w / 2 + (r.ns === 1 || r.ns === 2 ? 0.4 : 2.4), r.w / 2 + (r.ns === 1 || r.ns === 3 ? 0.4 : 2.4)); });
   for (const p of ground.paths) if ((p.l ?? 0) <= 0 && !p.deck) slim(p.pts, p.w / 2, p.w / 2);
-  const green = mask((i) => own[i] === SOFT || own[i] === YARD || (bare(i) && drawn[i] >= WOOD)), paving = mask((i) => (own[i] === HARD && SLAB[i]) || (bare(i) && drawn[i] > 0 && drawn[i] < WOOD)), beside = nearest(paving, g).d2;
-  const firm = mask((i) => paving[i] || (own[i] === WALK && (core[i] || near(beside, i, 0.8)))), loose = mask((i) => green[i] || (own[i] === WALK && !firm[i]));
+  const green = mask((i) => own[i] === SOFT || own[i] === YARD || (bare(i) && drawn[i] >= WOOD)), paving = mask((i) => (own[i] === HARD && SLAB[i]) || (bare(i) && (drawn[i] === COURT || drawn[i] === BRICK))), beside = nearest(paving, g).d2;
+  const firm = mask((i) => paving[i] || (own[i] === WALK && (core[i] || near(beside, i, 0.8)))), loose = mask((i) => green[i] || (bare(i) && (drawn[i] === LOT || drawn[i] === GRAVEL)) || (own[i] === WALK && !firm[i]));
   const wide = open(loose, T.sliver / 2 + thin, g), go = new Uint8Array(N);
   const enclosed = (m, least, most, share) => { // the pieces of m that lie between paving
     const P = pieces(m, g), rim = new Float32Array(P.list.length), at = new Float32Array(P.list.length);
@@ -286,8 +287,8 @@ const seams = [];
   };
   enclosed(mask((i) => loose[i] && !wide[i]), 0.75, 1e9, 0.72); enclosed(loose, 0.75, T.island, 0.9);
   const by = nearest(go, g).d2;
-  for (const r of outlines(blur(mask((i) => near(by, i, 0.2) || (firm[i] && near(by, i, 0.8))), 0.4, g), 0.5, g)) { const q = simplify(r, () => 0.12); if (areaOf(q) > 0.8) seams.push([q]); }
-  say(`${seams.length} slivers of green between walks paved`);
+  for (const r of outlines(blur(mask((i) => near(by, i, 0.2) || (firm[i] && near(by, i, 0.8))), 0.4, g), 0.5, g)) { const q = simplify(r, () => 0.2); if (areaOf(q) > 0.8) seams.push([q]); }
+  say(`${seams.length} slivers between walks paved`);
   // a walk from a house door that ends in the lawn goes on to the next paving, straight ahead or round one corner
   let longer = 0;
   const soft = (i) => i >= 0 && green[i] && own[i] !== HOUSE, paved = (i) => i >= 0 && (own[i] === WALK || own[i] === DRIVE || own[i] === ROAD || own[i] === HARD || (bare(i) && drawn[i] > 0 && drawn[i] < WOOD));
@@ -303,6 +304,20 @@ const seams = [];
     if (best) { slab(x, z, nx, nz, -0.2, best.a + half, half); slab(x + nx * best.a, z + nz * best.a, -nz * best.s, nx * best.s, -half, best.d, half); longer++; }
   }
   say(`${longer} walks from house doors led on to the next paving`);
+  // a mapped footpath whose end lies in the green, far from any house: led on where paving lies ahead; a mere stub is left out
+  const flat = (r) => !r.deck && (r.l ?? 0) <= 0; let on = 0;
+  const touches = (x, z, not) => [ground.paths, ground.roads].some((l, k) => l.some((r) => { if (r === not || !flat(r)) return false; for (let i = 0; i + 3 < r.pts.length; i += 2) { const [ax, az, bx, bz] = r.pts.slice(i, i + 4), ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); if (Math.hypot(ax + ex * t - x, az + ez * t - z) < r.w / 2 + (k ? 3 : 0.3)) return true; } return false; }));
+  for (const p of ground.paths) {
+    if (!flat(p) || p.k === 'x') continue;
+    const q = p.pts, n = q.length; let L = 0; for (let i = 2; i < n; i += 2) L += Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]);
+    for (const [a, b] of [[0, 2], [n - 2, n - 4]]) {
+      const x = q[a], z = q[a + 1], l = Math.hypot(x - q[b], z - q[b + 1]) || 1, nx = (x - q[b]) / l, nz = (z - q[b + 1]) / l, e = p.w / 2;
+      if (!soft(cellAt(x + nx * (e + 0.6), z + nz * (e + 0.6))) || touches(x, z, p)) continue;
+      const d = reach(x + nx * e, z + nz * e, nx, nz, T.lead);
+      if (d) { slab(x, z, nx, nz, 0, e + d, e); on++; } else if (L < T.stub && S.collision.isFree(x, z, 3.5)) { stubs.push([x, z]); break; }
+    }
+  }
+  say(`${on} footpaths led on to the next paving, ${stubs.length} stubs in the lawn left out`);
 }
 const left = count((i) => bare(i) && !drawn[i]), agree = [0, 0, 0, 0, 0, 0].map((_, k) => [count((i) => bare(i) && g.kind[i] === k), count((i) => bare(i) && g.kind[i] === k && (k === 1 ? drawn[i] <= BRICK : k === 2 ? drawn[i] >= WOOD : k === 3 ? drawn[i] >= WOOD : k === 4 ? drawn[i] === GRAVEL : true))]);
 say(`left to the plain asphalt under everything: ${left} m2; as the survey has it: paved ${agree[1][1]} of ${agree[1][0]}, lawn ${agree[2][1]} of ${agree[2][0]}, green under trees ${agree[3][1]} of ${agree[3][0]}, earth ${agree[4][1]} of ${agree[4][0]} m2`);
@@ -323,5 +338,5 @@ for (const b of FACADES) {
 }
 say(`${openings.length} pieces of doors and low windows along it`);
 if (argv.includes('--check')) process.exit(left > 0.03 * count(bare) ? 1 : 0);
-const json = JSON.stringify(encodeCover({ areas, edges, trees, stalls, fences, openings, seams, source: 'Land Cover Land Use (2016), MassGIS (Bureau of Geographic Information), Commonwealth of Massachusetts EOTSS, and NOAA Office for Coastal Management' }));
+const json = JSON.stringify(encodeCover({ areas, edges, trees, stalls, fences, openings, seams, stubs, source: 'Land Cover Land Use (2016), MassGIS (Bureau of Geographic Information), Commonwealth of Massachusetts EOTSS, and NOAA Office for Coastal Management' }));
 fs.writeFileSync(OUT, json); say(`${path.relative(ROOT, OUT)}: ${Math.round(json.length / 1024)} kB`);

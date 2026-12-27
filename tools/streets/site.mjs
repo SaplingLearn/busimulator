@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { toWorld, fromWorld } from '../../src/frame.js';
 import { applyStreetRecords, RECORDS_PATH } from '../../src/street-records.js';
-import { COVER_PATH, withCover } from '../../src/cover.js';
+import { COVER_PATH, isStub, withCover } from '../../src/cover.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -123,7 +123,8 @@ export async function createSite({ cover = true } = {}) {
     roadSegs.line(r.pts, r.w / 2, r);
     if (SIDEWALK.has(r.k)) walkSegs.line(r.pts, r.w / 2 + 2.4, r);
   });
-  for (const p of paths) if (layerOf(p) >= 0) pathSegs.line(p.pts, p.w / 2, p);
+  const stub = isStub(ground.cover);
+  for (const p of paths) if (layerOf(p) >= 0 && !stub(p)) pathSegs.line(p.pts, p.w / 2, p);
   for (const r of ground.rails ?? []) if (layerOf(r) === 0) railSegs.line(r.pts, (r.w ?? 2.8) / 2, r);
   for (const c of net.crossings) crossSegs.line([...c.a, ...c.b], (c.width ?? 3) / 2, c);
   for (const b of net.bikeways) if (b.kind === 'track') trackSegs.line(b.pts, 0.75, b);
