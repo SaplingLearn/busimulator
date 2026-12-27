@@ -202,7 +202,8 @@ function frontBeds(S, F) {
       let d0 = walk, d = 2.2; while (d < wall && PAVED.has(S.surface(x + nx * d, z + nz * d))) d += 0.2;
       d0 = Math.max(walk, d - 0.1);
       let d1 = Math.min(wall, d0 + deep);
-      for (let e = d0 + 0.15; e < d1; e += 0.35) { const on = S.surface(x + nx * e, z + nz * e); if (on !== 'base') { d1 = e - 0.35; break; } }
+      const bare = (e) => S.surface(x + nx * e, z + nz * e) === 'base';
+      for (let e = d0 + 0.15; e < d1; e += 0.35) if (!bare(e)) { let lo = Math.max(d0, e - 0.35), hi = e; for (let i = 0; i < 5; i++) { const c = (lo + hi) / 2; if (bare(c)) lo = c; else hi = c; } d1 = lo - 0.05; break; } // (to the very edge, or the bed's back would run in steps)
       if (d1 - d0 < thin) return stop();
       // doors: the way to each stays open, as wide as its stoop
       const mid = (d0 + d1) / 2, mx = x + nx * mid, mz = z + nz * mid;
@@ -216,6 +217,7 @@ function frontBeds(S, F) {
       for (let e = d0; e <= d1; e += 0.7) { const px = x + nx * e, pz = z + nz * e; if (around(things, px, pz, 1.4, (t) => Math.hypot(t.x - px, t.z - pz) < t.r) || onLine(px, pz, 0.55)) return stop(); }
       const last = run[run.length - 1];
       if (last && (Math.abs(last.d0 - d0) > 0.9 || (last.osm && osm && last.osm !== osm) || run.length * step > 11)) flush();
+      if (run.length && run[0].nx * nx + run[0].nz * nz < 0.985) flush(); // round a corner the columns would cross each other
       run.push({ s, x, z, nx, nz, h, d0, d1, wall: d1 >= wall - 0.01, osm });
     }, step / 2);
     flush();

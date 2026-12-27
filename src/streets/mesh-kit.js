@@ -16,7 +16,7 @@
 
 import * as THREE from 'three';
 import { ChunkedBatch } from '../chunks.js';
-import { lookUniforms, skyUniforms } from '../look.js';
+import { LAWN_GLSL, lookUniforms, skyUniforms } from '../look.js';
 import { STONE_GLSL, TRACK, trackFenceMaterial } from '../transit-surface.js';
 import { CAUSTIC_GLSL, bankUniforms } from './water-light.js';
 
@@ -131,7 +131,7 @@ export function structureMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.userData.uniforms = { uNight: { value: 0 } };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, m.userData.uniforms, bankUniforms, { lookMarks: lookUniforms.lookMarks, skySun: skyUniforms.skySun, skySunC: skyUniforms.skySunC, skySunVis: skyUniforms.skySunVis });
+    Object.assign(sh.uniforms, m.userData.uniforms, bankUniforms, { lookMarks: lookUniforms.lookMarks, lookGrain: lookUniforms.lookGrain, skySun: skyUniforms.skySun, skySunC: skyUniforms.skySunC, skySunVis: skyUniforms.skySunVis });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aFin;\nvarying float vFin;\nvarying vec3 vWp;\nvarying vec3 vWn;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFin = aFin; vWp = position; vWn = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -149,6 +149,7 @@ float rbNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 
   return mix(mix(rbHash(i), rbHash(i + vec2(1, 0)), f.x), mix(rbHash(i + vec2(0, 1)), rbHash(i + vec2(1, 1)), f.x), f.y); }
 // a joint every 1.0 in v, w wide, softened to the pixel
 float rbLine(float v, float w) { float d = abs(fract(v - 0.5) - 0.5), a = fwidth(v); return (1.0 - smoothstep(w, w + a * 1.2, d)) * clamp(1.0 - a * 1.6, 0.0, 1.0); }`)
+      .replace('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\nuniform sampler2D lookGrain;\n${LAWN_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec3 n = abs(vWn);
@@ -173,8 +174,8 @@ float rbLine(float v, float w) { float d = abs(fract(v - 0.5) - 0.5), a = fwidth
     float id = rbHash(vec2(floor(c), row));
     k += (id - 0.5) * 0.16 * midF + (rbNoise(q * 24.0) - 0.5) * 0.12 * nearF;
     if (!flatTop) { k -= max(rbLine(q.y / 0.6, 0.014), rbLine(c, 0.007)) * 0.30; k -= smoothstep(0.62, 0.95, rbNoise(vec2(q.x * 1.8, q.y * 0.2))) * 0.18 * midF; k -= smoothstep(0.5, -0.9, vWp.y) * 0.22; }
-  } else if (f == 6.0) { // grass
-    k += (rbNoise(q * 42.0) - 0.5) * 0.34 * nearF + (rbNoise(q * 0.8) - 0.5) * 0.18;
+  } else if (f == 6.0) { // grass: as the lawns beside it
+    diffuseColor.rgb = lookLawn(diffuseColor.rgb, vWp.xz, dFdx(vWp.xz), dFdy(vWp.xz), rbTilt); rbTilt = -rbTilt;
   } else if (f == 7.0) { // ballast and rip-rap
     float s = rbNoise(q * 17.0) * 0.6 + rbNoise(q * 41.0) * 0.4; k += (s - 0.5) * 0.75 * nearF + (rbNoise(q * 2.0) - 0.5) * 0.15;
   }

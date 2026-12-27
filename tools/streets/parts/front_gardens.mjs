@@ -14,7 +14,7 @@ export const materials = {
   front_gardens_ivy2: { color: 0x55753c, kind: 'leaf', vary: 0.12 },
   front_gardens_ivy3: { color: 0x2f4a2b, kind: 'leaf', vary: 0.1 },
   front_gardens_ivyground: { color: 0x3a4d2e, kind: 'soil', vary: 0.16 },
-  front_gardens_lawn: { color: 0x8c9f66, kind: 'leaf', vary: 0.07 },
+  front_gardens_lawn: { color: 0x83a45f, kind: 'leaf', vary: 0 }, // the ground's own lawn (src/cover.js), shaded like it in src/planting.js
   front_gardens_blade: { color: 0x6f9147, kind: 'leaf', vary: 0.14 },
   front_gardens_blade2: { color: 0x93a860, kind: 'leaf', vary: 0.14 },
   front_gardens_shrub: { color: 0x39502c, kind: 'leaf', vary: 0.16 },
@@ -55,11 +55,11 @@ export function gardens(S) {
 }
 /** The outline of a bed in pieces of up to `long` columns: fn(i, j) for columns i to j with a straight back. */
 function pieces(b, long, fn) {
-  const c = b.cols; let i = 0;
+  const c = b.cols, off = (k) => (k >= 0 && k + 1 < c.length ? c[k + 1].d1 - c[k].d1 : NaN); let i = 0;
   while (i < c.length - 1) {
-    let j = i + 1; const jump = Math.abs(c[j].d1 - c[i].d1) > 0.55;
+    let j = i + 1; const jump = Math.abs(off(i)) > 0.55 && !(Math.abs(off(i - 1) - off(i)) < 0.15 || Math.abs(off(i + 1) - off(i)) < 0.15); // (a wall askew to the kerb is no jump)
     if (!jump) while (j < c.length - 1 && j - i < long) {
-      const t = (k) => c[i].d1 + ((c[j + 1].d1 - c[i].d1) * (k - i)) / (j + 1 - i); let ok = Math.abs(c[j + 1].d1 - c[j].d1) < 0.55 && c[j + 1].nx * c[i].nx + c[j + 1].nz * c[i].nz > 0.999;
+      const t = (k) => c[i].d1 + ((c[j + 1].d1 - c[i].d1) * (k - i)) / (j + 1 - i); let ok = c[j + 1].nx * c[i].nx + c[j + 1].nz * c[i].nz > 0.999;
       for (let k = i + 1; k <= j && ok; k++) ok = Math.abs(t(k) - c[k].d1) < 0.07;
       if (!ok) break; j++;
     }
