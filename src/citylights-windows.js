@@ -23,8 +23,9 @@
 // T.drawDistance) is drawn, through the index draw range: no per-frame allocation.
 import * as THREE from 'three';
 import { ATLAS_BANDS, atlasLookupGlsl } from './atlas.js';
-import { GLASS_GLSL, GLASS_KEY, GLASS_ROW, glassRow, glassUniforms, isGlassUnit } from './building-glass.js';
-import { surfaceRects, surfaceUniforms, wallNumbers } from './building-surface.js';
+import { SHEET, SHEET_BAND, SHEET_WAY, isHall, isShopfront, litRoom, paneNumber } from './glass-sheets.js';
+import { GLASS_GLSL, GLASS_KEY, glassRow, glassUniforms, isGlassUnit } from './building-glass.js';
+import { isHallPane, surfaceRects, surfaceUniforms, wallNumbers } from './building-surface.js';
 import { hash01 } from './citylights-place.js';
 
 /** Colours of the generator's lamp materials (LIT_MATERIALS there): warm, soft, neutral, cool. As bright
@@ -62,6 +63,7 @@ export async function decodeLitWindows(buf) {
   scaled(4096, 'u');
   return d;
 }
+const SHOP_ON = 17;                       // hours: before any dusk
 const BAND_PLAIN = 254, BAND_LOOSE = 255; // LIT_PLAIN, LIT_LOOSE there: a window without paint, no window at all
 const LAMP_SIZE = 0.57;                   // LIT_LAMP there, metres: what is smaller each way is a lamp
 
@@ -91,6 +93,7 @@ void main() {
   // someone gets up and puts the light on when it has grown too dark in the room, each at another moment (and out at
   // dawn); what is no window comes on slowly with the dusk
   float wait = fract(sin(dot(vec3(sched.xy, who.y), vec3(12.9898, 78.233, 37.719))) * 43758.5453) * 0.9;
+  if (abs(sched.x - ${((SHOP_ON - 12) * 10).toFixed(1)}) < 0.5) wait = 0.03; // shops and halls have had their lights on all day: they only take over from the wall's shader
   float come = who.x > 254.5 ? uFade : smoothstep(wait, wait + 0.03, uFade) * (0.4 + 0.6 * uFade);
   float k = lit * come * uIntensity * 2.0;
   vColor = wcol.rgb * k;
@@ -132,7 +135,7 @@ flat varying vec4 vWho;
 flat varying vec4 vDim;
 #include <fog_pars_fragment>
 ${GLASS_GLSL}
-${GLASS_KEY}
+${GLASS_KEY}${SHEET_WAY}
 #define map surfMask
 /** A lamp, a tube or a lit panel. at: metres from its middle; size: half its width and height. */
 vec3 lampShape(vec2 at, vec2 size) {
@@ -207,8 +210,12 @@ void main() {
       glass = textureGrad(surfMask, atlasUv, atlasDx, atlasDy).r;
     }
     if (glass > 0.004) {
-      GlassPane w = glassFind(a, vPane);
-      vec3 room = glassBehind(a, w, vec3(0.0), vec3(0.0), vec3(0.0), vColor, vec3(0.0));
+      int sheet = a.band - ${SHEET_BAND};                             // glass without paint: the quad is the pane, vAt along the wall and above the ground
+      GlassPane w;
+      if (sheet >= 0) w = glassSheet(a, vPane.zw - vPane.xy, vAt - vPane.xy, vAt, sheet, vWho.y, glassWay(T.xz) * 97.0);
+      else w = glassFind(a, vPane);
+      vec3 room = sheet == 0 ? vColor * vFar : sheet == 7 ? vColor * 0.5 * (1.0 - 0.3 * smoothstep(0.55, 1.0, fract(vAt.y / 0.05)) * (1.0 - smoothstep(0.012, 0.04, a.px)))
+        : glassBehind(a, w, vec3(0.0), vec3(0.0), vec3(0.0), vColor, vec3(0.0));
       // the reveal catches a little of it
       room = mix(room, vColor * vec3(0.21, 0.165, 0.12) * (1.0 - 0.45 * w.deep), w.side);
       if (vNeon > 0.5) room += neonLight(vAt - 0.5 * (vPane.xy + vPane.zw), 0.5 * (vPane.zw - vPane.xy), max(a.px, 1e-4)) * (1.0 - 0.75 * w.side);
@@ -334,15 +341,10 @@ function placeOnWall(d, i, shop, cell, pane, who, qi) {
     for (let v = 0; v < 4; v++) cell.set([v === 1 || v === 2 ? a : -a, v > 1 ? b : -b, a, b], o + v * 4);
     return;
   }
-  let row = band, bay = d.bay[i], storey = d.storey[i], x0 = d.u[i] * bay, y0 = d.above[i];
+  const row = band, bay = d.bay[i], storey = d.storey[i], x0 = d.u[i] * bay, y0 = d.above[i];
   if (band === BAND_PLAIN) {
-    // tall panes are doors and halls, low ones the light over a door, the rest windows
-    const tall = Math.abs(h) > 1.9, low = Math.abs(h) < 0.9;
-    row = shop ? GLASS_ROW.shop : tall || low ? GLASS_ROW.hall : GLASS_ROW.window;
-    bay = w / Math.max(1, Math.round(w / 3.4));
-    x0 = 0;
-    y0 = shop ? 0.4 : tall ? 0.1 : low ? 2.1 : 0.8;
-    storey = y0 + Math.abs(h) + 0.45;
+    placeOnSheet(d, i, shop, cell, pane, who, o);
+    return;
   }
   const [number, turn] = numbersOf(d, i);
   const along = Math.sign(h) * w; // (a quad wound the other way up runs right to left)
@@ -357,6 +359,47 @@ function placeOnWall(d, i, shop, cell, pane, who, qi) {
     pane[c + 2] = Math.max(x0, x0 + along);
     pane[c + 3] = Math.max(y0, y0 + h);
     who[c] = row; who[c + 1] = number; who[c + 2] = turn >> 8; who[c + 3] = turn & 255;
+  }
+}
+
+/** Does quad i lie on plain glass with a hall behind it, which the walls' shader lights? (Prisms, painted blinds and the like do not count.) */
+function onHallPane(d, i) {
+  if (isHall(d.refs[d.bld[i]])) return true;
+  let n = 0;
+  for (const s of [0.12, 0.5, 0.88]) for (const t of [0.3, 0.7]) if (isHallPane(d.x[i] + d.ux[i] * s, d.y[i] + d.vy[i] * t, d.z[i] + d.uz[i] * s)) n++;
+  return n > 2;
+}
+/**
+ * A whole front lit as one run counts as plain glass when its middle happens to meet the door (settle_lit in
+ * tools/make_building_models.py). If the front is painted it gets the storey of the painted runs round the corner.
+ */
+function joinPaintedRuns(d) {
+  for (let i = 0; i < d.n; i++) {
+    const w = Math.hypot(d.ux[i], d.uz[i]);
+    if (d.band[i] !== BAND_PLAIN || w < 5 || onHallPane(d, i)) continue;
+    for (let j = 0; j < d.n; j++) {
+      if (d.bld[j] !== d.bld[i] || !glassRow(d.band[j]) || Math.abs(d.y[j] - d.y[i]) > 0.3 || Math.abs(d.vy[j] - d.vy[i]) > 0.3) continue;
+      const bays = Math.max(1, Math.round(w / d.bay[j]));
+      d.band[i] = d.band[j]; d.bay[i] = w / bays; d.u[i] = d.vy[i] > 0 ? 0 : bays; d.above[i] = d.above[j]; d.storey[i] = d.storey[j];
+      break;
+    }
+  }
+}
+
+/** A pane without paint, as src/glass-sheets.js numbers it by day: the same room behind it. */
+const sheetOf = (d, i, home) => litRoom(d.refs[d.bld[i]], Math.hypot(d.ux[i], d.uz[i]), Math.abs(d.vy[i]), Math.min(d.y[i], d.y[i] + d.vy[i]), home);
+function placeOnSheet(d, i, shop, cell, pane, who, o) {
+  const [number, turn] = numbersOf(d, i), a = (turn / 65536 - 0.5) * 2 * Math.PI, tx = Math.cos(a), tz = -Math.sin(a);
+  const x0 = d.x[i] * tx + d.z[i] * tz, x1 = x0 + d.ux[i] * tx + d.uz[i] * tz, y0 = d.y[i], y1 = y0 + d.vy[i];
+  const L = Math.min(x0, x1), R = Math.max(x0, x1), lo = Math.min(y0, y1), hi = Math.max(y0, y1);
+  let room = shop && isShopfront(d.refs[d.bld[i]]) ? SHEET.shop : sheetOf(d, i, number % 2 === 0);
+  if (room === SHEET.lobby && hi - lo < 0.9) room = SHEET.plain; // (only what is no pane gets here:) prisms over a shop window glow as a whole
+  const own = paneNumber((L + R) / 2, (lo + hi) / 2, -tz, tx);
+  for (let v = 0; v < 4; v++) {
+    const c = o + v * 4;
+    cell.set([v === 1 || v === 2 ? x1 : x0, v > 1 ? y1 : y0, R - L, hi - lo], c);
+    pane.set([L, lo, R, hi], c);
+    who.set([SHEET_BAND + room, own, turn >> 8, turn & 255], c);
   }
 }
 
@@ -388,6 +431,8 @@ function neonOf(d, i, salt, out) {
  */
 export async function buildWindows(buf, T) {
   const d = await decodeLitWindows(buf);
+  for (let i = 0; i < d.n; i++) if (d.band[i] === BAND_LOOSE && Math.abs(d.vy[i]) > 1.2 && Math.hypot(d.ux[i], d.uz[i]) > 1 && isHall(d.refs[d.bld[i]])) d.band[i] = BAND_PLAIN;
+  joinPaintedRuns(d);
   const c = new THREE.Color();
   const palette = LIT_COLORS.map((h) => new THREE.Color(h));
   const leds = T.ledColors.map((h) => new THREE.Color(h));
@@ -446,7 +491,10 @@ export async function buildWindows(buf, T) {
     }
     // a house door and the light over it: one warm lamp in the hall
     if (m === 0 && d.band[i] === BAND_PLAIN && !shop && (h > 1.9 || h < 0.9)) { c.copy(palette[1]); out.k = 0.45 + 0.15 * r2; }
+    // a hall behind plain glass is one room: the wall's own shader lights it as a whole, by day and by night
+    if (d.band[i] === BAND_PLAIN && !(shop && isShopfront(d.refs[d.bld[i]])) && sheetOf(d, i, isHome(d, i)) === SHEET.lobby && onHallPane(d, i)) continue;
     if (!out.keep) continue;
+    if (shop || glassRow(d.band[i]) === 'hall') out.on = SHOP_ON;
     // no two rooms have quite the same bulb
     const home = !lamp && !shop && d.band[i] !== BAND_LOOSE && (m === 0 || m === 1) && (!L || L.dim > 0) && isHome(d, i);
     if (home) { const t = hash01(s, 90) * 2 - 1; c.r *= 1 + 0.05 * t; c.g *= 1 - 0.02 * t; c.b *= 1 - 0.2 * t; }
