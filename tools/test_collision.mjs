@@ -661,6 +661,15 @@ if (USE_GLB && glb) {
     check(camIn === 0 && camLow === 0, 'the camera never ends a frame inside a building or under the ground', `${camIn} / ${camLow}`);
     check(maxStep <= RUN_SPEED + 1e-6, 'never faster than RUN_SPEED, even when pushed along walls');
 
+    // a corner of way/1189253166 whose walls answered each other: the player trembled there as long as the key was held
+    let sway = 0;
+    for (const hz of [30, 60]) {
+      player.teleport(191.21, 51.12, 56 * Math.PI / 180 + 0.14); key('keydown', 'KeyW');
+      for (let i = 0; i < hz * 8; i++) { const x = player.position.x, z = player.position.z; player.update(1 / hz); if (i > hz * 5) sway += Math.hypot(player.position.x - x, player.position.z - z); }
+      key('keyup', 'KeyW'); player.update(1 / 30);
+    }
+    check(sway < 0.02, 'pressed into a corner the player stands still', `${sway.toFixed(3)} m to and fro in 6 s`);
+
     // the steps before the doors: walk up each flight, stand at its top, walk down again (once: on what the browser loads)
     if (BAKED) {
       player.setGround((x, z) => col.stepAt(x, z));
