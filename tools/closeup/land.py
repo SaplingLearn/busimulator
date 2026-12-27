@@ -1,10 +1,13 @@
-"""The ground that lies lower than the avenue (src/land.js, src/land-data.js), for the buildings that stand on it:
+"""The ground that lies lower than the avenue (src/land.js, src/land-data.js, src/land-river.js), for the buildings that stand on it:
 their walls run down to it, and what stands down there is let down.
 
     land_y(x, z)                    world metres, z south: 0 on the avenue's level
     foot(w, u, o=.35)               the ground before a kit.Wall, u along
     lowered(mesh)                   with lowered(mesh): ...  what is built inside follows the ground, corner by corner
     lowered(mesh, dy)               ... or goes down by dy as it is
+
+DOWN are houses that stand down there whole: lower() lets every tier and the lit windows down by that much. Heights in
+the manifest stay as they are (over the ground there).
 
 last() adds a skirt under every wall that ends at the avenue's level where the ground is lower: in the wall's own
 colour, or a plain grey where the wall is painted.
@@ -17,13 +20,16 @@ G = None
 
 FITREC, ARENA, SV1, SV2 = "way/102385045", "way/102384832", "way/29927783", "way/155291470"
 BUILDINGS = {FITREC, ARENA, SV1, SV2, "way/29888004", "way/29822911"}
+DOWN = {"way/29786804": -1.95}       # the boathouse by the bridge: its door side stands level, its river side on a base
 PLAIN = {"land_base": (146, 141, 131)}
 SKIP = {"stuvi_wall_stone"}         # the lawn's wall and the bed's: src/streets/land-draw.js builds them down in cut stone
 UNDER, STEP = .25, 3.0
 
-_text = (pathlib.Path(__file__).resolve().parents[2] / "src/land-data.js").read_text()
-BOX = json.loads(re.search(r'"box":(\[.*?\])', _text).group(1))
-_cells = json.loads(re.search(r'"cells":(\[.*\])\s*\}', _text, re.S).group(1))
+_src = pathlib.Path(__file__).resolve().parents[2] / "src"
+_texts = [(_src / name).read_text() for name in ("land-data.js", "land-river.js")]
+_boxes = [json.loads(re.search(r'"box":\s*(\[.*?\])', t).group(1)) for t in _texts]
+BOX = [min(b[0] for b in _boxes), min(b[1] for b in _boxes), max(b[2] for b in _boxes), max(b[3] for b in _boxes)]
+_cells = [c for t in _texts for c in json.loads(re.search(r'"cells":\s*(\[.*\])\s*\}', t, re.S).group(1))]
 CELL = 5.0
 _grid = {}
 for _c in _cells:
@@ -61,7 +67,18 @@ class lowered:
                     q.pos[i + 1] += land_y(q.pos[i], q.pos[i + 2]) if self.dy is None else self.dy
 
 
-def last(mesh, b, ctx, vols, top):
+def lower(mesh, b, ctx, vols, top):
+    dy = DOWN.get(b.ref)
+    if dy is None:
+        return
+    for t, at in ((mesh, ctx.start["main"]), (mesh.detail, ctx.start["detail"]), (mesh.close, ctx.start["close"]), (ctx.lit, {m: (n,) for m, n in ctx.lit_start.items()})):
+        for m, q in t.prims.items():
+            for i in range(at.get(m, (0,))[0] * 3 + 1, q.n * 3, 3):
+                q.pos[i] += dy
+    last(mesh, b, ctx, vols, top, dy)
+
+
+def last(mesh, b, ctx, vols, top, dy=0.0):
     for m, q in list(mesh.prims.items()):
         if m in SKIP:
             continue
@@ -73,7 +90,7 @@ def last(mesh, b, ctx, vols, top):
             if abs(ny) < .3 and n >= 3:
                 P = [tuple(q.pos[(at + k) * 3:(at + k) * 3 + 3]) for k in range(n)]
                 for a, c in zip(P, P[1:] + P[:1]):
-                    if -.6 < a[1] < .08 and abs(a[1] - c[1]) < .02 and abs(a[0] - c[0]) + abs(a[2] - c[2]) > .02:
+                    if -.6 < a[1] - dy < .08 and abs(a[1] - c[1]) < .02 and abs(a[0] - c[0]) + abs(a[2] - c[2]) > .02:
                         edges.add((a, c, round(nx, 3), round(nz, 3)))
             at += n
         for a, c, nx, nz in sorted(edges):

@@ -307,11 +307,11 @@ def main(path, picture=None):
     for kind, half, A, ok, way in lines:
         for e in (-half - .4, 0, half + .4):
             for x, z in offset([tuple(p) for p in A], e)[::2]:
-                cand.append((x, z, 0.05 if kind == "r" else 0.07))
+                cand.append((x, z, 0.09 if kind == "r" else 0.12))
     X, Z, V = raster
     for j in range(1, X.shape[0], 3):
         for i in range(1, X.shape[1], 3):
-            cand.append((X[j, i], Z[j, i], 0.2))
+            cand.append((X[j, i], Z[j, i], 0.3))
     C = np.array(cand)
     d = np.full(len(C), 1e9)
     poly = [M.p[i] for i in ids]
