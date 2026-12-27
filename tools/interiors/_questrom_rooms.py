@@ -215,5 +215,91 @@ def finishes(H):
             H.strip(r, 0, 0.12, "qu_wood", 0.018), H.strip(r, 0.86, 0.98, "qu_wood", 0.035)
 
 
+def reception(H, r, words, desk, seats, seed):
+    """The front room of an office suite: a red-brown counter, chairs to wait, the closed doors behind."""
+    I, rng = H.I, H.b.rng(seed)
+    u, v, rot = desk
+    with I.frame(r, u, v, rot) as f:
+        f.box("qu_wood", -1.5, 0, 0.02, 1.5, 1.08, 0.30), f.box("qu_plinth", -1.55, 1.08, -0.02, 1.55, 1.12, 0.36), f.box("qu_wood", -1.5, 0.70, -0.45, 1.5, 0.74, 0.02)
+        for k in range(4):
+            f.quad("qu_front", (-1.42 + 0.72 * k, 0.12, 0.303), (-0.76 + 0.72 * k, 0.12, 0.303), (-0.76 + 0.72 * k, 1.0, 0.303), (-1.42 + 0.72 * k, 1.0, 0.303))
+    c, s = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+    I.solid(r, [(u + x * c + z * s, v + x * s - z * c) for x, z in ((-1.5, 0.32), (1.5, 0.32), (1.5, -0.45), (-1.5, -0.45))], 0, 1.1)
+    P = lambda x, z: (u + x * c + z * s, v + x * s - z * c)
+    I.put(r, "computer_set", *P(-0.5, -0.2), rot + 180, y=0.74, loose=True), I.put(r, "qu_chair_net", *P(-0.5, -0.82), rot, tint="#5c6064")
+    for a, b, t in seats:
+        I.put(r, "qu_armchair", a, b, t, tint="#8c3a34")
+    for k in range(3):
+        for q in (6.0, 8.8):
+            I.ceil_put(r, "qu_panel_lamp", r.rect[0] + (r.rect[2] - r.rect[0]) * (k + 0.5) / 3, q)
+    H.words(r, "front", (r.rect[0] + r.rect[2]) / 2, 2.55, words, 0.2, 4.0, "qu_wood")
+
+
 def first(H):
-    pass
+    """What stands in the entrance hall, round the atrium and in the lobby on Silber Way."""
+    I, R = H.I, H.r
+    ves, ent, south, north, corr, lift1, side, e1, career, adm = (R[n] for n in ("vestibule", "entrance hall", "atrium hall south", "atrium hall north", "south corridor 1", "west lift hall 1", "side lobby", "east lift hall 1", "career office", "admissions office"))
+    word = lambda r, wall, at, y, t, h=0.16, w=3.0, mat="qu_ink": H.words(r, wall, at, y, t, h, w, mat)
+    # ---- the way in
+    H.lamps(ves, (62.8, 65.8, 68.8), (2.9,), 0.8), H.lamps(ent, (62.6, 65.8, 69.0), (5.8, 8.6), 0.9)
+    for wall, v in (("left", 5.05), ("right", 5.05)):
+        I.put(ent, "plant_floor", 61.45 if wall == "left" else 70.15, v, tint="#d8d2c0")
+    with I.frame(ent, 62.6, 9.7, 180 + 25) as f:                             # a stand with the list of the floors
+        f.box("qu_wood", -0.36, 0, -0.03, 0.36, 1.75, 0.03), f.box("qu_ink_white", -0.31, 0.55, 0.03, 0.31, 1.70, 0.036)
+        for k, t in enumerate(("6 OFFICES", "5 OFFICES", "4 STUDY ROOMS", "3 LIBRARY", "2 CLASSROOMS", "2 COFFEE & DELI", "1 LECTURE HALL")):
+            I._letters(f, t, 0, 1.60 - 0.15 * k, 0.036, 0.56, 0.05, 0.002, mat="qu_ink")
+    I.solid(ent, (62.25, 9.5, 62.95, 9.9), 0, 1.75)
+    # ---- the atrium's walls: portraits of nobody, a banner, a model under glass, words over the lifts
+    word(south, "right", 21.7, 2.92, "EAST LIFTS", 0.17), word(south, "right", 21.7, 2.68, "FLOORS 1 - 6", 0.09)
+    I.wall_put(south, "picture_portrait", "right", 24.0, y=0.12, loose=True) if False else None
+    I.wall_put(north, "picture_portrait", "right", 25.6, y=0.15), I.wall_put(south, "picture_portrait", "right", 19.0, y=0.15)
+    with I.on_wall(north, "back", 73.2) as f:                                # a teal banner of three loops
+        f.box("qu_teal", -0.65, 1.35, 0, 0.65, 2.65, 0.02, "-z")
+        for k in range(3):
+            x = -0.32 + 0.32 * k
+            f.rod("qu_ink_white", (x - 0.16, 1.65, 0.03), (x + 0.12, 2.30, 0.03), 0.045, 4)
+    for r, wall, at in ((north, "back", 76.0), (south, "left", 12.0), (north, "left", 26.6), (corr, "front", 21.5), (corr, "back", 33.0), (corr, "front", 45.0)):
+        I.wall_put(r, "qu_sheets", wall, at)
+    I.item(south, (78.55, 15.6, 0, 79.55, 17.6, 0.85), "qu_wood")
+    m = I.mesh(south)
+    for a, b, c, d in ((78.6, 15.65, 79.5, 15.66), (78.6, 17.54, 79.5, 17.55), (78.6, 15.65, 78.61, 17.55)):
+        m.box("glass", a, 0.85, b, c, 1.45, d, "-y+y")
+    for k, (u, v, w, h) in enumerate(((79.05, 16.1, 0.26, 0.16), (79.0, 16.6, 0.30, 0.32), (79.05, 17.1, 0.24, 0.22), (79.0, 16.6, 0.18, 0.42))):     # a model of a made-up quarter
+        m.box("qu_front" if k % 2 else "qu_white", u - w / 2, 0.85, v - w / 2, u + w / 2, 0.85 + h, v + w / 2, "-y")
+    I.solid(south, (78.55, 15.6, 79.55, 17.6), 0, 1.45)
+    word(south, "left", 15.2, 2.75, "LECTURE HALL 105", 0.17), word(south, "left", 20.0, 2.75, "LECTURE HALL 105", 0.17), word(corr, "back", 27.6, 2.55, "LECTURE HALL 105", 0.14), word(corr, "back", 42.6, 2.55, "LECTURE HALL 105", 0.14)
+    for r, wall, at, t in ((north, "right", 38.9, "MEN"),):
+        word(r, wall, at, 2.45, t, 0.11, 1.0)
+    e = next(e for e in range(len(north.ring)) if abs(north.edge(e)[0][0] - 61.1) < 0.01 and abs(north.edge(e)[1][0] - 61.1) < 0.01)
+    word(north, e, 37.4, 2.45, "WOMEN", 0.11, 1.2), word(north, "back", 56.2, 2.45, "STUDENT OFFICE", 0.11, 1.8), word(north, "right", 28.4, 2.45, "COPY & PRINT", 0.11, 1.6)
+    word(south, "front", 55.3, 3.38, "CAREER OFFICE", 0.17), word(south, "front", 76.6, 3.38, "ADMISSIONS", 0.17)
+    for r, wall, at in ((south, "front", 71.9), (north, "back", 52.6)):
+        I.wall_put(r, "extinguisher_cabinet", wall, at)
+    I.put(south, "bin_recycling", 52.0, 17.4, 90), I.put(north, "bin_recycling", 60.2, 29.55, 0), I.put(south, "plant_floor", 51.85, 13.3, tint="#d8d2c0"), I.put(north, "plant_floor", 79.1, 29.3, tint="#d8d2c0")
+    for u, v, rot in ((53.0, 23.4, 90), (53.0, 25.0, 90)):
+        I.put(north, "qu_chair_ring", u, v, rot)
+    for u in (53.6, 56.0):
+        I.wall_put(south, "bench_wood", "front", u, tint="#74301f") if False else None
+    # ---- lamps under the galleries, by the coffers of white tiles
+    H.lamps(south, (53.0, 56.2, 59.4, 62.6, 65.8, 69.0, 72.2, 75.4, 78.4), (11.8, 14.3), 0.85), H.lamps(south, (82.0, 85.2, 87.8), (11.8,), 0.8), H.lamps(south, (53.0, 78.3), (17.2, 20.2), 0.85)
+    H.lamps(north, (53.0, 56.2, 59.4, 62.4, 65.8, 69.2, 72.2, 75.4, 78.4), (29.2,), 0.85), H.lamps(north, (53.0, 78.3), (24.0, 26.9), 0.85), H.lamps(north, (62.2, 69.4), (32.6, 35.6, 38.9), 0.8), H.lamps(north, (65.8,), (39.4,), 0.7)
+    H.lamps(corr, (20.0, 23.2, 26.4, 29.6, 32.8, 36.0, 39.2, 42.4, 45.6, 48.8), (11.55,), 0.75), H.lamps(lift1, (19.4,), (14.6, 17.6, 20.6, 23.6, 26.6), 0.75), H.lamps(e1, (81.1,), (18.8, 21.7, 24.6), 0.75)
+    for u, v, rot in ((65.8, 11.2, 0), (52.2, 11.6, 90)):
+        I.ceil_put(south, "exit_ceiling", u, v, rot)
+    # ---- the lobby on Silber Way
+    H.lamps(side, (2.2, 5.2, 8.2, 11.2), (18.8, 21.8, 24.8), 0.9), H.lamps(side, (8.2, 11.2, 14.4, 16.8), (15.3, 28.3), 0.75)
+    for u, v, rot in ((7.6, 17.6, 0 + 180), (9.0, 17.6, 180), (7.6, 20.1, 0), (9.0, 20.1, 0)):
+        I.put(side, "qu_armchair", u, v, rot, tint="#8c3a34")
+    I.put(side, "table_coffee", 8.3, 18.85, 0, tint="#7a3222"), I.put(side, "plant_floor", 1.0, 17.5, tint="#d8d2c0"), I.put(side, "plant_floor", 1.0, 26.0, tint="#d8d2c0"), I.put(side, "bin_recycling", 13.4, 17.0, 270)
+    word(side, "right", 21.8, 2.75, "< WEST LIFTS >", 0.16), I.wall_put(side, "picture_abstract", "right", 20.3, y=0.15), I.wall_put(side, "picture_abstract", "right", 23.3, y=0.15), I.wall_put(side, "qu_sheets", "back", 13.0)
+    word(side, "front", 9.5, 2.45, "CAREER OFFICE", 0.11, 1.8), word(side, "back", 9.0, 2.45, "STUDENT OFFICE", 0.11, 1.8), word(lift1, "right", 22.0, 2.6, "WEST LIFTS", 0.15), I.wall_put(lift1, "poster", "right", 22.0, y=0.05, tint="#7a2c34")
+    word(lift1, "right", 15.2, 2.0, "ATRIUM >", 0.14)
+    for r, a, b in ((ves, (62.4, 2.0), (69.2, 3.8)), (side, (0.7, 22.2), (2.9, 24.4))):
+        if r is side:                                                        # the mat inside the side door
+            f = Mesh()
+            face(f, "mat_dark", [Z(a, 0.008), Z((b[0], a[1]), 0.008), Z(b, 0.008), Z((a[0], b[1]), 0.008)], (0, 1, 0)), I.stair_runs.append((f, (r,)))
+    # ---- the two office suites beside the entrance
+    reception(H, career, "CAREER OFFICE", (55.0, 6.0, 180), ((59.9, 6.0, 270), (59.9, 7.2, 270)), "career"), reception(H, adm, "ADMISSIONS", (76.6, 6.0, 180), ((71.6, 6.0, 90), (71.6, 7.2, 90)), "admissions")
+    for r, wall, at in ((career, "front", 58.9), (adm, "front", 72.6), (career, "left", 8.2), (adm, "right", 8.2)):
+        I.shut_door(r, wall, at=at, w=0.9, h=2.1, leaf="qu_wood_door", frame="qu_frame", style="flush")
+    I.wall_put(career, "magazine_rack", "left", 6.6, tint="#74301f"), I.wall_put(adm, "magazine_rack", "right", 6.6, tint="#74301f"), I.put(career, "plant_floor", 51.9, 9.7, tint="#e6e4de"), I.put(adm, "plant_floor", 79.6, 9.7, tint="#e6e4de")
