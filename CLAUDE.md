@@ -94,7 +94,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |
 | The look: haze, bloom, mirrors, wet ground, soft shadows, film | `docs/look.md`; `src/look.js`, `src/picture.js`, `src/look-mirror.js`, `src/weather.js`, `src/drift.js`; the river: `src/streets/river.js`, `water-light.js`, `skyline.js`, `water-life.js` |
 | Blender and blosm (looking at the campus outside the game) | `docs/blender.md`; `tools/blender/` |
-| Glass: rooms behind the panes, reflections | `src/building-glass.js`, `src/glass-rooms.js` (shops, halls, far windows, the street in the glass), `src/glass-sheets.js` (panes without paint); notes in `docs/look.md` |
+| Glass: rooms behind the panes, reflections | `src/building-glass.js`, `src/glass-rooms.js` (shops, halls, far windows, the street in the glass), `src/glass-sheets.js` (panes without paint), `src/glass-inside.js` (near a house with an inside: its real rooms; test: `node tools/test_front_glass.mjs`); notes in `docs/look.md` |
 | Lamps, lit windows | `src/citylights*.js` |
 | Printed cloth and boards (lamp banners) | `src/street-prints.js` (one texture painted at the start; free fields for more), `src/banner-art.js`, `src/print-letters.js`; `refs/survey/lamp-banners.md` |
 | The CITGO sign over Kenmore Square | `src/roof-sign.js` (faces, light, sequence), `tools/closeup/roof_sign.py` (steel, black trays; `npm run buildings`, `npm run collision`); `refs/survey/roof-sign.md`. Test: `node tools/test_roof_sign.mjs` |

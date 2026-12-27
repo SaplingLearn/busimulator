@@ -23,6 +23,7 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | Light through things | leaves against the sun, falling petals, blinds, awnings, sign boards, frosted lamp glass (hot middle, warm rim) | `src/trees/shade.js`, `src/drift.js`, `src/building-glass.js`, `src/citylights.js` | low |
 | Glass | every pane has a room behind it: homes and offices with blinds, curtains and things on the sill, shops of five trades, halls with lifts, desk and seats; the glass shows the sky, houses, trees and pavement of a made-up street, each pane a little out of line with its neighbour. Invented, not surveyed | `src/building-glass.js`, `src/glass-rooms.js`, `src/glass-sheets.js` | low (a flat back wall and a plain sky), medium in full |
 | Furnished ground floors | shops, halls, ways in, offices and open parking levels behind the glass: flat pictures of things, 3 to 15 m deep, people among them; also behind plain glass up to 4 m above the street; within 85 m | `src/room-kits.js`, `src/room-shader.js`, `src/building-glass.js` | medium |
+| Built rooms behind the glass | within 11 m of a ground-floor pane of a house one can walk into, its real room takes the place of the made-up one: it is drawn first, into a picture of its own, and the glass takes it from there; blinds, bars, mirrors and lamps stay the glass's | `src/glass-inside.js`, `glassBuilt` in `src/building-glass.js` | high |
 | Neon | a coloured tube round some shop panes, or a blank ring in one; it colours the pavement too | `neonLight` in `src/citylights-windows.js`, `WINDOWS.neonLight` in `src/citylights.js` | low |
 | Grown trees | limbs that fork toward the light (space colonization), as thick as the twigs they carry; blossom in spring | `src/trees/colony.js`, `src/trees/kinds/`, `src/trees/leaves.js` | low |
 | Leaves up close | leaves of their true size on forked twigs, each folded along its midrib, rolled and with its shadow on those below; sprays bent, not flat cards; of each spray the upper leaves catch the sun, the fewer the deeper in the crown and away from the sun; no spray in the camera's face | `src/trees/leaves.js`, `src/trees/grow.js`, `sunlit` in `src/trees/shade.js` | low |
@@ -75,6 +76,9 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
   quad's size and room go into `surf` (`packSheets` in `src/glass-sheets.js`). Which room: `sheetRoom` there, by the material's name,
   the size and height of the pane, and whether the building is lived in; a front of shops goes into `SHOPS`, or its ground floor is a hall.
   A name with `blind` is a blind that stays down, one with `spandrel` has nothing behind it.
+- The built room behind a pane (`src/glass-inside.js`): the picture's alpha says how far away the pane is for which it was drawn, so
+  a wall, a sign or another house in between never shows it. A pane changes over as a whole, in 0.6 s, when one comes near. How bright: `DAY`, `LAMPS` there.
+  A house that is dropped keeps its rooms until they have faded (`h.leaves` in `src/interiors.js`). `node tools/test_front_glass.mjs`.
 - A hall behind plain glass has no lit quads: the wall's shader keeps its lamps on (`glassShops`). `packSheets` notes where such panes are (`isHallPane`);
   a lit quad that does not lie on one is kept, so a front the generator took for plain glass does not go dark. All other windows are lit by
   `src/citylights-windows.js`, which finds the same room by the same numbers. Shops and halls are lit by day too and are

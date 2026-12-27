@@ -35,6 +35,8 @@ How to build one step by step, with an example and the usual mistakes: docs/inte
 - Doors: the real front door of the facade opens with E or on walking up to it, and the inside is seen through it from
   the street. The outer shell itself is never changed: the inside is drawn over the door's rectangle in a pass of its own
   (see "Runtime"). Leaving puts the player back on the pavement.
+- From the street the ground floor is seen through its panes too, from 11 m on (high and ultra): `src/glass-inside.js`. It asks the
+  building for what shows through its front openings (`isPane`), without the front doors' leaves and with the simple furniture (`PANES`).
 - Windows: openings in the inside wall match the facade's windows, storey by storey, so the street is seen through them.
   From inside, the building's own outer shell, its glass panes and its night panes must not show or hang in the air.
 - Collision: inside, the building's solid is replaced by the walls, furniture and rails of the player's own floor.

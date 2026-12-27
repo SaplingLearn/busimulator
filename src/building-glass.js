@@ -13,6 +13,7 @@
 // - Reflections use the sky's own uniforms (bindGlassSky), so they follow dusk and night.
 //
 // - src/glass-rooms.js: shops and halls, what a window looks like from afar, the street in the glass (GLSL).
+// - src/glass-inside.js: near a house that can be walked into its built rooms take the place of these.
 // - src/glass-sheets.js: panes that are quads of a plain material, not painted: their size and room are packed into the
 //   vertex attribute they have anyway, so they get rooms, blinds and lamps like the painted ones.
 //
@@ -31,6 +32,7 @@ import { SURFACE_KIND, surfaceHooks, surfaceRects, surfaceUniforms } from './bui
 import { KIT_NAMES, KIT_ROWS, KIT_W, kitTable } from './room-kits.js';
 import { SHEET as ROOM_SHEET } from './room-sheet.js';
 import { roomGlsl } from './room-shader.js';
+import { INSIDE_GLSL, insideUniforms } from './glass-inside.js';
 
 // ---- which band has which glass ----------------------------------------------------------------
 // room: what is behind the panes. deep: how far the glass lies behind the wall's face (m). bays: how
@@ -91,6 +93,7 @@ export const glassUniforms = {
   // the sky's own (src/sky.js), once bindGlassSky() has been called
   skyZenith: colour(0x6fa8dc), skyHorizon: colour(0xdcebf5), skyGlow: colour(0xff8a3c), skySun: colour(0xfff3dc),
   skySunDir: { value: new THREE.Vector3(0.4, 0.8, 0.4) }, skyTwilight: { value: 0 }, skySunVis: { value: 1 }, ...cloudUniforms,
+  ...insideUniforms,
 };
 /** Share the sky dome's uniforms, before the first frame. @param U  uniforms of src/sky.js createSky() */
 export function bindGlassSky(U) {
@@ -174,7 +177,7 @@ uniform highp sampler2D glassTable;
 uniform int glassForce;
 
 /** One place: which storey of which wall, and where on it. */
-struct GlassAt { int band; float bay, storey, key, home; vec2 p; vec3 V; float px, eye; };
+struct GlassAt { int band; float bay, storey, key, home; vec2 p; vec3 V; float px, eye, built; }; // built: how brightly a room that is really there is to be shown (src/glass-inside.js)
 /** The pane there, and what the eye meets first: the glass, or a side of the reveal. */
 struct GlassPane { vec4 rect; vec4 kind; vec2 at; float side, deep; vec2 face; float number; };
 
@@ -639,6 +642,7 @@ vec3 glassTrade(vec3 o, vec3 d, float wide, int shop, vec3 day, vec3 lamp, float
 }
 
 ${ROOMS_GLSL}
+${INSIDE_GLSL}
 /**
  * What is behind a pane: the room, and the blind or the curtains that hang in front of it.
  * day, sun: the sky's and the sun's light outside, as an upright white surface sends it back; lamp: the
@@ -654,14 +658,16 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     vec3 tint = mix(vec3(0.6, 0.55, 0.42), 0.42 + 0.3 * cos(6.283 * (h + vec3(0.0, 0.3, 0.62))), 0.35 * seen) * (0.75 + 0.5 * mix(0.5, fract(h * 5.7), seen));
     return tint * mix(1.0 - 0.14, 1.0 - lead, seen) * (day * 0.035 + lamp * 1.5);
   }
+  vec4 built = glassBuilt(a.eye, -a.V.z);      // a room one can walk into, seen from a few metres: that one, and not one made up
+  built.rgb *= a.built;
   if (a.band == ${UNIT_BAND}) { // a shop told apart: its u says which, and how wide
     float unit = floor(a.p.x / a.bay / ${UNIT_U.toFixed(1)});
     if (unit > 7.5) {
       vec3 o = vec3(w.at - vec2(unit * ${UNIT_U.toFixed(1)} * a.bay, 0.0), 0.0), d = vec3(a.V.xy, -a.V.z);
       float wide = (mod(unit, 8.0) + 1.0) * a.bay;
       int shop = int(unit / 8.0);
-      if (shop > 5) return glassTrade(o, d, wide, shop, day + sun * 0.3, lamp + works * 2.2, a.px);
-      return glassUnit(o, d, wide, shop, day + sun * 0.3, lamp + works * 2.2, a.px);
+      if (built.a > 0.995) return built.rgb;
+      return mix(shop > 5 ? glassTrade(o, d, wide, shop, day + sun * 0.3, lamp + works * 2.2, a.px) : glassUnit(o, d, wide, shop, day + sun * 0.3, lamp + works * 2.2, a.px), built.rgb, built.a);
     }
   }
   float bays = max(w.kind.z, 1.0), room = floor(a.p.x / a.bay / bays), storey = a.storey;
@@ -670,8 +676,8 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
   vec3 d = vec3(a.V.xy, -a.V.z);
   if (kind == ${PARK}) {
     float left = room * bays * a.bay;
-    if (!roomsReady()) return vec3(0.02);
-    return glassKit(vec3(w.at.x - left, w.at.y - 0.02, 0.0), d, bays * a.bay, storey - 0.25, ${KIT_NAMES.indexOf('parking')}, r, w.rect - vec4(left, 0.02, left, 0.02), day, sun, L, vec3(0.5, 0.48, 0.44), a.px, a.eye);
+    if (!roomsReady() || built.a > 0.995) return mix(vec3(0.02), built.rgb, built.a);
+    return mix(glassKit(vec3(w.at.x - left, w.at.y - 0.02, 0.0), d, bays * a.bay, storey - 0.25, ${KIT_NAMES.indexOf('parking')}, r, w.rect - vec4(left, 0.02, left, 0.02), day, sun, L, vec3(0.5, 0.48, 0.44), a.px, a.eye), built.rgb, built.a);
   }
   float shut = fract(r.x * 7.7 + r.z * 3.1);   // some shops have the blind half down, and a few of them are closed today
   if (kind == ${SHOP} || kind == ${LOBBY} || (kind == ${OFFICE} && r.y > 0.4)) lamp += works; // by day too
@@ -707,7 +713,7 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     cloth = (0.42 + 0.16 * cos(6.283 * (r.y + vec3(0.0, 0.08, 0.2)))) * (1.0 - 0.5 * seen * step(abs(q.y - foot - 0.02), 0.02)) * (1.0 - 0.06 * seen * step(0.5, fract(q.y / 0.35)));
   }
   vec3 seenC = vec3(0.0);
-  if (cover < 0.995) {
+  if (cover < 0.995 && built.a < 0.995) {
     float ground = min(0.02, w.rect.y), left = room * bays * a.bay;
     float ceiling = max(storey - 0.3, w.rect.w + 0.03);
     vec3 S = vec3(bays * a.bay, ceiling - ground, w.kind.w * (0.8 + 0.45 * r.y));
@@ -725,6 +731,7 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
       if (max(max(w.rect.x - sill.x, sill.x - w.rect.z), sill.y - w.rect.w) < 0.0) seenC = glassSill(seenC, sill, w.rect, s, kind == ${HOME}, on, max(a.px, 0.002));
     }
   }
+  seenC = mix(seenC, built.rgb, built.a);
   if (cover > 0.005) {
     float hot = glassSun(q, w.kind.y + 0.07, w.rect, L);
     vec3 lit = day * 0.6 + sun * hot * 0.7;                   // outside light on the cloth ...
@@ -901,7 +908,7 @@ const after = /* glsl */ `
       a.bay = surfDim.x; a.storey = surfDim.y;
       a.key = vGlass.x; a.home = vGlass.y;
       a.p = vec2(vMapUv.x * surfDim.x, (1.0 - surfCell.y) * surfDim.y);
-      a.V = V; a.px = px; a.eye = dist;
+      a.V = V; a.px = px; a.eye = dist; a.built = glassInsideInfo.z;
       vec3 old = texelFetch(glassTable, ivec2(2, a.band), 0).rgb * vColor.rgb;
       vec3 frame = texelFetch(glassTable, ivec2(3, a.band), 0).rgb * vColor.rgb;
       vec4 row = texelFetch(glassTable, ivec2(1, a.band), 0);
@@ -967,6 +974,7 @@ const after = /* glsl */ `
           behind *= 1.0 - (0.3 * smoothstep(0.55, 1.0, rib) + 0.1 * rib) * (1.0 - smoothstep(0.012, 0.04, px));
         } else if (room > 0) {
           GlassAt a; a.V = V; a.px = px; a.eye = dist;
+          a.built = glassInsideInfo.z + (room == ${SHEET.lobby} ? glassInsideInfo.w : 0.0); // (no lit quads there: see below)
           GlassPane w = glassSheet(a, size, q, surfP, room, vSheet.w, surfSeed * 97.0);
           vec3 works = vec3(1.0, 0.86, 0.68) * 0.3 * (1.0 - smoothstep(0.08, 0.3, lookState.x));
           if (room == ${SHEET.lobby}) works = max(works, vec3(0.8, 0.74, 0.62) * glassShops);  // no lit quads there: src/citylights-windows.js
@@ -1044,7 +1052,7 @@ ${SHEET_VERTEX_PARS}#endif
 `;
 
 Object.assign(surfaceHooks, {
-  key: `glass-5`,
+  key: `glass-6`,
   vertexPars, vertex, pars, after,
   glass: '',
   prepare(material) { if (material.map) fillTable(material.map); },
