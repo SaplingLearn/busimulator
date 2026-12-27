@@ -1,0 +1,11 @@
+# Names with a hash in them: a new build has new names, so a browser may keep these for good.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/world/*
+  Cache-Control: public, max-age=31536000, immutable
+/fonts/*
+  Cache-Control: public, max-age=604800
+# Everything else (index.html, data, models, interiors) is asked for again each time and answered with 304 when unchanged.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

@@ -7,3 +7,5 @@ public/models/streets-close.bin
 public/models/planting-far.bin
 public/models/planting-snow.bin
 docs/streets/reports/records-map.svg
+.wrangler
+.dev.vars
