@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadWorld } from './robot/world.mjs';
 import { DEEP } from '../src/streets/cutting.js';
+import { landY } from '../src/land.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), FILE = path.join(ROOT, 'public/data/roadnet.json');
 const CHECK = process.argv.includes('--check');
@@ -146,7 +147,7 @@ const joints = new Map(); let nj = 0; const jointOf = (i, end) => `${i}${end}`;
 const join = (a, b) => { const A = joints.get(a), B = joints.get(b); if (A !== undefined && B !== undefined) { if (A !== B) for (const [k, v] of joints) if (v === B) joints.set(k, A); } else { const j = A ?? B ?? nj++; joints.set(a, j); joints.set(b, j); } };
 L.forEach((l, i) => { for (const n of l.n) if (Math.hypot(S[i].q.at(-1)[0] - S[n].q[0][0], S[i].q.at(-1)[1] - S[n].q[0][1]) < 0.35) join(jointOf(i, 'b'), jointOf(n, 'a')); });
 
-const height = (i, x, z) => w.decks.laneY(x, z, L[i].y ?? 0, w.surface.surfaceY(x, z));
+const height = (i, x, z) => w.decks.laneY(x, z, L[i].y ?? 0, w.surface.surfaceY(x, z)) - landY(x, z); // over the ground there, as the collision counts (src/land.js)
 const room = (x, z, y, r) => C.clearance(x, z, y + LOW, y + HIGH, r + 1);
 // A car stands with both its ends on the line, so in a bend its middle lies further in: the point halfway between
 // the places HALF before and behind, on the lanes before and after this one where it has to be.

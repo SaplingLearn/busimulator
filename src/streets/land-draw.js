@@ -86,15 +86,16 @@ export function drawLand(K, decks = null) {
     if (kind !== 'wall' || x < 0) return; // (the other one is the freight track's bank: bridges.js)
     const a = [x, z], b = RIVER_EDGE[(i + 1) % RIVER_EDGE.length], { L, u } = along(a, b); if (L < 0.05) return;
     const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], side = landY(m[0] - u[1] * 0.3, m[1] + u[0] * 0.3) < landY(m[0] + u[1] * 0.3, m[1] - u[0] * 0.3) ? 1 : -1, at = (s) => [a[0] + u[0] * s, a[1] + u[1] * s];
-    set('main', FIN.stone, 0x8f8d86); down(a, b, side, 0, 0.1, -1, 4);
+    set('main', FIN.stone, 0x8f8d86); down(a, b, side, 0, 0.1, -1, 8);
     grow(a, u, L, side, 0.45, 0.8, 0.95);
     // the band and the fence stop where a footbridge passes over
+    const inner = [i + 1, i - 1 + RIVER_EDGE.length].every((k) => RIVER_EDGE[k % RIVER_EDGE.length][2] === 'wall'); // between two more of its stretches: no end to be seen
     const n = Math.max(1, Math.round(L / 0.4)), free = (k) => { const [px, pz] = at((k + 0.5) * L / n), q = {}; return !decks?.legs.some((l) => { if (l.closed) return false; decks.on(l, px, pz, 0.15, q); return q.hit; }); };
     for (let k = 0; k < n;) {
       if (!free(k)) { k++; continue; } let e = k; while (e < n && free(e)) e++;
       const p = at(k * L / n), q = at(e * L / n), o = along(p, q), c = o.m, w = -side * 0.14; // the wall is 0.6 m thick, most of it behind its face
       set('main', FIN.concrete, BAND); for (const [s, way, y0] of [[side * 0.44, side, -0.1], [-side * 0.03, -side, 0.06]]) { const P = ([X, Z], y) => [X + o.u[1] * s, y, Z - o.u[0] * s]; if (way > 0) K.quad(P(q, y0), P(p, y0), P(p, 0.86), P(q, 0.86)); else K.quad(P(p, y0), P(q, y0), P(q, 0.86), P(p, 0.86)); }
-      K.fin = FIN.concrete; K.col = 0xb1ada2; K.box([c[0] - o.u[1] * w, 0.92, c[1] + o.u[0] * w], [o.L / 2 + 0.03, 0.08, 0.34], o.u);
+      K.fin = FIN.concrete; K.col = 0xb1ada2; K.box([c[0] - o.u[1] * w, 0.92, c[1] + o.u[0] * w], [o.L / 2 + 0.03, 0.08, 0.34], o.u, e < n || k || !inner ? '' : 'fkb');
       const f = (P) => [P[0] - o.u[1] * w, P[1] + o.u[0] * w]; pickets(f(p), 1.0, f(q), 1.0, 0.95);
       k = e;
     }

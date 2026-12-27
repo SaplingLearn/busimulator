@@ -99,7 +99,7 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
   }
   function kerb(all) { // low, worn, 0.15 m
     set('main', FIN.concrete, 0xb3ab99); const run = bends(all, 0.05, 10);
-    for (let i = 0; i + 1 < run.length; i++) { const p = run[i], q = run[i + 1], y = low(p.x, p.z), P = (o, u, h) => [o.x + o.nx * u, y + h, o.z + o.nz * u]; const c = [[0, 0], [0.02, 0.15], [0.17, 0.15], [0.17, 0]]; const f = (q.x - p.x) * p.nz - (q.z - p.z) * p.nx > 0; for (let k = 0; k < 3; k++) { const A = [P(p, ...c[k]), P(q, ...c[k]), P(q, ...c[k + 1]), P(p, ...c[k + 1])]; if (f) K.quad(...A); else K.quad(A[3], A[2], A[1], A[0]); } }
+    for (let i = 0; i + 1 < run.length; i++) { const p = run[i], q = run[i + 1], y = low(p.x, p.z), P = (o, u, h) => [o.x + o.nx * u, y + h, o.z + o.nz * u]; const c = [[0, 0], [0.02, 0.15], [0.17, 0.15], [0.17, 0]]; const f = (q.x - p.x) * p.nz - (q.z - p.z) * p.nx > 0; for (let k = 0; k < 3; k++) { K.tier = k < 2 ? 'main' : 'mid'; const A = [P(p, ...c[k]), P(q, ...c[k]), P(q, ...c[k + 1]), P(p, ...c[k + 1])]; if (f) K.quad(...A); else K.quad(A[3], A[2], A[1], A[0]); } }
   }
   function guardRail(run, col = 0xa9adad) { // the face looks to the road: against n
     const n = run.length;

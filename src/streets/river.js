@@ -171,7 +171,7 @@ export function createRiver({ data, river, decks, K }) {
   const PROF = {
     wall: (h) => [[-0.8, -0.03, FIN.stone, C.stoneCap], [0, 0.0, FIN.stone, C.stoneCap], [0.45, 0.0, FIN.stone, C.stone], [0.6, -h - 0.85]],
     // rip-rap to a good metre over the water, grass above it where the bank is higher
-    riprap: (h) => { const g = Math.max(0, h - 1.15), d = 0.5 + 1.35 * g, y = -0.12 - g, e = d + 1.6 * (h + 0.2 + y); return [[-0.8, -0.03, FIN.grass, GRASS], [0, 0.0, FIN.grass, GRASS], [0.5, -0.12, FIN.grass, 0x7f9c5c], [d, y, FIN.ballast, 0x8f8b80], [e, -h - 0.2, FIN.ballast, 0x5f5e56], [e + 0.9, -h - 0.85]]; },
+    riprap: (h) => { const g = Math.max(0, h - 1.15), d = 0.5 + 1.35 * g, y = -0.12 - g, e = d + 1.6 * (h + 0.2 + y); return [[-0.8, -0.03, FIN.grass, GRASS], [0, 0.0, FIN.grass, GRASS], g > 0.4 ? [0, 0.0, FIN.grass, 0x7f9c5c] : [0.5, -0.12, FIN.grass, 0x7f9c5c], [d, y, FIN.ballast, 0x8f8b80], [e, -h - 0.2, FIN.ballast, 0x5f5e56], [e + 0.9, -h - 0.85]]; },
     earth: (h) => [[-0.8, -0.03, FIN.grass, 0x7f9c5c], [0, 0.0, FIN.grass, 0x7f9c5c], [0.9, -0.35, FIN.grass, 0x6f7d4c], [2.0, -h - 0.1, FIN.grass, 0x4f4a38], [2.8, -h - 0.85]],
   };
   {
@@ -208,7 +208,7 @@ export function createRiver({ data, river, decks, K }) {
     return [(end ? e.bx : e.ax) + mx * d, (end ? e.bz : e.az) + mz * d];
   };
   for (const e of edges) {
-    const lvl = levelOf(e.p.big), low = rim(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2) < 0, steps = Math.max(1, Math.round(e.L / (low ? 7 : 14))), k0 = kindAt(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2);
+    const lvl = levelOf(e.p.big), low = rim(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2) < 0, steps = Math.max(1, Math.round(e.L / (low ? 12 : 14))), k0 = kindAt(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2);
     const along = (t) => [e.ax + (e.bx - e.ax) * t, e.az + (e.bz - e.az) * t], tops = Array.from({ length: steps + 1 }, (_, s) => rim(e, ...along(s / steps))), profs = tops.map((y) => PROF[k0](y - lvl)), prof = profs[0];
     const flip = (e.bx - e.ax) * e.nz - (e.bz - e.az) * e.nx > 0; // is the water on the right of a -> b
     for (let j = 0; j + 1 < prof.length; j++) {
