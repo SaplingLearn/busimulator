@@ -367,20 +367,33 @@ function glbWallSegments(data, covered, minTop = GLB_STEP_UP, slopes = false, le
 /**
  * How high a step stands at a place (tools/collision_steps.mjs finds the treads): (x, z) -> metres, 0 beside
  * the steps. treads: [[y, x0, z0, x1, z1, x2, z2 (, x3, z3)], ...]
+ * Their corners are rounded to centimetres, so between two pieces of one floor there may be a slit of a few
+ * millimetres; whoever stood in it sank through the porch. A tread carries up to SEAM beyond its sides.
  */
+const SEAM = 0.02; // m
 export function stepHeights(treads) {
   if (!treads?.length) return () => 0;
   const C = 4, cells = new Map(), rings = treads.map((t) => Float64Array.from(t.slice(1)));
   rings.forEach((r, n) => {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); }
-    for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) { const k = i * 100003 + j, l = cells.get(k); if (l) l.push(n); else cells.set(k, [n]); }
+    for (let i = Math.floor((x0 - SEAM) / C); i <= Math.floor((x1 + SEAM) / C); i++) for (let j = Math.floor((z0 - SEAM) / C); j <= Math.floor((z1 + SEAM) / C); j++) { const k = i * 100003 + j, l = cells.get(k); if (l) l.push(n); else cells.set(k, [n]); }
   });
   return (x, z) => {
     const l = cells.get(Math.floor(x / C) * 100003 + Math.floor(z / C)); let y = 0;
     if (l) for (let i = 0; i < l.length; i++) if (treads[l[i]][0] > y && ringContains(rings[l[i]], x, z)) y = treads[l[i]][0];
+    if (l && y === 0) for (let i = 0; i < l.length; i++) if (treads[l[i]][0] > y && ringNear(rings[l[i]], x, z, SEAM)) y = treads[l[i]][0];
     return y;
   };
+}
+/** Does a side of the ring pass within d of (x, z)? */
+function ringNear(r, x, z, d) {
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const ex = r[i] - r[j], ez = r[i + 1] - r[j + 1], L = ex * ex + ez * ez, t = L > 0 ? Math.min(1, Math.max(0, ((x - r[j]) * ex + (z - r[j + 1]) * ez) / L)) : 0;
+    const u = r[j] + ex * t - x, v = r[j + 1] + ez * t - z;
+    if (u * u + v * v <= d * d) return true;
+  }
+  return false;
 }
 /** Of the glb's wall segments those that are no riser: a riser has a tread at its top and one a step lower (or the ground) before it. */
 function withoutRisers(segs, treads, solidAt) {

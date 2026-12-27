@@ -33,6 +33,7 @@ Seed 2 had 6 thrown, 1 trapped and 3 shaking before.
 | Trapped at (497.69, 244.27) | `resolve()` handed back a place that overlaps when it did not settle | it says so (`wedged`), and `moveBy` stays where there was room |
 | The bike glued to every tree, post and wall it brushed (32 places) | only the forward part of a slide was kept, every frame | the bike turns along what it slides on and keeps that speed; head-on it stops |
 | (found in review) At 60 pictures a second the player froze at a wall when the view turned slowly past square | the first cure of the trembling took one turn back for a tremble | three in a row, see above |
+| (found in review) Sank 1.48 m into the chapel's porch at (86.06, -57.01) and was caught there; the same slits in some 50 porches and stoops | the pieces of a floor are baked in centimetres, which leaves slits of millimetres between them | a tread carries 2 cm beyond its sides (`stepHeights` in `src/collision.js`) |
 | (found in review) The bike crawled along walls at 60 pictures a second, 2.3 m/s against 5.7 at 30 | what a slide costs was taken once per picture | taken per second |
 | The rider glided through a trunk to the saddle | `between()` took a post for a line | it counts the thickness (`pad`) |
 | Fell 5.2 m or 1.9 m through a raised road: (1243.6, -2.2), (1233.7, -9.9), (1133.1, -90.3) | slits up to 0.22 m where two decks part | `groundY` in `src/streets/decks.js` looks 0.15 m beyond the edge before it lets go |

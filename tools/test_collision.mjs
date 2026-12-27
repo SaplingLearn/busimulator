@@ -790,6 +790,16 @@ if (USE_GLB && glb && !BAKED) {
     check(stale.length === 0, 'baked file fingerprint matches the current inputs',
       stale.length ? `STALE (${stale.map((k) => header.inputs?.[k]?.path ?? k).join(', ')} changed since the bake): run npm run collision` : `${fs.statSync(path.join(ROOT, BAKED_PATH)).size} bytes, ${header.count} segments`);
     check(JSON.stringify(header.openings) === JSON.stringify(bakeOpenings({ models, footprints, glb })), 'baked openings (recesses, passages) = those the raw glb gives', `${header.openings?.length} openings`);
+    // between two pieces of one floor there is no slit to sink into (the corners are rounded to centimetres)
+    const slits = [];
+    for (const t of header.treads ?? []) for (let k = 1; k < t.length; k += 2) {
+      const m = k + 2 < t.length ? k + 2 : 1, dx = t[m] - t[k], dz = t[m + 1] - t[k + 1], L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L;
+      for (let q = 0.01; q < L; q += 0.02) {
+        const x = t[k] + dx * q / L, z = t[k + 1] + dz * q / L, low = Math.min(col.stepAt(x + nx * 0.04, z + nz * 0.04), col.stepAt(x - nx * 0.04, z - nz * 0.04)) - GLB_STEP_RISE - 0.01;
+        for (let e = -0.03; low > 0 && e <= 0.03; e += 0.002) if (col.stepAt(x + nx * e, z + nz * e) < low && col.isFree(x + nx * e, z + nz * e, PLAYER_RADIUS - 0.01)) { slits.push(`${f2(x)},${f2(z)}`); break; }
+      }
+    }
+    check(!slits.length, 'no slit in the floor of a porch or a stoop', `${slits.length}: ${slits.slice(0, 8).join('; ')}`);
     check(JSON.stringify([header.treads, header.flights]) === JSON.stringify([extras.treads, extras.flights]), 'baked treads and flights (steps to climb) = those the raw glb gives', `${header.treads?.length} treads, ${header.flights?.length} flights`);
     // the same segments, in the same order, as the raw glb gives today
     const raw = col.solids.filter((s) => s.kind === 'glb');
