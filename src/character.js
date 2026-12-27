@@ -880,6 +880,13 @@ const shade = (hex, k) => {
   return (Math.min(255, Math.round(c.r * 255)) << 16) | (Math.min(255, Math.round(c.g * 255)) << 8) | Math.min(255, Math.round(c.b * 255));
 };
 
+/** Cloth or leather, or `other` where it is so near the skin's own brown that it would look like bare skin. */
+const APART = 50;
+function notSkin(color, skin, other) {
+  const [r, g, b] = [color >> 16, (color >> 8) & 255, color & 255];
+  return r > g && g > b && r - b > 25 && Math.hypot(r - (skin >> 16), g - ((skin >> 8) & 255), b - (skin & 255)) < APART ? other[(r + g + b) % other.length] : color;
+}
+
 /**
  * A random campus look. `seed` is a number or a function returning [0, 1).
  * `season` 0 (summer) .. 1 (winter) biases toward shorts and t-shirts or coats, puffers, scarves
@@ -936,6 +943,7 @@ export function randomLook(seed = 1, { season = 0.45, rider = false } = {}) {
   if (k === 'vest') look.top.color = pick(r, [CLOTH.black, CLOTH.navy, CLOTH.olive, CLOTH.forest, CLOTH.rust, CLOTH.maroon, CLOTH.royal]);
   if (k === 'vest' || k === 'raglan' || k === 'cardigan') look.top.under = pick(r, TOP_COLORS.filter((c) => c !== look.top.color));
   if (k === 'raglan') look.top.color = r() < 0.7 ? CLOTH.white : CLOTH.heather;
+  look.top.color = notSkin(look.top.color, look.skin, [CLOTH.forest, CLOTH.navy, CLOTH.teal]);
   look.top.accent = k === 'jacket' ? pick(r, TOP_COLORS) : k === 'shirt' || k === 'flannel' || k === 'coat' || k === 'blazer' || k === 'polo' ? shade(look.top.color, 0.86)
     : k === 'cardigan' ? look.top.under : look.top.color;
 
@@ -947,11 +955,14 @@ export function randomLook(seed = 1, { season = 0.45, rider = false } = {}) {
   look.bottom = { kind: bk, color: bk === 'jeans' ? pick(r, DENIM) : bk === 'joggers' ? pick(r, [CLOTH.black, CLOTH.charcoal, CLOTH.grey, CLOTH.heather, CLOTH.navy, CLOTH.olive])
     : bk === 'leggings' ? pick(r, [CLOTH.black, CLOTH.black, CLOTH.charcoal, CLOTH.navy, CLOTH.plum]) : bk === 'cargo' ? pick(r, [CLOTH.olive, CLOTH.khaki, CLOTH.black, CLOTH.beige, CLOTH.charcoal])
       : bk === 'chinos' ? pick(r, [CLOTH.khaki, CLOTH.beige, CLOTH.navy, CLOTH.olive, CLOTH.cream, CLOTH.tan]) : pick(r, TROUSERS) };
-  if (bk === 'dress') { look.top = { kind: 'dress', color: pick(r, TOP_COLORS) }; look.bottom.color = look.top.color; }
+  if (bk === 'dress') { look.top = { kind: 'dress', color: notSkin(pick(r, TOP_COLORS), look.skin, [CLOTH.forest, CLOTH.navy, CLOTH.teal]) }; look.bottom.color = look.top.color; }
   if ((bk === 'skirt' || bk === 'dress') && winter) look.bottom.legs = pick(r, [CLOTH.black, CLOTH.black, CLOTH.charcoal, CLOTH.navy]);
   if (bk === 'skirt') look.bottom.color = pick(r, [...TROUSERS, CLOTH.plum, CLOTH.maroon, ...DENIM.slice(0, 3)]);
 
-  const shoe = winter && r() < 0.25 ? pick(r, BOOTS) : pick(r, SHOES);
+  if (bk !== 'dress') look.bottom.color = notSkin(look.bottom.color, look.skin, [CLOTH.navy, CLOTH.charcoal, CLOTH.grey]);
+
+  let shoe = winter && r() < 0.25 ? pick(r, BOOTS) : pick(r, SHOES);
+  if (bk === 'shorts' || bk === 'skirt' || bk === 'dress') shoe = notSkin(shoe, look.skin, [0xeeeeea, 0x222327]);
   look.shoes = { color: shoe, sole: shoe === 0x222327 && r() < 0.5 ? 0xeeeeea : (shoe > 0xc00000 ? shade(shoe, 0.92) : r() < 0.6 ? 0xeeeeea : 0x2a2a2a) };
   if (BOOTS.includes(shoe)) look.shoes.sole = 0x1e1a18;
   look.socks = BOOTS.includes(shoe) ? shoe : r() < 0.6 ? 0xe7e5e0 : pick(r, [CLOTH.black, CLOTH.grey, CLOTH.navy]);
