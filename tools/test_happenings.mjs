@@ -122,9 +122,9 @@ for (const ev of events) {
     if (hour.includes(mid) && (planOf(ev, day).people.every((q) => !(q.way ?? ev.way)?.length) === false)) {
       ctx.culling.sphereVisible = (x, y, z) => close({ x, z }); const first = hour.find((q) => q >= 0.25 && !ev.open(q - 0.25, day));
       if (first !== undefined) {
-        clock.hours = first - 0.02; frame(); frame(); clock.hours = first; frame(); const early = [], seen = new Map(); let up = 0;
+        clock.hours = first - 0.02; frame(); frame(); clock.hours = first; frame(); const early = [], seen = new Map(); let up = 0; const lifted = mine()?.folk.filter((f) => f.is === 1 && f.p.y > 0.1).length;
         for (let i = 0; i < 30 * 90; i++) { frame(); const e = mine(); if (!e) break; const there = e.folk.some((f) => f.is === 1); if (!there && e.things.some((o) => o.up > 0)) up++; e.folk.forEach((f, k) => { const w = seen.get(k); if (w && f.way.long > 3 && Math.hypot(f.x - w[0], f.z - w[1]) > 0.6 && close(f) && i < 1200) early.push(`${f.p.role} ${name(f.x, f.z)} after ${(i / 30).toFixed(1)} s`); seen.set(k, [f.x, f.z]); }); }
-        const e = mine(); check(e && !early.length && e.folk.every((f) => f.is === 1) && e.things.every((o) => o.up === 1), 'at the beginning its people walk in, and all is there within 90 s', some(early)); check(!up, 'nothing is put up before somebody is there');
+        const e = mine(); check(e && !early.length && e.folk.every((f) => f.is === 1) && e.things.every((o) => o.up === 1), 'at the beginning its people walk in, and all is there within 90 s', some(early)); check(!up, 'nothing is put up before somebody is there'); check(!lifted, 'nobody lies or stands in the air before that');
         clock.hours = shut; ctx.focus.x += 5000; frame(); ctx.focus.x -= 5000; frame();
       }
     }
@@ -137,6 +137,9 @@ if (!only.length || only.includes('club-tables')) {
   console.log('\nwalkers round the club tables');
   const ev = EVENTS.find((e) => e.id === 'club-tables'), sim = people.sim, clock = ctx.clock, day = 3, P = planOf(ev, day), solid = P.things.filter((t) => t.solid);
   Object.assign(clock, { day, hours: 13, seconds: 3000 }); ctx.focus.set(ev.at.x, 0, ev.at.z); sim.visible = () => false;
+  const wall = [];
+  for (const d of [1, 2, 3, 4, 5]) { const D = planOf(ev, d), hard = D.things.filter((t) => t.solid?.w > 1.5); for (const q of D.people) { const pts = [[q.x, q.z], ...q.way]; for (let k = 1; k < pts.length; k++) { const [ax, az] = pts[k - 1], [bx, bz] = pts[k], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2); for (let j = 0; j <= n; j++) { const x = ax + ((bx - ax) * j) / n, z = az + ((bz - az) * j) / n; if (!free.isFree(x, z, 0.2, 0.05, 1.7) || (k > 1 && hard.some((t) => inThing(t, x, z, 0.1)))) { wall.push(`day ${d}, ${q.role} ${name(x, z)}`); break; } } } } }
+  check(!wall.length, 'their people come by free ways, not through walls or tables', some(wall));
   const inside = new Map(), stuck = []; let near = 0;
   for (let i = 0; i < 30 * 150; i++) {
     clock.seconds += 1 / 30; ctx.obstacles.swap(); happenings.update(1 / 30, ctx); sim.step(1 / 30, clock.seconds, 13, ctx.focus.x, ctx.focus.z, ctx.obstacles); sim.writeObstacles(ctx.obstacles, KIND.person, KIND.bike);
