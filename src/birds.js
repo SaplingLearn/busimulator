@@ -27,6 +27,7 @@ import { landY } from './land.js';
 import { WATER_LOW } from './streets/water-light.js';
 import * as THREE from 'three';
 import { KIND } from './obstacles.js';
+import { onField } from './sports-fields.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 const PIGEON = 0, GOOSE = 1, GULL = 2, SPARROW = 3, SQUIRREL = 4;
@@ -871,7 +872,7 @@ function groundAround(data, cx, cz, R) {
     if (inside('parking', x, z)) return GROUND.none;
     for (const s of paths) { const d = segDist(s, x, z) - s[4]; if (s[5] === 'f') { if (d < -0.1) walk = true; } else if (d < 0.2) return GROUND.none; }
     if (walk || inside('plaza', x, z)) return GROUND.pave;
-    return inside('grass', x, z) ? GROUND.grass : GROUND.none;
+    return inside('grass', x, z) && !onField(x, z) ? GROUND.grass : GROUND.none; // (people play there)
   };
 }
 

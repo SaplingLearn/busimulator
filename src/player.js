@@ -53,6 +53,7 @@ export const RUN_SPEED = 6;        // m/s, with Shift
 const WALK_QUICK = 1.25, RUN_QUICK = 1.1; // times the natural step rate, at WALK_SPEED and RUN_SPEED
 export const PLAYER_HEIGHT = 1.75; // m
 export const PLAYER_RADIUS = 0.35; // m: the capsule, and the collision circle
+const PUSH_EASE = 3;               // m/s: how much faster than its own pace a body in the way may push the player out
 export const STEP_UP = 0.25;       // m: the highest step taken in one go (a kerb, a low platform); higher edges stop the
                                    // player from below and are hopped down from above
 const ACCEL = 30;                  // m/s^2 toward the wanted velocity while a key is held
@@ -91,6 +92,7 @@ const BIKE_COAST = 1.5;            // m/s^2 lost with no key held
 const BIKE_BRAKE = 6.5;            // m/s^2 braking: to get off, or when asked to go back the other way
 const BIKE_LATERAL = 6.5;           // m/s^2: the most a turn may pull sideways (the steering lock at speed)
 const BIKE_STEER_MAX = 0.6;        // rad of steering at a crawl
+const BIKE_EDGE_TURN = 5;           // 1/s: how fast a bike swings round to follow the border of the world
 const BIKE_STEER_RATE = 7;         // 1/s
 const BIKE_LEAN_RATE = 6;          // 1/s
 const BIKE_PULL_OUT = 1.25;        // m the bike is rolled out of its rack, toward the rider, before mounting
@@ -102,6 +104,7 @@ const BIKE_DISMOUNT_TIME = 0.95;   // s to swing it back
 const BIKE_STAND_LEAN = 0.12;      // rad: how a bike left on its stand leans (to its left)
 const BIKE_STAND_STEER = 0.3;      // rad: and how far its front wheel is turned
 const HINT_ON = 'E · get on the bike', HINT_OFF = 'E · get off';
+const HINT_EDGE = 'The campus ends here', EDGE_STAY = 1.2; // s that it stays after the last push
 const RIDE_NONE = 0, RIDE_APPROACH = 1, RIDE_MOUNT = 2, RIDE_ON = 3, RIDE_OFF = 4;
 // --------------------------------------------------------------------------------------------
 
@@ -173,13 +176,17 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   scene.add(object);
   // With the sun's shadow map on, the character casts a real shadow: fade the blob out just before
   // it is drawn (setLift() puts the opacity back every frame, so turning shadows off restores it).
-  shadow.mesh.onBeforeRender = (renderer) => { if (renderer.shadowMap.enabled) shadow.mesh.material.opacity = 0; };
+  shadow.mesh.onBeforeRender = (renderer) => { if (renderer.shadowMap.enabled && !indoors) shadow.mesh.material.opacity = 0; };
 
   const pos = object.position;
   const vel = new THREE.Vector2(); // x, z in m/s
   let yaw = 0;
   let groundAt = null;             // (x, z, from) -> height of the ground (platforms, steps, decks), from setGround()
   let roofBoom = null;             // from setRoof()
+  let atEdge = 0;                  // s: pushing against the border of the world (src/world-edge.js) until just now
+  const way = { x: 0, z: 0 };
+  /** Take from a velocity what would run into the border, softly. */
+  const softly = (v, b, r) => { if (collision.border?.soften(pos.x, pos.z, v, 'x', b, r)) atEdge = EDGE_STAY; };
   let turnRate = 0;                // rad/s, how fast the body is swinging round right now
 
   let camYaw = 0, camPitch = CAM_PITCH;          // smoothed
@@ -203,7 +210,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // browser shortcut (Ctrl+W, Cmd+S, Alt+Left ...).
     if (typingIn(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === KEY_NEXT_CHARACTER) { if (!e.repeat) nextCharacter(); return; }
-    if (e.code === KEY_BIKE) { if (!e.repeat && !fly) toggleBike(); return; }
+    // E: a door or a lift first (src/interiors.js), then the bikes; nothing of it in the air
+    if (e.code === KEY_BIKE) { if (!e.repeat && !fly && !(ride === RIDE_NONE && interact?.act())) toggleBike(); return; }
     if (e.code === KEY_FLY) { if (!e.repeat) toggleFly(); return; }
     if (e.code === KEY_RISE) e.preventDefault(); // would press the button that has the focus
     if (!e.repeat && canFly && (e.code === KEY_RISE || e.code === 'KeyW')) {
@@ -272,7 +280,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
 
   /** F: take off; in the air, let go and drop to the ground, where there is ground below. */
   function toggleFly() {
-    if (!canFly || ride !== RIDE_NONE) return;
+    if (!canFly || ride !== RIDE_NONE || indoors) return; // (no take-off indoors: there are ceilings)
     if (!fly) { fly = FLY_ON; flyFast = false; flyVel.set(vel.x, 5, vel.y); return; } // off the ground at once
     if (fly === FLY_FALL) { fly = FLY_ON; return; }
     const g = under(pos.x, pos.z, pos.y);
@@ -294,10 +302,13 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       flyVel.z += ((-c * iz - s * ix) * n - flyVel.z) * k;
       flyVel.y += (iy * (flyFast ? FLY_CLIMB_FAST : FLY_CLIMB) - flyVel.y) * k;
     }
+    softly(flyVel, 'z', 1);
     const B = collision.bounds, steps = Math.max(1, Math.ceil(flyVel.length() * dt / FLY_STEP)), h = dt / steps;
     for (let i = 0; i < steps && fly; i++) {
       const stuck = !airFree(pos.x, pos.y, pos.z); // (an arcade, a doorway: let it out)
-      const x = clamp(pos.x + flyVel.x * h, B.minX + 1, B.maxX - 1), z = clamp(pos.z + flyVel.z * h, B.minZ + 1, B.maxZ - 1);
+      way.x = clamp(pos.x + flyVel.x * h, B.minX + 1, B.maxX - 1); way.z = clamp(pos.z + flyVel.z * h, B.minZ + 1, B.maxZ - 1);
+      collision.border?.keep(way, 1);
+      const { x, z } = way;
       if (stuck || airFree(x + Math.sign(flyVel.x) * FLY_REACH, pos.y, pos.z)) pos.x = x; else flyVel.x = 0;
       if (stuck || airFree(pos.x, pos.y, z + Math.sign(flyVel.z) * FLY_REACH)) pos.z = z; else flyVel.z = 0;
       const g = under(pos.x, pos.z, pos.y), y = Math.min(FLY_TOP, pos.y + flyVel.y * h);
@@ -328,6 +339,12 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const steps = Math.min(200, Math.max(1, Math.ceil(dist / (PLAYER_RADIUS * 0.5))));
     let hit = false;
     for (let i = 0; i < steps; i++) {
+      if (indoors) {
+        const r = indoors.resolve(pos.x + dx / steps, pos.z + dz / steps, pos.x, pos.z);
+        pos.x = r.x; pos.z = r.z;
+        if (r.hit) hit = true;
+        continue;
+      }
       const r = collision.resolve(pos.x + dx / steps, pos.z + dz / steps, PLAYER_RADIUS, footing(), footing() + PLAYER_HEIGHT); // 2D: as from the street
       if (groundAt && !stepOk(r.x, r.z)) {
         // the face of a platform: along it if there is a way, never up it
@@ -366,7 +383,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       const n = 1 / Math.hypot(ix, iz);
       const s = Math.sin(lookYaw), c = Math.cos(lookYaw);
       // forward = (-s, -c), right = (c, -s)
-      const speed = held(KEY_RUN) ? RUN_SPEED : WALK_SPEED;
+      const speed = held(KEY_RUN) ? indoors?.run ?? RUN_SPEED : indoors?.walk ?? WALK_SPEED;
       wantX = (-s * iz + c * ix) * n * speed;
       wantZ = (-c * iz - s * ix) * n * speed;
     }
@@ -377,6 +394,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (dv <= maxDv) vel.set(wantX, wantZ);
     else { vel.x += (dvx / dv) * maxDv; vel.y += (dvz / dv) * maxDv; }
 
+    softly(vel, 'y', PLAYER_RADIUS);
     const speed = vel.length();
     if (speed > 1e-4) {
       const x0 = pos.x, z0 = pos.z;
@@ -471,7 +489,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
 
   /** The parked bike within reach, or -1. */
   function nearestBike() {
-    if (!bikes || !character) return -1;
+    if (!bikes || !character || indoors) return -1;
     const L = bikes.list;
     let best = -1, bd = BIKE_REACH * BIKE_REACH;
     for (let k = 0; k < L.length; k++) {
@@ -578,6 +596,13 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     let turn = omega * dt;
     if (has && turn * diff > 0 && Math.abs(turn) > Math.abs(diff)) turn = diff;
     yaw = wrapAngle(yaw + turn);
+    way.x = -Math.sin(yaw) * bSpeed; way.z = -Math.cos(yaw) * bSpeed;
+    softly(way, 'z', PLAYER_RADIUS);
+    const free = Math.hypot(way.x, way.z);
+    if (free < bSpeed - 1e-6) { // along the border: the bike turns with it
+      if (free > 0.3) yaw = wrapAngle(yaw + wrapAngle(Math.atan2(-way.x, -way.z) - yaw) * damp(BIKE_EDGE_TURN, dt));
+      bSpeed = free;
+    }
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     if (bSpeed > 1e-4) {
       const x0 = pos.x, z0 = pos.z;
@@ -632,13 +657,20 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       c.setLean(settleK, BIKE_STAND_LEAN * e, 0); c.setSteer(settleK, settleSteer0 + (BIKE_STAND_STEER - settleSteer0) * e);
       if (settleT >= 0.5) settleK = -1;
     }
+    if (atEdge > 0) { atEdge -= dt; setHint(HINT_EDGE); return; }
     if (fly) { setHint(noLanding > 0 ? HINT_NO_LANDING : HINT_FLY); return; }
-    setHint(ride === RIDE_ON && !wantOff ? HINT_OFF : ride === RIDE_NONE && nearestBike() >= 0 ? HINT_ON : '');
+    setHint(ride === RIDE_NONE && interact?.hint ? interact.hint : ride === RIDE_ON && !wantOff ? HINT_OFF : ride === RIDE_NONE && nearestBike() >= 0 ? HINT_ON : '');
   }
 
+  // ---- indoors ---------------------------------------------------------------------------------
+  // While the player is inside a building src/interiors.js answers for walls, floors and the camera's
+  // boom: { resolve(x, z, fromX, fromZ), feet, reach(focus, dir, wanted), walk, run, boom }. null: outdoors.
+  let indoors = null;
+  let interact = null;             // { act(): boolean, hint: string }: E is offered to it first
+
   // ---- camera ----------------------------------------------------------------------------------
-  /** No place for the camera: in a building or, from down on the low ground (src/land.js), in the earth behind its walls. */
-  const shut = (x, y, z) => (landY(x, z) > y && landY(pos.x, pos.z) < 0) || !!collision.pointInSolid?.(x, y, z);
+  /** No place for the camera: in a building or, from down on the low ground (src/land.js), in the earth behind its walls. Indoors src/interiors.js answers. */
+  const shut = (x, y, z) => !indoors && ((landY(x, z) > y && landY(pos.x, pos.z) < 0) || !!collision.pointInSolid?.(x, y, z));
   /**
    * How far the boom can reach from the focus along `dir` before the camera would be inside a
    * building (or under the ground): walk out in steps, stop at the first blocked sample, bisect,
@@ -646,6 +678,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
    * can be 0: the camera then sits at the focus, inside the (hidden) character.
    */
   function freeBoom(wanted) {
+    if (indoors) return indoors.reach(focus, dir, wanted);
     let limit = wanted;
     if (dir.y < -1e-4) limit = Math.min(limit, Math.max(0, (focus.y - CAM_MIN_Y - (pos.y > 1.5 ? pos.y : Math.min(0, pos.y + 0.15))) / -dir.y));
     limit = roofBoom?.(focus, dir, limit, pos.y) ?? limit;
@@ -673,7 +706,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const kLook = snap ? 1 : damp(CAM_LOOK_RATE, dt);
     camYaw += wrapAngle(lookYaw - camYaw) * kLook;
     camPitch += (lookPitch - camPitch) * kLook;
-    camDistance += (zoom - camDistance) * (snap ? 1 : damp(CAM_ZOOM_RATE, dt));
+    camDistance += ((indoors ? Math.min(zoom, indoors.boom) : zoom) - camDistance) * (snap ? 1 : damp(CAM_ZOOM_RATE, dt));
 
     const fx = pos.x, fy = pos.y + CAM_FOCUS_HEIGHT, fz = pos.z;
     if (snap) focus.set(fx, fy, fz);
@@ -681,7 +714,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       const k = damp(CAM_FOLLOW_RATE, dt);
       focus.x += (fx - focus.x) * k; focus.y += (fy - focus.y) * k; focus.z += (fz - focus.z) * k;
       // the lagging focus must not cut a corner through a building: the player's own chest never does
-      if (collision.pointInSolid?.(focus.x, focus.y, focus.z)) focus.set(fx, fy, fz);
+      if (shut(focus.x, focus.y, focus.z)) focus.set(fx, fy, fz);
     }
 
     // from the focus back to the camera: -forward(camYaw), raised by the pitch
@@ -704,8 +737,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   // ramp never pops.
   const GROUND_RATE = 14;          // 1/s
   function followGround(dt) {
-    if (!groundAt || fly) return;
-    const g = groundAt(pos.x, pos.z, pos.y), d = g - pos.y;
+    if (fly || (!groundAt && !indoors)) return;
+    const g = indoors ? indoors.feet : groundAt(pos.x, pos.z, pos.y), d = g - pos.y;
     pos.y = Math.abs(d) < 0.002 ? g : pos.y + d * (1 - Math.exp(-GROUND_RATE * dt));
   }
 
@@ -781,6 +814,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     set yaw(v) { yaw = wrapAngle(v); object.rotation.y = yaw; },
     /** Current speed over the ground, m/s. */
     get speed() { return vel.length(); },
+    /** The same as a vector: x and z (as y), m/s. */
+    get velocity() { return vel; },
     /** Where the camera looks (same convention as yaw) and how high it sits, radians. */
     get cameraYaw() { return camYaw; },
     get cameraPitch() { return camPitch; },
@@ -808,12 +843,32 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     setRiver(fn) { riverAt = fn; },
     /** The ground height the player follows (what setGround() was given), or null. */
     get groundAt() { return groundAt; },
-    /** Move by (dx, dz) through collision, as normal movement does (e.g. pushed out of other bodies). Camera and facing are left alone. */
-    displace(dx, dz) { if (!fly) moveBy(dx, dz); },
+    /** Move by (dx, dz) through collision, as normal movement does. Camera and facing are left alone; nothing pushes who flies.
+     *  With `dt`: pushed out of another body, which moves at `speed`. No faster than both go together and a little more,
+     *  so that who squeezes out between two parked cars does not jump. */
+    displace(dx, dz, dt = 0, speed = 0) {
+      if (fly) return;
+      const d = Math.hypot(dx, dz), most = dt > 0 ? (vel.length() + speed + PUSH_EASE) * dt : d, k = d > most ? most / d : 1;
+      moveBy(dx * k, dz * k);
+    },
     /** May F take off? (src/main.js: only in the development server) */
     get canFly() { return canFly; },
     set canFly(v) { canFly = !!v; },
     get flying() { return fly !== FLY_NONE; },
+    /** Inside a building (src/interiors.js): what answers instead of the outdoors' collision; null: outdoors. */
+    setIndoors(way) { indoors = way; },
+    get indoors() { return !!indoors; },
+    /** { act(), hint }: gets the E key before the bikes do. */
+    setInteract(i) { interact = i; },
+    /** Up or down by dy at once, camera and all (a lift). */
+    lift(dy) { pos.y += dy; focus.y += dy; updateCamera(0.001); },
+    /** Put the player exactly here, without asking the outdoors' collision. */
+    place(x, y, z, newYaw = yaw) {
+      pos.set(x, y, z); vel.set(0, 0); turnRate = 0; fly = FLY_NONE; flyVel.set(0, 0, 0);
+      yaw = lookYaw = camYaw = wrapAngle(newYaw);
+      object.rotation.y = yaw;
+      updateCamera(0, true);
+    },
   };
   updateCamera(0, true);
   api.characterReady = setCharacter(CHARACTER_NAMES.includes(stored) ? stored : DEFAULT_CHARACTER);

@@ -33,7 +33,7 @@ export function deckLamps(decks, placed, { data, extra = [] }) {
   }
   placed.push(...extra.filter((L) => !listed(L.x, L.z) && !placed.some((o) => Math.hypot(o.x - L.x, o.z - L.z) < 14)).map((L) => ({ ...L, look: L.look ?? 'river' })));
 
-  const put = (l, s, u, more = {}) => { const p = decks.station(l, s), e = u < 0 ? -1 : 1; placed.push({ x: p.x + p.nx * u, z: p.z + p.nz * u, kind: 0, cls: 'trunk', look: 'river', dx: -p.nx * e, dz: -p.nz * e, ax: p.tx, az: p.tz, layer: l.layer ?? 1, y: p.y, floor: p.y, slope: (decks.station(l, Math.min(l.length, s + 4)).y - decks.station(l, Math.max(0, s - 4)).y) / 8, ...more }); };
+  const put = (l, s, u, more = {}) => { const p = decks.station(l, s), e = u < 0 ? -1 : 1; placed.push({ x: p.x + p.nx * u, z: p.z + p.nz * u, kind: 0, cls: 'trunk', look: l.pike || l.slip ? 'highway' : 'river', dx: -p.nx * e, dz: -p.nz * e, ax: p.tx, az: p.tz, layer: l.layer ?? 1, y: p.y, floor: p.y, slope: (decks.station(l, Math.min(l.length, s + 4)).y - decks.station(l, Math.max(0, s - 4)).y) / 8, ...more }); };
   for (const l of decks.legs) {
     const list = own.get(l) ?? [];
     if (l.kind === 'bridge') {
@@ -47,7 +47,7 @@ export function deckLamps(decks, placed, { data, extra = [] }) {
     } else if (l.kind === 'flyover') {
       for (const a of list) { const p = decks.station(l, a.s); put(l, a.s, a.u < 0 ? -p.l + 0.1 : p.r - 0.1); }
       // (a leg without a single recorded lamp, where no list covers it: one every 36 m on its left)
-      if (!list.length && l.id !== 'cg-ne') for (let s = l.id === 'cg-main' ? 12 : 58, k = 0; s < l.length - 12; s += 36, k++) {
+      if (!list.length && l.id !== 'cg-ne' && !l.slip) for (let s = l.id === 'cg-main' ? 12 : 58, k = 0; s < l.length - 12; s += 36, k++) {
         const e = l.id === 'cg-main' && k % 2 ? 1 : -1, p = decks.station(l, s), u = e < 0 ? -p.l + 0.15 : p.r - 0.15;
         if (!decks.joined(l, p.x + p.nx * (u + e * 0.6), p.z + p.nz * (u + e * 0.6), p.y)) put(l, s, u);
       }

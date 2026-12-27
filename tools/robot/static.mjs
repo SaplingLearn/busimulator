@@ -53,6 +53,7 @@ export function buildReach(w, edges) {
   const buf = new SharedArrayBuffer(W * H), free = new Uint8Array(buf).fill(1);
   const X = (i) => B.minX + (i + 0.5) * RES, Z = (j) => B.minZ + (j + 0.5) * RES;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { if (j > 1 && j < H - 2 && i === 2) i = W - 2; free[j * W + i] = 0; } // the map's rim
+  if (w.edge) for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (free[j * W + i] && w.edge.distance(X(i), Z(j)) < R) free[j * W + i] = 0; // and the border of the player's world
   const ii = (x) => Math.floor((x - B.minX) / RES), jj = (z) => Math.floor((z - B.minZ) / RES);
   // the insides (even-odd by scanline) ...
   for (const s of col.solids) {

@@ -29,6 +29,7 @@ export const STAGES = [
   ['markings', 1, 'Painting the streets'],
   ['look-fields', 6, 'Hanging the street lamps'],
   ['people', 3, 'Inviting traffic and people'],
+  ['beyond', 2, 'Drawing the city around it'],
   ['forest', 9, 'Planting the trees'],
   ['planting', 4, 'Setting out benches and gardens'],
   ['streets', 3, 'Paving the sidewalks'],

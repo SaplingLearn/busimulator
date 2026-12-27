@@ -138,7 +138,7 @@ function plan(w, D, edges, reach, quick) {
   });
   for (let i = Math.floor(B.minX / 50); i <= B.maxX / 50; i++) for (let j = Math.floor(B.minZ / 50); j <= B.maxZ / 50; j++) for (let k = 0; k < (quick ? 2 : 30); k++) add(`line:${i},${j}:${k}:${GAIT[k % 3]}`, (i + 0.5) * 50, (j + 0.5) * 50);
   (w.places.platforms ?? []).forEach((pl, i) => out.push({ id: `platform:${i}`, at: [0, 0], cell: 2e6 + i }));
-  D.doors.forEach((d, i) => d.x > w.bounds.minX + 2 && d.x < w.bounds.maxX - 2 && d.z > w.bounds.minZ + 2 && d.z < w.bounds.maxZ - 2 && add(`door:${i}:${i % 2 ? 'run' : 'walk'}`, d.x, d.z));
+  D.doors.forEach((d, i) => d.x > w.bounds.minX + 2 && d.x < w.bounds.maxX - 2 && d.z > w.bounds.minZ + 2 && d.z < w.bounds.maxZ - 2 && w.edge.distance(d.x, d.z) > 2 && add(`door:${i}:${i % 2 ? 'run' : 'walk'}`, d.x, d.z));
   const T = { tree: w.trees.n, lamp: w.lamps.length / 4, item: w.items.filter((i) => i.t !== 'bladeLamp').length, post: w.signals.pedHeads.length + w.signals.heads.length };
   const at = { tree: (i) => [w.trees.x[i], w.trees.z[i]], lamp: (i) => [w.lamps[i * 4], w.lamps[i * 4 + 1]] };
   const its = w.items.filter((i) => i.t !== 'bladeLamp'), posts = [...w.signals.pedHeads.map((h) => [h.x, h.z]), ...w.signals.heads.map((h) => [h.poleX, h.poleZ])];

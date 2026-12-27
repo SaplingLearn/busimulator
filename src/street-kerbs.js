@@ -2,7 +2,7 @@
 // their warning panels, driveway aprons, cycle track ramps, street ends, the raised crossing. Everything comes from the lists of
 // src/surface.js, so what is drawn is what surfaceY answers.
 //
-//   streetKerbs(async () => surface) -> batch      baked (src/baked.js), part of the first picture
+//   streetKerbs(async () => ({ surface, roadnet })) -> batch      baked (src/baked.js), part of the first picture
 //
 // One ChunkedBatch (one draw call), Lambert, front faces only, drawn after the openings of
 // src/ground.js and the railway's (renderOrder -8.4; see the list at the top of ground.js). The joints
@@ -19,6 +19,7 @@ import { ROAD_Y, KERB_WIDTH, RAIL_BED_Y } from './surface.js';
 import { lookUniforms } from './look.js';
 import { sinkPoly } from './land.js';
 import { KERB_GLSL, KERB_PARS, RELIEF_GLSL } from './street-surface.js';
+import { trackRuns } from './ground-paving.js';
 
 export const STREET_COLORS = {
   granite: 0xbcbdbb,
@@ -28,6 +29,7 @@ export const STREET_COLORS = {
   tactile: 0xe0a62a,      // the city's yellow (Roadway Design Standards 2026, sheet R.5; docs/streets/markings_covers.md), a little weathered
  
   track: 0x4a4c51,        // MARKING_COLORS.trackAsphalt
+  trackBrick: 0xa04c37,   // ... .trackBrick
   asphalt: 0x838489,      // PALETTE.road: the slopes of the raised crossing
   table: 0xa2573f,        // its top: brick, as the other brick crossings
 };
@@ -71,8 +73,32 @@ class Mesh3 {
   }
 }
 
-/** The geometry alone (no scene: also runs under node). Returns { parts, triangles }. */
-export function buildStreetKerbs(surface) {
+/** The cycle tracks as convex pieces [x, z, ...], a little wider than their asphalt: a ramp or an apron that lies across one
+ *  is asphalt there (its sides stay parallel, no wedge of concrete cuts into it). */
+function trackStrips(surface, net) {
+  const out = [], half = 0.76 + 0.15, add = (pts, brick) => {
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      const ax = pts[i], az = pts[i + 1], ex = pts[i + 2] - ax, ez = pts[i + 3] - az, l = Math.hypot(ex, ez); if (l < 0.05) continue;
+      const ux = ex / l, uz = ez / l, e = 0.12, P = (a, r) => [ax + ux * a - uz * r, az + uz * a + ux * r];
+      out.push(Object.assign([...P(-e, -half), ...P(l + e, -half), ...P(l + e, half), ...P(-e, half)], { brick }));
+    }
+  };
+  for (const r of trackRuns(surface, net).runs) add(r.pts, r.brick);
+  return out;
+}
+/** Cut a convex polygon of points [x, y, z] along a convex piece q: [what lies inside or null, the rest]. */
+function cutBy(poly, q) {
+  const rest = []; let p = poly;
+  for (let i = 0; i < q.length && p; i += 2) {
+    const j = (i + 2) % q.length, ex = q[j] - q[i], ez = q[j + 1] - q[i + 1], side = (v) => ex * (v[2] - q[i + 1]) - ez * (v[0] - q[i]), inn = [], out = [];
+    p.forEach((a, k) => { const b = p[(k + 1) % p.length], s = side(a), t = side(b); (s >= 0 ? inn : out).push(a); if ((s >= 0) !== (t >= 0)) { const f = s / (s - t), m = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; inn.push(m); out.push(m); } });
+    if (out.length > 2) rest.push(out); p = inn.length > 2 ? inn : null;
+  }
+  return p ? [p, rest] : [null, [poly]];
+}
+
+/** The geometry alone (no scene: also runs under node). Returns { parts, triangles }. net: src/roadnet.js, for the cycle tracks. */
+export function buildStreetKerbs(surface, net = null) {
   const M = new Mesh3(), F = new Mesh3(), C = STREET_COLORS, S = surface, W = KERB_WIDTH;
   // ---- kerbs ---------------------------------------------------------------------------------------
   // The segments along each line, straight neighbours joined, faces and tops cut out at the mouths.
@@ -139,27 +165,37 @@ export function buildStreetKerbs(surface) {
 
   // ---- ramps and aprons -----------------------------------------------------------------------------
   const up = (f) => { const l = Math.hypot(f.a, 1, f.b); return [-f.a / l, 1 / l, -f.b / l]; };
+  const tracks = trackStrips(S, net);
   for (const m of [...S.ramps, ...S.aprons]) {
-    const ramp = m.kind === 'ramp', color = ramp ? C.concrete : C.apron, k = KIND.concrete;
+    const ramp = m.kind === 'ramp', slip = !ramp && S.roads[m.road]?.k !== 'service', color = slip ? C.asphalt : ramp ? C.concrete : C.apron, k = slip ? KIND.plain : KIND.concrete; // (a slip road climbs in asphalt, no stone across it)
     const y0 = ROAD_Y + m.lip, slope = -y0 / m.depth, l = Math.hypot(slope, 1), n = [-m.nx * slope / l, 1 / l, -m.nz * slope / l];
     const P = (u, v) => [m.x - m.nz * u + m.nx * v, y0 + slope * v + (v >= m.depth ? TOP_Y : 0), m.z + m.nx * u + m.nz * v];
     const strip = (v0, v1, hex, kind) => M.poly([P(-m.half, v0), P(m.half, v0), P(m.half, v1), P(-m.half, v1)], n, hex, kind, [[-m.half, v0], [m.half, v0], [m.half, v1], [-m.half, v1]]);
     // the kerb stone goes on through the mouth, laid flush
-    strip(0, W, C.granite, KIND.granite);
-    if (ramp) { strip(W, W + m.pad, C.tactile, KIND.domes); strip(W + m.pad, m.depth, color, k); } else strip(W, m.depth, color, k);
+    if (!slip) strip(0, W, C.granite, KIND.granite);
+    const near = tracks.filter((q) => { for (let i = 0; i < q.length; i += 2) if (Math.hypot(q[i] - m.x, q[i + 1] - m.z) < 5) return true; const ex = q[2] - q[0], ez = q[3] - q[1], t = Math.max(0, Math.min(1, ((m.x - q[0]) * ex + (m.z - q[1]) * ez) / (ex * ex + ez * ez))); return Math.hypot(q[0] + ex * t - m.x, q[1] + ez * t - m.z) < 5; });
+    const along = (r) => r.map((v) => [(v[0] - m.x) * -m.nz + (v[2] - m.z) * m.nx, (v[0] - m.x) * m.nx + (v[2] - m.z) * m.nz]);
+    /** A sloping piece in concrete, and in the asphalt or brick of a cycle track where one runs over it. */
+    const paved = (p, nn) => {
+      let rest = [p];
+      for (const q of near) { const next = []; for (const r of rest) { const [inn, out] = cutBy(r, q); if (inn) M.poly(inn, nn, q.brick ? C.trackBrick : C.track, q.brick ? KIND.brick : KIND.plain, q.brick ? along(inn) : undefined); next.push(...out); } rest = next; }
+      for (const r of rest) M.poly(r, nn, color, k, along(r));
+    };
+    const middle = (v0) => paved([P(-m.half, v0), P(m.half, v0), P(m.half, m.depth), P(-m.half, m.depth)], n);
+    if (ramp) { if (m.pad > 0) strip(W, W + m.pad, C.tactile, KIND.domes); middle(W + m.pad); } else middle(slip ? 0 : W);
     if (m.lip > 0.005) { const a = P(-m.half, 0), b = P(m.half, 0); M.poly([[a[0], ROAD_Y - FOOT, a[2]], [b[0], ROAD_Y - FOOT, b[2]], b, a], [-m.nx, 0, -m.nz], C.graniteFace, KIND.granite, [[-m.half, 0], [m.half, 0], [m.half, 0.1], [-m.half, 0.1]]); }
     for (const [front, tip, back] of [[m.a, m.tl, m.d], [m.b, m.tr, m.c]]) {
       const f = S.facets.find((x) => x.of === m && x.part === 'flare' && x.poly.includes(tip[0]));
       const v3 = (q) => [q[0], q[2] + (q[2] > -0.001 ? TOP_Y : 0), q[1]];
-      if (f) M.poly([v3(front), v3(tip), v3(back)], up(f), color, k, [[0, 0], [1, 0], [0, 1]]);
+      if (f) paved([v3(front), v3(tip), v3(back)], up(f));
       // the stone that slopes from the kerb's height down to the mouth
       M.poly([[front[0], ROAD_Y - FOOT, front[1]], [tip[0], ROAD_Y - FOOT, tip[1]], v3(tip), v3(front)], [-m.nx, 0, -m.nz], C.graniteFace, KIND.granite, [[0.05, 0], [0.9, 0], [0.9, 0.15], [0.05, 0.03]]);
     }
   }
   // ---- streets that rise to a lane at their end: the slope, and the kerb that dies out either side
-  for (const e of [...S.ends, ...S.bikeRamps.map((b) => b.ramp).filter(Boolean)]) {
+  for (const e of [...S.ends, ...S.bikeRamps.filter((b) => b.ramp).map((b) => ({ ...b.ramp, brick: net?.bikeways[b.bikeway]?.surface === 'brick' }))]) {
     const v = (q) => [q[0], q[2] + (q[2] > -0.001 ? TOP_Y : 0), q[1]], l = Math.hypot(0.15 / e.depth, 1), n = [e.nx * ROAD_Y / e.depth / l, 1 / l, e.nz * ROAD_Y / e.depth / l];
-    F.poly([v(e.a), v(e.b), v(e.c), v(e.d)], n, e.kind === 'bike' ? C.track : C.asphalt, KIND.plain);
+    F.poly([v(e.a), v(e.b), v(e.c), v(e.d)], n, e.kind !== 'bike' ? C.asphalt : e.brick ? C.trackBrick : C.track, KIND.plain);
     for (const [p, q, s] of [[e.a, e.d, 1], [e.b, e.c, -1]]) M.poly([[p[0], ROAD_Y - FOOT, p[1]], [q[0], TOP_Y, q[1]], [p[0], TOP_Y, p[1]]], [-e.nz * s, 0, e.nx * s], C.graniteFace, KIND.granite, [[0, 0], [e.depth, 0.15], [0, 0.15]]);
   }
   // ---- the raised crossing ----------------------------------------------------------------------------
@@ -186,9 +222,9 @@ export function streetMaterial() {
   return m;
 }
 
-/** The batch alone, for the first picture. surface(): only asked for when nothing is baked. */
-export async function streetKerbs(surface) {
-  const batch = await bakedBatch('streets', async () => buildStreetKerbs(await surface()).parts, streetMaterial(), { facing: true });
+/** The batch alone, for the first picture. made() -> { surface, roadnet }: only asked for when nothing is baked. */
+export async function streetKerbs(made) {
+  const batch = await bakedBatch('streets', async () => { const { surface, roadnet } = await made(); return buildStreetKerbs(surface, roadnet).parts; }, streetMaterial(), { facing: true });
   batch.renderOrder = -8.4;
   batch.receiveShadow = true;
   return batch;

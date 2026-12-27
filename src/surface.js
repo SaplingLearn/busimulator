@@ -58,6 +58,9 @@ const LEVEL_CLASSES = new Set(['service', 'motorway', 'motorway_link']);
 export const isLowered = (r) => !r.deck && !LEVEL_CLASSES.has(r.k) && (r.l ?? 0) >= 0;
 
 export const CORNER = { radius: 4.5, minor: 3.5, least: 0.6, angle: 24 };
+/** A step in a straight kerb that is made good: at most `chord` long, a bump this deep, a dent this deep; the kerb runs
+ *  within `turn` degrees of the straight line for `run` m on both sides. */
+const NOTCH = { chord: 10.5, bump: 2.5, dent: 2.5, least: 0.1, turn: 11, run: 2.5 };
 /** What is tried for a ramp, in this order: metres along the kerb from the walk's middle, half width, least
  *  flare, and whether it follows the walk instead of standing square to the kerb. */
 const RAMP_TRIES = [[0, 1, 0.45], [0, 0.61, 0.45], ...[0.7, -0.7, 1.3, -1.3].map((u) => [u, 0.61, 0.45]), [0, 0.61, 0.15], [0, 0.61, 0.15, true], ...[0.7, -0.7, 1.3, -1.3].map((u) => [u, 0.5, 0.15])];
@@ -162,7 +165,7 @@ class Grid {
   }
 }
 const NONE = [];
-const EDGE = 150; // m that a street runs on past the edge of the map, so that none ends in sight in a round blob
+const EDGE = 150, OUTER = 130; // m that a street runs on past the edge of the map, so that none ends in sight in a round blob
 
 // --------------------------------------------------------------------------------------------------
 
@@ -414,6 +417,49 @@ export function createSurface({ ground, layout = null, net = null, collision = n
   /** Within 300 m of the railway, which runs down the campus: arcs get their full number of steps there. */
   const spine = []; if (layout) for (let q = {}, s = 0; s < layout.length; s += 60) { layout.at(s, q); spine.push(q.x, q.z); }
   const nearLine = (x, z) => { if (!spine.length || x > 600) return true; for (let i = 0; i < spine.length; i += 2) if (hyp(spine[i] - x, spine[i + 1] - z) < 300) return true; return false; };
+  /** Steps of a kerb line that runs on straight behind them, where two pieces of a street join: a bump of sidewalk is cut
+   *  away, a dent in it filled. */
+  let smoothed = 0;
+  function smoothKerbs(lines) {
+    const { chord, bump, dent, least, turn } = NOTCH, cos = Math.cos(turn * Math.PI / 180), plain = (g) => g.piece.rank < 860 && g.piece.kind !== 'path';
+    for (const l of lines) {
+      const p = l.pts, n = l.segs.length, len = l.segs.map((g) => hyp(g.bx - g.ax, g.bz - g.az)), at = (i) => (l.closed ? (i + n) % n : i);
+      /** the kerb's direction over `NOTCH.run` m before point i, or after it; null where it bends there */
+      const leg = (i, dir) => {
+        let d = 0, ux = 0, uz = 0;
+        for (let k = 0; k < 12 && d < NOTCH.run; k++) {
+          const g = at(dir < 0 ? i - 1 - k : i + k); if (g < 0 || g >= n || !plain(l.segs[g])) return null;
+          const vx = (l.segs[g].bx - l.segs[g].ax) / len[g], vz = (l.segs[g].bz - l.segs[g].az) / len[g];
+          if (d && (vx * ux + vz * uz) / hyp(ux, uz) < cos) return null;
+          ux += vx * len[g]; uz += vz * len[g]; d += len[g];
+        }
+        const L = hyp(ux, uz); return d < NOTCH.run ? null : [ux / L, uz / L];
+      };
+      for (let i = 0; i < n; i++) {
+        const A = leg(i, -1); if (!A) continue;
+        const ax = p[2 * i], az = p[2 * i + 1]; let run = 0, hit = 0;
+        for (let k = 1; k <= Math.min(14, n - 2) && run < chord * 1.6 && !hit; k++) {
+          const g = at(i + k - 1); if (g >= n || !plain(l.segs[g])) break;
+          run += len[g]; if (k < 2) continue;
+          const e = at(i + k), bx = l.segs[g].bx, bz = l.segs[g].bz, L = hyp(bx - ax, bz - az); if (L < 0.3 || L > chord) continue;
+          const ux = (bx - ax) / L, uz = (bz - az) / L; if (ux * A[0] + uz * A[1] < cos) continue;
+          let lo = 0, hi = 0; for (let m = 1; m < k; m++) { const q = at(i + m), v = (p[2 * q] - ax) * uz - (p[2 * q + 1] - az) * ux; lo = Math.min(lo, v); hi = Math.max(hi, v); } // + to the sidewalk
+          if (Math.max(hi, -lo) < least || hi > dent || -lo > bump) continue;
+          const B = leg(e, 1); if (!B || ux * B[0] + uz * B[1] < cos) continue;
+          if (lo < -least / 2 && [0.2, 0.5, 0.8].some((t) => blocked(ax + ux * L * t + uz * 0.5, az + uz * L * t - ux * 0.5, 0.45))) continue;
+          for (let m = 0; m + 1 < k + 1; m++) { // the strip between the step and the straight line, piece by piece
+            const q0 = at(i + m), q1 = at(i + m + 1), P = [p[2 * q0], p[2 * q0 + 1]], Q = m + 1 === k ? [bx, bz] : [p[2 * q1], p[2 * q1 + 1]];
+            const foot = ([x, z]) => { const t = Math.max(0, Math.min(L, (x - ax) * ux + (z - az) * uz)); return [ax + ux * t, az + uz * t]; }, off = ([x, z]) => (x - ax) * uz - (z - az) * ux;
+            const v = off(P) + off(Q); if (Math.abs(v) < 0.02) continue;
+            const q = hull([...P, ...Q, ...foot(Q), ...foot(P)]); if (q.length < 6) continue;
+            const c = convexity(q); if (c) addPiece({ q: c > 0 ? q : reversed(q), open: v < 0, rank: v < 0 ? 855 : 854, road: l.segs[i].piece.road, s0: 0, s1: 0, kind: 'sliver' });
+          }
+          smoothed++; hit = k;
+        }
+        if (hit) i += hit - 1;
+      }
+    }
+  }
   function roundCorners(lines) {
     for (const l of lines) {
       const n = l.segs.length;
@@ -527,6 +573,7 @@ export function createSurface({ ground, layout = null, net = null, collision = n
       }
     }
   }
+  smoothKerbs(chain(boundary()));
   roundCorners(chain(boundary()));
   // hairs of sidewalk left between a rounded corner and the edge of a street that bends there (a few centimetres)
   {
@@ -773,7 +820,7 @@ export function createSurface({ ground, layout = null, net = null, collision = n
           for (const id of facetGrid.near(px, pz)) if (facets[id].of && (facets[id].part === 'middle' || Math.abs(u) <= hw) && inConvex(facets[id].poly, px, pz)) crosses = true;
         }
         if (crosses) { why = 'close'; continue; }
-        const m = mouth('ramp', x, z, nx, nz, hw, fl, fr, depth, 0, { crossing: c.id, crosswalk: c.crosswalk ?? -1, wx, wz, signal: c.signal >= 0, pad: Math.min(RAMP.pad, depth * 0.45) });
+        const m = mouth('ramp', x, z, nx, nz, hw, fl, fr, depth, 0, { crossing: c.id, crosswalk: c.crosswalk ?? -1, wx, wz, signal: c.signal >= 0, pad: c.id >= 0 || net.crosswalks?.[c.crosswalk]?.style === 'none' ? 0 : Math.min(RAMP.pad, depth * 0.45) }); // (a yellow pad only where a crosswalk begins)
         if (m) { ramps.push(m); made = true; break; }
       }
       if (!made) { noRamp[why]++; refused.push({ crossing: c.id, crosswalk: c.crosswalk ?? -1, x: h.x, z: h.z, why: WHY[why] }); }
@@ -889,7 +936,7 @@ export function createSurface({ ground, layout = null, net = null, collision = n
 
   return answers({
     kerbs, segs, refused, islands, ramps, aprons, tables, ends, bikeRamps, bikeLinks, facets, pieces, ways,
-    stats: { corners, walls, cuts, slivers, crumbs, noRamp, shared, open: lines.filter((l) => !l.closed).length, lines: lines.length },
+    stats: { corners, smoothed, walls, cuts, slivers, crumbs, noRamp, shared, open: lines.filter((l) => !l.closed).length, lines: lines.length },
   });
 }
 function box(p) { const q = p.q; p.x0 = p.z0 = Infinity; p.x1 = p.z1 = -Infinity; for (let i = 0; i < q.length; i += 2) { p.x0 = Math.min(p.x0, q[i]); p.x1 = Math.max(p.x1, q[i]); p.z0 = Math.min(p.z0, q[i + 1]); p.z1 = Math.max(p.z1, q[i + 1]); } }
@@ -915,7 +962,9 @@ function shapeEnds(roads, B, ways, streetEnds) {
       let ux = x - p[q], uz = z - p[q + 1]; const l = hyp(ux, uz) || 1; ux /= l; uz /= l;
       const put = (pts, cap) => { ways[i].pts = pts; ways[i].ends[last ? 1 : 0] = cap; };
       const out = (x < B.minX + 1 && ux < -0.2) || (x > B.maxX - 1 && ux > 0.2) || (z < B.minZ + 1 && uz < -0.2) || (z > B.maxZ - 1 && uz > 0.2);
-      if (out) { const add = [x + ux * EDGE, z + uz * EDGE]; put(last ? [...p, ...add] : [...add, ...p], false); continue; }
+      if (r.out || r.goes?.[last ? 1 : 0]) { // the town outside goes on with it (src/beyond-ways.js), as far as the ground is drawn like ours
+        if (r.out && Math.max(B.minX - x, x - B.maxX, B.minZ - z, z - B.maxZ) > OUTER - 1) put(p, false);
+      } else if (out) { const run = r.goes && !isLowered(r) ? 8 : EDGE, add = [x + ux * run, z + uz * run]; put(last ? [...p, ...add] : [...add, ...p], false); continue; }
       if (!isLowered(r)) continue;
       let lane = null, street = false;
       roads.forEach((o, k) => {

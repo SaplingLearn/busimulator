@@ -20,7 +20,7 @@ export const STEEP = 0.62, BEND = 1.5;         // the steepest row (rise over ru
 export const LIGHT = 4;                        // the light that white stands for
 const LEAP = 6, SPENT = 3;                     // blocks a frame when everything has changed, but no new one after so many ms
 const NEAR = 12, FAR = 950;                    // m: what is nearer than NEAR is in the last frame or nowhere
-const CELL = 2, BOX = { x0: -1500, x1: 1560, z0: -730, z1: 250 };
+const CELL = 2, BOX = { x0: -1760, x1: 1860, z0: -1160, z1: 250 }; // (past the edge of the map: src/beyond.js)
 const LAND = 1, HALF = 0.5;                    // heights: 0 water, 1 land at y = 0, then half metres
 const TREE = 255;                              // in `face`: no wall but a crown
 const WATER = WATER_LOW;
@@ -218,9 +218,11 @@ export function createSkyline() {
       });
       yield;
     }
+    const town = ctx.beyond?.town.geometry, tint = town?.attributes.color; // outside the map
+    if (town) yield* enterHouses(map, town.attributes.position, town.index, (i, o) => { o[0] = tint.getX(i); o[1] = tint.getY(i); o[2] = tint.getZ(i); });
     enterDecks(map, ctx.decks); yield;
     const season = ctx.params?.get('season');
-    enterTrees(map, ctx.ground?.treePlan?.trees ?? [], season === 'autumn' ? [0.23, 0.12, 0.03] : season === 'winter' ? [0.075, 0.065, 0.055] : undefined); yield;
+    enterTrees(map, [...(ctx.ground?.treePlan?.trees ?? []), ...(ctx.beyond?.trees ?? [])], season === 'autumn' ? [0.23, 0.12, 0.03] : season === 'winter' ? [0.075, 0.065, 0.055] : undefined); yield;
     const lit = ctx.cityLights?.group.getObjectByName('citylights-windows'), A = lit?.geometry.attributes;
     yield* enterLights(map, { position: A?.position, col: A?.wcol.array, sched: A?.sched.array, n: A ? A.position.count / 4 : 0, gain: lit?.material.uniforms.uIntensity.value ?? 1 }, ctx.cityLights?.headPoints);
     M = map; ready = true;
@@ -249,7 +251,7 @@ export function createSkyline() {
       if (!seen) return;
       const still = ctx.params?.has('t') ?? false; // (a frozen picture has all of it at once)
       if (!ready) {
-        if (!ctx.cityLights?.group || !ctx.ground?.treePlan || !ctx.waterBank) return; // the world is still being put together
+        if (!ctx.cityLights?.group || !ctx.ground?.treePlan || !ctx.waterBank || ctx.beyond === undefined) return; // the world is still being put together
         work ??= survey(ctx);
         const t0 = performance.now();
         do if (work.next().done) break; while (still || performance.now() - t0 < 3);

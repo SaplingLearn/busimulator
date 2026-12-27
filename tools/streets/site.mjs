@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { toWorld, fromWorld } from '../../src/frame.js';
 import { applyStreetRecords, RECORDS_PATH } from '../../src/street-records.js';
+import { COVER_PATH, withCover } from '../../src/cover.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -82,10 +83,11 @@ export const facing = (nx, nz) => Math.atan2(nx, nz);
 const lazy = (o, name, make) => Object.defineProperty(o, name, { configurable: true, enumerable: true, get() { const v = make(); Object.defineProperty(o, name, { value: v, enumerable: true }); return v; } });
 
 // ---- S --------------------------------------------------------------------------------------------------
-export async function createSite() {
+/** cover: false for the bake that makes it (tools/bake_cover.mjs). */
+export async function createSite({ cover = true } = {}) {
   const S = { rand, facing, toWorld, fromWorld };
   // the map with the recorded trees, lamps, hydrants and signs, exactly as loadGround() hands it to the game
-  const ground = applyStreetRecords(readJson('public/data/ground.json'), readJson(`public/${RECORDS_PATH}`));
+  const plain = applyStreetRecords(readJson('public/data/ground.json'), readJson(`public/${RECORDS_PATH}`)), ground = cover ? withCover(plain, readJson(`public/${COVER_PATH}`)) : plain;
   S.ground = ground; S.bounds = ground.bounds;
   // the ways that stand above the ground, as src/main.js marks them: nothing is laid on the street in their place
   const [{ createDecks, markDecks }, { deckLamps }] = await Promise.all([import('../../src/streets/decks.js'), import('../../src/streets/deck-lamps.js')]);
@@ -145,6 +147,9 @@ export async function createSite() {
     for (const k of ['plaza', 'parking', 'pitch', 'water', 'wood', 'grass']) if (flat[k].hit(x, z)) return k;
     return 'base';
   };
+  // what lies on the ground no map names, where S.surface says 'base': 'lot', 'court', 'brick', 'gravel', 'wood', 'lawn' (src/cover.js), or null
+  const under = Object.entries(ground.cover?.areas ?? {}).reverse().map(([k, list]) => { const p = new Polys(80); for (const q of list) p.poly(q, k); return p; });
+  S.cover = (x, z) => { for (const p of under) { const hit = p.hit(x, z); if (hit) return hit.tag; } return null; };
   /** The road over (x, z): its record in ground.json ({ k, w, pts, l }), or null. */
   S.roadAt = (x, z) => roadSegs.hit(x, z)?.tag ?? null;
   /** The building over (x, z), as an OSM id, or null. */
@@ -310,7 +315,7 @@ export async function createSite() {
     for (const t of S.trees) add(t.x, t.z, t.pit === 'none' ? 0.5 : 0.95, 'tree');
     for (const p of [...S.signals.poles, ...S.signals.posts, ...S.signals.bikePosts]) add(p.x, p.z, p.size + 0.1, 'signal');
     for (const f of S.furniture) if (f.t !== 'bladeLamp' && !(f.t === 'signpost' && f.v === 1)) { const s = S.furnitureSize(f.t, f); if (!s || Math.max(s[0], s[1]) < 0.4) add(f.x, f.z, s ? Math.hypot(s[0], s[1]) : 0.1, f.t); else { // a long thing: discs along it
-      const r = Math.min(s[0], s[1]), L = Math.max(s[0], s[1]) - r, n = Math.ceil(L / r), c = Math.cos(f.h), q = Math.sin(f.h); for (let k = -n; k <= n; k++) { const u = (k / n) * L; if (s[0] > s[1]) add(f.x + c * u, f.z - q * u, r, f.t); else add(f.x + q * u, f.z + c * u, r, f.t); } } }
+      const r = Math.min(s[0], s[1]), L = Math.max(s[0], s[1]) - r, n = Math.max(1, Math.ceil(L / r)), c = Math.cos(f.h), q = Math.sin(f.h); for (let k = -n; k <= n; k++) { const u = (k / n) * L; if (s[0] > s[1]) add(f.x + c * u, f.z - q * u, r, f.t); else add(f.x + q * u, f.z + c * u, r, f.t); } } }
     for (const p of S.places.planters ?? []) add(p.x, p.z, Math.hypot(p.w ?? 1.4, p.l ?? 3) / 2, 'planter');
     return g;
   })());

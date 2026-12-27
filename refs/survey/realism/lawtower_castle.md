@@ -1,3 +1,4 @@
+> **The Castle: `cas-castle-722.md` (26 December 2026) replaces what these notes say.**
 > Survey notes for the building detail pass, area `lawtower_castle`, written 22 December 2026 from public sources, the map and the
 > code of that day. Line numbers of tools/make_building_models.py have moved since: search for the function names.
 > The rulings in docs/plan-realism-pass.md win over these notes. READ: has a source. LOOK: seen in a photo. ESTIMATE: ours.

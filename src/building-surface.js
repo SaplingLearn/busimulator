@@ -28,6 +28,8 @@ import { LEDGE_ROWS, NOISE_SIZE, maskLevels, noisePixels, readSurface } from './
 import { ANISOTROPY, ATLAS_BANDS, atlasLookupGlsl, halve, maxTextureSize, patchAtlasMaterial } from './atlas.js';
 import { toWorld } from './frame.js';
 import { LAND_BOX, landY } from './land.js';
+import { frontUse, hallFinder, packSheets } from './glass-sheets.js';
+import { LEAVES_GLSL } from './foliage.js';
 
 export const TABLES_URL = '/models/facade-surface.bin';
 const FOOTPRINTS_URL = '/data/building-footprints.json';
@@ -52,8 +54,8 @@ const KINDS = {
   // masonry
   brick: kind(BRICK),                           // running bond
   brick_old: kind(BRICK),                       // running, Flemish or common bond, by building
-  ashlar: kind({ h: 0.406, l: 0.84, jh: 0.005, jl: 0.005, off: -1, tone: 0.035, relief: 0.002, joint: 0.72, grain: [0.045, 0.045, 0.03, 0.02] }),
-  ashlar_large: kind({ h: 0.61, l: 1.42, jh: 0.006, jl: 0.006, off: -1, tone: 0.028, relief: 0.002, joint: 0.74, grain: [0.045, 0.045, 0.025, 0.02] }),
+  ashlar: kind({ h: 0.406, l: 0.84, jh: 0.005, jl: 0.005, off: -1, tone: 0.035, relief: 0.002, joint: 0.72, grain: [0.055, 0.045, 0.01, 0.03] }),
+  ashlar_large: kind({ h: 0.61, l: 1.42, jh: 0.006, jl: 0.006, off: -1, tone: 0.028, relief: 0.002, joint: 0.74, grain: [0.055, 0.045, 0.006, 0.03] }),
   block: kind({ h: 0.38, l: 0.56, jh: 0.005, jl: 0.005, off: 0.5, tone: 0.035, relief: 0.002, joint: 0.72, grain: [0.035, 0.05, 0, 0.02] }),
   sandstone: kind({ h: 0.3, l: 0.62, jh: 0.007, jl: 0.007, off: -1, tone: 0.08, relief: 0.003, joint: 0.72, grain: [0.06, 0.06, 0.05, 0.02] }),
   rustic: kind({ h: 0.45, l: 1.05, jh: 0.024, jl: 0.02, off: 0.5, tone: 0.03, relief: 0.014, joint: 0.55, grain: [0.045, 0.045, 0.03, 0.02] }),
@@ -96,6 +98,12 @@ const KINDS = {
   sign: kind({ dirt: 0.2, tint: 0 }),
   neon: kind({ dirt: 0, tint: 0 }),
   lampglass: kind({ dirt: 0, tint: 0 }),
+  signlit: kind({ dirt: 0.2, tint: 0 }), // words and faces of the shop signs that are lit after dark (tools/closeup/signs.py)
+  // large bare sheets (tools/closeup/bare_walls.py)
+  render: kind({ h: 3.3, l: 4.9, jh: 0.016, jl: 0.016, off: 0, tone: 0.015, relief: 0.005, joint: 0.55, tile: 0.9, grain: [0.05, 0.05, 0, 0.02] }), // stucco or paint, with the joints that keep it from cracking
+  indoor: kind({ tile: 1.1, grain: [0.045, 0.05, 0, 0.05], dirt: 0, tint: 0 }), // open parking levels: under lamps that burn day and night
+  indoorlamp: kind({ dirt: 0, tint: 0 }),       // those lamps
+  greens: kind({ dirt: 0, tint: 0 }),           // clipped hedges and shrubs, modelled as plain bodies: leaves (src/foliage.js)
 };
 const KIND_NAMES = Object.keys(KINDS);
 /** id of every kind of surface, as in the vertex attribute and the shader */
@@ -112,7 +120,7 @@ const BY_NAME = {
   cas_lime: 'ashlar_large', chapel_stone: 'ashlar', stone: 'ashlar', sandstone: 'sandstone', east_sandstone: 'sandstone',
   east_lime_468: 'ashlar', east_lime_475: 'ashlar', morse_marble: 'ashlar', morse_cfa_buff: 'block', kenmore_lime: 'trim_stone',
   gsu_concrete: 'aggregate', gsu_reveal: 'aggregate', concrete_fin: 'trim_concrete', photonics_spandrel: 'trim_concrete',
-  photonics_deck: 'trim_concrete', photonics_deck_soffit: 'trim_concrete', photonics_deck_floor: 'paving', photonics_deck_core: 'none',
+  photonics_deck: 'trim_concrete', photonics_deck_soffit: 'indoor', photonics_deck_floor: 'indoor', photonics_deck_core: 'indoor',
   myles_gfrc: 'precast', morse_booth_uhpc: 'trim_concrete', morse_booth_uhpc_dk: 'trim_concrete', named_pbr_screen: 'terracotta',
   ord_brownstone: 'rockface', blk_granite: 'granite', chapel_step: 'trim_granite', morse_vine: 'none', morse_vine_dk: 'none',
   roof_gravel: 'gravel', roof_dark: 'membrane', roof_light: 'membrane', roof_green: 'none', roof_metal: 'seam', roof_copper: 'copper',
@@ -126,10 +134,14 @@ const BY_NAME = {
   bay_lime_panels: 'ashlar_large', bay_rubble: 'rockface', bay_ssw_courses: 'rustic', bay_acad_concrete: 'trim_concrete',
 };
 const RULES = [
+  [/^deck_lamp$/, 'indoorlamp'], [/^deck_/, 'indoor'], // tools/closeup/parking.py
   [/awning|canvas|noren/, 'cloth'],
   [/neon/, 'neon'],
+  [/^sg_lit/, 'signlit'],
+  [/^sg_/, 'none'],
   [/^kit_lamp$|^chapel_lamp_glass$|^warren_sign_amber$/, 'lampglass'],
   [/^(blk|wf|warren|ar)_sign|^comm_board/, 'sign'],
+  [/shrub|heather_plant|pink_plant|flower_plant/, 'greens'],
   [/shrub|vine|grass|plant|soil|leaf_green|ivy|awning|fabric|sign|banner|fascia|void|lamp|light|panel_blank/, 'none'],
   [/glass_(rail|sheet|canopy|under)|canopy_glass/, 'glass_sheet'],
   [/mirror/, 'mirror'],
@@ -312,19 +324,23 @@ function noiseTexture(data = noisePixels(), n = NOISE_SIZE) {
 
 // ---- which building, and which way its walls run ------------------------------------------------
 let buildingIndex = null, homes = new Set();
+let halls = [], halls_ = null; // panes with a hall behind them (packSheets), of the silhouette; the finder made of them
 
 /** What the walls' numbers were worked out with, as plain data for tools/bake_world.mjs, and back. */
 export function freezeWalls() {
-  const { grid, w, h, x0, z0, seed, axis } = buildingIndex;
-  return { grid, w, h, x0, z0, seed, axis, angles: [...wallAngles] };
+  const { grid, w, h, x0, z0, seed, axis, shops } = buildingIndex;
+  return { grid, w, h, x0, z0, seed, axis, shops, halls: Int16Array.from(halls), angles: [...wallAngles] };
 }
-export function thawWalls({ grid, w, h, x0, z0, seed, axis, angles }) {
-  buildingIndex = buildingLookup(grid, w, h, x0, z0, seed, axis);
+export function thawWalls({ grid, w, h, x0, z0, seed, axis, shops, halls: panes, angles }) {
+  halls = null; halls_ = hallFinder(panes);
+  buildingIndex = buildingLookup(grid, w, h, x0, z0, seed, axis, shops);
   addWallAngles(angles);
 }
+/** Is there plain glass with a hall behind it at (x, y, z)? The walls' shader lights that itself, by night too. */
+export const isHallPane = (x, y, z) => (halls_ ??= hallFinder(halls ?? []))(x, y, z);
 export function addWallAngles(angles) { for (const [k, v] of angles) wallAngles.set(k, v); }
-const buildingLookup = (grid, w, h, x0, z0, seed, axis) => ({
-  grid, w, h, x0, z0, seed, axis,
+const buildingLookup = (grid, w, h, x0, z0, seed, axis, shops) => ({
+  grid, w, h, x0, z0, seed, axis, shops,
   at(x, z) {
     const c = Math.floor(x - x0), r = Math.floor(z - z0);
     return c >= 0 && r >= 0 && c < w && r < h ? grid[r * w + c] - 1 : -1;
@@ -379,7 +395,7 @@ function indexFootprints(feet) {
     }
     for (let k = 0; k < add.length; k += 2) grid[add[k]] = add[k + 1];
   }
-  return buildingLookup(grid, w, h, x0, z0, seed, axis);
+  return buildingLookup(grid, w, h, x0, z0, seed, axis, feet.map((f) => frontUse(f.osm)));
 }
 
 // One wall direction per building and 0.17 degrees: quads of one wall have normals that differ in
@@ -411,6 +427,12 @@ export function wallNumbers(x, z, nx, nz) {
 }
 const turns = (angle) => Math.round((angle / (2 * Math.PI) + 0.5) * 65536) & 65535;
 
+/** What stands behind plain glass at (x, z): sheetRoom()'s use (src/glass-sheets.js). */
+const useAt = (x, z) => {
+  const b = buildingIndex ? buildingIndex.at(x, z) : -1;
+  return b < 0 ? 0 : (buildingIndex.seed[b] % 2 ? 0 : 1) + buildingIndex.shops[b];
+};
+
 const DIM = 65535 / 128; // wallDim: metres, 0..128
 /**
  * Add the surface attributes to a merged geometry (flat faces with vertices of their own):
@@ -420,7 +442,8 @@ const DIM = 65535 / 128; // wallDim: metres, 0..128
  *   wallDim  Uint16 x 4   textured only, normalised, times 128 m: width of a bay (one u), height of
  *                         a storey (one band), and the height where this wall starts and ends
  * @param {THREE.BufferGeometry} geometry  position, normal, index and, when textured, uv
- * @param {Array<[number, number, number]>} ranges  [first vertex, count, surfaceClass(name)]
+ *            for glass without paint surf holds something else: src/glass-sheets.js
+ * @param {Array<[number, number, number, string?]>} ranges  [first vertex, count, surfaceClass(name), name]
  */
 export function addSurfaceAttributes(geometry, ranges) {
   const P = geometry.attributes.position.array, N = geometry.attributes.normal.array;
@@ -506,6 +529,10 @@ export function addSurfaceAttributes(geometry, ranges) {
       }
     }
     geometry.setAttribute('wallDim', new THREE.BufferAttribute(dim, 4, true));
+  }
+  if (!uv) { // panes: their size and room take the place of the wall's direction
+    const panes = ranges.filter(([, , c]) => c === SURFACE_KIND.glass).map(([first, count, , name = '']) => [first, count, name]);
+    if (panes.length) packSheets(surf, P, N, I, panes, useAt, halls);
   }
   geometry.setAttribute('surf', new THREE.BufferAttribute(surf, 4, false));
   return geometry;
@@ -805,7 +832,7 @@ const body = /* glsl */ `
       vec4 n = textureGrad(surfNoise, surfP / tile + vec2(id * 7.0, id * 3.0), surfPx / tile, surfPy / tile) * 2.0 - 1.0;
       wall *= max(0.0, 1.0 + dot(n, kc));
       if (best) { // near by the grain is rough to the light as well: grains that know nothing of each other say which way it leans
-        vec2 lean = vec2(n.r * kc.x + n.a * kc.w, 0.7 * n.b * (kc.x + kc.z) - 0.5 * n.a * kc.w) * 2.6;
+        vec2 lean = vec2(n.r * kc.x + n.a * kc.w, 0.7 * n.b * (kc.z > 0.0 ? min(kc.x + kc.z, 4.0 * kc.z) : kc.x) - 0.5 * n.a * kc.w) * 2.6; // (b runs along the course: smooth stone must not look like brushed wood)
         surfSlope.xy += clamp(lean, -0.35, 0.35) * (1.0 - smoothstep(0.004, 0.01, max(surfF.x, surfF.y))) * (surfW.w + surfW.z);
       }
       trim *= 1.0 + dot(n, vec4(0.05, 0.05, 0.02, 0.03));
@@ -872,7 +899,21 @@ const body = /* glsl */ `
     diffuseColor.rgb *= wall * surfW.w + trim * surfW.z + paint * surfW.y + surfW.x;
     surfAO = mix(1.0, surfAO, stone + 0.6 * surfW.y);
     #else
-    if (surfK > ${SURFACE_KIND.glass_sheet} && surfK != ${SURFACE_KIND.mirror}) diffuseColor.rgb *= wall * tint * soil;
+    if (surfK == ${SURFACE_KIND.greens}) {
+      vec3 P = cameraPosition + (vec4(surfE, 0.0) * viewMatrix).xyz, N = abs(surfN); // by the place in the world, so that two faces have one pattern
+      vec2 p = N.y > max(N.x, N.z) ? P.xz : N.x > N.z ? P.zy : P.xy;
+      float see = 1.0 - smoothstep(0.35, 0.9, min(length(surfEx), length(surfEy)) / 0.055);
+      diffuseColor.rgb *= 1.25; surfAO = 1.0; surfSun = 1.0; surfSlope = vec3(0.0);
+      if (see > 0.0) {
+        vec4 a = flLeaves(p, 0.055), b = flLeaves(p.yx * 1.03 + 3.7, 0.034);
+        float on = step(0.4, fract(a.x * 5.71)) * smoothstep(0.08, 0.2, a.y);
+        vec4 s = mix(vec4(b.x * 0.8, b.y * 0.7, b.zw), a, on);
+        vec3 shade = (0.62 + 0.95 * s.x) * (0.3 + 0.95 * s.y) * mix(vec3(1.0), vec3(1.25, 1.08, 0.8), step(0.7, fract(s.x * 7.3)));
+        diffuseColor.rgb *= mix(vec3(1.0), shade, see) * (1.0 + 0.12 * (flHash(floor(p * 3.0)) - 0.5) * see);
+        surfSlope = vec3(-0.7 * see * s.zw, 0.0);
+      }
+    }
+    else if (surfK > ${SURFACE_KIND.glass_sheet} && surfK != ${SURFACE_KIND.mirror}) diffuseColor.rgb *= wall * tint * soil;
     else { surfAO = 1.0; surfSun = 1.0; surfSlope = vec3(0.0); }
     #endif
   }
@@ -930,7 +971,7 @@ ${surfaceHooks.vertexPars}`);
     #endif
   }
 ${surfaceHooks.vertex}`);
-    f = put(f, '#include <lights_lambert_pars_fragment>', `${pars}\n${WALL_LIGHT_GLSL}\n${surfaceHooks.pars}`);
+    f = put(f, '#include <lights_lambert_pars_fragment>', `${pars}\n${LEAVES_GLSL}\n${WALL_LIGHT_GLSL}\n${surfaceHooks.pars}`);
     f = f.replace('#include <map_fragment>', () => body);
     f = put(f, '#include <normal_fragment_maps>', `  normal = normalize(normal - surfSlope.x * surfTv - surfSlope.y * surfBv);\n${surfaceHooks.glass}`);
     f = put(f, '#include <lights_fragment_end>', `  reflectedLight.indirectDiffuse *= surfAO;\n  reflectedLight.directDiffuse *= surfSun;

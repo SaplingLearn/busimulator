@@ -493,6 +493,16 @@ export function decodeGlbSegments(data) {
 export function buildCollision({ models, footprints, river = null, glb = null, glbSegments = null, openings = glbSegments?.openings ?? null, treads = glbSegments?.treads ?? null, flights = glbSegments?.flights ?? null, hiding = glbSegments?.hiding ?? null }, opts = {}) {
   const campus = models.campuses.find((c) => c.id === CAMPUS_ID) ?? models.campuses[0];
   const fpById = new Map(footprints.map((f) => [f.osm, f.rings]));
+  let outlines = null; // [{ rings, x0, x1, z0, z1 }], made when first asked for
+  const outlined = (x, z) => {
+    outlines ??= footprints.map((f) => { const rings = f.rings.map(ringToWorld).filter(Boolean), X = [], Z = []; for (let i = 0; i < (rings[0]?.length ?? 0); i += 2) { X.push(rings[0][i]); Z.push(rings[0][i + 1]); } return { rings, x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) }; });
+    return outlines.some((b) => {
+      if (!(x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) return false;
+      let inside = false;
+      for (const r of b.rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) inside = !inside;
+      return inside;
+    });
+  };
 
   /**
    * rings: flat [x, z, ...] arrays, ring 0 the outline, further rings holes (even-odd).
@@ -733,6 +743,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     const loZ = bounds.minZ + radius, hiZ = bounds.maxZ - radius;
     if (p.x < loX) { p.x = loX; pushed = true; } else if (p.x > hiX) { p.x = hiX; pushed = true; }
     if (p.z < loZ) { p.z = loZ; pushed = true; } else if (p.z > hiZ) { p.z = hiZ; pushed = true; }
+    if (extras && border?.keep(p, radius)) pushed = true;
 
     const q = radius + WALL_OUT;
     const ids = query(p.x - q, p.z - q, p.x + q, p.z + q);
@@ -787,6 +798,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   /** Is a circle at (x, z) inside the bounds and clear of every blocking solid? */
   function isFree(x, z, radius, feetY = 0, headY = DEFAULT_HEAD) {
     if (x < bounds.minX + radius || x > bounds.maxX - radius || z < bounds.minZ + radius || z > bounds.maxZ - radius) return false;
+    if (extras && border && border.distance(x, z) < radius) return false;
     return isClear(x, z, radius, feetY, headY);
   }
 
@@ -808,8 +820,9 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
 
   /** Nearest free spot to (x, z), searching outward in rings. Last resort (teleports, bad spawns). */
   function findFree(x, z, radius, feetY = 0, headY = DEFAULT_HEAD) {
-    const cx = Math.min(bounds.maxX - radius, Math.max(bounds.minX + radius, x));
-    const cz = Math.min(bounds.maxZ - radius, Math.max(bounds.minZ + radius, z));
+    let cx = Math.min(bounds.maxX - radius, Math.max(bounds.minX + radius, x));
+    let cz = Math.min(bounds.maxZ - radius, Math.max(bounds.minZ + radius, z));
+    if (extras && border) { const p = { x: cx, z: cz }; border.keep(p, radius); cx = p.x; cz = p.z; }
     if (isFree(cx, cz, radius, feetY, headY)) return { x: cx, z: cz };
     for (let d = 0.5; d < 400; d += 0.5) {
       const n = Math.max(8, Math.ceil((2 * Math.PI * d) / 0.75));
@@ -823,6 +836,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   }
 
   const P = { x: 0, z: 0 };
+  let border = null; // where the player's world ends (src/world-edge.js); only `forPlayer` heeds it
 
   /**
    * Push a circle out of all solids whose vertical span overlaps [feetY, headY], and keep it
@@ -845,6 +859,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
       // between them. The map edge wins, and the result is never inside a solid or a drawn wall.
       P.x = Math.min(bounds.maxX - radius, Math.max(bounds.minX + radius, P.x));
       P.z = Math.min(bounds.maxZ - radius, Math.max(bounds.minZ + radius, P.z));
+      if (extras) border?.keep(P, radius);
       if (!isFree(P.x, P.z, Math.min(radius, 0.05), feetY, headY)) {
         const f = findFree(P.x, P.z, radius, feetY, headY);
         P.x = f.x; P.z = f.z;
@@ -964,6 +979,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   const forPlayer = {
     stepAt,
     bounds, spawn, pointInSolid,
+    get border() { return border; },
     resolve(x, z, radius, feetY, headY) { extras = true; return on(resolve(x, z, radius, feetY, headY)); },
     move(x0, z0, x1, z1, radius, feetY, headY) { extras = true; return on(move(x0, z0, x1, z1, radius, feetY, headY)); },
     isFree(x, z, radius, feetY, headY) { extras = true; return on(isFree(x, z, radius, feetY, headY)); },
@@ -984,6 +1000,8 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     setBounds(b) {
       bounds.minX = b.minX; bounds.maxX = b.maxX; bounds.minZ = b.minZ; bounds.maxZ = b.maxZ;
     },
+    /** src/world-edge.js: the outline that keeps the player, and nobody else, in. */
+    setBorder(edge) { border = edge; },
     spawn,
     stats,
     debugGroup,
@@ -994,6 +1012,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     stepAt, // (x, z) -> how high a building's step stands there, 0 beside them
     pointInSolid,   // (x, y, z) inside a drawn building: the camera boom test
     solidAt,        // the solid whose outline holds (x, z), or null
+    outlined,       // (x, z) inside a building's mapped outline: in its open bays too, which are no solid
     clearance,      // signed distance to the nearest blocking surface
     isFree,         // circle clear of everything and inside the bounds
     findFree,       // nearest free spot

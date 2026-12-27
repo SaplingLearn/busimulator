@@ -1,9 +1,7 @@
 // Where the water is, and the net of light its ripples draw on what lies under it and on what stands over it.
 import * as THREE from 'three';
 
-/** How high the water lies: the Charles below the low ground beside it (src/land-river.js), the Muddy River and the pond below streets that are
- *  drawn at the avenue's level; the two are apart at WATER_PART (z). refs/survey/river-slope.md */
-export const WATER_LOW = -3.8, WATER_HIGH = -1.05, WATER_PART = -107;
+export { WATER_LOW, WATER_HIGH, WATER_PART } from './water-level.js';
 
 /** The banks, BANK_CELL m a pixel. Red: metres from the water's edge (where the bank goes under), above 0 on the water, below 0 on the
  *  bank, from BANK_LOW to BANK_FAR: the shallows and the line of the shore go by it. Green: metres from the top of the bank, 0 on land: the
@@ -13,7 +11,9 @@ export const bankUniforms = { uBankMap: { value: null }, uBankBox: { value: new 
 export const CAUSTIC_GLSL = /* glsl */ `
 uniform sampler2D uBankMap; uniform vec4 uBankBox;
 vec2 bankMap(vec2 p) { vec2 u = (p - uBankBox.xy) * uBankBox.zw; return any(lessThan(u, vec2(0.0))) || any(greaterThan(u, vec2(1.0))) ? vec2(0.0) : textureLod(uBankMap, u, 0.0).rg; }
-float shoreAt(vec2 p) { return bankMap(p).r * ${(BANK_FAR - BANK_LOW).toFixed(1)} + ${BANK_LOW.toFixed(1)}; }
+float shoreAt(vec2 p) { // past the map's box the river goes on, far from any bank
+  vec2 u = abs((p - uBankBox.xy) * uBankBox.zw - 0.5); return max(u.x, u.y) > 0.5 ? ${BANK_FAR.toFixed(1)} : bankMap(p).r * ${(BANK_FAR - BANK_LOW).toFixed(1)} + ${BANK_LOW.toFixed(1)};
+}
 float bankAt(vec2 p) { return bankMap(p).g * ${BANK_FAR.toFixed(1)}; }
 /** The level of the marks that suits a pixel's width in p. */
 float causticLod(vec2 p) { return max(0.0, log2(max(length(fwidth(p)), 1e-5) * 0.052 * 1024.0)); }

@@ -26,7 +26,7 @@ import { FacedBatch, orderByFacing } from './faced-batch.js';
 /** Cell size in metres. 200 was the best measured trade-off, see the report in culling.js. */
 export const CELL_SIZE = 200;
 
-export const cellIndex = (v) => Math.floor(v / CELL_SIZE);
+export const cellIndex = (v, size = CELL_SIZE) => Math.floor(v / size);
 /** Integer key for cell (ix, iz); cells are within +-2^14 of the origin. */
 export const cellKey = (ix, iz) => (ix + 16384) * 32768 + (iz + 16384);
 export const keyCell = (k) => [Math.floor(k / 32768) - 16384, (k % 32768) - 16384];
@@ -127,7 +127,7 @@ function slim(name, { array: a, itemSize }) {
 }
 
 export class ChunkedBatch extends FacedBatch {
-  constructor(parts, material, name = '', { facing = false, small = false } = {}) { // small: slim() its normals and colours (not for a batch that will freeze())
+  constructor(parts, material, name = '', { facing = false, small = false, cell = CELL_SIZE } = {}) { // cell: the grid that parts[].cell counts in; small: slim() its normals and colours (not for a batch that will freeze())
     if (parts.frozen) { // ChunkedBatch.thaw()
       const f = parts.frozen, n = f.chunks.count;
       super(Math.max(1, n), f.attributes.position.array.length / f.attributes.position.itemSize, f.index ? f.index.length : 0, material);
@@ -145,7 +145,7 @@ export class ChunkedBatch extends FacedBatch {
     this.name = name;
     const n = parts.length;
     const chunks = {
-      count: n,
+      count: n, size: cell,
       box: new Float32Array(n * 6),
       near: new Float32Array(n),
       far: new Float32Array(n),
@@ -264,7 +264,7 @@ export class ChunkedBatch extends FacedBatch {
    * mesh did. Only reorders when the camera changes cell. No allocation.
    */
   orderBackToFront(camX, camZ) {
-    const cx = Math.floor(camX / CELL_SIZE), cz = Math.floor(camZ / CELL_SIZE);
+    const size = this.chunks.size ?? CELL_SIZE, cx = Math.floor(camX / size), cz = Math.floor(camZ / size);
     const cellId = cx * 65536 + cz;
     if (this._orderCell === cellId) return;
     this._orderCell = cellId;
@@ -290,6 +290,8 @@ export class ChunkedBatch extends FacedBatch {
   _shadowMask(camera, shadowCamera) {
     const c = this.chunks, bx = c.box, out = this._casts ??= new Uint8Array(c.count);
     planesOf(shadowCamera, lightPlanes, Infinity);
+    // indoors only the windows' part of the picture is drawn outside, but the sun comes in from all of it
+    camera = camera.userData.shadowView ?? camera;
     planesOf(camera, viewPlanes, SHADOW_VIEW + 3 * Math.max(0, camera.matrixWorld.elements[13]));
     const e = shadowCamera.matrixWorld.elements; // the light shines along its -z axis
     const L = Math.hypot(e[8], e[9], e[10]) || 1, dx = -e[8] / L, dy = -e[9] / L, dz = -e[10] / L;

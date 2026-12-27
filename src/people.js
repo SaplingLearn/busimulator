@@ -114,7 +114,7 @@ export async function createPeople(ctx) {
   // ---- planters and the repair station (racks, benches, docks: src/furniture; parked bikes: src/parked-bikes.js)
   const furniture = buildFurniture(places);
   // the player walks on the same raised ground (platforms, the chapel steps)
-  ctx.player?.setGround?.(places.groundY);
+  ctx.player?.setGround?.((x, z, from) => { const y = ctx.decks?.sunkY(x, z, from); return y === y && y !== undefined ? y : places.groundY(x, z, from); }); // (he can fly down into the turnpike's cutting)
   furniture.castShadow = shadowsOn; furniture.receiveShadow = true;
   group.add(furniture);
 
@@ -222,7 +222,7 @@ export async function createPeople(ctx) {
   console.info(`[people] ready in ${(performance.now() - t0).toFixed(0)} ms: ${places.spots.n} spots, ${places.benches.length} benches, ${places.racks.length} racks`);
 
   return {
-    update, setShare: (k) => sim.setShare?.(k), setPosts(list) { posts = list; sim.setPosts?.(list); }, setSpots(list) { spots = list; sim.setSpots?.(list); }, get spots() { return spots; },
+    update, setCloseUp: (k) => crowd.setCloseUp(k), setShare: (k) => sim.setShare?.(k), setPosts(list) { posts = list; sim.setPosts?.(list); }, setSpots(list) { spots = list; sim.setSpots?.(list); }, get spots() { return spots; },
     get sim() { return sim; }, places, crowd, cyclists, object: group,
     stats() {
       return `people ${sim.alive} (${nDrawn} drawn) cyclists ${sim.cyclists} waiting ${sim.waiting}: ${nCalls} calls, ${(nTris / 1000).toFixed(0)}k tris, ${ms.toFixed(2)} ms (sim ${sim.ms.toFixed(2)})`;

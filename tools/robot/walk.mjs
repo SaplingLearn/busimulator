@@ -75,7 +75,7 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     const x0 = pos.x, z0 = pos.z, state = p.rideState, mounting = state !== 0 && state !== 3, y0 = pos.y, g0 = w.groundY(x0, z0, y0);
     p.update(dt);
     obst.pushOut(pos.x, pos.z, p.radius, push, obst.KIND.player);
-    if (push.hit >= 0) p.displace(push.x - pos.x, push.z - pos.z);
+    if (push.hit >= 0) p.displace(push.x - pos.x, push.z - pos.z, dt, Math.hypot(obst.vx[push.hit], obst.vz[push.hit]));
     cars(); step++; steps++;
     const x = pos.x, z = pos.z, d = hyp(x - x0, z - z0);
     if (trace) trace(step, x, z, d, look, p.speed);

@@ -43,6 +43,7 @@ import { toWorld } from './frame.js';
 import { inRing } from './street-records.js';
 import { landY } from './land.js';
 import { FURNITURE } from './furniture/index.js';
+import { driveEnds } from './drive-shape.js';
 
 /** Every type of item from src/furniture (one file a thing), by its name: { size, solid, mid, far, each, of: the file's module }. */
 export const FURNITURE_TYPES = Object.fromEntries(FURNITURE.flatMap((m) => Object.entries(m.types).map(([t, d]) => [t, { ...d, of: m }])));
@@ -196,7 +197,9 @@ function inRings(rings, x, z) {
 }
 
 // ---- placement -------------------------------------------------------------------------------------
-export function placeStreetFurniture({ ground, net, collision, surface = null, lamps = null, poles = [], avoid = [], places = null }, T = SF_PLACE) {
+export function placeStreetFurniture({ ground, net, collision, surface = null, lamps = null, poles = [], avoid = [], places = null, decks = null }, T = SF_PLACE) {
+  /** In the turnpike's cutting, or where its viaduct stands on a bank: no place for anything of the street's. */
+  const onPike = (x, z, pad = 0.6) => !!decks && (decks.cut.open(x, z, pad) || decks.banked(x, z, pad));
   const roads = ground.roads ?? [], paths = ground.paths ?? [], B = ground.bounds;
   const C = T.clear, SZ = T.size;
   const MAIN = new Set(T.mainClasses), SIDE = new Set(T.sideClasses);
@@ -251,6 +254,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   function free(x, z, r, opts = {}) {
     if (!(x > B.minX + 3 && x < B.maxX - 3 && z > B.minZ + 3 && z < B.maxZ - 3)) return false;
     if (roadSegs.hit(x, z, r + C.road, roadPad)) return false;
+    if (onPike(x, z, r)) return false;
     if (railSegs.hit(x, z, r + C.rail)) return false;
     if (crossSegs.hit(x, z, r + C.crossing)) return false;
     if (bikeSegs.hit(x, z, r + C.bike)) return false;
@@ -315,7 +319,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
     if (!(x > B.minX + 1 && x < B.maxX - 1 && z > B.minZ + 1 && z < B.maxZ - 1)) return false;
     if (surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < r + 0.05)) return false; // on the road, a ramp, an apron
     return !roadSegs.hit(x, z, r + 0.08) && !railSegs.hit(x, z, r + 1.7) && !crossSegs.hit(x, z, r) && !bikeSegs.hit(x, z, r + 0.1) && !posts.near(x, z, r + apart - 0.15) &&
-      !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05);
+      !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05) && !onPike(x, z, r);
   }
   function settle(x, z, r, walkOk = false, apart = 0.35) {
     if (stands(x, z, r, walkOk, apart)) return { x, z, d: 0 };
@@ -361,7 +365,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
       for (let s = step / 2, i = 0; s < L; s += step, i++) for (const side of [1, -1]) {
         const key = hash01(ri + 1, i, side + 3); if (key > share) continue;
         const p = sampleAt(r.pts, s, q) ?? q, nx = -p.dz * side, nz = p.dx * side, x = p.x + (nx * r.w) / 2, z = p.z + (nz * r.w) / 2;
-        const deep = wallAt(x, z, nx, nz, most); if (!deep || roadSegs.hit(x + nx * (deep - 0.05), z + nz * (deep - 0.05), 0)) continue;
+        const deep = wallAt(x, z, nx, nz, most); if (!deep || roadSegs.hit(x + nx * (deep - 0.05), z + nz * (deep - 0.05), 0) || onPike(x + nx * (deep + 0.5), z + nz * (deep + 0.5))) continue; // (a parapet of the turnpike's is no house)
         if (alley && passage(p.x, p.z, p.dx, p.dz)) continue;
         let corner = 4.5;
         for (let a = 0.5; a < 4.5 && corner === 4.5; a += 0.5) for (const g of [1, -1]) { const d = wallAt(x + p.dx * a * g, z + p.dz * a * g, nx, nz, deep + 0.6); if (!d || Math.abs(d - deep) > 0.5) corner = a; }
@@ -648,6 +652,22 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
       for (const [x, z] of pts) add('bollard', x, z, Math.atan2(-ux, -uz), 0);
     }
   });
+
+  // ---- and a row across the end of a driveway or an alley that leads nowhere (not at a wall, a street or in a car park) -------
+  if (surface) {
+    const lots = ground.areas?.parking ?? [], dead = driveEnds(surface.roads, surface.ways ?? surface.roads, (x, z) => surface.isRoad(x, z));
+    const clear = (x, z) => surface.surfaceY(x, z) > -0.005 && surface.kerbDist(x, z) > 0.2 && !railSegs.hit(x, z, 1.8) && !crossSegs.hit(x, z, 0.1) && !bikeSegs.hit(x, z, 0.2) && !posts.near(x, z, 0.3) && !own.near(x, z, 0.3) && !mine.near(x, z, 0.4) && walkSegs.dist(x, z) > 0.35 && collision.isFree(x, z, 0.15);
+    const under = (x, z) => collision.outlined?.(x, z) ?? false, inLot = (x, z) => lots.some((rings) => inRings(rings, x, z));
+    const cars = (x, z) => (net.lanes ?? []).some((l) => { for (let i = 0, p = l.pts; i + 3 < p.length; i += 2) if (Math.abs(p[i] - x) + Math.abs(p[i + 1] - z) < 90 && segD2(x, z, p[i], p[i + 1], p[i + 2], p[i + 3]) < 1.7) return true; return false; });
+    for (const e of dead) {
+      if (e.x < B.minX + 6 || e.x > B.maxX - 6 || e.z < B.minZ + 6 || e.z > B.maxZ - 6 || inLot(e.x + e.ux, e.z + e.uz) || inLot(e.x - e.ux, e.z - e.uz)) continue;
+      let on = true; for (let d = 0.4; d < 5 && on; d += 0.4) on = !surface.isRoad(e.x + e.ux * d, e.z + e.uz * d) && (d > 1.7 || collision.isFree(e.x + e.ux * d, e.z + e.uz * d, 0.3));
+      if (!on || [0.5, 2, 4].some((d) => under(e.x + e.ux * d, e.z + e.uz * d))) continue; // (it goes on into a building: a garage)
+      if (cars(e.x + e.ux * 1.2, e.z + e.uz * 1.2)) continue; // (cars go on there)
+      const w = e.half - 0.2, n = Math.max(1, Math.ceil((2 * w) / 1.55)), row = []; for (let k = 0; k <= n; k++) { const o = -w + (2 * w * k) / n, x = e.x + e.ux * 0.35 - e.uz * o, z = e.z + e.uz * 0.35 + e.ux * o; if (clear(x, z)) row.push([x, z]); }
+      if (row.length >= 2 && row.length >= n) for (const [x, z] of row) add('bollard', x, z, Math.atan2(-e.ux, -e.uz), 0);
+    }
+  }
 
   return items;
 }
