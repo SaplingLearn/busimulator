@@ -394,7 +394,7 @@ function hand(pose, side, palm, pitch, yaw = 0) {
  * the left one a mirror of the right; `left`: with the left one.
  */
 export const HOLDS = {
-  cup: { at: [0.31, 1.13, -0.23], elbow: [0.8, -0.9, 0.35], palm: 1.45, pitch: -1.4 },
+  cup: { at: [0.35, 1.12, -0.27], elbow: [0.25, -1, 0.35], palm: 1.45, pitch: -1.4 },        // out to the side, so that it is seen from behind
   box: { at: [0.135, 1.08, -0.31], elbow: [0.8, -0.8, 0.3], palm: 1.5, pitch: -1.4, both: true },
   arm: { at: [0.245, 0.99, -0.13], elbow: [0.5, -0.4, 0.9], palm: 1.5, pitch: -0.9 },   // against the side: a book, a roll of posters
   down: { at: [0.285, 0.875, -0.01], elbow: [0.5, 0, 0.9], palm: 1.5, pitch: 0 },       // a case by its handle
