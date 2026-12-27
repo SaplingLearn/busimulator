@@ -112,7 +112,7 @@ function areaSpots(S) {
       const q = S.rand(id, a.x + i, a.z + k, 'a'), u = ((i + 0.5) / nx - 0.5) * Math.max(0, a.w - 0.9), v = ((k + 0.5) / nz - 0.5) * Math.max(0, a.d - 1), x = a.x + u * C + v * N, z = a.z - u * N + v * C;
       if (S.buildingAt(x, z) || S.buildingAt(x + N * 0.3, z + C * 0.3) || S.buildingAt(x - N * 0.3, z - C * 0.3)) continue;
       if (a.kind === 'ivy') L.push({ x, z, q, ivy: true });
-      else if (q < 0.4) L.push({ x, z, q, shrub: true, turn: Math.floor(q * 30) * 0.8, r: 0.22 + 0.2 * q, h: 0.27 + 0.27 * q, v: i & 3 });
+      else if (q < 0.4) L.push({ x, z, q, shrub: true, turn: Math.floor(q * 30) * 0.8, r: 0.22 + 0.2 * q, h: 0.25 + 0.22 * q, v: i & 3 });
     }
   }
   return L;
