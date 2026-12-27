@@ -39,7 +39,9 @@ SEEN = 9            # window strips on a long face of a tower (photographs of al
 MARGIN = 1.75       # m of plain brick at both ends of a long face
 PIER = 1.72         # m: width of the brick piers between the strips
 WRAP = 1.83         # m from the wall to the wrap: "approximately 6' from building" (the works' notice of 9 April 2025)
-NET = {"front": 1.35, "east": 1.1, "west": 1.1, "alley": 0.95}
+NET = {"front": 1.35, "east": 1.1, "west": 0.62, "alley": 0.95}      # (west: the pavement there is 1.7 to 2.1 m wide)
+POST = .048                         # m: half a post that stands on the ground. The collision bake drops a face that is under 8 cm wide
+                                    # where its triangle crosses 0.4 to 1.6 m, so a slimmer post would not stop the player
 SHED = dict(out=3.7, under=3.14, top=3.34, board=4.5, bay=2.4)      # the covered walkway: outer posts, deck, head of its panels, a bay
 OPEN = (5.1, 97.1, 118.9, 155.0)    # metres from the west corner: crossings and the bus stop, where a post is left out
 ROAD = -.15                         # m: the roadway lies a kerb lower than the pavement (src/surface.js)
@@ -281,7 +283,7 @@ def feet(mesh, w, u0, u1, y0, d, m):
     """The legs of a scaffold down to the pavement, with rails between them: nobody walks in there."""
     for k in range(m + 1):
         u = u0 + (u1 - u0) * k / m
-        w.box(mesh, "warren_tube_steel", u - .03, u + .03, 0, y0, d - .02, d + .04, "flrk")
+        w.box(mesh, "warren_tube_steel", u - POST, u + POST, 0, y0, d - .04, d + .044, "flrk")
         w.box(mesh.detail, "warren_plank_wood", u - .16, u + .16, 0, .045, d - .15, d + .17, "ft")
     for y in (.25, 1.05, 1.9):
         w.box(mesh, "warren_tube_steel", u0, u1, y - .025, y + .025, d - .02, d + .03, "ftbk")
@@ -443,7 +445,7 @@ def walkway(mesh, ctx):
     row = posts(L)
     for x in row:
         u = L - x
-        w.box(mesh, "warren_tube_steel", u - .038, u + .038, 0, y0, o - .038, o + .038, "flrk")
+        w.box(mesh, "warren_tube_steel", u - POST, u + POST, 0, y0, o - POST, o + POST, "flrk")
         w.box(det, "warren_plank_wood", u - .19, u + .19, 0, .05, o - .19, o + .19, "flrtk")
         w.box(det, "warren_tube_steel", u - .04, u + .04, y0, board, o + .14, o + .2, "flr")
     for x0, x1 in zip(row, row[1:]):                            # the lattice under the deck's edge
@@ -473,7 +475,7 @@ def walkway(mesh, ctx):
         u = min(L - .3, max(.3, 4.8 * k))
         for t in (0, .9, -.9):                                  # aside from a door, or left out
             if all(abs(u + t - q) > 1.35 for q in doors) and not .3 < u + t < 5.6:
-                w.box(mesh, "warren_tube_steel", u + t - .035, u + t + .035, 0, y0, .42, .49, "flrk")
+                w.box(mesh, "warren_tube_steel", u + t - POST, u + t + POST, 0, y0, .41, .494, "flrk")
                 w.box(det, "warren_plank_wood", u + t - .15, u + t + .15, 0, .045, .3, .6, "ft")
                 break
         w.box(det, "warren_beam_steel", u - .04, u + .04, y0 - .14, y0, .25, o, "lrb")
@@ -576,14 +578,14 @@ def yard(mesh, ctx):
     # fence panels with cloth at both ends of the strip, a barrier before each
     for x in (60.6, 84.8):
         for o in (.2, 2.5):
-            w.box(mesh, "warren_tube_steel", at(x) - .03, at(x) + .03, ROAD, 2.0, o - .03, o + .03, "flrkt")
+            w.box(mesh, "warren_tube_steel", at(x) - .055, at(x) + .055, ROAD, 2.0, o - .055, o + .055, "flrkt")
         w.box(mesh, "warren_cloth_fabric", at(x) - .01, at(x) + .01, ROAD + .1, 1.95, .2, 2.5, "lr")
     # tower C's hoist: four lattice legs, joined on top; its landings come later
     for x in (46.6, 50.2):
         for o in (.45, 2.35):
             u = at(x)
             for a, b in ((-.2, -.2), (.2, -.2), (-.2, .2), (.2, .2)):
-                w.box(mesh, "warren_tube_steel", u + a - .035, u + a + .035, ROAD, 9.4, o + b - .035, o + b + .035, "flrk")
+                w.box(mesh, "warren_tube_steel", u + a - POST, u + a + POST, ROAD, 9.4, o + b - POST, o + b + POST, "flrk")
             for k in range(6):
                 y = 1.55 * k + .1
                 for o2, s in ((o + .24, 1), (o - .24, -1)):
@@ -604,7 +606,7 @@ def yard(mesh, ctx):
     for k in range(n + 1):
         u = at(x0 + .1 + (x1 - x0 - .2) * k / n)
         for q in (i, o):
-            w.box(mesh, "warren_tube_steel", u - .035, u + .035, 0, y, q - .035, q + .035, "flrk")
+            w.box(mesh, "warren_tube_steel", u - POST, u + POST, 0, y, q - POST, q + POST, "flrk")
         if k < n and k % 2:
             lamp(mesh, ctx, w, u + 1.6, (i + o) / 2, y)
 

@@ -15,7 +15,7 @@ const from = (u, o) => [A[0] + EU[0] * u + N[0] * o, A[1] + EU[1] * u + N[1] * o
 // For each side: the axis it runs along (0: u, 1: o), the strip in which the map has its footway, and the line to walk instead.
 const SIDES = [
   { along: 0, strip: [2.6, 4.3], line: [[1.5, 2.2], [156, 2.2], [160, 3.05], [165.4, 3.05]] }, // the avenue, under the deck
-  { along: 1, strip: [-2.2, 0.2], line: [[-37.4, -1.5], [-36.6, -1.95], [1.2, -1.95]] }, // Cummington Mall West
+  { along: 1, strip: [-2.2, 0.2], line: [[-37.4, -1.2], [-36.6, -1.2], [-18, -1.28], [1.2, -1.42]] }, // Cummington Mall West: between scaffold and kerb
   { along: 1, strip: [LENGTH + 0.6, LENGTH + 2.6], line: [[-34, LENGTH + 2.2], [1.2, LENGTH + 2.2]] }, // Hinsdale Mall
 ];
 // where the footways of two sides meet before a corner, clear of the walkway's last post: [u, o], within 1.4 m
