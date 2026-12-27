@@ -51,6 +51,7 @@ for (const t of P.things) {
 }
 check(!wrong.length, `the ${seen} things stand clear of paths, lanes, walls and houses`, say(wrong));
 const dark = P.things.filter((t) => t.t === 'mast' && !own.get(t.area).lit); check(!dark.length, 'light masts only where the map says lit');
+const under = P.things.filter((t) => t.t === 'mast' && onMap(t, B) && S.trees.some((r) => Math.hypot(r.x - t.x, r.z - t.z) < 1.5)); check(!under.length, 'no mast stands at the foot of a tree', say(under.map((t) => `${t.area}: ${t.x.toFixed(1)} ${t.z.toFixed(1)}`)));
 const grown = S.trees.filter((t) => onField(t.x, t.z)), left = [...S.furniture, ...(S.places.benches ?? [])].filter((t) => onField(t.x, t.z)), post = S.lamps.filter((l) => { const f = FIELDS.find((q) => !IN_MODELS.includes(q.area) && within(q.ring, l.x, l.z)); return f && edge(f.ring, l.x, l.z) > 1; });
 check(!grown.length && !left.length && !post.length, 'no tree, bin, bench or lamp stands on a field', say([...grown, ...left, ...post].map((t) => `${t.t ?? t.kind} ${t.x.toFixed(1)} ${t.z.toFixed(1)}`)));
 

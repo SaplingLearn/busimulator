@@ -258,7 +258,7 @@ export function sportsPlan() {
   return (made = out);
 
   /** Four masts round a diamond: behind the infield and beside the outfield, clear of the foul lines. */
-  function lights(s, area, far, top) { for (const e of [1, -1]) for (const [u, v] of [[8, 13], [far * 0.72, 12]]) { const [x, z] = s.at((u - v) * R2, e * (u + v) * R2), [tx, tz] = s.at(far * 0.4, 0); mast(area, x, z, tx, tz, top); } pools(s, [[14, 0], [far * 0.62, -16], [far * 0.62, 16]], 42); }
+  function lights(s, area, far, top) { for (const e of [1, -1]) for (const [u, v] of [[8, 13], [far * 0.75, 12]]) { const [x, z] = s.at((u - v) * R2, e * (u + v) * R2), [tx, tz] = s.at(far * 0.4, 0); mast(area, x, z, tx, tz, top); } pools(s, [[14, 0], [far * 0.62, -16], [far * 0.62, 16]], 42); }
 }
 const middle = (r) => { let x = 0, z = 0; for (let i = 0; i < r.length; i += 2) { x += r[i]; z += r[i + 1]; } return [(x * 2) / r.length, (z * 2) / r.length]; };
 const dist = (ring, p) => { const c = middle(ring); return Math.hypot(c[0] - p.x, c[1] - p.z); };
