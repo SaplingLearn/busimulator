@@ -53,6 +53,7 @@ export const INPUTS = {
   footprints: 'public/data/building-footprints.json',
   props: 'src/props-data.js',
   land: 'src/land-data.js', // heights are kept above the ground there
+  river: 'src/land-river.js',
 };
 
 /** The glb's detail node, if any (by name, see GLB_DETAIL_NODE). */

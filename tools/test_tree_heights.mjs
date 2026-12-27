@@ -11,6 +11,7 @@ import zlib from 'node:zlib';
 import * as THREE from 'three';
 import { parseClose } from '../src/buildings-close.js';
 import { ChunkedBatch } from '../src/chunks.js';
+import { landY } from '../src/land.js';
 import { soilY } from '../src/raised-beds.js';
 import { intoDeck } from '../src/stand-height.js';
 import { inRing } from '../src/street-records.js';
@@ -43,7 +44,7 @@ for (const k of ['planters', 'benches', 'racks', 'docks']) for (const p of w.pla
 {
   w.landscape.update(0, { camera: w.camera }); const g = w.landscape.mesh.geometry, P = g.attributes.position.array, low = new Map();
   for (let i = 0; i < g.drawRange.count; i++) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], k = `${Math.floor(x * 2)},${Math.floor(z * 2)}`, o = low.get(k); if (!o || y < o.y) low.set(k, { x, y, z }); }
-  for (const o of low.values()) if (o.y < 0.2) add('hedge, shrub or fence', o.x, o.z, o.y, 0); // (higher: a rail between two posts)
+  for (const o of low.values()) if (o.y - landY(o.x, o.z) < 0.2) add('hedge, shrub or fence', o.x, o.z, o.y, 0); // (higher: a rail between two posts)
 }
 // the close tier (npm run streets): the lowest piece at every place
 let close = 0;
@@ -69,7 +70,9 @@ for (const p of pts) if (outside(p) && !p.hits.some((h) => h.y > -0.2 && h.y < 0
 
 const near = (p) => p.hits.reduce((a, h) => (!a || Math.abs(h.y - p.y) < Math.abs(a.y - p.y) ? h : a), null), shown = (p) => p.hits.filter((h) => h.y < p.y + p.size).map((h) => `${h.of} ${h.y.toFixed(2)}`).join(', ') || 'nothing';
 const own = pts.filter((p) => !p.close && !known(p));
-check(own.filter((p) => !(Math.abs((near(p)?.y ?? 99) - p.y) <= TOL)).map((p) => say(p, `; there is: ${shown(p)}`)), 'everything has ground at its foot', own.length);
+// (a round shrub on the slope to the parkway stands in it on its upper side)
+const deep = (p) => p.what === 'hedge, shrub or fence' && landY(p.x, p.z) < -0.02 && p.hits.some((h) => h.y > p.y && h.y < p.y + 0.75);
+check(own.filter((p) => !(Math.abs((near(p)?.y ?? 99) - p.y) <= TOL) && !deep(p)).map((p) => say(p, `; there is: ${shown(p)}`)), 'everything has ground at its foot', own.length);
 check(own.filter((p) => near(p)?.of === 'water').map((p) => say(p)), 'nothing stands on the water');
 // (a flyover's lamps stand in its barrier; between the trees of a bed grow the low shrubs of its model)
 const least = (p) => (p.what === 'lamp' && near(p)?.of === 'deck' ? 0.9 : soilY(p.x, p.z) ? 0.5 : TOL);

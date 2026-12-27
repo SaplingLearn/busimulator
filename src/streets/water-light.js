@@ -1,6 +1,8 @@
 // Where the water is, and the net of light its ripples draw on what lies under it and on what stands over it.
 import * as THREE from 'three';
 
+export { WATER_LOW, WATER_HIGH, WATER_PART } from './water-level.js';
+
 /** The banks, BANK_CELL m a pixel. Red: metres from the water's edge (where the bank goes under), above 0 on the water, below 0 on the
  *  bank, from BANK_LOW to BANK_FAR: the shallows and the line of the shore go by it. Green: metres from the top of the bank, 0 on land: the
  *  light that the water throws on what stands over it goes by that. box: west and north edge, 1 / width, 1 / depth. */

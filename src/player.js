@@ -39,8 +39,7 @@
 import * as THREE from 'three';
 import { CHARACTER_NAMES, DEFAULT_CHARACTER, MOUNT_BACK, MOUNT_SIDE, REFERENCE_HEIGHT, RIDE, createBlobShadow, createCharacter } from './character.js';
 import { GLB_STEP_RISE } from './collision.js';
-import { landY } from './land.js';
-import { hojoFeet } from './hojo-grounds.js';
+import { footing as footingAt, landY } from './land.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // The gait (src/character.js gaitRate) walks up to about 2 m/s and runs from about 2.7 m/s, with
@@ -275,7 +274,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   // ---- flying ----------------------------------------------------------------------------------
   let canFly = false, fly = FLY_NONE, flyFast = false, tapCode = '', tapAt = 0, noLanding = 0;
   const flyVel = new THREE.Vector3();
-  const under = (x, z, y) => (groundAt ? groundAt(x, z, y) : 0);
+  let riverAt = null;
+  const under = (x, z, y) => { const g = groundAt ? groundAt(x, z, y) : 0; if (Math.abs(g) < 0.2 && riverAt) { const w = riverAt(x, z); if (w < g) return w; } return g; }; // (over the river: its water)
   /** Is the body, feet at y, out of every building and of the ground (from the low car park towards the lawn)? */
   const airFree = (x, y, z) => under(x, z, y) <= y + 1 && (!collision.pointInSolid || !(collision.pointInSolid(x, y + 0.05, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT / 2, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT, z)));
   /** Can one stand on the ground at height g there? (not in the river, not in a wall) */
@@ -329,8 +329,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
 
   // ---- movement --------------------------------------------------------------------------------
   // on a bridge deck its own parapets count and what stands below does not; platforms and steps keep
-  // counting as the street
-  const footing = (y = pos.y) => { const d = hojoFeet(pos.x, y, pos.z); return d >= 0 ? d : y > 1.5 ? y : 0; }; // (d: on the deck of the former hotel)
+  // counting as the street. Heights are over the ground there (src/land.js); the deck of the former hotel has its own
+  const footing = (y = pos.y) => footingAt(pos.x, y, pos.z);
   /** Is the ground at (x, z) at most STEP_UP above the ground the player stands on? */
   const stepOk = (x, z) => groundAt(x, z, pos.y) - groundAt(pos.x, pos.z, pos.y) <= (upSteps(x, z) ? (ride === RIDE_ON ? 0 : GLB_STEP_RISE + 0.005) : STEP_UP);
   /** Up the steps before a door? On foot only, not on the bike; they may be steeper than a kerb. */
@@ -793,7 +793,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   /** Put the player at (x, z) (pushed out of any wall), facing `yaw`, camera straight behind. */
   function teleport(x, z, newYaw = yaw) {
     fly = FLY_NONE; flyFast = false; flyVel.set(0, 0, 0);
-    const g = groundAt ? groundAt(x, z) : 0, f = g > 1.5 ? g : 0; // put on a deck: what stands below it does not push
+    const g = groundAt ? groundAt(x, z) : 0, f = footingAt(x, g, z); // put on a deck: what stands below it does not push
     const r = collision.resolve(x, z, PLAYER_RADIUS, f, f + PLAYER_HEIGHT);
     pos.set(r.x, groundAt ? groundAt(r.x, r.z) : pos.y, r.z);
     vel.set(0, 0);
@@ -876,6 +876,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     setGround(fn) { groundAt = fn; if (fn) pos.y = fn(pos.x, pos.z); },
     /** fn(focus, dir, wanted, feetY) -> boom length that keeps the camera on the player's side of a deck. */
     setRoof(fn) { roofBoom = fn; },
+    /** fn(x, z) -> the river's level there, NaN on land: how low one can fly. */
+    setRiver(fn) { riverAt = fn; },
     /** The ground height the player follows (what setGround() was given), or null. */
     get groundAt() { return groundAt; },
     /** Move by (dx, dz) through collision, as normal movement does. Camera and facing are left alone; nothing pushes who flies.

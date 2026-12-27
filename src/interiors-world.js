@@ -251,7 +251,7 @@ export function createWorld(b, kit) {
     return { d: -((x - mx) * o.n[0] + (z - mz) * o.n[1]), s: (x - mx) * -o.n[1] + (z - mz) * o.n[0] };
   }
   /** The height of the way up to a front door, d metres in front of it. */
-  const approach = (e, d) => (e.rise > 0.3 ? e.port.y0 * Math.min(1, Math.max(0, 1 - (d - 0.5) / Math.max(0.3, e.rise - 0.35))) : e.port.y0 * Math.max(0, 1 - d / 0.4));
+  const approach = (e, d) => b.down + (e.port.y0 - b.down) * (e.rise > 0.3 ? Math.min(1, Math.max(0, 1 - (d - 0.5) / Math.max(0.3, e.rise - 0.35))) : Math.max(0, 1 - d / 0.4));
   /** Does an open front door look after somebody at (x, z)? */
   function inFront(e, x, z, slack = 0) {
     const { d, s } = atEntry(e.port, x, z);

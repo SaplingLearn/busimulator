@@ -79,3 +79,6 @@ def finish(closeup, mesh, b, ctx, vols, top):
     if not early:
         closeup.signs.place(mesh, b, ctx)               # shop signs and street numbers, in front of whatever is there
     closeup.generic_roofs.tops(mesh, b, ctx, vols)      # roof edges, drains and bulkheads no area has dressed
+    if getattr(ctx, "level", None):
+        ctx.level()                                     # the record for the insides: before a house is let down
+    closeup.land.lower(mesh, b, ctx, vols, top)         # a house that stands whole on low ground

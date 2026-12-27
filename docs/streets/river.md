@@ -12,6 +12,9 @@ A second pass on the same day checked the first draft against more photos, two o
 against the branch again. It corrected the outer edge of the bridge along the arches, the number of bridge lamps, the river fence,
 the median, the path's centre line and colour, the chapel stair, and the tree counts. What is written here now is the corrected state.
 
+Since 27 December 2026 the parkway, the path and the water lie 1 to 4 m under the campus in the game: heights and what is open are in
+`refs/survey/river-slope.md`.
+
 Places are world metres (x east, z south) followed by lng, lat. Sister studies give the common parts and are not repeated:
 `surfaces.md` (asphalt, concrete, kerb, pad), `markings_covers.md`, `poles_signs.md`, `planting.md`, `furniture.md`,
 `central.md` (block F holds the avenue side of the bridge junction). All lettering on signs, plates, boulders and banners is

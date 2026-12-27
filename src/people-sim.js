@@ -26,6 +26,7 @@
 // each other, the player and vehicles (ctx.obstacles, last frame), and stop rather than walk into
 // a moving vehicle.
 
+import { landY } from './land.js';
 import { stopTimes, B_BRANCH_LINE, SERVICE } from './transit-schedule.js';
 import { SPOT, SEAT_HEIGHT } from './people-places.js';
 import { SPOT_FIELDS } from './poses.js';
@@ -275,7 +276,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     const ax = nX[e.a], az = nZ[e.a], ex = nX[e.b] - ax, ez = nZ[e.b] - az, L = hyp(ex, ez) || 1e-3;
     let ok = true;
     for (let s = 0; s <= L && ok; s += 0.5) {
-      const px = ax + ex / L * s, pz = az + ez / L * s, gy = places.groundY(px, pz);
+      const px = ax + ex / L * s, pz = az + ez / L * s, gy = places.groundY(px, pz) - landY(px, pz);
       ok = false;
       for (let o = 0; o <= 2.5 && !ok; o += 0.35) ok = collision.isFree(px - ez / L * o, pz + ex / L * o, 0.24, gy, gy + 1.7) || (o > 0 && collision.isFree(px + ez / L * o, pz - ex / L * o, 0.24, gy, gy + 1.7));
     }
@@ -399,8 +400,9 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   /** Can the camera see (x, z)? Never during the warm start, so it comes out the same however the camera looks. */
   const isVisible = (px, pz, r) => !warming && viewFn(px, pz, r);
   /** Room for walker i at (px, pz) at the height he is at: on a footbridge the walls down below are no concern of his, nor is the next tread of a stair. */
-  const feet = (i) => (y[i] > 0.4 ? y[i] + 0.3 : y[i]);
-  const clear = (i, px, pz, r) => collision.isFree(px, pz, girth(i, r), feet(i), y[i] + 1.7);
+  const over = (i) => y[i] - landY(x[i], z[i]); // over the ground there, as the collision counts (src/land.js)
+  const feet = (h) => (h > 0.4 ? h + 0.3 : h);
+  const clear = (i, px, pz, r) => { const h = over(i); return collision.isFree(px, pz, girth(i, r), feet(h), h + 1.7); };
   const girth = (i, r) => (state[i] === ST.goto && (act[i] === ACT.spot || act[i] === ACT.route) ? Math.min(r, 0.13) : r); // to and from a seat: past its arm, knees by the wall (src/seats.js has checked the way at 0.14)
   /** Well out of sight: the place he has to be at, and the body that is drawn after it (8 m: a head turns fast, the simulation is a moment ahead). */
   // (nor if one turns round quickly: 35 degrees of turning are 0.6 m per metre of distance)
@@ -1089,7 +1091,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     // walls: every step close to one (known every fifth step)
     if ((i + frame) % 5 === 0) nearWall[i] = clear(i, x[i], z[i], BODY + 1) ? 0 : 1;
     if (nearWall[i] && !clear(i, x[i], z[i], BODY - 0.04)) {
-      const r = collision.resolve(x[i], z[i], girth(i, BODY), feet(i), y[i] + 1.7);
+      const h = over(i), r = collision.resolve(x[i], z[i], girth(i, BODY), feet(h), h + 1.7);
       // a big jump means the wall was thin (a fence) and the way out is the far side: stay put
       if (hyp(r.x - x0, r.z - z0) > 0.6) {
         // a big jump goes over a fence or a screen: stay, or step to the nearest free spot close by
