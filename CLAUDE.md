@@ -38,6 +38,8 @@ Bakes, in dependency order. Run the ones downstream of whatever you changed:
 
 The road network reads the recorded signals from street-records.json, and the records are cleaned against
 its cycle tracks and crossings: after `npm run roadnet` run `npm run records`.
+`npm run bake` runs all bakes from `buildings` on, those that do not need each other at the same time, and leaves out what has not
+changed; `npm run test:fast` does the same for the parts of `npm test` (`tools/build/run.mjs`; `-- --all`, `-- --dry`, `-- roadnet`).
 `npm test` fails if the collision bake is stale. `buildings` runs offline from `tools/osm-snapshot/`.
 On Windows or macOS the regenerated glb differs by a few bytes from another machine's (PNG
 compression); that is fine, but always re-run `npm run collision` after regenerating.
@@ -88,6 +90,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Blender and blosm (looking at the campus outside the game) | `docs/blender.md`; `tools/blender/` |
 | Glass: rooms behind the panes, reflections | `src/building-glass.js`, `src/glass-rooms.js` (shops, halls, far windows, the street in the glass), `src/glass-sheets.js` (panes without paint); notes in `docs/look.md` |
 | Lamps, lit windows | `src/citylights*.js` |
+| Printed cloth and boards (lamp banners) | `src/street-prints.js` (one texture painted at the start; free fields for more), `src/banner-art.js`, `src/print-letters.js`; `refs/survey/lamp-banners.md` |
 | The street's close tier: covers, bolts, feet, plates | `tools/streets/` (one file per part; read `docs/streets/KIT.md`), `src/streets.js`, `src/street-materials.js` |
 | Ground round Student Village 1 | `src/stuvi-grounds.js` (outlines, trees, seats), `src/stuvi-lot.js` (car parks north of it), `tools/closeup/stuvi_grounds.py` (walls, stone), `tools/streets/parts/stuvi_grounds.mjs` (planting); `refs/survey/stuvi-grounds.md` |
 | Recorded places (public records) | `tools/fetch_street_records.mjs`, `src/street-records.js`, `src/tree-kinds.js`; sources and licences in `docs/streets/reports/records.md` |

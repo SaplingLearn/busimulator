@@ -10,7 +10,8 @@
 //   cityLights.lampHeads  Float32Array [x, y, z, r, ...]  where the lantern itself hangs, and its half width
 //   cityLights.lampDirs   Float32Array [dx, dz, ...] unit vector the lamp's arm points (toward
 //                         the roadway); the street runs perpendicular to it.
-//   cityLights.banners    Uint8Array, per lamp: 0 none, else 1 + colour index into LAMPS.bannerColors
+//   cityLights.bannerY    Float32Array, per lamp: height of the middle of its banners, 0 without (the trees are pruned round them)
+//   cityLights.banners    Uint8Array, per lamp: 0 none, else 1 + index into BANNERS (src/banner-art.js)
 //                         (Comm Ave on the BU stretch only: see LAMPS.street.banner*)
 //
 // Night looks follow refs/survey/b5/07-night.md (and street-life-and-night.md): interiors lit,
@@ -29,6 +30,7 @@ import { toWorld } from './frame.js';
 import { placeLamps, hash01, lampSunk } from './citylights-place.js';
 import { LAMP_LOOKS, lampLookFor } from './lamp-looks.js';
 import { createLampPosts } from './lamp-models.js';
+import { CLOTH, HANG, chooseBanners } from './banner-art.js';
 import { breathe } from './baked.js';
 import { LAMPS as STATION_LAMPS } from './kenmore-station.js';
 import { buildWindows } from './citylights-windows.js';
@@ -52,7 +54,7 @@ export const LAMPS = {
     minGap: 9,             // no two lamps closer than this
     recordGap: 20,         // no lamp by rule this close to a recorded one
     // heights, arms and lanterns: src/lamp-looks.js
-    bannerShare: 0.8,      // Comm Ave lamps carrying a pair of banners, on the BU stretch only:
+    bannerShare: 0.8,      // Comm Ave lamps carrying a pair of banners (src/banner-art.js), on the BU stretch only:
     bannerReach: 40,       // ... within this many metres of the Green Line's centre line,
     bannerEastLng: -71.0952,   // ... not east of Kenmore Square,
     bannerBrooklineS: 682,     // ... and not on the south side from St Mary's St (chainage) west,
@@ -76,7 +78,6 @@ export const LAMPS = {
   streetClasses: ['primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary', 'tertiary_link',
     'unclassified', 'residential', 'living_street', 'busway', 'trunk', 'trunk_link', 'motorway', 'motorway_link'],
   poleColor: 0x1b1e1e,     // black satin
-  bannerColors: [0x9e1b2a, 0x9e1b2a, 0x9e1b2a, 0x1f4f9a, 0x1f4f9a, 0x2f8a6a, 0xd99a2b], // crimson most often
   // dusk ripple: each lamp switches on when clock.night passes its own threshold in this range
   // (all on by about 0.6) and off the same way at dawn
   rippleFrom: 0.12, rippleTo: 0.55, rippleFade: 0.05,
@@ -465,7 +466,7 @@ export async function createCityLights(ctx) {
   ctx.decks?.lamps?.(placed); // lamps on bridges stand on their decks (src/streets/river-bridges.js)
   const S = LAMPS.street, P = LAMPS.path;
   const nL = placed.length;
-  const lamps = new Float32Array(nL * 4), lampDirs = new Float32Array(nL * 2), lampHeads = new Float32Array(nL * 4), banners = new Uint8Array(nL);
+  const lamps = new Float32Array(nL * 4), lampDirs = new Float32Array(nL * 2), lampHeads = new Float32Array(nL * 4), banners = new Uint8Array(nL), bannerY = new Float32Array(nL);
   const lampThr = new Float32Array(nL), lampY0 = new Float32Array(nL);
 
   // banners: Comm Ave on the BU stretch only (survey: none east of Kenmore Square; the south side
@@ -476,9 +477,10 @@ export async function createCityLights(ctx) {
   const bq = {};
   let brooklineX = toWorld(S.bannerBrooklineLng, 42.35)[0];
   if (lay?.at) brooklineX = lay.at(S.bannerBrooklineS, {}).x;
-  function bannerAllowed(x, z) {
-    if (x > eastX) return false;
-    if (!lay?.project) return true;
+  const hung = []; // the posts with banners: { i, x, z, s: along the avenue, side: north -1, south 1 }
+  function bannerPlace(x, z) { // null: none here
+    if (x > eastX) return null;
+    if (!lay?.project) return { s: -x, side: 1 };
     let s, cx, cz;
     if (p0 && (x - p0.x) * p0.tx + (z - p0.z) * p0.tz < 0) { // east of the portal: the line runs on straight
       const t = (x - p0.x) * p0.tx + (z - p0.z) * p0.tz;
@@ -486,9 +488,9 @@ export async function createCityLights(ctx) {
     } else {
       s = lay.project(x, z).s; lay.at(s, bq); cx = bq.x; cz = bq.z;
     }
-    if (Math.hypot(x - cx, z - cz) > S.bannerReach) return false;
-    if (x < brooklineX && z > cz) return false;   // south side, west of St Mary's St
-    return true;
+    if (Math.hypot(x - cx, z - cz) > S.bannerReach) return null;
+    if (x < brooklineX && z > cz) return null;   // south side, west of St Mary's St
+    return { s, side: z < cz ? -1 : 1 };
   }
 
   await breathe();
@@ -506,7 +508,7 @@ export async function createCityLights(ctx) {
     // ripple: mostly random, a little wave along x so neighbourhoods tend to go together
     const wave = 0.5 + 0.5 * Math.sin(L.x / 180 + L.z / 260);
     lampThr[i] = LAMPS.rippleFrom + (LAMPS.rippleTo - LAMPS.rippleFrom) * (0.7 * hash01(i, 31) + 0.3 * wave);
-    if (kind === KIND_MAIN && !highway && hash01(i, 41) < S.bannerShare && bannerAllowed(L.x, L.z)) banners[i] = 1 + Math.floor(hash01(i, 42) * LAMPS.bannerColors.length);
+    if (kind === KIND_MAIN && !highway) { const at = bannerPlace(L.x, L.z); if (at) hung.push({ i, x: L.x, z: L.z, ...at }); }
     const reach = look.arm ? look.arm.reach : 0, hy = look.lens.y;
     lampHeads.set([L.x + L.dx * reach, y0 + hy, L.z + L.dz * reach, look.lantern.r], i * 4);
     const ang = Math.atan2(L.az, L.ax);
@@ -517,6 +519,13 @@ export async function createCityLights(ctx) {
       glow: Math.max(look.lens.r, look.lens.h) * GLOW.haloPerLens[look.arm && look.lantern.long ? 'flat' : look.arm ? 'bell' : 'globe'],
     });
   });
+
+  { // some stay bare: those that would hang deepest in a tree
+    const trees = ctx.ground.treePlan?.trees ?? [];
+    for (const h of hung) h.deep = trees.reduce((most, t) => Math.max(most, t.w / 2 - Math.hypot(t.x - h.x, t.z - h.z)), -1);
+    hung.sort((a, b) => a.deep - b.deep || a.i - b.i).length = Math.round(hung.length * S.bannerShare);
+    chooseBanners(hung).forEach((d, k) => { banners[hung[k].i] = 1 + d; bannerY[hung[k].i] = lampY0[hung[k].i] + HANG.y + CLOTH.h / 2; });
+  }
 
   // Green Line platforms: light along both platforms and a light under each shelter roof
   const layout = ctx.transit?.layout;
@@ -580,7 +589,7 @@ export async function createCityLights(ctx) {
 
   await breathe();
   // ---- meshes ----
-  const posts = await createLampPosts(placed.map((L, i) => ({ x: L.x, y: lampY0[i], z: L.z, h: Math.atan2(-L.dx, -L.dz), look: L.look, banner: banners[i] ? LAMPS.bannerColors[banners[i] - 1] : null })), ctx.culling);
+  const posts = await createLampPosts(placed.map((L, i) => ({ x: L.x, y: lampY0[i], z: L.z, h: Math.atan2(-L.dx, -L.dz), look: L.look, banner: banners[i] ? banners[i] - 1 : null })), ctx.culling);
   const nPath = placed.reduce((n, L, i) => n + (lamps[i * 4 + 3] === KIND_PATH ? 1 : 0), 0), nStreet = nL - nPath, nBanner = banners.reduce((n, b) => n + (b ? 1 : 0), 0);
   const postGroup = new THREE.Group();
   postGroup.name = 'citylights-posts';
@@ -700,7 +709,7 @@ export async function createCityLights(ctx) {
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
   const api = {
-    lamps, lampY0, lampDirs, lampHeads, banners, group, footprints, headPoints: { n: nH, x: heads.map((h) => h.x), y: heads.map((h) => h.y), z: heads.map((h) => h.z) },
+    lamps, lampY0, lampDirs, lampHeads, banners, bannerY, group, footprints, headPoints: { n: nH, x: heads.map((h) => h.x), y: heads.map((h) => h.y), z: heads.map((h) => h.z) },
     /** every light that falls on the street, for bakeLamps() of src/look-fields.js; y: above the ground or deck it lights */
     lights: [...heads.filter((h) => h.light).map(({ x, y, z, light, thr, floor }) => ({ x, y: y - (floor ?? 0), z, light, thr })),
       ...fields.light.map(({ x, z, far }) => ({ x, y: FIELD_LIGHT.y, z, thr: FIELD_LIGHT.thr, own: { ...FIELD_LIGHT, far } })),
