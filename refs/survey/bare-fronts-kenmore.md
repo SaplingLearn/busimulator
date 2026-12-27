@@ -47,7 +47,7 @@ pocket-park pictures named under the classroom building.
 | Here and there a balcony with a solid white front, dark behind it; the top row all windows | yes, how many and where: ESTIMATE |
 | A white end wall with a dark strip of windows in the middle | yes (east) |
 | A deep pale beam over the open deck, big square columns, round lamps in the ceiling; one stretch closed with frosted glass and dark uprights, the lobby | yes, its place between the columns ESTIMATE |
-| The front block: a blank pale box with a slot, raised on columns with cars under it, a slanted roof edge, an outside stair | the box, slot and columns; **the space under it is shut** (dark), no slant, no stair |
+| The front block: a blank pale box with a slot, raised on columns with cars under it, a slanted roof edge, an outside stair | the box, slot and columns; the space under it is open 1.7 m deep only, no cars, no slant, no stair |
 | About **five** floors of rooms | no: the model has seven in the same height, after the filed basement and eight storeys (READ, `b5/OPEN-ITEMS.md`) |
 | A glazed room on the roof at the east end | no |
 

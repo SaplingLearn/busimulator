@@ -19,7 +19,7 @@ KIL, TOWERS, HOJO, KCB, S580, BANK, YAW = ("way/" + n for n in "29863053 2422725
 B655, S552, RALEIGH, BUCK = ("way/" + n for n in "485214628 485214631 485214630 286531247".split())
 OUT = 0.3                                            # the walls stand this far outside the map's outline, as everywhere
 
-_COLOURS = """trim_stone_d6ccb6 brick_a9583f panel_dcdcd6 trim_concrete_a9a69c rockface_948d7e trim_concrete_c6c2b6 ribbed_b3a488 trim_concrete_d4d1c8
+_COLOURS = """trim_stone_d6ccb6 brick_a9583f panel_dcdcd6 trim_concrete_a9a69c rockface_948d7e trim_concrete_c6c2b6 ribbed_a9a294 trim_concrete_d4d1c8
     stucco_dcc9b4 painted_3b3a37 painted_26282a ashlar_large_d3cec2 metal_7d9791 panel_dddbd3 brick_8c4a3a clapboard_6b7074 seam_62676b brick_b87a52
     painted_33373a metal_6f9a83 painted_dfe3e2 stucco_ceb99f""".split()
 PLAIN = {n: tuple(int(n[-6:][k:k + 2], 16) for k in (0, 2, 4)) for n in _COLOURS}
@@ -147,13 +147,12 @@ def kilachand(T, vols, top):
                 continue
             for r in f.storeys[0].windows:
                 if i == 8 and abs(r.u - w.L / 2) < 2.4:
-                    f.storeys[0].blank(m, r)
                     K.clear_lit(ctx, w, r.painted)
                     continue
                 K.window(T.m, w, r, "hung", "painted_33373a", lights=(4, 3), sill_mat=STONE, head_mat=STONE, far=T.far, head_h=.24)
                 q = r.painted                                     # two sashes side by side: the post between them, and their meeting rails
-                w.rect(T.far, "painted_33373a", r.u - .07, r.u + .07, q.y0 + .05, q.y1 - .05, .075)
-                w.rect(T.far, "painted_33373a", q.u0 + .05, q.u1 - .05, (q.y0 + q.y1) / 2 - .05, (q.y0 + q.y1) / 2 + .05, .07)
+                w.rect(T.far, "painted_33373a", r.u - .07, r.u + .07, r.y0 + .04, r.y1 - .04, .075)
+                w.rect(T.far, "painted_33373a", q.u0 + .05, q.u1 - .05, (r.y0 + r.y1) / 2 - .05, (r.y0 + r.y1) / 2 + .05, .07)
     portal(T, court)
     u = court.L / 2
     for c in [court.L * (i + .5) / 5 for i in (0, 1, 3, 4)]:
@@ -183,6 +182,7 @@ def portal(T, w):
     K.clear_lit(ctx, w, K.Rect(u - 1.9, u + 1.9, 4.5, 7.9))
     dw, dh = 1.06, 3.55
     w.slab(m, STONE, [(u - 2.4, -.2), (u - dw, -.2), (u - dw, dh), (u + dw, dh), (u + dw, -.2), (u + 2.4, -.2), (u + 2.4, H), (u - 2.4, H)], .012, .16)
+    w.rect(m, STONE, u - dw, u + dw, 0, dh, .006)                    # over the painted window behind the doors
     for s in (-1, 1):                                             # the pilasters; the plain one is what stands there from afar
         w.box(T.far, STONE, u + s * 1.94 - .24, u + s * 1.94 + .24, 0, H - .35, .16, .22, "flr")
         K.pilaster(c, w.out(.16), u + s * 1.94, 0, H, .5, .13, STONE, flutes=5, base=.34, cap=.42, order="leaf")
@@ -496,24 +496,35 @@ def lobby(T, w):
 
 
 def front_block(T, v):
-    """Seen: a blank pale box with a slot in it, raised on columns over parked cars. The model keeps the space below shut:
-    dark, behind the columns."""
+    """Seen: a blank pale box with a slot in it, raised on columns over parked cars. The model opens the space below only
+    DEEP metres behind the columns, on the three sides that stand free; behind that it is shut and dark."""
     m, ctx = T.mesh, T.ctx
     T.v = v
     n = len(v.rings[0])
     eave = v.top + G.roof_up(v.top)
-    y1 = 3.0
+    y1, DEEP = 3.0, 1.7
     for i in range(n):
         w = side(v, i)
         if w.L < 3:
             continue
+        f, deep = front(w), DEEP if w.L > 9 else .12
         strip(T, w, -.3, eave, proud=2.0)
         w.box(m, BEAM, 0, w.L, y1, y1 + .45, -.3, .1, "fb" if w.L > 6 else "f")
-        w.rect(m, "photonics_deck_core", 0, w.L, -.2, y1, -.12)
+        south, west = w.n[1] < -.5, w.n[0] < -.5                    # w.n is (east, north)
+        a = DEEP if deep > 1 and (south or not west) else 0          # inside the corners two of these spaces meet
+        b = w.L - DEEP if deep > 1 and (south or west) else w.L
+        w.rect(m, "photonics_deck_core", a, b, -.2, y1, -deep)
+        if deep > 1:
+            f.lid(m, "photonics_deck_soffit", 0, w.L, y1 + .01, -DEEP, 0, up=False)
+            f.lid(m, "photonics_deck_floor", 0, w.L, .012, -DEEP, 0)
+            if not south:
+                f.end(m, "photonics_deck_core", 0 if west else w.L, -.2, y1, -DEEP, 0, right=west)
+            for x in spread(round(w.L / 5), 0, w.L):
+                K.downlight(T.m, w, x, -.8, y1, .14, ctx=ctx)
         k = max(1, round(w.L / 5))
         for j in range(k + 1):
             x = min(max(w.L * j / k, .3), w.L - .3)
-            w.box(m, BEAM, x - .3, x + .3, -.2, y1, -.12, .06, "flr")
+            w.box(m, BEAM, x - .3, x + .3, -.2, y1, -min(deep, .54), .06, "flrk" if deep > 1 else "flr")
         slot = w.L * .3
         w.rect(m, GRID, 0, slot, y1 + .45, eave)
         w.rect(m, GRID, slot + .9, w.L, y1 + .45, eave)
