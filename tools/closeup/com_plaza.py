@@ -17,7 +17,7 @@ BUILDINGS = {"way/29787983"}
 ROCK, ROCK2, EDGE, WALLS, FALL = "com_fountain_granite", "com_fountain_pink_granite", "com_basin_granite", "com_low_wall_concrete", "com_fall_light"
 PLAIN = {
     ROCK: (188, 176, 164), ROCK2: (178, 148, 134), EDGE: (205, 196, 184), WALLS: (200, 196, 186), FALL: (206, 224, 228),
-    "com_basement_mirror": (70, 84, 96), "com_pillar_paint": (181, 32, 42), "com_pillar_metal": (174, 179, 182), "com_pillar_granite": (138, 128, 122), "com_pillar_light": (233, 218, 218),
+    "com_basement_paint": (58, 70, 80), "com_pillar_paint": (181, 32, 42), "com_pillar_metal": (174, 179, 182), "com_pillar_granite": (138, 128, 122), "com_pillar_light": (233, 218, 218),
 }
 _js = (pathlib.Path(__file__).resolve().parents[2] / "src/com-plaza.js").read_text()
 BANKS = json.loads("[" + re.search(r"export const BANKS = \[(.*?)\n\];", _js, re.S).group(1).rstrip().rstrip(",") + "]")
@@ -136,7 +136,7 @@ def basement(mesh, ctx):
     # basement windows under those of the ground floor
     for s0, s1 in ((5.6, 8.7), (10.4, 14.4), (16.2, 21.2), (43.5, 48.1), (49.7, 54.3)):
         u0, u1, y0, y1 = far - s1, far - s0, -1.6, -.45
-        w.rect(mesh, "com_basement_mirror", u0, u1, y0, y1, .015)
+        w.rect(mesh, "com_basement_paint", u0, u1, y0, y1, .015)
         n = max(2, round((u1 - u0) / 1.1))
         for k in range(n + 1):
             u = u0 + (u1 - u0) * k / n
