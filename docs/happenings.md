@@ -43,9 +43,11 @@ capitals, digits and `. , ! ? ' : - + /` only. Painting past the edge is wanted:
 
 **People** are drawn by the crowd (`src/crowd.js`) like everybody else. `pose`: a name of `POSE` in `src/poses.js` (`stand, wait, talk, arms,
 phone, sit, cross, wave, give, cheer, clap` ...). `role: 'host'` waves at a player who comes near, turns to him, talks and hands things over.
-`look: { top: { kind: 'tshirt', color: 0xc79a37 } }` overrides parts of a random look (`src/character.js`), `y` lifts somebody up (on a stage; also what
-a seat needs), `way` is a way of his own. `moves: true`: `step()` moves him; walkers then go round him as round each other (at most 32 at once).
-A new pose: a number at the end of `POSE`, a function and a line in `CLIPS` in `src/character.js`.
+`look: { top: { kind: 'tshirt', color: 0xc79a37 } }` overrides parts of a random look (`src/character.js`), `y` lifts somebody up (his height in the world, not above
+the ground: 1.74 on a band 0.52 above a lawn that is 1.22 high there), `way` is a way of his own. `moves: true`: `step()` moves him; walkers then go round him as round each other (at most 32 at once).
+`strum`, `hold`, `point` and `horn` go with things held in the hands: guitar, clipboard, boom, trumpet, sousaphone ... in
+`src/happenings/props-more.js`, which also has dogs, leads, blankets, boards, string lights. They are made for somebody 1.76 m tall: `plain(seed, look)`.
+Who `moves` comes and goes from where `step()` has him at that moment. A negative speed walks backwards. A new pose: a number at the end of `POSE`, a function and a line in `CLIPS` in `src/character.js`.
 
 **step(seconds, out, now)**: a pure function of `seconds`, no allocation. `out.person(i, x, z, h, pose, speed)` (i: the place in `people`; speed in
 m/s drives the legs in pose `walk`), `out.prop(k, x, y, z, h, pitch, roll)` (k from the kit, which must say `moves: true`; y above the ground).
