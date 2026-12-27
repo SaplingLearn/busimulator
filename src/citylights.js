@@ -377,7 +377,7 @@ void main() {
   float minSize = d * uMinAngle;
   float g = uGain[k] * on;
   if (minSize > size) { g *= mix(1.0, uFarGain, clamp((minSize / size - 1.0) * 0.5, 0.0, 1.0)); size = minSize; }
-  c.xyz *= max(0.0, 1.0 - 0.6 / d);   // a little toward the camera, clear of the lamp head
+  c.xyz *= max(0.0, 1.0 - max(0.6, k == ${KIND_CHAPEL} ? 0.0 : 0.5 * iB.z) / d);   // a little toward the camera, clear of the lamp head (a mast's bank of them is 3 m wide)
   vColor = uColors[k] * g;
   vUv = position.xy;
   vec4 mvPosition = c + vec4(position.xy * size, 0.0, 0.0);
