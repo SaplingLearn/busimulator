@@ -744,10 +744,10 @@ export const PART2 = {
 export const SLOT = {
   skin: 0, hair: 1, top: 2, sleeve: 3, forearm: 4, hips: 5, thigh: 6, shin: 7,
   shoe: 8, sole: 9, bag: 10, strap: 11, accent: 12, headwear: 13, waist: 14, sock: 15,
-  dark: 16, white: 17, steel: 18, wheel: 19, lip: 20, shade: 21, lock: 22, // (lip and shade: from the skin's colour; lock: a darker strand, from the hair's)
+  dark: 16, white: 17, steel: 18, wheel: 19, lip: 20, shade: 21, eye: 22, lock: 23, beard: 24, stubble: 25, // (lip, shade and eye: from the skin's colour; lock: a darker strand, from the hair's; beard, stubble: hair through which skin shows)
 };
 
-export const SKIN_TONES = [0xf5d9c6, 0xedc3a3, 0xe2b08c, 0xd29c74, 0xbd845c, 0xa26d48, 0x8a5838, 0x70452b, 0x5a3622, 0x45291b];
+export const SKIN_TONES = [0xf5d9c6, 0xedc3a3, 0xe2b08c, 0xd29c74, 0xbd845c, 0xa26d48, 0x8a5838, 0x70452b, 0x5a3622, 0x4f3122];
 export const HAIR_COLORS = [0x1b1918, 0x1b1918, 0x2c2019, 0x3d2b1f, 0x55392a, 0x6e4a31, 0x8a6240, 0xb89466, 0xd2b47c, 0x7b3a24, 0x9a9590, 0xd8d4cc];
 const CLOTH = {
   black: 0x222327, charcoal: 0x3c3f45, grey: 0x7f8389, heather: 0xa7a9ad, white: 0xe7e5e0, cream: 0xdcd2bd,
@@ -1367,6 +1367,7 @@ export function buildPersonGeometry(lod = 0) {
     { y: 1.395, rx: 0.181, rz: 0.098, cz: 0.006, bind: [P_.chest], slot: T.top, infl: 1 },
     { y: 1.437, rx: 0.166, rz: 0.082, cz: 0.016, bind: [P_.chest], slot: T.top, infl: 1, far: 1 },
     { y: 1.466, rx: 0.112, rz: 0.070, cz: 0.02, bind: [P_.chest], slot: T.top, infl: 1 },
+    { y: 1.485, rx: 0.074, rz: 0.0665, cz: 0.02, bind: [P_.chest], slot: T.top, region: REGION.none }, // (the neckline: close to the neck, or skin shows beside every collar)
     { y: 1.486, rx: 0.071, rz: 0.064, cz: 0.02, bind: [P_.chest], slot: T.skin, region: REGION.none, far: 1 },
     { y: 1.51, rx: 0.058, rz: 0.059, cz: 0.022, bind: [P_.chest, P_.head, 0.4], slot: T.skin, region: REGION.none },
     { y: 1.545, rx: 0.054, rz: 0.056, cz: 0.022, bind: [P_.chest, P_.head, 0.75], slot: T.skin, region: REGION.none },
@@ -1501,7 +1502,7 @@ export function buildPersonGeometry(lod = 0) {
       B.end(); B.begin({ region: REGION.none });
       const eye = (r, c, k) => onFace(1.6 + r, side * (0.43 + c), k), at = (p, slot) => B.v(...p, [P_.head], slot);
       const patch = (rim, mid, slot) => { const m = at(mid, slot), v = rim.map((q) => at(q, slot)); for (let i = 0; i < v.length; i++) B.tri(v[i], v[(i + 1) % v.length], m, ...HEAD_C); };
-      patch([[0, -0.2], [-0.062, -0.09], [-0.07, 0.05], [-0.01, 0.2], [0.045, 0.09], [0.05, -0.07]].map(([r, c]) => eye(r, c, 1.012)), eye(-0.01, 0, 1.035), T.white);
+      patch([[0, -0.2], [-0.062, -0.09], [-0.07, 0.05], [-0.01, 0.2], [0.045, 0.09], [0.05, -0.07]].map(([r, c]) => eye(r, c, 1.012)), eye(-0.01, 0, 1.035), T.eye);
       patch([0, 1, 2, 3, 4, 5].map((i) => eye(-0.012 + 0.05 * Math.sin((i / 3) * Math.PI), -0.01 + 0.07 * Math.cos((i / 3) * Math.PI), 1.034)), eye(-0.012, -0.01, 1.042), T.dark);
       pathTube(B, [eye(0.0, -0.215, 1.02), eye(-0.064, -0.09, 1.04), eye(-0.073, 0.05, 1.04), eye(-0.012, 0.23, 1.02)], { w: 0.0026, t: 0.003, slot: T.dark, segs: 3, bindFn: () => [P_.head], caps: false });
       pathTube(B, [eye(-0.2, -0.2, 1.025), eye(-0.245, 0.02, 1.03), eye(-0.19, 0.24, 1.02)], { w: 0.004, t: 0.0045, slot: T.hair, segs: 4, bindFn: () => [P_.head], widths: [1, 1, 0.55] });
@@ -1587,7 +1588,15 @@ export function buildPersonGeometry(lod = 0) {
   // beard
   if (near) {
     B.begin({ region: REGION.none, part: PART.beard });
-    headShell(B, { s: 1.045, segs: 10, rings: 3, phiMin: () => 1.95, phiMax: (th) => 2.95 - 0.3 * Math.abs(th) / 1.9, th0: -1.9, th1: 1.9, slot: T.hair, face: 1 });
+    // from the sideburns down along the cheek, round the free mouth to the chin; a moustache whose ends meet it. Thin at its upper line, where the skin shows through
+    const strip = (at, rows, slots) => {
+      const v = slots.map((slot, i) => [i, i + 1].map((j) => at.map((th) => B.v(...onFace(rows[j][0](th), th, rows[j][1]), [P_.head], slot))));
+      for (const [up, low] of v) for (let i = 0; i < at.length - 1; i++) { B.tri(up[i], up[i + 1], low[i], ...HEAD_C); B.tri(low[i], up[i + 1], low[i + 1], ...HEAD_C); }
+    };
+    const top = hairline([0, 2.285], [0.3, 2.27], [0.42, 2.14], [0.62, 2.13], [0.95, 2.09], [1.25, 1.97], [1.5, 1.76], [1.66, 1.56], [1.9, 1.6]), foot = (th) => 2.95 - 0.3 * Math.abs(th) / 1.9;
+    strip([-1.8, -1.66, -1.5, -1.25, -0.95, -0.62, -0.42, -0.3, -0.12, 0.12, 0.3, 0.42, 0.62, 0.95, 1.25, 1.5, 1.66, 1.8], [[top, 1.006], [(th) => top(th) + 0.07, 1.026], [(th) => lerp(top(th), foot(th), 0.55), 1.05], [foot, 1.03]], [T.stubble, T.beard, T.beard]);
+    const lipTop = (th) => 2.0 + 0.5 * th * th;
+    strip([-0.44, -0.28, -0.1, 0.1, 0.28, 0.44], [[(th) => lipTop(th) - 0.05, 1.012], [lipTop, 1.042], [(th) => lipTop(th) + 0.085, 1.024]], [T.stubble, T.beard]);
     B.end();
   }
 
@@ -2203,8 +2212,11 @@ void personTransform(out vec3 P, out vec3 N) {
 #ifdef PERSON_COLOR
   float slot = aSkin.w;
   vec3 col;
-  if (slot > 21.5) col = personSrgb(iColA.y) * 0.8;
-  else if (slot > 19.5) { col = personSrgb(iColA.x); col = slot > 20.5 ? col * 0.62 : col * vec3(0.8, 0.5, 0.5) + vec3(0.035, 0.0, 0.004); }
+  if (slot > 22.5) {
+    col = personSrgb(iColA.y);
+    if (slot > 23.5) col = mix(col, personSrgb(iColA.x), slot > 24.5 ? 0.5 : 0.13);
+    else col *= mix(0.8, 0.93, smoothstep(0.1, 0.5, col.g)); // (on white hair the same strands would be stripes)
+  } else if (slot > 19.5) { col = personSrgb(iColA.x); col = slot > 21.5 ? mix(vec3(0.72, 0.69, 0.64), col, 0.35) : slot > 20.5 ? col * 0.62 : col * vec3(0.8, 0.5, 0.5) + vec3(0.035, 0.0, 0.004); }
   else if (slot > 15.5) col = slot > 18.5 ? vec3(0.018, 0.018, 0.02) : slot > 17.5 ? vec3(0.33, 0.35, 0.37) : slot > 16.5 ? vec3(0.80, 0.77, 0.71) : vec3(0.012, 0.013, 0.016);
   else {
     int s = int(slot + 0.5);
