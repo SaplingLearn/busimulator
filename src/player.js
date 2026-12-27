@@ -215,7 +215,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (typingIn(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === KEY_NEXT_CHARACTER) { if (!e.repeat) nextCharacter(); return; }
     // E: a door or a lift first (src/interiors.js), then the bikes; nothing of it in the air
-    if (e.code === KEY_BIKE) { if (!e.repeat && !fly && !(ride === RIDE_NONE && interact?.act())) toggleBike(); return; }
+    if (e.code === KEY_BIKE) { if (!e.repeat && !fly && !(ride === RIDE_NONE && taken())) toggleBike(); return; }
     if (e.code === KEY_FLY) { if (!e.repeat) toggleFly(); return; }
     if (e.code === KEY_RISE) e.preventDefault(); // would press the button that has the focus
     if (!e.repeat && canFly && (e.code === KEY_RISE || e.code === 'KeyW')) {
@@ -695,14 +695,27 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     }
     if (atEdge > 0) { atEdge -= dt; setHint(HINT_EDGE); return; }
     if (fly) { setHint(noLanding > 0 ? HINT_NO_LANDING : HINT_FLY); return; }
-    setHint(ride === RIDE_NONE && interact?.hint ? interact.hint : ride === RIDE_ON && !wantOff ? HINT_OFF : ride === RIDE_NONE && nearestBike() >= 0 ? HINT_ON : '');
+    const said = ride === RIDE_NONE ? hintOffered() : '';
+    setHint(said ? said : ride === RIDE_ON && !wantOff ? HINT_OFF : ride === RIDE_NONE && nearestBike() >= 0 ? HINT_ON : '');
   }
 
   // ---- indoors ---------------------------------------------------------------------------------
   // While the player is inside a building src/interiors.js answers for walls, floors and the camera's
   // boom: { resolve(x, z, fromX, fromZ), feet, reach(focus, dir, wanted), walk, run, boom }. null: outdoors.
   let indoors = null;
-  let interact = null;             // { act(): boolean, hint: string }: E is offered to it first
+  // Who else wants the E key, before the bikes: { act(): was it meant for him?, hint: '' or what E would do, distance: m, else 0 }.
+  // The nearest one that has something to offer is asked, and says so on the screen.
+  const offers = [];
+  function hintOffered() {
+    let best = null, d = Infinity;
+    for (let i = 0; i < offers.length; i++) { const o = offers[i], far = o.distance ?? 0; if (far < d && o.hint) { best = o; d = far; } }
+    return best ? best.hint : '';
+  }
+  /** Does anybody take the E just pressed? The nearest first; those without a hint may still know what it is for (a lift). */
+  function taken() {
+    offers.sort((a, b) => (a.hint ? 0 : 1) - (b.hint ? 0 : 1) || (a.distance ?? 0) - (b.distance ?? 0));
+    return offers.some((o) => o.act());
+  }
 
   // ---- camera ----------------------------------------------------------------------------------
   /** No place for the camera: in a building or, from down on the low ground (src/land.js), in the earth behind its walls. Indoors src/interiors.js answers. */
@@ -898,8 +911,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** Inside a building (src/interiors.js): what answers instead of the outdoors' collision; null: outdoors. */
     setIndoors(way) { indoors = way; },
     get indoors() { return !!indoors; },
-    /** { act(), hint }: gets the E key before the bikes do. */
-    setInteract(i) { interact = i; },
+    /** { act(), hint, distance? }: is offered the E key before the bikes are. More than one may be: the nearest gets it. */
+    setInteract(i) { if (i && !offers.includes(i)) offers.push(i); },
     /** Up or down by dy at once, camera and all (a lift). */
     lift(dy) { pos.y += dy; focus.y += dy; updateCamera(0.001); },
     /** Put the player exactly here, without asking the outdoors' collision. */

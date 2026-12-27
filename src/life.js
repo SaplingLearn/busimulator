@@ -56,6 +56,8 @@ export function createLife(port, ctx, files = {}) {
     m.share = k;
   };
   people.setPosts = (posts) => { if (!life.failed) port.postMessage({ posts }); };
+  people.setKeep = (keep) => { if (!life.failed) port.postMessage({ keep }); };
+  let movers = null; people.setMovers = (list) => { movers = list; }; // (read at every question)
   people.setSpots = (spots) => { if (!life.failed) port.postMessage({ spots }); };
 
   function fail(why) {
@@ -114,6 +116,8 @@ export function createLife(port, ctx, files = {}) {
     I[IN.cars] = epCars; I[IN.people] = epPeople; I[IN.now] = T; I[IN.target] = T + life.ahead; I[IN.hours] = ctx.clock.hours; I[IN.fx] = f.x; I[IN.fz] = f.z;
     I[IN.px] = playerX + playerVX * life.ahead; I[IN.pz] = playerZ + playerVZ * life.ahead; I[IN.py] = ctx.player?.position.y ?? 0; // where he will be by then, if he goes on like this
     I[IN.occlusion] = cull?.occlusion === false ? 0 : 1; I[IN.near] = cam.near; I[IN.aspect] = cam.aspect;
+    const n = I[IN.movers] = movers ? movers[0] : 0;
+    for (let k = 1; k <= n * 4; k += 4) { const o = IN.movers + k; I[o] = movers[k] + movers[k + 2] * life.ahead; I[o + 1] = movers[k + 1] + movers[k + 3] * life.ahead; I[o + 2] = movers[k + 2]; I[o + 3] = movers[k + 3]; }
     for (let i = 0; i < 3; i++) I[IN.eye + i] = eye[12 + i];
     I.set(cam.matrixWorldInverse.elements, IN.view); I.set(cam.projectionMatrix.elements, IN.projection);
     for (let i = 0; i < 6; i++) { const q = ctx.frustum.planes[i], o = IN.planes + i * 4; I[o] = q.normal.x; I[o + 1] = q.normal.y; I[o + 2] = q.normal.z; I[o + 3] = q.constant; }

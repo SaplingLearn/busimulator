@@ -466,6 +466,7 @@ function tick(now) {
   systems.signals?.update(ctx.clock.seconds);
   ctx.transit?.update(ctx.clock.seconds, ctx);
   systems.traffic?.update(dt, ctx);
+  systems.happenings?.update(dt, ctx); // before the people: its own are drawn with them
   systems.people?.update(dt, ctx);
   dayNight.update(dt, ctx);
   weather.update(dt, ctx);

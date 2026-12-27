@@ -8,6 +8,9 @@
 //   clock.hours     time of day, 0..24 (10.5 = 10:30). Advances at clock.rate game hours per real
 //                   second. ?hour=<h> starts there AND freezes it (add &dayrate=<game hours per
 //                   real second> to keep it moving).
+//   clock.day       which day it is, a whole number that grows by one at midnight; day % 7 is the day of the week,
+//                   0 a Sunday (WEEK). A session starts on a weekday, another one tomorrow than today; ?day=<n> says
+//                   which. Pictures (?t=) are taken on a Wednesday. What goes on that day: src/happenings/.
 //   clock.sunDir    unit vector from the ground toward the sun (world frame: +x east, +y up,
 //                   north is -z). Below the horizon at night (y < 0).
 //   clock.moonDir   the same for the moon (roughly opposite the sun).
@@ -19,6 +22,7 @@
 // Pure maths, no rendering. Every system reads the clock; only main.js calls update().
 import * as THREE from 'three';
 
+export const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const DEFAULT_HOUR = 10;          // a new session starts mid-morning
 export const DEFAULT_RATE = 1 / 60;      // game hours per real second: a full day in 24 minutes
 const LATITUDE = 42.35 * Math.PI / 180;  // Boston
@@ -46,17 +50,19 @@ export function skyDir(hours, decl, out = new THREE.Vector3()) {
 export function createClock(params, secondsFn) {
   const fixedHour = params.has('hour') ? Number(params.get('hour')) : null;
   const frozen = !!params.get('t') && Number.isFinite(Number(params.get('t')));
+  const saidDay = params.has('day') ? Math.floor(Number(params.get('day'))) : NaN;
   const clock = {
+    day: saidDay >= 0 ? saidDay : frozen ? 3 : 1 + (Math.floor(Date.now() / 864e5) % 5),
     seconds: secondsFn(),
     hours: ((fixedHour ?? DEFAULT_HOUR) % 24 + 24) % 24,
     rate: params.has('dayrate') ? Number(params.get('dayrate')) : (fixedHour != null ? 0 : DEFAULT_RATE),
     sunDir: new THREE.Vector3(), moonDir: new THREE.Vector3(),
     sunElevation: 0, night: 0, twilight: 0,
     setHours(h) { clock.hours = ((h % 24) + 24) % 24; refresh(); },
-    addHours(d) { clock.setHours(clock.hours + d); },
+    addHours(d) { const h = clock.hours + d; clock.day = Math.max(0, clock.day + Math.floor(h / 24)); clock.setHours(h); },
     update(dt) {
       if (!frozen) clock.seconds += dt;
-      if (clock.rate) clock.hours = (((clock.hours + clock.rate * dt) % 24) + 24) % 24;
+      if (clock.rate) { const h = clock.hours + clock.rate * dt; clock.day = Math.max(0, clock.day + Math.floor(h / 24)); clock.hours = ((h % 24) + 24) % 24; }
       refresh();
     },
   };

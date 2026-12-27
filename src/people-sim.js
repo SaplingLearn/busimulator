@@ -7,6 +7,8 @@
 //                                        WARM_SECONDS simulated so queues at reds have formed
 //   sim.step(dt, T, hours, fx, fz)       advance; T = clock seconds after the step
 //   sim.writeObstacles(obstacles)        add every walker and cyclist (ctx.obstacles)
+//   sim.setMovers(list, at)              those of an event who move (src/happenings/): how many, then x, z, vx, vz of each; read every step
+//   sim.setKeep(list)                    discs x, z, r where nobody stands about: something takes place there
 //   sim.setPosts(list)                  thin things on the pavement that people walk round: x, z, radius, foot of each
 //   sim.setShare(k)                      k (0..1) of the usual number, for a slower computer. The stops keep their
 //                                        people. While it runs the number falls out of sight and grows from
@@ -42,6 +44,7 @@ const K = { player: 0, person: 1, bike: 2, car: 3, bus: 4, train: 5, other: 6 };
 
 export const PEOPLE = {
   capacity: 250,
+  movers: 32,              // of setMovers()
   bikeCapacity: 30,
   thinBeyond: 25,          // m: fewer wanted (setShare): out of view and at least this far from the focus they go
   radius: 220,             // m: walkers are simulated within this of the focus
@@ -427,7 +430,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
           if (sp >= 0) { b = spots.node[sp]; g = GOAL.spot; }
         }
         if (b < 0 && (h.kind === 'plaza' || h.kind === 'lawn')) {
-          if (places.plazaPoint(hi, rng, pt)) {
+          if (standingPoint(hi)) {
             b = net.nearestWalkNode(pt.x, pt.z, 40); g = GOAL.wander;
             if (b >= 0 && !straightClear(nX[b], nZ[b], pt.x, pt.z)) b = -1;
           }
@@ -453,6 +456,13 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     return false;
   }
   const pt = { x: 0, z: 0 };
+  let keep = null;
+  /** A free place to stand on a plaza or a lawn (into pt), or null. */
+  function standingPoint(hi) {
+    const p = places.plazaPoint(hi, rng, pt);
+    for (let o = 0; p && keep && o < keep.length; o += 3) if (hyp(keep[o] - p.x, keep[o + 1] - p.z) < keep[o + 2] + 1) return null;
+    return p;
+  }
   /** A straight walk from a to b stays off roads and out of buildings. */
   function straightClear(ax, az, bx, bz) {
     const L = hyp(bx - ax, bz - az), n = Math.ceil(L / 1.5);
@@ -576,7 +586,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     });
   }
   function spawnStandingGroup(hi) {
-    if (!places.plazaPoint(hi, rng, pt)) return;
+    if (!standingPoint(hi)) return;
     const size = rng() < 0.55 ? 2 : rng() < 0.7 ? 3 : 4;
     const i = freeSlot(); if (i < 0) return;
     initWalker(i);
@@ -949,6 +959,13 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       if (d2 < SEES * SEES) other(dx, dz, OB.vx[player], OB.vz[player], r);
       if (d2 < r * r) { const d = Math.sqrt(d2) || 1e-3, k = (r - d) / r * 3; WAY.sepX -= dx / d * k; WAY.sepZ -= dz / d * k; }
     }
+    // whoever takes part in something and is on the move
+    for (let m = movers ? movers[moversAt] : 0, o = moversAt + 1; m > 0; m--, o += 4) {
+      const dx = movers[o] - px, dz = movers[o + 1] - pz, d2 = dx * dx + dz * dz, r = 2 * BODY + 0.06 - thin;
+      if (d2 > SEES * SEES) continue;
+      other(dx, dz, movers[o + 2], movers[o + 3], r);
+      if (d2 < r * r) { const d = Math.sqrt(d2) || 1e-3, k = (r - d) / r * 2; WAY.sepX -= dx / d * k; WAY.sepZ -= dz / d * k; }
+    }
     // posts and trunks
     const posted = postList && far > 0.8 ? postsAt(px, pz) : undefined;
     if (posted) for (let q = 0; q < posted.length; q++) { const o = posted[q]; if (Math.abs(postList[o + 3] - y[i]) < 1.5) other(postList[o] - px, postList[o + 1] - pz, 0, 0, postList[o + 2] + PASS + 0.05 - thin); }
@@ -1030,7 +1047,8 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   }
   // ---- trunks, lamp posts and the like: known by the cells of a grid they are near to ----
   const GRID = 4, NEAR = 1.6, PASS = 0.2, posts = new Map(); // m; NEAR: how far off a post is in a cell's list; PASS: half a body, an arm may brush by
-  let postList = null;
+  let postList = null, movers = null, moversAt = 0;
+  const setMovers = (list, at = 0) => { movers = list; moversAt = at; };
   function setPosts(list) {
     posts.clear(); postList = list?.length ? list : null;
     for (let o = 0; postList && o < list.length; o += 4) {
@@ -2029,7 +2047,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     N, NB, P,
     ACT, state, act, x, y, z, hd, speed, pose, look, leader, vx, vz, still, enteredX, enteredAt, enteredJay, onEdgeCrossing, rE, rN, rK, rLen, goal, tx, tz, tYaw, spotOf,
     bAlive, bx, by, bz, bh, bv, bLook, bw, bl,
-    shown, step, reset, writeObstacles, setPosts, setSpots, get spots() { return spots; }, setShare, get share() { return share; },
+    shown, step, reset, writeObstacles, setPosts, setMovers, setKeep(list) { keep = list?.length ? list : null; }, setSpots, get spots() { return spots; }, setShare, get share() { return share; },
     /** Slots in use lie below these. */
     get used() { return used; }, get usedB() { return usedB; },
     set visible(fn) { viewFn = fn; },

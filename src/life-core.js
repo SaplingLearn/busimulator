@@ -33,8 +33,8 @@ export const peopleJumped = (metres, seconds) => metres > 60 || Math.abs(seconds
 /** ?busspacing=<m> puts the buses closer together. */
 export const trafficTunables = (spacing) => (spacing > 0 ? { ...TRAFFIC, busSpacing: { main: spacing, shuttle: spacing } } : TRAFFIC);
 
-/** What lies where in `input`. cars, people: a new number asks for a warm start. view, projection: 16 each. */
-export const IN = { cars: 0, people: 1, now: 2, target: 3, hours: 4, fx: 5, fz: 6, px: 7, pz: 8, occlusion: 9, near: 10, aspect: 11, eye: 12, view: 15, projection: 31, planes: 47, py: 71, length: 72 };
+/** What lies where in `input`. movers: how many, then x, z, vx, vz of each (setMovers in src/people-sim.js). cars, people: a new number asks for a warm start. view, projection: 16 each. */
+export const IN = { cars: 0, people: 1, now: 2, target: 3, hours: 4, fx: 5, fz: 6, px: 7, pz: 8, occlusion: 9, near: 10, aspect: 11, eye: 12, view: 15, projection: 31, planes: 47, py: 71, movers: 72, length: 73 + PEOPLE.movers * 4 };
 
 // ---- a frame: HEAD numbers, then the records of the vehicles, the walkers and the cyclists -----------------
 const HEAD = 12, CAR = 21, PERSON = 8, BIKE = 5, HOUR = 4096;
@@ -172,7 +172,7 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
     const target = I[IN.target], newCars = I[IN.cars] !== epCars, newPeople = I[IN.people] !== epPeople;
     hours = I[IN.hours]; fx = I[IN.fx]; fz = I[IN.fz]; px = I[IN.px]; py = I[IN.py]; pz = I[IN.pz];
     if (!newCars && !newPeople && T >= target - 1e-5 && T < target + LATE) return; // it is that far already
-    look(I);
+    look(I); people.setMovers?.(I, IN.movers);
     if (newCars) T = target; else if (Math.abs(target - T) > LATE) T = target - SLOWEST;
     if (newCars || newPeople) {
       const t0 = performance.now();
@@ -189,7 +189,7 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
 
   const core = {
     go, seen, cars, people, bodies, parked: { n: 0 },
-    posts(list) { people.setPosts?.(list); }, spots(list) { people.setSpots?.(list); },
+    posts(list) { people.setPosts?.(list); }, spots(list) { people.setSpots?.(list); }, keep(list) { people.setKeep?.(list); },
     share({ people: p, vehicles: v }) { if (p >= 0) people.setShare?.(p); if (v >= 0) cars.setShare?.(v); },
     get steps() { return steps; }, get time() { return T; },
   };
