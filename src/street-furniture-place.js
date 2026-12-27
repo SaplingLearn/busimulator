@@ -195,7 +195,9 @@ function inRings(rings, x, z) {
 }
 
 // ---- placement -------------------------------------------------------------------------------------
-export function placeStreetFurniture({ ground, net, collision, surface = null, lamps = null, poles = [], avoid = [], places = null }, T = SF_PLACE) {
+export function placeStreetFurniture({ ground, net, collision, surface = null, lamps = null, poles = [], avoid = [], places = null, decks = null }, T = SF_PLACE) {
+  /** In the turnpike's cutting, or where its viaduct stands on a bank: no place for anything of the street's. */
+  const onPike = (x, z, pad = 0.6) => !!decks && (decks.cut.open(x, z, pad) || decks.banked(x, z, pad));
   const roads = ground.roads ?? [], paths = ground.paths ?? [], B = ground.bounds;
   const C = T.clear, SZ = T.size;
   const MAIN = new Set(T.mainClasses), SIDE = new Set(T.sideClasses);
@@ -250,6 +252,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   function free(x, z, r, opts = {}) {
     if (!(x > B.minX + 3 && x < B.maxX - 3 && z > B.minZ + 3 && z < B.maxZ - 3)) return false;
     if (roadSegs.hit(x, z, r + C.road, roadPad)) return false;
+    if (onPike(x, z, r)) return false;
     if (railSegs.hit(x, z, r + C.rail)) return false;
     if (crossSegs.hit(x, z, r + C.crossing)) return false;
     if (bikeSegs.hit(x, z, r + C.bike)) return false;
@@ -314,7 +317,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
     if (!(x > B.minX + 1 && x < B.maxX - 1 && z > B.minZ + 1 && z < B.maxZ - 1)) return false;
     if (surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < r + 0.05)) return false; // on the road, a ramp, an apron
     return !roadSegs.hit(x, z, r + 0.08) && !railSegs.hit(x, z, r + 1.7) && !crossSegs.hit(x, z, r) && !bikeSegs.hit(x, z, r + 0.1) && !posts.near(x, z, r + apart - 0.15) &&
-      !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05);
+      !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05) && !onPike(x, z, r);
   }
   function settle(x, z, r, walkOk = false, apart = 0.35) {
     if (stands(x, z, r, walkOk, apart)) return { x, z, d: 0 };
@@ -360,7 +363,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
       for (let s = step / 2, i = 0; s < L; s += step, i++) for (const side of [1, -1]) {
         const key = hash01(ri + 1, i, side + 3); if (key > share) continue;
         const p = sampleAt(r.pts, s, q) ?? q, nx = -p.dz * side, nz = p.dx * side, x = p.x + (nx * r.w) / 2, z = p.z + (nz * r.w) / 2;
-        const deep = wallAt(x, z, nx, nz, most); if (!deep || roadSegs.hit(x + nx * (deep - 0.05), z + nz * (deep - 0.05), 0)) continue;
+        const deep = wallAt(x, z, nx, nz, most); if (!deep || roadSegs.hit(x + nx * (deep - 0.05), z + nz * (deep - 0.05), 0) || onPike(x + nx * (deep + 0.5), z + nz * (deep + 0.5))) continue; // (a parapet of the turnpike's is no house)
         if (alley && passage(p.x, p.z, p.dx, p.dz)) continue;
         let corner = 4.5;
         for (let a = 0.5; a < 4.5 && corner === 4.5; a += 0.5) for (const g of [1, -1]) { const d = wallAt(x + p.dx * a * g, z + p.dz * a * g, nx, nz, deep + 0.6); if (!d || Math.abs(d - deep) > 0.5) corner = a; }

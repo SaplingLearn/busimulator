@@ -6,12 +6,14 @@
 //     D.groundY(x, z, y)   height of the ground a walker at height y stands on: the deck's or the
 //                          ground's (0), whichever is nearer to y. y undefined: the deck, except beside
 //                          a way that runs at ground level under it. 0 away from every deck.
+//     D.sunkY(x, z, y)     the cutting's floor for the player, who can fly down there; NaN elsewhere
 //     D.standY(x, z)       for things that are put somewhere: on the river bridge its deck, under a flyover the street
 //     D.laneY(x, z, layer) the same for a vehicle on a lane of that OSM layer
 //     D.arch(leg)          [s0, s1] of the bridge's arch
+//     D.banked(x, z, pad)  on the turnpike's viaduct where it is a bank?
 //     D.over(x, z)         metres of clear height under the lowest deck there; Infinity when open sky
 //     D.walls()            collision walls (src/collision.js addWalls)
-//     D.cut                the turnpike's cutting below the streets (cutting.js)
+//     D.cut                the turnpike's cutting below the streets (cutting.js); its viaduct is a leg (viaduct.js)
 //   markDecks(groundData)  sets `deck: true` on every road, path and rail that is drawn here instead of
 //                          painted by src/ground.js, and takes out the trees that stand in the way
 //
@@ -25,7 +27,8 @@
 // are both given at points of the map and interpolated along the leg. Lateral distance u is positive to
 // the RIGHT of the direction of travel.
 
-import { DEEP, clipWater, createCutting } from './cutting.js';
+import { DEEP, DIVIDE, clipWater, createCutting } from './cutting.js';
+import { PIKE_WAYS, grades, pikeSpecs } from './viaduct.js';
 import { lineOf, way, wayIds } from './ways.js';
 
 export const KERB = 0.15;            // READ: city standard, 6 in
@@ -94,7 +97,7 @@ export const SPECS = [
 
 const hyp = Math.hypot;
 // what is not painted on the ground any more: whole ways, with the legs above standing in for them
-const PAINTED_HERE = ['r226', 'r3', 'r311', 'r286', 'r812', 'r266', 'r814', 'r610', 'p51', 'p358', 'p40', 'p2', 'p7', 'p437', 'p440', 'p29', 't3', 't10', 't11', 't12', 't57'];
+const PAINTED_HERE = ['r226', 'r3', 'r311', 'r286', 'r812', 'r266', 'r814', 'r610', 'p51', 'p358', 'p40', 'p2', 'p7', 'p437', 'p440', 'p29', 't3', 't10', 't11', 't12', 't57', ...PIKE_WAYS];
 /** Does the map still have every way this rests on? If not, nothing is raised and tools/test_river.mjs fails. */
 export const anchored = (g) => wayIds.every((id) => way(g, id) !== null);
 
@@ -165,7 +168,7 @@ const linear = (keys) => (s) => { // linear between keys, flat beyond
 
 export function createDecks(g) {
   const legs = [], cut = createCutting(g);
-  if (anchored(g)) for (const spec of SPECS) legs.push(buildLeg(spec));
+  if (anchored(g)) for (const spec of [...SPECS, ...pikeSpecs(g)]) legs.push(buildLeg(spec));
 
   function buildLeg(spec) {
     let line = spec.line?.map((p) => [...p]);
@@ -192,13 +195,13 @@ export function createDecks(g) {
       }
       return bs;
     };
-    const keys = spec.profile ? spec.profile.map(([x, z, y]) => [project(x, z), y]) : [[0, spec.y]];
+    const keys = spec.keys ?? (spec.profile ? spec.profile.map(([x, z, y]) => [project(x, z), y]) : [[0, spec.y]]);
     const straight = spec.kind === 'stair' || spec.kind === 'footramp';
-    const yOf = (straight ? linear : curve)(keys);
+    const yOf = spec.keys ? grades(keys) : (straight ? linear : curve)(keys);
     let s0 = 0, s1 = total;
     if (spec.kind === 'bridge' || spec.kind === 'flyover' || spec.kind === 'rail') { if (keys[0][1] < 0.01) s0 = keys[0][0]; if (keys[keys.length - 1][1] < 0.01) s1 = keys[keys.length - 1][0]; }
-    let sect;
-    if (spec.sect) {
+    let sect = spec.wide;
+    if (sect) { /* given: the turnpike (viaduct.js) */ } else if (spec.sect) {
       // the approach has the city's kerbs (tools/true_widths.mjs), wherever they lie beside this line
       const street = spec.kerbs && way(g, spec.kerbs), rows = spec.sect.map((r) => {
         if (!street?.kerb) return r;
@@ -213,14 +216,14 @@ export function createDecks(g) {
       sect = (s) => { const h = spec.taper ? spec.half + (t0 + 0.45 - spec.half) * ds(s) : spec.half, r = Math.max(0, h - (spec.half - spec.road)); return [h, r, r, h]; };
       if (spec.kind === 'rail') sect = () => [spec.half, 0, 0, spec.half];
     } else sect = () => [spec.w / 2, 0, 0, spec.w / 2];
-    const n = Math.max(1, Math.ceil((s1 - s0) / STEP)), st = [];
+    const n = Math.max(1, Math.ceil((s1 - s0) / (spec.step ?? STEP))), st = [];
     for (let k = 0; k <= n; k++) {
       const s = s0 + ((s1 - s0) * k) / n, p = at(s), e = Math.min(2, (s1 - s0) / 2), a = at(Math.max(0, s - e)), b = at(Math.min(total, s + e));
       const tx = b[0] - a[0], tz = b[1] - a[1], L = hyp(tx, tz) || 1, [l, rl, rr, r] = sect(s);
       st.push({ s: s - s0, x: p[0], z: p[1], tx: tx / L, tz: tz / L, nx: -tz / L, nz: tx / L, y: yOf(s), l, rl, rr, r });
     }
     // on a station, so that walls, faces and floors all change over at the same place
-    const open = spec.open ? spec.open.map(([x, z]) => { const q = project(x, z) - s0, d = (s1 - s0) / n; return Math.round(q / d) * d; }) : spec.kind === 'footbridge' || spec.openAll ? [-1, s1 - s0 + 1] : null;
+    const open = spec.open ? spec.open.map((o) => { const q = typeof o === 'number' ? o : project(...o) - s0, d = (s1 - s0) / n; return Math.round(q / d) * d; }) : spec.kind === 'footbridge' || spec.openAll ? [-1, s1 - s0 + 1] : null;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const q of st) { const w = Math.max(q.l, q.r) + 2; x0 = Math.min(x0, q.x - w); x1 = Math.max(x1, q.x + w); z0 = Math.min(z0, q.z - w); z1 = Math.max(z1, q.z + w); }
     return { ...spec, st, open, length: s1 - s0, x0, x1, z0, z1, project: (x, z) => project(x, z) - s0, thick: spec.thick ?? 0.5 };
@@ -280,6 +283,18 @@ export function createDecks(g) {
     return Math.abs(y - low) < bd ? low : best;
   }
   /**
+   * The floor of the cutting for somebody who can fly into it: over an opening the road or the tracks below, and once
+   * down there also under the decks. NaN anywhere else, and for whoever stands on the viaduct above. (On foot nobody
+   * gets in: its parapets are walls.)
+   */
+  function sunkY(x, z, y) {
+    if (y === undefined || !(y < -1 ? cut.within(x, z) : cut.open(x, z))) return NaN;
+    const c = cut.find(x, z); if (!c.in) return NaN;
+    const f = !c.sec.pit && !c.sec.lanes && c.u > c.st.down.u + c.st.down.h + DIVIDE ? c.bed : c.y;
+    for (let k = 0; k < walk.length; k++) if ((walk[k].pike || walk[k].slip) && on(walk[k], x, z, 0, q).hit && Math.abs(q.top - y) < Math.abs(f - y)) return NaN;
+    return f;
+  }
+  /**
    * The height for a thing that stands at (x, z) and says nothing of its level (a sign, a hydrant, a bench): the
    * bridges people walk on; under a flyover the street, because nothing but its own lamps stands up there.
    */
@@ -288,15 +303,25 @@ export function createDecks(g) {
     return groundY(x, z, 0, low);
   }
   function laneY(x, z, layer, low = 0) {
-    if (layer <= DEEP) { const y = cut.floorY(x, z); if (y === y) return y; layer = 0; } // (before and after it, a road like any other)
+    const deep = layer <= DEEP; if (deep) { const y = cut.floorY(x, z); if (y === y) return y; layer = 0; } // (before and after it, a road like any other; the turnpike goes up on its viaduct)
     let top = NaN;
     for (let k = 0; k < walk.length; k++) {
       const l = walk[k];
       if (l.kind !== 'bridge' && l.kind !== 'flyover') continue;
       on(l, x, z, 0, q);
-      if (q.hit && !(q.y <= top) && (layer >= (l.layer ?? 1) || !isOpen(l, q.s))) top = q.y;
+      if (q.hit && !(q.y <= top) && (layer >= (l.layer ?? 1) || (deep && l.pike) || !isOpen(l, q.s))) top = q.y;
     }
     return top === top ? top : low;
+  }
+  /** On the river side the viaduct's barrier begins a step outside the cutting's parapet: [the parapet's end, the barrier's]. */
+  function pikeSeam() {
+    const l = legs.find((m) => m.pike), w = cut.sections.find((c) => c.id === 'west'); if (!l || !w) return null;
+    const p = l.st[0], u = p.r - 0.12; return [[...w.north[0]], [p.x + p.nx * u, p.z + p.nz * u]];
+  }
+  /** Is this on the turnpike where it stands on a bank (and not on columns)? */
+  function banked(x, z, pad = 0) {
+    for (const l of legs) if ((l.pike || l.slip) && on(l, x, z, pad, q).hit && !isOpen(l, q.s)) return true;
+    return false;
   }
   function over(x, z) {
     let h = Infinity;
@@ -376,9 +401,10 @@ export function createDecks(g) {
       else if (l.kind === 'stair' || l.kind === 'footramp') { const hiEnd = l.st[0].y > l.st[l.st.length - 1].y ? l.st[0] : l.st[l.st.length - 1]; across(hiEnd, 0, hiEnd.y - 0.6, `${l.id} foot`); }
       if (l.closed) for (const p of [station(l, 2), station(l, l.length - 2)]) across(p, 0, 2, `${l.id} gate`);
     }
+    const seam = pikeSeam(); if (seam) add(...seam[0], ...seam[1], -1, 2.6, 'pike seam');
     for (const p of piers(legs)) for (let k = 0; k < 4; k++) {
       const c = p.box, n = (k + 1) % 4;
-      add(c[k * 2], c[k * 2 + 1], c[n * 2], c[n * 2 + 1], -2, p.top - 0.8, 'pier');
+      add(c[k * 2], c[k * 2 + 1], c[n * 2], c[n * 2 + 1], Math.min(-2, p.foot ?? 0), p.top - 0.8, 'pier');
     }
     return W;
   }
@@ -417,7 +443,23 @@ export function createDecks(g) {
       }
       if (!l.open) continue;
       const [o0, o1] = l.open;
-      if (l.kind === 'flyover') {
+      if (l.pike) { // four columns under a cross beam every 26 m, each moved aside until it stands clear of tracks and roads (ESTIMATE)
+        for (let s = o0 + 9; s < o1 - 8; s += 26) {
+          let best = [];
+          for (const d of [0, 3, -3, 6, -6]) {
+            const p = station(l, s + d), us = [];
+            for (const m of [-13.2, -4.6, 4.6, 13.2]) for (const e of [0, 1, -1, 2, -2, 3, -3]) {
+              const u = m + e, x = p.x + p.nx * u, z = p.z + p.nz * u, c = cut.find(x, z, 2.5);
+              if (Math.abs(u) > p.r - 2 || us.some((v) => Math.abs(v - u) < 5) || !clearOfWays(x, z, 0.85) || (c.in && c.sec.pit && Math.abs(c.u - c.l) < 1.2)) continue;
+              us.push(u); break;
+            }
+            if (us.length > best.length) best = Object.assign(us, { s: s + d }); if (best.length === 4) break;
+          }
+          for (const u of best) { put(l, best.s, 0.55, 0.55, 'column', u); const e = pierList[pierList.length - 1], f = cut.bedY(e.x, e.z); if (f === f) e.foot = f - 0.2; }
+        }
+      } else if (l.slip) {
+        for (let s = 70; s < o1 - 8; s += 26) { const p = station(l, s); if (!joined(l, p.x, p.z, p.y, 0.6) && clearOfWays(p.x, p.z, 0.9)) put(l, s, 0.7, 0.7, 'column', 0); }
+      } else if (l.kind === 'flyover') {
         // two round columns under a cross beam every 22 m or so (ESTIMATE), moved along to stand clear
         const cols = l.half > 6 ? [-4.6, 4.6] : [-2.2, 2.2];
         for (let s = o0 + 14; s < o1 - 8; s += 22) {
@@ -443,5 +485,5 @@ export function createDecks(g) {
 
   /** Between which stations the arch stands. */
   const arch = (l) => [l.project(-262, BRIDGE.towers[0]), l.project(-255, BRIDGE.towers[1])];
-  return { legs, cut, on, groundY, standY, laneY, over, walls, edges, shoulders, joined, station, piers, isOpen, nearLow, arch };
+  return { legs, cut, on, groundY, sunkY, standY, laneY, over, banked, pikeSeam, walls, edges, shoulders, joined, station, piers, isOpen, nearLow, arch };
 }

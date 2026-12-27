@@ -5,6 +5,7 @@
 //   const C = createCutting(groundData)
 //     C.sections        [{ st: stations, openings: [ring...], covers: [...], ... }]
 //     C.floorY(x, z)    height of the roadway down there; NaN away from the cutting
+//     C.bedY(x, z)      height of the track's bed down there; NaN away from it
 //     C.open(x, z, pad) is there open sky over the cutting here (and so a hole in the street level)?
 //     C.within(x, z)    inside its two walls, open or covered
 //     C.walls()         collision walls along every edge one could fall over
@@ -16,18 +17,23 @@
 // were painted on the same flat ground the traffic had to be taken away under every bridge: cars drove into
 // nothing and came out of nothing on the other side. MAP: where the ways run and which one is above; READ: the
 // Massachusetts Turnpike Extension runs in a railway cutting through the Back Bay; ESTIMATE: 6 m of depth (4.8 m
-// of clear height under a deck of 1.1 m) and the ramp at the west end, where the map lifts it on to a viaduct.
+// of clear height under a deck of 1.1 m; the laser survey of 2021 has 6.2 to 7.5 m from road to road at the bridges,
+// refs/survey/street-levels.md) and the ramp at the west end, where it climbs on to its viaduct (viaduct.js). The tracks
+// stay down there and go on in a pit of their own (`pit`), under the viaduct, up to the level of the yard.
 //
 // Each section is laid out along a line half way between the two carriageways (or down the middle of its only one). At every station the ways that
 // belong to it are looked up in the map (`own`), so its walls follow the map. u: metres to the right of the line.
+
+import { PIKE, isPike as motorway, pikeLine } from './viaduct.js';
 
 export const DEEP = -2;
 export const FLOOR = -6, DECK = 1.1;     // m: depth of the roadway; thickness of a deck
 const STEP = 8;                          // m between stations
 const SHOULDER = 1.7, TRACKBED = 2.3;    // m from a carriageway's edge, from a track's middle to the wall
+export const DIVIDE = 1.32;              // m from a carriageway's edge to where the tracks' bed begins
+const PIT = 200;                         // m from where the road comes up to where the tracks do (3 %)
 const hyp = Math.hypot;
 
-const motorway = (r) => r.k === 'motorway' && r.w > 14;
 /** The roads of a class that run through one of these points. */
 const through = (k, ...at) => (r) => r.k === k && at.some(([x, z]) => { for (let i = 0; i + 3 < r.pts.length; i += 2) { const ax = r.pts[i], az = r.pts[i + 1], ex = r.pts[i + 2] - ax, ez = r.pts[i + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); if (hyp(ax + ex * t - x, az + ez * t - z) < 1.2) return true; } return false; });
 // the walks on both sides of Massachusetts Avenue, west and east edge
@@ -37,8 +43,8 @@ export const SECTIONS = [
   {
     id: 'west', own: motorway, rails: true,
     line: [[-485.2, -196.3], [-428.5, -167.1], [-405.1, -154.4], [-388.9, -144.7], [-365.4, -129.6], [-344.2, -114.6], [-215.9, -17.3], [-194.8, -1.6], [-175.8, 11.4], [-162.1, 20.1], [-148, 28.5], [-116.3, 46.2], [-92.3, 58.8], [-63.8, 72.2], [-50.1, 78], [-27.6, 86.7], [-4.9, 94.8], [18.8, 102.4], [64.3, 115.1], [452.8, 215.6], [510.9, 229.5], [600, 249.5]],
-    floor: [[-480, -193.6, 0], [-368, -131.3, -5.6], [-300, -81, FLOOR]],
-    from: [-480, -193.6], north: 0.25,
+    floor: [[-441, -173.5, 0], [-345, -115.2, -5.6], [-300, -81, FLOOR]], bed: FLOOR, // the tracks stay down: they pass under the road where it climbs on to its viaduct
+    from: [-441, -173.5], north: 0.25,
     // decks, from the west: the edge one meets first and the edge one leaves by, both from the north wall to the south wall
     decks: [
       { id: 'avenue', a: [[-291.8, -104], [-292.9, -97.2], [-294, -93.5], [-295.6, -90.9], [-298, -89.4], [-300.2, -88.6], [-389.8, -102.9], [-404, -105.2]], b: [[-183, -20.1], [-192.5, -21.7], [-272.7, -36.1], [-273.9, -27.2], [-274.1, -20.4], [-273.4, -14]] },
@@ -98,7 +104,7 @@ function cross(p, q, a, b) {
 }
 
 export function createCutting(g) {
-  const sections = SECTIONS.map(build).filter(Boolean);
+  const sections = SECTIONS.map(build).filter(Boolean), west = sections.find((c) => c.id === 'west'), pit = west && railPit(west); if (pit) sections.push(pit);
 
   function build(spec) {
     const line = spec.line, cum = [0];
@@ -112,7 +118,7 @@ export function createCutting(g) {
     const key0 = keys[0], last0 = keys[keys.length - 1], top = (k) => k[1] > -1; // (where it leaves the street's level it does so exactly)
     const yAt = (s) => { const d = Math.max(0, Math.min(5, top(key0) ? (s - key0[0]) / 3 : 5, top(last0) ? (last0[0] - s) / 3 : 5)); let y = 0; for (let k = -3; k <= 3; k++) y += grade(s + k * d); return y / 7; };
     // ---- the ways that run in it
-    const roads = g.roads.filter((r) => spec.own(r) && !r.deck), rails = spec.rails ? g.rails.filter((r) => !r.deck && (r.l ?? 0) >= 0) : [];
+    const roads = g.roads.filter((r) => spec.own(r) && (!r.deck || motorway(r))), rails = spec.rails ? g.rails.filter((r) => !r.deck && (r.l ?? 0) >= 0) : [];
     const hits = (list, p, n, hw) => { const out = []; for (const w of list) for (let i = 0; i + 3 < w.pts.length; i += 2) {
       const c = cross([p[0] - n[0] * 60, p[1] - n[1] * 60], [p[0] + n[0] * 60, p[1] + n[1] * 60], [w.pts[i], w.pts[i + 1]], [w.pts[i + 2], w.pts[i + 3]]); if (!c) continue;
       const ex = w.pts[i + 2] - w.pts[i], ez = w.pts[i + 3] - w.pts[i + 1], cos = Math.abs(-ez * n[0] + ex * n[1]) / hyp(ex, ez); if (cos < 0.7) continue; // (a way that crosses, not one that runs along)
@@ -126,7 +132,7 @@ export function createCutting(g) {
       const R = hits(roads, p, [nx, nz], (w) => w.w / 2), T = hits(rails, p, [nx, nz], () => 0).filter((t) => t.u > 5);
       const one = spec.lanes && R.reduce((a, b) => (!a || Math.abs(b.u) < Math.abs(a.u) ? b : a), null), l = spec.lanes ? one : R.filter((r) => r.u < 0).pop(), r = spec.lanes ? one : R.find((q) => q.u > 0);
       if (l) up = l; if (r) down = r; if (T.length) { t1 = T[0].u; t2 = T[T.length - 1].u; }
-      st.push({ s, x: p[0], z: p[1], tx, tz, nx, nz, y: yAt(s), up, down, t1, t2, slip: null });
+      st.push({ s, x: p[0], z: p[1], tx, tz, nx, nz, y: yAt(s), bed: spec.bed ?? yAt(s), up, down, t1, t2, slip: null });
     }
     // before the first one known: as there
     for (const k of ['up', 'down', 't1', 't2']) { const f = st.find((q) => q[k] !== null)?.[k]; for (const q of st) { if (q[k] !== null) break; q[k] = f ?? null; } }
@@ -163,7 +169,32 @@ export function createCutting(g) {
     return { id: spec.id, lanes: spec.lanes ?? 0, flow: spec.flow ?? 0, closed: !!spec.mouth, cls: new Set(roads.filter((r) => st.length && spec.own(r)).map((r) => r.k)), st, openings, covers, x0, x1, z0, z1, table, north, south, yAt, project };
   }
 
-  const q = { in: false, s: 0, u: 0, y: 0, l: 0, r: 0, along: false, shut: false, sec: null, st: null };
+  /** The tracks' own pit west of the place where the road comes up: under the viaduct, rising to the level of the yard. */
+  function railPit(west) {
+    const L = pikeLine(g); if (!L) return null;
+    const w0 = west.st[0], line = [...L.pts].reverse(), cum = [0]; for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + hyp(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+    const total = cum[cum.length - 1], at = (s) => { let i = 0; while (i + 2 < line.length && s > cum[i + 1]) i++; const t = (s - cum[i]) / (cum[i + 1] - cum[i]); return [line[i][0] + (line[i + 1][0] - line[i][0]) * t, line[i][1] + (line[i + 1][1] - line[i][1]) * t]; };
+    const n = Math.ceil(PIT / STEP), st = [], none = { u: 1e4, h: 0 }; let l = null, r = null;
+    for (let k = 0; k < n; k++) {
+      const s = total - PIT + (PIT * k) / n, p = at(s), a = at(s - 6), b = at(Math.min(total, s + 6)), len = hyp(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / len, tz = (b[1] - a[1]) / len, nx = -tz, nz = tx, T = [];
+      for (const w of g.rails) if (!w.deck && (w.l ?? 0) >= 0) for (let i = 0; i + 3 < w.pts.length; i += 2) {
+        const c = cross([p[0] - nx * 40, p[1] - nz * 40], [p[0] + nx * 40, p[1] + nz * 40], [w.pts[i], w.pts[i + 1]], [w.pts[i + 2], w.pts[i + 3]]); if (!c) continue;
+        const u = c[0] * 80 - 40; if (u > -6.4 && u < 26) T.push(u); // (the freight line to the river bridge, north of them, stays at the street's level)
+      }
+      if (T.length) { l = Math.min(w0.down.u + w0.down.h + DIVIDE, Math.min(...T) - TRACKBED); // (the wall never comes out from under the road)
+        r = Math.max(...T) + TRACKBED; } if (l === null) return null;
+      const y = (FLOOR * k) / n; st.push({ s: s - total + PIT, x: p[0], z: p[1], tx, tz, nx, nz, y, bed: y, up: none, down: none, t1: null, t2: null, slip: null, l, r });
+    }
+    st.push({ ...w0, s: PIT, y: FLOOR, bed: FLOOR, up: none, down: none, l: w0.down.u + w0.down.h + DIVIDE, r: w0.r });
+    const P = (q, u) => [q.x + q.nx * u, q.z + q.nz * u], north = st.map((q) => P(q, q.l)), south = st.map((q) => P(q, q.r)), m = n;
+    const a = { id: 'start', pts: [north[0], south[0]], n: 0, s: 0, flush: true }, b = { id: 'end', pts: [north[m], south[m]], n: m, s: m, flush: true };
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const p of [...north, ...south]) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+    const table = new Int16Array(Math.ceil((x1 - x0) / 4) + 2); for (let i = 0, k = 0; i < table.length; i++) { while (k + 2 < st.length && st[k + 1].x < x0 + i * 4) k++; table[i] = k; }
+    const ring = [north[0], ...south, ...[...north].slice(1).reverse()], rim = north.filter((_, k) => PIT - st[k].s >= PIKE.shut - 4);
+    return { id: 'rail-west', pit: true, lanes: 0, flow: 0, closed: false, cls: new Set(), st, openings: [{ ring, a, b, north, south, rim }], covers: [], x0, x1, z0, z1, table, north, south };
+  }
+
+  const q = { in: false, s: 0, u: 0, y: 0, bed: 0, l: 0, r: 0, along: false, shut: false, sec: null, st: null };
   /** The place in a section: q.in, q.u, q.y; nothing is made. */
   function find(x, z, pad = 0) {
     q.in = false;
@@ -174,7 +205,7 @@ export function createCutting(g) {
         const a = c.st[k], b = c.st[k + 1], ex = b.x - a.x, ez = b.z - a.z, L2 = ex * ex + ez * ez; if (L2 < 1e-4) continue; // (two stations in one place: the head of the slip road)
         const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / L2)), dx = x - a.x - ex * t, dz = z - a.z - ez * t, d = dx * dx + dz * dz;
         if (d >= best) continue; best = d;
-        q.s = a.s + (b.s - a.s) * t; q.u = dx * a.nx + dz * a.nz; q.y = a.y + (b.y - a.y) * t; q.l = a.l + (b.l - a.l) * t; q.r = a.r + (b.r - a.r) * t;
+        q.s = a.s + (b.s - a.s) * t; q.u = dx * a.nx + dz * a.nz; q.y = a.y + (b.y - a.y) * t; q.bed = a.bed + (b.bed - a.bed) * t; q.l = a.l + (b.l - a.l) * t; q.r = a.r + (b.r - a.r) * t;
         q.sec = c; q.st = a; q.along = (k > 0 || (x - a.x) * a.tx + (z - a.z) * a.tz >= -pad) && (k + 2 < c.st.length || (x - b.x) * b.tx + (z - b.z) * b.tz <= pad);
       }
       q.shut = c.closed && q.s >= c.st[c.st.length - 1].s - 0.01;
@@ -182,7 +213,8 @@ export function createCutting(g) {
     }
     return q;
   }
-  const floorY = (x, z) => (find(x, z, 0.6).in ? q.y : find(x, z, 30).in && x > 1500 && Math.abs(q.u) < 24 && q.sec.closed ? q.y : NaN); // (the tunnels go on past the last thing that is drawn)
+  const bedY = (x, z) => (find(x, z, 0.6).in ? q.bed : NaN);
+  const floorY = (x, z) => (find(x, z, 0.6).in && !q.sec.pit ? q.y : find(x, z, 30).in && x > 1500 && Math.abs(q.u) < 24 && q.sec.closed ? q.y : NaN); // (the tunnels go on past the last thing that is drawn)
   const within = (x, z, pad = 0) => find(x, z, pad).in;
   function open(x, z, pad = 0) {
     for (const c of sections) {
@@ -195,7 +227,9 @@ export function createCutting(g) {
   function rims() {
     const out = [];
     for (const c of sections) for (const o of c.openings) {
-      out.push({ pts: o.north, side: 1, kind: 'wall', sec: c }, { pts: o.south, side: -1, kind: 'wall', sec: c });
+      if (o.rim) out.push({ pts: o.rim, side: 1, kind: 'wall', sec: c }); // (under the bank of the road there is no edge to fall over)
+      else out.push({ pts: o.north, side: 1, kind: 'wall', sec: c });
+      out.push({ pts: o.south, side: -1, kind: 'wall', sec: c });
       if (!o.a.flush) out.push({ pts: o.a.pts, side: -1, kind: 'deck', id: o.a.id, sec: c });
       if (!o.b.flush) out.push({ pts: o.b.pts, side: 1, kind: 'deck', id: o.b.id, sec: c });
     }
@@ -213,14 +247,14 @@ export function createCutting(g) {
   /** Does this lane of the road network (points [x, z]) run down here? */
   const lane = (l) => {
     if ((l.layer ?? 0) > 0 && l.cls !== 'motorway') return false; // (it passes over)
-    for (let i = 0; i + 1 < l.pts.length; i++) for (const t of [0.1, 0.4, 0.7, 0.95]) {
-      const [ax, az] = l.pts[i], ex = l.pts[i + 1][0] - ax, ez = l.pts[i + 1][1] - az, x = ax + ex * t, z = az + ez * t; if (!find(x, z).in) continue;
+    for (let i = 0; i + 1 < l.pts.length; i++) for (const t of [0.001, 0.1, 0.4, 0.7, 0.95, 0.999]) {
+      const [ax, az] = l.pts[i], ex = l.pts[i + 1][0] - ax, ez = l.pts[i + 1][1] - az, x = ax + ex * t, z = az + ez * t; if (!find(x, z).in || q.sec.pit || ((t < 0.1 || t > 0.95) && q.sec.id !== 'west')) continue;
       const c = q.sec, a = q.st, m = q.u < 0 ? a.up : a.down;
       if (Math.abs(ex * a.tx + ez * a.tz) > 0.85 * hyp(ex, ez) && Math.abs(q.u - m.u) < m.h && c.cls.has(l.cls)) return true;
     }
     return false;
   };
-  return { sections, find, floorY, within, open, rims, walls, lane };
+  return { sections, find, floorY, bedY, within, open, rims, walls, lane };
 }
 
 /** A ring [x, z, ...] cut off at a line z = at: what lies on the side `keep` (-1: smaller z, 1: larger). */

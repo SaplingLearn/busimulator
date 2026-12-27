@@ -216,7 +216,7 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
   // ---- track: rails, ties and their fastenings on the painted bed ---------------------------------------------------
   function track(r, wide = 0.75) {
     // (down in the cutting the bed is the cutting's floor, whatever passes over it)
-    const bed = (x, z) => { const c = decks.cut.floorY(x, z); return c === c ? c : 0; }, y = (x, z) => { if (dug(x, z)) return bed(x, z) + 0.15; const l = low(x, z); return l < -0.05 ? l + 0.012 : 0.15; };
+    const bed = (x, z) => { const c = decks.cut.bedY(x, z); return c === c ? c : 0; }, y = (x, z) => { if (dug(x, z)) return bed(x, z) + 0.15; const l = low(x, z); return l < -0.05 ? l + 0.012 : 0.15; };
     const sunk = (x, z) => dug(x, z) && hidden(x, z) < 14, hidden = (x, z) => { if (decks.cut.open(x, z)) return 0; for (const d of [3, 6, 10, 14]) if (decks.cut.open(x, z, d)) return d; return 99; };
     for (const side of [-1, 1]) for (const all of runs(r.pts, side, wide, 5, (x, z) => sunk(x, z) || !dug(x, z) && !(r.l < 0) && !onDeck(x, z) && !(roads.gap(x, z, (o) => (o.l ?? 0) > 0) < 0) && !(paths.gap(x, z, (o) => (o.l ?? 0) > 0) < 0))) for (let i = 0, run = dug(all[0].x, all[0].z) || dug(all[all.length - 1].x, all[all.length - 1].z) ? bendsIn(all, y, 0.02, 8) : bends(all, 0.02, 8); i + 1 < run.length; i++) {
       const p = run[i], q = run[i + 1], ya = y(p.x, p.z), yb = y(q.x, q.z), P = (o, u, h) => [o.x + o.nx * u * side, h, o.z + o.nz * u * side];
