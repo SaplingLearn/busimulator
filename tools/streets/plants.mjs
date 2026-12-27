@@ -45,7 +45,7 @@ export function shrubBody(o, mat, r, h, v = 0) {
 export function shrubLeaves(o, mats, r, h, v = 0, n = 44, size = 0.13) {
   for (const l of version(`sl${n}`, v, n, (q, i) => { const y = 0.08 + 0.92 * ((i + 0.5) / n), a = i * 2.4 + q('a') * 0.6; return { y, a, s: 0.75 + 0.6 * q('s'), spin: q('spin') * TAU, t: q('t') - 0.35, u: q('u') - 0.5, m: Math.floor(q('m') * mats.length) }; })) {
     const w = l.y < 0.42 ? 0.78 + 0.3 * (l.y / 0.42) : Math.sqrt(Math.max(0.02, 1 - ((l.y - 0.42) / 0.6) ** 2)) * 1.08, c = Math.cos(l.a), s = Math.sin(l.a);
-    leaf(o, mats[l.m], [c * r * w, h * l.y * 1.03, s * r * w], [c + l.u * s, 0.35 + l.y + l.t, s - l.u * c], size * l.s, l.spin);
+    leaf(o, mats[l.m % mats.length], [c * r * w, h * l.y * 1.03, s * r * w], [c + l.u * s, 0.35 + l.y + l.t, s - l.u * c], size * l.s, l.spin);
   }
 }
 /** One fallen leaf of a round tree: lies nearly flat, at height y [2]. k: one of 16 ways it can lie. */
