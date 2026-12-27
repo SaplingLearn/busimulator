@@ -12,6 +12,7 @@
 //
 // Rules: nothing is fetched whose licence is not stated; the clients name themselves only as
 // "street-records-bake"; names of inspectors, notes and the wording of signs are not kept.
+import { WALKWAY } from '../src/warren-works.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -353,9 +354,12 @@ const cityTrees = [], emptyPits = [];
 // six red maples on the south footway of Cummington Mall: only cut stumps in their pits in photographs of 2022, 2023 and 2026
 const felled = ([x, z]) => (p) => Math.hypot(p.x - x, p.z - z) < 1.5;
 const FELLED = [[266.6, 124], [292.6, 130.1], [306.1, 132.6], [316.4, 135], [325.4, 137.5], [339.4, 140.1]].map(felled);
+// one small tree east on Warren Towers' front is recorded 0.7 m inside the posts of the works' covered walkway
+// (src/warren-works.js); its neighbours stand in a row 1.7 m farther out, and so does it here
+const clearOfWarren = (x, z) => (WALKWAY && Math.hypot(x - 360.3, z - 65.5) < 1 ? { x: x + 0.28, z: z - 1.68 } : { x, z });
 for (const { x, z, a: [common, latin, dbh] } of pts('boston-trees')) {
   if (EMPTY.test(common) || FELLED.some((f) => f({ x, z }))) emptyPits.push({ x, z });
-  else cityTrees.push({ x, z, kind: treeKind(common, latin), dbh: Math.round((Number(dbh) || 0) * 2.54), src: 0 });
+  else cityTrees.push({ ...clearOfWarren(x, z), kind: treeKind(common, latin), dbh: Math.round((Number(dbh) || 0) * 2.54), src: 0 });
 }
 for (const { x, z, a: [common, latin, dia, site] } of pts('cambridge-trees')) {
   if (/retired|stump|planting|proposed|not installed/i.test(site) || !(common || latin)) continue;

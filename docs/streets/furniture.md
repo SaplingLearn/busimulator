@@ -109,10 +109,11 @@ anything: where the real piece carries some, build it "blank". New pay meters, s
 | **Works drum** | at least 0.91 tall and 0.46 wide, stripes 0.10-0.15, top stripe orange, at least two orange and two white; black rubber ring foot 0.70 wide | orange `#E4501E`, white `#E6E6E2` | every 3-6 at a works edge | works only | READ [B18]; LOOK 2018-12-29 [P37] |
 | Slim channel post | 0.10 thick, 1.07 tall, eight-sided rubber foot 0.40, loop on top, two white bands near the top | orange-red `#D9502E` | in twos and threes | Jersey (737, 432); Beacon crossing (335, 322); (1319, 211) | LOOK 2025-11, 2025-08, 2026-10 [P22] |
 | Works fence panel | 1.83 or 2.44 tall, 3.05 or 3.66 long, mesh on a tube frame 0.04, flat feet 0.40 x 0.90 with sandbags, green or black cloth on many | tube `#A6ABAE`, cloth `#1F3A2E` | only at real works | Charlesgate / Bowker overpass works (photos of Dec 2025 to Dec 2026 exist in Commons, not viewed) | panel READ from hirers' sheets [B19]; place READ from photo titles only |
-| Concrete barrier | 0.81 high, 0.60 wide at the foot, 0.15 at the top, 3.0 long | `#B7B3AA`, stained foot | at works and dining places | not at Warren Towers | height READ [B16]; rest ESTIMATE |
+| Concrete barrier | 0.81 high, 0.60 wide at the foot, 0.15 at the top, 3.0 long | `#B7B3AA`, stained foot | at works and dining places | Warren Towers: one on the avenue (`tools/closeup/warren_works.py`) | height READ [B16]; rest ESTIMATE |
 
-Rule of the project: the campus is shown finished, so no scaffold, fence or cones at Warren Towers. Use works pieces at two or
-three places only: Charlesgate overpass, one short trench on a side street, a few cones by the west lane islands.
+Rule of the project (owner, 27 December 2026): Warren Towers is shown as the building site it is today, with scaffold, net, fence,
+covered walkway and works pieces (`tools/closeup/warren_works.py`, `refs/survey/warren-today.md`). Everything else is shown finished:
+works pieces at two or three places only: Charlesgate overpass, one short trench on a side street, a few cones by the west lane islands.
 
 ### 1.6 Where a piece stands (use these numbers for placing)
 

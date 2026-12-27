@@ -747,6 +747,10 @@ def place(mesh, b, ctx):
     if not rows or mesh.detail is None:
         return
     todo = []
+    if G.CLOSEUP.warren_works.FRONT == "works":
+        rows = [dict(r, **r["works"]) if "works" in r else r for r in rows]
+    else:
+        rows = [r for r in rows if r.get("works") != {}]
     for r in rows:
         if r.get("wait"):                                                       # its shopfront is not built yet
             continue

@@ -11,7 +11,7 @@ This file is the shared contract. Every build agent reads it first, then `CLAUDE
 ## What stays as it is
 
 - Every rule in `CLAUDE.md`: no logos, wordmarks or lettering of real organisations, no brand
-  names, nothing from a photo, Warren Towers finished, stylized and code-drawn only.
+  names, nothing from a photo, Warren Towers finished (until 27 December 2026: now as it stands, `refs/survey/warren-today.md`), stylized and code-drawn only.
 - Settled facts from the survey: heights, storey counts, opening counts, materials and colours
   already applied from `refs/survey/landmark-corrections.md`. This pass adds depth and sharpness.
   It does not re-decide shapes.

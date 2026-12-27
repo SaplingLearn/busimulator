@@ -152,15 +152,21 @@ export const WINDOWS = {
     // upper windows all lit and warm, the limestone dark (the architect's dusk photograph, refs/survey/realism/bay_state.md)
     'way/822625894': { share: 1, color: 0xffe0b0, gain: 0.6, jitter: 0.2, on: [16, 17.2], off: [22.5, 24.5], shops: false },
     'way/1563657701': { share: 1, color: 0xffd9a0, gain: 0.6, jitter: 0.2, on: [16, 17.2], off: [23.5, 25], shops: false },
-    // Warren Towers, finished: three towers occupied and lit alike (dorm scatter, the common
-    // homes look), the podium dining band even and bright (3000-4000 K, the wide ribbon quads): the third storey of
-    // the B+3 podium, 8.75 to 12.6 m (WARREN_POD_YS in tools/make_building_models.py).
+    // Warren Towers as it stands (STATE in tools/closeup/warren_works.py): the new and the old tower lit like homes (dorm
+    // scatter), the one in its wrap dark but for what shines dimly through and the lamps on the hoist's landings; the
+    // podium's dining band even and bright (3000-4000 K) where the works leave it to be seen: the third storey of the
+    // B+3 podium, 8.75 to 12.6 m (WARREN_POD_YS in tools/make_building_models.py).
     'relation/20512578': {
       share: 0.56, colors: [[0xf2efe6, 3], [0xcfd6db, 3], [0xdab07e, 2], [0xeacda7, 1]],
       leds: 0.03, ledColors: LED_TINTS, dim: 0.18,
       zones: [{ x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y0: 8.75, y1: 12.6, share: 1, color: 0xffe0b4, gain: 0.85, jitter: 0, off: 21.5 },
-        // the glazed main entrance (warren_entrance): lit late, even, never an LED colour
-        { x0: 293, x1: 306, z0: 56, z1: 63, y1: 8.5, share: 1, color: 0xf4ead6, gain: 0.9, jitter: 0 }],
+        // the glazed main entrance (west of the middle tower): lit late, even, never an LED colour
+        { x0: 271, x1: 284, z0: 50, z1: 61, y1: 3, share: 1, color: 0xf4ead6, gain: 0.9, jitter: 0 },
+        // lamps on the hoist's landings south of the middle tower, then its wrap
+        { x0: 278, x1: 315, z0: 101, z1: 1e4, y0: 12.7, share: 1, color: 0xfff1d8, gain: 1, jitter: 0 },
+        { x0: 278, x1: 315, z0: -1e4, z1: 1e4, y0: 12.7, share: 1, color: 0xffe9c8, gain: 0.09, jitter: 0.5 },
+        // the caged lamps under the covered ways
+        { x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y0: 2.55, y1: 3.35, share: 1, color: 0xfff0d2, gain: 1, jitter: 0 }],
     },
     // CAS and Theology (the limestone range): spill banded by bay (pointed-arch bays), lower two
     // floors brighter, thinning after about 10 pm. 3500-4000 K, older bays about 3000 K.
