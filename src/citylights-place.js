@@ -270,7 +270,7 @@ export function placeLamps(data, footprints, T, net = null) {
     const hole = main(r) ? S.holeMain : S.hole, first = r.ns === 2 || (r.ns !== 3 && hash01(ri, 2) < 0.5) ? -1 : 1;
     for (let s = 1; s < L - 1; s += 3) {
       sampleAt(r.pts, s, q);
-      if (!(main(r) || R.covered('lamps', q.x, q.z)) || (main(r) ? placed : tall).near(q.x, q.z, hole)) continue;
+      if (!(main(r) || R.covered('lamps', q.x, q.z)) || (main(r) && !/^trunk/.test(r.k) ? placed : tall).near(q.x, q.z, hole)) continue;
       for (const [side, more] of (r.ns === 2 || r.ns === 3) && !/^trunk/.test(r.k) ? [[first, 0], [first, 1.5]] : [[first, 0], [-first, 0], [first, 1.5], [-first, 1.5]]) {
         const nx = q.dz * side, nz = -q.dx * side, x = q.x + nx * (off + more), z = q.z + nz * (off + more);
         if (/^trunk/.test(r.k) && !walks.hit(x, z) || poles.near(x, z, 1.2) || !ok(x, z, S.minGap, ri, onBridge)) continue;
