@@ -108,9 +108,7 @@ export class Kit {
       parts.push({ geometry: g, kind: `river-${c.tier}`, far: c.tier === 'main' && !(c.pos[0] > BIG.x[0] && c.pos[0] < BIG.x[1] && c.pos[2] > BIG.z[0] && c.pos[2] < BIG.z[1]) ? SMALL_FAR : TIERS[c.tier].far });
     }
     this.cells.clear();
-    const b = new ChunkedBatch(parts, structureMaterial(), name, { facing: true, small: true });
-    b.castShadow = true; b.receiveShadow = true;
-    return b;
+    return batchLook(new ChunkedBatch(parts, structureMaterial(), name, { facing: true, small: true }));
   }
   /** The see-through fences and railings: one more draw call where any is near. They throw no shadow (a sheet would throw a solid one). */
   nets(name = 'river-nets') {
@@ -120,11 +118,15 @@ export class Kit {
       return { geometry: g, kind: 'river-mid', far: TIERS.mid.far, noShadow: true };
     });
     this.woven.clear(); if (!parts.length) return null;
-    const b = new ChunkedBatch(parts, trackFenceMaterial(Object.values(NETS)), name, { small: true });
-    b.castShadow = false; b.receiveShadow = true; b.renderOrder = 7; // (after the lamps' pools of light, as the trolley line's)
-    return b;
+    return netsLook(new ChunkedBatch(parts, netsMaterial(), name, { small: true }));
   }
 }
+/** Takes everything and draws nothing: for who only needs what the building of a thing works out besides. */
+export class MuteKit extends Kit { tri() {} quad() {} sheet() {} poly() {} box() {} beam() {} tube() {} lathe() {} }
+
+export const batchLook = (b) => { b.castShadow = true; b.receiveShadow = true; return b; };
+export const netsLook = (b) => { b.castShadow = false; b.receiveShadow = true; b.renderOrder = 7; return b; }; // (after the lamps' pools of light, as the trolley line's)
+export const netsMaterial = () => trackFenceMaterial(Object.values(NETS));
 
 /** MeshLambert with the finishes. uNight lights the lamp lenses (FIN.lamp). */
 export function structureMaterial() {
