@@ -98,5 +98,19 @@ for (const hz of [30, 60, 144]) {
   check(a > 0.3 && b > 0.3, `${hz} pictures a second: a slide that changes its side goes on`, `${a.toFixed(2)} and ${b.toFixed(2)} m in a second`);
 }
 
+console.log('5. pressed into the gap between a parked car and a hydrant');
+for (const hz of [30, 60]) {
+  DT = 1 / hz; let worst = 0, at = '';
+  for (let k = 0; k < 24; k++) for (const gap of [0.4, 0.55, 0.66]) { // m between the car's side and the post
+    cars = [[0.5 - 0.1 - gap - 0.9, 0, 0]]; bodies(); p.teleport(0.5 - 0.1 - gap / 2, 1.2, (k - 12) * 0.05); key('keydown', 'KeyW'); key('keydown', 'ShiftLeft');
+    let way = 0; for (let i = 0; i < 3 * hz; i++) { const d = frame(); if (i >= 2 * hz) way += d; } on.blur({});
+    if (p.position.z > -0.2 && way > worst && way < 1) { worst = way; at = `gap ${gap}, turned ${((k - 12) * 0.05).toFixed(2)}`; }
+  }
+  check(worst < 0.1, `${hz} pictures a second: the player does not tremble there`, `${worst.toFixed(2)} m to and fro in a second${at ? ', ' + at : ''}`);
+  // but a car that moves still pushes whoever stands there
+  cars = [[-0.9 - 0.35, 0, 0]]; p.teleport(0, 5, 0); bodies(); const x = p.position.x; for (let i = 0; i < hz; i++) { cars = [[-1.25 + i / hz, 5, 0]]; frame(); }
+  check(p.position.x - x > 0.7, `${hz} pictures a second: a moving car pushes the player on`, `${(p.position.x - x).toFixed(2)} m`);
+}
+
 console.log(failures ? `\n\n${failures} CHECK(S) FAILED` : '\nall checks passed');
 process.exit(failures ? 1 : 0);

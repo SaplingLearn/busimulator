@@ -360,7 +360,23 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (Math.abs(keyPitch) > 1e-3) lookPitch = clamp(lookPitch + keyPitch * dt, CAM_MIN_PITCH, CAM_MAX_PITCH); else keyPitch = 0;
   }
 
-  let stepX = 0, stepZ = 0, wishX = 0, wishZ = 0, turns = 0, turnX = 0, turnZ = 0, stillX = NaN, stillZ = NaN; // the last step along a wall, what was wished then, turns back and where the first was, where it stands still
+  // Two things that answer each other (walls, or a wall and a parked car that pushes with displace()) move the
+  // player to and fro for as long as the key is held. Looked at from frame to frame, whoever pushed:
+  let fromX = 0, fromZ = 0, stepX = 0, stepZ = 0, wishX = 0, wishZ = 0, turns = 0, turnX = 0, turnZ = 0, stillX = NaN, stillZ = NaN;
+  /** Does the player tremble on the spot? Then it stands still until the wish changes or something moves it. */
+  function trembles(wantX, wantZ) {
+    const mx = pos.x - fromX, mz = pos.z - fromZ;
+    fromX = pos.x; fromZ = pos.z;
+    if (Math.abs(wantX - wishX) + Math.abs(wantZ - wishZ) > 0.02) { wishX = wantX; wishZ = wantZ; turns = 0; stepX = stepZ = 0; stillX = NaN; return false; }
+    if (pos.x === stillX && pos.z === stillZ) return true;
+    stillX = NaN;
+    if (Math.hypot(pos.x - turnX, pos.z - turnZ) > STILL) turns = 0;
+    if (mx * stepX + mz * stepZ < 0 && turns++ === 0) { turnX = pos.x; turnZ = pos.z; }
+    if (mx * mx + mz * mz > 1e-8) { stepX = mx; stepZ = mz; } // (there may be a frame without a step between two turns)
+    if (turns < STILL_TURNS) return false;
+    stillX = pos.x; stillZ = pos.z; turns = 0;
+    return true;
+  }
   function updateMovement(dt) {
     // wish direction from the keys, relative to where the camera looks
     const ix = (held(KEY_RIGHT) ? 1 : 0) - (held(KEY_LEFT) ? 1 : 0);
@@ -382,25 +398,17 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (dv <= maxDv) vel.set(wantX, wantZ);
     else { vel.x += (dvx / dv) * maxDv; vel.y += (dvz / dv) * maxDv; }
 
+    if (trembles(wantX, wantZ) && moving) vel.set(0, 0);
     const speed = vel.length();
     if (speed > 1e-4) {
       const x0 = pos.x, z0 = pos.z;
       if (moveBy(vel.x * dt, vel.y * dt)) {
         // keep only the velocity that actually happened: no pushing into walls, no speed stored up
-        // (two walls that answer each other push to and fro: there it stands still until the wish changes)
-        const mx = pos.x - x0, mz = pos.z - z0, same = Math.abs(wantX - wishX) + Math.abs(wantZ - wishZ) < 0.02;
-        if (same && x0 === stillX && z0 === stillZ) { pos.x = x0; pos.z = z0; }
-        else {
-          if (!same || Math.hypot(pos.x - turnX, pos.z - turnZ) > STILL) turns = 0;
-          if (same && mx * stepX + mz * stepZ < 0 && turns++ === 0) { turnX = pos.x; turnZ = pos.z; }
-          if (turns >= STILL_TURNS) { stillX = pos.x; stillZ = pos.z; turns = 0; } else stillX = stillZ = NaN;
-          stepX = mx; stepZ = mz; wishX = wantX; wishZ = wantZ;
-        }
         const ax = (pos.x - x0) / dt, az = (pos.z - z0) / dt;
         const a = Math.hypot(ax, az);
         const k = a > speed ? speed / a : 1;
         vel.set(ax * k, az * k);
-      } else stepX = stepZ = 0;
+      }
     }
     // face the direction of travel
     const yaw0 = yaw;
@@ -834,6 +842,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** Move by (dx, dz) through collision, as normal movement does (e.g. pushed out of other bodies). Camera and facing are left alone. */
     displace(dx, dz) {
       if (fly || (ride !== RIDE_NONE && ride !== RIDE_ON)) return; // (getting on or off a bike is one movement, never pushed about)
+      if (pos.x === stillX && pos.z === stillZ && Math.hypot(dx, dz) < STILL) return; // (stands still in a gap with no room to spare: trembles())
       moveBy(dx, dz);
       // between a car and a post with less room than the body: back to where it had room, not on through
       if (bodyAt?.(pos.x, pos.z, PLAYER_RADIUS - 0.03) && !bodyAt(lastX, lastZ, PLAYER_RADIUS - 0.03)) { pos.x = lastX; pos.z = lastZ; vel.set(0, 0); bSpeed = 0; }
