@@ -155,9 +155,15 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
   people.visible = (x, z, r = 1.2) => seen(x, 1 + landY(x, z), z, r, PEOPLE_SEEN);
 
   // ---- steps ------------------------------------------------------------------------------------------------
-  let px = 0, py = 0, pz = 0, fx = 0, fz = 0, hours = 12;
+  let px = 0, py = 0, pz = 0, fx = 0, fz = 0, hours = 12, input = null;
   /** The order of src/main.js: who moves reads everybody's bodies of the step before and adds its own. */
-  function begin() { bodies.swap(); bodies.addCircle(px, pz, 0.35, 0, 0, KIND.player, py); trainBoxes(trainsAt(T, B_BRANCH_LINE), layout, trains); }
+  function begin() {
+    bodies.swap(); bodies.addCircle(px, pz, 0.35, 0, 0, KIND.player, py);
+    if (input) for (let k = 0, o = IN.movers + 1; k < input[IN.movers]; k++, o += 4) { // whom an event moves (src/happenings/): cars stop for them as for the player; near him they are on his level
+      const x = input[o], z = input[o + 1]; bodies.addCircle(x, z, 0.25, input[o + 2], input[o + 3], KIND.person, Math.abs(x - px) + Math.abs(z - pz) < 12 ? py : landY(x, z));
+    }
+    trainBoxes(trainsAt(T, B_BRANCH_LINE), layout, trains);
+  }
   function step() {
     T += STEP; begin();
     const t0 = performance.now();
@@ -169,6 +175,7 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
   }
   /** frame(): an empty Float32Array(FRAME_LENGTH) to write to. send(frame): it is full. */
   function go(I, frame, send) {
+    input = I;
     const target = I[IN.target], newCars = I[IN.cars] !== epCars, newPeople = I[IN.people] !== epPeople;
     hours = I[IN.hours]; fx = I[IN.fx]; fz = I[IN.fz]; px = I[IN.px]; py = I[IN.py]; pz = I[IN.pz];
     if (!newCars && !newPeople && T >= target - 1e-5 && T < target + LATE) return; // it is that far already

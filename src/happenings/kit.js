@@ -9,6 +9,9 @@
 //     solid   what of it is in the way: { r } a disc round x, z, or { w, d } a box; list of either with x, z in its own frame
 //     small   drawn only near (45 m): what lies on a table
 //     moves   step() moves it (out.prop); it never stands in anybody's way
+//     far     drawn up to so many metres; else 210, or 45 when small
+//     on      () -> is it there now? asked every picture; only for what is not solid
+//     faces   it turns its front to the camera (the sign over somebody's head)
 //     key     things with the same key are the same shape: made once
 //   p.box(w, h, d, x, y0, z, color, { ry, rx, rz, pic, on, glow })   standing on y0; pic: a picture on its side `on` ('front', 'back', 'top', 'both')
 //   p.tube(r0, r1, h, n, x, y0, z, color, { open, rx, rz, glow })    upright, r0 below, r1 above
@@ -74,7 +77,7 @@ export function createKit(day = 0) {
   const things = [];
   const kit = {
     day, things,
-    put(at, make) { things.push({ x: at.x, z: at.z, h: at.h ?? 0, y: at.y ?? 0, solid: at.solid ?? null, small: !!at.small, moves: !!at.moves, key: at.key ?? null, make }); return things.length - 1; },
+    put(at, make) { things.push({ x: at.x, z: at.z, h: at.h ?? 0, y: at.y ?? 0, solid: at.solid ?? null, small: !!at.small, far: at.far ?? null, moves: !!at.moves, faces: !!at.faces, on: at.on ?? null, key: at.key ?? null, make }); return things.length - 1; },
     /** A point of a thing's own frame in the world: `right` of it, `ahead` of it. */
     from: (at, right, ahead) => [at.x + Math.cos(at.h ?? 0) * right - Math.sin(at.h ?? 0) * ahead, at.z - Math.sin(at.h ?? 0) * right - Math.cos(at.h ?? 0) * ahead],
 
