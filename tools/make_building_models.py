@@ -15601,7 +15601,8 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
     if k0 > 0:
         # corbel: a sloped stone underside from the oriel's floor back into the wall
         yb = ys[k0]
-        drop = min(1.0, (yb - ys[k0 - 1]) * 0.3)
+        shop = k0 == 1 and (getattr(v, "ord", None) or {}).get("shop")
+        drop = 0.14 if shop else min(1.0, (yb - ys[k0 - 1]) * 0.3)              # over a shop it ends behind the shop's cornice
 
         def chord(p):
             t = (p[0] - p0[0]) * eu[0] + (p[1] - p0[1]) * eu[1]
@@ -15610,7 +15611,8 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
             foot = [chord(p) for p in (s1, s0) if dist(p, chord(p)) > 0.02]      # an end on the wall has none: it would lie in the wall
             row_face(mesh, tm, [row_p3(s0, yb), row_p3(s1, yb)] + [row_p3(p, yb - drop) for p in foot],
                      row_d3(right_normal(s0, s1), -1.0))
-        row_ledge(det, tm, row_off(p0, eu, -0.05), row_off(p3, eu, 0.05), nrm, yb - drop - 0.12, yb - drop, 0.06, top=False)
+        if not shop:
+            row_ledge(det, tm, row_off(p0, eu, -0.05), row_off(p3, eu, 0.05), nrm, yb - drop - 0.12, yb - drop, 0.06, top=False)
     # the oriel's own cornice, continuing the house's: front at `lip` from every facet
     if rl is None:
         cb, ct, lip = spec["cornice"]
