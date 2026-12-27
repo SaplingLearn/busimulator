@@ -2993,7 +2993,7 @@ class Mesh:
             p.pos.extend(q)
             p.nrm.extend((nx, ny, nz))
             if p.uv is not None:
-                p.uv.extend(uvs[k] if uvs else (0.5, 0.5))
+                p.uv.extend(uvs[k] if uvs else plain_uv())
         for k in range(1, n - 1):
             p.idx.extend((base, base + k, base + k + 1))
         p.n += n
@@ -3020,7 +3020,7 @@ class Mesh:
             p.pos.extend((q[0], y, -q[1]))
             p.nrm.extend((0.0, 1.0 if up else -1.0, 0.0))
             if p.uv is not None:
-                p.uv.extend((0.5, 0.5))
+                p.uv.extend(plain_uv())
         for k in range(0, len(tris), 3):
             a, b, c = tris[k], tris[k + 1], tris[k + 2]
             ax, ay = pts[a]
@@ -3380,6 +3380,15 @@ def plain_strip(band):
     if band in CURTAIN_BANDS and min(w[0] for w in WINDOWS[band]) < 12:
         band = B_BRICK if band in (B_MODERN, B_MED_BRICK, B_SHOP) else B_CONCRETE
     return blank_u(band) + band_v(band)
+
+
+def plain_uv(at=[]):
+    """The one spot of the atlas for painted walls drawn without coordinates: plain concrete. (Its middle is a corner where
+    four panes meet: every pixel fell to another of them.)"""
+    if not at:
+        u0, u1, v0, v1 = plain_strip(B_CONCRETE)
+        at.append(((u0 + u1) / 2, (v0 + v1) / 2))
+    return at[0]
 
 
 def is_alley(name):
