@@ -11,6 +11,7 @@ import { buildTransitLayout } from '../src/transit-data.js';
 import { markDecks, planRiverBridges } from '../src/streets/river-bridges.js';
 import { CELLS, KIND, LAND_BOX, LEDGE, OUTLINE, STAIR, aboveLand, landPieces, landSlope, landY, isLow, sinkFlat } from '../src/land.js';
 import { stuviBays } from '../src/stuvi-lot.js';
+import { streetFurnitureWalls } from '../src/street-furniture-place.js';
 
 const J = (f) => JSON.parse(fs.readFileSync(new URL(`../public/data/${f}`, import.meta.url)));
 let bad = 0; const check = (ok, what, more = '') => { if (!ok) bad++; console.log(`${ok ? '  ok  ' : '  FAIL'} ${what}${more ? ` (${more})` : ''}`); };
@@ -84,6 +85,7 @@ const H = (x, z, y) => decks.groundY(x, z, y, surface.surfaceY(x, z)), [X0, Z0, 
 }
 
 // ---- cars in the car park ----
+{ const x = -757.8, z = -341.2, w = streetFurnitureWalls([{ t: 'hydrant', x, z, h: 0, y: landY(x, z) }]); check(landY(x, z) < -4 && w.length === 4 && w.every((e) => Math.abs(e.base) < 0.01 && e.top > 0.4), 'a hydrant down there stops one', `${w.length}`); }
 { const b = stuviBays(); check(b.length > 80 && b.every(([x, z]) => x > -831 && x < -721 && !col.solidAt(x, z)), 'the bays lie in the open', `${b.length}`); }
 // ---- lanes and walks ----
 {
