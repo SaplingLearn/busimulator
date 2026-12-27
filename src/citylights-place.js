@@ -16,7 +16,7 @@
 //   narrow ones (the side that has a sidewalk). Footpaths and cycle paths that are not a street's
 //   sidewalk, plazas (on a grid) and the river path get lanterns, sparser.
 //   Never inside a building footprint, on water (except on a bridge), on the rail reservation, in
-//   the roadway of another street, on a road crossing, or too close to another lamp.
+//   the roadway of another street, on a road crossing, under an awning, or too close to another lamp.
 import { toWorld } from './frame.js';
 import { STUVI_LAMPS, stuviZone } from './stuvi-grounds.js';
 import { COM_LAMPS, comZone } from './com-plaza.js';
@@ -195,8 +195,13 @@ export function placeLamps(data, footprints, T, net = null) {
   const lamps = [];
   const inMap = (x, z) => x > B.minX + 2 && x < B.maxX - 2 && z > B.minZ + 2 && z < B.maxZ - 2;
 
+  // under an awning, an eave or on a stoop, as the bake of the records found by looking at the buildings themselves
+  const roofed = new PointGrid(16);
+  for (const p of data.records?.roofed ?? []) roofed.add(p.x, p.z);
+
   const ok = (x, z, gap, ownRoad, onBridge) =>
     inMap(x, z) &&
+    !roofed.near(x, z, 0.6) &&
     !T.sunk?.(x, z) &&            // not in a ramp, a driveway's apron or a rounded corner
     !placed.near(x, z, gap) &&
     !buildings.hit(x, z) &&
