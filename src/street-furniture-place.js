@@ -43,6 +43,7 @@ import { soilY } from './raised-beds.js';
 import { toWorld } from './frame.js';
 import { inRing } from './street-records.js';
 import { landY } from './land.js';
+import { onHojo } from './hojo-grounds.js';
 import { FURNITURE } from './furniture/index.js';
 import { driveEnds } from './drive-shape.js';
 
@@ -671,6 +672,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
     }
   }
 
+  for (let i = items.length - 1; i >= 0; i--) if (onHojo(items[i].x, items[i].z, 0.6)) items.splice(i, 1); // (not on the hotel's deck and ramps; in place: the list carries more than its items)
   return items;
 }
 

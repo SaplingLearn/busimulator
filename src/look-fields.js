@@ -7,7 +7,7 @@
 //   lookLamps   LAMP_CELL m a pixel: the light of every lamp on the ground, square root of a share of LAMP_MAX; a: the
 //               clock.night at which the lamps that light this spot come on.
 import * as THREE from 'three';
-import { LAND_BOX, landY } from './land.js';
+import { LAND_BOXES, landY } from './land.js';
 import { DECK_LOW, DECK_MAX, LAMP_MAX, lookUniforms } from './look.js';
 import { toWorld } from './frame.js';
 
@@ -88,7 +88,7 @@ export function bakeDecks({ minX, maxX, minZ, maxZ }, decks) {
   }
   const both = new Uint8Array(w * h * 2);
   for (let i = 0; i < w * h; i++) both[i * 2] = px[i];
-  for (let r = Math.max(0, Math.floor((LAND_BOX[1] - minZ) / S)); r < h && r * S + minZ < LAND_BOX[3]; r++) for (let c = Math.max(0, Math.floor((LAND_BOX[0] - minX) / S)); c < w && c * S + minX < LAND_BOX[2]; c++) {
+  for (const LAND_BOX of LAND_BOXES) for (let r = Math.max(0, Math.floor((LAND_BOX[1] - minZ) / S)); r < h && r * S + minZ < LAND_BOX[3]; r++) for (let c = Math.max(0, Math.floor((LAND_BOX[0] - minX) / S)); c < w && c * S + minX < LAND_BOX[2]; c++) {
     both[(r * w + c) * 2 + 1] = Math.min(255, Math.max(0, Math.round(-landY((c + 0.5) * S + minX, (r + 0.5) * S + minZ) / DECK_LOW * 255)));
   }
   texture('lookDeck', both, w, h, THREE.RGFormat, THREE.UnsignedByteType);

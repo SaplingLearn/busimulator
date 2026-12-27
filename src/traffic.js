@@ -30,6 +30,7 @@ import { carsJumped, createTrainBoxes, createVehicleBodies, trafficTunables } fr
 import { enableShadows } from './daynight.js';
 import { send } from './send.js';
 import { landY } from './land.js';
+import { HOJO_CARS, hojoTop } from './hojo-grounds.js';
 import { stuviBays } from './stuvi-lot.js';
 
 export { TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, HARDWARE };
@@ -63,6 +64,7 @@ export const DRAW = {
 };
 
 const MAXV = 640, PARK_CAP = 6000;
+const DECK2 = 120 ** 2, GARAGE2 = 62 ** 2; // m squared: how far the cars on the hotel's deck and in its garage are drawn (walls hide them from further off)
 
 export async function createTraffic(ctx) {
   const net = ctx.roadnet, signals = ctx.signals;
@@ -92,6 +94,7 @@ export async function createTraffic(ctx) {
 
   // ---- parked cars (static) -------------------------------------------------------------------
   const P = DRAW.parked;
+  let hotelFrom = Infinity; // the first parked car of src/hojo-grounds.js
   const park = { n: 0, x: new Float32Array(PARK_CAP), z: new Float32Array(PARK_CAP), h: new Float32Array(PARK_CAP), hl: new Float32Array(PARK_CAP), hw: new Float32Array(PARK_CAP), steer: new Float32Array(PARK_CAP), body: new Uint8Array(PARK_CAP), y: new Float32Array(PARK_CAP), py: new Float32Array(PARK_CAP), type: new Uint8Array(PARK_CAP), color: new Uint8Array(PARK_CAP) };
   // the road's height under a vehicle: asked at both axles, `half` metres before and behind its middle
   const surface = ctx.surface ?? null, rest = { y: 0, py: 0 };
@@ -115,6 +118,7 @@ export async function createTraffic(ctx) {
   await breathe();
   if (P.enabled) buildParked();
   for (let k = 0; k < park.n; k++) { const r = standOn(park.x[k], park.z[k], park.h[k], 1.35); park.y[k] = r.y; park.py[k] = r.py; }
+  HOJO_CARS.forEach(([x, z, , level], i) => { const k = hotelFrom + i; if (k < park.n) { park.y[k] = level ? hojoTop(x, z) : landY(x, z); park.py[k] = 0; } });
   function buildParked() {
     let st = seed * 9301 + 49297;
     const rnd = () => { st = (st * 16807) % 2147483647; return st / 2147483647; };
@@ -230,6 +234,8 @@ export async function createTraffic(ctx) {
       const x = q.x + Math.cos(q.h) * off * 0.08, z = q.z - Math.sin(q.h) * off * 0.08, h = q.h + (back ? 0 : Math.PI);
       if (!onPath(x, z, h) && !decks?.cut.open(x, z, 2.6)) { keep(x, z, h + skew, t, pickBody(t, id), steer, tone); park.hw[park.n - 1] = Math.min(park.hw[park.n - 1], P.lotWide); }
     }
+    // the deck and the garage of the former hotel: the bays that are taken are settled there
+    hotelFrom = park.n; for (const [x, z, h] of HOJO_CARS) { const t = Math.min(pickW(P.types), 3); keep(x, z, h + (rnd() - 0.5) * 0.03, t, pickBody(t, park.n + 4096), (rnd() - 0.5) * 0.3, rnd()); }
   }
 
   const parkBits = new Uint8Array(PARK_CAP);
@@ -367,7 +373,7 @@ export async function createTraffic(ctx) {
     }
     for (let k = 0; k < park.n; k++) {
       const dx = park.x[k] - cam.x, dz = park.z[k] - cam.z, d2 = dx * dx + dz * dz;
-      visP[k] = d2 <= PK2 && visible(park.x[k], park.z[k], 3) ? 1 : 0;
+      visP[k] = d2 <= (k < hotelFrom ? PK2 : HOJO_CARS[k - hotelFrom]?.[3] ? DECK2 : GARAGE2) && visible(park.x[k], park.z[k], 3) ? 1 : 0;
       if (visP[k]) rank(d2); else lvP[k * 2] = -1;
     }
     cd = Math.min(cd, Math.sqrt(nearest[DRAW.closeMost]));

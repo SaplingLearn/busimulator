@@ -33,6 +33,7 @@ import { DEEP, DIVIDE, clipWater, createCutting } from './cutting.js';
 import { PIKE_WAYS, grades, pikeSpecs } from './viaduct.js';
 import { landWalls, landY } from '../land.js';
 import { behindRails } from './parkway-sides.js';
+import { hojoTop, hojoWalls, hojoY } from '../hojo-grounds.js';
 import { lineOf, way, wayIds } from './ways.js';
 
 export const KERB = 0.15;            // READ: city standard, 6 in
@@ -284,7 +285,7 @@ export function createDecks(g) {
 
   const q = { hit: false }, walk = legs.filter((l) => !l.closed);
   const isOpen = (l, s) => l.open !== null && s > l.open[0] && s < l.open[1];
-  const groundY = (x, z, y, low = 0) => overGround(x, z, y, low + landY(x, z));
+  const groundY = (x, z, y, low = 0) => { const g = low + landY(x, z), h = hojoY(x, z, y, g); return h === h ? h : overGround(x, z, y, g); }; // (the deck of the former hotel)
   function overGround(x, z, y, low) {
     let best = NaN, solid = NaN, bd = Infinity;
     for (let k = 0; k < walk.length; k++) {
@@ -320,6 +321,7 @@ export function createDecks(g) {
    * bridges people walk on; under a flyover the street, because nothing but its own lamps stands up there.
    */
   function standY(x, z, low = 0) {
+    const h = hojoTop(x, z); if (h === h) return h;
     low += landY(x, z);
     for (let k = 0; k < walk.length; k++) { if (walk[k].kind === 'flyover') continue; on(walk[k], x, z, 0, q); if (q.hit) return overGround(x, z, undefined, low); }
     return overGround(x, z, 0, low);
@@ -428,7 +430,7 @@ export function createDecks(g) {
       const c = p.box, n = (k + 1) % 4;
       add(c[k * 2], c[k * 2 + 1], c[n * 2], c[n * 2 + 1], Math.min(-2, p.foot ?? 0), p.top - 0.8, 'pier');
     }
-    W.push(...landWalls());
+    W.push(...landWalls(), ...hojoWalls());
     return W;
   }
   const station = (l, s) => {

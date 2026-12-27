@@ -10,6 +10,7 @@
 import { BufferAttribute, BufferGeometry, Mesh, Sphere, Vector3 } from 'three';
 import { atOnce } from '../baked.js';
 import { KERB, createDecks, markDecks } from './decks.js';
+import { hojoBoom } from '../hojo-grounds.js';
 import { deckLamps } from './deck-lamps.js';
 import { splitPaint } from './deck-paint.js';
 import { Kit, structureMaterial } from './mesh-kit.js';
@@ -91,6 +92,7 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
       // the camera stays on the player's side of a deck
       const q = {};
       c.player?.setRoof?.((focus, dir, want, feet) => {
+        want = hojoBoom(focus, dir, want, feet);
         let lim = want;
         for (let s = 0.4; s <= want; s += 0.4) {
           const x = focus.x + dir.x * s, y = focus.y + dir.y * s, z = focus.z + dir.z * s;

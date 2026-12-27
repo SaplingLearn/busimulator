@@ -40,6 +40,7 @@ import * as THREE from 'three';
 import { CHARACTER_NAMES, DEFAULT_CHARACTER, MOUNT_BACK, MOUNT_SIDE, REFERENCE_HEIGHT, RIDE, createBlobShadow, createCharacter } from './character.js';
 import { GLB_STEP_RISE } from './collision.js';
 import { landY } from './land.js';
+import { hojoFeet } from './hojo-grounds.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // The gait (src/character.js gaitRate) walks up to about 2 m/s and runs from about 2.7 m/s, with
@@ -278,7 +279,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   /** Is the body, feet at y, out of every building and of the ground (from the low car park towards the lawn)? */
   const airFree = (x, y, z) => under(x, z, y) <= y + 1 && (!collision.pointInSolid || !(collision.pointInSolid(x, y + 0.05, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT / 2, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT, z)));
   /** Can one stand on the ground at height g there? (not in the river, not in a wall) */
-  const canStand = (g) => !collision.isFree || collision.isFree(pos.x, pos.z, PLAYER_RADIUS, g > 1.5 ? g : 0, (g > 1.5 ? g : 0) + PLAYER_HEIGHT);
+  const canStand = (g) => !collision.isFree || collision.isFree(pos.x, pos.z, PLAYER_RADIUS, footing(g), footing(g) + PLAYER_HEIGHT);
 
   /** F: take off; in the air, let go and drop to the ground, where there is ground below. */
   function toggleFly() {
@@ -329,7 +330,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   // ---- movement --------------------------------------------------------------------------------
   // on a bridge deck its own parapets count and what stands below does not; platforms and steps keep
   // counting as the street
-  const footing = () => (pos.y > 1.5 ? pos.y : 0);
+  const footing = (y = pos.y) => { const d = hojoFeet(pos.x, y, pos.z); return d >= 0 ? d : y > 1.5 ? y : 0; }; // (d: on the deck of the former hotel)
   /** Is the ground at (x, z) at most STEP_UP above the ground the player stands on? */
   const stepOk = (x, z) => groundAt(x, z, pos.y) - groundAt(pos.x, pos.z, pos.y) <= (upSteps(x, z) ? (ride === RIDE_ON ? 0 : GLB_STEP_RISE + 0.005) : STEP_UP);
   /** Up the steps before a door? On foot only, not on the bike; they may be steeper than a kerb. */
