@@ -34,11 +34,16 @@ Roads down there climb 10 % at most, over 6 m of their line. Both ends of the st
   Whether the wall goes on from x 985 to 1052 is NOT RESOLVED.
 - **x -6 to 337: the lawn's slope,** grass, about 1 in 2.5 to 1 in 6; the bank on its crest is 0.4 m high (lidar), no longer 1.5 m.
 - **x -906 to -6: slopes and the ramps of the roads.** A short wall under the freight track's bank, x -365 to -334.
+- **What grows there:** where the map names no surface, the low strip is painted as lawn, and between x -151 and 70 as the darker ground of
+  the belt of trees (ESTIMATE: that it is green is seen from the pictures, where the one ends and the other begins is not mapped).
 
 ## The footbridges
 Deck of the chapel's 1.5 m, of Silber Way's 0.9 m over the campus: 4.6 and 4.0 m over the parkway's paving, 24 steps of 0.17 m from
 the path (MAP, READ) make the first. The map gives 4.27 m clear under the chapel's; 3.9 m are left. The chapel's flight on the campus side
 has 9 steps here and 18 in truth, because the lawn's own fall is not drawn.
+
+Feet: the collision counts heights from the ground, and whoever stands less than 1.5 m over it counts as standing on it. So no wall may stand
+under the top of a stair lower than 1.9 m (it shut Silber Way's from the campus). `tools/test_river.mjs` walks both footbridges both ways.
 
 ## Left as it was
 - The Muddy River and the pond in the Fens lie 1.05 m under level ground: nothing round them is lowered (true at the mouth: 2.8 m under the avenue).
