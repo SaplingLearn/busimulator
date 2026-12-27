@@ -145,13 +145,14 @@ vec3 glassKit(vec3 o, vec3 d, float wide, float high, int kit, vec4 r, vec4 win,
     if (f == 1) { q -= vec2(min(1.2, 0.5 * grid.x - 0.2), 0.07); glow = 4.2 * clamp(0.5 - max(q.x, q.y) / soft, 0.0, 1.0); }
     else if (f == 2) { q -= vec2(0.6, 0.3); glow = 2.4 * clamp(0.5 - max(q.x, q.y) / soft, 0.0, 1.0); }
     else if (f == 5) {
-      c = vec3(0.4, 0.39, 0.36) * (1.0 - 0.45 * clamp((0.2 - abs(fract(p.x / 6.0) - 0.5) * 6.0) / soft + 0.5, 0.0, 1.0));
+      c = vec3(0.4, 0.39, 0.36) * (1.0 - 0.45 * clamp((0.3 - abs(fract(p.x / 6.0 + 0.5) - 0.5) * 6.0) / soft + 0.5, 0.0, 1.0)); // a beam from column to column (KITS.parking: every 6 m)
       q -= vec2(0.62, 0.06); glow = 4.0 * clamp(0.5 - max(q.x, q.y) / soft, 0.0, 1.0);
     } else if (f == 4) glow = 3.6 * clamp(0.5 - (q.y - 0.05) / soft, 0.0, 1.0);
     else glow = 5.0 * clamp(0.5 - (length(q) - 0.085) / soft, 0.0, 1.0);
   } else {                                                 // walls: paint, a skirting board, and what covers the side ones
     c = h1.rgb * (0.86 + 0.24 * vec3(k.y, 0.5 * (k.y + k.z), k.z)); // paint is never quite the same in two rooms
     if (h0.w > 4.5) { if (p.y < 1.0) c = vec3(0.12, 0.23, 0.21); } else if (p.y < 0.1) c *= 0.5;
+    else if (high > 3.3) c *= 1.0 - 0.3 * clamp((p.y - high + 0.9) / max(per, 0.01) + 0.5, 0.0, 1.0) + 0.25 * clamp(0.5 - (abs(p.y - high + 0.92) - 0.045) / max(per, 0.01), 0.0, 1.0); // a high wall: a darker frieze over a moulding
     if (n.x != 0.0 && h1.w > 0.0 && p.y < h3.x) c = roomPicture(KIT_AT(kit, 2), vec2(fract((n.x > 0.0 ? p.z : -p.z) / h1.w), p.y / h3.x), per, true).rgb * 0.92;
   }
   vec3 e3 = min(p, S - p);

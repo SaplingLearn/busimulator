@@ -271,7 +271,12 @@ export function growTree(kind, size, seed, opt = {}) {
     if (bd > ch * 3.4 && R() < 0.8) continue;                      // nothing to hang on
     const out = norm(sub(p, s[0])), rad = norm(sub(p, mid));
     let D = norm(add(add(add(add(V(0, 0, 0), out, 0.7), s[1], 0.35), rad, 0.5), V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), f.wild ?? 0.4));
-    if (f.hang) D = norm(add(V(rnd(-0.2, 0.2), -1, rnd(-0.2, 0.2)), rad, 0.25 * (1 - f.hang)));
+    // a curtain hangs straight down at the sides; on top of the dome the sprays lie over it like thatch before they hang
+    let lie = 0;
+    if (f.hang) {
+      const t = clamp(((p[1] - y0) / crownH - 0.5) / 0.35, 0, 1), c = axisAt(p[1]), x = p[0] - c[0], z = p[2] - c[2], a = Math.hypot(x, z) > 0.5 ? Math.atan2(z, x) + rnd(-0.4, 0.4) : rnd(0, Math.PI * 2);
+      lie = t * t * (3 - 2 * t); D = norm(V(rnd(-0.2, 0.2) + 1.5 * lie * Math.cos(a), -1 + 0.45 * lie, rnd(-0.2, 0.2) + 1.5 * lie * Math.sin(a)));
+    }
     if (layers) D = norm([D[0], D[1] * 0.35 + rnd(-0.12, 0.12), D[2]]);
     const s_ = rnd(0.78, 1.2), H = ch * s_, W = cw * s_;
     if (colony && !f.hang) { const y = p[1]; p = add(s[0], D, H * 0.47); if (layers) p[1] = lerp(p[1], y, 0.8); } // its foot on the wood
@@ -281,7 +286,7 @@ export function growTree(kind, size, seed, opt = {}) {
       if (t > 0.6) p[1] -= H * 0.12; else { p[0] -= x * (1 - 1 / over); p[2] -= z * (1 - 1 / over); }
     }
     const base = add(p, D, -H * 0.5);
-    let face = norm(add(add(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), rad, 0.8), V(0, 1, 0), layers ? 2.2 : f.tilt ?? 0.7));
+    let face = norm(add(add(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), rad, 0.8 + 1.5 * lie), V(0, 1, 0), layers ? 2.2 : (f.tilt ?? 0.7) + 1.5 * lie));
     let X = norm(cross(D, face)); const N = cross(X, D);
     cards.push({ p, D, X, N, W, H, rad, s, base, bd });
     i++;
