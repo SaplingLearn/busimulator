@@ -2774,7 +2774,6 @@ PLAIN.update({
     "morse_marble_dk": (190, 186, 176),  # its base course and the shade side of mouldings
     "morse_reveal": (172, 168, 158),     # window reveals and soffits in marble, in shade
     "morse_vine": (78, 107, 60),         # heavy vine, #4E6B3C (b5 8a)
-    "morse_vine_dk": (58, 84, 46),       # the vine's darker, deeper clumps
     "morse_copper": (111, 143, 122),     # patinated copper dome, #6F8F7A (b5 8a)
     "morse_copper_dk": (88, 118, 100),   # its ribs and the drum cornice
     "morse_glass": (40, 48, 58),         # window glass in the deep marble openings
@@ -10715,7 +10714,7 @@ MORSE_TOP = 12.0             # parapet top: the survey's "B+3 ~12 m" mass
 # survey's 15.8 m ("B+3 ~12 m vs OSM 15.8: the dome and drum"); the radius and drum are ESTIMATE.
 MORSE_DOME = (5.6, 12.75, 13.0, 15.8)
 MORSE_DOOR = (0.95, 2.75)    # Comm Ave door: half width, spring of its round head (ESTIMATE)
-MORSE_VINE = {"north": 0.85, "east": 0.85}  # share of piers carrying vine on the two street faces
+MORSE_VINE = {"north": 0.85, "east": 0.85}  # how much of the two street faces the ivy covers (ESTIMATE)
 MORSE_VINE_REST = 0.45       # elsewhere
 
 
@@ -10738,7 +10737,7 @@ def morse_cfa_booth_morse_openings(L, front, floor):
 
 def morse_cfa_booth_morse_wall(mesh, ctx, v, W, front, rng, face_name):
     """One marble wall with deep round-headed openings, their surrounds (close up), glass, lit
-    quads and vine on the piers and between the levels."""
+    quads and ivy."""
     P, L = W["P"], W["L"]
     dm = mesh.detail
     R = MORSE_RECESS
@@ -10820,68 +10819,20 @@ def morse_cfa_booth_morse_wall(mesh, ctx, v, W, front, rng, face_name):
         if e > u:
             morse_cfa_booth_block(mesh, W, "morse_marble_dk", u, e, -0.2, 0.62, 0.0, 0.08, faces="fu")
         u = uc + hw + 0.2
-    # vine: irregular green masses climbing the piers from the ground and spreading along the strips
-    # between the levels, built from overlapping blobs kept clear of the openings, darker clumps on
-    # top (flat colour patches on the wall)
+    # ivy (tools/closeup/kit.py): one mass from the ground up, higher in some places than in others, that leaves the openings
+    # and their surrounds free
+    K = CLOSEUP.kit
     share = MORSE_VINE.get(face_name, MORSE_VINE_REST)
-    cols = []
-    u = 0.0
-    centres = [o[0] for o in levels[0]]
-    for i, uc in enumerate(centres):
-        hw = max(lv[i][1] for lv in levels if len(lv) > i)
-        cols.append((u + 0.04 if u > 0 else 0.12, uc - hw - 0.24))
-        u = uc + hw + 0.24
-    cols.append((u + 0.04, L - 0.12))
-    strips = [(MORSE_WINDOWS[0][1] + MORSE_WINDOWS[0][2] + 0.26, MORSE_WINDOWS[1][0] - 0.18),
-              (MORSE_WINDOWS[1][1] + MORSE_WINDOWS[1][2] + 0.26, MORSE_WINDOWS[2][0] - 0.18),
-              (MORSE_WINDOWS[2][1] + MORSE_WINDOWS[2][2] + 0.26, MORSE_CORNICE[0] - 0.05)]
-    for ci, (c0, c1) in enumerate(cols):
-        if c1 - c0 < 0.4 or rng.random() > share:
-            continue
-        hgt = 2.5 + rng.random() * 8.5
-        cu, half = (c0 + c1) / 2, (c1 - c0) / 2
-        y = 0.25
-        while y < hgt:
-            # wider low down, narrowing as it climbs
-            rx = half * (1.0 - 0.3 * y / 11.0) * rng.uniform(0.75, 1.0)
-            ry = rng.uniform(0.35, 0.6)
-            morse_cfa_booth_morse_blob(mesh, W, "morse_vine", cu + rng.uniform(-0.1, 0.1) * half, y, rx, ry,
-                                       (c0, c1), None, 0.11, rng)
-            if rng.random() < 0.3:
-                morse_cfa_booth_morse_blob(mesh, W, "morse_vine_dk", cu + rng.uniform(-0.4, 0.4) * half, y + 0.1,
-                                           rx * 0.45, ry * 0.6, (c0, c1), None, 0.125, rng)
-            y += ry * 1.1
-        # spreading along the strips it reaches, both ways, thinning out
-        for s0, s1 in strips:
-            if hgt < s0 + 0.1 or rng.random() > 0.7:
-                continue
-            sm, sh = (s0 + s1) / 2, (s1 - s0) / 2
-            for dirn in (-1, 1):
-                ext = rng.uniform(0.6, 3.5)
-                uu = cu
-                while abs(uu - cu) < ext:
-                    k = 1.0 - abs(uu - cu) / (ext + 0.5)
-                    rx = rng.uniform(0.35, 0.6)
-                    morse_cfa_booth_morse_blob(mesh, W, "morse_vine", uu, sm + rng.uniform(-0.2, 0.2) * sh, rx,
-                                               sh * (0.6 + 0.4 * k), (0.12, L - 0.12), (s0, s1), 0.112, rng)
-                    uu += dirn * rx * 1.2
+    r = K.rng("morse", f"ivy {face_name} {L:.1f}")
+    p = [r.random() * 6.28 for _ in range(3)]
+    clear = [K.Rect(uc - hw - 0.23, uc + hw + 0.23, sill - 0.14 if sill > 0.05 else 0.0, spring + hw + 0.24)
+             for ops in levels for uc, hw, sill, spring in ops]
 
-
-def morse_cfa_booth_morse_blob(mesh, W, mat, uc, yc, rx, ry, ulim, ylim, o, rng, k=7):
-    """One irregular leafy blob (a star-shaped polygon) at (uc, yc), clipped to the u range ulim
-    and the y range ylim (the clear wall between the openings)."""
-    pts = [(uc, yc)]
-    for j in range(k + 1):
-        t = 2 * math.pi * (j % k) / k + 0.3
-        r = rng.uniform(0.7, 1.15)
-        u = uc + rx * r * math.cos(t)
-        y = yc + ry * r * math.sin(t)
-        u = min(max(u, ulim[0]), ulim[1])
-        if ylim:
-            y = min(max(y, ylim[0]), ylim[1])
-        pts.append((u, max(0.0, y)))
-    pts[-1] = pts[1]       # closes the fan round the centre
-    morse_cfa_booth_plate(mesh, W, mat, pts, o)
+    def height(u):
+        h = 14.0 * share - 3.9 + 2.9 * math.sin(u * 0.42 + p[0]) + 1.7 * math.sin(u * 1.1 + p[1]) + 0.9 * math.sin(u * 2.7 + p[2])
+        return min(h, MORSE_CORNICE[0] - 0.25) if h > 1.2 else 0.05
+    if L > 3.0:
+        K.ivy(mesh, K.Wall(W["xy"](0.0), W["xy"](L), W["n"]), height, clear, f"morse {face_name} {L:.1f}")
 
 
 def landmark_morse(mesh, b, ctx, rng, vols):

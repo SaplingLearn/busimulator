@@ -27,6 +27,7 @@ PLAIN = {
     "af_white_roof": (237, 237, 234), "af_dark_roof": (75, 80, 88),
     "af_bed_stone": (200, 174, 134), "af_granite": (142, 138, 132), "af_soil": (74, 60, 48), "af_shrub": (92, 122, 66),
     "af_flower_plant": (214, 178, 74), "af_heather_plant": (150, 124, 178), "af_pink_plant": (192, 88, 128),
+    "af_leaf": (104, 136, 74), "af_leaf_dark": (70, 98, 52), "af_flower_leaf": (224, 190, 84), "af_heather_leaf": (164, 136, 192), "af_pink_leaf": (206, 98, 142),
     "af_bronze": (94, 78, 62), "af_pole_steel": (166, 170, 174), "af_iron": (30, 29, 28),
     "af_flag_green_fabric": (38, 104, 72), "af_flag_red_fabric": (112, 34, 40), "af_flag_white_fabric": (226, 226, 220),
     "af_flag_dark_fabric": (46, 40, 48), "af_flag_orange_fabric": (212, 92, 44), "af_flag_blue_fabric": (44, 62, 122),
@@ -825,7 +826,10 @@ def bed(mesh, pts, h=.9, rim=.32, seed="", bloom=True, stone="af_bed_stone"):
         done.append((c, r))
         mat = "af_shrub" if not bloom or R.random() < .62 else ("af_flower_plant", "af_heather_plant", "af_pink_plant")[int(R.random() * 3)]
         tall = (.5 if mat == "af_shrub" else .32) * (.8 + .5 * R.random())
-        K.lathe(mesh.detail, K.at_point(c, tops=True), (0, h - .16, 0), [(r * .72, 0), (r, tall * .4), (r * .84, tall * .76), (r * .4, tall)], mat, sides=7, turn=60 * R.random(), back=True)
+        prof = [(.72, 0), (1, .4), (.84, .76), (.4, 1)]
+        K.lathe(mesh.detail, K.at_point(c, tops=True), (0, h - .16, 0), [(r * q, tall * v) for q, v in prof], mat, sides=7, turn=60 * R.random(), back=True)
+        K.sprigs(mesh.close, c, r, h - .16, tall, prof + [(0, 1)], f"arena bed{seed} {len(done)}", ("af_leaf", "af_leaf_dark") if mat == "af_shrub" else (mat.replace("_plant", "_leaf"), "af_leaf"),
+                 46 if mat == "af_shrub" else 34, .1 if mat == "af_shrub" else .06, mat != "af_shrub")
 
 
 def seg_gap(p, a, b):
