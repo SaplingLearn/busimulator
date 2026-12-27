@@ -76,12 +76,13 @@ export function treeAt(x, z, where, info, kinds) {
     row = [k];
   }
   const [kind, tint = 0, fh = 1, fw = 1] = row;
-  const dbh = info?.dbh ? Math.min(1.35, Math.max(0.045, info.dbh / 100)) : P.dbh[0] + (P.dbh[1] - P.dbh[0]) * r(63) ** 1.4;
+  const dbh = info?.dbh ? Math.min(1.35, Math.max(0.07, info.dbh / 100)) : P.dbh[0] + (P.dbh[1] - P.dbh[0]) * r(63) ** 1.4;
   let { h, w } = sizeOf(dbh, r(64), r(65));
   const F = FORM[kind] ?? [1, 1];
   h *= fh * F[0]; w *= fw * F[1];
   if (kind === 'cherry') { h = Math.min(h, 7.5); w = Math.min(w, 8); }
   if (kind === 'elm' && dbh > 0.7) h = Math.max(h, 17);
+  if (dbh < 0.09) w = Math.min(w, 3.6); // newly planted: no trunk like a broom handle under a wide crown
   // the crown stops at the wall it grows beside
   if (info && info.room < 9.9) w = Math.min(w, Math.max(2.4, 2 * (info.room + 0.35)));
   return { x, z, kind, dbh, h, w, tint, bloom: BLOOM[`${word[0]} ${word[1]}`] ?? BLOOM[word[0]] ?? 0 };

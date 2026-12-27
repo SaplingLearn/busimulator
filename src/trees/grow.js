@@ -306,6 +306,8 @@ export function growTree(kind, size, seed, opt = {}) {
   });
 
   // ---- tubes -----------------------------------------------------------------------------------
+  /** 1 at the trunk's bark, 0 a trunk's width out: there a limb takes the trunk's light and roundness, or its foot is a stub laid on it. */
+  const joins = (q, y = clamp(q[1], 0, leaderTop), c = onTrunk(y), x = q[0] - c[0], z = q[2] - c[2], l = Math.hypot(x, z)) => [clamp(2 - l / trunkR(y), 0, 1) * clamp((leaderTop - q[1]) * 2, 0, 1), l > 1e-4 ? V(x / l, 0, z / l) : V(1, 0, 0)];
   const flare = f.flare ?? 0.55, buttress = Array.from({ length: 5 }, (_, i) => [(i / 5) * TAU + rnd(-0.35, 0.35), rnd(0.5, 1)]);
   const ribs = Math.max(4, Math.round((TAU * r0) / (bark.step ?? 0.07)));
   function tube(b, sides, fine) {
@@ -328,8 +330,9 @@ export function growTree(kind, size, seed, opt = {}) {
           if (sides > 6) r *= 1 + 0.02 * Math.sin(a * 3 + p[1] * 2.1);
         }
         const o = d.map((c) => c * r);
-        const shade = b.trunk ? 0.8 + 0.2 * clamp(p[1] / 0.35, 0, 1) - 0.12 * clamp((p[1] - clear) / (crownH * 0.4), 0, 1) : 0.82;
-        M.vert(add(p, o), o, d, (s / sides) * (b.trunk ? ribs : Math.max(3, Math.round(ribs * rad[0] / r0))), v, rank, style, sway(p), shade, barkCol.map((c) => c * barkVar));
+        let shade = 0.8 + 0.2 * clamp(p[1] / 0.35, 0, 1) - 0.12 * clamp((p[1] - clear) / (crownH * 0.4), 0, 1), n = d;
+        if (!b.trunk) { const [k, out] = b.order === 1 ? joins(add(p, o)) : [0]; if (k) n = norm(mix(d, out, k)); shade = lerp(0.82, shade, k); }
+        M.vert(add(p, o), o, n, (s / sides) * (b.trunk ? ribs : Math.max(3, Math.round(ribs * rad[0] / r0))), v, rank, style, sway(p), shade, barkCol.map((c) => c * barkVar));
       }
       rings.push(first);
     });
@@ -346,7 +349,7 @@ export function growTree(kind, size, seed, opt = {}) {
   const extras = [];
   if (size.stakes) {
     for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * TAU + 0.5, x = Math.sin(a) * 0.46, z = Math.cos(a) * 0.46, s = 0.038, idx = [];
+      const a = (k / 3) * TAU + 0.5, x = Math.sin(a) * 0.46, z = Math.cos(a) * 0.46, s = 0.024, idx = [];
       const c = [0.47, 0.32, 0.16];
       const box = (cx, y0_, cz, hx, y1, hz, yaw, colr) => {
         const ca = Math.cos(yaw), sa = Math.sin(yaw), P = (u, y, v) => { const o = [u * ca + v * sa, 0, -u * sa + v * ca]; return [[cx + o[0], y, cz + o[2]], o]; };
@@ -357,8 +360,8 @@ export function growTree(kind, size, seed, opt = {}) {
         const q = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([u, v]) => M.vert(P(u * hx, y1, v * hz)[0], [0, 0, 0], [0, 1, 0], u, v, 0, STYLE.plain, 0, 1.1, colr));
         idx.push(q[0], q[1], q[2], q[0], q[2], q[3]);
       };
-      box(x, 0, z, s, 2.13, s, a, c);
-      box(x / 2, 1.78, z / 2, 0.012, 1.84, 0.23, a, [0.03, 0.03, 0.03]); // the tie to the trunk
+      box(x, 0, z, s, 1.72, s, a, c);
+      box(x / 2, 1.46, z / 2, 0.009, 1.5, 0.23, a, [0.03, 0.03, 0.03]); // the tie to the trunk
       extras.push({ idx, rank: 0.05 });
     }
   }
