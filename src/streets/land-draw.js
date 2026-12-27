@@ -6,7 +6,7 @@
 import { FIN } from './mesh-kit.js';
 import { LEDGE, OUTLINE, RIVER_EDGE, STAIR, landY } from '../land.js';
 
-const STONE = 0xc9bda8, CAP = 0xd6ccb8, TREAD = 0xc9c4b6, NOSE = 0xe2ddd0, BRICK = 0xa86a54, CONCRETE = 0xaaa79d, CONCRETE_CAP = 0xbab7ad, IRON = 0x2f3235, WIRE = 0x9aa09f, POST = 0x7d8483, SOIL = 0x6f5443, SHRUB = [0x5c7a42, 0x44602f, 0x6b8b4b], IVY = [0x4f6b38, 0x5f7d43, 0x46603a];
+const STONE = 0xc9bda8, CAP = 0xd6ccb8, TREAD = 0xc9c4b6, NOSE = 0xe2ddd0, BRICK = 0xa86a54, CONCRETE = 0xaaa79d, CONCRETE_CAP = 0xbab7ad, IRON = 0x2f3235, WIRE = 0x9aa09f, POST = 0x7d8483, SOIL = 0x6f5443, BAND = 0xa09b8f, SHRUB = [0x5c7a42, 0x44602f, 0x6b8b4b], IVY = [0x4f6b38, 0x5f7d43, 0x46603a];
 const hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
 
 export function drawLand(K, decks = null) {
@@ -38,6 +38,21 @@ export function drawLand(K, decks = null) {
     set('mid', FIN.steel, POST); for (let k = 0; k <= n; k++) K.beam(p(k, y0), p(k, y0 + h + 0.05), 0.06, 0.06);
     if (rail) K.beam(p(0, y0 + h), p(n, y0 + h), 0.045, 0.045);
   };
+  /** What grows on a wall's low face (ivy, creeper), in stretches: strings of tufts from its top, some from its foot. */
+  const grow = (a, u, L, side, top, step, least) => {
+    for (let s = 0.4; s < L; s += step) {
+      const cx = a[0] + u[0] * s, cz = a[1] + u[1] * s, foot = landY(cx - u[1] * side * 0.5, cz + u[0] * side * 0.5), wave = Math.sin(cx * 0.21 + cz * 0.13) + Math.sin(cx * 0.083 - cz * 0.31);
+      if (foot > -1.2 || wave < least) continue; // (it grows in stretches)
+      const up = wave > 0.9, reach = Math.min(top - foot, (0.5 + wave) * (1.3 + 1.6 * hash(cx, cz))), n = Math.max(1, Math.round(reach / 0.65));
+      for (let q = 0; q < n; q++) { // a string of small tufts, thinner towards its end
+        const y = up && q % 2 ? foot + 0.2 + q * 0.55 : top - q * 0.62, r = (0.62 - 0.35 * q / n) * (0.75 + 0.5 * hash(cx + q, cz)), e = 0.5 * (hash(cz, cx + q) - 0.5), d = 0.1 + 0.12 * hash(q, cx), at = (h, v, o) => [cx + u[0] * (h + e) - u[1] * side * (0.14 + o), v, cz + u[1] * (h + e) + u[0] * side * (0.14 + o)];
+        if (y - r < foot - 0.2) continue;
+        set('mid', FIN.grass, IVY[Math.floor(hash(cx, q) * 97) % 3]);
+        const ring = [0, 1, 2, 3, 4, 5].map((k) => { const w = k * 1.047 + e * 3, m = r * (0.7 + 0.5 * hash(k + q, cx)); return at(Math.cos(w) * m, y + Math.sin(w) * m, 0); }), c = at(0, y, d);
+        for (let k = 0; k < 6; k++) if (side < 0) K.tri(c, ring[(k + 1) % 6], ring[k]); else K.tri(c, ring[k], ring[(k + 1) % 6]);
+      }
+    }
+  };
   const pickets = (a, ya, b, yb, h) => {
     const p = ([x, z], y) => [x, y, z], { L, u } = along(a, b), n = Math.max(1, Math.round(L / 2)), at = (k) => [a[0] + u[0] * L * k / n, a[1] + u[1] * L * k / n], y = (k) => ya + (yb - ya) * k / n;
     set('mid', FIN.bars, IRON); K.sheet(p(a, ya + 0.08), p(b, yb + 0.08), p(b, yb + h), p(a, ya + h));
@@ -61,35 +76,26 @@ export function drawLand(K, decks = null) {
       fence(a, b, 0.25, kind === 'bank' ? 1.2 : 1.8);
       if (kind !== 'street') return;
       // what grows over the tall wall behind the street: hangs down from the fence, climbs from the foot (by eye)
-      for (let s = 0.4; s < L; s += 0.75) {
-        const cx = a[0] + u[0] * s, cz = a[1] + u[1] * s, foot = landY(cx - u[1] * side * 0.5, cz + u[0] * side * 0.5), wave = Math.sin(cx * 0.21 + cz * 0.13) + Math.sin(cx * 0.083 - cz * 0.31);
-        if (foot > -1.2 || wave < -0.35) continue; // (it grows in stretches)
-        const up = wave > 0.9, reach = Math.min(-foot, (0.5 + wave) * (1.3 + 1.6 * hash(cx, cz))), n = Math.max(1, Math.round(reach / 0.65));
-        for (let q = 0; q < n; q++) { // a string of small tufts, thinner towards its end
-          const y = up && q % 2 ? foot + 0.2 + q * 0.55 : 0.3 - q * 0.62, r = (0.62 - 0.35 * q / n) * (0.75 + 0.5 * hash(cx + q, cz)), e = 0.5 * (hash(cz, cx + q) - 0.5), d = 0.1 + 0.12 * hash(q, cx), at = (h, v, o) => [cx + u[0] * (h + e) - u[1] * side * (0.14 + o), v, cz + u[1] * (h + e) + u[0] * side * (0.14 + o)];
-          if (y - r < foot - 0.2) continue;
-          set('mid', FIN.grass, IVY[Math.floor(hash(cx, q) * 97) % 3]);
-          const ring = [0, 1, 2, 3, 4, 5].map((k) => { const w = k * 1.047 + e * 3, m = r * (0.7 + 0.5 * hash(k + q, cx)); return at(Math.cos(w) * m, y + Math.sin(w) * m, 0); }), c = at(0, y, d);
-          for (let k = 0; k < 6; k++) if (side < 0) K.tri(c, ring[(k + 1) % 6], ring[k]); else K.tri(c, ring[k], ring[(k + 1) % 6]);
-        }
-      }
+      grow(a, u, L, side, 0.3, 0.75, -0.35);
     }
   });
 
-  // ---- the wall beside the parkway: big rough grey blocks, a smooth band on top, an iron fence (LOOK 2018) --------------
+  // ---- the wall beside the parkway: big rough grey blocks, a smooth concrete band above, which is a parapet
+  // of 0.9 m for the lane behind it, and an iron fence (docs/streets/river.md 3, baystate.md 8) -------------------------------
   RIVER_EDGE.forEach(([x, z, kind], i) => {
     if (kind !== 'wall' || x < 0) return; // (the other one is the freight track's bank: bridges.js)
     const a = [x, z], b = RIVER_EDGE[(i + 1) % RIVER_EDGE.length], { L, u } = along(a, b); if (L < 0.05) return;
     const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], side = landY(m[0] - u[1] * 0.3, m[1] + u[0] * 0.3) < landY(m[0] + u[1] * 0.3, m[1] - u[0] * 0.3) ? 1 : -1, at = (s) => [a[0] + u[0] * s, a[1] + u[1] * s];
-    set('main', FIN.stone, 0x8f8d86); down(a, b, side, 0, 0.32, -1, 4);
+    set('main', FIN.stone, 0x8f8d86); down(a, b, side, 0, 0.1, -1, 4);
+    grow(a, u, L, side, 0.8, 1.3, 0.55);
     // the band and the fence stop where a footbridge passes over
     const n = Math.max(1, Math.round(L / 0.4)), free = (k) => { const [px, pz] = at((k + 0.5) * L / n), q = {}; return !decks?.legs.some((l) => { if (l.closed) return false; decks.on(l, px, pz, 0.15, q); return q.hit; }); };
     for (let k = 0; k < n;) {
       if (!free(k)) { k++; continue; } let e = k; while (e < n && free(e)) e++;
       const p = at(k * L / n), q = at(e * L / n), o = along(p, q), c = o.m, w = -side * 0.14; // the wall is 0.6 m thick, most of it behind its face
-      set('main', FIN.stone, 0x8f8d86); { const s = side * 0.44, P = ([X, Z], y) => [X + o.u[1] * s, y, Z - o.u[0] * s]; if (side > 0) K.quad(P(q, -0.1), P(p, -0.1), P(p, 0.32), P(q, 0.32)); else K.quad(P(p, -0.1), P(q, -0.1), P(q, 0.32), P(p, 0.32)); }
-      K.fin = FIN.concrete; K.col = 0xb1ada2; K.box([c[0] - o.u[1] * w, 0.4, c[1] + o.u[0] * w], [o.L / 2 + 0.03, 0.08, 0.34], o.u);
-      const f = (P) => [P[0] - o.u[1] * w, P[1] + o.u[0] * w]; pickets(f(p), 0.48, f(q), 0.48, 0.95);
+      set('main', FIN.concrete, BAND); for (const [s, way, y0] of [[side * 0.44, side, -0.1], [-side * 0.03, -side, 0.06]]) { const P = ([X, Z], y) => [X + o.u[1] * s, y, Z - o.u[0] * s]; if (way > 0) K.quad(P(q, y0), P(p, y0), P(p, 0.86), P(q, 0.86)); else K.quad(P(p, y0), P(q, y0), P(q, 0.86), P(p, 0.86)); }
+      K.fin = FIN.concrete; K.col = 0xb1ada2; K.box([c[0] - o.u[1] * w, 0.92, c[1] + o.u[0] * w], [o.L / 2 + 0.03, 0.08, 0.34], o.u);
+      const f = (P) => [P[0] - o.u[1] * w, P[1] + o.u[0] * w]; pickets(f(p), 1.0, f(q), 1.0, 0.95);
       k = e;
     }
   });
