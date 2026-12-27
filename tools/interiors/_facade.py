@@ -167,6 +167,9 @@ class Recorder:
         chapel = sys.modules.get("closeup.chapel_theology")
         for name, tell in (_chapel(chapel, self._note, lambda *w: self.leads.append(w)) if chapel else {}).items():
             setattr(chapel, name, wrap(getattr(chapel, name), tell))
+        parts = sys.modules.get("closeup.grammar_parts")
+        if parts:                                    # the background houses' own doors
+            parts.doorway = wrap(parts.doorway, lambda p, _: self._way(p["w"].p(p["s"]), p["w"].n, min(p["wide"], p["room"] - 0.3) / 2, p["y"]))
         for name, tell in there.items():
             old = getattr(kit, name, None)
             if old is None:
