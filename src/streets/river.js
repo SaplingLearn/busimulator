@@ -535,7 +535,7 @@ void main() {
   // the sun's road, and the moon's
   float torn = clamp(rough * 6.0, rich ? 0.62 : 0.0, 1.0), w = mix(900.0, 60.0, torn);
   col += sunColor * pow(max(dot(R, sunDir), 0.0), w) * mix(5.0, 0.5, torn) * sunVis * (1.0 - hidden);
-  col += vec3(0.7, 0.8, 1.0) * pow(max(dot(R, moonDir), 0.0), w * 0.6) * 0.5 * moonVis * (1.0 - hidden);
+  col += vec3(0.7, 0.8, 1.0) * pow(max(dot(R, moonDir), 0.0), w * 0.6) * mix(0.5, 0.07, torn) * moonVis * (1.0 - hidden);
   // lamps: each a broken column of light standing on the water below its far lamp
   if (uNight > 0.02) for (int i = 0; i < ${LIGHTS}; i++) {
     if (uLamps[i].w <= 0.0) continue;
