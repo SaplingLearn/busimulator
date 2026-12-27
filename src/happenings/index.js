@@ -33,6 +33,7 @@ export const HAPPENINGS = {
   body: 0.25,                    // m
 };
 const HERE = 1, COMING = 2, GOING = 3; // what somebody of an event is doing
+const hyp = (x, z) => Math.sqrt(x * x + z * z);
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const of = (v, day) => (typeof v === 'function' ? v(day) : v) ?? [];
@@ -60,7 +61,7 @@ export const openOn = (ev, day) => { for (let h = 0; h < 24; h += 0.25) if (ev.o
 export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   const H = HAPPENINGS, { crowd, places, guests } = people;
   const lay = layPictures(events);
-  const all = events.map((ev) => ({ ev, on: false, day: -1, things: [], folk: [], talk: [], dist: Infinity, since: 0, closing: false, asked: null }));
+  const all = events.map((ev) => ({ ev, y: places.groundY(ev.at.x, ev.at.z), on: false, day: -1, things: [], folk: [], talk: [], dist: Infinity, since: 0, closing: false, asked: null }));
 
   // ---- the batch -----------------------------------------------------------------------------------------------
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, map: paintSheet(lay) });
@@ -102,27 +103,29 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   // ---- slots of the crowd ------------------------------------------------------------------------------------------
   const freeSlots = []; for (let i = guests.most - 1; i >= 0; i--) freeSlots.push(guests.first + i);
   const groundY = (x, z) => places.groundY(x, z);
+  /** The ground under a thing or a person, asked for again only when it has moved: the question is dear (src/streets/decks.js). */
+  const under = (o) => { const dx = o.x - o.gx, dz = o.z - o.gz; if (!(dx * dx + dz * dz < 0.0144)) { o.gx = o.x; o.gz = o.z; o.gy = groundY(o.x, o.z); } return o.gy; };
   const lookOf = (ev, day, i, p) => { const l = randomLook(hash(`${ev.id}/${day}/${i}`) + (p.look?.seed ?? 0)); return compileLook({ ...l, ...(p.role === 'host' ? { bag: null, hand: null, headphones: null } : null), ...p.look }); }; // (who looks after a table has put his things down)
   /** The way in for somebody: from the end of the event's `way` to his place; lengths added up. */
   function wayOf(ev, p) { const pts = [[p.x, p.z], ...(p.way ?? ev.way ?? [])], sum = [0]; for (let i = 1; i < pts.length; i++) sum.push(sum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return { pts, sum, long: sum[sum.length - 1] }; }
 
   // ---- setting up and taking down ----------------------------------------------------------------------------------
   const seen = (x, y, z, r) => (ctx.culling?.sphereVisible ? ctx.culling.sphereVisible(x, y + 0.9, z, r, 150) : false);
-  const inSight = (e) => e.dist < 130 && seen(e.ev.at.x, 0.6 + groundY(e.ev.at.x, e.ev.at.z), e.ev.at.z, e.ev.at.r + 2);
+  const inSight = (e) => e.dist < 130 && seen(e.ev.at.x, 0.6 + e.y, e.ev.at.z, e.ev.at.r + 2);
   function setUp(e, atOnce) {
     const day = ctx.clock.day ?? 3, plan = planOf(e.ev, day);
     e.on = true; e.closing = false; e.day = day; e.since = 0; e.talk = plan.talk; e.asked = new Float64Array(Math.max(1, plan.talk.length)).fill(-1e9); e.told = new Int32Array(Math.max(1, plan.talk.length));
     e.things = plan.things.map((t, i) => {
       const shape = shapeOf(e.ev, t), y0 = t.y + groundY(t.x, t.z);
       if (inUse >= batch.maxInstanceCount) batch.setInstanceCount(Math.ceil(inUse * 1.5));
-      const o = { t, shape, inst: batch.addInstance(shape.id), x: t.x, y: y0, z: t.z, h: t.h, rx: 0, rz: 0, up: atOnce ? 1 : 0, wait: i * H.apart, far: t.small ? H.smallFar : H.thingFar, shown: true, solids: t.moves ? [] : solidsOf(t) };
+      const o = { t, shape, inst: batch.addInstance(shape.id), x: t.x, y: y0, z: t.z, gx: NaN, gz: NaN, gy: 0.5, h: t.h, rx: 0, rz: 0, up: atOnce ? 1 : 0, wait: i * H.apart, far: t.small ? H.smallFar : H.thingFar, shown: true, solids: t.moves ? [] : solidsOf(t) };
       inUse++; place(o); return o;
     });
     e.folk = plan.people.map((p, i) => {
       const slot = freeSlots.pop(); if (slot === undefined) return null;
       crowd.setLook(slot, lookOf(e.ev, day, i, p));
       const way = wayOf(e.ev, p), y = p.y ?? null;
-      return { p, slot, way, x: p.x, z: p.z, y, h: p.h, pose: POSE[p.pose] ?? POSE.stand, speed: 0, is: atOnce || way.long === 0 ? HERE : COMING, gone: atOnce ? 0 : way.long + i * 1.1, host: p.role === 'host', met: -1, far: false, shown: false, vx: 0, vz: 0, turned: p.h };
+      return { p, slot, way, x: p.x, z: p.z, gx: NaN, gz: NaN, gy: 0.5, y, h: p.h, pose: POSE[p.pose] ?? POSE.stand, speed: 0, is: atOnce || way.long === 0 ? HERE : COMING, gone: atOnce ? 0 : way.long + i * 1.1, host: p.role === 'host', met: -1, far: false, shown: false, vx: 0, vz: 0, turned: p.h };
     }).filter(Boolean);
     stand();
   }
@@ -149,7 +152,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   let cur = null, stepDt = 0;
   const out = {
     /** Thing k (the number the kit gave) is at x, z, y above the ground, turned by h, tipped by pitch and roll. */
-    prop(k, x, y, z, h = 0, pitch = 0, roll = 0) { const o = cur.things[k]; if (!o) return; o.x = x; o.z = z; o.y = y + groundY(x, z); o.h = h; o.rx = pitch; o.rz = roll; if (o.shown) place(o); },
+    prop(k, x, y, z, h = 0, pitch = 0, roll = 0) { const o = cur.things[k]; if (!o) return; o.x = x; o.z = z; o.y = y + under(o); o.h = h; o.rx = pitch; o.rz = roll; if (o.shown) place(o); },
     /** Person i of `people` is at x, z, faces h, does `pose` (a name or a number of POSE) at `speed` m/s. */
     person(i, x, z, h, pose = 'stand', speed = 0) {
       const f = cur.folk[i]; if (!f || f.is !== HERE) return;
@@ -178,7 +181,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   function findTalk(px, pz) {
     talkTo = null; talkK = -1; talkD = Infinity;
     for (const e of all) if (e.on && !e.closing && e.dist < 20) for (let k = 0; k < e.talk.length; k++) {
-      const t = e.talk[k], d = Math.hypot(t.x - px, t.z - pz);
+      const t = e.talk[k], d = hyp(t.x - px, t.z - pz);
       if (d < t.r && d < talkD) { talkTo = e; talkK = k; talkD = d; }
     }
   }
@@ -188,7 +191,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   function folkOf(e, dt, still, px, pz, ob) {
     const T = ctx.clock.seconds;
     for (let i = 0; i < e.folk.length; i++) {
-      const f = e.folk[i], y = f.y !== null && f.is === HERE ? f.y : groundY(f.x, f.z);
+      const f = e.folk[i];
       let pose = f.pose, speed = f.speed, h = f.h, up = true;
       if (f.is !== HERE) { // on the way: `gone` m from his place (more than there is of it: not there yet)
         const w = f.way; f.gone += (f.is === COMING ? -1 : 1) * H.walk * dt;
@@ -203,18 +206,19 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
           h = f.turned; pose = POSE.walk; speed = moving ? H.walk : 0;
         }
       } else if (f.host && !f.p.moves) { // someone who looks after visitors
-        const dx = px - f.x, dz = pz - f.z, d = Math.hypot(dx, dz);
+        const dx = px - f.x, dz = pz - f.z, d = hyp(dx, dz);
         const meet = d < H.meet && !still;
         if (meet && f.met < 0) f.met = T + (i % 3) * 0.35; else if (d > H.meet + 4) f.met = -1;
         const to = d < H.meet ? f.p.h + Math.max(-1.25, Math.min(1.25, wrap(Math.atan2(-dx, -dz) - f.p.h))) : f.p.h;
         f.turned += wrap(to - f.turned) * (still ? 1 : Math.min(1, dt * 5)); h = f.turned;
         if (meet) {
-          const mine = talkTo === e && Math.hypot(e.talk[talkK].x - f.x, e.talk[talkK].z - f.z) < 3, since = mine ? T - e.asked[talkK] : 1e9;
+          const mine = talkTo === e && hyp(e.talk[talkK].x - f.x, e.talk[talkK].z - f.z) < 3, since = mine ? T - e.asked[talkK] : 1e9;
           if (since < 2.2 && speaker === f.slot) pose = e.talk[talkK].gift ? POSE.give : POSE.talk; else if (since < 7 && speaker === f.slot) pose = POSE.talk;
           else if (f.met >= 0 && T >= f.met && T < f.met + H.waves) pose = POSE.wave; else if (d < H.talkAt && speaker === f.slot) pose = POSE.talk; else pose = POSE.stand;
         }
       }
-      f.far = Math.hypot(f.x - camera.x, f.z - camera.z) > 12;
+      const y = f.y !== null && f.is === HERE ? f.y : under(f);
+      f.far = hyp(f.x - camera.x, f.z - camera.z) > 12;
       const vis = up && seen(f.x, y, f.z, 1);
       if (vis !== f.shown) { crowd.setVisible(f.slot, vis); f.shown = vis; }
       if (vis) { crowd.setTransform(f.slot, f.x, y, f.z, h); crowd.setSpeed(f.slot, speed); crowd.setPose(f.slot, pose); drawn++; }
@@ -224,7 +228,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     }
   }
   /** Who of the hosts answers: the nearest to the player. */
-  function whoSpeaks(px, pz) { speaker = -1; let best = 4; if (talkTo) for (const f of talkTo.folk) if (f.host && f.is === HERE) { const d = Math.hypot(f.x - px, f.z - pz); if (d < best) { best = d; speaker = f.slot; } } }
+  function whoSpeaks(px, pz) { speaker = -1; let best = 4; if (talkTo) for (const f of talkTo.folk) if (f.host && f.is === HERE) { const d = hyp(f.x - px, f.z - pz); if (d < best) { best = d; speaker = f.slot; } } }
   const camera = new THREE.Vector3();
 
   function update(dt, c = ctx) {
@@ -239,7 +243,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     const p = c.player?.position ?? null, away = !p || !!c.player.indoors || !!c.player.flying, px = away ? 1e9 : p.x, pz = away ? 1e9 : p.z;
     let any = false;
     for (const e of all) {
-      const at = e.ev.at; e.dist = Math.max(0, Math.hypot(at.x - fx, at.z - fz) - at.r);
+      const at = e.ev.at; e.dist = Math.max(0, hyp(at.x - fx, at.z - fz) - at.r);
       const want = e.dist < (e.on ? H.leave : H.near) && !!e.ev.open(hours, day) && (!e.on || e.day === day || !e.ev.open(0, day)), quick = held || jumped || e.dist > H.near || !inSight(e);
       if (want && e.closing) takeDown(e);
       if (want && !e.on) setUp(e, quick);
@@ -261,7 +265,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
             o.up = e.closing ? 1 - k : k; if (o.shown) place(o);
           }
           left += o.up > 0 ? 1 : 0;
-          const d = Math.hypot(o.x - camera.x, o.z - camera.z), vis = o.up > 0 && d < o.far + (o.shown ? 3 : 0);
+          const d = hyp(o.x - camera.x, o.z - camera.z), vis = o.up > 0 && d < o.far + (o.shown ? 3 : 0);
           if (vis !== o.shown) { batch.setVisibleAt(o.inst, vis); o.shown = vis; if (vis) place(o); }
           if (vis) tris += o.shape.n / 3;
           if (d < 60 && o.up > 0.5) for (const q of o.solids) if (Math.abs(q[0] - px) + Math.abs(q[1] - pz) < 12) { if (q.length === 3) c.obstacles.addCircle(q[0], q[1], q[2], 0, 0, KIND.other, o.y); else c.obstacles.addBox(q[0], q[1], q[2], q[3], q[4], 0, 0, KIND.other, o.y); }
@@ -293,6 +297,6 @@ function createCard() {
       [who, line, note].forEach((text, i) => { parts[i].textContent = text; parts[i].hidden = !text; });
       el.hidden = false;
     },
-    update(dt, px, pz) { if (left > 0 && ((left -= dt) <= 0 || Math.hypot(px - x, pz - z) > r)) { left = 0; if (el) el.hidden = true; } },
+    update(dt, px, pz) { if (left > 0 && ((left -= dt) <= 0 || hyp(px - x, pz - z) > r)) { left = 0; if (el) el.hidden = true; } },
   };
 }
