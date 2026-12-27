@@ -257,13 +257,13 @@ export function treeMaterial(U) {
       .replace('#include <color_fragment>', '')
       .replace('#include <normal_fragment_begin>', /* glsl */`
         float faceDirection = 1.0;
-        vec3 normal = normalize(vNormal);
+        vec3 normal = normalize(vNormal), dx = dFdx(vViewPosition), dy = dFdy(vViewPosition); // (here, for all pixels: inside the branch of only some of a block of four they are undefined, and came out as no number at all)
         if (vLeaf.z >= 31.0) normal = normalize(vR * tilt.x + vUp * tilt.y + cross(vR, vUp) * sqrt(max(0.02, 1.0 - dot(tilt.xy, tilt.xy))));
         else if (leafy > 0.5) {
           // each leaf lies a little differently
           normal = normalize(normal + vec3(tilt.x, tilt.y * 0.8, 0.0) * 0.7);
         } else if (dot(tilt, tilt) > 0.0) {
-          vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition), a = cross(dy, normal), b = cross(normal, dx);
+          vec3 a = cross(dy, normal), b = cross(normal, dx);
           float det = dot(dx, a);
           normal = normalize(abs(det) * normal - 0.018 * sign(det) * (tilt.x * a + tilt.y * b));
         }
