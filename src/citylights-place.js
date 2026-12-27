@@ -1,6 +1,7 @@
 // Street and path lamp positions: the recorded lamps (data.records, src/street-records.js: the city's
 // lamp list and OpenStreetMap) where they stand, then lamps by rule where the records know none:
-// streets outside Boston, and campus paths and plazas, which no public list covers.
+// streets outside Boston, streets of Boston that the list leaves out, and campus paths and plazas,
+// which no public list covers.
 // Pure maths, no three.js: runs once at load (and under node for checks). Deterministic: the same
 // ground data always gives the same lamps.
 //
@@ -253,6 +254,27 @@ export function placeLamps(data, footprints, T, net = null) {
         }
       }
     });
+  }
+
+  // The city's list leaves whole streets out (state roads, lamps on timber poles), and no public street here is dark:
+  // where one runs on for long without a lamp, one stands at its kerb.
+  const walks = new SegGrid(24);
+  if (R) for (const p of paths) if (p.k === 'f') walks.addLine(p.pts, 5, -1);
+  const main = (r) => S.mainClasses.includes(r.k) || /^trunk/.test(r.k), wide = roads.map((r, i) => i).filter((i) => /^trunk/.test(roads[i].k)); // (these only where somebody walks along them)
+  if (R) for (const ri of [...order, ...wide]) {
+    const r = roads[ri], L = polyLength(r.pts), onBridge = (r.l ?? 0) > 0, off = r.w / 2 + S.kerbOffset;
+    const hole = main(r) ? S.holeMain : S.hole, first = r.ns === 2 || (r.ns !== 3 && hash01(ri, 2) < 0.5) ? -1 : 1;
+    for (let s = 1; s < L - 1; s += 3) {
+      sampleAt(r.pts, s, q);
+      if (!(main(r) || R.covered('lamps', q.x, q.z)) || placed.near(q.x, q.z, hole)) continue;
+      for (const side of (r.ns === 2 || r.ns === 3) && !/^trunk/.test(r.k) ? [first] : [first, -first]) {
+        const nx = q.dz * side, nz = -q.dx * side, x = q.x + nx * off, z = q.z + nz * off;
+        if (/^trunk/.test(r.k) && !walks.hit(x, z) || !ok(x, z, S.minGap, ri, onBridge)) continue;
+        placed.add(x, z);
+        lamps.push({ x, z, kind: 0, cls: r.k, dx: -nx, dz: -nz, ax: q.dx, az: q.dz, layer: r.l ?? 0 });
+        break;
+      }
+    }
   }
 
   // footpaths, cycle paths and footbridges that are not a street's sidewalk

@@ -53,6 +53,7 @@ export const LAMPS = {
     kerbOffset: 0.7,       // beyond half the road width
     minGap: 9,             // no two lamps closer than this
     recordGap: 20,         // no lamp by rule this close to a recorded one
+    hole: 26, holeMain: 24, // Boston, whose list is nearly whole: a lamp by rule only where a street has none within so many metres (ESTIMATE)
     // heights, arms and lanterns: src/lamp-looks.js
     bannerShare: 0.8,      // Comm Ave lamps carrying a pair of banners (src/banner-art.js), on the BU stretch only:
     bannerReach: 40,       // ... within this many metres of the Green Line's centre line,
