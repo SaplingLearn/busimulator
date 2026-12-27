@@ -309,33 +309,62 @@ let buildingIndex = null, homes = new Set();
 
 /** What the walls' numbers were worked out with, as plain data for tools/bake_world.mjs, and back. */
 export function freezeWalls() {
-  const { grid, w, h, x0, z0, seed, axis } = buildingIndex;
-  return { grid, w, h, x0, z0, seed, axis, angles: [...wallAngles] };
+  const { grid, w, h, x0, z0, seed, axis, bows } = buildingIndex;
+  return { grid, w, h, x0, z0, seed, axis, bows, angles: [...wallAngles] };
 }
-export function thawWalls({ grid, w, h, x0, z0, seed, axis, angles }) {
-  buildingIndex = buildingLookup(grid, w, h, x0, z0, seed, axis);
+export function thawWalls({ grid, w, h, x0, z0, seed, axis, bows, angles }) {
+  buildingIndex = buildingLookup(grid, w, h, x0, z0, seed, axis, bows);
   addWallAngles(angles);
 }
 export function addWallAngles(angles) { for (const [k, v] of angles) wallAngles.set(k, v); }
-const buildingLookup = (grid, w, h, x0, z0, seed, axis) => ({
-  grid, w, h, x0, z0, seed, axis,
+const buildingLookup = (grid, w, h, x0, z0, seed, axis, bows = []) => ({
+  grid, w, h, x0, z0, seed, axis, bows,
   at(x, z) {
     const c = Math.floor(x - x0), r = Math.floor(z - z0);
     return c >= 0 && r >= 0 && c < w && r < h ? grid[r * w + c] - 1 : -1;
   },
 });
 
+// ---- curved fronts: many narrow panes, each turned a little further ----
+// The room behind glass is found by the place along the wall, so every pane would have a room of its own. A bow of them has
+// one direction instead, and with it one room; a long one is cut into parts of at most BOW.
+const BOW = 0.9, turned = (d) => Math.atan2(Math.sin(d), Math.cos(d));
+/** The bows of a ring of points: { b, box: [x0, x1, z0, z1], from, turn, parts }: which way the first pane faces, how far it turns up to the last. */
+function bowsOf(b, pts, out) {
+  const n = pts.length, area = pts.reduce((a, [x, z], i) => a + x * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * z, 0), side = area < 0 ? 1 : -1;
+  const E = pts.map(([x, z], i) => { const [p, q] = pts[(i + 1) % n]; return { a: Math.atan2(-(q - z) * side, (p - x) * side), l: Math.hypot(p - x, q - z) }; }).map((e, i) => ({ ...e, i })).filter((e) => e.l > 0.02), m = E.length;
+  const step = (i) => turned(E[(i + 1) % m].a - E[i % m].a), bend = (i) => Math.abs(step(i)) > 0.02 && Math.abs(step(i)) < 0.45 && E[i % m].l < 9 && E[(i + 1) % m].l < 9;
+  for (let i = 0; i < m; i++) {
+    if (!bend(i) || (bend(i + m - 1) && step(i + m - 1) * step(i) > 0)) continue; // (not where one begins)
+    let k = 1, sum = step(i);
+    while (k < m && bend(i + k) && step(i + k) * step(i) > 0) sum += step(i + k++);
+    if (k < 3) continue;
+    const xs = [], zs = []; for (let j = 0; j <= k + 1; j++) { const p = pts[(E[(i + Math.min(j, k)) % m].i + (j > k ? 1 : 0)) % n]; xs.push(p[0]); zs.push(p[1]); }
+    out.push({ b, box: [Math.min(...xs) - 1.5, Math.max(...xs) + 1.5, Math.min(...zs) - 1.5, Math.max(...zs) + 1.5], from: E[i].a, turn: sum, parts: Math.ceil(Math.abs(sum) / BOW) });
+  }
+}
+/** The direction the glass of a bow has in common, or null: b a building, x, z a place on the pane, a the way it faces. */
+function bowAngle(b, x, z, a) {
+  for (const o of buildingIndex?.bows ?? []) {
+    if (o.b !== b || x < o.box[0] || x > o.box[1] || z < o.box[2] || z > o.box[3]) continue;
+    const t = turned(a - o.from - o.turn / 2) / o.turn + 0.5, slack = 0.05 / Math.abs(o.turn);
+    if (t > -slack && t < 1 + slack) return turned(o.from + ((Math.min(o.parts - 1, Math.max(0, Math.floor(t * o.parts))) + 0.5) / o.parts) * o.turn);
+  }
+  return null;
+}
+
 /** Footprints as a 1 m grid of building numbers, grown by 2 m so sills and cornices find theirs. */
 function indexFootprints(feet) {
   const rings = [];
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-  const axis = [], seed = [];
+  const axis = [], seed = [], bows = [];
   feet.forEach((f, b) => {
     let best = 0, ang = 0, hash = 2166136261;
     for (const c of String(f.osm)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
     for (const r of f.rings) {
       const pts = r.map(([lng, lat]) => toWorld(lng, lat));
       rings.push([b, pts]);
+      bowsOf(b, pts, bows);
       pts.forEach(([x, z], i) => {
         x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
         const [px, pz] = pts[(i + pts.length - 1) % pts.length], L = Math.hypot(x - px, z - pz);
@@ -373,7 +402,7 @@ function indexFootprints(feet) {
     }
     for (let k = 0; k < add.length; k += 2) grid[add[k]] = add[k + 1];
   }
-  return buildingLookup(grid, w, h, x0, z0, seed, axis);
+  return buildingLookup(grid, w, h, x0, z0, seed, axis, bows);
 }
 
 // One wall direction per building and 0.17 degrees: quads of one wall have normals that differ in
@@ -397,11 +426,12 @@ function wallAngle(b, a) {
 /**
  * The building number and the wall's direction as the vertex attribute has them, for whatever is
  * drawn on a wall by another mesh (the lit windows). x, z: a point on it; nx, nz: out of it.
+ * plain: on glass without paint.
  * @returns {[number, number]}  building 1..255, direction in 1/65536 turns
  */
-export function wallNumbers(x, z, nx, nz) {
-  const b = buildingIndex ? buildingIndex.at(x - nx * 0.3, z - nz * 0.3) : -1;
-  return [b >= 0 ? buildingIndex.seed[b] : 1, turns(wallAngle(b, Math.atan2(nx, nz)))];
+export function wallNumbers(x, z, nx, nz, plain = false) {
+  const b = buildingIndex ? buildingIndex.at(x - nx * 0.3, z - nz * 0.3) : -1, a = Math.atan2(nx, nz);
+  return [b >= 0 ? buildingIndex.seed[b] : 1, turns((plain ? bowAngle(b, x, z, a) : null) ?? wallAngle(b, a))];
 }
 const turns = (angle) => Math.round((angle / (2 * Math.PI) + 0.5) * 65536) & 65535;
 
@@ -445,7 +475,8 @@ export function addSurfaceAttributes(geometry, ranges) {
     const cx = (P[a * 3] + P[b * 3] + P[c * 3]) / 3, cz = (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3;
     const bi = buildingIndex ? buildingIndex.at(cx - nx * 0.3, cz - nz * 0.3) : -1;
     const flat = nx * nx + nz * nz < 0.02;
-    const ang = flat ? (bi >= 0 ? buildingIndex.axis[bi] : 0) : wallAngle(bi, Math.atan2(nx, nz));
+    const facing = Math.atan2(nx, nz), pane = !uv && !flat && Math.abs(ny) < 0.05 && surf[a * 4] === SURFACE_KIND.glass;
+    const ang = flat ? (bi >= 0 ? buildingIndex.axis[bi] : 0) : (pane ? bowAngle(bi, cx, cz, facing) : null) ?? wallAngle(bi, facing);
     const q = turns(ang);
     const seed = bi >= 0 ? buildingIndex.seed[bi] : 1;
     const band = uv ? Math.max(0, Math.min(ATLAS_BANDS - 1, Math.floor(uv[a * 2 + 1] * ATLAS_BANDS))) : 0;
