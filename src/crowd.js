@@ -337,7 +337,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     setCount(n) { const old = count; count = clamp(n | 0, 0, capacity); for (let i = old; i < count; i++) fresh[i] = 1; },
     /** Nobody from slot `from` to below `to` is shown (the caller hid them): update() steps over them. */
     setGap(from, to) { gapFrom = from; gapTo = to; },
-    setTransform(i, x, y, z, heading) { px[i] = x; py[i] = y; pz[i] = z; hd[i] = heading; },
+    setTransform(i, x, y, z, heading) { if (Math.abs(x - px[i]) + Math.abs(z - pz[i]) > 3) fresh[i] = 1; px[i] = x; py[i] = y; pz[i] = z; hd[i] = heading; }, // (put elsewhere: no half-way pose from what he did there)
     setPosition(i, x, y, z) { px[i] = x; py[i] = y; pz[i] = z; },
     setHeading(i, heading) { hd[i] = heading; },
     /** Speed over the ground, m/s: drives the walk / run cycle and the pedalling. */
