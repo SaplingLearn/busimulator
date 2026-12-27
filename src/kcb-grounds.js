@@ -114,10 +114,10 @@ function deerfield(P, surface, col) {
   const wall = [[45.6, 808.5], [47.6, 811], [49.2, 814.4], [50.7, 817.4], [52.9, 821.4], [58, 823], [63.3, 825], [70, 827.3], [75, 829.4], [80, 831.1], [85, 833], [89, 834.4]];
   const at = (z) => { let i = 1; while (i < wall.length - 1 && wall[i][0] < z) i++; const [a, b] = [wall[i - 1], wall[i]]; return a[1] + ((b[1] - a[1]) * (z - a[0])) / (b[0] - a[0]); };
   for (let z = 49; z < 89; z += 1) add(at(z), z, 0.94, -0.342, 14, true);
-  for (let k = 0; k <= 12; k++) { const a = -0.35 + ((Math.PI / 2 + 0.35 + 0.16) * k) / 12; add(832.5 + 1.6 * Math.cos(a), 92 + 2 * Math.sin(a), Math.cos(a), Math.sin(a), 14, false); }
+  for (let k = 0; k <= 12; k++) { const a = -0.35 + ((Math.PI / 2 + 0.35 + 0.16) * k) / 12; add(832.5 + 1.6 * Math.cos(a), 92 + 2 * Math.sin(a), Math.cos(a), Math.sin(a), 16, false); }
   for (let x = 831; x >= 811; x -= 1) add(x, 95.3 - (831 - x) * 0.12, -0.165, 0.986, 12, false);
   for (let i = 1; i < rows.length; i++) {
-    const [a, b] = [rows[i - 1], rows[i]]; if (a[4] < 0.3 || b[4] < 0.3 || a[4] > 11.9 || b[4] > 11.9) continue;
+    const [a, b] = [rows[i - 1], rows[i]]; if (a[4] < 0.3 || b[4] < 0.3 || a[4] > 15.9 || b[4] > 15.9) continue;
     const p = ([x, z, dx, dz], d) => [x + dx * d, z + dz * d], s = a[5] && b[5] ? 1 : 0;
     P.polygon([[...p(a, -0.3), ...p(a, a[4]), ...p(b, b[4]), ...p(b, -0.3)]], P.y, col.kcbWalk);
     if (s) P.polygon([[...p(a, a[4] - 1), ...p(a, a[4]), ...p(b, b[4]), ...p(b, b[4] - 1)]], P.y, col.kcbBrick);

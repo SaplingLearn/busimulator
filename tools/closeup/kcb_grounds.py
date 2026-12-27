@@ -15,7 +15,7 @@ WALL, CAP, BLUSH, SOIL, KERB, ZINC = "kcb_wall_concrete", "kcb_cap_concrete", "k
 RAIL, PIPE = "kcb_rail_iron", "kcb_pipe_iron"               # (src/street-solids.js finds them by these names)
 BOOTH, TRIM, ROOF, PANE, INSIDE = "kcb_booth_panel", "kcb_booth_frame", "kcb_booth_roof", "kcb_booth_glass", "kcb_booth_board"
 CABINET, ARM, STRIPE, POST = "kcb_cabinet_paint", "kcb_arm_paint", "kcb_stripe_paint", "kcb_gate_paint"
-PLAIN = {WALL: (182, 178, 168), CAP: (198, 195, 186), BLUSH: (206, 178, 160), SOIL: (112, 74, 54), KERB: (188, 186, 180), ZINC: (172, 179, 184),
+PLAIN = {WALL: (182, 178, 168), CAP: (198, 195, 186), BLUSH: (206, 178, 160), SOIL: (106, 76, 61), KERB: (188, 186, 180), ZINC: (172, 179, 184),
          RAIL: (30, 30, 31), PIPE: (132, 138, 142), BOOTH: (207, 200, 186), TRIM: (92, 88, 82), ROOF: (178, 173, 164), PANE: (48, 58, 66), INSIDE: (150, 140, 124),
          CABINET: (205, 204, 197), ARM: (232, 230, 224), STRIPE: (168, 54, 46), POST: (206, 172, 62)}
 FOOT = -.2
