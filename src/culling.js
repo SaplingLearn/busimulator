@@ -69,6 +69,7 @@ export const TUNABLES = {
     // by the quality preset (src/main.js QUALITY); `always`: applies without fog too, so the
     // fog-free ?view=top overview does not draw every sill on campus
     'building-detail': { far: DETAIL_FAR, always: true },
+    'building-aloft': { far: 0, always: true },          // what lies on the flat roofs: from up high only (ALOFT in src/main.js)
     // the close tier (src/buildings-close.js), `far` from the preset too. It is streamed and fades,
     // so it keeps its own distance state: here its cells only leave the camera pass `pad` metres
     // beyond the far edge, and frustum and occlusion work as for everything else
@@ -85,7 +86,7 @@ export const TUNABLES = {
   fogCull: false,          // also drop instances wholly beyond the fog's far end. Off: a fully
                            // fogged building still differs a little from the sky above the horizon
   occlusion: true,         // ?occlusion=0 turns it off
-  outside: { 'building-detail': 90 }, // m past the border of the player's world (src/world-edge.js): what lies farther out never gets it
+  outside: { 'building-detail': 90, 'building-aloft': 90 }, // m past the border of the player's world (src/world-edge.js): what lies farther out never gets it
 };
 // --------------------------------------------------------------------------------------------
 

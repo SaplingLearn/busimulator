@@ -317,6 +317,9 @@ const detailBandFromUrl = bandFromUrl('building-detail'), closeBandFromUrl = ban
  */
 const REACH = { least: 0.45, step: 0.05, frames: 20, each: 6_000, most: 3, again: 25_000 }; // each: over by so much, one step; again: so much must be spare before it reaches out again
 let reach = 1, reachIn = 0;
+/** What lies on the flat roofs (tools/closeup/fronts_roofs.py) hides behind the parapets: drawn only for an eye `eye` metres up, `far` times as far as the walls' details. */
+const ALOFT = { eye: 7, far: 1.5 };
+function seeRoofs() { const { bands } = culling.api.tunables; bands['building-aloft'].far = camera.position.y > ALOFT.eye ? bands['building-detail'].far * ALOFT.far : 0; }
 function setReach(r) {
   const q = quality.preset, bands = culling.api.tunables.bands;
   reach = r; reachIn = REACH.frames; r *= steady?.ease ?? 1;
@@ -469,7 +472,7 @@ function tick(now) {
   systems.cityLights?.update(dt, ctx);
   ctx.transit?.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
   systems.riverBridges?.update(dt, ctx);
-  culling.update(dt, ctx);
+  seeRoofs(); culling.update(dt, ctx);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   systems.streets?.update(dt, camera); // and so does the street's
   systems.forest?.update(ctx.clock.seconds, ctx.clock.night, frame.triangles); keepBudget();

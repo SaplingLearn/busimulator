@@ -89,7 +89,8 @@ def run(gen, wanted):
         own = {b.ref} | {f"{p['type']}/{p['id']}" for p in b.parts} | {f"way/{q['ref']}" for q in b.el.get("members", []) if q.get("type") == "way"}
         own = own.union(*(getattr(v, "open_beside", ()) for v in vols))       # a mapped open roof on posts against its wall, not modelled
         rec = {"ref": b.ref, "name": b.name or "", "top": top, "parts": parts, "own": own, "ctx": ctx}
-        rec.update({tier: sum(e[2] - s[2] for _, _, s, e in parts[tier]) // 3 for tier in parts})
+        # (aloft_*: drawn from the air only, closeup/fronts_roofs.py; no part of what a street view pays for)
+        rec.update({tier: sum(e[2] - s[2] for m, _, s, e in parts[tier] if not m.startswith("aloft_")) // 3 for tier in parts})
         records.append(rec)
 
     def stop(*a, **k):
