@@ -13974,9 +13974,9 @@ def east_sheets_entrance(mesh, ctx, v, b, sp, T, front, lay, ys, stone, lr):
         yf = 0.3
         W = LmbWall(fa, row_off(fa, feu, front["L"]), fn)
         W.block(mesh, "wall_brick", dc - hw - 0.05, dc + hw + 0.05, -0.2, yf + 2.25, 0.0, 0.02, "f")
-        W.block(mesh, "blk_service", dc - hw, dc + hw, yf, yf + 2.15, 0.0, 0.06, "fudlr")
-        W.block(mesh, "glass_dark", dc - 0.12, dc + 0.12, yf + 1.35, yf + 1.75, 0.06, 0.07, "f")
-        W.frame(det, "east_frame_white", dc - hw, dc + hw, yf, yf + 2.15, 0.07, 0.1)
+        W.block(mesh, "blk_service", dc - hw, dc + hw, yf, yf + 2.15, 0.0, 0.085, "fudlr")     # (before the sill course)
+        W.block(mesh, "glass_dark", dc - 0.12, dc + 0.12, yf + 1.35, yf + 1.75, 0.085, 0.095, "f")
+        W.frame(det, "east_frame_white", dc - hw, dc + hw, yf, yf + 2.15, 0.07, 0.12)
         for k, (d0, d1) in enumerate(((0.0, 0.7), (0.0, 0.35))):
             yy = yf * (k + 1) / 2
             W.block(mesh, T["trim"], dc - hw - 0.15, dc + hw + 0.15, -0.1, yy, d0, d1 if k == 0 else 0.35, "fulr")
@@ -14010,7 +14010,7 @@ def east_sheets_chimneys(mesh, v, info, y0, y1, r):
 
 
 def east_sheets_ac(mesh, b, front, lay, ys, T):
-    """Through-wall AC units at a few openings (the sheets: "at scattered openings"), seeded."""
+    """Window AC units at a few openings (the sheets: "at scattered openings"), seeded: in the lower sash, on the sill."""
     r = random.Random(h32(b.ref + "|ac"))
     fa, feu, fn = front["a"], front["eu"], front["n"]
     for c, w in lay["cols"]:
@@ -14020,7 +14020,7 @@ def east_sheets_ac(mesh, b, front, lay, ys, T):
             band = east_sheets_storey_band(T.get("tkey", "s"), k, 0) or B_BRICK
             sy = ys[k + 1] - (ys[k + 1] - ys[k]) * WINDOWS[band][0][3] / BAND_H
             W = LmbWall(fa, row_off(fa, feu, front["L"]), fn)
-            W.block(mesh.detail, "east_ac", c - 0.32, c + 0.32, sy - 0.6, sy - 0.18, 0.0, 0.32, "fudlr")
+            W.block(mesh.detail, "east_ac", c - 0.32, c + 0.32, sy + 0.01, sy + 0.43, 0.0, 0.32, "fudlr")
 
 
 # ---- east-sheets: registrations ----
