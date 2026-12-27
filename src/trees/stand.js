@@ -23,6 +23,7 @@ export function formOf(t) {
   const street = t.pit && K.sizes.some((s) => s.street);
   K.sizes.forEach((s, i) => {
     if (!!s.street !== !!street) return; // a form grown for the street, with its fork above people's heads
+    if (s.stakes && t.dbh > 0.1 && K.sizes.some((o) => !o.stakes && !!o.street === !!street)) return; // only a new tree has stakes
     const d = Math.abs(Math.log(t.h / s.h)) * 1.5 + Math.abs(Math.log(t.w / s.w)) * 0.8 + Math.abs(Math.log(t.dbh / s.dbh)) * 0.35;
     if (d < bd) { bd = d; si = i; }
   });

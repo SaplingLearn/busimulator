@@ -196,10 +196,10 @@ export function treeMaterial(U) {
         /** Height of the bark, 0..1, at (ribs round the trunk, metres up); w: a second colour's share. */
         float barkHeight(vec2 p, int style, out float w) {
           w = 0.0;
-          if (style == 1) { float x = p.x + 0.9 * noise2(vec2(p.x * 0.7, p.y * 4.0)) + 0.35 * noise2(p * vec2(1.3, 13.0)); float r = abs(fract(x) - 0.5) * 2.0; return smoothstep(0.1, 0.75, r) * (0.75 + 0.25 * noise2(vec2(p.x, p.y * 30.0))); }
+          if (style == 1) { float x = p.x + 0.9 * noise2(vec2(p.x * 0.7, p.y * 4.0)) + 0.35 * noise2(p * vec2(1.3, 13.0)); float r = abs(fract(x) - 0.5) * 2.0, c = noise2(vec2(floor(x + 0.5) * 7.0 + 0.5 * fract(x + 0.5), p.y * 6.0 + 0.8 * noise2(p * vec2(2.0, 9.0)))); return smoothstep(0.1, 0.75, r) * (0.42 + 0.58 * smoothstep(0.2, 0.4, c)) * (0.8 + 0.2 * noise2(vec2(p.x, p.y * 30.0))); } // (a ridge breaks off every hand or two)
           if (style == 2) { float x = p.x * 0.8 + 0.7 * noise2(vec2(p.x * 0.6, p.y * 2.2)); float r = abs(fract(x) - 0.5) * 2.0, c = noise2(vec2(floor(x) * 7.0 + 0.9 * fract(x), p.y * 3.5 + 0.7 * noise2(p * vec2(2.0, 7.0)))); return smoothstep(0.06, 0.3, r) * smoothstep(0.09, 0.2, abs(c - 0.5) + 0.12) * (0.8 + 0.2 * c); }
           if (style == 3 || style == 6) { float a = noise2(p * vec2(0.9, 9.0)), b = noise2(p * vec2(1.7, 17.0) + 7.0); w = smoothstep(0.56, 0.6, a * 0.65 + b * 0.35); return 0.75 + 0.25 * step(0.45, b) - 0.35 * w; }
-          if (style == 4) { float r = noise2(vec2(p.x * 0.9, p.y * 60.0)); return 1.0 - 0.45 * smoothstep(0.7, 0.82, r) * step(0.4, noise2(p * vec2(0.8, 20.0))); }
+          if (style == 4) { float r = noise2(vec2(p.x * 0.9, p.y * 60.0)); return 1.0 - 0.45 * smoothstep(0.7, 0.82, r) * smoothstep(0.36, 0.46, noise2(p * vec2(0.8, 20.0))); }
           if (style == 0) return 0.72 + 0.28 * noise2(p * vec2(0.8, 5.0)) - 0.12 * smoothstep(0.55, 0.8, noise2(p * vec2(2.2, 6.0))) - 0.2 * smoothstep(0.75, 0.9, noise2(p * vec2(0.5, 2.0)));
           return 0.92 + 0.08 * noise2(p * vec2(1.0, 60.0));
         }`)
@@ -235,8 +235,8 @@ export function treeMaterial(U) {
           float facing = abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition)));
           float rank = (t.r - 0.49) * 2.6; // 0..1: how far up in the spray this leaf lies (leaves.js: the upper ones are the lighter)
           bool loose = vLeaf.y > 0.75 && (vLeaf.x < 0.5 || vLeaf.x > 0.75); // bare twigs or blossom: no such order
-          float fine = 0.5 * log2(max(min(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))), 0.0001)), afar = loose ? 1.0 : smoothstep(0.6, 1.8, fine);
-          a *= mix(smoothstep(-0.12, 0.12, rank - 1.0 + 1.25 * smoothstep(0.1, 0.48, facing)), smoothstep(0.05, 0.2, facing), afar);
+          float fine = 0.5 * log2(max(min(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))), 0.0001)), afar = loose ? 1.0 : smoothstep(2.2, 3.4, fine); // (some 7 to 14 m)
+          a *= mix(smoothstep(-0.12, 0.12, rank - 1.0 + 1.25 * smoothstep(0.09, 0.42, facing)), smoothstep(0.1, 0.16, facing), afar); // (a wider band would be a film, half see-through)
           if (a < 0.02) discard;
           leafy = 1.0;
           vec3 tone = vColor.rgb;

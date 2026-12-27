@@ -119,7 +119,7 @@ const BY_NAME = {
   gsu_concrete: 'aggregate', gsu_reveal: 'aggregate', concrete_fin: 'trim_concrete', photonics_spandrel: 'trim_concrete',
   photonics_deck: 'trim_concrete', photonics_deck_soffit: 'indoor', photonics_deck_floor: 'indoor', photonics_deck_core: 'indoor',
   myles_gfrc: 'precast', morse_booth_uhpc: 'trim_concrete', morse_booth_uhpc_dk: 'trim_concrete', named_pbr_screen: 'terracotta',
-  ord_brownstone: 'rockface', blk_granite: 'granite', chapel_step: 'trim_granite', morse_vine: 'none', morse_vine_dk: 'none',
+  ord_brownstone: 'rockface', blk_granite: 'granite', chapel_step: 'trim_granite', morse_vine: 'greens',
   roof_gravel: 'gravel', roof_dark: 'membrane', roof_light: 'membrane', roof_green: 'none', roof_metal: 'seam', roof_copper: 'copper',
   slate: 'slate', slate_grey: 'slate', chapel_slate: 'slate', copper: 'copper', copper_green: 'copper', morse_copper: 'copper',
   row_copper: 'copper', myles_copper: 'panel', fin_sand: 'panel', fin_rust: 'panel',
@@ -870,13 +870,17 @@ const body = /* glsl */ `
       vec2 p = N.y > max(N.x, N.z) ? P.xz : N.x > N.z ? P.zy : P.xy;
       float see = 1.0 - smoothstep(0.35, 0.9, min(length(surfEx), length(surfEy)) / 0.055);
       diffuseColor.rgb *= 1.25; surfAO = 1.0; surfSun = 1.0; surfSlope = vec3(0.0);
-      if (see > 0.0) {
-        vec4 a = flLeaves(p, 0.055), b = flLeaves(p.yx * 1.03 + 3.7, 0.034);
-        float on = step(0.4, fract(a.x * 5.71)) * smoothstep(0.08, 0.2, a.y);
-        vec4 s = mix(vec4(b.x * 0.8, b.y * 0.7, b.zw), a, on);
-        vec3 shade = (0.62 + 0.95 * s.x) * (0.3 + 0.95 * s.y) * mix(vec3(1.0), vec3(1.25, 1.08, 0.8), step(0.7, fract(s.x * 7.3)));
-        diffuseColor.rgb *= mix(vec3(1.0), shade, see) * (1.0 + 0.12 * (flHash(floor(p * 3.0)) - 0.5) * see);
-        surfSlope = vec3(-0.7 * see * s.zw, 0.0);
+      bool blooms = diffuseColor.r > diffuseColor.g || diffuseColor.b > diffuseColor.g; // a cushion of flowers: green shows between them
+      if (blooms && see <= 0.0) diffuseColor.rgb = mix(vec3(0.05, 0.1, 0.025), diffuseColor.rgb, 0.7);
+      if (see <= 0.0) { if (!blooms) diffuseColor.rgb *= flMean; }
+      else {
+        vec2 lean; vec3 shade = flPlant(p, 0.055, lean), C = diffuseColor.rgb;
+        if (blooms) {
+          vec3 f = flBlossoms(p, 0.05); vec3 G = vec3(0.07, 0.14, 0.035) * shade;
+          if (f.y > 0.0) { G = f.z > 0.5 ? vec3(0.35, 0.2, 0.03) : C * (0.75 + 0.6 * f.x) * (0.35 + 0.8 * f.y); lean *= 0.4; }
+          diffuseColor.rgb = mix(mix(vec3(0.05, 0.1, 0.025), C, 0.7), G, see);
+        } else diffuseColor.rgb = C * mix(flMean, shade, see) * (1.0 + 0.12 * (flHash(floor(p * 3.0)) - 0.5) * see);
+        surfSlope = vec3(-0.7 * see * lean, 0.0);
       }
     }
     else if (surfK > ${SURFACE_KIND.glass_sheet} && surfK != ${SURFACE_KIND.mirror}) diffuseColor.rgb *= wall * tint * soil;

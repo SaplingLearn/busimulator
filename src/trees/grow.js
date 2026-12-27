@@ -275,6 +275,11 @@ export function growTree(kind, size, seed, opt = {}) {
     if (layers) D = norm([D[0], D[1] * 0.35 + rnd(-0.12, 0.12), D[2]]);
     const s_ = rnd(0.78, 1.2), H = ch * s_, W = cw * s_;
     if (colony && !f.hang) { const y = p[1]; p = add(s[0], D, H * 0.47); if (layers) p[1] = lerp(p[1], y, 0.8); } // its foot on the wood
+    if (f.hang) for (let k = 0; k < 14; k++) { // a curtain hangs from the crown: nothing of it stands up out of the outline
+      const e = add(p, D, -H * 0.5), t = (e[1] - y0) / crownH, c = axisAt(e[1]), x = e[0] - c[0], z = e[2] - c[2], over = Math.hypot(x, z) / (envAt(clamp(t, 0, 1), Math.atan2(x, z)) * 1.04);
+      if (t < 0.97 && over <= 1) break;
+      if (t > 0.6) p[1] -= H * 0.12; else { p[0] -= x * (1 - 1 / over); p[2] -= z * (1 - 1 / over); }
+    }
     const base = add(p, D, -H * 0.5);
     let face = norm(add(add(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), rad, 0.8), V(0, 1, 0), layers ? 2.2 : f.tilt ?? 0.7));
     let X = norm(cross(D, face)); const N = cross(X, D);
@@ -301,12 +306,19 @@ export function growTree(kind, size, seed, opt = {}) {
   });
 
   // ---- tubes -----------------------------------------------------------------------------------
+  const nTrunk = trunk.pts.length; // so many points without the end below, which only the near tree has
+  { // the trunk runs out between its uppermost limbs, or it ends in a flat cut
+    const P = trunk.pts[nTrunk - 1], d = norm(sub(P, trunk.pts[nTrunk - 2])), R = trunk.rad[nTrunk - 1];
+    if (R > 0.02) for (const [k, q] of [[1, 0.7], [2.2, 0.08]]) { trunk.pts.push(add(P, d, R * k)); trunk.rad.push(R * q); }
+  }
+  /** 1 at the trunk's bark, 0 a trunk's width out: there a limb takes the trunk's light and roundness, or its foot is a stub laid on it. */
+  const joins = (q, y = clamp(q[1], 0, leaderTop), c = onTrunk(y), x = q[0] - c[0], z = q[2] - c[2], l = Math.hypot(x, z)) => [clamp(2 - l / trunkR(y), 0, 1) * clamp((leaderTop - q[1]) * 2, 0, 1), l > 1e-4 ? V(x / l, 0, z / l) : V(1, 0, 0)];
   const flare = f.flare ?? 0.55, buttress = Array.from({ length: 5 }, (_, i) => [(i / 5) * TAU + rnd(-0.35, 0.35), rnd(0.5, 1)]);
   const ribs = Math.max(4, Math.round((TAU * r0) / (bark.step ?? 0.07)));
   function tube(b, sides, fine) {
     const { pts, rad } = b, n = pts.length, idx = [], cap = sides >= 9;
     let X = null, v = 0;
-    const at = fine ? pts.map((_, i) => i) : b.trunk ? [1, 3, 5, Math.floor((n + 4) / 2), n - 1] : (b.far ? b.far > 1 : n > 3) ? [0, Math.floor(n / 2), n - 1] : [0, n - 1], rank = b.far && !fine ? Math.min(b.rank, 0.08) : b.rank;
+    const at = fine ? pts.map((_, i) => i) : b.trunk ? [1, 3, 5, Math.floor((nTrunk + 4) / 2), nTrunk - 1] : (b.far ? b.far > 1 : n > 3) ? [0, Math.floor(n / 2), n - 1] : [0, n - 1], rank = b.far && !fine ? Math.min(b.rank, 0.08) : b.rank;
     const rings = [];
     at.forEach((i, ri) => {
       const p = pts[i], T = norm(sub(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]));
@@ -318,13 +330,14 @@ export function growTree(kind, size, seed, opt = {}) {
         let r = rad[i];
         if (b.trunk) {
           const g = Math.exp(-Math.max(0, p[1]) / (0.14 + r0 * 0.7));
-          let k = 0; for (const [ba, bs] of buttress) k += bs * Math.max(0, Math.cos((a - ba) * 0.5)) ** 18;
+          let k = 0; for (const [ba, bs] of buttress) k += bs * Math.cos((a - ba) * 0.5) ** 18; // (the same at 0 and a full turn, where the bark closes)
           r *= 1 + g * flare * (0.55 + 0.75 * k);
           if (sides > 6) r *= 1 + 0.02 * Math.sin(a * 3 + p[1] * 2.1);
         }
         const o = d.map((c) => c * r);
-        const shade = b.trunk ? 0.8 + 0.2 * clamp(p[1] / 0.35, 0, 1) - 0.12 * clamp((p[1] - clear) / (crownH * 0.4), 0, 1) : 0.82;
-        M.vert(add(p, o), o, d, (s / sides) * (b.trunk ? ribs : Math.max(3, Math.round(ribs * rad[0] / r0))), v, rank, style, sway(p), shade, barkCol.map((c) => c * barkVar));
+        let shade = 0.8 + 0.2 * clamp(p[1] / 0.35, 0, 1) - 0.12 * clamp((p[1] - clear) / (crownH * 0.4), 0, 1), n = d;
+        if (!b.trunk) { const [k, out] = b.order === 1 ? joins(add(p, o)) : [0]; if (k) n = norm(mix(d, out, k)); shade = lerp(0.82, shade, k); }
+        M.vert(add(p, o), o, n, (s / sides) * (b.trunk ? ribs : Math.max(3, Math.round(ribs * rad[0] / r0))), v, rank, style, sway(p), shade, barkCol.map((c) => c * barkVar));
       }
       rings.push(first);
     });
@@ -341,7 +354,7 @@ export function growTree(kind, size, seed, opt = {}) {
   const extras = [];
   if (size.stakes) {
     for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * TAU + 0.5, x = Math.sin(a) * 0.46, z = Math.cos(a) * 0.46, s = 0.038, idx = [];
+      const a = (k / 3) * TAU + 0.5, x = Math.sin(a) * 0.46, z = Math.cos(a) * 0.46, s = 0.024, idx = [];
       const c = [0.47, 0.32, 0.16];
       const box = (cx, y0_, cz, hx, y1, hz, yaw, colr) => {
         const ca = Math.cos(yaw), sa = Math.sin(yaw), P = (u, y, v) => { const o = [u * ca + v * sa, 0, -u * sa + v * ca]; return [[cx + o[0], y, cz + o[2]], o]; };
@@ -352,8 +365,8 @@ export function growTree(kind, size, seed, opt = {}) {
         const q = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([u, v]) => M.vert(P(u * hx, y1, v * hz)[0], [0, 0, 0], [0, 1, 0], u, v, 0, STYLE.plain, 0, 1.1, colr));
         idx.push(q[0], q[1], q[2], q[0], q[2], q[3]);
       };
-      box(x, 0, z, s, 2.13, s, a, c);
-      box(x / 2, 1.78, z / 2, 0.012, 1.84, 0.23, a, [0.03, 0.03, 0.03]); // the tie to the trunk
+      box(x, 0, z, s, 1.72, s, a, c);
+      box(x / 2, 1.46, z / 2, 0.009, 1.5, 0.23, a, [0.03, 0.03, 0.03]); // the tie to the trunk
       extras.push({ idx, rank: 0.05 });
     }
   }
@@ -385,8 +398,9 @@ export function growTree(kind, size, seed, opt = {}) {
     const tx = tl % 4, ty = Math.floor(tl / 4), q = [], bend = (R() < 0.5 ? -1 : 1) * lerp(0.07, 0.17, R()) * (f.hang ? 0.4 : 1) * c.W;
     for (const [u, v] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { // v = 1: the foot of the spray
       // folded along its diagonal, and its light turned outward toward each corner: no spray is a flat card
-      const o = add(add(c.X.map((k) => k * u * c.W / 2), c.D, -v * c.H / 2), c.N, u * v * bend), n = norm(add(add(nn, c.X, u * 0.45), c.D, -v * 0.4));
-      q.push(M.vert(add(c.p, o), o, n, (tx + 0.5 + 0.49 * (flip ? -u : u)) / 4, (ty + 0.5 + 0.49 * v) / 4, i / N, bloom ? STYLE.bloom : STYLE.leaf, sway(c.p) + 0.02, bright, col));
+      // (o: from where it hangs or from its middle, the point it grows from in the distance)
+      const o = add(add(c.X.map((k) => k * u * c.W / 2), c.D, ((f.hang ? 1 : 0) - v) * c.H / 2), c.N, u * v * bend), n = norm(add(add(nn, c.X, u * 0.45), c.D, -v * 0.4));
+      q.push(M.vert(add(f.hang ? c.base : c.p, o), o, n, (tx + 0.5 + 0.49 * (flip ? -u : u)) / 4, (ty + 0.5 + 0.49 * v) / 4, i / N, bloom ? STYLE.bloom : STYLE.leaf, sway(c.p) + 0.02, bright, col));
     }
     index.push(q[0], q[1], q[2], q[0], q[2], q[3]);
   });

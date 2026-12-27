@@ -17,7 +17,7 @@ export const materials = {
   front_gardens_lawn: { color: 0x83a45f, kind: 'leaf', vary: 0 }, // the ground's own lawn (src/cover.js), shaded like it in src/planting.js
   front_gardens_blade: { color: 0x6f9147, kind: 'leaf', vary: 0.14 },
   front_gardens_blade2: { color: 0x93a860, kind: 'leaf', vary: 0.14 },
-  front_gardens_shrub: { color: 0x39502c, kind: 'leaf', vary: 0.16 },
+  front_gardens_shrub: { color: 0x48653a, kind: 'leaf', vary: 0.16 },
   front_gardens_sprig: { color: 0x6b8b4b, kind: 'leaf', vary: 0.18 },
   front_gardens_sprig2: { color: 0x4b6c38, kind: 'leaf', vary: 0.18 },
   front_gardens_stone: { color: 0xa5a29b, kind: 'stone', vary: 0.1 },
@@ -39,11 +39,13 @@ export function gardens(S) {
     // a background house has its lawn from the ground bake, and here a hedge or nothing
     if (S.backdrop.has(b.osm)) return { ...b, kind: 'plain', hedge: deep > 1.2 && b.len > 2 && R(b, 'hedge') < 0.24, shrubs: [], edged: false };
     const shrubs = [], n = b.cols.length, at = (i, d) => { const c = b.cols[i]; return [c.x + c.nx * d, c.z + c.nz * d]; };
+    let bare = 0; // of a mulched bed: never long without a plant
     if (kind !== 'lawn') for (let i = 0; i < n; i += kind === 'ivy' ? 5 : 2) {
-      const c = b.cols[i], room = c.d1 - b.d0 - EDGE.w, q = S.rand('garden', c.x, c.z, 'shrub'); if (q > (kind === 'ivy' ? 0.3 : b.row ? 0.66 : 0.4)) continue;
+      const c = b.cols[i], room = c.d1 - b.d0 - EDGE.w, q = S.rand('garden', c.x, c.z, 'shrub'); if (q > (kind === 'ivy' ? 0.3 : b.row ? 0.66 : 0.4) && (kind === 'ivy' || bare++ < 2)) continue;
       const rad = 0.28 + 0.24 * S.rand('garden', c.x, c.z, 'r'), back = b.d0 + EDGE.w + (hedge ? 0.75 : 0) + rad * 1.05, end = c.d1 - rad * 1.05; if (end < back || room < 0.7) continue;
       // most against the house, some to the front
-      const [x, z] = at(i, q < 0.18 ? back : end - 0.25 * S.rand('garden', c.x, c.z, 'd') * (end - back)); if (F.blocked(x, z, rad * 0.8) || !S.free(x, z, 0.3) || [0, 1, 2, 3, 4, 5, 6, 7].some((e) => S.buildingAt(x + rad * 1.15 * Math.cos(e * 0.785), z + rad * 1.15 * Math.sin(e * 0.785)))) continue;
+      const [x, z] = at(i, q < 0.18 ? back : end - 0.25 * S.rand('garden', c.x, c.z, 'd') * (end - back)); if (Math.min(i, n - 1 - i) * FRONT.step < rad * 1.1 || F.blocked(x, z, rad * 0.8) || !S.free(x, z, 0.3) || [0, 1, 2, 3, 4, 5, 6, 7].some((e) => S.buildingAt(x + rad * 1.15 * Math.cos(e * 0.785), z + rad * 1.15 * Math.sin(e * 0.785)))) continue;
+      bare = 0;
       shrubs.push({ x, z, r: rad, h: rad * (1.25 + 0.7 * S.rand('garden', c.x, c.z, 'h')), v: Math.floor(q * 37) % 4, turn: Math.floor(q * 97) % 8 * Math.PI / 4 });
     }
     return { ...b, kind, hedge, shrubs, edged: b.row || kind === 'mulch' };
@@ -98,6 +100,22 @@ export function far(S, out) {
     for (const s of b.shrubs) out.stand(s.x, s.z, s.turn, (q) => shrubBody(q, 'front_gardens_shrub', s.r, s.h, s.v), { y: y - 0.02 });
   }
   for (const a of gardens(S).areas) out.stand(a.x, a.z, a.h, (q) => { const w = a.w / 2 - 0.02, d = a.d / 2 - 0.02; q.quad(a.kind === 'ivy' ? 'front_gardens_ivyground' : 'mulch', [-w, 0, d], [w, 0, d], [w, 0, -d], [-w, 0, -d]); }, { y: 0.1 });
+  for (const s of areaSpots(S)) if (s.shrub) out.stand(s.x, s.z, s.turn, (q) => shrubBody(q, 'front_gardens_shrub', s.r, s.h, s.v), { y: 0.085 });
+}
+/** What stands in the railed areas, a spot to about a square metre: { x, z, q (0..1), ivy | shrub ... }. */
+const spots_ = new WeakMap();
+function areaSpots(S) {
+  let L = spots_.get(S); if (L) return L; spots_.set(S, L = []);
+  for (const a of gardens(S).areas) if (S.zone(a.x, a.z) !== 'far') {
+    const nx = Math.max(1, Math.floor(a.w / 1)), nz = Math.max(1, Math.floor(a.d / 0.9)), C = Math.cos(a.h), N = Math.sin(a.h);
+    for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
+      const q = S.rand(id, a.x + i, a.z + k, 'a'), u = ((i + 0.5) / nx - 0.5) * Math.max(0, a.w - 0.9), v = ((k + 0.5) / nz - 0.5) * Math.max(0, a.d - 1), x = a.x + u * C + v * N, z = a.z - u * N + v * C;
+      if (S.buildingAt(x, z) || S.buildingAt(x + N * 0.3, z + C * 0.3) || S.buildingAt(x - N * 0.3, z - C * 0.3)) continue;
+      if (a.kind === 'ivy') L.push({ x, z, q, ivy: true });
+      else if (q < 0.4) L.push({ x, z, q, shrub: true, turn: Math.floor(q * 30) * 0.8, r: 0.22 + 0.2 * q, h: 0.25 + 0.22 * q, v: i & 3 });
+    }
+  }
+  return L;
 }
 /** A level quad whatever the order of its corners [x, z]. */
 function up(q, mat, p, y) {
@@ -145,14 +163,9 @@ export function build(S, B) {
     }
     for (const s of b.shrubs) B.stand(s.x, s.z, s.turn, (o) => shrubLeaves(o, SPRIGS, s.r, s.h, s.v, b.row ? 44 : 30), { y: y - 0.02 });
   }
-  for (const a of gardens(S).areas) if (S.zone(a.x, a.z) !== 'far') {
-    const nx = Math.max(1, Math.floor(a.w / 1)), nz = Math.max(1, Math.floor(a.d / 0.9)), C = Math.cos(a.h), N = Math.sin(a.h);
-    for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
-      const q = S.rand(id, a.x + i, a.z + k, 'a'), u = ((i + 0.5) / nx - 0.5) * Math.max(0, a.w - 0.9), v = ((k + 0.5) / nz - 0.5) * Math.max(0, a.d - 1), x = a.x + u * C + v * N, z = a.z - u * N + v * C;
-      if (S.buildingAt(x, z) || S.buildingAt(x + N * 0.3, z + C * 0.3) || S.buildingAt(x - N * 0.3, z - C * 0.3)) continue;
-      if (a.kind === 'ivy') out.stand(x, z, Math.floor(q * 12) * Math.PI / 6, (o) => ivyPatch(o, IVY, Math.floor(q * 5), 1.35), { y: 0.085 });
-      else if (q < 0.4) out.stand(x, z, Math.floor(q * 30) * 0.8, (o) => { shrubBody(o, 'front_gardens_shrub', 0.24, 0.3, i & 3); shrubLeaves(o, SPRIGS, 0.24, 0.3, i & 3, 22, 0.09); }, { y: 0.085 });
-    }
+  for (const s of areaSpots(S)) {
+    if (s.ivy) out.stand(s.x, s.z, Math.floor(s.q * 12) * Math.PI / 6, (o) => ivyPatch(o, IVY, Math.floor(s.q * 5), 1.35), { y: 0.085 });
+    else out.stand(s.x, s.z, s.turn, (o) => shrubLeaves(o, SPRIGS, s.r, s.h, s.v, 34, 0.09), { y: 0.085 });
   }
 }
 /** Shrubs over 0.4 m stop the player; they stand well behind the walk and beside the ways to the doors. */

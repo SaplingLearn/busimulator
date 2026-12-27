@@ -260,7 +260,7 @@ def flowers(mesh, w, u0, u1, out):
         for i in range(n):
             u, k = u0 + (u1 - u0) * (i + .5) / n, R.random()
             K.lathe(m, w, (u, y, o), [(.07, 0), (.09, .17)], ("kit_steel", "kit_pot")[i % 2], sides=6)
-            K.lathe(m, w, (u, y + .15, o), [(.08, 0), (.13, .08), (.1, .14), (0, .16)], "kit_vine_dark" if k < .3 else "kit_vine", sides=6)
+            K.lathe(m, w, (u, y + .15, o), [(.08, 0), (.13, .08), (.1, .14), (0, .16)], "kit_shrub_dark" if k < .3 else "kit_shrub", sides=6)
             col = colours[int(k * 97) % 5]
             K.lathe(det, w, (u, y + .24, o), [(.1, 0), (.135, .05 + .05 * k), (.08, .13 + .05 * k), (0, .15 + .05 * k)], col, sides=6)
 
