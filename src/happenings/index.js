@@ -100,6 +100,12 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     batch.setMatrixAt(o.inst, M.compose(P3.set(o.x, o.y, o.z), Q.setFromEuler(E3), S3.set(0.3 + 0.7 * s, s, (0.3 + 0.7 * s) * o.long)));
   }
 
+  /** A cloth on a sloping lawn lies as the ground does. */
+  function layOut(o) {
+    const s = Math.sin(o.h) * 0.5, c = Math.cos(o.h) * 0.5;
+    o.rx = -Math.atan(groundY(o.x + s, o.z + c) - groundY(o.x - s, o.z - c)); o.rz = Math.atan(groundY(o.x + c, o.z - s) - groundY(o.x - c, o.z + s));
+  }
+
   // ---- slots of the crowd ------------------------------------------------------------------------------------------
   const freeSlots = []; for (let i = guests.most - 1; i >= 0; i--) freeSlots.push(guests.first + i);
   const groundY = (x, z) => places.groundY(x, z);
@@ -121,6 +127,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       const shape = shapeOf(e.ev, t), y0 = t.y + groundY(t.x, t.z);
       if (inUse >= batch.maxInstanceCount) batch.setInstanceCount(Math.ceil(inUse * 1.5));
       const o = { t, shape, inst: batch.addInstance(shape.id), x: t.x, y: y0, z: t.z, gx: NaN, gz: NaN, gy: 0.5, h: t.h, rx: 0, rz: 0, long: 1, up: atOnce ? 1 : 0, wait: i * H.apart, far: t.far ?? (t.small ? H.smallFar : H.thingFar), shown: true, solids: t.moves ? [] : solidsOf(t) };
+      if (t.lies) layOut(o);
       inUse++; place(o); return o;
     });
     e.folk = plan.people.map((p, i) => {

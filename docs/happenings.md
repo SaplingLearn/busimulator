@@ -70,6 +70,8 @@ learned a few things that any event may use; what was there before works as it d
 | `out.lift(k, x, y, z, h, pitch, roll, long)` | as `out.prop`, but y is a height of the world, not above the ground: for what is carried, on bridges too. `long` stretches it from front to back (a piece of a lead) |
 | `out.person(..., speed, y)` | y: the height of his feet |
 | `out.mover(x, z, vx, vz)` | somebody without a body of the crowd (a dog): walkers go round him |
+| `lies: true` of a thing | tilts with the ground under it: a cloth on a sloping lawn (people who sit or lie there do so by themselves) |
+| `hangs: true` of a thing | stretched or hung over ground that need not be level (the slack line) |
 | `soft: true` of a person | does not stop the player (who walks beside him) |
 | `as: 'ana'` of a person | the same look wherever `as` is the same |
 | `hint` as a getter, `say() -> { who, line, note? }` of a talk spot | words that depend on how things stand; `say` takes the place of `lines` |

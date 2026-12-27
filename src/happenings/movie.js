@@ -2,9 +2,9 @@
 // people on blankets. The film is ours: 'The Last Trolley', silent, five pictures, it begins again every half minute.
 import { blanket, dressed, sign, stringLights, toward } from './props-more.js';
 
-// The level part of the lawn, west of where it climbs. The screen looks south; everybody looks north.
-const SCREEN = { x: 95, z: -149.4, h: Math.PI }, W = 5.4, H = 3.04, FOOT = 1.0, BOOTH = { x: 95, z: -135.6, h: 0 }, CART = { x: 87.9, z: -139.4, h: Math.PI };
-const ROWS = [[91.8, -142.9], [97.4, -142.7], [90.4, -140.3], [93.6, -140.1], [98.3, -140.2], [91.4, -137.8], [98.0, -137.6]];
+// The lawn falls to the river road here: the screen stands on the level strip at its foot, the seats are the slope.
+const SCREEN = { x: 95, z: -150.6, h: Math.PI }, W = 5.4, H = 3.04, FOOT = 1.0, BOOTH = { x: 95, z: -136.8, h: 0 }, CART = { x: 87.9, z: -139.4, h: Math.PI };
+const ROWS = [[92.2, -144.3], [97.4, -144.1], [90.7, -141.7], [94.6, -141.5], [98.5, -141.6], [92.0, -139.1], [97.8, -138.9]];
 const COLORS = [[0xa8322d, 0xe7dcc6], [0x27344f, 0x86a8cc], [0x2e4a38, 0xdcd2bd], [0x6a2430, 0xc79a37], [0x34508f, 0xe7e5e0], [0x8fa18a, 0xe7dcc6], [0x5b3150, 0xd89aa6]];
 const ON = [['cross', 'cross'], ['stretched', 'knees'], ['lie', 'cross'], ['knees', 'stretched'], ['cross', 'lie'], ['stretched', 'cross'], ['knees', 'cross']];
 
@@ -28,18 +28,18 @@ const chase = (gap, stride) => frame((g, w) => { // the trolley, and he behind i
 export function shown(s) { const t = ((s % 32) + 32) % 32; return t < 5 ? 0 : t < 13 ? 1 + (Math.floor(t * 4) % 2) : t < 17 ? 3 : t < 25 ? 1 + (Math.floor(t * 4) % 2) : 4; }
 
 export default {
-  id: 'movie', title: 'A film on the lawn', at: { x: 94.5, z: -141.5, r: 12 },
+  id: 'movie', title: 'A film on the lawn', at: { x: 94.5, z: -142.5, r: 13 },
   open: (hours, day) => day % 7 !== 1 && hours >= 19 && hours < 23.5,
   way: [[85, -133.5], [76.5, -128]],
-  keep: [{ x: 95, z: -142, r: 9.5 }, { x: 88, z: -138.6, r: 2.5 }],
+  keep: [{ x: 95, z: -143, r: 10 }, { x: 88, z: -138.6, r: 2.5 }],
   pictures: {
     f0: card(['THE LAST', 0.42, 0.17, PALE], ['TROLLEY', 0.66, 0.2, PALE], ['A TRAGEDY IN NINE PARTS', 0.82, 0.07, PALE]), f1: chase(0, 0), f2: chase(6, 1),
     f3: card(['WAIT!', 0.5, 0.26, PALE], ['HE CRIED. IT DID NOT.', 0.74, 0.1, PALE]), f4: card(['HE WALKED', 0.44, 0.17, PALE], ['IT WAS FASTER', 0.66, 0.14, PALE], ['END OF PART 1', 0.84, 0.07, PALE]),
     corn: sign(240, 90, '#a8322d', [['POPCORN', 0.66, 0.42, '#fff8ea'], ['THE LOUD KIND', 0.9, 0.15, '#f0c24a']]),
   },
   props(kit) {
-    kit.put({ ...SCREEN, solid: [{ w: W + 0.4, d: 0.12 }, { x: -W / 2 - 0.1, z: 0.8, r: 0.1 }, { x: W / 2 + 0.1, z: 0.8, r: 0.1 }] }, (p) => { // two masts with stays, the cloth between
-      for (const k of [-1, 1]) { const x = k * (W / 2 + 0.12); p.pole([x, 0, 0], [x, FOOT + H + 0.2, 0], 0.04, 0x3c3f45); p.pole([x, 2.6, 0], [x, 0, 1.3], 0.02, 0x3c3f45); p.pole([x, 0.05, -0.5], [x, 0.05, 1.3], 0.03, 0x3c3f45); }
+    kit.put({ ...SCREEN, hangs: true, solid: [{ w: W + 0.4, d: 0.12 }, { x: -W / 2 - 0.1, z: 0.55, r: 0.1 }, { x: W / 2 + 0.1, z: 0.55, r: 0.1 }] }, (p) => { // two masts with stays, the cloth between
+      for (const k of [-1, 1]) { const x = k * (W / 2 + 0.12); p.pole([x, -0.15, 0], [x, FOOT + H + 0.2, 0], 0.04, 0x3c3f45); p.pole([x, 2.6, 0], [x, 0, 1.3], 0.02, 0x3c3f45); p.pole([x, 0.05, -0.5], [x, 0.05, 1.3], 0.03, 0x3c3f45); }
       p.pole([-W / 2 - 0.12, FOOT + H + 0.12, 0], [W / 2 + 0.12, FOOT + H + 0.12, 0], 0.035, 0x3c3f45); p.pole([-W / 2 - 0.12, FOOT - 0.1, 0], [W / 2 + 0.12, FOOT - 0.1, 0], 0.03, 0x3c3f45);
       p.quad([-W / 2, FOOT, 0.03], [W / 2, FOOT, 0.03], [W / 2, FOOT + H, 0.03], [-W / 2, FOOT + H, 0.03], 0x26272b);
     });
@@ -52,12 +52,12 @@ export default {
       p.box(0.94, 0.3, 0.5, 0, 0.9, 0, 0xfff0c4, { glow: 0.7 }); for (let i = 0; i < 10; i++) p.ball(0.07, -0.4 + ((i * 41) % 80) / 100, 1.2, -0.18 + ((i * 29) % 37) / 100, 0xfff6dc, { n: 5, glow: 0.6 });
       p.tube(0.12, 0.09, 0.1, 9, 0, 1.45, 0, 0x9ea3a6); p.pole([0, 1.5, 0], [0, 1.75, 0], 0.01, 0x9ea3a6); p.box(1.2, 0.05, 0.75, 0, 1.75, 0, 0xa8322d); p.box(0.9, 0.1, 0.55, 0, 1.8, 0, 0xe7e5e0); p.quad([0.5, 0.46, -0.305], [-0.5, 0.46, -0.305], [-0.5, 0.84, -0.305], [0.5, 0.84, -0.305], 0xffffff, { pic: 'corn', glow: 0.35 });
     });
-    stringLights(kit, [[89.0, -147.6], [88.6, -142.4], [88.8, -134.6]]);
-    stringLights(kit, [[100.4, -147.6], [100.3, -141.6], [100.0, -134.8]]);
+    stringLights(kit, [[88.4, -136.6, 0], [88.9, -142.6, -0.49], [89.4, -148, -1.96]]);
+    stringLights(kit, [[100.6, -136.6, 0], [100.9, -142.4, -1.24], [100.8, -148, -2.54]]);
   },
   people: [
     ...ROWS.flatMap(([x, z], i) => ON[i].map((pose, k) => { const d = k ? 0.48 : -0.48, lie = pose === 'lie'; return { x: x + d, z: z + (lie ? -0.05 : 0.15), h: lie ? Math.PI : toward(x + d, z, SCREEN.x, SCREEN.z), pose, role: 'audience', look: dressed(1001 + i * 2 + k, { bag: null, hand: k && !lie ? 'cup' : null }) }; })),
-    { x: 95.1, z: -134.75, h: 0, pose: 'arms', role: 'host', look: dressed(1020, { headwear: { kind: 'beanie', color: 0x2d6b70 } }) },
+    { x: 95.1, z: -135.95, h: 0, pose: 'arms', role: 'host', look: dressed(1020, { headwear: { kind: 'beanie', color: 0x2d6b70 } }) },
     { x: 87.9, z: -140.2, h: Math.PI, pose: 'give', role: 'host', look: plainHat(0xa8322d) },
     { x: 88.2, z: -138.0, h: 0.1, pose: 'wait', role: 'queue', look: dressed(1022) }, { x: 88.0, z: -137.0, h: -0.2, pose: 'phone', role: 'queue', look: dressed(1023) },
   ],
@@ -67,7 +67,7 @@ export default {
       'The film is silent. The popcorn is not.',
       'We make it out here because we are no longer allowed to make it in the towers.',
       'Sweet or salty? We only have one kind. I just like to know people.'] },
-    { x: 96.6, z: -135.4, r: 1.6, hint: 'ask about the film', who: 'Projection', lines: [
+    { x: 96.6, z: -136.6, r: 1.6, hint: 'ask about the film', who: 'Projection', lines: [
       'Nine parts. He does not catch it in any of them. It is very true to life.',
       'Every year somebody shouts RUN at the screen. Every year.',
       'I have seen it sixty times. I still think he makes it.'] },

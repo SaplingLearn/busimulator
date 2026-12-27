@@ -45,12 +45,12 @@ for (const ev of events) {
       if (places.roadClear(x, z) < r + 0.3) wrong.ground.push(`road ${name(x, z)}`);
       if (offWalk(x, z) < r + 0.6) wrong.walk.push(`thing ${name(x, z)}`);
       if (Math.hypot(x - MARSH_SEAL.x, z - MARSH_SEAL.z) < MARSH_SEAL.r + r + 0.5) wrong.ground.push(`seal ${name(x, z)}`);
-      const y = places.groundY(t.x, t.z), far = Math.hypot(x - t.x, z - t.z); if (Math.abs(places.groundY(x, z) - y) > Math.max(0.06, far * 0.02)) wrong.level.push(`thing ${name(x, z)}`);
+      const y = places.groundY(t.x, t.z), far = Math.hypot(x - t.x, z - t.z); if (!t.hangs && Math.abs(places.groundY(x, z) - y) > Math.max(0.06, far * 0.02)) wrong.level.push(`thing ${name(x, z)}`);
     }
     P.people.forEach((q, i) => {
       if (POSE[q.pose] === undefined) wrong.words.push(`pose ${q.pose}`);
       if (!q.y && !free.isFree(q.x, q.z, BODY - 0.03, 0.05, 1.7)) wrong.ground.push(`person ${name(q.x, q.z)}`);
-      if (places.roadClear(q.x, q.z) < 0.2) wrong.ground.push(`person on the road ${name(q.x, q.z)}`);
+      if (places.roadClear(q.x, q.z) < 0.2 || places.kerbClear(q.x, q.z) < 0.1) wrong.ground.push(`person on the road ${name(q.x, q.z)}`);
       if (!q.moves && offWalk(q.x, q.z) < 0.6) wrong.walk.push(`person ${name(q.x, q.z)}`);
       if ((q.y == null || q.y < 0.1) && !/^sit/.test(q.pose)) for (const t of solid) if (inThing(t, q.x, q.z, 0.17)) wrong.bodies.push(`${q.role ?? 'person'} in a thing ${name(q.x, q.z)}`);
       P.people.forEach((o, j) => { if (j > i && Math.hypot(o.x - q.x, o.z - q.z) < 0.5) wrong.bodies.push(`two people ${name(q.x, q.z)}`); });
