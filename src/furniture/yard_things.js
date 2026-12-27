@@ -28,6 +28,9 @@ export const types = { yardthing: { size: 0.5, solid: (it) => { const b = boxOf(
 } };
 
 const BALLPARK = 'relation/18354422'; // the hole in its outline is the field, no courtyard
+// doors that only the close models draw (tools/closeup/fronts_centre.py), x z: the wall beside them is kept free
+const DOORS = [[-65.5, -120.6], [-62.7, -120], [-45.6, -86.6], [-42.3, -86.1], [-0.5, -145.4], [-1.9, -79.4], [20.6, -84.7], [37.8, -124.8], [51.5, -114.4], [-178.6, -132.9]];
+
 export function place(P) {
   const cover = P.ground.cover; if (!cover) return;
   const groups = [], near = (p, r) => groups.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), blocked = (x, z) => !P.collision.isFree(x, z, 0.04);
@@ -50,6 +53,7 @@ export function place(P) {
       const t = ((j + 0.5) / n) * L, mx = ax + ux * t, mz = az + uz * t, R = (w) => rand(id, mx, mz, w); if (R('here') > 0.5) continue;
       const g = blocked(mx - uz * 0.6, mz + ux * 0.6) ? -1 : 1, nx = -uz * g, nz = ux * g, kind = pavedAt(mx + nx * 0.9, mz + nz * 0.9); // the side to stand on
       if (!kind) continue;
+      if (DOORS.some((d) => Math.hypot(d[0] - mx, d[1] - mz) < 3.4)) continue;
       let out = 0; while (out < 0.55 && blocked(mx + nx * out, mz + nz * out)) out += 0.04; // what stops a walker begins a little before the wall
       if (out >= 0.55) continue;
       const wx = mx + nx * out, wz = mz + nz * out;
