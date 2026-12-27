@@ -33,6 +33,7 @@ import { KIT_NAMES, KIT_ROWS, KIT_W, kitTable } from './room-kits.js';
 import { SHEET as ROOM_SHEET } from './room-sheet.js';
 import { roomGlsl } from './room-shader.js';
 import { INSIDE_GLSL, insideUniforms } from './glass-inside.js';
+import { FRONTS_GLSL, MOST_LOOKS, frontUniforms, loadFronts } from './front-looks.js';
 
 // ---- which band has which glass ----------------------------------------------------------------
 // room: what is behind the panes. deep: how far the glass lies behind the wall's face (m). bays: how
@@ -63,7 +64,8 @@ const BANDS = { // by number in tools/make_building_models.py (B_...); the rest 
 const UNIT_BAND = 46, UNIT_U = 16;
 const MAX_PANES = 4;
 const TABLE_W = Math.max(4 + MAX_PANES, KIT_W); // the furnished rooms' rows are longer (src/room-kits.js)
-const TABLE_H = ATLAS_BANDS + KIT_ROWS;         // (glass without paint has no row: src/glass-sheets.js)
+const LOOK_ROW = ATLAS_BANDS + KIT_ROWS;        // from here on: the looks of rooms that are really there (src/front-looks.js)
+const TABLE_H = LOOK_ROW + MOST_LOOKS;         // (glass without paint has no row: src/glass-sheets.js)
 /** Is a pane at atlas u of a band one of the shops told apart (glassUnit, glassTrade)? */
 export const isGlassUnit = (band, u) => band === UNIT_BAND && u > UNIT_U * 7.5;
 /** 'shop', 'hall' or '' : what stands behind the panes of an atlas band. */
@@ -93,7 +95,7 @@ export const glassUniforms = {
   // the sky's own (src/sky.js), once bindGlassSky() has been called
   skyZenith: colour(0x6fa8dc), skyHorizon: colour(0xdcebf5), skyGlow: colour(0xff8a3c), skySun: colour(0xfff3dc),
   skySunDir: { value: new THREE.Vector3(0.4, 0.8, 0.4) }, skyTwilight: { value: 0 }, skySunVis: { value: 1 }, ...cloudUniforms,
-  ...insideUniforms,
+  ...insideUniforms, ...frontUniforms,
 };
 /** Share the sky dome's uniforms, before the first frame. @param U  uniforms of src/sky.js createSky() */
 export function bindGlassSky(U) {
@@ -104,8 +106,10 @@ export function bindGlassSky(U) {
   Object.assign(surfaceHooks.uniforms, glassUniforms);
 }
 
-/** Fetch the sheet of furniture; decoded off the main thread. Never rejects: without it the rooms have two plain boxes. */
+/** Fetch the sheet of furniture; decoded off the main thread. Never rejects: without it the rooms have two plain boxes.
+ *  With it comes what the rooms look like that are really there (src/front-looks.js). */
 export async function loadRooms(url = ROOM_SHEET.url) {
+  loadFronts((i, texel, v) => table.image.data.set(v, ((LOOK_ROW + i) * TABLE_W + texel) * 4)).then((n) => { if (n) table.needsUpdate = true; }).catch((err) => console.warn('[fronts]', err));
   try {
     const res = await fetch(url);
     if (!res.ok) return;
@@ -177,7 +181,7 @@ uniform highp sampler2D glassTable;
 uniform int glassForce;
 
 /** One place: which storey of which wall, and where on it. */
-struct GlassAt { int band; float bay, storey, key, home; vec2 p; vec3 V; float px, eye, built; }; // built: how brightly a room that is really there is to be shown (src/glass-inside.js)
+struct GlassAt { int band; float bay, storey, key, home; vec2 p; vec3 V; float px, eye, built; vec3 at; vec2 T; }; // built: how brightly a room that is really there is to be shown (src/glass-inside.js); at, T: the place on the glass and the way along the wall, in the world
 /** The pane there, and what the eye meets first: the glass, or a side of the reveal. */
 struct GlassPane { vec4 rect; vec4 kind; vec2 at; float side, deep; vec2 face; float number; };
 
@@ -643,6 +647,7 @@ vec3 glassTrade(vec3 o, vec3 d, float wide, int shop, vec3 day, vec3 lamp, float
 
 ${ROOMS_GLSL}
 ${INSIDE_GLSL}
+${FRONTS_GLSL}
 /**
  * What is behind a pane: the room, and the blind or the curtains that hang in front of it.
  * day, sun: the sky's and the sun's light outside, as an upright white surface sends it back; lamp: the
@@ -660,6 +665,7 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
   }
   vec4 built = glassBuilt(a.eye, -a.V.z);      // a room one can walk into, seen from a few metres: that one, and not one made up
   built.rgb *= a.built;
+  int look = frontLook(a.at, normalize(a.at - cameraPosition), a.T, 0.5 * (w.rect.xy + w.rect.zw) - w.at); // and farther off one of its kind
   if (a.band == ${UNIT_BAND}) { // a shop told apart: its u says which, and how wide
     float unit = floor(a.p.x / a.bay / ${UNIT_U.toFixed(1)});
     if (unit > 7.5) {
@@ -667,6 +673,7 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
       float wide = (mod(unit, 8.0) + 1.0) * a.bay;
       int shop = int(unit / 8.0);
       if (built.a > 0.995) return built.rgb;
+      if (look > 0 && roomsReady()) return mix(glassKit(o, d, wide, max(a.storey - 0.3, w.rect.w + 0.03), int(texelFetch(glassTable, ivec2(0, ${LOOK_ROW - 1} + look), 0).r + 0.5), look, glassHash(vec3(unit, 3.7, a.key)), w.rect - vec4(unit * ${UNIT_U.toFixed(1)} * a.bay, 0.0, unit * ${UNIT_U.toFixed(1)} * a.bay, 0.0), day, sun, L, lamp + works, a.px, a.eye), built.rgb, built.a);
       return mix(shop > 5 ? glassTrade(o, d, wide, shop, day + sun * 0.3, lamp + works * 2.2, a.px) : glassUnit(o, d, wide, shop, day + sun * 0.3, lamp + works * 2.2, a.px), built.rgb, built.a);
     }
   }
@@ -677,10 +684,11 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
   if (kind == ${PARK}) {
     float left = room * bays * a.bay;
     if (!roomsReady() || built.a > 0.995) return mix(vec3(0.02), built.rgb, built.a);
-    return mix(glassKit(vec3(w.at.x - left, w.at.y - 0.02, 0.0), d, bays * a.bay, storey - 0.25, ${KIT_NAMES.indexOf('parking')}, r, w.rect - vec4(left, 0.02, left, 0.02), day, sun, L, vec3(0.5, 0.48, 0.44), a.px, a.eye), built.rgb, built.a);
+    return mix(glassKit(vec3(w.at.x - left, w.at.y - 0.02, 0.0), d, bays * a.bay, storey - 0.25, ${KIT_NAMES.indexOf('parking')}, 0, r, w.rect - vec4(left, 0.02, left, 0.02), day, sun, L, vec3(0.5, 0.48, 0.44), a.px, a.eye), built.rgb, built.a);
   }
   float shut = fract(r.x * 7.7 + r.z * 3.1);   // some shops have the blind half down, and a few of them are closed today
   if (kind == ${SHOP} || kind == ${LOBBY} || (kind == ${OFFICE} && r.y > 0.4)) lamp += works; // by day too
+  if (look > 0) shut = 1.0;                    // (not one that is really there: its door opens)
   if (kind == ${SHOP} && shut < 0.06) lamp *= 0.06;
 
   // blinds and curtains, 7 cm behind the glass
@@ -721,7 +729,7 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     vec3 from = vec3(w.at - vec2(left, ground), 0.0);
     // shops, halls and offices are furnished from the painted sheet (src/room-kits.js) once it is there. A hall of more than
     // one storey keeps its galleries (glassHall), and until the sheet has come the rooms are those of src/glass-rooms.js
-    if (kind != ${HOME} && roomsReady() && (kind != ${LOBBY} || S.y < 5.5)) seenC = glassKit(from, d, S.x, S.y, roomPick(kind == ${SHOP} ? 0 : kind == ${OFFICE} ? 2 : 1, a.home > 0.5, S.x, r.w), r, win, day, sun, L, lamp, a.px, a.eye);
+    if (kind != ${HOME} && roomsReady() && (kind != ${LOBBY} || S.y < 5.5)) seenC = glassKit(from, d, S.x, S.y, look > 0 ? int(texelFetch(glassTable, ivec2(0, ${LOOK_ROW - 1} + look), 0).r + 0.5) : roomPick(kind == ${SHOP} ? 0 : kind == ${OFFICE} ? 2 : 1, a.home > 0.5, S.x, r.w), look, r, win, day, sun, L, lamp, a.px, a.eye);
     else if (kind == ${SHOP}) seenC = glassStore(from, d, S, r, win, day, sun, L, lamp, a.px);
     else if (kind != ${HOME} && kind != ${OFFICE}) seenC = glassHall(from, d, S, r, win, day, sun, L, lamp, a.px);
     else seenC = glassRoom(from, d, S, kind, r, win, day, sun, L, lamp, a.px);
@@ -908,7 +916,7 @@ const after = /* glsl */ `
       a.bay = surfDim.x; a.storey = surfDim.y;
       a.key = vGlass.x; a.home = vGlass.y;
       a.p = vec2(vMapUv.x * surfDim.x, (1.0 - surfCell.y) * surfDim.y);
-      a.V = V; a.px = px; a.eye = dist; a.built = glassInsideInfo.z;
+      a.V = V; a.px = px; a.eye = dist; a.built = glassInsideInfo.z; a.at = cameraPosition + axes * surfV * dist; a.T = surfT.xz;
       vec3 old = texelFetch(glassTable, ivec2(2, a.band), 0).rgb * vColor.rgb;
       vec3 frame = texelFetch(glassTable, ivec2(3, a.band), 0).rgb * vColor.rgb;
       vec4 row = texelFetch(glassTable, ivec2(1, a.band), 0);
@@ -973,7 +981,7 @@ const after = /* glsl */ `
           float rib = fract(surfP.y / 0.05);
           behind *= 1.0 - (0.3 * smoothstep(0.55, 1.0, rib) + 0.1 * rib) * (1.0 - smoothstep(0.012, 0.04, px));
         } else if (room > 0) {
-          GlassAt a; a.V = V; a.px = px; a.eye = dist;
+          GlassAt a; a.V = V; a.px = px; a.eye = dist; a.at = cameraPosition + axes * surfV * dist; a.T = surfT.xz;
           a.built = glassInsideInfo.z + (room == ${SHEET.lobby} ? glassInsideInfo.w : 0.0); // (no lit quads there: see below)
           GlassPane w = glassSheet(a, size, q, surfP, room, vSheet.w, surfSeed * 97.0);
           vec3 works = vec3(1.0, 0.86, 0.68) * 0.3 * (1.0 - smoothstep(0.08, 0.3, lookState.x));
@@ -1052,7 +1060,7 @@ ${SHEET_VERTEX_PARS}#endif
 `;
 
 Object.assign(surfaceHooks, {
-  key: `glass-6`,
+  key: `glass-7`,
   vertexPars, vertex, pars, after,
   glass: '',
   prepare(material) { if (material.map) fillTable(material.map); },

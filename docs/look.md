@@ -79,6 +79,9 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 - The built room behind a pane (`src/glass-inside.js`): the picture's alpha says how far away the pane is for which it was drawn, so
   a wall, a sign or another house in between never shows it. A pane changes over as a whole, in 0.6 s, when one comes near. How bright: `DAY`, `LAMPS` there.
   A house that is dropped keeps its rooms until they have faded (`h.leaves` in `src/interiors.js`). `node tools/test_front_glass.mjs`.
+- Farther off than that the made-up room is one of the same kind, with the walls' and the floor's colour of the real one:
+  `src/front-looks.js`, from `public/data/fronts.json` (`npm run fronts`). Without the file every front has the room it had. A new kind of shop
+  inside needs a line in `KINDS` there, or its windows show any shop.
 - A hall behind plain glass has no lit quads: the wall's shader keeps its lamps on (`glassShops`). `packSheets` notes where such panes are (`isHallPane`);
   a lit quad that does not lie on one is kept, so a front the generator took for plain glass does not go dark. All other windows are lit by
   `src/citylights-windows.js`, which finds the same room by the same numbers. Shops and halls are lit by day too and are

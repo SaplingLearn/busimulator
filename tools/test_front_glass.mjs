@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { FAR, INSIDE_GLSL, NEAR, isPane, panesOf, toPane } from '../src/glass-inside.js';
 import { decodeBuilding } from '../src/interiors-data.js';
+import { CELL, STEP, collectLooks, coloursOf, frontUniforms, kitFor, useFronts } from '../src/front-looks.js';
+import { KIT_NAMES } from '../src/room-kits.js';
 
 let checks = 0;
 const ok = (what, text) => { assert.ok(what, text); checks++; };
@@ -21,10 +23,20 @@ ok(FAR > NEAR && FAR < range, 'a pane is let go of before it is taken');
 
 const index = JSON.parse(fs.readFileSync(new URL('index.json', root), 'utf8'));
 let houses = 0, panes = 0;
+const looks = collectLooks(), asked = [], bare = [];
 for (const [ref] of index.buildings) {
   const b = await decodeBuilding(read(ref)), cos = Math.cos(b.yaw ?? 0), sin = Math.sin(b.yaw ?? 0);
   const list = panesOf(b, (x, z) => [b.x + x * cos + z * sin, b.z - x * sin + z * cos]);
   houses++; panes += list.length;
+  for (const i of new Set(list.map((p) => p.o.a))) { // the made-up room seen from farther off: its kind and colours
+    const room = b.rooms[i], kit = kitFor(room); if (!kit) continue;
+    ok(KIT_NAMES.includes(kit), `${ref}: ${room.name}: no such kit as ${kit}`);
+    const [wall, floor] = coloursOf(b, room); if (!wall || !floor) { bare.push(`${ref} ${room.name}`); continue; }
+    ok([...wall, ...floor].every((v) => v >= 0 && v <= 1), `${ref}: ${room.name}: no colour`);
+    const mine = list.filter((p) => p.o.a === i);
+    ok(looks.put(kit, wall, floor, mine), `${ref}: too many looks`);
+    for (const p of mine) if (p.o.w > CELL) asked.push([p, kit, `${ref} ${room.name}`]);
+  }
   for (const p of list) {
     const { o } = p, at = `${ref}: ${o.kind} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`;
     ok(isPane(o, b.down) && o.b < 0 && b.rooms[o.a], `${at}: no way to the street`);
@@ -40,5 +52,17 @@ for (const [ref] of index.buildings) {
     }
   }
 }
+// the file, as the shader reads it: before the middle of a wide pane its own kind of room is found
+const file = JSON.parse(JSON.stringify(looks.done())), rows = [];
+ok(JSON.stringify(file).length < 60_000, 'the file has grown');
+ok(useFronts(file, (i, texel, v) => { (rows[i] ??= [])[texel] = v; }) === file.looks.length && rows.every((r) => KIT_NAMES[r[0][0]] && r[1].length === 4), 'the looks do not arrive');
+const { image } = frontUniforms.glassFronts.value, corner = frontUniforms.glassFrontsAt.value; let wrong = 0;
+for (const [p, kit] of asked) {
+  const x = Math.floor((p.x - p.nx * STEP) / CELL) - corner.x, z = Math.floor((p.z - p.nz * STEP) / CELL) - corner.y, k = image.data[z * image.width + x];
+  ok(k > 0, 'a pane finds no look'); if (KIT_NAMES[rows[k - 1][0][0]] !== kit) wrong++;
+}
+ok(asked.length > 100 && wrong < asked.length * 0.03, `${wrong} of ${asked.length} wide panes find another kind of room`);
+ok(bare.length < 12, `rooms without a wall or a floor: ${bare.join(', ')}`);
+for (const [name, kit] of [['bicycle shop', 'bikes'], ['bakery and cafe 0', 'bakery'], ['lobby 0', 'lounge'], ['bedroom 0b', null], ['laundry -1', null], ['dining hall 0', 'dining'], ['staff kitchen -1', null], ['noodle bar', 'takeaway']]) ok(kitFor({ name, use: '' }) === kit, `${name}: ${kitFor({ name, use: '' })}`);
 ok(panes > 300, `only ${panes} panes in ${houses} houses`);
-console.log(`front glass: ${checks} checks, ${panes} panes of ${houses} houses`);
+console.log(`front glass: ${checks} checks, ${panes} panes of ${houses} houses; ${file.looks.length} looks, ${image.width} x ${image.height} cells, ${(JSON.stringify(file).length / 1024).toFixed(1)} kB, ${wrong} of ${asked.length} wide panes with a neighbour's kind, ${bare.length} rooms without colours`);

@@ -31,6 +31,7 @@ const BAKES = {
   'ground:patch': { after: ['buildings'] },
   collision: { after: ['buildings'] },
   interiors: { after: ['buildings'], reads: ['tools/make_interiors.py', 'tools/interiors', 'tools/closeup'], writes: ['public/interiors'] },
+  fronts: { after: ['interiors'] },
   roadnet: { after: ['ground:patch', 'collision'] },
   records: { after: ['roadnet'] },
   cover: { after: ['records'] },

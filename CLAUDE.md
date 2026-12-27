@@ -21,6 +21,8 @@ Bakes, in dependency order. Run the ones downstream of whatever you changed:
                           lit-windows.bin, and tools/interiors/facades.json (where the doors and windows really are)
     npm run interiors     tools/make_interiors.py -> public/interiors/ (after `buildings`, or a change in tools/interiors/;
                           draws only what changed, `-- --anew` everything; a faulty building is named at the end and stays as it was or closed)
+    npm run fronts        bake public/data/fronts.json: what the made-up rooms behind the windows look like where a house has a real inside
+                          (2 s; after `interiors`)
     npm run collision     re-bake public/data/collision-glb-segments.bin (after `buildings` or props changes)
     npm run roadnet       bake public/data/roadnet.json (after ground, ground:patch, src/transit-data.js or building outline changes)
     npm run records       bake public/data/street-records.json: where trees, lamps, hydrants, signs ... really stand
@@ -94,7 +96,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |
 | The look: haze, bloom, mirrors, wet ground, soft shadows, film | `docs/look.md`; `src/look.js`, `src/picture.js`, `src/look-mirror.js`, `src/weather.js`, `src/drift.js`; the river: `src/streets/river.js`, `water-light.js`, `skyline.js`, `water-life.js` |
 | Blender and blosm (looking at the campus outside the game) | `docs/blender.md`; `tools/blender/` |
-| Glass: rooms behind the panes, reflections | `src/building-glass.js`, `src/glass-rooms.js` (shops, halls, far windows, the street in the glass), `src/glass-sheets.js` (panes without paint), `src/glass-inside.js` (near a house with an inside: its real rooms; test: `node tools/test_front_glass.mjs`); notes in `docs/look.md` |
+| Glass: rooms behind the panes, reflections | `src/building-glass.js`, `src/glass-rooms.js` (shops, halls, far windows, the street in the glass), `src/glass-sheets.js` (panes without paint), `src/glass-inside.js` (near a house with an inside: its real rooms), `src/front-looks.js` (farther off: a room of the same kind and colours; which kit a room's name gets: `KINDS`; test: `node tools/test_front_glass.mjs`); notes in `docs/look.md` |
 | Lamps, lit windows | `src/citylights*.js`; which lit windows are drawn: `src/light-cells.js` (by square and side; `node tools/test_light_cells.mjs`) |
 | Printed cloth and boards (lamp banners) | `src/street-prints.js` (one texture painted at the start; free fields for more), `src/banner-art.js`, `src/print-letters.js`; `refs/survey/lamp-banners.md` |
 | The CITGO sign over Kenmore Square | `src/roof-sign.js` (faces, light, sequence), `tools/closeup/roof_sign.py` (steel, black trays; `npm run buildings`, `npm run collision`); `refs/survey/roof-sign.md`. Test: `node tools/test_roof_sign.mjs` |

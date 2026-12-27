@@ -32,12 +32,16 @@ vec4 roomPicture(vec4 part, vec2 q, float per, bool tiles) {
 
 /**
  * The room. o: where the ray enters, x from the room's left wall and y from its floor; d: the ray, z INTO the room; wide, high:
- * the room; r: its numbers; win: the pane in the room's axes; day, sun: the light outside, L: the way to the sun; lamp: the
+ * the room; look: whose colours it has (0: the kit's own); r: its numbers; win: the pane in the room's axes; day, sun: the light outside, L: the way to the sun; lamp: the
  * electric light; px: a pixel on the glass, eye: how far off the viewer is, metres.
  */
-vec3 glassKit(vec3 o, vec3 d, float wide, float high, int kit, vec4 r, vec4 win, vec3 day, vec3 sun, vec3 L, vec3 lamp, float px, float eye) {
+vec3 glassKit(vec3 o, vec3 d, float wide, float high, int kit, int look, vec4 r, vec4 win, vec3 day, vec3 sun, vec3 L, vec3 lamp, float px, float eye) {
   d = mix(d, vec3(1e-4), vec3(lessThan(abs(d), vec3(1e-4))));
   vec4 h0 = KIT_AT(kit, 0), h1 = KIT_AT(kit, 1), h3 = KIT_AT(kit, 3), h4 = KIT_AT(kit, 4), k = fract(r * vec4(17.3, 23.7, 31.1, 41.9));
+  if (look > 0) { // walls and floor as in the room that is really there (src/front-looks.js)
+    int row = ${KIT_NAMES.length + LOT_NAMES.length - 1} + look;
+    h1 = vec4(KIT_AT(row, 0).gba, 0.0); h4.rgb = KIT_AT(row, 1).rgb;
+  }
   vec3 S = vec3(wide, high, h0.x), inv = 1.0 / d, to = (step(0.0, d) * S - o) * inv;
   float t = min(to.x, min(to.y, to.z)), grow = px / max(eye, 0.3), per = px + grow * t, glow = 0.0;
   vec3 n = -sign(d) * (t == to.z ? vec3(0.0, 0.0, 1.0) : t == to.y ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)), p = o + d * t, c;
