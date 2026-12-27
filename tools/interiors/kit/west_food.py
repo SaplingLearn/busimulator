@@ -9,15 +9,15 @@ from ._draw import MATERIALS, arc, family, lit, part, rng, shade, sign  # noqa: 
 
 
 def _blob(P, c, x, y, z, r, h=.6, n=5):
-    P.lathe(c, [(r * .8, 0), (r, r * h * .5), (r * .55, r * h), (0, r * h)], x, y, z, n=n)
+    P.lathe(c, [(r * .95, 0), (r * .72, r * h * .8), (0, r * h)], x, y, z, n=n)
 
 
 def _plate(P, c, r=.12, x=0.0, z=0.0, y=0.0):
-    P.lathe(c, [(r * .55, 0), (r, .016), (r * .96, .018), (r * .6, .008), (0, .008)], x, y, z, n=12)
+    P.lathe(c, [(r * .55, 0), (r, .017), (r * .6, .008), (0, .008)], x, y, z, n=9)
 
 
 def _bowl(P, c, fill, r=.10, x=0.0, z=0.0, h=.07):
-    P.lathe([c, c, fill, fill], [(r * .5, 0), (r, h), (r * .93, h), (r * .88, h - .012), (0, h - .008)], x, 0, z, n=11)
+    P.lathe([c, c, fill], [(r * .5, 0), (r, h), (r * .88, h - .010), (0, h - .008)], x, 0, z, n=9)
 
 
 def _glass(P, c, x, z, r=.032, h=.13):
@@ -25,7 +25,10 @@ def _glass(P, c, x, z, r=.032, h=.13):
     P.cyl(c, x, .006, z, r * .78, h * .72, 7, r1=r * .9)
 
 
-def _donut(P, c, glaze, x, y, z, r=.042, n=7):
+def _donut(P, c, glaze, x, y, z, r=.042, n=7, small=False):
+    if small:                                                # one of a hundred in a case
+        P.lathe([c, glaze, glaze], [(r, .004), (r * .92, .018), (r * .62, .030), (r * .26, .012)], x, y, z, n=5)
+        return
     P.lathe([c, glaze, glaze, c], [(r, .006), (r, .016), (r * .68, .030), (r * .34, .017), (r * .34, .004)], x, y, z, n=n)
 
 
@@ -84,8 +87,8 @@ def line(P, front="oak_light", fill=(), w=1.6, d=.80, h=.92):
         c = fill[i]
         P.box("stainless", a, b, h - .06, h - .002, p, q, only="t") if not P.near else P.ring("stainless", (a, b, p, q), (a + .015, b - .015, p + .015, q - .015), h - .002)
         P.box(c, a + .015, b - .015, h - .05, h - .022, p + .015, q - .015, only="t")
-        for _ in range(9 if P.near else 0):
-            s = R.uniform(.016, .026)
+        for _ in range(6 if P.near else 0):
+            s = R.uniform(.020, .032)
             _blob(P, shade(c, R.choice((.82, 1.0, 1.14))), R.uniform(a + .045, b - .045), h - .026, R.uniform(p + .04, q - .04), s, .9, 5)
     for x in (-w / 2 + .03, w / 2 - .03):
         P.tube("stainless", [(x, h, d / 2 - .06), (x, h + .40, d / 2 - .06), (x, h + .44, d / 2 - .26)], .010, 5)
@@ -93,7 +96,7 @@ def line(P, front="oak_light", fill=(), w=1.6, d=.80, h=.92):
     P.poly("glass", [(-w / 2 + .03, h + .40, d / 2 - .05), (w / 2 - .03, h + .40, d / 2 - .05), (w / 2 - .03, h + .445, d / 2 - .28), (-w / 2 + .03, h + .445, d / 2 - .28)], two=True)
     P.box("tube", -w / 2 + .06, w / 2 - .06, h + .405, h + .42, d / 2 - .22, d / 2 - .19, skip="t")
     for z in (.05, .10, .15):
-        P.tube("stainless", [(-w / 2, .86, d / 2 + z), (w / 2, .86, d / 2 + z)], .008, 5)
+        P.tube("stainless", [(-w / 2, .86, d / 2 + z), (w / 2, .86, d / 2 + z)], .008, 4, caps=False)
     for x in (-w / 2 + .1, w / 2 - .1):
         P.box("stainless", x - .012, x + .012, .82, .855, d / 2, d / 2 + .17)
     P.lamp(0, h + .36, 0, .4)
@@ -154,8 +157,8 @@ def donut_case(P, front="rose/plain", w=1.2, d=.72, h=1.2):
             g = GLAZES[(i * 3 + j * 2) % 7]
             if P.near:
                 for u in range(3):
-                    for v in range(3):
-                        _donut(P, DOUGH, g if (u + v) % 4 else shade(g, .8), a + .065 + (b - a - .13) * u / 2, y + .012, z1 - .055 - .115 * v, .050, 6)
+                    for v in range(2):
+                        _donut(P, DOUGH, g if (u + v) % 4 else shade(g, .8), a + .062 + (b - a - .124) * u / 2, y + .012, z1 - .062 - .13 * v, .054, small=True)
             else:
                 P.box(g, a + .02, b - .02, y + .012, y + .036, z0 + .03, z1 - .02, skip="kb")
     P.lamp(0, h + .1, d / 2, .4)
@@ -499,7 +502,7 @@ def donut_wall(P, wood="oak_light", w=1.8, h=2.1):
                     continue
                 for u in range(3):
                     for v in range(2):
-                        _donut(P, DOUGH, g if (u + v + j) % 5 else (240, 232, 214), a + .062 + (q - .124) * u / 2, .015, .08 + .13 * v, .050, 6)
+                        _donut(P, DOUGH, g if (u + v + j) % 5 else (240, 232, 214), a + .060 + (q - .12) * u / 2, .015, .08 + .13 * v, .054, small=True)
     P.lamp(0, h - .1, .6, .4)
 
 
@@ -903,11 +906,11 @@ def donuts(P):
 @part("fw_basket", "west_food", mount="top")
 def basket(P):
     """A paper-lined basket of fried chicken and fries, a dip beside it."""
-    P.lathe([(170, 48, 40), (170, 48, 40), "paper", "paper"], [(.10, 0), (.14, .05), (.135, .055), (.10, .012), (0, .012)], n=12, sweep=360)
+    P.lathe([(170, 48, 40), (170, 48, 40), "paper", "paper"], [(.10, 0), (.14, .05), (.135, .055), (.10, .012), (0, .012)], n=9)
     R = rng("fried")
     for i in range(6 if P.near else 3):
         _blob(P, R.choice(((186, 108, 48), (206, 130, 60), (168, 88, 40))), R.uniform(-.075, .02), .014 + .018 * (i % 2), R.uniform(-.06, .06), R.uniform(.030, .042), 1.0, 6)
-    for i in range(9 if P.near else 3):
+    for i in range(6 if P.near else 3):
         x, z = R.uniform(.02, .10), R.uniform(-.05, .05)
         P.box((236, 192, 92), x - .006, x + .006, .02, .075 + R.uniform(0, .02), z - .006, z + .006, skip="b")
     P.lathe(["white", (206, 60, 40)], [(.022, 0), (.032, .03), (0, .024)], .19, 0, .04, n=8)
@@ -917,12 +920,12 @@ def basket(P):
 @part("fw_tacos", "west_food", mount="top")
 def tacos(P):
     """Three tacos on an oval plate, limes, a small salsa."""
-    P.lathe((60, 124, 130), [(.09, 0), (.15, .014), (.10, .010), (0, .010)], n=12)
+    P.lathe((60, 124, 130), [(.09, 0), (.15, .014), (0, .010)], n=10)
     for i in range(3):
         x = -.075 + .075 * i
-        P.ext((230, 192, 116), [(x - .028, .060), (x - .022, .014), (x, .010), (x + .022, .014), (x + .028, .060), (x + .020, .056), (x, .020), (x - .020, .056)], -.065, .065, "z") if P.near else P.box((230, 192, 116), x - .024, x + .024, .01, .055, -.065, .065)
-        for k in range(4 if P.near else 0):
-            _blob(P, ((110, 160, 70), (196, 56, 44), (120, 70, 42), (240, 232, 214))[(k + i) % 4], x, .036, -.045 + .03 * k, .017, 1.2, 5)
+        P.ext((230, 192, 116), [(x - .028, .060), (x - .014, .011), (x + .014, .011), (x + .028, .060), (x + .018, .054), (x - .018, .054)], -.065, .065, "z") if P.near else P.box((230, 192, 116), x - .024, x + .024, .01, .055, -.065, .065)
+        for k in range(3 if P.near else 0):
+            _blob(P, ((110, 160, 70), (196, 56, 44), (120, 70, 42), (240, 232, 214))[(k + i) % 4], x, .048, -.04 + .04 * k, .019, 1.0, 5)
     P.ball((150, 190, 80), .11, .02, .07, .018, 6)
     P.lathe(["porcelain", (190, 50, 36)], [(.022, 0), (.034, .028), (0, .022)], .20, 0, -.05, n=8)
 
@@ -931,10 +934,10 @@ def tacos(P):
 def curry(P):
     """A bowl of curry, a plate with rice and greens, a glass of iced tea."""
     _bowl(P, "porcelain", (218, 146, 60), .085, -.07, -.03)
-    for i in range(4 if P.near else 0):
+    for i in range(3 if P.near else 0):
         _blob(P, ((94, 146, 70), (196, 60, 44), (236, 226, 206))[i % 3], -.07 + .035 * math.cos(i * 1.7), .058, -.03 + .035 * math.sin(i * 1.7), .015)
     _plate(P, "porcelain", .10, .10, .03)
-    _blob(P, (244, 242, 234), .10, .008, .03, .048, 1.2, 8)
+    _blob(P, (244, 242, 234), .10, .008, .03, .048, 1.2, 7)
     P.box((92, 144, 66), .13, .17, .010, .022, .0, .06, skip="b")
     _glass(P, (206, 110, 50), -.02, .12)
 
@@ -954,11 +957,11 @@ def banh(P):
 @part("fw_greens", "west_food", mount="top")
 def greens(P):
     """A bowl of leaves, grains and roots, a fork."""
-    P.lathe([(196, 158, 106), (196, 158, 106), (84, 138, 62), (84, 138, 62)], [(.06, 0), (.115, .075), (.108, .078), (.10, .062), (0, .066)], n=12)
+    P.lathe([(196, 158, 106), (196, 158, 106), (84, 138, 62)], [(.06, 0), (.115, .075), (.10, .064), (0, .066)], n=10)
     c = ((222, 120, 48), (160, 60, 92), (236, 220, 170), (198, 54, 48), (130, 176, 84), (70, 116, 54))
-    for i in range(10 if P.near else 4):
+    for i in range(8 if P.near else 4):
         a = i * 2.4
-        _blob(P, c[i % 6], .062 * math.cos(a) * (1 if i % 3 else .4), .064, .062 * math.sin(a) * (1 if i % 3 else .4), .024, .9)
+        _blob(P, c[i % 6], .062 * math.cos(a) * (1 if i % 3 else .4), .064, .062 * math.sin(a) * (1 if i % 3 else .4), .027, .9)
     P.box("steel", .15, .162, 0, .004, -.08, .08)
 
 
@@ -1019,15 +1022,15 @@ def pizza_stand(P, cloth="red/plain"):
 @part("fw_pasta", "west_food", mount="top")
 def pasta(P):
     """A deep plate of pasta with red sauce, a fork, a glass of wine."""
-    P.lathe(["porcelain", "porcelain", (228, 184, 96)], [(.06, 0), (.13, .024), (.085, .012), (0, .02)], n=13)
-    for i in range(5 if P.near else 2):
-        a = i * 1.3
-        P.lathe((232, 196, 110), [(.040, .018), (.046, .030), (.028, .040), (.018, .030)], .03 * math.cos(a), .003 * i, .03 * math.sin(a), n=7)
+    P.lathe(["porcelain", "porcelain", (228, 184, 96)], [(.06, 0), (.13, .024), (.085, .012), (0, .02)], n=10)
+    for i in range(3 if P.near else 2):
+        a = i * 2.1
+        P.lathe((232, 196, 110), [(.044, .016), (.048, .032), (.018, .038)], .032 * math.cos(a), .003 * i, .032 * math.sin(a), n=7)
     _blob(P, (186, 48, 34), 0, .038, 0, .040, .6, 7)
     P.box((92, 142, 64), -.012, .012, .060, .066, -.012, .010)
     P.box("steel", -.17, -.16, 0, .004, -.09, .09)
-    P.lathe(["glass"] * 4, [(.034, .003), (.005, .008), (.005, .08), (.034, .12), (.028, .18)], .18, 0, -.06, n=8)
-    P.lathe((110, 24, 38), [(.006, .085), (.031, .118), (0, .119)], .18, 0, -.06, n=8)
+    P.lathe(["glass"] * 4, [(.034, .003), (.005, .008), (.005, .08), (.034, .12), (.028, .18)], .18, 0, -.06, n=6)
+    P.lathe((110, 24, 38), [(.006, .085), (.031, .118), (0, .119)], .18, 0, -.06, n=6)
 
 
 @part("fw_wine", "west_food", mount="top")
@@ -1116,6 +1119,57 @@ def fw_chair_shell(P, shell="slate_blue", frame="chrome"):
     for x in (-1, 1):
         for z in (.19, -.20):
             P.tube(frame, [(x * .205, 0, z), (x * .165, .432, z * .8)], .010, 4, caps=False)
+
+
+@part("fw_chair_bow", "west_food", tint=("seat", "wood"), note="A cafe chair with a bent back, light to draw.")
+def fw_chair_bow(P, seat="rush", wood="mahogany"):
+    P.solid(-.21, .21, 0, .87, -.24, .22)
+    P.seat(0, .46, 0)
+    P.lathe([wood, seat], [(.195, .428), (.205, .458), (0, .455)], 0, 0, .01, n=9)
+    for x in (-1, 1):
+        P.tube(wood, [(x * .185, 0, .185), (x * .135, .43, .135)], .013, 4, caps=False)
+    hoop = lambda w, y, k: [(-w, 0, -.225), (-w * .92, .44, -.165), (-w * .95, y - .12, -.205), (-w * .5, y, -.225), (w * .5, y, -.225), (w * .95, y - .12, -.205), (w * .92, .44, -.165), (w, 0, -.225)]
+    P.tube(wood, hoop(.185, .87, 0), .013, 4, caps=False)
+    if P.near:
+        P.tube(wood, [(-.10, .44, -.17), (-.10, .68, -.20), (0, .76, -.212), (.10, .68, -.20), (.10, .44, -.17)], .009, 4, caps=False)
+
+
+@part("fw_stool", "west_food", tint=("seat", "metal"), note="A bar stool with a low back, light to draw.")
+def fw_stool(P, seat="burgundy", metal="chrome", h=.75):
+    P.solid(-.21, .21, 0, h, -.21, .21)
+    P.seat(0, h, 0)
+    P.lathe([metal, seat, seat], [(.16, h - .06), (.185, h - .045), (.175, h - .005), (0, h)], n=10)
+    for x in (-1, 1):
+        for z in (-1, 1):
+            P.tube(metal, [(x * .19, 0, z * .19), (x * .12, h - .05, z * .12)], .012, 4, caps=False)
+        P.tube(metal, [(x * .165, .26, -.165), (x * .165, .26, .165)], .008, 4, caps=False)
+        P.tube(metal, [(-.165, .26, x * .165), (.165, .26, x * .165)], .008, 4, caps=False)
+    q = [(-.17, -.05), (-.12, -.15), (.12, -.15), (.17, -.05)]
+    for (x0, z0), (x1, z1) in zip(q, q[1:]):
+        P.poly(seat, [(x0, h + .03, z0), (x1, h + .03, z1), (x1 * 1.05, h + .20, z1 * 1.1), (x0 * 1.05, h + .20, z0 * 1.1)], two=True)
+
+
+@part("fw_dome", "west_food", mount="ceiling", tint=("shade_",), note="An enamelled dome lamp, light to draw.")
+def fw_dome(P, shade_="forest/plain", drop=.9):
+    P.tube("black", [(0, 0, 0), (0, -drop + .24, 0)], .004, 3, caps=False)
+    pr = [(.21, 0), (.18, .085), (.06, .17), (.03, .25)]
+    P.lathe(shade_, pr, 0, -drop, 0, n=10)
+    P.lathe("white", [(.045, .165), (.175, .082), (.205, 0)], 0, -drop, 0, n=10)
+    P.ball("bulb", 0, -drop + .06, 0, .040, 6)
+    P.lamp(0, -drop + .02, 0, 1.0)
+
+
+@part("fw_duct", "west_food", mount="ceiling", tint=("metal",), note="Three metres of round duct along x, light to draw: set them end to end.")
+def fw_duct(P, metal="steel", w=3.0, r=.2, drop=.35):
+    y = -drop - r
+    P.lathe(metal, [(r, -w / 2), (r, w / 2)], 0, y, 0, "x", 10)
+    for x in (-w / 2, 0) if P.near else ():
+        P.lathe(shade(metal, .8), [(r, x), (r + .012, x + .02), (r + .012, x + .05), (r, x + .07)], 0, y, 0, "x", 10)
+    for x in (-w / 2, w / 2):
+        P.lathe("charcoal", [(0, x), (r - .001, x)] if x < 0 else [(r - .001, x), (0, x)], 0, y, 0, "x", 10)
+    for x in (-w / 4, w / 4):
+        for z in (-r - .012, r + .012):
+            P.poly("steel", [(x - .015, 0, z), (x + .015, 0, z), (x + .015, y, z), (x - .015, y, z)], two=True)
 
 
 parts = family(__name__)
