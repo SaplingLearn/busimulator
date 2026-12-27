@@ -102,6 +102,22 @@ def flags(m, y, start, skip=()):
                 m.rod("qu_cream", Z(q, y + 0.12), Z(e, y + 0.12), 0.02, 4), m.rod("qu_cream", Z(e, y + 0.18), Z((e[0] + n[0] * 0.02, e[1] + n[1] * 0.02), y + 0.0), 0.055, 6, True)
 
 
+def skyline(m, y):
+    """The big red cloth on the brick of the east side: white houses in a row, no words. The houses are nobody's."""
+    a, b, n = edges(0.0)[5]
+    v = (a[1] + b[1]) / 2
+    Q = lambda mat, s0, h0, s1, h1, z: face(m, mat, [Z((a[0] - z, v - s), y + h) for s, h in ((s0, h0), (s1, h0), (s1, h1), (s0, h1))], (-1, 0, 0))
+    Q("qu_white", -2.35, -0.66, 2.35, 0.72, 0.03), Q("#8c1f2c", -2.29, -0.60, 2.29, 0.66, 0.034)
+    s = -2.0
+    for w, h, k in ((0.34, 0.62, 2), (0.26, 0.86, 1), (0.42, 0.50, 3), (0.30, 1.02, 2), (0.36, 0.70, 2), (0.24, 0.42, 1)):
+        Q("qu_ink_white", s, -0.52, s + w, -0.52 + h, 0.038)
+        for i in range(k):                                  # rows of windows as dark bands
+            for j in range(int(h / 0.2)):
+                x = s + 0.05 + (w - 0.05) * i / k
+                Q("#26282b", x, -0.46 + 0.2 * j, x + (w - 0.05) / k - 0.05, -0.36 + 0.2 * j, 0.041)
+        s += w + 0.03
+
+
 def gallery(m, y, seed):
     """A closed floor behind its parapet: wall, doors, pictures, a row of lamps. Nobody gets there."""
     c, D = y + 2.72, -3.0
@@ -281,8 +297,8 @@ def build(H):
         I._fence(a, b, UP - 0.3, UP + TOP, 0.13)
     I.stair_runs.append((m, (hall, sgal, ngal)))
     m = Mesh()
-    flags(m, UP, 0, skip=(6,))
-    # a banner on the brick of the east side
+    flags(m, UP, 0, skip=(5,))
+    skyline(m, UP)
     for y in (y for y in UPPER):
         parapet(m, y, False), gallery(m, y, round(y))
         flags(m, y, round(y * 3))

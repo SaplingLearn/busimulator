@@ -273,3 +273,32 @@ def parts(K):
             P.solid(-0.60, 0, 0.60, 0.64, 2.0), P.light(0, 1.2, 0.9, 0.3)
         else:
             m.quad("#a8705c", (-0.55, 0.3, 0.625), (0.55, 0.3, 0.625), (0.55, 1.7, 0.625), (-0.55, 1.7, 0.625))
+
+    # ---- light versions of what stands here by the dozen
+    @part("qu_board", mount="wall")                        # a white board with a few lines on it
+    def _(m, P):
+        m.box("qu_frame", -1.2, 0.88, 0, 1.2, 2.10, 0.03, "-z"), m.quad("qu_ink_white", (-1.16, 0.92, 0.032), (1.16, 0.92, 0.032), (1.16, 2.06, 0.032), (-1.16, 2.06, 0.032))
+        if P:
+            m.box("qu_frame", -0.5, 0.85, 0.03, 0.5, 0.875, 0.09, "-z")
+            for k, (x0, x1, y, c) in enumerate(((-0.95, -0.2, 1.82, "#2c4a94"), (-0.95, -0.4, 1.68, "#2c4a94"), (-0.95, -0.3, 1.54, "#2c4a94"), (0.1, 0.9, 1.75, "#b83a34"), (0.1, 0.12, 1.2, "#26282b"), (0.1, 0.9, 1.2, "#26282b"))):
+                m.quad(c, (x0, y, 0.034), (x1, y, 0.034), (x1, y + (0.5 if k == 4 else 0.02), 0.034), (x0, y + (0.5 if k == 4 else 0.02), 0.034))
+
+    @part("qu_clock", mount="wall")
+    def _(m, P):
+        with m.at(0, 2.2, 0, rx=90):
+            m.cyl("qu_black", 0, 0, 0, 0.03, 0.16, n=10 if P else 6), m.cyl("qu_ink_white", 0, 0, 0.03, 0.033, 0.14, n=10 if P else 6)
+        if P:
+            m.quad("qu_ink", (-0.006, 2.2, 0.036), (0.006, 2.2, 0.036), (0.006, 2.31, 0.036), (-0.006, 2.31, 0.036)), m.quad("qu_ink", (0, 2.194, 0.036), (0.08, 2.194, 0.036), (0.08, 2.206, 0.036), (0, 2.206, 0.036))
+
+    @part("qu_projector", mount="ceiling")                 # on a thin tube, its lens towards +z
+    def _(m, P):
+        m.rod("qu_white", (0, -0.38, 0), (0, 0, 0), 0.018, 4), m.box("qu_white", -0.19, -0.52, -0.15, 0.19, -0.38, 0.15)
+        if P:
+            m.box("qu_black", 0.03, -0.49, 0.15, 0.13, -0.41, 0.17, "-z")
+
+    @part("qu_pc")                                         # screen and keyboard; who sits there is at +z
+    def _(m, P):
+        m.box("qu_black", -0.26, 0.10, -0.03, 0.26, 0.42, 0.0, "" if P else "-x+x-y")
+        m.quad("qu_screen", (-0.24, 0.12, 0.002), (0.24, 0.12, 0.002), (0.24, 0.40, 0.002), (-0.24, 0.40, 0.002))
+        if P:
+            m.box("qu_black", -0.03, 0, -0.06, 0.03, 0.12, -0.03, "-y"), m.box("qu_black", -0.12, 0, -0.12, 0.12, 0.012, 0.02, "-y"), m.box("qu_grey", -0.21, 0, 0.10, 0.19, 0.018, 0.22, "-y")

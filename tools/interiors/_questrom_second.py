@@ -179,20 +179,20 @@ def teaching(H):
         board_wall(H, r, "front", x, bw, (*P(-1.5, 1.35), P.rot(0.25, 1)), n)
         I.put(r, "qu_folding", *P(0.55, 1.45), 0)
         ceiling(H, r, 3 if u1 - u0 > 10 else 2, True)
-        I.wall_put(r, "clock_wall", "back", u0 + (u1 - u0) * 0.38, y=0.25), I.ceil_put(r, "projector", *P(0, 4.6), P.rot(0, -1), drop=0.0)
+        I.wall_put(r, "qu_clock", "back", u0 + (u1 - u0) * 0.38, y=0.25), I.ceil_put(r, "qu_projector", *P(0, 4.6), P.rot(0, -1), drop=0.0)
         I.ceil_put(r, "exit_ceiling", *P(-(u1 - u0) / 2 + 0.9 if n != "240" else -3.5, 0.5), 0, drop=0.24)
     # 211 lies along the passage, its board on the passage's side
     r, P = R["classroom 211"], Frame((32.42, 22.1), (-1, 0))
     lecture(H, "211", P, 6.45, 8.12, (10, 14, 16, 16))
     board_wall(H, r, "right", 22.1, 7.2, (*P(-1.5, 1.35), P.rot(0.25, 1)), "211"), I.put(r, "qu_folding", *P(0.55, 1.45), 90)
-    ceiling(H, r, 3, False), I.wall_put(r, "clock_wall", "left", 24.6, y=0.25), I.ceil_put(r, "projector", *P(0, 4.6), P.rot(0, -1))
+    ceiling(H, r, 3, False), I.wall_put(r, "qu_clock", "left", 24.6, y=0.25), I.ceil_put(r, "qu_projector", *P(0, 4.6), P.rot(0, -1))
     # 208, the big one over the avenue: six rows, 96 seats
     r = R["classroom 208"]
     u0, v0, u1, v1 = SOUTH["208"]
     P = Frame(((u0 + u1) / 2, v1), (0, -1))
     lecture(H, "208", P, (u1 - u0) / 2, v1 - v0, (10, 14, 18, 18, 18, 18), rise=0.20, r0=4.0, pitch=1.42)
     board_wall(H, r, "back", (u0 + u1) / 2, 7.8, (*P(-1.6, 1.35), P.rot(0.25, 1)), "208"), I.put(r, "qu_folding", *P(0.6, 1.45), 0)
-    ceiling(H, r, 3, False), I.wall_put(r, "clock_wall", "left", 3.2, y=0.3), I.ceil_put(r, "projector", *P(0, 5.0), P.rot(0, -1))
+    ceiling(H, r, 3, False), I.wall_put(r, "qu_clock", "left", 3.2, y=0.3), I.ceil_put(r, "qu_projector", *P(0, 5.0), P.rot(0, -1))
     # the two flat rooms: white tables, black chairs in threes
     for n in ("212", "210"):
         r, rng = R[f"classroom {n}"], H.b.rng(f"classroom {n}")
@@ -208,7 +208,7 @@ def teaching(H):
                     if rng.random() < 0.10:
                         I.put(r, "laptop", *P(t, d + 0.05), P.rot(0, 1), y=0.74, loose=True)
         board_wall(H, r, "back", (u0 + u1) / 2, 4.7, (*P(-1.6, 1.3), P.rot(0.25, 1)), n)
-        ceiling(H, r, 2, False), I.wall_put(r, "clock_wall", "left", 6.0, y=0.25), I.ceil_put(r, "projector", *P(0, 4.2), P.rot(0, -1))
+        ceiling(H, r, 2, False), I.wall_put(r, "qu_clock", "left", 6.0, y=0.25), I.ceil_put(r, "qu_projector", *P(0, 4.2), P.rot(0, -1))
 
 
 def meeting(H, n, table, chairs, wall, at):
@@ -223,7 +223,7 @@ def meeting(H, n, table, chairs, wall, at):
         I.put(r, "qu_chair_net", u + x * c + z * s, v + x * s - z * c, rot + t + rng.uniform(-14, 14), tint=NET)
         if rng.random() < 0.3:
             I.put(r, rng.choice(("laptop", "papers")), u + x * 0.9 * c + z * 0.25 * s, v + x * 0.9 * s - z * 0.25 * c, rot + t + 180, y=0.74, loose=True)
-    I.wall_put(r, "whiteboard", wall, at)
+    I.wall_put(r, "qu_board", wall, at)
     for k in (0.3, 0.7):
         I.ceil_put(r, "qu_panel_lamp", *((u0 + (u1 - u0) * k, (v0 + v1) / 2) if u1 - u0 > v1 - v0 else ((u0 + u1) / 2, v0 + (v1 - v0) * k)), 0 if u1 - u0 > v1 - v0 else 90)
 
@@ -437,14 +437,14 @@ def library(H):
     def desk(r, v):
         """A desk of red-brown wood at the window with a screen on it."""
         I.item(r, (0.40, v - 0.62, 0.70, 1.02, v + 0.62, 0.74), "qu_wood", solid=False), I.item(r, (0.42, v - 0.60, 0, 0.98, v - 0.57, 0.70), "qu_wood", solid=False), I.item(r, (0.42, v + 0.57, 0, 0.98, v + 0.60, 0.70), "qu_wood", solid=False)
-        I.solid(r, (0.40, v - 0.62, 1.02, v + 0.62), 0, 0.74), I.put(r, "computer_set", 0.72, v, 90, y=0.74, loose=True)
+        I.solid(r, (0.40, v - 0.62, 1.02, v + 0.62), 0, 0.74), I.put(r, "qu_pc", 0.72, v, 90, y=0.74, loose=True)
 
     for v in (24.2, 25.6, 27.0, 28.4, 29.8, 32.2, 33.6):     # desks with screens at the windows on Silber Way
         desk(n, v), I.put(n, "qu_chair_four", 1.40, v, 270, tint="#4a4e52", tint2="#8f9396")
     for v in (12.4, 13.8, 15.2, 16.6, 18.0, 19.4):
         desk(s, v), I.put(s, "qu_chair_four", 1.40, v, 270, tint="#4a4e52", tint2="#8f9396")
     I.wall_put(n, "picture_abstract", "right", 25.5, y=0.15), H.words(n, "front", 20.4, 2.5, "QUIET FLOOR", 0.14, 2.4, "qu_ink"), H.words(s, "back", 18.6, 2.5, "REFERENCE", 0.14, 2.4, "qu_ink")
-    I.wall_put(s, "bookcase_wide", "back", 16.0, tint="#74301f"), I.wall_put(s, "bookcase_wide", "back", 17.3, tint="#74301f"), I.put(n, "copier", 25.9, 39.7, 180), I.put(n, "bin_recycling", 13.3, 23.4, 270)
+    I.put(s, "qu_periodicals", 15.9, 12.55, 0), I.put(n, "copier", 25.9, 39.7, 180), I.put(n, "bin_recycling", 13.3, 23.4, 270)
     with I.frame(n, 4.45, 22.9, 0, 2.35) as f:               # a board with a word hung from the ceiling
         f.box("qu_wood", -0.75, 0, -0.02, 0.75, 0.2, 0.02), I._letters(f, "PERIODICALS", 0, 0.10, 0.02, 1.3, 0.1, 0.002, mat="qu_gold")
         for x in (-0.6, 0.6):

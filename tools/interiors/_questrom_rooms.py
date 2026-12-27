@@ -221,7 +221,7 @@ def reception(H, r, words, desk, seats, seed):
     c, s = math.cos(math.radians(rot)), math.sin(math.radians(rot))
     I.solid(r, [(u + x * c + z * s, v + x * s - z * c) for x, z in ((-1.5, 0.32), (1.5, 0.32), (1.5, -0.45), (-1.5, -0.45))], 0, 1.1)
     P = lambda x, z: (u + x * c + z * s, v + x * s - z * c)
-    I.put(r, "computer_set", *P(-0.5, -0.2), rot + 180, y=0.74, loose=True), I.put(r, "qu_chair_net", *P(-0.5, -0.82), rot, tint="#5c6064")
+    I.put(r, "qu_pc", *P(-0.5, -0.2), rot + 180, y=0.74, loose=True), I.put(r, "qu_chair_net", *P(-0.5, -0.82), rot, tint="#5c6064")
     for a, b, t in seats:
         I.put(r, "qu_armchair", a, b, t, tint="#8c3a34")
     for k in range(3):
