@@ -2195,7 +2195,7 @@ def paint_specific_bands(cv, rng):
     # granite / cast-stone hotel base with tall round-headed windows
     oy = B_HOTEL_BASE * BAND_H
     paint_stone(cv, oy, (190, 180, 164), (150, 142, 128), rng, course=8, block=48, kind="ashlar_large")
-    paint_round_arch(cv, oy, 64, 26, 58, 22, None, grad=((70, 80, 92), (40, 46, 56)), shadow=1.6, clip=8)
+    paint_round_arch(cv, oy, 64, 26, 58, 22, None, grad=((70, 80, 92), (40, 46, 56)), shadow=1.6, ky=22 / 18)
     register_window(oy, 44, 16, 84, 58)
     cv.rect(62, oy + 14, 66, oy + 58, (170, 162, 146))
     cv.rect(62, oy + 14, 62.5, oy + 58, (186, 178, 162))
