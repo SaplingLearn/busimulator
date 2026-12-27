@@ -124,8 +124,10 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
         for (const [f, u] of [[0.16, 0.03], [0.26, 0.1], [0.27, 0.2]]) { const b = [p.x + p.tx * d * f + p.nx * u, y + 0.565, p.z + p.tz * d * f + p.nz * u]; K.beam(a, b, 0.03, 0.31, true); a = b; }
         continue;
       }
-      const e = { x: p.x + p.tx * d * 2.4 + p.nx * 0.5, z: p.z + p.tz * d * 2.4 + p.nz * 0.5 };
-      set('mid', FIN.steel, col); K.beam([p.x, y + 0.56, p.z], [e.x, y + 0.12, e.z], 0.06, 0.3, true);
+      // (over one more post, and with its tip in the ground: an end in the air is no end)
+      const to = (s, u) => ({ x: p.x + p.tx * d * s + p.nx * u, z: p.z + p.tz * d * s + p.nz * u }), m = to(1.2, 0.1), e = to(3.3, 0.45), yE = low(e.x, e.z) - 0.17;
+      set('mid', FIN.steel, col); K.beam([p.x, y + 0.565, p.z], [m.x, y + 0.5, m.z], 0.06, 0.31, true); K.beam([m.x, y + 0.5, m.z], [e.x, yE, e.z], 0.06, 0.31, true);
+      set('mid', FIN.steel, 0x8f9596); K.box([m.x + p.nx * 0.1, y + 0.3, m.z + p.nz * 0.1], [0.045, 0.31, 0.07], [p.tx, p.tz], 'b');
       set('close', FIN.plain, 0xe0b429); K.box([p.x + p.tx * d * 0.2 - p.nx * 0.05, y + 0.6, p.z + p.tz * d * 0.2 - p.nz * 0.05], [0.02, 0.16, 0.14], [p.tx, p.tz]);
       K.col = 0x1f2020; for (const k of [-0.08, 0.04]) K.box([p.x + p.tx * d * 0.2 - p.nx * 0.05, y + 0.6 + k, p.z + p.tz * d * 0.2 - p.nz * 0.05], [0.024, 0.025, 0.142], [p.tx, p.tz]);
     }
@@ -248,8 +250,15 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
     }
   }
   const own = identifyBBranch(data).ids; // (the trolley line draws its own: a second track here lay like a lid over its ramp)
-  const nearCampus = (r) => { const p = r.pts; for (let i = 0; i < p.length; i += 2) if (p[i] > -760 && p[i] < 1400) return true; return false; };
-  data.rails.forEach((r, i) => { if (r.track && !own.has(i) && nearCampus(r)) track(r); });
+  // (-800: with the siding that goes on into the western yard; without it the rails stopped dead beside the street)
+  const nearCampus = (r) => { const p = r.pts; for (let i = 0; i < p.length; i += 2) if (p[i] > -800 && p[i] < 1400) return true; return false; };
+  // a scrap of siding beside the cutting that joins no other track is not laid: rails that begin and end in the paving
+  const reach = (r) => {
+    const all = new Set([r]); let sum = 0;
+    for (const o of all) { const p = o.pts; for (let i = 0; i + 3 < p.length; i += 2) sum += hyp(p[i + 2] - p[i], p[i + 3] - p[i + 1]); for (const q of data.rails) if (!all.has(q) && [0, p.length - 2].some((i) => q.pts.some((x, k) => k % 2 === 0 && hyp(x - p[i], q.pts[k + 1] - p[i + 1]) < 3) || [0, q.pts.length - 2].some((k) => hyp(q.pts[k] - p[i], q.pts[k + 1] - p[i + 1]) < 3))) all.add(q); }
+    return sum;
+  };
+  data.rails.forEach((r, i) => { if (r.track && !own.has(i) && nearCampus(r) && reach(r) > 100) track(r); });
 
   // ---- the tram line in Beacon Street: poles between the tracks, wires, two low platforms -----------------------------
   if (way(data, 't39')?.track) {
