@@ -54,6 +54,55 @@ m/s drives the legs in pose `walk`), `out.prop(k, x, y, z, h, pitch, roll)` (k f
 **Talk.** Within `r` of the spot the hint reads `E · <hint>`. Each press says the next line on a small card. A `gift` is taken
 once and kept in the browser (`src/happenings/pocket.js`; no menu yet). Short, dry, kind lines. Invented names only, no real club, band, firm or cause.
 
+## Errands: what else the engine can do, and how to write one
+
+An errand (`src/errands/`) is a small job for somebody on the campus. Every place of it (who asks, who waits, a board) is an event as
+above, made by `src/errands/index.js` and given to `createHappenings(ctx, { events })` behind the ordinary ones. For them the engine
+learned a few things that any event may use; what was there before works as it did.
+
+| New | What it does |
+|---|---|
+| `on: () => bool` of a thing, a person, a talk spot | is it there now? asked every picture. Not for what is `solid`; a person with `on` needs `moves: true` |
+| `far` of a thing | drawn up to so many metres (else 210, small ones 45) |
+| `faces: true` of a thing | turns its front to the camera: the sign over a head |
+| `out.lift(k, x, y, z, h, pitch, roll, long)` | as `out.prop`, but y is a height of the world, not above the ground: for what is carried, on bridges too. `long` stretches it from front to back (a piece of a lead) |
+| `out.person(..., speed, y)` | y: the height of his feet |
+| `out.mover(x, z, vx, vz)` | somebody without a body of the crowd (a dog): walkers go round him |
+| `soft: true` of a person | does not stop the player (who walks beside him) |
+| `as: 'ana'` of a person | the same look wherever `as` is the same |
+| `hint` as a getter, `say() -> { who, line, note? }` of a talk spot | words that depend on how things stand; `say` takes the place of `lines` |
+| `everyDay: true`, `atOnce: true` of an event | the same people after midnight; no putting up and no walking in |
+| `happenings.say({ who, line, note? }, x, z, r)` | the card, without having been asked |
+
+Cars now stop for whoever an event moves (`begin()` in `src/life-core.js`), as they do for the player. What the player holds:
+`player.character.setHold(name)`, one of `HOLDS` in `src/character.js`; `handAt` is where the hand is. An event's `at` may be moved while the
+game runs: the one called `errand/along` stays with the player and draws what he carries and who comes along.
+
+To add one: write `src/errands/<id>.js`, add an import and an entry to `src/errands/all.js`, run `node --expose-gc tools/test_errands.mjs <id>`.
+
+```js
+export default {
+  id: 'coffee', title: 'Coffee, still warm', blurb: 'One line for the passport.', hours: [7, 19],
+  carry: 'cup',                         // a name in CARRIED (src/errands/things.js); or one for each step: [null, 'keys']
+  along: { who: 'dog', name: 'Biscuit', from: 3, at: 'dog', home: 'giver', wait: '...' },  // instead: who comes along, from which step, from where to where
+  ask: { line: 'What is needed.', yes: 'Take it' }, go: 'Said after the yes.', back: 'When it is given back.', after: 'When it is done.',
+  places: [                             // the first is always 'giver'
+    { id: 'giver', who: 'Theo', x, z, r, talk: { x, z, r }, sign: { x, y, z }, people: [...], props(kit, s) {}, pictures: {},
+      actor: { x, z, h },               // the dog or the person of `along`, where it waits or ends up
+      idle: { when: 'done', hint, who, line } },  // what one hears there when nothing is to be done
+  ],
+  steps: [{ at: 'bench', todo: 'The line on the screen', hint: 'What E does', say: { who, line } }],   // skip: true: only a help, may be left out
+};
+```
+
+`any: true` lets the steps be done in any order (`says` are the answers). `slow` is said when who carries it runs. In `props(kit, s)`: `s.mine()` the errand is
+under way, `s.isDone()`, `s.step()`, `s.put(k)` step k is done. The rules: no clock, no failing; one at a time; E at the giver gives it back;
+the state is one entry in localStorage (`busimulator.errand`) and starting over in the passport clears it. Fixed cameras show no sign and no line.
+
+**Who comes along** (`src/errands/follower.js`): goes where the player went (a trail of points that had room for him), cuts a corner only over free,
+level ground and never over a road, walks beside him where there is room, waits for cars, and asks the walking map when the player came out of
+another door. Nobody is ever put anywhere while the camera sees it.
+
 ## What the engine does
 
 - Within 190 m of the circle an open event is set up, beyond 220 m taken away. Out of sight that happens at once. In sight
