@@ -34,6 +34,7 @@ export const KIND = {
   treePit: K.soil, crossBrickA: K.brickRoad, crossBrickB: K.brickRoad, plazaGranite: K.paver, plazaBand: K.paver, seal: K.granite, sealRing: K.granite,
   unionBrick: K.brick, arenaBrick: K.brick, unionCourse: K.plain, kenmorePaver: K.herring, kenmoreBrick: K.brick, kenmoreSoldier: K.brickRoad,
   turfA: K.turf, turfB: K.turf, patioPaver: K.paver, patioJoint: K.granite,
+  fieldLine: K.turf, fieldFaint: K.turf, fieldTurf: K.turf, fieldGrass: K.turf, fieldDirt: K.soil, courtLine: K.plain, trackRubber: K.plain, courtClay: K.soil, courtOut: K.plain, courtIn: K.plain, courtAsphalt: K.fresh, // src/sports-fields.js
   coverLot: K.lot, coverCourt: K.slab, coverBrick: K.brick, coverGravel: K.ballast, coverWood: K.litter, coverLawn: K.grass, coverKerb: K.granite, coverEarth: K.soil, // src/cover.js
 };
 const KINDS = Object.keys(K).length;

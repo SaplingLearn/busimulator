@@ -21,5 +21,9 @@ and addresses are left out. Terms as far as they could be read on 2026-12-26: th
 nothing more; the layer page on mass.gov refused to open for a program, and a search result quotes its FAQ (public records, free to use,
 credit to MassGIS requested). Read the page once by hand before anything is sold: https://www.mass.gov/info-details/massgis-data-2016-land-coverland-use
 
+`openstreetmap-sports.json.gz` is what the map says about the playing fields (sport, ground, light, running track, small stands, fences,
+gates, the stadium's outline), fetched by `node tools/fetch_sports.mjs --refresh`; without the flag the tool only writes `src/sports-data.js`
+from it. Names are left out. `src/sports-data.js` stays under the ODbL.
+
 `public/data/street-records.json` mixes them, so as a whole it is offered under the ODbL 1.0, like `ground.json`.
 Sources that were found and not used, with the reason: `docs/streets/reports/records.md`.

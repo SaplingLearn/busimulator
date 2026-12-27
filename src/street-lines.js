@@ -6,16 +6,18 @@
 //
 //   { kind: 'pole', x, z, y, lx, lz, top, r0, r1, color }          lx, lz: how far its top leans
 //   { kind: 'wire', a: [x, y, z], b: [x, y, z], sag, r, color }
+//   { kind: 'bar', a: [x, y, z], b: [x, y, z], w, color }           a straight square bar (goals, masts, benches of src/sports-fields.js)
+//   { kind: 'face', p: [[x, y, z] x 4], color }                     a flat face, seen from both sides
 //   { kind: 'fence', a: [x, z], b: [x, z], y, h, bay, color, body }  body: share of the bay that looks filled (0 to 1)
 import * as THREE from 'three';
 import { ChunkedBatch, splitGeometry } from './chunks.js';
 
-export const LINES = { square: 100, pole: 420, wire: 170, fence: 150 }; // m: squares; seen to
-const NAMES = { pole: 'street-pole', wire: 'street-wire', fence: 'street-fence-far' };
+export const LINES = { square: 100, pole: 420, wire: 170, fence: 150, bar: 260, face: 320 }; // m: squares; seen to
+const NAMES = { pole: 'street-pole', wire: 'street-wire', fence: 'street-fence-far', bar: 'street-bar', face: 'street-face' };
 
 export function createStreetLines(ctx, list) {
   if (!list?.length) return null;
-  const B = { pole: build(), wire: build(), fence: build() };
+  const B = Object.fromEntries(Object.keys(NAMES).map((k) => [k, build()]));
   for (const e of list) DRAW[e.kind]?.(B[e.kind], e);
   const parts = [];
   for (const [k, b] of Object.entries(B)) {
@@ -57,6 +59,13 @@ const DRAW = {
       quad(B, [x - ux * w, y - 0.06, z - uz * w], [x + ux * w, y - 0.06, z + uz * w], [x + ux * w, y + 0.06, z + uz * w], [x - ux * w, y + 0.06, z - uz * w], e.color);
     }
   },
+  bar(B, { a, b, w, color: c }) {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) || 1, [x, y, z] = d.map((v) => v / L), h = w / 2, k = Math.hypot(x, z);
+    const s = k < 0.01 ? [h, 0, 0] : [(-z / k) * h, 0, (x / k) * h], t = k < 0.01 ? [0, 0, h] : [(-x * y / k) * h, k * h, (-z * y / k) * h]; // across it, level and upright
+    const at = (p, i, j) => [p[0] + s[0] * i + t[0] * j, p[1] + s[1] * i + t[1] * j, p[2] + s[2] * i + t[2] * j];
+    for (const [i, j, m, n] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) quad(B, at(a, i, j), at(b, i, j), at(b, m, n), at(a, m, n), c);
+  },
+  face(B, e) { quad(B, ...e.p, e.color); },
   wire(B, e) {
     const L = Math.hypot(e.b[0] - e.a[0], e.b[2] - e.a[2]) || 1, n = L > 14 ? 7 : 3, sx = (-(e.b[2] - e.a[2]) / L) * e.r, sz = ((e.b[0] - e.a[0]) / L) * e.r;
     const at = (t) => [e.a[0] + (e.b[0] - e.a[0]) * t, e.a[1] + (e.b[1] - e.a[1]) * t - e.sag * 4 * t * (1 - t), e.a[2] + (e.b[2] - e.a[2]) * t];

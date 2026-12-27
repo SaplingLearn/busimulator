@@ -10,6 +10,8 @@
 //
 // lot    asphalt: yards, alleys, lots        court  slabs: passages, forecourts, courts     brick  small yards behind rows
 // gravel ballast and earth: the rail yard    wood   under groups of trees                   lawn   lawn
+import { onField } from './sports-fields.js';
+
 export const COVER_PATH = 'data/cover.json';
 /** In the order they are painted. */
 export const COVER_KINDS = ['lot', 'court', 'brick', 'gravel', 'wood', 'lawn'];
@@ -62,4 +64,8 @@ export function paintCover(b, near, cover, col, y) {
 }
 
 /** The map with its cover; without one it stays as it is. */
-export function withCover(ground, json) { return json ? { ...ground, cover: decodeCover(json) } : ground; }
+export function withCover(ground, json) {
+  if (!json) return ground;
+  const cover = decodeCover(json); cover.trees = cover.trees.filter((t) => !onField(t.x, t.z)); // (seen from the air a crown hangs over a court; its trunk does not stand in it)
+  return { ...ground, cover };
+}

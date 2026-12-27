@@ -110,7 +110,7 @@ BUILD_CAMPUSES = ("charles-river",)
 
 BU_NAME = re.compile(r"boston univ|\bB\.?U\.?\b|wheelock", re.I)
 SKIP_TYPES = {"garage", "garages", "shed", "hut", "gatehouse", "carport", "construction", "kiosk", "service",
-              "grandstand"}  # Nickerson Field's stands are drawn by the sports-fields layer
+              "grandstand"}  # the one there is, beside the stadium's field, is drawn by west_end_grandstand below
 SKIP_AMENITY = {"bicycle_parking", "shelter"}
 # Single-family houses inside the coarse BU outline are Brookline homes, not BU's.
 HOUSE_TYPES = {"detached", "house"}
@@ -8698,7 +8698,7 @@ def landmark_castle(mesh, b, ctx, rng, vols):
 
 def landmark_garage(mesh, b, ctx, rng, vols):
     """Langsam Garage (278 Babcock St): one level, partly below grade, with New Balance Field on its
-    roof deck (~3.5 m up) behind a ~0.9 m parapet. The deck is left plain for the field layer."""
+    roof deck (~3.5 m up) behind a ~0.9 m parapet."""
     top = 0
     for v in vols:
         v.top = 3.5 - ROOF_UP
@@ -8713,7 +8713,107 @@ def landmark_garage(mesh, b, ctx, rng, vols):
         v.roof_mat = "roof_gravel"
         top = max(top, build_volume(mesh, v, ctx, {b.ref}, rng))
         lmb_garage_detail(mesh, v)
-    return top
+    garage_field(mesh, ctx, max(v.top + roof_up(v.top) for v in vols))
+    return top  # (its thin masts do not make it a taller building)
+
+
+# The hockey field on the garage's roof: the corners of its turf and of the small stand, [lng, lat] (OpenStreetMap ways
+# 1026274041 and 1026274039). Bright green inside the field, darker round it (READ: the 2022 renovation), flood-lit (OSM).
+GARAGE_TURF = [(-71.1224918, 42.3539338), (-71.1226311, 42.3532952), (-71.1212211, 42.3531265), (-71.1210819, 42.3537661)]
+GARAGE_STAND = [(-71.1222152, 42.3531977), (-71.1216576, 42.3531319), (-71.1216513, 42.3531639), (-71.1222097, 42.3532279)]
+GARAGE_MASTS = [(34.0, 38.6), (-34.0, 38.6), (34.0, -38.6), (-34.0, -38.6)]  # from the middle, along and across (ESTIMATE); src/sports-fields.js lights them
+GARAGE_MAST_H = 16.0
+
+
+def garage_field(mesh, ctx, y0):
+    """Field hockey to the rules (FIH), 91.4 by 55 m: side, back, centre and 23 m lines, shooting circles 14.63 m from
+    the goal posts, penalty spots 6.475 m out, goals 3.66 by 2.14 by 1.2 m with dark boards; layers 12 cm apart, as
+    on the ballpark, so nothing z-fights. The small stand and four light masts beside it."""
+    det = mesh.detail
+    q = [ctx.frame.to_local(*p) for p in GARAGE_TURF]
+    c = (sum(p[0] for p in q) / 4, sum(p[1] for p in q) / 4)
+    e = (q[2][0] - q[1][0] + q[3][0] - q[0][0], q[2][1] - q[1][1] + q[3][1] - q[0][1])
+    el = math.hypot(*e)
+    e = (e[0] / el, e[1] / el)
+
+    def at(a, b):  # a along the field, b across it, to the left
+        return (c[0] + e[0] * a - e[1] * b, c[1] + e[1] * a + e[0] * b)
+    L, W, w = 45.7, 27.5, 0.1
+    box = [at(L, W), at(-L, W), at(-L, -W), at(L, -W)]
+    mesh.flat("roof_green", [oriented(q, True), oriented([at(L + 1, W + 1), at(-L - 1, W + 1), at(-L - 1, -W - 1), at(L + 1, -W - 1)], False)], y0 + 0.05, True)
+    mesh.flat("grass", [oriented([at(L + 1, W + 1), at(-L - 1, W + 1), at(-L - 1, -W - 1), at(L + 1, -W - 1)], True)], y0 + 0.05, True)
+
+    def stripe(pts):
+        mesh.flat("trim_white", [oriented([at(*p) for p in pts], True)], y0 + 0.17, True)
+
+    def line(a0, b0, a1, b1):
+        ln = math.hypot(a1 - a0, b1 - b0)
+        p, r = -(b1 - b0) / ln * w / 2, (a1 - a0) / ln * w / 2
+        stripe([(a0 - p, b0 - r), (a1 - p, b1 - r), (a1 + p, b1 + r), (a0 + p, b0 + r)])
+
+    def arc(a, b, r, t0, t1, n):
+        for k in range(n):
+            u, v = t0 + (t1 - t0) * k / n, t0 + (t1 - t0) * (k + 1) / n
+            stripe([(a + math.cos(u) * r, b + math.sin(u) * r), (a + math.cos(v) * r, b + math.sin(v) * r),
+                    (a + math.cos(v) * (r - w), b + math.sin(v) * (r - w)), (a + math.cos(u) * (r - w), b + math.sin(u) * (r - w))])
+    for s in (1, -1):
+        line(-L, s * (W - w / 2), L, s * (W - w / 2))
+        line(s * (L - w / 2), -W, s * (L - w / 2), W)
+        line(s * (L - 22.9), -W, s * (L - 22.9), W)
+        line(s * (L - 14.63 + w / 2), -1.83, s * (L - 14.63 + w / 2), 1.83)
+        side = math.pi if s > 0 else 0.0
+        arc(s * L, 1.83, 14.63, math.pi / 2, side, 12)
+        arc(s * L, -1.83, 14.63, -math.pi / 2, -side, 12)
+        line(s * (L - 6.475) - 0.08, 0, s * (L - 6.475) + 0.08, 0)
+        g = L + 0.03  # the goal: posts, crossbar, the boards round its foot; behind it the slanting frame
+        bar = 0.05
+        for b in (1.83 + bar / 2, -1.83 - bar / 2):
+            mesh.box("trim_white", at(s * g, b), e, bar / 2, bar / 2, y0, y0 + 2.14 + bar, top_mat="trim_white")
+            mesh.box("roof_dark", at(s * (g + 0.6), b), e, 0.6, 0.02, y0 + 0.05, y0 + 0.51, top_mat="roof_dark")
+            mesh.box("trim_white", at(s * (g + 1.18), b), e, 0.02, 0.02, y0, y0 + 1.3, top_mat="trim_white")
+        mesh.box("trim_white", at(s * g, 0), e, bar / 2, 1.83, y0 + 2.14, y0 + 2.14 + bar, top_mat="trim_white", bottom=True)
+        mesh.box("roof_dark", at(s * (g + 1.2), 0), e, 0.02, 1.83, y0 + 0.05, y0 + 0.51, top_mat="roof_dark")
+        mesh.box("trim_white", at(s * (g + 1.18), 0), e, 0.02, 1.83, y0 + 1.28, y0 + 1.32, top_mat="trim_white")
+        # close up: the net, as a coarse grid of cords
+        for k in range(1, 13):
+            b = -1.83 + 3.66 * k / 13
+            _garage_cord(det, at(s * (g + 1.18), b), at(s * g, b), y0 + 1.3, y0 + 2.14)
+            det.box("trim_white", at(s * (g + 1.18), b), e, 0.004, 0.004, y0 + 0.5, y0 + 1.3)
+    line(0, -W, 0, W)
+    # the stand: five steps, up and away from the field, with grey benches
+    f0, f1, b1, b0 = (ctx.frame.to_local(*p) for p in GARAGE_STAND)
+    if (f0[0] - c[0]) ** 2 + (f0[1] - c[1]) ** 2 > (b0[0] - c[0]) ** 2 + (b0[1] - c[1]) ** 2:
+        f0, f1, b0, b1 = b0, b1, f0, f1
+    along = (f1[0] - f0[0], f1[1] - f0[1])
+    al = math.hypot(*along)
+    along = (along[0] / al, along[1] / al)
+    back = (b0[0] - f0[0], b0[1] - f0[1])
+    bl = math.hypot(*back)
+    back = (back[0] / bl, back[1] / bl)
+    mid = ((f0[0] + f1[0]) / 2, (f0[1] + f1[1]) / 2)
+    for k in range(5):
+        t = bl * (k + 0.5) / 5
+        p = (mid[0] + back[0] * t, mid[1] + back[1] * t)
+        mesh.box("trim_concrete", p, along, al / 2, bl / 10, y0, y0 + 0.3 * (k + 1), top_mat="trim_concrete")
+        p = (p[0] + back[0] * 0.12, p[1] + back[1] * 0.12)
+        det.box("trim_metal", p, along, al / 2 - 0.2, 0.13, y0 + 0.3 * (k + 1), y0 + 0.3 * (k + 1) + 0.38, top_mat="trim_metal")
+    for a, b in GARAGE_MASTS:
+        p = at(a, b)
+        mesh.box("trim_metal", p, e, 0.12, 0.12, y0, y0 + GARAGE_MAST_H, top_mat="trim_metal")
+        for h in (GARAGE_MAST_H - 0.6, GARAGE_MAST_H + 0.1):
+            mesh.box("trim_metal", p, e, 1.5, 0.08, y0 + h, y0 + h + 0.12, top_mat="trim_metal", bottom=True)
+            for u in (-1.2, 0.0, 1.2):
+                r = (p[0] + e[0] * u, p[1] + e[1] * u)
+                mesh.box("roof_dark", r, e, 0.28, 0.16, y0 + h + 0.12, y0 + h + 0.55, top_mat="roof_dark", bottom=True)
+
+
+def _garage_cord(mesh, p, r, y0, y1):
+    """A thin cord from (p, y0) up to (r, y1), seen from both sides."""
+    d = math.hypot(r[0] - p[0], r[1] - p[1]) or 1.0
+    n = (-(r[1] - p[1]) / d * 0.005, (r[0] - p[0]) / d * 0.005)
+    a = [(p[0] - n[0], y0, -p[1] + n[1]), (p[0] + n[0], y0, -p[1] - n[1]), (r[0] + n[0], y1, -r[1] - n[1]), (r[0] - n[0], y1, -r[1] + n[1])]
+    mesh.face("trim_white", a)
+    mesh.face("trim_white", a[::-1])
 
 
 def lmb_garage_detail(mesh, v):
@@ -8797,6 +8897,13 @@ FT = 0.3048
 # to centre field.
 FENWAY_HOME = (-71.097761, 42.346236)
 FENWAY_CF_BEARING = 43.8
+# The two bullpens in front of the right-field bleachers, end to end (OpenStreetMap, ways 148755799
+# and 148755801, a straight line along each side): their edge towards the field from north to south,
+# then the edge towards the bleachers; the middle point of each is where the two meet. The wall
+# before them is 5 ft high.
+FENWAY_BULLPENS = (((-71.096565, 42.346794), (-71.096477, 42.346616), (-71.096383, 42.346431)),
+                   ((-71.096495, 42.346813), (-71.096407, 42.346635), (-71.096317, 42.346448)))
+FENWAY_BULLPEN_WALL = 5 * FT
 # The light towers: (lng, lat of the mast, top of its lamp bank in metres, lamp heads across,
 # rows, foot of the mast or None for the stand's roof). SEVEN (NRHP 12000069, READ; b5 chunk 5),
 # with four or five rows of lamps: two heavy stanchions standing in the Lansdowne Street sidewalk
@@ -9005,6 +9112,51 @@ def _ballpark_field(mesh, F, hp, ax):
     for s, t in ((B, -B + inset), (2 * B, 0.0), (B, B - inset)):
         mesh.box("trim_white", at(s, t), side_dir, 9 * 0.0254, 9 * 0.0254, Y_DIRT, Y_LINE + 0.06)
     flat("trim_white", [(0.0, 0.0), (0.216, -0.216), (0.432, -0.216), (0.432, 0.216), (0.216, 0.216)], Y_LINE + 0.06)
+
+
+def _ballpark_bullpens(mesh, ctx, F):
+    """Where the pitchers warm up: a strip of grass for each team behind a low padded wall, in each two
+    lanes 60 ft 6 in long with their plate and rubber in rounds of dirt (which end the mounds are at is
+    an estimate), and the warning track along the wall's other side. In the layers of _ballpark_field."""
+    near, far = ([ctx.frame.to_local(*q) for q in side] for side in FENWAY_BULLPENS)
+    if not poly_contains([oriented(F, True)], near[1]):
+        return
+    half = 60.5 * FT / 2
+
+    def bar(p, q, back):  # a stretch of the wall, ending `back` metres before q
+        L = dist(p, q)
+        u = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
+        c = (p[0] + u[0] * (L - back) / 2, p[1] + u[1] * (L - back) / 2)
+        mesh.box("roof_green", c, u, (L - back) / 2, 0.15, 0.0, FENWAY_BULLPEN_WALL)
+        ctx.record([(c[0] + u[0] * a * (L - back) / 2 - u[1] * b * 0.15, c[1] + u[1] * a * (L - back) / 2 + u[0] * b * 0.15)
+                    for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 0.0, FENWAY_BULLPEN_WALL)
+    for k, plate in ((0, -1), (1, 1)):  # the home plates at the two outer ends
+        quad = [near[k], near[k + 1], far[k + 1], far[k]]
+        mesh.flat("grass", [oriented(quad, True)], 0.34, True)
+        a, b = near[k], near[k + 1]
+        L = dist(a, b)
+        u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        v = right_normal(a, b)  # west, into the field
+        track = [a, b, (b[0] + v[0] * 15 * FT, b[1] + v[1] * 15 * FT), (a[0] + v[0] * 15 * FT, a[1] + v[1] * 15 * FT)]
+        mid = (sum(p[0] for p in quad) / 4, sum(p[1] for p in quad) / 4)
+        mesh.flat("fin_rust", [oriented(track, True)], 0.22, True)
+        if k == 0:  # and on round the open end to the track along the outfield wall
+            def on(p, d):
+                return (p[0] - u[0] * d, p[1] - u[1] * d)
+            mesh.flat("fin_rust", [oriented([far[0], a, track[3], on(track[3], 17.5), on(a, 12.2), on(far[0], 5.0)], True)], 0.22, True)
+        e = (u[0] * plate, u[1] * plate)  # from the mounds to the plates
+        for lane in (-1.45, 1.45):
+            def at(s, t):
+                return (mid[0] + e[0] * s + v[0] * (lane + t), mid[1] + e[1] * s + v[1] * (lane + t))
+
+            def flat(mat, st, y):
+                mesh.flat(mat, [oriented([at(s, t) for s, t in st], True)], y, True)
+            for c in (half - 0.2, 0.45 - half):
+                flat("fin_rust", [(c + 1.3 * math.cos(math.pi * i / 8), 1.3 * math.sin(math.pi * i / 8)) for i in range(16)], 0.46)
+            flat("trim_white", [(half, 0.0), (half - 0.216, -0.216), (half - 0.432, -0.216), (half - 0.432, 0.216), (half - 0.216, 0.216)], 0.58)
+            flat("trim_white", [(-half, -FT), (-half - 0.5 * FT, -FT), (-half - 0.5 * FT, FT), (-half, FT)], 0.58)
+        bar(a, b, 0.0 if k == 0 else 0.4)
+    bar(near[1], far[1], 0.0)  # between the two
 
 
 def _complement(gaps):
@@ -9364,6 +9516,7 @@ def landmark_ballpark(mesh, b, ctx, rng, vols):
         top = max(top, mast_top)
     # 7. The field: a real-size diamond (see _ballpark_field).
     _ballpark_field(mesh, F, hp, ax)
+    _ballpark_bullpens(mesh, ctx, F)
     # 8. Dugouts along both baselines, the yellow foul poles (Pesky's Pole in right), the
     #    centre-field video board (lit after dark) and the manual scoreboard on the Monster.
     pp = (-ax[1], ax[0])
@@ -11765,14 +11918,15 @@ WEST_END_GROUND = 4.8   # ticket office: the arcaded ticket storey (ESTIMATE)
 WEST_END_EAVE = 8.6     # and its eaves: two storeys, "offices on top" (READ storeys, ESTIMATE height)
 WEST_END_BAY = 3.6      # arch spacing (ESTIMATE)
 WEST_END_PITCH = 0.40   # roof pitch, tan(22 deg) (ESTIMATE, a low Spanish Colonial tile roof)
-# The 1915 outer wall (ESTIMATE trace, [lng, lat]): from the grandstand's west corner round the
-# south-west end of the pitch and along its north-west side, 6-8 m off the pitch and clear of the
-# path south of the field, Case Center and the tennis courts; then the 2008 wrought-iron section on
-# the Harry Agganis Way side, ending short of the grandstand so the ramp path into the field stays
-# open as the gate. Where the real wall runs is not in the survey.
-WEST_END_WALL = [(-71.1194923, 42.3528373), (-71.1196165, 42.3528058), (-71.1201434, 42.3535459),
-                 (-71.1188608, 42.3540450)]
-WEST_END_FENCE = [(-71.1188608, 42.3540450), (-71.1183412, 42.3533157)]
+# The 1915 outer wall and, along Harry Agganis Way, the 2008 wrought-iron section (READ), on the outline OpenStreetMap has
+# for the stadium (way/663514809), [lng, lat]: from the grandstand's west corner round the south-west bend of the
+# running track, along its north-west side and across the end to the corner by the street; then the iron section down to the
+# gate beside the grandstand, which stays open: the ramp path into the field goes through it.
+WEST_END_WALL = [(-71.1195053, 42.3528493), (-71.1198315, 42.3528910), (-71.1198996, 42.3529037), (-71.1199831, 42.3529295),
+                 (-71.1200654, 42.3529699), (-71.1201247, 42.3530121), (-71.1201749, 42.3530595), (-71.1202347, 42.3531266),
+                 (-71.1202730, 42.3531821), (-71.1202890, 42.3532494), (-71.1202921, 42.3533202), (-71.1202472, 42.3534995),
+                 (-71.1200482, 42.3536293), (-71.1188498, 42.3540902), (-71.1181859, 42.3538529)]
+WEST_END_FENCE = [(-71.1181859, 42.3538529), (-71.1183277, 42.3532218)]
 WEST_END_FIELD = (-71.11925, 42.35346)        # the pitch centre (ground.json), inside the wall
 WEST_END_WALL_H = 3.6                         # ESTIMATE
 WEST_END_FENCE_H = 2.4                        # ESTIMATE
@@ -12158,7 +12312,7 @@ def landmark_west_end_braves(mesh, b, ctx, rng, vols):
 def west_end_nickerson(mesh, ctx):
     """Nickerson Field's enclosure (READ: the original 1915 Braves Field outer wall round the field,
     except a 2008 wrought-iron section along Harry Agganis Way), the right-field pavilion and the
-    blank billboard along I-90. All ESTIMATE in plan (see WEST_END_WALL)."""
+    blank billboard along I-90 (its place an ESTIMATE; the walls: WEST_END_WALL)."""
     fr = ctx.frame
     loc = lambda ll: fr.to_local(*ll)
     inside = loc(WEST_END_FIELD)
