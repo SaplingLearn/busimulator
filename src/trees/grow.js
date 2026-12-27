@@ -275,6 +275,11 @@ export function growTree(kind, size, seed, opt = {}) {
     if (layers) D = norm([D[0], D[1] * 0.35 + rnd(-0.12, 0.12), D[2]]);
     const s_ = rnd(0.78, 1.2), H = ch * s_, W = cw * s_;
     if (colony && !f.hang) { const y = p[1]; p = add(s[0], D, H * 0.47); if (layers) p[1] = lerp(p[1], y, 0.8); } // its foot on the wood
+    if (f.hang) for (let k = 0; k < 14; k++) { // a curtain hangs from the crown: nothing of it stands up out of the outline
+      const e = add(p, D, -H * 0.5), t = (e[1] - y0) / crownH, c = axisAt(e[1]), x = e[0] - c[0], z = e[2] - c[2], over = Math.hypot(x, z) / (envAt(clamp(t, 0, 1), Math.atan2(x, z)) * 1.04);
+      if (t < 0.97 && over <= 1) break;
+      if (t > 0.6) p[1] -= H * 0.12; else { p[0] -= x * (1 - 1 / over); p[2] -= z * (1 - 1 / over); }
+    }
     const base = add(p, D, -H * 0.5);
     let face = norm(add(add(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), rad, 0.8), V(0, 1, 0), layers ? 2.2 : f.tilt ?? 0.7));
     let X = norm(cross(D, face)); const N = cross(X, D);
@@ -385,8 +390,9 @@ export function growTree(kind, size, seed, opt = {}) {
     const tx = tl % 4, ty = Math.floor(tl / 4), q = [], bend = (R() < 0.5 ? -1 : 1) * lerp(0.07, 0.17, R()) * (f.hang ? 0.4 : 1) * c.W;
     for (const [u, v] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { // v = 1: the foot of the spray
       // folded along its diagonal, and its light turned outward toward each corner: no spray is a flat card
-      const o = add(add(c.X.map((k) => k * u * c.W / 2), c.D, -v * c.H / 2), c.N, u * v * bend), n = norm(add(add(nn, c.X, u * 0.45), c.D, -v * 0.4));
-      q.push(M.vert(add(c.p, o), o, n, (tx + 0.5 + 0.49 * (flip ? -u : u)) / 4, (ty + 0.5 + 0.49 * v) / 4, i / N, bloom ? STYLE.bloom : STYLE.leaf, sway(c.p) + 0.02, bright, col));
+      // (o: from where it hangs or from its middle, the point it grows from in the distance)
+      const o = add(add(c.X.map((k) => k * u * c.W / 2), c.D, ((f.hang ? 1 : 0) - v) * c.H / 2), c.N, u * v * bend), n = norm(add(add(nn, c.X, u * 0.45), c.D, -v * 0.4));
+      q.push(M.vert(add(f.hang ? c.base : c.p, o), o, n, (tx + 0.5 + 0.49 * (flip ? -u : u)) / 4, (ty + 0.5 + 0.49 * v) / 4, i / N, bloom ? STYLE.bloom : STYLE.leaf, sway(c.p) + 0.02, bright, col));
     }
     index.push(q[0], q[1], q[2], q[0], q[2], q[3]);
   });

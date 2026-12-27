@@ -236,7 +236,7 @@ export function treeMaterial(U) {
           float rank = (t.r - 0.49) * 2.6; // 0..1: how far up in the spray this leaf lies (leaves.js: the upper ones are the lighter)
           bool loose = vLeaf.y > 0.75 && (vLeaf.x < 0.5 || vLeaf.x > 0.75); // bare twigs or blossom: no such order
           float fine = 0.5 * log2(max(min(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))), 0.0001)), afar = loose ? 1.0 : smoothstep(0.6, 1.8, fine);
-          a *= mix(smoothstep(-0.12, 0.12, rank - 1.0 + 1.25 * smoothstep(0.1, 0.48, facing)), smoothstep(0.05, 0.2, facing), afar);
+          a *= mix(smoothstep(-0.12, 0.12, rank - 1.0 + 1.25 * smoothstep(0.16, 0.62, facing)), smoothstep(0.05, 0.2, facing), afar);
           if (a < 0.02) discard;
           leafy = 1.0;
           vec3 tone = vColor.rgb;
