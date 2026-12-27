@@ -3,7 +3,7 @@
 Finished on 27 December 2026. What hangs there in reality, with sources: `refs/survey/lamp-banners.md`.
 
 ## What was done
-- 112 lamp posts between Kenmore Square and Packard's Corner carry a pair of printed cloths, 0.79 x 1.52 m each, one either side of
+- 112 lamp posts from Kenmore Square to just past Packard's Corner carry a pair of printed cloths, 0.79 x 1.52 m each, one either side of
   the post. A pair is one picture and reads the same from both directions, never mirrored.
 - Eight pairs. Five bright ones (BIG IDEAS, SUNNY DAYS OUTSIDE, SEEING THE WORLD, THE HOME TEAM, CENTER STAGE, each under a yellow
   ALL FOR): people among drawings on the left, slanted white words on the right, on turquoise, orange, violet and pink. One red pair
