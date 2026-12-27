@@ -32,6 +32,7 @@ import { bakeDecks, bakeFields, bakeLamps } from './look-fields.js';
 import { createStreets } from './streets.js';
 import { addStreetSolids } from './street-solids.js';
 import { edge } from './world-edge.js';
+import { createRoofSign } from './roof-sign.js';
 import { createBeyond, loadBeyond } from './beyond.js';
 
 /** ctx: with scene and params. load: { buildings(), collision(), props(), baked? }, promises of what they are named for. */
@@ -95,6 +96,9 @@ export async function* startRest(ctx) {
   yield ['markings', await createMarkings(ctx)];
   const cityLights = ctx.cityLights = await createCityLights(ctx);
   yield ['cityLights', cityLights];
+  const roofSign = createRoofSign(ctx); // the lit faces over Kenmore Square
+  scene.add(roofSign.mesh);
+  yield ['roofSign', roofSign];
   // the maps that the street's surfaces and the lamps' light go by (src/look.js)
   bakeFields({ bounds: data.bounds, surface, footprints: cityLights.footprints });
   await breathe();

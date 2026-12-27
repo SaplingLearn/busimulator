@@ -21,7 +21,7 @@ upload, for looking only. [BU24], [BU26], [KEN] the university's public shop gui
 - Street numbers over the doors: "no." column, white or bronze, 0.15-0.2 high. Seen numbers: 1030, 880, 534, 540 (A to C doors), 660.
 
 ## Conflicts with the standing rules, for the lead
-- No roof sign at Kenmore stays: the big roof letters of One Kenmore Square and the petrol sign are NOT in the table.
+- The big roof letters of One Kenmore Square are NOT in the table. The CITGO sign is built on its own since 27 December 2026 (owner's exception): `refs/survey/roof-sign.md`.
 - University fronts get nothing or a neutral word (SHIRT, STAGE, BUIM). Student health, IT help, theatre, museum, dining halls, FitRec, arena: no sign proposed.
 
 ## Closed or changed
