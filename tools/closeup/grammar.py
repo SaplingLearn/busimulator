@@ -593,7 +593,7 @@ def _porch(s, w):
     style, fancy = _vary(p, r, "rail", ("slats", "bars", "solid", "bars")), s.style == "victorian"
     thick = 0.13 if fancy else r.choice((0.2, 0.26))
     for k, q in enumerate(runs):
-        gap = None
+        gap, spots = None, []
         if k == 1:
             g = min(max(sd - a, 0.75), q.L - 0.75)
             gap = way = (g - 0.65, g + 0.65)
@@ -605,7 +605,7 @@ def _porch(s, w):
             for t in spots:
                 if 0.1 <= t <= q.L - 0.1:
                     P.post(m, q, t, y, foot, thick, s.trim, fancy)
-        P.rail(m, q, y, style if k == 1 or style == "solid" else "bars", s.trim, gap, back=k != 1, close=s.close(w, sd))
+        P.rail(m, q, y, style if k == 1 or style == "solid" else "bars", s.trim, gap, back=k != 1, close=s.close(w, sd), posts=spots)
     P.steps(m, w, a + sum(way) / 2, 1.3, y, deep, FLOOR)
     s.gap = a, b
     return a, b, deep, y
@@ -959,7 +959,7 @@ def decker(s):
         y0, y1 = (s.ys[k] if k else floor), (s.ys[k + 1] - 0.26 if k + 1 < p.levels else p.eave - 0.34)
         for q in runs:
             main = q.L > deep + 0.2 or len(runs) == 1
-            gap = None
+            gap, spots = None, []
             if main:
                 n = max(1, round((q.L - 0.2) / 3.0))
                 g = min(max(sd - a, 0.75), q.L - 0.75)
@@ -969,7 +969,7 @@ def decker(s):
                     spots = [t for t in spots if not gap[0] - 0.1 < t < gap[1] + 0.1] + [gap[1] + 0.06]
                 for t in spots:
                     P.post(m, q, t, y0, y1, thick, s.trim, fancy=k == p.levels - 1)
-            P.rail(m, q, y0, style, s.trim, gap, back=not main, close=s.close(w, sd))
+            P.rail(m, q, y0, style, s.trim, gap, back=not main, close=s.close(w, sd), posts=spots)
         s.way_in(back, mid, y0 + 0.02, "plain", p.door, k=k)
     P.steps(m, w, sd, 1.3, floor, 0.0, FLOOR)
     s.sides(but=(f,))

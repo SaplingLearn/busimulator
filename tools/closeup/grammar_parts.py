@@ -204,16 +204,21 @@ def run(w, line):
     return [Side(w.p(*p), w.p(*q)) for p, q in zip(line, line[1:])]
 
 
-def rail(m, e, y, style, mat, gap=None, h=0.88, back=False, close=None):
+def rail(m, e, y, style, mat, gap=None, h=0.88, back=False, close=None, posts=()):
     """A balustrade along the side e; gap: (from, to) left open for the steps; back: seen from the porch's other side too;
-    close: the close tier, for the balusters between the few uprights that show from afar."""
+    close: the close tier, for the balusters between the few uprights that show from afar; posts: where a post of the
+    porch stands: the rail ends at a newel beside the steps where there is none."""
     if back:                                                            # the same from behind: right to left
-        rail(m, Side(e.p(e.L, -0.1), e.p(0.0, -0.1)), y, style, mat, gap and (e.L - gap[1], e.L - gap[0]), h, close=close)
+        rail(m, Side(e.p(e.L, -0.1), e.p(0.0, -0.1)), y, style, mat, gap and (e.L - gap[1], e.L - gap[0]), h, close=close, posts=[e.L - t for t in posts])
     spans = [(0.06, e.L - 0.06)] if not gap else [(0.06, gap[0]), (gap[1], e.L - 0.06)]
     for a, b in spans:
         if b - a < (0.7 if gap else 0.25):          # (beside the steps of a small porch there is none)
             continue
         e.box(m, mat, a, b, y + h - 0.07, y + h, -0.1, 0.0, "ft" if gap else "f")
+        if gap:
+            s = b if a < gap[0] else a
+            if min((abs(t - s) for t in posts), default=9.0) > 0.16:
+                e.box(m, mat, s - 0.06, s + 0.06, y, y + h + 0.09, -0.115, 0.015, "ftlr")
         if style == "solid":
             e.quad(m, mat, a, b, y + 0.05, y + h - 0.07, -0.02)
             continue
