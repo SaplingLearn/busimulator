@@ -154,7 +154,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   scene.add(object);
   // With the sun's shadow map on, the character casts a real shadow: the blob is only a faint dark spot under the
   // feet (setLift() puts the opacity back every frame, so turning shadows off restores it).
-  shadow.mesh.onBeforeRender = (renderer) => { if (renderer.shadowMap.enabled && !indoors) shadow.mesh.material.opacity = Math.min(shadow.mesh.material.opacity, 0.3); };
+  shadow.mesh.onBeforeRender = (renderer) => { if (renderer.shadowMap.enabled && !indoors) shadow.mesh.material.opacity = Math.min(shadow.mesh.material.opacity, 0.45); };
 
   const pos = object.position;
   const vel = new THREE.Vector2(); // x, z in m/s

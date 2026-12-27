@@ -39,7 +39,7 @@ const WALK_STRIDES = [0.95, 1.6];   // the two baked walk clips (metres per cycl
 const RUN_STRIDES = [2.1, 3.4];
 const LEAN_RATE = 6;
 const SHADOW_DISTANCE = 90;      // m: no blob shadow beyond this
-const CONTACT = { opacity: 0.36, foot: 0.68, tyre: 0.42, distance: 45 }; // the blob while the sun casts shadows too: small and faint, where the shoes or tyres stand (the map's texels are wider than a leg)
+const CONTACT = { opacity: 0.7, side: 0.28, front: 0.36, stride: 0.22, tyre: 0.18, distance: 45 }; // the blob while the sun casts shadows too (the map's texels are wider than a leg): small and soft, and as long as the step, so that it lies under both shoes, or both tyres
 const CAST_DISTANCE = 120;       // m: nor one from the sun (a person is 14 pixels tall there, the shadow a line; it is the same body once more)
 
 // ---- the animation texture -------------------------------------------------------------------
@@ -316,7 +316,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
         const o = nShadow++ * 16;
         const c = Math.cos(hd[i]), s = Math.sin(hd[i]);
         const rider = e === POSE.ride;
-        const sx = (rider ? 0.42 : 0.5) * h * (contact ? (rider ? CONTACT.tyre : CONTACT.foot) : 1), sz = (rider ? 1.05 : 0.5 * (contact ? CONTACT.foot : 1)) * h;
+        const sx = (contact ? (rider ? CONTACT.tyre : CONTACT.side) : rider ? 0.42 : 0.5) * h, sz = (rider ? 1.05 : contact ? CONTACT.front + CONTACT.stride * Math.min(speed[i], 1.8) : 0.5) * h;
         sm[o] = c * sx; sm[o + 1] = 0; sm[o + 2] = -s * sx; sm[o + 3] = 0;
         sm[o + 4] = 0; sm[o + 5] = 1; sm[o + 6] = 0; sm[o + 7] = 0;
         sm[o + 8] = s * sz; sm[o + 9] = 0; sm[o + 10] = c * sz; sm[o + 11] = 0;
