@@ -280,14 +280,6 @@ const LOTS = { rim: 3, walk: 4.5, core: 5, deep: 46, least: 300 }, seeds = []; /
     if (q.length * CELL * CELL * 1.8 < LOTS.least) continue; // (about so much more lies round the core)
     for (const c of q) { what[c] = near < LOTS.core + 9 && wayIn[c] < LOTS.deep + 8 ? 1 : 2; if (what[c] === 1) lots++; else lawns++; }
   }
-  // what is left beside a lawn (wedges, strips along a railway) belongs to it, and a wide plaza has trees
-  const lawnBy = away((i) => lawn[i] >= 0.5), more = new Float32Array(N).fill(9);
-  for (let i = 0; i < N; i++) {
-    if (inBox(...at0(i), -2 * CELL)) continue; const o = kind[i] && kind[i] !== SURE.lane ? 0.5 - other[i] : -9;
-    if (lawnBy[i] > 0 && lawnBy[i] < 14) more[i] = Math.max(lawnBy[i] - 9, LOTS.walk + 1 - street[i], LOTS.rim - wall[i], o);
-    if (kind[i] === SURE.plaza && other[i] < -2.5 && outBy(...at0(i)) > 1) seeds.push([...at0(i), 2]);
-  }
-  for (let i = 0; i < N; i++) if (more[i] < 4) lawn[i] = Math.max(lawn[i], clamp(0.5 - more[i] / 8, 0, 1));
   const all = away((i) => what[i] > 0), lot = away((i) => what[i] === 1), green = away((i) => what[i] === 2);
   for (let i = 0; i < N; i++) {
     if (all[i] > 16 || inBox(...at0(i), -2 * CELL)) continue; const [x, z] = at0(i), named = kind[i] !== SURE.lane && kind[i] ? 1.5 - other[i] : -9;
@@ -333,7 +325,7 @@ const cars = [];
   console.log(`${cars.length / 3} cars in them`);
 }
 // and on the lawns and islands that were made up above
-{ const was = trees.length; for (const [x, z, island] of seeds) { const far = outBy(x, z), c = Math.round(x / CELL), q = Math.round(z / CELL); if (hash(c, q, 11) < [0.05, 0.22, 0.07][island] * (far < 200 ? 1 : far < 450 ? 0.4 : 0.12)) plant(x + hash(c, q, 12) - 0.5, z + hash(c, q, 13) - 0.5, 0, Math.round(16 + 30 * hash(c, q, 14))); } console.log(`${trees.length - was} trees on them`); }
+{ const was = trees.length; for (const [x, z, island] of seeds) { const far = outBy(x, z), c = Math.round(x / CELL), q = Math.round(z / CELL); if (hash(c, q, 11) < (island ? 0.22 : 0.05) * (far < 200 ? 1 : far < 450 ? 0.4 : 0.12)) plant(x + hash(c, q, 12) - 0.5, z + hash(c, q, 13) - 0.5, 0, Math.round(16 + 30 * hash(c, q, 14))); } console.log(`${trees.length - was} trees on them`); }
 trees.sort((a, b) => Math.floor(a[0] / 60) - Math.floor(b[0] / 60) || a[1] - b[1]);
 const lamps = [], lit = new Near(20);
 for (const o of outer) { if (!STREETS(o) || o.k === 'service') continue; let s = 14, k = 0;
