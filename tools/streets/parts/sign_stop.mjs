@@ -9,7 +9,7 @@ export const budget = 1500;
 
 // ---- shared helpers ---------------------------------------------------------------------------------------
 /** Depths in front of the plate's z: the sheet's front, then what is laid on it. Overlapping pieces differ. */
-export const Z = [0.0095, 0.011, 0.0125, 0.014, 0.0155];
+export const Z = [0.0095, 0.011, 0.0125, 0.014, 0.0155, 0.017];
 const SHEET = 0.003,  TAU = Math.PI * 2;
 const area = (p) => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
 const turn = (a, b, c) => (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
