@@ -127,6 +127,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       const way = wayOf(e.ev, p), y = p.y ?? null;
       return { p, slot, way, x: p.x, z: p.z, gx: NaN, gz: NaN, gy: 0.5, y, h: p.h, pose: POSE[p.pose] ?? POSE.stand, speed: 0, is: atOnce || way.long === 0 ? HERE : COMING, gone: atOnce ? 0 : way.long + i * 1.1, host: p.role === 'host', met: -1, far: false, shown: false, vx: 0, vz: 0, turned: p.h };
     }).filter(Boolean);
+    if (!atOnce) { let first = Infinity; for (const g of e.folk) if (!g.p.moves) first = Math.min(first, g.gone / H.walk); if (first < Infinity) for (const o of e.things) o.wait += first; } // nothing is put up before somebody is there to do it
     stand();
   }
   function takeDown(e) {
@@ -195,7 +196,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       let pose = f.pose, speed = f.speed, h = f.h, up = true;
       if (f.is !== HERE) { // on the way: `gone` m from his place (more than there is of it: not there yet)
         const w = f.way; f.gone += (f.is === COMING ? -1 : 1) * H.walk * dt;
-        if (f.is === COMING && (f.gone <= 0 || (f.gone < w.long && !f.shown && f.far))) { f.is = HERE; f.x = f.p.x; f.z = f.p.z; f.vx = f.vz = 0; f.turned = f.p.h; }
+        if (f.is === COMING && (f.gone <= 0 || (f.gone < w.long && !f.shown && f.far && !seen(f.p.x, e.y, f.p.z, 1)))) { f.is = HERE; f.x = f.p.x; f.z = f.p.z; f.vx = f.vz = 0; f.turned = f.p.h; }
         else if (f.gone >= w.long || (f.is === GOING && !f.shown && f.gone > 0.5)) { up = false; f.vx = f.vz = 0; if (f.is === GOING) f.gone = 1e9; }
         else {
           const g = Math.max(0, f.gone); let k = 1; while (k < w.sum.length - 1 && w.sum[k] < g) k++;

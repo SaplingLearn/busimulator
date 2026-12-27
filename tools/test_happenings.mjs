@@ -118,6 +118,16 @@ for (const ev of events) {
     clock.hours = mid; ctx.culling.sphereVisible = () => true; const last = hour.filter((h) => h >= mid && ev.open(h, day)); let h = mid; for (const q of last) { if (q - h > 0.3) break; h = q; }
     clock.hours = h; frame(); while (ev.open(clock.hours, day)) { clock.hours += 0.01; frame(); } const going = !!mine(); let s = 0; for (; s < 120 && mine(); s += 1 / 30) frame();
     check(going && !mine(), 'at the end it packs up in sight', `${s.toFixed(0)} s`);
+    const close = ({ x, z }) => Math.hypot(x - ev.at.x, z - ev.at.z) < ev.at.r + 1; // only the place itself is in view
+    if (hour.includes(mid) && (planOf(ev, day).people.every((q) => !(q.way ?? ev.way)?.length) === false)) {
+      ctx.culling.sphereVisible = (x, y, z) => close({ x, z }); const first = hour.find((q) => q >= 0.25 && !ev.open(q - 0.25, day));
+      if (first !== undefined) {
+        clock.hours = first - 0.02; frame(); frame(); clock.hours = first; frame(); const early = [], seen = new Map(); let up = 0;
+        for (let i = 0; i < 30 * 90; i++) { frame(); const e = mine(); if (!e) break; const there = e.folk.some((f) => f.is === 1); if (!there && e.things.some((o) => o.up > 0)) up++; e.folk.forEach((f, k) => { const w = seen.get(k); if (w && f.way.long > 3 && Math.hypot(f.x - w[0], f.z - w[1]) > 0.6 && close(f) && i < 1200) early.push(`${f.p.role} ${name(f.x, f.z)} after ${(i / 30).toFixed(1)} s`); seen.set(k, [f.x, f.z]); }); }
+        const e = mine(); check(e && !early.length && e.folk.every((f) => f.is === 1) && e.things.every((o) => o.up === 1), 'at the beginning its people walk in, and all is there within 90 s', some(early)); check(!up, 'nothing is put up before somebody is there');
+        clock.hours = shut; ctx.focus.x += 5000; frame(); ctx.focus.x -= 5000; frame();
+      }
+    }
     const back = happenings.batch.instanceCount; check(back === 0 || happenings.active.length > 0, 'and leaves nothing behind', `${back} things`);
   }
 }
