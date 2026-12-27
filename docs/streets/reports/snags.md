@@ -32,9 +32,11 @@ Seed 2 had 6 thrown, 1 trapped and 3 shaking before.
 | Thrown between a parked car and a post or tree: (-1128.4, -330.7), (1405.7, -60.1) | the gap is narrower than the body; car and post pushed in turn | `displace` goes back to where the frame began |
 | Trapped at (497.69, 244.27) | `resolve()` handed back a place that overlaps when it did not settle | it says so (`wedged`), and `moveBy` stays where there was room |
 | The bike glued to every tree, post and wall it brushed (32 places) | only the forward part of a slide was kept, every frame | the bike turns along what it slides on and keeps that speed; head-on it stops |
+| (found in review) At 60 pictures a second the player froze at a wall when the view turned slowly past square | the first cure of the trembling took one turn back for a tremble | three in a row, see above |
+| (found in review) The bike crawled along walls at 60 pictures a second, 2.3 m/s against 5.7 at 30 | what a slide costs was taken once per picture | taken per second |
 | The rider glided through a trunk to the saddle | `between()` took a post for a line | it counts the thickness (`pad`) |
 | Fell 5.2 m or 1.9 m through a raised road: (1243.6, -2.2), (1233.7, -9.9), (1133.1, -90.3) | slits up to 0.22 m where two decks part | `groundY` in `src/streets/decks.js` looks 0.15 m beyond the edge before it lets go |
-| Trembling in a corner | two walls answered each other, 7 mm to and fro | a step back under 2 cm with the same keys held is not made |
+| Trembling in a corner | two walls answered each other, 7 mm to and fro | after three small turns back in a row, with the same keys held, the player stands still until the wish changes |
 | Walked through the small boards on posts at 736 and 738 | posts of 7 cm were under the least width of a wall, the board's material was not listed | `least` in `drawnWalls`, `IRON` in `src/street-solids.js` |
 | Five mapped paths ended in a parked car | a path along the street counted only within 0.6 m of a car's middle | 0.95 m in `src/traffic.js`; four of 1833 parked cars are gone |
 | Air before a glass wall at (909, 90), way/1188211556 | the recess was found and thrown away because of an acute corner | `tools/collision_openings.mjs` makes it that much shorter; the last metre at the corner stays shut |
@@ -42,6 +44,9 @@ Seed 2 had 6 thrown, 1 trapped and 3 shaking before.
 Three faults of the robot's measuring were put right as well (`tools/robot/drawn.mjs`, `walk.mjs`): the side of
 a door step was measured from its tread, names ran over at 256, and the robot did not hand its cars to
 `setBodies`. No check was loosened and nothing was added to `tools/robot/explained.json`.
+
+The robot steps mostly at 30 a second, the game draws 60: what depends on the length of a step has to be tried at both
+(`tools/test_snags.mjs` does, at 30, 60 and 144).
 
 Tests: `tools/test_snags.mjs` (new, part of `npm test`: cars, posts, bikes on a made-up world), two checks in section 0
 of `tools/test_collision.mjs`, and the slits in `tools/test_river.mjs`. The trembling could not be brought about on a
