@@ -83,7 +83,7 @@ function sharedMaterials() {
 
 // What a person in these poses cannot be carrying (the hands are busy or the body is seated).
 const PACKS = PART.backpack, PACKS2 = PART2.daypack | PART2.rolltop | PART2.straps | PART2.packAny; // (off for who leans back: it is under the seat, or a cushion)
-const OFF = POSE_NAMES.map((n) => (/^(sit|sitPhone|sitLegs|sitTable|lie)$/.test(n) ? PACKS : 0) | (/^(sit(?!Step)|cross|stretched|knees|lie|arms)/.test(n) ? PART.cup : 0)), OFF2 = POSE_NAMES.map((n, p) => (seated(p) ? PART2.suitcase | PART2.book : 0) | (/^(phone|call|talk|arms)$/.test(n) ? PART2.book : 0) | (OFF[p] ? PACKS2 : 0));
+const OFF = POSE_NAMES.map((n) => (/^(sit|sitPhone|sitLegs|sitTable|lie)$/.test(n) ? PACKS : 0) | (/^(sit(?!Step)|cross|stretched|knees|lie|arms)/.test(n) ? PART.cup | PART.tote : 0)), OFF2 = POSE_NAMES.map((n, p) => (seated(p) ? PART2.suitcase | PART2.book : 0) | (/^(phone|call|talk|arms)$/.test(n) ? PART2.book : 0) | (OFF[p] ? PACKS2 : 0));
 const HOLDS = POSE_NAMES.map((n) => (/^(phone|sitPhone|call)$/.test(n) ? PART.phone : 0)); // a phone in the left hand
 
 /**
