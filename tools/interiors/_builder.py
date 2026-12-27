@@ -690,6 +690,14 @@ class Interior:
         self._window_unit(o, None, r)
         return o
 
+    def between(self, r, p, n, gap, y0, y1):
+        """The room that lies between place p of a wall of room r (n: into r) and a pane outside, gap metres off, or None."""
+        for s in self.rooms:
+            if s is not r and s.y < y1 - 0.05 and s.y + s.h > y0 + 0.05:
+                if any(s.holds((p[0] - n[0] * k, p[1] - n[1] * k)) for k in (gap / 3, gap * 2 / 3, gap - 0.03)):
+                    return s
+        return None
+
     def _windows(self, r):
         """Cut the facade's windows that this room's outer walls cover."""
         kind = r.o["windows"]
@@ -713,6 +721,8 @@ class Interior:
                 if any(o_.kind == "window" and o_.facade is w for o_ in self.ports):
                     continue
                 P = lambda t: (a[0] + d[0] * t, a[1] + d[1] * t)
+                if self.between(r, P((t0 + t1) / 2), n, gap, y0, y1):          # another room's window, or nobody's
+                    continue
                 pa = (P(t1), P(t0))
                 o = Opening("window", r, e, (t0, t1), None, None, None, y0, y1, pa, tuple((p[0] - n[0] * gap, p[1] - n[1] * gap) for p in pa), n)
                 o.facade, w.cut = w, r.name

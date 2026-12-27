@@ -76,6 +76,12 @@ def check(I):
                 continue
             if _touch(r.ring, s.ring):
                 err.append(f"{r.name} and {s.name} overlap (or have no wall between them)")
+    for o in I.ports:                                      # a hole to the street that goes through another room: the game takes that room for the street
+        if o.kind in ("window", "entry") and o.b is None and not o.link:
+            m = tuple((o.pa[0][i] + o.pa[1][i]) / 2 for i in (0, 1))
+            s = I.between(o.a, m, o.n, math.dist(m, tuple((o.pb[0][i] + o.pb[1][i]) / 2 for i in (0, 1))), o.y0, o.y1)
+            if s:
+                err.append(f"the {o.kind} of {o.a.name} at {m[0]:.2f}, {m[1]:.2f} goes through {s.name}")
     _furniture(I, err, warn)
     _stairs(I, err)
     _reach(I, err, warn)
