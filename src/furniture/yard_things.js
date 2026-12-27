@@ -33,6 +33,9 @@ export function place(P) {
   /** a bay with a car stands in this box */
   const bays = new Map(), key = (x, z) => Math.floor(x / 6) * 100003 + Math.floor(z / 6); for (const b of cover.stalls) { const k = key(b.x, b.z); if (!bays.has(k)) bays.set(k, []); bays.get(k).push(b); }
   const inBay = (x, z, r) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of bays.get(key(x + 6 * i, z + 6 * j)) ?? []) { const dx = x - b.x, dz = z - b.z, s = Math.sin(b.h), c = Math.cos(b.h); if (Math.abs(dx * c - dz * s) < 1.3 + r && Math.abs(dx * s + dz * c) < 2.7 + r) return true; } return false; };
+  /** a door or a low window behind it (src/cover.js) */
+  const panes = new Map(), pane = (x, z) => Math.floor(x / 4) * 100003 + Math.floor(z / 4); for (const o of cover.openings ?? []) { const k = pane(o.x, o.z); if (!panes.has(k)) panes.set(k, []); panes.get(k).push(o); }
+  const before = (x, z, half) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of panes.get(pane(x + 4 * i, z + 4 * j)) ?? []) if (Math.hypot(o.x - x, o.z - z) < o.r + half + 0.35) return true; return false; };
   /** from the wall outward: a street before the next wall means this is a front */
   const front = (x, z, nx, nz) => { for (let d = 2; d < 30; d += 1.2) { const a = x + nx * d, b = z + nz * d; if ((P.street(a, b)?.d ?? 9) < 1) return true; if (d > 3 && blocked(a, b)) return false; } return false; };
   // the paving by kind, found by 40 m squares
@@ -57,7 +60,7 @@ export function place(P) {
       const put = (t, v, b, gap, turn = 0) => {
         const back = b.d / 2 + gap, px = wx + nx * back + tx * a, pz = wz + nz * back + tz * a;
         const way = b.d / 2 + 0.55; if (blocked(px + nx * way, pz + nz * way) || !P.collision.isFree(px + nx * way, pz + nz * way, 0.45)) return; // room to walk past
-        if (P.collision.solidAt(px, pz) || inBay(px, pz, b.w / 2) || !blocked(px - nx * (back + 0.25), pz - nz * (back + 0.25)) || !P.room(px, pz, h + turn, b.w + 0.05, b.d, { apart: 0.05 })) return;
+        if (P.collision.solidAt(px, pz) || inBay(px, pz, b.w / 2) || before(px - nx * back, pz - nz * back, b.w / 2) || !blocked(px - nx * (back + 0.25), pz - nz * (back + 0.25)) || !P.room(px, pz, h + turn, b.w + 0.05, b.d, { apart: 0.05 })) return;
         P.addBox(t, px, pz, h + turn, v, b.w, b.d); got++;
       };
       if (kind === 'lot' && what < 0.3) { put('yardthing', 2, PALLETS, 0.15, 0.1 * (R('t') - 0.5)); a = 1.25; if (R('more') < 0.5) put('yardthing', 3, CRATES, 0.12, 0.2 * (R('t2') - 0.5)); }

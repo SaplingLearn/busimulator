@@ -248,6 +248,15 @@ if (arg('--look')) {
   for (const t of S.treePlan.trees) if (t.kind !== 'shrub') dot(t.x, t.z, 2, [20, 60, 160]); for (const t of trees) dot(t.x, t.z, 2, t.place === 'needles' ? [0, 0, 0] : [220, 30, 30]);
   fs.writeFileSync(arg('--look'), Buffer.concat([Buffer.from(`P6 ${w} ${h} 255\n`), px]));
 }
+// ---- where nothing may stand against a wall: the doors and low windows (tools/interiors/facades.json) along this paving -------
+const openings = [], paving = (x, z) => { const i = cellAt(x, z); return i >= 0 && drawn[i] >= 1 && drawn[i] <= COVER_KINDS.indexOf('brick') + 1; };
+const keepOff = (x, z, r) => { for (let a = 0; a < 6.28; a += 0.785) if (paving(x + Math.cos(a) * 1.2, z + Math.sin(a) * 1.2)) { openings.push({ x, z, r }); return; } };
+for (const text of fs.readFileSync(path.join(ROOT, 'tools/interiors/facades.json'), 'utf8').split('\n').slice(1)) {
+  if (!text.trim()) continue; const b = JSON.parse(text);
+  for (const [x, y, , , half, foot] of b.doors) if (foot < 1.6) keepOff(x, -y, half + 0.9); // (y: north)
+  for (const [x0, y0, x1, y1, low] of b.windows) if (low < 1.1) { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.6), r = Math.hypot(x1 - x0, y1 - y0) / n / 2 + 0.2; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; keepOff(x0 + (x1 - x0) * t, -(y0 + (y1 - y0) * t), r); } }
+}
+say(`${openings.length} pieces of doors and low windows along it`);
 if (argv.includes('--check')) process.exit(left > 0.03 * count(bare) ? 1 : 0);
-const json = JSON.stringify(encodeCover({ areas, edges, trees, stalls, fences, source: 'Land Cover Land Use (2016), MassGIS (Bureau of Geographic Information), Commonwealth of Massachusetts EOTSS, and NOAA Office for Coastal Management' }));
+const json = JSON.stringify(encodeCover({ areas, edges, trees, stalls, fences, openings, source: 'Land Cover Land Use (2016), MassGIS (Bureau of Geographic Information), Commonwealth of Massachusetts EOTSS, and NOAA Office for Coastal Management' }));
 fs.writeFileSync(OUT, json); say(`${path.relative(ROOT, OUT)}: ${Math.round(json.length / 1024)} kB`);
