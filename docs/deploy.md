@@ -1,5 +1,7 @@
 # Putting the game online
 
+Address: https://busim.saplinglearn.com (`routes` in `wrangler.jsonc`; Cloudflare account: Saplinglearn).
+
 The game is static files on Cloudflare Workers (`wrangler.jsonc`, no Worker script). Workers Builds makes and publishes it
 on every push to `main`:
 

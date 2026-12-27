@@ -4,6 +4,8 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "busimulator",
   "compatibility_date": "2026-12-17",
+  // Cloudflare makes the DNS record and the certificate itself (the zone is in the same account)
+  "routes": [{ "pattern": "busim.saplinglearn.com", "custom_domain": true }],
   "workers_dev": true,
   "preview_urls": true,
   "assets": {
