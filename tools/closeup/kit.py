@@ -4999,10 +4999,11 @@ def gas_meter(m, w, u, y=0.0, mat="kit_grey", effort=None):
 
 def conduit(m, w, path, mat="kit_steel", r=0.014, off=0.03, every=1.2, box_at_end=False, effort=None):
     """Electrical conduit or a small pipe along (u, y) points, with straps (6 sides / 4 / a plain
-    strip: 12 / 6 / 2 triangles a piece and 10 a strap). box_at_end: a junction box at its last point."""
+    strip: 12 / 6 / 2 triangles a piece and 10 a strap). box_at_end: a junction box at its last point,
+    without one it bends into the wall there."""
     e = _eff(effort, min(p[1] for p in path))
     if e:
-        tube(m, w, [(u, y, off) for u, y in path], round_section(r, 6 if e == 2 else 4), mat, skip_back=True, caps=False)
+        tube(m, w, [(u, y, off) for u, y in path] + ([] if box_at_end else [(*path[-1], -.01)]), round_section(r, 6 if e == 2 else 4), mat, skip_back=True, caps=False)
     else:
         for (ua, ya), (ub, yb) in zip(path, path[1:]):
             w.rect(m, mat, min(ua, ub) - r, max(ua, ub) + r, min(ya, yb) - r, max(ya, yb) + r, off)
@@ -5031,7 +5032,7 @@ def cabinet(m, w, u0, u1, y0, y1, d=0.2, mat="kit_grey", doors=1, effort=None):
     """A wall cabinet (switchgear, telephone, irrigation): body, doors with a gap round them, latch,
     sloping top (22 / 10 / 6 triangles with one door)."""
     e = _eff(effort, y0)
-    w.bracket(m, mat, [(0, y0), (d, y0), (d, y1 - .03), (0, y1)] if y0 > LOW else [(d, y0), (d, y1 - .03), (0, y1)], u0, u1)
+    w.bracket(m, mat, [(0, y0), (d, y0), (d, y1 - .03), (0, y1)], u0, u1)      # (all four corners: its sides need them)
     for k in range(doors) if e else ():
         a, b = u0 + (u1 - u0) * k / doors + .015, u0 + (u1 - u0) * (k + 1) / doors - .015
         w.box(m, mat, a, b, y0 + .02, y1 - .06, d, d + .012, "flrt" if e == 2 else "ft")
