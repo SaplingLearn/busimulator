@@ -131,7 +131,7 @@ function art_explosions(B, C) {
   for (let k = 0; k < N; k++) {
     // golden-angle spread: the bars in the middle steep, the outer ones flung wide
     const a = k * 2.39996, r = Math.sqrt((k + 0.5) / N), c = Math.cos(a), t = Math.sin(a), off = 0.07 + 0.05 * (k % 3), q = 0.5 + 0.5 * Math.sin(k * 5.1);
-    const top = [1.05 * r * c, 7.55 - 2.1 * r * r * (0.45 + 0.55 * q) + 0.35 * r * t, 1.35 + 1.05 * r * t], foot = [-0.55 * r * c, 1.74, -1.05 - 0.5 * r * t];
+    const top = [1.35 * r * c, 7.55 - 2.6 * r * r * (0.35 + 0.65 * q) + 0.4 * r * t, 1.3 + 1.3 * r * t], foot = [-0.85 * r * c, 1.74, -0.95 - 0.75 * r * t];
     const mid = [W[0] - t * off, W[1], W[2] + c * off], w = 0.075 + 0.03 * (k % 2), col = k % 3 ? C.stainless : C.stainlessShade;
     B.beam(foot, mid, w, w, col); B.beam(mid, top, w, w, col);
   }

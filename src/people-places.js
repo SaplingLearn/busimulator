@@ -226,7 +226,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   void spawn;
   for (const p of MARSH_PLAZA ? [MARSH_PLAZA] : []) hotspots.push({ kind: 'plaza', name: 'marsh', x: p.x, z: p.z, r: p.r, day: 5, night: 0.4, nodes: nodesWithin(p.x, p.z, p.r + 8) });
   for (const p of UNION_ROOMS) hotspots.push({ kind: 'plaza', name: p.name, x: p.x, z: p.z, r: p.r, day: p.day, night: 0.2, nodes: nodesWithin(p.x, p.z, p.r + 10) });
-  hotspots.push({ kind: 'plaza', name: 'metcalf', x: 591.5, z: 125, r: 12, day: 4, night: 0.4, nodes: nodesWithin(591.5, 125, 20) }); // (src/metcalf-plaza.js)
+  hotspots.push({ kind: 'plaza', name: 'metcalf', x: 591.5, z: 125, r: 12, day: 2.2, night: 0.3, nodes: nodesWithin(591.5, 125, 20) }); // (src/metcalf-plaza.js)
   for (const p of net.places) {
     if (p.kind === 'busy-crossing') {
       // the kerb ends of the busy crosswalks: people head for the far side

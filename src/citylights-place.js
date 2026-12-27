@@ -210,7 +210,7 @@ export function placeLamps(data, footprints, T, net = null) {
   const R = data.records;
   const recorded = new PointGrid(16);
   for (const l of R?.lamps ?? []) {
-    lamps.push({ x: l.x, z: l.z, kind: l.look === 'acorn' || l.look === 'path' ? 1 : 0, cls: l.look === 'acorn' || l.look === 'path' ? 'path' : l.cls, dx: l.dx, dz: l.dz, ax: -l.dz, az: l.dx, layer: l.layer, look: l.look });
+    lamps.push({ x: l.x, z: l.z, kind: l.look === 'acorn' || l.look === 'path' || l.look === 'cluster' ? 1 : 0, cls: l.look === 'acorn' || l.look === 'path' || l.look === 'cluster' ? 'path' : l.cls, dx: l.dx, dz: l.dz, ax: -l.dz, az: l.dx, layer: l.layer, look: l.look });
     placed.add(l.x, l.z); recorded.add(l.x, l.z);
   }
 

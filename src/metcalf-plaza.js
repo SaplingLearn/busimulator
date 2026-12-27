@@ -58,9 +58,9 @@ export const METCALF_BEDS = [
 ];
 const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
 
-/** The paved ground from the sidewalk to the walls (it runs on under the buildings and over the side street's kerb, neither is seen). Its
- *  edge to the avenue's sidewalk lies on the beds' avenue side: the sidewalk is the business of src/questrom-walks.js, in the same brick. */
-const PLAZA = [...at(-24, -13.6), ...at(47.8, -13.6), 641, 119.2, 634.6, 143.9, 638.6, 144.5, 636.7, 152, 562.4, 140.1, 568, 103.4];
+/** The paved ground from the sidewalk to the walls (it runs on under the buildings and over the side street's kerb, neither is seen). It
+ *  begins behind the avenue's sidewalk, whose brick is the business of src/questrom-walks.js: the same colour, laid the same way. */
+const PLAZA = [...at(-22, -16.4), ...at(47.8, -16.4), 641, 119.2, 634.6, 143.9, 638.6, 144.5, 636.7, 152, 562.4, 140.1, 568, 103.4];
 export const metcalfZone = (x, z) => x > 560 && x < 642 && z > 98 && z < 153 && inRing(PLAZA, x, z);
 
 /** Pale slabs among the brick at the east side, [u0, u1, v0, v1], and the open squares the trees there stand in. */
@@ -68,9 +68,11 @@ const SLABS = [[34.7, 36.7, -9.6, -2.1], [38.7, 47, -9.6, 4.6], [30.7, 38.7, -2.
 const GRID = { u: [31.9, 35.9, 39.9], v: [-1.2, 3.65, 14.1, 20.45], half: 0.92 };
 const GRID_TREES = [[7.6, 5.2], [7.3, 4.4], [6.3, 4], [8, 5.6], [6.8, 4.4], [6.4, 3.8], [8.7, 5], [7.9, 4.4], [6.4, 3.4], [7.6, 4.6], [6, 2.8], [6.8, 3.2]];
 
+const AVENUE = [0.98725, 0.1592]; // the way the sidewalk's courses lie
+
 /** @param paint  { rect } of src/markings.js; P paving, L lines on it */
 export function metcalfPlaza(P, L, { rect }, col) {
-  P.frame = ALONG; P.polygon([PLAZA], P.y, col.metcalfBrick); P.frame = null;
+  P.frame = AVENUE; P.polygon([PLAZA], P.y, col.metcalfBrick); P.frame = null;
   const box = (B, [u0, u1, v0, v1], c) => { const [x, z] = at(0, 0); rect(B, x, z, C, S, u0, u1, -v1, -v0, c); };
   for (const r of SLABS) box(L, r, col.metcalfSlab);
   for (const u of GRID.u) for (const v of GRID.v) box(L, [u - GRID.half, u + GRID.half, v - GRID.half, v + GRID.half], col.metcalfSoil);
