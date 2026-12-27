@@ -26,7 +26,7 @@ const STANDS = 0.26;                      // m, before the seat's front edge: wh
 
 /** The seats of a piece of furniture in its own frame, [x, z, turn, kind]: +z is where the sitter looks, turn from there. */
 function seatsOf(it) {
-  const row = (l, z, kind) => (l > 2.2 ? [-0.75, 0, 0.75] : [-0.45, 0.45]).map((x) => [x, z, 0, kind]);
+  const row = (l, z, kind) => { const e = Math.min(0.45, l / 2 - 0.4); return (l > 2.2 ? [-0.75, 0, 0.75] : [-e, e]).map((x) => [x, z, 0, kind]); }; // (0.4: nobody over the end or its arm)
   if (it.t === 'bench') return row(IRON[it.v & 1], 0.232, SPOT.bench);
   if (it.t === 'benchOther') return row(OTHERS[it.v], it.v < 2 ? 0.215 : 0.245, it.v < 2 ? SPOT.bench : SPOT.sit);
   if (it.t === 'river') return row(1.8, 0.15, SPOT.bench);
