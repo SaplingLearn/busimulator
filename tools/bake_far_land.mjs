@@ -53,12 +53,13 @@ function half(p, axis, v, sign) {
   const o = []; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], da = (a[axis] - v) * sign, db = (b[axis] - v) * sign; if (da >= 0) o.push(a); if ((da > 0 && db < 0) || (da < 0 && db > 0)) { const t = da / (da - db); o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }
   return o;
 }
-const STRIPS = [[[0, MAP.minX, -1]], [[0, MAP.maxX, 1]], [[0, MAP.minX, 1], [0, MAP.maxX, -1], [1, MAP.minZ, -1]], [[0, MAP.minX, 1], [0, MAP.maxX, -1], [1, MAP.maxZ, 1]]];
+const around = (x0, z0, x1, z1) => [[[0, x0, -1]], [[0, x1, 1]], [[0, x0, 1], [0, x1, -1], [1, z0, -1]], [[0, x0, 1], [0, x1, -1], [1, z1, 1]]];
+const STRIPS = around(MAP.minX, MAP.minZ, MAP.maxX, MAP.maxZ), WET = around(MAP.minX + 3, MAP.minZ + 3, MAP.maxX - 3, MAP.maxZ - 3); // water runs on a little under the map's own: no line between the two
 const LIMIT = [[0, REACH[0], 1], [0, REACH[2], -1], [1, REACH[1], 1], [1, REACH[3], -1]];
 const cut = (p, planes) => planes.reduce((q, [a, v, s]) => (q.length > 2 ? half(q, a, v, s) : []), p).map((q) => q.map(Math.round));
-function polygons(list, tol, least) {
+function polygons(list, tol, least, strips = STRIPS) {
   const pts = [], n = [];
-  for (const poly of list) for (const strip of STRIPS) {
+  for (const poly of list) for (const strip of strips) {
     const rings = poly.map((r, i) => { const c = cut(pairs(r), [...LIMIT, ...strip]); if (c.length < 3) return []; const t = thin([...c, c[0]], tol).slice(0, -1); return t.length > 2 && areaOf(t) > (i ? least / 2 : least) ? t : []; });
     if (rings[0].length < 3) continue;
     const good = [rings[0], ...rings.slice(1).filter((r) => r.length > 2 && r.every(([x, z]) => inRing(rings[0], x + 1e-3, z + 1e-3)))];
@@ -79,9 +80,9 @@ function lines(list) {
     for (let i = 0; i < p.length; i++) {
       const [x, z] = p[i]; stamp(x, z, r.w / 2 + 4, 4);
       const good = !inMap(x, z) && x > REACH[0] && x < REACH[2] && z > REACH[1] && z < REACH[3];
-      if (i) { // where it crosses the edge of the map it begins or ends exactly there
+      if (i) { // where it crosses the edge of the map it begins or ends there
         const [px, pz] = p[i - 1], L = Math.hypot(x - px, z - pz); for (let s = 8; s < L; s += 8) stamp(px + (x - px) * s / L, pz + (z - pz) * s / L, r.w / 2 + 4, 4);
-        if (inMap(px, pz) !== inMap(x, z)) { let a = 0, b = 1; const s = inMap(px, pz); for (let k = 0; k < 24; k++) { const m = (a + b) / 2; if (inMap(px + (x - px) * m, pz + (z - pz) * m) === s) a = m; else b = m; } const q = [px + (x - px) * b, pz + (z - pz) * b]; if (s) run = [q]; else { run.push(q); send(run, r); run = []; } }
+        if (inMap(px, pz) !== inMap(x, z)) { let a = 0, b = 1; const s = inMap(px, pz); for (let k = 0; k < 24; k++) { const m = (a + b) / 2; if (inMap(px + (x - px) * m, pz + (z - pz) * m) === s) a = m; else b = m; } const e = Math.min(5, L * (s ? b : 1 - b)) / L * (s ? -1 : 1), q = [px + (x - px) * (b + e), pz + (z - pz) * (b + e)]; /* 5 m in, under the map's own street: no notch where it crosses at a slant */ if (s) run = [q]; else { run.push(q); send(run, r); run = []; } }
       }
       if (good) run.push([x, z]); else if (run.length > 1 && !inMap(x, z)) { send(run, r); run = []; }
     }
@@ -190,7 +191,7 @@ for (let z = REACH[1] + 20; z < REACH[3]; z += 34) for (let x = REACH[0] + 20; x
 
 // ---- out ----------------------------------------------------------------------------------------------------
 const pack = (L) => { const S = [...L].sort((a, b) => Math.floor(a.x / 300) - Math.floor(b.x / 300) || a.z - b.z), xy = new Int16Array(S.length * 2), q = new Uint8Array(S.length * 6), u8 = (v, lo = 0) => Math.max(lo, Math.min(255, Math.round(v))); S.forEach((b, i) => { xy[i * 2] = Math.round(b.x * 2); xy[i * 2 + 1] = Math.round(b.z * 2); q.set([u8(b.w, 3), u8(b.d, 3), Math.round(b.a / Math.PI * 256) & 255, u8(b.h, 3), b.c, (b.g ? 4 : 0) + (Math.abs(Math.round(b.x + b.z)) % 4)], i * 6); }); return [xy, q]; };
-const [fineA, fineB] = pack(fine), [blockA, blockB] = pack(block), [wideA, wideB] = pack(wide), [green, greenN] = polygons(D.areas.green, 5, 1500), [wood, woodN] = polygons(D.areas.wood, 6, 1500), [water, waterN] = polygons(D.areas.water, 5, 1200);
+const [fineA, fineB] = pack(fine), [blockA, blockB] = pack(block), [wideA, wideB] = pack(wide), [green, greenN] = polygons(D.areas.green, 5, 1500), [wood, woodN] = polygons(D.areas.wood, 6, 1500), [water, waterN] = polygons(D.areas.water, 5, 1200, WET);
 const F = { fine: fineA, fineSize: fineB, block: blockA, blockSize: blockB, wide: wideA, wideSize: wideB, green, greenN, wood, woodN, water, waterN, street, streetN, streetW, rail, railN, railW, town: Int16Array.from(town), tree: Int16Array.from(tree), treeSize: Uint8Array.from(treeSize) };
 const bytes = gzipSync(encodeFar(F), { level: 9 });
 bytes[9] = 255; // (the maker's system: the same on every machine)

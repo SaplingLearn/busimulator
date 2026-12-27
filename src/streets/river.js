@@ -76,7 +76,8 @@ export function createRiver({ data, river, decks, K }) {
   if (mass?.length === 4 && Math.abs(mass[0] - 1436.4) < 0.5) {
     const L = hyp(mass[2] - mass[0], mass[3] - mass[1]), tx = (mass[2] - mass[0]) / L, tz = (mass[3] - mass[1]) / L, nx = -tz, nz = tx, o = -30;
     const P = (s, u) => [mass[0] + tx * (s + o) + nx * u, mass[1] + tz * (s + o) + nz * u];
-    level.push({ id: 'east', L: L + 60, tx, tz, nx, nz, P, left: -12.2, right: 12.2, style: 'steel', quad: [...P(0, -12.2), ...P(L + 60, -12.2), ...P(L + 60, 12.2), ...P(0, 12.2)], piers: 26 });
+    const on = Math.max(L + 60, (minZ - mass[1]) / tz - o + 6); // the next road goes straight on, to the edge of the map: src/far-land.js draws the rest
+    level.push({ id: 'east', L: on, tx, tz, nx, nz, P, left: -12.2, right: 12.2, style: 'steel', quad: [...P(0, -12.2), ...P(on, -12.2), ...P(on, 12.2), ...P(0, 12.2)], piers: 26 });
   }
   for (const id of FOOTWAYS) {
     const w = way(data, id); if (!w || w.pts.length !== 4) continue;
@@ -163,8 +164,9 @@ export function createRiver({ data, river, decks, K }) {
     }
     const px = new Uint8Array(w * h * 2), cut = (v) => Math.round(255 * Math.max(0, Math.min(1, v)));
     for (let i = 0; i < w * h; i++) {
-      const dry = D[i] === BANK_FAR && !wet(x0 + (i % w + 0.5) * BANK_CELL, z0 + (Math.floor(i / w) + 0.5) * BANK_CELL);
-      px[i * 2] = dry ? 0 : cut((S[i] - BANK_LOW) / (BANK_FAR - BANK_LOW)); px[i * 2 + 1] = dry ? 0 : cut(D[i] / BANK_FAR);
+      const x = x0 + (i % w + 0.5) * BANK_CELL, z = z0 + (Math.floor(i / w) + 0.5) * BANK_CELL, dry = D[i] === BANK_FAR && !wet(x, z);
+      const past = x < minX + BANK_CELL || x > maxX - BANK_CELL || z < minZ + BANK_CELL || z > maxZ - BANK_CELL; // open water at the edge of the map: the river goes on (src/far-land.js)
+      px[i * 2] = dry ? (past ? 255 : 0) : cut((S[i] - BANK_LOW) / (BANK_FAR - BANK_LOW)); px[i * 2 + 1] = dry ? 0 : cut(D[i] / BANK_FAR);
     }
     const t = new THREE.DataTexture(px, w, h, THREE.RGFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
     bankUniforms.uBankMap.value = t; bankUniforms.uBankBox.value.set(x0, z0, 1 / (w * BANK_CELL), 1 / (h * BANK_CELL));

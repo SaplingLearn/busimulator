@@ -174,7 +174,9 @@ export function farMaterials() {
     sh.fragmentShader = put(sh.fragmentShader, '#include <common>', '#include <common>\nuniform vec3 farSky, farTop;\nvarying float vWet;');
     sh.fragmentShader = put(sh.fragmentShader, '#include <opaque_fragment>', `  if (vWet > 1.0) {
     float up = abs(dot(normalize(vViewPosition), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
-    outgoingLight = mix(outgoingLight * vec3(0.10, 0.13, 0.13), mix(farSky, farTop, sqrt(up)) * 0.8, 0.04 + 0.96 * pow(1.0 - up, 5.0));
+    float day = clamp(dot(farSky, vec3(0.4)), 0.0, 1.0); // (its colours are those of src/streets/river.js, without the ripples: half the sky is cloud)
+    vec3 deep = vec3(0.020, 0.032, 0.024) * (0.06 + 1.7 * day), over = mix(mix(farSky, farTop, pow(up, 0.55)), farSky, 0.35);
+    outgoingLight = mix(deep, over, min(0.02 + 0.98 * pow(1.0 - up, 5.0), 0.72));
   }
   #include <opaque_fragment>`);
   };
