@@ -145,6 +145,8 @@ export const WINDOWS = {
     ...Object.fromEntries(['way/1189678818', 'way/29680682'].map((id) => [id, { shops: false, share: 1, color: 0xf0d3ae, gain: 0.72, jitter: 0.05 }])),
     ...Object.fromEntries([['way/29591283', 5.7, 0.4], ['way/29588471', 4.2, 0.56], ['way/1119478977', 4.2, 0.56]].map(([id, y, share]) => [id, { shops: false, share, gain: 0.8,
       colors: share < 0.5 ? [[0xf2efe6, 1]] : [[0xf2efe6, 3], [0xcfd6db, 2], [0xf0cfa4, 3]], low: [y, 0.9, 1, 0xf0d3ae] }])),
+    // Physics and Biology, the Kilachand Center (tools/closeup/fronts_mall.py): laboratories over lit lobbies, no shops and no neon. ESTIMATE.
+    ...Object.fromEntries(['way/29630569', 'way/337489367'].map((id) => [id, { shops: false, share: 0.5, colors: [[0xf2efe6, 2], [0xe2e9f2, 3]], gain: 0.8, zones: [{ x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y1: 4.4, share: 1, color: 0xf2dfc0, gain: 0.72, jitter: 0.05 }] }])),
     // Leventhal Center and the glass room beside the Castle: the glass of the ground floor, the stair tower and the
     // upper windows all lit and warm, the limestone dark (the architect's dusk photograph, refs/survey/realism/bay_state.md)
     'way/822625894': { share: 1, color: 0xffe0b0, gain: 0.6, jitter: 0.2, on: [16, 17.2], off: [22.5, 24.5], shops: false },
