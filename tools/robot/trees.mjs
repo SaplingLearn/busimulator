@@ -25,11 +25,11 @@ export async function* treePieces(THREE, plan, src) {
       if (g.k[a + 1] >= STYLE.picture) continue;
       for (let k = 0; k < 3; k++) {
         const c = g.index[i + k] * 3, ox = g.off[c], oy = g.off[c + 1], oz = g.off[c + 2];
-        let size = leaf ? 1 : o.girth, up = 0;
-        // pruned as in src/trees/shade.js: the ring shrinks to a point at head height
-        if (limb && cut) { v.set(g.pos[c] - ox, g.pos[c + 1] - oy, g.pos[c + 2] - oz).applyMatrix4(m); if (v.y - foot < HEAD && (cut === 2 || Math.hypot(v.x - tree.x, v.z - tree.z) > FORK)) { size = 0; up = HEAD - v.y + foot; } }
+        let size = leaf ? 1 : o.girth, least = -Infinity;
+        // pruned as in src/trees/shade.js: the ring shrinks to a point at head height, and none hangs under it
+        if (limb && cut) { v.set(g.pos[c] - ox, g.pos[c + 1] - oy, g.pos[c + 2] - oz).applyMatrix4(m); if (cut !== 4 || Math.hypot(v.x - tree.x, v.z - tree.z) > FORK) { least = foot + HEAD; if (v.y < least) size = 0; } }
         v.set(g.pos[c] + ox * (size - 1), g.pos[c + 1] + oy * (size - 1), g.pos[c + 2] + oz * (size - 1)).applyMatrix4(m);
-        v.y += up; tri[k * 3] = v.x; tri[k * 3 + 1] = v.y; tri[k * 3 + 2] = v.z; y[k] = v.y - foot; wood[k] = 2 * Math.hypot(ox, oy, oz) * size * wide;
+        v.y = Math.max(v.y, least); tri[k * 3] = v.x; tri[k * 3 + 1] = v.y; tri[k * 3 + 2] = v.z; y[k] = v.y - foot; wood[k] = 2 * Math.hypot(ox, oy, oz) * size * wide;
       }
       if (Math.min(y[0], y[1], y[2]) >= HEAD - 0.05) continue; // (its axis is over HEAD)
       if (limb && Math.hypot(g.off[g.index[i] * 3], g.off[g.index[i] * 3 + 2]) > 0) { // (no offset: a stake)

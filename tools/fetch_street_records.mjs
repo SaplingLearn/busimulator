@@ -26,6 +26,8 @@ import { inRing } from '../src/street-records.js';
 import { roofs } from './heights.mjs';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { createSurface } from '../src/surface.js';
+import { createDecks } from '../src/streets/decks.js';
+import { levelWays } from '../src/streets/river.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SNAP = path.join(ROOT, 'tools/city-snapshot'), OUT = path.join(ROOT, 'public/data/street-records.json');
@@ -283,10 +285,16 @@ const water = ground.areas.water ?? [];
 const outlines = readJson('public/data/building-footprints.json').map((f) => { const rings = f.rings.map((r) => r.flatMap(([a, b]) => toWorld(a, b))), xs = rings[0].filter((_, i) => !(i & 1)), zs = rings[0].filter((_, i) => i & 1); return { rings, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });
 const inOutline = (x, z) => outlines.some((o) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && inPoly(o.rings, x, z));
 const inPoly = (poly, x, z) => poly.reduce((c, r) => c !== inRing(r, x, z), false);
+/** Open water at (x, z) or a hand's breadth beside it: no way crosses at street level there, nor the river bridge. */
+const crossings = levelWays(ground), decks = createDecks(ground);
+const open = (x, z) => water.some((p) => inPoly(p, x, z)) && !crossings.some((l) => inRing(l.quad, x, z)) && !(decks.standY(x, z) > 0.3);
+const overWater = (x, z, r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => open(x + a, z + b));
 /** What hangs or lies there of a building and is no solid: awnings, eaves, stoops, the field of the ballpark (its models, tools/heights.mjs). */
 const over = roofs(0.08, 12);
+const onBridge = (x, z) => roads.near(x, z, (r) => (r.l ?? 0) > 0).d < 5;
 /** why nothing can stand at (x, z), or null. T = { road, drive, wall, rail } clearances in m; tall: up to here nothing of a building over it */
 function trouble(x, z, T) {
+  if (overWater(x, z, Math.min(T.wall, 0.3)) && !(T.bridge && onBridge(x, z))) return 'in the river';
   if (T.tall && over(x, z, T.tall, 0.3)) return 'under an awning or on a stoop';
   if (roads.near(x, z, street).d < T.road) return 'in a carriageway';
   if (roads.near(x, z, drive).d < T.drive) return 'in a driveway';
@@ -296,7 +304,7 @@ function trouble(x, z, T) {
   if (lane.d < (lane.s?.tag === 'bike' ? T.track ?? 0.2 : 0.2)) return lane.s.tag === 'bike' ? 'in a cycle track' : 'on a crosswalk';
   if ([[0, 0], [T.wall, 0], [-T.wall, 0], [0, T.wall], [0, -T.wall]].some(([a, b]) => inOutline(x + a, z + b))) return 'in a building';
   if (!collision.isFree(x, z, T.wall)) {
-    if (water.some((p) => inPoly(p, x, z))) return roads.near(x, z, (r) => (r.l ?? 0) > 0).d < 5 && T.bridge ? null : 'in the river';
+    if (water.some((p) => inPoly(p, x, z))) return T.bridge && onBridge(x, z) ? null : 'in the river';
     return 'in a building';
   }
   return null;

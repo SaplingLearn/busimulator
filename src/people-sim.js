@@ -221,6 +221,11 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const SEAT_KIND = (k) => k === SPOT.bench || k === SPOT.sit || k === SPOT.table, seatN = []; // the seats round the player
   /** The share of the seats that is taken: about noon more than at breakfast, few at night. */
   const seatShare = () => (0.06 + 0.42 * busy * (1 - 0.8 * night)) * share;
+  /** At the full share: how likely somebody sits or stands at spot s (not at a stop), how many groups talk on a plaza. */
+  const usualAt = (s) => { const k = spots.kind[s]; return k === SPOT.grass ? lawnFactor(hours) : SEAT_KIND(k) ? seatShare() / share : spots.hot[s] >= 0 && hot[spots.hot[s]].kind === 'dorm' ? 0.3 + 0.25 * night : 0.08 + 0.7 * busy * (1 - night * 0.6); };
+  const usualGroups = () => (1 + 4 * busy) * (1 - 0.7 * night);
+  const atStop = (k) => k === SPOT.platform || k === SPOT.bus, GROUP = 2.6; // people in a group on average (spawnStandingGroup)
+  let resting = 0; // so many sit and stand round the focus at the full share, those at the stops left out
   function refreshLists() {
     nLocal = 0; wLocal = 0; nEdge = 0; nFront = 0;
     const R2 = R * R, Re = (R * 0.8) ** 2;
@@ -243,6 +248,11 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       hotW[k] = d < R - 10 && h.nodes.length ? (h.day * (1 - night) + h.night * night) * (h.kind === 'lawn' ? lawnFactor(hours) / 0.5 : 1) : 0;
       if (h.kind === 'platform' || h.kind === 'bus') hotW[k] /= share; // of fewer people more go to the stops
       hotSum += hotW[k];
+    }
+    resting = 0;
+    if (share < 1) {
+      for (let s = 0; s < spots.n; s++) if (!atStop(spots.kind[s]) && hyp(spots.x[s] - fx, spots.z[s] - fz) <= R - 5) resting += usualAt(s);
+      for (let k = 0; k < hot.length; k++) if (hot[k].kind === 'plaza' && hotW[k]) resting += Math.round(usualGroups()) * GROUP;
     }
     seatN.length = 0;
     for (let s = 0; s < spots.n; s++) if (SEAT_KIND(spots.kind[s]) && hyp(spots.x[s] - fx, spots.z[s] - fz) < R - 12) seatN.push(s);
@@ -605,9 +615,15 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   }
 
   // ---- population targets -------------------------------------------------------------------
+  /** So many walk. Below the full share it is that share of those who really would: where many sit, stand and wait the
+   *  slots are all taken before everybody walks who is wanted, and a share of the wish would be nearly all of them. */
   function targets() {
-    const walking = Math.round(P.capacity * 0.68 * busy * areaFactor * share);
-    return walking;
+    let walking = P.capacity * 0.68 * busy * areaFactor;
+    if (share < 1) {
+      let waiting = 0; for (let i = 0; i < used; i++) if (state[i] && act[i] === ACT.spot && spotOf[i] >= 0 && atStop(spots.kind[spotOf[i]])) waiting++;
+      walking = Math.min(walking, Math.max(0, N - waiting - resting));
+    }
+    return Math.round(walking * share);
   }
   const bikeTarget = () => Math.round(P.bikeCapacity * busy * 0.95 * (0.5 + 0.5 * areaFactor) * share);
   // the share of the usual number (setShare)
@@ -2010,17 +2026,16 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     warming = true;
     // sitting, standing and waiting at their spots
     for (let s = 0; s < spots.n; s++) {
-      const hs = spots.hot[s] >= 0 ? hot[spots.hot[s]] : null;
       if (hyp(spots.x[s] - fx, spots.z[s] - fz) > R - 5) continue;
       const k = spots.kind[s];
       const p = k === SPOT.platform ? (2 + 9 * busy * (1 - 0.6 * night)) / spotsPerHot[spots.hot[s]] : k === SPOT.bus ? 0.15 + 0.45 * busy
-        : k === SPOT.grass ? lawnFactor(h) * share : SEAT_KIND(k) ? seatShare() : (hs?.kind === 'dorm' ? 0.3 + 0.25 * night : 0.08 + 0.7 * busy * (1 - night * 0.6)) * share;
+        : usualAt(s) * share;
       if (rng() < p) spawnAtSpot(s, SEAT_KIND(k) || k === SPOT.step || k === SPOT.stand ? 10 + rng() * 300 : k === SPOT.bus ? 30 + rng() * 300 : k === SPOT.grass ? 60 + rng() * 900 : 1e9);
     }
     // groups talking on the plazas
     for (let hi = 0; hi < hot.length; hi++) {
       if (hot[hi].kind !== 'plaza' || !hotW[hi]) continue;
-      const all = (1 + 4 * busy) * (1 - 0.7 * night), n = Math.max(Math.min(1, Math.round(all)), Math.round(all * share));
+      const all = usualGroups(), n = Math.max(Math.min(1, Math.round(all)), Math.round(all * share));
       for (let g = 0; g < n; g++) spawnStandingGroup(hi);
     }
     // walkers on their way, spread along their routes
