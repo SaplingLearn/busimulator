@@ -1,0 +1,257 @@
+423 fronts; plain/painted glass m2 [ 22515, 122732, 5323, 34813 ]
+## Commonwealth Avenue 62
+-1221 -239 way/109337434 |  | west_front  L31 h17.2 D20 glass plain 125/81low paint 0/0 det 392 close 998 per165 glass_dark:125
+-1208 -184 way/1119478975 | 1032 Commonwealth Avenue | west_front  L8 h12.4 D9 glass plain 49/20low paint 0/0 det 71 close 122 per95 glass_dark:49
+-1200 -184 way/1119478976 | 1030 Commonwealth Avenue | west_front  L8 h10.4 D9 glass plain 37/20low paint 0/0 det 68 close 230 per92 glass_dark:37
+-1196 -235 way/408045323 | 1035 Commonwealth Avenue | west_front  L19 h22.8 D14 glass plain 384/68low paint 0/0 det 1426 close 218 per141 glass_dark:384
+-1187 -182 way/1119478977 | 1028 Commonwealth Avenue |   L17 h9.7 D13 glass plain 0/0low paint 86/40 det 323 close 3602 per77 
+-1172 -231 way/29588471 | 1027, 1029,1031,1033 Commonwealth Avenue |   L31 h15.8 D20 glass plain 7/7low paint 254/71 det 946 close 288 per166 glass_dark:7
+-1171 -180 way/1119478978 | 1022;1024 Commonwealth Avenue |   L16 h9.7 D12 glass plain 0/0low paint 215/109 det 368 close 4924 per99 
+-1108 -168 way/29591283 | 1010 Commonwealth Avenue |   L40 h18.1 D20 glass plain 0/0low paint 967/219 det 1526 close 11458 per167 glass_dark:0
+-1077 -153 way/29580235 | 996 Commonwealth Avenue | west_small_996  L10 h5 D9 glass plain 5/5low paint 0/0 det 180 close 338 per54 glass_dark:5
+-1051 -210 way/29930124 | 985 Commonwealth Avenue |   L32 h9.1 D20 glass plain 0/0low paint 376/174 det 766 close 8554 per171 glass_dark:0
+-1028 -142 way/29904687 | 972 Commonwealth Avenue |   L39 h9.7 D20 glass plain 0/0low paint 476/249 det 868 close 7584 per176 glass_dark:0
+-1006 -203 way/408045354 | 971;973;975 Commonwealth Avenue |   L24 h13.1 D18 glass plain 0/0low paint 381/140 det 800 close 7470 per154 glass_dark:0
+-980 -199 way/408045310 | 963;965;967;969 Commonwealth Avenue |   L29 h9.7 D20 glass plain 0/0low paint 162/84 det 496 close 5478 per165 
+-969 -136 way/29941560 | 966 Commonwealth Avenue |   L28 h11 D20 glass plain 0/0low paint 258/108 det 382 close 4126 per81 glass_dark:0
+-958 -195 way/408045393 | 961 Commonwealth Avenue |   L16 h9.7 D12 glass plain 0/0low paint 155/76 det 474 close 2986 per138 glass_dark:0
+-943 -193 way/29630322 | 957 Commonwealth Avenue |   L14 h9.7 D11 glass plain 0/0low paint 166/81 det 460 close 2702 per137 glass_dark:0
+-929 -126 way/29827118 | 950 Commonwealth Avenue |   L34 h14.6 D20 glass plain 0/0low paint 565/179 det 880 close 7052 per127 
+-842 -125 way/300843497 | 930 Commonwealth Avenue |   L30 h18.6 D20 glass plain 0/0low paint 885/184 det 1404 close 9488 per320 glass_dark:0
+-818 -122 way/1189678822 | School of Hospitality Administration (SHA) | named_sha  L18 h12.2 D13 glass plain 0/0low paint 285/117 det 470 close 5510 per132 
+-777 -114 way/29823830 | 916;918;920;922 Commonwealth Avenue |   L41 h12.2 D20 glass plain 0/0low paint 630/248 det 1036 close 7792 per166 
+-741 -107 way/29932285 | 910 Commonwealth Avenue |   L23 h13.7 D17 glass plain 0/0low paint 438/99 det 676 close 4106 per139 
+-725 -159 way/102385045 | Boston University Fitness & Recreation Center | fitrec  L79 h20.4 D20 glass plain 876/326low paint 0/0 det 2828 close 256 per423 af_blue_glass:679 af_dark_glass:197
+-640 -147 way/29822911 | 881 Commonwealth Avenue |   L50 h29 D20 glass plain 0/0low paint 1622/204 det 2768 close 14232 per166 glass_dark:0
+-631 -90 way/1189678820 | 888 Commonwealth Avenue |   L30 h15.2 D20 glass plain 0/0low paint 683/192 det 1148 close 7348 per224 
+-589 -82 way/1189678818 |  |   L33 h9.7 D20 glass plain 0/0low paint 645/335 det 1152 close 10744 per250 glass_dark:0
+-585 -137 way/29939094 | Boston University College of General Studies | named_cgs  L37 h17 D20 glass plain 0/0low paint 890/227 det 1542 close 11284 per196 glass_dark:0
+-551 -76 way/212272917 | 860;872 Commonwealth Avenue | west_small_860  L44 h10.4 D20 glass plain 64/60low paint 87/80 det 3534 close 8104 per372 glass_dark:64
+-527 -127 way/29680728 | College of Fine Arts | cfa  L73 h24.9 D20 glass plain 5/5low paint 1092/189 det 13131 close 0 per212 glass_dark:5
+-510 -51 way/29889824 |  |   L8 h9.7 D9 glass plain 0/0low paint 353/158 det 708 close 4680 per170 glass_dark:0
+-494 -58 way/985664753 | 850 Commonwealth Avenue |   L22 h9.7 D16 glass plain 0/0low paint 88/32 det 184 close 2506 per63 
+-452 -60 way/1189678829 | 830,832,840,846,846A Commonwealth Avenue |   L59 h7.8 D20 glass plain 0/0low paint 264/255 det 646 close 7362 per162 glass_dark:0
+-401 -39 way/825285416 | Joan & Edgar Booth Theatre | booth  L36 h17.4 D20 glass plain 937/304low paint 0/0 det 10756 close 0 per333 morse_booth_glass:937
+-339 -42 relation/65269 | 808 Commonwealth Avenue | named_fuller  L74 h25.8 D20 glass plain 0/0low paint 1964/334 det 3246 close 19864 per254 glass_dark:0
+-139 -70 way/130209090 | George Sherman Union | gsu  L34 h22.7 D20 glass plain 41/18low paint 4683/1598 det 27638 close 0 per348 glass_dark:41
+-41 4 way/29513001 | Boston University Engineering Product Innovation Center | named_epic  L30 h7.9 D20 glass plain 0/0low paint 294/186 det 868 close 5996 per206 glass_dark:0
+3 -47 way/1007090933 | School of Theology | theology  L21 h41.3 D16 glass plain 0/0low paint 903/137 det 12368 close 64586 per235 
+3 11 way/468538536 | 730;736;738;740;744 Commonwealth Avenue |   L58 h11 D20 glass plain 0/0low paint 26/26 det 270 close 2334 per203 
+47 17 way/1235201680 | 730 Commonwealth Avenue |   L32 h11 D20 glass plain 0/0low paint 245/99 det 682 close 6886 per157 
+89 31 way/1189253159 | 728 Commonwealth Avenue |   L8 h18.4 D9 glass plain 1/1low paint 290/84 det 787 close 12550 per104 glass_dark:1
+113 53 way/1189253160 | 722;726 Commonwealth Avenue |   L10 h19.4 D9 glass plain 1/1low paint 566/183 det 1138 close 30356 per187 glass_dark:1
+141 40 way/1189253161 | 718 Commonwealth Avenue |   L7 h17.7 D9 glass plain 1/1low paint 284/78 det 629 close 12136 per103 glass_dark:1
+159 -21 way/1007090939 | College of Arts and Sciences | cas  L30 h35.7 D20 glass plain 0/0low paint 934/235 det 4703 close 74032 per222 
+242 -8 way/1007090940 | Tsai Performance Center | hayden  L88 h25.8 D20 glass plain 0/0low paint 750/109 det 1458 close 51078 per292 
+255 51 relation/20512578 | Warren Towers | warren  L20 h63 D15 glass plain 893/4low paint 4202/534 det 27166 close 1242 per110 warren_glass:893
+394 21 way/277434241 | Center for Computing & Data Sciences Building | cds  L37 h93 D20 glass plain 111/35low paint 14277/792 det 4482 close 13456 per260 cds_spandrel_glass:111
+450 30 way/29579939 | College of Health & Rehabilitation Sciences: Sargent College | bay_sargent  L44 h24.4 D20 glass plain 737/38low paint 0/0 det 811 close 2794 per151 glass_dark:737
+475 34 relation/9686033 |  |   L7 h8.6 D9 glass plain 1/1low paint 37/31 det 164 close 2424 per55 glass_dark:1
+482 35 relation/9686032 | Noodle Street |   L8 h8.6 D9 glass plain 1/1low paint 42/35 det 144 close 3230 per57 glass_dark:1
+490 36 relation/9686031 | 625 Commonwealth Avenue |   L7 h14.6 D9 glass plain 1/1low paint 62/13 det 277 close 3124 per56 glass_dark:1
+493 91 way/337489367 | Center for Integrated Life Sciences and Engineering | cilse  L57 h26.6 D20 glass plain 411/153low paint 3246/703 det 3902 close 0 per178 wall_glass:404 glass_dark:7
+497 37 relation/9686030 | 623 Commonwealth Avenue |   L7 h12 D9 glass plain 2/2low paint 54/30 det 236 close 3346 per56 glass_dark:2
+504 38 relation/9686029 | 621 Commonwealth Avenue |   L7 h15.6 D9 glass plain 1/1low paint 54/13 det 187 close 2754 per56 glass_dark:1
+511 39 relation/9686028 | 619 Commonwealth Avenue |   L7 h15.6 D9 glass plain 1/1low paint 40/13 det 306 close 4362 per56 glass_dark:1
+519 40 relation/9686027 | 617 Commonwealth Avenue |   L8 h15.6 D9 glass plain 1/1low paint 43/14 det 416 close 2970 per57 glass_dark:1
+538 104 way/337210330 | Morse Auditorium | morse  L11 h15.8 D9 glass plain 187/84low paint 0/0 det 4648 close 142 per105 morse_glass:187
+543 44 way/277435862 | Boston University Wheelock College of Education & Human Development | bay_wheelock  L41 h20.8 D20 glass plain 316/112low paint 0/0 det 2837 close 3738 per152 glass_dark:316
+651 66 way/256604722 | Questrom School of Business | questrom  L47 h41.6 D20 glass plain 14/14low paint 3210/747 det 15926 close 0 per278 lmb_door_glass:14
+658 121 way/29952155 | 580 Commonwealth Avenue | named_east_580  L32 h35.4 D20 glass plain 2/2low paint 1186/403 det 1380 close 64 per141 glass_dark:2
+709 129 way/29613388 | Kenmore Tower | kenmore  L50 h38.8 D20 glass plain 2908/159low paint 0/0 det 3370 close 1314 per145 glass_dark:2813 glass_blind:95
+717 76 way/316156067 | HoJo Dormitory | hojo  L19 h26.1 D14 glass plain 1620/16low paint 201/201 det 3954 close 0 per221 photonics_glass:1616 glass_dark:4
+754 133 way/29802508 |  |   L31 h10.4 D20 glass plain 7/7low paint 194/194 det 1172 close 152 per96 glass_dark:7
+887 157 way/485214630 |  |   L10 h15.7 D9 glass plain 1/1low paint 276/132 det 130 close 5244 per114 glass_dark:1
+## Buswell Street 36
+## Bay State Road 99
+-34 -152 way/130209089 | Mugar Memorial Library | mugar  L43 h31.4 D20 glass plain 21/21low paint 3176/913 det 13140 close 10 per279 glass_dark:21
+-1 -145 way/485223500 | Sumner M. Redstone Building |   L22 h19.4 D16 glass plain 7/7low paint 923/542 det 2045 close 468 per240 glass_dark:7
+30 -142 way/485223499 | Education School Tower | lawtower  L13 h105.3 D10 glass plain 597/104low paint 818/0 det 2870 close 3002 per137 glass_dark:597
+53 -116 way/29936567 | 767 Commonwealth Avenue | lawlibrary  L22 h14.4 D17 glass plain 662/143low paint 0/0 det 945 close 2104 per122 glass_dark:662
+90 -92 way/1007090937 | Marsh Chapel | chapel  L17 h20.7 D13 glass plain 0/0low paint 15/0 det 1166 close 32654 per108 
+167 -105 way/822626746 | School of Social Work | bay_social_work  L14 h19.9 D11 glass plain 390/132low paint 0/0 det 5002 close 5734 per127 glass_dark:390
+187 -103 way/29631663 | School of Social Work | bay_social_work  L14 h19.9 D11 glass plain 410/138low paint 0/0 det 4942 close 5746 per120 glass_dark:410
+292 -96 way/822625894 | Alan & Sherry Leventhal Center | bay_leventhal  L30 h18.3 D20 glass plain 225/80low paint 1/0 det 2533 close 1352 per93 glass_dark:216 bay_head_strip_glass:9
+357 -76 way/495570628 | Florence Chasetz Hillel House |   L25 h15.2 D19 glass plain 4/4low paint 277/93 det 382 close 16304 per108 glass_dark:4
+366 -49 relation/9686025 | 212 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 49/16 det 272 close 4106 per46 glass_dark:1
+373 -74 relation/9685995 | BU Catholic Center |   L7 h12.2 D9 glass plain 1/1low paint 33/16 det 272 close 856 per53 glass_dark:1
+373 -48 relation/9686024 | 210 Bay State Road |   L7 h15.2 D9 glass plain 2/2low paint 47/15 det 300 close 4272 per46 glass_dark:2
+380 -73 relation/9685994 | 209 Bay State Road |   L7 h18.4 D9 glass plain 2/2low paint 70/12 det 253 close 3148 per53 glass_dark:2
+380 -47 relation/9686023 | 208 Bay State Road |   L7 h15.2 D9 glass plain 2/2low paint 35/11 det 239 close 3300 per46 glass_dark:2
+386 -46 relation/9686022 | 206 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 35/12 det 265 close 3464 per46 glass_dark:1
+387 -72 relation/9685993 | 207 Bay State Road |   L7 h20.5 D9 glass plain 5/1low paint 59/16 det 316 close 4184 per53 glass_dark:5
+393 -45 relation/9686021 | 204 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 36/12 det 223 close 3448 per46 glass_dark:1
+394 -72 relation/9685992 | 205 Bay State Road |   L7 h20.5 D9 glass plain 6/2low paint 59/16 det 349 close 4110 per52 glass_dark:6
+400 -71 relation/9685991 | 203 Bay State Road |   L7 h18.4 D9 glass plain 2/2low paint 43/12 det 362 close 4314 per52 glass_dark:2
+400 -44 relation/9686020 | 202 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 38/12 det 223 close 3224 per47 glass_dark:1
+407 -70 relation/9685990 | 201 Bay State Road |   L7 h18.4 D9 glass plain 1/1low paint 61/17 det 394 close 4726 per53 glass_dark:1
+407 -44 relation/9686019 | 200 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 48/16 det 352 close 3624 per46 glass_dark:1
+414 -69 relation/9685989 | 199 Bay State Road |   L7 h18.4 D9 glass plain 1/1low paint 61/16 det 290 close 4928 per52 glass_dark:1
+414 -44 relation/9686018 | 198 Bay State Road |   L6 h15.2 D9 glass plain 1/1low paint 49/16 det 420 close 4656 per46 glass_dark:1
+421 -69 relation/9685988 | 197 Bay State Road |   L7 h18.4 D9 glass plain 1/1low paint 44/12 det 276 close 3958 per53 glass_dark:1
+421 -43 relation/9686017 | 196 Bay State Road |   L7 h15.2 D9 glass plain 2/2low paint 49/16 det 369 close 3974 per47 glass_dark:2
+428 -68 relation/9685987 | 195 Bay State Road |   L7 h18.4 D9 glass plain 1/1low paint 65/18 det 369 close 4978 per53 glass_dark:1
+428 -43 relation/9686016 | 194 Bay State Road |   L7 h15.2 D9 glass plain 2/2low paint 48/16 det 259 close 3940 per47 glass_dark:2
+435 -67 relation/9685986 | 193 Bay State Road |   L7 h18.4 D9 glass plain 1/1low paint 66/18 det 477 close 5034 per52 glass_dark:1
+435 -42 relation/9686015 | 192 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 48/16 det 312 close 4074 per47 glass_dark:1
+441 -41 relation/9686014 | 190 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 36/12 det 206 close 3386 per47 glass_dark:1
+443 -66 relation/9685985 | 191 Bay State Road |   L9 h15.2 D9 glass plain 2/2low paint 68/23 det 425 close 6184 per65 glass_dark:2
+448 -40 relation/9686013 | 188 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 47/16 det 310 close 4244 per47 glass_dark:1
+451 -65 relation/9685984 | 189 Bay State Road |   L7 h18.4 D9 glass plain 2/2low paint 46/12 det 239 close 3908 per53 glass_dark:2
+455 -39 relation/9686012 | 186 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 48/16 det 239 close 3678 per47 glass_dark:1
+458 -64 relation/9685983 | 187 Bay State Road |   L7 h18.4 D9 glass plain 1/1low paint 61/16 det 344 close 4506 per53 glass_dark:1
+462 -38 relation/9686011 | 184 Bay State Road |   L7 h15.2 D9 glass plain 2/2low paint 35/11 det 299 close 3262 per47 glass_dark:2
+465 -64 relation/9685982 | 185 Bay State Road |   L7 h18.4 D9 glass plain 1/1low paint 65/18 det 278 close 4780 per53 glass_dark:1
+468 -37 relation/9686010 | 182 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 50/16 det 347 close 4152 per48 glass_dark:1
+472 -63 relation/9685981 | 183 Bay State Road |   L7 h18.4 D9 glass plain 2/2low paint 61/16 det 418 close 4078 per53 glass_dark:2
+475 -36 relation/9686009 | 180 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 36/12 det 269 close 3506 per47 glass_dark:1
+478 -62 relation/9685980 | 181 Bay State Road |   L7 h18.4 D9 glass plain 1/1low paint 61/17 det 430 close 4758 per52 glass_dark:1
+482 -35 relation/9686008 | 178 Bay State Road |   L7 h15.2 D9 glass plain 2/2low paint 48/16 det 213 close 3504 per47 glass_dark:2
+485 -61 relation/9685979 | 179 Bay State Road |   L7 h20.5 D9 glass plain 5/1low paint 58/16 det 334 close 4814 per53 glass_dark:5
+489 -34 relation/9686007 | 176 Bay State Road |   L7 h15.2 D9 glass plain 2/2low paint 47/16 det 410 close 4092 per47 glass_dark:2
+492 -61 relation/9685978 | 177 Bay State Road |   L7 h18.4 D9 glass plain 1/1low paint 56/15 det 340 close 4030 per52 glass_dark:1
+496 -34 relation/9686006 | 174 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 37/12 det 244 close 3500 per47 glass_dark:1
+498 -60 relation/9685977 | 175 Bay State Road |   L7 h18.4 D9 glass plain 1/1low paint 58/16 det 269 close 3872 per53 glass_dark:1
+503 -33 relation/9686005 | 172 Bay State Road |   L6 h15.2 D9 glass plain 2/2low paint 94/31 det 225 close 5368 per46 glass_dark:2
+505 -59 relation/9685976 | 173 Bay State Road |   L7 h18.4 D9 glass plain 1/1low paint 59/16 det 262 close 3586 per53 glass_dark:1
+512 -57 relation/9685975 | 171 Bay State Road |   L7 h18.4 D9 glass plain 2/2low paint 59/16 det 436 close 4802 per55 glass_dark:2
+518 -29 relation/9686004 | 168 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 100/33 det 353 close 5154 per47 glass_dark:1
+519 -56 relation/9685974 | 169 Bay State Road |   L7 h18.4 D9 glass plain 1/1low paint 58/16 det 413 close 4466 per55 glass_dark:1
+525 -28 relation/9686003 | 166 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 54/18 det 319 close 4572 per47 glass_dark:1
+526 -55 relation/9685973 | 167 Bay State Road |   L7 h18.4 D9 glass plain 1/1low paint 59/16 det 349 close 4984 per56 glass_dark:1
+531 -27 relation/9686002 | 164 Bay State Road |   L6 h15.2 D9 glass plain 1/1low paint 42/14 det 290 close 3764 per45 glass_dark:1
+532 -55 way/697017309 | ΣΑΕ |   L7 h18.4 D9 glass plain 1/1low paint 56/15 det 356 close 4518 per55 glass_dark:1
+537 -26 relation/9686001 | 162 Bay State Road |   L6 h15.2 D9 glass plain 1/1low paint 64/21 det 261 close 4824 per55 glass_dark:1
+539 -54 relation/9685971 | 163 Bay State Road |   L7 h20.5 D9 glass plain 6/2low paint 60/16 det 319 close 4458 per56 glass_dark:6
+543 -25 relation/9686000 | 160 Bay State Road |   L6 h15.2 D9 glass plain 1/1low paint 60/20 det 316 close 4336 per54 glass_dark:1
+546 -53 relation/9685970 | 161 Bay State Road |   L7 h18.4 D9 glass plain 2/2low paint 57/15 det 329 close 4286 per55 glass_dark:2
+549 -25 relation/9685999 | 158 Bay State Road |   L6 h15.2 D9 glass plain 1/1low paint 62/20 det 257 close 4550 per54 glass_dark:1
+553 -52 relation/9685969 | 159 Bay State Road |   L7 h18.4 D9 glass plain 2/2low paint 46/12 det 368 close 3978 per56 glass_dark:2
+554 -24 relation/9685998 | 156 Bay State Road |   L6 h15.2 D9 glass plain 1/1low paint 32/11 det 218 close 3198 per41 glass_dark:1
+560 -53 relation/9685968 | 157 Bay State Road |   L8 h18.4 D9 glass plain 2/2low paint 70/19 det 287 close 4978 per61 glass_dark:2
+562 -23 relation/9685997 | 154 Bay State Road |   L8 h15.2 D9 glass plain 2/2low paint 39/13 det 276 close 4544 per57 glass_dark:2
+568 -52 relation/9685967 | 155 Bay State Road |   L8 h18.4 D9 glass plain 1/1low paint 69/19 det 254 close 4358 per62 glass_dark:1
+619 -46 way/1006629899 | 145 Bay State Road |   L8 h17.4 D9 glass plain 5/1low paint 54/18 det 332 close 5000 per58 glass_dark:5
+627 -45 way/1006629898 | 143 Bay State Road |   L8 h17.4 D9 glass plain 5/1low paint 56/18 det 304 close 4372 per58 glass_dark:5
+634 -44 relation/9685877 | 141 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 52/17 det 407 close 4110 per57 glass_dark:1
+641 -44 relation/9685876 | 139 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 36/12 det 249 close 3640 per50 glass_dark:1
+648 -43 relation/9685875 | 137 Bay State Road |   L6 h15.2 D9 glass plain 1/1low paint 44/14 det 283 close 3342 per48 glass_dark:1
+654 -42 relation/9685874 | 135 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 39/13 det 241 close 3436 per55 glass_dark:1
+662 -41 relation/9685873 | 133 Bay State Road |   L8 h15.2 D9 glass plain 1/1low paint 57/19 det 272 close 4004 per60 glass_dark:1
+670 -41 relation/9685872 | 131 Bay State Road |   L8 h15.2 D9 glass plain 2/2low paint 55/18 det 395 close 4830 per60 glass_dark:2
+678 -42 relation/9685864 | 129 Bay State Road |   L8 h15.2 D9 glass plain 2/2low paint 56/18 det 207 close 3456 per43 glass_dark:2
+686 -39 relation/9685871 | 127 Bay State Road |   L8 h17.4 D9 glass plain 5/1low paint 40/13 det 402 close 7208 per59 glass_dark:5
+693 -38 relation/9685870 | 125 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 78/26 det 257 close 4200 per67 glass_dark:1
+710 -37 relation/9685869 | 121 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 77/26 det 227 close 4726 per66 glass_dark:1
+718 -36 relation/9685868 | ΒΘΠ |   L8 h15.2 D9 glass plain 0/0low paint 57/19 det 305 close 4050 per58 glass_dark:0
+726 -35 relation/9685867 | Kilachand Honors College House |   L8 h15.2 D9 glass plain 1/1low paint 39/13 det 247 close 4650 per58 glass_dark:1
+729 -5 relation/9685882 | 118 Bay State Road |   L6 h15.2 D9 glass plain 1/1low paint 38/13 det 285 close 3182 per49 glass_dark:1
+734 -34 relation/9685866 | 115 Bay State Road |   L8 h15.2 D9 glass plain 1/1low paint 42/14 det 261 close 4032 per58 glass_dark:1
+735 -5 relation/9685881 | 116 Bay State Road |   L6 h15.2 D9 glass plain 1/1low paint 90/30 det 260 close 5066 per49 glass_dark:1
+742 -35 relation/9685865 | 113 Bay State Road |   L8 h15.2 D9 glass plain 2/2low paint 41/14 det 245 close 2814 per55 glass_dark:2
+748 -5 way/1237917174 | 110 Bay State Road |   L6 h15.2 D9 glass plain 1/1low paint 77/26 det 180 close 4160 per45 glass_dark:1
+749 -32 way/228160352 | MIT Student House |   L8 h15.2 D9 glass plain 1/1low paint 122/41 det 427 close 6802 per59 glass_dark:1
+754 -5 way/29650727 | 110 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 40/13 det 212 close 3396 per47 glass_dark:1
+779 -0 way/316156069 | Yawkey Center for Student Services | named_east_yawkey  L43 h23 D20 glass plain 8/8low paint 1485/804 det 3414 close 28 per203 glass_dark:8
+830 -26 way/29949141 | ΦΔΘ |   L9 h26.6 D9 glass plain 7/7low paint 217/39 det 257 close 8076 per62 glass_dark:7
+852 7 way/316156070 | 94 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 48/16 det 289 close 3818 per45 glass_dark:1
+859 8 relation/9679576 | 92 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 48/16 det 293 close 3554 per45 glass_dark:1
+862 -29 way/29863053 | Kilachand Hall |   L17 h33.8 D13 glass plain 7/7low paint 1610/219 det 1336 close 418 per191 glass_dark:7
+866 8 relation/9679575 | 90 Bay State Road |   L7 h15.2 D9 glass plain 1/1low paint 50/16 det 291 close 3670 per45 glass_dark:1
+873 9 relation/9679574 | 88 Bay State Road |   L7 h12 D9 glass plain 1/1low paint 39/17 det 308 close 4008 per45 glass_dark:1
+880 10 relation/9679573 | 86 Bay State Road |   L7 h12 D9 glass plain 1/1low paint 36/15 det 291 close 3460 per44 glass_dark:1
+886 10 relation/9679572 | 84 Bay State Road |   L7 h12 D9 glass plain 1/1low paint 37/16 det 258 close 3480 per45 glass_dark:1
+889 -20 relation/9679556 | 83 Bay State Road |   L8 h12 D9 glass plain 2/2low paint 79/34 det 239 close 4162 per58 glass_dark:2
+893 11 relation/9679571 |  |   L7 h14.8 D9 glass plain 1/1low paint 37/17 det 322 close 4762 per44 glass_dark:1
+## Beacon Street 60
+40 403 relation/9811317 | 1002 Beacon Street |  BACKDROP L10 h4.6 D9 glass plain 0/0low paint 334/332 det 0 close 0 per100 
+64 395 relation/9685924 | 100;102 Saint Mary's Street |  BACKDROP L8 h16.4 D9 glass plain 0/0low paint 111/30 det 14 close 0 per57 
+71 393 relation/9685923 | 924;924A Beacon Street |  BACKDROP L7 h13.3 D9 glass plain 0/0low paint 56/19 det 14 close 0 per55 
+78 390 relation/9685922 | 922 Beacon Street |  BACKDROP L7 h13.3 D9 glass plain 0/0low paint 36/11 det 14 close 0 per56 
+85 388 relation/9685921 | 920 Beacon Street |  BACKDROP L7 h13.3 D9 glass plain 0/0low paint 45/15 det 14 close 0 per55 
+91 385 relation/9685920 | 918 Beacon Street |  BACKDROP L7 h13.3 D9 glass plain 0/0low paint 45/14 det 14 close 0 per56 
+98 383 relation/9685919 | 916 Beacon Street |  BACKDROP L7 h13.3 D9 glass plain 0/0low paint 39/13 det 14 close 0 per55 
+104 381 relation/9685918 | 914 Beacon Street |  BACKDROP L7 h16.4 D9 glass plain 0/0low paint 133/36 det 24 close 502 per56 
+111 378 relation/9685917 | 912 Beacon Street |   L7 h18.4 D9 glass plain 1/1low paint 46/12 det 338 close 4826 per56 glass_dark:1
+118 376 way/29635323 | 910 Beacon Street |   L7 h18.4 D9 glass plain 1/1low paint 44/12 det 280 close 3182 per55 glass_dark:1
+124 373 relation/9685916 | 908 Beacon Street |   L7 h18.4 D9 glass plain 2/2low paint 64/17 det 390 close 4312 per56 glass_dark:2
+131 371 relation/9685915 | 906;906A Beacon Street |   L7 h15.2 D9 glass plain 1/1low paint 53/18 det 373 close 4322 per56 glass_dark:1
+158 357 way/29513109 | 900 Beacon Street |   L4 h18.4 D9 glass plain 1/1low paint 242/59 det 708 close 10968 per113 glass_dark:1
+166 346 way/29885636 | 896 Beacon Street |  BACKDROP L8 h10.1 D9 glass plain 0/0low paint 157/75 det 16 close 902 per76 
+209 326 relation/9685913 | Ruggles Baptist Church | church  L18 h39.6 D14 glass plain 195/30low paint 0/0 det 3692 close 10514 per140 glass_dark:195
+230 396 way/1258740882 | 877,879 Beacon Street |  BACKDROP L9 h16.4 D9 glass plain 0/0low paint 445/135 det 14 close 138 per99 
+239 337 relation/9685912 | 872 Beacon Street |   L7 h15.2 D9 glass plain 1/1low paint 53/18 det 334 close 4692 per50 glass_dark:1
+245 335 relation/9685911 | 870 Beacon Street |   L7 h15.2 D9 glass plain 0/0low paint 49/16 det 396 close 4496 per49 glass_dark:0
+248 376 way/1258740883 | 875 Beacon Street |   L7 h15.2 D9 glass plain 1/1low paint 46/16 det 268 close 4624 per52 glass_dark:1
+252 332 relation/9685910 | 868 Beacon Street |   L7 h15.2 D9 glass plain 1/1low paint 47/16 det 397 close 3840 per48 glass_dark:1
+254 373 way/1258740884 | 873 Beacon Street |   L8 h15.2 D9 glass plain 1/1low paint 57/19 det 292 close 4054 per52 glass_dark:1
+258 330 relation/9685909 | 866 Beacon Street |   L7 h15.2 D9 glass plain 1/1low paint 48/16 det 235 close 3702 per50 glass_dark:1
+262 371 way/1258740885 | 871 Beacon Street |   L7 h15.2 D9 glass plain 1/1low paint 54/18 det 237 close 3390 per51 glass_dark:1
+265 327 relation/9685908 | 864 Beacon Street |   L6 h15.2 D9 glass plain 2/2low paint 32/10 det 241 close 3506 per47 glass_dark:2
+269 368 way/1258740886 | 869 Beacon Street |   L8 h15.2 D9 glass plain 1/1low paint 52/18 det 235 close 4074 per53 glass_dark:1
+272 327 relation/9685907 | 862 Beacon Street |   L8 h21.6 D9 glass plain 1/1low paint 96/19 det 541 close 6188 per58 glass_dark:1
+276 365 way/1258740887 | 867 Beacon Street |   L8 h15.2 D9 glass plain 1/1low paint 94/31 det 332 close 6114 per52 glass_dark:1
+279 324 relation/9685906 | 860 Beacon Street |   L7 h21.6 D9 glass plain 1/1low paint 50/12 det 386 close 5318 per56 glass_dark:1
+285 322 relation/9685905 | 858 Beacon Street |   L7 h21.6 D9 glass plain 1/1low paint 70/16 det 393 close 4696 per57 glass_dark:1
+292 319 relation/9685904 | 856 Beacon Street |   L7 h21.6 D9 glass plain 1/1low paint 92/18 det 407 close 6150 per57 glass_dark:1
+297 315 relation/9685903 | 854 Beacon Street |   L6 h15.2 D9 glass plain 1/1low paint 44/15 det 280 close 4294 per50 glass_dark:1
+300 358 way/1258740890 | 857 Beacon Street |  BACKDROP L6 h19.6 D9 glass plain 0/0low paint 491/126 det 25 close 412 per92 
+303 312 relation/9685902 | 852 Beacon Street |   L7 h15.2 D9 glass plain 0/0low paint 50/16 det 285 close 3852 per52 glass_dark:0
+310 310 relation/9685901 | 850 Beacon Street |   L7 h15.2 D9 glass plain 1/1low paint 49/16 det 318 close 3896 per52 glass_dark:1
+310 388 way/1258740889 | 8;10;12;14;16 Aberdeen Street |  BACKDROP L13 h7 D2 glass plain 0/0low paint 174/119 det 4 close 0 per111 
+317 307 relation/9685900 | 848 Beacon Street |   L7 h15.2 D9 glass plain 0/0low paint 40/13 det 217 close 3702 per52 glass_dark:0
+324 304 relation/9685899 | 844;844A Beacon Street |   L10 h18.4 D9 glass plain 2/2low paint 274/75 det 485 close 10930 per95 glass_dark:2
+334 345 way/1258740895 | 847 Beacon Street |   L7 h15.2 D9 glass plain 1/1low paint 33/11 det 244 close 3192 per50 glass_dark:1
+337 263 way/1189270383 | 46 Mountfort Street |   L12 h15.2 D2 glass plain 2/2low paint 396/134 det 1133 close 23948 per129 glass_dark:2
+340 343 way/1258740896 | 845 Beacon Street |   L6 h15.2 D9 glass plain 1/1low paint 92/31 det 199 close 6118 per54 glass_dark:1
+342 376 way/29933760 | 7 Miner Street |  BACKDROP L19 h10.1 D13 glass plain 0/0low paint 55/27 det 14 close 0 per51 
+348 300 relation/9685888 | 842 Beacon Street |   L11 h15.5 D9 glass plain 3/3low paint 181/67 det 445 close 11118 per90 glass_dark:3
+357 297 relation/9685889 | 838 Beacon Street |   L7 h5 D9 glass plain 9/9low paint 18/18 det 166 close 3744 per63 glass_dark:9
+361 289 relation/9685890 | 836 Beacon Street |   L6 h12 D9 glass plain 2/2low paint 57/15 det 278 close 3472 per46 glass_dark:2
+367 287 relation/9685891 | 834;836 Beacon Street |   L7 h15.2 D9 glass plain 2/2low paint 38/12 det 195 close 3454 per47 glass_dark:2
+367 327 relation/9788867 | 839 Beacon Street |  BACKDROP L27 h13.3 D20 glass plain 0/0low paint 337/134 det 4 close 0 per124 
+374 285 relation/9685892 | 832 Beacon Street |   L7 h15.2 D9 glass plain 2/2low paint 36/12 det 306 close 3420 per47 glass_dark:2
+380 282 relation/9685893 | 830 Beacon Street |   L7 h15.2 D9 glass plain 2/2low paint 36/12 det 266 close 3576 per47 glass_dark:2
+387 280 relation/9685894 | 828 Beacon Street |   L6 h15.2 D9 glass plain 2/2low paint 44/14 det 376 close 3508 per46 glass_dark:2
+387 319 relation/9788865 | 833 Beacon Street |  BACKDROP L16 h16.4 D12 glass plain 0/0low paint 254/66 det 4 close 0 per99 
+393 278 relation/9685895 | 826 Beacon Street |   L7 h15.2 D9 glass plain 2/2low paint 48/16 det 287 close 5132 per48 glass_dark:2
+399 275 relation/9685896 | 824 Beacon Street |   L6 h15.2 D9 glass plain 2/2low paint 28/9 det 274 close 2734 per44 glass_dark:2
+400 314 relation/9788864 | 829 Beacon Street |  BACKDROP L12 h16.4 D9 glass plain 0/0low paint 284/87 det 14 close 0 per98 
+407 278 relation/9685897 | 822 Beacon Street |   L8 h15.2 D9 glass plain 2/2low paint 86/29 det 520 close 5860 per71 glass_dark:2
+423 271 relation/9685898 | 822 Beacon Street |   L27 h15.2 D20 glass plain 7/7low paint 205/67 det 1115 close 17400 per89 glass_dark:7
+494 279 way/808235550 | Bower Boston |  BACKDROP L23 h22.8 D18 glass plain 0/0low paint 713/160 det 4 close 0 per162 
+621 199 way/29638497 | Metcalf Science Center | metcalf  L60 h24.8 D20 glass plain 4/4low paint 2014/595 det 12676 close 0 per286 glass_dark:4
+672 179 way/29802915 |  |   L35 h14.7 D20 glass plain 6/6low paint 371/204 det 552 close 15950 per129 glass_dark:6
+725 193 way/300854780 | 677 Beacon Street |   L19 h15.9 D14 glass plain 2/2low paint 248/67 det 834 close 12758 per99 glass_dark:2
+743 186 way/485214628 | 655;665 Beacon Street |   L20 h9.3 D15 glass plain 7/7low paint 120/120 det 318 close 978 per102 glass_dark:7
+## Silber Way 4
+## Granby Street 5
+## Harry Agganis Way 5
+## Babcock Street 52
+## Cummington Mall 13
+175 55 way/1189253165 | 708 Commonwealth Avenue |   L5 h11.4 D1 glass plain 2/1low paint 29/19 det 354 close 5556 per39 glass_dark:2
+181 104 way/1189269258 | 110,112 Cummington Mall | cummington_west  L35 h19.6 D20 glass plain 335/55low paint 0/0 det 3736 close 358 per123 phot_glass:168 cum_glass:167
+188 68 way/1189253166 | 704 Commonwealth Avenue |   L12 h16.5 D9 glass plain 1/1low paint 317/96 det 633 close 14536 per102 glass_dark:1
+220 116 way/221299026 | 96;100 Cummington Mall | cummington_west  L51 h10.7 D15 glass plain 65/33low paint 0/0 det 1232 close 554 per132 cum_glass:52 cmw_slot_glass:13
+273 129 way/221299025 | 64 Cummington Mall | cummington_west  L59 h9.5 D16 glass plain 151/87low paint 0/0 det 834 close 540 per150 cum_glass:131 cmw_slot_glass:20 glass_dark:0
+317 118 way/29680807 | 111 Cummington Mall | cummington_west  L92 h9.8 D19 glass plain 669/371low paint 0/0 det 4738 close 1164 per364 cum_glass:669
+330 142 way/29825269 | 48 Cummington Mall | cummington  L57 h10.7 D19 glass plain 219/107low paint 0/0 det 974 close 392 per150 cum_glass:219
+385 153 way/697017102 | 44 Cummington Mall | cummington  L55 h34.1 D20 glass plain 837/143low paint 0/0 det 2900 close 192 per153 cum_44_glass:837
+424 138 way/29787983 | 640 Commonwealth Avenue | cummington  L96 h17.3 D20 glass plain 718/242low paint 0/0 det 3575 close 1920 per242 cum_glass:513 cum_com_tower_glass:205
+429 163 way/697017103 | 30;36;38 Cummington Mall | cummington  L37 h13.1 D20 glass plain 68/7low paint 0/0 det 1210 close 260 per118 cum_glass:68
+476 174 way/697017104 | Life Science and Engineering Building | cummington  L60 h49.4 D15 glass plain 1753/156low paint 0/0 det 3746 close 598 per166 cum_lse_glass:1259 cum_lse_bay_glass:398 cum_glass:96
+510 165 way/29630569 | Physics and Biology Research Building | named_physbio  L73 h21.5 D15 glass plain 6/6low paint 1052/513 det 3357 close 488 per201 glass_dark:6
+524 184 way/29680831 | 2 Cummington Mall |   L38 h19.4 D14 glass plain 1/1low paint 438/124 det 1248 close 590 per128 glass_dark:1
+## Saint Paul Street 22
+## Pleasant Street 51
+## Deerfield Street 5
+790 58 way/316156068 | 565 Commonwealth Avenue |   L26 h5 D20 glass plain 0/0low paint 102/102 det 494 close 534 per155 glass_dark:0
+791 -56 relation/65059 | Ramakrishna Vedanta Society |   L17 h12.2 D13 glass plain 0/0low paint 242/118 det 586 close 21124 per88 glass_dark:0
+810 -38 way/871988068 | ΣΝ |   L19 h21.6 D14 glass plain 1/1low paint 297/69 det 286 close 11806 per91 glass_dark:1
+829 18 way/29650729 | 96 Bay State Road |   L24 h15.2 D15 glass plain 1/1low paint 240/81 det 615 close 11714 per90 glass_dark:1
+842 51 way/29627896 |  |   L38 h17.2 D20 glass plain 8/8low paint 486/142 det 1371 close 25080 per149 glass_dark:8
+## Buick Street 2
+-670 -249 way/29927783 | Boston University Student Village | stuvi1  L44 h59.4 D20 glass plain 189/20low paint 3979/179 det 10669 close 216 per296 glass_dark:189
+-657 -222 way/29888004 | 25 Buick Street |   L47 h15.8 D19 glass plain 306/7low paint 2271/864 det 134 close 244 per205 wall_glass:299 glass_dark:7
+## University Road 1
+## Brookline Avenue 6

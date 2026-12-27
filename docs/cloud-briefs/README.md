@@ -1,0 +1,12 @@
+# How to work (every job)
+- Repository SaplingLearn/busimulator, a walkable low-poly model of a university campus in three.js. The start is the branch `campus-round-six`, NOT main and not `cloud-briefs` (that one only holds these briefs; read them with `git show origin/cloud-briefs:<path>`).
+- `git fetch origin && git checkout -b <your branch> origin/campus-round-six`. If your branch already exists on origin, go on from it. `npm ci`, then `npm run streets`. Read CLAUDE.md; it is binding.
+- Other jobs run at the same time and are merged later: keep changes confined, new code in modules of your own, shared tables by single lines, no reformatting.
+- Signs, the owner's rule: "somewhat generic, not the same exact branding, but keep the colours and the general shape so it looks similar", and people should know what it refers to. No university name, logo, seal, wordmark or mascot, no real company names.
+- Photos, street pictures and maps are for looking only; no measurements or geometry from Google's 3D view; nothing of them ships. What sources cannot settle is marked NOT RESOLVED, not guessed.
+- World metres: x east, z SOUTH, y up. Budgets for a busy view at high: about 62 draw calls, 450,000 triangles; Kenmore is at that limit. No new dependencies; no allocation per frame.
+- Headless Chromium with software drawing only: `--use-angle=swiftshader --enable-unsafe-swiftshader`. Look at your work at eye height, near and far, from the air, by day and at night, and iterate until a student would recognise the place. Then review it once more yourself as a sceptic, against photos.
+- Bake what is downstream in the order of CLAUDE.md, run what applies of `npm test`, all of it at the end, and the robot near your places (`npm run robot -- --near x,z,60`).
+- Commit ONLY sources, notes and docs, no regenerated files under public/, without attribution or co-author lines. A short survey note with sources goes into refs/survey.
+- Push ONLY your own branch, early and often. Never push to main, never force-push, open no pull request.
+- When finished write `docs/reports/<your branch>.md` on your branch: what was done, what is certain and what estimated, test results with exit codes, budgets before and after, bakes the merge needs, what is not done. Commit, push. That file is how the lead knows that you are finished.

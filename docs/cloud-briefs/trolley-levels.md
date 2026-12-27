@@ -1,0 +1,7 @@
+# Trolley line down to the tunnel, and its third track
+
+Your branch: `area-trolley-levels`. First read docs/cloud-briefs/README.md (on origin/cloud-briefs).
+
+The trolley line between Boston University East and the tunnel mouth before Kenmore. The owner: "check the T tracks and where it goes underground, I think it's flat throughout, and there are three tracks at a certain point". The build sheet is docs/cloud-briefs/notes/trolley-levels/research.md. In the game the line does go down 6 m to a portal and has a middle track, but from the sidewalk trees, hedges, parked cars and fences hide both (pictures docs/cloud-briefs/notes/trolley-levels/tracks.jpg). Correct what is wrong (where the descent begins, slope, depth, walls, railings, portal front, tracks and switches, wire) and make both plainly visible where they are visible in reality: clear away planting and fences that are not there in reality rather than inventing a view. The teammate changed this line lately (src/transit.js, transit-surface.js): build on it. Trains, timetable, people at the stops, crossings and cars must go on working.
+
+The finished research with the full build sheet: docs/cloud-briefs/notes/trolley-levels/result.md (tracks.jpg is not included). The strongest single improvement it names: a train standing on the storage track at the times it really does. The lawn island and U-turn lane behind the tunnel front belong to THIS job.

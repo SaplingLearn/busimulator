@@ -1,0 +1,53 @@
+way/1284919694  stuvi_dock | Harry Agganis Way d9 face1 L36 @ -865 -381 n -0.99 -0.16 glass 0 tri/m 0
+way/277434241 Center for Computing & Data Sciences Building cds | Granby Street d29 face0 L29 @ 361 -28 n 0.16 -0.99 glass 0 tri/m 0
+way/29579939 College of Health & Rehabilitation Sciences: Sargent College bay_sargent | Commonwealth Avenue d33 face0 L31 @ 430 12 n -0.99 -0.16 glass 0 tri/m 0
+way/29580235 996 west_small_996 | Commonwealth Avenue d25 face0 L17 @ -1083 -145 n -0.99 -0.13 glass 0 tri/m 0
+way/29630569 Physics and Biology Research Building named_physbio | Cummington Mall d35 face-1 L48 @ 503 135 n 0.16 -0.99 glass 0 tri/m 0
+way/29904697 Case Physical Education Center  | Babcock Street d53 face-1 L24 @ -1045 -406 n 0.99 0.16 glass 0 tri/m 0
+way/29904697 Case Physical Education Center  | Babcock Street d46 face0 L14 @ -1054 -395 n -0.16 0.99 glass 0 tri/m 0
+way/29904697 Case Physical Education Center  | Babcock Street d19 face-0.1 L17 @ -1067 -493 n 0.16 -0.99 glass 0 tri/m 0
+way/29904697 Case Physical Education Center  | Babcock Street d47 face0 L27 @ -1039 -489 n 0.16 -0.99 glass 0 tri/m 0
+way/316156068 565  | Commonwealth Avenue d52 face0 L13 @ 757 46 n -0.99 -0.16 glass 0 tri/m 0
+way/316156068 565  | Commonwealth Avenue d22 face0 L13 @ 752 76 n -0.99 -0.15 glass 0 tri/m 0
+way/1119478975 1032 west_front | Commonwealth Avenue d38 face0 L21 @ -1216 -156 n -0.99 -0.15 glass 0 tri/m 0
+way/102385045 Boston University Fitness & Recreation Center fitrec | Buick Street d45 face0 L71 @ -712 -217 n 0.16 -0.99 glass 0 tri/m 1
+way/825285416 Joan & Edgar Booth Theatre booth | Commonwealth Avenue d56 face0 L67 @ -425 -9 n -0.99 -0.17 glass 0 tri/m 1
+way/825285416 Joan & Edgar Booth Theatre booth | Commonwealth Avenue d46 face0.1 L49 @ -388 -12 n 0.99 0.17 glass 0 tri/m 1
+way/102385045 Boston University Fitness & Recreation Center fitrec | Buick Street d9 face1 L35 @ -683 -170 n 0.99 0.16 glass 0 tri/m 1
+way/485214628 655;665  | Beacon Street d18 face0 L31 @ 758 197 n 0.94 -0.35 glass 0 tri/m 1
+way/1026274040 Langsam Garage garage | Babcock Street d19 face1 L76 @ -1122 -381 n 0.99 0.16 glass 0 tri/m 3
+way/102385045 Boston University Fitness & Recreation Center fitrec | Buick Street d9 face1 L19 @ -678 -202 n 0.99 0.16 glass 0 tri/m 1
+way/29904697 Case Physical Education Center  | Babcock Street d10 face1 L79 @ -1082 -456 n -0.99 -0.16 glass 0.02 tri/m 1
+way/316156067 HoJo Dormitory hojo | Commonwealth Avenue d46 face-1 L66 @ 723 47 n 0.16 -0.99 glass 0 tri/m 4
+way/485214631 552  | Brookline Avenue d11 face0.1 L19 @ 854 189 n -0.75 0.67 glass 0 tri/m 2
+way/822625894 Alan & Sherry Leventhal Center bay_leventhal | Bay State Road d20 face-0.8 L17 @ 290 -109 n 0.1 -1 glass 0 tri/m 2
+way/286531247 Boston Hotel Buckminster kenmore | Brookline Avenue d22 face-0.5 L25 @ 787 197 n -0.95 0.32 glass 0 tri/m 3
+way/29680668 Rich Hall west_slab | Babcock Street d22 face0 L24 @ -1083 -363 n -0.16 0.99 glass 0 tri/m 3
+way/155291470 Student Village Phase Two stuvi2 | Harry Agganis Way d30 face0.9 L15 @ -838 -370 n 0.16 -0.99 glass 0 tri/m 2
+way/813732836 Sleeper Hall west_slab | Babcock Street d26 face0.6 L22 @ -1082 -345 n -0.48 -0.88 glass 0 tri/m 3
+way/697017103 30;36;38 cummington | Cummington Mall d31 face-1 L37 @ 424 185 n -0.24 0.97 glass 0 tri/m 6
+way/277434241 Center for Computing & Data Sciences Building cds | Commonwealth Avenue d40 face-1 L23 @ 404 0 n 0.16 -0.99 glass 0 tri/m 4
+way/212272917 860;872 west_small_860 | Commonwealth Avenue d41 face0 L17 @ -559 -45 n 0.99 0.16 glass 0 tri/m 3
+way/316156067 HoJo Dormitory hojo | Commonwealth Avenue d28 face1 L20 @ 706 62 n -0.16 0.99 glass 0 tri/m 4
+way/29579939 College of Health & Rehabilitation Sciences: Sargent College bay_sargent | Commonwealth Avenue d49 face-1 L44 @ 455 -0 n 0.15 -0.99 glass 0.01 tri/m 8
+way/286531247 Boston Hotel Buckminster kenmore | Beacon Street d9 face0 L13 @ 777 181 n -0.93 0.36 glass 0 tri/m 3
+way/1119478976 1030 west_front | Commonwealth Avenue d37 face0 L17 @ -1200 -154 n 0.99 0.15 glass 0 tri/m 4
+way/221299025 64 cummington_west | Cummington Mall d25 face-1 L59 @ 270 145 n -0.25 0.97 glass 0.04 tri/m 7
+way/277434241 Center for Computing & Data Sciences Building cds | Commonwealth Avenue d47 face0 L14 @ 380 -11 n 0.99 0.16 glass 0 tri/m 4
+way/221299026 96;100 cummington_west | Cummington Mall d25 face-1 L50 @ 216 131 n -0.24 0.97 glass 0.05 tri/m 6
+way/212272917 860;872 west_small_860 | Commonwealth Avenue d50 face0 L82 @ -536 -32 n 0.99 0.16 glass 0.05 tri/m 19
+way/1007090940 Tsai Performance Center hayden | Bay State Road d51 face0 L21 @ 260 -37 n 0.99 0.16 glass 0 tri/m 9
+way/277435862 Boston University Wheelock College of Education & Human Development bay_wheelock | Commonwealth Avenue d47 face0 L14 @ 527 14 n -0.99 -0.15 glass 0 tri/m 6
+way/29680668 Rich Hall west_slab | Babcock Street d10 face1 L48 @ -1091 -389 n -0.99 -0.16 glass 0 tri/m 21
+way/813732836 Sleeper Hall west_slab | Babcock Street d32 face0.8 L46 @ -1081 -319 n -0.88 0.48 glass 0 tri/m 22
+way/221299026 96;100 cummington_west | Cummington Mall d9 face1 L51 @ 220 116 n 0.23 -0.97 glass 0.07 tri/m 12
+way/29580235 996 west_small_996 | Commonwealth Avenue d25 face-0.1 L17 @ -1073 -143 n 0.99 0.14 glass 0.01 tri/m 7
+way/1007090940 Tsai Performance Center hayden | Commonwealth Avenue d52 face0 L20 @ 236 -40 n -0.99 -0.15 glass 0 tri/m 12
+way/277434241 Center for Computing & Data Sciences Building cds | Granby Street d8 face1 L29 @ 337 -10 n -0.99 -0.16 glass 0 tri/m 22
+way/697017103 30;36;38 cummington | Cummington Mall d8 face1 L37 @ 429 163 n 0.21 -0.98 glass 0.04 tri/m 21
+way/212129920 Boston University Police Station west_end_braves | Harry Agganis Way d17 face1 L44 @ -907 -277 n 0.99 0.15 glass 0.01 tri/m 32
+way/212129920 Boston University Police Station west_end_braves | Harry Agganis Way d28 face-1 L36 @ -918 -283 n -0.99 -0.15 glass 0 tri/m 32
+way/1007090940 Tsai Performance Center hayden | Bay State Road d31 face1 L18 @ 253 -60 n 0.16 -0.99 glass 0 tri/m 17
+way/485223499 Education School Tower lawtower | Bay State Road d3 face1 L13 @ 30 -142 n 0.17 -0.99 glass 0 tri/m 14
+way/1189269258 110,112 cummington_west | Cummington Mall d24 face-0.4 L27 @ 165 118 n -0.22 0.97 glass 0.07 tri/m 20
+way/29638497 Metcalf Science Center metcalf | Beacon Street d17 face-0.5 L18 @ 557 206 n -0.99 -0.14 glass 0 tri/m 38

@@ -1,0 +1,7 @@
+# Trees and street things at the right height
+
+Your branch: `area-tree-heights`. First read docs/cloud-briefs/README.md (on origin/cloud-briefs).
+
+The owner, after walking and flying round: "some of these trees are placed in elevated parts". Find every tree (and shrub, planter, bench, lamp or other street thing) that stands at the wrong height or where none can stand: floating over lowered ground, sunk, on or poking through raised roads, bridges, decks, the turnpike's viaduct or its bank, in the cutting, on retaining walls, stairs, ramps, roofs or parking decks, or on a plaza whose real tree stands on the level below. First suspects: ten trees marked 'plaza' at (x,z) (-698,-297) (-694,-295) (-690,-292) (-684,-288) (-680,-285) (-675,-284) (-669,-281) (-665,-240) (-664,-247) (-661,-265) round Student Village 1: the ground there was lowered by 4 to 5 m (src/land.js) after they had been planted (STUVI_TREES, src/stuvi-grounds.js). Some may belong on the court above, others down on the street or the lot. Heights are set at run time by decks.standY in src/world-start.js; trees come from src/trees-landscape.js, src/cover.js (public/data/cover.json), the street records and src/beyond.js.
+
+Write a check (tools/test_tree_heights.mjs, seconds, in npm test) that compares everything planted or placed with the ground it is seen on (surface, land, decks, viaduct, cutting, steps, walls) and with the clearance under decks, over the WHOLE map. Fix causes, not single cases; a recorded tree moves to the level where it really stands.
