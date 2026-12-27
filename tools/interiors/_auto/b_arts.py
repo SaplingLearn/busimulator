@@ -182,15 +182,15 @@ def music_club(I, b):
 
 
 def small_theatre(I, b):
-    """way/408045401: a black room with a stage, and shops at the street."""
+    """way/408045401: a black room with a stage behind the stone entry, a shop in the glass corner. The part on the avenue has one storey (LiDAR)."""
     P = Plan(I, b, look(floor={"way": "auto_floor_dark", "hall": "auto_floor_hex"}, wall={"way": "auto_clay", "hall": "auto_clay"}, columns="round", column=0.24, column_mat="auto_sand", beams="wood", beam_mat="oak_dark", leaf="door_dark",
                         seats=("#7C2F2A", "#46586B"), woods=("#6D4A30", "#A9794C"), pots=("#C46A3C", "#E1D7C0"), lamp={"hall": ("auto_dome", 2.8, 2.8, "#2E2B29")}))
     W, D = P.W, P.D
     calm = {"with": {"benches": False}}
     P.core(0.0, 21.8, "back", "A")
     F = P.floor(0)
-    F.z("lobby", "lobby", 11.0, 0, W, 19.6, **{"with": {"seats": 2, "cafe": True}})
-    F.z("book shop", "books", 0, 0, 11.0, 19.6)
+    F.z("lobby", "lobby", 0, 0, 9.6, 19.6, **{"with": {"seats": 2, "cafe": True}})
+    F.z("book shop", "books", 9.6, 0, W, 19.6)
     F.z("corridor", "corridor", 0, 19.6, W, 21.8, **calm)
     F.z("corridor", "corridor", 10.9, 21.8, 13.2, 29.2, **calm)
     F.z("office", "office", 13.2, 21.8, W, 29.2)
@@ -200,7 +200,7 @@ def small_theatre(I, b):
     F = P.floor(1)
     F.z("corridor", "corridor", 0, 19.6, W, 21.8, **calm)
     F.z("corridor", "corridor", 10.9, 21.8, 13.2, 40.0, **calm)
-    F.run(0, 0, W, 19.6, ["seminar", ("office", 0.6)], along="u")
+    F.run(0, 15.7, W, 19.6, ["office", "meeting", "office", ("pantry", 0.7)], along="u")
     F.run(13.2, 21.8, W, 40.0, ["office", "office", "office"], along="v")
     F.z("store", "store", 0, 21.8 + P.depth, 10.9, 32.0)
     F.z("dressing room", "dressing", 0, 32.0, 10.9, 40.0)

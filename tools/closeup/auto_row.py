@@ -1603,16 +1603,6 @@ SPECS = {
     "way/1189678827": dict(look=look(CREAM, wall="buff", m=2, parapet="panels", orn="rosette", sash="ar_sash_bronze", bulkmat="ar_tile_buff", awning="ar_awning_red", sign="ar_sign_brown", door="ar_door_oak", roll="ar_roll_tan", frieze="lozenge"),
                            style="buff", main=0, kit=("camera", "sprinkler"), steps=0,
                            walls={0: "show Sa Ern S", 1: "show S", 2: "show=7.2 S | side W2 P W2 G W3 X W2 V W"}),
-    # 950: a tire store and service shop of 1967 (READ)
-    "way/29827118": dict(look=look(METAL, fascia="ar_metal_red", roll="ar_roll_white", bulkmat="ar_tile_brick", kb=.5, rollw=4.2), style="brick", main=2, kit=("camera",),
-                         walls={2: "show H H H H Drn", 0: "show S S", 5: "side W2 P W", 4: "rear W2 P W3 V W2 P W2", 3: "side W3", 1: "blank"}),
-    # 966: a repair shop of 1979 (READ)
-    "way/29941560": dict(look=look(METAL, fascia="ar_metal_blue", roll="ar_roll_grey", bulkmat="ar_trim_concrete", kb=.7, rollw=4.0), style="brick", main=0, kit=("camera",),
-                         walls={0: "show Dln H H H", 2: "rear W P W2 V W2", 1: "side W3", 3: "side W V W"}),
-    # 972: a tire store of 1950 (READ) with a rounded corner
-    "way/29904687": dict(look=look(METAL, fascia="ar_metal_white", roll="ar_roll_blue", bulkmat="ar_tile_dark", trim="ar_metal_blue", kb=.35, d=.10, pw=.5), style="brick", main=0, kit=("camera",),
-                         walls={0: "show S Dln", 1: "show S", 2: "show S", 3: "show S", 4: "show S S", 5: "show W H H W W W", 6: "side W P W V", 7: "rear W2 V", 9: "rear W2 P W3", 11: "rear W3",
-                                12: "side W3 X W2 V W"}),
     # the shed behind 966 and 972: one storey
     "way/212273577": dict(look=look(METAL, up="run", sill="ar_trim_concrete", service="ar_door_grey"), style="brick", main=3, one=True, walls={3: "rear P Z", 0: "rear B", 1: "rear Z", 2: "rear B"}),
     # 1022-1024: two shops
@@ -1629,10 +1619,6 @@ SPECS = {
                                    door="ar_door_oak", belt=True, sign="ar_sign_grey", roll="ar_roll_dark", frieze="ornament"),
                          style="brick", n_up=6, main=6, kit=("camera", "sprinkler"),
                          walls={6: "show S Sn S O S Drn S S", 5: "side G W P W2 V W | show=6.3 S", 7: "show=6.3 S | side W2 V W2 P W", 0: "rear W L W", 1: "blank", 2: "rear W P W3", 3: "blank", 4: "rear G W2 P"}),
-    # 949: two small stages and a shop (READ)
-    "way/408045401": dict(look=look(WHITE, dress="panel", orn="shield", parapet="tablets", sash="ar_sash_black", trans="prism", bulk="tile", bulkmat="ar_tile_brick", door="ar_door_red", sign="ar_sign_red", awning="ar_awning_black", entry=2.6, roll="ar_roll_dark"),
-                          style="brick", main=2, kit=("lamps", "camera"),
-                          walls={2: "show Sa En", 0: "side Q", 1: "side W2 V W", 3: "show=7.6 S | side W2 P W3 X W2 G W2 V", 4: "rear L W P W"}),
     "way/29630322": dict(look=look(STEEL, sash="ar_sash_green", lites="3", trans="8", bulk="panel", bulkmat="ar_bulkhead_green", parapet="diamonds", door="ar_door_green", sign="ar_sign_green", awning="ar_awning_sand", m=2, roll="ar_roll_green", orn="lozenge", head="soldier"),
                          style="brick", main=4, walls={4: "show Sg Er", 0: "rear G P W", 1: "court W2 X W2 V W2"}),
     "way/408045393": dict(look=look(CAST, m=2, sash="ar_sash_black", trans="2", dress="panel", orn="lozenge", parapet="panels", bulkmat="ar_bulkhead_red", door="ar_door_black", sign="ar_sign_black", awning="ar_awning_red", roll="ar_roll_grey"),
@@ -1671,7 +1657,6 @@ LAPS = {
     "way/408045310": {0: (0.31, 0.14), 2: (0.14, 0.31)},
     "way/408045354": {0: (0.14, 0), 2: (0, 0.14)},
     "way/408045393": {0: (0.31, 0), 2: (0, 0.31), 4: (0.31, 0.31)},
-    "way/408045401": {4: (0, 0.14)},
     "way/468538536": {5: (0, 0.14)},
 }
 

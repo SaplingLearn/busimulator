@@ -12278,6 +12278,7 @@ LANDMARKS.update({
     "way/212129920": "west_end_braves",    # Braves Field ticket office (BU Police); also builds Nickerson's wall and stand
     "relation/65401": "west_front",
     **{ref: "west_front" for ref in CLOSEUP.west_front.IDS},
+    **{ref: "fronts_west" for ref in CLOSEUP.fronts_west.IDS},   # 949, 950, 966, 972 and the Case building
     **{ref: "avenue_west" for ref in CLOSEUP.avenue_west.IDS},
     CLOSEUP.west_small.SHOP_ROW: "west_small_860",
     CLOSEUP.west_small.COTTAGE: "west_small_996",
@@ -12287,6 +12288,7 @@ HEIGHT_OVERRIDES.update({
 LANDMARK_FN.update({
     "west_end_braves": landmark_west_end_braves,
     "west_front": lambda *a: CLOSEUP.west_front.build(*a),   # tools/closeup/west_front.py
+    "fronts_west": lambda *a: CLOSEUP.fronts_west.build(*a),
     "avenue_west": lambda *a: CLOSEUP.avenue_west.build(*a),   # tools/closeup/avenue_west.py
     "west_small_860": CLOSEUP.west_small.shops_860,
     "west_small_996": CLOSEUP.west_small.cottage_996,

@@ -48,8 +48,9 @@ SIGNS = [
     S("VINT", "way/29630322", -941.3, -192.6, (-0.16, 0.99), "blade", 1.0, 0.62, 4.35, "VINTAGE", "#EDE8DC", "#2A2320", "off", out=0.12),
     S("VINT+2", "way/29630322", -941.3, -192.6, (-0.16, 0.99), "blade", 1.0, 0.5, 3.7, "VINYL", "#C0382B", "#F5EFE2", "off", out=0.12),
     S("VINT+3", "way/29630322", -941.3, -192.6, (-0.16, 0.99), "blade", 1.0, 0.5, 3.12, "", "#DCD5C2", "#2A2320", "off", out=0.12),
-    S("CHIX", "way/408045401", -919.5, -189.1, (-0.16, 0.99), "sheet", 2.3, 1.2, 3.75, "CHICKEN/TENDERS", "#B8322A", "#FFFFFF", "lamps", slant=0.12, turn=6, own=False),
-    S("STAGE49", "way/408045401", -926.1, -190.2, (-0.16, 0.99), "sheet", 2.4, 0.45, 3.86, "PLAYHOUSE", "#8E2F2A", "#F2EBDD", "lamps"),
+    S("CHIX", "way/408045401", -923.2, -189.8, (-0.16, 0.99), "sheet", 3.2, 1.9, 1.85, "CHICKEN/TENDERS", "#B8322A", "#FFFFFF", "lamps", slant=0.12, turn=6, own=False),
+    S("STAGE49", "way/408045401", -928.6, -190.6, (-0.16, 0.99), "sheet", 4.4, 0.7, 3.5, "PLAYHOUSE", "#8E2F2A", "#F2EBDD", "off"),
+    S("STAGE49+board", "way/408045401", -928.6, -190.6, (-0.16, 0.99), "sheet", 4.0, 1.0, 4.65, "TONIGHT/8 PM", "#E9E7DF", "#1B1B1D", "off"),
     S("RAMEN23", "relation/9686032", 483.1, 34.8, (-0.15, 0.99), "band", 5.5, 0.7, 3.7, "NOODLES", "#2F8A4C", "#FFFFFF", "letters"),
     S("HAIR23", "relation/9686030", 497.5, 37.0, (-0.15, 0.99), "blade", 1.0, 0.9, 2.9, "HAIR", "#1F1F22", "#F4F2EC", "off"),
     # Commonwealth Avenue, south side, west to east
