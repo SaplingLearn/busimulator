@@ -388,6 +388,27 @@ function hand(pose, side, palm, pitch, yaw = 0) {
   _hq.setFromEuler(_e.set(-pitch, yaw, 0, 'YXZ')).multiply(_q2.setFromAxisAngle(Y_AXIS, side * (Math.PI / 2 - palm)));
   pose.q[u + 2].copy(_fw).multiply(_hq);
 }
+/**
+ * What somebody carries while he walks, stands or runs: the hand at a place of the body's own, whatever the legs do. For each:
+ * the wrist (right of the middle, up, ahead is -z), where the elbow goes, how the hand lies (hand()); `both`: with two hands,
+ * the left one a mirror of the right; `left`: with the left one.
+ */
+export const HOLDS = {
+  cup: { at: [0.35, 1.12, -0.27], elbow: [0.25, -1, 0.35], palm: 1.45, pitch: -1.4 },        // out to the side, so that it is seen from behind
+  box: { at: [0.135, 1.08, -0.31], elbow: [0.8, -0.8, 0.3], palm: 1.5, pitch: -1.4, both: true },
+  arm: { at: [0.245, 0.99, -0.13], elbow: [0.5, -0.4, 0.9], palm: 1.5, pitch: -0.9 },   // against the side: a book, a roll of posters
+  down: { at: [0.285, 0.875, -0.01], elbow: [0.5, 0, 0.9], palm: 1.5, pitch: 0 },       // a case by its handle
+  lead: { at: [-0.255, 0.97, -0.15], elbow: [-0.6, -0.4, 0.8], palm: 1.5, pitch: -1.0, left: true },
+};
+const _ha = new THREE.Vector3(), _hp = new THREE.Vector3(), _hold = Array.from({ length: 3 }, () => new THREE.Quaternion());
+function holdArm(pose, side, H, w) {
+  const u = side < 0 ? BONE.uarmL : BONE.uarmR, m = side < 0 === !!H.left ? 1 : -1;
+  for (let k = 0; k < 3; k++) _hold[k].copy(pose.q[u + k]);
+  armTo(pose, side, _ha.set(H.at[0] * m + pose.root.x, H.at[1] + (pose.root.y - JOINTS[0].y) * 0.8, H.at[2] + pose.root.z), _hp.set(H.elbow[0] * m, H.elbow[1], H.elbow[2]));
+  hand(pose, side, H.palm, H.pitch);
+  if (w < 1) for (let k = 0; k < 3; k++) pose.q[u + k].slerpQuaternions(_hold[k], _q.copy(pose.q[u + k]), w);
+}
+
 /** Any leg: the ankle at `ankle`, the knee toward `pole`, the foot turned as `footQ` says (all in model space). */
 function legAt(pose, side, ankle, pole, footQ) {
   const thigh = side < 0 ? BONE.thighL : BONE.thighR;
@@ -563,6 +584,83 @@ export function poseCall(pose, t) {
   return pose;
 }
 const _tp = new Pose();
+/** Waving to somebody with the right hand, high up. Loop 2 s. */
+export function poseWave(pose, t) {
+  poseStand(pose, 0);
+  const w = wave(t, 0.5), br = wave(t, 2);
+  setE(pose.q[BONE.chest], -0.02 - 0.012 * br, 0.05, -0.05);
+  setE(pose.q[BONE.head], 0.02, 0.03 * br, 0.05);
+  armTo(pose, 1, _a.set(0.47 + 0.09 * w, 1.77 - 0.03 * Math.abs(w), -0.1), _v.set(1, -0.8, 0.1));
+  hand(pose, 1, 1.5, 1.45, -0.35 * w);
+  return pose;
+}
+/** Holding something out with the right hand, for somebody to take. Loop 4 s. */
+export function poseGive(pose, t) {
+  poseStand(pose, t);
+  const br = wave(t, 4), nod = Math.max(0, wave(t, 2));
+  setE(pose.q[BONE.chest], -0.09 - 0.012 * br, 0.1, 0);
+  setE(pose.q[BONE.head], 0.03 - 0.06 * nod, -0.08, 0);
+  armTo(pose, 1, _a.set(0.13, 1.13 + 0.015 * br, -0.43), _v.set(0.7, -0.9, 0.3));
+  setE(pose.q[BONE.handR], 0.1, -0.5, -0.1);
+  return pose;
+}
+/** Both arms up, bouncing. Loop 2 s. */
+export function poseCheer(pose, t) {
+  poseStand(pose, 0);
+  const b = Math.abs(wave(t, 1)), s = wave(t, 1);
+  pose.root.y -= 0.05 * (1 - b);
+  setE(pose.q[BONE.chest], 0.05 * b, 0.04 * s, 0.03 * s); setE(pose.q[BONE.head], 0.12 * b, 0, 0);
+  legTo(pose, -1, _l.set(-0.11, ANKLE_H, 0.02), 0, 0.12); legTo(pose, 1, _l.set(0.11, ANKLE_H, -0.02), 0, 0.12);
+  armTo(pose, -1, _a.set(-0.3, 1.7 + 0.12 * b, -0.08), _v.set(-1, -0.4, 0.2)); armTo(pose, 1, _a.set(0.3, 1.7 + 0.12 * b, -0.08), _v.set(1, -0.4, 0.2));
+  return pose;
+}
+/** Applause, before the chest. Loop 2 s. */
+export function poseClap(pose, t) {
+  poseStand(pose, 0);
+  const o = 0.03 + 0.11 * (0.5 + 0.5 * wave(t, 0.5)), br = wave(t, 2);
+  setE(pose.q[BONE.chest], -0.03 - 0.012 * br, 0, 0); setE(pose.q[BONE.head], 0.02, 0.06 * br, 0.02 * br);
+  armTo(pose, -1, _a.set(-o, 1.2, -0.31), _v.set(-0.9, -0.7, 0.2)); armTo(pose, 1, _a.set(o, 1.2, -0.31), _v.set(0.9, -0.7, 0.2));
+  return pose;
+}
+/** Playing a guitar that hangs before the body: the right hand strums, the left one sits on the neck. Loop 8 s. */
+export function poseStrum(pose, t) {
+  poseStand(pose, t);
+  const beat = wave(t, 0.5), sway = wave(t, 4);
+  setE(pose.q[BONE.chest], -0.1, 0.04 * sway, 0.03 * sway);
+  setE(pose.q[BONE.head], -0.12 - 0.05 * wave(t, 1), 0.3 * wave(t, 8, 0.1), 0.05 * sway);
+  armTo(pose, 1, _a.set(0.1, 1.05 + 0.055 * beat, -0.25), _v.set(0.9, -0.3, 0.5)); setE(pose.q[BONE.handR], 0.15 + 0.15 * beat, -1.1, -0.35);
+  armTo(pose, -1, _a.set(-0.4 - 0.05 * (wave(t, 8, 0.3) > 0 ? 1 : 0), 1.17, -0.24), _v.set(-0.4, -1, 0.3)); setE(pose.q[BONE.handL], 0.3, 1.2, 0.5);
+  return pose;
+}
+/** Something held before the body with both hands: a box, a clipboard, a camera. Loop 8 s. */
+export function poseHold(pose, t) {
+  poseStand(pose, t);
+  const br = wave(t, 4);
+  setE(pose.q[BONE.head], -0.1 + 0.12 * wave(t, 8), 0.12 * wave(t, 8, 0.2), 0);
+  armTo(pose, -1, _a.set(-0.16, 1.07 + 0.004 * br, -0.27), _v.set(-0.8, -0.8, 0.4)); setE(pose.q[BONE.handL], 0.2, 0.6, 0);
+  armTo(pose, 1, _a.set(0.16, 1.07 + 0.004 * br, -0.27), _v.set(0.8, -0.8, 0.4)); setE(pose.q[BONE.handR], 0.2, -0.6, 0);
+  return pose;
+}
+/** Showing something over there with the right arm, now and then a little higher. Loop 8 s. */
+export function posePoint(pose, t) {
+  poseStand(pose, t);
+  const u = wave(t, 4);
+  setE(pose.q[BONE.chest], 0.02, -0.12, 0);
+  setE(pose.q[BONE.head], 0.08, 0.35 * wave(t, 8) - 0.15, 0);
+  armTo(pose, 1, _a.set(0.46, 1.5 + 0.03 * u, -0.3), _v.set(0.5, -1, 0.2)); setE(pose.q[BONE.handR], 0, -0.6, 0);
+  return pose;
+}
+/** A wind instrument at the lips, both hands on it. Loop 8 s. */
+export function poseHorn(pose, t) {
+  poseStand(pose, t);
+  const s = wave(t, 2), up = 0.02 * wave(t, 4);
+  setE(pose.q[BONE.chest], 0.05 - 0.03 * s, 0.05 * wave(t, 4), 0.02 * s);
+  setE(pose.q[BONE.head], 0.04, 0, 0);
+  armTo(pose, -1, _a.set(-0.05, 1.42 + up, -0.27), _v.set(-0.9, -0.7, 0)); setE(pose.q[BONE.handL], 0.2, 1.1, 0.3);
+  armTo(pose, 1, _a.set(0.07, 1.42 + up, -0.33), _v.set(0.9, -0.7, 0)); setE(pose.q[BONE.handR], 0.2, -1.1, -0.3);
+  return pose;
+}
+const _l = new THREE.Vector3();
 
 const _s0 = new Pose(), _s1 = new Pose(), _p0 = new THREE.Vector3(), _p1 = new THREE.Vector3(), _k0 = new THREE.Vector3(), _k1 = new THREE.Vector3(), _f0 = new THREE.Quaternion(), _f1 = new THREE.Quaternion(), _h = new THREE.Vector3();
 /**
@@ -714,6 +812,14 @@ export const CLIPS = [
   { name: 'talk', frames: 64, duration: 8, pose: (p, ph) => poseTalk(p, ph * 8) },
   { name: 'arms', frames: 32, duration: 8, pose: (p, ph) => poseArms(p, ph * 8) },
   { name: 'call', frames: 32, duration: 8, pose: (p, ph) => poseCall(p, ph * 8) },
+  { name: 'wave', frames: 48, duration: 2, pose: (p, ph) => poseWave(p, ph * 2) },
+  { name: 'give', frames: 24, duration: 4, pose: (p, ph) => poseGive(p, ph * 4) },
+  { name: 'cheer', frames: 32, duration: 2, pose: (p, ph) => poseCheer(p, ph * 2) },
+  { name: 'clap', frames: 48, duration: 2, pose: (p, ph) => poseClap(p, ph * 2) },
+  { name: 'strum', frames: 96, duration: 8, pose: (p, ph) => poseStrum(p, ph * 8) },
+  { name: 'hold', frames: 24, duration: 8, pose: (p, ph) => poseHold(p, ph * 8) },
+  { name: 'point', frames: 24, duration: 8, pose: (p, ph) => posePoint(p, ph * 8) },
+  { name: 'horn', frames: 40, duration: 8, pose: (p, ph) => poseHorn(p, ph * 8) },
 ];
 // sitting down on each of the seats: played once, not a loop
 for (const [name, p] of Object.entries(POSE)) if (FEET[p] !== undefined) { const c = CLIPS.find((o) => o.name === name); CLIPS.push({ name: `${name}Down`, frames: 20, once: true, pose: (q, u) => poseDown(q, (o, t) => c.pose(o, t), FEET[p], u) }); }
@@ -2392,6 +2498,7 @@ function people_wornIndex(c) {
  *                         'wait', 'phone', 'sit', 'ride'. Into and out of 'ride' the body blends
  *                         from where it was; shiftX / shiftZ (model metres) say how far the object
  *                         itself was moved at that moment, so the blend starts where the body stood
+ *   setHold(name): void   a hand carries something while he walks: one of HOLDS, or null; handAt is where it is then
  *   ridePhase: number     crank turns, read/write while pose is 'ride' (advanced from speed otherwise)
  *   lift, height, state, pose (the current Pose), dispose()
  * }}
@@ -2429,6 +2536,7 @@ export function createCharacter(look = LOOKS[0]) {
   let phase = 0, idleT = 0, moveW = 0, lastSpeed = 0, pitch = 0, roll = 0, ridePhase = 0;
   let poseName = 'auto', prevIdle = 'stand', idleBlend = 1;
   const rows = uniforms.uBones.value;
+  let hold = null, heldAs = HOLDS.cup, holdW = 0; const handAt = new THREE.Vector3(0.2, 1.1, -0.3);
 
   function idleName() { return poseName === 'auto' ? 'stand' : poseName; }
 
@@ -2471,7 +2579,18 @@ export function createCharacter(look = LOOKS[0]) {
       fromT = Math.min(1, fromT + dt / RIDE_FADE);
       blendPose(pose, from, pose, smoothstep(fromT, 0, 1));
     }
+    holdW = clamp(holdW + (hold && poseName === 'auto' ? 1 : -1) * dt / 0.25, 0, 1);
+    if (holdW > 0) {
+      const w = smoothstep(holdW, 0, 1);
+      if (heldAs.both || !heldAs.left) holdArm(pose, 1, heldAs, w);
+      if (heldAs.both || heldAs.left) holdArm(pose, -1, heldAs, w);
+    }
     writeSkinRows(pose, rows, 0);
+    if (holdW > 0) { // the middle of the hand, 8 cm on from the wrist; of two hands the middle between them
+      const l = heldAs.left || heldAs.both, b = l ? BONE.handL : BONE.handR;
+      handAt.set(0, -0.08, 0).applyQuaternion(_wq[b]).add(_wp[b]);
+      if (heldAs.both) handAt.add(_v.set(0, -0.08, 0).applyQuaternion(_wq[BONE.handR]).add(_wp[BONE.handR])).multiplyScalar(0.5);
+    }
     const mask = poseName === 'phone' ? compiled.mask | PART.phone : compiled.mask;
     if (data[10] !== mask) { data[10] = mask; buffer.needsUpdate = true; }
 
@@ -2489,6 +2608,9 @@ export function createCharacter(look = LOOKS[0]) {
     object.position.y = riding ? 0 : Math.abs(Math.sin(roll)) * LEAN_FOOT_SIDE + Math.abs(Math.sin(pitch)) * LEAN_FOOT_FRONT;
     object.scale.setScalar(h);
   }
+
+  /** One of HOLDS, or null: hands free. */
+  function setHold(name) { hold = name && HOLDS[name] ? name : null; if (hold) heldAs = HOLDS[hold]; }
 
   function setPose(name, shiftX = 0, shiftZ = 0) {
     if (!CHARACTER_POSES.includes(name) || name === poseName) return;
@@ -2515,7 +2637,9 @@ export function createCharacter(look = LOOKS[0]) {
     update,
     setLook: setLookPublic,
     get look() { return look; },
-    setPose,
+    setPose, setHold,
+    /** Where the hand (or the middle between both) that holds something is, in the frame of `object`; how far it is there, 0..1. */
+    handAt, get holding() { return holdW; },
     get poseName() { return poseName; },
     get ridePhase() { return ridePhase; }, set ridePhase(v) { ridePhase = ((v % 1) + 1) % 1; },
     get pose() { return pose; },

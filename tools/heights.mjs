@@ -2,7 +2,7 @@
 // could stand on (ground, low ground, decks, banks, steps, platforms, roofs, awnings, water) cut by upright lines.
 // Nothing is asked of standY() or any other rule for heights, so it can judge them.
 //
-//   await drawnAt(points, w)   points: [{ x, z }]; w: loadWorld() of tools/robot/world.mjs
+//   await drawnAt(points, w)   points: [{ x, z, y }]; w: loadWorld() of tools/robot/world.mjs
 //   roofs(low, high)           (x, z, y1, r) -> is there a level piece of a building between low and y1 (at most high) within r?
 //                              awnings, eaves, stoops, the stands and the field of the ballpark: for tools/fetch_street_records.mjs
 //     each gets .hits: [{ y, of }], the lowest first; of: 'ground' 'low' 'deck' 'station' 'water' 'building' 'beyond'
@@ -64,6 +64,9 @@ export function drawnAt(points, w) {
   const parts = (of, o, kinds) => { const P = o.geometry.attributes.position.array, idx = o.geometry.index?.array ?? null; for (let i = 0; i < o.chunks.count; i++) if (!(o.chunks.near[i] > 0) && kinds.test(o.chunks.kind[i])) { const r = o.getGeometryRangeAt(i); mesh(of, P, idx, r.start, r.count); } };
   w.still.ground.traverse((o) => { if (!o.isMesh || /skirt|depth/.test(o.name)) return; const of = /low/.test(o.name) ? 'low' : 'ground'; if (o.chunks) parts(of, o, /./); else whole(of, o); });
   w.still.transit.traverse((o) => { if (o.name === 'transit-static') parts('station', o, /station|shelter|bed/); });
+  // the river's openings in the street's level (src/streets/river.js): who stands low at the shore has no ground over him there, but where a street over the water closes them again
+  w.still.scene.traverse((o) => { if (o.name !== 'river-mask') return; const P = o.geometry.attributes.position.array, open = o.geometry.attributes.aOpen.array; for (let i = 0; i < P.length; i += 9) if (P[i + 1] === P[i + 4] && P[i + 1] === P[i + 7]) tri(open[i / 3] > 0.5 ? 'open' : 'shut', P, i, i + 3, i + 6); });
+  for (const p of points) { const has = (k) => p.hits.some((h) => h.of === k); if (has('open') || has('shut')) { const gone = has('open') && !has('shut'); p.hits = p.hits.filter((h) => h.of !== 'open' && h.of !== 'shut' && !(gone && h.of === 'ground')); } }
   w.still.scene.traverse((o) => { if (o.name === 'river-structures') parts('deck', o, /main/); if (o.name === 'river-water') whole('water', o); });
   buildingFaces((P, a, b, c) => tri('building', P, a, b, c));
   for (const p of points) p.hits.sort((a, b) => a.y - b.y);

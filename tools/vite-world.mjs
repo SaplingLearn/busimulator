@@ -18,26 +18,40 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = path.join(ROOT, 'node_modules/.cache/world'); // may be shared by several work folders
 const KEEP_DAYS = 3;
 
+/**
+ * What `make` says of a file's bytes (null: missing), made again only when the file is another: a page asks for five packs, each
+ * is looked for among all the bakes that are kept, and to read and hash 35 MB each time held the server up for 5 s.
+ */
+const notes = new Map();
+function noted(kind, f, make) {
+  const s = fs.statSync(f, { throwIfNoEntry: false, bigint: true }), is = s ? `${s.ino} ${s.size} ${s.mtimeNs} ${s.ctimeNs}` : '', was = notes.get(kind + f);
+  if (was?.is === is) return was.value;
+  const value = make(s ? fs.readFileSync(f) : null);
+  notes.set(kind + f, { is, value });
+  return value;
+}
+const importsOf = (f) => noted('imports ', f, (b) => (b ? [...b.toString('utf8').matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)].map(([, to]) => path.resolve(path.dirname(f), to)) : []));
+const hashNow = (rel) => noted('hash ', path.join(ROOT, rel), hashOf);
+
 /** tools/bake_world.mjs and every file it imports, directly or not. */
 export function modules() {
   const seen = new Set(), todo = [path.join(ROOT, 'tools/bake_world.mjs')];
   for (let f; (f = todo.pop());) {
     if (seen.has(f) || !fs.existsSync(f)) continue;
     seen.add(f);
-    for (const [, to] of fs.readFileSync(f, 'utf8').matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) todo.push(path.resolve(path.dirname(f), to));
+    todo.push(...importsOf(f));
   }
   return [...seen, path.join(ROOT, 'node_modules/three/package.json')].map((f) => path.relative(ROOT, f)).sort();
 }
-const bytesOf = (rel) => { const f = path.join(ROOT, rel); return fs.existsSync(f) ? fs.readFileSync(f) : null; };
 /** The key: every module as it is now, and the files of public/ as { path: hash }. */
 export function keyOf(files) {
   const hash = crypto.createHash('sha1');
-  for (const f of modules()) hash.update(`\n${f}:${hashOf(bytesOf(f))}`);
+  for (const f of modules()) hash.update(`\n${f}:${hashNow(f)}`);
   for (const f of Object.keys(files).sort()) hash.update(`\n${f}:${files[f]}`);
   return hash.digest('hex').slice(0, 16);
 }
 /** The same files as they are now. */
-const now = (files) => Object.fromEntries(Object.keys(files).map((f) => [f, hashOf(bytesOf(f))]));
+const now = (files) => Object.fromEntries(Object.keys(files).map((f) => [f, hashNow(f)]));
 
 /** The folder of a bake that fits everything as it is now, or null. */
 export function fresh() {
@@ -98,14 +112,16 @@ export default function world() {
     },
     configureServer(server) {
       let told = false;
+      const begin = () => {
+        if (!told) { told = true; console.log('[world] baking in the background; until then the game starts slowly'); }
+        baked().then(() => { told = false; }, (err) => { told = false; console.error(String(err)); });
+      };
+      if (!server.config.server.middlewareMode && !fresh()) begin(); // now, not when the first page asks: by then it may be through
       server.middlewares.use(async (req, res, next) => {
         const m = /\/world\/dev\/([\w-]+\.(?:bin|png))(?:\?|$)/.exec(req.url ?? '');
         if (!m) return next();
         const at = fresh();
-        if (!at) { // the page then works it all out itself, slowly; the next load has it
-          if (!told) { told = true; console.log('[world] baking in the background; until then the game starts slowly'); }
-          baked().then(() => { told = false; }, (err) => console.error(String(err)));
-        }
+        if (!at) begin(); // the page then works it all out itself, slowly; the next load has it
         const file = at && path.join(at, m[1]);
         if (!file || !fs.existsSync(file)) { res.statusCode = 404; return res.end(); }
         res.setHeader('Content-Type', m[1].endsWith('.png') ? 'image/png' : 'application/octet-stream');

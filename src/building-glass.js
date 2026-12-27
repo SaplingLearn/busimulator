@@ -975,7 +975,7 @@ const after = /* glsl */ `
           if (full) behind = mix(behind, glassBehind(a, w, surfL, skyOn, sunOn, vec3(0.0), works), near);
           behind = behind * glassHue(paint) + body;
           if (vSheet.x > 0.05) { // the bead of rubber that holds it
-            vec2 e = min(q, size - q); film = (skyOn + sunOn) * 0.035 * exp(-min(e.x, e.y) * 16.0) * near;
+            vec2 e = max(min(q, size - q), 0.0); film = (skyOn + sunOn) * 0.035 * exp(-min(e.x, e.y) * 16.0) * near; // (at an edge seen from far off q lies metres outside: exp() of that is infinite, times near = 0 a black pixel)
             behind *= 1.0 - 0.75 * clamp(0.5 - (min(e.x, e.y) - 0.014) / max(px, 0.002), 0.0, 1.0) * (1.0 - smoothstep(0.02, 0.06, px));
           }
         }

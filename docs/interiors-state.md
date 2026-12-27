@@ -32,7 +32,18 @@ itself (`docs/interiors-kit.md`, "The way in"):
   usual heights.
 - The chapel takes its floor from the threshold and its windows from the outside.
 
+## Looked at in pictures (2026-12-27)
+About 40 buildings of all kinds on a real graphics card, a ground floor, a stair and an upper floor each. What was a rule and is mended:
+- The glass of the skylights that stand on roofs (`_skylight` in `_facade.py`) counts neither as attic windows nor as a court: 216 row
+  houses had got a floor on top of their roof.
+- Sun came through the slit between a ceiling and its wall, as a band of dots along the top of walls: `LID` and `OVER` in `src/interiors-building.js`.
+- What is flat on a wall was thinner than the slack of the overlap test: 2,439 pictures, posters, mirrors and switches hung over one
+  another in 274 buildings and flickered. Now they keep apart, off the hand rails, and do not hang half behind a bookcase (`_flat`, `_dress.py`).
+- A hand rail ends where its wall ends. The mirror over a row of basins stands in front of the cap of a tiled dado.
+- The Law library's wing (way/29936567) has a plan of its own; `testhouse.py` now only shows how the calls are used.
+
 ## Known faults
+- 477 of 15,395 windows have something tall (a wardrobe, a bookcase, a refrigerator) before at least a quarter of them.
 - 3,573 of the 15,205 windows of the row houses have no room behind them: 3,050 in the 27 wide blocks, where most flats are closed
   doors, the rest at corner towers and canted corners outside of the plan's right angles (most: relation/9685985 half of them,
   relation/9685966 44 percent, way/871988068 38). From outside nothing shows.

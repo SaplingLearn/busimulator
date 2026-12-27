@@ -46,19 +46,20 @@ function fakePage() {
   return { on, canvas };
 }
 
-export async function loadWorld({ drawn = false, log = false } = {}) {
+/** bodies: true: cars and people really stand in each other's way (src/obstacles.js), for tests that let them move. */
+export async function loadWorld({ drawn = false, log = false, bodies = false } = {}) {
   const quiet = console.info; if (!log) console.info = () => {};
   const hadDoc = 'document' in globalThis;
   if (!hadDoc) globalThis.document = { createElement: fakeCanvas, getElementById: () => null, addEventListener() {} };
   try {
-    return await build(drawn);
+    return await build(drawn, bodies);
   } finally {
     console.info = quiet;
     if (!hadDoc) delete globalThis.document;
   }
 }
 
-async function build(wantDrawn) {
+async function build(wantDrawn, bodies) {
   const THREE = await import('three');
   const [{ fetchGround, buildGround }, { loadCollision }, transitMod, { loadRoadnet }, { createSignals }, lightsMod, trafficMod, peopleMod, treesMod, furnMod, playerMod, hwMod, propsData, { buildArtProps }] = await Promise.all([
     src('ground.js'), src('collision.js'), src('transit.js'), src('roadnet.js'), src('signals.js'), src('citylights.js'), src('traffic.js'), src('people.js'),
@@ -88,7 +89,7 @@ async function build(wantDrawn) {
   player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
 
   const always = { intersectsSphere: () => true, intersectsBox: () => true, containsPoint: () => true };
-  const obstacles = { count: 0, addBox() {}, addCircle() {}, swap() {}, forNear() {}, blocked: () => -1, pushOut: (x, z, r, o) => { o.x = x; o.z = z; o.hit = -1; return o; } };
+  const obstacles = bodies ? (await src('obstacles.js')).createObstacles() : { count: 0, addBox() {}, addCircle() {}, swap() {}, forNear() {}, blocked: () => -1, pushOut: (x, z, r, o) => { o.x = x; o.z = z; o.hit = -1; return o; } };
   const ctx = {
     THREE, scene, camera, canvas: page.canvas, params, frame: {}, renderer: { shadowMap: { enabled: true } },
     ground, buildings: { group: new THREE.Group() }, props: { group: new THREE.Group() }, collision, transit, player,
@@ -116,7 +117,7 @@ async function build(wantDrawn) {
   // the player's own view of the collision world, trees and lamps included
   const seen = { ...collision, ...(collision.forPlayer ?? {}) };
   const world = {
-    THREE, edge, surface, decks: raised.decks, collision: seen, STEP_UP: playerMod.STEP_UP ?? Infinity, player, net: ctx.roadnet, ground: ground.data, bounds: ground.bounds, layout: transit.layout, places: people.places, bikes: parkedBikes.list,
+    THREE, ctx, people, traffic, edge, surface, decks: raised.decks, collision: seen, STEP_UP: playerMod.STEP_UP ?? Infinity, player, net: ctx.roadnet, ground: ground.data, bounds: ground.bounds, layout: transit.layout, places: people.places, bikes: parkedBikes.list,
     parked, items: furniture.items, lamps: cityLights.lamps, trees: ground.treePlan, signals: ctx.signals, still: { ground: ground.group, transit: transit.group, scene }, lampFoot: cityLights.lampY0, landscape: trees, camera, hardware: traffic.hardware, thin: raised.plan?.walls ?? [], base: collision, ...told,
     streetWalls: streets ? (await src('streets.js')).solidWalls(streets.solids) : [],
     groundY: (x, z, from) => groundOf(x, z, from), // from: the height one has now (src/streets/decks.js)

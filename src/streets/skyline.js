@@ -13,6 +13,7 @@
 // and beside them (right half) the light of windows and lamps, a: how far away. Square roots, so that dark stays smooth in 8 bits.
 // Pure up to createSkyline(): tools/test_water.mjs runs it without a browser.
 import * as THREE from 'three';
+import { WATER_LOW } from './water-light.js';
 
 export const COLS = 2048, ROWS = 128, BLOCK = 32;
 export const STEEP = 0.62, BEND = 1.5;         // the steepest row (rise over run); rows lie closer near the horizon
@@ -22,7 +23,7 @@ const NEAR = 12, FAR = 950;                    // m: what is nearer than NEAR is
 const CELL = 2, BOX = { x0: -1760, x1: 1860, z0: -1160, z1: 250 }; // (past the edge of the map: src/beyond.js)
 const LAND = 1, HALF = 0.5;                    // heights: 0 water, 1 land at y = 0, then half metres
 const TREE = 255;                              // in `face`: no wall but a crown
-const WATER = -1.05;
+const WATER = WATER_LOW;
 
 export const rowOf = (t) => ROWS * Math.pow(Math.max(0, t) / STEEP, 1 / BEND);
 const steep = Float64Array.from({ length: ROWS + 1 }, (_, r) => (r < ROWS ? STEEP * Math.pow((r + 0.5) / ROWS, BEND) : 1e9)); // the middle of each row; past the last one nothing is low enough

@@ -71,7 +71,9 @@ export const types = {
 /** The operator's live station list, read 2026-12-22 (docs/streets/furniture.md section 4): [docks, x, z]. It is newer than the
  * city's list of P.R.docks, which has older sizes for two of these (19 for 43, 27 for 52) and lacks three. */
 const LIVE = [[27, -1342, -251.4], [19, -1339.3, -212.5], [19, -1298.6, -356.7], [15, -1161.9, 457.1], [15, -1131, -172.1], [15, -947.9, -188.1], [19, -181.4, -635.3], [11, -64, -45.1],
-  [15, 17.5, 422.9], [15, 180.7, 306.8], [53, 292.2, -622.9], [16, 302, 16], [15, 559.3, 474.5], [19, 569, 56], METCALF_DOCKS, [52, 602.5, 295.2], [15, 836.2, 594.8], [43, 839.7, 84.1],
+  [15, 17.5, 422.9], [15, 180.7, 306.8], [53, 292.2, -622.9], [16, 302, 16], [15, 559.3, 474.5], [19, 569, 56], METCALF_DOCKS, [52, 602.5, 295.2], [15, 836.2, 594.8],
+  // (Deerfield Street: 19 along the car park's wall, backs to it, in every air photo from 2021 to 2025. The list has 43 by now: where the others stand is NOT RESOLVED, none is made up)
+  [19, 832.1, 80.3, 1.907],
   [27, 862.1, 143.9], [15, 965.5, 86.7], [15, 987.3, 466], [19, 1453.6, -91.9]];
 export const stations = () => LIVE.map(([n, x, z, h]) => ({ x, z, n, h }));
 

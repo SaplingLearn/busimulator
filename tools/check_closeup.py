@@ -150,9 +150,9 @@ def check_walls(gen, records, tops, cells, last):
     return faults, [(sum(len(p.idx) for p in x.prims.values()) - before[t]) // 3 for t, x in tiers.items()]
 
 
-def low_of(main):
+def low_of(main, down=0.0):
     """The main geometry a player meets below head height, laid flat."""
-    return Near([tuple((q[0], 0.0, q[2]) for q in t) for t in main if min(q[1] for q in t) < HEAD], STAND)
+    return Near([tuple((q[0], 0.0, q[2]) for q in t) for t in main if min(q[1] for q in t) < HEAD + down], STAND)
 
 
 class Either:
@@ -251,7 +251,8 @@ def check_close(gen, rec, tops, cells):
     faults, seen, stands = [], set(), set()
     ctx = rec["ctx"]
     main = [t for part in rec["parts"]["main"] for t in triangles(part)]
-    walls, low = Near(main, FAR), low_of(main)
+    down = gen.CLOSEUP.land.DOWN.get(rec["ref"], 0.0)              # a house that stands whole on low ground
+    walls, low = Near(main, FAR), low_of(main, down)
     if "near" in rec:
         walls, low = Either(rec["near"][0], walls), Either(rec["near"][1], low)
     foot = {}
@@ -276,14 +277,14 @@ def check_close(gen, rec, tops, cells):
                 if key in seen:
                     continue
                 seen.add(key)
-                if q[1] < BELOW:
+                if q[1] < BELOW + down:
                     faults.append(("below ground", f"{mat} at {where(q)}"))
                 elif q[1] > rec["top"] + OVER:
                     faults.append(("above the top", f"{mat} at {where(q)}, the building's top is {rec['top']:.2f}"))
                 if not walls.within(q, FAR + SLACK):
                     faults.append(("far from its building", f"{mat} at {where(q)}"))
                     continue
-                if q[1] < HEAD - SLACK:
+                if q[1] < HEAD + down - SLACK:
                     k = (key[0], key[2])
                     if k not in stands:
                         stands.add(k)

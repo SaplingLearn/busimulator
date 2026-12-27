@@ -119,50 +119,36 @@ def textile_house(I, b):
     P.finish()
 
 
-def bikes_and_weights(I, b):
-    """way/29904687: a bicycle shop in the round-cornered front, its workshop and a fitness hall in the long rear wing."""
+def tyres_on_the_corner(I, b):
+    """way/29904687: tyres in the round-cornered front, service bays and a workshop for wheels in the long low range behind."""
     P = Plan(I, b, look(floor={"sale": "auto_floor_grey", "way": "auto_floor_grey"}, wall={"sale": "paint_white", "way": "auto_mist"}, columns="steel", column=0.26, column_mat="auto_red", beams="steel", beam_mat="auto_red", accents={"way": "auto_red", "office": "auto_mist"}, seats=("#B5372E", "#40474E", "#C9A14A"), woods=("#C9A06C", "#4E3B2F"),
                         pots=("#B5372E", "#E4E0D6", "#40474E")))
     W, D = P.W, P.D
     c0, c1 = 14.8, 17.2
-    a = P.core(0.0, c1, "back", "A")
-    dep = c1 + P.depth
     F = P.floor(0)
-    F.z("bicycle shop", "bikes", 0, 0, 13.9, c0)
-    F.z("bicycle workshop", "metal", 0, dep, 13.6, D)
-    F.z("changing room", "change", 13.6, c1, 19.4, D)
-    F.z("changing room", "change", 19.4, c1, 25.2, D)
-    F.z("lobby", "lobby", 25.2, c1, 33.2, D, **{"with": {"seats": 1}})
-    F.z("fitness room", "gym", 33.2, c1, W, D)
-    F = P.floor(1)
-    F.z("open office", "open office", 0, 0, 13.9, c0)
-    F.z("meeting room", "meeting", 0, dep, 13.6, D)
-    F.run(13.6, c1, 40.2, D, ["dance", ("lounge", 0.6), "dance"])
-    F.z("classroom", "class", 40.2, c1, W, D)
-    for F in P.floors:
-        F.z("corridor", "corridor", a, c1, 13.6, dep, **CALM)
-        F.z("corridor", "corridor", 0, c0, W, c1, **CALM)
+    F.z("tyre shop", "tyres", 0, 0, 13.9, c0)
+    F.z("corridor", "corridor", 0, c0, 13.6, c1, **CALM)
+    F.z("office", "office", 0, c1, 4.6, D)
+    F.z("changing room", "change", 4.6, c1, 9.4, D)
+    F.z("wash room", "wash", 9.4, c1, 13.6, D)
+    F.z("service bays", "service", 13.6, c0, 40.2, D)
+    F.z("wheel workshop", "metal", 40.2, c0, W, D, to="service bays")
+    F.link("service bays", "corridor", "steel")
     P.finish()
 
 
 def tyre_house(I, b):
-    """way/29827118: tyres and repairs at the sidewalk, two floors of evening classes over them."""
+    """way/29827118: tyres behind the glass corner, a row of service bays along the sidewalk. One storey (LiDAR)."""
     P = Plan(I, b, look(floor={"way": "vinyl_grey", "garage": "auto_floor_grey"}, wall={"way": "auto_sand", "garage": "auto_brick_painted"}, columns="square", column=0.4, accents={"class": "auto_navy", "way": "auto_navy", "office": "auto_sand"}, seats=("#2F4B6B", "#B98A45"), woods=("#B98B5E", "#6B4A33"), pots=("#2F4B6B", "#D9A53A", "#E7E0D0"), lamp={"garage": ("auto_bay", 4.4, 4.2, "#D9A53A")}))
     W, D = P.W, P.D
-    c0, c1 = 6.9, 9.1
-    a = P.core(W, c1, "back", "A", flip=True, wash=1)
     F = P.floor(0)
-    F.z("lobby", "lobby", a, 2.7, W, c1, **{"with": {"seats": 1}})
-    F.z("service bays", "service", 13.3, 2.7, a, D)
+    F.z("lobby", "lobby", 40.4, 2.7, W, 9.1, **{"with": {"seats": 1}})
+    F.z("office", "office", 43.4, 9.1, W, D)
+    F.z("wash room", "wash", 40.4, 9.1, 43.4, D)
+    F.z("service bays", "service", 13.3, 2.7, 40.4, D)
     F.z("tyre store", "tyres", 0, 0, 13.3, 9.0, to="service bays")
     F.z("loading hall", "loading", 0, 9.0, 13.3, D, **{"with": {"van": False}})
     F.link("service bays", "lobby", "steel")
-    rear = {1: ["class", "seminar", "class"], 2: ["pc", ("office", 0.6), "class", ("pantry", 0.6)]}
-    for F in P.floors[1:]:
-        F.z("corridor", "corridor", 0, c0, W, c1, **CALM)
-        F.run(0, 0, 13.3, c0, ["seminar", "office"] if F.k == 1 else ["class"])
-        F.run(13.3, 2.7, W, c0, ["office", "office", "meeting", "office", "copy", "office"] if F.k == 1 else ["office", "lounge", "office", "office", "office"])
-        F.run(0, c1, a, D, rear[F.k])
     P.finish()
 
 
@@ -210,5 +196,5 @@ def kiosk(I, b):
     P.finish()
 
 
-ALL = {"way/468538536": parking_house, "way/1235201681": side_street_garage, "way/1189678823": storage_house, "way/29889824": sculpture_hall, "way/1189678824": textile_house, "way/29904687": bikes_and_weights, "way/29827118": tyre_house, "way/985664753": small_garage,
+ALL = {"way/468538536": parking_house, "way/1235201681": side_street_garage, "way/1189678823": storage_house, "way/29889824": sculpture_hall, "way/1189678824": textile_house, "way/29904687": tyres_on_the_corner, "way/29827118": tyre_house, "way/985664753": small_garage,
        "way/29580235": small_showroom, "way/212273577": kiosk}

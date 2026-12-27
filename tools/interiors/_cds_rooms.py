@@ -972,7 +972,7 @@ def teaching_second(H):
     front_of(H, r, (70.9, 8.8), 67.0)
     fours = [(u, v, (i + j) % 2 == 0) for i, u in enumerate((76.6, 79.5, 82.4, 85.2)) for j, v in enumerate((7.1, 4.6, 1.95))]
     classroom(H, R["classroom 206"], [p for p in fours if p[:2] != (76.6, 7.1) and p[:2] != (76.6, 1.95)], (77.3, 8.3), 81.0, "#3a4a5e", "left")
-    for n, wall, vs in ((205, "left", (3.0, 6.8)), (205, "right", (5.0, 8.0)), (206, "left", (4.4, 8.1))):
+    for n, wall, vs in ((205, "left", (3.0, 6.8)), (205, "right", (4.3, 8.05)), (206, "left", (4.4, 8.1))):
         for v in vs:
             I.wall_put(R[f"classroom {n}"], "cds_plan", wall, v)
     r, rng = R["study room 203"], H.b.rng("203")

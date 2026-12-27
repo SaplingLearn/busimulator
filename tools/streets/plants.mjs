@@ -24,8 +24,8 @@ function version(name, v, n, one) { const k = name + v; let l = made.get(k); if 
 export function ivyPatch(o, mats, v = 0, k = 1) {
   for (const l of version('ivy', v, 10, (q, i) => {
     const a = i * 2.4 + q('a') * 0.8, r = 0.06 + 0.3 * Math.sqrt((i + 0.5) / 10), t = 0.25 + 0.55 * q('t'), b = q('b') * TAU;
-    return { p: [r * Math.cos(a), 0.05 + 0.09 * q('y') * (1.2 - r), r * Math.sin(a)], n: [Math.cos(b) * t, 1, Math.sin(b) * t], s: 0.1 + 0.05 * q('s'), spin: q('spin') * TAU, m: i % mats.length };
-  })) leaf(o, mats[l.m], l.p.map((c) => c * k), l.n, l.s * k, l.spin, 0.8);
+    return { p: [r * Math.cos(a), 0.05 + 0.09 * q('y') * (1.2 - r), r * Math.sin(a)], n: [Math.cos(b) * t, 1, Math.sin(b) * t], s: 0.1 + 0.05 * q('s'), spin: q('spin') * TAU, m: i };
+  })) leaf(o, mats[l.m % mats.length], l.p.map((c) => c * k), l.n, l.s * k, l.spin, 0.8);
 }
 /** A tuft of grass [2 a blade, 5 blades]: blades of height h that lean outwards. */
 export function tuft(o, mats, v = 0, h = 0.09, spread = 0.05, n = 5) {
@@ -43,9 +43,9 @@ export function shrubBody(o, mat, r, h, v = 0) {
 }
 /** Its leaves, standing out from the body [2 each, 44]. */
 export function shrubLeaves(o, mats, r, h, v = 0, n = 44, size = 0.13) {
-  for (const l of version(`sl${n}`, v, n, (q, i) => { const y = 0.08 + 0.92 * ((i + 0.5) / n), a = i * 2.4 + q('a') * 0.6; return { y, a, s: 0.75 + 0.6 * q('s'), spin: q('spin') * TAU, t: q('t') - 0.35, u: q('u') - 0.5, m: Math.floor(q('m') * mats.length) }; })) {
+  for (const l of version(`sl${n}`, v, n, (q, i) => { const y = 0.08 + 0.92 * ((i + 0.5) / n), a = i * 2.4 + q('a') * 0.6; return { y, a, s: 0.75 + 0.6 * q('s'), spin: q('spin') * TAU, t: q('t') - 0.35, u: q('u') - 0.5, m: q('m') }; })) { // (kept for all parts: which of its colours, each asks for itself)
     const w = l.y < 0.42 ? 0.78 + 0.3 * (l.y / 0.42) : Math.sqrt(Math.max(0.02, 1 - ((l.y - 0.42) / 0.6) ** 2)) * 1.08, c = Math.cos(l.a), s = Math.sin(l.a);
-    leaf(o, mats[l.m], [c * r * w, h * l.y * 1.03, s * r * w], [c + l.u * s, 0.35 + l.y + l.t, s - l.u * c], size * l.s, l.spin);
+    leaf(o, mats[Math.floor(l.m * mats.length)], [c * r * w, h * l.y * 1.03, s * r * w], [c + l.u * s, 0.35 + l.y + l.t, s - l.u * c], size * l.s, l.spin);
   }
 }
 /** One fallen leaf of a round tree: lies nearly flat, at height y [2]. k: one of 16 ways it can lie. */

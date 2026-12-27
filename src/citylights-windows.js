@@ -374,11 +374,13 @@ function onHallPane(d, i) {
  * tools/make_building_models.py). If the front is painted it gets the storey of the painted runs round the corner.
  */
 function joinPaintedRuns(d) {
+  const of = Array.from({ length: d.refs.length }, () => []); // the quads of each building
+  for (let i = 0; i < d.n; i++) of[d.bld[i]].push(i);
   for (let i = 0; i < d.n; i++) {
     const w = Math.hypot(d.ux[i], d.uz[i]);
     if (d.band[i] !== BAND_PLAIN || w < 5 || onHallPane(d, i)) continue;
-    for (let j = 0; j < d.n; j++) {
-      if (d.bld[j] !== d.bld[i] || !glassRow(d.band[j]) || Math.abs(d.y[j] - d.y[i]) > 0.3 || Math.abs(d.vy[j] - d.vy[i]) > 0.3) continue;
+    for (const j of of[d.bld[i]]) {
+      if (!glassRow(d.band[j]) || Math.abs(d.y[j] - d.y[i]) > 0.3 || Math.abs(d.vy[j] - d.vy[i]) > 0.3) continue;
       const bays = Math.max(1, Math.round(w / d.bay[j]));
       d.band[i] = d.band[j]; d.bay[i] = w / bays; d.u[i] = d.vy[i] > 0 ? 0 : bays; d.above[i] = d.above[j]; d.storey[i] = d.storey[j];
       break;

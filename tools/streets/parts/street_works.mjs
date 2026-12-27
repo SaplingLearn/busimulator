@@ -1,6 +1,6 @@
 // A few signs of street works, tidied up: three or four cones, a drum and a folded barrier put aside on a car park's
 // edge or by a wall, never on a walk line, a lane or a ramp. No open pits, fences, scaffolds or cranes: the scene
-// shows the campus finished. Places by rule, at most ten, 150 m apart. Steel plates in the road are a part of the furniture.
+// shows the campus finished but for Warren Towers (tools/closeup/warren_works.py). Places by rule, at most ten, 150 m apart. Steel plates in the road are a part of the furniture.
 import { box, lathe, slab, bar } from '../kit.mjs';
 import { inTheWay } from '../alleys.mjs';
 

@@ -3,7 +3,9 @@
 
 /** walk and run pick their gait from the speed; 'walk' at 0 m/s stands. The numbers go through the worker's frames. */
 export const POSE = { stand: 0, walk: 1, run: 2, wait: 3, phone: 4, sit: 5, ride: 6, sitStep: 7,
-  sitPhone: 8, sitLegs: 9, sitForward: 10, sitTable: 11, cross: 12, stretched: 13, knees: 14, lie: 15, talk: 16, arms: 17, call: 18 };
+  sitPhone: 8, sitLegs: 9, sitForward: 10, sitTable: 11, cross: 12, stretched: 13, knees: 14, lie: 15, talk: 16, arms: 17, call: 18,
+  // for those who take part in something (src/happenings/)
+  wave: 19, give: 20, cheer: 21, clap: 22, strum: 23, hold: 24, point: 25, horn: 26 };
 
 /** s, from standing to sitting, and back. The feet stay where they are: the body goes back on to the seat. */
 /** Numbers a place in the list of src/seats.js: x, z, y, heading, kind, hotspot, walk node. */

@@ -7,7 +7,7 @@
 //   intoDeck(t, decks)         { over: metres the crown reaches into a deck, gap: metres from the trunk to it, leg } or null
 import { soilY } from './raised-beds.js';
 
-const LEAF = 0.35, LEAST = 2.4; // m: how far twigs may reach over a parapet; the narrowest crown (as treeAt() in src/trees/place.js)
+const LEAF = 0.35, LEAST = 2.2; // m: how far twigs may reach over a parapet; the narrowest crown (a little less than treeAt() of src/trees/place.js gives)
 const q = {};
 export function intoDeck(t, decks) {
   let worst = null; const R = t.w / 2, y0 = t.y + Math.min(t.h * 0.34, 4), y1 = t.y + t.h, mid = (y0 + y1) / 2, half = (y1 - y0) / 2;

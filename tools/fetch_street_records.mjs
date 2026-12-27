@@ -12,6 +12,7 @@
 //
 // Rules: nothing is fetched whose licence is not stated; the clients name themselves only as
 // "street-records-bake"; names of inspectors, notes and the wording of signs are not kept.
+import { WALKWAY } from '../src/warren-works.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -25,6 +26,8 @@ import { inRing } from '../src/street-records.js';
 import { roofs } from './heights.mjs';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { createSurface } from '../src/surface.js';
+import { createDecks } from '../src/streets/decks.js';
+import { levelWays } from '../src/streets/river.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SNAP = path.join(ROOT, 'tools/city-snapshot'), OUT = path.join(ROOT, 'public/data/street-records.json');
@@ -282,10 +285,16 @@ const water = ground.areas.water ?? [];
 const outlines = readJson('public/data/building-footprints.json').map((f) => { const rings = f.rings.map((r) => r.flatMap(([a, b]) => toWorld(a, b))), xs = rings[0].filter((_, i) => !(i & 1)), zs = rings[0].filter((_, i) => i & 1); return { rings, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });
 const inOutline = (x, z) => outlines.some((o) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && inPoly(o.rings, x, z));
 const inPoly = (poly, x, z) => poly.reduce((c, r) => c !== inRing(r, x, z), false);
+/** Open water at (x, z) or a hand's breadth beside it: no way crosses at street level there, nor the river bridge. */
+const crossings = levelWays(ground), decks = createDecks(ground);
+const open = (x, z) => water.some((p) => inPoly(p, x, z)) && !crossings.some((l) => inRing(l.quad, x, z)) && !(decks.standY(x, z) > 0.3);
+const overWater = (x, z, r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => open(x + a, z + b));
 /** What hangs or lies there of a building and is no solid: awnings, eaves, stoops, the field of the ballpark (its models, tools/heights.mjs). */
 const over = roofs(0.08, 12);
+const onBridge = (x, z) => roads.near(x, z, (r) => (r.l ?? 0) > 0).d < 5;
 /** why nothing can stand at (x, z), or null. T = { road, drive, wall, rail } clearances in m; tall: up to here nothing of a building over it */
 function trouble(x, z, T) {
+  if (overWater(x, z, Math.min(T.wall, 0.3)) && !(T.bridge && onBridge(x, z))) return 'in the river';
   if (T.tall && over(x, z, T.tall, 0.3)) return 'under an awning or on a stoop';
   if (roads.near(x, z, street).d < T.road) return 'in a carriageway';
   if (roads.near(x, z, drive).d < T.drive) return 'in a driveway';
@@ -295,7 +304,7 @@ function trouble(x, z, T) {
   if (lane.d < (lane.s?.tag === 'bike' ? T.track ?? 0.2 : 0.2)) return lane.s.tag === 'bike' ? 'in a cycle track' : 'on a crosswalk';
   if ([[0, 0], [T.wall, 0], [-T.wall, 0], [0, T.wall], [0, -T.wall]].some(([a, b]) => inOutline(x + a, z + b))) return 'in a building';
   if (!collision.isFree(x, z, T.wall)) {
-    if (water.some((p) => inPoly(p, x, z))) return roads.near(x, z, (r) => (r.l ?? 0) > 0).d < 5 && T.bridge ? null : 'in the river';
+    if (water.some((p) => inPoly(p, x, z))) return T.bridge && onBridge(x, z) ? null : 'in the river';
     return 'in a building';
   }
   return null;
@@ -353,9 +362,12 @@ const cityTrees = [], emptyPits = [];
 // six red maples on the south footway of Cummington Mall: only cut stumps in their pits in photographs of 2022, 2023 and 2026
 const felled = ([x, z]) => (p) => Math.hypot(p.x - x, p.z - z) < 1.5;
 const FELLED = [[266.6, 124], [292.6, 130.1], [306.1, 132.6], [316.4, 135], [325.4, 137.5], [339.4, 140.1]].map(felled);
+// one small tree east on Warren Towers' front is recorded 0.7 m inside the posts of the works' covered walkway
+// (src/warren-works.js); its neighbours stand in a row 1.7 m farther out, and so does it here
+const clearOfWarren = (x, z) => (WALKWAY && Math.hypot(x - 360.3, z - 65.5) < 1 ? { x: x + 0.28, z: z - 1.68 } : { x, z });
 for (const { x, z, a: [common, latin, dbh] } of pts('boston-trees')) {
   if (EMPTY.test(common) || FELLED.some((f) => f({ x, z }))) emptyPits.push({ x, z });
-  else cityTrees.push({ x, z, kind: treeKind(common, latin), dbh: Math.round((Number(dbh) || 0) * 2.54), src: 0 });
+  else cityTrees.push({ ...clearOfWarren(x, z), kind: treeKind(common, latin), dbh: Math.round((Number(dbh) || 0) * 2.54), src: 0 });
 }
 for (const { x, z, a: [common, latin, dia, site] } of pts('cambridge-trees')) {
   if (/retired|stump|planting|proposed|not installed/i.test(site) || !(common || latin)) continue;
@@ -441,6 +453,7 @@ function signKind(code) {
   return 'plain';
 }
 const SIGN_SIZE = { stop: [61, 61], parking: [30, 46], 'pay-here': [30, 46], 'warning-plate': [61, 30], button: [15, 15], 'street-name': [91, 15] };
+const ONCE = new Set(['stop', 'all-way', 'yield', 'no-entry', 'one-way-left', 'one-way-right', 'no-turn', 'no-turn-on-red', 'turn-yield', 'button', 'speed', 'bus', 'no-stopping']);
 const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 const posts = [];
 for (const { x, z, a: [code, w, h, dir] } of pts('boston-signs')) {
@@ -459,6 +472,9 @@ for (const s of signs) {
   const top = Object.entries(c).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
   s.dir = top ? (24 - Number(top[0])) % 16 : -1;
   s.plates.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  // the list holds a plate twice where it was put up anew, and both sides of a post one by one: of a sign that says the
+  // same whichever way one reads it, one is left, the largest (parking plates differ by their arrows and hours, which are not kept)
+  s.plates = s.plates.filter(([k], i) => !ONCE.has(SIGN_KINDS[k]) || s.plates.findIndex((p) => p[0] === k) === i);
 }
 // a pay machine stands under every pay plate; two plates within 4 m share one
 const pay = clean('pay', signs.filter((s) => s.plates.some((p) => SIGN_KINDS[p[0]] === 'pay-here')).map((s) => ({ x: s.x, z: s.z })), { ...small, gap: 4 });

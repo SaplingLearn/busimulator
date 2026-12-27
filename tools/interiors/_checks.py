@@ -76,6 +76,12 @@ def check(I):
                 continue
             if _touch(r.ring, s.ring):
                 err.append(f"{r.name} and {s.name} overlap (or have no wall between them)")
+    for o in I.ports:                                      # a hole to the street that goes through another room: the game takes that room for the street
+        if o.kind in ("window", "entry") and o.b is None and not o.link:
+            m = tuple((o.pa[0][i] + o.pa[1][i]) / 2 for i in (0, 1))
+            s = I.between(o.a, m, o.n, math.dist(m, tuple((o.pb[0][i] + o.pb[1][i]) / 2 for i in (0, 1))), o.y0, o.y1)
+            if s:
+                err.append(f"the {o.kind} of {o.a.name} at {m[0]:.2f}, {m[1]:.2f} goes through {s.name}")
     _furniture(I, err, warn)
     _stairs(I, err)
     _reach(I, err, warn)
@@ -159,6 +165,15 @@ def _touch(A, B, gap=0.055):
 
 def _furniture(I, err, warn):
     solid = []
+    flat = {}
+    for p in I.placed:                                  # two pictures in one place flicker; so does a switch in a picture
+        b = I.kit.parts[p["part"]].box_
+        if p["how"] == "wall" and b[5] - b[4] < 0.09:
+            (e, t), l = p["wall"], flat.setdefault((id(p["room"]), p["wall"][0]), [])
+            for t0, t1, y0, y1, n in l:
+                if t - b[1] < t1 - 0.03 and t - b[0] > t0 + 0.03 and p["y"] + b[2] < y1 - 0.03 and p["y"] + b[3] > y0 + 0.03:
+                    err.append(f"{p['part']} in {p['room'].name} at {p['u']:.2f}, {p['v']:.2f}: hangs over {n}")
+            l.append((t - b[1], t - b[0], p["y"] + b[2], p["y"] + b[3], p["part"]))
     for p in I.placed:
         r, part = p["room"], I.kit.parts[p["part"]]
         name = f"{p['part']} in {r.name} at {p['u']:.2f}, {p['v']:.2f}"

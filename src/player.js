@@ -39,8 +39,7 @@
 import * as THREE from 'three';
 import { CHARACTER_NAMES, DEFAULT_CHARACTER, MOUNT_BACK, MOUNT_SIDE, REFERENCE_HEIGHT, RIDE, createBlobShadow, createCharacter } from './character.js';
 import { GLB_STEP_RISE } from './collision.js';
-import { landY } from './land.js';
-import { hojoFeet } from './hojo-grounds.js';
+import { footing as footingAt, landY } from './land.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // The gait (src/character.js gaitRate) walks up to about 2 m/s and runs from about 2.7 m/s, with
@@ -215,7 +214,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (typingIn(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === KEY_NEXT_CHARACTER) { if (!e.repeat) nextCharacter(); return; }
     // E: a door or a lift first (src/interiors.js), then the bikes; nothing of it in the air
-    if (e.code === KEY_BIKE) { if (!e.repeat && !fly && !(ride === RIDE_NONE && interact?.act())) toggleBike(); return; }
+    if (e.code === KEY_BIKE) { if (!e.repeat && !fly && !(ride === RIDE_NONE && taken())) toggleBike(); return; }
     if (e.code === KEY_FLY) { if (!e.repeat) toggleFly(); return; }
     if (e.code === KEY_RISE) e.preventDefault(); // would press the button that has the focus
     if (!e.repeat && canFly && (e.code === KEY_RISE || e.code === 'KeyW')) {
@@ -275,7 +274,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   // ---- flying ----------------------------------------------------------------------------------
   let canFly = false, fly = FLY_NONE, flyFast = false, tapCode = '', tapAt = 0, noLanding = 0;
   const flyVel = new THREE.Vector3();
-  const under = (x, z, y) => (groundAt ? groundAt(x, z, y) : 0);
+  let riverAt = null;
+  const under = (x, z, y) => { const g = groundAt ? groundAt(x, z, y) : 0; if (Math.abs(g) < 0.2 && riverAt) { const w = riverAt(x, z); if (w < g) return w; } return g; }; // (over the river: its water)
   /** Is the body, feet at y, out of every building and of the ground (from the low car park towards the lawn)? */
   const airFree = (x, y, z) => under(x, z, y) <= y + 1 && (!collision.pointInSolid || !(collision.pointInSolid(x, y + 0.05, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT / 2, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT, z)));
   /** Can one stand on the ground at height g there? (not in the river, not in a wall) */
@@ -329,8 +329,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
 
   // ---- movement --------------------------------------------------------------------------------
   // on a bridge deck its own parapets count and what stands below does not; platforms and steps keep
-  // counting as the street
-  const footing = (y = pos.y) => { const d = hojoFeet(pos.x, y, pos.z); return d >= 0 ? d : y > 1.5 ? y : 0; }; // (d: on the deck of the former hotel)
+  // counting as the street. Heights are over the ground there (src/land.js); the deck of the former hotel has its own
+  const footing = (y = pos.y) => footingAt(pos.x, y, pos.z);
   /** Is the ground at (x, z) at most STEP_UP above the ground the player stands on? */
   const stepOk = (x, z) => groundAt(x, z, pos.y) - groundAt(pos.x, pos.z, pos.y) <= (upSteps(x, z) ? (ride === RIDE_ON ? 0 : GLB_STEP_RISE + 0.005) : STEP_UP);
   /** Up the steps before a door? On foot only, not on the bike; they may be steeper than a kerb. */
@@ -695,14 +695,27 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     }
     if (atEdge > 0) { atEdge -= dt; setHint(HINT_EDGE); return; }
     if (fly) { setHint(noLanding > 0 ? HINT_NO_LANDING : HINT_FLY); return; }
-    setHint(ride === RIDE_NONE && interact?.hint ? interact.hint : ride === RIDE_ON && !wantOff ? HINT_OFF : ride === RIDE_NONE && nearestBike() >= 0 ? HINT_ON : '');
+    const said = ride === RIDE_NONE ? hintOffered() : '';
+    setHint(said ? said : ride === RIDE_ON && !wantOff ? HINT_OFF : ride === RIDE_NONE && nearestBike() >= 0 ? HINT_ON : '');
   }
 
   // ---- indoors ---------------------------------------------------------------------------------
   // While the player is inside a building src/interiors.js answers for walls, floors and the camera's
   // boom: { resolve(x, z, fromX, fromZ), feet, reach(focus, dir, wanted), walk, run, boom }. null: outdoors.
   let indoors = null;
-  let interact = null;             // { act(): boolean, hint: string }: E is offered to it first
+  // Who else wants the E key, before the bikes: { act(): was it meant for him?, hint: '' or what E would do, distance: m, else 0 }.
+  // The nearest one that has something to offer is asked, and says so on the screen.
+  const offers = [];
+  function hintOffered() {
+    let best = null, d = Infinity;
+    for (let i = 0; i < offers.length; i++) { const o = offers[i], far = o.distance ?? 0; if (far < d && o.hint) { best = o; d = far; } }
+    return best ? best.hint : '';
+  }
+  /** Does anybody take the E just pressed? The nearest first; those without a hint may still know what it is for (a lift). */
+  function taken() {
+    offers.sort((a, b) => (a.hint ? 0 : 1) - (b.hint ? 0 : 1) || (a.distance ?? 0) - (b.distance ?? 0));
+    return offers.some((o) => o.act());
+  }
 
   // ---- camera ----------------------------------------------------------------------------------
   /** No place for the camera: in a building or, from down on the low ground (src/land.js), in the earth behind its walls. Indoors src/interiors.js answers. */
@@ -793,7 +806,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   /** Put the player at (x, z) (pushed out of any wall), facing `yaw`, camera straight behind. */
   function teleport(x, z, newYaw = yaw) {
     fly = FLY_NONE; flyFast = false; flyVel.set(0, 0, 0);
-    const g = groundAt ? groundAt(x, z) : 0, f = g > 1.5 ? g : 0; // put on a deck: what stands below it does not push
+    const g = groundAt ? groundAt(x, z) : 0, f = footingAt(x, g, z); // put on a deck: what stands below it does not push
     const r = collision.resolve(x, z, PLAYER_RADIUS, f, f + PLAYER_HEIGHT);
     pos.set(r.x, groundAt ? groundAt(r.x, r.z) : pos.y, r.z);
     vel.set(0, 0);
@@ -870,12 +883,16 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     get riding() { return ride === RIDE_ON; },
     /** Resolves true when the first character is on screen, false if the capsule stays. */
     characterReady: null,
+    /** Let go of every key that is held, as when the window loses the focus (a page over the game: src/passport-book.js); take the mouse again. */
+    release: releaseAll, lock: requestLock,
     /** Put the character in an idle pose ('auto' = stand / walk / run from speed; 'wait', 'phone', 'sit', 'ride'). */
     setPose(name) { character?.setPose(name); },
     /** Walk on raised ground: fn(x, z) -> height (src/people-places.js groundY). null: flat. */
     setGround(fn) { groundAt = fn; if (fn) pos.y = fn(pos.x, pos.z); },
     /** fn(focus, dir, wanted, feetY) -> boom length that keeps the camera on the player's side of a deck. */
     setRoof(fn) { roofBoom = fn; },
+    /** fn(x, z) -> the river's level there, NaN on land: how low one can fly. */
+    setRiver(fn) { riverAt = fn; },
     /** The ground height the player follows (what setGround() was given), or null. */
     get groundAt() { return groundAt; },
     /** Move by (dx, dz) through collision, as normal movement does. Camera and facing are left alone; nothing pushes who flies.
@@ -898,8 +915,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** Inside a building (src/interiors.js): what answers instead of the outdoors' collision; null: outdoors. */
     setIndoors(way) { indoors = way; },
     get indoors() { return !!indoors; },
-    /** { act(), hint }: gets the E key before the bikes do. */
-    setInteract(i) { interact = i; },
+    /** { act(), hint, distance? }: is offered the E key before the bikes are. More than one may be: the nearest gets it. */
+    setInteract(i) { if (i && !offers.includes(i)) offers.push(i); },
     /** Up or down by dy at once, camera and all (a lift). */
     lift(dy) { pos.y += dy; focus.y += dy; updateCamera(0.001); },
     /** Put the player exactly here, without asking the outdoors' collision. */

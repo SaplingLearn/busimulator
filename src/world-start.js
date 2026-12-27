@@ -17,10 +17,14 @@ import { createCityLights } from './citylights.js';
 import { startLife } from './life.js';
 import { createTraffic } from './traffic.js';
 import { createPeople } from './people.js';
+import { createHappenings } from './happenings/index.js';
+import { EVENTS } from './happenings/all.js';
+import { createErrands } from './errands/index.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
 import { createForest } from './trees/forest.js';
 import { standTrees } from './stand-height.js';
+import { startNursery } from './trees/nursery.js';
 import { createDrift } from './drift.js';
 import { seasonNow } from './trees/season.js';
 import { createStreetFurniture } from './street-furniture.js';
@@ -69,6 +73,7 @@ export async function* startRest(ctx) {
   const { scene, start, ground, buildings, dayNight, culling, params } = ctx;
   const outside = ctx.renderer.render && params.get('beyond') !== '0' ? loadBeyond() : null; // comes while the rest is made
   const { data, river, roadnet, transit, surface } = await start.street();
+  const nursery = ctx.renderer.render ? startNursery(ground.treePlan.trees, seasonNow(params)) : null; // the trees grow meanwhile
   data.trees = ground.trees;
   Object.assign(ground, { data, surface });
   Object.assign(ctx, { roadnet, surface, transit });
@@ -110,13 +115,17 @@ export async function* startRest(ctx) {
   yield ['traffic', traffic];
   const people = await createPeople(ctx);
   yield ['people', people];
+  const errands = createErrands(ctx, { people }), happenings = createHappenings(ctx, { people, events: [...EVENTS, ...errands.events] });
+  errands.setVoice(happenings.say);
+  yield ['happenings', happenings]; // club tables and whatever else goes on
+  yield ['errands', errands]; // small jobs for people on the campus; their places are events too
   standTrees(ground.treePlan.trees, ctx.decks); // on the bank: on its slope
   if (ctx.renderer.render) { // (not where the world is baked: the trees' pictures need a graphics card)
     const beyond = ctx.beyond = await createBeyond(ctx, outside); // the town round the map; its trees stand in the same forest
     if (beyond) { scene.add(beyond.group); culling.manage(beyond.group); cityLights.addFar(beyond.lamps); }
     yield ['beyond', beyond];
     const everyTree = beyond ? { ...ground.treePlan, trees: [...ground.treePlan.trees, ...beyond.trees] } : ground.treePlan;
-    const forest = await createForest({ renderer: ctx.renderer, camera: ctx.camera, plan: everyTree, season: seasonNow(params), quality: ctx.preset, culling });
+    const forest = await createForest({ renderer: ctx.renderer, camera: ctx.camera, plan: everyTree, season: seasonNow(params), quality: ctx.preset, culling, nursery });
     scene.add(forest.mesh); // every tree
     forest.setLamps(cityLights.lamps, cityLights.lampHeads, cityLights.bannerY); // light on the crowns, and room in them for the lanterns and banners
     yield ['forest', forest];

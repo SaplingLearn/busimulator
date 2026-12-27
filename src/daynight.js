@@ -180,7 +180,7 @@ export function createDayNight(ctx) {
   /** Before the frame is drawn: does it draw the map again? */
   function planShadow(dir, camera) {
     const map = renderer.shadowMap, e = camera.matrixWorld.elements;
-    kept.now = kept.drawn = false;
+    kept.now = false; mapDrawn = false;
     map.autoUpdate = every <= 1 || frozen;
     if (map.autoUpdate) { age = Infinity; return; }
     eye.set(e[12], e[13], e[14]); viewDir.set(-e[8], -e[9], -e[10]).normalize();
@@ -189,16 +189,16 @@ export function createDayNight(ctx) {
     age = 0; drawnDir.copy(dir); drawnEye.copy(eye); drawnView.copy(viewDir);
   }
   // What the last drawing of the map took. now: this frame kept the map; whoever counts whole frames adds the rest
-  // (the F3 numbers, the trees' budget, the measuring tools). drawn: it was drawn in this frame, whose second drawing, the rooms of
-  // src/interiors.js, does without: not kept, or it would count twice.
-  const kept = { now: false, drawn: false, calls: 0, triangles: 0 };
+  // (the F3 numbers, the trees' budget, the measuring tools).
+  const kept = { now: false, calls: 0, triangles: 0 };
+  let mapDrawn = false; // in this frame: the inside of a building asks for the map once more and takes it as it is (src/interiors.js)
   const drawMap = renderer.shadowMap.render;
   if (drawMap) renderer.shadowMap.render = function (lights, s, camera) {
     const info = renderer.info.render, calls = info.calls, triangles = info.triangles, drawn = this.autoUpdate || this.needsUpdate;
     drawMap.call(this, lights, s, camera);
     if (!lights.length || !this.enabled) return;
-    kept.drawn ||= drawn;
-    kept.now = !kept.drawn;
+    if (drawn) mapDrawn = true;
+    kept.now = !mapDrawn;
     if (drawn) { kept.calls = info.calls - calls; kept.triangles = info.triangles - triangles; }
   };
 

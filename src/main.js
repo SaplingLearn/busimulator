@@ -18,6 +18,10 @@ import { startFirst, startRest } from './world-start.js';
 import { setBreath } from './baked.js';
 import { createLoading } from './loading.js';
 import { createMenu } from './menu.js';
+import { createPassport } from './passport.js';
+import { createPassportBook } from './passport-book.js';
+import { EVENTS } from './happenings/all.js';
+import { ERRANDS } from './errands/all.js';
 import { createPace } from './pace.js';
 import { createSteady } from './steady.js';
 import { standInForMultiDraw } from './multi-draw.js';
@@ -210,6 +214,7 @@ bindLookSky(dayNight.sky.material.uniforms); // what wet ground mirrors
 const weather = ctx.weather = createWeather(ctx);
 const props = loadProps();
 props.catch(() => {}); // reported where it is awaited
+const later = readBaked('later'); // asked for at once: nobody walks before all of it is there, and it takes a worker a second to unpack
 const first = startFirst(ctx, { buildings: loadBuildings, collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
 { // the surfaces of the street, made by the graphics card: no files
   const grown = growLook(renderer);
@@ -228,6 +233,9 @@ if (params.get('view')) document.getElementById('hint')?.remove(); // fixed came
 const player = ctx.player = createPlayer({ scene, camera, domElement: canvas, collision });
 player.setBodies((x, z, r) => ctx.obstacles.blocked(x, z, r, KIND.player, player.position.y) >= 0); // (no parked bike is rolled out into a car)
 player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
+// what the player collects on the campus, and the book that shows it (B). A picture with a fixed camera has neither and keeps nothing.
+const passport = ctx.passport = createPassport({ clock: ctx.clock, events: EVENTS, storage: unasked ? null : undefined });
+const book = unasked ? null : createPassportBook({ passport, player, clock: ctx.clock, errands: ERRANDS, ready: () => playing });
 mark('player');
 dayNight.adopt(ground.group, buildings.group, player.object);
 const culling = await createCulling(ctx);
@@ -262,7 +270,7 @@ async function join(name, system = null) {
 async function theRest() {
   const rooms = loadRooms(); // the furniture behind the windows
   scene.add = (...objects) => { waiting.push(...objects); return scene; };
-  await readBaked('later');
+  await later;
   stage('later-files');
   for await (const [name, system] of startRest(ctx)) await join(name, system);
   await join('street-solids');
@@ -455,6 +463,7 @@ function tick(now) {
   flying = bench?.camera(now) ?? false;
   if (turn) camera.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP, turn); // settle()
   if (view) applyFixedView();
+  if (playing && book) passport.update(dt, ctx, systems.interiors);
   systems.interiors?.update(dt); // doors, and the camera's part of the picture when it is indoors
   camera.updateMatrixWorld();
   ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -466,6 +475,8 @@ function tick(now) {
   systems.signals?.update(ctx.clock.seconds);
   ctx.transit?.update(ctx.clock.seconds, ctx);
   systems.traffic?.update(dt, ctx);
+  systems.errands?.update(dt, ctx); // who goes along with the player, what he carries; drawn by the next line
+  systems.happenings?.update(dt, ctx); // before the people: its own are drawn with them
   systems.people?.update(dt, ctx);
   dayNight.update(dt, ctx);
   weather.update(dt, ctx);
@@ -534,7 +545,7 @@ function autoStep() {
 
 // For debugging and automated screenshots. `loading` is true until everything is
 // there and the streets are full, `playing` once the player is in (src/loading.js).
-window.__sim = { get interiors() { return systems.interiors; }, steady, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
+window.__sim = { get interiors() { return systems.interiors; }, steady, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, passport, book, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
 await theRest();
 systems.interiors = createInteriors(ctx, () => target); // the insides of the buildings: docs/plan-interiors.md

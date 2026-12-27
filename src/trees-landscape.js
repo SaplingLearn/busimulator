@@ -18,10 +18,12 @@
 
 import * as THREE from 'three';
 import { baked } from './baked.js';
+import { landSlope, landY } from './land.js';
 import { reservationTrees, treeAt } from './trees/place.js';
 import { ARENA_TREES } from './arena-plaza.js';
 import { STUVI_TREES, stuviTree } from './stuvi-grounds.js';
 import { COM_TREES, comTree } from './com-plaza.js';
+import { KCB_TREES, kcbTree } from './kcb-grounds.js';
 import { COURT_TREES } from './cummington-court.js';
 import { hash01 } from './trees/hash.js';
 import { leafy } from './foliage.js';
@@ -212,6 +214,7 @@ export function trees_landscape_plan(data) {
     t.pit = row[3] ? TL_PIT.plain : TL_PIT.none; t.yaw = 0.16; t.away = 0; t.kerb = 9; t.where = 'plaza'; list.push(t);
   }
   for (const row of COM_TREES) { const t = comTree(treeAt, row); t.pit = TL_PIT.none; t.yaw = 0.16; t.away = 0; t.kerb = 9; t.where = 'plaza'; list.push(t); }
+  for (const row of KCB_TREES) list.push(Object.assign(kcbTree(treeAt, row), { pit: row[4] ? TL_PIT.plain : TL_PIT.none, yaw: -0.16, away: 0, kerb: 9, where: 'plaza' }));
   for (const c of data.cover?.trees ?? []) { // back yards, groves: seen from the air (src/cover.js)
     const t = c.place === 'shrub' ? { x: c.x, z: c.z, kind: 'shrub', dbh: 0.03, h: 0.9 + 0.9 * hash01(c.x, c.z, 73), w: 1.2 + 0.8 * hash01(c.x, c.z, 74), tint: 0, bloom: 0, row: true } : treeAt(c.x, c.z, c.place, { kind: -1, room: c.room }, kinds);
     t.pit = TL_PIT.none; t.yaw = t.away = 0; t.kerb = 9; t.where = c.place; list.push(t);
@@ -342,9 +345,12 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
     gTrisAcc += tplTris[t];
   }
   /** template t at (x, y, z), turned by yaw about +y, scaled (sx, sy, sz) */
+  const fall = {};
   function put(t, x, y, z, yaw, sx, sy, sz, rgb) {
     qq.setFromAxisAngle(up, yaw);
-    piece(t, m4.compose(tv.set(x, y, z), qq, sv.set(sx, sy, sz)), rgb);
+    // on the slopes down to the parkway: so deep that it does not float on its lower side
+    landSlope(x, z, fall); const c = Math.cos(yaw), s = Math.sin(yaw), sink = (Math.abs(fall.a * c - fall.b * s) * sx + Math.abs(fall.a * s + fall.b * c) * sz) * (t === TPL.dome ? 0.8 : 0.5);
+    piece(t, m4.compose(tv.set(x, y + landY(x, z) - sink, z), qq, sv.set(sx, sy, sz)), rgb);
   }
   /** a limb-like template from point a to point b, thickness r (the unit is 1 tall along +y) */
   const da = new THREE.Vector3();
@@ -452,6 +458,7 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
 
   // (where they run is the slow part of all this: found at build time, src/baked.js)
   const mall = await baked('mall-edges', () => {
+  const water = polySet(data.areas?.water);
   const kerbs = [], fences = [];
   for (const p of ix.grass) {
     const ring = p.rings[0], b = p.box;
@@ -475,7 +482,9 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
     // The kerb runs where the lawn really ends: not across a street or a path, and not where the lawn
     // of the next ring goes on outside this one. The fence only along the carriageways.
     const lawnOn = (x, z) => polyHit(ix.grass, x, z) >= 0 && pathClear(x, z, 0);
-    const kerbHere = (x, z, nx, nz) => pathClear(x, z, 0.12) && streetClear(x, z, 0.5) && !lawnOn(x - nx * 0.4, z - nz * 0.4);
+    // (one lawn of the map reaches over the Muddy River: no edge of it on the water)
+    const wet = (x, z) => polyHit(water, x, z) >= 0;
+    const kerbHere = (x, z, nx, nz) => pathClear(x, z, 0.12) && streetClear(x, z, 0.5) && !lawnOn(x - nx * 0.4, z - nz * 0.4) && !wet(x, z) && !wet(x + nx * 0.45, z + nz * 0.45);
     // where the lawn runs up to the carriageway the street's own kerb is its edge (src/street-kerbs.js)
     const edgeHere = (x, z, nx, nz) => kerbHere(x, z, nx, nz) && !(ctx.surface?.kerbDist(x, z) < 0.7);
     const fenceHere = (x, z, nx, nz) => kerbHere(x, z, nx, nz) && !roadClear(x, z, 4) && streetClear(x + nx * 0.45, z + nz * 0.45, 0.8) && pathClear(x + nx * 0.45, z + nz * 0.45, 0.6);

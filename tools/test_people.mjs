@@ -31,6 +31,7 @@ import { buildRoadnet } from '../src/roadnet.js';
 import { buildCollision, decodeGlbSegments, BAKED_SEGMENTS_PATH } from '../src/collision.js';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { createSurface } from '../src/surface.js';
+import { createDecks, markDecks } from '../src/streets/decks.js';
 import { createSignals } from '../src/signals.js';
 import { createObstacles, KIND } from '../src/obstacles.js';
 import { buildPlaces, SPOT } from '../src/people-places.js';
@@ -93,7 +94,7 @@ function check(ok, label, detail = '') {
 
 // ---- the world, as the browser builds it -----------------------------------------------------
 const t0 = performance.now();
-const ground = readJson('public/data/ground.json');
+const ground = readJson('public/data/ground.json'); markDecks(ground);
 const net = buildRoadnet(readJson('public/data/roadnet.json'));
 const collision = buildCollision({
   models: readJson('public/data/building-models.json'), footprints: readJson('public/data/building-footprints.json'),
@@ -105,7 +106,7 @@ collision.addWalls(layout.walls, 'transit');
 const signals = createSignals({ roadnet: net, clock: { seconds: 0 } });
 const t1 = performance.now();
 const surface = createSurface({ ground, layout, net, collision });
-const places = buildPlaces({ net, collision, layout, ground, surface });
+const places = buildPlaces({ net, collision, layout, ground, surface, decks: createDecks(ground) });
 const placesMs = performance.now() - t1;
 console.log(`world ${(t1 - t0).toFixed(0)} ms, places ${placesMs.toFixed(0)} ms: ${places.spots.n} spots, ${places.benches.length} benches, ${places.racks.length} racks`);
 

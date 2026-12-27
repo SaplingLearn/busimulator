@@ -5,9 +5,13 @@
 // (src/ground.js). The mask here opens that plate over the water (depth 1, no colour), then closes it
 // again along the ways that cross at street level; the water, a sheet WATER_Y down, and the banks are
 // then drawn as ordinary geometry and show only through the opening. src/transit.js does the same for
-// its cut.
+// its cut. The mask comes before the low ground beside the water (src/land.js) and wipes the stencil:
+// who looks from the river to the campus sees that ground through the opening too.
 //
-// WATER_Y: the basin is held about 0.7 to 1.2 m under the paths along this reach (ESTIMATE).
+// WATER_Y: the basin lies 3.8 m under the avenue's level as it is drawn here and about 1.2 m under the river
+// path (federal lidar of 2021, refs/survey/river-slope.md). Where the ground is drawn at the avenue's level all
+// the same (the Cambridge side, the map's east end) the bank is that much higher. The Muddy River and the pond, all
+// of whose ground is level, stay 1.05 m under it (WATER_HIGH).
 
 import * as THREE from 'three';
 import { toWorld } from '../frame.js';
@@ -18,11 +22,13 @@ import { ROAD_Y } from '../surface-levels.js';
 import { lookUniforms, skyUniforms } from '../look.js';
 import { CLOUD_GLSL, cloudUniforms } from '../clouds.js';
 import { MIRROR_GLSL, mirrorUniforms } from '../look-mirror.js';
-import { BANK_CELL, BANK_FAR, BANK_LOW, CAUSTIC_GLSL, bankUniforms } from './water-light.js';
+import { BANK_CELL, BANK_FAR, BANK_LOW, CAUSTIC_GLSL, WATER_HIGH, WATER_LOW, WATER_PART, bankUniforms } from './water-light.js';
+import { RIVER_EDGE, landY } from '../land.js';
 import { FAR_GLSL, farUniforms } from './skyline.js';
 import { FISH, LIFE_GLSL, SHOALS, lifeUniforms } from './water-life.js';
 
-export const WATER_Y = -1.05;
+export const WATER_Y = WATER_LOW;
+export const MASK_ORDER = -10.46; // after the plate under the lowered streets (-10.47), before the low ground (-10.45)
 export const SKY = {}; // filled by bindWaterSky()
 
 const hyp = Math.hypot;
@@ -56,15 +62,8 @@ const LEVEL = [
 /** Footways the map leads over the water at street level: a plain footbridge with a railing. */
 const FOOTWAYS = ['p171', 'p172', 'p173', 'p733'];
 
-export function createRiver({ data, river, decks, K }) {
-  const { minX, maxX, minZ, maxZ } = data.bounds;
-  const polys = [];
-  for (const p of data.areas.water) polys.push({ ring: p[0], big: p[0].length > 100 && p[0].some((v, i) => i % 2 && v < -300) });
-  const outer = [...(river?.polygons ?? []).map((p) => p.polygon.flatMap(([a, b]) => toWorld(a, b))), ...(river?.outer ?? [])]; // the second: past the edge of the map
-  const waters = [...polys.map((p) => p.ring), ...outer].map(ringTest);
-  const wet = (x, z) => waters.some((t) => t(x, z));
-  const boundary = (ax, az, bx, bz) => [[ax, bx, minX], [ax, bx, maxX], [az, bz, minZ], [az, bz, maxZ]].some(([p, q, e]) => Math.abs(p - e) < 1.5 && Math.abs(q - e) < 1.5);
-
+/** The ways that cross the water at street level: there the ground goes on over it (quad), everywhere else over the water it is open. */
+export function levelWays(data) {
   // ---- level bridges -------------------------------------------------------------------------------
   const level = LEVEL.map((l) => {
     const [[ax, az], [bx, bz]] = l.at, L = hyp(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L, nx = -tz, nz = tx;
@@ -86,6 +85,22 @@ export function createRiver({ data, river, decks, K }) {
     // (it goes on by half its width: where two meet at a corner, the corner is floor)
     level.push({ id: `footway-${id}`, foot: true, L, tx, tz, nx, nz, P, left: -h, right: h, style: 'steel', quad: [...P(-h, -h), ...P(L + h, -h), ...P(L + h, h), ...P(-h, h)] });
   }
+  return level;
+}
+
+export function createRiver({ data, river, decks, K }) {
+  const { minX, maxX, minZ, maxZ } = data.bounds;
+  const polys = [];
+  for (const p of data.areas.water) polys.push({ ring: p[0], big: p[0].length > 100 && p[0].some((v, i) => i % 2 && v < -300) });
+  // past the edge of the map. (river.json's own polygons are the same river with a coarser shore: nothing of them but slivers of up to 4 m
+  // lies outside the mapped water, and there one would look in under the land)
+  const outer = [...(river?.outer ?? []), ...(polys.length ? [] : (river?.polygons ?? []).map((p) => p.polygon.flatMap(([a, b]) => toWorld(a, b))))];
+  const levelOf = (big) => (big ? WATER_LOW : WATER_HIGH);
+  const waters = [...polys.map((p) => p.ring), ...outer].map(ringTest);
+  const wet = (x, z) => waters.some((t) => t(x, z));
+  const boundary = (ax, az, bx, bz) => [[ax, bx, minX], [ax, bx, maxX], [az, bz, minZ], [az, bz, maxZ]].some(([p, q, e]) => Math.abs(p - e) < 1.5 && Math.abs(q - e) < 1.5);
+
+  const level = levelWays(data);
   const covered = (x, z) => level.some((l) => inRing(l.quad, x, z));
 
   // ---- the opening --------------------------------------------------------------------------------
@@ -96,6 +111,11 @@ export function createRiver({ data, river, decks, K }) {
   };
   for (const p of polys) fan([...p.ring], 1);
   for (const r of outer) fan([...r], 1);
+  // Who stands low at the shore sees the plate at ROAD_Y begin a little below where the opening at y 0 does: a black bar. Down to it.
+  RIVER_EDGE.forEach(([ax, az, k], i) => {
+    if (k !== 'water') return; const [bx, bz] = RIVER_EDGE[(i + 1) % RIVER_EDGE.length], y = ROAD_Y - 0.05;
+    mask.push(ax, 0, az, bx, 0, bz, bx, y, bz, ax, 0, az, bx, y, bz, ax, y, az); open.push(1, 1, 1, 1, 1, 1);
+  });
   for (const l of level) fan([...l.quad], 0);
   const mg = new THREE.BufferGeometry();
   mg.setAttribute('position', new THREE.Float32BufferAttribute(mask, 3)); mg.setAttribute('aOpen', new THREE.Float32BufferAttribute(open, 1));
@@ -103,8 +123,9 @@ export function createRiver({ data, river, decks, K }) {
     vertexShader: 'attribute float aOpen; void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); if (aOpen > 0.5) gl_Position.z = gl_Position.w * 0.9999; }',
     fragmentShader: 'void main(){ gl_FragColor = vec4(0.0); }',
     colorWrite: false, depthWrite: true, depthTest: true, depthFunc: THREE.AlwaysDepth, side: THREE.DoubleSide, fog: false,
+    stencilWrite: true, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ZeroStencilOp,
   }));
-  maskMesh.name = 'river-mask'; maskMesh.renderOrder = -8.75; // after the plate under the lowered streets (-8.8)
+  maskMesh.name = 'river-mask'; maskMesh.renderOrder = MASK_ORDER;
   maskMesh.matrixAutoUpdate = false;
 
   // ---- the water's sheet: distance from the bank in a vertex attribute ------------------------------
@@ -121,22 +142,22 @@ export function createRiver({ data, river, decks, K }) {
   const wp = [], wd = [];
   const CELL = 40; // small cells: the sheet's distance to the bank is interpolated over them
   const seen = new Set();
-  for (const r of [...polys.map((p) => p.ring), ...outer]) {
+  for (const [r, big] of [...polys.map((p) => [p.ring, p.big]), ...outer.map((r) => [r, true])].sort((a, b) => b[1] - a[1])) {
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); }
     for (let i = Math.floor(x0 / CELL); i * CELL < x1; i++) for (let j = Math.floor(z0 / CELL); j * CELL < z1; j++) {
-      const k = `${i},${j}`; if (seen.has(k)) continue;
+      const k = `${i},${j}${big ? '' : ',h'}`; if (seen.has(k)) continue;
       const x = i * CELL, z = j * CELL; let hit = false;
       for (let a = 0; a <= 4 && !hit; a++) for (let b = 0; b <= 4 && !hit; b++) hit = wet(x + (a / 4) * CELL, z + (b / 4) * CELL);
       for (let q = 0; q < r.length && !hit; q += 2) hit = r[q] >= x && r[q] <= x + CELL && r[q + 1] >= z && r[q + 1] <= z + CELL;
       if (!hit) continue; seen.add(k);
-      const c = [[x, z], [x, z + CELL], [x + CELL, z + CELL], [x + CELL, z]];
-      for (const q of [0, 1, 2, 0, 2, 3]) { wp.push(c[q][0], WATER_Y, c[q][1]); wd.push(bankDist(...c[q])); }
+      const za = Math.max(z, z0 - 1), zb = Math.min(z + CELL, z1 + 1), c = [[x, za], [x, zb], [x + CELL, zb], [x + CELL, za]]; // (cut off at the shore's end: two levels of water nearly meet at the Muddy River's mouth)
+      for (const q of [0, 1, 2, 0, 2, 3]) { wp.push(c[q][0], levelOf(big), c[q][1]); wd.push(bankDist(...c[q])); }
     }
   }
   const wg = new THREE.BufferGeometry();
   wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wg.setAttribute('aBank', new THREE.Float32BufferAttribute(wd, 1));
   const water = new THREE.Mesh(wg, waterMaterial());
-  water.name = 'river-water'; water.renderOrder = -8.6; water.matrixAutoUpdate = false; water.userData.noShadow = true;
+  water.name = 'river-water'; water.renderOrder = -8.45; water.matrixAutoUpdate = false; water.userData.noShadow = true;
 
   // ---- banks ---------------------------------------------------------------------------------------
   // type by place (LOOK, ESTIMATE): cut stone along the Boston side's built edges and the Muddy River's
@@ -147,14 +168,31 @@ export function createRiver({ data, river, decks, K }) {
     return level.some((l) => hyp(l.quad[0] - x, l.quad[1] - z) < 60) && z > 60 && z < 290 ? 'wall' : 'earth';
   };
   // The map of the banks: metres from the water's edge, that is from where each kind of bank goes under (PROF below); and from the top of the bank
-  const EDGE = { wall: 0.53, riprap: 1.98, earth: 1.86 };
+  const EDGE = { wall: () => 0.53, riprap: (h) => { const p = PROF.riprap(h), [a, b] = [p[p.length - 3], p[p.length - 2]]; return a[0] + (b[0] - a[0]) * ((-h - a[1]) / (b[1] - a[1])); }, earth: () => 1.86 };
   let nearBank;
+  /** The height of the ground at the top of the bank, there. */
+  const rims = new Map();
+  function rim(e, x, z) {
+    if (!e.p.big) return 0;
+    const k = `${x.toFixed(2)},${z.toFixed(2)}`; let y = rims.get(k);
+    if (y === undefined) { y = 0; for (const d of [0.05, 0.2, 0.5, 1]) y = Math.min(y, landY(x - e.nx * d, z - e.nz * d)); rims.set(k, y); }
+    return y;
+  }
+  // The bank's profile, for a top h m over the water: [metres out from the edge, metres under the top, finish, colour] of each strip. The ground
+  // stops a little short of the water's edge: the first strip runs under it, or water shows through the lawn.
+  const GRASS = 0x86a263;
+  const PROF = {
+    wall: (h) => [[-0.8, -0.03, FIN.stone, C.stoneCap], [0, 0.0, FIN.stone, C.stoneCap], [0.45, 0.0, FIN.stone, C.stone], [0.6, -h - 0.85]],
+    // rip-rap to a good metre over the water, grass above it where the bank is higher
+    riprap: (h) => { const g = Math.max(0, h - 1.15), d = 0.5 + 1.35 * g, y = -0.12 - g, e = d + 1.6 * (h + 0.2 + y); return [[-0.8, -0.03, FIN.grass, GRASS], [0, 0.0, FIN.grass, GRASS], g > 0.4 ? [0, 0.0, FIN.grass, 0x7f9c5c] : [0.5, -0.12, FIN.grass, 0x7f9c5c], [d, y, FIN.ballast, 0x8f8b80], [e, -h - 0.2, FIN.ballast, 0x5f5e56], [e + 0.9, -h - 0.85]]; },
+    earth: (h) => [[-0.8, -0.03, FIN.grass, 0x7f9c5c], [0, 0.0, FIN.grass, 0x7f9c5c], [0.9, -0.35, FIN.grass, 0x6f7d4c], [2.0, -h - 0.1, FIN.grass, 0x4f4a38], [2.8, -h - 0.85]],
+  };
   {
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (const e of edges) { x0 = Math.min(x0, e.ax, e.bx); x1 = Math.max(x1, e.ax, e.bx); z0 = Math.min(z0, e.az, e.bz); z1 = Math.max(z1, e.az, e.bz); }
     x0 -= BANK_FAR; z0 -= BANK_FAR; const w = Math.ceil((x1 + BANK_FAR - x0) / BANK_CELL), h = Math.ceil((z1 + BANK_FAR - z0) / BANK_CELL), D = new Float32Array(w * h).fill(BANK_FAR), S = new Float32Array(w * h).fill(BANK_FAR);
     for (const e of edges) {
-      const reach = BANK_FAR + 2, off = EDGE[kindAt(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2)];
+      const reach = BANK_FAR + 2, mx = (e.ax + e.bx) / 2, mz = (e.az + e.bz) / 2, off = EDGE[kindAt(e, mx, mz)](rim(e, mx, mz) - levelOf(e.p.big));
       const c0 = Math.max(0, Math.floor((Math.min(e.ax, e.bx) - reach - x0) / BANK_CELL)), c1 = Math.min(w - 1, Math.ceil((Math.max(e.ax, e.bx) + reach - x0) / BANK_CELL));
       const r0 = Math.max(0, Math.floor((Math.min(e.az, e.bz) - reach - z0) / BANK_CELL)), r1 = Math.min(h - 1, Math.ceil((Math.max(e.az, e.bz) + reach - z0) / BANK_CELL));
       for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
@@ -182,29 +220,25 @@ export function createRiver({ data, river, decks, K }) {
     if (o) { mx += o.nx; mz += o.nz; const l = hyp(mx, mz) || 1; mx /= l; mz /= l; const c = Math.max(0.45, mx * e.nx + mz * e.nz); mx /= c; mz /= c; }
     return [(end ? e.bx : e.ax) + mx * d, (end ? e.bz : e.az) + mz * d];
   };
-  // the ground stops a little short of the water's edge: the first strip runs under it, or water shows through the lawn
-  const PROF = {
-    wall: [[-0.8, -0.03, FIN.stone, C.stoneCap], [0, 0.0, FIN.stone, C.stoneCap], [0.45, 0.0, FIN.stone, C.stone], [0.6, -1.9]],
-    riprap: [[-0.8, -0.03, FIN.grass, 0x86a263], [0, 0.0, FIN.grass, 0x86a263], [0.5, -0.12, FIN.ballast, 0x8f8b80], [2.3, -1.25, FIN.ballast, 0x5f5e56], [3.2, -1.9]],
-    earth: [[-0.8, -0.03, FIN.grass, 0x7f9c5c], [0, 0.0, FIN.grass, 0x7f9c5c], [0.9, -0.35, FIN.grass, 0x6f7d4c], [2.0, -1.15, FIN.grass, 0x4f4a38], [2.8, -1.9]],
-  };
   for (const e of edges) {
-    const steps = Math.max(1, Math.round(e.L / 14)), k0 = kindAt(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2), prof = PROF[k0];
+    const lvl = levelOf(e.p.big), low = rim(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2) < 0, steps = Math.max(1, Math.round(e.L / (low ? 12 : 14))), k0 = kindAt(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2);
+    const along = (t) => [e.ax + (e.bx - e.ax) * t, e.az + (e.bz - e.az) * t], tops = Array.from({ length: steps + 1 }, (_, s) => rim(e, ...along(s / steps))), profs = tops.map((y) => PROF[k0](y - lvl)), prof = profs[0];
     const flip = (e.bx - e.ax) * e.nz - (e.bz - e.az) * e.nx > 0; // is the water on the right of a -> b
     for (let j = 0; j + 1 < prof.length; j++) {
-      const [d0, y0, fin, col] = prof[j], [d1, y1] = prof[j + 1];
-      const A0 = inner(e, d0, 0), B0 = inner(e, d0, 1), A1 = inner(e, d1, 0), B1 = inner(e, d1, 1);
-      K.tier = 'main'; K.fin = fin; K.col = col;
+      const [, , fin, col] = prof[j], last = profs[steps];
+      if (profs.every((p) => p[j + 1][0] - p[j][0] < 0.01)) continue;
+      const A0 = inner(e, prof[j][0], 0), B0 = inner(e, last[j][0], 1), A1 = inner(e, prof[j + 1][0], 0), B1 = inner(e, last[j + 1][0], 1);
+      K.tier = j ? 'main' : 'mid'; K.fin = fin; K.col = col; // (the first: a hand's breadth between lawn and bank)
       for (let s = 0; s < steps; s++) {
         const m = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], t0 = s / steps, t1 = (s + 1) / steps;
         const a = m(A0, B0, t0), b = m(A0, B0, t1), c = m(A1, B1, t1), d = m(A1, B1, t0);
-        const q = [[a[0], y0, a[1]], [b[0], y0, b[1]], [c[0], y1, c[1]], [d[0], y1, d[1]]];
+        const Y = (n, i) => tops[n] + profs[n][i][1], q = [[a[0], Y(s, j), a[1]], [b[0], Y(s + 1, j), b[1]], [c[0], Y(s + 1, j + 1), c[1]], [d[0], Y(s, j + 1), d[1]]];
         if (flip) K.quad(q[3], q[2], q[1], q[0]); else K.quad(q[0], q[1], q[2], q[3]);
       }
     }
     // stones, near the eye: on the slope and a few in the water
     if (k0 === 'riprap' || k0 === 'earth') for (let s = 0.5, n = 0; s < e.L; s += k0 === 'riprap' ? 0.62 : 2.6, n++) {
-      const h = hash(e.ax * 3.1 + n * 7.7 + e.az), g = hash(e.az * 1.7 + n * 3.3), d = 0.7 + h * 1.7, x = e.ax + ((e.bx - e.ax) * s) / e.L + e.nx * d, z = e.az + ((e.bz - e.az) * s) / e.L + e.nz * d, r = 0.16 + g * 0.26, y = -0.2 - ((d - 0.5) / 1.8) * 1.05;
+      const h = hash(e.ax * 3.1 + n * 7.7 + e.az), g = hash(e.az * 1.7 + n * 3.3), at = along(s / e.L), top = rim(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2), p = PROF[k0](top - lvl), m = p.length - 3, d = p[m][0] + 0.2 + h * 1.7, x = at[0] + e.nx * d, z = at[1] + e.nz * d, r = 0.16 + g * 0.26, y = top + p[m][1] - 0.08 + ((d - p[m][0]) / (p[m + 1][0] - p[m][0])) * (p[m + 1][1] - p[m][1]);
       K.tier = 'close'; K.fin = FIN.ballast; K.col = [0x98948a, 0x827e74, 0xa39c8c][n % 3];
       K.box([x, y, z], [r, r * 0.62, r * 0.8], [Math.cos(h * 9), Math.sin(h * 9)], 'b');
     }
@@ -213,8 +247,8 @@ export function createRiver({ data, river, decks, K }) {
       const x = e.ax + ((e.bx - e.ax) * s) / e.L, z = e.az + ((e.bz - e.az) * s) / e.L;
       if (covered(x, z)) continue;
       K.tier = 'mid'; K.fin = FIN.stone; K.col = n % 2 ? C.stoneCap : 0xada693;
-      K.box([x + e.nx * 0.16, 0.02, z + e.nz * 0.16], [0.885, 0.09, 0.34], [(e.bx - e.ax) / e.L, (e.bz - e.az) / e.L], 'b');
-      if (n % 4 === 1 && e.p.big) { K.tier = 'close'; K.fin = FIN.steel; K.col = C.iron; ring(x + e.nx * 0.56, -0.42, z + e.nz * 0.56, 0.13, (e.bx - e.ax) / e.L, (e.bz - e.az) / e.L); }
+      const top = rim(e, x, z); K.box([x + e.nx * 0.16, top + 0.02, z + e.nz * 0.16], [0.885, 0.09, 0.34], [(e.bx - e.ax) / e.L, (e.bz - e.az) / e.L], 'b');
+      if (n % 4 === 1 && e.p.big) { K.tier = 'close'; K.fin = FIN.steel; K.col = C.iron; ring(x + e.nx * 0.56, top - 0.42, z + e.nz * 0.56, 0.13, (e.bx - e.ax) / e.L, (e.bz - e.az) / e.L); }
     }
     // nobody walks into the water: the bank is a wall for feet, not for the camera
     const footway = level.some((l) => { if (!l.foot) return false; const s = Math.max(0, Math.min(l.L, ((e.ax + e.bx) / 2 - l.P(0, 0)[0]) * l.tx + ((e.az + e.bz) / 2 - l.P(0, 0)[1]) * l.tz)), c = l.P(s, 0); return hyp(c[0] - (e.ax + e.bx) / 2, c[1] - (e.az + e.bz) / 2) < e.L / 2 + 3; });
@@ -236,6 +270,12 @@ export function createRiver({ data, river, decks, K }) {
   const walk = boards();
   if (walk) {
     const pts = []; for (let i = 0; i < walk.pts.length; i += 2) pts.push([walk.pts[i], walk.pts[i + 1]]);
+    const walkY = (x, z) => { // the level of the boards: the ground's at their middle line
+      let bd = Infinity, px = x, pz = z;
+      for (let i = 0; i + 1 < pts.length; i++) { const [ax, az] = pts[i], ex = pts[i + 1][0] - ax, ez = pts[i + 1][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))), d = hyp(ax + ex * t - x, az + ez * t - z); if (d < bd) { bd = d; px = ax + ex * t; pz = az + ez * t; } }
+      return landY(px, pz);
+    };
+    K.lift = walkY;
     const h = walk.w / 2, off = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]; let mx = 0, mz = 0; for (const [q, r] of [[a, p], [p, b]]) { const l = hyp(r[0] - q[0], r[1] - q[1]); if (l > 0) { mx += -(r[1] - q[1]) / l; mz += (r[0] - q[0]) / l; } } const l = hyp(mx, mz) || 1; return [mx / l, mz / l]; });
     for (let i = 0; i + 1 < pts.length; i++) {
       const [a, b] = [pts[i], pts[i + 1]], P = (k, u, y) => [pts[k][0] + off[k][0] * u, y, pts[k][1] + off[k][1] * u], L = hyp(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
@@ -252,10 +292,11 @@ export function createRiver({ data, river, decks, K }) {
         for (let k = 0; k < n; k++) { const c = at(k / n, 0); K.box([c[0], 0.74, c[2]], [0.09, 0.74, 0.09], t, 'b'); K.box([c[0], -1.1, c[2]], [0.13, 0.95, 0.13], t, 'tb'); }
         for (const y of [0.28, 0.66, 1.04]) K.beam(at(0, y), at(1, y), 0.045, 0.16);
         K.beam(at(0, 1.45), at(1, 1.45), 0.2, 0.05);
-        const A = at(0, 0), B = at(1, 0), D = decks.groundY((A[0] + B[0]) / 2, (A[2] + B[2]) / 2, 0);
-        if (D < 0.1) walls.push({ ax: A[0], az: A[2], bx: B[0], bz: B[2], base: -1, top: 1.45, name: 'boardwalk' });
+        const A = at(0, 0), B = at(1, 0), D = decks.over((A[0] + B[0]) / 2, (A[2] + B[2]) / 2);
+        if (D > 2) walls.push({ ax: A[0], az: A[2], bx: B[0], bz: B[2], base: -1, top: 1.45, name: 'boardwalk' });
       }
     }
+    K.lift = null;
   }
 
   // ---- parapets, faces and piers of the bridges at street level --------------------------------------------
@@ -286,7 +327,7 @@ export function createRiver({ data, river, decks, K }) {
     };
     for (let k = 0; k <= n; k++) { const [x, z] = l.P(k * step - e, l.foot ? u + side * 0.08 : u), over = wet(x, z) && !level.some((m) => m !== l && inRing(m.quad, x, z)); if (over && run === null) run = k; else if (!over) flush(k); }
     flush(n);
-    if (l.piers && side < 0) for (let s = 45; s < l.L; s += l.piers) { const [x, z] = l.P(s, 0); if (!wet(x, z)) continue; K.tier = 'main'; K.fin = FIN.stone; K.col = C.stone; K.box([x, -1.4, z], [1.5, 0.9, 10.5], ax, 'b'); }
+    if (l.piers && side < 0) for (let s = 45; s < l.L; s += l.piers) { const [x, z] = l.P(s, 0); if (!wet(x, z)) continue; K.tier = 'main'; K.fin = FIN.stone; K.col = C.stone; K.box([x, (WATER_Y - 1.4) / 2, z], [1.5, -0.5 - (WATER_Y - 1.4) / 2, 10.5], ax, 'b'); }
   }
 
   floats();
@@ -296,7 +337,7 @@ export function createRiver({ data, river, decks, K }) {
     // paved apron at the boathouse; sizes ESTIMATE)
     dock(-213, -237.5, 34, 3.2, 0.03, [-206, -229.6]);
     // two small public landings along the river path (ESTIMATE)
-    dock(262, -165.4, 12, 2.4, 0.02, [262, -160.6]); dock(705, -154.5, 14, 2.4, 0.42, [708.6, -149.2]);
+    dock(262, -165.4, 12, 2.4, 0.02, [262, -160.6]); dock(705, -154.5, 14, 2.4, 0.42, [708.6, -148.4]);
     const B = [[-222, -240.6, 0.05, 'dinghy'], [-214, -240.8, 0.02, 'dinghy'], [-205, -240.7, 0.04, 'dinghy'], [-199.6, -240.9, 0.0, 'launch'], [262, -168.3, 0.0, 'launch']];
     for (const [x, z, a, k] of B) boat(K, x, z, a, k, 'mid');
     // moorings out on the basin
@@ -307,19 +348,19 @@ export function createRiver({ data, river, decks, K }) {
     K.tier = 'main'; K.fin = FIN.wood; K.col = 0x9a8d78; K.box([x, y - 0.16, z], [len / 2, 0.16, wid / 2], ax, 'b');
     K.tier = 'close'; K.fin = FIN.plain; K.col = 0x4b4236; for (let s = -len / 2 + 0.14; s < len / 2; s += 0.16) K.box([x + ax[0] * s, y + 0.001, z + ax[1] * s], [0.006, 0.003, wid / 2], ax, 'bfklr');
     K.tier = 'mid'; K.fin = FIN.wood; K.col = 0x6b5e4c;
-    for (let s = -len / 2 + 0.6; s <= len / 2; s += 5.4) K.tube([x + ax[0] * s + n[0] * (wid / 2 + 0.16), -2, z + ax[1] * s + n[1] * (wid / 2 + 0.16)], [x + ax[0] * s + n[0] * (wid / 2 + 0.16), 0.55, z + ax[1] * s + n[1] * (wid / 2 + 0.16)], 0.14, 7);
+    for (let s = -len / 2 + 0.6; s <= len / 2; s += 5.4) K.tube([x + ax[0] * s + n[0] * (wid / 2 + 0.16), y - 1.4, z + ax[1] * s + n[1] * (wid / 2 + 0.16)], [x + ax[0] * s + n[0] * (wid / 2 + 0.16), y + 1.2, z + ax[1] * s + n[1] * (wid / 2 + 0.16)], 0.14, 7);
     K.fin = FIN.steel; K.col = C.grey; for (let s = -len / 2 + 1.8; s < len / 2; s += 3.6) K.box([x + ax[0] * s - n[0] * (wid / 2 - 0.18), y + 0.06, z + ax[1] * s - n[1] * (wid / 2 - 0.18)], [0.17, 0.035, 0.03], ax, 'b');
     // the ramp from the bank, closed by a gate
-    const to = [x + n[0] * (wid / 2 - 0.4) + ax[0] * ((from[0] - x) * ax[0] + (from[1] - z) * ax[1]), z + n[1] * (wid / 2 - 0.4) + ax[1] * ((from[0] - x) * ax[0] + (from[1] - z) * ax[1])], a = [from[0], 0.03, from[1]], b = [to[0], y + 0.03, to[1]];
+    const to = [x + n[0] * (wid / 2 - 0.4) + ax[0] * ((from[0] - x) * ax[0] + (from[1] - z) * ax[1]), z + n[1] * (wid / 2 - 0.4) + ax[1] * ((from[0] - x) * ax[0] + (from[1] - z) * ax[1])], g = landY(from[0], from[1]), a = [from[0], g + 0.03, from[1]], b = [to[0], y + 0.03, to[1]];
     K.tier = 'main'; K.fin = FIN.steel; K.col = 0x868b8b; K.beam(a, b, 1.3, 0.1, true);
     const l = hyp(b[0] - a[0], b[2] - a[2]) || 1, sx = -(b[2] - a[2]) / l * 0.6, sz = ((b[0] - a[0]) / l) * 0.6;
     K.tier = 'mid'; for (const e of [-1, 1]) { const p = [a[0] + sx * e, a[1], a[2] + sz * e], q = [b[0] + sx * e, b[1], b[2] + sz * e], up = (v, h) => [v[0], v[1] + h, v[2]]; K.beam(up(p, 1), up(q, 1), 0.05, 0.05); K.beam(up(p, 0.55), up(q, 0.55), 0.04, 0.04); K.beam(p, up(p, 1), 0.05, 0.05); K.beam(q, up(q, 1), 0.05, 0.05); }
-    const g0 = [a[0] - sx, 0.05, a[2] - sz], g1 = [a[0] + sx, 0.05, a[2] + sz]; K.fin = FIN.bars; K.col = C.iron; K.sheet(g0, g1, [g1[0], 1.2, g1[2]], [g0[0], 1.2, g0[2]]); K.fin = FIN.steel; K.beam([g0[0], 1.2, g0[2]], [g1[0], 1.2, g1[2]], 0.05, 0.05);
+    const g0 = [a[0] - sx, g + 0.05, a[2] - sz], g1 = [a[0] + sx, g + 0.05, a[2] + sz]; K.fin = FIN.bars; K.col = C.iron; K.sheet(g0, g1, [g1[0], g + 1.2, g1[2]], [g0[0], g + 1.2, g0[2]]); K.fin = FIN.steel; K.beam([g0[0], g + 1.2, g0[2]], [g1[0], g + 1.2, g1[2]], 0.05, 0.05);
   }
 
   // where there is water to be seen: middles of the sheet's cells, for switching mask and sheet off
   const spots = []; for (const k of seen) { const [i, j] = k.split(',').map(Number); spots.push((i + 0.5) * CELL, (j + 0.5) * CELL); }
-  return { maskMesh, water, walls, edges, level, wet, covered, spots, nearBank, kindAt, reach: CELL * 0.6 };
+  return { maskMesh, water, walls, levelAt: (z) => levelOf(z < WATER_PART), edges, level, wet, covered, spots, nearBank, kindAt, reach: CELL * 0.6 };
 }
 
 /** The rowing boat that passes now and then: one mesh, bow to +x, its waterline at y = 0. */
@@ -535,7 +576,7 @@ void main() {
   // the sun's road, and the moon's
   float torn = clamp(rough * 6.0, rich ? 0.62 : 0.0, 1.0), w = mix(900.0, 60.0, torn);
   col += sunColor * pow(max(dot(R, sunDir), 0.0), w) * mix(5.0, 0.5, torn) * sunVis * (1.0 - hidden);
-  col += vec3(0.7, 0.8, 1.0) * pow(max(dot(R, moonDir), 0.0), w * 0.6) * 0.5 * moonVis * (1.0 - hidden);
+  col += vec3(0.7, 0.8, 1.0) * pow(max(dot(R, moonDir), 0.0), w * 0.6) * mix(0.5, 0.07, torn) * moonVis * (1.0 - hidden);
   // lamps: each a broken column of light standing on the water below its far lamp
   if (uNight > 0.02) for (int i = 0; i < ${LIGHTS}; i++) {
     if (uLamps[i].w <= 0.0) continue;
