@@ -125,6 +125,8 @@ def basement(mesh, ctx):
         for (s0, _, _, y0), (s1, _, _, y1) in zip(bank, bank[1:]):
             w.face(mesh, "cum_com_granite", [(far - s1, y1 - .3, 0), (far - s0, y0 - .3, 0), (far - s0, -.15, 0), (far - s1, -.15, 0)])
         path = [(far - s, 0, d + .05 - WALL) for s, d, _, _ in bank[r0:r1 + 1]][::-1]
+        if r0 == 0:                                          # round the end, back to the wall
+            path.append((path[-1][0], 0, .06))
         K.pipe_rail(mesh.detail, w, path, h=.95, mat="cum_fire_escape_iron", every=1.9, square=True, effort=0)
     # the stair tower's side above the eastern bank
     s, d, _, y = BANKS[1][-1]

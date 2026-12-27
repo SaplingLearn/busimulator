@@ -47,7 +47,7 @@ export function slab(o, bevel = 0) {
   for (const e of [-1, 1]) K.box(o, 'lawn_chairs_block', 0.32, SLAB.h - 0.16, SLAB.d - 0.1, { bevel, open: '-y +y', at: [e * 0.8, 0, 0] });
 }
 export const types = {
-  lawnchair: { size: 0.4, solid: [CHAIR.w / 2, 0.42, 0.9], mid: (o, v) => chair(o, chairPaint(v)), far(o, v) {
+  lawnchair: { size: 0.4, solid: [0.34, 0.4, 0.9, -0.05], mid: (o, v) => chair(o, chairPaint(v)), far(o, v) {
     const m = chairPaint(v), C = CHAIR, h = C.w / 2; K.box(o, m, C.w, 0.05, 0.66, { bevel: 0, open: '', at: [0, 0.34, 0.03] });
     const b = [[-h + 0.09, 0.3, -0.25], [h - 0.09, 0.3, -0.25], [h - 0.12, C.top, -0.52], [-h + 0.12, C.top, -0.52]]; o.quad(m, ...b); o.quad(m, ...b.reverse());
     for (const e of [-1, 1]) K.box(o, m, 0.12, C.arm, 0.1, { bevel: 0, at: [e * (h - 0.06), 0, C.z1 - 0.05] });

@@ -35,9 +35,9 @@ export const SPHERE_BED = { x: 429.6, z: 102.1, r: 1.7 };
 /** Trees: x, z, height and width (lidar), form (src/trees/kinds; the kinds themselves are NOT RESOLVED: the form is what comes
  *  nearest to the crown seen from above). */
 export const COM_TREES = [
-  [387.5, 78.4, 5.4, 5.8, 'cherry'], [395.9, 77.5, 5.7, 6, 'cherry'], [411.7, 81.3, 5, 6.6, 'cherry'], [429.2, 82.2, 4, 5.2, 'cherry'],
+  [387.5, 78.4, 5.4, 5.8, 'cherry'], [395.9, 77.5, 5.7, 6, 'cherry'], [411.7, 81.3, 5, 6.6, 'cherry'], [428.3, 81.45, 4, 5.2, 'cherry'],
   [391.4, 87.6, 4.4, 3.2, 'cherry'], [393.4, 92.6, 7.8, 8.2, 'pine'], [384.6, 95.6, 11.3, 8, 'maple'], [388, 97.3, 11.9, 8.4, 'maple'],
-  [387.9, 100.7, 10, 7.4, 'maple'], [395, 102.6, 6, 4.4, 'cherry'], [440.7, 87.1, 7.4, 3.6, 'honeylocust'], [447.7, 91.6, 6.5, 3.4, 'honeylocust'],
+  [387.7, 100.3, 10, 7.4, 'maple'], [395, 102.6, 6, 4.4, 'cherry'], [440.7, 87.1, 7.4, 3.6, 'honeylocust'], [447.7, 91.6, 6.5, 3.4, 'honeylocust'],
   [450.4, 98.9, 7, 3.6, 'honeylocust'], [435.4, 104.6, 8.4, 7.4, 'cherry'], [440.8, 107.2, 4.9, 2.6, 'cherry'],
 ];
 
@@ -57,7 +57,7 @@ export const BANKS = [
   [[37.2, 1.2, 0.4, 0], [38, 3.4, 0.9, -0.8], [39.4, 6, 1.4, -1.8], [42.3, 7, 1.9, -2.35], [49.4, 7.2, 3, -2.4], [54.6, 6.6, 2.7, -2.4], [55.6, 6.4, 2.6, -2.4]],
 ];
 /** The rail along their upper edges, by station (that there is one: seen before the west end, I for the rest). */
-export const BANK_RAILS = [[0, 6], [2, 4]];
+export const BANK_RAILS = [[0, 7], [2, 4]];
 
 /** Hedges and dense shrubs: middle line, height, width, clipped or loose. Heights and places from the lidar. */
 export const COM_HEDGES = [
@@ -87,11 +87,11 @@ export const COM_CHAIRS = [
   // three and one south of it
   [422.9, 97, 423.7, 98.2, C.yellow], [424.9, 97, 423.7, 98.2, C.green], [423.4, 99.8, 423.7, 98.2, C.white],
   // north field, by the walk, in the sun
-  [419.6, 86.4, 418.6, 90, C.blue], [421.2, 86, 420.2, 90, C.green], [404, 86.6, 405.4, 88.2, C.yellow], [406.6, 87.2, 405.2, 88.4, C.white], [409.6, 87.6, 408, 91, C.red],
+  [420.9, 84.5, 420.2, 90, C.blue], [422.9, 83.3, 422, 89, C.green], [404, 86.6, 405.4, 88.2, C.yellow], [406.6, 87.2, 405.2, 88.4, C.white], [409.6, 87.6, 408, 91, C.red],
   // round the crossing's west side, under the trees
   [396.4, 86.6, 394, 88.6, C.orange], [398.4, 90.4, 396, 90, C.white],
   // before the armillary sphere, and two that look at the fountain
-  [426, 101.4, 427.8, 99.6, C.red], [427.6, 97.9, 431, 95, C.white], [425.7, 91.2, 429, 92.6, C.orange], [425.4, 93.2, 429, 93.4, C.blue],
+  [426, 101.4, 427.8, 99.6, C.red], [426.9, 98.4, 430, 95.6, C.white], [425.7, 91.2, 429, 92.6, C.orange], [425.4, 93.2, 429, 93.4, C.blue],
   // east of the fountain
   [445.4, 96.8, 443, 95, C.green], [446, 99, 443.4, 97, C.white], [444.4, 102.6, 441, 100, C.yellow],
 ];
