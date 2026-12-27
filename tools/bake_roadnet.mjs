@@ -1899,6 +1899,37 @@ if (a.park || (a.cycL === 'contra' && F)) { // from the right: parked cars, the 
   }
   return { fwd, bwd, lw };
 }
+/** The turn marks of n lanes, for n2 of them: what is given up comes out of the largest group marked alike. */
+function fewerTurns(t, n, n2) {
+  if (!t || t.length !== n) return t;
+  t = t.slice();
+  while (t.length > n2) {
+    const key = (x) => [...x].sort().join(''), count = new Map();
+    for (const x of t) count.set(key(x), (count.get(key(x)) ?? 0) + 1);
+    let best = null; // the largest group; of two alike, the one that is not the through lanes
+    for (const [k, v] of count) if (!best || v > best[1] || (v === best[1] && best[0] === 's')) best = [k, v];
+    t.splice(t.map(key).lastIndexOf(best[0]), 1);
+  }
+  return t;
+}
+/**
+ * A two-way street the map gives more lanes than there is room for between its true kerbs (three lanes and a bicycle
+ * lane on 7.9 m): the outer lane lay on the sidewalk. The direction with more lanes gives one up.
+ */
+function fitBetweenKerbs() {
+  for (const e of edges) {
+    const a = e.attrs;
+    if (e.dead || a.main || a.cls === 'service' || !a.F || !a.B || (RANK[a.cls] ?? 0) >= 9) continue;
+    const bikes = (a.cycL === 'lane' ? 1.6 : 0) + (a.cycR === 'lane' ? 1.6 : 0), lane = bikes > 3 ? 2.6 : 2.8; let { F, B: K } = a; // (as laneOffsets)
+    while (F + K > 2 && (F + K) * lane + bikes > a.w + 0.4 && F !== K) { if (F > K) F--; else K--; }
+    if (F === a.F && K === a.B) continue;
+    const m = pointAt(e.pts, polyLen(e.pts) / 2);
+    console.log(`kerbs: ${a.cls} ${a.name ?? ''} @${m[0].toFixed(0)},${m[1].toFixed(0)} is ${a.w} m wide: ${a.F} + ${a.B} lanes -> ${F} + ${K}`);
+    // turnB is for the lanes that arrive at the end b (with the line), turnA for those that arrive at a
+    e.attrs = { ...a, F, B: K, turnB: fewerTurns(a.turnB, a.F, F), turnA: fewerTurns(a.turnA, a.B, K) };
+  }
+}
+fitBetweenKerbs();
 /**
  * A one-way carriageway beside the reservation: its lanes are laid out about the mapped centre
  * line, and where the road flares into turn lanes that put the inside lane on the track bed. A
@@ -1932,19 +1963,7 @@ function fitBesideReservation() {
     let n2 = n, lw2 = lw;
     for (; n2 >= 1; n2--) { lw2 = Math.min(lw, (kerb - lim) / (n2 - 0.5)); if (lw2 >= MIN_W || n2 === 1) break; }
     lw2 = Math.max(lw2, 2.5);
-    const trim = (t) => {
-      if (!t || t.length !== n) return t;
-      t = t.slice();
-      while (t.length > n2) {
-        const key = (x) => [...x].sort().join(''), count = new Map();
-        for (const x of t) count.set(key(x), (count.get(key(x)) ?? 0) + 1);
-        let best = null; // the largest group; of two alike, the one that is not the through lanes
-        for (const [k, v] of count) if (!best || v > best[1] || (v === best[1] && best[0] === 's')) best = [k, v];
-        t.splice(t.map(key).lastIndexOf(best[0]), 1);
-      }
-      return t;
-    };
-    e.attrs = { ...a, [a.F ? 'F' : 'B']: n2, fit: { lw: lw2, kerb }, turnA: trim(a.turnA), turnB: trim(a.turnB) };
+    e.attrs = { ...a, [a.F ? 'F' : 'B']: n2, fit: { lw: lw2, kerb }, turnA: fewerTurns(a.turnA, n, n2), turnB: fewerTurns(a.turnB, n, n2) };
     const m = pointAt(pts, L / 2, c);
     console.log(`reservation: ${a.cls} @${m[0].toFixed(0)},${m[1].toFixed(0)} (${L.toFixed(0)} m) had its inside lane ${(lim - CLEAR - (arr[n - 1] - lw / 2)).toFixed(1)} m into the track bed: ${n} lanes of ${lw.toFixed(2)} m -> ${n2} of ${lw2.toFixed(2)} m`);
   }

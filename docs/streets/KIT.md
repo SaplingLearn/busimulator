@@ -140,6 +140,9 @@ there. A part that never writes a height needs no change.
 
 ## What a piece costs
 
+What stands more than about 100 m outside the border of the player's world (`src/world-edge.js`) is left out of the file by
+itself (`REACH` in `tools/streets/bake.mjs`): no camera of the game comes near enough to draw it. Its far shape stays.
+
 The tier is seen to 40 m (25 to 60 by quality), 12,000 triangles a cell for all parts together, 8,000 round Kenmore.
 Something 1 cm large is under a pixel from about 10 m: spend triangles on outlines, not on small bolts. The
 check prints your fullest cell; for a repeated thing the number of items in that cell is what counts.

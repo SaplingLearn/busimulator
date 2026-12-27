@@ -25,6 +25,7 @@ col.addWalls([
   post(20, 0, 0.2),                                                     // 3: a tree
   { ax: 40, az: -10, bx: 40, bz: 10, top: 3 },                          // 3: a wall
   post(-29.4, -0.9, 0.2),                                               // 2: a trunk between the player and one side of the bike
+  post(60, 0, 0.2), post(60.95, 0, 0.2),                                // 3: a tree close by a house: less room than the body needs
 ], 'post');
 
 const ob = createObstacles(), out = { x: 0, z: 0, hit: -1 }; let cars = [], pushes = 0;
@@ -81,6 +82,10 @@ else {
     check(p.position.x < 40 && p.position.z < -3 && p.speed > BIKE_SPEED * 0.5, `${hz} a second: along a wall met at a slant it rides on`, `z 8 -> ${p.position.z.toFixed(1)}, ${p.speed.toFixed(1)} m/s`);
     r = ride(37, 0, -Math.PI / 2, 3);
     check(p.position.x < 40 && Math.abs(p.position.z) < 0.5 && p.speed < 0.3, `${hz} a second: straight into a wall it stops`, `${p.speed.toFixed(2)} m/s`);
+    for (const x of [60.475, 60.4, 60.55]) { // jammed between two things it comes out again the way it came (its first step is under a millimetre)
+      ride(x, 3, 0, 3); const z = p.position.z; key('keydown', 'KeyS'); for (let i = 0; i < 3 * hz; i++) frame(); on.blur({});
+      check(z > 0 && p.position.z > z + 1, `${hz} a second: out of a gap too narrow for it, backwards`, `x ${x}: z ${z.toFixed(2)} -> ${p.position.z.toFixed(2)}`);
+    }
   }
   DT = 1 / 30;
   mount(80, 0, 81, 0); for (let i = 0; i < 90; i++) frame(); tap('KeyE'); for (let i = 0; i < 90; i++) frame();

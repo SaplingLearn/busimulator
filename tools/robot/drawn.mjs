@@ -109,7 +109,7 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
   const isDoor = (n) => DOOR.test(n) && !NOT_DOOR.test(n);
   const mats = materialNames(glb);
   const PLANT = /shrub|vine|grass|seat_green/i;
-  readGlbTriangles(glb).forEach((p, i) => mats[i] !== 'shade_floor' && geometry(idOf(PLANT.test(mats[i]) ? 'planting' : process.env.ROBOT_MATS ? 'main-' + mats[i] : 'building'), p.pos, p.idx, null, 0, Infinity, isDoor(mats[i] ?? '')));
+  readGlbTriangles(glb).forEach((p, i) => mats[i] !== 'shade_floor' /* only in the shadow map */ && geometry(idOf(PLANT.test(mats[i]) ? 'planting' : process.env.ROBOT_MATS ? 'main-' + mats[i] : 'building'), p.pos, p.idx, null, 0, Infinity, isDoor(mats[i] ?? '')));
   const { decodeDetail } = await src('buildings.js');
   const df = path.join(PUBLIC, 'models/buildings-charles-river-detail.bin');
   if (fs.existsSync(df)) {
