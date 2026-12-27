@@ -14,7 +14,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { toWorld } from '../src/frame.js';
 import { encodePack } from '../src/pack.js';
 import { isLowered } from '../src/surface.js';
-import { SIDE, STYLE, ROOF, SURE } from '../src/beyond-kinds.js';
+import { BAYS, SIDE, STYLE, ROOF, SURE } from '../src/beyond-kinds.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), at = (p) => resolve(ROOT, p);
 const json = (p) => JSON.parse(readFileSync(at(p), 'utf8')), snap = (id) => JSON.parse(gunzipSync(readFileSync(at(`tools/beyond-snapshot/${id}.json.gz`)))).rows;
@@ -103,6 +103,9 @@ for (const o of outer) if (STREETS(o)) for (const p of between(o.p, 0, BAND)) {
   const starts = [p[0], p.at(-1)].some((e) => outBy(...e) < 0.05); void starts;
   bandRoads.push({ k: o.k, w: r1(o.w), pts: flat(q), ...(o.l > 0 && wetWay(o) ? { l: o.l } : {}), ...(o.ns ? { ns: o.ns } : {}), out: 1 });
 }
+// (footpaths too: three metres of path in pixels of three metres fall to pieces)
+const bandPaths = [];
+for (const o of outer) if (o.k === 'path' || o.k === 'cycleway') for (const p of between(o.p, 0, BAND)) { const q = thin(p, 0.25); if (q.length > 2 || hyp(q[1][0] - q[0][0], q[1][1] - q[0][1]) > 1) bandPaths.push({ k: o.k === 'path' ? 'f' : 'c', w: r1(Math.max(1.8, o.w)), pts: flat(q), out: 1 }); }
 /** Over water a way is a bridge of its own (below); elsewhere all lies in one plane out here. */
 function wetWay() { return false; }
 
@@ -123,7 +126,7 @@ const riverParts = [];
 for (const r of big) for (const box of [[B.minX - 700, B.minZ - RIVER_REACH, B.maxX + RIVER_REACH, B.minZ], [B.maxX, B.minZ, B.maxX + RIVER_REACH, B.maxZ]]) { const c = thin(clipRing(thin(r[0], 1, true), box), 0.8, true); if (c.length > 3 && Math.abs(area(c)) > 400) riverParts.push(c); }
 const wetRiver = (x, z) => big.some((r) => inRing(r[0], x, z));
 
-writeFileSync(at('public/data/beyond.json'), JSON.stringify({ attribution: '© OpenStreetMap contributors, ODbL 1.0', roads: bandRoads, river: riverParts.map(flat) }));
+writeFileSync(at('public/data/beyond.json'), JSON.stringify({ attribution: '© OpenStreetMap contributors, ODbL 1.0', roads: bandRoads, paths: bandPaths, river: riverParts.map(flat) }));
 
 // ---- 3. buildings -------------------------------------------------------------------------------------------
 const known = new Near(); for (const f of footprints) { const r = f.rings[0].map(([a, b]) => toWorld(a, b)); known.add(boxOf(r), r); }
@@ -249,10 +252,44 @@ for (const a of areas) {
 }
 for (const o of outer) {
   if (/rail/.test(o.k)) ribbon(o.p, 2, mark(SURE.rail));
-  else if (o.k === 'path' || o.k === 'cycleway') { for (const p of between(o.p, 0, 260)) ribbon(p, Math.max(1.5, o.w / 2), mark(SURE.path)); } // farther off nobody sees them
+  else if (o.k === 'path' || o.k === 'cycleway') { for (const p of between(o.p, BAND, 260)) ribbon(p, Math.max(2.2, o.w / 2), mark(SURE.path)); } // farther off nobody sees them
   else if (o.k === 'service') for (const p of between(o.p, 0, 420)) ribbon(p, Math.max(1.7, o.w / 2), mark(SURE.lane));
   else if (isLowered({ k: o.k })) ribbon(o.p, o.w / 2, (i, d) => { if (d < street[i]) street[i] = d; });
   else ribbon(o.p, o.w / 2, mark(SURE.motorway));
+}
+// What the survey calls paved and no map names is no square of slabs to the horizon: beside a street a car park with rows of
+// bays and planted islands between them (BAYS), deeper in or with no way to it a lawn with trees
+const LOTS = { rim: 3, walk: 4.5, core: 5, deep: 46, least: 300 }, seeds = []; // m from a house, from a kerb; half the least width; from the way in; m2
+{
+  const N = W * H, wall = new Float32Array(N).fill(99), at0 = (i) => [X0 + ((i % W) + 0.5) * CELL, Z0 + (Math.floor(i / W) + 0.5) * CELL];
+  for (const b of list) patch([b.r], (i, d) => { if (d < wall[i]) wall[i] = d; });
+  for (const f of footprints) { const q = f.rings[0].map(([a, b]) => toWorld(a, b)); if (q.some((v) => !inBox(...v, -20))) patch([q], (i, d) => { if (d < wall[i]) wall[i] = d; }); }
+  /** Metres from every pixel to the nearest one where is(i) holds. */
+  const away = (is) => {
+    const d = new Float32Array(N), a = CELL, b = CELL * Math.SQRT2; for (let i = 0; i < N; i++) d[i] = is(i) ? 0 : 1e6;
+    for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) { const i = z * W + x; d[i] = Math.min(d[i], d[i - 1] + a, d[i - W] + a, d[i - W - 1] + b, d[i - W + 1] + b); }
+    for (let z = H - 2; z > 0; z--) for (let x = W - 2; x > 0; x--) { const i = z * W + x; d[i] = Math.min(d[i], d[i + 1] + a, d[i + W] + a, d[i + W + 1] + b, d[i + W - 1] + b); }
+    return d;
+  };
+  const inner = (i) => inBox(...at0(i), -CELL), open = new Uint8Array(N); for (let i = 0; i < N; i++) open[i] = lawn[i] < 0.5 && street[i] > LOTS.walk && wall[i] > LOTS.rim && other[i] > 0.5 && !inner(i) ? 1 : 0;
+  const room = away((i) => !open[i]), wayIn = away((i) => street[i] < LOTS.walk + 2 || (kind[i] === SURE.lane && other[i] < 1)), what = new Uint8Array(N), seen = new Uint8Array(N);
+  let lots = 0, lawns = 0;
+  for (let i = 0; i < N; i++) {
+    if (seen[i] || room[i] < LOTS.core) continue;
+    const q = [i]; seen[i] = 1; let near = Infinity; for (let k = 0; k < q.length; k++) { const c = q[k]; near = Math.min(near, wayIn[c]); for (const n of [c - 1, c + 1, c - W, c + W]) if (!seen[n] && room[n] >= LOTS.core) { seen[n] = 1; q.push(n); } }
+    if (q.length * CELL * CELL * 1.8 < LOTS.least) continue; // (about so much more lies round the core)
+    for (const c of q) { what[c] = near < LOTS.core + 9 && wayIn[c] < LOTS.deep + 8 ? 1 : 2; if (what[c] === 1) lots++; else lawns++; }
+  }
+  const all = away((i) => what[i] > 0), lot = away((i) => what[i] === 1), green = away((i) => what[i] === 2);
+  for (let i = 0; i < N; i++) {
+    if (all[i] > 16 || inBox(...at0(i), -2 * CELL)) continue; const [x, z] = at0(i), named = kind[i] !== SURE.lane && kind[i] ? 1.5 - other[i] : -9;
+    const free = Math.max(all[i] - LOTS.core - 2, LOTS.walk - street[i], LOTS.rim - wall[i], (lawn[i] - 0.5) * 8, named), deep = lot[i] < 1e5 ? wayIn[i] - LOTS.deep : 9, isLot = lot[i] <= green[i] + 9 && deep < 9;
+    const turf = Math.max(free, isLot ? -deep : -9); if (turf < 4) { lawn[i] = Math.max(lawn[i], clamp(0.5 - turf / 8, 0, 1)); if (turf < -3 && outBy(x, z) > 0) seeds.push([x, z, 0]); }
+    if (!isLot) continue;
+    const v = x * BAYS.v[0] + z * BAYS.v[1], w = Math.abs(v - BAYS.row * Math.round(v / BAYS.row)), d = Math.max(free, deep, BAYS.island - w);
+    if (d < 4) { mark(SURE.parking)(i, d); if (w < BAYS.island + 1.5 && free < 0 && deep < 0) { lawn[i] = 1; if (w < 1.5 && outBy(x, z) > 0) seeds.push([x, z, 1]); } }
+  }
+  console.log(`nameless paving: ${(lots * CELL * CELL / 1e4).toFixed(1)} ha of car parks, ${(lawns * CELL * CELL / 1e4).toFixed(1)} ha of lawn`);
 }
 const byte = (d) => clamp(128 + Math.round(d * 2) * 5, 0, 255); // half metres: between them the sampler draws a straight line anyway
 for (let i = 0; i < W * H; i++) {
@@ -276,6 +313,19 @@ const listed = trees.length;
 // woods, parks and gardens, which no list names: where the survey saw crowns
 { let i = 0; const q = cover.rows[0], wood = new Uint8Array(cover.w * cover.h); for (let k = 0; k < q.length; k += 2) { if (q[k] === 2) wood.fill(1, i, i + q[k + 1]); i += q[k + 1]; }
   for (let r = 2; r < cover.h - 2; r += 3) for (let c = 2; c < cover.w - 2; c += 3) { if (!wood[r * cover.w + c]) continue; const x = cover.x0 + (c + hash(c, r, 1) * 1.6 - 0.3) * cover.cell, z = cover.z0 + (r + hash(c, r, 2) * 1.6 - 0.3) * cover.cell, far = outBy(x, z); if (hash(c, r, 3) < (far < 200 ? 0.6 : far < 450 ? 0.3 : 0.15)) plant(x, z, 0, Math.round(26 + 40 * hash(c, r, 4) ** 1.5)); } }
+// cars in the bays, where nobody comes near them: [x, z, way (0 or 1) + 2 * colour]
+const cars = [];
+{
+  const bay = (x, z) => { const c = (x - X0) / CELL - 0.5, q = (z - Z0) / CELL - 0.5, i = Math.floor(q) * W + Math.floor(c), u = c % 1, v = q % 1; return kind[i] === SURE.parking && (other[i] * (1 - u) + other[i + 1] * u) * (1 - v) + (other[i + W] * (1 - u) + other[i + W + 1] * u) * v < -0.1; };
+  const [ux, uz] = BAYS.u, [vx, vz] = BAYS.v, far = Math.ceil((hyp(B.maxX, B.maxZ) + 1400) / BAYS.wide);
+  for (let k = -far; k < far; k++) for (let n = -Math.ceil((far * BAYS.wide) / BAYS.row); n * BAYS.row < far * BAYS.wide; n++) for (const side of [-1, 1]) {
+    const u = (k + 0.5) * BAYS.wide, v = n * BAYS.row + side * (BAYS.island + BAYS.deep / 2), x = ux * u + vx * v, z = uz * u + vz * v, out = outBy(x, z); if (out < 45 || out > 300 || hash(x, z, 21) > 0.42) continue;
+    if ([[-1.2, -2.3], [1.2, -2.3], [1.2, 2.3], [-1.2, 2.3], [0, 0]].every(([a, b]) => { const p = x + ux * a + vx * b, q = z + uz * a + vz * b; return bay(p, q) && !inHouse(p, q); })) cars.push(Math.round(x * 10), Math.round(z * 10), (hash(x, z, 22) < 0.5 ? 1 : 0) + 2 * Math.floor(hash(x, z, 23) * 8));
+  }
+  console.log(`${cars.length / 3} cars in them`);
+}
+// and on the lawns and islands that were made up above
+{ const was = trees.length; for (const [x, z, island] of seeds) { const far = outBy(x, z), c = Math.round(x / CELL), q = Math.round(z / CELL); if (hash(c, q, 11) < (island ? 0.22 : 0.05) * (far < 200 ? 1 : far < 450 ? 0.4 : 0.12)) plant(x + hash(c, q, 12) - 0.5, z + hash(c, q, 13) - 0.5, 0, Math.round(16 + 30 * hash(c, q, 14))); } console.log(`${trees.length - was} trees on them`); }
 trees.sort((a, b) => Math.floor(a[0] / 60) - Math.floor(b[0] / 60) || a[1] - b[1]);
 const lamps = [], lit = new Near(20);
 for (const o of outer) { if (!STREETS(o) || o.k === 'service') continue; let s = 14, k = 0;
@@ -317,7 +367,7 @@ const pack = encodePack({ attribution: '© OpenStreetMap contributors (ODbL 1.0)
   { name: 'map', array: planes, how: 'raw' },
   { name: 'trees', array: Int32Array.from(trees.flatMap(([x, z]) => [dm(x), dm(z)])), k: 2 }, { name: 'treeKind', array: Uint8Array.from(trees, (t) => t[2]) }, { name: 'treeSize', array: Uint8Array.from(trees, (t) => t[3]) },
   { name: 'lamps', array: Int32Array.from(lamps.flatMap(([x, z]) => [dm(x), dm(z)])), k: 2 }, { name: 'lampKind', array: Uint8Array.from(lamps, (l) => l[2]) },
-  { name: 'banks', array: Int32Array.from(banks, dm), k: 4 }, { name: 'spans', array: Int32Array.from(spans, dm), k: 6 }, { name: 'lines', array: Int32Array.from(marks) },
+  { name: 'banks', array: Int32Array.from(banks, dm), k: 4 }, { name: 'spans', array: Int32Array.from(spans, dm), k: 6 }, { name: 'lines', array: Int32Array.from(marks) }, { name: 'cars', array: Int32Array.from(cars), k: 3 },
 ]);
 if (list.some((b) => b.r.length > 255)) throw new Error('an outline with more than 255 corners');
 const file = gzipSync(pack, { level: 9 }); writeFileSync(at('public/data/beyond.bin'), file);

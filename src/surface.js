@@ -498,9 +498,20 @@ export function createSurface({ ground, layout = null, net = null, collision = n
         // centre of the arc: from the tangent point, towards the sidewalk (left)
         const ox = ax + uz * r, oz = az - ux * r, steps = Math.max(2, Math.min(9, Math.ceil(turn * Math.sqrt(r) * (nearLine(cx, cz) ? 1.7 : 0.9))));
         let px = ax, pz = az; const a0 = Math.atan2(az - oz, ax - ox);
+        /** Where the kerb bends a little on the way to the tangent point: the kerb itself up to there, or a strip of sidewalk stays out in the road. */
+        const bent = (dir) => {
+          const out = []; let left = leg, k = dir < 0 ? i : (i + 1) % n; if (left <= (dir < 0 ? sl : tl)) return null;
+          for (let g = 0; g < 22 && k >= 0 && k < n; g++) {
+            const o = l.segs[k], ol = hyp(o.bx - o.ax, o.bz - o.az), h = Math.min(1, left / ol), f = dir < 0 ? 1 - h : h;
+            out.push(o.ax + (o.bx - o.ax) * f, o.az + (o.bz - o.az) * f); if (left <= ol) return out;
+            left -= ol; k += dir; if (l.closed) k = (k + n) % n;
+          }
+          return null;
+        }, before = bent(-1), after = bent(1);
         for (let k = 1; k <= steps; k++) {
           const a = a0 - (turn * k) / steps, qx = ox + Math.cos(a) * r, qz = oz + Math.sin(a) * r;
-          let q = [cx, cz, px, pz, qx, qz]; const c = convexity(q);
+          let q = [cx, cz, px, pz, qx, qz]; if (k === 1 && before) q = hull([cx, cz, ...before, qx, qz]); else if (k === steps && after) q = hull([cx, cz, px, pz, ...after]);
+          const c = convexity(q);
           if (c) addPiece({ q: c > 0 ? q : reversed(q), open: true, rank: Math.max(s.piece.rank, t.piece.rank), road: s.piece.road >= 0 ? s.piece.road : t.piece.road, s0: 0, s1: 0, kind: 'corner' });
           px = qx; pz = qz;
         }

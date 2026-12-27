@@ -14,6 +14,7 @@ export function joinWays(ground, river, json) {
   // goes: is there more of it past its first and its last end
   for (const r of ground.roads) { const p = r.pts, n = p.length, at = (i) => p[i] < B.minX + 1 || p[i] > B.maxX - 1 || p[i + 1] < B.minZ + 1 || p[i + 1] > B.maxZ - 1; if (at(0) || at(n - 2)) r.goes = [at(0) && met(p[0], p[1]), at(n - 2) && met(p[n - 2], p[n - 1])]; }
   ground.roads.push(...json.roads);
+  ground.pathsOut = json.paths ?? []; // drawn only (src/ground.js)
   if (river) river.outer = json.river; // rings of [x, z, ...]: more water of the same kind (src/streets/river.js)
   ground.beyond = true;
 }

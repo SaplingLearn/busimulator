@@ -7,6 +7,7 @@
 //   LAMP_GLSL                             the light of the street's lamps on everything lit, at night
 //   updateLook(clock)                     once a frame, from src/daynight.js
 import * as THREE from 'three';
+import { MARKS_TILE } from './look-grain.js';
 
 /** A uniform's value that stays ONE object in every material (three.js clones a shader's uniforms). */
 const shared = (value) => { value.clone = () => value; return value; };
@@ -61,6 +62,19 @@ uniform sampler2D lookMarks;
 uniform sampler2D lookField;
 uniform vec4 lookSun;
 float lookHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+`;
+
+/** The ground's lawn (src/street-surface.js) for what else is one: beds in front of houses, banks. After lookGrain, lookMarks and the lamps' chunk.
+ *  p: place (x, z), dx and dy: the pixel there; lean: how the blades tilt. */
+export const LAWN_GLSL = /* glsl */ `
+vec3 lookLawn(vec3 c, vec2 p, vec2 dx, vec2 dy, out vec2 lean) {
+  float mid = textureGrad(lookMarks, p / ${MARKS_TILE.toFixed(1)}, dx / ${MARKS_TILE.toFixed(1)}, dy / ${MARKS_TILE.toFixed(1)}).b - 0.5, slow = textureLod(lookMarks, p.yx / 71.0 + 0.3, 1.0).b - 0.5;
+  vec4 G = lookState.y > 0.5 ? textureGrad(lookGrain, p / 1.7, dx / 1.7, dy / 1.7) * 2.0 - 1.0 : vec4(0.0);
+  c *= (1.0 + 0.55 * G.a) * (1.0 + 0.3 * mid + 0.25 * slow);
+  c = mix(c, c * vec3(1.18, 1.01, 0.8), smoothstep(-0.02, 0.3, slow + 0.7 * mid));
+  lean = G.rb * 0.22 * (1.0 - smoothstep(0.003, 0.009, max(length(dx), length(dy))));
+  return c * mix(vec3(1.0), vec3(0.46, 0.44, 0.50), lookState.x);
+}
 `;
 
 // ---- lamps ---------------------------------------------------------------------------------------------

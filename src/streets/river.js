@@ -187,15 +187,24 @@ export function createRiver({ data, river, decks, K }) {
     riprap: [[-0.8, -0.03, FIN.grass, 0x86a263], [0, 0.0, FIN.grass, 0x86a263], [0.5, -0.12, FIN.ballast, 0x8f8b80], [2.3, -1.25, FIN.ballast, 0x5f5e56], [3.2, -1.9]],
     earth: [[-0.8, -0.03, FIN.grass, 0x7f9c5c], [0, 0.0, FIN.grass, 0x7f9c5c], [0.9, -0.35, FIN.grass, 0x6f7d4c], [2.0, -1.15, FIN.grass, 0x4f4a38], [2.8, -1.9]],
   };
+  /** The parts [t0, t1] of a bank's edge that lie in the open: under a bridge at street level its rim would lie across the road. */
+  const inOpen = (e) => {
+    const n = Math.max(1, Math.round(e.L / 0.4)), out = []; let run = null;
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n, x = e.ax + (e.bx - e.ax) * t, z = e.az + (e.bz - e.az) * t;
+      if ([-0.8, 0, 0.8].some((d) => covered(x + e.nx * d, z + e.nz * d))) run = null; else if (run) run[1] = (k + 1) / n; else out.push((run = [k / n, (k + 1) / n]));
+    }
+    return out;
+  };
   for (const e of edges) {
-    const steps = Math.max(1, Math.round(e.L / 14)), k0 = kindAt(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2), prof = PROF[k0];
+    const whole = [[0, 1]], free = inOpen(e), k0 = kindAt(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2), prof = PROF[k0];
     const flip = (e.bx - e.ax) * e.nz - (e.bz - e.az) * e.nx > 0; // is the water on the right of a -> b
     for (let j = 0; j + 1 < prof.length; j++) {
       const [d0, y0, fin, col] = prof[j], [d1, y1] = prof[j + 1];
       const A0 = inner(e, d0, 0), B0 = inner(e, d0, 1), A1 = inner(e, d1, 0), B1 = inner(e, d1, 1);
       K.tier = 'main'; K.fin = fin; K.col = col;
-      for (let s = 0; s < steps; s++) {
-        const m = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], t0 = s / steps, t1 = (s + 1) / steps;
+      for (const [f0, f1] of y0 > -0.3 ? free : whole) for (let s = 0, steps = Math.max(1, Math.round((e.L * (f1 - f0)) / 14)); s < steps; s++) {
+        const m = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], t0 = f0 + ((f1 - f0) * s) / steps, t1 = f0 + ((f1 - f0) * (s + 1)) / steps;
         const a = m(A0, B0, t0), b = m(A0, B0, t1), c = m(A1, B1, t1), d = m(A1, B1, t0);
         const q = [[a[0], y0, a[1]], [b[0], y0, b[1]], [c[0], y1, c[1]], [d[0], y1, d[1]]];
         if (flip) K.quad(q[3], q[2], q[1], q[0]); else K.quad(q[0], q[1], q[2], q[3]);
