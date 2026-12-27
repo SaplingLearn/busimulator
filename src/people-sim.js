@@ -754,12 +754,13 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       if (!ok && places.kerbClear(x[i], z[i]) >= 0.15) { wx2 = x[i]; wz2 = z[i]; }
     }
     // nor on a cycle track, nor with his toes over the kerb: a step to the side, or everybody riding there stands until the light changes
-    const least = prevCross ? 0.15 : OFF_KERB;
-    if (trackAt(wx2, wz2) < OFF_TRACK || (!prevCross && places.kerbClear(wx2, wz2) < 0.3)) {
+    // (an end of a crosswalk that lies on a lane, come to from over another lane: whoever cannot go on at once steps aside, not ahead)
+    const least = prevCross ? 0.15 : OFF_KERB, onLane = prevCross && places.roadClear(wx2, wz2) < -0.3;
+    if (trackAt(wx2, wz2) < OFF_TRACK || onLane || (!prevCross && places.kerbClear(wx2, wz2) < 0.3)) {
       let found = false;
       for (let r = 0.4; r <= 2.8 && !found; r += 0.4) for (let q = 0; q < 12 && !found; q++) {
         const an = (q >> 1) * (q & 1 ? -1 : 1) * Math.PI / 6 + (q === 11 ? Math.PI : 0), cx = wx2 - (ux * Math.cos(an) + px * Math.sin(an)) * r, cz = wz2 - (uz * Math.cos(an) + pz * Math.sin(an)) * r;
-        if (trackAt(cx, cz) >= OFF_TRACK && places.kerbClear(cx, cz) >= least && collision.isFree(cx, cz, BODY)) { wx2 = cx; wz2 = cz; found = true; }
+        if (trackAt(cx, cz) >= OFF_TRACK && places.kerbClear(cx, cz) >= least && collision.isFree(cx, cz, BODY) && !(onLane && (cx - nX[kerb]) * ux + (cz - nZ[kerb]) * uz > 1)) { wx2 = cx; wz2 = cz; found = true; }
       }
     }
     tx[i] = wx2; tz[i] = wz2; tYaw[i] = Math.atan2(-ux, -uz) + (rng() - 0.5) * 0.5;
@@ -1335,9 +1336,9 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       const v = Math.min(1.1, d * 1.5);
       const w = findWay(i, dx / d, dz / d, v, d, false), x0 = x[i], z0 = z[i];
       integrate(i, dt, w.x * w.v + w.sepX * 0.5, w.z * w.v + w.sepZ * 0.5, 4);
-      // (the others who wait do not push him off the kerb)
-      const c1 = places.kerbClear(x[i], z[i]);
-      if (c1 < 0.15 && c1 < places.kerbClear(x0, z0)) { x[i] = x0; z[i] = z0; vx[i] = vz[i] = speed[i] = 0; }
+      // (the others who wait do not push him off the kerb; who stands in the road goes on to his place off it)
+      const c0 = places.kerbClear(x0, z0), c1 = places.kerbClear(x[i], z[i]);
+      if (c1 < 0.15 && c1 < c0 && (c0 >= 0.15 || places.kerbClear(tx[i], tz[i]) < 0.15)) { x[i] = x0; z[i] = z0; vx[i] = vz[i] = speed[i] = 0; }
       if (speed[i] < 0.1) still[i] += dt;
       if (still[i] > 0.8) { tx[i] = x[i]; tz[i] = z[i]; } // no getting closer: here, then
       pose[i] = POSE.walk;
