@@ -91,6 +91,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Recorded places (public records) | `tools/fetch_street_records.mjs`, `src/street-records.js`, `src/tree-kinds.js`; sources and licences in `docs/streets/reports/records.md` |
 | Street furniture, trees close up | `src/street-furniture*.js`, `src/trees-landscape.js` |
 | Green Line | `src/transit-data.js`, `src/transit-schedule.js`, `src/transit.js` |
+| The cut down to the tunnel, the lawn behind its front, the train that waits on the third track | `src/trolley-cut.js` (drawn into `src/transit.js`); `refs/survey/trolley-levels.md` |
 | Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js`. `tools/clear_lanes.mjs` (part of `npm run roadnet`) moves lanes and turns off sidewalks, islands, piers and walls; `--check` only looks |
 | Bridges, underpasses | Which level a lane is on: `src/streets/decks.js` (`laneY`, `groundY`); lanes under the avenue lie in a cutting, layer `DEEP` (`src/streets/cutting.js`, drawn by `cutting-draw.js`) |
 | Traffic | `src/traffic-sim.js`, `src/traffic.js`, `src/vehicles.js` (shapes: `src/vehicle-bodies.js`, `src/vehicle-big.js`; shading: `src/vehicle-paint.js`; pictures: `dev/vehicles.html`), `src/signal-hardware.js` |
