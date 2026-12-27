@@ -42,7 +42,7 @@ def kenmore_tower(mesh, b, ctx, raw, v):
     K.clear_box(mesh, ctx, lobby, K.Rect(door - 1.1, door + 1.1, y0 - .1, 2.85), .35, ("detail", "close"))
     for u0, u1 in ((0, L / 2 - .2), (door + 1.4, L)):
         K.clear_box(mesh, ctx, lobby, K.Rect(u0, u1, y0 - .1, 3.3), .2, ("detail",))
-    F.entrance(mesh, ctx, lobby, door, "2", "doors", y0, .98, 2.3, transom=0, mat=FRAME, opener=False, hours=(15.0, 35.9))
+    F.entrance(mesh, ctx, lobby, door, "2", "doors", y0, .98, 2.3, transom=0, mat=FRAME, opener=False, pane=False)
     half, wall = L / 2, .03
     bays = [(.35, 1.75, 1), (2.0, half - .5, 2), (half + .3, door - 1.4, 1), (door + 1.45, L - .3, 1)]
     F.lobby_front(mesh, ctx, lobby, bays[1:2], y0 + .1, 3.2, mat=FRAME)

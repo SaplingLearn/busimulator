@@ -33,7 +33,7 @@ LEAF_JAMB = .055                    # the metal between two leaves in door_bank(
 # ---- the way in ------------------------------------------------------------------------------------
 
 def entrance(mesh, ctx, w, u, plan="2", kind="canopy", y=0.0, width=.95, height=2.25, transom=.5, side=.5, mat="kit_bronze", metal="kit_steel",
-             glass="glass_dark", shell=None, kick=True, opener=True, lamps=3, lit="lit_neutral", hours=(15.5, 30.5), far=True,
+             glass="glass_dark", shell=None, kick=True, opener=True, lamps=3, lit="lit_soft", hours=(15.5, 24.0), far=True, pane=True,
              depth=1.6, over=.6, thick=.22, edge=None, rods=0,
              head=None, jamb=.4, lintel=.4, splay=(0.0, 0.0), front=1.0, back=0.0, infill="kit_bronze", mat_out=None):
     """A bank of glazed doors centred on u, what shelters it, its lamps, its threshold and mat, lit at night.
@@ -46,15 +46,21 @@ def entrance(mesh, ctx, w, u, plan="2", kind="canopy", y=0.0, width=.95, height=
          high; jambs `jamb` wide, a lintel, each foot set in by splay (left, right); infill closes it round the doors.
          "doors": the doors alone, where canopy or recess is there already.
     shell: material of the canopy or the portal. edge: the canopy's metal edge. mat_out: how far the mat lies out.
+    lit: "lit_soft" and wide "lit_warm" panes count as a shop's and are always lit in the evening; for "lit_neutral" and "lit_cool"
+    the game draws lots, window by window (src/citylights-windows.js), and doors may stay dark.
+    pane=False: w is a sheet of glass with a light of its own; that light shines through the doors, nothing is added.
     far=False: no plain copy on the detail tier. Triangles main / detail / close for a pair: canopy 12 / 16 / 276,
     portal 26 / 16 / 262, doors 2 / 16 / 196; "s22s" under a canopy 12 / 48 / 482."""
+    if not pane:
+        w = w.out(-.01)                                         # so the glass that is there lies between panes and stiles
     m, up = mesh.close, K.Wall(w.a, w.b, tops=True)
     # from the wall out: the glass from afar and the panes .012, the light at night .018 (settle_lit), the stiles .024;
     # from afar the frame alone shows, its leaves lie behind the glass so that they never cover the light
     q = K.door_bank(m, w, u, plan, y, width, height, side, transom, mat=mat, glass=glass, metal=metal, opener=opener, o=.024)
     if far:
         K.door_bank(mesh.detail, w, u, plan, y, width, height, side, transom, mat=mat, glass=glass, handle=None, metal=metal, closed_by=False, pivots=False, o=.008, effort=0)
-    w.rect(mesh, glass, q.u0 + .02, q.u1 - .02, y, q.y1 - .02, .012)                 # from afar; and what the night light lies on
+    if pane:
+        w.rect(mesh, glass, q.u0 + .02, q.u1 - .02, y, q.y1 - .02, .012)             # from afar; and what the night light lies on
     if kick:
         x = q.u0 + LEAF_JAMB
         for c in plan:
@@ -62,7 +68,7 @@ def entrance(mesh, ctx, w, u, plan="2", kind="canopy", y=0.0, width=.95, height=
                 K.kick_plate(m, w, x, x + width, y + .012, .2, .025, metal)
                 x += width
             x += LEAF_JAMB + (side if c == "s" else 0)
-    if ctx is not None:
+    if ctx is not None and pane:
         K.glow(ctx, w, K.Rect(q.u0 + .1, q.u1 - .1, y + .1, q.y1 - .1), .03, lit, *hours)
     full = q
     if kind == "canopy":
