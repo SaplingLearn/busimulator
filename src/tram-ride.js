@@ -93,7 +93,7 @@ export function createTramRide(ctx, { people = null } = {}) {
       if (vy > 1e-4) t = Math.min(t, (CAR.ceiling - 0.06 - y) / vy); else if (vy < -1e-4) t = Math.min(t, (y - (w > CAR.half ? platformH(chainage(F, me.d)) : CAR.floor) - 0.3) / -vy);
       if (w <= CAR.half) {
         const c = CARS[car]; if (vd > 1e-4) t = Math.min(t, (c.to - 0.05 - d) / vd); else if (vd < -1e-4) t = Math.min(t, (d - c.from - 0.05) / -vd);
-        const room = CAR.wall - 0.06, tw = vw > 1e-4 ? (room - w) / vw : vw < -1e-4 ? (room + w) / -vw : Infinity;
+        const room = CAR.wall - 0.2, tw = vw > 1e-4 ? (room - w) / vw : vw < -1e-4 ? (room + w) / -vw : Infinity;
         if (tw < t) { const k = vw > 0 ? doorBeside(d + vd * tw) : -1; if (!(k >= 0 && open & (1 << k) && Math.abs(d + vd * tw - SECTIONS[k].door) < SECTIONS[k].width / 2 - 0.15 && y + vy * tw < 2.35)) t = tw; }
       }
       return Math.max(0, t - 0.14);
@@ -114,7 +114,7 @@ export function createTramRide(ctx, { people = null } = {}) {
 
   // ---- seats ------------------------------------------------------------------------------------------------------------------------
   function freeSeat() {
-    let best = -1, bd = 0.95; if (me.w > 1.05) return -1;
+    let best = -1, bd = 1.25; if (me.w > 1.05) return -1;
     for (let q = 0; q < PLACES.length; q++) { const p = PLACES[q]; if (p.stand || SECTIONS[p.k].car !== car || (riders && riders.car === car && !riders.isFree(q))) continue; const e = Math.abs(p.d - me.d) * 1.1 + Math.abs(p.w - me.w) * 0.6 + (Math.sign(p.w) === Math.sign(Math.cos(player.cameraYaw - heading) > 0.5 ? me.w || 1 : -Math.sin(player.cameraYaw - heading)) ? 0 : 0.12); if (e < bd) { bd = e; best = q; } }
     return best;
   }
