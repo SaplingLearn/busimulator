@@ -13,6 +13,7 @@ import { warmUp } from './warm-up.js';
 import { loadProps } from './props.js';
 import { loadCollision } from './collision.js';
 import { createPlayer } from './player.js';
+import { createCheat } from './cheat.js';
 import { transitClock } from './transit.js';
 import { startFirst, startRest } from './world-start.js';
 import { setBreath } from './baked.js';
@@ -235,6 +236,7 @@ stage('world-files');
 
 if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
 const player = ctx.player = createPlayer({ scene, camera, domElement: canvas, collision });
+createCheat({ player });
 player.setBodies((x, z, r) => ctx.obstacles.blocked(x, z, r, KIND.player, player.position.y) >= 0); // (no parked bike is rolled out into a car)
 player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
 // what the player collects on the campus, and the book that shows it (B). A picture with a fixed camera has neither and keeps nothing.
@@ -409,10 +411,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 if (params.has('stats')) statsEl.hidden = false;
-const help = document.getElementById('help');
-if (help) help.textContent += ' · Q quality';
-player.canFly = import.meta.env.DEV; // flying is for whoever runs the game from the project, not for the built one
-if (help && player.canFly) help.textContent += ' · F fly';
+player.canFly = import.meta.env.DEV; // (for everybody else there is a word to type: src/cheat.js)
 
 // Fixed cameras for screenshots: ?view=top (whole campus from above) or
 // ?view=street&lng=..&lat=..&yaw=.. (eye height at a point; yaw 0 = north, positive = left;

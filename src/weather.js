@@ -77,8 +77,6 @@ export function createWeather(ctx) {
     if (e.code !== KEY || e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '')) return;
     state = (state + 1) % STATES.length; e.preventDefault();
   });
-  const help = document.getElementById('help');
-  if (help) help.textContent += ' · P puddles';
   const near = lookUniforms.lookNearLamps.value, pick = new Int32Array(NEAR_LAMPS), dist = new Float32Array(NEAR_LAMPS);
 
   function lamps(heads, camera) {

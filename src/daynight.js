@@ -229,11 +229,6 @@ export function createDayNight(ctx) {
     else return;
     e.preventDefault();
   });
-  const help = typeof document !== 'undefined' && document.getElementById('help');
-  if (help && !help.dataset.daynight) {
-    help.dataset.daynight = '1';
-    help.textContent += ' · [ ] time · \\ day speed · O shadows';
-  }
 
   // ---- per-frame state ----
   const zen = new THREE.Color(), hor = new THREE.Color(), below = new THREE.Color();

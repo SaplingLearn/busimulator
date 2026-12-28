@@ -572,6 +572,25 @@ export function poseLie(pose, t) {
   setE(pose.q[BONE.handL], 0.1, 1.2, 0); setE(pose.q[BONE.handR], 0.1, -1.2, 0);
   return pose;
 }
+/**
+ * In the air. lean 0: hovers upright, feet hanging; 1: stretched out, head first along the way he goes, which climbs by `up`
+ * (radians); bank: rolled into a turn; both: 0 the right fist ahead and the left arm along the body .. 1 both fists ahead.
+ * Straight limbs, so by joint angles: +x lifts an arm or a leg forward.
+ */
+export function poseFly(pose, t, lean, up, bank, both) {
+  const br = wave(t, 4), sw = wave(t, 4, 0.3), l = lean, h = 1 - lean;
+  pose.root.set(0, 0.95 + 0.03 * br * h + 0.012 * br * l, 0);
+  setE(pose.q[BONE.pelvis], -l * clamp(Math.PI / 2 - up, 0.12, 2.35), bank, 0, 'XYZ');
+  setE(pose.q[BONE.chest], 0.03 * h + 0.16 * l + 0.012 * br, 0, 0);
+  setE(pose.q[BONE.head], -0.04 * h + 0.95 * l * clamp(1 - up, 0.25, 1), 0, 0);
+  setE(pose.q[BONE.thighL], 0.42 * h - 0.02 * l + 0.03 * sw, 0, -0.05 * h - 0.01); setE(pose.q[BONE.thighL + 1], -0.8 * h - 0.05 * l, 0, 0);
+  setE(pose.q[BONE.thighR], 0.05 * h - 0.05 * l - 0.03 * sw, 0, 0.05 * h + 0.01); setE(pose.q[BONE.thighR + 1], -0.15 * h - 0.16 * l, 0, 0);
+  setE(pose.q[BONE.thighL + 2], -0.5 * h - 1.05 * l, 0, 0); setE(pose.q[BONE.thighR + 2], -0.5 * h - 1.05 * l, 0, 0);
+  setE(pose.q[BONE.uarmR], 0.1 * h + 2.95 * l, 0, 0.38 * h + 0.04 * l, 'ZXY'); setE(pose.q[BONE.uarmR + 1], 0.4 * h + 0.06 * l, 0, 0);
+  setE(pose.q[BONE.uarmL], 0.1 * h + lerp(-0.12, 2.95, both) * l, 0, -0.38 * h - 0.1 * l, 'ZXY'); setE(pose.q[BONE.uarmL + 1], 0.4 * h + 0.1 * l, 0, 0);
+  setE(pose.q[BONE.handL], 0, 0, 0); setE(pose.q[BONE.handR], 0, 0, 0);
+  return pose;
+}
 /** Standing and telling something, with the hands. Loop 8 s. */
 export function poseTalk(pose, t) {
   poseStand(pose, t);
@@ -2653,6 +2672,7 @@ const LEAN_RATE = 9;
 const LEAN_FOOT_SIDE = 0.14;           // m: the lean lifts the body so the outer sole edge stays down
 const LEAN_FOOT_FRONT = 0.2;
 const IDLE_FADE = 0.25;                // s to blend between moving and an idle pose
+const AIR_FADE = 0.35;                 // s to blend into and out of flying
 const RIDE_FADE = 0.3;                 // s to blend into and out of the 'ride' pose
 const NO_MOTION = {};
 const POSE_FADE = 0.35;                // s to blend between idle poses
@@ -2716,6 +2736,7 @@ export function createCharacter(look = LOOKS[0]) {
   const moving = new Pose(), idle = new Pose(), idlePrev = new Pose(), pose = new Pose(), from = new Pose();
   let fromT = 1;                   // 0..1 through the blend into or out of 'ride'
   let phase = 0, idleT = 0, moveW = 0, lastSpeed = 0, pitch = 0, roll = 0, ridePhase = 0;
+  const air = new Pose(); let airW = 0, airT = 0, airLean = 0, airUp = 0, airBank = 0, airBoth = 0; // flying (poseFly)
   let poseName = 'auto', prevIdle = 'stand', idleBlend = 1;
   const rows = uniforms.uBones.value;
   let hold = null, heldAs = HOLDS.cup, holdW = 0; const handAt = new THREE.Vector3(0.2, 1.1, -0.3);
@@ -2761,7 +2782,14 @@ export function createCharacter(look = LOOKS[0]) {
       fromT = Math.min(1, fromT + dt / RIDE_FADE);
       blendPose(pose, from, pose, smoothstep(fromT, 0, 1));
     }
-    holdW = clamp(holdW + (hold && poseName === 'auto' ? 1 : -1) * dt / 0.25, 0, 1);
+    airW = clamp(airW + (motion.air ? 1 : -1) * dt / AIR_FADE, 0, 1);
+    if (airW > 0) {
+      const k = damp(5, dt), on = !!motion.air; airT = (airT + dt) % 8;
+      airLean += ((on ? motion.airLean : 0) - airLean) * k; airUp += ((on ? motion.airUp : 0) - airUp) * k;
+      airBank += ((on ? clamp(-motion.airBank * 0.3, -0.7, 0.7) : 0) - airBank) * k; airBoth += ((on && motion.airFast ? 1 : 0) - airBoth) * k;
+      poseFly(air, airT, airLean, airUp, airBank, airBoth); blendPose(pose, pose, air, smoothstep(airW, 0, 1));
+    } else airLean = airUp = airBank = airBoth = 0;
+    holdW = clamp(holdW + (hold && poseName === 'auto' && !motion.air ? 1 : -1) * dt / 0.25, 0, 1);
     if (holdW > 0) {
       const w = smoothstep(holdW, 0, 1);
       if (heldAs.both || !heldAs.left) holdArm(pose, 1, heldAs, w);
@@ -2773,8 +2801,9 @@ export function createCharacter(look = LOOKS[0]) {
       handAt.set(0, -0.08, 0).applyQuaternion(_wq[b]).add(_wp[b]);
       if (heldAs.both) handAt.add(_v.set(0, -0.08, 0).applyQuaternion(_wq[BONE.handR]).add(_wp[BONE.handR])).multiplyScalar(0.5);
     }
-    const mask = poseName === 'phone' ? compiled.mask | PART.phone : poseName === 'ride' ? compiled.mask & ~PART.open : compiled.mask;
-    const mask2 = (compiled.mask2 ?? 0) | (poseName === 'ride' ? PART2.fist : 0);
+    const fist = airW > 0.5 && airLean > 0.3;
+    const mask = poseName === 'phone' ? compiled.mask | PART.phone : poseName === 'ride' || fist ? compiled.mask & ~PART.open : compiled.mask;
+    const mask2 = (compiled.mask2 ?? 0) | (poseName === 'ride' || fist ? PART2.fist : 0);
     const bars = poseName === 'ride' && motion.steer ? steerCode(motion.steer) : 0;
     if (data[10] !== mask || data[7] !== mask2 || data[6] !== bars) { data[10] = mask; data[7] = mask2; data[6] = bars; buffer.needsUpdate = true; }
 

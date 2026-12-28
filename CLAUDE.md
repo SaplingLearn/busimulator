@@ -57,7 +57,7 @@ compression); that is fine, but always re-run `npm run collision` after regenera
   the trade or an invented name that hints at it, never the real name, logo, mascot, slogan or letter style.
 - Reference photos, Street View and maps are for looking only. Nothing from them ships as a
   texture, and no measurements or geometry are taken from Google's 3D view.
-- The page keeps "© OpenStreetMap contributors", the City of Boston and City of Cambridge record credits, the MassGIS and NOAA land cover credit and "Independent fan project, not affiliated with
+- While playing only the first of these lines shows, small; the menu shows all of them (owner, 28 December 2026). The page keeps "© OpenStreetMap contributors", the City of Boston and City of Cambridge record credits, the MassGIS and NOAA land cover credit and "Independent fan project, not affiliated with
   Boston University".
 - Warren Towers stands as it does today (owner, 27 December 2026; this concerns Warren only, everything else is shown finished): the first
   renovated tower (A, east) new, the second (B, middle) in its wrap with scaffolding, the third (C, west) old, the podium in scaffold and net
@@ -212,7 +212,7 @@ of day), `&t=40` (freezes simulation seconds, so trains, cars and people hold st
 start menu for "Play", Enter or a fresh W A S D; with `view`, `t`, `bench` or `debug` in the address it does not.
 `__sim.loading` is false once everything is there, `__sim.playing` true once the player is in. In the game: `Q`
 cycles the quality preset, `[` `]` step the hour,
-`\` day speed, `O` shadows, `P` puddles, `C` character, F3 stats, the arrow keys look around, `F` (or Space twice) flies in the development server only (`player.canFly`: Space up, Shift down, W twice fast), `E` gets on the parked bike within reach
+`\` day speed, `O` shadows, `P` puddles, `C` character, F3 stats, the arrow keys look around, `F` (or Space twice) flies in the development server (`player.canFly`: Space up, Shift down, W twice fast), and for everybody who has typed `protoboston` while playing (`src/cheat.js`, `tools/test_cheat.mjs`; the pose is `poseFly` in `src/character.js`), `E` gets on the parked bike within reach
 and off again (the bike is left where the player gets off).
 
 Inside a building: `?inside=way/29936567`, with `&floor=1&room=<name>`, `&at=u,v&yaw=..`, `&out=3` (from the street at its

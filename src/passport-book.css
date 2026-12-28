@@ -1,7 +1,7 @@
 /* The campus passport (src/passport-book.js). Sizes in em of #passport: 16 px at 1280 x 720, more on a larger window. */
 #passport, #found { --ink: #17251f; --green: #1d6b45; --page: #eef2ec; --faint: #6b7a71; color: var(--ink); font-family: Overpass, system-ui, sans-serif; font-weight: 500; line-height: 1.3; }
 #passport { position: fixed; inset: 0; z-index: 5; display: grid; grid-template-rows: auto auto; grid-template-columns: 73em; place-content: center; padding-bottom: 28px; background: rgba(17, 32, 25, .62); font-size: clamp(10px, min(1.25vw, 2.2222vh), 30px); overflow: auto; }
-body:has(#passport:not([hidden])) :is(#help, #hint, #say, #stats) { display: none; }
+body:has(#passport:not([hidden])) :is(#hint, #say, #stats) { display: none; }
 #passport:not([hidden]) ~ #credit, body:has(#passport:not([hidden])) #credit { z-index: 6; }
 #passport button { font: inherit; color: inherit; cursor: pointer; }
 #passport button:focus-visible { outline: .19em solid #f3c33c; outline-offset: .13em; }
@@ -96,7 +96,7 @@ body:has(#passport:not([hidden])) :is(#help, #hint, #say, #stats) { display: non
 #passport .none { margin: 0; }
 
 /* the mark at the edge of the screen */
-#found { position: fixed; right: 16px; bottom: 60px; z-index: 4; display: grid; grid-template-columns: 104px auto; align-items: center; gap: 14px; max-width: 330px; padding: 12px 18px 12px 14px; box-sizing: border-box; background: var(--page); border-radius: 6px; font-size: 15px; pointer-events: none; }
+#found { position: fixed; right: 12px; bottom: calc(var(--foot, 44px) + 54px); z-index: 4; display: grid; grid-template-columns: 104px auto; align-items: center; gap: 14px; max-width: 330px; padding: 12px 18px 12px 14px; box-sizing: border-box; background: var(--page); border-radius: 6px; font-size: 15px; pointer-events: none; }
 #found .pic { width: 104px; height: 104px; display: grid; place-items: center; } #found .pic canvas { width: 100%; } #found .stamp { width: 100%; }
 #found .say { display: grid; gap: 3px; } #found b { font-size: 17px; font-weight: 700; line-height: 1.15; } #found small { margin-top: 5px; font-size: 14px; color: #43554b; }
 #found.in .pic { animation: press .34s cubic-bezier(.3, .7, .3, 1) .12s both; }

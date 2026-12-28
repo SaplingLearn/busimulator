@@ -7,7 +7,7 @@
 #overview-button kbd, #overview kbd { padding: 3px 7px 1px; font: inherit; font-size: 13px; color: var(--ink); background: #fff; border-radius: 4px; }
 #overview-button:focus-visible, #overview button:focus-visible { outline: 3px solid #f3c33c; outline-offset: 2px; }
 body:has(#loading:not([hidden])) #overview-button, body:has(#passport:not([hidden])) #overview-button { display: none; }
-body:has(#overview:not([hidden])) :is(#help, #hint, #say, #errand, #found) { display: none; }
+body:has(#overview:not([hidden])) :is(#hint, #say, #errand, #found) { display: none; }
 body:has(#overview:not([hidden])) #credit { z-index: 4; }
 
 #overview { position: fixed; inset: 0; z-index: 3; overflow: hidden; color: #fff; outline: none; user-select: none; -webkit-user-select: none; }

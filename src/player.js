@@ -24,7 +24,7 @@
 // the canvas to capture the mouse (pointer lock; Esc releases it), or hold a mouse button and drag
 // when the lock is not available, wheel zooms. E next to a parked bike gets on it, E again gets off.
 //
-// FLYING (canFly, set by src/main.js in the development server only): F, or Space twice, takes off and lets go
+// FLYING (canFly: from the start in the development server, else once src/cheat.js has heard its word): F, or Space twice, takes off and lets go
 // again. Space rises, Shift sinks, WASD flies level, W twice flies fast. Buildings stay solid; coming down onto
 // ground one can stand on ends it.
 //
@@ -134,8 +134,10 @@ const FLY_RATE = 7;                // 1/s: how fast the flight follows the keys
 const FLY_TOP = 400;               // m: no higher than this
 const FLY_REACH = 0.4;             // m kept between the body's axis and a wall or a roof
 const FLY_STEP = 0.3;              // m: sampling step against the buildings
+const LEAN_SPEED = 9;              // m/s: from here on the body lies stretched out in the air
 const FALL = 20, FALL_MAX = 45;    // m/s^2 and m/s after letting go in the air
 const DOUBLE_TAP = 320;            // ms between two taps
+const HINT_CAN_FLY = 'You can fly now · Outdoors, on foot: F, or Space twice';
 const HINT_FLY = 'Flying · Space up · Shift down · W twice: fast · F: land', HINT_NO_LANDING = 'No ground to stand on here: fly over a street or a lawn to land';
 const FLY_NONE = 0, FLY_ON = 1, FLY_FALL = 2;
 const GAME_KEYS = new Set([...KEY_FORWARD, ...KEY_BACK, ...KEY_LEFT, ...KEY_RIGHT, ...KEY_RUN, ...KEY_LOOK_UP, ...KEY_LOOK_DOWN, ...KEY_LOOK_LEFT, ...KEY_LOOK_RIGHT]);
@@ -286,7 +288,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   domElement.addEventListener('contextmenu', onContextMenu);
 
   // ---- flying ----------------------------------------------------------------------------------
-  let canFly = false, fly = FLY_NONE, flyFast = false, tapCode = '', tapAt = 0, noLanding = 0;
+  let canFly = false, fly = FLY_NONE, flyFast = false, tapCode = '', tapAt = 0, noLanding = 0, note = '', noteT = 0;
   const flyVel = new THREE.Vector3();
   let riverAt = null;
   const under = (x, z, y) => { const g = groundAt ? groundAt(x, z, y) : 0; if (Math.abs(g) < 0.2 && riverAt) { const w = riverAt(x, z); if (w < g) return w; } return g; }; // (over the river: its water)
@@ -304,6 +306,11 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     let clear = canStand(g);
     for (let y = pos.y; clear && y > g; y -= 0.5) clear = airFree(pos.x, y, pos.z);
     if (clear) { fly = FLY_FALL; flyVel.set(0, Math.min(0, flyVel.y), 0); } else noLanding = 3;
+  }
+  /** The word was typed (src/cheat.js): up at once, or say how. */
+  function takeOff() {
+    if (!fly) toggleFly();
+    if (!fly) { note = HINT_CAN_FLY; noteT = 6; }
   }
   function land(g) { pos.y = g; fly = FLY_NONE; flyFast = false; flyVel.set(0, 0, 0); vel.set(0, 0); }
 
@@ -494,13 +501,19 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const i = CHARACTER_NAMES.indexOf(wantedName ?? characterName ?? DEFAULT_CHARACTER);
     return setCharacter(CHARACTER_NAMES[(i + 1) % CHARACTER_NAMES.length]);
   }
-  const motion = { speed: 0, turnRate: 0, quick: 1, mount: 1, pedal: 1, crank: null, lean: null, steer: 0 };
+  const motion = { speed: 0, turnRate: 0, quick: 1, mount: 1, pedal: 1, crank: null, lean: null, steer: 0, air: false, airLean: 0, airUp: 0, airBank: 0, airFast: false };
   function updateCharacter(dt) {
     motion.speed = vel.length(); motion.turnRate = turnRate;
     motion.quick = WALK_QUICK + (RUN_QUICK - WALK_QUICK) * clamp((motion.speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED), 0, 1);
     const on = ride >= RIDE_MOUNT;
     motion.mount = on ? mountU : 1; motion.pedal = on ? pedalW : 1;
     motion.crank = on ? bCrank : null; motion.lean = on ? bLean : null; motion.steer = on ? bSteer : 0;
+    motion.air = fly !== FLY_NONE;
+    if (motion.air) { // stretched out along the way he flies; sinking straight down he stays upright
+      const flat = Math.hypot(flyVel.x, flyVel.z);
+      motion.airLean = fly === FLY_ON ? clamp((flat + Math.max(0, flyVel.y)) / LEAN_SPEED, 0, 1) : 0;
+      motion.airUp = Math.atan2(flyVel.y, Math.max(flat, 0.5)); motion.airBank = turnRate; motion.airFast = flyFast;
+    }
     character?.update(dt, motion);
     shadow.setLift(character?.lift ?? 0);
     shadow.mesh.visible = !fly && !car?.on;
@@ -723,6 +736,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       if (settleT >= 0.5) settleK = -1;
     }
     if (atEdge > 0) { atEdge -= dt; setHint(HINT_EDGE); return; }
+    if (noteT > 0 && !fly) { noteT -= dt; setHint(note); return; }
     if (car?.on) { setHint(car.hint); return; }
     if (fly) { setHint(noLanding > 0 ? HINT_NO_LANDING : HINT_FLY); return; }
     const said = ride === RIDE_NONE ? hintOffered() : '';
@@ -969,7 +983,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     },
     /** fn(x, z, r) -> does a car or anybody stand there? (a bike is not rolled out into it) */
     setBodies(fn) { bodyAt = fn; },
-    /** May F take off? (src/main.js: only in the development server) */
+    takeOff,
+    /** May F take off? (src/main.js: the development server; src/cheat.js) */
     get canFly() { return canFly; },
     set canFly(v) { canFly = !!v; },
     get flying() { return fly !== FLY_NONE; },

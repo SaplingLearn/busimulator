@@ -11,25 +11,27 @@
       @font-face { font-family: Overpass; src: url(/fonts/overpass.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
       html, body { margin: 0; height: 100%; overflow: hidden; background: #bfd9ee; font: 13px/1.4 system-ui, sans-serif; color: #1d2733; }
       #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; image-rendering: auto; }
-      #stats { position: fixed; top: 8px; left: 8px; padding: 6px 9px; background: rgba(255,255,255,.78); border-radius: 6px; font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre; pointer-events: none; }
-      #help { position: fixed; top: 8px; left: 8px; padding: 6px 9px; background: rgba(255,255,255,.78); border-radius: 6px; pointer-events: none; }
+      #stats { position: fixed; top: 8px; left: 8px; padding: 6px 9px; color: #fff; background: rgba(16, 30, 25, .72); border-radius: 6px; font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre; pointer-events: none; }
       #hint { position: fixed; left: 0; right: 0; bottom: 40px; text-align: center; pointer-events: none; }
-      #hint span { display: inline-block; padding: 4px 11px; background: rgba(255,255,255,.86); border-radius: 6px; font-size: 14px; }
+      #hint span { display: inline-block; padding: 8px 14px 6px; color: #fff; background: rgba(16, 30, 25, .72); border-radius: 8px; font: 500 15px/1.25 Overpass, system-ui, sans-serif; font-kerning: none; }
       #say { position: fixed; left: 12px; right: 12px; bottom: 80px; display: grid; justify-items: center; pointer-events: none; }
-      #say div { max-width: 46ch; padding: 9px 14px 10px; background: rgba(255,255,255,.92); border-radius: 6px; font-size: 16px; }
-      #errand { position: fixed; top: 64px; left: 12px; display: flex; align-items: center; max-width: min(calc(100vw - 24px), 60ch); overflow: hidden; background: rgba(255,255,255,.94); color: #17251f; border-radius: 6px; font: 500 15px/1.25 Overpass, system-ui, sans-serif; pointer-events: none; }
+      #say div { max-width: 46ch; padding: 11px 16px 9px; color: #fff; background: rgba(16, 30, 25, .82); border-radius: 8px; font: 500 16px/1.35 Overpass, system-ui, sans-serif; }
+      #errand { position: fixed; top: 12px; left: 12px; display: flex; align-items: center; max-width: min(calc(100vw - 24px), 60ch); overflow: hidden; color: #fff; background: rgba(16, 30, 25, .72); border-radius: 8px; font: 500 15px/1.25 Overpass, system-ui, sans-serif; pointer-events: none; }
       #errand[hidden] { display: none; } #stats:not([hidden]) ~ #errand { top: auto; bottom: 12px; }
       #errand div { flex: none; align-self: stretch; display: grid; place-items: center; width: 38px; background: #1d6b45; }
       #errand i { width: 14px; height: 18px; background: #fff; clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); }
       #errand span { padding: 9px 4px 6px 12px; } #errand b { flex: none; min-width: 52px; box-sizing: border-box; padding: 9px 12px 6px 8px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
       #say p { margin: 0; } #say b { font-size: 13px; } #say small { display: block; margin-top: 4px; font-size: 13px; }
       #credit { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; pointer-events: none; }
-      #credit span { display: inline-block; padding: 3px 9px; background: rgba(255,255,255,.78); border-radius: 6px; }
+      #credit > span { display: inline-block; padding: 3px 9px; }
+      /* while playing only the map's own line, small and without a plate; all of it stands in the menu */
+      body:has(#loading[hidden]) #credit { font-size: 11px; color: rgba(255,255,255,.72); text-shadow: 0 0 3px rgba(0,0,0,.7), 0 1px 1px rgba(0,0,0,.5); }
+      body:has(#loading[hidden]) #credit .more { display: none; } body:has(#loading[hidden]) #credit a { text-decoration: none; }
       #credit a { pointer-events: auto; color: inherit; }
       /* the start menu: signs of a tram stop. A plate with the name hangs from the top, the long sign of the stop runs along the bottom: its name on
          green (it rolls like the curtain of an old tram), the line with its stops on white. Green, white and ink; yellow is for Play alone. */
       #loading { --ink: #17251f; --green: #1d6b45; --deep: #143d2b; --pale: #dfe8e2; --go: #f3c33c; --side: clamp(20px, 4.2vw, 72px); position: fixed; inset: 0; z-index: 10; overflow: hidden; color: var(--ink); font: 500 17px/1.35 Overpass, system-ui, sans-serif; }
-      body:has(#loading:not([hidden])) :is(#help, #hint, #say, #stats, #errand, #menu-open, #overview-button) { display: none; }
+      body:has(#loading:not([hidden])) :is(#hint, #say, #stats, #errand, #menu-open, #overview-button) { display: none; }
       #menu-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #bfd9ee; transition: opacity .9s, visibility .9s; }
       .ready #menu-picture { opacity: 0; visibility: hidden; }
       #loading button { font: inherit; color: inherit; border: 0; cursor: pointer; }
@@ -90,8 +92,8 @@
       #loading section button { min-height: 46px; padding: 5px 18px 0; font-weight: 700; color: #fff; background: var(--ink); }
       #loading section button:hover { background: var(--green); }
       #loading:not(.ready) #menu-who { display: none; }
-      #menu-keys { display: grid; grid-template-columns: auto auto; gap: 20px 40px; width: 600px; margin: 0; }
-      #menu-keys div { display: grid; grid-template-columns: 138px 1fr; align-items: center; gap: 16px; }
+      #menu-keys { display: grid; grid-template-columns: auto auto; gap: 13px 34px; width: 720px; max-width: 100%; margin: 0; }
+      #menu-keys div { display: grid; grid-template-columns: 138px 1fr; align-items: center; gap: 14px; }
       #menu-keys dt { display: grid; grid-template-columns: repeat(6, 21px); gap: 4px; justify-content: end; }
       #menu-keys dd { margin: 0; padding-top: 3px; line-height: 1.2; }
       kbd { grid-column: span 2; display: grid; place-items: center; height: 40px; padding-top: 4px; box-sizing: border-box; font: inherit; font-weight: 700; color: #fff; background: var(--ink); border-radius: 5px; }
@@ -124,7 +126,7 @@
       #loading-trouble p { margin: 0; }
       #loading #loading-again { min-height: 42px; margin-top: 10px; padding: 4px 16px 0; font-weight: 700; color: #fff; background: var(--ink); }
       #loading + #credit { z-index: 11; }
-      #loading:not([hidden]) + #credit { padding: 0 var(--side); } #loading:not([hidden]) + #credit span { padding: 0; background: none; }
+      #loading:not([hidden]) + #credit { padding: 0 var(--side); } #loading:not([hidden]) + #credit > span { padding: 0; }
       #menu noscript { display: block; padding: 14px var(--side) 0; font-weight: 700; background: #fff; }
       @media (max-width: 1320px) { #sign .strip { padding-bottom: 62px; } #menu-stops, #loading-bar { height: 92px; } #menu-stops label span { width: 78px; padding-inline: 2px; font-size: 14px; line-height: 1.15; text-align: center; white-space: normal; } #menu-times label { width: 56px; } #menu-times span { font-size: 13px; } }
       @media (max-width: 1140px) { #menu-stops label span { width: 68px; } }
@@ -150,7 +152,6 @@
   <body>
     <canvas id="view"></canvas>
     <div id="stats" hidden></div>
-    <div id="help">WASD move · Mouse or arrows look · Shift run · E use · M from above · B passport · Esc menu</div>
     <div id="hint" hidden><span></span></div>
     <div id="errand" hidden><div><i></i></div><span role="status"></span><b></b></div>
     <div id="say" role="status" hidden><div><b></b><p></p><small></small></div></div>
@@ -189,6 +190,11 @@
           <div><dt><kbd class="one">B</kbd></dt><dd>Open your passport</dd></div>
           <div><dt><kbd class="one">C</kbd></dt><dd>Change character</dd></div>
           <div><dt><kbd class="one">Esc</kbd></dt><dd>Free the mouse, again for this menu</dd></div>
+          <div><dt><kbd class="up">[</kbd><kbd>]</kbd></dt><dd>An hour earlier, later</dd></div>
+          <div><dt><kbd class="one">\</kbd></dt><dd>How fast the day passes</dd></div>
+          <div><dt><kbd class="one">P</kbd></dt><dd>Puddles</dd></div>
+          <div><dt><kbd class="one">O</kbd></dt><dd>Shadows</dd></div>
+          <div><dt><kbd class="one">Q</kbd></dt><dd>Graphics quality</dd></div>
         </dl>
       </section>
       <div id="sign">
@@ -222,7 +228,7 @@
       <p id="loading-say" class="heard" role="status"></p>
       <div role="alert"><div id="loading-trouble" hidden><p></p><button id="loading-again" type="button">Try again</button></div></div>
     </main>
-    <div id="credit"><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · Street records: <a href="https://data.boston.gov/" target="_blank" rel="noopener">City of Boston</a>, <a href="https://data.cambridgema.gov/" target="_blank" rel="noopener">City of Cambridge</a> · Land cover: <a href="https://www.mass.gov/info-details/massgis-data-2016-land-coverland-use" target="_blank" rel="noopener">MassGIS and NOAA</a> · Independent fan project, not affiliated with Boston University</span></div>
+    <div id="credit"><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a><span class="more"> · Street records: <a href="https://data.boston.gov/" target="_blank" rel="noopener">City of Boston</a>, <a href="https://data.cambridgema.gov/" target="_blank" rel="noopener">City of Cambridge</a> · Land cover: <a href="https://www.mass.gov/info-details/massgis-data-2016-land-coverland-use" target="_blank" rel="noopener">MassGIS and NOAA</a> · Independent fan project, not affiliated with Boston University</span></span></div>
     <script>
       // What goes wrong before or beside the game's own script; src/loading.js uses it too.
       { // the graphics driver takes the picture away: without a word there would be an empty page
