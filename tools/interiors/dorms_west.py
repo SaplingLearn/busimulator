@@ -14,6 +14,7 @@ MATERIALS = {
     "dw_slate": M("#6E6A62", "tile", 0.6, 0.12, 0.3), "dw_sand_tile": M("#C2AE8C", "tile", 0.45, 0.08, 0.3), "dw_rug_brown": M("#4A3F38", "carpet"), "dw_carpet_sand": M("#B7A482", "carpet"),
     "dw_carpet_grey": M("#8D8F92", "carpet"), "dw_carpet_ochre": M("#C39A55", "carpet"), "dw_carpet_umber": M("#5D4A3C", "carpet"), "dw_carpet_wine": M("#6E2B2C", "carpet"), "dw_carpet_wine_b": M("#8A3B36", "carpet"),
     "dw_maple_panel": M("#D3A366", "wood", gloss=0.2), "dw_ink": M("#2B2D30"), "dw_cream_floor": M("#D9CDB4", "terrazzo", 1.0, 0.2, 0.45), "dw_line_dark": M("#2A2E38", "terrazzo", 1.0, 0.2, 0.45),
+    "dw_herring": M("#7A5B46", "herringbone", 0.11, 0.55), "dw_quartz": M("#77777A", "terrazzo", 1.0, 0.25, 0.35), "dw_orange": M("#C8663A", "plaster"), "dw_pillar_blue": M("#3E6E95", "plaster"),
     "dw_navy": M("#2F3F5C", "plaster"), "dw_steel_blue": M("#A9C2D4"),
 }
 WHITE = "trim_white"
@@ -158,7 +159,7 @@ def v2_study(D):
     u0, v0, u1, v1 = R_.r.rect
     for e in (R_.side("back")[0], R_.side("left")[0]):
         for t in along(R_, "dw_carrel_desk", e, gap=.02, front=1.1, most=8, tint="#7C97A6", tint2="#E8E4DA"):
-            R_.at(t, "auto_chair", 0, R_.box("dw_carrel_desk")[5] + .25, 180, tint="#2E3033")
+            R_.at(t, "auto_chair", 0, R_.box("dw_carrel_desk")[5] + .36, 180, tint="#2E3033")
     for v in (v0 + 6.2, v0 + 9.4):
         t = R_.spot("auto_table_long", (u0 + u1) / 2 + .6, v, 0, tint="#8A5A34")
         around(R_, t, "auto_shell", None, "#6E747A", True, pitch=.8)
@@ -188,7 +189,153 @@ def v2_tv(D):
     R_.finish()
 
 
-DRAW = {"way/155291470": village_two}
+# ---- the third hall of West Campus --------------------------------------------------------------------------------------
+
+def west_third(I, b):
+    """way/29680668. All of it lies in the wide podium toward the playing field, behind twelve bays of glass: the lobby at the path, then
+    the lounge under its great drum lamps with the letter boxes of all three halls, the film room, the games; what needs no window behind."""
+    v = b.volumes[0]
+    b.volumes.append(_facade.Volume([(0.0, 0.0), (51.2, 0.0), (51.2, 26.25), (0.0, 26.25)], 0.0, 4.6, v.use, v.style, 1, [0.0, 4.6]))
+    b.W = max(b.W, 53.2)                                    # how far from the origin: the file's unit comes from it
+    P = Plan(I, b, "T7", "S9", "S")
+    P.floors((0.0, 3.55))
+    P.inner = [(.33, .33), (50.9, .33), (50.9, 25.93), (.33, 25.93)]     # the podium stands out beyond the tower above it
+    rm = lambda label, q, what, **o: P.room(0, label, "room", q, what, always=True, opts=o)
+    m, n = 12.2, 12.2 + G
+    lobby = rm("lobby", (36.05 + G, n, None, None), wc_lobby, **fin("dw_quartz", "#EFE6D4", h=3.5, walls={"front": "dw_orange"}))
+    lounge = rm("lounge", (20.0 + G, n, 36.05, None), wc_lounge, **fin("dw_herring", "#EFE6D4", "ceiling_white", h=3.5))
+    films = rm("theatre", (7.9 + G, n, 20.0, None), wc_films, **fin("carpet_grey", "#D9D4C8", h=3.5, walls={"right": "dw_orange"}))
+    games = rm("games room", (None, n, 7.9, None), wc_games, **fin("tile_grey", "#EFE6D4", h=3.5, walls={"left": "dw_pillar_blue"}))
+    post = rm("mail room", (39.0 + G, None, None, m), lambda D: R.mail(D, "#8E9296", 9, "#C9A06C", 2, 6, 2), **fin("dw_quartz", "#EFE9DA", h=3.3))
+    lift = rm("lift lobby", (28.0 + G, 7.5, 39.0, m), lambda D: R.lift_hall(D, dict(front=4), lamp=("auto_dome", 2.6, 2.6, "#C8663A")), **fin("dw_quartz", "#E9DDC6", h=3.0))
+    wash = rm("laundry", (28.0 + G, None, 39.0, 7.5 - G), lambda D: R.laundry(D, "#F2F2EE", "#EDEBE4", table="#C8663A", chair="#C8663A", most=20), **fin("tile_grey", "#DCE6E2", h=3.2))
+    music = rm("practice", (20.0 + G, None, 28.0, 5.9), lambda D: R.music(D, "#2E3033", "#C8663A"), **fin("carpet_grey", "#C9BFA8", h=3.3))
+    prints = rm("computer room", (20.0 + G, 5.9 + G, 28.0, m), lambda D: R.print_room(D, "#C9A06C", "#C8663A"), **fin("carpet_grey", "#EFE9DA", h=3.3))
+    study = rm("study room", (7.9 + G, None, 20.0, m), wc_study, **fin("carpet_grey", "#EFE6D4", h=3.3, walls={"front": "#5D8A86/plaster"}))
+    tv = rm("students' lounge", (None, None, 7.9, m), wc_tv, **fin("dw_herring", "#EFE6D4", h=3.3, walls={"left": "#5D8A86/plaster"}))
+    door = next(i for i, w in enumerate(b.windows) if abs(w.u - 49.9) < .2 and w.v > 26 and w.y0 < .1)
+    I.skip_window(door, "the glass of the way in: the door stands there")
+    for i, w in enumerate(b.windows):
+        if w.y0 > 3.4 and w.y0 < 4:
+            I.skip_window(i, "the storey of the homes")
+    I.entry(lobby, _facade.Door(-1, 49.9, 26.3, 1.0, 2.35, 0.0, 180.0, "#8E9290", True, "made", 0.0, 0.0), leaves=1, style="glass")
+    glass = dict(leaf="door_oak", style="glass", glazed=1.0)
+    P.gap(lobby, lounge, at=19.0, w=3.0, h=2.6), P.gap(lobby, lift, w=2.3, h=2.5), P.gap(lobby, post, at=46.5, w=2.4, h=2.5)
+    P.door(lounge, films, at=18.0, w=1.7, h=2.2, leaves=2, **glass), P.door(films, games, at=16.0, w=1.6, h=2.2, leaves=2, **glass)
+    P.door(lounge, prints, at=26.0, w=.95), P.door(lift, wash, at=33.5, w=1.4, h=2.2, leaves=2, **glass), P.door(lift, post, at=11.0, w=.95)
+    P.door(films, study, at=14.0, w=1.6, h=2.2, leaves=2, **glass), P.door(study, tv, at=6.0, w=1.6, h=2.2, leaves=2, **glass), P.door(games, tv, at=4.0, w=1.2)
+    P.door(study, music, at=3.0, w=.95), P.door(music, prints, at=26.5, w=.95)
+    P.dress()
+
+
+def wc_lobby(D):
+    """The way in at the path's end, the desk behind it, the gates across the hall."""
+    P, R_, c = room(D, "lobby")
+    u0, v0, u1, v1 = R_.r.rect
+    lights(P, R_, c, "auto_dome", 2.8, 2.8, "#C8663A")
+    R.quad_floor(R_, "dw_rug_brown", u1 - 3.0, v1 - 3.2, u1 - .3, v1 - .3)
+    R.desk(R_, 43.0, 23.2, 90, "#C9A06C", "#C8663A")
+    a, z = R.gates(R_, 42.8, 17.0, 20.4)
+    R.rail(R_, (42.8, v0 + .05), (42.8, a - .12)), R.rail(R_, (42.8, z + .12), (42.8, 21.7)), R.rail(R_, (42.8, 24.7), (42.8, v1 - .05))
+    for k in range(3):
+        R_.spot("dw_soft_sofa", u1 - .6, v0 + 2.0 + 1.5 * k, 270, tint=("#3F8C86", "#C8663A")[k % 2], tint2="#C9A06C")
+    t = R_.spot("auto_table_low", u1 - 2.2, v0 + 3.5, 90, tint="#C9A06C")
+    for v in (v1 - 2.2, v1 - 4.4):
+        R_.spot("dw_soft_sofa", u0 + 2.6, v, 90, tint="#3F8C86", tint2="#C9A06C")
+    R.pillars(R_, "dw_pillar_low", ((40.1, 15.6), (40.1, 22.6)), "#3E6E95", "#3E6E95")
+    wall_things(P, R_, c, ("dw_poster_board", "auto_tv", "auto_pins"), 4)
+    basics(P, R_, c, plants=3, heat=False, blinds=False, exting=True)
+    R_.finish()
+
+
+def wc_lounge(D):
+    """A cloud of drum lamps in orange and brown, tub chairs round low tables, a blue pillar, small grey letter boxes on the back wall."""
+    P, R_, c = room(D, "lounge")
+    u0, v0, u1, v1 = R_.r.rect
+    hues = ("#D9783A", "#8A5236", "#E09A52", "#B5522E")
+    for k, (part, u, v) in enumerate((("dw_drum_big", 26.6, 19.2), ("dw_drum", 28.6, 20.2), ("dw_drum_big", 29.4, 18.1), ("dw_drum", 27.4, 17.0), ("dw_drum_small", 25.2, 17.4), ("dw_drum_small", 30.8, 19.6), ("dw_drum", 25.4, 21.0))):
+        D.I.ceil_put(R_.r, part, u, v, 0, tint=hues[k % 4])
+    lights(P, R_, c, "auto_down", 2.8, 2.8)
+    e = R_.side("front")[0]
+    along(R_, "dw_letterboxes", e, gap=.02, front=1.2, most=3, lo=7.4, tint="#8E9296")
+    R.pillars(R_, "dw_pillar_low", ((24.1, 15.8), (32.05, 15.8)), "#3E6E95", "#3E6E95")
+    cloth = ("#6D7C8C", "#9A5A3C", "#C0A888")
+    for i, (u, v) in enumerate(((23.0, 19.0), (28.0, 19.0), (33.0, 19.0), (25.5, 23.4), (30.5, 23.4))):
+        t = R_.spot("auto_table_low", u, v, 0, tint="#C9A06C")
+        for x, z, a in ((-1.05, 0, 90), (1.05, 0, 270), (0, -1.0, 0), (0, 1.0, 180)):
+            R_.at(t, "dw_tub_chair", x, z, a, tint=cloth[(i + (z != 0)) % 3], tint2="#4A3F3A")
+    R.table_set(R_, 34.0, 13.9, "#C9A06C", "auto_shell", "#C8663A", 3), R.table_set(R_, 21.8, 14.6, "#C9A06C", "auto_shell", "#C8663A", 4)
+    wall_things(P, R_, c, ("auto_painting", "dw_poster_board"), 3)
+    basics(P, R_, c, plants=3, exting=True)
+    R_.finish()
+
+
+def wc_films(D):
+    """Rows of soft seats without arms, teal and patterned, before a large screen."""
+    P, R_, c = room(D, "seminar")
+    u0, v0, u1, v1 = R_.r.rect
+    lights(P, R_, c, "auto_down", 2.8, 2.4)
+    e = R_.side("left")[0]
+    R_.wall("screen_projection_large", 3.7, e, front=1.6)
+    for j in range(4):
+        for i in range(6):
+            R_.spot("dw_soft_sofa", u0 + 4.2 + 1.5 * j, v0 + 2.3 + 1.36 * i + (.7 if i > 2 else 0), 270, tint=("#2F8580", "#8FA79A")[(i + j) % 2], tint2="#C9A06C")
+    D.I.ceil_put(R_.r, "projector", u0 + 6.0, (v0 + v1) / 2 - 2, 270) if "projector" in D.I.kit.parts else None
+    for u in (u1 - 3.2, u1 - 1.3):
+        R_.spot("auto_shell", u, v1 - 1.2, 0, tint="#C8663A")
+    R_.wall("lectern", "corner", e, front=.6)
+    wall_things(P, R_, c, ("auto_print",), 2)
+    basics(P, R_, c, exting=True, plants=1)
+    R_.finish()
+
+
+def wc_games(D):
+    P, R_, c = room(D, "lounge", dict(seats=("#C8663A", "#3F8C86"), woods=("#C9A06C",)))
+    u0, v0, u1, v1 = R_.r.rect
+    lights(P, R_, c, "auto_dome", 2.8, 2.6, "#3E6E95")
+    R_.spot("dw_pool", 3.7, 18.4, 90, tint="#2F6A55", tint2="#5A3A28")
+    R_.spot("table_tennis", 3.7, 23.4, 0)
+    R_.spot("dw_foosball", 2.6, 14.1, 0, tint="#C8663A")
+    R.table_set(R_, 6.4, 13.9, "#C9A06C", "auto_shell", "#3F8C86", 4)
+    along(R_, "auto_stool", R_.side("left")[0], gap=.4, front=.4, most=4, tint="#C8663A")
+    wall_things(P, R_, c, ("auto_tv", "auto_print", "auto_photo_row"), 3)
+    basics(P, R_, c, exting=True)
+    R_.finish()
+
+
+def wc_study(D):
+    """Long tables with lamps' light on them, carrels round the walls: no window, so it is kept bright."""
+    P, R_, c = room(D, "library")
+    u0, v0, u1, v1 = R_.r.rect
+    lights(P, R_, c, "auto_line", 3.0, 2.6)
+    for v in (4.2, 7.0, 9.8):
+        t = R_.spot("auto_table_long", 14.0, v, 0, tint="#C9A06C")
+        around(R_, t, "auto_shell", None, "#3F8C86", True, pitch=.8)
+    for t in along(R_, "dw_carrel_desk", R_.side("front")[0], gap=.02, front=1.0, most=10, tint="#C9A06C", tint2="#E8E4DA"):
+        R_.at(t, "auto_chair", 0, R_.box("dw_carrel_desk")[5] + .36, 180, tint="#2E3033")
+    wall_things(P, R_, c, ("auto_board", "auto_painting"), 3)
+    basics(P, R_, c, exting=True, plants=2)
+    R_.finish()
+
+
+def wc_tv(D):
+    P, R_, c = room(D, "lounge", dict(seats=("#3F8C86", "#8A5236"), woods=("#C9A06C",)))
+    u0, v0, u1, v1 = R_.r.rect
+    for u, v, part, h in ((3.0, 4.2, "dw_drum", 0), (5.0, 6.0, "dw_drum_big", 1), (3.4, 8.2, "dw_drum", 2)):
+        D.I.ceil_put(R_.r, part, u, v, 0, tint=("#D9783A", "#8A5236", "#E09A52")[h])
+    lights(P, R_, c, "auto_down", 2.6, 2.6)
+    R_.wall("auto_tv", "mid", R_.side("front")[0], front=0)
+    for j in range(2):
+        for i in range(3):
+            R_.spot("dw_soft_sofa", (u0 + u1) / 2 - 1.4 + 1.4 * i, 4.0 + 1.6 * j, 0, tint=("#3F8C86", "#8A5236")[j], tint2="#C9A06C")
+    for u in (2.6, 5.6):
+        R.table_set(R_, u, 9.4, "#C9A06C", "auto_woodchair", "#8A5236", 4)
+    wall_things(P, R_, c, ("auto_painting", "auto_print"), 3)
+    basics(P, R_, c, exting=True, plants=2)
+    R_.finish()
+
+
+DRAW = {"way/155291470": village_two, "way/29680668": west_third}
 BUILDINGS = set(DRAW)
 
 
