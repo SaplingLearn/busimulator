@@ -10,6 +10,8 @@ shut; so do the lifts and the stairs up. No names: a hall is told by its plan, i
                      room with its fire and piano, red chairs in the front lounge
     way/242272535    two towers and the low glass house between them: a lounge with orange and navy sofas, a wall of letter boxes
     way/316156067    the motor hotel of 1963 at 575: the lobby on its deck, marble and mahogany, three glass gates; games and a lounge
+    way/1189270380   the brick apartment house of 1924 round its court at 14 Buswell Street: hall, letters, a lounge, a laundry, flats
+    relation/65258   its neighbour of 1914, 22 and 24 Buswell Street, round a light well: the same on a small scale
 """
 import math
 
@@ -641,6 +643,99 @@ def motor_lobby(D):
 
 def motor_games(D):
     d.game_room(D, ((41.0, 15.2, 90),), None, (42.6, 18.6, 90), "#2E6E5E", "#8C9196", "sofa_modern")
+
+
+# ---- two brick apartment houses on Buswell Street -----------------------------------------------------------------------
+
+def flats(P, way, rows, opts):
+    """Rooms of flats along a passage: (rectangle, wall place of the door or None for one behind another room, its room)."""
+    out = []
+    for i, (q, at, *to) in enumerate(rows):
+        r = P.room(0, "flat", "room", q, d.flat_room if i % 3 == 0 else d.students_room, *(() if i % 3 == 0 else (1 + i % 2,)), opts=opts)
+        P.door(r, out[to[0]] if to else way, at=at, w=0.86, **STAY)
+        out.append(r)
+    return out
+
+
+@draws("way/1189270380")
+def court_house(I, b):
+    P = House(I, b, "T7", "U4", "S")
+    P.floors((0.02, 3.0))
+    old = fin("row_tile_check", "#E6DCC6/plaster", "ceiling_white", "oak_dark", dado=("oak_dark", 1.1))
+    way = fin("row_boards_warm", "#E9E1CE/plaster", "ceiling_white", "oak_dark")
+    hall = P.room(0, "entrance hall", "hall", (23.92, None, 29.7, 26.3), court_hall, opts=old)
+    back = P.room(0, "passage", "hall", (8.1, 26.42, 45.15, 27.9), d.passage, "pendant_globe", 3.6, (), 1, opts=way)
+    west = P.room(0, "west passage", "hall", (8.1, None, 9.8, 26.3), d.passage, "pendant_globe", 3.6, (), 1, opts=way)
+    east = P.room(0, "east passage", "hall", (43.55, None, 45.15, 26.3), d.passage, "pendant_globe", 3.6, (), 1, opts=way)
+    I.entry(hall, b.doors[2]), I.entry(west, b.doors[0]), I.entry(east, b.doors[1])
+    P.gap(hall, back, at=26.8, w=2.4), P.gap(west, back, at=8.95, w=1.3), P.gap(east, back, at=44.35, w=1.2)
+    lounge = P.room(0, "lounge", "room", (9.92, 22.12, 23.8, 26.3), court_lounge, opts=fin("row_boards_warm", "#5E7F78/plaster", "ceiling_white", "trim_white"))
+    study = P.room(0, "study room", "room", (29.82, 22.12, 43.43, 26.3), court_study, opts=fin("row_boards_warm", "#D9C9A6/plaster", "ceiling_white", "trim_white"))
+    for r in (lounge, study):
+        P.door(r, hall, at=25.2, w=1.5, leaves=2, leaf="door_glass", style="glass", glazed=1.0)
+    wash = P.room(0, "laundry", "cellar", (25.12, 28.02, 30.8, None), d.laundry, (("front", 29.6, 1), ("left", 29.6, 3)), (("right", 29.6, 3),), (), opts=fin("wd_vinyl", "#E4E4E0/plaster", "ceiling_white", "trim_white"))
+    P.door(wash, back, at=26.6, w=0.95, leaf="door_wood", style="vision")
+    flats(P, west, [((None, None, 7.98, 6.75), 4.0), ((None, 7.4, 7.98, 13.0), 10.2), ((None, 13.12, 7.98, 18.6), 16.0), ((None, 18.72, 7.98, 24.15), 21.4),
+                    ((9.92, None, 17.6, 5.3), 3.0), ((9.92, 5.42, 17.6, 10.8), 8.0), ((9.92, 10.92, 17.6, 16.4), 13.6), ((9.92, 16.52, 17.6, 22.0), 19.2)], ROOM)
+    flats(P, east, [((45.27, None, None, 7.3), 4.0), ((45.27, 7.5, None, 14.05), 11.0), ((45.27, 14.17, None, 20.2), 17.0), ((45.27, 20.32, None, 26.25), 23.0),
+                    ((35.9, None, 43.43, 6.7), 4.0), ((35.9, 6.82, 43.43, 12.75), 9.8), ((35.9, 12.87, 43.43, 18.8), 15.8), ((35.9, 18.92, 43.43, 22.0), 20.4)], ROOM)
+    flats(P, back, [((8.1, 28.02, 13.3, None), 11.0), ((13.42, 28.02, 19.1, None), 16.2), ((19.22, 28.02, 25.0, None), 22.0), ((30.92, 28.02, 36.65, None), 33.6), ((36.77, 28.02, 42.5, None), 39.6), ((42.62, 28.02, 45.15, None), 44.0),
+                    ((None, 24.27, 7.98, 29.6), 27.2), ((45.27, 26.37, None, 29.4), 27.2), ((None, 29.72, 7.98, None), 7.0, 6), ((45.27, 29.52, None, None), 46.4, 7)], ROOM)
+    stairs_shut(P, (hall, "back", 28.9))
+    P.dress()
+
+
+def court_hall(D):
+    d.fix(D, "mailboxes", "left", 23.2, front=0.4, tint="#B9975A"), d.fix(D, "mailboxes", "right", 23.2, front=0.4, tint="#B9975A")
+    D.spot("doormat", 26.8, 23.4, 0), D.wall("bench_wood", "any", D.side("front"), front=0.5, tint=OAK), D.wall("parcels", "any", front=0.2), D.wall("noticeboard", "any", front=0, tint=OAK)
+    lamps(D, "chandelier_small", [(26.8, 24.4)], "#C9A55C")
+    ends(D)
+
+
+def court_lounge(D):
+    d.sofas(D, 13.6, 24.3, 90, "sofa_3", "armchair_club", "#C98A3A", OAK, "table_coffee", "#D8CDB4")
+    d.tables(D, [(17.6, 24.2), (20.4, 24.2)], "table_round", "chair_stack", 4, tint=OAK, wood="#B98C5C")
+    d.fix(D, "tv_wall", "right", 23.2, front=0), d.fix(D, "fireplace_wood", "back", 18.9, front=0.4, tint=OAK), d.fix(D, "bookcase_low", "back", 16.0, tint=OAK)
+    lamps(D, "pendant_drum", [(13.6, 24.3), (17.6, 24.2), (20.4, 24.2)], "#E9DFC9"), D.wall("plant_palm", "corner", front=0, tint="#E8E4DA"), D.pictures(2, ("picture_landscape",))
+    ends(D)
+
+
+def court_study(D):
+    d.long_tables(D, [(32.6, 24.4), (36.4, 24.4), (40.2, 24.4)], 0, "chair_stack", OAK, "#B98C5C")
+    d.fix(D, "whiteboard", "right", 24.2, front=0), D.wall("bookcase_wide", "any", D.side("back"), front=0.5, tint=OAK), D.wall("bookcase_wide", "any", D.side("back"), front=0.5, tint=OAK)
+    lamps(D, "pendant_drum", [(32.6, 24.4), (36.4, 24.4), (40.2, 24.4)], "#E9DFC9"), D.pictures(1, ("picture_landscape",))
+    ends(D)
+
+
+@draws("relation/65258")
+def light_well(I, b):
+    """The passage runs round the well in the middle; its windows look into it."""
+    P = House(I, b, "T7", "U4", "S")
+    P.floors((0.02, 3.0))
+    old = fin("row_tile_red", "#E6DCC6/plaster", "ceiling_white", "oak_dark", dado=("#33473C/wood", 1.1))
+    way = fin("row_boards_dark", "#E9E1CE/plaster", "ceiling_white", "oak_dark")
+    door = P.room(0, "entrance", "hall", (10.45, None, 11.95, 5.68), d.passage, "pendant_globe", 3.0, (), 0, opts=old)
+    hall = P.room(0, "entrance hall", "hall", (7.5, 5.8, 15.2, 9.4), well_hall, opts=old)
+    side = P.room(0, "passage", "hall", (13.75, 9.52, 15.2, 15.9), d.passage, "pendant_globe", 3.0, (), 0, opts=way)
+    wash = P.room(0, "laundry", "cellar", (9.5, 16.02, 15.2, 25.3), well_laundry, opts=fin("east_tile_slate", "#E4E4E0/plaster", "ceiling_white", "trim_white"))
+    I.entry(door, b.doors[0]), P.gap(door, hall, at=11.2, w=1.3), P.gap(hall, side, at=14.47, w=1.2), P.door(side, wash, at=14.4, w=0.9, leaf="door_wood", style="vision")
+    r = flats(P, hall, [((None, None, 10.33, 5.68), 9.2), ((12.07, None, None, 5.68), 13.6), ((None, 5.8, 7.38, 9.4), 7.6), ((15.32, 5.8, None, 11.75), 7.6), ((None, 9.52, 8.8, 16.3), 8.15)], ROOM)
+    flats(P, side, [((15.32, 11.87, None, 17.85), 14.0)], ROOM)
+    f = flats(P, wash, [((15.32, 17.97, None, 23.9), 21.0), ((None, 16.42, 9.38, 25.3), 21.0)], ROOM)
+    q = P.room(0, "flat", "room", None, d.flat_room, opts=ROOM, poly=[(15.32, 24.02), (23, 24.02), (23, 34), (13, 34), (13, 25.42), (15.32, 25.42)])
+    q2 = P.room(0, "flat", "room", (None, 25.42, 9.6, None), d.students_room, 2, opts=ROOM)
+    P.door(q, wash, at=14.4, **STAY), P.door(q2, f[1], at=4.0, **STAY)
+    P.dress()
+
+
+def well_hall(D):
+    d.fix(D, "mailboxes", "back", 9.6, front=0.4, tint="#B9975A"), d.fix(D, "parcels", "back", 11.6, front=0.2), D.wall("bench_wood", "any", front=0.5, tint=OAK), D.wall("noticeboard", "any", front=0, tint=OAK)
+    D.wall("plant_snake", "corner", front=0, tint="#E8E4DA"), lamps(D, "pendant_globe_large", [(9.8, 7.6), (13.0, 7.6)], "#C9A55C")
+    ends(D)
+
+
+def well_laundry(D):
+    d.laundry(D, (("right", 17.0, 5),), (("left", 17.0, 4),), ((12.4, 22.6, 90),), chair=OAK)
 
 
 BUILDINGS = set(HERE)

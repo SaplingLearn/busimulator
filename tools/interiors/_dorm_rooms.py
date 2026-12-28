@@ -272,3 +272,15 @@ def washroom(D, n=3):
     D.wall("dispenser_towel", "any", front=0), D.wall("bin_swing", "corner", front=0)
     D.lamp("downlight", spacing=2.0)
     ends(D, exit_=False)
+
+
+def flat_room(D, tint="#5E7F78", wood="#B98C5C"):
+    """Where the students of a flat cook and sit: seen through the window only."""
+    D.wall("kitchen_run_small", "corner", D.walls(blank=True), front=0.7, tint="#EDEBE5", tint2="#3A3634") or D.wall("fridge", "any", front=0.6)
+    D.wall("sofa_modern", "any", front=0.7, tint=tint) or D.wall("qu_sofa", "any", front=0.6, tint=tint)
+    m = D.middle(1.0, 1.0, (0,), 0.5)
+    tables(D, [m[:2]], "wd_table_round", "fw_chair_slat", 3, things=("cup_paper", "books_open")) if m else None
+    D.wall("bookcase_low", "any", front=0.4, tint=wood, step=0.2), D.wall("poster", "any", front=0, tint="#C98A3A", step=0.3)
+    D.lamp("flush_dome", spacing=4.0)
+    D.curtains("roller")
+    D.finish()
