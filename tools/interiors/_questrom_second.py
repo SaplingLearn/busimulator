@@ -167,25 +167,34 @@ def lecture(H, n, frame, W, D, rows, rise=0.30, chair="qu_chair_net", tint=NET, 
     I.stair_runs.append((m, (r,)))
 
 
+def tiered(H, n, rows, side=1, bw=5.0, chair="qu_chair_net", tint=NET, tint2=None, off=0.0, clock=0.38, board=board_wall, **o):
+    """A classroom with curved rows on steps between two walls along u; side 1: its board on the avenue's side, -1: on the river's."""
+    I, r = H.I, H.r[f"classroom {n}"]
+    u0, v0, u1, v1 = r.rect
+    um, W = (u0 + u1) / 2, (u1 - u0) / 2
+    P = Frame((um, v0 if side > 0 else v1), (0, side))
+    lecture(H, n, P, W, v1 - v0, rows, chair=chair, tint=tint, tint2=tint2, **o)
+    board(H, r, "front" if side > 0 else "back", um + off, bw, (*P(-1.5, 1.35), P.rot(0.25, 1)), n)
+    I.put(r, "qu_folding", *P(0.55, 1.45), 0)
+    ceiling(H, r, 3 if W > 5 or side < 0 else 2, side > 0)
+    I.wall_put(r, "qu_clock", "back" if side > 0 else "left", u0 + (u1 - u0) * clock if side > 0 else v0 + 2.9, y=0.25), I.ceil_put(r, "qu_projector", *P(0, 4.6), P.rot(0, -1), drop=0.0)
+    I.ceil_put(r, "exit_ceiling", *P(-W + 0.9 if not off else -3.5, 0.5), 0, drop=0.24)
+
+
+def inner(H, n):
+    """The room in the middle of the house lies along the passage, its board on the passage's side."""
+    I, r, P = H.I, H.r[f"classroom {n}"], Frame((32.42, 22.1), (-1, 0))
+    lecture(H, n, P, 6.45, 8.12, (10, 14, 16, 15))
+    board_wall(H, r, "right", 22.1, 7.2, (*P(-1.5, 1.35), P.rot(0.25, 1)), n), I.put(r, "qu_folding", *P(0.55, 1.45), 90)
+    ceiling(H, r, 3, False), I.wall_put(r, "qu_clock", "left", 24.6, y=0.25), I.ceil_put(r, "qu_projector", *P(0, 4.6), P.rot(0, -1))
+
+
 def teaching(H):
     I, R = H.I, H.r
-    north = lambda n: Frame(((NORTH[n][0] + NORTH[n][2]) / 2, NORTH[n][1]), (0, 1))
-    for n, rows, chair, tint, t2, bw in (("220", (10, 10, 10, 10), "qu_chair_net", NET, None, 5.0), ("222", (10, 16, 18, 16), "qu_chair_net", NET, None, 7.2), ("224", (10, 16, 18, 16), "qu_chair_net", NET, None, 7.2),
-                                         ("228", (10, 10, 10, 10), "qu_chair_net", NET, None, 5.0), ("240", (10, 10, 10, 9), "qu_chair_four", SEA, "#d8d2c0", 5.0)):
-        u0, v0, u1, v1 = NORTH[n]
-        P, r = north(n), R[f"classroom {n}"]
-        lecture(H, n, P, (u1 - u0) / 2, v1 - v0, rows, chair=chair, tint=tint, tint2=t2)
-        x = (u0 + u1) / 2 + (0.35 if n == "240" else 0)
-        board_wall(H, r, "front", x, bw, (*P(-1.5, 1.35), P.rot(0.25, 1)), n)
-        I.put(r, "qu_folding", *P(0.55, 1.45), 0)
-        ceiling(H, r, 3 if u1 - u0 > 10 else 2, True)
-        I.wall_put(r, "qu_clock", "back", u0 + (u1 - u0) * 0.38, y=0.25), I.ceil_put(r, "qu_projector", *P(0, 4.6), P.rot(0, -1), drop=0.0)
-        I.ceil_put(r, "exit_ceiling", *P(-(u1 - u0) / 2 + 0.9 if n != "240" else -3.5, 0.5), 0, drop=0.24)
-    # 211 lies along the passage, its board on the passage's side
-    r, P = R["classroom 211"], Frame((32.42, 22.1), (-1, 0))
-    lecture(H, "211", P, 6.45, 8.12, (10, 14, 16, 15))
-    board_wall(H, r, "right", 22.1, 7.2, (*P(-1.5, 1.35), P.rot(0.25, 1)), "211"), I.put(r, "qu_folding", *P(0.55, 1.45), 90)
-    ceiling(H, r, 3, False), I.wall_put(r, "qu_clock", "left", 24.6, y=0.25), I.ceil_put(r, "qu_projector", *P(0, 4.6), P.rot(0, -1))
+    for n, rows, bw in (("220", (10, 10, 10, 10), 5.0), ("222", (10, 16, 18, 16), 7.2), ("224", (10, 16, 18, 16), 7.2), ("228", (10, 10, 10, 10), 5.0)):
+        tiered(H, n, rows, bw=bw)
+    tiered(H, "240", (10, 10, 10, 9), chair="qu_chair_four", tint=SEA, tint2="#d8d2c0", off=0.35)
+    inner(H, "211")
     # 208, the big one over the avenue: six rows, 96 seats
     r = R["classroom 208"]
     u0, v0, u1, v1 = SOUTH["208"]
@@ -289,17 +298,17 @@ def halls(H):
         I.ceil_put(r, "exit_ceiling", u, v, rot)
 
 
-def washrooms(H):
-    I, R = H.I, H.r
-    for r, vs, wash, v0 in ((R["washroom men"], (23.0, 23.97, 24.94, 25.91), "back", 28.5), (R["washroom women"], (21.75, 20.78, 19.81, 18.84), "front", 15.65)):
+def washroom(H, men, women):
+    I = H.I
+    for r, vs, wash, v0 in ((men, (23.0, 23.97, 24.94, 25.91), "back", 28.5), (women, (21.75, 20.78, 19.81, 18.84), "front", 15.65)):
         for i, v in enumerate(vs):
-            I.wall_put(r, "wc_stall_end" if i == (3 if r.name.endswith("men") and r.name != "washroom women" else 0) else "wc_stall", "right", v, tint="#7a5a48")
+            I.wall_put(r, "wc_stall_end" if i == (3 if r is men else 0) else "wc_stall", "right", v, tint="#7a5a48")
         for u in (37.6, 40.0):
             I.wall_put(r, "basins_row", wash, u, tint="#d8d2c4")
         I.wall_put(r, "dispenser_towel", "left", 24.8 if wash == "back" else 19.6)
         H.lamps(r, (37.2, 40.2), (v0 - 1.8, v0 - 4.4) if wash == "back" else (v0 + 1.8, v0 + 4.4), 0.9)
     for v in (23.2, 24.1):
-        I.wall_put(R["washroom men"], "urinal", "left", v)
+        I.wall_put(men, "urinal", "left", v)
 
 
 def lounge(H):
@@ -407,6 +416,42 @@ def cafe(H):
     I.put(r, "plant_floor", 88.2, 3.9 - 1.0, tint="#4a4c50")
 
 
+def curved_stair(H, low, high):
+    """The library's own stair: twenty steps on half a circle, up through the ceiling. It arrives in the east, looking to the avenue."""
+    I, m, n = H.I, Mesh(), 20
+    c, step, q0, q1, y0 = (10.4, 18.0), 180.0 / n, 1.05, 2.45, low.y
+    rise = (high.y - y0) / n
+    at = lambda q, t: (c[0] + q * math.cos(math.radians(t)), c[1] + q * math.sin(math.radians(t)))
+    for k in range(n):
+        t0, t1, y = 180 - step * k, 180 - step * (k + 1), y0 + rise * k
+        g, h = math.radians(t0), math.radians((t0 + t1) / 2)
+        p = [at(q0, t0), at(q1, t0), at(q1, t1), at(q0, t1)]
+        face(m, "qu_plinth", [Z(p[0], y), Z(p[1], y), Z(p[1], y + rise), Z(p[0], y + rise)], (-math.sin(g), 0, -math.cos(g))), face(m, "qu_carpet_line", [Z(x, y + rise) for x in p], (0, 1, 0))
+        face(m, "qu_cream", [Z(p[0], y - 0.24), Z(p[1], y - 0.24), Z(p[2], y - 0.24 + rise), Z(p[3], y - 0.24 + rise)], (0, -1, 0))
+        for i, j, o in ((1, 2, 1), (0, 3, -1)):
+            top = min(y + 2 * rise, high.y)
+            face(m, "qu_cream", [Z(p[i], y - 0.24), Z(p[j], y - 0.24 + rise), Z(p[j], top), Z(p[i], y + rise)], (o * math.cos(h), 0, -o * math.sin(h)))
+        if k % 2 == 0:
+            for q in (q0 + 0.05, q1 - 0.05):
+                H.pipe_rail(m, at(q, t0), at(q, t1 - step), y + rise, min(y + 3 * rise, high.y), 0.94, 5, posts=9)
+        ring = p if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(p, p[1:] + p[:1])) > 0 else p[::-1]
+        I.walks.append((ring, y + rise, y + rise, None, "landing")), I.solids.append((ring, max(y0, y - 0.24), y + rise, "stair"))
+        for q in (q0 + 0.02, q1 - 0.02):
+            I._fence(at(q, t0), at(q, t1), y - 0.1, y + rise + 1.0, 0.03)
+    foot, head = at((q0 + q1) / 2, 180), at((q0 + q1) / 2, 0)
+    I.stairs.append((low, high, (foot[0], foot[1] - 0.45), (head[0], head[1] - 0.45)))
+    for r, p in ((low, foot), (high, head)):                 # nothing is put down before it
+        I.zones.append(([(p[0] - 0.7, p[1] - 1.0), (p[0] + 0.7, p[1] - 1.0), (p[0] + 0.7, p[1]), (p[0] - 0.7, p[1])], r.y + 0.02, r.y + 1.9, f"the way to the curved stair in {r.name}"))
+    hole = (c[0] - 1.6, c[1] - 0.05, c[0] + q1 + 0.1, c[1] + q1 + 0.1)
+    I.void(low, high, hole, rail=None)
+    u0, v0, u1, v1 = hole
+    for a, b in (((c[0] + q0, v0 - 0.06), (u0 - 0.06, v0 - 0.06)), ((u0 - 0.06, v0 - 0.06), (u0 - 0.06, v1 + 0.06)), ((u0 - 0.06, v1 + 0.06), (u1 + 0.06, v1 + 0.06)), ((u1 + 0.06, v1 + 0.06), (u1 + 0.06, v0 - 0.06))):
+        H.pipe_rail(m, a, b, high.y, high.y, 1.05, 5, True)
+    I.stair_runs.append((m, (low, high)))
+    I.light(low, c[0] + 0.6, c[1] + 1.2, 2.8, 0.9)
+    return hole
+
+
 def library(H):
     """The library's lower level: shelves, golden armchairs, white round tables, single desks, the curved stair to its upper level."""
     I, R = H.I, H.r
@@ -449,34 +494,7 @@ def library(H):
         f.box("qu_wood", -0.75, 0, -0.02, 0.75, 0.2, 0.02), I._letters(f, "PERIODICALS", 0, 0.10, 0.02, 1.3, 0.1, 0.009, mat="qu_gold")
         for x in (-0.6, 0.6):
             f.rod("qu_black", (x, 0.2, 0), (x, 0.75, 0), 0.008, 3)
-    # the curved stair: twenty steps on half a circle, up through the ceiling; it stays closed
-    c, a0, step, q0, q1 = (10.4, 18.0), 180.0, 9.0, 1.05, 2.45
-    at = lambda q, t: (c[0] + q * math.cos(math.radians(t)), c[1] + q * math.sin(math.radians(t)))
-    m, rise = Mesh(), 3.49 / 20
-    for k in range(20):
-        t0, t1, y = a0 - step * k, a0 - step * (k + 1), UP + rise * k
-        g = math.radians(t0)
-        back = (math.sin(g) * -1, 0, -math.cos(g) * -1)
-        p = [at(q0, t0), at(q1, t0), at(q1, t1), at(q0, t1)]
-        face(m, "qu_plinth", [Z(p[0], y), Z(p[1], y), Z(p[1], y + rise), Z(p[0], y + rise)], (-math.sin(g), 0, -math.cos(g))), face(m, "qu_carpet_line", [Z(x, y + rise) for x in p], (0, 1, 0))
-        face(m, "qu_cream", [Z(p[0], y - 0.24), Z(p[1], y - 0.24), Z(p[2], y - 0.24 + rise), Z(p[3], y - 0.24 + rise)], (0, -1, 0))
-        for i, j, o in ((1, 2, 1), (0, 3, -1)):
-            h = math.radians((t0 + t1) / 2)
-            face(m, "qu_cream", [Z(p[i], y - 0.24), Z(p[j], y - 0.24 + rise), Z(p[j], y + 2 * rise), Z(p[i], y + rise)], (o * math.cos(h), 0, -o * math.sin(h)))
-        if k % 2 == 0:
-            for q in (q0 + 0.05, q1 - 0.05):
-                H.pipe_rail(m, at(q, t0), at(q, t1 - step), y + rise, y + 3 * rise, 0.94, 5, posts=9)
-    for k in range(9):
-        t0, t1 = a0 - 20 * k, a0 - 20 * (k + 1)
-        I.solid(s, [at(q0, t0), at(q1, t0), at(q1, t1), at(q0, t1)], max(0.0, rise * 20 * k / 9 - 0.3), rise * 20 * (k + 1) / 9 + 1.0)
-    hole = (c[0] - 0.8, c[1] - 0.05, c[0] + q1 + 0.1, c[1] + q1 + 0.1)
-    s.ceil_voids.append(hole)
-    top, low = UP + 6.4, UP + ROOM
-    for p, q in (((hole[0], hole[1]), (hole[2], hole[1])), ((hole[2], hole[1]), (hole[2], hole[3])), ((hole[2], hole[3]), (hole[0], hole[3])), ((hole[0], hole[3]), (hole[0], hole[1]))):
-        face(m, "qu_panel", [Z(p, low), Z(q, low), Z(q, top), Z(p, top)], (-(q[1] - p[1]), 0, -(q[0] - p[0])))
-    face(m, "qu_glow", [Z((hole[0], hole[1]), top), Z((hole[2], hole[1]), top), Z((hole[2], hole[3]), top), Z((hole[0], hole[3]), top)], (0, -1, 0))
-    I.stair_runs.append((m, (s,))), I.light(s, c[0] + 0.6, c[1] + 1.2, 3.6, 0.9)
-    H.barrier(s, at(q1, a0 + 3), at(q0, a0 + 3), UP, 0)
+    hole = curved_stair(H, s, R["library south 3"])
     for r, us, vs in ((s, (2.4, 6.6, 9.3, 12.0), (11.2, 14.2, 16.8, 19.8)), (s, (8.6, 12.0, 16.8, 20.4, 22.8), (8.2, 11.2)), (n, (2.4, 6.6, 9.3, 12.0), (23.6, 26.6, 29.6, 32.6, 35.6)), (n, (15.6, 18.8, 22.0, 25.2), (32.8, 36.0)), (n, (8.8, 12.0, 21.0, 24.4), (38.9,))):
         for u in us:
             for v in vs:
@@ -485,4 +503,4 @@ def library(H):
 
 
 def build(H):
-    halls(H), teaching(H), team_rooms(H), washrooms(H), lounge(H), cafe(H), library(H)
+    halls(H), teaching(H), team_rooms(H), washroom(H, H.r["washroom men"], H.r["washroom women"]), lounge(H), cafe(H), library(H)

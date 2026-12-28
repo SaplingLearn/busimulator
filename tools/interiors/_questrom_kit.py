@@ -20,6 +20,7 @@ MATERIALS = {
     "qu_slate": M((36, 72, 86), gloss=0.3), "qu_slate_dust": M((58, 94, 106)), "qu_screen": M((236, 238, 238), glow=0.35, glow_on="screen"), "qu_frame": M((176, 178, 176), "metal", gloss=0.3),
     "qu_black": M((34, 35, 38), gloss=0.2), "qu_steel": M((150, 150, 148), "metal", gloss=0.7), "qu_steel_dark": M((104, 104, 104), "metal", gloss=0.6), "qu_gold": M((184, 142, 66), "metal", gloss=0.5),
     "qu_table": M((240, 239, 233), gloss=0.4), "qu_leather": M((206, 146, 52), "fabric", gloss=0.1), "qu_ring": M((226, 150, 138)), "qu_glow": M((255, 246, 226), glow=1.0, glow_on="always"),
+    "qu_grey_dark": M((78, 80, 84), gloss=0.2), "qu_blue": M((38, 54, 92), "fabric"), "qu_blue_light": M((108, 128, 162), "fabric"), "qu_taupe": M((150, 134, 118), "fabric"),
     "qu_day": M((226, 236, 244), glow=0.9, glow_on="day"), "qu_books": M((112, 84, 70), "books"), "qu_shelf": M((44, 42, 44), gloss=0.1),
     "qu_film_red": M((150, 30, 44), gloss=0.4), "qu_film_green": M((24, 104, 66), gloss=0.4),
     "qu_ink": M((58, 48, 42)), "qu_ink_white": M((244, 242, 236)), "qu_red": M((178, 34, 38)), "qu_teal": M((62, 158, 148)), "qu_menu": M((30, 28, 28), gloss=0.3), "qu_menu_text": M((248, 236, 208), glow=0.9, glow_on="always"),
@@ -206,6 +207,49 @@ def parts(K):
             m.box("qu_frame", x, 0.02, -0.27, x + 0.04, 0.05, 0.27)
         if P:
             P.solid(-0.9, -0.30, 0.9, 0.30, 0.74)
+
+    @part("qu_team_table")                                 # dark grey table on castors, two of them make one for a team
+    def _(m, P):
+        m.box("qu_grey_dark", -0.9, 0.70, -0.30, 0.9, 0.735, 0.30)
+        for x in (-0.80, 0.76):
+            for z in (-0.24, 0.20):
+                m.box("qu_frame", x, 0.05, z, x + 0.04, 0.70, z + 0.04, "-y+y")
+        if P:
+            P.solid(-0.9, -0.30, 0.9, 0.30, 0.74)
+
+    @part("qu_chair_perforated")                           # a chair on castors, back and seat of coloured plastic
+    def _(m, P):
+        for x in (-1, 1):
+            for z in (-1, 1):
+                m.rod("qu_frame", (x * 0.23, 0.02, z * 0.22), (x * 0.18, 0.43, z * 0.10), 0.012, 3)
+        m.box("fabric_tint", -0.22, 0.43, -0.21, 0.22, 0.465, 0.21, "" if P else "-y-z")
+        with m.at(0, 0.465, -0.20, rx=-11):
+            m.box("fabric_tint", -0.21, 0.08, -0.012, 0.21, 0.40, 0.012, "" if P else "-y")
+            if P:
+                for x in (-1, 1):
+                    m.rod("qu_frame", (x * 0.17, -0.02, -0.014), (x * 0.17, 0.30, -0.014), 0.012, 3)
+        if P:
+            P.tint("fabric_tint"), P.solid(-0.23, -0.24, 0.23, 0.22, 0.86)
+
+    @part("qu_lounge_blue")                                # the library's dark blue chair: patterned back, a tablet on its right arm
+    def _(m, P):
+        m.box("qu_blue", -0.34, 0.12, -0.34, 0.34, 0.44, 0.36), m.box("qu_blue", -0.34, 0.44, -0.36, 0.34, 0.92, -0.22)
+        m.quad("qu_blue_light", (-0.30, 0.50, -0.214), (0.30, 0.50, -0.214), (0.30, 0.88, -0.214), (-0.30, 0.88, -0.214))
+        m.box("qu_table", 0.20, 0.64, -0.12, 0.52, 0.665, 0.30)
+        if P:
+            for k in range(3):                             # its pattern
+                m.quad("qu_blue", (-0.30 + 0.2 * k, 0.50, -0.208), (-0.24 + 0.2 * k, 0.50, -0.208), (-0.10 + 0.2 * k, 0.88, -0.208), (-0.16 + 0.2 * k, 0.88, -0.208))
+            m.rod("qu_frame", (0.40, 0.0, 0.10), (0.40, 0.64, 0.10), 0.018, 4)
+            for x in (-0.28, 0.28):
+                for z in (-0.28, 0.30):
+                    m.box("qu_black", x - 0.02, 0, z - 0.02, x + 0.02, 0.12, z + 0.02, "-y+y")
+            P.solid(-0.36, -0.36, 0.42, 0.36, 0.92)
+
+    @part("qu_cube")                                       # a taupe cube to sit on or put things on
+    def _(m, P):
+        m.box("qu_taupe", -0.23, 0.02, -0.23, 0.23, 0.44, 0.23)
+        if P:
+            P.solid(-0.23, -0.23, 0.23, 0.23, 0.44)
 
     @part("qu_bench_booth")                                # one side of a booth: a red-brown back over cream cushions, 1.25 m
     def _(m, P):

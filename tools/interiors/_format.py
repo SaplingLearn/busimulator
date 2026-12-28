@@ -12,7 +12,7 @@ from ._mesh import convex
 UNIT, KIT_UNIT = 0.002, 0.0005
 NONE = 0xFFFF
 MOST, MOST_LARGE = 400_000, 700_000          # bytes a file; the second for the largest buildings
-LARGE = {"way/1007090939", "way/130209090", "way/130209089", "way/102384832", "way/29650741", "way/93458629"}
+LARGE = {"way/1007090939", "way/130209090", "way/130209089", "way/102384832", "way/29650741", "way/93458629", "way/256604722"}
 
 
 def most(ref):

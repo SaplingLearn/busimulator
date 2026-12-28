@@ -1,13 +1,14 @@
 """The atrium of questrom.py: brick parapets with their cream ledges and rails on every floor, the flags, the closed galleries
-of floors 3 to 6, the glass roof; on its floor the steel globe, two rugs, chairs and tables.
+of the floors over TOP, the glass roof; on its floor the steel globe, two rugs, chairs and tables.
 Sources and what is estimated: refs/survey/questrom-inside.md."""
 import math
 
 from ._cds_kit import face
 from ._mesh import Mesh
-from .questrom import A0, A1, ATRIUM, B0, B1, M0, M1, SKY, UP, UPPER, WIDE, Z, ring_off
+from ._questrom_rooms import numbered
+from .questrom import A0, A1, ATRIUM, B0, B1, LEVEL, M0, M1, SKY, TOP, UP, WIDE, Z, ring_off
 
-LOW, FOOT, BRICK, TOP = -0.95, -0.70, 0.80, 1.07           # of a parapet, from its floor: brick from LOW, a course of upright bricks to FOOT, the ledge from BRICK
+LOW, FOOT, BRICK, RAIL = -0.95, -0.70, 0.80, 1.07           # of a parapet, from its floor: brick from LOW, a course of upright bricks to FOOT, the ledge from BRICK
 TAN, TAN2 = "#c2a468", "#b89a5c"
 
 
@@ -30,15 +31,16 @@ def band(m, mat, d0, y0, d1, y1, up=None):
 
 
 def parapet(m, y, inside):
-    """inside: one can stand behind it (the second floor); of the others only what is seen from below is drawn."""
+    """inside: one can stand behind it, and its brick is the atrium's own wall; of the others only what is seen from below is drawn."""
     band(m, "qu_brick_up", 0.03, y + LOW, 0.03, y + FOOT), band(m, "qu_brick_up", 0.03, y + FOOT, 0.0, y + FOOT, 1), band(m, "qu_brick_up", 0.03, y + LOW, -0.10, y + LOW, -1)
-    band(m, "qu_brick", 0.0, y + FOOT, 0.0, y + BRICK)
+    if not inside:
+        band(m, "qu_brick", 0.0, y + FOOT, 0.0, y + BRICK)
     # the ledge: rounded, in three faces; the wooden rail stands on it, set back
     band(m, "qu_cream", 0.0, y + BRICK, 0.11, y + BRICK + 0.03, -1), band(m, "qu_cream", 0.11, y + BRICK + 0.03, 0.14, y + BRICK + 0.09), band(m, "qu_cream", 0.14, y + BRICK + 0.09, 0.09, y + BRICK + 0.17)
     band(m, "qu_cream", 0.09, y + BRICK + 0.17, -0.10, y + BRICK + 0.18, 1)
-    band(m, "qu_wood", -0.10, y + BRICK + 0.17, -0.10, y + TOP), band(m, "qu_wood", -0.10, y + TOP, -0.30, y + TOP, 1)
+    band(m, "qu_wood", -0.10, y + BRICK + 0.17, -0.10, y + RAIL), band(m, "qu_wood", -0.10, y + RAIL, -0.30, y + RAIL, 1)
     if inside:
-        band(m, "qu_panel", -0.26, y, -0.26, y + TOP - 0.07, 0), band(m, "qu_wood", -0.30, y + TOP - 0.07, -0.30, y + TOP, 0), band(m, "qu_wood", -0.30, y + TOP - 0.07, -0.26, y + TOP - 0.07, -1)
+        band(m, "qu_panel", -0.26, y, -0.26, y + RAIL - 0.07, 0), band(m, "qu_wood", -0.30, y + RAIL - 0.07, -0.30, y + RAIL, 0), band(m, "qu_wood", -0.30, y + RAIL - 0.07, -0.26, y + RAIL - 0.07, -1)
     # below it: three cream bars before the edge of the ceiling, the lowest the biggest
     for k, (h, w) in enumerate(((0.055, 0.03), (0.055, 0.03), (0.13, 0.06))):
         t = y + LOW - (0.09, 0.24, 0.39)[k]
@@ -152,8 +154,8 @@ def gallery(m, y, seed):
 
 def roof(m):
     """The glass over it: three ridges on white beams. From below only the outside's shape is known: an estimate."""
-    y = UPPER[-1] + BRICK + 0.9
-    band(m, "qu_panel", 0.0, y, 0.0, SKY), band(m, "qu_cream", 0.0, y - 0.02, 0.35, y, -1), band(m, "qu_cream", 0.35, y, 0.35, y + 0.3), band(m, "qu_cream", 0.35, y + 0.3, 0.0, y + 0.3, 1)
+    y = LEVEL[-1] + 2.76
+    band(m, "qu_panel", 0.01, y, 0.01, SKY), band(m, "qu_cream", 0.0, y - 0.02, 0.35, y, -1), band(m, "qu_cream", 0.35, y, 0.35, y + 0.3), band(m, "qu_cream", 0.35, y + 0.3, 0.0, y + 0.3, 1)
     n = 6
     w = (A1 - A0) / n
     for i in range(n):
@@ -280,29 +282,30 @@ def lights(H):
     for y in (3.2, 6.6):
         for u, v in ((57.6, 22.0), (62.0, 18.6), (62.0, 25.4), (69.6, 18.6), (69.6, 25.4), (74.0, 22.0)):
             I.light(hall, u, v, y, 1.0)
-    for y in (10.0, 13.5, 17.0, 20.6):
+    for y in (10.2, 13.9, 17.6, 21.2):
         for u in (58.5, 65.8, 73.0):
             for v in (18.7, 25.3):
                 I.light(hall, u, v, y, 1.7)
+        if y < LEVEL[TOP - 1] + 3:
+            continue
         for u, v in ((60, 13.9), (71.5, 13.9), (60, 30.1), (71.5, 30.1), (53.0, 22.0), (78.6, 22.0)):      # over the closed galleries
             I.light(hall, u, v, y, 1.0)
 
 
 def build(H):
     I, R = H.I, H.r
-    hall, sgal, ngal = R["atrium"], R["south gallery"], R["north gallery"]
-    m = Mesh()
-    parapet(m, UP, True)
-    for a, b, n in edges(-0.13):
-        I._fence(a, b, UP - 0.3, UP + TOP, 0.13)
-    I.stair_runs.append((m, (hall, sgal, ngal)))
-    m = Mesh()
-    flags(m, UP, 0, skip=(5,))
-    skyline(m, UP)
-    for y in (y for y in UPPER):
-        parapet(m, y, False), gallery(m, y, round(y))
-        flags(m, y, round(y * 3))
-    band(m, "qu_brick", 0.0, 7.2, 0.0, 7.3)
-    roof(m)
-    I.stair_runs.append((m, (hall,)))
+    hall = R["atrium"]
+    every = Mesh()
+    for n, y in enumerate(LEVEL[1:], 2):
+        flags(every, y, 0 if n == 2 else round(y * 3), skip=(5,) if n == 2 else ())
+        if n > TOP:
+            parapet(every, y, False), gallery(every, y, round(y))
+            continue
+        m = Mesh()
+        parapet(m, y, True)
+        for a, b, _ in edges(-0.13):
+            I._fence(a, b, y - 0.3, y + RAIL, 0.13)
+        I.stair_runs.append((m, (hall, numbered(H, "south gallery", n), numbered(H, "north gallery", n))))
+    skyline(every, UP), roof(every)
+    I.stair_runs.append((every, (hall,)))
     floor(H), lights(H)

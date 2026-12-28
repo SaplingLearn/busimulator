@@ -5,7 +5,7 @@ import math
 from . import _builder
 from ._cds_kit import face
 from ._mesh import Mesh
-from .questrom import ATRIUM, G, H1, H2, ROOM, STAIR, UP, Z, ring_off
+from .questrom import ATRIUM, G, H1, H2, LEVEL, MAIN, ROOM, SILL, SKY, STAIR, TOP, UP, Z, ring_off
 
 N, S = 40.4, 0.3                                          # the outer rooms' walls on the river side and on the avenue
 W = 5.26                                                  # the inner side of the wall behind the arcade on Silber Way, v 13.8 to 33
@@ -16,6 +16,9 @@ SOUTH = {"212": (24.95, 3.3, 33.0, 12.88), "210": (33.12, 3.3, 42.1, 12.88), "20
 TEAM = {"223": (45.8, 25.1, 48.9, 28.5), "225": (49.02, 25.1, 51.98, 28.5), "209": (45.8, 15.65, 48.9, 18.95), "207": (49.02, 15.65, 51.98, 18.95),
         "230 A": (79.8, 34.75, 82.8, 37.1), "230 B": (79.8, 37.2, 84.35, N), "230 C": (84.47, 37.2, 89.15, N), "230 D": (86.05, 34.2, 89.15, 37.1), "230 E": (86.05, 31.1, 89.15, 34.1),
         "214 A": (14.12, 28.72, 17.85, 31.0), "214 B": (14.6, 37.62, 19.1, N), "214 C": (14.5, 6.3, 18.9, 9.3)}
+
+
+HALLS = ("north corridor", "south corridor", "east corridor", "north gallery", "south gallery", "passage", "west lift hall", "east lift hall")
 
 
 def pane(m, o):
@@ -39,11 +42,11 @@ def windows(H):
         front = abs((w.facing + 180) % 360 - 180) < 3 and 60 < w.u < 72
         if front and abs(w.v - 1.3) < 0.1:
             I.skip_window(w.i, "drawn as one front")
-        elif front and w.storey == 1 and w.w < 8:
+        elif front and 1 <= w.storey < TOP and w.w < 8:
             I.skip_window(w.i, "a part of the big window over the entrance, or behind it")
-        elif w.storey < 2 and w.w < 8:
+        elif w.storey < TOP and w.w < 8:
             I.window(w.i, draw=pane)
-    for lo, hi, y0, y1 in ((63.25, 63.95, 0.12, 2.32), (67.93, 68.62, 0.12, 2.32), (63.25, 68.62, 2.42, 3.58)):
+    for lo, hi, y0, y1 in ((61.3, 63.15, 0.18, 3.58), (68.72, 70.3, 0.18, 3.58), (63.25, 63.95, 0.12, 2.32), (67.93, 68.62, 0.12, 2.32), (63.25, 68.62, 2.42, 3.58)):
         H.window("s", 1.3, lo, hi, y0, y1, 1.35)
 
 
@@ -55,7 +58,7 @@ def shell(H):
     ent = cell("entrance hall", 0, (61.0, 4.42, 70.6, 10.4), use="lobby", **stone)
     south = cell("atrium hall south", 0, [(51.3, 10.48), (88.95, 10.48), (88.95, 13.2), (79.7, 13.2), (79.7, 24.5), (OUT[5][0], 24.5), *OUT[5::-1], (OUT[0][0], 22.0), (51.3, 22.0)], use="atrium", **stone)
     north = cell("atrium hall north", 0, [(51.3, 22.08), (OUT[0][0], 22.08), *OUT[:5:-1], (OUT[5][0], 24.58), (79.7, 24.58), (79.7, 29.9), (70.5, 29.9), (70.5, N), (61.1, N), (61.1, 29.9), (51.3, 29.9)], use="atrium", **stone)
-    hall = cell("atrium", 0, ATRIUM, use="atrium", floor="qu_marble", wall="qu_brick", ceil=None, h=7.3)
+    hall = cell("atrium", 0, ATRIUM, use="atrium", floor="qu_marble", wall="qu_brick", ceil=None, h=SKY if TOP > 5 else LEVEL[TOP - 1] + H2 + 0.05)
     corr = cell("south corridor 1", 0, (18.03, 10.48, 51.22, 12.6), use="corridor", floor="qu_marble", h=3.0)
     lift1 = cell("west lift hall 1", 0, (18.03, 12.68, 20.9, 29.2), use="lift hall", floor="qu_marble", h=3.0)
     side = cell("side lobby", 0, [(W, 14.4), (17.95, 14.4), (17.95, 16.1), (13.98, 16.1), (13.98, 27.45), (17.95, 27.45), (17.95, 29.2), (W, 29.2)], use="lobby", floor="qu_marble", h=3.4)
@@ -94,7 +97,7 @@ def shell(H):
     # ---- one open space
     t0, t1 = H1 - 0.01, UP + H2 - 0.01
     H.join(ent, south, 0, t0), H.join(corr, south, 0, 2.99), H.join(corr, lift1, 0, 2.99), H.join(side, lift1, 0, 2.99)
-    H.melt(hall, south, north, 0, t0, "qu_marble"), H.melt(hall, sgal, ngal, UP, t1)
+    H.melt(hall, south, north, 0, t0, "qu_marble"), H.melt(hall, sgal, ngal, UP, t1, sill=SILL)
     H.join(ncorr, ngal, UP, t1), H.join(scorr, sgal, UP, t1), H.join(passage, ncorr, UP, t1), H.join(passage, scorr, UP, t1)
     H.join(lift2, ncorr, UP, t1), H.join(lift2, scorr, UP, t1), H.join(ls, ln, UP, UP + ROOM - 0.01)
     for a, c, y in ((south, elift1, 0), (sgal, elift2, UP)):                  # the broad opening before the east lifts
@@ -138,59 +141,54 @@ def shell(H):
     for r, at in ((wm, 27.2), (ww, 17.0)):
         I.door(passage, r, at=at, w=0.95, h=2.1, leaf="qu_wood_door", frame="qu_frame", style="flush", into=r)
 
-    # ---- lifts: two in the west, two in the east
-    for i, v in enumerate((20.6, 23.4)):
-        I.lift((21.12, v - 0.95, 22.95, v + 0.95), [(0, lift1, "right"), (1, lift2, "right")], f"W{i + 1}")
-    for i, v in enumerate((20.5, 22.9)):
-        I.lift((82.62, v - 0.95, 84.45, v + 0.95), [(0, elift1, "right"), (1, elift2, "right")], f"E{i + 1}")
-        o = next(o for o in reversed(I.ports) if o.kind == "lift" and elift1 in (o.a, o.b))          # the coloured film on its doors, without words
-        o.leaves = [(q[0].replace("stainless", ("qu_film_green", "qu_film_red")[i]), *q[1:]) for q in o.leaves]
-
     # ---- what stays closed
     wood = dict(h=2.15, leaf="qu_wood_door", frame="qu_frame", style="flush")
     for r, wall, at, w in ((south, "left", 14.6, 1.0), (south, "left", 15.75, 1.0), (south, "left", 19.4, 1.0), (south, "left", 20.55, 1.0), (corr, "back", 27.0, 1.0), (corr, "back", 28.15, 1.0), (corr, "back", 42.0, 1.0), (corr, "back", 43.15, 1.0),
-                           (north, H.side(north, 61.1), 37.4, 0.95), (north, "right", 38.9, 0.95), (north, "right", 28.4, 0.95), (north, "back", 56.2, 0.95), (corr, "front", 24.0, 0.95), (corr, "front", 36.0, 0.95),
-                           (side, "back", 9.0, 0.95), (side, "front", 9.5, 0.95),
-                           (ngal, "right", 30.4, 0.95), (ngal, "front", 90.4, 0.95), (scorr, "back", 43.9, 0.95), (ncorr, "front", 43.9, 0.95), (cafe, "back", 93.6, 0.95), (sgal, "back", 83.2, 0.95)):
+                           (north, H.side(north, 61.1), 37.4, 0.95), (north, "right", 28.4, 0.95), (north, "right", 34.6, 0.95),
+                           (ngal, "front", 90.4, 0.95), (scorr, "back", 43.9, 0.95), (ncorr, "front", 43.9, 0.95), (cafe, "back", 93.6, 0.95), (sgal, "back", 83.2, 0.95)):
         I.shut_door(r, wall, at=at, w=w, **wood)
+
+
+def numbered(H, name, n):
+    """The hall of that name on floor n; on the second the galleries have no number."""
+    return H.r.get(f"{name} {n}") or H.r[name]
+
+
+def lifts(H):
+    """Two in the west, two in the east, up to the highest open floor."""
+    I = H.I
+    for side, u0, u1, vs in (("west", 21.12, 22.95, (20.6, 23.4)), ("east", 82.62, 84.45, (20.5, 22.9))):
+        low = H.r[f"{side} lift hall 1"]
+        for i, v in enumerate(vs):
+            I.lift((u0, v - 0.95, u1, v + 0.95), [(n - 1, H.r[f"{side} lift hall {n}"], "right") for n in range(1, TOP + 1)], f"{side[0].upper()}{i + 1}")
+            if side == "east":                                               # the coloured film on its doors, without words
+                o = next(o for o in reversed(I.ports) if o.kind == "lift" and low in (o.a, o.b))
+                o.leaves = [(q[0].replace("stainless", ("qu_film_green", "qu_film_red")[i]), *q[1:]) for q in o.leaves]
 
 
 def stairs(H):
     I, R = H.I, H.r
-    low, high = R["atrium hall north"], R["north gallery"]
     _builder.RAILS["questrom"] = (I.mat("qu_cream"), I.mat("qu_cream"), I.mat("qu_wood"), "steel")       # four cream pipes one over the other, a wooden hand rail
     rail = "questrom"
-    # ---- the main stair, one straight flight; the rails beside it are ours
-    u0, v0, u1, v1 = STAIR
-    I.stair(low, high, STAIR, up="back", kind="straight", mat="qu_plinth", side="qu_cream", rail=rail)
-    m = Mesh()                                                              # the next flight stands over it and stays closed
-    rise = 3.49
-    top = UP + 2.2 + 3.4
-    H.steps_up(m, u0 + 0.02, v0, u1 - 0.02, v1, UP, UP + rise, 20)
-    for u in (u0 + 0.05, u1 - 0.05):
-        H.pipe_rail(m, (u, v0 + 0.1), (u, v0 + (v1 - v0) * 0.72), UP + 0.17, UP + 0.17 + rise * 0.72, h=0.92)
-    hole = (u0, v0 + 1.9, u1, v1)
-    high.ceil_voids.append(hole)
-    a, c = UP + H2, top
-    for p, q in (((hole[0], hole[1]), (hole[2], hole[1])), ((hole[2], hole[1]), (hole[2], hole[3])), ((hole[2], hole[3]), (hole[0], hole[3])), ((hole[0], hole[3]), (hole[0], hole[1]))):
-        n = (-(q[1] - p[1]), 0, -(q[0] - p[0]))
-        face(m, "qu_panel", [Z(p, a), Z(q, a), Z(q, c), Z(p, c)], n)
-    face(m, "qu_glow", [Z((hole[0], hole[1]), c), Z((hole[2], hole[1]), c), Z((hole[2], hole[3]), c), Z((hole[0], hole[3]), c)], (0, -1, 0))
-    I.stair_runs.append((m, (high,)))
-    H.barrier(high, (u0 + 0.05, v0 - 0.14), (u1 - 0.05, v0 - 0.14), UP, 0)
-    I.light(high, 65.7, 36.0, 3.6, 1.2)
+    # ---- the main stair, one straight flight on every floor
+    halls = [R["atrium hall north"], *(numbered(H, "north gallery", n) for n in range(2, MAIN + 1))]
+    for l, h in zip(halls, halls[1:]):
+        I.stair(l, h, STAIR, up="back", kind="straight", mat="qu_plinth", side="qu_cream", rail=rail)
+        I.light(h, 65.7, 36.0, 2.6, 1.2)
     # ---- the stairs in the west and in the east
-    for l, h, rect in ((R["west stair 1"], R["west stair 2"], (14.5, 19.0, 17.5, 25.0)), (R["east stair 1"], R["east stair 2"], (86.15, 17.8, 88.85, 23.8))):
-        I.stair(l, h, rect, up="back", kind="dogleg", turn="left", mat="concrete", side="qu_cream", rail=rail)
+    for side, rect in (("west", (14.5, 19.0, 17.5, 25.0)), ("east", (86.15, 17.8, 88.85, 23.8))):
+        cells = [R[f"{side} stair {n}"] for n in range(1, TOP + 1)]
+        for l, h in zip(cells, cells[1:]):
+            I.stair(l, h, rect, up="back", kind="dogleg", turn="left", mat="concrete", side="qu_cream", rail=rail)
         a0, b0, a1, b1 = rect
-        w = (a1 - a0 - 0.08) / 2
-        m = Mesh()
-        H.steps_up(m, a1 - w, b0, a1, b1 - 1.35, UP, UP + 1.745, 10)
-        H.block(m, "qu_cream", a0, b1 - 1.35, UP + 1.545, a1, b1, UP + 1.745)
-        H.steps_up(m, a0, b0, a0 + w, b1 - 1.35, UP + 1.745, UP + 3.44, 10, up=-1)
-        I.stair_runs.append((m, (h,)))
-        H.barrier(h, (a1 - w - 0.03, b0 - 0.12), (a1 - 0.03, b0 - 0.12), UP, 0)
-        for r in (l, h):
+        if TOP < 6:                                                          # the next flights are drawn and closed with a cord
+            h, y, w, m = cells[-1], LEVEL[TOP - 1], (a1 - a0 - 0.08) / 2, Mesh()
+            H.steps_up(m, a1 - w, b0, a1, b1 - 1.35, y, y + 1.745, 10)
+            H.block(m, "qu_cream", a0, b1 - 1.35, y + 1.545, a1, b1, y + 1.745)
+            H.steps_up(m, a0, b0, a0 + w, b1 - 1.35, y + 1.745, y + 3.44, 10, up=-1)
+            I.stair_runs.append((m, (h,)))
+            H.barrier(h, (a1 - w - 0.03, b0 - 0.12), (a1 - 0.03, b0 - 0.12), y, 0)
+        for r in cells:
             for v in (b0 - 1.0, b1 + 0.8):
                 I.ceil_put(r, "qu_lamp", (a0 + a1) / 2, v), I.light(r, (a0 + a1) / 2, v, 2.6, 1.2)
 
@@ -202,14 +200,13 @@ def finishes(H):
         inner = [e for e in range(len(r.ring)) if any(q[4].kind == "open" and q[1] - q[0] > 0.9 * r.edge(e)[2] for q in r.openings[e])]
         glass = [H.side(r, W)] if n == "side lobby" else []               # panes from the floor up to the ceiling: no dado before them
         H.stone_walls(r, [e for e in range(len(r.ring)) if e not in inner + glass])
-    for n in ("north corridor 2", "south corridor 2", "north gallery", "south gallery", "passage", "west lift hall 2", "east lift hall 2"):
-        r = R[n]
-        inner = [e for e in range(len(r.ring)) if any(q[4].kind == "open" and q[1] - q[0] > 0.9 * r.edge(e)[2] for q in r.openings[e])]
-        H.wood_rail(r, [e for e in range(len(r.ring)) if e not in inner])
+    for n, r in R.items():                                  # not where a hall is open to the next one
+        if r.k and n.startswith(HALLS):
+            H.wood_rail(r, [e for e in range(len(r.ring)) if not any(q[4].kind == "open" and q[1] - q[0] > 0.9 * r.edge(e)[2] for q in r.openings[e])])
     for n, r in R.items():
         if n.startswith("classroom"):
             H.strip(r, 0, 0.95, "qu_grey", 0.02), H.panels(r, 0.97, ROOM - 0.02, studs=False)
-        elif n.startswith("library") or n.startswith("team") or n in ("room 205", "office 206", "office 206 A", "student lounge", "career office", "admissions office"):
+        elif n.startswith("library") or n.startswith("team") or n.startswith(("room", "office", "student lounge", "graduate", "computer")) or n in ("career office", "admissions office"):
             H.strip(r, 0, 0.12, "qu_wood", 0.018)
         elif n == "coffee shop":
             H.strip(r, 0, 0.12, "qu_wood", 0.018), H.strip(r, 0.86, 0.98, "qu_wood", 0.035)
@@ -257,7 +254,7 @@ def first(H):
         for k in range(3):
             x = -0.32 + 0.32 * k
             f.rod("qu_ink_white", (x - 0.16, 1.65, 0.03), (x + 0.12, 2.30, 0.03), 0.045, 4)
-    for r, wall, at in ((north, "back", 76.0), (south, "left", 17.5), (north, "left", 26.6), (corr, "front", 21.5), (corr, "back", 33.0), (corr, "front", 45.0)):
+    for r, wall, at in ((north, "back", 76.0), (south, "left", 17.5), (north, "left", 26.6), (corr, "front", 30.0), (corr, "back", 33.0), (corr, "front", 38.0)):
         I.wall_put(r, "qu_sheets", wall, at)
     I.item(south, (78.55, 15.6, 0, 79.55, 17.6, 0.85), "qu_wood")
     m = I.mesh(south)
@@ -267,11 +264,11 @@ def first(H):
         m.box("qu_front" if k % 2 else "qu_white", u - w / 2, 0.85, v - w / 2, u + w / 2, 0.85 + h, v + w / 2, "-y")
     I.solid(south, (78.55, 15.6, 79.55, 17.6), 0, 1.45)
     word(south, "left", 15.2, 2.75, "LECTURE HALL 105", 0.17), word(south, "left", 20.0, 2.75, "LECTURE HALL 105", 0.17), word(corr, "back", 27.6, 2.55, "LECTURE HALL 105", 0.14), word(corr, "back", 42.6, 2.55, "LECTURE HALL 105", 0.14)
-    for r, wall, at, t in ((north, "right", 38.9, "MEN"),):
+    for r, wall, at, t in ((north, "right", 34.6, "MEN"),):
         word(r, wall, at, 2.45, t, 0.11, 1.0)
-    word(north, H.side(north, 61.1), 37.4, 2.45, "WOMEN", 0.11, 1.2), word(north, "back", 56.2, 2.45, "STUDENT OFFICE", 0.11, 1.8), word(north, "right", 28.4, 2.45, "COPY & PRINT", 0.11, 1.6)
+    word(north, H.side(north, 61.1), 37.4, 2.45, "WOMEN", 0.11, 1.2), word(north, "back", 58.9, 2.45, "< STUDENT OFFICE", 0.11, 2.0), word(north, "right", 28.4, 2.45, "COPY & PRINT", 0.11, 1.6)
     word(south, "front", 55.3, 3.38, "CAREER OFFICE", 0.17), word(south, "front", 76.6, 3.38, "ADMISSIONS", 0.17)
-    for r, wall, at in ((south, "front", 71.9), (north, "back", 52.6)):
+    for r, wall, at in ((south, "front", 71.9), (north, "back", 59.8)):
         I.wall_put(r, "extinguisher_cabinet", wall, at)
     I.put(south, "bin_recycling", 52.0, 13.2, 90), I.put(north, "bin_recycling", 60.2, 29.55, 0), I.put(south, "plant_floor", 51.85, 21.6, tint="#d8d2c0"), I.put(north, "plant_floor", 79.1, 29.3, tint="#d8d2c0")
     for u, v, rot in ((53.0, 23.4, 90), (53.0, 25.0, 90)):
@@ -290,7 +287,7 @@ def first(H):
         I.put(side, "qu_armchair", u, v, rot, tint="#8c3a34")
     I.put(side, "table_coffee", 10.1, 25.85, 0, tint="#7a3222"), I.put(side, "table_coffee", 10.1, 18.85, 0, tint="#7a3222"), I.put(side, "plant_floor", 5.8, 14.95, tint="#d8d2c0"), I.put(side, "plant_floor", 5.8, 28.65, tint="#d8d2c0"), I.put(side, "bin_recycling", 13.4, 17.0, 270)
     word(side, "right", 21.8, 2.75, "< WEST LIFTS >", 0.16), I.wall_put(side, "picture_abstract", "right", 20.3, y=0.15), I.wall_put(side, "picture_abstract", "right", 23.3, y=0.15), I.wall_put(side, "qu_sheets", "back", 13.0)
-    word(side, "front", 9.5, 2.45, "CAREER OFFICE", 0.11, 1.8), word(side, "back", 9.0, 2.45, "STUDENT OFFICE", 0.11, 1.8), word(lift1, "right", 22.0, 2.6, "WEST LIFTS", 0.15), I.wall_put(lift1, "poster", "right", 22.0, y=0.05, tint="#7a2c34")
+    word(side, "front", 9.5, 2.45, "PROGRAMMES", 0.11, 1.8), word(side, "back", 9.0, 2.45, "STUDENT OFFICE", 0.11, 1.8), word(lift1, "right", 22.0, 2.6, "WEST LIFTS", 0.15), I.wall_put(lift1, "poster", "right", 22.0, y=0.05, tint="#7a2c34")
     word(lift1, "right", 15.2, 2.0, "ATRIUM >", 0.14)
     for r, a, b in ((ves, (62.4, 2.0), (69.2, 3.8)), (side, (5.6, 22.2), (7.8, 24.4))):
         if r is side:                                                        # the mat inside the side door
@@ -298,6 +295,6 @@ def first(H):
             face(f, "mat_dark", [Z(a, 0.008), Z((b[0], a[1]), 0.008), Z(b, 0.008), Z((a[0], b[1]), 0.008)], (0, 1, 0)), I.stair_runs.append((f, (r,)))
     # ---- the two office suites beside the entrance
     reception(H, career, "CAREER OFFICE", (55.0, 6.0, 180), ((59.9, 6.0, 270), (59.9, 7.2, 270)), "career"), reception(H, adm, "ADMISSIONS", (76.6, 6.0, 180), ((71.6, 5.5, 90), (79.4, 5.2, 270)), "admissions")
-    for r, wall, at in ((career, "front", 58.9), (adm, "front", 72.6), (career, "left", 8.2), (adm, "right", 8.2)):
+    for r, wall, at in ((career, "front", 58.9), (adm, "front", 72.6), (adm, "front", 78.8)):
         I.shut_door(r, wall, at=at, w=0.9, h=2.1, leaf="qu_wood_door", frame="qu_frame", style="flush")
-    I.wall_put(career, "magazine_rack", "left", 6.6, tint="#74301f"), I.wall_put(adm, "magazine_rack", "right", 6.6, tint="#74301f"), I.put(career, "plant_floor", 51.9, 9.7, tint="#e6e4de"), I.put(adm, "plant_floor", 79.6, 9.7, tint="#e6e4de")
+    I.wall_put(career, "magazine_rack", "front", 57.2, tint="#74301f"), I.wall_put(adm, "magazine_rack", "right", 6.6, tint="#74301f"), I.put(career, "plant_floor", 51.9, 9.7, tint="#e6e4de"), I.put(adm, "plant_floor", 79.6, 9.7, tint="#e6e4de")
