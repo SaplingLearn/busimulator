@@ -20,7 +20,8 @@ varying vec4 vBody; varying vec3 vExtra;
 uniform float uTime;
 float pSkin = 0.0, pHair = 0.0, pShine = 0.0;
 float pH(float n) { return fract(sin(n * 127.1 + vWho.x * 311.7) * 43758.5453); }        // his own
-float pH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+// (the corner is rounded first: reached as i from one cell and as i + 1 from the next, it came out a hair different and the fract below jumped: a dashed line across a shirt)
+float pH2(vec2 p) { p = floor(p + 0.5); vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float pN(vec2 p) { vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); return mix(mix(pH2(i), pH2(i + vec2(1, 0)), f.x), mix(pH2(i + vec2(0, 1)), pH2(i + vec2(1, 1)), f.x), f.y); }
 float pIn(float d, float w) { return smoothstep(-w, w, d); }                                  // 1 inside (d > 0), an edge of 2 w
 float pDot(vec2 d, vec2 r) { d /= r; return exp(-dot(d, d)); }
@@ -213,7 +214,7 @@ export const PAINT_MAIN = /* glsl */ `
   if (dist < 28.0) {
     h *= smoothstep(28.0, 14.0, dist);
     vec3 P = -vViewPosition, dx = dFdx(P), dy = dFdy(P), r1 = cross(dy, normal), r2 = cross(normal, dx); float det = dot(dx, r1), gate = 1.0;
-    vec2 dh = vec2(dFdx(h), dFdy(h)); float most = 0.45 * (length(dx) + length(dy)) * 0.5; dh = clamp(dh, -most, most);   // (across an edge the relief jumps)
+    vec2 dh = vec2(dFdx(h), dFdy(h)); float most = 0.7 * (length(dx) + length(dy)) * 0.5; dh = clamp(dh, -most, most);   // (across an edge the relief jumps)
     normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
   }
 }

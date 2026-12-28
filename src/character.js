@@ -2133,7 +2133,7 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
  * The distant body (lod 2, people beyond ~40 m): the same skeleton, colour slots and skinning as
  * the others, much coarser tubes, and only the overlays that change the silhouette, by summary
  * flags (any hat, any backpack, anything hanging below the waist) and the hair / hijab shells.
- * 284 triangles (lod 1: 1,564, of which a crowd wears 1,000 to 1,560; lod 0: 14,000, of which one person wears 6,000 to 7,700).
+ * 284 triangles (lod 1: 1,564, of which a crowd wears 1,000 to 1,560; lod 0: 14,000, of which one person wears 6,000 to 7,500).
  */
 function people_distantGeometry() {
   const B = new Builder();
