@@ -4,7 +4,8 @@
 // of every door the models have.
 //
 //   const F = frontage(S)         made once for each S
-//   F.doors    [{ x, z, nx, nz, w, sill }]   door leaves of the models and tops of their stoops, the normal pointing out
+//   F.doors    [{ x, z, nx, nz, w, sill }]   door leaves of the models, tops of their stoops and what the generator noted as a way in
+//              (doors of any material, roller doors, docks: tools/interiors/facades.json), the normal pointing out
 //   F.areas    [{ x, z, h, w, d }]           floors of the railed areas in front of row houses (7 cm up)
 //   F.hit(x, z, nx, nz, max)                 metres to the first low piece of a building, or max
 //   F.blocked(x, z, r)                       a low piece of a building within r
@@ -32,6 +33,12 @@ const CLASSES = new Set(['residential', 'tertiary', 'secondary', 'unclassified',
 
 const made = new WeakMap();
 export function frontage(S) { let f = made.get(S); if (!f) made.set(S, (f = read(S))); return f; }
+
+/** The ways into the buildings as their generator noted them; before it did, their doors. */
+function noted() {
+  const [head, ...rows] = fs.readFileSync(path.join(ROOT, 'tools/interiors/facades.json'), 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+  return head.ways ?? rows.flatMap((b) => b.doors.filter((d) => d[5] < 1.9).map((d) => d.slice(0, 6)));
+}
 
 /** Every low triangle of the building models, by material. */
 function pieces() {
@@ -98,7 +105,11 @@ function read(S) {
   F.doors = doorways(faces, S);
   // a stoop without a leaf among those (another material, one of many small panes): its steps say where the door is
   for (const f of S.collision.flights) if (!F.doors.some((d) => Math.hypot(d.x - f.x, d.z - f.z) < Math.max(1.3, f.w / 2))) F.doors.push({ x: f.x, z: f.z, nx: f.nx, nz: f.nz, w: f.w, sill: f.y });
-  for (const d of F.doors) d.plain = S.backdrop.has(S.buildingAt(d.x - d.nx * 0.6, d.z - d.nz * 0.6)); // a background house: nothing beside its door
+  for (const [x, y, nx, ny, half, foot] of noted()) { // (y: north)
+    const d = F.doors.find((q) => Math.hypot(q.x - x, q.z + y) < Math.max(0.8, Math.min(q.w / 2, half)));
+    if (d) d.w = Math.max(d.w, 2 * half); else F.doors.push({ x, z: -y, nx, nz: -ny, w: 2 * half, sill: foot, gate: half > 1.4 });
+  }
+  for (const d of F.doors) d.plain = d.gate || S.backdrop.has(S.buildingAt(d.x - d.nx * 0.6, d.z - d.nz * 0.6)); // a background house or a roller door: nothing beside it
   F.areas = joinFloors(floors);
   F.beds = frontBeds(S, F);
   return F;
@@ -163,6 +174,7 @@ function frontBeds(S, F) {
   for (const f of S.furniture) if (f.t !== 'bladeLamp') { const s = S.furnitureSize(f.t); put(f.x, f.z, (s ? Math.hypot(s[0], s[1]) : 0.2) + 0.35); }
   for (const l of [S.places.benches, S.places.racks, S.places.docks]) for (const b of l ?? []) put(b.x, b.z, 1.3);
   for (const l of S.lamps) put(l.x, l.z, 0.35);
+  for (const t of S.trees) if (t.pit !== 'none') put(t.x, t.z, 1.15); // its pit
   const doorAt = new Map(); for (const d of F.doors) { const c = k(d.x, d.z); if (doorAt.has(c)) doorAt.get(c).push(d); else doorAt.set(c, [d]); }
   const around = (map, x, z, r, fn) => { for (let i = Math.floor((x - r) / C); i <= Math.floor((x + r) / C); i++) for (let j = Math.floor((z - r) / C); j <= Math.floor((z + r) / C); j++) for (const e of map.get(i * 100003 + j) ?? []) if (fn(e)) return e; return null; };
   // the lines people walk: nothing is planted over them
@@ -206,7 +218,8 @@ function frontBeds(S, F) {
       let d0 = walk, d = 2.2; while (d < wall && PAVED.has(S.surface(x + nx * d, z + nz * d))) d += 0.2;
       d0 = Math.max(walk, d - 0.1);
       let d1 = Math.min(wall, d0 + deep);
-      for (let e = d0 + 0.15; e < d1; e += 0.35) { const on = S.surface(x + nx * e, z + nz * e); if (on !== 'base') { d1 = e - 0.35; break; } }
+      const bare = (e) => S.surface(x + nx * e, z + nz * e) === 'base';
+      for (let e = d0 + 0.15; e < d1; e += 0.35) if (!bare(e)) { let lo = Math.max(d0, e - 0.35), hi = e; for (let i = 0; i < 5; i++) { const c = (lo + hi) / 2; if (bare(c)) lo = c; else hi = c; } d1 = lo - 0.05; break; } // (to the very edge, or the bed's back would run in steps)
       if (d1 - d0 < thin) return stop();
       // doors: the way to each stays open, as wide as its stoop
       const mid = (d0 + d1) / 2, mx = x + nx * mid, mz = z + nz * mid;
@@ -220,6 +233,7 @@ function frontBeds(S, F) {
       for (let e = d0; e <= d1; e += 0.7) { const px = x + nx * e, pz = z + nz * e; if (around(things, px, pz, 1.4, (t) => Math.hypot(t.x - px, t.z - pz) < t.r) || onLine(px, pz, 0.55)) return stop(); }
       const last = run[run.length - 1];
       if (last && (Math.abs(last.d0 - d0) > 0.9 || (last.osm && osm && last.osm !== osm) || run.length * step > 11)) flush();
+      if (run.length && run[0].nx * nx + run[0].nz * nz < 0.985) flush(); // round a corner the columns would cross each other
       run.push({ s, x, z, nx, nz, h, d0, d1, wall: d1 >= wall - 0.01, osm });
     }, step / 2);
     flush();

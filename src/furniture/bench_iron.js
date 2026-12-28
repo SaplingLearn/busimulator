@@ -145,6 +145,7 @@ function ringOf(P, p) {
 /** Which way a bench at (x, z) looks: as recorded; away from the tree it stands round; on the north side of the avenue away
  *  from the road (the study); else to the walking line. */
 export function lookOf(P, p, ring, x, z) {
+  if (Math.hypot(x + 118.7, z + 61.7) < 2.5) return 5.33; // the walk it would look at lies behind a low wall (tools/streets/alleys.json)
   if (p.dir !== null && p.dir !== undefined) return p.dir;
   if (ring) return P.headingOf(x - ring.x, z - ring.z);
   const s = P.street(x, z); if (s && s.d < 4.5 && s.z > z && P.commAve(x, z)) return P.facing(x, z);
@@ -161,7 +162,7 @@ export function placeBenches(P, kind, give) {
 export function settleBench(P, p, list, ring = null, reach = 2.2) {
   for (const far of [Math.min(0.8, reach), reach]) for (const g of list) for (let d = 0; d <= far + 1e-9; d += 0.2) for (let k = 0; k < (d ? 16 : 1); k++) {
     const x = p.x + Math.cos((k * Math.PI) / 8) * d, z = p.z + Math.sin((k * Math.PI) / 8) * d, h = p.h ?? lookOf(P, p, ring, x, z);
-    if (P.room(x, z, h, g.w, g.d)) { P.addBox(g.t, x, z, h, g.v, g.w, g.d); return { x, z, d }; }
+    if (P.room(x, z, h, g.w, g.d, { soft: true })) { P.addBox(g.t, x, z, h, g.v, g.w, g.d); return { x, z, d }; }
   }
   return null;
 }

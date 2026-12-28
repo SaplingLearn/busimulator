@@ -167,7 +167,13 @@ export function createPicture(renderer, params) {
   const lens = (preset) => preset.finish && (params.has('dof') ? on('dof') : preset.lens === true);
   const smoothstep = THREE.MathUtils.smoothstep, viewProj = new THREE.Matrix4(), toSun = new THREE.Vector3(), haze = new THREE.Vector4(), skyC = new THREE.Color(), tmpC = new THREE.Color();
 
+  const seenFrom = new THREE.Vector3(), seenTo = new THREE.Vector3(); // of the last frame: the eye, and where it looked
   return {
+    /** Before the scene is drawn: is the last frame still of this place? Or the mirrors would show what stood round the old one. */
+    before(camera) {
+      const e = camera.matrixWorld.elements, info = mirrorUniforms.lookPrevInfo.value;
+      if (info.z && ((e[12] - seenFrom.x) ** 2 + (e[13] - seenFrom.y) ** 2 + (e[14] - seenFrom.z) ** 2 > 36 || e[8] * seenTo.x + e[9] * seenTo.y + e[10] * seenTo.z < 0.5)) info.z = 0;
+    },
     /** Does this preset need the depth of the frame? */
     wantsDepth: (preset) => (preset.air > 0 && on('air')) || (preset.air > 1 && on('mirror')) || lens(preset),
     /** The scene target, whenever it is made anew. */
@@ -257,12 +263,15 @@ export function createPicture(renderer, params) {
         const now = performance.now(), auto = renderer.autoClear; focus.uniforms.uRate.value = was ? 1 - Math.exp(-LENS.eye * Math.min(0.2, (now - was) / 1000)) : 1; was = now;
         renderer.autoClear = false; draw(focus, eye); renderer.autoClear = auto; ran += ' lens';
       }
-      // this frame is what the mirrors of the next one see
+      // this frame is what the mirrors of the next one see; if nothing was drawn, the last picture stays, and the place it was taken from
       const P = mirrorUniforms, info = P.lookPrevInfo.value;
-      info.set(uDepth.value.x, uDepth.value.y, mirrors && source.samples > 0 && fog ? 1 : 0, 0);
-      P.lookPrev.value = source.texture; P.lookPrevDepth.value = source.depthTexture;
-      P.lookSoft.value = levels[1]?.texture ?? source.texture;
-      P.lookPrevMat.value.copy(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      if (renderer.info.render.calls > 0) {
+        info.set(uDepth.value.x, uDepth.value.y, mirrors && source.samples > 0 && fog ? 1 : 0, 0);
+        P.lookPrev.value = source.texture; P.lookPrevDepth.value = source.depthTexture;
+        P.lookSoft.value = levels[1]?.texture ?? source.texture;
+        P.lookPrevMat.value.copy(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        const m = camera.matrixWorld.elements; seenFrom.set(m[12], m[13], m[14]); seenTo.set(m[8], m[9], m[10]);
+      }
       if (info.z) ran += ' mirrors';
     },
     get targets() { return { air: airA, levels, airMaterial: air }; }, // for looking into

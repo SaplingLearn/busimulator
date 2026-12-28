@@ -40,8 +40,9 @@ export function place(P) {
   /** a bay with a car stands in this box */
   const bays = new Map(), key = (x, z) => Math.floor(x / 6) * 100003 + Math.floor(z / 6); for (const b of cover.stalls) { const k = key(b.x, b.z); if (!bays.has(k)) bays.set(k, []); bays.get(k).push(b); }
   const inBay = (x, z, r) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of bays.get(key(x + 6 * i, z + 6 * j)) ?? []) { const dx = x - b.x, dz = z - b.z, s = Math.sin(b.h), c = Math.cos(b.h); if (Math.abs(dx * c - dz * s) < 1.3 + r && Math.abs(dx * s + dz * c) < 2.7 + r) return true; } return false; };
-  /** from the wall outward: a street before the next wall means this is a front */
-  const front = (x, z, nx, nz) => { for (let d = 2; d < 30; d += 1.2) { const a = x + nx * d, b = z + nz * d; if ((P.street(a, b)?.d ?? 9) < 1) return true; if (d > 3 && blocked(a, b)) return false; } return false; };
+  /** from the wall outward, and to both sides: a street before the next wall means this is a front */
+  const front = (x, z, nx, nz) => [[0, 1], [0.6, 0.8], [-0.6, 0.8]].some(([a, b]) => faces(x, z, nx * b - nz * a, nz * b + nx * a));
+  const faces = (x, z, nx, nz) => { for (let d = 2; d < 30; d += 1.2) { const a = x + nx * d, b = z + nz * d; if ((P.street(a, b)?.d ?? 9) < 1) return true; if (d > 3 && blocked(a, b)) return false; } return false; };
   // the paving by kind, found by 40 m squares
   const squares = new Map(), sq = (a, b) => Math.floor(a / 40) * 100003 + Math.floor(b / 40);
   for (const kind of ['court', 'lot']) for (const rings of cover.areas[kind]) {
@@ -49,7 +50,7 @@ export function place(P) {
     for (let a = Math.floor(x0 / 40); a <= x1 / 40; a++) for (let b = Math.floor(z0 / 40); b <= z1 / 40; b++) { const k = a * 100003 + b; if (!squares.has(k)) squares.set(k, []); squares.get(k).push({ kind, rings }); }
   }
   const pavedAt = (x, z) => squares.get(sq(x, z))?.find((q) => P.inRings(q.rings, x, z))?.kind ?? null;
-  for (const house of P.collision.solids) if (!(house.base > 0.5)) for (const ring of (house.osm === BALLPARK ? house.rings.slice(0, 1) : house.rings) ?? []) for (let i = 0; i < ring.length; i += 2) {
+  for (const house of P.collision.solids) if (!(house.base > 0.5) && house.top > 2.4) /* no planter, no garden wall */ for (const ring of (house.osm === BALLPARK ? house.rings.slice(0, 1) : house.rings) ?? []) for (let i = 0; i < ring.length; i += 2) {
     const k = (i + 2) % ring.length, ax = ring[i], az = ring[i + 1], L = Math.hypot(ring[k] - ax, ring[k + 1] - az); if (L < 2.5) continue;
     const ux = (ring[k] - ax) / L, uz = (ring[k + 1] - az) / L, n = Math.max(1, Math.floor(L / 6));
     for (let j = 0; j < n; j++) {
@@ -61,12 +62,12 @@ export function place(P) {
       if (out >= 0.55) continue;
       const wx = mx + nx * out, wz = mz + nz * out;
       if (near([wx, wz], 26) || (P.collision.solidAt(mx - nx * 0.4, mz - nz * 0.4)?.plain && R('plain') > 0.35) || P.street(wx, wz) || front(wx, wz, nx, nz) || metcalfZone(wx, wz) || cdsZone(wx, wz)) continue;
-      const what = R('what'), tx = nz, tz = -nx, h = P.headingOf(-nx, -nz); let a = 0, got = 0;
+      const what = R('what'), tx = nz, tz = -nx, h = P.headingOf(nx, nz); let a = 0, got = 0;
       const put = (t, v, b, gap, turn = 0) => {
         const back = b.d / 2 + gap, px = wx + nx * back + tx * a, pz = wz + nz * back + tz * a;
         const way = b.d / 2 + 0.55; if (blocked(px + nx * way, pz + nz * way) || !P.collision.isFree(px + nx * way, pz + nz * way, 0.45)) return; // room to walk past
-        if (P.collision.solidAt(px, pz) || inBay(px, pz, b.w / 2) || !blocked(px - nx * (back + 0.25), pz - nz * (back + 0.25)) || !P.room(px, pz, h + turn, b.w + 0.05, b.d, { apart: 0.05 })) return;
-        P.addBox(t, px, pz, h + turn, v, b.w, b.d); got++;
+        if (P.collision.solidAt(px, pz) || inBay(px, pz, b.w / 2) || P.opening(px - nx * back, pz - nz * back, b.w / 2) || !blocked(px - nx * (back + 0.25), pz - nz * (back + 0.25)) || !P.room(px, pz, h + turn, b.w + 0.05, b.d, { apart: 0.05 })) return;
+        P.addBox(t, px, pz, h + turn, v, b.w, b.d, t === 'yardthing' && v < 2 ? { back: gap + out } : null); got++; // back: how far the wall is behind it
       };
       if (kind === 'lot' && what < 0.3) { put('yardthing', 2, PALLETS, 0.15, 0.1 * (R('t') - 0.5)); a = 1.25; if (R('more') < 0.5) put('yardthing', 3, CRATES, 0.12, 0.2 * (R('t2') - 0.5)); }
       else if (what < 0.62) { const v = R('v') < 0.6 ? 0 : 1, b = boxOf(v), m = 1 + Math.floor(R('n') * 3); for (let q = 0; q < m; q++) { put('yardthing', v, b, 0.32); a += b.w + 0.4; } }

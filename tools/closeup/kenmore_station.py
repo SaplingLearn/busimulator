@@ -488,7 +488,8 @@ def planter(mesh, ctx):
     for k, (e, m) in enumerate(((941.2, -127.95), (942.7, -127.6), (944.1, -127.2), (945.5, -127.0), (946.3, -126.7), (944.9, -127.55), (946.2, -127.5))):
         s = 0.3 + 0.06 * ((k * 5) % 4)
         K.lathe(mesh.detail, FREE, pt(e, m, 0.3), [(s * .8, 0), (s, s * .45), (s * .7, s * .95), (0.0, s * 1.15)],
-                "kit_vine" if k % 2 else "kit_vine_dark", sides=6, turn=k * 23, back=True)
+                "kit_shrub" if k % 2 else "kit_shrub_dark", sides=7, turn=k * 23, back=True)
+        K.sprigs(mesh.close, FREE.at(*pt(e, m, 0)[::2]), s, 0.3, s * 1.15, [(.8, 0), (1, .4), (.7, .83), (0, 1)], f"station bed {k}", n=36)
     solid(ctx, ring, 0.47)
     box(mesh, STONE, 947.1, 948.5, -126.8, -126.5, 0.0, PLINTH, TOPS)      # on to the canopy's wall
     block(ctx, 947.1, 948.5, -126.8, -126.5, PLINTH)

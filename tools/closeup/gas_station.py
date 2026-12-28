@@ -36,6 +36,8 @@ CANOPY = (.6, 9.75, .6, 9.8, 4.1, 4.85)                       # u0, u1, v0, v1, 
 WELL = (5.15, 5.15, 3.2, .35)                                 # the round recess under it: middle, radius, depth
 COLUMNS, MID = (4.2, 5.6), 5.8                                # u of the columns; v of the island's middle
 PUMPS = (1.55, 6.55)
+# the hoops' pipe: flats of 8.4 cm, for the collision bake leaves out what is narrower than 8 (GLB_MIN_LENGTH in src/collision.js)
+HOOP_PIPE = [(.055, -.042), (.055, .042), (.042, .055), (-.042, .055), (-.055, .042), (-.055, -.042), (-.042, -.055), (.042, -.055)]
 BEDS = ([(-1, 11.15), (-.4, 10.6), (3.2, 10.5), (3.7, 11), (3.2, 11.8), (-.4, 11.8)], [(-7.2, .6), (-6.9, .3), (-6.6, .3), (-6.3, .6), (-6.3, 7.4), (-6.7, 7.8), (-7.2, 7.4)])
 
 
@@ -260,7 +262,7 @@ def island(s):
         w = at(u, MID, 1)
         h, half, r = .9, .48, .16
         bend = lambda q: [(q * (half - r + r * math.sin(t * math.pi / 6)), h - r + r * math.cos(t * math.pi / 6), 0) for t in range(4)]
-        K.tube(m, w, [(-half, .1, 0)] + bend(-1)[::-1] + bend(1) + [(half, .1, 0)], K.round_section(.05, 6), HOOP, caps=False)
+        K.tube(m, w, [(-half, .1, 0)] + bend(-1)[::-1] + bend(1) + [(half, .1, 0)], HOOP_PIPE, HOOP, caps=False)
     for u, n in zip(PUMPS, ("4", "2")):
         pump(s, u, n)
 

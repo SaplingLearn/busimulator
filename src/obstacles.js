@@ -12,6 +12,7 @@
 //                                                                           forward = (-sin h, -cos h)
 //   obstacles.count, .x .z .r .hl .hw .heading .vx .vz .kind .open (typed arrays of LAST frame's bodies;
 //       for a circle hl = hw = r; r of a box is its bounding radius)
+//   obstacles.added       the same fields, of what this frame has added so far: for who is set down anew, after a leap
 //   obstacles.forNear(x, z, radius, fn)    fn(i) for last frame's bodies whose bounds reach the disc
 //   obstacles.blocked(x, z, r, ignoreKind?, y?) -> index of a body overlapping the circle, or -1
 //   obstacles.pushOut(x, z, r, out, ignoreKind?, y?) -> out {x, z, hit}: the circle moved out of every body
@@ -45,6 +46,8 @@ export function createObstacles() {
     get hl() { return read.hl; }, get hw() { return read.hw; }, get heading() { return read.heading; },
     get vx() { return read.vx; }, get vz() { return read.vz; }, get kind() { return read.kind; },
     get box() { return read.box; }, get y() { return read.y; }, get open() { return read.open; },
+
+    get added() { return write; },
 
     /** main.js only: last frame's writes become this frame's reads. */
     swap() { const t = read; read = write; write = t; write.count = 0; },

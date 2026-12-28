@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { breathe, inSteps } from './baked.js';
 import { mapSteps, townSteps } from './beyond-town.js';
 import { beyondMaterial } from './beyond-walls.js';
-import { SURE } from './beyond-kinds.js';
+import { BAYS, SURE } from './beyond-kinds.js';
 import { CELL_SIZE, ChunkedBatch } from './chunks.js';
 import { FlatBuilder, PALETTE, groundMaterials } from './ground.js';
 import { decodePack, inflated } from './pack.js';
@@ -51,7 +51,7 @@ const vec3 oCol[10] = vec3[](${list.map((k) => col(PALETTE[k])).join(', ')});
 const float oKind[10] = float[](${list.map((k) => `${KIND[k]}.0`).join(', ')});
 vec3 oPick(vec2 P) {
   vec2 uv = (P - beBox.xy) * beBox.zw, dx = dFdx(P), dy = dFdy(P); float px = max(max(length(dx), length(dy)), 0.02);
-  oOn = vec2(dot(P, vec2(0.98795, 0.15689)), dot(P, vec2(0.15689, -0.98795)));
+  oOn = vec2(dot(P, vec2(${BAYS.u})), dot(P, vec2(${BAYS.v})));
   vec2 rim = min(uv, 1.0 - uv) / beBox.zw; float in_ = smoothstep(0.0, 60.0, min(rim.x, rim.y));
   vec3 c = ${col(PALETTE.base)}; oMade.x = ${KIND.base}.0;
   if (in_ > 0.0) {
@@ -59,8 +59,12 @@ vec3 oPick(vec2 P) {
     float s = m.r * 25.5 - 12.8, o = m.b * 25.5 - 12.8; int what = min(int(texelFetch(beMap, ivec2(uv * vec2(textureSize(beMap, 0))), 0).a * 255.0 + 0.5), 9);
     float soft = 1.0 / px, paved = clamp(0.5 + (6.5 - s) * soft, 0.0, 1.0);
     c = mix(c, ${col(PALETTE.sidewalk)}, paved); if (paved > 0.5) oMade.x = ${KIND.sidewalk}.0;
-    float g = clamp(0.5 + (m.g - 0.5) * 7.0 * min(1.0, 3.0 * soft), 0.0, 1.0); c = mix(c, ${col(PALETTE.grass)}, g); if (g > 0.5) oMade.x = ${KIND.grass}.0;
+    float g = clamp(0.5 + (m.g - 0.5) / max(abs(dFdx(m.g)) + abs(dFdy(m.g)), 0.002), 0.0, 1.0); c = mix(c, ${col(PALETTE.grass)}, g); if (g > 0.5) oMade.x = ${KIND.grass}.0;
     float a = what > 0 ? clamp(0.5 - o * soft, 0.0, 1.0) : 0.0; c = mix(c, oCol[what], a); if (a > 0.5) oMade.x = oKind[what];
+    if (what == ${SURE.parking} && a > 0.5 && px < 1.0) { // the bays' lines
+      float v = abs(mod(oOn.y + ${(BAYS.row / 2).toFixed(2)}, ${BAYS.row.toFixed(1)}) - ${(BAYS.row / 2).toFixed(2)}), u = ${(BAYS.wide / 2).toFixed(2)} - abs(mod(oOn.x, ${BAYS.wide.toFixed(1)}) - ${(BAYS.wide / 2).toFixed(2)});
+      if (v > ${BAYS.island.toFixed(1)} && v < ${(BAYS.island + BAYS.deep).toFixed(1)} && o < -0.3) c = mix(c, vec3(0.62), 0.8 * min(1.0, 0.1 * soft) * clamp((0.05 - u) * soft + 0.5, 0.0, 1.0));
+    }
     float w = clamp(0.5 + (2.4 - s) * soft, 0.0, 1.0) * (what >= ${SURE.lane} ? 1.0 - a : 1.0); c = mix(c, ${col(PALETTE.sidewalk)}, w); if (w > 0.5) oMade.x = ${KIND.sidewalk}.0;
     float r = clamp(0.5 - s * soft, 0.0, 1.0); c = mix(c, ${col(PALETTE.road)}, r); if (r > 0.5) oMade.x = ${KIND.road}.0;
     oField.x = min(s, 9.0); oStreet = min(s, a > 0.5 && what == ${SURE.motorway} ? 0.0 : s);

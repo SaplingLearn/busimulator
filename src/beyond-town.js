@@ -1,7 +1,7 @@
 // The houses, the river's banks and the bridges of the town round the map (src/beyond.js), worked out from
 // public/data/beyond.bin. No three.js here: src/beyond-worker.js does it off the main thread.
 import earcut from 'three/src/extras/lib/earcut.js';
-import { ROOF, STYLE } from './beyond-kinds.js';
+import { BAYS, ROOF, STYLE } from './beyond-kinds.js';
 import { groupsOf, orderTriangles, packFacing } from './facing.js';
 import { waterAt } from './streets/water-level.js';
 
@@ -165,6 +165,19 @@ export function* townSteps(A, meta, palette) {
       for (const e of [-1, 1]) { const cx = x - uz * e * (hw - foot), cz = z + ux * e * (hw - foot); m.box(cx, cz, ux, uz, h, foot, BEYOND.road, 0.01, walk); m.box(x - uz * e * hw, z + ux * e * hw, ux, uz, h, 0.09, -0.5, 1.1, rail); }
       const k = Math.max(2, Math.round(L / 26)); for (let j = 1; j < k; j++) { const s = -L / 2 + (L * j) / k; m.box(x + ux * s, z + uz * s, ux, uz, 1.3, hw - 0.3, waterAt(z) - 0.95, -0.7, stone); }
     }
+  }
+  // cars in the car parks, seen from 45 m on: body, a cabin that leans in on all sides, the dark under it
+  const paint = [0xb9bcc0, 0x2b2d31, 0x6f747a, 0xe4e4e0, 0x26364f, 0x7a2222, 0x8f8a80, 0x3d4a42].map(linear), glass = linear(0x262c31), under = linear(0x17181a), [ux, uz] = BAYS.v;
+  for (let i = 0; i < (A.cars?.length ?? 0); i += 3) {
+    const x = A.cars[i] / 10, z = A.cars[i + 1] / 10, k = A.cars[i + 2], c = paint[k >> 1 & 7], w = k & 1 ? 1 : -1, M = cell(x, z).near ??= new Mass(), big = k % 5 === 0 ? 0.28 : 0;
+    const at = (s, t, y) => [x + ux * s * w - uz * t, y, z + uz * s * w + ux * t], y0 = 0.82 + big / 2, y1 = 1.42 + big, foot = [[-2.0 - big / 4, -0.84], [0.95, -0.84], [0.95, 0.84], [-2.0 - big / 4, 0.84]], roof = [[-1.45 - big, -0.66], [0.2, -0.66], [0.2, 0.66], [-1.45 - big, 0.66]];
+    M.box(x, z, ux, uz, 2.1, 0.8, 0.02, 0.34, under); M.box(x, z, ux, uz, 2.28, 0.89, 0.3, y0, c);
+    const low = foot.map((v) => at(...v, y0)), top = roof.map((v) => at(...v, y1)), face = (a, b, c0, d, n, col) => { const y = (b[2] - a[2]) * (c0[0] - a[0]) - (b[0] - a[0]) * (c0[2] - a[2]), h = (b[1] - a[1]) * (c0[2] - a[2]) - (b[2] - a[2]) * (c0[1] - a[1]), g = (b[0] - a[0]) * (c0[1] - a[1]) - (b[1] - a[1]) * (c0[0] - a[0]); if (h * n[0] + y * n[1] + g * n[2] > 0) M.quad(a, b, c0, d, n, col); else M.quad(a, d, c0, b, n, col); };
+    for (let e = 0; e < 4; e++) {
+      const f = (e + 1) % 4, nx = low[e][0] + low[f][0] - low[(e + 2) % 4][0] - low[(e + 3) % 4][0], nz = low[e][2] + low[f][2] - low[(e + 2) % 4][2] - low[(e + 3) % 4][2], l = hyp(nx, nz);
+      face(low[e], low[f], top[f], top[e], [(nx / l) * 114, 55, (nz / l) * 114], glass);
+    }
+    face(...top, UP, c);
   }
   yield;
   const parts = [];

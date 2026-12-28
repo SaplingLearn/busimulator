@@ -170,7 +170,7 @@ export async function createTraffic(ctx) {
     };
     /** Stand a car on the strip st beside lane l, heading h: (x, z) is the strip's middle, (rx, rz) points to the lane's right. */
     const addCar = (st, l, along, x, z, h, rx, rz) => {
-      const t = pickW(P.types), id = park.n + 4096, body = pickBody(t, id), B = BODIES[body], side = Math.sign(st.offset) || 1;
+      const t = st.type ?? pickW(P.types), id = park.n + 4096, body = pickBody(t, id), B = BODIES[body], side = Math.sign(st.offset) || 1;
       const g0 = rnd(), crooked = (rnd() - 0.5) * 0.05, turned = rnd() < 0.35 ? (rnd() - 0.5) * 0.95 : (rnd() - 0.5) * 0.12, ci0 = rnd();
       // how far the kerb is from the strip's middle, along its own cross line (the strip's edge where none is found)
       const k = K?.nearestKerb(x, z, 3.2, kerb), c = k ? (k.nx * rx + k.nz * rz) * side : 0;
@@ -225,6 +225,15 @@ export async function createTraffic(ctx) {
         let skip = false;
         for (let b = 0; b < barrierPts.length; b += 2) if (Math.hypot(barrierPts[b] - x, barrierPts[b + 1] - z) < P.barrierClear + 1) { skip = true; break; }
         if (!skip) addCar(st, l, s, x, z, o.heading, rx, rz);
+      }
+    }
+    // along a kerb hatched against parking (roadnet strips of kind 2) a van stands and delivers here and there
+    for (const l of net.lanes) for (const [r0, r1, k] of l.strips ?? []) {
+      if (k !== 2 || l.kind !== 'lane') continue;
+      const st = { offset: (r0 + r1) / 2, width: Math.abs(r1 - r0), type: 0 };
+      for (let s = 14 + rnd() * 20; s < l.length - 14 && park.n < PARK_CAP; s += 26 + rnd() * 34) {
+        st.type = rnd() < 0.7 ? 4 : 3; net.sampleLane(l, s, o); const rx = Math.cos(o.heading), rz = -Math.sin(o.heading);
+        addCar(st, l, s, o.x + rx * st.offset, o.z + rz * st.offset, o.heading, rx, rz);
       }
     }
     // the car parks under Student Village I and beside the classroom building at Kenmore: clear of its aisles, its walks and its lamps
@@ -369,12 +378,12 @@ export async function createTraffic(ctx) {
   }
   const visT = new Uint8Array(CAP), visP = new Uint8Array(PARK_CAP);
   let np = 0;
-  function pool(x, y, z, h, brake, hl, hw, head, tail, L, ahead = 10.2) {
+  function pool(x, y, z, h, slope, brake, hl, hw, head, tail, L, ahead = 10.2) {
     if (np >= 640) return;
     const o = np * 4, pa = pools.iA.array, pb = pools.iB.array;
     pa[o] = x; pa[o + 1] = z; pa[o + 2] = h; pa[o + 3] = brake;
     pb[o] = hl; pb[o + 1] = hw; pb[o + 2] = ahead; pb[o + 3] = head;
-    pools.iY.array[np] = y; pools.iC.array[np * 2] = 0.75; pools.iC.array[np * 2 + 1] = tail;
+    pools.iY.array[np * 2] = y; pools.iY.array[np * 2 + 1] = slope; pools.iC.array[np * 2] = 0.75; pools.iC.array[np * 2 + 1] = tail;
     if (head + tail > 0) { const a = pools.iHead.array, b = pools.iTail.array, k = np * 3; for (let j = 0; j < 3; j++) { a[k + j] = L[0][j]; b[k + j] = L[1][j]; } }
     np++;
   }
@@ -419,16 +428,16 @@ export async function createTraffic(ctx) {
       V.dip = mDip[i]; V.lean = mLean[i];
       V.steer = v > 0.3 || mYaw[i] !== 0 ? Math.max(-0.6, Math.min(0.6, Math.atan2(mYaw[i] * B.len * 0.58, Math.max(1.5, v)))) : 0;
       if (t === ARTIC) {
-        let r = ride(i * 2, id, standOn(x, z, h, ARTIC_FRONT * 0.32), v, dt); const y0 = r.y;
+        let r = ride(i * 2, id, standOn(x, z, h, ARTIC_FRONT * 0.32), v, dt); const y0 = r.y, p0 = r.py;
         V.x = x; V.y = r.y; V.z = z; V.h = h; V.slope = r.py; V.body = BODY.articF; put(lvT, i * 4);
         r = ride(i * 2 + 1, id, standOn(sim.x2[i], sim.z2[i], sim.h2[i], 2.5), v, dt);
         const ex = sim.x2[i] - cam.x, ez = sim.z2[i] - cam.z, e = Math.max(0, Math.sqrt(ex * ex + ez * ez) - 1.5);
         V.x = sim.x2[i]; V.y = r.y; V.z = sim.z2[i]; V.h = sim.h2[i]; V.slope = r.py; V.body = BODY.articR; V.lean = 0; V.dip = 0; levels(lvT, i * 4 + 2, e, cd, nd, step); put(lvT, i * 4 + 2);
-        if (d * d < PD2) { pool(x, y0, z, h, br > 0 ? 1 : 0, ARTIC_FRONT / 2, B.wid / 2, night > 0.02 ? 1.15 : 0, 0, BODIES[BODY.articF].lamps, lights ? freeAhead(i, x, z, h, ARTIC_FRONT / 2) : 0); pool(V.x, r.y, V.z, V.h, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, 0, night > 0.02 ? 1.15 : 0, B.lamps); }
+        if (d * d < PD2) { pool(x, y0, z, h, p0, br > 0 ? 1 : 0, ARTIC_FRONT / 2, B.wid / 2, night > 0.02 ? 1.15 : 0, 0, BODIES[BODY.articF].lamps, lights ? freeAhead(i, x, z, h, ARTIC_FRONT / 2) : 0); pool(V.x, r.y, V.z, V.h, r.py, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, 0, night > 0.02 ? 1.15 : 0, B.lamps); }
       } else {
         const r = ride(i * 2, id, standOn(x, z, h, sim.len[i] * 0.3), v, dt), y = r.y;
         V.x = x; V.y = y; V.z = z; V.h = h; V.slope = r.py; V.body = mBody[i]; put(lvT, i * 4);
-        if (d * d < PD2) pool(x, y, z, h, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? (big ? 1.15 : 1) : 0, night > 0.02 ? 1 : 0, B.lamps, lights ? freeAhead(i, x, z, h, B.len / 2) : 0);
+        if (d * d < PD2) pool(x, y, z, h, r.py, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? (big ? 1.15 : 1) : 0, night > 0.02 ? 1 : 0, B.lamps, lights ? freeAhead(i, x, z, h, B.len / 2) : 0);
       }
     }
     if (mine.on) drawMine(cam, night);
@@ -441,7 +450,7 @@ export async function createTraffic(ctx) {
       V.seed = chance(id, 10); V.rim = B.rims[Math.floor(chance(id, 9) * B.rims.length)]; V.roll = chance(id, 11) * 6; V.steer = park.steer[k]; V.bits = parkBits[k]; lampTo(parkLamp, k * 4);
       V.x = x; V.y = park.y[k]; V.z = z; V.h = park.h[k]; V.slope = park.py[k]; V.body = park.body[k];
       levels(lvP, k * 2, d, cd, nd, step); V.cast = d * d < SD2 ? 1 : 0; put(lvP, k * 2);
-      if (d * d < PD2) pool(x, park.y[k], z, park.h[k], 0, B.len / 2, B.wid / 2, 0, 0, null);
+      if (d * d < PD2) pool(x, park.y[k], z, park.h[k], park.py[k], 0, B.len / 2, B.wid / 2, 0, 0, null);
     }
     fleet.end();
     drawCalls = fleet.stats.calls; tris = fleet.stats.triangles;
