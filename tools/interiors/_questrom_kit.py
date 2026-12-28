@@ -6,6 +6,7 @@ import math
 
 from ._cds_kit import bucket, face
 from ._materials import M
+from . import _questrom_upper_kit as upper
 
 MATERIALS = {
     # stone, plaster, brick
@@ -25,10 +26,13 @@ MATERIALS = {
     "qu_ink": M((58, 48, 42)), "qu_ink_white": M((244, 242, 236)), "qu_red": M((178, 34, 38)), "qu_teal": M((62, 158, 148)), "qu_menu": M((30, 28, 28), gloss=0.3), "qu_menu_text": M((248, 236, 208), glow=0.9, glow_on="always"),
     # the rugs
     "qu_rug": M((30, 32, 44), "carpet"), "qu_rug_red": M((164, 36, 44), "carpet"), "qu_rug_blue": M((96, 132, 152), "carpet"), "qu_rug_cream": M((214, 204, 178), "carpet"),
+    **upper.MATERIALS,                                   # floors 5 and 6
 }
 
 
 def parts(K):
+    upper.parts(K)
+
     def part(name, far=True, mount="floor", tags=""):
         def deco(f):
             p = K.part(name, mount, tags)
