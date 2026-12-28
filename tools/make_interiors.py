@@ -30,7 +30,7 @@ import traceback
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from interiors import _builder, _cache, _checks, _doors, _facade, _format, _materials, _mesh, _plan  # noqa: E402
+from interiors import _builder, _cache, _checks, _doors, _facade, _format, _materials, _mesh, _plan, _residences  # noqa: E402
 from interiors.kit import _draw  # noqa: E402
 
 OUT = HERE.parent / "public" / "interiors"
@@ -92,6 +92,7 @@ def draw(mod, row, kit, mats):
     for r in I.rooms:
         if r.o["windows"]:
             I._windows(r)
+    _residences.shut(I)
     I.finish()
     _checks.check(I)
     return I
@@ -252,7 +253,7 @@ def main():
     before = {r[0]: r for r in json.loads(index.read_text())["buildings"]} if index.exists() else {}
     old = before if a.refs else {}
     files, entries, ways, faulty, warned = {}, {}, {}, {}, 0
-    cache = None if a.anew else _cache.Cache(KEPT, kit, mats, rows, [pathlib.Path(__file__).resolve()])
+    cache = None if a.anew else _cache.Cache(KEPT, kit, mats, rows, [pathlib.Path(__file__).resolve(), pathlib.Path(_residences.__file__), _residences.LIST])
     work.of = areas, kit, mats, rows
     todo = [ref for ref in rows if not a.refs or ref in a.refs]
     done = build(todo, areas, rows, a.jobs, cache)

@@ -18,7 +18,9 @@ How to build one step by step, with an example and the usual mistakes: docs/inte
 ## Privacy and safety
 - Homes get invented, typical rooms. Never look for or copy the real inside of a private home, a listing's photos, a
   resident's name, a unit number or who lives where.
-- Residence halls: the lobby, lounges and dining rooms from what the university publishes, and one typical room type.
+- Residences of the university, large halls and small houses alike: the lobby, halls, stairs, corridors, laundries, study rooms, lounges and
+  dining halls from what the university publishes. NO student's room and NO flat can be entered (the owner, 28 December 2026: "none of the dorms
+  they shoud be able to walk into"): their doors are shut, with nothing built behind them. See "Residences" below.
   No real room numbers, no door-access, camera, alarm or guard details.
 - Police station, laboratories, plant, server and cash rooms: public lobby only; the rest are closed doors.
 - Mark each fact READ (with its source) or ESTIMATE. Unknown rooms get the typical room of their type, as ESTIMATE.
@@ -250,6 +252,17 @@ or a lift, or stands in another part. Pass `loose=True` where touching is meant 
     def build(I, b): ...
 
 Deterministic: only `b.rng(...)`, no clock, no sets iterated, no floats formatted by hand.
+
+### Residences
+
+`tools/interiors/residences.json` lists the residences of the university (why each: `refs/survey/university-housing.md`) and the names of the
+rooms that may stand open in one: `open` on every floor, `ground` on the ground floor and below. Every module draws its house as ever.
+Then `_residences.shut(I)`, called by `make_interiors.py` after any `build()`, takes away each room of a `house` in that list that one could reach
+and that has no such name, or that a flat was drawn with (`room.flat`), and makes its door a shut one (`I.close(rooms)`). So a room with a new name
+is shut until its name is written into the list. A `hall` is a large one drawn by hand: its module shuts the rooms itself, with
+`state="shut"` or `I.shut_door`. For both the test walks every opening, door, stair and lift that is not shut and fails if it comes into a student's room or a flat.
+Windows of what was taken away keep the made-up rooms behind their glass (`npm run fronts`). Private houses are not touched; the constant
+`PRIVATE_HOUSES_TOO` in `_residences.py` would shut their flats too (off: the owner has not decided).
 
 ### Like rooms
 

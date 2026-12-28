@@ -5,13 +5,13 @@ for the rest. A flat is cut out of its rectangle by rule: see _flat().
 """
 import math
 
-from . import _checks, _facade, _food_west_sets, _house, _rows_data, _sets
+from . import _checks, _facade, _food_west_sets, _house, _residences, _rows_data, _sets
 from ._builder import PlanError, area
 from ._dress import Dress
 
 G = 0.12
 ALL_OPEN = {"way/29631663", "way/822626746"}                 # every room of the ground floor is one, and none covers the panes before it
-OPEN = 3                                                    # flats a floor that one can walk into
+OPEN = 3                                                    # flats a floor that one can walk into; in a university residence none is (_residences.py)
 KINDS = (("own hall", "lobby"), ("hall+stair", "core"), ("hall", "lobby"), ("lobby", "lobby"), ("core", "core"), ("stairs", "core"), ("stair2", "spare"), ("corridor", "corridor"), ("passage", "corridor"), ("yard passage", "corridor"),
          ("link", "corridor"), ("house", "house"), ("shop", "shop"), ("store", "store"), ("bath", "F"), ("front", "F"), ("rear", "F"), ("corner", "F"), ("F", "F"), ("O", "O"))
 
@@ -438,13 +438,17 @@ class Block:
                 except Exception as e:                      # another door stands there already
                     if type(e).__name__ != "PlanError":
                         raise
+            elif k == 0 and "l" in self.s["flags"] and _residences.is_residence(self.b.ref) and not any(q.startswith("laundry") for q, _ in self.names):
+                self.join(r, self.room(0, "laundry", "bath", p.rect, S.laundry, 4, always=True), w)      # in place of a flat, which would be shut
             elif p.kind == "O" or use == "O":
                 self.offices(k, p, r, w)
                 n += 1
             else:
-                self.part = p
+                self.part, first = p, len(self.I.rooms)
                 self.flat(k, p, r, w)
                 self.part = None
+                for q in self.I.rooms[first:]:
+                    q.flat = True
                 n += 1
 
     # ---- a flat, a run of offices ---------------------------------------------------------------------

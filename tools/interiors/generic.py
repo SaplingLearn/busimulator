@@ -622,6 +622,7 @@ def twin(I, b, finish, looks, shut):
             ba = P.room(k, "bathroom", "bath", out(m + 1.35 + G, big - 1.1 - 2 * G), S.bath)
             pa = P.room(k, "passage", "hall", (None, m + G, ha[1], big - G) if side == 0 else (ha[0], m + G, None, big - G), S.hall, seat=False, coats=True, always=True,
                         cut=[(None, None, far, big - 1.1 - G) if side == 0 else (far, None, None, big - 1.1 - G)])
+            pa.flat = True                                  # the flat's own, though it is called a passage (_residences.py)
             bed = P.room(k, "bedroom", "bed", (None, big, wall - half, None) if side == 0 else (wall + half, big, None, None), S.bedroom)
             bend_ = c + bend
             oth = P.room(k, "small bedroom" if k else "garden room", "bed", (wall + half, big, bend_ - half, None) if side == 0 else (bend_ + half, big, wall - half, None), S.bedroom if k else S.study, **(dict(guest=True) if k else {}))
@@ -639,11 +640,11 @@ def aberdeen_21(I, b):
     twin(I, b, "T2", ("S4", "U2", "S1", "S12", "S6", "U3"), {(0, 1), (2, 0)})
 
 
-# ---- 141 Carlton Street: a big old family house ---------------------------------------------------------------------------------------
+# ---- 141 Carlton Street: a big old house, a residence of the university ---------------------------------------------------------------------------------------
 
 def cottage(I, b):
-    """A hall with the stair on its left, a long living room in the low wing, dining room and library along the right
-    side, the kitchen at the back; five bedrooms; a studio and a playroom under the roof."""
+    """A hall with the stair on its left, a long common room in the low wing, dining room and library along the right
+    side, the kitchen at the back: all of them shared. The rooms upstairs are students' own and shut (_residences.py)."""
     P = Plan(I, b, "T6", "S6", "H1", curtains="tied")
     P.floors((b.doors[0].y, 3.15), (3.85, 2.85), (7.3, 2.5))
     doors_first(I, b)
@@ -653,13 +654,13 @@ def cottage(I, b):
     st = (w + 0.02, 3.5, w + 2.12, 7.15)
     H = [P.room(0, "hall", "hall", (w, None, r, 8.6), S.hall, always=True), P.room(1, "landing", "hall", (w, None, r, 10.1), S.hall, coats=False), P.room(2, "attic landing", "hall", (w, None, r, 8.6), S.landing, kind="home")]
     P.stairs(H, st)
-    li = P.room(0, "living room", "best", (None, None, w - G, None), S.living, fire="fireplace_wood", piano="piano_grand", cut=[(w - 0.4, 13.0, None, None)])
-    di = P.room(0, "dining room", "best", (r + G, None, None, 5.9), S.dining, size="table_dining_large", fire="fireplace_wood")
+    li = P.room(0, "common room", "best", (None, None, w - G, None), S.living, fire="fireplace_wood", piano="piano_grand", cut=[(w - 0.4, 13.0, None, None)])
+    di = P.room(0, "dining hall", "best", (r + G, None, None, 5.9), S.dining, size="table_dining_large", fire="fireplace_wood")
     lb = P.room(0, "library", "best", (12.0 + G, 5.9 + G, None, 9.6), S.study)
     wc = P.room(0, "washroom", "bath", (r + G, 5.9 + G, 12.0, 7.7), S.washroom, 1, always=True)
     pa = P.room(0, "pantry", "kitchen", (r + G, 7.7 + G, 12.0, 9.6), S.closet, always=True)
-    ki = P.room(0, "kitchen", "kitchen", (r + G, 9.6 + G, None, None), S.kitchen)
-    ga = P.room(0, "garden room", "room", (w, 8.6 + G, r, None), S.living, tv=False)
+    ki = P.room(0, "shared kitchen", "kitchen", (r + G, 9.6 + G, None, None), S.kitchen)
+    ga = P.room(0, "lounge", "room", (w, 8.6 + G, r, None), S.living, tv=False)
     P.door(H[0], li, at=7.9), P.gap(H[0], di, at=2.3, w=1.4), P.door(H[0], wc), P.door(H[0], ga, at=r - 0.9, glazed=0.6), P.door(ga, ki), P.gap(di, lb, w=1.3), P.door(pa, ki), P.door(li, ga, at=11.0, w=1.3, leaves=2, glazed=0.6)
     a1 = P.room(1, "bedroom", "bed", (None, None, w - G, 8.4), S.bedroom, fire="fireplace_cold")
     a2 = P.room(1, "child's room", "bed", (None, 8.4 + G, w - G, None), S.child, cut=[(w - 0.4, 13.0, None, None)])

@@ -246,17 +246,21 @@ class Plan(Block):
             if open_ is not None and tag not in open_:
                 self.shut(r, e, (w[1] + w[2]) / 2)
                 continue
-            n = sum(map(ord, tag)) % 7
+            n, first = sum(map(ord, tag)) % 7, len(self.I.rooms)
             self.mood(tag, look, n)
             X, Z = (q[2] - q[0], q[3] - q[1])[::1 if w[0] in ("front", "back") else -1]
             if Z >= 7.6 and X >= 4.4 or X >= 9.0 and Z >= 4.2:
                 self.home(k, r, q, w, n)
                 self.mood()
+                for m in self.I.rooms[first:]:
+                    m.flat = True                           # _residences.py
                 continue
             self.part = type("Part", (), dict(rect=q, u0=q[0], v0=q[1], u1=q[2], v1=q[3], area=(q[2] - q[0]) * (q[3] - q[1])))
             self.flat(k, self.part, r, w)
             self.part = None
             self.mood()
+            for m in self.I.rooms[first:]:
+                m.flat = True
 
     def clear(self, k, q, axis, x, most=1.3):
         """The place nearest to x where a wall across the rectangle q (at u = x, or v = x for axis 1) ends beside the windows, not in one."""

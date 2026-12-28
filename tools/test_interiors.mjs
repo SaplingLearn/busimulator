@@ -13,6 +13,7 @@
 //             and out again, without a jump
 //   floors    from the front door on foot and by lift: every room of every floor can be reached, and
 //             nobody falls or gets out by another way than a door
+//   homes     in a residence of the university no student's room and no flat can be entered (tools/interiors/residences.json)
 //   next door from one building into the next through the ways between them, and back
 //   light     every room has some by day or from lamps, and lamps when it is dark
 //   drawing   triangles and draw calls of the fullest view, near parts everywhere
@@ -68,6 +69,23 @@ const collision = buildCollision({
 const world = (b, x, z) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw); return [b.x + x * c + z * s, b.z - x * s + z * c]; };
 const local = (b, x, z) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw), dx = x - b.x, dz = z - b.z; return [dx * c - dz * s, dx * s + dz * c]; };
 const entered = (b) => b.ports.some((o) => o.kind === 'entry');
+// what may stand open in a residence: as tools/interiors/_residences.py has it
+const HOMES = json('tools/interiors/residences.json'), PRIVATE = new RegExp(HOMES.private), SHARED = new Set(HOMES.open), BELOW = new Set(HOMES.ground);
+const labelOf = (name) => name.replace(/ \(\d+\)$/, '').replace(/ -?\d+[a-z]?$/, '').replace(/^(\d+|house ?\w+) /, '');
+/** The rooms of a residence one gets into from the street, through every opening, door, stair and lift that is not shut, and should not. */
+function homesOpen(b, kind) {
+  const ways = b.rooms.map(() => []), both = (p, q) => { ways[p].push(q); ways[q].push(p); };
+  for (const o of b.ports) if (o.b >= 0 && o.kind !== 'shut' && o.kind !== 'window' && o.door?.state !== 'shut') both(o.a, o.b);
+  for (const v of b.voids) both(v.lo, v.hi);
+  for (const l of b.lifts) for (const s of l.stops) both(l.stops[0].room, s.room);
+  const seen = new Set(), todo = b.ports.filter((o) => o.kind === 'entry' || o.link).map((o) => o.a);
+  while (todo.length) { const r = todo.pop(); if (!seen.has(r)) { seen.add(r); todo.push(...ways[r]); } }
+  return [...seen].map((i) => b.rooms[i]).filter((r) => {
+    const what = labelOf(r.name);
+    if (kind === 'hall' && (what === 'kitchen' || what === 'pantry')) return false; // (of its dining hall)
+    return PRIVATE.test(what) || (kind === 'house' && r.use !== 'lift' && !SHARED.has(what) && !(BELOW.has(what) && b.floors[r.floor].k <= 0));
+  });
+}
 const downs = new Map(); // how far a house stands under the avenue's level (tools/closeup/land.py DOWN); over it on the hotel's deck, where the outside's own heights have it in them already
 const nextDoor = new Map(); // decoded a second time: what is next to somebody's way out
 
@@ -101,6 +119,12 @@ for (const [ref, bytes, doors] of index.buildings) {
   for (const r of b.rooms) for (let i = 0; i < r.ring.length; i++) {
     const [ax, az] = r.ring[i], [bx, bz] = r.ring[(i + 1) % r.ring.length], L = Math.hypot(bx - ax, bz - az);
     if (L > 0.05 && !inRing(r.ring, (ax + bx) / 2 + (bz - az) / L * 0.01, (az + bz) / 2 - (bx - ax) / L * 0.01)) { fail(`${ref}: the outline of ${r.name} runs the wrong way round`); break; }
+  }
+
+  // ---- nobody walks into a student's room or a flat of a residence
+  if (HOMES.residences[ref]) {
+    const open = homesOpen(b, HOMES.residences[ref][1]);
+    check(!open.length, `${ref}: a residence, and no student's room or flat can be entered`, open.slice(0, 6).map((r) => r.name).join(', '));
   }
 
   // ---- the way in

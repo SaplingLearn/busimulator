@@ -145,6 +145,7 @@ class Room:
         self.trim = Mesh()            # skirtings and the like, model space
         self.shell = []               # (points, material, surface number or None)
         self.reached = False
+        self.flat = False             # a room inside a flat, whatever it is called (_residences.py)
 
     def __repr__(self):
         return f"<room {self.name!r} on {self.k}>"
@@ -184,6 +185,7 @@ class Opening:
         self.gap = math.dist(pa[0], pb[0])
         self.w = math.dist(pa[0], pa[1])
         self.trim, self.leaves, self.state, self.swing, self.facade = Mesh(), [], "open", None, None
+        self.made = {}                         # how its leaf and case were asked for, see Interior.close()
         self.link = None                       # the building an opening leads to, see Interior.link()
         self.light = 1.0                       # the share of the light a window's glass lets by
 
@@ -472,6 +474,7 @@ class Interior:
         platform, a tier or a gallery inside one of the rooms, or a hatch to look through."""
         o = self._cut("open", r1, r2, at, w, h, y)
         self._case(o, frame if w is not None else None, lining=frame or r1.o["wall"])
+        o.made = dict(frame=frame)
         self._sill(o, r1.o["floor"])
         return o
 
@@ -482,6 +485,7 @@ class Interior:
         o = self._cut("door", r1, r2, at, w, h, y)
         self._case(o, frame)
         self._sill(o, r2.o["floor"])
+        o.made = dict(leaf=leaf, frame=frame, style=style)
         self._leaves(o, leaf, leaves, hinge, into is r1, glazed, state, style)
         return o
 
@@ -521,6 +525,47 @@ class Interior:
         if sign:
             self._letters(o.trim, sign, w / 2, r.y + 1.55, 0.0, 0.16, 0.055, -0.04)
         return o
+
+    def close(self, rooms):
+        """Take rooms away again, with all that stands in them. A door from a room that stays into one of them becomes a shut
+        door with nothing behind it, at the same place and of the same size. After build() and _windows(), before finish()."""
+        gone = set(rooms)
+        if not gone:
+            return
+        within = lambda ring, y0, y1: any(r.holds((sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring))) and y0 < r.y + r.h and y1 > r.y - 0.01 for r in gone)
+        for low, high, *_ in self.stairs:
+            if (low in gone) != (high in gone):
+                raise PlanError(f"close: the stair {low.name} - {high.name} leads into a room that is taken away")
+        usual = next((o.made for o in self.ports if o.kind == "door" and o.made), {})
+        ports = []
+        for o in self.ports:
+            if o.a not in gone and o.b not in gone:
+                ports.append(o)
+            elif o.b is not None and (o.a in gone) != (o.b in gone):
+                r, e, (t0, t1) = (o.b, o.eb, o.tb) if o.a in gone else (o.a, o.ea, o.ta)
+                a, _, _, d, n = r.edge(e)
+                pa = tuple((a[0] + d[0] * t, a[1] + d[1] * t) for t in (t1, t0))
+                q = Opening("shut", r, e, (t0, t1), None, None, None, o.y0, o.y1, pa, tuple((p[0] - n[0] * 0.05, p[1] - n[1] * 0.05) for p in pa), n)
+                how = o.made if o.made.get("leaf") else {**usual, **o.made}
+                self._case(q, how.get("frame") or "trim_white", ("a",))
+                style = how.get("style")
+                self._leaves(q, how.get("leaf") or "door_panel", 2 if t1 - t0 > 1.25 else 1, "left", False, 0.0, "shut", "panel" if style in ("half", "glass", "vision") else style)
+                r.openings[e] = [(*x[:4], q) if x[4] is o else x for x in r.openings[e]]
+                ports.append(q)
+        self.ports = ports
+        keep = [x[0] not in gone for x in self.extra]
+        at = [sum(keep[:i]) for i in range(len(keep))]
+        self.extra = [x for x, k in zip(self.extra, keep) if k]
+        self.rooms = [r for r in self.rooms if r not in gone]
+        for i, r in enumerate(self.rooms):
+            r.i = i
+            r.shell = [(p, m, ("x", at[k[1]]) if isinstance(k, tuple) else k) for p, m, k in r.shell]
+        self.placed = [p for p in self.placed if p["room"] not in gone]
+        self.lamps = [x for x in self.lamps if x[0] not in gone]
+        self.solids = [x for x in self.solids if not within(*x[:3])]
+        self.walks = [x for x in self.walks if not within(*x[:3])]
+        self.stairs, self.ends, self.voids, self.rails = [[x for x in part if x[0] not in gone] for part in (self.stairs, self.ends, self.voids, self.rails)]
+        self.stair_runs = [x for x in self.stair_runs if not any(r in gone for r in x[1])]
 
     def entry(self, r, door=0, wall=None, at=None, w=1.0, h=2.2, leaves=None, frame="trim_dark", glazed=None, leaf=None, style=None, y=None):
         """Room r is joined to a facade door: the way in from the street. y: the height of the landing one steps on to
