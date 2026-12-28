@@ -32,7 +32,7 @@ const BENCH = 9;
 
 export function createArenaNight({ inner, uniforms, player, clock }) {
   const U = { uAlw: uniforms.uAlw, uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: 0 }, uBeat: { value: 0 }, uIce: { value: 1 }, uFlood: { value: 0 } };
-  const now = { phase: 0, period: 0, left: 0, fill: 0 }, match = createMatch(11), N = new Float64Array(8), NEXT = 0, PAINT = 1, HOURS = 2, BEAT = 3, MS = 4, SHARE = 5, OFF_ = 6; N[SHARE] = 0.7; N[OFF_] = 3;
+  const now = { phase: 0, period: 0, left: 0, fill: 0 }, match = createMatch(11), N = new Float64Array(8), NEXT = 0, PAINT = 1, HOURS = 2, BEAT = 3, MS = 4, SHARE = 5, OFF_ = 6, LIMIT = 7; N[SHARE] = 0.7; N[OFF_] = 3; N[LIMIT] = NIGHT.reach;
   let set = null, I = null, crowd = null, plan = null, planDay = -1, score = [0, 0], shown = false;
   const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), view = { camera: null, frustum };
   N[HOURS] = -1; N[NEXT] = N[PAINT] = -1;
@@ -119,11 +119,12 @@ export function createArenaNight({ inner, uniforms, player, clock }) {
     // the nearest spectators are real: chosen anew now and then, with a margin, so that nobody changes back and forth
     if ((N[NEXT] -= dt) <= 0 || leapt) {
       N[NEXT] = NIGHT.every;
-      for (let s = 0; s < near.length; s++) { const f = near[s]; if (f && (!inBowl || f.r > now.fill || !close(f, cx, cy, cz, e, (NIGHT.reach * 1.12) ** 2, -0.1))) { near[s] = null; f.slot = -1; crowd.setVisible(s, false); blocks[f.block].mesh.userData.hide(f.at, false); } }
-      if (inBowl && night) for (let r = 4; r <= NIGHT.reach; r += 3) {
+      for (let s = 0; s < near.length; s++) { const f = near[s]; if (f && (!inBowl || f.r > now.fill || !close(f, cx, cy, cz, e, (N[LIMIT] * 1.12) ** 2, -0.15))) { near[s] = null; f.slot = -1; crowd.setVisible(s, false); blocks[f.block].mesh.userData.hide(f.at, false); } }
+      N[LIMIT] = NIGHT.reach; // (once all are used up those farther off than the rest of the crowd here have to go: the next look finds the nearer ones)
+      if (inBowl && night) for (let r = 3; r <= NIGHT.reach; r += 1.5) {
         for (let i = 0; i < seats.length; i++) {
-          const f = seats[i]; if (f.slot >= 0 || f.r > now.fill || !close(f, cx, cy, cz, e, r * r, 0.25)) continue;
-          let s = 0; while (s < near.length && near[s]) s++; if (s === near.length) { r = 99; break; }
+          const f = seats[i]; if (f.slot >= 0 || f.r > now.fill || !close(f, cx, cy, cz, e, r * r, 0)) continue;
+          let s = 0; while (s < near.length && near[s]) s++; if (s === near.length) { N[LIMIT] = Math.max(3, r - 1); r = 99; break; }
           near[s] = f; f.slot = s; crowd.setLook(s, double(f)); crowd.setTransform(s, f.x, f.y, f.z, f.h); crowd.setSpeed(s, 0); crowd.setIdleTime(s, mix(f.k, 3) * 24); crowd.setPose(s, f.stands ? POSE.stand : POSE.sit, true); f.pose = -1;
           LIT[2] = f.light * 4; LIT[5] = f.light * 1.9; crowd.setLight(s, LIT); crowd.setVisible(s, true); blocks[f.block].mesh.userData.hide(f.at, true);
         }

@@ -142,8 +142,8 @@ void main() {
   } else {
     if (aB > 2.5) { if (iU.w > 0.5 && aK > 6.5 || iU.w > 0.5 && position.z < -0.8) p = vec3(0.0, 1.0, 0.0); p.x += 0.12 * sin(iM.x) * iM.y * step(p.z, -0.3); }
     if (keeper > 0.5) p.x *= 1.18;
-    p = pitch(p, 0.95, -iM.z); n = pitch(n, 0.0, -iM.z);
-    if (aB > 2.5 && iM.w < 0.5) p.y = max(p.y - 0.18 * iM.z * step(p.z, -0.55), 0.02);
+    p = pitch(p, 0.95, iM.z); n = pitch(n, 0.0, iM.z);
+    if (aB > 2.5 && iM.w < 0.5) p.y = max(p.y, 0.02);
   }
   p.y -= (iM.w > 0.5 ? 0.42 : 0.07 * iM.y + 0.1 * keeper) * step(0.45, position.y) ;
   n = turned(n, iP.w);
