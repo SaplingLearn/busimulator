@@ -87,6 +87,8 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 - The built room behind a pane (`src/glass-inside.js`): the picture's alpha says how far away the pane is for which it was drawn, so
   a wall, a sign or another house in between never shows it. A pane changes over as a whole, in 0.6 s, when one comes near. How bright: `DAY`, `LAMPS` there.
   A house that is dropped keeps its rooms until they have faded (`h.leaves` in `src/interiors.js`). `node tools/test_front_glass.mjs`.
+  After dark the walls show it as long as the light of shops and halls is on, so one room is never bright behind one pane and black behind the next;
+  late at night only the lit windows do (`sharesOf`).
   In that picture the inside's own frame, bars and glass of a pane are left out, the outside has its own (`PANES.frames`, `_framed` in `src/interiors-building.js`),
   and a dark sheet under each upper floor hides what stands on it from below. The people in there are drawn too, the nearest 17 at most, about 5,000
   triangles (`src/interiors-people.js`). Which rooms are ready first: "Loading" in `docs/plan-interiors.md`.

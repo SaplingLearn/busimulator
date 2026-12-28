@@ -2,7 +2,7 @@
 //   node tools/test_front_glass.mjs
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { INSIDE_GLSL, LAST, NEAR, SLACK, isPane, reachOf, toPane } from '../src/glass-inside.js';
+import { INSIDE_GLSL, LAST, NEAR, SLACK, isPane, reachOf, sharesOf, toPane } from '../src/glass-inside.js';
 import { fronts, looksOf } from './bake_fronts.mjs';
 import { CELL, STEP, STOREYS, frontUniforms, kitFor, layerOf, useFronts } from '../src/front-looks.js';
 import { KIT_NAMES } from '../src/room-kits.js';
@@ -57,6 +57,11 @@ for await (const h of fronts()) {
 }
 // the file, as the shader reads it: before the middle of a wide pane, on its own storey, its own kind of room is found
 const { file: made, left } = looksOf(all), file = JSON.parse(JSON.stringify(made)), rows = [];
+for (const night of [0, 0.3, 0.7, 1]) for (const shops of [0, 0.2, 0.6, 1]) {
+  const s = sharesOf(night, shops * (night > 0 ? 1 : 0), {}), day = sharesOf(0, 0, {}).wall, lamps = sharesOf(1, 0, {}).lit;
+  ok(Math.abs(s.wall + s.lit - (day * (1 - night) + lamps * night)) < 1e-9 && s.wall >= 0 && s.lit >= 0, 'a lit window is as bright as before, whoever shows it');
+}
+ok(sharesOf(1, 1, {}).lit === 0 && sharesOf(1, 0.2, {}).wall === 0, 'the walls show it in the evening, only lit windows late at night');
 ok(left === 0, `${left} rooms without a look`);
 ok(JSON.stringify(file).length < 200_000, 'the file has grown');
 ok(useFronts(file, (i, texel, v) => { (rows[i] ??= [])[texel] = v; }) === file.looks.length && rows.every((r) => KIT_NAMES[r[0][0]] && r[1].length === 4), 'the looks do not arrive');

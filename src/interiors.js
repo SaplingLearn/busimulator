@@ -146,7 +146,7 @@ export function createInteriors(ctx, target, say = () => null) {
   }
   const insiders = off || params.get('insiders') === '0' ? null : createInsiders({ inner, uniforms, player, clock, say });
   const planes = [0, 1, 2, 3].map(() => new THREE.Plane());
-  const panes = createGlassInside({ renderer, inner, uniforms, quality: () => ctx.preset }); // the same rooms behind the glass of the front
+  const panes = createGlassInside({ renderer, inner, uniforms, quality: () => ctx.preset, shops: glassUniforms.glassShops }); // the same rooms behind the glass of the front
   const NONE = [];
 
   // ---- files -------------------------------------------------------------------------------------
