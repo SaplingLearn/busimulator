@@ -9,10 +9,11 @@
 // Levels: 0 is drawn within about 12 m (seats behind real glass, shut lines, lamps, wheels apart),
 // 1 to about 50 m (the same skin with fewer points), 2 beyond (outline, glass, lamps, wheels).
 import { curve, clamp, lerp, smooth, VIEW, cut, cutLine, cutSeam, cutPatch, cutRing, mend, clipX, circle, arch, rect, inset, shell, probe, mirrorX, inside, move, turn, flat, box, blob, tube, lathe, grid } from './vehicle-kit.js';
+import { sitter } from './vehicle-people.js';
 
 // ---- materials --------------------------------------------------------------------------------------
 /** Surface classes (src/vehicle-paint.js). */
-export const CLS = { matte: 0, paint: 1, glass: 2, metal: 3, lens: 4, room: 5, mesh: 6, gloss: 7, face: 8, tyre: 9, seam: 10, head: 11, tail: 12, disc: 13, grille: 14 };
+export const CLS = { matte: 0, paint: 1, glass: 2, metal: 3, lens: 4, room: 5, mesh: 6, gloss: 7, face: 8, tyre: 9, seam: 10, head: 11, tail: 12, disc: 13, grille: 14, person: 15 };
 /** Panels, as far as the lacquer tells them apart (each hangs a little differently, one may come from another car). */
 export const PANEL = { wing: 1, front: 2, rear: 3, quarter: 4, bonnet: 5, boot: 6, bumperF: 7, bumperR: 8, roof: 9, pillar: 10 };
 /** Lamp codes. */
@@ -36,7 +37,7 @@ export const MATS = {
   reverse: M(0xd9dbdc, CLS.lens, { lamp: LAMP.reverse }), reflA: M(0xa85312, CLS.lens), reflR: M(0x6a0a0c, CLS.lens),
   headU: M(0, CLS.head, { lamp: LAMP.head, patch: true, kind: 0 }), tailU: M(0, CLS.tail, { lamp: LAMP.tail, patch: true, kind: 0 }), brakeDisc: M(0, CLS.disc), rubberM: M(0x1b1b1d),
   plate: M(0xe4e3dc), plateDark: M(0x141516), mirror: M(0x9fb0bb, CLS.metal),
-  skin: M(0x8a5f49, CLS.room), coat: M(0x2a3242, CLS.room), hair: M(0x1d1613, CLS.room), permit: M(0xe2ded2),
+  permit: M(0xe2ded2),
   white: M(0xe9e9e6, CLS.paint), whiteRib: M(0xcfcfcb, CLS.paint), wood: M(0x6f5b43), alu: M(0xa4a7aa, CLS.metal), rubber: M(0x131314), yellow: M(0xe0a11c, CLS.paint),
 };
 const T = MATS;
@@ -50,7 +51,8 @@ export const tint = (k) => as(MATS.glass, { ao: k });
 /** A grille: tone of its slats (0 .. 1, as seen), kind 0 slats across, 1 honeycomb, 2 upright bars. */
 export const grille = (tone, kind) => ({ ...M(0, CLS.grille), asIs: [tone, 0, kind / 8] });
 /** Glass of the middle bodies: one sees through it to the far side (src/vehicle-paint.js). belt, top: heights of the windows; seat: z of the front seats' cushions. */
-export const pane = (belt, top, seat) => ({ ...M(0, CLS.glass), asIs: [belt / 4, top / 4, (seat + 4) / 8] });
+export const pane = (belt, top, seat) => // (seat 4: the windscreen of something big, belt: the middle of the driver's head)
+  ({ ...M(0, CLS.glass), asIs: [belt / 4, top / 4, (seat + 4) / 8] });
 const lr = (sd, o) => (sd > 0 ? o === 'amb' ? T.ambR : T.redR : o === 'amb' ? T.ambL : T.redL);
 
 // ---- cars, vans, cabs: the numbers --------------------------------------------------------------------
@@ -253,7 +255,7 @@ function car(spec, L) {
       if (S.chromeDlo) gh = cut(gh, VIEW.side, inner, T.gloss, { pick: isSide });
       let hi = 99;
       for (const [u, w] of [...D.posts, [-99, 0]]) { const p = clipX(inset(inner, near ? -0.016 : -0.012), u + w / 2, hi); if (p) panes.push(p); hi = u - w / 2; }
-      for (const [k, p] of panes.entries()) { const u = p.reduce((a, q) => a + q[0], 0) / p.length; gh = near ? cut(gh, VIEW.side, p, tint(k ? dark : 0.36), { pick: isSide, into: glass }) : cut(gh, VIEW.side, p, midPane(u), { pick: isSide }); }
+      for (const [k, p] of panes.entries()) { const u = p.reduce((a, q) => a + q[0], 0) / p.length; gh = near ? cut(gh, VIEW.side, p, tint(k ? dark : 0.22), { pick: isSide, into: glass }) : cut(gh, VIEW.side, p, midPane(u), { pick: isSide }); }
     } else if (S.van) gh = cut(gh, VIEW.side, dlo, T.glass, { pick: isSide });
   }
   // windscreen and rear glass
@@ -263,7 +265,7 @@ function car(spec, L) {
   if (!far || S.van) {
     const outer = screen(0, 0.0, top + 0.02, S.van ? 1.13 : 1.105), glassF = screen(0, 0.05, top - 0.035, S.van ? 1.05 : 1.035);
     if (!far) gh = cut(gh, VIEW.front, outer, T.frit, { pick: isFront });
-    gh = cut(gh, VIEW.front, glassF, near ? tint(0.3) : far ? T.glass : midPane(0.2), near ? { pick: isFront, into: glass } : { pick: isFront });
+    gh = cut(gh, VIEW.front, glassF, near ? tint(0.2) : far ? T.glass : midPane(0.2), near ? { pick: isFront, into: glass } : { pick: isFront });
   }
   if (S.glassR && !far) {
     const b = S.trunk ? 0.1 : S.van ? 0.25 : 0.22, k = S.van ? 0.92 : 1.0;
@@ -562,9 +564,8 @@ function interior(all, S, g, belt, hw) {
   all.push(...box(0, wy + 0.1, -(wu + 0.1), 0.26, 0.15, 0.02, M(0x0a0d12, CLS.gloss)));
   if (!S.van) { const y = S.hei - 0.17, u = g.ws[1] + 0.12; all.push(...blob(0, y, -u, 0.24, 0.065, 0.04, T.trim, { p: 4, nu: 8, nv: 3 })); }
   // a driver (only in a car that drives)
-  const m = (q) => as(q, { var: VAR.driver }), x = -sx, z = -front + 0.14;
-  all.push(...turn(blob(x, hip + 0.3, z, 0.44, 0.6, 0.27, m(T.coat), { p: 2.8, nu: 10, nv: 6 }), 'x', 0.12, [0, hip, z]), ...blob(x, hip + 0.73, z + 0.05, 0.165, 0.235, 0.2, m(T.skin), { p: 2.2, nu: 8, nv: 6 }), ...blob(x, hip + 0.775, z + 0.075, 0.19, 0.2, 0.21, m(T.hair), { p: 2.3, nu: 8, nv: 5 }));
-  for (const s of [-1, 1]) all.push(...tube([[x + s * 0.21, hip + 0.48, z], [x + s * 0.24, hip + 0.22, z - 0.12], [x + s * 0.14, wy + 0.06, -wu + 0.04]], 0.048, m(T.coat), 6), ...blob(x + s * 0.14, wy + 0.08, -wu + 0.02, 0.08, 0.09, 0.08, m(T.skin), { p: 2.2, nu: 6, nv: 3 }));
+  const who = { hip: hip - 0.03, z: -front + 0.12, v: VAR.driver, cls: CLS.person };
+  all.push(...sitter({ ...who, x: -sx, wheel: [wy + 0.05, -wu, 0.15] }), ...sitter({ ...who, x: sx, side: 1 }));
 }
 
 export { car, CARS, CAB, GRID };

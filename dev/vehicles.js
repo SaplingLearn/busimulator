@@ -23,7 +23,7 @@ const col = (h) => new THREE.Color(h);
 window.BODIES = BODIES.map((b) => ({ name: b.name, len: b.len, hei: b.hei }));
 window.show = (o) => {
   if (o.hour !== undefined) ctx.clock.setHours(o.hour);
-  ctx.focus.set(0, 0, 0); camera.position.set(...o.cam); camera.lookAt(...o.at); camera.updateMatrixWorld();
+  ctx.focus.set(0, 0, 0); camera.fov = o.fov ?? 60; camera.updateProjectionMatrix(); camera.position.set(...o.cam); camera.lookAt(...o.at); camera.updateMatrixWorld();
   dn.update(0, ctx);
   const V = fleet.v; fleet.begin(); let x = o.x0 ?? 0, np = 0; fleet.uniforms.uNight.value = ctx.clock.night; fleet.uniforms.uBlink.value = 1; pools.material.uniforms.uNight.value = ctx.clock.night;
   o.bodies.forEach((n, k) => {

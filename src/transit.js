@@ -2423,6 +2423,23 @@ function trains_rider(B, x, z, floor, sits, n) {
   trains_round(B, x - 0.016, z, [[neck + 0.13, 0.074], [neck + 0.21, 0.094], [neck + 0.29, 0.076], [neck + 0.325, 0]], hair);
   B.lamp = was;
 }
+/** Who drives: high enough to be seen over the desk, in a light shirt, both hands on it. hip: the height of the seat. */
+function trains_driver(B, x, z, hip) {
+  const was = B.lamp, shirt = rgb(0xb9cbdc), skin = rgb(0xc98f68), hair = rgb(0x2a1c14), dark = rgb(0x2b3140); B.lamp = TRAINS_LAMP.rider;
+  trains_taper(B, x, z, hip, hip + 0.4, 0.12, 0.17, 0.115, 0.215, shirt); trains_taper(B, x, z, hip + 0.4, hip + 0.52, 0.115, 0.215, 0.06, 0.07, shirt);
+  trains_taper(B, x + 0.124, z, hip + 0.1, hip + 0.44, 0.005, 0.018, 0.005, 0.028, dark); // a tie
+  for (const s of [-1, 1]) {
+    B.beam([x, hip + 0.42, z + s * 0.235], [x + 0.1, hip + 0.17, z + s * 0.285], 0.09, 0.09, shirt, false); B.beam([x + 0.1, hip + 0.17, z + s * 0.285], [x + 0.36, hip + 0.22, z + s * 0.19], 0.075, 0.075, shirt, false);
+    B.beam([x + 0.36, hip + 0.22, z + s * 0.19], [x + 0.45, hip + 0.22, z + s * 0.17], 0.06, 0.08, skin);
+  }
+  const n = hip + 0.52;
+  trains_round(B, x + 0.01, z, [[n - 0.02, 0.055], [n + 0.06, 0.053]], skin, 8);
+  trains_round(B, x + 0.02, z, [[n + 0.035, 0.03], [n + 0.075, 0.066], [n + 0.15, 0.08], [n + 0.215, 0.078], [n + 0.25, 0.05]], skin, 8);
+  trains_round(B, x - 0.006, z, [[n + 0.09, 0.07], [n + 0.17, 0.092], [n + 0.24, 0.089], [n + 0.275, 0.055], [n + 0.285, 0]], hair, 8);
+  B.quad([x + 0.098, n + 0.12, z - 0.012], [x + 0.098, n + 0.12, z + 0.012], [x + 0.093, n + 0.17, z + 0.008], [x + 0.093, n + 0.17, z - 0.008], skin); // the nose
+  for (const s of [-1, 1]) B.quad([x + 0.0985, n + 0.165, z + s * 0.031 - 0.012], [x + 0.0985, n + 0.165, z + s * 0.031 + 0.012], [x + 0.0985, n + 0.178, z + s * 0.031 + 0.012], [x + 0.0985, n + 0.178, z + s * 0.031 - 0.012], hair);
+  B.lamp = was;
+}
 /**
  * What one sees through the panes: floor, walls, ceiling with two strips of lamps, seats in pairs, poles and riders.
  * xa..xb: the room; doors: [from, to] of the doorways; seed: another crowd in every section.
@@ -2569,7 +2586,7 @@ function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, fac
     B.quad([inner, 0.5, -hw + 0.05], [inner, 0.5, hw - 0.05], [inner, 2.94, hw - 0.05], [inner, 2.94, -hw + 0.05], R.bulkhead);
     B.quad([inner, 0.5, -hw + 0.05], [xf - 0.05, 0.5, -nw + 0.05], [xf - 0.05, 0.5, nw - 0.05], [inner, 0.5, hw - 0.05], R.floor); B.quad([inner, 2.94, -0.95], [xf - 0.3, 2.94, -0.9], [xf - 0.3, 2.94, 0.9], [inner, 2.94, 0.95], R.ceiling);
     trains_taper(B, xf - 0.32, 0, 0.5, 1.38, 0.28, nw - 0.12, 0.2, nw - 0.14, R.console);
-    if (role === 'head') { trains_taper(B, xf - 0.95, 0.1, 0.5, 0.98, 0.2, 0.22, 0.22, 0.25, R.seatBack); trains_rider(B, xf - 0.95, 0.1, 0.56, true, 4); }
+    if (role === 'head') { trains_taper(B, xf - 1.0, 0.1, 0.5, 1.16, 0.2, 0.22, 0.22, 0.25, R.seatBack); trains_driver(B, xf - 0.95, 0.1, 1.2); }
     B.lamp = 0;
     const fx = (y, d = 0) => xf - lean(y) + d; // a point on the front face, d proud of it
     const fq = (za, zb, ya, yb, d, c) => B.quad([fx(ya, d), ya, za], [fx(ya, d), ya, zb], [fx(yb, d), yb, zb], [fx(yb, d), yb, za], c);
