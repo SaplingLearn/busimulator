@@ -2372,7 +2372,7 @@ function trains_lamp(B, x, ya, yb, za, zb, d, c) {
  *  flat edge at the bottom (y - r cos(PI / sides)) for an even `sides`. */
 function trains_wheel(B, x, y, r, za, zb, sides, cRim, cFace) {
   const ring = [];
-  for (let i = 0; i < sides; i++) { const a = (i / sides) * Math.PI * 2; ring.push([x + Math.cos(a) * r, y + Math.sin(a) * r]); }
+  for (let i = 0; i < sides; i++) { const a = (i / sides) * Math.PI * 2; ring.push([x + Math.cos(a) * r, Math.min(y + Math.sin(a) * r, 0.485)]); } // (not up through the floor of the car)
   for (let i = 0; i < sides; i++) {
     const [ax, ay] = ring[i], [bx, by] = ring[(i + 1) % sides];
     B.quad([ax, ay, za], [bx, by, za], [bx, by, zb], [ax, ay, zb], cRim);
