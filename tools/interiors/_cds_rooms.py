@@ -159,7 +159,10 @@ def glazing(H, seats):
         top = min(y1, slope(hi) - 0.55, step_y(24) - 0.12 if hi > 17.2 else y1)   # it ends at their black underside
         if hi - lo > 0.6:
             w("s", 5.08 - 0.004 * k, lo, hi, y0, top, 2)
+    for lo, hi in ((30.7, 33.5), (33.58, 36.35), (36.6, 38.85), (38.93, 41.15)):   # and on beside the open slot and the front hall
+        w("s", 4.99, lo, hi, y0, min(slope(hi) - 0.55, step_y(15) - 0.14), 2)
     w("s", 0.0, 60.6, 66.3, y0, y1), w("s", 0.0, 66.7, 79.7, y0, 4.5)
+    w("e", 80.25, 0.6, 4.8, y0, 4.5), w("e", 85.35, 5.55, 9.55, y0, 3.3)       # the classroom and the vestibule at the east end
     for lo, hi in ((6.4, 11.0), (11.1, 15.7), (15.8, 20.4), (20.5, 25.0), (25.1, 29.2)):
         w("w", 5.27, lo, hi, y0, y1)
     w("n", 30.79, 6.9, 13.4, y0, y1)
@@ -681,7 +684,7 @@ def front_of(H, r, desk, screen, clock="right"):
     for i in range(n):
         for j in range(k):
             I.ceil_put(r, "strip_hung", u0 + (u1 - u0) * (i + 0.5) / n, v0 + (v1 - v0) * (j + 0.5) / k, 0, drop=0.35)
-    I.wall_put(r, "clock_wall", clock, v0 + 1.2, y=0.4)
+    I.wall_put(r, "clock_wall", clock, v0 + (5.6 if r.k == 0 else 1.2), y=0.4)
 
 
 def teaching_first(H, rng):

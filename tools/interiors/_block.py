@@ -10,6 +10,7 @@ from ._builder import PlanError, area
 from ._dress import Dress
 
 G = 0.12
+ALL_OPEN = {"way/29631663", "way/822626746"}                 # every room of the ground floor is one, and none covers the panes before it
 OPEN = 3                                                    # flats a floor that one can walk into
 KINDS = (("own hall", "lobby"), ("hall+stair", "core"), ("hall", "lobby"), ("lobby", "lobby"), ("core", "core"), ("stairs", "core"), ("stair2", "spare"), ("corridor", "corridor"), ("passage", "corridor"), ("yard passage", "corridor"),
          ("link", "corridor"), ("house", "house"), ("shop", "shop"), ("store", "store"), ("bath", "F"), ("front", "F"), ("rear", "F"), ("corner", "F"), ("F", "F"), ("O", "O"))
@@ -88,6 +89,22 @@ class Part:
             if best:
                 self.u0, self.v0, self.u1, self.v1 = best
                 self.size()
+
+
+    def behind_glass(self, b, d=0.28):
+        """Back from windows whose panes stand in this wall, or inside of it: only a wall behind the pane gets an opening."""
+        for w in b.windows:
+            side = {0: 1, 90: 2, 180: 3, 270: 0}.get(round(w.facing / 10) * 10 % 360)
+            if side is None:
+                continue
+            at, along, lim = (w.v, w.u, (self.u0, self.u1)) if side % 2 else (w.u, w.v, (self.v0, self.v1))
+            r = list(self.rect)
+            s = 1 if side < 2 else -1
+            if lim[0] < along < lim[1] and -0.9 < (r[side] - at) * s < 0.06:
+                r[side] = at + s * d
+                self.u0, self.v0, self.u1, self.v1 = r
+                self.size()
+                self.moved = True
 
 
 def follow(b, rect, others, sides=(1, 3, 0, 2), reach=4.4):
@@ -193,6 +210,8 @@ def build(I, b, s, floors, cellar):
         p.fit(b)
     for p in parts:
         p.grow(b, parts)
+        if b.ref in ALL_OPEN and p.kind == "O":
+            p.behind_glass(b)
     for p in parts:                                         # a hall reaches to the stair behind it
         for q in parts:
             if p.kind == "lobby" and q.kind == "core" and G < q.v0 - p.v1 < 1.6 and min(p.u1, q.u1) - max(p.u0, q.u0) > 0.9 and not any(shared(p.rect, x.rect) and shared(p.rect, x.rect)[0] == "back" for x in parts if x is not q):
@@ -384,6 +403,8 @@ class Block:
         self.rng.shuffle(order)
         order.sort(key=lambda p: "=" not in p.name)         # food places first: the store behind one opens off it
         most = OPEN if use != "O" and len(cand) > OPEN + 1 else 5
+        if k == 0 and self.b.ref in ALL_OPEN:
+            most = len(cand)
         for p in order:
             if (id(p), k) in self.done:
                 continue
@@ -410,7 +431,7 @@ class Block:
                 for d in self.b.doors:
                     if p.kind == "shop" and p.u0 < d.u < p.u1 and p.v0 - 2.2 < d.v < p.v0 + 0.3 and not any(o.kind == "entry" and o.facade is d for o in self.I.ports):
                         self.I.entry(q, d)
-            elif n >= most or not lit and p.area > 20:
+            elif n >= most or not lit and p.area > 20 and most < len(cand):
                 side = {"left": "right", "right": "left", "front": "back", "back": "front"}[w[0]]
                 try:
                     self.I.shut_door(r, side, (w[1] + w[2]) / 2, w=min(0.86, w[2] - w[1] - 0.12), leaf=self.fin.doors["leaf"], frame=self.fin.doors["frame"], style=self.fin.doors["style"])
@@ -444,7 +465,7 @@ class Block:
             near = [x.rect for x in self.I.rooms if x.k == k] + [x.rect for x in self.parts if x is not p] + [cell(lo + j * (c + G), lo + j * (c + G) + c) for j in range(n) if j != i]
             label, finish, what, args = ("classroom", "best", S.classroom, ()) if big > 44 and k < 2 else ("seminar room", "best", S.seminar, ()) if big > 24 and self.rng.random() < 0.4 else \
                 ("reading room", "best", S.library, ()) if big > 26 and self.rng.random() < 0.3 else ("office", "room", S.office, (1 if big < 15 else 2 if big < 24 else 4,))
-            m = self.room(k, label, finish, q, what, *args, poly=follow(self.b, q, near))
+            m = self.room(k, label, finish, q, what, *args, poly=None if getattr(p, "moved", False) else follow(self.b, q, near))
             self.join(r, m, (side, max(a, s), min(b, t)))
 
     def flat(self, k, p, r, wall):
