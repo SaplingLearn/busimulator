@@ -22,7 +22,7 @@ const sheet = glyphSheet(GLYPHS); signSheet(sheet);
 // kerb lines at z = -7 and 7, walls at z = 12 and -12
 { const n = 512, half = 32, d = new Float32Array(n * n * 4);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const z = ((j + 0.5) / n) * 2 * half - half, o = (j * n + i) * 4; d[o] = Math.max(-8, Math.min(8, Math.abs(z) - 7)); d[o + 1] = Math.min(7, Math.abs(12 - Math.abs(z))); d[o + 3] = 1; }
-  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; U.lookField.value = t; U.lookBox.value.set(-half, -half, 1 / (2 * half), 1 / (2 * half)); }
+  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.FloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; renderer.getContext().getExtension("OES_texture_float_linear"); U.lookField.value = t; U.lookBox.value.set(-half, -half, 1 / (2 * half), 1 / (2 * half)); }
 
 const scene = new THREE.Scene(), night = q.get('hour') === 'night', low = q.get('hour') === 'low';
 const sun = new THREE.DirectionalLight(night ? 0x9ab0e0 : low ? 0xffa868 : 0xfff0dc, night ? 0.25 : low ? 1.9 : 2.3); sun.position.set(...(low ? [-60, 10, 14] : [-30, 40, 22])); scene.add(sun);
@@ -31,6 +31,7 @@ U.lookState.value.set(night ? 1 : 0, level, 0.6, 0); U.lookWet.value = Number(q.
 skyUniforms.skySun.value.copy(sun.position).normalize(); skyUniforms.skySunVis.value = night ? 0 : 1;
 
 const R = new FlatBuilder(), S = new FlatBuilder(), M = new FlatBuilder(true); M.y = 0;
+S.frame = [1, 0];
 const col = (name, hex = PALETTE[name]) => Object.assign(R.color(hex), { kind: KIND[name] });
 const lane = { w: 3.3, at: 1.65 }, along = (b, x0, x1, z0, z1, c, half = 7) => { const v = (x, z) => { b.at = [x + 40, -z, half]; const i = b.vert(x, 0, z, c); b.at = null; return i; }; b.quad(v(x0, z0), v(x1, z0), v(x1, z1), v(x0, z1)); };
 R.lane = lane; along(R, -32, 32, -7, 7, col('road'));

@@ -44,7 +44,7 @@ export const PAINT_HEAD = /* glsl */ `
 /** After what lies under it is worked out as c. A.b tears its edge; wheel, 0..1: tyres run here; torn: a crack; lift, 0..1: stones stand up. */
 export const PAINT_BODY = /* glsl */ `
       {
-        float shred = A.b, chip = (0.004 + 0.045 * age * age + 0.014 * wheel) * smoothstep(0.42, 0.78, shred) * (1.0 - smoothstep(0.03, 0.1, px));
+        float shred = A.b, chip = ((0.05 * age * age + 0.016 * wheel) * smoothstep(0.53, 0.72, shred) + 0.003 * shred) * (1.0 - smoothstep(0.03, 0.1, px));
         if (vMark.w < 0.0) {
           float d = (S.r - 0.5) * ${(2 * SHEET.reach).toFixed(3)}, w = clamp(length(dS), 1e-4, 0.08);
           under = int(-vMark.w - 0.5); inside = d - chip;

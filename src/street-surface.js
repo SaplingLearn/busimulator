@@ -227,7 +227,7 @@ const body = /* glsl */ `
   float near_ = full && stone_ ? 1.0 - smoothstep(0.02, 0.045, px) : 0.0, lift = 0.38, smooth_ = 0.0; vec2 skin = vec2(0.0), face = vec2(0.0); vec4 A = vec4(1.0, 1.0, 0.5, 0.0);
   if (near_ > 0.0) {
     A = mix(A, sRelief(P, Dx, Dy, 3), near_);
-    if (road_) { vec4 R = sRelief(P, Dx, Dy, 0); grain = 0.72 * R.b; lift = R.a; skin = R.rg; }
+    if (road_) { vec4 R = sRelief(P, Dx, Dy, 0); grain = 0.82 * R.b; lift = R.a; skin = R.rg; }
   }
   vec2 dA = vec2(dFdx(A.r), dFdy(A.r)) * 0.04, rimA = vec2(0.0);
   if (mid_ && !(road_ && near_ >= 1.0)) {
@@ -512,7 +512,7 @@ const body = /* glsl */ `
 const SHINE_GLSL = /* glsl */ `
   if (lookState.y > 1.5 && lookState.x < 0.5 && gShine > 0.0) {
     vec3 V = -normalize(gE), H = normalize(V + skySun); float m = max(dot(normalize(vec3(-gSlope.x, 1.0, -gSlope.y)), H), 0.0), f = 1.0 - max(dot(V, H), 0.0);
-    reflectedLight.directDiffuse += reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.03)) * (0.8 * gShine * pow(m, 20.0) * (0.04 + 0.96 * f * f * f * f * f) * (1.0 - 2.0 * lookState.x));
+    reflectedLight.directDiffuse += reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.03)) * (1.5 * gShine * pow(m, 20.0) * (0.04 + 0.96 * f * f * f * f * f) * (1.0 - 2.0 * lookState.x));
   }`;
 
 const put = (src, at, text) => { if (!src.includes(at)) throw new Error(`street surface: ${at} is gone from three.js`); return src.replace(at, () => text); };
