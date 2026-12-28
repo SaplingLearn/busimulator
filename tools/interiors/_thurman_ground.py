@@ -349,7 +349,7 @@ def gallery(H):
     for k, u in enumerate((66.4, 69.4, 72.0)):
         hang(H, r, "front", u, 1.3, 1.3, 80 + k, 1.7)
     for u, v, t in ((48.4, 9.6, 0), (58.0, 9.4, 0), (63.2, 15.6, 90), (70.4, 13.0, 90)):
-        I.put(r, "th_case", u, v, t)
+        I.put(r, "th_vitrine", u, v, t)
     for u, v, t in ((52.2, 9.4, 0), (63.4, 11.2, 0), (69.0, 10.4, 90), (56.6, 3.4, 90)):
         I.put(r, "bench_wood", u, v, t, tint="#3c3a3a")
     # one piece that stands free: rings on a rod, invented

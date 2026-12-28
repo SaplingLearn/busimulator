@@ -146,7 +146,7 @@ def parts(K):
     def _(m, P):
         m.box("th_glow", -1.2, -0.02, -0.03, 1.2, 0, 0.03, "+y")
 
-    @part("th_case", tags="storage")                       # a flat glass case on oak legs
+    @part("th_vitrine", tags="storage")                       # a flat glass case on oak legs
     def _(m, P):
         m.box("th_oak", -0.75, 0.80, -0.35, 0.75, 0.92, 0.35)
         for x in (-0.70, 0.62):
