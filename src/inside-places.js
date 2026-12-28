@@ -231,6 +231,9 @@ const BY_HAND = {
 };
 
 // ---- all the places of a building -------------------------------------------------------------------------------------
+/** How many can sit on a part of the kit. */
+export const seatsOf = (kit, name) => shape(kit, name).seats?.length ?? 0;
+
 /**
  * place: { room, role: guest | staff | teacher | line, kind of its room in `of`, x, y, z, turn (the way he looks: along sin, cos),
  *   does: what he can be doing (poses), table: is there one, prop: { x, y, z, turn } where a laptop of his own would lie or null,

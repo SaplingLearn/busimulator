@@ -22,10 +22,13 @@ const ATLAS_W = 1024, ATLAS_H = 2048;
 export const encode = (x) => Math.min(255, Math.round(Math.sqrt(Math.max(0, x) / 4) * 255));
 
 /** Everything the light needs to know about the rooms, and light at a point. */
-export function createLight(b, kit) {
+export function createLight(b, kit, quick = false) { const s = lightSteps(b, kit, quick); let r; do r = s.next(); while (!r.done); return r.value; }
+/** The same in pieces: every yield is a place to stop. */
+export function* lightSteps(b, kit, quick = false) {
   const rooms = b.rooms.map((r) => ({ r, lamps: [], ports: [], solids: [], convex: isConvex(r.ring), bounce: [0, 0, 0], area: 0, rho: 0.6 }));
   const P = b.placed;
   for (let i = 0; i < P.n; i++) {
+    if (i % 2000 === 1999) yield;
     const part = kit.parts.get(b.parts[P.part[i]]);
     if (!part) continue;
     const c = Math.cos(P.turn[i]), s = Math.sin(P.turn[i]), m = rooms[P.room[i]];
@@ -63,6 +66,8 @@ export function createLight(b, kit) {
     }
   }
 
+  yield;
+
   // the light that has bounced about: even in each room, exchanged through the openings
   for (const m of rooms) {
     const { r } = m;
@@ -78,13 +83,13 @@ export function createLight(b, kit) {
     for (const p of m.ports) if (p.from < 0) m.flux[0] += p.area * p.share * SKY * 0.75;
     for (const l of m.lamps) m.flux[r.always ? 2 : 1] += l[3] * 4 * Math.PI * 0.75;
   }
-  for (let k = 0; k < 10; k++) for (const m of rooms) {
+  for (let k = 0; k < 10; k++) { if (k % 3 === 0) yield; for (const m of rooms) {
     for (let c = 0; c < 3; c++) {
       let into = m.flux[c], out = m.area * (1 - m.rho);
       for (const p of m.ports) if (p.from >= 0) { into += p.area * p.share * rooms[p.from].bounce[c]; out += p.area * p.share * m.rho; } else out += p.area * m.rho;
       m.bounce[c] = into * m.rho / out;
     }
-  }
+  } }
 
   function seen(m, x, z, tx, tz) { // the straight way between two points of a room that is not convex
     const ring = m.r.ring;
@@ -98,34 +103,74 @@ export function createLight(b, kit) {
     return true;
   }
 
+  // Of every point that light comes from in such a room: which wall one meets first in each direction. The walls' ends part the
+  // circle into sectors, and in each it is one and the same wall. Made when it is first asked for (`quick`: in the bake, where
+  // thousands of points ask; a single point is quicker answered by seen()).
+  function sectors(m, x, z) {
+    const ring = m.r.ring, n = ring.length, turns = [...new Set(ring.map(([a, c]) => Math.atan2(c - z, a - x)))].sort((p, q) => p - q), k = turns.length, walls = new Float64Array(k * 4);
+    for (let i = 0; i < k; i++) {
+      const a = turns[i], c = i + 1 < k ? turns[i + 1] : turns[0] + 2 * Math.PI, dx = Math.cos((a + c) / 2), dz = Math.sin((a + c) / 2);
+      let best = Infinity;
+      for (let q = 0, j = n - 1; q < n; j = q++) {
+        const ax = ring[j][0] - x, az = ring[j][1] - z, ex = ring[q][0] - ring[j][0], ez = ring[q][1] - ring[j][1], d = dx * ez - dz * ex;
+        if (Math.abs(d) < 1e-12) continue;
+        const t = (ax * ez - az * ex) / d, u = (ax * dz - az * dx) / d;
+        if (t > 0 && t < best && u > -1e-9 && u < 1 + 1e-9) { best = t; const g = ax * ez - az * ex > 0 ? 1 : -1; walls[i * 4] = ez * g; walls[i * 4 + 1] = -ex * g; walls[i * 4 + 2] = (ax * ez - az * ex) * g; }
+      }
+      if (best === Infinity) walls[i * 4 + 2] = Infinity;
+    }
+    return { turns: Float64Array.from(turns), walls };
+  }
+  /** seen() from such a point: dx, dz from it to the other end. */
+  function clear(s, dx, dz) {
+    const a = Math.atan2(dz, dx), T = s.turns; let lo = 0, hi = T.length;
+    while (lo < hi) { const c = (lo + hi) >> 1; if (T[c] <= a) lo = c + 1; else hi = c; }
+    const i = (lo ? lo - 1 : T.length - 1) * 4, W = s.walls;
+    return dx * W[i] + dz * W[i + 1] <= W[i + 2];
+  }
+
+  /** Flat lists of what gives light in a room: x, y, z, size, normal, its light three times. */
+  function flat(m) {
+    let n = 0; for (const p of m.ports) n += p.spots.length;
+    const S = new Float64Array(n * 10); let k = 0;
+    for (const p of m.ports) {
+      const q = p.from < 0 ? [SKY, 0, 0] : rooms[p.from].bounce;
+      for (const s of p.spots) { S[k++] = s[0]; S[k++] = s[1]; S[k++] = s[2]; S[k++] = s[3]; for (const v of p.n) S[k++] = v; for (const v of q) S[k++] = v * p.share * s[3]; }
+    }
+    m.spots = S; m.points = new Float64Array(m.lamps.flat());
+    m.far = m.convex || !quick ? null : new Array(n + m.lamps.length).fill(null);
+  }
+
   /** out[0..2] = day, evening, always light on a surface at p facing n (a unit vector). */
   function at(room, x, y, z, nx, ny, nz, out) {
-    const m = rooms[room];
-    out[0] = m.bounce[0]; out[1] = m.bounce[1]; out[2] = m.bounce[2];
-    for (const p of m.ports) {
-      const sky = p.from < 0;
-      for (const s of p.spots) {
-        const dx = s[0] - x, dy = s[1] - y, dz = s[2] - z;
-        const front = -(dx * p.n[0] + dy * p.n[1] + dz * p.n[2]); // in front of the opening
-        if (front <= 0.001) continue;
-        const face = dx * nx + dy * ny + dz * nz;
-        if (face <= 0) continue;
-        const d2 = dx * dx + dy * dy + dz * dz;
-        const e = s[3] * p.share * front * face / (d2 * (Math.PI * d2 + s[3]));
-        if (e < 1e-4 || !m.convex && !seen(m, x, z, s[0] + p.n[0] * 0.02, s[2] + p.n[2] * 0.02)) continue;
-        if (sky) out[0] += e * SKY;
-        else { const q = rooms[p.from].bounce; out[0] += e * q[0]; out[1] += e * q[1]; out[2] += e * q[2]; }
+    const m = rooms[room]; if (!m.spots) flat(m);
+    const S = m.spots, L = m.points, F = m.far, convex = m.convex;
+    let day = m.bounce[0], eve = m.bounce[1], alw = m.bounce[2], lx = NaN, lz = NaN, free = false;
+    for (let i = 0, k = 0; i < S.length; i += 10, k++) {
+      const dx = S[i] - x, dy = S[i + 1] - y, dz = S[i + 2] - z, face = dx * nx + dy * ny + dz * nz;
+      if (face <= 0) continue;
+      const front = -(dx * S[i + 4] + dy * S[i + 5] + dz * S[i + 6]); // in front of the opening
+      if (front <= 0.001) continue;
+      const d2 = dx * dx + dy * dy + dz * dz, e = front * face / (d2 * (Math.PI * d2 + S[i + 3]));
+      if (!convex) {
+        if (e * S[i + 3] < 1e-4) continue;
+        const bx = S[i] + S[i + 4] * 0.02, bz = S[i + 2] + S[i + 6] * 0.02;
+        if (bx !== lx || bz !== lz) { lx = bx; lz = bz; free = F ? clear(F[k] ??= sectors(m, bx, bz), x - bx, z - bz) : seen(m, x, z, bx, bz); } // (the points of a window stand over each other)
+        if (!free) continue;
       }
+      day += e * S[i + 7]; eve += e * S[i + 8]; alw += e * S[i + 9];
     }
-    const c = m.r.always ? 2 : 1;
-    for (const l of m.lamps) {
-      const dx = l[0] - x, dy = l[1] - y, dz = l[2] - z, d2 = dx * dx + dy * dy + dz * dz + 0.05;
-      const d = Math.sqrt(d2), face = (dx * nx + dy * ny + dz * nz) / d;
+    let own = 0;
+    for (let i = 0, k = S.length / 10; i < L.length; i += 4, k++) {
+      const dx = L[i] - x, dy = L[i + 1] - y, dz = L[i + 2] - z, d2 = dx * dx + dy * dy + dz * dz + 0.05;
+      const face = (dx * nx + dy * ny + dz * nz) / Math.sqrt(d2);
       if (face <= -0.2) continue;
-      const e = l[3] * (face * 0.83 + 0.17) / d2;   // a shade is no point: a little goes round
-      if (e < 2e-3 || !m.convex && !seen(m, x, z, l[0], l[2])) continue;
-      out[c] += Math.min(e, 2.5);
+      const e = L[i + 3] * (face * 0.83 + 0.17) / d2;   // a shade is no point: a little goes round
+      if (e < 2e-3 || !convex && !(F ? clear(F[k] ??= sectors(m, L[i], L[i + 2]), x - L[i], z - L[i + 2]) : seen(m, x, z, L[i], L[i + 2]))) continue;
+      own += Math.min(e, 2.5);
     }
+    if (m.r.always) alw += own; else eve += own;
+    out[0] = day; out[1] = eve; out[2] = alw;
     return out;
   }
 
@@ -164,7 +209,9 @@ const soft = (x) => (x < 0.5 ? x : 0.5 + (1 - Math.exp(-(x - 0.5) / 0.5)) * 0.5)
  * The light map: { width, height, data (RGBA8), place: [x, y, w, h, o, s, t] of every surface }.
  * Surfaces are numbered as in the file: floor, ceiling and walls of each room, then the platforms.
  */
-export function* bakeMap(b, light) {
+export function* bakeMap(b, light) { const map = layMap(b); yield* fillMap(b, light, map); return map; }
+/** Its surfaces and where each lies, still dark. */
+export function layMap(b) {
   const list = [];
   for (const r of b.rooms) {
     if (r.like !== r.i) continue; // has the light of the room it is like
@@ -202,9 +249,21 @@ export function* bakeMap(b, light) {
   let H = 64;
   while (H < height) H *= 2;
   const data = new Uint8Array(ATLAS_W * H * 4);
+  return { width: ATLAS_W, height: H, data, place, list };
+}
+/** Work the light out: of `rooms` (a Set; null: all) as it is, on the other rooms' surfaces even, as it is on average there. had: rooms to leave alone. */
+export function* fillMap(b, light, { data, place, list }, rooms = null, had = null) {
   const e = [0, 0, 0];
   let work = 0;
   for (let i = 0; i < list.length; i++) {
+    if (had?.has(list[i].room)) continue;
+    if (rooms && !rooms.has(list[i].room)) {
+      const [px, py, w, h] = place[i], m = light.rooms[list[i].room].bounce;
+      for (let k = 0; k < 3; k++) e[k] = encode(soft(m[k] * 1.3));
+      for (let v = 0; v < h; v++) for (let o = ((py + v) * ATLAS_W + px) * 4, u = 0; u < w; u++, o += 4) { data[o] = e[0]; data[o + 1] = e[1]; data[o + 2] = e[2]; data[o + 3] = 255; }
+      if ((work += w * h) > 60000) { work = 0; yield; }
+      continue;
+    }
     const q = list[i], [px, py, w, h] = place[i], r = b.rooms[q.room], m = light.rooms[q.room], n = q.n;
     const cost = 4 + m.ports.reduce((a, p) => a + p.spots.length, 0) + m.lamps.length;
     const edges = r.ring;
@@ -220,11 +279,9 @@ export function* bakeMap(b, light) {
       if (q.kind !== 1) k *= light.shade(q.room, x, y, z);
       const o = ((py + v) * ATLAS_W + px + u) * 4;
       data[o] = encode(soft(e[0]) * k); data[o + 1] = encode(soft(e[1]) * k); data[o + 2] = encode(soft(e[2]) * k); data[o + 3] = 255;
-      work += cost;
+      if (u === w - 1 && (work += cost * w) > 60000) { work = 0; yield; }
     }
-    if (work > 60000) { work = 0; yield; }
   }
-  return { width: ATLAS_W, height: H, data, place, list };
 }
 const corner = (d) => 1 - CORNER * Math.exp(-Math.max(0, d) / CORNER_AT);
 function toSegment(x, z, a, b) {

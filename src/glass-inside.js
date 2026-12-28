@@ -130,6 +130,7 @@ export function createGlassInside({ renderer, inner, uniforms, quality }) {
   inner.add(marks);
 
   let into = null, n = 0, pull = 1; // pull: how much of their reach the panes have, by what they cost
+  const shown = []; // the Insides in the last picture
   const chosen = [], ways = [], black = new THREE.Color(), was = new THREE.Color(), dim = new THREE.Color(), sky = new THREE.Color(), rect = [0, 0, 0, 0], WHOLE = [-1, -1, 1, 1];
   const numbers = { calls: 0, tris: 0, houses: 0, ms: 0 };
 
@@ -142,10 +143,10 @@ export function createGlassInside({ renderer, inner, uniforms, quality }) {
     }
     n++;
   }
-  function off() { insideUniforms.glassInsideInfo.value.x = 0; numbers.calls = numbers.tris = numbers.houses = 0; }
+  function off() { insideUniforms.glassInsideInfo.value.x = 0; numbers.calls = numbers.tris = numbers.houses = 0; shown.length = 0; }
 
   return {
-    numbers, off,
+    numbers, off, shown,
     /** compile(): with the marks in the scene. */
     warm(compile) { marks.visible = true; compile(); marks.visible = false; },
     /**
@@ -202,6 +203,8 @@ export function createGlassInside({ renderer, inner, uniforms, quality }) {
         I.look(camera, null, ways, look);
         if (!I.numbers.rooms) continue;
         seen++;
+        shown.push(I);
+        for (let i = 0; i < I.paned.length; i++) I.paned[i] = I.seen[i].on ? 1 : 0;
         I.group.visible = true;
         const q = I.through;
         rect[0] = Math.min(rect[0], q[0]); rect[1] = Math.min(rect[1], q[1]); rect[2] = Math.max(rect[2], q[2]); rect[3] = Math.max(rect[3], q[3]);
