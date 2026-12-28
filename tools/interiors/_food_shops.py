@@ -4,11 +4,13 @@ tandoor in the 470s and 480s. The building's module draws the house and calls on
 refs/survey/signs.md; every layout is an ESTIMATE."""
 import math
 
+from . import _food_rooms as more
 from . import _sets
 from ._block import G
 from ._builder import PlanError
 from ._facade import Window
-from ._food_kit import KITCHEN, WASH, Guests, behind, booths, chairs, ends, fin, glass_over, kitchen, lamps, run, stools, table, washroom
+from ._plans import area, beside_doors, ccw, meet
+from ._food_kit import KITCHEN, WASH, Guests, behind, booths, chairs, ends, fin, kitchen, lamps, run, stools, table, washroom
 
 
 def four(u0, v0, u1, v1):
@@ -17,6 +19,9 @@ def four(u0, v0, u1, v1):
 
 def room(I, name, ring, look, **more):
     return I.room(name, 0, poly=ring, **{**look, **more})
+
+
+room_ = room
 
 
 def dress(I, b, r, what):
@@ -31,7 +36,7 @@ PARKING = 20.6, 9.0               # what the shops take of its front: up to u, v
 def parking_shops(I, b):
     """Coffee and bagels, and a Thai noodle shop, side by side between the sidewalk and the parked cars."""
     U, V = PARKING
-    glass_over(b)
+    beside_doors(b)
     c = room(I, "coffee and bagels", four(0.42, 0.35, 13.5, V - 0.12), fin("east_check_yellow", "#F3E9D6/plaster", "ceiling_white", "oak_dark", dado=("#5A2D22/wood", 1.05), walls={"back": "east_tile_cream"}), y=0.0, h=3.6)
     t = room(I, "Thai noodles", four(13.62, 0.35, U - 0.12, V - 0.12), fin("east_boards_red", "#1F3F7A/plaster", "#EDE3CC/plaster", "#4A2E22/wood", walls={"back": "east_tile_white", "right": "#E3B04B/plaster"}), y=0.0, h=3.6)
     I.entry(c, b.doors[0]), I.entry(t, b.doors[1])
@@ -274,10 +279,19 @@ def taproom(D):
 
 
 def kenmore_corner(I, b, s):
-    """The burger shop has the west end of the ground floor; one comes in through the door beside its glass."""
+    """The burger shop has the west end of the ground floor; one comes in through the door beside its glass. Round the corner a
+    clothes shop that is shut for good and a bank: no door of theirs is modelled outside, so one only sees them through the glass."""
     panes(b, [(4.95, 6.6), (6.7, 8.35), (8.45, 10.1), (10.2, 11.2)], y1=3.5)
     def way_in(I, b, room):                                    # straight from behind the front door, not only through the stair hall
         I.door(room("house 1 vestibule 0"), room("house 1 burgers 0"), at=0.86, w=0.78, h=2.1, leaf="#C9211E", glazed=0.85, style="glass")
+        cut = lambda q: max(meet(b.inset(0.35), ccw(q)), key=area)
+        pale = fin("east_concrete", "#E9E6DF/plaster", "ceiling_grid", "trim_grey")
+        c = room_(I, "shut clothes shop", cut([(12.14, -1), (22.5, -1), (22.5, 15.0), (13.5, 15.0), (13.5, 11.75), (12.14, 11.75)]), fin("east_boards_ash", "#ECE8E0/plaster", "ceiling_white", "trim_black", walls={"back": "#7E2A2A/plaster"}))
+        k = room_(I, "bank", cut(four(22.62, -1, 36.0, 20.0)), fin("east_tile_slate", "#F1EFEA/plaster", "ceiling_grid", "trim_grey", walls={"left": "#1F2F66/plaster"}))
+        o = room_(I, "bank offices", cut(four(13.5, 20.12, 36.0, 34.0)), pale)
+        shut = dict(state="shut", leaf="door_dark", style="flush")
+        I.door(room("house 1 stair hall 0"), c, at=9.6, **shut), I.door(c, k, at=11.5, **shut), I.door(k, o, at=23.6, **shut)
+        dress(I, b, c, more.empty_shop), dress(I, b, k, more.bank_hall), dress(I, b, o, more.bank_offices)
     return dict(s, uses={**s["uses"], ("front", 0): ("burgers", "shop", burgers)}, after=way_in)
 
 

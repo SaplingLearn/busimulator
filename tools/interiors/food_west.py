@@ -8,9 +8,9 @@ rooms stand in the auto buildings (_auto/eat.py).
 import math
 
 from . import _food_west_sets as F
-from . import _facade, _plans, _sets, flats_shops
+from . import _facade, _plans, _sets, _west_rooms as R, flats_shops
 from ._materials import M
-from ._plans import G, Plan, doors_first, tame
+from ._plans import G, Plan, beside_doors, doors_first, tame
 
 MATERIALS = {
     "fw_slate": M("#5A5E60", "stone", 0.6, 0.12, 0.2), "fw_slats": M("#D2B07C", "wood", gloss=0.12), "fw_planks": M("#B79A74", "boards", 0.16, 0.1, 0.12), "fw_terracotta": M("#B5694A", "tile", 0.3, 0.07, 0.2),
@@ -19,10 +19,11 @@ MATERIALS = {
 }
 
 
-def plan(I, b, h=3.6, y=0.0, bays=None, **more):
+def plan(I, b, h=3.6, y=0.0, bays=None, shut=(), **more):
     P = Plan(I, b, "T7", "S9", "S", **more)
     P.floors((y, h))
     tame(I, b, bays) if bays else None
+    beside_doors(b, shut)
     doors_first(I, b)
     return P
 
@@ -96,15 +97,19 @@ def thai_and_pasta(I, b):
     P.dress()
 
 
-def strip(b, i, d0, d1):
-    """The part of a bent row behind its i-th sheet of glass, from d0 to d1 metres behind the front: the walls between the shops
+def strip(b, i, d0, d1, j=None):
+    """The part of a bent row behind its i-th sheet of glass (or the i-th to the j-th), from d0 to d1 metres behind the front: the walls between the shops
     stand square to the bend."""
-    w = [x for x in b.windows if x.storey == 0 and x.kind == "glass"]
+    w, j = b.sheets, i if j is None else j
     end = lambda x, s: (x.u + s * x.w / 2 * math.cos(math.radians(x.facing)), x.v + s * x.w / 2 * math.sin(math.radians(x.facing)))
     side = []
-    for p, q in ((w[i - 1], w[i]), (w[i], w[i + 1])):
-        a, c = end(p, 1), end(q, -1)
-        f = math.radians(((p.facing + 180) % 360 + (q.facing + 180) % 360) / 2 - 180)
+    for p, q in ((w[i - 1] if i else None, w[i]), (w[j], w[j + 1] if j + 1 < len(w) else None)):
+        if p and q:
+            a, c = end(p, 1), end(q, -1)
+            f = math.radians(((p.facing + 180) % 360 + (q.facing + 180) % 360) / 2 - 180)
+        else:                                               # the end of the row: as far as the building goes
+            a = c = tuple(m + (-3.0, 3.0)[not q] * k for m, k in zip(end(p or q, 1 if p else -1), (math.cos(math.radians((p or q).facing)), math.sin(math.radians((p or q).facing)))))
+            f = math.radians((p or q).facing)
         side.append(((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, -math.sin(f), math.cos(f)))
     (a, c, x, y), (u, v, s, t) = side
     e, g = G / 2 * y, G / 2 * t                              # half a wall off each side
@@ -112,7 +117,17 @@ def strip(b, i, d0, d1):
 
 
 def bent_row(I, b):
+    """Two sheets of glass that belong to no sign (the 1st, 5th, 9th and 12th) go with the shop beside them: ESTIMATE."""
+    b.sheets = [x for x in b.windows if x.storey == 0 and x.kind == "glass"]
     P = plan(I, b, 3.4)
+    for i, j, label, what in ((0, 1, "grocer", R.corner_market), (3, 4, "spa", R.spa), (7, 8, "dry cleaner", R.dry_cleaner), (9, 9, "letting office", R.letting), (10, 11, "barber", R.salon)):
+        q = strip(b, i, -2.0, 10.4, j)
+        r = P.room(0, label, "room", None, what, always=True, poly=q, opts=R.LOOKS[what.__name__])
+        for k in range(i, j + 1):
+            I.entry(r, b.doors[k])
+        q = strip(b, i, 10.4 + G, 13.6, j)
+        s = P.room(0, "store of the " + label, "cellar", None, _sets.store, always=True, poly=q)
+        P.door(r, s, w=.9)
     for i, kind, label in ((2, "viet", "vietnamese cafe"), (5, "wraps", "wrap bar"), (6, "seafood_boil", "seafood boil")):
         r = shop(P, kind, label, strip(b, i, -2.0, 10.4), [b.doors[i]])
         k = P.room(0, "kitchen of the " + label, "kitchen", strip(b, i, 10.4 + G, 13.6), F.back_kitchen, always=True, poly=strip(b, i, 10.4 + G, 13.6))
@@ -123,7 +138,7 @@ def bent_row(I, b):
 
 def food_hall(I, b):
     """Four stalls are let, the kinds the map shows in December 2026; the others have their shutters down (refs/survey/signs.md, 1 Brighton)."""
-    P = plan(I, b, 5.6)
+    P = plan(I, b, 5.6, shut={d.i for d in b.doors if not d.facing and d.u < 22})     # west of x = -1469 the drawn ground ends: locked, or one would step out into nothing
     v = 27.0
     q = 0.35
     corner = [(q, q), (27.8, q), (b.W - q, 2.55), (b.W - q, v), (q, v)]      # the glass goes across the corner of the street
@@ -133,8 +148,6 @@ def food_hall(I, b):
     for d in b.doors:
         if d.facing or d.u > 22:
             I.entry(r, d)
-        else:                                               # west of x = -1469 the drawn ground ends: locked, or one would step out into nothing
-            I.shut_door(r, "front", at=d.u, w=d.w, h=2.4, leaf="door_dark", frame="trim_dark", style="flush")
     p = P.room(0, "back passage", "cellar", (12.95, v + G, 14.65, None), _plans.corridor, always=True, opts=dict(h=3.4))
     w1 = P.room(0, "wash room", "bath", (8.6, v + G, 12.95 - G, 33.0), _sets.washroom, 3, always=True, opts=dict(h=3.0))
     w2 = P.room(0, "wash room", "bath", (14.65 + G, v + G, 19.0, 33.0), _sets.washroom, 3, always=True, opts=dict(h=3.0))
@@ -158,22 +171,61 @@ def blue_caffe(I, b):
 
 
 def coffee(I, b):
-    P = plan(I, b, 4.6)
-    d = near(b, 25.2, 4.5)
-    r = shop(P, "coffee", "coffee shop", (21.8, None, 35.3, 17.0), [d])
+    """The old showroom: a coffee shop in its west part, the supermarket all round it, staff rooms at the back door."""
+    for w in b.windows:                                      # the panes over the doors begin where these end: a bar between
+        w.y0 += .07 if any(abs(w.u - d.u) < .1 and abs(w.y0 - d.h) < .02 for d in b.doors) else 0
+    P = plan(I, b, 5.35)
+    right = 67.2                                             # the glass on the side street stands 0.3 m behind the outline
+    r = shop(P, "coffee", "coffee shop", (21.8, None, 35.3, 17.0), [near(b, 25.2, 4.5)], h=4.6)
     behind(P, r, (21.8, 17.0 + G, 35.3, 28.0), kitchen=.5)
+    at = 35.3 + G
+    m = P.room(0, "supermarket", "room", (at, None, right, 40.0), R.supermarket, always=True, cut=[(63.65, -5.0, 66.6, .74)], opts=R.LOOKS["supermarket"])
+    f = P.room(0, "fruit and bread", "room", (None, None, 21.8 - G, 40.0), R.fruit_hall, always=True, opts=R.LOOKS["supermarket"])
+    c = P.room(0, "cold aisle", "room", (21.8, 28.0 + G, 35.3, 40.0), R.cold_aisle, always=True, opts={**R.LOOKS["supermarket"], "h": 4.2})
+    P.gap(m, c, w=5.0, h=3.2), P.gap(f, c, w=5.0, h=3.2)
+    for d in b.doors:
+        if d.v < 2:
+            I.entry(m, d)
+    k = b.D - 14.2
+    h = P.room(0, "lobby", "room", (58.9, k, right, None), R.back_lobby, always=True, opts={**R.LOOKS["back"], "h": 5.3})
+    o = P.room(0, "open office", "room", (50.4, k, 58.9 - G, None), R.back_office, always=True, opts={**R.LOOKS["back"], "h": 5.3})
+    s = P.room(0, "break room", "room", (42.0, k, 50.4 - G, None), R.break_room, always=True, opts={**R.LOOKS["back"], "h": 5.3})
+    I.entry(h, near(b, 63.1, b.D))
+    P.door(h, o, w=.95), P.door(o, s, w=.95)
     P.dress()
 
 
 def village_market(I, b):
-    """The court's second door leads into it; the outside draws that door without a note in the facade table."""
-    P = plan(I, b, 3.6)
+    """The ground floor of the student village: the market with its cafe at the court's second door, the lobby behind the main door in
+    the link, and the rooms that the residents share. The outside draws both doors without a note in the facade table."""
+    P = plan(I, b, 3.7)
+    L = R.LOOKS
     r = P.room(0, "market cafe", "room", (15.4, 7.6, 30.05, None), F.SHOPS["market"], always=True, opts=F.LOOKS["market"])
     # (by the wall's name the kit would take the far wing for its outer face)
     I.entry(r, _facade.Door(-1, 27.5, 17.72, 1.9, 2.4, 0.0, 180.0, "#C9CED2", True, "made", 0.0, 0.0), leaves=2, style="glass")
     k = P.room(0, "kitchen", "kitchen", (22.0, None, 30.05, 7.6 - G), F.back_kitchen, always=True)
     s = P.room(0, "store", "cellar", (15.4, None, 22.0 - G, 7.6 - G), _sets.store, always=True)
     P.door(r, k, w=.9, style="vision", leaf="door_steel"), P.door(r, s, w=.9)
+    room = lambda label, q, what, look, **o: P.room(0, label, "room", q, what, always=True, opts={**L[look], **o})
+    a = 15.4 - G
+    study = room("study room", (None, None, a, 8.6), R.study, "carpet")
+    games = room("games room", (None, 8.6 + G, a, None), R.games, "wood")
+    P.door(study, games, w=1.0), P.gap(games, r, w=2.0)
+    # the link: lobby behind the main door, a lounge on its far side
+    lobby = room("lobby", (30.05 + G, 17.2, 39.4, 42.2), R.dorm_lobby, "lobby")
+    lounge = room("lounge", (39.4 + G, 17.2, None, 42.2), R.lounge, "wood")
+    P.gap(lobby, lounge, at=22.5, w=3.0), P.gap(lobby, lounge, at=36.5, w=3.0)
+    for v in (28.9, 30.9):
+        I.entry(lobby, _facade.Door(-1, 30.29, v, 1.9, 2.35, 0.0, 270.0, "#C9CED2", True, "made", 0.0, 0.0), leaves=2, style="glass")
+    mail = room("mail room", (30.05 + G, 9.2, 39.4, 17.2 - G), R.mail, "lobby")
+    wash = room("laundry", (39.4 + G, 9.2, None, 17.2 - G), R.laundry, "tiles")
+    gym = room("gym", (30.05 + G, None, None, 9.2 - G), R.fitness, "rubber")
+    P.gap(lobby, mail, w=2.4), P.door(mail, wash, w=1.0), P.door(mail, gym, w=1.0), P.door(wash, lounge, w=1.0)
+    # the far wing
+    common = room("common room", (None, 42.2 + G, 46.0, None), R.common, "wood")
+    seminar = room("seminar room", (46.0 + G, 42.2 + G, 58.0, None), R.seminar, "carpet")
+    kitchen = room("break room", (58.0 + G, 42.2 + G, None, None), R.shared_kitchen, "tiles")
+    P.gap(lobby, common, w=2.4), P.door(common, seminar, w=1.6), P.door(seminar, kitchen, w=1.6)
     P.dress()
 
 

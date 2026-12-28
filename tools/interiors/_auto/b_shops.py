@@ -1,4 +1,5 @@
 """Buildings with shops at the sidewalk and rooms to exercise, learn or work above and behind them."""
+from .._plans import beside_doors
 from .base import Plan
 from .looks import look
 
@@ -70,6 +71,7 @@ def two_shops_deep(I, b):
 
 def four_shops(I, b):
     """way/29823830: a cantina and three shops side by side, wide studios above them."""
+    beside_doors(b)
     P = Plan(I, b, look(floor={"sale": "auto_floor_ply", "way": "auto_floor_grey", "studio": "auto_floor_ply"}, wall={"way": "auto_sand"}, columns="square", column=0.44, accents={"office": "auto_mustard", "way": "auto_clay"}, pots=("#B9532F", "#DDA437", "#4B6E58", "#EFE8DA"), seats=("#4B6E58", "#A65B3A", "#6C7076"), woods=("#A97C50", "#D0AF80")))
     W, D = P.W, P.D
     c0, c1 = 21.0, 23.6

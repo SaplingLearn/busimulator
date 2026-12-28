@@ -20,7 +20,7 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
   its parts in `kit/west_food.py`. An auto building calls one with `F.z("chicken", "eat chicken", ...)` (`_auto/eat.py`), a wide block with
   `shop=pizzeria 3.2-8.3 0.4-9.1`. Layouts are ESTIMATE.
   Rooms with many seats use the light pieces of that kit (`fw_chair_*`, `fw_stool*`, `fw_table_*`, `fw_booth`, `fw_dome`, `fw_duct`, `fw_rack`:
-  a fifth to a half of the triangles of the older ones). Every floor of the nine is under 80,000. Over 90,000 because a dozen other rooms share
+  a fifth to a half of the triangles of the older ones). Every floor of the nine was under 80,000 with the food places alone (now, with the rooms of `_west_rooms.py`, way/29680682 has 125,000, way/29927783 120,000). Over 90,000 because a dozen other rooms share
   the ground floor: way/1189678819, 1189678820, 1189678818, 212272917, 29823830 (105,000 to 156,000; the food place with its kitchen 29,000 to 41,000).
 - The student union's first floor (`union.py`, way/130209090, 2026-12-27): one comes in through the Link, which belongs to the library's inside
   (`library.py`), or from the court. `_union_lobby.py`, `_union_food.py` (food court), `_union_rooms.py` (lounge, coffee, shop, back court), furniture in
@@ -28,6 +28,9 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
 - The main library (`library.py`, `_library_hall.py`, `_library_rooms.py`, `_library_kit.py`, 2026-12-27): its first floor, and the Link, which lies in the
   union's outline (`merge()` lends its walls, windows and doors; the union's own inside meets it with `I.link`). The other floors stay
   closed. Sources: `refs/survey/library-inside.md`.
+- Shop glass with nothing behind it, west of the bridge (2026-12-27): `_west_rooms.py` has the rooms that are no restaurants (supermarket round the coffee shop of way/29680682,
+  five small shops in the bent row way/29788111, the shared ground floor of the student village way/29927783; all ESTIMATE), `kit/west_shop.py` their light parts. `_plans.beside_doors(b)` cuts
+  a wide pane with a door in it into the panes beside and over that door: call it before the plan where a front of that kind comes out as a wall.
 
 That is every one of the first 332 buildings. The scores of the houses and the chapel (265) were given by the builder, mostly from the
 automatic test; 27 of the 264 houses were looked at in pictures then, and 34 on 2026-12-26 inside today's game.
@@ -46,6 +49,12 @@ itself (`docs/interiors-kit.md`, "The way in"):
 - In a row, each house gets the door that is drawn before it. A house without a door is one with its neighbour (way/697017063).
 - way/29631663 and way/822626746 are blocks with floors of their own (`FLOORS` in `_rows_data.py`): their windows do not stand at the
   usual heights.
+  On their ground floor every room is drawn and none stands before the panes (`ALL_OPEN`, `behind_glass` in `_block.py`).
+- Glass on the ground floor has a room behind it. Where nobody may go in (shut for good, tenant not known, no door modelled outside) the
+  room hangs on a door with `state="shut"`: the generator warns "behind a shut door", which is meant so (the hotel on Kenmore Square,
+  the corner at way/485214630). A pane with a door in it needs `beside_doors` (`_plans.py`), or it gets no
+  opening; `glass_over` (`_food_kit.py`) only where the pane is recorded down to the ground and stone fills its foot (the hotel).
+  `tools/interiors/_food_rooms.py` holds the rooms beside the restaurants.
 - The chapel takes its floor from the threshold and its windows from the outside.
 
 ## Looked at in pictures (2026-12-27)

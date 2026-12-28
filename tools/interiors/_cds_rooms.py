@@ -33,7 +33,7 @@ def shell(H):
              cell("seat steps 3", 0, (36.5, S0, 41.27, S1), y=step_y(15), h=SKY - step_y(15), wall="cds_oak"),
              cell("seat steps 4", 0, (30.53, S0, 36.44, S1), y=step_y(15), h=CEIL1 - step_y(15), wall="cds_oak"),
              cell("seat steps 5", 0, (17.28, S0, 30.47, S1), y=step_y(24), h=CEIL1 - step_y(24), wall="cds_oak")]
-    ves = [cell("south vestibule", 0, (8.5, 5.5, 13.0, 8.0), h=3.4, ceil="cds_steel"), cell("east vestibule", 0, (79.97, 5.38, 84.88, 9.72), h=3.4, ceil="cds_steel"),
+    ves = [cell("south vestibule", 0, (8.5, 5.5, 13.0, 8.0), h=3.4, ceil="cds_steel"), cell("east vestibule", 0, [(79.97, 5.38), (84.3, 5.38), (84.88, 5.96), (84.88, 9.72), (79.97, 9.72)], h=3.4, ceil="cds_steel"),
            cell("court vestibule", 0, (50.3, 19.1, 52.5, 21.88), h=3.4, ceil="cds_steel"), cell("north vestibule", 0, (13.55, 31.07, 16.4, 34.7), h=3.4, ceil="cds_steel", wall=SL)]
     lifts0 = cell("lift hall 1", 0, (13.87, 17.05, 30.13, 19.4), h=3.3, wall="cds_bronze", ceil="cds_bronze")
     room101 = cell("classroom 101", 0, [(66.55, S0), (79.83, S0, WH), (79.83, 10.05, "cds_board"), (66.55, 10.05, "cds_board")], h=4.6, floor="cds_carpet")
@@ -159,19 +159,25 @@ def glazing(H, seats):
         top = min(y1, slope(hi) - 0.55, step_y(24) - 0.12 if hi > 17.2 else y1)   # it ends at their black underside
         if hi - lo > 0.6:
             w("s", 5.08 - 0.004 * k, lo, hi, y0, top, 2)
+    for lo, hi in ((30.7, 33.5), (33.58, 36.35), (36.6, 38.85), (38.93, 41.15)):   # and on beside the open slot and the front hall
+        w("s", 4.99, lo, hi, y0, min(slope(hi) - 0.55, step_y(15) - 0.14), 2)
     w("s", 0.0, 60.6, 66.3, y0, y1), w("s", 0.0, 66.7, 79.7, y0, 4.5)
+    w("e", 80.25, 0.6, 4.8, y0, 4.5), w("e", 85.35, 5.55, 9.55, y0, 3.3)       # the classroom and the vestibule at the east end
     for lo, hi in ((6.4, 11.0), (11.1, 15.7), (15.8, 20.4), (20.5, 25.0), (25.1, 29.2)):
         w("w", 5.27, lo, hi, y0, y1)
     w("n", 30.79, 6.9, 13.4, y0, y1)
     w("e", 85.35, 9.95, 17.1, y0, y1), w("n", 22.22, 53.0, 61.1, y0, 4.3)
     w("n", 22.22, 49.1, 50.1, y0, y1)
-    # the seat steps and the street: from the step up to the ceiling
+    for f, at in ((315, (5.55, 5.45)), (225, (5.6, 30.4)), (135, (85.0, 17.95)), (45, (85.05, 5.15))):          # the round corners
+        w(f, at, -0.36, 0.36, y0, 3.3 if f == 45 else y1)
+    w("w", 41.2, 0.5, 4.75, y0, seat_y(4) - 0.05)                          # the end of the steps, where the glass comes forward to the street
+    # the seat steps and the street: from the slatted underside of the outside, so that one sees the oak ends of the steps, up to the ceiling
     for i, r in enumerate(seats):
         a, _, z, _ = r.rect
         for n in range(12):
             lo, hi = max(a, EDGE[n + 1] if n < 11 else 17.0) + 0.05, min(z, EDGE[n]) - 0.05
             if hi - lo > 0.5:
-                w("s", 0.0, lo, hi, seat_y(n) + 0.42, CEIL0 - 0.06 if i == 0 else CEIL1 - 0.1)
+                w("s", 0.0, lo, hi, max(r.y + 0.03, 0.19, 5.13 - 0.142 * (hi - 16.3)), CEIL0 - 0.06 if i == 0 else CEIL1 - 0.1)
         if i in (1, 2):                                                   # the two upper floors of the front hall
             for f in (10.5, 15.9):
                 w("s", 0.0, a + 0.05, z - 0.05, f, f + 4.9)
@@ -681,7 +687,7 @@ def front_of(H, r, desk, screen, clock="right"):
     for i in range(n):
         for j in range(k):
             I.ceil_put(r, "strip_hung", u0 + (u1 - u0) * (i + 0.5) / n, v0 + (v1 - v0) * (j + 0.5) / k, 0, drop=0.35)
-    I.wall_put(r, "clock_wall", clock, v0 + 1.2, y=0.4)
+    I.wall_put(r, "clock_wall", clock, v0 + (5.6 if r.k == 0 else 1.2), y=0.4)
 
 
 def teaching_first(H, rng):

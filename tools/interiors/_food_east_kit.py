@@ -888,6 +888,23 @@ _board("east_board_cup", "A slate with a cup drawn over blank lines.", _cup)
 _board("east_board_burger", "A pale board with a burger painted over blank lines.", _bun, ground="offwhite")
 
 
+@part("east_atm", "east", mount="wall", tint=("body",))
+def atm(P, body="navy", w=.8, d=.42):
+    """A cash machine: a lit head, a slanted screen, keys, the slots under it."""
+    P.solid(-w / 2, w / 2, 0, 1.9, 0, d)
+    P.box("charcoal", -w / 2, w / 2, 0, .9, 0, d, skip="bk")
+    P.box("steel", -w / 2, w / 2, .9, 1.62, 0, d - .1, skip="bk")
+    P.box(body, -w / 2, w / 2, 1.62, 1.9, 0, d, skip="k")
+    P.box("tube", -w / 2 + .06, w / 2 - .06, 1.70, 1.82, d, d + .004, only="f")
+    P.box("black", -.24, .24, 1.14, 1.52, d - .1, d - .07, skip="k")
+    P.box("screen", -.21, .21, 1.17, 1.49, d - .07, d - .068, only="f")
+    P.box("stainless", -.16, .16, .9, .93, d - .1, d + .04, skip="b")
+    for i in range(4 if P.near else 0):
+        for j in range(3):
+            P.box("offwhite", -.12 + .065 * i, -.075 + .065 * i, .93, .94, d - .07 + .035 * j, d - .045 + .035 * j, skip="b")
+    P.box("black", -.2, .2, .62, .68, d, d + .012, skip="k")
+
+
 @part("east_mirror", "east", mount="wall", tint=("frame",))
 def mirror(P, frame="brass", w=1.6, h=.9, y=1.35):
     """A long bevelled mirror for a dining room."""
