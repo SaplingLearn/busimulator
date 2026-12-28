@@ -2,7 +2,7 @@
 
 Looked at on 28 December 2026. READ: written in the source. LOOK: seen in a published photograph or plan (looking only; no picture taken over).
 OWNER: said by the owner of the project on 28 December 2026; it beats anything found online. ESTIMATE: ours.
-Code: `tools/interiors/stuvi.py`, `_stuvi_rooms.py`, `_stuvi_flats.py`, `_stuvi_kit.py`, `stuvi_two.py`; outside `tools/closeup/stuvi.py`.
+Code: `tools/interiors/stuvi.py`, `_stuvi_rooms.py`, `_stuvi_kit.py`, `stuvi_two.py`; outside `tools/closeup/stuvi.py`.
 No room or flat numbers, no residents, nothing on who may enter and how; the gates that stood in both lobbies are gone for that reason.
 
 Sources
@@ -32,14 +32,14 @@ Market and cafe
 - LOOK (outside photograph): its own door and small canopy from the court, tables outside.
 - ESTIMATE: which way that photograph looks (built: from the doors to the south end); how far the shop reaches; the salad counter, pay desk and tables near the doors; the way from the lobby; kitchen and store behind the yellow wall; the two windows at the end from outside.
 
-Rest of the first floor: flats behind closed doors (READ: five in the west slab; one furnished). ESTIMATE: TV lounge, multipurpose room (LOOK: two-tone walls, white tables in a ring, chairs with round backs), letter boxes (READ: in the house).
+Rest of the first floor: flats behind closed doors (READ: five in the west slab; none can be entered). ESTIMATE: TV lounge, multipurpose room (LOOK: two-tone walls, white tables in a ring, chairs with round backs), letter boxes (READ: in the house).
 
 Lower level
 - LOOK: red patterned carpet, white columns, the stair with glass rails coming down by the windows, tables with chairs at the west end, a maple door with glass to the lit laundry; a long row of white front loaders, floor of pale and grey tiles.
 - OWNER: study rooms, laundry, residence hall office. ESTIMATE: where each lies, and four study rooms behind glass along the south side; meeting rooms, long study room, games, music room, bicycles, snacks: that they are on this floor (the house has them) and where. No source shows pool or table football.
 
 Floors 2-17: READ: 185 flats for four (four single bedrooms, two baths, kitchen, living and dining room), 31 for two, studios; cooker, sink, microwave, large refrigerator; bedrooms about 100 sq ft.
-Built: lift halls, two stairs, corridors with closed doors, one furnished flat for four in each tower and one for two in the link, the same on every floor. LOOK: maple furniture, beige kitchens, white doors. ESTIMATE: that all floors are furnished alike; two of the lifts run, the others are doors only.
+Built: lift halls, two stairs and corridors, the same on every floor. OWNER (28 December 2026): "none of the dorms they shoud be able to walk into": every flat is a shut door with nothing built behind it; from outside its windows show the usual made-up rooms. ESTIMATE: the notice boards, pictures, plants and mats in the corridors, where the doors stand; two of the lifts run, the others are doors only.
 
 18th floor: LOOK: glass on all sides, round tables with grey chairs on red carpet, round columns, a block panelled in maple. ESTIMATE: number of tables.
 

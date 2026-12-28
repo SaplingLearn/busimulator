@@ -17,7 +17,7 @@ MATERIALS = {
     "sv_inlay": M("#33241C", gloss=0.35), "sv_wine": M("#552A2E", "carpet"), "sv_checker": M("#66332F", "checker", 0.3, 0.16), "sv_plaid": M("#7F7D76", "checker", 0.3, 0.1), "sv_carpet_brown": M("#6E5F50", "carpet"), "sv_carpet_grey": M("#76777A", "carpet"),
     "sv_cream": M("#EBE1C8", "plaster"), "sv_panel": M("#CDBFA3", "tile", 1.05, 0.02), "sv_coffer": M("#F3F0E6", "grid", 0.62), "sv_soffit": M("#F0EBDC", "plaster"),
     "sv_tile_market": M("#C9B5A2", "tile_brick", 0.3, 0.08, 0.3), "sv_grid_grey": M("#B9B8B2", "grid", 0.62), "sv_yellow": M("#DFA32C", "plaster"), "sv_tile_gloss": M("#DAD3C2", "tile", 0.15, 0.03, 0.55),
-    "sv_navy": M("#25324C"), "sv_slate": M("#33363B", gloss=0.1), "sv_teal": M("#2A7F78", gloss=0.2), "sv_greywood": M("#9A9288", "wood", gloss=0.12), "sv_oak_door": M("#C8904F", "wood", gloss=0.2), "sv_laundry_tile": M("#D8D3C6", "tile", 0.3, 0.05, 0.3), "sv_laundry_grey": M("#A6A39A", "tile", 0.3, 0.05, 0.3), "sv_flower": M("#D8642C"), "sv_bark": M("#7A6248"), "sv_white": M("#F1F0EB", gloss=0.35),
+    "sv_navy": M("#25324C"), "sv_slate": M("#33363B", gloss=0.1), "sv_greywood": M("#9A9288", "wood", gloss=0.12), "sv_oak_door": M("#C8904F", "wood", gloss=0.2), "sv_laundry_tile": M("#D8D3C6", "tile", 0.3, 0.05, 0.3), "sv_laundry_grey": M("#A6A39A", "tile", 0.3, 0.05, 0.3), "sv_flower": M("#D8642C"), "sv_bark": M("#7A6248"), "sv_white": M("#F1F0EB", gloss=0.35),
     "sv_top_beige": M("#C9B690", gloss=0.25), "sv_orange": M("#D9642E"), "sv_leaf": M("#3F6B35"), "sv_leaf_pale": M("#6F9450"),
 }
 
