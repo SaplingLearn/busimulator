@@ -180,9 +180,9 @@ if (!only.length || only.includes('follower')) {
       const path = way(p.x, p.z, 460, 41); let i = 0; wild = true; visible = () => false; for (let k = 0; k < 6000 && i < path.length; k++) { const [x, z] = path[i], d = Math.hypot(x - p.x, z - p.z), s = Math.min(d, 9 / HZ); if (d < 0.4) { i++; continue; } player.place(p.x + ((x - p.x) / d) * s, places.groundY(p.x, p.z, p.y), p.z + ((z - p.z) / d) * s, 0); tick(); }
       rest(30); check(F.dist < 3, 'he rides 300 m, it comes after him', `${F.dist.toFixed(1)} m, at most ${seen.far.toFixed(0)} m`); visible = () => true; rest(1); wild = false; was = null;
     }
-    { // into a house and out of another door, 60 m on
-      const q = way(p.x, p.z, 400, 32), [x, z] = q[q.length - 1]; void x; void z; let indoors = true; const real = ctx.player; ctx.player = new Proxy(player, { get: (t, k) => (k === 'indoors' ? indoors : k === 'setInteract' ? () => {} : t[k]) });
-      for (let k = 0; k < 60; k++) tick(); player.place(400, places.groundY(400, 33), 33, 0); tick(); indoors = false; ctx.player = real; let t = 0; for (; t < 60 && F.dist > 2.5 || t < 1; t += 1 / HZ) tick(); check(F.dist < 3, 'he comes out of another door: it finds the way', `${t.toFixed(0)} s, ${F.dist.toFixed(1)} m`);
+    { // into a house and out of another door, 60 m on (on the walk before the computing building; at 400, 33 lies a bed of src/cds-grounds.js)
+      const q = way(p.x, p.z, 400, 27.6), [x, z] = q[q.length - 1]; void x; void z; let indoors = true; const real = ctx.player; ctx.player = new Proxy(player, { get: (t, k) => (k === 'indoors' ? indoors : k === 'setInteract' ? () => {} : t[k]) });
+      for (let k = 0; k < 60; k++) tick(); player.place(400, places.groundY(400, 27.6), 27.6, 0); tick(); indoors = false; ctx.player = real; let t = 0; for (; t < 60 && F.dist > 2.5 || t < 1; t += 1 / HZ) tick(); check(F.dist < 3, 'he comes out of another door: it finds the way', `${t.toFixed(0)} s, ${F.dist.toFixed(1)} m`);
     }
     const SIDE = [-17, -18, -19, -20, -21, -22].map((z) => [66, z]).find(([x, z]) => places.roadClear(x, z) > 1 && roomAt(x, z));
     { // to and fro over the avenue in the evening traffic, whatever the light says
