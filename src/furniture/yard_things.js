@@ -4,6 +4,7 @@
 // pallets 1.2 x 1.0 x 0.14 m); how many and where is a rule, nothing was surveyed: ESTIMATE. +z: away from the wall. All blank.
 import * as K from '../../tools/streets/kit.mjs';
 import { rand } from './shared.js';
+import { cdsZone } from '../cds-grounds.js';
 import { metcalfZone } from '../metcalf-plaza.js';
 export const id = 'yard_things';
 export const materials = {
@@ -59,7 +60,7 @@ export function place(P) {
       let out = 0; while (out < 0.55 && blocked(mx + nx * out, mz + nz * out)) out += 0.04; // what stops a walker begins a little before the wall
       if (out >= 0.55) continue;
       const wx = mx + nx * out, wz = mz + nz * out;
-      if (near([wx, wz], 26) || (P.collision.solidAt(mx - nx * 0.4, mz - nz * 0.4)?.plain && R('plain') > 0.35) || P.street(wx, wz) || front(wx, wz, nx, nz) || metcalfZone(wx, wz)) continue;
+      if (near([wx, wz], 26) || (P.collision.solidAt(mx - nx * 0.4, mz - nz * 0.4)?.plain && R('plain') > 0.35) || P.street(wx, wz) || front(wx, wz, nx, nz) || metcalfZone(wx, wz) || cdsZone(wx, wz)) continue;
       const what = R('what'), tx = nz, tz = -nx, h = P.headingOf(-nx, -nz); let a = 0, got = 0;
       const put = (t, v, b, gap, turn = 0) => {
         const back = b.d / 2 + gap, px = wx + nx * back + tx * a, pz = wz + nz * back + tz * a;

@@ -30,6 +30,7 @@
 const hyp = (a, b) => Math.sqrt(a * a + b * b);
 import { atOnce, baked } from './baked.js';
 import { ARENA_BENCHES, ARENA_RACKS } from './arena-plaza.js';
+import { CDS_SEATS } from './cds-grounds.js';
 import { METCALF_SEATS } from './metcalf-plaza.js';
 import { STUVI_BENCHES } from './stuvi-grounds.js';
 import { COURT_BENCHES, COURT_RACKS } from './cummington-court.js';
@@ -227,6 +228,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   for (const p of MARSH_PLAZA ? [MARSH_PLAZA] : []) hotspots.push({ kind: 'plaza', name: 'marsh', x: p.x, z: p.z, r: p.r, day: 5, night: 0.4, nodes: nodesWithin(p.x, p.z, p.r + 8) });
   for (const p of UNION_ROOMS) hotspots.push({ kind: 'plaza', name: p.name, x: p.x, z: p.z, r: p.r, day: p.day, night: 0.2, nodes: nodesWithin(p.x, p.z, p.r + 10) });
   hotspots.push({ kind: 'plaza', name: 'metcalf', x: 591.5, z: 125, r: 12, day: 2.2, night: 0.3, nodes: nodesWithin(591.5, 125, 20) }); // (src/metcalf-plaza.js)
+  hotspots.push({ kind: 'plaza', name: 'cds', x: 343, z: -45, r: 9, day: 1.6, night: 0.2, nodes: nodesWithin(343, -45, 16) }); // (src/cds-grounds.js)
   for (const p of net.places) {
     if (p.kind === 'busy-crossing') {
       // the kerb ends of the busy crosswalks: people head for the far side
@@ -695,6 +697,9 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   // the seats in the walls before the science center (src/metcalf-plaza.js)
   const metcalf = hotOf('metcalf');
   for (const s of METCALF_SEATS) addSpot(s.x, s.z, s.y - SEAT_HEIGHT, s.h, SPOT.sit, metcalf, nearestClearNode(s.x - Math.sin(s.h) * 0.8, s.z - Math.cos(s.h) * 0.8));
+
+  const cds = hotOf('cds'); // the benches in its beds and on its planters (src/cds-grounds.js)
+  for (const s of CDS_SEATS) addSpot(s.x, s.z, s.y - SEAT_HEIGHT, s.h, SPOT.sit, cds, nearestClearNode(s.x - Math.sin(s.h) * 0.8, s.z - Math.cos(s.h) * 0.8));
 
   // dorm fronts: a few standing outside, talking or on the phone (day and night): points along
   // the walking lines near the building, stepped a little toward it

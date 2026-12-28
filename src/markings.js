@@ -55,6 +55,7 @@ import { GLYPHS, MARK_COLORS } from './road-marks.js';
 import { glyphSheet } from './road-glyphs.js';
 import { arenaPlaza } from './arena-plaza.js';
 import { stuviGrounds } from './stuvi-grounds.js';
+import { cdsGrounds } from './cds-grounds.js';
 import { comPlaza } from './com-plaza.js';
 import { sinkBanks } from './com-banks.js';
 import { kcbGrounds } from './kcb-grounds.js';
@@ -96,6 +97,7 @@ export const MARKING_COLORS = {
   // round Student Village I (src/stuvi-grounds.js)
   stuviLawn: PALETTE.grass, stuviMulch: 0x6f5443, stuviCourt: 0xa89c92, stuviRing: 0xc9c2b6, stuviLot: 0x8d8e8f, stuviBay: 0xd2ab3a, stuviApron: 0xc3beb4,
   comGranite: 0x9c8a80, comWater: 0x86989a, comEdge: 0xcfc6ba, // before the College of Communication (src/com-plaza.js)
+  cdsSlab: 0xcdc8bd, cdsPaver: 0xbdb4a6, cdsBrick: 0x9a6353, cdsBed: 0x66803f, // src/cds-grounds.js
   kcbBrick: 0x986052, kcbCourse: 0x7e4a3f, kcbMulch: 0x6a4c3d, kcbLawn: PALETTE.grass, kcbGravel: 0x9a9ea2, kcbLot: 0x85878a, kcbBay: 0xc8a94a, kcbBlue: 0x5b86b8, kcbWalk: 0xc6c1b6, // src/kcb-grounds.js
   // Kenmore Square (ESTIMATE colours; the materials are READ): Hanover-style concrete pavers in
   // the junction, wire-cut red brick sidewalks with a darker soldier course at the kerb, and
@@ -338,6 +340,7 @@ export async function createMarkings(ctx) {
   }
   counts.kenmore = kenmorePaving(P, Pr, Lr, col, ground.data, kenmoreCrossings, surface);
   kcbGrounds(P, L, { rect, inside: segmentInside }, col, surface);
+  cdsGrounds(P, L, col);
   {
     // the turf weave at the Booth Theatre plaza: over-under strips, the paving showing in the gaps
     const T = BOOTH_TURF, ca = Math.cos(T.angle), sa = Math.sin(T.angle);
