@@ -31,7 +31,7 @@ ROOM = 3.1                                                # and of the classroom
 G = 0.08                                                  # m between two cells of one open space
 UPPER = (8.155, 11.81, 15.465, 19.12)                     # floors 3 to 6: 3.655 m apart, as the rows of windows are drawn outside
 LEVEL = (0.0, UP, *UPPER)
-TOP = 3                                                   # the highest floor one can go to
+TOP = 4                                                   # the highest floor one can go to
 MAIN = 3                                                  # the main stair ends here: on the map of floor 4 rooms lie in its place
 SILL = 0.97                                               # m: how high the parapet round the atrium is a wall
 SKY = 22.4                                                # the glass over the atrium
@@ -284,11 +284,11 @@ class House(cds.House):
 
 
 def build(I, b):
-    from . import _questrom_atrium as atrium, _questrom_ground as ground, _questrom_rooms as rooms, _questrom_second as second, _questrom_third as third
+    from . import _questrom_atrium as atrium, _questrom_ground as ground, _questrom_rooms as rooms, _questrom_second as second, _questrom_third as third, _questrom_fourth as fourth
     for k, y in enumerate(LEVEL):
         I.floor(k, y, H2 if k else H1, str(k + 1))
     H = House(I, b)
-    over = (third,)                                       # floors 3 to TOP; imported by name, as make_interiors.py looks there for what has changed
+    over = (third, fourth)                                     # floors 3 to TOP; imported by name, as make_interiors.py looks there for what has changed
     rooms.windows(H)
     rooms.shell(H)
     ground.shell(H)

@@ -100,9 +100,9 @@ def board_wall(H, r, wall, at, w, lectern, seed, screen=0.0):
     I.put(r, "qu_lectern", u, v, rot)
 
 
-def lecture(H, n, frame, W, D, rows, rise=0.30, chair="qu_chair_net", tint=NET, tint2=None, gang=0.95, r0=3.6, pitch=1.30, spacing=0.60):
+def lecture(H, n, frame, W, D, rows, rise=0.30, chair="qu_chair_net", tint=NET, tint2=None, gang=0.95, r0=3.6, pitch=1.30, spacing=0.60, look=("qu_wood", "qu_top", "qu_front")):
     """Curved rows of fixed desks on steps: rows = seats in each. The first row stands on the floor. A gangway in the middle."""
-    I, P = H.I, frame
+    I, P, (edge, top, front) = H.I, frame, look
     r, rng = H.r[f"classroom {n}"], H.b.rng(f"classroom {n}")
     c = r0 - 2.75                                            # the middle of the circles lies this far behind the board's wall
     carpet = r.o["floor"]
@@ -137,19 +137,19 @@ def lecture(H, n, frame, W, D, rows, rise=0.30, chair="qu_chair_net", tint=NET, 
                 g = (P(math.sin(mid), math.cos(mid))[0] - P(0, 0)[0], P(math.sin(mid), math.cos(mid))[1] - P(0, 0)[1])      # outwards from the middle
                 into, out = (-g[0], 0, g[1]), (g[0], 0, -g[1])
                 X = lambda rad, t, h: Z(at(rad, t), Y + h)
-                face(m, "qu_wood", [X(f, a, 0.735), X(f, e, 0.735), X(f + w, e, 0.735), X(f + w, a, 0.735)], up), face(m, "qu_top", [X(f + w, a, 0.735), X(f + w, e, 0.735), X(b - w, e, 0.735), X(b - w, a, 0.735)], up)
-                face(m, "qu_wood", [X(b - w, a, 0.735), X(b - w, e, 0.735), X(b, e, 0.735), X(b, a, 0.735)], up)
-                face(m, "qu_wood", [X(f, a, 0), X(f, e, 0), X(f, e, 0.735), X(f, a, 0.735)], into), face(m, "qu_wood", [X(b, a, 0.67), X(b, e, 0.67), X(b, e, 0.735), X(b, a, 0.735)], out)
+                face(m, edge, [X(f, a, 0.735), X(f, e, 0.735), X(f + w, e, 0.735), X(f + w, a, 0.735)], up), face(m, top, [X(f + w, a, 0.735), X(f + w, e, 0.735), X(b - w, e, 0.735), X(b - w, a, 0.735)], up)
+                face(m, edge, [X(b - w, a, 0.735), X(b - w, e, 0.735), X(b, e, 0.735), X(b, a, 0.735)], up)
+                face(m, edge, [X(f, a, 0), X(f, e, 0), X(f, e, 0.735), X(f, a, 0.735)], into), face(m, edge, [X(b, a, 0.67), X(b, e, 0.67), X(b, e, 0.735), X(b, a, 0.735)], out)
                 k0, k1 = a + (e - a) * 0.03, a + (e - a) * 0.97
-                face(m, "qu_front", [X(f - 0.006, k0, 0.07), X(f - 0.006, k1, 0.07), X(f - 0.006, k1, 0.64), X(f - 0.006, k0, 0.64)], into)
-                face(m, "qu_wood", [X(f + 0.03, a, 0), X(f + 0.03, e, 0), X(f + 0.03, e, 0.70), X(f + 0.03, a, 0.70)], out)
+                face(m, front, [X(f - 0.006, k0, 0.07), X(f - 0.006, k1, 0.07), X(f - 0.006, k1, 0.64), X(f - 0.006, k0, 0.64)], into)
+                face(m, edge, [X(f + 0.03, a, 0), X(f + 0.03, e, 0), X(f + 0.03, e, 0.70), X(f + 0.03, a, 0.70)], out)
                 I.solid(r, [at(f, a), at(f, e), at(b, e), at(b, a)], y, y + 0.735)
             for t in (s * t0, s * t1):                       # the boards at the ends
                 d = (P(math.cos(t), -math.sin(t))[0] - P(0, 0)[0], P(math.cos(t), -math.sin(t))[1] - P(0, 0)[1])
                 for o in (1, -1):
                     p = [at(f, t), at(b, t)]
                     p = [(x[0] + d[0] * 0.02 * o, x[1] + d[1] * 0.02 * o) for x in p]
-                    face(m, "qu_wood", [Z(p[0], Y), Z(p[1], Y), Z(p[1], Y + 0.735), Z(p[0], Y + 0.735)], (d[0] * o, 0, -d[1] * o))
+                    face(m, edge, [Z(p[0], Y), Z(p[1], Y), Z(p[1], Y + 0.735), Z(p[0], Y + 0.735)], (d[0] * o, 0, -d[1] * o))
             for i in range(half):
                 if seats % 2 and s > 0 and i == half - 1:            # an odd row: the last place stays without a chair
                     continue
