@@ -2,15 +2,15 @@
 //
 // Everything here is made in code (no model files). The same body serves the player (one
 // detailed character, animated on the CPU every frame) and the crowds of src/crowd.js (hundreds
-// of people in two draw calls, animated on the GPU from baked clips). Both draw with the same
+// of people in a few draw calls, animated on the GPU from baked clips). Both draw with the same
 // shader, so a person looks the same whether it is the player or a passer-by.
 //
 // THE BODY (reference size 1.75 m, feet at y = 0, facing -z, +x is the body's RIGHT):
 //   15 bones: pelvis, chest, head, upper arm / forearm / hand x2, thigh / shin / foot x2.
 //   The bind pose stands straight with the arms hanging straight down, every bone unrotated,
 //   so a bone's skinning matrix is just  world(pose) x translate(-joint).
-//   The skin is a set of low-poly tubes (torso, arms, legs, hands, shoes), an ellipsoid head
-//   and overlays (hair styles, hats, hood, collar, bags, headphones, cup, phone ...). Rings at a
+//   The skin is a set of low-poly tubes (torso, arms, legs, hands, shoes), a head with its hair
+//   (src/character-head.js) and overlays (hair styles, hats, hood, collar, bags, headphones, cup, phone ...). Rings at a
 //   joint are shared between the two bones (linear blend skinning), so elbows and knees bend
 //   without gaps. Every garment and accessory variant is in the one geometry: a per-vertex part
 //   mask is AND-ed with the person's look mask in the vertex shader, and parts that are off
@@ -20,7 +20,8 @@
 //   Build (height, shoulder width, hip width, girth) and a puffer-jacket "inflate" are applied
 //   in the shader before skinning. There are two look-mask words (PART, PART2): coats, scarves,
 //   more bags and backpacks, helmets, bucket hats, bobs and afros, bottles, books and wheeled
-//   suitcases are in the second. Three levels of detail: near, middle and distant (lod 2, a
+//   suitcases are in the second. Folds, seams, knit and denim, the face with eyes that look about and
+//   blink, strands of hair: painted in the shader (src/character-paint.js), no picture. Three levels of detail: near, middle and distant (lod 2, a
 //   coarse body whose few overlays use summary bits of PART2).
 //
 // ANIMATION: poses are local bone rotations + the pelvis position. Gaits are generated, not
@@ -215,8 +216,8 @@ const smin = (a, b, k) => 0.5 * (a + b - Math.sqrt((a - b) * (a - b) + k * k));
 
 /** Gait parameters. stride: metres per full cycle (two steps) at reference size. */
 export const WALK = {
-  stride: 1.4, stance: 0.62, lift: 0.075, kick: 0.0, hipH: 0.944, bob: 0.016, lean: 0.04,
-  arm: 0.30, armFwd: 0.04, elbow: 0.16, elbowSwing: 0.2, abd: 0.1, twist: 0.075, sway: 0.022,
+  stride: 1.4, stance: 0.62, lift: 0.062, kick: 0.0, hipH: 0.952, bob: 0.012, lean: 0.03,
+  arm: 0.34, armFwd: 0.05, elbow: 0.20, elbowSwing: 0.26, abd: 0.1, twist: 0.075, sway: 0.022,
   drop: 0.05, heelPitch: 0.30, toePitch: 0.62, footX: 0.088, shift: 0.04, toeOut: 0.06, amp: 1,
 };
 export const RUN = {
@@ -282,8 +283,9 @@ export function poseGait(pose, phase, P, breath = 0) {
   const root = pose.root;
   root.set(-P.sway * amp * ms, P.hipH + P.bob * amp * Math.cos(2 * TAU * (phase - st / 2)), 0);
   // both feet: the swinging one tightens the limit continuously as it comes down to strike
-  root.y = smin(root.y, reach(root, _ankL, -1), 0.03);
-  root.y = smin(root.y, reach(root, _ankR, 1), 0.03);
+  const soft = lerp(0.010, 0.03, clamp((P.lean - 0.03) / 0.12, 0, 1)); // (a walker's knee is nearly straight at the strike and as the body goes over it)
+  root.y = smin(root.y, reach(root, _ankL, -1), soft);
+  root.y = smin(root.y, reach(root, _ankR, 1), soft);
 
   const yawP = -P.twist * amp * c1, rollP = -P.drop * amp * ms;
   setE(pose.q[BONE.pelvis], -P.lean * 0.35, yawP, rollP);
@@ -1539,7 +1541,7 @@ function shoulderNormals(B, torso, side = 0) {
 
 /**
  * Build the body geometry. lod 0: near (the player and people within ~11 m), 1: middle distance,
- * 2: distant (beyond ~40 m, about half the triangles of 1; see people_distantGeometry).
+ * 2: distant (beyond ~23 m, 284 triangles; see people_distantGeometry).
  */
 export function buildPersonGeometry(lod = 0) {
   if (lod === 3) return people_shadowGeometry();
@@ -1716,7 +1718,7 @@ export function buildPersonGeometry(lod = 0) {
 
   // ---- headwear ----
   B.begin({ region: REGION.none, part: PART.cap });
-  headShell(B, { s: 1.105, segs: S.hair, rings: S.hairRings, phiMax: edge(1.17, 1.40, 1.52), slot: T.headwear, bump: (ph) => 0.03 * smoothstep(ph, 0.2, 0.9) });
+  headShell(B, { s: near ? 1.105 : 1.17, segs: S.hair, rings: S.hairRings, phiMax: edge(1.17, 1.40, 1.52), slot: T.headwear, bump: (ph) => 0.03 * smoothstep(ph, 0.2, 0.9) });
   for (const under of [false, true]) { // the peak: bent down to both sides, seen from above and from below
     const n = near ? 10 : 4, m = near ? 3 : 1, rows = [];
     for (let i = 0; i <= m; i++) {
@@ -1728,12 +1730,12 @@ export function buildPersonGeometry(lod = 0) {
   }
   B.end();
   B.begin({ region: REGION.none, part: PART.beanie });
-  headShell(B, { s: 1.13, segs: S.hair, rings: S.hairRings, phiMax: edge(1.32, 1.5, 1.6), slot: T.headwear, bump: (ph) => 0.05 * smoothstep(0.7 - ph, 0, 0.7) });
+  headShell(B, { s: near ? 1.13 : 1.2, segs: S.hair, rings: S.hairRings, phiMax: edge(1.32, 1.5, 1.6), slot: T.headwear, bump: (ph) => 0.05 * smoothstep(0.7 - ph, 0, 0.7) });
   if (near) headShell(B, { s: 1.17, segs: S.hair, rings: 1, phiMin: edge(1.12, 1.22, 1.3), phiMax: edge(1.38, 1.5, 1.6), slot: T.headwear });
   B.end();
   B.begin({ region: REGION.none, part: PART.hijab });
   const faceEdge = (th) => { const w = smoothstep(Math.cos(th), 0.56, 0.80); return lerp(2.72, 1.06, w); };
-  headShell(B, { s: 1.075, at: near ? [0, 0.3, 0.5, 0.62, 0.72, 0.82, 0.93, 1.1, 1.4, 1.8, 2.3, 2.8].flatMap((t) => (t ? [t, -t] : [t])).sort((a, b) => a - b) : null, segs: 8, rings: near ? 7 : 2, phiMax: faceEdge, slot: T.headwear, bump: (ph) => 0.05 * smoothstep(ph, 0.5, 1.2) });
+  headShell(B, { s: near ? 1.075 : 1.17, at: near ? [0, 0.3, 0.5, 0.62, 0.72, 0.82, 0.93, 1.1, 1.4, 1.8, 2.3, 2.8].flatMap((t) => (t ? [t, -t] : [t])).sort((a, b) => a - b) : null, segs: 8, rings: near ? 7 : 3, phiMax: faceEdge, slot: T.headwear, bump: (ph) => 0.05 * smoothstep(ph, 0.5, 1.2) });
   tube(B, keep([
     { y: 1.585, rx: 0.07, rz: 0.075, cz: 0.012, bind: [P_.head], slot: T.headwear, far: 1 },
     { y: 1.50, rx: 0.088, rz: 0.088, cz: 0.012, bind: [P_.head, P_.chest, 0.6], slot: T.headwear },
@@ -1903,9 +1905,9 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
   part(PART2.coat, { region: REGION.torso, infl: 1 });
   tube(B, keep([
     { y: 1.0, rx: 0.176, rz: 0.114, cz: 0.012, slot: T.top, far: 1 },
-    { y: 0.86, rx: 0.193, rz: 0.125, cz: 0.016, slot: T.top },
-    { y: 0.69, rx: 0.200, rz: 0.127, cz: 0.022, slot: T.top },
-    { y: 0.53, rx: 0.204, rz: 0.129, cz: 0.026, slot: T.top, far: 1 },
+    { y: 0.86, rx: near ? 0.193 : 0.210, rz: near ? 0.125 : 0.150, cz: 0.016, slot: T.top },
+    { y: 0.69, rx: near ? 0.200 : 0.222, rz: near ? 0.127 : 0.156, cz: 0.022, slot: T.top },
+    { y: 0.53, rx: near ? 0.204 : 0.226, rz: near ? 0.129 : 0.156, cz: 0.026, slot: T.top, far: 1 },
   ]), { segs: near ? 14 : 6, exp: 2.3, caps: [false, false], bindFn: legBind });
   if (near) { // the front edges of the coat, a shade darker (accent)
     pathTube(B, [[0, 1.0, -0.104], [0, 0.86, -0.111], [0, 0.69, -0.107], [0, 0.535, -0.105]],
@@ -2075,7 +2077,7 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
  * The distant body (lod 2, people beyond ~40 m): the same skeleton, colour slots and skinning as
  * the others, much coarser tubes, and only the overlays that change the silhouette, by summary
  * flags (any hat, any backpack, anything hanging below the waist) and the hair / hijab shells.
- * About 270 triangles (lod 1: about 610, lod 0: about 6,300; the player draws only what it wears).
+ * 284 triangles (lod 1: 1,534, of which a person wears 870 to 1,300; lod 0: 12,600 and 6,400 to 7,900).
  */
 function people_distantGeometry() {
   const B = new Builder();

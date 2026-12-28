@@ -1,10 +1,11 @@
 // Many people in very few draw calls.
 //
-// One InstancedBufferGeometry per level of detail (near: the player's own body; middle: about an
-// eighth of the triangles; distant, beyond `farDistance`: about half the middle one), one
+// One InstancedBufferGeometry per level of detail (near: the player's own body, within a few metres
+// only; middle: about a seventh of the triangles; distant, beyond `farDistance`: 284), each holding
+// only the parts that somebody drawn has on (dress(), wear() in src/character.js), one
 // blob-shadow InstancedMesh: four draw calls for any number of people (cyclists' riders can share
-// them: createCyclists({ crowd })). Each person is one 32-float record (position, heading,
-// animation and the second look mask, lean, look mask, build, 16 colours) in an interleaved
+// them: createCyclists({ crowd })). Each person is one 36-float record (position, heading,
+// animation and the second look mask, lean, look mask, build, who it is, 16 colours) in an interleaved
 // instance buffer; the vertex shader (src/character.js)
 // skins the body from a baked animation texture: every clip of CLIPS sampled at a few dozen
 // frames, 15 bones x 3 rows of an affine matrix per frame, half floats, linearly filtered so
