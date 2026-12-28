@@ -9,6 +9,7 @@
 import { Session } from 'node:inspector';
 import { loadWorld } from './robot/world.mjs';
 import { createDriving, DRIVE } from '../src/driving.js';
+import { createErrands } from '../src/errands/index.js';
 import { KIND } from '../src/obstacles.js';
 import { footing } from '../src/land.js';
 
@@ -19,7 +20,7 @@ const drv = createDriving(ctx, { traffic, people }), car = drv.car, { mine, park
 console.log(`driving (the world took ${((performance.now() - began) / 1000).toFixed(0)} s)`);
 
 // ---- one picture, in the order of src/main.js, and what must hold in each ----------------------------------------------------
-const HZ = 30, faults = { wall: [], person: [], vehicle: [], fall: [] }; let pictures = 0, driveMs = 0, metres = 0, fastest = 0, LIVE = true, watch = true, deepFor = 0;
+const HZ = 30, faults = { wall: [], person: [], vehicle: [], fall: [] }; let pictures = 0, driveMs = 0, metres = 0, fastest = 0, LIVE = true, watch = true, deepFor = 0, extra = null;
 const where = () => `${mine.x.toFixed(1)}, ${mine.z.toFixed(1)}`;
 const inBox = (dx, dz, h, hl, hw) => { const s = Math.sin(h), c = Math.cos(h), f = Math.abs(-dx * s - dz * c), r = Math.abs(dx * c - dz * s); return Math.hypot(Math.max(0, f - hl), Math.max(0, r - hw)); };
 /** m that two boxes lie in each other. */
@@ -32,6 +33,7 @@ const was = new Map();
 function frame(dt = 1 / HZ) {
   ctx.clock.seconds += dt; const x0 = mine.x, z0 = mine.z, y0 = mine.y, t = performance.now(); player.update(dt); if (car.on) driveMs += performance.now() - t;
   ctx.focus.copy(player.position); ctx.camera.updateMatrixWorld(); ob.swap(); if (player.car) player.car.body(ob); else ob.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player, player.position.y);
+  extra?.(dt);
   if (LIVE) { ctx.signals.update(ctx.clock.seconds); traffic.update(dt, ctx); people.update(dt, ctx); }
   if (!car.on) { was.clear(); return; } pictures++; const moved = Math.hypot(mine.x - x0, mine.z - z0); metres += moved; fastest = Math.max(fastest, Math.abs(mine.v));
   if (!watch) return;
@@ -144,6 +146,10 @@ console.log('people and traffic');
 console.log('and');
 { take(-640, -70); const x = mine.x, z = mine.z; w.press('KeyE'); run(1.5); w.release('KeyE'); frame(); const L = net.nearestLane(mine.x, mine.z); check(car.on && Math.hypot(mine.x - x, mine.z - z) > 1.5 && L.dist < 0.5 && drv.depth(mine.x, mine.z, mine.h) <= 0, 'E held: it stands in a lane, free');
   player.teleport(0, -20, 0); frame(); check(!car.on && player.visual.position.length() < 0.5, 'put somewhere else, he sits in no car'); }
+{ // somebody who goes along with him (src/errands/) gets in and out again
+  const store = new Map(), er = createErrands(ctx, { people, storage: { getItem: (q) => store.get(q) ?? null, setItem: (q, v) => store.set(q, v), removeItem: (q) => store.delete(q) } }); extra = (dt) => er.update(dt, ctx);
+  LIVE = false; er.take('first-day'); const F = er.followers.person; player.teleport(F.x + 1.2, F.z, 0); run(1.5); LIVE = true; take(F.x, F.z); E(); run(1.5); F.start(player.position.x, player.position.y, player.position.z, 0); run(0.5); E(); frame(); const rode = car.on && !er.along; let shown = 0; w.press('KeyE'); run(1.4); w.release('KeyE'); drive(12, laneHere()); if (er.along) shown++; run(1, ['KeyS'], () => mine.v <= 0); E(); run(2.5); if (car.on) { hold(); E(); run(2.5); } extra = null;
+  check(rode && !car.on && F.dist < 5 && shown === 0, 'who goes along on an errand rides along and is beside him afterwards', `${F.dist.toFixed(1)} m`); er.drop(); }
 if (globalThis.gc) { take(0, -20); LIVE = false; ob.swap(); ob.swap(); w.press('KeyW'); w.press('KeyA'); for (let i = 0; i < 3000; i++) { player.update(1 / HZ); if (i % 100 === 50) mine.v = 5; } const s = new Session(); s.connect(); const post = (m, p) => { let r; s.post(m, p, (e, v) => { r = v; }); return r; }; globalThis.gc(); post('HeapProfiler.startSampling', { samplingInterval: 512, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
   for (let i = 0; i < 1500; i++) { player.update(1 / HZ); if (i % 100 === 50) mine.v = 5; } const { profile } = post('HeapProfiler.stopSampling'); let bytes = 0; const who = {}; (function add(n) { if (n.selfSize) who[`${n.callFrame.functionName} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`] = (who[`${n.callFrame.functionName} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`] ?? 0) + n.selfSize; if (/driving\.js|boxDepth/.test(n.callFrame.url + n.callFrame.functionName)) bytes += n.selfSize; n.children.forEach(add); })(profile.head); w.releaseAll(); if (process.argv.includes('--memory')) console.log(Object.entries(who).sort((a, b) => b[1] - a[1]).slice(0, 14)); check(bytes / 1500 < 4500, 'next to no memory from picture to picture', `${(bytes / 1500).toFixed(0)} bytes, numbers that V8 puts on the heap`); }
 

@@ -230,7 +230,7 @@ export function createErrands(ctx, { people, storage } = {}) {
     /** Who speaks without having been asked: say() of createHappenings(). */
     setVoice(fn) { voice = fn; },
     save, isDone: (id) => isDone(ERRANDS.find((e) => e.id === id)),
-    get state() { return now; }, get target() { return now ? target : null; }, get carrying() { return carried(); }, get with() { return withHim(); },
+    get state() { return now; }, /** Is somebody walking along right now? */ get along() { return joined; }, get target() { return now ? target : null; }, get carrying() { return carried(); }, get with() { return withHim(); },
     take(id) { const e = ERRANDS.find((q) => q.id === id); if (!e || now) return false; take(e); return true; }, drop,
     stats: () => (now ? `errand ${now.id}, step ${now.step + 1} of ${def.steps.length}` : 'no errand'),
   };

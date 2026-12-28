@@ -43,7 +43,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   const homes = new Map(); // of the cars taken: where they were parked
   let P = null;            // the inside of src/player.js
   let k = -1, base = 2.7, front = 1.4, rear = -1.3; // the axles, m before the middle
-  let steer = 0, acc = 0, dipV = 0, leanV = 0, kick = 0, wish = 0, wantOut = false, heldT = 0, note = '', noteT = 0, zoomWas = 5, shown = null, frames = 0;
+  let steer = 0, acc = 0, dipV = 0, leanV = 0, kick = 0, wish = 0, wantOut = false, heldT = 0, note = '', noteT = 0, zoomWas = 5, shown = null, seated = null, frames = 0;
 
   // ---- what is in the way -----------------------------------------------------------------------------------------------
   const out = { nx: 0, nz: 0, body: -1, fixed: 0 }; // fixed: the same for what is built alone
@@ -249,7 +249,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   function leave() {
     if (!mine.on) return;
     mine.on = false; mine.v = 0; D.leave(k, mine.x, mine.z, mine.h, mine.y, mine.slope, steer);
-    P.vel.set(0, 0); P.zoom = zoomWas; if (shown) { shown.position.set(0, 0, 0); shown = null; } wantOut = false; k = -1;
+    P.vel.set(0, 0); P.zoom = zoomWas; if (shown) { shown.position.set(0, 0, 0); shown = null; } seated?.setPose('auto'); seated = null; wantOut = false; k = -1;
     if (places?.railSlack && onRails()) back(mine.k);
   }
   function onRails() { const s = Math.sin(mine.h), c = Math.cos(mine.h); for (let u = -1; u < 2; u++) if (places.railSlack(mine.x - s * u * mine.hl, mine.z - c * u * mine.hl) < mine.hw * 0.7) return true; return false; }
@@ -303,8 +303,8 @@ export function createDriving(ctx, { traffic, people = null }) {
     press() { wantOut = true; heldT = 0; }, step, leave, rescue,
     /** The figure on the driver's seat: src/character.js sits it on a bench 0.45 m high. */
     sit(visual) {
-      const s = seats[park.body[k]]; if (!s) return; shown = visual;
-      visual.position.set(s.x, s.top - 1.32, (s.back + s.front) / 2 + 0.06);
+      const s = seats[park.body[k]]; if (!s) return; shown = visual; const who = player.character; if (who && who !== seated) { who.setPose('sit'); seated = who; }
+      visual.position.set(s.x, s.top - 1.32 * (who ? who.height / 1.75 : 1), (s.back + s.front) / 2 + 0.06);
     },
     body(o) { o.addBox(mine.x, mine.z, mine.h, mine.hl, mine.hw, -Math.sin(mine.h) * api.v, -Math.cos(mine.h) * api.v, KIND.car, mine.y, DRIVEN); },
   };
@@ -314,5 +314,5 @@ export function createDriving(ctx, { traffic, people = null }) {
     get distance() { return spot.d; },
     act() { if (mine.on) return false; nearest(); if (spot.k < 0) return false; getIn(spot.k); return true; },
   });
-  return { car: api, depth: (x, z, h) => depth(x, z, h), before, tidy, get stoppedBy() { return stoppedBy; }, stats: () => (mine.on ? `driving ${(mine.v * 3.6).toFixed(0)} km/h` : `${park.left?.length ?? 0} cars moved`) };
+  return { car: api, get inner() { return P; }, depth: (x, z, h) => depth(x, z, h), before, tidy, get stoppedBy() { return stoppedBy; }, stats: () => (mine.on ? `driving ${(mine.v * 3.6).toFixed(0)} km/h` : `${park.left?.length ?? 0} cars moved`) };
 }
