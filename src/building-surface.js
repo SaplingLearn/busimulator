@@ -246,11 +246,12 @@ export function setSurfaceQuality(preset) {
 
 // ---- loading ------------------------------------------------------------------------------------
 const LAND_STEP = 1.5; // m
+const BOATS = [-252, -240, -208, -212]; // round the boathouse by the river: a second rectangle, at the foot of the picture
 /** The heights of src/land.js as a picture: the walls that stand on the low ground have their dirty foot down there. */
 function landTexture() {
-  const [x0, z0, x1, z1] = LAND_BOX, w = Math.ceil((x1 - x0) / LAND_STEP), h = Math.ceil((z1 - z0) / LAND_STEP), px = new Float32Array(w * h);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) px[j * w + i] = landY(x0 + (i + 0.5) * LAND_STEP, z0 + (j + 0.5) * LAND_STEP);
-  const t = new THREE.DataTexture(px, w, h, THREE.RedFormat, THREE.FloatType);
+  const size = ([x0, z0, x1, z1]) => [Math.ceil((x1 - x0) / LAND_STEP), Math.ceil((z1 - z0) / LAND_STEP)], [w, h] = size(LAND_BOX), low = size(BOATS), px = new Float32Array(w * (h + low[1]));
+  for (const [[x0, z0], [m, n], from] of [[LAND_BOX, [w, h], 0], [BOATS, low, h]]) for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) px[(from + j) * w + i] = landY(x0 + (i + 0.5) * LAND_STEP, z0 + (j + 0.5) * LAND_STEP);
+  const t = new THREE.DataTexture(px, w, h + low[1], THREE.RedFormat, THREE.FloatType);
   t.needsUpdate = true;
   return t;
 }
@@ -965,7 +966,10 @@ ${surfaceHooks.vertexPars}`);
     vSurfT = vec4(cos(a), 0.0, -sin(a), surf.x);
     vSurfN = vec4(normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz), surf.y / 255.0);
     ivec2 q = ivec2(floor((position.xz + 1.2 * normal.xz - vec2(${LAND_BOX[0].toFixed(2)}, ${LAND_BOX[1].toFixed(2)})) / ${LAND_STEP.toFixed(2)})), m = textureSize(surfLand, 0);
-    vSurfLow = q.x < 0 || q.y < 0 || q.x >= m.x || q.y >= m.y ? 0.0 : texelFetch(surfLand, q, 0).r;
+    m.y -= ${Math.ceil((BOATS[3] - BOATS[1]) / LAND_STEP)};
+    ivec2 r = ivec2(floor((position.xz + 1.2 * normal.xz - vec2(${BOATS[0].toFixed(2)}, ${BOATS[1].toFixed(2)})) / ${LAND_STEP.toFixed(2)}));
+    if (r.x >= 0 && r.y >= 0 && r.x < ${Math.ceil((BOATS[2] - BOATS[0]) / LAND_STEP)} && r.y < ${Math.ceil((BOATS[3] - BOATS[1]) / LAND_STEP)}) vSurfLow = texelFetch(surfLand, r + ivec2(0, m.y), 0).r;
+    else vSurfLow = q.x < 0 || q.y < 0 || q.x >= m.x || q.y >= m.y ? 0.0 : texelFetch(surfLand, q, 0).r;
     #ifdef USE_MAP
     int b = int(surf.x + 0.5) * 3;
     vSurfDim = wallDim * 128.0;

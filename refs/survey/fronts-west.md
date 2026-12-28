@@ -32,7 +32,7 @@ The hall of 285 is built out to the podium of 277 as in the photograph and the l
 |---|---|---|
 | Arena, Harry Agganis Way, `way/102384832` | a strip of pale metal from base to top; under it an entrance in the precast below a thin canopy; north of it seven blind squares in the brick, bare leaning poles between them, broad windows under them; tall dark lamps with a rust-coloured head; a tan steel door, bell, fire connection, small boxes and plates | all of it. The places along the wall, seven windows (one under each square), the size of the squares |
 | 277 Babcock St (Rich), `way/29680668` | no pink ribs down to the pavement: square concrete slabs in four rows, over them a band of small rounded openings with bluish glass, a lip, a white cap; a grey steel door | five rows of square openings; the street falls 1.5 m along this wall and the game's does not, so the heights are fitted to the storeys (LIDAR: podium 10.0 over the low end) |
-| FitRec, Buick Street and north, `way/102385045` | slim white louvred lamps, upright, near the avenue | the same lamps further on, grilles, cameras, overflow mouths: ESTIMATE. Nothing below 2.3 m, the ground there is to be lowered |
+| FitRec, Buick Street and north, `way/102385045` | see `gym-back.md` | built since by `tools/closeup/gym_back.py`; the lamps, grilles and cameras guessed here are gone |
 | Langsam Garage, `way/1026274040` | nothing; READ: brick and limestone | stone sills and heads, wires, strip lights, lamps, pipes: ESTIMATE |
 | 1039 Commonwealth Ave, `way/109337434` | ribbed off-white fascia with a broad green stripe, rubble stone piers | yes |
 | 1030, `way/1119478976` | door in a pale classical surround next to 1028, white metal fascia with bolts, alarm, camera, moulding under the big window | yes |
@@ -47,6 +47,6 @@ The hall of 285 is built out to the podium of 277 as in the photograph and the l
 
 ## NOT RESOLVED
 
-- 966: its eastern two thirds. FitRec: doors on Buick Street and to the north. Garage: the way in, the brick's colour.
+- 966: its eastern two thirds. Garage: the way in, the brick's colour.
 - 285: north, east and south walls. 277: the podium's northern end behind the pier. 273 and 275 towards the lane: not looked at.
 - 996, side walls: in no photograph, left as they are. 1035: known from renderings only, left as it is.

@@ -30,7 +30,8 @@ export const types = { yardthing: { size: 0.5, solid: (it) => { const b = boxOf(
 
 const BALLPARK = 'relation/18354422'; // the hole in its outline is the field, no courtyard
 // doors that only the close models draw (tools/closeup/fronts_centre.py), x z: the wall beside them is kept free
-const DOORS = [[-65.5, -120.6], [-62.7, -120], [-45.6, -86.6], [-42.3, -86.1], [-0.5, -145.4], [-1.9, -79.4], [20.6, -84.7], [37.8, -124.8], [51.5, -114.4], [-178.6, -132.9]];
+const DOORS = [[-65.5, -120.6], [-62.7, -120], [-45.6, -86.6], [-42.3, -86.1], [-0.5, -145.4], [-1.9, -79.4], [20.6, -84.7], [37.8, -124.8], [51.5, -114.4], [-178.6, -132.9],
+  [414.1, 19.6], [416.2, 19.9]]; // the last two: the glazed pairs in the south-east recess of 665 Commonwealth Avenue
 
 export function place(P) {
   const cover = P.ground.cover; if (!cover) return;

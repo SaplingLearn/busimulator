@@ -41,7 +41,7 @@ export function roadMarks(net, shape, at, data) {
     if (!l.turns || !l.stop || (l.stop.control !== 'signal' && l.stop.control !== 'stop')) continue;
     const t = l.turns, k = t === 's' ? 'arrow_s' : t === 'l' ? 'arrow_l' : t === 'r' ? 'arrow_r' : t === 'ls' ? 'arrow_sl' : t === 'rs' ? 'arrow_sr' : t === 'lr' ? 'arrow_lr' : null;
     if (!k) continue;
-    const s1 = l.stop.s - 7.6 - 2.44;                      // the head of the first arrow 7.6 m behind the line
+    const s1 = l.stop.s - 7.6 - glyph(k).h;                     // the head of the first arrow 7.6 m behind the line
     const only = t.length === 1 && t !== 's';              // then a word where the lane may do nothing else
     // (a stop line on a short piece inside the junction, as at the foot of the river bridge: on the lanes that lead to it)
     const on = l.length > 12 ? [[l, s1]] : net.lanes.filter((p) => p.kind === 'lane' && !p.turns && p.road !== l.road && p.next.some((c) => net.lanes[c].turn === 's' && net.lanes[c].next.includes(l.id))).map((p) => [p, Math.min(p.length - 2.6 - 2.44, s1 + p.length + 4)]);
@@ -49,7 +49,7 @@ export function roadMarks(net, shape, at, data) {
       if (p !== l) for (let n = 0; n < 12 && !fits(pose(p, s), k, p.layer ?? 0); n++) s -= 1; // clear of the crossing and of the bridge's edge
       if (!put(k, p, s)) continue;
       if (only) put('word:ONLY', p, s - 4.2 - 2.44);
-      put(k, p, s - (only ? 12.2 : 14.6));
+      put(k, p, s - (only ? 12.2 : 12.16 + glyph(k).h));
     }
   }
   // ---- where a walk crosses the cycle track: three bars, and yield teeth before them ------------------------

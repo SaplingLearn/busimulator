@@ -18,6 +18,8 @@ import { PAINT_LINES, STOP_DEPTH } from '../road-paint.js';
 import { GLYPHS, MARK_COLORS } from '../road-marks.js';
 import { glyph } from '../road-glyphs.js';
 import { PALETTE } from '../ground.js';
+import { landY } from '../land.js';
+import { WATER_LOW } from './water-light.js';
 import { ASPHALT } from './cutting-draw.js';
 
 export const C = {
@@ -27,6 +29,8 @@ export const C = {
 };
 
 const pt = (p, u, y) => [p.x + p.nx * u, y, p.z + p.nz * u];
+/** Down to the ground at the side of a leg (u: metres to its right), and a hand's breadth into it. */
+const footOf = (p, u) => { const o = u + Math.sign(u) * 0.3; return Math.min(landY(p.x + p.nx * u, p.z + p.nz * u), landY(p.x + p.nx * o, p.z + p.nz * o)) - 0.3; };
 
 /** paint: what the network paints on the river bridge (deck-paint.js), or null. */
 export function buildBridges(D, K, paint = null) {
@@ -65,12 +69,12 @@ export function buildBridges(D, K, paint = null) {
         for (const [u, side] of [[-1, -1], [1, 1]]) { const e = (p) => (side < 0 ? -p.l : p.r); if (side < 0) strip(a, b, (p) => [[e(p), p.y - d], [e(p), p.y]]); else strip(a, b, (p) => [[e(p), p.y], [e(p), p.y - d]]); }
       } else if (a.y > 0.02 || b.y > 0.02) { // the banked approach: stone-faced retaining walls
         set('main', FIN.stone, C.stone);
-        strip(a, b, (p) => [[-p.l, -0.3], [-p.l, p.y]]); strip(a, b, (p) => [[p.r, p.y], [p.r, -0.3]]);
+        strip(a, b, (p) => [[-p.l, footOf(p, -p.l)], [-p.l, p.y]]); strip(a, b, (p) => [[p.r, p.y], [p.r, footOf(p, p.r)]]);
       }
     }
     // abutment faces under the deck
     set('main', FIN.stone, C.stone);
-    for (const [k, s] of l.open.entries()) { const p = D.station(l, s), A = pt(p, -p.l, -0.3), B = pt(p, p.r, -0.3), U = pt(p, p.r, p.y - 0.4), V = pt(p, -p.l, p.y - 0.4); if (k === 0) K.quad(B, A, V, U); else K.quad(A, B, U, V); }
+    for (const [k, s] of l.open.entries()) { const p = D.station(l, s), A = pt(p, -p.l, k ? WATER_LOW - 0.5 : footOf(p, -p.l)), B = pt(p, p.r, k ? WATER_LOW - 0.5 : footOf(p, p.r)), U = pt(p, p.r, p.y - 0.4), V = pt(p, -p.l, p.y - 0.4); if (k === 0) K.quad(B, A, V, U); else K.quad(A, B, U, V); }
 
     // parapets: solid with a coping and pilasters; steel bars between the towers
     D.edges(l, (i, side, a, b, w) => {
@@ -212,7 +216,7 @@ export function buildBridges(D, K, paint = null) {
 
   // the stone-faced arch by the Cambridge bank: spandrel walls over a segmental barrel
   function sideArch(l, s0, s1) {
-    const n = 14, soffit = (t, p) => { const y0 = -0.9, yc = Math.min(p.y - 0.85, 4.3), a = 2 * t - 1; return y0 + (yc - y0) * Math.sqrt(Math.max(0, 1 - a * a * 0.985)); };
+    const n = 14, soffit = (t, p) => { const y0 = WATER_LOW - 0.2, yc = Math.min(p.y - 0.85, 4.3), a = 2 * t - 1; return y0 + (yc - y0) * Math.sqrt(Math.max(0, 1 - a * a * 0.985)); };
     const sts = []; for (let k = 0; k <= n; k++) { const t = 0.5 - 0.5 * Math.cos((k / n) * Math.PI), p = D.station(l, s0 + (s1 - s0) * t); sts.push([p, Math.min(soffit(t, p), p.y - 0.6)]); }
     for (let k = 0; k < n; k++) {
       const [a, ya] = sts[k], [b, yb] = sts[k + 1];
@@ -276,7 +280,7 @@ export function buildBridges(D, K, paint = null) {
         set('main', FIN.wood, 0x4a4036); strip(a, b, (p) => [[-2.4, p.y - 0.1], [2.4, p.y - 0.1]]);
       } else {
         set('main', FIN.crushed, C.ballast); strip(a, b, (p) => [[-p.l, p.y - 0.05], [-1.6, p.y + 0.01], [1.6, p.y + 0.01], [p.r, p.y - 0.05]]);
-        if (b.y > 0.1 || a.y > 0.1) { set('main', FIN.stone, C.stone); strip(a, b, (p) => [[-p.l, -0.3], [-p.l, p.y + 0.12], [-p.l + 0.35, p.y + 0.12], [-p.l + 0.35, p.y - 0.1]]); strip(a, b, (p) => [[p.r - 0.35, p.y - 0.1], [p.r - 0.35, p.y + 0.12], [p.r, p.y + 0.12], [p.r, -0.3]]); }
+        if (b.y > 0.1 || a.y > 0.1) { set('main', FIN.stone, C.stone); strip(a, b, (p) => [[-p.l, footOf(p, -p.l)], [-p.l, p.y + 0.12], [-p.l + 0.35, p.y + 0.12], [-p.l + 0.35, p.y - 0.1]]); strip(a, b, (p) => [[p.r - 0.35, p.y - 0.1], [p.r - 0.35, p.y + 0.12], [p.r, p.y + 0.12], [p.r, footOf(p, p.r)]]); }
       }
       for (const e of [-1, 1]) { set('mid', FIN.steel, C.railHead); const u = e * 0.75; strip(a, b, (p) => [[u - 0.035, p.y - 0.03], [u - 0.035, p.y + 0.15], [u + 0.035, p.y + 0.15], [u + 0.035, p.y - 0.03]]); }
     }
@@ -299,7 +303,7 @@ export function buildBridges(D, K, paint = null) {
     // chain-link on the banked part, a gate across each end
     D.edges(l, (i, side, a, b, w) => { if (!isOpen(l, a, b) && a.s > 1.5 && b.s < l.length - 1.5) linkFence(pt(a, w(a) - side * 0.17, a.y + 0.12), pt(b, w(b) - side * 0.17, b.y + 0.12), 1.8); });
     for (const s of [2, l.length - 2]) { const p = D.station(l, s); linkFence(pt(p, -p.l, p.y), pt(p, p.r, p.y), 2, true); }
-    for (const [k, s] of l.open.entries()) { const p = D.station(l, s); set('main', FIN.stone, C.stone); K.box(pt(p, 0, p.y / 2 - 0.5), [0.8, p.y / 2 + 0.1, 3.0], [p.tx, p.tz], 'b'); }
+    for (const [k, s] of l.open.entries()) { const p = D.station(l, s); set('main', FIN.stone, C.stone); const lo = k ? WATER_LOW - 0.5 : footOf(p, 0.1), hi = p.y - 0.4; K.box(pt(p, 0, (lo + hi) / 2), [0.8, (hi - lo) / 2, 3.0], [p.tx, p.tz], 'b'); }
   }
   /** Chain-link between two points: fabric, top rail, a post at the first point. */
   function linkFence(a, b, h, both = false) {
@@ -326,10 +330,10 @@ export function buildBridges(D, K, paint = null) {
       const a = l.st[i], b = l.st[i + 1], open = isOpen(l, a, b) || iron;
       set('main', iron ? FIN.steel : FIN.concrete, iron ? C.iron : C.walk); strip(a, b, (p) => [[-p.l, p.y + 0.004], [p.r, p.y + 0.004]]);
       if (open) { set('main', FIN.steel, colourOf(l)); const t = l.thick; strip(a, b, (p) => [[-p.l, p.y - t], [-p.l, p.y]]); strip(a, b, (p) => [[p.r, p.y], [p.r, p.y - t]]); set('main', FIN.concrete, C.concreteDark); strip(a, b, (p) => [[p.r, p.y - 0.2], [-p.l, p.y - 0.2]]); }
-      else { set('main', FIN.concrete, C.concrete); strip(a, b, (p) => [[-p.l, -0.2], [-p.l, p.y]]); strip(a, b, (p) => [[p.r, p.y], [p.r, -0.2]]); }
+      else { set('main', FIN.concrete, C.concrete); strip(a, b, (p) => [[-p.l, footOf(p, -p.l)], [-p.l, p.y]]); strip(a, b, (p) => [[p.r, p.y], [p.r, footOf(p, p.r)]]); }
     }
-    for (const [k, p] of [l.st[0], l.st[l.st.length - 1]].entries()) { const lo = D.isOpen(l, p.s) || iron ? p.y - l.thick : -0.2; set('main', FIN.concrete, C.concrete); const A = pt(p, -p.l, lo), B = pt(p, p.r, lo), U = pt(p, p.r, p.y), V = pt(p, -p.l, p.y); if (k) K.quad(B, A, V, U); else K.quad(A, B, U, V); }
-    if (iron) for (const e of [-1, 1]) for (const p of [l.st[0], l.st[l.st.length - 1]]) { set('mid', FIN.steel, C.iron); K.beam(pt(p, e * (p.l - 0.1), -0.1), pt(p, e * (p.l - 0.1), p.y), 0.14, 0.14); }
+    for (const [k, p] of [l.st[0], l.st[l.st.length - 1]].entries()) { const lo = D.isOpen(l, p.s) || iron ? p.y - l.thick : Math.min(footOf(p, -p.l), footOf(p, p.r)); set('main', FIN.concrete, C.concrete); const A = pt(p, -p.l, lo), B = pt(p, p.r, lo), U = pt(p, p.r, p.y), V = pt(p, -p.l, p.y); if (k) K.quad(B, A, V, U); else K.quad(A, B, U, V); }
+    if (iron) for (const e of [-1, 1]) for (const p of [l.st[0], l.st[l.st.length - 1]]) { set('mid', FIN.steel, C.iron); K.beam(pt(p, e * (p.l - 0.1), footOf(p, e * p.l)), pt(p, e * (p.l - 0.1), p.y), 0.14, 0.14); }
     railing(l, colourOf(l));
     if (l.id === 'silber-foot') for (const [z, e] of [[-104.6, -1], [-111.3, 1]]) { const p = D.station(l, l.project(561.5, z)); set('main', FIN.plain, 0xdcb43a); K.box(pt(p, e * (p.l + 0.05), p.y - 0.25), [1.75, 0.3, 0.03], [p.tx, p.tz]); }
   }
@@ -343,30 +347,30 @@ export function buildBridges(D, K, paint = null) {
       if (!iron) { set('close', FIN.plain, 0xcfcab9); const e = D.station(l, s + 0.05); K.quad(pt(p, -w + 0.05, y1 + 0.004), pt(p, w - 0.05, y1 + 0.004), pt(e, w - 0.05, y1 + 0.004), pt(e, -w + 0.05, y1 + 0.004)); }
     }
     for (let i = 0; i + 1 < l.st.length; i++) {
-      const p = l.st[i], q = l.st[i + 1], lo = (r) => (open ? r.y - 0.32 : -0.2);
+      const p = l.st[i], q = l.st[i + 1], lo = (r, e) => (open ? r.y - 0.32 : footOf(r, e * w));
       set('main', open ? FIN.steel : FIN.concrete, open ? colourOf(l) : C.concrete);
-      for (const e of [-1, 1]) { const u0 = e * w - (e > 0 ? 0 : 0.06), u1 = u0 + 0.06; strip(p, q, (r) => [[u0, lo(r)], [u0, r.y + 0.2], [u1, r.y + 0.2], [u1, lo(r)]]); }
+      for (const e of [-1, 1]) { const u0 = e * w - (e > 0 ? 0 : 0.06), u1 = u0 + 0.06; strip(p, q, (r) => [[u0, lo(r, e)], [u0, r.y + 0.2], [u1, r.y + 0.2], [u1, lo(r, e)]]); }
       if (open) { set('main', FIN.steel, C.dark); strip(p, q, (r) => [[w, r.y - 0.25], [-w, r.y - 0.25]]); }
     }
-    if (!open) { set('main', FIN.concrete, C.concrete); K.quad(pt(b, w, -0.2), pt(b, -w, -0.2), pt(b, -w, b.y), pt(b, w, b.y)); }
+    if (!open) { set('main', FIN.concrete, C.concrete); const y = Math.min(footOf(b, w), footOf(b, -w)); K.quad(pt(b, w, y), pt(b, -w, y), pt(b, -w, b.y), pt(b, w, b.y)); }
     railing(l, colourOf(l));
     // a handrail that runs on past the lowest step
-    if (a.y < 0.01) for (const e of [-1, 1]) { set('close', FIN.steel, colourOf(l)); const p = pt(a, e * (w - 0.06), 0.92), o = [p[0] - a.tx * 0.3, 0.9, p[2] - a.tz * 0.3]; K.beam(p, o, 0.045, 0.045); K.beam(o, [o[0], 0, o[2]], 0.045, 0.045); }
+    if (a.y - landY(a.x, a.z) < 0.01) for (const e of [-1, 1]) { set('close', FIN.steel, colourOf(l)); const p = pt(a, e * (w - 0.06), a.y + 0.92), o = [p[0] - a.tx * 0.3, a.y + 0.9, p[2] - a.tz * 0.3]; K.beam(p, o, 0.045, 0.045); K.beam(o, [o[0], a.y, o[2]], 0.045, 0.045); }
   }
 
   function piers() {
-    const done = new Set();
+    const done = new Set(), block = (p, top, foot) => K.box([p.x, (top + foot) / 2, p.z], [p.hl, (top - foot) / 2, p.hw], [p.tx, p.tz], 'b');
     for (const p of D.piers()) {
       const ax = [p.tx, p.tz];
       if (p.kind === 'column') {
-        set('main', FIN.concrete, C.concrete); K.tube([p.x, p.foot ?? -0.2, p.z], [p.x, p.top - 0.75, p.z], p.hw, 10);
+        set('main', FIN.concrete, C.concrete); K.tube([p.x, p.foot ?? landY(p.x, p.z) - 0.2, p.z], [p.x, p.top - 0.75, p.z], p.hw, 10);
         const key = `${p.leg.id}${p.s}`; if (done.has(key)) continue; done.add(key);
         const c = D.station(p.leg, p.s); K.box(pt(c, 0, p.top - 0.4), [0.55, 0.4, p.leg.pike ? c.r - 1.2 : p.leg.slip ? c.r - 0.6 : p.leg.half > 6 ? 6.9 : 3.8], ax);
-      } else if (p.kind === 'foot') { set('main', FIN.concrete, C.concrete); K.box([p.x, p.top / 2 - 0.1, p.z], [p.hl, p.top / 2 + 0.1, p.hw], ax, 'b'); }
-      else if (p.kind === 'wall') { set('main', FIN.stone, C.stone); K.box([p.x, (p.top - 0.4) / 2 - 0.2, p.z], [p.hl, (p.top - 0.4) / 2 + 0.2, p.hw], ax, 'b'); }
-      else if (p.kind === 'mass') { set('main', FIN.stone, C.stone); K.box([p.x, (p.top + 0.5 - 2.2) / 2, p.z], [p.hl, (p.top + 0.5 + 2.2) / 2, p.hw], ax, 'b'); }
+      } else if (p.kind === 'foot') { set('main', FIN.concrete, C.concrete); block(p, p.top, landY(p.x, p.z) - 0.3); }
+      else if (p.kind === 'wall') { set('main', FIN.stone, C.stone); block(p, p.top - 0.4, landY(p.x, p.z) - 0.3); }
+      else if (p.kind === 'mass') { set('main', FIN.stone, C.stone); block(p, p.top + 0.5, WATER_LOW - 0.9); }
       else { // low piers of the freight bridge, with a coping
-        const top = p.top; set('main', FIN.stone, C.stone); K.box([p.x, (top - 2.2) / 2, p.z], [p.hl, (top + 2.2) / 2, p.hw], ax, 'b'); K.col = C.stoneCap; K.box([p.x, top - 0.14, p.z], [p.hl + 0.12, 0.14, p.hw + 0.12], ax);
+        const top = p.top; set('main', FIN.stone, C.stone); block(p, top, WATER_LOW - 0.9); K.col = C.stoneCap; K.box([p.x, top - 0.14, p.z], [p.hl + 0.12, 0.14, p.hw + 0.12], ax);
       }
     }
   }

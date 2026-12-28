@@ -211,7 +211,7 @@ class Plan:
         far = lambda w: min(seg_dist((w.u, w.v), self.outer[i - 1], self.outer[i]) for i in range(len(self.outer)))
         at = {}
         for w in self.b.windows:
-            if w.y0 > 4.0 and far(w) > 3.0 and _inside(self.outer, (w.u, w.v)):
+            if w.y0 > 4.0 and w.y1 < self.b.storeys[-1] + 0.3 and far(w) > 3.0 and _inside(self.outer, (w.u, w.v)):      # (not what stands on the roof)
                 at.setdefault(round(w.facing / 90) % 4, []).append(w)
         if len(at) < 4:
             return None
@@ -404,8 +404,8 @@ class Plan:
             ceil = c.o.get("ceil") or U.get("ceil") or (L["low_ceiling"] if low else L["ceil"].get(cat, L["ceil"]["office"]))
             name, n = c.name if F.k == 0 or c.name.split()[-1].isdigit() is False and len(self.floors) == 1 else f"{c.name} on {F.k}", 1
             dado = c.o.get("dado", U.get("dado") or L["dado"].get(cat))
-            walls = {k: v for k, v in (c.o.get("walls") or {}).items()}
-            c.room = self.I.room(name, F.k, poly=got[0], floor_mat=pick("floor"), wall_mat=pick("wall"), ceil_mat=ceil, h=h, use=c.use, skirting=c.o.get("skirting", L["skirting"].get(cat, L["skirting"]["office"])),
+            walls = {k: v for k, v in (c.o.get("walls") or U.get("walls") or {}).items()}
+            c.room = self.I.room(name, F.k, poly=got[0], floor_mat=pick("floor"), wall_mat=pick("wall"), ceil_mat=ceil, h=h, use=c.use, skirting=c.o.get("skirting") or U.get("skirting") or L["skirting"].get(cat, L["skirting"]["office"]),
                                  lamps=c.o.get("lamps", U.get("lamps")), dado=dado, walls={k: v for k, v in walls.items() if self._has(got[0], k)}, window_trim=L["window_trim"], windows=c.o.get("windows", True))
             c.accent = c.o.get("accent", L["accents"].get(cat))
             if c.accent is None and cat in ("studio", "sale", "shop") and c.use != "gallery" and L["accents"] and abs(area(got[0])) > 60:

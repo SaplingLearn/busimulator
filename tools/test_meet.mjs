@@ -6,6 +6,7 @@
 //   3. no cyclist rides through a car, none waits for ever, and the cars do not come to a stop behind them
 //   4. after a leap, when everybody is set down anew, no wheel of a cyclist is in a vehicle or in another cyclist, from
 //      the first picture on
+import { landY } from '../src/land.js';
 import fs from 'node:fs';
 import { buildRoadnet } from '../src/roadnet.js';
 import { buildCollision, decodeGlbSegments, BAKED_SEGMENTS_PATH } from '../src/collision.js';
@@ -27,7 +28,7 @@ const collision = buildCollision({ models: read('building-models.json'), footpri
 collision.setBounds(ground.bounds);
 const layout = buildTransitLayout(ground); collision.addWalls(layout.walls, 'transit');
 const signals = createSignals({ roadnet: net, clock: { seconds: 0 } }), decks = createDecks(ground), surface = createSurface({ ground, layout, net, collision });
-const places = buildPlaces({ net, collision, layout, ground, surface }), bodies = createVehicleBodies({ net, decks });
+const places = buildPlaces({ net, collision, layout, ground, surface, decks }), bodies = createVehicleBodies({ net, decks });
 
 let failed = 0;
 const check = (ok, what, more = '') => { if (!ok) failed++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${more ? `: ${more}` : ''}`); };
@@ -47,7 +48,7 @@ const check = (ok, what, more = '') => { if (!ok) failed++; console.log(`  ${ok 
         const s = l.cum[i / 2] + t * Math.hypot(ex, ez), U = l.under; let hidden = false;
         if (U) for (let k = 0; k < U.length; k += 2) hidden ||= s >= U[k] && s <= U[k + 1];
         if (l.layer <= DEEP && !decks.cut.open(ax + t * ex, az + t * ez)) hidden = true; // (down in the cutting, a deck over it)
-        if (decks.groundY(ax + t * ex, az + t * ez, 4.5) > 3.5) hidden = true; // (a footbridge)
+        const foot = landY(ax + t * ex, az + t * ez); if (decks.groundY(ax + t * ex, az + t * ez, foot + 4.5) - foot > 3.5) hidden = true; // (a footbridge)
         if (hidden) covered++; else { open++; at.push(`${(ax + t * ex).toFixed(0)}, ${(az + t * ez).toFixed(0)}`); }
       }
     }

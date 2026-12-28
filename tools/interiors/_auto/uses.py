@@ -2,7 +2,7 @@
 workshops and garages in work.py, shops and stages in trade.py. All of it is typical and invented."""
 import math
 
-from . import learn, trade, work  # noqa: F401  (they register their uses)
+from . import eat, learn, trade, work  # noqa: F401  (they register their uses)
 from .tools import USES, along, any_of, around, basics, corner, lights, lounge, seats_along, settle, sides, stand, tables, use, wall_things
 
 

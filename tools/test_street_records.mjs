@@ -75,7 +75,10 @@ const lamps = lampsFor(ground), items = furnitureFor(ground, lamps), again = fur
 check(JSON.stringify(items) === JSON.stringify(again), 'the same every time', `${items.length} items, ${lamps.length} lamps`);
 const aside = R.lamps.map((l, i) => Math.hypot(lamps[i].x - l.x, lamps[i].z - l.z)), steps = (l) => l.look === 'acorn' || l.look === 'path'; // (a lantern steps off the asphalt cars use)
 check(aside.every((d, i) => d === 0 || (steps(R.lamps[i]) && d <= LAMPS_T.street.asideReach + 0.01)), 'every recorded lamp stands where the record has it, a lantern on asphalt at its edge', `${R.lamps.length}, ${aside.filter((d) => d > 0).length} beside a lot`);
-check(!lamps.slice(R.lamps.length).some((l) => l.kind === 0 && R.covered('lamps', l.x, l.z)), 'no street lamp by rule inside Boston');
+{ // only where the city's list has a hole; the arm's length and the kerb are why it is a little less than LAMPS.street.hole
+  const own = lamps.slice(R.lamps.length).filter((l) => l.kind === 0 && l.cls !== 'service' && R.covered('lamps', l.x, l.z)), near = own.filter((l) => R.lamps.some((o) => !/^(path|acorn|cluster)$/.test(o.look) && Math.hypot(o.x - l.x, o.z - l.z) < 14));
+  check(own.length < 100 && !near.length, 'street lamps by rule inside Boston only where the list has none for long', `${own.length}; ${near.length} by a recorded one`);
+}
 const hyd = items.filter((i) => i.t === 'hydrant'), ruled = hyd.filter((h) => R.covered('hydrants', h.x, h.z) && !R.hydrants.some((r) => Math.hypot(r.x - h.x, r.z - h.z) < 8.1)); // (8: out of a planted bed, src/furniture/hydrants.js)
 check(ruled.length === 0, 'no hydrant by rule where the lists are complete', hyd.length);
 for (const [t, c] of Object.entries(items.records)) check(c.dropped <= 0.03 * c.records + 1, `${t}: recorded ones are placed`, `${c.placed} of ${c.records}, ${c.nudged} nudged, ${c.dropped} dropped`);

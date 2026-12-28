@@ -18,6 +18,8 @@ export const lookUniforms = {
   lookState: { value: shared(new THREE.Vector4(0, 2, 1, 0)) },
   lookGrain: { value: blank(128, 128, 128, 128) },           // src/look-grain.js
   lookMarks: { value: blank(255, 255, 128, 128) },
+  lookRelief: { value: (() => { const t = shared(new THREE.DataArrayTexture(new Uint8Array([128, 128, 128, 128]), 1, 1, 1)); t.needsUpdate = true; return t; })() }, // src/look-grain.js: growRelief(), high and ultra
+  lookPaint: { value: blank(0, 0, 0, 0) },                   // src/street-paint.js: the signs on the road
   lookField: { value: blank(255, 255, 0, 0) },               // src/look-fields.js: r metres to the kerb line, below 0 on the road; g to a wall
   lookLamps: { value: blank(0, 0, 0, 0) },                   // src/look-fields.js: light of the lamps on the ground; a: when they come on
   lookBox: { value: shared(new THREE.Vector4(0, 0, 1e-6, 1e-6)) }, // west and north edge, 1 / width, 1 / depth of the maps

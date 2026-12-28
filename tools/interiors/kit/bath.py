@@ -241,7 +241,7 @@ def basins_row(P, top="granite", n=3):
     for x in (-w / 2 + .01, w / 2 - .04):
         P.box(shade(top, .9), x, x + .03, .45, .82, 0, .50)
     P.box(top, -w / 2, w / 2, .86, .96, 0, .018, skip="kb")
-    P.box("mirror", -w / 2 + .01, w / 2 - .01, 1.05, 1.95, 0, .008, skip="k")
+    P.box("mirror", -w / 2 + .01, w / 2 - .01, 1.05, 1.95, 0, .026, skip="k")      # in front of the cap of a tiled dado (20 mm)
 
 
 @part("bath_tub", "bath", mount="wall")

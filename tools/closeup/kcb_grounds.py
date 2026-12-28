@@ -61,7 +61,8 @@ def finish(mesh, b, ctx, vols, top):
     pipe(d, FORE, .3, 1.05, RAIL)
     for c in HOOPS:
         K.bike_hoop(mesh, loc(c), (.16, .987), mat=ZINC, effort=0)
-    for p, q in (((770.3, 69.95), (773.3, 70.4)), ((783.7, 71.1), (786.2, 71.5))):
+    # (the first begins with the lawn behind it: farther west it shut the way to the doors in the corner)
+    for p, q in (((771.15, 70.08), (773.3, 70.4)), ((783.7, 71.1), (786.2, 71.5))):
         w = K.Wall(loc(p), loc(q))
         K.railing(d, w, [(0, 0, 0), (w.L, 0, 0)], 1.0, RAIL, pitch=.13, newels="ends", newel_top=None, effort=0)
     # a small blank plate on a post in the bed under the wall

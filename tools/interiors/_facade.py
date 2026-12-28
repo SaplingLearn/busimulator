@@ -217,12 +217,45 @@ class Recorder:
         def shop_doors(a, k, _):                     # west_small.py: glazed leaves in a hole of the shop front
             p = {"y": small.FLOOR, "frame": "ws_grey_door", **dict(zip(("mesh", "ctx", "w", "u", "o", "leaves", "width", "height", "y", "frame"), a)), **k}
             self._note(p["w"].at(p["u"], p["o"]), p["w"].n, p["leaves"] * p["width"] / 2, p["y"], p["y"] + p["height"], p["frame"], True, "kit", "glass", p["leaves"])
+
+        def lobby_doors(a, k, _):                    # cds.py: pairs of glazed leaves in the lobby's glass
+            w, u, pairs, leaf = a[2], a[3], a[4], cds.LEAF
+            for i in range(pairs):
+                at = u + (i - (pairs - 1) / 2) * (2 * leaf + 0.12)
+                self._note(w.at(at), w.n, leaf, 0.0, cds.HEAD, "cds_doorframe", True, "kit", "glass", 2)
+
+        def hotel_doors(a, k, _):                    # kenmore_hotel.py: leaves in the arches of the ground floor
+            p = {"height": 2.3, **dict(zip(("T", "f", "s", "o", "leaves", "mat", "height"), a)), **k}
+            q0, q1 = (p["f"].at(p["s"] + d, p["o"]) for d in (-0.1, 0.1))
+            t = _eu(q0, q1)
+            self._note(p["f"].at(p["s"], p["o"]), (t[1], -t[0]), 0.475 * p["leaves"] - 0.02, 0.02, p["height"], p["mat"], True, "block", "glass", p["leaves"])
+
+        def upper_door(a, k, _):                     # comm_shops.py: the shop door over the steps, 0.3 m back in its wall
+            p = dict(zip(("mesh", "ctx", "b", "h", "facade", "blank", "top"), a), **k)
+            if p["b"].ref in shops.EATING:           # the other shops have no room behind the glass yet
+                w = p["h"]["walls"][4]
+                self._note(w.at(p["h"]["door_u"], -0.3), w.n, 0.48, shops.MAIN, shops.MAIN + 2.06, shops.HOUSES[p["b"].ref]["up"]["frame"], True, "block", "glass", 1)
+
+        def deck_door(a, k, _):                      # comm_shops.py: a pane of the last bay of a shop under the car park
+            p = dict(zip(("mesh", "ctx", "w", "a", "c", "y1", "which", "k", "n", "brick"), a), **k)
+            if p["k"] == p["n"] - 1:
+                x, L = p["a"] + 0.35, (p["c"] - p["a"] - 0.7) / 4
+                self._note(p["w"].at(x + L * (2.5 if p["which"] == "C" else 1.5)), p["w"].n, L / 2 - 0.1, 0.0, 2.36, shops.DECK[p["which"]]["frame"], True, "block", "glass", 1)
         front, ken = sys.modules.get("closeup.kenmore_front"), sys.modules.get("closeup.kenmore")
+        cds = sys.modules.get("closeup.cds")
+        if cds:
+            put(cds.doors, lobby_doors)
         west, small = sys.modules.get("closeup.west_front"), sys.modules.get("closeup.west_small")
         if west:
             put(west.door, street_door)
         if small:
             put(small.glass_doors, shop_doors)
+        hotel, shops = sys.modules.get("closeup.kenmore_hotel"), sys.modules.get("closeup.comm_shops")
+        if hotel:
+            put(hotel.doors, hotel_doors)
+        if shops:
+            put(shops.house, upper_door)
+            put(shops.deck_shop, deck_door)
         if front:
             put(front.holes, holes)
         if ken:
@@ -489,6 +522,12 @@ def _inside(ring, p):
 
 # ---- reading (runs in make_interiors.py): one building, in its own plan ------------------------------
 
+def _seg_dist(p, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy or 1.0)))
+    return math.dist(p, (a[0] + dx * t, a[1] + dy * t))
+
+
 def h32(s):
     h = 2166136261
     for c in s.encode():
@@ -594,6 +633,25 @@ class Facade:
             yc = (w[4] + w[5]) / 2
             k = next((k for k in range(len(self.storeys) - 1) if yc < self.storeys[k + 1]), len(self.storeys) - 1)
             self.windows.append(Window(i, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2, math.dist(a, c), w[4], w[5], self._rot(eu[1], -eu[0]), "glass" if w[6] else "window", k))
+        self.windows = [w for w in self.windows if not self._skylight(w)]      # (the others keep their numbers)
+
+    def _skylight(self, w):
+        """Is this the glazed gable end of a skylight (kit.skylight of the outsides)? They come in pairs, back to back on a flat
+        roof: the same low pane twice, a skylight's length apart. Taken for windows they made an attic floor on top of the roof."""
+        if w.kind != "glass" or w.y1 - w.y0 > 0.7:
+            return False
+        f = math.radians(w.facing)
+        n = (math.sin(f), -math.cos(f))
+        for o in self.windows:
+            if o is w or o.kind != "glass" or abs(o.y0 - w.y0) > 0.02 or abs(o.y1 - w.y1) > 0.02 or abs(o.w - w.w) > 0.04 or abs((o.facing - w.facing) % 360 - 180) > 2:
+                continue
+            x, y = w.u - o.u, w.v - o.v
+            if 0.5 < x * n[0] + y * n[1] < 3.6 and abs(x * n[1] - y * n[0]) < 0.06:
+                return True
+        # one alone, its other end hidden behind a chimney: a strip of glass that stands on a roof, away from every wall
+        at = [v for v in self.volumes if _inside(v.ring, (w.u, w.v))]
+        near = lambda v: min(_seg_dist((w.u, w.v), v.ring[i - 1], v.ring[i]) for i in range(len(v.ring))) < 0.5
+        return w.y1 - w.y0 < 0.42 and bool(at) and all(v.top < w.y0 for v in at) and not any(near(v) for v in self.volumes)
 
     def _plan(self, p):
         q = (p[0] - self._o[0], p[1] - self._o[1])

@@ -3,6 +3,7 @@
 //   node tools/test_water.mjs
 import * as THREE from 'three';
 import { COLS, LIGHT, ROWS, STEEP, BEND, column, enterDecks, enterHouses, enterLights, enterTrees, enterWater, rowOf, surveyMap } from '../src/streets/skyline.js';
+import { WATER_LOW } from '../src/streets/water-light.js';
 import { FISH, SHOALS, createWaterLife, lifeUniforms } from '../src/streets/water-life.js';
 
 let bad = 0;
@@ -10,7 +11,7 @@ const check = (ok, name, note = '') => { console.log(`  ${ok ? 'ok  ' : 'FAIL'} 
 const all = (steps) => { for (const _ of steps); };
 
 // ---- a river 200 m wide along z = 0, a red house 40 m high and 20 m wide on its far side, a grey one of 60 m behind it, one tree before it -------------
-const box = { x0: -400, x1: 400, z0: -600, z1: 200 }, M = surveyMap(box), WATER = -1.05;
+const box = { x0: -400, x1: 400, z0: -600, z1: 200 }, M = surveyMap(box), WATER = WATER_LOW;
 all(enterWater(M, (x, z) => (z > -200 && z < 0 ? 5 : 0)));
 const house = (x0, x1, z0, z1, h) => { const v = [], q = (a, b, c, d) => v.push(...a, ...b, ...c, ...a, ...c, ...d);
   q([x0, 0, z1], [x1, 0, z1], [x1, h, z1], [x0, h, z1]); q([x1, 0, z0], [x0, 0, z0], [x0, h, z0], [x1, h, z0]); q([x1, 0, z1], [x1, 0, z0], [x1, h, z0], [x1, h, z1]); q([x0, 0, z0], [x0, 0, z1], [x0, h, z1], [x0, h, z0]);

@@ -15,23 +15,16 @@
 // the street. The deck is kept apart from both: everybody and everything on it is UP metres higher there than it is.
 
 import { HOJO } from './hojo-data.js';
+import { ON, UP, boxed, hojoFeet, hojoTop, within } from './hojo-deck.js';
 import { landY } from './land.js';
 
-const [X0, Z0, X1, Z1] = HOJO.box, UP = 1.5, ON = 0.5;
-const PIECES = HOJO.upper.map(([name, q, [a, b, c]]) => ({ name, q: q.flat(), a, b, c }));
-const within = (q, x, z) => { let c = false; for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) if ((q[i + 1] > z) !== (q[j + 1] > z) && x < ((q[j] - q[i]) * (z - q[i + 1])) / (q[j + 1] - q[i + 1]) + q[i]) c = !c; return c; };
-const boxed = (x, z) => x > X0 && x < X1 && z > Z0 && z < Z1;
+const [X0, Z0, X1, Z1] = HOJO.box;
+export { hojoFeet, hojoTop };
 
-export function hojoTop(x, z) {
-  if (!boxed(x, z)) return NaN;
-  for (let i = 0; i < PIECES.length; i++) { const p = PIECES[i]; if (within(p.q, x, z)) return p.a * x + p.b * z + p.c; }
-  return NaN;
-}
 export function hojoY(x, z, y, low) {
   const top = hojoTop(x, z);
   return top !== top || y === undefined || landY(x, z) > -0.05 || Math.abs(y - top) < Math.abs(y - low) ? top : low; // (no room under it where the ground does not lie lower)
 }
-export function hojoFeet(x, y, z) { if (y < ON || y > 1.5 || !boxed(x, z)) return -1; const t = hojoTop(x, z); return t === t && Math.abs(y - t) < 0.4 ? y + UP : -1; }
 
 export const HOJO_CARS = HOJO.cars;
 const DECK_RING = HOJO.upper[0][1].flat(), RAMPS = Object.values(HOJO.ramps).map((r) => [...r.flatMap((s) => [s[0], s[1]]), ...[...r].reverse().flatMap((s) => [s[2], s[3]])]);

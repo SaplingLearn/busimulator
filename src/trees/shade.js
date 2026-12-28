@@ -143,9 +143,12 @@ export function treeMaterial(U) {
             else size *= smoothstep(0.0, 0.3, room);
           }
           if (aK.y >= LEAF) size *= smoothstep(0.5, 1.9, distance(cameraPosition, (batchingMatrix * vec4(position - aOff, 1.0)).xyz)); // no spray in the camera's face
-          if (tree.w > 1.5) { // pruned to let people pass (stand.js pruning): over 4 on a lawn, there only wood
-            vec3 c = (batchingMatrix * vec4(position - aOff, 1.0)).xyz - foot; bool wood = aK.y < LEAF && aK.x > 0.0;
-            if (c.y < ${F(HEAD)} && (tree.w < 3.5 ? wood || aK.y >= LEAF : wood && length(c.xz) > ${F(FORK)})) { size = 0.0; cutUp = (${F(HEAD)} - c.y) / length(bm3[1]); } // the limb ends in a point at that height
+          if (tree.w > 1.5) { // pruned to let people pass (stand.js pruning): over 4 not in a pit, there only wood; 4 to 5 not at the fork
+            vec3 c = (batchingMatrix * vec4(position - aOff, 1.0)).xyz - foot; bool leaf = aK.y >= LEAF, wood = !leaf && aK.x > 0.0;
+            if (tree.w < 3.5 ? wood || leaf : wood && (tree.w > 5.5 || length(c.xz) > ${F(FORK)})) {
+              if (c.y < ${F(HEAD)}) { size = 0.0; cutUp = (${F(HEAD)} - c.y) / length(bm3[1]); } // the limb ends in a point at that height
+              else if (wood) cutUp = max(0.0, ${F(HEAD)} - c.y - (bm3 * aOff).y * size) / length(bm3[1]); // nor does the underside of a thick one hang lower
+            }
           }
           placed += aOff * (size - 1.0); placed.y += cutUp;
         }

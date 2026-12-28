@@ -56,6 +56,8 @@ export function createLife(port, ctx, files = {}) {
     m.share = k;
   };
   people.setPosts = (posts) => { if (!life.failed) port.postMessage({ posts }); };
+  people.setKeep = (keep) => { if (!life.failed) port.postMessage({ keep }); };
+  let movers = null; people.setMovers = (list) => { movers = list; }; // (read at every question)
   people.setSpots = (spots) => { if (!life.failed) port.postMessage({ spots }); };
 
   function fail(why) {
@@ -114,6 +116,8 @@ export function createLife(port, ctx, files = {}) {
     I[IN.cars] = epCars; I[IN.people] = epPeople; I[IN.now] = T; I[IN.target] = T + life.ahead; I[IN.hours] = ctx.clock.hours; I[IN.fx] = f.x; I[IN.fz] = f.z;
     I[IN.px] = playerX + playerVX * life.ahead; I[IN.pz] = playerZ + playerVZ * life.ahead; I[IN.py] = ctx.player?.position.y ?? 0; // where he will be by then, if he goes on like this
     I[IN.occlusion] = cull?.occlusion === false ? 0 : 1; I[IN.near] = cam.near; I[IN.aspect] = cam.aspect;
+    const n = I[IN.movers] = movers ? movers[0] : 0;
+    for (let k = 1; k <= n * 4; k += 4) { const o = IN.movers + k; I[o] = movers[k] + movers[k + 2] * life.ahead; I[o + 1] = movers[k + 1] + movers[k + 3] * life.ahead; I[o + 2] = movers[k + 2]; I[o + 3] = movers[k + 3]; }
     for (let i = 0; i < 3; i++) I[IN.eye + i] = eye[12 + i];
     I.set(cam.matrixWorldInverse.elements, IN.view); I.set(cam.projectionMatrix.elements, IN.projection);
     for (let i = 0; i < 6; i++) { const q = ctx.frustum.planes[i], o = IN.planes + i * 4; I[o] = q.normal.x; I[o + 1] = q.normal.y; I[o + 2] = q.normal.z; I[o + 3] = q.constant; }
@@ -160,7 +164,10 @@ function track(outs, angle, at, most) {
         const v = F[o + at[f]];
         if (same) by[f][slot] = angle[f] ? turned(from[f][slot], v) : v - from[f][slot]; else { from[f][slot] = v; by[f][slot] = 0; }
       }
+      return same;
     },
+    /** One that was not there a step before goes on all the same: by (dx, dz) a step, field f and the next. */
+    goes(slot, f, dx, dz) { from[f][slot] -= dx; by[f][slot] = dx; from[f + 1][slot] -= dz; by[f + 1][slot] = dz; },
     at(slot, k) { for (let f = 0; f < n; f++) outs[f][slot] = from[f][slot] + by[f][slot] * k; },
     speed: (f, slot) => by[f][slot] / STEP,
   };
@@ -176,10 +183,13 @@ function mirrorCars(net) {
     P: 2, path: new Int32Array(CAP * 2), plen: u8(), layerOf: Int8Array.from(net.lanes, (l) => l.layer), ms: 0, share: undefined, setShare: null, read, at,
   };
   const T = track([m.x, m.z, m.heading, m.speed, m.x2, m.z2, m.h2], [0, 0, 1, 0, 0, 0, 1], [2, 3, 4, 5, 6, 7, 8], 4);
+  const ENDS = [[0, 4], [4, 8]]; // the front and what it pulls: field of its x, where its heading lies in a record
   const first = (F, o) => T.first(F[o], F[o + 1], F, o);
   const second = (F, o) => {
     const i = F[o];
-    m.act[m.count++] = i; T.second(i, F[o + 1], F, o);
+    m.act[m.count++] = i;
+    // (new in this step, at 20 m/s perhaps: when the next steps come late it would stand still, then leap 3 m)
+    if (!T.second(i, F[o + 1], F, o)) for (const [f, h] of ENDS) { const d = -F[o + 5] * STEP; T.goes(i, f, Math.sin(F[o + h]) * d, Math.cos(F[o + h]) * d); }
     m.serial[i] = F[o + 1]; m.type[i] = F[o + 9]; m.color[i] = F[o + 10]; m.band[i] = F[o + 11]; m.variant[i] = F[o + 12]; m.brake[i] = F[o + 13];
     m.len[i] = F[o + 14]; m.wid[i] = F[o + 15]; m.lane[i] = F[o + 16]; m.s[i] = F[o + 17]; m.reason[i] = F[o + 18]; m.plen[i] = F[o + 19]; m.path[i * 2 + 1] = F[o + 20];
   };

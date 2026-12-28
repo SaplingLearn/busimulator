@@ -6,7 +6,7 @@ CALM = {"with": {"benches": False}}
 
 
 def offices_over_shops(I, b):
-    """way/1189678820: clothes and an optician at the avenue beside the entrance hall, three floors of offices along a long corridor."""
+    """way/1189678820: clothes, an optician and a pizza counter at the avenue beside the entrance hall, three floors of offices along a long corridor."""
     P = Plan(I, b, look(floor={"way": "auto_carpet_slate", "hall": "limestone_floor", "office": "auto_carpet_slate"}, wall={"way": "paint_white", "hall": "auto_slats"}, accents={"office": "auto_navy", "way": "auto_mustard"}, columns="square", column=0.46, seats=("#2F4B6B", "#8B9094", "#C99A3B"),
                         woods=("#D2B48A", "#6B4A35"), pots=("#C99A3B", "#2F4B6B", "#ECE6D8"), leaf="door_oak", frame="trim_dark", rail="glass", lamp={"hall": ("auto_ring", 4.0, 4.0, None)}))
     W, D = P.W, P.D
@@ -14,9 +14,11 @@ def offices_over_shops(I, b):
     a = P.core(17.0, x1, "right", "A")
     z = P.core(66.0, x1, "right", "B", lift=False, wash=0)
     F = P.floor(0)
-    F.z("lobby", "lobby", 19.6, 0, W, 14.4)
+    F.z("lobby", "lobby", 24.6, 0, W, 14.4)
     F.z("clothes shop", "clothes", 0, 0, 11.4, 22.0)
-    F.z("optician's shop", "optician", 11.4, 0, 19.6, 14.4, to="lobby")
+    F.z("optician's shop", "optician", 11.4, 0, 17.4, 14.4, to="corridor")
+    F.z("pizza", "eat pizza", 17.4, 0, 24.6, 10.2, to="kitchen")
+    F.z("kitchen", "eat kitchen", 17.4, 10.2, 24.6, 14.4)
     F.z("corridor", "corridor", 11.4, 14.4, W, 17.0)
     F.z("corridor", "corridor", x0, 17.0, x1, D)
     F.z("store", "store", 0, 22.0, x0, 28.0, to="clothes shop")
@@ -42,7 +44,7 @@ def offices_over_shops(I, b):
 
 
 def event_house(I, b):
-    """way/1189678819: a hall for talks and dinners at the avenue with its kitchen; music, movement and offices above."""
+    """way/1189678819: bowls of greens at the avenue, a hall for talks and dinners behind; music, movement and offices above."""
     P = Plan(I, b, look(floor={"way": "auto_floor_pale", "hall": "parquet", "studio": "auto_floor_ply"}, wall={"way": "auto_mist", "hall": "auto_brick_painted"}, accents={"studio": "auto_navy", "office": "auto_coral", "way": "auto_coral"}, columns="round", column=0.4, beams="steel", beam_mat="trim_black",
                         seats=("#C4583C", "#30475F", "#A9A294"), woods=("#A87A4F", "#59412F"), pots=("#C4583C", "#D8A63A", "#30475F"), leaf="door_dark", rail="iron"))
     W, D = P.W, P.D
@@ -51,7 +53,10 @@ def event_house(I, b):
     z = P.core(66.0, x0, "left", "B", lift=False, wash=0)
     F = P.floor(0)
     F.z("lobby", "lobby", x0, 0, W, 16.0)
-    F.z("event hall", "dining", 0, 0, x0, 30.0)
+    F.z("bowl bar", "eat bowls", 0, 0, x0, 13.0, to="lobby")
+    F.z("kitchen", "eat kitchen", 0, 13.0, 8.4, 18.0, to="bowl bar")
+    F.z("wash room", "wash", 8.4, 13.0, x0, 18.0, to="corridor")
+    F.z("event hall", "dining", 0, 18.0, x0, 30.0)
     F.z("corridor", "corridor", x0, 16.0, x1, D)
     F.z("corridor", "corridor", x1, 35.8, W, 38.6, **CALM)
     F.run(x1, 16.0, W, 35.8, [("copy", 0.5), ("kitchen", 1.2), ("store", 0.4)], along="v")
@@ -200,7 +205,7 @@ def lane_offices(I, b):
     F = P.floor(0)
     F.z("lobby", "lobby", 37.0, 0, W, c1, **{"with": {"desk": False, "seats": 1}})
     F.z("corridor", "corridor", 37.0, c1, 40.8, D, **CALM)
-    for i, (use, name) in enumerate((("design", "design studio"), ("open office", "open office"), ("model", "model workshop"))):
+    for i, (use, name) in enumerate((("design", "design studio"), ("eat bubble_tea_ices", "bubble tea and ices"), ("model", "model workshop"))):
         u0, u1 = 37.0 * i / 3, 37.0 * (i + 1) / 3
         F.z(name, use, u0, 0, u1, 7.8)
         F.z("wash room", "wash", u0, 7.8, u0 + 3.2, D, to=name)

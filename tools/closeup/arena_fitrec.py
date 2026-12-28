@@ -144,13 +144,13 @@ def lit(ctx, w, u0, u1, y0, y1, on=EVENING, mat="lit_neutral", o=0.02):
         ctx.lit.wall(mat, w.at(u0, o), w.at(u1, o), y0, y1, (on[0], on[0], on[1], on[1]))
 
 
-def base_joints(d, w, u0, u1, y0, y1, o, gaps=(), step=0.62):
+def base_joints(d, w, u0, u1, y0, y1, o, gaps=(), step=0.62, mat=JOINT):
     """The deep level joints of the precast base."""
     n = max(1, round((y1 - y0) / step))
     for k in range(1, n):
         y = y0 + (y1 - y0) * k / n
         for a, z in w.spans([(g.u0, g.u1) for g in gaps if g.y0 < y < g.y1], u0, u1):
-            w.rect(d, JOINT, a, z, y - .03, y + .03, o + .006)
+            w.rect(d, mat, a, z, y - .03, y + .03, o + .006)
 
 
 def tall_window(mesh, ctx, w, u, glass, on):
@@ -597,16 +597,22 @@ def fitrec(mesh, b, ctx):
     join = polar(DRUM_ARC[1], DRUM_R)
     front = W(join, se)
     avenue(mesh, ctx, front)
-    # Buick Street, the notch, the low strip, the north side: seen in no photo, so plain brick over a banded base
-    # (ESTIMATE). The pool wing's corner to the lawn is brick down to the ground (photo set D). Heights: public lidar
+    # Buick Street, the notch, the low strip and the north side: gym_back.py. The pool wing's corner to the lawn is brick
+    # down to the ground (photo set D). Heights: public lidar
+    from . import gym_back as B
     be, n0, n1, n2 = P(-680.3, -187.5), P(-686.3, -188.4), P(-685.4, -193.4), P(-679.5, -192.4)
     ne, nm = P(-676.4, -211.5), P(-746.7, -223.1)
     p1, p2, p3, p4 = P(-742.3, -249.5), P(-775.8, -255.1), P(-774.9, -261.5), P(-785.2, -263.1)
     lob = P(-798.1, -184.3)
     lob_n = on_line(p4, lob, -196.0)
-    for p, q, top in ((se, be, 14.9), (be, n0, 14.9), (n0, n1, 10.6), (n1, n2, 10.6), (n2, ne, 10.6), (ne, nm, 10.6),
-                      (nm, p1, 10.6), (p1, p2, 10.6), (p2, p3, 10.6), (p3, p4, 11.3), (p4, lob_n, 11.3)):
-        blank(mesh, W(p, q), top, brick=p in (nm, p1))
+    B.at_the_avenue(mesh, ctx, W(se, be))
+    B.notch(mesh, ctx, W(be, n0), W(n0, n1), W(n1, n2))
+    B.at_the_low_street(mesh, ctx, W(n2, ne))
+    B.to_the_court(mesh, ctx, W(ne, nm))
+    blank(mesh, W(nm, p1), 10.6, brick=True)
+    B.pool(mesh, ctx, W(p1, p2))
+    for p, q, top in ((p2, p3, 10.6), (p3, p4, 11.3), (p4, lob_n, 11.3)):
+        blank(mesh, W(p, q), top)
     lobby(mesh, ctx, lob_n, lob)
     drum(mesh, ctx)
 
@@ -657,18 +663,19 @@ def polar(t, r):
 
 def avenue(mesh, ctx, w):
     """The Commonwealth Avenue front, twelve bays from the corner of Buick Street."""
+    from . import gym_back as B
     d = mesh.detail
     start = w.L - .45 - 12 * BAY
     holes, low = [], []
     for i, kind in enumerate(FIT_BAYS):
         c = start + BAY * (i + .5) + .35
         if kind == "W":
-            holes.append(tall_window(mesh, ctx, w, c, "af_blue_glass", (15.8, 23.4)))
+            holes.append(B.corner_glass(mesh, ctx, w, w.L - 4.6, w.L) if i == 11 else tall_window(mesh, ctx, w, c, "af_blue_glass", (15.8, 23.4)))
             low.append(low_window(mesh, ctx, w, c, .7, 4.3, glass="af_blue_glass", on=(15.6, 23.4)))
         pole(mesh, w, start + BAY * i + .15, FIT_FLAGS[i], turn=1)
     panel(mesh, w, BASE, 0, w.L + .1, FOOT, 5.3, low, .1)
     K.Wall(w.a, w.b, tops=True).box(mesh, COURSE, 0, w.L, 5.14, 5.32, 0, .16, "ftlr")
-    base_joints(d, w, 0, w.L, 0, 5.14, .1, low)
+    base_joints(d, w, 0, w.L, 0, 5.14, .1, low, mat=B.JOINT)
     panel(mesh, w, BRICK, 0, w.L, 5.3, 14.3, holes)
     a = start - .9
     w.box(mesh, COURSE, a, w.L, 6.05, 6.27, 0, .12, "flrt")

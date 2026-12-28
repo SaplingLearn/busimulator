@@ -36,7 +36,8 @@ import { createCyclists } from './bicycle.js';
 import { randomLook, compileLook, withSuitcase } from './character.js';
 import { toWorld } from './frame.js';
 import { KIND } from './obstacles.js';
-import { placesSteps } from './people-places.js';
+import { SPOT, placesSteps } from './people-places.js';
+import { SPOT_FIELDS } from './poses.js';
 import { peopleJumped } from './life-core.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
 
@@ -49,6 +50,8 @@ const LOOK_POOL = 320;            // distinct compiled looks, shared by slot
 // Travellers: within this circle (Kenmore Square, the two hotels on it) about this share of the
 // people pull a wheeled suitcase. ESTIMATES.
 const SUITCASE_AT = [-71.0953, 42.3488], SUITCASE_RADIUS = 170, SUITCASE_SHARE = 0.16;
+const GLASS = [9, 75];             // m: from inside a room people farther than the first are drawn as the distant ones, beyond the second not at all
+const GUESTS = 128;                // places in the crowd for those who take part in something (src/happenings/), beyond the simulation's
 const NIGHT_LAMPS = 0.5;          // clock.night above which ridden bikes light their lamps
 
 export async function createPeople(ctx) {
@@ -82,9 +85,10 @@ export async function createPeople(ctx) {
 
   // ---- the crowd -------------------------------------------------------------------------
   let shadowsOn = !!ctx.renderer?.shadowMap?.enabled;
-  // walkers are people 0 .. N-1 of the crowd, the cyclists' riders N .. N+NB-1
-  const crowd = createCrowd({ capacity: N + NB, lodDistance: LOD_DISTANCE, farDistance: FAR_DISTANCE, maxDistance: Math.max(MAX_DISTANCE, BIKE_MAX) + 5, castShadow: shadowsOn, blobShadows: true, groundY: (x, z) => places.groundY(x, z) });
-  crowd.setCount(N + NB);
+  // walkers are people 0 .. N-1 of the crowd, the cyclists' riders N .. N+NB-1, then come the guests
+  const crowd = createCrowd({ capacity: N + NB + GUESTS, lodDistance: LOD_DISTANCE, farDistance: FAR_DISTANCE, maxDistance: Math.max(MAX_DISTANCE, BIKE_MAX) + 5, castShadow: shadowsOn, blobShadows: true, groundY: (x, z) => places.groundY(x, z) });
+  crowd.setCount(N + NB + GUESTS);
+  for (let i = N + NB; i < N + NB + GUESTS; i++) crowd.setVisible(i, false);
   group.add(crowd.object);
   const looks = [], travellers = [];
   for (let k = 0; k < LOOK_POOL; k++) {
@@ -119,7 +123,11 @@ export async function createPeople(ctx) {
   group.add(furniture);
 
   // ---- state ------------------------------------------------------------------------------
-  let posts = null, spots = null; // what people walk round (src/street-solids.js); where they sit, stand and lie (src/seats.js)
+  let posts = null, standing = null, keep = null, movers = null; // what people walk round: posts of the street (src/street-solids.js), standing those of src/happenings/
+  const allPosts = () => { const a = posts ?? new Float32Array(0), b = standing ?? new Float32Array(0), all = new Float32Array(a.length + b.length); all.set(a); all.set(b, a.length); return all; };
+  /** Without the seats and places inside the discs of setKeep(); whoever waits for a train or a bus stays. */
+  const kept = (list) => { if (!keep) return list; const out = []; for (let o = 0; o < list.length; o += SPOT_FIELDS) { let free = true; if (list[o + 4] !== SPOT.platform && list[o + 4] !== SPOT.bus) for (let k = 0; k < keep.length && free; k += 3) free = Math.hypot(keep[k] - list[o], keep[k + 1] - list[o + 1]) > keep[k + 2]; if (free) for (let f = 0; f < SPOT_FIELDS; f++) out.push(list[o + f]); } return Float32Array.from(out); };
+  let spots = null; // where they sit, stand and lie (src/seats.js)
   let started = false, lastT = 0, lastFx = 0, lastFz = 0, shadowCheck = 0, fills = 0;
   let nUsed = 0, nUsedB = 0; // slots looked at in the last frame: those since given up are hidden once, then left out
   let ms = 0, msAcc = 0, msN = 0, nDrawn = 0, nCalls = 0, nTris = 0;
@@ -140,7 +148,7 @@ export async function createPeople(ctx) {
     const T = c.clock.seconds, hours = c.clock.hours, fx = c.focus.x, fz = c.focus.z;
     const jumped = peopleJumped(Math.hypot(fx - lastFx, fz - lastFz), T - lastT);
     let animDt = 0;
-    if (life?.failed) { const k = sim.share; life = null; started = false; sim = simulation(); if (k >= 0) sim.setShare?.(k); if (posts) sim.setPosts(posts); if (spots) sim.setSpots(spots); } // go on here
+    if (life?.failed) { const k = sim.share; life = null; started = false; sim = simulation(); if (k >= 0) sim.setShare?.(k); sim.setPosts(allPosts()); if (keep) sim.setKeep(keep); if (movers) sim.setMovers(movers); if (spots) sim.setSpots(spots); } // go on here
     if (life) { // src/traffic.js has asked for this frame's people already
       if (started) animDt = Math.min(0.1, Math.max(0, T - lastT));
       if (life.fills !== fills) { fills = life.fills; shownLook.fill(-1); } // other people
@@ -220,7 +228,10 @@ export async function createPeople(ctx) {
   console.info(`[people] ready in ${(performance.now() - t0).toFixed(0)} ms: ${places.spots.n} spots, ${places.benches.length} benches, ${places.racks.length} racks`);
 
   return {
-    update, setCloseUp: (k) => crowd.setCloseUp(k), setShare: (k) => sim.setShare?.(k), setPosts(list) { posts = list; sim.setPosts?.(list); }, setSpots(list) { spots = list; sim.setSpots?.(list); }, get spots() { return spots; },
+    update, setCloseUp: (k) => crowd.setCloseUp(k), setGlass: (on) => crowd.setGlass(on, GLASS[0], GLASS[1]), setShare: (k) => sim.setShare?.(k), setPosts(list) { posts = list; sim.setPosts?.(allPosts()); }, setSpots(list) { spots = kept(list); sim.setSpots?.(spots); },
+    // for src/happenings/: slots of the crowd from guests.first; what of theirs people walk round (setPosts of the simulation); who of
+    // them moves; where nobody stands about or sits (before setSpots)
+    guests: { first: N + NB, most: GUESTS }, setStanding(list) { standing = list; sim.setPosts?.(allPosts()); }, setMovers(list) { movers = list; sim.setMovers?.(list); }, setKeep(list) { keep = list; sim.setKeep?.(list); }, get spots() { return spots; },
     get sim() { return sim; }, places, crowd, cyclists, object: group,
     stats() {
       return `people ${sim.alive} (${nDrawn} drawn) cyclists ${sim.cyclists} waiting ${sim.waiting}: ${nCalls} calls, ${(nTris / 1000).toFixed(0)}k tris, ${ms.toFixed(2)} ms (sim ${sim.ms.toFixed(2)})`;

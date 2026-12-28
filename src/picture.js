@@ -32,6 +32,7 @@ const FAR = 4, FARTHEST = 1400;      // steps from there on, for the banks of mi
 const HAZE = { day: 0.00042, dawn: 0.0022, night: 0.0011, wet: 0.0006, fog: 0.0009, low: 0.014 };
 const LAMP_AIR = 0.0026;             // strength of the lamps' light in the air
 const BEAM = { low: 2.6, high: 1.1 }; // of the sun's, low and high in the sky
+const MOONBEAM = 0.22;               // of the moon's: more, and the far town stands paler than the sky behind it, with a hard edge along the horizon
 const SKYLIGHT = 0.6;                // how much of the air's own light comes from the whole sky
 const DRIFT = [0.62, 0.2];           // m/s: the banks go down the wind, as the leaves do (src/drift.js)
 const TILE = [0.0046, 0.0064];       // tiles of lookMarks to a metre
@@ -233,7 +234,7 @@ export function createPicture(renderer, params) {
       if ((airA || thin) && fog && camera.position.y < 400) {
         const h = ctx.clock.sunElevation * 180 / Math.PI, m = k.shadow.map, wet = lookUniforms.lookWet.value, mist = lookUniforms.lookFog.value;
         const dawn = smoothstep(h, -6, 2) * (1 - smoothstep(h, 6, 22)), low = 1 - smoothstep(h, 8, 34);
-        const strong = k.visible ? k.intensity * (BEAM.high + (BEAM.low - BEAM.high) * low) : 0;
+        const strong = k.visible ? k.intensity * (h > -2 ? BEAM.high + (BEAM.low - BEAM.high) * low : MOONBEAM) : 0; // (-2: KEY_SWITCH in src/daynight.js, where it is 0)
         haze.set(HAZE.day + (HAZE.night - HAZE.day) * night + HAZE.dawn * dawn + HAZE.wet * wet, HAZE.fog * mist * (1 + 1.6 * night), HAZE.low * mist, 0.95 - 0.55 * low);
         // where no sun reaches it the air has the colour of the whole sky, not of the glow above the horizon
         const { hemi } = ctx.dayNight; skyC.copy(fog.color).lerp(tmpC.copy(hemi.color).multiplyScalar(0.62 * hemi.intensity), SKYLIGHT * (1 - night));

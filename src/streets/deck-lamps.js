@@ -11,6 +11,7 @@
 
 import { BRIDGE, archChords } from './decks.js';
 import { landY } from '../land.js';
+import { bankY } from './bank.js';
 import { soilY } from '../raised-beds.js';
 
 const TALL = 9.5, SMALL = 4.5;     // m of clear height a street lamp and a path lamp need
@@ -58,8 +59,8 @@ export function deckLamps(decks, placed, { data, extra = [] }) {
   }
   // none in the parapet of an opening over the cutting: a step back from it
   for (const L of placed) if (L.y === undefined && decks.cut.open(L.x, L.z, EDGE)) for (let k = 0; k < 32; k++) { const r = 0.25 * (1 + (k >> 3)), a = (k & 7) * Math.PI / 4, x = L.x + Math.cos(a) * r, z = L.z + Math.sin(a) * r; if (!decks.cut.open(x, z, EDGE)) { L.x = x; L.z = z; break; } }
-  // on the ground that lies lower than the avenue (src/land.js) and in a raised bed: their foot and their pool of light
-  for (const L of placed) if (L.y === undefined) { const y = landY(L.x, L.z) + soilY(L.x, L.z); if (y) L.y = y; }
+  // on the ground that lies lower than the avenue (src/land.js), on the noise bank and in a raised bed: their foot and their pool of light
+  for (const L of placed) if (L.y === undefined) { const y = landY(L.x, L.z) + bankY(L.x, L.z) + soilY(L.x, L.z); if (y) L.y = y; }
   return placed;
 }
 

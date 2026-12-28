@@ -28,7 +28,7 @@ export function build(S, out) {
         const px = ax + ux * t, pz = az + uz * t, zone = S.zone(px, pz); if (zone === 'far') continue;
         const q = S.rand(id, px, pz), busy = zone === 'path' ? 0.4 : 1; if (q > 0.85 * busy) continue;
         const d = edge(t); if (d === null) continue;
-        const x = px + nx * d, z = pz + nz * d; if (S.y(x + nx * 0.3, z + nz * 0.3) !== 0 || S.y(x, z) !== 0 || !S.free(x, z, 0.1)) continue;
+        const x = px + nx * d, z = pz + nz * d; if (S.lie(x + nx * 0.3, z + nz * 0.3) !== 0 || S.lie(x, z) !== 0 || !S.free(x, z, 0.1)) continue;
         const e2 = edge(Math.min(L, t + 0.6)), e0 = edge(Math.max(0, t - 0.6)); if (e2 === null || e0 === null || Math.abs(e2 - d) > 0.25 || Math.abs(e0 - d) > 0.25) continue;
         for (let k = 0; k < 2; k++) {
           const a = S.rand(id, x, z, k), b = S.rand(id, z, x, k), tx = x + ux * (a - 0.5) * 1.1 + nx * (0.03 + 0.16 * b), tz = z + uz * (a - 0.5) * 1.1 + nz * (0.03 + 0.16 * b);

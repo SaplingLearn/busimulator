@@ -14,7 +14,7 @@
 
 export const BORDER = [
   // the west end: Malvern Street, the back of the big halls, the railway
-  [-1458, -262], [-1443, -390], [-1427, -482], [-1414, -500], [-1404, -564],
+  [-1443, -390], [-1427, -482], [-1414, -500], [-1404, -564],
   [-1365, -557], [-1265, -541], [-1165, -521], [-1090, -505], [-1012, -489], [-960, -474], [-905, -462],
   // over the turnpike and out onto the river
   [-862, -545], [-800, -545], [-720, -470], [-620, -385], [-480, -318], [-400, -300],
@@ -31,6 +31,8 @@ export const BORDER = [
   // Dummer Street and the alleys behind the southern fronts
   [-530, 27], [-700, 3], [-885, -27], [-905, -34], [-905, -91], [-1046, -115], [-1128, -113], [-1162, -127], [-1228, -136],
   [-1262, -138], [-1314, -144], [-1325, -158], [-1367, -163], [-1398, -130], [-1423, -141], [-1440, -156], [-1462, -190],
+  // before the east doors of the food hall at Malvern Street; 2 m farther west the drawn ground ends
+  [-1466.5, -222], [-1466.5, -268], [-1455.3, -285],
 ];
 
 /** How far (m) from the border a move outward begins to fade, per m/s of it: a glide to a stop, no blow. */

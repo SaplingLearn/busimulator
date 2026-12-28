@@ -1571,7 +1571,7 @@ SPECS = {
     "way/1189678819": dict(look=look(CREAM, pier=STONE_G, fascia=STONE_G, trim="ar_trim_grey", sill="ar_trim_grey", dress="stone", sash="ar_sash_bronze", trans="none", kb=.12, bulk="none", bulkmat="ar_sash_bronze",
                                      lites="2", frieze="none", parapet="panels", door="ar_sash_bronze", metal="kit_steel", entry=2.5, deep=1.15, splay=.1, m=2, roll="ar_roll_grey", foot="ar_granite_dark"),
                            style="brick", main=5, kit=("intercom", "camera", "sprinkler"),
-                           walls={5: "show S S S Eln", 0: "show=7.6 S | side W3 V W3 P W3 X W2 G W2 P", 3: "rear G W P W V W", 1: "blank", 2: "blank"}),
+                           walls={5: "show S Dln S Eln", 0: "show=7.6 S | side W3 V W3 P W3 X W2 G W2 P", 3: "rear G W P W V W", 1: "blank", 2: "blank"}),
     # 900: 1916
     "way/1189678825": dict(look=look(WHITE, m=2, parapet="lozenge", sash="ar_sash_green", sign=("ar_sign_cream", "ar_sign_navy"), awning="ar_awning_navy", bulk="tile", bulkmat="ar_tile_dark", roll="ar_roll_grey", door="ar_door_black"),
                            style="brick", main=2, kit=("camera",),

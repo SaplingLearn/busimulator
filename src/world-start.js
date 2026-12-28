@@ -17,6 +17,9 @@ import { createCityLights } from './citylights.js';
 import { startLife } from './life.js';
 import { createTraffic } from './traffic.js';
 import { createPeople } from './people.js';
+import { createHappenings } from './happenings/index.js';
+import { EVENTS } from './happenings/all.js';
+import { createErrands } from './errands/index.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
 import { createForest } from './trees/forest.js';
@@ -112,6 +115,10 @@ export async function* startRest(ctx) {
   yield ['traffic', traffic];
   const people = await createPeople(ctx);
   yield ['people', people];
+  const errands = createErrands(ctx, { people }), happenings = createHappenings(ctx, { people, events: [...EVENTS, ...errands.events] });
+  errands.setVoice(happenings.say);
+  yield ['happenings', happenings]; // club tables and whatever else goes on
+  yield ['errands', errands]; // small jobs for people on the campus; their places are events too
   standTrees(ground.treePlan.trees, ctx.decks); // on the bank: on its slope
   if (ctx.renderer.render) { // (not where the world is baked: the trees' pictures need a graphics card)
     const beyond = ctx.beyond = await createBeyond(ctx, outside); // the town round the map; its trees stand in the same forest

@@ -3,6 +3,7 @@
 import earcut from 'three/src/extras/lib/earcut.js';
 import { BAYS, ROOF, STYLE } from './beyond-kinds.js';
 import { groupsOf, orderTriangles, packFacing } from './facing.js';
+import { waterAt } from './streets/water-level.js';
 
 /** m: nearer than `near` houses have their true outline and roof, small ones farther away than `low` and ordinary ones farther than `mid` are left out (there they are a few pixels in the haze); the grid's cell and sub-boxes are those of src/chunks.js. */
 export const BEYOND = { near: 300, low: 750, mid: 1700, cell: 200, sub: 4, road: -0.15 };
@@ -150,18 +151,19 @@ export function* townSteps(A, meta, palette) {
     const q = plain(p, out > 450 ? 2.6 : 1.6); house(low(b, q) ? c.low : mid(b) ? c.mid : c.far, W, q, q.length === p.length ? feet : shared(p, feet, q), b, false);
     if (last !== c) { if (last) yield; last = c; }
   }
-  // the banks of the river: a wall of stone or a slope of stones into the water (y -1.05), and what carries the streets over it
+  // the banks of the river: a wall of stone or a slope of stones into the water, and what carries the streets over it
   const stone = linear(0x9c968a), rocks = linear(0x77746a), road = linear(palette.road), walk = linear(palette.sidewalk), side = linear(0xa39d92), rail = linear(0x7f857f);
   for (let i = 0; i < A.banks.length; i += 4) {
     const [ax, az, bx, bz] = A.banks.subarray(i, i + 4).map((v) => v), M = cell((ax + bx) / 20, (az + bz) / 20), L = hyp(bx - ax, bz - az) || 1, nx = -(bz - az) / L, nz = (bx - ax) / L;
-    for (const m of [M.near ??= new Mass(), M.far]) m.quad([bx / 10 - nx * 0.6, 0, bz / 10 - nz * 0.6], [ax / 10 - nx * 0.6, 0, az / 10 - nz * 0.6], [ax / 10 + nx * 1.9, -1.5, az / 10 + nz * 1.9], [bx / 10 + nx * 1.9, -1.5, bz / 10 + nz * 1.9], [nx * 65, 109, nz * 65], i % 3 ? rocks : stone);
+    const low = waterAt((az + bz) / 20) - 0.45, d = hyp(2.5, low) / 127;
+    for (const m of [M.near ??= new Mass(), M.far]) m.quad([bx / 10 - nx * 0.6, 0, bz / 10 - nz * 0.6], [ax / 10 - nx * 0.6, 0, az / 10 - nz * 0.6], [ax / 10 + nx * 1.9, low, az / 10 + nz * 1.9], [bx / 10 + nx * 1.9, low, bz / 10 + nz * 1.9], [(nx * -low) / d, 2.5 / d, (nz * -low) / d], i % 3 ? rocks : stone);
   }
   for (let i = 0; i < A.spans.length; i += 6) {
     const [ax, az, bx, bz, w, all] = Array.from(A.spans.subarray(i, i + 6), (v) => v / 10), L = hyp(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, x = (ax + bx) / 2, z = (az + bz) / 2, M = cell(x, z), h = L / 2 + 5, hw = all / 2, foot = (hw - w / 2) / 2;
     for (const m of [M.near ??= new Mass(), M.far]) {
       m.box(x, z, ux, uz, h, hw, -0.75, BEYOND.road, side, road);
       for (const e of [-1, 1]) { const cx = x - uz * e * (hw - foot), cz = z + ux * e * (hw - foot); m.box(cx, cz, ux, uz, h, foot, BEYOND.road, 0.01, walk); m.box(x - uz * e * hw, z + ux * e * hw, ux, uz, h, 0.09, -0.5, 1.1, rail); }
-      const k = Math.max(2, Math.round(L / 26)); for (let j = 1; j < k; j++) { const s = -L / 2 + (L * j) / k; m.box(x + ux * s, z + uz * s, ux, uz, 1.3, hw - 0.3, -2, -0.7, stone); }
+      const k = Math.max(2, Math.round(L / 26)); for (let j = 1; j < k; j++) { const s = -L / 2 + (L * j) / k; m.box(x + ux * s, z + uz * s, ux, uz, 1.3, hw - 0.3, waterAt(z) - 0.95, -0.7, stone); }
     }
   }
   // cars in the car parks, seen from 45 m on: body, a cabin that leans in on all sides, the dark under it

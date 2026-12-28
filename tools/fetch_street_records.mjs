@@ -22,10 +22,15 @@ import { buildCollision, decodeGlbSegments, BAKED_SEGMENTS_PATH } from '../src/c
 import { buildRoadnet } from '../src/roadnet.js';
 import { trees_landscape_plan } from '../src/trees-landscape.js';
 import { LAMP_LOOK_NAMES } from '../src/lamp-looks.js';
-import { inRing } from '../src/street-records.js';
+import { applyStreetRecords, inRing } from '../src/street-records.js';
+import { placeCityLamps } from '../src/citylights.js';
+import { COVER_PATH, withCover } from '../src/cover.js';
 import { roofs } from './heights.mjs';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { createSurface } from '../src/surface.js';
+import { createDecks } from '../src/streets/decks.js';
+import { levelWays } from '../src/streets/river.js';
+import { trackRuns } from '../src/ground-paving.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SNAP = path.join(ROOT, 'tools/city-snapshot'), OUT = path.join(ROOT, 'public/data/street-records.json');
@@ -274,6 +279,8 @@ const surface = (() => {
   return createSurface({ ground, layout, net: buildRoadnet(net), collision: world });
 })();
 const LEAN = [[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]];   // places are stored in steps of a tenth of a metre
+// (a track goes on past the network's line, down to the road or to the next one: src/ground-paving.js)
+for (const r of trackRuns(surface, buildRoadnet(net)).runs) lanes.add(Array.from(r.pts), 0.75, 'bike');
 // signal masts, posts and walk signals already stand (the road network has them)
 const signalPoles = (() => { const n = buildRoadnet(net); return [...n.headData.map((h) => ({ x: h[5], z: h[6] })), ...n.pedHeadData.map((h) => ({ x: h[1], z: h[2] })), ...n.bikeHeadData.map((h) => ({ x: h[1], z: h[2] }))]; })();
 const street = (r) => r.k !== 'service', drive = (r) => r.k === 'service';
@@ -283,10 +290,16 @@ const water = ground.areas.water ?? [];
 const outlines = readJson('public/data/building-footprints.json').map((f) => { const rings = f.rings.map((r) => r.flatMap(([a, b]) => toWorld(a, b))), xs = rings[0].filter((_, i) => !(i & 1)), zs = rings[0].filter((_, i) => i & 1); return { rings, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });
 const inOutline = (x, z) => outlines.some((o) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && inPoly(o.rings, x, z));
 const inPoly = (poly, x, z) => poly.reduce((c, r) => c !== inRing(r, x, z), false);
+/** Open water at (x, z) or a hand's breadth beside it: no way crosses at street level there, nor the river bridge. */
+const crossings = levelWays(ground), decks = createDecks(ground);
+const open = (x, z) => water.some((p) => inPoly(p, x, z)) && !crossings.some((l) => inRing(l.quad, x, z)) && !(decks.standY(x, z) > 0.3);
+const overWater = (x, z, r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => open(x + a, z + b));
 /** What hangs or lies there of a building and is no solid: awnings, eaves, stoops, the field of the ballpark (its models, tools/heights.mjs). */
 const over = roofs(0.08, 12);
+const onBridge = (x, z) => roads.near(x, z, (r) => (r.l ?? 0) > 0).d < 5;
 /** why nothing can stand at (x, z), or null. T = { road, drive, wall, rail } clearances in m; tall: up to here nothing of a building over it */
 function trouble(x, z, T) {
+  if (overWater(x, z, Math.min(T.wall, 0.3)) && !(T.bridge && onBridge(x, z))) return 'in the river';
   if (T.tall && over(x, z, T.tall, 0.3)) return 'under an awning or on a stoop';
   if (roads.near(x, z, street).d < T.road) return 'in a carriageway';
   if (roads.near(x, z, drive).d < T.drive) return 'in a driveway';
@@ -296,7 +309,7 @@ function trouble(x, z, T) {
   if (lane.d < (lane.s?.tag === 'bike' ? T.track ?? 0.2 : 0.2)) return lane.s.tag === 'bike' ? 'in a cycle track' : 'on a crosswalk';
   if ([[0, 0], [T.wall, 0], [-T.wall, 0], [0, T.wall], [0, -T.wall]].some(([a, b]) => inOutline(x + a, z + b))) return 'in a building';
   if (!collision.isFree(x, z, T.wall)) {
-    if (water.some((p) => inPoly(p, x, z))) return roads.near(x, z, (r) => (r.l ?? 0) > 0).d < 5 && T.bridge ? null : 'in the river';
+    if (water.some((p) => inPoly(p, x, z))) return T.bridge && onBridge(x, z) ? null : 'in the river';
     return 'in a building';
   }
   return null;
@@ -512,6 +525,21 @@ const out = {
   catchBasins: table(3, basins, (p) => [Math.round(NUM(p.a[0]) ?? 0)]), ramps: table(3, pts('boston-ramps'), (p) => [mat(p.a[1]) || mat(p.a[0])]),
   materials: MATERIALS, kerbs, sidewalks, land: snap['boston-contours'].rows[0], report,
 };
+// The lamps that stand by rule (src/citylights-place.js) know the houses' outlines only: where one would come up through
+// an awning, an eave or a stoop, the place is noted and the rule looks for the next one, until none does.
+{
+  const cover = fs.existsSync(path.join(ROOT, 'public', COVER_PATH)) ? readJson(`public/${COVER_PATH}`) : null, prints = readJson('public/data/building-footprints.json'), n = buildRoadnet(net), spots = [];
+  out.roofed = table(2, spots);
+  for (let round = 0, found = 1; found && round < 12; round++) {
+    found = 0;
+    for (const l of placeCityLamps(withCover(applyStreetRecords(ground, out), cover), prints, n, surface).placed.slice(lamps.length)) {
+      if (l.layer || !over(l.x, l.z, l.kind ? 4.5 : 8, 0.15) || spots.some((p) => Math.hypot(p.x - l.x, p.z - l.z) < 0.5)) continue;
+      spots.push({ x: l.x, z: l.z }); found++;
+    }
+    out.roofed = table(2, spots);
+  }
+  console.log(`no lamp by rule at ${spots.length} places under an awning or on a stoop: ${spots.map((p) => `${p.x.toFixed(0)},${p.z.toFixed(0)}`).join(' ')}`);
+}
 const text = JSON.stringify(out);
 console.log(Object.entries(report).map(([k, r]) => `${k}: ${r.records} records, ${r.kept} as recorded, ${r.moved} moved (median ${r.movedBy} m), ${r.dropped} dropped ${JSON.stringify(r.why)}`).join('\n'));
 console.log(`signals ${signals.length}, sign posts ${signs.length} with ${signs.reduce((n, s) => n + s.plates.length, 0)} plates, kerb lines ${kerbs.length}, sidewalks ${sidewalks.length}`);

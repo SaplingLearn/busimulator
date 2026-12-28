@@ -14,6 +14,7 @@ import { createLifeCore, FRAME_LENGTH, IN, STEP } from '../src/life-core.js';
 import { ST } from '../src/people-sim.js';
 import { POSE } from '../src/poses.js';
 import { DEEP } from '../src/streets/cutting.js';
+import { landY } from '../src/land.js';
 
 const args = process.argv.slice(2), opt = (name, or) => { const k = args.indexOf(name); return k < 0 ? or : args[k + 1]; };
 const SECONDS = Number(args[0]) || 40, SEED = Number(opt('--seed', 5));
@@ -56,7 +57,7 @@ for (const name of opt('--at', 'kenmore,packards,bridge').split(',')) {
       if (b && Math.hypot(c.x - b.x, c.z - b.z) > Math.max(c.v, b.v) * STEP * 1.25 + 0.5) leaps.push(`${c.x.toFixed(0)}, ${c.z.toFixed(0)}`);
       if (b && b.v - c.v > 3) dead.push(`${b.v.toFixed(1)} to ${c.v.toFixed(1)} at ${c.x.toFixed(0)}, ${c.z.toFixed(0)}`);
       if (n % 6 || l.layer <= DEEP || Math.hypot(c.x - fx, c.z - fz) > 260) continue;
-      const y = decks.laneY(c.x, c.z, l.layer, surface.surfaceY(c.x, c.z)); let deep = 0;
+      const y = decks.laneY(c.x, c.z, l.layer, surface.surfaceY(c.x, c.z)) - landY(c.x, c.z); let deep = 0;
       for (const u of [-0.46, -0.15, 0.15, 0.46]) deep = Math.max(deep, cars.wid[i] / 2 - w.collision.clearance(c.x - Math.sin(h) * cars.len[i] * u, c.z - Math.cos(h) * cars.len[i] * u, y + 0.35, y + 1.4, 3));
       if (deep > 0.5) solid.set(id, [(solid.get(id)?.[0] ?? 0) + 1, `${c.x.toFixed(0)}, ${c.z.toFixed(0)}`]);
     }

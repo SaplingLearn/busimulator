@@ -17,8 +17,11 @@ export const materials = {
 function pieces() {
   const out = [];
   for (const e of COM_HEDGES) for (let i = 0; i + 3 < e.line.length; i += 2) {
-    const [ax, az, bx, bz] = e.line.slice(i, i + 4), l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / 1.1)), k = 0.7; // (a little longer at the bends)
-    for (let q = 0; q < n; q++) { const t = (q + 0.5) / n; out.push({ x: ax + (bx - ax) * t, z: az + (bz - az) * t, h: Math.atan2(-(bz - az), bx - ax), L: l / n + (e.cut ? k / n : 0), w: e.w, top: e.h * (e.cut ? 1 : 0.9 + 0.2 * rand(id, ax, q)), cut: e.cut, first: q === 0, last: q === n - 1, seed: Math.floor(rand(id, ax, az, q) * 4) }); }
+    const [ax, az, bx, bz] = e.line.slice(i, i + 4), l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / 1.1)), h = Math.atan2(-(bz - az), bx - ax);
+    // a clipped one reaches on at a bend until the outer sides meet, at its ends a hand's width
+    const on = (k) => { if (!e.cut) return 0; const q = e.line.slice(k, k + 4); return k < 0 || q.length < 4 ? 0.12 : e.w / 2 * Math.abs(Math.tan((Math.atan2(-(q[3] - q[1]), q[2] - q[0]) - h) / 2)) + 0.02; };
+    const s0 = -on(i - 2), L = (l + on(i + 2) - s0) / n;
+    for (let q = 0; q < n; q++) { const t = (s0 + (q + 0.5) * L) / l; out.push({ x: ax + (bx - ax) * t, z: az + (bz - az) * t, h, L, w: e.w, top: e.h * (e.cut ? 1 : 0.9 + 0.2 * rand(id, ax, q)), cut: e.cut, first: q === 0, last: q === n - 1, seed: Math.floor(rand(id, ax, az, q) * 4) }); }
   }
   return out;
 }
@@ -48,7 +51,7 @@ export function plants(S) {
 function body(o, p) {
   const m = 'com_plaza_body', x0 = -p.L / 2, x1 = p.L / 2, a = p.w / 2, C = [[a * 0.96, 0], [a, p.top * 0.4], [a * 0.94, p.top - 0.08], [a * 0.8, p.top], [-a * 0.8, p.top], [-a * 0.94, p.top - 0.08], [-a, p.top * 0.4], [-a * 0.96, 0]];
   for (let i = 0; i < 7; i++) o.quad(m, [x0, C[i][1], C[i][0]], [x1, C[i][1], C[i][0]], [x1, C[i + 1][1], C[i + 1][0]], [x0, C[i + 1][1], C[i + 1][0]]);
-  if (p.last) o.poly(m, C.map(([z, y]) => [x1, y, z])); if (p.first) o.poly(m, C.map(([z, y]) => [x0, y, z]).reverse());
+  if (p.last) o.poly(m, C.map(([z, y]) => [x1, y, z]).reverse()); if (p.first) o.poly(m, C.map(([z, y]) => [x0, y, z]));
 }
 export function far(S, out) {
   const L = plants(S);

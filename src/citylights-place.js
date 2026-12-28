@@ -1,6 +1,7 @@
 // Street and path lamp positions: the recorded lamps (data.records, src/street-records.js: the city's
 // lamp list and OpenStreetMap) where they stand, then lamps by rule where the records know none:
-// streets outside Boston, and campus paths and plazas, which no public list covers.
+// streets outside Boston, streets of Boston that the list leaves out, and campus paths and plazas,
+// which no public list covers.
 // Pure maths, no three.js: runs once at load (and under node for checks). Deterministic: the same
 // ground data always gives the same lamps.
 //
@@ -15,7 +16,7 @@
 //   narrow ones (the side that has a sidewalk). Footpaths and cycle paths that are not a street's
 //   sidewalk, plazas (on a grid) and the river path get lanterns, sparser.
 //   Never inside a building footprint, on water (except on a bridge), on the rail reservation, in
-//   the roadway of another street, on a road crossing, or too close to another lamp.
+//   the roadway of another street, on a road crossing, under an awning, or too close to another lamp.
 import { toWorld } from './frame.js';
 import { STUVI_LAMPS, stuviZone } from './stuvi-grounds.js';
 import { COM_LAMPS, comZone } from './com-plaza.js';
@@ -194,8 +195,13 @@ export function placeLamps(data, footprints, T, net = null) {
   const lamps = [];
   const inMap = (x, z) => x > B.minX + 2 && x < B.maxX - 2 && z > B.minZ + 2 && z < B.maxZ - 2;
 
+  // under an awning, an eave or on a stoop, as the bake of the records found by looking at the buildings themselves
+  const roofed = new PointGrid(16);
+  for (const p of data.records?.roofed ?? []) roofed.add(p.x, p.z);
+
   const ok = (x, z, gap, ownRoad, onBridge) =>
     inMap(x, z) &&
+    !roofed.near(x, z, 0.6) &&
     !T.sunk?.(x, z) &&            // not in a ramp, a driveway's apron or a rounded corner
     !placed.near(x, z, gap) &&
     !buildings.hit(x, z) &&
@@ -269,6 +275,31 @@ export function placeLamps(data, footprints, T, net = null) {
     });
   }
 
+  // The city's list leaves whole streets out (state roads, lamps on timber poles), and no public street here is dark:
+  // where one runs on for long without a lamp, one stands at its kerb.
+  const walks = new SegGrid(24), tall = new PointGrid(16);
+  for (const l of lamps) if (l.kind === 0) tall.add(l.x, l.z); // (a plaza's lanterns do not light the side street next to it; along the avenue's mall they do)
+  if (R) for (const p of paths) if (p.k === 'f') walks.addLine(p.pts, 5, -1);
+  const poles = new PointGrid(16); // of the traffic lights
+  for (const h of net?.headData ?? []) poles.add(h[5], h[6]);
+  for (const h of [...(net?.pedHeadData ?? []), ...(net?.bikeHeadData ?? [])]) poles.add(h[1], h[2]);
+  const main = (r) => S.mainClasses.includes(r.k) || /^trunk/.test(r.k), wide = roads.map((r, i) => i).filter((i) => /^trunk/.test(roads[i].k)); // (these only where somebody walks along them)
+  if (R) for (const ri of [...order, ...wide]) {
+    const r = roads[ri], L = polyLength(r.pts), onBridge = (r.l ?? 0) > 0, off = r.w / 2 + S.kerbOffset;
+    const hole = main(r) ? S.holeMain : S.hole, first = r.ns === 2 || (r.ns !== 3 && hash01(ri, 2) < 0.5) ? -1 : 1;
+    for (let s = 1; s < L - 1; s += 3) {
+      sampleAt(r.pts, s, q);
+      if (!(main(r) || R.covered('lamps', q.x, q.z)) || (main(r) && !/^trunk/.test(r.k) ? placed : tall).near(q.x, q.z, hole)) continue;
+      for (const [side, more] of (r.ns === 2 || r.ns === 3) && !/^trunk/.test(r.k) ? [[first, 0], [first, 1.5]] : [[first, 0], [-first, 0], [first, 1.5], [-first, 1.5]]) {
+        const nx = q.dz * side, nz = -q.dx * side, x = q.x + nx * (off + more), z = q.z + nz * (off + more);
+        if (/^trunk/.test(r.k) && !walks.hit(x, z) || poles.near(x, z, 1.2) || !ok(x, z, S.minGap, ri, onBridge)) continue;
+        placed.add(x, z); tall.add(x, z);
+        lamps.push({ x, z, kind: 0, cls: r.k, dx: -nx, dz: -nz, ax: q.dx, az: q.dz, layer: r.l ?? 0 });
+        break;
+      }
+    }
+  }
+
   // footpaths, cycle paths and footbridges that are not a street's sidewalk
   const P = T.path;
   // lawns kept dark on purpose: only a share of the path lamps there (P.thin boxes)
@@ -302,7 +333,7 @@ export function placeLamps(data, footprints, T, net = null) {
           back = -side[0]; x = q.x - nx * back * (off + side[1]); z = q.z - nz * back * (off + side[1]);
         }
         if (stuviZone(x, z) || comZone(x, z) || kcbZone(x, z) || !ok(x, z, P.minGap, -1, onBridge)) continue;
-        if (onBridge && p.w < 4 && water.hit(x, z)) continue; // beside a footbridge's rail there is only the river
+        if (onBridge && water.hit(x, z)) continue; // beside a footbridge's rail, and beside the boardwalk, there is only the river
         if (thinned(x, z, pi * 31 + Math.round(s))) break;
         placed.add(x, z);
         lamps.push({ x, z, kind: 1, cls: 'path', dx: nx * back, dz: nz * back, ax: q.dx, az: q.dz, layer: 0 });

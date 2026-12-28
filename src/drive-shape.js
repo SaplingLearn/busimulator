@@ -1,9 +1,10 @@
 // The outline of the driveways, alleys and parking aisles: ways of the map that lie level with the sidewalk. Pure.
 //
-//   driveShape(roads, ways, streetAt) -> { pieces, lines, ends }
+//   driveShape(roads, ways, streetAt, walkAt) -> { pieces, lines, ends }
 //     roads, ways   ground.roads and the surface's ways (the same, run on past the edge of the map)
 //     pieces        convex polygons [x, z, ...] that together are the asphalt
 //     lines         its edge as runs of points [x, z, ...], the asphalt on the right; `closed` ones come back to their start
+//     walkAt(x, z)  is a mapped walk paved there? Optional: a narrow one keeps its square end at a corner of the asphalt
 //     ends          where a drive stops at nothing: { x, z, ux, uz (outwards), half, road }; streetAt(x, z): is a street there?
 //
 // The map gives middle lines with corners. Drawn as ribbons with a round blob at every end and bend they had zigzag
@@ -131,7 +132,7 @@ function laid(roads, ways, streetAt) {
 /** `ends` alone (what closes a dead end stands there: src/street-furniture-place.js). */
 export const driveEnds = (roads, ways, streetAt = () => false) => laid(roads, ways, streetAt).ends;
 
-export function driveShape(roads, ways, streetAt = () => false) {
+export function driveShape(roads, ways, streetAt = () => false, walkAt = null) {
   const { pieces, grid, ends, cells, add, covered } = laid(roads, ways, streetAt);
 
   // ---- the edge of them all: what of each piece's sides has asphalt on one side only
@@ -173,6 +174,12 @@ export function driveShape(roads, ways, streetAt = () => false) {
     if (closed && hyp(o[0] - o[o.length - 2], o[1] - o[o.length - 1]) < 0.09) o.length -= 2;
     return o;
   }
+  /** Does a walk narrower than the arc run along one side of the corner? The arc made a tongue of its end: it goes up to the asphalt square. */
+  function tongue(cx, cz, ux, uz, vx, vz, leg) {
+    if (!walkAt) return false;
+    const at = (a, b) => walkAt(cx - ux * a + vx * b, cz - uz * a + vz * b); // a, b m from the corner along its two sides, on the ground between them
+    return at(0.3, 0.3) && at(leg, 0.3) !== at(0.3, leg);
+  }
   /** The inner corners (the ground between two drives points into the asphalt) as arcs; what they add to it goes into `pieces`. */
   function rounded(p, closed) {
     const n = p.length / 2, out = []; if (n < 3) return { pts: p, closed };
@@ -186,7 +193,7 @@ export function driveShape(roads, ways, streetAt = () => false) {
       const [ax, az] = P(i - 1), [bx, bz] = P(i + 1), L = hyp(cx - ax, cz - az), M = hyp(bx - cx, bz - cz), ux = (cx - ax) / L, uz = (cz - az) / L, vx = (bx - cx) / M, vz = (bz - cz) / M;
       const turn = Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz); // > 0: to the right on the map, round the asphalt; < 0: an inner corner
       if (turn > -0.35 || turn < -2.7) { out.push(cx, cz); continue; }
-      const T = -turn, tan = Math.tan(T / 2), leg = Math.min(FILLET * tan, legs(i, -1), legs(i, 1)), r = leg / tan; if (r < 0.25) { out.push(cx, cz); continue; }
+      const T = -turn, tan = Math.tan(T / 2), leg = Math.min(FILLET * tan, legs(i, -1), legs(i, 1), tongue(cx, cz, ux, uz, vx, vz, FILLET * tan) ? 0.45 * tan : Infinity), r = leg / tan; if (r < 0.25) { out.push(cx, cz); continue; }
       const sx = cx - ux * leg, sz = cz - uz * leg, ox = sx + uz * r, oz = sz - ux * r, a0 = Math.atan2(sz - oz, sx - ox), m = Math.max(3, Math.ceil(T / 0.2)); let px = sx, pz = sz;
       // points of the edge between the arc's foot and the corner go (they made it run on into the asphalt and back)
       while (out.length > 2) { const qx = out[out.length - 2], qz = out[out.length - 1], d = (cx - qx) * ux + (cz - qz) * uz; if (d < leg - 0.01 && d > -0.01) out.length -= 2; else break; }

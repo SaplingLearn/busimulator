@@ -18,6 +18,7 @@
 
 import * as THREE from 'three';
 import { baked } from './baked.js';
+import { landSlope, landY } from './land.js';
 import { reservationTrees, treeAt } from './trees/place.js';
 import { ARENA_TREES } from './arena-plaza.js';
 import { STUVI_TREES, stuviTree } from './stuvi-grounds.js';
@@ -199,6 +200,7 @@ export function trees_landscape_plan(data) {
       else if (inParking || svc.d < 2.5) where = 'lot';
       else if (inPlaza) where = 'plaza';
       pit = r && near.d > 0.2 && near.d < 3.4 ? TL_PIT.kerb : inParking || inPlaza || where === 'avenue' || (r && near.d < 7) ? TL_PIT.plain : TL_PIT.none;
+      if (!pit) { ix.paths.nearest(x, z, 3, null, motor); if (motor.seg && motor.d < 0) pit = TL_PIT.plain; } // far from any street, but in the middle of a walk
     }
     const t = treeAt(x, z, where, info, kinds);
     t.pit = pit; t.yaw = near.seg ? segYaw(near.seg) : 0;
@@ -349,9 +351,12 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
   /** a shrub: its version, turn and green by its place */
   const bush = (x, z, sx, h, sz, salt) => put(TPL.dome + Math.floor(hash01(x, z, salt + 100) * SHRUBS), x, 0, z, hash01(x, z, salt) * 6.28, sx, h, sz, shrubRGB[Math.floor(hash01(x, z, salt + 1) * 4)]);
   /** template t at (x, y, z), turned by yaw about +y, scaled (sx, sy, sz) */
+  const fall = {};
   function put(t, x, y, z, yaw, sx, sy, sz, rgb) {
     qq.setFromAxisAngle(up, yaw);
-    piece(t, m4.compose(tv.set(x, y, z), qq, sv.set(sx, sy, sz)), rgb);
+    // on the slopes down to the parkway: so deep that it does not float on its lower side
+    landSlope(x, z, fall); const c = Math.cos(yaw), s = Math.sin(yaw), sink = (Math.abs(fall.a * c - fall.b * s) * sx + Math.abs(fall.a * s + fall.b * c) * sz) * (t === TPL.dome ? 0.8 : 0.5);
+    piece(t, m4.compose(tv.set(x, y + landY(x, z) - sink, z), qq, sv.set(sx, sy, sz)), rgb);
   }
   /** a limb-like template from point a to point b, thickness r (the unit is 1 tall along +y) */
   const da = new THREE.Vector3();
@@ -486,6 +491,7 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
 
   // (where they run is the slow part of all this: found at build time, src/baked.js)
   const mall = await baked('mall-edges', () => {
+  const water = polySet(data.areas?.water);
   const kerbs = [], fences = [];
   for (const p of ix.grass) {
     const ring = p.rings[0], b = p.box;
@@ -509,7 +515,9 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
     // The kerb runs where the lawn really ends: not across a street or a path, and not where the lawn
     // of the next ring goes on outside this one. The fence only along the carriageways.
     const lawnOn = (x, z) => polyHit(ix.grass, x, z) >= 0 && pathClear(x, z, 0);
-    const kerbHere = (x, z, nx, nz) => pathClear(x, z, 0.12) && streetClear(x, z, 0.5) && !lawnOn(x - nx * 0.4, z - nz * 0.4);
+    // (one lawn of the map reaches over the Muddy River: no edge of it on the water)
+    const wet = (x, z) => polyHit(water, x, z) >= 0;
+    const kerbHere = (x, z, nx, nz) => pathClear(x, z, 0.12) && streetClear(x, z, 0.5) && !lawnOn(x - nx * 0.4, z - nz * 0.4) && !wet(x, z) && !wet(x + nx * 0.45, z + nz * 0.45);
     // where the lawn runs up to the carriageway the street's own kerb is its edge (src/street-kerbs.js)
     const edgeHere = (x, z, nx, nz) => kerbHere(x, z, nx, nz) && !(ctx.surface?.kerbDist(x, z) < 0.7);
     const fenceHere = (x, z, nx, nz) => kerbHere(x, z, nx, nz) && !roadClear(x, z, 4) && streetClear(x + nx * 0.45, z + nz * 0.45, 0.8) && pathClear(x + nx * 0.45, z + nz * 0.45, 0.6);
@@ -628,7 +636,8 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
           const x0 = ax + (bx - ax) * t0 + nx * OFF, z0 = az + (bz - az) * t0 + nz * OFF;
           const x1 = ax + (bx - ax) * t1 + nx * OFF, z1 = az + (bz - az) * t1 + nz * OFF;
           beginGroup(KIND_LAND);
-          run(TPL.box, x0, z0, x1, z1, hedgy ? 1.05 : 1.25, 0.035, 0, soilRGB); // also where the ground at the wall is paved
+          landSlope((x0 + x1) / 2, (z0 + z1) / 2, fall);
+          if (Math.hypot(fall.a, fall.b) < 0.3) run(TPL.box, x0, z0, x1, z1, hedgy ? 1.05 : 1.25, 0.035, 0, soilRGB); // (level: on the slope to the river it would lie in the ground) // also where the ground at the wall is paved
           if (hedgy) {
             const h = 0.8 + hash01(x0, z0, 71) * 0.25;
             run(TPL.box, x0, z0, x1, z1, 0.75, h, 0, hedgeRGB);

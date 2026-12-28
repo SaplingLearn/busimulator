@@ -6,6 +6,7 @@
 //   src/interiors-light.js      the light, worked out when a building is loaded
 //   src/interiors-material.js   how surfaces are drawn
 //   src/interiors-building.js   one building on the graphics card, and what of it is in view
+//   src/interiors-people.js     the people in the rooms (src/inside-places.js: where they can be, and who is there when)
 //   src/interiors.js            this: streaming, doors, the player's way in and out, the pictures
 //
 // HOW IT IS DRAWN. The inside is a scene of its own, drawn after the outdoors into the same target.
@@ -32,6 +33,7 @@
 import * as THREE from 'three';
 import { decodeBuilding, decodeKit } from './interiors-data.js';
 import { DIM, Inside } from './interiors-building.js';
+import { createInsiders } from './interiors-people.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 const FETCH = 40;                 // m from a front door: its building is loaded
@@ -46,6 +48,10 @@ const GAP = 0.1;                  // m between the camera and a wall
 const WALK = 2.1, RUN = 4.2;      // m/s indoors
 const FRONT_AT = 1.5;             // m before the door's leaf: it opens for somebody who walks up to it
 const DOOR_AT = 1.2;              // the same for the doors inside
+// What the outdoors does without while the camera is in a room: seen through panes these shadows change nothing or a few dozen
+// pixels (measured in five rooms on the busiest streets, by day and at night), and each costs a draw call.
+const NO_SHADOW = new Set(['streets', 'transit-signs', 'transit-trains', 'signal-metal', 'signal-heads', 'signal-ped-heads', 'bicycles', 'crowd-distant', 'river-structures', 'people-furniture', 'props-art', 'happenings', 'transit-static']);
+const NOT_DRAWN = new Set(['drift']);
 const HOLD = 0.9;                 // s a door stays open behind you
 const LIFT_TIME = 1.5;            // s between the doors closing and opening
 const FACE_OUT = 0.12;            // m: how far the drawn door's hardware stands out from its leaf
@@ -61,8 +67,8 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 const D = Math.PI / 180;
 const BASE = 'interiors/';
 
-/** target: () => the render target the frame is drawn into. */
-export function createInteriors(ctx, target) {
+/** target: () => the render target the frame is drawn into; say: () => what shows a card with words (src/happenings/). */
+export function createInteriors(ctx, target, say = () => null) {
   const { renderer, scene, camera, params, player, collision, clock } = ctx;
   const off = params.get('interiors') === '0';
   let index = null, kit = null, kitWanted = null;
@@ -134,6 +140,7 @@ export function createInteriors(ctx, target) {
     renderer.render(beyond, eye);
     byEye = true;
   }
+  const insiders = off || params.get('insiders') === '0' ? null : createInsiders({ inner, uniforms, player, clock, say });
   const planes = [0, 1, 2, 3].map(() => new THREE.Plane());
   const NONE = [];
 
@@ -163,7 +170,7 @@ export function createInteriors(ctx, target) {
     houses.set(ref, h);
     file(ref).then((b) => {
       if (houses.get(ref) !== h) return;
-      h.inside = new Inside(b, kit, uniforms);
+      h.inside = new Inside(b, kit, uniforms, !insiders);
       h.steps = h.inside.build();
     }).catch((e) => { console.warn(`interiors: ${ref}: ${e.message}`); files.delete(ref); });
     return h;
@@ -207,6 +214,7 @@ export function createInteriors(ctx, target) {
     I.casters.visible = false;
     scene.add(I.casters);
     I.casters.updateMatrixWorld(true);
+    insiders?.settle(I);
     pair(I);
     warm(I);
   }
@@ -281,7 +289,7 @@ export function createInteriors(ctx, target) {
     let t = from;
     while (t < len && !(collision.pointInSolid(p.x + dir.x * t, p.y + dir.y * t, p.z + dir.z * t) && t > from + 0.45)) t += 0.05;
     let reach = Math.max(0, Math.min(t, len) - GAP * 2);
-    if (dir.y < -1e-4) reach = Math.min(reach, Math.max(0, (p.y - 0.35) / -dir.y));
+    if (dir.y < -1e-4) reach = Math.min(reach, Math.max(0, (p.y - (here?.data.down ?? 0) - 0.35) / -dir.y));
     return reach;
   }
 
@@ -391,7 +399,7 @@ export function createInteriors(ctx, target) {
   function stream(dt) {
     if ((look -= dt) <= 0 && index) {
       look = 0.25;
-      const p = fixed && !fixed.walk ? camera.position : player.position, near = new Map();
+      const p = fixed ?? player.position, near = new Map();
       for (const d of doors) {
         const g = Math.hypot(d.x - p.x, d.z - p.z);
         if (g < DROP && g < (near.get(d.ref) ?? Infinity)) near.set(d.ref, g);
@@ -514,9 +522,30 @@ export function createInteriors(ctx, target) {
     return r;
   }
 
+  // ---- what the outdoors leaves out for a camera in a room
+  const plain = [], were = [];     // the objects; what they were before this frame
+  let looked = 0, less = false;
+  function spare() {
+    if (looked-- <= 0) { // now and then: some of them come later than the first room
+      looked = 240; plain.length = 0;
+      scene.traverse((o) => { if (o.isMesh && (NO_SHADOW.has(o.name) || NOT_DRAWN.has(o.name))) plain.push(o); });
+    }
+    for (let i = 0; i < plain.length; i++) {
+      const o = plain[i], k = NOT_DRAWN.has(o.name) ? 'visible' : 'castShadow';
+      were[i] = o[k]; o[k] = false;
+    }
+    less = true;
+  }
+  function giveBack() {
+    if (!less) return;
+    less = false;
+    for (let i = 0; i < plain.length; i++) plain[i][NOT_DRAWN.has(plain[i].name) ? 'visible' : 'castShadow'] = were[i];
+  }
+
   /** Just before the outdoors is drawn. */
   function before() {
     if (mode !== 'inside') return;
+    spare();
     target().viewport.copy(port);
     if (outRect) cutLeaf();
   }
@@ -576,6 +605,7 @@ export function createInteriors(ctx, target) {
   /** Just after it. */
   function render() {
     byEye = false;
+    giveBack();
     if (mode === 'none') return;
     const t0 = performance.now(), into = target();
     const calls = renderer.info.render.calls, tris = renderer.info.render.triangles;
@@ -706,6 +736,7 @@ export function createInteriors(ctx, target) {
         for (const d of fixed.I.data.doors) if (d.state === 'open') d.want = 1;
       }
       aim();
+      insiders?.update(dt, shown, beside, mode, eye);
     },
     before, render, visit,
     get ready() { return ready; },
@@ -717,11 +748,11 @@ export function createInteriors(ctx, target) {
     get room() { return here && room >= 0 ? here.data.rooms[room] : null; },
     get mode() { return mode; },
     get feet() { return feet; },
-    houses, doors, numbers, uniforms, act,
+    houses, doors, numbers, uniforms, act, insiders,
     stats() {
       const I = shown;
       const list = [...houses.values()].map((h) => h.ref + (h.inside?.ready ? '' : ' (loading)')).join(', ');
-      return `inside: ${mode}${here && room >= 0 ? ` ${here.data.rooms[room].name}` : ''}${I ? `, ${I.numbers.rooms} rooms, ${numbers.calls} calls ${numbers.tris.toLocaleString()} tris, ${numbers.ms.toFixed(2)} ms` : ''}${list ? `  loaded ${list}` : ''}`;
+      return `inside: ${mode}${here && room >= 0 ? ` ${here.data.rooms[room].name}` : ''}${I ? `, ${I.numbers.rooms} rooms, ${numbers.calls} calls ${numbers.tris.toLocaleString()} tris, ${numbers.ms.toFixed(2)} ms` : ''}${insiders && mode !== 'none' ? `  ${insiders.stats()}` : ''}${list ? `  loaded ${list}` : ''}`;
     },
   };
 }

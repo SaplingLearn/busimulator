@@ -1,8 +1,8 @@
 // The noise bank between the lawn and the parkway, as ground: what stands and walks on it. Pure: no
 // three.js, src/life-worker.js has it too. Drawn by src/streets/parkway.js.
 const hyp = Math.hypot;
-/** The bank between the lawn and the parkway: along `line`, half width, height (READ it exists; ESTIMATE its size). */
-export const BANK = { line: [[98, -137], [236, -121.5]], half: 8.2, y: 1.5, end: 12 };
+/** The bank between the lawn and the parkway: along `line`, half width, height (READ it exists; from the lawn 0.4 m, to the parkway it goes on down as the slope of src/land.js). */
+export const BANK = { line: [[97.3, -131], [235.3, -115.5]], half: 6.2, y: 0.4, end: 12 };
 export function bankY(x, z) {
   const [[ax, az], [bx, bz]] = BANK.line, ex = bx - ax, ez = bz - az, L = hyp(ex, ez), s = ((x - ax) * ex + (z - az) * ez) / L, u = Math.abs(((x - ax) * -ez + (z - az) * ex) / L);
   if (s <= 0 || s >= L || u >= BANK.half) return 0;

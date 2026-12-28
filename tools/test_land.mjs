@@ -9,7 +9,7 @@ import { buildRoadnet } from '../src/roadnet.js';
 import { createSurface } from '../src/surface.js';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { markDecks, planRiverBridges } from '../src/streets/river-bridges.js';
-import { CELLS, KIND, LAND_BOX, LEDGE, OUTLINE, STAIR, aboveLand, landPieces, landSlope, landY, isLow, sinkFlat } from '../src/land.js';
+import { CELLS, KIND, LAND_BOX, LAND_BOXES, LEDGE, OUTLINE, RIVER_CELLS, RIVER_EDGE, STAIR, VILLAGE_CELLS, aboveLand, landPieces, landSlope, landY, isLow, sinkFlat } from '../src/land.js';
 import { drawLand } from '../src/streets/land-draw.js';
 import { stuviBays } from '../src/stuvi-lot.js';
 import { streetFurnitureWalls } from '../src/street-furniture-place.js';
@@ -31,7 +31,7 @@ const H = (x, z, y) => decks.groundY(x, z, y, surface.surfaceY(x, z)), [X0, Z0, 
     const x = X0 + (X1 - X0) * ((i * 0.754877666) % 1), z = Z0 + (Z1 - Z0) * ((i * 0.569840291) % 1);
     const hits = CELLS.filter((c) => c.x0 <= x && c.x1 >= x && c.z0 <= z && c.z1 >= z && [0, 2, 4].every((k) => { const j = (k + 2) % 6; return (c.t[j] - c.t[k]) * (z - c.t[k + 1]) - (c.t[j + 1] - c.t[k + 1]) * (x - c.t[k]) >= -1e-9; })), h = hits.map((c) => c.a * x + c.b * z + c.c);
     if (h.length > 1 && Math.max(...h) - Math.min(...h) > 0.02) twice++;
-    if (hits[0]?.kind === KIND.ground && Math.hypot(landSlope(x, z, o).a, o.b) > 0.19) { steep++; if (at.length < 5) at.push(`${x.toFixed(0)},${z.toFixed(0)} ${(Math.hypot(o.a, o.b) * 100).toFixed(0)} %`); }
+    if (hits[0]?.kind === KIND.ground && VILLAGE_CELLS.includes(hits[0]) && Math.hypot(landSlope(x, z, o).a, o.b) > 0.19) { steep++; if (at.length < 5) at.push(`${x.toFixed(0)},${z.toFixed(0)} ${(Math.hypot(o.a, o.b) * 100).toFixed(0)} %`); }
   }
   check(twice === 0, 'one height at every place', `${twice}`); check(steep < 120, 'the ground is nowhere steeper than 19 %, but in a few corners', `${steep} of 40,000: ${at.join(' ')}`);
   const [hx, hz] = STAIR.head, [ux, uz] = STAIR.u, P = (s) => landY(hx + ux * s, hz + uz * s);
@@ -43,9 +43,10 @@ const H = (x, z, y) => decks.groundY(x, z, y, surface.surfaceY(x, z)), [X0, Z0, 
 {
   const b = { pos: [], col: [], ext: [], idx: [] }, low = { pos: [], col: [], ext: [], idx: [] };
   const put = (x, z) => { b.pos.push(x, 0, z); b.col.push(1, 1, 1); b.ext.push(0, 0, 0, 0); return b.pos.length / 3 - 1; };
-  for (let x = X0 - 40; x < X1 + 40; x += 37) for (let z = Z0 - 40; z < Z1 + 40; z += 41) { const q = [put(x, z), put(x + 37, z), put(x + 37, z + 41), put(x, z + 41)]; b.idx.push(q[0], q[2], q[1], q[0], q[3], q[2]); }
+  const far = (k, f) => f(...LAND_BOXES.map((b) => b[k]));
+  for (let x = far(0, Math.min) - 40; x < far(2, Math.max) + 40; x += 37) for (let z = far(1, Math.min) - 40; z < far(3, Math.max) + 40; z += 41) { const q = [put(x, z), put(x + 37, z), put(x + 37, z + 41), put(x, z + 41)]; b.idx.push(q[0], q[2], q[1], q[0], q[3], q[2]); }
   const area = (B) => { let a = 0; for (let i = 0; i < B.idx.length; i += 3) { const [p, q, r] = [0, 1, 2].map((k) => B.idx[i + k] * 3), P = B.pos; a += Math.abs((P[q] - P[p]) * (P[r + 2] - P[p + 2]) - (P[q + 2] - P[p + 2]) * (P[r] - P[p])) / 2; } return a; };
-  const cells = (k) => CELLS.filter((c) => c.x1 <= LAND_BOX[2] && (c.kind === KIND.ground) === k).reduce((s, { t }) => s + Math.abs((t[2] - t[0]) * (t[5] - t[1]) - (t[3] - t[1]) * (t[4] - t[0])) / 2, 0);
+  const cells = (k) => CELLS.filter((c) => (c.kind === KIND.ground) === k).reduce((s, { t }) => s + Math.abs((t[2] - t[0]) * (t[5] - t[1]) - (t[3] - t[1]) * (t[4] - t[0])) / 2, 0);
   const before = area(b); sinkFlat(b, low);
   check(Math.abs(before - area(b) - area(low) - cells(false)) < 1 && Math.abs(area(low) - cells(true)) < 1, 'what is cut out of the level is laid lower, whole', `${before.toFixed(0)} = ${area(b).toFixed(0)} + ${area(low).toFixed(0)} + ${cells(false).toFixed(0)} m2`);
   let off = 0; for (let i = 0; i < low.pos.length; i += 3) if (Math.abs(low.pos[i + 1] - landY(low.pos[i], low.pos[i + 2])) > 0.03 && isLow(low.pos[i], low.pos[i + 2])) off++;
@@ -57,11 +58,12 @@ const H = (x, z, y) => decks.groundY(x, z, y, surface.surfaceY(x, z)), [X0, Z0, 
 // ---- no edge without a wall ----
 {
   const open = [];
-  const edges = [...OUTLINE.map((p, i) => [p, OUTLINE[(i + 1) % OUTLINE.length], p[2]]), ...LEDGE.ring.map((p, i) => [p, LEDGE.ring[(i + 1) % 4], 'ledge'])];
+  const edges = [...OUTLINE.map((p, i) => [p, OUTLINE[(i + 1) % OUTLINE.length], p[2]]), ...RIVER_EDGE.map((p, i) => [p, RIVER_EDGE[(i + 1) % RIVER_EDGE.length], p[2]]).filter((e) => e[2] !== 'water'), // (the water has its own: tools/test_river.mjs)
+     ...LEDGE.ring.map((p, i) => [p, LEDGE.ring[(i + 1) % 4], 'ledge'])];
   for (const [[ax, az], [bx, bz], kind] of edges) {
     const L = Math.hypot(bx - ax, bz - az), ex = (bx - ax) / L, ez = (bz - az) / L;
     for (let s = 0.2; s < L; s += 0.4) {
-      const x = ax + ex * s, z = az + ez * s, p = [x - ez * 0.4, z + ex * 0.4], q = [x + ez * 0.4, z - ex * 0.4], drop = Math.abs(landY(...p) - landY(...q));
+      const x = ax + ex * s, z = az + ez * s, w = kind === 'wall' ? 0.6 : 0.4, p = [x - ez * w, z + ex * w], q = [x + ez * w, z - ex * w], drop = Math.abs(landY(...p) - landY(...q));
       if (drop < 0.35 || col.between(...p, ...q) || col.solidAt(...p) || col.solidAt(...q)) continue;
       if (!open.some((o) => Math.hypot(o[0] - x, o[1] - z) < 2)) open.push([x, z, kind, drop]);
     }
@@ -94,6 +96,19 @@ const H = (x, z, y) => decks.groundY(x, z, y, surface.surfaceY(x, z)), [X0, Z0, 
   const at = (x, z) => { for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) { const y = seen[(Math.round((z - B[1]) / S) + b) * W + Math.round((x - B[0]) / S) + a]; if (y === y) return y; } return NaN; };
   check(!jumps.length, 'nobody can step up or down more than a kerb', jumps.join('; '));
   for (const [n, x, z, y] of [['the landing of the steps', -684, -220, -2.12], ['the foot of the steps', -676, -218.8, -4.25], ['Buick Street', -664, -200, -3.2], ['the avenue', -700, -145, 0], ['the north court', -695, -282.5, -4.6], ['the car park', -745, -300, -5.4], ['the foot of the lawn\'s wall', -758, -274, -5.7], ['the yard', -790, -330, -2.6], ['the street behind', -740, -343, -5], ['the western car park', -815, -349, 0], ['the lawn', -750, -262, 0], ['the gym\'s door side', -770, -160, 0], ['the alley', -790, -240, 0], ['the arena\'s own doors', -816, -184, 0]]) { const g = at(x, z); check(Math.abs(g - y) < 0.6, `one can walk from the main door to ${n}`, `${g.toFixed(2)}`); }
+}
+
+// ---- the river strip ----
+{
+  const steep = RIVER_CELLS.filter((c) => c.kind === KIND.ground && Math.hypot(c.a, c.b) > 1), low = Math.min(...RIVER_CELLS.flatMap((c) => [0, 2, 4].map((k) => c.a * c.t[k] + c.b * c.t[k + 1] + c.c)));
+  check(!steep.length, 'no slope down to the parkway steeper than one in one', steep.slice(0, 5).map((c) => `${c.t[0].toFixed(0)},${c.t[1].toFixed(0)}`).join('; ')); check(low > -3.4 && low < -2.5, 'the parkway lies about three metres under the campus', low.toFixed(2));
+  // how steep the roads and the walks run along their own line, over 6 m
+  const o = {}, hills = []; let n = 0;
+  for (const l of net.lanes) if (l.layer === 0) for (let s = 0; s + 6 <= l.length; s += 3) { net.sampleLane(l, s, o); const a = landY(o.x, o.z), low = isLow(o.x, o.z), x = o.x, z = o.z; net.sampleLane(l, s + 6, o); if (!low || !isLow(o.x, o.z) || z < Z0 || x < X1 + 5) continue; n++; if (Math.abs(landY(o.x, o.z) - a) / 6 > 0.1) hills.push(`lane ${l.id} ${x.toFixed(0)},${z.toFixed(0)}: ${(Math.abs(landY(o.x, o.z) - a) / 6 * 100).toFixed(0)} %`); }
+  check(n > 300 && !hills.length, 'no road down there steeper than 10 %', `${n}; ${hills.slice(0, 8).join('; ')}`);
+  for (const [name, x, z] of [['the lawn', 150, -112], ['Back Street', 640, -86], ['the freight line', -420, -195]]) check(Math.abs(landY(x, z)) < 0.05, `${name} stays level with the avenue`, landY(x, z).toFixed(2));
+  let jump = []; for (const c of RIVER_CELLS) for (let k = 0; k < 6; k += 2) { const j = (k + 2) % 6, x = (c.t[k] + c.t[j]) / 2, z = (c.t[k + 1] + c.t[j + 1]) / 2, ex = c.t[j] - c.t[k], ez = c.t[j + 1] - c.t[k + 1], L = Math.hypot(ex, ez), a = landY(x - ez / L * 0.05, z + ex / L * 0.05), b = landY(x + ez / L * 0.05, z - ex / L * 0.05); if (Math.abs(a - b) > 0.12 && !RIVER_EDGE.some(([px, pz, kind], i) => { const [qx, qz] = RIVER_EDGE[(i + 1) % RIVER_EDGE.length], w = Math.hypot(qx - px, qz - pz); return kind !== 'zero' && Math.abs(((x - px) * (qz - pz) - (z - pz) * (qx - px)) / w) < 0.05; })) jump.push(`${x.toFixed(1)},${z.toFixed(1)}: ${(a - b).toFixed(2)}`); }
+  check(!jump.length, 'the ground has no step but at its wall and its shore', jump.slice(0, 8).join('; '));
 }
 
 // ---- cars in the car park ----

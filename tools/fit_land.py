@@ -1,6 +1,7 @@
 """Works out src/land-data.js: how high the ground lies where it is not level with the avenue (src/land.js).
 
     python tools/fit_land.py <dem.npz>
+    python tools/fit_land.py --turn          only the turn of the lower steps, into the file as it is (no survey needed)
 
 Every low region is an outline and a coarse grid of heights fitted to the bare-earth survey. The survey is the federal
 lidar of 2021 (USGS 3DEP, about 1 m, public domain, elevation.nationalmap.gov); dem.npz holds it as int16 centimetres
@@ -21,6 +22,10 @@ STEP = 9.0
 # The steps from Buick Street to the south court, measured in the lidar: s metres from the head along U, t to the south.
 HEAD, U = (-689.0, -220.7), (0.9891, 0.1473)
 STAIR = {"flights": [[0, 4.05, 0, -2.12], [5.95, 9.75, -2.12, -4.19]], "half": 1.7, "wall": 0.65, "end": 9.75}
+# The lower steps turn the corner: the south side wall ends where the court's edge wall begins, and from there the treads go
+# round that end, a rounded quarter, and down to the south along the edge wall as well (lidar: refs/survey/gym-back.md).
+# s, t: the middle they turn about, on the court's edge; r: how far they reach; to: the edge wall's direction (radians, from s to t).
+TURN = {"s": 8.04, "t": 2.35, "r": 1.71, "to": 1.464}
 
 
 def P(s, t):
@@ -197,6 +202,7 @@ def main(path):
         q = [P(s0, -e), P(s1, -e), P(s1, e), P(s0, e)]
         cell(1, q, plane3((*q[0], y0), (*q[1], y1), (*q[2], y1)))
     cell(2, LEDGE, (0, 0, LEDGE_Y))
+    cells = turned(cells)
     # what lies round it on the level, as far as the box
     k = next(i for i, p in enumerate(RING) if p[2] == "stair")
     hole = [p[:2] for p in RING[:k + 1]] + [tuple(P(0, 2)), tuple(P(0, -2)), LEDGE[0], LEDGE[3], LEDGE[2]] + [p[:2] for p in RING[k + 4:]]
@@ -211,12 +217,79 @@ def main(path):
         row = lambda list_: ",\n".join(json.dumps(v, separators=(",", ":")) for v in list_)
         f.write("// Written by tools/fit_land.py: the ground that does not lie at the avenue's level. Read by src/land.js and tools/closeup/land.py.\n")
         f.write("// cells: [kind (0 ground, 1 steps, 2 ledge), x, z, x, z, x, z, a, b, c], y = a x + b z + c; level: triangles round them inside the box\n")
-        f.write("export const LAND = {\n\"box\":" + json.dumps(box) + ",\n\"stair\":" + json.dumps({"head": HEAD, "u": U, **STAIR})
+        f.write("export const LAND = {\n\"box\":" + json.dumps(box) + ",\n\"stair\":" + json.dumps({"head": HEAD, "u": U, **STAIR, "turn": TURN})
                 + ",\n\"outline\":[" + row(edges) + "],\n\"level\":[" + row(level) + "],\n\"cells\":[" + row(cells) + "]\n};\n")
 
 
 LEDGE = [tuple(P(1.2, -2.0)), tuple(P(9.75, -2.0)), (-679.45, -223.55), (-688.1, -224.97)]
 LEDGE_Y = -1.76
+
+
+def without(t, by):
+    """What is left of a triangle outside a convex polygon, as convex pieces."""
+    if area(by) < 0:
+        by = by[::-1]
+    out, rest = [], [tuple(p) for p in t]
+    for i in range(len(by)):
+        a, b = by[i - 1], by[i]
+        ex, ez = b[0] - a[0], b[1] - a[1]
+        k = 50 / math.hypot(ex, ez)
+        a, b = (a[0] - ex * k, a[1] - ez * k), (b[0] + ex * k, b[1] + ez * k)
+        nx, nz = ez * k * 2, -ex * k * 2                              # (the far side of this edge, a big piece of it)
+        far = cut(rest, [b, a, (a[0] + nx, a[1] + nz), (b[0] + nx, b[1] + nz)])
+        if len(far) > 2 and abs(area(far)) > 1e-3:
+            out.append(far)
+        rest = cut(rest, [a, b, (b[0] - nx, b[1] - nz), (a[0] - nx, a[1] - nz)])
+        if len(rest) < 3:
+            break
+    return out
+
+
+def turned(cells):
+    """The cells with the quarter round which the lower steps turn cut out of the street and laid as steps."""
+    ground = [c for c in cells if c[0] == 0]
+
+    def y(p):
+        for c in ground:
+            t = [(c[1], c[2]), (c[3], c[4]), (c[5], c[6])]
+            if inside(t, *p):
+                return c[7] * p[0] + c[8] * p[1] + c[9]
+        raise ValueError(p)
+    s0, s1, y0, y1 = STAIR["flights"][1]
+    at = lambda s: y0 + (y1 - y0) * (s - s0) / (s1 - s0)
+    c, n = (TURN["s"], TURN["t"]), 6
+    rim = [(c[0] + TURN["r"] * math.cos(TURN["to"] * k / n), c[1] + TURN["r"] * math.sin(TURN["to"] * k / n)) for k in range(n + 1)]
+    ends = [at(s1)] + [y(P(*q)) for q in rim[1:-1]] + [y(P(rim[-1][0] + .02, rim[-1][1]))]
+    # (3 cm over the straight steps, on the same plane: rounded corners left a slit between them)
+    pieces = [([P(8.0, 1.97), P(s1, 1.97), P(s1, c[1]), P(*c)], plane3((*P(8.0, 2.0), at(8.0)), (*P(s1, 2.0), y1), (*P(s1, c[1]), y1)))]
+    pieces += [([P(*c), P(*rim[k]), P(*rim[k + 1])], plane3((*P(*c), at(c[0])), (*P(*rim[k]), ends[k]), (*P(*rim[k + 1]), ends[k + 1]))) for k in range(n)]
+    out = []
+    fan = lambda kind, poly, plane: [[kind, *(round(v, 3) for p in (poly[0], poly[k], poly[k + 1]) for v in p), *(float(f"{v:.6g}") for v in plane)]
+                                     for k in range(1, len(poly) - 1) if abs(area((poly[0], poly[k], poly[k + 1]))) > 1e-3]
+    whole = [P(8.0, 2.0), P(s1, 2.0)] + [P(*q) for q in rim] + [P(*c)]
+    for cell in cells:
+        t = [(cell[1], cell[2]), (cell[3], cell[4]), (cell[5], cell[6])]
+        near = min(p[0] for p in t) < max(p[0] for p in whole) and max(p[0] for p in t) > min(p[0] for p in whole) and min(p[1] for p in t) < max(p[1] for p in whole) and max(p[1] for p in t) > min(p[1] for p in whole)
+        if cell[0] or not near:
+            out.append(cell)
+            continue
+        for q in without(t, whole):                                  # (convex: C lies on the edge wall's line)
+            out += fan(0, q, cell[7:])
+    for poly, plane in pieces:
+        out += fan(1, poly, plane)
+    return out
+
+
+def turn_only():
+    path = os.path.join(HERE, "../src/land-data.js")
+    text = open(path).read()
+    head, rest = text.split('"cells":', 1)
+    if '"turn"' in head:
+        raise SystemExit("the steps turn already")
+    cells = turned(json.loads(rest[:rest.rindex("}")]))
+    head = head.replace('"end": 9.75}', '"end": 9.75, "turn": ' + json.dumps(TURN) + "}")
+    open(path, "w").write(head + '"cells":[' + ",\n".join(json.dumps(v, separators=(",", ":")) for v in cells) + "]\n};\n")
+    print(f"{len(cells)} triangles")
 
 
 def cut_len(a, b, t):
@@ -304,4 +377,4 @@ def bridged(outer, hole):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    turn_only() if sys.argv[1] == "--turn" else main(sys.argv[1])

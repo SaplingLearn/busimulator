@@ -51,13 +51,13 @@ export function createWorld(b, kit) {
     }
   }
   const solids = [];
-  const addSolid = (ring, y0, y1) => {
+  const addSolid = (ring, y0, y1, of = -1) => { // of: the piece of furniture it belongs to
     let a = 0, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
       a += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
       x0 = Math.min(x0, ring[i][0]); x1 = Math.max(x1, ring[i][0]); z0 = Math.min(z0, ring[i][1]); z1 = Math.max(z1, ring[i][1]);
     }
-    solids.push({ ring: a < 0 ? [...ring].reverse() : ring, y0, y1, x0, x1, z0, z1 });
+    solids.push({ ring: a < 0 ? [...ring].reverse() : ring, y0, y1, x0, x1, z0, z1, of });
   };
   for (const s of b.solids) addSolid(s.ring, s.y0, s.y1);
   const P = b.placed;
@@ -66,20 +66,24 @@ export function createWorld(b, kit) {
     if (!part) continue;
     const c = Math.cos(P.turn[i]), s = Math.sin(P.turn[i]);
     for (const [x0, x1, y0, y1, z0, z1] of part.solids) {
-      addSolid([[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => [P.x[i] + x * c + z * s, P.z[i] - x * s + z * c]), P.y[i] + y0, P.y[i] + y1);
+      addSolid([[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => [P.x[i] + x * c + z * s, P.z[i] - x * s + z * c]), P.y[i] + y0, P.y[i] + y1, i);
     }
   }
   // what is near a point: walls and solids by cells of 2 m, each also in the cells it is a body's width from
-  const cells = new Map(), CELL = 2, MARGIN = 0.4, NOTHING = { walls: [], solids: [] };
+  const cells = new Map(), CELL = 2, MARGIN = 0.4, NOTHING = { walls: [], solids: [], folk: [] };
   const file = (what, o, x0, x1, z0, z1) => {
     for (let i = Math.floor((x0 - MARGIN) / CELL); i <= Math.floor((x1 + MARGIN) / CELL); i++) for (let j = Math.floor((z0 - MARGIN) / CELL); j <= Math.floor((z1 + MARGIN) / CELL); j++) {
       const k = i * 4096 + j;
-      if (!cells.has(k)) cells.set(k, { walls: [], solids: [] });
+      if (!cells.has(k)) cells.set(k, { walls: [], solids: [], folk: [] });
       cells.get(k)[what].push(o);
     }
   };
   for (const w of walls) file('walls', w, Math.min(w.ax, w.bx), Math.max(w.ax, w.bx), Math.min(w.az, w.bz), Math.max(w.az, w.bz));
   for (const s of solids) file('solids', s, s.x0, s.x1, s.z0, s.z1);
+  /** Somebody who is in the way of others while `on`: a circle on the floor at y (src/inside-places.js). r 0: lets everybody by. */
+  function addFolk(x, y, z, r) { const f = { x, y, z, r, on: true }; if (r > 0) file('folk', f, x - r, x + r, z - r, z + r); return f; }
+  function dropFolk(f) { f.on = false; for (const c of cells.values()) { const i = c.folk.indexOf(f); if (i >= 0) c.folk.splice(i, 1); } }
+  const nearTo = (x, z) => cells.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) ?? NOTHING;
   for (const w of b.walks) {
     if (!w.dir) continue;
     const d = w.ring.map(([x, z]) => x * w.dir[0] + z * w.dir[1]);
@@ -164,6 +168,13 @@ export function createWorld(b, kit) {
           const d = bd || 1;
           x += (x - cx) / d * (radius - bd); z += (z - cz) / d * (radius - bd); moved = true;
         }
+      }
+      for (const f of near.folk) {
+        if (!f.on || Math.abs(f.y - y) > 1) continue;
+        const dx = x - f.x, dz = z - f.z, d = Math.hypot(dx, dz), r = f.r + radius;
+        if (d >= r - 1e-6) continue;
+        if (d > 1e-6) { x += dx / d * (r - d); z += dz / d * (r - d); } else { x = px; z = pz; }
+        moved = true;
       }
       if (!moved) break;
       hit = true;
@@ -251,7 +262,7 @@ export function createWorld(b, kit) {
     return { d: -((x - mx) * o.n[0] + (z - mz) * o.n[1]), s: (x - mx) * -o.n[1] + (z - mz) * o.n[0] };
   }
   /** The height of the way up to a front door, d metres in front of it. */
-  const approach = (e, d) => (e.rise > 0.3 ? e.port.y0 * Math.min(1, Math.max(0, 1 - (d - 0.5) / Math.max(0.3, e.rise - 0.35))) : e.port.y0 * Math.max(0, 1 - d / 0.4));
+  const approach = (e, d) => b.down + (e.port.y0 - b.down) * (e.rise > 0.3 ? Math.min(1, Math.max(0, 1 - (d - 0.5) / Math.max(0.3, e.rise - 0.35))) : Math.max(0, 1 - d / 0.4));
   /** Does an open front door look after somebody at (x, z)? */
   function inFront(e, x, z, slack = 0) {
     const { d, s } = atEntry(e.port, x, z);
@@ -297,5 +308,5 @@ export function createWorld(b, kit) {
     if (e.reach < 9) { e.rise = Math.max(steps, e.reach - 0.3); e.run = Math.max(steps, e.reach + 0.05); }
     return e;
   }
-  return { b, walls, solids, entries, passable, inHole, roomAt, portAt, ground, resolve, ray, atEntry, approach, inFront, onSteps, step, prepare, beyond };
+  return { b, walls, solids, entries, addFolk, dropFolk, near: nearTo, passable, inHole, roomAt, portAt, ground, resolve, ray, atEntry, approach, inFront, onSteps, step, prepare, beyond };
 }

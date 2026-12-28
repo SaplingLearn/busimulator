@@ -1,10 +1,13 @@
-"""The ground that lies lower than the avenue (src/land.js, src/land-data.js), for the buildings that stand on it:
+"""The ground that lies lower than the avenue (src/land.js, src/land-data.js, src/land-river.js), for the buildings that stand on it:
 their walls run down to it, and what stands down there is let down.
 
     land_y(x, z)                    world metres, z south: 0 on the avenue's level
     foot(w, u, o=.35)               the ground before a kit.Wall, u along
     lowered(mesh)                   with lowered(mesh): ...  what is built inside follows the ground, corner by corner
     lowered(mesh, dy)               ... or goes down by dy as it is
+
+DOWN are houses that stand down there whole: lower() lets every tier and the lit windows down by that much. Heights in
+the manifest stay as they are (over the ground there).
 
 last() adds a skirt under every wall that ends at the avenue's level where the ground is lower: in the wall's own
 colour, or a plain grey where the wall is painted.
@@ -17,13 +20,16 @@ G = None
 
 FITREC, ARENA, SV1, SV2 = "way/102385045", "way/102384832", "way/29927783", "way/155291470"
 BUILDINGS = {FITREC, ARENA, SV1, SV2, "way/29888004", "way/29822911", "way/256604722"}     # (the last: its back stands on the alley, src/hojo-data.js)
+DOWN = {"way/29786804": -1.95}       # the boathouse by the bridge: its door side stands level, its river side on a base
 PLAIN = {"land_base": (146, 141, 131)}
 SKIP = {"stuvi_wall_stone"}         # the lawn's wall and the bed's: src/streets/land-draw.js builds them down in cut stone
 UNDER, STEP = .25, 3.0
 
 _src = pathlib.Path(__file__).resolve().parents[2] / "src"
-_text = (_src / "land-data.js").read_text()
-_PARTS = [(json.loads(re.search(r'"box":(\[.*?\])', _text).group(1)), json.loads(re.search(r'"cells":(\[.*\])\s*\}', _text, re.S).group(1)))]
+_PARTS = []
+for _name in ("land-data.js", "land-river.js"):
+    _text = (_src / _name).read_text()
+    _PARTS.append((json.loads(re.search(r'"box":\s*(\[.*?\])', _text).group(1)), json.loads(re.search(r'"cells":\s*(\[.*\])\s*\}', _text, re.S).group(1))))
 _text = (_src / "hojo-data.js").read_text()
 HOJO = json.loads(_text[_text.index("= {") + 2:_text.rindex(";")])             # the hotel's alley, garage and deck: tools/hojo_levels.mjs
 _PARTS.append((HOJO["box"], HOJO["cells"]))
@@ -42,7 +48,9 @@ for BOX, _cells in _PARTS:
 def land_y(x, z):
     for box, grid in _grids:
         if box[0] < x < box[2] and box[1] < z < box[3]:
-            return _at(box, grid, x, z)
+            y = _at(box, grid, x, z)
+            if y is not None:  # (the boxes of Student Village I and of the river strip overlap)
+                return y
     return 0.0
 
 
@@ -52,7 +60,7 @@ def _at(box, grid, x, z):
         s = [(bx - ax) * (z - az) - (bz - az) * (x - ax), (cx - bx) * (z - bz) - (cz - bz) * (x - bx), (ax - cx) * (z - cz) - (az - cz) * (x - cx)]
         if min(s) >= -1e-3 or max(s) <= 1e-3:
             return a * x + b * z + k
-    return 0.0
+    return None
 
 
 def foot(w, u, o=.35):
@@ -74,7 +82,18 @@ class lowered:
                     q.pos[i + 1] += land_y(q.pos[i], q.pos[i + 2]) if self.dy is None else self.dy
 
 
-def last(mesh, b, ctx, vols, top):
+def lower(mesh, b, ctx, vols, top):
+    dy = DOWN.get(b.ref)
+    if dy is None:
+        return
+    for t, at in ((mesh, ctx.start["main"]), (mesh.detail, ctx.start["detail"]), (mesh.close, ctx.start["close"]), (ctx.lit, {m: (n,) for m, n in ctx.lit_start.items()})):
+        for m, q in t.prims.items():
+            for i in range(at.get(m, (0,))[0] * 3 + 1, q.n * 3, 3):
+                q.pos[i] += dy
+    last(mesh, b, ctx, vols, top, dy)
+
+
+def last(mesh, b, ctx, vols, top, dy=0.0):
     for m, q in list(mesh.prims.items()):
         if m in SKIP:
             continue
@@ -86,7 +105,7 @@ def last(mesh, b, ctx, vols, top):
             if abs(ny) < .3 and n >= 3:
                 P = [tuple(q.pos[(at + k) * 3:(at + k) * 3 + 3]) for k in range(n)]
                 for a, c in zip(P, P[1:] + P[:1]):
-                    if -.6 < a[1] < .08 and abs(a[1] - c[1]) < .02 and abs(a[0] - c[0]) + abs(a[2] - c[2]) > .02:
+                    if -.6 < a[1] - dy < .08 and abs(a[1] - c[1]) < .02 and abs(a[0] - c[0]) + abs(a[2] - c[2]) > .02:
                         edges.add((a, c, round(nx, 3), round(nz, 3)))
             at += n
         for a, c, nx, nz in sorted(edges):

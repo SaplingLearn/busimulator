@@ -203,6 +203,7 @@ class Interior:
         self.floors, self.rooms, self.ports, self.placed = {}, [], [], []
         self.stairs, self.walks, self.solids, self.lamps, self.lifts, self.extra = [], [], [], [], [], []
         self.stair_runs = []          # (mesh, (rooms))
+        self.hand_rails = []          # along walls, for what hangs there: (a, b, height at a, at b)
         self.rails, self.ends = [], []        # guard rails, drawn by finish(); foot and head of every stair: (room, a, b, way in, what)
         self.voids, self.skipped, self.errors, self.warnings = [], {}, [], []
         self.window_as = {}           # window number: what I.window() said about it
@@ -690,6 +691,14 @@ class Interior:
         self._window_unit(o, None, r)
         return o
 
+    def between(self, r, p, n, gap, y0, y1):
+        """The room that lies between place p of a wall of room r (n: into r) and a pane outside, gap metres off, or None."""
+        for s in self.rooms:
+            if s is not r and s.y < y1 - 0.05 and s.y + s.h > y0 + 0.05:
+                if any(s.holds((p[0] - n[0] * k, p[1] - n[1] * k)) for k in (gap / 3, gap * 2 / 3, gap - 0.03)):
+                    return s
+        return None
+
     def _windows(self, r):
         """Cut the facade's windows that this room's outer walls cover."""
         kind = r.o["windows"]
@@ -713,6 +722,8 @@ class Interior:
                 if any(o_.kind == "window" and o_.facade is w for o_ in self.ports):
                     continue
                 P = lambda t: (a[0] + d[0] * t, a[1] + d[1] * t)
+                if self.between(r, P((t0 + t1) / 2), n, gap, y0, y1):          # another room's window, or nobody's
+                    continue
                 pa = (P(t1), P(t0))
                 o = Opening("window", r, e, (t0, t1), None, None, None, y0, y1, pa, tuple((p[0] - n[0] * gap, p[1] - n[1] * gap) for p in pa), n)
                 o.facade, w.cut = w, r.name
@@ -937,8 +948,16 @@ class Interior:
             for x, s in ((A, 1), (B, -1)):
                 e = 0.05 if (x < (lo + hi) / 2) else -0.05
                 if self._wall_gap(high, along(L / 2, x)) < 0.15:       # against a wall: a handrail on brackets
-                    p0, p1 = along(0, x + e * 1.2), along(L, x + e * 1.2)
-                    m.rod("oak_dark", z(p0, y0 + rise + 0.86), z(p1, top + 0.86), 0.022, 6, True)
+                    # only as far as the wall goes: past its end the rail would stand free in the hall
+                    near = [self._wall_gap(high, along(L * k / 40, x)) < 0.15 for k in range(41)]
+                    k0 = k1 = 20
+                    while k0 > 0 and near[k0 - 1]:
+                        k0 -= 1
+                    while k1 < 40 and near[k1 + 1]:
+                        k1 += 1
+                    h = lambda k: y0 + rise + 0.86 + (top - y0 - rise) * k / 40
+                    self.hand_rails.append((along(L * k0 / 40, x), along(L * k1 / 40, x), h(k0), h(k1)))
+                    m.rod("oak_dark", z(along(L * k0 / 40, x + e * 1.2), h(k0)), z(along(L * k1 / 40, x + e * 1.2), h(k1)), 0.022, 6, True)
                     continue
                 p0, p1 = along(going / 2, x + e), along(L - going / 2, x + e)
                 self._rail(m, p0, p1, y0 + rise, top, rail, 0.95)

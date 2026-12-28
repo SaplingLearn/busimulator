@@ -33,8 +33,8 @@ export const peopleJumped = (metres, seconds) => metres > 60 || Math.abs(seconds
 /** ?busspacing=<m> puts the buses closer together. */
 export const trafficTunables = (spacing) => (spacing > 0 ? { ...TRAFFIC, busSpacing: { main: spacing, shuttle: spacing } } : TRAFFIC);
 
-/** What lies where in `input`. cars, people: a new number asks for a warm start. view, projection: 16 each. */
-export const IN = { cars: 0, people: 1, now: 2, target: 3, hours: 4, fx: 5, fz: 6, px: 7, pz: 8, occlusion: 9, near: 10, aspect: 11, eye: 12, view: 15, projection: 31, planes: 47, py: 71, length: 72 };
+/** What lies where in `input`. movers: how many, then x, z, vx, vz of each (setMovers in src/people-sim.js). cars, people: a new number asks for a warm start. view, projection: 16 each. */
+export const IN = { cars: 0, people: 1, now: 2, target: 3, hours: 4, fx: 5, fz: 6, px: 7, pz: 8, occlusion: 9, near: 10, aspect: 11, eye: 12, view: 15, projection: 31, planes: 47, py: 71, movers: 72, length: 73 + PEOPLE.movers * 4 };
 
 // ---- a frame: HEAD numbers, then the records of the vehicles, the walkers and the cyclists -----------------
 const HEAD = 12, CAR = 21, PERSON = 8, BIKE = 5, HOUR = 4096;
@@ -155,9 +155,15 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
   people.visible = (x, z, r = 1.2) => seen(x, 1 + landY(x, z), z, r, PEOPLE_SEEN);
 
   // ---- steps ------------------------------------------------------------------------------------------------
-  let px = 0, py = 0, pz = 0, fx = 0, fz = 0, hours = 12;
+  let px = 0, py = 0, pz = 0, fx = 0, fz = 0, hours = 12, input = null;
   /** The order of src/main.js: who moves reads everybody's bodies of the step before and adds its own. */
-  function begin() { bodies.swap(); bodies.addCircle(px, pz, 0.35, 0, 0, KIND.player, py); trainBoxes(trainsAt(T, B_BRANCH_LINE), layout, trains); }
+  function begin() {
+    bodies.swap(); bodies.addCircle(px, pz, 0.35, 0, 0, KIND.player, py);
+    if (input) for (let k = 0, o = IN.movers + 1; k < input[IN.movers]; k++, o += 4) { // whom an event moves (src/happenings/): cars stop for them as for the player; near him they are on his level
+      const x = input[o], z = input[o + 1]; bodies.addCircle(x, z, 0.25, input[o + 2], input[o + 3], KIND.person, Math.abs(x - px) + Math.abs(z - pz) < 12 ? py : landY(x, z));
+    }
+    trainBoxes(trainsAt(T, B_BRANCH_LINE), layout, trains);
+  }
   function step() {
     T += STEP; begin();
     const t0 = performance.now();
@@ -169,10 +175,11 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
   }
   /** frame(): an empty Float32Array(FRAME_LENGTH) to write to. send(frame): it is full. */
   function go(I, frame, send) {
+    input = I;
     const target = I[IN.target], newCars = I[IN.cars] !== epCars, newPeople = I[IN.people] !== epPeople;
     hours = I[IN.hours]; fx = I[IN.fx]; fz = I[IN.fz]; px = I[IN.px]; py = I[IN.py]; pz = I[IN.pz];
     if (!newCars && !newPeople && T >= target - 1e-5 && T < target + LATE) return; // it is that far already
-    look(I);
+    look(I); people.setMovers?.(I, IN.movers);
     if (newCars) T = target; else if (Math.abs(target - T) > LATE) T = target - SLOWEST;
     if (newCars || newPeople) {
       const t0 = performance.now();
@@ -189,7 +196,7 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
 
   const core = {
     go, seen, cars, people, bodies, parked: { n: 0 },
-    posts(list) { people.setPosts?.(list); }, spots(list) { people.setSpots?.(list); },
+    posts(list) { people.setPosts?.(list); }, spots(list) { people.setSpots?.(list); }, keep(list) { people.setKeep?.(list); },
     share({ people: p, vehicles: v }) { if (p >= 0) people.setShare?.(p); if (v >= 0) cars.setShare?.(v); },
     get steps() { return steps; }, get time() { return T; },
   };

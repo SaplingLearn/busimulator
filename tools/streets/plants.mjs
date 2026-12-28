@@ -24,8 +24,8 @@ function version(name, v, n, one) { const k = name + v; let l = made.get(k); if 
 export function ivyPatch(o, mats, v = 0, k = 1) {
   for (const l of version('ivy', v, 10, (q, i) => {
     const a = i * 2.4 + q('a') * 0.8, r = 0.06 + 0.3 * Math.sqrt((i + 0.5) / 10), t = 0.25 + 0.55 * q('t'), b = q('b') * TAU;
-    return { p: [r * Math.cos(a), 0.035 + 0.05 * q('y') * (1.2 - r), r * Math.sin(a)], n: [Math.cos(b) * t, 1, Math.sin(b) * t], s: 0.085 + 0.035 * q('s'), spin: q('spin') * TAU, m: i % mats.length };
-  })) leaf(o, mats[l.m], l.p.map((c) => c * k), l.n, l.s * Math.min(k, 1.1), l.spin, 0.7);
+    return { p: [r * Math.cos(a), 0.035 + 0.05 * q('y') * (1.2 - r), r * Math.sin(a)], n: [Math.cos(b) * t, 1, Math.sin(b) * t], s: 0.085 + 0.035 * q('s'), spin: q('spin') * TAU, m: i };
+  })) leaf(o, mats[l.m % mats.length], l.p.map((c) => c * k), l.n, l.s * Math.min(k, 1.1), l.spin, 0.7);
 }
 /** A tuft of grass [2 a blade, 5 blades]: blades of height h that lean outwards. */
 export function tuft(o, mats, v = 0, h = 0.09, spread = 0.05, n = 5) {

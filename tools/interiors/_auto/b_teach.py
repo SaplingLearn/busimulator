@@ -167,4 +167,31 @@ def hotel_school(I, b):
     P.finish()
 
 
-ALL = {"way/1189678825": long_college, "way/29939094": college, "way/29591283": corner_academy, "way/1235201680": two_decks, "way/1189678822": hotel_school}
+def law_library(I, b):
+    """way/29936567: the wing of the law library, two high floors over the ground floor, the top one under curved north lights.
+    A hall behind the glass front, reading rooms with stacks on both sides of the stair, seminar rooms and offices to the front."""
+    P = Plan(I, b, look(floor={"hall": "parquet", "way": "auto_carpet_wine", "office": "auto_carpet_wine", "class": "auto_carpet_sand"}, wall={"way": "paint_cream", "hall": "paint_cream"}, columns="round", column=0.5,
+                        accents={"hall": "auto_navy", "class": "auto_navy", "office": "auto_sand"}, lamp={"hall": ("auto_ring", 4.4, 4.4, None)}, leaf="door_oak", frame="oak_dark", rail="walnut",
+                        seats=("#273B57", "#7A2E2E", "#C9B68F"), woods=("#7A4F31", "#A06B42"), pots=("#B99243", "#273B57", "#EFE7D6")))
+    W, D = P.W, P.D
+    c0, c1, x0 = 12.6, 15.2, 7.6
+    a = P.core(x0, c1, "back", "A", wash=1)
+    dep = c1 + P.depth
+    F = P.floor(0)
+    F.z("lobby", "lobby", 0, 0, W, c0, **{"with": {"seats": 6}})
+    F.z("corridor", "corridor", 0, c0, W, c1)
+    F.z("side hall", "commons", 0, c1, x0, 25.4)                 # behind the side door
+    F.z("reading room", "library", 0, 25.4, x0, D)
+    F.z("reading room", "library", a, c1, W, D)
+    F.z("commons", "commons", x0, dep, a, D)
+    front = {1: ["seminar", "office", "office", "seminar"], 2: [("library", 2), "meeting"]}
+    for F in P.floors[1:]:
+        F.run(0, 0, W, c0, front.get(F.k, front[1]), along="u")
+        F.z("corridor", "corridor", 0, c0, W, c1)
+        F.z("reading room", "library", 0, c1, x0, D)
+        F.z("reading room", "library", a, c1, W, D)
+        F.z(*(("computer room", "pc") if F.k == 1 else ("study hall", "commons")), x0, dep, a, D)
+    P.finish()
+
+
+ALL = {"way/29936567": law_library, "way/1189678825": long_college, "way/29939094": college, "way/29591283": corner_academy, "way/1235201680": two_decks, "way/1189678822": hotel_school}

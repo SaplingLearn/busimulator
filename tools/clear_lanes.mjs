@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadWorld } from './robot/world.mjs';
 import { DEEP } from '../src/streets/cutting.js';
+import { landY } from '../src/land.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), FILE = path.join(ROOT, 'public/data/roadnet.json');
 const CHECK = process.argv.includes('--check');
@@ -150,7 +151,7 @@ const joints = new Map(); let nj = 0; const jointOf = (i, end) => `${i}${end}`;
 const join = (a, b) => { const A = joints.get(a), B = joints.get(b); if (A !== undefined && B !== undefined) { if (A !== B) for (const [k, v] of joints) if (v === B) joints.set(k, A); } else { const j = A ?? B ?? nj++; joints.set(a, j); joints.set(b, j); } };
 L.forEach((l, i) => { for (const n of l.n) if (Math.hypot(S[i].q.at(-1)[0] - S[n].q[0][0], S[i].q.at(-1)[1] - S[n].q[0][1]) < 0.35) join(jointOf(i, 'b'), jointOf(n, 'a')); });
 
-const height = (i, x, z) => w.decks.laneY(x, z, L[i].y ?? 0, w.surface.surfaceY(x, z));
+const height = (i, x, z) => w.decks.laneY(x, z, L[i].y ?? 0, w.surface.surfaceY(x, z)) - landY(x, z); // over the ground there, as the collision counts (src/land.js)
 const room = (x, z, y, r) => C.clearance(x, z, y + LOW, y + HIGH, r + 1);
 // A car stands with both its ends on the line, so in a bend its middle lies further in: the point halfway between
 // the places HALF before and behind, on the lanes before and after this one where it has to be.
@@ -182,6 +183,33 @@ function pushAt(o, k, [x, z], need) {
   let best = have, at = 0; for (let u = 0.1; u <= 1.8; u += 0.1) for (const v of [u, -u]) { const c = Math.min(need, room(x + nx * v, z + nz * v, y, need)); if (c > best + 0.02) { best = c; at = v; } }
   return at ? [nx * at, nz * at] : null;
 }
+/** Lanes that run side by side the same way: one that is moved aside takes the next one along, or two cars abreast on them
+ *  touch (nobody gives way there). Its own place comes first: a lane goes over only where there is room and road. */
+const SIDE = 2.6, KEEP = 2.5; // m between the middles: lanes that were this far apart at least; and stay
+let beside = null;
+function pairUp() {
+  const G = 6, cells = new Map(), key = (x, z) => Math.floor(x / G) * 100003 + Math.floor(z / G), dir = (o, k) => { const a = o.was[Math.max(0, k - 1)], b = o.was[Math.min(o.was.length - 1, k + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
+  for (const o of S) if (!o.skip && !L[o.i].z && L[o.i].c !== 'service') o.was.forEach((p, k) => { const c = key(...p); if (!cells.has(c)) cells.set(c, []); cells.get(c).push([o, k]); });
+  return S.map((o) => (o.skip || L[o.i].z || L[o.i].c === 'service' ? null : o.was.map((p, k) => {
+    const [ux, uz] = dir(o, k), near = [];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [t, m] of cells.get(key(p[0] + i * G, p[1] + j * G)) ?? []) {
+      if (t === o || (L[t.i].y ?? 0) !== (L[o.i].y ?? 0)) continue;
+      const dx = t.was[m][0] - p[0], dz = t.was[m][1] - p[1], [vx, vz] = dir(t, m), side = Math.abs(dz * ux - dx * uz);
+      if (Math.abs(dx * ux + dz * uz) < 0.6 && ux * vx + uz * vz > 0.97 && side >= SIDE && side < 4.5) near.push([t, m, Math.min(side, KEEP)]);
+    }
+    return near.length ? near : null;
+  })));
+}
+function aside(o, k) {
+  for (const [t, m, keep] of beside[o.i]?.[k] ?? []) {
+    if (!t.moved) continue;
+    const [x, z] = o.q[k], [ax, az] = t.q[m], a = o.was[Math.max(0, k - 1)], b = o.was[Math.min(o.was.length - 1, k + 1)], e = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / e, nz = (b[0] - a[0]) / e;
+    const to = Math.sign((o.was[k][0] - t.was[m][0]) * nx + (o.was[k][1] - t.was[m][1]) * nz), less = keep - ((x - ax) * nx + (z - az) * nz) * to; if (less < 0.05) continue;
+    const d = Math.min(less, 0.5) * to, qx = x + nx * d, qz = z + nz * d;
+    if (room(qx, qz, height(o.i, qx, qz), o.need) >= o.need && (!o.curb || w.surface.kerbDist(qx, qz) <= -o.curb)) return [nx * d, nz * d];
+  }
+  return null;
+}
 /** How much of what the two ends of a lane do counts s metres along it; on a short one they share it out. */
 const share = (s, len) => (len < SOFT ? [Math.cos((s / (len || 1)) * (Math.PI / 2)) ** 2, Math.sin((s / (len || 1)) * (Math.PI / 2)) ** 2] : [fade(s), fade(len - s)]);
 const fade = (d) => (d >= SOFT ? 0 : Math.cos((d / SOFT) * (Math.PI / 2)) ** 2);
@@ -190,7 +218,8 @@ for (let round = 0, tries = 0; round < (CHECK ? 0 : 24); round++) {
     const n = gentle.size + bare.size; for (const o of S) if (o.moved && kink(o.q) > Math.max(o.curb ? 30 : 38, o.wasKink + 12)) { (gentle.has(o.i) ? bare : gentle).add(o.i); if (o.curb && !L[o.i].k) for (const m of [...L[o.i].n, ...leads[o.i]]) bare.add(m); } // (a lane bent at its end: the turns there pulled at it)
     if (gentle.size + bare.size > n) { S = lay(); round = 0; }
   }
-  const want = S.map((o) => (o.skip ? [] : o.q.map((_, k) => push(o, k)))), J = new Map();
+  if (!round) beside = pairUp();
+  const want = S.map((o) => (o.skip ? [] : o.q.map((_, k) => push(o, k) ?? aside(o, k)))), J = new Map();
   const stronger = (a, b) => (!a || (b && Math.hypot(...b) > Math.hypot(...a)) ? b : a);
   S.forEach((o, i) => { for (const [e, k] of [['a', 0], ['b', o.q.length - 1]]) { const j = joints.get(jointOf(i, e)); if (j !== undefined) for (let m = 0; m < o.q.length; m++) { const v = want[i][m], d = Math.abs(o.at[m] - o.at[k]); if (v && d < SOFT) { const f = fade(d); J.set(j, stronger(J.get(j), [v[0] * f, v[1] * f])); } } } });
   let n = 0;
