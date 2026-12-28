@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { parseClose } from '../src/buildings-close.js';
 import { ChunkedBatch } from '../src/chunks.js';
 import { landY } from '../src/land.js';
+import { BEDS as CDS_BEDS, RIM as CDS_BED_RIM, SOIL as CDS_BED_SOIL } from '../src/cds-grounds.js';
 import { soilY } from '../src/raised-beds.js';
 import { intoDeck } from '../src/stand-height.js';
 import { inRing } from '../src/street-records.js';
@@ -63,6 +64,11 @@ const draw = drawnAt(pts, w), town = ChunkedBatch.thaw(B.town, new THREE.MeshBas
 const inHouse = (() => { const cells = new Map(); let o = 0; for (const n of A.counts) { const r = Array.from(A.corners.subarray(o * 2, (o + n) * 2), (v) => v / 10), X = r.filter((_, i) => !(i & 1)), Z = r.filter((_, i) => i & 1); o += n; for (let i = Math.floor(Math.min(...X) / 40); i <= Math.floor(Math.max(...X) / 40); i++) for (let j = Math.floor(Math.min(...Z) / 40); j <= Math.floor(Math.max(...Z) / 40); j++) { const k = i * 100003 + j; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(r); } } return (x, z) => (cells.get(Math.floor(x / 40) * 100003 + Math.floor(z / 40)) ?? []).some((r) => inRing(r, x, z)); })();
 for (let i = 0; i < town.chunks.count; i++) if (/^beyond-near$/.test(town.chunks.kind[i])) { // (true outlines; from farther away they are simpler)
   const r = town.getGeometryRangeAt(i); draw.mesh('beyond', town.geometry.attributes.position.array, town.geometry.index.array, r.start, r.count); }
+// the soil of the low beds at the computing building, inside their rims: drawn by tools/streets/parts/cds_grounds.mjs, not by a model
+for (const r of CDS_BEDS) for (const p of pts) {
+  let c = true; for (let i = 0; i < 8 && c; i += 2) { const j = (i + 2) % 8, ex = r[j] - r[i], ez = r[j + 1] - r[i + 1]; c = (ex * (p.z - r[i + 1]) - ez * (p.x - r[i])) / Math.hypot(ex, ez) > CDS_BED_RIM; }
+  if (c) p.hits.push({ y: CDS_BED_SOIL, of: 'soil' });
+}
 draw.sort();
 for (const p of pts) if (p.out && !inHouse(p.x, p.z)) p.hits = p.hits.filter((h) => h.of !== 'beyond' || h.y < 0.2);
 const b = w.ground.bounds, outside = (p) => p.out || p.x < b.minX || p.x > b.maxX || p.z < b.minZ || p.z > b.maxZ;

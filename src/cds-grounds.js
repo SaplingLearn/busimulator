@@ -98,7 +98,7 @@ export const cdsStreetTrees = (list) => list.flatMap((t) => {
 /** The other trees, all planted in 2022 and 2023: [x, z, height, crown, kind]. Places: seen from the air in 2023 and 2025, along Granby Street
  *  by the architect's plan and one photo of 2025; heights are an ESTIMATE from photos, kinds are NOT RESOLVED. */
 export const CDS_TREES = [
-  ...[[338.35, -49.5], [336.8, -39.3], [336.0, -34.4], [333.95, -22.6], [333.1, -17.4], [331.65, -8], [330.8, -2.9], [329.1, 6.4], [328.35, 11]].map(([x, z], i) => [x, z, 7 + 0.5 * (i % 3), 4.6 + 0.3 * (i % 2), 'Zelkova serrata']),
+  ...[[338.35, -49.5], [336.2, -37.6], [335.7, -33.6], [333.95, -22.6], [333.1, -17.4], [331.65, -8], [330.8, -2.9], [329.1, 6.4], [328.35, 11]].map(([x, z], i) => [x, z, 7 + 0.5 * (i % 3), 4.6 + 0.3 * (i % 2), 'Zelkova serrata']),
   ...[[343.9, -56.2], [350.6, -55.3], [354.4, -55.2], [344.7, -50.4], [350.2, -49.7], [342.1, -46.3], [347.2, -43.4], [343.2, -42], [342, -38.6], [341.9, -33.4]].map(([x, z], i) => [x, z, 5.6 + 0.4 * (i % 4), 3 + 0.3 * (i % 3), 'Carpinus betulus']),
   ...[[390.7, -4.7], [396, -3.9], [401, -3], [406, -2.2], [411.5, -1.3], [416.6, -0.5], [391.5, -9.4], [397, -8.6], [401.7, -7.9], [407, -7], [411.8, -6.2], [416.4, -5.4]].map(([x, z], i) => [x, z, 6 + 0.4 * (i % 3), i < 6 ? 2.8 : 3.6, 'Gleditsia triacanthos']),
 ];
@@ -106,6 +106,9 @@ export function cdsTree(treeAt, [x, z, h, w, latin]) {
   const t = treeAt(x, z, 'plaza', { kind: 0, dbh: 1.8 * h, room: 9.9 }, [{ latin }]);
   t.h = h; t.w = w; return t;
 }
+/** The street lamp that the plan has in the bed south of the bicycle hoops, at its kerb side: the records' place is on the stone rim, so half a
+ *  metre in, on the soil. */
+export const cdsLamp = (l) => (Math.hypot(l.x - 336, l.z + 39.8) < 0.4 ? { ...l, x: 336.45, z: -39.75 } : l);
 /** Seats for the people of the simulation: { x, z, y: the seat's height, h: heading } at the seat's front edge, two or three to a bench. */
 export const CDS_SEATS = BENCHES.flatMap(([x, z, dx, dz, l, y]) => (l > 3 ? [-1.1, 0.1, 1.2] : [-0.55, 0.6]).map((a) => ({ x: x - dz * a + dx * 0.03, z: z + dx * a + dz * 0.03, y, h: Math.atan2(-dx, -dz) })));
 /** Old benches of the park, and the compactors' and hoops' places that lie in a bed now, are for the rules: see CDS_KEEP. */
