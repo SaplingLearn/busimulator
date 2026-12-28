@@ -499,7 +499,7 @@ def studios(H):
     H.lamps(r, (43.5, 46.8, 50.2), (11, 14.8, 18.6, 22.4), 0.9, "troffer")
     r = H["cycling studio"]
     for i in range(4):
-        for k in range(6):
+        for k in range(5):
             I.put(r, "bike_spin", 43.7 + 1.35 * i, 27.5 + 1.05 * k + 0.2 * (i % 2), 270, tint="#d8b23a")
     I.put(r, "bike_spin", 49.8, 30.3, 90, tint="#a8322c")
     H.lamps(r, (43.4, 46.2, 49.0), (28.4, 32.0), 0.8)

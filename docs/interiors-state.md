@@ -34,6 +34,8 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
 - Shop glass with nothing behind it, west of the bridge (2026-12-27): `_west_rooms.py` has the rooms that are no restaurants (supermarket round the coffee shop of way/29680682,
   five small shops in the bent row way/29788111, the shared ground floor of the student village way/29927783; all ESTIMATE), `kit/west_shop.py` their light parts. `_plans.beside_doors(b)` cuts
   a wide pane with a door in it into the panes beside and over that door: call it before the plan where a front of that kind comes out as a wall.
+- The recreation center (`gym.py` and `_gym_*.py`, way/102385045, 2026-12-28): all five floors, 96 rooms, 175 kB. Round walls: `House.curved`, `join`, `rail`
+  in `_gym_kit.py`. People who move (laps, lanes, machines): `src/inside-gym.js`. Known and estimated: `refs/survey/gym-inside.md`.
 
 That is every one of the first 332 buildings. The scores of the houses and the chapel (265) were given by the builder, mostly from the
 automatic test; 27 of the 264 houses were looked at in pictures then, and 34 on 2026-12-26 inside today's game.
