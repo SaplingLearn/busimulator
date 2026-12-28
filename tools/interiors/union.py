@@ -138,14 +138,15 @@ def frame_of(cols=1, bar=None):
 
 def windows(H):
     """Glass by rule: what lies in a drawn door is the door's; and the building is drawn as several blocks, each with windows all
-    round, so many a pane looks into the next block and not into the street."""
+    round, so many a pane inside the outline looks into the next block. Only under the colonnade does it look out."""
     I, b = H.I, H.b
-    blocks = [v.ring for v in b.volumes if v.base < 1.0]
+    front = max(d.v for d in H.doors)
     for w in b.windows:
         if w.storey or w.y0 > 4.0:
             continue
         f = math.radians(w.facing)
-        if any(_facade._inside(q, (w.u + 0.8 * math.sin(f), w.v - 0.8 * math.cos(f))) for q in blocks):
+        q = (w.u + 0.8 * math.sin(f), w.v - 0.8 * math.cos(f))
+        if _facade._inside(b.outline, q) and not (LOBBY[0] < q[0] < LOBBY[2] and q[1] < front):
             I.skip_window(w.i, "behind it stands another block of this building")
             continue
         wide = abs(math.sin(f)) < 0.7
