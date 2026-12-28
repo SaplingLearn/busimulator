@@ -700,6 +700,7 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
   float cover = 0.0, thin = 1.0, leak = 0.0;  // thin: how readily light comes through it here; leak: bare light between the slats
   if (kind == ${HOME} || kind == ${OFFICE}) {
     float drop = s.x < 0.34 ? 0.0 : s.x < 0.9 ? 0.12 + 0.62 * s.x * s.y : 0.985;
+    if (look > 0 && kind == ${OFFICE}) drop = s.x < 0.7 ? 0.0 : 0.3 * s.y;   // where there is a room to be seen the blinds are up
     if (a.life && s.w > 0.86 && drop > 0.1 && drop < 0.9) drop += 0.1 * (q.x - w.rect.x) / max(size.x, 0.3) / max(size.y, 0.5); // one that hangs askew
     float foot = w.rect.w - size.y * drop, slats = step(0.5, r.w);
     float edge = clamp((q.y - foot) / max(a.px, 0.002) + 0.5, 0.0, 1.0) * step(0.001, drop);
@@ -732,7 +733,7 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     vec3 from = vec3(w.at - vec2(left, ground), 0.0);
     // shops, halls and offices are furnished from the painted sheet (src/room-kits.js) once it is there. A hall of more than
     // one storey keeps its galleries (glassHall), and until the sheet has come the rooms are those of src/glass-rooms.js
-    if (kind != ${HOME} && roomsReady() && (kind != ${LOBBY} || S.y < 5.5)) seenC = glassKit(from, d, S.x, S.y, look > 0 ? int(texelFetch(glassTable, ivec2(0, ${LOOK_ROW - 1} + look), 0).r + 0.5) : roomPick(kind == ${SHOP} ? 0 : kind == ${OFFICE} ? 2 : 1, a.home > 0.5, S.x, r.w), look, r, win, day, sun, L, lamp, a.px, a.eye);
+    if ((kind != ${HOME} && (kind != ${LOBBY} || S.y < 5.5) || look > 0) && roomsReady()) seenC = glassKit(from, d, S.x, S.y, look > 0 ? int(texelFetch(glassTable, ivec2(0, ${LOOK_ROW - 1} + look), 0).r + 0.5) : roomPick(kind == ${SHOP} ? 0 : kind == ${OFFICE} ? 2 : 1, a.home > 0.5, S.x, r.w), look, r, win, day, sun, L, lamp, a.px, a.eye);
     else if (kind == ${SHOP}) seenC = glassStore(from, d, S, r, win, day, sun, L, lamp, a.px);
     else if (kind != ${HOME} && kind != ${OFFICE}) seenC = glassHall(from, d, S, r, win, day, sun, L, lamp, a.px);
     else seenC = glassRoom(from, d, S, kind, r, win, day, sun, L, lamp, a.px);
@@ -1061,6 +1062,7 @@ const after = /* glsl */ `
       float g1024 = g64 * g64; g1024 *= g1024; g1024 *= g1024; g1024 *= g1024;
       mirror += skySun * skySunVis * (0.35 * g64 + 14.0 * g1024 + (life ? lifeFlash(one, skySunDir.y, g64) : 0.0)) * min(1.0, sunOn.r * 8.0);
     }
+    if (glassInsideInfo.x > 0.0 && f0 > 0.07) fresnel *= 1.0 - (1.0 - 0.07 / f0) * (1.0 - g) * glassBuilt(dist, -V.z).a; // looked at straight, a pane before a built room is as clear as a shop's
     if (f0 < 0.0) { fresnel = 0.0; film = vec3(0.0); } // an opening without glass
     fresnel *= (1.0 - side) * dull;
     vec3 pane = mix(behind, mirror, fresnel) + film * (1.0 - side);

@@ -38,8 +38,8 @@ import { glassUniforms } from './building-glass.js';
 import { createInsiders } from './interiors-people.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
-const FETCH = 40;                 // m from a front door: its building is loaded
-const DROP = 70;                  // m: and dropped beyond this
+const FETCH = 60;                 // m from a front door: its building is loaded (a front reaches far to both sides of it, and shows its rooms from up to 28 m)
+const DROP = 85;                  // m: and dropped beyond this
 const KEEP = 3;                   // buildings on the graphics card at most
 const BUDGET = 3;                 // ms a frame for building one
 const NEAR = 0.04;                // m: the near plane indoors

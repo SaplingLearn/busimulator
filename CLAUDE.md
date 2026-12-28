@@ -22,7 +22,7 @@ Bakes, in dependency order. Run the ones downstream of whatever you changed:
     npm run interiors     tools/make_interiors.py -> public/interiors/ (after `buildings`, or a change in tools/interiors/;
                           draws only what changed, `-- --anew` everything; a faulty building is named at the end and stays as it was or closed)
     npm run fronts        bake public/data/fronts.json: what the made-up rooms behind the windows look like where a house has a real inside
-                          (2 s; after `interiors`)
+                          (3 s; after `interiors`; `-- --blanks`: which glass has a wall of its inside behind it)
     npm run collision     re-bake public/data/collision-glb-segments.bin (after `buildings` or props changes)
     npm run roadnet       bake public/data/roadnet.json (after ground, ground:patch, src/transit-data.js or building outline changes)
     npm run records       bake public/data/street-records.json: where trees, lamps, hydrants, signs ... really stand
