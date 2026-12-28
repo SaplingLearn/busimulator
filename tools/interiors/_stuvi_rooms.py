@@ -135,16 +135,17 @@ def court(H):
     I.stair(H.lobby_low, lobby, STAIR, up="front", kind="straight", mat="sv_maple", rail="stuvi", under="open", runner="sv_wine")
     for v in (28.9, 30.9):
         I.entry(lobby, front(30.29, v, 1.9, 2.35, 0.0, 270.0), leaves=2, style="glass", frame="aluminium")
-    I.opening(lobby, east, at=38.0, w=3.2, h=2.8, frame="sv_maple"), I.opening(lobby, west, at=40.04, w=3.4, h=2.8, frame="sv_maple")
+    I.opening(lobby, east, at=38.0, w=3.2, h=2.8, frame="sv_maple"), I.opening(lobby, west, at=39.4, w=2.6, h=2.8, frame="sv_maple")
+    I.sign(lobby, "back", 39.4, 2.97, 2.2, 0.17, "WEST TOWER", board=None), I.sign(lobby, "front", 38.0, 2.97, 2.2, 0.17, "EAST TOWER", board=None)
 
     # ---- the ways on: market, letter boxes
     entry = I.room("market entry", 0, rect=(30.45, 15.75, 33.3, 17.25), h=3.0, floor_mat="sv_tile_market", ceil_mat="ceiling_white", wall_mat="sv_cream", skirting="sv_maple", lamps="always", windows=False)
     I.door(lobby, entry, at=32.2, w=1.8, h=2.4, leaves=2, into=entry, **GLASS)
     mail = I.room("mail room", 0, rect=(41.45, 9.2, 48.1, 17.78), h=3.0, floor_mat="sv_carpet_grey", ceil_mat="ceiling_grid", wall_mat="sv_cream", skirting="sv_maple", lamps="always", windows=False)
     I.opening(lobby, mail, at=44.9, w=2.2, h=2.5, frame="sv_maple")
-    meet = I.room("common room", 0, rect=(41.45, 0.4, 48.1, 9.05), h=3.3, floor_mat="sv_carpet_brown", ceil_mat="ceiling_grid", dado=("sv_panel", 1.0), **WALLS)
+    meet = I.room("common room", 0, rect=(41.45, 0.4, 48.1, 9.05), h=3.3, floor_mat="sv_carpet_grey", ceil_mat="ceiling_grid", dado=("#B7A48A/plaster", 2.0), **WALLS)
     I.door(east, meet, at=8.25, w=1.0, into=meet, style="half", glazed=0.6, **MAPLE)
-    tv = I.room("lounge", 0, rect=(30.5, 0.4, 41.33, 7.33), h=3.3, floor_mat="sv_checker", ceil_mat="ceiling_grid", **WALLS)
+    tv = I.room("lounge", 0, rect=(30.5, 0.4, 41.33, 7.33), h=3.3, floor_mat="sv_carpet_grey", ceil_mat="ceiling_grid", dado=("#B7A48A/plaster", 2.0), **WALLS)
     I.door(east, tv, at=36.2, w=1.8, h=2.3, leaves=2, into=tv, **GLASS)
     furnish_lobby(I, lobby)
     market(H, entry, lobby)
@@ -165,7 +166,7 @@ def furnish_lobby(I, r):
     for u in (38.1, 39.86):
         field(I, r, "sv_inlay", u, 17.95, u + 0.04, 42.05, y=0.014)
     field(I, r, "sv_wine", 30.8, 27.9, 33.4, 31.9, y=0.012)
-    carpets = ((31.0, 18.2, 34.7, 24.3), (31.0, 35.9, 34.7, 41.8), (43.9, 18.2, 48.0, 24.3), (43.9, 39.6, 48.0, 41.8))
+    carpets = ((31.0, 18.2, 34.7, 24.3), (31.0, 35.9, 34.7, 41.8), (43.9, 18.2, 48.0, 24.3), (46.75, 39.1, 48.15, 41.9))
     for q in carpets:
         field(I, r, "sv_checker", *q, y=0.010), outline(I, r, "sv_inlay", q[0] - 0.12, q[1] - 0.12, q[2] + 0.12, q[3] + 0.12, 0.05)
     # the ceiling: beams over the columns, coffered fields between them
@@ -176,7 +177,7 @@ def furnish_lobby(I, r):
     downs(I, r, (37.4, 39.3, 41.2), (20.1, 22.7, 27.5, 32.4, 36.9, 39.9))
     downs(I, r, (33.2,), (26.6, 28.3, 31.6, 33.4)), downs(I, r, (45.4,), (27.5, 28.9, 32.3, 36.9))
     downs(I, r, (35.6, 43.0), (20.2, 25.1, 29.9, 34.9, 39.6), drop=0.24)
-    for u, v in ((33.2, 21.5), (33.2, 38.6), (45.6, 21.5), (45.9, 40.6)):
+    for u, v in ((33.2, 21.5), (33.2, 38.6), (45.6, 21.5), (45.0, 39.7)):
         I.ceil_put(r, "sv_bowl", u, v)
     for v in (18.55, 22.9, 27.2, 32.5, 36.9, 41.2):
         I.wall_put(r, "sv_sconce", "left", v)
@@ -186,28 +187,26 @@ def furnish_lobby(I, r):
     group(I, r, 32.65, 20.5, 90), I.put(r, "sv_armchair", 34.2, 19.8, 270, tint=GREY), I.put(r, "sv_armchair", 34.2, 21.2, 270, tint=GREY)
     group(I, r, 32.65, 39.3, 90), I.put(r, "sv_armchair", 34.2, 38.6, 270, tint=GREY), I.put(r, "sv_armchair", 34.2, 40.0, 270, tint=GREY)
     group(I, r, 46.45, 20.5, 270), I.put(r, "sv_armchair", 44.8, 21.2, 90, tint=GREY), I.put(r, "sv_armchair", 44.8, 19.8, 90, tint=GREY)
-    for u, a in ((44.5, 90), (47.5, 270)):
-        I.put(r, "sv_armchair", u, 40.9, a, tint=GREY)
-    I.put(r, "sv_table_low", 46.0, 40.9, 90)
-    # the desk beyond the doors, beside the runner
-    I.put(r, "sv_counter_lobby", 36.2, 34.2, 0, tint=WOOD)
-    for u in (35.5, 36.7):
-        I.put(r, "auto_chair", u, 35.25, 0, tint="#3A3C3E")
-    I.put(r, "auto_bin", 34.3, 35.2, tint="#3A3C3E")
-    I.put(r, "easel", 33.3, 33.3, 20)
-    with I.frame(r, 32.0, 33.7, 15) as t:                    # a screen on a black stand
+    # the desk in the corner by the way to the west tower, a panelled wall behind it, the window on its right; a board and a screen beside it
+    I.put(r, "sv_counter_lobby", 44.95, 40.2, 0, tint=WOOD)
+    for u in (44.2, 45.5):
+        I.put(r, "auto_chair", u, 41.25, 0, tint="#3A3C3E")
+    I.put(r, "auto_bin", 46.9, 41.7, tint="#3A3C3E")
+    I.put(r, "easel", 42.7, 41.1, 0)
+    with I.frame(r, 41.75, 40.95, 0) as t:                   # a screen on a black stand
         t.box("plastic_black", -0.4, 0, -0.28, 0.4, 0.04, 0.28), t.box("plastic_black", -0.12, 0.04, -0.03, -0.06, 1.2, 0.03), t.box("plastic_black", 0.06, 0.04, -0.03, 0.12, 1.2, 0.03)
         t.box("plastic_black", -0.58, 1.0, 0.03, 0.58, 1.7, 0.08), t.box("screen", -0.55, 1.03, 0.08, 0.55, 1.67, 0.082, "-z")
-    I.solid(r, (31.6, 33.4, 32.4, 34.0), 0, 1.7)
+    I.solid(r, (41.35, 40.67, 42.15, 41.25), 0, 1.7)
+    group(I, r, 32.65, 34.1, 90, plant=False)
     # plants in black pots
     for u, v in ((36.5, 22.7), (36.5, 27.6), (42.0, 22.7), (42.0, 37.3), (43.0, 28.45), (43.0, 31.65), (36.55, 38.0)):
         I.put(r, "sv_plant_low", u, v, tint="#26282B")
-    for u, v in ((31.35, 23.6), (31.35, 36.0), (47.5, 23.7), (47.6, 28.0), (31.35, 41.5)):
+    for u, v in ((31.35, 23.6), (31.35, 36.6), (47.5, 23.7), (47.6, 28.0), (31.35, 41.5)):
         I.put(r, "sv_dracaena", u, v, 40, tint="#26282B")
-    for wall, us in (("back", (31.9, 33.6, 35.6)), ("front", (34.6,)), ("back", (44.0, 45.7))):
+    for wall, us in (("back", (31.9, 33.6, 35.6)), ("front", (34.6,)), ("back", (44.9,))):
         for k, u in enumerate(us):
             I.wall_put(r, ("picture_abstract", "picture_landscape")[k % 2], wall, u, tint=FRAME)
-    I.wall_put(r, "auto_exting", "left", 33.0), I.wall_put(r, "auto_clock", "back", 42.6, y=0.3)
+    I.wall_put(r, "auto_exting", "left", 33.0), I.wall_put(r, "auto_clock", "back", 46.3, y=0.3)
     # the head of the stair, opposite the doors: carpet between two rails of glass, flowers before the window
     field(I, r, "sv_checker", 43.6, 28.65, 48.2, 31.43, y=0.012), field(I, r, "steel", 43.55, 28.65, 43.6, 31.43, y=0.016)
     I.put(r, "sv_flower_bed", 47.98, 30.03, 270)
@@ -552,7 +551,7 @@ def long_study(I, r):
 
 
 def games_room(I, r):
-    I.put(r, "dw_pool", 45.0, 56.6, 0, tint="#7A4A2C"), I.put(r, "dw_foosball", 48.6, 56.9, 90, tint="#2F3F5C")
+    I.put(r, "dw_pool", 45.0, 56.6, 0, tint="#2F6B4F", tint2="#7A4A2C"), I.put(r, "dw_foosball", 48.6, 56.9, 90, tint="#2F3F5C")
     I.wall_put(r, "auto_tv", "right", 54.6)
     I.put(r, "sv_sofa_three", 49.0, 54.6, 90, tint=DARK), I.put(r, "sv_table_low", 50.3, 54.6, 90), I.put(r, "sv_armchair", 50.4, 53.2, 180, tint=GREY)
     I.wall_put(r, "auto_vending", "front", 46.6, tint="#5D7480"), I.wall_put(r, "auto_vending", "front", 47.8, tint="#8C3B34")

@@ -10,6 +10,8 @@ from ._materials import M
 MAPLE, TOP = "sv_maple", "sv_maple_light"
 GOODS = ("#C23B32", "#E0A52C", "#3E7A4C", "#2F5C94", "#D86A2C", "#7A3F7C", "#E8DDC4", "#4C9AA8", "#8C2F3A", "#F0C53C")
 
+METAL = ("#5F6568", "#C9CDCE", "#8A9093", "#E4E6E6", "#747A7D", "#A9AEB0", "#D6D9DA")    # polished steel, stripe by stripe
+
 MATERIALS = {
     "sv_maple": M("#D09A5C", "wood", gloss=0.2), "sv_maple_light": M("#DDB37C", "wood", gloss=0.25), "sv_maple_floor": M("#D9B27A", "herringbone", 0.075, 0.07, 0.42),
     "sv_inlay": M("#33241C", gloss=0.35), "sv_wine": M("#552A2E", "carpet"), "sv_checker": M("#66332F", "checker", 0.3, 0.16), "sv_carpet_brown": M("#6E5F50", "carpet"), "sv_carpet_grey": M("#76777A", "carpet"),
@@ -127,7 +129,7 @@ def parts(K):
     p.solid(-0.8, -0.45, 0.8, 0.45, 0.745)
 
     # ---- the house itself --------------------------------------------------------------------------------------------
-    for name, r, h, skin, foot in (("sv_column", 0.44, 3.9, "sv_white", MAPLE), ("sv_column_market", 0.40, 3.5, "sv_white", "trim_grey"), ("sv_column_top", 0.36, 3.5, "#EFE6CB", "trim_grey"), ("sv_column_steel", 0.40, 6.5, "stainless", "steel_dark")):
+    for name, r, h, skin, foot in (("sv_column", 0.44, 3.9, "sv_white", MAPLE), ("sv_column_market", 0.40, 3.5, "sv_white", "trim_grey"), ("sv_column_top", 0.36, 3.5, "#EFE6CB", "trim_grey")):
         p = K.part(name, tags="structure")
         for q, n in ((p, 18), (p.far, 9)):
             q.cyl(skin, 0, 0, 0.22, h, r, n=n, caps=False)

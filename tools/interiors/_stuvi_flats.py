@@ -43,7 +43,7 @@ class Flat:
     def __init__(self, I, k, name, at, turn, deep, ab, cd=None, look=0):
         self.I, self.k, self.at, self.turn, self.deep = I, k, at, turn, deep
         self.look = look
-        wall = dict(wall_mat="sv_cream", ceil_mat="ceiling_white", skirting="trim_white", window_trim="trim_white")
+        wall = dict(wall_mat="sv_cream", ceil_mat="ceiling_white", skirting="trim_white", window_trim="trim_white", lamps="always")
         lo, mid = ab
         end = [(1.9, 3.72), (cd[1], 3.72), (cd[1], 4.75), (3.6, 4.75), (3.6, deep)] if cd else [(2.0, deep)]
         X = 1.9 if cd else 2.0

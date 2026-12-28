@@ -479,7 +479,10 @@ def slab(t, ring, storeys, link_roof, east):
             brick_windows(f, u0, u1, 2, last)
         belts(f, 0, L, 2, last)
         f.close(BRICK, BASE1, brick)
-        base1(f, [])                                # (the ground floor there is not seen in any photograph: plain)
+        # the market fills this end of the east slab: two windows stand on either side of its coffee counter (a photograph of the
+        # inside, 2026; where exactly they stand is ESTIMATE). The other ends are not seen in any photograph: plain
+        far_end = east and math.dist(f.w.at(L / 2), (-696.4, 275.6)) > 40
+        base1(f, [L * .23, L * .77] if far_end else [])
     ring_top(t, ring, brick - .02)
     lip(t, ring, brick - .16, brick, .32, "stuvi_cornice_metal")
     w = walls[outer]
