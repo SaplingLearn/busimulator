@@ -37,6 +37,7 @@ import { LAST, createGlassInside } from './glass-inside.js';
 import { glassUniforms } from './building-glass.js';
 import { createInsiders } from './interiors-people.js';
 import { hojoFeet } from './hojo-deck.js';
+import { landY } from './land.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 const FETCH = 60;                 // m from a front door: its building is loaded (a front reaches far to both sides of it, and shows its rooms from up to 28 m)
@@ -260,7 +261,7 @@ export function createInteriors(ctx, target, say = () => null) {
     h.steps = null;
     const I = h.inside;
     I.fronts = I.world.entries.map((e) => I.world.prepare(e, doors.find((d) => d.ref === I.ref && d.port === e.port.i)?.run ?? 0,
-      (x, z) => { const [a, c] = I.toWorld(x, z), f = deckFeet(a, I.data.down, c); return collision.isFree(a, c, player.radius ?? 0.35, f, f + 1.75); }));
+      (x, z) => { const [a, c] = I.toWorld(x, z), f = deckFeet(a, I.data.down, c); return collision.isFree(a, c, player.radius ?? 0.35, f, f + 1.75); }, (x, z) => landY(...I.toWorld(x, z))));
     inner.add(I.group);
     I.group.visible = false;
     I.group.updateMatrixWorld(true);
