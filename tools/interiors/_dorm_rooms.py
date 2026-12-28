@@ -132,7 +132,7 @@ def laundry(D, washer="#F2F2EE", dryer="#F2F2EE", island=True, table="#E8E4DA", 
     R.finish()
 
 
-def mail(D, metal="#9A9EA0", n=4, counter="#B98B5E", tables=1, parcels=3, aisle=0):
+def mail(D, metal="#9A9EA0", n=4, counter="#B98B5E", tables=1, parcels=3, aisle=0, copiers=0):
     """Walls of letter boxes, lockers for parcels, a counter where the big ones are handed out."""
     P, R, c = room(D, "copy")
     lights(P, R, c, "auto_strip", 3.0, 2.8)
@@ -140,6 +140,8 @@ def mail(D, metal="#9A9EA0", n=4, counter="#B98B5E", tables=1, parcels=3, aisle=
     k = 0
     for e in es:
         k += len(along(R, "dw_letterboxes", e, gap=.02, front=1.0, most=min(3, n - k), tint=metal, lo=.1)) if k < n else 0
+    for _ in range(copiers):                                # where residents print
+        R.wall("auto_copier", "any", es, front=.9)
     p = 0
     for e in es:
         p += len(along(R, "parcel_lockers", e, gap=.03, front=1.0, most=parcels - p)) if p < parcels else 0
@@ -236,4 +238,33 @@ def print_room(D, wood="#C9A06C", cloth="#5D7480"):
     R.spot("auto_table_bench", (u0 + u1) / 2, v0 + (v1 - v0) * .3, 90 if v1 - v0 > u1 - u0 else 0, tint=wood)
     wall_things(P, R, c, ("dw_poster_board", "auto_pins"), 2)
     basics(P, R, c, exting=True)
+    R.finish()
+
+
+def v1_lobby(D):
+    """Student Village I: a carpet in dark red, white pillars on feet of maple, large plants, a desk between two rows of gates. The
+    real one is two storeys high and has a stair with rails of glass; the storey above stays closed here."""
+    P, R, c = room(D, "lobby")
+    u0, v0, u1, v1 = R.r.rect
+    lights(P, R, c, "auto_dome", 3.0, 3.0, "#E8D9BE")
+    for v in (19.0, 25.2, 34.6, 40.4):
+        quad_floor(R, "dw_carpet_wine_b", u0 + 1.9, v - .35, u1 - 1.9, v + .35)
+    desk(R, 36.9, 29.9, 270, "#D3A366", "#4A2A24", 2)
+    for v in (26.4, 33.4):
+        a, z = gates(R, v, 32.9, 36.1, axis="v")
+        rail(R, (u0 + .05, v), (a - .12, v)), rail(R, (z + .12, v), (u1 - .05, v))
+    pillars(R, "dw_pillar_low", ((33.0, 20.2), (36.6, 20.2), (33.0, 38.9), (36.6, 38.9)), "#F2EFE6", "#D3A366")
+    e = max(R.side("right"), key=lambda e: R.r.edge(e)[2])
+    a = R.r.edge(e)[0]
+    lifts(R, e, [abs(v - a[1]) for v in (39.3, 40.9)])
+    for v, q in ((18.6, 0), (24.4, 0), (35.6, 0), (41.0, 180)):
+        t = R.spot("auto_table_low", 34.8, v, 0, tint="#D3A366")
+        for x, k in ((-1.15, 90), (1.15, 270)):
+            R.at(t, "auto_armchair", x, 0, k, tint="#7A2E30")
+    for _ in range(4):
+        corner(R, "auto_tree", "#D3A366")
+    for v in (28.0, 31.8):
+        R.spot("auto_tree", u1 - .7, v, 0, tint="#D3A366")
+    wall_things(P, R, c, ("dw_poster_board", "auto_tv", "auto_painting"), 4)
+    basics(P, R, c, heat=False, blinds=False, exting=True)
     R.finish()

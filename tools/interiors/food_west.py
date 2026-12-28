@@ -7,7 +7,7 @@ rooms stand in the auto buildings (_auto/eat.py).
 """
 import math
 
-from . import _food_west_sets as F
+from . import _dorm_rooms as H, _food_west_sets as F
 from . import _facade, _plans, _sets, _west_rooms as R, flats_shops
 from ._materials import M
 from ._plans import G, Plan, beside_doors, doors_first, tame
@@ -212,18 +212,20 @@ def village_market(I, b):
     games = room("games room", (None, 8.6 + G, a, None), R.games, "wood")
     P.door(study, games, w=1.0), P.gap(games, r, w=2.0)
     # the link: lobby behind the main door, a lounge on its far side
-    lobby = room("lobby", (30.05 + G, 17.2, 39.4, 42.2), R.dorm_lobby, "lobby")
+    lobby = room("lobby", (30.05 + G, 17.2, 39.4, 42.2), H.v1_lobby, "burgundy")
     lounge = room("lounge", (39.4 + G, 17.2, None, 42.2), R.lounge, "wood")
-    P.gap(lobby, lounge, at=22.5, w=3.0), P.gap(lobby, lounge, at=36.5, w=3.0)
+    maple = dict(leaf="door_oak", style="glass", glazed=1.0, leaves=2, h=2.4)
+    P.door(lobby, lounge, at=22.5, w=1.8, **maple), P.door(lobby, lounge, at=36.5, w=1.8, **maple)
     for v in (28.9, 30.9):
         I.entry(lobby, _facade.Door(-1, 30.29, v, 1.9, 2.35, 0.0, 270.0, "#C9CED2", True, "made", 0.0, 0.0), leaves=2, style="glass")
-    mail = room("mail room", (30.05 + G, 9.2, 39.4, 17.2 - G), R.mail, "lobby")
-    wash = room("laundry", (39.4 + G, 9.2, None, 17.2 - G), R.laundry, "tiles")
-    gym = room("gym", (30.05 + G, None, None, 9.2 - G), R.fitness, "rubber")
-    P.gap(lobby, mail, w=2.4), P.door(mail, wash, w=1.0), P.door(mail, gym, w=1.0), P.door(wash, lounge, w=1.0)
+    mail = room("mail room", (30.05 + G, 9.2, 39.4, 17.2 - G), lambda D: H.mail(D, "#A9A69C", 7, "#D3A366", 1, 3, copiers=2), "lobby")
+    wash = room("laundry", (39.4 + G, 9.2, None, 17.2 - G), lambda D: H.laundry(D, "#F2F2EE", "#EDEBE4", table="#D3A366", chair="#8C3B34", most=26), "tiles")
+    bikes = room("bicycle room", (30.05 + G, None, 41.7, 9.2 - G), H.bikes, "tiles", dado=None, floor_mat="concrete")
+    music = room("practice", (41.7 + G, None, None, 9.2 - G), lambda D: H.music(D, "#5A2620", "#D3A366"), "burgundy")
+    P.gap(lobby, mail, w=2.4), P.door(mail, wash, w=1.0), P.door(mail, bikes, w=1.2), P.door(wash, lounge, w=1.0), P.door(wash, music, at=46.0, w=.95)
     # the far wing
-    common = room("common room", (None, 42.2 + G, 46.0, None), R.common, "wood")
-    seminar = room("seminar room", (46.0 + G, 42.2 + G, 58.0, None), R.seminar, "carpet")
+    common = room("common room", (None, 42.2 + G, 46.0, None), R.common, "burgundy")
+    seminar = room("seminar room", (46.0 + G, 42.2 + G, 58.0, None), R.seminar, "burgundy")
     kitchen = room("break room", (58.0 + G, 42.2 + G, None, None), R.shared_kitchen, "tiles")
     P.gap(lobby, common, w=2.4), P.door(common, seminar, w=1.6), P.door(seminar, kitchen, w=1.6)
     P.dress()
