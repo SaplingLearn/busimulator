@@ -205,7 +205,7 @@ def bikes(D, tints=("#3E6A8C", "#A8322C", "#3A3C3E", "#4C7A58", "#C99A3B"), most
     R.finish()
 
 
-def own_room(D, cover="navy", wood="#C9A06C", n=2):
+def own_room(D, cover="#2F3F5C", wood="#C9A06C", n=2):
     """A student's own room, seen through its window only."""
     P, R, c = room(D, "office")
     lights(P, R, c, "auto_down", 3.0, 3.0)

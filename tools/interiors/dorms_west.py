@@ -29,6 +29,7 @@ def plan(I, b, h, **more):
 
 
 def fin(floor, wall, ceil="ceiling_grid", **o):
+    o = {k: v for k, v in o.items() if v is not None}
     return dict(floor_mat=floor, wall_mat=wall if "/" in wall or "_" in wall else wall + "/plaster", ceil_mat=ceil, skirting="trim_grey", **o)
 
 
@@ -335,7 +336,160 @@ def wc_tv(D):
     R_.finish()
 
 
-DRAW = {"way/155291470": village_two, "way/29680668": west_third}
+# ---- houses with a corridor: the residents' own rooms are seen through their windows and stay shut -------------------------
+
+class House:
+    def __init__(self, I, b, h):
+        self.I, self.b, self.P, self.h, self.n = I, b, plan(I, b, h), h, 0
+
+    def rm(self, label, q, what, *a, h=None, **o):
+        return self.P.room(0, label, "room", q, (lambda D: what(D, *a)) if a else what, always=True, opts=fin(**{**self.dress, **o}, h=h or self.h))
+
+    def homes(self, hall, *rects, n=2, at=None):
+        """Rooms of residents along a corridor; their doors do not open."""
+        for q in rects:
+            self.n += 1
+            r = self.P.room(0, "resident's room", "room", q, R.own_room, ("#2F3F5C", "#3F5E4C", "#7A2E30", "#5D7480")[self.n % 4], self.wood, n, always=True, opts=fin(self.own, "#EFE8D8", h=self.h))
+            self.P.door(hall, r, state="shut", w=.9, at=at)
+
+
+def corridor(D, dome="#E8D9BE", border=None, tables=False):
+    """A corridor of a hall: lamps, boards with papers, now and then a door that stays shut."""
+    P, R_, c = room(D, "corridor")
+    u0, v0, u1, v1 = R_.r.rect
+    if border:                                              # a frame of dark tiles and bars across it
+        for q in ((u0 + .15, v0 + .15, u0 + .27, v1 - .15), (u1 - .27, v0 + .15, u1 - .15, v1 - .15)):
+            R.quad_floor(R_, border, *q)
+        k = max(1, round((v1 - v0) / 1.8))
+        for i in range(k + 1):
+            v = v0 + .15 + (v1 - v0 - .42) * i / k
+            R.quad_floor(R_, border, u0 + .27, v, u1 - .27, v + .12)
+    lights(P, R_, c, "auto_dome", 3.0, 3.0, dome)
+    wall_things(P, R_, c, ("dw_poster_board", "auto_painting", "auto_pins"), 3)
+    basics(P, R_, c, heat=False, blinds=False, clock=False, bin_=False, exting=True)
+    R_.finish()
+
+
+def avenue_house(I, b):
+    """way/300840086, 1019 Commonwealth Avenue. Cream above navy panelling, a pale shining floor framed in black tiles, black sofas."""
+    H = House(I, b, 3.35)
+    H.dress, H.wood, H.own = dict(floor="dw_cream_floor", wall="#F1E9D4", dado=("dw_navy", 1.0)), "#C9A06C", "carpet_blue"
+    P, W = H.P, 18.55
+    lobby = H.rm("lobby", (None, None, None, 9.2), av_lobby)
+    hall = H.rm("corridor", (8.45, 9.2 + G, 10.4, None), corridor, "#D8D4C8", "dw_line_dark")
+    post = H.rm("mail room", (10.4 + G, 9.2 + G, None, 14.25), R.mail, "#9A9EA0", 4, None, 0, 2)
+    study = H.rm("study room", (10.4 + G, 14.25 + G, None, 20.2), av_study, floor="carpet_blue")
+    tv = H.rm("students' lounge", (10.4 + G, 20.2 + G, None, 25.2), av_tv, floor="carpet_blue")
+    side = H.rm("side hall", (10.4 + G, 25.2 + G, None, 26.75), corridor, "#D8D4C8")
+    lift = H.rm("lift lobby", (3.4, 9.2 + G, 8.45 - G, 13.5), R.lift_hall, dict(left=2))
+    wash = H.rm("laundry", (None, 13.5 + G, 8.45 - G, 21.0), lambda D: R.laundry(D, "#F2F2EE", "#F2F2EE", table="#2F3F5C", chair="#A8322C", most=16), dado=None, floor="tile_grey")
+    prints = H.rm("computer room", (None, 21.0 + G, 8.45 - G, 28.0), R.print_room, "#C9A06C", "#2E3033", floor="carpet_blue")
+    P.gap(lobby, hall, w=1.6, h=2.6), P.door(hall, post, w=1.0), P.gap(hall, lift, w=2.4, h=2.5), P.gap(hall, side, w=1.05)
+    glass = dict(leaf="door_oak", style="glass", glazed=1.0)
+    P.door(hall, study, w=1.0, **glass), P.door(hall, tv, w=1.0, **glass), P.door(hall, wash, w=1.0, **glass), P.door(hall, prints, w=.95)
+    H.homes(hall, *((10.4 + G, a, None, z - G) for a, z in ((26.75 + G, 31.85), (31.85, 37.75), (37.75, 43.55), (43.55, 51.8))))
+    H.homes(hall, (None, 44.6, 8.45 - G, None))
+    for v in (31.5, 38.5):                                  # the stairs and the stores
+        P.shut(hall, "left", v)
+    for d, r in ((0, lobby), (1, hall), (2, side)):
+        I.entry(r, b.doors[d])
+    P.dress()
+
+
+def av_lobby(D):
+    """A small desk, black sofas and red stools round low tables, shelves where residents leave books for one another."""
+    P, R_, c = room(D, "lobby")
+    u0, v0, u1, v1 = R_.r.rect
+    lights(P, R_, c, "auto_dome", 2.8, 2.6, "#D8D4C8")
+    for a, z, q, w in ((u0 + .5, u1 - .5, v0 + .6, 0), (u0 + .5, u1 - .5, v1 - .72, 0), (v0 + .72, v1 - .72, u0 + .5, 1), (v0 + .72, v1 - .72, u1 - .62, 1)):
+        R.quad_floor(R_, "dw_line_dark", *((a, q, z, q + .12) if not w else (q, a, q + .12, z)))
+    R.desk(R_, 6.2, 5.6, 90, "#2F3F5C", "#C9A06C")
+    a, z = R.gates(R_, 7.7, 8.3, 10.6, axis="v")
+    R.rail(R_, (1.0, 7.7), (a - .12, 7.7)), R.rail(R_, (z + .12, 7.7), (u1 - .05, 7.7))
+    for v, k in ((2.0, 0), (5.2, 1)):
+        t = R_.spot("auto_table_low", 15.2, v, 0, tint="#C9A06C")
+        R_.at(t, "auto_sofa", 0, 1.15, 180, tint="#26282B")
+        for x in (-1.2, 1.2):
+            R_.at(t, "auto_stool", x, 0, 0, tint="#B5302C")
+    along(R_, "auto_books", R_.side("left")[0], gap=.05, front=.8, most=3, hi=6.5, tint="#C9A06C")
+    wall_things(P, R_, c, ("dw_poster_board", "auto_print", "auto_tv"), 4)
+    basics(P, R_, c, plants=3, heat=False, exting=True)
+    R_.finish()
+
+
+def av_study(D):
+    P, R_, c = room(D, "library")
+    u0, v0, u1, v1 = R_.r.rect
+    lights(P, R_, c, "auto_strip", 2.8, 2.6)
+    t = R_.spot("auto_table_long", (u0 + u1) / 2, (v0 + v1) / 2 + .4, 0, tint="#C9A06C")
+    around(R_, t, "auto_shell", None, "#2F3F5C", True, pitch=.8)
+    for t in along(R_, "dw_carrel_desk", R_.side("front")[0], gap=.02, front=.9, most=5, tint="#C9A06C", tint2="#E8E4DA"):
+        R_.at(t, "auto_chair", 0, R_.box("dw_carrel_desk")[5] + .36, 180, tint="#2E3033")
+    wall_things(P, R_, c, ("auto_board", "auto_print"), 2)
+    basics(P, R_, c, plants=1, exting=True)
+    R_.finish()
+
+
+def av_tv(D):
+    P, R_, c = room(D, "lounge", dict(seats=("#26282B", "#B5302C"), woods=("#C9A06C",)))
+    u0, v0, u1, v1 = R_.r.rect
+    lights(P, R_, c, "auto_down", 2.4, 2.2)
+    R_.wall("auto_tv", "mid", R_.side("back")[0], front=0)
+    for i in range(3):
+        R_.spot("dw_soft_sofa", (u0 + u1) / 2 - 1.4 + 1.4 * i, v0 + 1.7, 180, tint="#26282B", tint2="#C9A06C")
+    for u in (u0 + 1.4, u1 - 1.3):
+        R_.spot("auto_stool", u, v0 + 3.0, 0, tint="#B5302C")
+    R_.wall("auto_vending", "corner", R_.side("front")[0], front=.7)
+    wall_things(P, R_, c, ("auto_photo_row", "auto_print"), 2)
+    basics(P, R_, c, plants=1, exting=True)
+    R_.finish()
+
+
+def small_lobby(D, seat="#4F6B52", wood="#8A5A34", metal="#B08D4A", boxes=2, desk=True):
+    """The lobby of an old apartment house that became a hall: letter boxes in brass, a bench, a lamp, a small desk."""
+    P, R_, c = room(D, "lobby")
+    u0, v0, u1, v1 = R_.r.rect
+    lights(P, R_, c, "auto_dome", 2.6, 2.4, "#E8D9BE")
+    n = 0
+    for e in R_.walls(blank=True):
+        n += len(along(R_, "dw_letterboxes", e, gap=.02, front=.9, most=boxes - n, tint=metal)) if n < boxes else 0
+    if desk:
+        R_.wall("auto_desk", "corner", front=1.3, gap=.9, turn=0, tint=wood)
+    for _ in range(2):
+        R_.wall("dw_soft_sofa", "any", front=.8, tint=seat, tint2=wood)
+    wall_things(P, R_, c, ("dw_poster_board", "auto_painting"), 2)
+    basics(P, R_, c, plants=1, exting=True)
+    R_.finish()
+
+
+def quiet_room(D, seat="#4F6B52", wood="#8A5A34"):
+    """A few round tables and soft chairs by the windows."""
+    P, R_, c = room(D, "library")
+    u0, v0, u1, v1 = R_.r.rect
+    lights(P, R_, c, "auto_dome", 2.8, 2.6, "#E8D9BE")
+    k = max(1, int((u1 - u0) / 2.7))
+    for i in range(k):
+        R.table_set(R_, u0 + (u1 - u0) * (i + .5) / k, (v0 + v1) / 2, wood, "auto_woodchair", seat, 4)
+    along(R_, "auto_books", R_.walls(blank=True)[0], gap=.03, front=.7, most=2, tint=wood)
+    wall_things(P, R_, c, ("auto_print", "auto_board"), 2)
+    basics(P, R_, c, plants=1, exting=True)
+    R_.finish()
+
+
+def sofa_room(D, seats=("#7A4A34", "#4F6B52"), wood="#8A5A34"):
+    P, R_, c = room(D, "lounge", dict(seats=seats, woods=(wood,)))
+    u0, v0, u1, v1 = R_.r.rect
+    lights(P, R_, c, "auto_dome", 2.8, 2.6, "#E8D9BE")
+    R_.wall("auto_tv", "mid", R_.walls(blank=True)[:1], front=.3)
+    settle(P, R_, c, (u0 + u1) / 2, (v0 + v1) / 2, 0)
+    for _ in range(2):
+        R_.wall("dw_tub_chair", "any", front=.8, tint=seats[1], tint2=seats[0])
+    wall_things(P, R_, c, ("auto_painting", "auto_photo_row"), 2)
+    basics(P, R_, c, plants=2, exting=True)
+    R_.finish()
+
+
+DRAW = {"way/155291470": village_two, "way/29680668": west_third, "way/300840086": avenue_house}
 BUILDINGS = set(DRAW)
 
 
