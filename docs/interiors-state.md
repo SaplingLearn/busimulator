@@ -25,6 +25,9 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
 - The student union's first floor (`union.py`, way/130209090, 2026-12-27): one comes in through the Link, which belongs to the library's inside
   (`library.py`), or from the court. `_union_lobby.py`, `_union_food.py` (food court), `_union_rooms.py` (lounge, coffee, shop, back court), furniture in
   `_union_kit.py`, `_union_food_kit.py`. Known and estimated: `refs/survey/student-union-inside.md`, `student-union-food-court.md`.
+- The main library (`library.py`, `_library_hall.py`, `_library_rooms.py`, `_library_kit.py`, 2026-12-27): its first floor, and the Link, which lies in the
+  union's outline (`merge()` lends its walls, windows and doors; the union's own inside meets it with `I.link`). The other floors stay
+  closed. Sources: `refs/survey/library-inside.md`.
 
 That is every one of the first 332 buildings. The scores of the houses and the chapel (265) were given by the builder, mostly from the
 automatic test; 27 of the 264 houses were looked at in pictures then, and 34 on 2026-12-26 inside today's game.

@@ -225,6 +225,9 @@ const BY_HAND = {
     ['lobby', 'staff', 12.86, 23.55, 90, 'work', { rank: 0, talk: 'barista' }], ['lobby', 'staff', 13.35, 25.7, 90, 'work', { rank: 1 }],
     ['lobby', 'line', 11.12, 23.4, 270, 'stand', { rank: 0 }], ['lobby', 'line', 11.1, 22.55, 180, 'phone', { rank: 1 }], ['lobby', 'line', 11.35, 21.7, 180, 'stand', { rank: 2 }], ['lobby', 'line', 11.75, 20.95, 150, 'phone', { rank: 3 }],
   ],
+  'way/130209089': [ // the services desk is 12 m long: two more behind it
+    ['services hall', 'staff', 10.72, 38.2, 90, 'work', { rank: 1 }], ['services hall', 'staff', 10.72, 43.3, 90, 'work', { rank: 2 }],
+  ],
 };
 
 // ---- all the places of a building -------------------------------------------------------------------------------------
@@ -432,7 +435,7 @@ export function* places(b, world, kit) {
       if (p.role === 'staff' || p.role === 'teacher') p.talk ??= p.role === 'teacher' ? 'teacher' : voice;
       else if (/^(project|workshop|library|commons)$/.test(kind) && p.role === 'guest' && !p.soft && hash(seed, p.key, 14) < (kind === 'project' ? 0.25 : 0.12)) p.talk = kind;
     }
-    of.most = kind === 'lobby' || kind === 'commons' ? Math.min(28, Math.max(MOST[kind], wide / 13)) : MOST[kind];
+    of.most = kind === 'lobby' || kind === 'commons' || kind === 'library' ? Math.min(28, Math.max(MOST[kind], wide / 13)) : MOST[kind];
     of.guests = Math.max(1, mine.filter((p) => p.role === 'guest').length);
     if (kind === 'cafe') of.most = Math.min(28, Math.max(MOST.cafe, of.guests * 0.45)); // a large restaurant may be fuller
     out.push(...mine);
