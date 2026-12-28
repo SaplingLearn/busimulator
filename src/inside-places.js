@@ -144,6 +144,7 @@ const SEATS = {
  *  cases as high as a counter. Not the long ones guests help themselves from. */
 const COUNTER = /(^|_)counter(_|$)|^desk_reception$|^desk_concierge$|^auto_reception$|^checkout$|_(sushi|ice|donut|pizza|cake|pastry)_case$/, NO_COUNTER = /stool|counter_(hot|salad)|table/;
 export const isCounter = (name) => COUNTER.test(name) && !NO_COUNTER.test(name);
+const CLEAR = [-0.16, -0.08, 0, 0.08, 0.16].flatMap((a) => [-0.1, -0.03, 0.04, 0.1].map((d) => [a, d])); // a laptop's place: along the edge, away from it
 /** Where one can stand behind a counter: [along it, from its middle to him, the free circle he needs], the best first. The aisle to the
  *  machines behind is often hardly wider than a person is deep. Last: at one of its ends. */
 function behind(box) {
@@ -349,13 +350,13 @@ export function* places(b, world, kit) {
         let [x, z] = put(i, q.x, q.z);
         if (world.roomAt(x, top + 0.3, z) !== r.i) continue;
         // the table: the first face at the height of one, from the seat's own middle forwards
-        let edge = null, table = 0, on = null;
+        let edge = null, table = 0, on = null, board = -1;
         const round = list.filter((k) => k !== i && Math.hypot(P.x[k] - x, P.z[k] - z) < 2.4);
         for (let d = -0.24; d < 0.36 && edge === null; d += 0.02) for (const k of round) {
           const t = shape(kit, name(k)), [lx, lz] = local(k, x + fx * d, z + fz * d), B = t.part?.box;
           if (!B || t.seats || lx < B[0] || lx > B[1] || lz < B[4] || lz > B[5]) continue;
           const y = topAt(t.tops, lx, lz, top - P.y[k] + 0.17, top - P.y[k] + 0.42);
-          if (y !== null) { edge = d; table = P.y[k] + y; break; }
+          if (y !== null) { edge = d; table = P.y[k] + y; board = k; break; }
         }
         // sits back on a deep seat, and as far back as it takes to have the table before him
         let backed = q.deep > 0.5 && edge === null && !q.said ? 0.1 : 0;
@@ -372,6 +373,13 @@ export function* places(b, world, kit) {
           if (P.y[k] < table - 0.05 || P.y[k] > table + 0.1 || Math.hypot(P.x[k] - x - fx * 0.35, P.z[k] - z - fz * 0.35) > 0.42) continue;
           on ??= /laptop|monitor|computer|auto_pc|tablet/.test(n) ? 'type' : /book|paper|laid_work/.test(n) ? 'read' : /cup|mug|laid_cafe|tray|place_setting|plate/.test(n) ? 'drink' : null;
         }
+        // a laptop of his own needs a clear table: nothing may stand there, nor be a piece of the table itself (bowls, a grill)
+        const spread = CLEAR.map(([a, d]) => [x + fx * (0.33 + d) + fz * a, z + fz * (0.33 + d) - fx * a]);
+        if (table && on === null && spread.some(([X, Z]) => round.some((k) => {
+          const t = shape(kit, name(k)), B = t.part?.box, [lx, lz] = local(k, X, Z);
+          if (!B || lx < B[0] - 0.02 || lx > B[1] + 0.02 || lz < B[4] - 0.02 || lz > B[5] + 0.02) return false;
+          return k === board ? topAt(t.tops, lx, lz, table - P.y[k] + 0.012, table - P.y[k] + 0.4) !== null : P.y[k] > table - 0.05 && P.y[k] < table + 0.1;
+        }))) on = 'eat';
         const own = table ? { x: x + fx * 0.33, y: table + 0.005, z: z + fz * 0.33, turn } : { x: x + fx * 0.14, y: top + 0.185, z: z + fz * 0.14, turn };
         const p = { role: 'guest', x, y: top - 0.45, z, y0: r.y, bx, bz, turn, seat: true, table: table > 0, on, pod: name(i) === 'cds_pod', prop: on === null && name(i) !== 'cds_pod' ? own : null, r: kit.parts.get(name(i)).solids.some((q) => q[3] > 0.6) ? 0.1 : 0.2, part: i, does: null };
         p.y0 = world.ground(bx, bz, top - 0.2) ?? r.y;
@@ -440,6 +448,7 @@ function doings(kind, p) {
   if (p.table) {
     if (p.on === 'type') return ['sitType'];
     if (p.on === 'read') return kind === 'class' ? ['sitTable'] : ['sitTable', 'sitTalk'];
+    if (p.on === 'eat') return kind === 'cafe' ? ['sitTable', 'sitTalk', 'sitDrink', 'sitTable', 'sitPhone'] : ['sitTable', 'sitTalk', 'sitPhone'];
     if (kind === 'cafe') return ['sitDrink', 'sitTalk', 'sitDrink', 'sitLaptop', 'sitTable', 'sitPhone'];
     if (kind === 'class') return ['sitTable', 'sitLaptop', 'sitTable', 'sitLaptop'];
     if (p.on === 'drink') return ['sitDrink', 'sitTalk'];

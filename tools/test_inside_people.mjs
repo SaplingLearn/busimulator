@@ -81,7 +81,7 @@ function walk(b, W, r) {
   return { got, n: seen.size };
 }
 
-const sums = {}, all = { seats: 0, stand: 0, soft: 0, rooms: 0, sold: 0 }, wrong = { seat: [], floor: [], body: [], twice: [], door: [], way: [], less: [], full: [], again: [], words: [], private: [], staff: [], chairs: [] };
+const sums = {}, all = { seats: 0, stand: 0, soft: 0, rooms: 0, sold: 0 }, wrong = { seat: [], floor: [], body: [], twice: [], door: [], way: [], less: [], full: [], again: [], words: [], private: [], staff: [], chairs: [], laptop: [] };
 let campus = null, noon = 0, night = 0, perHouse = 0;
 for (const [ref] of index.buildings) {
   if (only.length && !only.includes(ref)) continue;
@@ -116,6 +116,10 @@ for (const [ref] of index.buildings) {
     for (const q of W.near(x, z).solids) if (q.of !== (p.part ?? -1) && q.y1 > lo && q.y0 < hi && gap(q, x, z) < 0.11) { wrong.body.push(`${name(p)}: ${q.of < 0 ? 'a built piece' : b.parts[b.placed.part[q.of]]}`); break; }
     for (const w of W.near(x, z).walls) { if (w.door || w.y0 > lo + 0.2 || w.y1 < lo + 0.2) continue; const ex = w.bx - w.ax, ez = w.bz - w.az, k = ex * ex + ez * ez || 1, t = Math.min(1, Math.max(0, ((x - w.ax) * ex + (z - w.az) * ez) / k)); if (Math.hypot(x - w.ax - ex * t, z - w.az - ez * t) < 0.11) { wrong.body.push(`${name(p)}: a wall`); break; } }
     if (!p.seat) for (const o of r.ports) if (W.passable(o) && W.inHole(o, p.x, p.z, 0.35)) wrong.door.push(name(p));
+    if (p.seat && p.table && p.prop ) for (const [a, d] of [[0, 0], [0.12, 0], [-0.12, 0]]) { // the laptop he may have: on the bare table
+      const y = under(b, p.room, p.prop.x + Math.cos(p.turn) * a + Math.sin(p.turn) * d, p.prop.z - Math.sin(p.turn) * a + Math.cos(p.turn) * d, p.prop.y - 0.05, p.prop.y + 0.35);
+      if (y !== null && y > p.prop.y + 0.02) { wrong.laptop.push(name(p)); break; }
+    }
     if (p.talk && !TALK[p.talk]) wrong.words.push(name(p));
     for (const q of rooms.get(p.room)) if (q !== p && Math.abs(q.y - p.y) < 1 && Math.hypot(q.x - p.x, q.z - p.z) < 0.3) { wrong.twice.push(name(p)); break; }
   });
@@ -142,6 +146,7 @@ console.log(`${all.seats} seats and ${all.stand} standing places in ${all.rooms}
 check(!wrong.seat.length, 'a seat under everybody who sits, at his height', say(wrong.seat));
 check(!wrong.floor.length, 'a floor under everybody who stands', say(wrong.floor));
 check(!wrong.body.length, 'nobody in a wall or a piece of furniture', say(wrong.body));
+check(!wrong.laptop.length, 'laptops only where the table is clear', say(wrong.laptop));
 check(!wrong.twice.length, 'one person a place', say(wrong.twice));
 check(!wrong.door.length, 'nobody in a doorway', say(wrong.door));
 check(!wrong.way.length, 'every room can be walked through with everybody there', say(wrong.way));
