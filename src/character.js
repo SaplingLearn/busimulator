@@ -1622,11 +1622,11 @@ export function buildPersonGeometry(lod = 0) {
     B.begin({ region: REGION.arm, side });
     const arm = [
       { y: 1.440, rx: 0.018, rz: 0.030, in: 0.064, bind: [P_.chest, ua, 0.30], slot: T.sleeve, infl: 1, far: 1 },
-      { y: 1.4385, rx: 0.036, rz: 0.044, in: 0.043, bind: [ua, P_.chest, 0.55], slot: T.sleeve, infl: 1 },
-      { y: 1.421, rx: 0.0485, rz: 0.0545, in: 0.0235, bind: [ua, P_.chest, 0.28], slot: T.sleeve, infl: 1, far: 1 },
-      { y: 1.391, rx: 0.0520, rz: 0.0575, in: 0.0115, bind: [ua, P_.chest, 0.08], slot: T.sleeve, infl: 1 },
-      { y: 1.350, rx: 0.0515, rz: 0.0560, in: 0.004, bind: [ua], slot: T.sleeve, infl: 1, far: 1 },
-      { y: 1.300, rx: 0.0490, rz: 0.0525, in: 0.001, bind: [ua], slot: T.sleeve, infl: 1 },
+      { y: 1.4340, rx: 0.028, rz: 0.040, in: 0.050, bind: [ua, P_.chest, 0.55], slot: T.sleeve, infl: 1 },
+      { y: 1.4160, rx: 0.0430, rz: 0.0520, in: 0.0335, bind: [ua, P_.chest, 0.28], slot: T.sleeve, infl: 1, far: 1 },
+      { y: 1.3880, rx: 0.0490, rz: 0.0560, in: 0.0175, bind: [ua, P_.chest, 0.08], slot: T.sleeve, infl: 1 },
+      { y: 1.350, rx: 0.0505, rz: 0.0555, in: 0.0075, bind: [ua], slot: T.sleeve, infl: 1, far: 1 },
+      { y: 1.300, rx: 0.0490, rz: 0.0525, in: 0.002, bind: [ua], slot: T.sleeve, infl: 1 },
       { y: 1.258, rx: 0.0470, rz: 0.0500, bind: [ua], slot: T.sleeve, infl: 1 },
       { y: 1.2585, rx: 0.0455, rz: 0.0480, bind: [ua], slot: T.forearm, infl: 1, far: 1 },
       { y: 1.215, rx: 0.0445, rz: 0.0465, bind: [ua, fa, 0.03], slot: T.forearm, infl: 1 },
