@@ -5,7 +5,7 @@ RED, WHITE, DARK = "#a3202c", "#e8e6e0", "#2c2e33"
 
 MATERIALS = {
     "arena_tread": M((126, 125, 121), "concrete"), "arena_riser": M((104, 103, 100), "concrete"), "arena_aisle": M((142, 140, 134), "concrete"), "arena_nose": M((214, 176, 52)),
-    "arena_wall": M((150, 150, 148), "plaster"), "arena_wall_up": M((96, 98, 102), "plaster"), "arena_band": M((150, 32, 42), gloss=0.1), "arena_deck": M((70, 72, 76), "boards", 0.9, 0.05),
+    "arena_wall": M((150, 150, 148), "plaster"), "arena_wall_up": M((128, 130, 134), "plaster"), "arena_band": M((150, 32, 42), gloss=0.1), "arena_deck": M((70, 72, 76), "boards", 0.9, 0.05),
     "arena_truss": M((198, 200, 200), gloss=0.1), "arena_black": M((28, 29, 32), gloss=0.15), "arena_rail": M((172, 176, 178), "metal", gloss=0.5),
     "arena_seat": M((158, 30, 40), gloss=0.2), "arena_seat_pan": M((128, 24, 34), gloss=0.2), "arena_seat_arm": M((44, 45, 48), gloss=0.2),
     "arena_ice": M((226, 236, 242), "concrete", 3.0, gloss=0.55), "arena_line_red": M((196, 44, 52), gloss=0.4), "arena_line_blue": M((44, 74, 150), gloss=0.4), "arena_crease": M((150, 196, 226), gloss=0.4),
@@ -23,8 +23,8 @@ def parts(K):
     for n in range(1, CHUNK + 1):
         _seats(K, n)
     _step(K)
-    _truss(K, "arena_truss_long", 28.6)
-    _truss(K, "arena_truss_short", 21.0)
+    _truss(K, "arena_truss_long", 28.4)
+    _truss(K, "arena_truss_short", 25.2)
     p = K.part("arena_light", "ceiling", "lamp")          # a field of white lamps over the ice
     p.box("arena_black", -0.6, -0.16, -0.3, 0.6, 0, 0.3)
     p.quad("arena_lamp", (-0.55, -0.165, -0.26), (0.55, -0.165, -0.26), (0.55, -0.165, 0.26), (-0.55, -0.165, 0.26))

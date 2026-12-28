@@ -358,7 +358,7 @@ class BowlRoom:
                 put(r, "arena_deck", q, (-m * 0.01 * B.ex[0], -m * 0.01 * B.ex[1], -1))
         turn = rot_of((-B.ey[0], -B.ey[1]))
         for s in (-35, -25, -15, -5, 5, 15, 25, 35):
-            part, half = ("arena_truss_long", 28.6) if abs(s) < 30 else ("arena_truss_short", 21.0)
+            part, half = ("arena_truss_long", 28.4) if abs(s) < 30 else ("arena_truss_short", 25.2)
             for e in (1, -1):                                # two halves
                 I.ceil_put(r, part, *B.p(e * half / 2, s), turn + (0 if e > 0 else 180))
         for t in (-11, 11):                                  # two rows of lamps along the ice, and the stands' own

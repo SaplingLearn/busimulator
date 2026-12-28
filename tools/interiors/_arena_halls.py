@@ -8,7 +8,7 @@ from ._arena_kit import DARK, RED, WHITE
 from ._arena_plan import HALL, ICE, UP
 from ._builder import rot_of
 
-IN, WIDE, ROOM = 3.12, 8.6, 12.3                          # the concourse lies between IN and WIDE outside the last row, its stands reach to ROOM
+IN, WIDE, ROOM = 3.12, 8.57, 12.3                          # the concourse lies between IN and WIDE outside the last row, its stands reach to ROOM
 TAN, GREY = "#8a5a36", "#5a5e66"
 
 
