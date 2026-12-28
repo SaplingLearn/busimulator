@@ -27,6 +27,7 @@ class Batch extends THREE.BatchedMesh { // the draw list is written by look()
 }
 
 
+const THIN = 0.06; // m: furniture narrower than this throws no shadow (a texel of the shadow map is 0.13 m)
 const WALL = 0.12; // m: how thick a wall is to the sun
 const LID = 0.32;  // m: how far a ceiling reaches over the wall, or the soft edge of the light runs along the top of the wall
 const OVER = 0.8;  // m: the soft sun (src/look.js) asks up to 0.7 m along a wall, so also above the ceiling: where nothing is built there, a second one is
@@ -278,8 +279,17 @@ export class Inside {
     const quiet = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     const cg = new THREE.BufferGeometry();
     cg.setAttribute('position', g.attributes.position);
-    cg.setIndex(g.index);
-    this.caster = hide(new THREE.Mesh(cg, quiet), () => b.opaque * 6);
+    // without the furniture's faces narrower than half a texel of the shadow map (six in ten of a big house's): they throw none
+    const thin = (i) => {
+      if (b.quads.surf[i] !== 65535) return false; // of a wall, a floor, a ceiling: always, or the sun comes through
+      const p = b.quads.pos, o = i * 12, side = (j) => Math.hypot(p[o + j + 3] - p[o + j], p[o + j + 4] - p[o + j + 1], p[o + j + 5] - p[o + j + 2]);
+      return Math.min(side(0), side(3)) < THIN;
+    };
+    const ci = new g.index.array.constructor(b.opaque * 6);
+    let cn = 0;
+    for (let i = 0; i < b.opaque; i++) if (!thin(i)) { for (let k = 0; k < 6; k++) ci[cn + k] = g.index.array[i * 6 + k]; cn += 6; }
+    cg.setIndex(new THREE.BufferAttribute(ci.slice(0, cn), 1));
+    this.caster = hide(new THREE.Mesh(cg, quiet), () => cn);
     // the walls a second time, a little further out: a wall has a thickness, or the soft edge of its shadow lies along its foot
     const Q = b.quads, dp = [];
     const wall = (i, m) => {
