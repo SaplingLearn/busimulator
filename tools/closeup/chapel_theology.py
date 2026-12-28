@@ -9,7 +9,10 @@ mesh, partly with the functions here, and leave their frames on ctx (ctx.chapel,
 finish() adds what is only seen from nearby. An arch o is (centre, half width, springing, rise), as in the
 generator's chapel_arch_y().
 """
+import json
 import math
+import pathlib
+import re
 import types
 
 from . import kit as K
@@ -34,6 +37,10 @@ PLAIN = {
     "chapel_lamp_metal": (70, 81, 76),       # the stair lamps: dark green bronze
     "chapel_joint": (148, 139, 120),        # joints between the stones of an arch, as dark as those the game draws on the walls
 }
+# Marsh Plaza's plan: src/marsh-plaza.js. plaza_at: its (u, v) as the generator's (east, north); plaza_uv: back again
+PLAZA = json.loads(re.search(r"export const PLAN = (\{.*?\n\});", (pathlib.Path(__file__).resolve().parents[2] / "src/marsh-plaza.js").read_text(encoding="utf8"), re.S)[1])
+plaza_at = lambda u, v: (PLAZA["o"][0] + PLAZA["along"][0] * u + PLAZA["along"][1] * v, -(PLAZA["o"][1] + PLAZA["along"][1] * u - PLAZA["along"][0] * v))
+plaza_uv = lambda p: tuple((p[0] - PLAZA["o"][0]) * a + (-p[1] - PLAZA["o"][1]) * b for a, b in (PLAZA["along"], (PLAZA["along"][1], -PLAZA["along"][0])))
 CHAPEL, WEST, EAST, THEOLOGY = "way/1007090937", "way/1007090934", "way/1007090938", "way/1007090933"
 BUILDINGS = {CHAPEL, WEST, EAST, THEOLOGY}
 
@@ -954,22 +961,12 @@ def _river(mesh, ctx, d):
 
 
 def _plaza(m, ctx, d):
-    """The planters' and the notice board's small parts, the bushes' leaves, the flagpole's fittings."""
+    """The notice board's small parts, the bushes' leaves, the flagpoles' fittings."""
     F, uc, VF = d.F, d.uc, d.VF
     R = K.rng("plaza", "leaves")
     for sg in (-1, 1):
-        u0, u1 = (uc + 9.0, uc + 14.0) if sg > 0 else (uc - 14.0, uc - 9.0)
-        v0, v1 = VF - 4.2, VF - 2.4
-        ring = [G.chapel_xy(F, *q) for q in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
-        K.sweep(m, ring, [(.05, .43), (.075, .45), (.075, .5), (.05, .525), (-.02, .525)], "chapel_pink_granite", closed=True, tops=True)
-        K.sweep(m, ring, [(.0, .0), (.05, .0), (.05, .07), (.0, .1)], "chapel_pink_granite", closed=True, tops=True)
-        for i in range(4):
-            w = K.Wall(ring[i], ring[(i + 1) % 4])
-            n = max(2, round(w.L / .95))
-            for k in range(1, n):
-                w.rect(m, "chapel_joint", w.L * k / n - .004, w.L * k / n + .004, .1, .44, .003)
         for c, r in d.bushes[sg]:
-            _leaves(m, R, c, r, .4, .95)
+            _leaves(m, R, c, r, .0, .95)
     for w, r in d.board:
         q = r.grow(.02)
         K.frame(m, w, "chapel_frame", r.grow(.06), r.grow(-.02), .035, returns="io")
@@ -980,17 +977,18 @@ def _plaza(m, ctx, d):
             for x, y in ((t.u0 + .02, t.y1 - .02), (t.u1 - .02, t.y1 - .02)):
                 w.box(m, "kit_brass", x - .006, x + .006, y - .006, y + .006, .012, .02)
         w.box(m, "chapel_frame", r.u0 - .1, r.u1 + .1, r.y1 + .07, r.y1 + .11, -.16, .1, "flrt")
-    c, pole = d.pole, K.at_point(d.pole, F[1], tops=True)
-    K.lathe(m, pole, (0, .5, 0), [(.17, 0), (.17, .05), (.12, .1), (.12, .22), (.1, .26)], "chapel_pole", sides=10, back=True)
-    for y in (4.6, 9.4):
-        K.lathe(m, pole, (0, y, 0), [(.092, 0), (.104, .01), (.104, .07), (.092, .08)], "chapel_pole", sides=8, back=True, caps=False)
-    pole.box(m, "lma_metal", .09, .13, 1.32, 1.5, -.015, .015, "flrtbk")
-    pole.box(m, "lma_metal", .1, .16, 1.38, 1.41, -.05, .05, "flrtbk")
-    K.tube(m, pole, [(.125, 1.42, 0), (.115, 7.0, .01), (.12, 14.1, 0)], K.round_section(.007, 4), "kit_plate")
-    K.lathe(m, pole, (0, 14.2, 0), [(.1, 0), (.13, .04), (.13, .16), (.1, .2)], "chapel_pole", sides=8, back=True, caps=False)
-    for a in range(6):
-        g = _facing(pole, .6 * math.cos(math.pi / 8) * .97, math.pi * a / 3)
-        g.box(m, "lma_metal", -.02, .02, .5, .53, -.14, -.1, "flrtk")
+    for c in d.poles:
+        pole = K.at_point(c, F[1], tops=True)
+        K.lathe(m, pole, (0, .35, 0), [(.17, 0), (.17, .05), (.12, .1), (.12, .22), (.1, .26)], "chapel_pole", sides=10, back=True)
+        for y in (4.6, 9.4):
+            K.lathe(m, pole, (0, y, 0), [(.092, 0), (.104, .01), (.104, .07), (.092, .08)], "chapel_pole", sides=8, back=True, caps=False)
+        pole.box(m, "lma_metal", .09, .13, 1.32, 1.5, -.015, .015, "flrtbk")
+        pole.box(m, "lma_metal", .1, .16, 1.38, 1.41, -.05, .05, "flrtbk")
+        K.tube(m, pole, [(.125, 1.42, 0), (.115, 7.0, .01), (.12, 14.1, 0)], K.round_section(.007, 4), "kit_plate")
+        K.lathe(m, pole, (0, 14.2, 0), [(.1, 0), (.13, .04), (.13, .16), (.1, .2)], "chapel_pole", sides=8, back=True, caps=False)
+        for a in range(6):
+            g = _facing(pole, .3, math.pi * a / 3)
+            g.box(m, "lma_metal", -.02, .02, .35, .38, -.14, -.1, "flrtk")
 
 
 def bush(mesh, c, r, y0, h, turn):

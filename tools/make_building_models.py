@@ -5260,17 +5260,7 @@ CHAPEL_ROSE = (10.1, 1.6) # the river window: height of its centre, radius (the 
 CHAPEL_SLOPE = 0.55       # of the gables: about 29 degrees
 # the plaza gable: its apex under the coping; from the axis to its level shoulders; to the pinnacles; the wall outside them
 CHAPEL_FRONT = (18.3, 4.26, 5.3, 13.0)
-# Marsh Plaza details the chapel places: the flagpole toward the plaza's east side (lng, lat).
-CHAPEL_FLAGPOLE = (-71.1062101, 42.3503597)
-# The bollard row along the plaza's south edge, where the paving meets the Comm Ave sidewalk.
-# ground.json has no plaza polygon in front of the chapel, so the row follows the north Comm Ave
-# sidewalk footway (its centreline runs through the two points below, local metres) and spans
-# the plaza between the Theology and CAS building lines (local x).
-CHAPEL_BOLLARD_LINE = ((87.1, 23.2), (216.2, 2.7))
-CHAPEL_BOLLARD_OFFSET = 2.0       # north of the sidewalk centreline (m)
-CHAPEL_BOLLARD_SPAN = (50.0, 113.0)
-CHAPEL_BOLLARD_SPACING = 2.2      # every 2 to 2.5 m
-CHAPEL_BOLLARD_HEIGHT = 0.85      # waist high
+CHAPEL_BOLLARD_HEIGHT = 0.85      # waist high (where they stand: src/marsh-plaza.js)
 
 def chapel_xy(F, u, v):
     c, e, n = F
@@ -5625,7 +5615,7 @@ def landmark_chapel(mesh, b, ctx, rng, vols):
 
     # what tools/closeup/chapel_theology.py needs of it
     d = ctx.chapel = types.SimpleNamespace(F=F, uc=uc, FU0=FU0, FU1=FU1, U0=U0, U1=U1, VF=VF, VB=VB, VK=VK, apex=apex, slope=slope,
-                                           foot=foot, tower=tower, shoulder=apex - slope * foot, corners=[], flanks=[], bushes={-1: [], 1: []}, board=[])
+                                           foot=foot, tower=tower, shoulder=apex - slope * foot, corners=[], flanks=[], bushes={-1: [], 1: []}, board=[], poles=[])
     d.front = CLOSEUP.kit.Wall(chapel_xy(F, FU0, VF), chapel_xy(F, FU1, VF))
     d.river = CLOSEUP.kit.Wall(chapel_xy(F, U1, VK), chapel_xy(F, U0, VK))
     area = CLOSEUP.chapel_theology
@@ -5687,68 +5677,49 @@ def landmark_chapel(mesh, b, ctx, rng, vols):
 
 
 def chapel_plaza(mesh, ctx, F, uc, VF):
-    """Marsh Plaza details that belong to the chapel (survey batch 2): low bench-height stone
-    planters with shrubs on the chapel side of the plaza, one each side of the steps and clear of
-    the arcade arches, a plain flagpole (no flag) toward the plaza's east side, a notice board by
-    the steps, and the row of granite bollards along the plaza's south edge. The paving and
-    the sculpture are not drawn here."""
+    """Marsh Plaza details that belong to the chapel: the shrubs in the two beds beside the steps, the two flagpoles on
+    the lawns (no flags), a notice board in the east bed and the row of granite bollards along the plaza's south edge.
+    Places: PLAN in src/marsh-plaza.js, which also paints the beds. The paving, the benches and the sculpture are not drawn here."""
+    plaza = CLOSEUP.chapel_theology.PLAZA
+    at = CLOSEUP.chapel_theology.plaza_at
     for sgn in (-1, 1):
-        u0, u1 = (uc + 9.0, uc + 14.0) if sgn > 0 else (uc - 14.0, uc - 9.0)
-        v0, v1 = VF - 4.2, VF - 2.4
-        chapel_box(mesh, "chapel_pink_granite", F, u0, u1, v0, v1, 0.0, 0.45, top=False)
-        chapel_box(mesh, "chapel_pink_granite", F, u0 - 0.05, u1 + 0.05, v0 - 0.05, v1 + 0.05, 0.45, 0.52, top=False)
-        chapel_face(mesh, "chapel_pink_granite", [chapel_p(F, u0 - 0.05, v0 - 0.05, 0.52), chapel_p(F, u1 + 0.05, v0 - 0.05, 0.52),
-                                          chapel_p(F, u1 + 0.05, v0 + 0.25, 0.52), chapel_p(F, u0 - 0.05, v0 + 0.25, 0.52)], (0, 1, 0))
-        chapel_face(mesh, "chapel_pink_granite", [chapel_p(F, u0 - 0.05, v1 - 0.25, 0.52), chapel_p(F, u1 + 0.05, v1 - 0.25, 0.52),
-                                          chapel_p(F, u1 + 0.05, v1 + 0.05, 0.52), chapel_p(F, u0 - 0.05, v1 + 0.05, 0.52)], (0, 1, 0))
-        for uu in (u0, u1 - 0.25):
-            chapel_face(mesh, "chapel_pink_granite", [chapel_p(F, uu, v0 + 0.25, 0.52), chapel_p(F, uu + 0.25, v0 + 0.25, 0.52),
-                                              chapel_p(F, uu + 0.25, v1 - 0.25, 0.52), chapel_p(F, uu, v1 - 0.25, 0.52)], (0, 1, 0))
-        chapel_face(mesh, "chapel_soil", [chapel_p(F, u0 + 0.25, v0 + 0.25, 0.4), chapel_p(F, u1 - 0.25, v0 + 0.25, 0.4),
-                                          chapel_p(F, u1 - 0.25, v1 - 0.25, 0.4), chapel_p(F, u0 + 0.25, v1 - 0.25, 0.4)], (0, 1, 0))
-        for k in range(3):                     # clipped shrubs
-            c, r = chapel_xy(F, u0 + (u1 - u0) * (k + 0.5) / 3, (v0 + v1) / 2), 0.6 + 0.08 * ((k + (sgn > 0)) % 2)
-            CLOSEUP.chapel_theology.bush(mesh, c, r, 0.4, 0.95, 20.0 * k)
+        for k, (u, v, r) in enumerate(plaza["bushes"]):          # clipped shrubs
+            c = at(sgn * u, v)
+            CLOSEUP.chapel_theology.bush(mesh, c, r, 0.0, 0.95, 20.0 * k)
             ctx.chapel.bushes[sgn].append((c, r))
-        rec = [chapel_xy(F, u0 + 0.25, v0 + 0.25), chapel_xy(F, u1 - 0.25, v0 + 0.25), chapel_xy(F, u1 - 0.25, v1 - 0.25),
-               chapel_xy(F, u0 + 0.25, v1 - 0.25)]
-        ctx.record(oriented(rec, True), 0.0, 0.52)
-    # the flagpole: stone base, plain metal pole, ball finial; no flag
-    c = ctx.chapel.pole = ctx.frame.to_local(*CHAPEL_FLAGPOLE)
-    base = [(c[0] + 0.6 * math.cos(math.pi / 8 + k * math.pi / 4), c[1] + 0.6 * math.sin(math.pi / 8 + k * math.pi / 4)) for k in range(8)]
-    mesh.prism("chapel_stone", base, 0.0, 0.5, "chapel_trim")
-    pole = [(c[0] + 0.09 * math.cos(k * math.pi / 3), c[1] + 0.09 * math.sin(k * math.pi / 3)) for k in range(6)]
-    mesh.prism("chapel_pole", pole, 0.5, 14.5)
-    ball = [(c[0] + 0.16 * math.cos(k * math.pi / 3), c[1] + 0.16 * math.sin(k * math.pi / 3)) for k in range(6)]
-    mesh.pyramid("chapel_pole", ball, 14.5, 14.85)
-    for k2 in range(6):
-        pa, pb = ball[k2], ball[(k2 + 1) % 6]
-        chapel_face(mesh, "chapel_pole", [(pa[0], 14.5, -pa[1]), (pb[0], 14.5, -pb[1]), (c[0], 14.3, -c[1])],
-                    ((pa[0] + pb[0]) / 2 - c[0], -0.3, -((pa[1] + pb[1]) / 2 - c[1])))
-    rec = [(c[0] + sx * 0.25, c[1] + sy * 0.25) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    ctx.record(rec, 0.0, 14.5)
-    # a notice board to the east side of the steps: dark case on a post, pale blank panel
-    chapel_box(mesh, "chapel_frame", F, uc + 6.54, uc + 6.66, VF - 3.06, VF - 2.94, 0.0, 1.0)
-    chapel_box(mesh, "chapel_frame", F, uc + 6.05, uc + 7.15, VF - 3.08, VF - 2.92, 1.0, 2.05)
-    chapel_face(mesh, "chapel_panel", [chapel_p(F, uc + 6.13, VF - 3.09, 1.08), chapel_p(F, uc + 7.07, VF - 3.09, 1.08),
-                                       chapel_p(F, uc + 7.07, VF - 3.09, 1.97), chapel_p(F, uc + 6.13, VF - 3.09, 1.97)],
+            ctx.record(oriented([(c[0] + sx * r * .7, c[1] + sy * r * .7) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], True), 0.0, 0.95)
+    # the flagpoles: a round stone base, a plain metal pole, a ball on top
+    for u, v in plaza["poles"]:
+        c = at(u, v)
+        ctx.chapel.poles.append(c)
+        base = [(c[0] + 0.95 * math.cos(math.pi / 12 + k * math.pi / 6), c[1] + 0.95 * math.sin(math.pi / 12 + k * math.pi / 6)) for k in range(12)]
+        mesh.prism("chapel_stone", base, 0.0, 0.35, "chapel_trim")
+        pole = [(c[0] + 0.09 * math.cos(k * math.pi / 3), c[1] + 0.09 * math.sin(k * math.pi / 3)) for k in range(6)]
+        mesh.prism("chapel_pole", pole, 0.35, 14.5)
+        ball = [(c[0] + 0.16 * math.cos(k * math.pi / 3), c[1] + 0.16 * math.sin(k * math.pi / 3)) for k in range(6)]
+        mesh.pyramid("chapel_pole", ball, 14.5, 14.85)
+        for k2 in range(6):
+            pa, pb = ball[k2], ball[(k2 + 1) % 6]
+            chapel_face(mesh, "chapel_pole", [(pa[0], 14.5, -pa[1]), (pb[0], 14.5, -pb[1]), (c[0], 14.3, -c[1])],
+                        ((pa[0] + pb[0]) / 2 - c[0], -0.3, -((pa[1] + pb[1]) / 2 - c[1])))
+        ctx.record(oriented([(c[0] + sx * 0.8, c[1] + sy * 0.8) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], True), 0.0, 0.35)
+        ctx.record(oriented([(c[0] + sx * 0.12, c[1] + sy * 0.12) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], True), 0.0, 14.5)
+    # a notice board in the bed east of the steps: dark case on a post, pale blank panel
+    vb = VF + plaza["board"] - CLOSEUP.chapel_theology.plaza_uv(chapel_xy(F, uc, VF))[1]
+    chapel_box(mesh, "chapel_frame", F, uc + 6.54, uc + 6.66, vb - 0.06, vb + 0.06, 0.0, 1.0)
+    chapel_box(mesh, "chapel_frame", F, uc + 6.05, uc + 7.15, vb - 0.08, vb + 0.08, 1.0, 2.05)
+    chapel_face(mesh, "chapel_panel", [chapel_p(F, uc + 6.13, vb - 0.09, 1.08), chapel_p(F, uc + 7.07, vb - 0.09, 1.08),
+                                       chapel_p(F, uc + 7.07, vb - 0.09, 1.97), chapel_p(F, uc + 6.13, vb - 0.09, 1.97)],
                 chapel_dir(F, 0, -1))
-    ctx.chapel.board.append((CLOSEUP.kit.Wall(chapel_xy(F, uc + 6.13, VF - 3.09), chapel_xy(F, uc + 7.07, VF - 3.09)), CLOSEUP.kit.Rect(0.0, 0.94, 1.08, 1.97)))
-    rec = [chapel_xy(F, uc + 6.35, VF - 3.02), chapel_xy(F, uc + 6.85, VF - 3.02), chapel_xy(F, uc + 6.85, VF - 2.98),
-           chapel_xy(F, uc + 6.35, VF - 2.98)]
+    ctx.chapel.board.append((CLOSEUP.kit.Wall(chapel_xy(F, uc + 6.13, vb - 0.09), chapel_xy(F, uc + 7.07, vb - 0.09)), CLOSEUP.kit.Rect(0.0, 0.94, 1.08, 1.97)))
+    rec = [chapel_xy(F, uc + 6.35, vb - 0.02), chapel_xy(F, uc + 6.85, vb - 0.02), chapel_xy(F, uc + 6.85, vb + 0.02),
+           chapel_xy(F, uc + 6.35, vb + 0.02)]
     ctx.record(oriented(rec, True), 0.0, 2.05)
     # the bollard row: square, tapered, pale grey granite, along the plaza's south edge
-    (ax, ay), (bx, by) = CHAPEL_BOLLARD_LINE
-    L = math.hypot(bx - ax, by - ay)
-    d = ((bx - ax) / L, (by - ay) / L)
-    nrm = (-d[1], d[0])
-    t0, t1 = ((x - ax) / d[0] for x in CHAPEL_BOLLARD_SPAN)
-    nb = int((t1 - t0) // CHAPEL_BOLLARD_SPACING)
-    off = (t1 - t0 - nb * CHAPEL_BOLLARD_SPACING) / 2
-    hgt = CHAPEL_BOLLARD_HEIGHT
-    for k in range(nb + 1):
-        t = t0 + off + k * CHAPEL_BOLLARD_SPACING
-        c = (ax + d[0] * t + nrm[0] * CHAPEL_BOLLARD_OFFSET, ay + d[1] * t + nrm[1] * CHAPEL_BOLLARD_OFFSET)
+    row, hgt = plaza["bollards"], CHAPEL_BOLLARD_HEIGHT
+    d, nrm = (plaza["along"][0], -plaza["along"][1]), (plaza["along"][1], plaza["along"][0])
+    for k in range(row["n"]):
+        c = at((k - (row["n"] - 1) / 2) * row["every"], row["v"])
         sq = lambda r: [(c[0] + sx * r * d[0] + sy * r * nrm[0], c[1] + sx * r * d[1] + sy * r * nrm[1])
                         for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         lo, hi = sq(0.17), sq(0.135)

@@ -1,6 +1,7 @@
 // Bollards. v 0 the city's plain black post (at path mouths, placed by src/street-furniture-place.js), v 1 the tapered
 // granite ones of Marsh Plaza, v 2 dark green, fluted, with a ball on top, v 3 the clock garden's, joined by a chain.
 import * as K from '../../tools/streets/kit.mjs';
+import { BOLLARDS, HEAD as MARSH } from '../marsh-plaza.js';
 export const id = 'bollards';
 export const materials = {
   bollards_granite: { color: 0xbfb0a5, kind: 'stone', vary: 0.05 },
@@ -47,9 +48,8 @@ export function bed(o) {
 function chainMid(o) { K.tube(o, 'bollards_chain', [0, 0.25, 0.5, 0.75, 1].map(hang), 0.018, { n: 3, caps: '' }); }
 
 export function place(P) {
-  // Marsh Plaza: the row on the edge between the brick and the stone, at the very places where the building model has its own
-  { const ax = 87.1, az = -23.2, L = Math.hypot(129.1, 20.5), dx = 129.1 / L, dz = 20.5 / L, t0 = (50 - ax) / dx, t1 = (113 - ax) / dx, n = Math.floor((t1 - t0) / 2.2), off = (t1 - t0 - n * 2.2) / 2;
-    for (let k = 0; k <= n; k++) { const t = t0 + off + k * 2.2; P.add('bollard', ax + dx * t + dz * 2, az + dz * t - dx * 2, P.headingOf(dz, -dx), 1); } }
+  // Marsh Plaza: at the very places where the building model has its own
+  for (const [x, z] of BOLLARDS) P.add('bollard', x, z, MARSH + Math.PI, 1);
   // six along the kerb at Lansdowne and Ipswich, 1.6 apart, going west from the crossing
   { let last = null, n = 0;
     for (let x = 1061; x > 1040 && n < 6; x -= 0.1) { const s = P.street(x, 316); if (!s) continue; const len = Math.hypot(x - s.x, 316 - s.z) || 1, nx = (x - s.x) / len, nz = (316 - s.z) / len, k = 0.5 - s.d, bx = x + nx * k, bz = 316 + nz * k;

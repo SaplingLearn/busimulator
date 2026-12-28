@@ -42,7 +42,7 @@ export const types = { cafe: { size: 0.4, solid: (it) => (it.v === 3 ? [0.92, 0.
   },
 } };
 /** Mapped places with seats outside, world x, z, and how many sets: the study's list, read 2026-12. */
-const CAFES = [[333, -2, 4], [82, -40, 4], [-1256, -251, 3], [575, 558, 3], [592, 563, 2], [910, 439, 3], [740, 326, 5], [1327, 176, 3], [1430, 167, 3], [1558, 201, 3], ...STUVI_TABLES];
+const CAFES = [[333, -2, 4], [-1256, -251, 3], [575, 558, 3], [592, 563, 2], [910, 439, 3], [740, 326, 5], [1327, 176, 3], [1430, 167, 3], [1558, 201, 3], ...STUVI_TABLES];
 export function place(P) {
   for (const t of P.R?.tables ?? []) {
     const [w, d] = boxOf(3), w0 = P.walk(t.x, t.z), h0 = w0 ? P.headingOf(w0.x - t.x, w0.z - t.z) : 0, h = h0 + 0.5 * (rand(id, t.x, t.z, 'turn') - 0.5); let at = null;
