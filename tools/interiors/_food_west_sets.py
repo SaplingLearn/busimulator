@@ -817,8 +817,7 @@ def market(D, side=None, street=None):
         order(E, o, 5.4, ["fw_line_green", "fw_counter_tile"], 1.05, gear=("unit_base", "unit_sink"), board="fw_menu_green", tint="#6F9A62", tint2="#F4F0E6", tops=((1, "till", 0, 0, 180), (1, "fw_greens", .35, .05, 0)))
     for x in (.36, .50, .64) if E.W > 9 else (.45,):
         X = E.W * x if o == "right" else E.W * (1 - x)
-        for k, p in enumerate(("gondola", "gondola_b")):
-            E.put(p, X, E.Z - 2.75 - 1.22 * k, 90)
+        E.put("fw_aisle", X, E.Z - 3.36, 90)
     window_bar(E, top="#D0B48C", seat="#E98A3A", lay=("fw_donuts", "cup_paper"))
     fill(E, "fw_table_round", "fw_chair_bow", 2, ("fw_donuts",), tint="#F7F3EA", seat="#E98A3A", seat2="#D0B48C", most=7)
     rest(E, "pendant_drum", 2.8, 2.5, "#EFE6D2", 2, 3)
