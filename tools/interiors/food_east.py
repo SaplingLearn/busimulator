@@ -5,13 +5,15 @@ outlines are the outside's own (facades.json). What stands inside is invented af
 every layout, colour and lamp here is an ESTIMATE. No names, no logos: boards carry blank bars or a plain word of the trade.
 Each has a trade's own counter, floor, seats and light, so that no two look alike:
 
-    way/29650741     the hotel on the square: a sushi bar and an oyster house. The brasserie between them is shut for good, and
-                     what the other arches hold is not known: those stay closed, as does the hotel
+    way/29650741     the hotel on the square: its lobby and breakfast room, a sushi bar, an oyster house, a camera shop. The brasserie
+                     is shut for good: one sees the cleared room; so is the shop before it, whose tenant is not known
     way/825276179    pizza and coffee to eat at the window, a chequered floor
     way/825276169    a Yemeni kitchen: low seats along the wall, bread from a clay oven
-    way/29952155     hot pot under the tower at 580: a pot in the middle of every table, a bar of sauces
+    way/29952155     hot pot under the tower at 580: a pot in the middle of every table, a bar of sauces; round it what the
+                     residents share (the front has one door only: they go through the restaurant)
     way/29716750     636 Beacon: behind one hall a skewer house, a curry house and a Korean chicken house
-    relation/20512578  Warren Towers, the shops of the podium only: coffee, sushi bowls, a corner store, sandwiches
+    relation/20512578  Warren Towers, the shops of the podium only: coffee, sushi bowls, cash machines, a corner store, sandwiches; and
+                     the lobby of the main entrance
 """
 import math
 
@@ -19,6 +21,7 @@ from . import _plans, _sets
 from ._block import G
 from ._builder import PlanError
 from ._dress import Dress
+from . import _food_rooms as more
 from ._food_east_kit import parts  # noqa: F401  (this area's own furniture)
 from ._food_kit import House, KITCHEN, MATERIALS, WASH, behind, booths, chairs, ends, fin, glass_over, kitchen, lamps, line, run, stools, store, table, washroom  # noqa: F401
 from ._plans import doors_first
@@ -57,6 +60,24 @@ def hotel(I, b):
     w = P.room(0, "oyster washroom", "bath", (6.72, 18.72, 10.2, 21.0), washroom, opts=dict(WASH, h=2.7))
     I.entry(o, b.doors[0], glazed=1.0, style="glass")
     P.door(o, k, at=5.4, w=0.95, leaf="door_dark", style="vision"), P.door(o, w, at=8.4, leaf="door_dark", style="panel")
+    q = P.room(0, "oyster store", "cellar", (None, 26.32, 6.6, 33.9), store, opts=dict(KITCHEN, h=3.4))
+    P.door(k, q, at=5.4, w=0.95, leaf="door_dark")
+    # the hotel: the lobby at the canopy and the room for breakfast beside it
+    h = P.room(0, "hotel lobby", "hall", (10.32, None, 28.25, 13.0), more.hotel_lobby, opts=fin("east_tile_cream", "#D9CDB4/plaster", "#EFEAE0/plaster", "oak_dark", dado=("#5A3E2C/wood", 1.1), crown="#E6DDC8", h=4.86, walls={"back": "#5A3E2C/wood"}))
+    f = P.room(0, "breakfast room", "room", (28.75, None, 36.0, 13.0), more.breakfast_room, opts=fin("east_boards_ash", "#C9D2CE/plaster", "#EFEAE0/plaster", "oak_dark", dado=("#EDE8DC/wood", 1.0)))
+    I.entry(h, b.doors[1], glazed=1.0, style="glass"), I.entry(f, b.doors[2], glazed=1.0, style="glass")
+    P.gap(h, f, at=9.5, w=1.8, h=2.5)
+    w = P.room(0, "hotel washroom", "bath", (10.32, 13.12, 13.0, 15.6), washroom, opts=dict(WASH, h=2.7))
+    n = P.room(0, "hotel office", "room", (13.12, 13.12, 21.0, 18.0), more.staff_room, opts=fin("east_boards_ash", "#E6DCC8/plaster", h=3.2))
+    P.door(h, w, at=12.2, leaf="door_dark", style="panel"), P.door(h, n, at=20.2, leaf="door_dark", style="panel")
+    # the camera shop, the empty shop and the brasserie that is shut: doors that nobody opens, but glass to look through
+    c = P.room(0, "camera shop", "room", (50.44, None, 66.7, 15.0), more.camera_shop, opts=fin("east_concrete", "#F1EFEA/plaster", "east_black", "trim_black", walls={"back": "#F2C61F/plaster"}))
+    I.entry(c, b.doors[4], glazed=1.0, style="glass")
+    e = P.room(0, "empty shop", "room", (66.82, None, 75.0, 14.0), more.empty_shop, opts=fin("east_concrete", "#D9D5CB/plaster", "#EDEAE2/plaster", "trim_grey"))
+    r = P.room(0, "shut brasserie", "room", (75.12, None, None, 22.4), more.cleared_restaurant, opts=fin("east_tile_hex", "#7E2A2A/plaster", "#D9C9A6/plaster", "oak_dark", dado=("#3E2A20/wood", 1.3), crown="#B08A3E"))
+    k = P.room(0, "shut kitchen", "kitchen", (86.0, 22.52, None, None), more.cleared_kitchen, opts=dict(KITCHEN, h=4.45))
+    s = dict(state="shut", leaf="door_dark", style="flush")
+    P.door(c, e, at=12.0, **s), P.door(e, r, at=12.0, **s), P.door(r, k, at=90.0, w=0.95, **s)
     P.dress()
 
 
@@ -229,15 +250,28 @@ def yemeni_room(D):
 
 @draws("way/29952155")
 def tower_580(I, b):
-    """The restaurant behind the one door of the front; the flats above and what lies beside it stay shut."""
+    """The restaurant behind the one door of the front, with a second room to the west; to the east and behind it what the
+    residents share. The flats above stay shut."""
     P = House(I, b, "T7", "U4", "S")
     d = b.doors[0]
     P.floors((0.0, 3.5))
     r = P.room(0, "hot pot", "room", (12.4, None, 25.4, 12.0), hot_pot, opts=fin("east_tile_slate", "#EADFCB/plaster", "east_black", "#3A2420/wood", dado=("#7C1E22/wood", 1.1), walls={"back": "#7C1E22/plaster", "right": "east_slats_dark"}))
-    k = P.room(0, "hot pot kitchen", "kitchen", (12.4, 12.12, 20.0, 17.6), kitchen, opts=dict(KITCHEN, h=3.0))
+    k = P.room(0, "hot pot kitchen", "kitchen", (12.4, 12.12, 20.0, None), kitchen, opts=dict(KITCHEN, h=3.1))
     w = P.room(0, "hot pot washroom", "bath", (20.12, 12.12, 23.0, 14.6), washroom, opts=dict(WASH, h=2.7))
     I.entry(r, d)
     P.door(r, k, at=18.9, w=0.95, leaf="door_dark", style="vision"), P.door(r, w, at=21.6, leaf="door_dark")
+    a = P.room(0, "party room", "room", (None, None, 12.28, 12.0), more.party_room, opts=fin("east_tile_slate", "#EADFCB/plaster", "east_black", "#3A2420/wood", dado=("#7C1E22/wood", 1.1), walls={"back": "#7C1E22/plaster"}))
+    P.gap(r, a, at=11.0, w=1.5, h=2.4)
+    q = P.room(0, "staff room", "room", (None, 12.12, 12.28, None), more.staff_room, opts=fin("east_tile_quarry", "#E9E6DF/plaster", h=3.1))
+    P.door(k, q, at=16.0, leaf="door_dark")
+    pale, soft = fin("east_concrete", "#E9E6DF/plaster", "ceiling_white", "trim_grey", h=3.2), fin("east_boards_ash", "#E3DDD0/plaster", "ceiling_white", "oak_dark", walls={"left": "#5E7F78/plaster"})
+    l = P.room(0, "residents' lounge", "room", (25.52, None, None, 13.0), more.residents_lounge, opts=soft)
+    c = P.room(0, "residents' passage", "hall", (25.52, 13.12, 27.2, 21.9), _sets.hall, seat=False, coats=False, opts=pale)
+    g = P.room(0, "gym", "room", (27.32, 13.12, None, 21.9), more.gym, opts=dict(pale, floor_mat="east_boards_dark"))
+    y = P.room(0, "laundry", "room", (20.12, 22.02, 30.6, None), more.wash_room, opts=dict(pale, floor_mat="east_tile_cream"))
+    z = P.room(0, "bicycle room", "cellar", (30.72, 22.02, None, None), more.bicycle_room, opts=pale)
+    d = dict(leaf="door_oak", style="vision")
+    P.door(r, l, at=11.0, w=0.95, **d), P.door(l, c, at=26.4, **d), P.door(c, g, at=17.6, **d), P.door(c, y, at=26.4, **d), P.door(y, z, at=24.4, **d)
     P.dress()
 
 
@@ -246,7 +280,7 @@ def hot_pot(D):
     u0, v0, u1, v1 = D.r.rect
     pot = ("east_hotpot", 0.0, 0.62, 90)
     t = dict(tint="#7C1E22", tint2="#4A3026")
-    booths(D, [(u0 + 0.03, v0 + v) for v in (1.3, 3.2, 5.1, 7.0, 8.9)], 90, ([pot], [pot, ("east_soy", 0.55, 0.3, 90)]), **t)
+    booths(D, [(u0 + 0.03, v0 + v) for v in (1.3, 3.2, 5.1, 7.0)], 90, ([pot], [pot, ("east_soy", 0.55, 0.3, 90)]), **t)
     booths(D, [(u1 - 0.03, v0 + v) for v in (1.3, 3.2, 5.1, 7.0)], 270, ([pot, ("east_soy", 0.55, 0.3, 90)], [pot]), **t)
     for i, (u, v) in enumerate(((4.0, 4.0), (4.0, 6.4), (8.9, 4.0), (8.9, 6.4), (3.4, 1.6), (9.6, 1.6))):
         table(D, "table_canteen", u0 + u, v0 + v, 0, "chair_dining", "4long", (("east_hotpot", 0, 0),), _tint="#4A3026", tint="#B98A3E", tint2="#3A2420")
@@ -255,7 +289,7 @@ def hot_pot(D):
     if k:
         D.on(k[0], "till", 0.1, 0, 180), D.on(k[-1], "flats_bamboo", 0.2, 0)
     D.wall("fridge_drinks", "any", D.side("back"), front=0.6, tint="#7C1E22"), D.wall("east_sake", 1.6, D.side("back"), front=0), D.wall("flats_menu", "any", D.side("back"), front=0, y=-0.2)
-    lamps(D, "east_lantern_low", [(u0 + 0.75, v0 + v) for v in (1.3, 3.2, 5.1, 7.0, 8.9)] + [(u1 - 0.75, v0 + v) for v in (1.3, 3.2, 5.1, 7.0)], "#B8863C")
+    lamps(D, "east_lantern_low", [(u0 + 0.75, v0 + v) for v in (1.3, 3.2, 5.1, 7.0)] + [(u1 - 0.75, v0 + v) for v in (1.3, 3.2, 5.1, 7.0)], "#B8863C")
     lamps(D, "flats_lantern_big", [(u0 + u, v0 + v) for u, v in ((4.0, 4.0), (4.0, 6.4), (8.9, 4.0), (8.9, 6.4), (6.5, 2.0), (6.5, 9.2))], "#D9472F")
     lamps(D, "downlight", [(u0 + 6.5, v0 + v) for v in (4.0, 6.2)] + [(u1 - 2.6, v1 - 0.8)])
     D.pictures(2, ("picture_landscape", "picture_abstract"), D.side("left") + D.side("right"))
@@ -280,6 +314,10 @@ def beacon_636(I, b):
     ck = P.room(0, "curry kitchen", "kitchen", (None, 23.32, 8.58, 28.4), kitchen, opts=dict(KITCHEN, h=3.2))
     kk = P.room(0, "chicken kitchen", "kitchen", (14.0, 14.32, None, 19.6), kitchen, "fryer", "fryer", opts=dict(KITCHEN, h=3.2))
     w1 = P.room(0, "washroom", "bath", (11.14, 14.32, 13.88, 16.9), washroom, opts=dict(WASH, h=2.7))
+    pr = P.room(0, "cold kitchen", "kitchen", (11.14, 19.72, None, 26.6), kitchen, opts=dict(KITCHEN, h=3.6))
+    sr = P.room(0, "staff room", "room", (11.14, 26.72, None, None), more.staff_room, opts=fin("east_tile_quarry", "#E9E6DF/plaster", h=3.6))
+    cs = P.room(0, "curry store", "cellar", (None, 28.52, 11.02, None), store, opts=dict(KITCHEN, h=3.6))
+    P.door(kk, pr, at=16.0, w=0.9, leaf="door_steel", style="vision"), P.door(pr, sr, at=13.0, leaf="door_dark"), P.door(ck, cs, at=6.8, leaf="door_steel")
     st = P.room(0, "skewer store", "cellar", (8.72, 17.14, 11.0, 20.0), store, opts=dict(KITCHEN, h=2.9))
     lf = dict(leaf="door_dark", style="glass", glazed=0.85, w=1.0, h=2.2)
     P.door(h, z, at=3.2, **lf), P.door(h, c, at=13.0, **lf), P.door(h, k, at=3.2, **lf)
@@ -395,7 +433,8 @@ def korean_chicken(D):
 
 @draws("relation/20512578")
 def warren(I, b):
-    """Only the four shops of the podium's front, each with its own door; the dormitory behind and above stays shut.
+    """The shops of the podium's front, each with its own door, the cash machines and the lobby of the main entrance; the
+    dormitory behind and above stays shut.
     Where they lie: refs/survey/warren-today.md (metres from the west corner; here u runs from the east)."""
     P = House(I, b, "T7", "U4", "S")
     P.floors((0.0, 4.1))
@@ -411,6 +450,11 @@ def warren(I, b):
     sk = P.room(0, "rice kitchen", "kitchen", None, kitchen, opts=staff, poly=four(*(43.0, 9.32, 50.0, 13.4)))
     I.entry(s, b.doors[7], glazed=1.0, style="glass")
     P.door(s, sk, at=44.2, w=0.9, leaf="door_steel", style="vision")
+    a = P.room(0, "cash machines", "room", None, more.cash_machines, opts=fin("east_tile_slate", "#F3F3F1/plaster", "ceiling_grid", "trim_grey", h=3.9), poly=four(*(29.7, 0.42, 38.86, 4.6)))
+    P.gap(s, a, at=3.2, w=1.4, h=2.4)
+    m = P.room(0, "dormitory lobby", "hall", None, more.dormitory_lobby, opts=fin("east_tile_cream", "#E4DFD3/plaster", "ceiling_grid", "trim_dark", h=3.7, walls={"back": "#9A3B34/plaster"}), poly=four(*(86.0, 1.5, 104.0, 11.0)))
+    for i in (0, 11, 12):
+        I.entry(m, b.doors[i], glazed=1.0, style="glass")
     t = P.room(0, "corner store", "room", None, corner_store, opts=fin("east_tile_cream", "#EFEDE6/plaster", "ceiling_grid", "#1F4E96", dado=("#1F4E96/plaster", 0.3), h=3.7), poly=four(*(130.7, 0.75, 150.9, 11.6)))
     ts = P.room(0, "store room", "cellar", None, store, opts=staff, poly=four(*(138.0, 11.72, 144.6, 15.2)))
     I.entry(t, b.doors[15], glazed=1.0, style="glass"), I.entry(t, b.doors[16], glazed=1.0, style="glass")
