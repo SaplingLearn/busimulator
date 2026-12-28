@@ -102,6 +102,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   const near = createPersonInstanceGeometry(personGeometry(0), capacity, personGeometry(1)); // each throws its shadow with the next coarser body
   const far = createPersonInstanceGeometry(personGeometry(1), capacity, personGeometry(2));
   const dist = createPersonInstanceGeometry(personGeometry(2), capacity, personGeometry(3));
+  const fine = new Float32Array(capacity).fill(1); // setDetail()
   const lit = room ? new Float32Array(capacity * 6) : null; // the light where each person is: from above, from below
   if (room) for (const g of [near, far, dist]) {
     g.lit = new THREE.InstancedInterleavedBuffer(new Float32Array(capacity * 6), 6, 1).setUsage(THREE.DynamicDrawUsage);
@@ -315,7 +316,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
         const b = blend[i]; animOut[4] = b * b * (3 - 2 * b);
       }
 
-      if (!cam || (d < closeUp && !glass)) writeRecord(near, nNear++, i);
+      if (!cam || (d < closeUp * fine[i] && !glass)) writeRecord(near, nNear++, i);
       else if (d < middle) writeRecord(far, nFar++, i);
       else if (d >= CAST_DISTANCE || lit) writeRecord(dist, nDist++, i);
       else { // the first one that throws no shadow makes room at the end
@@ -350,6 +351,8 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     object, capacity,
     get count() { return count; },
     /** The detailed body only up to this share of lodDistance (the triangle budget in src/main.js). */
+    /** Person i gets the detailed body only within `share` of the usual distance. */
+    setDetail(i, share) { fine[i] = share; },
     setCloseUp(share) { closeUp = lodDistance * share; },
     /** Seen from a room through its panes: nobody gets the detailed body, the middle one only up to `far` m, and nobody is drawn beyond `most`. */
     setGlass(on, far = farDistance, most = maxDistance) { glass = on; middle = on ? far : farDistance; reach = on ? most : maxDistance; },

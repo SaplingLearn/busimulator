@@ -214,7 +214,10 @@ export function createErrands(ctx, { people, storage } = {}) {
     if (who) {
       const F = followers[who];
       if (!joined && !away) { F.join(pl, P.yaw); F.gone = told ? F.gone : 0; joined = true; } // (after a reload)
-      if (joined) F.step(dt, pl, away);
+      const aboard = joined && !!c.ride?.escort(F, dt), heard = joined ? c.ride?.word() : null; // in a trolley he gets on too, or waits, and says so
+      if (joined && !aboard) F.step(dt, pl, away);
+      if (heard && who === 'person') voice?.({ who: def.along.name, line: heard === 'on' ? 'Is this ours? Then I am coming too.' : 'Go ahead. I will wait here for you.' }, p.x, p.z, 9);
+      else if (heard) voice?.({ who: def.along.name, line: heard === 'on' ? 'He hops in after you. He has done this before.' : 'He sits down on the platform. He will wait.' }, p.x, p.z, 9);
       const r = def.along.remarks; if (r && joined && !away && told < r.length && F.gone > r[told].after && F.dist < 5) { voice?.({ who: def.along.name, line: r[told].line }, p.x, p.z, 9); told++; }
     } else joined = false;
     if (now && def.slow && !away) { // what must not be shaken

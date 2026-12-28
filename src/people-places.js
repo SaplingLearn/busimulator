@@ -28,6 +28,7 @@
 /** Seat height of the 'sit' pose (src/character.js SIT_SEAT_HEIGHT; not imported: no three.js here). */
 /** sqrt(a² + b²): Math.hypot takes a rest argument and allocates on every call. */
 const hyp = (a, b) => Math.sqrt(a * a + b * b);
+import { SECTIONS as CAR_SECTIONS, doorS, served } from './tram-car.js';
 import { atOnce, baked } from './baked.js';
 import { ARENA_BENCHES, ARENA_RACKS } from './arena-plaza.js';
 import { CDS_SEATS } from './cds-grounds.js';
@@ -800,7 +801,12 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   for (const pl of platforms) {
     const st = layout.stops[pl.stop];
     const usable = st.width - 1.0 - 0.45;           // from 1 m back from the edge to 0.45 m off the back
-    for (let s = pl.s0 + st.ramp + 1.2, k = 0; s < pl.s1 - st.ramp - 0.8; s += 1.35, k++) {
+    // near where the doors will be (src/tram-car.js), beside them and not before them, and a few anywhere
+    const at = [], from = pl.s0 + st.ramp + 1.2, to = pl.s1 - st.ramp - 0.8;
+    for (let i = 0; i < CAR_SECTIONS.length; i++) if (served(st, pl.side, i)) for (const o of [-1.25, 1.25, -2.1, 2.1, -2.95, 2.95]) at.push(doorS(st, pl.side, i) + o);
+    for (let s = from; s < to; s += 5.4) if (at.every((q) => Math.abs(q - s) > 0.8)) at.push(s);
+    for (let k = 0; k < at.length; k++) {
+      const s = at[k]; if (s < from || s > to || CAR_SECTIONS.some((_, i) => Math.abs(doorS(st, pl.side, i) - s) < 0.95) || at.some((q, i) => i < k && Math.abs(q - s) < 0.7)) continue;
       const inShelter = st.shelters.some((sh) => sh.side === pl.side && s > sh.s0 - 0.4 && s < sh.s1 + 0.4);
       const mh = st.miniHigh;
       if (mh && mh.side === pl.side && s > mh.s0 - 1 && s < mh.rampEnd + 1) continue;

@@ -420,6 +420,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       wantX = (-s * iz + c * ix) * n * speed;
       wantZ = (-c * iz - s * ix) * n * speed;
     }
+    if (indoors?.wish) { wantX = indoors.wish.x; wantZ = indoors.wish.z; } // a tram's door lets him in or out
     // accelerate toward it
     const dvx = wantX - vel.x, dvz = wantZ - vel.y;
     const dv = Math.hypot(dvx, dvz);
@@ -945,6 +946,12 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     get indoors() { return !!indoors; },
     /** { act(), hint, distance? }: is offered the E key before the bikes are. More than one may be: the nearest gets it. */
     setInteract(i) { if (i && !offers.includes(i)) offers.push(i); },
+    /** What he stands in has moved (src/tram-ride.js): he is at (x, z) now, dy higher and turned by `turn`, camera and all. */
+    carry(x, z, turn, dy) {
+      const c = Math.cos(turn), s = Math.sin(turn), dx = x - pos.x, dz = z - pos.z, ax = focus.x - pos.x, az = focus.z - pos.z, vx = vel.x;
+      pos.set(x, pos.y + dy, z); focus.set(x + ax * c + az * s, focus.y + dy, z - ax * s + az * c); vel.set(vx * c + vel.y * s, vel.y * c - vx * s);
+      yaw = wrapAngle(yaw + turn); lookYaw += turn; camYaw += turn; object.rotation.y = yaw; fromX += dx; fromZ += dz; turnX += dx; turnZ += dz; stillX = NaN;
+    },
     /** Up or down by dy at once, camera and all (a lift). */
     lift(dy) { pos.y += dy; focus.y += dy; updateCamera(0.001); },
     /** Put the player exactly here, without asking the outdoors' collision. */

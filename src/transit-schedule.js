@@ -117,7 +117,7 @@ function evalTrip(trip, tau) {
   while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (ps[mid].t0 <= tau) lo = mid; else hi = mid - 1; }
   const p = ps[lo];
   const dt = Math.min(p.dur, Math.max(0, tau - p.t0));
-  return { d: p.d0 + p.v0 * dt + 0.5 * p.a * dt * dt, v: p.v0 + p.a * dt, stop: p.stop ?? null };
+  return { d: p.d0 + p.v0 * dt + 0.5 * p.a * dt * dt, v: p.v0 + p.a * dt, stop: p.stop ?? null, u: tau - p.t0 };
 }
 
 const cache = new WeakMap();
@@ -161,10 +161,39 @@ export function trainsAt(t, line = B_BRANCH_LINE, svc = SERVICE) {
         v: e.v,
         dwelling: e.stop !== null,
         stop: e.stop !== null ? stops[e.stop].id : null,
+        n, u: e.stop !== null ? e.u : -1, // the number of the trip; seconds since it stopped, or -1
       });
     }
   }
   return out;
+}
+
+/** An empty answer for placeOf(). */
+export const createPlace = () => ({ dir: 1, n: 0, on: false, s: 0.5, v: 0.5, stop: -1, next: -1, u: 0.5 });
+/**
+ * One train at clock value t, without a new object: trip n of direction dir into `out`: on: is it on its way?, s, v as in trainsAt();
+ * stop: where it stands, next: where it stops next (numbers in line.stops, -1: nowhere); u: seconds since it stopped, or -1.
+ */
+export function placeOf(dir, n, t, out, line = B_BRANCH_LINE, svc = SERVICE) {
+  const tr = trips(line, svc), trip = dir === 1 ? tr.out : tr.in, ps = trip.pieces, tau = t - ((dir === 1 ? svc.outboundPhase : svc.inboundPhase) + n * svc.headway), many = line.stops.length;
+  let lo = 0, hi = ps.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (ps[mid].t0 <= tau) lo = mid; else hi = mid - 1; }
+  const p = ps[lo], dt = Math.min(p.dur, Math.max(0, tau - p.t0)), d = p.d0 + p.v0 * dt + 0.5 * p.a * dt * dt;
+  out.dir = dir; out.n = n; out.on = tau >= 0 && tau <= trip.duration; out.s = dir === 1 ? line.enter + d : line.exit - d; out.v = p.v0 + p.a * dt;
+  const stops = (k) => (dir === 1 ? k : many - 1 - k), at = p.stop ?? -1; let next = -1;
+  for (let i = lo + 1; i < ps.length && next < 0; i++) if (ps[i].stop != null) next = stops(ps[i].stop);
+  out.stop = at < 0 ? -1 : stops(at); out.next = next; out.u = at < 0 ? -1 : tau - p.t0;
+  return out;
+}
+/** The first moment from t on at which a train of direction dir passes chainage s; out: which one, n. */
+export function whenAt(dir, s, t, out = {}, line = B_BRANCH_LINE, svc = SERVICE) {
+  const q = createPlace(), phase = dir === 1 ? svc.outboundPhase : svc.inboundPhase, most = stopTimes(line, svc)[dir === 1 ? 'outbound' : 'inbound'].duration;
+  for (let n = Math.floor((t - phase - most) / svc.headway); ; n++) {
+    let a = phase + n * svc.headway, b = a + most; placeOf(dir, n, Math.max(a, t), q, line, svc);
+    if (b < t || (q.s - s) * dir > 0) continue; // it is past it
+    a = Math.max(a, t); for (let k = 0; k < 60; k++) { const m = (a + b) / 2; if ((placeOf(dir, n, m, q, line, svc).s - s) * dir >= 0) b = m; else a = m; }
+    out.n = n; out.t = b; return out;
+  }
 }
 
 /** Arrival and departure times (seconds after a trip starts) at each stop, for each direction. */

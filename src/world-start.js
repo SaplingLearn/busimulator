@@ -20,6 +20,7 @@ import { createPeople } from './people.js';
 import { createHappenings } from './happenings/index.js';
 import { EVENTS } from './happenings/all.js';
 import { createDriving } from './driving.js';
+import { createTramRide } from './tram-ride.js';
 import { createErrands } from './errands/index.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
@@ -116,6 +117,8 @@ export async function* startRest(ctx) {
   yield ['traffic', traffic];
   const people = await createPeople(ctx);
   yield ['people', people];
+  ctx.ride = createTramRide(ctx, { people });
+  yield ['ride', ctx.ride]; // the player and others in the trolleys
   const errands = createErrands(ctx, { people }), happenings = createHappenings(ctx, { people, events: [...EVENTS, ...errands.events] });
   errands.setVoice(happenings.say);
   yield ['happenings', happenings]; // club tables and whatever else goes on
