@@ -1555,6 +1555,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     for (let n = 0; n < 40; n++) {
       const r = reason[j];
       if (r === R_.red || r === R_.rail || r === R_.dwell || r === R_.stopsign || r === R_.ped) return true;
+      if (r === R_.none && v[j] > 0) return true; // the light has just turned, the first of them pulls away: it takes a third of a second to pass 0.5 m/s
       const b = blockBy[j];
       if (b < 0 || b === i || !alive[b]) return false;
       if ((r === R_.lead || r === R_.box) && v[b] > 0.5) return true; // a queue that is moving off ahead of him
