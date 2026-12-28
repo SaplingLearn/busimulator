@@ -123,7 +123,7 @@ def court(H):
     from .stuvi import GLASS, MAPLE, front
     _builder.RAILS["stuvi"] = ("steel", "glass", I.mat("sv_maple"), "glass")   # panes under a round rail of maple
     east, west = H.core_east(0), H.core_west(0)
-    H.west_flat(0, west)
+    H.west_doors(west)
     lobby = I.room("lobby", 0, rect=(30.77, 17.9, 48.25, 42.1), floor_mat="sv_maple_floor", ceil_mat="sv_coffer", walls={"back": "sv_panel", "front": "sv_panel"}, **WALLS)
     look = shutters()
     for w in H.b.windows:

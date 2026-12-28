@@ -17,9 +17,8 @@ MATERIALS = {
     "sv_inlay": M("#33241C", gloss=0.35), "sv_wine": M("#552A2E", "carpet"), "sv_checker": M("#66332F", "checker", 0.3, 0.16), "sv_plaid": M("#7F7D76", "checker", 0.3, 0.1), "sv_carpet_brown": M("#6E5F50", "carpet"), "sv_carpet_grey": M("#76777A", "carpet"),
     "sv_cream": M("#EBE1C8", "plaster"), "sv_panel": M("#CDBFA3", "tile", 1.05, 0.02), "sv_coffer": M("#F3F0E6", "grid", 0.62), "sv_soffit": M("#F0EBDC", "plaster"),
     "sv_tile_market": M("#C9B5A2", "tile_brick", 0.3, 0.08, 0.3), "sv_grid_grey": M("#B9B8B2", "grid", 0.62), "sv_yellow": M("#DFA32C", "plaster"), "sv_tile_gloss": M("#DAD3C2", "tile", 0.15, 0.03, 0.55),
-    "sv_navy": M("#25324C"), "sv_slate": M("#33363B", gloss=0.1), "sv_teal": M("#2A7F78", gloss=0.2), "sv_greywood": M("#9A9288", "wood", gloss=0.12), "sv_bath_tile": M("#E9E7DF", "tile", 0.1, 0.03, 0.4),
-    "sv_bath_dot": M("#2B3A5E", gloss=0.4), "sv_oak_door": M("#C8904F", "wood", gloss=0.2), "sv_laundry_tile": M("#D8D3C6", "tile", 0.3, 0.05, 0.3), "sv_laundry_grey": M("#A6A39A", "tile", 0.3, 0.05, 0.3), "sv_flower": M("#D8642C"), "sv_bark": M("#7A6248"), "sv_white": M("#F1F0EB", gloss=0.35),
-    "sv_top_beige": M("#C9B690", gloss=0.25), "sv_orange": M("#D9642E"), "sv_leaf": M("#3F6B35"), "sv_leaf_pale": M("#6F9450"), "sv_door_white": M("#F2F1EC", gloss=0.4),
+    "sv_navy": M("#25324C"), "sv_slate": M("#33363B", gloss=0.1), "sv_teal": M("#2A7F78", gloss=0.2), "sv_greywood": M("#9A9288", "wood", gloss=0.12), "sv_oak_door": M("#C8904F", "wood", gloss=0.2), "sv_laundry_tile": M("#D8D3C6", "tile", 0.3, 0.05, 0.3), "sv_laundry_grey": M("#A6A39A", "tile", 0.3, 0.05, 0.3), "sv_flower": M("#D8642C"), "sv_bark": M("#7A6248"), "sv_white": M("#F1F0EB", gloss=0.35),
+    "sv_top_beige": M("#C9B690", gloss=0.25), "sv_orange": M("#D9642E"), "sv_leaf": M("#3F6B35"), "sv_leaf_pale": M("#6F9450"),
 }
 
 
@@ -327,86 +326,3 @@ def parts(K):
     for y in (0.55, 1.5):
         p.far.quad("#39434E", (-0.2, y - 0.2, 0.785), (0.2, y - 0.2, 0.785), (0.2, y + 0.2, 0.785), (-0.2, y + 0.2, 0.785))
     p.solid(-0.385, 0, 0.385, 0.81, 1.98)
-
-    # ---- the flats -------------------------------------------------------------------------------------------------------
-    p = K.part("sv_bed", tags="bed")                          # head at -z
-    p.tint("fabric_tint")
-    p.box(MAPLE, -0.49, 0, -1.03, 0.49, 0.58, -0.99)
-    p.box(MAPLE, -0.49, 0, 0.99, 0.49, 0.50, 1.03)
-    for s in (-1, 1):
-        p.box(MAPLE, s * 0.475 - 0.015, 0.24, -0.99, s * 0.475 + 0.015, 0.36, 0.99, "-z+z")
-    p.box("fabric_tint", -0.46, 0.33, -0.98, 0.46, 0.54, 0.98, "-y")
-    p.box("linen", -0.34, 0.54, -0.93, 0.34, 0.62, -0.56, "-y")
-    p.solid(-0.49, -1.03, 0.49, 1.03, 0.55)
-    p = K.part("sv_desk", tags="table")                       # maple, a shelf over its back, a drawer unit
-    p.box(TOP, -0.54, 0.71, -0.29, 0.54, 0.74, 0.31)
-    p.box(MAPLE, -0.54, 0, -0.29, -0.5, 1.12, 0.0), p.box(MAPLE, 0.5, 0, -0.29, 0.54, 1.12, 0.0)
-    p.box(MAPLE, 0.16, 0.08, -0.27, 0.5, 0.71, 0.28)
-    p.box(MAPLE, -0.5, 1.08, -0.29, 0.5, 1.11, -0.05)
-    p.box(MAPLE, -0.5, 0.74, -0.29, 0.5, 1.08, -0.275)
-    p.box("books", -0.45, 1.11, -0.26, 0.0, 1.33, -0.08)
-    p.box("lamp_warm", -0.1, 1.05, -0.2, 0.3, 1.075, -0.12)
-    p.solid(-0.54, -0.29, 0.54, 0.31, 0.74), p.solid(-0.54, -0.29, 0.54, -0.05, 1.12)
-    p.light(0.1, 1.0, -0.1, 0.25)
-    p = K.part("sv_dresser", mount="wall", tags="storage")
-    p.box(TOP, -0.40, 0, 0, 0.40, 0.92, 0.50, "-z")
-    for k in range(4):
-        y = 0.08 + 0.21 * k
-        p.box(MAPLE, -0.385, y, 0.50, 0.385, y + 0.195, 0.515, "-z")
-        p.box("steel_dark", -0.06, y + 0.09, 0.515, 0.06, y + 0.105, 0.53, "-z")
-    p.solid(-0.40, 0, 0.40, 0.52, 0.92)
-    p = K.part("sv_closet", mount="wall", tags="storage")     # the doors of a built-in closet
-    p.box("trim_white", -0.56, 0, 0, 0.56, 2.12, 0.02, "-z")
-    for s in (-1, 1):
-        p.box("sv_door_white", min(s * 0.012, s * 0.5), 0.02, 0.02, max(s * 0.012, s * 0.5), 2.05, 0.045, "-z")
-        p.box("steel", s * 0.05 - 0.01, 0.98, 0.045, s * 0.05 + 0.01, 1.1, 0.07)
-    for name, w in (("sv_kitchen", 3.2), ("sv_kitchen_short", 2.4)):      # fridge, stove with the microwave over it, sink: white
-        p = K.part(name, mount="wall", tags="kitchen")
-        a = -w / 2
-        p.box("sv_white", a, 0.02, 0.02, a + 0.74, 1.72, 0.70, "-z")
-        p.box("#C9C8C2", a, 1.18, 0.70, a + 0.74, 1.19, 0.702, "-z")
-        p.box("#B9B9B4", a + 0.68, 0.7, 0.70, a + 0.70, 1.14, 0.74), p.box("#B9B9B4", a + 0.68, 1.23, 0.70, a + 0.70, 1.5, 0.74)
-        b = a + 0.78 if w < 3 else w / 2 - 0.78
-        p.box("sv_white", b, 0.0, 0.0, b + 0.76, 0.90, 0.64, "-z")
-        p.box("plastic_black", b + 0.02, 0.22, 0.64, b + 0.74, 0.74, 0.66, "-z")
-        p.box("steel", b + 0.1, 0.70, 0.66, b + 0.66, 0.72, 0.70)
-        p.box("sv_white", b, 0.90, 0, b + 0.76, 1.06, 0.08, "-z")
-        for x, z, r in ((0.2, 0.2, 0.09), (0.56, 0.2, 0.075), (0.2, 0.46, 0.075), (0.56, 0.46, 0.09)):
-            p.cyl("plastic_black", b + x, z, 0.90, 0.915, r, n=8)
-        p.box("#D8D7D2", b, 1.42, 0, b + 0.76, 1.82, 0.38, "-z"), p.box("#23262A", b + 0.05, 1.48, 0.38, b + 0.54, 1.76, 0.385, "-z")
-        c0, c1 = (b + 0.76, w / 2) if w < 3 else (a + 0.78, b)
-        p.box("sv_door_white", c0, 0.1, 0, c1, 0.87, 0.58, "-z"), p.box("plastic_black", c0, 0, 0, c1, 0.1, 0.52, "-z+y")
-        p.box("#E2D8C4", c0, 0.87, 0, c1, 0.91, 0.63, "-z"), p.box("#E2D8C4", c0, 0.91, 0, c1, 1.02, 0.02, "-z")
-        m = (c0 + c1) / 2
-        p.box("steel", m - 0.27, 0.905, 0.12, m + 0.27, 0.915, 0.50), p.box("#8E9396", m - 0.23, 0.9151, 0.16, m + 0.23, 0.916, 0.46)
-        p.rod("chrome", (m, 0.91, 0.09), (m, 1.14, 0.09), 0.012, 5), p.rod("chrome", (m, 1.14, 0.09), (m, 1.10, 0.27), 0.011, 5)
-        for x0, x1, y0, z1 in ((c0, c1, 1.42, 0.33), (b, b + 0.76, 1.84, 0.33), (a, a + 0.74, 1.80, 0.45)):
-            p.box("sv_door_white", x0, y0, 0, x1, 2.18, z1, "-z")
-            n = max(1, round((x1 - x0) / 0.42))
-            for k in range(1, n):
-                p.box("#C4C2BA", x0 + (x1 - x0) * k / n - 0.004, y0 + 0.01, z1, x0 + (x1 - x0) * k / n + 0.004, 2.17, z1 + 0.001, "-z-x+x")
-        for k in range(1, max(2, round((c1 - c0) / 0.42))):
-            x = c0 + (c1 - c0) * k / max(2, round((c1 - c0) / 0.42))
-            p.box("#C4C2BA", x - 0.004, 0.12, 0.58, x + 0.004, 0.86, 0.581, "-z-x+x")
-        p.box("lamp_white", c0 + 0.2, 1.405, 0.1, c1 - 0.2, 1.42, 0.16, "+y")
-        p.light(m, 1.36, 0.3, 0.4)
-        p.solid(-w / 2, 0, w / 2, 0.72, 1.8)
-    p = K.part("sv_vanity", mount="wall", tags="bath")
-    p.box("sv_door_white", -0.42, 0.08, 0, 0.42, 0.80, 0.50, "-z"), p.box("#C4C2BA", -0.004, 0.1, 0.5, 0.004, 0.78, 0.501, "-z-x+x")
-    p.box("#EDE8DC", -0.45, 0.80, 0, 0.45, 0.84, 0.54, "-z")
-    p.cyl("porcelain", 0, 0.28, 0.838, 0.845, 0.2, n=12), p.cyl("#D5D6D4", 0, 0.28, 0.845, 0.846, 0.165, n=12)
-    p.rod("chrome", (0, 0.84, 0.07), (0, 0.96, 0.16), 0.014, 5)
-    p.box("mirror", -0.42, 1.05, 0, 0.42, 1.92, 0.012, "-z"), p.box("lamp_white", -0.3, 1.98, 0, 0.3, 2.06, 0.08, "-z")
-    p.light(0, 2.0, 0.2, 0.7)
-    p.solid(-0.45, 0, 0.45, 0.54, 0.84)
-    p = K.part("sv_tub", mount="wall", tags="bath")           # tub with a white curtain drawn half way
-    p.box("porcelain", -0.76, 0, 0.70, 0.76, 0.50, 0.76)
-    p.box("porcelain", -0.76, 0.46, 0, 0.76, 0.50, 0.06, "-z"), p.box("porcelain", -0.76, 0.12, 0.06, 0.76, 0.14, 0.70, "-z+z")
-    for s in (-1, 1):
-        p.box("porcelain", s * 0.73 - 0.03, 0.14, 0.06, s * 0.73 + 0.03, 0.50, 0.70, "-z+z")
-    p.rod("chrome", (-0.76, 2.0, 0.72), (0.76, 2.0, 0.72), 0.012, 5)
-    for k in range(6):
-        x, z = 0.74 - 0.11 * k, (0.70, 0.75)
-        p.sheet("linen", (x - 0.11, 0.3, z[k % 2]), (x, 0.3, z[1 - k % 2]), (x, 1.99, z[1 - k % 2]), (x - 0.11, 1.99, z[k % 2]))
-    p.rod("chrome", (-0.7, 1.95, 0.02), (-0.62, 1.88, 0.2), 0.012, 5)
-    p.solid(-0.76, 0, 0.76, 0.76, 0.5)

@@ -1,13 +1,13 @@
-"""Student Village I (10 Buick Street): the lower level, the court level with lobby and market, sixteen storeys of flats, the room on top.
+"""Student Village I (10 Buick Street): the lower level, the court level with lobby and market, the corridors of the sixteen storeys above, the room on top.
 
 The house is two slabs with a link between them. The court lies one storey above Buick Street and the north court, so what one enters
 from the court is the first floor and what lies under it the lower level. Plan: u north from the south end, v west from Buick Street:
 east slab v 0 to 17.6 (15 storeys), link u 30.4 to 48.7 (9), west slab v 42.3 to 59.7 (18). READ, LOOK, OWNER or ESTIMATE, item by item:
-refs/survey/stuvi-inside.md. Lobby, market and lower level are furnished in _stuvi_rooms.py, the flats in _stuvi_flats.py.
+refs/survey/stuvi-inside.md. Lobby, market and lower level are furnished in _stuvi_rooms.py. The flats
+cannot be entered (OWNER, 28 December 2026: nobody walks into the rooms of any dormitory): their doors are shut and nothing is built behind them.
 """
 from . import _facade, _sets, _stuvi_rooms as R
 from ._dress import Dress
-from ._stuvi_flats import STEP, Flat, halves, height
 from ._stuvi_kit import MATERIALS, parts                    # noqa: F401  (make_interiors.py reads both here)
 
 REF = "way/29927783"
@@ -20,13 +20,17 @@ HALL = dict(floor_mat="sv_carpet_brown", wall_mat="sv_cream", ceil_mat="ceiling_
 STAIRS = dict(floor_mat="vinyl_grey", wall_mat="paint_white", ceil_mat="ceiling_white", skirting="trim_grey", lamps="always", windows=False)
 
 
+def height(k):
+    """The floor of storey k above the court: k 0 is the first floor of the house, k -1 the lower level."""
+    return -4.5 if k < 0 else 0.0 if k == 0 else 4.5 + 3.06 * (k - 1)
+
+
 class House:
     def __init__(self, I, b):
         self.I, self.b = I, b
         for k in range(-1, TOP + 1):
             h = 3.9 if k < 1 else 3.5 if k == TOP else 2.72
             I.floor(k, y=height(k), h=h, label="B" if k < 0 else str(k + 1))
-        halves(b, ((0, 52.1, 41, 43), (0, 60.8, 41, 43), (0, 26.7, 17, 19), (0, 17.9, 17, 19), (1, 20.4, 48, 50)))
         I.even_windows()
         self.east, self.west, self.up_e, self.up_w, self.later = {}, {}, {}, {}, []
 
@@ -81,37 +85,47 @@ class House:
     def shut(self, r, wall, at, **o):
         self.I.shut_door(r, wall, at, w=0.88, h=2.05, style="flush", **{**MAPLE, **o})
 
-    # ---- storeys of flats -------------------------------------------------------------------------------------------------
-    def flats(self, k):
+    # ---- the storeys above -------------------------------------------------------------------------------------------------
+    def homes(self, k):
+        """Lift halls and corridors, the doors of the flats shut."""
         I = self.I
         if k <= 14:
             e = self.core_east(k)
-            f = Flat(I, k, "flat", (22.2, 17.3), 180, 8.1, (-7.0, -4.5), (4.3, 6.8), look=0)
-            f.door(f.living, e, -1.3, w=0.9, into=f.living, **{**MAPLE, "style": "flush"})
-            for u in (40.4, 23.9, 12.2):
-                self.shut(e, "front", u)
-            self.shut(e, "back", 12.2), self.shut(e, "right", 13.7), self.shut(e, "left", 8.25, leaf="door_steel", frame="trim_grey")
+            for u in (12.2, 17.8, 23.9, 40.4):
+                self.shut(e, "front", u), self.mat(e, u, 7.72)
+            for u in (12.2, 17.4, 23.5, 28.9):
+                self.shut(e, "back", u), self.mat(e, u, 8.78)
+            self.shut(e, "right", 13.7), self.shut(e, "left", 8.25, leaf="door_steel", frame="trim_grey")
+            I.wall_put(e, "auto_pins", "right", 15.6), I.wall_put(e, "picture_landscape", "back", 14.8, tint=R.FRAME), I.wall_put(e, "picture_abstract", "back", 26.2, tint=R.FRAME)
+            I.put(e, "sv_plant_low", 39.3, 12.5, tint="#26282B")
         w = self.core_west(k)
-        self.west_flat(k, w)
+        self.west_doors(w)
         if k <= 8:
             r = I.room(f"link corridor {k}", k, rect=(38.05, 17.32, 39.58, 42.23), **HALL)
             I.opening(e, r, w=1.5, h=2.4, at=38.8, frame="sv_maple"), I.opening(w, r, w=1.5, h=2.4, at=38.82, frame="sv_maple")
-            f = Flat(I, k, "small flat", (48.3, 25.1), 90, 8.6, (-7.2, -4.7), look=1)
-            f.door(f.living, r, -1.3, w=0.9, into=f.living, **{**MAPLE, "style": "flush"})
             for v in (24.0, 33.7):
-                self.shut(r, "left", v)
-            self.shut(r, "right", 34.6)
+                self.shut(r, "left", v), self.mat(r, 38.32, v, True)
+            for v in (23.8, 34.6):
+                self.shut(r, "right", v), self.mat(r, 39.31, v, True)
+            I.wall_put(r, "picture_landscape", "left", 28.8, tint=R.FRAME), I.wall_put(r, "picture_abstract", "right", 19.6, tint=R.FRAME), I.wall_put(r, "dw_poster_board", "left", 38.6)
             for v in (20.0, 25.0, 30.0, 35.0, 40.0):
                 I.ceil_put(r, "auto_down", 38.8, v)
             for v in (28.5, 38.0):
                 I.wall_put(r, "sconce_up", "right", v)
 
-    def west_flat(self, k, w):
-        f = Flat(self.I, k, "west flat", (56.6, 42.86), 0, 7.52, (-7.0, -4.5), (4.2, 6.6), look=2)
-        f.door(f.living, w, -1.3, w=0.9, into=f.living, **{**MAPLE, "style": "flush"})
+    def mat(self, r, u, v, turned=False):
+        """A mat before a door."""
+        a, b = (0.22, 0.36) if turned else (0.36, 0.22)
+        R.field(self.I, r, "mat_dark", u - a, v - b, u + a, v + b, y=0.012)
+
+    def west_doors(self, w):
         for u in (64.2, 53.8, 47.4, 38.4):
-            self.shut(w, "back", u)
-        self.shut(w, "front", 64.2), self.shut(w, "left", 46.2), self.shut(w, "right", 51.3, leaf="door_steel", frame="trim_grey")
+            self.shut(w, "back", u), self.mat(w, u, 51.83)
+        for u in (49.2, 55.3, 64.2):
+            self.shut(w, "front", u), self.mat(w, u, 50.77)
+        self.shut(w, "left", 46.2), self.shut(w, "right", 51.3, leaf="door_steel", frame="trim_grey")
+        self.I.wall_put(w, "auto_pins", "front", 52.3), self.I.wall_put(w, "picture_landscape", "front", 59.6, tint=R.FRAME), self.I.wall_put(w, "picture_abstract", "back", 61.4, tint=R.FRAME)
+        self.I.put(w, "sv_plant_low", 41.7, 42.9, tint="#26282B")
 
     def lifts(self):
         self.I.lift((33.5, 12.7, 35.45, 14.85), [(k, r, "left") for k, r in sorted(self.east.items())], "A")
@@ -123,7 +137,7 @@ def build(I, b):
     R.lower(H)
     R.court(H)
     for k in range(1, TOP):
-        H.flats(k)
+        H.homes(k)
     R.top(H, TOP)
     H.lifts()
     for r, what in H.later:

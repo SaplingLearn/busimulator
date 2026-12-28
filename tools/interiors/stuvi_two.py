@@ -57,7 +57,7 @@ def build(I, b):
     lift = rm("lift lobby", (23.6 + G, 8.3, 36.5, 11.8), R.lift_hall, dict(front=3, back=3), False, **fin("dw_sand_tile", "dw_maple_panel", "ceiling_white", h=3.1))
     hub = rm("hall", (36.5 + G, 7.2, 47.0, 15.4), v2_hub, **fin("dw_sand_tile", "#EDE7D8", walls={"right": "dw_maple_panel"}, h=3.4))
     lounge = rm("lounge", (None, None, 15.9, 7.2 - G), v2_lounge, **fin("dw_carpet_sand", "#EFE9DA", h=5.4))
-    music = rm("practice", (15.9 + G, None, 20.8, 7.2 - G), R.music, "#5A2620", **fin("dw_carpet_sand", "#54585A", h=3.5))
+    music = rm("practice", (15.9 + G, None, 20.8, 7.2 - G), R.music, "#5A2620", **fin("dw_carpet_sand", "#D9D2C2", walls={"right": "#8B918C/plaster"}, h=3.5))
     multi = rm("common room", (20.8 + G, None, 34.3, 6.0), v2_multi, **fin("dw_carpet_grey", "#F0EBDD", walls={"left": "#AE6040/plaster"}, h=3.5))
     wash = rm("laundry", (34.3 + G, None, None, 7.2 - G), lambda D: R.laundry(D, "#F2F2EE", "#A9C2D4", most=36), **fin("tile_grey", "#EBD9AE", h=3.4))
     office = rm("office", (23.6 + G, 14.2, 30.35, None), R.office, **fin("carpet_grey", "#EFE9DA", h=3.0))
@@ -96,7 +96,7 @@ def below(I, P, lobby, lift):
     bikes = rm("bicycle room", (None, None, 16.0, None), many_bikes, **fin("concrete", "block_white", "ceiling_white"))
     trunks = rm("storage", ((16.06, 11.92), (28.9, 11.92), (28.9, 14.2), (34.3, 14.2), (34.3, 19.1), (16.06, 19.1)), store, **fin("vinyl_grey", "block_white"))
     play = rm("games room", (34.4 + G, None, None, 8.3 - G), games, **fin("dw_carpet_grey", "#EFE9DA", walls={"right": "#AE6040/plaster"}))
-    music = rm("practice", (34.4 + G, 11.8 + G, 40.4, None), R.music, "#5A2620", **fin("dw_carpet_sand", "#54585A"))
+    music = rm("practice", (34.4 + G, 11.8 + G, 40.4, 16.2), R.music, "#5A2620", **fin("dw_carpet_sand", "#D9D2C2", walls={"right": "#8B918C/plaster"}))
     waste = rm("recycling room", (40.4 + G, 11.8 + G, 47.0, None), recycling, **fin("tile_grey", "block_white"))
     front = rm("bicycle way", (16.0 + G, 8.3, 23.6 - G, 11.8), lower_way, **fin("concrete", "block_white"))
     # down there: a stair between the lobby and the common room, and one of the lifts

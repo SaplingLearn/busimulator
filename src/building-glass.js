@@ -735,7 +735,7 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
   float cover = 0.0, thin = 1.0, leak = 0.0;  // thin: how readily light comes through it here; leak: bare light between the slats
   if (kind == ${HOME} || kind == ${OFFICE}) {
     float drop = s.x < 0.34 ? 0.0 : s.x < 0.9 ? 0.12 + 0.62 * s.x * s.y : 0.985;
-    if (look > 0 && kind == ${OFFICE}) drop = s.x < 0.7 ? 0.0 : 0.3 * s.y;   // where there is a room to be seen the blinds are up
+    if (look > 0) drop = s.x < 0.7 ? 0.0 : 0.3 * s.y;   // where there is a room to be seen the blinds are up
     if (a.life && s.w > 0.86 && drop > 0.1 && drop < 0.9) drop += 0.1 * (q.x - w.rect.x) / max(size.x, 0.3) / max(size.y, 0.5); // one that hangs askew
     float foot = w.rect.w - size.y * drop, slats = max(step(0.5, r.w), step(0.9, s.x)); // (one all the way down is never a plain grey board)
     float edge = clamp((q.y - foot) / max(a.px, 0.002) + 0.5, 0.0, 1.0) * step(0.001, drop);
@@ -745,7 +745,7 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     cloth *= 1.0 - 0.45 * clamp((0.012 - abs(q.y - foot - 0.012)) / max(a.px, 0.002) + 0.5, 0.0, 1.0) * min(1.0, 0.024 / a.px);
     leak = slats * mix(0.075, glassShare(rib, 0.075, w1), seen);
     cover = edge;
-    if (kind == ${HOME} && s.z < 0.5) { // curtains drawn back to the sides
+    if (kind == ${HOME} && look == 0 && s.z < 0.5) { // curtains drawn back to the sides (not before a lobby or a shop under flats)
       float wide = size.x * (0.13 + 0.17 * s.w), in0 = min(q.x - w.rect.x, w.rect.z - q.x) + 0.02 * sin(q.y * 2.1 + s.w * 9.0);
       float c1 = clamp((wide - in0) / max(a.px, 0.002) + 0.5, 0.0, 1.0);
       float fold = 0.8 + 0.2 * sin(q.x * 74.0 + 1.4 * sin(q.y * 1.7) + s.w * 20.0) * (1.0 - smoothstep(0.02, 0.05, a.px));
