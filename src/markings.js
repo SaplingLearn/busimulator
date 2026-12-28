@@ -35,9 +35,7 @@
 //     GROUND_OPTIONS.crossingBars): white ladder, two plain lines, or nothing where none is mapped;
 //     the busy crossings at St Mary's St: red brick pattern edged with white stripes;
 //     The warning panels are part of the ramps (src/street-kerbs.js).
-//   - Marsh Plaza: warm grey-pink granite field with darker banding courses, a plain dark seal
-//     disc with a pale ring on the chapel axis (no emblem, no lettering), the red brick band
-//     between the field and the bollard row.
+//   - Marsh Plaza: square pink granite pavers with dark bands, lawns, beds, the seal (src/marsh-plaza.js).
 //   - the student union plaza: running-bond red brick.
 //   - the north sidewalk along the student union block: red brick band with tree pits at the
 //     street trees that stand in it.
@@ -62,6 +60,7 @@ import { cummingtonCourt } from './cummington-court.js';
 import { paintBorder, trackRuns, without } from './ground-paving.js';
 import { clipBox, sportsPlan } from './sports-fields.js';
 import { metcalfPlaza } from './metcalf-plaza.js';
+import { marshPlaza } from './marsh-plaza.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 /** Distance bands, metres from the camera to the nearest point of a grid cell's box. */
@@ -85,10 +84,8 @@ export const MARKING_COLORS = {
   treePit: 0x594a3d,
   crossBrickA: 0xa2573f,    // terracotta brick pattern at St Mary's St
   crossBrickB: 0x955039,
-  plazaGranite: 0xcdbdb2,   // Marsh Plaza: warm grey-pink pavers
-  plazaBand: 0xa69388,      // ... and the darker banding course
-  seal: 0x252527,
-  sealRing: 0x9a958e,
+  marshPaver: 0xc6b0a7, marshBand: 0x85807f, marshKerb: 0xc2b3a8, // Marsh Plaza (src/marsh-plaza.js): pink granite pavers, the dark bands, edges
+  seal: 0x474a52, sealRing: 0x86968a, sealBronze: 0xa98b6c,     // slate, bronze gone green, bronze rubbed by feet
   unionBrick: 0xa45b45,     // student union plaza, running bond
   unionCourse: 0x8b4a38,
   arenaBrick: 0x9a675b,     // the plaza at the arena (src/arena-plaza.js)
@@ -123,18 +120,6 @@ const BRIDGE_S = 1048;           // BU Bridge chainage
 const BAR = [0.305, 0.915];      // crossing bar along the walk, gap (city sheet A308)
 const RAIL_W = 0.3;              // ladder side rails
 
-// Marsh Plaza in a frame along the bollard row (tools/make_building_models.py CHAPEL_BOLLARD_*:
-// line (87.1, 23.2) -> (216.2, 2.7) local, offset 2 m north, span x 50..113; the chapel axis and
-// front from its two planters, which collision.js records). World = O + t * E + v * N.
-const MARSH = {
-  O: [86.79, -25.18], E: [0.98795, 0.15689],   // N = left of E (north-ish)
-  t: [-37.5, 26.2],          // the bollard span
-  field: [-0.1, 29.9],       // granite field from the bollards to the chapel front (the brick is outside them: air photos)
-  axisT: -7.45,              // the chapel axis
-  sealV: 16.0,               // on the axis
-  sealR: 0.9,                // 1.8 m across (modest of 1.8-2.4 m)
-  bandEvery: 6, bandW: 0.4,  // banding course (spacing not in the survey: ESTIMATE)
-};
 const UNION_BAND_S = [780, 872];     // the student union block, north side (repo Street View)
 // Kenmore Square paving (refs/survey/b5/11-second-pass-transit-and-street.md, READ: "intersection
 // paving Hanover Prest Brick pavers; sidewalks wire-cut brick"; OPEN-ITEMS (b)1). World x, z.
@@ -305,25 +290,7 @@ export async function createMarkings(ctx) {
   }
 
   // ---- 4. plazas ---------------------------------------------------------------------------
-  {
-    const M = MARSH, E = M.E, N = [E[1], -E[0]];
-    const at = (t, v) => [M.O[0] + E[0] * t + N[0] * v, M.O[1] + E[1] * t + N[1] * v];
-    const box = (B, t0, t1, v0, v1, c) => {
-      const p = [at(t0, v0), at(t1, v0), at(t1, v1), at(t0, v1)];
-      B.quad(B.vert(p[0][0], B.y, p[0][1], c), B.vert(p[1][0], B.y, p[1][1], c), B.vert(p[2][0], B.y, p[2][1], c), B.vert(p[3][0], B.y, p[3][1], c));
-    };
-    box(P, M.t[0], M.t[1], M.field[0], M.field[1], col.plazaGranite);
-    const half = M.bandW / 2;
-    for (let t = M.axisT + M.bandEvery / 2 - Math.ceil((M.axisT - M.t[0]) / M.bandEvery) * M.bandEvery; t < M.t[1]; t += M.bandEvery) {
-      if (t - half > M.t[0]) box(P, t - half, t + half, M.field[0], M.field[1], col.plazaBand);
-    }
-    for (let v = M.sealV + M.bandEvery / 2 - Math.ceil((M.sealV - M.field[0]) / M.bandEvery) * M.bandEvery; v < M.field[1]; v += M.bandEvery) {
-      if (v - half > M.field[0]) box(P, M.t[0], M.t[1], v - half, v + half, col.plazaBand);
-    }
-    const [sx, sz] = at(M.axisT, M.sealV);
-    P.disc(sx, sz, M.sealR, P.y, col.seal, 24);
-    ring(L, sx, sz, M.sealR - 0.16, M.sealR - 0.08, 24, col.sealRing);
-  }
+  marshPlaza(P, L, col);
   // (the student union's plaza and the brick before Marsh Plaza's bollards: src/questrom-walks.js, painted with the ground)
   arenaPlaza(P, L, rect, segmentInside, col);
   stuviGrounds(P, L, { rect, ring, inside: segmentInside, hit: insideRing }, col, ground.data, surface);

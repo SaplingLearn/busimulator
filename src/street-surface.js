@@ -27,14 +27,14 @@ import { MIRROR_GLSL, mirrorUniforms } from './look-mirror.js';
 import { MARKS_TILE, RELIEF_LEAN, RELIEF_MEAN, RELIEF_TILE } from './look-grain.js';
 import { PAINT_BODY, PAINT_HEAD, paintPars } from './street-paint.js';
 
-const K = { plain: 0, base: 1, slab: 2, flag: 3, road: 4, lot: 5, fresh: 6, paint: 7, brick: 8, herring: 9, brickRoad: 10, paver: 11, granite: 12, soil: 13, gravel: 14, grass: 15, turf: 16, water: 17, litter: 18, ballast: 19 };
+const K = { plain: 0, base: 1, slab: 2, flag: 3, road: 4, lot: 5, fresh: 6, paint: 7, brick: 8, herring: 9, brickRoad: 10, paver: 11, granite: 12, soil: 13, gravel: 14, grass: 15, turf: 16, water: 17, litter: 18, ballast: 19, square: 20 };
 /** What a colour of PALETTE (src/ground.js) or MARKING_COLORS (src/markings.js) is made of. One that is not here stays plain. */
 export const KIND = {
   base: K.base, outside: K.litter, grass: K.grass, wood: K.grass, pitch: K.turf, water: K.water, parking: K.lot, plaza: K.flag, sidewalk: K.slab, path: K.slab, pathAsphalt: K.lot,
   cycleway: K.gravel, steps: K.granite, road: K.road, laneEdge: K.granite, driveWalk: K.slab, wallCourse: K.paver, kerbBrick: K.brick, roadService: K.lot, walkBrick: K.brick, plazaBrick: K.brick, walkGranite: K.granite, walkBand: K.granite, bedSoil: K.soil, crossing: K.paint, railBed: K.gravel, railTie: K.soil,
   white: K.paint, yellow: K.paint, green: K.paint, seaGreen: K.paint, blue: K.paint, ghost: K.paint, blackout: K.paint, kenmoreAsphalt: K.road,
   granite: K.granite, trackAsphalt: K.fresh, trackBrick: K.brick, buffer: K.herring, charcoal: K.plain, brickBand: K.brick,
-  treePit: K.soil, crossBrickA: K.brickRoad, crossBrickB: K.brickRoad, plazaGranite: K.paver, plazaBand: K.paver, seal: K.granite, sealRing: K.granite,
+  treePit: K.soil, crossBrickA: K.brickRoad, crossBrickB: K.brickRoad, marshPaver: K.square, marshBand: K.square, marshKerb: K.granite, seal: K.plain, sealRing: K.plain, sealBronze: K.plain, // src/marsh-plaza.js
   unionBrick: K.brick, arenaBrick: K.brick, unionCourse: K.plain, kenmorePaver: K.herring, kenmoreBrick: K.brick, kenmoreSoldier: K.brickRoad,
   turfA: K.turf, turfB: K.turf, patioPaver: K.paver, patioJoint: K.granite,
   stuviLawn: K.grass, stuviMulch: K.soil, stuviCourt: K.paver, stuviRing: K.granite, stuviLot: K.lot, stuviBay: K.paint, stuviApron: K.flag,
@@ -46,7 +46,7 @@ export const KIND = {
 const KINDS = Object.keys(K).length;
 /** Per kind: metres of ground one tile of lookGrain covers, its channel, how strongly it shows. */
 const GRAIN = { plain: [1.5, 'g', 0.1], base: [2.2, 'g', 0.24], slab: [2.2, 'g', 0.2], flag: [2.2, 'g', 0.2], road: [0.75, 'r', 0.44], lot: [0.7, 'r', 0.44], fresh: [0.75, 'r', 0.36], paint: [0.75, 'r', 0.44],
-  brick: [1.3, 'g', 0.2], herring: [1.3, 'g', 0.2], brickRoad: [1.3, 'g', 0.2], paver: [0.7, 'b', 0.2], granite: [0.6, 'b', 0.3], soil: [0.9, 'r', 0.6], gravel: [1.1, 'r', 0.4], grass: [1.7, 'a', 0.55], turf: [1.7, 'a', 0.3], water: [2.2, 'g', 0], litter: [1.3, 'a', 0.5], ballast: [1.1, 'r', 0.5] };
+  brick: [1.3, 'g', 0.2], herring: [1.3, 'g', 0.2], brickRoad: [1.3, 'g', 0.2], paver: [0.7, 'b', 0.2], granite: [0.6, 'b', 0.3], soil: [0.9, 'r', 0.6], gravel: [1.1, 'r', 0.4], grass: [1.7, 'a', 0.55], turf: [1.7, 'a', 0.3], water: [2.2, 'g', 0], litter: [1.3, 'a', 0.5], ballast: [1.1, 'r', 0.5], square: [0.7, 'b', 0.26] };
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : String(x));
 const ROUGH = 0.4; // how far the grain leans, for a grain that shows with strength 1
@@ -430,10 +430,11 @@ const body = /* glsl */ `
     if (near_ > 0.0) { vec4 R = sRelief(g, vec2(gx.x, gy.x), vec2(gx.y, gy.y), 2); face = R.rg * near_ * (1.0 - 0.6 * tread) * (1.0 - rim.z); grain += 0.85 * near_ * R.b * (1.0 - 0.4 * tread); }
     gShine = 0.1 + 0.3 * tread;
     c *= b * sLots(g, W, 0.15) * (1.0 + grain + 0.2 * slow + 0.16 * mid + 0.07 * (tread - 0.6));
-  } else if (kind == ${K.paver}) {
-    vec2 s = vec2(0.92, 0.61), id = floor(g / s), q = g - s * (id + 0.5), o = 0.5 * s - abs(q);
+  } else if (kind == ${K.paver} || kind == ${K.square}) { // square: Marsh Plaza's, each its own pink or grey
+    vec2 s = vec2(kind == ${K.square} ? 0.61 : 0.92, 0.61), id = floor(g / s), q = g - s * (id + 0.5), o = 0.5 * s - abs(q);
     float h = lookHash(id * 1.7 + 11.0), gone = smoothstep(0.25, 0.7, max(W.x / s.x, W.y / s.y));
     c *= (1.0 + grain + 0.12 * slow + 0.1 * mid) * (1.0 + 0.15 * (h - 0.5) * (1.0 - gone));
+    if (kind == ${K.square}) c *= 1.0 + (1.0 - gone) * (fract(h * 57.3) - 0.5) * vec3(0.16, 0.02, -0.06);
     float groove = max(sLine(o.x, 0.007, W.x), sLine(o.y, 0.007, W.y)) * (1.0 - gone);
     c *= 1.0 - 0.4 * groove;
     if (mid_ && px < 0.03) rim = vec3(-sign(q) * vec2(sRim(o.x, 0.006, 0.0025, W.x), sRim(o.y, 0.006, 0.0025, W.y)) + (vec2(h, fract(h * 91.7)) - 0.5) * 0.016 * (1.0 - gone), groove);

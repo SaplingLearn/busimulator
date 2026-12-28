@@ -34,6 +34,7 @@ import { METCALF_SEATS } from './metcalf-plaza.js';
 import { STUVI_BENCHES } from './stuvi-grounds.js';
 import { COURT_BENCHES, COURT_RACKS } from './cummington-court.js';
 import { stationShut } from './kenmore-station.js';
+import { SEAL, marshGreen } from './marsh-plaza.js';
 
 export const SEAT_HEIGHT = 0.45;
 /** sit: a rim or a seat without a back; bench: one with a back; table: a chair or bench at a table (src/seats.js). */
@@ -41,7 +42,7 @@ export const SPOT = { sit: 0, stand: 1, platform: 2, bus: 3, grass: 4, step: 5, 
 /** Seat above the feet in the 'sitStep' pose: two risers (src/character.js SIT_STEP_DROP). */
 const STEP_SEAT_DROP = 0.26;
 
-// Marsh Chapel's front steps and planters, as tools/closeup/chapel_theology.py builds them (steps_main):
+// Marsh Chapel's front steps, as tools/closeup/chapel_theology.py builds them (steps_main):
 // ten risers up to a landing before the doors, between two cheek walls, from the line STEP_A to STEP_B
 // (the foot) towards the chapel.
 const STEP_A = [81.38, -52.89], STEP_B = [85.83, -52.19];
@@ -49,14 +50,10 @@ const STEP_COUNT = 10, STEP_RISE = 0.148, STEP_TREAD = 0.34, STEP_DEEP = 4.7;
 const STEP_LEN = hyp(STEP_B[0] - STEP_A[0], STEP_B[1] - STEP_A[1]);
 const STEP_U = [(STEP_B[0] - STEP_A[0]) / STEP_LEN, (STEP_B[1] - STEP_A[1]) / STEP_LEN];
 const STEP_N = [-STEP_U[1], STEP_U[0]];          // outward (south, toward the plaza)
-// planter rims 0.52 m high: the plaza-facing (south) edge of each, west then east
-const PLANTER_EDGES = [[[69.59, -53.89], [74.63, -53.09]], [[92.31, -50.30], [97.35, -49.51]]];
-const PLANTER_RIM = 0.52;
 
-// Marsh Plaza's open floor (chapel front at z -56, bollards at about z -25), and the seal set in
-// its paving at the centre on the chapel axis (b5 (e)1: walkers skirt it, nobody stands on it;
-// diameter 1.8-2.4 m, the modest 1.8 m taken). Exported for whoever paints the disc.
-export const MARSH_SEAL = { x: 81.6, z: -41.3, r: 0.9 };
+// Marsh Plaza's open floor (chapel front at z -56, bollards at about z -25), and the seal set in its paving on the chapel's axis
+// (src/marsh-plaza.js; walkers skirt it, nobody stands on it).
+export const MARSH_SEAL = SEAL;
 const MARSH_PLAZA = { x: 82, z: -40, r: 17 };
 /** Discs walkers step around and never stand on. */
 const AVOID = [MARSH_SEAL];
@@ -655,35 +652,17 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   const hotOf = (name) => hotspots.findIndex((h) => h.name === name);
   const headingTo = (dx, dz) => Math.atan2(-dx, -dz);
 
-  // Marsh Plaza: the sides of the chapel's steps and the plaza side of the two planters
+  // Marsh Plaza: the sides of the chapel's steps (the benches: src/seats.js)
   const mh = hotOf('marsh');
   if (mh >= 0) {
     const out = headingTo(STEP_N[0], STEP_N[1]);
     // On the steps people sit low (SPOT.step, the 'sitStep' pose): on the front edge of a tread
-    // with their feet two risers down, beside the cheek walls, so that the way up stays free. (The
-    // ordinary sit pose needs a 0.45 m seat: it is used on the planter rims.)
+    // with their feet two risers down, beside the cheek walls, so that the way up stays free.
     for (const [u, edge] of [[0.45, -4], [4.05, -2], [4.0, -6]].map(([a, k]) => [a, k * STEP_TREAD])) {
       const x = STEP_A[0] + STEP_U[0] * u + STEP_N[0] * edge, z = STEP_A[1] + STEP_U[1] * u + STEP_N[1] * edge;
       const seatY = stepY(x - STEP_N[0] * 0.2, z - STEP_N[1] * 0.2);
       if (Math.abs(seatY - STEP_SEAT_DROP - stepY(x + STEP_N[0] * 0.6, z + STEP_N[1] * 0.6)) > 0.05 || !collision.isFree(x, z, 0.25)) continue; // (the glb's steps, not these numbers, have the last word)
       addSpot(x, z, seatY - STEP_SEAT_DROP, out + (hashU(u * 10, 5) - 0.5) * 0.3, SPOT.step, mh, nearestClearNode(x + STEP_N[0] * 2, z + STEP_N[1] * 2));
-    }
-    for (const [a, b] of PLANTER_EDGES) {
-      const L = hyp(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
-      const nx = uz, nz = -ux; // outward (south): rotate (ux, uz) to the right... check below
-      const sgn = nz > 0 ? 1 : -1; // the plaza is south (+z)
-      for (let u = 0.6; u < L - 0.4; u += 1.0) {
-        const x = a[0] + ux * u + nx * sgn * 0.04, z = a[1] + uz * u + nz * sgn * 0.04;
-        addSpot(x, z, PLANTER_RIM - SEAT_HEIGHT, headingTo(nx * sgn, nz * sgn), SPOT.sit, mh, nearestClearNode(x, z));
-      }
-    }
-    // the planters' short ends (the long north sides face the chapel wall)
-    for (const [a, b] of PLANTER_EDGES) {
-      const L = hyp(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
-      for (const [p0, sg] of [[a, -1], [b, 1]]) {
-        const x = p0[0] + ux * sg * 0.04 + uz * 0.65, z = p0[1] + uz * sg * 0.04 - ux * 0.65; // half the depth in
-        addSpot(x, z, PLANTER_RIM - SEAT_HEIGHT, headingTo(ux * sg, uz * sg), SPOT.sit, mh, nearestClearNode(x + ux * sg * 0.8, z + uz * sg * 0.8));
-      }
     }
     // standing on the landing, beside the doors (heights from stepY)
     for (const [u, n] of [[0.6, -3.75]]) {
@@ -859,7 +838,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     for (let k = 0; k < 12; k++) {
       const a = rng() * 2 * Math.PI, r = Math.sqrt(rng()) * h.r * 0.85;
       const x = h.x + Math.cos(a) * r, z = h.z + Math.sin(a) * r;
-      if (!(collision.forPlayer ?? collision).isFree(x, z, 1.1) || laneClear(x, z) < 2.9 || bikeClear(x, z) < 2.5 || railClear(x, z) < 8 || edgeDist(x, z, near) < 1.6) continue;
+      if (marshGreen(x, z) || !(collision.forPlayer ?? collision).isFree(x, z, 1.1) || laneClear(x, z) < 2.9 || bikeClear(x, z) < 2.5 || railClear(x, z) < 8 || edgeDist(x, z, near) < 1.6) continue;
       let clash = false;
       for (const a of AVOID) if (hyp(a.x - x, a.z - z) < a.r + 1.4) clash = true;
       for (const b of benches) if (hyp(b.x - x, b.z - z) < 2.2) clash = true;

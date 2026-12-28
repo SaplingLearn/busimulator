@@ -13,6 +13,7 @@
 import { onHojo } from './hojo-grounds.js';
 import { onField } from './sports-fields.js';
 import { questromGround } from './questrom-walks.js';
+import { marshGround } from './marsh-plaza.js';
 
 export const COVER_PATH = 'data/cover.json';
 /** In the order they are painted. */
@@ -69,5 +70,5 @@ export function paintCover(b, near, cover, col, y) {
 export function withCover(ground, json) {
   if (!json) return ground;
   const cover = decodeCover(json); cover.trees = cover.trees.filter((t) => !onField(t.x, t.z)); // (seen from the air a crown hangs over a court; its trunk does not stand in it)
-  return questromGround({ ...ground, cover });
+  return marshGround(questromGround({ ...ground, cover }));
 }
