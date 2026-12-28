@@ -44,6 +44,10 @@ def windows(H):
             I.skip_window(w.i, "drawn as one front")
         elif front and 1 <= w.storey < TOP and w.w < 8:
             I.skip_window(w.i, "a part of the big window over the entrance, or behind it")
+        elif w.storey in (4, 5) and w.v < 0 and abs((w.facing + 180) % 360 - 180) < 3 and 76.8 < w.u < 80.6:
+            I.skip_window(w.i, "the slim glass bay: one front to the room behind it on the office floors")
+        elif w.storey in (4, 5) and (front or w.w < 0.6 and abs(w.facing - 270) < 3 and w.v < 7):
+            I.skip_window(w.i, "drawn by the rooms behind it, or a slit in the side of a step of the front, which lies in the wall's own thickness")
         elif w.storey < TOP and w.w < 8:
             I.window(w.i, draw=pane)
     for lo, hi, y0, y1 in ((61.3, 63.15, 0.18, 3.58), (68.72, 70.3, 0.18, 3.58), (63.25, 63.95, 0.12, 2.32), (67.93, 68.62, 0.12, 2.32), (63.25, 68.62, 2.42, 3.58)):

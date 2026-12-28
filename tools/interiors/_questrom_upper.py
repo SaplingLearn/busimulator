@@ -9,8 +9,8 @@ import math
 from . import _builder
 from ._cds_kit import face
 from ._mesh import Mesh
-from ._questrom_rooms import N, OUT, S, pane
-from .questrom import H2, UPPER, Z
+from ._questrom_rooms import HALLS, N, OUT, S
+from .questrom import H2, LEVEL, Z
 
 NET, SHELL = "#5c6064", "#c2a468"
 CLOTH = ("#6b7f8c", "#8c5a4a", "#5d6f58", "#7a6a86")
@@ -44,7 +44,7 @@ class Side:
 class Floor:
     def __init__(self, H, k, n, carpet, line, accent):
         self.accent = accent                              # the paint of one wall in the rooms where people meet
-        self.H, self.I, self.k, self.n, self.y, self.carpet, self.line = H, H.I, k, n, UPPER[n - 3], carpet, line
+        self.H, self.I, self.k, self.n, self.y, self.carpet, self.line = H, H.I, k, n, LEVEL[k], carpet, line
         self.rooms = []                                   # (cell, side, kind, seed): furnished in build()
 
     def __getitem__(self, name):
@@ -62,7 +62,6 @@ class Floor:
         """Everything both floors have. south: the opening from the south gallery to the outer corridor."""
         H, I, y = self.H, self.I, self.y
         t = y + H2 - 0.01
-        self.windows()
         no = self.hall("north corridor", (5.12, 34.85, 93.98, 36.77))
         we = self.hall("west corridor", (5.12, 12.33, 7.45, 34.77))
         sw = self.hall("south-west corridor", [(5.12, 10.35), (24.27, 10.35), (24.27, 8.93), (25.88, 8.93), (25.88, 12.25), (5.12, 12.25)])
@@ -111,18 +110,6 @@ class Floor:
                 self.H.glass(a, b, c[0] + 0.03, c[1] - 0.03, self.y + H2 - 0.08, [((c[0] + c[1]) / 2, min(1.7, c[1] - c[0] - 0.3), 2, a)], edge=axis)
             else:
                 self.H.join(a, b, self.y, self.y + H2 - 0.01, mat="qu_panel")
-
-    def windows(self):
-        """Every pane of this storey as the school's window; the glass over the entrance and the slim glass bay as one front to each room behind."""
-        I, b, s = self.I, self.H.b, self.n - 1
-        for w in list(b.windows):
-            if w.storey != s:
-                continue
-            front = abs((w.facing + 180) % 360 - 180) < 3
-            if front and w.v < 0 and w.v > -0.9 and (59.8 < w.u < 71.0 or 76.8 < w.u < 80.6):
-                I.skip_window(w.i, "drawn as one front to each room behind it")
-            else:
-                I.window(w.i, draw=pane)
 
     def front(self, lo, hi):
         """Glass from the floor to the ceiling in the avenue's wall."""
@@ -180,7 +167,6 @@ class Floor:
             f = getattr(self, "_" + kind, None)
             if f:
                 f(r, q, at)
-            self.H.strip(r, 0, 0.12, "qu_wood", 0.018)
 
     def on(self, r, q, part, a, d, t=0.0, y=0.74, **o):
         return self.I.put(r, part, *q.at(a, d), q.turn + t, y=y, loose=True, **o)
@@ -326,10 +312,9 @@ class Floor:
         H, I, y = self.H, self.I, self.y
         ng, sg, wl, el = self["north gallery"], self["south gallery"], self["west lift hall"], self["east lift hall"]
         inner = lambda r: [e for e in range(len(r.ring)) if any(q[4].kind == "open" and q[1] - q[0] > 0.9 * r.edge(e)[2] for q in r.openings[e])]
-        for r in (ng, sg, wl, el):
-            hide = inner(r)
-            H.wood_rail(r, [e for e in range(len(r.ring)) if e not in hide])
         for r in self.outer + self.inner[:3] + [self["small stair"]]:
+            if r.name.startswith(HALLS):                   # finishes() of _questrom_rooms.py has done these, the galleries and the lift halls
+                continue
             walls = [e for e in range(len(r.ring)) if e not in inner(r)]
             H.strip(r, 0, 0.12, "qu_wood", 0.018, walls), H.strip(r, 0.86, 0.98, "qu_wood", 0.030, walls)
         for name, a, b, axis in (("north corridor", 7.4, 91.8, 0), ("south corridor", 27.0, 91.8, 0), ("west corridor", 13.2, 34.0, 1), ("east corridor", 9.6, 34.0, 1), ("north passage", 9.4, 50.8, 0), ("south passage", 27.4, 50.8, 0)):
