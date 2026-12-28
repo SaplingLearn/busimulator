@@ -1,8 +1,9 @@
 # Inside the trolleys (Type 7 and Type 8)
 
-28 December 2026. **No photo could be looked at**: the network of this session lets neither Wikipedia nor Wikimedia Commons nor any
-photo page through (refused, HTTP 403 / no address). What follows is from extracts that a web search returned, not from the pages
-themselves, and from `refs/survey/b5/02-vehicles.md`. The room is therefore a plausible light-rail car of the right kind, not a likeness.
+28 December 2026. Made from texts; colours corrected later after two photographs of 2014 (CERA, cera-chicago.org/Blog/3302656; looked at only). SEEN there:
+Type 7: red-brown ribbed floor, dark wood panels at the doors and behind the driver, blue cushions on light shells with grey backs, a steel handle on each back, a light box over the
+door. Type 8: grey floor, blue seats, white and pale green walls, yellow tape, straps, ribbed steel round the passage. The Type 7 were overhauled after 2014; through the
+windows of one in September 2026 the wood is still brown. The room is still a plausible one, not a likeness.
 
 | What | Built | How sure | Source |
 |---|---|---|---|
@@ -17,7 +18,7 @@ themselves, and from `refs/survey/b5/02-vehicles.md`. The room is therefore a pl
 | Ceiling lamps, straps, cove with small posters over the windows, driver's door with a pane, plate in the bellows | built | ESTIMATE, usual in such cars | |
 
 ## NOT RESOLVED
-- Colour of the cushions and floor, pattern of the floor; dark green and dark grey are neutral choices of ours.
+- The pattern of the floors; whether today's cushions are the blue of 2014. Steps inside the Type 8 (SEEN: up to its ends) are not built.
 - Which seats look which way, single seats, seats along the wall; wheelchair places; where the fare box stands (none is built).
 - **The floor.** A Type 7 has its floor high over the rails and steps at its doors; a Type 8 is low over about three quarters and rises at
   the ends. Both bodies of `src/transit.js` have one level floor 0.5 m over the rails, so there are no steps inside.
