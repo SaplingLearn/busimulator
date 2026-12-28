@@ -446,7 +446,7 @@ void main() {
     vUv.y = 1.0 - far * 0.2;
     float across = position.x * (1.3 + 0.09 * far) * iB.y / 0.95;
     p = iA.xy + fwd * along + right * across;
-    vCol = vec3(1.0, 0.9, 0.72) * 0.25 * uNight * iB.w;
+    vCol = vec3(1.0, 0.9, 0.72) * 0.13 * uNight * iB.w; vDark = -1.4 * uNight * iB.w; // most of it as what the road there throws back: paint flares up, asphalt hardly
   } else {
     float along = -iB.x - 0.9 + position.z * 1.1;
     p = iA.xy + fwd * along + right * position.x * iB.y * 1.05;
@@ -491,7 +491,7 @@ void main() {
       f = 1.0 - smoothstep(fogNear, fogFar, vFogDepth);
     #endif
   #endif
-  gl_FragColor = vec4(vCol * a * f, 0.0);
+  gl_FragColor = vec4(vCol * a * f, min(vDark, 0.0) * a * f); // (below 0: what is there shows so much more; the frame holds halves, nothing is clamped)
 }`,
     fog: true, transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide, // colour is added, alpha darkens
   });

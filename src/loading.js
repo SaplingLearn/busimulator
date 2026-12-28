@@ -1,10 +1,11 @@
-// The screen before the game (#loading in index.html): what is still missing, and nobody moves until all of it is there.
-// The page itself draws the screen, before any script; the few lines of script beside it say so when this one never comes.
+// The screen before the game (#loading in index.html): the start menu, and behind it all that is still missing is loaded. Whoever
+// presses Play before all of it is there sees how far it is (the page "load") and comes in by itself then; nobody moves before.
+// The page itself draws the screen and turns its pages, before any script; it says so too when this one never comes.
 //
 //   const loading = createLoading({ canvas, auto, ahead })   before anything is fetched and before anybody listens for keys
 //   loading.done(name)      one of STAGES is over
 //   loading.breath()        for setBreath() in src/baked.js: lets the page be drawn; not bound to the screen's rate
-//   loading.ready()         everything is there: resolves when the player comes in (auto: at once)
+//   loading.ready()         everything is there: resolves when the player comes in (auto, or Play was pressed before: at once)
 //   loading.failed          names of the files that did not arrive
 //
 // The bar is the share of what is done: every stage and every big file counts with its weight, a file by its bytes. No
@@ -39,8 +40,6 @@ export const STAGES = [
 ];
 /** Big files that the main thread fetches: [end of the address, weight]. */
 const FILES = [['models/streets-close.bin', 12], ['models/buildings-charles-river-close.bin', 3]];
-const ENTER = new Set(['Enter', 'NumpadEnter', 'KeyW', 'KeyA', 'KeyS', 'KeyD']); // (the arrows and Space choose in the menu)
-const CLICKS = /Enter$/; // what presses the button or the link that has the focus
 
 const wait = (s) => new Promise((ok) => { setTimeout(ok, s * 1000); });
 
@@ -105,24 +104,23 @@ export function createProgress(stages = STAGES, files = FILES) {
 
 /**
  * auto: nobody needs to click (?view, ?t, ?bench, ?debug): the screen goes by itself.
- * onProgress(0..1): the same number as the bar's, for who draws it another way (src/menu.js).
  * ahead: files (below the base address) to fetch at once, although they are asked for late.
  */
-export function createLoading({ canvas, auto = false, ahead = [], onProgress = null }) {
+export function createLoading({ canvas, auto = false, ahead = [] }) {
   const $ = (id) => document.getElementById(id);
   const screen = $('loading'), bar = $('loading-bar'), fill = bar.firstElementChild, percent = $('loading-percent'), text = $('loading-text');
   const say = $('loading-say'), enter = $('loading-enter');
   const progress = createProgress(), failed = new Map();
-  let state = 'loading', alive = performance.now(), quiet = false, come = null;
+  let state = 'loading', alive = performance.now(), quiet = false;
   const trouble = window.__trouble; // of index.html: { show(text), hide(), lost: names of missing files, dead: it has stopped, over: no longer needed }
   trouble.mine = true;              // from here on this file watches
   if (!trouble.dead) trouble.hide(); // the script was late, but here it is
+  if (auto) window.__page('load');
 
   function draw() {
     const p = Math.floor(progress.value * 100);
     fill.style.width = `${p}%`; percent.textContent = `${p}%`; text.textContent = progress.text;
     bar.setAttribute('aria-valuenow', p);
-    onProgress?.(progress.value);
   }
   function sign() { alive = performance.now(); if (quiet) { quiet = false; if (failed.size) missing(); else trouble.hide(); } }
   function missing() { trouble.lost = list(); if (!auto && !trouble.dead) trouble.show(`${list()} did not arrive.`); }
@@ -164,9 +162,6 @@ export function createLoading({ canvas, auto = false, ahead = [], onProgress = n
     if (state !== 'in') {
       if (e.type === 'keydown') {
         if (!e.repeat && /^Shift/.test(e.code)) return; // moves nobody by itself, and who holds it when he comes in runs
-        const fresh = !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey;
-        if (state === 'ready' && fresh && ENTER.has(e.code) && !(CLICKS.test(e.code) && e.target?.closest?.('a, button')) && !e.target?.closest?.('select')) { come(); e.preventDefault(); pressed.add(e.code); return; }
-        if (e.repeat && (e.code === 'Enter' || e.code === 'Space')) e.preventDefault(); // held since before: no click on the button
       }
       e.stopImmediatePropagation();
     } else if (e.type === 'keydown') {
@@ -198,7 +193,7 @@ export function createLoading({ canvas, auto = false, ahead = [], onProgress = n
       channel.port1.close();
       trouble.hide(); trouble.over = true;
       return new Promise((ok) => {
-        come = (e) => {
+        const come = (e) => {
           if (state === 'in') return;
           state = 'in';
           screen.hidden = true;
@@ -209,12 +204,14 @@ export function createLoading({ canvas, auto = false, ahead = [], onProgress = n
         if (auto) { come('auto'); return; }
         state = 'ready';
         screen.classList.add('ready');
-        text.textContent = failed.size ? 'Ready, but not complete' : 'Choose where to start';
-        enter.hidden = false;
-        if (failed.size) { trouble.show(`${list()} did not arrive, so something will be missing.`); enter.textContent = 'Start without it'; }
-        say.textContent = failed.size ? '' : 'The campus is ready. Choose a stop to start from, or press Enter to start walking.';
-        enter.focus({ preventScroll: true });
+        const asked = () => screen.dataset.at === 'load';
+        if (failed.size) trouble.show(`${list()} did not arrive, so something will be missing.`); else if (asked()) { come(); return; }
+        text.textContent = failed.size ? 'Ready, but not complete' : 'Ready';
+        say.textContent = failed.size ? '' : 'The campus is ready.';
+        enter.hidden = false; // (seen by who has pressed Play already, and must know that something is missing)
+        if (asked()) enter.focus({ preventScroll: true });
         enter.addEventListener('click', come);
+        screen.addEventListener('page', () => { if (asked()) come(); });
       });
     },
   };

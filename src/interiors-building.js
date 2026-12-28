@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { inRing } from './interiors-data.js';
 import { createWorld } from './interiors-world.js';
+import { LAPTOP, places } from './inside-places.js';
 import { bakeMap, createLight, encode, soft } from './interiors-light.js';
 import { createInteriorMaterial, materialTexture } from './interiors-material.js';
 
@@ -30,7 +31,8 @@ const WALL = 0.12; // m: how thick a wall is to the sun
 const LID = 0.32;  // m: how far a ceiling reaches over the wall, or the soft edge of the light runs along the top of the wall
 const OVER = 0.8;  // m: the soft sun (src/look.js) asks up to 0.7 m along a wall, so also above the ceiling: where nothing is built there, a second one is
 export class Inside {
-  constructor(data, kit, uniforms) {
+  constructor(data, kit, uniforms, empty = false) { // empty: no people
+    this.empty = empty; this.places = [];
     this.data = data; this.kit = kit;
     this.ref = data.ref;
     this.cos = Math.cos(data.yaw); this.sin = Math.sin(data.yaw);
@@ -59,6 +61,7 @@ export class Inside {
     yield;
     const map = yield* bakeMap(b, light);
     yield;
+    this.places = this.empty ? [] : yield* places(b, this.world, kit); // where people can be (src/interiors-people.js)
 
     // ---- which quads: the building's own, then the parts it uses, near and far
     const own = b.quads, runs = [], sheets = [];
@@ -83,6 +86,12 @@ export class Inside {
       if (!u) continue;
       const c = Math.cos(P.turn[i]), s = Math.sin(P.turn[i]);
       this.items.push({ u, id: this.items.length + 1, room: P.room[i], ox: P.x[i], oy: P.y[i], oz: P.z[i], c, s, tint: P.tint[i], tint2: P.tint2[i], x: P.x[i] + u.c[0] * c + u.c[2] * s, y: P.y[i] + u.c[1], z: P.z[i] - u.c[0] * s + u.c[2] * c, door: null });
+    }
+    for (const p of this.places) { // a laptop for whoever may have one with him: shown while he has
+      const u = p.prop && p.does.some((d) => d === 'sitLaptop' || d === 'sitLap') ? need(LAPTOP) : null;
+      if (!u) continue;
+      const q = p.prop, c = -Math.cos(q.turn), s = -Math.sin(q.turn);
+      this.items.push(p.item = { u, id: this.items.length + 1, room: p.room, ox: q.x, oy: q.y, oz: q.z, c, s, tint: 0, tint2: 0, x: q.x, y: q.y + u.c[1], z: q.z, door: null, off: true, own: true });
     }
     this.leaves = [];
     for (const d of b.doors) for (const l of d.leaves) {
@@ -190,7 +199,7 @@ export class Inside {
     for (const it of this.items) { if (!firsts.has(it.room)) firsts.set(it.room, it.id); }
     for (const it of [...this.items, ...this.leaves]) {
       const m = it.u.part.mount, o = it.id * 16, r0 = b.rooms[it.room];
-      if (!it.door && r0.like !== r0.i) { // lit like the one there
+      if (!it.door && !it.own && r0.like !== r0.i) { // lit like the one there
         const from = (firsts.get(r0.like) + it.id - firsts.get(r0.i)) * 16;
         inst.copyWithin(o, from, from + 4); inst.copyWithin(o + 12, from + 12, from + 16);
         tint(it.id, 1, it.tint); tint(it.id, 2, it.tint2);
@@ -497,6 +506,7 @@ export class Inside {
   }
   /** A piece of furniture, if any of it lies in the part q of the picture. */
   _item(it, q, wx, wy, fine) {
+    if (it.off) return;
     const e = this.view.m.elements, x = it.x, y = it.y, z = it.z, u = it.u, r = u.r, d = Math.hypot(x - this.cam[0], y - this.cam[1], z - this.cam[2]);
     if (r < fine.tiny * d) return;
     const W = e[3] * x + e[7] * y + e[11] * z + e[15];

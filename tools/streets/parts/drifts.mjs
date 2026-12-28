@@ -52,7 +52,7 @@ export function build(S, out) {
   for (const D of frontage(S).doors) for (const s of [-1, 1]) {
     if (D.plain || D.sill > 0.35 || D.w > 4) continue; // (the corner of a stoop lies elsewhere; truck docks are swept by the trucks)
     const e = D.w / 2 + 0.7, x = D.x - D.nz * s * e + D.nx * 0.05, z = D.z + D.nx * s * e + D.nz * 0.05;
-    if (S.rand(id, x, z, 'd') > 0.6 || S.buildingAt(x + D.nx * 0.1, z + D.nz * 0.1) || S.y(x, z) !== 0) continue;
+    if (S.rand(id, x, z, 'd') > 0.6 || S.buildingAt(x + D.nx * 0.1, z + D.nz * 0.1) || S.y(x, z) !== 0 || S.y(x + D.nx * 0.3, z + D.nz * 0.3) !== 0) continue; // (a wall may be the edge of the low ground)
     put(x, z, S.facing(-D.nx, -D.nz), 8);
   }
 }

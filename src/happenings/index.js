@@ -298,7 +298,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       }
     } else talkTo = null;
     batch.visible = shown > 0; // (an empty list is a draw call all the same)
-    card.update(dt, px, pz);
+    if (p) card.update(dt, p.x, p.z); // (the true place: people inside the buildings speak through it too)
     ms += (performance.now() - t0 - ms) * 0.05;
   }
 

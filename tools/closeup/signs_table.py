@@ -106,9 +106,9 @@ SIGNS = [
     S("LOCK", "way/212272917", -557.7, -77.3, (0.15, -0.99), "sheet", 2.0, 0.45, 3.2, "PARCEL PICKUP", "#2B3A44", "#FFFFFF", "off", stripes=('#1F9BC4',)),
     S("DEPT", "way/212272917", -542.3, -74.9, (0.15, -0.99), "wall", 5.0, 0.8, 6.6, "EVERYDAY GOODS", None, "#C8102E", "letters"),
     S("DEPT+blade", "way/212272917", -546.0, -75.5, (0.15, -0.99), "blade", 0.9, 0.9, 5.0, "", "#C8102E", "#FFFFFF", "box", rim='#FFFFFF', sign=("bag", "#FFFFFF")),
-    S("TEA71", "way/1189678830", -508.1, -19.7, (0.99, 0.15), "awning", 5.0, 0.6, 3.2, "BUBBLE TEA & ICES", "#E8A9BE", "#FFFFFF", "off", wait="the side towards Amory Street has no shopfronts yet"),
-    S("HAIR69", "way/1189678830", -509.8, -8.4, (0.99, 0.15), "band", 4.0, 0.5, 3.2, "HAIR", "#F1EFEA", "#2A2A2E", "off", face="light", wait="the side towards Amory Street has no shopfronts yet"),
-    S("VAC73", "way/1189678830", -506.6, -29.3, (0.99, 0.15), "band", 4.5, 0.6, 3.2, "", "#4A4B4E", "#FFFFFF", "off", wait="the side towards Amory Street has no shopfronts yet"),
+    S("TEA71", "way/1189678830", -519.7, -17.4, (-0.99, -0.16), "awning", 5.0, 0.6, 3.2, "BUBBLE TEA & ICES", "#E8A9BE", "#FFFFFF", "off"),
+    S("HAIR69", "way/1189678830", -521.6, -5.3, (-0.99, -0.16), "band", 4.0, 0.5, 3.2, "HAIR", "#F1EFEA", "#2A2A2E", "off", face="light"),
+    S("VAC73", "way/1189678830", -517.9, -29.5, (-0.99, -0.16), "band", 4.5, 0.6, 3.2, "", "#4A4B4E", "#FFFFFF", "off"),
     S("FUEL", "way/985664753", -495.9, -58.3, (0.15, -0.99), "band", 9.0, 0.7, 3.4, "MINI MART", "#1F55A5", "#FFFFFF", "box", stripes=('#D62B2B',)),
     S("TH38", "way/468538536", 14.4, 12.5, (0.15, -0.99), "band", 5.5, 0.6, 3.42, "THAI NOODLES", "#2F4E7C", "#F6F1E3", "letters", stripes=('#C9A24B',)),
     S("CO36", "way/468538536", 23.5, 13.8, (0.15, -0.99), "band", 9.0, 0.6, 3.42, "COFFEE & BAGELS", "#3A2F2A", "#F3EADB", "letters", face='slab'),
@@ -175,8 +175,8 @@ SIGNS = [
     S("BALL62", "way/29553902", 761.9, 291.4, (-0.78, -0.62), "rail", 12.0, 1.25, 9.5, "BALLPARK BAR", "#B5282B", "#FFFFFF", "letters", front=-0.4, posts=8.3),
     S("TEAM80", "way/29744570", 691.3, 383.3, (-0.79, -0.61), "band", 6.0, 0.5, 3.6, "CAPS & JERSEYS", "#1F2A48", "#FFFFFF", "letters", stripes=("#B5282B",)),
     # side streets
-    S("BUIM", "way/29927783", -682.7, -224.1, (-0.16, 0.99), "glass", 3.0, 0.4, 3.2, "MARKET CAFE", None, "#F2F2F0", "letters", letter=0.8, wait="the wall here has no shop glass yet"),
-    S("BUID", "way/29927783", -687.6, -224.9, (-0.16, 0.99), "glass", 1.4, 0.35, 2.4, "DONUTS", None, "#F07A22", "letters", wait="the wall here has no shop glass yet"),
+    S("BUIM", "way/29927783", -687.9, -252.7, (-0.99, -0.16), "glass", 2.2, 0.34, 3.1, "MARKET CAFE", None, "#F2F2F0", "letters", letter=0.8),
+    S("BUID", "way/29927783", -687.9, -252.7, (-0.99, -0.16), "glass", 1.2, 0.3, 2.45, "DONUTS", None, "#F07A22", "letters"),
     S("COPY+walk", "relation/20512578", 209.7, 40.0, (0.16, -0.99), "sheet", 2.4, 0.9, 3.85, "COPY & PRINT", "#3B2F6E", "#FFFFFF", "off", stripes=("#F07A22",), works=dict()),      # (on the covered walkway only)
     S("COPY", "relation/20512578", 205.0, 55.2, (-0.99, -0.16), "sheet", 1.8, 0.45, 2.45, "COPY & PRINT", "#3B2F6E", "#FFFFFF", "off", stripes=("#F07A22",), works=dict(wait="scaffold and net hang before it")),
 ]

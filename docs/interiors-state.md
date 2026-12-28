@@ -10,8 +10,18 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
 - The former car showrooms, garages and other automatic types (`auto`, 37 buildings, 2026-12-26): 1,529 rooms, 1.40 MB.
   `tools/interiors/auto.py` lists them; `tools/interiors/_auto/base.py` lays a floor out from cells, `uses.py`, `learn.py`, `work.py` and
   `trade.py` furnish the kinds of room, the `b_*.py` files hold one plan per building.
+- Restaurants of Commonwealth Avenue east of the bridge and of Kenmore Square: `food_east.py` (whole ground floors: the hotel's sushi bar and
+  oyster house, pizza, the Yemeni kitchen, hot pot at 580, 636 Beacon, the four shops of Warren Towers), `_food_shops.py` (shops inside houses that another module draws:
+  the parking house way/468538536, 708 to 714, burgers, doughnuts, the tap room and the tandoor), `_food_kit.py` (laying out by hand), `_food_east_kit.py` (furniture).
 - Apartment buildings and shops (`flats_shops.py`, 12), other generic buildings (`generic.py`, 15) and the School of Theology (`theology.py`),
   2026-12-26. The two open arcades beside it (way/1007090934, way/1007090938) have nothing inside.
+- Food places of Commonwealth Avenue west of the bridge (2026-12-27): nine buildings in `food_west.py`; in the auto buildings and the
+  wide block way/1119478979 the rooms behind the food signs. One function for every kind of place in `_food_west_sets.py` (`SHOPS`, `LOOKS`),
+  its parts in `kit/west_food.py`. An auto building calls one with `F.z("chicken", "eat chicken", ...)` (`_auto/eat.py`), a wide block with
+  `shop=pizzeria 3.2-8.3 0.4-9.1`. Layouts are ESTIMATE.
+  Rooms with many seats use the light pieces of that kit (`fw_chair_*`, `fw_stool*`, `fw_table_*`, `fw_booth`, `fw_dome`, `fw_duct`, `fw_rack`:
+  a fifth to a half of the triangles of the older ones). Every floor of the nine is under 80,000. Over 90,000 because a dozen other rooms share
+  the ground floor: way/1189678819, 1189678820, 1189678818, 212272917, 29823830 (105,000 to 156,000; the food place with its kitchen 29,000 to 41,000).
 
 That is every one of the first 332 buildings. The scores of the houses and the chapel (265) were given by the builder, mostly from the
 automatic test; 27 of the 264 houses were looked at in pictures then, and 34 on 2026-12-26 inside today's game.
@@ -41,6 +51,11 @@ About 40 buildings of all kinds on a real graphics card, a ground floor, a stair
   another in 274 buildings and flickered. Now they keep apart, off the hand rails, and do not hang half behind a bookcase (`_flat`, `_dress.py`).
 - A hand rail ends where its wall ends. The mirror over a row of basins stands in front of the cap of a tiled dado.
 - The Law library's wing (way/29936567) has a plan of its own; `testhouse.py` now only shows how the calls are used.
+
+## People in the rooms
+See "People" in `docs/plan-interiors.md`; `node --expose-gc tools/test_inside_people.mjs`. It checks every seat and every way in every building.
+- One inside may go through several buildings: `west_dining.py` adds walls and windows of its neighbours to its own (`merge()`), has a front
+  door in two of them, and draws each in a plan turned to it (`Plan`). `b.W` then has to cover the farthest corner: the file's unit comes from it.
 
 ## Known faults
 - 477 of 15,395 windows have something tall (a wardrobe, a bookcase, a refrigerator) before at least a quarter of them.

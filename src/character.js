@@ -34,7 +34,7 @@
 
 import * as THREE from 'three';
 import { SKY_GLSL, skyUniforms } from './look.js';
-import { FEET, POSE } from './poses.js';
+import { FEET, FOUND, POSE } from './poses.js';
 
 // ==== skeleton ===================================================================================
 export const BONE = {
@@ -785,6 +785,87 @@ export function poseMount(pose, u, phase = 0) {
   return pose;
 }
 
+// ---- the insides (src/interiors-people.js) --------------------------------------------------------------------------
+/** At a table as in poseSitTable, both hands on the keys of a laptop; now and then the eyes go up from the screen. */
+export function poseSitType(pose, t) {
+  const br = wave(t, 4), up = smoothstep(t, 5.6, 6) - smoothstep(t, 7.2, 7.7), key = (a, b) => 0.007 * Math.max(0, wave(t, a, b)) * (1 - up);
+  pose.root.set(0, 0.545, 0.14);
+  setE(pose.q[BONE.pelvis], 0.04, 0, 0);
+  setE(pose.q[BONE.chest], -0.2 - 0.012 * br + 0.05 * up, 0.015 * wave(t, 8), 0);
+  setE(pose.q[BONE.head], -0.17 + 0.26 * up, 0.05 * wave(t, 8, 0.3) - 0.3 * up, 0);
+  legTo(pose, -1, _a.set(-0.13, ANKLE_H, -0.27), 0, 0.1);
+  legTo(pose, 1, _a.set(0.12, ANKLE_H, -0.2), 0, 0.12);
+  armTo(pose, -1, _a.set(-0.085, 0.8 + key(0.5, 0), -0.23), _v.set(-0.9, -0.5, 0.3));
+  armTo(pose, 1, _a.set(0.085 + 0.01 * wave(t, 2), 0.8 + key(0.4, 0.3), -0.23), _v.set(0.9, -0.5, 0.3));
+  setE(pose.q[BONE.handL], 0.3, 0.75, 0); setE(pose.q[BONE.handR], 0.3, -0.75, 0);
+  return pose;
+}
+/** At a table, a paper cup in the right hand: it stands on the table, goes up to the mouth, and down again. */
+export function poseSitDrink(pose, t) {
+  const br = wave(t, 4), sip = smoothstep(t, 3.6, 4.7) - smoothstep(t, 5.7, 6.8), sl = wave(t, 8);
+  pose.root.set(0, 0.545, 0.15);
+  setE(pose.q[BONE.pelvis], 0.05, 0, 0);
+  setE(pose.q[BONE.chest], -0.17 - 0.012 * br + 0.1 * sip, 0.04 * sl, 0);
+  setE(pose.q[BONE.head], -0.06 + 0.2 * sip, 0.28 * sl * (1 - sip), 0);
+  legTo(pose, -1, _a.set(-0.12, ANKLE_H, -0.2), 0, 0.12);
+  legTo(pose, 1, _a.set(0.12, ANKLE_H, -0.29), 0, 0.1);
+  armTo(pose, -1, _a.set(-0.13, 0.785, -0.24), _v.set(-0.9, -0.6, 0.2));
+  armTo(pose, 1, _a.set(lerp(0.17, 0.116, sip), lerp(0.84, 1.155, sip), lerp(-0.26, -0.01, sip)), _v.set(lerp(0.8, 0.65, sip), lerp(-0.7, -1, sip), 0.2));
+  setE(pose.q[BONE.handL], 0.35, 0.8, 0); hand(pose, 1, lerp(1.45, 0.87, sip), -1.4 - 0.47 * sip, 1.23 * sip); // (fitted: the lid's rim at the lips)
+  return pose;
+}
+/** Seated, telling somebody something: the hands speak too, with pauses. */
+export function poseSitTalk(pose, t) {
+  const g = wave(t, 2), h = wave(t, 8), on = 0.5 + 0.5 * wave(t, 4, 0.1), br = wave(t, 4);
+  pose.root.set(0, 0.545, 0.16);
+  setE(pose.q[BONE.pelvis], 0.08, 0, 0);
+  setE(pose.q[BONE.chest], -0.14 - 0.012 * br, 0.07 * h, 0.01 * h);
+  setE(pose.q[BONE.head], 0.02 + 0.05 * wave(t, 2, 0.3) * on, 0.16 * h, 0.03 * h);
+  legTo(pose, -1, _a.set(-0.13, ANKLE_H, -0.27), 0, 0.12);
+  legTo(pose, 1, _a.set(0.13, ANKLE_H, -0.21), 0, 0.12);
+  armTo(pose, 1, _a.set(0.15 + 0.05 * h, 0.87 + 0.07 * g * on, -0.23), _v.set(0.8, -0.8, 0.3)); setE(pose.q[BONE.handR], 0.15 + 0.2 * h, -0.9, -0.2);
+  armTo(pose, -1, _a.set(-0.15 - 0.03 * h, 0.82 + 0.05 * (1 - g) * on, -0.22), _v.set(-0.8, -0.8, 0.3)); setE(pose.q[BONE.handL], 0.15 - 0.2 * h, 0.9, 0.2);
+  return pose;
+}
+/** On a sofa or a bench without a table, a laptop on the knees (LAP: where it lies). */
+export function poseSitLap(pose, t) {
+  const br = wave(t, 4), up = smoothstep(t, 2.4, 2.8) - smoothstep(t, 4.2, 4.7), key = (a, b) => 0.007 * Math.max(0, wave(t, a, b)) * (1 - up);
+  pose.root.set(0, 0.545, 0.2);
+  setE(pose.q[BONE.pelvis], 0.12, 0, 0);
+  setE(pose.q[BONE.chest], -0.17 - 0.012 * br, 0, 0);
+  setE(pose.q[BONE.head], -0.34 + 0.4 * up, 0.35 * up, 0);
+  legTo(pose, -1, _a.set(-0.1, ANKLE_H, -0.22), 0, 0.06);
+  legTo(pose, 1, _a.set(0.1, ANKLE_H, -0.24), 0, 0.06);
+  armTo(pose, -1, _a.set(-0.085, 0.71 + key(0.5, 0), -0.08), _v.set(-0.9, -0.3, 0.5));
+  armTo(pose, 1, _a.set(0.085, 0.71 + key(0.4, 0.3), -0.08), _v.set(0.9, -0.3, 0.5));
+  setE(pose.q[BONE.handL], 0.3, 0.7, 0); setE(pose.q[BONE.handR], 0.3, -0.7, 0);
+  return pose;
+}
+/** Where a laptop lies on the knees in poseSitLap: up, ahead (m, from the origin of the pose). */
+export const LAP = { up: 0.635, ahead: 0.14 };
+/** Looks up at somebody: at a table, or leaning back; side: -1 to the left, 0 ahead, 1 to the right. */
+export function poseSitLook(pose, t, side, table) {
+  const br = wave(t, 4), nod = 0.05 * wave(t, 2) * smoothstep(wave(t, 4, 0.2), 0, 0.6);
+  if (table) poseSitTable(pose, 0); else poseSit(pose, 0);
+  setE(pose.q[BONE.chest], (table ? -0.13 : 0.03) - 0.012 * br, -0.28 * side, 0);
+  setE(pose.q[BONE.head], (table ? 0.08 : -0.1) + nod, -0.72 * side, 0.03 * side);
+  if (table) { armTo(pose, -1, _a.set(-0.12, 0.785, -0.26), _v.set(-0.9, -0.6, 0.2)); armTo(pose, 1, _a.set(0.13, 0.785, -0.24), _v.set(0.9, -0.6, 0.2)); } else {
+    armTo(pose, -1, _a.set(-0.15, 0.685, -0.1), _v.set(-0.55, -0.2, 0.7)); armTo(pose, 1, _a.set(0.14, 0.685, -0.07), _v.set(0.55, -0.2, 0.7));
+    hand(pose, -1, 0.12, -1.35, -0.15); hand(pose, 1, 0.12, -1.35, 0.1);
+  }
+  return pose;
+}
+/** Standing at a counter or a bench 0.9 to 1.05 m high, busy with something on it. */
+export function poseWork(pose, t) {
+  poseStand(pose, t);
+  const g = wave(t, 2), h = wave(t, 8), k = wave(t, 4, 0.2), up = smoothstep(t, 6, 6.4) - smoothstep(t, 7.3, 7.8);
+  setE(pose.q[BONE.chest], -0.17 + 0.06 * up, 0.12 * h, 0);
+  setE(pose.q[BONE.head], -0.3 + 0.34 * up, 0.12 * h + 0.25 * up, 0);
+  armTo(pose, 1, _a.set(0.13 + 0.06 * h, 1.09 + 0.02 * g, -0.33 - 0.03 * k), _v.set(0.8, -0.8, 0.4)); setE(pose.q[BONE.handR], 0.2, -0.7, -0.1);
+  armTo(pose, -1, _a.set(-0.14 + 0.05 * h, 1.08 - 0.012 * g, -0.31 + 0.03 * k), _v.set(-0.8, -0.8, 0.4)); setE(pose.q[BONE.handL], 0.2, 0.7, 0.1);
+  return pose;
+}
+
 // ==== clips (baked by src/crowd.js) ================================================================
 /**
  * The loops a crowd plays. `gait` clips are driven by distance (phase from speed / stride),
@@ -820,9 +901,15 @@ export const CLIPS = [
   { name: 'hold', frames: 24, duration: 8, pose: (p, ph) => poseHold(p, ph * 8) },
   { name: 'point', frames: 24, duration: 8, pose: (p, ph) => posePoint(p, ph * 8) },
   { name: 'horn', frames: 40, duration: 8, pose: (p, ph) => poseHorn(p, ph * 8) },
+  { name: 'sitType', frames: 80, duration: 8, pose: (p, ph) => poseSitType(p, ph * 8) },
+  { name: 'sitDrink', frames: 40, duration: 8, pose: (p, ph) => poseSitDrink(p, ph * 8) },
+  { name: 'sitTalk', frames: 40, duration: 8, pose: (p, ph) => poseSitTalk(p, ph * 8) },
+  { name: 'sitLap', frames: 80, duration: 8, pose: (p, ph) => poseSitLap(p, ph * 8) },
+  ...[['sitLookL', -1, true], ['sitLook', 0, true], ['sitLookR', 1, true], ['sitRestL', -1, false], ['sitRest', 0, false], ['sitRestR', 1, false]].map(([name, side, table]) => ({ name, frames: 16, duration: 4, pose: (p, ph) => poseSitLook(p, ph * 4, side, table) })),
+  { name: 'work', frames: 40, duration: 8, pose: (p, ph) => poseWork(p, ph * 8) },
 ];
 // sitting down on each of the seats: played once, not a loop
-for (const [name, p] of Object.entries(POSE)) if (FEET[p] !== undefined) { const c = CLIPS.find((o) => o.name === name); CLIPS.push({ name: `${name}Down`, frames: 20, once: true, pose: (q, u) => poseDown(q, (o, t) => c.pose(o, t), FEET[p], u) }); }
+for (const [name, p] of Object.entries(POSE)) if (FEET[p] !== undefined && !FOUND.has(name)) { const c = CLIPS.find((o) => o.name === name); CLIPS.push({ name: `${name}Down`, frames: 20, once: true, pose: (q, u) => poseDown(q, (o, t) => c.pose(o, t), FEET[p], u) }); }
 for (const c of CLIPS) if (c.gait) c.pose = (p, ph) => poseGait(p, ph, c.gait);
 export const CLIP = Object.fromEntries(CLIPS.map((c, i) => [c.name, i]));
 
@@ -844,6 +931,7 @@ export const PART2 = {
   coat: 1 << 0, scarf: 1 << 1, shoulderBag: 1 << 2, sling: 1 << 3, daypack: 1 << 4, rolltop: 1 << 5,
   helmet: 1 << 6, bucket: 1 << 7, pompom: 1 << 8, shades: 1 << 9, bob: 1 << 10, afro: 1 << 11,
   bottle: 1 << 12, book: 1 << 13, suitcase: 1 << 14, straps: 1 << 15, hem: 1 << 16,
+  mug: 1 << 17, // a paper cup in a raised hand, held round its side (the one of PART hangs from an arm that hangs)
   coatFar: 1 << 19, hatAny: 1 << 20, packAny: 1 << 21, hemAny: 1 << 22,
 };
 /** Colour slots (per person) used by the body triangles. 16 and up are fixed colours. */
@@ -1985,6 +2073,11 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
       { y: 0.895, rx: 0.019, rz: 0.019, slot: SLOT.dark },
     ].map((st) => ({ ...st, cx: bx, cz: bz, bind: [P_.handR] })), { segs: 8, caps: [true, true] });
     B.end();
+    part(PART2.mug, { region: REGION.armShift, side: 1 });
+    for (const [from, to, w0, w1, slot] of [[0.05, -0.05, 0.8, 0.97, SLOT.white], [-0.05, -0.064, 1.03, 1, SLOT.dark]]) {
+      pathTube(B, [[ARM_X - 0.043, 0.762, from], [ARM_X - 0.043, 0.762, to]], { w: 0.038, widths: [w0, w1], bindFn: () => [P_.handR], slot, segs: 8 });
+    }
+    B.end();
     part(PART2.book, { region: REGION.armShift, side: -1 });
     box(B, [-ARM_X - 0.03, 0.77, -0.012], [0.024, 0.235, 0.175], [P_.handL], T.bag);
     B.end();
@@ -2321,12 +2414,21 @@ const RIM_GLSL = /* glsl */ `
  * The person material pair: a MeshLambertMaterial (lit, fogged, shadow-receiving like the rest
  * of the scene) and a MeshDepthMaterial for casting into a shadow map, both with the skinning
  * and look code above. `texture`: the baked animation texture (crowds) or null (player: bone
- * rows come from `uniforms.uBones.value`, a Float32Array of 180).
+ * rows come from `uniforms.uBones.value`, a Float32Array of 180). `room`: { uDay, uEve, uAlw } of src/interiors.js:
+ * people in rooms. The light of the place each stands at comes with him (iLitUp, iLitDown: day, evening, always; from above,
+ * from below) in place of the sky's.
  */
-export function createPersonMaterials({ texture = null } = {}) {
+const ROOM_VERTEX = /* glsl */ `
+attribute vec3 iLitUp; attribute vec3 iLitDown;
+uniform vec3 uDay; uniform vec3 uEve; uniform vec3 uAlw;
+flat varying vec3 vRoomUp; flat varying vec3 vRoomDown;
+`;
+const ROOM_RIM = /* glsl */ `
+{ float edge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(0.5), 0.35) * edge * 0.1 * vRoomUp; }`;
+export function createPersonMaterials({ texture = null, room = null } = {}) {
   const uniforms = texture ? { uAnim: { value: texture } } : { uBones: { value: new Float32Array(SKIN_ROWS * 4) } };
   const defines = texture ? '#define PERSON_TEXTURE\n' : '';
-  const key = texture ? 'person-tex' : 'person-uni';
+  const key = room ? 'person-room' : texture ? 'person-tex' : 'person-uni';
   const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
   material.name = 'person';
   material.onBeforeCompile = (shader) => {
@@ -2338,7 +2440,15 @@ export function createPersonMaterials({ texture = null } = {}) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nflat varying vec3 vPersonColor;')
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse * vPersonColor, opacity );')
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${RIM_GLSL}`);
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${room ? ROOM_RIM : RIM_GLSL}`);
+    if (room) {
+      Object.assign(shader.uniforms, room);
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${ROOM_VERTEX}`)
+        .replace('vec3 transformed = personP;', 'vec3 transformed = personP;\nvRoomUp = uDay * iLitUp.x + uEve * iLitUp.y + uAlw * iLitUp.z; vRoomDown = uDay * iLitDown.x + uEve * iLitDown.y + uAlw * iLitDown.z;');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nflat varying vec3 vRoomUp; flat varying vec3 vRoomDown;')
+        .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal )', 'mix( vRoomDown, vRoomUp, 0.5 * dot( geometryNormal, hemisphereLights[ i ].direction ) + 0.5 )'));
+      return;
+    }
     Object.assign(shader.uniforms, skyUniforms);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${SKY_GLSL}`);
   };

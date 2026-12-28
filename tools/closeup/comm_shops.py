@@ -57,6 +57,8 @@ HOUSES = {  # up, low: the two shops; stair: its colour; till: when the lights g
         low=dict(kind=FLOWERS, frame="comm_frame_green", board="comm_board_black", stripe="comm_stripe_gold_paint", light="lit_soft", till=19.5, flowers=True), stair="comm_stair_steel"),
 }
 
+EATING = {"way/1189253162", "way/1189253163", "way/1189253165"}      # their upper shops have a room to walk into (tools/interiors/food_east.py)
+
 
 def pane(mesh, ctx, w, u0, u1, y0, y1, kind, bay, first, count, floor, tall=3.7, light=None, till=22.0, o=0.0):
     """Shop glass on the Wall w over a room of `kind`, `count` bays of `bay` metres wide with its floor at height

@@ -26,7 +26,8 @@ y = 0 of the game is 10.6 m NAVD88 here (the south court). Read there, and drawn
 
 ## The steps (high: position, height, slope, landing; the rest as marked)
 Head at (-689.0, -220.7), down along (0.989, 0.147): 4.05 m, a landing of 1.9 m at -2.12, 3.8 m to -4.19. 3.4 m clear between side
-walls 0.65 m thick whose tops are level, so they stand 4.4 m over the sidewalk at the street. ESTIMATE: 13 risers in each
+walls 0.65 m thick whose tops are level, so they stand 4.4 m over the sidewalk at the street. The lower flight turns: the south side wall ends
+at the court's edge (s 8.04) and the treads go round it in a quarter of 1.71 m, down along the edge wall too (`TURN` in `tools/fit_land.py`; `gym-back.md`). ESTIMATE: 13 risers in each
 flight, pale stone, handrails (one is read in a photograph, its form is not), pickets on the side walls, the shrubs on the ledge
 north of the steps. Nobody's feet follow the treads: like the bridges' stairs they walk on the slope through the treads' middles.
 
@@ -49,8 +50,9 @@ stand in the car park (62 % of the bays that are clear); windows and courses of 
 4. No way leads from the car park up to the lawn: none is mapped or seen. One goes round by the street and Buick Street.
 
 ## NOT RESOLVED
-1. Steps: material, number of risers, lights, a rail in the middle. 2. The step-free way from Buick Street to the south court, and whether a
+1. Steps: number of risers, lights, a rail in the middle (treads and handrail: `gym-back.md`). 2. The step-free way from Buick Street to the south court, and whether a
 lift leads up from the north doors. 3. Which windows and doors the storey on Buick Street, the north court and the car park has.
 4. Height and material of the parapet on the lawn's wall; a fence on it. 5. Sill heights of the arena's docks. 6. The ground
-way/29888004's and way/29822911's heights are counted from. 7. The raised landing at FitRec's north-east corner. 8. Pay booths and gates at
+way/29888004's and way/29822911's heights are counted from. 7. (settled: the raised landing at FitRec's north-east corner is a terrace
+before one of its doors, `gym-back.md`.) 8. Pay booths and gates at
 the car park's way in: seen from the air only, so not drawn.

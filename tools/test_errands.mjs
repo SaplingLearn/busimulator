@@ -184,8 +184,9 @@ if (!only.length || only.includes('follower')) {
       const q = way(p.x, p.z, 400, 32), [x, z] = q[q.length - 1]; void x; void z; let indoors = true; const real = ctx.player; ctx.player = new Proxy(player, { get: (t, k) => (k === 'indoors' ? indoors : k === 'setInteract' ? () => {} : t[k]) });
       for (let k = 0; k < 60; k++) tick(); player.place(400, places.groundY(400, 33), 33, 0); tick(); indoors = false; ctx.player = real; let t = 0; for (; t < 60 && F.dist > 2.5 || t < 1; t += 1 / HZ) tick(); check(F.dist < 3, 'he comes out of another door: it finds the way', `${t.toFixed(0)} s, ${F.dist.toFixed(1)} m`);
     }
+    const SIDE = [-17, -18, -19, -20, -21, -22].map((z) => [66, z]).find(([x, z]) => places.roadClear(x, z) > 1 && roomAt(x, z));
     { // to and fro over the avenue in the evening traffic, whatever the light says
-      ctx.clock.hours = 17.5; live = true; put(66, -15); rest(3); Object.assign(seen, { car: [], met: 0, waited: 0 }); let over = 0;
+      ctx.clock.hours = 17.5; live = true; put(...SIDE); rest(3); /* (not in the lane: the first cars come from nowhere) */ Object.assign(seen, { car: [], met: 0, waited: 0 }); let over = 0;
       const times = who === 'dog' ? 10 : 4; for (let k = 0; k < times; k++) { if (!cross(k % 2 ? [66, -15] : [60, 11])) over++; rest(4); } // (now and then a car that waits stands in his way: then back from there)
       check(over > times / 2 && !seen.car.length && F.dist < 6, `${who === 'dog' ? 'ten' : 'four'} times into the avenue and back whatever the light says: never under a car`, `${over} times all the way; ${some(seen.car)}; ${seen.met.toFixed(0)} s with something driving within 8 m, ${seen.waited.toFixed(1)} s waited, ${F.dist.toFixed(1)} m at the end`); live = false; ctx.clock.hours = 13;
     }

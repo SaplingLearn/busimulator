@@ -1,5 +1,6 @@
 """What make_interiors.py refuses (errors) and mentions (warnings). See docs/plan-interiors.md, "Checks"."""
 import math
+import re
 
 from . import _facade
 from ._builder import PERSON, area, rot_of, seg_dist
@@ -177,6 +178,9 @@ def _furniture(I, err, warn):
     for p in I.placed:
         r, part = p["room"], I.kit.parts[p["part"]]
         name = f"{p['part']} in {r.name} at {p['u']:.2f}, {p['v']:.2f}"
+        for k in ("tint", "tint2"):                         # the game reads it as a colour: a finish or a role of the look is black there
+            if p[k] and not re.fullmatch("#[0-9a-fA-F]{6}", str(p[k])):
+                err.append(f"{name}: its {k} {p[k]!r} is no colour (#rrggbb)")
         if p["how"] == "wall" and not p["loose"]:
             e, t = p["wall"]
             x0, x1, y0, y1, z0, z1 = part.box_

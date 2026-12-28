@@ -50,6 +50,7 @@ rounded, scaled to the outline the outside is built on, and good to about half a
 
 ## People
 
-The insides of the game have no people yet, in any building (27 December 2026), and none were built here. The rooms show that
-people were there: laptops, cups, books, bags.
+Since 27 December 2026 there are people in the rooms (`src/inside-places.js`). Who is where is ESTIMATE throughout, no source counts
+them: two behind the cafe's counter and a line of up to four (`BY_HAND`), students on the seat steps, in the booths and round the high table, a class
+with a teacher at class times, one or two in the workshop and the glass rooms. A seat with somebody's laptop or bag on it stays free.
 Floors 3 to 17 were not touched: the stair and the lifts end at floor 2.

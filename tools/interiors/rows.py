@@ -8,7 +8,7 @@ is a dormitory, an office or has a common room, a kitchen or a laundry stands on
 import functools
 import math
 
-from . import _facade, _house, _rows_data, _sets
+from . import _facade, _food_shops, _house, _rows_data, _sets
 from ._builder import Interior, PlanError
 from ._dress import Dress
 from ._materials import M
@@ -89,7 +89,7 @@ for _k in ("O1", "O2", "O3", "O4", "O5"):
 
 SHOP = {"K1": ("cafe", "café"), "K2": ("noodles", "noodle bar"), "K3": ("copies", "copy shop"), "K4": ("barber", "barber"), "K5": ("bikes", "bicycle shop"), "K6": ("wash", "laundry"), "K7": ("books", "second-hand books"),
         "K8": ("records", "records and guitars"), "K9": ("pizza", "pizza by the slice"), "K10": ("optician", "optician"), "K11": ("clothes", "second-hand clothes"), "K12": ("grocer", "corner shop"), "K13": ("frames", "photos and frames"),
-        "K14": ("furniture", "furniture and lamps"), "K15": ("station", "filling station shop"), "K16": ("plants", "plant shop")}
+        "K14": ("furniture", "furniture and lamps"), "K15": ("station", "filling station shop"), "K16": ("plants", "plant shop"), "K17": ("doughnuts", "doughnuts and coffee"), "K18": ("tandoor", "tandoor"), "K19": ("taproom", "tap room")}
 
 PASSAGES = ("vestibule", "hall", "entrance", "passage", "wingpass")
 
@@ -434,6 +434,8 @@ def alike():
 
 def build(I, b):
     s = TABLE[b.ref]
+    if b.ref in _food_shops.ROWS:
+        s = _food_shops.ROWS[b.ref](I, b, s)
     floors, cellar = _house.floors_of(I, b, given=_rows_data.FLOORS.get(b.ref))
     doors = _house.front_doors(b) or [_rows_data.FRONTS[b.ref][1]]
     odd = sum(map(ord, b.ref)) % 2 == 1

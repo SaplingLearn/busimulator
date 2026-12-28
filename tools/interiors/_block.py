@@ -5,13 +5,13 @@ for the rest. A flat is cut out of its rectangle by rule: see _flat().
 """
 import math
 
-from . import _checks, _facade, _house, _rows_data, _sets
+from . import _checks, _facade, _food_west_sets, _house, _rows_data, _sets
 from ._builder import PlanError, area
 from ._dress import Dress
 
 G = 0.12
 OPEN = 3                                                    # flats a floor that one can walk into
-KINDS = (("own hall", "lobby"), ("hall+stair", "core"), ("hall", "lobby"), ("lobby", "lobby"), ("core", "core"), ("stairs", "core"), ("stair2", "spare"), ("corridor", "corridor"), ("passage", "corridor"),
+KINDS = (("own hall", "lobby"), ("hall+stair", "core"), ("hall", "lobby"), ("lobby", "lobby"), ("core", "core"), ("stairs", "core"), ("stair2", "spare"), ("corridor", "corridor"), ("passage", "corridor"), ("yard passage", "corridor"),
          ("link", "corridor"), ("house", "house"), ("shop", "shop"), ("store", "store"), ("bath", "F"), ("front", "F"), ("rear", "F"), ("corner", "F"), ("F", "F"), ("O", "O"))
 
 
@@ -361,6 +361,10 @@ class Block:
                 self.done.add((id(q), k))
                 m = self.room(k, "corridor", "hall", q.rect, S.hall, seat=False, coats=False, always=True)
                 self.join(r, m, wall, w=0.95, glazed=0.6 if kind == "office" else 0.0)
+                if k == 0 and q.name.startswith("yard"):    # the way in from behind, where shops have the front
+                    for d in self.b.doors:
+                        if abs((d.facing - 180 + 180) % 360 - 180) < 20 and q.u0 < d.u < q.u1 and abs(d.v - q.v1) < 1.6:
+                            self.I.entry(m, d)
                 ways.append((q, m, None))
                 todo += [y for y in left if y is not q and shared(q.rect, y.rect)]
                 for p, d in entries:                        # a lobby that lies on the corridor
@@ -378,6 +382,7 @@ class Block:
         cand = [p for p in rest if p.kind in ("F", "O", "shop", "store") or p.kind == "lobby" and k > 0]
         order = list(cand)
         self.rng.shuffle(order)
+        order.sort(key=lambda p: "=" not in p.name)         # food places first: the store behind one opens off it
         most = OPEN if use != "O" and len(cand) > OPEN + 1 else 5
         for p in order:
             if (id(p), k) in self.done:
@@ -389,14 +394,19 @@ class Block:
                     w = ({"left": "right", "right": "left", "front": "back", "back": "front"}[w[0]], *w[1:])
                 if w and w[2] - w[1] >= 1.0:
                     doors.append((w, r))
+            if "=" in p.name and k == 0:                    # a door of its own to the street, or one from the stair hall
+                own = any(p.u0 < d.u < p.u1 and p.v0 - 2.2 < d.v < p.v0 + 0.3 for d in self.b.doors)
+                doors = [(None, None)] if own else [d for d in doors if d[1] is ways[0][1]]
             if not doors:
                 continue
             self.done.add((id(p), k))
-            w, r = max(doors, key=lambda d: d[0][2] - d[0][1])
+            w, r = doors[0] if doors[0][0] is None else max(doors, key=lambda d: d[0][2] - d[0][1])
             lit = self._lit(p.rect, k)
             if p.kind in ("shop", "store") and k == 0:
-                q = self.room(0, "store", "cellar", p.rect, S.store, always=True) if p.kind == "store" else self.room(0, "shop", "shop", p.rect, S.shop, self.rng.choice(("cafe", "grocer", "books", "clothes")), always=True)
-                self.join(r, q, w)
+                eat = p.name.partition("=")[2]              # a food place: "shop=pizzeria 3.2-8.3 0.4-7.6"
+                q = self.room(0, eat, "shop", p.rect, _food_west_sets.SHOPS[eat], None, 0, always=True, over=_food_west_sets.LOOKS[eat]) if eat else self.room(0, "store", "cellar", p.rect, S.store, always=True) if p.kind == "store" else self.room(0, "shop", "shop", p.rect, S.shop, self.rng.choice(("cafe", "grocer", "books", "clothes")), always=True)
+                self.join(r, q, w) if w else None
+                ways.append((p, q, None)) if eat else None
                 for d in self.b.doors:
                     if p.kind == "shop" and p.u0 < d.u < p.u1 and p.v0 - 2.2 < d.v < p.v0 + 0.3 and not any(o.kind == "entry" and o.facade is d for o in self.I.ports):
                         self.I.entry(q, d)

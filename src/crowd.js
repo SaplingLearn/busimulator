@@ -29,7 +29,7 @@ export { POSE };
 const POSE_NAMES = Object.keys(POSE);
 /** The loop of each idle pose, and how he gets into it from standing; by pose number. */
 const HANGING = PART2.hemAny | PART2.coatFar;
-const LOOP = POSE_NAMES.map((n) => CLIP[n] ?? CLIP.stand), DOWN = POSE_NAMES.map((n) => CLIP[`${n}Down`] ?? -1);
+const LOOP = POSE_NAMES.map((n) => CLIP[n] ?? CLIP.stand), DOWN = POSE_NAMES.map((n, p) => CLIP[`${n}Down`] ?? (seated(p) ? CLIP.sitDown : -1));
 
 const BLEND_TIME = 0.3;          // s, cross-fade between poses
 const SEAT = 0.45, LOW = POSE_NAMES.map((n) => /^sit(?!Step)/.test(n)); // m; poses on a seat of that height
@@ -82,24 +82,30 @@ function sharedMaterials() {
 
 // What a person in these poses cannot be carrying (the hands are busy or the body is seated).
 const PACKS = PART.backpack, PACKS2 = PART2.daypack | PART2.rolltop | PART2.straps | PART2.packAny; // (off for who leans back: it is under the seat, or a cushion)
-const OFF = POSE_NAMES.map((n) => (/^(sit|sitPhone|sitLegs|sitTable|lie)$/.test(n) ? PACKS : 0) | (/^(sit(?!Step)|cross|stretched|knees|lie|arms)/.test(n) ? PART.cup : 0)), OFF2 = POSE_NAMES.map((n, p) => (seated(p) ? PART2.suitcase | PART2.book : 0) | (/^(phone|call|talk|arms)$/.test(n) ? PART2.book : 0) | (OFF[p] ? PACKS2 : 0));
-const HOLDS = POSE_NAMES.map((n) => (/^(phone|sitPhone|call)$/.test(n) ? PART.phone : 0)); // a phone in the left hand
+const OFF = POSE_NAMES.map((n) => (/^(sit(?!Step|Forward).*|lie)$/.test(n) ? PACKS : 0) | (/^(sit(?!Step)|work|cross|stretched|knees|lie|arms)/.test(n) ? PART.cup : 0)), OFF2 = POSE_NAMES.map((n, p) => (seated(p) ? PART2.suitcase | PART2.book : 0) | (/^(phone|call|talk|arms|work)$/.test(n) ? PART2.book : 0) | (OFF[p] ? PACKS2 : 0));
+const HOLDS = POSE_NAMES.map((n) => (/^(phone|sitPhone|call)$/.test(n) ? PART.phone : 0)), HOLDS2 = POSE_NAMES.map((n) => (n === 'sitDrink' ? PART2.mug : 0)); // a phone in the left hand, a cup in the right one
 
 /**
  * @param {{ capacity?: number, lodDistance?: number, farDistance?: number, maxDistance?: number,
  *           castShadow?: boolean, receiveShadow?: boolean, blobShadows?: boolean, riders?: boolean,
- *           camera?: THREE.Camera }} options
+ *           camera?: THREE.Camera, room?: object }} options
  *   lodDistance: people nearer than this (m) get the detailed body; farDistance: people beyond
  *   this get the distant one (Infinity: never).
  *   riders: a crowd of cyclists only (bigger culling sphere). Whoever is in the 'ride' pose gets
  *   a blob shadow stretched along the bicycle and leans like a bicycle, in any crowd.
+ *   room: { uDay, uEve, uAlw }: people inside a building, each in the light of his place (setLight).
  */
-export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40, maxDistance = 450, castShadow = false, receiveShadow = true, blobShadows = true, riders = false, camera = null, groundY = null } = {}) {
+export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40, maxDistance = 450, castShadow = false, receiveShadow = true, blobShadows = true, riders = false, camera = null, groundY = null, room = null } = {}) {
   const anim = animationTexture();
-  const { material, depth } = sharedMaterials();
+  const { material, depth } = room ? createPersonMaterials({ texture: anim.texture, room }) : sharedMaterials();
   const near = createPersonInstanceGeometry(personGeometry(0), capacity, personGeometry(1)); // each throws its shadow with the next coarser body
   const far = createPersonInstanceGeometry(personGeometry(1), capacity, personGeometry(2));
   const dist = createPersonInstanceGeometry(personGeometry(2), capacity, personGeometry(3));
+  const lit = room ? new Float32Array(capacity * 6) : null; // the light where each person is: from above, from below
+  if (room) for (const g of [near, far, dist]) {
+    g.lit = new THREE.InstancedInterleavedBuffer(new Float32Array(capacity * 6), 6, 1).setUsage(THREE.DynamicDrawUsage);
+    g.geometry.setAttribute('iLitUp', new THREE.InterleavedBufferAttribute(g.lit, 3, 0)); g.geometry.setAttribute('iLitDown', new THREE.InterleavedBufferAttribute(g.lit, 3, 3));
+  }
   const nearMesh = new THREE.Mesh(near.geometry, material);
   const farMesh = new THREE.Mesh(far.geometry, material);
   const distMesh = new THREE.Mesh(dist.geometry, material);
@@ -131,7 +137,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   const speed = new Float32Array(N), lastHd = new Float32Array(N), lastSpeed = new Float32Array(N);
   const want = new Uint8Array(N), eff = new Uint8Array(N), prev = new Uint8Array(N);
   const blend = new Float32Array(N).fill(1);
-  let closeUp = lodDistance;
+  let closeUp = lodDistance, middle = farDistance, glass = false, reach = maxDistance;
   const gait = new Float32Array(N), idleT = new Float32Array(N), ride = new Float32Array(N);
   const roll = new Float32Array(N), pitch = new Float32Array(N);
   const lieX = new Float32Array(N).fill(NaN), lieZ = new Float32Array(N), lieRoll = new Float32Array(N), liePitch = new Float32Array(N); // on a sloping lawn: where worked out, and how the ground tilts
@@ -203,13 +209,18 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   }
 
   const sphere = new THREE.Sphere();
-  const upload = (g, n) => { if (!n) return; g.buffer.clearUpdateRanges(); g.buffer.addUpdateRange(0, n * INSTANCE_FLOATS); g.buffer.needsUpdate = true; };
+  const upload = (g, n) => {
+    if (!n) return;
+    g.buffer.clearUpdateRanges(); g.buffer.addUpdateRange(0, n * INSTANCE_FLOATS); g.buffer.needsUpdate = true;
+    if (g.lit) { g.lit.clearUpdateRanges(); g.lit.addUpdateRange(0, n * 6); g.lit.needsUpdate = true; }
+  };
   const camPos = new THREE.Vector3();
   let nNear = 0, nFar = 0, nDist = 0, nCast = 0, nShadow = 0, lastMs = 0; // nCast: the first of the distant ones, those near enough to throw a shadow
 
-  function writeRecord(dst, slot, i) {
+  function writeRecord(g, slot, i) {
+    const dst = g.data; if (lit) for (let k = 0; k < 6; k++) g.lit.array[slot * 6 + k] = lit[i * 6 + k];
     const o = slot * INSTANCE_FLOATS, l = i * LOOK;
-    const e = eff[i], m2 = looks[l + 22] & ~OFF2[e], sits = seat[i] >= 0 && LOW[seat[i]] ? SEAT * (1 - looks[l + 2]) * 0.6 * ease(sat[i]) : 0; // a seat is as high for a small one
+    const e = eff[i], m2 = (looks[l + 22] & ~OFF2[e]) | HOLDS2[e], sits = seat[i] >= 0 && LOW[seat[i]] ? SEAT * (1 - looks[l + 2]) * 0.6 * ease(sat[i]) : 0; // a seat is as high for a small one
     dst[o] = px[i]; dst[o + 1] = py[i] + sits; dst[o + 2] = pz[i]; dst[o + 3] = hd[i];
     dst[o + 4] = animOut[2]; dst[o + 5] = animOut[3]; dst[o + 6] = animOut[4];
     dst[o + 7] = m2;
@@ -228,7 +239,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     const cam = view?.camera ?? camera;
     const frustum = view?.frustum ?? null;
     if (cam) cam.getWorldPosition(camPos);
-    const nd = near.data, fd = far.data, dd = dist.data;
+    const dd = dist.data;
     const sm = shadowMesh?.instanceMatrix.array;
     nNear = nFar = nDist = nCast = nShadow = 0;
     const kLean = 1 - Math.exp(-LEAN_RATE * dt);
@@ -266,7 +277,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
       if (cam) {
         const dx = px[i] - camPos.x, dy = py[i] + 0.9 * h - camPos.y, dz = pz[i] - camPos.z;
         d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (d > maxDistance) continue;
+        if (d > reach) continue;
       }
       if (frustum) {
         sphere.center.set(px[i], py[i] + 0.9 * h, pz[i]);
@@ -297,12 +308,12 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
         const b = blend[i]; animOut[4] = b * b * (3 - 2 * b);
       }
 
-      if (!cam || d < closeUp) writeRecord(nd, nNear++, i);
-      else if (d < farDistance) writeRecord(fd, nFar++, i);
-      else if (d >= CAST_DISTANCE) writeRecord(dd, nDist++, i);
+      if (!cam || (d < closeUp && !glass)) writeRecord(near, nNear++, i);
+      else if (d < middle) writeRecord(far, nFar++, i);
+      else if (d >= CAST_DISTANCE || lit) writeRecord(dist, nDist++, i);
       else { // the first one that throws no shadow makes room at the end
         if (nCast < nDist) dd.copyWithin(nDist * INSTANCE_FLOATS, nCast * INSTANCE_FLOATS, (nCast + 1) * INSTANCE_FLOATS);
-        writeRecord(dd, nCast++, i); nDist++;
+        writeRecord(dist, nCast++, i); nDist++;
       }
 
       if (sm && d < SHADOW_DISTANCE) {
@@ -333,6 +344,12 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     get count() { return count; },
     /** The detailed body only up to this share of lodDistance (the triangle budget in src/main.js). */
     setCloseUp(share) { closeUp = lodDistance * share; },
+    /** Seen from a room through its panes: nobody gets the detailed body, the middle one only up to `far` m, and nobody is drawn beyond `most`. */
+    setGlass(on, far = farDistance, most = maxDistance) { glass = on; middle = on ? far : farDistance; reach = on ? most : maxDistance; },
+    /** The middle body up to so many m. */
+    setMiddle(d) { middle = d; },
+    /** What light falls on person i (a crowd with `room`): up, down: [day, evening, always] of src/interiors-light.js. */
+    setLight(i, l, o = 0) { for (let k = 0; k < 6; k++) lit[i * 6 + k] = l[o + k]; },
     /** Number of people in use (0..capacity); those beyond are not drawn. */
     setCount(n) { const old = count; count = clamp(n | 0, 0, capacity); for (let i = old; i < count; i++) fresh[i] = 1; },
     /** Nobody from slot `from` to below `to` is shown (the caller hid them): update() steps over them. */

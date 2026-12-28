@@ -4,7 +4,7 @@ ESTIMATE throughout. Homes are invented and typical ones, shops are of a plain k
 storeys and outlines come from the facade table, so these insides follow the outside when it is drawn again.
 Closed doors are closed doors.
 """
-from . import _flats_kit, _plans, _sets
+from . import _flats_kit, _food_shops, _plans, _sets
 from ._materials import M
 from ._plans import G, Plan, bare, box, bins, corridor, doors_first, ducts, filled, island, tame, ways_in, works
 
@@ -44,19 +44,15 @@ def terrace(I, b, finish, look, use, hall=None, end=9.5, **more):
 
 
 def h714(I, b):
-    """A house that students share: a common room with a big table behind it, the kitchen in the bay, five bedrooms."""
+    """Crepes on the level of the deck; above them students share a common room, a kitchen and three bedrooms."""
     P, H, u = terrace(I, b, "T4", "U2", "U")
     S, L = _sets, u - G
-    c = P.room(0, "common room", "best", (None, None, L, 5.2), S.common)
-    t = P.room(0, "dining room", "room", (None, 5.2 + G, L, 8.9), S.dining)
-    k = P.room(0, "kitchen", "kitchen", (None, 9.5 + G, None, None), S.shared_kitchen, 4)
-    P.gap(c, t, w=1.7)
-    P.door(H[0], c, at=4.2), P.door(H[0], t, at=8.3), P.door(H[0], k)
+    _food_shops.deck_shop(I, P, b, L, 9.5 + G, _food_shops.crepes, _food_shops.DECKS["crepes"])
     for n in (1, 2):
         s = 0.0 if n == 1 else 0.6
-        f = P.room(n, "bedroom", "bed", (None, None, L, 4.6 + s), S.dorm if n == 1 else S.bedroom, *((1,) if n == 1 else ()))
+        f = P.room(n, "shared kitchen", "kitchen", (None, None, L, 4.6 + s), S.shared_kitchen, 4) if n == 1 else P.room(n, "bedroom", "bed", (None, None, L, 4.6 + s), S.bedroom)
         B = P.room(n, "bathroom", "bath", (None, 4.6 + s + G, L, 7.0 + s), S.bath)
-        g = P.room(n, "bedroom", "bed", (None, 9.5 + G, None, None if n == 1 else 11.88), S.dorm, 1)
+        g = P.room(n, "common room", "best", (None, 9.5 + G, None, None), S.common) if n == 1 else P.room(n, "bedroom", "bed", (None, 9.5 + G, None, 11.88), S.dorm, 1)
         c = P.room(n, "linen" if n == 1 else "box room", "bed", (None, 7.0 + s + G, L, 9.5), S.closet if n == 1 else S.store)
         P.door(H[n], f, at=3.9), P.door(H[n], B), P.door(H[n], c), P.door(H[n], g)
         if n == 1:
@@ -70,15 +66,12 @@ def h714(I, b):
 
 
 def h712(I, b):
-    """One family: a living room with a fire, the table behind it, a kitchen in the bay, children on the first floor."""
+    """Pizza from the grill on the level of the deck; a family above it: living room over the avenue, kitchen, a child's room."""
     P, H, u = terrace(I, b, "T2", "S7", "H1", end=9.2)
     S, L = _sets, u - G
-    f = P.room(0, "living room", "best", (None, None, L, 5.4), S.living, fire="fireplace_marble", piano="piano_upright")
-    t = P.room(0, "dining room", "best", (None, 5.4 + G, L, 9.2), S.dining)
-    k = P.room(0, "kitchen", "kitchen", (None, 9.2 + G, None, None), S.kitchen)
-    P.gap(f, t, w=2.0), P.door(H[0], f, at=3.95 - 0.3), P.door(H[0], t, at=8.6), P.door(H[0], k), P.gap(t, k, at=1.4, w=1.2)
-    big = P.room(1, "bedroom", "best", (None, 9.2 + G, None, None), S.bedroom, fire="fireplace_cold")
-    one = P.room(1, "child's room", "bed", (None, None, L, 4.8), S.child)
+    _food_shops.deck_shop(I, P, b, L, 9.2 + G, _food_shops.grill, _food_shops.DECKS["grill"])
+    big = P.room(1, "living room", "best", (None, 9.2 + G, None, None), S.living, fire="fireplace_marble")
+    one = P.room(1, "kitchen", "kitchen", (None, None, L, 4.8), S.kitchen)
     two = P.room(1, "small room", "bed", (u, None, None, 3.0), S.child)
     ba = P.room(1, "bathroom", "bath", (None, 4.8 + G, L, 7.4), S.bath, "claw")
     li = P.room(1, "linen", "bed", (None, 7.4 + G, L, 9.2), S.closet)
@@ -125,17 +118,13 @@ def h710(I, b):
 
 
 def h708(I, b):
-    """A house of small offices: a desk to receive people, a room to meet in, desks on every floor."""
+    """Cookies on the level of the deck, small offices above: desks, a library, a room to meet in."""
     P, H, u = terrace(I, b, "T8c", "O2", "O", end=9.6)
     S, L = _sets, u - G
-    a = P.room(0, "reception", "best", (None, None, L, 5.0), S.reception, fire="fireplace_marble")
-    m = P.room(0, "copy room", "room", (None, 5.0 + G, L, 7.4), S.copy_corner)
-    w = P.room(0, "washroom", "bath", (None, 7.4 + G, L, 9.6), S.washroom, 1)
-    q = P.room(0, "meeting room", "best", (None, 9.6 + G, None, None), S.seminar)
-    P.door(H[0], a, at=4.0, glazed=0.5), P.door(H[0], m), P.door(H[0], w), P.door(H[0], q, glazed=0.5), P.door(a, m, at=1.2)
+    _food_shops.deck_shop(I, P, b, L, 9.6 + G, _food_shops.cookies, _food_shops.DECKS["cookies"])
     for k, n in ((1, 2), (2, 1)):
         f = P.room(k, "office", "room", (None, None, L, 5.2), S.office, n) if k == 1 else P.room(k, "archive", "room", (None, None, L, 5.2), S.store)
-        g = P.room(k, "office", "best", (None, 9.6 + G, None, None if k == 1 else 11.7), S.office, 3)
+        g = P.room(k, "meeting room", "best", (None, 9.6 + G, None, None), S.seminar) if k == 1 else P.room(k, "office", "best", (None, 9.6 + G, None, 11.7), S.office, 3)
         c = P.room(k, "library", "room", (None, 5.2 + G, L, 9.6), S.library)
         P.door(H[k], f, at=4.2), P.door(H[k], g), P.door(H[k], c, at=8.9)
         if k == 1:
@@ -195,7 +184,7 @@ def noodle_bar(I, b):
         for x in (-0.6, 0.0, 0.6):
             D.at(c, "stool_bar", x, 0.62, 180, tint="leather", tint2="metal")
         D.on(c, "flats_noodles", -0.5, 0.12, 20 * k, top=1.08, tint=None) if k % 2 == 0 else None
-        D.on(c, "condiments", 0.12, 0.1, top=1.08)
+        D.on(c, "east_soy", 0.12, 0.1, top=1.08)
         D.on(c, ("flats_bowls", "glasses_row", "flats_bamboo")[k % 3], 0.5, -0.12, top=1.08)
     D.on(c, "till", 0.35, -0.05, 180, top=1.08)
     w = [e for e in range(len(r.ring)) if r.edge(e)[4][0] < -0.9]
@@ -215,7 +204,7 @@ def noodle_bar(I, b):
     for k in range(int((end - F - 1.2) / 1.95)):
         q = D.wall("booth", 1.3 + 1.95 * k, e, front=0, tint="cloth", tint2="wood")
         D.on(q, "flats_noodles", 0.25, 0.5, 90, top=0.75) if k % 3 != 1 else None
-        D.on(q, "condiments", 0.0, 0.25, top=0.75)
+        D.on(q, "east_soy", 0.0, 0.25, top=0.75)
         D.on(q, "flats_noodles", -0.3, 0.8, 200, top=0.75) if k % 3 == 0 else None
     D.wall("flats_menu", "mid", D.side("back"), front=0, y=-0.2)
     D.pictures(4, ("picture_landscape", "picture_set"))
@@ -818,8 +807,9 @@ def plots(I, b):
     P.dress()
 
 
-FRONT = {"relation/9686033": ("door", 0), "relation/9686032": ("door", 0), "way/485216309": 160.32, "way/485216313": 160.32}
-DRAW = {"way/1189253162": h714, "way/1189253163": h712, "way/1189253164": h710, "way/1189253165": h708, "relation/9686033": noodle_bar, "relation/9686032": bicycle_shop,
+FRONT = {"way/1189253162": ("door", 1), "way/1189253163": ("door", 1), "way/1189253165": ("door", 1),        # the alley; the shops' doors on the avenue came later
+         "relation/9686033": ("door", 0), "relation/9686032": ("door", 0), "way/485216309": 160.32, "way/485216313": 160.32}
+DRAW = {"way/1189253162": h714, "way/1189253163": h712, "way/1189253164": h710, "way/1189253165": h708, "relation/9686033": bicycle_shop, "relation/9686032": noodle_bar,
         "way/1189253160": court_house, "way/485216314": lofts, "way/29559484": showroom, "way/485216309": plots, "way/485216311": plots, "way/485216313": plots}
 BUILDINGS = set(DRAW)
 

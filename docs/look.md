@@ -11,6 +11,10 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | Ambient occlusion | corners and creases go darker | `src/ambient-occlusion.js` | medium (a cheap form), high in full |
 | Clouds | heaps of a fair day with flat feet and lit crowns, marched through as a volume, more of them in the afternoon; they drift with the wind, take the colours of dusk, and stand in the river, window panes and wet ground too | `src/clouds.js`, `src/sky.js` | low (a smaller map) |
 | Mended roads | stretches of different age, trenches closed again, tar over cracks and seams, braking marks, worn blotches; in junctions and parking lots cut-out patches, and oil where cars stand. Invented, not surveyed | `src/street-surface.js` | medium |
+| The street close up | stones of three sizes in the asphalt, broom lines in the concrete, a skin for every brick, all with true slopes; asphalt crazed under the wheels and frayed at the kerb, grit in the gutter, corners knocked off slabs; worn stone and tar shine toward a low sun | `growRelief()` in `src/look-grain.js` (four layers of 1024 x 1024, made at the start), `src/street-surface.js` | high |
+| Paint on the road | edges that catch the light, chipped; worn where wheels run and on the stones that stand up; crazed with the asphalt; what lies under it shows where it is gone (asphalt, green paint, brick). Signs in the true shapes of the federal manual | `src/street-paint.js`, `src/road-glyphs.js` | shapes and wear: low, edges: medium, chips: high |
+| Headlights | the light before a car multiplies what lies there, so white paint flares up and asphalt hardly | `createPoolMesh` in `src/vehicles.js` | low |
+| Cast covers | diamonds, basket weave, tread bars, pebbled lids; no letters: the real ones carry an agency's | `closeSurface()` in `src/street-surface.js` | low |
 | Soft sun shadows | sharp at the foot of a thing, soft far from it | `src/look.js` (the sun's shadows) | medium (a cheap form), high in full |
 | Mirror images | wet ground and the river show the last frame: windows, cars, people, signals | `src/look-mirror.js` | high |
 | The far bank in the river | houses, trees, bridges and lit windows beyond the picture, from a narrow picture painted on the processor | `src/streets/skyline.js` | medium |
@@ -46,6 +50,10 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 
 ## Things to know
 
+- All of the street's surfaces and paint can be looked at without the campus: `/dev/street.html` (`?views=`, `?hour=low|noon|night`, `?wet=`,
+  `?level=0..2`; `?sheet=0..3` shows the relief itself, its averages in the title: they belong into `RELIEF_MEAN`).
+- A sign on the road is ONE rectangle with a piece of a small sheet of distances; its shader lets go of the pixels beside it, so the markings
+  have a program of their own (`marks` in `groundMaterial()`), and the ground keeps its early stencil test. `node tools/test_street_look.mjs`.
 - The mirrors read the frame before. What was outside that picture is not in them; `lookSky()` stands in, for the river the
   far bank of `src/streets/skyline.js`, and an image fades toward the picture's edge. Only a wall or crown cut off by the upper
   edge is taken to go on above it.
