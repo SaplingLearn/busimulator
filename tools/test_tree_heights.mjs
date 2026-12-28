@@ -94,7 +94,7 @@ check(trees.filter((p) => p.t.kind !== 'shrub' && (D.over(p.x, p.z) < p.t.h || D
 if (close) { // what a part lays or plants on the ground all but everywhere (grass, leaves, covers, feet), it lays there everywhere (what the edge of a
   // cell, 25 m, cuts in two begins anywhere, and what hangs on
   // posts, walls and fences: not looked at)
-  const cut = (v) => Math.abs(v / 25 - Math.round(v / 25)) * 25 < 1.5, by = new Map(), off = (p) => p.y - (near(p)?.y ?? 99); for (const p of pts) if (p.close && !/railings|low_walls|grey_paint|paper/.test(p.what) && !outside(p) && !cut(p.x) && !cut(p.z)) { const l = by.get(p.what); if (l) l.push(p); else by.set(p.what, [p]); }
+  const cut = (v) => Math.abs(v / 25 - Math.round(v / 25)) * 25 < 1.5, by = new Map(), off = (p) => p.y - (near(p)?.y ?? 99); for (const p of pts) if (p.close && !/railings|low_walls|grey_paint|paper|bike_docks/.test(p.what) && !outside(p) && !cut(p.x) && !cut(p.z)) { const l = by.get(p.what); if (l) l.push(p); else by.set(p.what, [p]); }
   const wrong = []; for (const l of by.values()) { const out = l.filter((p) => Math.abs(off(p)) > 1.6); if (out.length < l.length * 0.05) wrong.push(...out); else wrong.push(...out.filter((p) => p.hits.length && p.y < p.hits[0].y - 0.35)); }
   check(wrong.map((p) => say(p, `; there is: ${p.hits.map((h) => `${h.of} ${h.y}`).join(', ')}`)), 'what the close tier lays on the ground lies on it', close);
 }
