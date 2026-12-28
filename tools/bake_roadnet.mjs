@@ -430,7 +430,7 @@ for (const el of snapshot) {
 let groundUnnamed = 0;
 ground.roads.forEach((r, ri) => {
   // (a street that tools/patch_ground.mjs widened or moved is matched by its original centre line)
-  const src = r.pts1 ?? r.pts0 ?? r.pts;
+  const src = r.pts1 ?? r.pts0 ?? r.gasPts ?? r.pts;
   const p = []; for (let i = 0; i < src.length; i += 2) p.push([src[i], src[i + 1]]);
   // on a snapshot way (sampled every 2 m, at least 80% within 1.5 m): it is that named street
   let on = 0, n = 0;
@@ -928,7 +928,7 @@ joinChains();
 // the width of every street as it is drawn (ground.json), not as the tags would have it
 {
   const G2 = new Grid(30), sg = []; let n = 0;
-  ground.roads.forEach((r) => { const p = r.pts1 ?? r.pts0 ?? r.pts, w = r.w0 ?? r.w; for (let i = 0; i + 3 < p.length; i += 2) { const a = [p[i], p[i + 1]], b = [p[i + 2], p[i + 3]]; G2.add(sg.length, Math.min(a[0], b[0]) - 2, Math.min(a[1], b[1]) - 2, Math.max(a[0], b[0]) + 2, Math.max(a[1], b[1]) + 2); sg.push({ a, b, w, k: r.k, l: r.l ?? 0 }); } });
+  ground.roads.forEach((r) => { const p = r.pts1 ?? r.pts0 ?? r.gasPts ?? r.pts, w = r.w0 ?? r.gasW ?? r.w; for (let i = 0; i + 3 < p.length; i += 2) { const a = [p[i], p[i + 1]], b = [p[i + 2], p[i + 3]]; G2.add(sg.length, Math.min(a[0], b[0]) - 2, Math.min(a[1], b[1]) - 2, Math.max(a[0], b[0]) + 2, Math.max(a[1], b[1]) + 2); sg.push({ a, b, w, k: r.k, l: r.l ?? 0 }); } });
   for (const e of edges) {
     const L = polyLen(e.pts), c = cumOf(e.pts), ws = [];
     for (let k = 1; k < 8; k++) {

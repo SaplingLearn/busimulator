@@ -31,7 +31,7 @@
 // Also exports the bike plan and the kerb-strip widths, which tools/bake_roadnet.mjs imports, so
 // the two tools agree on what goes beside the travel lanes.
 
-import { gasWays } from '../src/gas-station.js';
+import { gasBack, gasWays } from '../src/gas-station.js';
 import { COURT_WALK, GRANBY_WALK } from '../src/cds-grounds.js';
 import { metcalfZone } from '../src/metcalf-plaza.js';
 import fs from 'node:fs';
@@ -141,7 +141,7 @@ export function patchGround(ground, { snapshot, models, footprints, kerbs = [] }
   const inBuilding = (x, z) => { const s = collision.solidAt(x, z, 0.2, 2); return !!s && s.kind !== 'river'; };
 
   // restore originals first (idempotent)
-  g.roads = g.roads.filter((r) => !r.gas);
+  g.roads = g.roads.filter((r) => !r.gas).map(gasBack);
   restoreWidths(g);
   for (const r of g.roads) if (r.w0 != null) { r.w = r.w0; r.pts = r.pts0; delete r.w0; delete r.pts0; delete r.shift; }
   for (const p of g.paths) if (p.pts0) { p.pts = p.pts0; delete p.pts0; }
@@ -390,7 +390,7 @@ export function unpatched(ground) {
   const plain = { roads: ground.roads.map((r) => ({ ...r })) }; restoreWidths(plain);
   return {
     ...ground,
-    roads: plain.roads.filter((r) => !r.gas).map((r) => (r.w0 != null ? { ...r, w: r.w0, pts: r.pts0, w0: undefined, pts0: undefined, shift: undefined } : r)),
+    roads: plain.roads.filter((r) => !r.gas).map(gasBack).map((r) => (r.w0 != null ? { ...r, w: r.w0, pts: r.pts0, w0: undefined, pts0: undefined, shift: undefined } : r)),
     paths: joinCut(ground.paths).map((p) => (p.pts0 ? { ...p, pts: p.pts0, pts0: undefined } : p)),
     trees: ground.trees0 ?? ground.trees,
     areas: { ...ground.areas, yard: undefined, walk: undefined },
