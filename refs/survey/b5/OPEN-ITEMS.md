@@ -193,7 +193,7 @@ Checked and applied: 10 items.
 
 ## (g) Landmarks (`tools/make_building_models.py`)
 
-1. **NOT APPLIED. GSU height.**
+1. **DONE 27 December 2026 (`../student-union-front.md`). GSU height.**
    - Filed B+5 at 60 ft, i.e. 18.3 m (READ, IMPNF).
    - Built: `GSU_TOP 14.9` (parapet 16.2 m) with the storeys following a 4-level reading.
    - Raise the GSU constants and `GSU_Y_GROUND` storey lines to 5 above grade.
@@ -208,11 +208,11 @@ Checked and applied: 10 items.
    - Built: the OSM 23.4 m tag; there is no `HEIGHT_OVERRIDES` entry for `way/130209089`.
    - The ground is flat, so pick a height between the two and add the penthouse.
 5. **NOT APPLIED (low). Free at Last** is drawn as a prop; only its position is open, see (e)3.
-6. **CONFLICT. GSU west wing with brick infill** (built in `landmark_gsu`, the `vwest` block).
+6. **SETTLED 27 December 2026: no such wing, but brick on all sides save the avenue. GSU west wing with brick infill** (built in `landmark_gsu`, the `vwest` block).
    - The researcher's last note says the dark brick infill is probably Mugar or the Law Tower, not the GSU.
    - That inference rests on putting Mugar and the Law Tower WEST of the GSU; they are EAST (checklist longitudes). So the evidence is weak either way.
    - To settle: one photo of the GSU's west end.
-7. **CONFLICT. GSU two-storey east link to Mugar** (built). The second pass says the GSU "abuts Mugar directly", inferred only from no source describing a link. To settle: a photo.
+7. **SETTLED 27 December 2026: it exists and holds the main entrance. GSU two-storey east link to Mugar** (built). The second pass says the GSU "abuts Mugar directly", inferred only from no source describing a link. To settle: a photo.
 8. **SETTLED. Agganis entrance corner: both.** Main entrance and box office at the south-east corner (READ), a second canopied entrance with the statue at the south-west (photos). Both built; there is no pavilion in the middle.
 9. **SETTLED 25 December 2026: brick, straight columns (`refs/survey/kenmore-buildings.md`). One Kenmore Square.** Built from photos: six brick storeys plus two set-back glass storeys. Documents: precast, a stepped curved corner on raked columns, five roof terraces. Photos win until someone looks.
 10. **SETTLED. Flagpoles:** eight on the arena, twelve on FitRec's avenue front (photos of March 2022). Built.
