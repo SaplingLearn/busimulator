@@ -102,6 +102,7 @@ stone with its own doorway under a tall window: `realism/chapel-law-as-built.md`
 - 65 ft is BU's whole-building figure; eave and ridge are not published.
 
 ### GSU
+(Superseded on 27 December 2026 by `student-union-front.md`, this and the section in batch 2: other massing, no entrance on the avenue.)
 - 7 structural bays on the Comm Ave front, projecting concrete floor bands over recessed ribbon
   glazing, 4 levels, flat roof. NO coloured cladding panels: the crimson elements are hanging
   banners. Do not model coloured panels. Link to Mugar not surveyed.
