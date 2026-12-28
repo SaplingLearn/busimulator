@@ -63,7 +63,8 @@ function person(g, x, y, s, { skin = SKIN[0], hair = '#33231c', shirt = '#3b6ea5
 }
 const fish = (g, c, x, y, s, k = 1, eye = WHITE) => { disc(g, c, x, y, s, s * 0.55); poly(g, c, [x - k * s * 0.8, y], [x - k * s * 1.6, y - s * 0.55], [x - k * s * 1.6, y + s * 0.55]); disc(g, eye, x + k * s * 0.5, y - s * 0.12, s * 0.13); disc(g, INK, x + k * s * 0.53, y - s * 0.12, s * 0.07); };
 
-// ---- whole cars: 22.3 x 2.6 m, 91 px to the metre; the windows lie between y 47 and 149
+// ---- whole cars: 22.3 x 2.6 m, 91 px to the metre; the windows lie between y 47 and 149, and the first
+// and last metre is the cab's, which stays in the line's colours
 const WRAP = [
   function aquarium(g, W, H) {
     const s = g.createLinearGradient(0, 0, 0, H); s.addColorStop(0, '#1fa3c4'); s.addColorStop(1, '#0a3560'); g.fillStyle = s; g.fillRect(-9, -9, W + 18, H + 18);
@@ -76,20 +77,20 @@ const WRAP = [
     disc(g, WHITE, 1120, 112, 13); disc(g, INK, 1116, 114, 7); limb(g, '#cfe4ea', 4, [1030, 142], [1090, 164], [1150, 148]);
     for (const [x, y, r, c, k] of [[700, 40, 22, '#f6b23c', 1], [780, 196, 27, '#f0653f', 1], [860, 60, 17, '#f6b23c', 1], [930, 176, 20, '#ffd76a', 1], [1950, 70, 24, '#f0653f', -1], [1960, 186, 18, '#f6b23c', -1]]) fish(g, c, x, y, r, k);
     for (let i = 0; i < 22; i++) disc(g, 'rgba(255,255,255,0.5)', (i * 277) % W, 18 + (i * 71) % 190, 3 + (i % 4) * 2);
-    say(g, 'COME AND BE STARED AT', 34, 108, 62, WHITE, { max: 620, weight: 0.18 });
-    say(g, 'THE BIG WET AQUARIUM', 34, 186, 48, '#ffd76a', { max: 620, weight: 0.17 });
+    say(g, 'COME AND BE STARED AT', 112, 108, 58, WHITE, { max: 560, weight: 0.18 });
+    say(g, 'THE BIG WET AQUARIUM', 112, 186, 46, '#ffd76a', { max: 560, weight: 0.17 });
   },
   function phones(g, W, H) {
     g.fillStyle = '#5b2bb0'; g.fillRect(-9, -9, W + 18, H + 18);
     poly(g, '#f2652a', [1180, -9], [W + 9, -9], [W + 9, H + 9], [1060, H + 9]); poly(g, '#f9b52c', [1160, -9], [1184, -9], [1064, H + 9], [1040, H + 9]);
-    bubble(g, WHITE, 40, 20, 420, 128); say(g, 'HELLO?', 250, 116, 66, '#5b2bb0', { align: 0.5, weight: 0.21 });
+    bubble(g, WHITE, 112, 20, 360, 128); say(g, 'HELLO?', 292, 116, 66, '#5b2bb0', { align: 0.5, weight: 0.21 });
     bubble(g, '#f9b52c', 500, 44, 520, 128, -1); say(g, 'YES! HELLO!', 760, 136, 60, '#3a1780', { align: 0.5, weight: 0.21, max: 460 });
-    person(g, 1330, 128, 92, { shirt: '#2a8f8a', skin: SKIN[1], hair: '#19120f', long: true }); limb(g, SKIN[1], 24, [1410, 262], [1448, 200], [1392, 110]); box(g, INK, 1376, 66, 20, 60, 5);
-    person(g, 1930, 132, 88, { shirt: '#f3efe2', skin: SKIN[0], hair: '#7a4526' }); limb(g, SKIN[0], 22, [1850, 262], [1816, 200], [1872, 112]); box(g, INK, 1868, 68, 19, 58, 5);
-    for (const [r, c] of [[52, WHITE], [36, WHITE], [20, WHITE]]) { g.beginPath(); g.arc(1630, 78, r, -2.5, -0.64); g.strokeStyle = c; g.lineWidth = 8; g.stroke(); } disc(g, WHITE, 1630, 74, 8);
-    say(g, 'YAPPER MOBILE', 1630, 150, 48, WHITE, { align: 0.5, max: 400, weight: 0.2 });
-    say(g, 'UNLIMITED SMALL TALK', 1630, 206, 30, '#ffe9b0', { align: 0.5, max: 400 });
-    say(g, 'TWO LINES. NO SILENCE.', 40, 226, 34, '#ffd76a', { max: 760 });
+    person(g, 1290, 128, 92, { shirt: '#2a8f8a', skin: SKIN[1], hair: '#19120f', long: true }); limb(g, SKIN[1], 24, [1370, 262], [1408, 200], [1352, 110]); box(g, INK, 1336, 66, 20, 60, 5);
+    person(g, 1846, 132, 88, { shirt: '#f3efe2', skin: SKIN[0], hair: '#7a4526' }); limb(g, SKIN[0], 22, [1766, 262], [1732, 200], [1788, 112]); box(g, INK, 1784, 68, 19, 58, 5);
+    for (const [r, c] of [[52, WHITE], [36, WHITE], [20, WHITE]]) { g.beginPath(); g.arc(1570, 78, r, -2.5, -0.64); g.strokeStyle = c; g.lineWidth = 8; g.stroke(); } disc(g, WHITE, 1570, 74, 8);
+    say(g, 'YAPPER MOBILE', 1570, 150, 46, WHITE, { align: 0.5, max: 310, weight: 0.2 });
+    say(g, 'UNLIMITED SMALL TALK', 1570, 206, 28, '#ffe9b0', { align: 0.5, max: 310 });
+    say(g, 'TWO LINES. NO SILENCE.', 112, 226, 34, '#ffd76a', { max: 760 });
   },
 ];
 // ---- 144 x 30 inches
@@ -191,8 +192,8 @@ export function paintSheet(g) {
   g.fillStyle = '#101214'; g.fillRect(0, 0, SHEET.w, SHEET.h);
   for (const [fields, art] of [[WRAPS, WRAP], [KINGS, KING], [QUEENS, QUEEN], [POSTERS, POSTER], [[MAP], [lineMap]]]) art.forEach((draw, i) => put(fields[i], draw));
   const LED = '#ffb43a', dark = (r, i, text, h, color = LED, w = 0.15) => put(cell(r, i), (c, W, H) => { back(c, '#0b0c0d', W, H); say(c, text, W / 2, (H + h) / 2, h, color, { align: 0.5, max: W - 16, weight: w }); });
-  ["PACKARD'S CORNER", 'KENMORE'].forEach((t, i) => { dark(DEST, i, t, 40); dark(WHO, i, t, 24); });
-  for (let i = 0; i < MINUTES.n; i++) dark(MINUTES, i, i ? `${i} MIN` : 'NOW', 24);
+  ["PACKARD'S CORNER", 'KENMORE'].forEach((t, i) => { dark(DEST, i, t, 40); dark(WHO, i, t, 32); });
+  for (let i = 0; i < MINUTES.n; i++) dark(MINUTES, i, i ? `${i} MIN` : 'NOW', 34);
   CAR_NUMBERS.forEach((t, i) => put(cell(NUMBERS, i), (c, W, H) => { back(c, '#000000', W, H); say(c, t, W / 2, H - 4, H - 8, '#ffffff', { align: 0.5, weight: 0.18, wide: 1.1 }); }));
 }
 

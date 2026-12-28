@@ -2723,7 +2723,7 @@ function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, fac
   if (cab) { // where to, over the windows beside the door; the car's number at the cab
     const x = doorSpan[0][0] - 0.9;
     trains_board(B, 0, 0, x, 1.34, 2.63, 2.9, hw + 0.008, R.frame); trains_board(B, 7, 0, x, 1.26, 2.66, 2.87, hw + 0.012, R.signOff);
-    trains_board(B, 9, 0, xc - 0.45, 0.5, 2.66, 2.86, hw + 0.006, col.body);
+    trains_board(B, 9, 0, xc - 0.36, 0.4, 2.68, 2.84, hw + 0.006, col.body);
   }
   for (const sgn of [-1, 1]) {
     for (const [a, b] of free) {
@@ -2917,7 +2917,7 @@ function trains_glass(uniforms) {
   outgoingLight = far * F * dim + (skySunC * skySunVis) * (F * 9.0 * pow(max(dot(R, skySun), 0.0), 900.0)) * dim;
   if (uNight > 0.05 && lookState.y > 0.5) outgoingLight += F * 1.4 * lookLampLight(cameraPosition + E, vec3(n.x, 0.4, n.z));
   diffuseColor.a = mix(0.36, 1.0, F);
-  outgoingLight = mix(outgoingLight, film * 0.82 + outgoingLight * 0.3, held); diffuseColor.a = mix(diffuseColor.a, 0.84, held);
+  outgoingLight = mix(outgoingLight, film * 0.82 + outgoingLight * 0.3, held); diffuseColor.a = mix(diffuseColor.a, mix(0.84, 0.6, uNight), held); // (after dark the lamps inside show through)
 }
 #include <opaque_fragment>`).replace('#include <premultiplied_alpha_fragment>', '');
   };
