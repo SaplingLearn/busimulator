@@ -141,8 +141,8 @@ const SEATS = {
   cds_bench: [[-0.66, 0.29, 0], [0.06, 0.29, 0]], // (its cushion; the laptop lies on the bare oak)
 };
 /** Counters somebody works behind, at -z (the front, where guests stand, is +z): every part called one, the desks of a hall, and glass
- *  cases as high as a counter. Not the long ones guests help themselves from. */
-const COUNTER = /(^|_)counter(_|$)|^desk_reception$|^desk_concierge$|^auto_reception$|^checkout$|_(sushi|ice|donut|pizza|cake|pastry)_case$/, NO_COUNTER = /stool|counter_(hot|salad)|table/;
+ *  cases as high as a counter. Not the salad bar guests help themselves from. */
+const COUNTER = /(^|_)counter(_|$)|^desk_reception$|^desk_concierge$|^auto_reception$|^checkout$|_(sushi|ice|donut|pizza|cake|pastry)_case$/, NO_COUNTER = /stool|counter_salad|table/;
 export const isCounter = (name) => COUNTER.test(name) && !NO_COUNTER.test(name);
 const CLEAR = [-0.16, -0.08, 0, 0.08, 0.16].flatMap((a) => [-0.1, -0.03, 0.04, 0.1].map((d) => [a, d])); // a laptop's place: along the edge, away from it
 /** Where one can stand behind a counter: [along it, from its middle to him, the free circle he needs], the best first. The aisle to the
