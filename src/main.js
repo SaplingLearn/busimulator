@@ -483,7 +483,7 @@ function tick(now) {
   systems.traffic?.update(dt, ctx);
   systems.errands?.update(dt, ctx); // who goes along with the player, what he carries; drawn by the next line
   systems.happenings?.update(dt, ctx); // before the people: its own are drawn with them
-  systems.people?.setGlass?.(systems.interiors?.mode === 'inside'); // from a room the street's people are seen through panes
+  systems.people?.setGlass?.(systems.interiors?.mode === 'inside' || !!systems.ride?.on); // from a room the street's people are seen through panes
   systems.people?.update(dt, ctx);
   dayNight.update(dt, ctx);
   weather.update(dt, ctx);

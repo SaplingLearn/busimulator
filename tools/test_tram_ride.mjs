@@ -101,7 +101,7 @@ for (const [dir, list] of [[1, [0, 1, 2, 3, 4]], [-1, [5, 4, 3, 2, 1]]]) {
 }
 check(!faults.slip.length && slipMost < 1e-4, 'he moves with the car to a tenth of a millimetre', `${(slipMost * 1e6).toFixed(1)} µm at the most, ${walked.toFixed(0)} m walked, ${sat} times seated`);
 check([...hints].some((h) => /get on/.test(h)) && [...hints].some((h) => /^Next stop: /.test(h)) && [...hints].some((h) => /sit down/.test(h)), 'the line says what there is to do and which stop is next', [...hints].filter(Boolean).slice(0, 7).join(' | '));
-check(ctx.passport.has('place', 'ride'), 'the first ride is stamped');
+check(ctx.passport.has('gift', 'sticker/first-ride'), 'the first ride is in the passport');
 
 // ---- 3 -----------------------------------------------------------------------------------------------------------------------------------
 console.log('trying to get stuck');

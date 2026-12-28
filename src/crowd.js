@@ -316,7 +316,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
         const b = blend[i]; animOut[4] = b * b * (3 - 2 * b);
       }
 
-      if (!cam || (d < closeUp * fine[i] && !glass)) writeRecord(near, nNear++, i);
+      if (!cam || (d < closeUp * fine[i] && (!glass || fine[i] < 1))) writeRecord(near, nNear++, i);
       else if (d < middle) writeRecord(far, nFar++, i);
       else if (d >= CAST_DISTANCE || lit) writeRecord(dist, nDist++, i);
       else { // the first one that throws no shadow makes room at the end

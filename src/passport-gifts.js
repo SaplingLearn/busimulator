@@ -26,8 +26,12 @@ const DRAWN = {
   'button/go-team': { who: 'A line for the game', color: '#b0432c', icon(g) { fill(g, PAPER, 'M8 30H92V58H8Z'); fill(g, '#26343d', 'M8 30H18V58H8ZM82 30H92V58H82Z'); line(g, PAPER, 3, 'M4 35H8M4 44H8M4 53H8M92 35H96M92 44H96M92 53H96'); say(g, 'TEAM', 50, 53, 19, '#b0432c', 56); say(g, 'ANY TEAM', 50, 78, 10, PAPER, 60); } },
 };
 
+/** What nobody gives him: he gets it for something he did. first-ride: src/tram-ride.js. */
+const OWN = [{ kind: 'sticker', id: 'first-ride', name: 'The first ride', big: 'RIDE', small: '', color: '#1d6b45', ink: PAPER,
+  icon(g) { fill(g, PAPER, 'M4 24H96V40A9 9 0 0 0 96 58V76H4V58A9 9 0 0 0 4 40Z'); fill(g, '#1d6b45', 'M22 62V38Q22 31 29 31H71Q78 31 78 38V62Z'); fill(g, '#cfe3ea', 'M27 36H38V47H27ZM42 36H58V47H42ZM62 36H73V47H62Z'); fill(g, PAPER, 'M22 51H78V54H22Z'); dot(g, INK, 34, 64, 5); dot(g, INK, 66, 64, 5); line(g, INK, 2, 'M50 31L57 25M43 25H70M14 70H86'); say(g, 'ONE RIDE', 50, 90, 12, INK, 60); } }];
+
 export function giftsOf(events) {
-  const all = new Map();
+  const all = new Map(OWN.map((g) => [`${g.kind}/${g.id}`, { key: `${g.kind}/${g.id}`, who: '', ...g }]));
   for (const ev of events) for (let day = 0; day < 7; day++) for (const t of (typeof ev.talk === 'function' ? ev.talk(day) : ev.talk) ?? []) {
     const g = t.gift; if (!g || all.has(`${g.kind}/${g.id}`)) continue;
     const own = DRAWN[`${g.kind}/${g.id}`], who = own?.who ?? t.who ?? ev.title, club = Object.hasOwn(CLUBS, g.id) && CLUBS[g.id].gift?.kind === g.kind ? CLUBS[g.id] : null;

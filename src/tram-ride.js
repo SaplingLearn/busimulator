@@ -33,6 +33,8 @@ export const RIDE = {
   stairs: { x: 987.2, z: 122.6, yaw: 0.6, r: 5 }, // the head of the stair at Kenmore, seen from beside its canopy
   hold: 1.1,                        // s that it stays dark after a leap
 };
+// Seen through the car's windows these need no shadow (as from a room, src/interiors.js): each costs a draw call. The train itself keeps its own: it shades the room.
+const NO_SHADOW = new Set(['streets', 'transit-signs', 'signal-metal', 'signal-heads', 'signal-ped-heads', 'bicycles', 'crowd-distant', 'river-structures', 'people-furniture', 'props-art', 'happenings', 'transit-static', 'street-furniture', 'citylights-posts']);
 const RADIUS = 0.35, OUT = 2.25; // m of the player on the street; m from the track's middle where he is set down
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -105,10 +107,15 @@ export function createTramRide(ctx, { people = null } = {}) {
   function board(dir, n, d, w) {
     on = true; car = d < SECTIONS[3].d0 ? 0 : 1; me.d = d; me.w = w; seat = -1; glide = 0; auto = -1; holding = -1; rides++; placeOf(dir, n, T(), P); frameAt(L, dir, P.s, F); from = P.stop;
     toWorld(F, d, w, floorAt(d, w), at); heading = headingOf(at); ph = at.y; A[CX] = player.position.x; A[CZ] = player.position.z; open = openBits();
-    player.setIndoors(way); want(dir, n, car);
+    player.setIndoors(way); want(dir, n, car); shades(false);
   }
   function off() {
-    on = false; auto = -1; wish.on = false; holding = -1; A[HELD] = 0; if (seat >= 0) unsit(); glide = 0; player.setIndoors(null); from = -1;
+    on = false; auto = -1; wish.on = false; holding = -1; A[HELD] = 0; if (seat >= 0) unsit(); glide = 0; player.setIndoors(null); from = -1; shades(true);
+  }
+  const bare = [];
+  function shades(back_) {
+    if (back_) { for (const o of bare) o.castShadow = true; bare.length = 0; return; }
+    if (bare.length || still) return; ctx.scene?.traverse?.((o) => { if (o.isMesh && o.castShadow && NO_SHADOW.has(o.name)) { bare.push(o); o.castShadow = false; } });
   }
   function openBits() { let b = 0; if (P.stop >= 0) { const may = leaves(P) || true ? doorsAt(P) : 0; for (let k = CARS[car].a; k < CARS[car].b; k++) if (may & (1 << k) && Math.max(openOf(P, k), holding === k ? A[HELD] : 0) > 0.7) b |= 1 << k; } return b; }
 
@@ -196,7 +203,7 @@ export function createTramRide(ctx, { people = null } = {}) {
     }
     // on, off
     if (on) {
-      if (me.w > CAR.sill && (auto < 0 || auto >= 20) && P.stop >= 0) { const v = player.velocity, away = -v.x * at.tz + v.y * at.tx; if (away > -0.2 || me.w > 2.1) { if (P.stop !== boardedAt) ctx.passport?.add?.('place', 'ride'); off(); } }
+      if (me.w > CAR.sill && (auto < 0 || auto >= 20) && P.stop >= 0) { const v = player.velocity, away = -v.x * at.tz + v.y * at.tx; if (away > -0.2 || me.w > 2.1) { if (P.stop !== boardedAt) ctx.passport?.add?.('gift', 'sticker/first-ride'); off(); } }
       else ends();
     } else if (nearK >= 0 && !player.indoors && player.rideState === 0 && !player.flying) {
       const v = player.velocity; toWorld(F2f(near), SECTIONS[nearK].door, 1.4, 0, o); toCar(F2, p.x, p.z, c2); const into = v.x * o.tz - v.y * o.tx;
@@ -227,9 +234,9 @@ export function createTramRide(ctx, { people = null } = {}) {
   function go(fn) { after = fn; A[DARK_T] = 0; }
   function setDown() {
     const st = last, bits = usable.get(P.dir * (st + 1)); let k = 0; while (!(bits & (1 << k)) && k < 4) k++;
-    frameAt(L, P.dir, stops[st].s, F2); toWorld(F2, SECTIONS[k].door, OUT, 0, o); const x = o.x, z = o.z, h = headingOf(o); off(); if (boardedAt !== last) ctx.passport?.add?.('place', 'ride'); player.teleport(x, z, h - Math.PI / 2); say(LAST_STOP, 4);
+    frameAt(L, P.dir, stops[st].s, F2); toWorld(F2, SECTIONS[k].door, OUT, 0, o); const x = o.x, z = o.z, h = headingOf(o); off(); if (boardedAt !== last) ctx.passport?.add?.('gift', 'sticker/first-ride'); player.teleport(x, z, h - Math.PI / 2); say(LAST_STOP, 4);
   }
-  function kenmore() { off(); const S = RIDE.stairs; player.teleport(S.x, S.z, S.yaw); if (boardedAt >= 0) ctx.passport?.add?.('place', 'ride'); say(GONE_DOWN, 4); }
+  function kenmore() { off(); const S = RIDE.stairs; player.teleport(S.x, S.z, S.yaw); if (boardedAt >= 0) ctx.passport?.add?.('gift', 'sticker/first-ride'); say(GONE_DOWN, 4); }
   function down() {
     const d = SECTIONS[2].door, w = -0.1, w0 = whenAt(1, RIDE.start - (CAR.length / 2 - d), T()), skip = w0.t - T();
     ctx.clock.seconds = w0.t; if (ctx.clock.rate) ctx.clock.addHours?.(ctx.clock.rate * skip);
