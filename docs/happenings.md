@@ -59,6 +59,13 @@ m/s drives the legs in pose `walk`), `out.prop(k, x, y, z, h, pitch, roll)` (k f
 **Talk.** Within `r` of the spot the hint reads `E · <hint>`, while somebody of the event is within 4 m of it (a spot with an `on` of its own decides that itself). Each press says the next line on a small card. A `gift` is taken
 once and kept in the browser (`src/happenings/pocket.js`) and shown in the campus passport (B). Short, dry, kind lines. Invented names only, no real club, band, firm or cause.
 
+## The club tables
+
+`src/happenings/club-tables.js`: `DAYS` says for each weekday where every table stands and how it is turned, in u, v of `src/marsh-plaza.js`: two loose
+groups left and right of the chapel's axis, 7 m and more between them open. Boards, helpers, canopies and places for visitors go with their table.
+After a change `node tools/club_tables.mjs --write` (3 s, offline): is anything too near to anything, is the middle open; it finds the ways round
+the tables and when each visitor goes, and writes them into `src/happenings/club-walks.js`. `--look f.svg` draws the five days from above.
+
 ## Errands: what else the engine can do, and how to write one
 
 An errand (`src/errands/`) is a small job for somebody on the campus. Every place of it (who asks, who waits, a board) is an event as
