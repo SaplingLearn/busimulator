@@ -27,7 +27,7 @@ const at = (t, s) => [MIDDLE[0] + C * t + S * s, MIDDLE[1] + S * t - C * s];    
 const FAR = [28.4, 37.03, 43.38, 46.51, 45.9, 46.51, 43.38, 37.03], LANE = 5.85;              // the concourse's middle, outside the last row (tools/interiors/_arena_plan.py)
 const TOPS = [0xa3202c, 0xb52532, 0xc8202f, 0xf0ede4, 0xe4e1d8, 0x2b2d33, 0x3c3f45, 0x24344f, 0x7d8288, 0x8b1a24], FANS = [0xb52532, 0xc8202f, 0xf0ede4, 0xc8202f, 0xa3202c];
 const SKIN = [0xf0c8a4, 0xe2b08a, 0xc68d62, 0x9a6540, 0x6f452b, 0xf3d2b4], HAIR = [0x2a1d14, 0x16120f, 0x5a3a22, 0x8a6236, 0xc49a58, 0x3b2a1e, 0xa3202c, 0xe7e5e0], LEGS = [0x2b3140, 0x22242a, 0x3d4a63, 0x5b5348];
-const HOME = { jersey: 0xc8202f, stripe: 0xf4f1e8, breeches: 0xa3202c, helmet: 0 }, AWAY = { jersey: 0xf4f1e8, stripe: 0x28415f, breeches: 0x28415f, helmet: 1 }, JUDGE = { jersey: 0xf0f0f0, stripe: 0x17181a, breeches: 0x17181a, helmet: 0, stick: false };
+const HOME = { jersey: 0xc8202f, stripe: 0xf4f1e8, breeches: 0x7c1822, helmet: 0 }, AWAY = { jersey: 0xf4f1e8, stripe: 0x28415f, breeches: 0x28415f, helmet: 1 }, JUDGE = { jersey: 0xf0f0f0, stripe: 0x17181a, breeches: 0x17181a, helmet: 0, stick: false };
 const BENCH = 9;
 
 export function createArenaNight({ inner, uniforms, player, clock }) {
@@ -81,11 +81,26 @@ export function createArenaNight({ inner, uniforms, player, clock }) {
     for (const [u, v] of [[44, 7.6], [50.6, 9.6], [66.5, 6.4], [35.5, 9.8]]) for (const e of [-1, 1]) stand(u + e * 0.42, -v, 0, b.yaw + e * Math.PI / 2, e > 0 ? POSE.talk : POSE.stand, hall);
     yield;
     const walk = Array.from({ length: NIGHT.walkers }, (_, i) => ({ from: mix(i, 1) * 96, v: (0.85 + 0.5 * mix(i, 2)) * (i % 2 ? 1 : -1), lane: (i % 2 ? 1 : -1) * (0.35 + 0.95 * mix(i, 3)), slot: -1, side: 0, k: 7000 + i, cell: -1 }));
-    const looks = Array.from({ length: 64 }, (_, i) => { const l = randomLook(i * 4391 + 77, { season: 0.35 }); delete l.bag; delete l.hand; delete l.headphones; if (l.glasses === 'shades') delete l.glasses; if (l.top.kind === 'puffer' || l.top.kind === 'coat') l.top = { kind: 'hoodie', color: l.top.color, accent: l.top.color }; if (i % 8 < 5) { l.top = { kind: ['hoodie', 'hoodie', 'tshirt', 'sweater'][i % 4], color: FANS[i % 5], accent: i % 5 === 2 ? 0xc8202f : 0xf0ede4 }; if (i % 3 === 0) l.scarf = i % 2 ? 0xc8202f : 0xf0ede4; } return compileLook(l); });
+    const looks = Array.from({ length: 64 }, (_, i) => compileLook(dressed(i, i % 8 < 5 ? FANS[i % 5] : -1)));
     if (!crowd) { crowd = createCrowd({ capacity: NIGHT.near + NIGHT.walkers + NIGHT.lines + NIGHT.hall + 8, lodDistance: 2, farDistance: 7, maxDistance: NIGHT.see, castShadow: false, receiveShadow: true, blobShadows: false, room: { uDay: uniforms.uDay, uEve: uniforms.uEve, uAlw: uniforms.uAlw } }); crowd.setCount(crowd.capacity); for (let i = 0; i < crowd.capacity; i++) crowd.setVisible(i, false); inner.add(crowd.object); }
     set = { I, group, blocks, seats, boards, skaters, puck, ring, still, lobby, walk, looks, bowl, near: new Array(NIGHT.near).fill(null), lookOf: (k) => looks[Math.floor(mix(k, 9) * looks.length)] };
   }
   let steps = null;
+  /** Somebody at the game: bare hands, and in the colours if `top` says so. */
+  function dressed(i, top) {
+    const l = randomLook(i * 4391 + 77, { season: 0.35 }); delete l.bag; delete l.hand; delete l.headphones; if (l.glasses === 'shades') delete l.glasses;
+    if (l.top.kind === 'puffer' || l.top.kind === 'coat' || l.top.kind === 'dress') { l.top = { kind: 'hoodie', color: l.top.color, accent: l.top.color }; if (l.bottom.kind === 'dress') l.bottom = { kind: 'jeans', color: 0x2b3a55 }; }
+    if (top >= 0) { l.top = { kind: ['hoodie', 'longsleeve', 'tshirt', 'sweater'][i % 4], color: top, accent: top === 0xf0ede4 ? 0xc8202f : 0xf0ede4 }; if (i % 3 === 0) l.scarf = i % 2 ? 0xc8202f : 0xf0ede4; }
+    return l;
+  }
+  /** The real person for a far figure: the same colours, so that nobody changes his coat when one comes near. */
+  const doubles = new Map();
+  function double(f) {
+    const v = f.k % 5, key = ((TOPS.indexOf(f.top) + 1) * 20 + SKIN.indexOf(f.skin)) * 100 + HAIR.indexOf(f.hair) * 10 + v; let c = doubles.get(key); if (c) return c;
+    const l = dressed(key, f.top), hat = f.hair === 0xa3202c || f.hair === 0xe7e5e0; delete l.scarf; delete l.headwear; l.skin = f.skin; l.top.kind = ['hoodie', 'longsleeve', 'tshirt', 'sweater', 'hoodie'][v]; l.top.accent = f.top;
+    if (hat) { l.headwear = { kind: v % 2 ? 'cap' : 'beanie', color: f.hair }; l.hair = { style: 'short', color: 0x2a1d14 }; } else l.hair = { style: l.hair.style === 'none' ? 'short' : l.hair.style, color: f.hair };
+    l.bottom = { kind: 'jeans', color: f.legs }; c = compileLook(l); doubles.set(key, c); return c;
+  }
 
   // ---- each picture
   function hour() {
@@ -104,12 +119,12 @@ export function createArenaNight({ inner, uniforms, player, clock }) {
     // the nearest spectators are real: chosen anew now and then, with a margin, so that nobody changes back and forth
     if ((N[NEXT] -= dt) <= 0 || leapt) {
       N[NEXT] = NIGHT.every;
-      for (let s = 0; s < near.length; s++) { const f = near[s]; if (f && (!inBowl || f.r > now.fill || (f.x - cx) ** 2 + (f.y + 0.9 - cy) ** 2 + (f.z - cz) ** 2 > (NIGHT.reach * 1.12) ** 2)) { near[s] = null; f.slot = -1; crowd.setVisible(s, false); blocks[f.block].mesh.userData.hide(f.at, false); } }
+      for (let s = 0; s < near.length; s++) { const f = near[s]; if (f && (!inBowl || f.r > now.fill || !close(f, cx, cy, cz, e, (NIGHT.reach * 1.12) ** 2, -0.1))) { near[s] = null; f.slot = -1; crowd.setVisible(s, false); blocks[f.block].mesh.userData.hide(f.at, false); } }
       if (inBowl && night) for (let r = 4; r <= NIGHT.reach; r += 3) {
         for (let i = 0; i < seats.length; i++) {
-          const f = seats[i]; if (f.slot >= 0 || f.r > now.fill || (f.x - cx) ** 2 + (f.y + 0.9 - cy) ** 2 + (f.z - cz) ** 2 > r * r) continue;
+          const f = seats[i]; if (f.slot >= 0 || f.r > now.fill || !close(f, cx, cy, cz, e, r * r, 0.25)) continue;
           let s = 0; while (s < near.length && near[s]) s++; if (s === near.length) { r = 99; break; }
-          near[s] = f; f.slot = s; crowd.setLook(s, lookOf(f.k)); crowd.setTransform(s, f.x, f.y, f.z, f.h); crowd.setSpeed(s, 0); crowd.setIdleTime(s, mix(f.k, 3) * 24); crowd.setPose(s, f.stands ? POSE.stand : POSE.sit, true); f.pose = -1;
+          near[s] = f; f.slot = s; crowd.setLook(s, double(f)); crowd.setTransform(s, f.x, f.y, f.z, f.h); crowd.setSpeed(s, 0); crowd.setIdleTime(s, mix(f.k, 3) * 24); crowd.setPose(s, f.stands ? POSE.stand : POSE.sit, true); f.pose = -1;
           LIT[2] = f.light * 4; LIT[5] = f.light * 1.9; crowd.setLight(s, LIT); crowd.setVisible(s, true); blocks[f.block].mesh.userData.hide(f.at, true);
         }
       }
@@ -181,4 +196,6 @@ export function createArenaNight({ inner, uniforms, player, clock }) {
     stats: () => (shown && now.phase ? `game night: ${score.join('-')}, ${N[MS].toFixed(2)} ms` : ''),
   };
 }
+/** Within the distance, and before the camera (m: how far off its axis), or right beside it. */
+function close(f, x, y, z, e, far, m) { const a = f.x - x, b = f.y + 0.9 - y, c = f.z - z, d = a * a + b * b + c * c; return d < far && (d < 6 || -(a * e[8] + b * e[9] + c * e[10]) > m * Math.sqrt(d)); }
 const LIT = new Float32Array(6);

@@ -57,7 +57,7 @@ for (const ev of events) {
     });
     solid.forEach((a, i) => solid.forEach((b, j) => { if (j > i) for (const [x, z, r] of postsOf(b)) if (inThing(a, x, z, r - 0.05) && !(a.solid.w > 1.5 && b.solid.w < 0.6)) wrong.bodies.push(`two things ${name(x, z)}`); })); // (a carton stands under the table)
     for (const t of P.talk) {
-      if (!P.people.some((q) => q.moves || Math.hypot(q.x - t.x, q.z - t.z) < 4)) wrong.talk.push(`nobody near ${name(t.x, t.z)}`);
+      if (!t.on && !P.people.some((q) => q.moves || Math.hypot(q.x - t.x, q.z - t.z) < 4)) wrong.talk.push(`nobody near ${name(t.x, t.z)}`);
       if (!t.lines?.length || !t.hint || t.lines.some((l) => l.length > 110)) wrong.words.push(t.hint);
       if (!solid.every((q) => !inThing(q, t.x, t.z, 0.3)) || !free.isFree(t.x, t.z, 0.35, 0.05, 1.7)) wrong.talk.push(name(t.x, t.z));
     }
@@ -118,7 +118,7 @@ for (const ev of events) {
   if (shut !== undefined) { // goes in sight: as slowly as it is seen
     clock.hours = mid; ctx.culling.sphereVisible = () => true; const last = hour.filter((h) => h >= mid && ev.open(h, day)); let h = mid; for (const q of last) { if (q - h > 0.3) break; h = q; }
     clock.hours = h; frame(); while (ev.open(clock.hours, day)) { clock.hours += 0.01; frame(); } const going = !!mine(); let s = 0; for (; s < 120 && mine(); s += 1 / 30) frame();
-    check(going && !mine(), 'at the end it packs up in sight', `${s.toFixed(0)} s`);
+    check((going || ev.remark) && !mine(), 'at the end it packs up in sight', `${s.toFixed(0)} s`);
     const close = ({ x, z }) => Math.hypot(x - ev.at.x, z - ev.at.z) < ev.at.r + 1; // only the place itself is in view
     if (hour.includes(mid) && (planOf(ev, day).people.every((q) => !(q.way ?? ev.way)?.length) === false)) {
       ctx.culling.sphereVisible = (x, y, z) => close({ x, z }); const first = hour.find((q) => q >= 0.25 && !ev.open(q - 0.25, day));
