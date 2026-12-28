@@ -1619,7 +1619,6 @@ export function buildPersonGeometry(lod = 0) {
     { y: 0.932, rx: 0.1670, rz: 0.1200, cz: 0.015, slot: T.waist, infl: 1 },
     { y: 0.965, rx: 0.1625, rz: 0.1130, cz: 0.012, slot: T.waist, infl: 1 },
     { y: 1.000, rx: 0.1575, rz: 0.1040, cz: 0.008, slot: T.top, infl: 1, far: 1 },
-    { y: 1.030, rx: 0.1535, rz: 0.1005, cz: 0.005, slot: T.top, infl: 1 },
     { y: 1.060, rx: 0.1510, rz: 0.0980, cz: 0.003, slot: T.top, infl: 1 },
     { y: 1.100, rx: 0.1505, rz: 0.0970, cz: 0.000, slot: T.top, infl: 1, far: 1 },
     { y: 1.150, rx: 0.1510, rz: 0.0985, cz: -0.003, slot: T.top, infl: 1 },
@@ -2129,7 +2128,7 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
  * The distant body (lod 2, people beyond ~40 m): the same skeleton, colour slots and skinning as
  * the others, much coarser tubes, and only the overlays that change the silhouette, by summary
  * flags (any hat, any backpack, anything hanging below the waist) and the hair / hijab shells.
- * 284 triangles (lod 1: 1,564, of which a crowd wears 1,000 to 1,560; lod 0: 13,700, of which one person wears about 7,500).
+ * 284 triangles (lod 1: 1,564, of which a crowd wears 1,000 to 1,560; lod 0: 14,000, of which one person wears 6,000 to 7,700).
  */
 function people_distantGeometry() {
   const B = new Builder();
