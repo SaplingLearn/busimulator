@@ -122,7 +122,7 @@ export function createOverviewPlaces({ ctx, systems, passport = null, events = [
   function card(it) {
     const hours = ctx.clock.hours, day = ctx.clock.day ?? 0, lines = [];
     if (it.kind === 'building') {
-      lines.push(doors.has(it.id) ? 'The front door is open: you can go in.' : 'You can only look at it from outside.');
+      lines.push(doors.has(it.id) ? 'You can go in by the front door.' : 'You can only look at it from outside.');
       const on = goings.find((g) => g.event.open(hours, day) && near(it, g.x, g.z, 14)); if (on) lines.push(`Going on beside it: ${on.name}.`);
       if (!it.known) { const w = beside(it); if (w) lines.push(w); }
     } else if (it.kind === 'stop') lines.push(it.stop === 'kenmore' ? 'The end of the walk east. The trams go underground before it.' : 'A stop of the trams on the avenue.');
