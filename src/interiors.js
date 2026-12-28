@@ -35,6 +35,7 @@ import { decodeBuilding, decodeKit } from './interiors-data.js';
 import { DIM, Inside, PANES } from './interiors-building.js';
 import { LAST, createGlassInside } from './glass-inside.js';
 import { glassUniforms } from './building-glass.js';
+import { createArenaNight } from './arena/index.js';
 import { createInsiders } from './interiors-people.js';
 import { hojoFeet } from './hojo-deck.js';
 
@@ -144,6 +145,7 @@ export function createInteriors(ctx, target, say = () => null) {
     renderer.render(beyond, eye);
     byEye = true;
   }
+  const night = off ? null : createArenaNight({ inner, uniforms, player, clock }); // a game in the arena
   const insiders = off || params.get('insiders') === '0' ? null : createInsiders({ inner, uniforms, player, clock, say });
   const planes = [0, 1, 2, 3].map(() => new THREE.Plane());
   const panes = createGlassInside({ renderer, inner, uniforms, quality: () => ctx.preset, shops: glassUniforms.glassShops }); // the same rooms behind the glass of the front
@@ -820,6 +822,7 @@ export function createInteriors(ctx, target, say = () => null) {
       aim();
       if (mode === 'none' && panes.shown.length) camera.updateMatrixWorld();
       insiders?.update(dt, shown, beside, mode, mode === 'none' ? camera : eye, panes.shown);
+      night?.update(dt, mode === 'none' ? null : shown, eye);
     },
     before, render, visit,
     /** The player is put somewhere else: out of the building at once (src/overview-places.js). */
@@ -833,7 +836,7 @@ export function createInteriors(ctx, target, say = () => null) {
     get room() { return here && room >= 0 ? here.data.rooms[room] : null; },
     get mode() { return mode; },
     get feet() { return feet; },
-    houses, doors, numbers, uniforms, act, panes, insiders,
+    houses, doors, numbers, uniforms, act, panes, insiders, night,
     stats() {
       const I = shown;
       const list = [...houses.values()].map((h) => h.ref + (h.inside?.ready ? '' : ' (loading)')).join(', ');

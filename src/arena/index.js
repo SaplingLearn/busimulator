@@ -1,0 +1,181 @@
+// A game night in the arena (docs/reports/area-arena-inside.md): who sits in the stands, the game on the ice, the boards, the people on
+// the concourse and in the lobby. Hooked into src/interiors.js: drawn in the scene of the inside, only while the arena is the building shown.
+//
+//   createArenaNight({ inner, uniforms, player, clock }) -> { update(dt, shown, eye), info, stats() }
+//
+// When: src/arena/schedule.js. The stands are read off the placed seats (parts `arena_seats_N`), so they follow the building's file.
+// WHAT IT COSTS. Every spectator is a figure of 28 triangles in one of eight blocks (a draw call each, only those in the picture); the
+// nearest of them are drawn as real people by a crowd of their own, which on the concourse draws the lines and those who walk. Those on
+// the ice and on the benches are one draw call, the boards one, the net one, the light on the ice one. Nothing is allocated from picture
+// to picture; the boards are painted anew when the clock on them moves on, twice a second at most.
+import * as THREE from 'three';
+import { createCrowd } from '../crowd.js';
+import { compileLook, randomLook } from '../character.js';
+import { POSE } from '../poses.js';
+import { createFans, createSkaters } from './bodies.js';
+import { createBoards } from './board.js';
+import { createMatch, F, GAME, OFF, SKATERS, WARM } from './match.js';
+import { ARENA, BREAK, NONE, PLAY, WARMUP, gameDay, gameOn, goals, look, mix } from './schedule.js';
+
+export const NIGHT = {
+  near: 42, reach: 13,          // so many spectators at most as real people, no farther than this (m)
+  walkers: 44, lines: 34, hall: 18, see: 46,   // on the concourse, in line at its stands, in the lobby; m: drawn up to here
+  every: 0.12, paint: 0.5,      // s between two looks at who is near; between two paintings of the boards
+};
+const MIDDLE = [-840, -252.5], TILT = Math.atan2(0.1456, 0.9894), C = Math.cos(TILT), S = Math.sin(TILT), ICE = -4.44, UP = 5.1;
+const at = (t, s) => [MIDDLE[0] + C * t + S * s, MIDDLE[1] + S * t - C * s];                 // t to the east, s to the north
+const FAR = [28.4, 37.03, 43.38, 46.51, 45.9, 46.51, 43.38, 37.03], LANE = 5.85;              // the concourse's middle, outside the last row (tools/interiors/_arena_plan.py)
+const TOPS = [0xa3202c, 0xb52532, 0xc8202f, 0xf0ede4, 0xe4e1d8, 0x2b2d33, 0x3c3f45, 0x24344f, 0x7d8288, 0x8b1a24], FANS = [0xb52532, 0xc8202f, 0xf0ede4, 0xc8202f, 0xa3202c];
+const SKIN = [0xf0c8a4, 0xe2b08a, 0xc68d62, 0x9a6540, 0x6f452b, 0xf3d2b4], HAIR = [0x2a1d14, 0x16120f, 0x5a3a22, 0x8a6236, 0xc49a58, 0x3b2a1e, 0xa3202c, 0xe7e5e0], LEGS = [0x2b3140, 0x22242a, 0x3d4a63, 0x5b5348];
+const HOME = { jersey: 0xc8202f, stripe: 0xf4f1e8, breeches: 0xa3202c, helmet: 0 }, AWAY = { jersey: 0xf4f1e8, stripe: 0x28415f, breeches: 0x28415f, helmet: 1 }, JUDGE = { jersey: 0xf0f0f0, stripe: 0x17181a, breeches: 0x17181a, helmet: 0, stick: false };
+const BENCH = 9;
+
+export function createArenaNight({ inner, uniforms, player, clock }) {
+  const U = { uAlw: uniforms.uAlw, uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: 0 }, uBeat: { value: 0 }, uIce: { value: 1 }, uFlood: { value: 0 } };
+  const now = { phase: 0, period: 0, left: 0, fill: 0 }, match = createMatch(11), N = new Float64Array(8), NEXT = 0, PAINT = 1, HOURS = 2, BEAT = 3, MS = 4;
+  let set = null, I = null, crowd = null, plan = null, planDay = -1, score = [0, 0], shown = false;
+  const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), view = { camera: null, frustum };
+  N[HOURS] = -1; N[NEXT] = N[PAINT] = -1;
+
+  // ---- set up, once, in pieces: a generator, some seats a picture
+  function* setUp(I) {
+    const b = I.data, P = b.placed, group = new THREE.Group(), blocks = Array.from({ length: 8 }, () => []), seats = [], up = [0, 0, 0], bowl = b.rooms.findIndex((r) => r.name === 'arena bowl');
+    group.name = 'arena-night'; group.visible = false; inner.add(group);
+    let k = 0;
+    for (let i = 0; i < P.n; i++) {
+      const m = /^arena_seats_(\d)$/.exec(b.parts[P.part[i]]); if (!m) continue;
+      const n = +m[1], c = Math.cos(P.turn[i]), s = Math.sin(P.turn[i]), y = P.y[i]; I.light.at(bowl, P.x[i], y + 1.2, P.z[i], 0, 1, 0, up); const light = Math.min(1, up[2] / 4);
+      for (let q = 0; q < n; q++) {
+        const lx = (q - (n - 1) / 2) * 0.51, lz = 0.36, x = P.x[i] + lx * c + lz * s, z = P.z[i] - lx * s + lz * c, [wx, wz] = I.toWorld(x, z), dx = wx - MIDDLE[0], dz = wz - MIDDLE[1];
+        const t = C * dx + S * dz, u = S * dx - C * dz, id = seats.length, r = (j) => mix(id, j, 5), a = (Math.atan2(u, t) / (2 * Math.PI) + 1.0625) % 1;
+        const band = u > 36 && y > 2.0 && Math.abs(t) < 5.5, students = u > 30 && Math.abs(t) < 17 && !band, guest = u < -30 && t > 4 && t < 14, keen = students || band;
+        const top = band ? 0xc8202f : guest ? (r(1) < 0.6 ? 0x28415f : 0xe4e1d8) : (students ? FANS : TOPS)[Math.floor(r(1) * (students ? FANS.length : TOPS.length))];
+        const f = { x: wx, y, z: wz, h: P.turn[i] + Math.PI + b.yaw, r: keen ? r(2) * 0.5 : r(2) * 1.07, stands: keen && r(3) < 0.93, light, top, skin: SKIN[Math.floor(r(4) * SKIN.length)], hair: HAIR[Math.floor(r(5) ** 1.3 * HAIR.length)], legs: LEGS[Math.floor(r(6) * LEGS.length)], band, slot: -1, block: Math.floor(a * 8), at: 0, room: bowl, k: id };
+        if (f.r > 1) { seats.push(f); f.r = 2; continue; } // stays empty
+        f.at = blocks[f.block].length; blocks[f.block].push(f); seats.push(f);
+      }
+      if (++k % 60 === 0) yield;
+    }
+    const fans = createFans(U), meshes = [];
+    for (const l of blocks) { if (l.length) { const m = fans(l); meshes.push(m); group.add(m); l.mesh = m; } yield; }
+    const boards = createBoards(U, at); group.add(boards.mesh, boards.net, boards.flood); yield;
+    const skaters = createSkaters(U, SKATERS + BENCH * 2);
+    for (let i = 0; i < SKATERS + BENCH * 2; i++) { const team = i < 6 ? 0 : i < 12 ? 1 : i < 16 ? 2 : i < 16 + BENCH ? 0 : 1; skaters.dress(i, { ...[HOME, AWAY, JUDGE][team], keeper: i === 5 || i === 11, stick: team < 2 && i < 16 }, SKIN[(i * 5) % SKIN.length]); }
+    const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 10), new THREE.MeshBasicMaterial({ color: 0x08080a })); puck.matrixAutoUpdate = false; puck.frustumCulled = false; group.add(skaters.mesh, puck); yield;
+    // the ring of the concourse as a walk: [x, z, way, room, light x 6] every metre
+    const ring = []; { const pts = []; for (let i = 0; i < 16; i++) { const d = (j) => FAR[((j % 8) + 8) % 8] + LANE, a = (i * Math.PI) / 8, s1 = Math.sin(Math.PI / 8), c1 = Math.cos(Math.PI / 8), x = (d(i + 1) - d(i) * c1) / s1; pts.push([Math.cos(a) * d(i) - Math.sin(a) * x, Math.sin(a) * d(i) + Math.cos(a) * x]); }
+      let rest = 0; for (let i = 0; i < 16; i++) { const p = pts[i], q = pts[(i + 1) % 16], l = Math.hypot(q[0] - p[0], q[1] - p[1]); let d = rest; for (; d < l; d += 1) { const t = p[0] + (q[0] - p[0]) * d / l, s = p[1] + (q[1] - p[1]) * d / l, [x, z] = at(t, s); ring.push({ x, z, dx: (C * (q[0] - p[0]) + S * (q[1] - p[1])) / l, dz: (S * (q[0] - p[0]) - C * (q[1] - p[1])) / l }); } rest = d - l; } }
+    const lightAt = (x, y, z, room) => { const l = new Float32Array(6), u = [0, 0, 0], d = [0, 0, 0]; I.light.at(room, x, y + 1.1, z, 0, 1, 0, u); I.light.at(room, x, y + 1.1, z, 0, -1, 0, d); for (let k = 0; k < 3; k++) { l[k] = u[k]; l[k + 3] = d[k] * 0.65 + u[k] * 0.35; } return l; };
+    for (const r of ring) { const [x, z] = I.toLocal(r.x, r.z); r.room = Math.max(0, I.world.roomAt(x, UP + 1, z)); r.light = lightAt(x, UP, z, r.room); } yield;
+    // the lines: before the tills of the stands, from the counter out and then along the wall; and people in twos and threes in the lobby
+    const still = [], tills = [], free = (x, y, z) => I.world.roomAt(x, y + 1, z);
+    for (let i = 0; i < P.n; i++) if (/^till$/.test(b.parts[P.part[i]]) && P.y[i] > UP) tills.push(i);
+    const stand = (x, z, y, h, pose, room) => { const [wx, wz] = I.toWorld(x, z), o = { x: wx, y, z: wz, h, pose, room, light: lightAt(x, y, z, room), slot: -1, k: 9000 + still.length, folk: I.world.addFolk(x, y, z, 0.2) }; o.folk.on = false; still.push(o); };
+    for (const i of tills) {
+      const [wx, wz] = I.toWorld(P.x[i], P.z[i]); let best = null, d0 = 1e9; for (const r of ring) { const d = (r.x - wx) ** 2 + (r.z - wz) ** 2; if (d < d0) { d0 = d; best = r; } }
+      const d = Math.sqrt(d0), nx = (best.x - wx) / d, nz = (best.z - wz) / d; // from the till to the middle of the corridor
+      for (let k = 0; k < 3; k++) { const o = 1.95 + (k === 0 ? 0 : 0.18), a = k * 0.78, x = wx + nx * o + best.dx * a, z = wz + nz * o + best.dz * a, [lx, lz] = I.toLocal(x, z), r = free(lx, UP, lz); if (r < 0 || still.length >= NIGHT.lines) continue; stand(lx, lz, UP, k ? Math.atan2(best.dx, best.dz) : Math.atan2(nx, nz), [POSE.wait, POSE.stand, POSE.phone][(k + i) % 3], r); }
+    }
+    const lobby = still.length, hall = b.rooms.findIndex((r) => r.name === 'lobby');
+    for (let k = 0; k < 6; k++) { const u = 54.6 + 1.94 * (k + (k > 2 ? 1 : 0)); for (let q = 0; q < 1 + (k * 7) % 3; q++) stand(u, -(12.9 - q * 0.85), 0, b.yaw + Math.PI, q ? POSE.wait : POSE.stand, hall); } // before the ticket windows
+    for (const [u, v] of [[44, 7.6], [50.6, 9.6], [66.5, 6.4], [35.5, 9.8]]) for (const e of [-1, 1]) stand(u + e * 0.42, -v, 0, b.yaw + e * Math.PI / 2, e > 0 ? POSE.talk : POSE.stand, hall);
+    yield;
+    const walk = Array.from({ length: NIGHT.walkers }, (_, i) => ({ from: mix(i, 1) * ring.length, v: (0.85 + 0.5 * mix(i, 2)) * (i % 2 ? 1 : -1), lane: (i % 2 ? 1 : -1) * (0.35 + 0.95 * mix(i, 3)), slot: -1, side: 0, k: 7000 + i, cell: -1 }));
+    const looks = Array.from({ length: 64 }, (_, i) => { const l = randomLook(i * 4391 + 77, { season: 0.35 }); delete l.bag; delete l.hand; delete l.headphones; if (l.glasses === 'shades') delete l.glasses; if (l.top.kind === 'puffer' || l.top.kind === 'coat') l.top = { kind: 'hoodie', color: l.top.color, accent: l.top.color }; if (i % 8 < 5) { l.top = { kind: ['hoodie', 'hoodie', 'tshirt', 'sweater'][i % 4], color: FANS[i % 5], accent: i % 5 === 2 ? 0xc8202f : 0xf0ede4 }; if (i % 3 === 0) l.scarf = i % 2 ? 0xc8202f : 0xf0ede4; } return compileLook(l); });
+    if (!crowd) { crowd = createCrowd({ capacity: NIGHT.near + NIGHT.walkers + NIGHT.lines + NIGHT.hall + 8, lodDistance: 3.2, farDistance: 9, maxDistance: NIGHT.see, castShadow: false, receiveShadow: true, blobShadows: false, room: { uDay: uniforms.uDay, uEve: uniforms.uEve, uAlw: uniforms.uAlw } }); crowd.setCount(crowd.capacity); for (let i = 0; i < crowd.capacity; i++) crowd.setVisible(i, false); inner.add(crowd.object); }
+    set = { I, group, blocks, seats, boards, skaters, puck, ring, still, lobby, walk, looks, bowl, near: new Array(NIGHT.near).fill(null), lookOf: (k) => looks[Math.floor(mix(k, 9) * looks.length)] };
+  }
+  let steps = null;
+
+  // ---- each picture
+  function hour() {
+    look(clock.day, clock.hours, now);
+    if (planDay !== clock.day) { planDay = clock.day; plan = gameDay(clock.day) ? goals(clock.day) : []; N[HOURS] = -1; }
+    const step = clock.hours - N[HOURS], leapt = N[HOURS] < 0 || step < 0 || step > 0.3; N[HOURS] = clock.hours;
+    const playing = now.phase === PLAY, side = now.period === 2 ? -1 : 1;
+    match.mode(playing ? GAME : now.phase === WARMUP ? WARM : OFF, side);
+    let a = 0, b = 0; for (let i = 0; i < plan.length; i++) if (plan[i].hours <= clock.hours) { if (plan[i].team) b++; else a++; }
+    if (leapt || !playing) { if (playing && leapt) for (let k = 0; k < 90; k++) match.step(0.1); match.goals[0] = a; match.goals[1] = b; match.order(-1); } else if (match.wants < 0 && !match.scored) { if (match.goals[0] < a) match.order(0); else if (match.goals[1] < b) match.order(1); }
+    score[0] = match.goals[0]; score[1] = match.goals[1];
+    return leapt;
+  }
+  function people(dt, eye, leapt) {
+    const { seats, blocks, near, still, walk, ring, lookOf } = set, e = eye.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14], P = player.position, night = now.phase !== NONE, inBowl = I.seen[set.bowl].on;
+    // the nearest spectators are real: chosen anew now and then, with a margin, so that nobody changes back and forth
+    if ((N[NEXT] -= dt) <= 0 || leapt) {
+      N[NEXT] = NIGHT.every;
+      for (let s = 0; s < near.length; s++) { const f = near[s]; if (f && (!inBowl || f.r > now.fill || (f.x - cx) ** 2 + (f.y + 0.9 - cy) ** 2 + (f.z - cz) ** 2 > (NIGHT.reach * 1.12) ** 2)) { near[s] = null; f.slot = -1; crowd.setVisible(s, false); blocks[f.block].mesh.userData.hide(f.at, false); } }
+      if (inBowl && night) for (let r = 4; r <= NIGHT.reach; r += 3) {
+        for (let i = 0; i < seats.length; i++) {
+          const f = seats[i]; if (f.slot >= 0 || f.r > now.fill || (f.x - cx) ** 2 + (f.y + 0.9 - cy) ** 2 + (f.z - cz) ** 2 > r * r) continue;
+          let s = 0; while (s < near.length && near[s]) s++; if (s === near.length) { r = 99; break; }
+          near[s] = f; f.slot = s; crowd.setLook(s, lookOf(f.k)); crowd.setTransform(s, f.x, f.y, f.z, f.h); crowd.setSpeed(s, 0); crowd.setIdleTime(s, mix(f.k, 3) * 24); crowd.setPose(s, f.stands ? POSE.stand : POSE.sit, true); f.pose = -1;
+          LIT[2] = f.light * 4; LIT[5] = f.light * 1.9; crowd.setLight(s, LIT); crowd.setVisible(s, true); blocks[f.block].mesh.userData.hide(f.at, true);
+        }
+      }
+    }
+    const cheer = U.uCheer.value;
+    for (let s = 0; s < near.length; s++) { // sits, stands and cheers; stands up for whoever comes along the row
+      const f = near[s]; if (!f) continue; const by = Math.abs(P.y - f.y) < 0.4 && (P.x - f.x) ** 2 + (P.z - f.z) ** 2 < 1.3;
+      const pose = cheer > f.r * 0.6 + 0.15 ? POSE.cheer : f.band && U.uBeat.value > 0.5 ? POSE.horn : f.stands ? (U.uBeat.value > 0.5 ? POSE.clap : POSE.stand) : by ? POSE.stand : POSE.sit;
+      if (pose !== f.pose) { f.pose = pose; crowd.setPose(s, pose); const back = pose === POSE.sit ? 0 : -0.06; crowd.setPosition(s, f.x + Math.sin(f.h) * back, f.y, f.z + Math.cos(f.h) * back); }
+    }
+    // those who stand in line, and in the lobby
+    const base = NIGHT.near, busy = night && now.phase !== PLAY || now.phase === BREAK ? 1 : 0.72, far = NIGHT.see * NIGHT.see;
+    for (let i = 0; i < still.length; i++) {
+      const o = still[i], here = night && clock.hours < 22 && (i < set.lobby ? mix(o.k, 4) < busy : clock.hours < 19.6), s = base + i, show = here && I.seen[o.room].on && (o.x - cx) ** 2 + (o.z - cz) ** 2 < far; o.folk.on = here;
+      if (show === (o.slot >= 0)) continue; o.slot = show ? s : -1; crowd.setVisible(s, show); if (!show) continue;
+      crowd.setLook(s, lookOf(o.k)); crowd.setTransform(s, o.x, o.y, o.z, o.h); crowd.setSpeed(s, 0); crowd.setPose(s, o.pose, true); crowd.setIdleTime(s, mix(o.k, 3) * 24); crowd.setLight(s, o.light);
+    }
+    // round and round the concourse, two streams; round the player, not through him
+    const from = base + still.length, L = ring.length, many = !night ? 0 : now.phase === PLAY ? walk.length * 0.45 : walk.length;
+    for (let i = 0; i < walk.length; i++) {
+      const w = walk[i], s = from + i, q = (((w.from + w.v * clock.seconds) % L) + L) % L, k = Math.floor(q), a = ring[k], b = ring[(k + 1) % L], r = q - k, x0 = a.x + (b.x - a.x) * r, z0 = a.z + (b.z - a.z) * r;
+      if (!(i < many && I.seen[a.room].on && (x0 - cx) ** 2 + (z0 - cz) ** 2 < far)) { if (w.slot >= 0) { w.slot = -1; crowd.setVisible(s, false); } continue; }
+      const dx = a.dx + (b.dx - a.dx) * r, dz = a.dz + (b.dz - a.dz) * r, px = P.x - x0, pz = P.z - z0, along = px * dx + pz * dz, across = px * dz - pz * dx; let want = 0;
+      if (Math.abs(P.y - UP) < 1 && Math.abs(along) < 2.6) { const gap = w.lane + w.side - across; if (Math.abs(w.lane - across) < 0.85) want = (gap >= 0 ? across + 0.9 : across - 0.9) - w.lane; }
+      w.side += (want - w.side) * Math.min(1, dt * 3.5); const l = w.lane + w.side, dir = w.v > 0 ? 1 : -1, x = x0 + dz * l, z = z0 - dx * l;
+      if (w.slot < 0) { w.slot = s; w.cell = -1; w.side = want; crowd.setLook(s, lookOf(w.k)); crowd.setPose(s, POSE.walk, true); crowd.setVisible(s, true); }
+      if (w.cell !== k) { w.cell = k; crowd.setLight(s, a.light); }
+      crowd.setTransform(s, x, UP, z, Math.atan2(-dx * dir, -dz * dir)); crowd.setSpeed(s, Math.abs(w.v));
+    }
+  }
+  function ice() {
+    const { skaters, puck } = set, M = match.S; let n = 0;
+    if (now.phase === PLAY || now.phase === WARMUP) {
+      for (let i = 0; i < SKATERS; i++) {
+        const o = i * F, t = M[o], s = M[o + 1], x = MIDDLE[0] + C * t + S * s, z = MIDDLE[1] + S * t - C * s, a = M[o + 4], dt = Math.sin(a), ds = Math.cos(a), wx = C * dt + S * ds, wz = S * dt - C * ds, v = Math.hypot(M[o + 2], M[o + 3]);
+        const keeper = i === 5 || i === 11; skaters.put(n++, x, ICE, z, Math.atan2(-wx, -wz), M[o + 5], keeper ? 0.12 : Math.min(1, v / 5), i > 11 ? 0.18 : keeper ? 0.42 : 0.3 + Math.min(0.32, v * 0.045), 0);
+      }
+      if (now.phase === PLAY) for (let i = 0; i < BENCH * 2; i++) { // on the benches: the home side's in the west, the others' in the east
+        const home = i < BENCH, k = home ? i : i - BENCH, t = home ? -14.98 : 14.98, s = home ? 0.7 - k * 0.73 : -3.1 + k * 0.76, up = match.scored && home ? 0 : 1;
+        skaters.put(n++, MIDDLE[0] + C * t + S * s, ICE + 0.02, MIDDLE[1] + S * t - C * s, home ? -Math.PI / 2 - TILT : Math.PI / 2 - TILT, i * 1.7, 0, 0.16, up);
+      }
+    }
+    skaters.send(n);
+    const t = match.P[0], s = match.P[1]; puck.visible = now.phase === PLAY; const q = puck.matrix.elements; q[12] = MIDDLE[0] + C * t + S * s; q[13] = ICE + 0.03; q[14] = MIDDLE[1] + S * t - C * s; puck.matrixWorld.elements[12] = q[12]; puck.matrixWorld.elements[13] = q[13]; puck.matrixWorld.elements[14] = q[14];
+  }
+
+  function update(dt, inside, eye) {
+    I = inside?.ref === ARENA && inside.ready ? inside : null;
+    if (!I) { if (shown) { shown = false; if (set) set.group.visible = false; if (crowd) crowd.object.visible = false; } return; }
+    if (set && set.I !== I) { set.group.removeFromParent(); set = null; } // it was let go and built again
+    if (!set) { steps ??= { I, run: setUp(I) }; if (steps.I !== I) { steps = null; return; } const until = performance.now() + (dt > 0 ? 4 : 1e4); do if (steps.run.next().done) { steps = null; N[HOURS] = -1; break; } while (performance.now() < until); if (!set) return; }
+    const t0 = performance.now(), leapt = hour(), bowl = I.seen[set.bowl].on; shown = true; set.group.visible = bowl; crowd.object.visible = now.phase !== NONE;
+    frustum.setFromProjectionMatrix(m4.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)); view.camera = eye;
+    const s = clock.seconds, live = now.phase === PLAY || now.phase === WARMUP;
+    if (live) match.step(dt);
+    U.uTime.value = s % 1000; U.uFill.value = now.fill; U.uCheer.value = match.scored ? Math.min(1, match.cheer * 2.5) : match.cheer * 0.4;
+    const beat = live && !(now.phase === PLAY && !match.stopped && s % 40 > 12) ? 1 : 0; N[BEAT] += (beat - N[BEAT]) * Math.min(1, dt * 2 || 1); U.uBeat.value = N[BEAT];
+    const flood = now.phase === NONE ? 0.12 : 0.85; U.uFlood.value += (flood - U.uFlood.value) * (leapt ? 1 : Math.min(1, dt)); U.uIce.value = 1 + U.uFlood.value;
+    if (bowl) { ice(); set.boards.net.visible = now.phase !== NONE; for (const l of set.blocks) if (l.mesh) l.mesh.visible = now.fill > 0; if ((N[PAINT] -= dt) <= 0 || leapt) { N[PAINT] = NIGHT.paint; set.boards.paint(now, score[0], score[1], match.scored, gameDay(clock.day) && clock.hours < 19); } }
+    if (now.phase !== NONE || leapt) { people(dt, eye, leapt); crowd.update(dt, view); } else for (const o of set.still) o.folk.on = false;
+    N[MS] += (performance.now() - t0 - N[MS]) * 0.05;
+  }
+  return {
+    update, match, now,
+    get info() { const c = crowd?.info, f = set?.seats.reduce((n, x) => n + (x.r <= now.fill ? 1 : 0), 0) ?? 0; return { phase: now.phase, period: now.period, score: score.join('-'), seats: set?.seats.length ?? 0, taken: f, near: set?.near.filter(Boolean).length ?? 0, crowd: c ? [c.near, c.far, c.distant, c.trianglesNear, c.trianglesFar, c.trianglesDistant] : null, ms: N[MS], fan: set?.blocks.find((l) => l.mesh)?.mesh.userData.triangles, skater: set?.skaters.mesh.userData.triangles, room: gameOn(clock.day, clock.hours) }; },
+    stats: () => (shown && now.phase ? `game night: ${score.join('-')}, ${N[MS].toFixed(2)} ms` : ''),
+  };
+}
+const LIT = new Float32Array(6);
