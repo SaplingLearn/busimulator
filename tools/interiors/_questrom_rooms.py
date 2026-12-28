@@ -243,7 +243,7 @@ def first(H):
         I.put(ent, "plant_floor", 61.45 if wall == "left" else 70.15, v, tint="#d8d2c0")
     with I.frame(ent, 62.6, 9.7, 180 + 25) as f:                             # a stand with the list of the floors
         f.box("qu_wood", -0.36, 0, -0.03, 0.36, 1.75, 0.03), f.box("qu_ink_white", -0.31, 0.55, 0.03, 0.31, 1.70, 0.039)
-        for k, t in enumerate(("6 OFFICES", "5 OFFICES", "4 STUDY ROOMS", "3 LIBRARY", "2 CLASSROOMS", "2 COFFEE & DELI", "1 LECTURE HALL")):
+        for k, t in enumerate(("6 OFFICES", "5 OFFICES", "4 EVENT ROOMS", "3 LIBRARY", "2 CLASSROOMS", "2 COFFEE & DELI", "1 LECTURE HALL")):
             I._letters(f, t, 0, 1.60 - 0.15 * k, 0.039, 0.56, 0.05, 0.008, mat="qu_ink")
     I.solid(ent, (62.25, 9.5, 62.95, 9.9), 0, 1.75)
     # ---- the atrium's walls: portraits of nobody, a banner, a model under glass, words over the lifts

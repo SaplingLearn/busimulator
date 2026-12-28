@@ -1,4 +1,4 @@
-# Inside of the business school, 595 Commonwealth Avenue (way/256604722): the entrance hall and the second floor
+# Inside of the business school, 595 Commonwealth Avenue (way/256604722): floors 1 to 4 (5 and 6: questrom-upper-floors.md)
 
 Written 27 December 2026 for `tools/interiors/questrom.py`. The outside is in `questrom-entrance.md`, the walks in `questrom-walks.md`.
 READ: a source says or shows it. ESTIMATE: ours, fitted to what the sources show. NOT RESOLVED: no source settles it; kept plain.
@@ -32,7 +32,8 @@ the same scale in its middle, 72 pixels further right; its western third is draw
 are therefore placed after floor 2. Checks: the main entrance comes out at u 65.7 (our door: 65.9), the entrance on Silber Way at
 v 21.7 (ours: 23.3), the atrium's middle at u 65.8. Positions are good to about half a metre.
 
-In our plan u runs east from Silber Way, v north from the avenue, floor 1 at 0.0 and floor 2 at 4.5 m, as the outside is drawn.
+In our plan u runs east from Silber Way, v north from the avenue, floor 1 at 0.0 and floor 2 at 4.5 m, as the outside is drawn; floors 3 to 6 at 8.155, 11.81,
+15.465 and 19.12 m: 3.655 m apart, because the rows of windows outside lie so far apart. ESTIMATE (the real storeys are higher).
 
 ## Which floor is which
 
@@ -122,7 +123,46 @@ side over the garage's way in (u 98.6, v 3.4 to 6.2) looks into the open bay bef
 | Kitchen and stores east of the stair | READ as rooms (1) | closed doors |
 | Washrooms in the core between the two passages | READ | 1; fittings ESTIMATE |
 | Library, lower level: shelves with red-brown end panels, golden armchairs with wooden arms, round white tables, periodicals shelf, desks with screens, curved stair with cream rails, team rooms 214 A to C with glass fronts | READ | 8 for the look, 1 for the outline. Where each stands ESTIMATE |
-| A door from the corridor into the library | ESTIMATE | in truth one comes in on floor 3; with floor 3 closed ours has its fire door open, or nobody would see it |
+| A door from the corridor into the library | ESTIMATE | in truth one comes in on floor 3, which is open here too; this one is kept as a second way |
+
+## Third floor
+
+Positions from the map (1), to about half a metre. Seats: bu.edu/classrooms/classroom/har-302 ... har-326, read in December 2026.
+
+| Item | Word | Source and remark |
+|---|---|---|
+| Classrooms 302 (39), 304, 306, 310, 312, 315 (55 each), 322, 324 (60 each): curved rows of fixed desks on steps, looks as on floor 2 | READ | 2. Ours: 39; 54 in the four south rooms (two odd rows lose a place), 315 like 211; 60 |
+| 316: 42 seats, white tables in long rows, black chairs, white panels on the side walls | READ | ours has 36, for room to walk |
+| 314: 32 seats, a teaching room with a screen at every seat | READ (2, and the school's own list) | the arrangement ESTIMATE |
+| 326: 42 seats at team tables, dark grey tables, red and black chairs on castors, screens and white boards on the walls | READ for 2015 | seven tables of six; the coloured fabric walls are left out |
+| 328 computer room | READ (1) | rows of screens ESTIMATE, no photograph |
+| 308 graduates' lounge over the entrance | READ (1) | furnishing NOT RESOLVED; ours: booths, sofas, high tables |
+| Team rooms 300, 301, 307, 309, 323, 325, 340 A to D | READ (1) | furniture ESTIMATE |
+| 340 E, a room for quiet and rest; 342, the help desk | READ (1) | furniture ESTIMATE |
+| Offices 305, 305 A and the two west of 340 | READ (1) | furniture ESTIMATE |
+| Two washrooms and room 343 A in the block on the east side; stores in the core | READ (1) | closed doors |
+| Library, main level, with its only public entrance at the west end of the north corridor; team rooms along the river; the curved stair down | READ | 1, 8 |
+| Its team rooms: C, D, E, F, H, A in the north-west corner, N by the stair | READ (1) | on the map B, J and the nooks K, L, M as well: left out, the windows would be cut by their walls |
+| Dark blue chairs with a patterned back and a tablet, taupe cubes, black shelves with red-brown ends, grey chairs with orange seats | READ | 8 |
+| The service desk; which shelf and table stands where | READ that there is one (8); places ESTIMATE | |
+
+## Fourth floor
+
+| Item | Word | Source and remark |
+|---|---|---|
+| The main stair does not come up here | READ | 1: rooms 426 to 430 lie in its place |
+| Classrooms 404, 406 (72 each), 408, 410 (50 each): steps, honey-coloured desks with pale tops, black net chairs, screens beside the boards | READ (seats today, looks 2015) | |
+| 412 (40), 414 (35): level, fixed tables and chairs that move | READ | tables white: ESTIMATE |
+| 418, 420 (44 each), 424 (36): chairs with a writing board | READ | colours ESTIMATE |
+| 419 | READ (1) as a classroom | no page of its own: seats and form NOT RESOLVED, built like 211 and 315 |
+| 426, 428, 430: event rooms for 57 each, 175 together, folding walls between | READ | striped carpet, red light round the ceiling's field, round lamps with a blue rim, red-brown double doors, grey dado: READ from photographs. Today the wall 428/430 stands open, 426 is shut: ESTIMATE |
+| 416, the graduates' centre: offices along Silber Way, the avenue and the river round one room, an inner meeting room | READ (1) | seventeen small offices on the map, fourteen here, as wide as the windows allow; the middle's furniture ESTIMATE |
+| 422, the registrar with five rooms | READ (1) | furniture ESTIMATE |
+| 427, computers for graduates | READ | furniture ESTIMATE |
+| 402, graduates' team rooms | READ (1) | A, C, D (with E), F |
+| Food services in the north-east, for the events | READ (1) | tables, urns ESTIMATE |
+| 400, 400 A, 445 and two washrooms east of the stair | READ (1) | closed doors, no window |
+| The open corner in the south-east | READ as open (1) | chairs ESTIMATE |
 
 ## The outside against the maps: four faults looked at again (27 December 2026, evening)
 Further sources, all looked at only:
@@ -143,8 +183,11 @@ Further sources, all looked at only:
 - Seats as READ in 2: 208: 96, 211: 55, 220: 40, 222: 60, 224: 60, 228: 40, 240: 39, 210 and 212: 36 each.
 - The side lobby and the library begin at u 5.26, behind the arcade on Silber Way; the library keeps its two corners beside it (v 9 to 13.4 and
   33.4 to 37.6). Shelves, desks and armchairs were moved in with the wall: ESTIMATE.
-- Closed on purpose: everything over floor 2 (cord and plate on the main, east, west and library stairs, lifts end there), lecture hall 105,
-  the office suites behind their front rooms, washrooms of floor 1, copy room, kitchen and stores.
+- Later the same day: `_questrom_ground.py` (rooms along the streets), `_questrom_spine.py` (halls of the upper floors), `_questrom_third.py`,
+  `_questrom_fourth.py`, `_questrom_offices.py`. 211 rooms, 4,604 pieces, 263 kB for floors 1 to 4 (128 kB before; the whole file is loaded within
+  40 m of the house, a file cannot be loaded floor by floor). Every large window has a room behind it but the one over the garage's way in.
+- Closed on purpose: lecture hall 105, some washrooms, stores, small rooms in the core.
+- From the atrium's floor the brick of the parapets is a wall for the culling: what stands on a gallery above is not drawn from below.
 - The atrium's cell and the halls round it are separate rooms for the light and the culling: `House.melt()` takes away what
   would be left standing where their corners meet.
 - The file's grid is 3 mm wide in a house of 98 m: anything painted on something else keeps at least 6 mm off it, or it vanishes.
