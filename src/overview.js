@@ -16,6 +16,7 @@
 // view costs less than a street. It is LOWEST m up at least, over the highest tower, and FARTHEST m from its aim at most.
 import './overview.css';
 import * as THREE from 'three';
+import { DRAW } from './traffic.js';
 import { edge } from './world-edge.js';
 import { createOverviewPlaces } from './overview-places.js';
 import { createWayLine, findWay } from './overview-way.js';
@@ -29,9 +30,10 @@ export const OVERVIEW = {
   rate: 9,                  // 1/s: how fast the view follows the hand
   keys: 0.9,                // of its distance a second: how fast the arrow keys move it
   leash: 110,               // m: so far from the player's place the view may go before traffic and people come along
-  shadow: 280, fades: [330, 420], // m: half the shadow box; from how far on shadows fade, and are gone: they cost half the picture again
+  shadow: 250, fades: [320, 370], // m: half the shadow box; from how far on shadows fade, and are gone: they cost half the picture again
   near: 4, high: 60,        // m: the near plane, once the camera is so high (or the ground's layers would flicker)
   click: 6,                 // px: less is a click, more a drag
+  cars: 500,                // m from its aim: from farther off no cars are drawn, six pixels each and together a fifth of the picture
   layout: 0.14,             // s between two rounds of finding room for the signs while the view moves
 };
 const PLAYERS = new Set(['KeyE', 'KeyC', 'KeyF', 'Space', 'ShiftLeft', 'ShiftRight']); // the player's keys that mean nothing here
@@ -304,10 +306,11 @@ export function createOverview({ ctx, systems, passport, events, errands, ready 
     if (!open || t < 1) return;
     const p = player.position, x = at.x - p.x, z = at.z - p.z, l = Math.hypot(x, z); if (l > O.leash) { focus.x = p.x + x * (1 - O.leash / l); focus.z = p.z + z * (1 - O.leash / l); focus.y = 0; }
   }
-  let boxed = false;
+  let boxed = false; const CARS = [DRAW.vehicleDistance, DRAW.parked.drawDistance, DRAW.shadowDistance];
+  const cars = (seen, cast) => { DRAW.vehicleDistance = seen ? CARS[0] : 0; DRAW.parked.drawDistance = seen ? CARS[1] : 0; DRAW.shadowDistance = cast ? CARS[2] : 0; }; // (src/traffic.js goes by the distance on the map, not by the height)
   function box() {
-    if (t < 0.5) { if (boxed) { boxed = false; ctx.dayNight.setShadowBox(); } return; }
-    boxed = true;
+    if (t < 0.5) { if (boxed) { boxed = false; ctx.dayNight.setShadowBox(); cars(true, true); } return; }
+    boxed = true; cars(at.d < O.cars, at.d < O.fades[1]);
     if (at.d >= O.fades[1]) ctx.dayNight.setShadowBox(8, player.position.x, player.position.z); // (next to nothing is drawn into it)
     else ctx.dayNight.setShadowBox(O.shadow, at.x, at.z - O.shadow * 0.12);
   }
