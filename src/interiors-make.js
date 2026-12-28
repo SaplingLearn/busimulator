@@ -75,6 +75,14 @@ export function* makeInside(b, kit, { empty = false, front = null } = {}) {
   const laptop = seats ? need(LAPTOP) : null, spare = laptop ? seats : 0; // one for whoever may have one with him: shown while he has
   yield;
 
+  // the underside of the upper floors: a pane may reach higher than the ceiling behind it, and nobody shall see the chairs upstairs from below
+  const under = [];
+  for (const r of b.rooms) {
+    if (r.y < b.down + 1 || r.floorVoids.length) continue;
+    const list = THREE.ShapeUtils.triangulateShape(r.ring.map(([x, z]) => new THREE.Vector2(x, z)), []);
+    under.push({ room: r, first: total, list }); total += list.length;
+  }
+
   const pos = new Float32Array(total * 12), nrm = new Int8Array(total * 16), aM = new Uint8Array(total * 16), aL = new Uint8Array(total * 16);
   const shift = b.mats.length;
   const n = [0, 0, 0];
@@ -156,6 +164,17 @@ export function* makeInside(b, kit, { empty = false, front = null } = {}) {
   for (const u of used.values()) {
     if (!u) continue;
     for (const r of u.near === u.far ? [u.near] : [u.near, u.far]) for (let i = 0; i < r.opaque + r.glass; i++) { copy(kit.quads, r.from + i, r.first + i, kit.quads.mat[r.from + i] + shift, 0); if (++work % 6000 === 0) yield; }
+  }
+  for (const { room: r, first, list } of under) {
+    list.forEach((t, i) => {
+      const [p, q, s] = t.map((k) => r.ring[k]), down = (q[1] - p[1]) * (s[0] - p[0]) - (q[0] - p[0]) * (s[1] - p[1]) < 0, k = first + i;
+      for (const [j, [x, z]] of (down ? [p, q, s, s] : [p, s, q, q]).entries()) {
+        pos.set([x, r.y - 0.03, z], k * 12 + j * 3); nrm[k * 16 + j * 4 + 1] = -127;
+        const v = k * 16 + j * 4, m = own.mat[b.runs[r.i][0]]; aM[v] = m & 255; aM[v + 1] = m >> 8; aM[v + 2] = 255;
+        aL.fill(encode(0.12), v, v + 3);
+      }
+    });
+    runs.push({ first, count: list.length, a: r.i, b: r.i, move: 0, port: -1, under: true });
   }
   const idx = new Uint32Array(total * 6);
   for (let q = 0, i = 0; q < total; q++) { const v = q * 4; idx[i++] = v; idx[i++] = v + 1; idx[i++] = v + 2; idx[i++] = v; idx[i++] = v + 2; idx[i++] = v + 3; }

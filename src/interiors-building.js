@@ -13,10 +13,10 @@ import { createInteriorMaterial, materialTexture } from './interiors-material.js
 
 /** How finely it is drawn. far (m): beyond this a part is drawn in its simple form; tiny (of the distance): smaller furniture is left out;
  *  rooms: how many openings deep one sees; glass: with what is see-through; fronts: with the leaves of the front doors;
- */
-export const FINE = { far: 12, tiny: 0.004, rooms: 14, glass: true, fronts: true };
+ *  frames: with the frames, bars and glass of the openings one looks in through. */
+export const FINE = { far: 12, tiny: 0.004, rooms: 14, glass: true, fronts: true, frames: true };
 /** The same through a pane, from the street (src/glass-inside.js). */
-export const PANES = { far: 4, tiny: 0.012, rooms: 2, glass: true, fronts: false }; // (the outdoors has a leaf of its own there)
+export const PANES = { far: 4, tiny: 0.012, rooms: 2, glass: true, fronts: false, frames: false }; // (the outdoors has a leaf and a frame of its own there)
 const DOOR_TURN = 88 * Math.PI / 180;
 const FULL = [-1, -1, 1, 1];
 export const DIM = 0.45;          // a window that lets less light by (coloured, painted over) shows nothing of the outdoors
@@ -291,7 +291,7 @@ export class Inside {
     N.tris = 0; N.rooms = 0;
     this.end = -1; this.nLate = 0;
     S._multiDrawCount = G._multiDrawCount = 0;
-    for (const r of this.runs) if ((this.seen[r.a].on || this.seen[r.b].on)) this._draw(S, r.first, r.count, r.id);
+    for (const r of this.runs) if ((this.seen[r.a].on || this.seen[r.b].on) && this._framed(r, fine)) this._draw(S, r.first, r.count, r.id);
     for (let i = 0; i < this.seen.length; i++) {
       const s = this.seen[i];
       if (!s.on) continue;
@@ -300,12 +300,13 @@ export class Inside {
     }
     for (const l of this.leaves) { const o = l.door.port; if (o.b < 0 && !fine.fronts) continue; if (this.seen[o.a].on || o.b >= 0 && this.seen[o.b].on) this._item(l, FULL, wx, wy, fine); }
     if (fine.glass) {
-      for (const r of this.sheets) if ((this.seen[r.a].on || this.seen[r.b].on)) this._draw(G, r.first, r.count, r.id);
+      for (const r of this.sheets) if ((this.seen[r.a].on || this.seen[r.b].on) && this._framed(r, fine)) this._draw(G, r.first, r.count, r.id);
       for (let i = 0; i < this.nLate; i += 3) this._draw(G, this.late[i], this.late[i + 1], this.late[i + 2]);
     }
     G.visible = G._multiDrawCount > 0;
     N.draws = S._multiDrawCount + G._multiDrawCount;
   }
+  _framed(r, fine) { return r.under ? !fine.frames : r.port < 0 || fine.frames || this.entered[r.port] !== this.looks; }
   /** Quads first .. first + count with the matrix id, in the list of mesh m. */
   _draw(m, first, count, id) {
     const k = m._multiDrawCount;

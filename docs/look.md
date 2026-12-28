@@ -87,6 +87,9 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 - The built room behind a pane (`src/glass-inside.js`): the picture's alpha says how far away the pane is for which it was drawn, so
   a wall, a sign or another house in between never shows it. A pane changes over as a whole, in 0.6 s, when one comes near. How bright: `DAY`, `LAMPS` there.
   A house that is dropped keeps its rooms until they have faded (`h.leaves` in `src/interiors.js`). `node tools/test_front_glass.mjs`.
+  In that picture the inside's own frame, bars and glass of a pane are left out, the outside has its own (`PANES.frames`, `_framed` in `src/interiors-building.js`),
+  and a dark sheet under each upper floor hides what stands on it from below. The people in there are drawn too, the nearest 17 at most, about 5,000
+  triangles (`src/interiors-people.js`). Which rooms are ready first: "Loading" in `docs/plan-interiors.md`.
 - Farther off than that the made-up room is one of the same kind, with the walls' and the floor's colour of the real one:
   `src/front-looks.js`, from `public/data/fronts.json` (`npm run fronts`). Without the file every front has the room it had. A new kind of shop
   inside needs a line in `KINDS` there, or its windows show any shop. Each storey has a layer of its own. Glass with a wall of the inside behind it can

@@ -89,7 +89,7 @@ export function panesOf(b, toWorld) {
   return own.map((own_) => {
     const { o, tx, tz, left, right, top } = own_;
     const reach = ([p, q]) => [[p[0] - tx * left, p[1] - tz * left], [q[0] + tx * right, q[1] + tz * right]];
-    const wide = { a: o.a, b: o.b, n: o.n, gap: o.gap, pa: reach(o.pa), pb: reach(o.pb), y0: o.y0 - WIDER, y1: top + WIDER };
+    const wide = { i: o.i, a: o.a, b: o.b, n: o.n, gap: o.gap, pa: reach(o.pa), pb: reach(o.pb), y0: o.y0 - WIDER, y1: top + WIDER };
     const [x0, z0] = toWorld(...wide.pb[0]), [x1, z1] = toWorld(...wide.pb[1]), [mx, mz] = toWorld(o.pb[0][0] - o.n[0], o.pb[0][1] - o.n[1]), [fx, fz] = toWorld(...o.pb[0]);
     return { o, wide, x0, z0, x1, z1, y0: wide.y0, y1: wide.y1, y: (o.y0 + o.y1) / 2, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(x1 - x0, z1 - z0) / 2, nx: mx - fx, nz: mz - fz, melt: 0, reach: reachOf(areas.get(rowOf(own_))) };
   });
