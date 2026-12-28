@@ -426,7 +426,11 @@ threshold on the drawn wall in the game's metres, the yaw of the way out, clear 
 
 `src/inside-places.js` reads the places off the furniture when a building is made: a seat's height, depth and front from the chair's own faces, the
 table before it and what lies there from the parts round it, the staff's place behind a counter from the counter. Nothing is baked, so new
-furniture gets its people by itself. What a room is comes from its `use` (`KINDS`); a use that is not there stays empty: bedrooms, flats, washrooms, stores.
+furniture gets its people by itself. What a room is comes from its `use` (`KINDS`). A use that is not there is judged by the furniture (`sells`): a part called `till` or `<..>_till`,
+or a counter with seats before it, makes a restaurant, or a shop where goods stand and no seats; a reception desk makes a hall. Everything else stays
+empty: bedrooms, flats, washrooms, stores. So a new restaurant needs no entry, if its chairs have a seat's word in their name (`isSeat`: chair, stool, booth,
+banquette, sofa, bench ...) and its counters `counter` or `_<..>_case` (`isCounter`), with their front at +z. The test fails for a till nobody stands behind,
+for chairs before a till that nobody uses, and for a part with such a word in its name that neither rule knows.
 
 - **When.** `filled(place, day, hour)` is a pure function of `DAY` (share of the places by the hour), `CLASSES` and `OPEN`; `MOST` is what a large room is filled to.
 - **In nobody's way.** They are solid, as a chair is: somebody one walks through is no person, and one who leans aside would have to leave the
