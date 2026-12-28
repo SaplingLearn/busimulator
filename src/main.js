@@ -570,6 +570,7 @@ mark('complete');
 await screen.ready(); // until the player comes in
 mark('ready');
 playing = true;
+menu?.play(); // from now on over the running game
 acc = n = 0; quality.slow = 0; quality.settle = AUTO_SETTLE; // slow pictures of the start say nothing about the game
 if (whole) { last = performance.now(); requestAnimationFrame(tick); }
 if (params.has('bench')) startBench();

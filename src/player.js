@@ -242,6 +242,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // macOS swallows the keyup of keys released while Cmd is down
     if (e.code === 'MetaLeft' || e.code === 'MetaRight') keys.clear();
   }
+  let lookSpeed = 1; // of the mouse: the settings (src/menu.js)
   function releaseAll() { keys.clear(); dragging = false; }
   function onVisibility() { if (doc.hidden) releaseAll(); }
 
@@ -263,8 +264,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // some browsers report one huge delta when the lock engages or the pointer warps
     const dx = clamp(e.movementX || 0, -150, 150), dy = clamp(e.movementY || 0, -150, 150);
     if (dx || dy) lookIdle = 0;
-    lookYaw -= dx * CAM_MOUSE_SENS;
-    lookPitch = clamp(lookPitch + dy * CAM_MOUSE_SENS, CAM_MIN_PITCH, CAM_MAX_PITCH);
+    lookYaw -= dx * CAM_MOUSE_SENS * lookSpeed;
+    lookPitch = clamp(lookPitch + dy * CAM_MOUSE_SENS * lookSpeed, CAM_MIN_PITCH, CAM_MAX_PITCH);
   }
   function onWheel(e) {
     e.preventDefault();
@@ -936,6 +937,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     characterReady: null,
     /** Let go of every key that is held, as when the window loses the focus (a page over the game: src/passport-book.js); take the mouse again. */
     release: releaseAll, lock: requestLock,
+    get lookSpeed() { return lookSpeed; }, set lookSpeed(v) { lookSpeed = clamp(v || 1, 0.1, 5); },
     /** Put the character in an idle pose ('auto' = stand / walk / run from speed; 'wait', 'phone', 'sit', 'ride'). */
     setPose(name) { character?.setPose(name); },
     /** Walk on raised ground: fn(x, z) -> height (src/people-places.js groundY). null: flat. */

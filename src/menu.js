@@ -4,6 +4,7 @@
 //
 //   const menu = createMenu()       at once
 //   menu.open({ player, collision, clock, quality, setQuality, moved })   the player stands: the choices work from here on
+//   menu.play()                     the player is in: the button "Menu" and Esc (when the mouse is free) open it over the running game
 import { toWorld } from './frame.js';
 import { STOPS } from './transit-data.js';
 
@@ -19,6 +20,9 @@ export const PLACES = {
   kenmore: [-71.09506, 42.34888, 100],
 };
 const LINE = [...[...STOPS].reverse().map((s) => [s.id, s.sign]), ['kenmore', 'Kenmore']];
+/** What a preset means to who plays: said under the four of them. */
+const GRAPHICS = { low: 'Fastest. Half the usual people and cars.', medium: 'Fast. Somewhat fewer people and cars.', high: 'Full streets, sharp up close.', ultra: 'The sharpest. For a strong graphics card.' };
+const LOOK = 'campus-look-speed';
 const TIMES = { morning: 10, midday: 13, evening: 17.8, night: 22 };
 
 export function createMenu() {
@@ -29,13 +33,19 @@ export function createMenu() {
     input.type = 'radio'; input.name = 'stop'; input.value = id; input.checked = id === FIRST; text.textContent = name;
     label.append(input, text); $('menu-stops').append(label);
   }
+  let player = null, sync = () => {};
+  const explain = () => { $('menu-graphics').textContent = GRAPHICS[chosen('graphics')] ?? 'Picked for your computer once the campus is loaded.'; };
+  const look = $('menu-look'), setLook = () => { if (player) player.lookSpeed = +look.value; };
+  try { look.value = localStorage.getItem(LOOK) || 1; } catch { /* private window */ }
+  look.oninput = () => { setLook(); try { localStorage.setItem(LOOK, look.value); } catch { /* private window */ } };
   const chosen = (name) => all(name).find((i) => i.checked)?.value;
   const where = () => { $('menu-where').textContent = LINE.find(([id]) => id === chosen('stop'))[1]; };
-  for (const name in act) for (const input of all(name)) input.onchange = () => { if (name === 'stop') where(); if (act[name]) act[name](input.value); else early.add(name); };
-  where();
+  for (const name in act) for (const input of all(name)) input.onchange = () => { if (name === 'stop') where(); if (name === 'graphics') explain(); if (act[name]) act[name](input.value); else early.add(name); };
+  where(); explain();
 
   return {
-    open({ player, collision, clock, quality, setQuality, moved }) {
+    open({ player: who, collision, clock, quality, setQuality, moved }) {
+      player = who; setLook();
       const facing = () => { player.yaw = player.cameraYaw + Math.PI - 0.45; }; // the body turns to whoever chooses
       act.stop = (id) => {
         const place = PLACES[id];
@@ -48,11 +58,31 @@ export function createMenu() {
       };
       act.time = (id) => { clock.setHours(TIMES[id]); moved?.(); };
       act.graphics = (id) => setQuality(id, true);
-      if (!early.has('graphics')) for (const i of all('graphics')) i.checked = i.value === quality.name;
-      if (!early.has('time')) for (const i of all('time')) i.checked = Math.abs(clock.hours - TIMES[i.value]) <= 1; // ?hour=
+      sync = (graphics = true, time = true) => { // (Q, [ and ] change them too)
+        if (graphics) for (const i of all('graphics')) i.checked = i.value === quality.name;
+        if (time) for (const i of all('time')) i.checked = Math.abs(clock.hours - TIMES[i.value]) <= 1;
+        explain();
+      };
+      sync(!early.has('graphics'), !early.has('time'));
       facing();
       for (const name of early) act[name](chosen(name));
-      $('menu-character').onclick = () => { player.nextCharacter(); };
+      $('menu-character').disabled = false; $('menu-character').onclick = () => { player.nextCharacter(); };
+    },
+    play() {
+      const screen = $('loading'), button = $('menu-open');
+      let locked = false;
+      const show = () => {
+        if (!screen.hidden) return;
+        locked = !!document.pointerLockElement; player.release?.(); document.exitPointerLock?.(); sync();
+        screen.dataset.game = ''; screen.hidden = false; window.__page('main'); $('menu-play').focus({ preventScroll: true });
+      };
+      screen.addEventListener('resume', () => {
+        screen.hidden = true; document.activeElement?.blur?.();
+        if (locked) try { player.lock?.(); } catch { /* refused: a click takes the mouse again */ }
+      });
+      button.hidden = false; button.onclick = () => { button.blur(); show(); };
+      // (not in the capture phase: the passport and the view from above take their Escape first)
+      window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && !e.repeat && !e.defaultPrevented) { e.preventDefault(); show(); } });
     },
   };
 }

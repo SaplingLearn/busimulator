@@ -12,7 +12,7 @@
       html, body { margin: 0; height: 100%; overflow: hidden; background: #bfd9ee; font: 13px/1.4 system-ui, sans-serif; color: #1d2733; }
       #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; image-rendering: auto; }
       #stats { position: fixed; top: 8px; left: 8px; padding: 6px 9px; background: rgba(255,255,255,.78); border-radius: 6px; font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre; pointer-events: none; }
-      #help { position: fixed; top: 8px; right: 8px; padding: 6px 9px; background: rgba(255,255,255,.78); border-radius: 6px; pointer-events: none; }
+      #help { position: fixed; top: 8px; left: 8px; padding: 6px 9px; background: rgba(255,255,255,.78); border-radius: 6px; pointer-events: none; }
       #hint { position: fixed; left: 0; right: 0; bottom: 40px; text-align: center; pointer-events: none; }
       #hint span { display: inline-block; padding: 4px 11px; background: rgba(255,255,255,.86); border-radius: 6px; font-size: 14px; }
       #say { position: fixed; left: 12px; right: 12px; bottom: 80px; display: grid; justify-items: center; pointer-events: none; }
@@ -27,50 +27,79 @@
       #credit span { display: inline-block; padding: 3px 9px; background: rgba(255,255,255,.78); border-radius: 6px; }
       #credit a { pointer-events: auto; color: inherit; }
       #loading { --ink: #17251f; --green: #1d6b45; --glass: rgba(16,30,25,.64); position: fixed; inset: 0; z-index: 10; overflow: hidden; color: #fff; font: 500 17px/1.35 Overpass, system-ui, sans-serif; }
-      body:has(#loading:not([hidden])) :is(#help, #hint, #say, #stats, #errand) { display: none; }
+      body:has(#loading:not([hidden])) :is(#help, #hint, #say, #stats, #errand, #menu-open, #overview-button) { display: none; }
       #menu-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #bfd9ee; transition: opacity .7s, visibility .7s; }
       .ready #menu-picture { opacity: 0; visibility: hidden; }
-      #menu { position: absolute; inset: 0 auto 0 0; width: 340px; box-sizing: border-box; padding: 40px 32px 56px; overflow-y: auto; display: flex; flex-direction: column; background: var(--glass); }
-      #menu::before, #menu::after { content: ""; flex: 1; }
-      #menu h1 { margin: 0 0 28px; font-size: 46px; font-weight: 800; line-height: .98; letter-spacing: -.02em; }
-      #menu h2 { margin: 0 0 16px; font-size: 26px; font-weight: 700; line-height: 1.1; }
-      #menu nav, #menu section { display: grid; gap: 8px; }
-      #loading button { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 4px 16px 0; font: inherit; font-weight: 600; text-align: left; color: #fff; background: rgba(255,255,255,.13); border: 0; border-radius: 8px; cursor: pointer; }
-      #loading button:hover { background: rgba(255,255,255,.26); }
-      #loading button small { font-size: 14px; font-weight: 500; }
-      #loading :is(#menu-play, #loading-enter) { color: var(--ink); background: #fff; font-weight: 700; }
-      #loading #menu-play { min-height: 58px; font-size: 22px; }
-      #loading :is(#menu-play, #loading-enter):hover { background: #d9ebe0; }
-      #menu .back { margin-top: 12px; }
-      #loading:not(.ready) #menu-character { display: none; }
-      #menu fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 14px; padding: 0; border: 0; }
-      #menu #menu-stops { grid-template-columns: 1fr; margin: 0; }
-      #menu legend { padding: 0 0 6px; font-weight: 700; }
-      #menu label { position: relative; cursor: pointer; }
-      #menu input { position: absolute; opacity: 0; }
-      #menu label span { display: block; padding: 10px 14px 7px; background: rgba(255,255,255,.13); border-radius: 8px; }
-      #menu label:hover span { background: rgba(255,255,255,.26); }
-      #menu input:checked + span { color: var(--ink); background: #fff; font-weight: 700; }
-      #menu dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 18px; margin: 0; }
-      #menu dt { font-weight: 700; } #menu dd { margin: 0; }
-      #menu-load { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 18px; padding: 24px 32px 56px; background: var(--glass); }
+      #loading::before { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 120% at 0% 100%, rgba(12,24,19,.86) 0%, rgba(12,24,19,.6) 30%, rgba(12,24,19,0) 68%); pointer-events: none; }
+      #menu { position: absolute; inset: 0; box-sizing: border-box; padding: 32px 56px 64px; overflow-y: auto; display: flex; flex-direction: column; align-items: flex-start; }
+      #menu::before { content: ""; flex: 1; }
+      #menu h1 { margin: 0 0 26px -.04em; font-size: clamp(52px, 8.2vw, 124px); font-weight: 800; line-height: .86; letter-spacing: -.035em; text-wrap: balance; max-width: 6em; }
+      #menu h2 { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.1; }
+      #loading:not([data-at="main"]) h1 { display: none; }
+      #menu nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-left: -4px; }
+      #loading button { min-height: 44px; padding: 4px 14px 0; font: inherit; font-weight: 600; color: #fff; background: none; border: 0; border-radius: 22px; cursor: pointer; }
+      #loading button:hover { background: rgba(255,255,255,.18); }
+      #loading button:disabled { opacity: .5; cursor: default; background: none; }
+      #loading :is(#menu-play, #loading-enter) { padding: 4px 30px 0; color: var(--ink); background: #fff; font-weight: 700; }
+      #loading #menu-play { min-height: 58px; margin-right: 10px; padding: 5px 44px 0; font-size: 23px; border-radius: 29px; }
+      #loading :is(#menu-play, #loading-enter):hover { background: #cfe8d9; }
+      #menu section { width: min(560px, 100%); box-sizing: border-box; padding: 22px 24px 20px; background: rgba(16,30,25,.5); border-radius: 18px; backdrop-filter: blur(22px) saturate(1.3); -webkit-backdrop-filter: blur(22px) saturate(1.3); }
+      #menu header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+      #loading .back { margin-right: -10px; }
+      #menu .row { display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: 4px 16px; min-width: 0; margin: 0; padding: 9px 0; border: 0; }
+      #menu .row > :first-child { font-weight: 600; }
+      #menu .row > p { grid-column: 2; min-height: 1.35em; margin: 0; font-size: 15px; color: rgba(255,255,255,.82); }
+      #menu .pick { display: flex; padding: 3px; background: rgba(255,255,255,.14); border-radius: 21px; }
+      #menu label { position: relative; flex: 1 1 auto; cursor: pointer; }
+      #menu input[type="radio"] { position: absolute; opacity: 0; }
+      #menu .pick span { display: block; padding: 9px 8px 5px; text-align: center; border-radius: 18px; }
+      #menu .pick label:hover span { background: rgba(255,255,255,.14); }
+      #menu .pick input:checked + span { color: var(--ink); background: #fff; font-weight: 700; }
+      #menu input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: #fff; cursor: pointer; }
+      #menu #menu-character { justify-self: start; background: rgba(255,255,255,.14); }
+      #menu #menu-character:not(:disabled):hover { background: rgba(255,255,255,.26); }
+      /* the stops, on their line */
+      #menu-stops { margin: 0; padding: 0; border: 0; }
+      #menu-stops label { display: block; }
+      #menu-stops label::before { content: ""; position: absolute; left: 11px; top: 0; bottom: 0; width: 6px; background: #3fa070; }
+      #menu-stops label:first-of-type::before { top: 50%; border-radius: 3px 3px 0 0; } #menu-stops label:last-of-type::before { bottom: 50%; border-radius: 0 0 3px 3px; }
+      #menu-stops span { position: relative; display: block; padding: 10px 14px 6px 44px; border-radius: 21px; }
+      #menu-stops span::before { content: ""; position: absolute; left: 7px; top: 50%; width: 14px; height: 14px; box-sizing: border-box; margin-top: -7px; background: #17251f; border: 3px solid #fff; border-radius: 50%; }
+      #menu-stops label:hover span { background: rgba(255,255,255,.14); }
+      #menu-stops input:checked + span { font-weight: 800; background: rgba(255,255,255,.2); }
+      #menu-stops input:checked + span::before { left: 3px; width: 22px; height: 22px; margin-top: -11px; background: #fff; border: 6px solid #1d6b45; box-shadow: 0 0 0 2px #fff; }
+      #menu dl { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 28px; margin: 0; }
+      #menu dl div { display: flex; gap: 12px; align-items: baseline; padding: 5px 0; }
+      #menu dt { flex: none; min-width: 58px; font-weight: 700; } #menu dd { margin: 0; color: rgba(255,255,255,.88); }
+      /* in the game: the same menu over the running game */
+      #loading[data-game] :is(#menu-picture, [data-go="start"], h1) { display: none; }
+      #loading:not([data-game]) .ingame, #loading[data-game] .before { display: none; }
+      #menu-open { position: fixed; top: 8px; right: 8px; min-height: 36px; padding: 4px 16px 0; font: 600 15px/1 Overpass, system-ui, sans-serif; color: #fff; background: rgba(16,30,25,.62); border: 0; border-radius: 18px; cursor: pointer; }
+      body:has(:is(#overview, #passport):not([hidden])) #menu-open { display: none; }
+      #menu-open:hover { background: rgba(16,30,25,.85); } #menu-open:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+      #menu-load { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 14px; padding: 24px 56px 64px; }
       #menu-load p { display: flex; justify-content: space-between; gap: 16px; margin: 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
       #menu-load > div:last-child { display: flex; gap: 8px; }
       #loading-bar { height: 6px; margin: 6px 0; background: rgba(255,255,255,.28); border-radius: 3px; }
       #loading-bar div { position: relative; width: 0; min-width: 44px; height: 100%; background: #fff; border-radius: 3px; }
       #loading-bar div::after { content: ""; position: absolute; right: 0; top: -6px; width: 44px; height: 18px; box-sizing: border-box; border: 2px solid #fff; border-radius: 5px; background: linear-gradient(#fff, #fff) 5px 4px / 8px 5px no-repeat, linear-gradient(#fff, #fff) 16px 4px / 8px 5px no-repeat, linear-gradient(#fff, #fff) 27px 4px / 8px 5px no-repeat, var(--green); }
-      #loading :is(button, a):focus-visible, #menu input:focus-visible + span { outline: 3px solid #fff; outline-offset: 2px; }
+      #loading :is(button, a, input[type="range"]):focus-visible, #menu input:focus-visible + span { outline: 3px solid #fff; outline-offset: 2px; }
       #loading-trouble { position: absolute; top: 24px; right: 24px; max-width: min(380px, calc(100% - 48px)); box-sizing: border-box; padding: 13px 16px 12px; color: var(--ink); background: #fbe3a6; border-radius: 8px; overflow-wrap: anywhere; }
       #loading-trouble p { margin: 0; }
       #loading #loading-again { min-height: 40px; margin-top: 8px; background: var(--ink); }
       #loading + #credit { z-index: 11; }
       @media (max-width: 600px) {
-        #menu { width: 100%; padding: 28px 20px 92px; }
+        #menu { padding: 20px 20px 92px; }
+        #menu h1 { font-size: 21vw; }
+        #loading #menu-play { flex: 1 0 100%; margin: 0 0 6px 4px; }
+        #menu section { padding: 18px 16px 16px; }
+        #menu .row { grid-template-columns: 1fr; } #menu .row > p { grid-column: 1; }
+        #menu dl { grid-template-columns: 1fr; }
         #menu-load { padding: 20px 20px 92px; }
         #menu-load p { font-size: 18px; }
         #loading-trouble { top: 12px; right: 12px; max-width: calc(100% - 24px); }
       }
-      @media (max-height: 560px) { #menu { padding-top: 20px; } #menu h1 { margin-bottom: 14px; font-size: 32px; } #menu nav { grid-template-columns: 1fr 1fr; } #menu { width: min(480px, 100%); } }
+      @media (max-height: 560px) { #menu { padding-top: 14px; padding-bottom: 44px; } #menu h1 { margin-bottom: 14px; font-size: 52px; max-width: none; } #menu section { padding-top: 12px; } #menu .row { padding: 4px 0; } #menu-stops { display: grid; grid-template-columns: 1fr 1fr; } #menu-stops label::before { display: none; } }
       #lost { position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: start; gap: 14px; padding: 24px; background: #dde4da; color: #17251f; font: 500 18px/1.4 Overpass, system-ui, sans-serif; }
       #lost p { max-width: 46ch; margin: 0; }
       #lost b { font-size: 28px; line-height: 1.1; }
@@ -83,57 +112,62 @@
   <body>
     <canvas id="view"></canvas>
     <div id="stats" hidden></div>
-    <div id="help">WASD move · Arrow keys or mouse (click first) look around · Shift run · E bike, parked car, door, lift · Space handbrake · B passport · M from above · Wheel zoom · Esc release · C character · F3 stats</div>
+    <div id="help">WASD move · Mouse or arrows look · Shift run · E use · M from above · B passport · Esc menu</div>
     <div id="hint" hidden><span></span></div>
     <div id="errand" hidden><div><i></i></div><span role="status"></span><b></b></div>
     <div id="say" role="status" hidden><div><b></b><p></p><small></small></div></div>
     <div id="lost" role="alert" hidden><b>The 3D graphics stopped</b><p>The graphics driver reset, so nothing can be drawn. Reload the game. If this comes back, quit the browser completely and open it again.</p><button type="button" onclick="location.reload()">Reload the game</button></div>
+    <button id="menu-open" type="button" hidden>Menu</button>
     <main id="loading" data-at="main">
       <img id="menu-picture" src="/menu/campus.webp" alt="" fetchpriority="high" />
       <div id="menu">
         <h1>Campus Simulator</h1>
-        <nav data-page="main" aria-label="Start menu">
-          <button id="menu-play" type="button" data-go="load">Play</button>
-          <button type="button" data-go="start">Where to start <small id="menu-where"></small></button>
+        <nav data-page="main" aria-label="Menu">
+          <button id="menu-play" type="button" data-go="load"><span class="before">Play</span><span class="ingame">Resume</span></button>
+          <button type="button" data-go="start">Start at <span id="menu-where"></span></button>
           <button type="button" data-go="settings">Settings</button>
           <button type="button" data-go="controls">Controls</button>
         </nav>
-        <section data-page="start" hidden>
-          <h2>Where to start</h2>
+        <section data-page="start" hidden aria-labelledby="page-start">
+          <header><h2 id="page-start">Where to start</h2><button class="back" type="button" data-go="main">Done</button></header>
           <fieldset id="menu-stops"><legend class="heard">Stop of the Green Line</legend></fieldset>
-          <button class="back" type="button" data-go="main">Back</button>
         </section>
-        <section data-page="settings" hidden>
-          <h2>Settings</h2>
-          <fieldset><legend>Graphics quality</legend>
-            <label><input type="radio" name="graphics" value="low" /><span>Low</span></label>
-            <label><input type="radio" name="graphics" value="medium" /><span>Medium</span></label>
-            <label><input type="radio" name="graphics" value="high" /><span>High</span></label>
-            <label><input type="radio" name="graphics" value="ultra" /><span>Ultra</span></label>
-          </fieldset>
-          <fieldset><legend>Time of day</legend>
-            <label><input type="radio" name="time" value="morning" checked /><span>Morning</span></label>
-            <label><input type="radio" name="time" value="midday" /><span>Midday</span></label>
-            <label><input type="radio" name="time" value="evening" /><span>Evening</span></label>
-            <label><input type="radio" name="time" value="night" /><span>Night</span></label>
-          </fieldset>
-          <button id="menu-character" type="button">Change character</button>
-          <button class="back" type="button" data-go="main">Back</button>
+        <section data-page="settings" hidden aria-labelledby="page-settings">
+          <header><h2 id="page-settings">Settings</h2><button class="back" type="button" data-go="main">Done</button></header>
+          <div class="row" role="radiogroup" aria-labelledby="set-graphics"><span id="set-graphics">Graphics</span>
+            <div class="pick">
+              <label><input type="radio" name="graphics" value="low" /><span>Low</span></label>
+              <label><input type="radio" name="graphics" value="medium" /><span>Medium</span></label>
+              <label><input type="radio" name="graphics" value="high" /><span>High</span></label>
+              <label><input type="radio" name="graphics" value="ultra" /><span>Ultra</span></label>
+            </div>
+            <p id="menu-graphics" aria-live="polite"></p>
+          </div>
+          <div class="row" role="radiogroup" aria-labelledby="set-time"><span id="set-time">Time of day</span>
+            <div class="pick">
+              <label><input type="radio" name="time" value="morning" checked /><span>Morning</span></label>
+              <label><input type="radio" name="time" value="midday" /><span>Midday</span></label>
+              <label><input type="radio" name="time" value="evening" /><span>Evening</span></label>
+              <label><input type="radio" name="time" value="night" /><span>Night</span></label>
+            </div>
+          </div>
+          <div class="row"><label for="menu-look">Look speed</label><input id="menu-look" type="range" min="0.3" max="2.5" step="0.1" value="1" /></div>
+          <div class="row"><span>Character</span><button id="menu-character" type="button" disabled>Show another</button></div>
         </section>
-        <section data-page="controls" hidden>
-          <h2>Controls</h2>
+        <section data-page="controls" hidden aria-labelledby="page-controls">
+          <header><h2 id="page-controls">Controls</h2><button class="back" type="button" data-go="main">Done</button></header>
           <dl>
-            <dt>W A S D</dt><dd>walk</dd>
-            <dt>Shift</dt><dd>hold to run</dd>
-            <dt>Arrows</dt><dd>look around</dd>
-            <dt>Mouse</dt><dd>look around, wheel to zoom</dd>
-            <dt>E</dt><dd>bikes, doors, lifts, talking to people</dd>
-            <dt>B</dt><dd>open your passport</dd>
-            <dt>M</dt><dd>see the campus from above, go anywhere</dd>
-            <dt>C</dt><dd>change character</dd>
-            <dt>Esc</dt><dd>free the mouse</dd>
+            <div><dt>W A S D</dt><dd>walk, ride, drive</dd></div>
+            <div><dt>E</dt><dd>bikes, parked cars, doors, lifts, people</dd></div>
+            <div><dt>Shift</dt><dd>hold to run</dd></div>
+            <div><dt>Space</dt><dd>handbrake in a car</dd></div>
+            <div><dt>Mouse</dt><dd>look around, wheel to zoom</dd></div>
+            <div><dt>M</dt><dd>see the campus from above</dd></div>
+            <div><dt>Arrows</dt><dd>look around</dd></div>
+            <div><dt>B</dt><dd>open your passport</dd></div>
+            <div><dt>Esc</dt><dd>free the mouse, again for this menu</dd></div>
+            <div><dt>C</dt><dd>change character</dd></div>
           </dl>
-          <button class="back" type="button" data-go="main">Back</button>
         </section>
         <noscript>This game needs JavaScript.</noscript>
       </div>
@@ -155,9 +189,10 @@
         view.addEventListener('webglcontextrestored', () => { back = setTimeout(() => { lost.hidden = true; }, 3000); }); // it may be lost again at once
       }
       { // the pages of the start menu, from the first moment on: the game loads behind them. "load" is the one after Play; src/loading.js hears of it by the event "page".
-        const screen = document.getElementById('loading'), pages = [...screen.querySelectorAll('[data-page]')], buttons = [...screen.querySelectorAll('nav button')];
+        const screen = document.getElementById('loading'), pages = [...screen.querySelectorAll('[data-page]')], buttons = [...screen.querySelectorAll('nav button')], seen = () => buttons.filter((b) => b.offsetParent);
         const go = (page) => {
           const from = screen.dataset.at;
+          if (page === 'load' && 'game' in screen.dataset) { screen.dispatchEvent(new Event('resume')); return; }
           if (page === from) return;
           screen.dataset.at = page;
           for (const p of pages) p.hidden = p.dataset.page !== page;
@@ -168,12 +203,15 @@
         window.__page = go;
         screen.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
         window.addEventListener('keydown', (e) => {
-          if (screen.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+          if (screen.hidden) return;
+          const game = 'game' in screen.dataset;
+          if (game) e.stopImmediatePropagation(); // over the running game: none of its keys gets through
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
           if (e.repeat) { if (e.code === 'Enter' || e.code === 'Space') e.preventDefault(); return; } // held since before: no click on the next page's button
           const main = screen.dataset.at === 'main', on = document.activeElement;
-          if (e.code === 'Escape') go('main');
+          if (e.code === 'Escape') go(game && main ? 'load' : 'main');
           else if (!main) return;
-          else if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { e.preventDefault(); buttons[(buttons.indexOf(on) + (e.code === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length]?.focus(); }
+          else if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { e.preventDefault(); const l = seen(); l[(l.indexOf(on) + (e.code === 'ArrowDown' ? 1 : l.length - 1)) % l.length]?.focus(); }
           else if (/^Key[WASD]$/.test(e.code) || (/Enter$/.test(e.code) && !on?.closest?.('a, button'))) go('load');
         }, true);
         buttons[0].focus({ preventScroll: true });
