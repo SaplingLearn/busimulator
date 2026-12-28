@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { INSIDE_GLSL, LAST, NEAR, SLACK, isPane, reachOf, toPane } from '../src/glass-inside.js';
 import { fronts, looksOf } from './bake_fronts.mjs';
-import { CELL, STEP, frontUniforms, kitFor, layerOf, useFronts } from '../src/front-looks.js';
+import { CELL, STEP, STOREYS, frontUniforms, kitFor, layerOf, useFronts } from '../src/front-looks.js';
 import { KIT_NAMES } from '../src/room-kits.js';
 
 let checks = 0;
@@ -60,9 +60,12 @@ ok(left === 0, `${left} rooms without a look`);
 ok(JSON.stringify(file).length < 200_000, 'the file has grown');
 ok(useFronts(file, (i, texel, v) => { (rows[i] ??= [])[texel] = v; }) === file.looks.length && rows.every((r) => KIT_NAMES[r[0][0]] && r[1].length === 4), 'the looks do not arrive');
 const { image } = frontUniforms.glassFronts.value, corner = frontUniforms.glassFrontsAt.value; let wrong = 0;
+// all storeys over the last of STOREYS share one layer: there the kind of any of them that lie over one another is right
+const top = STOREYS.length, over = new Map(), cellOf = (p) => `${Math.floor((p.x - p.nx * STEP) / CELL)},${Math.floor((p.z - p.nz * STEP) / CELL)}`;
+for (const [p, kit] of asked) if (layerOf(p.y) === top) over.set(cellOf(p), [...(over.get(cellOf(p)) ?? []), kit]);
 for (const [p, kit] of asked) {
   const x = Math.floor((p.x - p.nx * STEP) / CELL) - corner.x, z = Math.floor((p.z - p.nz * STEP) / CELL) - corner.y, k = image.data[(z * image.width + x) * 4 + layerOf(p.y)];
-  ok(k > 0, 'a pane finds no look'); if (KIT_NAMES[rows[k - 1][0][0]] !== kit) wrong++;
+  ok(k > 0, 'a pane finds no look'); const got = KIT_NAMES[rows[k - 1][0][0]]; if (got !== kit && !(layerOf(p.y) === top && over.get(cellOf(p)).includes(got))) wrong++;
 }
 const houses = all.length;
 ok(asked.length > 100 && wrong < asked.length * 0.05, `${wrong} of ${asked.length} wide panes find another kind of room`);
