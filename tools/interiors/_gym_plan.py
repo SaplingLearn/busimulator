@@ -31,8 +31,12 @@ def windows(H):
             I.skip_window(w.i, "drawn in pieces round the doors")
             for a, z in ((0.68, 1.78), (3.94, 4.94), (7.1, 8.22)):
                 H.light_from(w, w.y0, 4.5, span=(a, z))
-            for d in b.doors:
+            for d in (d for d in b.doors if d.v < 20):
                 H.light_from(w, 2.62, 4.5, span=(d.u - 0.95, d.u + 0.95))
+        elif w.y0 < 0.1 and w.v > 60 and 45 < w.u < 55:      # over the doors to the court
+            I.skip_window(w.i, "the glass of the doors")
+            for d in (d for d in b.doors if d.v > 60):
+                H.light_from(w, 2.62, 3.24, span=(d.u - 0.95, d.u + 0.95))
         elif w.y0 < 0.1 and abs(w.facing - 270) < 3 and w.w > 10:    # its side: the porch's part and the lobby's
             I.skip_window(w.i, "shared out between the porch and the lobby")
             H.light_from(w, w.y0, 4.5, span=(14.68, 17.17)), H.light_from(w, w.y0, w.y1, span=(17.48, 25.95))
@@ -71,8 +75,8 @@ def shell(H):
     c("classroom L2", -2, (74.55, N0, 80.6, 49.9), use="classroom", floor="vinyl_grey", ceil="gy_tiles")
     c("green room", -2, (80.75, N0, 85.8, 49.9), use="dressing", floor="vinyl_grey", ceil="gy_tiles")
     c("theatre passage", -2, [(85.95, N0), (90.6, N0), (90.6, 54.2), (115.25, 54.2), (115.25, 59.75), (85.95, 59.75)], use="corridor", ceil="gy_tiles")
-    c("apparatus studio", -2, (90.75, N0, 100.4, 41.4), use="studio", floor="gy_studio", ceil="gy_tiles")
-    c("dance theatre", -2, (90.75, 41.55, 115.25, 54.05), h=8.62, floor="gy_marley", wall="gy_ochre", ceil="gy_cloth", use="dance theatre")
+    c("apparatus studio", -2, (90.75, N0, 100.4, 41.4), use="exercise studio", floor="gy_studio", ceil="gy_tiles")
+    c("dance theatre", -2, (90.75, 41.55, 115.25, 54.05), h=8.62, floor="gy_marley", wall="gy_ochre", ceil="gy_cloth", use="exercise studio")
     # ---- L1
     west = P(15.05, 160)
     c("concourse L1", -1, [(W, V0), (17.02, V0), *arc(15.05, 126.7, 160), *arc(R1, 160, 120.25), *arc(16.45, 120.25, 59.75), *arc(R1, 59.75, 20), P(15.05, 20), (41.05, 22.71),
@@ -80,13 +84,13 @@ def shell(H):
     c("ring L1", -1, arc(15.05, 160.4, 353) + arc(15.05, 367, 379.6) + arc(R1, 379.6, 160.4), use="corridor")
     c("corridor L1", -1, (61.05, V0, E, V1), use="corridor", ceil="gy_tiles")
     c("lift hall L1", -1, (44.35, N0, 49.5, 60.2), use="corridor", ceil="gy_tiles")
-    c("studio 3", -1, [(25.94, 22.75), *arc(R0, 156, 269.6)[0:]], use="studio", floor="gy_studio", wall="gy_white")
-    c("studio 4", -1, [*arc(R0, 270.4, 384), (26.1, 22.75)], use="studio", floor="gy_studio", wall="gy_white")
-    c("studio 8", -1, [(W, 14.55), (11.0, 14.55), *arc(15.2, 191, 162), (W, 22.27)], use="studio", floor="gy_studio", wall="gy_white")
-    c("studio 1", -1, (W, 22.42, 5.2, 34.15), use="studio", floor="gy_blue", wall="gy_white", ceil="gy_tiles")
-    c("studio 2", -1, (5.35, 22.42, 10.1, 34.15), use="studio", floor="gy_blue", wall="gy_white", ceil="gy_tiles")
+    c("studio 3", -1, [(25.94, 22.75), *arc(R0, 156, 269.6)[0:]], use="exercise studio", floor="gy_studio", wall="gy_white")
+    c("studio 4", -1, [*arc(R0, 270.4, 384), (26.1, 22.75)], use="exercise studio", floor="gy_studio", wall="gy_white")
+    c("studio 8", -1, [(W, 14.55), (11.0, 14.55), *arc(15.2, 191, 162), (W, 22.27)], use="exercise studio", floor="gy_studio", wall="gy_white")
+    c("studio 1", -1, (W, 22.42, 5.2, 34.15), use="exercise studio", floor="gy_blue", wall="gy_white", ceil="gy_tiles")
+    c("studio 2", -1, (5.35, 22.42, 10.1, 34.15), use="exercise studio", floor="gy_blue", wall="gy_white", ceil="gy_tiles")
     c("sports shop", -1, [(10.25, 22.42), *arc(15.2, 161.35, 127), (16.87, 34.15), (10.25, 34.15)], use="shop", floor="gy_tan", ceil="gy_tiles")
-    c("studio 5", -1, (41.2, 9.0, 52.5, 26.3), use="studio", floor="gy_studio", wall="gy_white", ceil="gy_tiles")
+    c("studio 5", -1, (41.2, 9.0, 52.5, 26.3), use="exercise studio", floor="gy_studio", wall="gy_white", ceil="gy_tiles")
     c("cycling studio", -1, (41.2, 26.45, 51.05, 34.15), use="cycling studio", floor="gy_black", wall="gy_navy", ceil="gy_tiles")
     c("family room", -1, [(33.62, 1.6), (41.05, 1.6), (41.05, 8.84), *arc(15.2, 325, 300)], use="play room", floor="gy_red", ceil="gy_tiles")
     c("courts gallery", -1, (49.65, 44.4, 74.4, 46.6), use="gallery", ceil="gy_tiles")
@@ -100,8 +104,8 @@ def shell(H):
     c("aquatics office", -1, (41.75, 61.2, 44.2, 72.5), use="office", floor="vinyl_grey", ceil="gy_tiles")
     c("pool classroom", -1, (41.75, 73.7, 44.2, 86.0), use="classroom", floor="vinyl_grey", ceil="gy_tiles")
     # ---- the ground floor
-    c("entrance", 0, (W, 14.6, 8.3, 17.25), h=4.6, floor="gy_black", wall="gy_white", use="entrance")
-    c("lobby", 0, (W, 17.4, 9.4, V1), h=4.9, floor="gy_lobby", use="lobby")
+    c("entrance", 0, (W, 14.6, 8.3, 17.25), h=4.6, floor="gy_black", wall="gy_white", use="vestibule")
+    c("lobby", 0, (W, 17.4, 9.4, V1), h=4.9, floor="gy_lobby", use="reception")
     c("concourse", 0, [(9.48, 18.0), P(R1, 178), *arc(R1, 178, 120.25)[1:], *arc(16.45, 120.25, 59.75), *arc(R1, 59.75, 9.06), (60.9, 19.6), (60.9, V1), (9.48, V1)], h=4.9, floor="gy_lobby", use="concourse")
     c("fitness centre", 0, [P(15.05, t) for t in A] + [(32.5, 1.5), (52.4, 1.5), (52.4, 16.25), (41.85, 16.25), (41.85, 19.45), *arc(R0, 8.5, 24.4), *arc(R0, 155.6, 179)], h=4.9, floor="gy_blue", wall="gy_white", use="gym")
     c("training office 1", 0, (42.0, 16.4, 47.1, 19.45), h=3.0, use="office", floor="gy_tan", ceil="gy_tiles")
@@ -118,7 +122,7 @@ def shell(H):
     c("rehabilitation gym", 0, [(73.15, N0), (95.0, N0), (95.0, 59.75), (65.05, 59.75), (65.05, 46.2), (73.15, 46.2)], h=4.0, use="rehabilitation", floor="gy_blue", ceil="gy_tiles")
     c("therapy pool", 0, (95.15, 47.6, 115.2, 59.75), h=4.4, use="therapy pool", floor="gy_pool_tile", wall="gy_wall_tile")
     c("treatment room", 0, (95.15, N0, 109.4, 47.45), h=3.4, use="treatment", floor="vinyl_grey", ceil="gy_tiles")
-    c("pool stand", 0, (W, N0, 9.95, 72.5), h=9.4, floor="gy_concrete", wall="gy_cream", ceil="gy_deck_metal", use="stand")
+    c("pool stand", 0, (W, N0, 9.95, 72.5), h=9.4, floor="gy_concrete", wall="gy_cream", ceil="gy_deck_metal", use="spectators")
     c("stand washroom", 0, (W, 72.65, 9.95, 79.0), h=3.0, use="washroom", floor="gy_locker_floor", wall="gy_wall_tile", ceil="gy_tiles")
     # ---- 2
     core = arc(13.55, 120.25, 419.75) + arc(R0, 419.75, 480.25)
@@ -136,7 +140,7 @@ def shell(H):
     c("lift hall 2", 1, (44.35, N0, 49.5, 59.8), h=3.3, use="corridor", ceil="gy_tiles")
     for n, k in (("women's staff lockers 2", 0), ("men's staff lockers 2", 1), ("women's lockers 2", 2), ("men's lockers 2", 3)):
         c(n, 1, (49.65, N0 + 5.49 * k, 57.0, N0 + 5.49 * k + 5.34), h=3.0, use="lockers", floor="gy_locker_floor", wall="gy_wall_tile", ceil="gy_tiles")
-    c("studio 7", 1, (57.15, N0, 67.2, 48.85), h=3.6, floor="gy_studio", wall="gy_white", use="studio", ceil="gy_tiles")
+    c("studio 7", 1, (57.15, N0, 67.2, 48.85), h=3.6, floor="gy_studio", wall="gy_white", use="exercise studio", ceil="gy_tiles")
     c("teaching kitchen", 1, (67.35, N0, 75.0, 48.85), h=3.2, floor="vinyl_grey", use="kitchen", ceil="gy_tiles")
     c("classroom 2", 1, (75.15, N0, 82.5, 48.85), h=3.2, floor="vinyl_grey", use="classroom", ceil="gy_tiles")
     c("department offices", 1, [(57.15, 49.0), (82.65, 49.0), (82.65, N0), (109.4, N0), (109.4, 49.85), (99.85, 49.85), (99.85, 59.75), (57.15, 59.75)], h=3.2, floor="carpet_grey", use="open office", ceil="gy_tiles")
@@ -152,7 +156,8 @@ def shell(H):
 def ways(H):
     """What is open, glazed or has a door."""
     I, j, g, d, r = H.I, H.join, H.wall_glass, H.door, H.rail
-    I.entry(H["entrance"], 0, frame="gy_frame"), I.entry(H["entrance"], 1, frame="gy_frame")
+    for q in H.b.doors:                                      # two pairs from the square, two from the court behind the house
+        I.entry(H["entrance" if q.v < 20 else "lift hall 0"], q, frame="gy_frame")
     g("entrance", "lobby", W, 8.3, 0.0, 4.5, [(2.86, 1.9, 2), (6.02, 1.9, 2)])
     j("lobby", "concourse", 0.0, 4.88)
     # the rotunda and the grand stair

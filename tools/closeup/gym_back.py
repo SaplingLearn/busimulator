@@ -87,13 +87,17 @@ def corner_glass(mesh, ctx, w, u0, u1, on=DAY):
     return K.Rect(u0, u1, y0, y1)
 
 
-def way_out(mesh, ctx, w, u0, u1, floor, head, pairs=1, o=IN, deep=.35):
-    """A glazed opening down to the floor with doors and a tall light over them."""
+def way_out(mesh, ctx, w, u0, u1, floor, head, pairs=1, o=IN, deep=.35, live=False):
+    """A glazed opening down to the floor with doors and a tall light over them. live: doors that open, on to the house's real inside."""
     r = K.Rect(u0, u1, floor - .1, head)
     back = A.niche(mesh, w, r, deep, A.BASE, "af_dark_glass", o)
     c, d = (u0 + u1) / 2, mesh.detail
     with lowered(mesh, floor):
-        a, z = A.doors(mesh, back, c, pairs, 2.42)
+        if live:
+            rs = [K.door_bank(d, back, c + (k - (pairs - 1) / 2) * 2.3, "2", width=.98, height=2.42, transom=0, mat=A.BAR, glass="glass_door", handle="pull", metal="af_iron", o=.07) for k in range(pairs)]
+            a, z = rs[0].u0, rs[-1].u1
+        else:
+            a, z = A.doors(mesh, back, c, pairs, 2.42)
         back.rect(mesh, "glass_door", a + .1, z - .1, .02, 2.42, .012)
         up(back).box(d, A.COURSE, a, z, -.05, .02, 0, deep + .05, "ft")
     n = max(1, round((head - floor - 2.6) / 1.1))
@@ -213,7 +217,7 @@ def to_the_court(mesh, ctx, w):
     piers = [u - s for u in (6.0, 12.6, 18.7, 24.8, 30.9, 37.2, 43.3, 49.3, 55.5, 61.6, 70.7)]
     win = lambda c, y=SILL: lambda a, z: (grid(mesh, ctx, rest, max(a, c - s - 1.9), min(z, c - s + 1.9), y, HEAD), y)
     door = lambda c, floor, head: lambda a, z: (way_out(mesh, ctx, rest, c - s - 1.6, c - s + 1.6, floor, head), None)
-    wide = lambda a, z: (way_out(mesh, ctx, rest, a + .5, z - .5, 0, 3.3, 2), None)
+    wide = lambda a, z: (way_out(mesh, ctx, rest, a + .5, z - .5, 0, 3.3, 2, live=True), None)
     base(mesh, ctx, rest, piers, (door(9.5, 0, 3.2), win(15.6), door(21.7, TERRACE, 4.35), win(27.8, TERRACE + SILL), win(34.1), win(40.3), win(46.2), win(52.4), win(58.5), wide),
          lamps=[(u, 2.2) for u in piers[:-1]], floor=0)
     canopy(mesh, ctx, w, 7.6, 11.4, 3.62)

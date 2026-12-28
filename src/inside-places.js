@@ -30,9 +30,14 @@ const KINDS = [
   ['project', /^(project floor)$/],
   ['workshop', /^(design|model|wood|sew|paint|draw|sculpt|print|metal|workshop|crit|electric|robot|printers|model workshop|photo|weld)$/],
   ['church', /^(church|chapel room|lower chapel)$/],
-  ['gym', /^(gym|rehearsal|practice)$/],
+  ['gym', /^(gym|rehearsal|practice|swimming pool|climbing|track|cycling studio|exercise studio|squash|racquetball|rehabilitation|spectators)$/],
   ['theatre', /^(theatre|club|assembly)$/],
 ];
+/** Machines that somebody can be on: how high and how far back he is, what he does and how fast. */
+const MACHINES = {
+  treadmill: { does: 'run', y: 0.2, z: 0.1, pace: 2.6 }, elliptical: { does: 'walk', y: 0.24, z: 0.05, pace: 1.5 },
+  bike_spin: { does: 'ride', y: 0.06, z: 0.17, pace: 6 }, bike_recumbent: { does: 'sit', y: 0.05, z: 0.2 },
+};
 const NURSERY = new Set(['way/29793571']); // the chairs are for children
 /** The use without the house's number before it and the floor behind it. */
 export const plainUse = (use) => use.replace(/^(house ?)?(\d+|[A-Z]) /, '').replace(/( -?\d+[a-z]?)?( \(\d+\))?$/, '');
@@ -303,7 +308,13 @@ export function* places(b, world, kit) {
     for (const [room, role, u, v, look, does, more] of BY_HAND[b.ref] ?? []) {
       if (room !== r.name) continue;
       const a = look * Math.PI / 180, x = u, z = -v;
-      add({ role, x, y: r.y, z, y0: r.y, turn: Math.atan2(-Math.sin(a), -Math.cos(a)), does: [does], r: 0.2, ...more });
+      add({ role, x, y: r.y, z, y0: r.y, turn: Math.atan2(-Math.sin(a), -Math.cos(a)), does: [does], r: 0.2, ...(more?.lap ? { ...more, path: more.lap.map(([u2, v2, n]) => [u2, -v2, n === undefined ? undefined : b.rooms.find((q) => q.name === n).i]) } : more) });
+    }
+    // ---- on the machines of a gym
+    if (kind === 'gym') for (const i of list) {
+      const m = MACHINES[name(i)]; if (!m) continue;
+      const [x, z] = put(i, 0, m.z);
+      add({ role: 'guest', x, y: P.y[i] + m.y, z, y0: P.y[i], turn: P.turn[i] + Math.PI, does: [m.does], pace: m.pace, sport: 1, r: 0.2, like: 0.8 });
     }
     // ---- behind the counters, and before the desk of a class (there after the seats: he stands where a way is left)
     let staff = 0;
@@ -440,6 +451,7 @@ export function* places(b, world, kit) {
     }
     of.most = kind === 'lobby' || kind === 'commons' || kind === 'library' ? Math.min(28, Math.max(MOST[kind], wide / 13)) : MOST[kind];
     of.guests = Math.max(1, mine.filter((p) => p.role === 'guest').length);
+    if (kind === 'gym') of.most = Math.min(26, Math.max(MOST.gym, of.guests * 0.7));
     if (kind === 'cafe') of.most = Math.min(28, Math.max(MOST.cafe, of.guests * 0.45)); // a large restaurant may be fuller
     out.push(...mine);
     yield;

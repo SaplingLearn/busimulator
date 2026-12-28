@@ -756,7 +756,7 @@ def lobby(mesh, ctx, north, corner):
     a = rel(north, s, 1.5, 0)
     k = rel(rel(corner, s, 1.7, 0), e, 2.2, 0)
     t = DRUM_ARC[0] + 5
-    canopy(mesh, ctx, [north, a, k, polar(t, DRUM_R + 1.05), polar(t, DRUM_R)], [north, corner, polar(t, DRUM_R)], slope=1.0, lamps=2.2)
+    canopy(mesh, ctx, [north, a, k, polar(t, DRUM_R + .5), polar(t, DRUM_R)], [north, corner, polar(t, DRUM_R)], slope=1.0, lamps=2.2)
 
 
 def front_door(mesh, w, u):

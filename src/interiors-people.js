@@ -44,13 +44,21 @@ const NOBODY = { near: 0, far: 0, distant: 0, trianglesNear: 0, trianglesFar: 0,
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 
 /** Dressed for indoors: no hats against the cold, no helmets, no packs on the back. */
-function lookFor(k, staff) {
+function lookFor(k, staff, sport = 0) { // sport: 1 dressed to exercise, 2 in the water, of whom only the head shows
   const l = randomLook(k * 6151 + 29, { season: 0.3 });
   if (l.headwear && l.headwear.kind !== 'hijab' && (staff || l.headwear.kind !== 'cap')) delete l.headwear;
   if (l.glasses === 'shades') l.glasses = true;
   if (l.top.kind === 'puffer' || l.top.kind === 'coat') l.top = { kind: 'sweater', color: l.top.color, accent: l.top.color };
   delete l.scarf; delete l.bag; delete l.hand; delete l.headphones;
   if (staff) { l.top = { kind: 'polo', color: 0x3c3f45, accent: 0x2d3035 }; if (l.bottom.kind === 'dress' || l.bottom.kind === 'shorts') l.bottom = { kind: 'chinos', color: 0x222327 }; }
+  if (sport) {
+    const c = [0x2f3b57, 0x8f2f36, 0x3c3f45, 0xdedbd2, 0x3f6f8c, 0x55705c][k % 6];
+    l.top = { kind: k % 5 === 0 ? 'longsleeve' : k % 5 === 1 ? 'tank' : 'tshirt', color: c, accent: c };
+    l.bottom = { kind: k % 3 ? 'shorts' : 'leggings', color: k % 2 ? 0x26282d : 0x2c3550 };
+    delete l.glasses; delete l.headwear;
+    if (l.hair.style === 'long' || l.hair.style === 'bob') l.hair.style = 'ponytail';
+    if (sport === 2) { l.headwear = { kind: 'beanie', color: [0xa8322c, 0x24365e, 0xe4e2da, 0x26282d][k % 4], pompom: false }; if (l.hair.style !== 'none') l.hair.style = 'short'; }
+  }
   return compileLook(l);
 }
 
@@ -59,7 +67,7 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
   crowd.setCount(H.most);
   for (let i = 0; i < H.most; i++) crowd.setVisible(i, false);
   inner.add(crowd.object);
-  const slots = new Array(H.most).fill(null), looks = new Array(LOOKS * 2).fill(null);
+  const slots = new Array(H.most).fill(null), looks = new Array(LOOKS * 4).fill(null);
   const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(), view = { camera: null, frustum };
   const HERE = new Float64Array(H.most * 6), N = new Float64Array(7); // of a slot: x, z, floor, heading, still looks up (s), out of sight (s); N below
   const TALK_D = 0, SHARE = 1, MIDDLE = 2, MS = 3, LAST = 4, DT = 5, CLOSE = 6; N[CLOSE] = 10; N[TALK_D] = Infinity; N[SHARE] = 1; N[MIDDLE] = H.middle; N[LAST] = NaN;
@@ -69,8 +77,8 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
   let free = H.most, drawn = 0, talker = null, now = crowd.info; // now: what was drawn last
 
   const look = (p) => {
-    const staff = p.role === 'staff', k = Math.floor(hash(p.of.seed, p.key, p.slotOf, 31) * LOOKS) + (staff ? LOOKS : 0);
-    return looks[k] ??= lookFor(k, staff);
+    const staff = p.role === 'staff', k = Math.floor(hash(p.of.seed, p.key, p.slotOf, 31) * LOOKS) + (staff ? LOOKS : p.sport ? LOOKS * (1 + p.sport) : 0);
+    return looks[k] ??= lookFor(k, staff, staff ? 0 : p.sport);
   };
   /** What he does while he is here: by the place and the time he came. */
   function choose(I, p) {
@@ -90,15 +98,36 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
     if (!free) return;
     let s = 0; while (slots[s]) s++;
     slots[s] = p; p.slot = s; free--;
-    p.h = p.turn + Math.PI + I.data.yaw;
+    if (!p.path) p.h = p.turn + Math.PI + I.data.yaw;
     const o = s * 6; HERE[o] = p.wx; HERE[o + 1] = p.wz; HERE[o + 2] = p.y0; HERE[o + 3] = p.h; HERE[o + 4] = HERE[o + 5] = 0;
     crowd.setLook(s, look(p));
-    crowd.setTransform(s, p.wx, p.y, p.wz, p.h + p.heading); crowd.setSpeed(s, 0);
+    crowd.setTransform(s, p.wx, p.y, p.wz, p.h + p.heading); crowd.setSpeed(s, p.pace ?? 0); // (on a machine he runs or rides on the spot)
     crowd.setPose(s, p.act, true); crowd.setIdleTime(s, hash(p.key, 33) * 24 + clock.seconds % 960);
     I.light.at(p.room, p.x, p.y + 1.1, p.z, 0, 1, 0, up); I.light.at(p.room, p.x, p.y + 1.1, p.z, 0, -1, 0, down);
     for (let k = 0; k < 3; k++) { light[k] = up[k]; light[k + 3] = down[k] * 0.65 + up[k] * 0.35; }
     crowd.setLight(s, light);
     crowd.setVisible(s, true);
+  }
+  /** Whoever goes round and round (p.path: laps of the track, lengths of the pool): where he is by the clock. */
+  function way(I, p) {
+    const n = p.path.length, W = p.way = new Float64Array((n + 1) * 5); // x, z, metres from the start, heading, room
+    for (let k = 0, s = 0; k <= n; k++) {
+      const a = p.path[k % n], b = p.path[(k + 1) % n], q = I.toWorld(a[0], a[1]), t = I.toWorld(b[0], b[1]);
+      W[k * 5] = q[0]; W[k * 5 + 1] = q[1]; W[k * 5 + 2] = s; W[k * 5 + 3] = Math.atan2(t[0] - q[0], t[1] - q[1]) + Math.PI; W[k * 5 + 4] = a[2] ?? p.room;
+      s += Math.hypot(t[0] - q[0], t[1] - q[1]);
+    }
+    p.leg = 0;
+  }
+  function move(I, p, i) {
+    const W = p.way, n = p.path.length, L = W[n * 5 + 2], at = (clock.seconds * p.pace + p.start * L) % L, S = I.spots;
+    while (W[p.leg * 5 + 2] > at) p.leg--;
+    while (W[p.leg * 5 + 7] < at) p.leg++;
+    const k = p.leg * 5, t = (at - W[k + 2]) / (W[k + 7] - W[k + 2] || 1), h = W[k + 3];
+    let x = W[k] + (W[k + 5] - W[k]) * t, z = W[k + 1] + (W[k + 6] - W[k + 1]) * t;
+    const P = player.position, dx = x - P.x, dz = z - P.z, d = Math.sqrt(dx * dx + dz * dz); // round the player he makes a bow
+    if (d < 2.4 && Math.abs(P.y - p.y0) < 1.2 && p.sport === 1) { const rx = -Math.cos(h), rz = Math.sin(h), side = dx * rx + dz * rz < 0 ? -1 : 1, off = 0.75 * (1 - d / 2.4) * side; x += rx * off; z += rz * off; }
+    p.wx = S[i * 3] = x; p.wz = S[i * 3 + 2] = z; p.h = h; p.room = W[k + 4];
+    if (p.slot >= 0) { const o = p.slot * 6; HERE[o] = x; HERE[o + 1] = z; HERE[o + 3] = h; crowd.setTransform(p.slot, x, p.y, z, h); }
   }
   const inSight = (I, i) => {
     if (!shows(I, I.places[i].room)) return false;
@@ -109,7 +138,7 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
   /** most: so many now; true once all have. */
   function settle(I, most = Infinity) {
     const from = I.settled ?? 0, to = Math.min(I.places.length, from + most), S = I.setting ??= new Float64Array(I.places.length * 3); let k = from * 3;
-    for (let i = from; i < to; i++) { const p = I.places[i]; p.slot = -1; p.due = 0; [p.wx, p.wz] = I.toWorld(p.x, p.z); S[k++] = p.wx; S[k++] = p.y + 0.9; S[k++] = p.wz; change(I, p, filled(p, clock.day, clock.hours)); }
+    for (let i = from; i < to; i++) { const p = I.places[i]; p.slot = -1; p.due = 0; [p.wx, p.wz] = I.toWorld(p.x, p.z); S[k++] = p.wx; S[k++] = p.y + 0.9; S[k++] = p.wz; change(I, p, filled(p, clock.day, clock.hours)); if (p.path) way(I, p); }
     I.settled = to; if (to < I.places.length) return false;
     I.settled = 0; I.spots = S; I.setting = null; I.turn = 0;
     return true;
@@ -122,6 +151,7 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
     else if (d < H.meet && !p.met) { p.met = true; HERE[o + 4] = p.of.kind !== 'church' ? H.glance : 0; }
     if (HERE[o + 4] > 0) HERE[o + 4] -= dt;
     let pose = p.act, to = 0;
+    if (p.pace !== undefined) { if (p.posed !== p.slot) { crowd.setPose(p.slot, pose, true); p.pose = pose; p.posed = p.slot; } return; } // busy
     const talking = pose === POSE.sitTalk || pose === POSE.talk, mate = p.mate?.on ? p.mate : null;
     if (talking && !mate) pose = p.seat ? (p.table ? POSE.sitTable : POSE.sit) : POSE.stand;
     else if (mate && (talking || mate.act === POSE.sitTalk && mate.mate === p && (p.act === POSE.sit || p.act === POSE.sitTable || p.act === POSE.sitDrink))) {
@@ -169,6 +199,7 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
       if (jumped) { for (let i = 0; i < L.length; i++) { const on = filled(L[i], clock.day, clock.hours); if (on !== L[i].on) change(I, L[i], on); } }
       for (let i = 0; i < L.length; i++) {
         const p = L[i];
+        if (p.path && p.on) move(I, p, i);
         if (!p.on || !shows(I, p.room)) { if (p.slot >= 0) drop(p); continue; }
         const ex = S[i * 3] - cx, ez = S[i * 3 + 2] - cz, sees = ex * ex + ez * ez < reach && inSight(I, i);
         if (p.slot >= 0) { const o = p.slot * 6 + 5; if (sees) HERE[o] = 0; else if ((HERE[o] += dt) > 1) { drop(p); continue; } } else if (sees && come > 0) {
