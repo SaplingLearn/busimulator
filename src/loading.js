@@ -109,7 +109,7 @@ export function createProgress(stages = STAGES, files = FILES) {
 export function createLoading({ canvas, auto = false, ahead = [] }) {
   const $ = (id) => document.getElementById(id);
   const screen = $('loading'), bar = $('loading-bar'), fill = bar.firstElementChild, percent = $('loading-percent'), text = $('loading-text');
-  const say = $('loading-say'), enter = $('loading-enter');
+  const say = $('loading-say'), enter = $('loading-enter'), loaded = $('menu-loaded'); // (the last: under the word Play)
   const progress = createProgress(), failed = new Map();
   let state = 'loading', alive = performance.now(), quiet = false;
   const trouble = window.__trouble; // of play.html: { show(text), hide(), lost: names of missing files, dead: it has stopped, over: no longer needed }
@@ -119,7 +119,7 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
 
   function draw() {
     const p = Math.floor(progress.value * 100);
-    fill.style.width = `${p}%`; percent.textContent = `${p}%`; text.textContent = progress.text;
+    fill.style.width = `${p}%`; percent.textContent = `${p}%`; text.textContent = progress.text; loaded.textContent = `Loading, ${p}%`;
     bar.setAttribute('aria-valuenow', p);
   }
   function sign() { alive = performance.now(); if (quiet) { quiet = false; if (failed.size) missing(); else trouble.hide(); } }
@@ -203,7 +203,7 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
         };
         if (auto) { come('auto'); return; }
         state = 'ready';
-        screen.classList.add('ready');
+        screen.classList.add('ready'); loaded.textContent = 'Press Enter';
         const asked = () => screen.dataset.at === 'load';
         if (failed.size) trouble.show(`${list()} did not arrive, so something will be missing.`); else if (asked()) { come(); return; }
         text.textContent = failed.size ? 'Ready, but not complete' : 'Ready';
