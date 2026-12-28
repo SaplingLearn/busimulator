@@ -215,10 +215,10 @@ def link(H):
     at = lambda x, y: H.to(65.2 + x, 23.0 + y)             # metres from its south-west corner
     tilt = math.degrees(math.atan2(at(10, 0)[1] - at(0, 0)[1], at(10, 0)[0] - at(0, 0)[0]))
     wide = 10.4
-    for x in (4.4, 8.0, 11.6, 15.2, 18.8, 22.4):           # a beam over every column
+    for x in (1.7, 5.35, 9.05, 12.75, 16.4, 20.0, 23.45):  # a beam at every column of the outside and between them
         with I.frame(r, *at(x, 0), tilt) as m:
             m.box("mu_green_grey", -0.16, LINK_H - 0.36, -wide + 0.02, 0.16, LINK_H - 0.002, -0.02, "+y")
-    for x in (2.6, 6.2, 9.8, 13.4, 17.0, 20.6, 23.6):
+    for x in (3.5, 7.2, 10.9, 14.6, 18.2, 21.7):
         for y in (1.8, 4.2, 6.6, 9.0):
             if not (y > 8 and 6 < x < 14):
                 I.ceil_put(r, "mu_lamp_round", *at(x, y))
@@ -267,8 +267,8 @@ def link(H):
     p, v = H.fronts, at(16, 0)[1]
     if p:
         H.rug(r, min(p) - 1.1, v + 0.45, max(p) + 1.1, v + 2.6, "mu_dark", 0.1)
-    for k, (x, year) in enumerate(((11.4, "2027"), (13.6, "2028"), (15.8, "2029"), (18.0, "2030"))):      # cloths over the doors, a class each
-        with I.frame(r, *at(x + 0.6, 0.16), tilt + 180) as m:
+    for k, year in enumerate(("2030", "2029", "2028", "2027")):     # cloths over the doors, a class each
+        with I.frame(r, *at(12.0 + 2.1 * k, 0.16), tilt + 180) as m:
             m.box(("mu_red", "mu_paper")[k % 2], -0.85, 2.62, -0.01, 0.85, 3.36, 0.01)
             I._letters(m, year, 0, 3.0, 0.01, 1.2, 0.3, 0.009, mat=("mu_paper", "mu_red")[k % 2])
     hang(H, r, "tv_wall_small", WEST(12.2, -0.1), 12.05, 1.5)

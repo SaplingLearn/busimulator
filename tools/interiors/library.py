@@ -44,7 +44,7 @@ class House(questrom.House):
 
 def merge(I, b):
     """Adds the union's walls, and the windows of the Link's ground storey, to b. Returns (the union's facade, its places on this plan)."""
-    o = _facade.of(UNION)
+    o = _facade.of(UNION, 189)                             # its front as union.py has it: the avenue
     to = lambda u, v: I.there(o, u, v)
     a, e = to(0, 0), to(1, 0)
     turn = math.degrees(math.atan2(e[1] - a[1], e[0] - a[0]))
@@ -59,7 +59,7 @@ def merge(I, b):
     for d in o.doors:
         if d.u > 66 and (22 < d.v < 23.2 or 33.2 < d.v < 34.4) and d.y < 0.3:        # to the avenue, and to the court behind
             u, v = to(d.u, d.v)
-            doors.append(_facade.Door(d.i, u, v, d.w, d.h, d.y, (d.facing + turn) % 360, d.kind, d.leaf, d.glazed, d.main, d.run, d.recess, d.look, d.leaves, d.hand))
+            doors.append(_facade.Door(d.i, u, v, d.w, d.h, d.y, (d.facing + turn) % 360, d.leaf, d.glazed, d.kind, d.run, d.recess, d.look, d.leaves, d.hand))
     return to, doors
 
 
