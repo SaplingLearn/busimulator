@@ -29,7 +29,7 @@ READ: a page says so. LOOK: seen in published photographs. ESTIMATE: ours. NOT R
 
 - The place of every inner wall, column and beam; the height of the ceiling (3.95 m, from the windows).
 - The entry lobby beside the Link (the Link itself is the library's inside): its size, washrooms, the closed lift, three bank machines, the
-  board of floors. The page says the stair is "straight ahead"; ours starts at the lobby's far side, behind a cord.
+  board of floors. The stair to the second floor rises in the Link along its north glass (LOOK, walk of June 2025) and is built there.
 - The lounge behind the fins of the avenue front (sofas, a bar along the glass): that a room is there is certain, its use is not.
 - The shop west of it: its place, size and shelves. The coffee place in the east front.
 - The pair of doors from the back court to the court behind the Link: that one can go out there is likely, the place is ours.
