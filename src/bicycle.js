@@ -1,4 +1,4 @@
-// Bicycles: thirteen kinds of bike built in code (the shapes: src/bicycle-models.js), drawn as one
+// Bicycles: fourteen kinds of bike built in code (the shapes: src/bicycle-models.js), drawn as one
 // multi-draw call for any number of bikes, ridden or parked, near or far; cyclists (a bike crowd
 // plus a rider crowd in the 'ride' pose, kept in step), and bike racks.
 //
@@ -19,7 +19,7 @@
 //
 // Which bikes: bikeSpec() below (kind, paint, what it carries, wear); shares are ESTIMATES from
 // street photographs (docs/streets/furniture.md): most are black, grey or dark blue. No brand
-// marks, no lettering; the shared scheme's bikes are plain blue.
+// marks, no lettering; the shared scheme's bikes have the real ones' colours, with plain fields where those carry a name.
 
 import { BIKE_SHARE } from './furniture/shared.js';
 import * as THREE from 'three';
@@ -29,11 +29,13 @@ import { createCrowd, POSE } from './crowd.js';
 import { bikeModels, bikeTriangles, BIKE_KIND, BIKE_KINDS, BIKE_LODS, ITEM, ITEMS, KIND_AXLES, KIND_HEADS, NOT_RIDEABLE, SLOT } from './bicycle-models.js';
 
 export { BIKE_KIND, BIKE_KINDS };
+/** Has this kind a motor? (pure; src/player.js may ask it for the speed) */
+export const isElectric = (kind) => kind === BIKE_KIND.electric || kind === BIKE_KIND.delivery || kind === BIKE_KIND.shareElectric || kind === BIKE_KIND.scooter;
 
 /** Frame colours (plain paint, no marks). */
 export const BIKE_COLORS = [0x1f2226, 0x2a3b5c, 0x8c2a2a, 0x2e5a44, 0xd8d6cf, 0x6b6f75, 0x3f7fa8, 0xc9a23a, 0x5e3a6e, 0x9cc4b2, 0xb85c2c, 0x14161a];
-/** The shared scheme's blue (docs/streets/furniture.md 1.3). */
-export const SHARE_COLOR = BIKE_SHARE.frame; // (the invented scheme of the docks: src/furniture/shared.js)
+/** The shared scheme's blue, that of the real one (src/furniture/shared.js, refs/survey/bike-share.md). */
+export const SHARE_COLOR = BIKE_SHARE.frame, SHARE_ELECTRIC_COLOR = BIKE_SHARE.electric;
 
 /**
  * Bits of a bike's options mask. Bits 8..10: the panniers' colour, an index into PANNIERS. The
@@ -69,6 +71,7 @@ const SLOTS = {
   chain: [0x5b574f, 0.4, 0.5], cog: [0x8d9091, 0.5, 0.7], leather: [0x5b3a22, 0.25, 0], red: [0xa81812, 0.9, 0], white: [0xd9d7cd, 0.4, 0], amber: [0xd97a14, 0.9, 0], tan: [0xa98455, 0.08, 0],
   cable: [0x17181a, 0.3, 0], bottle: [0, 0.4, 0], bag: [0, 0.35, 0], fork: [0, 0.5, 0], crate: [0, 0.2, 0], box: [0, 0.1, 0], lock: [0, 0.3, 0], grip: [0, 0.08, 0], rotor: [0xa6aaad, 0.7, 0.8],
   battery: [0x141517, 0.6, 0], grey: [0xa4a8aa, 0.3, 0.2],
+  guard: [0x3b3e41, 0.25, 0], field: [BIKE_SHARE.white, 0.45, 0], deep: [BIKE_SHARE.deep, 0.45, 0], teal: [BIKE_SHARE.teal, 0.45, 0], orange: [BIKE_SHARE.orange, 0.45, 0], // the share bike's guards and plates
 };
 const lin = (hex) => { const k = new THREE.Color(hex); return `vec3(${k.r.toFixed(4)}, ${k.g.toFixed(4)}, ${k.b.toFixed(4)})`; };
 const names = Object.keys(SLOT), f4 = (v) => v.toFixed(4);
@@ -425,7 +428,9 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
 // eight and a scooter or two at a busy rack: furniture.md 1.4). Shared bikes park only at docks.
 const K = BIKE_KIND;
 const PARKED_MIX = [[K.city, 17], [K.hybrid, 19], [K.mountain, 13], [K.road, 11], [K.fixed, 9], [K.stepthrough, 8], [K.electric, 8.5], [K.delivery, 3], [K.folding, 3], [K.cruiser, 2.5], [K.bmx, 1.5], [K.scooter, 4.5]];
-const RIDDEN_MIX = [[K.city, 13], [K.hybrid, 17], [K.mountain, 8], [K.road, 12], [K.fixed, 8], [K.stepthrough, 6], [K.electric, 9], [K.delivery, 8], [K.folding, 2], [K.cruiser, 1], [K.share, 16]];
+const RIDDEN_MIX = [[K.city, 13], [K.hybrid, 17], [K.mountain, 8], [K.road, 12], [K.fixed, 8], [K.stepthrough, 6], [K.electric, 9], [K.delivery, 8], [K.folding, 2], [K.cruiser, 1], [K.share, 11], [K.shareElectric, 5]]; // the scheme's electric ones: one ride in three
+const DOCK_ELECTRIC = 0.21; // of the scheme's bikes: 1,273 of 6,100 (December 2026, refs/survey/bike-share.md)
+const shared = (kind, r, seed) => ({ kind, color: kind === K.share ? SHARE_COLOR : SHARE_ELECTRIC_COLOR, options: O.lamps | O.bell | O.reflectors, wear: 0.12 + 0.3 * r(), seed, ride: true });
 // paint: mostly black, grey and dark blue
 const COMMON = [[0x17181a, 30], [0x1f2226, 10], [0x4a4e53, 13], [0x83888c, 9], [0x1f2d4a, 15], [0x2a3b5c, 6], [0x7a2322, 5], [0xc9c8c1, 5], [0x24483a, 4], [0x2f6a94, 2], [0xa8561f, 1]];
 const LADIES = [[0x17181a, 26], [0x9fc0b4, 12], [0xcfccc0, 16], [0x1f2d4a, 14], [0x7a2322, 10], [0x7fa6bd, 8], [0x5b6066, 14]];
@@ -437,7 +442,7 @@ const pick = (list, u) => { let sum = 0; for (const [, w] of list) sum += w; u *
 const EXTRAS = {
   [K.city]: [0.55, 0.55, 0.4, 0.14, 0.15, 0.5, 0.75, 0.45], [K.stepthrough]: [0.5, 0.7, 0.4, 0.45, 0.05, 0.6, 0.75, 0.7], [K.road]: [0.5, 0.08, 0.05, 0, 0.75, 0.15, 0.2, 0], [K.fixed]: [0.6, 0.12, 0.1, 0.05, 0.2, 0.15, 0.15, 0],
   [K.mountain]: [0.4, 0, 0.2, 0.04, 0.35, 0.2, 0.7, 0], [K.hybrid]: [0.6, 0.35, 0.42, 0.08, 0.5, 0.4, 0.75, 0], [K.folding]: [0.6, 0.7, 0.4, 0.05, 0, 0.6, 0.6, 0], [K.electric]: [1, 0.9, 0.9, 0.15, 0.1, 0.8, 0.6, 0],
-  [K.delivery]: [1, 1, 1, 0.06, 0, 0.4, 0.5, 0], [K.share]: [1, 1, 0, 1, 0, 1, 1, 1], [K.cruiser]: [0.2, 0.7, 0.2, 0.4, 0, 0.6, 0.6, 0.9], [K.bmx]: [0, 0, 0, 0, 0, 0, 0.3, 0], [K.scooter]: [1, 0, 0, 0, 0, 0, 0, 0],
+  [K.delivery]: [1, 1, 1, 0.06, 0, 0.4, 0.5, 0], [K.share]: [1, 1, 0, 1, 0, 1, 1, 1], [K.shareElectric]: [1, 1, 0, 1, 0, 1, 1, 1], [K.cruiser]: [0.2, 0.7, 0.2, 0.4, 0, 0.6, 0.6, 0.9], [K.bmx]: [0, 0, 0, 0, 0, 0, 0.3, 0], [K.scooter]: [1, 0, 0, 0, 0, 0, 0, 0],
 };
 /**
  * One bike of the street: { kind, color, options, wear, seed, ride } from a number (always the same
@@ -449,9 +454,9 @@ export function bikeSpec(i, where = 'rack', { rackSide = 0, kind: want = -1 } = 
   const r = makeRng(i * 2654435761 + 977);
   r(); // the first number follows i too closely
   const seed = r(), uKind = r(), uPaint = r();
-  if (where === 'dock') return { kind: K.share, color: SHARE_COLOR, options: O.lamps | O.bell | O.reflectors, wear: 0.12 + 0.3 * r(), seed, ride: true };
+  if (where === 'dock') return shared(uKind < DOCK_ELECTRIC ? K.shareElectric : K.share, r, seed);
   const riding = where === 'ride', k = want >= 0 ? want : pick(riding ? RIDDEN_MIX : PARKED_MIX, uKind);
-  if (k === K.share) return { kind: k, color: SHARE_COLOR, options: O.lamps | O.bell | O.reflectors, wear: 0.12 + 0.3 * r(), seed, ride: true };
+  if (k === K.share || k === K.shareElectric) return shared(k, r, seed);
   const e = EXTRAS[k];
   let m = 0;
   if (r() < e[0] * (riding ? 1.3 : 1)) m |= O.lamps;
@@ -469,7 +474,7 @@ export function bikeSpec(i, where = 'rack', { rackSide = 0, kind: want = -1 } = 
   if (r() < (k === K.road || k === K.fixed ? 0.04 : 0.7)) m |= O.stand;
   let wear = riding ? 0.08 + 0.4 * r() : 0.06 + 0.62 * r() ** 1.4;
   let ride = !NOT_RIDEABLE.has(k);
-  const motor = k === K.electric || k === K.delivery || k === K.scooter;
+  const motor = isElectric(k);
   if (!riding) {
     const u = r();
     if (!motor && u < 0.09) { // left behind

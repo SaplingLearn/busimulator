@@ -15,7 +15,8 @@ This file is the shared contract. Every build agent reads it first.
 - Stylized low-poly, flat colours, `MeshLambertMaterial` (or a shader that matches it, including
   fog). No photo textures. Nothing from any photo ships.
 - No BU logos, seal, mascot or wordmarks. No real business, brand, agency or vehicle-maker names
-  or logos. A bus is a plain bus, a bike-share dock is a plain dock.
+  or logos. A bus is a plain bus, a bike-share dock has the real one's
+  colours and shape and no name or mark (`refs/survey/bike-share.md`).
 - No downloads from the internet at runtime. Assets must be in the repo, made in code or have a
   clear CC0 licence recorded next to them. The workspace can only reach GitHub and npm.
 - World frame: metres, +x east, +y up, north is -z. `src/frame.js` converts lng/lat.
