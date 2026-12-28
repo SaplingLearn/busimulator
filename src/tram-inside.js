@@ -76,7 +76,7 @@ function cardsOf(S) {
 const slope = Math.hypot(C - COVE[0], Z - COVE[1]);
 /** The four corners of a card on the cove, `off` m in front of it: foot left, foot right, head right, head left as one looks at it. */
 function cardAt({ x, side }, off, w = POSTER.w / 2, h = POSTER.h) {
-  const uy = (C - COVE[0]) / slope, uz = (Z - COVE[1]) / slope, mid = (slope - h) / 2, p = (dx, v) => [x + dx * side, COVE[0] + uy * v - uz * off, side * (Z - uz * v - uy * off)];
+  const uy = (C - COVE[0]) / slope, uz = (Z - COVE[1]) / slope, mid = (slope - h) / 2, p = (dx, v) => [x - dx * side, COVE[0] + uy * v - uz * off, side * (Z - uz * v - uy * off)];
   return [p(-w, mid), p(w, mid), p(w, mid + h), p(-w, mid + h)];
 }
 
