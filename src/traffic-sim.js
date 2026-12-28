@@ -760,6 +760,9 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     });
     candFX = FX; candFZ = FZ; candHours = HOURS;
   }
+  /** Would a new one of length L, his nose at tmp (d from the focus), appear in sight? His middle counts, L / 2 nearer perhaps. */
+  const LONGEST = Math.max(...TYPES.slice(0, BUS).map((q) => q.len));
+  const inSight = (d, L, margin) => d - L / 2 < T.spawnHidden && !!env?.visible && env.visible(tmp.x, tmp.z, Math.max(margin, TURN * d));
   function trySpawn(warm) {
     if (!nCand) return;
     const r = rand() * candCum[nCand - 1];
@@ -777,7 +780,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     if (d > R) return;
     if (!warm) {
       if (d < R * T.spawnInner && !(l.isSource && ss < 25)) return;
-      if (d < T.spawnHidden && env?.visible && env.visible(tmp.x, tmp.z, Math.max(8, TURN * d))) return;
+      if (inSight(d, LONGEST, 8)) return;
     }
     // speed: free flow, slower close to a stop line
     spawn(id, ss, pickType(), -1, -1, l.speed * 0.8);
@@ -795,7 +798,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       net.sampleLane(l, ss, tmp);
       const d = Math.hypot(tmp.x - FX, tmp.z - FZ);
       if (d > T.radius) continue;
-      if (!warm && (d < T.radius * T.spawnInner || (d < T.spawnHidden && env?.visible && env.visible(tmp.x, tmp.z, Math.max(12, TURN * d))))) continue;
+      if (!warm && (d < T.radius * T.spawnInner || inSight(d, TYPES[bt].len, 12))) continue;
       spawn(id, ss, bt, k, ri, l.speed * 0.7);
     }
   }
@@ -1552,6 +1555,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     for (let n = 0; n < 40; n++) {
       const r = reason[j];
       if (r === R_.red || r === R_.rail || r === R_.dwell || r === R_.stopsign || r === R_.ped) return true;
+      if (r === R_.none && v[j] > 0) return true; // the light has just turned, the first of them pulls away: it takes a third of a second to pass 0.5 m/s
       const b = blockBy[j];
       if (b < 0 || b === i || !alive[b]) return false;
       if ((r === R_.lead || r === R_.box) && v[b] > 0.5) return true; // a queue that is moving off ahead of him
@@ -1597,7 +1601,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       if (!clear) continue;
       net.sampleLane(l, ss, tmp);
       const d = Math.hypot(tmp.x - FX, tmp.z - FZ);
-      if (!warm && d < T.spawnHidden && env?.visible && env.visible(tmp.x, tmp.z, Math.max(8, TURN * d))) continue;
+      if (!warm && inSight(d, LONGEST, 8)) continue;
       let tt = 0, tot = 0; for (const [, w] of DP.types) tot += w;
       let r = rand() * tot; for (const [k, w] of DP.types) { r -= w; if (r <= 0) { tt = k; break; } }
       const i = spawn(id, ss, tt, -1, -1, 0);
