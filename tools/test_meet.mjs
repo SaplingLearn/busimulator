@@ -118,7 +118,7 @@ if (!ONLY) {
       for (let i = 0; i < p.NB; i++) if (p.bAlive[i]) {
         const me = [p.bx[i], p.bz[i], p.bh[i], 0.9, 0.25], bad = (what) => { if (pictures === 1) first++; else later++; if (notes.length < 40) notes.push(`a cyclist in ${what} at ${me[0].toFixed(0)}, ${me[1].toFixed(0)}, picture ${pictures}`); };
         for (let j = 0; j < i; j++) if (p.bAlive[j] && meet(me, [p.bx[j], p.bz[j], p.bh[j], 0.9, 0.25])) bad('another');
-        for (let q = 0; q < t.count; q++) { const c = t.act[q]; if (Math.hypot(t.x[c] - me[0], t.z[c] - me[1]) < 12 && !bodies.underDeck(t, c) && meet(me, [t.x[c], t.z[c], t.heading[c], t.len[c] / 2, t.wid[c] / 2])) bad('a vehicle'); }
+        for (let q = 0; q < t.count; q++) { const c = t.act[q]; if (Math.hypot(t.x[c] - me[0], t.z[c] - me[1]) < 12 && !bodies.underDeck(t, c) && Math.abs(decks.laneY(t.x[c], t.z[c], net.lanes[t.lane[c]].layer) - p.by[i]) < 2.5 /* (not the turnpike 6 m under his bridge) */ && meet(me, [t.x[c], t.z[c], t.heading[c], t.len[c] / 2, t.wid[c] / 2])) bad('a vehicle'); }
       }
     };
     for (let T = 0; T < 3; T += 0.5) { I[IN.now] = I[IN.target] = T0 + 100 * k + T; core.go(I, () => F, see); }

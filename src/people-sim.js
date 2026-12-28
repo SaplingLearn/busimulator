@@ -2074,8 +2074,10 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     // so far nobody has seen the vehicles, which are set down on their own: who came to be in one, or in another rider, goes
     if (ob) {
       gatherVehicles(ob); offCrossings();
-      for (let i = 0; i < usedB; i++) if (bAlive[i] && badlySet(i)) bAlive[i] = 0;
-      for (let k = countBikes(); k < bt; k++) spawnBike(true);
+      for (let round = 0; round < 4; round++) { // those who take their places are looked at in the same way
+        for (let i = 0; i < usedB; i++) if (bAlive[i] && badlySet(i)) bAlive[i] = 0;
+        if (round < 3) for (let k = countBikes(); k < bt; k++) spawnBike(true);
+      }
       nBikes = countBikes(); gatherVehicles(null);
     }
     warming = false;
