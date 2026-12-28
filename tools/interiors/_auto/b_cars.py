@@ -157,19 +157,16 @@ def tyre_house(I, b):
 
 
 def small_garage(I, b):
-    """way/985664753: two bays with lifts, a counter, and a room to draw in over them."""
-    P = Plan(I, b, look(columns=None, beams="steel", beam_mat="auto_teal", wall={"garage": "paint_white"}, accents={"hall": "auto_teal", "studio": "auto_teal"}, seats=("#2F6E72", "#C9883B"), woods=("#C9A06C", "#6B4A33"), pots=("#2F6E72", "#C9883B", "#E8E1D2")))
+    """way/985664753: the service station. One storey: three bays with lifts behind the three service doors, the mini mart in the glass
+    corner, a wash room and a store behind it (what lies behind the walls is made up)."""
+    P = Plan(I, b, look(columns=None, beams="steel", beam_mat="auto_teal", wall={"garage": "paint_white", "sale": "paint_white"}, floor={"sale": "auto_floor_grey"}, accents={"sale": "auto_navy"}, seats=("#2F6E72", "#C9883B"), woods=("#C9A06C", "#6B4A33"), pots=("#2F6E72", "#C9883B", "#E8E1D2")))
     W, D = P.W, P.D
-    P.stair("A", 18.3, 0, W, 6.75, up="front")
     F = P.floor(0)
-    F.z("service bays", "service", 0, 0, 11.6, D)
-    F.z("wash room", "wash", 11.6, 6.6, 14.6, D, to="lobby")
-    F.ring("lobby", "lobby", [(11.6, 0), (18.3, 0), (18.3, D), (14.6, D), (14.6, 6.6), (11.6, 6.6)], **{"with": {"seats": 1}})
-    F.z("corridor", "corridor", 18.3, 6.75, W, D, **CALM)
-    F = P.floor(1)
-    F.z("design studio", "design", 0, 0, 10.0, D)
-    F.z("corridor", "corridor", 10.0, 6.75, W, D)
-    F.run(10.0, 0, 18.3, 6.75, [("wash", 0.45), "office"])
+    F.z("service bays", "service", 0, 0, 12.6, D)
+    F.z("mini mart", "grocer", 12.6, 0, W, 6.7)
+    F.z("wash room", "wash", 12.6, 6.7, 15.8, D, to="mini mart")
+    F.z("store", "store", 15.8, 6.7, W, D, to="mini mart")
+    F.link("service bays", "mini mart", "steel")
     P.finish()
 
 

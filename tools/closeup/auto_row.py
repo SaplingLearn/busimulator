@@ -1554,9 +1554,6 @@ SPECS = {
                                      sign=("ar_sign_navy", "ar_sign_red", "ar_sign_cream", "ar_sign_green"), door="ar_door_oak", th=.7, lites="2", trans="8", bulkmat="ar_bulkhead_black"),
                            style="buff", main=2, steps=2, kit=("camera",),
                            walls={3: "side=9.1 W X W | blank", 2: "show Sa Drn Sa Drg En Sa Dlg S Dla", 0: "rear P W2 P W X P W2 V P W2 P W", 1: "side W2 Z W P W"}),
-    # 850: a two-bay service station (READ)
-    "way/985664753": dict(look=look(METAL, wall="buff", up="run", fascia="ar_metal_white", bulkmat="ar_tile_buff", roll="ar_roll_white", rollkind="sectional"),
-                          style="buff", main=2, kit=("camera",), walls={2: "show Hf Hf Dln", 3: "show S P"}),
     # 874-880: shops on the avenue; workshops to Dummer Street
     # 163-173 Amory Street: two storeys of small offices in the filed 24 feet
     "way/1189678830": dict(look=look(BRICK, lobby=True, wall="buff", sash="ar_sash_green", usash="ar_sash_green", door="ar_door_green", service="ar_door_green", parapet="plain", head="soldier"),

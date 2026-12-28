@@ -31,6 +31,7 @@
 // Also exports the bike plan and the kerb-strip widths, which tools/bake_roadnet.mjs imports, so
 // the two tools agree on what goes beside the travel lanes.
 
+import { gasWays } from '../src/gas-station.js';
 import { metcalfZone } from '../src/metcalf-plaza.js';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
@@ -139,6 +140,7 @@ export function patchGround(ground, { snapshot, models, footprints, kerbs = [] }
   const inBuilding = (x, z) => { const s = collision.solidAt(x, z, 0.2, 2); return !!s && s.kind !== 'river'; };
 
   // restore originals first (idempotent)
+  g.roads = g.roads.filter((r) => !r.gas);
   restoreWidths(g);
   for (const r of g.roads) if (r.w0 != null) { r.w = r.w0; r.pts = r.pts0; delete r.w0; delete r.pts0; delete r.shift; }
   for (const p of g.paths) if (p.pts0) { p.pts = p.pts0; delete p.pts0; }
@@ -293,6 +295,7 @@ export function patchGround(ground, { snapshot, models, footprints, kerbs = [] }
     else { const i = p.pts.findIndex((v, k) => k % 2 === 0 && v === 824.6 && p.pts[k + 1] === 58.4 && p.pts[k + 2] === 837.6); if (i >= 0) set([...p.pts.slice(0, i + 2), 829, 69, 833.4, 74.8, 836.3, 84.5, ...p.pts.slice(i + 2)]); }
   }
   const deckCrossings = cutDeckFootways(g);
+  gasWays(g.roads); // the ways into the service station, as wide as the kerb is open
   // the raised beds before the science center are built (src/metcalf-plaza.js): their lawns are no ground
   g.areas = { ...g.areas, grass: (g.areas.grass ?? []).filter(([r]) => !metcalfZone(r[0], r[1])) };
   // trees standing in the widened carriageway: out to just beyond the new kerb
@@ -378,7 +381,7 @@ export function unpatched(ground) {
   const plain = { roads: ground.roads.map((r) => ({ ...r })) }; restoreWidths(plain);
   return {
     ...ground,
-    roads: plain.roads.map((r) => (r.w0 != null ? { ...r, w: r.w0, pts: r.pts0, w0: undefined, pts0: undefined, shift: undefined } : r)),
+    roads: plain.roads.filter((r) => !r.gas).map((r) => (r.w0 != null ? { ...r, w: r.w0, pts: r.pts0, w0: undefined, pts0: undefined, shift: undefined } : r)),
     paths: joinCut(ground.paths).map((p) => (p.pts0 ? { ...p, pts: p.pts0, pts0: undefined } : p)),
     trees: ground.trees0 ?? ground.trees,
     areas: { ...ground.areas, yard: undefined, walk: undefined },

@@ -8,6 +8,7 @@ import zlib from 'node:zlib';
 import { ROOT } from '../site.mjs';
 import { decodeDetail } from '../../../src/buildings.js';
 import { readGlbTriangles } from '../../../src/collision.js';
+import { gasZone } from '../../../src/gas-station.js';
 import { kcbZone } from '../../../src/kcb-grounds.js'; // the garden, its brick: none seen there
 import { LAY, box, border, disc, level, slab } from '../kit.mjs';
 
@@ -75,7 +76,7 @@ export function claim(S) {
 
   /** Take a w x d rectangle turned by h: first every disc is tested, then all are claimed. */
   const take = (x, z, h, kind, on) => {
-    if (kcbZone(x, z)) return false;
+    if (kcbZone(x, z) || gasZone(x, z)) return false;
     const K = KINDS[kind], cell = `${Math.floor(x / 25)},${Math.floor(z / 25)}`, used = cells.get(cell) ?? 0;
     if (used + K.cost > budget) return false;
     const m = FRAME + bedOf(S, { x, z, kind }), w = K.w / 2 + m, d = K.d / 2 + m, c = Math.cos(h), s = Math.sin(h);

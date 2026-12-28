@@ -31,6 +31,7 @@ const hyp = (a, b) => Math.sqrt(a * a + b * b);
 import { atOnce, baked } from './baked.js';
 import { ARENA_BENCHES, ARENA_RACKS } from './arena-plaza.js';
 import { METCALF_SEATS } from './metcalf-plaza.js';
+import { GAS_STAND } from './gas-station.js';
 import { STUVI_BENCHES } from './stuvi-grounds.js';
 import { COURT_BENCHES, COURT_RACKS } from './cummington-court.js';
 import { stationShut } from './kenmore-station.js';
@@ -721,6 +722,11 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
       addSpot(p[0], p[1], groundY(p[0], p[1]), hashU(k, hi) * 6.28, SPOT.stand, hi, nearestClearNode(p[0], p[1]));
     }
   });
+
+  { // somebody fills up at the service station (src/gas-station.js), with those at the bus stop before it
+    const { x, z, dx, dz } = GAS_STAND, hi = hotspots.findIndex((h) => h.kind === 'bus' && hyp(h.x - x, h.z - z) < 30);
+    if (hi >= 0 && collision.isFree(x, z, 0.2)) addSpot(x, z, groundY(x, z), headingTo(dx, dz), SPOT.stand, hi, nearestClearNode(x, z));
+  }
 
   yield; // a frame may pass here (src/baked.js inSteps)
   // ---- the student union plaza (b5 (e)3, ESTIMATE layout) -------------------------------------

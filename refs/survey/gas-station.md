@@ -52,7 +52,7 @@ pixels and with D. No measurement comes from Google's 3D view.
 | Bed at the pole | -1.0 to 3.7 | 10.5 to 11.8 | kerb 0.2 |
 | Bed on Amory Street | -7.2 to -6.3 | 0.3 to 7.8 | kerb 0.2 |
 | Mouth on the avenue | 9.5 to 21 | - | - |
-| Shop | 0 to 21.5 (roof to the neighbour) | 0 to -9.8 | fascia 2.9 to 3.2, mansard 4.65, gable 5.1 |
+| Shop | 0 to 21.5 (roof to the neighbour) | 0 to -9.8 | fascia 2.9 to 3.2, mansard 4.65, gable 4.55 |
 | Service doors, west to east | 9.7 to 12.9, 13.9 to 17.1, 18.1 to 21.3 | 0 | 2.75 |
 
 The columns were found at u 2.8 and 4.2 by one reckoning and at 4.7 and 6.2 by another; they are drawn between, under the middle.
@@ -70,4 +70,4 @@ The columns were found at u 2.8 and 4.2 by one reckoning and at 4.7 and 6.2 by a
 ## What this corrects
 
 "Two service bays" and "two storeys, 6.7 or 8.6 m" (`fronts-centre.md`, `signs.md`, `b5/`): three bays, one storey, about 4.7 m.
-No real name, no brand's letters: the canopy says FUEL in one colour (a red letter in a blue word would be the brand's own).
+No real name, no brand's letters: the canopy says FUEL in plain blue letters on white (a red letter in a blue word would be the brand's own).

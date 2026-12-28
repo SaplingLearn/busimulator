@@ -12273,6 +12273,7 @@ LANDMARKS.update({
     **{ref: "west_front" for ref in CLOSEUP.west_front.IDS},
     **{ref: "fronts_west" for ref in CLOSEUP.fronts_west.IDS},   # 949, 950, 966, 972 and the Case building
     **{ref: "avenue_west" for ref in CLOSEUP.avenue_west.IDS},
+    CLOSEUP.gas_station.REF: "gas_station",
     CLOSEUP.west_small.SHOP_ROW: "west_small_860",
     CLOSEUP.west_small.COTTAGE: "west_small_996",
 })
@@ -12283,6 +12284,7 @@ LANDMARK_FN.update({
     "west_front": lambda *a: CLOSEUP.west_front.build(*a),   # tools/closeup/west_front.py
     "fronts_west": lambda *a: CLOSEUP.fronts_west.build(*a),
     "avenue_west": lambda *a: CLOSEUP.avenue_west.build(*a),   # tools/closeup/avenue_west.py
+    "gas_station": CLOSEUP.gas_station.build,   # tools/closeup/gas_station.py: the service station at 850
     "west_small_860": CLOSEUP.west_small.shops_860,
     "west_small_996": CLOSEUP.west_small.cottage_996,
 })

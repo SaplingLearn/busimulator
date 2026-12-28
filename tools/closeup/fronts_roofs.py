@@ -36,7 +36,7 @@ KIT = {"kit_steel": "aloft_steel", "kit_alum": "aloft_alum", "kit_lead": "aloft_
 
 # Left alone: roofs another package or area owns, and what is no flat roof to dress.
 NOT = {"way/1189678818", "way/29591283", "way/29588471", "way/1119478977", "way/29680682", "way/1189253160"}
-NOT_KIND = {"cas", "castle", "warren", "ballpark", "garage", "stuvi1", "stuvi2", "stuvi_dock", "west_slab", "arcade", "chapel", "arena", "kenmore_canopy",
+NOT_KIND = {"gas_station", "cas", "castle", "warren", "ballpark", "garage", "stuvi1", "stuvi2", "stuvi_dock", "west_slab", "arcade", "chapel", "arena", "kenmore_canopy",
             "kenmore_elevator_house", "kenmore_hotel_elevator", "whoop", "church"}
 
 # way: (modules, year or None). The counts are the university's; how they lie is ours.

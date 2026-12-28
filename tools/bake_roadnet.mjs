@@ -59,6 +59,7 @@ import { createDecks, markDecks } from '../src/streets/decks.js';
 import { DEEP } from '../src/streets/cutting.js';
 import { STOREY } from '../src/obstacles.js';
 import { pastWarren } from '../src/warren-works.js';
+import { gasWay } from '../src/gas-station.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'public/data/roadnet.json');
@@ -441,6 +442,7 @@ ground.roads.forEach((r, ri) => {
       if (best <= 1.5) on++;
     } }
   if (n && on / n >= 0.8) return;
+  if (r.gas || (r.k === 'service' && gasWay(p))) return; // the yard of the service station: cars stand there
   if (r.k === 'service' && throughBuilding(p)) return; // through a building (garage ramps, covered drives)
   groundUnnamed++;
   ways.push({ pts: p, keys: p.map((q, i) => (onEdgeOfMap(q) && (i === 0 || i === p.length - 1) ? `e${r1(q[0])},${r1(q[1])}` : `g${ri}_${i}`)), tags: {}, cls: r.k, name: null, layer: r.l ?? 0, w: r.w, ns: r.ns ?? 0, osm: false });

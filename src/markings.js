@@ -58,6 +58,7 @@ import { stuviGrounds } from './stuvi-grounds.js';
 import { comPlaza } from './com-plaza.js';
 import { sinkBanks } from './com-banks.js';
 import { kcbGrounds } from './kcb-grounds.js';
+import { gasGround } from './gas-station.js';
 import { cummingtonCourt } from './cummington-court.js';
 import { paintBorder, trackRuns, without } from './ground-paving.js';
 import { clipBox, sportsPlan } from './sports-fields.js';
@@ -97,6 +98,7 @@ export const MARKING_COLORS = {
   stuviLawn: PALETTE.grass, stuviMulch: 0x6f5443, stuviCourt: 0xa89c92, stuviRing: 0xc9c2b6, stuviLot: 0x8d8e8f, stuviBay: 0xd2ab3a, stuviApron: 0xc3beb4,
   comGranite: 0x9c8a80, comWater: 0x86989a, comEdge: 0xcfc6ba, // before the College of Communication (src/com-plaza.js)
   kcbBrick: 0x986052, kcbCourse: 0x7e4a3f, kcbMulch: 0x6a4c3d, kcbLawn: PALETTE.grass, kcbGravel: 0x9a9ea2, kcbLot: 0x85878a, kcbBay: 0xc8a94a, kcbBlue: 0x5b86b8, kcbWalk: 0xc6c1b6, // src/kcb-grounds.js
+  gasAsphalt: 0x77787a, gasPad: 0xaca79c, gasConcrete: 0xb8b3a8, gasStrip: 0xc9c5bb, gasJoint: 0x827e76, gasStain: 0x8d897f, gasLid: 0x4b4c4e, // src/gas-station.js
   // Kenmore Square (ESTIMATE colours; the materials are READ): Hanover-style concrete pavers in
   // the junction, wire-cut red brick sidewalks with a darker soldier course at the kerb, and
   // crossings as paver paths in a contrasting pale buff
@@ -338,6 +340,7 @@ export async function createMarkings(ctx) {
   }
   counts.kenmore = kenmorePaving(P, Pr, Lr, col, ground.data, kenmoreCrossings, surface);
   kcbGrounds(P, L, { rect, inside: segmentInside }, col, surface);
+  gasGround(P, L, { rect }, col);
   {
     // the turf weave at the Booth Theatre plaza: over-under strips, the paving showing in the gaps
     const T = BOOTH_TURF, ca = Math.cos(T.angle), sa = Math.sin(T.angle);

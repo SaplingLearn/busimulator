@@ -33,6 +33,7 @@ import { landY } from './land.js';
 import { HOJO_CARS, hojoTop } from './hojo-grounds.js';
 import { stuviBays } from './stuvi-lot.js';
 import { kcbBays } from './kcb-grounds.js';
+import { GAS_CARS } from './gas-station.js';
 
 export { TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, HARDWARE };
 
@@ -235,6 +236,7 @@ export async function createTraffic(ctx) {
       const x = q.x + Math.cos(q.h) * off * 0.08, z = q.z - Math.sin(q.h) * off * 0.08, h = q.h + (back ? 0 : Math.PI);
       if (!onPath(x, z, h) && !decks?.cut.open(x, z, 2.6)) { keep(x, z, h + skew, t, pickBody(t, id), steer, tone); park.hw[park.n - 1] = Math.min(park.hw[park.n - 1], P.lotWide); }
     }
+    for (const [x, z, h, t, paint] of GAS_CARS) if (park.n < PARK_CAP) keep(x, z, h, t, pickBody(t, park.n + 4096), 0, paint);
     // the deck and the garage of the former hotel: the bays that are taken are settled there
     hotelFrom = park.n; for (const [x, z, h] of HOJO_CARS) { const t = Math.min(pickW(P.types), 3); keep(x, z, h + (rnd() - 0.5) * 0.03, t, pickBody(t, park.n + 4096), (rnd() - 0.5) * 0.3, rnd()); }
   }

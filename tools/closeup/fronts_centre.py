@@ -1,5 +1,5 @@
 """Bare fronts between 860 Commonwealth Avenue and the Law School (package P2 centre): what their builders left out at
-the doors, on walls taken for hidden and on the service bays of 850. Uses fronts_kit.py; example: fronts_first.py.
+the doors, on walls taken for hidden. Uses fronts_kit.py; example: fronts_first.py.
 
 No photograph could be looked at for this module. READ and SEEN are taken from the older notes in refs/survey; what is
 marked ESTIMATE is only what such a front ordinarily has. Which is which, building by building: refs/survey/fronts-centre.md.
@@ -12,14 +12,14 @@ from . import bay_state, law
 G = None
 
 REDSTONE, MUGAR, TOWER, LIBRARY = "way/485223500", "way/130209089", "way/485223499", "way/29936567"
-ACADEMY, STATION, SHOPS = "way/29922737", "way/985664753", "way/212272917"
-BUILDINGS = {REDSTONE, MUGAR, TOWER, LIBRARY, ACADEMY, STATION, SHOPS}
+ACADEMY, SHOPS = "way/29922737", "way/212272917"
+BUILDINGS = {REDSTONE, MUGAR, TOWER, LIBRARY, ACADEMY, SHOPS}
 SHELL = "metal_6f6a62"                                # Redstone's portals: bronze-grey metal (ESTIMATE)
 PLAIN = {SHELL: (111, 106, 98)}
 
 
 def finish(mesh, b, ctx, vols, top):
-    {REDSTONE: redstone, MUGAR: mugar, TOWER: tower, LIBRARY: library, ACADEMY: academy, STATION: station, SHOPS: amory}[b.ref](mesh, b, ctx, vols[0])
+    {REDSTONE: redstone, MUGAR: mugar, TOWER: tower, LIBRARY: library, ACADEMY: academy, SHOPS: amory}[b.ref](mesh, b, ctx, vols[0])
 
 
 def edges(ring, d):
@@ -141,25 +141,6 @@ def academy(mesh, b, ctx, v):
             c = E + bay / 2
             lamp(mesh, ctx, w, E / 2, 2.9, o=.09)
             w.box(mesh.close, "kit_rubber", c - .95, c + .95, -.02, .012, .05, .28, "flrt")
-
-
-# ---- 850: the service station -----------------------------------------------------------------------------
-
-def station(mesh, b, ctx, v):
-    """READ: a station with two service bays. What stands at such bays, all ESTIMATE: posts, lamps over the doors, rain pipes, a tap."""
-    walls = edges(v.rings[0], G.WALL_OUT)
-    front, _ = facing(walls, (-494.5, 58.4))
-    L = front.L
-    for u in STATION_POSTS:
-        F._bollard(mesh, ctx, front, u, .75, "kit_yellow", 1.0, .085)
-    for u in STATION_LAMPS:
-        K.gooseneck(mesh.close, front.out(.12), u, 4.62, reach=.8, drop=.05, effort=2)
-        K.glow(ctx, front, K.Rect(u - .13, u + .13, 4.44, 4.54), .95, "lit_warm", 16.2, 30.2)
-    for u in (.16, L - .16):
-        K.downspout(mesh.close, front, u, 8.3, 0, "kit_steel", over=[(3.7, 4.6, .16)], hopper=True, effort=2)
-
-
-STATION_POSTS, STATION_LAMPS = (.32, 7.1, 13.9), (3.5, 10.7, 17.0)      # from the left as one faces the bays
 
 
 # ---- 860 to 872: the wing on Amory Street --------------------------------------------------------------------
