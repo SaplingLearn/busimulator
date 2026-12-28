@@ -513,7 +513,7 @@ export class Inside {
     if (W < -r) return;
     const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], sx = r * wx, sy = r * wy;
     if (!(X + sx > q[0] * W && X - sx < q[2] * W && Y + sy > q[1] * W && Y - sy < q[3] * W)) return;
-    const l = d - r > fine.far ? u.far : u.near;
+    const l = d - r > (it.door?.clear ? FINE.far : fine.far) ? u.far : u.near; // (a glass door in its simple form is a dark board)
     if (l.opaque) this._draw(this.solid, l.first, l.opaque, it.id);
     if (l.glass && fine.glass) { const t = this.late, n = this.nLate; t[n] = l.first + l.opaque; t[n + 1] = l.glass; t[n + 2] = it.id; this.nLate = n + 3; }
   }
