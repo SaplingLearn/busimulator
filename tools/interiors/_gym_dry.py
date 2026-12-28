@@ -59,7 +59,15 @@ def three_courts(H):
     H.curve(r.mesh, "gy_line_black", ((u0 + u1) / 2, mid), 3, 0, 360, 0.05, y + 0.024, 24)
     for u, s in ((u0 + 1.4, 1), (u1 - 1.4, -1)):
         H.curve(r.mesh, "gy_line_black", (u, mid), 6, -90 if s > 0 else 90, 90 if s > 0 else 270, 0.05, y + 0.024, 14)
-        I.put(r, "goal_hockey", u - s * 0.3, mid, 90 if s > 0 else 270)
+        for v in (mid - 1.5, mid + 1.5):                     # a goal, 3 m wide, with a few cords for its net
+            m.rod("gy_line_red", (u, y, -v), (u, y + 2.0, -v), 0.04, 5), m.rod("gy_white", (u, y + 1.98, -v), (u - s * 0.9, y, -v), 0.02, 4)
+        m.rod("gy_line_red", (u, y + 2.0, -(mid - 1.5)), (u, y + 2.0, -(mid + 1.5)), 0.04, 5)
+        for k in range(1, 12):
+            v = mid - 1.5 + 0.25 * k
+            m.rod("gy_white", (u - s * 0.02, y + 1.98, -v), (u - s * 0.9, y, -v), 0.007, 3)
+        for t in (0.0, 0.2, 0.4, 0.6, 0.8):
+            m.rod("gy_white", (u - s * 0.9 * (1 - t), y + 1.98 * t + 0.01, -(mid - 1.5)), (u - s * 0.9 * (1 - t), y + 1.98 * t + 0.01, -(mid + 1.5)), 0.007, 3)
+        I.solid(r, (min(u, u - s * 0.9), mid - 1.5, max(u, u - s * 0.9), mid + 1.5), 0, 2.0)
     # the boards
     def board(a, b):
         L, along = math.dist(a, b), abs(b[0] - a[0]) > abs(b[1] - a[1])
@@ -564,7 +572,7 @@ def theatre(H):
     for u in (fr - 2.4, fr - 5.6, fr + 1.0, fr + 3.2):       # pipes with lamps
         m.rod("gy_ink", (u, top - 1.0, -(v0 + 0.3)), (u, top - 1.0, -(v1 - 0.3)), 0.03, 6)
         for v in (44.0, 47.8, 51.6):
-            I.ceil_put(r, "bar_lights", u, v, 90, drop=0.95)
+            I.ceil_put(r, "track_spots", u, v, 90, drop=0.95)
     for u in (93.6, 98.0, 102.6):
         for v in (44.6, 47.8, 51.0):
             I.ceil_put(r, "downlight", u, v)

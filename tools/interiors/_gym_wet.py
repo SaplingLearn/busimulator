@@ -292,7 +292,7 @@ def lockers(H):
         r = H[n]
         u0, v0, u1, v1 = r.rect
         for w in ("front", "back") if k == 0 else ("back",):
-            H.along(r, w, "lockers_box" if k else "lockers", 0.93, end=0.15, tint=tint)
+            H.along(r, w, "lockers", 0.93, end=0.15, tint=tint)
         across = v1 - v0
         for v in ([v0 + 1.35, v1 - 1.35] if across > 4.4 else [(v0 + v1) / 2]):
             I.row(r, "bench_wood", (u0 + (1.5 if n[-1] != "2" else 2.4), v), (u1 - 2.2, v), max(2, int((u1 - u0 - (4.1 if n[-1] != "2" else 5.0)) / 1.6) + 1), 0, tint="#b98f5e")
@@ -304,7 +304,7 @@ def lockers(H):
                 I.row(r, "bench_wood", (u0 + 1.7, v + 1.3), (u0 + 3.5, v + 1.3), 2, 0, tint="#b98f5e")
         H.lamps(r, (u0 + (u1 - u0) * 0.25, u0 + (u1 - u0) * 0.75), [v0 + (across) * (i + 0.5) / max(1, round(across / 3)) for i in range(max(1, round(across / 3)))], 0.8)
     r = H["day lockers L1"]
-    H.along(r, "right", "lockers_box", 0.93, tint="#6d8fa8", hi=66)
+    H.along(r, "right", "lockers", 0.93, tint="#6d8fa8", hi=66)
     H.lamps(r, (8.8,), [39.5 + 3.3 * i for i in range(15)], 0.7)
     for n, vs, tint in (("lift hall L2", (52, 58.6), "#8f2f36"), ("lift hall L1", (48, 59.8), "#8f2f36"), ("lift hall 0", (39, 53), "#8f2f36"), ("lift hall 2", (49.5, 59.5), "#8f2f36")):
-        H.along(n, "left", "lockers_box", 0.93, vs[0], vs[1], tint=tint)
+        H.along(n, "left", "lockers", 0.93, vs[0], vs[1], tint=tint)

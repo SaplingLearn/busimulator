@@ -110,7 +110,7 @@ def concourse(H):
     H.lamps(r, (41.8,), (5, 10, 15, 20, 25, 30), 0.8), H.lamps(r, (11.0,), (29.0, 32.5), 0.8)
     for u in (12.0, 16.0, 33.0, 37.0):
         I.put(r, "bench_wood", u, 36.95, 180, tint=OAK)
-    H.along(r, "right", "lockers_box", 0.93, 2.0, 7.4, tint="#6d8fa8")
+    H.along(r, "right", "lockers", 0.93, 2.0, 7.4, tint="#6d8fa8")
     I.wall_put(r, "fountain", "right", 30.0), I.put(r, "sofa_modern", 57.6, 34.95, 180, tint=BLUE)
 
 

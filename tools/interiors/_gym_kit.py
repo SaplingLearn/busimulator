@@ -141,7 +141,8 @@ class House(cds.House):
         """A glass wall between a and b, from lo to hi along u (axis 1: along v), with glazed doors [(at, w, leaves), ...] in it.
         y0: its foot, over the floors a parapet."""
         A, B = self.r[a], self.r[b]
-        done = 0
+        done, h = 0, 2.2
+        doors = [(at, 0.85 * n, n) for at, w, n in doors]    # leaves of one size: each other size is a part more in the kit all houses share
         for e, f, s0, s1 in self.shared(A, B):
             p, _, _, d, _ = A.edge(e)
             if abs(d[axis]) < 0.9:
@@ -170,6 +171,7 @@ class House(cds.House):
             raise ValueError(f"no wall for glass between {a} and {b} at {lo}-{hi}")
 
     def door(self, a, b, at=None, w=0.95, leaves=1, leaf="door_oak", style="vision", h=2.15, **o):
+        w, h = (0.9 if style == "flush" else 0.85 * leaves), 2.2           # sizes the kit has already
         return self.I.door(self.r[a], self.r[b], at=at, w=w, h=h, leaf=leaf, leaves=leaves, frame="gy_frame", style=style, **o)
 
     def light_from(self, w, y0, y1, bars=1.2, span=None):
