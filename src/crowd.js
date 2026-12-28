@@ -97,7 +97,7 @@ const HOLDS = POSE_NAMES.map((n) => (/^(phone|sitPhone|call)$/.test(n) ? PART.ph
  */
 export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40, maxDistance = 450, castShadow = false, receiveShadow = true, blobShadows = true, riders = false, camera = null, groundY = null, room = null } = {}) {
   const anim = animationTexture();
-  const { material, depth } = room ? createPersonMaterials({ texture: anim.texture, room }) : sharedMaterials();
+  const { material, depth, uniforms } = room ? createPersonMaterials({ texture: anim.texture, room }) : sharedMaterials();
   const near = createPersonInstanceGeometry(personGeometry(0), capacity, personGeometry(1)); // each throws its shadow with the next coarser body
   const far = createPersonInstanceGeometry(personGeometry(1), capacity, personGeometry(2));
   const dist = createPersonInstanceGeometry(personGeometry(2), capacity, personGeometry(3));
@@ -144,7 +144,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   const visible = new Uint8Array(N).fill(1), fresh = new Uint8Array(N).fill(1);
   const runGait = new Uint8Array(N);
   const seat = new Int8Array(N).fill(-1), sat = new Float32Array(N); // the seated pose he is in, on the way to or from; how far (s of SIT_TIME, 0..1)
-  const LOOK = 23; // mask, inflate, build x4, colours x16, mask2
+  const LOOK = 27; // mask, inflate, build x4, colours x16, his four (fourMore), mask2
   const looks = new Float32Array(N * LOOK);
   const lookObj = new Array(N).fill(null);
   for (let i = 0; i < N; i++) {
@@ -160,7 +160,8 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     looks[o] = c.mask; looks[o + 1] = c.inflate;
     for (let k = 0; k < 4; k++) looks[o + 2 + k] = c.build[k];
     for (let k = 0; k < 16; k++) looks[o + 6 + k] = c.colors[k];
-    looks[o + 22] = c.mask2 ?? 0;
+    for (let k = 0; k < 4; k++) looks[o + 22 + k] = c.more[k];
+    looks[o + 26] = c.mask2 ?? 0;
   }
 
   /** Texture v of clip `ci` at `phase`. */
@@ -191,7 +192,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
 
   function effectivePose(i) {
     const w = want[i];
-    if ((w === POSE.cross || w === POSE.knees) && looks[i * LOOK + 22] & HANGING) return POSE.stretched; // (in a skirt or a long coat)
+    if ((w === POSE.cross || w === POSE.knees) && looks[i * LOOK + 26] & HANGING) return POSE.stretched; // (in a skirt or a long coat)
     if (w !== POSE.walk && w !== POSE.run) return w;
     const v = Math.abs(speed[i]); // (below zero: backwards)
     if (v < STOP_SPEED) return POSE.stand;
@@ -220,12 +221,12 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   function writeRecord(g, slot, i) {
     const dst = g.data; if (lit) for (let k = 0; k < 6; k++) g.lit.array[slot * 6 + k] = lit[i * 6 + k];
     const o = slot * INSTANCE_FLOATS, l = i * LOOK;
-    const e = eff[i], m2 = (looks[l + 22] & ~OFF2[e]) | HOLDS2[e], sits = seat[i] >= 0 && LOW[seat[i]] ? SEAT * (1 - looks[l + 2]) * 0.6 * ease(sat[i]) : 0; // a seat is as high for a small one
+    const e = eff[i], m2 = (looks[l + 26] & ~OFF2[e]) | HOLDS2[e], sits = seat[i] >= 0 && LOW[seat[i]] ? SEAT * (1 - looks[l + 2]) * 0.6 * ease(sat[i]) : 0; // a seat is as high for a small one
     dst[o] = px[i]; dst[o + 1] = py[i] + sits; dst[o + 2] = pz[i]; dst[o + 3] = hd[i];
     dst[o + 4] = animOut[2]; dst[o + 5] = animOut[3]; dst[o + 6] = animOut[4];
     dst[o + 7] = m2;
     dst[o + 8] = roll[i]; dst[o + 9] = pitch[i]; dst[o + 10] = (looks[l] & ~OFF[e]) | HOLDS[e]; dst[o + 11] = looks[l + 1];
-    for (let k = 0; k < 20; k++) dst[o + 12 + k] = looks[l + 2 + k];
+    for (let k = 0; k < 24; k++) dst[o + 12 + k] = looks[l + 2 + k];
   }
 
   /**
@@ -238,6 +239,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     dt = Math.min(Math.max(dt, 0), 0.1);
     const cam = view?.camera ?? camera;
     const frustum = view?.frustum ?? null;
+    uniforms.uTime.value = (uniforms.uTime.value + dt) % 3600; // (when they blink)
     if (cam) cam.getWorldPosition(camPos);
     const dd = dist.data;
     const sm = shadowMesh?.instanceMatrix.array;
