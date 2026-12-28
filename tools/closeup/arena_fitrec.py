@@ -199,6 +199,14 @@ def doors(mesh, w, u, pairs=1, head=2.6, leaf=.98, m=None):
     return (u - half - .1, u + half + .1)
 
 
+def arena_doors(mesh, w, u, pairs=1):
+    """Pairs of the arena's public doors, each in a frame of its own (each opens by itself). Drawn with the kit's doors and not with doors() above:
+    only those are written into facades.json, and a door that is not there never opens (the building stays shut)."""
+    r = [K.door_bank(mesh.detail, w, u + (k - (pairs - 1) / 2) * 2.15, "2", width=.98, height=2.5, transom=0, mat=BAR, glass="glass_door", handle="pull",
+                     metal="af_iron", jamb=.09, o=.07) for k in range(pairs)]
+    return (r[0].u0, r[-1].u1)
+
+
 def pole(mesh, w, u, flag, y0=7.5, top=13.0, turn=0.0, strip=True):
     """A pale strip on the pier, a bracket of three fins and a pole leaning out, with a limp plain cloth."""
     d = mesh.detail
@@ -465,7 +473,7 @@ def bow(mesh, ctx):
         if i == 4:
             r = K.Rect(mid - 2.0, mid + 2.0, 0, 3.9)
             back = niche(mesh, w, r, .3, BASE, "af_dark_glass", .1)
-            g = doors(mesh, back, mid)
+            g = arena_doors(mesh, back, mid)
             bars(d, back, (r.u0 + .05, (r.u0 + g[0]) / 2, (r.u1 + g[1]) / 2, r.u1 - .05), (2.9, 3.85), r.u0, r.u1, .02, 3.9, .09)
             lit(ctx, back, r.u0, r.u1, .05, 3.85)
             low = [r]
@@ -542,7 +550,7 @@ def pavilion(mesh, ctx, line, doors_at):
     """A corner entrance: glass to the canopy, a glass band over it, metal panels."""
     for i, (p, q) in enumerate(zip(line, line[1:])):
         w = W(p, q)
-        holes = [doors(mesh, w, w.L * t, n) for k, t, n in doors_at if k == i]
+        holes = [arena_doors(mesh, w, w.L * t, n) for k, t, n in doors_at if k == i]
         us = curtain(mesh, ctx, w, 0.02, 4.9, 9, "af_dark_glass", 1.95, holes=holes)
         w.rect(mesh, ALU, 0, w.L, FOOT, .04, .02)
         w.rect(mesh, ALU, 0, w.L, 4.9, 5.35, .03)
