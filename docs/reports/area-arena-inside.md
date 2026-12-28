@@ -32,15 +32,28 @@ the line outside, and inside from the hung board, which on other days says when 
 
 ## Cost
 
-Measured in the running game, high preset, stands full: widest view over the south end 44 draw calls, 311,821 triangles, 237,520 of them from the inside;
-from the east side 45 / 289,841 / 215,006; north end 46 / 290,158 / 221,973. The most seen on a walk from the street to the ice and back: 70 calls,
-254,233 triangles, for a moment in the east hall at the foot of the stair with the street in view (over the 60 calls).
-A far spectator is 28 triangles, 16 across the ice; the nearest 86 in view are people of `src/crowd.js` in the same colours. The game's own work: 0.3 to 0.5 ms a picture.
-With `&t=` the clock stands, and the levels of detail do not settle: such a picture may show some 20,000 triangles more.
+Measured in the running game, high preset, stands full (5,315 of 5,610 seats taken): the widest view, over the south end, 44 draw calls, 311,821
+triangles, 237,520 of them from the inside. Measured just before the last cut and not again since (it only made the number of near people
+smaller): from the east side 45 / 289,841 / 215,006; north end 46 / 290,158 / 221,973.
+
+A walk with the game's keys from the street to the first row and back at 19:18 on a Friday: at most 270,823 triangles (on the concourse, 189,577 from the
+inside). **Over the 60 draw calls** in the lobby (66 to 67) and in the east hall at the foot of the stair (70), where the street, its cars and people
+are drawn behind the glass; by day 61 at the main doors looking out. In the bowl and on the concourse it is 33 to 55.
+
+A far spectator is 28 triangles, 16 across the ice; the nearest 86 in view are people of `src/crowd.js` in the same colours. The work of
+`src/arena/` itself: 0.2 to 0.5 ms a picture. With `&t=` the clock stands and the levels of detail do not settle, so such a picture shows more triangles than the game.
 
 ## Tests
 
-TESTS
+On this branch, not on a merged version; no full `npm test`.
+
+- `test_interiors` way/102384832: all 423 checks. It notes 253,014 triangles for one floor if all its furniture were near.
+- `test_inside_light`, `test_inside_people` way/102384832, `test_front_glass`, `test_collision`, `test_happenings`, `test_passport`, `test_errands`: passed.
+- `test_doors` (all 578 front doors): passed before the last changes, which touched no door.
+- Robot, `--near -850,-178,60`: nothing of the worst kind; none of its open places is within 200 m of the arena.
+- Walked in the browser with the game's keys: middle doors, lobby, east stair, concourse, a way in, down the aisle to the front rows, and all the way
+  back up and down to the east hall (Friday 19:18); in and out through the middle doors (Wednesday 13:00). Not walked there: the south-east and
+  south-west doors, the escalators, the lift, the west half of the concourse; for those there are only the tests.
 
 ## What the merge needs
 
