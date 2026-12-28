@@ -364,7 +364,7 @@ def exhibitions(H):
     for v in (57.0, 61.2, 69.0):
         I.put(q, "mu_display_case", 48.6, v, 90)
     I.put(q, "bench_pad", 48.6, 65.2, 90, tint=SAGE)
-    words(H, q, 48.6, 73.7, 2.3, "WORDS AND CLOTH", 0.26, 3.4, "mu_ink", 0.0), hang(H, q, "picture_set", 48.6, 73.7, 1.2)
+    words(H, q, 48.6, 73.7, 2.85, "WORDS AND CLOTH", 0.26, 3.4, "mu_ink", 0.0), hang(H, q, "picture_set", 48.6, 73.7, 1.2)
     H.strip(q, 0, 0.12, "mu_dark", 0.014)
 
 
