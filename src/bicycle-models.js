@@ -1,4 +1,4 @@
-// The shapes of the bikes of src/bicycle.js: thirteen kinds built in code, each in four levels of
+// The shapes of the bikes of src/bicycle.js: fourteen kinds built in code, each in four levels of
 // detail, all in ONE indexed geometry. A bike is drawn as a few ranges of it (the bike itself, then
 // each thing it carries), so nothing that a bike does not have costs a triangle.
 //
@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { RIDE } from './character.js';
 
 /** The kinds, in the order of their numbers. */
-export const BIKE_KIND = { city: 0, stepthrough: 1, road: 2, fixed: 3, mountain: 4, hybrid: 5, folding: 6, electric: 7, delivery: 8, share: 9, cruiser: 10, bmx: 11, scooter: 12 };
+export const BIKE_KIND = { city: 0, stepthrough: 1, road: 2, fixed: 3, mountain: 4, hybrid: 5, folding: 6, electric: 7, delivery: 8, share: 9, cruiser: 10, bmx: 11, scooter: 12, shareElectric: 13 };
 export const BIKE_KINDS = Object.keys(BIKE_KIND);
 /** Kinds nobody can ride (their saddle and bars are not where the rider's pose reaches). */
 export const NOT_RIDEABLE = new Set([BIKE_KIND.bmx, BIKE_KIND.scooter]);
@@ -170,9 +170,11 @@ const KIND_SPECS = [
   { id: 'share', R: 0.334, tw: 0.0225, rz: 0.465, fz: -0.64, rake: 0.05, H: 70, head: [0.72, 0.9], cluster: 0.62, tubes: [0.036, 0.036, 0.024, 0.03, 0.014, 0.012], frame: 'share', fork: 'share', bars: 'swept', saddle: 'comfort', brake: 'drum', gears: 'hub', rim: 'rimAlu', spokes: 28, hub: 0.045 },
   { id: 'cruiser', R: 0.336, tw: 0.027, rz: 0.47, fz: -0.68, rake: 0.05, H: 69, head: [0.735, 0.885], cluster: 0.72, tubes: [0.0155, 0.0165, 0.0155, 0.0195, 0.01, 0.008], frame: 'cruiser', fork: 'curved', bars: 'cruiser', saddle: 'wide', brake: 'none', gears: 'single', rim: 'rimAlu', spokes: 32, wall: true },
   { id: 'bmx', R: 0.254, tw: 0.026, rz: 0.36, fz: -0.55, rake: 0.03, H: 74, head: [0.545, 0.655], cluster: 0.5, tubes: [0.016, 0.019, 0.0145, 0.02, 0.0095, 0.008], frame: 'diamond', fork: 'straight', bars: 'bmx', saddle: 'sport', brake: 'v', gears: 'single', rim: 'rimBlack', spokes: 32, saddleY: 0.6, saddleZ: 0.13, grip: [0.3, 0.87, -0.35], knobs: true },
+  // (scooter, then the shared scheme's electric bike: a kind added later goes to the end, the numbers stay)
   { id: 'scooter', R: 0.108, tw: 0.022, rz: 0.36, fz: -0.44, rake: 0.0, H: 76, head: [0.19, 0.3], cluster: 0.2, tubes: [0.02, 0.02, 0.02, 0.024, 0.01, 0.01], frame: 'scooter', bars: 'flat', grip: [0.2, 1.1, -0.29] },
+  { id: 'shareElectric', R: 0.334, tw: 0.0225, rz: 0.475, fz: -0.655, rake: 0.05, H: 70, head: [0.72, 0.9], cluster: 0.6, tubes: [0.046, 0.046, 0.026, 0.034, 0.014, 0.012], frame: 'share', fork: 'share', bars: 'swept', saddle: 'comfort', brake: 'drum', gears: 'hub', rim: 'rimAlu', spokes: 28, hub: 0.045 },
 ].map((k) => {
-  const s = { ...FLAT, deep: 0.02, ...k }, c = Math.cos(k.H * D), n = Math.sin(k.H * D);
+  const s = { ...FLAT, deep: 0.02, share: k.id.startsWith('share'), pale: k.id === 'shareElectric', ...k }, c = Math.cos(k.H * D), n = Math.sin(k.H * D);
   // the steering axis: a point at axle height and its direction (up and back)
   s.axisZ = k.fz + k.rake / n; s.dir = [0, n, c]; s.cot = c / n;
   s.at = (y, f = 0) => [0, y + f * c, s.axisZ + (y - k.R) * s.cot - f * n]; // a point of the axis at height y, f metres ahead of it
@@ -222,8 +224,8 @@ function wheel(g, s, z, part, lod, front) {
   if (lod === 2) g.ring(y, z, [[r1, rw], [r0, 0], [r1, -rw]], N);
   else g.ring(y, z, [[r1, rw], [r1 - 0.012, rw], [r0, rw * 0.45], [r0, -rw * 0.45], [r1 - 0.012, -rw], [r1, -rw]], N, { sharp: lod === 0 });
   // hub
-  const disc = s.brake === 'disc', hr = s.hub && !front ? s.hub : s.id === 'share' && front ? 0.04 : 0.016, fx = 0.03;
-  g.set(part, hr > 0.03 ? S.dark : s.rim === 'rimAlu' ? S.alu : S.black);
+  const disc = s.brake === 'disc', hr = s.hub && !front ? s.hub : s.share && front ? (s.pale ? 0.062 : 0.04) : 0.016, fx = 0.03;
+  g.set(part, s.pale && front ? S.grey : hr > 0.03 ? S.dark : s.rim === 'rimAlu' ? S.alu : S.black);
   if (lod < 2) {
     const n = lod ? 7 : 14;
     g.ring(y, z, hr > 0.03 ? [[0.02, -fx - 0.012], [hr, -fx], [hr, fx], [0.02, fx + 0.012]] : [[0.009, -0.05], [0.012, -0.034], [0.024, -fx], [hr * 0.8, -fx + 0.006], [hr * 0.8, fx - 0.006], [0.024, fx], [0.012, 0.034], [0.009, 0.05]], n);
@@ -262,8 +264,8 @@ function saddle(g, s, lod) {
   const W = k === 'sport' ? 0.072 : k === 'comfort' ? 0.09 : 0.112, Lb = k === 'sport' ? 0.125 : 0.115, Lf = k === 'sport' ? 0.15 : 0.135, H = k === 'sport' ? 0.032 : k === 'comfort' ? 0.05 : 0.062;
   const low = H + 0.012, post = seatLine(s, y - low); // the clamp holds the rails under the shell
   // seat post, clamp, rails
-  const cl = clusterAt(s), r = s.id === 'folding' || s.id === 'share' || s.id === 'delivery' ? 0.0165 : 0.0135;
-  g.set(PART.frame, s.id === 'mountain' || s.id === 'electric' || s.id === 'delivery' || s.id === 'fixed' || s.id === 'share' ? S.black : S.alu);
+  const cl = clusterAt(s), r = s.id === 'folding' || s.share || s.id === 'delivery' ? 0.0165 : 0.0135;
+  g.set(PART.frame, s.id === 'mountain' || s.id === 'electric' || s.id === 'delivery' || s.id === 'fixed' || (s.share && !s.pale) ? S.black : S.alu);
   g.rod(cl, add(post, P(0, -0.004, 0)), r, [10, 6, 4, 3][lod]);
   if (lod < 2) {
     g.set(PART.frame, S.dark).box(add(post, P(0, 0.004, 0)), [0.05, 0.018, 0.046]);
@@ -333,11 +335,20 @@ function frame(g, s, lod) {
     if (lod < 3) { // the battery: a lid along the down tube's upper side, or a pack behind the seat tube
       g.set(F, S.battery);
       if (low) g.skin([-1, 1].map((k) => { const c = seatLine(s, 0.5 + k * 0.14), o = []; for (const [x, z] of [[-0.036, 0.022], [0.036, 0.022], [0.036, 0.095], [0.022, 0.108], [-0.022, 0.108], [-0.036, 0.095]]) o.push(add(c, P(x, 0, z))); return o; }));
-      else { const a = mix(down[0], BB, 0.17), b = mix(down[0], BB, 0.8), u = unit(sub(b, a)), up = [0, -u[2], u[1]].map((v) => v * (u[2] > 0 ? -1 : 1)); const c = up[1] < 0 ? mul(up, -1) : up; g.tube([add(a, mul(c, 0.021)), add(b, mul(c, 0.021))], 0.0275, n, { caps: 1 }); }
+      else { const a = mix(down[0], BB, 0.17), b = mix(down[0], BB, 0.8), u = unit(sub(b, a)), up = [0, -u[2], u[1]].map((v) => v * (u[2] > 0 ? -1 : 1)); const c = up[1] < 0 ? mul(up, -1) : up; g.tube([add(a, mul(c, 0.03)), add(b, mul(c, 0.03))], 0.037, n, { caps: 1 }); }
       // the motor round the bottom bracket
-      if (!low) g.set(F, S.black).ring(RIDE.bb[1] + 0.012, -0.02, [[0.0, -0.05], [0.062, -0.05], [0.072, -0.03], [0.072, 0.03], [0.062, 0.046], [0.0, 0.046]], [16, 10, 6, 4][lod], { sharp: true });
+      if (!low) g.set(F, S.black).ring(RIDE.bb[1] + 0.012, -0.02, [[0.0, -0.05], [0.074, -0.05], [0.086, -0.03], [0.086, 0.03], [0.074, 0.046], [0.0, 0.046]], [16, 10, 6, 4][lod], { sharp: true });
       g.set(F, S.frame);
     }
+  } else if (s.pale) { // the shared scheme's electric bike: a straight, much thicker beam with the battery in it, and a broad arm on each side of the back wheel
+    const a = head(0.8), b = add(BB, P(0, 0.05, -0.015));
+    g.rod(add(BB, P(0, 0.02, 0)), seatLine(s, s.cluster + 0.02), rs, n);
+    g.tube(lod < 3 ? [a, mix(a, b, 0.12), mix(a, b, 0.9), b] : [a, b], lod < 3 ? [0.034, 0.045, 0.047, 0.05] : 0.046, n + (lod < 2 ? 2 : 0), { flat: 1.3, caps: lod < 2 ? 1 : 0 });
+    if (lod < 2) { const o = P(0, 0.052, 0.022); g.set(F, S.grey); g.tube([add(mix(a, b, 0.14), o), add(mix(a, b, 0.86), o)], 0.012, 4, { caps: 1 }); g.set(F, S.frame); } // the battery's lid
+    const m = [8, 5, 4, 3][lod], Y = BB[1], loop = (k) => { const o = []; for (let i = 0; i <= m; i++) { const t = -Math.PI / 2 + Math.PI * i / m; o.push([Y + 0.088 * k * Math.sin(t), -0.088 * k * Math.cos(t)]); } for (let i = 0; i <= m; i++) { const t = Math.PI / 2 + Math.PI * i / m; o.push([s.R + 0.044 * k * Math.sin(t), s.rz + 0.012 - 0.044 * k * Math.cos(t)]); } return o; };
+    for (const x of [-1, 1]) g.skin([[0.036, 1], [0.058, 1], [0.064, 0.86]].slice(0, lod < 3 ? 3 : 2).map(([X, k]) => loop(k).map(([y, z]) => P(x * X, y, z))));
+    if (lod < 3) g.rod(P(-0.04, Y, 0), P(0.04, Y, 0), 0.084, [14, 8, 6][lod]);
+    return;
   } else if (s.frame === 'share') { // one deep beam, straight down from the head and round into the crank's shell
     const q = [7, 3, 2, 1][lod];
     g.rod(add(BB, P(0, 0.02, 0)), seatLine(s, s.cluster + 0.02), rs + 0.003, n);
@@ -419,10 +430,10 @@ function barPath(s, lod) {
 }
 function bars(g, s, lod) {
   const S = SLOT, ST = PART.steer, n = [8, 5, 4, 3][lod], { c, p } = barPath(s, lod), drop = s.bars === 'drop';
-  const dark = ['mountain', 'fixed', 'electric', 'delivery', 'share', 'hybrid'].includes(s.id), metal = dark ? S.black : S.alu;
+  const dark = ['mountain', 'fixed', 'electric', 'delivery', 'share', 'shareElectric', 'hybrid'].includes(s.id), metal = dark ? S.black : S.alu;
   const flip = (q) => P(-q[0], q[1], q[2]);
   // stem: steerer to the clamp
-  const [, ht] = s.head, quill = s.id === 'city' || s.id === 'stepthrough' || s.id === 'cruiser' || s.id === 'share';
+  const [, ht] = s.head, quill = s.id === 'city' || s.id === 'stepthrough' || s.id === 'cruiser' || s.share;
   const base = s.at(ht + 0.005), topY = Math.max(ht + 0.03, c[1] - (quill ? 0.004 : 0.012)), top = s.at(topY);
   g.set(ST, metal);
   if (s.id === 'folding') { // a tall folding stem
@@ -432,8 +443,8 @@ function bars(g, s, lod) {
   g.tube([add(top, P(0, -0.002, 0.004)), c], quill ? 0.0125 : 0.0155, n);
   if (lod < 2) g.rod(add(c, P(-0.024, 0, 0)), add(c, P(0.024, 0, 0)), 0.0195, n, { caps: 1 });
   // the bar, both sides, as one tube
-  const br = s.bars === 'drop' ? 0.0125 : 0.0113;
-  g.set(ST, drop ? S.grip : s.id === 'share' ? S.black : metal);
+  const br = s.bars === 'drop' ? 0.0125 : s.pale ? 0.0155 : 0.0113;
+  g.set(ST, drop ? S.grip : s.pale ? S.frame : s.share ? S.black : metal);
   if (drop) g.set(ST, metal).rod(flip(mix(p[0], p[1], 0.5)), mix(p[0], p[1], 0.5), br, n);
   else g.tube([...p.slice().reverse().map(flip), ...p], br, n, { caps: lod < 2 ? 1 : 0 });
   if (s.bars === 'bmx' && lod < 3) g.rod(P(-0.155, s.grip[1] - 0.055, s.grip[2] - 0.018), P(0.155, s.grip[1] - 0.055, s.grip[2] - 0.018), 0.009, n);
@@ -518,7 +529,7 @@ function drive(g, s, lod) {
     if (steel && s.id === 'fixed' && !lod) { g.set(q, S.dark).tube(smooth([P(X - 0.03, by + 0.008, z - 0.042), P(X - 0.018, by + 0.052, z - 0.085), P(X + 0.018, by + 0.052, z - 0.085), P(X + 0.03, by + 0.008, z - 0.042)], 3), 0.003, 4); g.set(q, S.leather).tube([P(X - 0.044, by, z + 0.0), P(X - 0.03, by + 0.06, z - 0.02), P(X + 0.03, by + 0.06, z - 0.02), P(X + 0.044, by, z)], 0.004, 3); }
   }
   // chain rings: toothed rim, five arms
-  if (lod < 3 && s.id !== 'share') {
+  if (lod < 3 && !s.share) {
     const T = [r0 => (r0 === rr ? 52 : 24), () => 12, () => 8][lod];
     for (const [r, x] of single || s.id === 'mountain' || lod ? [[rr, chainX]] : [[rr, chainX + 0.004], [rr * 0.76, chainX - 0.005]]) {
       g.set(C, single ? S.cog : S.dark);
@@ -527,7 +538,7 @@ function drive(g, s, lod) {
     }
     if (lod < 2) for (let k = 0; k < 5; k++) { const a = (k / 5) * TAU + 0.3; g.set(C, arm).tube([P(chainX + 0.008, by, bz), P(chainX + 0.002, by + (rr - 0.012) * Math.sin(a), bz - (rr - 0.012) * Math.cos(a))], [0.011, 0.006], lod ? 3 : 5, { flat: 0.5 }); }
   }
-  if (s.id === 'share') return;
+  if (s.share) return;
   // sprockets
   const ry = s.R, rz = s.rz, rs = single ? 0.034 : 0.046;
   if (lod < 2) {
@@ -566,7 +577,7 @@ function stayBrake(s) { const t = seatLine(s, s.cluster), a = Math.atan2(t[1] - 
 
 // ==== cables =======================================================================================
 function cables(g, s, lod) {
-  if (lod > 0 || s.id === 'scooter' || s.brake === 'none') return;
+  if (lod > 0 || s.pale || s.id === 'scooter' || s.brake === 'none') return;
   const S = SLOT, [gx, gy, gz] = s.grip, n = 3, r = 0.0023, hd = s.at(s.head[1] - 0.05), hx = s.tubes[3] + 0.004;
   const drop = s.bars === 'drop', st = drop ? P(0.05, gy - 0.02, gz - 0.006) : P(gx - 0.12, gy - 0.02, gz - 0.06);
   g.set(PART.steer, S.cable);
@@ -600,18 +611,24 @@ const ITEM_BUILD = {
     const S = SLOT, ST = PART.steer, w = 0.17, d = 0.125, y0 = Math.max(0.735, s.R * 2 + 0.055), h = 0.21, z = Math.min(s.fz - 0.03, s.grip[2] - 0.055 - d) , c = barPath(s, 3).c;
     const at = (x, y, k) => P(x * w * (0.86 + 0.14 * y), y0 + h * y, z + k * d * (0.86 + 0.14 * y));
     const rim = (y, r, n) => { const q = [at(-1, y, -1), at(1, y, -1), at(1, y, 1), at(-1, y, 1)]; for (let i = 0; i < 4; i++) g.rod(q[i], q[(i + 1) % 4], r, n); };
-    if (s.id === 'share') { // a moulded tray, higher to the front; a plain white field with coloured corners on each side
-      g.set(ST, S.guard);
+    if (s.share) { // a moulded tray, higher to the front; a plain white field with coloured corners on each side
+      g.set(ST, s.pale ? S.grey : S.guard);
       const hi = (k) => 0.86 - 0.14 * k, side = (x, y, k) => add(at(x, y, k), P(x * 0.006, 0, 0));
       const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
       g.face(at(-1, 0, -1), at(1, 0, -1), at(1, 0, 1), at(-1, 0, 1), true);
       for (let i = 0; i < 4; i++) { const a = cs[i], b = cs[(i + 1) % 4]; g.face(at(a[0], 0, a[1]), at(b[0], 0, b[1]), at(b[0], hi(b[1]), b[1]), at(a[0], hi(a[1]), a[1]), true); }
       if (lod < 2) for (let i = 0; i < 4; i++) { const a = cs[i], b = cs[(i + 1) % 4]; g.rod(at(a[0], hi(a[1]), a[1]), at(b[0], hi(b[1]), b[1]), 0.008, lod ? 4 : 6); }
-      for (const x of [-1, 1]) for (const [slot, q] of [[S.field, [[-0.62, 0.14], [0.9, 0.14], [0.9, 0.68], [-0.55, 0.88]]], [S.deep, [[-0.94, 0.14], [-0.62, 0.14], [-0.55, 0.88], [-0.9, 0.93]]], ...(lod < 3 ? [[S.orange, [[-0.92, 0.55], [-0.55, 0.88], [-0.9, 0.93]]]] : [])]) {
+      if (!s.pale) for (const x of [-1, 1]) for (const [slot, q] of [[S.field, [[-0.62, 0.14], [0.9, 0.14], [0.9, 0.68], [-0.55, 0.88]]], [S.deep, [[-0.94, 0.14], [-0.62, 0.14], [-0.55, 0.88], [-0.9, 0.93]]], ...(lod < 3 ? [[S.orange, [[-0.92, 0.55], [-0.55, 0.88], [-0.9, 0.93]]]] : [])]) {
         g.set(ST, slot); const v = q.map(([k, y]) => add(side(x, y, k), P(slot === S.orange ? x * 0.002 : 0, 0, 0))), m = P(x, 0, 0), id = v.map((p) => g.v(p, m)); for (let i = 1; i + 1 < id.length; i++) g.tri(id[0], id[i], id[i + 1]);
       }
+      if (s.pale) { // the electric one's tall head: a screen to the rider, a ring of light to the front
+        const c = s.at(s.head[1] + 0.05), A = -0.35, ca = Math.cos(A), sa = Math.sin(A), q = (x, y, z) => add(c, P(x, y * ca - z * sa, y * sa + z * ca)), N = lod < 2 ? 12 : 6;
+        g.set(ST, S.frame).box(c, [0.1, 0.17, 0.075], A);
+        if (lod < 3) { const m = [0, sa, -ca]; g.set(ST, S.lampFront); let p = null; for (let i = 0; i <= N; i++) { const t = (i / N) * TAU, e = [0.028, 0.042].map((k) => g.v(q(k * Math.cos(t), k * Math.sin(t) + Math.sign(Math.round(Math.sin(t) * 1e6)) * 0.03, -0.0395), m)); if (p) g.quad(p[0], e[0], e[1], p[1]); p = e; } }
+        if (lod < 2) g.set(ST, S.black).box(q(0, 0.045, 0.039), [0.06, 0.05, 0.004], A);
+      }
       g.set(ST, S.black); // the box with the bell and the numbers before the bars
-      if (lod < 3) g.box(add(s.at(s.head[1] + 0.035), P(0, 0, -0.005)), [0.105, 0.085, 0.085], -0.35);
+      if (lod < 3 && !s.pale) g.box(add(s.at(s.head[1] + 0.035), P(0, 0, -0.005)), [0.105, 0.085, 0.085], -0.35);
       g.rod(P(0, y0 - 0.005, z + 0.05), add(s.at(s.head[0] + 0.05), P(0, 0, -0.02)), 0.014, lod < 2 ? 6 : 3);
       return;
     }
@@ -649,7 +666,7 @@ const ITEM_BUILD = {
     }
   },
   fenders(g, s, lod) {
-    const S = SLOT, r = s.R + 0.014, w = s.tw + 0.009, n = [16, 9, 5, 4][lod], share = s.id === 'share', slot = share ? S.guard : s.id === 'cruiser' ? S.frame : S.fork, pr = lod < 2 ? [[r - 0.012, -w], [r, -w * 0.72], [r + 0.004, 0], [r, w * 0.72], [r - 0.012, w]] : [[r, -w], [r, w]];
+    const S = SLOT, r = s.R + 0.014, w = s.tw + 0.009, n = [16, 9, 5, 4][lod], share = s.share, slot = s.pale ? S.grey : share ? S.guard : s.id === 'cruiser' ? S.frame : S.fork, pr = lod < 2 ? [[r - 0.012, -w], [r, -w * 0.72], [r + 0.004, 0], [r, w * 0.72], [r - 0.012, w]] : [[r, -w], [r, w]];
     const inner = pr.slice().reverse().map(([a, x]) => [a - 0.004, x * 0.97]);
     for (const [z, q, a, arc] of [[s.rz, PART.frame, share ? 30 : 38, share ? 132 : 172], share ? [s.fz, PART.steer, 78, 118] : [s.fz, PART.steer, 25, 150]]) {
       const y = s.R;
@@ -670,18 +687,18 @@ const ITEM_BUILD = {
       const n = slot === S.field ? D1 * 2 : slot === S.deep ? D1 : 1, m = P(x, 0, 0), X = x * (s.tw + 0.0105); g.set(F, slot); let p = null;
       for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, b = b0 + (b1 - b0) * i / n, q = [g.v(at(X, a, rp), m), g.v(at(X, b, low(b)), m)]; if (p) g.quad(p[0], q[0], q[1], p[1]); p = q; }
     }
-    const w = s.tw + 0.014; g.set(F, S.lampRear);
-    for (const x of [-1, 1]) g.quad(...[[141, ro - 0.035], [141, ro + 0.012], [161, ro + 0.016], [161, ro - 0.02]].map(([a, r]) => g.v(at(x * w, a, r), P(x, 0, 0))));
-    const m = [0, Math.sin(151 * D), -Math.cos(151 * D)]; g.quad(...[[-w, 141, 0.012], [w, 141, 0.012], [w, 161, 0.016], [-w, 161, 0.016]].map(([x, a, r]) => g.v(at(x, a, ro + r), m)));
-    const e = [0, -Math.cos(151 * D) * -1 * 0.2 - 0.6, 0.8]; g.quad(...[[-w, 0.016], [w, 0.016], [w, -0.02], [-w, -0.02]].map(([x, r]) => g.v(at(x, 161, ro + r), e)));
+    const w = s.tw + 0.014, l0 = s.pale ? 153 : 141, l1 = 161; g.set(F, S.lampRear);
+    for (const x of [-1, 1]) g.quad(...[[l0, ro - 0.035], [l0, ro + 0.012], [l1, ro + 0.016], [l1, ro - 0.02]].map(([a, r]) => g.v(at(x * w, a, r), P(x, 0, 0))));
+    const m = [0, Math.sin(151 * D), -Math.cos(151 * D)]; g.quad(...[[-w, l0, 0.012], [w, l0, 0.012], [w, l1, 0.016], [-w, l1, 0.016]].map(([x, a, r]) => g.v(at(x, a, ro + r), m)));
+    const e = [0, -0.6, 0.8]; g.quad(...[[-w, 0.016], [w, 0.016], [w, -0.02], [-w, -0.02]].map(([x, r]) => g.v(at(x, 161, ro + r), e)));
   },
   lamps(g, s, lod) {
-    const S = SLOT, n = [12, 7, 4, 3][lod], c = barPath(s, 3).c, k = s.id === 'share' || s.id === 'electric' || s.id === 'delivery' ? 1.35 : 1;
-    const f = s.id === 'share' ? P(0, 0.715, s.fz - 0.01) : s.id === 'electric' || s.id === 'delivery' ? add(s.at(s.head[0] + 0.05), P(0, 0, -0.06)) : add(c, P(0.045, 0.026, -0.012));
+    const S = SLOT, n = [12, 7, 4, 3][lod], c = barPath(s, 3).c, k = s.share || s.id === 'electric' || s.id === 'delivery' ? 1.35 : 1;
+    const f = s.share ? P(0, 0.715, s.fz - 0.01) : s.id === 'electric' || s.id === 'delivery' ? add(s.at(s.head[0] + 0.05), P(0, 0, -0.06)) : add(c, P(0.045, 0.026, -0.012));
     g.set(PART.steer, S.black).tube([add(f, P(0, 0, 0.035)), add(f, P(0, 0, -0.022))], [0.011 * k, 0.0185 * k], n, { caps: 1 });
     g.set(PART.steer, S.lampFront).tube([add(f, P(0, 0, -0.0215)), add(f, P(0, 0, -0.027))], [0.0165 * k, 0.014 * k], n, { caps: 2 });
     if (lod < 2 && k === 1) g.set(PART.steer, S.black).rod(add(c, P(0.036, 0, 0)), add(c, P(0.054, 0, 0)), 0.0165, n, { caps: 1 });
-    if (s.id === 'share') return; // its rear lamp: sidePanels
+    if (s.share) return; // its rear lamp: sidePanels
     const t = s.id === 'electric' || s.id === 'delivery' ? P(0, s.R + (s.R + 0.03) * Math.sin(2.42), s.rz - (s.R + 0.03) * Math.cos(2.42)) : add(seatLine(s, Math.max(s.cluster + 0.055, s.saddleY - 0.14)), P(0, 0, 0.026));
     if (lod < 2) g.set(PART.frame, S.black).box(add(t, P(0, 0, -0.008)), [0.034, 0.05, 0.014], 0.1);
     g.set(PART.frame, S.lampRear).box(add(t, P(0, 0, 0.004)), [0.03, 0.044, 0.014], 0.1);
@@ -757,7 +774,8 @@ const ITEM_BUILD = {
     g.set(PART.steer, SLOT.chrome).tube([add(a, P(0, -0.012, 0)), add(a, P(0, 0.0, 0)), add(a, P(0, 0.01, 0)), add(a, P(0, 0.015, 0))], [0.022, 0.0205, 0.013, 0.003], n, { caps: 2 });
   },
   guard(g, s, lod) { // a chain guard over the upper run
-    const S = SLOT, F = PART.frame, [, by] = RIDE.bb, x = 0.056, full = s.id === 'share', r = full ? 0.105 : 0.112, n = [10, 6, 4, 3][lod];
+    if (s.pale) return; // its arms cover the chain
+    const S = SLOT, F = PART.frame, [, by] = RIDE.bb, x = 0.056, full = s.share, r = full ? 0.105 : 0.112, n = [10, 6, 4, 3][lod];
     if (full) { // the closed chain case
       const o = []; for (let i = 0; i <= n; i++) { const a = -Math.PI / 2 + Math.PI * i / n; o.push([by + r * Math.sin(a), -r * Math.cos(a)]); } const e = [];
       for (let i = 0; i <= n; i++) { const a = Math.PI / 2 + Math.PI * i / n; e.push([s.R - 0.004 + 0.04 * Math.sin(a), s.rz - 0.1 - 0.04 * Math.cos(a)]); }
@@ -821,8 +839,9 @@ function patch(g, s, z) {
 }
 
 /** What a kind can wear besides the bike (the share bike and the scooter have theirs built in). */
-const FIXED = { share: ['basket', 'fenders', 'sidePanels', 'lamps', 'guard'], delivery: ['fenders'] };
-const NONE = { scooter: ITEMS.slice(2), share: ['rack', 'panniers', 'crate', 'box', 'bottle', 'lockFrame'], bmx: ['rack', 'panniers', 'crate', 'box', 'bottle', 'basket', 'guard', 'fenders'], electric: ['guard', 'box'], folding: ['bottle', 'crate', 'box', 'guard'], mountain: ['fenders', 'guard', 'box'], road: ['basket', 'guard', 'box', 'crate'] };
+const SHARED = ['basket', 'fenders', 'sidePanels', 'lamps', 'guard'], NOT_SHARED = ['rack', 'panniers', 'crate', 'box', 'bottle', 'lockFrame'];
+const FIXED = { share: SHARED, shareElectric: SHARED, delivery: ['fenders'] };
+const NONE = { scooter: ITEMS.slice(2), share: NOT_SHARED, shareElectric: NOT_SHARED, bmx: ['rack', 'panniers', 'crate', 'box', 'bottle', 'basket', 'guard', 'fenders'], electric: ['guard', 'box'], folding: ['bottle', 'crate', 'box', 'guard'], mountain: ['fenders', 'guard', 'box'], road: ['basket', 'guard', 'box', 'crate'] };
 
 let _built = null;
 /**
@@ -843,7 +862,7 @@ export function bikeModels() {
             frame(g, s, lod); fork(g, s, lod); wheel(g, s, s.rz, PART.rearWheel, lod, false); bars(g, s, lod); brakes(g, s, lod); drive(g, s, lod); cables(g, s, lod);
             for (const f of FIXED[s.id] ?? []) ITEM_BUILD[f](g, s, lod);
             if (lod < 2) patch(g, s, s.rz);
-            if (s.id === 'share' && lod < 3) g.set(PART.steer, SLOT.black).box(add(s.at(0.71), P(0, 0, -0.1)), [0.07, 0.045, 0.13]); // the plate the dock grips
+            if (s.share && lod < 3) g.set(PART.steer, SLOT.black).box(add(s.at(0.71), P(0, 0, -0.1)), [0.07, 0.045, 0.13]); // the plate the dock grips
           }
         } else if (s.id === 'scooter') { /* one piece */ } else if (name === 'front') { wheel(g, s, s.fz, PART.frontWheel, lod, true); if (lod < 2) patch(g, s, s.fz); }
         else if (name === 'seat') saddle(g, s, lod);
