@@ -39,7 +39,8 @@ second, narrower one towards the east end; two tall projecting brick bays that r
 | two brick bays | on S3 and S4, 0.75 m proud, each two window bays wide | 2 | existence READ, place and depth ESTIMATE |
 | pale panel over every window | half-round ribs, 0.2 m proud | "louvred sunshade panel" in 2, "half-round lintels" in 4 | that both mean the same thing is an ESTIMATE |
 | dark window frames, thin stone sill courses, pale banded top storey | everywhere | 1 | READ |
-| side entrance, Silber Way | middle bay of seven: a pair of doors, a flat stone hood, two lamps | 5 | place strong, look ESTIMATE |
+| side entrance, Silber Way | (until 27 December 2026 a pair of doors in the middle bay, a stone hood) now in the back wall of an arcade two storeys high, 4.9 m deep | the school's map of floor 2, a photograph: `questrom-inside.md`, "The outside against the maps" | setback READ, piers and back wall ESTIMATE |
+| roof glass | two strips on the long edges of the top storey, over the atrium | state aerial pictures, a photograph: `questrom-inside.md` | place READ, heights ESTIMATE |
 | service doors in the alley | two of 22 bays | none | ESTIMATE |
 
 ## NOT RESOLVED, to look at in a photograph
@@ -48,5 +49,6 @@ second, narrower one towards the east end; two tall projecting brick bays that r
 - Whether the "half-round lintels" are arches somewhere. No arch was built.
 - The tone of the brick: 1 says #8E5340, the first builder "salmon". Built: between the two.
 - The height. Filed 166 ft 2 in (50.6 m), the model has 41.6 m. Left as it was: the lead's decision.
-- The Silber Way and alley sides as a whole; nobody has described them.
+- The alley side; nobody has described it. The Silber Way side is seen in one photograph (`questrom-inside.md`, source 12): three pairs of equal windows a
+  storey, where ours has a wide and a narrow one in each of seven bays.
 - The garage's opening: not part of this pass (branch area-questrom-walks).
