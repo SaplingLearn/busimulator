@@ -252,14 +252,23 @@ export function createDayNight(ctx) {
     si = a.si + (b.si - a.si) * t;
   }
 
+  let half = SHADOW_HALF, aimX = NaN, aimZ = NaN; // of the shadow box now; where its middle is asked to be
+  /** From high above (src/overview.js): a box of other size round x, z. No arguments: as ever, round the focus. */
+  function setShadowBox(size = SHADOW_HALF, x = NaN, z = NaN) {
+    aimX = x; aimZ = z;
+    if (size === half) return;
+    half = size; age = Infinity;
+    sh.camera.left = sh.camera.bottom = -half; sh.camera.right = sh.camera.top = half; sh.camera.updateProjectionMatrix();
+    sh.bias = SHADOW_BIAS * (half / SHADOW_HALF); sh.normalBias = SHADOW_NORMAL_BIAS * (half / SHADOW_HALF);
+  }
   function placeShadow(dir, camera) {
     // box centre: the focus, nudged ahead of the camera; snapped to whole texels in light space
     camera.getWorldDirection(fwd).setY(0);
     if (fwd.lengthSq() > 1e-6) fwd.normalize().multiplyScalar(SHADOW_AHEAD);
-    center.copy(ctx.focus).add(fwd).setY(0);
+    if (aimX === aimX) center.set(aimX, 0, aimZ); else center.copy(ctx.focus).add(fwd).setY(0);
     lx.crossVectors(up, dir).normalize();
     ly.crossVectors(dir, lx);
-    const texel = (2 * SHADOW_HALF) / SHADOW_MAP;
+    const texel = (2 * half) / SHADOW_MAP;
     const u = center.dot(lx), v = center.dot(ly);
     center.addScaledVector(lx, Math.round(u / texel) * texel - u).addScaledVector(ly, Math.round(v / texel) * texel - v);
     key.target.position.copy(center);
@@ -337,7 +346,7 @@ export function createDayNight(ctx) {
       return `sky: ${keyIsMoon ? 'moon' : 'sun'} ${key.intensity.toFixed(2)}  shadows ${shadowsOn ? `on ${sh.mapSize.x}px ${SHADOW_HALF * 2}m${every > 1 ? ` every ${every} frames` : ''}` : 'off'}  ${ms.toFixed(3)} ms`;
     },
     get shadows() { return shadowsOn; },
-    setShadows,
+    setShadows, setShadowBox,
     /** The shadow map is drawn every n frames (1: every one), and at once when something jumps. */
     setShadowEvery(n) { every = n; age = Infinity; },
     /** now: this frame kept the shadow map; calls, triangles: what the last drawing of it took. */

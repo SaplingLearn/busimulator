@@ -676,6 +676,14 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     vel.set(0, 0);
   }
 
+  /** Off the bike at once, whatever is going on with it: it stays where it is (whoever is put somewhere else on foot: src/overview-places.js). */
+  function dropBike() {
+    if (ride === RIDE_NONE) return;
+    if (ride !== RIDE_APPROACH) leaveBike(bodyScale());
+    else { const b = bikes.list[bikeK]; b.x = bX; b.z = bZ; b.h = bH; settleK = bikeK; settleT = 0; settleSteer0 = bSteer; ride = RIDE_NONE; bikeK = -1; }
+    wantOff = false;
+  }
+
   /** Put the bike's instance where the bike is now (after the ground height is known). */
   function placeBike(dt) {
     if (!bikes) return;
@@ -878,6 +886,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     setBikes(b) { bikes = b; },
     /** What E does: get on the bike within reach, or off the one being ridden. */
     toggleBike,
+    /** Off it at once, and it stays here. */
+    leaveBike: dropBike,
     /** 0 on foot, 1 walking to a bike, 2 getting on, 3 riding, 4 getting off. */
     get rideState() { return ride; },
     get riding() { return ride === RIDE_ON; },

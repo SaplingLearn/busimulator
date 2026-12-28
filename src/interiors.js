@@ -808,6 +808,8 @@ export function createInteriors(ctx, target, say = () => null) {
       insiders?.update(dt, shown, beside, mode, mode === 'none' ? camera : eye, panes.shown);
     },
     before, render, visit,
+    /** The player is put somewhere else: out of the building at once (src/overview-places.js). */
+    leave() { if (here) leave(); },
     get ready() { return ready; },
     /** The camera whose depth is in the target after render(): with another near plane indoors. */
     depthCamera: () => (byEye ? eye : camera),
