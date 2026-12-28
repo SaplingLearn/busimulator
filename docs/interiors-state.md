@@ -22,6 +22,9 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
   Rooms with many seats use the light pieces of that kit (`fw_chair_*`, `fw_stool*`, `fw_table_*`, `fw_booth`, `fw_dome`, `fw_duct`, `fw_rack`:
   a fifth to a half of the triangles of the older ones). Every floor of the nine is under 80,000. Over 90,000 because a dozen other rooms share
   the ground floor: way/1189678819, 1189678820, 1189678818, 212272917, 29823830 (105,000 to 156,000; the food place with its kitchen 29,000 to 41,000).
+- The main library (`library.py`, `_library_hall.py`, `_library_rooms.py`, `_library_kit.py`, 2026-12-27): its first floor, and the Link, which lies in the
+  union's outline (`merge()` lends its walls, windows and doors; the union's own inside meets it with `I.link`). The other floors stay
+  closed. Sources: `refs/survey/library-inside.md`.
 
 That is every one of the first 332 buildings. The scores of the houses and the chapel (265) were given by the builder, mostly from the
 automatic test; 27 of the 264 houses were looked at in pictures then, and 34 on 2026-12-26 inside today's game.
