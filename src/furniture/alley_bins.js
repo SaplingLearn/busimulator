@@ -12,7 +12,7 @@ export const materials = {
   alley_bins_cart_grey: plastic(0x3f4246), alley_bins_cart_green: plastic(0x34503f), alley_bins_cart_blue: plastic(0x2f5f9e),
   alley_bins_bag: plastic(0x1e2023), alley_bins_bag_white: plastic(0xc9cac6), alley_bins_shine: plastic(0x43474c),
   alley_bins_card: { color: 0xa9875f, kind: 'plain', vary: 0.09 }, alley_bins_card_in: { color: 0x8a6c49, kind: 'plain', vary: 0.09 },
-  alley_bins_wet: { color: 0xa19c91, kind: 'concrete', vary: 0.1 },
+  alley_bins_wet: { color: 0x5a5751, kind: 'concrete', vary: 0.1 },
 };
 export const SKIP = { w: 1.6, d: 0.91, h: 1.27, low: 0.98, y0: 0.11 }, CART = { w: 0.58, d: 0.72, h: 1.08, r: 0.1 }, HEAP = { w: 1.1, d: 0.65, h: 0.55 }, CARD = { w: 0.9, d: 0.26, h: 0.7 };
 export const COLOR = ['alley_bins_blue', 'alley_bins_green', 'alley_bins_cart_grey', 'alley_bins_cart_green', 'alley_bins_cart_blue'];
@@ -64,10 +64,14 @@ export function place(P) {
     const put = (v, a, turn = 0) => {
       const b = boxOf(v), back = p.deep - b.d / 2 - (v < 2 ? 0.17 : 0.1); if (back - b.d / 2 < 0.1) return false;
       const x = p.x + p.nx * back + ux * a, z = p.z + p.nz * back + uz * a;
-      if (!P.room(x, z, h + turn, b.w + 0.02, b.d, { apart: 0.04 }) || DOORS.some(([a, c]) => Math.hypot(x - a, z - c) < b.w / 2 + 1.1)) return false;
+      if (!P.room(x, z, h + turn, b.w + 0.02, b.d, { apart: 0.04 }) || P.opening(x + p.nx * (p.deep - back), z + p.nz * (p.deep - back), b.w / 2) || DOORS.some(([a, c]) => Math.hypot(x - a, z - c) < b.w / 2 + 1.1)) return false;
       P.addBox('alleybin', x, z, h + turn, v, b.w, b.d); return true;
     };
-    if (p.key < 0.35 && !near(skips, p, 38) && put(R('green') < 0.4 ? 1 : 0, 0)) { skips.push(p); if (R('bags') < 0.4) put(5, 1.5); if (R('card') < 0.5) put(6, -1.35, 0.04); continue; }
+    if (p.key < 0.35 && !near(skips, p, 38)) { // where the wall has neither door nor window
+      const at = (a, d) => P.collision.isFree(p.x + p.nx * d + ux * a, p.z + p.nz * d + uz * a, 0.04), straight = (s) => [s - 1, s + 1].every((a) => at(a, p.deep - 0.15) && !at(a, p.deep + 0.15)); // no corner of the house there
+      const a = [0, 1.6, -1.6].find((s) => (!s || straight(s)) && put(R('green') < 0.4 ? 1 : 0, s));
+      if (a !== undefined) { skips.push(p); if (R('bags') < 0.4) put(5, a + 1.5); if (R('card') < 0.5) put(6, a - 1.35, 0.04); continue; }
+    }
     if (near(groups, p, 17) || near(skips, p, 5)) continue;
     const n = 2 + Math.floor(R('n') * 2.2); let a = 0, got = 0;
     for (let k = 0; k < n; k++) { const v = [2, 4, 3, 2, 4][Math.floor(R(`c${k}`) * 5)]; if (put(v, a, 0.24 * (R(`t${k}`) - 0.5))) got++; a += CART.w + 0.1 + 0.12 * R(`g${k}`); }

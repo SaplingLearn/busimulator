@@ -10,7 +10,10 @@ Two halves:
 - load(): what tools/make_interiors.py reads back: one Facade a building (class Facade, the `b` of
   docs/plan-interiors.md).
 
-File: tools/interiors/facades.json, one line per building. Metres in the generator's own local
+File: tools/interiors/facades.json, a head and one line per building. The head's `ways` are the places nothing may be
+planted before (tools/streets/frontage.mjs): every door, the background houses' too, and every big door that goes up,
+[x, y, nx, ny, half width, foot] each; its `plain` the doors of the background houses and their glass down to the
+ground, before which nothing is stood (tools/bake_cover.mjs). Lines: Metres in the generator's own local
 frame (x east, y NORTH; the game's z is -y), rounded to a millimetre for doors and a centimetre for
 windows.
 """
@@ -72,7 +75,7 @@ def _chapel(area, note, pane):
     return {"_doorway": doorway, "flank_glass": flank_glass, "front_main": front_main, "river_main": river_main}
 
 
-def _wrappers(G, note):
+def _wrappers(G, note, way):
     """{function name: maker of its note()s}. Each gets the call's bound arguments (a dict) and its
     result, and says where the clear opening is: centre on the wall, outward normal, half width,
     foot, head, leaf material, glazed?, what kind of door."""
@@ -126,11 +129,14 @@ def _wrappers(G, note):
             note(p["w"].at(p["u"]), p["w"].n, hw, y0, y1, p.get("mat", "door"), glazed(p), "kit", look, leaves(p), p.get("hand", ""))
         return f
 
+    def gate(p, _):                        # not a door people are led to: only the way to it
+        way(p["w"].at(p["r"].u), p["w"].n, p["r"].w / 2, p["r"].y0)
+
     glassy = lambda p: str(p.get("style", "")) in ("alum", "entrance", "frameless", "glazed", "french") or "glass" in str(p.get("style", ""))
     here = {"add_door": add_door, "blk_doorway": blk_doorway, "blk_service_door": blk_service_door, "ord_door": ord_door, "row_door": row_door,
             "lma_leaves": lma_leaves, "gsu_doors": gsu_doors, "warren_doors": warren_doors, "named_west_door": named_west_door,
             "named_east_tudor_door": named_east_tudor_door}
-    there = {"door": kit(lambda p: (p["width"] * p["leaves"] / 2, p["y"], p["y"] + p["height"]), glassy, lambda p: p["leaves"]),
+    there = {"overhead_door": gate, "door": kit(lambda p: (p["width"] * p["leaves"] / 2, p["y"], p["y"] + p["height"]), glassy, lambda p: p["leaves"]),
              "arched_door": kit(lambda p: (p["width"] / 2, p["y"], p["y"] + p["height"] * 0.8), lambda p: False, lambda p: p["leaves"]),
              "door_bank": kit(lambda p: (sum({"2": 2 * p["width"], "1": p["width"], "s": 0.0}[c] for c in p["plan"]) / 2, p["y"], p["y"] + p["height"]), glassy, lambda p: sum({"2": 2, "1": 1}.get(c, 0) for c in p["plan"]))}
     return here, there
@@ -142,18 +148,18 @@ class Recorder:
     def __init__(self, G, kit=None):
         """G: the generator's globals(), whose door functions are wrapped in place. kit: closeup.kit."""
         import inspect
-        self.G, self.rows, self.doors, self.panes, self.leads, self.on = G, [], [], [], [], False      # panes: openings before a sheet of glass; leads: the chapel's windows
-        here, there = _wrappers(G, self._note)
+        self.G, self.rows, self.ways, self.doors, self.panes, self.leads, self.on = G, [], [], [], [], [], False      # panes: openings before a sheet of glass; leads: the chapel's windows
+        self.bare = {"doors": [], "windows": []}      # those of the background houses, in the shape of a row
+        here, there = _wrappers(G, self._note, self._way)
 
         def wrap(fn, tell):
             sig = inspect.signature(fn)
 
             def wrapped(*a, **k):
                 out = fn(*a, **k)
-                if self.on:
-                    p = sig.bind(*a, **k)
-                    p.apply_defaults()
-                    tell(p.arguments, out)
+                p = sig.bind(*a, **k)
+                p.apply_defaults()
+                tell(p.arguments, out)
                 return out
             wrapped.__doc__, wrapped.__name__ = fn.__doc__, fn.__name__
             return wrapped
@@ -163,6 +169,9 @@ class Recorder:
         chapel = sys.modules.get("closeup.chapel_theology")
         for name, tell in (_chapel(chapel, self._note, lambda *w: self.leads.append(w)) if chapel else {}).items():
             setattr(chapel, name, wrap(getattr(chapel, name), tell))
+        parts = sys.modules.get("closeup.grammar_parts")
+        if parts:                                    # the background houses' own doors
+            parts.doorway = wrap(parts.doorway, lambda p, _: self._way(p["w"].p(p["s"]), p["w"].n, min(p["wide"], p["room"] - 0.3) / 2, p["y"]))
         for name, tell in there.items():
             old = getattr(kit, name, None)
             if old is None:
@@ -252,7 +261,14 @@ class Recorder:
         if ken:
             put(ken.pair, pair)
 
+    def _way(self, c, n, hw, y0):
+        if y0 < 1.9 and not any(math.dist(o[:2], c) < 0.6 for o in self.ways[-40:]):
+            self.ways.append([round(v, 2) for v in (c[0], c[1], n[0], n[1], hw, y0)])
+
     def _note(self, c, n, hw, y0, y1, leaf, glazed, kind, look="", leaves=0, hand=""):
+        self._way(c, n, hw, y0)
+        if not self.on:                              # a background house: its row is not written
+            return
         d = [c[0], c[1], n[0], n[1], hw, y0, y1, leaf, bool(glazed), kind, look, leaves, hand]
         for i, o in enumerate(self.doors):           # drawn twice: near and far copies, or a close-up door over a plain one, which is then what one sees
             if math.dist(o[:2], c) < 0.6 and abs(o[5] - y0) < 0.6 and o[2] * n[0] + o[3] * n[1] > 0.7:
@@ -299,7 +315,7 @@ class Recorder:
                                     pts = [(math.dist(xs[k], xs[i]) if k != i else 0.0, ys[k]) for k in range(n)]
                                     holed[len(front)] = [[pts[x - v] for x in q.idx[k:k + 3]] for k in range(i0, at, 3)]
                                 front.append(f)
-                            if pane and s[j] - s[i] > 0.25 and f[3] - f[2] > 0.3:
+                            if pane and n > 3 and s[j] - s[i] > 0.25 and f[3] - f[2] > 0.3:      # (a triangle: the end of a skylight on the roof)
                                 glass.append(f)
                             if q.uv is not None and n == 4 and tier == "main":
                                 uv = q.uv[v * 2:(v + 4) * 2]
@@ -345,6 +361,40 @@ class Recorder:
                           "doors": doors,
                           # [x0, y0, x1, y1, foot, head, glass?]: left to right seen from inside, outside is on the right of 0 -> 1
                           "windows": [[cm(p[0]), cm(p[1]), cm(q[0]), cm(q[1]), cm(y0), cm(y1), g] for p, q, y0, y1, nx, ny, g in win]})
+
+    def plain(self, mesh, ctx):
+        """The doors of a background house and its glass down to the ground; it has no inside: only so that nothing is stood before
+        them (tools/bake_cover.mjs). Read off what was drawn: a leaf is an upright board as high and wide as a door."""
+        G = self.G
+        nb, tw, bh = G["NBANDS"], G["TEX_W"], G["BAND_H"]
+        for tier, x in (("main", mesh), ("detail", mesh.detail)):
+            for m, q in x.prims.items():
+                v, k0, _ = ctx.start[tier].get(m, (0, 0, 0))
+                for n in q.polys[k0:]:
+                    P, N, v = q.pos[v * 3:(v + n) * 3], q.nrm[v * 3:v * 3 + 3], v + n
+                    if n != 4 or abs(N[1]) > 0.1:
+                        continue
+                    xs, ys = [(P[i], -P[i + 2]) for i in range(0, 12, 3)], P[1::3]
+                    t = (N[2], N[0])                      # along the wall: outside is on the right of it
+                    s = [p[0] * t[0] + p[1] * t[1] for p in xs]
+                    i, j, y0, y1 = s.index(min(s)), s.index(max(s)), min(ys), max(ys)
+                    a, b, L = xs[i], xs[j], s[j] - s[i]
+                    if tier == "detail" and 0.8 < L < 1.9 and 1.7 < y1 - y0 < 2.5 and y0 < 1.6:
+                        c = _at(a, b, 0.5)
+                        if not any(math.dist(c, d[:2]) < 0.4 for d in self.bare["doors"][-8:]):
+                            self.bare["doors"].append([round(c[0], 2), round(c[1], 2), 0, 0, round(L / 2, 2), round(y0, 2)])
+                    elif tier == "main" and q.uv is not None and y0 < 0.8:
+                        uv = q.uv[(v - 4) * 2:v * 2]
+                        u0, u1, va, vb = uv[2 * i], uv[2 * j], min(uv[1::2]), max(uv[1::2])
+                        if abs(u1 - u0) < 0.02 or vb <= va:
+                            continue
+                        band = int((va + vb) / 2 * nb)
+                        for px0, _y, px1, py1 in G["WINDOWS"].get(band, ()):
+                            low = y1 - (y1 - y0) * (py1 / bh - va * nb + band) / ((vb - va) * nb)
+                            for u in range(math.floor(min(u0, u1)), math.ceil(max(u0, u1))) if low < 0.55 else ():
+                                f, g = sorted((min(1.0, max(0.0, (u + px / tw - u0) / (u1 - u0))) for px in (px0, px1)))
+                                if (g - f) * L > 0.25:
+                                    self.bare["windows"].append([round(c, 2) for c in (*_at(a, b, f), *_at(a, b, g), low)])
 
     @staticmethod
     def _behind(g, h):
@@ -450,7 +500,7 @@ class Recorder:
 
     def write(self, path=FILE):
         with open(path, "w", newline="\n") as f:
-            f.write(json.dumps({"version": VERSION, "buildings": len(self.rows)}) + "\n")
+            f.write(json.dumps({"version": VERSION, "buildings": len(self.rows), "ways": self.ways, "plain": self.bare}, separators=(",", ":")) + "\n")
             for r in self.rows:
                 f.write(json.dumps(r, separators=(",", ":")) + "\n")
         return pathlib.Path(path).stat().st_size

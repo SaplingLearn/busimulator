@@ -73,7 +73,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Area | Files |
 |---|---|
 | Buildings (generated) | `tools/make_building_models.py`: generic types plus one `landmark_*` function per landmark. `docs/plan-facade-pass.md` explains the two tiers (`mesh` for the silhouette, `mesh.detail` for close-up pieces), the painted atlas and who owns which functions |
-| The town outside the map | `tools/bake_beyond.mjs` (what is where), `src/beyond-ways.js` (the first 130 m of its streets are ordinary ground, and traffic drives out there and comes from there), `src/beyond.js` (houses, painted ground, river banks, bridges; trees and lamps go into the forest and the city lights), `src/beyond-walls.js` (windows by shader). Nobody can go there. `?beyond=0` leaves out all but the streets |
+| The town outside the map | `tools/bake_beyond.mjs` (what is where), `src/beyond-ways.js` (the first 130 m of its streets are ordinary ground, and traffic drives out there and comes from there), `src/beyond.js` (houses, painted ground, river banks, bridges; trees and lamps go into the forest and the city lights), `src/beyond-walls.js` (windows by shader). Nobody can go there. `?beyond=0` leaves out all but the streets No tree stands on the straight run-out of a raised turnpike ramp (`PIKE` in `src/streets/viaduct.js`). |
 | Rooms behind windows | `src/building-glass.js` (panes, mirror, which room), `src/room-kits.js` (what stands where in each of the furnished rooms, and which look of front gets which), `src/room-shader.js` (draws them), `src/room-sheet.js` + `tools/bake_rooms.mjs` (the painted sheet). No geometry: a room costs no triangle and no draw call. The lit windows at night draw the same room. Look at all of them at `/dev/rooms.html` |
 | Background houses | `tools/closeup/backdrop.py`: every mapped building of the walkable map (and 50 m beyond) that nothing else models, picked by rule, so one that gets a model of its own drops out. How they are built up: the rules in `tools/closeup/grammar*.py`; a wall stays bare only against a neighbour or where nobody can see it. Manifest entries carry `backdrop`; `yard` and `walk` become lawns in `npm run ground:patch`. Heights: map tags, else an estimate by kind and size. The street's close tier leaves their walls and doors alone (`S.backdrop` in `tools/streets/site.mjs`) |
 | Shop signs, street numbers | `tools/closeup/signs.py` (letters as flat faces, the sign bodies, placing in front of what is modelled) and `tools/closeup/signs_table.py` (one row per sign: place, form, colours, text). `sg_lit_` colours shine while the shops are open (`signlit` in `src/building-surface.js`). Sources: `refs/survey/signs.md` |
@@ -83,7 +83,8 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Loading, entry | `index.html` (`#loading`: the start menu and its pages, turned by the lines of script there from the first moment on, and those that speak when the game's own never comes), `src/loading.js` (everything is loaded behind the menu; the page "load" with the bar is only seen by who presses Play before it is there; downloads tried again, no key before the player is in), `theRest()` and `settle()` in `src/main.js`. A new system in `src/world-start.js` may get a line in `STAGES`; a big new file one in `FILES`. `node tools/test_loading.mjs` (not in `npm test`) |
 | Start menu | `src/menu.js`: what is chosen (the stops to start from, `PLACES`; graphics, time of day, character), also before the world is there. HTML and CSS in `index.html`. Until the campus itself shows, `public/menu/campus.webp` stands behind it: the start view at 10:00, a picture of the game (1600x900, quality high); take it anew when the chapel square changes. The font is `public/fonts/overpass.woff2` (OFL) |
 | Static world, culling | `src/buildings.js`, `src/atlas.js`, `src/ground.js`, `src/chunks.js`, `src/culling.js`, `src/occlusion.js` |
-| Ground the map does not name (yards, courts, lots, rail yard), its trees and parking bays | `tools/bake_cover.mjs` (from `tools/city-snapshot/massgis-land-cover.bin.gz`), `tools/cover/`, `src/cover.js`; painted in `src/ground.js`, trees through `src/trees-landscape.js`, cars in lots `src/traffic.js` |
+| Ground the map does not name (yards, courts, lots, rail yard), its trees and parking bays | `tools/bake_cover.mjs` (from `tools/city-snapshot/massgis-land-cover.bin.gz`), `tools/cover/`, `src/cover.js`; painted in `src/ground.js`, trees through `src/trees-landscape.js`, cars in lots `src/traffic.js`. Rules in `tools/cover/`: clean outlines, `slits.mjs` (thin strips of lawn along a walk are paved), `plaza_trees.mjs` and `lawn_trees.mjs` (large empty squares and lawns get trees); benches on them `src/furniture/plaza_seats.js`, `park_seats.js` (never on a playing field) No tree within 1 m of the open cutting of the turnpike (`stand` in `bake_cover.mjs`). |
+| What the scan of the whole map found, which rule mended it, what is open | `docs/map-scan.md` |
 | Road and sidewalk heights, kerbs | `src/surface.js` (`surfaceY(x, z)`: 0 sidewalk, -0.15 road; kerb lines, ramps, aprons; pure), `src/surface-levels.js` (the heights), `src/street-kerbs.js` (draws kerbs, ramps, aprons). The drawing order that makes the step work is at the top of `src/ground.js` |
 | Ground lower than the avenue (Student Village I: steps, north court, car park) | `src/land.js` (`landY`; `decks.groundY / standY / laneY` add it to `surfaceY`, so ask those where somebody stands), `src/land-data.js` (written by `tools/fit_land.py`), `src/streets/land-draw.js`, `tools/closeup/land.py`, `tools/test_land.mjs`. The collision world counts heights from the ground there. Sources: `refs/survey/stuvi-levels.md` |
 | The slope down to the parkway, the river path and the Charles | The second region of `src/land.js`: `src/land-river.js` (written by `tools/fit_river_land.py`). `footing(x, y, z)` says what the feet's height counts as for the collision. Structures follow the ground through `K.lift` and `K.drape` of `src/streets/mesh-kit.js`; water levels in `src/streets/water-light.js`; on such ground ask `S.lie` instead of `S.y` in `tools/streets/`. Sources: `refs/survey/river-slope.md` |
@@ -97,7 +98,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |
 | The look: haze, bloom, mirrors, wet ground, soft shadows, film | `docs/look.md`; `src/look.js`, `src/picture.js`, `src/look-mirror.js`, `src/weather.js`, `src/drift.js`; the river: `src/streets/river.js`, `water-light.js`, `skyline.js`, `water-life.js` |
 | Blender and blosm (looking at the campus outside the game) | `docs/blender.md`; `tools/blender/` |
-| Glass: rooms behind the panes, reflections | `src/building-glass.js`, `src/glass-rooms.js` (shops, halls, far windows, the street in the glass), `src/glass-sheets.js` (panes without paint), `src/glass-inside.js` (near a house with an inside: its real rooms), `src/front-looks.js` (farther off: a room of the same kind and colours; which kit a room's name gets: `KINDS`; test: `node tools/test_front_glass.mjs`); notes in `docs/look.md` |
+| Glass: rooms behind the panes, reflections | `src/building-glass.js`, `src/glass-rooms.js` (shops, halls, far windows, the street in the glass), `src/glass-sheets.js` (panes without paint), `src/glass-inside.js` (near a house with an inside: its real rooms), `src/glass-life.js` (high and ultra: what the glass itself is like, by kind; `node tools/test_glass_life.mjs`), `src/front-looks.js` (farther off: a room of the same kind and colours; which kit a room's name gets: `KINDS`; test: `node tools/test_front_glass.mjs`); notes in `docs/look.md` |
 | Lamps, lit windows | `src/citylights*.js`; which lit windows are drawn: `src/light-cells.js` (by square and side; `node tools/test_light_cells.mjs`) |
 | Printed cloth and boards (lamp banners) | `src/street-prints.js` (one texture painted at the start; free fields for more), `src/banner-art.js`, `src/print-letters.js`; `refs/survey/lamp-banners.md` |
 | The CITGO sign over Kenmore Square | `src/roof-sign.js` (faces, light, sequence), `tools/closeup/roof_sign.py` (steel, black trays; `npm run buildings`, `npm run collision`); `refs/survey/roof-sign.md`. Test: `node tools/test_roof_sign.mjs` |
@@ -127,7 +128,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Happenings: club tables on Marsh Plaza and whatever else goes on | `docs/happenings.md` (how to add one); `src/happenings/index.js` runs them, one file per event listed in `all.js`, `kit.js` the things, `sheet.js` the painted signs, `pocket.js` what the player was given. `?day=0..6` sets the weekday (0 Sunday; `&t=` alone: Wednesday). `node --expose-gc tools/test_happenings.mjs` |
 | Who gives way to whom | Bodies in `src/obstacles.js` carry their height, so nobody stops for what is on the bridge above. Cyclists leave a bikeway that ends for the car lane beside it and join the next one (`x` and `e` of a bikeway in `roadnet.json`). `tools/test_meet.mjs`: nobody inside a moving car, no cyclist vanishes in sight |
 | Traffic and people in a worker | `docs/worker.md`; `src/life.js` (main thread), `src/life-worker.js`, `src/life-core.js` (both simulations as one step, pure), `tools/test_life.mjs`. `?worker=0` switches it off |
-| Insides of buildings | `tools/make_interiors.py`, `tools/interiors/*.py` (one module per area, `kit/` the furniture), `src/interiors*.js`. `docs/plan-interiors.md` is the contract |
+| Insides of buildings | `tools/make_interiors.py`, `tools/interiors/*.py` (one module per area, `kit/` the furniture), `src/interiors*.js` (what takes long is made in a worker: `src/interiors-make.js`, `src/interiors-worker.js`). `docs/plan-interiors.md` is the contract |
 | Ground floors of the large halls of residence in the east | `tools/interiors/dorms_east.py`, `_dorm_rooms.py`, `_dorms_kit.py`; Warren's in `food_east.py`; `refs/survey/dorms-inside.md` |
 | Errands (small jobs for people on the campus: a coffee, a lost dog, a book ...) | `docs/happenings.md`, "Errands"; `src/errands/index.js` (the one under way, the line on the screen, signs), one file for each, `src/errands/follower.js` (the dog and the student who come along), `tools/test_errands.mjs` (plays each with the game's keys; `<id>` for one) |
 | Campus passport (B): stamps for places, what clubs give away, events seen, errands done | `src/passport.js` (what is collected, in the browser; pure), `src/passport-places.js` (32 places: add one here and a stamp of the same id in `src/passport-stamps.js`), `src/passport-book.js` and `.css` (the book, the mark when something is new), `src/passport-gifts.js`, `src/passport-portrait.js`. Test: `node --expose-gc tools/test_passport.mjs` walks to every place |
@@ -141,10 +142,17 @@ allocation in update loops. What keeps a view under it:
 
 - `src/facing.js` sorts a mesh's triangles by the side they face and `src/faced-batch.js` leaves out the
   groups that face away (`tools/test_facing.mjs`).
+- Kerbs flush with the ground, thin grass and footpaths are kinds of the ground of their own (`FlatBuilder.thin` in `src/ground.js`,
+  `GROUND_OPTIONS.far`): drawn up to 160 and 700 m, farther from a roof. The distance belongs to a kind, not to a part.
 - The basic tier's small separate things are parts of their own (`SMALL` in `src/buildings.js`): what stands on a roof
   (vents, chimneys, dormers under 2, 4 and 8 m) is drawn up to 400, 750 and 1,300 m, windows and bands up to 1,000 and
   1,700 m. `tools/building_small.mjs` finds them at build time and keeps every one behind which a hole into the building
   would open. Look at a change from a roof, not only from the street.
+- Undersides and tops of sills, ledges and window heads and the sides of openings, narrower than 35 cm, are a kind of their own too
+  (`STRIP` in `src/buildings.js`, `markStrips` in `tools/building_small.mjs`): drawn up to 400 m, where they are under a pixel, and
+  casting a shadow up to 150 m (`CAST` in `src/chunks.js`). They are a fifth of the basic tier.
+- Cars throw their shadow from both sides (`shadowSide` in `src/vehicles.js`): from the far side alone it began at the roof and every
+  car seemed to hover. The dark patch under a vehicle lies on the slope of the road, not level.
 - `src/occlusion.js` leaves out what is certainly hidden behind walls within 700 m, and behind the long sheets inside
   rows of buildings that `npm run collision` finds (`tools/collision_sheets.mjs`). After a change there or of the
   buildings run `node tools/test_occlusion.mjs` (in `npm test`: follows sight lines, 15 s) and compare the picture with it
@@ -210,14 +218,17 @@ seem to hang in mid-air (that was the "floating frames" once reported at Theolog
 
 ## Known problems
 
-- Kenmore Square, the BU Bridge junction and Packard's Corner still jam at rush hour (stuck cars
-  are removed out of sight: per ten minutes about 60 at Kenmore at 18:00, 50 at the bridge at
-  8:30 and 130 at the west end at 17:30). Packard's Corner has not been worked on.
+- What a scan of the whole map found and nobody has mended yet: the end of `docs/map-scan.md`.
+- Some junctions still jam at rush hour now and then (stuck cars are removed out of sight). `tools/test_traffic.mjs 10 seed=1..7`,
+  27 December 2026, ten minutes each at Marsh Plaza, the BU Bridge, Kenmore and at night: 38 cars removed in all seven runs, one
+  stood over two minutes (118 and 8 before nobody waited any more for the car behind him). With some seeds the bus check of the
+  thinned-out traffic at St Mary's St fails (seed 1). Packard's Corner (about 130 at 17:30) was not measured again.
 - Triangles at the high preset, the most in any frame while the game runs, once `keepBudget` has settled (headless, software
   drawing at 2 pictures a second): Kenmore at 18:00 422,000, the student union 429,000, Packard's Corner 421,000, Blandford
   404,000, Marsh Plaza 341,000, the BU Bridge 332,000; 57 to 65 draw calls. The crossing east of Kenmore station, looking west
   into its crowd at 18:00, is the tightest: 436,000 on average and 449,900 at most in 201 frames; in
-  another run a rush of cars took it to 459,000 for one frame of 116. The
+  another run a rush of cars took it to 459,000 for one frame of 116. After the scan of the map (27 December 2026): 438,000 on
+  average, 460,000 at most, 7 % of the frames over 450,000 (5 % before it, measured the same day). The
   first pictures after arriving may be over (Blandford 464,000). Over the budget: `?view=top` (nobody gets there in the game).
   Not measured on a real graphics card (`?bench=1`).
 - On the Carlton St bridge the painted bike lane lies inside the traffic lane, so cyclists and

@@ -39,8 +39,9 @@ function put(B, p, idx, n) {
   for (let k = 1; k + 1 < p.length; k++) { const [u, v, w] = [p[0], p[k], p[k + 1]], a = (v[0] - u[0]) * (w[2] - u[2]) - (v[2] - u[2]) * (w[0] - u[0]); if (Math.abs(a) > 1e-7) idx.push(at, ...(a < 0 ? [at + k, at + k + 1] : [at + k + 1, at + k])); }
 }
 export function sinkBanks(b, low) {
-  const P = b.pos, n = b.ext.length / (P.length / 3), keep = [];
+  const P = b.pos, n = b.ext.length / (P.length / 3), keep = [], runs = b.relist?.();
   for (let i = 0; i < b.idx.length; i += 3) {
+    runs?.at(i, keep.length);
     const I = [b.idx[i], b.idx[i + 1], b.idx[i + 2]], x = I.map((k) => P[k * 3]), z = I.map((k) => P[k * 3 + 2]);
     if (Math.min(...x) >= X1 || Math.max(...x) <= X0 || Math.min(...z) >= Z1 || Math.max(...z) <= Z0) { keep.push(...I); continue; }
     const tri = I.map((k) => [P[k * 3], P[k * 3 + 1], P[k * 3 + 2], b.col[k * 3], b.col[k * 3 + 1], b.col[k * 3 + 2], ...b.ext.slice(k * n, k * n + n)]);
@@ -49,7 +50,7 @@ export function sinkBanks(b, low) {
     for (const p of rest) put(b, p, keep, n);
     for (const c of CELLS) { const p = within(tri, c.t); if (p) put(low, p.map((v) => { const w = v.slice(); w[1] += c.a * v[0] + c.b * v[2] + c.c; return w; }), low.idx, n); }
   }
-  b.idx = keep;
+  if (runs) runs.done(keep); else b.idx = keep;
   return low;
 }
 export function bankFloor(floor, colour) { for (const { t } of CELLS) floor.tri(...t.map(([x, z]) => floor.vert(x, 0, z, colour))); }

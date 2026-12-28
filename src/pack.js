@@ -11,7 +11,7 @@
 //   'guess'  xyz floats, exact, of the mesh whose index array is called `mesh` (stored before it): where a
 //            vertex completes a parallelogram, the difference from that corner, else from the vertex before
 //   'step'   floats rounded to multiples of 1/q
-//   'rows'   for few different rows: a table of them, and for each row its number in the table
+//   'rows'   for few different rows: a table of them, and for each row its number in the table, two bytes, or three if there are more
 //   'index'  a triangle list: how far each index is below the next vertex never used before
 //   'raw'    as it is
 
@@ -62,6 +62,9 @@ function parallelograms(index, n) {
   return p;
 }
 
+/** Bytes of a row's number + 1. */
+const idBytes = (rows) => (rows > 65535 ? 3 : 2);
+
 /** @param {{ name: string, array: ArrayLike<number>, k?: number, how?: string, q?: number }[]} arrays  @returns {Uint8Array} not gzipped yet */
 export function encodePack(meta, arrays) {
   const heads = [], bodies = [];
@@ -78,12 +81,12 @@ export function encodePack(meta, arrays) {
         ids[i] = id;
       }
       rows = seen.size;
-      if (rows > 65535) throw new Error(`${name}: ${rows} different rows`);
-      const T = split(new WORDS[w](array.constructor.from(table).buffer), k), a = ids.length;
-      body = new Uint8Array(T.length + a * 2);
+      if (rows > 0xfffffe) throw new Error(`${name}: ${rows} different rows`);
+      const T = split(new WORDS[w](array.constructor.from(table).buffer), k), a = ids.length, wide = idBytes(rows);
+      body = new Uint8Array(T.length + a * wide);
       body.set(T);
       // where a row is the same as the one above: 0; else its number + 1
-      for (let i = 0; i < a; i++) { const d = i && ids[i] === ids[i - 1] ? 0 : ids[i] + 1; body[T.length + i] = d; body[T.length + a + i] = d >> 8; }
+      for (let i = 0; i < a; i++) { const d = i && ids[i] === ids[i - 1] ? 0 : ids[i] + 1; for (let b = 0; b < wide; b++) body[T.length + a * b + i] = d >>> (8 * b); }
     } else if (how === 'guess') {
       const n = array.length / 3, g = parallelograms(arrays.find((o) => o.name === mesh).array, n), d = new Uint32Array(n * 3);
       const bits = new Int32Array(array.buffer, array.byteOffset, array.length), f = new Float32Array(1), fb = new Int32Array(f.buffer);
@@ -145,13 +148,13 @@ export function decodePack(bytes, wanted) {
   let o = 8 + jl;
   for (const { name, type, n, k, how, q, mesh, rows } of arrays) {
     const T = TYPES[type], w = how === 'index' || how === 'step' || how === 'guess' ? 4 : T.BYTES_PER_ELEMENT;
-    const size = how === 'rows' ? rows * k * w + (n / k) * 2 : n * w, body = bytes.subarray(o, o + size);
+    const size = how === 'rows' ? rows * k * w + (n / k) * idBytes(rows) : n * w, body = bytes.subarray(o, o + size);
     o += size;
     if (how === 'raw') out[name] = new T(body.slice().buffer);
     else if (how === 'rows') {
-      const table = new T(join(body, WORDS[w], rows * k, k).buffer), a = new T(n), m = n / k, at = rows * k * w;
+      const table = new T(join(body, WORDS[w], rows * k, k).buffer), a = new T(n), m = n / k, at = rows * k * w, wide = idBytes(rows) > 2;
       for (let i = 0, id = 0, j = 0; i < m; i++) {
-        const d = body[at + i] | body[at + m + i] << 8;
+        const d = body[at + i] | body[at + m + i] << 8 | (wide ? body[at + m * 2 + i] << 16 : 0);
         if (d) id = (d - 1) * k;
         for (let c = 0; c < k; c++, j++) a[j] = table[id + c];
       }

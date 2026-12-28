@@ -30,7 +30,8 @@ import * as THREE from 'three';
 import { baked, breathe } from './baked.js';
 import { ChunkedBatch } from './chunks.js';
 import { Pen, toneAt } from './furniture/shared.js';
-import { payParts, signpostParts } from './street-signs.js';
+import { payParts, signLayout, signpostParts } from './street-signs.js';
+import { LAMP_LOOKS } from './lamp-looks.js';
 import { FURNITURE_TYPES, placeStreetFurniture, streetFurnitureAvoidList, streetFurnitureWalls, SF_SIGN } from './street-furniture-place.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -38,6 +39,7 @@ export const STREET_FURNITURE = {
   cell: 40,        // m: culling squares
   nearFar: 65,     // m: full shapes up to here (to the nearest point of a square)
   far: 140,        // m: cheap boxes up to here, nothing beyond
+  shade: 120,      // m: shadows of thin posts and of the street lamps up to here
   bladePost: 2.6,  // m: lower blade on its own post (ESTIMATE)
   bladeLamp: 3.3,  // m: lower blade on a street lamp pole, on a short bracket (ESTIMATE)
   colors: {
@@ -128,6 +130,26 @@ function bladeParts(K, y, a1, a2, offset) {
   return parts;
 }
 
+// ---- shadows of what is thinner than a dot of the shadow map (0.13 m): a post would throw none, and its plates a loose
+// blot. A stouter stand-in goes into the shadow map alone; the lamps' own batch throws none, so theirs are here too.
+const SHADE = 0.1;
+/** three-sided bars from a to b, r round their middle, and flat plates, as a template */
+function shadeTemplate(bars, plates = []) {
+  const P = [], N = [], tri = (a, b, c) => { const u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], L = Math.hypot(...n) || 1; for (const p of [a, b, c]) { P.push(...p); N.push(n[0] / L, n[1] / L, n[2] / L); } };
+  for (const [a, b, r = SHADE] of bars) {
+    const d = b.map((v, i) => v - a[i]), up = Math.abs(d[1]) > Math.abs(d[2]), at = (p, k) => { const t = (k / 3) * Math.PI * 2, c = Math.cos(t) * r, s = Math.sin(t) * r; return up ? [p[0] + s, p[1], p[2] + c] : [p[0] + c, p[1] + s, p[2]]; }, turn = (up ? d[1] : d[2]) > 0;
+    for (let k = 0; k < 3; k++) { const q = [at(a, k), at(a, k + 1), at(b, k + 1), at(b, k)]; if (!turn) q.reverse(); tri(q[0], q[1], q[2]); tri(q[0], q[2], q[3]); }
+  }
+  for (const q of plates) for (const p of [q, [...q].reverse()]) { tri(p[0], p[1], p[2]); tri(p[0], p[2], p[3]); }
+  const n = P.length / 3; return { pos: new Float32Array(P), nrm: new Float32Array(N), col: new Float32Array(P.length), glow: new Float32Array(n), shade: true };
+}
+/** A lamp as its shadow has it: post, arm, lantern and banners (+z away from the road, as in src/lamp-models.js). */
+function lampShade(look, banner) {
+  const L = LAMP_LOOKS[look], A = L.arm, T = L.lantern, H = L.post.at(-1)[1], z = A ? -A.reach : 0, y = (T.y0 + T.y1) / 2, r = T.r, l = T.long ? T.long / 2 : r;
+  const flat = [[-r, y, z - l], [-r, y, z + l], [r, y, z + l], [r, y, z - l]], cloth = (k) => [[0, 4.3, k * 0.13], [0, 4.3, k * 1.04], [0, 5.82, k * 1.04], [0, 5.82, k * 0.13]];
+  return shadeTemplate([[[0, 0, 0], [0, H, 0]], ...(A ? [[[0, A.y, 0], [0, A.y + A.rise, z], 0.07]] : [])], [flat, [[-r, T.y0, z], [r, T.y0, z], [r, T.y1, z], [-r, T.y1, z]], ...(banner ? [cloth(1), cloth(-1)] : [])]);
+}
+
 // ---- the system ------------------------------------------------------------------------------
 export async function createStreetFurniture(ctx, extra = {}) {
   const t0 = performance.now();
@@ -195,16 +217,22 @@ export async function createStreetFurniture(ctx, extra = {}) {
   const cellOf = (x, z) => {
     const i = Math.floor(x / SF.cell), j = Math.floor(z / SF.cell), key = i * 100003 + j;
     let c = cells.get(key);
-    if (!c) cells.set(key, (c = { near: [], far: [], nearN: 0, farN: 0 }));
+    if (!c) cells.set(key, (c = { near: [], far: [], shade: [], nearN: 0, farN: 0, shadeN: 0 }));
     return c;
   };
+  const shades = new Map();
+  function shadeOf(key, make, at) { if (!shades.has(key)) shades.set(key, make()); const t = shades.get(key), c = cellOf(at.x, at.z); c.shade.push([t, at]); c.shadeN += t.pos.length; }
   for (const it of items) {
     await breathe();
     const [near, far] = pick(it);
     const c = cellOf(it.x, it.z);
     if (near) { c.near.push([near, it]); c.nearN += near.pos.length; }
     if (far) { c.far.push([far, it]); c.farN += far.pos.length; }
+    const high = it.t === 'signpost' ? (it.v === 1 ? 0 : signLayout(it.plates, false).top) : it.t === 'sign' ? 2.6 : it.t === 'blade' ? 3 : 0;
+    if (high) shadeOf(high.toFixed(1), () => shadeTemplate([[[0, 0, 0], [0, high, 0]]]), it);
   }
+  const lights = extra.cityLights;
+  for (let i = 0; i < (lights?.lampLooks?.length ?? 0); i++) shadeOf(`${lights.lampLooks[i]}/${!!lights.banners[i]}`, () => lampShade(lights.lampLooks[i], lights.banners[i]), { x: lamps[i * 4], y: lights.lampY0[i], z: lamps[i * 4 + 1], h: Math.atan2(-lights.lampDirs[i * 2], -lights.lampDirs[i * 2 + 1]) });
   function geometryOf(list, n) {
     const pos = new Float32Array(n), nrm = new Float32Array(n), col = new Float32Array(n), glow = new Float32Array(n / 3), swap = new Float32Array(n / 3).fill(-1);
     let o = 0;
@@ -223,6 +251,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
         for (let k = 0; k < t.pos.length; k++) col[o + k] *= 1 + t.vary[(k / 3) | 0] * tone;
         swap.fill(swapCode(it), o / 3, (o + t.pos.length) / 3);
       }
+      if (t.shade) swap.fill(-2, o / 3, (o + t.pos.length) / 3);
       o += t.pos.length;
     }
     const g = new THREE.BufferGeometry();
@@ -238,6 +267,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
     await breathe();
     if (c.nearN) parts.push({ geometry: geometryOf(c.near, c.nearN), kind: 'street-furniture', far: SF.nearFar });
     if (c.farN) parts.push({ geometry: geometryOf(c.far, c.farN), kind: 'street-furniture-far', near: SF.nearFar, far: SF.far });
+    if (c.shadeN) parts.push({ geometry: geometryOf(c.shade, c.shadeN), kind: 'street-furniture-shade', far: SF.shade, onlyShadow: true });
   }
   // Lambert with one addition: vertices marked aGlow (pay station screens) are lit from inside
   // after dark (ctx.clock.night), a soft pale blue; below 0, sign faces give back their own colour
@@ -249,6 +279,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow;\nattribute float aSwap;\nuniform sampler2D uSwap;\nuniform int uSwapped;\nvarying float vGlow;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vGlow = aGlow;
+if (aSwap < -1.5) transformed = vec3(0.0); // for the shadow map only
 if (aSwap >= 0.0) { // its close-up is drawn: this shape folds up to nothing
   int code = int(aSwap + 0.5);
   if (((uSwapped >> (code >> 16)) & 1) == 1 && texelFetch(uSwap, ivec2(code & 255, (code >> 8) & 255), 0).r > 0.5) transformed = vec3(0.0);
@@ -271,6 +302,7 @@ totalEmissiveRadiance += max(0.0, vGlow) * uNight * vec3(${glowC.r.toFixed(4)}, 
   if (bands) {
     bands['street-furniture'] = { far: SF.nearFar, always: true };
     bands['street-furniture-far'] = { near: SF.nearFar, far: SF.far, always: true };
+    bands['street-furniture-shade'] = { far: SF.shade };
   }
   ctx.culling?.manage(group);
 
@@ -288,7 +320,7 @@ totalEmissiveRadiance += max(0.0, vGlow) * uNight * vec3(${glowC.r.toFixed(4)}, 
     uNight.value = c.clock?.night ?? 0;
     followTier();
     drawn = 0; tris = 0;
-    for (let i = 0; i < ch.count; i++) if (ch.main[i]) { drawn++; tris += ch.tris[i]; }
+    for (let i = 0; i < ch.count; i++) if (ch.main[i] && !ch.onlyShadow[i]) { drawn++; tris += ch.tris[i]; }
   }
   return {
     update, connect, items, batch, group,

@@ -37,6 +37,7 @@ vec4 roomPicture(vec4 part, vec2 q, float per, bool tiles) {
  */
 vec3 glassKit(vec3 o, vec3 d, float wide, float high, int kit, int look, vec4 r, vec4 win, vec3 day, vec3 sun, vec3 L, vec3 lamp, float px, float eye) {
   d = mix(d, vec3(1e-4), vec3(lessThan(abs(d), vec3(1e-4))));
+  if (fract(r.z * 13.7 + r.x * 5.3) < 0.5) { o.x = wide - o.x; d.x = -d.x; L.x = -L.x; win.xz = wide - win.zx; } // every other room the other way round
   vec4 h0 = KIT_AT(kit, 0), h1 = KIT_AT(kit, 1), h3 = KIT_AT(kit, 3), h4 = KIT_AT(kit, 4), k = fract(r * vec4(17.3, 23.7, 31.1, 41.9));
   if (look > 0) { // walls and floor as in the room that is really there (src/front-looks.js)
     int row = ${KIT_NAMES.length + LOT_NAMES.length - 1} + look;
@@ -57,6 +58,7 @@ vec3 glassKit(vec3 o, vec3 d, float wide, float high, int kit, int look, vec4 r,
     int at = ${HEAD} + i * ${PER};
     vec4 A = KIT_AT(kit, at);
     int code = int(A.w + 0.5), type = code & 7;
+    if (A.z > 9.0) A.z = high - A.y;                       // a column, up to the ceiling whatever its height
     // is it anywhere near? (its place and height only: most things are passed by with this one look)
     float ti = type == ${FLAT} ? (A.y - o.y) * inv.y : (A.x - o.z) * inv.z;
     vec3 q = o + d * ti, m;
@@ -105,10 +107,12 @@ vec3 glassKit(vec3 o, vec3 d, float wide, float high, int kit, int look, vec4 r,
         up = (q.y - A.y) / A.z;
         l = dot(q.xz - mid, vec2(way.y, -way.x)) + 0.5 * E.y;
         if (up < 0.0 || up > 1.0 || q.z < 0.03) continue;
+        if (fract(h * 3.3 + r.x) < 0.5) l = E.y - l;       // some turned the other way
       }
       if (l < 0.0 || l > E.y) continue;
       part = KIT_AT(kit, at + 2);
-      part.x += floor(float(((code >> 3) & 7) + 1) * fract(h * 5.3 + r.z * 3.1)) * (part.z + ${((2 * SHEET.pad) / SHEET.w).toFixed(8)});
+      float n = float(((code >> 3) & 7) + 1);              // its versions take turns: no two alike side by side
+      part.x += mod(floor(n * fract(own * 0.61 + r.z * 3.1)) + j, n) * (part.z + ${((2 * SHEET.pad) / SHEET.w).toFixed(8)});
       s = roomPicture(part, vec2(l / E.y, min(up, 1.0)), px + grow * ti, edge);
       if (s.a < 0.01) continue;
       m = vec3(0.0, type == ${FLAT} ? 1.0 : 0.0, 0.0);
@@ -135,18 +139,21 @@ vec3 glassKit(vec3 o, vec3 d, float wide, float high, int kit, int look, vec4 r,
   } else if (n.y < 0.0) {                                  // the ceiling and its lamps
     int f = int(h0.w + 0.5);
     c = f == 3 ? vec3(0.1, 0.095, 0.09) : vec3(0.7, 0.69, 0.66);
-    vec2 q;
     float soft = max(per, 0.02);
-    if (f == 1) { q = abs(fract(p.xz / vec2(3.0, 1.9)) - 0.5) * vec2(3.0, 1.9) - vec2(1.2, 0.07); glow = 4.2 * clamp(0.5 - max(q.x, q.y) / soft, 0.0, 1.0); }
-    else if (f == 2) { q = abs(fract(p.xz / vec2(2.4, 1.8) + vec2(0.0, 0.2)) - 0.5) * vec2(2.4, 1.8) - vec2(0.6, 0.3); glow = 2.4 * clamp(0.5 - max(q.x, q.y) / soft, 0.0, 1.0); }
+    vec2 grid = f == 1 ? vec2(3.0, 1.9) : f == 2 ? vec2(2.4, 1.8) : f == 5 ? vec2(3.0, 5.0) : f == 4 ? vec2(3.0, 1.9) : vec2(1.5, 1.7);
+    grid = S.xz / max(floor(S.xz / grid), 1.0);            // a whole number of fields from wall to wall: none cuts a lamp
+    vec2 q = abs(fract(p.xz / grid) - 0.5) * grid;
+    if (f == 1) { q -= vec2(min(1.2, 0.5 * grid.x - 0.2), 0.07); glow = 4.2 * clamp(0.5 - max(q.x, q.y) / soft, 0.0, 1.0); }
+    else if (f == 2) { q -= vec2(0.6, 0.3); glow = 2.4 * clamp(0.5 - max(q.x, q.y) / soft, 0.0, 1.0); }
     else if (f == 5) {
-      c = vec3(0.4, 0.39, 0.36) * (1.0 - 0.45 * clamp((0.2 - abs(fract(p.x / 6.0) - 0.5) * 6.0) / soft + 0.5, 0.0, 1.0));
-      q = abs(fract(p.xz / vec2(3.0, 5.0) + vec2(0.0, 0.3)) - 0.5) * vec2(3.0, 5.0) - vec2(0.62, 0.06); glow = 4.0 * clamp(0.5 - max(q.x, q.y) / soft, 0.0, 1.0);
-    } else if (f == 4) glow = 3.6 * clamp(0.5 - (abs(fract(p.z / 1.9 + 0.3) - 0.5) * 1.9 - 0.05) / soft, 0.0, 1.0);
-    else { q = (fract(p.xz / vec2(1.5, 1.7) + 0.25) - 0.5) * vec2(1.5, 1.7); glow = 5.0 * clamp(0.5 - (length(q) - 0.085) / soft, 0.0, 1.0); }
+      c = vec3(0.4, 0.39, 0.36) * (1.0 - 0.45 * clamp((0.3 - abs(fract(p.x / 6.0 + 0.5) - 0.5) * 6.0) / soft + 0.5, 0.0, 1.0)); // a beam from column to column (KITS.parking: every 6 m)
+      q -= vec2(0.62, 0.06); glow = 4.0 * clamp(0.5 - max(q.x, q.y) / soft, 0.0, 1.0);
+    } else if (f == 4) glow = 3.6 * clamp(0.5 - (q.y - 0.05) / soft, 0.0, 1.0);
+    else glow = 5.0 * clamp(0.5 - (length(q) - 0.085) / soft, 0.0, 1.0);
   } else {                                                 // walls: paint, a skirting board, and what covers the side ones
-    c = h1.rgb * (0.9 + 0.2 * k.y);
+    c = h1.rgb * (0.86 + 0.24 * vec3(k.y, 0.5 * (k.y + k.z), k.z)); // paint is never quite the same in two rooms
     if (h0.w > 4.5) { if (p.y < 1.0) c = vec3(0.12, 0.23, 0.21); } else if (p.y < 0.1) c *= 0.5;
+    else if (high > 3.3) c *= 1.0 - 0.3 * clamp((p.y - high + 0.9) / max(per, 0.01) + 0.5, 0.0, 1.0) + 0.25 * clamp(0.5 - (abs(p.y - high + 0.92) - 0.045) / max(per, 0.01), 0.0, 1.0); // a high wall: a darker frieze over a moulding
     if (n.x != 0.0 && h1.w > 0.0 && p.y < h3.x) c = roomPicture(KIT_AT(kit, 2), vec2(fract((n.x > 0.0 ? p.z : -p.z) / h1.w), p.y / h3.x), per, true).rgb * 0.92;
   }
   vec3 e3 = min(p, S - p);

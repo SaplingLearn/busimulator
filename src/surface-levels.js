@@ -15,6 +15,8 @@ export const RAIL_DROP = 0.34;
 export const RAIL_BED_Y = -0.24;
 /** Paving between the rails at a crossing, just under the rail heads (DIMS.railTop - RAIL_DROP = -0.10). */
 export const RAIL_PAVING_Y = -0.11;
+/** A paved crossing ends in a concrete header, `head` metres wide and level with the paving; the ballast falls from it to the bed over `fall`. */
+export const CROSSING_END = { head: 0.3, fall: 1.6 };
 /** The reservation's kerbs, metres beyond each main track's centre: from `inner` to `outer`; where a
  *  jersey barrier stands on them they are wider. The fence stands at 2.4. */
 export const RESERVATION = { inner: 2.28, outer: 2.62, innerJersey: 2.06, outerJersey: 2.8 };

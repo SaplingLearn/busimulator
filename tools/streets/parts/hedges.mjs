@@ -10,10 +10,10 @@ export const order = 25;
 export const budget = 4400;
 export const materials = {
   hedges_yew: { color: 0x2f4530, kind: 'leaf', vary: 0.1 },
-  hedges_yew2: { color: 0x547050, kind: 'leaf', vary: 0.12 },
+  hedges_yew2: { color: 0x48633f, kind: 'leaf', vary: 0.12 },
   hedges_yewbody: { color: 0x263a27, kind: 'leaf', vary: 0.1 },
   hedges_box: { color: 0x48683a, kind: 'leaf', vary: 0.1 },
-  hedges_box2: { color: 0x7a9a58, kind: 'leaf', vary: 0.12 },
+  hedges_box2: { color: 0x64884a, kind: 'leaf', vary: 0.12 },
   hedges_boxbody: { color: 0x3a562f, kind: 'leaf', vary: 0.1 },
 };
 const WIDE = 0.62, FOOT = 0.05;
@@ -54,17 +54,20 @@ export function build(S, out) {
     for (let k = 0; k < n; k++) {
       const u = -p.L / 2 + (k + 0.5) * w, v = Math.floor(S.rand(id, p.x + k, p.z) * 4), top = p.top;
       out.stand(p.x + u * C, p.z - u * N, p.h, (o) => {
-        const r = (i, q) => rand(id, v, i, q), W = w * 0.5;
+        const r = (i, q) => rand(id, v, i, q), W = w * 0.5, a = outline(p, k), b = outline(p, k + 1);
+        // where the clipped body is, f of the way from cut to cut: its corners, and its side at a height. A leaf's foot is in it, its tip stands off
+        const at = (c, f) => [a[c][0] + (b[c][0] - a[c][0]) * f, a[c][1] + (b[c][1] - a[c][1]) * f];
+        const side = (f, y, back) => { let P = at(back ? 6 : 0, f); for (const c of back ? [5, 4] : [1, 2, 3]) { const Q = at(c, f); if (y <= Q[1]) return P[0] + (Q[0] - P[0]) * (y - P[1]) / (Q[1] - P[1]); P = Q; } return P[0]; };
         for (let i = 0; i < 58; i++) {
-          const x = (((i * 0.618) % 1) * 2 - 1) * W, m = mats[r(i, 'm') > 0.68 ? 1 : 0], spin = r(i, 's') * 6.28, size = 0.07 + 0.045 * r(i, 'l'), tx = 0.9 * (r(i, 'x') - 0.5), ty = 0.9 * (r(i, 'y') - 0.35);
-          if (i < 34) { const y = 0.1 + (top - 0.12) * Math.pow(r(i, 'h'), 0.75); leaf(o, m, [x, y, -WIDE / 2 - 0.03 + (y < 0.3 ? 0.03 : 0)], [tx, ty, -1], size, spin); } // the face to the walk
-          else if (i < 52) leaf(o, m, [x, top + 0.03, (r(i, 'z') - 0.5) * WIDE * 0.86], [tx, 1, ty], size, spin);
-          else leaf(o, m, [x, 0.25 + (top - 0.3) * r(i, 'h'), WIDE / 2 + 0.02], [tx, ty, 1], size, spin);
+          const x = (((i * 0.618) % 1) * 2 - 1) * W, f = x / w + 0.5, m = mats[r(i, 'm') > 0.68 ? 1 : 0], spin = Math.PI / 2 + (r(i, 's') - 0.5) * 2.4, size = 0.07 + 0.045 * r(i, 'l'), tx = 0.9 * (r(i, 'x') - 0.5), lift = -0.2 - 0.55 * r(i, 'y');
+          if (i < 34) { const y = 0.1 + (top - 0.16) * Math.pow(r(i, 'h'), 0.75); leaf(o, m, [x, y, side(f, y, 0) - size * 0.14], [tx, lift, -1], size, spin); } // the face to the walk
+          else if (i < 52) { const e = r(i, 'x') * 6.28, z = r(i, 'z'), P = at(3, f), Q = at(4, f); leaf(o, m, [x, P[1] + (Q[1] - P[1]) * z + size * 0.22, P[0] + (Q[0] - P[0]) * z], [Math.cos(e), 0.6 + 0.6 * r(i, 'y'), Math.sin(e)], size, spin); }
+          else { const y = 0.25 + (top - 0.35) * r(i, 'h'); leaf(o, m, [x, y, side(f, y, 1) + size * 0.14], [tx, lift, 1], size, spin); }
         }
         for (let i = 0; i < 3; i++) { const x = (i - 1) * W * 0.6 + 0.1 * r(i, 't'); o.quad('timber_dark', [x, 0, -WIDE / 2 * 0.9], [x + 0.05 * (r(i, 'a') - 0.5), 0.2, -WIDE / 2 - 0.004], [x + 0.012 + 0.05 * (r(i, 'a') - 0.5), 0.2, -WIDE / 2 - 0.004], [x + 0.012, 0, -WIDE / 2 * 0.9]); }
       }, { y: FOOT });
     }
-    for (const s of [-1, 1]) out.stand(p.x + s * p.L / 2 * C, p.z - s * p.L / 2 * N, p.h, (o) => { for (let i = 0; i < 24; i++) leaf(o, mats[i % 3 ? 0 : 1], [s * 0.03, 0.12 + (p.top - 0.16) * rand(id, i, 'e'), (rand(id, i, 'f') - 0.5) * WIDE * 0.8], [s, rand(id, i, 'g') - 0.3, 0.8 * (rand(id, i, 'k') - 0.5)], 0.075 + 0.04 * rand(id, i, 'l'), i); }, { y: FOOT });
+    for (const s of [-1, 1]) out.stand(p.x + s * p.L / 2 * C, p.z - s * p.L / 2 * N, p.h, (o) => { for (let i = 0; i < 24; i++) leaf(o, mats[i % 3 ? 0 : 1], [s * 0.012, 0.12 + (p.top - 0.2) * rand(id, i, 'e'), (rand(id, i, 'f') - 0.5) * WIDE * 0.8], [s, -0.2 - 0.55 * rand(id, i, 'g'), 0.8 * (rand(id, i, 'k') - 0.5)], 0.075 + 0.04 * rand(id, i, 'l'), Math.PI / 2 + (rand(id, i, 's') - 0.5) * 2.4); }, { y: FOOT });
   }
 }
 export const solid = (S) => hedges(S).map((p) => ({ x: p.x, z: p.z, h: p.h, w: p.L, d: WIDE, top: p.top + FOOT }));

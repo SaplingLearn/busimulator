@@ -55,7 +55,7 @@ export function setStalls({ S, isLot, isWay, lots, hash }) {
       const dir = lot.dir + turn, ux = Math.cos(dir), uz = Math.sin(dir), vx = -uz, vz = ux, at = (u, v) => [lot.x + ux * u + vx * v, lot.z + uz * u + vz * v], got = [], step = 2 * DEEP + AISLE;
       for (let v0 = -lot.r + (phase * step) / 4; v0 < lot.r; v0 += step) for (const way of [-1, 1]) { // the aisle runs along v0; bays on both sides of it
         let run = [];
-        const flush = () => { if (run.length >= 4) got.push(...run); run = []; };
+        const flush = () => { if (run.length >= 3) got.push(...run); run = []; };
         for (let u = -lot.r; u < lot.r; u += ROW) {
           const v = v0 + way * (AISLE / 2 + DEEP / 2); let ok = true;
           for (let a = -1.1; a <= 1.11 && ok; a += 1.1) for (let b = -DEEP / 2 - 5; b <= DEEP / 2 + 0.4 && ok; b += 1.1) { const [x, z] = at(u + a, v + way * b); ok = isLot(x, z) || (b < -DEEP / 2 && isWay(x, z)); }
@@ -66,7 +66,7 @@ export function setStalls({ S, isLot, isWay, lots, hash }) {
       }
       if (got.length > best.length) best = got;
     }
-    if (best.length >= 8) for (const [x, z, h] of best) put(x, z, h, 1);
+    if (best.length >= 5) for (const [x, z, h] of best) put(x, z, h, 1);
   }
   return { stalls: out, mapped, hash };
 }

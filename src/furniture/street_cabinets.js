@@ -52,7 +52,7 @@ export function place(P) {
   for (const p of P.fronts(6, 0.18)) {
     if (TAKEN.some(([x, z]) => Math.hypot(p.x - x, p.z - z) < 8) || p.main || p.corner > 3.5 || p.corner < 0.9 || p.deep < 2.7 || boxes.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 95)) continue;
     const v = rand(id, p.x, p.z, 'kind') < 0.55 ? 1 : 2, [w, d] = SIZE[v], back = p.deep - d / 2 - 0.09, x = p.x + p.nx * back, z = p.z + p.nz * back, h = P.headingOf(-p.nx, -p.nz); // it looks at the street
-    if (!P.room(x, z, h, w + 0.02, d, { apart: 0.2, wall: true })) continue;
+    if (!P.room(x, z, h, w + 0.02, d, { apart: 0.2 }) || P.opening(p.x + p.nx * p.deep, p.z + p.nz * p.deep, w / 2) || P.collision.solidAt(p.x + p.nx * (p.deep + 0.4), p.z + p.nz * (p.deep + 0.4))?.plain) continue; // (of the plain houses nobody knows the doors)
     P.addBox('streetbox', x, z, h, v, w, d); boxes.push({ x, z });
   }
 }

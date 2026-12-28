@@ -27,8 +27,8 @@ export function build(S, out) {
   for (let s = -40 + 0.3 + D.tieSpacing / 2; s < T.L.length - 1; s += D.tieSpacing, k++) {
     if (!T.on(s, D.tieSpacing / 2)) continue;
     for (const side of [1, -1]) {
-      const v = Math.floor(rand('ballast', s, side) * VARIANTS), st = T.stop(s), low = st ? 1 : T.edge(s, side)?.verge ? 2 : 0;
-      T.put(out, s, side, 0, Y.bed, (o) => {
+      const v = Math.floor(rand('ballast', s, side) * VARIANTS), st = T.stop(s), low = st ? 1 : ['grass', 'ballast'].includes(T.edge(s, side)?.verge) ? 2 : 0;
+      T.put(out, s, side, 0, Y.bed + T.L.bedLift(s), (o) => {
         for (let i = 0; i < STONES - (low === 1 ? 1 : 0); i++) {
           const r = (n) => rand('stone', v, i, n), wide = low === 1 ? 1.35 : low === 2 ? 2.25 : 2.0;
           let z = -1.45 + r(1) * (wide + 1.45), x = (r(2) - 0.5) * D.tieSpacing * 0.98;

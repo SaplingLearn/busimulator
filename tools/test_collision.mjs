@@ -35,6 +35,7 @@ import { spawnSync } from 'node:child_process';
 import { buildCollision, readGlbTriangles, decodeGlbSegments, BLOCK_RIVER, WALL_OUT, GLB_COVER, GLB_STEP_RISE, SPAWN_LNGLAT } from '../src/collision.js';
 import { toWorld, fromWorld } from '../src/frame.js';
 import { aboveLand } from '../src/land.js';
+import { uv as plazaAt } from '../src/marsh-plaza.js';
 import { BAKED_PATH, INPUTS, fingerprint, staleInputs, bakeOpenings, bakeTreads, bakeHiding } from './bake_collision.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -177,8 +178,9 @@ const chapel = col.solids.find((s) => s.name === 'Marsh Chapel');
   check(Math.hypot(sp.x - wx, sp.z - wz) < 1e-9, 'spawn is SPAWN_LNGLAT, not moved by the free-spot search');
   const r = col.resolve(sp.x, sp.z, 0.4);
   check(r.hit === false && r.x === sp.x && r.z === sp.z, 'resolve(spawn, 0.4) does not hit');
-  const c = col.clearance(sp.x, sp.z, 0, HEAD, 60);
-  check(c > 5, 'open ground around the spawn', `${f1(c)} m to the nearest wall`);
+  // (the row of bollards at the plaza's edge is 0.85 m high, and one walks between them: walls and the sculpture are what is higher)
+  const c = col.clearance(sp.x, sp.z, 1, HEAD, 60), low = col.clearance(sp.x, sp.z, 0, HEAD, 60);
+  check(c > 5 && low > 4, 'open ground around the spawn', `${f1(c)} m to the nearest wall, ${f1(low)} m to the nearest thing of any height`);
   // south of the chapel's front and close to it
   const ring = chapel.rings[0];
   let southmost = -Infinity;
@@ -214,6 +216,16 @@ const chapel = col.solids.find((s) => s.name === 'Marsh Chapel');
 // ---- 3. walk north into the chapel ---------------------------------------------------------------
 console.log('\n3. walk north from the spawn into Marsh Chapel');
 {
+  // Straight ahead, the way the player looks at the start: between the lamps, up the steps, to the doors on the chapel's axis.
+  {
+    let { x, z } = col.spawn, inside = false; const sx = -Math.sin(col.spawn.yaw) * 0.12, sz = -Math.cos(col.spawn.yaw) * 0.12;
+    for (let i = 0; i < 300; i++) { const r = col.resolve(x + sx, z + sz, RADIUS); x = r.x; z = r.z; if (col.solidAt(x, z)) inside = true; }
+    const [u, v] = plazaAt(x, z);
+    check(!inside && Math.abs(u) < 1.5 && v > 31, 'straight ahead from the spawn nothing stands before the chapel\'s doors', `ends ${f2(u)} m beside the axis, ${f1(v - 26.5)} m past the foot of the steps`);
+  }
+  // Due north from the spawn, into the chapel's own wall. A clipped shrub, 0.95 m high, stands before that piece of it in the bed
+  // beside the steps (src/marsh-plaza.js) and would stop the walk 2 m short: so the feet are put 1 m up, over the shrub.
+  const FEET = 1;
   // The front edge of the chapel that lies north of the spawn.
   const ring = chapel.rings[0];
   let front = null;
@@ -229,19 +241,19 @@ console.log('\n3. walk north from the spawn into Marsh Chapel');
   let x = col.spawn.x, z = col.spawn.z, entered = false, hits = 0;
   const steps = Math.ceil((gap + 4) / 0.12);
   for (let i = 0; i < steps; i++) {
-    const r = col.resolve(x, z - 0.12, RADIUS);
+    const r = col.resolve(x, z - 0.12, RADIUS, FEET, HEAD + FEET);
     x = r.x; z = r.z;
     if (r.hit) hits++;
-    if (col.solidAt(x, z)) entered = true;
+    const in_ = col.solidAt(x, z, FEET, HEAD + FEET); if (in_) entered = true;
   }
   const stand = z - wallAt(x);
   console.log(`  front wall ${f2(gap)} m north of the spawn; after ${steps} steps of 0.12 m: x ${f2(x)} z ${f2(z)}, ${f2(stand)} m south of the outline (radius ${RADIUS} + wall offset ${WALL_OUT})`);
-  check(!entered && !col.solidAt(x, z), 'never inside the chapel');
+  check(!entered && !col.solidAt(x, z, FEET, HEAD + FEET), 'never inside the chapel');
   check(hits > 0 && stand > RADIUS + WALL_OUT - 0.02 && stand < RADIUS + WALL_OUT + 0.15, 'stopped at the wall, touching it');
-  check(Math.abs(col.clearance(x, z) - RADIUS) < 1e-3, 'resting exactly one radius from the drawn wall', `clearance ${col.clearance(x, z).toFixed(4)}`);
+  check(Math.abs(col.clearance(x, z, FEET, HEAD + FEET) - RADIUS) < 1e-3, 'resting exactly one radius from the drawn wall', `clearance ${col.clearance(x, z, FEET, HEAD + FEET).toFixed(4)}`);
   check(Math.abs(x - col.spawn.x) < 2, 'slid only a little along the (slanted) front', `${f2(Math.abs(x - col.spawn.x))} m sideways`);
   // (b) one giant step (a dt spike): move() sub-steps, a bare resolve() of the far point must not be relied on
-  const far = col.move(col.spawn.x, col.spawn.z, col.spawn.x, col.spawn.z - gap - 12, RADIUS);
+  const far = col.move(col.spawn.x, col.spawn.z, col.spawn.x, col.spawn.z - gap - 12, RADIUS, FEET, HEAD + FEET);
   check(far.hit && !col.solidAt(far.x, far.z) && far.z - wallAt(far.x) > RADIUS + WALL_OUT - 0.02 && far.z > chapel.minZ + 20,
     'a single 26 m move() is stopped by the same wall', `ends ${f2(far.z - wallAt(far.x))} m south of the outline`);
 }

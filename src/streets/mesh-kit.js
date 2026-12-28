@@ -26,7 +26,7 @@ import { landY, sinkPoly } from '../land.js';
 
 export const FIN = { plain: 0, concrete: 1, asphalt: 2, steel: 3, wood: 4, stone: 5, grass: 6, ballast: 7, mesh: 8, lamp: 9, bars: 10, lattice: 11, picket: 12, crushed: 13, bed: 14, rail: 15 };
 /** What one sees through goes into a batch of its own (nets()), where a pixel gets the share the wires have of it. By finish: how it is woven. */
-const NETS = { [FIN.mesh]: { pitch: 0, bar: 0 }, [FIN.bars]: { pitch: 0.13, bar: 0.025 }, [FIN.lattice]: { pitch: 0, bar: 0.03, mesh: 0.3 }, [FIN.picket]: { pitch: 0.09, bar: 0.045 } }, NET_KINDS = Object.keys(NETS);
+const NETS = { [FIN.mesh]: { pitch: 0, bar: 0 }, [FIN.bars]: { pitch: 0.13, bar: 0.025 }, [FIN.lattice]: { pitch: 0, bar: 0.03, mesh: 0.3 }, [FIN.picket]: { pitch: 0.09, bar: 0.045, deep: 0.3 } }, NET_KINDS = Object.keys(NETS);
 // (main: only the river bridge is big enough to be seen from everywhere; rails, walls and barriers along the parkway go earlier)
 const BIG = { x: [-340, -180], z: [-420, -130] }, SMALL_FAR = 650;
 export const TIERS = { main: { far: 1500, cell: 100 }, mid: { far: 200, cell: 60 }, close: { far: 55, cell: 30 } };
@@ -189,7 +189,7 @@ float rbLine(float v, float w) { float d = abs(fract(v - 0.5) - 0.5), a = fwidth
     k += (id - 0.5) * 0.16 * midF + (rbNoise(q * 24.0) - 0.5) * 0.12 * nearF;
     if (!flatTop) { k -= max(rbLine(q.y / 0.6, 0.014), rbLine(c, 0.007)) * 0.30; k -= smoothstep(0.62, 0.95, rbNoise(vec2(q.x * 1.8, q.y * 0.2))) * 0.18 * midF; k -= smoothstep(0.5, -0.9, up) * 0.22; }
   } else if (f == 6.0) { // grass
-    if (flatTop && diffuseColor.g > 0.3) diffuseColor.rgb = lawnAt(diffuseColor.rgb, vWp.xz, wx, wz); // mown, as on the flat ground beside it
+    if (flatTop) { diffuseColor.rgb = lawnAt(diffuseColor.rgb, vWp.xz, wx, wz, rbTilt); rbTilt = -rbTilt; } // mown, as on the flat ground beside it
     else k += (rbNoise(q * 42.0) - 0.5) * 0.34 * nearF + (rbNoise(q * 0.8) - 0.5) * 0.18;
   } else if (f == 7.0) { // ballast and rip-rap
     float s = rbNoise(q * 17.0) * 0.6 + rbNoise(q * 41.0) * 0.4; k += (s - 0.5) * 0.75 * nearF + (rbNoise(q * 2.0) - 0.5) * 0.15;

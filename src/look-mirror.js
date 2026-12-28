@@ -5,6 +5,8 @@
 // lookSky() stands in for it, and for the river the picture of the far side (src/streets/skyline.js). Only a wall or a crown that
 // the picture's upper edge cuts off is taken to go on above it as it is at the edge.
 //
+// After a leap, or a turn to the other side, the last frame is of another place: src/picture.js before() leaves it out then.
+//
 // The frame is read while the next one is drawn. That is allowed because the scene is drawn into multisampled
 // buffers and only copied into this texture afterwards (samples > 0: src/picture.js checks it).
 import * as THREE from 'three';
@@ -33,6 +35,7 @@ vec4 lookMirror(vec3 p, vec3 r, float far, float rough, float jitter, out float 
   vec3 A = vec3(a.xy / a.w * 0.5 + 0.5, 1.0 / a.w), B = vec3(b.xy / b.w * 0.5 + 0.5, 1.0 / b.w), D = B - A; // all three run straight across the picture
   vec2 room = mix(-A.xy, 1.0 - A.xy, step(0.0, D.xy)) / (D.xy + (step(0.0, D.xy) * 2.0 - 1.0) * 1e-6);
   float reach = min(1.0, min(room.x, room.y)), was = 0.0;
+  if (reach <= 0.0) { open = 0.0; return vec4(0.0); } // the place itself was not in that picture
   if (reach < 1.0) open = 0.0;
   // the angle of a pixel: the ground a pixel further on is farther away than the ray that has just left it, by that much times the distance
   float grain = 2.2 / (length(vec3(lookPrevMat[0][1], lookPrevMat[1][1], lookPrevMat[2][1])) * float(textureSize(lookPrevDepth, 0).y));

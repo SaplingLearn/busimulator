@@ -220,7 +220,17 @@ export function createRiver({ data, river, decks, K }) {
     if (o) { mx += o.nx; mz += o.nz; const l = hyp(mx, mz) || 1; mx /= l; mz /= l; const c = Math.max(0.45, mx * e.nx + mz * e.nz); mx /= c; mz /= c; }
     return [(end ? e.bx : e.ax) + mx * d, (end ? e.bz : e.az) + mz * d];
   };
+  /** The parts [t0, t1] of a bank's edge that lie in the open: under a bridge at street level its rim would lie across the road. */
+  const inOpen = (e) => {
+    const n = Math.max(1, Math.round(e.L / 0.4)), out = []; let run = null;
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n, x = e.ax + (e.bx - e.ax) * t, z = e.az + (e.bz - e.az) * t;
+      if ([-0.8, 0, 0.8].some((d) => covered(x + e.nx * d, z + e.nz * d))) run = null; else if (run) run[1] = (k + 1) / n; else out.push((run = [k / n, (k + 1) / n]));
+    }
+    return out;
+  };
   for (const e of edges) {
+    const whole = [[0, 1]], free = inOpen(e);
     const lvl = levelOf(e.p.big), low = rim(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2) < 0, steps = Math.max(1, Math.round(e.L / (low ? 12 : 14))), k0 = kindAt(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2);
     const along = (t) => [e.ax + (e.bx - e.ax) * t, e.az + (e.bz - e.az) * t], tops = Array.from({ length: steps + 1 }, (_, s) => rim(e, ...along(s / steps))), profs = tops.map((y) => PROF[k0](y - lvl)), prof = profs[0];
     const flip = (e.bx - e.ax) * e.nz - (e.bz - e.az) * e.nx > 0; // is the water on the right of a -> b
@@ -229,10 +239,10 @@ export function createRiver({ data, river, decks, K }) {
       if (profs.every((p) => p[j + 1][0] - p[j][0] < 0.01)) continue;
       const A0 = inner(e, prof[j][0], 0), B0 = inner(e, last[j][0], 1), A1 = inner(e, prof[j + 1][0], 0), B1 = inner(e, last[j + 1][0], 1);
       K.tier = j ? 'main' : 'mid'; K.fin = fin; K.col = col; // (the first: a hand's breadth between lawn and bank)
-      for (let s = 0; s < steps; s++) {
-        const m = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], t0 = s / steps, t1 = (s + 1) / steps;
+      for (let s = 0; s < steps; s++) for (const [f0, f1] of prof[j][1] > -0.3 ? free : whole) {
+        const m = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], t0 = Math.max(f0, s / steps), t1 = Math.min(f1, (s + 1) / steps); if (t1 - t0 < 1e-6) continue;
         const a = m(A0, B0, t0), b = m(A0, B0, t1), c = m(A1, B1, t1), d = m(A1, B1, t0);
-        const Y = (n, i) => tops[n] + profs[n][i][1], q = [[a[0], Y(s, j), a[1]], [b[0], Y(s + 1, j), b[1]], [c[0], Y(s + 1, j + 1), c[1]], [d[0], Y(s, j + 1), d[1]]];
+        const Y = (t, i) => { const k = t * steps - s, y0 = tops[s] + profs[s][i][1], y1 = tops[s + 1] + profs[s + 1][i][1]; return y0 + (y1 - y0) * k; }, q = [[a[0], Y(t0, j), a[1]], [b[0], Y(t1, j), b[1]], [c[0], Y(t1, j + 1), c[1]], [d[0], Y(t0, j + 1), d[1]]];
         if (flip) K.quad(q[3], q[2], q[1], q[0]); else K.quad(q[0], q[1], q[2], q[3]);
       }
     }
