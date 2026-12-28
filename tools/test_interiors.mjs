@@ -223,11 +223,12 @@ for (const [ref, bytes, doors] of index.buildings) {
 
 // ---- the doors are the ones the facade drew
 const drawn = new Map(fs.readFileSync(path.join(ROOT, 'tools/interiors/facades.json'), 'utf8').split('\n').filter((l) => l.includes('"ref"')).map((l) => { const o = JSON.parse(l.trim().replace(/,$/, '')); return [o.ref, o]; }));
+const NEXT = { 'way/130209089': 'way/130209090' }; // its main doors stand in the outline of the building next door: the library's in the Link
 for (const [ref, , doors] of index.buildings) {
   if (only.length && !only.includes(ref)) continue;
-  const f = drawn.get(ref);
+  const f = drawn.get(ref), more = drawn.get(NEXT[ref])?.doors ?? [];
   if (!check(!!f, `${ref} is in facades.json`) || !f.doors.length) continue;
-  for (const [x, y, z, , w] of doors) check(f.doors.some((d) => Math.hypot(d[0] - x, d[1] + z) < 0.75 && Math.abs(d[4] - w) < 0.1 && Math.abs(d[5] + (downs.get(ref) ?? 0) - y) < 0.3), `${ref}: its front door is one that is drawn`, `at ${x}, ${z}, ${w} m wide`);
+  for (const [x, y, z, , w] of doors) check([...f.doors, ...more].some((d) => Math.hypot(d[0] - x, d[1] + z) < 0.75 && Math.abs(d[4] - w) < 0.1 && Math.abs(d[5] + (downs.get(ref) ?? 0) - y) < 0.3), `${ref}: its front door is one that is drawn`, `at ${x}, ${z}, ${w} m wide`);
 }
 
 console.log(failures ? `${failures} of ${checks} checks FAILED` : `all ${checks} checks passed`);

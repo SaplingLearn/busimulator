@@ -5,6 +5,7 @@ import math
 from ._builder import seg_dist
 from .library import EAST, INNER, HALL, LINK_IN, LOW, MEET, MID, N, NORTH, S, UNION, WEST, WEST_N
 
+LINK_H, FOYER_H = 4.05, 4.7
 G = 0.08                                                  # between the walls of two rooms
 TEAL, SAGE, RUST, NAVY = "#2f7f86", "#86927f", "#b8622f", "#2d3f5c"
 BACKPACKS = ("#28324a", "#6a3038", "#3c4a40", "#303236", "#b0663a")
@@ -92,8 +93,8 @@ def shell(H):
     a, d = H.to(65.2, q0), H.to(65.2, q1)
     e0, e1 = H.to(90.0, q0), H.to(90.0, q1)
     east = lambda p, q: (lambda k: (p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k))((W(q[1], -0.1) - p[0]) / (q[0] - p[0]))      # where the Link's wall meets the foyer's
-    H.cell("link hall", 0, [a, east(a, e0), east(d, e1), d], h=3.5, floor="mu_quarry", use="lobby")
-    H.cell("foyer", 0, [(W(2.75), 2.75), (23.4, 2.75), (23.4, 19.7), (W(19.7), 19.7)], floor="mu_quarry", walls={0: "mu_stone", 2: "mu_brick"}, use="lounge")
+    H.cell("link hall", 0, [a, east(a, e0), east(d, e1), d], h=LINK_H, floor="mu_quarry", wall="mu_green_grey", ceil="mu_white_flat", use="lobby")
+    H.cell("foyer", 0, [(W(2.75), 2.75), (23.4, 2.75), (23.4, 19.7), (W(19.7), 19.7)], h=FOYER_H, floor="mu_quarry", wall="mu_brick_dark", ceil="mu_soffit", walls={0: "mu_oak"}, use="lounge")
     H.cell("pick-up lobby", 0, [(W(INNER + 0.05), INNER + 0.05), (15.3, INNER + 0.05), (15.3, 24.3), (W(24.3), 24.3)], walls={1: "mu_brick"}, use="vestibule")
     H.cell("services hall", 0, [(W(24.38), 24.38), (MID[0] - G, 24.38), (MID[0] - G, N), (W(N), N)], h=HALL, walls={0: "mu_brick", 3: "mu_stone"}, use="lobby")
     H.cell("study hall", 0, (MID[0], S, MID[1], N), h=HALL, use="study room")
@@ -117,7 +118,7 @@ def shell(H):
 
     # open ways
     way = lambda p, q, at, w, h=2.75: I.opening(r[p], r[q], at=at, w=w, h=h, frame="mu_frame")
-    way("link hall", "foyer", 15.4, 5.2, 2.9), way("foyer", "pick-up lobby", 12.0, 2.8), way("pick-up lobby", "services hall", 11.6, 2.4)
+    way("link hall", "foyer", 15.6, 5.4, 3.2), way("pick-up lobby", "services hall", 11.6, 2.4)
     way("lift lobby", "study hall", 17.6, 2.8), way("help desk", "study hall", 25.6, 3.4), way("court lobby", "study hall", 30.6, 3.6)
     way("tower lobby", "reference hall", 54.0, 1.9, 2.5)
 
@@ -127,6 +128,18 @@ def shell(H):
     gate("gallery", "long exhibition room", 49.6, 1.7, "long exhibition room"), gate("reference hall", "river reading room", 75.4, 1.7, "river reading room")
     H.glass(r["study hall"], r["print room"], 2.6, [(23.0, 1.7, 2, r["print room"])], only=lambda u, v: v > N - 1, h=2.3)
 
+    # the library's entrance: a tall sheet of glass in an oak frame, two pairs of silver doors in it
+    p, q = r["foyer"], r["pick-up lobby"]
+    e, f, _, _ = max(H.shared(p, q), key=lambda x: x[3] - x[2])
+    t = lambda u: p.edge(e)[0][0] - u                       # along that wall, which runs from east to west
+    for u in (11.12, 12.88):
+        o = H.cut("door", p, q, e, f, t(u + 0.8), t(u - 0.8), 0.0, 2.3)
+        I._case(o, "mu_steel", w=0.05), I._sill(o, "mu_dark"), I._leaves(o, "mu_steel", 2, "left", False, 1.0, "auto", "glass")
+    H.pane(H.hole(p, q, e, f, t(13.7), t(10.3), 2.44, LOW - 0.05, "mu_oak"), 0.85, solid=False, dots=False)
+    with I.on_wall(p, *side(p, 12.0, 19.7)) as m:
+        for x0, x1, y0, y1 in ((-2.0, -1.74, 0, LOW + 0.2), (1.74, 2.0, 0, LOW + 0.2), (-1.74, 1.74, LOW - 0.03, LOW + 0.2)):
+            m.box("mu_oak", x0, y0, 0, x1, y1, 0.12, "-z")
+
     # to the street
     glazed = dict(leaves=2, style="glass", glazed=1.0, frame="mu_frame", leaf="mu_frame")
     I.entry(r["court lobby"], 0, **glazed), I.entry(r["court lobby"], 3, **glazed)
@@ -135,11 +148,12 @@ def shell(H):
     if H.link_doors:
         for door in H.link_doors:
             I.entry(r["link hall"], door, **glazed)
-            H.fronts.append(door.u)
-    else:                                                  # the facade shows none yet: two pairs in the third and the fourth bay
-        for u in (71.5, 74.5):
+            if door.v < 12:
+                H.fronts.append(door.u)
+    else:                                                  # an older facade without them: three pairs between the columns, as they are drawn
+        for u in (79.2, 81.4, 83.5):
             p = H.to(u, q0)
-            I.entry(r["link hall"], wall=0, at=p[0], w=1.75, h=2.4, **glazed)
+            I.entry(r["link hall"], wall=0, at=p[0], w=1.75, h=2.2, **glazed)
             H.fronts.append(p[0])
     I.link(r["link hall"], UNION, H.to(*MEET), y=0.0, w=3.0, h=2.6, leaf=None, frame="mu_frame")
 
@@ -196,52 +210,102 @@ def span(a, b, step):
 
 
 def link(H):
-    I, r, rng = H.I, H.r["link hall"], H.b.rng("link")
-    mid = lambda x, y: H.to(65.2 + x, 23.0 + y)
-    for x in (3.0, 7.0, 11.0, 15.0, 19.0, 22.6):
-        for y in (2.6, 7.8):
-            p = mid(x, y)
-            I.ceil_put(r, "mu_lamp", *p), I.light(r, *p, 3.0, 1.0)
-    for x in (13.4, 16.4, 19.4):                          # benches along the north glass, one looks at the avenue from them
-        p = mid(x, 8.3)
-        I.put(r, "bench_pad", *p, 0, tint=SAGE)
-    for x, y in ((11.6, 9.2), (21.4, 9.2), (14.8, 1.3), (21.6, 1.3)):
-        I.put(r, "plant_floor", *mid(x, y))
-    for x in (16.6, 18.8):
-        I.put(r, "bench_pad", *mid(x, 2.0), 180, tint=SAGE)
-    p = mid(3.4, 8.6)
-    I.put(r, "bin_recycling", *p, 0)
-    m = mid(22.3, 5.0)
-    hanging(H, r, *m, 2.98, "LIBRARY", 270, 1.9, "mu_blue", "mu_paper")
-    m = mid(2.6, 5.9)
-    hanging(H, r, *m, 2.98, "STUDENT UNION", 90, 2.4, "mu_blue", "mu_paper")
-    board(H, r, WEST(20.2, -0.1), 20.2, 1.2, 1.5, 0.9, ("QUIET, PLEASE", "READING", "GOING ON"), "mu_yellow", "mu_ink")
-    p = mid(0, 1.5)
-    hang(H, r, "noticeboard_large", *p, 1.0), hang(H, r, "clock_wall", *mid(0, 3.2), 2.6)
-    p = H.fronts
-    u = sum(p) / len(p)
-    H.rug(r, u - 2.4, 11.6, u + 2.4, 14.0, "mu_dark", 0.12)
+    """The hall of the Link: pavers, grey beams on a white ceiling, glass on both sides, the stair along the north glass."""
+    I, r = H.I, H.r["link hall"]
+    at = lambda x, y: H.to(65.2 + x, 23.0 + y)             # metres from its south-west corner
+    tilt = math.degrees(math.atan2(at(10, 0)[1] - at(0, 0)[1], at(10, 0)[0] - at(0, 0)[0]))
+    wide = 10.4
+    for x in (4.4, 8.0, 11.6, 15.2, 18.8, 22.4):           # a beam over every column
+        with I.frame(r, *at(x, 0), tilt) as m:
+            m.box("mu_green_grey", -0.16, LINK_H - 0.36, -wide + 0.02, 0.16, LINK_H - 0.002, -0.02, "+y")
+    for x in (2.6, 6.2, 9.8, 13.4, 17.0, 20.6, 23.6):
+        for y in (1.8, 4.2, 6.6, 9.0):
+            if not (y > 8 and 6 < x < 14):
+                I.ceil_put(r, "mu_lamp_round", *at(x, y))
+        for y in (2.6, 7.6):
+            I.light(r, *at(x, y), 3.2, 1.0)
+    # the stair to the floor above goes up into its dark well; a chain before the first step
+    foot, w, n, go, rise = at(14.4, 8.6), 1.5, 23, 0.29, 0.172
+    with I.frame(r, *foot, tilt + 180) as m:                # x: up the stair, to the west; z: to the north glass
+        for k in range(n):
+            x, y = go * k, rise * (k + 1)
+            m.box("mu_top", x - 0.02, y - 0.05, -w / 2, x + go + 0.01, y, w / 2)
+        L, H1 = go * n, rise * n
+        for s in (-1, 1):
+            a, b = sorted((s * w / 2, s * (w / 2 + 0.06)))
+            for z, q in ((a, -1), (b, 1)):                 # its strings of dark steel, seen from both sides
+                m.quad("mu_dark", *((0, 0, z), (L, H1 - 0.34, z), (L, H1, z), (0, 0.22, z))[::q])
+            m.quad("mu_dark", (0, 0.22, b), (L, H1, b), (L, H1, a), (0, 0.22, a)), m.quad("mu_dark", (0, 0, a), (L, H1 - 0.34, a), (L, H1 - 0.34, b), (0, 0, b))
+            z = (a + b) / 2
+            top = lambda x, h: 0.22 + (H1 - 0.22) * x / L + h
+            for h in (0.25, 0.45, 0.65):
+                m.rod("mu_steel", (0.05, top(0.05, h), z), (L * (1 - (0.09 + h) / H1), H1 - 0.09, z), 0.012, 4)
+            e = L * (1 - 0.95 / H1)
+            m.rod("mu_oak", (-0.1, 1.05, z), (e, top(e, 0.86), z), 0.035, 6)
+            for k in range(5):
+                x = 0.05 + (e - 0.1) * k / 4
+                m.rod("mu_dark", (x, top(x, -0.05), z), (x, top(x, 0.84), z), 0.02, 4)
+        y = LINK_H - 0.006
+        m.quad("mu_dark", (1.9, y, -w / 2 - 0.1), (L + 0.05, y, -w / 2 - 0.1), (L + 0.05, y, w / 2 + 0.1), (1.9, y, w / 2 + 0.1))
+        for s in (-1, 1):
+            m.rod("mu_steel", (-0.2, 0, s * 0.7), (-0.2, 0.95, s * 0.7), 0.025, 6, True)
+        m.rod("mu_red", (-0.2, 0.86, -0.7), (-0.2, 0.86, 0.7), 0.016, 4)
+        m.box("mu_yellow", -0.225, 0.42, -0.5, -0.195, 0.82, 0.5)
+    with I.frame(r, *at(14.4 + 0.23, 8.6), tilt + 90) as m:
+        for i, text in enumerate(("UPPER FLOORS", "CLOSED TODAY", "ENJOY THIS ONE")):
+            I._letters(m, text, 0, 0.735 - 0.115 * i, 0, 0.88, 0.075, 0.009, mat="mu_ink")
+    I.solid(r, [at(14.7, 7.75), at(14.7, 9.45), at(9.0, 9.45), at(9.0, 7.75)], 0, 2.0)
+    I.solid(r, [at(9.0, 7.75), at(9.0, 9.45), at(7.7, 9.45), at(7.7, 7.75)], 1.2, 4.0)
+    # by the library's end: low chairs of oak with blue cushions; a screen; mats at the doors
+    x, y = 21.8, 3.1
+    I.put(r, "table_coffee", *at(x, y), tilt, tint="#c49458")
+    for dx, dy, t in ((-1.25, 0.0, 90), (1.25, 0.0, 270), (0.0, 1.1, 0), (0.0, -1.1, 180)):
+        I.put(r, "chair_lounge", *at(x + dx, y + dy), t + tilt, tint=NAVY, tint2="#c49458")
+    I.put(r, "bench_pad", *at(4.2, 1.7), 180, tint=NAVY), I.put(r, "bench_pad", *at(6.4, 1.7), 180, tint=NAVY)
+    I.put(r, "bench_pad", *at(17.4, 8.7), 0, tint=NAVY)
+    I.put(r, "bin_recycling", *at(3.0, 9.0), 0), I.put(r, "plant_floor", *at(1.0, 9.4)), I.put(r, "plant_floor", *at(10.6, 1.2))
+    p, v = H.fronts, at(16, 0)[1]
+    if p:
+        H.rug(r, min(p) - 1.1, v + 0.45, max(p) + 1.1, v + 2.6, "mu_dark", 0.1)
+    for k, (x, year) in enumerate(((11.4, "2027"), (13.6, "2028"), (15.8, "2029"), (18.0, "2030"))):      # cloths over the doors, a class each
+        with I.frame(r, *at(x + 0.6, 0.16), tilt + 180) as m:
+            m.box(("mu_red", "mu_paper")[k % 2], -0.85, 2.62, -0.01, 0.85, 3.36, 0.01)
+            I._letters(m, year, 0, 3.0, 0.01, 1.2, 0.3, 0.009, mat=("mu_paper", "mu_red")[k % 2])
+    hang(H, r, "tv_wall_small", WEST(12.2, -0.1), 12.05, 1.5)
+    board(H, r, WEST(20.1, -0.1), 20.1, 1.2, 1.5, 0.9, ("QUIET, PLEASE", "READING", "GOING ON"), "mu_yellow", "mu_ink")
+    hanging(H, r, *at(20.4, 5.0), 2.98, "LIBRARY", 270, 1.9, "mu_blue", "mu_paper"), hanging(H, r, *at(2.6, 6.0), 2.98, "FOOD HALL", 90, 2.2, "mu_blue", "mu_paper")
+    hang(H, r, "noticeboard_large", *at(0, 1.6), 1.0), hang(H, r, "clock_wall", *at(0, 3.4), 2.6)
 
 
 def foyer(H):
+    """The brick hall before the library's doors: dark beams with lit panels between them, notice cases, an oak wall."""
     I, r, rng = H.I, H.r["foyer"], H.b.rng("foyer")
-    grid(H, r, span(8.4, 23.0, 3.0), span(3.6, 19.2, 3.1), 1.0)
-    for u, v in ((12.2, 6.2), (18.8, 6.2), (18.8, 12.6)):  # round low tables with four seats
+    y = FOYER_H - 0.012
+    with I.frame(r, 0, 0) as m:
+        for v in span(3.2, 19.4, 2.0):
+            for u in span(8.5, 23.0, 1.32):
+                m.quad("mu_glow", (u - 0.56, y, -v - 0.6), (u + 0.56, y, -v - 0.6), (u + 0.56, y, -v + 0.6), (u - 0.56, y, -v + 0.6))
+            m.box("mu_soffit", 8.1, FOYER_H - 0.3, -v - 1.12, 23.38, FOYER_H - 0.002, -v - 0.88, "+y")
+    for v in span(3.2, 19.4, 3.3):
+        for u in (10.4, 15.4, 20.4):
+            I.light(r, u, v, FOYER_H - 0.6, 1.15)
+    for u, v in ((19.4, 5.8), (19.4, 11.4)):               # round low tables with four seats
         I.put(r, "mu_table_round", u, v)
         for k in range(4):
             t = math.radians(45 + 90 * k)
             I.put(r, "mu_seat_round", u + 1.15 * math.sin(t), v - 1.15 * math.cos(t), 45 + 90 * k + 180, tint=(RUST, SAGE)[k % 2], tint2=(SAGE, NAVY)[k % 2])
         if rng.random() < 0.8:
             I.put(r, rng.choice(("books_open", "papers", "cup_paper")), u + 0.2, v + 0.1, rng.uniform(0, 360), y=0.735, loose=True)
-    for u in (10.2, 14.4, 18.6):                           # paintings on the rough wall to the avenue
+    for u in (10.2, 14.4, 18.6):                           # paintings on the oak wall to the avenue
         hang(H, r, "picture_abstract", u, 2.75, 1.35)
     for u, k in ((16.2, 0), (17.9, 1), (19.6, 2), (21.3, 3)):
         hang(H, r, f"mu_vitrine_{k}", u, 19.7, off=0.31)
     H.words(r, *side(r, 18.75, 19.7), 2.62, "NOW ON SHOW", 0.2, 3.2, "mu_paper", 0.006)
-    for v in (4.2, 9.4, 14.8):
+    for v in (8.6, 14.4):
         I.put(r, "plant_floor", 22.6, v)
-    H.words(r, *side(r, 12.0, 19.7), 3.1, "LIBRARY", 0.34, 2.8, "mu_paper", 0.006)
-    hang(H, r, "clock_wall", 14.5, 19.7, 2.6)
+    I.put(r, "bench_pad", 12.4, 3.9, 180, tint=NAVY), I.put(r, "bench_pad", 14.6, 3.9, 180, tint=NAVY)
+    H.words(r, *side(r, 12.0, 19.7), LOW + 0.08, "LIBRARY", 0.17, 2.2, "mu_ink", 0.12)
+    hang(H, r, "noticeboard", 9.2, 19.7, 1.05), hang(H, r, "clock_wall", 14.7, 19.7, 2.6)
 
 
 def pickup(H):
@@ -283,7 +347,7 @@ def exhibitions(H):
     q = H.r["exhibition room"]
     grid(H, q, span(40.0, 52.6, 3.1), (21.6, 24.9), 1.2)
     for u in (43.0, 46.4, 49.8):
-        I.put(q, "mu_flat_case", u, 22.6)
+        I.put(q, "mu_display_case", u, 22.6)
     for v, k in ((21.4, 1), (23.2, 2), (25.0, 3)):
         hang(H, q, f"mu_vitrine_{k}", 39.5, v, off=0.31)
     for u in (45.2, 47.0, 48.8, 50.6):
@@ -298,7 +362,7 @@ def exhibitions(H):
     for v in (56.9, 63.7, 70.5):
         hang(H, q, "picture_abstract", 45.9, v, 1.35), hang(H, q, "picture_abstract", EAST(v), v, 1.35)
     for v in (57.0, 61.2, 69.0):
-        I.put(q, "mu_flat_case", 48.6, v, 90)
+        I.put(q, "mu_display_case", 48.6, v, 90)
     I.put(q, "bench_pad", 48.6, 65.2, 90, tint=SAGE)
     words(H, q, 48.6, 73.7, 2.3, "WORDS AND CLOTH", 0.26, 3.4, "mu_ink", 0.0), hang(H, q, "picture_set", 48.6, 73.7, 1.2)
     H.strip(q, 0, 0.12, "mu_dark", 0.014)
@@ -346,6 +410,9 @@ def reference(H):
     hang(H, r, "noticeboard_large", 19.22, 55.0, 1.0), hang(H, r, "picture_abstract", 19.22, 57.6, 1.35), hang(H, r, "clock_wall", 14.4, 76.92, 2.7)
     hanging(H, r, 17.3, 73.0, 2.75, "RIVER READING ROOM", 0, 2.6)
     I.put(r, "bin_recycling", 18.1, 60.8, 90), I.put(r, "plant_palm", 10.4, 76.1), I.put(r, "plant_floor", 36.1, 62.0)
+    for k in range(9):                                     # carrels at the quiet end of the shelves
+        u = 25.0 + 1.02 * k
+        hang(H, r, "carrel", u, 73.7), I.put(r, "chair_library", u, 72.72, 180)
     hang(H, r, "magazine_rack", 22.0, 73.7), hang(H, r, "magazine_rack", 23.1, 73.7)
 
 

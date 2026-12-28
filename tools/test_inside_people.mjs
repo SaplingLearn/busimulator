@@ -1,6 +1,6 @@
 // The people in the rooms (src/inside-places.js, src/interiors-people.js), without a browser:
 //
-//   node tools/test_inside_people.mjs [way/277434241 ...]     (-v: also what is fine)
+//   node tools/test_inside_people.mjs [way/277434241 ...] [--dir <folder of a trial build>]     (-v: also what is fine)
 //
 //   places    on every seat there is a seat under him at the height he sits at, and a floor under who stands; no body in a wall,
 //             a table or a cupboard; nobody in a doorway or on a stair; two people are never in one place
@@ -19,8 +19,8 @@ import { createWorld } from '../src/interiors-world.js';
 import { ROOM_MOST, filled, isCounter, isSeat, kindOf, places, plainUse } from '../src/inside-places.js';
 import { TALK } from '../src/inside-lines.js';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), DIR = path.join(ROOT, 'public/interiors');
-const only = process.argv.slice(2).filter((a) => !a.startsWith('-')), verbose = process.argv.includes('-v');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), dirAt = process.argv.indexOf('--dir'), DIR = dirAt > 0 ? path.resolve(process.argv[dirAt + 1]) : path.join(ROOT, 'public/interiors');
+const only = process.argv.slice(2).filter((a) => /^(way|relation)\//.test(a)), verbose = process.argv.includes('-v');
 const T0 = performance.now();
 let failures = 0;
 const check = (ok, what, detail = '') => { if (!ok) failures++; if (!ok || verbose) console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? `  (${detail})` : ''}`); return ok; };

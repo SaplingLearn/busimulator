@@ -10,6 +10,8 @@ The owner asked for the first floor only; the plans of the other floors were rea
 - F2: "Mugar Memorial Library", photograph of the services desk (same series): the west side of the hall.
 - F3: "Mugar - 1st Floor Open Study"; F4: "Riverview Reading Room"; F5: "Mugar Leisure Reading Nook" (July 2026).
 - T1: "Computers & Printing"; T2: "Recreation & Leisure Reading"; T3: "BU Libraries 2 Go"; T4: "Visiting the Libraries"; T5: "Exhibitions"; T6: hours.
+- K1: a public walk with a round camera, KartaView sequence 11433337, 18 June 2025, frames 1431 to 2750: inside the Link and the brick hall before
+  the library's doors.
 - T7: BU Today, 26 July 2012, "New portal for library patrons". T8: `realism/gsu_mugar.md` for the outside.
 
 ## Where things lie
@@ -35,15 +37,23 @@ The owner asked for the first floor only; the plans of the other floors were rea
   pale top, shelves of course books behind it, a hanging board "Library Services", white copiers in a row along the windows, brick at the end.
 - LOOK F4: yellow walls, dark window frames, white tables, blue-green chairs on wheels. LOOK F5: low metal shelves with an oak board on top.
 
+- LOOK K1, the Link: pavers in brown, tan and slate, white ceiling with grey-green beams and round flat lamps, glass both sides, three pairs of silver
+  doors to the avenue under red cloths with the years of the classes, doors to the court on the north side, a dark steel stair with an oak
+  rail along the north glass that goes up to the west, oak chairs with blue cushions, black mats, a wide way east.
+- LOOK K1, the hall behind it: dark brown brick, the same pavers, lit panels between dark beams, an oak wall at its end, notice cases and a
+  screen; in its north wall the library's entrance: a high sheet of glass in an oak frame with silver doors. In the model it is the forward block's
+  ground storey; how large it really is: NOT RESOLVED (in the model it fills the block).
+- READ, the survey of the union's outside of 27 December 2026: the library also has four dark bronze leaves on the avenue side of its forward
+  block (photograph of 2 November 2021). The model's outside does not show them, so there is no way in there.
+
 ## Estimates, and what the model forces
-- The model's forward block has a closed ground storey (concrete to the avenue, glass at the sides); P1 shows nothing there. It is the way from
-  the Link to the lobby: a foyer with benches and paintings.
+- The seats, the show cases and the pictures in the brick hall.
 - The hall is 8.25 m high, because the model's storeys are (5.0 and 4.3 m); the real one looks lower (LOOK F1).
 - The model has two pairs of doors in the avenue courtyard and two at the tower. T8 calls them generic. They lead into a small lobby between
   help desk and washrooms, and into a porch by the north lift. P1 shows no lobby there: help desk and washrooms are narrower for it.
-- The Link's doors to the avenue, its floor, ceiling and furniture. Furniture and its number everywhere. What the pictures and cases show is invented.
+- Furniture and its number everywhere. What the pictures and cases show is invented.
 - No names of rooms, people or the university; words are generic.
 
 ## NOT RESOLVED
 The kind and number of gates; the inside of both special rooms; the inside of the print room and whether it opens to the north hall; ceiling
-heights; which way the Link's doors open; what lies under the forward block. Stairs, lifts and staff rooms are closed doors here.
+heights. Stairs, lifts and staff rooms are closed doors here.

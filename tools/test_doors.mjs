@@ -12,10 +12,11 @@ import { decodeBuilding, decodeKit } from '../src/interiors-data.js';
 import { createWorld } from '../src/interiors-world.js';
 import { edge } from '../src/world-edge.js';
 
-const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../public/interiors');
+const dirAt = process.argv.indexOf('--dir');
+const DIR = dirAt > 0 ? path.resolve(process.argv[dirAt + 1]) : path.join(path.dirname(fileURLToPath(import.meta.url)), '../public/interiors');
 const STEP = 0.15, AWAY = 6.5;      // m: the grid that is walked, and how far from the door one is out
 const BEFORE = 1.3;                 // m past the steps: where one stands to go in
-const only = process.argv.slice(2).filter((a) => a.includes('/')), verbose = process.argv.includes('-v');
+const only = process.argv.slice(2).filter((a) => /^(way|relation)\//.test(a)), verbose = process.argv.includes('-v');
 const read = (f) => { const b = fs.readFileSync(path.join(DIR, f)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 
 if (!fs.existsSync(path.join(DIR, 'index.json'))) { console.log('no public/interiors/index.json: npm run interiors'); process.exit(1); }

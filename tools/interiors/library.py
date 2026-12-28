@@ -57,7 +57,7 @@ def merge(I, b):
     b.W = max(b.W, *(abs(c) for v in b.volumes for p in v.ring for c in p)) + 2      # the file's unit comes from the farthest corner
     doors = []
     for d in o.doors:
-        if d.u > 66 and 22 < d.v < 23.2 and d.y < 0.3:
+        if d.u > 66 and (22 < d.v < 23.2 or 33.2 < d.v < 34.4) and d.y < 0.3:        # to the avenue, and to the court behind
             u, v = to(d.u, d.v)
             doors.append(_facade.Door(d.i, u, v, d.w, d.h, d.y, (d.facing + turn) % 360, d.kind, d.leaf, d.glazed, d.main, d.run, d.recess, d.look, d.leaves, d.hand))
     return to, doors

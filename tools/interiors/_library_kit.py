@@ -7,7 +7,7 @@ from ._materials import M
 
 MATERIALS = {
     # floors, walls, ceilings
-    "mu_carpet": M((74, 62, 54), "checker", 0.6, 0.13), "mu_quarry": M((116, 100, 90), "tile", 0.3, 0.05, 0.15), "mu_plaster": M((222, 216, 202), "plaster"), "mu_slate": M((112, 124, 128), "plaster"),
+    "mu_carpet": M((74, 62, 54), "checker", 0.6, 0.13), "mu_quarry": M((128, 100, 80), "checker", 0.21, 0.2, 0.2), "mu_brick_dark": M((92, 66, 56), "brick"), "mu_soffit": M((92, 88, 82)), "mu_green_grey": M((128, 136, 130)), "mu_white_flat": M((236, 234, 228)), "mu_plaster": M((222, 216, 202), "plaster"), "mu_slate": M((112, 124, 128), "plaster"),
     "mu_ochre": M((214, 170, 92), "plaster"), "mu_brick": M((134, 74, 56), "brick"), "mu_stone": M((158, 153, 144), "concrete", 1.0, 0.1), "mu_band": M((186, 186, 178)), "mu_tiles": M((228, 226, 216), "grid"),
     "mu_beam": M((172, 168, 160), "concrete"), "mu_dark": M((46, 44, 42), gloss=0.15), "mu_frame": M((44, 46, 48), gloss=0.2), "mu_yellow": M((206, 164, 78)),
     # wood, cloth, metal
@@ -214,7 +214,7 @@ def parts(K):
                 m.quad("glass", (-0.70, 0.52, 0.245), (0.70, 0.52, 0.245), (0.70, 1.96, 0.245), (-0.70, 1.96, 0.245)), m.box("mu_dark", -0.008, 0.52, 0.24, 0.008, 1.96, 0.255, "-y+y")
                 P.solid(-0.75, -0.30, 0.75, 0.27, 2.16), P.light(0, 1.7, 0.45, 0.35)
 
-    @part("mu_flat_case")                                  # a flat show case on legs, 1.5 m, papers under glass
+    @part("mu_display_case")                                  # a flat show case on legs, 1.5 m, papers under glass
     def _(m, P):
         for x in (-0.70, 0.66):
             for z in (-0.30, 0.26):
@@ -254,6 +254,13 @@ def parts(K):
             for x0, z0, x1, z1 in ((-0.6, -0.6, 0.6, -0.57), (-0.6, 0.57, 0.6, 0.6), (-0.6, -0.57, -0.57, 0.57), (0.57, -0.57, 0.6, 0.57)):
                 m.quad("mu_white", (x0, -0.01, z0), (x1, -0.01, z0), (x1, -0.01, z1), (x0, -0.01, z1))
             P.light(0, -0.25, 0, 1.2)
+
+    @part("mu_lamp_round", mount="ceiling")                # round flat lamp
+    def _(m, P):
+        n = 14 if P else 7
+        at = lambda k: (0.17 * math.cos(2 * math.pi * k / n), -0.02, 0.17 * math.sin(2 * math.pi * k / n))
+        for k in range(n):
+            face(m, "mu_glow", [(0, -0.02, 0), at(k), at(k + 1)], (0, -1, 0))
 
     def column(name, H):                                   # the hall's round column with a wrapped band of black and white pattern
         @part(name)
