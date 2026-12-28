@@ -37,10 +37,11 @@ Not run: the whole `npm test`, the robot, the bakes other than `streets`.
 |---|---|---|---|---|---|---|---|---|
 | 13:00 west | 462 / 61 | 442 / 65 | 359 / 61 | 366 / 63 | 341 / 62 | 260 / 59 | 190 / 54 | 148 / 48 |
 | 13:00 east | 285 / 60 | 337 / 62 | 347 / 64 | 400 / 70 | 421 / 60 | 423 / 64 | 408 / 65 | 445 / 58 |
-| 18:00 west | 511 / 63 | 454 / 64 | 371 / 61 | 372 / 61 | 349 / 62 | not measured | not measured | not measured |
+| 18:00 west | 511 / 63 | 454 / 64 | 371 / 61 | 372 / 61 | 361 / 62 | 254 / 60 | 206 / 54 | 144 / 49 |
+| 18:00 east | 335 / 61 | 379 / 64 | 371 / 64 | 386 / 67 | 390 / 58 | 420 / 65 | 413 / 68 | 417 / 60 |
 
-These are 24 pictures after a jump, before `keepBudget` has settled. After 100 pictures the worst, 18:00 at s 90 (out of the cut, the whole avenue ahead), is at **453 / 62 and still falling: 3,000 over**; s 240 is at 425 / 63.
-The same view without the ride costs more (13:00, s 90: 527 / 72 against 455 / 65): from the car distant people and small shadows are left out and details end sooner. **18:00 east and the western half at 18:00 are not measured**; see below.
+These are 24 to 30 pictures after a jump, before `keepBudget` has settled. After 100 pictures the worst, 18:00 west at s 90 (out of the cut, the whole avenue ahead), is at **453 / 62 and still falling: 3,000 over**; s 240 is at 425 / 63.
+Some views take more than 62 draw calls, 70 at the most (13:00 east at BU Central). The same view without the ride costs more (13:00, s 90: 527 / 72 against 455 / 65): from the car distant people and small shadows are left out and details end sooner.
 The room costs 6,600 triangles and one draw call, moving door leaves one more, posters one more.
 Memory while riding: about 3,500 bytes a picture, player and figure included, all short-lived numbers; no objects or lists are made.
 
@@ -48,9 +49,6 @@ Memory while riding: about 3,500 bytes a picture, player and figure included, al
 `npm run streets` only if the baked files are older than their sources anyway. Nothing here changes a baked file on purpose, but the places where people wait on the platforms (`people-spots`, baked with the world by vite) are new and are made again by the build.
 
 ## For the lead
-- **A picture that never ends.** In headless Chromium the game froze several times, mostly in the first pictures after entering, once in the middle of a ride: the graphics process works on without end. It happens with SwiftShader and with Mesa, where the
-  pixel threads were the busy ones. **The start branch froze too** (one of four starts, still for at least 24 s), so I do not think the ride causes it, but it froze more often here (about six of fourteen) and I cannot prove it. When every draw is written to the console it never happened in ten starts.
-  The cause is not found. It may have to do with the graphics hangs in CLAUDE.md, "Known problems". It is why 18:00 is only half measured.
 - `area-trolley-look` works in `src/transit.js` too. Mine there: `trains_inside` is gone (now `drawCabin` in `src/tram-inside.js`), the end walls have a way through, the wall behind the driver a pane, wheels end below the floor, `LOD 3`, `hooks`, `sectionAt`, `kit`.
   If it moves a door or changes a length, `SECTIONS` in `src/tram-car.js` must follow; the new test says so.
 
