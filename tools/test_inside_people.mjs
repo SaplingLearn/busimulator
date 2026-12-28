@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { decodeBuilding, decodeKit } from '../src/interiors-data.js';
 import { createWorld } from '../src/interiors-world.js';
-import { ROOM_MOST, classAt, filled, kindOf, places, plainUse } from '../src/inside-places.js';
+import { ROOM_MOST, filled, isCounter, isSeat, kindOf, places, plainUse } from '../src/inside-places.js';
 import { TALK } from '../src/inside-lines.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), DIR = path.join(ROOT, 'public/interiors');
@@ -27,6 +27,9 @@ const check = (ok, what, detail = '') => { if (!ok) failures++; if (!ok || verbo
 const read = (f) => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 const index = JSON.parse(fs.readFileSync(path.join(DIR, 'index.json'), 'utf8')), kit = await decodeKit(read(path.join(DIR, 'kit.bin')));
 const HOURS = [3, 7.5, 9, 10, 12.5, 15, 18, 20, 22], DAYS = [0, 3, 5];
+
+/** Parts with a seat's or a counter's word in their name on which nobody sits and behind which nobody sells. */
+const NOT_FOR_PEOPLE = /child|rocking|high_chair|stacked|table|bench_(joiner|press|flat|electric|sculpt|plants)|workbench|tv_bench|auto_booth|piano|^chairs_|flightcase|(type|trophy|display|suit|book)_?case/;
 
 /** The height of the highest face that looks up at a point between lo and hi, of all furniture of a room: read from the triangles. */
 function under(b, room, x, z, lo, hi) {
@@ -78,7 +81,7 @@ function walk(b, W, r) {
   return { got, n: seen.size };
 }
 
-const sums = {}, all = { seats: 0, stand: 0, soft: 0, rooms: 0 }, wrong = { seat: [], floor: [], body: [], twice: [], door: [], way: [], less: [], full: [], again: [], words: [], private: [] };
+const sums = {}, all = { seats: 0, stand: 0, soft: 0, rooms: 0, sold: 0 }, wrong = { seat: [], floor: [], body: [], twice: [], door: [], way: [], less: [], full: [], again: [], words: [], private: [], staff: [], chairs: [] };
 let campus = null, noon = 0, night = 0, perHouse = 0;
 for (const [ref] of index.buildings) {
   if (only.length && !only.includes(ref)) continue;
@@ -88,9 +91,19 @@ for (const [ref] of index.buildings) {
   const L = s.value, name = (p) => `${ref} ${b.rooms[p.room].name} at ${p.x.toFixed(2)}, ${(-p.z).toFixed(2)}`;
   if (ref === 'way/277434241') campus = { b, W, L };
   const rooms = new Map(); for (const p of L) { if (!rooms.has(p.room)) rooms.set(p.room, []); rooms.get(p.room).push(p); }
+  // what is sold needs somebody who sells it, and chairs before a till are for guests: whatever the room or the part is called
+  const tills = new Set(), chairs = new Map(), P = b.placed;
+  for (let i = 0; i < P.n; i++) { const n = b.parts[P.part[i]]; if (/(^|_)till$/.test(n)) tills.add(P.room[i]); if (isSeat(n)) chairs.set(P.room[i], (chairs.get(P.room[i]) ?? 0) + 1); }
+  for (const i of tills) {
+    const l = rooms.get(i) ?? [], r = b.rooms[i], n = l.filter((p) => p.seat).length, k = chairs.get(i) ?? 0;
+    all.sold++;
+    if (!kindOf(b, r) || !l.some((p) => p.role === 'staff')) wrong.staff.push(`${ref} ${r.name}`);
+    if (k > 3 && n < k * 0.4) wrong.chairs.push(`${ref} ${r.name}: ${n} places on ${k} seats`);
+  }
   L.forEach((p, i) => {
     const r = b.rooms[p.room], u = plainUse(r.use), hips = [p.x - Math.sin(p.turn) * 0.13, p.z - Math.cos(p.turn) * 0.13];
-    if (/bed|bath|wash|double|single|triple|guest|child|closet|kitchen|living|studio/.test(u)) wrong.private.push(name(p));
+    if (/bed|bath|wash|double|single|triple|guest|child|closet|kitchen|living|studio/.test(u) && !tills.has(p.room)) // ("thai kitchen" is a restaurant: it has a till)
+      wrong.private.push(name(p));
     if (p.soft) all.soft++;
     if (p.seat) {
       all.seats++;
@@ -138,6 +151,11 @@ check(!wrong.full.length, 'no room is too full', say(wrong.full));
 check(!wrong.again.length, 'the same hour, the same people', say(wrong.again));
 check(!wrong.private.length, 'bedrooms, bathrooms and kitchens are empty', say(wrong.private));
 check(!wrong.words.length, 'who can be talked to has something to say', say(wrong.words));
+check(!wrong.staff.length, 'somebody behind the counter wherever there is a till', `of ${all.sold}: ${say(wrong.staff)}`);
+check(!wrong.chairs.length, 'and people on the chairs before it', say(wrong.chairs));
+// a part of the kit that is called a seat is one, or is known not to be: else a new chair would stay empty and nobody would notice
+const unknown = [...kit.parts.keys()].filter((n) => /chair|stool|booth|banquet|settee|couch|sofa|bench|counter$|_case$/.test(n) && !isSeat(n) && !isCounter(n) && !NOT_FOR_PEOPLE.test(n));
+check(!unknown.length, 'every seat and counter of the kit is known', unknown.join(', '));
 if (!only.length) check(noon > 400 && night < noon * 0.05, 'full at noon, empty at night', `${noon}, ${night}`);
 
 // ---- 665 Commonwealth Avenue, and a day of it with the picture running
@@ -190,6 +208,5 @@ if (campus) {
   if (globalThis.gc) { gc(); const h0 = process.memoryUsage().heapUsed; for (let i = 0; i < 2000; i++) { clock.seconds += 1e-3; folk.update(1e-3, I, [], 'inside', eye); } const grown = (process.memoryUsage().heapUsed - h0) / 2000; check(grown < 5000, // (nearly all of it in the crowd of the streets and in three.js)
     '665: hardly anything allocated from picture to picture', `${Math.round(grown)} bytes`); }
 }
-void classAt; void kindOf;
 console.log(`${failures ? `${failures} FAILED` : 'ok'}: people in the rooms, ${((performance.now() - T0) / 1000).toFixed(1)} s`);
 process.exit(failures ? 1 : 0);

@@ -16,7 +16,8 @@
 
 import { RADIUS } from './interiors-world.js';
 
-/** What sort of room it is, by the use the generator wrote. Rooms that are not here stay empty: bedrooms, flats, washrooms, stores. */
+/** What sort of room it is, by the use the generator wrote. A room that is not here is known by its furniture (`sells`), or stays
+ *  empty: bedrooms, flats, washrooms, stores. */
 const KINDS = [
   ['cafe', /^(cafe|bakery and cafe|pizza by the slice|noodle bar|restaurant|dining hall|coffee room)$/],
   ['shop', /^(shop|clothes|books|records|phones|optician|bikes|grocer|plants|artshop|furniture|instruments|barber|copy shop|corner shop|record shop|eyewear shop|furniture shop|furniture and lamps|bicycle shop|second-hand clothes|second-hand books|records and guitars|tyres|plant shop|showroom|check-in)$/],
@@ -37,10 +38,31 @@ const NURSERY = new Set(['way/29793571']); // the chairs are for children
 export const plainUse = (use) => use.replace(/^(house ?)?(\d+|[A-Z]) /, '').replace(/( -?\d+[a-z]?)?( \(\d+\))?$/, '');
 export function kindOf(b, room) {
   if (NURSERY.has(b.ref)) return null;
-  const u = plainUse(room.use), k = KINDS.find(([, re]) => re.test(u))?.[0] ?? null;
+  const u = plainUse(room.use), k = KINDS.find(([, re]) => re.test(u))?.[0] ?? sells(b, room);
   if (k === 'workshop' && u === 'workshop' && (room.y < -0.5 || b.floors[room.floor].k < 0 || /-1/.test(room.name))) return null; // a row house's cellar
   if ((k === 'library' || k === 'office' || k === 'commons') && /^\d+ /.test(room.name)) return null;                     // rooms of a row house: somebody's home
   return k;
+}
+
+/**
+ * Whatever a room is called, where there is a till, or a counter and seats before it, something is sold: food where there are seats or
+ * nothing on shelves, else goods; and where there is a desk to ask at, that is a hall. So a restaurant needs no word in KINDS (they have names of their own: "pasta bar", "eat pho").
+ */
+const TILL = /(^|_)till$/;
+const has = new WeakMap(); // building -> [{ till, seats, counter, desk, goods } of each room]
+function sells(b, room) {
+  if (!has.has(b)) {
+    const l = b.rooms.map(() => ({ till: 0, seats: 0, counter: 0, desk: 0, goods: 0 })), P = b.placed;
+    for (let i = 0; i < P.n; i++) {
+      const h = l[P.room[i]], n = b.parts[P.part[i]]; if (!h) continue;
+      if (TILL.test(n)) h.till++; else if (isSeat(n)) h.seats++; else if (/reception|concierge/.test(n)) h.desk++; else if (isCounter(n)) h.counter++; else if (GOODS.test(n)) h.goods++;
+    }
+    has.set(b, l);
+  }
+  const h = has.get(b)[room.i];
+  if (!h.till && h.desk) return 'lobby';
+  if (!h.till && !(h.counter && h.seats > 3)) return null;
+  return h.seats || !h.goods ? 'cafe' : 'shop';
 }
 
 // ---- how full -------------------------------------------------------------------------------------------------------
@@ -104,24 +126,33 @@ export function filled(p, day, hour) {
     if (R.kind === 'church' && d === 0 && hour > 10 && hour < 12) s = 0.5;
     if (R.kind === 'theatre' && hour > 18.6 && d !== 4 && d !== 5 && d !== 6) s = 0; // plays: Thursday to Saturday
   }
-  if (p.role === 'line') s = p.rank / 5 < s * (0.6 + 0.8 * hash(R.seed, R.room, d, slot = Math.floor(hour * 3), 8)) ? 1 : 0; // the line closes up: nobody stands behind a gap
+  if (p.role === 'line') s = p.rank / 5 < s * (0.6 + 0.8 * hash(R.seed, R.room, d, slot = Math.floor(hour * 3), 8 + 16 * (p.desk ?? 0))) ? 1 : 0; // the line closes up: nobody stands behind a gap
   else s = Math.min(s, R.most / R.guests) * p.like;
   return s > 0 && hash(R.seed, p.key, d, slot, 1) < s;
 }
 
 // ---- the parts -------------------------------------------------------------------------------------------------------
-const SEAT = /chair|sofa|bench|stool|seat|pew|swivel|_task|cube|pouf|cds_shell|cds_pod|auto_shell|^booth$|stall$/;
-const NO_SEAT = /child|rocking|high_chair|stacked|bench_joiner|bench_press|bench_flat|bench_electric|bench_sculpt|bench_plants|table|workbench|tv_bench|auto_stall|wc_|auto_shelf|arena|seat_theatre|chairs_|piano/;
+const SEAT = /chair|sofa|bench|stool|seat|pew|swivel|_task|cube|pouf|cds_shell|cds_pod|auto_shell|(^|_)booth$|banquette|settee|couch|ottoman|stall$/;
+const NO_SEAT = /child|rocking|high_chair|stacked|bench_joiner|bench_press|bench_flat|bench_electric|bench_sculpt|bench_plants|table|workbench|tv_bench|auto_stall|auto_booth|wc_|auto_shelf|arena|seat_theatre|chairs_|piano/;
+export const isSeat = (name) => SEAT.test(name) && !NO_SEAT.test(name);
 /** Seats that a part's faces do not say by themselves: [x, z of the front edge, turn], y from the faces there. */
 const SEATS = {
-  booth: [[-0.4, 0.38, 90], [-0.4, 0.88, 90], [0.4, 0.38, -90], [0.4, 0.88, -90]],
   cds_pod: [[0, 0.30, 0]], auto_seats: 'row', auto_seats_4: 'row', auto_seats_desk: 'row', auto_seats_tip: [[-0.78, 0.22, 0], [-0.26, 0.22, 0], [0.26, 0.22, 0], [0.78, 0.22, 0]],
   cds_bench: [[-0.66, 0.29, 0], [0.06, 0.29, 0]], // (its cushion; the laptop lies on the bare oak)
 };
-/** Counters somebody works behind, at -z: how far behind the part's middle; the front, where guests stand, is +z. seat: he sits. */
-const COUNTERS = {
-  auto_counter: 0.72, counter_shop: 0.7, counter_plain: 0.7, counter_pastry: 0.75, bar_counter: 0.75, desk_reception: 0.8, desk_concierge: 0.62, auto_reception: 0.75, checkout: 0.75,
-};
+/** Counters somebody works behind, at -z (the front, where guests stand, is +z): every part called one, the desks of a hall, and glass
+ *  cases as high as a counter. Not the long ones guests help themselves from. */
+const COUNTER = /(^|_)counter(_|$)|^desk_reception$|^desk_concierge$|^auto_reception$|^checkout$|_(sushi|ice|donut|pizza|cake|pastry)_case$/, NO_COUNTER = /stool|counter_(hot|salad)|table/;
+export const isCounter = (name) => COUNTER.test(name) && !NO_COUNTER.test(name);
+/** Where one can stand behind a counter: [along it, from its middle to him, the free circle he needs], the best first. The aisle to the
+ *  machines behind is often hardly wider than a person is deep. Last: at one of its ends. */
+function behind(box) {
+  const out = [], e = Math.max(0, box[1] - 0.15);
+  for (const slim of [0.2, 0.15]) for (const gap of [0.37, 0.3, 0.24, 0.2, 0.17]) if (gap >= slim) for (const dx of [-0.35, 0.35, 0, -e, e]) out.push([dx, box[4] - gap, slim]);
+  for (const dx of [box[0] - 0.3, box[1] + 0.3]) out.push([dx, 0, 0.2]);
+  return out;
+}
+const beside = (d) => [-1, 1].flatMap((side) => [0.1, 0.9, -0.9, 0].map((dx) => [dx, d * side, 0])); // a teacher, on either side of the desk
 const DESKS = { auto_desk_teacher: 0.75, desk_teacher: 0.75, lectern: 0.45, lectern_media: 0.6 };
 const GOODS = /^(auto_shelf_goods|auto_gondola|gondola|shelf_shop|auto_rack$|rack_clothes|rack_round|auto_table_goods|table_display|auto_stand_fruit|display_case|auto_shelf_frames|auto_shelf_pots|bookcase|auto_shelf$|auto_print|noticeboard|auto_board)/;
 export const LAPTOP = 'laptop';
@@ -149,16 +180,21 @@ function shape(kit, name) {
   if (m.has(name)) return m.get(name);
   const part = kit.parts.get(name), s = { part, tops: part ? tops(kit, part) : [], seats: null };
   m.set(name, s);
-  if (part && SEAT.test(name) && !NO_SEAT.test(name) && part.mount !== 'ceiling') s.seats = seats(s, name);
+  if (part && isSeat(name) && part.mount !== 'ceiling') s.seats = seats(s, name);
   return s;
 }
 /** Where one sits on a part: [{ x, z (the front edge), y, turn, deep }]. */
 function seats({ part, tops: T }, name) {
   const [x0, x1, , , z0, z1] = part.box, w = x1 - x0, said = SEATS[name], out = [];
-  let at = said && said !== 'row' ? said : null;
+  let at = said && said !== 'row' ? said : null, zm = Math.min(0.05, z1 - 0.1);
+  if (!at && /(^|_)booth$/.test(name) && w > 1.5) { // two benches across a table, two on each
+    const e = w / 2 - 0.49, d = z1 - z0;
+    at = [90, -90].flatMap((turn) => [0.3, 0.7].map((q) => [turn > 0 ? -e : e, z0 + d * q, turn]));
+  }
   if (!at) {
+    if (z0 > -0.05) zm = (z0 + z1) / 2; // stands with its back to a wall: the middle of the seat is not over its origin
     // the cushion's width at its middle, then so many beside each other
-    const zm = Math.min(0.05, z1 - 0.1), y = [0.0031, 0.12, -0.12, w / 4].map((x) => topAt(T, x, zm, 0.36, 0.82)).find((q) => q !== null) ?? null;
+    const y = [0.0031, 0.12, -0.12, w / 4].map((x) => topAt(T, x, zm, 0.36, 0.82)).find((q) => q !== null) ?? null;
     if (y === null) return null;
     let a = x0, b = x1;
     while (a < 0 && topAt(T, a + 0.0031, zm, y - 0.07, y + 0.07) === null) a += 0.02;
@@ -170,7 +206,7 @@ function seats({ part, tops: T }, name) {
     const c = Math.cos(turn * Math.PI / 180), s = Math.sin(turn * Math.PI / 180), back = 0.12, X = x + 0.0031;
     let f = z, y = null;
     if (f === null) {
-      f = Math.min(0.05, z1 - 0.1); y = topAt(T, X, f, 0.36, 0.82);
+      f = zm; y = topAt(T, X, f, 0.36, 0.82);
       if (y === null) continue;
       while (f < z1 + 0.01 && topAt(T, X, f + 0.01, y - 0.07, y + 0.07) !== null) f += 0.01;
     } else y = topAt(T, X - s * back, f - c * back, 0.36, 0.82) ?? 0.46;
@@ -246,11 +282,11 @@ export function* places(b, world, kit) {
       return false;
     };
     /** Room for somebody who stands: floor under him, nothing in him, no door shut by him. */
-    const stands = (x, z, y, far = 0.8, behind = false) => { // behind: a counter, where nobody else has a way
+    const stands = (x, z, y, far = 0.8, slim = 0) => { // slim: behind a counter, where nobody else has a way: so wide a circle is free
       const g = world.ground(x, z, y);
       if (g === null || Math.abs(g - y) > 0.02 || world.roomAt(x, y + 0.9, z) !== r.i) return false;
-      if (world.resolve(x, z, y, x, z, behind ? 0.2 : 0.24).hit || low(x, z, y, 0.17) || !clearOfDoors(x, z, y, far)) return false;
-      if (!behind) for (const wide of [0.22, 0.38]) { const o = open(x, z, y, wide, 72); if (!o.free || !o.whole) return false; }
+      if (world.resolve(x, z, y, x, z, slim || 0.24).hit || low(x, z, y, Math.min(0.17, slim || 1)) || !clearOfDoors(x, z, y, far)) return false;
+      if (!slim) for (const wide of [0.22, 0.38]) { const o = open(x, z, y, wide, 72); if (!o.free || !o.whole) return false; }
       return true;
     };
     /** Something lower than a step, that the player would climb and a person cannot stand in. */
@@ -265,26 +301,29 @@ export function* places(b, world, kit) {
     // ---- behind the counters, and before the desk of a class (there after the seats: he stands where a way is left)
     let staff = 0;
     const works = () => {
-      for (const i of list) {
-        const n = name(i), back = kind === 'class' ? DESKS[n] : COUNTERS[n];
-        if (!back) continue;
-        const teacher = kind === 'class';
-        if (staff >= (teacher ? 1 : kind === 'cafe' ? 2 : 1)) continue;
-        for (const side of teacher ? [-1, 1] : [-1]) for (const dx of teacher ? [0.1, 0.9, -0.9, 0] : [-0.35, 0.35, 0, -0.7, 0.7]) {
-          const [x, z] = put(i, dx, back * side), high = kit.parts.get(n).box[3];
-          if (staff && mine.some((p) => Math.hypot(p.x - x, p.z - z) < 1.1) || !stands(x, z, P.y[i], teacher ? 0.7 : 0.4, !teacher)) continue;
-          let turn = P.turn[i] + (side < 0 ? 0 : Math.PI);
+      const teacher = kind === 'class', tills = list.filter((k) => TILL.test(name(k)));
+      const toTill = (i) => tills.reduce((d, k) => Math.min(d, Math.hypot(P.x[k] - P.x[i], P.z[k] - P.z[i])), Infinity);
+      const at = list.filter((i) => (teacher ? DESKS[name(i)] : isCounter(name(i)))).map((i) => ({ i, d: toTill(i) }));
+      if (!teacher && tills.length) at.sort((p, q) => p.d - q.d); // who takes the money first
+      const hands = teacher ? 1 : kind === 'cafe' ? Math.max(2, Math.min(4, tills.length)) : 1; // a hall with four tills has four who serve
+      for (const { i, d: money } of at) {
+        const n = name(i);
+        if (staff >= hands) continue;
+        for (const [dx, dz, slim] of teacher ? beside(DESKS[n]) : behind(kit.parts.get(n).box)) {
+          const [x, z] = put(i, dx, dz), high = kit.parts.get(n).box[3];
+          if (staff && mine.some((p) => Math.hypot(p.x - x, p.z - z) < 1.1) || !stands(x, z, P.y[i], teacher ? 0.7 : 0.4, slim)) continue;
+          let turn = P.turn[i] + (dz <= 0 ? 0 : Math.PI);
           if (teacher) { const c = middle(list.filter((k) => shape(kit, name(k)).seats).map((k) => [P.x[k], P.z[k]])); if (c) turn = Math.atan2(c[0] - x, c[1] - z); }
           // a door behind the counter: whoever goes there may pass him
           const past = !teacher && r.ports.some((o) => { if (!world.passable(o)) return false; const f = o.a === r.i ? o.pa : o.pb, [, lz] = local(i, (f[0][0] + f[1][0]) / 2, (f[0][1] + f[1][1]) / 2); return lz < -0.3 && Math.hypot(f[0][0] - x, f[0][1] - z) < 5; }) && !open(x, z, P.y[i], 0.2, 72).whole;
-          add({ role: teacher ? 'teacher' : 'staff', soft: past, x, y: P.y[i], z, y0: P.y[i], turn, does: teacher ? ['give'] : [high < 1.12 && Math.abs(turn - P.turn[i]) < 0.01 ? 'work' : 'stand'], r: past ? 0 : 0.2, rank: staff });
+          add({ role: teacher ? 'teacher' : 'staff', soft: past, x, y: P.y[i], z, y0: P.y[i], turn, does: teacher ? ['give'] : [high < 1.12 && Math.abs(turn - P.turn[i]) < 0.01 ? 'work' : 'stand'], r: past ? 0 : slim || 0.2, rank: staff });
           staff++;
-          if (!teacher && (kind === 'cafe' || kind === 'shop' || kind === 'lobby')) { // whoever is served, and the next ones behind
+          if (!teacher && (kind === 'cafe' || kind === 'shop' || kind === 'lobby') && (!tills.length || money < 1.2)) { // whoever is served, and the next ones behind
             const b0 = kit.parts.get(n).box;
-            for (let k = 0; k < (kind === 'cafe' ? 3 : 1); k++) {
+            for (let k = 0; k < (kind === 'cafe' ? (tills.length > 2 ? 2 : 3) : 1); k++) {
               const [lx, lz] = put(i, dx, b0[5] + 0.42 + 0.75 * k);
               if (!stands(lx, lz, P.y[i], 0.9)) break;
-              add({ role: 'line', x: lx, y: P.y[i], z: lz, y0: P.y[i], turn: P.turn[i] + Math.PI, does: [k ? 'phone' : 'stand'], r: 0.2, rank: k + (kind === 'cafe' ? 0 : 1) });
+              add({ role: 'line', x: lx, y: P.y[i], z: lz, y0: P.y[i], turn: P.turn[i] + Math.PI, does: [k ? 'phone' : 'stand'], r: 0.2, rank: k + (kind === 'cafe' ? 0 : 1), desk: staff });
             }
           }
           break;
@@ -387,6 +426,7 @@ export function* places(b, world, kit) {
     }
     of.most = kind === 'lobby' || kind === 'commons' ? Math.min(28, Math.max(MOST[kind], wide / 13)) : MOST[kind];
     of.guests = Math.max(1, mine.filter((p) => p.role === 'guest').length);
+    if (kind === 'cafe') of.most = Math.min(32, Math.max(MOST.cafe, of.guests * 0.45)); // a large restaurant may be fuller
     out.push(...mine);
     yield;
   }
