@@ -7,7 +7,7 @@ import { footing } from '../src/land.js';
 const STEP = 1, FINE = 0.2, LEVEL = 1.2; // m: the grid, the samples along a step from cell to cell, two levels lie at least so far apart
 
 export function reachOf(w) {
-  const { collision: col, RADIUS, HEIGHT, STEP_UP, edge, groundY } = w, B = edge.box;
+  const { collision: col, RADIUS, HEIGHT, STEP_UP, edge, groundY } = w, box = edge.box, B = { ...box, minX: Math.floor(box.minX), minZ: Math.floor(box.minZ) }; // (whole metres: the grid must not shift with the border, narrow stairs fall between its lines)
   const W = Math.ceil((B.maxX - B.minX) / STEP), H = Math.ceil((B.maxZ - B.minZ) / STEP), X = (c) => B.minX + (c + 0.5) * STEP, Z = (r) => B.minZ + (r + 0.5) * STEP;
   const first = new Float32Array(W * H).fill(NaN), more = new Map(); // the levels of a cell
   const known = (o, y) => Math.abs(first[o] - y) < LEVEL || !!more.get(o)?.some((v) => Math.abs(v - y) < LEVEL);
