@@ -16,19 +16,20 @@ const HIGH = 4.6;                        // m above the sea, so to say: the midd
 /** Which kit stands for a room, by its name or its use; the first that fits. What is not here keeps the room it has: homes, stores, workshops, stairs. */
 const KINDS = [
   [/bicycle|bikes?\b|gear and repair|tyres/, 'bikes'], [/bake|bakery/, 'bakery'], [/noodle|pizza|taqueria|takeaway|take-out|sandwich|burger|counter service/, 'takeaway'],
-  [/restaurant|dining|canteen|commons/, 'dining'], [/\bbar\b|pub|bistro|tavern/, 'bistro'], [/cafe|coffee|tea\b/, 'cafe'], [/grocer|pantry shop|market/, 'grocer'],
+  [/restaurant|dining|canteen|commons/, 'dining'], [/\bbar\b|pub|bistro|tavern/, 'bistro'], [/cafe|coffee|tea\b/, 'cafe'], [/grocer|pantry shop|market|corner store/, 'grocer'],
   [/barber|salon|nails|hair/, 'salon'], [/cloth|boutique|optician|eyewear|shoes/, 'clothes'], [/books?\b|records?\b|artshop|instruments|guitars/, 'books'],
   [/plants|flower/, 'plants'], [/furniture|showroom|movers|gallery/, 'furnishing'], [/phones|copy|print|parcel|post\b/, 'packets'], [/gym|exercise|movement|training/, 'training'],
   [/bank|teller/, 'tellers'], [/reception|check-in|waiting/, 'reception'], [/library|reading|study/, 'reading'], [/lobby|lounge|atrium|hall\b|foyer/, 'lounge'],
   [/classroom|class\b|seminar|meeting|assembly|lecture/, 'meeting'], [/office|studio|computer|\bpc\b/, 'desks'], [/parking|garage/, 'parking'],
 ];
-const NEVER = /laundry|cellar|bed ?room|triple|double|single|kitchen|living|stair|store\b|vestibule|bath|washroom|passage|corridor|closet|boiler|workshop|entrance hall/;
-/** The kit's name for a room { use, name }, or null. */
-export function kitFor(room) {
+const NEVER = /laundry|cellar|bed ?room|triple|double|single|kitchen|living|stair|(?<!corner )store\b|vestibule|bath|washroom|passage|corridor|closet|boiler|workshop|entrance hall/;
+/** The kit's name for a room { use, name }, or null. sold: what src/inside-places.js makes of its furniture (kindOf), for a name nobody thought of here. */
+const SOLD = { cafe: 'cafe', shop: 'boutique' };
+export function kitFor(room, sold = null) {
   const words = `${room.use ?? ''} ${room.name ?? ''}`.toLowerCase();
   if (NEVER.test(words)) return null;
   for (const [is, kit] of KINDS) if (is.test(words)) return kit;
-  return null;
+  return SOLD[sold] ?? null;
 }
 
 const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), srgb = (v) => Math.round(255 * Math.min(1, v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));

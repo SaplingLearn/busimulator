@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { FAR, INSIDE_GLSL, NEAR, isPane, panesOf, toPane } from '../src/glass-inside.js';
+import { kindOf } from '../src/inside-places.js';
 import { decodeBuilding } from '../src/interiors-data.js';
 import { CELL, STEP, collectLooks, coloursOf, frontUniforms, kitFor, useFronts } from '../src/front-looks.js';
 import { KIT_NAMES } from '../src/room-kits.js';
@@ -29,7 +30,7 @@ for (const [ref] of index.buildings) {
   const list = panesOf(b, (x, z) => [b.x + x * cos + z * sin, b.z - x * sin + z * cos]);
   houses++; panes += list.length;
   for (const i of new Set(list.map((p) => p.o.a))) { // the made-up room seen from farther off: its kind and colours
-    const room = b.rooms[i], kit = kitFor(room); if (!kit) continue;
+    const room = b.rooms[i], kit = kitFor(room, kindOf(b, room)); if (!kit) continue;
     ok(KIT_NAMES.includes(kit), `${ref}: ${room.name}: no such kit as ${kit}`);
     const [wall, floor] = coloursOf(b, room); if (!wall || !floor) { bare.push(`${ref} ${room.name}`); continue; }
     ok([...wall, ...floor].every((v) => v >= 0 && v <= 1), `${ref}: ${room.name}: no colour`);
@@ -63,6 +64,6 @@ for (const [p, kit] of asked) {
 }
 ok(asked.length > 100 && wrong < asked.length * 0.03, `${wrong} of ${asked.length} wide panes find another kind of room`);
 ok(bare.length < 12, `rooms without a wall or a floor: ${bare.join(', ')}`);
-for (const [name, kit] of [['bicycle shop', 'bikes'], ['bakery and cafe 0', 'bakery'], ['lobby 0', 'lounge'], ['bedroom 0b', null], ['laundry -1', null], ['dining hall 0', 'dining'], ['staff kitchen -1', null], ['noodle bar', 'takeaway']]) ok(kitFor({ name, use: '' }) === kit, `${name}: ${kitFor({ name, use: '' })}`);
+for (const [name, kit] of [['bicycle shop', 'bikes'], ['bakery and cafe 0', 'bakery'], ['lobby 0', 'lounge'], ['bedroom 0b', null], ['laundry -1', null], ['dining hall 0', 'dining'], ['staff kitchen -1', null], ['noodle bar', 'takeaway'], ['corner store 0', 'grocer'], ['cellar store -1', null]]) ok(kitFor({ name, use: '' }) === kit, `${name}: ${kitFor({ name, use: '' })}`);
 ok(panes > 300, `only ${panes} panes in ${houses} houses`);
 console.log(`front glass: ${checks} checks, ${panes} panes of ${houses} houses; ${file.looks.length} looks, ${image.width} x ${image.height} cells, ${(JSON.stringify(file).length / 1024).toFixed(1)} kB, ${wrong} of ${asked.length} wide panes with a neighbour's kind, ${bare.length} rooms without colours`);
