@@ -31,7 +31,7 @@ const args = process.argv.slice(2), dirAt = args.indexOf('--dir');
 const DIR = dirAt < 0 ? path.join(ROOT, 'public/interiors') : path.resolve(args.splice(dirAt, 2)[1]);
 const only = args.filter((a) => !a.startsWith('-')), verbose = args.includes('-v');
 const MAX_ALL = 25e6, MAX_ONE = (ref) => (LARGE.has(ref) ? 700e3 : 400e3), MAX_TRIS = 250_000;
-const LARGE = new Set(['way/1007090939', 'way/130209090', 'way/130209089', 'way/102384832', 'way/29650741', 'way/93458629']); // LARGE of tools/interiors/_format.py
+const LARGE = new Set(['way/1007090939', 'way/130209090', 'way/130209089', 'way/102384832', 'way/29650741', 'way/93458629', 'way/256604722']); // LARGE of tools/interiors/_format.py
 const GRID = 0.25, BODY = 0.35;
 
 let failures = 0, checks = 0;
