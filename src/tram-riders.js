@@ -11,8 +11,8 @@
 import { CAR, CARS, DOORS, PLACES, SECTIONS, alightAt, alighting, fullness, hash, headingOf, lookOf, toCar, toWorld } from './tram-car.js';
 import { POSE } from './poses.js';
 
-const WALK = 1.05, FIRST = 25, DETAIL = 0.34; // m/s in the aisle; so many at most from the start (the rest of the places is for those who get on); share of the crowd's distance for the finest body
-const SITS = [POSE.sit, POSE.sitPhone, POSE.sitPhone, POSE.sitLegs, POSE.sitForward], STANDS = [POSE.stand, POSE.phone, POSE.phone, POSE.arms, POSE.wait];
+const WALK = 1.05, FIRST = 25, DETAIL = 0.22; // m/s in the aisle; so many at most from the start (the rest of the places is for those who get on); share of the crowd's distance for the finest body
+const SITS = [POSE.sit, POSE.sitPhone, POSE.sitPhone, POSE.sitLegs], STANDS = [POSE.stand, POSE.phone, POSE.phone, POSE.arms, POSE.wait];
 const HERE = 1, IN = 2, OUT = 3, WAITS = 4;
 
 export function createTramRiders({ people }) {

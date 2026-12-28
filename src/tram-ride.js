@@ -259,7 +259,7 @@ export function createTramRide(ctx, { people = null } = {}) {
     get distance() { return on ? -1 : A[FAR] < Infinity ? A[FAR] : 0.5; },
     get hint() {
       if (still) return ''; if (note) return note;
-      if (!on) return nearK >= 0 && player.rideState === 0 && !player.indoors ? (leaves(P2f()) ? NO_FARTHER : P2.u < DOORS.close - 1 ? HINT_ON : '') : byStairs() ? DOWN : '';
+      if (!on) return nearK >= 0 && player.rideState === 0 && !player.indoors ? (P2f().stop < 0 ? '' : leaves(P2) ? NO_FARTHER : P2.u < DOORS.close - 1 ? HINT_ON : '') : byStairs() ? DOWN : '';
       if (after) return '';
       if (holding >= 0 && A[HELD] >= 1) return HOLDS;
       if (leaves(P)) return P.stop >= 0 && P.u > DOORS.from && me.w > 0.4 && !(open & (1 << doorBeside(me.d))) && doorBeside(me.d) >= 0 ? OTHER_DOOR : LAST_STOP;
@@ -277,7 +277,7 @@ export function createTramRide(ctx, { people = null } = {}) {
       }
       if (still) return false;
       if (nearK >= 0 && !player.indoors && player.rideState === 0) {
-        P2f(); if (leaves(P2)) { say(NO_FARTHER); return true; } if (P2.u > DOORS.close - 1) return false;
+        if (P2f().stop < 0) return false; if (leaves(P2)) { say(NO_FARTHER); return true; } if (P2.u > DOORS.close - 1) return false;
         toCar(F2, player.position.x, player.position.z, c2); const k = nearK; boardedAt = P2.stop; board(near.dir, near.n, c2.d, c2.w); auto = 10 + k; return true;
       }
       if (byStairs()) { go(down); return true; }
