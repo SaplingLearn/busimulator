@@ -25,11 +25,11 @@ AISLE = (33.4, 37.0)                                      # the dark planks run 
 COLS_U = (22.5, 30.9, 39.4, 47.8, 56.3)                   # lines of columns: the seven bays of the front
 COLS_V = (14.15, 22.6, 31.0, 39.5, 47.9)
 # the rooms' outlines, inner faces of their walls
-LOBBY = (22.35, 4.56, 47.75, 14.0)
+LOBBY = (22.35, 4.56, 47.82, 14.02)
 FOOD = [(12.0, 14.3), (53.7, 14.3), (53.7, 35.8), (64.8, 35.8), (64.8, 39.45), (66.35, 39.45), (66.35, 50.0), (12.0, 50.0)]
-COFFEE = [(48.1, 0.35), (64.36, 0.35), (64.36, 10.47), (66.03, 10.47), (66.03, 17.12), (54.0, 17.12), (54.0, 14.0), (48.1, 14.0)]
+COFFEE = [(48.1, 0.35), (64.36, 0.35), (64.36, 10.47), (66.03, 10.47), (66.03, 17.12), (54.0, 17.12), (54.0, 14.02), (48.1, 14.02)]
 SHOP = (5.93, 0.35, 22.1, 14.0)
-PASSAGE = (54.0, 23.3, 64.6, 35.5)
+PASSAGE = (53.98, 23.3, 64.6, 35.5)
 LINK = (65.0, 29.0, 3.0, 2.6)                             # the way into the Link: u, v of its middle, width, height
 # the openings of the food court: from, to, height
 TO_LOBBY, TO_COFFEE, TO_PASSAGE, TO_COURT, TO_COURT_EAST = (30.0, 41.0, 3.3), (48.6, 53.0, 3.0), (26.5, 31.5, 3.0), (31.5, 38.7, 3.3), (46.0, 60.0, 3.3)
@@ -164,7 +164,17 @@ def build(I, b):
     H = House(I, b)
     # the doors under the colonnade; those of the Link (u over 65) are the library's
     H.doors = [d for d in b.doors if min(d.facing % 360, -d.facing % 360) < 20 and d.v < 6 and LOBBY[0] < d.u < LOBBY[2]]
-    from . import _union_lobby as lobby
+    from . import _union_food as food, _union_lobby as lobby, _union_rooms as rooms
     lobby.shell(H)
+    rooms.shell(H)
+    food.shell(H, FOOD)
+    for n in sorted(k for k in H.r if k.startswith("food ")):
+        try:
+            H.way(H.r["entry lobby"], H.r[n], *TO_LOBBY)
+        except ValueError:                                 # not a room at the lobby
+            pass
+    rooms.food_ways(H)
     windows(H)
     lobby.furnish(H)
+    rooms.furnish(H)
+    food.furnish(H)
