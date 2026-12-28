@@ -34,6 +34,7 @@ import * as THREE from 'three';
 import { decodeBuilding, decodeKit } from './interiors-data.js';
 import { DIM, Inside } from './interiors-building.js';
 import { createInsiders } from './interiors-people.js';
+import { hojoFeet } from './hojo-deck.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 const FETCH = 40;                 // m from a front door: its building is loaded
@@ -56,6 +57,7 @@ const HOLD = 0.9;                 // s a door stays open behind you
 const LIFT_TIME = 1.5;            // s between the doors closing and opening
 const FACE_OUT = 0.12;            // m: how far the drawn door's hardware stands out from its leaf
 const SLAB = 0.25;               // m of depth, about, into which the inside is squeezed behind an open door
+const deckFeet = (x, y, z) => Math.max(0, hojoFeet(x, y, z)); // what the outdoors' collision is asked with before a front door: 0, but not on the hotel's deck
 const DAY_GAIN = 2.1;             // what the eye makes of a room by day, against the light outdoors
 const LAMP_GAIN = 2.4;            // and of a room lit by lamps
 const LAMP_COLOR = 0xffe2bc;
@@ -207,7 +209,7 @@ export function createInteriors(ctx, target, say = () => null) {
     h.steps = null;
     const I = h.inside;
     I.fronts = I.world.entries.map((e) => I.world.prepare(e, doors.find((d) => d.ref === I.ref && d.port === e.port.i)?.run ?? 0,
-      (x, z) => { const [a, c] = I.toWorld(x, z); return collision.isFree(a, c, player.radius ?? 0.35); }));
+      (x, z) => { const [a, c] = I.toWorld(x, z), f = deckFeet(a, I.data.down, c); return collision.isFree(a, c, player.radius ?? 0.35, f, f + 1.75); }));
     inner.add(I.group);
     I.group.visible = false;
     I.group.updateMatrixWorld(true);
@@ -250,7 +252,7 @@ export function createInteriors(ctx, target, say = () => null) {
       if (e && W.roomAt(lx, feet + 0.9, lz) < 0) { // on the steps outside
         q = W.onSteps(e, lx, lz, ox, oz);
         if (!q) {
-          const r = collision.resolve(x, z, player.radius ?? 0.35, 0, 1.75), [nx, nz] = I.toLocal(r.x, r.z);
+          const f = deckFeet(x, feet, z), r = collision.resolve(x, z, player.radius ?? 0.35, f, f + 1.75), [nx, nz] = I.toLocal(r.x, r.z);
           if (W.inFront(e, nx, nz, 0.4)) feet = W.approach(e, W.atEntry(e.port, nx, nz).d);
           return r;
         }

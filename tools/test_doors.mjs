@@ -11,6 +11,7 @@ import { loadWorld } from './robot/world.mjs';
 import { decodeBuilding, decodeKit } from '../src/interiors-data.js';
 import { createWorld } from '../src/interiors-world.js';
 import { edge } from '../src/world-edge.js';
+import { hojoFeet } from '../src/hojo-deck.js';
 
 const dirAt = process.argv.indexOf('--dir');
 const DIR = dirAt > 0 ? path.resolve(process.argv[dirAt + 1]) : path.join(path.dirname(fileURLToPath(import.meta.url)), '../public/interiors');
@@ -21,14 +22,16 @@ const read = (f) => { const b = fs.readFileSync(path.join(DIR, f)); return b.buf
 
 if (!fs.existsSync(path.join(DIR, 'index.json'))) { console.log('no public/interiors/index.json: npm run interiors'); process.exit(1); }
 const world = await loadWorld(), kit = await decodeKit(read('kit.bin')), N = Math.ceil(AWAY / STEP) + 2, W = 2 * N + 1;
-const free = (x, z) => world.collision.isFree(x, z, world.RADIUS - 0.03, 0.3, 1.75);
+let level = 0;                      // m: what the house stands on, where that is not the street (the hotel's deck)
+const up = (x, z) => Math.max(0, hojoFeet(x, level, z));
+const free = (x, z) => world.collision.isFree(x, z, world.RADIUS - 0.03, up(x, z) || 0.3, up(x, z) + 1.75);
 let doors = 0, shut = 0, past = 0;
 for (const [ref, , list] of JSON.parse(fs.readFileSync(path.join(DIR, 'index.json'), 'utf8')).buildings) {
   if (only.length && !only.includes(ref)) continue;
-  const b = await decodeBuilding(read(`${ref.replace('/', '-')}.bin`)), inside = createWorld(b, kit), c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+  const b = await decodeBuilding(read(`${ref.replace('/', '-')}.bin`)), inside = createWorld(b, kit), c = Math.cos(b.yaw), s = Math.sin(b.yaw); level = b.down;
   const toWorld = (x, z) => [b.x + x * c + z * s, b.z - x * s + z * c];
   for (const e of inside.entries) {
-    const o = e.port; inside.prepare(e, list.find((d) => d[7] === o.i)?.[6] ?? 0, (x, z) => world.collision.isFree(...toWorld(x, z), world.RADIUS)); // as src/interiors.js does
+    const o = e.port; inside.prepare(e, list.find((d) => d[7] === o.i)?.[6] ?? 0, (x, z) => { const q = toWorld(x, z); return world.collision.isFree(...q, world.RADIUS, up(...q), up(...q) + 1.75); }); // as src/interiors.js does
     const mx = (o.pb[0][0] + o.pb[1][0]) / 2, mz = (o.pb[0][1] + o.pb[1][1]) / 2, [ox, oz] = toWorld(mx, mz), seen = new Uint8Array(W * W), todo = [];
     if (edge.distance(ox, oz) < 0) { past++; if (verbose) console.log(`  past the border by ${(-edge.distance(ox, oz)).toFixed(1)} m: ${ref} door ${inside.entries.indexOf(e)} at ${ox.toFixed(1)}, ${oz.toFixed(1)}`); continue; }
     const go = (i, j) => { const k = (j + N) * W + i + N; if (Math.abs(i) > N || Math.abs(j) > N || seen[k] || !free(ox + i * STEP, oz + j * STEP)) return; seen[k] = 1; todo.push([i, j]); };

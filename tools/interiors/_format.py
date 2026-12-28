@@ -5,6 +5,8 @@ import math
 
 from closeup.land import DOWN
 
+LEVEL = {**DOWN, "way/316156067": 0.92}                      # how far under or over the avenue the ground of a whole inside lies: the lobby on the hotel's deck (src/hojo-data.js)
+
 from ._builder import NEXT, OUTDOORS, holes_out, without
 from ._materials import GLOW, KINDS, M, hex_rgb
 from ._mesh import convex
@@ -404,7 +406,7 @@ def building_file(I, mats):
     again = [[i, j, move(d)] for i, (j, d) in enumerate(like) if j != i]
     ks = sorted(I.floors)
     ring = lambda r: [r3(x) for p in r for x in p]
-    head = {"v": 1, "ref": b.ref, "unit": unit, "x": round(b.x, 3), "z": round(b.z, 3), "yaw": round(b.yaw, 6), **({"down": DOWN[b.ref]} if b.ref in DOWN else {}), "quads": len(q), "opaque": ng, "placed": len(pieces),
+    head = {"v": 1, "ref": b.ref, "unit": unit, "x": round(b.x, 3), "z": round(b.z, 3), "yaw": round(b.yaw, 6), **({"down": LEVEL[b.ref]} if b.ref in LEVEL else {}), "quads": len(q), "opaque": ng, "placed": len(pieces),
             "mats": table.values(), "names": table.names, "parts": parts, "tints": tints,
             "floors": [[k, r3(I.floors[k][0]), r3(I.floors[k][1]), I.floors[k][2]] for k in ks],
             "rooms": [[ks.index(r.k), r.name, r.o["use"], r3(r.y), r3(r.h), 1 if r.o["lamps"] == "always" else 0, ring(r.ring), [[r3(x) for x in v] for v in r.floor_voids], [[r3(x) for x in v] for v in r.ceil_voids],
@@ -428,6 +430,6 @@ def building_file(I, mats):
         n = (-o.n[0], -o.n[1])
         q0 = b.world(c[0] + n[0], c[1] + n[1])
         yaw = math.atan2(-(q0[0] - x), -(q0[1] - z))
-        entries.append([round(x, 3), round(o.y0 + DOWN.get(b.ref, 0), 3), round(z, 3), round(yaw, 5), r3(o.w), r3(o.y1 - o.y0), r3(D.run), i])
+        entries.append([round(x, 3), round(o.y0 + LEVEL.get(b.ref, 0), 3), round(z, 3), round(yaw, 5), r3(o.w), r3(o.y1 - o.y0), r3(D.run), i])
     stats = {"quads": len(q), "tris": sum(1 if a[2] == a[3] else 2 for a in q.pos), "placed": len(pl), "rooms": len(I.rooms), "same": sum(j != i for i, (j, _) in enumerate(like)), "links": [(to, x, z, ports[k][11], ports[k][12] - ports[k][11], o_w(ports[k])) for k, to, x, z in links]}
     return pack(b"BIN1", head, cols), entries, parts, stats

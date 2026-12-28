@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { buildCollision, decodeGlbSegments, BAKED_SEGMENTS_PATH } from '../src/collision.js';
 import { decodeBuilding, decodeKit, inRing } from '../src/interiors-data.js';
 import { createWorld, RADIUS } from '../src/interiors-world.js';
+import { hojoFeet } from '../src/hojo-deck.js';
 import { createLight } from '../src/interiors-light.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -66,7 +67,7 @@ const collision = buildCollision({
 const world = (b, x, z) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw); return [b.x + x * c + z * s, b.z - x * s + z * c]; };
 const local = (b, x, z) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw), dx = x - b.x, dz = z - b.z; return [dx * c - dz * s, dx * s + dz * c]; };
 const entered = (b) => b.ports.some((o) => o.kind === 'entry');
-const downs = new Map(); // how far a house stands under the avenue's level (tools/closeup/land.py DOWN)
+const downs = new Map(); // how far a house stands under the avenue's level (tools/closeup/land.py DOWN); over it on the hotel's deck, where the outside's own heights have it in them already
 const nextDoor = new Map(); // decoded a second time: what is next to somebody's way out
 
 for (const [ref, bytes, doors] of index.buildings) {
@@ -105,13 +106,14 @@ for (const [ref, bytes, doors] of index.buildings) {
   downs.set(ref, b.down);
   const W = createWorld(b, kit), cos = Math.cos(b.yaw), sin = Math.sin(b.yaw);
   const toWorld = (x, z) => [b.x + x * cos + z * sin, b.z - x * sin + z * cos], toLocal = (x, z) => [(x - b.x) * cos - (z - b.z) * sin, (x - b.x) * sin + (z - b.z) * cos];
+  const up = (x, z) => Math.max(0, hojoFeet(x, b.down, z)), free = (p) => { const [x, z] = toWorld(...p); return collision.isFree(x, z, BODY, up(x, z), up(x, z) + 1.75); }; // (on the hotel's deck)
   for (const d of b.doors) d.open = 1;
   check(W.entries.length + b.links.length > 0 && doors.length === W.entries.length, `${ref}: a front door, or a way in from next door`);
   const starts = [];
   for (const e of W.entries) {
     const d = doors.find((q) => q[7] === e.port.i), at = `${ref}: front door ${W.entries.indexOf(e)}`;
     if (!d) { fail(`${at} is in the index`); continue; }
-    W.prepare(e, d[6], (x, z) => collision.isFree(...toWorld(x, z), BODY));
+    W.prepare(e, d[6], (x, z) => free([x, z]));
     if (!check(e.reach < 9, `${at}: pavement in front of it`)) continue;
     const o = e.port, mx = (o.pb[0][0] + o.pb[1][0]) / 2, mz = (o.pb[0][1] + o.pb[1][1]) / 2;
     const [ix, iz] = [mx + o.n[0] * (o.gap + 0.6), mz + o.n[1] * (o.gap + 0.6)];
@@ -122,7 +124,7 @@ for (const [ref, bytes, doors] of index.buildings) {
         const g = Math.hypot(to[0] - x, to[1] - z), wx = x + (to[0] - x) / g * 0.05, wz = z + (to[1] - z) / g * 0.05;
         const outside = W.atEntry(o, wx, wz).d > 0 && W.roomAt(wx, y + 0.9, wz) < 0;
         let q = outside ? W.onSteps(e, wx, wz, x, z) : W.step(wx, wz, x, z, y);
-        if (!q) { const [ax, az] = toWorld(wx, wz), r = collision.resolve(ax, az, BODY, 0, 1.75), [nx, nz] = toLocal(r.x, r.z); q = { x: nx, z: nz, y: W.inFront(e, nx, nz, 0.4) ? W.approach(e, W.atEntry(o, nx, nz).d) : b.down }; }
+        if (!q) { const [ax, az] = toWorld(wx, wz), r = collision.resolve(ax, az, BODY, up(ax, az), up(ax, az) + 1.75), [nx, nz] = toLocal(r.x, r.z); q = { x: nx, z: nz, y: W.inFront(e, nx, nz, 0.4) ? W.approach(e, W.atEntry(o, nx, nz).d) : b.down }; }
         jump = Math.max(jump, Math.abs(q.y - y), Math.hypot(q.x - x, q.z - z));
         x = q.x; z = q.z; y = q.y;
       }
@@ -137,7 +139,7 @@ for (const [ref, bytes, doors] of index.buildings) {
     // along the front at arm's length, past the open door, both ways; one does not get stuck in the doorway, nor pulled about
     if (o.y0 - b.down < 0.3) for (const way of [1, -1]) {
       const p = (s) => [mx - o.n[0] * (e.reach + 0.02) - o.n[1] * s, mz - o.n[1] * (e.reach + 0.02) + o.n[0] * s], from = p(-1.1 * way), to = p(1.1 * way);
-      if (![-1.1, -0.7, 0.7, 1.1].every((s) => collision.isFree(...toWorld(...p(s)), BODY))) continue;
+      if (![-1.1, -0.7, 0.7, 1.1].every((s) => free(p(s)))) continue;
       if ([-1.1, 1.1].some((s) => W.roomAt(p(s)[0], b.down + 0.9, p(s)[1]) >= 0)) continue; // a door in a niche: beside it are rooms, no front to walk along
       const by = walk(from, to, b.down);
       check(by.there && by.jump < 0.2, `${at}: walk past it`, by.there ? `jump ${by.jump.toFixed(2)} m` : 'stuck');
@@ -228,7 +230,7 @@ for (const [ref, , doors] of index.buildings) {
   if (only.length && !only.includes(ref)) continue;
   const f = drawn.get(ref), more = drawn.get(NEXT[ref])?.doors ?? [];
   if (!check(!!f, `${ref} is in facades.json`) || !f.doors.length) continue;
-  for (const [x, y, z, , w] of doors) check([...f.doors, ...more].some((d) => Math.hypot(d[0] - x, d[1] + z) < 0.75 && Math.abs(d[4] - w) < 0.1 && Math.abs(d[5] + (downs.get(ref) ?? 0) - y) < 0.3), `${ref}: its front door is one that is drawn`, `at ${x}, ${z}, ${w} m wide`);
+  for (const [x, y, z, , w] of doors) check([...f.doors, ...more].some((d) => Math.hypot(d[0] - x, d[1] + z) < 0.75 && Math.abs(d[4] - w) < 0.1 && Math.abs(d[5] + Math.min(0, downs.get(ref) ?? 0) - y) < 0.3), `${ref}: its front door is one that is drawn`, `at ${x}, ${z}, ${w} m wide`);
 }
 
 console.log(failures ? `${failures} of ${checks} checks FAILED` : `all ${checks} checks passed`);
