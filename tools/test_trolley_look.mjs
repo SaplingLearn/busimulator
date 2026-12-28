@@ -9,12 +9,12 @@ import { SHARE, createLooks, createStopPrints, trainLook } from '../src/trolley-
 import { stopTimes, trainsAt, SERVICE } from '../src/transit-schedule.js';
 
 const { SHEET, cell, said, paintSheet } = ads, rows = [ads.DEST, ads.MINUTES, ads.NUMBERS, ads.WHO].flatMap((r) => Array.from({ length: r.n }, (_, i) => cell(r, i)));
-const fields = [...ads.WRAPS, ...ads.KINGS, ...ads.QUEENS, ...ads.POSTERS, ads.MAP, ...rows].map(([x, y, w, h]) => [x - PAD, y - PAD, w + 2 * PAD, h + 2 * PAD]);
+const fields = [...ads.WRAPS, ...ads.KINGS, ...ads.QUEENS, ...ads.SHORTS, ...ads.POSTERS, ads.MAP, ...rows].map(([x, y, w, h]) => [x - PAD, y - PAD, w + 2 * PAD, h + 2 * PAD]);
 fields.forEach((a, i) => {
   assert(a[0] >= 0 && a[1] >= 0 && a[0] + a[2] <= SHEET.w && a[1] + a[3] <= SHEET.h, `field ${i} (${a}) leaves the sheet`);
   for (const b of fields.slice(i + 1)) assert(!(a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]), `field ${a} over ${b}`);
 });
-for (const [k, list] of [['WRAP', ads.WRAPS], ['KING', ads.KINGS], ['QUEEN', ads.QUEENS], ['POSTER', ads.POSTERS]]) assert.equal(ads.PICTURES[k].length, list.length, k);
+for (const [k, list] of [['WRAP', ads.WRAPS], ['KING', ads.KINGS], ['QUEEN', ads.QUEENS], ['SHORT', ads.SHORTS], ['POSTER', ads.POSTERS]]) assert.equal(ads.PICTURES[k].length, list.length, k);
 
 let depth = 0; const g = new Proxy({}, { get: (_, k) => (k === 'save' ? () => depth++ : k === 'restore' ? () => depth-- : () => ({ addColorStop() {} })), set: () => true });
 paintSheet(g); assert.equal(depth, 0);
@@ -62,4 +62,4 @@ for (let t = 0; t < 3600; t += 7) {
     assert(Math.abs(uv.getX(c.at) - u0[i] - (c.shown * ads.MINUTES.dx) / SHEET.w) < 1e-5);
   });
 }
-console.log(`trolley look ok: ${ads.WRAPS.length + ads.KINGS.length + ads.QUEENS.length + ads.POSTERS.length} advertisements, ${words.length} texts, ${(100 * n.wrap / n.all).toFixed(1)} % of the cars wrapped, ${(100 * n.panels / n.all).toFixed(1)} % with panels`);
+console.log(`trolley look ok: ${ads.WRAPS.length + ads.KINGS.length + ads.QUEENS.length + ads.SHORTS.length + ads.POSTERS.length} advertisements, ${words.length} texts, ${(100 * n.wrap / n.all).toFixed(1)} % of the cars wrapped, ${(100 * n.panels / n.all).toFixed(1)} % with panels`);

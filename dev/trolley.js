@@ -21,11 +21,16 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.
 const transit = buildTransit(await (await fetch('/data/ground.json')).json()); transit.finish({}); scene.add(transit.group);
 transit.group.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = !o.userData.noShadow; } });
 const at = (s, lat, y) => { const q = transit.layout.at(s, {}); return [q.x + (q.ox / q.h) * lat, y, q.z + (q.oz / q.h) * lat]; };
+let inside = false;
 window.show = (o) => {
   ctx.clock.setHours(o.hour ?? 13); camera.fov = o.fov ?? 60; camera.updateProjectionMatrix();
   camera.position.set(...at(o.s, o.lat, o.eye ?? 1.7)); const aim = at(o.to ?? o.s, o.toLat ?? 0, o.toY ?? 1.7); camera.lookAt(...aim); camera.updateMatrixWorld(); ctx.focus.set(...aim);
-  dn.update(0, ctx); transit.update(o.t, ctx); transit.stationsNight(ctx.clock.night);
+  transit.hooks.fill = o.room === undefined ? null : () => 2; // room: 0, 1: the inside of that car of train `train`, close up
+  dn.update(0, ctx); transit.update(o.t, ctx); if (o.room !== undefined || inside) { inside = true; transit.inside.begin(); transit.inside.show(o.room === undefined ? -1 : o.train ?? 0, o.room ?? 0); transit.inside.end(); } transit.stationsNight(ctx.clock.night);
+  const off = o.alone ? transit.group.children.filter((m) => m.visible && !/^(transit-(trains|train-glass|wires)|tram-inside)$/.test(m.name)) : []; // alone: no fences and shelters before the trains
+  for (const m of off) m.visible = false;
   renderer.info.reset(); renderer.render(scene, camera);
+  for (const m of off) m.visible = true;
   return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
 };
 window.show.trains = (t) => trainsAt(t).map((v) => ({ ...v, look: Array.from(trainLook(Number(v.id.slice(v.id.indexOf('-') + 1)), v.dir, [0, 0, 0, 1, 1].map((car) => ({ car }))).carries) }));

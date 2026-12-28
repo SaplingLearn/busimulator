@@ -22,11 +22,13 @@ export const CODE = { cabin: 5, driver: 5.09, rider: (rank) => 5.11 + 0.18 * ran
 export const POSTER = { w: 0.66, h: 0.3, gap: 0.06 };
 const COLORS = {
   floor: 0x54585b, floorEdge: 0xd9b52e, wall: 0xd8d9d3, wallLow: 0xb9bcb8, ceiling: 0xe4e4de, cove: 0xdcddd7, bulkhead: 0xc4c7c4, frame: 0x8d9294,
-  shell: 0x9aa0a3, cushion: 0x2f5d50, cushionBack: 0x29513f, steel: 0xc9cbca, strap: 0x23262a, tape: 0xe2bf33, rubber: 0x1d1f21, sign: 0x15181a, amber: 0xf2a53a, grille: 0x7b8083, lampStrip: 0xfff4e2, box: 0xa4a9ab,
+  shell: 0x9aa0a3, cushion: 0x2f58a6, cushionBack: 0x8e9296, steel: 0xc9cbca, strap: 0x23262a, tape: 0xe2bf33, rubber: 0x1d1f21, sign: 0x15181a, amber: 0xf2a53a, grille: 0x7b8083, lampStrip: 0xfff4e2, box: 0xa4a9ab,
   cards: [0x7fa3b8, 0xc9a35f, 0xa9b08a, 0xb98074, 0x8f93b3, 0xd1cbb8],
 };
-let RGB = null;
-const colours = (rgb) => (RGB ??= Object.fromEntries(Object.entries(COLORS).map(([k, v]) => [k, Array.isArray(v) ? v.map((c) => rgb(c)) : rgb(v)])));
+/** The high car: a red-brown ribbed floor, dark wood at the doors and behind the driver (photographs, refs/survey/trolley-inside.md). */
+const HIGH = { floor: 0x74493d, wallLow: 0x4b2a20, bulkhead: 0x5a3529 };
+const RGB = [null, null];
+const colours = (rgb, car) => (RGB[car] ??= Object.fromEntries(Object.entries(car ? { ...COLORS, ...HIGH } : COLORS).map(([k, v]) => [k, Array.isArray(v) ? v.map((c) => rgb(c)) : rgb(v)])));
 const F = CAR.floor, C = CAR.ceiling, Z = CAR.wall, COVE = [2.57, 0.95]; // the cove: from the wall at that height up to the ceiling, so far from the middle
 
 /** [from, to] in a section's x of a stretch in d. */
@@ -48,7 +50,7 @@ function walls(B, S, c, lamp) {
 }
 /** Seen from the street. kit: { rgb, taper, rider } of src/transit.js. */
 export function drawCabin(B, S, kit) {
-  const c = colours(kit.rgb), k = SECTIONS.indexOf(S), [xa, xb] = span(S, ...S.room);
+  const c = colours(kit.rgb, S.car), k = SECTIONS.indexOf(S), [xa, xb] = span(S, ...S.room);
   walls(B, S, c, kit.strip);
   B.lamp = CODE.thing;
   for (const s of [-1, 1]) {
@@ -82,7 +84,7 @@ function cardAt({ x, side }, off, w = POSTER.w / 2, h = POSTER.h) {
 
 /** Close up. */
 export function drawRoom(B, S, kit) {
-  const c = colours(kit.rgb), k = SECTIONS.indexOf(S), [xa, xb] = span(S, ...S.room), door = span(S, S.door - S.width / 2, S.door + S.width / 2), { box } = kit;
+  const c = colours(kit.rgb, S.car), k = SECTIONS.indexOf(S), [xa, xb] = span(S, ...S.room), door = span(S, S.door - S.width / 2, S.door + S.width / 2), { box } = kit;
   B.lamp = CODE.cabin;
   // ---- benches: a frame on one leg at the aisle, two cushions, two backs with a handle on the corner
   for (const b of BENCHES) {
@@ -148,10 +150,10 @@ export function drawRoom(B, S, kit) {
   B.lamp = 0;
 }
 
-/** The leaf of a door, one metre wide from x 0 to 1, with its window left open. */
-function leafGeometry(kit, colour) {
-  const B = kit.builder(), y0 = 0.47, y1 = 2.5, a = 1.2, b = 2.32; B.lamp = 0;
-  for (const [xa, xb, p, q] of [[0, 1, y0, a], [0, 1, b, y1], [0, 0.13, a, b], [0.87, 1, a, b]]) B.quad([xa, p, 0], [xb, p, 0], [xb, q, 0], [xa, q, 0], colour);
+/** The leaf of a door, one metre wide from x 0 to 1, its panes left open; the same leaf as on the closed car. */
+function leafGeometry(kit, type, odd) {
+  const B = kit.builder(); B.lamp = 0;
+  kit.doorLeaf(type, 0, 1, odd, (a, b, y0, y1, c) => B.quad([a, y0, 0], [b, y0, 0], [b, y1, 0], [a, y1, 0], c), () => {});
   return B.geometry();
 }
 
@@ -159,7 +161,7 @@ function leafGeometry(kit, colour) {
 export function createTramInside(t) {
   const kit = t.kit, group = new THREE.Group(), L = SECTIONS.length; group.name = 'tram-inside';
   const rooms = SECTIONS.map((S) => { const B = kit.builder(); drawRoom(B, S, kit); return B.geometry(); });
-  const leaf = [leafGeometry(kit, kit.doorColours[0]), leafGeometry(kit, kit.doorColours[1])], MOST = 48;
+  const leaf = [leafGeometry(kit, 't8', false), leafGeometry(kit, 't7', false), leafGeometry(kit, 't7', true)], MOST = 48;
   const verts = [...rooms, ...leaf].reduce((a, g) => a + g.attributes.position.count, 0);
   const mesh = new THREE.BatchedMesh(L + MOST, verts, 0, kit.material), ids = rooms.map((g) => mesh.addInstance(mesh.addGeometry(g))), leafGeo = leaf.map((g) => mesh.addGeometry(g)), leafIds = Array.from({ length: MOST }, () => mesh.addInstance(leafGeo[0]));
   mesh.name = 'tram-inside'; mesh.frustumCulled = false; mesh.sortObjects = false; mesh.castShadow = false; mesh.receiveShadow = true; mesh.visible = false;
@@ -187,7 +189,7 @@ export function createTramInside(t) {
     const S = SECTIONS[k], x = dToX(S, S.door), w = S.width, side = S.facing;
     if (S.car === 0) { const z = side * (CAR.half + 0.012 + 0.058 * Math.min(1, open * 5)), o = (w / 2 - 0.02) * open; put(k, 0, x - w / 2 - o, z, 0, w / 2, 1); put(k, 0, x + w / 2 + o, z, 0, w / 2, -1); } else {
       const a = 1.28 * open, l = w / 4, z = side * (CAR.half + 0.012);
-      for (const r of [1, -1]) { const x0 = x - (r * w) / 2; put(k, 0, x0, z, side * a, l, r); put(k, 1, x0 + r * 2 * l * Math.cos(a), z, side * a, l, -r); }
+      for (const r of [1, -1]) { const x0 = x - (r * w) / 2; put(k, 1, x0, z, side * a, l, r); put(k, 2, x0 + r * 2 * l * Math.cos(a), z, side * a, l, -r); }
     }
   }
   const begin = () => { used = 0; }, end = () => { for (let i = used; i < was; i++) mesh.setVisibleAt(leafIds[i], false); was = used; mesh.visible = slot >= 0 || used > 0; };

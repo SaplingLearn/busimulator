@@ -4,19 +4,20 @@
 //   aPrint = (u, v, code) on the trains' two batches
 //     1 the car's skin, 2 its windows from afar: a wrapped car shows its picture there; u along the whole car, v up it
 //     3, 4 a panel on the train's right, left side; 5, 6 its frame. Folded away on a car without one
-//     7 where to; 8 the car's number, white; 9 the same, dark
+//     7 where to; 8 the car's number, white; 9 the same, dark; 16 the same, white, on glass (nothing round the figures)
+//     10, 12, 14 the short boards beside the long one, on the train's right; 11, 13, 15 on its left: what they show follows from the long one
 //   and the batch's colour per section = (how light it is, what it carries, 16 numbers x 2 directions)
 //     what it carries: 0 nothing; right + 16 * left panel (1..4 kings, 5..7 queens); 256 + wrap
 //
 // No draw call of its own on the trains; the stops' prints are one mesh, drawn only near a stop.
 import * as THREE from 'three';
-import { DEST, KINGS, MAP, MINUTES, NUMBERS, POSTERS, QUEENS, SHEET, WHO, WRAPS, cell, trolleySheet, uvOf } from './trolley-ads.js';
+import { DEST, KINGS, MAP, MINUTES, NUMBERS, POSTERS, QUEENS, SHEET, SHORTS, WHO, WRAPS, cell, trolleySheet, uvOf } from './trolley-ads.js';
 import { stopTimes, SERVICE } from './transit-schedule.js';
 
-/** Shares of the cars. ESTIMATES, no source counts them (refs/survey/trolley-look.md): wrapped, with panels; the rest is plain. */
-export const SHARE = { wrap: 0.12, panels: 0.45, bare: 0.3 }; // bare: of the places on a car with panels, how many are empty
-/** Panels, metres: the transit trade's king and queen; y: their middle, below the windows. */
-export const PANEL = { king: [3.66, 0.76], queen: [2.24, 0.76], y: 0.9, out: 0.022, rim: 0.045 };
+/** Shares of the cars. ESTIMATES (refs/survey/trolley-look.md): most cars in the photographs of 2011 to 2026 carry boards. */
+export const SHARE = { wrap: 0.1, panels: 0.7, bare: 0.12 }; // bare: of the sides of a car with boards, how many are empty
+/** Boards stand so far out of the side, their rim is so wide. Places and sizes: BOARDS in src/trolley-body.js. */
+export const PANEL = { out: 0.022, rim: 0.035 };
 /** Where the picture of a wrapped car lies: from the skirt to the gutter. */
 export const WRAP_Y = [0.45, 3.07];
 export const MAX_NUMBERS = 8;
@@ -54,8 +55,8 @@ export function createLooks(sections) {
 }
 
 const f = (v) => v.toFixed(6), at = (r) => { const [u0, v0, u1, v1] = uvOf(cell(r, 0)); return `vec4(${f(u0)}, ${f(v0)}, ${f(u1 - u0)}, ${f(v1 - v0)})`; };
-const fields = [...KINGS, ...QUEENS, ...WRAPS].map((q) => { const [u0, v0, u1, v1] = uvOf(q); return new THREE.Vector4(u0, v0, u1 - u0, v1 - v0); });
-const FIRST_WRAP = KINGS.length + QUEENS.length;
+const fields = [...KINGS, ...QUEENS, ...WRAPS, ...SHORTS].map((q) => { const [u0, v0, u1, v1] = uvOf(q); return new THREE.Vector4(u0, v0, u1 - u0, v1 - v0); });
+const FIRST_WRAP = KINGS.length + QUEENS.length, FIRST_SHORT = FIRST_WRAP + WRAPS.length;
 let blank;
 const sheetOr = () => trolleySheet() ?? (blank ??= new THREE.DataTexture(new Uint8Array([40, 40, 44, 255]), 1, 1));
 
@@ -83,7 +84,10 @@ printGone = 0.0; vPrint = vec3(0.0); vPrintLit = vec2(1.0, 0.0);
     float n = mod(p, 2.0) > 0.5 ? mod(look.g, 16.0) : floor(look.g / 16.0);
     if (look.g > 255.5 || n < 0.5) printGone = 1.0; else if (p < 4.5) { F = uPrints[int(n - 0.5)]; vPrint.z = 1.0; }
   } else if (p > 6.5 && p < 7.5) { F = ${at(DEST)}; F.x += mod(look.b, 2.0) * ${f(DEST.dx / SHEET.w)}; vPrint.z = 1.0 - off; vPrintLit.y = (1.0 - off) * 0.8; }
-  else if (p > 7.5) { F = ${at(NUMBERS)}; F.x += kind * ${f(NUMBERS.dx / SHEET.w)}; vPrint.z = p < 8.5 ? -1.0 : -2.0; }
+  else if (p > 9.5 && p < 15.5) {
+    float q = floor(p - 9.5), n = mod(q, 2.0) < 0.5 ? mod(look.g, 16.0) : floor(look.g / 16.0);
+    if (look.g > 255.5 || n < 0.5) printGone = 1.0; else { F = uPrints[${FIRST_SHORT} + int(mod(n + floor(q * 0.5), ${SHORTS.length}.0) + 0.5)]; vPrint.z = 1.0; }
+  } else if (p > 7.5) { F = ${at(NUMBERS)}; F.x += kind * ${f(NUMBERS.dx / SHEET.w)}; vPrint.z = p < 8.5 ? -1.0 : p < 9.5 ? -2.0 : -3.0; }
   vPrint.xy = F.xy + aPrint.xy * F.zw;
 }
 #endif`;
@@ -94,6 +98,7 @@ vec3 printed;`;
 const FRAGMENT = `
 printed = texture2D(uPrintSheet, vPrint.xy).rgb;
 if (vPrint.z > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, printed * vPrintLit.x, vPrint.z);
+else if (vPrint.z < -2.5) { if (printed.r < 0.3) discard; diffuseColor.rgb = vec3(0.8) * vPrintLit.x; }
 else if (vPrint.z < 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(vPrint.z < -1.5 ? 0.03 : 0.8) * vPrintLit.x, printed.r);`;
 /** Into a material's onBeforeCompile, before its other changes: the prints of a trains' batch. */
 export function printsInto(sh) {
