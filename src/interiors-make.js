@@ -270,7 +270,8 @@ export function* makeInside(b, kit, { empty = false, front = null } = {}) {
     items: Float64Array.from(rows), runs, sheets, pos, nrm, aM, idx, dp: new Float32Array(dp), thick, casts: castersOf(b, idx), count, moved, spare, width: map.width, height: map.height,
   };
   if (!first) { Object.assign(made, { aL, inst, map: map.data }, yield* people()); yield { made }; return; }
-  Object.assign(made, { aL: aL.slice(), inst: inst.slice(), map: map.data.slice(), places: null, laptops: null });
+  // (whoever gets this takes it away, src/interiors-worker.js: what the rest of the light still needs goes out as a copy)
+  Object.assign(made, { pos: pos.slice(), nrm: nrm.slice(), aL: aL.slice(), inst: inst.slice(), map: map.data.slice(), places: null, laptops: null });
   yield { made };
   yield* lights(null, first);
   yield { rest: { aL, inst, map: map.data, ...yield* people() } };
