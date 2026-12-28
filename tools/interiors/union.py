@@ -153,7 +153,7 @@ def windows(H):
             continue
         f = math.radians(w.facing)
         q = (w.u + 0.8 * math.sin(f), w.v - 0.8 * math.cos(f))
-        if _facade._inside(b.outline, q):
+        if _facade._inside(b.outline, q) and q[0] < 65.2:  # farther east only the upper floors step out
             I.skip_window(w.i, "behind it stands another block of this building")
             continue
         wide = abs(math.sin(f)) < 0.7
