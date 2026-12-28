@@ -14,7 +14,7 @@ METAL = ("#5F6568", "#C9CDCE", "#8A9093", "#E4E6E6", "#747A7D", "#A9AEB0", "#D6D
 
 MATERIALS = {
     "sv_maple": M("#D09A5C", "wood", gloss=0.2), "sv_maple_light": M("#DDB37C", "wood", gloss=0.25), "sv_maple_floor": M("#D9B27A", "herringbone", 0.075, 0.07, 0.42),
-    "sv_inlay": M("#33241C", gloss=0.35), "sv_wine": M("#552A2E", "carpet"), "sv_checker": M("#66332F", "checker", 0.3, 0.16), "sv_carpet_brown": M("#6E5F50", "carpet"), "sv_carpet_grey": M("#76777A", "carpet"),
+    "sv_inlay": M("#33241C", gloss=0.35), "sv_wine": M("#552A2E", "carpet"), "sv_checker": M("#66332F", "checker", 0.3, 0.16), "sv_plaid": M("#7F7D76", "checker", 0.3, 0.1), "sv_carpet_brown": M("#6E5F50", "carpet"), "sv_carpet_grey": M("#76777A", "carpet"),
     "sv_cream": M("#EBE1C8", "plaster"), "sv_panel": M("#CDBFA3", "tile", 1.05, 0.02), "sv_coffer": M("#F3F0E6", "grid", 0.62), "sv_soffit": M("#F0EBDC", "plaster"),
     "sv_tile_market": M("#C9B5A2", "tile_brick", 0.3, 0.08, 0.3), "sv_grid_grey": M("#B9B8B2", "grid", 0.62), "sv_yellow": M("#DFA32C", "plaster"), "sv_tile_gloss": M("#DAD3C2", "tile", 0.15, 0.03, 0.55),
     "sv_navy": M("#25324C"), "sv_slate": M("#33363B", gloss=0.1), "sv_teal": M("#2A7F78", gloss=0.2), "sv_greywood": M("#9A9288", "wood", gloss=0.12), "sv_bath_tile": M("#E9E7DF", "tile", 0.1, 0.03, 0.4),

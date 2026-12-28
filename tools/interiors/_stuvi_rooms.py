@@ -167,8 +167,8 @@ def furnish_lobby(I, r):
         field(I, r, "sv_inlay", u, 17.95, u + 0.04, 42.05, y=0.014)
     field(I, r, "sv_wine", 30.8, 27.9, 33.4, 31.9, y=0.012)
     carpets = ((31.0, 18.2, 34.7, 24.3), (31.0, 35.9, 34.7, 41.8), (43.9, 18.2, 48.0, 24.3), (46.75, 39.1, 48.15, 41.9))
-    for q in carpets:
-        field(I, r, "sv_checker", *q, y=0.010), outline(I, r, "sv_inlay", q[0] - 0.12, q[1] - 0.12, q[2] + 0.12, q[3] + 0.12, 0.05)
+    for q in carpets:                                        # (grey today, wine-red in the older photographs)
+        field(I, r, "sv_plaid", *q, y=0.010), outline(I, r, "sv_inlay", q[0] - 0.12, q[1] - 0.12, q[2] + 0.12, q[3] + 0.12, 0.05)
     # the ceiling: beams over the columns, coffered fields between them
     coffers(I, r, ((30.78, 31.5), (35.0, 36.2), (42.4, 43.6), (47.5, 48.24)), ((17.91, 18.5), (24.7, 25.5), (29.5, 30.3), (34.5, 35.3), (41.5, 42.09)))
     for u in ROWS:

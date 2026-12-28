@@ -2,26 +2,13 @@
 
 Looked at on 27 December 2026. READ: written on the page. LOOK: seen in a published photo (looking only: no measure, no picture taken over).
 ESTIMATE: ours. No plan of any ground floor is published, so WHERE a room lies is ESTIMATE everywhere; windows, doors and outline are the
-model's own. Code: `tools/interiors/dorms_west.py`, `_dorm_rooms_west.py`, `kit/dorm_hall.py`, `_west_dining_halls.py`, `food_west.py` (`village_market`).
+model's own. Code: `tools/interiors/dorms_west.py`, `_dorm_rooms_west.py`, `kit/dorm_hall.py`, `_west_dining_halls.py`, `food_west.py`.
 
 Sources: the university's housing pages of each residence (33 Harry Agganis Way, 10 Buick Street, Claflin, Sleeper, Rich, 1019 Commonwealth
 Avenue) with their photo galleries; its laundry and vending pages; the encyclopedia article on West Campus.
 
-## Student Village II, way/155291470
-- READ: guarded front door, residence life office, mail room (also takes the parcels of Student Village I), common space, study lounge, TV
-  lounge, multipurpose room, music room with a piano, laundry, print station, vending, bicycle storage, lifts. The study lounge with the view is on floor 26.
-- LOOK: lobby with slate tiles, dark brown carpet, round pillars in polished metal, a round sofa in grey, grey armchairs, tall lit panels
-  before the desk, a wooden ceiling, a red-orange wall; lift hall in maple with lifts on both sides; lounge with striped carpet in tan, grey and
-  orange, round tables with a maple rim, red and black armchairs, blue-grey carrels; an upright piano in dark red wood; rows of white washers, light blue dryers.
-- ESTIMATE: all places; six lifts; the lobby 6.5 m high (its outside glass reaches 4.9 m); table football and table tennis; the size of the laundry.
-
-## Student Village I, way/29927783
-- READ: letter boxes in the house, parcels at Student Village II, a market in the building, study and TV lounge, music room with a piano, multipurpose room, print station, bicycle storage, laundry.
-- LOOK: a lobby two storeys high with a stair and a gallery behind glass rails, dark red patterned carpet, white round pillars on maple feet,
-  peach walls, maple doors with glass, large plants, light maple tables; a community room with burgundy carpet.
-- Changed after this: the lobby's floor, walls, pillars, desk and gates; burgundy carpet in the common and seminar rooms; a music room and a
-  bicycle room where a gym stood that no source names; copiers in the mail room; two rows of washers.
-- Not built: the stair and the gallery (the storey above is closed). The games room is ESTIMATE.
+## Student Village I and II
+In `stuvi-inside.md` since 28 December 2026.
 
 ## West Campus: the third hall (Rich), way/29680668
 - READ: its first floor has the mail room of all three halls, lounge and study areas, a cinema and a game room; also a music room with a
