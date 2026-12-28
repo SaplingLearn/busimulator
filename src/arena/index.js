@@ -18,7 +18,7 @@ import { createMatch, F, GAME, OFF, SKATERS, WARM } from './match.js';
 import { ARENA, BREAK, NONE, PLAY, WARMUP, gameDay, gameOn, goals, look, mix } from './schedule.js';
 
 export const NIGHT = {
-  near: 90, reach: 12,          // so many spectators at most as real people, no farther than this (m)
+  near: 86, reach: 12,          // so many spectators at most as real people, no farther than this (m)
   walkers: 84, lines: 34, hall: 18, see: 46,   // on the 96 m of the concourse round the camera, in line at its stands, in the lobby; m: drawn up to here
   every: 0.12, paint: 0.5,      // s between two looks at who is near; between two paintings of the boards
 };
@@ -32,9 +32,9 @@ const BENCH = 9;
 
 export function createArenaNight({ inner, uniforms, player, clock }) {
   const U = { uAlw: uniforms.uAlw, uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: 0 }, uBeat: { value: 0 }, uIce: { value: 1 }, uFlood: { value: 0 } };
-  const now = { phase: 0, period: 0, left: 0, fill: 0 }, match = createMatch(11), N = new Float64Array(8), NEXT = 0, PAINT = 1, HOURS = 2, BEAT = 3, MS = 4, SHARE = 5, OFF_ = 6, LIMIT = 7; N[SHARE] = 0.7; N[OFF_] = 3; N[LIMIT] = NIGHT.reach;
+  const now = { phase: 0, period: 0, left: 0, fill: 0 }, match = createMatch(11), N = new Float64Array(8), NEXT = 0, PAINT = 1, HOURS = 2, BEAT = 3, MS = 4, SHARE = 5, OFF_ = 6, LIMIT = 7; N[SHARE] = 0.35; N[OFF_] = 3; N[LIMIT] = NIGHT.reach;
   let set = null, I = null, crowd = null, plan = null, planDay = -1, score = [0, 0], shown = false;
-  const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), view = { camera: null, frustum };
+  const ball = new THREE.Sphere(), frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), view = { camera: null, frustum };
   N[HOURS] = -1; N[NEXT] = N[PAINT] = -1;
 
   // ---- set up, once, in pieces: a generator, some seats a picture
@@ -114,16 +114,18 @@ export function createArenaNight({ inner, uniforms, player, clock }) {
     score[0] = match.goals[0]; score[1] = match.goals[1];
     return leapt;
   }
+  /** Within the distance and in the picture, m round him: who is not seen needs no real body, and changes where nobody sees it. */
+  function close(f, x, y, z, far, m) { const c = ball.center; c.x = f.x; c.y = f.y + 0.9; c.z = f.z; ball.radius = m; const a = c.x - x, b = c.y - y, d = c.z - z; return a * a + b * b + d * d < far && frustum.intersectsSphere(ball); }
   function people(dt, eye, leapt) {
     const { seats, blocks, near, still, walk, ring, lookOf } = set, e = eye.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14], P = player.position, night = now.phase !== NONE, inBowl = I.seen[set.bowl].on;
     // the nearest spectators are real: chosen anew now and then, with a margin, so that nobody changes back and forth
     if ((N[NEXT] -= dt) <= 0 || leapt) {
       N[NEXT] = NIGHT.every;
-      for (let s = 0; s < near.length; s++) { const f = near[s]; if (f && (!inBowl || f.r > now.fill || !close(f, cx, cy, cz, e, (N[LIMIT] * 1.12) ** 2, -0.15))) { near[s] = null; f.slot = -1; crowd.setVisible(s, false); blocks[f.block].mesh.userData.hide(f.at, false); } }
+      for (let s = 0; s < near.length; s++) { const f = near[s]; if (f && (!inBowl || f.r > now.fill || !close(f, cx, cy, cz, (N[LIMIT] * 1.12) ** 2, 1.3))) { near[s] = null; f.slot = -1; crowd.setVisible(s, false); blocks[f.block].mesh.userData.hide(f.at, false); } }
       N[LIMIT] = NIGHT.reach; // (once all are used up those farther off than the rest of the crowd here have to go: the next look finds the nearer ones)
       if (inBowl && night) for (let r = 3; r <= NIGHT.reach; r += 1.5) {
         for (let i = 0; i < seats.length; i++) {
-          const f = seats[i]; if (f.slot >= 0 || f.r > now.fill || !close(f, cx, cy, cz, e, r * r, 0)) continue;
+          const f = seats[i]; if (f.slot >= 0 || f.r > now.fill || !close(f, cx, cy, cz, r * r, 0.8)) continue;
           let s = 0; while (s < near.length && near[s]) s++; if (s === near.length) { N[LIMIT] = Math.max(3, r - 1); r = 99; break; }
           near[s] = f; f.slot = s; crowd.setLook(s, double(f)); crowd.setTransform(s, f.x, f.y, f.z, f.h); crowd.setSpeed(s, 0); crowd.setIdleTime(s, mix(f.k, 3) * 24); crowd.setPose(s, f.stands ? POSE.stand : POSE.sit, true); f.pose = -1;
           LIT[2] = f.light * 4; LIT[5] = f.light * 1.9; crowd.setLight(s, LIT); crowd.setVisible(s, true); blocks[f.block].mesh.userData.hide(f.at, true);
@@ -186,9 +188,9 @@ export function createArenaNight({ inner, uniforms, player, clock }) {
     U.uTime.value = s % 1000; U.uFill.value = now.fill; U.uCheer.value = match.scored ? Math.min(1, match.cheer * 2.5) : match.cheer * 0.4;
     const beat = live && !(now.phase === PLAY && !match.stopped && s % 40 > 12) ? 1 : 0; N[BEAT] += (beat - N[BEAT]) * Math.min(1, dt * 2 || 1); U.uBeat.value = N[BEAT];
     const flood = now.phase === NONE ? 0.12 : 0.85; U.uFlood.value += (flood - U.uFlood.value) * (leapt ? 1 : Math.min(1, dt)); U.uIce.value = 1 + U.uFlood.value;
-    if (bowl) { ice(); set.boards.net.visible = now.phase !== NONE; const e = eye.matrixWorld.elements; for (const l of set.blocks) if (l.mesh) { l.mesh.visible = now.fill > 0; const b = l.mesh.geometry.boundingSphere, c = b.center; l.mesh.userData.simple(Math.hypot(c.x - e[12], c.y - e[13], c.z - e[14]) - b.radius > 22); } if ((N[PAINT] -= dt) <= 0 || leapt) { N[PAINT] = NIGHT.paint; set.boards.paint(now, score[0], score[1], match.scored, gameDay(clock.day) && clock.hours < 19); } }
+    if (bowl) { ice(); set.boards.net.visible = now.phase !== NONE; const e = eye.matrixWorld.elements; for (const l of set.blocks) if (l.mesh) { l.mesh.visible = now.fill > 0; const b = l.mesh.geometry.boundingSphere, c = b.center; l.mesh.userData.simple(Math.hypot(c.x - e[12], c.y - e[13], c.z - e[14]) - b.radius > 12); } if ((N[PAINT] -= dt) <= 0 || leapt) { N[PAINT] = NIGHT.paint; set.boards.paint(now, score[0], score[1], match.scored, gameDay(clock.day) && clock.hours < 19); } }
     if (now.phase !== NONE || leapt) { people(dt, eye, leapt); const c = crowd.info; // few close up, the more the fewer: this is what keeps the full stands within the budget
-      N[SHARE] = c.near > 2 ? Math.max(0.35, N[SHARE] - dt) : Math.min(1, N[SHARE] + dt * 0.2); N[OFF_] = c.far > 14 ? Math.max(1.8, N[OFF_] - dt * 6) : c.far < 9 ? Math.min(7, N[OFF_] + dt * 1.5) : N[OFF_]; crowd.setCloseUp(N[SHARE]); crowd.setMiddle(N[OFF_]); crowd.update(dt, view); } else for (const o of set.still) o.folk.on = false;
+      N[SHARE] = c.near > 1 ? Math.max(0.2, N[SHARE] - dt) : Math.min(I.seen[set.bowl].on ? 0.35 : 1, N[SHARE] + dt * 0.2); N[OFF_] = c.far > 12 ? Math.max(1.8, N[OFF_] - dt * 6) : c.far < 8 ? Math.min(7, N[OFF_] + dt * 1.5) : N[OFF_]; crowd.setCloseUp(N[SHARE]); crowd.setMiddle(N[OFF_]); crowd.update(dt, view); } else for (const o of set.still) o.folk.on = false;
     N[MS] += (performance.now() - t0 - N[MS]) * 0.05;
   }
   return {
@@ -197,6 +199,4 @@ export function createArenaNight({ inner, uniforms, player, clock }) {
     stats: () => (shown && now.phase ? `game night: ${score.join('-')}, ${N[MS].toFixed(2)} ms` : ''),
   };
 }
-/** Within the distance, and before the camera (m: how far off its axis), or right beside it. */
-function close(f, x, y, z, e, far, m) { const a = f.x - x, b = f.y + 0.9 - y, c = f.z - z, d = a * a + b * b + c * c; return d < far && (d < 6 || -(a * e[8] + b * e[9] + c * e[10]) > m * Math.sqrt(d)); }
 const LIT = new Float32Array(6);
