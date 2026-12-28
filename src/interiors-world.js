@@ -267,7 +267,7 @@ export function* worldSteps(b, kit) {
     return { d: -((x - mx) * o.n[0] + (z - mz) * o.n[1]), s: (x - mx) * -o.n[1] + (z - mz) * o.n[0] };
   }
   /** The height of the way up to a front door, d metres in front of it. */
-  const approach = (e, d) => b.down + (e.port.y0 - b.down) * (e.rise > 0.3 ? Math.min(1, Math.max(0, 1 - (d - 0.5) / Math.max(0.3, e.rise - 0.35))) : Math.max(0, 1 - d / 0.4));
+  const approach = (e, d) => (e.foot ?? b.down) + (e.port.y0 - (e.foot ?? b.down)) * (e.rise > 0.3 ? Math.min(1, Math.max(0, 1 - (d - 0.5) / Math.max(0.3, e.rise - 0.35))) : Math.max(0, 1 - d / 0.4));
   /** Does an open front door look after somebody at (x, z)? */
   function inFront(e, x, z, slack = 0) {
     const { d, s } = atEntry(e.port, x, z);
@@ -306,8 +306,9 @@ export function* worldSteps(b, kit) {
    * The steps answer (e.run) from a little further out than the street lets a body come, or one would stick
    * between the two; the ground rises over e.rise.
    */
-  function prepare(e, steps, free) {
+  function prepare(e, steps, free, land = null) {
     const o = e.port, mx = (o.pb[0][0] + o.pb[1][0]) / 2, mz = (o.pb[0][1] + o.pb[1][1]) / 2;
+    { const low = land?.(mx - o.n[0], mz - o.n[1]) ?? 0; e.foot = !b.down && low < -1.2 ? low : b.down; } // a door on low ground of a house that stands on the pavement
     e.door = o.door; e.run = e.rise = steps; e.reach = Infinity; e.free = free;
     for (let s = 0.1; s < 9; s += 0.1) if (free(mx - o.n[0] * s, mz - o.n[1] * s)) { e.reach = s; break; }
     if (e.reach < 9) { e.rise = Math.max(steps, e.reach - 0.3); e.run = Math.max(steps, e.reach + 0.05); }

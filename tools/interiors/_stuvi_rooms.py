@@ -8,7 +8,7 @@ known and what is ESTIMATE.
 """
 import math
 
-from . import _facade, _food_west_sets as F
+from . import _builder, _facade, _food_west_sets as F
 
 GREY, DARK, SAGE = "#77736B", "#4B4A4E", "#7E8272"
 WOOD = "#C9904F"
@@ -16,7 +16,7 @@ FRAME = "#3A2A20"
 WALLS = dict(wall_mat="sv_cream", skirting="sv_maple", window_trim="sv_maple", lamps="always")
 ROWS = (35.52, 43.0)                                         # the two rows of columns, from the entrance doors to the north windows
 BAYS = (22.7, 27.45, 32.35, 37.2)
-STAIR = (46.4, 29.7, 48.2, 37.3)                             # down to the lower level, along the north windows
+STAIR = (45.95, 31.45, 47.7, 39.05)                             # down to the lower level, along the north windows
 
 
 # ---- drawing ---------------------------------------------------------------------------------------------------------------
@@ -76,9 +76,18 @@ def coffers(I, r, us, vs, drop=0.24, beam=0.5):
     for a, z in us:
         m.box("sv_soffit", a, y1 - drop, v0 + 0.01, z, y1, v1 - 0.01, "+y-z+z")
     edges = sorted(us)
-    for a, z in vs:
-        for (_, p), (q, _) in zip(edges, edges[1:]):
+    rows = sorted(vs)
+    for (_, p), (q, _) in zip(edges, edges[1:]):
+        for a, z in vs:
             m.box("sv_soffit", p, y1 - drop, a, q, y1, z, "+y-x+x")
+        for (_, a), (z, _) in zip(rows, rows[1:]):           # ribs under the ceiling: the pressed squares
+            n, k = max(1, round((q - p) / 0.75)), max(1, round((z - a) / 0.75))
+            for i in range(1, n):
+                u = p + (q - p) * i / n
+                m.box("sv_soffit", u - 0.04, y1 - 0.045, a, u + 0.04, y1, z, "+y-z+z")
+            for i in range(1, k):
+                v = a + (z - a) * i / k
+                m.box("sv_soffit", p, y1 - 0.045, v - 0.04, q, y1, v + 0.04, "+y-x+x")
 
 
 def group(I, r, u, v, a, cloth=GREY, sofa=DARK, big=True, plant=True):
@@ -112,6 +121,7 @@ def downs(I, r, us, vs, drop=0.0, part="auto_down"):
 def court(H):
     I = H.I
     from .stuvi import GLASS, MAPLE, front
+    _builder.RAILS["stuvi"] = ("steel", "glass", I.mat("sv_maple"), "glass")   # panes under a round rail of maple
     east, west = H.core_east(0), H.core_west(0)
     H.west_flat(0, west)
     lobby = I.room("lobby", 0, rect=(30.77, 17.9, 48.25, 42.1), floor_mat="sv_maple_floor", ceil_mat="sv_coffer", walls={"back": "sv_panel", "front": "sv_panel"}, **WALLS)
@@ -122,7 +132,7 @@ def court(H):
     for w in H.b.windows:                                    # the panes in which the doors stand
         if abs(w.y0) < 0.05 and w.y1 < 3.5:
             I.skip_window(w.i, "the glass of the way in: the doors stand there")
-    I.stair(H.lobby_low, lobby, STAIR, up="front", kind="straight", mat="sv_maple", rail="glass", under="open", runner="sv_wine")
+    I.stair(H.lobby_low, lobby, STAIR, up="front", kind="straight", mat="sv_maple", rail="stuvi", under="open", runner="sv_wine")
     for v in (28.9, 30.9):
         I.entry(lobby, front(30.29, v, 1.9, 2.35, 0.0, 270.0), leaves=2, style="glass", frame="aluminium")
     I.opening(lobby, east, at=38.0, w=3.2, h=2.8, frame="sv_maple"), I.opening(lobby, west, at=40.04, w=3.4, h=2.8, frame="sv_maple")
@@ -155,7 +165,7 @@ def furnish_lobby(I, r):
     for u in (38.1, 39.86):
         field(I, r, "sv_inlay", u, 17.95, u + 0.04, 42.05, y=0.014)
     field(I, r, "sv_wine", 30.8, 27.9, 33.4, 31.9, y=0.012)
-    carpets = ((31.0, 18.2, 34.7, 24.3), (31.0, 35.9, 34.7, 41.8), (43.9, 18.2, 48.0, 24.3), (43.9, 38.3, 48.0, 41.8))
+    carpets = ((31.0, 18.2, 34.7, 24.3), (31.0, 35.9, 34.7, 41.8), (43.9, 18.2, 48.0, 24.3), (43.9, 39.6, 48.0, 41.8))
     for q in carpets:
         field(I, r, "sv_checker", *q, y=0.010), outline(I, r, "sv_inlay", q[0] - 0.12, q[1] - 0.12, q[2] + 0.12, q[3] + 0.12, 0.05)
     # the ceiling: beams over the columns, coffered fields between them
@@ -166,7 +176,7 @@ def furnish_lobby(I, r):
     downs(I, r, (37.4, 39.3, 41.2), (20.1, 22.7, 27.5, 32.4, 36.9, 39.9))
     downs(I, r, (33.2,), (26.6, 28.3, 31.6, 33.4)), downs(I, r, (45.4,), (27.5, 28.9, 32.3, 36.9))
     downs(I, r, (35.6, 43.0), (20.2, 25.1, 29.9, 34.9, 39.6), drop=0.24)
-    for u, v in ((33.2, 21.5), (33.2, 38.6), (45.6, 21.5), (45.4, 39.6)):
+    for u, v in ((33.2, 21.5), (33.2, 38.6), (45.6, 21.5), (45.9, 40.6)):
         I.ceil_put(r, "sv_bowl", u, v)
     for v in (18.55, 22.9, 27.2, 32.5, 36.9, 41.2):
         I.wall_put(r, "sv_sconce", "left", v)
@@ -176,7 +186,9 @@ def furnish_lobby(I, r):
     group(I, r, 32.65, 20.5, 90), I.put(r, "sv_armchair", 34.2, 19.8, 270, tint=GREY), I.put(r, "sv_armchair", 34.2, 21.2, 270, tint=GREY)
     group(I, r, 32.65, 39.3, 90), I.put(r, "sv_armchair", 34.2, 38.6, 270, tint=GREY), I.put(r, "sv_armchair", 34.2, 40.0, 270, tint=GREY)
     group(I, r, 46.45, 20.5, 270), I.put(r, "sv_armchair", 44.8, 21.2, 90, tint=GREY), I.put(r, "sv_armchair", 44.8, 19.8, 90, tint=GREY)
-    group(I, r, 46.45, 39.95, 270, big=False, plant=False)
+    for u, a in ((44.5, 90), (47.5, 270)):
+        I.put(r, "sv_armchair", u, 40.9, a, tint=GREY)
+    I.put(r, "sv_table_low", 46.0, 40.9, 90)
     # the desk beyond the doors, beside the runner
     I.put(r, "sv_counter_lobby", 36.2, 34.2, 0, tint=WOOD)
     for u in (35.5, 36.7):
@@ -188,17 +200,20 @@ def furnish_lobby(I, r):
         t.box("plastic_black", -0.58, 1.0, 0.03, 0.58, 1.7, 0.08), t.box("screen", -0.55, 1.03, 0.08, 0.55, 1.67, 0.082, "-z")
     I.solid(r, (31.6, 33.4, 32.4, 34.0), 0, 1.7)
     # plants in black pots
-    for u, v in ((36.5, 22.7), (36.5, 27.6), (42.0, 22.7), (42.0, 37.3), (45.75, 29.2), (45.75, 26.9), (36.55, 38.0)):
+    for u, v in ((36.5, 22.7), (36.5, 27.6), (42.0, 22.7), (42.0, 37.3), (43.0, 28.45), (43.0, 31.65), (36.55, 38.0)):
         I.put(r, "sv_plant_low", u, v, tint="#26282B")
-    for u, v in ((31.35, 23.6), (31.35, 36.0), (47.5, 23.7), (47.6, 27.4), (31.35, 41.5), (47.7, 41.6)):
-        I.put(r, "auto_tree", u, v, 40, tint="#26282B")
+    for u, v in ((31.35, 23.6), (31.35, 36.0), (47.5, 23.7), (47.6, 28.0), (31.35, 41.5)):
+        I.put(r, "sv_dracaena", u, v, 40, tint="#26282B")
     for wall, us in (("back", (31.9, 33.6, 35.6)), ("front", (34.6,)), ("back", (44.0, 45.7))):
         for k, u in enumerate(us):
             I.wall_put(r, ("picture_abstract", "picture_landscape")[k % 2], wall, u, tint=FRAME)
     I.wall_put(r, "auto_exting", "left", 33.0), I.wall_put(r, "auto_clock", "back", 42.6, y=0.3)
-    # carpet at the head of the stair
-    field(I, r, "sv_checker", 45.3, 27.7, 48.2, 29.68, y=0.012)
-    field(I, r, "steel", 45.26, 27.7, 45.3, 29.68, y=0.016)
+    # the head of the stair, opposite the doors: carpet between two rails of glass, flowers before the window
+    field(I, r, "sv_checker", 43.6, 28.65, 48.2, 31.43, y=0.012), field(I, r, "steel", 43.55, 28.65, 43.6, 31.43, y=0.016)
+    I.put(r, "sv_flower_bed", 47.98, 30.03, 270)
+    m = I.mesh(r)
+    for q, b in (((43.6, 28.6), (48.18, 28.6)), ((43.6, 31.5), (45.9, 31.5))):
+        I._rail(m, q, b, r.y, r.y, "stuvi"), I.solid(r, (q[0], q[1] - 0.04, b[0], q[1] + 0.04), 0, 1.05)
 
 
 # ---- the market -------------------------------------------------------------------------------------------------------------
@@ -256,15 +271,16 @@ def market(H, entry, lobby):
     m.box("sv_yellow", 9.35, 2.86, 5.6, 30.29, h, 6.05, "+y+x-x"), m.box("sv_soffit", 9.35, 3.05, 16.35, 30.29, h, 17.26, "+y+x-x+z")
 
     # -- shelves: black in the room and on the yellow wall, teal by the windows
-    for v, us in ((13.75, (12.6, 13.8, 15.0, 16.2, 17.4, 18.6, 19.8)), (11.3, (16.2, 17.4, 18.6, 19.8, 21.0))):
+    for v, us in ((13.9, (12.6, 13.8, 15.0, 16.2, 17.4, 18.6, 19.8)), (11.3, (16.2, 17.4, 18.6, 19.8, 21.0))):
         for u in us:
             I.put(r, "sv_gondola", u, v, 0 if v > 12 else 180, tint="#26272A")
     for u in (12.6, 13.8, 17.4, 18.6, 19.8, 21.0):
         I.wall_put(r, "sv_shelf_goods", "front", u, tint="#2E2F33")
     for u in (10.6, 15.6, 20.05):
         I.wall_put(r, "sv_shelf_goods", "back", u, tint="#2A7F78")
-    for u in (13.3, 17.95):
-        I.put(r, "sv_gondola", u, 16.05, 180, tint="#2A7F78")
+    for u in (13.3, 17.95, 22.2):                            # low racks under the windows
+        for d in (-0.6, 0.6):
+            I.put(r, "sv_rack_low", u + d, 16.95, 0, tint="#2A7F78")
     # the arch over the first teal shelf: a yellow band round a field of white tiles
     with I.frame(r, 10.6, 17.26, 0) as t:
         n, R0, R1 = 12, 0.78, 0.95
@@ -294,7 +310,7 @@ def market(H, entry, lobby):
         I.put(r, "sv_table_cafe", u, v)
         for s in (-1, 1):
             I.put(r, "sv_chair_slat", u, v + 0.58 * s, 180 if s < 0 else 0)
-    I.put(r, "auto_bins", 24.4, 16.75, 0), I.put(r, "sv_plant_low", 29.85, 12.95, tint="#26282B"), I.put(r, "auto_basket_wood", 22.7, 16.6)
+    I.put(r, "auto_bins", 24.4, 16.75, 0), I.put(r, "sv_plant_low", 29.85, 12.95, tint="#26282B"), I.put(r, "auto_basket_wood", 24.6, 13.4)
     downs(I, r, (11.2, 14.0, 16.8, 19.6, 22.4, 25.2, 28.0), (12.5, 15.0))
     downs(I, r, (16.8, 19.6, 22.4, 25.2, 28.0), (7.9, 10.3)), downs(I, r, (10.4, 16.0), (7.6,))
     for u in (12.0, 14.6, 17.2, 19.8, 22.4, 26.5):
@@ -368,7 +384,7 @@ def lounge(I, r):
     for u in (u0 + 6.0, u0 + 8.8):
         work_table(I, r, u, v0 + 1.6), work_table(I, r, u, v1 - 2.3)
     for u, v in ((u0 + 0.6, v0 + 0.6), (u1 - 0.6, v0 + 0.6)):
-        I.put(r, "auto_tree", u, v, 40, tint="#26282B")
+        I.put(r, "sv_dracaena", u, v, 40, tint="#26282B")
     downs(I, r, [u0 + (u1 - u0) * (k + 0.5) / 4 for k in range(4)], [v0 + (v1 - v0) * (k + 0.5) / 3 for k in range(3)])
     I.wall_put(r, "auto_pins", "right", v0 + 2.6), I.wall_put(r, "picture_landscape", "back", u1 - 2.6, tint=FRAME), I.wall_put(r, "auto_exting", "right", v1 - 1.2)
 
@@ -390,11 +406,12 @@ def lower(H):
     look2 = dict(floor_mat="sv_carpet_grey", ceil_mat="ceiling_grid", **WALLS)
     # study rooms behind glass along the south side
     vs = (17.9, 23.9, 29.95, 36.0, 42.1)
+    doors = (1.0, 0.95, 1.0, 5.2)
     for i, (a, z) in enumerate(zip(vs, vs[1:])):
         a, z = a + (0.06 if i else 0), z - (0.06 if i < 3 else 0)
         q = I.room(f"study room {i + 1}", k, rect=(30.8, a, 34.83, z), h=3.0, windows=False, **look2)
-        I.door(lobby, q, at=a + 1.0, w=0.95, h=2.3, into=q, **GLASS)
-        screen(I, lobby, q, a + 3.75, 3.4, 2.38)
+        I.door(lobby, q, at=a + doors[i], w=0.95, h=2.3, into=q, **GLASS)
+        screen(I, lobby, q, a + (3.75 if i < 3 else 2.35), 3.4, 2.38)
         study(I, q, i)
     # the laundry, through the west wall
     wash = I.room("laundry", k, poly=[(24.45, 45.45), (30.75, 45.45), (30.75, 42.4), (37.86, 42.4), (37.86, 50.36), (24.45, 50.36)], h=3.0, floor_mat="sv_laundry_tile", ceil_mat="ceiling_grid", wall_mat="paint_white", skirting="trim_grey", lamps="always", windows=False)
@@ -450,13 +467,13 @@ def lower_lobby(I, r):
     group(I, r, 46.35, 20.4, 270), group(I, r, 46.35, 25.2, 270)
     group(I, r, 40.4, 21.2, 0, plant=False), group(I, r, 38.4, 28.6, 90, plant=False)
     # tables with chairs at the west end
-    for u, v in ((44.4, 39.9), (47.0, 39.9), (40.6, 33.6)):
+    for u, v in ((44.6, 32.4), (44.6, 35.2), (40.6, 33.6)):
         work_table(I, r, u, v, 0, "sv_chair_slat", None)
     work_table(I, r, 40.6, 36.6, 0, "sv_chair_slat", None)
     for u, v in ((36.5, 23.0), (42.0, 27.5), (36.5, 32.6), (42.0, 37.2)):
         I.put(r, "sv_plant_low", u, v, tint="#26282B")
     for u, v in ((47.6, 22.9), (47.6, 18.4), (45.7, 28.5)):
-        I.put(r, "auto_tree", u, v, 40, tint="#26282B")
+        I.put(r, "sv_dracaena", u, v, 40, tint="#26282B")
     downs(I, r, (37.6, 39.3, 41.0), (20.1, 22.7, 27.5, 32.4, 36.9, 39.9)), downs(I, r, (45.4,), (20.2, 22.7, 27.5, 32.3, 36.9, 39.9))
     downs(I, r, (35.6, 43.0), (20.2, 25.1, 29.9, 34.9, 39.6), drop=0.24)
     for v in (18.3, 22.7, 27.5, 41.7):
@@ -497,6 +514,12 @@ def laundry(I, r):
         I.put(r, "auto_shell", 37.5, v, 270, tint="#8C3B34")
     I.wall_put(r, "vending_snacks", "right", 48.6)
     I.wall_put(r, "dw_poster_board", "front", 33.6), I.wall_put(r, "auto_clock", "right", 47.4)
+    for i in range(44):                                      # grey tiles among the pale ones
+        for j in range(26):
+            if (i + j) % 2 == 0 and (i // 2 + j // 2) % 2 == 0:
+                u, v = 24.45 + 0.305 * i, 42.4 + 0.306 * j
+                if v > 45.6 or u > 30.75:
+                    field(I, r, "sv_laundry_grey", u, v, u + 0.305, v + 0.306, y=0.004)
     downs(I, r, (26.6, 29.6, 32.6, 35.6), (46.6, 49.0), part="troffer"), downs(I, r, (32.6, 35.6), (43.8,), part="troffer")
 
 
@@ -509,7 +532,7 @@ def hall_office(I, r):
     I.wall_put(r, "auto_binders", "left", 46.0, tint="#C9904F"), I.wall_put(r, "auto_files", "right", 44.2, tint="#A9A69C"), I.wall_put(r, "auto_cupboard", "right", 45.7, tint="#C9904F")
     for v in (47.6, 48.6):
         I.put(r, "sv_armchair", 53.8, v, 270, tint=GREY)
-    I.wall_put(r, "auto_pins", "left", 48.6), I.put(r, "auto_tree", 53.7, 49.8, 40, tint="#26282B")
+    I.wall_put(r, "auto_pins", "left", 48.6), I.put(r, "sv_dracaena", 53.7, 49.8, 40, tint="#26282B")
     downs(I, r, (48.6, 52.2), (44.2, 46.6, 49.0), part="troffer_square")
     I.sign(r, "left", 48.6, 2.3, 1.7, 0.2, "OFFICE", board=None)
 
@@ -533,7 +556,7 @@ def games_room(I, r):
     I.wall_put(r, "auto_tv", "right", 54.6)
     I.put(r, "sv_sofa_three", 49.0, 54.6, 90, tint=DARK), I.put(r, "sv_table_low", 50.3, 54.6, 90), I.put(r, "sv_armchair", 50.4, 53.2, 180, tint=GREY)
     I.wall_put(r, "auto_vending", "front", 46.6, tint="#5D7480"), I.wall_put(r, "auto_vending", "front", 47.8, tint="#8C3B34")
-    I.wall_put(r, "picture_landscape", "left", 55.0, tint=FRAME), I.wall_put(r, "auto_pins", "left", 57.4), I.put(r, "auto_tree", 51.3, 58.5, 40, tint="#26282B")
+    I.wall_put(r, "picture_landscape", "left", 55.0, tint=FRAME), I.wall_put(r, "auto_pins", "left", 57.4), I.put(r, "sv_dracaena", 51.3, 58.5, 40, tint="#26282B")
     downs(I, r, (43.6, 46.0, 48.4, 50.6), (53.6, 56.0, 58.2))
 
 
@@ -617,7 +640,7 @@ def top(H, k):
     for v in (49.5, 52.1):
         I.put(r, "sv_table_side", 25.85, v, 90)
     for u, v in ((29.4, 54.3), (31.4, 44.0), (72.9, 44.2), (72.9, 57.4), (48.0, 57.6)):
-        I.put(r, "auto_tree", u, v, 40, tint="#26282B")
+        I.put(r, "sv_dracaena", u, v, 40, tint="#26282B")
     for u in range(33, 73, 4):
         for v in (45.0, 48.2, 51.4, 54.6, 57.0):
             if v > 51 or u < 37 or u > 48:

@@ -12,11 +12,11 @@ GOODS = ("#C23B32", "#E0A52C", "#3E7A4C", "#2F5C94", "#D86A2C", "#7A3F7C", "#E8D
 
 MATERIALS = {
     "sv_maple": M("#D09A5C", "wood", gloss=0.2), "sv_maple_light": M("#DDB37C", "wood", gloss=0.25), "sv_maple_floor": M("#D9B27A", "herringbone", 0.075, 0.07, 0.42),
-    "sv_inlay": M("#33241C", gloss=0.35), "sv_wine": M("#6A2A2D", "carpet"), "sv_checker": M("#7C2F2C", "checker", 0.3, 0.16), "sv_carpet_brown": M("#6E5F50", "carpet"), "sv_carpet_grey": M("#76777A", "carpet"),
+    "sv_inlay": M("#33241C", gloss=0.35), "sv_wine": M("#552A2E", "carpet"), "sv_checker": M("#66332F", "checker", 0.3, 0.16), "sv_carpet_brown": M("#6E5F50", "carpet"), "sv_carpet_grey": M("#76777A", "carpet"),
     "sv_cream": M("#EBE1C8", "plaster"), "sv_panel": M("#CDBFA3", "tile", 1.05, 0.02), "sv_coffer": M("#F3F0E6", "grid", 0.62), "sv_soffit": M("#F0EBDC", "plaster"),
     "sv_tile_market": M("#C9B5A2", "tile_brick", 0.3, 0.08, 0.3), "sv_grid_grey": M("#B9B8B2", "grid", 0.62), "sv_yellow": M("#DFA32C", "plaster"), "sv_tile_gloss": M("#DAD3C2", "tile", 0.15, 0.03, 0.55),
     "sv_navy": M("#25324C"), "sv_slate": M("#33363B", gloss=0.1), "sv_teal": M("#2A7F78", gloss=0.2), "sv_greywood": M("#9A9288", "wood", gloss=0.12), "sv_bath_tile": M("#E9E7DF", "tile", 0.1, 0.03, 0.4),
-    "sv_bath_dot": M("#2B3A5E", gloss=0.4), "sv_oak_door": M("#C8904F", "wood", gloss=0.2), "sv_laundry_tile": M("#D8D3C6", "tile", 0.3, 0.05, 0.3), "sv_white": M("#F1F0EB", gloss=0.35),
+    "sv_bath_dot": M("#2B3A5E", gloss=0.4), "sv_oak_door": M("#C8904F", "wood", gloss=0.2), "sv_laundry_tile": M("#D8D3C6", "tile", 0.3, 0.05, 0.3), "sv_laundry_grey": M("#A6A39A", "tile", 0.3, 0.05, 0.3), "sv_flower": M("#D8642C"), "sv_bark": M("#7A6248"), "sv_white": M("#F1F0EB", gloss=0.35),
     "sv_top_beige": M("#C9B690", gloss=0.25), "sv_orange": M("#D9642E"), "sv_leaf": M("#3F6B35"), "sv_leaf_pale": M("#6F9450"), "sv_door_white": M("#F2F1EC", gloss=0.4),
 }
 
@@ -56,16 +56,21 @@ def _round_top(p, r, y, top, rim, n):
 
 
 def _goods(p, x0, x1, y, z, h, n, k, out=1):
-    """A row of bags or boxes on a shelf, seen from its front (out: +1 looks to +z)."""
+    """A row of bags on a shelf, seen from its front (out: +1 looks to +z): blown up in the middle, pinched above; now and then a box."""
     w = (x1 - x0) / n
+    face = lambda c, *q: p.quad(c, *(q if out > 0 else q[::-1]))
     for i in range(n):
-        c, a = GOODS[(k * 7 + i // 2 * 3 + i % 2) % len(GOODS)], x0 + w * i
-        t = h * (0.82 + 0.18 * ((i * 5 + k * 3) % 4) / 3)
-        q = [(a + 0.012, y, z), (a + w - 0.012, y, z), (a + w - 0.02, y + t, z - 0.05 * out), (a + 0.02, y + t, z - 0.05 * out)]
-        p.quad(c, *(q if out > 0 else q[::-1]))
-        g = [(a + 0.05, y + t * 0.36, z + 0.001 * out), (a + w - 0.05, y + t * 0.36, z + 0.001 * out), (a + w - 0.05, y + t * 0.62, z - 0.027 * out), (a + 0.05, y + t * 0.62, z - 0.027 * out)]
+        c, a = GOODS[(k * 7 + i // 2 * 3) % len(GOODS)], x0 + w * i
+        t = h * (0.86 + 0.14 * ((i * 5 + k * 3) % 4) / 3)
+        b, m, u = z - 0.03 * out, z + 0.012 * out, z - 0.06 * out
+        if (i // 2 + k) % 3 == 2:                            # boxes: a plain front with a stripe
+            face(c, (a + 0.006, y, z), (a + w - 0.006, y, z), (a + w - 0.006, y + t * 0.8, z), (a + 0.006, y + t * 0.8, z))
+            face("#F1EBDD", (a + 0.03, y + t * 0.3, z + 0.001 * out), (a + w - 0.03, y + t * 0.3, z + 0.001 * out), (a + w - 0.03, y + t * 0.5, z + 0.001 * out), (a + 0.03, y + t * 0.5, z + 0.001 * out))
+            continue
+        face(c, (a + 0.02, y, b), (a + w - 0.02, y, b), (a + w - 0.004, y + t * 0.42, m), (a + 0.004, y + t * 0.42, m))
+        face(c, (a + 0.004, y + t * 0.42, m), (a + w - 0.004, y + t * 0.42, m), (a + w - 0.03, y + t, u), (a + 0.03, y + t, u))
         if i % 2 == 0:
-            p.quad("#F1EBDD", *(g if out > 0 else g[::-1]))
+            face("#F1EBDD", (a + 0.045, y + t * 0.46, m), (a + w - 0.045, y + t * 0.46, m), (a + w - 0.05, y + t * 0.72, m - 0.031 * out), (a + 0.05, y + t * 0.72, m - 0.031 * out))
 
 
 def parts(K):
@@ -159,6 +164,34 @@ def parts(K):
     p.far.cyl("paint_tint", 0, 0, 0, 0.42, 0.22, 0.29, n=6)
     p.far.cyl("sv_leaf", 0, 0, 0.45, 0.9, 0.42, 0.2, n=6)
     p.solid(-0.28, -0.28, 0.28, 0.28, 0.9)
+    p = K.part("sv_dracaena", tags="plant")                   # as tall as a man: canes with tufts of long narrow leaves
+    p.tint("paint_tint")
+    p.cyl("paint_tint", 0, 0, 0, 0.44, 0.23, 0.30, n=10)
+    p.cyl("soil", 0, 0, 0.42, 0.441, 0.27, n=10)
+    for j, (x, z, y) in enumerate(((0.0, 0.05, 2.0), (0.12, -0.06, 1.55), (-0.11, -0.05, 1.15))):
+        p.cyl("sv_bark", x, z, 0.42, y, 0.022, n=5)
+        for k in range(16):
+            a, up = k * 2.4 + j, 0.55 - 1.0 * (k % 8) / 8
+            L, c, s = 0.42, math.cos(a), math.sin(a)
+            at = lambda r, w, h: (x + c * r - s * w, y + h, z + s * r + c * w)
+            A, B, C, D = at(0.0, 0, -0.02), at(L * 0.45, 0.022, 0.12 + up * 0.36), at(L * 0.45, -0.022, 0.12 + up * 0.36), at(L, 0, up * 0.55)
+            m = "sv_leaf" if k % 3 else "sv_leaf_pale"
+            p.quad(m, A, B, D, C), p.quad(m, C, D, B, A)
+        p.far.cyl("sv_leaf", x, z, y - 0.15, y + 0.3, 0.30, 0.12, n=6)
+    p.far.cyl("paint_tint", 0, 0, 0, 0.44, 0.23, 0.30, n=6)
+    p.far.cyl("sv_bark", 0, 0.05, 0.44, 2.0, 0.03, n=4)
+    p.solid(-0.29, -0.29, 0.29, 0.29, 2.2)
+    p = K.part("sv_flower_bed", tags="plant")                 # a box of flowers before the window at the head of the stair
+    p.box("sv_maple", -1.25, 0, -0.17, 1.25, 0.34, 0.17)
+    for k in range(22):
+        x, z, h = -1.12 + 0.107 * k, 0.07 * math.sin(k * 2.3), 0.52 + 0.13 * math.sin(k * 1.7)
+        for a in (0.4, 1.6, 2.7):
+            c, s = 0.16 * math.cos(a + k), 0.16 * math.sin(a + k) * 0.7
+            for q in (((x - c, 0.34, z - s), (x + c, 0.34, z + s), (x + c * 1.2, h, z + s * 1.2), (x - c * 1.2, h, z - s * 1.2)),):
+                p.quad("sv_leaf", *q), p.quad("sv_leaf", *q[::-1])
+        if k % 2:
+            p.cyl("sv_flower", x, z + 0.05, h - 0.05, h + 0.06, 0.05, 0.02, n=5)
+    p.solid(-1.25, -0.17, 1.25, 0.17, 0.7)
     p = K.part("sv_counter_lobby", tags="counter")            # the desk one asks at; who works there sits at -z
     p.tint("wood_tint")
     p.box("plastic_black", -1.52, 0, -0.42, 1.52, 0.1, 0.40, "+y")
@@ -187,6 +220,10 @@ def parts(K):
                 p.box("paint_tint", -0.60, y - 0.03, min(s * 0.03, s * d), 0.60, y, max(s * 0.03, s * d))
                 p.quad("#E9E7E0", *([(-0.6, y - 0.045, s * d + 0.002 * s), (0.6, y - 0.045, s * d + 0.002 * s), (0.6, y + 0.005, s * d + 0.002 * s), (-0.6, y + 0.005, s * d + 0.002 * s)][::s]))
             _goods(p, -0.59, 0.59, y, s * (d - 0.02), h, 6, i + (3 if s < 0 else 0), s)
+            for e in (-1, 1):                                # what stands behind the first row, seen from the end
+                q = [(0.588 * e, y, 0.03 * s), (0.588 * e, y, (d - 0.05) * s), (0.588 * e, y + h * 0.84, (d - 0.09) * s), (0.588 * e, y + h * 0.84, 0.03 * s)]
+                p.quad(GOODS[(i * 3 + e + 2) % 10], *(q if s * e < 0 else q[::-1]))
+            p.quad("#8E8577", *([(-0.59, y + h * 0.84, s * (d - 0.07)), (0.59, y + h * 0.84, s * (d - 0.07)), (0.59, y + h * 0.84, s * 0.03), (-0.59, y + h * 0.84, s * 0.03)][::s]))
     p.far.box("paint_tint", -0.6, 0, -0.42, 0.6, 0.14, 0.42)
     p.far.box("paint_tint", -0.6, 0.14, -0.03, 0.6, 1.42, 0.03)
     for s in (-1, 1):
@@ -195,6 +232,15 @@ def parts(K):
                 a = [(-0.59 + 0.4 * k, y, s * d), (-0.21 + 0.4 * k, y, s * d), (-0.21 + 0.4 * k, y + 0.24, s * d), (-0.59 + 0.4 * k, y + 0.24, s * d)]
                 p.far.quad(GOODS[(i * 7 + k * 3) % 10], *a[::s])
     p.solid(-0.6, -0.42, 0.6, 0.42, 1.42)
+    p = K.part("sv_rack_low", tags="shop goods")
+    p.tint("paint_tint")
+    p.box("paint_tint", -0.58, 0, -0.27, 0.58, 0.12, 0.27, "-z")
+    p.box("paint_tint", -0.58, 0.12, -0.27, 0.58, 0.88, -0.24, "-z")
+    for i, (y, d) in enumerate(((0.12, 0.25), (0.48, 0.18))):
+        if i:
+            p.box("paint_tint", -0.58, y - 0.025, -0.24, 0.58, y, d, "-z")
+        _goods(p, -0.57, 0.57, y, d - 0.02, 0.29, 6, i * 4 + 2)
+    p.solid(-0.58, -0.27, 0.58, 0.27, 0.88)
     p = K.part("sv_shelf_goods", mount="wall", tags="shop goods")
     p.tint("paint_tint")
     p.box("paint_tint", -0.60, 0, 0, 0.60, 1.95, 0.03, "-z")
