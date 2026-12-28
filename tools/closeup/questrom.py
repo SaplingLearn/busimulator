@@ -14,6 +14,9 @@ the two long walls; two brick bays stand before them, as wide as two window bays
     S4   -7.2 ........ 40.2        brick bay over bays 1 and 2, the ENTRANCE over bays 4 to 6 (its middle, 16.5, is where
                                    the footpath ends), the slim glass slot over bay 8
     S5   40.2 ........ 49.4        the garage's drive ends here; its foot is left to whoever draws the garage
+
+On Silber Way the first two floors stand 4.9 m back behind two piers (arcade()); the roof's glass stands along the north and
+the south edge of the top storey over the atrium's middle (_roof_glass()). Sources of both: refs/survey/questrom-inside.md.
 """
 import math
 
@@ -30,12 +33,16 @@ PLAIN = {
     "qw_joint": (146, 139, 124),
     "qw_floor": (150, 146, 138),    # the porch's floor, granite slabs
     "qw_letter": (70, 66, 60),
+    "qw_brick": (178, 113, 94),     # the brick of the painted storeys (B_QUESTROM), where a wall has no paint
 }
 OUT = .75                           # m: how far the brick bays and the entrance's frame stand before the wall
 BASE_BAND, UPPER_BAND = .9, .7      # m: height of the stone bands over the base and under the first setback
 PANELS, ROWS = ((8, 82), (90, 120)), (10, 25)      # the panels over the windows in the painted storey (paint of B_QUESTROM)
 PORCH = 1.6                         # m: the doors' depth behind the wall
 HEAD = 3.6                          # m: the clear height of the porch
+BACK, HALF = 5.2, 9.6               # m: Silber Way: how far the back wall lies behind the front (0.3 + 4.9), half its length
+PIER = (4.55, 5.85)                 # m from the arcade's middle: the piers
+SOFFIT = 6.75                       # m: the clear height behind them
 
 
 def _box(raw, out):
@@ -95,9 +102,21 @@ def build(mesh, b, ctx, rng, vols):
         made.append(v)
     v0.questrom = made
     ring, ys = _ring(made[0])
-    for y, h in ((ys[1], BASE_BAND), (ys[-2], UPPER_BAND)):
-        K.sweep(mesh, ring, [(0, -h), (.25, -h), (.25, -.14), (.31, -.09), (.31, -.02), (0, .02)], STONE, y, closed=True, tops=True)
+    K.sweep(mesh, _past_arcade(ring, east), _band(BASE_BAND), STONE, ys[1], tops=True)
+    K.sweep(mesh, ring, _band(UPPER_BAND), STONE, ys[-2], closed=True, tops=True)
     return max(top, _roof(mesh, ctx, made, c, east, south))
+
+
+def _band(h):
+    return [(0, -h), (.25, -h), (.25, -.14), (.31, -.09), (.31, -.02), (0, .02)]
+
+
+def _past_arcade(ring, east):
+    """The outline as a line from one side of the arcade on Silber Way right round the house to its other side."""
+    n = len(ring)
+    walls = [(i, K.Wall(ring[i], ring[(i + 1) % n])) for i in range(n)]
+    i, w = max((q for q in walls if q[1].n[0] * east[0] + q[1].n[1] * east[1] < -.97), key=lambda q: q[1].L)
+    return [w.at(w.L / 2 + HALF)] + [ring[(i + 1 + k) % n] for k in range(n)] + [w.at(w.L / 2 - HALF)]
 
 
 def _ring(v):
@@ -108,8 +127,8 @@ def _ring(v):
 
 
 def _roof(mesh, ctx, made, c, east, south):
-    """A long ribbed metal penthouse with louvres, and the ridged roof light over the atrium at its east end."""
-    y = made[-1].top + G.roof_up(made[-1].top)
+    """A long ribbed metal penthouse with louvres, and the glass along the two long edges over the atrium."""
+    y = ctx.qw_roof = made[-1].top + G.roof_up(made[-1].top)
     ring = _ring(made[0])[0]
     along = [(p[0] - c[0]) * east[0] + (p[1] - c[1]) * east[1] for p in ring]
     deep = [(p[0] - c[0]) * south[0] + (p[1] - c[1]) * south[1] for p in ring]
@@ -129,32 +148,53 @@ def _roof(mesh, ctx, made, c, east, south):
                 s.rect(mesh.detail, "roof_metal", u0 + .5, u1 - .5, y + 1.7, y + 3.9, .03)
                 for j in range(5):
                     s.rect(mesh.detail, "kit_soot", u0 + .6, u1 - .6, y + 1.85 + .4 * j, y + 1.98 + .4 * j, .045)
-    # three glass ridges on a metal kerb
-    sw, sd, rise, u = 7.0, 4.5, 2.4, .72 * hu
-    mesh.prism("trim_metal", [at(u + p, q) for p, q in ((-sw, sd), (sw, sd), (sw, -sd), (-sw, -sd))], y, y + .8)
-    y += .8
-    P = lambda p, q, h: (at(u + p, q)[0], y + h, -at(u + p, q)[1])
+    for sign in (1, -1):
+        _roof_glass(mesh, ctx, at, max(q[1] for q in _edge(made[-1], c, east, south, sign)) - .95, sign)
+    return y + 4.6
+
+
+def _edge(v, c, east, south, sign):
+    """The corners of a volume's outline over the middle of the roof glass, as (along, out to that side)."""
+    pts = [((p[0] - c[0]) * east[0] + (p[1] - c[1]) * east[1], sign * ((p[0] - c[0]) * south[0] + (p[1] - c[1]) * south[1])) for p in _ring(v)[0]]
+    u = GLASS_MID
+    out = [(u, a[1] + (b[1] - a[1]) * (u - a[0]) / (b[0] - a[0])) for a, b in zip(pts, pts[1:] + pts[:1]) if min(a[0], b[0]) < u < max(a[0], b[0])]
+    return out
+
+
+GLASS_MID = 17.3                    # m along: the middle of the roof glass, over the atrium's (16.65)
+GLASS = ((-7.9, 7.9, 10, 2.9, 2.2), (-10.55, -7.9, 2, 1.6, 1.1), (7.9, 10.55, 2, 1.6, 1.1))      # from, to, bays, depth, height
+
+
+def _roof_glass(mesh, ctx, at, edge, sign):
+    """The roof light over the atrium: an upright sheet of glass on the parapet of the top storey's long side, ten bays between
+    two lower wings of two, and behind it the glass that slopes down into the roof. sign 1: towards the avenue, -1: the river."""
+    y = ctx.qw_roof
+    y0 = y + .95                                            # the top of the parapet
     lit = ctx.lit.prim("lit_soft") if ctx.lit is not None else None
-    for r in range(3):
-        w0 = -sd + 2 * sd * r / 3
-        w1, wm = w0 + 2 * sd / 3, w0 + sd / 3
-        for wa, wb, ha, hb in ((w0, wm, 0, rise), (wm, w1, rise, 0)):
-            q = [P(-sw, wa, ha), P(sw, wa, ha), P(sw, wb, hb), P(-sw, wb, hb)]
-            mesh.face("glass_rail", q)
-            mesh.face("glass_rail", q[::-1])
-            if lit:
-                n = lit.n
-                for x, h, s in q:
-                    lit.pos.extend((x, h - .05, s))
-                    lit.nrm.extend((0.0, 1.0, 0.0))
-                    lit.uv.extend((15.5, 23.5))
-                lit.idx.extend(n + i for i in (0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2))
+    P = lambda u, o, h: (at(u, 0)[0] + (at(0, 1)[0] - at(0, 0)[0]) * sign * o, h, -(at(u, 0)[1] + (at(0, 1)[1] - at(0, 0)[1]) * sign * o))
+    for u0, u1, n, deep, h in GLASS:
+        u0, u1 = GLASS_MID + u0, GLASS_MID + u1
+        plan = lambda u, o: (P(u, o, 0)[0], -P(u, o, 0)[2])
+        ends = (plan(u0, edge), plan(u1, edge))
+        w = K.Wall(*(ends if sign > 0 else ends[::-1]), tops=True)
+        w.box(mesh, "trim_metal", 0, w.L, y, y0, -deep, .04, "flrkt")
+        for mat, q in (("glass_rail", [(0, y0, 0), (w.L, y0, 0), (w.L, y0 + h, 0), (0, y0 + h, 0)]), ("glass_rail", [(0, y0, -deep), (w.L, y0, -deep), (w.L, y0 + h, 0), (0, y0 + h, 0)]),
+                       ("glass_rail", [(0, y0, -deep), (0, y0, 0), (0, y0 + h, 0)]), ("glass_rail", [(w.L, y0, 0), (w.L, y0, -deep), (w.L, y0 + h, 0)])):
+            w.face(mesh, mat, q), w.face(mesh, mat, q[::-1])
+            if lit and len(q) == 4:
+                k = lit.n
+                for p in q:
+                    x, hh, z = w.P(p[0], p[1] - .03, p[2] - .04)
+                    lit.pos.extend((x, hh, z)), lit.nrm.extend((0.0, 1.0, 0.0)), lit.uv.extend((15.5, 23.5))
+                lit.idx.extend(k + i for i in (0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2))
                 lit.n += 4
-        for e in (-1, 1):
-            tri = [P(e * sw, w0, 0), P(e * sw, w1, 0), P(e * sw, wm, rise)]
-            mesh.face("glass_rail", tri)
-            mesh.face("glass_rail", tri[::-1])
-    return max(y + rise, y + 3.8)
+        w.box(mesh, "trim_metal", 0, w.L, y0 + h - .06, y0 + h + .05, -.07, .05, "fktblr")
+        for i in range(n + 1):                              # an upright and the rafter behind it
+            u = min(max(w.L * i / n, .035), w.L - .035)
+            w.box(mesh.detail, "trim_metal", u - .035, u + .035, y0, y0 + h, -.03, .05, "flrk")
+            for t, d in ((1, .05), (-1, -.05)):
+                q = [(u - .035, y0 + d, -deep), (u + .035, y0 + d, -deep), (u + .035, y0 + h + d, 0), (u - .035, y0 + h + d, 0)]
+                w.face(mesh.detail, "trim_metal", q if t < 0 else q[::-1])
 
 
 # ---- what stands on the walls ----------------------------------------------------------------------------
@@ -171,11 +211,12 @@ def finish(mesh, b, ctx, vols, top):
     slim = K.Rect(5 * bay, 6 * bay, 4.7, 99)                 # bay 8
     west = max((f for f in faces if looks(f.w, (-east[0], -east[1])) and f.y0 < 1), key=lambda f: f.w.L)
     north = max((f for f in faces if looks(f.w, (-south[0], -south[1])) and f.y0 < 1), key=lambda f: f.w.L)
-    side = min(west.storeys[0].windows, key=lambda r: abs(r.u - west.w.L / 2))
+    bay = west.w.L / 7
+    walk = K.Rect(bay, 6 * bay, -.3, west.storeys[1].y1 - (west.storeys[1].y1 - west.storeys[1].y0) * ROWS[0] / G.BAND_H)      # the arcade takes five bays of two storeys
     plain = north.storeys[0].windows[5::11]                  # two bays of the alley with service doors: ESTIMATE
     ys = _ring(made[0])[1]
     head = ys[-2] + .06
-    gone = lambda w, r: w is front and any(q.u0 - .1 < r.u < q.u1 + .1 and q.y0 < (r.y0 + r.y1) / 2 < head for q in (door, slim))
+    gone = lambda w, r: (w is front and any(q.u0 - .1 < r.u < q.u1 + .1 and q.y0 < (r.y0 + r.y1) / 2 < head for q in (door, slim))) or (w is west.w and walk.u0 < r.u < walk.u1 and r.y0 < walk.y1 - .1)
     for f in faces:
         if looks(f.w, east) and f.w.L > 3:
             f.ahead = 0                                      # the hotel stands against it: kept plain, nothing close up
@@ -183,22 +224,25 @@ def finish(mesh, b, ctx, vols, top):
         back = looks(f.w, (-south[0], -south[1]))
         for s in f.storeys:
             if s.band == G.B_QUESTROM_BASE:
-                _base(mesh, ctx, f, s, door if f.w is front else None, side if f is west else None, plain if f is north else (), garage, back)
+                _base(mesh, ctx, f, s, door if f.w is front else walk if f is west else None, plain if f is north else (), garage, back)
             elif s.band == G.B_QUESTROM and s.windows:
                 _storey(mesh, f, s, lambda r: gone(f.w, r), back, s.y0 > 32)
         if f.y0 > 1 or not f.storeys[-1].windows or f.ahead < 1.5:
             continue
         n = max(1, round(f.w.L / 4.25))
         us = [f.w.L * i / n for i in range(2, n, 2) if not (f.w is front and (door.u0 - .1 < f.w.L * i / n < door.u1 + .1 or slim.u0 - .1 < f.w.L * i / n < slim.u1 + .1))]
-        K.joints(mesh.close, f.w, us, y0=ys[1] + .03, y1=ys[-2] - UPPER_BAND, mat="qw_joint", width=.014)
+        over = [u for u in us if f is west and walk.u0 - .1 < u < walk.u1 + .1]
+        K.joints(mesh.close, f.w, [u for u in us if u not in over], y0=ys[1] + .03, y1=ys[-2] - UPPER_BAND, mat="qw_joint", width=.014)
+        K.joints(mesh.close, f.w, over, y0=walk.y1 + .03, y1=ys[-2] - UPPER_BAND, mat="qw_joint", width=.014)
     for v in made:                                           # the thin stone course under every row of windows
         ring, lines = _ring(v)
         for y0, y1 in list(zip(lines, lines[1:]))[1 if v.base < 1 else 0:]:
             y = y1 - (y1 - y0) * 54.5 / G.BAND_H
-            K.sweep(mesh.detail, ring, [(0, 0), (.09, 0), (.09, .12), (0, .15)], "lmb_precast", y, closed=True)
+            low = v.base < 1 and y0 == lines[1]              # the second floor's: not across the arcade
+            K.sweep(mesh.detail, _past_arcade(ring, east) if low else ring, [(0, 0), (.09, 0), (.09, .12), (0, .15)], "lmb_precast", y, closed=not low)
     entrance(mesh, ctx, front, door, ys, head, made[0], south)
     slot(mesh, ctx, front, slim, ys[1], head, made[0], south)
-    side_door(mesh, ctx, west.w, side)
+    arcade(mesh, ctx, west.w, walk, ys[1])
     for r in plain:
         q = r.grow(.12, .1, .3)
         K.clear_lit(ctx, north.w, q)
@@ -236,8 +280,8 @@ def _storey(mesh, f, s, gone, back, crown):
                 K.fixed(mesh.close, w, r, FRAME, us=(.5,) if r.w > 1.2 else (), ys=(), proud=.09, effort=2 if s.k == 1 else 1)
 
 
-def _base(mesh, ctx, f, s, door, side, plain, garage, back):
-    """The stone base: square piers with plinth, joints and cap, tall dark-framed windows between them."""
+def _base(mesh, ctx, f, s, door, plain, garage, back):
+    """The stone base: square piers with plinth, joints and cap, tall dark-framed windows between them. door: what takes the place of some bays."""
     w, m = s.w, mesh.close
     y1 = s.y1 - BASE_BAND
     bar = s.y1 - (s.y1 - s.y0) * 27 / G.BAND_H              # the painted transom
@@ -262,7 +306,7 @@ def _base(mesh, ctx, f, s, door, side, plain, garage, back):
         near = not garage and f.ahead >= 1.5
         w.box(mesh.detail, FRAME, r.u - .035, r.u + .035, 0, y1, 0, .11, "f" if near else "flr")
         w.box(mesh.detail, FRAME, r.u0, r.u1, bar - .04, bar + .04, 0, .1, "f" if near else "ft")
-        if near and not (side and abs(r.u - side.u) < .1):
+        if near:
             K.storefront(m, w, K.Rect(r.u0, r.u1, 0, y1), FRAME, mullions=1, transom=bar, bulkhead=.3 if not back else 0, bar=.06, proud=.14, effort=1)
     if s.y1 < 6 and not garage and f.ahead >= 1.5 and w.L > 3:
         K.joints(m, w.out(.25), [w.L * i / round(w.L / 1.45) for i in range(1, round(w.L / 1.45)) if not (door and door.u0 - .1 < w.L * i / round(w.L / 1.45) < door.u1 + .1)], y0=y1, y1=s.y1 - .14, mat="qw_joint")
@@ -367,16 +411,60 @@ def slot(mesh, ctx, w, r, y0, head, v, south):
         K.joints(mesh.close, w.out(o), ys=[y0 + .9 * i for i in range(1, 20) if y0 + .9 * i < top], u0=u0, u1=u1, mat="qw_joint", width=.014)
 
 
-def side_door(mesh, ctx, w, r):
-    """The way in from Silber Way, where the map's second footpath ends: a pair of doors in the middle bay, a flat stone
-    hood over it, a lamp on either pier. The look is an ESTIMATE, no source shows it."""
-    y1 = 4.57 - BASE_BAND
-    K.clear_lit(ctx, w, K.Rect(r.u0 - .1, r.u1 + .1, -.3, 2.95))
-    side = (r.w - 2 * .95 - 4 * F.LEAF_JAMB) / 2
-    q = F.entrance(mesh, ctx, w, r.u, "s2s", "doors", 0, .95, 2.25, transom=.5, side=side, mat=FRAME, hours=(15.5, 25.0))
-    K.fixed(mesh.close, w, K.Rect(r.u0, r.u1, q.y1, y1), FRAME, us=(.5,), ys=(), proud=.12, effort=1)
-    up = K.Wall(w.a, w.b, tops=True)
-    up.box(mesh, STONE, r.u0 - .75, r.u1 + .75, 3.0, 3.28, 0, .8, "flrtb")
-    K.lamp_grid(mesh.close, w, r.u0, r.u1, .3, .75, 3.0 - .004, 2, 1, ctx=ctx, r=.09)
-    for s in (r.u0 - .45, r.u1 + .45):
-        F._lamp(mesh, ctx, w.out(.26), s, 2.5)
+def arcade(mesh, ctx, w, r, mid):
+    """SILBER WAY: the first two floors stand 4.9 m back between two closed ends (READ: the school's map of floor 2); the wall over
+    them, with a band of stone at its foot, stays in front on two piers (READ: a photograph of about 2007). Behind the wide middle
+    opening is the way in, where the map's second footpath ends. Widths of piers and openings, what the back wall looks like and
+    its windows are ESTIMATES. r: the bays taken out of the painted wall. mid: the line between the two floors."""
+    m, up, c = mesh.close, K.Wall(w.a, w.b, tops=True), w.L / 2
+    a, z = c - HALF, c + HALF
+    K.clear_lit(ctx, w, K.Rect(r.u0, r.u1, -.3, r.y1))
+    K.cut(mesh, ctx, w, [K.Rect(r.u0, r.u1, -.25, r.y1)])
+    def wall(q, u0, u1, faces=None, o0=0.0, o1=0.0):
+        """Stone to the second floor, brick over it: a flat piece, or a block with these faces."""
+        for mat, y0, y1 in ((STONE, -.2, mid), ("qw_brick", mid, SOFFIT)):
+            q.box(mesh, mat, u0, u1, y0, y1, o0, o1, faces) if faces else q.rect(mesh, mat, u0, u1, y0, y1)
+    wall(w, r.u0, a), wall(w, z, r.u1)
+    piers = [(c - PIER[1], c - PIER[0]), (c + PIER[0], c + PIER[1])]
+    for u0, u1 in piers:
+        wall(w, u0, u1, "flrk", -1.0, 0)
+        line = [w.at(u0, -1.0), w.at(u0, 0), w.at(u1, 0), w.at(u1, -1.0)]
+        K.sweep(mesh, line, _band(BASE_BAND), STONE, mid, closed=True, tops=True)
+        K.sweep(m, line, [(0, 0), (.04, 0), (.04, .3), (0, .36)], STONE, 0, closed=True, tops=True)
+        for q in (w.part(u0, u1), K.Wall(w.at(u1, 0), w.at(u1, -1.0)), K.Wall(w.at(u0, -1.0), w.at(u0, 0))):
+            K.joints(m, q, ys=[.36 + .62 * i for i in range(1, 6)], mat="qw_joint")
+    # the stone band on the piers; over the two narrow openings it is cut into ribs, like the panels over the windows
+    up.box(mesh, STONE, r.u0, r.u1, SOFFIT, r.y1, -1.0, .12, "flrktb")
+    for u0, u1 in ((a, piers[0][0]), (piers[1][1], z)):
+        w.box(mesh.detail, PALE, u0, u1, SOFFIT + .06, r.y1 - .08, .12, .2, "flrb")
+        K.sweep(m, w.part(u0, u1), K.reeded_profile(r.y1 - SOFFIT - .14, .055, 4, 1), PALE, SOFFIT + .06, out=.2, ends=True)
+    K.joints(m, w.out(.12), [r.u0 + (r.u1 - r.u0) * i / 14 for i in range(1, 14) if piers[0][0] < r.u0 + (r.u1 - r.u0) * i / 14 < piers[1][1]], y0=SOFFIT, y1=r.y1, mat="qw_joint", width=.014)
+    # behind the piers: floor, ceiling, the two closed ends
+    up.box(mesh, "qw_floor", a, z, -.1, .012, -BACK, .05, "ft")
+    w.face(mesh, PALE, [(a, SOFFIT, -BACK), (z, SOFFIT, -BACK), (z, SOFFIT, -1.0), (a, SOFFIT, -1.0)])
+    for q in (K.Wall(w.at(a, -BACK), w.at(a, 0)), K.Wall(w.at(z, 0), w.at(z, -BACK))):
+        wall(q, 0, q.L)
+        K.sweep(mesh, q, _band(BASE_BAND), STONE, mid, ends=False, tops=True)
+        K.joints(m, q, [q.L * i / 4 for i in range(1, 4)], y0=0, y1=mid - BASE_BAND, mat="qw_joint")
+    K.lamp_grid(m, w, a, z, -BACK + .4, -1.1, SOFFIT - .004, 7, 2, ctx=ctx, r=.1)
+    # the back wall: the doors between tall panes, five windows of the library over them
+    b, low, high = w.out(-BACK), [(c + s * p - 1.7, c + s * p + 1.7) for p in (7.45, 3.65) for s in (-1, 1)], [(c + 3.72 * k - 1.35, c + 3.72 * k + 1.35) for k in range(-2, 3)]
+    door = F.entrance(mesh, ctx, b, c, "s2s", "doors", 0, .95, 2.25, transom=.5, side=.6, mat=FRAME, hours=(15.5, 25.0), mat_out=1.6)
+    rows = ((STONE, -.2, mid, .15, HEAD, sorted(low + [(door.u0, door.u1)])), ("qw_brick", mid, SOFFIT, 5.35, 6.6, high))
+    for mat, y0, y1, foot, top, holes in rows:
+        for u0, u1 in b.spans(holes, a, z):
+            b.rect(mesh, mat, u0, u1, y0, y1)
+        for u0, u1 in holes:
+            b.rect(mesh, mat, u0, u1, top, y1)
+            if u0 != door.u0:
+                b.rect(mesh, mat, u0, u1, y0, foot)
+                b.rect(mesh, "glass_dark", u0, u1, foot, top)
+                K.glow(ctx, b, K.Rect(u0 + .08, u1 - .08, foot + .06, top - .08), .02, "lit_soft", 15.5, 25.0)
+    b.rect(mesh, "glass_dark", door.u0, door.u1, door.y1, HEAD)
+    F.lobby_front(mesh, ctx, b, [(u0, u1, 3) for u0, u1 in low], .15, HEAD, bars=(2.36,), mat=FRAME)
+    F.lobby_front(mesh, ctx, b, [(u0, u1, 2) for u0, u1 in high], 5.35, 6.6, mat=FRAME)
+    K.sweep(mesh, b.part(a, z), _band(.5), STONE, mid, ends=False, tops=True)
+    for u0, u1 in high:
+        b.box(mesh.detail, STONE, u0 - .08, u1 + .08, 5.2, 5.35, 0, .1, "flrtb")
+    for s in (-1, 1):
+        F._lamp(mesh, ctx, b, c + s * 1.75, 2.5)

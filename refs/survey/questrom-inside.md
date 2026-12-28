@@ -81,7 +81,7 @@ In our plan u runs east from Silber Way, v north from the avenue, floor 1 at 0.0
 | Over them a cream rounded ledge and a red-brown wooden rail; under them three cream rails in front of the ceiling's edge | READ | 3, 5 |
 | Flags of many countries hanging on the brick on every floor; spotlights on the brick | READ | 3, 4, 5. Ours are simple flags of bands and crosses |
 | Behind the parapets of floors 3 to 6 cream walls, doors, pictures | READ | 5; ours is a shallow gallery nobody can enter, ESTIMATE in detail |
-| Roof over it: glass ridges | READ by the first builder of the outside, from photos | what it looks like from below is NOT RESOLVED. The outside draws the ridges about 18 m too far east (u 84 instead of 66): listed, not touched here |
+| Roof over it: two strips of glass along the edges of the top storey | READ | 12, 13; what it looks like from below is NOT RESOLVED |
 
 ## Second floor
 
@@ -106,11 +106,18 @@ In our plan u runs east from Silber Way, v north from the avenue, floor 1 at 0.0
 | Library, lower level: shelves with red-brown end panels, golden armchairs with wooden arms, round white tables, periodicals shelf, desks with screens, curved stair with cream rails, team rooms 214 A to C with glass fronts | READ | 8 for the look, 1 for the outline. Where each stands ESTIMATE |
 | A door from the corridor into the library | ESTIMATE | in truth one comes in on floor 3; with floor 3 closed ours has its fire door open, or nobody would see it |
 
-## Where our outside and the maps differ (the inside follows the outside)
-- Maps 1: on floors 1 and 2 the front between u 56.5 and 89 stands 2.4 m further back than on floor 3 and up, and only the part at
-  u 42.5 to 56.5 comes forward. Ours is one plane at v 0.
-- Map 1, floor 2: the west wall lies 4.9 m back between v 13.8 and 33. Ours is one plane at u 0.
-- The windows of floor 2 end 2.2 m above its floor as drawn; the photos show them up to about 2.8 m.
+## The outside against the maps: four faults looked at again (27 December 2026, evening)
+Further sources, all looked at only:
+12. commons.wikimedia.org, "Boston University Graduate School of Management.JPG" (the avenue's front from across the street) and
+    "BU School of Management.JPG" (front and Silber Way side from the south-west). The second is the only photograph found of the Silber Way side.
+13. The state's aerial pictures (MassGIS, 2013 and 2021), with our outline laid over them; the roof stands almost upright in the one of 2013.
+
+| Fault | Verdict |
+|---|---|
+| The roof's glass lies too far east | READ (13), and it has another shape than ours had: not three ridges in the middle of the roof but TWO strips, one along the south edge, one along the north edge of the top storey, u 58.6 to 74.4 in ten bays with a lower wing of two bays at each end (u 55.9 to 77.1; middle 66.5, the atrium's 65.8). READ (12): an upright sheet of glass on the parapet, glass sloping down into the roof behind it. FIXED. ESTIMATES: heights 2.2 and 1.1 m, depths (about 2.9 and 1.6 m in 13). It stands on OUR top storey's edge (v 6.9); the real one is at v 11.4, because the real top storey stands further back than ours |
+| The front of floors 1 and 2, u 56.5 to 89, is 2.4 m too far out | NOT A FAULT AS IT WAS LISTED, left alone. READ (12): piers, stone bands and brick of these floors stand in the plane of the wall over them. What lies back is what is BEHIND the piers: the entrance and one bay on either side are open two storeys high. The maps draw the inner line, and not the same one twice: floor 1 set back about 2.7 m between u 52 and 79 and forward again to 89, floor 2 set back from 56.5 to 89, where 12 shows windows of floor 2 in the front plane. Which bays are open today: NOT RESOLVED. Our entrance (a porch of one storey, the big glass over it) differs from 12, where the glass begins at floor 3 and the porch is two storeys high; the owner has settled the entrance as it is |
+| Floor 2's west wall, 4.9 m back between v 13.8 and 33 | READ (1), and 12 shows what the map does not: the wall over it with a stone band at its foot stays in front, with a two-storey opening in the middle and ribbed panels over the bay beside it. Floor 1's map puts the west wall about as far back. FIXED as an arcade: see `arcade()` in tools/closeup/questrom.py. ESTIMATES: two piers of 1.3 m, openings of 9.1 and twice 3.75 m, the back wall's panes, doors and windows, the ceiling's lamps |
+| Heads of floor 2's windows 2.2 m over its floor instead of 2.8 m | NOT RESOLVED, left alone. The classroom photographs (2) show the windows up to just under the ceiling's rim, so 2.7 to 2.8 m is likely INSIDE. Outside, 12 shows them as high in their storey as ours, with the ribbed panel straight over them. Both can be true only if the storeys are higher than our 3.49 m, and the filed height says the same (50.6 m, ours 41.6 m). Raising these windows alone would push the panels into the storey over them: first the height of the house has to be settled |
 
 ## What is built (27 December 2026) and how it was checked
 - `tools/interiors/questrom.py` (helpers), `_questrom_rooms.py` (outlines, openings, stairs, first floor), `_questrom_atrium.py`,

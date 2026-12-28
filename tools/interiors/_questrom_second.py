@@ -4,7 +4,7 @@ import math
 
 from ._cds_kit import face
 from ._mesh import Mesh
-from ._questrom_rooms import NORTH, SOUTH, TEAM
+from ._questrom_rooms import NORTH, SOUTH, TEAM, W as WEST
 from .questrom import H2, ROOM, UP, Z
 
 NET, BLACK, SEA = "#5c6064", "#26282b", "#3f6b72"
@@ -412,40 +412,40 @@ def library(H):
     I, R = H.I, H.r
     s, n = R["library south"], R["library north"]
     rng = H.b.rng("library")
-    for v in (24.2, 25.7, 27.2, 28.7, 30.2, 31.7):
-        for u in (4.6, 7.4):
+    for v in (24.6, 26.1, 27.6, 29.1):
+        for u in (8.6, 11.5):
             I.put(n, "qu_range", u, v)
     for u in (20.6, 22.1, 23.6, 25.1):
         I.put(n, "qu_range", u, 35.4, 90)
     for v in (10.9, 12.4):
         I.put(s, "qu_range", 9.3, v), I.put(s, "qu_range", 21.2, 10.2, 90) if v < 11 else None
-    for u in (3.5, 5.4, 9.0):
+    for u in (7.7, 9.6, 11.5):
         I.put(n, "qu_periodicals", u, 22.9, 0)
-    for u, v, t in ((10.8, 35.0, 4), (8.0, 35.2, 4), (16.6, 33.2, 4), (16.6, 35.8, 4)):
+    for u, v, t in ((10.8, 35.6, 4), (7.8, 35.8, 4), (2.9, 35.5, 4), (16.6, 33.2, 4), (16.6, 35.8, 4)):
         round_table(H, n, rng, u, v, t, "qu_table_library", "qu_chair_four", 1.02, tint="#8f9396", tint2="#8f9396", few=0.5)
-    for u, v, t in ((21.4, 7.9, 4), (12.2, 7.9, 4), (3.4, 11.2, 4)):
+    for u, v, t in ((21.4, 7.9, 4), (12.2, 7.9, 4)):
         round_table(H, s, rng, u, v, t, "qu_table_library", "qu_chair_four", 1.02, tint="#8f9396", tint2="#8f9396", few=0.5)
-    for k in range(5):                                       # armchairs in rows, a little table between every two
-        v = 14.4 + 1.18 * k
-        I.put(s, "qu_armchair", 4.0, v, 90 + rng.uniform(-4, 4), tint="#ce9234")
-        if k < 4:
-            I.put(s, "qu_table_arm", 4.15, v + 0.59)
-        I.put(s, "qu_armchair", 6.3, v, 270 + rng.uniform(-4, 4), tint="#ce9234")
+    for k in range(4):                                       # armchairs in rows, a little table between every two
+        u = 1.3 + 1.18 * k
+        I.put(s, "qu_armchair", u, 10.0, 180 + rng.uniform(-4, 4), tint="#ce9234")
+        if k < 3:
+            I.put(s, "qu_table_arm", u + 0.59, 9.85)
+        I.put(s, "qu_armchair", u, 12.5, rng.uniform(-4, 4), tint="#ce9234")
     for u in (10.9, 12.0):
-        I.put(n, "qu_armchair", u, 30.1 - 0.4, 0, tint="#ce9234"), I.put(n, "qu_armchair", u, 27.2, 180, tint="#ce9234")
-    I.put(n, "table_coffee", 11.45, 28.4, 0, tint="#7a3222")
+        I.put(n, "qu_armchair", u, 33.2, 0, tint="#ce9234"), I.put(n, "qu_armchair", u, 30.7, 180, tint="#ce9234")
+    I.put(n, "table_coffee", 11.45, 31.95, 0, tint="#7a3222")
     def desk(r, v):
         """A desk of red-brown wood at the window with a screen on it."""
-        I.item(r, (0.40, v - 0.62, 0.70, 1.02, v + 0.62, 0.74), "qu_wood", solid=False), I.item(r, (0.42, v - 0.60, 0, 0.98, v - 0.57, 0.70), "qu_wood", solid=False), I.item(r, (0.42, v + 0.57, 0, 0.98, v + 0.60, 0.70), "qu_wood", solid=False)
-        I.solid(r, (0.40, v - 0.62, 1.02, v + 0.62), 0, 0.74), I.put(r, "qu_pc", 0.72, v, 90, y=0.74, loose=True)
+        I.item(r, (WEST + 0.04, v - 0.62, 0.70, WEST + 0.66, v + 0.62, 0.74), "qu_wood", solid=False), I.item(r, (WEST + 0.06, v - 0.60, 0, WEST + 0.62, v - 0.57, 0.70), "qu_wood", solid=False), I.item(r, (WEST + 0.06, v + 0.57, 0, WEST + 0.62, v + 0.60, 0.70), "qu_wood", solid=False)
+        I.solid(r, (WEST + 0.04, v - 0.62, WEST + 0.66, v + 0.62), 0, 0.74), I.put(r, "qu_pc", WEST + 0.36, v, 90, y=0.74, loose=True)
 
-    for v in (24.2, 25.6, 27.0, 28.4, 29.8, 32.2, 33.6):     # desks with screens at the windows on Silber Way
-        desk(n, v), I.put(n, "qu_chair_four", 1.40, v, 270, tint="#4a4e52", tint2="#8f9396")
-    for v in (12.4, 13.8, 15.2, 16.6, 18.0, 19.4):
-        desk(s, v), I.put(s, "qu_chair_four", 1.40, v, 270, tint="#4a4e52", tint2="#8f9396")
+    for v in (24.2, 25.6, 27.0, 28.4, 29.8, 31.2):     # desks with screens at the windows on Silber Way
+        desk(n, v), I.put(n, "qu_chair_four", WEST + 1.04, v, 270, tint="#4a4e52", tint2="#8f9396")
+    for v in (14.4, 15.8, 17.2, 18.6, 20.0):
+        desk(s, v), I.put(s, "qu_chair_four", WEST + 1.04, v, 270, tint="#4a4e52", tint2="#8f9396")
     I.wall_put(n, "picture_abstract", "right", 25.5, y=0.15), H.words(n, "front", 20.4, 2.5, "QUIET FLOOR", 0.14, 2.4, "qu_ink"), H.words(s, "back", 18.6, 2.5, "REFERENCE", 0.14, 2.4, "qu_ink")
     I.put(s, "qu_periodicals", 15.9, 12.55, 0), I.put(n, "copier", 25.9, 39.7, 180), I.put(n, "bin_recycling", 13.3, 23.4, 270)
-    with I.frame(n, 4.45, 22.9, 0, 2.35) as f:               # a board with a word hung from the ceiling
+    with I.frame(n, 8.65, 22.9, 0, 2.35) as f:               # a board with a word hung from the ceiling
         f.box("qu_wood", -0.75, 0, -0.02, 0.75, 0.2, 0.02), I._letters(f, "PERIODICALS", 0, 0.10, 0.02, 1.3, 0.1, 0.009, mat="qu_gold")
         for x in (-0.6, 0.6):
             f.rod("qu_black", (x, 0.2, 0), (x, 0.75, 0), 0.008, 3)
@@ -477,7 +477,7 @@ def library(H):
     face(m, "qu_glow", [Z((hole[0], hole[1]), top), Z((hole[2], hole[1]), top), Z((hole[2], hole[3]), top), Z((hole[0], hole[3]), top)], (0, -1, 0))
     I.stair_runs.append((m, (s,))), I.light(s, c[0] + 0.6, c[1] + 1.2, 3.6, 0.9)
     H.barrier(s, at(q1, a0 + 3), at(q0, a0 + 3), UP, 0)
-    for r, us, vs in ((s, (2.4, 5.6, 8.8, 12.0), (10.8, 13.8, 16.8, 19.8)), (s, (8.6, 12.0, 16.8, 20.4, 22.8), (8.2, 11.2)), (n, (2.4, 5.6, 8.8, 12.0), (23.6, 26.6, 29.6, 32.6, 35.6)), (n, (15.6, 18.8, 22.0, 25.2), (32.8, 36.0)), (n, (8.8, 12.0, 21.0, 24.4), (38.9,))):
+    for r, us, vs in ((s, (2.4, 6.6, 9.3, 12.0), (11.2, 14.2, 16.8, 19.8)), (s, (8.6, 12.0, 16.8, 20.4, 22.8), (8.2, 11.2)), (n, (2.4, 6.6, 9.3, 12.0), (23.6, 26.6, 29.6, 32.6, 35.6)), (n, (15.6, 18.8, 22.0, 25.2), (32.8, 36.0)), (n, (8.8, 12.0, 21.0, 24.4), (38.9,))):
         for u in us:
             for v in vs:
                 if r.holds((u, v)) and I._wall_gap(r, (u, v)) > 0.5 and not (hole[0] < u < hole[2] and hole[1] < v < hole[3]):

@@ -8,6 +8,7 @@ from ._mesh import Mesh
 from .questrom import ATRIUM, G, H1, H2, ROOM, STAIR, UP, Z, ring_off
 
 N, S = 40.4, 0.3                                          # the outer rooms' walls on the river side and on the avenue
+W = 5.26                                                  # the inner side of the wall behind the arcade on Silber Way, v 13.8 to 33
 OUT = ring_off(ATRIUM, -G)                                # the edge of the halls round the atrium
 # rooms of the second floor with their number: (u0, v0, u1, v1)
 NORTH = {"220": (27.2, 32.2, 36.1, N), "222": (36.25, 32.2, 48.5, N), "224": (48.65, 32.2, 60.75, N), "228": (70.55, 32.2, 79.6, N), "240": (89.3, 32.2, 97.9, N)}
@@ -57,7 +58,7 @@ def shell(H):
     hall = cell("atrium", 0, ATRIUM, use="atrium", floor="qu_marble", wall="qu_brick", ceil=None, h=7.3)
     corr = cell("south corridor 1", 0, (18.03, 10.48, 51.22, 12.6), use="corridor", floor="qu_marble", h=3.0)
     lift1 = cell("west lift hall 1", 0, (18.03, 12.68, 20.9, 29.2), use="lift hall", floor="qu_marble", h=3.0)
-    side = cell("side lobby", 0, [(0.36, 16.9), (5.8, 16.9), (5.8, 14.4), (17.95, 14.4), (17.95, 16.1), (13.98, 16.1), (13.98, 27.45), (17.95, 27.45), (17.95, 29.2), (5.9, 29.2), (5.9, 26.5), (0.36, 26.5)], use="lobby", floor="qu_marble", h=3.4)
+    side = cell("side lobby", 0, [(W, 14.4), (17.95, 14.4), (17.95, 16.1), (13.98, 16.1), (13.98, 27.45), (17.95, 27.45), (17.95, 29.2), (W, 29.2)], use="lobby", floor="qu_marble", h=3.4)
     wst1 = cell("west stair 1", 0, (14.1, 16.2, 17.9, 27.35), use="stair", floor="vinyl_grey", ceil="ceiling_white", h=3.6)
     elift1 = cell("east lift hall 1", 0, (79.82, 17.6, 82.4, 25.9), use="lift hall", floor="qu_marble", h=2.9)
     est1 = cell("east stair 1", 0, (86.05, 13.3, 88.95, 26.0), use="stair", floor="vinyl_grey", ceil="ceiling_white", h=3.6)
@@ -85,8 +86,8 @@ def shell(H):
     lounge = cell("student lounge", 1, (60.97, S, 70.42, 12.88), use="lounge", floor="qu_carpet", h=ROOM)
     cafe = cell("coffee shop", 1, [(70.54, S), (88.7, S), (88.7, 3.3), (97.9, 3.3), (97.9, 12.88), (70.54, 12.88)], use="cafe", h=ROOM)
     lib = dict(use="library", floor="qu_carpet", ceil="qu_white", h=ROOM)
-    ls = cell("library south", 1, [(0.36, 9.05), (5.8, 9.05), (5.8, 6.3), (14.38, 6.3), (14.38, 9.42), (19.02, 9.42), (19.02, 6.3), (23.8, 6.3), (23.8, 12.88), (13.98, 12.88), (13.98, 21.96), (0.36, 21.96)], **lib)
-    ln = cell("library north", 1, [(0.36, 22.04), (13.98, 22.04), (13.98, 31.12), (27.05, 31.12), (27.05, N), (19.22, N), (19.22, 37.5), (14.48, 37.5), (14.48, N), (5.8, N), (5.8, 37.6), (0.36, 37.6)], **lib)
+    ls = cell("library south", 1, [(0.36, 9.05), (5.8, 9.05), (5.8, 6.3), (14.38, 6.3), (14.38, 9.42), (19.02, 9.42), (19.02, 6.3), (23.8, 6.3), (23.8, 12.88), (13.98, 12.88), (13.98, 21.96), (W, 21.96), (W, 13.44), (0.36, 13.44)], **lib)
+    ln = cell("library north", 1, [(W, 22.04), (13.98, 22.04), (13.98, 31.12), (27.05, 31.12), (27.05, N), (19.22, N), (19.22, 37.5), (14.48, 37.5), (14.48, N), (5.8, N), (5.8, 37.6), (0.36, 37.6), (0.36, 33.36), (W, 33.36)], **lib)
     wash = dict(use="washroom", floor="tile_grey", wall="tile_white", ceil="ceiling_white", h=2.6)
     wm, ww = cell("washroom men", 1, (35.35, 22.4, 42.1, 28.5), **wash), cell("washroom women", 1, (35.35, 15.65, 42.1, 22.28), **wash)
 
@@ -149,7 +150,7 @@ def shell(H):
     wood = dict(h=2.15, leaf="qu_wood_door", frame="qu_frame", style="flush")
     for r, wall, at, w in ((south, "left", 14.6, 1.0), (south, "left", 15.75, 1.0), (south, "left", 19.4, 1.0), (south, "left", 20.55, 1.0), (corr, "back", 27.0, 1.0), (corr, "back", 28.15, 1.0), (corr, "back", 42.0, 1.0), (corr, "back", 43.15, 1.0),
                            (north, H.side(north, 61.1), 37.4, 0.95), (north, "right", 38.9, 0.95), (north, "right", 28.4, 0.95), (north, "back", 56.2, 0.95), (corr, "front", 24.0, 0.95), (corr, "front", 36.0, 0.95),
-                           (side, "back", 9.0, 0.95), (side, "front", 9.5, 0.95), (side, "back", 3.0, 0.95),
+                           (side, "back", 9.0, 0.95), (side, "front", 9.5, 0.95),
                            (ngal, "right", 30.4, 0.95), (ngal, "front", 90.4, 0.95), (scorr, "back", 43.9, 0.95), (ncorr, "front", 43.9, 0.95), (cafe, "back", 93.6, 0.95), (sgal, "back", 83.2, 0.95)):
         I.shut_door(r, wall, at=at, w=w, **wood)
 
@@ -281,16 +282,16 @@ def first(H):
     for u, v, rot in ((65.8, 11.2, 0), (52.2, 11.6, 90)):
         I.ceil_put(south, "exit_ceiling", u, v, rot)
     # ---- the lobby on Silber Way
-    H.lamps(side, (2.2, 5.2, 8.2, 11.2), (18.8, 21.8, 24.8), 0.9), H.lamps(side, (8.2, 11.2, 14.4, 16.8), (15.3, 28.3), 0.75)
-    for u, v, rot in ((7.6, 17.6, 0 + 180), (9.0, 17.6, 180), (7.6, 20.1, 0), (9.0, 20.1, 0)):
+    H.lamps(side, (6.8, 9.6, 12.4), (18.8, 21.8, 24.8), 0.9), H.lamps(side, (6.8, 9.6, 12.4, 14.9, 16.8), (15.3, 28.3), 0.75)
+    for u, v, rot in ((9.4, 17.6, 180), (10.8, 17.6, 180), (9.4, 20.1, 0), (10.8, 20.1, 0)):
         I.put(side, "qu_armchair", u, v, rot, tint="#8c3a34")
-    for u, v, rot in ((7.6, 23.9, 180), (9.0, 23.9, 180), (7.6, 26.4, 0), (9.0, 26.4, 0)):
+    for u, v, rot in ((9.4, 24.6, 180), (10.8, 24.6, 180), (9.4, 27.1, 0), (10.8, 27.1, 0)):
         I.put(side, "qu_armchair", u, v, rot, tint="#8c3a34")
-    I.put(side, "table_coffee", 8.3, 25.15, 0, tint="#7a3222"), I.put(side, "table_coffee", 8.3, 18.85, 0, tint="#7a3222"), I.put(side, "plant_floor", 1.0, 17.5, tint="#d8d2c0"), I.put(side, "plant_floor", 1.0, 26.0, tint="#d8d2c0"), I.put(side, "bin_recycling", 13.4, 17.0, 270)
+    I.put(side, "table_coffee", 10.1, 25.85, 0, tint="#7a3222"), I.put(side, "table_coffee", 10.1, 18.85, 0, tint="#7a3222"), I.put(side, "plant_floor", 5.8, 14.95, tint="#d8d2c0"), I.put(side, "plant_floor", 5.8, 28.65, tint="#d8d2c0"), I.put(side, "bin_recycling", 13.4, 17.0, 270)
     word(side, "right", 21.8, 2.75, "< WEST LIFTS >", 0.16), I.wall_put(side, "picture_abstract", "right", 20.3, y=0.15), I.wall_put(side, "picture_abstract", "right", 23.3, y=0.15), I.wall_put(side, "qu_sheets", "back", 13.0)
     word(side, "front", 9.5, 2.45, "CAREER OFFICE", 0.11, 1.8), word(side, "back", 9.0, 2.45, "STUDENT OFFICE", 0.11, 1.8), word(lift1, "right", 22.0, 2.6, "WEST LIFTS", 0.15), I.wall_put(lift1, "poster", "right", 22.0, y=0.05, tint="#7a2c34")
     word(lift1, "right", 15.2, 2.0, "ATRIUM >", 0.14)
-    for r, a, b in ((ves, (62.4, 2.0), (69.2, 3.8)), (side, (0.7, 22.2), (2.9, 24.4))):
+    for r, a, b in ((ves, (62.4, 2.0), (69.2, 3.8)), (side, (5.6, 22.2), (7.8, 24.4))):
         if r is side:                                                        # the mat inside the side door
             f = Mesh()
             face(f, "mat_dark", [Z(a, 0.008), Z((b[0], a[1]), 0.008), Z(b, 0.008), Z((a[0], b[1]), 0.008)], (0, 1, 0)), I.stair_runs.append((f, (r,)))
