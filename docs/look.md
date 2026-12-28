@@ -90,6 +90,12 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 - Farther off than that the made-up room is one of the same kind, with the walls' and the floor's colour of the real one:
   `src/front-looks.js`, from `public/data/fronts.json` (`npm run fronts`). Without the file every front has the room it had. A new kind of shop
   inside needs a line in `KINDS` there, or its windows show any shop.
+- The glass itself (`src/glass-life.js`, high and ultra only: `life` in `src/building-glass.js`): what it is like goes by the band of the
+  facade atlas (`KINDS`, `OF`) or by the room behind a plain pane (`SHEET_KINDS`): how many houses have old wavy sashes, how dirty, how far
+  its mirror takes the colour of the glass, single or double. From that come the waves, dust and rain marks, the dark seal and bright spacer,
+  the second reflection (up to 25 m), the low sun in one pane of nine and the street's lamps in it at night. On fronts at the street now and
+  then a paper with the hours, a sticker, PULL or PUSH on a door's leaf: only the `WORDS` there. They lie in `glassBehind`, so that the
+  lit quads are covered by them too. `frosted` in a material's name makes a pane one sees nothing through.
 - A hall behind plain glass has no lit quads: the wall's shader keeps its lamps on (`glassShops`). `packSheets` notes where such panes are (`isHallPane`);
   a lit quad that does not lie on one is kept, so a front the generator took for plain glass does not go dark. All other windows are lit by
   `src/citylights-windows.js`, which finds the same room by the same numbers. Shops and halls are lit by day too and are

@@ -34,6 +34,7 @@ import { SHEET as ROOM_SHEET } from './room-sheet.js';
 import { roomGlsl } from './room-shader.js';
 import { INSIDE_GLSL, insideUniforms } from './glass-inside.js';
 import { FRONTS_GLSL, MOST_LOOKS, frontUniforms, loadFronts } from './front-looks.js';
+import { LIFE_GLSL, NOTICE_GLSL, lifeOf } from './glass-life.js';
 
 // ---- which band has which glass ----------------------------------------------------------------
 // room: what is behind the panes. deep: how far the glass lies behind the wall's face (m). bays: how
@@ -80,7 +81,7 @@ table.needsUpdate = true;
 let forced = null; // ?glass=
 try {
   const q = new URLSearchParams(globalThis.location?.search ?? '').get('glass');
-  if (q !== null && q !== '') forced = Math.max(0, Math.min(2, Number(q) || 0));
+  if (q !== null && q !== '') forced = Math.max(0, Math.min(3, Number(q) || 0));
 } catch { /* no location under node */ }
 
 const colour = (hex) => ({ value: new THREE.Color(hex) });
@@ -162,12 +163,12 @@ function paintOf(map, b) {
 function fillTable(map) {
   const [cw, ch] = surfaceRects.cell, D = table.image.data;
   for (let b = 0; b < ATLAS_BANDS; b++) {
-    const k = BANDS[b] ?? MASONRY, panes = panesOf(b), [glass, frame] = paintOf(map, b);
+    const k = BANDS[b] ?? MASONRY, panes = panesOf(b), [glass, frame] = paintOf(map, b), life = lifeOf(b);
     const at = (t) => (b * TABLE_W + t) * 4;
     D.set([k.room, k.deep, k.bays, k.far], at(0));
-    D.set([panes.length, k.f0, k.louvres ?? 0, 0], at(1));
-    D.set([...glass, 0], at(2));
-    D.set([...frame, 0], at(3));
+    D.set([panes.length, k.f0, k.louvres ?? 0, life.old], at(1));
+    D.set([...glass, life.dirt], at(2));
+    D.set([...frame, life.coat + 2 * life.two], at(3)); // (coat is under 1)
     panes.forEach((p, i) => D.set([p[0] / cw, 1 - p[3] / ch, p[2] / cw, 1 - p[1] / ch], at(4 + i)));
   }
   table.needsUpdate = true;
@@ -181,7 +182,7 @@ uniform highp sampler2D glassTable;
 uniform int glassForce;
 
 /** One place: which storey of which wall, and where on it. */
-struct GlassAt { int band; float bay, storey, key, home; vec2 p; vec3 V; float px, eye, built; vec3 at; vec2 T; }; // built: how brightly a room that is really there is to be shown (src/glass-inside.js); at, T: the place on the glass and the way along the wall, in the world
+struct GlassAt { int band; float bay, storey, key, home; vec2 p; vec3 V; float px, eye, built; vec3 at; vec2 T; bool life; }; // built: how brightly a room that is really there is to be shown (src/glass-inside.js); at, T: the place on the glass and the way along the wall, in the world; life: with what src/glass-life.js adds
 /** The pane there, and what the eye meets first: the glass, or a side of the reveal. */
 struct GlassPane { vec4 rect; vec4 kind; vec2 at; float side, deep; vec2 face; float number; };
 
@@ -648,6 +649,7 @@ vec3 glassTrade(vec3 o, vec3 d, float wide, int shop, vec3 day, vec3 lamp, float
 ${ROOMS_GLSL}
 ${INSIDE_GLSL}
 ${FRONTS_GLSL}
+${NOTICE_GLSL}
 /**
  * What is behind a pane: the room, and the blind or the curtains that hang in front of it.
  * day, sun: the sky's and the sun's light outside, as an upright white surface sends it back; lamp: the
@@ -698,6 +700,7 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
   float cover = 0.0, thin = 1.0, leak = 0.0;  // thin: how readily light comes through it here; leak: bare light between the slats
   if (kind == ${HOME} || kind == ${OFFICE}) {
     float drop = s.x < 0.34 ? 0.0 : s.x < 0.9 ? 0.12 + 0.62 * s.x * s.y : 0.985;
+    if (a.life && s.w > 0.86 && drop > 0.1 && drop < 0.9) drop += 0.1 * (q.x - w.rect.x) / max(size.x, 0.3) / max(size.y, 0.5); // one that hangs askew
     float foot = w.rect.w - size.y * drop, slats = step(0.5, r.w);
     float edge = clamp((q.y - foot) / max(a.px, 0.002) + 0.5, 0.0, 1.0) * step(0.001, drop);
     float seen = 1.0 - smoothstep(0.012, 0.04, a.px);
@@ -740,6 +743,10 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     }
   }
   seenC = mix(seenC, built.rgb, built.a);
+  if (a.life && (kind == ${SHOP} || kind == ${LOBBY} && a.band == ${ATLAS_BANDS}) && (a.band != ${ATLAS_BANDS} || a.key < 1.0)) { // on the glass of a front at the street
+    vec4 note = lifeNotice(w.at - w.rect.xy, size, w.rect.y, fract(s * vec4(31.7, 47.3, 59.9, 71.1)), kind == ${SHOP}, max(a.px, 0.0015));
+    if (note.a > 0.0) seenC = mix(seenC, note.rgb * (day * 0.6 + sun * glassSun(w.at, w.kind.y, w.rect, L) * 0.7 + lamp * 0.3), note.a);
+  }
   if (cover > 0.005) {
     float hot = glassSun(q, w.kind.y + 0.07, w.rect, L);
     vec3 lit = day * 0.6 + sun * hot * 0.7;                   // outside light on the cloth ...
@@ -787,6 +794,7 @@ flat varying vec2 vGlass;
 #else
 ${SHEET_VERTEX_PARS}#endif
 ${STREET_GLSL}
+${LIFE_GLSL}
 
 /** What a pane lets through: every glass a little green, coated glass the hue of its paint. */
 vec3 glassHue(vec3 paint) { return mix(vec3(0.86, 0.9, 0.88), paint / max(max(paint.r, max(paint.g, paint.b)), 0.004), 0.34) * 0.96; }
@@ -897,6 +905,9 @@ const through = /* glsl */ `
 const after = /* glsl */ `
   int glassLevel = glassForce < 0 ? surfLevel : glassForce;
   if (glassLevel > 0 && surfW.x > 0.004) {
+    bool life = glassLevel > 2;                        // what src/glass-life.js adds: high and ultra
+    vec4 made = vec4(0.0), one = vec4(0.5);            // what the glass is like (KINDS there), and this pane's own numbers
+    float dull = 1.0;
     float dist = length(vViewPosition);
     float near = 1.0 - (glassLevel > 1 ? smoothstep(60.0, 85.0, dist) : smoothstep(30.0, 45.0, dist));
     bool full = glassLevel > 1 && near > 0.0;
@@ -916,9 +927,9 @@ const after = /* glsl */ `
       a.bay = surfDim.x; a.storey = surfDim.y;
       a.key = vGlass.x; a.home = vGlass.y;
       a.p = vec2(vMapUv.x * surfDim.x, (1.0 - surfCell.y) * surfDim.y);
-      a.V = V; a.px = px; a.eye = dist; a.built = glassInsideInfo.z; a.at = cameraPosition + axes * surfV * dist; a.T = surfT.xz;
-      vec3 old = texelFetch(glassTable, ivec2(2, a.band), 0).rgb * vColor.rgb;
-      vec3 frame = texelFetch(glassTable, ivec2(3, a.band), 0).rgb * vColor.rgb;
+      a.V = V; a.px = px; a.eye = dist; a.built = glassInsideInfo.z; a.at = cameraPosition + axes * surfV * dist; a.T = surfT.xz; a.life = life;
+      vec4 row2 = texelFetch(glassTable, ivec2(2, a.band), 0), row3 = texelFetch(glassTable, ivec2(3, a.band), 0);
+      vec3 old = row2.rgb * vColor.rgb, frame = row3.rgb * vColor.rgb;
       vec4 row = texelFetch(glassTable, ivec2(1, a.band), 0);
       f0 = row.y;
       float blades = 0.0;
@@ -951,6 +962,13 @@ const after = /* glsl */ `
         // dust, thicker along the edges: it is what shows the shadow of the head on the glass
         float rim = glassLevel > 1 ? 1.0 - textureLod(surfMask, atlasUv + (w.at - a.p) / vec2(surfDim.x, -surfDim.y * ${ATLAS_BANDS.toFixed(1)}), 3.6).r : 0.3;
         film = (skyOn + sunOn * hot) * (0.012 + 0.07 * rim * rim) * near;
+        if (life) {
+          vec2 q = w.at - w.rect.xy, size = w.rect.zw - w.rect.xy, e = min(q, size - q);
+          made = lifeKind(vec4(row.w, row2.w, fract(row3.w), step(1.5, row3.w)), surfSeed); one = h;
+          tilt += lifeTilt(at, mid, made, h, px);
+          film += (skyOn + sunOn * hot) * (LIFE_DUST * made.y * lifeDust(q, size, h, px) * near);
+          if (made.w > 0.5) { vec2 seal = lifeSeal(min(e.x, e.y), px); behind = behind * seal.x + (skyOn + sunOn * hot) * (0.3 * seal.y); }
+        }
         if (f0 > 0.0) behind *= glassHue(hue); // (not where an opening has no glass)
         // the sides of the reveal: the frame's own colour, in its own light
         if (side > 0.0) {
@@ -980,8 +998,10 @@ const after = /* glsl */ `
         if (room == ${SHEET.blind}) { // slats, pulled down for good
           float rib = fract(surfP.y / 0.05);
           behind *= 1.0 - (0.3 * smoothstep(0.55, 1.0, rib) + 0.1 * rib) * (1.0 - smoothstep(0.012, 0.04, px));
+        } else if (room == ${SHEET.frost}) { // ground or printed: light, but nothing to be seen through it
+          if (life) { behind = paint * (skyOn + sunOn * 0.7) * 0.85 + vec3(1.0, 0.9, 0.74) * (0.06 * glassShops); f0 = 0.05; dull = 0.3; }
         } else if (room > 0) {
-          GlassAt a; a.V = V; a.px = px; a.eye = dist; a.at = cameraPosition + axes * surfV * dist; a.T = surfT.xz;
+          GlassAt a; a.life = life; a.V = V; a.px = px; a.eye = dist; a.at = cameraPosition + axes * surfV * dist; a.T = surfT.xz;
           a.built = glassInsideInfo.z + (room == ${SHEET.lobby} ? glassInsideInfo.w : 0.0); // (no lit quads there: see below)
           GlassPane w = glassSheet(a, size, q, surfP, room, vSheet.w, surfSeed * 97.0);
           vec3 works = vec3(1.0, 0.86, 0.68) * 0.3 * (1.0 - smoothstep(0.08, 0.3, lookState.x));
@@ -996,7 +1016,17 @@ const after = /* glsl */ `
           }
         }
         tilt = ((h.xy - 0.5) * 0.03 + (h.zw - 0.5) * 0.022 * (q / size - 0.5)) * (1.0 - smoothstep(0.1, 0.5, px));
-      } else if (full) tilt = 0.006 * vec2(sin(surfP.x * 1.9 + surfP.y * 0.6 + surfSeed * 40.0), sin(surfP.y * 1.3 - surfP.x * 0.5));
+        if (life) {
+          made = lifeKind(LIFE_SHEET[clamp(room, 0, 7)], surfSeed); one = h; hue = paint;
+          tilt += lifeTilt(surfP, clamp(q / size, 0.0, 1.0) - 0.5, made, h, px);
+          film += (skyOn + sunOn) * (LIFE_DUST * made.y * lifeDust(q, size, h, px) * near);
+          vec2 e = min(q, size - q);
+          if (made.w > 0.5 && vSheet.x > 0.05) { vec2 seal = lifeSeal(min(e.x, e.y) - 0.012, px); behind = behind * seal.x + (skyOn + sunOn) * (0.3 * seal.y); }
+        }
+      } else if (full) {
+        tilt = 0.006 * vec2(sin(surfP.x * 1.9 + surfP.y * 0.6 + surfSeed * 40.0), sin(surfP.y * 1.3 - surfP.x * 0.5));
+        if (life && surfK == ${SURFACE_KIND.glass}) film += (skyOn + sunOn) * (LIFE_DUST * near * (0.35 + 1.3 * smoothstep(0.4, 0.75, textureLod(surfNoise, surfP * 0.3, clamp(log2(px * 77.0), 0.0, 6.0)).g))); // a roof of glass: nobody gets up there with a cloth
+      }
     #endif
     vec3 n = normalize(vec3(tilt, 1.0));
     float c = clamp(-dot(V, n), 0.0, 1.0), g = 1.0 - c;
@@ -1004,6 +1034,16 @@ const after = /* glsl */ `
     vec3 R = V + 2.0 * c * n;
     R.z = abs(R.z);
     vec3 mirror = glassMirror(R, at, axes, surfL, surfSeed, abs(surfN.y) < 0.3, full, min(surfF.x, surfF.y) / dist * 2.0);
+    if (life && full && surfK != ${SURFACE_KIND.mirror}) {
+      if (made.w > 0.5 && px < 0.03) { // two panes, not quite parallel: everything twice
+        vec3 R2 = reflect(V, normalize(vec3(tilt + (one.zw - 0.5) * 0.02, 1.0))); R2.z = abs(R2.z);
+        mirror = mix(mirror, glassMirror(R2, at + V.xy * (0.03 / -V.z), axes, surfL, surfSeed, abs(surfN.y) < 0.3, true, min(surfF.x, surfF.y) / dist * 2.0), LIFE_SECOND * (1.0 - smoothstep(0.015, 0.03, px)));
+      }
+      #ifndef NO_LAMP_MAP
+        if (lookState.x > 0.05 && abs(surfN.y) < 0.3) mirror += lifeLamps(cameraPosition + axes * surfV * dist, axes * R) * near;
+      #endif
+    }
+    if (made.z > 0.0) mirror *= mix(vec3(1.0), hue / max(max(hue.r, max(hue.g, hue.b)), 0.004), made.z); // a coat has its colour
     if (surfK == ${SURFACE_KIND.mirror} && surfN.y < -0.5) { // over one's head it shows roofs and planting, dim and wavering
       vec2 sheet = surfP / vec2(1.72, 3.44), seam = min(fract(sheet), 1.0 - fract(sheet)) * vec2(1.72, 3.44);
       vec4 far = textureLod(surfNoise, (surfP + 0.3 * sin(surfP.yx * 1.3)) * vec2(0.02, 0.035), 3.0);
@@ -1019,10 +1059,10 @@ const after = /* glsl */ `
       float g8 = glint * glint; g8 *= g8; g8 *= g8;
       float g64 = g8 * g8; g64 *= g64; g64 *= g64;
       float g1024 = g64 * g64; g1024 *= g1024; g1024 *= g1024; g1024 *= g1024;
-      mirror += skySun * skySunVis * (0.35 * g64 + 14.0 * g1024) * min(1.0, sunOn.r * 8.0);
+      mirror += skySun * skySunVis * (0.35 * g64 + 14.0 * g1024 + (life ? lifeFlash(one, skySunDir.y, g64) : 0.0)) * min(1.0, sunOn.r * 8.0);
     }
     if (f0 < 0.0) { fresnel = 0.0; film = vec3(0.0); } // an opening without glass
-    fresnel *= 1.0 - side;
+    fresnel *= (1.0 - side) * dull;
     vec3 pane = mix(behind, mirror, fresnel) + film * (1.0 - side);
     #ifdef USE_MAP
       if (blades > 0.0) {
@@ -1060,7 +1100,7 @@ ${SHEET_VERTEX_PARS}#endif
 `;
 
 Object.assign(surfaceHooks, {
-  key: `glass-7`,
+  key: `glass-8`,
   vertexPars, vertex, pars, after,
   glass: '',
   prepare(material) { if (material.map) fillTable(material.map); },
