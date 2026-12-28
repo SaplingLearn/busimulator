@@ -33,14 +33,14 @@ AISLE = (33.4, 37.0)                                      # the dark planks run 
 COLS_U = (22.5, 30.9, 39.4, 47.8, 56.3)                   # lines of columns: the seven bays of the front
 COLS_V = (14.15, 22.6, 31.0, 39.5, 47.9)
 # the rooms' outlines, inner faces of their walls
-LOBBY = (22.35, 4.56, 47.82, 14.02)
-FOOD = [(12.0, 14.28), (53.7, 14.28), (53.7, 35.8), (64.8, 35.8), (64.8, 39.45), (66.35, 39.45), (66.35, 50.0), (12.0, 50.0)]
-COFFEE = [(48.1, 0.35), (64.36, 0.35), (64.36, 10.47), (66.03, 10.47), (66.03, 17.12), (54.0, 17.12), (54.0, 14.02), (48.1, 14.02)]
+LOUNGE = (22.35, 0.35, 47.82, 14.02)
+FOOD = [(12.0, 14.28), (53.7, 14.28), (53.7, 35.8), (64.85, 35.8), (64.85, 50.0), (12.0, 50.0)]
+COFFEE = [(48.1, 0.35), (64.55, 0.35), (64.55, 17.12), (54.0, 17.12), (54.0, 14.02), (48.1, 14.02)]
 SHOP = (5.93, 0.35, 22.1, 14.0)
-PASSAGE = (53.98, 23.3, 64.6, 35.5)
+LOBBY = (53.98, 23.3, 64.6, 32.7)
 LINK = (65.0, 29.0, 3.0, 2.6)                             # the way into the Link: u, v of its middle, width, height
 # the openings of the food court: from, to, height
-TO_LOBBY, TO_COFFEE, TO_PASSAGE, TO_COURT, TO_COURT_EAST = (30.0, 41.0, 3.3), (48.6, 53.0, 3.0), (26.5, 31.5, 3.0), (31.5, 38.7, 3.3), (46.0, 60.0, 3.3)
+TO_LOUNGE, TO_COFFEE, TO_LOBBY, TO_COURT, TO_COURT_EAST = (30.0, 41.0, 3.3), (48.6, 53.0, 3.0), (26.5, 31.5, 3.0), (31.5, 38.7, 3.3), (46.0, 60.0, 3.3)
 
 
 class House(cds.House):
@@ -146,15 +146,14 @@ def frame_of(cols=1, bar=None):
 
 def windows(H):
     """Glass by rule: what lies in a drawn door is the door's; and the building is drawn as several blocks, each with windows all
-    round, so many a pane inside the outline looks into the next block. Only under the colonnade does it look out."""
+    round, so many a pane inside the outline looks into the next block."""
     I, b = H.I, H.b
-    front = max(d.v for d in H.doors)
     for w in b.windows:
         if w.storey or w.y0 > 4.0:
             continue
         f = math.radians(w.facing)
         q = (w.u + 0.8 * math.sin(f), w.v - 0.8 * math.cos(f))
-        if _facade._inside(b.outline, q) and not (LOBBY[0] < q[0] < LOBBY[2] and q[1] < front):
+        if _facade._inside(b.outline, q):
             I.skip_window(w.i, "behind it stands another block of this building")
             continue
         wide = abs(math.sin(f)) < 0.7
@@ -178,17 +177,12 @@ def posts(H):
 def build(I, b):
     I.floor(0, 0.0, HIGH, "1")
     H = House(I, b)
-    # the doors under the colonnade; those of the Link (u over 65) are the library's
-    H.doors = [d for d in b.doors if min(d.facing % 360, -d.facing % 360) < 20 and d.v < 6 and LOBBY[0] < d.u < LOBBY[2]]
+    # one comes in from the Link; the building's own doors are those to the court behind it
+    H.doors = [d for d in b.doors if abs(d.facing % 360 - 90) < 20 and 64 < d.u < 67 and 50.3 < d.v < 64]
     from . import _union_food as food, _union_lobby as lobby, _union_rooms as rooms
     lobby.shell(H)
     rooms.shell(H)
     food.shell(H, FOOD)
-    for n in sorted(k for k in H.r if k.startswith("food ")):
-        try:
-            H.way(H.r["entry lobby"], H.r[n], *TO_LOBBY)
-        except ValueError:                                 # not a room at the lobby
-            pass
     rooms.food_ways(H)
     windows(H)
     lobby.furnish(H)

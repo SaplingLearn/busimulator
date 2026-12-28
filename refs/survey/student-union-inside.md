@@ -19,7 +19,8 @@ READ: a page says so. LOOK: seen in published photographs. ESTIMATE: ours. NOT R
 | A convenience store is in the building | READ | bu.edu/meetatbu/summer/attendees/amenities |
 | Two bank branches are in the building | READ | Wikipedia (weak) |
 | Open 6 in the morning to midnight | READ | the building's page |
-| An aisle of dark planks from the avenue's doors to the back; stations west of it, seats behind low taupe partitions east | LOOK | photographs of 2020 to 2026 |
+| The avenue front has no doors: one comes in through the glazed Link, set back across the plaza | LOOK | the outside's survey (branch area-student-union), pictures of 1967, 2009 and June 2025 |
+| An aisle of dark planks from the avenue's side to the back; stations west of it, seats behind low taupe partitions east | LOOK | photographs of 2020 to 2026 |
 | Coffee place: a green wall, oak slats, tall windows | LOOK | same |
 | Blue-grey tiles with globe bulbs; black lamps like hourglasses on the columns; a clock | LOOK | same |
 | Back court: lamps like wide black petals, tall windows, dark french doors, teal and grey shell chairs | LOOK | same |
@@ -27,10 +28,11 @@ READ: a page says so. LOOK: seen in published photographs. ESTIMATE: ours. NOT R
 ## Estimates
 
 - The place of every inner wall, column and beam; the height of the ceiling (3.95 m, from the windows).
-- The entry lobby's furniture: the sofas west, high tables east, the row of three bank machines, the boards.
-- The shop west of the lobby: its place, size and shelves. The coffee place in the east front.
-- The passage to the library: washrooms, the closed lift, the stair behind a cord. The page says "straight ahead" from a hallway we could
-  not place, so the stair starts beside the way to the Link.
+- The entry lobby beside the Link (the Link itself is the library's inside): its size, washrooms, the closed lift, three bank machines, the
+  board of floors. The page says the stair is "straight ahead"; ours starts at the lobby's far side, behind a cord.
+- The lounge behind the fins of the avenue front (sofas, a bar along the glass): that a room is there is certain, its use is not.
+- The shop west of it: its place, size and shelves. The coffee place in the east front.
+- The pair of doors from the back court to the court behind the Link: that one can go out there is likely, the place is ours.
 - The lounge at the river (sofas, long tables, machines) and the room in the wing (called "long room" in the data).
 - How many seats: fewer than the real 910, to keep the picture within its budget.
 
@@ -38,5 +40,4 @@ READ: a page says so. LOOK: seen in published photographs. ESTIMATE: ours. NOT R
 
 - A plan of the floor: none is published. Where the shop, the banks and the washrooms really are.
 - What the strip along the west side holds (u under 12 m; surely kitchens and stores): left out, its windows show no room.
-- The lobby's present state after the works at the front.
 - Pages that did not answer: the renovation pages at bu.edu/dining and bu.edu/cpo (404), the builder's page (403).

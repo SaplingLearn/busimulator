@@ -1,47 +1,34 @@
-"""The other rooms of union.py: coffee place, shop, passage to the Link with stair and lift, back court and its two lounges.
+"""The other rooms of union.py: lounge at the avenue, coffee place, shop, back court and the two rooms beside it.
 
 Known from pictures or from the university's pages: that they are there and what they look like. Their walls are estimates, see
 refs/survey/student-union-inside.md.
 """
-import math
-
-from ._cds_kit import face
-from .union import COFFEE, COLS_U, HIGH, LINK, PASSAGE, SHOP, TO_COFFEE, TO_COURT, TO_COURT_EAST, TO_PASSAGE
+from .union import AISLE, COFFEE, COLS_U, HIGH, LOUNGE, SHOP, TO_COFFEE, TO_COURT, TO_COURT_EAST, TO_LOBBY, TO_LOUNGE
 
 TEALC, GREYC = "#6cb0ac", "#4a4d52"                       # the two colours of the shell chairs
 RUSTIC, SAND, PALE = "#8a6248", "#a98a68", "#d8d2c4"      # table tops
-COURT = [(31.55, 50.28), (66.35, 50.28), (66.35, 58.15), (64.45, 58.15), (64.45, 63.72), (31.55, 63.72)]
+COURT = [(31.55, 50.28), (64.85, 50.28), (64.85, 63.72), (31.55, 63.72)]
 RIVER = [(3.5, 50.3), (31.27, 50.3), (31.27, 63.72), (4.8, 63.72), (4.7, 58.3), (2.54, 58.3)]
 ACADEMY = [(2.8, 64.02), (28.3, 64.02), (28.17, 74.88), (3.14, 80.19)]
-STAIR = (55.2, 33.0, 64.4, 35.45)
+SEA, OCHRE, STONE = "#2f7076", "#b08a4a", "#6b6a68"        # cloth
 
 
 def shell(H):
     I, b = H.I, H.b
     cell = H.cell
-    lobby = H.r["entry lobby"]
+    lounge = cell("front lounge", 0, LOUNGE, use="lounge")
     coffee = cell("coffee place", 0, COFFEE, use="cafe")
     shop = cell("shop", 0, SHOP, use="shop", floor="un_stone")
-    u0, v0, u1, v1 = PASSAGE
-    link = cell("link passage", 0, (u0, v0, u1, STAIR[1] - 0.3), use="lobby")
-    stair = cell("main stair", 0, STAIR, use="stair", h=7.6, floor="un_floor_dark", windows=False)
-    wash = dict(use="washroom", floor="un_floor_dark", wall="un_tile", ceil="ceiling_white", h=2.7, windows=False)
-    w1, w2 = cell("washroom 1", 0, (54.0, 17.42, 59.15, 23.0), **wash), cell("washroom 2", 0, (59.45, 17.42, 64.55, 23.0), **wash)
-    for w in b.windows:
-        if not w.storey and w.u > 64.5 and 17.4 < w.v < 23 and abs(w.facing - 90) < 5:
-            I.skip_window(w.i, "washroom")
     court = cell("back court", 0, COURT, use="dining hall")
     river = cell("river lounge", 0, RIVER, use="lounge")
     academy = cell("long room", 0, ACADEMY, use="dining hall")
 
-    H.way(lobby, shop, 9.5, 12.9, 2.75, 1), H.way(lobby, coffee, 7.8, 11.8, 3.1, 1)
-    H.way(link, stair, 55.3, 57.3, 2.95)
-    for r, at in ((w1, 58.2), (w2, 60.4)):
-        I.door(link, r, at=at, w=0.95, h=2.1, leaf="un_oak", frame="un_frame", style="flush", into=r)
+    H.way(lounge, shop, 9.5, 12.9, 2.75, 1), H.way(lounge, coffee, 7.8, 11.8, 3.1, 1)
+    for d in H.doors:
+        I.entry(court, d, frame="un_frame", leaf="un_frame", leaves=2, style="glass", glazed=1.0)
     H.way(court, river, 52.0, 61.6, 3.3, 1)
     for at in (9.0, 22.0):                                 # dark french doors, pushed back all day
         I.door(river, academy, at=at, w=1.9, h=2.4, leaf="un_walnut", leaves=2, frame="un_walnut", style="glass", glazed=1.0, state="open", into=academy)
-    I.link(link, "way/130209089", LINK[:2], y=0.0, w=LINK[2], h=LINK[3], leaf=None, frame="un_frame")
 
 
 def food_ways(H):
@@ -56,11 +43,11 @@ def food_ways(H):
                 pass
         if not done:
             raise ValueError(f"no room of the food court lies at {room}")
-    to("coffee place", *TO_COFFEE, 0), to("link passage", *TO_PASSAGE, 1), to("back court", *TO_COURT, 0), to("back court", *TO_COURT_EAST, 0)
+    to("coffee place", *TO_COFFEE, 0), to("front lounge", *TO_LOUNGE, 0), to("entry lobby", *TO_LOBBY, 1), to("back court", *TO_COURT, 0), to("back court", *TO_COURT_EAST, 0)
 
 
 def furnish(H):
-    coffee(H), shop(H), passage(H), court(H), river(H), academy(H)
+    lounge(H), coffee(H), shop(H), court(H), river(H), academy(H)
 
 
 # ---- the coffee place ------------------------------------------------------------------------------------------------
@@ -69,7 +56,7 @@ def coffee(H):
     """LOOK: a green wall, a counter of oak slats under a hood of oak, high tables at the tall windows, a low shelf with cups."""
     I, r = H.I, H.r["coffee place"]
     y = 14.6                                               # the counter's front
-    H.box(r, "un_green", 54.02, 17.09, 0.15, 66.0, 17.118, 3.0, False, "+v")
+    H.box(r, "un_green", 54.02, 17.09, 0.15, 64.53, 17.118, 3.0, False, "+v")
     # the oak hood over the counter, its edge lit
     H.box(r, "un_oak", 55.0, y - 0.15, 2.72, 64.5, y + 1.0, 3.12, False)
     H.box(r, "un_glow_warm", 55.1, y - 0.05, 2.70, 64.4, y, 2.722, False, "+y")
@@ -94,7 +81,7 @@ def coffee(H):
     # where one picks it up, things for the cup, bins
     H.box(r, "un_oak", 51.6, 12.95, 0, 53.6, 13.45, 0.92), H.box(r, "un_counter", 51.56, 12.91, 0.92, 53.64, 13.49, 0.96, False)
     on("fw_cups", 52.0, 13.2, 0, 0.96), on("condiments", 52.6, 13.2, 0, 0.96), on("fw_syrups", 53.2, 13.2, 0, 0.96)
-    I.put(r, "un_bins", 65.7, 12.6, 270)
+    I.put(r, "un_bins", 64.2, 12.6, 270)
     # the shelf with cups and beans in the middle
     with I.frame(r, 56.6, 10.6, 90) as m:
         for h in (0.42, 0.86):
@@ -116,9 +103,9 @@ def coffee(H):
         H.seats(r, 63.2, v, 90, "un_table_two", 2, tint=GREYC, top=SAND)
     for u, v in ((50.3, 5.4), (53.6, 5.8), (57.0, 5.6), (60.2, 6.0), (60.0, 9.4)):
         H.round(r, u, v, 45 if u != 53.6 else 20, 4, TEALC if u > 52 else GREYC)
-    for u, v in ((64.0, 1.0), (48.6, 6.9), (65.6, 10.95)):
+    for u, v in ((64.0, 1.0), (48.6, 6.9), (63.95, 10.9)):
         I.put(r, "un_plant", u, v)
-    H.beam(r, 48.1, 7.1, 64.36, 7.75)
+    H.beam(r, 48.1, 7.1, 64.55, 7.75)
     H.lines(r, (50.6, 54.2, 57.8, 61.4), (4.6, 9.2, 12.4))
     I.wall_put(r, "un_screen_news", "left", 13.0), I.wall_put(r, "picture_abstract", "left", 6.6)
 
@@ -129,7 +116,7 @@ def shop(H):
     """READ: a convenience store is in the building. Where, and how it looks: ESTIMATE."""
     I, r = H.I, H.r["shop"]
     u0, v0, u1, v1 = SHOP
-    H.words(H.r["entry lobby"], "CORNER SHOP", 22.35 + 0.012, 11.2, 3.02, 90, 0.26, 3.2, "un_teal")
+    H.words(H.r["front lounge"], "CORNER SHOP", 22.35 + 0.012, 11.2, 3.02, 90, 0.26, 3.2, "un_teal")
     for k in range(6):
         I.wall_put(r, "fridge_drinks_double", "back", 7.2 + 1.42 * k)
     for k in range(4):
@@ -153,66 +140,41 @@ def shop(H):
     H.beam(r, u0, 6.9, u1, 7.45, 3.6)
 
 
-# ---- the passage to the Link: stair, lift, washrooms --------------------------------------------------------------------
+# ---- the lounge at the avenue --------------------------------------------------------------------------------------------
 
-def passage(H):
-    I, r, s = H.I, H.r["link passage"], H.r["main stair"]
-    u0, v0, u1, v1 = *PASSAGE[:3], STAIR[1] - 0.3
-    H.flat(r, "un_plank", (u0, 27.6, u1, 30.4))
-    H.flat(r, "un_floor_dark", (u0, 27.3, u1, 27.6)), H.flat(r, "un_floor_dark", (u0, 30.4, u1, 30.7))
-    H.lines(r, (56.0, 59.3, 62.6), (26.2, 29.0, 31.6))
-    H.words(r, "LIBRARY >", 62.4, 27.0, 3.25, 270, 0.2, 2.4, "un_letter", "un_base"), H.words(r, "FOOD HALL >", 56.0, 31.0, 3.25, 90, 0.2, 2.6, "un_letter", "un_base")
-    for u, v in ((62.4, 27.0), (56.0, 31.0)):
-        for k in (-0.6, 0.6):
-            H.box(r, "un_base", u - 0.012, v + k - 0.012, 3.38, u + 0.012, v + k + 0.012, r.h - 0.002, False, "+y-y")
-    # washrooms, water, the lift
-    I.sign(r, "front", 57.35, 1.5, 0.34, 0.22, "WC", "un_letter", "un_teal"), I.sign(r, "front", 61.25, 1.5, 0.34, 0.22, "WC", "un_letter", "un_teal")
-    I.wall_put(r, "fountain", "front", 59.3)
-    I.wall_put(r, "lift_front", "front", 63.3)
-    H.words(r, "LIFT RESTS TODAY", 63.3, v0 + 0.012, 2.72, 180, 0.12, 1.7, "un_crimson")
-    I.wall_put(r, "un_notices", "front", 55.4), I.wall_put(r, "un_screen_week", "back", 62.4)
-    I.put(r, "bench_wood", 62.4, 32.35, 0), I.put(r, "un_plant", 64.2, 32.3), I.put(r, "un_plant", 54.45, 23.75), I.put(r, "un_bins", 54.4, 25.35, 90)
-    # the stair to the second floor: one long flight, a cord across its foot
-    n, y1 = 26, 4.5
-    a, L, k = 57.6, 26 * 0.26, y1 / 26
-    q0, q1 = STAIR[1] + 0.25, STAIR[3] - 0.25
-    Z = lambda u, v, y: (u, y, -v)
-    m = s.trim
-    for i in range(n):
-        u, w, y = a + 0.26 * i, a + 0.26 * (i + 1), k * i
-        face(m, "un_white", [Z(u, q0, y), Z(u, q1, y), Z(u, q1, y + k), Z(u, q0, y + k)], (-1, 0, 0))
-        face(m, "un_floor_dark", [Z(u, q0, y + k), Z(u, q1, y + k), Z(w, q1, y + k), Z(w, q0, y + k)], (0, 1, 0))
-    for v, sgn in ((q0, 1), (q1, -1)):
-        face(m, "un_wall", [Z(a, v, 0), Z(a + L, v, 0), Z(a + L, v, y1), Z(a, v, k)], (0, 0, sgn))
-        for h in (0.5, 0.95):
-            m.rod("un_oak" if h > 0.9 else "un_wire", Z(a, v, h), Z(a + L - 0.05, v, y1 + h), 0.03 if h > 0.9 else 0.014, 5)
-        for i in range(0, n + 1, 4):
-            u = min(a + 0.26 * i, a + L - 0.05)
-            m.rod("un_wire", Z(u, v, k * i), Z(u, v, k * i + 0.95), 0.018, 4)
-    I.solid(s, (a - 0.05, STAIR[1], a + L, STAIR[3]), 0, 2.4)
-    for i in (7, 18):
-        I.light(s, a + 0.26 * i, (q0 + q1) / 2, 3.2 + k * i * 0.8, 0.9)
-    H.box(s, "un_glow", 60.0, q0 + 0.6, s.h - 0.03, 63.6, q0 + 0.72, s.h - 0.01, False), H.box(s, "un_crimson", 64.36, 33.3, 5.0, 64.398, 35.2, 7.2, False, "+u")
-    for v in (q0 + 0.05, q1 - 0.05):
-        m.rod("un_wire", Z(a - 0.35, v, 0), Z(a - 0.35, v, 1.0), 0.025, 6, True)
-    for h in (0.55, 0.95):
-        m.rod("un_crimson", Z(a - 0.35, q0 + 0.05, h), Z(a - 0.35, q1 - 0.05, h), 0.018, 5)
-    I.solid(s, (a - 0.42, STAIR[1], a - 0.28, STAIR[3]), 0, 1.1)
-    with I.frame(s, a - 0.36, (q0 + q1) / 2, 270) as f:
-        f.box("un_white", -0.48, 0.56, 0.02, 0.48, 0.90, 0.035)
-        for k, t in enumerate(("UPSTAIRS IS CLOSED", "SEE YOU TOMORROW")):
-            I._letters(f, t, 0, 0.79 - 0.13 * k, 0.0, 0.84, 0.07, 0.045, mat="un_ink" if k else "un_crimson")
-    H.words(r, "BALLROOM - LOUNGES - INFORMATION", 56.6, v1 - 0.012, 3.22, 0, 0.13, 4.4, "un_teal")
-    # the washrooms
-    for w, near_u in (("washroom 1", 1), ("washroom 2", 0)):
-        q = H.r[w]
-        a0, b0, a1, b1 = q.rect
-        for i in range(4):
-            I.wall_put(q, "wc_stall_end" if i == 3 else "wc_stall", "front", (a0 + 0.55 + 0.93 * i), tint="#6d7f86")
-        I.wall_put(q, "basins_row", "left" if near_u else "right", (b0 + b1) / 2 + 0.6)
-        for v in (19.2, 21.6):
-            I.ceil_put(q, "troffer", (a0 + a1) / 2, v)
-        I.wall_put(q, "hand_dryer", "right" if near_u else "left", 21.0)
+def lounge(H):
+    """ESTIMATE: what lies behind the fins of the avenue front between shop and coffee place. A bar along the glass, sofas."""
+    I, r = H.I, H.r["front lounge"]
+    U0, V0, U1, V1 = LOUNGE
+    a, c = AISLE
+    H.flat(r, "un_plank", (a, 3.6, c, V1)), H.flat(r, "un_floor_dark", (a - 0.3, 3.6, a, V1)), H.flat(r, "un_floor_dark", (c, 3.6, c + 0.3, V1))
+    H.flat(r, "un_floor_dark", (U0 + 0.02, 3.3, U1 - 0.02, 3.6))
+    for u in COLS_U[1:3]:
+        H.column(r, u, 9.6, (0, 180))
+        H.beam(r, u - 0.35, V0, u + 0.35, V1)
+    for x0, x1 in ((U0, COLS_U[1] - 0.35), (COLS_U[1] + 0.35, COLS_U[2] - 0.35), (COLS_U[2] + 0.35, U1)):
+        H.beam(r, x0, 3.3, x1, 3.9)
+    H.lines(r, (33.9, 36.5), (6.3, 8.9, 11.5), 90), H.lines(r, (25.0, 28.2, 42.0, 45.2), (6.8, 12.0))
+    for u in (24.9, 28.3, 33.4, 36.8, 41.8, 45.2):         # high tables along the glass
+        H.seats(r, u, 1.7, 0, "un_table_high", 6, "un_stool_back", out=0.47)
+        I.ceil_put(r, "un_globe", u - 0.6, 1.7), I.ceil_put(r, "un_globe", u + 0.6, 1.7)
+    for text, u, h, w, s in (("FOOD HALL", 35.2, 0.26, 3.4, 1.3), ("COFFEE >", 43.4, 0.2, 2.2, 0.6), ("< SHOP", 27.2, 0.2, 2.2, 0.45)):
+        H.words(r, text, u, 13.3, 3.14, 0, h, w, "un_letter", "un_base")
+        for k in (-s, s):
+            H.box(r, "un_base", u + k - 0.012, 13.29, 3.28, u + k + 0.012, 13.31, r.h - 0.002, False, "+y-y")
+    for x, c1, c2, c3 in ((26.0, SEA, OCHRE, STONE), (44.0, STONE, SEA, OCHRE)):   # two groups of sofas on carpets
+        H.flat(r, "un_carpet", (x - 2.6, 5.1, x + 2.6, 9.0), 0.012)
+        I.put(r, "un_sofa", x - 1.1, 5.8, 180, tint=c1), I.put(r, "un_sofa", x + 1.1, 5.8, 180, tint=c1)
+        I.put(r, "un_low_table", x - 1.0, 7.1), I.put(r, "un_low_table", x + 1.0, 7.1)
+        I.put(r, "un_armchair", x - 1.6, 8.4, 0, tint=c2), I.put(r, "un_armchair", x - 0.5, 8.4, 0, tint=c3), I.put(r, "un_sofa", x + 1.3, 8.4, 0, tint=c2)
+        I.put(r, "cup_paper", x - 0.85, 7.05, y=0.40, loose=True), I.put(r, "papers", x + 0.9, 7.15, 20, y=0.40, loose=True)
+    for u, v in ((22.95, 4.6), (47.2, 4.6), (29.4, 5.0), (40.8, 5.0)):
+        I.put(r, "un_plant", u, v)
+    I.put(r, "un_rack", 26.85, 13.72), I.wall_put(r, "un_notices", "back", 28.5), I.put(r, "un_bins", 24.6, 13.65)
+    H.seats(r, 42.0, 11.7, 0, "un_table_bar", 2, "un_stool", out=0.42), H.seats(r, 44.4, 11.7, 90, "un_table_bar", 2, "un_stool", out=0.42)
+    I.wall_put(r, "un_notices", "back", 42.8), I.wall_put(r, "un_screen_week", "back", 44.9), I.wall_put(r, "un_screen_news", "back", 46.6)
+    I.put(r, "un_bins", 47.4, 12.95, 270)
+    I.wall_put(r, "switch_double", "left", 9.1), I.wall_put(r, "extinguisher", "left", 13.4), I.wall_put(r, "clock_wall", "left", 7.0)
 
 
 # ---- the back court and its lounges ------------------------------------------------------------------------------------
@@ -220,14 +182,14 @@ def passage(H):
 def court(H):
     """LOOK: a tall window front to the green, a bench along it, small tables, teal chairs, wide black lamps, carpet beside the planks."""
     I, r = H.I, H.r["back court"]
-    H.flat(r, "un_plank", (31.57, 50.32, 66.33, 53.2)), H.flat(r, "un_floor_dark", (31.57, 53.2, 66.33, 53.5))
-    H.flat(r, "un_carpet", [(31.57, 53.5), (64.43, 53.5), (64.43, 63.7), (31.57, 63.7)])
+    H.flat(r, "un_plank", (31.57, 50.32, 64.83, 53.2)), H.flat(r, "un_floor_dark", (31.57, 53.2, 64.83, 53.5))
+    H.flat(r, "un_carpet", [(31.57, 53.5), (64.83, 53.5), (64.83, 63.7), (31.57, 63.7)])
     for u in COLS_U[2:]:
         H.column(r, u, 56.4, (0,), "un_brown")
     for u in COLS_U[1:] + (64.2,):
         if u > 33:
             H.beam(r, u - 0.35, 53.5, u + 0.35, 63.72)
-    H.beam(r, 31.55, 53.2, 64.45, 53.85, 3.4)
+    H.beam(r, 31.55, 53.2, 64.85, 53.85, 3.4)
     # at the windows: tables for two along the bench
     for k in range(25):
         u = 32.5 + 1.25 * k
@@ -245,10 +207,10 @@ def court(H):
     for k in range(6):
         I.ceil_put(r, "un_petal", 35.2 + 5.3 * k, 61.2), I.ceil_put(r, "un_petal", 35.2 + 5.3 * k, 57.6)
     H.lines(r, [33.5 + 4.0 * k for k in range(8)], (51.8,))
-    # the east end: high tables before a picture
-    H.seats(r, 64.9, 56.0, 90, "un_table_high", 6, "un_stool", out=0.42)
-    I.put(r, "un_bins", 40.9, 50.68, 180), I.put(r, "un_bins", 44.0, 50.68, 180), I.put(r, "un_plant", 32.0, 63.2), I.put(r, "un_plant", 64.0, 63.2), I.put(r, "un_plant", 66.0, 50.7)
+    I.put(r, "un_bins", 40.9, 50.68, 180), I.put(r, "un_bins", 44.0, 50.68, 180), I.put(r, "un_plant", 32.0, 63.2), I.put(r, "un_plant", 64.0, 63.2)
     I.wall_put(r, "un_notices", "front", 42.45, loose=True)
+    for d in H.doors:
+        H.flat(r, "un_mat", (62.6, d.v - 1.2, 64.8, d.v + 1.2), 0.012), I.ceil_put(r, "exit_ceiling", 63.4, d.v, 90)
 
 
 def river(H):
