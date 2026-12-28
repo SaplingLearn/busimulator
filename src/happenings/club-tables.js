@@ -1,61 +1,70 @@
 // Club tables on Marsh Plaza, before the chapel: Monday to Friday, 10:30 to 15:30, five to seven of the clubs of
-// src/happenings/clubs.js in a row along the avenue, other ones each day. The row leaves the way from the avenue to the chapel's
-// doors open and stands clear of the monument, the seal and the bollards; people behind it have the chapel at their backs.
+// src/happenings/clubs.js, other ones each day. They stand as students set them up: two loose groups left and right of the
+// chapel's axis, some side by side, some at a corner, turned towards the middle and whoever walks in; each day in another way.
+// Between the groups the view and the way over the seal to the chapel's doors stay open (7 m and more).
 //
-// The row's own measure: s along it (east), t across (towards the avenue), 0, 0 where the chapel's axis crosses it.
+// A place is u, v of src/marsh-plaza.js (u east of the axis, v from the avenue's sidewalk towards the chapel) and a turn: 0 faces
+// the avenue, more turns to the east. After a change here: node tools/club_tables.mjs --write (is anything too near to anything?
+// It finds the ways of everybody and when who goes, and writes src/happenings/club-walks.js; --look draws the days).
+//
 // Visitors go from table to table: a round is ROUND seconds, in each everybody moves on by one place, one after the other. There
 // are two places before each table and one visitor for each table; who moves on finds the next place empty, as everybody stands on
 // even places in one round and on odd ones in the next.
+import { HEAD, at } from '../marsh-plaza.js';
 import { CLUBS, plane } from './clubs.js';
+import { WALKS } from './club-walks.js';
 import { route, turning } from './walk.js';
 import { POSE } from '../poses.js';
 import { fit, letter } from './sheet.js';
 
-const O = [80.38, -32.3], U = [0.98768, 0.15648], FRONT = Math.PI - 0.15713; // the avenue's direction; what a table faces
-const at = (s, t) => [O[0] + U[0] * s - U[1] * t, O[1] + U[1] * s + U[0] * t];
-const SLOTS = [-14.4, -10.9, -7.4, -3.9, 3.9, 7.4, 10.9]; // m along the row, the middle of each table
-/** Who comes on which day, from west to east: [place, club]. The planes fly behind the tables west of the way. */
+const FRONT = HEAD + Math.PI; // who faces the avenue
+/**
+ * Who comes on which day and where: [club, u, v, turn, more]. West group first, then the east one: the visitors go in this order.
+ * more: board 1 or -1: a board on the ground at its right or left; give: likewise one of the club who hands out flyers there; cot:
+ * the side of the camp bed. fly: the two who throw a plane; slow: from where to where one shows how to walk slowly.
+ */
 const DAYS = {
-  1: [[1, 'planes'], [2, 'pigeons'], [3, 'slow'], [4, 'baking'], [5, 'socks'], [6, 'boats']],
-  2: [[1, 'novels'], [2, 'plants'], [3, 'umbrellas'], [4, 'pigeons'], [5, 'naps']],
-  3: [[0, 'planes'], [1, 'slow'], [2, 'pigeons'], [3, 'baking'], [4, 'socks'], [5, 'plants'], [6, 'naps']],
-  4: [[1, 'planes'], [2, 'boats'], [3, 'novels'], [4, 'baking'], [5, 'umbrellas'], [6, 'naps']],
-  5: [[1, 'socks'], [2, 'plants'], [3, 'boats'], [4, 'umbrellas'], [5, 'slow']],
+  1: { tables: [['planes', -8.2, 6.4, 0.42, { board: -1 }], ['pigeons', -10.35, 5.3, 0.5, { give: 1 }], ['slow', -14.4, 11.6, 1.12, { board: 1 }],
+    ['baking', 7.4, 8.8, -0.52, { board: 1 }], ['socks', 12.3, 5.2, -0.2, { give: -1 }], ['boats', 13.6, 12.6, -1.05, { board: -1 }]],
+  fly: [[-9.4, 17.6], [-16.6, 18.6]], slow: [[-18.9, 5.4], [-15.6, 6.3]] },
+  2: { tables: [['novels', -7.6, 7.2, 0.62, { board: 1 }], ['plants', -12.6, 4.9, 0.15, {}], ['umbrellas', -12.2, 16.8, 0.8, { give: -1 }],
+    ['pigeons', 8.6, 5.4, -0.3, { board: -1 }], ['naps', 11.8, 11.4, -0.85, { cot: -1 }]] },
+  3: { tables: [['planes', -7.4, 5.2, 0.22, { board: 1 }], ['slow', -13.2, 6.6, 0.72, {}], ['pigeons', -14.95, 5.15, 0.62, { give: 1 }], ['baking', -11.2, 14.9, 0.62, { board: -1 }],
+    ['socks', 6.8, 6.2, -0.44, { board: -1 }], ['plants', 12.6, 8.4, -0.78, {}], ['naps', 10.4, 15.2, -0.6, { cot: -1 }]],
+  fly: [[-10.6, 20.4], [-18.4, 19.2]], slow: [[-20.4, 11.0], [-17.6, 8.6]] },
+  4: { tables: [['planes', -9.6, 4.8, 0.3, {}], ['boats', -8.2, 9.4, 1.0, { board: 1 }], ['novels', -14.4, 13.2, 0.9, { give: 1 }],
+    ['baking', 6.6, 5.6, -0.25, { board: 1 }], ['umbrellas', 12.0, 7.2, -0.7, {}], ['naps', 10.6, 16.9, -0.74, { cot: -1 }]],
+  fly: [[-9.6, 18.4], [-17.2, 17.4]] },
+  5: { tables: [['socks', -7.2, 6.0, 0.5, { board: -1 }], ['plants', -13.8, 9.6, 1.1, { board: -1 }],
+    ['boats', 7.2, 7.8, -0.72, { give: -1 }], ['umbrellas', 9.3, 5.2, -0.62, {}], ['slow', 10.6, 16.6, -0.68, { board: 1 }]],
+  slow: [[17.6, 6.2], [14.4, 5.4]] },
 };
 const OPEN = 10.5, CLOSE = 15.5;
 const ROUND = 38, GOES = 1.15; // s; m/s of a visitor
-/** When in a round each visitor moves on (s) and by which lane, for each day: found by search so that nobody brushes anybody. */
-const STARTS = {
-  1: [[0.5, 21, 7, 29.5, 18, 9.5], [2, 2, 1, 2, 1, 2]], // nearest 0.74 m
-  2: [[26, 27.5, 10.5, 8.5, 16.5], [2, 0, 0, 2, 2]], // 0.67 m
-  3: [[13.5, 27.5, 4.5, 9, 23.5, 3.5, 28], [0, 2, 0, 1, 1, 2, 1]], // 0.45 m
-  4: [[0.5, 21, 7, 29.5, 18, 9.5], [2, 2, 1, 2, 1, 2]], // 0.74 m
-  5: [[26, 27.5, 10.5, 8.5, 16.5], [2, 0, 0, 2, 2]], // 0.67 m
-};
-const BESIDE = 0.4, BEFORE = 0.98, LANES = [1.75, 2.2, 2.65]; // m: a place before a table; where visitors go along the row
-const BOARDS = new Set([1, 3, 5]); // places with a board standing beside the table
+const BESIDE = 0.4, BEFORE = 0.98; // m: a place before a table
 
 /** The table's frame for club things: on(right, ahead, turn) on its top, by(...) on the ground beside it. */
-const frame = (kit, s) => {
-  const [x, z] = at(s, 0), T = { x, z, h: FRONT };
-  const go = (r, a, h, y) => { const [px, pz] = kit.from(T, r, a); return { x: px, z: pz, h: FRONT + h, y }; };
+const frame = (kit, [, u, v, turn]) => {
+  const [x, z] = at(u, v), T = { x, z, h: FRONT + turn };
+  const go = (r, a, h, y) => { const [px, pz] = kit.from(T, r, a); return { x: px, z: pz, h: T.h + h, y }; };
   return { T, on: (r, a, h = 0) => go(r, a, h, 0.746), by: (r, a, h = 0) => go(r, a, h, 0) };
 };
+const FRAME = { from: (T, r, a) => [T.x + Math.cos(T.h) * r - Math.sin(T.h) * a, T.z - Math.sin(T.h) * r - Math.cos(T.h) * a] }; // as the kit's
 
 function props(kit, day) {
-  for (const [slot, id] of DAYS[day % 7] ?? []) {
-    const c = CLUBS[id], T = frame(kit, SLOTS[slot]);
+  (DAYS[day % 7]?.tables ?? []).forEach((place, k) => {
+    const [id, , , , more] = place, c = CLUBS[id], T = frame(kit, place);
     kit.table(T.T, { cloth: c.cloth, pic: `${id}-cloth` });
     kit.poster(T.on(-0.02, -0.2, 0), { pic: `${id}-poster`, w: 0.5, h: 0.44 });
     kit.flyers(T.on(0.36, 0.22, 0.1), { pic: `${id}-flyer` });
-    if (slot % 2 === 0) kit.sweets(T.on(-0.28, 0.2)); else kit.card(T.on(-0.24, 0.27, -0.1), { pic: 'join', w: 0.26, h: 0.15 });
-    if (c.roof !== undefined) kit.canopy({ ...T.by(0, -0.45), h: FRONT }, { color: c.roof, trim: c.cloth });
-    if (BOARDS.has(slot)) kit.aboard(T.by(-1.34, 0.42, 0.22), { pic: `${id}-board` });
-    kit.carton(T.by(slot % 2 ? 0.5 : -0.55, -0.02, 0.2)); // under the table
+    if (k % 2 === 0) kit.sweets(T.on(-0.28, 0.2)); else kit.card(T.on(-0.24, 0.27, -0.1), { pic: 'join', w: 0.26, h: 0.15 });
+    if (c.roof !== undefined) kit.canopy(T.by(0, -0.45), { color: c.roof, trim: c.cloth });
+    if (more.board) kit.aboard(T.by(more.board * 1.36, 0.42, more.board * -0.22), { pic: `${id}-board` });
+    kit.carton(T.by(k % 2 ? 0.5 : -0.55, -0.02, 0.2)); // under the table
     c.things?.(kit, T);
-    if (id === 'naps') cot(kit, T.by(slot === 0 ? 1.95 : -1.95, -0.5, 0));
+    if (more.cot) cot(kit, T.by(more.cot * 1.95, -0.5, 0));
     if (id === 'planes') kit.put({ x: T.T.x, z: T.T.z, moves: true, small: false, key: 'flying' }, (p) => plane(p, 0xf4f1ea));
-  }
+  });
 }
 /** A camp bed, its head towards the chapel; whoever sleeps on it lies at COT m. */
 const COT = 0.36;
@@ -64,66 +73,60 @@ const cot = (kit, where) => kit.put({ ...where, solid: { w: 0.78, d: 2 } }, (p) 
   p.ball(0.26, 0, 0.36, 0.76, 0xf4f1ea, { sy: 0.24, sz: 0.62, n: 8 }); p.box(0.7, 0.02, 0.5, 0, 0.34, -0.7, 0x7a6fae);
 });
 
-/**
- * How number i comes to s, t (backwards): from behind the chapel, on the side that is nearer, a little beside the one before;
- * who stands before the tables comes through the middle, where the row is open.
- */
-function wayOf(s, t, i) {
-  const west = s < 0, off = ((i * 0.618) % 1) * 2 - 1, back = (t > 0 ? -3.3 : -4.1) + off * 0.35, side = west ? -9.5 : 9.5;
-  const way = t > 0 ? [at(s, 1.9 + off * 0.3), at((west ? -0.9 : 0.9) + off * 0.5, 1.7), at((west ? -0.9 : 0.9) + off * 0.5, back)] : [at(s + off * 0.3, back)];
-  if (t > 0 || Math.abs(s) < 9.5) way.push(at(side + off, back - 0.6));
-  return west ? [...way, [64.2 + off * 0.8, -49], [64.3 + off * 0.5, -62.5]] : [...way, [100.8 + off * 0.9, -46.5], [103.4 + off * 0.5, -59]];
-}
-
 // ---- who is there ---------------------------------------------------------------------------------------------------------
 /** What step() needs of a day; made when it is first asked for. The order of the people: hosts, sleeper, flyers, slow one, visitors. */
 const plans = new Map();
 function planOf(day) {
   const wd = day % 7; let P = plans.get(wd); if (P) return P;
-  const row = DAYS[wd] ?? [], people = [], put = (s, t, h, pose, role, more) => { const [x, z] = at(s, t); people.push({ x, z, h, pose, role, way: wayOf(s, t, people.length), ...more }); return people.length - 1; };
-  P = { people, visitors: -1, routes: [], ends: [], flight: null, slow: null, n: row.length, starts: STARTS[wd]?.[0], lanes: STARTS[wd]?.[1] };
-  row.forEach(([slot, id], k) => {
-    const s = SLOTS[slot], c = CLUBS[id], shirt = { top: { kind: k % 3 === 2 ? 'hoodie' : 'tshirt', color: c.cloth, accent: c.cloth } };
-    put(s - 0.48, -0.82, FRONT, 'stand', 'host', { look: shirt });
-    put(s + 0.5, -0.9, FRONT, k % 2 ? 'wait' : 'talk', 'host', slot % 3 === 0 ? {} : { look: shirt });
-    if (slot % 3 === 1) put(s - 1.32, -0.35, FRONT - 0.25, 'give', 'host', { look: shirt }); // hands out flyers at the corner
-    if (id === 'naps') put(slot === 0 ? s - 1.95 : s + 1.95, -0.35, FRONT, 'lie', 'sleeper', { y: COT, look: { ...shirt, bag: null, headwear: null, height: 0.96 } });
+  const D = DAYS[wd] ?? { tables: [] }, M = D.tables.length, walks = WALKS[wd] ?? {}, people = [];
+  const put = (x, z, h, pose, role, more) => { people.push({ x, z, h, pose, role, way: (walks.ways?.[people.length] ?? []).map((p) => at(...p)), ...more }); return people.length - 1; };
+  P = { people, visitors: -1, spots: [], routes: [], flight: null, slow: null, n: M, starts: walks.starts };
+  D.tables.forEach((place, k) => {
+    const [id, , , , more] = place, T = frame(FRAME, place), c = CLUBS[id], shirt = { top: { kind: k % 3 === 2 ? 'hoodie' : 'tshirt', color: c.cloth, accent: c.cloth } };
+    const by = (r, a, turn, pose, role, extra) => { const p = T.by(r, a, turn); return put(p.x, p.z, p.h, pose, role, extra); };
+    by(0.48, -0.82, 0, 'stand', 'host', { look: shirt });
+    by(-0.5, -0.9, 0, k % 2 ? 'wait' : 'talk', 'host', k % 3 === 0 ? {} : { look: shirt });
+    if (more.give) by(more.give * 1.34, -0.2, more.give * -0.25, 'give', 'host', { look: shirt }); // hands out flyers at the corner
+    if (more.cot) by(more.cot * 1.95, -0.35, 0, 'lie', 'sleeper', { y: COT, look: { ...shirt, bag: null, headwear: null, height: 0.96 } });
     if (id === 'planes') { // two behind the tables throw a plane to and fro
-      const t = -2.75, a = put(s - 0.1 - (slot ? 4.1 : 0.4), t, FRONT - Math.PI / 2, 'stand', 'pilot', { moves: true, look: shirt }), b = put(s + (slot ? 3.4 : 7), t, FRONT + Math.PI / 2, 'stand', 'pilot', { moves: true, look: shirt });
+      const [A, B] = D.fly.map((p) => at(...p)), h = Math.atan2(A[0] - B[0], A[1] - B[1]);
+      const a = put(...A, h, 'stand', 'pilot', { moves: true, look: shirt }), b = put(...B, h + Math.PI, 'stand', 'pilot', { moves: true, look: shirt });
       P.flight = { a, b, k: -1, A: people[a], B: people[b] };
     }
-    if (id === 'slow') { const i = put(s - 1.6, -2.3, FRONT, 'walk', 'slow', { moves: true, look: shirt }); P.slow = { i, there: route([at(s - 1.6, -2.3), at(s + 2.2, -2.3)]), back: route([at(s + 2.2, -2.3), at(s - 1.6, -2.3)]) }; }
+    if (id === 'slow') { const [A, B] = D.slow.map((p) => at(...p)), i = put(...A, T.T.h, 'walk', 'slow', { moves: true, look: shirt }); P.slow = { i, there: route([A, B]), back: route([B, A]) }; }
   });
-  // the places before the tables, in an order in which the next one is at another table; round and round
-  const M = row.length, step = M === 6 ? 5 : 2, spot = (j) => { const s = SLOTS[row[(j * step) % M][0]], side = j < M ? 1 : -1; return [s + side * BESIDE, BEFORE]; };
-  P.visitors = people.length;
-  for (let b = 0; b < M; b++) { const [s, t] = spot(2 * b); put(s, t, FRONT + Math.PI, 'stand', 'visitor', { moves: true }); }
-  for (let j = 0; j < 2 * M; j++) for (let l = 0; l < LANES.length; l++) {
-    const [s0, t0] = spot(j), [s1, t1] = spot((j + 1) % (2 * M)), lane = LANES[l], k = Math.sign(s1 - s0) * 0.5;
-    P.routes.push(route(Math.abs(s1 - s0) < 1.5 ? [at(s0, t0), at((s0 + s1) / 2, t0 + 0.35), at(s1, t1)] : [at(s0, t0), at(s0 + k, lane), at(s1 - k, lane), at(s1, t1)]));
+  // the places before the tables, once round at everyone's right, once at the left; the next one is always at another table (but one)
+  for (let j = 0; j < 2 * M; j++) {
+    const right = j < M, place = D.tables[right ? j : (j + (M % 2 ? 0 : 1)) % M], p = frame(FRAME, place).by((right ? 1 : -1) * BESIDE, BEFORE, Math.PI);
+    P.spots.push(p); // (with as many even as odd tables the second round begins one further on: else all stood at every other table)
   }
-  // the thing that flies is told by its key
-  P.key = 'flying'; plans.set(wd, P);
+  P.visitors = people.length;
+  for (let b = 0; b < M; b++) { const p = P.spots[2 * b]; put(p.x, p.z, p.h, 'stand', 'visitor', { moves: true }); }
+  for (let j = 0; j < 2 * M; j++) { const a = P.spots[j], b = P.spots[(j + 1) % (2 * M)]; P.routes.push(route([[a.x, a.z], ...(walks.routes?.[j] ?? []).map((p) => at(...p)), [b.x, b.z]])); }
+  P.key = 'flying'; plans.set(wd, P); // the thing that flies is told by its key
   return P;
 }
 
 const W = { x: 0, z: 0, h: 0 };
 const smooth = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+/** Where visitor b is `seconds` into the day, into W: { x, z, h }; returns [s since they stand there, or -1 while they walk; m gone]. */
+const TOLD = [0, 0];
+function visitorAt(P, b, seconds) {
+  const M = P.n, T = seconds - P.starts[b], r = Math.floor(T / ROUND), u = T - r * ROUND, from = (((2 * b + r) % (2 * M)) + 2 * M) % (2 * M);
+  const way = P.routes[from], d = (u - 0.4) * GOES, away = P.spots[from].h, to = P.spots[(from + 1) % (2 * M)].h;
+  way.at(Math.min(way.long, Math.max(0, d)), W); TOLD[1] = d;
+  if (d >= way.long) { W.h = to; TOLD[0] = u - way.long / GOES - 0.4; return TOLD; }
+  // on to the next table: turns away from this one, goes, turns to that one
+  if (d < 0.5) W.h = turning(away, W.h, u / (0.4 + 0.5 / GOES)); else if (way.long - d < 0.5) W.h = turning(W.h, to, 1 - (way.long - d) / 0.5);
+  TOLD[0] = -1; return TOLD;
+}
 function step(seconds, out, now) {
   const P = planOf(now.day), M = P.n; if (!M) return;
   // ---- visitors
   for (let b = 0; b < M; b++) {
-    const T = seconds - P.starts[b], r = Math.floor(T / ROUND), u = T - r * ROUND, from = (((2 * b + r) % (2 * M)) + 2 * M) % (2 * M);
-    const way = P.routes[from * LANES.length + P.lanes[b]], d = (u - 0.4) * GOES, look = FRONT + Math.PI, i = P.visitors + b;
-    if (d < way.long) { // on to the next table: turns away from this one, goes, turns to that one
-      way.at(Math.max(0, d), W);
-      const h = d < 0.5 ? turning(look, W.h, (u / (0.4 + 0.5 / GOES))) : way.long - d < 0.5 ? turning(W.h, look, 1 - (way.long - d) / 0.5) : W.h;
-      out.person(i, W.x, W.z, h, POSE.walk, d > 0 ? GOES : 0);
-    } else {
-      way.at(way.long, W);
-      const s = u - way.long / GOES - 0.4, left = ROUND - way.long / GOES - 0.4 - s;
-      out.person(i, W.x, W.z, look, left < 2.6 && left > 0.4 ? POSE.give : (b + r) % 3 === 0 && s > 4 ? POSE.arms : s > 3 && (b + r) % 2 ? POSE.talk : POSE.stand, 0);
-    }
+    const [s, d] = visitorAt(P, b, seconds), i = P.visitors + b, r = Math.floor((seconds - P.starts[b]) / ROUND), left = ROUND - (((seconds - P.starts[b]) % ROUND) + ROUND) % ROUND;
+    if (s < 0) out.person(i, W.x, W.z, W.h, POSE.walk, d > 0 ? GOES : 0);
+    else out.person(i, W.x, W.z, W.h, left < 2.6 && left > 0.4 ? POSE.give : (b + r) % 3 === 0 && s > 4 ? POSE.arms : s > 3 && (b + r) % 2 ? POSE.talk : POSE.stand, 0);
   }
   // ---- the one who shows how to walk slowly
   if (P.slow) {
@@ -166,13 +169,14 @@ for (const [id, c] of Object.entries(CLUBS)) {
   } };
 }
 
+const MIDDLE = at(0, 11);
 export default {
-  id: 'club-tables', title: 'Club tables on the plaza', at: { x: at(-1.7, 0)[0], z: at(-1.7, 0)[1], r: 18 },
+  id: 'club-tables', title: 'Club tables on the plaza', at: { x: MIDDLE[0], z: MIDDLE[1], r: 21 },
   open: (hours, day) => hours >= OPEN && hours < CLOSE && !!DAYS[day % 7],
   pictures, step,
   props(kit, day) { props(kit, day); const P = planOf(day); if (P.flight) P.flight.k = kit.things.findIndex((t) => t.key === P.key); },
   people: (day) => planOf(day).people,
-  talk: (day) => (DAYS[day % 7] ?? []).map(([slot, id]) => { const [x, z] = at(SLOTS[slot], 1.15), c = CLUBS[id]; return { x, z, r: 1.55, hint: c.ask, who: c.who, lines: c.lines, gift: c.gift }; }),
+  talk: (day) => (DAYS[day % 7]?.tables ?? []).map((place) => { const { x, z } = frame(FRAME, place).by(0, 1.15), c = CLUBS[place[0]]; return { x, z, r: 1.55, hint: c.ask, who: c.who, lines: c.lines, gift: c.gift }; }),
 };
-/** For the test: the row's frame. */
-export const ROW = { at, SLOTS, DAYS, planOf, step, ROUND };
+/** For tools/club_tables.mjs. */
+export const FAIR = { DAYS, planOf, props, visitorAt, W, ROUND, GOES };
