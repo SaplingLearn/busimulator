@@ -14,7 +14,15 @@ import math
 
 from . import _facade, cds
 from ._cds_kit import face
-from ._union_kit import MATERIALS, parts                  # noqa: F401  (make_interiors.py reads both here)
+from . import _union_food_kit, _union_kit
+
+MATERIALS = {**_union_kit.MATERIALS, **_union_food_kit.MATERIALS}      # make_interiors.py reads this and parts() here
+
+
+def parts(K):
+    _union_kit.parts(K)
+    _union_food_kit.parts(K)
+
 
 REF = "way/130209090"
 BUILDINGS = {REF}
@@ -26,7 +34,7 @@ COLS_U = (22.5, 30.9, 39.4, 47.8, 56.3)                   # lines of columns: th
 COLS_V = (14.15, 22.6, 31.0, 39.5, 47.9)
 # the rooms' outlines, inner faces of their walls
 LOBBY = (22.35, 4.56, 47.75, 14.0)
-FOOD = [(12.0, 14.3), (53.7, 14.3), (53.7, 35.8), (64.8, 35.8), (64.8, 39.45), (66.35, 39.45), (66.35, 50.0), (12.0, 50.0)]
+FOOD = [(12.0, 14.28), (53.7, 14.28), (53.7, 35.8), (64.8, 35.8), (64.8, 39.45), (66.35, 39.45), (66.35, 50.0), (12.0, 50.0)]
 COFFEE = [(48.1, 0.35), (64.36, 0.35), (64.36, 10.47), (66.03, 10.47), (66.03, 17.12), (54.0, 17.12), (54.0, 14.0), (48.1, 14.0)]
 SHOP = (5.93, 0.35, 22.1, 14.0)
 PASSAGE = (54.0, 23.3, 64.6, 35.5)
@@ -165,6 +173,11 @@ def build(I, b):
     # the doors under the colonnade; those of the Link (u over 65) are the library's
     H.doors = [d for d in b.doors if min(d.facing % 360, -d.facing % 360) < 20 and d.v < 6 and LOBBY[0] < d.u < LOBBY[2]]
     from . import _union_lobby as lobby
+    from . import _union_food as food
     lobby.shell(H)
+    food.shell(H, FOOD)
+    for name in ("food west court", "food high tables"):
+        H.way(H.r["entry lobby"], H.r[name], *TO_LOBBY)
     windows(H)
     lobby.furnish(H)
+    food.furnish(H)
