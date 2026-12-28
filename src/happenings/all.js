@@ -13,6 +13,7 @@ import market from './market.js';
 import brass from './brass.js';
 import dogs from './dogs.js';
 import arenaline from './arenaline.js';
+import { gameboard, gamecall } from './gamenight.js';
 import couch from './couch.js';
 import seal from './seal.js';
 
@@ -30,6 +31,8 @@ export const EVENTS = [
   brass,
   dogs,
   arenaline,
+  gameboard,
+  gamecall,
   couch,
   seal,
 ];
