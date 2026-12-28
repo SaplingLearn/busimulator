@@ -413,8 +413,34 @@ def ways_in(I, b, most=0.24):
 def doors_first(I, b):
     """A pane that the outside draws in or right behind a front door is that door's own glass."""
     for w in b.windows:
-        if any(abs(w.u - d.u) < d.w / 2 + 0.1 and abs(w.v - d.v) < 0.45 and w.y0 < d.y + d.h - 0.3 and w.y1 > d.y + 0.1 for d in b.doors):
+        if not getattr(w, "beside", False) and any(abs(w.u - d.u) < d.w / 2 + 0.1 and abs(w.v - d.v) < 0.45 and w.y0 < d.y + d.h - 0.3 and w.y1 > d.y + 0.1 for d in b.doors):
             I.skip_window(w.i, "behind the front door")
+
+
+def beside_doors(b, shut=(), post=0.045):
+    """A sheet of shop glass with a door in it becomes the panes left and right of that door and the one over it: taken whole, it was
+    left out for the door's sake and the room had a wall there. shut: numbers of doors that nobody goes through; they become a pane
+    of their own, a locked glass door."""
+    out, n = [], 200000
+    for w in b.windows:
+        f = math.radians(w.facing)
+        c, s = math.cos(f), math.sin(f)
+        d = next((d for d in b.doors if abs((d.facing - w.facing + 180) % 360 - 180) < 8 and abs((d.u - w.u) * s - (d.v - w.v) * c) < 0.45 and d.y < w.y0 + 0.5
+                  and abs((d.u - w.u) * c + (d.v - w.v) * s) < w.w / 2 and w.w > d.w + 0.5), None)
+        if not d:
+            out.append(w)
+            continue
+        t, top = (d.u - w.u) * c + (d.v - w.v) * s, d.y + d.h + post
+        a, z = t - d.w / 2 - post, t + d.w / 2 + post
+        parts = [(-w.w / 2, a, w.y0, w.y1), (z, w.w / 2, w.y0, w.y1), (a + post, z - post, top + post, w.y1)]
+        if d.i in shut:
+            parts.append((a + post, z - post, w.y0, top - post))
+        for x0, x1, y0, y1 in parts:
+            if x1 - x0 > 0.3 and y1 - y0 > 0.32:
+                out.append(Window(n, w.u + c * (x0 + x1) / 2, w.v + s * (x0 + x1) / 2, x1 - x0, y0, y1, w.facing, w.kind, w.storey))
+                out[-1].beside = True
+                n += 1
+    b.windows[:] = out
 
 
 # ---- rooms by rule that _sets.py has not ------------------------------------------------------------------------------
