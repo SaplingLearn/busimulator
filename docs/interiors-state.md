@@ -22,6 +22,9 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
   Rooms with many seats use the light pieces of that kit (`fw_chair_*`, `fw_stool*`, `fw_table_*`, `fw_booth`, `fw_dome`, `fw_duct`, `fw_rack`:
   a fifth to a half of the triangles of the older ones). Every floor of the nine is under 80,000. Over 90,000 because a dozen other rooms share
   the ground floor: way/1189678819, 1189678820, 1189678818, 212272917, 29823830 (105,000 to 156,000; the food place with its kitchen 29,000 to 41,000).
+- The student union's first floor (`union.py`, way/130209090, 2026-12-27): one comes in through the Link, which belongs to the library's inside
+  (`library.py`), or from the court. `_union_lobby.py`, `_union_food.py` (food court), `_union_rooms.py` (lounge, coffee, shop, back court), furniture in
+  `_union_kit.py`, `_union_food_kit.py`. Known and estimated: `refs/survey/student-union-inside.md`, `student-union-food-court.md`.
 
 That is every one of the first 332 buildings. The scores of the houses and the chapel (265) were given by the builder, mostly from the
 automatic test; 27 of the 264 houses were looked at in pictures then, and 34 on 2026-12-26 inside today's game.
