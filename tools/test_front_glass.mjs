@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { INSIDE_GLSL, LAST, NEAR, SLACK, isPane, reachOf, sharesOf, toPane } from '../src/glass-inside.js';
-import { fronts, looksOf } from './bake_fronts.mjs';
+import { fronts, homes, looksOf } from './bake_fronts.mjs';
 import { CELL, STEP, STOREYS, frontUniforms, kitFor, layerOf, useFronts } from '../src/front-looks.js';
 import { KIT_NAMES } from '../src/room-kits.js';
 
@@ -35,10 +35,11 @@ for await (const h of fronts()) {
     ok([...r.wall, ...r.floor].every((v) => v >= 0 && v <= 1), `${ref}: ${r.room.name}: no colour`);
     if (r.kit !== 'entry' && r.kit !== 'parlour') for (const p of r.panes) if (p.r * 2 > CELL) asked.push([p, r.kit]);
   }
-  for (const p of h.blanks) { blank += m2(p); ok(Math.abs(Math.hypot(p.nx, p.nz) - 1) < 1e-3, `${ref}: glass without a direction`); }
+  const shut = homes[ref]?.[1] === 'house'; // a residence: behind most of its glass is a room nobody may enter, so none is built
+  for (const p of h.blanks) { if (!shut) blank += m2(p); ok(Math.abs(Math.hypot(p.nx, p.nz) - 1) < 1e-3, `${ref}: glass without a direction`); }
   for (const p of list) {
     const { o } = p, at = `${ref}: ${o.kind} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`;
-    real += o.w * (o.y1 - o.y0);
+    if (!shut) real += o.w * (o.y1 - o.y0);
     ok(b.ports[p.wide.i] === o, `${at}: its frame would be drawn inside the other`);
     ok(isPane(o, b.down) && o.b < 0 && b.rooms[o.a], `${at}: no way to the street`);
     ok(p.reach >= NEAR && p.reach <= LAST && p.reach >= reachOf(o.w * (o.y1 - o.y0)) - 1e-6, `${at}: reaches ${p.reach} m`);
@@ -79,4 +80,4 @@ ok(bare.length < 40, `rooms without a wall or a floor: ${bare.length}: ${bare.sl
 ok(real > blank * 3, `only ${Math.round(real)} m2 of glass have their room behind them, ${Math.round(blank)} a wall (node tools/bake_fronts.mjs --blanks)`);
 for (const [name, kit] of [['bicycle shop', 'bikes'], ['bakery and cafe 0', 'bakery'], ['lobby 0', 'lounge'], ['bedroom 0b', null], ['laundry -1', null], ['dining hall 0', 'dining'], ['staff kitchen -1', null], ['vestibule', 'entry'], ['stair hall 0', 'entry'], ['living room 0', 'parlour'], ['noodle bar', 'takeaway'], ['corner store 0', 'grocer'], ['cellar store -1', null]]) ok(kitFor({ name, use: '' }) === kit, `${name}: ${kitFor({ name, use: '' })}`);
 ok(panes > 300, `only ${panes} panes in ${houses} houses`);
-console.log(`front glass: ${checks} checks, ${panes} panes of ${houses} houses; ${Math.round(real)} m2 of glass with the real room behind them, ${Math.round(blank)} m2 with a wall; ${file.looks.length} looks, ${image.width} x ${image.height} cells, ${(JSON.stringify(file).length / 1024).toFixed(1)} kB, ${wrong} of ${asked.length} wide panes with a neighbour's kind, ${bare.length} rooms without colours`);
+console.log(`front glass: ${checks} checks, ${panes} panes of ${houses} houses; ${Math.round(real)} m2 of glass with the real room behind them, ${Math.round(blank)} m2 with a wall (without the residences); ${file.looks.length} looks, ${image.width} x ${image.height} cells, ${(JSON.stringify(file).length / 1024).toFixed(1)} kB, ${wrong} of ${asked.length} wide panes with a neighbour's kind, ${bare.length} rooms without colours`);

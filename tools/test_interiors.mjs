@@ -81,6 +81,7 @@ function homesOpen(b, kind) {
   while (todo.length) { const r = todo.pop(); if (!seen.has(r)) { seen.add(r); todo.push(...ways[r]); } }
   return [...seen].map((i) => b.rooms[i]).filter((r) => {
     const what = labelOf(r.name);
+    if (kind === 'hall' && (what === 'kitchen' || what === 'pantry')) return false; // (of its dining hall)
     return PRIVATE.test(what) || (kind === 'house' && r.use !== 'lift' && !SHARED.has(what) && !(BELOW.has(what) && b.floors[r.floor].k <= 0));
   });
 }

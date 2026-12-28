@@ -9,7 +9,7 @@ import { decodeBuilding } from '../src/interiors-data.js';
 
 const root = new URL('../public/', import.meta.url);
 /** The university's residences: what lies behind their glass without an opening is a room nobody can enter and nobody built (tools/interiors/_residences.py). */
-const homes = JSON.parse(fs.readFileSync(new URL('interiors/residences.json', import.meta.url), 'utf8')).residences;
+export const homes = JSON.parse(fs.readFileSync(new URL('interiors/residences.json', import.meta.url), 'utf8')).residences;
 const size = (p) => p.r * 2 * (p.y1 - p.y0);
 const wide = (r) => r.panes.reduce((s, p) => s + size(p), 0);
 /** The looks of all houses. The rooms with the most glass choose their colours first: there is room for 255 looks. */
