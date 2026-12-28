@@ -59,6 +59,8 @@ PLAIN.update({
     "ar_sign_cream": _c("D6CDB6"), "ar_sign_grey": _c("7C7F7D"), "ar_sign_brown": _c("4C382C"),
     "ar_metal_white": _c("CDD0CF"), "ar_metal_grey": _c("8B9093"), "ar_metal_red": _c("8A3E34"), "ar_metal_blue": _c("44566A"),
     "ar_joint": _c("857F73"),
+    # 808 since 2020: the canopy round the corner, the blank banners
+    "ar_canopy_red": _c("B3272D"), "ar_banner_maroon": _c("7E1C2A"), "ar_banner_line": _c("D9D2C4"),
     # concrete farther and farther from the daylight (744)
     "ar_shade_1": _c("6E6B64"), "ar_shade_2": _c("4B4945"), "ar_shade_3": _c("2F2E2C"), "ar_shade_4": _c("1B1B1A"),
 })
@@ -294,10 +296,10 @@ def _pier(A, w, u0, u1, yF, idx, left=True, right=True):
     if dress in ("panel", "reeded", "stone", "brick"):
         P(m, foot, u0 - .015, u1 + .015, 0, .42, pd, pd + .03, "flrt")
         w.bracket(m, foot, [(pd + .03, .42), (pd, .46)], u0 - .015, u1 + .015, caps=False)
-    if dress == "base":                                   # 808: a granite course about 3 feet high
-        P(A.dm, foot, u0 - .03, u1 + .03, -.2, .9, pd, pd + .045, "flrt")
-        w.bracket(m, foot, [(pd + .045, .9), (pd, .95)], u0 - .03, u1 + .03, caps=False)
-        K.joints(m, wp, (), [.95 + .62 * j for j in range(1, int((yF - 1.2) / .62) + 1)], u0, u1, mat="ar_joint", width=.012, o=.003)
+    if dress == "base":                                   # 808: the granite at the foot of the piers
+        P(A.dm, foot, u0 - .03, u1 + .03, -.2, GRANITE, pd, pd + .045, "flrt")
+        w.bracket(m, foot, [(pd + .045, GRANITE), (pd, GRANITE + .05)], u0 - .03, u1 + .03, caps=False)
+        K.joints(m, wp, (), [GRANITE + .62 * j for j in range(1, int((yF - GRANITE) / .62) + 1)], u0, u1, mat="ar_joint", width=.012, o=.003)
     if dress not in ("plain", "none"):
         cap = w.returns(u0, u1, pd)
         K.sweep(m, cap, K.string_profile(.15, .05, 1), trim, y=yF - .16, ends=False)
@@ -476,6 +478,7 @@ def _parapet(A, w, ua, ub, marks, kind=None, y1=None, skip=()):
 # ---- the bays of a shop front ---------------------------------------------------------------------
 
 DOOR_H = 2.13
+GRANITE = 1.6                         # m: how far the granite of 808 goes up its piers (LOOKED AT: about to the shoulders of who walks past)
 
 
 def _glazing(A, back, u0, u1, yF, i, lites=None, doors=(), plan=None, kb=None, top=None, head=None):
@@ -873,6 +876,8 @@ def show_ground(A, w, ua, ub, toks, wrap=(0.0, 0.0), sheds=(False, False)):
             _entry(A, w, back, u0, u1, yF, i, "l" if "l" in o else "r" if "r" in o else "c", o)
         elif t == "M":
             _monument(A, w, back, u0, u1, yF, i)
+        elif t in "ACNR":                                 # 808's corner: all of it in _corner()
+            pass
         elif t == "O":
             _portal(A, w, u0, u1, yF, i, "s2s" if W > 6 and "w" in o else "2")
         elif t in "GH":
@@ -930,6 +935,20 @@ def _dress(A, w, s, k, heads, effort, every=0, sills=True, fine=False, plain=Fal
             K.window_bars(m, w, r.grow(.03), pitch=.16, effort=1)
 
 
+def _stone_window(A, w, a, b, y0, y1, j, k, e):
+    """One upright steel window of 808 in its stone wall between a and b: four lites wide (LOOKED AT)."""
+    lk, m, (x0, r0, x1, r1) = A.lk, A.m, SASH_RECT
+    a, b, yb, yt = a + .62, b - .62, y0 + (y1 - y0) * .18, y1 - (y1 - y0) * .13
+    lite = (x1 - x0) / 6
+    _pane(A, w, a, b, yb, yt, (A.band, (x0 + lite, r0, x1 - lite, r1), ()), j + 20 * k, .006, None, A.mesh)
+    fx, fy = (b - a) * 2 / 68, (yt - yb) * 3 / 40
+    g = K.Rect(a + fx, b - fx, yb + fy, yt - fy)
+    _light(A, w, g.u0, g.u1, g.y0, g.y1, .006, A.upper_light(k), .15)
+    K.steel_sash(m, w.out(.006), g.grow(.035), mat=lk["usash"] or lk["sash"], cols=4, rows=3, vent=(1, 3, 1, 2) if e else None, effort=e)
+    K.trim(m, w, K.around(K.Rect(a, b, yb, yt)), [(0, .0), (0, .045), (.10, .045), (.10, 0)], lk["trim"])
+    K.sill(m, w, K.Rect(a, b, yb, yt), lk["sill"], h=.13, d=.09, effort=min(e, 1), far=A.dm)
+
+
 def uppers(A, w, ua, ub, n, inset=0.0, k0=1, effort=None, marks=(), front=True, plain=False):
     """The storeys above the street, n windows to each, and the pilasters between the bays."""
     lk, m, M, ys = A.lk, A.m, A.mesh, A.ys
@@ -945,7 +964,12 @@ def uppers(A, w, ua, ub, n, inset=0.0, k0=1, effort=None, marks=(), front=True, 
         e = effort if effort is not None else (1 if y0 < 6.5 else 0)
         if front and lk.get("second") == "show" and k == 1 and len(marks) > 1:    # show windows on the second floor too
             w.rect(M, stone or A.wall, x0, x1, y0, y1)
+            toks = A.fronts[-1][4]
             for j, (a, b) in enumerate(zip(marks, marks[1:])):
+                if toks[j][0] in "WC":                    # 808's side: past the corner's two bays three windows here too
+                    for q in range(lk["m"]):
+                        _stone_window(A, w, a + (b - a) * q / lk["m"], a + (b - a) * (q + 1) / lk["m"], y0, y1, j * lk["m"] + q, k, e)
+                    continue
                 a, b, yb, yt = a + lk["pw"] * .5, b - lk["pw"] * .5, y0 + .55, y1 - .45
                 glass = SHOW3 if b - a > 3.6 else SHOW2
                 _pane(A, w, a, b, yb, yt, glass, j, .006, A.upper_light(1), M)
@@ -958,16 +982,7 @@ def uppers(A, w, ua, ub, n, inset=0.0, k0=1, effort=None, marks=(), front=True, 
             w.rect(M, stone, x0, x1, y0, y1)
             cw = (x1 - x0) / n
             for j in range(n):
-                a = x0 + cw * j + .32 + (.0 if n < 3 else .0)
-                b = x0 + cw * (j + 1) - .32
-                _pane(A, w, a, b, y0 + (y1 - y0) * .22, y1 - (y1 - y0) * .16, (band, SASH_RECT, ()), j + 20 * k, .006, None, M)
-                yb, yt = y0 + (y1 - y0) * .22, y1 - (y1 - y0) * .16
-                fx, fy = (b - a) * 3 / 102, (yt - yb) * 3 / 40
-                g = K.Rect(a + fx, b - fx, yb + fy, yt - fy)
-                _light(A, w, g.u0, g.u1, g.y0, g.y1, .006, A.upper_light(k), .15)
-                K.steel_sash(m, w.out(.006), g.grow(.035), mat=lk["usash"] or lk["sash"], cols=6, rows=3, vent=(1, 4, 1, 2) if e else None, effort=e)
-                K.trim(m, w, K.around(K.Rect(a, b, yb, yt)), [(0, .0), (0, .045), (.10, .045), (.10, 0)], lk["trim"])
-                K.sill(m, w, K.Rect(a, b, yb, yt), lk["sill"], h=.13, d=.09, effort=min(e, 1), far=A.dm)
+                _stone_window(A, w, x0 + cw * j, x0 + cw * (j + 1), y0, y1, j, k, e)
             continue
         s = _run(A, w, x0, x1, k, band, 40 * k, n)
         sw = s.w
@@ -1489,9 +1504,103 @@ def _monument(A, w, back, u0, u1, yF, i):
     K.downlight(m, w, c, -.26, 4.0, r=.11, rim="ar_sash_bronze", ctx=A.ctx, on=16.4, off=24.5)
 
 
+# The corner since 2020 (LOOKED AT in the architect's photographs, refs/survey/thurman-center.md): the glass of the first bay and of
+# the second stands back behind the piers and one walks in under the building; a granite wall as high as a seat's back closes the
+# second bay to the street; the third has the doors of the long corridor. A thin red canopy runs along all three and round the corner.
+BACK = 3.3                                                # m: how far the glass stands back (ESTIMATE)
+SOFFIT, LIP = 3.12, 3.36                                  # the canopy's underside and top
+LOBBY = 4.3                                               # m of the second bay that the glazed porch takes
+
+
+def _corner(A, east, front):
+    lk, m, M, dm = A.lk, A.m, A.mesh, A.dm
+    E, F = east[0], front[0]
+    d, st, gr, sash, red, yF = lk["d"], lk["stone"], lk["foot"], lk["sash"], "ar_canopy_red", east[5]
+    bays = {t[0]: (a[1], b[0]) for a, b, t in zip(east[3], east[3][1:], east[4])}
+    (c0, c1), (r0, r1), (a0, a1) = (bays[t] for t in "CRA")
+    n0, n1 = front[3][0][1], front[3][1][0]
+    L, s = E.L, r0 + LOBBY                                # s: the porch's front, where the doors are
+    p0, p1 = BACK - .12, BACK + .78                       # the pier on the avenue that the glass runs into
+    keep, eb, fb = A.lk, E.out(-d), F.out(-d)
+    bare = {**lk, "trans": "none", "kb": .34, "bulk": "panel"}
+
+    def over(back, u0, u1, i, n):
+        """The old transom over the canopy, and the beam behind the canopy."""
+        _pane(A, back, u0, u1, LIP, yF, SHOW1, i, 0.0, A.lit0, M)
+        back.box(M, sash, u0, u1, SOFFIT + .012, LIP + .05, -.12, .05, "ftbk")
+        for y in (LIP, yF - .06):
+            back.box(m, sash, u0, u1, y, y + .06, 0, .09, "ftb")
+        for k in range(n + 1):
+            u = u0 + (u1 - u0) * k / n
+            back.box(dm, sash, max(u0, u - .03), min(u1, u + .03), LIP, yF, 0, .08, "flr")
+
+    # under the building: floor, red ceiling, the backs of the piers, the glass
+    M.flat("shops_floor", [[E.at(s, d), E.at(L, d), E.at(L, -BACK), E.at(s, -BACK)]], .015, True)
+    M.flat(red, [[E.at(s), E.at(L), E.at(L, -BACK), E.at(s, -BACK)]], SOFFIT, False)
+    corner = L - n0
+    E.box(M, st, corner, L, GRANITE, SOFFIT, -n0, 0, "lk")
+    E.box(M, gr, corner - .02, L, -.2, GRANITE, -n0 - .02, 0, "lkt")
+    g = lk["pd"] + .045                                   # the granite's own corner
+    E.box(dm, gr, L - .03, L + g, -.2, GRANITE, .0, g, "frt")
+    E.box(M, st, r1, a0, GRANITE, SOFFIT, -.8, 0, "lrk")
+    E.box(M, gr, r1 - .02, a0 + .02, -.2, GRANITE, -.82, 0, "lrkt")
+    F.box(M, st, p0, p1, GRANITE, yF, -.8, lk["pd"] * .5, "flr")
+    F.box(M, gr, p0 - .02, p1 + .02, -.2, GRANITE, -.8, lk["pd"] * .5 + .03, "flrt")
+    A.lk = bare
+    glass = E.out(-BACK)
+    n = 3
+    for k in range(n):
+        u0, u1 = s + (L - .1 - s) * k / n, s + (L - .1 - s) * (k + 1) / n
+        _glazing(A, glass, u0, u1, SOFFIT, 40 + k, lites="3", kb=.34)
+    # the porch: its doors look along the way in, its side stands over the granite wall
+    P = K.Wall(E.at(s, -d - .2), E.at(s, -BACK), n=E.eu)
+    w = P.L
+    P.rect(M, sash, 0, w, -.2, SOFFIT, -.03)
+    _bank(A, P, w / 2, "s2s", .02, "entrance", 41, .92, 2.25, side=.4, transom=.5, mat=sash, metal="kit_steel", frame=sash)
+    K.downlight(m, E, s + 1.6, -BACK / 2, SOFFIT, r=.11, rim=red, ctx=A.ctx, on=16.4, off=24.5)
+    for u in (s + 5.4, (a0 + a1) / 2 - 1.4, (a0 + a1) / 2 + 2.0):
+        K.downlight(m, E, u, -BACK / 2, SOFFIT, r=.11, rim=red, ctx=A.ctx, on=16.4, off=24.5)
+    _glazing(A, E.out(-d - .2), r0, s, SOFFIT, 44, lites="3", kb=.0)
+    A.lk = keep
+    # the granite wall before the second bay
+    E.box(M, gr, r0, r1, -.2, .86, -d - .19, .02, "ftk")
+    E.box(dm, lk["trim"], r0, r1, .86, .93, -d - .21, .05, "ftbk")
+    # the corridor's doors
+    c = (c0 + c1) / 2
+    A.lk = {**bare, "kb": .12}
+    _glazing(A, eb, c0, c1, SOFFIT, 45, lites="4", kb=.12, doors=[(c - 1.52, c + 1.52)], head=2.9)
+    _bank(A, eb, c, "s2s", .02, "entrance", 46, .92, 2.25, side=.45, transom=.5, mat=sash, metal="kit_steel", frame=sash)
+    A.lk = keep
+    # the avenue's half of the first bay: open beside the corner, then a pier and a display window
+    A.lk = {**lk, "kb": .5}
+    _glazing(A, fb, p1, n1, yF, 47, lites="3")
+    A.lk = keep
+    for back, u0, u1, i, n in ((eb, c0, c1, 48, 4), (eb, r0, r1, 49, 4), (eb, a0, a1, 50, 4), (fb, n0, p0, 51, 2)):
+        over(back, u0, u1, i, n)
+    # the canopy, one thin red line
+    o, z = .62, p1 - .1
+    E.box(M, red, c0 - .5, L, SOFFIT + .02, LIP, 0, o, "fltb")
+    F.box(M, red, -o, z, SOFFIT + .02, LIP, 0, o, "frtb")
+    K.joints(m, E.out(o), [c0 - .5 + (L + .5 - c0) * k / 15 for k in range(1, 15)], (), c0 - .5, L, SOFFIT + .03, LIP - .01, mat="ar_banner_maroon", width=.015, o=.003)
+    # plain banners between the pilasters: no lettering
+    for w, u in ((E, (r0 + c1) / 2), (F, front[3][1][0] + .55), (F, front[3][4][0] + .55)):
+        q, y0, y1 = w.out(.95), A.ys[1] + 1.5, A.ys[3] + 1.6
+        for y in (y0, y1):
+            w.box(dm, "kit_black", u - .02, u + .02, y - .02, y + .02, lk["pd"], 1.45, "lrtb")
+        for a, b, mat in ((-.5, .5, "ar_banner_maroon"),):
+            pw = K.Wall(w.at(u, .42), w.at(u, 1.42))
+            for sgn in (1, -1):
+                v = pw if sgn > 0 else K.Wall(pw.b, pw.a)
+                v.rect(M, mat, 0, 1.0, y0, y1)
+                for t in (.12, .82):
+                    v.rect(m, "ar_banner_line", t, t + .05, y0 + .4, y1 - .4, .006)
+
+
 def _fuller(A, info):
     """What the fronts of 808 have over the common machinery: flutes, rosettes, the leaf bands."""
     lk, m = A.lk, A.m
+    by = {t[0]: f for f in A.fronts for t in f[4]}
+    _corner(A, by["A"], by["N"])
     for w, ua, ub, piers, toks, yF in A.fronts:
         o, y0, y1 = lk["pd"] * .8, A.ys[1] + .42, A.y_eave - .14
         for p0, p1 in piers:
@@ -1548,7 +1657,7 @@ SPECS = {
                                      foot="ar_granite", m=3, second="show", parapet="none", roll="ar_roll_tan", service="ar_door_grey", up="run", shead="soldier", head="flat",
                                      closed=True),           # seen from far across the avenue: no daylight beside its deep windows
                            style="buff", n_up=4, g=5.6, main=0, extra=_fuller,
-                           walls={0: "show S3 M S3 Gf", 4: "show W2 S W S S", 3: "court W2 G W3 P W2 L W3 X W2 V", 2: "rear W P W", 1: "side W3 V W P W3 X W2"}),
+                           walls={0: "show N S2 M S3 Gf", 4: "show W3 C R A", 3: "court W2 G W3 P W2 L W3 X W2 V", 2: "rear W P W", 1: "side W3 V W P W3 X W2"}),
     # 830-846A: five shops under one roof
     "way/1189678829": dict(look=look(WHITE, fh=1.0, frieze="lozenge", parapet="tablets", awning=("ar_awning_navy", "ar_awning_sand", "ar_awning_green"),
                                      sign=("ar_sign_navy", "ar_sign_red", "ar_sign_cream", "ar_sign_green"), door="ar_door_oak", th=.7, lites="2", trans="8", bulkmat="ar_bulkhead_black"),
