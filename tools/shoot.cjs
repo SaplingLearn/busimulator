@@ -84,7 +84,7 @@ if (!port || !out || !targets.length) { console.error('usage: node tools/shoot.c
   page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
   page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && !/GPU stall|GL Driver/.test(m.text()))) console.log(m.type(), m.text().slice(0, 300)); });
   const s0 = shots[0];
-  await page.goto(`http://localhost:${port}/?view=street&lng=${s0.lng}&lat=${s0.lat}&yaw=${s0.yaw}&hour=${s0.hour}&t=40&quality=${opt.quality}&pixels=${width * height}${opt.also ? `&${opt.also}` : ""}`);
+  await page.goto(`http://localhost:${port}/play.html?view=street&lng=${s0.lng}&lat=${s0.lat}&yaw=${s0.yaw}&hour=${s0.hour}&t=40&quality=${opt.quality}&pixels=${width * height}${opt.also ? `&${opt.also}` : ""}`);
   await page.waitForFunction(() => document.getElementById('loading').hidden && window.__sim?.frame.calls > 0, null, { timeout: 120000 });
   await page.addStyleTag({ content: '#help,#credit,#stats,#hint{display:none!important}' });
   const files = [];

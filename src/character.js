@@ -2421,6 +2421,9 @@ void personTransform(out vec3 P, out vec3 N) {
 }
 `;
 
+/** m from the lens: who comes closer melts away, so that nobody stands before the picture of the start menu. 0: nobody does (the game). */
+export const lensRoom = { value: 0 };
+
 /**
  * The person material pair: a MeshLambertMaterial (lit, fogged, shadow-receiving like the rest
  * of the scene) and a MeshDepthMaterial for casting into a shadow map, both with the skinning
@@ -2460,8 +2463,10 @@ export function createPersonMaterials({ texture = null, room = null } = {}) {
         .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal )', 'mix( vRoomDown, vRoomUp, 0.5 * dot( geometryNormal, hemisphereLights[ i ].direction ) + 0.5 )'));
       return;
     }
-    Object.assign(shader.uniforms, skyUniforms);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${SKY_GLSL}`);
+    Object.assign(shader.uniforms, skyUniforms, { lensRoom });
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform float lensRoom;\n${SKY_GLSL}`)
+      .replace('void main() {', `void main() {
+        if (lensRoom > 0.0 && length(vViewPosition) < lensRoom * (0.72 + 0.28 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))))) discard;`);
   };
   material.customProgramCacheKey = () => key;
   const depth = new THREE.MeshDepthMaterial();

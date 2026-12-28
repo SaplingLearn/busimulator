@@ -83,6 +83,7 @@ const CAM_KEY_PITCH = 1.2;         // rad/s up and down
 const CAM_KEY_RATE = 12;           // 1/s: how fast that turning starts and stops
 const CAM_LOOK_RATE = 45;          // 1/s smoothing of the orbit angles (high: nearly direct)
 const CAM_FOLLOW_RATE = 14;        // 1/s smoothing of the focus following the player
+const CAM_GLIDE = 1.4, CAM_GLIDE_RATE = 2.5; // s and 1/s: the first moments after the start menu
 const CAM_ZOOM_RATE = 10;          // 1/s smoothing of wheel zoom
 const CAM_BOOM_OUT_RATE = 5;       // 1/s: how fast the boom grows back after a wall let go
 const CAM_BOOM_STEP = 0.25;        // m: sampling step of the boom-vs-buildings test
@@ -782,13 +783,15 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     return reach;
   }
 
+  let gliding = 0; // s: so long the view still goes over gently from where the start menu had it
   function updateCamera(dt, snap = false) {
-    const kLook = snap ? 1 : damp(CAM_LOOK_RATE, dt);
+    const slow = gliding > 0 ? CAM_GLIDE_RATE + (CAM_LOOK_RATE - CAM_GLIDE_RATE) * (1 - gliding / CAM_GLIDE) ** 3 : 0; gliding = snap ? 0 : Math.max(0, gliding - dt);
+    const kLook = snap ? 1 : damp(slow || CAM_LOOK_RATE, dt);
     camYaw += wrapAngle(lookYaw - camYaw) * kLook;
     camPitch += (lookPitch - camPitch) * kLook;
     const back = ride === RIDE_ON ? 1 + BIKE_VIEW * ease(clamp((bSpeed - BIKE_VIEW_FROM) / (BIKE_VIEW_TO - BIKE_VIEW_FROM), 0, 1)) : 1;
     if (back !== bView) bView = snap ? back : Math.abs(back - bView) < 1e-4 ? back : bView + (back - bView) * damp(1.5, dt);
-    camDistance += ((indoors ? Math.min(zoom, indoors.boom) : zoom * bView) - camDistance) * (snap ? 1 : damp(CAM_ZOOM_RATE, dt));
+    camDistance += ((indoors ? Math.min(zoom, indoors.boom) : zoom * bView) - camDistance) * (snap ? 1 : damp(slow ? Math.min(slow, CAM_ZOOM_RATE) : CAM_ZOOM_RATE, dt));
 
     const fx = pos.x, fy = pos.y + (car?.on ? car.eye : CAM_FOCUS_HEIGHT), fz = pos.z;
     if (snap) focus.set(fx, fy, fz);
@@ -903,6 +906,10 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** Where the camera looks (same convention as yaw) and how high it sits, radians. */
     get cameraYaw() { return camYaw; },
     get cameraPitch() { return camPitch; },
+    /** The start menu's view (src/menu.js): round him at yaw, pitch and distance; null: over to the usual one behind `yaw`, gently. */
+    pose(at, behind = yaw) {
+      if (at) { lookYaw = at.yaw; lookPitch = at.pitch; zoom = at.distance; } else { lookYaw = wrapAngle(behind); lookPitch = CAM_PITCH; zoom = CAM_DISTANCE; gliding = CAM_GLIDE; }
+    },
     /** The animated character on screen (src/character.js), or null while the capsule stands in. */
     get character() { return character; },
     get characterName() { return characterName; },

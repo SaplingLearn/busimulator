@@ -239,7 +239,7 @@ export function createErrands(ctx, { people, storage } = {}) {
   };
 }
 
-/** #errand in index.html: an arrow that turns with the view, what to do, how far. Written only when something has changed. */
+/** #errand in play.html: an arrow that turns with the view, what to do, how far. Written only when something has changed. */
 function createLine(fixed) {
   const el = typeof document === 'undefined' ? null : document.getElementById?.('errand');
   if (fixed) el?.remove?.();

@@ -29,7 +29,7 @@ while (argv.length) { const a = argv.shift(); if (a.startsWith('--')) opt[a.slic
   page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
   page.on('console', (m) => { if (m.type() === 'error') console.log('error', m.text().slice(0, 600)); });
   const names = Object.keys(VIEWS).filter((n) => !opt.only || opt.only.split(',').some((o) => n.includes(o))), all = {};
-  await page.goto(`http://localhost:${port}/?view=street&${VIEWS[names[0]][1]}&t=40&quality=${opt.quality}&pixels=50000${opt.extra}`);
+  await page.goto(`http://localhost:${port}/play.html?view=street&${VIEWS[names[0]][1]}&t=40&quality=${opt.quality}&pixels=50000${opt.extra}`);
   await page.waitForFunction(() => document.getElementById('loading').hidden && window.__sim?.frame.calls > 0, null, { timeout: 300000 });
   await page.addStyleTag({ content: '#help,#credit,#stats,#hint{display:none!important}' });
   await page.evaluate(() => { // who draws what: the difference of the renderer's own counters round each object

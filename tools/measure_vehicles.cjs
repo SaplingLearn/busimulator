@@ -21,7 +21,7 @@ const VIEWS = [
   page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
   page.on('console', (m) => { if (m.type() === 'error') console.log(m.text().slice(0, 1500)); });
   for (const [name, q] of VIEWS.filter((v) => !ONLY || v[0].includes(ONLY))) {
-    await page.goto(`http://localhost:${port}/?view=street&${q}&t=40&quality=high&pixels=${out ? 518400 : 50000}`);
+    await page.goto(`http://localhost:${port}/play.html?view=street&${q}&t=40&quality=high&pixels=${out ? 518400 : 50000}`);
     await page.waitForFunction(() => document.getElementById('loading').hidden && window.__sim?.frame.calls > 0, null, { timeout: 180000 });
     await page.addStyleTag({ content: '#help,#credit,#stats,#hint{display:none!important}' });
     await page.evaluate(async () => { for (let i = 0; i < 8; i++) await new Promise((r) => requestAnimationFrame(r)); });

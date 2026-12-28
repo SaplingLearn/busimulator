@@ -37,7 +37,7 @@ const COMMON = '&t=0';
 const LAUNCH = { args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] };
 
 async function openView(page, port, q) {
-  await page.goto(`http://localhost:${port}/?${q}${COMMON}${q.includes('hour=') ? '' : '&hour=13'}`);
+  await page.goto(`http://localhost:${port}/play.html?${q}${COMMON}${q.includes('hour=') ? '' : '&hour=13'}`);
   await page.waitForFunction(() => window.__sim && window.__sim.frame.calls > 0, null, { timeout: 180000 });
   // let a few frames go by (fixed views settle in one frame; culling with hysteresis in a few)
   await page.evaluate(() => new Promise((res) => { let n = 0; const f = () => (++n >= 6 ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); }));
@@ -94,7 +94,7 @@ async function diffInPage(page, setA, setB) {
 async function compareDirs(port, dirA, dirB) {
   const browser = await chromium.launch(LAUNCH);
   const page = await browser.newPage();
-  await page.goto(`http://localhost:${port}/index.html?nothing`).catch(() => {});
+  await page.goto(`http://localhost:${port}/play.html?nothing`).catch(() => {});
   const names = fs.readdirSync(dirA).filter((f) => f.endsWith('.png') && fs.existsSync(path.join(dirB, f)));
   for (const name of names) {
     const a = 'data:image/png;base64,' + fs.readFileSync(path.join(dirA, name)).toString('base64');

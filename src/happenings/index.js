@@ -323,7 +323,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   };
 }
 
-/** The card with what somebody says: #say in index.html. It goes by itself, or when the player walks off. */
+/** The card with what somebody says: #say in play.html. It goes by itself, or when the player walks off. */
 function createCard() {
   const el = typeof document === 'undefined' ? null : document.getElementById?.('say'), parts = el?.querySelectorAll ? [...el.querySelectorAll('b, p, small')] : null;
   let left = 0, x = 0, z = 0, r = 0;

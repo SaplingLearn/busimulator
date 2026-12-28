@@ -1,4 +1,4 @@
-// The screen before the game (#loading in index.html): the start menu, and behind it all that is still missing is loaded. Whoever
+// The screen before the game (#loading in play.html): the start menu, and behind it all that is still missing is loaded. Whoever
 // presses Play before all of it is there sees how far it is (the page "load") and comes in by itself then; nobody moves before.
 // The page itself draws the screen and turns its pages, before any script; it says so too when this one never comes.
 //
@@ -109,17 +109,18 @@ export function createProgress(stages = STAGES, files = FILES) {
 export function createLoading({ canvas, auto = false, ahead = [] }) {
   const $ = (id) => document.getElementById(id);
   const screen = $('loading'), bar = $('loading-bar'), fill = bar.firstElementChild, percent = $('loading-percent'), text = $('loading-text');
-  const say = $('loading-say'), enter = $('loading-enter');
+  const say = $('loading-say'), enter = $('loading-enter'), loaded = $('menu-loaded'); // (the last: under the word Play)
   const progress = createProgress(), failed = new Map();
   let state = 'loading', alive = performance.now(), quiet = false;
-  const trouble = window.__trouble; // of index.html: { show(text), hide(), lost: names of missing files, dead: it has stopped, over: no longer needed }
+  const trouble = window.__trouble; // of play.html: { show(text), hide(), lost: names of missing files, dead: it has stopped, over: no longer needed }
   trouble.mine = true;              // from here on this file watches
   if (!trouble.dead) trouble.hide(); // the script was late, but here it is
   if (auto) window.__page('load');
 
   function draw() {
     const p = Math.floor(progress.value * 100);
-    fill.style.width = `${p}%`; percent.textContent = `${p}%`; text.textContent = progress.text;
+    fill.style.width = `${p}%`; percent.textContent = `${p}%`;
+    if (state === 'loading') { text.textContent = progress.text; loaded.textContent = `Loading, ${p}%`; } // (what comes later still draws, and must not take back "Press Enter")
     bar.setAttribute('aria-valuenow', p);
   }
   function sign() { alive = performance.now(); if (quiet) { quiet = false; if (failed.size) missing(); else trouble.hide(); } }
@@ -203,7 +204,7 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
         };
         if (auto) { come('auto'); return; }
         state = 'ready';
-        screen.classList.add('ready');
+        screen.classList.add('ready'); loaded.textContent = 'Press Enter';
         const asked = () => screen.dataset.at === 'load';
         if (failed.size) trouble.show(`${list()} did not arrive, so something will be missing.`); else if (asked()) { come(); return; }
         text.textContent = failed.size ? 'Ready, but not complete' : 'Ready';

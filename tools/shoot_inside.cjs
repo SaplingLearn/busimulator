@@ -37,7 +37,7 @@ if (!port || !out || !refs.length) { console.error('usage: node tools/shoot_insi
   page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
   page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && !/GPU stall|GL Driver/.test(m.text())) && !told.has(m.text().slice(40))) { told.add(m.text().slice(40)); console.log(m.type(), m.text().slice(0, 1500)); } });
   const files = [];
-  await page.goto(`http://localhost:${port}/?inside=${refs[0]}&hour=${opt.hour.split(',')[0]}&t=40&quality=high&pixels=${width * height}`);
+  await page.goto(`http://localhost:${port}/play.html?inside=${refs[0]}&hour=${opt.hour.split(',')[0]}&t=40&quality=high&pixels=${width * height}`);
   await page.waitForFunction(() => document.getElementById('loading').hidden && window.__sim?.frame.calls > 0, null, { timeout: 120000 });
   await page.addStyleTag({ content: '#help,#credit,#stats,#hint{display:none!important}' });
   for (const ref of refs) {

@@ -92,7 +92,7 @@ const params = new URLSearchParams(location.search);
 // The screen that is up until everything is there (src/loading.js). First of all: it counts what is fetched, and its
 // listener for keys comes before everybody else's. A picture, a measurement or a debug view needs no click.
 const unasked = ['view', 't', 'bench', 'debug'].some((k) => params.has(k));
-const menu = unasked ? null : createMenu();
+const menu = unasked ? null : createMenu(params);
 const screen = createLoading({
   canvas, auto: unasked,
   ahead: params.has('streetsFile') ? [] : ['models/streets-close.bin'], // by far the biggest, and asked for last
@@ -135,7 +135,7 @@ const steady = Number(params.get('fps') ?? 60) > 0 && !params.has('bench') && pa
   ? createSteady({ most: Number(params.get('fps') ?? 60), halve: () => quality.source !== 'auto' || quality.name === 'low' }) : null;
 // the automatic step down only runs when nobody chose: not with ?quality, a saved choice, ?pixels or ?view
 const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !params.get('view') && !params.get('inside');
-// the graphics driver gave up (index.html says so to the player): the next start is easier on it, unless the player chose a preset
+// the graphics driver gave up (play.html says so to the player): the next start is easier on it, unless the player chose a preset
 canvas.addEventListener('webglcontextlost', () => { if (quality.source === 'auto') store.set(oneLower(quality.name), QUALITY_LOWERED_KEY); });
 
 const scene = new THREE.Scene();
@@ -449,7 +449,7 @@ async function startBench() {
 // ---- Frame loop ------------------------------------------------------------------------------
 // At most 60 pictures a second: a fast screen would only make the computer hot. ?fps=<n> for another limit, 0 for none; ?bench has none.
 const most = params.has('bench') ? 0 : Number(params.get('fps') ?? 60), due = steady ? steady.turn : createPace(most);
-let last = performance.now(), acc = 0, n = 0, firstFrame = true;
+let last = performance.now(), acc = 0, n = 0, firstFrame = true, atMenu = !!menu; // (its view: src/menu.js)
 function tick(now) {
   if (!due(now)) { requestAnimationFrame(tick); return; }
   const began = performance.now();
@@ -475,6 +475,7 @@ function tick(now) {
   if (playing && book) passport.update(dt, ctx, systems.interiors);
   overview?.update(dt); // lifts the camera out of the player's back
   systems.interiors?.update(dt); // doors, and the camera's part of the picture when it is indoors
+  if (atMenu) atMenu = menu.update(dt);
   camera.updateMatrixWorld();
   ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   if (view || flying || systems.interiors?.fixed) ctx.focus.copy(camera.position).setY(0);
@@ -561,19 +562,20 @@ function autoStep() {
 // there and the streets are full, `playing` once the player is in (src/loading.js).
 window.__sim = { get interiors() { return systems.interiors; }, steady, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, passport, book, overview, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
-menu?.open({ player, collision, clock: ctx.clock, quality, setQuality, moved: () => ctx.focus.copy(player.position) }); // what was chosen meanwhile is done before the streets fill
+menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality, setQuality, camera, moved: () => ctx.focus.copy(player.position) }); // what was chosen meanwhile is done before the streets fill
 await theRest();
 systems.interiors = createInteriors(ctx, () => target, () => systems.happenings?.say); // the insides of the buildings: docs/plan-interiors.md
 await systems.interiors.ready; // ?inside=
 const more = whole ? null : holdBack();
 if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); }
+menu?.settled();
 loading = false;
 stage('settled');
 mark('complete');
 await screen.ready(); // until the player comes in
 mark('ready');
 playing = true;
-menu?.play(); // from now on over the running game
+menu?.leave(); menu?.play(); // his view goes over to the usual one; from now on the menu opens over the running game
 acc = n = 0; quality.slow = 0; quality.settle = AUTO_SETTLE; // slow pictures of the start say nothing about the game
 if (whole) { last = performance.now(); requestAnimationFrame(tick); }
 if (params.has('bench')) startBench();
