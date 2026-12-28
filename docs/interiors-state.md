@@ -18,6 +18,9 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
   The lobby at 575 stands on a deck: `LEVEL` in `_format.py` lifts the whole inside, and in its plan heights count from the deck.
 - Apartment buildings and shops (`flats_shops.py`, 12), other generic buildings (`generic.py`, 15) and the School of Theology (`theology.py`),
   2026-12-26. The two open arcades beside it (way/1007090934, way/1007090938) have nothing inside.
+- The arena (way/102384832, 2026-12-28): `arena.py`, `_arena_plan.py` (where everything in the bowl lies), `_arena_bowl.py`, `_arena_halls.py`,
+  `_arena_kit.py`: lobby, concourse, bowl with 5,610 seats, ice, the hall at the height of the ice; 101 rooms, 103 kB. A row of up to eight
+  seats is one part (`arena_seats_N`), and rows of equal parts are one entry of the file. Game nights: `src/arena/`. Sources: `refs/survey/arena-inside.md`.
 - Food places of Commonwealth Avenue west of the bridge (2026-12-27): nine buildings in `food_west.py`; in the auto buildings and the
   wide block way/1119478979 the rooms behind the food signs. One function for every kind of place in `_food_west_sets.py` (`SHOPS`, `LOOKS`),
   its parts in `kit/west_food.py`. An auto building calls one with `F.z("chicken", "eat chicken", ...)` (`_auto/eat.py`), a wide block with
