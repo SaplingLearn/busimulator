@@ -40,18 +40,19 @@ const box = (y0, b, y1, t) => {
   return { front: [p[1], p[0], q[0], q[1]], right: [p[2], p[1], q[1], q[2]], back: [p[3], p[2], q[2], q[3]], left: [p[0], p[3], q[3], q[0]], top: [q[3], q[2], q[1], q[0]] };
 };
 
+const FEW = 48;
 // ---- spectators: looks along -z, y 0 the step he sits on, z 0 the middle of his seat
 
 function fanGeometry() {
   const K = faces(['aK', 'aStand']), up = (q, y, z = 0) => q.map((p) => [p[0], p[1] + y, p[2] + z]);
   const put = (q, k, stand) => K.face(q, { aK: k, aStand: stand });
-  const torso = box(0.44, [-0.17, 0.17, -0.12, 0.1], 0.98, [-0.21, 0.21, -0.1, 0.1]), head = box(1.0, [-0.085, 0.085, -0.1, 0.09], 1.25, [-0.08, 0.08, -0.09, 0.09]);
-  for (const q of Object.values(torso)) put(q, 0, up(q, 0.42, 0.02));
-  for (const [k, q] of Object.entries(head)) put(q, k === 'front' ? 1 : 2, up(q, 0.42, 0.02));
+  const torso = box(0.44, [-0.17, 0.17, -0.12, 0.1], 0.99, [-0.17, 0.17, -0.07, 0.08]), head = box(1.0, [-0.08, 0.08, -0.1, 0.08], 1.22, [-0.055, 0.055, -0.075, 0.055]);
+  const some = (names) => { for (const k of names) { put(torso[k], 0, up(torso[k], 0.42, 0.02)); put(head[k], k === 'front' ? 1 : 2, up(head[k], 0.42, 0.02)); } };
+  some(['front', 'right', 'left', 'top']); some(['back']); // (the first four are all there is of him across the ice: FEW)
   put([[0.16, 0.56, 0], [0.16, 0.54, -0.42], [-0.16, 0.54, -0.42], [-0.16, 0.56, 0]], 3, [[0.16, 0.9, -0.08], [0.15, 0.5, -0.1], [-0.15, 0.5, -0.1], [-0.16, 0.9, -0.08]]);
   put([[0.16, 0.54, -0.42], [0.15, 0.03, -0.44], [-0.15, 0.03, -0.44], [-0.16, 0.54, -0.42]], 3, [[0.15, 0.5, -0.1], [0.14, 0.02, -0.08], [-0.14, 0.02, -0.08], [-0.15, 0.5, -0.1]]);
   for (const e of [1, -1]) { // an arm: shoulder, shoulder, hand, hand (aK 4: they rise)
-    const q = [[e * 0.25, 0.94, -0.06], [e * 0.17, 0.95, -0.11], [e * 0.1, 0.6, -0.36], [e * 0.17, 0.6, -0.34]], s = [[e * 0.25, 1.36, -0.05], [e * 0.17, 1.37, -0.1], [e * 0.13, 0.98, -0.26], [e * 0.2, 0.98, -0.24]];
+    const q = [[e * 0.24, 0.9, -0.05], [e * 0.15, 0.96, -0.09], [e * 0.1, 0.6, -0.36], [e * 0.17, 0.6, -0.34]], s = [[e * 0.24, 1.32, -0.04], [e * 0.15, 1.38, -0.08], [e * 0.13, 0.98, -0.26], [e * 0.2, 0.98, -0.24]];
     if (e < 0) { q.reverse(); s.reverse(); }
     K.face(q, { aK: e > 0 ? [[0], [0], [4], [4]] : [[4], [4], [0], [0]], aStand: s });
   }
@@ -88,6 +89,7 @@ void main() {
     ['iT', 'iS', 'iH', 'iL'].forEach((k, q) => g.setAttribute(k, new THREE.InstancedBufferAttribute(C[q], 3, true)));
     g.instanceCount = n; g.boundingSphere = ball.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 1.2;
     const m = new THREE.Mesh(g, material); m.name = 'arena-fans'; m.matrixAutoUpdate = false; m.userData.triangles = base.index.count / 3;
+    m.userData.simple = (on) => g.setDrawRange(0, on ? FEW : Infinity); // far off: without back, legs and arms, which nobody sees there
     m.userData.hide = (i, on) => { R[i * 4 + 3] = on ? 255 : 0; r.needsUpdate = true; };
     return m;
   };

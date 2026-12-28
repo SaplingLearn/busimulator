@@ -116,7 +116,7 @@ class Halls:
             for k in range(6):
                 x = -7.7 + 2.6 * k
                 m.quad("arena_screen_red" if k % 2 else "arena_screen", (x, 2.52, 0.085), (x + 2.4, 2.52, 0.085), (x + 2.4, 3.18, 0.085), (x, 3.18, 0.085))
-            I._letters(m, "TICKETS", 0, 3.42, 0.0, 2.6, 0.34, 0.012, mat="arena_ink")
+            I._letters(m, "TICKETS", 0, 3.42, 0.0, 2.6, 0.34, 0.012, mat="arena_white")
         # the panelled wall with moving pictures beside the escalators
         with I.on_wall(self.hall, self.wall_at(self.hall, (49, 14.0)), 49.4) as m:
             for k in range(3):
