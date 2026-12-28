@@ -121,8 +121,10 @@ Further sources, all looked at only:
 
 ## What is built (27 December 2026) and how it was checked
 - `tools/interiors/questrom.py` (helpers), `_questrom_rooms.py` (outlines, openings, stairs, first floor), `_questrom_atrium.py`,
-  `_questrom_second.py`, `_questrom_kit.py`. 61 rooms, 1,494 pieces, 128 kB.
+  `_questrom_second.py`, `_questrom_kit.py`. 61 rooms, 1,477 pieces, 128 kB.
 - Seats as READ in 2: 208: 96, 211: 55, 220: 40, 222: 60, 224: 60, 228: 40, 240: 39, 210 and 212: 36 each.
+- The side lobby and the library begin at u 5.26, behind the arcade on Silber Way; the library keeps its two corners beside it (v 9 to 13.4 and
+  33.4 to 37.6). Shelves, desks and armchairs were moved in with the wall: ESTIMATE.
 - Closed on purpose: everything over floor 2 (cord and plate on the main, east, west and library stairs, lifts end there), lecture hall 105,
   the office suites behind their front rooms, washrooms of floor 1, copy room, kitchen and stores.
 - The atrium's cell and the halls round it are separate rooms for the light and the culling: `House.melt()` takes away what
