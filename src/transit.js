@@ -24,6 +24,7 @@
 //   transit-signs        the station name boards
 //   transit-wires        contact and messenger wires, droppers, stays (1-pixel lines, which read
 //                        at the low render resolution where thin geometry would vanish)
+//   transit-prints       posters, line diagrams and screens at the stops, only near one (src/trolley-look.js)
 //   transit-station-lamps  the shelter lamps' lit lenses, at night and near the camera only
 //                        (the stations wave 3 block); not counted in the 6
 //   transit-near         close-up track and overhead hardware within tens of metres of the camera
@@ -57,6 +58,7 @@ import { OPENINGS, stationGlass } from './kenmore-station.js';
 import { RAMP } from './questrom-walks.js';
 import { trainsAt, B_BRANCH_LINE } from './transit-schedule.js';
 import { KIND } from './obstacles.js';
+import { PANEL, WRAP_Y, createLooks, createStopPrints, printsInto } from './trolley-look.js';
 import { ChunkedBatch, splitGeometry, cellIndex, cellKey } from './chunks.js';
 
 /**
@@ -184,11 +186,11 @@ const SLOTS = MAX_TRAINS + 1; // and the one that stands on the storage track (s
  * the train's front, the length, and whether the section's +x end faces forward (1) or back (-1).
  */
 const TRAIN_SECTIONS = [
-  { geo: 't8a', off: T8_END / 2, len: T8_END, facing: 1 },
-  { geo: 't8m', off: T8_END + ART + T8_MID / 2, len: T8_MID, facing: 1 },
-  { geo: 't8b', off: T8_LENGTH - T8_END / 2, len: T8_END, facing: -1 },
-  { geo: 't7a', off: T8_LENGTH + COUPLE + T7_SEC / 2, len: T7_SEC, facing: 1 },
-  { geo: 't7b', off: TRAIN_LENGTH - T7_SEC / 2, len: T7_SEC, facing: -1 },
+  { geo: 't8a', car: 0, off: T8_END / 2, len: T8_END, facing: 1 },
+  { geo: 't8m', car: 0, off: T8_END + ART + T8_MID / 2, len: T8_MID, facing: 1 },
+  { geo: 't8b', car: 0, off: T8_LENGTH - T8_END / 2, len: T8_END, facing: -1 },
+  { geo: 't7a', car: 1, off: T8_LENGTH + COUPLE + T7_SEC / 2, len: T7_SEC, facing: 1 },
+  { geo: 't7b', car: 1, off: TRAIN_LENGTH - T7_SEC / 2, len: T7_SEC, facing: -1 },
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -423,10 +425,11 @@ const STATIONS_COLORS = {
  * What each stop gets, per platform side (+1 outbound, -1 inbound). nosing: a precast edge
  * nosing (the rebuilt raised platforms only; Blandford and Packard's Corner are kerbs).
  */
-const STATIONS_SIDE_FULL = { bins: 2, panel: true, pylon: true };
-const STATIONS_SIDE_2021 = { bins: 2, panel: true, pylon: true, callBox: true, screen: true };
+// ads: cases with a poster on either side at the back of the platform; digital: one of them is a screen (how many: ESTIMATE)
+const STATIONS_SIDE_FULL = { bins: 2, panel: true, pylon: true, ads: 1 };
+const STATIONS_SIDE_2021 = { bins: 2, panel: true, pylon: true, callBox: true, screen: true, ads: 2, digital: true };
 const STATIONS_STOPS = {
-  blandford: { nosing: false, sides: { 1: { bins: 1 }, [-1]: { bins: 1 } } },       // makeshift
+  blandford: { nosing: false, sides: { 1: { bins: 1, endCase: true }, [-1]: { bins: 1, endCase: true } } },       // makeshift
   'bu-east': { nosing: true, sides: { 1: STATIONS_SIDE_FULL, [-1]: STATIONS_SIDE_FULL } },
   'bu-central': { nosing: true, sides: { 1: STATIONS_SIDE_FULL, [-1]: STATIONS_SIDE_FULL } },
   // 2021: "countdown clocks, screens, call boxes, benches, lighting, maps, wayfinding" (READ)
@@ -450,7 +453,7 @@ function stations_box(B, W, a0, a1, d0, d1, y0, y1, c, bottom = false) {
  * Builds the wave-3 station pieces. env: the closures of buildTransit (L, D, P, H, strip, col).
  * Returns { parts (for the transit-static ChunkedBatch), lampBatch, walls, setNight, stats }.
  */
-function stations_build({ L, D, P, H, strip, col }) {
+function stations_build({ L, D, P, H, strip, col, prints }) {
   const C = Object.fromEntries(Object.entries(STATIONS_COLORS).map(([k, v]) => [k, rgb(v)]));
   const parts = [], lampParts = [], walls = [];
   const stats = { triangles: 0, lampTriangles: 0, walls: 0, bins: 0, panels: 0, pylons: 0, lamps: 0 };
@@ -484,6 +487,8 @@ function stations_build({ L, D, P, H, strip, col }) {
           walls.push({ ax: A[0], az: A[2], bx: Bp[0], bz: Bp[2], base: 0, top: st.height + top, name: `${st.id} ${name}` });
         }
       };
+      const toTrack = [-frame(st.s).nx, -frame(st.s).nz], back = [-toTrack[0], -toTrack[1]];
+      if (sc) prints.stop(frame(st.s).x, frame(st.s).z);
       // a lamp: dark housing under a roof whose underside is at `under`, a diffuser below it
       const lamp = (W, a, d, under, len) => {
         stations_box(B, W, a - len / 2, a + len / 2, d - 0.08, d + 0.08, under - 0.07, under, C.steel, true);
@@ -626,6 +631,10 @@ function stations_build({ L, D, P, H, strip, col }) {
             const a = ak(Math.floor(nb / 2)) + pitch * 0.25, dm = (postD + frontD) / 2;
             stations_box(B, W, a - 0.06, a + 0.06, dm - 0.55, dm + 0.55, yT - 0.66, yT - 0.3, C.steel, true);
             for (const s2 of [-1, 1]) B.quad(W(a + s2 * 0.064, dm - 0.5, yT - 0.62), W(a + s2 * 0.064, dm + 0.5, yT - 0.62), W(a + s2 * 0.064, dm + 0.5, yT - 0.34), W(a + s2 * 0.064, dm - 0.5, yT - 0.34), C.screen);
+            for (const s2 of [-1, 1]) { // the next train, read from either end
+              const p = (w, y0, y1) => [W(a + s2 * 0.068, dm - w / 2, yT + y0), W(a + s2 * 0.068, dm + w / 2, yT + y0), W(a + s2 * 0.068, dm + w / 2, yT + y1), W(a + s2 * 0.068, dm - w / 2, yT + y1)];
+              prints.arrivals(p(0.92, -0.46, -0.35), p(0.34, -0.6, -0.471), [f.ux * s2, f.uz * s2], st.id, side);
+            }
             for (const d of [dm - 0.4, dm + 0.4]) B.beam(W(a, d, yT - 0.3), W(a, d, yT - 0.06), 0.03, 0.03, C.steel, false);
           }
         } else if (sh.kind === 'bus') {
@@ -639,6 +648,12 @@ function stations_build({ L, D, P, H, strip, col }) {
           for (const d of [r0, r1]) B.quad(W(-ra, d, top - 0.04), W(ra, d, top - 0.04), W(ra, d, top + 0.12), W(-ra, d, top + 0.12), col.busShelter);
           for (const a of [-ra, ra]) B.quad(W(a, r0, top - 0.04), W(a, r1, top - 0.04), W(a, r1, top + 0.12), W(a, r0, top + 0.12), col.busShelter);
           lamp(W, 0, bk - 0.65, top - 0.002, 0.9);
+          if (sc?.endCase && sh === firstShelter) { // the poster case that closes one end of the first shelter
+            const a = half - 0.02, d0 = bk - 1.2, y0 = 0.42, y1 = 2.02, m = (bk + d0) / 2, w = 0.55;
+            stations_box(B, W, a - 0.07, a + 0.07, d0, bk, y0 - 0.08, y1 + 0.08, C.pylon, true);
+            for (const s2 of [-1, 1]) prints.poster([W(a + s2 * 0.074, m - w, y0), W(a + s2 * 0.074, m + w, y0), W(a + s2 * 0.074, m + w, y1), W(a + s2 * 0.074, m - w, y1)], [f.ux * s2, f.uz * s2], false);
+            solid(f, a - 0.08, a + 0.08, d0, bk, 2.1, 'poster case'); stats.cases = (stats.cases ?? 0) + 1;
+          }
         } else if (sh.kind === 'dome') {
           const bk = backD - 0.25, fr0 = Math.max(E + 0.45, bk - 1.15), yT = 2.4, secL = (2 * half - 1) / 2;
           for (const c of [-half + secL / 2, half - secL / 2]) lamp(W, c, (bk + fr0) / 2, yT + 0.04, 0.8);
@@ -685,9 +700,20 @@ function stations_build({ L, D, P, H, strip, col }) {
             for (const a of [-0.5, 0.5]) B.beam(W(a, dp, 0), W(a, dp, 2.0), 0.06, 0.06, C.panelBack);
             stations_box(B, W, -0.58, 0.58, dp - 0.05, dp + 0.05, 0.62, 1.92, C.panelBack, true);
             B.quad(W(-0.52, dp - 0.054, 0.68), W(0.52, dp - 0.054, 0.68), W(0.52, dp - 0.054, 1.86), W(-0.52, dp - 0.054, 1.86), C.panelFace);
+            prints.map([W(-0.52, dp - 0.058, 0.68), W(0.52, dp - 0.058, 0.68), W(0.52, dp - 0.058, 1.86), W(-0.52, dp - 0.058, 1.86)], toTrack);
             solid(f, -0.6, 0.6, dp - 0.07, dp + 0.07, 2.0, 'information panel');
             stats.panels++;
           }
+        }
+        for (let k = 0; k < (sc.ads ?? 0); k++) {
+          // a poster case on two legs, printed on both sides (sizes: a shelter poster's, 47 x 68 inches; the place is an ESTIMATE)
+          const s = place(k ? st.s0 + st.ramp + 6 : st.s1 - st.ramp - 5, 1.45, k ? 1 : -1);
+          if (s == null) continue;
+          const f = frame(s), W = f.W, dp = dB - 0.26, screen = !!sc.digital && k === 0, w = 0.58, y0 = 0.52, y1 = 2.2;
+          for (const a of [-0.55, 0.55]) B.beam(W(a, dp, 0), W(a, dp, y0 - 0.1), 0.09, 0.09, C.pylon);
+          stations_box(B, W, -w - 0.08, w + 0.08, dp - 0.08, dp + 0.08, y0 - 0.1, y1 + 0.1, C.pylon, true);
+          for (const m of [-1, 1]) prints.poster([W(-w, dp + m * 0.084, y0), W(w, dp + m * 0.084, y0), W(w, dp + m * 0.084, y1), W(-w, dp + m * 0.084, y1)], m < 0 ? toTrack : back, screen);
+          solid(f, -w - 0.08, w + 0.08, dp - 0.09, dp + 0.09, 2.3, 'poster case'); stats.cases = (stats.cases ?? 0) + 1;
         }
         if (sc.callBox) {
           // a call box on a short post toward the west end (blank: no marks, no lamp)
@@ -1820,7 +1846,8 @@ export function* transitSteps(groundData) {
     }
   }
 
-  const stations = stations_build({ L, D, P, H, strip, col }); // stations wave 3
+  const prints = createStopPrints();
+  const stations = stations_build({ L, D, P, H, strip, col, prints }); // stations wave 3
 
   yield; // a frame may pass here (src/baked.js inSteps)
   // ---- overhead: poles with one bracket arm each, wires as lines -------------------------------
@@ -2044,6 +2071,9 @@ export function* transitSteps(groundData) {
     t7b: { len: T7_SEC, cab: 't7', pantograph: false, doors: T7_DOOR, role: 'tail', trucks: [{ x: T7_SEC / 2 - 3.0, motor: true }], clear: [-T7_SEC / 2 - ART / 2] },
   };
   for (const [k, sp] of Object.entries(secSpec)) sp.facing = facingOf[k];
+  // where the section lies in its own car, and the board on its flanks
+  for (const sec of TRAIN_SECTIONS) secSpec[sec.geo].car = { type: sec.car ? 't7' : 't8', at: sec.off - (sec.car ? T8_LENGTH + COUPLE : 0), len: sec.car ? T7_LENGTH : T8_LENGTH };
+  secSpec.t8a.panel = secSpec.t8b.panel = { x: 1.72, size: PANEL.queen }; secSpec.t7a.panel = secSpec.t7b.panel = { x: -1.75, size: PANEL.king };
   const secB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, buildSection(sp, col)]));
   const secNearB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, trains_buildSectionNear(sp, col, false)]));
   const secOpenB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, trains_buildSectionNear(sp, col, true)]));
@@ -2088,7 +2118,7 @@ export function* transitSteps(groundData) {
   };
 
   const near = new TrackWiresNear(nearItems, material);
-  group.add(maskMesh, signMesh, wires, trains, panes, near); // finish() adds the static batch and the glass
+  group.add(maskMesh, signMesh, wires, trains, panes, near, prints.mesh()); // finish() adds the static batch and the glass
 
   // place one section: chainage of its middle, its length, direction of travel, and whether its
   // +x end (the cab of a cab section) faces forward or back
@@ -2104,23 +2134,24 @@ export function* transitSteps(groundData) {
     secMid[0] = (f[0] + b[0]) / 2; secMid[1] = (f[1] + b[1]) / 2; secMid[2] = (f[2] + b[2]) / 2;
     m4.makeBasis(vx, vy, vz).setPosition(secMid[0], secMid[1], secMid[2]);
   }
-  function placeSection(id, sc, len, dir, facing) {
+  function placeSection(id, sc, len, dir, facing, carries, who) {
     stand(trackPoint(sc + (dir * len) / 2, dir), trackPoint(sc - (dir * len) / 2, dir), facing);
     trains.setMatrixAt(id, m4);
     // darker in the cut and the tunnel
     const k = sc < 0 ? Math.max(0.08, 0.7 + sc / 30) : 0.7 + 0.3 * Math.min(1, sc / D.cutLength);
-    trains.setColorAt(id, tc.setRGB(k, k, k));
+    trains.setColorAt(id, tc.setRGB(k, carries, who));
     trains.setVisibleAt(id, true);
   }
 
   // ---- the train that waits on the storage track: placed once, shown at its hours, never of the timetable
   // (trainsAt() does not know it: signals and cars have nothing to do with it)
+  const looks = createLooks(TRAIN_SECTIONS), storedLook = looks('in-5');
   const stored = { on: false, hour: NaN, mid: new Float32Array(NSEC * 3), boxes: [], x: 0, z: 0 };
   if (L.extras.length) {
     const on = alongTrack(L, L.extras[0], STORED.s), y = 0.004 - RAIL_DROP + D.railTop, pt = (d) => { const [x, z] = on(TRAIN_LENGTH / 2 - d); return [x, y, z]; }; // d: metres behind its front, which looks east
     TRAIN_SECTIONS.forEach((sec, k) => {
       const id = MAX_TRAINS * NSEC + k; stand(pt(sec.off - sec.len / 2), pt(sec.off + sec.len / 2), sec.facing); stored.mid.set(secMid, k * 3);
-      trains.setMatrixAt(id, m4); panes.setMatrixAt(id, m4); tc.setRGB(DARK, DARK, DARK); trains.setColorAt(id, tc); panes.setColorAt(id, tc);
+      trains.setMatrixAt(id, m4); panes.setMatrixAt(id, m4); tc.setRGB(DARK, storedLook.carries[k], storedLook.who[k]); trains.setColorAt(id, tc); panes.setColorAt(id, tc);
     });
     for (const [a, b] of [[0, T8_LENGTH], [T8_LENGTH + COUPLE, TRAIN_LENGTH]]) { const f = pt(a), e = pt(b); stored.boxes.push({ x: (f[0] + e[0]) / 2, z: (f[2] + e[2]) / 2, heading: Math.atan2(e[0] - f[0], e[2] - f[2]), hl: (b - a) / 2 }); }
     [stored.x, , stored.z] = pt(TRAIN_LENGTH / 2);
@@ -2161,13 +2192,13 @@ export function* transitSteps(groundData) {
     trainMat.userData.uniforms.uNight.value = ctx?.clock?.night ?? 0;
     let close = 0;
     for (let j = 0; j < MAX_TRAINS; j++) {
-      const tr = j < n ? list[j] : null;
+      const tr = j < n ? list[j] : null, look = tr ? looks(tr.id) : null;
       for (let k = 0; k < NSEC; k++) {
         const id = j * NSEC + k, sec = TRAIN_SECTIONS[k];
         const sc = tr ? tr.s + tr.dir * (TRAIN_LENGTH / 2 - sec.off) : 0;
         // deep in the tunnel or off the map: hidden
         if (!tr || sc < -55 || sc > L.outside - 40) { if (trains.getVisibleAt(id)) trains.setVisibleAt(id, false); if (panes.getVisibleAt(id)) panes.setVisibleAt(id, false); continue; }
-        placeSection(id, sc, sec.len, tr.dir, sec.facing);
+        placeSection(id, sc, sec.len, tr.dir, sec.facing, look.carries[k], look.who[k]);
         let lod = 0;
         if (cam) {
           const dx = secMid[0] - cam.x, dy = secMid[1] - cam.y, dz = secMid[2] - cam.z;
@@ -2180,6 +2211,7 @@ export function* transitSteps(groundData) {
     }
     close += storedTrain(ctx, near2);
     panes.visible = close > 0;
+    prints.update(t, ctx);
   }
 
   const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
@@ -2313,11 +2345,44 @@ const TRAINS_COLORS = {
   coupler: 0x3a3c3e,
   anticlimber: 0x3d4043,
 };
+/** Below the windows: [from, to, colour]. The high car is green down to its skirt, the low one keeps a light strip there (ESTIMATE, refs/survey/trolley-look.md). */
+const LIVERY = { t7: [[0.45, 1.36, 'band'], [1.36, 1.45, 'body']], t8: [[0.45, 0.6, 'body'], [0.6, 1.36, 'band'], [1.36, 1.45, 'body']] };
 const TRAINS_RGB = Object.fromEntries(Object.entries(TRAINS_COLORS).map(([k, v]) => [k, rgb(v)]));
 
 /** Builder with a per-vertex lamp code: set `lamp` before drawing a part. */
-class TrainsBuilder extends Builder {
-  constructor() { super(false); this.trk = null; this.lampArr = []; this.lamp = 0; this.panes = new Builder(false); this.panes.trk = null; }
+/** Builder with a print code per vertex (src/trolley-look.js): set `code` before drawing what a wrap covers; print() draws a printed quad. */
+class PrintBuilder extends Builder {
+  constructor(place) { super(false); this.trk = null; this.code = 0; this.prints = []; this.corners = null; this.place = place; }
+  tri(a, b, c, ca, cb = ca, cc = ca) {
+    const n0 = this.pos.length;
+    super.tri(a, b, c, ca, cb, cc);
+    if (this.pos.length === n0) return;
+    const skin = this.code && !this.corners && Math.abs(this.nor[n0 + 2]) > 0.7; // (upright sides only: no roof, no end wall)
+    for (let i = n0, k = 0; i < this.pos.length; i += 3, k++) {
+      if (this.corners) this.prints.push(this.corners[k][0], this.corners[k][1], this.code);
+      else if (!skin) this.prints.push(0, 0, 0);
+      else {
+        // along the whole car: `behind` metres behind its front; the reader at its right side has the front on the right
+        const { car, facing } = this.place, right = facing * (a[2] + b[2] + c[2]) > 0, share = (car.at - facing * this.pos[i]) / car.len;
+        this.prints.push(right ? 1 - share : share, (this.pos[i + 1] - WRAP_Y[0]) / (WRAP_Y[1] - WRAP_Y[0]), this.code);
+      }
+    }
+  }
+  /** a b along the foot from the reader's left, c d back along the head. */
+  print(code, a, b, c, d, col) {
+    const was = this.code; this.code = code;
+    this.corners = [[0, 0], [1, 0], [1, 1]]; this.tri(a, b, c, col); this.corners = [[0, 0], [1, 1], [0, 1]]; this.tri(a, c, d, col);
+    this.corners = null; this.code = was;
+  }
+  geometry() { const g = super.geometry(); g.setAttribute('aPrint', new THREE.Float32BufferAttribute(this.prints, 3)); return g; }
+}
+/** A printed board on both flanks: x its middle, y0..y1, `out` of the wall; code for the train's right side, the left one's is `step` more. */
+function trains_board(B, code, step, x, w, y0, y1, z, c) {
+  for (const s of [-1, 1]) { const left = x - (s * w) / 2, right = x + (s * w) / 2; B.print(code + (B.place.facing * s > 0 ? 0 : step), [left, y0, s * z], [right, y0, s * z], [right, y1, s * z], [left, y1, s * z], c); }
+}
+
+class TrainsBuilder extends PrintBuilder {
+  constructor(place) { super(place); this.lampArr = []; this.lamp = 0; this.panes = new PrintBuilder(place); }
   tri(a, b, c, ca, cb = ca, cc = ca) {
     const n0 = this.pos.length;
     super.tri(a, b, c, ca, cb, cc);
@@ -2508,8 +2573,8 @@ function trains_pantograph(B, px, col) {
  *   open      draw the platform-side doors open
  * The panes are holes in it: B.panes has their glass, faces outward, for a second mesh (trains_glass()).
  */
-function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, facing = 1, trucks = [], clear = [] }, col, open = false) {
-  const B = new TrainsBuilder(), R = TRAINS_RGB, W = TRAINS_LAMP;
+function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, facing = 1, car, panel = null, trucks = [], clear = [] }, col, open = false) {
+  const B = new TrainsBuilder({ car, facing }), R = TRAINS_RGB, W = TRAINS_LAMP;
   const x0 = -len / 2, x1 = len / 2, hw = SW / 2;
   const t8 = cab === 't8';
   const xc = cab ? x1 - (t8 ? 1.0 : 0.6) : x1;    // where the straight body ends
@@ -2519,7 +2584,7 @@ function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, fac
   const openSide = facing, pane = (sgn, a, b, c, d) => (sgn > 0 ? B.panes.quad(a, b, c, d, col.glass) : B.panes.quad(d, c, b, a, col.glass)); // a b along +x at the foot, c d back at the head
   // the body profile, +z half, bottom to top: [z share 0, y0, z share 1, y1, colour, glass]
   const PROF = [
-    [1, 0.45, 1, 1.0, col.body, 0], [1, 1.0, 1, 1.32, col.band, 0], [1, 1.32, 1, 1.45, col.body, 0],
+    ...LIVERY[car.type].map(([a, b, c]) => [1, a, 1, b, col[c], 0]),
     [1, 1.45, 1, 2.55, col.windows, 1], [1, 2.55, 1, 3.07, col.body, 0], [1, 3.07, 0.86, 3.25, col.body, 0],
     [0.86, 3.25, 0, 3.25, col.body, 0],
   ];
@@ -2536,11 +2601,13 @@ function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, fac
     for (const [z0, y0, z1, y1, c, glass] of PROF) {
       if (glass) continue;
       const pa = (x) => [x, y0, sgn * z0 * hw], pb = (x) => [x, y1, sgn * z1 * hw];
+      B.code = y0 < 3 ? 1 : 0;
       if (y0 >= 2.5 || z0 < 1) { B.quad(pa(ends[0]), pa(ends[1]), pb(ends[1]), pb(ends[0]), c); continue; }
       for (const [ra, rb] of runs) B.quad(pa(ra), pa(rb), pb(rb), pb(ra), c);
       if (y1 > 2.5) for (const [ga, gb] of gaps) B.quad([ga, 2.5, sgn * hw], [gb, 2.5, sgn * hw], [gb, y1, sgn * hw], [ga, y1, sgn * hw], c);
     }
   }
+  B.code = 0;
   const inner = cab ? xc - (t8 ? 0.75 : 0.85) : x1 - 0.06; // the wall behind the driver
   trains_inside(B, x0 + 0.06, inner, doorSpan, hw, len * 3.1 + (role?.length ?? 0) * 1.7 + (pantograph ? 5 : 0), cab ? 1 : facing);
   // floor underside
@@ -2582,7 +2649,7 @@ function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, fac
     const fq = (za, zb, ya, yb, d, c) => B.quad([fx(ya, d), ya, za], [fx(ya, d), ya, zb], [fx(yb, d), yb, zb], [fx(yb, d), yb, za], c);
     // windscreen frame: corner posts in body colour, rubber surround, wipers parked low
     for (const s of [-1, 1]) {
-      fq(s * nw, s * (nw - 0.13), 1.45, 2.55, 0.006, col.body);
+      fq(s * nw, s * (nw - 0.13), 1.45, 2.55, 0.006, t8 ? R.frame : col.body);
       fq(s * (nw - 0.13), s * (nw - 0.17), 1.5, 2.5, 0.008, R.frame);
     }
     fq(-nw + 0.13, nw - 0.13, 1.45, 1.5, 0.008, R.frame);
@@ -2593,10 +2660,13 @@ function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, fac
       const y0 = 1.56, y1 = 1.9, z1 = zp + 0.62;
       B.beam([fx(y0, 0.02), y0, zp], [fx(y1, 0.02), y1, z1], 0.025, 0.02, R.frame, false);
     }
-    // destination panel: blank, in a dark frame, lit at the outer ends
+    // the low car's screen and sign are one dark face
+    if (t8) fq(-nw + 0.02, nw - 0.02, 2.55, 2.98, 0.004, R.frame);
+    B.print(8, [fx(1.1, 0.012), 1.1, 0.21], [fx(1.1, 0.012), 1.1, -0.21], [fx(1.27, 0.012), 1.27, -0.21], [fx(1.27, 0.012), 1.27, 0.21], col.band);
+    // destination panel in a dark frame, lit at the outer ends
     fq(-0.82, 0.82, 2.58, 2.94, 0.01, R.frame);
     B.lamp = outer ? W.sign : 0;
-    fq(-0.75, 0.75, 2.62, 2.9, 0.02, outer ? col.dest : R.signOff);
+    if (outer) B.print(7, [fx(2.64, 0.02), 2.64, 0.74], [fx(2.64, 0.02), 2.64, -0.74], [fx(2.88, 0.02), 2.88, -0.74], [fx(2.88, 0.02), 2.88, 0.74], R.signOff); else fq(-0.75, 0.75, 2.62, 2.9, 0.02, R.signOff);
     B.lamp = 0;
     // marker lamps either side of the panel: white at the head, red at the tail
     if (outer) for (const s of [-1, 1]) {
@@ -2645,9 +2715,20 @@ function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, fac
   let fa = sx0;
   for (const [a, b] of doorSpan) { free.push([fa, a - 0.08]); fa = b + 0.08; }
   free.push([fa, sx1]);
+  if (panel) { // an advertisement in a thin frame, folded away where there is none
+    const [w, h] = panel.size, y0 = PANEL.y - h / 2, e = PANEL.rim;
+    trains_board(B, 5, 1, panel.x, w + 2 * e, y0 - e, y0 + h + e, hw + PANEL.out * 0.6, R.pillar);
+    trains_board(B, 3, 1, panel.x, w, y0, y0 + h, hw + PANEL.out, R.pillar);
+  }
+  if (cab) { // where to, over the windows beside the door; the car's number at the cab
+    const x = doorSpan[0][0] - 0.9;
+    trains_board(B, 0, 0, x, 1.34, 2.63, 2.9, hw + 0.008, R.frame); trains_board(B, 7, 0, x, 1.26, 2.66, 2.87, hw + 0.012, R.signOff);
+    trains_board(B, 9, 0, xc - 0.45, 0.5, 2.66, 2.86, hw + 0.006, col.body);
+  }
   for (const sgn of [-1, 1]) {
     for (const [a, b] of free) {
       if (b - a < 0.2) continue;
+      B.code = B.panes.code = 1;
       trains_strip(B, a, b, 1.41, 1.47, sgn, hw, 0.025, R.sill);
       trains_strip(B, a, b, 2.53, 2.58, sgn, hw, 0.012, R.frame);
       const n = Math.max(1, Math.round((b - a) / 1.45));
@@ -2657,6 +2738,7 @@ function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, fac
         const x = a + ((b - a) * i) / n, w = i === 0 || i === n ? 0.09 : 0.065;
         trains_post(B, Math.max(a, x - w), Math.min(b, x + w), 1.47, 2.53, sgn, hw, 0.014, R.pillar);
       }
+      B.code = B.panes.code = 0;
     }
     trains_strip(B, ends[0] + 0.05, (cab ? xc : ends[1]) - 0.05, 3.02, 3.07, sgn, hw, 0.02, R.sill);
   }
@@ -2671,8 +2753,8 @@ function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, fac
       trains_strip(B, da, db, yb, yb + 0.05, sgn, hw, 0.02, R.frame);
       const leaf = (xa, xb, zl, c) => {
         const q4 = (a, b, y0, y1) => B.quad([a, y0, zl], [b, y0, zl], [b, y1, zl], [a, y1, zl], c), g0 = xa + 0.08, g1 = xb - 0.08;
-        q4(xa, xb, ya, 1.2); q4(xa, xb, 2.32, yb); q4(xa, g0, 1.2, 2.32); q4(g1, xb, 1.2, 2.32);
-        pane(sgn, [g0, 1.2, zl], [g1, 1.2, zl], [g1, 2.32, zl], [g0, 2.32, zl]);
+        B.code = B.panes.code = 1; q4(xa, xb, ya, 1.2); q4(xa, xb, 2.32, yb); q4(xa, g0, 1.2, 2.32); q4(g1, xb, 1.2, 2.32);
+        pane(sgn, [g0, 1.2, zl], [g1, 1.2, zl], [g1, 2.32, zl], [g0, 2.32, zl]); B.code = B.panes.code = 0;
       };
       if (!isOpen) {
         if (d.fold) for (let i = 0; i < 4; i++) leaf(da + (w * i) / 4, da + (w * (i + 1)) / 4, z, i % 2 ? col.doorFold : col.door);
@@ -2755,15 +2837,16 @@ function trains_material(L) {
   const uniforms = { uNight: { value: 0 } };
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
+    printsInto(sh);
     sh.uniforms.uNight = uniforms.uNight; Object.assign(sh.uniforms, skyUniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float aLamp;
 uniform float uNight;
 varying vec3 vTrainE;
-varying float vTrainIn;`)
+varying float vTrainIn; varying float vTrainY;`)
       .replace('#include <color_vertex>', `#include <color_vertex>
-vTrainE = vec3(0.0); vTrainIn = step(4.5, aLamp);
+vTrainE = vec3(0.0); vTrainIn = step(4.5, aLamp); vTrainY = position.y;
 float tLit = uNight;
 #ifdef USE_BATCHING_COLOR
   float tKind = getBatchingColor(getIndirectIndex(gl_DrawID)).r, tOff = step(1.01, tKind);
@@ -2800,10 +2883,11 @@ if (aLamp > 4.5) {
       .replace('#include <shadowmap_vertex>', FACING);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vTrainE; varying float vTrainIn; uniform float uNight;
+varying vec3 vTrainE; varying float vTrainIn; varying float vTrainY; uniform float uNight;
 ${SKY_GLSL}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += vTrainE;`)
+totalEmissiveRadiance += vTrainE;
+if (vTrainIn < 0.5) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.70, 0.64), smoothstep(1.0, 0.4, vTrainY)); // brake dust and road spray low down`)
       // the lacquer of the painted sides: at a slant it mirrors the sky, after dark the lamps of the platform and the street
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 if (vTrainIn < 0.5) {
@@ -2821,16 +2905,19 @@ if (vTrainIn < 0.5) {
 function trains_glass(uniforms) {
   const m = new THREE.MeshLambertMaterial({ transparent: true, premultipliedAlpha: true, depthWrite: false });
   m.onBeforeCompile = (sh) => {
+    printsInto(sh);
     sh.uniforms.uNight = uniforms.uNight; Object.assign(sh.uniforms, skyUniforms);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uNight;\n${SKY_GLSL}`)
       .replace('#include <opaque_fragment>', `{
   vec3 E = lookFromEye(vViewPosition), V = normalize(E), n = normalize((vec4(normal, 0.0) * viewMatrix).xyz), R = reflect(V, n);
-  float c = clamp(-dot(n, V), 0.0, 1.0), F = 0.07 + 0.93 * pow(1.0 - c, 5.0), dim = clamp(diffuseColor.r, 0.0, 1.0);
+  vec3 film = outgoingLight; float held = max(vPrint.z, 0.0); // a wrap goes on over the windows as a film full of small holes
+  float c = clamp(-dot(n, V), 0.0, 1.0), F = 0.07 + 0.93 * pow(1.0 - c, 5.0), dim = clamp(vPrintLit.x, 0.0, 1.0);
   // the street opposite stands dark before the lower sky
   vec3 far = mix(skyHorizon * 0.32, lookSky(R), smoothstep(0.02, 0.2, R.y + 0.05 * sin(atan(R.x, R.z) * 23.0)));
   outgoingLight = far * F * dim + (skySunC * skySunVis) * (F * 9.0 * pow(max(dot(R, skySun), 0.0), 900.0)) * dim;
   if (uNight > 0.05 && lookState.y > 0.5) outgoingLight += F * 1.4 * lookLampLight(cameraPosition + E, vec3(n.x, 0.4, n.z));
   diffuseColor.a = mix(0.36, 1.0, F);
+  outgoingLight = mix(outgoingLight, film * 0.82 + outgoingLight * 0.3, held); diffuseColor.a = mix(diffuseColor.a, 0.84, held);
 }
 #include <opaque_fragment>`).replace('#include <premultiplied_alpha_fragment>', '');
   };
@@ -2851,8 +2938,8 @@ function trains_glass(uniforms) {
  *               fold: outward-folding leaves (Type 7), else a sliding pair (Type 8)
  * Fronts are ESTIMATE / NOT RESOLVED in the survey (02-vehicles.md): kept plain.
  */
-function buildSection({ len, cab, pantograph, doors, role = null }, col) {
-  const B = new TrainsBuilder(); // far version: lamp codes only (see trains wave 3)
+function buildSection({ len, cab, pantograph, doors, role = null, facing = 1, car, panel = null }, col) {
+  const B = new TrainsBuilder({ car, facing }); // far version: lamp codes only (see trains wave 3)
   const W = TRAINS_LAMP;
   const x0 = -len / 2, x1 = len / 2, hw = SW / 2;
   const box = (xa, xb, ya, yb, za, zb, c, cFront = c) => {
@@ -2864,8 +2951,10 @@ function buildSection({ len, cab, pantograph, doors, role = null }, col) {
     B.quad(p(xb, ya, za), p(xb, ya, zb), p(xb, yb, zb), p(xb, yb, za), cFront); // +x end
     B.quad(p(xa, ya, za), p(xa, ya, zb), p(xa, yb, zb), p(xa, yb, za), c); // -x end
   };
-  const bands = [[0.45, 1.0, col.body], [1.0, 1.32, col.band], [1.32, 1.45, col.body], [1.45, 2.55, col.windows], [2.55, 3.25, col.body]];
+  const bands = [...LIVERY[car.type].map(([a, b, c]) => [a, b, col[c]]), [1.45, 2.55, col.windows], [2.55, 3.25, col.body]];
   const lampBand = (ya, fn) => { B.lamp = ya === 1.45 ? W.interior : 0; fn(); B.lamp = 0; }; // the window band glows at night
+  const skin = (ya, fn) => { B.code = ya === 1.45 ? 2 : 1; fn(); B.code = 0; };
+  if (panel) { const [w, h] = panel.size; trains_board(B, 3, 1, panel.x, w, PANEL.y - h / 2, PANEL.y + h / 2, hw + PANEL.out, col.body); }
   if (cab) {
     // running gear and skirt
     box(x0 + 0.6, x1 - 0.9, 0.05, 0.45, -hw + 0.18, hw - 0.18, col.under);
@@ -2873,7 +2962,7 @@ function buildSection({ len, cab, pantograph, doors, role = null }, col) {
     // with a raked screen, the Type 7 over 0.6 m to 90 %, nearly upright
     const t8 = cab === 't8';
     const xc = x1 - (t8 ? 1.0 : 0.6), rake = t8 ? 0.18 : 0.06;
-    for (const [ya, yb, c] of bands) lampBand(ya, () => box(x0, xc, ya, yb, -hw, hw, c));
+    for (const [ya, yb, c] of bands) lampBand(ya, () => skin(ya, () => box(x0, xc, ya, yb, -hw, hw, c)));
     const nw = hw * (t8 ? 0.8 : 0.9), xf = x1;
     const lean = (y) => (y > 1.45 ? (y - 1.45) * rake : 0); // windscreen leans back
     for (const [ya, yb, c] of bands) {
@@ -2894,7 +2983,8 @@ function buildSection({ len, cab, pantograph, doors, role = null }, col) {
     // (wave 3: lit only at the two outer ends; the coupled cabs' panel and lamps are dark)
     const outer = role === 'head' || role === 'tail';
     B.lamp = outer ? W.sign : 0;
-    B.quad([xf - ld + 0.02, 2.62, -0.75], [xf - ld + 0.02, 2.62, 0.75], [xf - ld - 0.03, 2.9, 0.75], [xf - ld - 0.03, 2.9, -0.75], outer ? col.dest : TRAINS_RGB.signOff);
+    B.print(outer ? 7 : 0, [xf - ld + 0.02, 2.62, 0.75], [xf - ld + 0.02, 2.62, -0.75], [xf - ld - 0.03, 2.9, -0.75], [xf - ld - 0.03, 2.9, 0.75], TRAINS_RGB.signOff);
+    if (t8) B.quad([xf - lean(2.55) + 0.006, 2.55, -nw], [xf - lean(2.55) + 0.006, 2.55, nw], [xf - lean(2.98) + 0.006, 2.98, nw], [xf - lean(2.98) + 0.006, 2.98, -nw], TRAINS_RGB.frame);
     B.lamp = 0;
     B.quad([xf + 0.01, 0.55, -nw + 0.1], [xf + 0.01, 0.55, nw - 0.1], [xf + 0.01, 0.78, nw - 0.1], [xf + 0.01, 0.78, -nw + 0.1], col.endAccent);
     B.lamp = role === 'head' ? W.lamp : role === 'tail' ? W.tail : 0;
@@ -2908,7 +2998,7 @@ function buildSection({ len, cab, pantograph, doors, role = null }, col) {
   } else {
     // the short centre section: unpowered truck under it, plain body, both ends articulated
     box(-1.2, 1.2, 0.05, 0.45, -hw + 0.18, hw - 0.18, col.under);
-    for (const [ya, yb, c] of bands) lampBand(ya, () => box(x0, x1, ya, yb, -hw, hw, c));
+    for (const [ya, yb, c] of bands) lampBand(ya, () => skin(ya, () => box(x0, x1, ya, yb, -hw, hw, c)));
   }
   // articulation bellows: half at each articulated end (the next section brings the other half)
   box(x0 - ART / 2, x0, 0.5, 3.1, -hw + 0.15, hw - 0.15, col.bellows);
@@ -2918,6 +3008,7 @@ function buildSection({ len, cab, pantograph, doors, role = null }, col) {
     const xd = x0 + len * d.at, h = d.w / 2, ya = 0.47, yb = 2.5;
     for (const sgn of [-1, 1]) {
       const z = sgn * (hw + 0.012);
+      B.code = 1;
       if (d.fold) {
         // four leaves, alternately shaded: they fold outward in pairs
         for (let i = 0; i < 4; i++) {
@@ -2932,6 +3023,7 @@ function buildSection({ len, cab, pantograph, doors, role = null }, col) {
       }
     }
   }
+  B.code = 0;
   if (pantograph) {
     // single-arm pantograph near the cab end of the car's leading section
     const px = x1 - 3.2, base = 3.25;
