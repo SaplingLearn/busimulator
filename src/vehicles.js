@@ -446,7 +446,7 @@ void main() {
     vUv.y = 1.0 - far * 0.2;
     float across = position.x * (1.3 + 0.09 * far) * iB.y / 0.95;
     p = iA.xy + fwd * along + right * across;
-    vCol = vec3(1.0, 0.9, 0.72) * 0.16 * uNight * iB.w; vDark = -1.6 * uNight * iB.w; // most of it as what the road there throws back: paint flares up, asphalt hardly
+    vCol = vec3(1.0, 0.9, 0.72) * 0.13 * uNight * iB.w; vDark = -1.4 * uNight * iB.w; // most of it as what the road there throws back: paint flares up, asphalt hardly
   } else {
     float along = -iB.x - 0.9 + position.z * 1.1;
     p = iA.xy + fwd * along + right * position.x * iB.y * 1.05;
