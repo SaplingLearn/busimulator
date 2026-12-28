@@ -1584,6 +1584,10 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   }
 
   // ---- cyclists ----------------------------------------------------------------------------
+  // Who has a motor (setElectric: 1 for each such slot) rides at the upper end of the speeds there are, never faster than others can be: 5.8 to 7 m/s
+  let electric = null;
+  const pace = (i, v) => (electric?.[i] ? 5.8 + (v - 4) * 0.4 : v);
+  function setElectric(list) { for (let i = 0; i < usedB; i++) if (bAlive[i] && list?.[i] && !electric?.[i]) bPref[i] = 5.8 + (bPref[i] - 4) * 0.4; electric = list; }
   const bq = { x: 0, z: 0, heading: 0 };
   function spawnBike(warm) {
     let i = -1; for (let k = 0; k < NB; k++) if (!bAlive[k]) { i = k; break; }
@@ -1602,7 +1606,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       if (OB && nearVehicle(bq.x, bq.z, 2.5)) continue;
       if (nearRider(bq.x, bq.z, 4)) continue; // nor on another rider
       bAlive[i] = 1; if (i >= usedB) usedB = i + 1;
-      bw[i] = b; bl[i] = bNext[i] = -1; bFree[i] = 0; bs[i] = s; bPref[i] = 4 + rng() * 3; bv[i] = bPref[i];
+      bw[i] = b; bl[i] = bNext[i] = -1; bFree[i] = 0; bs[i] = s; bPref[i] = pace(i, 4 + rng() * 3); bv[i] = bPref[i];
       bLat[i] = bw0.kind === 'lane' ? 0.25 : bw0.kind === 'path' ? 0.5 : 0;
       bObey[i] = rng() < 0.88 ? 1 : 0; bFresh[i] = 1; bLook[i] = (rng() * 65535) | 0;
       net.sampleLane(bw0, s, bq);
@@ -2107,7 +2111,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     N, NB, P,
     ACT, state, act, x, y, z, hd, speed, pose, look, leader, vx, vz, still, enteredX, enteredAt, enteredJay, onEdgeCrossing, rE, rN, rK, rLen, goal, tx, tz, tYaw, spotOf,
     bAlive, bx, by, bz, bh, bv, bLook, bw, bl,
-    shown, step, reset, writeObstacles, setPosts, setMovers, setKeep(list) { keep = list?.length ? list : null; }, setSpots, get spots() { return spots; }, setShare, get share() { return share; },
+    shown, step, reset, writeObstacles, setPosts, setMovers, setKeep(list) { keep = list?.length ? list : null; }, setSpots, setElectric, get spots() { return spots; }, setShare, get share() { return share; },
     /** Slots in use lie below these. */
     get used() { return used; }, get usedB() { return usedB; },
     set visible(fn) { viewFn = fn; },

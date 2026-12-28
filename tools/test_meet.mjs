@@ -63,6 +63,7 @@ const T0 = 1_770_000_000;
 for (const [name, [fx, fz]] of Object.entries(SITES)) {
   if (ONLY && ONLY !== name) continue;
   const core = createLifeCore({ net, signals, layout, decks, places, collision, seed: SEED }), I = new Float64Array(IN.length), F = new Float32Array(FRAME_LENGTH);
+  core.electric(Uint8Array.from({ length: 64 }, (_, i) => (i % 4 === 1 ? 1 : 0))); // every fourth rider has an e-bike
   I[IN.cars] = I[IN.people] = 1; I[IN.hours] = 13; I[IN.fx] = I[IN.px] = I[IN.eye] = fx; I[IN.fz] = I[IN.pz] = I[IN.eye + 2] = fz; I[IN.eye + 1] = 2; I[IN.near] = 0.1; I[IN.aspect] = 1.7;
   for (let k = 0; k < 6; k++) I[IN.planes + k * 4 + 3] = 1e6; // all round, so that nobody may come or go in sight
   const p = core.people, t = core.cars, last = new Float64Array(p.NB * 4), stands = new Float32Array(p.NB), notes = [];

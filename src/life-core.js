@@ -224,7 +224,7 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
 
   const core = {
     go, seen, cars, people, bodies, parked: { n: 0 },
-    posts(list) { people.setPosts?.(list); }, spots(list) { people.setSpots?.(list); }, keep(list) { people.setKeep?.(list); },
+    posts(list) { people.setPosts?.(list); }, spots(list) { people.setSpots?.(list); }, electric(list) { people.setElectric?.(list); }, keep(list) { people.setKeep?.(list); },
     /** The player has taken or left parked car k (moveParked). */
     moved(to) { moveParked(core.parked, to); },
     share({ people: p, vehicles: v }) { if (p >= 0) people.setShare?.(p); if (v >= 0) cars.setShare?.(v); },
