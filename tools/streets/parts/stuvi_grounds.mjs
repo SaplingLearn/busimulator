@@ -17,7 +17,7 @@ export const materials = {
   stuvi_grounds_lily: { color: 0x5d8f4e, kind: 'leaf', vary: 0.12 }, stuvi_grounds_flower: { color: 0xe07b2e, kind: 'leaf', vary: 0.08 },
 };
 /** Per bed: metres between shrubs, least and most height, height of the soil. */
-const GROWS = { ring: [1.15, 0.5, 0.95, 0], sunken: [1.6, 0.6, 1.1, 0], gym: [1.15, 0.8, 1.7, 0], east: [1.4, 0.5, 0.9, 0], wall: [1.25, 0.8, 1.6, 0], lot: [1.5, 0.6, 1.1, 0], landing: [1.4, 0.5, 0.9, 0], arc: [1.1, 0.35, 0.6, 0], court: [1.3, 0.5, 1, 0], bank: [1.7, 0.5, 1, 0.37], steps: [1.3, 0.4, 0.8, 0.42] };
+const GROWS = { ring: [1.15, 0.5, 0.95, 0], sunken: [1.6, 0.6, 1.1, 0], gym: [1.15, 0.8, 1.7, 0], east: [1.4, 0.5, 0.9, 0], wall: [1.25, 0.8, 1.6, 0], lot: [1.5, 0.6, 1.1, 0], arc: [1.1, 0.35, 0.6, 0], court: [1.3, 0.5, 1, 0], bank: [1.7, 0.5, 1, 0.37], steps: [1.3, 0.4, 0.8, 0.42] };
 
 const inside = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
 const toSeg = (x, z, ax, az, bx, bz) => { const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(ax + ex * t - x, az + ez * t - z); };
@@ -37,7 +37,7 @@ export function plants(S) {
     for (let z = z0; z < z1; z += step * 0.87, row++) for (let x = x0 + (row & 1) * step / 2; x < x1; x += step) {
       const px = x + (rand(id, x, z, 'x') - 0.5) * step * 0.6, pz = z + (rand(id, x, z, 'z') - 0.5) * step * 0.6, q = rand(id, x, z, 'q'); if (q < 0.12) continue;
       const h = lo + (hi - lo) * rand(id, x, z, 'h'), r = Math.min(0.95, h * (0.55 + 0.25 * q)), rim = y ? 0.5 : 0.05;
-      if (!inside(ring, px, pz) || toRing(ring, px, pz) < r * 0.9 + rim || (name !== 'landing' && name !== 'steps' && paved(px, pz, r + 0.12)) || built(S, px, pz, r + 0.35) || near(STUVI_TREES, px, pz, 0.5) || S.near(S.lamps, px, pz, r + 0.2).length) continue;
+      if (!inside(ring, px, pz) || toRing(ring, px, pz) < r * 0.9 + rim || (name !== 'steps' && paved(px, pz, r + 0.12)) || built(S, px, pz, r + 0.35) || near(STUVI_TREES, px, pz, 0.5) || S.near(S.lamps, px, pz, r + 0.2).length) continue;
       L.shrubs.push({ x: px, z: pz, r, h, y, v: Math.floor(q * 37) % 4, turn: Math.floor(q * 97) % 8 * Math.PI / 4, m: rand(id, Math.round(px / 4), Math.round(pz / 4), name) < 0.6 ? '' : '2' });
     }
   }
