@@ -14,10 +14,14 @@ const DROP = 1.2;               // m: nobody walks off anything higher
 const LIP = 0.06;               // m: how far a threshold reaches into the rooms beside it
 const FRONT_FREE = 0.9;         // m of pavement in front of the last step that belong to an open front door
 
-export function createWorld(b, kit) {
+export function createWorld(b, kit) { const s = worldSteps(b, kit); let r; do r = s.next(); while (!r.done); return r.value; }
+/** The same in pieces: every yield is a place to stop. */
+export function* worldSteps(b, kit) {
+  let work = 0;
   const walls = [];             // { ax, az, bx, bz, y0, y1, door }: door blocks only while it is shut
   const passable = (o) => o.kind !== 'window' && o.kind !== 'shut' && o.y1 - o.y0 > 1.7;
   for (const r of b.rooms) {
+    if (++work % 60 === 0) yield;
     const n = r.ring.length;
     for (let i = 0; i < n; i++) {
       const [ax, az] = r.ring[i], [bx, bz] = r.ring[(i + 1) % n];
@@ -62,6 +66,7 @@ export function createWorld(b, kit) {
   for (const s of b.solids) addSolid(s.ring, s.y0, s.y1);
   const P = b.placed;
   for (let i = 0; i < P.n; i++) {
+    if (++work % 800 === 0) yield;
     const part = kit.parts.get(b.parts[P.part[i]]);
     if (!part) continue;
     const c = Math.cos(P.turn[i]), s = Math.sin(P.turn[i]);
@@ -79,7 +84,7 @@ export function createWorld(b, kit) {
     }
   };
   for (const w of walls) file('walls', w, Math.min(w.ax, w.bx), Math.max(w.ax, w.bx), Math.min(w.az, w.bz), Math.max(w.az, w.bz));
-  for (const s of solids) file('solids', s, s.x0, s.x1, s.z0, s.z1);
+  for (const s of solids) { file('solids', s, s.x0, s.x1, s.z0, s.z1); if (++work % 1500 === 0) yield; }
   /** Somebody who is in the way of others while `on`: a circle on the floor at y (src/inside-places.js). r 0: lets everybody by. */
   function addFolk(x, y, z, r) { const f = { x, y, z, r, on: true }; if (r > 0) file('folk', f, x - r, x + r, z - r, z + r); return f; }
   function dropFolk(f) { f.on = false; for (const c of cells.values()) { const i = c.folk.indexOf(f); if (i >= 0) c.folk.splice(i, 1); } }

@@ -39,6 +39,7 @@ for await (const h of fronts()) {
   for (const p of list) {
     const { o } = p, at = `${ref}: ${o.kind} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`;
     real += o.w * (o.y1 - o.y0);
+    ok(b.ports[p.wide.i] === o, `${at}: its frame would be drawn inside the other`);
     ok(isPane(o, b.down) && o.b < 0 && b.rooms[o.a], `${at}: no way to the street`);
     ok(p.reach >= NEAR && p.reach <= LAST && p.reach >= reachOf(o.w * (o.y1 - o.y0)) - 1e-6, `${at}: reaches ${p.reach} m`);
     ok(Object.values(p).every((v) => typeof v !== 'number' || Number.isFinite(v)), `${at}: a number is missing`);
