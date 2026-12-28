@@ -1,4 +1,4 @@
-// The screen before the game (#loading in index.html): the start menu, and behind it all that is still missing is loaded. Whoever
+// The screen before the game (#loading in play.html): the start menu, and behind it all that is still missing is loaded. Whoever
 // presses Play before all of it is there sees how far it is (the page "load") and comes in by itself then; nobody moves before.
 // The page itself draws the screen and turns its pages, before any script; it says so too when this one never comes.
 //
@@ -112,7 +112,7 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
   const say = $('loading-say'), enter = $('loading-enter');
   const progress = createProgress(), failed = new Map();
   let state = 'loading', alive = performance.now(), quiet = false;
-  const trouble = window.__trouble; // of index.html: { show(text), hide(), lost: names of missing files, dead: it has stopped, over: no longer needed }
+  const trouble = window.__trouble; // of play.html: { show(text), hide(), lost: names of missing files, dead: it has stopped, over: no longer needed }
   trouble.mine = true;              // from here on this file watches
   if (!trouble.dead) trouble.hide(); // the script was late, but here it is
   if (auto) window.__page('load');

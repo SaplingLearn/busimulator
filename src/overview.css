@@ -1,4 +1,4 @@
-/* The view from above (src/overview.js): the button, the signs, the card. Colours and shapes of the start menu (index.html). */
+/* The view from above (src/overview.js): the button, the signs, the card. Colours and shapes of the start menu (play.html). */
 #overview, #overview-button { --ink: #17251f; --green: #1d6b45; --glass: rgba(16, 30, 25, .72); font: 600 15px/1.2 Overpass, system-ui, sans-serif; }
 #overview button, #overview-button { font: inherit; border: 0; cursor: pointer; }
 #overview-button { position: fixed; z-index: 4; right: 12px; bottom: var(--foot, 44px); display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 3px 10px 0 13px; color: #fff; background: var(--glass); border-radius: 8px; }

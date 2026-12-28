@@ -92,7 +92,7 @@ const params = new URLSearchParams(location.search);
 // The screen that is up until everything is there (src/loading.js). First of all: it counts what is fetched, and its
 // listener for keys comes before everybody else's. A picture, a measurement or a debug view needs no click.
 const unasked = ['view', 't', 'bench', 'debug'].some((k) => params.has(k));
-const menu = unasked ? null : createMenu();
+const menu = unasked ? null : createMenu(params);
 const screen = createLoading({
   canvas, auto: unasked,
   ahead: params.has('streetsFile') ? [] : ['models/streets-close.bin'], // by far the biggest, and asked for last
@@ -135,7 +135,7 @@ const steady = Number(params.get('fps') ?? 60) > 0 && !params.has('bench') && pa
   ? createSteady({ most: Number(params.get('fps') ?? 60), halve: () => quality.source !== 'auto' || quality.name === 'low' }) : null;
 // the automatic step down only runs when nobody chose: not with ?quality, a saved choice, ?pixels or ?view
 const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !params.get('view') && !params.get('inside');
-// the graphics driver gave up (index.html says so to the player): the next start is easier on it, unless the player chose a preset
+// the graphics driver gave up (play.html says so to the player): the next start is easier on it, unless the player chose a preset
 canvas.addEventListener('webglcontextlost', () => { if (quality.source === 'auto') store.set(oneLower(quality.name), QUALITY_LOWERED_KEY); });
 
 const scene = new THREE.Scene();

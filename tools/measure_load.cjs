@@ -142,7 +142,7 @@ async function oneLoad(browser, base, link, profile) {
     requestAnimationFrame(poll);
   });
   if (profile) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
-  await page.goto(`${base}/?quality=${QUALITY}&hour=13`, { waitUntil: 'commit' });
+  await page.goto(`${base}/play.html?quality=${QUALITY}&hour=13`, { waitUntil: 'commit' });
   await page.waitForFunction(() => window.__walk, null, { timeout: 280000, polling: 100 });
   const walkProfile = profile ? (await cdp.send('Profiler.stop')).profile : null;
   // the far world may still be coming in: 'complete' is set once everything is there
@@ -192,7 +192,7 @@ async function load(browser, base) {
   }
 }
 
-const url = (base, q, t = 40) => `${base}/?${q.includes('view=') ? q : 'view=street&' + q}${t === '' ? '' : `&t=${t}`}&quality=${QUALITY}`;
+const url = (base, q, t = 40) => `${base}/play.html?${q.includes('view=') ? q : 'view=street&' + q}${t === '' ? '' : `&t=${t}`}&quality=${QUALITY}`;
 const settle = (page, n) => page.evaluate((n) => new Promise((ok) => { let k = 0; const f = () => (++k >= n ? ok() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 async function open(page, address) {
   await page.goto(address);

@@ -4,7 +4,7 @@
 //   stampSvg(id, { when, turn })   the whole <svg>, 200 x 200; when: 'WED 14:20', printed where the stamp has room for it
 //   INKS                           the colours
 //
-// White is paper: a stamp is laid over the page with mix-blend-mode multiply (index.html), so what is white here is a hole
+// White is paper: a stamp is laid over the page with mix-blend-mode multiply (play.html), so what is white here is a hole
 // in the ink. Where two inks lie over each other they mix, as on a real one (class `over`). Letters are set one by one,
 // with the widths of the game's own type, so that they run evenly round a curve.
 

@@ -1,23 +1,24 @@
-// What is chosen in the start menu (index.html draws it and turns its pages, src/loading.js loads behind it): where to start,
+// What is chosen in the start menu (play.html draws it and turns its pages, src/loading.js loads behind it): where to start,
 // graphics, time of day, character. It can be used from the first moment on; what is chosen before the world is there is done
 // as soon as it is. Then the campus itself shows behind the menu, from the place that is chosen.
 //
-//   const menu = createMenu()       at once
+//   const menu = createMenu(params)  at once; ?from=<stop> and ?at=<time of day> come from the front page (index.html)
 //   menu.open({ player, collision, clock, quality, setQuality, moved })   the player stands: the choices work from here on
 //   menu.play()                     the player is in: the button "Menu" and Esc (when the mouse is free) open it over the running game
 import { toWorld } from './frame.js';
 import { STOPS } from './transit-data.js';
 
 const FIRST = 'bu-central'; // where a new game starts: the square before the chapel (collision.spawn)
-/** Where one stands at each stop: lng, lat on a sidewalk or square, and the way one looks (degrees, 0 north, positive left). */
+/** Where one stands at each stop: lng, lat on a sidewalk or square, and the way one looks (degrees, 0 north, positive left);
+ * no place where a car may drive through the lens some 6 m behind (a drive, the mouth of a side street). */
 export const PLACES = {
   packards: [-71.12503, 42.35216, -80],
-  babcock: [-71.11975, 42.35140, -80],
+  babcock: [-71.119895, 42.351437, -80],
   amory: [-71.11477, 42.35081, -80],
   'bu-central': null,
   'bu-east': [-71.10380, 42.34989, 100],
   blandford: [-71.10008, 42.34939, 100],
-  kenmore: [-71.09506, 42.34888, 100],
+  kenmore: [-71.095185, 42.348903, 100],
 };
 const LINE = [...[...STOPS].reverse().map((s) => [s.id, s.sign]), ['kenmore', 'Kenmore']];
 /** What a preset means to who plays: said under the four of them. */
@@ -25,7 +26,7 @@ const GRAPHICS = { low: 'Fastest. Half the usual people and cars.', medium: 'Fas
 const LOOK = 'campus-look-speed';
 const TIMES = { morning: 10, midday: 13, evening: 17.8, night: 22 };
 
-export function createMenu() {
+export function createMenu(params = new URLSearchParams()) {
   const $ = (id) => document.getElementById(id), all = (name) => [...document.getElementsByName(name)];
   const early = new Set(), act = { stop: null, graphics: null, time: null }; // chosen before anything could be done about it; what is done
   for (const [id, name] of LINE) {
@@ -41,6 +42,9 @@ export function createMenu() {
   const chosen = (name) => all(name).find((i) => i.checked)?.value;
   const where = () => { $('menu-where').textContent = LINE.find(([id]) => id === chosen('stop'))[1]; };
   for (const name in act) for (const input of all(name)) input.onchange = () => { if (name === 'stop') where(); if (name === 'graphics') explain(); if (act[name]) act[name](input.value); else early.add(name); };
+  const from = all('stop').find((i) => i.value === params.get('from')), at = all('time').find((i) => i.value === params.get('at'));
+  if (from && from.value !== FIRST) { from.checked = true; early.add('stop'); }
+  if (at) { at.checked = true; early.add('time'); }
   where(); explain();
 
   return {
