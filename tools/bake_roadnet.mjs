@@ -2006,9 +2006,9 @@ const HOME_PARKING = 2.1, HOME_LANE = 2.95; // m: the strip, and the travel lane
  * middle: [r0, r1] | null } (m right of the street's centre line; `used` m from that kerb to the first lane,
  * park = [from, to], bike = the middle of the lane, both m from that kerb).
  */
-const SEC = { bike: 1.62, buffer: 0.9, park: 2.1, lane: 2.95, most: 3.5, hatch: 0.9 };
+const SEC = { bike: 1.62, buffer: 0.9, park: 2.1, lane: 2.95, roomy: 3.2, most: 3.5, hatch: 0.9 };
 {
-  let n0 = 0, km = 0;
+  let n0 = 0, km = 0; const roomy = [];
   for (const e of edges) {
     const a = e.attrs, n = a.F + a.B, two = a.F > 0 && a.B > 0, L = polyLen(e.pts);
     if (a.main || a.green || a.fit || a.park || !n || a.cycL === 'contra' || /^(service|motorway)/.test(a.cls) || /_link$/.test(a.cls)) continue;
@@ -2031,6 +2031,11 @@ const SEC = { bike: 1.62, buffer: 0.9, park: 2.1, lane: 2.95, most: 3.5, hatch: 
     for (const S of a.F ? ['L', 'R'] : ['R', 'L']) if (free(SEC.lane) < 0) side[S].park = 0;
     for (const S of ['R', 'L']) if (free(SEC.lane) < 0) side[S].buf = 0;
     if (free(2.8) < 0) continue;
+    // room for a row of cars at a kerb where the map does not forbid it is where people park
+    if (n <= (two ? 2 : 1) && !a.layer && !/^(primary|trunk)/.test(a.cls) && !MARKS.NO_PARKING_STREETS.includes(a.name)) for (const [S, sg] of a.F ? [['R', 1], ['L', -1]] : [['L', -1], ['R', 1]]) {
+      if (side[S].park || side[S].hatch || side[S].outer || a[`pk${S}`] != null || free(SEC.roomy) < SEC.park || (!two && !kerb(sg))) continue;
+      side[S].park = SEC.park; roomy.push(`${a.name || a.cls} ${S} ${L.toFixed(0)}`);
+    }
     if (!used('R') && !used('L') && free(SEC.most) < (two ? SEC.hatch : 1.6)) continue; // nothing to lay out
     let lw = Math.min(SEC.most, (a.w - used('R') - used('L')) / n), left = free(lw), middle = null;
     // more than one lane each way: the rest is hatched, in the middle or on the left of a one-way street. One lane
@@ -2049,7 +2054,7 @@ const SEC = { bike: 1.62, buffer: 0.9, park: 2.1, lane: 2.95, most: 3.5, hatch: 
     e.attrs = { ...a, sec: { R, L: Lf, lw, middle: middle && (two ? [-a.w / 2 + Lf.used + a.B * lw, a.w / 2 - R.used - a.F * lw] : a.F ? [-a.w / 2 + Lf.used, a.w / 2 - R.used - n * lw] : [-a.w / 2 + Lf.used + n * lw, a.w / 2 - R.used]), kind: middle } };
     n0++; km += L;
   }
-  console.log(`cross-sections: ${n0} street pieces laid out from their kerbs, ${(km / 1000).toFixed(1)} km`);
+  console.log(`cross-sections: ${n0} street pieces laid out from their kerbs, ${(km / 1000).toFixed(1)} km; cars at a kerb the map says nothing of: ${roomy.join(', ') || 'none'}`);
 }
 
 const edgeLanes = new Map(); // edge id -> { fwd: [laneId by idx], bwd: [...] }

@@ -35,9 +35,10 @@ export const OPENINGS = [well(ESCALATOR), well(STAIR), run(968.55, -110.25, -0.9
 export const LAMPS = Array.from({ length: RIBS }, (_, i) => { const e = RIB0 + PITCH * i, [n, y] = crest(e); return { x: e, y: y - 0.76, z: -(n - 0.55) }; });
 
 export function stationGlass(G, rgb) {
-  const pane = rgb(0xbfd8d6, 0.23), under = rgb(0x5a9689, 0.56), edge = rgb(0x78ac9f, 0.62), rail = rgb(0xb4d2cd, 0.26), shaft = rgb(0xa9c4c2, 0.3);
+  const pane = rgb(0xa9cbc7, 0.38), under = rgb(0x5a9689, 0.5), edge = rgb(0x6fa598, 0.66), rail = rgb(0xb4d2cd, 0.26), shaft = rgb(0xa9c4c2, 0.3);
   const quad = (a, b, c, d, col) => G.quad(a, b, c, d, col);
-  // the canopy: sheets from rib to rib in nine rows, each lapping over the one below it, a green fin under every joint
+  // the canopy: sheets from rib to rib in nine rows, each lapping over the one below it, a slim green fin under every joint.
+  // (the sheets have to show against the sky, more than their joints: else the roof is a row of loose bands)
   const es = [GLASS_E[0]]; for (let i = 0; i < RIBS; i++) es.push(RIB0 + PITCH * i); es.push(GLASS_E[1]);
   const at = (e, r, off) => onGlass(e, low(e) + ((tip(e) - low(e)) * r) / ROWS, off);
   for (let i = 0; i + 1 < es.length; i++) {
@@ -46,7 +47,8 @@ export function stationGlass(G, rgb) {
       quad(at(a, r - 0.06, 0.05), at(b, r - 0.06, 0.05), at(b, r + 1, 0), at(a, r + 1, 0), pane);
       quad(at(a, r - 0.06, 0.055), at(b, r - 0.06, 0.055), at(b, r - 0.02, 0.055), at(a, r - 0.02, 0.055), edge); // the sheet's own green edge
     }
-    for (let r = 0; r <= ROWS; r++) { const q = Math.min(r, ROWS - 0.04); quad(at(a, q, -0.02), at(b, q, -0.02), at(b, q, -0.24), at(a, q, -0.24), under); }
+    for (let r = 0; r <= ROWS; r++) { const q = Math.min(r, ROWS - 0.04); quad(at(a, q, -0.02), at(b, q, -0.02), at(b, q, -0.12), at(a, q, -0.12), under); }
+    if (i) for (let r = 0; r < ROWS; r++) quad(at(a - 0.035, r, 0.03), at(a + 0.011, r, 0.03), at(a + 0.011, r + 1, 0.03), at(a - 0.035, r + 1, 0.03), edge); // where two sheets meet over a rib
   }
   // glass standing on the low black walls: behind the platform and round the pits
   const wall = (p, q, y0, y1, col) => { // p, q: [E, N]; cut into sheets of about 1.5 m

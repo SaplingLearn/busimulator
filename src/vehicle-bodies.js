@@ -36,7 +36,7 @@ export const MATS = {
   reverse: M(0xd9dbdc, CLS.lens, { lamp: LAMP.reverse }), reflA: M(0xa85312, CLS.lens), reflR: M(0x6a0a0c, CLS.lens),
   headU: M(0, CLS.head, { lamp: LAMP.head, patch: true, kind: 0 }), tailU: M(0, CLS.tail, { lamp: LAMP.tail, patch: true, kind: 0 }), brakeDisc: M(0, CLS.disc), rubberM: M(0x1b1b1d),
   plate: M(0xe4e3dc), plateDark: M(0x141516), mirror: M(0x9fb0bb, CLS.metal),
-  skin: M(0x8a5f49, CLS.room), coat: M(0x2a3242, CLS.room), hair: M(0x1d1613, CLS.room), permit: M(0xe2ded2),
+  skin: M(0xd6a486, CLS.room), coat: M(0x8494ab, CLS.room), hair: M(0x35261f, CLS.room), permit: M(0xe2ded2),
   white: M(0xe9e9e6, CLS.paint), whiteRib: M(0xcfcfcb, CLS.paint), wood: M(0x6f5b43), alu: M(0xa4a7aa, CLS.metal), rubber: M(0x131314), yellow: M(0xe0a11c, CLS.paint),
 };
 const T = MATS;
@@ -388,11 +388,14 @@ function car(spec, L) {
 
   // the plate at the back sits in a hollow
   if (near && S.lampR && !S.bumper) {
-    const w0 = 0.255, w1 = 0.225, b0 = S.plateR - 0.105, b1 = S.plateR + 0.125, deep = 0.028, pick = (f) => isRear(f) && f.v[0][6] < 90, into = [], rim = [[0, b0], [w0 * 0.5, b0], [w0, b0], [w1, b1], [w1 * 0.5, b1], [0, b1]].map(([x, y]) => probe(tub, VIEW.front, x, y, pick)), m = as(T.paint, { ao: 0.6 });
+    const w0 = 0.255, w1 = 0.225, b0 = S.plateR - 0.105, b1 = S.plateR + 0.125, deep = 0.028, pick = (f) => isRear(f) && f.v[0][6] < 90, into = [], m = as(T.paint, { ao: 0.6 });
+    // (its rim follows the bulge of the tailgate: between two far points one would see through the car)
+    const rim = [], way = []; for (const [p, q, n, k] of [[[0, b0], [w0, b0], 3, 0], [[w0, b0], [w1, b1], 6, 1], [[w1, b1], [0, b1], 3, 2]]) for (let i = 0; i < n; i++) { rim.push([lerp(p[0], q[0], i / n), lerp(p[1], q[1], i / n)]); way.push(k); } rim.push([0, b1]);
+    rim.forEach(([x, y], i) => { rim[i] = probe(tub, VIEW.front, x, y, pick); });
     if (rim.every(Boolean)) {
       tub = cut(tub, VIEW.front, [[-0.001, b0], [w0, b0], [w1, b1], [-0.001, b1]], null, { pick, into });
       for (const f of into) tub.push({ v: f.v.map((v) => { const q = [...v]; q[2] -= deep; return q; }), m });
-      for (let k = 0; k + 1 < rim.length; k++) { const [p, q] = [rim[k], rim[k + 1]]; O.push(...flat([[p[0], p[1], p[2] - deep], [q[0], q[1], q[2] - deep], [q[0], q[1], q[2]], [p[0], p[1], p[2]]], as(T.paint, { ao: k > 2 ? 0.35 : 0.8 }), [k === 2 ? -1 : 0, k < 2 ? 1 : k > 2 ? -1 : 0, 0.2])); }
+      for (let k = 0; k + 1 < rim.length; k++) { const [p, q] = [rim[k], rim[k + 1]]; O.push(...flat([[p[0], p[1], p[2]], [q[0], q[1], q[2]], [q[0], q[1], q[2] - deep], [p[0], p[1], p[2] - deep]], as(T.paint, { ao: way[k] > 1 ? 0.35 : 0.8 }), [way[k] === 1 ? -1 : 0, 1 - way[k], 0.2])); }
     }
   }
 
@@ -409,7 +412,7 @@ function car(spec, L) {
     else tub = cut(tub, VIEW.top, [[-0.001, a], [x, a], [x, b], [-0.001, b]], T.under, { pick: isUp });
     if (!far) {
       const y = belt(-1.5) + 0.02, m = T.clad;
-      bedParts.push(...flat([[x, fl, -a], [x, fl, -b], [x, y, -b], [x, y, -a]].reverse(), m, [-1, 0, 0]), ...flat([[0, fl, -b], [x, fl, -b], [x, fl, -a], [0, fl, -a]], m, [0, 1, 0]), ...flat([[0, fl, -b], [0, y, -b], [x, y, -b], [x, fl, -b]], m, [0, 0, -1]), ...flat([[0, fl, -a], [x, fl, -a], [x, y, -a], [0, y, -a]], m, [0, 0, 1]));
+      bedParts.push(...flat([[x, fl, -a], [x, fl, -b], [x, y, -b], [x, y, -a]], m, [-1, 0, 0]), ...flat([[0, fl, -b], [x, fl, -b], [x, fl, -a], [0, fl, -a]], m, [0, 1, 0]), ...flat([[0, fl, -b], [0, y, -b], [x, y, -b], [x, fl, -b]], m, [0, 0, -1]), ...flat([[0, fl, -a], [x, fl, -a], [x, y, -a], [0, y, -a]], m, [0, 0, 1]));
       if (near) { for (let k = 0; k < 6; k++) bedParts.push(...box(0.07 + k * 0.14, fl + 0.006, -(a + b) / 2, 0.05, 0.012, a - b - 0.06, m)); const wx = hw - 0.13 - 0.1; bedParts.push(...blob(wx, fl + 0.1, -S.axR, 0.24, 0.3, 0.86, m, { p: 5, nu: 8, nv: 4 }));
         bedParts.push(...box(hw * planC(-2) - 0.07, y + 0.012, -(a + b) / 2, 0.1, 0.02, a - b, T.trim)); }
     }
@@ -421,12 +424,13 @@ function car(spec, L) {
   if (far) parts.push(...(S.mirror === 'tall' ? box(mx + 0.13, my, -mu, 0.16, 0.32, 0.1, T.trim, '-x-y') : box(mx + 0.09, my, -mu, 0.18, 0.12, 0.1, T.roof, '-y-x')));
   else if (S.mirror === 'tall') {
     parts.push(...blob(mx + 0.13, my, -mu + 0.02, 0.17, 0.32, 0.12, T.trim, { p: 5, nu: near ? 10 : 6, nv: near ? 6 : 3 }));
-    if (near) parts.push(...box(mx + 0.02, my - 0.06, -mu, 0.12, 0.05, 0.06, T.trim), ...box(mx + 0.02, my + 0.08, -mu, 0.12, 0.04, 0.05, T.trim));
+    parts.push(...box(mx - 0.02, my - 0.06, -mu, 0.2, 0.05, 0.06, T.trim)); // (its arm, from inside the door)
+    if (near) parts.push(...box(mx + 0.02, my + 0.08, -mu, 0.12, 0.04, 0.05, T.trim));
     if (near) parts.push(...flat([[mx + 0.065, my - 0.12, -mu + 0.082], [mx + 0.2, my - 0.12, -mu + 0.082], [mx + 0.2, my + 0.13, -mu + 0.082], [mx + 0.065, my + 0.13, -mu + 0.082]], T.mirror));
   } else if (!far) {
-    parts.push(...blob(mx + 0.09, my + 0.015, -mu, 0.2, 0.135, 0.15, T.roof, { p: 3.4, nu: near ? 12 : 6, nv: near ? 7 : 3 }));
+    parts.push(...blob(mx + 0.09, my + 0.015, -mu, 0.2, 0.135, 0.15, T.roof, { p: 3.4, nu: near ? 12 : 6, nv: near ? 7 : 3 }), ...box(mx - 0.05, my - 0.05, -mu + 0.01, 0.2, 0.05, 0.085, T.trim, '+x')); // (and its arm, from inside the door)
     if (near) {
-      parts.push(...blob(mx + 0.075, my - 0.045, -mu + 0.005, 0.17, 0.055, 0.12, T.trim, { p: 4, nu: 8, nv: 3 }), ...box(mx - 0.02, my - 0.05, -mu + 0.01, 0.12, 0.05, 0.085, T.trim, '+x'), ...flat([[mx + 0.01, my - 0.03, -mu + 0.077], [mx + 0.165, my - 0.025, -mu + 0.077], [mx + 0.165, my + 0.055, -mu + 0.077], [mx + 0.01, my + 0.06, -mu + 0.077]], T.mirror));
+      parts.push(...blob(mx + 0.075, my - 0.045, -mu + 0.005, 0.17, 0.055, 0.12, T.trim, { p: 4, nu: 8, nv: 3 }), ...flat([[mx + 0.01, my - 0.03, -mu + 0.077], [mx + 0.165, my - 0.025, -mu + 0.077], [mx + 0.165, my + 0.055, -mu + 0.077], [mx + 0.01, my + 0.06, -mu + 0.077]], T.mirror));
       parts.push(...flat([[mx + 0.06, my + 0.0, -mu - 0.078], [mx + 0.19, my + 0.0, -mu - 0.055], [mx + 0.19, my + 0.012, -mu - 0.055], [mx + 0.06, my + 0.012, -mu - 0.078]].reverse(), T.ambR));
     }
   }
@@ -443,8 +447,8 @@ function car(spec, L) {
   if (!far) { const x = hw - S.tw - 0.13, y = S.gc + 0.03; O.push(...flat([[0, y, -hl + 0.25], [x, y, -hl + 0.3], [x, y, hl - 0.25], [0, y, hl - 0.2]], T.under, [0, -1, 0])); if (axles[1]) O.push(...flat([[x, y, -axles[0] + ra], [hw - 0.1, y, -axles[0] + ra], [hw - 0.1, y, -axles[1] - ra], [x, y, -axles[1] - ra]], T.under, [0, -1, 0])); }
 
   if (near) {
-    // inner skin of the pillars, inner door panels, ceiling
-    parts.push(...inside(gh.filter((f) => f.v.every((v) => v[4] < 0.5)), T.trim, 0.03));
+    // inner skin of the pillars (those of a flat windscreen too), inner door panels, ceiling
+    parts.push(...inside(gh.filter((f) => f.v.every((v) => v[4] < 0.9) && f.v.some((v) => v[4] < 0.5 || v[1] < S.hei - 0.14)), T.trim, 0.03));
     const zf = -(g.ws[0] - 0.42), zr = -(Math.max(g.rg[0] + 0.3, -hl + 0.35)), x = hw * 0.985 - 0.13, fl = S.gc + 0.14, yb = (u) => belt(u) - 0.01;
     const N = 4, P = [[], []]; for (let k = 0; k <= N; k++) { const z = lerp(zf, zr, k / N); P[0].push([x, fl, z]); P[1].push([Math.min(x + 0.04, g.w[0] - 0.055), yb(-z), z]); }
     parts.push(...grid(P, T.room, () => [-1, 0, 0]));
@@ -460,7 +464,7 @@ function car(spec, L) {
   if (!far) { tub = mend(tub); gh = mend(gh); numberPanels(tub, gh, S, hl); }
   const half = [...tub, ...gh, ...O, ...parts, ...bedParts];
   let all = [...half, ...mirrorLamps(mirrorX(half))];
-  if (near && S.lampR && !S.bed && S.exhaust) { // the fuel flap, on the right
+  if (near && S.lampR && !S.bed && !S.slide && S.exhaust) { // the fuel flap, on the right (where a sliding door has its rail there is none)
     const u = axles[1] - (S.trunk ? 0.02 : 0.28), y = topC(u) - 0.17, a = 0.078, r = 0.03, o = [[-a + r, -a], [a - r, -a], [a, -a + r], [a, a - r], [a - r, a], [-a + r, a], [-a, a - r], [-a, -a + r], [-a + r, -a]];
     all = cutSeam(all, VIEW.side, o.map(([p, q]) => [u + p, y + q]), 0.017, seamOf, { pick: (f) => f.v[0][3] > 0.35 && f.v[0][6] < 90 && f.m.cls === CLS.paint });
   }
@@ -473,12 +477,13 @@ function car(spec, L) {
     pl(0, S.plateF); if (S.lampR) pl(1, S.plateR);
   }
   if (S.spoiler && !far) { // the lip over the rear glass, with the high stop lamp in it
-    const u = g.rg[1] + 0.05, y = roofC(u) + 0.012, w = g.w[1] * 0.87, z = -u, d = S.spoiler, P = [[], [], [], []];
-    const n = near ? 6 : 2; for (let k = 0; k <= n; k++) { const x = lerp(-w, w, k / n), s = 1 - 0.35 * (x / w) ** 4, b = 0.05 * (1 - (x / w) ** 2); P[0].push([x, y - 0.02 + b * 0.3, z - 0.12]); P[1].push([x, y - 0.012 + b * 0.3, z + d * 0.4 * s]); P[2].push([x, y - 0.045 + b * 0.3, z + d * s]); P[3].push([x, y - 0.075 + b * 0.2, z + d * 0.75 * s]); }
+    const u = g.rg[1] + 0.05, y = roofC(u) + 0.012, w = g.w[1] * 0.87, z = -u, d = S.spoiler, P = [[], [], [], []], onRoof = (x) => Math.min(0, (probe(gh, VIEW.top, x, u + 0.12, (f) => f.v[0][4] > 0.4)?.[1] ?? y) - roofC(u + 0.12)); // (it goes down with the roof to both sides)
+    const n = near ? 6 : 2; for (let k = 0; k <= n; k++) { const x = lerp(-w, w, k / n), s = 1 - 0.35 * (x / w) ** 4, b = 0.05 * (1 - (x / w) ** 2), q = y + onRoof(x); P[0].push([x, q - 0.02 + b * 0.3, z - 0.12]); P[1].push([x, q - 0.012 + b * 0.3, z + d * 0.4 * s]); P[2].push([x, q - 0.045 + b * 0.3, z + d * s]); P[3].push([x, q - 0.075 + b * 0.2, z + d * 0.75 * s]); }
+    for (const k of [0, n]) { const c = [P[0][k], P[1][k], P[2][k], P[3][k], [P[3][k][0], P[3][k][1], z - 0.12]]; all.push(...flat(k ? [...c].reverse() : c, T.paint)); } // its two ends are closed
     all.push(...grid(P, T.paint, (a, b) => [0, 1, (a[2] + b[2]) / 2 - z - d * 0.4]));
     if (near) all.push(...flat([[-0.17, y - 0.052, z + d + 0.004], [0.17, y - 0.052, z + d + 0.004], [0.17, y - 0.03, z + d + 0.004], [-0.17, y - 0.03, z + d + 0.004]], T.stop));
   } else if (S.trunk && near) { const v = 0.8, u = ghp.R(v), y = yAt(u, v); all.push(...box(0, y, -u - 0.04, 0.3, 0.03, 0.03, T.stop)); }
-  if (S.van && !S.cab && near) all.push(...box(0, S.hei - 0.12, hl - 0.04, 0.36, 0.035, 0.03, T.stop));
+  if (S.van && !S.cab && near) { const y = S.hei - 0.14, p = probe(gh, VIEW.front, 0.1, y, isRear); all.push(...box(0, y, p ? p[2] : hl - 0.04, 0.36, 0.035, 0.04, T.stop)); } // (on the door, which leans in)
   if (near) {
     if (!S.van && !S.bed) { const u = g.rg[1] + 0.3, y = roofC(u) + 0.025; all.push(...turn(blob(0, y + 0.012, -u, 0.045, 0.085, 0.17, T.roof, { p: 2.3, nu: 8, nv: 4 }), 'x', 0.3, [0, y, -u])); } // aerial fin
     // wipers at rest on the screen
@@ -496,20 +501,27 @@ function car(spec, L) {
   if (spec === CARS.sedanB && !far) { // a cab's roof light, blank (its bit is the vans' rack)
     const y = roofC(-0.2) + 0.075; all.push(...blob(0, y, 0.2, 0.5, 0.13, 0.17, as(M(0xe9e6d8, CLS.lens), { var: VAR.rack, lamp: LAMP.roof }), { p: 5, nu: near ? 10 : 6, nv: near ? 5 : 3 }));
   }
-  if (S.type === 2 && !far) { // a luggage box on two bars (some)
-    const m = as(T.gloss, { var: VAR.cargo }), y = roofC(-0.5) + 0.27; all.push(...blob(0.1, y, 0.5, 0.8, 0.36, 1.95, m, { p: 5, nu: near ? 12 : 8, nv: near ? 6 : 3 }));
-    for (const z of [-0.05, 0.95]) all.push(...box(0, y - 0.19, z, g.w[1] * 1.9, 0.025, 0.05, as(T.trim, { var: VAR.cargo }), near ? '' : '-y'));
+  if (S.type === 2 && !far) { // a luggage box on two bars (some): flat below, falling off to the front
+    const c = (g.ws[1] + g.rg[1]) / 2 - 0.05, L = Math.min(1.7, (g.ws[1] - g.rg[1]) * 0.86), at = [c + L * 0.27, c - L * 0.27], y = Math.max(...at.map(roofC), roofC(c)) + 0.075, o = (m) => as(m, { var: VAR.cargo });
+    const ring = (t, h0, h1, w) => { const z = -(c + L * (0.5 - t)), W = w * 0.39; return [[-0.9, h0], [-1, h0 + 0.02], [-1, lerp(h0, h1, 0.55)], [-0.86, h1 - 0.015], [-0.6, h1], [0.6, h1], [0.86, h1 - 0.015], [1, lerp(h0, h1, 0.55)], [1, h0 + 0.02], [0.9, h0], [-0.9, h0]].map(([x, q]) => [x * W + 0.06, y + 0.02 + q, z]); };
+    const hull = (m, R) => { const from = R.map((r) => ring(...r)), mid = (r) => r[0].map((_, k) => (r[0][k] + r[5][k]) / 2), P = [from[0].map(() => mid(from[0])), ...from, from.at(-1).map(() => mid(from.at(-1)))]; return grid(P, m, (a, b) => [(a[0] + b[0]) / 2 - 0.06, ((a[1] + b[1]) / 2 - y - 0.15) * 2, ((a[2] + b[2]) / 2 + c) * 0.3]); };
+    all.push(...hull(o(T.clad), [[0, 0.07, 0.13, 0.7], [0.1, 0.01, 0.21, 0.93], [0.4, 0, 0.32, 1], [0.85, 0, 0.31, 1], [1, 0.03, 0.22, 0.88]]));
+    for (const u of at) {
+      const foot = roofC(u) - 0.02, x = g.w[1] - 0.09; all.push(...box(0, y, -u, g.w[1] * 1.9, 0.03, 0.06, o(T.trim), near ? '' : '-y'));
+      for (const sd of [1, -1]) all.push(...box(sd * x, (foot + y) / 2, -u, 0.07, y - foot, 0.1, o(T.trim), '-y')); // its feet, on the rails
+    }
   }
   if (S.van && !S.cab && !far) all.push(...delivery(hl, near));
   if (S.van && !S.cab && !far) { // ladder rack (some)
     const m = as(T.alu, { var: VAR.rack }), y = S.hei + 0.12;
-    for (const u of [0.7, -0.9, -2.3]) if (u > -hl) { for (const sd of [1, -1]) all.push(...box(sd * (g.w[1] - 0.05), y - 0.07, -u, 0.03, 0.14, 0.03, m)); all.push(...box(0, y, -u, g.w[1] * 2, 0.03, 0.03, m)); }
+    const u0 = Math.min(0.7, g.ws[1] - 0.15), u1 = Math.max(-2.3, g.rg[1] + 0.25); for (const u of [u0, (u0 + u1) / 2, u1]) { const foot = Math.min(S.hei, roofC(u)) - 0.15; for (const sd of [1, -1]) all.push(...box(sd * (g.w[1] - 0.05), (y + foot) / 2, -u, 0.04, y - foot, 0.05, m)); all.push(...box(0, y, -u, g.w[1] * 2, 0.03, 0.03, m)); }
+    for (const sd of [1, -1]) all.push(...box(sd * (g.w[1] - 0.05), y - 0.02, -(u0 + u1) / 2, 0.03, 0.03, u0 - u1 + 0.1, m)); // (the legs reach the roof where it rounds off to its sides; a rail joins them)
     if (near) for (const x of [0.12, 0.5]) all.push(...box(x, y + 0.05, 0.7, 0.03, 0.07, 3.4, as(T.alu, { var: VAR.cargo, ao: 0.9 }))); else all.push(...box(0.31, y + 0.05, 0.7, 0.42, 0.05, 3.4, as(T.alu, { var: VAR.cargo })));
     if (near) for (let k = 0; k < 11; k++) all.push(...box(0.31, y + 0.05, -0.9 + k * 0.32, 0.36, 0.025, 0.025, as(T.alu, { var: VAR.cargo })));
   }
   if (S.bed && !far) { // something in the bed (some)
     const m = as(T.wood, { var: VAR.cargo }); all.push(...box(-0.3, S.bed[2] + 0.2, 2.0 * S.len / 5.88, 0.7, 0.38, 0.9, m), ...box(0.4, S.bed[2] + 0.13, 1.8 * S.len / 5.88, 0.5, 0.24, 0.6, as(M(0x2f5d8a), { var: VAR.cargo })));
-    all.push(...box(0, belt(-1) - 0.08, -S.bed[0] - 0.3 + 0.62, S.wid - 0.3, 0.3, 0.5, as(M(0x3a3c3e, CLS.metal), { var: VAR.rack }), '-y'));
+    all.push(...box(0, belt(-1) - 0.08, -S.bed[0] - 0.3 + 0.62, S.wid - 0.3, 0.3, 0.5, as(M(0x303234), { var: VAR.rack }), '-y'));
   }
   return { faces: all, glass: gl, wheels, S };
 }
@@ -542,14 +554,14 @@ function interior(all, S, g, belt, hw) {
   const seat = (x, u, w, m, hr = true, v = 0) => {
     const q = v ? as(m, { var: v }) : m;
     all.push(...blob(x, hip - 0.06, -u, w, 0.17, 0.5, q, { p: 5, nu: 8, nv: 4 }), ...turn(blob(x, (hip + top) / 2 - 0.02, -u + 0.3, w * 0.96, top - hip + 0.02, 0.15, q, { p: 4, nu: 8, nv: 5 }), 'x', 0.2, [0, hip, -u + 0.24]));
-    if (hr) all.push(...blob(x, top + 0.09, -u + 0.4 + (top - hip) * 0.0, 0.26, 0.17, 0.1, q, { p: 3.5, nu: 8, nv: 4 }));
+    if (hr) all.push(...blob(x, top + 0.06, -u + 0.38, 0.26, 0.17, 0.1, q, { p: 3.5, nu: 8, nv: 4 }), ...box(x, top - 0.06, -u + 0.37, 0.13, 0.12, 0.025, q, '-y+y'));
   };
   const cloth = S.type === 0 && S.len > 4.85 ? T.seatL : T.seat, sx = hw * 0.41;
   seat(-sx, front, 0.5, cloth); seat(sx, front, 0.5, cloth);
   all.push(...box(0, hip - 0.05, -front + 0.05, 0.2, 0.2, 0.9, T.dash));
   if (!S.van) {
     const glassY = (z) => { const u = -z, t = clamp((u - g.rg[0]) / (g.rg[1] - g.rg[0]), 0, 1); return lerp(belt(g.rg[0]), S.hei - 0.08, t); };
-    const rows = S.seats ?? 2; for (let k = 1; k < rows; k++) { const u = front - 0.87 * k - 0.03; if (u - 0.5 < g.rg[0]) break; const w = hw * 1.42; all.push(...blob(0, hip - 0.05, -u, w, 0.16, 0.5, cloth, { p: 7, nu: 8, nv: 4 }), ...turn(blob(0, (hip + Math.min(top, glassY(-u + 0.42) - 0.05)) / 2, -u + 0.3, w * 0.97, Math.min(top, glassY(-u + 0.42) - 0.05) - hip, 0.15, cloth, { p: 6, nu: 8, nv: 5 }), 'x', 0.2, [0, hip, -u + 0.24])); if (glassY(-u + 0.46) - 0.1 > top + 0.04) for (const x of [-sx, sx]) all.push(...blob(x, top + 0.06, -u + 0.41, 0.25, 0.14, 0.09, cloth, { p: 3.5, nu: 8, nv: 4 }));
+    const rows = S.seats ?? 2; for (let k = 1; k < rows; k++) { const u = front - 0.87 * k - 0.03; if (u - 0.5 < g.rg[0]) break; const w = hw * 1.42; all.push(...blob(0, hip - 0.05, -u, w, 0.16, 0.5, cloth, { p: 7, nu: 8, nv: 4 }), ...turn(blob(0, (hip + Math.min(top, glassY(-u + 0.42) - 0.05)) / 2, -u + 0.3, w * 0.97, Math.min(top, glassY(-u + 0.42) - 0.05) - hip, 0.15, cloth, { p: 6, nu: 8, nv: 5 }), 'x', 0.2, [0, hip, -u + 0.24])); if (glassY(-u + 0.46) - 0.1 > top + 0.04) for (const x of [-sx, sx]) all.push(...blob(x, top + 0.04, -u + 0.38, 0.25, 0.14, 0.09, cloth, { p: 3.5, nu: 8, nv: 4 }), ...box(x, top - 0.06, -u + 0.37, 0.12, 0.1, 0.025, cloth, '-y+y'));
       if (k === 1) { // a snow brush and a coat, or a child's seat, on some back seats
         all.push(...tube([[0.1, hip + 0.06, -u - 0.16], [0.62 * hw, hip + 0.09, -u - 0.02]], 0.013, as(M(0x2b63b0), { var: VAR.brush }), 5), ...box(0.6 * hw, hip + 0.08, -u - 0.0, 0.2, 0.09, 0.05, as(M(0x1a1a1c), { var: VAR.brush })));
         const m = as(M(0x34363c, CLS.room), { var: VAR.seat }); all.push(...blob(sx, hip + 0.14, -u - 0.02, 0.44, 0.24, 0.42, m, { p: 4 }), ...turn(blob(sx, hip + 0.4, -u + 0.16, 0.45, 0.58, 0.16, m, { p: 4 }), 'x', 0.2, [0, hip, -u]));
@@ -563,7 +575,7 @@ function interior(all, S, g, belt, hw) {
   if (!S.van) { const y = S.hei - 0.17, u = g.ws[1] + 0.12; all.push(...blob(0, y, -u, 0.24, 0.065, 0.04, T.trim, { p: 4, nu: 8, nv: 3 })); }
   // a driver (only in a car that drives)
   const m = (q) => as(q, { var: VAR.driver }), x = -sx, z = -front + 0.14;
-  all.push(...turn(blob(x, hip + 0.3, z, 0.44, 0.6, 0.27, m(T.coat), { p: 2.8, nu: 10, nv: 6 }), 'x', 0.12, [0, hip, z]), ...blob(x, hip + 0.73, z + 0.05, 0.165, 0.235, 0.2, m(T.skin), { p: 2.2, nu: 8, nv: 6 }), ...blob(x, hip + 0.775, z + 0.075, 0.19, 0.2, 0.21, m(T.hair), { p: 2.3, nu: 8, nv: 5 }));
+  all.push(...turn(blob(x, hip + 0.3, z, 0.44, 0.6, 0.27, m(T.coat), { p: 2.8, nu: 10, nv: 6 }), 'x', 0.12, [0, hip, z]), ...tube([[x, hip + 0.52, z + 0.05], [x, hip + 0.66, z + 0.05]], 0.06, m(T.skin), 7), ...blob(x, hip + 0.72, z + 0.05, 0.165, 0.235, 0.2, m(T.skin), { p: 2.2, nu: 8, nv: 6 }), ...blob(x, hip + 0.765, z + 0.075, 0.19, 0.2, 0.21, m(T.hair), { p: 2.3, nu: 8, nv: 5 }));
   for (const s of [-1, 1]) all.push(...tube([[x + s * 0.21, hip + 0.48, z], [x + s * 0.24, hip + 0.22, z - 0.12], [x + s * 0.14, wy + 0.06, -wu + 0.04]], 0.048, m(T.coat), 6), ...blob(x + s * 0.14, wy + 0.08, -wu + 0.02, 0.08, 0.09, 0.08, m(T.skin), { p: 2.2, nu: 6, nv: 3 }));
 }
 

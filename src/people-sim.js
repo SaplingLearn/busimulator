@@ -1596,6 +1596,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       return;
     }
   }
+  function countBikes() { let n = 0; for (let i = 0; i < usedB; i++) n += bAlive[i]; return n; }
   function nearRider(px, pz, r) { for (let j = 0; j < usedB; j++) if (bAlive[j] && hyp(bx[j] - px, bz[j] - pz) < r) return true; return false; }
   function nearVehicle(px, pz, pad) {
     for (let q = 0; q < nV; q++) { const k = vList[q]; if (OB.kind[k] >= K.car && insideBox(k, px, pz, pad)) return true; }
@@ -1747,6 +1748,29 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     for (let a = Math.max(0, on - OB.hl[k0] - 1); a <= a1; a += 1.2) for (let q = 0; q < nV; q++) if (OB.kind[vList[q]] >= K.car && insideBox(vList[q], px - sn * a, pz - cs * a, 0.3)) return false;
     return true;
   }
+  function offCrossings() {
+    for (let i = 0; i < used; i++) {
+      if (!state[i]) continue;
+      const L = leader[i] >= 0 ? leader[i] : i;
+      if ((onEdgeCrossing[i] !== -1 || onEdgeCrossing[L] !== -1) && inVehiclePath(x[i], z[i])) kill(i);
+    }
+  }
+  /** Is rider i in or right at a vehicle (or so close ahead of one that it cannot slow down behind it), or in a rider before it? */
+  function badlySet(i) {
+    for (let q = 0; q < nV; q++) {
+      const k = vList[q]; if (OB.kind[k] < K.car || Math.abs(OB.y[k] - by[i]) > 2.5) continue;
+      const dx = bx[i] - OB.x[k], dz = bz[i] - OB.z[k]; if (dx * dx + dz * dz > (OB.r[k] + 14) ** 2) continue;
+      const h = OB.heading[k], sn = Math.sin(h), cs = Math.cos(h), c = Math.abs(Math.cos(bh[i] - h)), s = Math.abs(Math.sin(bh[i] - h)), f = -dx * sn - dz * cs;
+      const faster = Math.max(0, -OB.vx[k] * sn - OB.vz[k] * cs - bv[i] * Math.cos(bh[i] - h));
+      if (Math.abs(dx * cs - dz * sn) < OB.hw[k] + 0.32 * c + 0.9 * s + 0.1 && Math.abs(f) < OB.hl[k] + 0.9 * c + 0.32 * s + 1.5 + (f > 0 ? faster * faster / 8 : 0)) return true;
+    }
+    for (let j = 0; j < i; j++) {
+      if (!bAlive[j]) continue;
+      const dx = bx[j] - bx[i], dz = bz[j] - bz[i], sn = Math.sin(bh[i]), cs = Math.cos(bh[i]);
+      if (Math.abs(dx * sn + dz * cs) < 2.4 && Math.abs(dx * cs - dz * sn) < 0.7) return true;
+    }
+    return false;
+  }
   function stepBikes(dt) {
     for (let i = 0; i < usedB; i++) {
       if (!bAlive[i]) continue;
@@ -1870,7 +1894,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       bvx[i] = dt > 0 ? (bx[i] - ox) / dt : 0; bvz[i] = dt > 0 ? (bz[i] - oz) / dt : 0;
       if (hyp(bx[i] - fx, bz[i] - fz) > RB + 10) bAlive[i] = 0;
     }
-    let n = 0; for (let i = 0; i < usedB; i++) n += bAlive[i];
+    let n = countBikes();
     if (n < bikeTarget() && !warming) spawnBike(false);
     return n;
   }
@@ -1970,11 +1994,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     // car driving through someone on a crosswalk). Gone in the first frames, before anyone has
     // looked: the same as the cyclists in stepBikes.
     if (OB && nV && !warming && frame - resetFrame <= 6) {
-      for (let i = 0; i < used; i++) {
-        if (!state[i]) continue;
-        const L = leader[i] >= 0 ? leader[i] : i;
-        if ((onEdgeCrossing[i] !== -1 || onEdgeCrossing[L] !== -1) && inVehiclePath(x[i], z[i])) kill(i);
-      }
+      offCrossings();
     }
     buildGrid();
     stepTransit(dt);
@@ -2017,7 +2037,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   }
 
   /** Warm start: a settled street around (focusX, focusZ) at seconds T. */
-  function reset(tNow, h, focusX, focusZ, s = seed) {
+  function reset(tNow, h, focusX, focusZ, s = seed, ob = null) {
     rng = mulberry((s * 2654435761) ^ Math.floor(tNow * 10) ^ (Math.round(focusX) * 73856093) ^ (Math.round(focusZ) * 19349663));
     state.fill(0); alive = used = usedB = 0; spotOcc.fill(-1); busCool.fill(0); waitMask.fill(0); bAlive.fill(0); leader.fill(-1);
     fx = focusX; fz = focusZ; hours = h; T = tNow - P.WARM_SECONDS;
@@ -2051,6 +2071,13 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     for (let k = 0; k < bt; k++) spawnBike(true);
     // let it settle: queues at red lights form, groups line up
     for (let t = 0; t < P.WARM_SECONDS; t += P.WARM_DT) step(P.WARM_DT, tNow - P.WARM_SECONDS + t + P.WARM_DT, h, focusX, focusZ, null);
+    // so far nobody has seen the vehicles, which are set down on their own: who came to be in one, or in another rider, goes
+    if (ob) {
+      gatherVehicles(ob); offCrossings();
+      for (let i = 0; i < usedB; i++) if (bAlive[i] && badlySet(i)) bAlive[i] = 0;
+      for (let k = countBikes(); k < bt; k++) spawnBike(true);
+      nBikes = countBikes(); gatherVehicles(null);
+    }
     warming = false;
     T = tNow; resetFrame = frame;
   }

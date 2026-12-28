@@ -53,8 +53,12 @@ export const FURNITURE_TYPES = Object.fromEntries(FURNITURE.flatMap((m) => Objec
 /** The types this file still places and src/street-furniture.js draws itself (signs, pay stations and signal
  *  cabinets belong to other crews). */
 export const SF_TYPE = ['pay', 'cabinet', 'blade', 'bladeLamp', 'sign', 'signpost'];
-/** Recorded things: nearest a rule may put one of the same type (m), and how far a record may move. */
-export const RECORD = { reach: 2.2, lampMount: 1.0, benchWalk: 9 };
+/** Recorded things: nearest a rule may put one of the same type (m), and how far a record may move; how much a path's lantern
+ *  and a mast more than 1 m away take on (m of plates). */
+export const RECORD = { reach: 2.2, lampMount: 1.5, lantern: 0.95, mast: 2.2, oneStack: 0.8, benchWalk: 9 };
+/** Plates of parking rules come in pairs, one for each way along the kerb; of any other a post carries one. */
+const PAIRS = new Set(['parking', 'no-parking', 'no-stopping', 'cleaning', 'pay-here', 'plain', 'guide', 'route']);
+const once = (plates) => plates.filter((p, i) => PAIRS.has(p.kind) || plates.findIndex((q) => q.kind === p.kind) === i);
 /** Sign post variants (v of a 'sign'): blank plates. */
 export const SF_SIGN = { parking: 0, parkingEnd: 1, speed: 2 };
 
@@ -215,6 +219,8 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   const roadPad = [0, C.service - C.road];
   const railSegs = new StreetFurnitureSegs(20);
   for (const r of ground.rails ?? []) railSegs.addLine(r.pts, (r.w ?? 2.8) / 2);
+  const wire = new StreetFurnitureSegs(20); // the fences along the railway (src/cover.js)
+  for (const w of ground.cover?.fences ?? []) wire.addLine(w, 0.05);
   const crossSegs = new StreetFurnitureSegs(20);
   for (const c of net.crossings ?? []) {
     const ax = c.a[0], az = c.a[1], bx = c.b[0], bz = c.b[1], L = Math.hypot(bx - ax, bz - az) || 1;
@@ -236,6 +242,8 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   const tr = ground.trees ?? [];
   for (let i = 0; i + 1 < tr.length; i += 2) fixed.add(tr[i], tr[i + 1], C.tree);
   for (const [x, z, r] of CDS_KEEP) fixed.add(x, z, r);
+  const planted = (ground.cover?.trees ?? []).filter((t) => t.place !== 'shrub'); // (with its pit on a square)
+  for (const t of planted) fixed.add(t.x, t.z, C.tree);
   const lampAt = [];
   if (lamps) for (let i = 0; i + 3 < lamps.length; i += 4) { fixed.add(lamps[i], lamps[i + 1], C.lamp); lampAt.push([lamps[i], lamps[i + 1], lamps[i + 3]]); }
   for (const p of poles) fixed.add(p.x, p.z, C.pole);
@@ -248,6 +256,20 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
     return { poly, minX, maxX, minZ, maxZ };
   });
   const onPlaza = (x, z) => plazas.some((p) => x > p.minX && x < p.maxX && z > p.minZ && z < p.maxZ && inRings(p.poly, x, z));
+
+  // the planted beds in a plaza, their kerb round them: only a bench or a sign post may stand in one
+  const beds = (ground.areas?.grass ?? []).filter((g) => plazas.some((p) => g[0].filter((_, i) => !(i & 1) && inRings(p.poly, g[0][i], g[0][i + 1])).length > g[0].length / 8)).map((g) => { // (as src/ground.js draws them)
+    const xs = g[0].filter((_, i) => !(i & 1)), zs = g[0].filter((_, i) => i & 1);
+    return { g, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+  });
+  const lots = [...(ground.areas?.parking ?? []), ...(ground.cover?.areas?.lot ?? [])].map((g) => {
+    const xs = g[0].filter((_, i) => !(i & 1)), zs = g[0].filter((_, i) => i & 1);
+    return { g, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+  });
+  /** on the asphalt of a car park or a drive? */
+  const inLot = (x, z) => lots.some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && inRings(b.g, x, z));
+  const inBed = (x, z, r) => beds.some((b) => x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r &&
+    (inRings(b.g, x, z) || b.g.some((o) => { for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) if (segD2(x, z, o[j], o[j + 1], o[i], o[i + 1]) < r * r) return true; return false; })));
 
   const mine = new StreetFurniturePoints(8);
   const byType = {};
@@ -318,20 +340,21 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   for (const u of [-4.5, -2.7, -0.9, 0.9, 2.7, 4.5]) own.add(650.6 + 0.987 * u, 67.3 + 0.159 * u, 1.7); // (nor in the porch of 595 Commonwealth Ave: tools/closeup/questrom.py)
   const posts = new StreetFurniturePoints(8);   // trunks, lamps and signal poles by their own size
   for (let i = 0; i + 1 < tr.length; i += 2) posts.add(tr[i], tr[i + 1], 0.35);
+  for (const t of planted) posts.add(t.x, t.z, t.place === 'plaza' ? 0.8 : 0.35);
   for (const L of lampAt) posts.add(L[0], L[1], 0.25);
   for (const p of poles) posts.add(p.x, p.z, 0.25);
   /** Looser than free(): a record is a fact, so only what would look wrong in this map moves it. */
-  function stands(x, z, r, walkOk, apart = 0.35) {
+  function stands(x, z, r, walkOk, apart = 0.35, soft = false) {
     if (!(x > B.minX + 1 && x < B.maxX - 1 && z > B.minZ + 1 && z < B.maxZ - 1)) return false;
     if (surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < r + 0.05)) return false; // on the road, a ramp, an apron
-    return !roadSegs.hit(x, z, r + 0.08) && !railSegs.hit(x, z, r + 1.7) && !crossSegs.hit(x, z, r) && !bikeSegs.hit(x, z, r + 0.1) && !posts.near(x, z, r + apart - 0.15) &&
-      !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05) && !onPike(x, z, r);
+    return !roadSegs.hit(x, z, r + 0.08) && !railSegs.hit(x, z, r + 1.7) && !wire.hit(x, z, r + 0.15) && !crossSegs.hit(x, z, r) && !bikeSegs.hit(x, z, r + 0.1) && !posts.near(x, z, r + apart - 0.15) &&
+      !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05) && (soft || !inBed(x, z, r + 0.15)) && !onPike(x, z, r);
   }
-  function settle(x, z, r, walkOk = false, apart = 0.35) {
-    if (stands(x, z, r, walkOk, apart)) return { x, z, d: 0 };
-    for (let d = 0.2; d <= RECORD.reach; d += 0.2) {
+  function settle(x, z, r, walkOk = false, apart = 0.35, { soft = false, reach = RECORD.reach, where = null } = {}) { // where(x, z): only there
+    if (stands(x, z, r, walkOk, apart, soft) && (!where || where(x, z))) return { x, z, d: 0 };
+    for (let d = 0.2; d <= reach; d += 0.2) {
       const n = Math.max(8, Math.ceil(d * 10));
-      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (stands(px, pz, r, walkOk, apart)) return { x: px, z: pz, d }; }
+      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (stands(px, pz, r, walkOk, apart, soft) && (!where || where(px, pz))) return { x: px, z: pz, d }; }
     }
     return null;
   }
@@ -347,8 +370,8 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
     for (let k = L > 0.01 ? -n : 0; k <= (L > 0.01 ? n : 0); k++) { const u = (k / n) * L; out.push(w > d ? [x + c * u, z - s2 * u] : [x + s2 * u, z + c * u]); }
     return { r, list: out };
   }
-  /** Is there room for a box w by d? walkOk: it may stand on a walking line. apart: metres to other things. */
-  function room(x, z, h, w, d, { walkOk = false, apart = 0.3 } = {}) { const D = discs(x, z, h, w, d); return D.list.every(([a, b]) => stands(a, b, D.r, walkOk, apart)); }
+  /** Is there room for a box w by d? walkOk: it may stand on a walking line. apart: metres to other things. soft: on a planted bed too. */
+  function room(x, z, h, w, d, { walkOk = false, apart = 0.3, soft = false } = {}) { const D = discs(x, z, h, w, d); return D.list.every(([a, b]) => stands(a, b, D.r, walkOk, apart, soft)); }
   /** Put a wide thing (w by d): add() and keep its whole box. */
   function addBox(t, x, z, h, v, w, d, extra = null) { const it = add(t, x, z, h, v, extra), D = discs(x, z, h, w, d); for (const [a, b] of D.list) mine.add(a, b, D.r); return it; }
   const ave = []; for (const l of net.lanes ?? []) if (l.main && l.kind === 'lane') for (let i = 0; i + 3 < l.pts.length; i += 2) ave.push([l.pts[i], l.pts[i + 1], l.pts[i + 2], l.pts[i + 3]]);
@@ -379,7 +402,13 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
       }
     }
   }
+  // doors and low windows (src/cover.js), by 4 m squares
+  const panes = new Map(), pane = (x, z) => Math.floor(x / 4) * 100003 + Math.floor(z / 4);
+  for (const o of ground.cover?.openings ?? []) { const k = pane(o.x, o.z); if (!panes.has(k)) panes.set(k, []); panes.get(k).push(o); }
+  /** a door or a low window in the wall at (x, z), behind a thing `half` wide to either side? */
+  const opening = (x, z, half) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of panes.get(pane(x + 4 * i, z + 4 * j)) ?? []) if (Math.hypot(o.x - x, o.z - z) < o.r + half + 0.35) return true; return false; };
   const P = {
+    opening, inLot,
     R, ground, net, collision, places, items, town, add, addBox, room, stands, settle, tally, facing, inRings,
     free, kerbSpot, frontage, onPlaza, headingOf, hash01, nearestSeg, polyLen, sampleAt, toWorld,
     /** nearest street (not service) / any road / walking line within 9 m of (x, z): { x, z (nearest point), d (m beyond its edge), ux, uz } or null */
@@ -402,19 +431,32 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
 
   if (R) {
     for (const p of R.pay) { const q = tally('pay', settle(p.x, p.z, SZ.pay)); if (q) add('pay', q.x, q.z, facing(q.x, q.z), hash01(Math.round(p.x), Math.round(p.z), 5) < 0.2 ? 1 : 0); } // v 1: kiosk (share ESTIMATE)
+    const hung = new Map(), here = (x, z) => Math.floor(x) * 100003 + Math.floor(z); // sign posts by square metres
+    const beside = (x, z, r, fits) => { let b = null, bd = r; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hung.get(here(x + i, z + j)) ?? []) { const d = Math.hypot(o.x - x, o.z - z); if (d < bd && fits(o)) { bd = d; b = o; } } return b; };
+    const high = (plates) => plates.reduce((s, q) => s + (q.kind === 'button' ? 0 : q.h), 0);
     for (const p of R.signs) {
-      // strapped to the lamp or signal pole it stands beside, else on its own post
-      let at = null, bd = RECORD.lampMount;
-      for (const L of lampAt) { const d = Math.hypot(L[0] - p.x, L[1] - p.z); if (d < bd && L[2] !== 1) { bd = d; at = { x: L[0], z: L[1], d: 0 }; } }
-      for (const L of poles) { const d = Math.hypot(L.x - p.x, L.z - p.z); if (d < bd) { bd = d; at = { x: L.x, z: L.z, d: 0 }; } }
-      const q = tally('signpost', at ?? settle(p.x, p.z, SZ.signpost, true, 0.15)); if (!q) continue;
+      // strapped to the lamp or signal pole it stands beside (to a path's lantern what goes under it), else on its own post
+      const plates = once(p.plates); let at = null, bd = RECORD.lampMount;
+      const full = (x, z, most) => high([...plates, ...(hung.get(here(x, z)) ?? []).flatMap((o) => (o.x === x && o.z === z ? o.plates : []))]) > most;
+      for (const L of lampAt) {
+        const d = Math.hypot(L[0] - p.x, L[1] - p.z); if (d >= bd) continue;
+        if (L[2] === 1 ? full(L[0], L[1], RECORD.lantern) : d > 1 && full(L[0], L[1], RECORD.mast)) continue;
+        bd = d; at = { x: L[0], z: L[1], d: 0 };
+      }
+      for (const L of poles) { const d = Math.hypot(L.x - p.x, L.z - p.z); if (d < bd && !(d > 1 && full(L.x, L.z, RECORD.mast))) { bd = d; at = { x: L.x, z: L.z, d: 0 }; } }
+      const way = (h) => (o) => Math.cos(o.h - h) > 0.6;
+      // another post a step away that looks the same way takes the plates too; one that looks elsewhere keeps its distance
+      const next = !at && p.dir !== null && beside(p.x, p.z, RECORD.oneStack, (o) => o.v === 0 && way(p.dir)(o) && once([...o.plates, ...plates]).length <= 4);
+      if (next) { tally('signpost', { d: 0 }); next.plates = once([...next.plates, ...plates]); continue; }
+      const own = () => settle(p.x, p.z, SZ.signpost, true, RECORD.oneStack, { soft: true }) ?? settle(p.x, p.z, SZ.signpost, true, 0.15, { soft: true });
+      const q = tally('signpost', at ?? own()); if (!q) continue;
       let h = p.dir;
-      if (h === null) { const s = nearestSeg(roadSegs, q.x, q.z, 0); h = s ? Math.atan2(s.ux, s.uz) : 0; }
+      if (h === null) { const s = nearestSeg(roadSegs, q.x, q.z, 0), right = s && (q.z - s.z) * s.ux > (q.x - s.x) * s.uz ? -1 : 1; h = s ? Math.atan2(s.ux * right, s.uz * right) : 0; } // toward the cars that keep to its side
       // records that share a pole and look the same way are one stack
-      const mate = at && items.find((o) => o.t === 'signpost' && o.v === 1 && o.x === q.x && o.z === q.z && Math.cos(o.h - h) > 0.6);
-      if (mate) { mate.plates = [...mate.plates, ...p.plates]; continue; }
-      const it = { t: 'signpost', x: q.x, z: q.z, h, v: at ? 1 : 0, plates: p.plates };
-      items.push(it); byType.sign.add(q.x, q.z, 0);
+      const mate = at && beside(q.x, q.z, 0.01, (o) => o.v === 1 && way(h)(o));
+      if (mate) { mate.plates = once([...mate.plates, ...plates]); continue; }
+      const it = { t: 'signpost', x: q.x, z: q.z, h, v: at ? 1 : 0, plates }, k = here(q.x, q.z);
+      items.push(it); byType.sign.add(q.x, q.z, 0); if (!hung.has(k)) hung.set(k, []); hung.get(k).push(it);
       if (!at) mine.add(q.x, q.z, SZ.signpost);
     }
   }

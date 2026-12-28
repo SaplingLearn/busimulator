@@ -18,7 +18,7 @@ export function claim(S) {
   const line = (x, z, h) => {
     const s = Math.sin(h), c = Math.cos(h), pts = ALONG.map((v) => [x + s * v, z + c * v]);
     if (pts.some(([a, b]) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of there.get(key(a + i, b + j)) ?? []) if (Math.hypot(q[0] - a, q[1] - b) < 0.3) return true; return false; })) return;
-    if (S.claimAt(x, z, 1.7, id) || !pts.every(([a, b]) => S.free(a, b, 0.12) && Math.abs(S.y(a, b) - S.y(x, z)) < 0.3) || !S.claim(id, x, z, 0.3, { h })) return;
+    if (S.claimAt(x, z, 1.7, id) || !pts.every(([a, b]) => S.free(a, b, 0.12) && !S.buildingAt(a, b) && S.collision.isFree(a, b, 0.15) && Math.abs(S.y(a, b) - S.y(x, z)) < 0.3) || !S.claim(id, x, z, 0.3, { h })) return;
     for (const q of pts) { const k = key(...q); if (!there.has(k)) there.set(k, []); there.get(k).push(q); }
   };
   for (const run of bayRuns(S, (x, z) => { if (inStuviLot(x, z) || kcbZone(x, z) || gasZone(x, z)) return false; const on = S.surface(x, z); return on === 'parking' || (on === 'base' && S.cover(x, z) === 'lot'); })) for (const l of run.lines) line(l.x, l.z, run.h);

@@ -7,6 +7,7 @@
 //   LAMP_GLSL                             the light of the street's lamps on everything lit, at night
 //   updateLook(clock)                     once a frame, from src/daynight.js
 import * as THREE from 'three';
+import { MARKS_TILE } from './look-grain.js';
 
 /** A uniform's value that stays ONE object in every material (three.js clones a shader's uniforms). */
 const shared = (value) => { value.clone = () => value; return value; };

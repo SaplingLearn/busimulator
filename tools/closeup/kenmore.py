@@ -22,7 +22,7 @@ G = None
 _COLOURS = """painted_8c7a60 painted_14161a painted_857762 brick_a56c64 brick_a06552 brick_8a6a5e brick_9c5a4a brick_9a5a48 trim_stone_c6b8a8 stucco_c6b8a8 trim_stone_c6b8a8
     trim_stone_ddd6c9 stucco_ddd6c9 painted_34363a painted_34363a painted_3a3f44 painted_4b463a painted_3b3430 metal_6e7073
     panel_edeeee panel_72767b panel_7c8083 panel_8b9095 trim_concrete_c4c5c3 trim_concrete_b4b3ad painted_2e2b2a paving_6e6e6c
-    trim_stone_c0b19b trim_stone_c0b19b stucco_c9ad99 trim_stone_cfc2a6 painted_6a5b50 painted_e4dbc4 brick_e2dac8 trim_stone_e2dac8
+    trim_stone_c0b19b trim_stone_c0b19b ashlar_large_c9ad99 trim_stone_b3988a trim_stone_d6bcaa painted_3d3936 painted_6b625a painted_5a4c42 painted_7d6c60 trim_stone_cfc2a6 painted_6a5b50 painted_e4dbc4 brick_e2dac8 trim_stone_e2dac8
     stucco_ceb99f painted_35312e""".split()
 PLAIN = {name: tuple(int(name[-6:][k:k + 2], 16) for k in (0, 2, 4)) for name in _COLOURS}
 PLAIN["glass_blind"] = (126, 136, 142)          # a pane with its pale shade down
@@ -627,9 +627,11 @@ def base_wall(T, f, a, b, BR, CO):
     n = max(1, round((b - a) / 5.2))
     for k in range(n):
         s = a + (b - a) * (k + .5) / n
-        f.box(T.far, "kit_dark", s - .3, s + .3, .3, 3.1, 0, .012, "f")
-        for i in range(7):
-            f.rect(T.m, "painted_2e2b2a", s - .3, s + .3, .4 + .39 * i, .58 + .39 * i, .04)
+        w = f.wall(s - .36, s + .36)                           # louvres in a steel frame
+        q = K.Rect(0, w.L, .3, 3.1)
+        w.rect(T.far, "painted_3d3936", .05, w.L - .05, .35, 3.05, .012)
+        K.frame(T.far, w, "painted_6b625a", q, q.grow(-.06), .05, 0, returns="o")
+        K.louvre(T.m, w, q.grow(-.05), "painted_6b625a", pitch=.13, rim=.012, depth=.04)
     f.box(T.far, "painted_2e2b2a", a, b, KT_POD + .28, KT_POD + .34, -.12, -.08, "ftb")     # the terrace's thin rail
 
 
@@ -793,9 +795,12 @@ def buckminster(T, raw):
     way = next(c for c, k in bays if k == "entry")
     w0, w1 = way - 2.5, way + 2.5                              # the wall is open here behind the entrance
     for a, b in ((s0, w0), (w1, f.L)):
-        f.rect(T.mesh, "stucco_c9ad99", a, b, -.2, 1.75, .06)
-        f.lid(T.mesh, "stucco_c9ad99", a, b, 1.75, 0, .06)
-    f.end(T.mesh, "stucco_c9ad99", s0, -.2, 1.75, 0, .06)
+        f.rect(T.mesh, "ashlar_large_c9ad99", a, b, -.2, 1.75, .06)
+        f.lid(T.mesh, "ashlar_large_c9ad99", a, b, 1.75, 0, .06)
+    for a, b in ((s0, w0), (w1, f.L)):                         # its foot and its moulded top
+        f.box(T.far, "trim_stone_b3988a", a, b, -.2, .3, .06, .1, "ft")
+        f.box(T.far, "trim_stone_d6bcaa", a, b, 1.62, 1.78, .06, .13, "ftb")
+    f.end(T.mesh, "ashlar_large_c9ad99", s0, -.2, 1.75, 0, .06)
     hs = holes(T, f, LI, 1.75, BU_BASE, [(*S1, b1), (*S2, b2)], s0, w0, .2) + holes(T, f, LI, 4.75, BU_BASE, [(*S2, b2)], w0, w1, .2)
     hs += holes(T, f, LI, 1.75, BU_BASE, [(*S1, b1), (*S2, b2)], w1, f.L, .2)
     F.courses(T, f, "painted_857762", s0, f.L, 1.75, BU_BASE - .2, .62, hs + [(w0, w1, 0, 5.72)])
@@ -954,7 +959,9 @@ def entrance(T, f, c, TR):
     pier, top = 1.05, 5.72
     for a, b in ((0, pier), (W - pier, W)):
         g.box(T.mesh, DK, a, b, -.2, 4.75, back, 0, "flr")
-        g.box(T.far, L, a + .22, b - .22, 1.0, 4.35, 0, .02, "f")
+        q = K.Rect(a + .2, b - .2, .95, 4.4)                   # a sunk panel in a moulded rim
+        g.rect(T.far, "painted_5a4c42", q.u0, q.u1, q.y0, q.y1, .008)
+        K.frame(T.far, g.wall(0, W), "painted_7d6c60", q, q.grow(-.07), .035, 0, returns="")
         g.box(T.far, DK, a - .05, b + .05, -.2, .55, 0, .07, "flrt")
     g.box(T.mesh, DK, 0, W, 4.75, top - .2, back, .03, "flrb")
     g.box(T.mesh, DK, -.12, W + .12, top - .2, top, back, .24, "flrtb")

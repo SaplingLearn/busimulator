@@ -26,7 +26,7 @@
 //      extra track. The portal is where the two main tracks end in the east: OpenStreetMap stops
 //      the surface rails where the line goes into tunnel.
 
-import { ROAD_Y, RAIL_DROP, RESERVATION } from './surface-levels.js';
+import { ROAD_Y, RAIL_DROP, RAIL_PAVING_Y, RESERVATION, CROSSING_END } from './surface-levels.js';
 import { toWorld, fromWorld } from './frame.js';
 
 /**
@@ -659,7 +659,7 @@ export function buildTransitLayout(ground, D = DIMS) {
   };
   // edges: every piece of the reservation's edge between the crossings, both sides; barriers: those with something on them;
   // middle: the runs of fence between the tracks
-  const edges = [], barriers = [], middle = [], blocks = [...gapBlocks, ...stops.map((x) => [x.s0, x.s1])];
+  const TIP = 3, edges = [], barriers = [], middle = [], blocks = [...gapBlocks, ...stops.map((x) => [x.s0, x.s1])];
   const both = (v, side) => (v && typeof v === 'object' ? v[side] : v) ?? null;
   for (const e of EDGE_STRETCHES) {
     for (const [s0, s1] of runsBetween(where[e.from], where[e.to], blocks)) {
@@ -668,7 +668,11 @@ export function buildTransitLayout(ground, D = DIMS) {
       for (const side of [1, -1]) {
         const walk = stops.some((st) => st.reach && ((Math.abs(st.s0 - s1) < 0.01 && st.reach[side].includes('east')) || (Math.abs(st.s1 - s0) < 0.01 && st.reach[side].includes('west'))));
         const style = walk ? WALK.fence : island ? null : both(e.fence, side);
-        edges.push({ s0, s1, side, style, guard: !!e.guard && !island, verge: walk ? 'walk' : island && s1 - s0 >= STUB ? null : e.verge });
+        const verge = walk ? 'walk' : island && s1 - s0 >= STUB ? null : e.verge, edge = { side, style, guard: !!e.guard && !island };
+        // the tip of the median beside a crossing is paved: people wait there, and loose stone or grass would lie in the walk's way
+        const a = verge && verge !== 'walk' && between(s0, -1) ? s0 + TIP : s0, b = verge && verge !== 'walk' && between(s1, 1) ? s1 - TIP : s1;
+        if (b - a < TIP / 2) edges.push({ s0, s1, ...edge, verge: a > s0 || b < s1 ? null : verge });
+        else for (const [p, q, v] of [[s0, a, null], [a, b, verge], [b, s1, null]]) if (q - p > 0.01) edges.push({ s0: p, s1: q, ...edge, verge: v });
         if (style) barriers.push({ s0, s1: Math.abs(s1 - where[e.to]) < 0.01 ? s1 - (e.short?.[side] ?? 0) : s1, side, kind: style === 'jersey' ? 'jersey' : 'fence', style, guard: !!e.guard });
       }
     }
@@ -799,6 +803,12 @@ export function buildTransitLayout(ground, D = DIMS) {
     return s > fenceEnd ? RESERVATION.innerJersey : RESERVATION.inner;
   };
 
+  /** How much higher than elsewhere the ballast lies at chainage s: it is banked up against the headers of the crossings. */
+  const bedLift = (s) => {
+    let d = Infinity; for (const g of gapList) d = Math.min(d, s < g.s0 ? g.s0 - s : Math.max(0, s - g.s1));
+    return (RAIL_PAVING_Y + RAIL_DROP - 0.03 - D.ballastTop) * (1 - Math.max(0, Math.min(1, (d - CROSSING_END.head) / CROSSING_END.fall)));
+  };
+
   return {
     D, length, outside, step, at, project, profileY: heightAt,
     centre: { X, Z, OX, OZ, N },
@@ -809,7 +819,7 @@ export function buildTransitLayout(ground, D = DIMS) {
     stops,
     fences,
     barriers, edges, middle,
-    fenceEnd, platformY, bedEdge,
+    fenceEnd, platformY, bedEdge, bedLift,
     slow: slowZones(gapList, stops),
     poles, outerPoles,
     walls,

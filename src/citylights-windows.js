@@ -331,7 +331,7 @@ function litShare(d, i) {
 /** wallNumbers() of the wall quad i lies on. */
 function numbersOf(d, i) {
   const w = Math.hypot(d.ux[i], d.uz[i]) * Math.sign(d.vy[i]) || 1;
-  return wallNumbers(d.x[i] + d.ux[i] / 2, d.z[i] + d.uz[i] / 2, -d.uz[i] / w, d.ux[i] / w);
+  return wallNumbers(d.x[i] + d.ux[i] / 2, d.z[i] + d.uz[i] / 2, -d.uz[i] / w, d.ux[i] / w, d.band[i] === BAND_PLAIN);
 }
 const isHome = (d, i) => numbersOf(d, i)[0] % 2 === 0;
 

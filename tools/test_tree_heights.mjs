@@ -80,8 +80,8 @@ const own = pts.filter((p) => !p.close && !known(p));
 const deep = (p) => p.what === 'hedge, shrub or fence' && landY(p.x, p.z) < -0.02 && p.hits.some((h) => h.y > p.y && h.y < p.y + 0.75);
 check(own.filter((p) => !(Math.abs((near(p)?.y ?? 99) - p.y) <= TOL) && !deep(p)).map((p) => say(p, `; there is: ${shown(p)}`)), 'everything has ground at its foot', own.length);
 check(own.filter((p) => near(p)?.of === 'water').map((p) => say(p)), 'nothing stands on the water');
-// (a flyover's lamps stand in its barrier; between the trees of a bed grow the low shrubs of its model)
-const least = (p) => (p.what === 'lamp' && near(p)?.of === 'deck' ? 0.9 : soilY(p.x, p.z) ? 0.5 : TOL);
+// (a flyover's lamps and signs stand in its barrier; between the trees of a bed grow the low shrubs of its model)
+const least = (p) => ((p.what === 'lamp' || p.what === 'signpost') && near(p)?.of === 'deck' ? 0.9 : soilY(p.x, p.z) ? 0.5 : TOL);
 check(own.filter((p) => p.hits.some((h) => h.y > p.y + least(p) && h.y < p.y + p.size)).map((p) => say(p, `; there is: ${shown(p)}`)), 'nothing goes up through a deck, a roof, an awning, a stoop or the soil of a bed');
 check(trees.filter((p) => p.t.kind !== 'shrub').map((p) => [p, intoDeck(p.t, D)]).filter(([, d]) => d && d.over > 0.5).map(([p, d]) => say(p, `: ${d.over.toFixed(1)} m into ${d.leg.id}`)), 'no crown grows through a bridge or a flyover', trees.length);
 check(trees.filter((p) => p.t.kind !== 'shrub' && (D.over(p.x, p.z) < p.t.h || D.cut.open(p.x, p.z, 0.3) || D.banked(p.x, p.z, 0.2))).map((p) => say(p)), 'no tree under a deck, in the cutting or on the bank of a raised road');

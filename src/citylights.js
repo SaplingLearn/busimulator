@@ -45,8 +45,8 @@ import { addFrontLight, addPointLight, addStreetLight, addTowerLight, addUnderLi
 // pole, a pair of banners); spacing is a low-confidence estimate.
 export const LAMPS = {
   street: {
-    classes: ['primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street'],
-    mainClasses: ['primary', 'secondary', 'tertiary'], // the full-size lamp; the rest get the short one
+    classes: ['trunk', 'primary', 'secondary', 'tertiary', 'trunk_link', 'unclassified', 'residential', 'living_street'],
+    mainClasses: ['trunk', 'primary', 'secondary', 'tertiary', 'trunk_link'], // the full-size lamp; the rest get the short one
     wideWidthMajor: 8.5,   // main streets at least this wide get lamps on both sides, staggered
     wideWidth: 11,         // other streets need this width for both sides
     spacingMin: 25, spacingMax: 30,   // metres along a side of a main street (per street, seeded)
@@ -54,6 +54,7 @@ export const LAMPS = {
     kerbOffset: 0.7,       // beyond half the road width
     minGap: 9,             // no two lamps closer than this
     recordGap: 20,         // no lamp by rule this close to a recorded one
+    asideReach: 4,         // so far a recorded lantern may step off the asphalt of a drive or a car park
     hole: 26, holeMain: 24, // Boston, whose list is nearly whole: a lamp by rule only where a street has none within so many metres (ESTIMATE)
     // heights, arms and lanterns: src/lamp-looks.js
     bannerShare: 0.8,      // Comm Ave lamps carrying a pair of banners (src/banner-art.js), on the BU stretch only:
@@ -705,7 +706,7 @@ export async function createCityLights(ctx) {
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
   const api = {
-    lamps, lampY0, lampDirs, lampHeads, banners, bannerY, group, footprints, headPoints: { n: nH, x: heads.map((h) => h.x), y: heads.map((h) => h.y), z: heads.map((h) => h.z) },
+    lamps, lampY0, lampDirs, lampHeads, lampLooks: placed.map((L) => L.look), banners, bannerY, group, footprints, headPoints: { n: nH, x: heads.map((h) => h.x), y: heads.map((h) => h.y), z: heads.map((h) => h.z) },
     /** every light that falls on the street, for bakeLamps() of src/look-fields.js; y: above the ground or deck it lights */
     lights: [...heads.filter((h) => h.light).map(({ x, y, z, light, thr, floor }) => ({ x, y: y - (floor ?? 0), z, light, thr })),
       ...(chapel ? [{ x: chapel.front.x, y: CHAPEL.bounce.y, z: chapel.front.z, thr: CHAPEL.bounce.thr, own: { ...CHAPEL.bounce, color: GLOW.colors.chapel, facing: [chapel.front.nx, chapel.front.nz] } }] : []),

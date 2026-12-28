@@ -47,7 +47,7 @@
 // side and closed ground on the other.
 
 import { baked } from './baked.js';
-import { ROAD_Y, KERB_WIDTH, RAIL_BED_Y, RAIL_PAVING_Y, RESERVATION } from './surface-levels.js';
+import { ROAD_Y, KERB_WIDTH, RAIL_BED_Y, RAIL_PAVING_Y, RESERVATION, CROSSING_END } from './surface-levels.js';
 export { ROAD_Y, KERB_WIDTH, RAIL_BED_Y, RAIL_PAVING_Y, RESERVATION };
 
 export const KERB_CAP = 4;
@@ -294,6 +294,15 @@ export function createSurface({ ground, layout = null, net = null, collision = n
         const far = Math.max(...reach) + 0.3;
         if (far > out + 0.3) band(g.s0, g.s1, (s) => side > 0 ? [H(s) + out - 0.05, H(s) + far] : [-(H(s) + far), -(H(s) + out - 0.05)], 880, true, 'xing');
       }
+      // before and behind it the bed rises to the paving: the header, and the ballast banked up against it
+      for (const [s, e] of [[g.s0, -1], [g.s1, 1]]) {
+        const { head, fall } = CROSSING_END, S = [s, s + e * head, s + e * (head + fall)], Y = [RAIL_PAVING_Y, RAIL_PAVING_Y, RAIL_BED_Y];
+        if (S[2] < sTop || S[2] > end) continue;
+        for (const k of [0, 1]) {
+          const w = [S[k], S[k + 1]].map((t) => H(t) + layout.bedEdge(t)), a = [...at(S[k], -w[0]), Y[k]], b = [...at(S[k + 1], -w[1]), Y[k + 1]], c = [...at(S[k + 1], w[1]), Y[k + 1]], d = [...at(S[k], w[0]), Y[k]];
+          facet3('rail', a, b, c, true); facet3('rail', a, c, d, true);
+        }
+      }
       const ss = runs(g.s0, g.s1), bh = D.ballastHalf;
       for (let k = 0; k + 1 < ss.length; k++) {
         for (const [l0, l1, y0, y1] of [[-1, 1, RAIL_PAVING_Y, RAIL_PAVING_Y], [1, 2, RAIL_PAVING_Y, ROAD_Y], [-2, -1, ROAD_Y, RAIL_PAVING_Y]]) {
@@ -498,9 +507,20 @@ export function createSurface({ ground, layout = null, net = null, collision = n
         // centre of the arc: from the tangent point, towards the sidewalk (left)
         const ox = ax + uz * r, oz = az - ux * r, steps = Math.max(2, Math.min(9, Math.ceil(turn * Math.sqrt(r) * (nearLine(cx, cz) ? 1.7 : 0.9))));
         let px = ax, pz = az; const a0 = Math.atan2(az - oz, ax - ox);
+        /** Where the kerb bends a little on the way to the tangent point: the kerb itself up to there, or a strip of sidewalk stays out in the road. */
+        const bent = (dir) => {
+          const out = []; let left = leg, k = dir < 0 ? i : (i + 1) % n; if (left <= (dir < 0 ? sl : tl)) return null;
+          for (let g = 0; g < 22 && k >= 0 && k < n; g++) {
+            const o = l.segs[k], ol = hyp(o.bx - o.ax, o.bz - o.az), h = Math.min(1, left / ol), f = dir < 0 ? 1 - h : h;
+            out.push(o.ax + (o.bx - o.ax) * f, o.az + (o.bz - o.az) * f); if (left <= ol) return out;
+            left -= ol; k += dir; if (l.closed) k = (k + n) % n;
+          }
+          return null;
+        }, before = bent(-1), after = bent(1);
         for (let k = 1; k <= steps; k++) {
           const a = a0 - (turn * k) / steps, qx = ox + Math.cos(a) * r, qz = oz + Math.sin(a) * r;
-          let q = [cx, cz, px, pz, qx, qz]; const c = convexity(q);
+          let q = [cx, cz, px, pz, qx, qz]; if (k === 1 && before) q = hull([cx, cz, ...before, qx, qz]); else if (k === steps && after) q = hull([cx, cz, px, pz, ...after]);
+          const c = convexity(q);
           if (c) addPiece({ q: c > 0 ? q : reversed(q), open: true, rank: Math.max(s.piece.rank, t.piece.rank), road: s.piece.road >= 0 ? s.piece.road : t.piece.road, s0: 0, s1: 0, kind: 'corner' });
           px = qx; pz = qz;
         }

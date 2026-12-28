@@ -213,6 +213,26 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
 
   yield; // a frame may pass here (src/baked.js inSteps)
   // ---- hotspots --------------------------------------------------------------------------------
+  // grass from public/data/ground.json areas.grass (when given): lawns are only where grass is drawn
+  let lawns = null; // (asked for the first time, not at the start: with the baked places few ask)
+  const grassAreas = () => lawns ??= (ground?.areas?.grass ?? []).map((poly) => {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    const r0 = poly[0];
+    for (let k = 0; k < r0.length; k += 2) { x0 = Math.min(x0, r0[k]); x1 = Math.max(x1, r0[k]); z0 = Math.min(z0, r0[k + 1]); z1 = Math.max(z1, r0[k + 1]); }
+    return { poly, x0, x1, z0, z1 };
+  });
+  const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const zi = r[i + 1], zj = r[j + 1]; if ((zi > z) !== (zj > z) && x < (r[j] - r[i]) * (z - zi) / (zj - zi) + r[i]) c = !c; } return c; };
+  const onGrass = (x, z) => {
+    const grass = grassAreas();
+    if (!grass.length) return true;
+    for (const g of grass) {
+      if (x < g.x0 || x > g.x1 || z < g.z0 || z > g.z1) continue;
+      let c = false;
+      for (const r of g.poly) if (inRing(r, x, z)) c = !c; // holes flip it back
+      if (c) return true;
+    }
+    return false;
+  };
   const { hotspots, riverNode } = baked('people-hotspots', () => {
   const hotspots = [];
   const nodesWithin = (x, z, r) => { const a = []; for (let n = 0; n < nN; n++) if (deg(n) && (nX[n] - x) ** 2 + (nZ[n] - z) ** 2 <= r * r) a.push(n); return Int32Array.from(a); };
@@ -244,24 +264,6 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   }
   // lawns: the river lawn (roadnet.places 'lawn', a long strip along `heading`) and BU Beach;
   // points of open grass, off paths, roads and bike paths
-  // grass from public/data/ground.json areas.grass (when given): lawns are only where grass is drawn
-  const grass = (ground?.areas?.grass ?? []).map((poly) => {
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    const r0 = poly[0];
-    for (let k = 0; k < r0.length; k += 2) { x0 = Math.min(x0, r0[k]); x1 = Math.max(x1, r0[k]); z0 = Math.min(z0, r0[k + 1]); z1 = Math.max(z1, r0[k + 1]); }
-    return { poly, x0, x1, z0, z1 };
-  });
-  const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const zi = r[i + 1], zj = r[j + 1]; if ((zi > z) !== (zj > z) && x < (r[j] - r[i]) * (z - zi) / (zj - zi) + r[i]) c = !c; } return c; };
-  const onGrass = (x, z) => {
-    if (!grass.length) return true;
-    for (const g of grass) {
-      if (x < g.x0 || x > g.x1 || z < g.z0 || z > g.z1) continue;
-      let c = false;
-      for (const r of g.poly) if (inRing(r, x, z)) c = !c; // holes flip it back
-      if (c) return true;
-    }
-    return false;
-  };
   const lawnPts = (inside) => {
     const pts = [];
     for (let z = Math.floor(inside.z0); z <= inside.z1; z += 3) for (let x = Math.floor(inside.x0); x <= inside.x1; x += 3) {
@@ -842,6 +844,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     out.x = h.pts[k] + (rng() - 0.5) * 1.5; out.z = h.pts[k + 1] + (rng() - 0.5) * 1.5;
     return (collision.forPlayer ?? collision).isFree(out.x, out.z, 0.6) ? out : null; // (furniture, trees and hedges too)
   }
+  const inBed = (x, z) => grassAreas().length > 0 && (onGrass(x, z) || onGrass(x + 1.1, z) || onGrass(x - 1.1, z) || onGrass(x, z + 1.1) || onGrass(x, z - 1.1));
   function plazaPoint(hi, rng, out) {
     const h = hotspots[hi];
     if (h.kind === 'lawn') return lawnPoint(hi, rng, out);
@@ -854,7 +857,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
       for (const a of AVOID) if (hyp(a.x - x, a.z - z) < a.r + 1.4) clash = true;
       for (const b of benches) if (hyp(b.x - x, b.z - z) < 2.2) clash = true;
       for (const r2 of racks) if (hyp(r2.x - x, r2.z - z) < 1.8) clash = true;
-      if (clash) continue;
+      if (clash || inBed(x, z)) continue; // (not in a bed, among its shrubs)
       out.x = x; out.z = z;
       return out;
     }

@@ -683,6 +683,14 @@ def under_vents(f, wins):
         f.w.rect(f.d, "cum_com_joint", u - .5, u + .5, y, y + .16, .012)
 
 
+def cooler_grille(m, w, u, y, o):
+    """The slatted face of an air conditioner .64 wide and .44 high that stands out to o."""
+    w.rect(m, "kit_grey", u - .29, u + .29, y + .03, y + .41, o + .004)
+    for k in range(5):
+        w.rect(m, "kit_dark", u - .26, u + .12, y + .06 + .067 * k, y + .09 + .067 * k, o + .008)
+    w.rect(m, "kit_dark", u + .17, u + .25, y + .28, y + .36, o + .008)
+
+
 def lawn_wall(f, u0, u1, top, ground, second, third, gaps=()):
     """The lawn side: granite panels under a thin white ledge, cream panels above, a dark metal roof edge."""
     f.field("cum_com_plinth_paint", u0, u1, -.3, .35, [cut_at(h, 0, .35) for h in ground if h.y0 < .35])
@@ -718,6 +726,7 @@ def west_wing(f, top):
     f.lamp_at(mid, 3.95)
     for u in (9.0, 29.5, 43.0):                              # air conditioners in the ground windows
         f.w.box(f.d, "kit_white", u - .32, u + .32, 1.06, 1.5, -.1, .22, "flrtb")
+        cooler_grille(f.d, f.w, u, 1.06, .22)
     # (the banks before the basement, their rails and windows: com_plaza.py)
 
 
@@ -882,6 +891,7 @@ def mall(f, top):
         if first or k > 4:
             for x in ((u - half * .55),) if k % 2 else ():
                 f.w.box(f.d, "kit_white", x - .33, x + .33, 1.05, 1.5, BACK - .1, SHOW + .15, "flrtb")
+                cooler_grille(f.d, f.w, x, 1.05, SHOW + .15)
     f.leaf(2.47, .95, 2.15, "cum_door_blue", white, o=BACK - .1)
     piers = [(u, .75, None) for u in cuts[2:4] + cuts[6:-1]]
     for a, c in ((0, 5.0), (26.3, 31.3)):                         # pavilions: double piers over the parapet, stepped caps

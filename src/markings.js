@@ -196,16 +196,19 @@ export async function createMarkings(ctx) {
     if (west) line(L, pts, -TRACK_W / 2 - 0.075, 0.15, col.granite);     // sidewalk-side kerb
     if (!link) counts.tracks++;
   }
+  for (const [x, z, ux, uz] of tracks.ends) rect(L, x, z, ux, uz, 0, 0.15, -TRACK_W / 2 - 0.15, TRACK_W / 2 + 0.15, col.granite);
   const walks = (net.crosswalks ?? []).filter((c) => c.style !== 'none').map((c) => { const L = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]) || 1; return { x: c.a[0], z: c.a[1], ux: (c.b[0] - c.a[0]) / L, uz: (c.b[1] - c.a[1]) / L, L, half: c.width / 2 + 0.35 }; });
   const onWalk = (x, z) => walks.some((c) => { const s = (x - c.x) * c.ux + (z - c.z) * c.uz; return s > -0.3 && s < c.L + 0.3 && Math.abs((z - c.z) * c.ux - (x - c.x) * c.uz) < c.half; }); // (one kind of paint at a place)
   for (const pts of tracks.road) for (const s of [-1, 1]) dashed(Lr, pts, s * TRACK_W / 2, LINE_W, col.white, 0.6, 0.6, onWalk); // (only what lies on the road shows)
 
-  // across a side street, from one track to the next: two dashed lines
+  // across a side street, from one track to the next: two dashed lines (green paint has its own white blocks along both edges)
+  const greenAt = (net.marks?.fields ?? []).filter(([c]) => /reen/.test(MARK_COLORS[c])).map(([, ...p]) => { let x = 0, z = 0, r = 0; for (let i = 0; i < p.length; i += 2) { x += (2 * p[i]) / p.length; z += (2 * p[i + 1]) / p.length; } for (let i = 0; i < p.length; i += 2) r = Math.max(r, Math.hypot(p[i] - x, p[i + 1] - z)); return [x, z, r + 0.7]; });
+  const onGreen = (x, z) => greenAt.some(([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < r * r);
   for (const b of net.bikeways) {
     if (b.kind !== 'connector' || b.length < 4) continue;
     const to = b.next.some((i) => net.bikeways[i]?.kind === 'track'), from = net.bikeways.some((x) => x.kind === 'track' && x.next.includes(b.id));
     if (!to || !from) continue;
-    for (const s of [-1, 1]) dashed(Lr, b.pts, s * TRACK_W / 2, LINE_W, col.white, 0.6, 0.6, onWalk);
+    for (const s of [-1, 1]) dashed(Lr, b.pts, s * TRACK_W / 2, LINE_W, col.white, 0.6, 0.6, (x, z) => onWalk(x, z) || onGreen(x, z));
     counts.trackCrossings = (counts.trackCrossings ?? 0) + 1;
   }
 
