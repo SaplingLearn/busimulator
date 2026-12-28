@@ -26,6 +26,9 @@ What chunk 3 ADDS that the repo does not have: the GSU's three separate outdoor 
 
 ## Marsh Plaza
 
+(27 December 2026: looked at anew in `../marsh-plaza.md`; where the two differ, that one holds: the seal is 3.3 m across, the beds lie at
+ground level, there are two flagpoles.)
+
 Position: gap in the north building wall in front of Marsh Chapel, 735 Comm Ave, at St Mary's St.
 Centre about -71.10656 / 42.35054. Three-sided room open only to the street (cloisters east and
 west tie the chapel to CAS and Theology) (READ, SAH Archipedia).
