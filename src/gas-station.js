@@ -42,11 +42,13 @@ const WAYS = {
   ],
   added: [{ w: 5.2, pts: [12.2, 8.9, 18.2, 8.9, 18.2, 25.4] }, { w: 4.4, pts: [-3.7, 9.2, -6, 9.8, -14.9, 9.9] }],
 };
-/** For tools/patch_ground.mjs, on roads whose first values are back: the ways in as they are. */
+/** For tools/patch_ground.mjs, on roads whose first values are back: the ways in as they are. The map's own values stay in gasW and
+ *  gasPts (w0 and pts0 are those of the widened carriageways, which keep their edge at the reservation). */
+export const gasBack = (r) => { if (r.gasPts) { r.w = r.gasW; r.pts = r.gasPts; delete r.gasW; delete r.gasPts; } return r; };
 export function gasWays(roads) {
   const near = (a, x, z) => { const [p, q] = gasAt(...a); return Math.hypot(p - x, q - z) < 0.6; }, r1 = (v) => Math.round(v * 10) / 10, round = (p) => flat(p).map(r1);
   let n = 0;
-  for (const r of roads) if (r.k === 'service') for (const m of WAYS.moved) if (near(m.from, r.pts[0], r.pts[1]) && near(m.to, r.pts.at(-2), r.pts.at(-1))) { r.w0 = r.w; r.pts0 = r.pts; r.w = m.w; r.pts = round(m.pts); n++; }
+  for (const r of roads) if (r.k === 'service') for (const m of WAYS.moved) if (near(m.from, r.pts[0], r.pts[1]) && near(m.to, r.pts.at(-2), r.pts.at(-1))) { r.gasW = r.w; r.gasPts = r.pts; r.w = m.w; r.pts = round(m.pts); n++; }
   if (n === WAYS.moved.length) for (const a of WAYS.added) roads.push({ k: 'service', w: a.w, pts: round(a.pts), gas: 1 });
   return n;
 }

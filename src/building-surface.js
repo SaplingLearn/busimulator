@@ -57,10 +57,10 @@ const KINDS = {
   ashlar: kind({ h: 0.406, l: 0.84, jh: 0.005, jl: 0.005, off: -1, tone: 0.035, relief: 0.002, joint: 0.72, grain: [0.055, 0.045, 0.01, 0.03] }),
   ashlar_large: kind({ h: 0.61, l: 1.42, jh: 0.006, jl: 0.006, off: -1, tone: 0.028, relief: 0.002, joint: 0.74, grain: [0.055, 0.045, 0.006, 0.03] }),
   block: kind({ h: 0.38, l: 0.56, jh: 0.005, jl: 0.005, off: 0.5, tone: 0.035, relief: 0.002, joint: 0.72, grain: [0.035, 0.05, 0, 0.02] }),
-  sandstone: kind({ h: 0.3, l: 0.62, jh: 0.007, jl: 0.007, off: -1, tone: 0.08, relief: 0.003, joint: 0.72, grain: [0.06, 0.06, 0.05, 0.02] }),
-  rustic: kind({ h: 0.45, l: 1.05, jh: 0.024, jl: 0.02, off: 0.5, tone: 0.03, relief: 0.014, joint: 0.55, grain: [0.045, 0.045, 0.03, 0.02] }),
+  sandstone: kind({ h: 0.3, l: 0.62, jh: 0.007, jl: 0.007, off: -1, tone: 0.08, relief: 0.003, joint: 0.72, grain: [0.06, 0.06, 0.018, 0.02] }),
+  rustic: kind({ h: 0.45, l: 1.05, jh: 0.024, jl: 0.02, off: 0.5, tone: 0.03, relief: 0.014, joint: 0.55, grain: [0.045, 0.045, 0.01, 0.02] }),
   granite: kind({ h: 0.46, l: 1.1, jh: 0.007, jl: 0.007, off: -1, tone: 0.05, relief: 0.003, joint: 0.66, tile: 0.7, grain: [0.13, 0.04, 0, 0.16] }),
-  brownstone: kind({ h: 0.4, l: 0.8, jh: 0.004, jl: 0.004, off: -1, tone: 0.05, relief: 0.0018, joint: 0.7, grain: [0.05, 0.07, 0.07, 0.03] }),
+  brownstone: kind({ h: 0.4, l: 0.8, jh: 0.004, jl: 0.004, off: -1, tone: 0.05, relief: 0.0018, joint: 0.7, grain: [0.05, 0.07, 0.025, 0.03] }),
   rockface: kind({ h: 0.28, l: 0.52, jh: 0.014, jl: 0.013, off: -1, tone: 0.08, relief: 0.014, lap: -0.022, joint: 0.58, tile: 0.9, grain: [0.09, 0.2, 0, 0.08] }),
   // concrete
   boards: kind({ h: 0.145, l: 2.4, jh: 0.0045, jl: 0.004, off: -1, tone: 0.045, relief: 0.0016, joint: 0.74, tile: 1.3, grain: [0.035, 0.05, 0.09, 0.03] }),
@@ -79,8 +79,8 @@ const KINDS = {
   gravel: kind({ tile: 1.1, grain: [0.22, 0.1, 0, 0.3], dirt: 0 }),
   membrane: kind({ h: 2.1, l: 11, jh: 0.03, jl: 0.03, off: -1, tone: 0.04, relief: 0.002, joint: 0.82, tile: 2.3, grain: [0.03, 0.09, 0, 0.03], dirt: 0 }),
   // pieces: no joints, so a sill or a cornice doesn't get cut at random
-  trim_stone: kind({ joint: 0.8, grain: [0.05, 0.05, 0.03, 0.02] }),
-  trim_brown: kind({ joint: 0.8, grain: [0.05, 0.07, 0.07, 0.03] }),
+  trim_stone: kind({ joint: 0.8, grain: [0.05, 0.05, 0.008, 0.02] }),
+  trim_brown: kind({ joint: 0.8, grain: [0.05, 0.07, 0.025, 0.03] }),
   trim_concrete: kind({ joint: 0.8, tile: 1.3, grain: [0.05, 0.06, 0, 0.06] }),
   trim_granite: kind({ tile: 0.7, grain: [0.13, 0.04, 0, 0.16] }),
   painted: kind({ tile: 1.6, grain: [0.012, 0.03, 0, 0], dirt: 0.35, tint: 0.3 }),
@@ -123,12 +123,12 @@ const BY_NAME = {
   gsu_concrete: 'aggregate', gsu_reveal: 'aggregate', concrete_fin: 'trim_concrete', photonics_spandrel: 'trim_concrete',
   photonics_deck: 'trim_concrete', photonics_deck_soffit: 'indoor', photonics_deck_floor: 'indoor', photonics_deck_core: 'indoor',
   myles_gfrc: 'precast', morse_booth_uhpc: 'trim_concrete', morse_booth_uhpc_dk: 'trim_concrete', named_pbr_screen: 'terracotta',
-  ord_brownstone: 'rockface', blk_granite: 'granite', chapel_step: 'trim_granite', morse_vine: 'none', morse_vine_dk: 'none',
+  ord_brownstone: 'rockface', blk_granite: 'granite', chapel_step: 'trim_granite', morse_vine: 'greens',
   roof_gravel: 'gravel', roof_dark: 'membrane', roof_light: 'membrane', roof_green: 'none', roof_metal: 'seam', roof_copper: 'copper',
   slate: 'slate', slate_grey: 'slate', chapel_slate: 'slate', copper: 'copper', copper_green: 'copper', morse_copper: 'copper',
   row_copper: 'copper', myles_copper: 'panel', fin_sand: 'panel', fin_rust: 'panel',
   penthouse: 'panel', cds_pent: 'panel', mech: 'panel', shops_rtu: 'panel', photonics_hvac: 'panel', morse_booth_alu: 'panel',
-  morse_booth_alu_warm: 'panel', morse_booth_alu_cool: 'panel', morse_booth_ipe: 'wood', water_tank: 'wood', door: 'painted',
+  morse_booth_alu_warm: 'panel', morse_booth_alu_cool: 'panel', morse_booth_ipe: 'wood', morse_booth_ipe_old: 'painted', water_tank: 'wood', door: 'painted',
   gsu_paving: 'paving', row_area: 'paving', shops_floor: 'paving', kenmore_stucco: 'stucco', glass_rail: 'glass_sheet',
   photonics_glass: 'glass', trim_white: 'painted', trim_brown: 'trim_brown', trim_metal: 'metal',
   grass: 'none', seat_green: 'none', pole_yellow: 'none', board_black: 'none', cas_void: 'none', cds_terrace: 'none',
@@ -348,6 +348,7 @@ const buildingLookup = (grid, w, h, x0, z0, seed, axis, shops) => ({
   },
 });
 
+// ---- curved fronts: many narrow panes, each turned a little further ----
 /** Footprints as a 1 m grid of building numbers, grown by 2 m so sills and cornices find theirs. */
 function indexFootprints(feet) {
   const rings = [];
@@ -420,11 +421,12 @@ function wallAngle(b, a) {
 /**
  * The building number and the wall's direction as the vertex attribute has them, for whatever is
  * drawn on a wall by another mesh (the lit windows). x, z: a point on it; nx, nz: out of it.
+ * plain: on glass without paint.
  * @returns {[number, number]}  building 1..255, direction in 1/65536 turns
  */
-export function wallNumbers(x, z, nx, nz) {
-  const b = buildingIndex ? buildingIndex.at(x - nx * 0.3, z - nz * 0.3) : -1;
-  return [b >= 0 ? buildingIndex.seed[b] : 1, turns(wallAngle(b, Math.atan2(nx, nz)))];
+export function wallNumbers(x, z, nx, nz, plain = false) {
+  const b = buildingIndex ? buildingIndex.at(x - nx * 0.3, z - nz * 0.3) : -1, a = Math.atan2(nx, nz);
+  return [b >= 0 ? buildingIndex.seed[b] : 1, turns(wallAngle(b, a))];
 }
 const turns = (angle) => Math.round((angle / (2 * Math.PI) + 0.5) * 65536) & 65535;
 
@@ -475,7 +477,8 @@ export function addSurfaceAttributes(geometry, ranges) {
     const cx = (P[a * 3] + P[b * 3] + P[c * 3]) / 3, cz = (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3;
     const bi = buildingIndex ? buildingIndex.at(cx - nx * 0.3, cz - nz * 0.3) : -1;
     const flat = nx * nx + nz * nz < 0.02;
-    const ang = flat ? (bi >= 0 ? buildingIndex.axis[bi] : 0) : wallAngle(bi, Math.atan2(nx, nz));
+    const facing = Math.atan2(nx, nz);
+    const ang = flat ? (bi >= 0 ? buildingIndex.axis[bi] : 0) : wallAngle(bi, facing);
     const q = turns(ang);
     const seed = bi >= 0 ? buildingIndex.seed[bi] : 1;
     const band = uv ? Math.max(0, Math.min(ATLAS_BANDS - 1, Math.floor(uv[a * 2 + 1] * ATLAS_BANDS))) : 0;
@@ -833,7 +836,7 @@ const body = /* glsl */ `
       vec4 n = textureGrad(surfNoise, surfP / tile + vec2(id * 7.0, id * 3.0), surfPx / tile, surfPy / tile) * 2.0 - 1.0;
       wall *= max(0.0, 1.0 + dot(n, kc));
       if (best) { // near by the grain is rough to the light as well: grains that know nothing of each other say which way it leans
-        vec2 lean = vec2(n.r * kc.x + n.a * kc.w, 0.7 * n.b * (kc.z > 0.0 ? min(kc.x + kc.z, 4.0 * kc.z) : kc.x) - 0.5 * n.a * kc.w) * 2.6; // (b runs along the course: smooth stone must not look like brushed wood)
+        vec2 lean = vec2(n.r * kc.x + n.a * kc.w, (0.55 * n.r - 0.6 * n.g) * kc.x + 0.7 * n.b * kc.z - 0.5 * n.a * kc.w) * 2.6; // (b runs along the course, only where a tool did: smooth stone must not look like brushed wood)
         surfSlope.xy += clamp(lean, -0.35, 0.35) * (1.0 - smoothstep(0.004, 0.01, max(surfF.x, surfF.y))) * (surfW.w + surfW.z);
       }
       trim *= 1.0 + dot(n, vec4(0.05, 0.05, 0.02, 0.03));
@@ -905,13 +908,17 @@ const body = /* glsl */ `
       vec2 p = N.y > max(N.x, N.z) ? P.xz : N.x > N.z ? P.zy : P.xy;
       float see = 1.0 - smoothstep(0.35, 0.9, min(length(surfEx), length(surfEy)) / 0.055);
       diffuseColor.rgb *= 1.25; surfAO = 1.0; surfSun = 1.0; surfSlope = vec3(0.0);
-      if (see > 0.0) {
-        vec4 a = flLeaves(p, 0.055), b = flLeaves(p.yx * 1.03 + 3.7, 0.034);
-        float on = step(0.4, fract(a.x * 5.71)) * smoothstep(0.08, 0.2, a.y);
-        vec4 s = mix(vec4(b.x * 0.8, b.y * 0.7, b.zw), a, on);
-        vec3 shade = (0.62 + 0.95 * s.x) * (0.3 + 0.95 * s.y) * mix(vec3(1.0), vec3(1.25, 1.08, 0.8), step(0.7, fract(s.x * 7.3)));
-        diffuseColor.rgb *= mix(vec3(1.0), shade, see) * (1.0 + 0.12 * (flHash(floor(p * 3.0)) - 0.5) * see);
-        surfSlope = vec3(-0.7 * see * s.zw, 0.0);
+      bool blooms = diffuseColor.r > diffuseColor.g || diffuseColor.b > diffuseColor.g; // a cushion of flowers: green shows between them
+      if (blooms && see <= 0.0) diffuseColor.rgb = mix(vec3(0.05, 0.1, 0.025), diffuseColor.rgb, 0.7);
+      if (see <= 0.0) { if (!blooms) diffuseColor.rgb *= flMean; }
+      else {
+        vec2 lean; vec3 shade = flPlant(p, 0.055, lean), C = diffuseColor.rgb;
+        if (blooms) {
+          vec3 f = flBlossoms(p, 0.05); vec3 G = vec3(0.07, 0.14, 0.035) * shade;
+          if (f.y > 0.0) { G = f.z > 0.5 ? vec3(0.35, 0.2, 0.03) : C * (0.75 + 0.6 * f.x) * (0.35 + 0.8 * f.y); lean *= 0.4; }
+          diffuseColor.rgb = mix(mix(vec3(0.05, 0.1, 0.025), C, 0.7), G, see);
+        } else diffuseColor.rgb = C * mix(flMean, shade, see) * (1.0 + 0.12 * (flHash(floor(p * 3.0)) - 0.5) * see);
+        surfSlope = vec3(-0.7 * see * lean, 0.0);
       }
     }
     else if (surfK > ${SURFACE_KIND.glass_sheet} && surfK != ${SURFACE_KIND.mirror}) diffuseColor.rgb *= wall * tint * soil;

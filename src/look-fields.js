@@ -101,18 +101,20 @@ function deckHeights({ minX, maxX, minZ, maxZ }, decks) {
 }
 
 const LAMP_MOST = 2;  // where many lamps stand close together the light nears this and no more
-/** heads: [{ x, y, z, light, thr }], light one of LAMP_LIGHT (or own: the same numbers), thr the clock.night at which it comes on. */
+/** heads: [{ x, y, z, light, thr }], light one of LAMP_LIGHT (or own: the same numbers; facing [x, z]: a wall that shines that way), thr the clock.night at which it comes on. */
 export function bakeLamps({ minX, maxX, minZ, maxZ }, heads) {
   const S = LAMP_CELL, w = Math.ceil((maxX - minX) / S), h = Math.ceil((maxZ - minZ) / S), sum = new Float32Array(w * h * 5), c = new THREE.Color();
   for (const L of heads) {
-    const { color, top, far } = L.own ?? LAMP_LIGHT[L.light], y = Math.max(2.2, L.y - landY(L.x, L.z)), y2 = y * y, f2 = far * far;
+    const { color, top, far, facing } = L.own ?? LAMP_LIGHT[L.light], y = Math.max(2.2, L.y - landY(L.x, L.z)), y2 = y * y, f2 = far * far;
     c.setHex(color);
     const x0 = Math.max(0, Math.floor((L.x - far - minX) / S)), x1 = Math.min(w - 1, Math.ceil((L.x + far - minX) / S));
     const z0 = Math.max(0, Math.floor((L.z - far - minZ) / S)), z1 = Math.min(h - 1, Math.ceil((L.z + far - minZ) / S));
     for (let r = z0; r <= z1; r++) for (let q = x0; q <= x1; q++) {
       const dx = (q + 0.5) * S + minX - L.x, dz = (r + 0.5) * S + minZ - L.z, d2 = dx * dx + dz * dz;
       if (d2 > f2) continue;
-      const k = y2 / (y2 + d2), e = top * k * Math.sqrt(k) * (1 - d2 / f2), i = (r * w + q) * 5;
+      const k = y2 / (y2 + d2), i = (r * w + q) * 5;
+      let e = top * k * Math.sqrt(k) * (1 - d2 / f2);
+      if (facing) e *= Math.max(0, (dx * facing[0] + dz * facing[1]) / Math.sqrt(d2 || 1)); // a lit wall: full straight before it, nothing beside and behind
       sum[i] += c.r * e; sum[i + 1] += c.g * e; sum[i + 2] += c.b * e; sum[i + 3] += e; sum[i + 4] += e * L.thr;
     }
   }

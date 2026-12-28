@@ -29,7 +29,7 @@
 // `src`: 0 City of Boston, 1 City of Cambridge, 2 OpenStreetMap.
 
 import { onField } from './sports-fields.js';
-import { cdsBench, cdsStreetTrees } from './cds-grounds.js';
+import { cdsBench, cdsLamp, cdsStreetTrees } from './cds-grounds.js';
 import { metcalfBench, metcalfBins, metcalfLamp } from './metcalf-plaza.js';
 import { kcbZone } from './kcb-grounds.js'; // (the garden's four benches went with its renewal in 2026)
 import { RIVER_BENCHES, RIVER_BINS, RIVER_FOUNTAINS, RIVER_TABLES, farFrom } from './streets/river-things.js';
@@ -70,7 +70,7 @@ export function decodeStreetRecords(J) {
     treeKinds: J.trees.kinds.map(([name, latin]) => ({ name, latin })),
     trees: cdsStreetTrees(rows(J.trees, (d, i, x, z) => ({ x, z, kind: d[i + 2], dbh: d[i + 3], room: d[i + 4] / 10, src: d[i + 5], pit: d[i + 6] }))),
     pits: rows(J.pits, xz),
-    lamps: rows(J.lamps, (d, i, x, z) => ({ x, z, type: d[i + 2], dx: Math.sin(d[i + 3] * DEG), dz: Math.cos(d[i + 3] * DEG), cls: J.lamps.classes[d[i + 4]], layer: d[i + 5], height: d[i + 6] / 10, src: d[i + 7], look: J.lamps.looks[d[i + 8]] })).map(metcalfLamp),
+    lamps: rows(J.lamps, (d, i, x, z) => ({ x, z, type: d[i + 2], dx: Math.sin(d[i + 3] * DEG), dz: Math.cos(d[i + 3] * DEG), cls: J.lamps.classes[d[i + 4]], layer: d[i + 5], height: d[i + 6] / 10, src: d[i + 7], look: J.lamps.looks[d[i + 8]] })).map(metcalfLamp).map(cdsLamp),
     hydrants: rows(J.hydrants, (d, i, x, z) => ({ x, z, src: d[i + 2] })),
     signals: rows(J.signals, (d, i, x, z) => ({ x, z, src: d[i + 2] })),
     signKinds: J.signs.kinds,

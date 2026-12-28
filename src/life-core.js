@@ -186,7 +186,7 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
       begin();
       if (newCars) { epCars = I[IN.cars]; cars.reset(T, fx, fz, hours, env, warmSeconds); }
       vehicleBodies.add(bodies, cars, trains, core.parked, fx, fz);
-      if (newPeople) { epPeople = I[IN.people]; people.reset(T, hours, fx, fz, seed); }
+      if (newPeople) { epPeople = I[IN.people]; people.reset(T, hours, fx, fz, seed, bodies.added); }
       people.writeObstacles(bodies, KIND.person, KIND.bike);
       ms.warm = performance.now() - t0;
       send(writeFrame(frame(), T, epCars, epPeople, cars, people, ms));

@@ -174,7 +174,6 @@ DOOR = (.95, 2.75)                               # half width and spring of its 
 def auditorium(mesh, b, ctx, vols):
     out = G.wall_out(vols[0].top)
     walls = [outer(vols[0].rings[0], i, out) for i in range(4)]
-    ivy(mesh, b, ctx, walls[:3])
     north = walls[1]
     L, R = north.L, G.MORSE_RECESS
     u = G.MORSE_CORNER + min(((i + .5) * (L - 2 * G.MORSE_CORNER) / 6 for i in range(6)), key=lambda q: abs(q + G.MORSE_CORNER - L / 2))
@@ -209,45 +208,6 @@ def auditorium(mesh, b, ctx, vols):
     pier = lambda k: G.MORSE_CORNER + k * bay
     F.bare_wall(mesh, ctx, west, [("near_lamp", pier(2), {"y": 3.9}), ("near_lamp", pier(6), {"y": 3.9})])
     F.bare_wall(mesh, ctx, east.out(.08), [("fire", pier(1))])
-
-
-def ivy(mesh, b, ctx, walls):
-    """The vine: what was drawn as flat patches with sharp points becomes a softer under-layer with leaves over it and
-    beyond its edge. 2 triangles a leaf, on the close tier."""
-    patches = []
-    K.take(mesh, ctx, lambda mat, pts: mat.startswith("morse_vine"), "main", lambda m, mat, pts, uvs: patches.append((mat, pts)))
-    where = {}
-    for mat, pts in patches:
-        best = max(walls, key=lambda w: (lambda q: q[4] > .05 and q[5] < .2 and q[0] > -.5 and q[1] < w.L + .5)(K.on(w, pts)))
-        where.setdefault(id(best), (best, []))[1].append((mat, pts))
-    rnd = K.rng(b, "ivy")
-    for w, got in where.values():
-        for mat, pts in got:
-            if mat != "morse_vine":
-                continue
-            q = [((x - w.a[0]) * w.eu[0] + (-z - w.a[1]) * w.eu[1], y) for x, y, z in pts]
-            cu, cy = q[0]
-            rim = q[1:-1] if len(q) > 4 else q[1:]
-            if len(rim) < 3:
-                continue
-            w.shape(mesh, "mall_ivy_shrub", K._ccw([(cu + (u - cu) * .84, max(.02, cy + (y - cy) * .84)) for u, y in rim]), .07 + .02 * rnd.random())
-            size = abs(K._area(rim))
-            for _ in range(round(size * 19)):
-                i = rnd.randrange(len(rim))
-                (ua, ya), (ub, yb), s = rim[i], rim[(i + 1) % len(rim)], rnd.random()
-                f = .45 + .63 * rnd.random() ** .7                                           # most of them toward the edge
-                u, y = cu + (ua + (ub - ua) * s - cu) * f, cy + (ya + (yb - ya) * s - cy) * f
-                leaf(mesh.close, w, min(max(u, .1), w.L - .1), max(.12, y), rnd)
-
-
-def leaf(m, w, u, y, rnd):
-    k, a = .2 + .13 * rnd.random(), -math.pi / 2 + (rnd.random() - .5) * 1.7
-    o, tilt = .1 + .06 * rnd.random(), .12 + .3 * rnd.random()
-    d, s = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
-    P = lambda t, x, z: (u + d[0] * t * k + s[0] * x * k, max(.02, y + d[1] * t * k + s[1] * x * k), o + z * k)
-    t = rnd.random()
-    mat = "mall_ivy_leaf" if t < .5 else "mall_ivy_leaf_dark" if t < .85 else "mall_ivy_leaf_new"
-    w.face(m, mat, [P(-.5, 0, 0), P(-.08, -.46, tilt * .3 - .1), P(.5, 0, tilt), P(-.08, .46, tilt * .3 - .1)])
 
 
 # ---- the Kilachand Center (CILSE) ----------------------------------------------------------------------

@@ -6,6 +6,7 @@ import { LAY, circle, disc, level, ring, slab, border } from '../kit.mjs';
 export const id = 'manholes';
 export const order = 30;
 export const budget = 400;
+export const materials = { manholes_bar: { color: 0x565451, kind: 'iron', vary: 0.08 } }; // (as pale as other worn iron the bars looked like scraps of a crosswalk)
 
 const TAU = Math.PI * 2, RIM = 0.025, GAP = 0.007;
 // radius of the opening. ribbed: the avenue's south legs (LOOK, central.md)
@@ -107,7 +108,7 @@ export function build(S, out) {
     if (c.collar >= 0) { const [a, b] = COLLARS[c.collar]; slab(o, c.pale ? 'grout' : 'asphalt_dark', 2 * a, 2 * b, { y: LAY.sheet, edge: 0 }); border(o, c.pale ? 'asphalt_dark' : 'rubber', 2 * a, 2 * b, 0.016, LAY.sheet, 0); } // sawn, the joint sealed
     else if (c.type === 'walk') disc(o, 'grout', r + 0.07, { n: 24, y: LAY.sheet });
     else lip(o, r, c.lip);
-    o.put([0, 0, 0], [0, (c.spin / 8) * TAU, 0], () => cover(o, r, c.type, c.rusty ? 'rust' : 'cast_iron_worn'));
+    o.put([0, 0, 0], [0, (c.spin / 8) * TAU, 0], () => cover(o, r, c.type, c.rusty ? 'rust' : 'manholes_bar'));
   });
 }
 
@@ -124,17 +125,17 @@ function cover(o, r, type, rim) {
   disc(o, 'gap_dark', r + RIM * 0.5, { n, y: DARK });
   disc(o, mat, lid, { n, y: TOP });
   const hole = (x, z, q = 0.016, m = 6) => disc(o, 'gap_dark', q, { n: m, y: HOLE, at: [x, 0, z] });
-  if (type === 'bars') { for (const s of [-1, 1]) slot(o, 'cast_iron_worn', 0, s * 0.12, 0.47, 0.09, BAR); hole(0, 0); }
+  if (type === 'bars') { for (const s of [-1, 1]) slot(o, 'manholes_bar', 0, s * 0.12, 0.47, 0.09, BAR); hole(0, 0); }
   else if (type === 'plain' || type === 'walk') hole(0, 0);
   else if (type === 'big') for (const s of [-1, 1]) slot(o, 'gap_dark', s * lid * 0.8, 0, 0.022, 0.06, HOLE);
-  else if (type === 'signal') { slot(o, 'cast_iron_worn', 0, 0, 0.44, 0.1, BAR); for (let i = 0; i < 8; i++) { const a = ((i + 0.5) / 8) * TAU; hole(Math.cos(a) * lid * 0.74, Math.sin(a) * lid * 0.74, 0.015, 4); } }
-  else if (type === 'ribbed') { for (let i = -4; i <= 4; i++) { const z = i * 0.074; slot(o, 'cast_iron_worn', 0, z, 2 * Math.sqrt((lid - 0.03) ** 2 - z * z), 0.034, BAR); } }
+  else if (type === 'signal') { slot(o, 'manholes_bar', 0, 0, 0.44, 0.1, BAR); for (let i = 0; i < 8; i++) { const a = ((i + 0.5) / 8) * TAU; hole(Math.cos(a) * lid * 0.74, Math.sin(a) * lid * 0.74, 0.015, 4); } }
+  else if (type === 'ribbed') { for (let i = -4; i <= 4; i++) { const z = i * 0.074; slot(o, 'manholes_bar', 0, z, 2 * Math.sqrt((lid - 0.03) ** 2 - z * z), 0.034, BAR); } }
 }
 
 /** A square one in its frame, in a thin bed of mortar. */
 function square(o, r) {
   slab(o, 'grout', 2 * (r + RIM + 0.03), 2 * (r + RIM + 0.03), { y: LAY.sheet, edge: 0.003 });
-  border(o, 'cast_iron_worn', 2 * r, 2 * r, RIM, TOP, 0);
+  border(o, 'manholes_bar', 2 * r, 2 * r, RIM, TOP, 0);
   level(o, 'gap_dark', 0, 0, 2 * r + RIM, 2 * r + RIM, DARK);
   level(o, 'cast_iron_weave', 0, 0, 2 * (r - GAP), 2 * (r - GAP), TOP);
   for (const s of [-1, 1]) slot(o, 'gap_dark', 0, s * r * 0.8, 0.06, 0.02, HOLE);

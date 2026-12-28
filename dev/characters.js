@@ -189,7 +189,7 @@ poseBikes.bikes.setAuto(0, 0);
 
 // ---- a gait film strip: 8 copies of one look, an eighth of a cycle apart (?gait=<m/s>) ----
 const gaitSpeed = Number(params.get('gait')) || 1.4;
-const strip = createCrowd({ capacity: 8, lodDistance: 15, blobShadows: true });
+const strip = createCrowd({ capacity: 8, lodDistance: 15, castShadow: SHADOWS });
 scene.add(strip.object);
 strip.setCount(8);
 for (let k = 0; k < 8; k++) {

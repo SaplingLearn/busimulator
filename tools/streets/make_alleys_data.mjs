@@ -46,8 +46,11 @@ const docks = nodes(['loading_dock']), garages = nodes(['parking_entrance']), ga
 // ---- car parks on the ground ------------------------------------------------------------------------------------
 const lots = study.lots.filter((l) => l.kind === 'surface' && l.outline?.length > 3 && inMap(l.x, l.z)).map((l) => ({ m2: l.m2, pts: line(l.outline) }));
 
-// ---- streets where timber poles with wires were seen (poles_signs.md 1.5, south.md) -------------------------------
-const STREETS = ['Ashford Street', 'Gardner Street', 'Malvern Street', 'Buswell Street', 'Mountfort Street', 'Medfield Street', 'Monmouth Street'];
+// ---- streets where timber poles with wires were seen (poles_signs.md 1.5, south.md), or stand for sure -------------------------------
+const STREETS = ['Ashford Street', 'Gardner Street', 'Malvern Street', 'Buswell Street', 'Mountfort Street', 'Medfield Street', 'Monmouth Street',
+  // ESTIMATE: the streets of wooden houses in the west, where most of what stands along them is a small house
+  'Copley Street', 'Adams Street', 'Stetson Street', 'Osborne Road', 'Abbottsford Road', 'Beals Street', 'Stedman Street', 'Gibbs Street', 'Crowninshield Road', 'Elba Street', 'Dwight Street',
+  'Naples Road', 'Manchester Road', 'Fuller Street', 'Winslow Road', 'Parkman Street', 'Browne Street', 'Pleasant Street'];
 const ways = Object.values(JSON.parse(gunzipSync(fs.readFileSync(path.join(ROOT, 'tools/osm-snapshot/736e6c676573b84d.json.gz')), 'utf8')));
 const poleStreets = [];
 for (const w of ways) if (STREETS.includes(w.tags?.name) && w.geometry) {

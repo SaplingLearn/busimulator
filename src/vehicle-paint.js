@@ -198,6 +198,16 @@ void vehTail(vec2 uv, vec3 gu, vec3 gv, vec3 n, vec3 I, float kind, int lights, 
   if ((lights & (vLoc.x > 0.0 ? 8 : 4)) != 0) glow += vec3(1.0, 0.06, 0.02) * block * (0.6 + 2.0 * led) * uBlink * (0.9 + 1.4 * uNight);
   if ((lights & 32) != 0) glow += vec3(1.5) * clear;
   glow *= 0.3 + 0.7 * smoothstep(0.0, 0.03, min(min(uv.x, 1.0 - uv.x) / max(length(gu), 0.01), min(uv.y, 1.0 - uv.y) / max(length(gv), 0.01)) + 0.008);
+  // from where its parts are no longer a pixel high (and their slopes no longer steady) it is one even red
+  float away = smoothstep(8.0, 13.0, length(vViewPosition));
+  if (away > 0.0) {
+    vec3 even = 0.7 * red * (0.07 * vehUpright + 0.24 * vehSoft(vehToWorld(reflect(I, n))));
+    if ((lights & 1) != 0) even += vec3(1.0, 0.03, 0.022) * (0.06 + 0.35 * uNight);
+    if ((lights & 2) != 0) even += vec3(1.0, 0.035, 0.022) * (0.75 + 0.8 * uNight);
+    if ((lights & (vLoc.x > 0.0 ? 8 : 4)) != 0) even += vec3(1.0, 0.06, 0.02) * uBlink * (0.5 + 0.6 * uNight);
+    if ((lights & 32) != 0) even += vec3(0.3);
+    glow = mix(glow, even, away);
+  }
 }`;
 
 const FRAG_START = /* glsl */`
@@ -392,8 +402,8 @@ const FRAG_OUT = /* glsl */`
       if (cls == 1 || cls == 10) {
         if (vInst.x > 15.5) { // flakes in the paint: they mirror a wide piece of the sky, and glint one by one close by
           vec3 H = normalize(V + skySunDir); float flop = max(dot(N, H), 0.0), glint = 0.0;
-          if (vDist < 3.0) { vec2 q = (abs(N.y) > 0.6 ? vLoc.xz : abs(N.x) > abs(N.z) ? vLoc.zy : vLoc.xy) * 420.0; float px = max(fwidth(q.x), fwidth(q.y)); glint = smoothstep(0.965, 1.0, vh(floor(q) + floor(V.xy * 24.0))) * smoothstep(1.6, 0.5, px) * smoothstep(3.0, 1.0, vDist); }
-          outgoingLight += (vehSoft(normalize(R + N * 0.6)) * 0.26 * under * (0.35 + 0.65 * nv) + skySun * skySunVis * lit * (0.3 * pow(flop, 18.0) + 1.6 * glint * pow(flop, 6.0))) * vLack.rgb * vGloss * (1.0 - seamGap);
+          if (vDist < 3.0) { vec2 q = (abs(N.y) > 0.6 ? vLoc.xz : abs(N.x) > abs(N.z) ? vLoc.zy : vLoc.xy) * 800.0; float px = max(fwidth(q.x), fwidth(q.y)); glint = smoothstep(0.965, 1.0, vh(floor(q) + floor(V.xy * 24.0))) * smoothstep(1.6, 0.5, px) * smoothstep(3.0, 1.0, vDist); }
+          outgoingLight += (vehSoft(normalize(R + N * 0.6)) * 0.26 * under * (0.35 + 0.65 * nv) + skySun * skySunVis * lit * (0.3 * pow(flop, 18.0) + 0.5 * glint * pow(flop, 6.0))) * vLack.rgb * vGloss * (1.0 - seamGap);
         }
         // the lacquer: toward the edge of a panel the light of sky and lamps lies on it like a skin
         float skin = 1.0 - nv; skin *= skin; skin *= skin * vGloss * under;

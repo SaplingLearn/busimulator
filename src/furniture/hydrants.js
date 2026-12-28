@@ -67,5 +67,11 @@ export const types = { hydrant: { size: 0.22, solid: [0.17, 0.17, 0.85],
 } };
 /** The recorded ones; src/street-furniture-place.js adds some by rule where no list is complete. */
 export function place(P) {
-  for (const p of P.R?.hydrants ?? []) { const q = P.tally('hydrant', P.settle(p.x, p.z, types.hydrant.size)); if (q) P.add('hydrant', q.x, q.z, P.facing(q.x, q.z) + Math.PI); } // the large cap looks at the street
+  const beside = (x, z) => !P.inLot(x, z), size = types.hydrant.size, put = (p, more) => P.settle(p.x, p.z, size, false, 0.35, more);
+  for (const p of P.R?.hydrants ?? []) {
+    // at the edge of a car park, not between its cars; further off if a planted bed lies there; else four posts guard it
+    const q = P.tally('hydrant', put(p, { where: beside }) ?? put(p, { where: beside, reach: 8 }) ?? put(p) ?? put(p, { reach: 8 })); if (!q) continue;
+    P.add('hydrant', q.x, q.z, P.facing(q.x, q.z) + Math.PI); // the large cap looks at the street
+    if (P.inLot(q.x, q.z)) for (const [a, b] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) { const x = q.x + a * 0.75, z = q.z + b * 0.75; if (P.stands(x, z, 0.1, false, 0.1)) P.add('bollard', x, z, 0, 0); }
+  }
 }

@@ -38,5 +38,25 @@ KIT_NAMES.forEach((name, row) => {
     last = Math.min(last, z);
   }
 });
+// where things overlap, the nearer one comes later; and nobody stands in a shelf, a counter or an armchair, nor sits in a sofa's front
+const BODIES = ['person', 'keeper', 'seated', 'runner'], side = (x) => (Array.isArray(x) ? x : x < 0 || Object.is(x, -0) ? [1, x] : [0, x]);
+for (const name of KIT_NAMES) for (const W of [6, 9, 12.8, 14.4, 22]) {
+  const { deep, list } = KITS[name];
+  const L = list.map((t, i) => {
+    const p = PLACES[t.name], wide = t.wide ?? p.width * (t.h && !t.low && t.type !== 2 ? t.h / p.height : 1), z = t.z < 0 ? deep + t.z : t.z, a = side(t.x), b = t.to === null ? [a[0], a[1] + wide + 0.01] : side(t.to);
+    const x0 = a[0] * W + a[1], x1 = Math.min(b[0] * W + b[1], W), at = [];
+    if (t.type === 2) { if (x1 - x0 > 0.3) at.push([x0, x1]); } else for (let x = x0; x + wide <= x1 + 0.02; x += t.every || wide) at.push([x - t.jit, x + wide + t.jit]);
+    return { i, name: t.name, type: t.type, y: t.y, z, end: t.type > 1 ? z + t.deep : z, at };
+  });
+  const meet = (a, b, by) => a.at.some((p) => b.at.some((q) => p[0] + by < q[1] && q[0] < p[1] - by));
+  for (const a of L) for (const b of L) {
+    if (a.type === 3 || b.type === 3 || a === b) continue; // (a rug lies under it all)
+    if (a.i < b.i && a.y < 0.1 && b.y < 0.1 && a.z < deep - 0.1) ok(b.z <= a.z + 0.001 || !meet(a, b, 0), `${name}, ${W} m wide: ${a.name} at ${a.z} m is drawn before ${b.name} at ${b.z} m`);
+    if (!BODIES.includes(a.name) || b.y > 0.1 || (BODIES.includes(b.name) && b.i < a.i)) continue;
+    if ((a.name === 'seated' && /sofa|set|chairs|settle|desk/.test(b.name)) || (a.name === 'runner' && b.name === 'treadmill')) continue; // (on it)
+    const need = a.name === 'seated' ? 0.05 : a.name === 'keeper' ? 0.12 : b.name === 'armchair' ? 0.5 : 0.3;
+    ok(Math.max(b.z - a.z, a.z - b.end) >= need - 1e-6 || !meet(a, b, 0.12), `${name}, ${W} m wide: ${a.name} at ${a.z} m stands in ${b.name} at ${b.z} m`);
+  }
+}
 for (const name of LOT_NAMES) ok(LOTS[name].every((k) => k in KITS), `${name}: a room that does not exist`);
 console.log(`rooms: ${checks} checks, ${KIT_NAMES.length} rooms, ${THINGS.length} things: all fine`);

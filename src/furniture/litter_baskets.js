@@ -53,11 +53,18 @@ export const types = { bin: { size: 0.34, solid: (it) => [HALF[it.v], HALF[it.v]
 } };
 /** The decorated bin: by the Carlton stop, south side, and the one mapped on its street. */
 const decorated = (p) => Math.hypot(p.x + 137, p.z + 54) < 20 || Math.hypot(p.x + 137, p.z + 216) < 6;
+/** The free place nearest to p that is not among the hoops of src/people-places.js, where it would take a bicycle's room. */
+function besideHoops(P, p, r) {
+  const hoops = (P.places?.racks ?? []).filter((q) => Math.hypot(q.x - p.x, q.z - p.z) < 7), off = (x, z) => hoops.every((q) => Math.hypot(q.x - x, q.z - z) > 1.7);
+  if (off(p.x, p.z)) return P.settle(p.x, p.z, r);
+  for (let d = 0.2; d < 5; d += 0.2) for (let k = 0; k < 16; k++) { const x = p.x + Math.cos((k * Math.PI) / 8) * d, z = p.z + Math.sin((k * Math.PI) / 8) * d; if (off(x, z) && P.stands(x, z, r, false)) return { x, z, d }; }
+  return null;
+}
 export function place(P) {
   const done = [];
   for (const p of P.R?.bins ?? []) {
     if (isCompactor(P, p) || done.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.5)) continue;
     done.push(p); const v = decorated(p) ? 1 : P.town(p.x, p.z) !== 'boston' ? 2 : (P.street(p.x, p.z)?.d ?? 99) < 5 ? 3 : 0;
-    const q = P.tally('bin', P.settle(p.x, p.z, round(v) ? 0.38 : 0.42)); if (q) P.add('bin', q.x, q.z, P.facing(q.x, q.z), v);
+    const q = P.tally('bin', besideHoops(P, p, round(v) ? 0.38 : 0.42)); if (q) P.add('bin', q.x, q.z, P.facing(q.x, q.z), v);
   }
 }

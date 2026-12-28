@@ -85,7 +85,7 @@ for (let i = 0; i < N; i++) {
   } else {
     if (lo < -0.05) warn(it.part, `reaches ${(-lo).toFixed(2)} m below the ground`, x, z);
     const h = it.h, C = Math.abs(Math.cos(h)), D = Math.abs(Math.sin(h)), thin = Math.min((x1 - x0) / Math.max(C, D), (z1 - z0) / Math.max(C, D));
-    if (y0 - S.foot(x, z) < 1.7 && hi > 0.4 && y1 - y0 > 0.4 && thin >= 0.18 && !solidAt(x, z, 0.1) && S.free(x, z, 0.05, { over: false, ground: true }) && !S.buildingPoly(x, z)) fail(it.part, `${thin.toFixed(2)} m thick and ${(y1 - y0).toFixed(1)} m high, and the player walks through it: export solid(S)`, x, z);
+    if (y0 - S.foot(x, z) < 1.7 && hi > 0.4 && y1 - y0 > 0.4 && thin >= 0.18 && !solidAt(x, z, 0.1) && S.free(x, z, 0.05, { over: false, ground: true }) && !S.buildingPoly(x, z) && S.surface(x, z) !== 'water') fail(it.part, `${thin.toFixed(2)} m thick and ${(y1 - y0).toFixed(1)} m high, and the player walks through it: export solid(S)`, x, z);
   }
 }
 for (const s of solids) {

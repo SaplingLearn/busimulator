@@ -11,7 +11,7 @@ import { ATLAS_BANDS } from './images.js';
 
 const LEAST = 0.2, STEP = Math.log2(1.052);  // m; a step of size is 5 %: rooms are at most 2.5 % too wide or narrow
 const sizeCode = (m) => Math.max(1, Math.min(127, Math.round(Math.log2(Math.max(m, LEAST) / LEAST) / STEP) + 1));
-export const SHEET = Object.freeze({ plain: 0, shop: 2, lobby: 3, bays: 4, office: 5, home: 6, blind: 7 }); // the numbers of src/building-glass.js
+export const SHEET = Object.freeze({ plain: 0, frost: 1, shop: 2, lobby: 3, bays: 4, office: 5, home: 6, blind: 7 }); // the numbers of src/building-glass.js
 
 /** Fronts of shops whose glass is a plain material: by the map's id, since no table says so. The rest are halls and offices. */
 const SHOPS = new Set(['way/109337434', 'way/1119478975', 'way/1119478976', 'way/408045323', 'way/29588471', 'way/29580235', 'way/212272917', 'way/29613388']);
@@ -28,6 +28,7 @@ export const frontUse = (osm) => (isShopfront(osm) ? 2 : SASHES.has(osm) ? 4 : B
 /** What lies behind a pane. foot, top: heights; use: 1 homes (else an institution), 2 shops below, 4 single windows below, 8 roller doors, 16 desks below. */
 export function sheetRoom(name, w, h, foot, top, use) {
   if (/blind/.test(name)) return SHEET.blind;
+  if (/frosted/.test(name)) return SHEET.frost;
   if (use & 8 && h < 0.72 && w > 2.4) return SHEET.bays;
   if (/spandrel|_paint$|^wall_glass$/.test(name) || h < 0.42 || w < 0.16) return SHEET.plain;
   const street = foot < 1.6 && (h > 1.5 || w > 2.4) || foot < 4.2 && top < 5.6;

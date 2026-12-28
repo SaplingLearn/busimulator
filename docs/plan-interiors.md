@@ -389,14 +389,18 @@ threshold on the drawn wall in the game's metres, the yaw of the way out, clear 
 |---|---|
 | `src/interiors.js` | the whole: loading, the ways between buildings, entering and leaving, doors, camera, the pass, `?inside=` |
 | `src/interiors-data.js` | reads the files |
+| `src/interiors-make.js`, `src/interiors-worker.js` | what takes long about a building (batches, light, places of the people), made in a worker |
 | `src/interiors-world.js` | where one can stand and walk, what a line of sight meets (no three.js: the test uses it) |
 | `src/interiors-light.js` | light of rooms, light map |
 | `src/interiors-material.js` | the one material and its surfaces |
 | `src/interiors-building.js` | the drawn inside of one building: batches, visible rooms, doors |
 
-- **Loading.** `index.json` after the start; a building within 40 m of one of its doors; built in slices of 3 ms a frame;
+- **Loading.** `index.json` after the start; a building within 40 m of one of its doors; made in a worker and put on the card in slices of 3 ms a frame;
   dropped beyond 70 m; at most 3 kept, and those joined by a way to the one the player is in. When he passes the line
   between two buildings, the other becomes the one he is in; seen through an open way both are drawn. `?interiors=0` switches all of it off.
+  The worker answers twice: `made` is the whole building with true light only in the rooms behind the panes near the camera (`frontRooms`), enough for the
+  view through the glass; `rest` brings all other light and the people's places, and only then can the building be entered (`h.whole`). Without a worker
+  the same steps run on the main thread. A new step that takes long belongs into `makeInside`, not into `src/interiors-building.js`.
 - **Drawing.** The inside is a scene of its own, drawn into the same target after the outdoors. From within: the depth is
   cleared first and the outdoors only drawn where a window or an open door shows it, so the building's own shell, its glass
   and its night panes never appear in a room. In an open doorway the drawn front door, which stays shut, and all that stands
@@ -440,4 +444,6 @@ for chairs before a till that nobody uses, and for a part with such a word in it
 - **No coming and going in sight.** A place changes only out of the picture and not beside the player; when the clock is set by hand all change at once.
 - **Drawn** by `createCrowd` with `room`: each lit by the light of his place, up to three calls (one through an open door from the street). Indoors
   the street's crowd shows its distant body only and up to 75 m (`GLASS` in `src/people.js`), and some small things outdoors throw no shadow.
+- **From the street, behind the panes**: the nearest 17 at most, in the two plainer bodies (284 and 636 triangles), about 5,000 triangles together;
+  nobody talks through the glass. Two at most take their place in a frame, as each asks for the light of it.
 - The figures have no shadow of their own on the floor, and the body beyond 4.5 m has no face.
