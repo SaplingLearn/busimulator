@@ -2021,7 +2021,7 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
     B.end();
   } else {
     part(PART2.helmet | PART2.bucket);
-    headShell(B, { s: 1.2, rings: 2, at: Array.from({ length: S.head }, (_, k) => (k / S.head) * TAU), phiMax: edge(1.2, 1.4, 1.55), slot: T.headwear });
+    headShell(B, { s: 1.2, segs: 8, rings: 2, phiMax: edge(1.2, 1.4, 1.55), slot: T.headwear });
     B.end();
   }
 
@@ -2426,11 +2426,12 @@ void personTransform(out vec3 P, out vec3 N) {
  * of the scene) and a MeshDepthMaterial for casting into a shadow map, both with the skinning
  * and look code above. `texture`: the baked animation texture (crowds) or null (player: bone
  * rows come from `uniforms.uBones.value`, a Float32Array of 180). `room`: { uDay, uEve, uAlw } of src/interiors.js:
- * people in rooms. The light of the place each stands at comes with him (iLitUp, iLitDown: day, evening, always; from above,
- * from below) in place of the sky's.
+ * people in rooms. The light of the place each stands at comes with him (iLit: day, evening, always; from above and
+ * from below in one number each, lightCode: a 16th attribute is refused by some drivers) in place of the sky's.
  */
+export const lightCode = (up, down) => Math.min(4095, Math.max(0, Math.round(up * 512))) * 4096 + Math.min(4095, Math.max(0, Math.round(down * 512)));
 const ROOM_VERTEX = /* glsl */ `
-attribute vec3 iLitUp; attribute vec3 iLitDown;
+attribute vec3 iLit;
 uniform vec3 uDay; uniform vec3 uEve; uniform vec3 uAlw;
 flat varying vec3 vRoomUp; flat varying vec3 vRoomDown;
 `;
@@ -2454,7 +2455,7 @@ export function createPersonMaterials({ texture = null, room = null } = {}) {
     if (room) {
       Object.assign(shader.uniforms, room);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${ROOM_VERTEX}`)
-        .replace('vec3 transformed = personP;', 'vec3 transformed = personP;\nvRoomUp = uDay * iLitUp.x + uEve * iLitUp.y + uAlw * iLitUp.z; vRoomDown = uDay * iLitDown.x + uEve * iLitDown.y + uAlw * iLitDown.z;');
+        .replace('vec3 transformed = personP;', 'vec3 transformed = personP;\nvec3 litUp = floor(iLit / 4096.0), litDown = (iLit - litUp * 4096.0) / 512.0; litUp /= 512.0; vRoomUp = uDay * litUp.x + uEve * litUp.y + uAlw * litUp.z; vRoomDown = uDay * litDown.x + uEve * litDown.y + uAlw * litDown.z;');
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nflat varying vec3 vRoomUp; flat varying vec3 vRoomDown;')
         .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal )', 'mix( vRoomDown, vRoomUp, 0.5 * dot( geometryNormal, hemisphereLights[ i ].direction ) + 0.5 )'));
       return;

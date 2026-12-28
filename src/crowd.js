@@ -22,7 +22,7 @@
 import * as THREE from 'three';
 import {
   CLIPS, CLIP, SKIN_ROWS, INSTANCE_FLOATS, RIDE, Pose, writeSkinRows, compileLook, personGeometry,
-  createPersonMaterials, createPersonInstanceGeometry, blobMaterial, BLOB_SHADOW_Y, randomLook, PART, PART2, steerCode,
+  createPersonMaterials, createPersonInstanceGeometry, blobMaterial, BLOB_SHADOW_Y, randomLook, PART, PART2, steerCode, lightCode,
 } from './character.js';
 
 import { POSE, SIT_TIME, seated, ease } from './poses.js';
@@ -108,10 +108,10 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   const worn = new Int32Array(6); let wornIn = 0; // what those who are drawn have on, by level of detail
   /** The parts that nobody drawn wears leave the index: at once when one is missing, now and then when one is too many. */
   const dress = (g, often) => { const a = worn[g.level * 2], b = worn[g.level * 2 + 1]; if (often || !g.wears(a, b)) g.wear(a, b); };
-  const lit = room ? new Float32Array(capacity * 6) : null; // the light where each person is: from above, from below
+  const lit = room ? new Float32Array(capacity * 3) : null; // the light where each person is, from above and from below packed into one number (lightCode)
   if (room) for (const g of [near, far, dist]) {
-    g.lit = new THREE.InstancedInterleavedBuffer(new Float32Array(capacity * 6), 6, 1).setUsage(THREE.DynamicDrawUsage);
-    g.geometry.setAttribute('iLitUp', new THREE.InterleavedBufferAttribute(g.lit, 3, 0)); g.geometry.setAttribute('iLitDown', new THREE.InterleavedBufferAttribute(g.lit, 3, 3));
+    g.lit = new THREE.InstancedInterleavedBuffer(new Float32Array(capacity * 3), 3, 1).setUsage(THREE.DynamicDrawUsage);
+    g.geometry.setAttribute('iLit', new THREE.InterleavedBufferAttribute(g.lit, 3, 0));
   }
   const nearMesh = new THREE.Mesh(near.geometry, material);
   const farMesh = new THREE.Mesh(far.geometry, material);
@@ -226,13 +226,13 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   const upload = (g, n) => {
     if (!n) return;
     g.buffer.clearUpdateRanges(); g.buffer.addUpdateRange(0, n * INSTANCE_FLOATS); g.buffer.needsUpdate = true;
-    if (g.lit) { g.lit.clearUpdateRanges(); g.lit.addUpdateRange(0, n * 6); g.lit.needsUpdate = true; }
+    if (g.lit) { g.lit.clearUpdateRanges(); g.lit.addUpdateRange(0, n * 3); g.lit.needsUpdate = true; }
   };
   const camPos = new THREE.Vector3();
   let nNear = 0, nFar = 0, nDist = 0, nCast = 0, nShadow = 0, lastMs = 0; // nCast: the first of the distant ones, those near enough to throw a shadow
 
   function writeRecord(g, slot, i) {
-    const dst = g.data; if (lit) for (let k = 0; k < 6; k++) g.lit.array[slot * 6 + k] = lit[i * 6 + k];
+    const dst = g.data; if (lit) for (let k = 0; k < 3; k++) g.lit.array[slot * 3 + k] = lit[i * 3 + k];
     const o = slot * INSTANCE_FLOATS, l = i * LOOK;
     const e = eff[i], m2 = (looks[l + 26] & ~OFF2[e]) | HOLDS2[e], m1 = (looks[l] & ~OFF[e]) | HOLDS[e], sits = seat[i] >= 0 && LOW[seat[i]] ? SEAT * (1 - looks[l + 2]) * 0.6 * ease(sat[i]) : 0; // a seat is as high for a small one
     dst[o] = px[i]; dst[o + 1] = py[i] + sits; dst[o + 2] = pz[i]; dst[o + 3] = hd[i];
@@ -366,7 +366,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     /** The middle body up to so many m. */
     setMiddle(d) { middle = d; },
     /** What light falls on person i (a crowd with `room`): up, down: [day, evening, always] of src/interiors-light.js. */
-    setLight(i, l, o = 0) { for (let k = 0; k < 6; k++) lit[i * 6 + k] = l[o + k]; },
+    setLight(i, l, o = 0) { for (let k = 0; k < 3; k++) lit[i * 3 + k] = lightCode(l[o + k], l[o + k + 3]); },
     /** Number of people in use (0..capacity); those beyond are not drawn. */
     setCount(n) { const old = count; count = clamp(n | 0, 0, capacity); for (let i = old; i < count; i++) fresh[i] = 1; },
     /** Does the sun cast shadows? Then the blobs shrink to what darkens the ground right under the feet. */
