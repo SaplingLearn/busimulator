@@ -19,7 +19,7 @@
 //
 // Which bikes: bikeSpec() below (kind, paint, what it carries, wear); shares are ESTIMATES from
 // street photographs (docs/streets/furniture.md): most are black, grey or dark blue. No brand
-// marks, no lettering; the shared scheme's bikes are plain blue.
+// marks, no lettering; the shared scheme's bikes have the real ones' colours, with plain fields where those carry a name.
 
 import { BIKE_SHARE } from './furniture/shared.js';
 import * as THREE from 'three';
@@ -32,8 +32,8 @@ export { BIKE_KIND, BIKE_KINDS };
 
 /** Frame colours (plain paint, no marks). */
 export const BIKE_COLORS = [0x1f2226, 0x2a3b5c, 0x8c2a2a, 0x2e5a44, 0xd8d6cf, 0x6b6f75, 0x3f7fa8, 0xc9a23a, 0x5e3a6e, 0x9cc4b2, 0xb85c2c, 0x14161a];
-/** The shared scheme's blue (docs/streets/furniture.md 1.3). */
-export const SHARE_COLOR = BIKE_SHARE.frame; // (the invented scheme of the docks: src/furniture/shared.js)
+/** The shared scheme's blue, that of the real one (src/furniture/shared.js, refs/survey/bike-share.md). */
+export const SHARE_COLOR = BIKE_SHARE.frame;
 
 /**
  * Bits of a bike's options mask. Bits 8..10: the panniers' colour, an index into PANNIERS. The
@@ -69,6 +69,7 @@ const SLOTS = {
   chain: [0x5b574f, 0.4, 0.5], cog: [0x8d9091, 0.5, 0.7], leather: [0x5b3a22, 0.25, 0], red: [0xa81812, 0.9, 0], white: [0xd9d7cd, 0.4, 0], amber: [0xd97a14, 0.9, 0], tan: [0xa98455, 0.08, 0],
   cable: [0x17181a, 0.3, 0], bottle: [0, 0.4, 0], bag: [0, 0.35, 0], fork: [0, 0.5, 0], crate: [0, 0.2, 0], box: [0, 0.1, 0], lock: [0, 0.3, 0], grip: [0, 0.08, 0], rotor: [0xa6aaad, 0.7, 0.8],
   battery: [0x141517, 0.6, 0], grey: [0xa4a8aa, 0.3, 0.2],
+  guard: [0x3b3e41, 0.25, 0], field: [BIKE_SHARE.white, 0.45, 0], deep: [BIKE_SHARE.deep, 0.45, 0], teal: [BIKE_SHARE.teal, 0.45, 0], orange: [BIKE_SHARE.orange, 0.45, 0], // the share bike's guards and plates
 };
 const lin = (hex) => { const k = new THREE.Color(hex); return `vec3(${k.r.toFixed(4)}, ${k.g.toFixed(4)}, ${k.b.toFixed(4)})`; };
 const names = Object.keys(SLOT), f4 = (v) => v.toFixed(4);

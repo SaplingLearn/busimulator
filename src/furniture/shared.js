@@ -21,9 +21,10 @@
 // every shape of tools/streets/kit.mjs draws with it. +x along the kerb, +y up, +z the front.
 import { STREET_MATERIALS } from '../street-materials.js';
 
-/** The bike-share scheme's colours, for its docks, pay post, map panel and bikes: INVENTED and neutral. Never blue: in this city that
- *  would read as the real operator. Change them here and nowhere else. */
-export const BIKE_SHARE = { frame: 0x23483a, head: 0x23483a, cap: 0xdcd2b8, pale: 0xcfd3c0 };
+/** The bike-share scheme's colours, for its docks, pay post, map panel and bikes: those of the real one (owner, 27 December 2026: same
+ *  colours, same shapes, no name, no logo, no sponsor, no lettering of the operator). frame: the bikes' blue; deep, light, teal, orange:
+ *  the sweeps on guards, pay post and posters; white: their plain ground. Change them here and nowhere else. refs/survey/bike-share.md */
+export const BIKE_SHARE = { frame: 0x1f8ed2, deep: 0x1c4c9c, light: 0x39b0e2, teal: 0x2fb5a4, orange: 0xe9582b, white: 0xeef0ef, shell: 0xc3c1b8 };
 
 export class Pen {
   constructor(materials = {}) { this.own = materials; this.m = null; this.pos = []; this.nrm = []; this.col = []; this.vary = []; this.glow = []; this.warned = null; }
