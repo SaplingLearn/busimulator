@@ -131,7 +131,10 @@ def food_hall(I, b):
                                                                        ("back", 6.2, "shut"), ("back", 10.6, "vegan"), ("back", 16.4, "shut"), ("back", 20.8, "skewers"), ("back", 25.2, "shut")), always=True, poly=corner,
                opts=dict(floor_mat="concrete_polished", wall_mat="#EFEAE0/plaster", ceil_mat="#54585A/plaster", skirting="trim_black", walls={"right": "brick_white"}))
     for d in b.doors:
-        I.entry(r, d)
+        if d.facing or d.u > 22:
+            I.entry(r, d)
+        else:                                               # west of x = -1469 the drawn ground ends: locked, or one would step out into nothing
+            I.shut_door(r, "front", at=d.u, w=d.w, h=2.4, leaf="door_dark", frame="trim_dark", style="flush")
     p = P.room(0, "back passage", "cellar", (12.95, v + G, 14.65, None), _plans.corridor, always=True, opts=dict(h=3.4))
     w1 = P.room(0, "wash room", "bath", (8.6, v + G, 12.95 - G, 33.0), _sets.washroom, 3, always=True, opts=dict(h=3.0))
     w2 = P.room(0, "wash room", "bath", (14.65 + G, v + G, 19.0, 33.0), _sets.washroom, 3, always=True, opts=dict(h=3.0))

@@ -417,7 +417,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (dv <= maxDv) vel.set(wantX, wantZ);
     else { vel.x += (dvx / dv) * maxDv; vel.y += (dvz / dv) * maxDv; }
 
-    softly(vel, 'y', PLAYER_RADIUS);
+    if (!indoors) softly(vel, 'y', PLAYER_RADIUS); // (a building may reach past the border: its own walls hold)
     if (trembles(wantX, wantZ) && moving) vel.set(0, 0);
     const speed = vel.length();
     if (speed > 1e-4) {
