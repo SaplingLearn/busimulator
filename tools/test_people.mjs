@@ -49,6 +49,7 @@ const SEEDS = (() => {
   return v.split(',').map(Number);
 })();
 const SITE_FILTER = arg('--site', '');
+const MOTORS = Uint8Array.from({ length: 64 }, (_, i) => (i % 4 === 1 ? 1 : 0)); // every fourth rider has an e-bike
 
 // several seeds: one child process each, side by side; this process only collects
 if (SEEDS.length > 1) {
@@ -159,7 +160,7 @@ let toBuses = 0;
 for (const site of SITES.filter((x) => x.name.toLowerCase().includes(SITE_FILTER.toLowerCase()))) {
   console.log(`\n${site.name} (${site.x}, ${site.z}), ${MINUTES} min at ${HZ} Hz from 13:00, seed ${SEED}`);
   const obstacles = createObstacles();
-  const sim = createPeopleSim({ net, signals, collision, layout, places, seed: SEED });
+  const sim = createPeopleSim({ net, signals, collision, layout, places, seed: SEED }); sim.setElectric(MOTORS);
   const traffic = createTrafficSim({ net, signals, seed: 3 });
   const boxes = [];
   const env = { people: obstacles, trains: boxes, visible: null };
@@ -347,7 +348,7 @@ if (!SITE_FILTER) check(toBuses > 0, 'people get on the buses at their stops', `
 // The camera stands at the focus and looks round once in 90 s. Whoever is in view may neither vanish nor appear
 // (but for those who step into a train or a bus, or out of one).
 if ('share'.includes(SITE_FILTER.toLowerCase())) {
-  const site = SITES[0], sim = createPeopleSim({ net, signals, collision, layout, places, seed: SEED }), N = sim.N, notes = [], counts = [], bikes = [];
+  const site = SITES[0], sim = createPeopleSim({ net, signals, collision, layout, places, seed: SEED }), N = (sim.setElectric(MOTORS), sim.N), notes = [], counts = [], bikes = [];
   let yaw = 0, k = 0, vanished = 0, appeared = 0, waitLow = 0, waitN = 0, stray = 0, over = 0;
   const seen = (x, z) => { const dx = x - site.x, dz = z - site.z, d = Math.hypot(dx, dz); return d < 150 && (d < 1.2 || -dx * Math.sin(yaw) - dz * Math.cos(yaw) > d * 0.6 - 1.2); };
   sim.visible = seen;

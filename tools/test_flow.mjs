@@ -38,6 +38,7 @@ console.log('the map');
 
 for (const name of opt('--at', 'kenmore,packards,bridge').split(',')) {
   const [fx, fz] = PLACES[name], core = createLifeCore({ net, signals: w.signals, layout: w.layout, decks, places, collision: w.collision, seed: SEED });
+  core.electric(Uint8Array.from({ length: 64 }, (_, i) => (i % 4 === 1 ? 1 : 0))); // every fourth rider has an e-bike
   const cars = core.cars, people = core.people, shown = people.shown, I = new Float64Array(IN.length), F = new Float32Array(FRAME_LENGTH), p = w.parked;
   core.posts(w.posts);
   core.parked = { n: p.length, x: p.map((c) => c.x), z: p.map((c) => c.z), h: p.map((c) => c.h), hl: p.map((c) => c.hl), hw: p.map((c) => c.hw) };

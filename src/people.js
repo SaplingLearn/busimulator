@@ -32,7 +32,7 @@ import { landY } from './land.js';
 import { breathe, inSteps } from './baked.js';
 import * as THREE from 'three';
 import { createCrowd } from './crowd.js';
-import { createCyclists } from './bicycle.js';
+import { createCyclists, BIKE_KINDS } from './bicycle.js';
 import { paceOf } from './bike-pace.js';
 import { randomLook, compileLook, withSuitcase } from './character.js';
 import { toWorld } from './frame.js';

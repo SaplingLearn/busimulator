@@ -735,11 +735,12 @@ if (USE_GLB && glb) {
       check(Math.hypot(inst[0].x - (sp.x + 1.3), inst[0].z - sp.z) < 1.3 && Math.abs((inst[0].x - sp.x - 1.3) * fz - (inst[0].z - sp.z) * fx) < 1e-6, 'the bike was only rolled along its own line, at most 1.25 m');
       key('keydown', 'KeyW');
       run(0.5);
-      check(player.speed > 1 && player.speed < 2, 'W pedals away gently', `${f2(player.speed)} m/s after 0.5 s`);
+      check(player.speed > 0.7 && player.speed < 1.6, 'W pedals away gently', `${f2(player.speed)} m/s after 0.5 s`);
       const p0 = player.position.clone();
       run(2.3);
       const d2 = new THREE.Vector2(player.position.x - p0.x, player.position.z - p0.z);
-      check(Math.abs(player.speed - BIKE_SPEED) < 1e-6 && d2.x / d2.length() * fx + d2.y / d2.length() * fz > 0.999, 'up to BIKE_SPEED, straight ahead', `${f2(player.speed)} m/s`);
+      // (src/bike-pace.js: brisk at first, ever less after that; the whole curve is in tools/test_bike_pace.mjs)
+      check(player.speed > BIKE_SPEED * 0.55 && player.speed < BIKE_SPEED && d2.x / d2.length() * fx + d2.y / d2.length() * fz > 0.999, 'on toward BIKE_SPEED, straight ahead', `${f2(player.speed)} m/s`);
       const cr0 = inst[0].crank; run(0.1);
       check(inst[0].crank !== cr0 && Math.abs(inst[0].lean) < 0.01, 'cranks turning, no lean on the straight');
       key('keyup', 'KeyW'); key('keydown', 'KeyA');
@@ -749,7 +750,7 @@ if (USE_GLB && glb) {
       key('keydown', 'ShiftLeft');
       let fastest = 0;
       run(3, 1 / 60, () => { fastest = Math.max(fastest, player.speed); if (!clear()) wallHit++; });
-      check(fastest <= BIKE_SPRINT + 1e-6 && fastest > BIKE_SPEED && wallHit === 0, 'Shift sprints, never past BIKE_SPRINT, never into a wall', `${f2(fastest)} m/s`);
+      check(fastest <= BIKE_SPRINT + 1e-6 && fastest > 4.5 && wallHit === 0, 'Shift sprints, never past BIKE_SPRINT, never into a wall', `${f2(fastest)} m/s`);
       on.blur({});
       run(8);
       check(player.speed === 0 && player.riding, 'with no key held it rolls to a stop, a foot down');
