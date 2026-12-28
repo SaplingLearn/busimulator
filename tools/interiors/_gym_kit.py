@@ -27,6 +27,7 @@ MATERIALS = {
     "gy_velvet": M((122, 26, 32), "fabric"), "gy_cloth": M((30, 30, 33), "fabric"), "gy_ochre": M((214, 190, 128), "plaster"), "gy_seat": M((132, 32, 42), gloss=0.2), "gy_concrete": M((184, 182, 174), "concrete", gloss=0.05),
     "gy_court_wall": M((242, 241, 236), gloss=0.3), "gy_ink": M((52, 56, 62)), "gy_frame": M((222, 223, 219), "metal", gloss=0.3), "gy_navy": M((40, 56, 96), gloss=0.1), "gy_counter": M((226, 222, 212), "terrazzo", 1.0, 0.1, 0.4),
     "gy_hold_red": M((204, 50, 48)), "gy_hold_green": M((66, 146, 82)), "gy_hold_blue": M((56, 104, 176)), "gy_hold_yellow": M((232, 190, 56)), "gy_hold_pink": M((226, 88, 150)), "gy_hold_orange": M((228, 120, 44)),
+    "gy_lane": M((20, 84, 112), gloss=0.8), "gy_rubber": M((158, 52, 42), gloss=0.1), "gy_board": M((26, 30, 36), gloss=0.2), "gy_digits": M((255, 176, 60), glow=1.0, glow_on="always"),
     "gy_pennant_red": M((184, 34, 42)), "gy_smoothie": M((236, 226, 196), glow=0.5, glow_on="always"),
 }
 RAIL = ("gy_white", "gy_white", "maple")                    # white balusters, a maple hand rail
@@ -305,3 +306,61 @@ class House(cds.House):
         if solid:
             self.I.solid(r, ring, 0, min(h, 2.6))
 
+    # ---- things in a row, steelwork -----------------------------------------------------------------
+
+    def along(self, r, wall, part, w, lo=None, hi=None, end=0.1, y=0.0, off=0.0, most=99, **k):
+        """A part as often as it fits along a wall, w metres each, clear of its doors and windows and of the ways to them."""
+        r = self.r[r] if isinstance(r, str) else r
+        I, n, box = self.I, 0, self.I.kit.parts[part].box_
+        for e in range(len(r.ring)):
+            a, _, L, d, q = r.edge(e)
+            f = {"front": (0, 1), "back": (0, -1), "left": (1, 0), "right": (-1, 0)}[wall]
+            if q[0] * f[0] + q[1] * f[1] < 0.95:
+                continue
+            axis = 0 if abs(d[0]) > 0.5 else 1
+            t = end + w / 2
+            while t + w / 2 <= L - end + 1e-6 and n < most:
+                at = a[axis] + d[axis] * t
+                foot, top = r.y + y + box[2], r.y + y + box[3]
+                deep = box[5] + off
+                p = [(a[0] + d[0] * (t + s) + q[0] * z, a[1] + d[1] * (t + s) + q[1] * z) for s, z in ((-w / 2, off + 0.01), (w / 2, off + 0.01), (w / 2, deep), (-w / 2, deep))]
+                free = not any(t - w / 2 < o1 + 0.12 and t + w / 2 > o0 - 0.12 and foot < y1 and top > y0 for o0, o1, y0, y1, _ in r.openings[e])
+                free = free and not any(top > y0 and foot < y1 and _hit(p, z) for z, y0, y1, _ in I.zones)
+                if free and (lo is None or at - w / 2 >= lo - 1e-6) and (hi is None or at + w / 2 <= hi + 1e-6):
+                    I._place(r, part, a[0] + d[0] * t + q[0] * off, a[1] + d[1] * t + q[1] * off, r.y + y, _rot(q), k.get("tint"), k.get("tint2"), False, "wall" if not off else "floor", (e, t) if not off else None)
+                    n += 1
+                    t += w
+                else:
+                    t += 0.1
+        return n
+
+    def truss(self, m, mat, a, b, y, deep=1.5, bays=8, w=0.10):
+        """A lattice girder from a to b, its upper boom at y, in the mesh m (model space)."""
+        Q = lambda t, y_: (a[0] + (b[0] - a[0]) * t, y_, -(a[1] + (b[1] - a[1]) * t))
+        for q in (y, y - deep):
+            m.rod(mat, Q(0, q), Q(1, q), w, 4)
+        for i in range(bays):
+            u, v = i / bays, (i + 1) / bays
+            m.rod(mat, Q(u, y - deep), Q((u + v) / 2, y), w * 0.6, 4)
+            m.rod(mat, Q((u + v) / 2, y), Q(v, y - deep), w * 0.6, 4)
+
+    def draw(self, r, *more):
+        """A mesh of its own in room r (model space, right-handed)."""
+        m = Mesh()
+        self.I.stair_runs.append((m, tuple(self.r[x] if isinstance(x, str) else x for x in (r, *more))))
+        return m
+
+    def post(self, m, mat, u, v, y0, y1, q=0.03, n=6):
+        m.rod(mat, (u, y0, -v), (u, y1, -v), q, n, True)
+
+    def block(self, m, mat, u0, v0, y0, u1, v1, y1, skip=""):
+        m.box(mat, u0, y0, -v1, u1, y1, -v0, skip)
+
+
+def _rot(n):
+    return math.degrees(math.atan2(n[0], -n[1])) % 360
+
+
+def _hit(a, b):
+    from ._checks import overlap
+    return overlap(a, b, 0.02)

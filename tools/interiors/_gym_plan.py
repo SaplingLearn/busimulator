@@ -156,7 +156,9 @@ def ways(H):
     j("landing 2", "grand stair", T2, UNDER - 0.02)
     j("rotunda", "grand stair", L1, 4.88, only=lambda u, v: not 88 < math.degrees(math.atan2(v - C[1], u - C[0])) < 111)
     j("rotunda", "grand stair", L1 + 1.05, 4.88, only=lambda u, v: 88 < math.degrees(math.atan2(v - C[1], u - C[0])) < 111)
-    j("fitness floor", "grand stair", T2, UNDER - 0.02)
+    beside = lambda u, v: 78 < math.degrees(math.atan2(v - C[1], u - C[0])) < 102                  # the stair to the track runs along there
+    j("fitness floor", "grand stair", T2, UNDER - 0.02, only=lambda u, v: not beside(u, v))
+    j("fitness floor", "grand stair", T2 + 1.07, UNDER - 0.02, only=beside)
     j("concourse L1", "ring L1", L1, -0.47)
     j("concourse L1", "corridor L1", L1, -0.47), j("concourse", "corridor 0", 0.0, 3.58), j("landing 2", "corridor 2", T2, T2 + 3.28)
     outside = lambda u, v: math.hypot(u - C[0], v - C[1]) > 15.5
@@ -244,7 +246,7 @@ def ways(H):
     # 3: the track
     for a, b in (("track ring", "track south"), ("track ring", "track north"), ("track south", "track east"), ("track north", "track east")):
         j(a, b, T3, T3 + 4.5)
-    j("track ring", "fitness floor", T3, 13.85), r("track ring", "fitness floor", T3)
+    j("track ring", "fitness floor", T3, 13.85), r("track ring", "fitness floor", T3, only=lambda u, v: not (v > 28 and u < 20))
     for n in ("south", "north", "east"):
         j(f"track {n}", "4-court gym", T3, 13.8), r(f"track {n}", "4-court gym", T3)
     I.opening(H["track lobby"], H["track north"], at=45.7, w=3.0, h=2.7, frame="gy_white")
@@ -269,6 +271,16 @@ def stairs(H):
                  *((P(5.38, t, HX), P(5.38, min(t + 13, 710), HX)) for t in range(372, 710, 13))):
         H.bars(m, a, b, T2, T2, posts=False)
         I._fence(a, b, T2 - 0.3, T2 + 1.07)
+    # up to the running track, along the round wall
+    H.curved("fitness floor", "track ring", C, 11.0, 12.6, 80, 122, T2, T3, lands=(12,), n=24, wide=1.2, foot=P(11.8, 77), head=P(14.4, 126))
+    m = I.stair_runs[-1][0]
+    q = [P(11.0, 122), P(13.7, 122), P(13.7, 130), P(11.0, 130)]
+    m.prism("gy_white", q, T3 - 0.35, T3 - 0.004, False)
+    H.paint(m, "gy_tread", q, T3 + 0.003)
+    I.walks.append((q, T3, T3, None, "landing")), I.solids.append((q, T3 - 0.35, T3, "stair"))
+    for a, b in ((P(12.56, 122), P(13.58, 122)), (P(11.04, 122), P(11.04, 130)), (P(11.04, 130), P(13.58, 130)), (P(13.58, 120.3), P(13.58, 122))):
+        H.bars(m, a, b, T3, T3)
+        I._fence(a, b, T3 - 0.3, T3 + 1.07)
     # the plain ones
     I.stair(H["corridor L2"], H["concourse L1"], (52.0, 31.25, 60.0, 33.4), up="left", mat="gy_tread", rail=("gy_white", "gy_white", "maple"), side="gy_white")
     I.stair(H["theatre passage"], H["art gallery"], (98.5, 57.7, 106.5, 59.5), up="right", mat="gy_tread", rail=("gy_white", "gy_white", "maple"), side="gy_white")
