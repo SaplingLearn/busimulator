@@ -24,7 +24,7 @@ const scripts = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf
 // The order of CLAUDE.md. `reads`: for what is not node, and so notes nothing itself.
 const BAKES = {
   buildings: { after: [], reads: ['tools/make_building_models.py', 'tools/closeup', 'tools/interiors/_facade.py', 'tools/osm-snapshot',
-      'src/land-data.js', 'src/land-river.js', 'src/hojo-data.js', 'src/building-surface.js', 'src/com-plaza.js', 'src/metcalf-plaza.js'],
+      'src/land-data.js', 'src/land-river.js', 'src/hojo-data.js', 'src/building-surface.js', 'src/com-plaza.js', 'src/metcalf-plaza.js', 'src/cds-grounds.js'],
     writes: ['public/models/buildings-charles-river.glb', 'public/models/buildings-charles-river-detail.bin', 'public/models/buildings-charles-river-close.bin',
       'public/models/facade-surface.bin', 'public/data/building-models.json', 'public/data/building-footprints.json', 'public/data/lit-windows.bin', 'tools/interiors/facades.json'] },
   rooms: { after: [] },

@@ -63,6 +63,6 @@ The large letters over the south-west underside and the number at the door (no l
 - Real depth of blades and panels; the colour of the east walls' returns; whether the court is roofed.
 - Which places make up the "eight" terraces: the six step-backs and the court are placed.
 - The lane behind lies about 1.2 m lower at the loading door, with a retaining wall, ramp and stair: the game's ground is level.
-- Not built, no dimensions seen: the glass-roofed bicycle shelter towards Sargent (about u 91.7-96.2, v 1.7-27.5, 3.8 m high, off
-  the site plan), the planters and trees of the court and of the corner park, the stone kerb seats outside the south front.
+- The bicycle stand towards Sargent, the planters and trees of the court and of the corner park and the stone seat outside the south front are
+  built since December 2026: `cds-grounds.md`.
 - The clear glass on the east side of floor 5 beside the pavilion is a reading of one photo.

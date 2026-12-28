@@ -43,6 +43,7 @@ import { soilY } from './raised-beds.js';
 import { toWorld } from './frame.js';
 import { inRing } from './street-records.js';
 import { landY } from './land.js';
+import { CDS_KEEP } from './cds-grounds.js';
 import { onHojo } from './hojo-grounds.js';
 import { FURNITURE } from './furniture/index.js';
 import { driveEnds } from './drive-shape.js';
@@ -234,6 +235,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   const fixed = new StreetFurniturePoints(8);   // trees, lamps, poles, other systems' things
   const tr = ground.trees ?? [];
   for (let i = 0; i + 1 < tr.length; i += 2) fixed.add(tr[i], tr[i + 1], C.tree);
+  for (const [x, z, r] of CDS_KEEP) fixed.add(x, z, r);
   const lampAt = [];
   if (lamps) for (let i = 0; i + 3 < lamps.length; i += 4) { fixed.add(lamps[i], lamps[i + 1], C.lamp); lampAt.push([lamps[i], lamps[i + 1], lamps[i + 3]]); }
   for (const p of poles) fixed.add(p.x, p.z, C.pole);
@@ -310,6 +312,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   const count = (items.records = {});
   const own = new StreetFurniturePoints(8);     // what other systems already stand there (their benches, hoops)
   for (const a of avoid) own.add(a.x, a.z, a.r ?? 0);
+  for (const [x, z, r] of CDS_KEEP) own.add(x, z, r); // (nor in the beds round the computing building)
   // (nor at the foot of the steps to a door)
   for (const f of collision.flights ?? []) for (const d of [0.1, 0.8]) for (const s of f.w > 1.6 ? [-0.3, 0.3] : [0]) own.add(f.x + f.nx * (f.foot + d) - f.nz * s * f.w, f.z + f.nz * (f.foot + d) + f.nx * s * f.w, Math.min(f.w / 2, 0.8));
   for (const u of [-4.5, -2.7, -0.9, 0.9, 2.7, 4.5]) own.add(650.6 + 0.987 * u, 67.3 + 0.159 * u, 1.7); // (nor in the porch of 595 Commonwealth Ave: tools/closeup/questrom.py)

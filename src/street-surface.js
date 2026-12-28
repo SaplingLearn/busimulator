@@ -38,6 +38,7 @@ export const KIND = {
   unionBrick: K.brick, arenaBrick: K.brick, unionCourse: K.plain, kenmorePaver: K.herring, kenmoreBrick: K.brick, kenmoreSoldier: K.brickRoad,
   turfA: K.turf, turfB: K.turf, patioPaver: K.paver, patioJoint: K.granite,
   stuviLawn: K.grass, stuviMulch: K.soil, stuviCourt: K.paver, stuviRing: K.granite, stuviLot: K.lot, stuviBay: K.paint, stuviApron: K.flag,
+  cdsSlab: K.slab, cdsPaver: K.paver, cdsBrick: K.brick, cdsBed: K.grass, // src/cds-grounds.js
   kcbBrick: K.brick, kcbCourse: K.brickRoad, kcbMulch: K.soil, kcbLawn: K.grass, kcbGravel: K.gravel, kcbLot: K.lot, kcbBay: K.paint, kcbBlue: K.paint, kcbWalk: K.slab, // src/kcb-grounds.js
   gasAsphalt: K.lot, gasPad: K.plain, gasConcrete: K.plain, gasStrip: K.plain, gasJoint: K.plain, gasStain: K.plain, gasLid: K.plain, // src/gas-station.js
   fieldLine: K.turf, fieldFaint: K.turf, fieldTurf: K.turf, fieldGrass: K.turf, fieldDirt: K.soil, courtLine: K.plain, trackRubber: K.plain, courtClay: K.soil, courtOut: K.plain, courtIn: K.plain, courtAsphalt: K.fresh, // src/sports-fields.js

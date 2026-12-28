@@ -32,6 +32,7 @@
 // the two tools agree on what goes beside the travel lanes.
 
 import { gasWays } from '../src/gas-station.js';
+import { COURT_WALK, GRANBY_WALK } from '../src/cds-grounds.js';
 import { metcalfZone } from '../src/metcalf-plaza.js';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
@@ -293,6 +294,14 @@ export function patchGround(ground, { snapshot, models, footprints, kerbs = [] }
     if (at(0, 787.8, 71.5) && at(-2, 824.6, 58.4)) set([788.7, 72.2, 792.5, 50.4, 793, 46.2, 798, 45.8, 803, 45.7, 808.4, 46.3, 815.5, 48.1, 822.3, 50.7, 824.6, 58.4]);
     else if (at(0, 764.1, 87.5) && at(-2, 787.8, 71.5)) set([764.1, 87.5, 768.4, 84.6, 772.5, 80.9, 775.3, 78.25, 778.3, 75.9, 781.2, 73.8, 784, 72.3, 788.7, 72.2]);
     else { const i = p.pts.findIndex((v, k) => k % 2 === 0 && v === 824.6 && p.pts[k + 1] === 58.4 && p.pts[k + 2] === 837.6); if (i >= 0) set([...p.pts.slice(0, i + 2), 829, 69, 833.4, 74.8, 836.3, 84.5, ...p.pts.slice(i + 2)]); }
+  }
+  // round the computing building (src/cds-grounds.js): Granby Street's walk between its beds and planters, the way through the court. Its
+  // cycle track is raised at the kerb in truth; the map's line lies on the game's wider street, and pushed out of it ran through the beds:
+  // left out, so that tools/bake_roadnet.mjs lays a bicycle lane with a buffer along the kerb, as it does for every track that has no line
+  g.paths = g.paths.filter((p) => !(p.k === 'c' && Math.hypot((p.pts0 ?? p.pts)[0] - 317.4, (p.pts0 ?? p.pts)[1] - 27.1) < 0.3 && Math.hypot((p.pts0 ?? p.pts).at(-2) - 333.4, (p.pts0 ?? p.pts).at(-1) + 68.2) < 0.3));
+  for (const p of g.paths) if (p.k === 'f') {
+    const is = (r) => Math.hypot(p.pts[0] - r[0], p.pts[1] - r[1]) < 0.3 && Math.hypot(p.pts.at(-2) - r.at(-2), p.pts.at(-1) - r.at(-1)) < 0.3;
+    for (const r of [GRANBY_WALK, COURT_WALK]) if (is(r)) { p.pts0 ??= p.pts; p.pts = [...r]; }
   }
   const deckCrossings = cutDeckFootways(g);
   gasWays(g.roads); // the ways into the service station, as wide as the kerb is open
