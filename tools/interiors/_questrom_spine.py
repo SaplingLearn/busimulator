@@ -6,21 +6,22 @@ from .questrom import H2, LEVEL, ROOM
 G2 = H2 - 0.01
 
 
-def shell(H, n, v0=12.1, west=17.97, alcove=False):
-    """v0: the south corridor's wall towards the avenue; west: where the north corridor begins; alcove: the main stair arrives here."""
+def shell(H, n, v0=12.1, west=17.97, alcove=False, south=17.97, straight=False, ends=(97.9, 97.9), east=True):
+    """v0: the south corridor's wall towards the avenue; west: where the north corridor begins, south: the south one; alcove: the main stair arrives here;
+    straight: the north side is one line at v 31.02; ends: how far east the two galleries go; east: a corridor between them on the east side."""
     cell, k, y = H.cell, n - 1, LEVEL[n - 1]
     t = y + G2
     hall = lambda name, ring, use="concourse", **o: cell(f"{name} {n}", k, ring, use=use, **o)
-    ncorr = hall("north corridor", [(west, 28.68), (52.02, 28.68), (52.02, 32.08), (27.12, 32.08), (27.12, 31.02), (west, 31.02)])
-    scorr = hall("south corridor", (17.97, v0, 52.02, 15.55))
+    ncorr = hall("north corridor", [(west, 28.68), (52.02, 28.68), *([(52.02, 31.02)] if straight else [(52.02, 32.08), (27.12, 32.08), (27.12, 31.02)]), (west, 31.02)])
+    scorr = hall("south corridor", (south, v0, 52.02, 15.55))
     stair = [(70.45, 32.08), (70.45, N), (60.85, N), (60.85, 32.08)] if alcove else []
-    ngal = hall("north gallery", [(52.1, 22.08), (OUT[0][0], 22.08), *OUT[:5:-1], (OUT[5][0], 24.58), (79.7, 24.58), (79.7, 28.68), (97.9, 28.68), (97.9, 31.02), (79.68, 31.02), (79.68, 32.08), *stair, (52.1, 32.08)])
-    sgal = hall("south gallery", [(52.1, v0), (97.9, v0), (97.9, 15.55), (79.7, 15.55), (79.7, 24.5), (OUT[5][0], 24.5), *OUT[5::-1], (OUT[0][0], 22.0), (52.1, 22.0)])
-    ecorr = hall("east corridor", (96.98, 15.63, 97.9, 28.6), "corridor")
+    ngal = hall("north gallery", [(52.1, 22.08), (OUT[0][0], 22.08), *OUT[:5:-1], (OUT[5][0], 24.58), (79.7, 24.58), (79.7, 28.68), (ends[0], 28.68), (ends[0], 31.02), *([] if straight else [(79.68, 31.02), (79.68, 32.08), *stair]), (52.1, 31.02 if straight else 32.08)])
+    sgal = hall("south gallery", [(52.1, v0), (ends[1], v0), (ends[1], 15.55), (79.7, 15.55), (79.7, 24.5), (OUT[5][0], 24.5), *OUT[5::-1], (OUT[0][0], 22.0), (52.1, 22.0)])
+    ecorr = east and hall("east corridor", (96.98, 15.63, 97.9, 28.6), "corridor")
     passage = hall("passage", (32.55, 15.63, 35.2, 28.6), "corridor")
     lift, wst = hall("west lift hall", (17.97, 15.63, 20.9, 28.6), "lift hall"), hall("west stair", (14.1, 15.7, 17.85, 28.5), "stair", floor="vinyl_grey", ceil="ceiling_white", h=3.45)
     elift, est = hall("east lift hall", (79.82, 17.6, 82.4, 25.9), "lift hall"), hall("east stair", (86.05, 15.63, 88.95, 26.0), "stair", floor="vinyl_grey", ceil="ceiling_white", h=3.45)
-    for a, c in ((ncorr, ngal), (scorr, sgal), (passage, ncorr), (passage, scorr), (lift, ncorr), (lift, scorr), (ecorr, ngal), (ecorr, sgal)):
+    for a, c in ((ncorr, ngal), (scorr, sgal), (passage, ncorr), (passage, scorr), (lift, ncorr), (lift, scorr), *(((ecorr, ngal), (ecorr, sgal)) if east else ())):
         H.join(a, c, y, t)
     e, f, *_ = H.shared(sgal, elift)[0]                      # the broad opening before the east lifts
     v = sgal.edge(e)[0][1]
@@ -62,7 +63,8 @@ def dress(H, n, words=(), sheets=(), pictures=(), benches=(), bins=()):
     for name, us, vs in (("north corridor", (15.8, *west), (29.85,)), ("south corridor", west, (13.8,)), ("passage", (33.9,), (17.0, 19.8, 22.6, 25.4)), ("north gallery", (53.4, 56.4, 59.4, 62.2, 65.8, 69.4, 72.4, 75.4, 78.3, 81.4, 84.4, 87.4, 90.4, 93.4, 96.4), (30.2,)),
                          ("north gallery", (53.4, 78.3), (23.6, 26.8)), ("north gallery", (62.0, 69.6), (33.6, 36.6, 39.3)), ("south gallery", (53.4, 56.4, 59.4, 62.4, 65.8, 69.2, 72.4, 75.4, 78.3, 81.4, 84.4, 87.4, 90.4, 93.4, 96.4), (13.8,)),
                          ("south gallery", (53.4, 78.3), (17.2, 20.2)), ("west lift hall", (19.4,), (17.0, 20.2, 23.4, 26.6)), ("east lift hall", (81.1,), (18.8, 21.7, 24.6)), ("east corridor", (97.44,), (17.4, 20.6, 23.8, 27.0))):
-        H.lamps(r(name), us, vs, 0.75)
+        if f"{name} {n}" in H.r:
+            H.lamps(r(name), us, vs, 0.75)
     for name, u, v, rot in (("south gallery", 86.6, 13.9, 90), ("west lift hall", 19.4, 18.6, 0)):
         I.ceil_put(r(name), "exit_ceiling", u, v, rot)
     for name, wall, at, text in (("south gallery", "right", 21.7, "EAST LIFTS"), ("west lift hall", "right", 22.0, "WEST LIFTS"), ("passage", "right", 26.2, "MEN"), ("passage", "right", 18.2, "WOMEN"), *words):

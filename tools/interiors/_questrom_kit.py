@@ -20,7 +20,7 @@ MATERIALS = {
     "qu_slate": M((36, 72, 86), gloss=0.3), "qu_slate_dust": M((58, 94, 106)), "qu_screen": M((236, 238, 238), glow=0.35, glow_on="screen"), "qu_frame": M((176, 178, 176), "metal", gloss=0.3),
     "qu_black": M((34, 35, 38), gloss=0.2), "qu_steel": M((150, 150, 148), "metal", gloss=0.7), "qu_steel_dark": M((104, 104, 104), "metal", gloss=0.6), "qu_gold": M((184, 142, 66), "metal", gloss=0.5),
     "qu_table": M((240, 239, 233), gloss=0.4), "qu_leather": M((206, 146, 52), "fabric", gloss=0.1), "qu_ring": M((226, 150, 138)), "qu_glow": M((255, 246, 226), glow=1.0, glow_on="always"),
-    "qu_grey_dark": M((78, 80, 84), gloss=0.2), "qu_blue": M((38, 54, 92), "fabric"), "qu_blue_light": M((108, 128, 162), "fabric"), "qu_taupe": M((150, 134, 118), "fabric"),
+    "qu_stripes": M((146, 136, 122), "boards", 0.45, 0.14), "qu_glow_red": M((220, 70, 58), glow=0.8, glow_on="always"), "qu_honey": M((198, 128, 62), "wood", gloss=0.3), "qu_honey_front": M((206, 140, 74), "wood", gloss=0.2), "qu_grey_dark": M((78, 80, 84), gloss=0.2), "qu_blue": M((38, 54, 92), "fabric"), "qu_blue_light": M((108, 128, 162), "fabric"), "qu_taupe": M((150, 134, 118), "fabric"),
     "qu_day": M((226, 236, 244), glow=0.9, glow_on="day"), "qu_books": M((112, 84, 70), "books"), "qu_shelf": M((44, 42, 44), gloss=0.1),
     "qu_film_red": M((150, 30, 44), gloss=0.4), "qu_film_green": M((24, 104, 66), gloss=0.4),
     "qu_ink": M((58, 48, 42)), "qu_ink_white": M((244, 242, 236)), "qu_red": M((178, 34, 38)), "qu_teal": M((62, 158, 148)), "qu_menu": M((30, 28, 28), gloss=0.3), "qu_menu_text": M((248, 236, 208), glow=0.9, glow_on="always"),
@@ -231,6 +231,19 @@ def parts(K):
         if P:
             P.tint("fabric_tint"), P.solid(-0.23, -0.24, 0.23, 0.22, 0.86)
 
+    @part("qu_chair_tablet")                               # a chair with a small writing board on its right arm
+    def _(m, P):
+        for x in (-1, 1):
+            for z in (-1, 1):
+                m.rod("qu_frame", (x * 0.23, 0, z * 0.23), (x * 0.19, 0.43, z * 0.16), 0.012, 3)
+        m.box("fabric_tint", -0.22, 0.43, -0.20, 0.22, 0.465, 0.21, "" if P else "-y-z")
+        with m.at(0, 0.465, -0.20, rx=-10):
+            m.box("fabric_tint", -0.20, 0.08, -0.012, 0.20, 0.38, 0.012, "" if P else "-y")
+        m.box("qu_honey", 0.05, 0.68, 0.02, 0.32, 0.70, 0.40)
+        if P:
+            m.rod("qu_frame", (0.28, 0.43, -0.10), (0.28, 0.68, 0.06), 0.012, 4)
+            P.tint("fabric_tint"), P.solid(-0.24, -0.24, 0.33, 0.40, 0.82)
+
     @part("qu_lounge_blue")                                # the library's dark blue chair: patterned back, a tablet on its right arm
     def _(m, P):
         m.box("qu_blue", -0.34, 0.12, -0.34, 0.34, 0.44, 0.36), m.box("qu_blue", -0.34, 0.44, -0.36, 0.34, 0.92, -0.22)
@@ -285,6 +298,20 @@ def parts(K):
         if P:
             for (x, z), (q, w) in zip(a, a[1:] + a[:1]):
                 face(m, "trim_white", [(x * 1.3, -0.001, z * 1.3), (q * 1.3, -0.001, w * 1.3), (q, -0.014, w), (x, -0.014, z)], (0, -1, 0))
+
+    @part("qu_disc", mount="ceiling")                      # a flat round lamp with a blue rim, hung on three wires
+    def _(m, P):
+        n, q = (16, 0.62) if P else (8, 0.62)
+        a = [(q * math.cos(2 * math.pi * k / n), q * math.sin(2 * math.pi * k / n)) for k in range(n)]
+        for y, d in ((-0.42, -1), (-0.36, 1)):
+            for i in range(1, n - 1, 2):
+                face(m, "qu_glow" if d < 0 else "qu_white", [(x, y, z) for x, z in (a[0], a[i], a[i + 1])] + ([(a[i + 2][0], y, a[i + 2][1])] if i + 2 < n else []), (0, d, 0))
+        for (x, z), (u, w) in zip(a, a[1:] + a[:1]):
+            face(m, "qu_blue_light", [(x * 1.03, -0.43, z * 1.03), (u * 1.03, -0.43, w * 1.03), (u * 1.03, -0.35, w * 1.03), (x * 1.03, -0.35, z * 1.03)], (x + u, 0, z + w))
+        if P:
+            for k in range(3):
+                x, z = 0.5 * math.cos(2.1 * k), 0.5 * math.sin(2.1 * k)
+                m.rod("qu_frame", (x, -0.36, z), (x, 0, z), 0.006, 3)
 
     @part("qu_panel_lamp", mount="ceiling")                # flat square lamp of the office ceilings
     def _(m, P):

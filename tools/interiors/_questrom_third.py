@@ -76,22 +76,24 @@ def halls(H):
                 benches=(("north gallery", 54.6, 58.6), ("north gallery", 72.6, 77.6)), bins=(("south gallery", 61.0, 12.5, 180), ("north corridor", 22.0, 29.1, 0)))
 
 
-def flat(H, n, tables, seats=3, pitch=0.60, part="qu_folding", chair="qu_chair_four", tint=BLACK, pc=False, board=4.7, parts=2):
-    """A level room with its board on the corridor's side. tables: [(a, d), ...] in the Frame of the board."""
+def flat(H, n, tables, seats=3, pitch=0.60, part="qu_folding", chair="qu_chair_four", tint=BLACK, pc=False, board=4.7, parts=2, side=-1):
+    """A level room with its board on the corridor's side. tables: [(a, d) or (a, d, seats), ...] in the Frame of the board; part None: chairs only."""
     I, r, rng = H.I, H.r[f"classroom {n}"], H.b.rng(f"classroom {n}")
     u0, v0, u1, v1 = r.rect
-    P = Frame(((u0 + u1) / 2, v1), (0, -1))
-    for a, d in tables:
-        I.put(r, part, *P(a, d), 0)
-        for k in range(seats):
-            t = a + pitch * (k - (seats - 1) / 2)
+    P = Frame(((u0 + u1) / 2, v1 if side < 0 else v0), (0, side))
+    for a, d, *own in tables:
+        if part:
+            I.put(r, part, *P(a, d), 0)
+        here = own[0] if own else seats
+        for k in range(here):
+            t = a + pitch * (k - (here - 1) / 2)
             I.put(r, chair, *P(t, d + 0.60), P.rot(0, -1) + rng.uniform(-10, 10), tint=tint, **({"tint2": BLACK} if chair == "qu_chair_four" else {}))
             if pc:
                 I.put(r, "qu_pc", *P(t, d - 0.05), P.rot(0, 1), y=0.74, loose=True)
-            elif rng.random() < 0.10:
+            elif part and rng.random() < 0.10:
                 I.put(r, "laptop", *P(t, d + 0.05), P.rot(0, 1), y=0.74, loose=True)
-    board_wall(H, r, "back", (u0 + u1) / 2, board, (*P(-1.6, 1.3), P.rot(0.25, 1)), n)
-    ceiling(H, r, parts, False), I.wall_put(r, "qu_clock", "left", 6.0, y=0.25), I.ceil_put(r, "qu_projector", *P(0, 4.2), P.rot(0, -1))
+    board_wall(H, r, "back" if side < 0 else "front", (u0 + u1) / 2, board, (*P(-1.6, 1.3), P.rot(0.25, 1)), n)
+    ceiling(H, r, parts, False), I.wall_put(r, "qu_clock", "left", v0 + 2.7, y=0.25), I.ceil_put(r, "qu_projector", *P(0, 4.2), P.rot(0, -1))
     return P
 
 
