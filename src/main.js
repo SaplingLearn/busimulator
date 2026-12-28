@@ -331,19 +331,20 @@ const detailBandFromUrl = bandFromUrl('building-detail'), closeBandFromUrl = ban
  * several at once when much is over: a crowd at the crossing gathers faster than one step a third of a second.
  */
 const REACH = { least: 0.45, step: 0.05, frames: 20, each: 6_000, most: 3, again: 25_000 }; // each: over by so much, one step; again: so much must be spare before it reaches out again
-let reach = 1, reachIn = 0;
+let reach = 1, reachIn = 0, rode = false;
 /** What lies on the flat roofs (tools/closeup/fronts_roofs.py) hides behind the parapets: drawn only for an eye `eye` metres up, `far` times as far as the walls' details. */
 const ALOFT = { eye: 7, far: 1.5 };
 function seeRoofs() { const { bands } = culling.api.tunables; bands['building-aloft'].far = camera.position.y > ALOFT.eye ? bands['building-detail'].far * ALOFT.far : 0; }
 function setReach(r) {
   const q = quality.preset, bands = culling.api.tunables.bands;
-  reach = r; reachIn = REACH.frames; r *= steady?.ease ?? 1;
+  reach = r; reachIn = REACH.frames; r *= (steady?.ease ?? 1) * (rode ? 0.75 : 1); // (from a trolley everything goes by)
   if (!detailBandFromUrl) bands['building-detail'].far = q.detailFar * r;
   if (!closeBandFromUrl) bands['building-close'].far = q.closeFar * r;
   if (systems.streets && !streetBandFromUrl) bands['street-close'].far = q.streetFar * r;
   systems.people?.setCloseUp?.(r); // (thirty people within eleven metres are a sixth of all triangles)
 }
 function keepBudget() {
+  if (rode !== !!systems.ride?.on) { rode = !rode; setReach(reach); }
   if (--reachIn > 0 || !systems.forest) return;
   const spare = systems.forest.spare;
   if (spare < 0 && reach > REACH.least) setReach(Math.max(REACH.least, reach - REACH.step * Math.min(REACH.most, Math.ceil(-spare / REACH.each))));
@@ -462,10 +463,11 @@ function tick(now) {
   }
 
   ctx.clock.update(dt);
+  systems.ride?.carry(dt); // the trolley he is in is where it is now, and he with it
   player.update(dt);
   // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
   const inside = systems.interiors?.inside;
-  if (inside || player.car) pushTmp.hit = -1; else ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player, player.position.y);
+  if (inside || player.car || systems.ride?.on) pushTmp.hit = -1; else ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player, player.position.y);
   if (playing && pushTmp.hit >= 0) player.displace(pushTmp.x - player.position.x, pushTmp.z - player.position.z, dt, Math.hypot(ctx.obstacles.vx[pushTmp.hit], ctx.obstacles.vz[pushTmp.hit]));
   flying = bench?.camera(now) ?? false;
   if (turn) camera.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP, turn); // settle()
@@ -483,10 +485,11 @@ function tick(now) {
   if (player.car) player.car.body(ctx.obstacles); else if (!inside) ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player, player.position.y);
   systems.signals?.update(ctx.clock.seconds);
   ctx.transit?.update(ctx.clock.seconds, ctx);
+  systems.ride?.update(dt); // needs the trains where they are; its riders are drawn with the people
   systems.traffic?.update(dt, ctx);
   systems.errands?.update(dt, ctx); // who goes along with the player, what he carries; drawn by the next line
   systems.happenings?.update(dt, ctx); // before the people: its own are drawn with them
-  systems.people?.setGlass?.(systems.interiors?.mode === 'inside'); // from a room the street's people are seen through panes
+  systems.people?.setGlass?.(systems.interiors?.mode === 'inside' || !!systems.ride?.on); // from a room the street's people are seen through panes
   systems.people?.update(dt, ctx);
   overview?.light(); dayNight.update(dt, ctx); overview?.air(scene.fog);
   weather.update(dt, ctx);

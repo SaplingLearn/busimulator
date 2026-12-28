@@ -108,6 +108,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   const worn = new Int32Array(6); let wornIn = 0; // what those who are drawn have on, by level of detail
   /** The parts that nobody drawn wears leave the index: at once when one is missing, now and then when one is too many. */
   const dress = (g, often) => { const a = worn[g.level * 2], b = worn[g.level * 2 + 1]; if (often || !g.wears(a, b)) g.wear(a, b); };
+  const fine = new Float32Array(capacity).fill(1); // setDetail()
   const lit = room ? new Float32Array(capacity * 3) : null; // the light where each person is, from above and from below packed into one number (lightCode)
   if (room) for (const g of [near, far, dist]) {
     g.lit = new THREE.InstancedInterleavedBuffer(new Float32Array(capacity * 3), 3, 1).setUsage(THREE.DynamicDrawUsage);
@@ -323,7 +324,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
         const b = blend[i]; animOut[4] = b * b * (3 - 2 * b);
       }
 
-      if (!cam || (d < closeUp * tight && !glass)) writeRecord(near, nNear++, i);
+      if (!cam || (d < closeUp * tight * fine[i] && (!glass || fine[i] < 1))) writeRecord(near, nNear++, i);
       else if (d < middle) writeRecord(far, nFar++, i);
       else if (d >= CAST_DISTANCE || lit) writeRecord(dist, nDist++, i);
       else { // the first one that throws no shadow makes room at the end
@@ -360,6 +361,8 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     object, capacity,
     get count() { return count; },
     /** The detailed body only up to this share of lodDistance (the triangle budget in src/main.js). */
+    /** Person i gets the detailed body only within `share` of the usual distance. */
+    setDetail(i, share) { fine[i] = share; },
     setCloseUp(share) { closeUp = lodDistance * share; },
     /** Seen from a room through its panes: nobody gets the detailed body, the middle one only up to `far` m, and nobody is drawn beyond `most`. */
     setGlass(on, far = farDistance, most = maxDistance) { glass = on; middle = on ? far : farDistance; reach = on ? most : maxDistance; },

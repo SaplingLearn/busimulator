@@ -30,6 +30,7 @@
 
 import { landY } from './land.js';
 import { DRIVEN } from './obstacles.js';
+import { CAR, DOORS, SECTIONS, alightAt, alighting, doorS, served } from './tram-car.js';
 import { stopTimes, B_BRANCH_LINE, SERVICE } from './transit-schedule.js';
 import { SPOT, SEAT_HEIGHT } from './people-places.js';
 import { SPOT_FIELDS } from './poses.js';
@@ -40,7 +41,7 @@ export { POSE };
 const hyp = (a, b) => Math.sqrt(a * a + b * b);
 
 export const ST = { dead: 0, walk: 1, waitX: 2, goto: 3, idle: 4, follow: 5 };
-const ACT = { none: 0, spot: 1, vanish: 2, route: 3, wander: 4, groupStand: 5 };
+const ACT = { none: 0, spot: 1, vanish: 2, route: 3, wander: 4, groupStand: 5, board: 6 };
 const GOAL = { edge: 0, front: 1, spot: 2, wander: 3, through: 4 };
 const K = { player: 0, person: 1, bike: 2, car: 3, bus: 4, train: 5, other: 6 }; // src/obstacles.js KIND
 
@@ -205,7 +206,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const platformOf = new Int32Array(Math.max(1, (layout?.stops.length ?? 0) * 2)).fill(-1);
   places.platforms.forEach((p, k) => { platformOf[p.stop * 2 + (p.side > 0 ? 0 : 1)] = k; });
   const dwellState = new Float32Array(platformOf.length).fill(-1); // seconds into the dwell, or -1
-  const dwellDone = new Uint8Array(platformOf.length);
+  const dwellDone = new Uint8Array(platformOf.length), tripOf = new Int32Array(platformOf.length);
   const mod = (a, n) => ((a % n) + n) % n;
 
   // ---- RNG, local node lists ------------------------------------------------------------------
@@ -365,7 +366,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   // ---- spawning ---------------------------------------------------------------------------
   function freeSlot() { for (let i = 0; i < N; i++) if (!state[i]) return i; return -1; }
   function initWalker(i) {
-    state[i] = ST.walk; act[i] = ACT.none; leader[i] = -1; gsize[i] = 1; gslot[i] = 0;
+    state[i] = ST.walk; act[i] = ACT.none; leader[i] = -1; gsize[i] = 1; gslot[i] = 0; through[i] = 0; doorOf[i] = -1; onPlat[i] = -1;
     spotOf[i] = -1; waitKey[i] = -1; waitBit[i] = -1; enteredX[i] = -1; onEdgeCrossing[i] = -1;
     trait[i] = rng();
     pref[i] = 1.12 + rng() * 0.5 + (rng() < 0.08 ? 0.45 : 0);
@@ -830,7 +831,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         for (let gxI = cx - 1; gxI <= cx + 1; gxI++) {
           if (gxI < 0 || gxI >= GH) continue;
           for (let j = gHead[gzI * GH + gxI]; j >= 0; j = gNext[j]) {
-            if (j <= i || !state[j]) continue;
+            if (j <= i || !state[j] || inDoor(i) || inDoor(j)) continue;
             const dx = x[j] - x[i], dz = z[j] - z[i], d2 = dx * dx + dz * dz;
             if (d2 >= MIN_GAP * MIN_GAP) continue;
             const gj = leader[j] >= 0 ? leader[j] : j;
@@ -862,6 +863,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const BACK = 0.8; // m/s
   function offTracks(dt) {
     for (let i = 0; i < used; i++) {
+      if (inDoor(i)) continue;
       if (state[i] === ST.goto || state[i] === ST.waitX) { // on the way to his place on the platform, or to where he waits for the light among many: a little away from the rails, as he walks
         const s0 = places.railSlack(x[i], z[i]); if (s0 >= 0 || places.railSlack(tx[i], tz[i]) < 0) continue;
         const gx = places.railSlack(x[i] + 0.1, z[i]) - s0, gz = places.railSlack(x[i], z[i] + 0.1) - s0, g = hyp(gx, gz); if (g < 0.02 || g > 0.2) continue; // (no way up there, or the end of the tracks' reach)
@@ -1469,48 +1471,16 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     for (const [si, side, arrive, depart, phase] of dwells) {
       const u = mod(T - phase - arrive, SERVICE.headway);
       const key = si * 2 + (side > 0 ? 0 : 1);
-      if (u < depart - arrive) dwellState[key] = u;
+      if (u < depart - arrive) { dwellState[key] = u; tripOf[key] = Math.round((T - phase - arrive - u) / SERVICE.headway); }
     }
     for (let key = 0; key < platformOf.length; key++) {
       const pk = platformOf[key]; if (pk < 0) continue;
       const pl = places.platforms[pk];
-      const u = dwellState[key];
-      if (u < 0) { dwellDone[key] = 0; continue; }
+      const u = dwellState[key], trip = tripOf[key];
+      if (u < 0) { if (dwellDone[key]) closeDoors(key); dwellDone[key] = 0; continue; }
       const h = hot[pl.hot];
       if (hyp(h.x - fx, h.z - fz) > R) continue;
-      // boarding: waiting people walk to the nearest door and are gone
-      if (u > 1.5 && u < 16) {
-        for (let i = 0; i < used; i++) {
-          if (state[i] !== ST.idle || act[i] !== ACT.spot || spotOf[i] < 0) continue;
-          const s = spotOf[i];
-          if (spots.kind[s] !== SPOT.platform || spots.hot[s] !== pl.hot) continue;
-          if (((i * 7 + key) % 10) / 10 > (u - 1.5) / 6) continue; // not all at once
-          spotOcc[s] = -1; spotOf[i] = -1; toTrain++;
-          doorPoint(pl, x[i], z[i]);
-          state[i] = ST.goto; act[i] = ACT.vanish; tx[i] = dp.x; tz[i] = dp.z;
-          together(i);
-        }
-      }
-      // alighting: a few step out and walk off (once per dwell)
-      if (u > 2 && !dwellDone[key]) {
-        dwellDone[key] = 1;
-        const nOut = Math.round((1 + rng() * 5) * (0.4 + busy));
-        for (let m = 0; m < nOut; m++) {
-          const i = freeSlot(); if (i < 0) break;
-          if (pl.access < 0) break;
-          initWalker(i);
-          const st = layout.stops[pl.stop];
-          const s = st.s + (rng() - 0.5) * 40;
-          layout.at(s, lq);
-          const nx = lq.ox / lq.h * pl.side, nz = lq.oz / lq.h * pl.side;
-          x[i] = lq.x + nx * (lq.h + layout.D.platformEdge + 0.35); z[i] = lq.z + nz * (lq.h + layout.D.platformEdge + 0.35);
-          y[i] = places.groundY(x[i], z[i]);
-          hd[i] = Math.atan2(nx, nz);
-          state[i] = ST.goto; act[i] = ACT.route; tx[i] = nX[pl.access]; tz[i] = nZ[pl.access];
-          // first a step away from the doors
-          x[i] += nx * rng() * 0.6; z[i] += nz * rng() * 0.6;
-        }
-      }
+      stepDoors(pl, key, pk, u, trip, dt);
     }
     // buses: a bus standing at a stop takes its queue
     if (!OB) return;
@@ -1572,16 +1542,104 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       }
     }
   }
-  function doorPoint(pl, px, pz) {
-    const st = layout.stops[pl.stop];
-    // doors every 6.5 m along the train standing at the platform middle
-    const p = layout.project(px, pz);
-    const k = Math.round((p.s - st.s) / 6.5);
-    const s = st.s + clamp(k, -3, 3) * 6.5;
-    layout.at(s, lq);
-    const nx = lq.ox / lq.h * pl.side, nz = lq.oz / lq.h * pl.side;
-    dp.x = lq.x + nx * (lq.h + layout.D.platformEdge + 0.3); dp.z = lq.z + nz * (lq.h + layout.D.platformEdge + 0.3);
+  // At a train that stands (src/tram-car.js: where its doors are, when they are open, how many get off at each): those who wait
+  // come to stand beside the nearest door, let out who comes out of it, then go in one after the other, over the sill and into the
+  // car, and are taken out of the count there. Who comes out starts inside. On his way through a door he goes straight and at
+  // his own pace: no kerb, rail or other body moves him (`through`), but he waits for the player and for whoever is before him.
+  const NDOOR = SECTIONS.length, INSIDE = 0.35, BEFORE = CAR.edge + 0.55, APART = 0.85; // m from the track's middle: where he goes to in there, stands before the door, and how far they keep apart
+  const outs = new Uint8Array(platformOf.length * NDOOR), doorAt = new Float64Array(platformOf.length * NDOOR), through = new Int8Array(N), doorOf = new Int16Array(N).fill(-1); // through: 1 in, -1 out; doorAt: when the last one set out
+  const dq = { x: 0, z: 0, nx: 0, nz: 0 };
+  /** A point before or in door k of the train at platform key: `o` m from the track's middle, `side` m along. */
+  function doorPoint(pl, k, o, side = 0) {
+    layout.at(doorS(layout.stops[pl.stop], pl.side, k) + side, lq); dq.nx = (lq.ox / lq.h) * pl.side; dq.nz = (lq.oz / lq.h) * pl.side;
+    dp.x = lq.x + dq.nx * (lq.h + o); dp.z = lq.z + dq.nz * (lq.h + o); return dp;
   }
+  const playerNear = (px, pz, r) => player >= 0 && hyp(OB.x[player] - px, OB.z[player] - pz) < r;
+  const byPlatform = (key) => places.platforms[platformOf[key]];
+  function stepDoors(pl, key, pk, u, trip, dt) {
+    const st = layout.stops[pl.stop];
+    if (!dwellDone[key]) { dwellDone[key] = 1; for (let k = 0; k < NDOOR; k++) { outs[key * NDOOR + k] = 0; doorAt[key * NDOOR + k] = 0; } }
+    if (u > DOORS.close) { closeDoors(key); return; }
+    // to the doors
+    if (u > 0.5 && u < DOORS.close - 4) for (let i = 0; i < used; i++) {
+      if (state[i] !== ST.idle || act[i] !== ACT.spot || spotOf[i] < 0) continue;
+      const s = spotOf[i]; if (spots.kind[s] !== SPOT.platform || spots.hot[s] !== pl.hot) continue;
+      if (((i * 7 + key) % 10) / 10 > (u - 0.5) / 5) continue; // not all at once
+      let best = -1, bd = Infinity; for (let k = 0; k < NDOOR; k++) if (served(st, pl.side, k)) { doorPoint(pl, k, BEFORE); const d = hyp(dp.x - x[i], dp.z - z[i]); if (d < bd) { bd = d; best = k; } }
+      if (best < 0) continue;
+      spotOcc[s] = -1; spotOf[i] = -1; toDoor(i, key, best);
+      for (let j = 0; j < used; j++) if (state[j] === ST.follow && leader[j] === i) { leader[j] = -1; gsize[j] = 1; still[j] = 0; toDoor(j, key, best); } // who walks with him gets on with him
+    }
+    if (u < DOORS.open - 0.3) return;
+    // out
+    for (let k = 0; k < NDOOR; k++) {
+      const c = key * NDOOR + k, n = pl.access >= 0 && served(st, pl.side, k) ? alighting(pl.side, trip, pl.stop, k, busy) : 0;
+      if (outs[c] >= n) continue;
+      if (u > DOORS.close - 2.6) { outs[c] = n; continue; } // (the player stood in the door all the time: they stay in)
+      if (u < alightAt(k, outs[c]) || T - doorAt[c] < 0.9 || T < doorAt[c]) continue;
+      doorPoint(pl, k, INSIDE); if (playerNear(dp.x, dp.z, 0.9)) continue; doorPoint(pl, k, CAR.edge); if (playerNear(dp.x, dp.z, 0.8)) continue;
+      const i = freeSlot(); if (i < 0) { outs[c] = n; continue; }
+      initWalker(i); doorPoint(pl, k, INSIDE); x[i] = dp.x; z[i] = dp.z; y[i] = carFloor(lq.s); newY[i] = 0; hd[i] = Math.atan2(-dq.nx, -dq.nz);
+      state[i] = ST.goto; act[i] = ACT.board; through[i] = -1; doorOf[i] = c; doorAt[c] = T; outs[c]++; still[i] = 0;
+      doorPoint(pl, k, CAR.edge + Math.min(1.5, st.width - 0.55), (outs[c] % 2 ? 1 : -1) * 0.35); tx[i] = dp.x; tz[i] = dp.z;
+    }
+  }
+  const carFloor = () => lq.y + CAR.rail + CAR.floor;
+  /** Beside door k, on the side he comes from, leaving the way out free. */
+  function toDoor(i, key, k) {
+    const pl = byPlatform(key), c = key * NDOOR + k, st = layout.stops[pl.stop]; let n = 0; for (let j = 0; j < used; j++) if (j !== i && state[j] && act[j] === ACT.board && doorOf[j] === c && through[j] === 0) n++;
+    doorPoint(pl, k, BEFORE); const along = (x[i] - dp.x) * lq.tx + (z[i] - dp.z) * lq.tz >= 0 ? 1 : -1;
+    doorPoint(pl, k, CAR.edge + Math.min(0.55 + (n >> 1) * 0.35, st.width - 0.5), along * (1.0 + (n >> 1) * 0.55));
+    state[i] = ST.goto; act[i] = ACT.board; doorOf[i] = c; through[i] = 0; tx[i] = dp.x; tz[i] = dp.z; still[i] = 0; tYaw[i] = Math.atan2(dq.nx, dq.nz);
+  }
+  /** The doors shut: who still stands outside waits for the next train or walks on; who is in one gets through. */
+  function closeDoors(key) {
+    for (let i = 0; i < used; i++) {
+      if (!state[i] || act[i] !== ACT.board || Math.floor(doorOf[i] / NDOOR) !== key) continue;
+      if (through[i] === 0) { act[i] = ACT.none; doorOf[i] = -1; const s = freeSpotAt(byPlatform(key).hot, SPOT.platform); if (s >= 0) { state[i] = ST.goto; act[i] = ACT.spot; spotOf[i] = s; spotOcc[s] = i; tx[i] = spots.x[s]; tz[i] = spots.z[s]; tYaw[i] = spots.h[s]; ty[i] = spots.y[s]; } else if (!walkOn(i)) kill(i); }
+      else if (dwellState[key] < 0 || dwellState[key] > DOORS.shut) { if (through[i] > 0) { toTrain++; kill(i); } else out(i, key); }
+    }
+  }
+  /** He is out: on to wherever he goes. */
+  function out(i, key) {
+    const pl = byPlatform(key); act[i] = ACT.none; through[i] = 0; doorOf[i] = -1; still[i] = 0;
+    if (pl.access < 0) { if (!walkOn(i)) kill(i); return; }
+    state[i] = ST.goto; act[i] = ACT.route; tx[i] = nX[pl.access]; tz[i] = nZ[pl.access];
+  }
+  const PACE = 1.15; // m/s through a door
+  function stepBoard(i, dt) {
+    const c = doorOf[i], key = Math.floor(c / NDOOR), k = c - key * NDOOR, pl = byPlatform(key), st = layout.stops[pl.stop];
+    if (through[i] === 0) { // to his place beside the door, then in when it is his turn
+      const dx = tx[i] - x[i], dz = tz[i] - z[i], d = hyp(dx, dz), u = dwellState[key];
+      if (d > 0.15 && !(d < 0.7 && still[i] > 0.5)) {
+        const v = Math.min(pref[i], 0.35 + d * 1.2), w = findWay(i, dx / d, dz / d, v, d, false); integrate(i, dt, w.x * w.v + w.sepX * 0.4, w.z * w.v + w.sepZ * 0.4, 4); stand(i, dt); pose[i] = POSE.walk;
+        if (u > DOORS.close - 3 && d > 3) act[i] = ACT.board; // (too far: closeDoors() finds him another place)
+        if (d > 1.3) return;
+      } else { vx[i] = vz[i] = speed[i] = 0; turnTo(i, dt, tYaw[i]); pose[i] = POSE.stand; }
+      const n = pl.access >= 0 ? alighting(pl.side, tripOf[key], pl.stop, k, busy) : 0;
+      if (u < DOORS.open || u > DOORS.close - 2.2 || outs[c] < n || T - doorAt[c] < 1 || T < doorAt[c]) return;
+      for (let j = 0; j < used; j++) { // the nearest to the door goes first, and nobody while one comes out
+        if (j === i || !state[j] || act[j] !== ACT.board || doorOf[j] !== c) continue;
+        if (through[j] < 0) return;
+      }
+      doorPoint(pl, k, CAR.edge + 0.15); if (playerNear(dp.x, dp.z, 0.95)) return; doorPoint(pl, k, INSIDE + 0.2); if (playerNear(dp.x, dp.z, 0.75)) return;
+      through[i] = 1; doorAt[c] = T; still[i] = 0;
+    }
+    // through the door: first before it, then straight
+    doorPoint(pl, k, 0); const u = (x[i] - dp.x) * dq.nx + (z[i] - dp.z) * dq.nz, along = (x[i] - dp.x) * lq.tx + (z[i] - dp.z) * lq.tz; // m from the track's middle, m beside the door's
+    const fx0 = dq.nx, fz0 = dq.nz, ax = lq.tx, az = lq.tz, m = SECTIONS[k].width / 2 - 0.36; let gu, ga;
+    if (through[i] > 0) { gu = Math.abs(along) > m && u > CAR.edge - 0.1 ? Math.max(u - 0.15, CAR.edge + 0.3) : INSIDE; ga = clamp(along, -m * 0.6, m * 0.6); } else { gu = (tx[i] - dp.x) * fx0 + (tz[i] - dp.z) * fz0; ga = u < CAR.edge + 0.2 ? along * 0.8 : (tx[i] - dp.x) * ax + (tz[i] - dp.z) * az; }
+    const du = gu - u, da = ga - along, l = hyp(du, da), dirU = du / (l || 1), dirA = da / (l || 1); let v = Math.min(PACE, 0.4 + l * 2);
+    const px = x[i] + (fx0 * dirU + ax * dirA) * 0.45, pz = z[i] + (fz0 * dirU + az * dirA) * 0.45; if (playerNear(px, pz, 0.62)) v = 0;
+    for (let j = 0; j < used && v > 0; j++) if (j !== i && state[j] && hyp(x[j] - px, z[j] - pz) < 0.36 && (act[j] !== ACT.board || doorOf[j] !== c || through[j] === through[i])) v = still[i] > 1.5 ? 0.5 : 0; // (after a while he squeezes past)
+    const kv = Math.min(1, dt * 6), wantX = (fx0 * dirU + ax * dirA) * v, wantZ = (fz0 * dirU + az * dirA) * v;
+    vx[i] += (wantX - vx[i]) * kv; vz[i] += (wantZ - vz[i]) * kv; speed[i] = hyp(vx[i], vz[i]); x[i] += vx[i] * dt; z[i] += vz[i] * dt; still[i] = speed[i] < 0.08 ? still[i] + dt : 0;
+    if (speed[i] > 0.15) { const d = wrap(Math.atan2(-vx[i], -vz[i]) - hd[i]), mx = 6 * dt; hd[i] = wrap(hd[i] + clamp(d, -mx, mx)); }
+    pose[i] = speed[i] > 0.06 ? POSE.walk : POSE.stand;
+    const g = u < CAR.edge - 0.02 ? carFloor() : layout.platformY(st, doorS(st, pl.side, k)); y[i] += (g - y[i]) * Math.min(1, dt * 9);
+    if (through[i] > 0 && u < INSIDE + 0.12) { toTrain++; kill(i); } else if (through[i] < 0 && (u > gu - 0.25 || (u > CAR.edge + 0.45 && still[i] > 1))) out(i, key);
+  }
+  const inDoor = (i) => act[i] === ACT.board && through[i] !== 0;
 
   // ---- cyclists ----------------------------------------------------------------------------
   // Who has a motor (setElectric: 1 for each such slot) rides at the upper end of the speeds there are, never faster than others can be: 5.8 to 7 m/s
@@ -2021,7 +2079,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       switch (state[i]) {
         case ST.walk: stepRoute(i, dt); break;
         case ST.waitX: stepWaitX(i, dt); nWaiting++; break;
-        case ST.goto: stepGoto(i, dt); break;
+        case ST.goto: if (act[i] === ACT.board) stepBoard(i, dt); else stepGoto(i, dt); break;
         case ST.idle: stepIdle(i, dt); if (act[i] === ACT.spot && spotOf[i] >= 0 && (spots.kind[spotOf[i]] === SPOT.platform || spots.kind[spotOf[i]] === SPOT.bus)) nWaiting++; break;
         case ST.follow: stepFollow(i, dt); break;
         default: continue;
@@ -2034,7 +2092,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     }
     relaxOverlaps(dt);
     offTracks(dt);
-    for (let i = 0; i < used; i++) if (state[i]) keepOnPlatform(i);
+    for (let i = 0; i < used; i++) if (state[i] && !inDoor(i)) keepOnPlatform(i);
     if (frame % 240 === 0) refillPlatforms();
     if (frame % 150 === 75) refillTables();
     // keep the streets populated: new walkers where nobody can see them appear

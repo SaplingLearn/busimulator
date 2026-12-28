@@ -295,7 +295,7 @@ for (const site of SITES.filter((x) => x.name.toLowerCase().includes(SITE_FILTER
         const crossingAlley = sim.state[L] === ST.goto && places.level(x, z); // (level with the lawn, once nothing is coming; who goes with him, too)
         if (places.roadClear(x, z) < -0.4 && !crossingAlley && !onUnmarked && !boarding && !nearCrossing(x, z, walkX, 1.2)) { roadRun[i] += 10 * DT; if (roadRun[i] > 1.0) { onRoad++; roadRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} on the road at ${x.toFixed(1)}, ${z.toFixed(1)} state ${sim.state[i]} edge ${sim.rE[i * sim.P.maxRoute + sim.rK[i]]} leader ${sim.leader[i]}`); } } else if (roadRun[i] > 0) roadRun[i] = 0;
         const c = ti(x, z);
-        if (c >= 0 && c < track.length && track[c] && !nearRailCrossing(x, z)) { trackRun[i] += 10 * DT; if (trackRun[i] > 0.5) { onTrack++; trackRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} on the tracks at ${x.toFixed(1)}, ${z.toFixed(1)} state ${sim.state[i]}`); } } else if (trackRun[i] > 0) trackRun[i] = 0;
+        if (c >= 0 && c < track.length && track[c] && !nearRailCrossing(x, z) && sim.act[i] !== sim.ACT.board) /* (through the door of a train: tools/test_tram_ride.mjs) */ { trackRun[i] += 10 * DT; if (trackRun[i] > 0.5) { onTrack++; trackRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} on the tracks at ${x.toFixed(1)}, ${z.toFixed(1)} state ${sim.state[i]}`); } } else if (trackRun[i] > 0) trackRun[i] = 0;
       }
     }
     // 4: overlaps, every 3 steps
@@ -362,7 +362,7 @@ if ('share'.includes(SITE_FILTER.toLowerCase())) {
   const watch = (seconds, low = false) => {
     for (const end = k + seconds * HZ; k < end; k++) {
       yaw = k * DT / 90 * 2 * Math.PI;
-      for (let i = 0; i < N; i++) { was[i] = sim.state[i] && sim.act[i] !== sim.ACT.vanish ? sim.look[i] + 1 : 0; if (sim.state[i] && !was[i]) was[i] = -1; px[i] = sim.x[i]; pz[i] = sim.z[i]; }
+      for (let i = 0; i < N; i++) { was[i] = sim.state[i] && sim.act[i] !== sim.ACT.vanish && sim.act[i] !== sim.ACT.board ? sim.look[i] + 1 : 0; if (sim.state[i] && !was[i]) was[i] = -1; px[i] = sim.x[i]; pz[i] = sim.z[i]; }
       for (let i = 0; i < sim.NB; i++) { bWas[i] = sim.bAlive[i] ? sim.bLook[i] + 1 : 0; bpx[i] = sim.bx[i]; bpz[i] = sim.bz[i]; }
       sim.step(DT, T0 + (k + 1) * DT, 13 + (k + 1) * DT / 3600, site.x, site.z, null);
       for (let i = 0; i < N; i++) {

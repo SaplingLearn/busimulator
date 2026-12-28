@@ -59,6 +59,8 @@ import { RAMP } from './questrom-walks.js';
 import { trainsAt, B_BRANCH_LINE } from './transit-schedule.js';
 import { KIND } from './obstacles.js';
 import { PANEL, WRAP_Y, createLooks, createStopPrints, printsInto } from './trolley-look.js';
+import { CAR, SECTIONS, openAt, served } from './tram-car.js';
+import { CODE, createTramInside, drawCabin } from './tram-inside.js';
 import { ChunkedBatch, splitGeometry, cellIndex, cellKey } from './chunks.js';
 
 /**
@@ -2070,14 +2072,15 @@ export function* transitSteps(groundData) {
     t7a: { len: T7_SEC, cab: 't7', pantograph: true, doors: T7_DOOR, role: 'coupled', trucks: [{ x: T7_SEC / 2 - 3.0, motor: true }, { x: -T7_SEC / 2 - ART / 2, motor: false }] },
     t7b: { len: T7_SEC, cab: 't7', pantograph: false, doors: T7_DOOR, role: 'tail', trucks: [{ x: T7_SEC / 2 - 3.0, motor: true }], clear: [-T7_SEC / 2 - ART / 2] },
   };
-  for (const [k, sp] of Object.entries(secSpec)) sp.facing = facingOf[k];
+  for (const [k, sp] of Object.entries(secSpec)) { sp.facing = facingOf[k]; sp.id = k; }
   // where the section lies in its own car, and the board on its flanks
   for (const sec of TRAIN_SECTIONS) secSpec[sec.geo].car = { type: sec.car ? 't7' : 't8', at: sec.off - (sec.car ? T8_LENGTH + COUPLE : 0), len: sec.car ? T7_LENGTH : T8_LENGTH };
   secSpec.t8a.panel = secSpec.t8b.panel = { x: 1.72, size: PANEL.queen }; secSpec.t7a.panel = secSpec.t7b.panel = { x: -1.75, size: PANEL.king };
   const secB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, buildSection(sp, col)]));
   const secNearB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, trains_buildSectionNear(sp, col, false)]));
   const secOpenB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, trains_buildSectionNear(sp, col, true)]));
-  const geoSets = [secB, secNearB, secOpenB].map((set) => Object.fromEntries(Object.entries(set).map(([k, b]) => [k, b.geometry()])));
+  const secBareB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, trains_buildSectionNear(sp, col, 'bare')])); // the leaves of the open doors left out: while they move
+  const geoSets = [secB, secNearB, secOpenB, secBareB].map((set) => Object.fromEntries(Object.entries(set).map(([k, b]) => [k, b.geometry()])));
   let maxVerts = 0;
   for (const set of geoSets) for (const g of Object.values(set)) maxVerts += g.attributes.position.count;
   const trains = new THREE.BatchedMesh(SLOTS * TRAIN_SECTIONS.length, maxVerts, 0, trainMat);
@@ -2085,11 +2088,11 @@ export function* transitSteps(groundData) {
   trains.frustumCulled = false;   // instances move every frame; per-section culling still runs
   trains.sortObjects = false;
   trains.perObjectFrustumCulled = true;
-  // LOD 0 far, 1 near, 2 near with the doors open: geometry id per section and LOD
+  // LOD 0 far, 1 near, 2 near with the doors open, 3 with their leaves left out: geometry id per section and LOD
   const lodGeo = geoSets.map((set) => Object.fromEntries(Object.entries(set).map(([k, g]) => [k, trains.addGeometry(g)])));
   const geoId = lodGeo[0];
   const NSEC = TRAIN_SECTIONS.length;
-  const secLodGeo = TRAIN_SECTIONS.map((sec) => [lodGeo[0][sec.geo], lodGeo[1][sec.geo], lodGeo[2][sec.geo]]);
+  const secLodGeo = TRAIN_SECTIONS.map((sec) => [lodGeo[0][sec.geo], lodGeo[1][sec.geo], lodGeo[2][sec.geo], lodGeo[3][sec.geo]]);
   const instLod = new Int8Array(SLOTS * NSEC);
   const white = new THREE.Color(1, 1, 1);
   for (let i = 0; i < SLOTS; i++) {
@@ -2108,7 +2111,7 @@ export function* transitSteps(groundData) {
     trainsShadowBase.apply(this, args);
   };
   // the panes of the close sections: one more draw call, and only while a train is close
-  const paneSets = [secNearB, secOpenB].map((set) => Object.fromEntries(Object.entries(set).map(([k, b]) => [k, b.panes.geometry()])));
+  const paneSets = [secNearB, secOpenB, secBareB].map((set) => Object.fromEntries(Object.entries(set).map(([k, b]) => [k, b.panes.geometry()])));
   const panes = new THREE.BatchedMesh(SLOTS * NSEC, paneSets.reduce((a, set) => a + Object.values(set).reduce((n, g) => n + g.attributes.position.count, 0), 0), 0, trains_glass(trainMat.userData.uniforms));
   panes.name = 'transit-train-glass'; panes.frustumCulled = false; panes.sortObjects = false; panes.visible = false; panes.renderOrder = 7;
   const paneGeo = paneSets.map((set) => { const o = Object.fromEntries(Object.entries(set).map(([k, g]) => [k, panes.addGeometry(g)])); return TRAIN_SECTIONS.map((sec) => o[sec.geo]); });
@@ -2123,7 +2126,7 @@ export function* transitSteps(groundData) {
   // place one section: chainage of its middle, its length, direction of travel, and whether its
   // +x end (the cab of a cab section) faces forward or back
   const m4 = new THREE.Matrix4(), vx = new THREE.Vector3(), vy = new THREE.Vector3(), vz = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  const tc = new THREE.Color();
+  const tc = new THREE.Color(), tc4 = new THREE.Vector4(1, 1, 1, 1); // (the fourth: how many of the riders are shown, src/tram-inside.js)
   const trackPoint = (s, dir) => { const lat = dir * H(s); return P(s, lat, D.railTop); };
   const secMid = new Float32Array(3);
   /** m4 and secMid for a section whose ends stand at f (front) and b. */
@@ -2134,12 +2137,12 @@ export function* transitSteps(groundData) {
     secMid[0] = (f[0] + b[0]) / 2; secMid[1] = (f[1] + b[1]) / 2; secMid[2] = (f[2] + b[2]) / 2;
     m4.makeBasis(vx, vy, vz).setPosition(secMid[0], secMid[1], secMid[2]);
   }
-  function placeSection(id, sc, len, dir, facing, carries, who) {
+  function placeSection(id, sc, len, dir, facing, carries, who, fill = 0.45) {
     stand(trackPoint(sc + (dir * len) / 2, dir), trackPoint(sc - (dir * len) / 2, dir), facing);
     trains.setMatrixAt(id, m4);
     // darker in the cut and the tunnel
     const k = sc < 0 ? Math.max(0.08, 0.7 + sc / 30) : 0.7 + 0.3 * Math.min(1, sc / D.cutLength);
-    trains.setColorAt(id, tc.setRGB(k, carries, who));
+    tc.setRGB(k, carries, who); trains.setColorAt(id, tc4.set(k, carries, who, fill)); // light, what it carries, number and direction (src/trolley-look.js); how many riders show (src/tram-inside.js)
     trains.setVisibleAt(id, true);
   }
 
@@ -2182,6 +2185,8 @@ export function* transitSteps(groundData) {
   const state = { trains: [], stored };
   // ctx (optional): ctx.camera picks near or far geometry per section, ctx.clock.night lights the
   // lamps. Without it every section stays far and unlit, as before.
+  // hooks: how full train tr is, 2: section k is drawn by src/tram-inside.js; how far the door of section k is open, 0..1 (src/tram-ride.js)
+  const hooks = { fill: null, open: (tr, k) => (tr.dwelling && served(L.stops.find((st) => st.id === tr.stop), tr.dir, k) ? openAt(tr.u) : 0) };
   function update(t, ctx = null) {
     const list = trainsAt(t, B_BRANCH_LINE);
     state.trains = list;
@@ -2198,11 +2203,11 @@ export function* transitSteps(groundData) {
         const sc = tr ? tr.s + tr.dir * (TRAIN_LENGTH / 2 - sec.off) : 0;
         // deep in the tunnel or off the map: hidden
         if (!tr || sc < -55 || sc > L.outside - 40) { if (trains.getVisibleAt(id)) trains.setVisibleAt(id, false); if (panes.getVisibleAt(id)) panes.setVisibleAt(id, false); continue; }
-        placeSection(id, sc, sec.len, tr.dir, sec.facing, look.carries[k], look.who[k]);
+        placeSection(id, sc, sec.len, tr.dir, sec.facing, look.carries[k], look.who[k], hooks.fill ? hooks.fill(tr, k, j) : 0.45);
         let lod = 0;
         if (cam) {
           const dx = secMid[0] - cam.x, dy = secMid[1] - cam.y, dz = secMid[2] - cam.z;
-          if (dx * dx + dy * dy + dz * dz < near2) lod = tr.dwelling ? 2 : 1;
+          if (dx * dx + dy * dy + dz * dz < near2) { const o = hooks.open(tr, k); lod = o <= 0 ? 1 : o >= 1 ? 2 : 3; }
         }
         if (instLod[id] !== lod) { instLod[id] = lod; trains.setGeometryIdAt(id, secLodGeo[k][lod]); if (lod) panes.setGeometryIdAt(id, paneGeo[lod - 1][k]); }
         if (lod) { panes.setMatrixAt(id, m4); panes.setColorAt(id, tc); close++; }
@@ -2233,7 +2238,10 @@ export function* transitSteps(groundData) {
     fenceRuns: L.fences.length,
   };
   stats.stations = stations.stats; // stations wave 3
-  Object.assign(api, { group, walls: L.walls.concat(stations.walls), finish, finishSteps, update, layout: L, stats, state, stationsNight: stations.setNight });
+  const sectionAt = (j, k, m, tone) => { trains.getMatrixAt(j * NSEC + k, m); trains.getColorAt(j * NSEC + k, tone); }; // as drawn: section k of the train in slot j
+  api.kit = { rgb, builder: () => new TrainsBuilder(), box: trains_box, strip: TRAINS_LAMP.strip, material: trainMat, doorColours: [col.door, col.doorFold] };
+  let inside = null; Object.defineProperty(api, 'inside', { get: () => (inside ??= createTramInside(api)) }); // made when it is first asked for
+  Object.assign(api, { hooks, sectionAt, sections: TRAIN_SECTIONS, secSpec, group, walls: L.walls.concat(stations.walls), finish, finishSteps, update, layout: L, stats, state, stationsNight: stations.setNight });
   return api;
 }
 
@@ -2311,9 +2319,9 @@ function buildSignGeometry(list) {
 // detail, no lettering, and the destination panel is blank.
 
 /** Lamp codes in the aLamp attribute. */
-const TRAINS_LAMP = { lamp: 1, tail: 2, sign: 3, interior: 4, cabin: 5, strip: 6, rider: 5.2, arm: 0.3 }; // cabin: what stands inside, in the light of the strips under the ceiling
+const TRAINS_LAMP = { lamp: 1, tail: 2, sign: 3, interior: 4, cabin: 5, strip: 6, arm: 0.3 }; // cabin: what stands inside, in the light of the strips under the ceiling
 /** Instance colour of a train that is switched off: no lamp burns and nobody is in it. Riders and the pantograph's arm have lamp codes of
- *  their own (rider, arm): the shader takes the riders away, and folds the arm down to the wire, which is lower before the tunnel. */
+ *  their own (CODE in src/tram-inside.js, arm): the shader takes the riders away, and folds the arm down to the wire, which is lower before the tunnel. */
 const DARK = 1.02;
 /** Near/far switch, metres from the camera to a section's middle, as a share of the quality
  *  preset's building-detail distance (high 220 m -> 99 m; low 90 m -> 40 m). */
@@ -2429,7 +2437,7 @@ function trains_lamp(B, x, ya, yb, za, zb, d, c) {
  *  flat edge at the bottom (y - r cos(PI / sides)) for an even `sides`. */
 function trains_wheel(B, x, y, r, za, zb, sides, cRim, cFace) {
   const ring = [];
-  for (let i = 0; i < sides; i++) { const a = (i / sides) * Math.PI * 2; ring.push([x + Math.cos(a) * r, y + Math.sin(a) * r]); }
+  for (let i = 0; i < sides; i++) { const a = (i / sides) * Math.PI * 2; ring.push([x + Math.cos(a) * r, Math.min(y + Math.sin(a) * r, 0.485)]); } // (not up through the floor of the car)
   for (let i = 0; i < sides; i++) {
     const [ax, ay] = ring[i], [bx, by] = ring[(i + 1) % sides];
     B.quad([ax, ay, za], [bx, by, za], [bx, by, zb], [ax, ay, zb], cRim);
@@ -2485,19 +2493,19 @@ function trains_round(B, x, z, rings, c, n = 6) {
 const TRAINS_CLOTHES = [0x2c3442, 0x6d2a2c, 0x3d4a3a, 0x8a8478, 0x22252b, 0x41607a, 0x9a6b3a, 0xa9a7a1].map((c) => rgb(c));
 const TRAINS_SKIN = [0xe2b896, 0xc68e66, 0x8f5d3c, 0x5a3a28].map((c) => rgb(c)), TRAINS_HAIR = [0x17130f, 0x3a2617, 0x6b4a2a, 0x201c1a].map((c) => rgb(c));
 /** Somebody in the car: seated with the floor of the car at `floor`, or standing. n picks the clothes. */
-function trains_rider(B, x, z, floor, sits, n) {
-  const was = B.lamp; B.lamp = TRAINS_LAMP.rider;
+function trains_rider(B, x, z, floor, sits, n, code = CODE.driver, turn = 1) { // code: src/tram-inside.js; turn: which way along x he looks
+  const was = B.lamp; B.lamp = code;
   const pick = (L, k) => L[Math.floor((((Math.sin(n * 12.9898 + k * 78.233) * 43758.5453) % 1) + 1) % 1 * L.length)], c = pick(TRAINS_CLOTHES, 1), skin = pick(TRAINS_SKIN, 2), hair = pick(TRAINS_HAIR, 3);
   const hip = floor + (sits ? 0.46 : 0.84), neck = hip + 0.52, legs = pick(TRAINS_CLOTHES, 4);
-  if (sits) trains_taper(B, x + 0.2, z, hip - 0.03, hip + 0.12, 0.26, 0.17, 0.24, 0.16, legs); else trains_taper(B, x, z, floor, hip, 0.09, 0.13, 0.11, 0.17, legs);
+  if (sits) trains_taper(B, x + turn * 0.2, z, hip - 0.03, hip + 0.12, 0.26, 0.17, 0.24, 0.16, legs); else trains_taper(B, x, z, floor, hip, 0.09, 0.13, 0.11, 0.17, legs);
   trains_taper(B, x, z, hip, neck, 0.13, 0.19, 0.1, 0.2, c); trains_taper(B, x, z, neck, neck + 0.05, 0.1, 0.2, 0.05, 0.06, c);
-  trains_round(B, x + 0.012, z, [[neck + 0.04, 0.05], [neck + 0.14, 0.08], [neck + 0.24, 0.084]], skin);
-  trains_round(B, x - 0.016, z, [[neck + 0.13, 0.074], [neck + 0.21, 0.094], [neck + 0.29, 0.076], [neck + 0.325, 0]], hair);
+  trains_round(B, x + turn * 0.012, z, [[neck + 0.04, 0.05], [neck + 0.14, 0.08], [neck + 0.24, 0.084]], skin);
+  trains_round(B, x - turn * 0.016, z, [[neck + 0.13, 0.074], [neck + 0.21, 0.094], [neck + 0.29, 0.076], [neck + 0.325, 0]], hair);
   B.lamp = was;
 }
 /** Who drives: high enough to be seen over the desk, in a light shirt, both hands on it. hip: the height of the seat. */
 function trains_driver(B, x, z, hip) {
-  const was = B.lamp, shirt = rgb(0xb9cbdc), skin = rgb(0xc98f68), hair = rgb(0x2a1c14), dark = rgb(0x2b3140); B.lamp = TRAINS_LAMP.rider;
+  const was = B.lamp, shirt = rgb(0xb9cbdc), skin = rgb(0xc98f68), hair = rgb(0x2a1c14), dark = rgb(0x2b3140); B.lamp = CODE.driver;
   trains_taper(B, x, z, hip, hip + 0.4, 0.12, 0.17, 0.115, 0.215, shirt); trains_taper(B, x, z, hip + 0.4, hip + 0.52, 0.115, 0.215, 0.06, 0.07, shirt);
   trains_taper(B, x + 0.124, z, hip + 0.1, hip + 0.44, 0.005, 0.018, 0.005, 0.028, dark); // a tie
   for (const s of [-1, 1]) {
@@ -2512,41 +2520,6 @@ function trains_driver(B, x, z, hip) {
   for (const s of [-1, 1]) B.quad([x + 0.0985, n + 0.165, z + s * 0.031 - 0.012], [x + 0.0985, n + 0.165, z + s * 0.031 + 0.012], [x + 0.0985, n + 0.178, z + s * 0.031 + 0.012], [x + 0.0985, n + 0.178, z + s * 0.031 - 0.012], hair);
   B.lamp = was;
 }
-/**
- * What one sees through the panes: floor, walls, ceiling with two strips of lamps, seats in pairs, poles and riders.
- * xa..xb: the room; doors: [from, to] of the doorways; seed: another crowd in every section.
- */
-function trains_inside(B, xa, xb, doors, hw, seed, turn) {
-  const R = TRAINS_RGB, W = TRAINS_LAMP, F = 0.5, C = 2.94, zi = hw - 0.05;
-  B.lamp = W.cabin;
-  B.quad([xa, F, -zi], [xb, F, -zi], [xb, F, zi], [xa, F, zi], R.floor);
-  B.quad([xa, C, -0.95], [xb, C, -0.95], [xb, C, 0.95], [xa, C, 0.95], R.ceiling);
-  let from = xa; const rows = [];
-  for (const [a, b] of doors) { rows.push([from, a - 0.12]); from = b + 0.12; } rows.push([from, xb]);
-  for (const s of [-1, 1]) {
-    B.quad([xa, 2.57, s * zi], [xb, 2.57, s * zi], [xb, C, s * 0.95], [xa, C, s * 0.95], R.wall);
-    for (const [a, b] of rows) if (b - a > 0.1) B.quad([a, F, s * zi], [b, F, s * zi], [b, 1.44, s * zi], [a, 1.44, s * zi], R.wall);
-    B.lamp = W.strip; B.quad([xa + 0.2, C - 0.02, s * 0.5 - 0.09], [xb - 0.2, C - 0.02, s * 0.5 - 0.09], [xb - 0.2, C - 0.02, s * 0.5 + 0.09], [xa + 0.2, C - 0.02, s * 0.5 + 0.09], R.lampStrip); B.lamp = W.cabin;
-    B.beam([xa + 0.1, 2.36, s * 0.42], [xb - 0.1, 2.36, s * 0.42], 0.035, 0.035, R.stanchion, false); // the rail one holds on to
-  }
-  const rnd = (k) => (((Math.sin(seed * 31.7 + k * 91.3) * 24634.6345) % 1) + 1) % 1;
-  let k = 0;
-  for (const [a, b] of rows) {
-    const n = Math.floor((b - a) / 0.84); if (n < 1) continue;
-    const pitch = (b - a) / n;
-    for (let i = 0; i < n; i++) for (const s of [-1, 1]) {
-      const x = a + pitch * (i + 0.42), z = s * 0.86, back = x - turn * 0.24; k++;
-      trains_taper(B, x, z, F + 0.3, F + 0.46, 0.2, 0.36, 0.22, 0.4, R.seat);
-      B.quad([back, F + 0.42, z - 0.4], [back, F + 0.42, z + 0.4], [back - turn * 0.09, F + 1.04, z + 0.4], [back - turn * 0.09, F + 1.04, z - 0.4], R.seatBack);
-      if (rnd(k) < 0.42) trains_rider(B, x - turn * 0.06, z + s * 0.17, F, true, seed * 20 + k);
-      if (rnd(k + 50) < 0.12) trains_rider(B, x - turn * 0.06, z - s * 0.2, F, true, seed * 20 + k + 9);
-    }
-    for (const x of [a, b]) if (x > xa + 0.3 && x < xb - 0.3) for (const s of [-1, 1]) B.post(x, F, s * 0.44, C, 0.02, 4, R.stanchion);
-  }
-  for (const [a, b] of doors) for (const s of [-1, 1]) if (rnd(k++) < 0.6) trains_rider(B, (a + b) / 2 + (rnd(k) - 0.5) * 0.7, s * (0.25 + 0.4 * rnd(k + 3)), F, false, seed * 20 + k);
-  B.lamp = 0;
-}
-
 /**
  * Single-arm pantograph on a base frame on four insulators, raised so the top of its collector
  * head is at the contact wire (DIMS.wireHeight above the rail; the section's y = 0 is the rail).
@@ -2590,7 +2563,7 @@ function trains_pantograph(B, px, col) {
  *   open      draw the platform-side doors open
  * The panes are holes in it: B.panes has their glass, faces outward, for a second mesh (trains_glass()).
  */
-function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, facing = 1, car, panel = null, trucks = [], clear = [] }, col, open = false) {
+function trains_buildSectionNear({ id, len, cab, pantograph, doors, role = null, facing = 1, car, panel = null, trucks = [], clear = [] }, col, open = false) {
   const B = new TrainsBuilder({ car, facing }), R = TRAINS_RGB, W = TRAINS_LAMP;
   const x0 = -len / 2, x1 = len / 2, hw = SW / 2;
   const t8 = cab === 't8';
@@ -2626,12 +2599,14 @@ function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, fac
   }
   B.code = 0;
   const inner = cab ? xc - (t8 ? 0.75 : 0.85) : x1 - 0.06; // the wall behind the driver
-  trains_inside(B, x0 + 0.06, inner, doorSpan, hw, len * 3.1 + (role?.length ?? 0) * 1.7 + (pantograph ? 5 : 0), cab ? 1 : facing);
+  drawCabin(B, SECTIONS.find((q) => q.id === id), { rgb, strip: W.strip, taper: trains_taper, rider: trains_rider });
   // floor underside
   B.quad([ends[0], 0.45, -hw], [ends[1], 0.45, -hw], [ends[1], 0.45, hw], [ends[0], 0.45, hw], col.under);
   // the articulated end(s): an end wall (the bellows cover most of it)
-  const endWall = (x) => {
-    B.quad([x, 0.45, -hw], [x, 0.45, hw], [x, 3.07, hw], [x, 3.07, -hw], col.body);
+  const endWall = (x) => { // (with the way through to the next section)
+    const g = CAR.gangway, top = 2.6;
+    for (const s of [-1, 1]) B.quad([x, 0.45, s * g], [x, 0.45, s * hw], [x, top, s * hw], [x, top, s * g], col.body);
+    B.quad([x, top, -hw], [x, top, hw], [x, 3.07, hw], [x, 3.07, -hw], col.body);
     B.quad([x, 3.07, -hw], [x, 3.07, hw], [x, 3.25, 0.86 * hw], [x, 3.25, -0.86 * hw], col.body);
   };
   endWall(x0);
@@ -2657,7 +2632,7 @@ function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, fac
     }
     // the driver's place: a wall behind it, the desk, and who drives
     B.lamp = W.cabin;
-    B.quad([inner, 0.5, -hw + 0.05], [inner, 0.5, hw - 0.05], [inner, 2.94, hw - 0.05], [inner, 2.94, -hw + 0.05], R.bulkhead);
+    for (const [za, zb, ya, yb] of [[-hw + 0.05, -0.36, 0.5, 2.94], [0.36, hw - 0.05, 0.5, 2.94], [-0.36, 0.36, 0.5, 1.35], [-0.36, 0.36, 2.3, 2.94]]) B.quad([inner, ya, za], [inner, ya, zb], [inner, yb, zb], [inner, yb, za], R.bulkhead); // (its door has a window)
     B.quad([inner, 0.5, -hw + 0.05], [xf - 0.05, 0.5, -nw + 0.05], [xf - 0.05, 0.5, nw - 0.05], [inner, 0.5, hw - 0.05], R.floor); B.quad([inner, 2.94, -0.95], [xf - 0.3, 2.94, -0.9], [xf - 0.3, 2.94, 0.9], [inner, 2.94, 0.95], R.ceiling);
     trains_taper(B, xf - 0.32, 0, 0.5, 1.38, 0.28, nw - 0.12, 0.2, nw - 0.14, R.console);
     if (role === 'head') { trains_taper(B, xf - 1.0, 0.1, 0.5, 1.16, 0.2, 0.22, 0.22, 0.25, R.seatBack); trains_driver(B, xf - 0.95, 0.1, 1.2); }
@@ -2787,7 +2762,7 @@ function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, fac
       B.quad([db, ya, zi], [db, ya, zo], [db, yb, zo], [db, yb, zi], R.doorEdge);
       B.quad([da, yb, zi], [db, yb, zi], [db, yb, zo], [da, yb, zo], R.doorEdge);
       B.quad([da, ya, zi], [db, ya, zi], [db, ya, zo + sgn * 0.02], [da, ya, zo + sgn * 0.02], R.step);
-      B.post((da + db) / 2, ya, sgn * (hw - 0.14), yb, 0.022, 4, R.stanchion); // grab pole in the doorway (ESTIMATE)
+      if (open === 'bare') continue; // its leaves are moving: src/tram-inside.js draws them
       if (d.fold) {
         // the leaves fold outward in pairs and stand at the jambs (kept short: 0.26 m out)
         for (const [xj, k] of [[da, 1], [db, -1]]) {
@@ -2866,22 +2841,22 @@ varying float vTrainIn; varying float vTrainY;`)
 vTrainE = vec3(0.0); vTrainIn = step(4.5, aLamp); vTrainY = position.y;
 float tLit = uNight;
 #ifdef USE_BATCHING_COLOR
-  float tKind = getBatchingColor(getIndirectIndex(gl_DrawID)).r, tOff = step(1.01, tKind);
+  vec4 tTone = getBatchingColor(getIndirectIndex(gl_DrawID)); float tKind = tTone.r, tFill = tTone.a, tOff = step(1.01, tKind);
   tLit = max(tLit, smoothstep(0.7, 0.45, tKind)); // tunnel, deep cut
 #else
-  float tOff = 0.0;
+  float tOff = 0.0, tFill = 1.0;
 #endif
 #ifdef USE_COLOR
 if (aLamp > 0.5 && aLamp < 1.5) vTrainE = color.rgb * (0.18 + 1.9 * tLit);        // head and marker lamps
 else if (aLamp > 1.5 && aLamp < 2.5) vTrainE = color.rgb * (0.1 + 1.4 * tLit);    // tail lamps
 else if (aLamp > 2.5 && aLamp < 3.5) vTrainE = color.rgb * (0.12 + 0.8 * tLit);   // destination panel
 else if (aLamp > 5.5) vTrainE = color.rgb * (0.75 + 0.45 * tLit);                 // the strips under the ceiling
-else if (aLamp > 4.5) vTrainE = color.rgb * vec3(1.0, 0.93, 0.81) * (0.16 + 0.62 * tLit); // what they light
+else if (aLamp > 4.5) vTrainE = color.rgb * vec3(1.0, 0.93, 0.81) * (0.18 + 0.27 * tLit); // what they light
 else if (aLamp > 3.5) vTrainE = vec3(1.0, 0.82, 0.56) * (0.3 + 0.32 * clamp((position.y - 1.2) / 1.3, 0.0, 1.0)) * tLit; // interior glow, brighter toward the ceiling lights
 vTrainE *= 1.0 - tOff;
 #endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-if (tOff > 0.5 && aLamp > 5.1 && aLamp < 5.3) transformed = vec3(0.0, 0.6, 0.0); // nobody rides a train that is put away
+if (aLamp > 5.05 && aLamp < 5.45 && ((aLamp < 5.3 && (tOff > 0.5 || (aLamp > 5.1 && aLamp > 5.11 + 0.18 * tFill))) || (tFill > 1.5 && aLamp > 5.1))) transformed = vec3(0.0, 0.6, 0.0); // nobody rides a train that is put away
 #ifdef USE_BATCHING
 if (aLamp > 0.2 && aLamp < 0.4) {
   float down = clamp((${f(W.from)} - dot((batchingMatrix * vec4(position, 1.0)).xz - vec2(${f(o.x)}, ${f(o.z)}), vec2(${f(o.tx)}, ${f(o.tz)}))) / ${f(W.from - W.to)}, 0.0, 1.0);

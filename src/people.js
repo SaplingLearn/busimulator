@@ -53,6 +53,7 @@ const LOOK_POOL = 320;            // distinct compiled looks, shared by slot
 const SUITCASE_AT = [-71.0953, 42.3488], SUITCASE_RADIUS = 170, SUITCASE_SHARE = 0.16;
 const GLASS = [9, 75];             // m: from inside a room people farther than the first are drawn as the distant ones, beyond the second not at all
 const GUESTS = 128;                // places in the crowd for those who take part in something (src/happenings/), beyond the simulation's
+const RIDERS = 34;                 // and for those who ride in the trolley beside the player (src/tram-riders.js)
 const NIGHT_LAMPS = 0.5;          // clock.night above which ridden bikes light their lamps
 
 export async function createPeople(ctx) {
@@ -87,9 +88,9 @@ export async function createPeople(ctx) {
   // ---- the crowd -------------------------------------------------------------------------
   let shadowsOn = !!ctx.renderer?.shadowMap?.enabled;
   // walkers are people 0 .. N-1 of the crowd, the cyclists' riders N .. N+NB-1, then come the guests
-  const crowd = createCrowd({ capacity: N + NB + GUESTS, lodDistance: LOD_DISTANCE, farDistance: FAR_DISTANCE, maxDistance: Math.max(MAX_DISTANCE, BIKE_MAX) + 5, castShadow: shadowsOn, blobShadows: true, groundY: (x, z) => places.groundY(x, z) });
-  crowd.setCount(N + NB + GUESTS);
-  for (let i = N + NB; i < N + NB + GUESTS; i++) crowd.setVisible(i, false);
+  const crowd = createCrowd({ capacity: N + NB + GUESTS + RIDERS, lodDistance: LOD_DISTANCE, farDistance: FAR_DISTANCE, maxDistance: Math.max(MAX_DISTANCE, BIKE_MAX) + 5, castShadow: shadowsOn, blobShadows: true, groundY: (x, z) => places.groundY(x, z) });
+  crowd.setCount(N + NB + GUESTS + RIDERS);
+  for (let i = N + NB; i < N + NB + GUESTS + RIDERS; i++) crowd.setVisible(i, false);
   group.add(crowd.object);
   const looks = [], travellers = [];
   for (let k = 0; k < LOOK_POOL; k++) {
@@ -104,6 +105,7 @@ export async function createPeople(ctx) {
     let h = Math.imul(sim.look[i] ^ 0x5bd1e995, 0x27d4eb2d); h ^= h >>> 15;
     return ((h >>> 0) % 1000) < SUITCASE_SHARE * 1000;
   };
+  const worn = new Int32Array(N).fill(-1), wornFor = new Int32Array(N).fill(-1); // dress()
   const shownLook = new Int32Array(N).fill(-1), shown = new Uint8Array(N);
   for (let i = 0; i < N; i++) crowd.setVisible(i, false);
 
@@ -179,7 +181,8 @@ export async function createPeople(ctx) {
     for (let i = 0; i < last; i++) {
       const on = st[i] !== 0 && (!cv || cv(B.x[i], B.y[i] + 0.9, B.z[i], 1.0, MAX_DISTANCE));
       if (!on) { if (shown[i]) { crowd.setVisible(i, false); shown[i] = 0; } continue; }
-      const lk = sim.look[i] % LOOK_POOL;
+      if (wornFor[i] !== sim.look[i]) wornFor[i] = -1;
+      const lk = (wornFor[i] >= 0 ? worn[i] : sim.look[i]) % LOOK_POOL;
       if (shownLook[i] !== sim.look[i]) { crowd.setLook(i, traveller(i) ? travellers[lk] : looks[lk]); shownLook[i] = sim.look[i]; if (shown[i]) crowd.setVisible(i, true); }
       if (!shown[i]) { crowd.setVisible(i, true); shown[i] = 1; }
       crowd.setTransform(i, B.x[i], B.y[i], B.z[i], B.hd[i]);
@@ -234,7 +237,10 @@ export async function createPeople(ctx) {
     update, setCloseUp: (k) => crowd.setCloseUp(k), setGlass: (on) => crowd.setGlass(on, GLASS[0], GLASS[1]), setShare: (k) => sim.setShare?.(k), setPosts(list) { posts = list; sim.setPosts?.(allPosts()); }, setSpots(list) { spots = kept(list); sim.setSpots?.(spots); },
     // for src/happenings/: slots of the crowd from guests.first; what of theirs people walk round (setPosts of the simulation); who of
     // them moves; where nobody stands about or sits (before setSpots)
-    guests: { first: N + NB, most: GUESTS }, setStanding(list) { standing = list; sim.setPosts?.(allPosts()); }, setMovers(list) { movers = list; sim.setMovers?.(list); }, setKeep(list) { keep = list; sim.setKeep?.(list); }, get spots() { return spots; },
+    guests: { first: N + NB, most: GUESTS }, riders: { first: N + NB + GUESTS, most: RIDERS },
+    /** Walker i, who has just come out of a train, goes on looking as he did in it: look number `look`. lookNo: what one with that number wears. */
+    dress(i, look) { worn[i] = look; wornFor[i] = sim.look[i]; shownLook[i] = -1; }, lookNo: (look) => looks[look % LOOK_POOL], wearing: (i) => (wornFor[i] >= 0 && wornFor[i] === sim.look[i] ? worn[i] : sim.look[i]),
+    setStanding(list) { standing = list; sim.setPosts?.(allPosts()); }, setMovers(list) { movers = list; sim.setMovers?.(list); }, setKeep(list) { keep = list; sim.setKeep?.(list); }, get spots() { return spots; },
     get sim() { return sim; }, places, crowd, cyclists, object: group,
     stats() {
       return `people ${sim.alive} (${nDrawn} drawn) cyclists ${sim.cyclists} waiting ${sim.waiting}: ${nCalls} calls, ${(nTris / 1000).toFixed(0)}k tris, ${ms.toFixed(2)} ms (sim ${sim.ms.toFixed(2)})`;

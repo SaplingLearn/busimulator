@@ -9,7 +9,7 @@ engine, no other dependencies.
     npm run dev          start the game (vite)
     npm run build        production build
     npm test             world, cover, sports, loading, pace, surface (kerbs), low ground, tree heights, rooms, river, levels, water, collision, border,
-                         insides, people inside, doors, occlusion, transit, road network, driving, the view from above, people (3 seeds), traffic, street records,
+                         insides, people inside, doors, occlusion, transit, riding the trolley, road network, driving, the view from above, people (3 seeds), traffic, street records,
                          lanes and flow, robot (quick); about 7 minutes
     npm run robot        the robot player: walks, runs and rides everywhere, writes docs/streets/robot-report.md
 
@@ -120,6 +120,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | At which height things stand | `src/stand-height.js` (trees; a crown ends at a deck's side), `src/raised-beds.js` (soil of the beds built with a building: a new one goes in here), `src/streets/parkway-sides.js` (trunks out of rails and the stone wall). `node tools/test_tree_heights.mjs --all` holds everything planted or put up against what is drawn over and under it (`tools/heights.mjs`) |
 | Green Line | `src/transit-data.js`, `src/transit-schedule.js`, `src/transit.js` |
 | What the trolleys and stops have printed on them: panels, wraps, signs, numbers, posters, screens | `src/trolley-ads.js` (the sheet, painted by code; every advertisement invented), `src/trolley-look.js` (which train carries what, shader, prints at the stops); shapes in `src/transit.js`. Pictures in seconds: `/dev/trolley.html`, `tools/shoot_trolley.cjs`. Test: `node tools/test_trolley_look.mjs` (reads every word); `refs/survey/trolley-look.md` |
+| Riding the trolley: the player and others get on, sit, get off; the inside of the cars; small posters over the windows (`setPosters`) | `docs/tram-ride.md`; `src/tram-car.js` (the plan: doors, seats, where a train stands; also in the worker), `src/tram-ride.js`, `src/tram-riders.js`, `src/tram-inside.js`, `stepDoors` in `src/people-sim.js`. A change of a car's lengths or doors in `src/transit.js` belongs into `SECTIONS` too. Test: `node --expose-gc tools/test_tram_ride.mjs`. Sources: `refs/survey/trolley-inside.md` |
 | The cut down to the tunnel, the lawn behind its front, the train that waits on the third track | `src/trolley-cut.js` (drawn into `src/transit.js`); `refs/survey/trolley-levels.md` |
 | Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js`. `tools/clear_lanes.mjs` (part of `npm run roadnet`) moves lanes and turns off sidewalks, islands, piers and walls; `--check` only looks |
 | Lawn and plaza before the College of Communication (640 Commonwealth Avenue): fountain, chairs, beds, trees, banks to the basement | `src/com-plaza.js` (what stands where), `src/com-banks.js` (cuts the banks out of the painted ground; `src/land.js` does not know them, a rail and hedges keep the player out), `src/furniture/lawn_chairs.js`, `tools/closeup/com_plaza.py`, `tools/streets/parts/com_plaza.mjs`. Test: `node tools/test_com_plaza.mjs`. Sources: `refs/survey/com-plaza.md` |
