@@ -104,7 +104,7 @@ def shell(H):
     c("aquatics office", -1, (41.75, 61.2, 44.2, 72.5), use="office", floor="vinyl_grey", ceil="gy_tiles")
     c("pool classroom", -1, (41.75, 73.7, 44.2, 86.0), use="classroom", floor="vinyl_grey", ceil="gy_tiles")
     # ---- the ground floor
-    c("entrance", 0, (W, 14.6, 8.3, 17.25), h=4.6, floor="gy_black", wall="gy_white", use="vestibule")
+    c("entrance", 0, (W, 14.6, 8.3, 17.25), h=4.6, floor="gy_black", wall="gy_white", use="waiting porch")
     c("lobby", 0, (W, 17.4, 9.4, V1), h=4.9, floor="gy_lobby", use="reception")
     c("concourse", 0, [(9.48, 18.0), P(R1, 178), *arc(R1, 178, 120.25)[1:], *arc(16.45, 120.25, 59.75), *arc(R1, 59.75, 9.06), (60.9, 19.6), (60.9, V1), (9.48, V1)], h=4.9, floor="gy_lobby", use="concourse")
     c("fitness centre", 0, [P(15.05, t) for t in A] + [(32.5, 1.5), (52.4, 1.5), (52.4, 16.25), (41.85, 16.25), (41.85, 19.45), *arc(R0, 8.5, 24.4), *arc(R0, 155.6, 179)], h=4.9, floor="gy_blue", wall="gy_white", use="gym")
