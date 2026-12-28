@@ -151,29 +151,20 @@ export function buildHead(B, kit, level) {
     [[2.35, 0.03], [2.75, -0.04], [3.14, 0.05], [-2.75, 0.02], [-2.35, -0.03]].forEach(([th, d], k) => lock(PART.hairShort, [1.55, th], [2.22 + d * 2, th + d], [0.008, 0.013, 0.006], 0.0150, k + 20));
     // tied back: a few that came loose at the temples and the nape
     for (const m of [-1, 1]) { lock(PART.hairBun | PART.hairPony, [0.95, m * 0.62], [1.95, m * (1.02 + 0.06 * m)], [0.006, 0.013, 0.009], 0.0052, 30 + m); lock(PART.hairBun | PART.hairPony, [1.7, Math.PI - m * 0.5], [2.35, Math.PI - m * 0.42], [0.004, 0.008, 0.006], 0.006, 33 + m); }
-    // long: from the parting down beside the face, in front of the shoulders
-    for (const m of [-1, 1]) for (let k = 0; k < 3; k++) {
-      B.begin({ region: REGION.none, part: PART.hairLong });
-      const th = m * (0.92 + 0.26 * k), a = headPoint(0.50 + 0.1 * k, m * 0.50 + 0.12, 1.12), b = headPoint(1.12, th * 0.93, 1.20), e = headPoint(1.72, th, 1.15), low = 1.40 + 0.035 * k + 0.03 * rough(k, m + 3), first = B.center.length;
-      const pts = [a, b, e, [e[0] * 0.98, 1.555, e[2] + 0.010], [e[0] * 1.03 + m * 0.004, 1.485, e[2] * 0.95 - 0.004 + 0.006 * k], [e[0] * 0.93, low, e[2] * 0.9 - 0.018 + 0.010 * k]];
-      pathTube(B, pts, { w: 0.0115 + 0.003 * k, t: 0.007, widths: [0.3, 1, 1.15, 1.05, 0.8, 0.1], slot: k & 1 ? T.lock : T.hair, bindFn: (q) => (q.y > 1.6 ? H : [BONE.head, BONE.chest, 0.7 * smoothstep(q.y, 1.56, 1.42)]), segs: 3, caps: false, upFn: (q) => [q.x, 0, q.z] });
-      for (let c = first, i = 0; c < B.center.length; c += 3, i++) { B.center[c] = (k + 4 * m) * 0.03 + (i % 3) * 0.008; B.center[c + 1] = 0.1 + 0.115 * Math.floor(i / 3); B.center[c + 2] = 0; }
-      B.end();
-    }
   }
   // long hair: from behind the ears down the back, in locks of uneven length; both faces drawn
   {
     B.begin({ region: REGION.none, part: PART.hairLong });
-    const segs = near ? 21 : 7, st = near ? [1.675, 1.63, 1.58, 1.53, 1.48, 1.43, 1.38, 1.335, 1.30] : [1.66, 1.53, 1.42, 1.31], a0 = 1.02, a1 = TAU - a0;
+    const segs = near ? 21 : 7, st = near ? [1.675, 1.63, 1.58, 1.53, 1.48, 1.43, 1.38, 1.335, 1.30] : [1.66, 1.53, 1.42, 1.31], a0 = 0.86, a1 = TAU - a0;
     for (const flip of near ? [false, true] : [false]) {
       const verts = [];
       st.forEach((y0, i) => {
         const u = i / (st.length - 1), row = [];
         for (let k = 0; k <= segs; k++) {
-          const s = k / segs, th = lerp(a0, a1, s), edgeward = Math.abs(2 * s - 1), lock = near ? Math.sin(k * 2.4 + 0.7 * Math.sin(k * 1.3)) : 0;
-          const y = y0 + (0.055 * edgeward ** 2 + 0.050 * rough(k >> 1, 3)) * u * u, wave = near ? 0.0085 * Math.sin(u * 8 + k * 0.55) * u : 0;
-          const rx = lerp(0.0935, 0.101, smoothstep(u, 0, 0.5)) - 0.030 * smoothstep(u, 0.5, 1), rz = lerp(0.112, 0.074, smoothstep(u, 0, 0.7)), cz = lerp(0.002, 0.074, smoothstep(u, 0.05, 0.62));
-          const f = (flip ? 0.93 : 1) + (0.060 * lock * (0.35 + u)), w = smoothstep(y, 1.54, 1.38) * 0.85;
+          const s = k / segs, th = lerp(a0, a1, s), edgeward = Math.abs(2 * s - 1), lock = near ? Math.sin(k * 2.4 + 0.7 * Math.sin(k * 1.3)) : 0, end = edgeward ** 3;
+          const y = y0 + (0.105 * end + 0.012 * rough(k >> 1, 3)) * u * u, wave = near ? 0.0045 * Math.sin(u * 7 + k * 0.45) * u : 0; // one mass with a clean edge, shorter in front of the shoulder
+          const rx = lerp(0.0935, 0.101, smoothstep(u, 0, 0.5)) - 0.012 * smoothstep(u, 0.5, 1), rz = lerp(0.112, 0.074, smoothstep(u, 0, 0.7)), cz = lerp(0.002, 0.074, smoothstep(u, 0.05, 0.62));
+          const f = (flip ? 0.93 : 1) + (0.034 * lock * (0.5 + 0.5 * u)), w = smoothstep(y, 1.54, 1.38) * 0.85;
           row.push(B.v(rx * f * Math.sin(th) + wave, y, cz - rz * f * Math.cos(th), [BONE.head, BONE.chest, w], k & 1 ? T.lock : T.hair, th * 0.1, 0.12 + 0.88 * u, 0));
         }
         verts.push(row);

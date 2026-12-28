@@ -148,7 +148,7 @@ void pCloth(inout vec3 col, inout float h, float w, float dist) {
         float cord = pLine(abs(q.x) - 0.036 - 0.004 * sin(q.y * 40.0), 0.0022, 0.0012 + w) * step(1.30 + 0.03 * sign(q.x), q.y) * step(q.y, 1.46); col = mix(col, vec3(0.62, 0.60, 0.56), cord * 0.9); h += cord * 0.003; }
     } else if (topK == 2.0) { rib = smoothstep(0.958, 0.95, q.y) + smoothstep(1.445, 1.452, q.y); line = max(line, 0.6 * pLine(q.y - 0.954, 0.0008, 0.0015 + w)); }
     else if (topK == 0.0 || topK == 8.0) line = max(line, 0.8 * pLine(q.y - 1.462, 0.0006, 0.0012 + w));
-    if (q.z < 0.0 && (topK == 3.0 || topK == 4.0 || topK == 5.0 || topK == 7.0) && slot != 14.0) { // buttons; a breast pocket
+    if (q.z < 0.0 && (topK == 3.0 || topK == 4.0 || topK == 5.0 || topK == 7.0) && (slot != 14.0 || q.y > 0.98)) { // buttons; a breast pocket
       float by = mod(q.y - 0.02, 0.085) - 0.0425; float b = pIn(0.0052 - length(vec2(q.x, by)), 0.0006 + w) * step(0.95, q.y) * step(q.y, 1.44); col = mix(col, topK == 7.0 ? vec3(0.03, 0.025, 0.02) : vec3(0.62, 0.60, 0.55), b * 0.9 * mid); h += b * 0.0016;
       if (topK != 7.0) { vec2 pk = abs(vec2(q.x + 0.082, q.y - 1.265)) - vec2(0.048, 0.055); float bx = max(pk.x, pk.y); line = max(line, pLine(bx, 0.0006, 0.0013 + w) * step(topK, 5.5)); }
     }
@@ -213,7 +213,7 @@ export const PAINT_MAIN = /* glsl */ `
   if (dist < 28.0) {
     h *= smoothstep(28.0, 14.0, dist);
     vec3 P = -vViewPosition, dx = dFdx(P), dy = dFdy(P), r1 = cross(dy, normal), r2 = cross(normal, dx); float det = dot(dx, r1), gate = 1.0;
-    vec2 dh = vec2(dFdx(h), dFdy(h)); float most = 0.7 * (length(dx) + length(dy)) * 0.5; dh = clamp(dh, -most, most);   // (across an edge the relief jumps)
+    vec2 dh = vec2(dFdx(h), dFdy(h)); float most = 0.45 * (length(dx) + length(dy)) * 0.5; dh = clamp(dh, -most, most);   // (across an edge the relief jumps)
     normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
   }
 }
