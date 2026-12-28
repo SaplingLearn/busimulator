@@ -105,7 +105,7 @@ def line(r, S, style, x, n, y=0.0, on=(), guard=(), till=None):
     """n counters from x on, y the guests' edge. on: [(place along the line, part)]; guard: which counters have glass; till: where
     one pays."""
     for k in range(n):
-        S.put(r, "uf_counter_" + style, x + 0.6 + 1.2 * k, y + 0.4)
+        S.put(r, ("uf_dresser_" if style == "self" else "uf_counter_") + style, x + 0.6 + 1.2 * k, y + 0.4)
         if k in guard:
             S.on(r, "uf_guard", x + 0.6 + 1.2 * k, y + 0.4, 0.95)
     for q, part in on:
@@ -315,7 +315,7 @@ def bays(H, B):
     menus(B, S, "uf_menu_green", (a + 1.9, a + 3.2), y + 0.10, 2.60)
     cook(B, S, z, (a + 0.8, "fridge_reach"), (a + 2.1, "wd_griddle"), (a + 3.3, "range_restaurant"), (a + 4.4, "fryer"), (a + 5.6, "sink_commercial"))
     hood(B, S, a + 1.5, a + 4.9, z)
-    for x in (a + 2.0, a + 3.9):
+    for x in (a + 1.2, a + 2.95):
         S.put(B, "uf_belt", x, 2.6)
 
     # sushi: flowered tiles, a cold case, rice bowls; two screens to order at
@@ -326,6 +326,7 @@ def bays(H, B):
     menus(B, S, "uf_menu_dark", (a + 1.2, a + 2.5), y + 0.10, 2.60)
     menus(B, S, "uf_menu_pink", (a + 3.8,), y + 0.10, 2.60)
     cook(B, S, z, (a + 0.8, "fridge_reach"), (a + 2.6, "sink_commercial"), (a + 4.5, "fridge_reach"))
+    H.I.shut_door(B, "left", PIERS[2] + 5.55, w=0.8, leaf="door_steel", frame="stainless", style="vision")
     for x in (a + 0.95, a + 1.75):
         S.put(B, "uf_kiosk", x, 1.3, 180)
     S.box(B, "un_wall", X[1], y + 0.10, 2.40, X[3] - 0.45, y + 0.30, B.h - 0.002, solid=False, skip="+y")
@@ -434,12 +435,12 @@ def things(H, P, W, C, D, E, F):
     for u, rot in ((21.75, 270), (23.25, 90)):             # on both sides of the column before the wok
         P.put(W, "uf_kiosk", u, 22.6, rot)
     S = Plan(H.I, (47.9, H.fv0 + 0.86), 180)               # drinks, between the ways to the lobby and to the coffee
-    line(C, S, "white", 0, 5, on=((0.7, "uf_soda"), (1.9, "uf_soda"), (3.1, "uf_soda"), (4.2, "uf_cutlery"), (4.9, "glasses_row"), (5.6, "condiments")))
+    line(C, S, "self", 0, 5, on=((0.7, "uf_soda"), (1.9, "uf_soda"), (3.1, "uf_soda"), (4.2, "uf_cutlery"), (4.9, "glasses_row"), (5.6, "condiments")))
     H.I.sign(C, "front", 44.9, 2.55, 1.6, 0.30, "DRINKS", mat="uf_sign_white", board="un_slate")
     for r, u, v in ((W, 28.6, 19.4), (C, 48.0, 24.3), (E, 41.5, 47.7), (F, 52.8, 47.7), (F, 61.6, 47.7)):
         P.put(r, "un_bins", u, v)
     H.I.wall_put(C, "clock_wall", "right", 20.0, y=0.2)
-    for r, u, v in ((W, 25.2, 14.9), (C, 52.9, 24.6), (F, 64.0, 36.5), (E, 49.3, 47.6)):
+    for r, u, v in ((W, 25.0, 15.4), (C, 52.5, 24.3), (F, 57.6, 47.9), (E, 46.3, 47.7)):
         P.put(r, "un_plant", u, v, 30)
 
 

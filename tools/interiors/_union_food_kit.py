@@ -76,13 +76,13 @@ def parts(K):
         m.rod("uf_black", (0, -0.5, 0), (0, 0, 0), 0.014, 3)
         m.lathe("uf_black", 0, 0, [(0.13, -0.80), (0.05, -0.58), (0.035, -0.48)], 8 if P else 5)
 
-    # ---- counters: 1.2 m each, the guest at +z, whoever serves at -z ---------------------------------------------------
+    # ---- counters: 1.2 m each, the guest at +z, whoever serves at -z (the dresser: nobody) ---------------------------------------------------
     def counter(style, top, h=0.95, w=0.6, d=0.40):
-        @part("uf_counter_" + style, tags="counters")
+        @part("uf_dresser_self" if style == "self" else "uf_counter_" + style, tags="counters")
         def _(m, P):
             m.box("uf_black", -w, 0, -d, w, 0.12, d - 0.02, "+y-x+x")
             z = d - 0.015
-            body = {"white": "uf_tile", "blue": "uf_brick_blue", "star": "uf_pattern", "stripe": "uf_top_white", "diner": "uf_tile", "dark": "uf_dark_wood"}[style]
+            body = {"white": "uf_tile", "self": "uf_tile", "blue": "uf_brick_blue", "star": "uf_pattern", "stripe": "uf_top_white", "diner": "uf_tile", "dark": "uf_dark_wood"}[style]
             m.box(body, -w, 0.12, -d, w, h - 0.05, z, "-y+y")
             m.box(top, -w, h - 0.05, -d - 0.02, w, h, d + 0.03, "-x+x" if P else "-x+x-y")
             m.box("uf_glow", -w, h - 0.075, z, w, h - 0.055, z + 0.012, "-z-x+x")
@@ -117,7 +117,7 @@ def parts(K):
                     q("uf_ink", (x - 0.05, 0.30), (x + 0.05, 0.30), (x + 0.05, 0.40), (x - 0.05, 0.40))
             if P:
                 P.solid(-w, -d, w, d, h)
-    for s, t in (("white", "uf_top_dark"), ("blue", "uf_top_white"), ("star", "uf_top_white"), ("stripe", "uf_top_white"), ("diner", "uf_top_white"), ("dark", "uf_top_dark")):
+    for s, t in (("white", "uf_top_dark"), ("self", "uf_top_dark"), ("blue", "uf_top_white"), ("star", "uf_top_white"), ("stripe", "uf_top_white"), ("diner", "uf_top_white"), ("dark", "uf_top_dark")):
         counter(s, t)
 
     # ---- on the counters: y 0 is the counter's top ---------------------------------------------------------------------
