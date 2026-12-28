@@ -57,7 +57,7 @@ function lookFor(k, staff, sport = 0) { // sport: 1 dressed to exercise, 2 in th
     l.bottom = { kind: k % 3 ? 'shorts' : 'leggings', color: k % 2 ? 0x26282d : 0x2c3550 };
     delete l.glasses; delete l.headwear;
     if (l.hair.style === 'long' || l.hair.style === 'bob') l.hair.style = 'ponytail';
-    if (sport === 2) { l.headwear = { kind: 'beanie', color: [0xa8322c, 0x24365e, 0xe4e2da, 0x26282d][k % 4], pompom: false }; if (l.hair.style !== 'none') l.hair.style = 'short'; }
+    if (sport === 2) { l.top = { kind: 'tank', color: [0x24365e, 0x26282d, 0x7a2730][k % 3], accent: 0x26282d }; l.headwear = { kind: 'beanie', color: [0xa8322c, 0x24365e, 0xe4e2da, 0x26282d][k % 4], pompom: false }; if (l.hair.style !== 'none') l.hair.style = 'short'; }
   }
   return compileLook(l);
 }

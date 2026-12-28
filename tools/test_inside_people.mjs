@@ -29,7 +29,7 @@ const index = JSON.parse(fs.readFileSync(path.join(DIR, 'index.json'), 'utf8')),
 const HOURS = [3, 7.5, 9, 10, 12.5, 15, 18, 20, 22], DAYS = [0, 3, 5];
 
 /** Parts with a seat's or a counter's word in their name on which nobody sits and behind which nobody sells. */
-const NOT_FOR_PEOPLE = /child|rocking|high_chair|stacked|table|bench_(joiner|press|flat|electric|sculpt|plants)|workbench|tv_bench|auto_booth|piano|^chairs_|flightcase|(type|trophy|display|suit|book)_?case/;
+const NOT_FOR_PEOPLE = /child|rocking|high_chair|stacked|table|bench_(joiner|press|incline|flat|electric|sculpt|plants)|workbench|tv_bench|auto_booth|piano|^chairs_|flightcase|(type|trophy|display|suit|book)_?case/;
 
 /** The height of the highest face that looks up at a point between lo and hi, of all furniture of a room: read from the triangles. */
 function under(b, room, x, z, lo, hi) {
@@ -81,7 +81,7 @@ function walk(b, W, r) {
   return { got, n: seen.size };
 }
 
-const sums = {}, all = { seats: 0, stand: 0, soft: 0, rooms: 0, sold: 0 }, wrong = { seat: [], floor: [], body: [], twice: [], door: [], way: [], less: [], full: [], again: [], words: [], private: [], staff: [], chairs: [], laptop: [] };
+const sums = {}, all = { seats: 0, stand: 0, soft: 0, busy: 0, rooms: 0, sold: 0 }, wrong = { seat: [], floor: [], body: [], twice: [], door: [], way: [], less: [], full: [], again: [], words: [], private: [], staff: [], chairs: [], laptop: [] };
 let campus = null, noon = 0, night = 0, perHouse = 0;
 for (const [ref] of index.buildings) {
   if (only.length && !only.includes(ref)) continue;
@@ -101,6 +101,7 @@ for (const [ref] of index.buildings) {
     if (k > 3 && n < k * 0.4) wrong.chairs.push(`${ref} ${r.name}: ${n} places on ${k} seats`);
   }
   L.forEach((p, i) => {
+    if (p.busy) { all.busy++; return; } // on a machine, in the water, on a wall, on his lap: `moving` below
     const r = b.rooms[p.room], u = plainUse(r.use), hips = [p.x - Math.sin(p.turn) * 0.13, p.z - Math.cos(p.turn) * 0.13];
     if (/bed|bath|wash|double|single|triple|guest|child|closet|kitchen|living|studio/.test(u) && !tills.has(p.room)) // ("thai kitchen" is a restaurant: it has a till)
       wrong.private.push(name(p));
@@ -121,7 +122,7 @@ for (const [ref] of index.buildings) {
       if (y !== null && y > p.prop.y + 0.02) { wrong.laptop.push(name(p)); break; }
     }
     if (p.talk && !TALK[p.talk]) wrong.words.push(name(p));
-    for (const q of rooms.get(p.room)) if (q !== p && Math.abs(q.y - p.y) < 1 && Math.hypot(q.x - p.x, q.z - p.z) < 0.3) { wrong.twice.push(name(p)); break; }
+    for (const q of rooms.get(p.room)) if (q !== p && !q.busy && Math.abs(q.y - p.y) < 1 && Math.hypot(q.x - p.x, q.z - p.z) < 0.3) { wrong.twice.push(name(p)); break; }
   });
   for (const [i, l] of rooms) {
     const r = b.rooms[i];
@@ -142,7 +143,7 @@ for (const [ref] of index.buildings) {
   }
 }
 const say = (l) => `${l.length}${l.length ? `: ${l.slice(0, 5).join('; ')}` : ''}`;
-console.log(`${all.seats} seats and ${all.stand} standing places in ${all.rooms} rooms; people on a Wednesday by the hour: ${HOURS.map((h) => `${h} ${sums[h]}`).join(', ')}; at most ${perHouse} in one building`);
+console.log(`${all.seats} seats and ${all.stand} standing places (and ${all.busy} busy on machines, on laps, in the water) in ${all.rooms} rooms; people on a Wednesday by the hour: ${HOURS.map((h) => `${h} ${sums[h]}`).join(', ')}; at most ${perHouse} in one building`);
 check(!wrong.seat.length, 'a seat under everybody who sits, at his height', say(wrong.seat));
 check(!wrong.floor.length, 'a floor under everybody who stands', say(wrong.floor));
 check(!wrong.body.length, 'nobody in a wall or a piece of furniture', say(wrong.body));

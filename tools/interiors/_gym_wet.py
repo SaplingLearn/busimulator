@@ -238,7 +238,7 @@ def recreation(H):
         for w in (0.55, 1.1):
             H.block(m, "gy_white", u - w, 73.6, top - 0.12 * (w < 1) - 0.1, u + w, 86.95, top - 0.12 * (w < 1), "+y")
         v = 79.05
-        H.block(m, "gy_white", u - 0.32, v - 0.32, y + 0.4, u + 0.32, v + 0.32, top - 0.6, "-y+y")
+        H.block(m, "gy_white", u - 0.32, v - 0.32, y + (0.0 if 30 < u < 32 else 0.4), u + 0.32, v + 0.32, top - 0.6, "-y+y")
         H.block(m, "gy_white", u - 0.5, v - 0.5, top - 1.0, u + 0.5, v + 0.5, top - 0.6)
         if u > 30:
             I.solid(r, (u - 0.3, v - 0.3, u + 0.3, v + 0.3), 0, 2.4)
