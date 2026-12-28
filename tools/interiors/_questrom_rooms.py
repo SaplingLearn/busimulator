@@ -43,7 +43,7 @@ def windows(H):
             I.skip_window(w.i, "a part of the big window over the entrance, or behind it")
         elif w.storey < 2 and w.w < 8:
             I.window(w.i, draw=pane)
-    for lo, hi, y0, y1 in ((63.25, 63.95, 0.12, 2.32), (67.93, 68.62, 0.12, 2.32), (63.25, 68.62, 2.42, 3.58)):
+    for lo, hi, y0, y1 in ((61.3, 63.15, 0.18, 3.58), (68.72, 70.3, 0.18, 3.58), (63.25, 63.95, 0.12, 2.32), (67.93, 68.62, 0.12, 2.32), (63.25, 68.62, 2.42, 3.58)):
         H.window("s", 1.3, lo, hi, y0, y1, 1.35)
 
 
@@ -149,9 +149,8 @@ def shell(H):
     # ---- what stays closed
     wood = dict(h=2.15, leaf="qu_wood_door", frame="qu_frame", style="flush")
     for r, wall, at, w in ((south, "left", 14.6, 1.0), (south, "left", 15.75, 1.0), (south, "left", 19.4, 1.0), (south, "left", 20.55, 1.0), (corr, "back", 27.0, 1.0), (corr, "back", 28.15, 1.0), (corr, "back", 42.0, 1.0), (corr, "back", 43.15, 1.0),
-                           (north, H.side(north, 61.1), 37.4, 0.95), (north, "right", 38.9, 0.95), (north, "right", 28.4, 0.95), (north, "back", 56.2, 0.95), (corr, "front", 24.0, 0.95), (corr, "front", 36.0, 0.95),
-                           (side, "back", 9.0, 0.95), (side, "front", 9.5, 0.95),
-                           (ngal, "right", 30.4, 0.95), (ngal, "front", 90.4, 0.95), (scorr, "back", 43.9, 0.95), (ncorr, "front", 43.9, 0.95), (cafe, "back", 93.6, 0.95), (sgal, "back", 83.2, 0.95)):
+                           (north, H.side(north, 61.1), 37.4, 0.95), (north, "right", 28.4, 0.95), (north, "right", 34.6, 0.95),
+                           (ngal, "front", 90.4, 0.95), (scorr, "back", 43.9, 0.95), (ncorr, "front", 43.9, 0.95), (cafe, "back", 93.6, 0.95), (sgal, "back", 83.2, 0.95)):
         I.shut_door(r, wall, at=at, w=w, **wood)
 
 
@@ -257,7 +256,7 @@ def first(H):
         for k in range(3):
             x = -0.32 + 0.32 * k
             f.rod("qu_ink_white", (x - 0.16, 1.65, 0.03), (x + 0.12, 2.30, 0.03), 0.045, 4)
-    for r, wall, at in ((north, "back", 76.0), (south, "left", 17.5), (north, "left", 26.6), (corr, "front", 21.5), (corr, "back", 33.0), (corr, "front", 45.0)):
+    for r, wall, at in ((north, "back", 76.0), (south, "left", 17.5), (north, "left", 26.6), (corr, "front", 30.0), (corr, "back", 33.0), (corr, "front", 38.0)):
         I.wall_put(r, "qu_sheets", wall, at)
     I.item(south, (78.55, 15.6, 0, 79.55, 17.6, 0.85), "qu_wood")
     m = I.mesh(south)
@@ -267,11 +266,11 @@ def first(H):
         m.box("qu_front" if k % 2 else "qu_white", u - w / 2, 0.85, v - w / 2, u + w / 2, 0.85 + h, v + w / 2, "-y")
     I.solid(south, (78.55, 15.6, 79.55, 17.6), 0, 1.45)
     word(south, "left", 15.2, 2.75, "LECTURE HALL 105", 0.17), word(south, "left", 20.0, 2.75, "LECTURE HALL 105", 0.17), word(corr, "back", 27.6, 2.55, "LECTURE HALL 105", 0.14), word(corr, "back", 42.6, 2.55, "LECTURE HALL 105", 0.14)
-    for r, wall, at, t in ((north, "right", 38.9, "MEN"),):
+    for r, wall, at, t in ((north, "right", 34.6, "MEN"),):
         word(r, wall, at, 2.45, t, 0.11, 1.0)
-    word(north, H.side(north, 61.1), 37.4, 2.45, "WOMEN", 0.11, 1.2), word(north, "back", 56.2, 2.45, "STUDENT OFFICE", 0.11, 1.8), word(north, "right", 28.4, 2.45, "COPY & PRINT", 0.11, 1.6)
+    word(north, H.side(north, 61.1), 37.4, 2.45, "WOMEN", 0.11, 1.2), word(north, "back", 58.9, 2.45, "< STUDENT OFFICE", 0.11, 2.0), word(north, "right", 28.4, 2.45, "COPY & PRINT", 0.11, 1.6)
     word(south, "front", 55.3, 3.38, "CAREER OFFICE", 0.17), word(south, "front", 76.6, 3.38, "ADMISSIONS", 0.17)
-    for r, wall, at in ((south, "front", 71.9), (north, "back", 52.6)):
+    for r, wall, at in ((south, "front", 71.9), (north, "back", 59.8)):
         I.wall_put(r, "extinguisher_cabinet", wall, at)
     I.put(south, "bin_recycling", 52.0, 13.2, 90), I.put(north, "bin_recycling", 60.2, 29.55, 0), I.put(south, "plant_floor", 51.85, 21.6, tint="#d8d2c0"), I.put(north, "plant_floor", 79.1, 29.3, tint="#d8d2c0")
     for u, v, rot in ((53.0, 23.4, 90), (53.0, 25.0, 90)):
@@ -290,7 +289,7 @@ def first(H):
         I.put(side, "qu_armchair", u, v, rot, tint="#8c3a34")
     I.put(side, "table_coffee", 10.1, 25.85, 0, tint="#7a3222"), I.put(side, "table_coffee", 10.1, 18.85, 0, tint="#7a3222"), I.put(side, "plant_floor", 5.8, 14.95, tint="#d8d2c0"), I.put(side, "plant_floor", 5.8, 28.65, tint="#d8d2c0"), I.put(side, "bin_recycling", 13.4, 17.0, 270)
     word(side, "right", 21.8, 2.75, "< WEST LIFTS >", 0.16), I.wall_put(side, "picture_abstract", "right", 20.3, y=0.15), I.wall_put(side, "picture_abstract", "right", 23.3, y=0.15), I.wall_put(side, "qu_sheets", "back", 13.0)
-    word(side, "front", 9.5, 2.45, "CAREER OFFICE", 0.11, 1.8), word(side, "back", 9.0, 2.45, "STUDENT OFFICE", 0.11, 1.8), word(lift1, "right", 22.0, 2.6, "WEST LIFTS", 0.15), I.wall_put(lift1, "poster", "right", 22.0, y=0.05, tint="#7a2c34")
+    word(side, "front", 9.5, 2.45, "PROGRAMMES", 0.11, 1.8), word(side, "back", 9.0, 2.45, "STUDENT OFFICE", 0.11, 1.8), word(lift1, "right", 22.0, 2.6, "WEST LIFTS", 0.15), I.wall_put(lift1, "poster", "right", 22.0, y=0.05, tint="#7a2c34")
     word(lift1, "right", 15.2, 2.0, "ATRIUM >", 0.14)
     for r, a, b in ((ves, (62.4, 2.0), (69.2, 3.8)), (side, (5.6, 22.2), (7.8, 24.4))):
         if r is side:                                                        # the mat inside the side door
@@ -298,6 +297,6 @@ def first(H):
             face(f, "mat_dark", [Z(a, 0.008), Z((b[0], a[1]), 0.008), Z(b, 0.008), Z((a[0], b[1]), 0.008)], (0, 1, 0)), I.stair_runs.append((f, (r,)))
     # ---- the two office suites beside the entrance
     reception(H, career, "CAREER OFFICE", (55.0, 6.0, 180), ((59.9, 6.0, 270), (59.9, 7.2, 270)), "career"), reception(H, adm, "ADMISSIONS", (76.6, 6.0, 180), ((71.6, 5.5, 90), (79.4, 5.2, 270)), "admissions")
-    for r, wall, at in ((career, "front", 58.9), (adm, "front", 72.6), (career, "left", 8.2), (adm, "right", 8.2)):
+    for r, wall, at in ((career, "front", 58.9), (adm, "front", 72.6), (adm, "front", 78.8)):
         I.shut_door(r, wall, at=at, w=0.9, h=2.1, leaf="qu_wood_door", frame="qu_frame", style="flush")
-    I.wall_put(career, "magazine_rack", "left", 6.6, tint="#74301f"), I.wall_put(adm, "magazine_rack", "right", 6.6, tint="#74301f"), I.put(career, "plant_floor", 51.9, 9.7, tint="#e6e4de"), I.put(adm, "plant_floor", 79.6, 9.7, tint="#e6e4de")
+    I.wall_put(career, "magazine_rack", "front", 57.2, tint="#74301f"), I.wall_put(adm, "magazine_rack", "right", 6.6, tint="#74301f"), I.put(career, "plant_floor", 51.9, 9.7, tint="#e6e4de"), I.put(adm, "plant_floor", 79.6, 9.7, tint="#e6e4de")

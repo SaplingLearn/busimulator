@@ -277,11 +277,13 @@ def build(I, b):
     I.floor(0, 0.0, H1, "1")
     I.floor(1, UP, H2, "2")
     H = House(I, b)
-    from . import _questrom_atrium as atrium, _questrom_rooms as rooms, _questrom_second as second
+    from . import _questrom_atrium as atrium, _questrom_rooms as rooms, _questrom_second as second, _questrom_ground as ground
     rooms.windows(H)
     rooms.shell(H)
+    ground.shell(H)
     rooms.stairs(H)
     rooms.finishes(H)
     atrium.build(H)
     rooms.first(H)
+    ground.build(H)
     second.build(H)

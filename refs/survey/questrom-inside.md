@@ -44,7 +44,7 @@ In our plan u runs east from Silber Way, v north from the avenue, floor 1 at 0.0
 | Lecture hall for 373, admissions, career center, undergraduate office: floor 1 | READ | 1, 2 |
 | What lies under floor 1 (garage and three lower levels are filed) | NOT RESOLVED | the maps begin with floor 1; stairs and lifts end there here |
 | The atrium goes through floors 1 to 6 | READ | 1, 10 |
-| The main stair goes from floor 1 to floor 4 | READ | 1 (floors 5 and 6 do not show it) |
+| The main stair goes from floor 1 to floor 3 | READ | 1: drawn on floors 1 to 3; on the map of floor 4 rooms 426 to 430 lie where it would arrive (an earlier note here said floor 4, wrongly) |
 
 ## First floor
 
@@ -65,12 +65,30 @@ In our plan u runs east from Silber Way, v north from the avenue, floor 1 at 0.0
 | A wide red cloth with a white skyline on the brick over the east lifts | READ | 3. Ours without its words; the houses on it are made up |
 | Clothed table with urns, two high tables in the west half, stand with the list of floors | ESTIMATE | the west half is hardly seen in 3 and 4 |
 | Lobby on Silber Way: its outline round the west stair | READ | 1; its armchairs, pictures and boards ESTIMATE, no photograph found |
-| Career center and admissions left and right of the entrance hall | READ | 1; only their front rooms are built, glass front, counter and chairs ESTIMATE, the doors behind closed |
+| Career center and admissions left and right of the entrance hall | READ | 1; glass front, counter and chairs ESTIMATE |
 | Plaques with donors' names | READ | 10. Left out on purpose |
 | Stock ticker | READ for 2013 (6), not seen in 2024 and 2025 | not built |
 | Cash machine | READ for 2013 (6) | place NOT RESOLVED, not built |
 | A desk in the entrance hall | NOT RESOLVED | no plan or picture shows one; a small counter for guards would be a guess. The suites have their own reception desks: ESTIMATE |
 | Washrooms: women north-west, men north-east of the stair | READ | 1; closed doors here |
+
+### The rooms along the streets (added when the owner could not see in from outside)
+
+Every large ground-floor window now has a room behind it (`tools/interiors/_questrom_ground.py`). One is left out: the pane on the east
+side over the garage's way in (u 98.6, v 3.4 to 6.2) looks into the open bay before the garage, where no room can be.
+
+| Item | Word | Source and remark |
+|---|---|---|
+| River side, west half: the undergraduates' office, a row of small offices along the back wall on one corridor, a lounge, a large room (114) at its east end | READ | 1. Thirteen small offices of about 2.4 m on the map; the windows outside stand 4.25 m apart, so seven are built, one a window: ESTIMATE |
+| Second row of offices south of that corridor (117 to 135) | READ | 1; not built (no window, no way seen in), the corridor's south wall is plain |
+| Avenue, west part: suite 108 with offices round a middle room | READ | 1; one office a window: ESTIMATE |
+| Avenue, middle: career center 104, offices left and right of a large room F that stands out to the street | READ | 1; room F as a hall with tables and sofas ESTIMATE |
+| Avenue, east of the entrance: suites 101 and 102 | READ | 1; built as the counter room and one team room behind it: ESTIMATE |
+| Copy room, women's washroom north-west of the stair | the washroom READ (1) | the windows there are as large as all others; a copy room lies behind them here: ESTIMATE |
+| North-east: a room of the school's own start-up centre between the stair and the corner | READ | 1; desks and boards ESTIMATE |
+| The corner north-east, the strip on the east side | NOT RESOLVED | blank on the map; built as a project room, an equipment room and a hall before the garage |
+| Everything that stands in these rooms | ESTIMATE | no photograph found |
+| Second floor, east side: four rooms between the coffee shop and classroom 240 | the walls READ (1), their use NOT RESOLVED | built as offices |
 
 ## The atrium above
 
