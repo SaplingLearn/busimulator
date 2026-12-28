@@ -257,7 +257,7 @@ def link(H):
     I.solid(r, [at(14.7, 7.75), at(14.7, 9.45), at(9.0, 9.45), at(9.0, 7.75)], 0, 2.0)
     I.solid(r, [at(9.0, 7.75), at(9.0, 9.45), at(7.7, 9.45), at(7.7, 7.75)], 1.2, 4.0)
     # by the library's end: low chairs of oak with blue cushions; a screen; mats at the doors
-    x, y = 21.8, 3.1
+    x, y = 22.0, 1.95
     I.put(r, "table_coffee", *at(x, y), tilt, tint="#c49458")
     for dx, dy, t in ((-1.25, 0.0, 90), (1.25, 0.0, 270), (0.0, 1.1, 0), (0.0, -1.1, 180)):
         I.put(r, "chair_lounge", *at(x + dx, y + dy), t + tilt, tint=NAVY, tint2="#c49458")

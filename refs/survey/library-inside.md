@@ -51,6 +51,7 @@ The owner asked for the first floor only; the plans of the other floors were rea
 - The hall is 8.25 m high, because the model's storeys are (5.0 and 4.3 m); the real one looks lower (LOOK F1).
 - The model has two pairs of doors in the avenue courtyard and two at the tower. T8 calls them generic. They lead into a small lobby between
   help desk and washrooms, and into a porch by the north lift. P1 shows no lobby there: help desk and washrooms are narrower for it.
+- The bays of the Link's doors: from the survey of the union's outside (`student-union-front.md`); one third pair of doors less in the oak frame than K1 shows.
 - Furniture and its number everywhere. What the pictures and cases show is invented.
 - No names of rooms, people or the university; words are generic.
 
