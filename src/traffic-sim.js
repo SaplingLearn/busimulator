@@ -10,7 +10,7 @@
 //   sim.setShare(k)                        k (0..1) of the usual number of vehicles, for a slower computer. Buses
 //                                          and double-parked vans stay. While it runs the number falls out of
 //                                          sight and grows from outside the area; reset() starts with it
-//   env = { people: obstacles reader (ctx.obstacles) | null, trains: [{ x, z, heading, hl, hw, v }]
+//   env = { people: obstacles reader (ctx.obstacles) | null, own: the player's cars (createOwnCars, src/life-core.js), trains: [{ x, z, heading, hl, hw, v }]
 //           (boxes, see trainBoxes()), visible(x, z, r) -> bool | null }
 //
 //   sim.count, sim.act (Int32Array of slots, first `count` are live), and per slot:
@@ -637,6 +637,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
   function free(laneId, ss, L, W) {
     net.sampleLane(lanes[laneId], ss, tmp);
     const h = tmp.heading, cx = tmp.x + Math.sin(h) * L / 2, cz = tmp.z + Math.cos(h) * L / 2;
+    if (ownNear(cx, cz, h, L / 2 + 6, L / 2 + 6)) return false;
     const c = cellIdx(cx, cz);
     for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
       const cc = c + dj * gw + di; if (cc < 0 || cc >= cellHead.length) continue;
@@ -1021,6 +1022,20 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
         if (Math.abs(f) < b.hl + rr + 1 && Math.abs(r) < b.hw + rr + 0.5) { const g = Math.max(0, sD[k] - 2.5); if (g < cg) { cg = g; cv = 0; kind = 3; } break; }
       }
     }
+    // the car the player drives and those he has left somewhere: followed, or waited for, also where it will be when he gets there
+    const own = env?.own;
+    if (own) for (let q = 0; q < own.n; q++) {
+      const ox = own.x[q], oz = own.z[q], far = reach + own.hl[q] + 25; if ((ox - midx) * (ox - midx) + (oz - midz) * (oz - midz) > far * far) continue;
+      const sh = Math.sin(own.h[q]), ch = Math.cos(own.h[q]), ov = own.v[q], cos = Math.cos(own.h[q] - heading[i]), hl = own.hl[q] + rr, hw = own.hw[q] + rr, across = Math.abs(cos) < 0.9 && Math.abs(ov) > 1;
+      for (let k = 0; k < n; k++) {
+        if (sD[k] - step >= cg) break;
+        const dx = sX[k] - ox, dz = sZ[k] - oz, f = -dx * sh - dz * ch, r = Math.abs(dx * ch - dz * sh);
+        if (r >= hw || !(Math.abs(f) < hl || (across && Math.abs(f - ov * Math.min(2, sD[k] / Math.max(v[i], 3))) < hl))) continue;
+        if (passesUnder(i, sD[k], sX[k], sZ[k], own.y[q])) continue;
+        cg = Math.max(0, sD[k] - step); cv = across ? 0 : Math.max(0, ov * cos); kind = 4;
+        break;
+      }
+    }
     // people, bikes and the player: where they will be in a moment
     if (pN) {
       // a long one that crawls round a corner: his tail comes over the crossing seconds after his nose, so whoever would meet it is waited for too
@@ -1277,6 +1292,14 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     }
     return r;
   }
+  let ownGap = Infinity; // m to a car of the player's that stands before the vehicle that is thinking
+  /** Does a car of the player's stand (or drive) at (px, pz), or so near before or behind it along h that nobody fits in? */
+  function ownNear(px, pz, h, ahead, behindIt) {
+    const own = env?.own; if (!own) return false;
+    const sn = Math.sin(h), cs = Math.cos(h);
+    for (let q = 0; q < own.n; q++) { const dx = own.x[q] - px, dz = own.z[q] - pz, f = -dx * sn - dz * cs; if (Math.abs(dx * cs - dz * sn) < own.hw[q] + 1.3 && f < ahead + own.hl[q] && f > -behindIt - own.hl[q]) return true; }
+    return false;
+  }
   function think(i, dt) {
     const o = i * P;
     const cur = lanes[lane[i]];
@@ -1298,6 +1321,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       D += lanes[path[o + k]].length;
     }
     a = idm(v[i], v0, LG, LV, T.minGap, amax[i], T.comfortDecel);
+    ownGap = Infinity;
     // corridor near the focus
     const dfx = x[i] - FX, dfz = z[i] - FZ;
     near[i] = dfx * dfx + dfz * dfz < T.detailRadius * T.detailRadius ? 1 : 0;
@@ -1313,6 +1337,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
         const ac = idm(v[i], v0, CG, CV, CKIND === 2 ? 1.0 : 1.2, amax[i], T.comfortDecel);
         if (ac < a) { a = ac; why = CKIND === 2 ? R_.ped : R_.corridor; blockBy[i] = CKIND === 1 ? CJ : -2 - CKIND; }
         gapMin = Math.min(gapMin, CG + 0.3);
+        if (CKIND === 4 && CV < 0.5) ownGap = CG;
       }
     }
     // inside junctions: whoever entered a crossing connector first goes first; the others hold
@@ -1493,7 +1518,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
   function considerLaneChange(i) {
     const LC = T.laneChange, l = lane[i], L1 = lanes[l];
     const toStop = (stopPos[l] >= 0 ? stopPos[l] : L1.length) - s[i];
-    const obstacle = LJ >= 0 && LG < 45 && (dpark[LJ] > 0 || (type[LJ] >= BUS && dwell[LJ] > 0) || (stuckT[LJ] > 20 && reason[LJ] === R_.dwell));
+    const obstacle = LJ >= 0 && LG < 45 && (dpark[LJ] > 0 || (type[LJ] >= BUS && dwell[LJ] > 0) || (stuckT[LJ] > 20 && reason[LJ] === R_.dwell)) || ownGap < 30;
     if (toStop < (obstacle ? 14 : LC.endClear) + Math.max(v[i], 6) * LC.duration) return; // finish the move well before the junction
     const slow = !obstacle && LJ >= 0 && LG < 25 && LV < 2 && L1.speed * drv[i] > 6 && toStop > 70 && reason[i] === R_.lead;
     // a bus: over to the lane its route goes on in; off its route, back towards the kerb
@@ -1517,7 +1542,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       if (LJ2 >= 0 && LG2 < 45 && (dpark[LJ2] > 0 || (type[LJ2] >= BUS && dwell[LJ2] > 0))) continue; // no better there
       if (slow && LG2 < LG + LC.queueGain) continue;
       if (keepRight && LG2 < 12) continue;
-      if (!roomIn(i, l2, sT)) continue;
+      if (!roomIn(i, l2, sT) || (net.sampleLane(lanes[l2], sT, tmp2), ownNear(tmp2.x, tmp2.z, tmp2.heading, 14, len[i] + 8))) continue;
       // go: the vehicle belongs to the new lane now and slides across over LC.duration
       net.sampleLane(lanes[l2], sT, tmp2);
       const rx = Math.cos(tmp2.heading), rz = -Math.sin(tmp2.heading);
@@ -1678,7 +1703,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     tryDoublePark(true);
     // settle: drive the last `settle` seconds of signal history
     const h = 0.25;
-    for (let tt = t - settle; tt < t - 1e-6; tt += h) step(h, tt, fx, fz, hours, { people: null, trains: e?.trains ?? null, visible: null }, true);
+    for (let tt = t - settle; tt < t - 1e-6; tt += h) step(h, tt, fx, fz, hours, { people: null, trains: e?.trains ?? null, own: e?.own ?? null, visible: null }, true);
     T_ = t;
   }
 

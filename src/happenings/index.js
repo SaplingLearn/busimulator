@@ -201,6 +201,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   function answers(e, t) { for (let i = 0; i < e.folk.length; i++) { const f = e.folk[i]; if (f.is === HERE && hyp(f.x - t.x, f.z - t.z) < 4) return true; } return false; }
   function findTalk(px, pz) {
     talkTo = null; talkK = -1; talkD = Infinity;
+    if (ctx.player?.car) return; // (nobody talks through the window)
     for (const e of all) if (e.on && !e.closing && e.dist < 20) for (let k = 0; k < e.talk.length; k++) {
       const t = e.talk[k], d = hyp(t.x - px, t.z - pz);
       if (t.on && !t.on()) continue;
@@ -214,6 +215,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     if (d < r.r) { if (!e.heard && !talkTo && e.ev.open(hours, day)) { e.heard = true; card.say(r.who ?? '', r.lines[e.times++ % r.lines.length], '', { x: e.ev.at.x, z: e.ev.at.z, r: 6 }); } } else if (d > r.away && d < 1e8) e.heard = false;
   }
 
+  let solid = 12; // m round the player that people and things of an event are in his way; farther when he drives (src/driving.js)
   // ---- every picture -----------------------------------------------------------------------------------------------------
   let lastT = NaN, lastX = 0, lastZ = 0, lastHours = 0, ms = 0, drawn = 0, tris = 0;
   function folkOf(e, dt, still, px, pz, ob) {
@@ -252,7 +254,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       if (vis !== f.shown) { crowd.setVisible(f.slot, vis); f.shown = vis; }
       if (vis) { crowd.setTransform(f.slot, f.x, y, f.z, h); crowd.setSpeed(f.slot, speed); crowd.setPose(f.slot, pose); drawn++; }
       if (!up) continue;
-      if (!f.p.soft && Math.abs(f.x - px) + Math.abs(f.z - pz) < 12) ob.addCircle(f.x, f.z, H.body, f.vx, f.vz, KIND.person, y);
+      if (!f.p.soft && Math.abs(f.x - px) + Math.abs(f.z - pz) < solid) ob.addCircle(f.x, f.z, H.body, f.vx, f.vz, KIND.person, y);
       if (f.p.moves || f.is !== HERE) addMover(f.x, f.z, f.vx, f.vz);
     }
   }
@@ -271,6 +273,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     movers[0] = 0; drawn = tris = 0; let shown = 0;
     const p = c.player?.position ?? null, away = !p || !!c.player.indoors || !!c.player.flying, px = away ? 1e9 : p.x, pz = away ? 1e9 : p.z;
     let any = false;
+    solid = c.player?.car ? 28 : 12;
     for (const e of all) {
       const at = e.ev.at; e.dist = Math.max(0, hyp(at.x - fx, at.z - fz) - at.r);
       const want = e.dist < (e.on ? H.leave : H.near) && !!e.ev.open(hours, day) && (!e.on || e.day === day || !!e.ev.everyDay || (e.day === day - 1 && hours < 6 && e.ev.open(0, day))), quick = held || jumped || !!e.ev.atOnce || e.dist > H.near || !inSight(e);
@@ -299,7 +302,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
           if (vis !== o.shown) { batch.setVisibleAt(o.inst, vis); o.shown = vis; if (vis) place(o); }
           if (vis) { tris += o.shape.n / 3; shown++; }
           if (vis && o.t.faces) { o.h = Math.atan2(o.x - camera.x, o.z - camera.z); place(o); }
-          if (d < 60 && o.up > 0.5) for (const q of o.solids) if (Math.abs(q[0] - px) + Math.abs(q[1] - pz) < 12) { if (q.length === 3) c.obstacles.addCircle(q[0], q[1], q[2], 0, 0, KIND.other, o.y); else c.obstacles.addBox(q[0], q[1], q[2], q[3], q[4], 0, 0, KIND.other, o.y); }
+          if (d < 60 && o.up > 0.5) for (const q of o.solids) if (Math.abs(q[0] - px) + Math.abs(q[1] - pz) < solid) { if (q.length === 3) c.obstacles.addCircle(q[0], q[1], q[2], 0, 0, KIND.other, o.y); else c.obstacles.addBox(q[0], q[1], q[2], q[3], q[4], 0, 0, KIND.other, o.y); }
         }
         if (e.closing && left === 0 && e.folk.every((f) => f.gone >= f.way.long)) takeDown(e);
       }

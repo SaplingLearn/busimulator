@@ -184,7 +184,7 @@ export function createErrands(ctx, { people, storage } = {}) {
       if (shownHand) moveLead(out, lead, hand.x, hand.y, hand.z, dogIds.cx, dogIds.cy, dogIds.cz);
     },
   };
-  let still = 0, voice = null, begun = fixed;
+  let still = 0, voice = null, begun = fixed, rode = false;
   const events = [...ERRANDS.flatMap((e) => e.places.map((p) => eventOf(e, p))), along];
 
   // ---- the line on the screen --------------------------------------------------------------------------------------------
@@ -201,7 +201,9 @@ export function createErrands(ctx, { people, storage } = {}) {
   function hold(c) { ctx.player?.character?.setHold?.(c); }
   function update(dt, c = ctx) {
     const P = c.player; if (!P || fixed) return;
-    begun = true; const p = P.position, away = !!P.indoors || !!P.flying; dtNow = dt;
+    begun = true; const p = P.position, driving = !!P.car, away = !!P.indoors || !!P.flying || driving; dtNow = dt;
+    // who is near gets in, and out again with him; who is not waits
+    if (driving !== rode) { rode = driving; if (driving) { if (joined && withHim() && followers[withHim()].dist < 14) joined = false; } }
     if (hyp(p.x - pl.x, p.z - pl.z) > 8 || P.speed > 0.2) still = 0; else still += dt;
     pl.x = p.x; pl.y = p.y; pl.z = p.z; pl.vx = P.velocity.x; pl.vz = P.velocity.y;
     at.x = p.x; at.z = p.z;
@@ -228,7 +230,7 @@ export function createErrands(ctx, { people, storage } = {}) {
     /** Who speaks without having been asked: say() of createHappenings(). */
     setVoice(fn) { voice = fn; },
     save, isDone: (id) => isDone(ERRANDS.find((e) => e.id === id)),
-    get state() { return now; }, get target() { return now ? target : null; }, get carrying() { return carried(); }, get with() { return withHim(); },
+    get state() { return now; }, /** Is somebody walking along right now? */ get along() { return joined; }, get target() { return now ? target : null; }, get carrying() { return carried(); }, get with() { return withHim(); },
     take(id) { const e = ERRANDS.find((q) => q.id === id); if (!e || now) return false; take(e); return true; }, drop,
     stats: () => (now ? `errand ${now.id}, step ${now.step + 1} of ${def.steps.length}` : 'no errand'),
   };

@@ -29,6 +29,7 @@
 // a moving vehicle.
 
 import { landY } from './land.js';
+import { DRIVEN } from './obstacles.js';
 import { stopTimes, B_BRANCH_LINE, SERVICE } from './transit-schedule.js';
 import { SPOT, SEAT_HEIGHT } from './people-places.js';
 import { SPOT_FIELDS } from './poses.js';
@@ -649,16 +650,17 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
 
   // ---- crossings ----------------------------------------------------------------------------
   // vehicles near the focus, from last frame's obstacles
-  const vList = new Int32Array(1024); let nV = 0, player = -1;
+  const vList = new Int32Array(1024); let nV = 0, player = -1, driven = -1; // (of the obstacles: the player, or the car he drives)
   let OB = null;
   function gatherVehicles(ob) {
-    OB = ob; nV = 0; player = -1;
+    OB = ob; nV = 0; player = driven = -1;
     if (!ob) return;
     const r2 = (Math.max(R, RB + 10) + 12) ** 2; // as far as the farthest cyclist rides
     for (let k = 0; k < ob.count; k++) {
       const kind = ob.kind[k];
       if (kind === K.player) { player = k; continue; }
       if (kind === K.person) continue;
+      if (ob.open?.[k] === DRIVEN) driven = k;
       const dx = ob.x[k] - fx, dz = ob.z[k] - fz;
       if (dx * dx + dz * dz > r2 || nV >= vList.length) continue;
       // vehicles on the motorway in its cutting (under the footbridges and the bridge decks) are
@@ -987,6 +989,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     // posts and trunks
     const posted = postList && far > 0.8 ? postsAt(px, pz) : undefined;
     if (posted) for (let q = 0; q < posted.length; q++) { const o = posted[q]; if (Math.abs(postList[o + 3] - y[i]) < 1.5) other(postList[o] - px, postList[o + 1] - pz, 0, 0, postList[o + 2] + PASS + 0.05 - thin); }
+    const aside = driven >= 0 && stepAside(driven, px, pz) ? driven : -1;
     // vehicles: never into one that moves, round one that stands
     if (OB) {
       const vcx = Math.floor((px - vgx0) / VC), vcz = Math.floor((pz - vgz0) / VC);
@@ -995,6 +998,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         if (ddx * ddx + ddz * ddz > rr * rr) continue;
         if (OB.kind[k] === K.bike && state[i] !== ST.walk) continue;
         const stands = Math.abs(OB.vx[k]) + Math.abs(OB.vz[k]) < 0.25;
+        if (k === aside) continue;
         if (stands) { if (nBox < 16) boxes[nBox++] = k; } else if (insideBox(k, px + ux * v * 0.9, pz + uz * v * 0.9, 0.45) || insideBox(k, px + ux * v * 0.35, pz + uz * v * 0.35, 0.35)) WAY.blocked = 1;
         if (!insideBox(k, px, pz, 0.2)) continue;
         if (stands) { WAY.sepX += BP[0] * 2; WAY.sepZ += BP[1] * 2; } else { // out of its path sideways, never along it (it would carry us)
@@ -1042,6 +1046,16 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     WAY.x = bx_; WAY.z = bz_; WAY.v = Math.min(v, Math.max(0, bf - 0.04) / REACT);
     aim[i] = Math.atan2(-bx_, -bz_);
     return WAY;
+  }
+  /** The player's car comes this way: aside, to the nearer side, before it is here. It drives where no other car does. */
+  function stepAside(k, px, pz) {
+    const h = OB.heading[k], sn = Math.sin(h), cs = Math.cos(h), dx = px - OB.x[k], dz = pz - OB.z[k], v = -OB.vx[k] * sn - OB.vz[k] * cs;
+    if (Math.abs(v) < 0.25 || dx * dx + dz * dz > 45 * 45) return false;
+    const f = (-dx * sn - dz * cs) * Math.sign(v), rt = dx * cs - dz * sn, fast = Math.abs(v), gap = f - OB.hl[k];
+    if (gap < -2 * OB.hl[k] - 0.3 || gap > 1.5 + fast * 2.6 || Math.abs(rt) > OB.hw[k] + 0.75) return false;
+    const sg = rt >= 0 ? 1 : -1, hurry = gap < fast * 1.3 + 1 ? 3 : 1.8;
+    WAY.sepX += cs * sg * hurry; WAY.sepZ -= sn * sg * hurry; WAY.blocked = 1;
+    return true;
   }
   const AV = places.avoid ?? [];
   /** Bend the walking direction (dx, dz) round any avoid disc ahead; result in AVD. */

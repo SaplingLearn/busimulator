@@ -7,7 +7,7 @@
 //
 //   obstacles.addCircle(x, z, r, vx, vz, kind, y)      y: how high it stands (on a raised bridge), else 0;
 //                                                   NaN: not known, it is in everyone's way
-//   obstacles.addBox(x, z, heading, halfLength, halfWidth, vx, vz, kind, y, open)   open: a bus at its stop, doors open;
+//   obstacles.addBox(x, z, heading, halfLength, halfWidth, vx, vz, kind, y, open)   open: 1 a bus at its stop, doors open, 2 DRIVEN;
 //                                                                           heading as in collision.js:
 //                                                                           forward = (-sin h, -cos h)
 //   obstacles.count, .x .z .r .hl .hw .heading .vx .vz .kind .open (typed arrays of LAST frame's bodies;
@@ -20,6 +20,8 @@
 //
 // No allocation after construction.
 
+/** In `open` of a car: the player drives it (src/driving.js). Walkers step out of its way, birds know him. */
+export const DRIVEN = 2;
 export const KIND = { player: 0, person: 1, bike: 2, car: 3, bus: 4, train: 5, other: 6 };
 const CAPACITY = 2048;
 /** Metres: two things whose heights differ by more pass over and under each other. */
