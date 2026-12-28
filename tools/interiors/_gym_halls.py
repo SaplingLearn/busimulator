@@ -258,6 +258,12 @@ def clinic(H):
         I.put(r, "mat_exercise", u, 56.6, 0, tint="#3f6f9c")
     I.put(r, "mats_stack", 91.8, 58.4, 0, tint="#3f6f9c"), I.put(r, "cable_machine", 90.6, 50.4, 90, tint="#8f979c")
     m, y = H.draw(r), r.y                                    # bars to walk between
+    H.paint(r.mesh, "gy_rubber", rect_ring((74.6, 44.6, 93.4, 46.8)), y + 0.008)     # a lane to walk and run on trial, with its metres
+    for k in range(10):
+        H.band(r.mesh, "gy_line_white", (75.0 + 2 * k, 44.7), (75.0 + 2 * k, 46.7), 0.05, y + 0.012)
+    for u in (84.6, 87.4):
+        I.put(r, "table_exam", u, 52.4, 90, tint="#3f6f9c")
+    I.put(r, "balls_cart", 82.6, 48.2, 0), I.put(r, "rower", 94.0, 54.0, 0)
     for v in (49.6, 50.3):
         m.rod("maple", (76.0, y + 0.9, -v), (81.0, y + 0.9, -v), 0.025, 6, True)
         for u in (76.2, 78.5, 80.8):

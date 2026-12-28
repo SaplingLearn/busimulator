@@ -77,7 +77,7 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
   let free = H.most, drawn = 0, talker = null, now = crowd.info; // now: what was drawn last
 
   const look = (p) => {
-    const staff = p.role === 'staff', k = Math.floor(hash(p.of.seed, p.key, p.slotOf, 31) * LOOKS) + (staff ? LOOKS : p.sport ? LOOKS * (1 + p.sport) : 0);
+    const staff = p.role === 'staff', k = Math.floor(hash(p.of.seed, p.key, p.slotOf, p.other ? 34 : 31) * LOOKS) + (staff ? LOOKS : p.sport ? LOOKS * (1 + p.sport) : 0);
     return looks[k] ??= lookFor(k, staff, staff ? 0 : p.sport);
   };
   /** What he does while he is here: by the place and the time he came. */

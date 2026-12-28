@@ -442,7 +442,7 @@ const p = add({ role, x, y0: r.y, z, turn: Math.atan2(-Math.sin(a), -Math.cos(a)
         const like = 0.9, one = add({ role: 'guest', x, y: r.y, z, y0: r.y, turn: a, does: ['talk'], r: 0.2, like, pair: true });
         if (!stands(x2, z2, r.y, 1.7)) { world.dropFolk(one.folk); mine.pop(); continue; }
         const two = add({ role: 'guest', x: x2, y: r.y, z: z2, y0: r.y, turn: a + Math.PI, does: ['stand'], r: 0.2, like, pair: true });
-        two.key = one.key; two.off = one.off; // the two come and go together
+        two.key = one.key; two.off = one.off; two.other = 1; // the two come and go together
         n++;
       }
     }
