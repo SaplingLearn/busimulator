@@ -4,67 +4,6 @@ from .base import Plan
 from .looks import look
 
 
-def showroom_hall(I, b):
-    """relation/65269: five floors of a showroom palace. A tall hall with mushroom columns and a gallery at the street, workshops behind
-    it, studios above; the uppermost ones have daylight from the roof."""
-    P = Plan(I, b, look(floor={"hall": "auto_floor_terrazzo", "way": "auto_floor_terrazzo", "studio": "auto_floor_grey", "shop": "auto_floor_grey"}, wall={"hall": "plaster_white", "studio": "auto_white_matt"},
-                        columns="mushroom", column=0.62, beams=None, lamp={"hall": ("auto_globe", 4.9, 4.9, None)}, accents={"way": "auto_mustard", "class": "auto_teal"}, rail="iron", stair="terrazzo", leaf="door_oak",
-                        frame="trim_dark", heating="auto_rad", woods=("#A77B4A", "#7B5636", "#C9A671"), pots=("#C4552F", "#D9A53A", "#2F6F73", "#E3DBC9")))
-    W, D = P.W, P.D
-    P.grid = [W * k / 10 for k in range(1, 10)], [D * k / 8 for k in range(1, 8)]
-    y0, w0, y1, w1 = P.yard or (29.0, 23.2, 46.3, 33.0)   # the court of light
-    y0, w0, y1, w1 = y0 - 0.4, w0 - 0.4, y1 + 0.4, w1 + 0.4
-    c1, d0, d1, x0, x1 = w0, 38.2, 40.8, 38.4, 42.6
-    c0 = c1 - 2.9
-    a = P.core(10.0, c1, "back", "A")
-    z = P.core(56.5, c1, "back", "B")
-    dep = c1 + P.depth
-    F = P.floor(0)
-    F.z("hall", "lobby", 24.5, 0, 46.5, c0, tall=1, **{"with": {"art": ("auto_art_tall", "auto_art_loop", "auto_art_stack")}})
-    F.z("gallery", "gallery", 0, 0, 24.5, c0)
-    F.z("cafe", "cafe", 46.5, 0, 59.5, c0)
-    F.z("art supplies", "artshop", 59.5, 0, W, c0)
-    F.z("corridor", "corridor", 0, c0, W, c1)
-    F.z("corridor", "corridor", x0, c1, x1, D, **{"with": {"lockers": True}})
-    F.z("corridor", "corridor", 0, d0, x0, d1)
-    F.z("corridor", "corridor", x1, d0, W, d1)
-    F.z("model workshop", "model", 0, c1, 10.0, d0)
-    F.z("wood workshop", "wood", a, c1, x0, d0)
-    F.z("photo studio", "photo", x1, c1, 56.5, d0)
-    F.z("office", "office", z, c1, W, d0)
-    F.run(0, d1, x0, D, [("sculpt", 1.2), ("print", 1), ("sculpt", 0.8)])
-    F.z("metal workshop", "metal", x1, d1, 58, D)
-    F.z("loading hall", "loading", 58, d1, W, D)
-    fronts = {1: ("paint", None, ("seminar", "paint")), 2: ("design", "crit", ("design",)), 3: ("library", "commons", ("sew",)), 4: ("paint", "gallery", ("paint",))}
-    west = {1: ("office", "seminar"), 2: ("crit",), 3: ("office", "seminar"), 4: ("sew",)}
-    east = {1: ("pc",), 2: ("photo",), 3: ("pc",), 4: ("model",)}
-    north = {1: ("office", "meeting", "office", "pantry"), 2: ("seminar", "office", "pantry"), 3: ("office", "office", "meeting", "pantry"), 4: ("lounge", "office")}
-    rear = {1: ("class", "seminar", "draw", "draw", "class"), 2: ("design", "model", "design"), 3: ("class", "seminar", "sew", "office", "office", "class"), 4: ("paint", "sculpt", "draw", "paint")}
-    for F in P.floors[1:]:                                 # the upper floors go round the court
-        k = F.k
-        F.z("corridor", "corridor", 0, c0, W, c1)
-        F.z("corridor", "corridor", y0 - 2.7, c1, y0, d0)
-        F.z("corridor", "corridor", 0, d0, W, d1, **{"with": {"lockers": k in (1, 2)}})
-        left, mid, right = fronts[k]
-        F.run(0, 0, 24.5, c0, [left])
-        F.run(46.5, 0, W, c0, right)
-        if mid:
-            F.run(24.5, 0, 46.5, c0, [mid])
-        F.run(0, c1, 10.0, d0, ["office", "office"])
-        F.run(z, c1, W, d0, ["meeting", "office"])
-        F.run(a, c1, y0 - 2.7, d0, west[k], along="v")
-        F.run(y1, c1, 56.5, d0, east[k])
-        F.run(y0, w1, y1, d0, north[k], along="u")
-        F.run(0, d1, W, D, rear[k], roof="saw" if k == 4 else None)
-    for F in P.floors:
-        for u0, u1 in ((10.0, a), (56.5, z)):
-            F.z("store", "store", u0, dep, u1, d0)
-    P.overlook(1, "painting studio", "hall")
-    P.overlook(1, "seminar room", "hall")
-    P.overlook(1, "corridor", "hall")
-    P.finish()
-
-
 def media_house(I, b):
     """way/300843497: an L of four floors. Film studios and workshops below, rooms to cut and mix, offices and studios above."""
     beside_doors(b)
@@ -213,4 +152,4 @@ def small_theatre(I, b):
     P.finish()
 
 
-ALL = {"relation/65269": showroom_hall, "way/300843497": media_house, "way/29513001": makers, "way/408045310": music_club, "way/408045401": small_theatre}
+ALL = {"way/300843497": media_house, "way/29513001": makers, "way/408045310": music_club, "way/408045401": small_theatre}

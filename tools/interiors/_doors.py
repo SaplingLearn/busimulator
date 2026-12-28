@@ -84,5 +84,10 @@ def make(name):
             p.rod("steel", (x, 0.78, z + d * 0.06), (x, 1.42, z + d * 0.06), 0.013, 6, True)
     for y in (0.25, h - 0.25):                                     # hinges
         p.box("brass" if handle == "knob" else "steel", -0.004, y - 0.05, -0.006, 0.012, y + 0.05, 0.004) if side == "L" else p.box("brass" if handle == "knob" else "steel", -0.012, y - 0.05, -0.006, 0.004, y + 0.05, 0.004)
-    p.far.box(mat, x0, y0, 0, x1, h, THICK)
+    if style == "glass":                                           # from afar too one sees through it
+        for a, b, c, d in ((x0, y0, x0 + 0.09, h), (x1 - 0.09, y0, x1, h), (x0 + 0.09, y0, x1 - 0.09, y0 + 0.22), (x0 + 0.09, h - 0.09, x1 - 0.09, h)):
+            p.far.sheet(mat, (a, b, 0.021), (c, b, 0.021), (c, d, 0.021), (a, d, 0.021))
+        p.far.sheet("glass", (x0 + 0.09, y0 + 0.22, 0.021), (x1 - 0.09, y0 + 0.22, 0.021), (x1 - 0.09, h - 0.09, 0.021), (x0 + 0.09, h - 0.09, 0.021))
+    else:
+        p.far.box(mat, x0, y0, 0, x1, h, THICK)
     return p
