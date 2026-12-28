@@ -8,6 +8,7 @@
 //   SHEET            { w, h } pixels
 //   KINGS, QUEENS    fields [x, y, w, h]: panels on the flanks, 144 x 30 and 88 x 30 inches
 //   WRAPS            fields: a whole side of a car, from the skirt to the gutter, front of the picture on the reader's left
+//   SHORTS           fields: the short boards beside them, 51 x 28 inches
 //   POSTERS, MAP     fields: the cases at the stops, and the diagram of the line
 //   DEST, MINUTES, NUMBERS   { x, y, w, h, n, dx, dy }: rows of small ones
 //   uvOf(field)      [u0, v0, u1, v1], v up
@@ -17,7 +18,7 @@
 import * as THREE from 'three';
 import { PAD, textWidth, write } from './print-letters.js';
 
-export const SHEET = { w: 2048, h: 1600 };
+export const SHEET = { w: 2048, h: 1810 };
 const row = (x, y, w, h, n, dx, dy = h + 2 * PAD) => Array.from({ length: n }, (_, i) => [x + PAD + (i % dx) * (w + 2 * PAD), y + PAD + Math.floor(i / dx) * dy, w, h]);
 export const WRAPS = row(0, 0, 2036, 242, 2, 1);
 export const KINGS = row(0, 508, 1012, 210, 4, 2);
@@ -25,6 +26,7 @@ export const POSTERS = row(0, 952, 300, 435, 4, 4);
 export const MAP = [1254, 958, 300, 340];
 export const QUEENS = [...row(1566, 952, 470, 160, 2, 1), [6, 1405, 470, 160]];
 export const DEST = { x: 494, y: 1405, w: 368, h: 60, n: 2, dx: 380, dy: 0 };
+export const SHORTS = row(0, 1600, 360, 196, 3, 3);
 export const MINUTES = { x: 494, y: 1483, w: 116, h: 44, n: 11, dx: 128, dy: 0 };
 export const NUMBERS = { x: 494, y: 1545, w: 84, h: 34, n: 16, dx: 96, dy: 0 };
 export const WHO = { x: 1266, y: 1405, w: 368, h: 44, n: 2, dx: 380, dy: 0 }; // where to, on the arrivals screens
@@ -142,6 +144,27 @@ const QUEEN = [
     say(g, 'LEARN TO WELD', 16, 50, 34, WHITE, { max: 280, weight: 0.2 }); say(g, 'AFTER DINNER', 16, 94, 34, '#f28f3b', { max: 280, weight: 0.2 }); say(g, 'OWL HOUR EVENING CLASSES', 16, 140, 19, '#cfd8f2', { max: 280 });
   },
 ];
+// ---- 51 x 28 inches
+const SHORT = [
+  function garden(g, W, H) { // up on a roof, in summer
+    const s = g.createLinearGradient(0, 0, 0, H); s.addColorStop(0, '#f6a04a'); s.addColorStop(1, '#f7c9b8'); g.fillStyle = s; g.fillRect(-9, -9, W + 18, H + 18); disc(g, '#fbe3a2', 306, 58, 30);
+    for (const [x, w, h] of [[-9, 40, 52], [34, 26, 80], [64, 44, 44], [112, 22, 96], [138, 50, 60], [192, 30, 84], [226, 46, 50], [276, 28, 70], [308, 62, 46]]) box(g, '#8a7f9c', x, 158 - h, w, h + 50);
+    person(g, 238, 118, 40, { shirt: '#e0527a', hair: '#3a2417', long: true }); person(g, 300, 122, 38, { shirt: '#fff3dc', skin: SKIN[1], hair: '#17110f' });
+    for (let i = 0; i < 15; i++) { const x = 6 + i * 25, y = 182 - (i % 3) * 8; for (let k = 0; k < 5; k++) disc(g, ['#ef6fa6', '#f7f0ff', '#f59a2f'][i % 3], x + 8 * Math.cos(k * 1.257), y + 8 * Math.sin(k * 1.257), 6); disc(g, '#f6cf4a', x, y, 5); }
+    say(g, 'SUMMER LIVES', 14, 44, 30, WHITE, { max: 240, weight: 0.21 }); say(g, 'UPSTAIRS.', 14, 82, 30, WHITE, { max: 200, weight: 0.21 }); say(g, 'TOP STEP ROOF GARDEN', 14, 110, 15, '#5a2b52', { max: 200, weight: 0.2 });
+  },
+  function pizza(g, W, H) {
+    back(g, '#1e7f6d', W, H); disc(g, '#25957f', 278, 104, 104); poly(g, '#d99a45', [196, 44], [356, 60], [346, 80], [194, 64]); poly(g, '#f7d264', [198, 62], [344, 78], [250, 190]);
+    for (const [x, y, r] of [[230, 82, 13], [282, 92, 14], [250, 124, 12], [318, 84, 8]]) disc(g, '#c8322b', x, y, r); limb(g, '#f7d264', 7, [226, 128], [224, 146]); limb(g, '#f7d264', 7, [290, 132], [292, 152]);
+    say(g, 'A SLICE', 14, 56, 38, WHITE, { max: 176, weight: 0.21 }); say(g, 'IS A PLAN.', 14, 102, 32, '#f7d264', { max: 176, weight: 0.21 }); say(g, 'LOPSIDED PIZZA', 14, 146, 20, WHITE, { max: 200 }); say(g, 'OPEN LATE', 14, 176, 16, '#bfe6da', { max: 170 });
+  },
+  function bicycles(g, W, H) {
+    back(g, '#f2e6c8', W, H); box(g, '#d5472f', -9, 150, W + 18, 60);
+    for (const x of [218, 314]) { g.beginPath(); g.arc(x, 108, 34, 0, Math.PI * 2); g.strokeStyle = INK; g.lineWidth = 6; g.stroke(); disc(g, INK, x, 108, 5); }
+    limb(g, '#1b6fa8', 7, [218, 108], [244, 62], [298, 60]); limb(g, '#1b6fa8', 7, [298, 60], [262, 108], [218, 108]); limb(g, '#1b6fa8', 7, [240, 56], [262, 108]); limb(g, '#1b6fa8', 7, [314, 108], [294, 44]); limb(g, INK, 7, [226, 54], [254, 54]); limb(g, INK, 6, [294, 44], [316, 38]);
+    say(g, 'NO TRAFFIC', 14, 50, 26, INK, { max: 180, weight: 0.2 }); say(g, 'IN HERE. OR', 14, 86, 26, INK, { max: 180, weight: 0.2 }); say(g, 'TRY TWO', 14, 122, 26, '#d5472f', { max: 170, weight: 0.21 }); say(g, 'TRUSTY SPOKE BICYCLES', W / 2, 182, 21, WHITE, { align: 0.5, max: 330, weight: 0.2 });
+  },
+];
 // ---- 47 x 68 inches
 const POSTER = [
   function play(g, W, H) {
@@ -183,14 +206,14 @@ function lineMap(g, W, H) {
   limb(g, '#2e8b57', 9, [44, 66], [44, 312]);
   ["PACKARD'S CORNER", 'BABCOCK STREET', 'AMORY STREET', 'BU CENTRAL', 'BU EAST', 'BLANDFORD STREET', 'KENMORE'].forEach((t, i) => { const y = 66 + i * 41; disc(g, INK, 44, y, 9); disc(g, WHITE, 44, y, 6); say(g, t, 66, y + 7, 14, INK, { max: 212 }); });
 }
-export const PICTURES = { WRAP, KING, QUEEN, POSTER };
+export const PICTURES = { WRAP, KING, QUEEN, SHORT, POSTER };
 /** The cars' numbers: invented, four digits; the first eight for the low car, the others for the high one. */
 export const CAR_NUMBERS = [8, 7].flatMap((k) => Array.from({ length: 8 }, (_, i) => `${k}${(i * 37 + k * 13) % 90 + 10}${(i * 7) % 10}`));
 
 export function paintSheet(g) {
   const put = (f, draw) => { const [x, y, w, h] = f; g.save(); g.beginPath(); g.rect(x - PAD, y - PAD, w + 2 * PAD, h + 2 * PAD); g.clip(); g.translate(x, y); draw(g, w, h); g.restore(); };
   g.fillStyle = '#101214'; g.fillRect(0, 0, SHEET.w, SHEET.h);
-  for (const [fields, art] of [[WRAPS, WRAP], [KINGS, KING], [QUEENS, QUEEN], [POSTERS, POSTER], [[MAP], [lineMap]]]) art.forEach((draw, i) => put(fields[i], draw));
+  for (const [fields, art] of [[WRAPS, WRAP], [KINGS, KING], [QUEENS, QUEEN], [SHORTS, SHORT], [POSTERS, POSTER], [[MAP], [lineMap]]]) art.forEach((draw, i) => put(fields[i], draw));
   const LED = '#ffb43a', dark = (r, i, text, h, color = LED, w = 0.15) => put(cell(r, i), (c, W, H) => { back(c, '#0b0c0d', W, H); say(c, text, W / 2, (H + h) / 2, h, color, { align: 0.5, max: W - 16, weight: w }); });
   ["PACKARD'S CORNER", 'KENMORE'].forEach((t, i) => { dark(DEST, i, t, 40); dark(WHO, i, t, 32); });
   for (let i = 0; i < MINUTES.n; i++) dark(MINUTES, i, i ? `${i} MIN` : 'NOW', 34);
