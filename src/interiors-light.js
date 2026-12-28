@@ -224,7 +224,7 @@ export function layMap(b) {
     r.ring.forEach(([ax, az], i) => {
       const [bx, bz] = r.ring[(i + 1) % r.ring.length], L = Math.hypot(bx - ax, bz - az);
       // the ring runs so that the room is on its left on the plan: with z = -v the inward normal is (dz, -dx)
-      list.push({ room: r.i, o: [ax, r.y, az], s: [bx - ax, 0, bz - az], t: [0, r.h, 0], n: [(bz - az) / L, 0, -(bx - ax) / L], d: w, kind: 2 });
+      list.push({ room: r.i, o: [ax, r.y, az], s: [bx - ax, 0, bz - az], t: [0, r.h, 0], n: [(bz - az) / L, 0, -(bx - ax) / L], d: w, kind: 2, bend: [bend(r.ring, i), bend(r.ring, (i + 1) % r.ring.length)] });
     });
   }
   for (const e of b.extra) list.push({ room: e.room, o: e.o, s: e.s, t: e.t, n: e.n, d: 0.3, kind: 0 });
@@ -274,7 +274,7 @@ export function* fillMap(b, light, { data, place, list }, rooms = null, had = nu
       let k = 1; // shade in the corners
       if (q.kind === 2) {
         const L = Math.hypot(q.s[0], q.s[2]);
-        k *= corner(a * L) * corner((1 - a) * L) * corner(c * r.h) * corner((1 - c) * r.h);
+        k *= corner(a * L, q.bend[0]) * corner((1 - a) * L, q.bend[1]) * corner(c * r.h) * corner((1 - c) * r.h);
       } else for (let j = 0, l = edges.length - 1; j < edges.length; l = j++) k *= corner(toSegment(x, z, edges[l], edges[j]));
       if (q.kind !== 1) k *= light.shade(q.room, x, y, z);
       const o = ((py + v) * ATLAS_W + px + u) * 4;
@@ -283,7 +283,13 @@ export function* fillMap(b, light, { data, place, list }, rooms = null, had = nu
     }
   }
 }
-const corner = (d) => 1 - CORNER * Math.exp(-Math.max(0, d) / CORNER_AT);
+const corner = (d, much = 1) => 1 - CORNER * much * Math.exp(-Math.max(0, d) / CORNER_AT);
+/** How much of a corner there is at point i of a room's outline: none where a round wall goes on (under 15 degrees), all from 45 on. */
+function bend(ring, i) {
+  const n = ring.length, p = ring[(i + n - 1) % n], q = ring[i], r = ring[(i + 1) % n];
+  const a = Math.abs(Math.atan2((q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]), (q[0] - p[0]) * (r[0] - q[0]) + (q[1] - p[1]) * (r[1] - q[1]))) * 180 / Math.PI;
+  return Math.min(1, Math.max(0, (a - 15) / 30));
+}
 function toSegment(x, z, a, b) {
   const ex = b[0] - a[0], ez = b[1] - a[1], L = ex * ex + ez * ez;
   const t = L ? Math.min(1, Math.max(0, ((x - a[0]) * ex + (z - a[1]) * ez) / L)) : 0;

@@ -27,7 +27,16 @@ def windows(H):
     """The tall panes of the front and the rotunda belong to two floors; the rest to the room behind them."""
     I, b = H.I, H.b
     for w in list(b.windows):
-        if w.y0 > 5 and w.y1 > 12:                          # over the canopy: under the track, and the track
+        if w.y0 < 0.1 and w.v < 14 and w.w > 8:             # the glass front round the two doors
+            I.skip_window(w.i, "drawn in pieces round the doors")
+            for a, z in ((0.68, 1.78), (3.94, 4.94), (7.1, 8.22)):
+                H.light_from(w, w.y0, 4.5, span=(a, z))
+            for d in b.doors:
+                H.light_from(w, 2.62, 4.5, span=(d.u - 0.95, d.u + 0.95))
+        elif w.y0 < 0.1 and abs(w.facing - 270) < 3 and w.w > 10:    # its side: the porch's part and the lobby's
+            I.skip_window(w.i, "shared out between the porch and the lobby")
+            H.light_from(w, w.y0, 4.5, span=(14.68, 17.17)), H.light_from(w, w.y0, w.y1, span=(17.48, 25.95))
+        elif w.y0 > 5 and w.y1 > 12:                          # over the canopy: under the track, and the track
             I.skip_window(w.i, "shared out between two floors")
             if w.y0 < 9:
                 H.light_from(w, w.y0, UNDER - 0.05)

@@ -30,7 +30,7 @@ def lobby(H):
     I, e, r = H.I, H["entrance"], H["lobby"]
     H.lamps(e, (2.9, 6.0), (15.9,), 0.9)
     I.put(e, "trash_station", 1.1, 16.0, 90) if False else None
-    I.wall_put(e, "noticeboard", "left", 16.0)
+    I.wall_put(e, "noticeboard", "right", 15.9)
     y, m = r.y, H.draw(r)
     # the welcome desk: a long counter of wood and stone across the way, with a gate of glass beside it
     u0, u1, v = 3.2, 8.0, 30.2
@@ -96,9 +96,9 @@ def concourse(H):
         H.column(r, u, v, 0.4)
     for k in range(9):
         u = 12 + 5.6 * k
-        H.lamps(r, (u,), (35.8,), 0.8)
-    H.lamps(r, (43.5, 48, 52.5, 57), (22.5, 26.5, 31), 0.9)
-    H.lamps(r, (11.2,), (19.5, 23.5, 27.5, 31.5), 0.8), H.lamps(r, (15.4, 37.6), (30.4,), 0.8)
+        H.lamps(r, (u,), (35.8,), 1.4)
+    H.lamps(r, (43.5, 48, 52.5, 57), (22.5, 26.5, 31), 1.2)
+    H.lamps(r, (11.2,), (19.5, 23.5, 27.5, 31.5), 1.6), H.lamps(r, (15.4, 37.6), (30.4,), 1.4)
     H.words(r, "back", 47.0, 3.1, "LOCKERS   LIFT", 0.2, 3.4)
     s = H["grand stair"]
     for a in (68, 80, 92, 104, 114):
@@ -305,3 +305,6 @@ def rest(H):
         I.put(r, "mat_exercise", u, v, 90, tint=BLUE)
     I.wall_put(r, "cubbies", "right", 5.8), I.wall_put(r, "noticeboard", "right", 3.0)
     H.lamps(r, (36.0, 39.4), (3.4, 7.0), 1.0)
+    r = H["track lobby"]
+    H.lamps(r, (45.0,), (36.2,), 0.9), H.lamps(r, (47.2,), (40.5, 45.5), 0.9)
+    I.put(r, "bench_wood", 48.9, 43.0, 270, tint=OAK), I.wall_put(r, "fountain", "right", 46.6)

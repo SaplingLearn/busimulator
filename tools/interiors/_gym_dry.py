@@ -568,10 +568,10 @@ def theatre(H):
     for u in (93.6, 98.0, 102.6):
         for v in (44.6, 47.8, 51.0):
             I.ceil_put(r, "downlight", u, v)
-            I.light(r, u, v, r.h - 0.6, 1.0)
+            I.light(r, u, v, r.h - 0.6, 3.0)
     for u in (fr + 1.4, fr + 4.6, fr + 7.4):
         for v in (45.0, 50.6):
-            I.light(r, u, v, 5.6, 1.1)
+            I.light(r, u, v, 5.6, 3.4)
     p = H["theatre passage"]
     H.words(p, "front", 100.0, 2.6, "DANCE THEATER", 0.28, 5.0)
     for u in (93.0, 95.0, 97.0):

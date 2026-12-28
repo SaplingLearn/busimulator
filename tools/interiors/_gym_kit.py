@@ -18,16 +18,16 @@ MATERIALS = {
     "gy_white": M((238, 238, 232), "plaster"), "gy_cream": M((232, 224, 200), "plaster"), "gy_grey": M((176, 178, 182), "plaster"), "gy_steelwork": M((236, 233, 218), gloss=0.1),
     "gy_ceiling": M((238, 236, 228), "plaster"), "gy_tiles": M((234, 233, 226), "grid", 0.6), "gy_deck_metal": M((226, 224, 212), "boards", 0.3, 0.05, 0.05), "gy_sky": M((226, 238, 246), glow=1.1, glow_on="day"),
     "gy_lobby": M((196, 186, 166), "tile", 0.45, 0.05, 0.3), "gy_hall": M((186, 180, 166), "tile", 0.3, 0.05, 0.25), "gy_tread": M((74, 68, 62), "terrazzo", 1.0, 0.2, 0.25),
-    "gy_blue": M((44, 74, 118), "carpet"), "gy_red": M((150, 58, 48), "carpet"), "gy_tan": M((196, 182, 158), "tile", 0.3, 0.03, 0.2), "gy_black": M((44, 46, 50), "carpet"), "gy_marley": M((40, 42, 45), gloss=0.25),
-    "gy_track": M((168, 62, 50), "carpet"), "gy_sport": M((132, 137, 142), gloss=0.12), "gy_maple": M((224, 176, 98), "boards_u", 0.057, 0.06, 0.4), "gy_studio": M((214, 170, 112), "boards_u", 0.057, 0.06, 0.35),
-    "gy_line_white": M((244, 244, 238)), "gy_line_black": M((36, 37, 40)), "gy_line_yellow": M((236, 194, 62)), "gy_line_red": M((188, 40, 42)), "gy_line_navy": M((28, 42, 78)), "gy_key": M((172, 44, 42), gloss=0.35),
-    "gy_water": M((46, 172, 192), gloss=0.9), "gy_water_deep": M((36, 146, 176), gloss=0.9), "gy_foam": M((178, 226, 232), gloss=0.6), "gy_pool_tile": M((206, 220, 226), "tile", 0.05, 0.05, 0.3), "gy_pool_edge": M((232, 238, 240), "tile", 0.1, 0.03, 0.4),
+    "gy_blue": M((58, 76, 104), "carpet"), "gy_red": M((140, 74, 62), "carpet"), "gy_tan": M((196, 182, 158), "tile", 0.3, 0.03, 0.2), "gy_black": M((44, 46, 50), "carpet"), "gy_marley": M((40, 42, 45), gloss=0.25),
+    "gy_track": M((158, 78, 64), "carpet"), "gy_sport": M((132, 137, 142), gloss=0.12), "gy_maple": M((224, 176, 98), "boards_u", 0.057, 0.06, 0.4), "gy_studio": M((214, 170, 112), "boards_u", 0.057, 0.06, 0.35),
+    "gy_line_white": M((244, 244, 238)), "gy_line_black": M((36, 37, 40)), "gy_line_yellow": M((236, 194, 62)), "gy_line_red": M((188, 40, 42)), "gy_line_navy": M((28, 42, 78)), "gy_key": M((164, 58, 52), gloss=0.35),
+    "gy_water": M((22, 146, 180), gloss=0.9), "gy_water_deep": M((16, 116, 158), gloss=0.9), "gy_foam": M((178, 226, 232), gloss=0.6), "gy_pool_tile": M((206, 220, 226), "tile", 0.05, 0.05, 0.3), "gy_pool_edge": M((232, 238, 240), "tile", 0.1, 0.03, 0.4),
     "gy_teal": M((112, 170, 172), "tile", 0.2, 0.04, 0.35), "gy_mosaic": M((86, 150, 190), "tile", 0.05, 0.2, 0.4), "gy_wall_tile": M((234, 236, 232), "tile", 0.2, 0.02, 0.35), "gy_locker_floor": M((168, 172, 172), "tile", 0.05, 0.08, 0.2),
     "gy_rock": M((150, 133, 116), "concrete"), "gy_rock_dark": M((122, 108, 95), "concrete"), "gy_pad": M((56, 60, 66), gloss=0.15), "gy_pad_red": M((160, 40, 40), gloss=0.15), "gy_curtain": M((150, 154, 160), "fabric"),
     "gy_velvet": M((122, 26, 32), "fabric"), "gy_cloth": M((30, 30, 33), "fabric"), "gy_ochre": M((214, 190, 128), "plaster"), "gy_seat": M((132, 32, 42), gloss=0.2), "gy_concrete": M((184, 182, 174), "concrete", gloss=0.05),
     "gy_court_wall": M((242, 241, 236), gloss=0.3), "gy_ink": M((52, 56, 62)), "gy_frame": M((222, 223, 219), "metal", gloss=0.3), "gy_navy": M((40, 56, 96), gloss=0.1), "gy_counter": M((226, 222, 212), "terrazzo", 1.0, 0.1, 0.4),
     "gy_hold_red": M((204, 50, 48)), "gy_hold_green": M((66, 146, 82)), "gy_hold_blue": M((56, 104, 176)), "gy_hold_yellow": M((232, 190, 56)), "gy_hold_pink": M((226, 88, 150)), "gy_hold_orange": M((228, 120, 44)),
-    "gy_lane": M((20, 84, 112), gloss=0.8), "gy_rubber": M((158, 52, 42), gloss=0.1), "gy_board": M((26, 30, 36), gloss=0.2), "gy_digits": M((255, 176, 60), glow=1.0, glow_on="always"),
+    "gy_lane": M((10, 62, 100), gloss=0.8), "gy_rubber": M((142, 72, 60), gloss=0.1), "gy_board": M((26, 30, 36), gloss=0.2), "gy_digits": M((255, 176, 60), glow=1.0, glow_on="always"),
     "gy_pennant_red": M((184, 34, 42)), "gy_smoothie": M((236, 226, 196), glow=0.5, glow_on="always"),
 }
 RAIL = ("gy_white", "gy_white", "maple")                    # white balusters, a maple hand rail
@@ -55,10 +55,23 @@ class House(cds.House):
         return self.r[name]
 
     def join(self, a, b, y0, y1, only=None, mat="gy_cream"):
-        out = super().join(self.r[a], self.r[b], y0, y1, only, mat)
+        A, B, out = self.r[a], self.r[b], []
+        parts = self.shared(A, B)
+        if only:
+            parts = [q for q in parts if only(*self._mid(A, q))]
+        whole = {q[0]: (q[2] < 0.02, q[3] > A.edge(q[0])[2] - 0.12) for q in parts}
+        for e, f, lo, hi in parts:                           # no post where the next piece of a round wall is open as well
+            n = len(A.ring)
+            before, after = whole.get((e - 1) % n), whole.get((e + 1) % n)
+            out.append(self.hole(A, B, e, f, lo, hi, y0, y1, mat, (bool(before and before[1] and lo < 0.12), bool(after and after[0] and whole[e][1]))))
         if not out:
             raise ValueError(f"{a} and {b} do not meet")
         return out
+
+    @staticmethod
+    def _mid(r, q):
+        p, _, _, d, _ = r.edge(q[0])
+        return (p[0] + d[0] * (q[2] + q[3]) / 2, p[1] + d[1] * (q[2] + q[3]) / 2)
 
     def rail(self, a, b, y, only=None, skip=None, glass=False, off=0.0, h=1.07):
         """A guard rail in room a along everything it shares with room b, floor at y."""
@@ -159,10 +172,15 @@ class House(cds.House):
     def door(self, a, b, at=None, w=0.95, leaves=1, leaf="door_oak", style="vision", h=2.15, **o):
         return self.I.door(self.r[a], self.r[b], at=at, w=w, h=h, leaf=leaf, leaves=leaves, frame="gy_frame", style=style, **o)
 
-    def light_from(self, w, y0, y1, bars=1.2):
-        """Facade window w once more, only from y0 to y1: tall panes are shared out among the floors behind them."""
+    def light_from(self, w, y0, y1, bars=1.2, span=None):
+        """Facade window w once more, only from y0 to y1: tall panes are shared out among the floors behind them.
+        span: only from there to there along the wall, in u or v."""
         self.win += 1
-        self.b.windows.append(_facade.Window(self.win, w.u, w.v, w.w, max(y0, w.y0), min(y1, w.y1), w.facing, "glass", w.storey))
+        u, v, wide = w.u, w.v, w.w
+        if span:
+            wide, c = span[1] - span[0], (span[0] + span[1]) / 2
+            u, v = (c, v) if abs(math.cos(math.radians(w.facing))) > 0.7 else (u, c)
+        self.b.windows.append(_facade.Window(self.win, u, v, wide, max(y0, w.y0), min(y1, w.y1), w.facing, "glass", w.storey))
 
         def draw(m, o):
             W, z1 = o.w, -o.gap + 0.14

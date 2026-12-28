@@ -55,7 +55,7 @@ def competition(H):
         H.band(r.mesh, "gy_lane", (c, v0 + 1.6), (c, b0 - 1.6), 0.3, y + 0.016)
         for v in (v0 + 1.6, b0 - 1.6):
             H.band(r.mesh, "gy_lane", (c - 0.5, v), (c + 0.5, v), 0.3, y + 0.018)
-        for v in range(6):                                   # the cross lanes' marks
+        for v in range(6 if k < 9 else 0):                                   # the cross lanes' marks
             q = v0 + 3.4 + v * 3.2
             H.band(r.mesh, "gy_lane", (c + 0.62, q), (c + 1.6, q), 0.22, y + 0.014)
     for k in range(1, 10):
@@ -194,11 +194,11 @@ def recreation(H):
     lanes = rect_ring((11.7, 79.9, 30.0, 85.7))
     mid, big = (35.0, 79.6), 4.35
     lagoon = arc(big, 0, 359.99, 15, mid)[:-1]
-    river = rect_ring((13.2, 75.1, 32.5, 78.2))
-    west, east = rect_ring((11.7, 75.1, 14.6, 80.0)), rect_ring((29.9, 80.6, 32.4, 84.4))
+    river = rect_ring((13.2, 75.25, 35.0, 78.2))
+    west, east = rect_ring((11.7, 75.25, 14.6, 80.0)), rect_ring((29.9, 80.6, 32.4, 84.4))
     rings = [lagoon, river, lanes, west, east]
     water(H, r, rings, curb=None)
-    for a, b in ((11.7, 85.7), (30.0, 85.7)), ((14.6, 78.2), (31.0, 78.2)), ((14.6, 79.9), (30.0, 79.9)), ((11.7, 75.1), (31.2, 75.1)), ((11.7, 75.1), (11.7, 85.7)):
+    for a, b in ((11.7, 85.7), (30.0, 85.7)), ((14.6, 78.2), (31.0, 78.2)), ((14.6, 79.9), (30.0, 79.9)), ((11.7, 75.25), (35.0, 75.25)), ((11.7, 75.1), (11.7, 85.7)):
         H.band(r.mesh, "gy_mosaic", a, b, 0.32, y + 0.018)
     H.curve(r.mesh, "gy_mosaic", mid, big, -90, 110, 0.32, y + 0.018, 14)
     for k in range(3):                                       # three short lanes
