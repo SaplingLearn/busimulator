@@ -8,7 +8,7 @@
 //                                    the same: ?t=, ?seed=; ?worker=1 insists). The simulations then run
 //                                    on the main thread, as they always did under node.
 //   life.update()                    first thing in a frame, before anything reads cars or people
-//   life.parked(park)                what the worker cannot know by itself
+//   life.parked(park)                what the worker cannot know by itself; life.moved({ k, x, z, h, y }): one of them stands elsewhere now
 //   life.cars.setShare(k), life.people.setShare(k)   as of the simulations: how many of them there are, 0..1
 //   life.people.setPosts(list)       and what they walk round
 //   life.empty                       true until the streets have been filled for the first time
@@ -21,7 +21,7 @@ const AHEAD_MOST = 0.3;     // s that the worker is asked to run ahead at most, 
 const ON = 0.1;             // s that things move on by themselves when nothing new has come
 const PATIENCE = 30;        // s of pictures without an answer: the worker hangs
 const ROOM = 24;            // frames waiting to be shown
-const FASTEST = 15;         // m/s: the player on a bike, and some
+const FASTEST = 20;         // m/s: the player in a car, and some
 
 export function startLife(ctx) {
   const p = ctx.params, wish = p?.get('worker');
@@ -37,7 +37,7 @@ export function startLife(ctx) {
 export function createLife(port, ctx, files = {}) {
   const num = (name) => Number(ctx.params?.get(name)) || 0, frozen = !!ctx.params?.has('t');
   const cars = mirrorCars(ctx.roadnet), people = mirrorPeople();
-  const life = { cars, people, update, parked, again, empty: true, failed: false, fills: 0, ahead: 0, warmMs: 0, starved: 0, behind: 0 };
+  const life = { cars, people, update, parked, moved, again, empty: true, failed: false, fills: 0, ahead: 0, warmMs: 0, starved: 0, behind: 0 };
 
   // ---- the world that the worker cannot fetch: what other systems add to it -----------------------------------
   const plain = (list) => Array.from(list, ({ ax, az, bx, bz, base, top, name, pad }) => ({ ax, az, bx, bz, base, top, name, pad }));
@@ -48,6 +48,7 @@ export function createLife(port, ctx, files = {}) {
   };
   port.postMessage({ start: { ...files, seed: num('seed') || 1, busSpacing: num('busspacing'), warmSeconds: num('trafficwarm') || undefined, trees: ctx.ground.data.trees, walls: plain(ctx.transit.walls) } });
   function parked({ n, x, z, h, hl, hw }) { if (!life.failed) port.postMessage({ parked: { n, x: x.slice(0, n), z: z.slice(0, n), h: h.slice(0, n), hl: hl.slice(0, n), hw: hw.slice(0, n) } }); }
+  function moved(to) { if (!life.failed) port.postMessage({ moved: to }); }
   for (const [name, m] of [['vehicles', cars], ['people', people]]) m.setShare = (k) => {
     if (k !== m.share && !life.failed) port.postMessage({ share: { [name]: k } });
     // told for the first time (src/main.js, before a system's first update), but the streets are full already: anew, with
@@ -116,6 +117,7 @@ export function createLife(port, ctx, files = {}) {
     I[IN.cars] = epCars; I[IN.people] = epPeople; I[IN.now] = T; I[IN.target] = T + life.ahead; I[IN.hours] = ctx.clock.hours; I[IN.fx] = f.x; I[IN.fz] = f.z;
     I[IN.px] = playerX + playerVX * life.ahead; I[IN.pz] = playerZ + playerVZ * life.ahead; I[IN.py] = ctx.player?.position.y ?? 0; // where he will be by then, if he goes on like this
     I[IN.occlusion] = cull?.occlusion === false ? 0 : 1; I[IN.near] = cam.near; I[IN.aspect] = cam.aspect;
+    const car = ctx.player?.car, c = IN.car; I[c] = car ? 1 : 0; if (car) { I[c + 1] = car.h + car.turn * life.ahead; I[c + 2] = car.v; I[c + 3] = car.hl; I[c + 4] = car.hw; }
     const n = I[IN.movers] = movers ? movers[0] : 0;
     for (let k = 1; k <= n * 4; k += 4) { const o = IN.movers + k; I[o] = movers[k] + movers[k + 2] * life.ahead; I[o + 1] = movers[k + 1] + movers[k + 3] * life.ahead; I[o + 2] = movers[k + 2]; I[o + 3] = movers[k + 3]; }
     for (let i = 0; i < 3; i++) I[IN.eye + i] = eye[12 + i];

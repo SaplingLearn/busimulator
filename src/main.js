@@ -462,7 +462,7 @@ function tick(now) {
   player.update(dt);
   // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
   const inside = systems.interiors?.inside;
-  if (inside) pushTmp.hit = -1; else ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player, player.position.y);
+  if (inside || player.car) pushTmp.hit = -1; else ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player, player.position.y);
   if (playing && pushTmp.hit >= 0) player.displace(pushTmp.x - player.position.x, pushTmp.z - player.position.z, dt, Math.hypot(ctx.obstacles.vx[pushTmp.hit], ctx.obstacles.vz[pushTmp.hit]));
   flying = bench?.camera(now) ?? false;
   if (turn) camera.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP, turn); // settle()
@@ -475,7 +475,7 @@ function tick(now) {
   else { ctx.focus.copy(player.position); if (player.flying) ctx.focus.y = 0; }
 
   ctx.obstacles.swap();
-  if (!inside) ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player, player.position.y);
+  if (player.car) player.car.body(ctx.obstacles); else if (!inside) ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player, player.position.y);
   systems.signals?.update(ctx.clock.seconds);
   ctx.transit?.update(ctx.clock.seconds, ctx);
   systems.traffic?.update(dt, ctx);

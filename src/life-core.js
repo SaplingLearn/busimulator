@@ -15,7 +15,7 @@
 // not, so it is taken to see more than it does, by as much as it was turning and moving (seen()).
 import { landY } from './land.js';
 import { onHojo } from './hojo-grounds.js';
-import { createObstacles, KIND, STOREY } from './obstacles.js';
+import { createObstacles, DRIVEN, KIND, STOREY } from './obstacles.js';
 import { DEEP } from './streets/cutting.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
 import { ARTIC, ARTIC_FRONT, BUS, TRAFFIC, createTrafficSim, trainBoxes } from './traffic-sim.js';
@@ -33,8 +33,8 @@ export const peopleJumped = (metres, seconds) => metres > 60 || Math.abs(seconds
 /** ?busspacing=<m> puts the buses closer together. */
 export const trafficTunables = (spacing) => (spacing > 0 ? { ...TRAFFIC, busSpacing: { main: spacing, shuttle: spacing } } : TRAFFIC);
 
-/** What lies where in `input`. movers: how many, then x, z, vx, vz of each (setMovers in src/people-sim.js). cars, people: a new number asks for a warm start. view, projection: 16 each. */
-export const IN = { cars: 0, people: 1, now: 2, target: 3, hours: 4, fx: 5, fz: 6, px: 7, pz: 8, occlusion: 9, near: 10, aspect: 11, eye: 12, view: 15, projection: 31, planes: 47, py: 71, movers: 72, length: 73 + PEOPLE.movers * 4 };
+/** What lies where in `input`. movers: how many, then x, z, vx, vz of each (setMovers in src/people-sim.js). cars, people: a new number asks for a warm start. view, projection: 16 each. car: is the player at the wheel, and then its heading, m/s, half its length and width (px, pz: its middle). */
+export const IN = { cars: 0, people: 1, now: 2, target: 3, hours: 4, fx: 5, fz: 6, px: 7, pz: 8, occlusion: 9, near: 10, aspect: 11, eye: 12, view: 15, projection: 31, planes: 47, py: 71, movers: 72, car: 73 + PEOPLE.movers * 4, length: 79 + PEOPLE.movers * 4 };
 
 // ---- a frame: HEAD numbers, then the records of the vehicles, the walkers and the cyclists -----------------
 const HEAD = 12, CAR = 21, PERSON = 8, BIKE = 5, HOUR = 4096;
@@ -107,10 +107,31 @@ export function createVehicleBodies({ net, decks = null }) {
     for (let k = 0; k < park.n; k++) {
       const dx = park.x[k] - fx, dz = park.z[k] - fz;
       if (dx * dx + dz * dz > PARKED * PARKED || onHojo(park.x[k], park.z[k])) continue; // (two levels of cars: walls to the player, src/hojo-grounds.js)
-      ob.addBox(park.x[k], park.z[k], park.h[k], park.hl[k], park.hw[k], 0, 0, KIND.car);
+      ob.addBox(park.x[k], park.z[k], park.h[k], park.hl[k], park.hw[k], 0, 0, KIND.car, park.moved?.[k] ? park.y[k] : 0);
     }
   }
   return { underDeck, add };
+}
+/**
+ * The cars that are, or were, the player's (src/driving.js) as src/traffic-sim.js meets them: the one he drives and those he has left
+ * somewhere. fill(park, car): park.left lists the latter, car is { on, x, z, h, v, hl, hw, y }.
+ */
+export function createOwnCars(most = 33) {
+  const f = () => new Float32Array(most), o = { n: 0, x: f(), z: f(), h: f(), v: f(), hl: f(), hw: f(), y: f(), fill };
+  function put(x, z, h, v, hl, hw, y) { const k = o.n; if (k >= most) return; o.x[k] = x; o.z[k] = z; o.h[k] = h; o.v[k] = v; o.hl[k] = hl; o.hw[k] = hw; o.y[k] = y; o.n++; }
+  function fill(park, car) {
+    o.n = 0; if (car.on) put(car.x, car.z, car.h, car.v, car.hl, car.hw, car.y);
+    const l = park.left; if (l) for (let i = 0; i < l.length; i++) { const k = l[i]; put(park.x[k], park.z[k], park.h[k], 0, park.hl[k], park.hw[k], park.y[k]); }
+    return o;
+  }
+  return o;
+}
+/** Parked car k has another place now (GONE: somebody drives it), in the list `park` of either side. */
+export const GONE = 1e7;
+export function moveParked(park, { k, x, z, h, y }) {
+  park.left ??= []; park.moved ??= new Uint8Array(park.x.length); park.y ??= new Float32Array(park.x.length);
+  const i = park.left.indexOf(k); if (x === GONE) { if (i >= 0) park.left.splice(i, 1); } else if (i < 0) park.left.push(k);
+  park.x[k] = x; park.z[k] = z; park.h[k] = h; park.y[k] = y; park.moved[k] = 1;
 }
 /** Room for trainBoxes(): one box per car of a train. */
 export const createTrainBoxes = () => Object.assign(Array.from({ length: 16 }, () => ({ x: 0, z: 0, heading: 0, hl: 0, hw: 0, v: 0 })), { count: 0 });
@@ -151,14 +172,21 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
     for (let k = 0; k < 6; k++) { const p = frustum.planes[k], n = p.normal; if (n.x * x + n.y * y + n.z * z + p.constant < out) return false; }
     return !(hides && occluders.sphereHidden(x, y, z, R));
   }
-  const env = { people: bodies, trains, decks, visible: (x, z, r) => seen(x, 1.2 + landY(x, z), z, r, Infinity) };
+  const own = createOwnCars(), mine = { on: false, x: 0, z: 0, h: 0, v: 0, hl: 0, hw: 0, y: 0 };
+  const env = { people: bodies, trains, own, decks, visible: (x, z, r) => seen(x, 1.2 + landY(x, z), z, r, Infinity) };
   people.visible = (x, z, r = 1.2) => seen(x, 1 + landY(x, z), z, r, PEOPLE_SEEN);
 
   // ---- steps ------------------------------------------------------------------------------------------------
   let px = 0, py = 0, pz = 0, fx = 0, fz = 0, hours = 12, input = null;
   /** The order of src/main.js: who moves reads everybody's bodies of the step before and adds its own. */
   function begin() {
-    bodies.swap(); bodies.addCircle(px, pz, 0.35, 0, 0, KIND.player, py);
+    bodies.swap();
+    if (!input?.[IN.car]) { bodies.addCircle(px, pz, 0.35, 0, 0, KIND.player, py); mine.on = false; } else {
+      const o = IN.car, h = input[o + 1], v = input[o + 2];
+      mine.on = true; mine.x = px; mine.z = pz; mine.y = py; mine.h = h; mine.v = v; mine.hl = input[o + 3]; mine.hw = input[o + 4];
+      bodies.addBox(px, pz, h, mine.hl, mine.hw, -Math.sin(h) * v, -Math.cos(h) * v, KIND.car, py, DRIVEN);
+    }
+    own.fill(core.parked, mine);
     if (input) for (let k = 0, o = IN.movers + 1; k < input[IN.movers]; k++, o += 4) { // whom an event moves (src/happenings/): cars stop for them as for the player; near him they are on his level
       const x = input[o], z = input[o + 1]; bodies.addCircle(x, z, 0.25, input[o + 2], input[o + 3], KIND.person, Math.abs(x - px) + Math.abs(z - pz) < 12 ? py : landY(x, z));
     }
@@ -197,6 +225,8 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
   const core = {
     go, seen, cars, people, bodies, parked: { n: 0 },
     posts(list) { people.setPosts?.(list); }, spots(list) { people.setSpots?.(list); }, keep(list) { people.setKeep?.(list); },
+    /** The player has taken or left parked car k (moveParked). */
+    moved(to) { moveParked(core.parked, to); },
     share({ people: p, vehicles: v }) { if (p >= 0) people.setShare?.(p); if (v >= 0) cars.setShare?.(v); },
     get steps() { return steps; }, get time() { return T; },
   };

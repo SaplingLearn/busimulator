@@ -19,6 +19,7 @@ import { createTraffic } from './traffic.js';
 import { createPeople } from './people.js';
 import { createHappenings } from './happenings/index.js';
 import { EVENTS } from './happenings/all.js';
+import { createDriving } from './driving.js';
 import { createErrands } from './errands/index.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
@@ -145,4 +146,5 @@ export async function* startRest(ctx) {
   yield ['parkedBikes', createParkedBikes(ctx, { items: streetFurniture.items, places: people.places })]; // at every rack and dock
   yield ['birds', createBirds(ctx, { places: people.places })];
   await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
+  ctx.driving = createDriving(ctx, { traffic, people }); // any parked car
 }

@@ -28,6 +28,9 @@
 // again. Space rises, Shift sinks, WASD flies level, W twice flies fast. Buildings stay solid; coming down onto
 // ground one can stand on ends it.
 //
+// THE CAR: any parked car can be driven. All of it is in src/driving.js, which gets the inside of this file that it
+// needs through setCar(); while it is `on` it moves the player, and what is on foot or on the bike rests.
+//
 // THE BICYCLE: the player rides one of the parked bikes that src/parked-bikes.js draws (setBikes()), so
 // it costs no draw call: the same instance is rolled out of its rack, ridden, and left on its
 // stand wherever the player gets off (and can be taken again). Getting on is animated
@@ -108,6 +111,7 @@ const BIKE_STAND_LEAN = 0.12;      // rad: how a bike left on its stand leans (t
 const BIKE_STAND_STEER = 0.3;      // rad: and how far its front wheel is turned
 const HINT_ON = 'E · get on the bike', HINT_OFF = 'E · get off';
 const HINT_EDGE = 'The campus ends here', EDGE_STAY = 1.2; // s that it stays after the last push
+const IN_CAR = 5;                  // rideState at the wheel (src/driving.js)
 const RIDE_NONE = 0, RIDE_APPROACH = 1, RIDE_MOUNT = 2, RIDE_ON = 3, RIDE_OFF = 4;
 // --------------------------------------------------------------------------------------------
 
@@ -194,6 +198,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
 
   let camYaw = 0, camPitch = CAM_PITCH;          // smoothed
   let lookYaw = 0, lookPitch = CAM_PITCH;        // where the mouse and the arrow keys have put them
+  let lookIdle = 9;                              // s since anybody turned it
+  let car = null;                                // src/driving.js, from setCar()
   let keyYaw = 0, keyPitch = 0;                  // rad/s the arrow keys turn the view right now
   let camDistance = CAM_DISTANCE, zoom = CAM_DISTANCE;
   let boom = CAM_DISTANCE;
@@ -208,16 +214,18 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   const typingIn = (el) => !!el && (el.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? '') && el.type !== 'radio')); // (the start menu's choices are radio buttons)
 
   function onKeyDown(e) {
-    if (!GAME_KEYS.has(e.code) && !(canFly && (e.code === KEY_FLY || e.code === KEY_RISE)) && e.code !== KEY_NEXT_CHARACTER && e.code !== KEY_BIKE) return;
+    const wheel = !!car?.on;         // at the wheel of a car: some keys mean something else
+    if (!GAME_KEYS.has(e.code) && !(wheel && car.keys.has(e.code)) && !(canFly && (e.code === KEY_FLY || e.code === KEY_RISE)) && e.code !== KEY_NEXT_CHARACTER && e.code !== KEY_BIKE) return;
     // Leave the keyboard alone when it is being used for something else: typing in a field, or a
     // browser shortcut (Ctrl+W, Cmd+S, Alt+Left ...).
     if (typingIn(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === KEY_NEXT_CHARACTER) { if (!e.repeat) nextCharacter(); return; }
     // E: a door or a lift first (src/interiors.js), then the bikes; nothing of it in the air
+    if (e.code === KEY_BIKE && wheel) { if (!e.repeat) { keys.add(e.code); car.press(); } return; }
     if (e.code === KEY_BIKE) { if (!e.repeat && !fly && !(ride === RIDE_NONE && taken())) toggleBike(); return; }
-    if (e.code === KEY_FLY) { if (!e.repeat) toggleFly(); return; }
+    if (e.code === KEY_FLY) { if (!e.repeat && !wheel) toggleFly(); return; }
     if (e.code === KEY_RISE) e.preventDefault(); // would press the button that has the focus
-    if (!e.repeat && canFly && (e.code === KEY_RISE || e.code === 'KeyW')) {
+    if (!e.repeat && canFly && !wheel && (e.code === KEY_RISE || e.code === 'KeyW')) {
       const now = performance.now(), twice = tapCode === e.code && now - tapAt < DOUBLE_TAP;
       tapCode = twice ? '' : e.code; tapAt = now;
       if (twice && e.code === KEY_RISE) toggleFly();
@@ -251,6 +259,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (!isLocked() && !dragging) return;
     // some browsers report one huge delta when the lock engages or the pointer warps
     const dx = clamp(e.movementX || 0, -150, 150), dy = clamp(e.movementY || 0, -150, 150);
+    if (dx || dy) lookIdle = 0;
     lookYaw -= dx * CAM_MOUSE_SENS;
     lookPitch = clamp(lookPitch + dy * CAM_MOUSE_SENS, CAM_MIN_PITCH, CAM_MAX_PITCH);
   }
@@ -373,6 +382,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   /** The arrow keys turn the view like the mouse does: right looks right, up looks up. */
   function updateLook(dt) {
     const k = damp(CAM_KEY_RATE, dt);
+    lookIdle = held(KEY_LOOK_LEFT) || held(KEY_LOOK_RIGHT) || held(KEY_LOOK_UP) || held(KEY_LOOK_DOWN) ? 0 : lookIdle + dt;
     keyYaw += (((held(KEY_LOOK_LEFT) ? 1 : 0) - (held(KEY_LOOK_RIGHT) ? 1 : 0)) * CAM_KEY_YAW - keyYaw) * k;
     keyPitch += (((held(KEY_LOOK_DOWN) ? 1 : 0) - (held(KEY_LOOK_UP) ? 1 : 0)) * CAM_KEY_PITCH - keyPitch) * k;
     if (Math.abs(keyYaw) > 1e-3) lookYaw += keyYaw * dt; else keyYaw = 0;
@@ -487,7 +497,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     motion.crank = on ? bCrank : null; motion.lean = on ? bLean : null;
     character?.update(dt, motion);
     shadow.setLift(character?.lift ?? 0);
-    shadow.mesh.visible = !fly;
+    shadow.mesh.visible = !fly && !car?.on;
+    if (car?.on) car.sit(visual);
   }
 
   // ---- bicycle ---------------------------------------------------------------------------------
@@ -694,6 +705,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       if (settleT >= 0.5) settleK = -1;
     }
     if (atEdge > 0) { atEdge -= dt; setHint(HINT_EDGE); return; }
+    if (car?.on) { setHint(car.hint); return; }
     if (fly) { setHint(noLanding > 0 ? HINT_NO_LANDING : HINT_FLY); return; }
     const said = ride === RIDE_NONE ? hintOffered() : '';
     setHint(said ? said : ride === RIDE_ON && !wantOff ? HINT_OFF : ride === RIDE_NONE && nearestBike() >= 0 ? HINT_ON : '');
@@ -757,7 +769,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     camPitch += (lookPitch - camPitch) * kLook;
     camDistance += ((indoors ? Math.min(zoom, indoors.boom) : zoom) - camDistance) * (snap ? 1 : damp(CAM_ZOOM_RATE, dt));
 
-    const fx = pos.x, fy = pos.y + CAM_FOCUS_HEIGHT, fz = pos.z;
+    const fx = pos.x, fy = pos.y + (car?.on ? car.eye : CAM_FOCUS_HEIGHT), fz = pos.z;
     if (snap) focus.set(fx, fy, fz);
     else {
       const k = damp(CAM_FOLLOW_RATE, dt);
@@ -786,7 +798,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   // ramp never pops.
   const GROUND_RATE = 14;          // 1/s
   function followGround(dt) {
-    if (fly || (!groundAt && !indoors)) return;
+    if (fly || car?.on || (!groundAt && !indoors)) return;
     const g = indoors ? indoors.feet : groundAt(pos.x, pos.z, pos.y), d = g - pos.y;
     pos.y = Math.abs(d) < 0.002 ? g : pos.y + d * (1 - Math.exp(-GROUND_RATE * dt));
   }
@@ -796,7 +808,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     dt = Math.min(dt, 0.1);
     lastX = pos.x; lastZ = pos.z;
     updateLook(dt);
-    if (fly) updateFly(dt); else if (ride === RIDE_NONE) updateMovement(dt); else updateBike(dt);
+    if (car?.on) car.step(dt); else if (fly) updateFly(dt); else if (ride === RIDE_NONE) updateMovement(dt); else updateBike(dt);
     followGround(dt);
     placeBike(dt);
     updateCharacter(dt);
@@ -805,6 +817,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
 
   /** Put the player at (x, z) (pushed out of any wall), facing `yaw`, camera straight behind. */
   function teleport(x, z, newYaw = yaw) {
+    car?.leave(); // (it stays where it is)
     fly = FLY_NONE; flyFast = false; flyVel.set(0, 0, 0);
     const g = groundAt ? groundAt(x, z) : 0, f = footingAt(x, g, z); // put on a deck: what stands below it does not push
     const r = collision.resolve(x, z, PLAYER_RADIUS, f, f + PLAYER_HEIGHT);
@@ -876,10 +889,25 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     nextCharacter,
     /** The parked bikes the player may take: { crowd: createBicycleCrowd(), list: [{ x, z, h }] } (src/parked-bikes.js). */
     setBikes(b) { bikes = b; },
+    get bikes() { return bikes; },
+    /** Is a bike within reach that E would take? */
+    get byBike() { return ride === RIDE_NONE && nearestBike() >= 0; },
+    /** make(inner) -> the car's side of it (src/driving.js); `car` is that while the player is at the wheel, else null. */
+    setCar(make) {
+      car = make({
+        pos, vel, held: (code) => keys.has(code), damp,
+        get yaw() { return yaw; }, set yaw(v) { turnRate = 0; yaw = wrapAngle(v); object.rotation.y = yaw; },
+        get lookYaw() { return lookYaw; }, set lookYaw(v) { lookYaw = v; }, get lookPitch() { return lookPitch; }, set lookPitch(v) { lookPitch = v; }, get lookIdle() { return lookIdle; },
+        get zoom() { return zoom; }, set zoom(v) { zoom = v; },
+        edge() { atEdge = EDGE_STAY; }, get still() { return ride === RIDE_NONE && !fly && !indoors; },
+      });
+      return car;
+    },
+    get car() { return car?.on ? car : null; },
     /** What E does: get on the bike within reach, or off the one being ridden. */
     toggleBike,
-    /** 0 on foot, 1 walking to a bike, 2 getting on, 3 riding, 4 getting off. */
-    get rideState() { return ride; },
+    /** 0 on foot, 1 walking to a bike, 2 getting on, 3 riding, 4 getting off, 5 in a car. */
+    get rideState() { return car?.on ? IN_CAR : ride; },
     get riding() { return ride === RIDE_ON; },
     /** Resolves true when the first character is on screen, false if the capsule stays. */
     characterReady: null,
@@ -899,7 +927,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
      *  With `dt`: pushed out of another body, which moves at `speed`. No faster than both go together and a little more,
      *  so that who squeezes out between two parked cars does not jump. */
     displace(dx, dz, dt = 0, speed = 0) {
-      if (fly || (ride !== RIDE_NONE && ride !== RIDE_ON)) return; // (getting on or off a bike is one movement, never pushed about)
+      if (fly || car?.on || (ride !== RIDE_NONE && ride !== RIDE_ON)) return; // (getting on or off a bike is one movement, never pushed about)
       const d = Math.hypot(dx, dz), most = dt > 0 ? (vel.length() + speed + PUSH_EASE) * dt : d, k = d > most ? most / d : 1;
       if (pos.x === stillX && pos.z === stillZ && d < STILL) return; // (stands still in a gap with no room to spare: trembles())
       moveBy(dx * k, dz * k);
@@ -921,6 +949,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     lift(dy) { pos.y += dy; focus.y += dy; updateCamera(0.001); },
     /** Put the player exactly here, without asking the outdoors' collision. */
     place(x, y, z, newYaw = yaw) {
+      car?.leave();
       pos.set(x, y, z); vel.set(0, 0); turnRate = 0; fly = FLY_NONE; flyVel.set(0, 0, 0);
       yaw = lookYaw = camYaw = wrapAngle(newYaw);
       object.rotation.y = yaw;

@@ -4,6 +4,7 @@
 //   in   { start: { base, baked, seed, busSpacing, warmSeconds, trees, walls } }   first
 //        { walls, kind }        walls that systems add later (src/collision.js addWalls)
 //        { parked }             the parked cars; the ways and walls of the ground are complete: build the rest
+//        { moved }              { k, x, z, h, y }: the player has taken or left a parked car (src/driving.js)
 //        { posts }              trunks, lamp posts and the like that people walk round
 //        { keep }               discs where nobody stands about (src/happenings/)
 //        { spots }              where they sit, stand and lie (src/seats.js)
@@ -83,6 +84,7 @@ async function take(data) {
   else if (data.start) await build(data.start);
   else if (data.walls) world.collision.addWalls(data.walls, data.kind, { extra: data.extra });
   else if (data.parked) begin(data.parked);
+  else if (data.moved) core.moved(data.moved);
   else if (data.posts) { posts = data.posts; core?.posts(posts); }
   else if (data.spots) { spots = data.spots; core?.spots(spots); }
   else if (data.keep) { clear = data.keep; core?.keep(clear); }

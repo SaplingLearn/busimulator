@@ -840,6 +840,44 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     return true;
   }
 
+  /**
+   * How deep a box (the car the player drives: src/driving.js) stands in what blocks its way, m; 0 where it is clear.
+   * h: its heading, hl and hw: half its length and width. The way out of the deepest is in `boxOut` afterwards.
+   */
+  const boxOut = { nx: 0, nz: 0, name: null };
+  const flat = []; // the bounds and rings of the solids it has met, all of one kind: else V8 puts every number read on the heap
+  function boxDepth(x, z, h, hl, hw, feetY = 0, headY = DEFAULT_HEAD) {
+    const q = Math.sqrt(hl * hl + hw * hw) + WALL_OUT, ids = query(x - q, z - q, x + q, z + q), sn = Math.sin(h), cs = Math.cos(h);
+    let worst = 0;
+    for (let k = 0; k < candN; k++) {
+      const s = solids[ids[k]];
+      let F = flat[ids[k]]; if (!F || F.of !== s.rings) F = flat[ids[k]] = { of: s.rings, box: Float64Array.of(s.minX, s.minZ, s.maxX, s.maxZ, s.pad), rings: s.rings.map((ring) => Float64Array.from(ring)) };
+      const B = F.box, pad = B[4], m = q + pad;
+      if (x + m <= B[0] || x - m >= B[2] || z + m <= B[1] || z - m >= B[3] || !blocks(s, feetY, headY)) continue;
+      for (let r = 0; r < F.rings.length; r++) {
+        const ring = F.rings[r], n = ring.length;
+        for (let i = s.open ? 2 : 0, j = s.open ? 0 : n - 2; i < n; j = i, i += 2) {
+          // its two ends in the frame of the box: u along it, v to its right
+          const ax = ring[j] - x, az = ring[j + 1] - z, bx = ring[i] - x, bz = ring[i + 1] - z;
+          const u0 = -ax * sn - az * cs, v0 = ax * cs - az * sn, u1 = -bx * sn - bz * cs, v1 = bx * cs - bz * sn;
+          const front = Math.min(u0, u1) - hl, back = -hl - Math.max(u0, u1), right = Math.min(v0, v1) - hw, left = -hw - Math.max(v0, v1);
+          const su = Math.max(front, back), sv = Math.max(right, left);
+          if (su >= pad || sv >= pad || (su > 0 && sv > 0 && su * su + sv * sv >= pad * pad)) continue;
+          let best = su, nu = front > back ? -1 : 1, nv = 0;
+          if (sv > best) { best = sv; nu = 0; nv = right > left ? -1 : 1; }
+          const du = u1 - u0, dv = v1 - v0, L = Math.sqrt(du * du + dv * dv);
+          if (L > 0.05) { // (a post has no direction)
+            const pu = -dv / L, pv = du / L, d = u0 * pu + v0 * pv, sl = Math.abs(d) - Math.abs(pu) * hl - Math.abs(pv) * hw;
+            if (sl >= pad) continue;
+            if (sl > best) { best = sl; const t = d > 0 ? -1 : 1; nu = pu * t; nv = pv * t; }
+          }
+          if (pad - best > worst) { worst = pad - best; boxOut.nx = -nu * sn + nv * cs; boxOut.nz = -nu * cs - nv * sn; boxOut.name = s.name; }
+        }
+      }
+    }
+    return worst;
+  }
+
   /** Nearest free spot to (x, z), searching outward in rings. Last resort (teleports, bad spawns). */
   function findFree(x, z, radius, feetY = 0, headY = DEFAULT_HEAD) {
     let cx = Math.min(bounds.maxX - radius, Math.max(bounds.minX + radius, x));
@@ -1009,6 +1047,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     between(x0, z0, x1, z1, feetY, headY, skip) { extras = true; return on(between(x0, z0, x1, z1, feetY, headY, skip)); },
     clearance(x, z, feetY, headY, reach) { extras = true; return on(clearance(x, z, feetY, headY, reach)); },
     solidAt(x, z, feetY, headY) { extras = true; return on(solidAt(x, z, feetY, headY)); },
+    boxDepth(x, z, h, hl, hw, feetY, headY) { extras = true; return on(boxDepth(x, z, h, hl, hw, feetY, headY)); }, boxOut,
   };
 
   return {
