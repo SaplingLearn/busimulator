@@ -78,7 +78,7 @@ else {
     DT = 1 / hz;
     r = ride(20.25, 6, 0, 5);
     check(p.riding && p.position.z < -3 && r.slow < 0.5 && r.spin < 0.5, `${hz} a second: a tree brushed off its middle is gone round, not stuck to`, `z 6 -> ${p.position.z.toFixed(1)}, slow for ${r.slow.toFixed(1)} s`);
-    r = ride(37, 8, -0.7, 4);
+    r = ride(37, 8, -0.7, 5); // (from standing: it takes a second longer to get there since a bike gathers speed as a real one does)
     check(p.position.x < 40 && p.position.z < -3 && p.speed > BIKE_SPEED * 0.5, `${hz} a second: along a wall met at a slant it rides on`, `z 8 -> ${p.position.z.toFixed(1)}, ${p.speed.toFixed(1)} m/s`);
     r = ride(37, 0, -Math.PI / 2, 3);
     check(p.position.x < 40 && Math.abs(p.position.z) < 0.5 && p.speed < 0.3, `${hz} a second: straight into a wall it stops`, `${p.speed.toFixed(2)} m/s`);

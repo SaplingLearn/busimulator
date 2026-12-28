@@ -99,6 +99,7 @@ const BIKE_STEER_RATE = 7;         // 1/s
 const STILL = 0.03;                // m: whoever turns back STILL_TURNS times within this, with the same key held, trembles in a corner
 const STILL_TURNS = 3;             // (one turn alone is a slide that changes its side)
 const BIKE_SLIDE_RATE = 14;        // 1/s: how fast the bike turns along a wall or a post it brushes
+const BIKE_SCRAPE = 5;            // 1/s: how fast it loses the speed that the slide costs
 const BIKE_LEAN_RATE = 6;          // 1/s
 const BIKE_PULL_OUT = 1.25;        // m the bike is rolled out of its rack, toward the rider, before mounting
 const PULL_OUT = [[1, 0], [-1, 0], [0, 0.5], [0.5, 0.5], [-0.5, 0.5], [0, 0.9], [0.5, 0.9], [-0.5, 0.9], [0, -0.9], [1, 0.9], [-1, 0.9]]; // [share of that, m aside from the rack] tried in this order
@@ -647,7 +648,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
         // (what the slide costs is taken per second, not per picture: else it crawls at 60 a second and flies at 30)
         if (!(mx * fx + mz * fz > 0)) bSpeed = 0;
         else if (a < 0.3 * bSpeed) bSpeed = a;
-        else bSpeed += (Math.min(a, bSpeed) - bSpeed) * damp(BIKE_SLIDE_RATE, dt);
+        else bSpeed += (Math.min(a, bSpeed) - bSpeed) * damp(BIKE_SCRAPE, dt);
       }
     }
     vel.set(fx * bSpeed, fz * bSpeed);
