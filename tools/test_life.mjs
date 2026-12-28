@@ -142,7 +142,7 @@ function watch() {
         for (const [id, a] of is[kind]) {
           const b = was[kind].get(id); seen.n++;
           const far = b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0, may = (Math.max(a[2], b?.[2] ?? 0) + SIDEWAYS) * (dt + behind + 0.04) * 1.3 + 0.05;
-          const set = own.get(`${kind} ${id}`)?.find(([T, m]) => T > ctx.clock.seconds - dt - behind - 0.134 && T < ctx.clock.seconds + 0.034 && far < may + m), excused = !!set; // in the time that went by between the two pictures (up to 0.1 s of it was guessed)
+          const then = own.get(`${kind} ${id}`)?.filter(([T]) => T > ctx.clock.seconds - dt - behind - 0.134 && T < ctx.clock.seconds + 0.034) ?? [], set = then.find(([, m]) => far < may + m) ?? (kind === 'bike' && far < may + then.reduce((s, [, m]) => s + m, 0) ? then[0] : undefined) /* (two new riders in one slot, one after the other) */, excused = !!set; // in the time that went by between the two pictures (up to 0.1 s of it was guessed)
           if (b && far > may && excused) seen.own.push(`${kind} ${id} ${set[1].toFixed(1)} m`); else if (b && far > may) seen.jumps.push(`${kind} ${id}: ${far.toFixed(2)} m in ${(dt * 1000).toFixed(0)} ms at ${a[2].toFixed(1)} m/s (${b[0].toFixed(1)}, ${b[1].toFixed(1)} to ${a[0].toFixed(1)}, ${a[1].toFixed(1)}${kind === 'car' ? `, lane ${b[6]} to ${a[6]}, heading ${b[3].toFixed(2)} to ${a[3].toFixed(2)}` : ''})`);
           if (!b && was[kind].size && kind !== 'bike' && inSight(a[0], 1, a[1], 0.3, kind === 'car' ? 180 : 140)) pop(kind, a, `${kind} ${id} appears at ${Math.hypot(a[0] - camera.position.x, a[1] - camera.position.z).toFixed(0)} m`);
         }
