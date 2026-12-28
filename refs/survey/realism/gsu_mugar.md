@@ -2,6 +2,8 @@
 > code of that day. Line numbers of tools/make_building_models.py have moved since: search for the function names.
 > The rulings in docs/plan-realism-pass.md win over these notes. READ: has a source. LOOK: seen in a photo. ESTIMATE: ours.
 
+> The part on the student union is void since 27 December 2026: its massing was wrong, see `../student-union-front.md`.
+
 # Dossier: gsu_mugar (George Sherman Union 775, Mugar Memorial Library 771)
 
 For the builder. Two Sert, Jackson & Gourley concrete buildings, both built by landmark functions in

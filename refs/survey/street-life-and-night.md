@@ -82,8 +82,8 @@ earlier "three arches" nor "one doorway" was right.
 - (The lamp posts' banners were looked up again in December 2026: `lamp-banners.md`; sizes and height below are superseded.)
 - Lamp posts: two per pole on a bracket at about 3.5 to 4 m, tall narrow rectangles about 1:3,
   crimson mostly, also blue and multicolour. On the BU stretch only, not east of Kenmore.
-- GSU entrance: a row of four or more large crimson rectangular banners flat on the concrete
-  band above the doors.
+- GSU entrance: a row of four large crimson banners behind the glass over the doors, in the LINK to the library, not on the avenue
+  front (`student-union-front.md`).
 - Agganis: flagpoles projecting at an angle from the facade between window bays with narrow
   vertical banners in crimson, blue and green. A different prop from the lamp-post pairs.
 
