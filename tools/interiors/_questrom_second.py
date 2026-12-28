@@ -423,8 +423,8 @@ def library(H):
         I.put(n, "qu_periodicals", u, 22.9, 0)
     for u, v, t in ((10.8, 35.6, 4), (7.8, 35.8, 4), (2.9, 35.5, 4), (16.6, 33.2, 4), (16.6, 35.8, 4)):
         round_table(H, n, rng, u, v, t, "qu_table_library", "qu_chair_four", 1.02, tint="#8f9396", tint2="#8f9396", few=0.5)
-    for u, v, t in ((21.4, 7.9, 4), (12.2, 7.9, 4)):
-        round_table(H, s, rng, u, v, t, "qu_table_library", "qu_chair_four", 1.02, tint="#8f9396", tint2="#8f9396", few=0.5)
+    for u, v, t in ((21.4, 7.7, 4), (12.2, 7.9, 4)):
+        round_table(H, s, rng, u, v, t, "qu_table_library", "qu_chair_four", 1.02, start=41, tint="#8f9396", tint2="#8f9396", few=0.5)
     for k in range(4):                                       # armchairs in rows, a little table between every two
         u = 1.3 + 1.18 * k
         I.put(s, "qu_armchair", u, 10.0, 180 + rng.uniform(-4, 4), tint="#ce9234")

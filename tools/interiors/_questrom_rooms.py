@@ -200,7 +200,8 @@ def finishes(H):
     for n in ("entrance hall", "atrium hall south", "atrium hall north", "south corridor 1", "west lift hall 1", "side lobby", "east lift hall 1"):
         r = R[n]
         inner = [e for e in range(len(r.ring)) if any(q[4].kind == "open" and q[1] - q[0] > 0.9 * r.edge(e)[2] for q in r.openings[e])]
-        H.stone_walls(r, [e for e in range(len(r.ring)) if e not in inner])
+        glass = [H.side(r, W)] if n == "side lobby" else []               # panes from the floor up to the ceiling: no dado before them
+        H.stone_walls(r, [e for e in range(len(r.ring)) if e not in inner + glass])
     for n in ("north corridor 2", "south corridor 2", "north gallery", "south gallery", "passage", "west lift hall 2", "east lift hall 2"):
         r = R[n]
         inner = [e for e in range(len(r.ring)) if any(q[4].kind == "open" and q[1] - q[0] > 0.9 * r.edge(e)[2] for q in r.openings[e])]
