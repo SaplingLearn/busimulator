@@ -268,7 +268,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     lastT = T; lastX = fx; lastZ = fz; lastHours = hours;
     c.camera.getWorldPosition(camera);
     uNight.value = c.clock.night ?? 0;
-    movers[0] = 0; drawn = tris = 0;
+    movers[0] = 0; drawn = tris = 0; let shown = 0;
     const p = c.player?.position ?? null, away = !p || !!c.player.indoors || !!c.player.flying, px = away ? 1e9 : p.x, pz = away ? 1e9 : p.z;
     let any = false;
     for (const e of all) {
@@ -281,7 +281,6 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       if (e.on && (e.things.length || e.folk.length)) any = true;
     }
     for (const e of all) if (e.ev.remark) remark(e, px, pz, hours, day);
-    batch.visible = any;
     if (any) {
       findTalk(px, pz); whoSpeaks(px, pz);
       for (const e of all) if (e.on) {
@@ -298,13 +297,14 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
           left += o.up > 0 ? 1 : 0;
           const d = hyp(o.x - camera.x, o.z - camera.z), vis = o.up > 0 && d < o.far + (o.shown ? 3 : 0) && (!o.t.on || o.t.on());
           if (vis !== o.shown) { batch.setVisibleAt(o.inst, vis); o.shown = vis; if (vis) place(o); }
-          if (vis) tris += o.shape.n / 3;
+          if (vis) { tris += o.shape.n / 3; shown++; }
           if (vis && o.t.faces) { o.h = Math.atan2(o.x - camera.x, o.z - camera.z); place(o); }
           if (d < 60 && o.up > 0.5) for (const q of o.solids) if (Math.abs(q[0] - px) + Math.abs(q[1] - pz) < 12) { if (q.length === 3) c.obstacles.addCircle(q[0], q[1], q[2], 0, 0, KIND.other, o.y); else c.obstacles.addBox(q[0], q[1], q[2], q[3], q[4], 0, 0, KIND.other, o.y); }
         }
         if (e.closing && left === 0 && e.folk.every((f) => f.gone >= f.way.long)) takeDown(e);
       }
     } else talkTo = null;
+    batch.visible = shown > 0; // (an empty list is a draw call all the same)
     if (p) card.update(dt, p.x, p.z); // (the true place: people inside the buildings speak through it too)
     ms += (performance.now() - t0 - ms) * 0.05;
   }

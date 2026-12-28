@@ -156,6 +156,7 @@ function metalMaterial() {
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 iShape;\nattribute vec3 aFlat;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal = iShape.y > 0.5 ? aFlat : normal;').replace('#include <begin_vertex>', `vec3 transformed = position;
 if (iShape.y > 0.5) transformed.xz = sign(position.xz) * 0.5;
+if (iShape.y > 1.5) transformed = vec3(0.0); // a shadow only
 transformed.xz *= mix(1.0, iShape.x, position.y + 0.5);`);
   };
   m.customProgramCacheKey = () => 'sig2-metal';
@@ -210,6 +211,11 @@ export function createSignalHardware(ctx) {
     box(b.x + f[0] * o, BUTTON.y - BUTTON.h / 2, b.z + f[1] * o, BUTTON.w, BUTTON.h, BUTTON.d, b.h, H.black, 1, true);
     rod([b.x + f[0] * (o + 0.02), BUTTON.y, b.z + f[1] * (o + 0.02)], [b.x + f[0] * (o + 0.045), BUTTON.y, b.z + f[1] * (o + 0.045)], 0.025, 0.02, H.button, true);
   }
+  // the shadows of the heads: a prism each in this same list, as large as housing and plate together, that only the shadow pass
+  // sees (shape 2: the material folds it up). So neither kind of head needs a draw call of its own there
+  const shade = (o, w, hh, d) => { q.setFromEuler(e.set(0, o.h, 0)); put([o.x, o.y, o.z], q, w, hh, d, H.black, 1, true, false); F[F.length - 2] = 2; F[F.length - 1] = 2; };
+  for (const h of heads) { const p = h.plate ? HEAD.plate * 2 : 0; shade(h, (HEAD.w + p) * h.scale, (HEAD.h + p) * h.scale, HEAD.d * h.scale); }
+  for (const p of peds) shade(p, PED.w, PED.h, PED.d);
   const nM = R.length, mats = Float32Array.from(M), cols = Float32Array.from(C), shapes = Float32Array.from(F);
 
   const instanced = (geo, material, n, name) => {
@@ -228,13 +234,12 @@ export function createSignalHardware(ctx) {
   const pedState = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, peds.length) * 3), 3).setUsage(THREE.DynamicDrawUsage);
   pedMesh.geometry.setAttribute('iState', pedState);
 
-  // those near enough to throw a shadow come first in each list; the shadow pass draws only them
-  const casters = { metal: 0, head: 0, ped: 0 };
-  for (const [mesh, key] of [[metal, 'metal'], [headMesh, 'head'], [pedMesh, 'ped']]) {
-    let all = 0;
-    mesh.onBeforeShadow = () => { all = mesh.count; mesh.count = casters[key]; };
-    mesh.onAfterShadow = () => { mesh.count = all; };
-  }
+  // what is near enough to throw a shadow comes first in the list; the shadow pass draws only that
+  let casters = 0;
+  let all = 0;
+  metal.onBeforeShadow = () => { all = metal.count; metal.count = casters; };
+  metal.onAfterShadow = () => { metal.count = all; };
+  for (const m of [headMesh, pedMesh]) { m.userData.noShadow = true; m.receiveShadow = true; }
   const tri = (g) => g.attributes.position.count / 3;
   const triPer = { metal: tri(metal.geometry), head: tri(headMesh.geometry), ped: tri(pedMesh.geometry) };
 
@@ -266,9 +271,10 @@ export function createSignalHardware(ctx) {
     let n = 0;
     const mm = metal.instanceMatrix.array, mc = metal.instanceColor.array, ms = metalShape.array;
     for (let round = 0; round < 2; round++) {
-      if (round === 1) casters.metal = n;
+      if (round === 1) casters = n;
       for (let k = 0; k < nM; k++) {
-        const o = k * 16, D = shapes[k * 3 + 2] ? S2 : D2, dx = mats[o + 12] - cam.x, dz = mats[o + 14] - cam.z;
+        const shadow = shapes[k * 3 + 2] === 2; if (shadow && round === 1) continue;
+        const o = k * 16, D = shapes[k * 3 + 2] === 1 ? S2 : D2, dx = mats[o + 12] - cam.x, dz = mats[o + 14] - cam.z;
         if (dx * dx + dz * dz > D) continue; // most of them: before a call that has to pack its numbers
         if (!turn(round, mats[o + 12], mats[o + 14], cam) || !visible(mats[o + 12], mats[o + 13], mats[o + 14], R[k], cam, D)) continue;
         for (let i = 0; i < 16; i++) mm[n * 16 + i] = mats[o + i];
@@ -281,31 +287,25 @@ export function createSignalHardware(ctx) {
     tris = n * triPer.metal;
     n = 0;
     const hm = headMesh.instanceMatrix.array, hs = headState.array;
-    for (let round = 0; round < 2; round++) {
-      if (round === 1) casters.head = n;
-      for (let k = 0; k < heads.length; k++) {
-        const h = heads[k];
-        if (!turn(round, h.x, h.z, cam) || !visible(h.x, h.y, h.z, 0.8, cam, D2)) continue;
-        writeM(hm, n * 16, h.x, h.y, h.z, h.scale, h.h);
-        const st = h.bike >= 0 ? signals.bike?.(h.bike) : signals.lane(h.lane);
-        hs[n * 3] = st ? SIG[st] : -1; hs[n * 3 + 1] = h.plate ? (h.edge ? 2 : 1) : 0; hs[n * 3 + 2] = h.arrow ? 1 : 0;
-        n++;
-      }
+    for (let k = 0; k < heads.length; k++) {
+      const h = heads[k];
+      if (!visible(h.x, h.y, h.z, 0.8, cam, D2)) continue;
+      writeM(hm, n * 16, h.x, h.y, h.z, h.scale, h.h);
+      const st = h.bike >= 0 ? signals.bike?.(h.bike) : signals.lane(h.lane);
+      hs[n * 3] = st ? SIG[st] : -1; hs[n * 3 + 1] = h.plate ? (h.edge ? 2 : 1) : 0; hs[n * 3 + 2] = h.arrow ? 1 : 0;
+      n++;
     }
     headMesh.count = n; send(headMesh.instanceMatrix, n); send(headState, n);
     tris += n * triPer.head;
     n = 0;
     const pm = pedMesh.instanceMatrix.array, ps = pedState.array;
-    for (let round = 0; round < 2; round++) {
-      if (round === 1) casters.ped = n;
-      for (let k = 0; k < peds.length; k++) {
-        const p = peds[k];
-        if (!turn(round, p.x, p.z, cam) || !visible(p.x, p.y, p.z, 0.5, cam, D2)) continue;
-        writeM(pm, n * 16, p.x, p.y, p.z, 1, p.h);
-        const st = signals.crossing(p.crossing), left = st === 'flash' && signals.crossingLeft ? Math.min(99, signals.crossingLeft(p.crossing)) : -1;
-        ps[n * 3] = st ? PEDS[st] : -1; ps[n * 3 + 1] = left >= 10 ? DIGITS[Math.floor(left / 10)] : 0; ps[n * 3 + 2] = left >= 0 ? DIGITS[left % 10] : 0;
-        n++;
-      }
+    for (let k = 0; k < peds.length; k++) {
+      const p = peds[k];
+      if (!visible(p.x, p.y, p.z, 0.5, cam, D2)) continue;
+      writeM(pm, n * 16, p.x, p.y, p.z, 1, p.h);
+      const st = signals.crossing(p.crossing), left = st === 'flash' && signals.crossingLeft ? Math.min(99, signals.crossingLeft(p.crossing)) : -1;
+      ps[n * 3] = st ? PEDS[st] : -1; ps[n * 3 + 1] = left >= 10 ? DIGITS[Math.floor(left / 10)] : 0; ps[n * 3 + 2] = left >= 0 ? DIGITS[left % 10] : 0;
+      n++;
     }
     pedMesh.count = n; send(pedMesh.instanceMatrix, n); send(pedState, n);
     tris += n * triPer.ped;

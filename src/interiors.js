@@ -32,13 +32,15 @@
 
 import * as THREE from 'three';
 import { decodeBuilding, decodeKit } from './interiors-data.js';
-import { DIM, Inside } from './interiors-building.js';
+import { DIM, Inside, PANES } from './interiors-building.js';
+import { createGlassInside } from './glass-inside.js';
+import { glassUniforms } from './building-glass.js';
 import { createInsiders } from './interiors-people.js';
 import { hojoFeet } from './hojo-deck.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
-const FETCH = 40;                 // m from a front door: its building is loaded
-const DROP = 70;                  // m: and dropped beyond this
+const FETCH = 60;                 // m from a front door: its building is loaded (a front reaches far to both sides of it, and shows its rooms from up to 28 m)
+const DROP = 85;                  // m: and dropped beyond this
 const KEEP = 3;                   // buildings on the graphics card at most
 const BUDGET = 3;                 // ms a frame for building one
 const NEAR = 0.04;                // m: the near plane indoors
@@ -144,6 +146,7 @@ export function createInteriors(ctx, target, say = () => null) {
   }
   const insiders = off || params.get('insiders') === '0' ? null : createInsiders({ inner, uniforms, player, clock, say });
   const planes = [0, 1, 2, 3].map(() => new THREE.Plane());
+  const panes = createGlassInside({ renderer, inner, uniforms, quality: () => ctx.preset }); // the same rooms behind the glass of the front
   const NONE = [];
 
   // ---- files -------------------------------------------------------------------------------------
@@ -168,7 +171,7 @@ export function createInteriors(ctx, target, say = () => null) {
   /** Start on a building; it is ready some frames later. */
   function want(ref) {
     if (houses.has(ref)) return houses.get(ref);
-    const h = { ref, inside: null, steps: null, far: 0 };
+    const h = { ref, inside: null, steps: null, far: 0, melt: 0, leaves: false, panes: null };
     houses.set(ref, h);
     file(ref).then((b) => {
       if (houses.get(ref) !== h) return;
@@ -180,6 +183,7 @@ export function createInteriors(ctx, target, say = () => null) {
   function drop(ref) {
     const h = houses.get(ref);
     if (!h || h.inside && h.inside === here) return;
+    if (h.melt > 0) { h.leaves = true; return; } // its rooms fade out of the windows first
     if (h.inside) for (const l of h.inside.data.links) if (l.twin) { part(l.twin); part(l); }
     h.inside?.dispose();
     houses.delete(ref); files.delete(ref);
@@ -231,7 +235,7 @@ export function createInteriors(ctx, target, say = () => null) {
     renderer.clippingPlanes = planes;
     renderer.compile(inner, camera);
     renderer.clippingPlanes = NONE;
-    renderer.compile(inner, camera);
+    panes.warm(() => renderer.compile(inner, camera));
     inner.children.pop();
     I.group.visible = false;
   }
@@ -401,7 +405,7 @@ export function createInteriors(ctx, target, say = () => null) {
   function stream(dt) {
     if ((look -= dt) <= 0 && index) {
       look = 0.25;
-      const p = fixed ?? player.position, near = new Map();
+      const p = fixed ?? (params.has('view') ? camera.position : player.position), near = new Map();
       for (const d of doors) {
         const g = Math.hypot(d.x - p.x, d.z - p.z);
         if (g < DROP && g < (near.get(d.ref) ?? Infinity)) near.set(d.ref, g);
@@ -414,6 +418,7 @@ export function createInteriors(ctx, target, say = () => null) {
       if (fixed) { if (fixed.I) lies(fixed.I); else near.set(fixed.ref, 0); }
       for (const h of houses.values()) if (h.now && !h.inside?.fronts) near.set(h.ref, 0); // visit() waits for it
       const order = [...near].sort((a, b) => a[1] - b[1]);
+      for (const h of houses.values()) h.leaves = false;
       for (const ref of [...houses.keys()]) if (!near.has(ref)) drop(ref);
       const keep = new Set(order.slice(0, KEEP).map(([r]) => r));
       for (const [ref, g] of order.slice(0, KEEP)) if (g < FETCH && !houses.has(ref)) { want(ref); break; }
@@ -424,7 +429,7 @@ export function createInteriors(ctx, target, say = () => null) {
 
   // ---- the pictures ---------------------------------------------------------------------------------
   let eyes = 1, dtNow = 0;
-  function lights(night) {
+  function lights(night, sunny = true) {
     // eyes get used to a room with little daylight (small windows, a deep hall) or dark walls within half a second
     const r = typeof gate === 'number' ? gate : gate?.a ?? -1, room = mode === 'inside' && r >= 0 ? shown.light.rooms[r] : null;
     const want = room ? clamp((0.27 / Math.max(0.01, (room.bounce[0] + room.bounce[2] / 2) * room.rho)) ** 0.85, 1, 3.4) : 1;
@@ -434,7 +439,7 @@ export function createInteriors(ctx, target, say = () => null) {
     U.uEve.value.copy(lampColor).multiplyScalar(LAMP_GAIN * on);
     U.uAlw.value.copy(lampColor).lerp(tmp.setRGB(1, 1, 1), 0.35).multiplyScalar(LAMP_GAIN * (LAMP_DAY + (1 - LAMP_DAY) * on));
     U.uGlow.value.set(on, 1, 1, 0.02 + 0.98 * (1 - smooth(0.05, 0.6, night)));
-    sun.color.copy(key.color); sun.intensity = key.intensity; sun.visible = key.visible;
+    sun.color.copy(key.color); sun.intensity = sunny ? key.intensity : 0; sun.visible = key.visible;
     sun.castShadow = key.castShadow; sun.shadow = key.shadow; // the shadow map of the outdoors
     sun.matrixWorld.setPosition(key.position); sun.target.matrixWorld.setPosition(key.target.position);
   }
@@ -485,8 +490,7 @@ export function createInteriors(ctx, target, say = () => null) {
     eye.updateProjectionMatrix();
     eye.matrixWorld.copy(camera.matrixWorld); eye.matrixWorldInverse.copy(camera.matrixWorldInverse);
     if (mode === 'door') {
-      shown.look(camera, gate, [gate, WHOLE]);
-      if (!shown.numbers.rooms) { mode = 'none'; shown.group.visible = false; } else onward(camera, null);
+      if (!throughDoor()) mode = 'none';
       return;
     }
     const t = target();
@@ -546,10 +550,31 @@ export function createInteriors(ctx, target, say = () => null) {
 
   /** Just before the outdoors is drawn. */
   function before() {
-    if (mode !== 'inside') return;
+    if (mode !== 'inside') { behindPanes(); return; }
+    panes.off();
     spare();
     target().viewport.copy(port);
     if (outRect) cutLeaf();
+  }
+
+  const sight = { wide: 1, high: 1, night: 0, horizon: glassUniforms.skyHorizon.value, body: null, samples: 4, look: PANES, lights: () => lights(clock.night, false) };
+  /** What is seen of the houses near by through their panes. The door that stands open is drawn afterwards, by render(). */
+  function behindPanes() {
+    const t = target(), p = player.position;
+    sight.wide = t.width; sight.high = t.height; sight.samples = t.samples;
+    sight.night = smooth(0.12, 0.5, clock.night); sight.horizon = glassUniforms.skyHorizon.value;
+    sight.body = here && player.object.visible && room >= 0 ? player.object : null;
+    if (sight.body) lightPlayer(here);
+    panes.draw(camera, houses, sight);
+    if (mode === 'door') throughDoor(); // both use the same lists
+  }
+  /** What is seen through the open door; false: nothing. */
+  function throughDoor() {
+    shown.look(camera, gate, [gate, WHOLE]);
+    shown.group.visible = shown.numbers.rooms > 0;
+    beside.length = 0;
+    if (shown.group.visible) onward(camera, null);
+    return shown.group.visible;
   }
 
   /** The holes to the outdoors that are in view. */
@@ -737,6 +762,7 @@ export function createInteriors(ctx, target, say = () => null) {
         if (fixed.fov) { camera.fov = fixed.fov; camera.updateProjectionMatrix(); }
         for (const d of fixed.I.data.doors) if (d.state === 'open') d.want = 1;
       }
+      panes.melt(houses, camera, dt, !!fixed);
       aim();
       insiders?.update(dt, shown, beside, mode, eye);
     },
@@ -750,11 +776,11 @@ export function createInteriors(ctx, target, say = () => null) {
     get room() { return here && room >= 0 ? here.data.rooms[room] : null; },
     get mode() { return mode; },
     get feet() { return feet; },
-    houses, doors, numbers, uniforms, act, insiders,
+    houses, doors, numbers, uniforms, act, panes, insiders,
     stats() {
       const I = shown;
       const list = [...houses.values()].map((h) => h.ref + (h.inside?.ready ? '' : ' (loading)')).join(', ');
-      return `inside: ${mode}${here && room >= 0 ? ` ${here.data.rooms[room].name}` : ''}${I ? `, ${I.numbers.rooms} rooms, ${numbers.calls} calls ${numbers.tris.toLocaleString()} tris, ${numbers.ms.toFixed(2)} ms` : ''}${insiders && mode !== 'none' ? `  ${insiders.stats()}` : ''}${list ? `  loaded ${list}` : ''}`;
+      return `inside: ${mode}${here && room >= 0 ? ` ${here.data.rooms[room].name}` : ''}${I ? `, ${I.numbers.rooms} rooms, ${numbers.calls} calls ${numbers.tris.toLocaleString()} tris, ${numbers.ms.toFixed(2)} ms` : ''}${panes.numbers.houses ? `, behind panes ${panes.numbers.houses} houses, ${panes.numbers.calls} calls ${panes.numbers.tris.toLocaleString()} tris, ${panes.numbers.ms.toFixed(2)} ms` : ''}${insiders && mode !== 'none' ? `  ${insiders.stats()}` : ''}${list ? `  loaded ${list}` : ''}`;
     },
   };
 }

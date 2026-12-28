@@ -27,7 +27,7 @@ kits.forEach((name, i) => {
         if (o.x > 0.0 && o.x < view.x && o.y > 0.35 && o.y < 3.0) {
           float px = 1.05 / ${(H).toFixed(1)} * length(o - eye);
           vec3 day = vec3(0.55) * (1.0 - night), sun = vec3(0.0), lamp = mix(vec3(1.0, 0.86, 0.68) * 0.3, vec3(0.9, 0.85, 0.75), night);
-          c = glassKit(vec3(o.xy, 0.0), d, view.x, 3.1, kit, glassHash(vec3(view.w, 3.7, 11.0)), vec4(0.0, 0.35, view.x, 3.0), day, sun, vec3(0.0), lamp, px, view.y / d.z);
+          c = glassKit(vec3(o.xy, 0.0), d, view.x, 3.1, kit, 0, glassHash(vec3(view.w, 3.7, 11.0)), vec4(0.0, 0.35, view.x, 3.0), day, sun, vec3(0.0), lamp, px, view.y / d.z);
         }
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>

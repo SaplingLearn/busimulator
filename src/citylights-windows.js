@@ -19,14 +19,17 @@
 // ground and the mist take its colour; neons() gives its light for the lamp map. A tube burns all night.
 // Television: a few homes flicker.
 //
-// The quads are sorted by x in the file; each frame only the x-range the camera can see (within
-// T.drawDistance) is drawn, through the index draw range: no per-frame allocation.
+// They stand in groups by place and by the way they look (src/light-cells.js). Just before the picture is drawn each group that
+// is out of it, farther than T.drawDistance, turned away or hidden behind houses is left out; the rest is one multi-draw. No
+// allocation from picture to picture.
 import * as THREE from 'three';
 import { ATLAS_BANDS, atlasLookupGlsl } from './atlas.js';
 import { SHEET, SHEET_BAND, SHEET_WAY, isHall, isShopfront, litRoom, paneNumber } from './glass-sheets.js';
 import { GLASS_GLSL, GLASS_KEY, glassRow, glassUniforms, isGlassUnit } from './building-glass.js';
 import { isHallPane, surfaceRects, surfaceUniforms, wallNumbers } from './building-surface.js';
 import { hash01 } from './citylights-place.js';
+import { groupsOf, listCells, orderOf } from './light-cells.js';
+import { drawsAreDear, sameForAll } from './multi-draw.js';
 
 /** Colours of the generator's lamp materials (LIT_MATERIALS there): warm, soft, neutral, cool. As bright
  *  as its own, but paler: a room lit by them close up should be believable, not orange or blue. */
@@ -80,6 +83,7 @@ uniform float uSec;            // seconds, for what flickers
 varying vec3 vColor;
 flat varying float vFar;
 flat varying float vNeon;
+flat varying float vLit;       // is it on? 0 .. 1
 varying vec2 vAt;
 varying vec3 vEye;             // from the eye to here
 flat varying vec4 vPane;
@@ -96,6 +100,7 @@ void main() {
   if (abs(sched.x - ${((SHOP_ON - 12) * 10).toFixed(1)}) < 0.5) wait = 0.03; // shops and halls have had their lights on all day: they only take over from the wall's shader
   float come = who.x > 254.5 ? uFade : smoothstep(wait, wait + 0.03, uFade) * (0.4 + 0.6 * uFade);
   float k = lit * come * uIntensity * 2.0;
+  vLit = min(1.0, lit * come / (0.4 + 0.6 * uFade));
   vColor = wcol.rgb * k;
   if (sched.w > 0.5) { // the picture cuts from shot to shot, now and then it goes nearly dark
     float t = uSec * 0.55 + sched.w * 7.31, cut = floor(t);
@@ -128,6 +133,7 @@ uniform sampler2D surfMask;
 varying vec3 vColor;
 flat varying float vFar;
 flat varying float vNeon;
+flat varying float vLit;
 varying vec2 vAt;
 varying vec3 vEye;
 flat varying vec4 vPane;
@@ -200,7 +206,7 @@ void main() {
     a.key = glassKey(vWho.z, vWho.w + up * a.storey, vWho.y);
     vec3 T = vec3(vDim.z, 0.0, vDim.w), V = vEye / dist;
     a.V = vec3(dot(V, T), V.y, -abs(dot(V, vec3(-T.z, 0.0, T.x))));
-    a.V.z = min(a.V.z, -0.004); a.eye = dist;
+    a.V.z = min(a.V.z, -0.004); a.eye = dist; a.built = vLit * glassInsideInfo.w; a.at = cameraPosition + vEye; a.T = T.xz;
     a.px = max(length(vec2(atX.x, atY.x)), length(vec2(atX.y, atY.y))) * 1.15;
     float glass = 1.0;
     if (a.band < ${ATLAS_BANDS}) { // painted sash bars and frames stay dark
@@ -427,6 +433,41 @@ function neonOf(d, i, salt, out) {
   return out;
 }
 
+/** The four corners of quad i. */
+export function corners(d, i, out, o) {
+  const x = d.x[i], y = d.y[i], z = d.z[i], ux = d.ux[i], uy = d.uy[i], uz = d.uz[i], vx = d.vx[i], vy = d.vy[i], vz = d.vz[i];
+  out[o] = x; out[o + 1] = y; out[o + 2] = z;
+  out[o + 3] = x + ux; out[o + 4] = y + uy; out[o + 5] = z + uz;
+  out[o + 6] = x + ux + vx; out[o + 7] = y + uy + vy; out[o + 8] = z + uz + vz;
+  out[o + 9] = x + vx; out[o + 10] = y + vy; out[o + 11] = z + vz;
+}
+
+/** Drawn as a list of runs: three.js takes it for a BatchedMesh, whose textures its shader does not ask for (as src/trees/forest.js does). */
+class WindowMesh extends THREE.Mesh {
+  constructor(geometry, material, groups, reach) {
+    super(geometry, material);
+    this.isBatchedMesh = true;
+    this._colorsTexture = this._matricesTexture = this._indirectTexture = null;
+    this._multiDrawStarts = new Int32Array(groups.count); this._multiDrawCounts = new Int32Array(groups.count); this._multiDrawCount = 0;
+    sameForAll.add(this._multiDrawCounts);
+    this.groups = groups; this.reach = reach; this.hidden = null; // hidden(x, y, z, r): behind houses (src/culling.js)
+    this.quads = 0;
+    this._planes = new Float64Array(24); this._m = new THREE.Matrix4();
+    this.frustumCulled = false; this.matrixAutoUpdate = false;
+  }
+  onBeforeRender(renderer, scene, camera) {
+    const e = this._m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements, P = this._planes, S = this._multiDrawStarts, C = this._multiDrawCounts;
+    for (let p = 0; p < 6; p++) { // left, right, bottom, top, near, far
+      const c = p >> 1, s = p & 1 ? -1 : 1, o = p * 4, a = e[3] + s * e[c], b = e[7] + s * e[4 + c], q = e[11] + s * e[8 + c], l = Math.hypot(a, b, q) || 1;
+      P[o] = a / l; P[o + 1] = b / l; P[o + 2] = q / l; P[o + 3] = (e[15] + s * e[12 + c]) / l;
+    }
+    const w = camera.matrixWorld.elements, n = listCells(this.groups, w[12], w[14], P, this.reach, this.hidden, drawsAreDear.value ? 500 : 0, S, C);
+    this.quads = 0;
+    for (let k = 0; k < n; k++) { this.quads += C[k]; S[k] *= 24; C[k] *= 6; }
+    this._multiDrawCount = n;
+  }
+}
+
 /**
  * @param buf    ArrayBuffer of lit-windows.bin; the buildings must be loaded (wallNumbers)
  * @param T      WINDOWS tunables (citylights.js)
@@ -514,27 +555,23 @@ export async function buildWindows(buf, T) {
     shopArr.push(shop);
   }
 
-  const n = keepIdx.length; // in x order, as the file is
+  const n = keepIdx.length;
   const pos = new Float32Array(n * 12);
   const sched = new Uint8Array(n * 16);
   const col = new Uint8Array(n * 16).fill(255);
   const cell = new Float32Array(n * 16), pane = new Float32Array(n * 16), who = new Uint8Array(n * 16).fill(255);
   const index = new Uint32Array(n * 6);
-  const qx = new Float32Array(n); // each quad's smallest x, for the draw range
+  const raw = new Float32Array(n * 12);
+  for (let k = 0; k < n; k++) corners(d, keepIdx[k], raw, k * 12);
+  const order = orderOf(raw, n);
   const onT = new Float32Array(n), offT = new Float32Array(n);
   for (let qi = 0; qi < n; qi++) {
     const vv = qi * 4, t = qi * 6;
     index[t] = vv; index[t + 1] = vv + 1; index[t + 2] = vv + 2;
     index[t + 3] = vv; index[t + 4] = vv + 2; index[t + 5] = vv + 3;
-    const fi = qi, i = keepIdx[qi];
-    const x = d.x[i], y = d.y[i], z = d.z[i], ux = d.ux[i], uy = d.uy[i], uz = d.uz[i], vx = d.vx[i], vy = d.vy[i], vz = d.vz[i];
+    const fi = order[qi], i = keepIdx[fi];
     placeOnWall(d, i, shopArr[fi], cell, pane, who, qi);
-    const p = qi * 12;
-    pos[p] = x; pos[p + 1] = y; pos[p + 2] = z;
-    pos[p + 3] = x + ux; pos[p + 4] = y + uy; pos[p + 5] = z + uz;
-    pos[p + 6] = x + ux + vx; pos[p + 7] = y + uy + vy; pos[p + 8] = z + uz + vz;
-    pos[p + 9] = x + vx; pos[p + 10] = y + vy; pos[p + 11] = z + vz;
-    qx[qi] = Math.min(x, x + ux, x + vx, x + ux + vx);
+    corners(d, i, pos, qi * 12);
     const k = kArr[fi] * growArr[fi] ** 2, s = qi * 16, share = Math.round(litShare(d, i) * 255);
     for (let v = 0; v < 4; v++) {
       col[s + v * 4] = Math.min(255, Math.round((colArr[fi * 3] * k / 2) * 255));
@@ -550,9 +587,6 @@ export async function buildWindows(buf, T) {
       sched[o + 2] = neonArr[fi]; sched[o + 3] = tvArr[fi];
     }
   }
-  // quads are sorted by P0.x; the running minimum keeps qx monotonic for the binary search
-  for (let i = n - 2; i >= 0; i--) if (qx[i] > qx[i + 1]) qx[i] = qx[i + 1];
-
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geometry.setAttribute('sched', new THREE.BufferAttribute(sched, 4));
@@ -569,30 +603,16 @@ export async function buildWindows(buf, T) {
       uT: { value: 12 }, uFade: { value: 0 }, uSec: { value: 0 }, uIntensity: { value: T.intensity },
     }]),
   });
-  for (const k of ['glassTable', 'glassForce', 'roomSheet']) material.uniforms[k] = glassUniforms[k]; // shared, not copies
+  for (const k of ['glassTable', 'glassForce', 'roomSheet', 'glassInside', 'glassInsideInfo', 'glassFronts', 'glassFrontsAt']) material.uniforms[k] = glassUniforms[k]; // shared, not copies
   for (const k of ['surfLevel', 'surfMask']) material.uniforms[k] = surfaceUniforms[k];
-  const mesh = new THREE.Mesh(geometry, material);
+  const mesh = new WindowMesh(geometry, material, groupsOf(pos, n), T.drawDistance);
   mesh.name = 'citylights-windows';
-  mesh.frustumCulled = false;
-  mesh.matrixAutoUpdate = false;
   mesh.renderOrder = 5;
 
-  const lowerBound = (x) => {
-    let lo = 0, hi = n;
-    while (lo < hi) { const m = (lo + hi) >> 1; if (qx[m] < x) lo = m + 1; else hi = m; }
-    return lo;
-  };
-  const range = { first: 0, count: n };
   return {
-    mesh, count: n, range,
+    mesh, count: n,
     /** the shop fronts with neon: { x, y, z } a metre before the glass, its colour */
     neons: [...fronts.values()].map((f) => ({ x: f.x / f.n, y: f.y / f.n, z: f.z / f.n, color: NEON_COLOR[f.colour] })),
-    /** draw only quads whose x lies in [xMin, xMax] */
-    setXRange(xMin, xMax) {
-      const a = lowerBound(xMin - T.maxQuadWidth), b = lowerBound(xMax);
-      range.first = a; range.count = Math.max(0, b - a);
-      geometry.setDrawRange(a * 6, range.count * 6);
-    },
     /** how many quads are lit at axis time t (CPU mirror of the shader, for stats) */
     countLit(t) {
       let c = 0;
