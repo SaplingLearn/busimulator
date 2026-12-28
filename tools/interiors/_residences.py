@@ -64,7 +64,7 @@ def shut(I):
         return
     before = _reached(I)
     own = {r for r in before if mine(r)}
-    if not own:
+    if not own or kind is None and all(o.a in own for o in I.ports if o.kind == "entry"):      # (a private house with its door right into the kitchen stays as it is)
         return
     behind = before - own - _reached(I, own)                # shared by name, but only a flat leads there
     I.close(own | behind)

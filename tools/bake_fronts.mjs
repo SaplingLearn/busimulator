@@ -8,6 +8,8 @@ import { kindOf } from '../src/inside-places.js';
 import { decodeBuilding } from '../src/interiors-data.js';
 
 const root = new URL('../public/', import.meta.url);
+/** The university's residences: what lies behind their glass without an opening is a room nobody can enter and nobody built (tools/interiors/_residences.py). */
+const homes = JSON.parse(fs.readFileSync(new URL('interiors/residences.json', import.meta.url), 'utf8')).residences;
 const size = (p) => p.r * 2 * (p.y1 - p.y0);
 const wide = (r) => r.panes.reduce((s, p) => s + size(p), 0);
 /** The looks of all houses. The rooms with the most glass choose their colours first: there is room for 255 looks. */
@@ -24,11 +26,12 @@ export async function* fronts() {
     const f = fs.readFileSync(new URL(`interiors/${ref.replace('/', '-')}.bin`, root)), b = await decodeBuilding(f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength));
     const cos = Math.cos(b.yaw), sin = Math.sin(b.yaw), by = new Map();
     const panes = panesOf(b, (x, z) => [b.x + x * cos + z * sin, b.z - x * sin + z * cos]), blanks = blanksOf(b, windows.get(ref) ?? [], panes);
-    for (const p of [...panes, ...blanks]) { const i = p.o?.a ?? p.room; if (i < 0) continue; const l = by.get(i); if (l) l.push(p); else by.set(i, [p]); }
+    const own = homes[ref]?.[1] === 'house', hall = (i) => own && kitFor(b.rooms[i], kindOf(b, b.rooms[i])) === 'entry'; // (a shut room is no stair hall: it keeps the made-up room of its front)
+    for (const p of [...panes, ...blanks.filter((q) => q.room < 0 || !hall(q.room))]) { const i = p.o?.a ?? p.room; if (i < 0) continue; const l = by.get(i); if (l) l.push(p); else by.set(i, [p]); }
     const rooms = [...by].map(([i, list]) => { const room = b.rooms[i], [wall, floor] = coloursOf(b, room); return { room, kit: kitFor(room, kindOf(b, room)), wall, floor, panes: list }; });
     // nothing at all behind it: like the room of that storey with the most glass
     const told = rooms.filter((r) => r.kit && r.wall && r.floor).sort((a, c) => wide(c) - wide(a));
-    for (const p of blanks) if (p.room < 0) told.find((r) => layerOf(r.panes[0].y) === layerOf(p.y))?.panes.push(p);
+    for (const p of blanks) if (p.room < 0 && !own) told.find((r) => layerOf(r.panes[0].y) === layerOf(p.y))?.panes.push(p);
     yield { ref, b, panes, blanks, rooms };
   }
 }
