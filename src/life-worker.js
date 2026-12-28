@@ -7,6 +7,7 @@
 //        { posts }              trunks, lamp posts and the like that people walk round
 //        { keep }               discs where nobody stands about (src/happenings/)
 //        { spots }              where they sit, stand and lie (src/seats.js)
+//        { electric }           which cyclists' bikes have a motor (1 a slot)
 //        { share }              { people, vehicles }: how many of them, 0..1
 //        { input, back }        one per picture: where to, seen from where; `back`: frames that are done with
 //   out  { input, frames }      the answer to each input: `input` to be used again, a frame for every step
@@ -29,7 +30,7 @@ import { buildTransitLayout } from './transit-data.js';
 import { decodeValues } from './values.js';
 
 const OURS = /^(surface-|traffic-lanes$|people-)/; // the baked values that are read here
-let world = null, core = null, wanted = null, posts = null, spots = null, clear = null;
+let world = null, core = null, wanted = null, posts = null, spots = null, electric = null, clear = null;
 
 /** The same steps as startFirst() and startRest() in src/world-start.js, without what is only drawn. */
 async function build({ base, baked: files, seed, busSpacing, warmSeconds, trees, walls }) {
@@ -63,6 +64,7 @@ function begin(parked) {
   if (wanted) core.share(wanted);
   if (posts) core.posts(posts);
   if (spots) core.spots(spots);
+  if (electric) core.electric(electric);
   if (clear) core.keep(clear);
 }
 
@@ -84,6 +86,7 @@ async function take(data) {
   else if (data.walls) world.collision.addWalls(data.walls, data.kind, { extra: data.extra });
   else if (data.parked) begin(data.parked);
   else if (data.posts) { posts = data.posts; core?.posts(posts); }
+  else if (data.electric) { electric = data.electric; core?.electric(electric); }
   else if (data.spots) { spots = data.spots; core?.spots(spots); }
   else if (data.keep) { clear = data.keep; core?.keep(clear); }
   else if (data.share) { wanted = { ...wanted, ...data.share }; core?.share(data.share); }

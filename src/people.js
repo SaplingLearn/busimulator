@@ -33,6 +33,7 @@ import { breathe, inSteps } from './baked.js';
 import * as THREE from 'three';
 import { createCrowd } from './crowd.js';
 import { createCyclists } from './bicycle.js';
+import { paceOf } from './bike-pace.js';
 import { randomLook, compileLook, withSuitcase } from './character.js';
 import { toWorld } from './frame.js';
 import { KIND } from './obstacles.js';
@@ -109,6 +110,8 @@ export async function createPeople(ctx) {
   await breathe();
   const cyclists = createCyclists({ capacity: NB, castShadow: shadowsOn, crowd, offset: N });
   cyclists.setCount(NB);
+  const electric = Uint8Array.from({ length: NB }, (_, i) => (paceOf(BIKE_KINDS[cyclists.bikes.getKind(i)]).electric ? 1 : 0)); // they ride a little faster
+  sim.setElectric?.(electric);
   let lampsOn = false;
   group.add(cyclists.object);
   const bShown = new Uint8Array(NB), bikeY = new Float32Array(NB), bikeX = new Float32Array(NB).fill(1e9), bikeZ = new Float32Array(NB);
@@ -149,7 +152,7 @@ export async function createPeople(ctx) {
     const T = c.clock.seconds, hours = c.clock.hours, fx = c.focus.x, fz = c.focus.z;
     const jumped = peopleJumped(Math.hypot(fx - lastFx, fz - lastFz), T - lastT);
     let animDt = 0;
-    if (life?.failed) { const k = sim.share; life = null; started = false; sim = simulation(); if (k >= 0) sim.setShare?.(k); sim.setPosts(allPosts()); if (keep) sim.setKeep(keep); if (movers) sim.setMovers(movers); if (spots) sim.setSpots(spots); } // go on here
+    if (life?.failed) { const k = sim.share; life = null; started = false; sim = simulation(); if (k >= 0) sim.setShare?.(k); sim.setPosts(allPosts()); if (keep) sim.setKeep(keep); if (movers) sim.setMovers(movers); if (spots) sim.setSpots(spots); sim.setElectric(electric); } // go on here
     if (life) { // src/traffic.js has asked for this frame's people already
       if (started) animDt = Math.min(0.1, Math.max(0, T - lastT));
       if (life.fills !== fills) { fills = life.fills; shownLook.fill(-1); } // other people
