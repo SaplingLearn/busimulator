@@ -235,14 +235,28 @@ export function createInteriors(ctx, target, say = () => null) {
       if (m) { l.twin = m; m.twin = l; l.in = I; m.in = J; }
     }
   }
+  // Buffers to the card before anything is drawn with them: a scene with one thing in it that is not seen
+  const parcel = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ visible: false })), post = new THREE.Scene(), nowhere = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  parcel.frustumCulled = false; post.add(parcel);
+  function send(o) {
+    if (o.isTexture) { renderer.initTexture(o); return; }
+    const target = renderer.getRenderTarget(), auto = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate;
+    parcel.geometry = o;
+    renderer.autoClear = false; renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(nowhere); renderer.render(post, camera); renderer.setRenderTarget(target);
+    renderer.autoClear = auto; renderer.shadowMap.autoUpdate = shadows;
+  }
+  const FRAME = 'frame'; // yielded by a step after which the picture has had enough
+  function* sending(I) { for (const o of I.stock()) { send(o); yield FRAME; } }
   /** Work on a building that is being made; all: until it is done. */
   function make(h, all = false) {
     if (!h.steps) return;
     const t0 = performance.now();
     let r;
-    do r = h.steps.next(); while (!r.done && (all || performance.now() - t0 < BUDGET));
+    do r = h.steps.next(); while (!r.done && (all || r.value !== FRAME && performance.now() - t0 < BUDGET));
     numbers.build += performance.now() - t0;
     if (!r.done) return;
+    if (!all && !h.sent) { h.sent = true; h.steps = sending(h.inside); return; }
     h.steps = null;
     const I = h.inside;
     I.fronts = I.world.entries.map((e) => I.world.prepare(e, doors.find((d) => d.ref === I.ref && d.port === e.port.i)?.run ?? 0,
@@ -257,9 +271,9 @@ export function createInteriors(ctx, target, say = () => null) {
     warm(I);
     if (I.places) { insiders?.settle(I); h.whole = true; }
   }
-  /** The rest of its light, and in the next picture its people. */
+  /** The rest of its light, piece by piece, and in the next picture its people. */
   function finish(h) {
-    if (h.rest) { h.inside.rest(h.rest); h.rest = null; return; }
+    if (h.rest) { const o = h.inside.rest(h.rest); if (o) send(o); else h.rest = null; return; }
     h.whole = insiders?.settle(h.inside, h.now ? Infinity : 400) ?? true;
   }
   let warmed = false;

@@ -137,13 +137,19 @@ export class Inside {
     if (made.places) this._people(made);
     this.ready = true;
   }
-  /** The light of all rooms, and the people's places: { aL, inst, map, places, laptops }. */
+  /** All that the card needs of it, the large things one by one: the first picture of a big house would wait 30 ms for them. */
+  stock() {
+    const g = this.solid.geometry, U = this.uniforms, own = (name, a) => { const o = new THREE.BufferGeometry(); if (name) o.setAttribute(name, a); else o.setIndex(a); return o; };
+    return [...Object.entries(g.attributes).map(([k, a]) => own(k, a)), own(null, g.index), own(null, this.caster.geometry.index), this.shutters.geometry,
+      U.tInst.value, U.tLight.value, U.tMats.value, this.solid._matricesTexture, this.solid._indirectTexture, this.sheet._indirectTexture];
+  }
+  /** The light of all rooms, and the people's places: { aL, inst, map, places, laptops }, one of them a call. Returns what has to go to the card, null: that was the last. */
   rest(r) {
     const U = this.uniforms, a = this.solid.geometry.attributes.aL;
-    a.array = r.aL; a.needsUpdate = true;
-    U.tInst.value.image.data = r.inst; U.tInst.value.needsUpdate = true;
-    U.tLight.value.image.data = r.map; U.tLight.value.needsUpdate = true;
+    if (r.aL) { a.array = r.aL; a.needsUpdate = true; r.aL = null; const g = new THREE.BufferGeometry(); g.setAttribute('aL', a); return g; }
+    for (const [k, t] of [['inst', U.tInst.value], ['map', U.tLight.value]]) if (r[k]) { t.image.data = r[k]; t.needsUpdate = true; r[k] = null; return t; }
     this._people(r);
+    return null;
   }
   _people({ places, laptops }) {
     for (const p of places) p.folk = Object.assign(this.world.addFolk(p.folk.x, p.folk.y, p.folk.z, p.folk.r), { on: false }); // (those of the world they were found in)
