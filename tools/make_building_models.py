@@ -11415,7 +11415,8 @@ def landmark_named_fuller(mesh, b, ctx, rng, vols):
     """[174] Peter Fuller Building, 808 Comm Ave (8b, b5 10): Albert Kahn's 1928 showroom, five storeys
     of Indiana limestone and a penthouse in the filed 23.5 m (National Register form: five storeys,
     show windows on two floors, fluted pilasters from the second floor up, the entrance in the fourth
-    bay). Walls and fronts: closeup/auto_row.py; this adds the heavier cornice and the set-back
+    bay; since 2020 an arcade under a red canopy at the corner, refs/survey/thurman-center.md).
+    Walls and fronts: closeup/auto_row.py; this adds the heavier cornice and the set-back
     penthouse (size ESTIMATE). An exterior street ramp is NOT RESOLVED (b5 10: the ramp is inside),
     so none is drawn."""
     top = 0.0
