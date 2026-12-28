@@ -9,6 +9,7 @@ shut; so do the lifts and the stairs up. No names: a hall is told by its plan, i
     way/29863053     the old hotel of 1923 at 91 Bay State Road: a panelled lobby behind the court, the former dining room as common
                      room with its fire and piano, red chairs in the front lounge
     way/242272535    two towers and the low glass house between them: a lounge with orange and navy sofas, a wall of letter boxes
+    way/316156067    the motor hotel of 1963 at 575: the lobby on its deck, marble and mahogany, three glass gates; games and a lounge
 """
 import math
 
@@ -572,6 +573,74 @@ def tower_machines(D):
         d.fix(D, ("vending_drinks", "vending_snacks")[v > 25], "right", v)
     d.tables(D, [(49.6, 25.4), (49.6, 28.4)], n=4, tint=ORANGE), D.lamp("downlight", spacing=2.4), D.wall("bin_recycling", "any", front=0.4), D.wall("poster", "any", front=0, tint=ORANGE)
     ends(D)
+
+
+# ---- the motor hotel over its deck --------------------------------------------------------------------------------------
+
+DECK, MARBLE, MAHOGANY = 0.92, "#8A7566", "#5E2B1E"
+
+
+@draws("way/316156067")
+def motor_hotel(I, b):
+    """The lobby stands on the deck, under the slab; every height here counts from the deck (LEVEL in _format.py). Letters and the
+    offices are on the floor over the drive, which stays shut like the students' floors."""
+    P = House(I, b, "T7", "U4", "S")
+    P.floors((0.02, 3.28))
+    b.windows[:] = [w for w in b.windows if w.y0 > 5]
+    panes(b, 12.56, 0, [(20.35, 28.5), (35.85, 37.5), (37.82, 43.95)], 0.32, 3.2)          # frosted between dark uprights
+    for w in b.windows[-3:]:
+        I.window(w.i, draw=frosted)
+    panes(b, 12.5, 0, [(29.2, 30.18), (34.02, 35.1)], 0.05, 2.9)
+    door = b.doors[0]
+    door.y = 0.0
+    P.inner = [(20.3, 12.95), (44.0, 12.95), (44.0, 21.6), (37.7, 21.6), (37.7, 19.2), (26.0, 19.2), (26.0, 21.6), (20.3, 21.6)]
+    walls = fin("flats_carpet_tile", "#EFEDE8/plaster", "east_black", "trim_dark")
+    lobby = P.room(0, "lobby", "hall", (None, None, 37.58, None), motor_lobby, opts=walls)
+    games = P.room(0, "games room", "room", (37.7, None, None, None), motor_games, opts=dict(walls, ceil_mat="ceiling_grid", walls={"right": "#E0B02E/plaster"}))
+    I.entry(lobby, door, glazed=1.0, style="glass")
+    P.door(games, lobby, at=14.4, w=1.7, leaves=2, leaf="door_glass", style="glass", glazed=1.0)
+    stairs_shut(P, (lobby, "back", 27.4))
+    P.dress()
+
+
+def frosted(m, o):
+    """Glass one does not see through, dark uprights every 1.15 m, a bar over the doors' height."""
+    W, g, y0, y1 = o.w, o.gap, o.y0, o.y1
+    z = -g + 0.06
+    n = max(1, round(W / 1.15))
+    for k in range(n + 1):
+        x = min(max(W * k / n, 0.03), W - 0.03)
+        m.box("trim_dark", x - 0.03, y0, z - 0.04, x + 0.03, y1, z + 0.04, "-y+y")
+    for y in (y0, 2.35, y1 - 0.06):
+        m.box("trim_dark", 0, y, z - 0.03, W, y + 0.06, z + 0.03, "-x+x")
+    m.quad("glass_frosted", (0, y0, z), (W, y0, z), (W, y1, z), (0, y1, z))
+    m.quad("trim_dark", (0, y0, 0), (W, y0, 0), (W, y0, -g), (0, y0, -g))
+
+
+def motor_lobby(D):
+    """A dark ceiling with brass lamps, the long marble desk, glass gates before the two lifts in their wall of brown marble."""
+    I, r = D.I, D.r
+    I.item(r, (29.4, 19.1, 0.0, 34.9, 19.19, 3.28), "marble_dark", solid=False)
+    d.desk(D, 28.4, 14.7, 90, 1, MARBLE, "#B9A898"), D.spot("dorm_screen", 28.4, 16.72, 90)
+    d.barrier(D, "u", 17.4, 29.0, 37.5, (31.0, 32.1, 33.2))
+    for u in (31.0, 33.4):
+        d.fix(D, "lift_front", "back", u, front=1.0, tint="#A9ADB0") or D.spot("lift_front", u, 19.08, 0)
+    I.sign(r, "back", 32.2, 2.55, 1.3, 0.2, d.CARDS, mat="#F4F2EC", board=d.INK)
+    # the lounge in the west: grey and navy sofas, round white tables with yellow chairs
+    d.sofas(D, 23.0, 19.6, 0, "sofa_modern", "chair_lounge", "#8C9196", d.NAVY, "table_coffee", "#2B3A4E", 1.35)
+    d.sofas(D, 22.4, 15.2, 90, "sofa_modern", "chair_lounge", d.NAVY, "#8C9196", "table_coffee", None, 1.35)
+    d.tables(D, [(25.4, 14.2), (25.0, 17.2)], "table_round", "chair_stack", 3, tint="#E0B02E", wood="#F1F0EC")
+    D.spot("bench_pad", 37.2, 16.2, 270, tint="#8C9196")
+    d.fix(D, "tv_wall", "left", 17.4, front=0), d.fix(D, "noticeboard_large", "right", 16.3, front=0, tint=MAHOGANY)
+    for side, ats in (("left", (13.7, 20.4)), ("right", (18.4,))):
+        for a in ats:
+            d.fix(D, "picture_landscape", side, a, front=0, tint=MAHOGANY)
+    lamps(D, "chandelier_small", [(u, v) for u in (23.0, 28.2, 32.1, 36.0) for v in (15.2,)], "#C9A55C"), lamps(D, "downlight", [(u, v) for u in (21.4, 24.6, 27.8, 31.0, 33.4, 36.4) for v in (13.7, 18.4)])
+    ends(D)
+
+
+def motor_games(D):
+    d.game_room(D, ((41.0, 15.2, 90),), None, (42.6, 18.6, 90), "#2E6E5E", "#8C9196", "sofa_modern")
 
 
 BUILDINGS = set(HERE)
