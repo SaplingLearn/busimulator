@@ -95,6 +95,8 @@ def merge(b):
             mine.append(_facade.Window(w.i + (10000 if ref == LINK else 20000), u, v, w.w, w.y0, w.y1, (w.facing + turn) % 360, w.kind, w.storey))
         b.windows += mine
         out[ref] = (o, mine, to, turn)
+    v = b.volumes[0]                                        # the podium of the middle hall stands out beyond the tower, at its far end
+    b.volumes.append(_facade.Volume([(31.0, -2.05), (49.0, -2.05), (49.0, 22.0), (31.0, 22.0)], 0.0, 4.6, v.use, v.style, 1, [0.0, 4.6]))
     b.W = max(b.W, *(abs(c) for v in b.volumes for p in v.ring for c in p)) + 2      # how far from the origin: the file's unit comes from it
     return out
 
@@ -182,10 +184,12 @@ def panes(cols, rows, mat, shade=0.0):
 def build(I, b):
     I.floor(0, 0.0, HIGH, "1")
     H = Hall(I, b)
-    from . import _west_dining_rooms as rooms
+    from . import _west_dining_halls as dorms, _west_dining_rooms as rooms
     rooms.shell(H)
     rooms.north(H)
     rooms.bowl(H)
     rooms.servery(H)
     rooms.south(H)
     rooms.lobbies(H)
+    dorms.claflin(H)
+    dorms.sleeper(H)

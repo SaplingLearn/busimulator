@@ -72,6 +72,7 @@ About 40 buildings of all kinds on a real graphics card, a ground floor, a stair
 
 ## People in the rooms
 See "People" in `docs/plan-interiors.md`; `node --expose-gc tools/test_inside_people.mjs`. It checks every seat and every way in every building.
+- The large student halls of the west: `dorms_west.py` (Student Village II, the third West Campus hall with its podium, 1019 Commonwealth Avenue), `_west_dining_halls.py` (the two halls over the dining hall), `food_west.py` (Student Village I); rooms in `_dorm_rooms_west.py`, pieces in `kit/dorm_hall.py`; what is known: `refs/survey/dorms-inside-west.md`.
 - One inside may go through several buildings: `west_dining.py` adds walls and windows of its neighbours to its own (`merge()`), has a front
   door in two of them, and draws each in a plan turned to it (`Plan`). `b.W` then has to cover the farthest corner: the file's unit comes from it.
 

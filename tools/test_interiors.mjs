@@ -230,7 +230,9 @@ for (const [ref, , doors] of index.buildings) {
   if (only.length && !only.includes(ref)) continue;
   const f = drawn.get(ref), more = drawn.get(NEXT[ref])?.doors ?? [];
   if (!check(!!f, `${ref} is in facades.json`) || !f.doors.length) continue;
-  for (const [x, y, z, , w] of doors) check([...f.doors, ...more].some((d) => Math.hypot(d[0] - x, d[1] + z) < 0.75 && Math.abs(d[4] - w) < 0.1 && Math.abs(d[5] + Math.min(0, downs.get(ref) ?? 0) - y) < 0.3), `${ref}: its front door is one that is drawn`, `at ${x}, ${z}, ${w} m wide`);
+  // or a pane of glass down to the ground, which the inside turns into a door (the third hall of West Campus)
+  const pane = (x, z, w) => f.windows.some((g) => g[4] < 0.05 && Math.hypot((g[0] + g[2]) / 2 - x, (g[1] + g[3]) / 2 + z) < 0.75 && Math.hypot(g[0] - g[2], g[1] - g[3]) > w - 0.05);
+  for (const [x, y, z, , w] of doors) check(pane(x, z, w) || [...f.doors, ...more].some((d) => Math.hypot(d[0] - x, d[1] + z) < 0.75 && Math.abs(d[4] - w) < 0.1 && Math.abs(d[5] + Math.min(0, downs.get(ref) ?? 0) - y) < 0.3), `${ref}: its front door is one that is drawn`, `at ${x}, ${z}, ${w} m wide`);
 }
 
 console.log(failures ? `${failures} of ${checks} checks FAILED` : `all ${checks} checks passed`);

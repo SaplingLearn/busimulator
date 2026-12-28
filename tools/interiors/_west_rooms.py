@@ -24,6 +24,7 @@ LOOKS = {
     "carpet": dict(floor_mat="carpet_grey", wall_mat="#EDEAE0/plaster", walls={"left": "#7E9AA6/plaster"}, skirting="trim_grey"),
     "wood": dict(floor_mat="maple_strip", wall_mat="#F0EBDE/plaster", walls={"right": "#B8584A/plaster"}, skirting="trim_grey"),
     "lobby": dict(floor_mat="terrazzo", wall_mat="#F0ECE0/plaster", walls={"front": "#C8A77C/wood"}, skirting="trim_grey"),
+    "burgundy": dict(floor_mat="dw_carpet_wine", wall_mat="#F3DCC2/plaster", walls={"right": "#F4EDDC/plaster"}, skirting="trim_grey"),
     "tiles": dict(floor_mat="tile_grey", wall_mat="#EEF0EA/plaster", dado=("tile_subway", 1.2), skirting="trim_grey"),
     "rubber": dict(floor_mat="rubber_black", wall_mat="#ECE9E0/plaster", walls={"left": "#C9862F/plaster"}, skirting="trim_black"),
 }
