@@ -109,7 +109,7 @@ SIGNS = [
     S("TEA71", "way/1189678830", -519.7, -17.4, (-0.99, -0.16), "awning", 5.0, 0.6, 3.2, "BUBBLE TEA & ICES", "#E8A9BE", "#FFFFFF", "off"),
     S("HAIR69", "way/1189678830", -521.6, -5.3, (-0.99, -0.16), "band", 4.0, 0.5, 3.2, "HAIR", "#F1EFEA", "#2A2A2E", "off", face="light"),
     S("VAC73", "way/1189678830", -517.9, -29.5, (-0.99, -0.16), "band", 4.5, 0.6, 3.2, "", "#4A4B4E", "#FFFFFF", "off"),
-    S("FUEL", "way/985664753", -495.9, -58.3, (0.15, -0.99), "band", 9.0, 0.7, 3.4, "MINI MART", "#1F55A5", "#FFFFFF", "box", stripes=('#D62B2B',)),
+    S("FUEL", "way/985664753", -503.66, -60.17, (0.15, -0.99), "band", 2.3, 0.3, 3.05, "MINI MART", "#1F55A5", "#FFFFFF", "box"),
     S("TH38", "way/468538536", 14.4, 12.5, (0.15, -0.99), "band", 5.5, 0.6, 3.42, "THAI NOODLES", "#2F4E7C", "#F6F1E3", "letters", stripes=('#C9A24B',)),
     S("CO36", "way/468538536", 23.5, 13.8, (0.15, -0.99), "band", 9.0, 0.6, 3.42, "COFFEE & BAGELS", "#3A2F2A", "#F3EADB", "letters", face='slab'),
     S("BARB28", "way/1189253159", 86.2, 30.2, (0.15, -0.99), "sheet", 1.4, 0.34, 1.67, "BARBER", "#A52B24", "#FFFFFF", "off"),

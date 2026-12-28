@@ -840,7 +840,7 @@ Consequences for the type scheme (old (h) table):
 | 170 Mugar | `way/130209089` | NOT RESOLVED | **34.7 m (114 ft) from the Bay State Rd grade**; ~6 + P above the Comm Ave plaza | new |
 | 173 BU Academy | `way/29922737` | (8.6) | **14.0 m** (3 storeys, 46 ft), on the University Rd line; former oil-company HQ with carved shell / aquatic relief (blank relief panels) | new |
 | 174 Peter Fuller | `relation/65269` | 23.5, storeys 5 vs 6 unresolved | **23.5 m, 6 storeys + penthouse** (the interior ramp serves floor 5) | new |
-| 177 (830-846) | `way/985664753` | 8.6 | **6.7 m** by the rule (22 ft filed; flag as low for a showroom) | new (flagged) |
+| 177 (830-846) | `way/985664753` | 8.6 | **6.7 m** by the rule (22 ft filed; flag as low for a showroom). WRONG: this outline is the service station at 850, one storey, 4.7 m (`gas-station.md`) | new (flagged) |
 | 183 CGS | `way/29939094` | keep 15.8 | **17-20 m ESTIMATE**, 4-5 levels (filed 43 ft impossible in three filings) | new |
 | 185 (881) | `way/29822911` | keep 23.0 | **29.0 m** (B+7, 95 ft; 23.0 = 6 levels) | new |
 | 195 SHA | `way/1189678822` | 12.2 | 12.2 confirmed (3 storeys, 40 ft) | both |

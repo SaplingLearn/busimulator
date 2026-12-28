@@ -33,6 +33,7 @@ import { createLampPosts } from './lamp-models.js';
 import { CLOTH, HANG, chooseBanners } from './banner-art.js';
 import { breathe } from './baked.js';
 import { LAMPS as STATION_LAMPS } from './kenmore-station.js';
+import { GAS_LAMPS } from './gas-station.js';
 import { buildWindows } from './citylights-windows.js';
 import { glassUniforms } from './building-glass.js';
 import { skyUniforms } from './look.js';
@@ -556,8 +557,8 @@ export async function createCityLights(ctx) {
       }
     }
   }
-  // the pendants under the canopy at Kenmore
-  for (const [i, p] of STATION_LAMPS.entries()) heads.push({ ...p, ang: 0, kind: KIND_PLATFORM, thr: LAMPS.rippleFrom + 0.05 * hash01(i, 77), lamp: -1, light: 'platform', lens: null, glow: GLOW.glow.platform });
+  // the pendants under the canopy at Kenmore, the lamps under that of the service station
+  for (const [i, p] of [...STATION_LAMPS, ...GAS_LAMPS].entries()) heads.push({ ...p, ang: 0, kind: KIND_PLATFORM, thr: LAMPS.rippleFrom + 0.05 * hash01(i, 77), lamp: -1, light: 'platform', lens: null, glow: GLOW.glow.platform });
 
   // ballpark floodlights (manifest `floodlights`)
   let floodOn = GLOW.floodlights;
