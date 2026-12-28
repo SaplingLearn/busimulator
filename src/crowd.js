@@ -38,6 +38,7 @@ const RUN_FROM = 2.4;            // m/s: a 'walk' faster than this runs (hystere
 const WALK_STRIDES = [0.95, 1.6];   // the two baked walk clips (metres per cycle, reference size)
 const RUN_STRIDES = [2.1, 3.4];
 const LEAN_RATE = 6;
+const CLOSE_MOST = 45_000;        // triangles: of all detailed bodies together
 const SHADOW_DISTANCE = 90;      // m: no blob shadow beyond this
 const CAST_DISTANCE = 120;       // m: nor one from the sun (a person is 14 pixels tall there, the shadow a line; it is the same body once more)
 
@@ -101,6 +102,10 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   const near = createPersonInstanceGeometry(personGeometry(0), capacity, personGeometry(1)); // each throws its shadow with the next coarser body
   const far = createPersonInstanceGeometry(personGeometry(1), capacity, personGeometry(2));
   const dist = createPersonInstanceGeometry(personGeometry(2), capacity, personGeometry(3));
+  near.level = 0; far.level = 1; dist.level = 2;
+  const worn = new Int32Array(6); let wornIn = 0; // what those who are drawn have on, by level of detail
+  /** The parts that nobody drawn wears leave the index: at once when one is missing, now and then when one is too many. */
+  const dress = (g, often) => { const a = worn[g.level * 2], b = worn[g.level * 2 + 1]; if (often || !g.wears(a, b)) g.wear(a, b); };
   const lit = room ? new Float32Array(capacity * 6) : null; // the light where each person is: from above, from below
   if (room) for (const g of [near, far, dist]) {
     g.lit = new THREE.InstancedInterleavedBuffer(new Float32Array(capacity * 6), 6, 1).setUsage(THREE.DynamicDrawUsage);
@@ -137,7 +142,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   const speed = new Float32Array(N), lastHd = new Float32Array(N), lastSpeed = new Float32Array(N);
   const want = new Uint8Array(N), eff = new Uint8Array(N), prev = new Uint8Array(N);
   const blend = new Float32Array(N).fill(1);
-  let closeUp = lodDistance, middle = farDistance, glass = false, reach = maxDistance;
+  let tight = 1, closeUp = lodDistance, middle = farDistance, glass = false, reach = maxDistance;
   const gait = new Float32Array(N), idleT = new Float32Array(N), ride = new Float32Array(N);
   const roll = new Float32Array(N), pitch = new Float32Array(N);
   const lieX = new Float32Array(N).fill(NaN), lieZ = new Float32Array(N), lieRoll = new Float32Array(N), liePitch = new Float32Array(N); // on a sloping lawn: where worked out, and how the ground tilts
@@ -221,11 +226,11 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   function writeRecord(g, slot, i) {
     const dst = g.data; if (lit) for (let k = 0; k < 6; k++) g.lit.array[slot * 6 + k] = lit[i * 6 + k];
     const o = slot * INSTANCE_FLOATS, l = i * LOOK;
-    const e = eff[i], m2 = (looks[l + 26] & ~OFF2[e]) | HOLDS2[e], sits = seat[i] >= 0 && LOW[seat[i]] ? SEAT * (1 - looks[l + 2]) * 0.6 * ease(sat[i]) : 0; // a seat is as high for a small one
+    const e = eff[i], m2 = (looks[l + 26] & ~OFF2[e]) | HOLDS2[e], m1 = (looks[l] & ~OFF[e]) | HOLDS[e], sits = seat[i] >= 0 && LOW[seat[i]] ? SEAT * (1 - looks[l + 2]) * 0.6 * ease(sat[i]) : 0; // a seat is as high for a small one
     dst[o] = px[i]; dst[o + 1] = py[i] + sits; dst[o + 2] = pz[i]; dst[o + 3] = hd[i];
     dst[o + 4] = animOut[2]; dst[o + 5] = animOut[3]; dst[o + 6] = animOut[4];
     dst[o + 7] = m2;
-    dst[o + 8] = roll[i]; dst[o + 9] = pitch[i]; dst[o + 10] = (looks[l] & ~OFF[e]) | HOLDS[e]; dst[o + 11] = looks[l + 1];
+    dst[o + 8] = roll[i]; dst[o + 9] = pitch[i]; dst[o + 10] = m1; worn[g.level * 2] |= m1; worn[g.level * 2 + 1] |= m2; dst[o + 11] = looks[l + 1];
     for (let k = 0; k < 24; k++) dst[o + 12 + k] = looks[l + 2 + k];
   }
 
@@ -243,7 +248,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     if (cam) cam.getWorldPosition(camPos);
     const dd = dist.data;
     const sm = shadowMesh?.instanceMatrix.array;
-    nNear = nFar = nDist = nCast = nShadow = 0;
+    nNear = nFar = nDist = nCast = nShadow = 0; worn.fill(0);
     const kLean = 1 - Math.exp(-LEAN_RATE * dt);
     for (let i = 0; i < count; i++) {
       if (i >= gapFrom && i < gapTo) { i = gapTo - 1; continue; }
@@ -310,7 +315,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
         const b = blend[i]; animOut[4] = b * b * (3 - 2 * b);
       }
 
-      if (!cam || (d < closeUp && !glass)) writeRecord(near, nNear++, i);
+      if (!cam || (d < closeUp * tight && !glass)) writeRecord(near, nNear++, i);
       else if (d < middle) writeRecord(far, nFar++, i);
       else if (d >= CAST_DISTANCE || lit) writeRecord(dist, nDist++, i);
       else { // the first one that throws no shadow makes room at the end
@@ -331,6 +336,8 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     }
     near.geometry.instanceCount = nNear; far.geometry.instanceCount = nFar; dist.geometry.instanceCount = nDist;
     nearMesh.visible = nNear > 0; farMesh.visible = nFar > 0; distMesh.visible = nDist > 0;
+    { const often = --wornIn < 0; if (often) wornIn = 45; if (nNear) dress(near, often); if (nFar) dress(far, often); if (nDist) dress(dist, often); }
+    { const t = nNear * near.triangles; if (t > CLOSE_MOST) tight = Math.max(0.35, tight - 0.04); else if (t < CLOSE_MOST * 0.6 && tight < 1) tight = Math.min(1, tight + 0.01); } // many close together: fewer of them in full
     upload(near, nNear); upload(far, nFar); upload(dist, nDist);
     if (shadowMesh) {
       shadowMesh.count = nShadow; shadowMesh.visible = nShadow > 0;

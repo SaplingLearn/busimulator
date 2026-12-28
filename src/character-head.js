@@ -114,14 +114,14 @@ export function buildHead(B, kit, level) {
   };
   const top = (ph) => 1 - smoothstep(ph, 0.75, 1.5);
   // short: off a parting on one side, full on top and in front, close at the sides and the nape
-  const shortFull = (ph, th, u) => { const f = Math.max(0, Math.cos(th - 0.3)); return 0.0055 + 0.0125 * top(ph) + 0.0095 * f * f * smoothstep(u, 0.25, 0.7) * top(ph) - 0.0060 * bell(around(th + 0.78), 0.26) * bell(ph - 0.72, 0.42) + 0.003 * bell(around(th) - Math.PI, 0.7) * bell(ph - 1.3, 0.5); };
+  const shortFull = (ph, th, u) => { const f = Math.max(0, Math.cos(th - 0.3)); return (0.0055 + 0.0080 * top(ph) + 0.0085 * f * f * smoothstep(u, 0.25, 0.7) * top(ph) - 0.0060 * bell(around(th + 0.78), 0.26) * bell(ph - 0.72, 0.42) + 0.003 * bell(around(th) - Math.PI, 0.7) * bell(ph - 1.3, 0.5)) * (1 - 0.7 * smoothstep(ph, 1.05, 1.6) * smoothstep(Math.cos(th), -0.6, -0.1)); };
   if (near) {
     cap(PART.hairShort, LINE_SHORT, shortFull);
     cap(PART.hairLong, LINE_LONG, (ph, th) => 0.0065 + 0.0065 * smoothstep(Math.abs(Math.sin(th / 2)), 0.05, 0.35) * smoothstep(ph, 0.1, 0.7), { tip: 0.007 });
     cap(PART.hairBun | PART.hairPony, LINE_BACK, (ph, th, u) => 0.0060 + 0.004 * top(ph) - 0.001 * u, { tip: 0.0015 });
-    cap(PART.hairCurly, LINE_SHORT, (ph, th, u) => 0.020 + 0.012 * top(ph) + 0.013 * rough(th * 7, ph * 9) - 0.010 * smoothstep(ph, 1.25, 2.1), { rings: 8, curl: 1 });
-    cap(-PART2.bob, LINE_BOB, (ph, th, u) => 0.0085 + 0.0045 * smoothstep(ph, 0.2, 0.9) + 0.011 * smoothstep(u, 0.55, 0.95), { tip: 0.017, loose: 0.93 });
-    cap(-PART2.afro, LINE_SHORT, (ph, th, u) => 0.036 + 0.022 * Math.sin(Math.PI * Math.min(1, 0.25 + u)) + 0.007 * rough(th * 5, ph * 11) - 0.022 * smoothstep(u, 0.7, 1), { rings: 8, curl: 1, tip: 0.012 });
+    cap(PART.hairCurly, LINE_SHORT, (ph, th, u) => 0.020 + 0.012 * top(ph) + 0.013 * rough(th * 7, ph * 9) * smoothstep(ph, 0.1, 0.5) - 0.010 * smoothstep(ph, 1.25, 2.1), { rings: 8, curl: 1 });
+    cap(-PART2.bob, LINE_BOB, (ph, th, u) => 0.0085 + 0.0045 * smoothstep(ph, 0.2, 0.9) + 0.011 * smoothstep(u, 0.55, 0.95), { tip: 0.017, loose: 0.86 });
+    cap(-PART2.afro, LINE_SHORT, (ph, th, u) => 0.036 + 0.022 * Math.sin(Math.PI * Math.min(1, 0.25 + u)) + 0.007 * rough(th * 5, ph * 11) * smoothstep(ph, 0.1, 0.5) - 0.022 * smoothstep(u, 0.7, 1), { rings: 8, curl: 1, tip: 0.012 });
   } else {
     cap(PART.hairShort | PART.hairBun | PART.hairPony, LINE_SHORT, shortFull);
     cap(PART.hairLong, LINE_LONG, () => 0.011, { tip: 0.008 });
@@ -181,7 +181,7 @@ export function buildHead(B, kit, level) {
     for (let i = 0; i <= 5; i++) {
       const row = [];
       for (let k = 0; k <= n; k++) {
-        const th = lerp(-1.35, 1.35, k / n), t = Math.abs(th), from = 2.27 - 0.46 * smoothstep(t, 0.35, 1.2) + 0.02 * smoothstep(0.35 - t, 0, 0.35), u = i / 5, ph = lerp(from, 2.86 - 0.16 * t, u), p = facePoint(ph, th), k2 = 0.0075 * Math.sin(Math.PI * Math.min(1, 0.12 + u * 0.95)) * (1 - 0.55 * smoothstep(t, 0.7, 1.35)) + 0.0012 * rough(k, i) + 0.0022;
+        const th = lerp(-1.35, 1.35, k / n), t = Math.abs(th), from = 2.40 - 0.27 * smoothstep(t, 0.20, 0.42) - 0.36 * smoothstep(t, 0.45, 1.2), u = i / 5, ph = lerp(from, 2.86 - 0.16 * t, u), p = facePoint(ph, th), k2 = 0.0048 * Math.sin(Math.PI * Math.min(1, 0.12 + u * 0.95)) * (1 - 0.55 * smoothstep(t, 0.7, 1.35)) + 0.0012 * rough(k, i) + 0.0016;
         const l = Math.hypot(p[0], p[2] + 0.02) || 1; row.push(B.v(p[0] + (p[0] / l) * k2, p[1] - k2 * 0.5 * u, p[2] + ((p[2] + 0.02) / l) * k2, H, k & 1 ? T.lock : T.hair, th * 0.08, 0.2 + 0.45 * u, 1));
       }
       verts.push(row);

@@ -49,9 +49,9 @@ void pFace(inout vec3 col, float w, float dist) {
   // stubble or beard: from the ear down the jaw, round the mouth
   float jaw = max(smoothstep(-0.052 - 0.012 * (1.0 - smoothstep(0.02, 0.055, f.x)), -0.074, f.y), 0.0);
   jaw = max(jaw, smoothstep(0.052, 0.060, f.x) * smoothstep(0.0, -0.02, f.y) * smoothstep(-0.02, -0.05, q.z)); 
-  jaw = max(jaw, front * pDot(f - vec2(0.012, -0.055), vec2(0.017, 0.0055)) * 1.3);
+  jaw = max(jaw, front * pDot(f - vec2(0.012, -0.055), vec2(0.019, 0.0062)) * 1.5);
   float whisk = max(vAge.z, vAge.y * smoothstep(0.35, 0.8, pH(5.0)) * 0.34 * smoothstep(-0.03, -0.06, f.y)), rough = dist < 6.0 ? pN(q.xy * vec2(900.0, 420.0)) : 0.5;
-  col = mix(col, vHairC * (0.55 + 0.7 * rough), clamp(jaw * whisk * (0.62 + 0.6 * rough), 0.0, 0.94) * smoothstep(1.505, 1.53, q.y));
+  col = mix(col, vHairC * (0.55 + 0.7 * rough), clamp(jaw * whisk * (0.70 + 0.7 * rough), 0.0, 0.95) * smoothstep(1.520, 1.545, q.y));
   if (front > 0.0) {
     // lips
     float hw = 0.0235 * (0.92 + 0.18 * pH(7.0)), xn = f.x / hw, yl = f.y + 0.0685 + (0.0022 * pH(8.0) + 0.0009) * -xn * xn, full = 0.8 + 0.45 * pH(9.0) + 0.12 * fem, rest = max(1.0 - xn * xn, 0.0);
@@ -152,7 +152,7 @@ void pCloth(inout vec3 col, inout float h, float w, float dist) {
     }
   } else if (legs) {
     float knee = exp(-pow((q.y - 0.51) / 0.075, 2.0)), stack = smoothstep(0.24, 0.07, q.y), hip = smoothstep(0.72, 0.90, q.y), in_ = smoothstep(0.03, -0.03, (abs(q.x) - abs(vExtra.x)));
-    f = 0.0065 * knee * pFold(s, 0.55 * side, 2.8) + 0.0085 * stack * pFold(s, 0.18, 4.2) + 0.0070 * hip * pFold(s, (1.2 + in_) * side, 1.5) + 0.0024 * pFold(s * vec2(1.3, 0.5), 0.2, 0.6);
+    f = 0.0065 * knee * pFold(s, 0.55 * side, 2.8) + 0.0085 * stack * pFold(s, 0.18, 4.2) + 0.0032 * hip * pFold(s, (1.2 + in_) * side, 1.5) + 0.0024 * pFold(s * vec2(1.3, 0.5), 0.2, 0.6);
     if (botK < 5.5 && botK != 3.0) line = max(line, 0.8 * pLine(abs(ang) - 1.571, 0.009, 0.012) * mid);
     if (botK == 4.0) line = max(line, step(0.598, q.y) * pLine(q.y - 0.622, 0.0007, 0.0013 + w)); else if (botK != 3.0) line = max(line, 0.9 * pLine(q.y - 0.068, 0.0007, 0.0013 + w));
     if (botK == 2.0) rib = smoothstep(0.125, 0.118, q.y);
@@ -173,7 +173,7 @@ void pCloth(inout vec3 col, inout float h, float w, float dist) {
       col *= mix(0.78, mix(0.42, 1.25, 0.5 * (a + b)), far_); col = mix(col, vec3(0.55, 0.50, 0.42), 0.55 * min(th, 1.0) * mid);
     }
     if (topK == 8.0) { float st = smoothstep(0.42, 0.5, abs(fract(q.y / 0.036) - 0.5) * 2.0 * 0.62); col = mix(col, dot(col, vec3(0.33)) > 0.3 ? vec3(0.030, 0.045, 0.10) : vec3(0.68, 0.66, 0.60), mix(0.35, st, smoothstep(24.0, 10.0, dist)) * step(q.y, 1.40)); }
-    if (topK == 6.0) { float r = fract((q.y - 0.9) / 0.076), b = sqrt(max(1.0 - pow(2.0 * r - 1.0, 2.0), 0.0)); h += slot == 14.0 && q.y < 0.92 ? 0.0 : 0.013 * b; col *= 0.80 + 0.22 * b; f *= 1.0 + 1.5 * (1.0 - b); f += 0.006 * (1.0 - b) * pFold(s * vec2(3.2, 1.0), 0.0, 1.0); pShine = 0.10; }
+    if (topK == 6.0) { float r = fract((q.y - 0.9) / 0.076), b = sqrt(max(1.0 - pow(2.0 * r - 1.0, 2.0), 0.0)); h += 0.013 * b * smoothstep(0.905, 0.94, q.y); col *= 0.80 + 0.22 * b; f *= 1.0 + 1.5 * (1.0 - b); f += 0.006 * (1.0 - b) * pFold(s * vec2(3.2, 1.0), 0.0, 1.0); pShine = 0.10; }
     if (topK == 5.0) { col *= 1.0 + fine * 0.22 * (pN(vec2(around * 900.0, q.y * 260.0)) - 0.5); if (torso) line = max(line, pLine(q.y - 1.325, 0.0008, 0.0014 + w)); }
     if (topK == 7.0) col *= 1.0 + fine * 0.18 * (pN(vec2(around, q.y) * 520.0) - 0.5);
   }
@@ -211,7 +211,7 @@ export const PAINT_MAIN = /* glsl */ `
   if (dist < 28.0) {
     h *= smoothstep(28.0, 14.0, dist);
     vec3 P = -vViewPosition, dx = dFdx(P), dy = dFdy(P), r1 = cross(dy, normal), r2 = cross(normal, dx); float det = dot(dx, r1), gate = 1.0;
-    vec2 dh = vec2(dFdx(h), dFdy(h)); float most = 0.9 * (length(dx) + length(dy)) * 0.5; dh = clamp(dh, -most, most);   // (across an edge the relief jumps)
+    vec2 dh = vec2(dFdx(h), dFdy(h)); float most = 0.7 * (length(dx) + length(dy)) * 0.5; dh = clamp(dh, -most, most);   // (across an edge the relief jumps)
     normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
   }
 }

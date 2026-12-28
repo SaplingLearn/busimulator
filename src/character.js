@@ -2376,6 +2376,7 @@ void personTransform(out vec3 P, out vec3 N) {
   float hid = 0.0, inward = -side * normal.x;
   if (region == 2) hid = 0.42 * max(inward, 0.0) * smoothstep(0.35, 0.86, position.y) + 0.35 * smoothstep(0.84, 0.90, position.y);
   else if (region == 1) hid = 0.40 * max(inward, 0.0) * smoothstep(1.0, 1.32, position.y);
+  else if (region == 0 && slot == 5.0) hid = 0.42 * smoothstep(1.0, 0.90, position.y) * (iMore.w < 0.0 ? 0.0 : mod(floor(iMore.w / 16.0), 16.0) > 5.5 ? 0.0 : 1.0);
   else if (region == 0 && slot < 5.5) hid = 0.34 * smoothstep(0.11, 0.17, abs(position.x)) * smoothstep(1.05, 1.28, position.y) * smoothstep(1.41, 1.34, position.y);
   else if (region == 3 && position.y < 1.56 && position.y > 1.44) hid = 0.42 * smoothstep(1.47, 1.545, position.y) * (0.45 - 0.55 * normal.z);
   vBody.w = 1.0 - hid;
@@ -2449,8 +2450,15 @@ export function createPersonInstanceGeometry(geo, capacity, shadow = null) {
     both.set(a.array); both.set(b.array, a.array.length);
     ig.setAttribute(name, new THREE.BufferAttribute(both, a.itemSize));
   }
-  ig.setIndex(shadow ? new THREE.BufferAttribute(Uint16Array.from({ length: n + shadow.index.count }, (_, i) => i < n ? geo.index.array[i] : shadow.index.array[i - n] + v), 1) : geo.index);
+  // Everything anybody can wear is in the one body. Only the parts that somebody who is drawn has on are kept in the index: wear().
+  const all = shadow ? new Uint16Array(n + shadow.index.count) : new Uint16Array(n), info = geo.getAttribute('aInfo').array, info2 = shadow?.getAttribute('aInfo').array;
+  all.set(geo.index.array); if (shadow) for (let i = 0; i < shadow.index.count; i++) all[n + i] = shadow.index.array[i] + v;
+  const runs = []; // part, from, to
+  for (let i = 0; i < all.length; i += 3) { const p = i < n ? info[all[i] * 4] : info2[(all[i] - v) * 4], r = runs.at(-3); if (r === p && i !== n) runs[runs.length - 1] = i + 3; else runs.push(p, i, i + 3); }
+  const index = new THREE.BufferAttribute(all.slice(), 1).setUsage(THREE.DynamicDrawUsage);
+  ig.setIndex(index);
   ig.setDrawRange(0, n);
+  let body = n, cast = shadow ? shadow.index.count : 0, on1 = -1, on2 = -1;
   const data = new Float32Array(capacity * INSTANCE_FLOATS);
   const buf = new THREE.InstancedInterleavedBuffer(data, INSTANCE_FLOATS, 1);
   buf.setUsage(THREE.DynamicDrawUsage);
@@ -2459,13 +2467,27 @@ export function createPersonInstanceGeometry(geo, capacity, shadow = null) {
   ig.instanceCount = 0;
   ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
   return {
-    geometry: ig, data, buffer: buf, triangles: n / 3, shadowTriangles: (shadow ?? geo).index.count / 3,
+    geometry: ig, data, buffer: buf, get triangles() { return body / 3; }, get shadowTriangles() { return (shadow ? cast : body) / 3; },
+    /** Keep only the parts in these two look masks (every person drawn, together). Copies and sends the index when they change. */
+    wear(m1, m2) {
+      if (m1 === on1 && m2 === on2) return;
+      on1 = m1; on2 = m2; body = 0; cast = 0;
+      for (let r = 0; r < runs.length; r += 3) {
+        const p = runs[r], from = runs[r + 1], to = runs[r + 2];
+        if (p !== 0 && !(p > 0 ? p & m1 : -p & m2)) continue;
+        const at = from < n ? body : n + cast; for (let i = from, o = at; i < to; i++, o++) index.array[o] = all[i];
+        if (from < n) body += to - from; else cast += to - from;
+      }
+      index.clearUpdateRanges(); index.addUpdateRange(0, body); if (cast) index.addUpdateRange(n, cast); index.needsUpdate = true;
+      ig.setDrawRange(0, body);
+    },
+    wears(m1, m2) { return (m1 & ~on1) === 0 && (m2 & ~on2) === 0; },
     /** The mesh of this geometry throws its shadow with the other body; casters(): how many of the first instances do (all). */
     castWith(mesh, casters = null) {
       if (!shadow) return;
-      let all = 0;
-      mesh.onBeforeShadow = () => { ig.setDrawRange(n, shadow.index.count); all = ig.instanceCount; if (casters) ig.instanceCount = casters(); };
-      mesh.onAfterShadow = () => { ig.setDrawRange(0, n); ig.instanceCount = all; };
+      let many = 0;
+      mesh.onBeforeShadow = () => { ig.setDrawRange(n, cast); many = ig.instanceCount; if (casters) ig.instanceCount = casters(); };
+      mesh.onAfterShadow = () => { ig.setDrawRange(0, body); ig.instanceCount = many; };
     },
   };
 }
@@ -2551,20 +2573,6 @@ export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride',
 const IDLE_FN = { stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait(p, t % 8), phone: (p, t) => posePhone(p, t % 6), sit: (p, t) => poseSit(p, t % 4), sitStep: (p, t) => poseSitStep(p, t % 4) };
 
 /**
- * The index of the near body with only the triangles of the parts a look wears (and the phone,
- * which the 'phone' pose shows): the player draws less than half of the full geometry.
- */
-function people_wornIndex(c) {
-  const base = personGeometry(0), info = base.getAttribute('aInfo').array, idx = base.index.array;
-  const m1 = c.mask | PART.phone, m2 = c.mask2 ?? 0, out = [];
-  for (let i = 0; i < idx.length; i += 3) {
-    const pm = info[idx[i] * 4];
-    if (pm === 0 || (pm > 0 ? pm & m1 : -pm & m2)) out.push(idx[i], idx[i + 1], idx[i + 2]);
-  }
-  return base.index.array instanceof Uint32Array ? new THREE.Uint32BufferAttribute(out, 1) : new THREE.Uint16BufferAttribute(out, 1);
-}
-
-/**
  * One detailed, CPU-animated person (the player). Synchronous; no files.
  * @param {object|string} [look] a look object (LOOKS / randomLook) or a preset name
  * @returns {{
@@ -2589,7 +2597,7 @@ function people_wornIndex(c) {
 export function createCharacter(look = LOOKS[0]) {
   if (typeof look === 'string') look = LOOKS.find((l) => l.name === look) ?? LOOKS[0];
   const { material, depth, uniforms } = createPersonMaterials();
-  const { geometry, data, buffer } = createPersonInstanceGeometry(personGeometry(0), 1);
+  const body = createPersonInstanceGeometry(personGeometry(0), 1, personGeometry(1)), { geometry, data, buffer } = body; // (its shadow is the middle body's)
   geometry.instanceCount = 1;
   data[7] = 0;
   const mesh = new THREE.Mesh(geometry, material);
@@ -2597,6 +2605,7 @@ export function createCharacter(look = LOOKS[0]) {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
+  body.castWith(mesh);
   mesh.name = 'character-body';
   const object = new THREE.Group();
   object.name = 'character';
@@ -2609,7 +2618,7 @@ export function createCharacter(look = LOOKS[0]) {
     compiled = compileLook(l);
     writeLook(data, 0, compiled);
     buffer.needsUpdate = true;
-    geometry.setIndex(people_wornIndex(compiled));
+    body.wear(compiled.mask | PART.phone, compiled.mask2 ?? 0);
   }
   setLook(look);
 
