@@ -38,9 +38,9 @@ PLAIN = {
     "chapel_joint": (148, 139, 120),        # joints between the stones of an arch, as dark as those the game draws on the walls
 }
 # Marsh Plaza's plan: src/marsh-plaza.js. plaza_at: its (u, v) as the generator's (east, north); plaza_uv: back again
-PLAZA = json.loads(re.search(r"export const PLAN = (\{.*?\n\});", (pathlib.Path(__file__).resolve().parents[2] / "src/marsh-plaza.js").read_text(encoding="utf8"), re.S)[1])
-plaza_at = lambda u, v: (PLAZA["o"][0] + PLAZA["along"][0] * u + PLAZA["along"][1] * v, -(PLAZA["o"][1] + PLAZA["along"][1] * u - PLAZA["along"][0] * v))
-plaza_uv = lambda p: tuple((p[0] - PLAZA["o"][0]) * a + (-p[1] - PLAZA["o"][1]) * b for a, b in (PLAZA["along"], (PLAZA["along"][1], -PLAZA["along"][0])))
+MARSH = json.loads(re.search(r"export const PLAN = (\{.*?\n\});", (pathlib.Path(__file__).resolve().parents[2] / "src/marsh-plaza.js").read_text(encoding="utf8"), re.S)[1])
+plaza_at = lambda u, v: (MARSH["o"][0] + MARSH["along"][0] * u + MARSH["along"][1] * v, -(MARSH["o"][1] + MARSH["along"][1] * u - MARSH["along"][0] * v))
+plaza_uv = lambda p: tuple((p[0] - MARSH["o"][0]) * a + (-p[1] - MARSH["o"][1]) * b for a, b in (MARSH["along"], (MARSH["along"][1], -MARSH["along"][0])))
 CHAPEL, WEST, EAST, THEOLOGY = "way/1007090937", "way/1007090934", "way/1007090938", "way/1007090933"
 BUILDINGS = {CHAPEL, WEST, EAST, THEOLOGY}
 

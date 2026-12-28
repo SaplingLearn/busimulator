@@ -5680,7 +5680,7 @@ def chapel_plaza(mesh, ctx, F, uc, VF):
     """Marsh Plaza details that belong to the chapel: the shrubs in the two beds beside the steps, the two flagpoles on
     the lawns (no flags), a notice board in the east bed and the row of granite bollards along the plaza's south edge.
     Places: PLAN in src/marsh-plaza.js, which also paints the beds. The paving, the benches and the sculpture are not drawn here."""
-    plaza = CLOSEUP.chapel_theology.PLAZA
+    plaza = CLOSEUP.chapel_theology.MARSH
     at = CLOSEUP.chapel_theology.plaza_at
     for sgn in (-1, 1):
         for k, (u, v, r) in enumerate(plaza["bushes"]):          # clipped shrubs
