@@ -6,6 +6,7 @@ The school's map of either floor is to scale and fits our outline. Rooms along t
 facade (4.25 m; on the map 3.6 to 4.2), so that no wall ends on a pane; most of them are therefore the same room again and stored once."""
 import math
 
+from . import _builder
 from ._cds_kit import face
 from ._mesh import Mesh
 from ._questrom_rooms import N, OUT, S, pane
@@ -41,7 +42,8 @@ class Side:
 
 
 class Floor:
-    def __init__(self, H, k, n, carpet, line):
+    def __init__(self, H, k, n, carpet, line, accent):
+        self.accent = accent                              # the paint of one wall in the rooms where people meet
         self.H, self.I, self.k, self.n, self.y, self.carpet, self.line = H, H.I, k, n, UPPER[n - 3], carpet, line
         self.rooms = []                                   # (cell, side, kind, seed): furnished in build()
 
@@ -129,7 +131,7 @@ class Floor:
     def room(self, name, rect, win, hall, kind, at=0.72, glass=False, use=None, h=2.7, floor=None, side=0.32):
         """One room and its door. win: the side of its window; at: the door, metres from the left corner as one looks out of the door."""
         H, y = self.H, self.y
-        r = self.cell(f"room {name}", rect, use=use or {"huddle": "meeting room", "conference": "meeting room"}.get(kind, "office"), floor=floor or "qo_room", h=h)
+        r = self.cell(f"room {name}", rect, use=use or {"huddle": "meeting room", "conference": "meeting room"}.get(kind, "office"), floor=floor or "qo_room", h=h, **({"walls": {Side.WALLS[win][0]: self.accent}} if kind in ("suite", "huddle", "conference", "small_table", "fourteen", "dean", "desks", "lounge", "fore") else {}))
         q = Side(r, win)
         if at < 0:
             at += q.W
@@ -194,6 +196,13 @@ class Floor:
             wall = "win"
         return self.I.wall_put(r, part, q.wall[wall], q.along(wall, x), **o)
 
+    def space(self, r, part, wall, at):
+        """Is a place on a corridor's wall clear of doors, and of the plates beside them?"""
+        try:
+            return self.free(r, part, wall, at, 0)
+        except _builder.PlanError:                               # no such wall there
+            return False
+
     def free(self, r, part, wall, at, y):
         e, t = self.I._on_wall(r, wall, at)
         x0, x1, y0, y1 = self.I.kit.get(part).box_[:4]
@@ -241,7 +250,7 @@ class Floor:
         W = q.W
         for a, t in ((0.42, -90 * s), (W - 0.42, 90 * s)):
             self.stand(r, q, "qo_desk_light", A(a), 1.10, t), self.on(r, q, "monitor", A(a + (-0.12 if a < 1 else 0.12)), 1.10, t + 180), self.stand(r, q, "qu_chair_net", A(a + (0.68 if a < 1 else -0.68)), 1.10, t - 6, tint="#5a7a8a")
-        self.hang(r, q, "qo_shelf_low", "door", A(W - 0.75)), self.hang(r, q, "qo_board", "right" if far else "left", 2.55 if q.D > 3.4 else 2.3)
+        self.hang(r, q, "qo_shelf_low", "door", A(W - 0.75)), self.hang(r, q, "qo_board", "right" if far else "left", 2.55 if q.D > 3.4 else 2.3), self.hang(r, q, "poster", "left" if far else "right", 1.1, y=0.05), self.hang(r, q, "picture_abstract", "right" if far else "left", 1.0, y=0.05)
         self.lamp(r, q, W / 2, q.D * 0.5)
 
     def _staff(self, r, q, at):
@@ -349,6 +358,14 @@ class Floor:
         for r, u, v, t in ((sg, 86.6, 14.6, 90), (wl, 19.4, 18.6, 0), (self["north corridor"], 50.9, 35.8, 90)):
             I.ceil_put(r, "exit_ceiling", u, v, t)
         self.word(sg, "right", 21.7, 2.58, "EAST LIFTS"), self.word(wl, "right", 22.0, 2.42, "WEST LIFTS"), self.word(self["cross passage"], "right", 25.6, 2.42, "MEN", 0.10), self.word(self["cross passage"], "right", 18.4, 2.42, "WOMEN", 0.10)
+        for name, wall, ats in (("north corridor", "front", (19.6, 40.0, 47.2, 54.6, 70.2, 80.6)), ("south corridor", "back", (28.6, 37.4, 47.4, 58.4, 71.6)), ("west corridor", "right", (29.6, 32.4)), ("east corridor", "left", (31.8, 17.4))):
+            for at in ats:                                # what the departments pin up between the pictures, chairs under some of it
+                if self.space(self[name], "qu_sheets", wall, at):
+                    I.wall_put(self[name], "qu_sheets", wall, at)
+        for r, u, v, t in ((ng, 53.0, 24.6, 90), (ng, 53.0, 26.0, 90), (sg, 78.9, 16.6, 270), (sg, 78.9, 17.9, 270)):
+            I.put(r, "qu_armchair", u, v, t, tint="#8c3a34")
+        for r, u, v in ((ng, 52.65, 23.0), (sg, 52.65, 13.4), (sg, 79.2, 16.0 - 0.3), (ng, 79.2, 28.0)):
+            I.put(r, "plant_floor", u, v, tint="#d8d2c0")
         for r, wall, at in sheets:
             I.wall_put(r, "qu_sheets", wall, at)
         for r, wall, at, t in pictures:
@@ -367,7 +384,7 @@ class Floor:
             for r, e, t, q in ((o.a, o.ea, o.ta, o.b), (o.b, o.eb, o.tb, o.a)):
                 if r in self.outer + self.inner + [self["north gallery"], self["south gallery"]] and q.name.startswith("room "):
                     p, _, L, d, _ = r.edge(e)
-                    x = next((x for x in (t[0] - 0.22, t[1] + 0.22) if 0.12 < x < L - 0.12 and all(s[1] < x - 0.13 or s[0] > x + 0.13 for s in r.openings[e])), None)
+                    x = next((x for x in (t[0] - 0.27, t[1] + 0.27) if 0.13 < x < L - 0.13 and all(s[1] < x - 0.15 or s[0] > x + 0.15 for s in r.openings[e])), None)
                     if x is None:
                         continue
                     axis = 0 if abs(d[0]) > 0.5 else 1

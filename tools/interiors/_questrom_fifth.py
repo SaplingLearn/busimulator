@@ -10,7 +10,7 @@ NAMES = {"north": NORTH, "corner": "562", "west": "518G 518H 520A 520B 520C 522D
 
 
 def shell(H):
-    F = H.fifth = Floor(H, K, NUMBER, "qo_blue", "qo_blue_line")
+    F = H.fifth = Floor(H, K, NUMBER, "qo_blue", "qo_blue_line", "qo_sea")
     F.common()
     F.open_ways()
     F.ring(NAMES)

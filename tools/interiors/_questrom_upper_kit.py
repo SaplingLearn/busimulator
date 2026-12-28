@@ -8,6 +8,8 @@ from ._materials import M
 MATERIALS = {
     "qo_blue": M((88, 98, 110), "carpet"), "qo_blue_line": M((120, 128, 134), "carpet"), "qo_wine": M((118, 62, 54), "carpet"), "qo_wine_line": M((150, 104, 82), "carpet"),
     "qo_room": M((132, 124, 110), "carpet"), "qo_navy": M((62, 70, 88), "carpet"), "qo_felt": M((122, 136, 142), "fabric"), "qo_oak": M((184, 146, 98), "wood", gloss=0.2),
+    "qo_sea": M((112, 142, 150), "plaster"), "qo_clay": M((186, 122, 92), "plaster"),
+    "qo_book_red": M((142, 48, 40)), "qo_book_navy": M((44, 62, 98)), "qo_book_tan": M((190, 160, 112)), "qo_book_green": M((58, 96, 76)),
     "qo_paper": M((232, 228, 214)), "qo_leather": M((44, 42, 44), "fabric", gloss=0.2), "qo_paint": M((206, 208, 200), "plaster"), "qo_stone": M((74, 72, 72), "stone", 1.6, 0.05, 0.4),
 }
 
@@ -66,8 +68,17 @@ def parts(K):
                 a = -w + 0.04
                 for i, q in enumerate(((0.52, 0.30), (0.80, 0.0), (0.38, 0.45), (0.66, 0.22), (0.9, 0.0))[(k * 2 + round(w * 10)) % 5]):
                     b = a + (2 * w - 0.08) * q
-                    if q:
-                        m.box("qu_books" if i == 0 else ("qo_paper", "qu_grey")[k % 2], a, y, 0.06, b, y + s * (0.74, 0.62, 0.8)[(k + i) % 3], 0.25, "-y-z")
+                    top = y + s * (0.74, 0.62, 0.8)[(k + i) % 3]
+                    if q and i:
+                        m.box(("qo_paper", "qu_grey")[k % 2], a, y, 0.06, b, top, 0.25, "-y-z")
+                    elif q:                                # a row of books: one block, its front cut into spines
+                        m.box("qu_books", a, y, 0.06, b, top, 0.25, "-y-z+z")
+                        x, j = a, k * 3 + round(w * 10)
+                        while x < b - 0.001:
+                            e = min(b, x + (0.05, 0.11, 0.07, 0.15, 0.06, 0.09, 0.12)[j % 7])
+                            e = b if b - e < 0.04 else e
+                            m.quad(("qo_book_red", "qo_book_navy", "qu_books", "qo_book_tan", "qo_book_green", "qo_paper", "qo_book_navy", "qo_book_tan")[j * 5 % 8], (x, y, 0.25), (e, y, 0.25), (e, top - (0, 0.03, 0.012)[j % 3], 0.25), (x, top - (0, 0.03, 0.012)[j % 3], 0.25))
+                            x, j = e, j + 1
                     a = b + 0.03
             P.solid(-w, 0, w, 0.30, h)
     shelf("qo_shelf", 0.45, 2.05, 6, "qu_wood"), shelf("qo_shelf_wide", 0.75, 2.05, 6, "qu_wood"), shelf("qo_shelf_low", 0.60, 0.80, 2, "qu_wood"), shelf("qo_shelf_oak", 0.60, 1.65, 4, "qo_oak")

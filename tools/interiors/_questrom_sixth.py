@@ -15,7 +15,7 @@ FRONT = (("621", 42.54, 46.22), ("619A", 46.22, 50.76), ("619", 50.76, 55.29), (
 
 
 def shell(H):
-    F = H.sixth = Floor(H, K, NUMBER, "qo_wine", "qo_wine_line")
+    F = H.sixth = Floor(H, K, NUMBER, "qo_wine", "qo_wine_line", "qo_clay")
     F.common(south=(77.35, 79.43))
     F.open_ways(("north way west", "south way", "east south"))
     F.ring(NAMES)
