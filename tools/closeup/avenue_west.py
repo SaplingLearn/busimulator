@@ -553,7 +553,7 @@ def b1065(s):
     ps = [-34.9, -27.9, -20.95, -13.8, -7.0, -.42]
     for k in range(5):
         a, b = U(ps[k]) + .5, U(ps[k + 1]) - .5
-        showroom(f, a, b, .35, 4.9, 3.7, 3)
+        showroom(f, a, b, .35, 4.9, 3.7, 3, door=((a + b) / 2, 2, 1.0, 2.4) if k == 3 else None)      # the coffee shop has its own way in (ESTIMATE: which bay)
         if k in (1, 2, 3):
             m = (a + b) / 2
             q.box(s.m, "aw_1065_sign_dark", m - 2.8, m + 2.8, 6.05, 7.65, 0, .14, "flrtb")

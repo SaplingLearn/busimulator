@@ -438,7 +438,7 @@ def corridor(D, plants=1, board=False, runner=False):
     D.finish()
 
 
-def ducts(D, side=0.24):
+def ducts(D, side=0.24, part="duct_round"):
     """A round duct on straps along the room, where the ceiling is high and bare, with sprinklers beside it."""
     r = D.r
     if r.h < 3.2:
@@ -452,7 +452,7 @@ def ducts(D, side=0.24):
     at = lambda t, w: (t, c + w) if long else (c + w, t)
     for i in range(n):
         if all(r.holds(at(x + t, w)) for t in (-1.6, 0, 1.6) for w in (-0.45, 0.45)):
-            D.I.ceil_put(r, "duct_round", *at(x, 0), 0 if long else 90)
+            D.I.ceil_put(r, part, *at(x, 0), 0 if long else 90)
             D.I.ceil_put(r, "sprinkler", *at(x, 0.75)) if r.holds(at(x, 0.9)) else None
         x += 3.0
 

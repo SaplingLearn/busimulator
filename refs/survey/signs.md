@@ -116,9 +116,9 @@ upload, for looking only. [BU24], [BU26], [KEN] the university's public shop gui
 | TACO72 | way/212272917 | 872 | -567.1 | -78.7 | 0.15,-0.99 | band | 6 x 0.8, 4 | #1C1A20 / #FFFFFF / #6A2C91 | TACO NIGHTS (0.48) | purple outline tube in the glass | purple glow | B | OSM 2026-10 |
 | LOCK | way/212272917 | 874 | -557.7 | -77.3 | 0.15,-0.99 | small plate over the door | 2 x 0.45, 3.2 | #2B3A44 / #FFFFFF / #1F9BC4 | PARCEL PICKUP (0.17) | - | off | B | OSM 2026-10 |
 | DEPT | way/212272917 | 860 | -542.3 | -74.9 | 0.15,-0.99 | letters over the entrance + square red blade 0.9 | 5 x 0.8, 6.6 | taupe wall / #C8102E / #FFFFFF | EVERYDAY GOODS (0.39) | blade red with a plain white shopping bag, no rings | red letters, blade lit | B | OSM 2026-10; arrowstreet.com 2016 |
-| TEA71 | way/1189678830 | 171 | -508.1 | -19.7 | 0.99,0.15 | awning | 5 x 0.6, 3.2 | #E8A9BE / #FFFFFF / - | BUBBLE TEA & ICES (0.32) | Amory Street side | lit | B | OSM 2025-12 |
-| HAIR69 | way/1189678830 | 169 | -509.8 | -8.4 | 0.99,0.15 | band | 4 x 0.5, 3.2 | #F1EFEA / #2A2A2E / - | HAIR (0.3) | barber pole NOT RESOLVED | off | B | OSM 2026-10 |
-| VAC73 | way/1189678830 | 173 | -506.6 | -29.3 | 0.99,0.15 | blank | 4.5 x 0.6, 3.2 | #4A4B4E / - / - | blank  | closed restaurant | off | B | OSM 2026-10 |
+| TEA71 | way/1189678830 | 171 | -519.7 | -17.4 | -0.99,-0.16 | awning | 5 x 0.6, 3.2 | #E8A9BE / #FFFFFF / - | BUBBLE TEA & ICES (0.32) | Amory Street side | lit | B | OSM 2025-12 |
+| HAIR69 | way/1189678830 | 169 | -521.6 | -5.3 | -0.99,-0.16 | band | 4 x 0.5, 3.2 | #F1EFEA / #2A2A2E / - | HAIR (0.3) | barber pole NOT RESOLVED | off | B | OSM 2026-10 |
+| VAC73 | way/1189678830 | 173 | -517.9 | -29.5 | -0.99,-0.16 | blank | 4.5 x 0.6, 3.2 | #4A4B4E / - / - | blank  | closed restaurant | off | B | OSM 2026-10 |
 | FUEL | way/985664753 | 850 | -495.9 | -58.3 | 0.15,-0.99 | kiosk roof edge band | 9 x 0.7, 3.4 | #1F55A5 / #FFFFFF / #D62B2B | MINI MART (0.42) | canopy edge on the street side, if built: white with blue band, FUEL in blue, U in red; price board NOT RESOLVED | lit all round | A | CITY 2023-10; OSM 2024-09 |
 | TH38 | way/468538536 | 738 | 14.4 | 12.5 | 0.15,-0.99 | band + awning | 5.5 x 0.6, 3.42 | #2F4E7C / #F6F1E3 / #C9A24B | THAI NOODLES (0.36) | awning blue; OPEN | lit | B | OSM 2026-07; W6 |
 | CO36 | way/468538536 | 736 | 23.5 | 13.8 | 0.15,-0.99 | band + awning | 9 x 0.6, 3.42 | #3A2F2A / #F3EADB / #C8A268 | COFFEE & BAGELS (0.36) | - | warm | B | OSM 2026-07; BU26 |
@@ -190,8 +190,8 @@ upload, for looking only. [BU24], [BU26], [KEN] the university's public shop gui
 
 | key | building | no. | x | z | faces | form | W x H, y | board / ink / accent | TEXT (letter h) | extras | night | sure | source |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| BUIM | way/29927783 | 10 | -682.7 | -224.1 | -0.16,0.99 | letters on the glass head | 3 x 0.4, 3.2 | glass / #F2F2F0 / - | MARKET CAFE (0.24) | belongs to the university: plain words only | lit | B | OSM 2026-10 |
-| BUID | way/29927783 | 10 | -687.6 | -224.9 | -0.16,0.99 | small window letters | 1.4 x 0.35, 2.4 | glass / #F07A22 / #D83A84 | DONUTS (0.21) | - | lit | B | OSM 2026-11; BU26 |
+| BUIM | way/29927783 | 10 | -687.9 | -252.7 | -0.99,-0.16 | letters on the glass head | 2.2 x 0.34, 3.1 | glass / #F2F2F0 / - | MARKET CAFE (0.24) | belongs to the university: plain words only | lit | B | OSM 2026-10 |
+| BUID | way/29927783 | 10 | -687.9 | -252.7 | -0.99,-0.16 | small window letters | 1.2 x 0.3, 2.45 | glass / #F07A22 / #D83A84 | DONUTS (0.21) | - | lit | B | OSM 2026-11; BU26 |
 
 ### Cummington Mall
 

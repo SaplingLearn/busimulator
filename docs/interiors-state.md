@@ -15,6 +15,13 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
   the parking house way/468538536, 708 to 714, burgers, doughnuts, the tap room and the tandoor), `_food_kit.py` (laying out by hand), `_food_east_kit.py` (furniture).
 - Apartment buildings and shops (`flats_shops.py`, 12), other generic buildings (`generic.py`, 15) and the School of Theology (`theology.py`),
   2026-12-26. The two open arcades beside it (way/1007090934, way/1007090938) have nothing inside.
+- Food places of Commonwealth Avenue west of the bridge (2026-12-27): nine buildings in `food_west.py`; in the auto buildings and the
+  wide block way/1119478979 the rooms behind the food signs. One function for every kind of place in `_food_west_sets.py` (`SHOPS`, `LOOKS`),
+  its parts in `kit/west_food.py`. An auto building calls one with `F.z("chicken", "eat chicken", ...)` (`_auto/eat.py`), a wide block with
+  `shop=pizzeria 3.2-8.3 0.4-9.1`. Layouts are ESTIMATE.
+  Rooms with many seats use the light pieces of that kit (`fw_chair_*`, `fw_stool*`, `fw_table_*`, `fw_booth`, `fw_dome`, `fw_duct`, `fw_rack`:
+  a fifth to a half of the triangles of the older ones). Every floor of the nine is under 80,000. Over 90,000 because a dozen other rooms share
+  the ground floor: way/1189678819, 1189678820, 1189678818, 212272917, 29823830 (105,000 to 156,000; the food place with its kitchen 29,000 to 41,000).
 
 That is every one of the first 332 buildings. The scores of the houses and the chapel (265) were given by the builder, mostly from the
 automatic test; 27 of the 264 houses were looked at in pictures then, and 34 on 2026-12-26 inside today's game.

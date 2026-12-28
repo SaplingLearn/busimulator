@@ -182,7 +182,7 @@ def music_club(I, b):
 
 
 def small_theatre(I, b):
-    """way/408045401: a black room with a stage behind the stone entry, a shop in the glass corner. The part on the avenue has one storey (LiDAR)."""
+    """way/408045401: a black room with a stage behind the stone entry, a chicken place in the glass corner. The part on the avenue has one storey (LiDAR)."""
     P = Plan(I, b, look(floor={"way": "auto_floor_dark", "hall": "auto_floor_hex"}, wall={"way": "auto_clay", "hall": "auto_clay"}, columns="round", column=0.24, column_mat="auto_sand", beams="wood", beam_mat="oak_dark", leaf="door_dark",
                         seats=("#7C2F2A", "#46586B"), woods=("#6D4A30", "#A9794C"), pots=("#C46A3C", "#E1D7C0"), lamp={"hall": ("auto_dome", 2.8, 2.8, "#2E2B29")}))
     W, D = P.W, P.D
@@ -190,7 +190,9 @@ def small_theatre(I, b):
     P.core(0.0, 21.8, "back", "A")
     F = P.floor(0)
     F.z("lobby", "lobby", 0, 0, 9.6, 19.6, **{"with": {"seats": 2, "cafe": True}})
-    F.z("book shop", "books", 9.6, 0, W, 19.6)
+    F.z("chicken", "eat chicken", 9.6, 0, W, 13.6, **{"with": {"street": 0}})       # its door is in the side street, its glass at the avenue
+    F.z("kitchen", "eat kitchen", 9.6, 13.6, 15.2, 19.6, to="chicken")
+    F.z("wash room", "wash", 15.2, 13.6, W, 19.6, to="chicken")
     F.z("corridor", "corridor", 0, 19.6, W, 21.8, **calm)
     F.z("corridor", "corridor", 10.9, 21.8, 13.2, 29.2, **calm)
     F.z("office", "office", 13.2, 21.8, W, 29.2)
