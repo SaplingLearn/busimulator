@@ -20,6 +20,7 @@ import { createLoading } from './loading.js';
 import { createMenu } from './menu.js';
 import { createPassport } from './passport.js';
 import { createPassportBook } from './passport-book.js';
+import { createOverview } from './overview.js';
 import { EVENTS } from './happenings/all.js';
 import { ERRANDS } from './errands/all.js';
 import { createPace } from './pace.js';
@@ -245,6 +246,8 @@ const culling = await createCulling(ctx);
 stage('culling');
 /** What runs every frame. The second part of the start fills it in; until then a system is missing. */
 const systems = { dayNight, culling };
+// the view from above, where places can be clicked (M). Nothing of it is there before it is opened, but its button
+const overview = unasked ? null : createOverview({ ctx, systems, passport, events: EVENTS, errands: ERRANDS, ready: () => playing && !book?.isOpen });
 
 /**
  * What a late system puts into the scene waits outside it until the system is whole; its shaders are asked for (the
@@ -468,11 +471,13 @@ function tick(now) {
   if (turn) camera.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP, turn); // settle()
   if (view) applyFixedView();
   if (playing && book) passport.update(dt, ctx, systems.interiors);
+  overview?.update(dt); // lifts the camera out of the player's back
   systems.interiors?.update(dt); // doors, and the camera's part of the picture when it is indoors
   camera.updateMatrixWorld();
   ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   if (view || flying || systems.interiors?.fixed) ctx.focus.copy(camera.position).setY(0);
   else { ctx.focus.copy(player.position); if (player.flying) ctx.focus.y = 0; }
+  overview?.aim(ctx.focus);
 
   ctx.obstacles.swap();
   if (player.car) player.car.body(ctx.obstacles); else if (!inside) ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player, player.position.y);
@@ -483,7 +488,7 @@ function tick(now) {
   systems.happenings?.update(dt, ctx); // before the people: its own are drawn with them
   systems.people?.setGlass?.(systems.interiors?.mode === 'inside'); // from a room the street's people are seen through panes
   systems.people?.update(dt, ctx);
-  dayNight.update(dt, ctx);
+  overview?.light(); dayNight.update(dt, ctx); overview?.air(scene.fog);
   weather.update(dt, ctx);
   systems.markings?.update(dt, ctx);
   systems.cityLights?.update(dt, ctx);
@@ -551,7 +556,7 @@ function autoStep() {
 
 // For debugging and automated screenshots. `loading` is true until everything is
 // there and the streets are full, `playing` once the player is in (src/loading.js).
-window.__sim = { get interiors() { return systems.interiors; }, steady, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, passport, book, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
+window.__sim = { get interiors() { return systems.interiors; }, steady, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, passport, book, overview, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
 menu?.open({ player, collision, clock: ctx.clock, quality, setQuality, moved: () => ctx.focus.copy(player.position) }); // what was chosen meanwhile is done before the streets fill
 await theRest();
