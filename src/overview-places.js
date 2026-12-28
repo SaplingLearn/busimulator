@@ -25,8 +25,8 @@ export const NAMES = {
   'way/337210330': ['The hall with the dome', 1], 'way/29887049': ['The big house', 1], 'way/316156067': ['The old motor hotel', 1], 'way/212129920': ['The old ticket house', 1],
   'way/29513001': ['The robot workshop', 1], 'way/29786804': ['The boathouse', 1], 'way/1007090933': ['Theology', 2], 'way/29927783': ['The first dormitories', 2],
 };
-const REACH = [Infinity, 700, 380];      // m from the camera's aim up to which each of the three carries its name
-const NEAR_STAMP = 560, NEAR_BIKES = 420; // m: rings of the passport, bike stations
+const REACH = [Infinity, 480, 300];      // m from the camera's aim up to which each of the three carries its name
+const NEAR_STAMP = 450, NEAR_BIKES = 380; // m: rings of the passport, bike stations
 const BODY = 0.42, TALL = 1.75;           // m of room that whoever is put somewhere has round him
 const STEP = 0.25;                        // m: the highest step on foot (STEP_UP in src/player.js)
 const LOW = 2.5;                          // m: what is lower is no building one points at
@@ -88,7 +88,7 @@ export function createOverviewPlaces({ ctx, systems, passport = null, events = [
 
   // ---- what carries a sign ---------------------------------------------------------------------------------------------------
   const fixed = [], ground = (x, z) => places.groundY(x, z);
-  const STOP = [...STOPS.map((s) => ({ id: s.id, name: s.sign, lnglat: s.lnglat })), { id: 'kenmore', name: 'Kenmore', lnglat: KENMORE_LNGLAT }];
+  const STOP = [{ id: 'kenmore', name: 'Kenmore', lnglat: KENMORE_LNGLAT }, ...STOPS.map((s) => ({ id: s.id, name: s.sign, lnglat: s.lnglat }))]; // from the east
   for (const s of STOP) { const [x, z] = toWorld(...s.lnglat); fixed.push({ id: `stop/${s.id}`, kind: 'stop', stop: s.id, name: s.name, x, y: 3, z, rank: 10, upTo: Infinity }); }
   for (const b of houses) if (b.known) fixed.push(b);
   const stamps = (passport?.places ?? []).map((p) => ({ id: `place/${p.id}`, kind: 'place', place: p, name: '', x: p.x, y: ground(p.x, p.z) + 2, z: p.z, rank: 70, upTo: NEAR_STAMP, dot: true, have: false }));
@@ -101,7 +101,7 @@ export function createOverviewPlaces({ ctx, systems, passport = null, events = [
   stations.forEach((s, i) => { s.id = `bikes/${i}`; s.x = s.docks.reduce((a, d) => a + d.x, 0) / s.docks.length; s.z = s.docks.reduce((a, d) => a + d.z, 0) / s.docks.length; s.y = ground(s.x, s.z) + 1.5; });
   const goings = events.filter((e) => e.title).map((e) => ({ id: `event/${e.id}`, kind: 'event', event: e, name: e.title, x: e.at.x, y: ground(e.at.x, e.at.z) + 2.5, z: e.at.z, rank: 20, upTo: Infinity }));
   const giver = (e) => e.places.find((p) => p.id === 'giver');
-  const jobs = errands.map((e) => { const g = giver(e); return { id: `errand/${e.id}`, kind: 'errand', errand: e, name: 'Somebody needs a hand', x: g.x, y: ground(g.x, g.z) + 2.5, z: g.z, rank: 25, upTo: Infinity }; });
+  const jobs = errands.map((e) => { const g = giver(e); return { id: `errand/${e.id}`, kind: 'errand', errand: e, name: 'An errand', x: g.x, y: ground(g.x, g.z) + 2.5, z: g.z, rank: 45, upTo: Infinity }; });
   const next = { id: 'next', kind: 'next', name: 'Your errand', x: 0, y: 2.5, z: 0, rank: 5, upTo: Infinity };
   const under = () => (systems.errands?.state ? errands.find((e) => e.id === systems.errands.state.id) ?? null : null);
 
@@ -140,6 +140,7 @@ export function createOverviewPlaces({ ctx, systems, passport = null, events = [
     const y = places.groundY(x, z, from); if (range && (y < range[0] || y > range[1])) return null;
     const f = footing(x, y, z);
     if (!free.isFree(x, z, BODY, f, f + TALL)) return null;
+    if (range && range[0] > 3 && places.roadClear(x, z) < 0.2) return null; // (the bridge's lanes)
     if (range && range[0] > 0) return [0, 1.57, 3.14, 4.71].some((a) => walks(x, y, z, x + Math.sin(a) * 3, z + Math.cos(a) * 3)) ? y : null; // (on the bridge, on a deck: what lies below does not count)
     if (places.roadClear(x, z) < 0.5 || places.railSlack(x, z) < 0.4) return null;
     if (keep.some((k) => hyp(k[0] - x, k[1] - z) < k[2] + BODY)) return null;
@@ -170,10 +171,18 @@ export function createOverviewPlaces({ ctx, systems, passport = null, events = [
     }
     return null;
   }
+  const line = STOP.map((s) => toWorld(...s.lnglat));
+  /** Metres to the avenue: to the line through its stops. */
+  function toAvenue(x, z) {
+    let least = Infinity;
+    for (let i = 1; i < line.length; i++) { const [ax, az] = line[i - 1], dx = line[i][0] - ax, dz = line[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); least = Math.min(least, hyp(ax + dx * t - x, az + dz * t - z)); }
+    return least;
+  }
   /** Before a building: its door, else the side that faces a street. */
   function atHouse(b) {
     let best = null, least = Infinity;
-    for (const d of [...(doors.get(b.id) ?? [])].sort((p, q) => q.w - p.w)) { const g = before(d); if (g) return g; }
+    const mine = doors.get(b.id) ?? [], wide = Math.max(...mine.map((d) => d.w)) * 0.7; // of its wide doors the one towards the avenue
+    for (const d of [...mine].sort((p, q) => (q.w > wide) - (p.w > wide) || toAvenue(p.x, p.z) - toAvenue(q.x, q.z))) { const g = before(d); if (g) return g; }
     for (const p of b.parts) {
       if (p.base > 2) continue;
       for (let i = 0, j = p.ring.length - 2, r = p.ring; i < r.length; j = i, i += 2) {

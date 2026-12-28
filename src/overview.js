@@ -22,14 +22,14 @@ import { createWayLine, findWay } from './overview-way.js';
 
 export const OVERVIEW = {
   key: 'KeyM',
-  start: 330, nearest: 175, farthest: 900, // m from the camera to what it looks at
+  start: 330, nearest: 175, farthest: 620, // m from the camera to what it looks at
   tilt: [0.86, 1.0],        // rad downwards, near and far
   yaw: -0.14,               // rad: the avenue lies level in the picture, the river behind it
   up: 1.5, down: 1.3,       // s of the flight
   rate: 9,                  // 1/s: how fast the view follows the hand
   keys: 0.9,                // of its distance a second: how fast the arrow keys move it
   leash: 110,               // m: so far from the player's place the view may go before traffic and people come along
-  shadow: [260, 480],       // m: half the shadow box, near and far
+  shadow: 280, fades: [330, 420], // m: half the shadow box; from how far on shadows fade, and are gone: they cost half the picture again
   near: 4, high: 60,        // m: the near plane, once the camera is so high (or the ground's layers would flicker)
   click: 6,                 // px: less is a click, more a drag
   layout: 0.14,             // s between two rounds of finding room for the signs while the view moves
@@ -62,7 +62,7 @@ export function createOverview({ ctx, systems, passport, events, errands, ready 
   function say(text) { clearTimeout(noteGone); note.hidden = !text; noteText.textContent = text; if (text) noteGone = setTimeout(() => { note.hidden = true; }, 4500); }
 
   // ---- the page over the picture -------------------------------------------------------------------------------------------------
-  let surface = null, signs = null, card = null, tell = null, wayBox = null, you = null, hoverSign = null;
+  let surface = null, signs = null, card = null, tell = null, wayBox = null, you = null, hoverSign = null, zoomBox = null;
   let list = [], chosen = null, hovered = null, dirty = true, moved = false, waits = false, since = 0, seenAt = 0;
   const shown = new Map(); // id -> { it, e, w, h, x, y, on: 0 hidden, 1 sign, 2 ring }
   function build() {
@@ -71,7 +71,7 @@ export function createOverview({ ctx, systems, passport, events, errands, ready 
     surface = el('div', 'ground'); signs = el('div', 'signs');
     tell = el('div', 'tell'); tell.append(el('span', '', matchMedia('(hover: none) and (pointer: coarse)').matches ? 'Drag to move, pinch to zoom, tap on anything.' : 'Drag to move, wheel to zoom, click on anything.'));
     wayBox = el('button'); wayBox.type = 'button'; wayBox.hidden = true; wayBox.onclick = () => { way.clear(); wayBox.hidden = true; if (chosen) select(chosen); surfaceFocus(); }; tell.append(wayBox);
-    const zoom = el('div', 'zoom'); for (const [c, name, k] of [['+', 'Closer', 1 / 1.45], ['\u2212', 'Farther away', 1.45]]) { const b = el('button', '', c); b.type = 'button'; b.setAttribute('aria-label', name); b.onclick = () => zoomBy(k); zoom.append(b); }
+    const zoom = zoomBox = el('div', 'zoom'); for (const [c, name, k] of [['+', 'Closer', 1 / 1.45], ['\u2212', 'Farther away', 1.45]]) { const b = el('button', '', c); b.type = 'button'; b.setAttribute('aria-label', name); b.onclick = () => zoomBy(k); zoom.append(b); }
     card = el('section', 'card'); card.hidden = true;
     you = el('div', 'sign you'); you.append(el('span', '', 'You'));
     hoverSign = el('div', 'sign building plain'); hoverSign.append(el('span')); hoverSign.hidden = true; hoverSign.style.pointerEvents = 'none'; hoverSign.setAttribute('aria-hidden', 'true');
@@ -88,7 +88,7 @@ export function createOverview({ ctx, systems, passport, events, errands, ready 
       let s = shown.get(it.id);
       if (!s) {
         const e = el('button', `sign ${it.kind}`); e.type = 'button'; e.append(el('i'), el('span', '', it.name)); e.onclick = () => select(it, true); e.onfocus = () => { if (e.matches(':focus-visible')) dirty = true; };
-        if (it.kind === 'building') { e.onmouseenter = () => hover(it); e.onmouseleave = () => hover(null); }
+        e.onmouseenter = () => hover(it); e.onmouseleave = () => hover(null); // (a ring says its name then)
         s = { it, e, w: 0, h: 0, x: 0, y: 0, on: 1, gone: false }; shown.set(it.id, s); signs.append(e); fresh.push(s);
       }
       s.gone = false; s.e.setAttribute('aria-label', `${it.name}, ${KIND_WORD[it.kind]}`); s.e.classList.toggle('have', !!it.have); if (it.dot) s.e.title = it.name;
@@ -109,7 +109,7 @@ export function createOverview({ ctx, systems, passport, events, errands, ready 
   function place(s) { if (s.on === 1) put(s.e, s.x - s.w / 2, s.y - s.h - FOOT); else if (s.on === 2) put(s.e, s.x - RING / 2, s.y - RING / 2); }
   const cover = (e) => { if (e.hidden) return; const r = e.getBoundingClientRect(); if (r.width) take(r.left - 4, r.top - 4, r.right + 4, r.bottom + 4); };
   function layout() {
-    taken = 0; cover(card); cover(tell); cover(button);
+    taken = 0; cover(card); cover(tell); cover(button); cover(zoomBox); if (credit) cover(credit.firstElementChild ?? credit);
     if (project(player.position.x, player.position.y + 2, player.position.z)) take(v.x - 24, v.y - 36, v.x + 24, v.y + 4);
     const room = clamp((W * H) / 42000, 7, 26); let n = 0;
     for (let pass = 0; pass < 2; pass++) for (let i = 0; i < list.length; i++) { // the one that is chosen or has the focus before all others
@@ -157,7 +157,7 @@ export function createOverview({ ctx, systems, passport, events, errands, ready 
   function hover(it) {
     if (it === hovered) return; hovered = it; surface.classList.toggle('on', !!it);
     const named = it && shown.get(it.id)?.on === 1; hoverSign.hidden = !it || named; if (it && !named) hoverSign.firstChild.textContent = it.name;
-    light(it ?? (chosen?.kind === 'building' ? chosen : null)); moved = true;
+    light(it?.kind === 'building' ? it : chosen?.kind === 'building' ? chosen : null); moved = true;
   }
 
   // ---- the hand ---------------------------------------------------------------------------------------------------------------------------
@@ -208,12 +208,12 @@ export function createOverview({ ctx, systems, passport, events, errands, ready 
       const b = el('button', 'go', 'Go there'), s = el('button', '', 'Show the way'); b.type = s.type = 'button'; b.onclick = () => go(it); s.onclick = () => showWay(it); act.append(b, s);
       if (way.on && way.name === it.id) { s.textContent = 'Hide the way'; s.onclick = () => { way.clear(); wayBox.hidden = true; select(it, true); }; }
     } else act.append(el('p', '', 'There is no place to stand there.'));
-    card.append(act, shut); card.hidden = false; light(it.kind === 'building' ? it : hovered); dirty = true;
+    card.append(act, shut); card.hidden = false; light(it.kind === 'building' ? it : hovered?.kind === 'building' ? hovered : null); dirty = true;
     // behind the card one would not see it
     if (project(it.x, it.y, it.z)) { const r = card.getBoundingClientRect(); if (v.x > r.left - 30 && v.x < r.right + 30 && v.y > r.top - 30 && v.y < r.bottom + 60) { to.x += (it.x - to.x) * 0.6; to.z += (it.z - to.z) * 0.6; limit(); } }
     if (byKey) act.querySelector('button')?.focus({ preventScroll: true });
   }
-  function unselect() { if (!chosen) return; chosen = null; card.hidden = true; light(hovered); dirty = true; }
+  function unselect() { if (!chosen) return; chosen = null; card.hidden = true; light(hovered?.kind === 'building' ? hovered : null); dirty = true; }
   /** Puts him there, and the camera comes down behind him. */
   function go(it) {
     const g = P.goal(it) ?? it.goal; if (!g) return false;
@@ -266,7 +266,7 @@ export function createOverview({ ctx, systems, passport, events, errands, ready 
   // ---- every picture --------------------------------------------------------------------------------------------------------------------------------
   const was = new Float64Array(6);
   function update(dt) {
-    if (way?.on && way.update(t > 0 ? camera.position.y : 2)) { wayBox.hidden = true; say('Here you are.'); }
+    if (way?.on && way.update(t > 0 ? pos.y * ease(t) : 2)) { wayBox.hidden = true; say('Here you are.'); }
     if (goes) { t = clamp(t + (goes * dt) / last, 0, 1); if (t === 0 || t === 1) goes = 0; }
     if (t === 0) { if (!open && root && !root.hidden) down(); return; }
 
@@ -307,9 +307,14 @@ export function createOverview({ ctx, systems, passport, events, errands, ready 
   let boxed = false;
   function box() {
     if (t < 0.5) { if (boxed) { boxed = false; ctx.dayNight.setShadowBox(); } return; }
-    boxed = true; const half = Math.round(clamp(at.d, O.shadow[0], O.shadow[1]) / 40) * 40; ctx.dayNight.setShadowBox(half, at.x, at.z - half * 0.12);
+    boxed = true;
+    if (at.d >= O.fades[1]) ctx.dayNight.setShadowBox(8, player.position.x, player.position.z); // (next to nothing is drawn into it)
+    else ctx.dayNight.setShadowBox(O.shadow, at.x, at.z - O.shadow * 0.12);
   }
-  const air = (fog) => { if (t > 0 && fog) { fog.near += camera.position.y * 1.2; fog.far += camera.position.y * 2; } };
+  const air = (fog) => {
+    if (boxed) ctx.dayNight.key.shadow.intensity *= 1 - ease(clamp((at.d - O.fades[0]) / (O.fades[1] - O.fades[0]), 0, 1));
+    if (t > 0 && fog) { fog.near += camera.position.y * 1.2; fog.far += camera.position.y * 2; }
+  };
 
   return {
     update, aim, light: box, air, open: show, close, select, unselect, go, showWay, hover, zoomBy,

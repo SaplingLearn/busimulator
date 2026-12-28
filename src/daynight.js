@@ -13,7 +13,7 @@
 // light in every lit shader. Colours below are sRGB hex; they are blended in linear space.
 import * as THREE from 'three';
 import { createSky } from './sky.js';
-import { updateLook } from './look.js';
+import { lookUniforms, updateLook } from './look.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 const DEG = Math.PI / 180;
@@ -260,6 +260,7 @@ export function createDayNight(ctx) {
     half = size; age = Infinity;
     sh.camera.left = sh.camera.bottom = -half; sh.camera.right = sh.camera.top = half; sh.camera.updateProjectionMatrix();
     sh.bias = SHADOW_BIAS * (half / SHADOW_HALF); sh.normalBias = SHADOW_NORMAL_BIAS * (half / SHADOW_HALF);
+    const soft = lookUniforms.lookSunSoft.value; if (soft.y > 0) soft.y = 1 / (2 * half); // (softSun() in src/look.js: a metre's share of the box)
   }
   function placeShadow(dir, camera) {
     // box centre: the focus, nudged ahead of the camera; snapped to whole texels in light space

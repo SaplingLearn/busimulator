@@ -62,7 +62,7 @@ function look(g, range) {
   if (!free.isFree(g.x, g.z, player.radius, f, f + 1.75)) return 'not free';
   if (Math.abs(places.groundY(g.x, g.z, g.y) - g.y) > 0.05) return 'not on the ground';
   if (edge.distance(g.x, g.z) < 0.5) return 'outside';
-  if (!range && places.roadClear(g.x, g.z) < 0) return 'on the road';
+  if ((!range || range[0] > 3) && places.roadClear(g.x, g.z) < 0) return 'on the road';
   if (!reach.near(g.x, g.z, 1.6).some((q) => Math.abs(q.y - g.y) < 0.7)) return 'not reached on foot';
   return '';
 }

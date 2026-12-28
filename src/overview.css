@@ -15,7 +15,7 @@ body:has(#overview:not([hidden])) #credit { z-index: 4; }
 #overview .ground.on { cursor: pointer; }
 #overview .ground.held { cursor: grabbing; }
 #overview .signs { position: absolute; inset: 0; pointer-events: none; transition: opacity .25s; }
-#overview.flies .signs, #overview.flies .card, #overview.flies .tell { opacity: 0; visibility: hidden; }
+#overview.flies .signs, #overview.flies .card, #overview.flies .tell, #overview.flies .zoom { opacity: 0; visibility: hidden; }
 
 /* a sign stands with its foot on the place; .dot: only its ring is drawn */
 #overview .sign { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 3px 9px 0; white-space: nowrap; color: var(--ink); background: #fff; border-radius: 5px; box-shadow: 0 1px 5px rgba(10, 25, 18, .4); pointer-events: auto; }

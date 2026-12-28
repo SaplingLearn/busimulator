@@ -5,7 +5,8 @@
 // that they are seen from above too: the shader does that.
 import * as THREE from 'three';
 
-const DASH = 1.1, GAP = 0.9, WIDE = 0.16, GROWS = 0.0045; // m; m of width for each m of height
+const DASH = 1.1, GAP = 0.9, WIDE = 0.16, GROWS = 0.011; // m; m of width for each m of height
+const HIGH = 60;         // m: from higher up the line is drawn over trees and roofs too, as on a map
 const LIFT = 0.05;       // m over the ground
 const HERE = 7;          // m from the end: there
 const hyp = (x, z) => Math.sqrt(x * x + z * z);
@@ -57,7 +58,7 @@ export function createWayLine(ctx, places) {
   let mesh = null, end = null, name = '', wide = null;
   function make() {
     wide = { value: WIDE };
-    const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
+    const m = new THREE.MeshBasicMaterial({ color: 0xffc22e, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
     m.onBeforeCompile = (sh) => { sh.uniforms.uWide = wide; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 side; uniform float uWide;').replace('#include <begin_vertex>', 'vec3 transformed = position; transformed.xz += side * uWide * 0.5; transformed.y += max(0.0, uWide - 0.5) * 0.4;'); };
     mesh = new THREE.Mesh(new THREE.BufferGeometry(), m); mesh.name = 'overview-way'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.renderOrder = 5; mesh.userData.shadowSeen = true;
     ctx.scene.add(mesh);
@@ -74,7 +75,7 @@ export function createWayLine(ctx, places) {
     /** height: of the eye over the ground. True in the picture in which he has come there. */
     update(height) {
       if (!end) return false;
-      wide.value = Math.max(WIDE, height * GROWS);
+      wide.value = Math.max(WIDE, height * GROWS); mesh.material.depthTest = height < HIGH;
       const p = ctx.player.position; if (ctx.player.indoors || hyp(p.x - end[0], p.z - end[1]) > HERE) return false;
       this.clear(); return true;
     },
