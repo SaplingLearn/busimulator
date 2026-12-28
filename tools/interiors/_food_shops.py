@@ -291,7 +291,7 @@ def kenmore_corner(I, b, s):
         o = room_(I, "bank offices", cut(four(13.5, 20.12, 36.0, 34.0)), pale)
         shut = dict(state="shut", leaf="door_dark", style="flush")
         I.door(room("house 1 stair hall 0"), c, at=9.6, **shut), I.door(c, k, at=11.5, **shut), I.door(k, o, at=23.6, **shut)
-        dress(I, b, c, more.empty_shop), dress(I, b, k, more.bank_hall), dress(I, b, o, more.staff_room)
+        dress(I, b, c, more.empty_shop), dress(I, b, k, more.bank_hall), dress(I, b, o, more.bank_offices)
     return dict(s, uses={**s["uses"], ("front", 0): ("burgers", "shop", burgers)}, after=way_in)
 
 

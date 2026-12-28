@@ -75,9 +75,9 @@ def hotel(I, b):
     I.entry(c, b.doors[4], glazed=1.0, style="glass")
     e = P.room(0, "empty shop", "room", (66.82, None, 75.0, 14.0), more.empty_shop, opts=fin("east_concrete", "#D9D5CB/plaster", "#EDEAE2/plaster", "trim_grey"))
     r = P.room(0, "shut brasserie", "room", (75.12, None, None, 22.4), more.cleared_restaurant, opts=fin("east_tile_hex", "#7E2A2A/plaster", "#D9C9A6/plaster", "oak_dark", dado=("#3E2A20/wood", 1.3), crown="#B08A3E"))
-    k = P.room(0, "shut kitchen", "kitchen", (86.0, 22.52, None, None), more.cleared_kitchen, opts=dict(KITCHEN, h=4.45))
+    k = P.room(0, "shut kitchen", "kitchen", (91.6, 22.52, None, None), more.cleared_kitchen, opts=dict(KITCHEN, h=4.45))
     s = dict(state="shut", leaf="door_dark", style="flush")
-    P.door(c, e, at=12.0, **s), P.door(e, r, at=12.0, **s), P.door(r, k, at=90.0, w=0.95, **s)
+    P.door(c, e, at=12.0, **s), P.door(e, r, at=12.0, **s), P.door(r, k, at=93.0, w=0.95, **s)
     P.dress()
 
 

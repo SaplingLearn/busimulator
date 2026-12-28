@@ -86,16 +86,22 @@ def camera_shop(D):
 def cleared_restaurant(D):
     """Shut for good: the bar, its empty shelves and the benches are still there, chairs and tables pushed together."""
     u0, v0, u1, v1 = D.r.rect
-    run(D, ["bar_counter"] * 5, u0 + 2.6, v0 + 12.6, 90, tint="#3E2A20", tint2="#6B2A2E")
-    for v in (6.0, 8.6, 11.2):
-        D.wall("bookcase_built", v, D.side("left"), front=0.4, tint="#3E2A20")
+    run(D, ["bar_counter"] * 6, u0 + 2.4, v1 - 2.2, 0, tint="#3E2A20", tint2="#6B2A2E")
+    for u in (2.6, 4.4, 6.2, 8.0, 9.8):
+        D.wall("bookcase_built", u, D.side("back"), front=0.4, tint="#3E2A20")
+    for v in (4.6, 9.4):                                       # benches back to back in the middle of the room
+        for i in range(5):
+            for d, a in ((-0.45, 0), (0.45, 180)):
+                D.spot("fw_banquette", u0 + 6.4 + 1.9 * i, v0 + v + d, a, tint="#6B2A2E", tint2="#3E2A20")
+    for i in range(3):
+        D.spot("auto_chairs_stacked", u0 + 18.0 + 0.8 * i, v0 + 11.4, 10 * i)
     for i in range(5):
         D.wall("fw_banquette", 3.0 + 2.6 * i, D.side("right"), front=0.7, tint="#6B2A2E", tint2="#3E2A20")
-    for i, (u, v) in enumerate(((9.0, 7.6), (9.9, 7.6), (10.8, 7.6), (9.0, 8.5), (9.9, 8.5))):
+    for i, (u, v) in enumerate(((19.0, 6.6), (19.9, 6.6), (20.8, 6.6), (19.0, 7.5), (19.9, 7.5))):
         D.spot("table_cafe_square", u0 + u, v0 + v, 0, tint="#5A3E2C")
     for i in range(4):
-        D.spot("auto_chairs_stacked", u0 + 12.4 + 0.9 * i, v0 + 8.0, 8 * i - 12)
-    D.spot("stepladder", u0 + 7.0, v0 + 4.0, 30), D.spot("box_carton", u0 + 14.6, v0 + 5.2, 20), D.spot("box_carton", u0 + 15.4, v0 + 5.5, -15), D.spot("box_carton_small", u0 + 14.9, v0 + 6.1, 40)
+        D.spot("auto_chairs_stacked", u0 + 7.0 + 0.9 * i, v0 + 12.2, 8 * i - 12)
+    D.spot("stepladder", u0 + 3.4, v0 + 6.0, 30), D.spot("box_carton", u0 + 14.6, v0 + 5.2, 20), D.spot("box_carton", u0 + 15.4, v0 + 5.5, -15), D.spot("box_carton_small", u0 + 14.9, v0 + 6.1, 40)
     D.wall("east_mirror", "mid", D.side("back"), front=0, y=0.3, tint=BRASS)
     lamps(D, "pendant_globe_large", [(u0 + u, v0 + v) for v in (3.5, 9.0, 14.5) for u in (6.0, 12.0, 18.0)], BRASS)
     ends(D, hooks=())
@@ -138,9 +144,8 @@ def bank_hall(D):
     r = D.r
     for t in ("east_atm", "east_atm"):
         D.wall(t, "any", D.walls(blank=True), front=1.0, tint="#1F2F66")
-    e = max(range(len(r.ring)), key=lambda e: r.edge(e)[2] if r.edge(e)[4][1] < -0.9 else 0)       # the long wall at the back
     for k in range(3):
-        q = D.wall("desk_reception", "any", e, turn=180, gap=1.0, front=0.0, tint="#1F2F66", tint2="#F2F1EE", step=0.05)
+        q = D.spot("desk_reception", r.rect[0] + 2.9 + 1.9 * k, r.rect[3] - 3.4, 0, tint="#1F2F66", tint2="#F2F1EE")
         if q:
             D.on(q, "computer_set", 0, -0.1, 180), D.at(q, "chair_task", 0, -0.75, 0, tint="#2E2D2D")
     for _ in range(2):
@@ -205,7 +210,27 @@ def bicycle_room(D):
 
 
 def wash_room(D):
-    return _sets.laundry(D, 6)
+    _sets.laundry(D, 6)
+    u0, v0, u1, v1 = D.r.rect
+    for v in (3.6, 6.8):
+        t = D.spot("table_laundry", (u0 + u1) / 2 - 0.4, v0 + v, 90)
+        if t:
+            D.on(t, "laundry_basket", 0.3, 0)
+    D.spot("laundry_cart", u0 + 3.2, v0 + 5.2, 20)
+
+
+def bank_offices(D):
+    """Desks in fours over the floor, cabinets along the inner wall."""
+    u0, v0, u1, v1 = D.r.rect
+    for u, v in ((3.0, 3.2), (3.0, 6.6), (3.0, 10.0), (7.4, 3.6), (7.4, 7.0), (11.4, 3.8)):
+        q = D.spot("table_conference_small" if (u, v) == (3.0, 10.0) else "flats_desks_4", u0 + u, v0 + v, 0, tint="#B98C5C")
+        if q:
+            chairs(D, q, "chair_task", (("f", -0.6), ("f", 0.6), ("b", -0.6), ("b", 0.6)), tint="#2E2D2D")
+    for p in ("cabinet_lateral", "cabinet_lateral", "copier", "bookcase_low", "water_cooler", "coat_stand"):
+        D.wall(p, "any", D.walls(blank=True), front=0.6)
+    D.wall("plant_palm", "corner", front=0, tint="#F2F1EE"), D.pictures(2, ("picture_abstract",))
+    D.lamp("troffer_square", spacing=3.0)
+    ends(D, hooks=())
 
 
 def staff_room(D):
