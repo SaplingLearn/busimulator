@@ -434,7 +434,7 @@ export function* places(b, world, kit) {
     }
     of.most = kind === 'lobby' || kind === 'commons' ? Math.min(28, Math.max(MOST[kind], wide / 13)) : MOST[kind];
     of.guests = Math.max(1, mine.filter((p) => p.role === 'guest').length);
-    if (kind === 'cafe') of.most = Math.min(32, Math.max(MOST.cafe, of.guests * 0.45)); // a large restaurant may be fuller
+    if (kind === 'cafe') of.most = Math.min(28, Math.max(MOST.cafe, of.guests * 0.45)); // a large restaurant may be fuller
     out.push(...mine);
     yield;
   }
