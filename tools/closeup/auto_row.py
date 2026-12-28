@@ -60,7 +60,7 @@ PLAIN.update({
     "ar_metal_white": _c("CDD0CF"), "ar_metal_grey": _c("8B9093"), "ar_metal_red": _c("8A3E34"), "ar_metal_blue": _c("44566A"),
     "ar_joint": _c("857F73"),
     # 808 since 2020: the canopy round the corner, the blank banners
-    "ar_canopy_red": _c("B3272D"), "ar_banner_maroon": _c("7E1C2A"), "ar_banner_line": _c("D9D2C4"),
+    "ar_canopy_red": _c("B3272D"), "ar_shade": _c("D8D3C6"), "ar_banner_maroon": _c("7E1C2A"), "ar_banner_line": _c("D9D2C4"),
     # concrete farther and farther from the daylight (744)
     "ar_shade_1": _c("6E6B64"), "ar_shade_2": _c("4B4945"), "ar_shade_3": _c("2F2E2C"), "ar_shade_4": _c("1B1B1A"),
 })
@@ -1524,9 +1524,9 @@ def _corner(A, east, front):
     keep, eb, fb = A.lk, E.out(-d), F.out(-d)
     bare = {**lk, "trans": "none", "kb": .34, "bulk": "panel"}
 
-    def over(back, u0, u1, i, n):
-        """The old transom over the canopy, and the beam behind the canopy."""
-        _pane(A, back, u0, u1, LIP, yF, SHOW1, i, 0.0, A.lit0, M)
+    def over(back, u0, u1, n):
+        """The old transom over the canopy, its shades down (under it lies the arcade, no room), and the beam behind the canopy."""
+        back.rect(M, "ar_shade", u0, u1, LIP, yF, 0.0)
         back.box(M, sash, u0, u1, SOFFIT + .012, LIP + .05, -.12, .05, "ftbk")
         for y in (LIP, yF - .06):
             back.box(m, sash, u0, u1, y, y + .06, 0, .09, "ftb")
@@ -1575,8 +1575,8 @@ def _corner(A, east, front):
     A.lk = {**lk, "kb": .5}
     _glazing(A, fb, p1, n1, yF, 47, lites="3")
     A.lk = keep
-    for back, u0, u1, i, n in ((eb, c0, c1, 48, 4), (eb, r0, r1, 49, 4), (eb, a0, a1, 50, 4), (fb, n0, p0, 51, 2)):
-        over(back, u0, u1, i, n)
+    for back, u0, u1, n in ((eb, c0, c1, 4), (eb, r0, r1, 4), (eb, a0, a1, 4), (fb, n0, p0, 2)):
+        over(back, u0, u1, n)
     # the canopy, one thin red line
     o, z = .62, p1 - .1
     E.box(M, red, c0 - .5, L, SOFFIT + .02, LIP, 0, o, "fltb")

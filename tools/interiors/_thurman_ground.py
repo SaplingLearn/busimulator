@@ -21,7 +21,7 @@ def shell(H):
     H.cell("old vestibule", 0, (30.65, V0, 34.3, 2.9), h=3.2, y=0.0, floor="th_mat", use="porch")
     H.cell("event space", 0, [(27.75, V0), (30.5, V0), (30.5, 3.05), (34.45, 3.05), (34.45, V0), (46.1, V0), (46.1, V1), (31.6, V1), (31.6, 20.35), (28.6, 20.35), (28.6, V1), (27.75, V1)], use="assembly", **old)
     H.cell("gallery", 0, [(46.25, V0), (64.45, V0), (64.45, 8.0), (73.6, 8.0), (73.6, V1), (57.0, V1), (57.0, 20.35), (54.0, 20.35), (54.0, V1), (46.25, V1)], use="gallery", **old)
-    H.cell("corridor", 0, [(0.35, K0), (73.6, K0), (73.6, K1), (12.6, K1), (12.6, 26.6), (0.35, 26.6)], h=LOW, floor="th_concrete", use="corridor")
+    H.cell("corridor", 0, [(0.35, 18.45), (9.55, 18.45), (9.55, K0), (73.6, K0), (73.6, K1), (12.6, K1), (12.6, 26.6), (0.35, 26.6)], h=LOW, floor="th_concrete", use="corridor")
     H.cell("stair hall 1", 0, (12.75, 24.35, 16.3, 31.9), h=HIGH, floor="th_vinyl", use="stairs")
     H.cell("classroom 122", 0, (16.45, 24.35, 25.5, 32.0), h=LOW, floor="th_vinyl", ceil="th_ceil", use="classroom")
     H.cell("recipe library", 0, (25.65, 24.35, 32.3, 31.5), h=LOW, floor="th_vinyl", ceil="th_ceil", use="reading room")
@@ -383,12 +383,17 @@ def corridor(H):
     for u in (3.5, 7.0, 10.5):
         I.ceil_put(r, "th_line", u, 25.4, 0)
     I.light(r, 6.0, 25.2, LOW - 0.4, 1.2)
+    for u in (3.5, 7.0):
+        I.ceil_put(r, "th_line", u, 19.6, 0)
+    I.put(r, "bench_wood", 7.4, 18.9, 180, tint="#cda46c"), I.put(r, "plant_floor", 1.0, 19.0, 0)
     busy = [(9.4, 12.9), (28.3, 31.9), (53.7, 57.3)]
     for k, u in enumerate(every(3.0, 72.0, 3.1)):
         if not any(a - 0.8 < u < c + 0.8 for a, c in busy):
             hang(H, r, "front", u, 1.5, 1.0, k, 1.6)
     for k, u in enumerate((19.0, 21.6, 29.4, 36.2, 45.5, 52.6, 60.2, 67.3)):
         hang(H, r, "back", u, 1.5, 1.0, 30 + k, 1.6)
+    for k, u in enumerate((4.6, 8.4)):
+        hang(H, r, "back", u, 1.7, 1.1, 90 + k, 1.75)
     # words over the ways off it
     for u, text, w in ((11.15, "COMMON ROOM", 2.3), (30.1, "EVENTS", 1.4), (55.5, "GALLERY", 1.6)):
         H.words(r, "front", u, 3.13, text, 0.15, w)
@@ -398,7 +403,7 @@ def corridor(H):
         I.put(r, "bench_wood", u, v, t, tint="#cda46c")
     I.put(r, "plant_floor", 6.6, 26.1, 0), I.put(r, "plant_floor", 1.0, 26.0, 0), I.put(r, "plant_floor", 73.0, 23.6, 0)
     I.wall_put(r, "bin_recycling", "back", 17.4, off=0.25), I.wall_put(r, "fountain", "back", 39.4)
-    H.fittings(r, ("extinguisher", "back", 31.5), ("extinguisher", "back", 58.4), ("exit_wall", "left", 21.0), ("exit_wall", "right", 23.0))
+    H.fittings(r, ("extinguisher", "back", 31.5), ("extinguisher", "back", 58.4), ("exit_wall", "back", 2.6), ("exit_wall", "right", 23.0))
 
 
 def rooms(H):

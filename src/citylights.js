@@ -150,6 +150,11 @@ export const WINDOWS = {
       colors: share < 0.5 ? [[0xf2efe6, 1]] : [[0xf2efe6, 3], [0xcfd6db, 2], [0xf0cfa4, 3]], low: [y, 0.9, 1, 0xf0d3ae] }])),
     // Physics and Biology, the Kilachand Center (tools/closeup/fronts_mall.py): laboratories over lit lobbies, no shops and no neon. ESTIMATE.
     ...Object.fromEntries(['way/29630569', 'way/337489367'].map((id) => [id, { shops: false, share: 0.5, colors: [[0xf2efe6, 2], [0xe2e9f2, 3]], gain: 0.8, zones: [{ x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y1: 4.4, share: 1, color: 0xf2dfc0, gain: 0.72, jitter: 0.05 }] }])),
+    // 808 Commonwealth Avenue (tools/closeup/auto_row.py, _fuller): halls and a gallery behind the show windows of two floors, no
+    // shop and no neon; studios above, some of them late. The center's hours are its own (to 21:00), the lamps go half an hour later. ESTIMATE.
+    'relation/65269': { share: 0.36, shops: false, colors: [[0xf2efe6, 3], [0xf4e2c0, 2]], gain: 0.75, lateShare: 0.06, lateOff: 26,
+      zones: [{ x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y1: 5.4, share: 1, color: 0xffe9cc, gain: 0.8, jitter: 0, off: 22.5 },
+        { x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y0: 5.4, y1: 9.7, share: 0.9, color: 0xfff0dc, gain: 0.75, jitter: 0.05, off: 21.5 }] },
     // Leventhal Center and the glass room beside the Castle: the glass of the ground floor, the stair tower and the
     // upper windows all lit and warm, the limestone dark (the architect's dusk photograph, refs/survey/realism/bay_state.md)
     'way/822625894': { share: 1, color: 0xffe0b0, gain: 0.6, jitter: 0.2, on: [16, 17.2], off: [22.5, 24.5], shops: false },
