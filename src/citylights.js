@@ -244,6 +244,9 @@ export const CHAPEL = {
   strength: 0.8,       // on white, at the foot of the wall
   entrance: [0, 4.2],  // (u along the front from its centre, height) of the entrance glow
   window: [0, 10.5],    // ... and of the big window's glow
+  // what the bright front throws back on the plaza: a wall 12 m wide gives about 0.07 of its light 14 m off, where the seal lies,
+  // and a quarter close by; the two lamps at the steps are too low to reach that far
+  bounce: { y: 14, top: 0.26, far: 32, thr: 0.25 },
   onAt: 0.3,           // clock.night at which the floodlights are fully on
   // the lamps on the blocks at the foot of the steps (the building's own model draws them): (u, metres from the front, height)
   stepLamps: [[-2.725, -2.95, 3.36], [2.725, -2.95, 3.36]],
@@ -705,6 +708,7 @@ export async function createCityLights(ctx) {
     lamps, lampY0, lampDirs, lampHeads, banners, bannerY, group, footprints, headPoints: { n: nH, x: heads.map((h) => h.x), y: heads.map((h) => h.y), z: heads.map((h) => h.z) },
     /** every light that falls on the street, for bakeLamps() of src/look-fields.js; y: above the ground or deck it lights */
     lights: [...heads.filter((h) => h.light).map(({ x, y, z, light, thr, floor }) => ({ x, y: y - (floor ?? 0), z, light, thr })),
+      ...(chapel ? [{ x: chapel.front.x, y: CHAPEL.bounce.y, z: chapel.front.z, thr: CHAPEL.bounce.thr, own: { ...CHAPEL.bounce, color: GLOW.colors.chapel, facing: [chapel.front.nx, chapel.front.nz] } }] : []),
       ...fields.light.map(({ x, z, far }) => ({ x, y: FIELD_LIGHT.y, z, thr: FIELD_LIGHT.thr, own: { ...FIELD_LIGHT, far } })),
       ...(windows?.neons ?? []).map(({ x, y, z, color }) => ({ x, y, z, thr: WINDOWS.neonLight.thr, own: { color, ...WINDOWS.neonLight } }))],
     /** more lamps, outside the map: only their glow. list: [x, z, main street ? 1 : 0, ...] */
