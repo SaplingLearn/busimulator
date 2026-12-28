@@ -30,7 +30,6 @@ def shell(H, ring):
     H.fu0, H.fu1, H.fv0, H.fv1 = min(us), max(us), min(vs), max(vs)
     u0, u1, v0, v1 = H.fu0, H.fu1, H.fv0, H.fv1
     e, n = ring[2]                                         # where the wing towards the windows begins
-    step, s = ring[4]
     H.feast = e
     a, g = SPLIT - G / 2, G / 2
     o = dict(use="dining hall", h=HIGH)
@@ -40,7 +39,7 @@ def shell(H, ring):
     C = H.cell("food high tables", 0, [(a + G, v0), (e, v0), (e, 25.5), (a + G, 25.5)], **o)
     D = H.cell("food booths", 0, [(a + G, 25.58), (e, 25.58), (e, n - G), (a + G, n - G)], **low)
     E = H.cell("food hall", 0, [(a + G, n), (50.0 - g, n), (50.0 - g, v1), (a + G, v1)], **low)
-    F = H.cell("food window side", 0, [(50.0 + g, n), (step, n), (step, s), (u1, s), (u1, v1), (50.0 + g, v1)], **low)
+    F = H.cell("food window side", 0, [(50.0 + g, n), (u1, n), (u1, v1), (50.0 + g, v1)], **low)
     for p, q in ((W, C), (W, D), (B, D), (B, E), (E, F)):
         H.join(p, q, 0.0, HIGH, mat="un_beam")
     for p, q, lo, hi, low in ((C, D, a, LOW[0], 0), (C, D, LOW[0], LOW[1], LOW[2]), (C, D, LOW[1], e, 0), (D, E, a, LOW[0], 0), (D, E, LOW[0], 50.0, LOW[2]), (D, F, 50.0, LOW[1], LOW[2]), (D, F, LOW[1], e, 0)):
@@ -60,7 +59,7 @@ def floors(H, P, W, B, C, D, E, F):
         flat(P, r, "un_floor_dark", z, v0, z + 0.25, v1)
     flat(P, C, "un_blue", 38.0, 16.6, 52.6, 25.0)
     flat(P, D, "un_stone", z + 0.25, 27.75, H.feast, 30.2)   # from the aisle to the passage
-    flat(P, F, "un_plank", 64.3, 39.5, H.fu1, H.fv1)
+    flat(P, F, "un_plank", 63.4, 35.8, H.fu1, H.fv1)
     flat(P, B, "uf_mosaic", FRONT - 3.95, PIERS[0] + 0.85, FRONT, PIERS[1] - 0.85)
 
 
@@ -72,7 +71,7 @@ def ceiling(H, P, W, B, C, D, E, F):
         H.beam(r, 37.3, v0 + 0.01, 37.9, v1 - 0.01, 3.6)
         k = round((v1 - v0) / 2.6)
         H.lines(r, (35.2,), [v0 + (v1 - v0) * (i + 0.5) / k for i in range(k)])
-    for r, u0, u1, vs in ((C, 37.9, H.feast, (22.6,)), (D, 37.9, H.feast, (31.0,)), (E, 37.9, 49.96, (39.5, 47.9)), (F, 50.04, 64.7, (39.5, 47.9))):
+    for r, u0, u1, vs in ((C, 37.9, H.feast, (22.6,)), (D, 37.9, H.feast, (31.0,)), (E, 37.9, 49.96, (39.5, 47.9)), (F, 50.04, H.fu1, (39.5, 47.9))):
         for v in vs:
             H.beam(r, u0 + 0.01, v - 0.3, u1 - 0.01, v + 0.3, 3.6)
     for r, us, vs in ((D, (40.6, 45.0, 49.4), (26.9, 33.4)), (E, (41.0, 45.6), (37.4, 42.0, 45.4)), (F, (52.4, 57.0, 61.6), (37.4, 42.0, 45.4))):
@@ -105,7 +104,7 @@ def line(r, S, style, x, n, y=0.0, on=(), guard=(), till=None):
     """n counters from x on, y the guests' edge. on: [(place along the line, part)]; guard: which counters have glass; till: where
     one pays."""
     for k in range(n):
-        S.put(r, "uf_counter_" + style, x + 0.6 + 1.2 * k, y + 0.4)
+        S.put(r, ("uf_dresser_" if style == "self" else "uf_counter_") + style, x + 0.6 + 1.2 * k, y + 0.4)
         if k in guard:
             S.on(r, "uf_guard", x + 0.6 + 1.2 * k, y + 0.4, 0.95)
     for q, part in on:
@@ -288,7 +287,7 @@ def bays(H, B):
 
     # the diner: a horseshoe of white tile with a band of red diamonds, red stools along one arm
     a, b = X[0], X[1]
-    S.words(B, "DINER", (a + b) / 2, 0.04, 3.22, 2.4, 0.36, mat="un_wire")
+    S.words(B, "DINER", (a + b) / 2, 0.04, 3.22, 2.4, 0.36, mat="uf_steel")
     line(B, S, "diner", a + 0.85, 4, y, on=((0.6, "uf_baskets"), (1.7, "uf_shakes"), (4.2, "uf_pickup")), guard=(0,), till=2.9)
     for x, face, on in ((a + 0.45, 90, {2: "uf_shakes"}), (b - 0.45, 270, {0: "uf_baskets", 1: "uf_cutlery", 2: "uf_wraps"})):
         for k in range(3):
@@ -315,7 +314,7 @@ def bays(H, B):
     menus(B, S, "uf_menu_green", (a + 1.9, a + 3.2), y + 0.10, 2.60)
     cook(B, S, z, (a + 0.8, "fridge_reach"), (a + 2.1, "wd_griddle"), (a + 3.3, "range_restaurant"), (a + 4.4, "fryer"), (a + 5.6, "sink_commercial"))
     hood(B, S, a + 1.5, a + 4.9, z)
-    for x in (a + 2.0, a + 3.9):
+    for x in (a + 1.2, a + 2.95):
         S.put(B, "uf_belt", x, 2.6)
 
     # sushi: flowered tiles, a cold case, rice bowls; two screens to order at
@@ -326,6 +325,7 @@ def bays(H, B):
     menus(B, S, "uf_menu_dark", (a + 1.2, a + 2.5), y + 0.10, 2.60)
     menus(B, S, "uf_menu_pink", (a + 3.8,), y + 0.10, 2.60)
     cook(B, S, z, (a + 0.8, "fridge_reach"), (a + 2.6, "sink_commercial"), (a + 4.5, "fridge_reach"))
+    H.I.shut_door(B, "left", PIERS[2] + 5.55, w=0.8, leaf="door_steel", frame="stainless", style="vision")
     for x in (a + 0.95, a + 1.75):
         S.put(B, "uf_kiosk", x, 1.3, 180)
     S.box(B, "un_wall", X[1], y + 0.10, 2.40, X[3] - 0.45, y + 0.30, B.h - 0.002, solid=False, skip="+y")
@@ -426,7 +426,7 @@ def seats(H, P, W, C, D, E, F):
                 around(H, F, P, "un_table", "un_chair", u, v, 0, FOUR, mix, g.choice((RUSTIC, RUSTIC, OAK)))
                 meal(H, F, P, u, v, 0.25)
     for k in range(5):
-        around(H, F, P, "un_table_two", "un_chair", 65.2, 40.9 + 1.75 * k, 0, TWO, (TEAL,), RUSTIC)
+        around(H, F, P, "un_table_two", "un_chair", 64.25, 37.6 + 2.05 * k, 0, TWO, (TEAL,), RUSTIC)
 
 
 def things(H, P, W, C, D, E, F):
@@ -434,12 +434,12 @@ def things(H, P, W, C, D, E, F):
     for u, rot in ((21.75, 270), (23.25, 90)):             # on both sides of the column before the wok
         P.put(W, "uf_kiosk", u, 22.6, rot)
     S = Plan(H.I, (47.9, H.fv0 + 0.86), 180)               # drinks, between the ways to the lobby and to the coffee
-    line(C, S, "white", 0, 5, on=((0.7, "uf_soda"), (1.9, "uf_soda"), (3.1, "uf_soda"), (4.2, "uf_cutlery"), (4.9, "glasses_row"), (5.6, "condiments")))
+    line(C, S, "self", 0, 5, on=((0.7, "uf_soda"), (1.9, "uf_soda"), (3.1, "uf_soda"), (4.2, "uf_cutlery"), (4.9, "glasses_row"), (5.6, "condiments")))
     H.I.sign(C, "front", 44.9, 2.55, 1.6, 0.30, "DRINKS", mat="uf_sign_white", board="un_slate")
     for r, u, v in ((W, 28.6, 19.4), (C, 48.0, 24.3), (E, 41.5, 47.7), (F, 52.8, 47.7), (F, 61.6, 47.7)):
         P.put(r, "un_bins", u, v)
     H.I.wall_put(C, "clock_wall", "right", 20.0, y=0.2)
-    for r, u, v in ((W, 25.2, 14.9), (C, 52.9, 24.6), (F, 64.0, 36.5), (E, 49.3, 47.6)):
+    for r, u, v in ((W, 25.0, 15.4), (C, 52.5, 24.3), (F, 57.6, 47.9), (E, 46.3, 47.7)):
         P.put(r, "un_plant", u, v, 30)
 
 
