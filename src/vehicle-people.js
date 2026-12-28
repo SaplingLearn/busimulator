@@ -50,7 +50,7 @@ vec3 sitterColor(int part, float who, vec3 seed) {
   return k == 0 ? vec3(0.62, 0.61, 0.58) : k == 1 ? vec3(0.04, 0.09, 0.24) : k == 2 ? vec3(0.20, 0.045, 0.05) : k == 3 ? vec3(0.06, 0.17, 0.11) : k == 4 ? vec3(0.27, 0.29, 0.31) : k == 5 ? vec3(0.36, 0.25, 0.11) : k == 6 ? vec3(0.19, 0.30, 0.42) : k == 7 ? vec3(0.05, 0.052, 0.058) : vec3(0.42, 0.34, 0.24);
 }
 /** The light on somebody behind glass: from the windows all round, more from ahead and above. n: in the vehicle's frame (front -z). */
-vec3 sitterLight(vec3 n) { return vehUpright * (0.72 + 0.30 * n.y - 0.22 * n.z) + vehSunC * 0.10 * (0.5 + 0.5 * n.y) + uNight * vec3(0.10, 0.095, 0.085); }
+vec3 sitterLight(vec3 n) { return vehUpright * (0.72 + 0.30 * n.y - 0.22 * n.z) + vehSunC * 0.10 * (0.5 + 0.5 * n.y) + uNight * vec3(0.21, 0.195, 0.17); }
 #ifndef VEH_FAR
 /** One rounded thing in the way of a ray: how much of the pixel it covers; n: where on it (unit sphere). */
 float sitterHit(vec3 o, vec3 d, vec3 c, vec3 r, float px, out vec3 n) {
@@ -61,7 +61,9 @@ float sitterHit(vec3 o, vec3 d, vec3 c, vec3 r, float px, out vec3 n) {
 vec4 sitterSeen(vec3 o, vec3 d, vec3 head, float who, vec3 seed, float px) {
   vec4 c = vec4(0.0); vec3 n; vec3 s = fract(seed * vec3(3.7, 5.3, 7.9) + who * vec3(0.37, 0.61, 0.23)); bool longHair = s.y * 7.0 - floor(s.y * 7.0) > 0.5;
   vec3 cloth = sitterColor(2, who, seed), skin = sitterColor(0, who, seed), hair = sitterColor(1, who, seed) + 0.022;
-  float k = sitterHit(o, d, head + vec3(0.0, -0.75, -0.02), vec3(0.245, 0.585, 0.15), px * 5.0, n); c = mix(c, vec4(cloth * sitterLight(normalize(n)), 1.0), k);
+  // the trunk, and the shoulders across it (one tall egg looked like a cone from the kerb)
+  float k = sitterHit(o, d, head + vec3(0.0, -0.62, -0.01), vec3(0.185, 0.40, 0.13), px * 6.0, n); c = mix(c, vec4(cloth * sitterLight(normalize(n)), 1.0), k);
+  k = sitterHit(o, d, head + vec3(0.0, -0.315, 0.0), vec3(0.222, 0.098, 0.105), px * 9.0, n); c = mix(c, vec4(cloth * sitterLight(normalize(n)), 1.0), k);
   if (who < 0.5) for (float i = -1.0; i < 2.0; i += 2.0) { k = sitterHit(o, d, head + vec3(0.19 * i, -0.41, -0.24), vec3(0.048, 0.055, 0.22), px * 14.0, n); c = mix(c, vec4((n.z < -0.72 ? skin : cloth) * sitterLight(normalize(n)), 1.0), k); }
   k = sitterHit(o, d, head + vec3(0.0, -0.15, 0.01), vec3(0.055, 0.09, 0.06), px * 16.0, n); c = mix(c, vec4(skin * 0.7 * sitterLight(normalize(n)), 1.0), k);
   if (longHair) { k = sitterHit(o, d, head + vec3(0.0, -0.06, 0.05), vec3(0.098, 0.17, 0.07), px * 10.0, n); c = mix(c, vec4(hair * sitterLight(normalize(n)), 1.0), k * step(-0.4, n.z)); }

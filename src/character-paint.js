@@ -20,7 +20,8 @@ varying vec4 vBody; varying vec3 vExtra;
 uniform float uTime;
 float pSkin = 0.0, pHair = 0.0, pShine = 0.0;
 float pH(float n) { return fract(sin(n * 127.1 + vWho.x * 311.7) * 43758.5453); }        // his own
-float pH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+// (the corner is rounded first: reached as i from one cell and as i + 1 from the next, it came out a hair different and the fract below jumped: a dashed line across a shirt)
+float pH2(vec2 p) { p = floor(p + 0.5); vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float pN(vec2 p) { vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); return mix(mix(pH2(i), pH2(i + vec2(1, 0)), f.x), mix(pH2(i + vec2(0, 1)), pH2(i + vec2(1, 1)), f.x), f.y); }
 float pIn(float d, float w) { return smoothstep(-w, w, d); }                                  // 1 inside (d > 0), an edge of 2 w
 float pDot(vec2 d, vec2 r) { d /= r; return exp(-dot(d, d)); }
@@ -29,11 +30,12 @@ float pStep(float a, float b, float x) { return clamp((x - a) / (b - a), 0.0, 1.
 
 /** Where the hair ends on the skin, by the angle from the face: the angle from the crown (the tables LINE_* of src/character-head.js). */
 float pHairline(float t, float style) {
-  if (style > 2.5 && style < 3.5) return mix(mix(mix(0.84, 0.93, pStep(0.0, 0.3, t)), 1.12, pStep(0.3, 0.6, t)), 1.85, pStep(0.6, 1.2, t));
-  if (style > 5.5) return mix(0.98, 1.9, pStep(0.5, 1.2, t));
+  float his = 0.10 * (pH(40.0) - 0.45) * smoothstep(1.0, 0.5, t) + 0.030 * sin(t * 13.0 + pH(41.0) * 6.0) - 0.05 * exp(-pow((t - 0.62) / 0.16, 2.0)) * vAge.y * pH(42.0);
+  if (style > 2.5 && style < 3.5) return his + mix(mix(mix(0.84, 0.93, pStep(0.0, 0.3, t)), 1.12, pStep(0.3, 0.6, t)), 1.85, pStep(0.6, 1.2, t));
+  if (style > 5.5) return his + mix(0.98, 1.9, pStep(0.5, 1.2, t));
   float a = mix(0.93, 0.99, pStep(0.0, 0.6, t));
   a = mix(a, 1.16, pStep(0.6, 0.92, t)); a = mix(a, style > 1.5 && style < 2.5 ? 1.6 : 1.80, pStep(1.0, 1.28, t));
-  a = mix(a, 1.45, pStep(1.36, 1.56, t)); a = mix(a, 1.95, pStep(1.74, 2.05, t)); return mix(a, 2.2, pStep(2.05, 2.7, t));
+  a = mix(a, 1.45, pStep(1.36, 1.56, t)); a = mix(a, 1.95, pStep(1.74, 2.05, t)); return his + mix(a, 2.2, pStep(2.05, 2.7, t));
 }
 
 void pFace(inout vec3 col, float w, float dist) {
@@ -48,19 +50,19 @@ void pFace(inout vec3 col, float w, float dist) {
   col *= 1.0 - 0.10 * smoothstep(-0.075, -0.10, f.y);                                         // under the chin
   // stubble or beard: from the ear down the jaw, round the mouth
   float jaw = max(smoothstep(-0.052 - 0.012 * (1.0 - smoothstep(0.02, 0.055, f.x)), -0.074, f.y), 0.0);
-  jaw = max(jaw, smoothstep(0.052, 0.060, f.x) * smoothstep(0.0, -0.02, f.y) * smoothstep(-0.02, -0.05, q.z)); 
+  jaw = max(jaw, smoothstep(0.050, 0.062, f.x) * smoothstep(-0.008, -0.034, f.y) * smoothstep(-0.02, -0.05, q.z)); 
   jaw = max(jaw, front * pDot(f - vec2(0.012, -0.055), vec2(0.019, 0.0062)) * 1.5);
   float whisk = max(vAge.z, vAge.y * smoothstep(0.35, 0.8, pH(5.0)) * 0.34 * smoothstep(-0.03, -0.06, f.y)), rough = dist < 6.0 ? pN(q.xy * vec2(900.0, 420.0)) : 0.5;
   col = mix(col, vHairC * (0.55 + 0.7 * rough), clamp(jaw * whisk * (0.70 + 0.7 * rough), 0.0, 0.95) * smoothstep(1.520, 1.545, q.y));
   if (front > 0.0) {
     // lips
-    float hw = 0.0235 * (0.92 + 0.18 * pH(7.0)), xn = f.x / hw, yl = f.y + 0.0685 + (0.0022 * pH(8.0) + 0.0009) * -xn * xn, full = 0.8 + 0.45 * pH(9.0) + 0.12 * fem, rest = max(1.0 - xn * xn, 0.0);
+    float hw = 0.0222 * (0.92 + 0.18 * pH(7.0)), xn = f.x / hw, yl = f.y + 0.0685 + (0.0026 * pH(8.0) + 0.0016) * -xn * xn, full = 0.8 + 0.45 * pH(9.0) + 0.12 * fem, rest = max(1.0 - xn * xn, 0.0);
     float up = 0.0060 * full * pow(rest, 0.8) * (1.0 - 0.28 * exp(-xn * xn * 30.0)), low = 0.0078 * full * pow(rest, 0.65);
     float lips = pIn(yl > 0.0 ? up - yl : low + yl, w + 0.0006) * step(xn, 1.0);
     vec3 lip = mix(deep * 1.12, skin * vec3(0.86, 0.56, 0.55), 0.5); lip = mix(lip, vec3(0.36, 0.05, 0.06), fem * step(0.72, pH(10.0)) * 0.55);
     lip *= yl > 0.0 ? 0.84 : 1.04 + 0.16 * pDot(vec2(f.x, yl + low * 0.5), vec2(0.010, 0.0022));
     col = mix(col, lip, lips * 0.88 * front);
-    col *= 1.0 - 0.72 * front * pLine(yl, 0.0004 + 0.0004 * rest, w + 0.0006) * smoothstep(1.12, 0.9, xn);
+    col *= 1.0 - 0.58 * front * pLine(yl, 0.0004 + 0.0004 * rest, w + 0.0006) * smoothstep(1.12, 0.9, xn);
     col *= 1.0 - 0.20 * front * pDot(vec2(f.x, yl + low + 0.0035), vec2(0.014, 0.0028));
     // nose: the nostrils, the crease of the wing, the soft side
     col *= 1.0 - 0.80 * front * pIn(1.0 - length((f - vec2(0.0066, -0.0448)) / vec2(0.0036, 0.0021)), 0.35 + w * 200.0) * step(q.z, -0.085);
@@ -72,18 +74,18 @@ void pFace(inout vec3 col, float w, float dist) {
       col *= 1.0 - 0.22 * (age - 0.45) * 2.0 * ln * smoothstep(5.0, 2.5, dist);
     }
     // eyes
-    float es = 0.96 + 0.14 * pH(11.0) + 0.05 * fem; vec2 e = (f - vec2(0.031, 0.0)) / es; e.y -= (pH(12.0) - 0.35) * 0.0022 * e.x / 0.0145;
+    float es = 1.03 + 0.12 * pH(11.0) + 0.06 * fem; vec2 e = (f - vec2(0.031, 0.0)) / es; e.y -= (pH(12.0) - 0.35) * 0.0022 * e.x / 0.0145;
     col *= 1.0 - 0.17 * pDot(e - vec2(-0.004, 0.004), vec2(0.019, 0.012));                      // the socket lies in the shade
     col *= 1.0 - 0.10 * (0.5 + age) * pDot(e - vec2(-0.002, -0.0115), vec2(0.011, 0.0035));
     float beat = uTime * (0.24 + 0.1 * pH(13.0)) + pH(14.0) * 10.0, fb = fract(beat) * 4.0 / (0.24 + 0.1 * pH(13.0)) * 0.25; // s since the last blink
     float shut = smoothstep(0.0, 0.07, fb) * smoothstep(0.20, 0.10, fb), a = e.x / 0.0148, arch = max(1.0 - a * a, 0.0);
-    float lidU = 0.0056 * pow(arch, 0.72) * (0.92 + 0.14 * pH(15.0)), lidL = -0.0044 * pow(arch, 0.9), top = mix(lidU, lidL + 0.0004, max(shut, 0.12 + 0.12 * age));
+    float lidU = (0.0057 + min(w * 0.55, 0.0016)) * pow(arch, 0.66) * (0.92 + 0.14 * pH(15.0)), lidL = -(0.0045 + min(w * 0.3, 0.0010)) * pow(arch, 0.85), top = mix(lidU, lidL + 0.0004, max(shut, 0.05 + 0.14 * age));
     float open = pIn(min(top - e.y, e.y - lidL), w * 0.7 + 0.00025) * step(abs(a), 1.0);
     float look = floor(uTime * 0.7 + pH(16.0) * 7.0); vec2 gaze = vec2((pH2(vec2(look, vWho.x * 91.0)) - 0.5) * 0.0036 * s, (pH2(vec2(look, vWho.x * 57.0)) - 0.6) * 0.0014);
     vec2 ir = e - gaze - vec2(-0.0003, 0.0005); float r = length(ir);
     float hue = pH(17.0); vec3 iris = lum < 0.20 || hue < 0.48 ? mix(vec3(0.045, 0.018, 0.008), vec3(0.13, 0.055, 0.020), pH(18.0)) : hue < 0.68 ? vec3(0.10, 0.20, 0.33) : hue < 0.84 ? vec3(0.10, 0.17, 0.09) : vec3(0.17, 0.12, 0.05);
     iris *= 0.75 + 0.8 * smoothstep(0.004, -0.004, ir.y) * smoothstep(0.0022, 0.005, r);
-    vec3 ball = mix(vec3(0.66, 0.62, 0.59), vec3(0.62, 0.42, 0.38), smoothstep(0.55, 1.05, abs(a)) * 0.6) * (0.52 + 0.48 * smoothstep(0.0, 0.0045, top - e.y));
+    vec3 ball = mix(vec3(0.74, 0.70, 0.67), vec3(0.66, 0.46, 0.42), smoothstep(0.55, 1.05, abs(a)) * 0.6) * (0.52 + 0.48 * smoothstep(0.0, 0.0045, top - e.y));
     ball = mix(ball, iris, pIn(0.0061 - r, w * 0.6 + 0.0004)); ball *= 1.0 - 0.55 * pLine(r - 0.0059, 0.0003, 0.0009 + w);
     ball = mix(ball, vec3(0.006), pIn(0.0025 - r, w * 0.6 + 0.0003));
     ball += vec3(0.75, 0.8, 0.85) * pIn(0.0010 - length(vec2(q.x, f.y) - vec2(0.031 * s + 0.0019, 0.0024)), w * 0.6 + 0.0003);
@@ -92,7 +94,7 @@ void pFace(inout vec3 col, float w, float dist) {
     col *= 1.0 - 0.30 * front * pLine(e.y - lidU - 0.0030 - 0.0008 * age, 0.0002, 0.0011 + w) * smoothstep(1.15, 0.7, abs(a)) * (0.4 + 0.6 * pH(19.0));
     col *= 1.0 - 0.18 * front * pLine(e.y - lidL, 0.0002, 0.0009 + w) * smoothstep(1.05, 0.8, abs(a));
     // brows
-    float t = (f.x - 0.0105) / 0.0385, thick = (0.0027 + 0.0016 * vAge.y) * (0.75 + 0.5 * pH(20.0)) * smoothstep(-0.05, 0.12, t) * (1.0 - 0.72 * smoothstep(0.45, 1.0, t));
+    float t = (f.x - 0.0105) / 0.0385, thick = (0.0030 + 0.0017 * vAge.y) * (0.75 + 0.5 * pH(20.0)) * smoothstep(-0.05, 0.12, t) * (1.0 - 0.72 * smoothstep(0.45, 1.0, t));
     float by = f.y - 0.0168 - 0.0045 * pH(21.0) * fem - (0.0052 + 0.002 * fem) * sin(min(t, 1.0) * 2.1), hairs = dist < 5.0 ? pN(vec2((f.x + by * 0.9) * 1100.0, by * 260.0)) : 0.5;
     col = mix(col, vHairC * 0.62 + skin * 0.06, front * step(0.0, t) * step(t, 1.0) * pIn(thick - abs(by), 0.0011 + w) * (0.52 + 0.48 * hairs) * 0.9);
     if (fair > 0.5 && pH(22.0) > 0.8 && dist < 5.0) col *= 1.0 - 0.20 * smoothstep(0.76, 0.86, pN(q.xy * 620.0)) * smoothstep(-0.055, -0.02, f.y) * smoothstep(0.012, -0.005, f.y);
@@ -100,7 +102,7 @@ void pFace(inout vec3 col, float w, float dist) {
   // the scalp: hair begins softly on the skin, before what stands up from it
   if (vWho.w > 0.5) {
     float t = abs(atan(q.x, -(q.z + 0.002) * 0.78)), ph = acos(clamp((q.y - 1.648) / 0.1185, -1.0, 1.0)), n = dist < 8.0 ? pN(vec2(t * 95.0, ph * 26.0)) : 0.5;
-    float on = smoothstep(0.075, -0.05, ph - pHairline(t, vWho.w) + (n - 0.5) * 0.12) * smoothstep(1.55, 1.58, q.y);
+    float on = smoothstep(0.10, -0.07, ph - pHairline(t, vWho.w) + (n - 0.5) * 0.16) * smoothstep(1.55, 1.58, q.y);
     col = mix(col, vHairC * (0.6 + 0.5 * n), on * (vWho.w > 4.5 && vWho.w < 5.5 ? 0.86 : 0.96));
     pHair = on; col *= 1.0 - 0.18 * (1.0 - on) * smoothstep(0.24, 0.02, ph - pHairline(t, vWho.w)) * step(t, 1.4) * (vWho.w > 4.5 && vWho.w < 5.5 ? 0.3 : 1.0);
   }
@@ -114,8 +116,8 @@ void pStrands(inout vec3 col, inout float h, float dist) {
   vec2 k = curl > 0.5 ? vec2(170.0, 34.0) : vec2(420.0, 2.6), p = vec2((x + bend) * k.x, u * k.y + vWho.x * 40.0);
   float n = pN(p), big = pN(p * vec2(0.22, 0.8) + 7.0), fine = dist < 4.0 ? pN(p * vec2(2.7, 1.3) + 3.0) : 0.5;
   if (u > 0.70 && u < 1.5 && u > 1.0 - 0.27 * (0.25 * n + 0.75 * big) - (dist > 14.0 ? -0.2 : 0.0)) discard;
-  float v = (n * 0.5 + big * 0.3 + fine * 0.2);
-  col *= 0.58 + 0.84 * v; col *= mix(0.80, 1.06, smoothstep(0.0, 0.35, u)); col += col * 0.25 * smoothstep(0.62, 0.8, big) * vec3(1.1, 0.95, 0.8);
+  float v = (n * 0.5 + big * 0.3 + fine * 0.2), clump = pN(vec2(x * 46.0 + vWho.x * 9.0, u * 1.4));
+  col *= 0.50 + 1.0 * v; col *= 0.72 + 0.56 * clump; h += clump * 0.0055; col *= mix(0.80, 1.06, smoothstep(0.0, 0.35, u)); col += col * 0.25 * smoothstep(0.62, 0.8, big) * vec3(1.1, 0.95, 0.8);
   h += (n * 0.0016 + big * 0.0042 + fine * 0.0005) * (curl > 0.5 ? 1.8 : 1.0);
   pHair = 1.0;
 }
@@ -124,7 +126,8 @@ void pStrands(inout vec3 col, inout float h, float dist) {
 float pFold(vec2 p, float turn, float stretch) { float n = pN(vec2(p.x + p.y * turn, p.y - p.x * turn * 0.3) * vec2(11.0, 11.0 * stretch) + vWho.x * 50.0); n = sin(3.14159 * n); return n * n * (0.4 + 0.6 * n); }
 
 void pCloth(inout vec3 col, inout float h, float w, float dist) {
-  float slot = vWho.y; vec3 q = vBody.xyz; vec2 c = q.xz - vExtra.xz; float ang = atan(c.x, -c.y), side = sign(vExtra.x), around = ang * (slot < 2.5 || (slot > 11.5 && slot < 14.5) || slot == 5.0 ? 0.135 : 0.055);
+  float slot = vWho.y; vec3 q = vBody.xyz; if (q.y > 1.39 && slot != 3.0) q.y -= clamp(q.z - 0.03, -0.09, 0.09) * 0.27 * smoothstep(1.40, 1.47, q.y); // (NECKLINE: tilted by settle() in src/character.js)
+  vec2 c = q.xz - vExtra.xz; float ang = atan(c.x, -c.y), side = sign(vExtra.x), around = ang * (slot < 2.5 || (slot > 11.5 && slot < 14.5) || slot == 5.0 ? 0.135 : 0.055);
   float topK = mod(vWho.z, 16.0), botK = floor(vWho.z / 16.0), fine = smoothstep(6.5, 3.0, dist), mid = smoothstep(14.0, 8.0, dist);
   bool torso = slot == 2.0 || slot == 14.0 || slot == 12.0, arm = slot == 3.0 || slot == 4.0, legs = slot == 6.0 || slot == 7.0 || slot == 15.0 || (slot == 5.0 && q.y < 1.0);
   bool upper = torso || arm;
@@ -135,18 +138,18 @@ void pCloth(inout vec3 col, inout float h, float w, float dist) {
     float elbow = exp(-pow((q.y - 1.125) / 0.075, 2.0)), cuff = exp(-pow((q.y - 0.945) / 0.045, 2.0)), pit = smoothstep(1.27, 1.38, q.y);
     f = 0.0065 * elbow * pFold(s * vec2(1.0, 1.0), 0.8 * side, 2.6) + 0.005 * cuff * pFold(s, 0.12, 4.0) + 0.0055 * pit * pFold(s, -1.5 * side, 1.2) + 0.0018 * pFold(s, 0.9, 1.0);
     if (slot == 4.0 && q.y < 0.965) { rib = topK == 1.0 || topK == 2.0 || topK == 9.0 ? 1.0 : 0.0; line = max(line, pLine(q.y - 0.956, 0.0007, 0.0012 + w)); }
-    if (slot == 3.0 && q.y < 1.262 && q.y > 1.23) line = max(line, 0.7 * pLine(q.y - 1.246, 0.0006, 0.0012 + w)); // the hem of a short sleeve
+    if (slot == 3.0 && (topK < 0.5 || topK > 7.5) && q.y < 1.262 && q.y > 1.23) line = max(line, 0.7 * pLine(q.y - 1.246, 0.0006, 0.0012 + w)); // the hem of a short sleeve
   } else if (torso) {
     float cs = smoothstep(-0.05, 0.05, q.x), waist = exp(-pow((q.y - 1.04) / 0.085, 2.0)), pit = smoothstep(1.20, 1.36, q.y) * smoothstep(0.07, 0.15, abs(q.x)), hang = smoothstep(1.30, 1.0, q.y);
     f = 0.0075 * waist * mix(pFold(s, -0.35, 2.6), pFold(s, 0.35, 2.6), cs) + 0.007 * pit * pFold(s, 1.3 * sign(q.x), 1.1) + 0.0050 * hang * pFold(s * vec2(1.4, 0.45), 0.15, 0.5) + 0.0016 * pFold(s * 1.7, 0.7, 1.0);
-    line = max(line, 0.8 * pLine(q.y - 0.925, 0.0006, 0.0012 + w) * step(topK, 0.5) + 0.6 * pLine(abs(ang) - 1.571, 0.004, 0.008) * mid);
+    line = max(line, 0.8 * pLine(q.y - 0.925, 0.0006, 0.0012 + w) * step(topK, 0.5) + 0.6 * pLine(abs(ang) - 1.571, 0.004, 0.008) * mid * step(q.y, 1.36));
     if (topK == 1.0) { // hoodie: ribbed hem, the pocket, the cords
-      rib = smoothstep(0.956, 0.95, q.y); line = max(line, pLine(q.y - 0.953, 0.0008, 0.0015 + w));
-      if (q.z < 0.0) { float px = 0.118 - max(q.y - 1.04, 0.0) * 0.5, e1 = pLine(abs(q.x) - px, 0.0007, 0.0014 + w) * step(0.975, q.y) * step(q.y, 1.145), e2 = pLine(q.y - 1.145, 0.0007, 0.0014 + w) * step(abs(q.x), px); line = max(line, max(e1, e2)); h += 0.0022 * smoothstep(px, px - 0.012, abs(q.x)) * step(0.97, q.y) * step(q.y, 1.145);
+      rib = smoothstep(0.960, 0.944, q.y); line = max(line, pLine(q.y - 0.953, 0.0008, 0.0015 + w));
+      if (q.z < 0.0) { float px = 0.118 - max(q.y - 1.04, 0.0) * 0.5, e1 = pLine(abs(q.x) - px, 0.0007, 0.0014 + w) * step(0.975, q.y) * step(q.y, 1.145), e2 = pLine(q.y - 1.145, 0.0007, 0.0014 + w) * step(abs(q.x), px); line = max(line, max(e1, e2)); h += 0.0022 * smoothstep(px, px - 0.012, abs(q.x)) * smoothstep(0.968, 0.980, q.y) * smoothstep(1.150, 1.140, q.y);
         float cord = pLine(abs(q.x) - 0.036 - 0.004 * sin(q.y * 40.0), 0.0022, 0.0012 + w) * step(1.30 + 0.03 * sign(q.x), q.y) * step(q.y, 1.46); col = mix(col, vec3(0.62, 0.60, 0.56), cord * 0.9); h += cord * 0.003; }
     } else if (topK == 2.0) { rib = smoothstep(0.958, 0.95, q.y) + smoothstep(1.445, 1.452, q.y); line = max(line, 0.6 * pLine(q.y - 0.954, 0.0008, 0.0015 + w)); }
     else if (topK == 0.0 || topK == 8.0) line = max(line, 0.8 * pLine(q.y - 1.462, 0.0006, 0.0012 + w));
-    if (q.z < 0.0 && (topK == 3.0 || topK == 4.0 || topK == 5.0 || topK == 7.0) && slot != 14.0) { // buttons; a breast pocket
+    if (q.z < 0.0 && (topK == 3.0 || topK == 4.0 || topK == 5.0 || topK == 7.0) && (slot != 14.0 || q.y > 0.98)) { // buttons; a breast pocket
       float by = mod(q.y - 0.02, 0.085) - 0.0425; float b = pIn(0.0052 - length(vec2(q.x, by)), 0.0006 + w) * step(0.95, q.y) * step(q.y, 1.44); col = mix(col, topK == 7.0 ? vec3(0.03, 0.025, 0.02) : vec3(0.62, 0.60, 0.55), b * 0.9 * mid); h += b * 0.0016;
       if (topK != 7.0) { vec2 pk = abs(vec2(q.x + 0.082, q.y - 1.265)) - vec2(0.048, 0.055); float bx = max(pk.x, pk.y); line = max(line, pLine(bx, 0.0006, 0.0013 + w) * step(topK, 5.5)); }
     }
@@ -163,7 +166,7 @@ void pCloth(inout vec3 col, inout float h, float w, float dist) {
       float worn = q.z < 0.02 ? smoothstep(0.045, 0.0, abs(abs(q.x) - 0.095)) * (0.8 * exp(-pow((q.y - 0.70) / 0.12, 2.0)) + 0.5 * knee) : 0.0;
       col = mix(col, col * 1.45 + 0.035, worn * (0.35 + 0.65 * pH(30.0)) * (0.7 + 0.6 * pN(s * 60.0)));
       col *= 1.0 + fine * 0.22 * (pN(vec2(around * 900.0, q.y * 260.0)) - 0.5) + fine * 0.10 * sin((around + q.y) * 3800.0) * step(dist, 2.5);
-      col = mix(col, vec3(0.42, 0.24, 0.10), 0.5 * fine * line * step(0.4, fract(q.y * 220.0 + around * 220.0)));
+      col = mix(col, vec3(0.42, 0.24, 0.10), 0.5 * fine * line * step(0.4, fract(q.y * 220.0 + around * 220.0)) * smoothstep(2.6, 1.4, dist));
     }
   } else { h += 0.0; if (slot == 5.0) f = 0.0075 * pFold(vec2(around * 1.5, q.y * 0.35), 0.05, 0.4); }
   if (upper) {
@@ -225,6 +228,7 @@ export const GLOW = /* glsl */ `
   vec3 cloth = mix(diffuseColor.rgb, vec3(0.5), 0.35 * (1.0 - pSkin) * (1.0 - 0.75 * pHair));
   totalEmissiveRadiance += cloth * edge * (1.0 - 0.55 * pSkin) * (0.16 * lookSky(vec3(n.x, max(n.y, 0.25), n.z)) + skySunC * (0.55 * behind * skySunVis * max(ndl + 0.55, 0.0)));
   if (lookState.x > 0.05 && lookState.y > 0.5 && edge > 0.03) totalEmissiveRadiance += cloth * edge * 0.6 * (0.55 + 0.45 * n.y) * lookLampLight(cameraPosition + E * length(vViewPosition), vec3(n.x, 0.5, n.z));
+  totalEmissiveRadiance += diffuseColor.rgb * (skySunC * skySunVis * 0.085 * smoothstep(0.25, -0.55, ndl) + 0.05 * lookSky(vec3(n.x, 0.35, n.z)));
   if (pSkin > 0.0) totalEmissiveRadiance += pSkin * diffuseColor.rgb * vec3(1.0, 0.42, 0.28) * skySunC * skySunVis * 0.11 * smoothstep(-0.45, 0.05, ndl) * smoothstep(0.55, 0.05, ndl);
   vec3 half_ = normalize(skySun - E); float spec = max(dot(n, half_), 0.0);
   totalEmissiveRadiance += skySunC * skySunVis * step(0.0, ndl) * (pSkin * 0.018 * pow(spec, 22.0) + pShine * 0.12 * pow(spec, 40.0));

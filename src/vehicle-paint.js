@@ -422,7 +422,7 @@ const FRAG_OUT = /* glsl */`
         outgoingLight += thru + vehUpright * 0.012;
         if (vWho.x > 0.5) { // the driver, and who sits beside
           vec3 head = big ? vec3(-0.62, belt, vLoc.z + 1.4) : vec3(-0.37, belt + 0.22, seat + 0.21); float wide = 0.6 * vDist * max(fwidth(V.x) + fwidth(V.y) + fwidth(V.z), 1e-4) + 0.002;
-          vec4 p = sitterSeen(vLoc, L, head, 0.0, vSeed, wide);
+          vec4 p = sitterSeen(vLoc, L, head, 0.0, vSeed, wide); if (big) p.a *= smoothstep(-0.60, -0.57, vLoc.y - belt); // (below: behind the dashboard)
           if (!big && vWho.y > 0.5) { vec4 q = sitterSeen(vLoc, L, vec3(-head.x, head.yz), 1.0, vSeed, wide); p = L.x > 0.0 ? mix(q, p, p.a) : mix(p, q, q.a); }
           outgoingLight = mix(outgoingLight, p.rgb, p.a);
         }
