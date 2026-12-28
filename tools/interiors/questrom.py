@@ -1,13 +1,17 @@
-"""595 Commonwealth Avenue, the business school: entrance hall, atrium and the second floor, drawn by hand.
+"""595 Commonwealth Avenue, the business school: entrance hall, atrium and the floors round it, drawn by hand.
 
 READ from the school's own floor maps and from photographs: where the rooms, stairs, lifts and the atrium lie, and what they look
-like. What is estimated or not known is listed item by item in refs/survey/questrom-inside.md. The floors above stay closed: stairs
-and lifts end on the second floor.
+like. What is estimated or not known is listed item by item in refs/survey/questrom-inside.md.
 
-Plan: u east from Silber Way, v into the block from the avenue. Floor 0 is the school's first floor, floor 1 its second (4.5 m).
+Plan: u east from Silber Way, v into the block from the avenue. Floor k (0, 1, ...) is the school's floor k + 1; LEVEL has its height.
 
-The atrium is one cell as high as the first two floors, without a ceiling; what is over it (four more floors of brick parapets,
-flags and closed galleries, the glass roof) is drawn as one mesh, see _questrom_atrium.py. Round it lie the halls of both floors.
+The atrium is one cell from the ground to the glass, without a ceiling. Round it lie the halls and galleries of every floor, cells of
+their own; its brick parapets are its wall, open from SILL over each gallery's floor on, so that what stands on a gallery is left
+out of a view from below. TOP is the highest floor that is open: over it stand closed galleries (_questrom_atrium.py) and the
+stairs have a cord. Floor by floor: _questrom_rooms.py and _questrom_ground.py (1), _questrom_second.py, _questrom_third.py,
+_questrom_fourth.py, _questrom_fifth.py, _questrom_sixth.py. From the third up each has shell(H), all its cells and openings, among
+them "north gallery n", "south gallery n", "west lift hall n", "west stair n", "east lift hall n", "east stair n" (_questrom_spine.py
+makes them), and build(H), what stands in them. All stairs but the library's, the lifts and the atrium are drawn here.
 """
 import math
 
@@ -25,8 +29,12 @@ UP = 4.5                                                  # m: the second floor
 H1, H2 = 3.7, 2.75                                        # clear heights of the halls of the two floors
 ROOM = 3.1                                                # and of the classrooms
 G = 0.08                                                  # m between two cells of one open space
-UPPER = (7.99, 11.47, 14.96, 18.45)                       # the closed floors
-SKY = 21.7                                                # the glass over the atrium
+UPPER = (8.155, 11.81, 15.465, 19.12)                     # floors 3 to 6: 3.655 m apart, as the rows of windows are drawn outside
+LEVEL = (0.0, UP, *UPPER)
+TOP = 3                                                   # the highest floor one can go to
+MAIN = 3                                                  # the main stair ends here: on the map of floor 4 rooms lie in its place
+SILL = 0.97                                               # m: how high the parapet round the atrium is a wall
+SKY = 22.4                                                # the glass over the atrium
 A0, A1, B0, B1 = 54.75, 76.8, 16.3, 27.7                  # the atrium's opening, 0.9 m wider between M0 and M1
 M0, M1, WIDE = 61.6, 70.0, 0.9
 ATRIUM = [(A0, B0), (M0, B0), (M0, B0 - WIDE), (M1, B0 - WIDE), (M1, B0), (A1, B0), (A1, B1), (M1, B1), (M1, B1 + WIDE), (M0, B1 + WIDE), (M0, B1), (A0, B1)]
@@ -60,13 +68,14 @@ class House(cds.House):
     def join(self, a, b, y0, y1, only=None, mat="qu_panel"):
         return super().join(a, b, y0, y1, only, mat)
 
-    def melt(self, hall, a, b, y0, y1, floor=None):
+    def melt(self, hall, a, b, y0, y1, floor=None, sill=0.0):
         """The atrium's cell and the two halls round it are one space: nothing is left standing where their corners meet,
-        neither the ends of walls nor their posts. floor: what fills the slits between the cells there."""
+        neither the ends of walls nor their posts. floor: what fills the slits between the cells there. sill: the wall between
+        the atrium and the two stays up to that height."""
         near = lambda p: min(self._to_line(p, ATRIUM[i - 1], ATRIUM[i]) for i in range(len(ATRIUM))) < 0.13
         for r in (a, b):
             for e, f, lo, hi in self.shared(hall, r):
-                self.hole(hall, r, e, f, lo, hi, y0, y1, "qu_cream", (True, True))
+                self.hole(hall, r, e, f, lo, hi, y0 + sill, y1, "qu_cream", (True, True))
         for e, f, lo, hi in self.shared(a, b):
             p, _, _, d, _ = a.edge(e)
             ends = [near((p[0] + d[0] * t, p[1] + d[1] * t)) for t in (lo, hi)]
@@ -77,10 +86,11 @@ class House(cds.House):
                 if not (near(p) and near(q)):
                     continue
                 at = 0.0
-                for o in sorted((o for o in r.openings[e] if abs(o[2] - y0) < 1e-3), key=lambda o: o[0]) + [None]:
+                low = y0 + (0.0 if min((abs(o[2] - y0) for o in r.openings[e]), default=9) < 1e-3 else sill)       # the joint between the two halls, or a side of the atrium
+                for o in sorted((o for o in r.openings[e] if abs(o[2] - low) < 1e-3), key=lambda o: o[0]) + [None]:
                     to = o[0] if o else L
                     if 1e-3 < to - at < 0.2:
-                        r.openings[e].append((at, to, y0, y1, r.openings[e][0][4]))
+                        r.openings[e].append((at, to, low, y1, r.openings[e][0][4]))
                     at = o[1] if o else L
         if floor:
             big = ring_off(ATRIUM, -G)
@@ -257,7 +267,7 @@ class House(cds.House):
         self.I.stair_runs.append((m, rooms or (r,)))
         with self.I.frame(r, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, rot, y - r.y) as f:
             f.box("qu_white", -0.34, 0.60, 0.02, 0.34, 0.90, 0.035)
-            self.I._letters(f, "FLOORS 3 - 6", 0, 0.80, 0.0, 0.56, 0.055, 0.044, mat="qu_ink"), self.I._letters(f, "CLOSED TODAY", 0, 0.69, 0.0, 0.56, 0.055, 0.044, mat="qu_red")
+            self.I._letters(f, f"FLOORS {TOP + 1} - 6" if TOP < 5 else "FLOOR 6", 0, 0.80, 0.0, 0.56, 0.055, 0.044, mat="qu_ink"), self.I._letters(f, "CLOSED TODAY", 0, 0.69, 0.0, 0.56, 0.055, 0.044, mat="qu_red")
 
     def steps_up(self, m, u0, v0, u1, v1, y0, y1, n, up=1, slab=0.3):
         """A flight nobody walks on, along v: up 1 into the block, -1 towards the avenue."""
@@ -274,16 +284,24 @@ class House(cds.House):
 
 
 def build(I, b):
-    I.floor(0, 0.0, H1, "1")
-    I.floor(1, UP, H2, "2")
+    from . import _questrom_atrium as atrium, _questrom_ground as ground, _questrom_rooms as rooms, _questrom_second as second, _questrom_third as third
+    for k, y in enumerate(LEVEL):
+        I.floor(k, y, H2 if k else H1, str(k + 1))
     H = House(I, b)
-    from . import _questrom_atrium as atrium, _questrom_rooms as rooms, _questrom_second as second, _questrom_ground as ground
+    over = (third,)                                       # floors 3 to TOP; imported by name, as make_interiors.py looks there for what has changed
     rooms.windows(H)
     rooms.shell(H)
     ground.shell(H)
+    for n, m in enumerate(over, 3):
+        m.shell(H)
+        y = LEVEL[n - 1]
+        H.melt(H.r["atrium"], H.r[f"south gallery {n}"], H.r[f"north gallery {n}"], y, y + H2 - 0.01, sill=SILL)
+    rooms.lifts(H)
     rooms.stairs(H)
     rooms.finishes(H)
     atrium.build(H)
     rooms.first(H)
     ground.build(H)
     second.build(H)
+    for m in over:
+        m.build(H)
