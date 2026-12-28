@@ -13,6 +13,9 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
 - Restaurants of Commonwealth Avenue east of the bridge and of Kenmore Square: `food_east.py` (whole ground floors: the hotel's sushi bar and
   oyster house, pizza, the Yemeni kitchen, hot pot at 580, 636 Beacon, the four shops of Warren Towers), `_food_shops.py` (shops inside houses that another module draws:
   the parking house way/468538536, 708 to 714, burgers, doughnuts, the tap room and the tandoor), `_food_kit.py` (laying out by hand), `_food_east_kit.py` (furniture).
+- Large halls of residence in the east: `dorms_east.py` (Beacon Street's wedge, 91 and 140 Bay State Road, the former hotel at 575, 14 and 22 Buswell
+  Street), rooms in `_dorm_rooms.py`; Warren's shared rooms are `warren_shared()` in `food_east.py`. Sources: `refs/survey/dorms-inside.md`.
+  The lobby at 575 stands on a deck: `LEVEL` in `_format.py` lifts the whole inside, and in its plan heights count from the deck.
 - Apartment buildings and shops (`flats_shops.py`, 12), other generic buildings (`generic.py`, 15) and the School of Theology (`theology.py`),
   2026-12-26. The two open arcades beside it (way/1007090934, way/1007090938) have nothing inside.
 - Food places of Commonwealth Avenue west of the bridge (2026-12-27): nine buildings in `food_west.py`; in the auto buildings and the
