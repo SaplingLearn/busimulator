@@ -71,7 +71,7 @@ holds 9,294 of 12,000.
 
 - `src/parked-bikes.js` here is a stand-in: **take crew vehicles' file**. It reads the same items (`rack`, `ring`, `dock`; +z is the
   side a dock's bike stands on, 0.75 m out); `it.side` says on which sides of a rack there is room.
-- **`BIKE_SHARE` in `src/furniture/shared.js`** has the colours of docks, pay post, panel and share bikes (dark green, cream). Crew vehicles has a
+- **`BIKE_SHARE` in `src/furniture/shared.js`** has the colours of docks, pay post, panel and share bikes (until 27 December 2026 an invented dark green; now the real scheme's colours without its marks: `refs/survey/bike-share.md`). Crew vehicles has a
   constant `SHARE_BLUE` in `src/bicycle.js`: it must read this one, or the bikes turn blue again.
 - `src/player.js`: a bike rolls out the other way when the end the rider stands at is shut.
 - `src/people-places.js` no longer has `docks`, `dockRows`, `parked`; `src/people.js` no longer draws racks, benches, docks or parked bikes.
