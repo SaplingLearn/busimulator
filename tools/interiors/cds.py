@@ -173,11 +173,11 @@ class House:
 
     def window(self, facing, c, lo, hi, y0, y1, bars=1.7, panel=0.0):
         """Glass of the outer wall between lo and hi along it: the facade is glass from slab to slab, its own windows are
-        cut here to the rooms behind. facing: "s", "n", "w", "e"; c: where the wall stands; panel: opaque share of a bay."""
+        cut here to the rooms behind. facing: "s", "n", "w", "e", or degrees; c: where the wall stands, or the pane's middle (u, v); panel: opaque share of a bay."""
         self.win += 1
         mid = (lo + hi) / 2
-        u, v = (mid, c) if facing in "sn" else (c, mid)
-        self.b.windows.append(_facade.Window(self.win, u, v, hi - lo, y0, y1, {"s": 0.0, "e": 90.0, "n": 180.0, "w": 270.0}[facing], "glass", 0 if y0 < 4 else 1))
+        u, v = c if isinstance(c, tuple) else (mid, c) if facing in "sn" else (c, mid)
+        self.b.windows.append(_facade.Window(self.win, u, v, hi - lo, y0, y1, {"s": 0.0, "e": 90.0, "n": 180.0, "w": 270.0}.get(facing, facing), "glass", 0 if y0 < 4 else 1))
 
         def draw(m, o):
             W, z1 = o.w, -o.gap + 0.17

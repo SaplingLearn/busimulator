@@ -1,4 +1,5 @@
 """Buildings with class rooms: the two college buildings of the row and three more."""
+from .._plans import beside_doors
 from .base import Plan
 from .looks import look
 
@@ -170,8 +171,7 @@ def hotel_school(I, b):
 def law_library(I, b):
     """way/29936567: the wing of the law library, two high floors over the ground floor, the top one under curved north lights.
     A hall behind the glass front, reading rooms with stacks on both sides of the stair, seminar rooms and offices to the front."""
-    from .._food_kit import glass_over
-    glass_over(b)                                                # the front is one pane with the door in it
+    beside_doors(b)                                              # the front is one pane with the door in it
     P = Plan(I, b, look(floor={"hall": "parquet", "way": "auto_carpet_wine", "office": "auto_carpet_wine", "class": "auto_carpet_sand"}, wall={"way": "paint_cream", "hall": "paint_cream"}, columns="round", column=0.5,
                         accents={"hall": "auto_navy", "class": "auto_navy", "office": "auto_sand"}, lamp={"hall": ("auto_ring", 4.4, 4.4, None)}, leaf="door_oak", frame="oak_dark", rail="walnut",
                         seats=("#273B57", "#7A2E2E", "#C9B68F"), woods=("#7A4F31", "#A06B42"), pots=("#B99243", "#273B57", "#EFE7D6")))

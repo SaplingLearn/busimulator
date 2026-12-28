@@ -438,7 +438,7 @@ def warren(I, b):
     Where they lie: refs/survey/warren-today.md (metres from the west corner; here u runs from the east)."""
     P = House(I, b, "T7", "U4", "S")
     P.floors((0.0, 4.1))
-    glass_over(b)
+    _plans.beside_doors(b)
     P.inner = four(0.3, 0.3, 165.8, 35.0)                          # the whole podium; the outline is that of one of its parts
     staff = dict(KITCHEN, h=3.0)
     c = P.room(0, "coffee house", "room", None, coffee_house, opts=fin("east_boards_dark", "#E9E2D3/plaster", "#3A3D3A/plaster", "oak_dark", walls={"back": "#1F4A38/plaster", "left": "east_slats_dark"}), poly=four(*(0.5, 0.36, 20.6, 11.0)))

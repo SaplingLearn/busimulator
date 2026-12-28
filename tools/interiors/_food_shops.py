@@ -9,8 +9,8 @@ from . import _sets
 from ._block import G
 from ._builder import PlanError
 from ._facade import Window
-from ._plans import ccw, meet, area
-from ._food_kit import KITCHEN, WASH, Guests, behind, booths, chairs, ends, fin, glass_over, kitchen, lamps, run, stools, table, washroom
+from ._plans import area, beside_doors, ccw, meet
+from ._food_kit import KITCHEN, WASH, Guests, behind, booths, chairs, ends, fin, kitchen, lamps, run, stools, table, washroom
 
 
 def four(u0, v0, u1, v1):
@@ -36,7 +36,7 @@ PARKING = 20.6, 9.0               # what the shops take of its front: up to u, v
 def parking_shops(I, b):
     """Coffee and bagels, and a Thai noodle shop, side by side between the sidewalk and the parked cars."""
     U, V = PARKING
-    glass_over(b)
+    beside_doors(b)
     c = room(I, "coffee and bagels", four(0.42, 0.35, 13.5, V - 0.12), fin("east_check_yellow", "#F3E9D6/plaster", "ceiling_white", "oak_dark", dado=("#5A2D22/wood", 1.05), walls={"back": "east_tile_cream"}), y=0.0, h=3.6)
     t = room(I, "Thai noodles", four(13.62, 0.35, U - 0.12, V - 0.12), fin("east_boards_red", "#1F3F7A/plaster", "#EDE3CC/plaster", "#4A2E22/wood", walls={"back": "east_tile_white", "right": "#E3B04B/plaster"}), y=0.0, h=3.6)
     I.entry(c, b.doors[0]), I.entry(t, b.doors[1])
