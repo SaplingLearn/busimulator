@@ -206,7 +206,7 @@ void main() {
     a.key = glassKey(vWho.z, vWho.w + up * a.storey, vWho.y);
     vec3 T = vec3(vDim.z, 0.0, vDim.w), V = vEye / dist;
     a.V = vec3(dot(V, T), V.y, -abs(dot(V, vec3(-T.z, 0.0, T.x))));
-    a.V.z = min(a.V.z, -0.004); a.eye = dist; a.built = vLit * glassInsideInfo.w; a.at = cameraPosition + vEye; a.T = T.xz;
+    a.V.z = min(a.V.z, -0.004); a.eye = dist; a.built = vLit * glassInsideInfo.w; a.life = glassLevel > 2; a.at = cameraPosition + vEye; a.T = T.xz;
     a.px = max(length(vec2(atX.x, atY.x)), length(vec2(atX.y, atY.y))) * 1.15;
     float glass = 1.0;
     if (a.band < ${ATLAS_BANDS}) { // painted sash bars and frames stay dark

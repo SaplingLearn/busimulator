@@ -102,8 +102,19 @@ export function toPane(p, x, z, y = p.y0) {
   return Math.hypot(dx - ex * t, dz - ez * t, y > p.y1 ? y - p.y1 : y < p.y0 ? p.y0 - y : 0);
 }
 
-/** inner: the scene of the insides; uniforms: its light (src/interiors.js); quality(): the preset's name, now. */
-export function createGlassInside({ renderer, inner, uniforms, quality }) {
+/**
+ * How much of the built room the walls show, and how much a lit window over them adds. night: 0 .. 1; shops: how much of the light of shops and halls is on.
+ * While that is on, the walls show all of it: the lamps in there burn whether or not this very window is one of the lit ones, and one room is never
+ * bright behind one pane and black behind the next. Late at night only the lit windows do, so no front lights up because somebody walks past.
+ */
+export function sharesOf(night, shops, out) {
+  const open = Math.min(1, Math.max(0, (shops - 0.2) / 0.8)); // (a fifth of it stays on all night)
+  out.wall = (1 - night) * DAY + night * LAMPS * open; out.lit = night * LAMPS * (1 - open);
+  return out;
+}
+
+/** inner: the scene of the insides; uniforms: its light (src/interiors.js); quality(): the preset's name, now; shops: the uniform glassShops. */
+export function createGlassInside({ renderer, inner, uniforms, quality, shops }) {
   const at = new Float32Array(QUADS * 12), what = new Float32Array(QUADS * 16), index = new Uint16Array(QUADS * 6);
   for (let q = 0; q < QUADS; q++) index.set([0, 1, 2, 0, 2, 3].map((v) => q * 4 + v), q * 6);
   const g = new THREE.BufferGeometry(), aAt = new THREE.BufferAttribute(at, 3), aWhat = new THREE.BufferAttribute(what, 4);
@@ -130,7 +141,7 @@ export function createGlassInside({ renderer, inner, uniforms, quality }) {
   inner.add(marks);
 
   let into = null, n = 0, pull = 1; // pull: how much of their reach the panes have, by what they cost
-  const shown = []; // the Insides in the last picture
+  const shown = [], share = { wall: 0, lit: 0 }; // shown: the Insides in the last picture
   const chosen = [], ways = [], black = new THREE.Color(), was = new THREE.Color(), dim = new THREE.Color(), sky = new THREE.Color(), rect = [0, 0, 0, 0], WHOLE = [-1, -1, 1, 1];
   const numbers = { calls: 0, tris: 0, houses: 0, ms: 0 };
 
@@ -250,7 +261,8 @@ export function createGlassInside({ renderer, inner, uniforms, quality }) {
       renderer.setRenderTarget(target);
 
       insideUniforms.glassInside.value = into.texture;
-      insideUniforms.glassInsideInfo.value.set(w / wide, 1 / w, (1 - night) * DAY, night * LAMPS);
+      sharesOf(night, shops.value, share);
+      insideUniforms.glassInsideInfo.value.set(w / wide, 1 / w, share.wall, share.lit);
       numbers.calls = info.calls - calls; numbers.tris = info.triangles - tris; numbers.houses = seen;
       numbers.ms += (performance.now() - t0 - numbers.ms) * 0.05;
     },

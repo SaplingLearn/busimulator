@@ -87,6 +87,8 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 - The built room behind a pane (`src/glass-inside.js`): the picture's alpha says how far away the pane is for which it was drawn, so
   a wall, a sign or another house in between never shows it. A pane changes over as a whole, in 0.6 s, when one comes near. How bright: `DAY`, `LAMPS` there.
   A house that is dropped keeps its rooms until they have faded (`h.leaves` in `src/interiors.js`). `node tools/test_front_glass.mjs`.
+  After dark the walls show it as long as the light of shops and halls is on, so one room is never bright behind one pane and black behind the next;
+  late at night only the lit windows do (`sharesOf`).
   In that picture the inside's own frame, bars and glass of a pane are left out, the outside has its own (`PANES.frames`, `_framed` in `src/interiors-building.js`),
   and a dark sheet under each upper floor hides what stands on it from below. The people in there are drawn too, the nearest 17 at most, about 5,000
   triangles (`src/interiors-people.js`). Which rooms are ready first: "Loading" in `docs/plan-interiors.md`.
@@ -94,6 +96,12 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
   `src/front-looks.js`, from `public/data/fronts.json` (`npm run fronts`). Without the file every front has the room it had. A new kind of shop
   inside needs a line in `KINDS` there, or its windows show any shop. Each storey has a layer of its own. Glass with a wall of the inside behind it can
   only have the made-up room: `node tools/bake_fronts.mjs --blanks` lists the houses with the most of it.
+- The glass itself (`src/glass-life.js`, high and ultra only: `life` in `src/building-glass.js`): what it is like goes by the band of the
+  facade atlas (`KINDS`, `OF`) or by the room behind a plain pane (`SHEET_KINDS`): how many houses have old wavy sashes, how dirty, how far
+  its mirror takes the colour of the glass, single or double. From that come the waves, dust and rain marks, the dark seal and bright spacer,
+  the second reflection (up to 25 m), the low sun in one pane of nine and the street's lamps in it at night. On fronts at the street now and
+  then a paper with the hours, a sticker, PULL or PUSH on a door's leaf: only the `WORDS` there. They lie in `glassBehind`, so that the
+  lit quads are covered by them too. `frosted` in a material's name makes a pane one sees nothing through.
 - A hall behind plain glass has no lit quads: the wall's shader keeps its lamps on (`glassShops`). `packSheets` notes where such panes are (`isHallPane`);
   a lit quad that does not lie on one is kept, so a front the generator took for plain glass does not go dark. All other windows are lit by
   `src/citylights-windows.js`, which finds the same room by the same numbers. Shops and halls are lit by day too and are
