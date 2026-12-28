@@ -6,6 +6,9 @@ shut; so do the lifts and the stairs up. No names: a hall is told by its plan, i
 
     way/29557600     the wedge on Beacon Street, renovated in 2018: gates, open lounges along the street, mail, games, study rooms in
                      the round point, a laundry; the students' rooms of the annex
+    way/29863053     the old hotel of 1923 at 91 Bay State Road: a panelled lobby behind the court, the former dining room as common
+                     room with its fire and piano, red chairs in the front lounge
+    way/242272535    two towers and the low glass house between them: a lounge with orange and navy sofas, a wall of letter boxes
 """
 import math
 
@@ -45,6 +48,12 @@ def true_panes(b, top=3.6):
 STAY = dict(state="shut", leaf="door_wood", style="flush")        # a door that nobody opens: somebody lives behind it, or works there
 ROOM = fin("row_boards_pale", "#EEEAE0/plaster", "ceiling_white", "trim_white", h=2.6)
 BACK = fin("vinyl_grey", "#E4E4E0/plaster", "ceiling_grid", "trim_grey", h=2.7)
+
+
+def stairs_shut(P, *doors):
+    """Doors to the stairs: (room, wall, place). A friendly board says who may go up."""
+    for r, wall, at in doors:
+        P.shut(r, wall, at, w=0.95, leaf="door_wood", style="vision"), P.I.sign(r, wall, at, 2.2, 1.0, 0.18, d.SHUT, mat="#F4F2EC", board=d.INK)
 
 
 # ---- the wedge on Beacon Street -----------------------------------------------------------------------------------------
@@ -95,6 +104,7 @@ def wedge(I, b):
     bikes, exit_, bikes2 = (P.room(0, *a, opts=BACK) for a in (("bicycle room", "cellar", (44.9, 16.57, 50.7, None), d.bicycles, (("front", 46.6), ("back", 48.4)), 3),
                                                                ("way out", "hall", (50.82, 16.57, 53.8, None), d.passage, "flush_dome", 3.0, (), 0), ("bicycle room", "cellar", (53.92, 16.57, None, None), d.bicycles, (("back", 57.4),), 2)))
     P.gap(back, exit_, at=52.3, w=1.8), P.door(exit_, bikes, at=18.6, w=1.1, leaf="door_steel", style="vision"), P.door(exit_, bikes2, at=18.6, w=1.1, leaf="door_steel", style="vision")
+    stairs_shut(P, (back, "front", 25.6), (lobby, "back", 55.6))
     # the west wing: laundry, a room to meet in, the staff's
     wash = P.room(0, "laundry", "cellar", (18.4, 14.32, 24.28, 27.4), wedge_laundry, opts=fin("wd_vinyl", grey, "ceiling_grid", "trim_dark", walls={"right": "#5E7F78/plaster"}))
     plant = P.room(0, "service", "cellar", (18.4, 8.02, 24.28, 14.2), d.service, opts=BACK)
@@ -135,7 +145,7 @@ def wedge(I, b):
 def wedge_lobby(D):
     """The desk by the wall to the lounge, gates across the way to the lifts, seats at the wide windows."""
     d.desk(D, 40.4, 3.5, 90, 2, "#5E4632", "#E8E4DA")
-    d.gates(D, [(48.1, 4.9), (49.4, 4.9), (50.7, 4.9), (52.0, 4.9), (53.3, 4.9)], 0, [(47.35, 4.9), (46.1, 4.9), (44.9, 4.9), (43.7, 4.9), (42.5, 4.9), (54.1, 4.9), (55.35, 4.9), (56.6, 4.9), (57.7, 4.9)])
+    d.barrier(D, "u", 4.9, 41.0, 58.4, (48.1, 49.4, 50.7, 52.0, 53.3))
     for u in (43.6, 46.6):
         D.spot("qu_armchair", u, 1.5, 180, tint="#C98A3A")
     D.spot("qu_table_low", 45.1, 1.5, 0)
@@ -244,6 +254,324 @@ def d_kitchen(D):
 def annex_corridor(D):
     D.lamp("flush_dome", spacing=3.2), D.pictures(2, ("picture_abstract",)), D.wall("noticeboard", "any", front=0, tint="#B98C5C")
     ends(D, hooks=())
+
+
+# ---- the old hotel on Bay State Road ------------------------------------------------------------------------------------
+
+OAK, WINE, CREAM = "#6B4A30", "#8E2F2B", "#EFE9DC"
+
+
+@draws("way/29863053")
+def old_hotel(I, b):
+    P = House(I, b, "T7", "U4", "S")
+    P.floors((0.02, 3.95))
+    true_panes(b)
+    old = fin("row_tile_check", "#E9DFC8/plaster", "ceiling_white", "oak_dark", dado=("oak_dark", 1.5), crown="#EFE9DC")
+    white = fin("fw_pale_boards", "#EFEDE6/plaster", "ceiling_white", "trim_white", dado=("#F4F2EC/wood", 1.0), crown="#EFE9DC", walls={"left": "#22385C/plaster"})
+    plain = fin("wd_vinyl", "#E9E4D8/plaster", "ceiling_grid", "oak_dark", h=3.2)
+    cork = fin("cork", "#E4DCC8/plaster", "ceiling_white", "oak_dark", crown="#EFE9DC")
+    lobby = P.room(0, "lobby", "hall", (12.72, 7.0, 30.2, 13.5), hotel_lobby, opts=old)
+    dining = P.room(0, "common room", "room", (12.72, 13.62, 30.2, 19.46), hotel_common, opts=dict(cork, walls={"front": "#8A6440/wood"}))
+    I.entry(lobby, b.doors[1], glazed=1.0, style="glass")
+    glass = dict(leaf="door_wood", style="lite")
+    for at in (17.0, 25.8):
+        P.door(lobby, dining, at=at, w=1.6, h=2.4, leaves=2, leaf="door_glass", style="glass", glazed=1.0)
+    # the west wing
+    front = P.room(0, "lounge", "room", (None, None, 12.6, 6.9), hotel_lounge, opts=white)
+    lift = P.room(0, "lift lobby", "hall", (5.5, 7.02, 12.6, 12.9), hotel_lifts, "left", (8.6, 11.0), opts=old)
+    office = P.room(0, "office", "room", (None, 7.02, 5.38, 12.9), d.work_room, OAK, 1, WINE, opts=cork)
+    mail = P.room(0, "mail room", "room", (None, 13.02, 12.6, 19.6), hotel_mail, opts=plain)
+    wash = P.room(0, "laundry", "cellar", (None, 19.72, 12.6, 26.4), hotel_laundry, opts=dict(plain, walls={"left": "#C9D6DD/plaster"}))
+    bikes = P.room(0, "bicycle room", "cellar", (None, 26.52, 12.6, None), d.bicycles, (("front", 3.0), ("right", 30.0)), 4, opts=BACK)
+    P.gap(lobby, lift, at=10.0, w=2.4, h=2.8), P.door(front, lift, at=9.0, w=1.6, h=2.3, leaves=2, leaf="door_glass", style="glass", glazed=1.0)
+    P.door(office, lift, at=12.2, w=0.9, **STAY), P.gap(mail, lift, at=11.2, w=1.5, h=2.4)
+    P.door(mail, wash, at=6.2, w=0.95, leaf="door_wood", style="vision"), P.door(wash, bikes, at=6.2, w=1.0, leaf="door_wood", style="vision")
+    # the east wing, with the second door to the street
+    hall = P.room(0, "east entrance", "hall", (33.2, None, 40.0, 6.4), hotel_entrance, opts=old)
+    dean = P.room(0, "office", "room", (30.2, None, 33.08, 6.4), d.work_room, OAK, 1, WINE, opts=cork)
+    dean2 = P.room(0, "office", "room", (40.12, None, None, 6.4), d.work_room, OAK, 1, WINE, opts=cork)
+    I.entry(hall, b.doors[0], glazed=1.0, style="glass")
+    P.door(dean, hall, at=5.6, w=0.88, **STAY), P.door(dean2, hall, at=5.6, w=0.88, **STAY)
+    mid = P.room(0, "east lobby", "hall", (30.32, 6.52, 36.4, 13.5), hotel_lifts, "left", (12.6,), opts=old)
+    P.gap(lobby, mid, at=10.0, w=2.4, h=2.8), P.gap(hall, mid, at=34.8, w=1.8, h=2.8)
+    life = P.room(0, "office", "room", (36.52, 6.52, None, 13.0), d.work_room, OAK, 2, WINE, opts=cork)
+    P.door(life, mid, at=8.4, w=0.9, leaf="door_wood", style="vision")
+    way = P.room(0, "passage", "hall", (34.5, 13.62, 36.4, 19.6), d.passage, "pendant_globe", 3.0, (), 0, opts=dict(plain, h=3.4))
+    kitchen = P.room(0, "shared kitchen", "kitchen", (36.52, 13.12, None, 19.6), hotel_kitchen, opts=fin("east_tile_green", "#EFE9DC/plaster", "ceiling_white", "oak_dark", h=3.4, walls={"back": "east_tile_teal"}))
+    meet = P.room(0, "meeting room", "room", (30.32, 13.62, 34.38, 19.6), hotel_meeting, opts=white)
+    tv = P.room(0, "lounge", "room", (30.0, 19.72, None, 26.3), hotel_television, opts=dict(cork, walls={"left": "#5B2E35/plaster"}))
+    study = P.room(0, "study room", "room", (30.0, 26.42, None, None), hotel_study, opts=dict(cork, walls={"front": "#33473C/plaster"}))
+    P.gap(mid, way, at=35.45, w=1.4, h=2.5), P.door(way, kitchen, at=16.2, w=1.0, leaf="door_glass", style="glass", glazed=1.0), P.door(way, meet, at=19.0, w=0.95, leaf="door_glass", style="glass", glazed=1.0)
+    P.gap(way, tv, at=35.45, w=1.5, h=2.5), P.door(tv, study, at=36.4, w=1.6, leaves=2, leaf="door_glass", style="glass", glazed=1.0)
+    stairs_shut(P, (lift, "back", 7.0), (mid, "back", 32.4))
+    P.dress()
+
+
+def hotel_lobby(D):
+    """Oak half way up the walls, brass lamps; the desk where the hotel's stood, gates to both wings."""
+    d.desk(D, 18.75, 11.4, 0, 3, OAK, "#D9D0BC")
+    for u, a in ((14.6, 90), (28.1, 270)):
+        d.barrier(D, "v", u, 7.2, 13.5, (9.4, 10.6))
+        D.spot("rug_large", u + (2.9 if a == 90 else -2.9), 9.6, 90, tint=WINE, tint2="#C9A55C")
+    for u, a in ((17.0, 0), (25.8, 0)):
+        D.spot("armchair_wing", u - 0.7, 8.6, 180, tint=WINE), D.spot("armchair_wing", u + 0.9, 8.6, 180, tint=WINE), D.spot("table_side", u + 0.1, 8.5, 0, tint=OAK)
+    d.fix(D, "clock_tall", "back", 14.4, front=0.4, tint=OAK), d.fix(D, "noticeboard_large", "back", 19.6 - 0.2, front=0, tint=OAK), d.fix(D, "rack_keys", "back", 21.4, front=0, tint=OAK), d.fix(D, "picture_landscape", "back", 23.4, front=0, tint="#C9A55C")
+    lamps(D, "chandelier", [(17.2, 10.2), (21.4, 9.4), (25.6, 10.2)], "#C9A55C")
+    for u in (13.6, 19.6, 23.2, 29.4):
+        d.fix(D, "sconce_up", "back", u, front=0, y=0.1)
+    ends(D, hooks=())
+
+
+def hotel_common(D):
+    """The dining room of the hotel: a wall of oak with a long fire, sofas round it, a grand piano, white tables with red chairs."""
+    d.fix(D, "dorm_fire_line", "front", 21.4, front=0.9, tint="#8A6440")
+    D.spot("rug_large", 21.4, 15.9, 0, tint="#D8CDB4", tint2=d.NAVY)
+    D.spot("table_coffee", 21.4, 15.9, 0, tint=OAK)
+    D.spot("sofa_3", 21.4, 17.2, 0, tint="#D8CDB4"), D.spot("sofa_2", 19.3, 15.9, 90, tint=d.NAVY), D.spot("sofa_2", 23.5, 15.9, 270, tint=d.NAVY)
+    q = D.spot("piano_grand", 28.2, 17.4, 90, tint="#1C1B1B")
+    D.at(q, "stool_piano", 0, 1.35, 180, tint=INKY) if q else None
+    d.tables(D, [(13.9, 15.0), (13.9, 18.1), (16.2, 16.9)], "table_round", "chair_stack", 4, tint=WINE, wood="#F1F0EC")
+    d.tables(D, [(25.9, 18.2)], "table_round", "chair_stack", 3, tint=WINE, wood="#F1F0EC")
+    lamps(D, "pendant_drum", [(13.9, 15.2), (13.9, 18.0), (17.0, 16.6), (19.8, 16.2), (23.0, 16.2), (26.0, 17.4), (28.4, 15.4)], "#E9DFC9")
+    D.look["curtain"] = "#4E6B4E"
+    D.curtains("long", "#4E6B4E")
+    D.wall("plant_palm", "corner", front=0, tint="#E8E4DA")
+    ends(D)
+
+
+INKY = "#2E2D2D"
+
+
+def hotel_lounge(D):
+    """White panels, a dark blue wall, wooden armchairs with red seats round low white tables; one rocks."""
+    for u, v in ((3.4, 3.6), (8.9, 3.6)):
+        D.spot("rug_round", u, v, 0, tint="#22385C", tint2="#D8D3C4")
+        D.spot("qu_table_low", u, v, 0)
+        for k in range(4):
+            a = 45 + 90 * k
+            D.spot("chair_lounge", u + 1.35 * math.sin(math.radians(a)), v - 1.35 * math.cos(math.radians(a)), a + 180, tint=WINE, tint2="#C9A878")
+    D.spot("generic_chair_rocking", 6.2, 1.5, 200), D.spot("plant_palm", 11.5, 1.3, 0, tint="#E8E4DA")
+    d.fix(D, "bookcase_built", "back", 2.0, tint="#F1F0EC"), d.fix(D, "bookcase_built", "back", 3.2, tint="#F1F0EC"), d.fix(D, "tv_wall", "back", 5.6, front=0)
+    lamps(D, "pendant_drum", [(3.4, 3.6), (8.9, 3.6)], "#F1F0EC"), lamps(D, "downlight", [(u, v) for u in (1.5, 6.2, 11.2) for v in (1.6, 5.6)])
+    ends(D)
+
+
+def hotel_lifts(D, side, ats):
+    """Two lifts in brass, the stairs beside them; both only for who lives here."""
+    d.lifts(D, side, ats, old=True, tint="#B9975A", tint2="#4A3A2E")
+    [D.wall("bench_wood", "any", D.walls(blank=True), front=0.6, tint=OAK) for _ in range(2)], D.wall("table_console", "any", front=0.6, tint=OAK), D.wall("plant_palm", "corner", front=0, tint="#E8E4DA")
+    m = D.middle(2.6, 3.7, (0, 90), 0.2)
+    D.spot("rug_large", m[0], m[1], m[2] + 90, tint=WINE, tint2="#C9A55C") if m else None
+    D.wall("picture_landscape", "any", front=0, tint="#C9A55C")
+    D.wall("mirror_wall", "any", front=0, tint="#C9A55C") if "mirror_wall" in D.I.kit.parts else None
+    D.lamp("pendant_globe_large", spacing=3.2)
+    ends(D)
+
+
+def hotel_mail(D):
+    d.mail_room(D, (("front", (1.4, 2.7, 4.0, 5.3)), ("right", (15.0, 16.3, 17.6))), (("back", (2.0, 9.4)),), (3.6, 16.6, 90, 2), tint="#B9975A", tint2="#8E2F2B", wood=OAK)
+
+
+def hotel_laundry(D):
+    d.laundry(D, (("back", 1.6, 5), ("front", 7.8, 4)), (("back", 8.4, 5), ("front", 1.6, 5)), ((3.6, 23.0, 0), (8.2, 23.0, 0)), chair=WINE)
+
+
+def hotel_entrance(D):
+    D.spot("doormat", 36.6, 1.4, 0), d.barrier(D, "u", 4.6, 33.2, 40.0, (36.0, 37.2))
+    D.spot("desk_concierge", 38.9, 2.6, 270, tint=OAK), D.at(D.placed[-1], "chair_task", 0, -0.7, 0, tint=WINE) if D.placed else None
+    D.spot("bench_wood", 33.9, 2.6, 90, tint=OAK)
+    lamps(D, "chandelier_small", [(36.6, 2.8)], "#C9A55C"), lamps(D, "pendant_globe", [(34.6, 5.6), (38.4, 5.6)], "#C9A55C")
+    ends(D)
+
+
+def hotel_kitchen(D):
+    """Oak cupboards before green tiles, an island under blue lamps."""
+    d.fix(D, "kitchen_run", "back", 39.6, front=0.8, tint="#A97B4C", tint2="#3A3634"), d.fix(D, "kitchen_run", "front", 39.6, front=0.8, tint="#A97B4C", tint2="#3A3634")
+    t = D.spot("kitchen_island", 39.8, 16.3, 0, tint="#A97B4C", tint2="#EDEBE5")
+    for x in (-0.5, 0.5):
+        D.at(t, "stool_counter", x, 0.72, 180, tint=WINE)
+    lamps(D, "pendant_cone", [(39.3, 16.3), (39.8, 16.3), (40.3, 16.3)], "#2F6E9E"), D.lamp("downlight", spacing=2.4)
+    D.wall("bin_recycling", "any", front=0.4), D.wall("clock_wall", "any", front=0), D.wall("noticeboard", "any", front=0, tint=OAK)
+    ends(D)
+
+
+def hotel_meeting(D):
+    t = D.spot("table_conference", 32.3, 16.9, 90, tint="#F1F0EC")
+    if t:
+        d.chairs(D, t, "qu_chair_shell", [(s, x) for s in "fb" for x in (-1.05, 0, 1.05)], tint="#5B2E35"), D.on(t, "laptop", -0.6, 0.2, 180), D.on(t, "papers", 0.6, -0.2)
+    D.wall("whiteboard", "any", D.walls(blank=True), front=0), D.wall("credenza", "any", front=0.4, tint=OAK)
+    lamps(D, "pendant_drum", [(32.3, 15.9), (32.3, 17.9)], "#F1F0EC")
+    ends(D)
+
+
+def hotel_television(D):
+    d.sofas(D, 33.2, 23.0, 90, "sofa_3", "armchair_club", d.NAVY, WINE, "table_coffee", "#D8CDB4")
+    d.sofas(D, 39.8, 23.0, 270, "sofa_3", "armchair_club", "#D8CDB4", d.NAVY, "table_coffee", "#5B2E35")
+    d.fix(D, "tv_wall", "back", 32.4, front=0), d.fix(D, "vending_drinks", "front", 38.4), d.fix(D, "vending_snacks", "front", 39.6)
+    lamps(D, "pendant_drum", [(33.2, 23.0), (39.8, 23.0)], "#E9DFC9"), D.lamp("downlight", spacing=2.8)
+    D.pictures(2, ("picture_landscape",)), D.wall("plant_palm", "corner", front=0, tint="#E8E4DA")
+    ends(D)
+
+
+def hotel_study(D):
+    """Long oak tables under green lamps, books."""
+    d.long_tables(D, [(33.0, 28.4), (33.0, 31.0), (38.6, 28.4), (38.6, 31.0)], 0, "chair_stack", WINE, OAK, "table_library_plain")
+    for t in [p for p in D.placed if p["part"] == "table_library_plain"]:
+        D.on(t, "lamp_banker", 0.0, -0.1)
+    D.wall("bookcase_wide", "any", D.side("front"), front=0.5, tint=OAK), D.wall("bookcase_wide", "any", D.side("front"), front=0.5, tint=OAK)
+    lamps(D, "pendant_globe_large", [(33.0, 29.7), (38.6, 29.7)], "#C9A55C"), D.lamp("downlight", spacing=3.0)
+    ends(D)
+
+
+# ---- two towers and the glass house between them ------------------------------------------------------------------------
+
+ORANGE, YELLOW, BLOCK = "#D0692C", "#E0B02E", "#EDE8D8/plaster"
+
+
+@draws("way/242272535")
+def two_towers(I, b):
+    P = House(I, b, "T7", "U4", "S")
+    P.floors((0.02, 3.4))
+    # what the low front really has: two wide windows and a row of high ones; the outside records one sheet from end to end
+    b.windows[:] = [w for w in b.windows if not (w.w > 20 or abs(w.u - 37.9) < 1 and w.y0 < 3)]
+    panes(b, 5.0, 0, [(25.85, 29.55), (31.85, 35.55)], 0.55, 3.3), panes(b, 5.0, 0, [(17.2, 25.7), (29.7, 30.55), (30.78, 31.7), (39.8, 46.6)], 2.5, 3.2)
+    panes(b, 23.8, 180, [(23.95, 27.65), (36.1, 39.8)], 0.55, 3.3), panes(b, 23.8, 180, [(17.2, 23.8), (27.8, 35.9), (40.0, 46.6)], 2.5, 3.2)
+    P.inner = [(0.33, 1.15), (16.42, 1.15), (16.42, 5.55), (36.62, 5.55), (36.62, 3.3), (39.18, 3.3), (39.18, 5.55), (47.32, 5.55), (47.32, 0.33), (63.67, 0.33), (63.67, 30.78), (47.32, 30.78),
+               (47.32, 23.25), (16.42, 23.25), (16.42, 29.85), (0.33, 29.85)]
+    carpet = fin("auto_carpet_slate", "#E6E4DE/plaster", "ceiling_white", "trim_grey", walls={"left": "#2B3A4E/plaster"})
+    sheet = fin("wd_vinyl", "#DADBD8/plaster", "ceiling_grid", "trim_grey")
+    block = fin("wd_vinyl", BLOCK, "ceiling_grid", "trim_grey", h=2.75)
+    porch = P.room(0, "porch", "hall", (36.62, 3.3, 39.18, 5.43), tower_porch, opts=dict(sheet, h=2.6))
+    lobby = P.room(0, "lobby", "hall", (30.72, 5.55, 47.2, 13.0), tower_lobby, opts=sheet)
+    lounge = P.room(0, "lounge", "room", (16.54, 5.55, 30.6, 13.0), tower_lounge, opts=carpet)
+    way = P.room(0, "passage", "hall", (16.54, 13.12, 47.2, 15.7), tower_letters, opts=sheet)
+    tv = P.room(0, "television room", "room", (16.54, 15.82, 28.4, 23.25), tower_television, opts=dict(carpet, walls={"left": "#D0692C/plaster"}))
+    study = P.room(0, "study room", "room", (28.52, 15.82, 41.0, 23.25), tower_study, opts=dict(carpet, walls={"right": "#E0B02E/plaster"}))
+    small = P.room(0, "office", "room", (41.12, 15.82, 47.2, 23.25), d.work_room, "#B98C5C", 2, ORANGE, opts=carpet)
+    I.entry(porch, b.doors[3], glazed=1.0, style="glass"), P.gap(porch, lobby, at=37.9, w=1.8, h=2.3)
+    glass = dict(leaf="door_glass", style="glass", glazed=1.0)
+    P.gap(lobby, lounge, at=8.4, w=2.0, h=2.6), P.gap(lobby, way, at=44.4, w=3.0, h=2.6), P.gap(lounge, way, at=19.4, w=2.0, h=2.6)
+    P.door(tv, way, at=22.4, w=1.6, leaves=2, **glass), P.door(study, way, at=34.6, w=1.6, leaves=2, **glass), P.door(small, way, at=42.6, w=0.9, leaf="door_wood", style="vision")
+    # the feet of the two towers: lifts, the room at the street end and the one at the river end
+    for k, (u0, u1, vf, vb, s) in enumerate(((0.33, 16.42, 1.15, 29.85, -1), (47.32, 63.67, 0.33, 30.78, 1))):
+        a, z = (5.4, 16.42) if k == 0 else (47.32, 58.4)
+        hall = P.room(0, "west tower" if k == 0 else "east tower", "hall", (a, 12.4, z, 16.4), tower_lifts, opts=block)
+        P.gap(hall, way, at=14.4, w=2.0, h=2.4), stairs_shut(P, (hall, "left" if k == 0 else "right", 14.4))
+        f0, f1 = (10.4, u1) if k == 0 else (57.6, u1)
+        p0, p1 = (10.4, 13.4) if k == 0 else (55.4, 58.4)
+        pas = P.room(0, "tower passage", "hall", (p0, 7.6, p1, 12.28), d.passage, "strip_light", 3.0, (), 1, opts=block)
+        room = P.room(0, "music room" if k == 0 else "study room", "room", (f0, None, f1, 7.48), (tower_music, d.quiet)[k], *((True, ORANGE) if k else ()), opts=dict(carpet, h=2.75))
+        P.gap(hall, pas, at=(p0 + p1) / 2, w=1.5, h=2.3), P.door(room, pas, at=58.0 if k else 12.0, w=0.8 if k else 0.95, **glass)
+        g0, g1 = (u0, 6.6) if k == 0 else (u0, 53.6)
+        q0, q1 = (5.4, 8.2) if k == 0 else (50.8, 53.6)
+        pas2 = P.room(0, "tower passage", "hall", (q0, 16.52, q1, 22.4), d.passage, "strip_light", 3.0, (), 1, opts=block)
+        room2 = P.room(0, "lounge" if k == 0 else "vending room", "room", (g0, 22.52, max(g1, q1), None), (tower_corner, tower_machines)[k], opts=dict(carpet, h=2.75))
+        P.gap(hall, pas2, at=(q0 + q1) / 2, w=1.5, h=2.3), P.gap(pas2, room2, at=(q0 + q1) / 2, w=1.4, h=2.3)
+    P.dress()
+
+
+def panes(b, v, facing, spans, y0, y1):
+    """Panes of glass that the outside draws one by one but records as a single sheet."""
+    n = 300000 + len(b.windows)
+    for i, (a, z) in enumerate(spans):
+        b.windows.append(_plans.Window(n + i, (a + z) / 2, v, z - a, y0, y1, facing, b.windows[0].kind, 0))
+        b.windows[-1].beside = True
+
+
+def tower_porch(D):
+    D.spot("doormat", 37.9, 4.2, 0), D.lamp("downlight", n=2), D.finish()
+
+
+def tower_lobby(D):
+    """The desk opposite the porch, gates on both sides of it, benches at the glass, a shelf where one serves oneself."""
+    d.desk(D, 36.57, 10.2, 0, 2, "#5A5E60", "#D9D5CB")
+    d.barrier(D, "u", 9.6, 40.6, 47.2, (42.0, 43.2, 44.4)), d.barrier(D, "u", 9.6, 30.72, 35.2, (34.6, 33.4))
+    for u in (32.6, 34.4):
+        D.spot("bench_pad", u, 6.3, 180, tint=ORANGE)
+    for v in (6.6, 7.8):
+        d.fix(D, "shelf_shop", "right", v, tint="#EDEBE5")
+    d.fix(D, "fridge_drinks_double", "front", 44.4, front=0.6)
+    D.I.sign(D.r, "right", 7.2, 2.2, 1.2, 0.24, "MARKET", mat="#F4F2EC", board="#2B3A4E")
+    d.fix(D, "noticeboard_large", "back", 36.6, front=0, tint="#B98C5C"), d.fix(D, "tv_wall", "back", 39.4, front=0)
+    d.fix(D, "plant_snake", "front", 41.0, front=0, tint=YELLOW), d.fix(D, "plant_snake", "front", 35.9, front=0, tint=YELLOW)
+    lamps(D, "troffer", [(u, v) for u in (32.6, 35.2, 37.9, 40.6, 43.3, 45.9) for v in (7.0, 9.4, 11.8)])
+    ends(D)
+
+
+def tower_lounge(D):
+    """Grey patterned carpet, beams, navy and orange sofas, yellow drums, a fan."""
+    for v in (7.6, 9.9, 12.2):
+        D.I.item(D.r, (16.6, v - 0.12, 3.12, 30.54, v + 0.12, 3.4), "#CFC9BC/plaster", solid=False)
+    d.sofas(D, 19.4, 8.6, 90, "sofa_modern", "chair_lounge", d.NAVY, ORANGE, "table_coffee", None, 1.35)
+    d.sofas(D, 24.4, 8.6, 270, "sofa_modern", "chair_lounge", ORANGE, d.NAVY, "table_coffee", None, 1.35)
+    for u, v in ((21.6, 7.2), (22.2, 10.2), (21.4, 11.0), (28.6, 11.4)):
+        D.spot("cds_pouffe", u, v, 0, tint=YELLOW)
+    d.tables(D, [(27.7, 7.0)], "table_round", "chair_stack", 4, tint=ORANGE, wood="#F1F0EC")
+    d.fix(D, "tv_wall", "back", 24.6, front=0), d.fix(D, "bookcase_low", "back", 27.0, tint="#B98C5C")
+    lamps(D, "ceiling_fan", [(21.9, 8.75)], "#CFC9BC"), lamps(D, "downlight", [(u, v) for u in (17.8, 20.4, 23.4, 26.2, 29.2) for v in (6.6, 11.0)])
+    ends(D)
+
+
+def tower_letters(D):
+    """The long wall of aluminium letter boxes."""
+    for i in range(11):
+        for y in (-0.22, 0.6):
+            d.fix(D, "mailboxes", "front", 23.0 + 1.27 * i, front=0.5, tint="#B9BDC0", y=y)
+    d.fix(D, "parcel_lockers", "back", 30.4, tint=ORANGE), d.fix(D, "parcel_lockers", "back", 32.3, tint=ORANGE), d.fix(D, "copier", "back", 38.0) if D.I.kit.get("copier").mount == "wall" else D.wall("copier", "any", D.side("back"), front=0.6)
+    d.fix(D, "noticeboard_large", "back", 18.6, front=0, tint="#B98C5C"), d.fix(D, "bin_recycling", "back", 25.6)
+    lamps(D, "troffer", [(18.2 + 2.9 * i, 14.4) for i in range(10)])
+    ends(D)
+
+
+def tower_television(D):
+    d.fix(D, "tv_wall", "left", 19.6, front=0)
+    for u, c in ((20.2, d.NAVY), (23.0, ORANGE)):
+        for v in (18.3, 20.8):
+            D.spot("sofa_modern", u, v, 270, tint=c)
+    for u, v in ((18.6, 17.8), (18.7, 21.6), (26.4, 18.0)):
+        D.spot("cds_pouffe", u, v, 0, tint=YELLOW)
+    d.tables(D, [(26.3, 21.3)], "table_round", "chair_stack", 3, tint=d.NAVY, wood="#F1F0EC")
+    D.lamp("downlight", spacing=2.6), D.pictures(2, ("picture_abstract",))
+    ends(D)
+
+
+def tower_study(D):
+    d.long_tables(D, [(31.0, 18.2), (31.0, 21.2)], 0, tint=ORANGE)
+    for u in (34.8, 37.2):
+        d.tables(D, [(u, 18.4), (u, 21.2)], n=4, tint=d.NAVY)
+    D.spot("armchair_club", 40.0, 19.0, 270, tint="#A8322C"), D.spot("armchair_club", 40.0, 20.8, 270, tint="#A8322C"), D.spot("cds_pouffe", 38.9, 19.9, 0, tint=YELLOW)
+    D.wall("whiteboard", "mid", D.side("left"), front=0), D.wall("bookcase_wide", "any", D.side("front"), front=0.5, tint="#B98C5C")
+    D.lamp("troffer", spacing=2.8)
+    ends(D)
+
+
+def tower_lifts(D):
+    k = D.r.rect[0] > 40
+    d.lifts(D, "back", (56.4, 54.4) if k else (9.6, 11.6)), d.fix(D, "vending_drinks", "front", 53.6 if k else 7.2), d.fix(D, "bench_pad", "front", 51.0 if k else 8.9, tint=ORANGE)
+    D.wall("noticeboard", "any", D.side("front"), front=0, tint="#B98C5C"), D.lamp("strip_light_long", spacing=3.0)
+    ends(D)
+
+
+def tower_music(D):
+    q = d.fix(D, "piano_upright", "left", 4.2, front=0.9, tint="#5A3E2C")
+    D.at(q, "piano_bench", 0, 0.85, tint=d.INK) if q else None
+    for _ in range(3):
+        D.wall("music_stand", "any", front=0.4, step=0.3), D.wall("chair_stack", "any", front=0.4, tint=ORANGE, step=0.3)
+    D.wall("guitar", "corner", front=0), D.wall("speaker_floor", "corner", front=0), D.lamp("downlight", spacing=2.2), D.pictures(1, ("picture_abstract",))
+    ends(D)
+
+
+def tower_corner(D):
+    d.sofas(D, 3.6, 26.0, 90, "sofa_modern", "chair_lounge", ORANGE, d.NAVY, "table_coffee", None, 1.35), D.spot("cds_pouffe", 5.4, 28.4, 0, tint=YELLOW), D.wall("plant_snake", "corner", front=0, tint=YELLOW)
+    D.lamp("downlight", spacing=2.6), D.wall("poster", "any", front=0, tint=YELLOW), D.wall("bookcase_low", "any", front=0.5, tint="#B98C5C")
+    ends(D)
+
+
+def tower_machines(D):
+    for v in (24.0, 25.1):
+        d.fix(D, ("vending_drinks", "vending_snacks")[v > 25], "right", v)
+    d.tables(D, [(49.6, 25.4), (49.6, 28.4)], n=4, tint=ORANGE), D.lamp("downlight", spacing=2.4), D.wall("bin_recycling", "any", front=0.4), D.wall("poster", "any", front=0, tint=ORANGE)
+    ends(D)
 
 
 BUILDINGS = set(HERE)

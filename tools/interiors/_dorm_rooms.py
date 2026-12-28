@@ -41,12 +41,18 @@ def lifts(D, side, ats, old=False, sign=CARDS, **t):
         D.I.sign(D.r, side, sum(ats) / len(ats), 2.5, 1.3, 0.2, sign, mat="#F4F2EC", board=INK)
 
 
-def gates(D, pts, a=0, glass=()):
-    """Gates that one passes with a card (their arms stand open), glass beside them."""
-    for u, v in pts:
-        D.spot("wd_gate", u, v, a)
-    for u, v in glass:
-        D.spot("dorm_screen", u, v, a)
+def barrier(D, along, at, a, b, ways):
+    """A line across a hall from a to b (along u, or along v; at the other coordinate): gates that one passes with a card where the
+    numbers `ways` say (their arms stand open), glass between them and the walls."""
+    put = (lambda part, x: D.spot(part, x, at, 0)) if along == "u" else (lambda part, x: D.spot(part, at, x, 90))
+    for x in ways:
+        put("wd_gate", x)
+    for x, end, s in ((min(ways) - 0.13, a, -1), (max(ways) + 0.13, b, 1)):
+        while abs(end - x) > 1.24 and (end - x) * s > 0:
+            put("dorm_screen", x + 0.61 * s)
+            x += 1.21 * s
+        if (end - x) * s > 0.36:
+            q = put("plant_snake", x + (end - x) / 2)
 
 
 def desk(D, u, v, a, n=2, wood="#6E7276", top="#E8E4DA", chair=INK):
