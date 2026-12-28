@@ -139,9 +139,8 @@ def bank_hall(D):
     for t in ("east_atm", "east_atm"):
         D.wall(t, "any", D.walls(blank=True), front=1.0, tint="#1F2F66")
     e = max(range(len(r.ring)), key=lambda e: r.edge(e)[2] if r.edge(e)[4][1] < -0.9 else 0)       # the long wall at the back
-    L = r.edge(e)[2]
     for k in range(3):
-        q = D.wall("desk_reception", L / 2 + (k - 1) * 2.4, e, turn=180, gap=1.0, front=0.0, tint="#1F2F66", tint2="#F2F1EE")
+        q = D.wall("desk_reception", "any", e, turn=180, gap=1.0, front=0.0, tint="#1F2F66", tint2="#F2F1EE", step=0.05)
         if q:
             D.on(q, "computer_set", 0, -0.1, 180), D.at(q, "chair_task", 0, -0.75, 0, tint="#2E2D2D")
     for _ in range(2):

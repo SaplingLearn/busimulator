@@ -40,6 +40,11 @@ itself (`docs/interiors-kit.md`, "The way in"):
 - In a row, each house gets the door that is drawn before it. A house without a door is one with its neighbour (way/697017063).
 - way/29631663 and way/822626746 are blocks with floors of their own (`FLOORS` in `_rows_data.py`): their windows do not stand at the
   usual heights.
+  On their ground floor every room is drawn and none stands before the panes (`ALL_OPEN`, `behind_glass` in `_block.py`).
+- Glass on the ground floor has a room behind it. Where nobody may go in (shut for good, tenant not known, no door modelled outside) the
+  room hangs on a door with `state="shut"`: the generator warns "behind a shut door", which is meant so (the hotel on Kenmore Square,
+  the corner at way/485214630). A pane with a door in its middle needs `glass_over` (`_food_kit.py`), or it gets no opening.
+  `tools/interiors/_food_rooms.py` holds the rooms beside the restaurants.
 - The chapel takes its floor from the threshold and its windows from the outside.
 
 ## Looked at in pictures (2026-12-27)
