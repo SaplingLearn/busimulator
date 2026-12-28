@@ -167,6 +167,14 @@ def windows(H):
             I.window(w.i, draw=frame_of(1, 2.95 if w.y1 > 3.3 else None))
 
 
+def posts(H):
+    """Where the wide openings of the food court meet, a slip of wall is left: a slim black steel post stands round it."""
+    for room, u, v, d in (("food west court", 33.24, 14.15, 0.16), ("food west court", 33.24, 25.54, 0.09), ("food west court", 33.24, 27.9, 0.09), ("food counters", 33.24, 35.76, 0.09),
+                          ("food counters", 33.24, 50.14, 0.17), ("food hall", 50.0, 35.76, 0.09), ("food hall", 50.0, 50.14, 0.17),
+                          ("food booths", 38.3, 25.54, 0.09), ("food booths", 51.7, 25.54, 0.09), ("food booths", 38.3, 35.76, 0.09), ("food booths", 51.7, 35.76, 0.09)):
+        H.box(H.r[room], "un_base", u - 0.09, v - d, 0, u + 0.09, v + d, HIGH - 0.004, False, "+u-u+v-v")
+
+
 def build(I, b):
     I.floor(0, 0.0, HIGH, "1")
     H = House(I, b)
@@ -186,3 +194,4 @@ def build(I, b):
     lobby.furnish(H)
     rooms.furnish(H)
     food.furnish(H)
+    posts(H)
