@@ -15,8 +15,9 @@ export const gameboard = {
     : ['Hockey, Friday and Saturday. Doors 5:30, puck at 7:00.', 'Under it, by hand: the hall is open. Go in and look at the ice.'] })),
 };
 export const gamecall = {
-  id: 'gamecall', title: 'Game night', at: { x: -842, z: -172, r: 60 }, keep: [], open: (hours, day) => gameDay(day) && hours >= DOORS && hours < CLOSE - 0.8,
-  remark: { r: 60, away: 110, who: 'Somebody in a red scarf', lines: [
+  id: 'gamecall', title: 'Game night', at: { x: -840, z: -252, r: 34 }, keep: [], open: (hours, day) => gameDay(day) && hours >= DOORS && hours < CLOSE - 0.8,
+  remark: { r: 86, away: 135, // (from the middle of the ice: the pavement along the whole front. The passport's mark is for who is inside, `at`)
+    who: 'Somebody in a red scarf', lines: [
     'There is a game tonight! In the arena, doors are open. Puck at seven.',
     'Hear that? That is six thousand people. Go in, the doors in the glass are open.',
     'You are walking away from a hockey game. Just so you know.',
