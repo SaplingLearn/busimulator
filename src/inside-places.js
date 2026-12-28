@@ -15,6 +15,7 @@
 // or lets the player by (`soft`: a few seats in narrow rows, and staff who stand before a door behind their counter).
 
 import { RADIUS } from './interiors-world.js';
+import { GYM } from './inside-gym.js';
 
 /** What sort of room it is, by the use the generator wrote. A room that is not here is known by its furniture (`sells`), or stays
  *  empty: bedrooms, flats, washrooms, stores. */
@@ -30,9 +31,14 @@ const KINDS = [
   ['project', /^(project floor)$/],
   ['workshop', /^(design|model|wood|sew|paint|draw|sculpt|print|metal|workshop|crit|electric|robot|printers|model workshop|photo|weld)$/],
   ['church', /^(church|chapel room|lower chapel)$/],
-  ['gym', /^(gym|rehearsal|practice)$/],
+  ['gym', /^(gym|rehearsal|practice|swimming pool|climbing|track|cycling room|exercise room|squash|racquetball|rehabilitation|spectators)$/],
   ['theatre', /^(theatre|club|assembly)$/],
 ];
+/** Machines that somebody can be on: how high and how far back he is, what he does and how fast. */
+const MACHINES = {
+  treadmill: { does: 'run', y: 0.2, z: 0.1, pace: 2.6 }, elliptical: { does: 'walk', y: 0.24, z: 0.05, pace: 1.5 },
+  bike_spin: { does: 'ride', y: 0.06, z: 0.17, pace: 6 }, bike_recumbent: { does: 'sit', y: 0.05, z: 0.2 },
+};
 const NURSERY = new Set(['way/29793571']); // the chairs are for children
 /** The use without the house's number before it and the floor behind it. */
 export const plainUse = (use) => use.replace(/^(house ?)?(\d+|[A-Z]) /, '').replace(/( -?\d+[a-z]?)?( \(\d+\))?$/, '');
@@ -133,7 +139,7 @@ export function filled(p, day, hour) {
 
 // ---- the parts -------------------------------------------------------------------------------------------------------
 const SEAT = /chair|sofa|bench|stool|seat|pew|swivel|_task|cube|pouf|cds_shell|cds_pod|auto_shell|(^|_)booth$|banquette|settee|couch|ottoman|stall$/;
-const NO_SEAT = /child|rocking|high_chair|stacked|bench_joiner|bench_press|bench_flat|bench_electric|bench_sculpt|bench_plants|table|workbench|tv_bench|auto_stall|auto_booth|wc_|auto_shelf|arena|seat_theatre|chairs_|piano/;
+const NO_SEAT = /child|rocking|high_chair|stacked|bench_joiner|bench_press|bench_incline|bench_flat|bench_electric|bench_sculpt|bench_plants|table|workbench|tv_bench|auto_stall|auto_booth|wc_|auto_shelf|arena|seat_theatre|chairs_|piano/;
 export const isSeat = (name) => SEAT.test(name) && !NO_SEAT.test(name);
 /** Seats that a part's faces do not say by themselves: [x, z of the front edge, turn], y from the faces there. */
 const SEATS = {
@@ -221,6 +227,7 @@ function seats({ part, tops: T }, name) {
 // ---- places by hand --------------------------------------------------------------------------------------------------
 // [room name, role, u, v, the way one looks (plan degrees: 0 = +v, 90 = -u), what one does, more]
 const BY_HAND = {
+  'way/102385045': GYM, // src/inside-gym.js
   'way/277434241': [
     ['lobby', 'staff', 12.86, 23.55, 90, 'work', { rank: 0, talk: 'barista' }], ['lobby', 'staff', 13.35, 25.7, 90, 'work', { rank: 1 }],
     ['lobby', 'line', 11.12, 23.4, 270, 'stand', { rank: 0 }], ['lobby', 'line', 11.1, 22.55, 180, 'phone', { rank: 1 }], ['lobby', 'line', 11.35, 21.7, 180, 'stand', { rank: 2 }], ['lobby', 'line', 11.75, 20.95, 150, 'phone', { rank: 3 }],
@@ -237,7 +244,7 @@ export const seatsOf = (kit, name) => shape(kit, name).seats?.length ?? 0;
 /**
  * place: { room, role: guest | staff | teacher | line, kind of its room in `of`, x, y, z, turn (the way he looks: along sin, cos),
  *   does: what he can be doing (poses), table: is there one, prop: { x, y, z, turn } where a laptop of his own would lie or null,
- *   seat: he sits, soft: the player walks by him, mate: the place beside or across, folk: his circle in the world }
+ *   sport, pace, path, busy: see src/inside-gym.js; seat: he sits, soft: the player walks by him, mate: the place beside or across, folk: his circle in the world }
  */
 export function* places(b, world, kit) {
   const out = [], P = b.placed, seed = seedOf(b.ref);
@@ -303,7 +310,19 @@ export function* places(b, world, kit) {
     for (const [room, role, u, v, look, does, more] of BY_HAND[b.ref] ?? []) {
       if (room !== r.name) continue;
       const a = look * Math.PI / 180, x = u, z = -v;
-      add({ role, x, y: r.y, z, y0: r.y, turn: Math.atan2(-Math.sin(a), -Math.cos(a)), does: [does], r: 0.2, ...more });
+const p = add({ role, x, y0: r.y, z, turn: Math.atan2(-Math.sin(a), -Math.cos(a)), does: [does], r: 0.2, ...more, y: r.y + (more?.y ?? 0) });
+      if (more?.lap) p.path = more.lap.map(([u2, v2, n]) => [u2, -v2, n && b.rooms.find((q) => q.name === n).i]);
+    }
+    // ---- on the machines of a gym
+    if (kind === 'gym') for (const i of list) {
+      const m = MACHINES[name(i)]; if (!m) continue;
+      const [x, z] = put(i, 0, m.z);
+      add({ role: 'guest', x, y: P.y[i] + m.y, z, y0: P.y[i], turn: P.turn[i] + Math.PI, does: [m.does], pace: m.pace, sport: 1, busy: true, r: 0.2, like: 0.8 });
+    }
+    // ---- on the mats
+    if (kind === 'gym') for (const i of list) if (name(i) === 'mat_exercise') {
+      const [x, z] = put(i, 0, 0);
+      add({ role: 'guest', x, y: P.y[i] + 0.01, z, y0: P.y[i], turn: P.turn[i], does: ['cross', 'stretched', 'cross', 'knees'], sport: 1, r: 0.2 });
     }
     // ---- behind the counters, and before the desk of a class (there after the seats: he stands where a way is left)
     let staff = 0;
@@ -390,7 +409,7 @@ export function* places(b, world, kit) {
         const p = { role: 'guest', x, y: top - 0.45, z, y0: r.y, bx, bz, turn, seat: true, table: table > 0, on, pod: name(i) === 'cds_pod', prop: on === null && name(i) !== 'cds_pod' ? own : null, r: kit.parts.get(name(i)).solids.some((q) => q[3] > 0.6) ? 0.1 : 0.2, part: i, does: null };
         p.y0 = world.ground(bx, bz, top - 0.2) ?? r.y;
         p.does = doings(kind, p);
-        p.like = kind === 'lobby' && !table ? 0.8 : 1;
+        p.like = kind === 'lobby' && !table ? 0.8 : r.use === 'swimming pool' ? 0.2 : 1; // (beside a pool: hardly anybody in street clothes)
         let o = open(bx, bz, p.y0, p.r);
         if (o.free && !o.whole) o = open(bx, bz, p.y0, p.r = 0.1); // slim, in a narrow row
         p.soft = o.free && !o.whole;
@@ -423,7 +442,7 @@ export function* places(b, world, kit) {
         const like = 0.9, one = add({ role: 'guest', x, y: r.y, z, y0: r.y, turn: a, does: ['talk'], r: 0.2, like, pair: true });
         if (!stands(x2, z2, r.y, 1.7)) { world.dropFolk(one.folk); mine.pop(); continue; }
         const two = add({ role: 'guest', x: x2, y: r.y, z: z2, y0: r.y, turn: a + Math.PI, does: ['stand'], r: 0.2, like, pair: true });
-        two.key = one.key; two.off = one.off; // the two come and go together
+        two.key = one.key; two.off = one.off; two.other = 1; // the two come and go together
         n++;
       }
     }
@@ -440,6 +459,7 @@ export function* places(b, world, kit) {
     }
     of.most = kind === 'lobby' || kind === 'commons' || kind === 'library' ? Math.min(28, Math.max(MOST[kind], wide / 13)) : MOST[kind];
     of.guests = Math.max(1, mine.filter((p) => p.role === 'guest').length);
+    if (kind === 'gym') of.most = Math.min(26, Math.max(MOST.gym, of.guests * 0.7));
     if (kind === 'cafe') of.most = Math.min(28, Math.max(MOST.cafe, of.guests * 0.45)); // a large restaurant may be fuller
     out.push(...mine);
     yield;

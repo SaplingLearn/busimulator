@@ -587,22 +587,31 @@ export function createInteriors(ctx, target, say = () => null) {
 
   // ---- what the outdoors leaves out for a camera in a room
   const plain = [], were = [];     // the objects; what they were before this frame
+  const soil = [], lay = [];       // the ground: from below the street its level parts show their undersides, which are not there; the low ones only where every line of sight rises, and what stands by the river where hardly one falls
   let looked = 0, less = false;
   function spare() {
     if (looked-- <= 0) { // now and then: some of them come later than the first room
-      looked = 240; plain.length = 0;
-      scene.traverse((o) => { if (o.isMesh && (NO_SHADOW.has(o.name) || NOT_DRAWN.has(o.name))) plain.push(o); });
+      looked = 240; plain.length = soil.length = 0;
+      scene.traverse((o) => { if (o.isMesh && /^ground-|^river-structures$/.test(o.name)) soil.push(o); if (o.isMesh && (NO_SHADOW.has(o.name) || NOT_DRAWN.has(o.name))) plain.push(o); });
     }
     for (let i = 0; i < plain.length; i++) {
       const o = plain[i], k = NOT_DRAWN.has(o.name) ? 'visible' : 'castShadow';
       were[i] = o[k]; o[k] = false;
     }
+    const deep = !!outRect && camera.position.y < -1, up = deep ? lowest() : 0;
+    for (let i = 0; i < soil.length; i++) { const o = soil[i]; lay[i] = o.visible; if (deep && (o.name === 'ground-low' ? up > 0.01 : o.name === 'river-structures' ? up > -0.1 : true)) o.visible = false; }
     less = true;
+  }
+  /** How much the lowest line of sight to the outdoors rises (metres a metre, about). */
+  function lowest() {
+    const e = camera.matrixWorld.elements, t = Math.tan(camera.fov * Math.PI / 360) / camera.zoom;
+    return -e[9] + e[5] * outRect[1] * t - Math.abs(e[1]) * t * camera.aspect;
   }
   function giveBack() {
     if (!less) return;
     less = false;
     for (let i = 0; i < plain.length; i++) plain[i][NOT_DRAWN.has(plain[i].name) ? 'visible' : 'castShadow'] = were[i];
+    for (let i = 0; i < soil.length; i++) soil[i].visible = lay[i];
   }
 
   /** Just before the outdoors is drawn. */

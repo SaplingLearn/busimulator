@@ -178,12 +178,14 @@ for (const [ref, bytes, doors] of index.buildings) {
   // ---- everywhere on foot and by lift
   const seen = new Map(), stack = [], reached = new Set(), key = (i, k, y) => `${i},${k},${Math.round(y * 2)}`;
   let outsideAt = null;
+  // in the wedge between two straight pieces of an opening in a round wall: a room on both sides, 15 cm away
+  const joint = (x, y, z) => [[1, 0], [0, 1], [0.7, 0.7], [0.7, -0.7]].some(([a, c]) => W.roomAt(x + a * 0.15, y, z + c * 0.15) >= 0 && W.roomAt(x - a * 0.15, y, z - c * 0.15) >= 0);
   const visit = (x, z, y) => {
     const i = Math.round(x / GRID), k = Math.round(z / GRID), id = key(i, k, y);
     if (seen.has(id)) return;
     seen.set(id, 1);
     const r = W.roomAt(x, y + 0.9, z);
-    if (r >= 0) reached.add(r); else if (!W.portAt(x, y + 0.9, z)) { outsideAt ??= [x, -z, y]; return; }
+    if (r >= 0) reached.add(r); else if (!W.portAt(x, y + 0.9, z) && !joint(x, y + 0.9, z)) { outsideAt ??= [x, -z, y]; return; }
     stack.push([x, z, y]);
     if (r >= 0) for (const l of b.lifts) { const here = l.stops.findIndex((s) => s.room === r); if (here >= 0) for (const s of l.stops) if (s.room !== r) visit(x, z, y + b.rooms[s.room].y - b.rooms[r].y); }
   };

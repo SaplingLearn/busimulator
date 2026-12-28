@@ -752,7 +752,7 @@ def lobby(mesh, ctx, north, corner):
     """The low glazed box west of the drum: FitRec's own doors are in its south front."""
     side, south = W(north, corner), W(corner, polar(DRUM_ARC[0], DRUM_R))
     for w in (side, south):
-        gaps = [doors(mesh, w, w.L * t, 1) for t in (.36, .72)] if w is south else []
+        gaps = [front_door(mesh, w, w.L * t) for t in (.36, .72)] if w is south else []
         us = curtain(mesh, ctx, w, .02, 4.9, 9, "af_dark_glass", 1.75, holes=gaps)
         w.rect(mesh, ALU, 0, w.L, FOOT, .04, .02)
         w.rect(mesh, ALU, 0, w.L, 4.9, 5.35, .03)
@@ -764,7 +764,14 @@ def lobby(mesh, ctx, north, corner):
     a = rel(north, s, 1.5, 0)
     k = rel(rel(corner, s, 1.7, 0), e, 2.2, 0)
     t = DRUM_ARC[0] + 5
-    canopy(mesh, ctx, [north, a, k, polar(t, DRUM_R + 1.05), polar(t, DRUM_R)], [north, corner, polar(t, DRUM_R)], slope=1.0, lamps=2.2)
+    canopy(mesh, ctx, [north, a, k, polar(t, DRUM_R + .5), polar(t, DRUM_R)], [north, corner, polar(t, DRUM_R)], slope=1.0, lamps=2.2)
+
+
+def front_door(mesh, w, u):
+    """A pair of the gym's own doors. Drawn with the kit's doors and not with doors() above, because only those are written
+    into facades.json: a door that is not there never opens, and the building stays shut."""
+    r = K.door_bank(mesh.detail, w, u, "2", width=.98, height=2.5, transom=0, mat=BAR, glass="glass_door", handle="pull", metal="af_iron", o=.07)
+    return (r.u0, r.u1)
 
 
 def drum(mesh, ctx):
@@ -797,6 +804,10 @@ def drum(mesh, ctx):
         G.lmb_quad(mesh, TAUPE, [q(R, 4.15, a), q(R, 4.15, b), q(c, 4.95, b), q(c, 4.95, a)], (w.n[0], -1, -w.n[1]))
         G.lmb_quad(mesh, TAUPE, [q(c, 4.95, a), q(c, 4.95, b), q(c, 5.1, b), q(c, 5.1, a)], (w.n[0], 0, -w.n[1]))
         G.lmb_quad(mesh, SOFFIT, [q(R, 5.1, a), q(R, 5.1, b), q(c, 5.1, b), q(c, 5.1, a)], (0, 1, 0))
+    q = lambda r, y: (lambda p: (p[0], y, p[1]))(polar(t0, r))
+    w = W(polar(t0, R + 1.05), polar(t0, R))         # the canopy's end over the entrance: closed, else one looks into it
+    for n in (1, -1):
+        G.lmb_quad(mesh, TAUPE, [q(R, 4.15), q(R + 1.05, 4.95), q(R + 1.05, 5.1), q(R, 5.1)], (w.n[0] * n, 0, -w.n[1] * n))
     for t in (t0, t1):                               # the ends of the recess
         p, q = polar(t, DRUM_GROUND), polar(t, R)
         w = W(q, p) if t == t0 else W(p, q)
