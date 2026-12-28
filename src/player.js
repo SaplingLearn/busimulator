@@ -478,13 +478,13 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const i = CHARACTER_NAMES.indexOf(wantedName ?? characterName ?? DEFAULT_CHARACTER);
     return setCharacter(CHARACTER_NAMES[(i + 1) % CHARACTER_NAMES.length]);
   }
-  const motion = { speed: 0, turnRate: 0, quick: 1, mount: 1, pedal: 1, crank: null, lean: null };
+  const motion = { speed: 0, turnRate: 0, quick: 1, mount: 1, pedal: 1, crank: null, lean: null, steer: 0 };
   function updateCharacter(dt) {
     motion.speed = vel.length(); motion.turnRate = turnRate;
     motion.quick = WALK_QUICK + (RUN_QUICK - WALK_QUICK) * clamp((motion.speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED), 0, 1);
     const on = ride >= RIDE_MOUNT;
     motion.mount = on ? mountU : 1; motion.pedal = on ? pedalW : 1;
-    motion.crank = on ? bCrank : null; motion.lean = on ? bLean : null;
+    motion.crank = on ? bCrank : null; motion.lean = on ? bLean : null; motion.steer = on ? bSteer : 0;
     character?.update(dt, motion);
     shadow.setLift(character?.lift ?? 0);
     shadow.mesh.visible = !fly;

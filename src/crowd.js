@@ -22,7 +22,7 @@
 import * as THREE from 'three';
 import {
   CLIPS, CLIP, SKIN_ROWS, INSTANCE_FLOATS, RIDE, Pose, writeSkinRows, compileLook, personGeometry,
-  createPersonMaterials, createPersonInstanceGeometry, blobMaterial, BLOB_SHADOW_Y, randomLook, PART, PART2,
+  createPersonMaterials, createPersonInstanceGeometry, blobMaterial, BLOB_SHADOW_Y, randomLook, PART, PART2, steerCode,
 } from './character.js';
 
 import { POSE, SIT_TIME, seated, ease } from './poses.js';
@@ -152,7 +152,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   const blend = new Float32Array(N).fill(1);
   let tight = 1, closeUp = lodDistance, middle = farDistance, glass = false, reach = maxDistance;
   const gait = new Float32Array(N), idleT = new Float32Array(N), ride = new Float32Array(N);
-  const roll = new Float32Array(N), pitch = new Float32Array(N);
+  const roll = new Float32Array(N), pitch = new Float32Array(N), steer = new Float32Array(N);
   const lieX = new Float32Array(N).fill(NaN), lieZ = new Float32Array(N), lieRoll = new Float32Array(N), liePitch = new Float32Array(N); // on a sloping lawn: where worked out, and how the ground tilts
   const visible = new Uint8Array(N).fill(1), fresh = new Uint8Array(N).fill(1);
   const runGait = new Uint8Array(N);
@@ -236,7 +236,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     const o = slot * INSTANCE_FLOATS, l = i * LOOK;
     const e = eff[i], m2 = (looks[l + 26] & ~OFF2[e]) | HOLDS2[e], m1 = (looks[l] & ~OFF[e]) | HOLDS[e], sits = seat[i] >= 0 && LOW[seat[i]] ? SEAT * (1 - looks[l + 2]) * 0.6 * ease(sat[i]) : 0; // a seat is as high for a small one
     dst[o] = px[i]; dst[o + 1] = py[i] + sits; dst[o + 2] = pz[i]; dst[o + 3] = hd[i];
-    dst[o + 4] = animOut[2]; dst[o + 5] = animOut[3]; dst[o + 6] = animOut[4];
+    dst[o + 4] = animOut[2]; dst[o + 5] = animOut[3]; dst[o + 6] = animOut[4] + (e === POSE.ride ? steerCode(steer[i]) : 0);
     dst[o + 7] = m2;
     dst[o + 8] = roll[i]; dst[o + 9] = pitch[i]; dst[o + 10] = m1; worn[g.level * 2] |= m1; worn[g.level * 2 + 1] |= m2; dst[o + 11] = looks[l + 1];
     for (let k = 0; k < 24; k++) dst[o + 12 + k] = looks[l + 2 + k];
@@ -378,6 +378,8 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     setHeading(i, heading) { hd[i] = heading; },
     /** Speed over the ground, m/s: drives the walk / run cycle and the pedalling. Below zero he walks backwards. */
     setSpeed(i, v) { speed[i] = v; },
+    /** rad: how far the bars are turned (left positive); the hands of a rider go with them. */
+    setSteer(i, a) { steer[i] = a; },
     /** POSE.* or its name. Cross-fades unless `instant`. */
     setPose(i, pose, instant = false) { want[i] = poseIndex(pose); if (instant) fresh[i] = 1; },
     /** Gait phase (walk/run, 0 = left heel strike), or crank turn when riding, 0..1. */

@@ -2277,12 +2277,16 @@ export function visibleTriangles(geo, mask, mask2 = 0) {
 /** Floats per instance in the interleaved instance buffer (see writeInstance). */
 export const INSTANCE_FLOATS = 36;
 
+/** The angle of a rider's bars (rad, -0.99 to 0.99) as the even number that is added to the weight of clip B in instance float 6. */
+export const steerCode = (a) => (Math.abs(a) < 0.002 ? 0 : 2 * Math.round((Math.max(-0.99, Math.min(0.99, a)) + 1) * 256));
+const f3 = (v) => v.toFixed(3);
+
 const PERSON_VERTEX_HEAD = /* glsl */ `
 attribute vec4 aSkin;   // bone 0, bone 1, weight of bone 1 (+ DRAPE: hanging cloth), colour slot
 attribute vec4 aInfo;   // part mask, side (-1 left, 1 right), region, inflatable
 attribute vec3 aCenter; // the limb or torso axis at this vertex, for girth
 attribute vec4 iPos;    // x, y, z, heading
-attribute vec4 iAnim;   // texture v of clip A, of clip B, weight of B, second look mask
+attribute vec4 iAnim;   // texture v of clip A, of clip B, weight of B (+ steerCode: a rider's bars), second look mask
 attribute vec4 iMix;    // roll, pitch, look mask, inflate
 attribute vec4 iBuild;  // height, shoulders, hips, girth
 attribute vec4 iMore;   // his own: a number 0..1, width of the trousers, age and face, kinds of cloth and hair (fourMore)
@@ -2298,13 +2302,15 @@ vec3 personSrgb(float c) {
 #endif
 #ifdef PERSON_TEXTURE
 uniform sampler2D uAnim;
+float personMix() { return iAnim.z > 1.5 ? mod(iAnim.z, 2.0) : iAnim.z; }
 void personBone(float b, out vec4 r0, out vec4 r1, out vec4 r2) {
   float x = (b * 3.0 + 0.5) / ${SKIN_ROWS}.0, dx = 1.0 / ${SKIN_ROWS}.0;
   r0 = texture2D(uAnim, vec2(x, iAnim.x)); r1 = texture2D(uAnim, vec2(x + dx, iAnim.x)); r2 = texture2D(uAnim, vec2(x + 2.0 * dx, iAnim.x));
-  if (iAnim.z > 0.001) {
-    r0 = mix(r0, texture2D(uAnim, vec2(x, iAnim.y)), iAnim.z);
-    r1 = mix(r1, texture2D(uAnim, vec2(x + dx, iAnim.y)), iAnim.z);
-    r2 = mix(r2, texture2D(uAnim, vec2(x + 2.0 * dx, iAnim.y)), iAnim.z);
+  float w = personMix();
+  if (w > 0.001) {
+    r0 = mix(r0, texture2D(uAnim, vec2(x, iAnim.y)), w);
+    r1 = mix(r1, texture2D(uAnim, vec2(x + dx, iAnim.y)), w);
+    r2 = mix(r2, texture2D(uAnim, vec2(x + 2.0 * dx, iAnim.y)), w);
   }
 }
 #else
@@ -2313,8 +2319,10 @@ void personBone(float b, out vec4 r0, out vec4 r1, out vec4 r2) {
   int i = int(b + 0.5) * 3; r0 = uBones[i]; r1 = uBones[i + 1]; r2 = uBones[i + 2];
 }
 #endif
+const vec3 STEER_AT = vec3(0.0, 1.034, -0.345), STEER_DIR = vec3(0.0, 0.940, 0.342); // the axis the bars turn about, at the height of the hands (KIND_SPECS in src/bicycle-models.js: all within 2 cm)
 float personBell(vec2 d) { return exp(-dot(d, d)); }
 float personOwn(float k) { return fract(iMore.x * 61.803 * k + k * 0.37); }
+const int SKIRTED = ${PART.skirt | PART.dress};
 void personTransform(out vec3 P, out vec3 N) {
   // part mask: positive = a bit of the first look word (iMix.z), negative = of the second (iAnim.w)
   bool partOff = aInfo.x > 0.5 ? (int(iMix.z + 0.5) & int(aInfo.x + 0.5)) == 0
@@ -2372,6 +2380,12 @@ void personTransform(out vec3 P, out vec3 N) {
     n = mix(n, vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal)), w);
     if (aSkin.z > 1.5) q.z = mix(q.z, position.z < aCenter.z ? min(za, q2.z) : max(za, q2.z), 1.0 - abs(2.0 * w - 1.0));
   }
+  if (iAnim.z > 1.5 && (region == 1 || region == 4)) { // the bars are turned: the hands go round with them, the forearms follow from the elbow on
+    float a = floor(iAnim.z * 0.5) / 256.0 - 1.0, c = cos(a), s = sin(a), w = smoothstep(1.16, 0.90, position.y);
+    vec3 k = STEER_DIR, v = q - STEER_AT, t = v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c);
+    q = mix(q, t + STEER_AT, w);
+    n = mix(n, n * c + cross(k, n) * s + k * dot(k, n) * (1.0 - c), w);
+  }
   q *= iBuild.x;
   // lean: roll about the forward axis, then pitch, both about the feet; then heading
   float cr = cos(iMix.x), sr = sin(iMix.x), cp = cos(iMix.y), sp = sin(iMix.y), ch = cos(iPos.w), sh = sin(iPos.w);
@@ -2388,7 +2402,8 @@ void personTransform(out vec3 P, out vec3 N) {
   else if (slot > 15.5) col = slot > 18.5 ? vec3(0.018, 0.018, 0.02) : slot > 17.5 ? vec3(0.33, 0.35, 0.37) : slot > 16.5 ? vec3(0.80, 0.77, 0.71) : vec3(0.012, 0.013, 0.016);
   else {
     int s = int(slot + 0.5); vec4 cs = s < 4 ? iColA : s < 8 ? iColB : s < 12 ? iColC : iColD;
-    float hex = cs[s - (s / 4) * 4]; col = personSrgb(hex); if (hex == iColA.x && s > 2 && s < 16) slot = 0.0; // bare arms and legs
+    float hex = cs[s - (s / 4) * 4]; if (s == 6 && position.y > 0.64 && (int(iMix.z + 0.5) & SKIRTED) != 0) hex = iColB.y; col = personSrgb(hex); // (a lap that comes through the skirt over it has its colour)
+    if (hex == iColA.x && s > 2 && s < 16) slot = 0.0; // bare arms and legs
   }
   vPersonColor = col;
   float kinds = floor(mod(iMore.w, 256.0));
@@ -2707,7 +2722,8 @@ export function createCharacter(look = LOOKS[0]) {
     }
     const mask = poseName === 'phone' ? compiled.mask | PART.phone : poseName === 'ride' ? compiled.mask & ~PART.open : compiled.mask;
     const mask2 = (compiled.mask2 ?? 0) | (poseName === 'ride' ? PART2.fist : 0);
-    if (data[10] !== mask || data[7] !== mask2) { data[10] = mask; data[7] = mask2; buffer.needsUpdate = true; }
+    const bars = poseName === 'ride' && motion.steer ? steerCode(motion.steer) : 0;
+    if (data[10] !== mask || data[7] !== mask2 || data[6] !== bars) { data[10] = mask; data[7] = mask2; data[6] = bars; buffer.needsUpdate = true; }
 
     // lean: forward when speeding up, back when braking, into turns
     const accel = (speed - lastSpeed) / dt;

@@ -423,7 +423,7 @@ function barPath(s, lod) {
   if (k === 'flat') return { c: P(0, gy - 0.012, gz - 0.036), p: [P(0.05, gy - 0.012, gz - 0.036), P(gx - 0.1, gy - 0.002, gz - 0.018), P(gx + 0.045, gy + 0.001, gz + 0.012)] };
   if (k === 'riser') return { c: P(0, gy - 0.03, gz - 0.034), p: smooth([P(0.04, gy - 0.03, gz - 0.034), P(gx - 0.145, gy - 0.008, gz - 0.026), P(gx - 0.09, gy + 0.001, gz - 0.016), P(gx + 0.04, gy + 0.001, gz + 0.01)], lod < 2 ? q >> 1 || 1 : 1) };
   if (k === 'swept') return { c: P(0, gy - 0.045, gz - 0.035), p: smooth([P(0.03, gy - 0.045, gz - 0.035), P(0.1, gy - 0.028, gz - 0.054), P(gx - 0.1, gy - 0.001, gz - 0.046), P(gx - 0.02, gy - 0.002, gz - 0.029), P(gx + 0.065, gy - 0.008, gz + 0.002)], q) }; // through the closed fists of the ride pose: x 0.20 to 0.29, 0.027 ahead of s.grip
-  if (k === 'cruiser') return { c: P(0, gy - 0.07, gz - 0.035), p: smooth([P(0.03, gy - 0.07, gz - 0.035), P(0.13, gy + 0.005, gz - 0.085), P(gx - 0.03, gy + 0.02, gz - 0.065), P(gx + 0.01, gy + 0.004, gz + 0.02), P(gx + 0.03, gy - 0.012, gz + 0.12)], q) };
+  if (k === 'cruiser') return { c: P(0, gy - 0.07, gz - 0.035), p: smooth([P(0.03, gy - 0.07, gz - 0.035), P(0.095, gy - 0.02, gz - 0.075), P(gx - 0.1, gy + 0.002, gz - 0.056), P(gx - 0.02, gy - 0.002, gz - 0.029), P(gx + 0.065, gy - 0.01, gz + 0.006)], q) }; // (through the fists, like 'swept')
   if (k === 'bmx') return { c: P(0, gy - 0.19, gz - 0.03), p: smooth([P(0.03, gy - 0.19, gz - 0.03), P(0.1, gy - 0.17, gz - 0.03), P(0.17, gy - 0.01, gz - 0.012), P(gx - 0.09, gy, gz - 0.012), P(gx + 0.05, gy + 0.004, gz + 0.02)], q) };
   // drop bars: the tops, the corner, the ramp to the hoods, the drop and its end
   return { c: P(0, gy - 0.012, gz + 0.004), p: smooth([P(0.03, gy - 0.012, gz + 0.004), P(0.17, gy - 0.01, gz + 0.006), P(0.222, gy - 0.012, gz - 0.018), P(0.234, gy - 0.02, gz - 0.09), P(0.238, gy - 0.055, gz - 0.122), P(0.24, gy - 0.1, gz - 0.098), P(0.243, gy - 0.128, gz - 0.045), P(0.245, gy - 0.132, gz + 0.02)], [3, 2, 1, 1][lod]) };
@@ -459,7 +459,7 @@ function bars(g, s, lod) {
       continue;
     }
     // grip along the last piece of the bar
-    const gl = s.bars === 'swept' ? 0.14 : s.bars === 'cruiser' ? 0.115 : 0.125, tail = [];
+    const gl = s.bars === 'swept' || s.bars === 'cruiser' ? 0.14 : 0.125, tail = [];
     let left = gl; tail.unshift(p[p.length - 1]);
     for (let i = p.length - 2; i >= 0 && left > 0; i--) { const L = len(sub(p[i + 1], p[i])); if (L >= left) { tail.unshift(mix(p[i + 1], p[i], left / L)); left = 0; } else { tail.unshift(p[i]); left -= L; } }
     g.set(ST, s.id === 'city' || s.id === 'cruiser' || s.id === 'stepthrough' ? S.grip : S.black).tube(tail.map(f), 0.0163, n, { caps: lod < 2 ? 1 : 0 });
