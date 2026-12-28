@@ -78,7 +78,7 @@ const presets = LOOKS.map((look, i) => {
   return c;
 });
 const SHADOWS = params.get('shadows') === '1';
-const lineup = createCrowd({ capacity: 32, lodDistance: 15, castShadow: SHADOWS });
+const lineup = createCrowd({ capacity: 32, lodDistance: 5.5, farDistance: 27, castShadow: SHADOWS });
 scene.add(lineup.object);
 lineup.setCount(12 + 7);
 for (let i = 0; i < 12; i++) {
@@ -98,7 +98,7 @@ scene.add(bench);
 
 // ---- 2b. every way to sit, lie and stand (view=seats: ?u=0..1 a moment of sitting down) ----
 const SEATS = ['sit', 'sitPhone', 'sitLegs', 'sitForward', 'sitTable', 'sitStep', 'cross', 'stretched', 'knees', 'lie', 'talk', 'arms', 'call'], SEAT_X = 60;
-const seats = createCrowd({ capacity: 32, lodDistance: 15, castShadow: SHADOWS });
+const seats = createCrowd({ capacity: 32, lodDistance: 5.5, farDistance: 27, castShadow: SHADOWS });
 scene.add(seats.object); seats.setCount(SEATS.length);
 const wood = new THREE.MeshLambertMaterial({ color: 0x7a6a55 }), put = (w, h, d, x, y, z, tilt = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wood); m.position.set(x, y, z); m.rotation.x = tilt; m.castShadow = m.receiveShadow = SHADOWS; scene.add(m); };
 const turnSeats = Number(params.get('turn')) || 0, seatLook = params.has('look') ? Number(params.get('look')) : 40;
@@ -114,7 +114,7 @@ SEATS.forEach((p, k) => {
 
 // ---- 3. a crowd of N walking loops ----
 const N = Number(params.get('n')) || 200;
-const crowd = createCrowd({ capacity: N + 8, lodDistance: 15 });
+const crowd = createCrowd({ capacity: N + 8, lodDistance: 5.5, farDistance: 27 });
 scene.add(crowd.object);
 crowd.setCount(N);
 const rng = makeRng(42);
@@ -189,7 +189,7 @@ poseBikes.bikes.setAuto(0, 0);
 
 // ---- a gait film strip: 8 copies of one look, an eighth of a cycle apart (?gait=<m/s>) ----
 const gaitSpeed = Number(params.get('gait')) || 1.4;
-const strip = createCrowd({ capacity: 8, lodDistance: 15, castShadow: SHADOWS });
+const strip = createCrowd({ capacity: 8, lodDistance: 5.5, farDistance: 23, castShadow: SHADOWS });
 scene.add(strip.object);
 strip.setCount(8);
 for (let k = 0; k < 8; k++) {

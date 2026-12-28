@@ -2,7 +2,10 @@
 // school or shuttle bus, the box truck and the delivery step van. Same skin, levels and materials as
 // src/vehicle-bodies.js. No lettering: displays and plates are blank.
 import { shell, cut, cutSeam, cutPatch, arch, mend, VIEW, rect, circle, inset, mirrorX, inside, probe, flat, box, blob, tube, grid, move, lerp, smooth, turn, faceNormal } from './vehicle-kit.js';
-import { MATS as T, CLS, LAMP, VAR, seamOf, tint, grille, car, CAB, delivery } from './vehicle-bodies.js';
+import { MATS as T, CLS, LAMP, VAR, seamOf, tint, pane, grille, car, CAB, delivery } from './vehicle-bodies.js';
+import { sitter, HEAD_UP } from './vehicle-people.js';
+
+const BIG_HIP = 0.47; // m: a driver's hip over the floor of the cockpit
 
 const as = (m, o) => ({ ...m, ...o });
 const own = (hex, cls = 0, o = {}) => ({ c: [16, 8, 0].map((s) => (((hex >> s) & 255) / 255) ** 2.2), cls, paint: 0, lamp: 0, var: 0, ao: 1, ...o });
@@ -68,7 +71,7 @@ function hull(o, L) {
     if (fr) {
       const y1 = o.screenTop ?? H - 0.56, y0 = o.screenBot ?? 1.08, wx = hw * 0.86;
       if (!far) S = cut(S, VIEW.front, [[-0.001, y0 - 0.05], [hw * 1.1, y0 - 0.02], [hw * 1.1, o.dest ? H - 0.1 : y1 + 0.05], [-0.001, o.dest ? H - 0.1 : y1 + 0.05]], T.frit, { pick: (f) => isFront(f) && f.v.some((v) => v[5] < -0.25) });
-      const p = [[-0.001, y0], [wx, y0 + 0.02], [wx, y1], [-0.001, y1]]; if (near) front(p, tint(0.3), glassOf(glass, sd)); else front(p, T.glass);
+      const p = [[-0.001, y0], [wx, y0 + 0.02], [wx, y1], [-0.001, y1]]; if (near) front(p, tint(0.3), glassOf(glass, sd)); else front(p, pane(gc + (o.cockpitY ?? 0.35) + BIG_HIP + HEAD_UP, y1, 4)); // (the driver is painted in it)
       if (o.dest) front(rect(-0.001, y1 + 0.08, hw * 0.72, y1 + 0.33), DEST);
       const ly = o.lampY ?? 0.72, lx = hw - 0.42;
       if (near) front(rect(lx - 0.06, ly - 0.11, hw - 0.01, ly + 0.11), T.seam);
@@ -148,12 +151,11 @@ const faceOff = (f) => { const n = faceNormal(f.v), v = f.v[0]; return n[0] * v[
 const glassOf = (list, sd) => ({ push: (f) => list.push(...(sd > 0 ? [f] : mirrorX([f]))) });
 
 function cockpit(out, hl, hw, y) {
-  const x = -hw * 0.5, z = -hl + 1.35, d = (q) => as(q, { var: VAR.driver });
+  const x = -hw * 0.5, z = -hl + 1.35;
   out.push(...box(0, y + 0.3, -hl + 0.42, hw * 1.8, 0.5, 0.34, T.dash), ...blob(x, y + 0.4, z, 0.5, 0.14, 0.48, T.seat, { p: 5 }), ...blob(x, y + 0.85, z + 0.27, 0.48, 0.85, 0.14, T.seat, { p: 4 }));
   const R = []; for (let i = 0; i <= 14; i++) { const a = (i / 14) * 2 * Math.PI; R.push([0.23 * Math.cos(a), 0.23 * Math.sin(a), 0]); }
   out.push(...move(turn(tube(R, 0.016, T.trim, 5, false), 'x', -1.0), x, y + 0.72, z - 0.52), ...tube([[x, y + 0.72, z - 0.52], [x, y + 0.4, z - 0.72]], 0.035, T.dash, 5));
-  out.push(...blob(x, y + 0.78, z + 0.05, 0.46, 0.66, 0.29, d(T.coat), { p: 2.8 }), ...blob(x, y + 1.24, z + 0.02, 0.17, 0.24, 0.2, d(T.skin), { p: 2.2 }), ...blob(x, y + 1.29, z + 0.045, 0.19, 0.2, 0.21, d(T.hair), { p: 2.3 }));
-  for (const s of [-1, 1]) out.push(...tube([[x + s * 0.22, y + 0.98, z + 0.02], [x + s * 0.27, y + 0.72, z - 0.16], [x + s * 0.19, y + 0.76, z - 0.45]], 0.05, d(T.coat), 6));
+  out.push(...sitter({ x, hip: y + BIG_HIP, z: z + 0.1, v: VAR.driver, cls: CLS.person, wheel: [y + 0.8, z - 0.42, 0.19] }));
 }
 
 /** Mirrors on arms, wipers, plates, roof hatches: what every bus front has. */

@@ -506,6 +506,7 @@ function people_riderView(crowd, offset, capacity) {
     setCount() {},
     setTransform: (i, x, y, z, h) => crowd.setTransform(offset + i, x, y, z, h),
     setSpeed: (i, v) => crowd.setSpeed(offset + i, v),
+    setSteer: (i, a) => crowd.setSteer(offset + i, a),
     setVisible: (i, v) => crowd.setVisible(offset + i, v),
     set: (i, o) => crowd.set(offset + i, o),
     getPhase: (i) => crowd.getPhase(offset + i),
@@ -555,6 +556,7 @@ export function createCyclists({ capacity = 32, lodDistance = 30, castShadow = f
       if (o.color !== undefined) bikes.setColor(i, o.color);
     },
     update(dt, view = null) {
+      for (let i = 0; i < count; i++) riders.setSteer(i, bikes.getSteer(i)); // (their hands go with the bars)
       riders.update(dt, view);
       for (let i = 0; i < count; i++) bikes.setCrank(i, riders.getPhase(i) * 2 * Math.PI);
       bikes.update(dt, view);

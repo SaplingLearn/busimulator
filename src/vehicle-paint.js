@@ -11,10 +11,12 @@
 //   tail  12  the same
 //   grille 14 aCol.r the tone of its slats, b which kind
 //   pane   2  of a middle body: aCol.r the belt, g the window's top (height / 4 m), b where the front seat stands
+//   person 15 who sits in it (src/vehicle-people.js): aCol.rg the place on the part, b which part of whom
 // aMat.y: the paint code, plus 4 x the number of the panel (PANEL).
 import * as THREE from 'three';
 import { glassUniforms } from './building-glass.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
+import { PEOPLE_GLSL } from './vehicle-people.js';
 
 const VERT_PARS = /* glsl */`#include <common>
 #if defined(VEH_FAR)
@@ -25,7 +27,7 @@ uniform highp sampler2D uVData;
 attribute vec4 aCol; attribute vec4 aMat;
 #endif
 centroid varying vec4 vCol; centroid varying vec3 vLoc; centroid varying vec3 vWorld; flat varying vec3 vSeed;
-flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet; flat varying vec4 vLack;`;
+flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet; flat varying vec4 vLack; flat varying vec2 vWho;`;
 const VERT_DATA = /* glsl */`
 #if defined(VEH_FAR)
   vec4 d0 = i0, d1 = i1, d2 = i2, d3 = i3;
@@ -49,7 +51,13 @@ const VERT_COLOR = /* glsl */`
   if (!asNumbers) vCol.rgb *= vehPaint;
   vKind = vec4(aMat.xyz, d0.a); vInst = vec4(d2.yzw, floor(aMat.y / 4.0)); vFade = d2.x; vStreet = d3; vLoc = vehPos;
   vSeed = fract(vec3(d2.w * 7.13, d2.w * 31.7, d2.w * 113.3));
-  vLack = vec4(vehPaint, 0.0);`;
+  vLack = vec4(vehPaint, 0.0);
+  vWho = vec2((vehBits & 8) != 0 ? 1.0 : 0.0, step(vSeed.y, 0.3)); // driven; somebody beside the driver
+  if (kind == 15) {
+    int part = int(aCol.b * 8.0 + 0.5); float who = part > 3 ? 1.0 : 0.0, hair = fract(vSeed.y * 5.3 + who * 0.61) * 7.0;
+    if (who > 0.5 && vWho.y < 0.5) vehPos = vec3(0.0, 0.3, 0.0);
+    if (part - int(who) * 4 == 1 && fract(hair) > 0.5) vehPos.y -= 0.17 * aCol.g;
+  }`;
 const VERT_WORLD = /* glsl */`
   { mat4 vehM = modelMatrix;
   #ifdef USE_BATCHING
@@ -65,7 +73,7 @@ const VERT_WORLD = /* glsl */`
 
 const FRAG_PARS = /* glsl */`#include <lights_lambert_pars_fragment>
 centroid varying vec4 vCol; centroid varying vec3 vLoc; centroid varying vec3 vWorld; flat varying vec3 vSeed;
-flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet; flat varying vec4 vLack;
+flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet; flat varying vec4 vLack; flat varying vec2 vWho;
 uniform float uNight; uniform float uBlink;
 uniform vec3 skyZenith; uniform vec3 skyHorizon; uniform vec3 skyGlow; uniform vec3 skySun; uniform vec3 skySunDir; uniform float skySunVis; uniform float skyTwilight;
 ${CLOUD_GLSL}
@@ -208,7 +216,8 @@ void vehTail(vec2 uv, vec3 gu, vec3 gv, vec3 n, vec3 I, float kind, int lights, 
     if ((lights & 32) != 0) even += vec3(0.3);
     glow = mix(glow, even, away);
   }
-}`;
+}
+${PEOPLE_GLSL}`;
 
 const FRAG_START = /* glsl */`
   if (vFade < 0.999 && vFade > -0.999) { float d = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); if (vFade >= 0.0 ? d >= vFade : d < -vFade) discard; }
@@ -236,6 +245,19 @@ const FRAG_START = /* glsl */`
   if (cls == 3) { float bright = dot(diffuseColor.rgb, vec3(0.333)); vGloss = 0.8; vF0 = mix(0.3, 0.72, smoothstep(0.08, 0.5, bright)); vBlur = mix(0.75, 0.0, smoothstep(0.1, 0.4, bright)); diffuseColor.rgb *= 0.42; vMirror = vec3(0.95, 0.97, 1.0); }
   if (cls == 4) { vGloss = 1.0; vF0 = 0.05; diffuseColor.rgb *= 0.75 + 0.5 * smoothstep(0.35, 0.65, abs(fract(vLoc.y * 110.0) - 0.5) * 2.0) * smoothstep(0.004, 0.0015, fwidth(vLoc.y)); }
   if (cls == 5) vAo *= 0.62;
+  if (cls == 15) { // somebody inside: the face is painted on the front of the head
+    int part = int(vCol.b * 8.0 + 0.5); float who = part > 3 ? 1.0 : 0.0; if (who > 0.5) part -= 4;
+    vec3 c = sitterColor(part == 3 ? 0 : part, who, vSeed);
+    if (part == 3) {
+      vec2 q = (vCol.rg - 0.5) * vec2(0.2, 0.3), e = vec2(abs(q.x) - 0.031, q.y - 0.012); vec3 dark = sitterColor(1, who, vSeed);
+      float front = smoothstep(0.075, 0.06, abs(q.x));
+      c = mix(c, dark, front * 0.75 * smoothstep(0.0055, 0.002, abs(e.y - 0.021 + 4.0 * e.x * e.x)) * smoothstep(0.021, 0.013, abs(e.x)));
+      c = mix(c, vec3(0.6, 0.57, 0.53), front * smoothstep(1.2, 0.8, length(e / vec2(0.014, 0.0065))) * 0.8); c = mix(c, vec3(0.02, 0.014, 0.01), front * smoothstep(0.0075, 0.005, length(e)));
+      c = mix(c, c * vec3(0.72, 0.42, 0.42), front * smoothstep(1.2, 0.7, length(vec2(q.x, q.y + 0.074) / vec2(0.024, 0.0075))));
+      c *= 1.0 - 0.3 * smoothstep(0.02, 0.0, abs(q.y + 0.05)) * smoothstep(0.02, 0.008, abs(q.x));
+    } else if (part == 2 && vCol.g > 0.86) c *= 0.7; // the collar
+    diffuseColor.rgb = c;
+  }
   if (cls == 6) { // louvres: dark slots under the lit edge of each blade
     float px = fwidth(vLoc.y) * 38.0, t = fract(vLoc.y * 38.0); diffuseColor.rgb *= mix(mix(0.12, 1.9, smoothstep(0.42, 0.58, t) * (1.0 - smoothstep(0.92, 1.0, t))), 0.85, clamp(px * 1.4, 0.0, 1.0)); vGloss = 0.15;
   }
@@ -275,7 +297,7 @@ const FRAG_START = /* glsl */`
   }
   // road film: low on the doors, behind the wheels, on tyres; dust on what lies level. Washed cars have little
   float film = 0.0;
-  if (cls != 5 && cls != 4 && cls != 2 && cls != 11 && cls != 12 && cls != 9 && cls != 13) {
+  if (cls != 15 && cls != 5 && cls != 4 && cls != 2 && cls != 11 && cls != 12 && cls != 9 && cls != 13) {
     float amt = 0.15 + 0.85 * vSeed.x * vSeed.x, n = vn(vec2(vLoc.z * 5.0, vLoc.y * 9.0) + vSeed.yz * 40.0) * 0.6 + vn(vec2(vLoc.z * 23.0, vLoc.y * 17.0)) * 0.4;
     film = amt * smoothstep(0.95, 0.12, (wheel ? 0.5 : vLoc.y) + (n - 0.5) * 0.35) * (0.35 + 0.65 * n);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.18, 0.155), film * (cls == 1 || cls == 10 ? 0.55 * (1.0 - seamGap) : 0.32)); vGloss *= 1.0 - film * 0.75;
@@ -355,6 +377,8 @@ const FRAG_LIGHT = /* glsl */`
 const FRAG_OUT = /* glsl */`
   outgoingLight = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * vAo;
   if (cls == 5) outgoingLight = mix(vec3(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))), outgoingLight, 0.4); // light inside has come through tinted panes and off the trim
+  if (cls == 15) { vec3 nW = inverseTransformDirection(normal, viewMatrix); float C = cos(vLack.w), S = sin(vLack.w);
+    outgoingLight = outgoingLight * 0.45 + diffuseColor.rgb * sitterLight(vec3(nW.x * C - nW.z * S, nW.y, nW.x * S + nW.z * C)) * vCol.a; }
   outgoingLight += totalEmissiveRadiance;
   #ifdef VEH_GLASS
     float vAlpha = vCol.a; vAo = 1.0;
@@ -367,7 +391,7 @@ const FRAG_OUT = /* glsl */`
   // that much wider and dimmer, or a rolled edge narrower than a pixel breaks up into a row of bright dashes
   vec3 bendX = dFdx(Nw), bendY = dFdy(Nw); float bend = min(dot(bendX, bendX) + dot(bendY, bendY), 0.5);
   #ifndef VEH_GLASS
-    outgoingLight += diffuseColor.rgb * lampLight * (0.13 + 0.8 * max(dot(Nw, toLamp), 0.0)) * vAo * (cls == 5 ? 0.35 : 1.0);
+    outgoingLight += diffuseColor.rgb * lampLight * (0.13 + 0.8 * max(dot(Nw, toLamp), 0.0)) * vAo * (cls == 5 ? 0.35 : cls == 15 ? 0.6 : 1.0);
   #endif
   if (vGloss > 0.01) {
     vec3 N = Nw, V = normalize(cameraPosition - vWorld), R = reflect(-V, N);
@@ -388,7 +412,7 @@ const FRAG_OUT = /* glsl */`
       if (cls == 2 && vCol.g > 0.05 && lamp != 4) { // a pane of a middle body: through it, past the seats and out of the far side
         float C = cos(vLack.w), S = sin(vLack.w); vec3 D = -V, L = vec3(D.x * C - D.z * S, D.y, D.x * S + D.z * C);
         float belt = vCol.r * 4.0, top = vCol.g * 4.0, seat = vCol.b * 8.0 - 4.0; vec3 thru = vec3(0.0);
-        if (abs(vLoc.x) > 0.3 && abs(L.x) > 0.08) {
+        bool big = vCol.b > 0.99; if (!big && abs(vLoc.x) > 0.3 && abs(L.x) > 0.08) {
           float t = 2.0 * abs(vLoc.x) / abs(L.x); vec3 e = vLoc + L * t; float px = 0.02 + fwidth(vLoc.y);
           float see = smoothstep(belt - px, belt + px, e.y) * smoothstep(top + px, top - px, e.y) * smoothstep(1.25, 1.1, abs(e.z - seat - 0.35)) * smoothstep(0.03, 0.07, abs(e.z - seat - 0.07));
           for (int i = 0; i < 4 && see > 0.0; i++) { float sx = i < 2 ? -0.37 : 0.37, u = (sx - vLoc.x) / L.x; vec3 q = vLoc + L * u; q.z -= seat + 0.36 + (i % 2 == 0 ? 0.0 : 0.88); q.y -= belt; // the head rests and the seats' backs
@@ -396,6 +420,12 @@ const FRAG_OUT = /* glsl */`
           thru = vehSky(D, 0.3) * see * 0.42;
         }
         outgoingLight += thru + vehUpright * 0.012;
+        if (vWho.x > 0.5) { // the driver, and who sits beside
+          vec3 head = big ? vec3(-0.62, belt, vLoc.z + 1.4) : vec3(-0.37, belt + 0.22, seat + 0.21); float wide = 0.6 * vDist * max(fwidth(V.x) + fwidth(V.y) + fwidth(V.z), 1e-4) + 0.002;
+          vec4 p = sitterSeen(vLoc, L, head, 0.0, vSeed, wide);
+          if (!big && vWho.y > 0.5) { vec4 q = sitterSeen(vLoc, L, vec3(-head.x, head.yz), 1.0, vSeed, wide); p = L.x > 0.0 ? mix(q, p, p.a) : mix(p, q, q.a); }
+          outgoingLight = mix(outgoingLight, p.rgb, p.a);
+        }
       }
       #endif
       outgoingLight = outgoingLight * (1.0 - F * 0.9) + env * F * vMirror;

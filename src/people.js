@@ -42,8 +42,8 @@ import { peopleJumped } from './life-core.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
 
 // ---- tunables -----------------------------------------------------------------------------
-const LOD_DISTANCE = 11;          // m: nearer people get the detailed body (5,200 triangles, middle 640)
-const FAR_DISTANCE = 40;          // m: people beyond this get the distant body (284 triangles)
+const LOD_DISTANCE = 5.5;         // m: nearer people get the detailed body (about 7,000 triangles of what they wear; the middle one 900 to 1,300)
+const FAR_DISTANCE = 23;          // m: people beyond this get the distant body (284 triangles)
 const MAX_DISTANCE = 140;         // m: people beyond this are not drawn
 const BIKE_MAX = 150;              // m: ridden bikes (levels of detail: src/bicycle.js LOD_AT)
 const LOOK_POOL = 320;            // distinct compiled looks, shared by slot
