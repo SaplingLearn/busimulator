@@ -24,6 +24,7 @@ class Eat:
 
     def __init__(self, D, street=None):
         self.D, self.I, self.r = D, D.I, D.r
+        D.look = {**D.look, **{k: v for k, v in _sets.LOOK.items() if str(v).startswith("#") and not str(D.look.get(k)).startswith("#")}}   # the look of a building drawn by rule names finishes, not colours
         self.staff = []                                     # behind counters: no table for guests there
         r = self.r
         doors = [d for d in D.doors if d[3].kind == "entry"] or D.doors[:1]
@@ -369,8 +370,9 @@ def window_bar(E, top="wood", seat="leather", lay=(), side="front", stool="fw_st
     return out
 
 
-def rest(E, lamp=None, spacing=2.6, low=2.35, tint=None, plants=1, prints=0, coats=False, bins=True, prints_y=0.0, frame="frame", ducts=0, spots=0, kinds=("picture_landscape", "picture_abstract", "picture_set")):
-    """What every such room has: lamps, a switch, an extinguisher, the exit sign, plants, somewhere for the rubbish."""
+def rest(E, lamp=None, spacing=2.6, low=2.35, tint=None, plants=1, prints=0, coats=False, bins=True, prints_y=0.0, frame="frame", ducts=0, spots=0, bright=0.0, kinds=("picture_landscape", "picture_abstract", "picture_set")):
+    """What every such room has: lamps, a switch, an extinguisher, the exit sign, plants, somewhere for the rubbish.
+    bright: more light from each lamp, for dark walls and floors."""
     D, r = E.D, E.r
     if bins:
         D.wall("trash_station", "corner", front=.5, tint="wood") or D.wall("trash_station", "any", front=.5, tint="wood")
@@ -389,7 +391,8 @@ def rest(E, lamp=None, spacing=2.6, low=2.35, tint=None, plants=1, prints=0, coa
         run(D, ducts, "fw_duct")
     if lamp:
         spacing *= 1.0 if r.area < 75 else 1.18 if r.area < 130 else 1.35
-        D.lamp(lamp, spacing=spacing, tint=tint, drop=max(0.0, r.h + D.box(lamp)[2] - low))
+        for p in D.lamp(lamp, spacing=spacing, tint=tint, drop=max(0.0, r.h + D.box(lamp)[2] - low)) or ():
+            D.I.light(r, p["u"], p["v"], p["y"] + D.box(lamp)[2] - r.y, bright) if bright else None
     if spots:
         n = max(1, int(E.Z / 3.2))
         for k in range(n):
@@ -482,7 +485,7 @@ def sushi(D, side=None, street=None):
         bench(E, o, 2.3, int((E.Z - 3.4) / 1.2), "#3E4A52", "#B8925E", lay=("fw_sushi_set", None), top="#D9BC8C", seat="#3E4A52", seat2="#B8925E")
     fill(E, "fw_table_four", "fw_chair_slat", 4, ("fw_sushi_set", "fw_teapot"), tint="#D9BC8C", tint2="#2E2A28", seat="#3E4A52", seat2="#B8925E", most=6)
     E.wall(o, "fw_neon_fish", E.Z * .55, y=.35)
-    rest(E, "flats_lantern_big", 3.0, 2.3, "#F2E2BE", 2, 2, True, bins=False)
+    rest(E, "flats_lantern_big", 3.0, 2.3, "#F2E2BE", 2, 2, True, bins=False, bright=.4)
     D.finish()
 
 
@@ -498,7 +501,7 @@ def seafood_house(D, side=None, street=None):
     fill(E, "fw_table_four", "fw_chair_slat", 4, ("flats_noodles", "fw_teapot"), tint="#7A2E22", seat="#5B2A1E", seat2="#C9A24A")
     E.wall(other(s), "fw_mural_wave", E.Z * .5)
     E.wall("back", "cabinet_glass", E.W * .55, tint="#7A2E22")
-    rest(E, "flats_lantern", 2.6, 2.4, "#D9402F", 2, 4, True, bins=False)
+    rest(E, "flats_lantern", 2.6, 2.4, "#D9402F", 2, 4, True, bins=False, bright=.5)
     D.finish()
 
 
@@ -514,7 +517,7 @@ def seafood_boil(D, side=None, street=None):
     booths(E, o, 2.4, max(0, int((E.Z - 3.6) / 1.8)), "#C2452F", "#D9C49A", ("fw_boil", "fw_bucket"))
     E.wall("back", "fw_mural_wave", E.W * .5) or E.wall("back", "fw_net", E.W * .5)
     fill(E, "fw_table_four", "fw_chair_slat", 4, ("fw_boil", "fw_bucket"), tint="#D9C49A", tint2="#3E6A80", seat="#3E6A80", seat2="#D9C49A")
-    rest(E, "fw_dome", 2.6, 2.3, "#3E6A80", 1, 2, True, ducts=.5)
+    rest(E, "fw_dome", 2.6, 2.3, "#3E6A80", 1, 2, True, ducts=.5, bright=.5)
     D.finish()
 
 
@@ -575,7 +578,7 @@ def korean_grill(D, side=None, street=None):
         E.over(t, pipe, 1.62, 0, "#B4693E")
     E.wall(s, "fw_neon_flame", E.Z * .35, y=.35)
     E.wall(other(s), "flats_menu", E.Z * .5, y=-.2, tint="#2E2A28")
-    rest(E, "pendant_cone", 2.9, 2.5, "#2A2A2C", 1, 3, True, bins=False, ducts=.5)
+    rest(E, "fw_dome", 2.6, 2.5, "#2A2A2C", 1, 3, True, bins=False, ducts=.5, bright=.5)
     D.finish()
 
 
@@ -634,7 +637,7 @@ def taco_bar(D, side=None, street=None):
         for x in ((E.W / 2,) if E.W < 9 else (E.W * .27, E.W * .73)):
             E.hang("fw_papel", x, 1.3 + 2.0 * k, 0, max(0, E.r.h - 3.5))
     E.wall(o, "fw_neon_sun", E.Z * .5, y=.5)
-    rest(E, "flats_ring_small", 3.0, 2.5, "#7A3E26", 2, 3, True, bins=False)
+    rest(E, "flats_ring_small", 3.0, 2.5, "#7A3E26", 2, 3, True, bins=False, bright=.5)
     D.finish()
 
 
@@ -753,7 +756,7 @@ def burritos(D, side=None, street=None):
     fill(E, "table_high", "fw_stool_wood", 6, ("fw_burrito", "fw_sauces"), tint="#C99A5A", seat="#6B4A33", most=3, area=(0, 1.0, E.W, E.Z * .55))
     fill(E, "fw_table_four", "fw_chair_shell", 4, ("fw_burrito", "fw_sauces"), tint="#C99A5A", tint2="#3A3634", seat="#4A4E50")
     E.wall(o, "fw_neon_sun", E.Z * .5, y=.45)
-    rest(E, "fw_dome", 2.6, 2.4, "#4A4E50", 2, 3, ducts=.35)
+    rest(E, "fw_dome", 2.6, 2.4, "#4A4E50", 2, 3, ducts=.35, bright=.6)
     D.finish()
 
 
@@ -858,6 +861,25 @@ def stall(E, side, t, kind):
     return p
 
 
+def drinks_island(E, x, z, tint="#2A8C84", top="#E9DFC8"):
+    """A bar that stands free in a hall, its middle at x, z: counters on three sides and most of the fourth, taps and cups on
+    it, stools round it, lamps over it."""
+    D = E.D
+    c = [E.put("fw_counter_tile", x + a, z + b, t, keep=False, tint=tint, tint2=top)
+         for a, b, t in ((-.605, -1.15, 0), (.605, -1.15, 0), (-.605, 1.15, 180), (.605, 1.15, 180), (-1.56, -.20, -90), (-1.56, 1.0, -90), (1.56, -.90, 90), (1.56, .30, 90))]
+    for i, part, dx, dz, turn in ((0, "fw_tea_urns", 0, -.05, 0), (1, "till", .2, 0, 180), (1, "fw_tea_cups", -.3, .1, 0), (2, "fw_cups", .1, -.05, 0), (4, "fw_syrups", 0, -.1, 0)):
+        E.on(c[i], part, dx, dz, turn)
+    E.staff.append((x - 1.3, z - .9, x + 1.3, z + .9))
+    b = D.box("fw_counter_tile")[5] + .24
+    for p in c[2:]:
+        for dx in (-.32, .32):
+            D.at(p, "fw_stool", dx, b, 180, tint="#C2452F", tint2="metal", keep=False)
+    for i in (-1, 0, 1):
+        for j in (-1, 1):
+            E.hang("fw_drop", x + 1.0 * i, z + 1.1 * j, 0, max(0, E.r.h - 3.5), "#D9A02E")
+    E.free(x - 1.2, z - 2.6, x + 1.2, z - 1.5)               # where one orders
+
+
 def food_hall(D, stalls=()):
     """A hall of stalls, some to let, long shared tables under strings of lamps, high tables, trees in pots."""
     E = Eat(D, (13.8, 0.0))
@@ -870,14 +892,25 @@ def food_hall(D, stalls=()):
     E.free(3.4, 3.4, 5.4, E.Z)                              # before the stalls: the line and the way past it
     E.free(3.4, E.Z - 5.6, E.W, E.Z - 3.4)
     hue = ("#2A8C84", "#C99A5A", "#B4553A")
+    drinks_island(E, E.W / 2 + 2.6, 12.6)
     area = (5.4, 3.4, E.W - .2, E.Z - 5.6)
     mid = (area[0] + area[2]) / 2
     for k, z in enumerate((5.6, 14.4)):                      # planting beds as islands
         for x in (mid - 4.4, mid + 4.4):
-            E.put("plant_palm", x, z, 40 * k, tint="#2A8C84")
-    fill(E, "fw_table_long", "fw_chair_shell", 6, ("fw_curry", "flats_noodles"), gap=(1.15, .85), a=0, tint="#C99A5A", seat="#2A8C84", area=(area[0], 4.0, area[2], E.Z * .55), most=12)
+            E.put("plant_palm", x + (1.6 if x > mid else -1.6) * k, z, 40 * k, tint="#2A8C84")
+    fill(E, "fw_table_long", "fw_chair_shell", 6, ("fw_curry", "flats_noodles"), gap=(1.15, .85), a=0, tint="#C99A5A", seat="#2A8C84", area=(area[0], 4.0, area[2], E.Z * .55), most=13)
     fill(E, "table_high", "fw_stool_wood", 6, ("fw_basket", "fw_tea_cups"), gap=(1.1, .8), a=0, tint="#8A5A36", seat="#3A3634", area=(area[0], E.Z * .55, area[2], E.Z * .55 + 2.6), most=6)
     fill(E, "fw_table_round", "fw_chair_slat", 3, ("fw_tacos",), gap=(.9, .8), tint="#EFE8DA", seat="#B4553A", seat2="#3A3634", area=(area[0], E.Z * .55 + 2.6, area[2], area[3]), most=14)
+    for k in range(4):                                      # and along the front, between its doors
+        E.wall("front", "fw_planter", 5.33 + 5.63 * k, tint="#C99A5A")
+    beds = []                                               # greenery with benches in what is still empty, no two near each other
+    for z in (8.2, 11.0, 5.4, 13.8, 16.6, 19.4):
+        for x in (mid, mid - 5.2, mid + 5.2, mid - 8.6, mid + 8.6, mid - 2.6, mid + 2.6):
+            if len(beds) < 5 and all(math.hypot(x - a, z - b) > 5.0 for a, b in beds):
+                q = [E.plan(x + i * 1.5, z + j * 1.35) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                if D.free(q, E.r.y + .05, E.r.y + 1.1):
+                    E.put("fw_planter", x, z - .525, 0, tint="#C99A5A"), E.put("fw_planter", x, z + .525, 180, tint="#C99A5A")
+                    beds.append((x, z))
     for k in range(5):
         for j in range(4):
             E.hang("fw_rattan" if (k + j) % 2 else "fw_dome", area[0] + (area[2] - area[0]) * (j + .5) / 4, 4.6 + (area[3] - 4.6) * (k + .5) / 5, 0, E.r.h - 4.1, "#C9A05A" if (k + j) % 2 else hue[0])
@@ -888,7 +921,8 @@ def food_hall(D, stalls=()):
     ducts(D, .5, "fw_duct")
     for q in ("extinguisher", "clock_wall", "exit_wall"):
         D.wall(q, "any", front=0, y=.1 if q == "exit_wall" else 0, step=.5)
-    D.lamp("highbay", spacing=8.5, tint=None, drop=.3)
+    for p in D.lamp("highbay", spacing=8.5, tint=None, drop=.3):
+        D.I.light(E.r, p["u"], p["v"], p["y"] - .5 - E.r.y, 3.2)
     D.switches()
     D.finish()
 
@@ -916,7 +950,7 @@ LOOKS = {
     "thai": dict(floor_mat="fw_terracotta", wall_mat="#E2B95C/plaster", dado=("#6B3E26/wood", 1.0), skirting="#6B3E26/wood"),
     "pasta": dict(floor_mat="oak_boards_dark", wall_mat="#EFE4CE/plaster", dado=("fw_tile_cream", 1.4), skirting="#5B3322/wood"),
     "viet": dict(floor_mat="fw_tile_flower", wall_mat="#F2EAD6/plaster", dado=("#2E7D6B", 1.1), skirting="#2E7D6B"),
-    "korean_grill": dict(floor_mat="slate_floor", wall_mat="fw_brick_dark", ceil_mat="#2C2C2E/plaster", dado=("#4B3224/wood", 1.1), skirting="trim_black"),
+    "korean_grill": dict(floor_mat="concrete_polished", wall_mat="#C2AB8A/plaster", walls={"left": "fw_brick_dark"}, ceil_mat="#3C3B3C/plaster", dado=("#4B3224/wood", 1.1), skirting="trim_black"),
     "halal_grill": dict(floor_mat="tile_grey", wall_mat="#F4EEDC/plaster", dado=("fw_tile_green", 1.5), skirting="trim_dark"),
     "taqueria": dict(floor_mat="fw_terracotta", wall_mat="#F0C254/plaster", dado=("#2A8C82", 1.0), skirting="#2A8C82"),
     "taco_bar": dict(floor_mat="oak_boards_dark", wall_mat="#D9643C/plaster", dado=("#3A2A20/wood", 1.1), ceil_mat="#3A2E2A/plaster", skirting="#3A2A20/wood"),

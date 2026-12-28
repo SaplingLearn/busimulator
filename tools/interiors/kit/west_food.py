@@ -283,6 +283,8 @@ def exhaust(P, metal="copper", drop=1.75):
     P.lathe([metal, metal], [(.15, -drop), (.15, -drop + .02), (.065, -drop + .10)], n=n)
     P.lathe("iron", [(.05, -drop + .09), (.148, -drop + .002)], n=n)
     P.tube("brass", [(.07, -drop + .3, 0), (.13, -drop + .3, 0)], .008, 4)
+    P.cyl("bulb", 0, -drop + .03, 0, .045, .02, 6, caps="0")                    # a light in the bell, on the fire and the plates
+    P.lamp(0, -drop - .02, 0, .5)
 
 
 @part("fw_tanks", "west_food", mount="wall")
@@ -1256,6 +1258,29 @@ def fw_pots(P):
                 P.box(c, x + s * r - .015, x + s * r + .015, h * .72, h * .80, z - .03, z + .03)
         else:
             P.box(c, x - .014, x + .014, h - .02, h, z + r, z + r + .18)
+
+
+@part("fw_planter", "west_food", tint=("wood",), w=2.2, note="A long box with greenery between groups of tables, a bench along its front.")
+def fw_planter(P, wood="oak_light", w=2.2, d=.52, h=.62):
+    P.solid(-w / 2, w / 2, 0, 1.05, -d, 0)
+    P.solid(-w / 2, w / 2, 0, .45, 0, .42)
+    P.box(wood, -w / 2, w / 2, 0, h, -d, 0)
+    P.box((70, 52, 40), -w / 2 + .03, w / 2 - .03, h - .02, h + .004, -d + .03, -.03, only="t")
+    P.box(wood, -w / 2, w / 2, .40, .45, 0, .42, skip="k")
+    for x in (-w / 2 + .1, 0, w / 2 - .1):
+        P.box("black", x - .025, x + .025, 0, .40, .04, .38, skip="tb")
+    for k in (-1, 0, 1):
+        P.seat(k * .68, .45, .20)
+    R = rng("planter")
+    for i in range(9 if P.near else 4):
+        x, z = -w / 2 + .15 + (w - .3) * i / (8 if P.near else 3), -d / 2 + (.09 if i % 2 else -.07)
+        g = ((74, 122, 66), (96, 148, 78), (58, 100, 66))[i % 3]
+        t = R.uniform(.26, .42)
+        P.lathe(g, [(.05, h), (.15, h + t * .45), (.09, h + t * .85), (0, h + t)], x, 0, z, n=5)
+        for a in range(3 if P.near else 0):
+            q = math.radians(120 * a + 40 * i)
+            c, s = math.cos(q), math.sin(q)
+            P.poly(shade(g, 1.15), [(x - .03 * s, h + t * .4, z + .03 * c), (x + .03 * s, h + t * .4, z - .03 * c), (x + .20 * c, h + t * 1.15, z + .17 * s)], True)
 
 
 parts = family(__name__)
