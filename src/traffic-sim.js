@@ -1008,6 +1008,8 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     }
     // people, bikes and the player: where they will be in a moment
     if (pN) {
+      // a long one that crawls round a corner: his tail comes over the crossing seconds after his nose, so whoever would meet it is waited for too
+      const tail = len[i] > 6 && v[i] < 5 ? Math.min(4, len[i] / Math.max(v[i], 2)) : 0;
       for (let dj = -cr; dj <= cr; dj++) for (let di = -cr; di <= cr; di++) {
         const cc = c0 + dj * gw + di; if (cc < 0 || cc >= pCellHead.length) continue;
         for (let p = pCellHead[cc]; p >= 0; p = pNext[p]) {
@@ -1019,7 +1021,9 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
             let hit = dx * dx + dz * dz < R * R;
             if (!hit) { dx = sX[k] - pX[p]; dz = sZ[k] - pZ[p]; hit = dx * dx + dz * dz < R * R; }
             // someone walking toward the path: where they will be when the car gets there
-            if (!hit && moving) { const tk = Math.min(2.5, sD[k] / Math.max(v[i], 2)); dx = sX[k] - (pX[p] + pVX[p] * tk); dz = sZ[k] - (pZ[p] + pVZ[p] * tk); hit = dx * dx + dz * dz < R * R; }
+            if (!hit && moving) { const tk = Math.min(2.5, sD[k] / Math.max(v[i], 2)); dx = sX[k] - (pX[p] + pVX[p] * tk); dz = sZ[k] - (pZ[p] + pVZ[p] * tk); hit = dx * dx + dz * dz < R * R;
+              const w2 = pVX[p] * pVX[p] + pVZ[p] * pVZ[p], al = pVX[p] * Math.sin(heading[i]) + pVZ[p] * Math.cos(heading[i]);
+              if (!hit && tail && al * al < 0.5 * w2) { const u = Math.max(0, Math.min(tail, (dx * pVX[p] + dz * pVZ[p]) / w2)); dx -= pVX[p] * u; dz -= pVZ[p] * u; hit = dx * dx + dz * dz < R * R; } } // (not who goes the same way beside him)
             if (hit && passesUnder(i, sD[k], sX[k], sZ[k], pY[p])) break;
             if (hit) {
               const g = Math.max(0, sD[k] - 1.8);
