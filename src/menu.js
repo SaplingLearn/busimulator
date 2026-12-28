@@ -52,9 +52,9 @@ export function createMenu(params = new URLSearchParams()) {
   const make = (tag, text = '', more = {}) => Object.assign(document.createElement(tag), { textContent: text }, more);
   const early = new Set(), act = { stop: null, graphics: null, time: null }; // chosen before anything could be done about it; what is done
   const first = IDS.includes(params.get('from')) ? params.get('from') : FIRST, roll = $('menu-roll').firstElementChild, rail = $('menu-stops').querySelector('.rail');
-  for (const id of IDS) {
-    const label = make('label'), name = make('p');
-    label.style.setProperty('--x', LINE[id][1]);
+  for (const [i, id] of IDS.entries()) {
+    const label = make('label'), name = make('p'), half = (k) => Math.abs((LINE[IDS[k]]?.[1] ?? 9) - LINE[id][1]) / 2; // to the middle between two stops; the ends are free
+    for (const [k, v] of [['--x', LINE[id][1]], ['--before', half(i - 1)], ['--after', half(i + 1)]]) label.style.setProperty(k, v);
     label.append(make('input', '', { type: 'radio', name: 'stop', value: id, checked: id === first }), make('span', NAMES[id]));
     $('menu-stops').append(label);
     name.append(make('b', NAMES[id]), make('span', LINE[id][0])); roll.append(name);
@@ -74,7 +74,7 @@ export function createMenu(params = new URLSearchParams()) {
   for (const name in act) for (const input of all(name)) input.onchange = () => { if (name === 'stop') where(); if (name === 'graphics') explain(); if (act[name]) act[name](input.value); else early.add(name); };
   where(); explain();
   if (first !== FIRST) early.add('stop');
-  if (TIMES[params.get('at')]) { for (const i of all('time')) i.checked = i.value === params.get('at'); early.add('time'); }
+  if (Object.hasOwn(TIMES, params.get('at'))) { for (const i of all('time')) i.checked = i.value === params.get('at'); early.add('time'); }
 
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   let who = null, eye = null, behind = 0, t = 0, back = 0, room = null, ask = 0, swing = POSE.swing, square = first === FIRST;

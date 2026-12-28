@@ -119,7 +119,8 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
 
   function draw() {
     const p = Math.floor(progress.value * 100);
-    fill.style.width = `${p}%`; percent.textContent = `${p}%`; text.textContent = progress.text; loaded.textContent = `Loading, ${p}%`;
+    fill.style.width = `${p}%`; percent.textContent = `${p}%`;
+    if (state === 'loading') { text.textContent = progress.text; loaded.textContent = `Loading, ${p}%`; } // (what comes later still draws, and must not take back "Press Enter")
     bar.setAttribute('aria-valuenow', p);
   }
   function sign() { alive = performance.now(); if (quiet) { quiet = false; if (failed.size) missing(); else trouble.hide(); } }

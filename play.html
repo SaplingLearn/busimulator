@@ -56,11 +56,11 @@
       #sign .strip { display: flex; gap: clamp(28px, 4vw, 72px); padding: 24px var(--side) 48px; background: #fff; }
       #menu fieldset, #loading section fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
       #loading input[type="radio"] { position: absolute; opacity: 0; }
-      #menu-stops { position: relative; flex: 1; height: 82px; --from: 58px; --to: 34px; }
+      #menu-stops { position: relative; flex: 1; height: 82px; --from: 58px; --to: 34px; container-type: inline-size; }
       .rail { position: absolute; left: var(--from); right: var(--to); top: 34px; height: 10px; background: var(--green); }
       .rail i { position: absolute; top: -4px; width: 18px; height: 18px; margin-left: -9px; box-sizing: border-box; border: 5px solid var(--green); border-radius: 50%; background: #fff; }
       #menu-stops label { position: absolute; left: calc(var(--from) + (100% - var(--from) - var(--to)) * var(--x)); top: 0; bottom: 0; width: 0; cursor: pointer; }
-      #menu-stops label::before { content: ""; position: absolute; left: -46px; width: 92px; top: 0; bottom: 0; } /* wide enough for a thumb */
+      #menu-stops label::before { content: ""; position: absolute; --line: (100cqw - var(--from) - var(--to)); left: calc(-1 * min(46px, var(--line) * var(--before))); right: calc(-1 * min(46px, var(--line) * var(--after))); top: 0; bottom: 0; } /* wide enough for a thumb, but never past the middle to the next stop */
       #menu-stops label span { position: absolute; top: 54px; left: 0; padding: 5px 9px 1px; transform: translateX(-50%); font-size: 15px; font-weight: 600; white-space: nowrap; }
       #menu-stops label:hover span { background: var(--pale); }
       #menu-stops input:checked + span { color: #fff; background: var(--green); }
@@ -135,7 +135,7 @@
       }
       @media (max-width: 620px) { /* times under the line */
         #menu .strip { flex-direction: column; gap: 14px; } #menu-stops { flex: none; width: 100%; } #loading-bar { flex: none; width: calc(100% - 92px); } #menu-times label { flex: 1; } #menu-load .strip { flex-wrap: wrap; }
-        #loading h1 { top: 18px; } #menu-side { top: 86px; right: auto; left: var(--side); } #loading section { top: 142px; left: var(--side); max-height: calc(100% - 160px); width: auto; } #menu-roll span { display: none; } #menu .strip, #menu-load .strip { padding-bottom: 92px; } #menu-stops label::before { left: -22px; width: 44px; }
+        #loading h1 { top: 18px; } #menu-side { top: 86px; right: auto; left: var(--side); } #loading section { top: 142px; left: var(--side); max-height: calc(100% - 160px); width: auto; } #menu-roll span { display: none; } #menu .strip, #menu-load .strip { padding-bottom: 92px; }
       }
       @media (max-height: 780px) { #sign .strip { padding-top: 14px; } #loading section { max-height: calc(100% - 100px); z-index: 1; } }
       #lost { position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: start; gap: 14px; padding: 24px; background: #dde4da; color: #17251f; font: 500 18px/1.4 Overpass, system-ui, sans-serif; }
