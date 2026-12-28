@@ -1,4 +1,5 @@
 """Halls for art, media and making: the largest buildings of the row, and two with stages."""
+from .._plans import beside_doors
 from .base import Plan
 from .looks import look
 
@@ -66,6 +67,7 @@ def showroom_hall(I, b):
 
 def media_house(I, b):
     """way/300843497: an L of four floors. Film studios and workshops below, rooms to cut and mix, offices and studios above."""
+    beside_doors(b)
     P = Plan(I, b, look(floor={"hall": "auto_floor_dark", "way": "auto_floor_grey", "office": "auto_carpet_ink", "studio": "auto_floor_grey"}, wall={"hall": "auto_brick", "way": "auto_mist"}, columns="square", column=0.5,
                         column_mat="auto_brick_painted", accents={"office": "auto_navy", "class": "auto_coral", "way": "auto_navy"}, lamp={"hall": ("auto_ring", 4.8, 4.8, None)}, leaf="door_dark", frame="trim_dark",
                         seats=("#C0552E", "#39475A", "#8A8F92", "#D0A13A"), woods=("#C9A878", "#5E4632"), pots=("#E0A030", "#B8432F", "#2E5C74")))
@@ -109,6 +111,7 @@ def media_house(I, b):
         F.run(x1, z, W, D, {1: ["office", ("open office", 2), "meeting"], 2: ["class", "class", "seminar"], 3: [("design", 2), "seminar"]}[k])
     for F in P.floors:
         F.z("store", "store", 14.5, dep, a, 50)
+        F.z(("tea kitchen", "lounge", "tea kitchen", "lounge")[F.k], ("pantry", "lounge", "pantry", "lounge")[F.k], x1 + dep - c1, 38, W, z)     # between the stairs and the windows of the side street
     P.finish()
 
 
