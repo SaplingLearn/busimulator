@@ -60,11 +60,11 @@ def furnish(H):
     I.put(r, "un_plant", 40.0, 5.2), I.put(r, "un_plant", 47.2, 5.2)
     H.seats(r, 42.0, 11.7, 0, "un_table_bar", 2, "un_stool", out=0.42), H.seats(r, 44.4, 11.7, 90, "un_table_bar", 2, "un_stool", out=0.42)
     I.wall_put(r, "un_notices", "back", 42.8), I.wall_put(r, "un_screen_week", "back", 44.9), I.wall_put(r, "un_screen_news", "back", 46.6)
-    I.put(r, "un_bins", 47.4, 12.9, 270)
+    I.put(r, "un_bins", 47.4, 12.95, 270)
 
     # what lies on which floor: a board on the column to the left of the way in
     u = COLS_U[1]
     H.box(r, "un_base", u - 0.42, 9.10, 0.95, u + 0.42, 9.15, 1.98, False)
     for k, t in enumerate(("2 BALLROOM", "2 INFORMATION", "2 LOUNGE", "1 FOOD HALL", "B GAMES")):
         H.words(r, t, u, 9.10, 1.84 - 0.18 * k, 0, 0.075, 0.74, "un_glow_warm" if t[0] == "1" else "un_letter")
-    I.wall_put(r, "switch_double", "left", 12.6), I.wall_put(r, "extinguisher", "left", 13.4), I.wall_put(r, "clock_wall", "left", 11.2)
+    I.wall_put(r, "switch_double", "left", 9.1), I.wall_put(r, "extinguisher", "left", 13.4), I.wall_put(r, "clock_wall", "left", 7.0)
