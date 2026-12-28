@@ -179,6 +179,8 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
 
   /** Texture v of clip `ci` at `phase`. */
   const vOf = (ci, phase) => (anim.start[ci] + (CLIPS[ci].once ? phase : phase - Math.floor(phase)) * anim.frames[ci] + 0.5) / anim.rows;
+  /** The loop of pose p for person i: half of them stand and wait on the other leg. */
+  const loopOf = (p, i) => (looks[i * LOOK + 22] < 0.5 ? LOOP[p] : LOOP[p] === CLIP.stand ? CLIP.standB : LOOP[p] === CLIP.wait ? CLIP.waitB : LOOP[p]);
   const idlePhase = (ci, i) => idleT[i] / CLIPS[ci].duration;
 
   /** The one clip that best stands for pose p of person i, and its phase (into animOut[0..1]). */
@@ -187,7 +189,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
       case POSE.walk: { const w = strideWeight(i, false); out[o] = w < 0.5 ? CLIP.walkShort : CLIP.walkLong; out[o + 1] = gait[i]; break; }
       case POSE.run: { const w = strideWeight(i, true); out[o] = w < 0.5 ? CLIP.runShort : CLIP.runLong; out[o + 1] = gait[i]; break; }
       case POSE.ride: out[o] = CLIP.ride; out[o + 1] = ride[i]; break;
-      default: out[o] = LOOP[p]; out[o + 1] = idlePhase(LOOP[p], i);
+      default: out[o] = loopOf(p, i); out[o + 1] = idlePhase(out[o], i);
     }
   }
   /** 0..1 between the short and the long baked stride for person i at its speed. */
