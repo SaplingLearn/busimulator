@@ -61,7 +61,7 @@ export const openOn = (ev, day) => { for (let h = 0; h < 24; h += 0.25) if (ev.o
 export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   const H = HAPPENINGS, { crowd, places, guests } = people;
   const lay = layPictures(events);
-  const all = events.map((ev) => ({ ev, y: places.groundY(ev.at.x, ev.at.z), on: false, day: -1, things: [], folk: [], talk: [], dist: Infinity, since: 0, closing: false, asked: null }));
+  const all = events.map((ev) => ({ ev, y: places.groundY(ev.at.x, ev.at.z), on: false, day: -1, things: [], folk: [], talk: [], dist: Infinity, since: 0, closing: false, asked: null, heard: false, times: 0 }));
 
   // ---- the batch -----------------------------------------------------------------------------------------------
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, map: paintSheet(lay) });
@@ -208,6 +208,12 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     }
   }
 
+  /** What the player hears for stepping somewhere: once, and again only after they have been `away` m off. */
+  function remark(e, px, pz, hours, day) {
+    const r = e.ev.remark, d = hyp(px - e.ev.at.x, pz - e.ev.at.z);
+    if (d < r.r) { if (!e.heard && !talkTo && e.ev.open(hours, day)) { e.heard = true; card.say(r.who ?? '', r.lines[e.times++ % r.lines.length], '', { x: e.ev.at.x, z: e.ev.at.z, r: 6 }); } } else if (d > r.away && d < 1e8) e.heard = false;
+  }
+
   // ---- every picture -----------------------------------------------------------------------------------------------------
   let lastT = NaN, lastX = 0, lastZ = 0, lastHours = 0, ms = 0, drawn = 0, tris = 0;
   function folkOf(e, dt, still, px, pz, ob) {
@@ -272,8 +278,9 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       if (want && e.closing) takeDown(e);
       if (want && !e.on) setUp(e, quick);
       else if (!want && e.on && !e.closing) { if (quick) takeDown(e); else { e.closing = true; e.since = 0; e.folk.forEach((f, i) => { if (f.p.moves && f.is === HERE) leadTo(f, f.x, f.z); f.is = GOING; f.gone = f.way.long ? -i * 1.3 : 1e9; }); } }
-      if (e.on) any = true;
+      if (e.on && (e.things.length || e.folk.length)) any = true;
     }
+    for (const e of all) if (e.ev.remark) remark(e, px, pz, hours, day);
     batch.visible = any;
     if (any) {
       findTalk(px, pz); whoSpeaks(px, pz);

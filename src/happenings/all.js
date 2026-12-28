@@ -14,6 +14,7 @@ import brass from './brass.js';
 import dogs from './dogs.js';
 import arenaline from './arenaline.js';
 import couch from './couch.js';
+import seal from './seal.js';
 
 export const EVENTS = [
   clubTables,
@@ -30,4 +31,5 @@ export const EVENTS = [
   dogs,
   arenaline,
   couch,
+  seal,
 ];

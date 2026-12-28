@@ -26,6 +26,9 @@ export default {
 };
 ```
 
+`remark: { r, away, who, lines }` instead of things and people: whoever steps within `r` of `at` gets the next line on the card, once, and again
+only after having been `away` m off (`src/happenings/seal.js`).
+
 `props`, `people` and `talk` may depend on the day: `props(kit, day)`, `people: (day) => [...]`, `talk: (day) => [...]`.
 A night event that runs past midnight is open on two days: `hours >= 21 || hours < 1`; what is set up stays as it is past midnight, but who comes after midnight sees the new day's choice, so keep such an event the same on both.
 
