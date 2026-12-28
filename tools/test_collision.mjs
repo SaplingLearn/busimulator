@@ -244,11 +244,11 @@ console.log('\n3. walk north from the spawn into Marsh Chapel');
     const r = col.resolve(x, z - 0.12, RADIUS, FEET, HEAD + FEET);
     x = r.x; z = r.z;
     if (r.hit) hits++;
-    if (col.solidAt(x, z)) entered = true;
+    const in_ = col.solidAt(x, z, FEET, HEAD + FEET); if (in_) entered = true;
   }
   const stand = z - wallAt(x);
   console.log(`  front wall ${f2(gap)} m north of the spawn; after ${steps} steps of 0.12 m: x ${f2(x)} z ${f2(z)}, ${f2(stand)} m south of the outline (radius ${RADIUS} + wall offset ${WALL_OUT})`);
-  check(!entered && !col.solidAt(x, z), 'never inside the chapel');
+  check(!entered && !col.solidAt(x, z, FEET, HEAD + FEET), 'never inside the chapel');
   check(hits > 0 && stand > RADIUS + WALL_OUT - 0.02 && stand < RADIUS + WALL_OUT + 0.15, 'stopped at the wall, touching it');
   check(Math.abs(col.clearance(x, z, FEET, HEAD + FEET) - RADIUS) < 1e-3, 'resting exactly one radius from the drawn wall', `clearance ${col.clearance(x, z, FEET, HEAD + FEET).toFixed(4)}`);
   check(Math.abs(x - col.spawn.x) < 2, 'slid only a little along the (slanted) front', `${f2(Math.abs(x - col.spawn.x))} m sideways`);
