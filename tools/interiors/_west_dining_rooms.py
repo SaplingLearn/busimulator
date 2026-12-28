@@ -3,6 +3,7 @@ import math
 
 from ._builder import rot_of, seg_dist
 from ._mesh import convex
+from . import _west_dining_halls as dorms
 from .west_dining import BOWL, DROP, HIGH, IN, OLIVE, STEEL, TOPS, WEATHER, Plan, cross_at, panes
 
 FIELD = 3.55                                             # the line of the stone columns and of the low partition
@@ -27,15 +28,16 @@ def shell(H):
     H.cell("west lobby", 0, (31.15, IN, 34.85, 8.4), floor="wd_floor_dark", wall="wd_cream", ceil="wd_cream", use="lobby")
     H.cell("south lobby", 0, S.ring((0.4, 12.45, 17.4, 22.25)), floor="wd_floor_dark", wall="wd_cream", ceil="wd_cream", use="lobby")
     H.cell("porch", 0, S.ring((-3.75, 16.9, 0.15, 20.55)), floor="wd_mat", wall="wd_cherry", ceil="wd_cream", h=2.75, use="porch")
-    for n, y0, y1 in ((1, 12.45, 17.2), (2, 17.45, 22.25)):
+    dorms.cells(H)
+    for n, y0, y1 in ((1, 12.45, 16.5), (2, 18.45, 22.25)):
         H.cell(f"washroom {n}", 0, S.ring((17.65, y0, 24.4, y1)), floor="wd_floor_dark", wall="wd_tile_white", ceil="wd_cream", h=2.7, use="washroom")
     r = H.r
 
     # glass: the drawn windows of these rooms; every other one belongs to a home or to the closed shop
-    ours = {20384 + k for k in range(12)} | {w.i for w in H.glass_link if w.i != 10000} | {384 + k for k in range(8)}
+    ours = {20384 + k for k in range(12)} | {w.i for w in H.glass_link if w.i != 10000} | {384 + k for k in range(11)}
     for w in b.windows:
         if w.i not in ours:
-            I.skip_window(w.i, "homes, the shop, a door that is drawn as glass, or the first pane of the link, which stands behind the south hall's corner")
+            I.skip_window(w.i, "homes, a door that is drawn as glass, or the first pane of the link, which stands behind the south hall's corner")
         elif w.i >= 20000 or w.i < 10000:
             I.window(w.i, draw=panes(5, 5, "wd_cream", 0.34))
         else:
@@ -615,8 +617,6 @@ def lobbies(H):
     I._fence(N.p(33.55, 4.56), N.p(34.84, 4.56), 0, 0.96)
     N.put(r, "bench_wood", 34.5, 2.1, 270, tint="#8a5a34")
     on_wall(H, r, N, "noticeboard", 31.15, 2.0)
-    shut(H, r, N, 33.0, 8.4, leaf="wd_maple", frame="wd_maple", w=0.95, style="flush")
-    shut(H, r, N, 34.85, 6.6, leaf="wd_maple", frame="wd_maple", w=0.95, style="flush")
     P2 = Plan(I, N.p(31.16, 6.2), N.a + 270)             # over the maple doors
     P2.words(r, "DINING HALL", 0, 0, 2.5, 1.7, 0.15)
     for v in (-0.4, 2.6, 5.4, 7.4):
@@ -629,16 +629,13 @@ def lobbies(H):
 
     r = H.r["south lobby"]
     S.flat(r, "wd_mat", [(0.5, 17.0), (3.2, 17.0), (3.2, 20.4), (0.5, 20.4)], 0.008)
-    # the desk of the house, its shutter down
-    counter(H, r, S, 6.6, 11.0, 20.35, d=0.75, h=1.08, front="wd_maple", panels=False)
+    # the desk of the house: who watches sits behind it (dorms.claflin)
     P_ = S
     with S.draw(r) as m:
         m.box("wd_cherry", 6.2, 1.08, -22.25, 11.4, 2.7, -22.2, "-z-y")
-        for k in range(12):
-            m.box("aluminium", 6.5, 1.12 + 0.12 * k, -22.2, 11.1, 1.225 + 0.12 * k, -22.185, "-z")
     P_.box(r, "wd_maple", 6.3, 20.35, 0, 6.6, 22.24, 1.08)
     P_.box(r, "wd_maple", 11.0, 20.35, 0, 11.3, 22.24, 1.08)
-    # lifts that do not come, doors that do not open, a bar before them
+    # lifts that do not come, a door that does not open, a bar before them
     for x in (13.2, 15.2):
         on_wall(H, r, S, "lift_front", x, 22.25)
     shut(H, r, S, 3.4, 22.25, leaf="wd_maple", frame="wd_maple", w=0.95, style="flush")
@@ -655,7 +652,7 @@ def lobbies(H):
         S.put(r, "wd_bench", x, 15.6, 0, tint=BROWN)
         S.put(r, "wd_bench", x, 15.02, 180, tint=BROWN)
     on_wall(H, r, S, "noticeboard", 6.4, 12.45)
-    on_wall(H, r, S, "fountain", 17.4, 17.2)
+    on_wall(H, r, S, "fountain", 17.4, 15.4)
     P2 = Plan(I, S.p(13.1, 12.46), S.a + 180)
     P2.words(r, "DINING HALL", 0, -0.004, 2.82, 2.4, 0.2)
     P2 = Plan(I, S.p(17.38, 13.55), S.a + 90)
@@ -667,7 +664,7 @@ def lobbies(H):
             S.ceil(r, "wd_spot", x, y)
     S.ceil(r, "exit_ceiling", 1.0, 18.7, 90)
 
-    for n, y0, y1 in ((1, 12.45, 17.2), (2, 17.45, 22.25)):
+    for n, y0, y1 in ((1, 12.45, 16.5), (2, 18.45, 22.25)):
         r = H.r[f"washroom {n}"]
         far, near = (y1, y0) if n == 1 else (y0, y1)      # the door is at `near`
         for k in range(4):
