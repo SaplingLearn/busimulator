@@ -1,4 +1,4 @@
-// The real room behind the panes of a ground floor. A house that can be walked into has two insides: the one that the walls'
+// The real room behind the panes of a front, upstairs too. A house that can be walked into has two insides: the one that the walls'
 // shader works out behind every window (src/building-glass.js), which costs nothing, and the built one (src/interiors.js). Within
 // a few metres of the glass one has to see the built one, or the room beside an open door is another than the one inside.
 //
@@ -8,29 +8,32 @@
 // neon, dust, what the glass mirrors, and whatever stands before it. Nothing is cut into the walls and nothing is sorted.
 //   Which panes: last of all every opening of these rooms to the street writes its distance from the eye into the picture's alpha
 //   (`marks`). A pane that lies elsewhere than where the picture says one lies keeps its own room.
-//   How much: a pane that comes nearer than NEAR melts from the one room into the other in MELT seconds, and back beyond FAR (or before
-//   its house is let go): nobody who stands still ever sees both at once. That share is in the alpha too: SHARES steps + distance.
+//   How much: a pane that comes nearer than its reach (reachOf: the larger the row of glass, the farther) melts from the one room
+//   into the other in MELT seconds, and back a little beyond (or before its house is let go): nobody who stands still ever sees both at once. That share is in the alpha too: SHARES steps + distance.
 //   A front of glass goes on where the room has a post or a wall between two openings: a mark reaches half-way to the next one, and
 //   over a door as high as the windows beside it. Only glass ever asks, so it does not matter what else lies under a mark.
 //   At night: the picture has the light of the lamps in it. By day the wall shows it; as it gets dark the wall lets go and the lit
 //   quad of a window takes over (src/citylights-windows.js), so a window that is dark stays dark and none is lit twice.
 // COST: one picture of a room or two in their simple form (PANES in src/interiors-building.js): one draw call a house, one more
-// if there is glass in it, one for the marks; only within FAR metres. Nothing on the low and medium presets.
+// if there is glass in it, one for the marks; only as far as the panes
+// reach. Over about MANY triangles all reaches shrink until it is less. Nothing on the low and medium presets.
 import * as THREE from 'three';
 
 // ---- Tunables ----------------------------------------------------------------------------------
-export const NEAR = 11, FAR = 13;       // m from the eye to a pane: here it begins to show the built room, there it lets go of it
+export const NEAR = 11, MORE = 7, LAST = 28, SLACK = 1.18; // m from the eye to a pane where it begins to show the built room: MORE times the side of a square as
+                                        // large as its row of glass, from NEAR to LAST; SLACK times that: there it lets go of it
+const MANY = 45000, FEWER = 0.35;       // triangles behind panes in one picture; the least that the reaches shrink to
 const MELT = 0.6;                       // s
 const MOST = 3;                         // houses in one picture
-const LOW = 2.6;                        // m above the house's own ground: what begins higher is no ground floor
+const LOW = 2.6, SMALL = 0.9;           // m above the house's own ground: what begins higher is no ground floor, and has to be so large (m2)
 const SCALE = { high: 0.8, ultra: 1 };  // of the picture's size, each way; a preset that is not here keeps the worked out rooms
-const DAY = 0.44, LAMPS = 0.5;          // the light of the built rooms as it is taken over: as bright as the rooms it takes the place of
+const DAY = 0.52, LAMPS = 0.5;          // the light of the built rooms as it is taken over: as bright as the rooms it takes the place of
 const WIDER = 0.07, END = 0.4;          // m: a mark reaches over its opening, so that no edge of it lies on glass; and at the end of a front
 const BETWEEN = 3.6;                    // m: openings of one front no farther apart are one sheet of glass, as far as anybody can tell
 const OFF = 0.5;                        // m: a pane lies so far from the opening it belongs to, at most
 // ------------------------------------------------------------------------------------------------
-const SHARES = 7, RANGE = 32;           // (a half float still tells 12 cm apart at 7 + distance / RANGE)
-const QUADS = 192;
+const SHARES = 7, RANGE = 48;           // (a half float still tells 19 cm apart at 7 + distance / RANGE)
+const QUADS = 512;
 
 const nothing = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 nothing.needsUpdate = true;
@@ -53,18 +56,22 @@ vec4 glassBuilt(float dist, float flat_) {
 }
 `;
 
-/** Is this opening of a house one that shows its room to the street? */
-export const isPane = (o, down = 0) => o.b < 0 && !o.link && o.y0 - down < LOW && o.y1 - down > 0.4 && o.light > 0.6 && (o.kind === 'window' || o.kind === 'entry' && !!o.door?.clear);
+/** Is this opening of a house one that shows its room to the street? Upper floors too: whatever of them is built. */
+export const isPane = (o, down = 0) => o.b < 0 && !o.link && o.y1 - down > 0.4 && (o.y0 - down < LOW || (o.y1 - o.y0) * o.w > SMALL) && o.light > 0.6 && (o.kind === 'window' || o.kind === 'entry' && !!o.door?.clear);
+
+/** m: how far off a row of glass of so many square metres shows the built room. */
+export const reachOf = (area) => Math.min(LAST, Math.max(NEAR, MORE * Math.sqrt(area)));
+const rowOf = (p) => { while (p.row) p = p.row; return p; };
 
 /**
  * The panes of a house. Each: { o: the opening, wide: as an opening again, but as far as its mark reaches, for look(); x0, z0, x1, z1, y0,
- * y1: the mark, in the world; x, z: its middle; r: half its width; nx, nz: out to the street; melt: 0 .. 1, how far it shows the built room }.
+ * y1: the mark, in the world; x, z: its middle; r: half its width; nx, nz: out to the street; reach: m; melt: 0 .. 1, how far it shows the built room }.
  * b: decodeBuilding(); toWorld(x, z).
  */
 export function panesOf(b, toWorld) {
   const own = b.ports.filter((o) => isPane(o, b.down)).map((o) => {
     const [p, q] = o.pb, l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, tx = (q[0] - p[0]) / l, tz = (q[1] - p[1]) / l;
-    return { o, tx, tz, p, q, left: END, right: END, top: o.y1 };
+    return { o, tx, tz, p, q, left: END, right: END, top: o.y1, row: null };
   });
   for (const p of own) for (const q of own) {
     if (p === q || p.o.n[0] * q.o.n[0] + p.o.n[1] * q.o.n[1] < 0.98 || p.o.y0 > q.o.y1 || q.o.y0 > p.o.y1) continue;
@@ -74,21 +81,25 @@ export function panesOf(b, toWorld) {
     if (Math.abs((near[1][0] - near[0][0]) * p.o.n[0] + (near[1][1] - near[0][1]) * p.o.n[1]) > 0.35) continue;
     if (right > -0.02 && right < BETWEEN) p.right = Math.min(p.right === END ? Infinity : p.right, Math.max(WIDER, right / 2 + 0.01));
     if (left > -0.02 && left < BETWEEN) p.left = Math.min(p.left === END ? Infinity : p.left, Math.max(WIDER, left / 2 + 0.01));
+    if (right > -0.02 && right < BETWEEN || left > -0.02 && left < BETWEEN) { const a = rowOf(p), c = rowOf(q); if (a !== c) c.row = a; }
     if (p.o.kind === 'entry' && q.o.kind === 'window' && Math.max(right, left) < BETWEEN * 2) p.top = Math.max(p.top, q.o.y1);
   }
-  return own.map(({ o, tx, tz, left, right, top }) => {
+  const areas = new Map();
+  for (const p of own) areas.set(rowOf(p), (areas.get(rowOf(p)) ?? 0) + (p.o.y1 - p.o.y0) * p.o.w);
+  return own.map((own_) => {
+    const { o, tx, tz, left, right, top } = own_;
     const reach = ([p, q]) => [[p[0] - tx * left, p[1] - tz * left], [q[0] + tx * right, q[1] + tz * right]];
     const wide = { a: o.a, b: o.b, n: o.n, gap: o.gap, pa: reach(o.pa), pb: reach(o.pb), y0: o.y0 - WIDER, y1: top + WIDER };
     const [x0, z0] = toWorld(...wide.pb[0]), [x1, z1] = toWorld(...wide.pb[1]), [mx, mz] = toWorld(o.pb[0][0] - o.n[0], o.pb[0][1] - o.n[1]), [fx, fz] = toWorld(...o.pb[0]);
-    return { o, wide, x0, z0, x1, z1, y0: wide.y0, y1: wide.y1, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(x1 - x0, z1 - z0) / 2, nx: mx - fx, nz: mz - fz, melt: 0 };
+    return { o, wide, x0, z0, x1, z1, y0: wide.y0, y1: wide.y1, y: (o.y0 + o.y1) / 2, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(x1 - x0, z1 - z0) / 2, nx: mx - fx, nz: mz - fz, melt: 0, reach: reachOf(areas.get(rowOf(own_))) };
   });
 }
-/** Metres from (x, z) to a pane along the ground, or Infinity for whoever stands behind it. */
-export function toPane(p, x, z) {
+/** Metres from (x, y, z) to a pane, or Infinity for whoever stands behind it. */
+export function toPane(p, x, z, y = p.y0) {
   const dx = x - p.x0, dz = z - p.z0;
   if (dx * p.nx + dz * p.nz < 0.05) return Infinity;
   const ex = p.x1 - p.x0, ez = p.z1 - p.z0, t = Math.max(0, Math.min(1, (dx * ex + dz * ez) / (ex * ex + ez * ez || 1)));
-  return Math.hypot(dx - ex * t, dz - ez * t);
+  return Math.hypot(dx - ex * t, dz - ez * t, y > p.y1 ? y - p.y1 : y < p.y0 ? p.y0 - y : 0);
 }
 
 /** inner: the scene of the insides; uniforms: its light (src/interiors.js); quality(): the preset's name, now. */
@@ -118,7 +129,7 @@ export function createGlassInside({ renderer, inner, uniforms, quality }) {
   marks.frustumCulled = false; marks.matrixAutoUpdate = false; marks.renderOrder = 1000; marks.visible = false;
   inner.add(marks);
 
-  let into = null, n = 0;
+  let into = null, n = 0, pull = 1; // pull: how much of their reach the panes have, by what they cost
   const chosen = [], ways = [], black = new THREE.Color(), was = new THREE.Color(), dim = new THREE.Color(), sky = new THREE.Color(), rect = [0, 0, 0, 0], WHOLE = [-1, -1, 1, 1];
   const numbers = { calls: 0, tris: 0, houses: 0, ms: 0 };
 
@@ -143,12 +154,13 @@ export function createGlassInside({ renderer, inner, uniforms, quality }) {
      */
     melt(houses, camera, dt, now) {
       const c = camera.position, on = !!SCALE[quality()];
+      pull = numbers.tris > MANY ? Math.max(FEWER, pull - dt * 0.5) : numbers.tris < MANY * 0.7 ? Math.min(1, pull + dt * 0.1) : pull;
       for (const h of houses.values()) {
         h.melt = 0;
         if (!h.inside?.ready || !h.inside.fronts) continue;
         h.panes ??= panesOf(h.inside.data, (x, z) => h.inside.toWorld(x, z));
         for (const p of h.panes) {
-          const d = on && !h.leaves ? toPane(p, c.x, c.z) : Infinity, to = d < NEAR || d < FAR && p.melt > 0 ? 1 : 0;
+          const d = on && !h.leaves ? toPane(p, c.x, c.z, c.y) : Infinity, r = Math.max(NEAR * 0.6, p.reach * pull), to = d < r || d < r * SLACK && p.melt > 0 ? 1 : 0;
           p.melt = now || !on ? to : p.melt < to ? Math.min(1, p.melt + dt / MELT) : Math.max(0, p.melt - dt / MELT);
           h.melt = Math.max(h.melt, p.melt);
         }
@@ -167,7 +179,7 @@ export function createGlassInside({ renderer, inner, uniforms, quality }) {
       for (const h of houses.values()) {
         if (!(h.melt > 0)) continue;
         h.near = Infinity;
-        for (const p of h.panes) if (p.melt > 0) h.near = Math.min(h.near, toPane(p, c.x, c.z));
+        for (const p of h.panes) if (p.melt > 0) h.near = Math.min(h.near, toPane(p, c.x, c.z, c.y));
         let i = chosen.length;
         chosen.push(h);
         for (; i > 0 && chosen[i - 1].near > h.near; i--) chosen[i] = chosen[i - 1]; // the nearest first
@@ -195,7 +207,7 @@ export function createGlassInside({ renderer, inner, uniforms, quality }) {
         rect[0] = Math.min(rect[0], q[0]); rect[1] = Math.min(rect[1], q[1]); rect[2] = Math.max(rect[2], q[2]); rect[3] = Math.max(rect[3], q[3]);
         const m = I.light.rooms[ways[0].a].bounce;
         if (seen === 1) dim.setRGB(uniforms.uDay.value.r * m[0] + uniforms.uEve.value.r * m[1], uniforms.uDay.value.g * m[0] + uniforms.uEve.value.g * m[1], uniforms.uDay.value.b * m[0] + uniforms.uEve.value.b * m[1]).multiplyScalar(0.3 / Math.PI);
-        for (const p of h.panes) if ((c.x - p.x) * p.nx + (c.z - p.z) * p.nz < 0) quad(p, sky.r, sky.g, sky.b, 0);
+        for (const p of h.panes) if (n < QUADS / 2 && I.seen[p.o.a].on && (c.x - p.x) * p.nx + (c.z - p.z) * p.nz < 0) quad(p, sky.r, sky.g, sky.b, 0);
       }
       if (!seen) return;
       // the marks after all sheets: they have the last word on the alpha
