@@ -258,8 +258,8 @@ def terrace(mesh, ctx, w):
         t.box(mesh.detail, A.COURSE, a - .003, a + .05, y - .03, y + .003, O1, O2 - wall, "lt")
     for o in (O1 + .1, O2 - wall - .1):             # handrails on brackets
         P = lambda u, y: (u, y, o)
-        K.tube(mesh.detail, w, [P(UA - .1, .92), P(UA + .25, .95), P(UX, h + .92), P(UX + .35, h + .92)], K.round_section(.024, 6), RAIL)
-        for u, y in ((UA + .25, 0), (UX, h)):
+        K.tube(mesh.detail, w, [P(UA - .1, .92), P(UA + .25, .95), P(UX - .06, h + .92)], K.round_section(.024, 6), RAIL)
+        for u, y in ((UA + .25, 0), (UX - .06, h)):  # (its upper end stays off the terrace, where one turns round it)
             t.box(mesh.detail, RAIL, u - .02, u + .02, y, y + .93, o - .02, o + .02, "flrk")
     a, z, b, c = 24.9, 27.1, 2.2, O1 - wall         # the planted box
     q = lambda u, o: (w.at(u, o)[0], -w.at(u, o)[1])
