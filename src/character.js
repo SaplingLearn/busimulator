@@ -1661,7 +1661,7 @@ export function buildPersonGeometry(lod = 0) {
       { y: 1.350, rx: 0.0470, rz: 0.0535, in: 0.0075, bind: [ua, P_.chest, 0.07], slot: T.sleeve, infl: 1, far: 1 },
       { y: 1.300, rx: 0.0455, rz: 0.0510, in: 0.002, bind: [ua], slot: T.sleeve, infl: 1 },
       { y: 1.258, rx: 0.0440, rz: 0.0480, bind: [ua], slot: T.sleeve, infl: 1 },
-      { y: 1.2585, rx: 0.0430, rz: 0.0465, bind: [ua], slot: T.forearm, infl: 1, far: 1 },
+      { y: 1.2580, rx: 0.0440, rz: 0.0480, bind: [ua], slot: T.forearm, infl: 1, far: 1 },
       { y: 1.145, rx: 0.0390, rz: 0.0425, bind: [ua, fa, 0.32], slot: T.forearm, infl: 1 },
       { y: 1.120, rx: 0.0385, rz: 0.0425, bind: [ua, fa, 0.5], slot: T.forearm, infl: 1, far: 1 },
       { y: 1.095, rx: 0.0390, rz: 0.0425, bind: [fa, ua, 0.32], slot: T.forearm, infl: 1 },
