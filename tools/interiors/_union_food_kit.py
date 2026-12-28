@@ -11,18 +11,17 @@ from ._materials import M
 ON = dict(glow_on="always")
 MATERIALS = {
     # floors, walls
-    "uf_stone": M((206, 200, 188), "tile", 0.6, 0.04, 0.35), "uf_plank": M((74, 60, 54), "boards", 0.18, 0.12, 0.35), "uf_edge": M((58, 60, 64), "tile", 0.3, 0.05, 0.3),
-    "uf_blue": M((104, 116, 130), "tile", 0.42, 0.10, 0.5), "uf_carpet": M((142, 136, 126), "carpet"), "uf_mosaic": M((196, 194, 188), "tile", 0.075, 0.30, 0.3),
-    "uf_tile": M((238, 237, 232), "tile_brick", 0.15, 0.02, 0.4), "uf_white": M((240, 239, 234), "plaster"), "uf_ceil": M((240, 240, 237), "grid", 1.2),
-    "uf_grey": M((112, 122, 134), "plaster"), "uf_slate": M((78, 86, 96), "plaster"), "uf_black": M((32, 32, 34), gloss=0.35), "uf_taupe": M((184, 170, 150), "tile", 0.6, 0.03, 0.2), "uf_brown": M((116, 104, 96), "tile", 0.6, 0.03, 0.2),
+    "uf_mosaic": M((196, 194, 188), "tile", 0.075, 0.30, 0.3),
+    "uf_tile": M((238, 237, 232), "tile_brick", 0.15, 0.02, 0.4), "uf_white": M((240, 239, 234), "plaster"),
+    "uf_slate": M((78, 86, 96), "plaster"), "uf_black": M((32, 32, 34), gloss=0.35),
     "uf_green": M((132, 184, 50), "tile", 0.2, 0.06, 0.45), "uf_brick_blue": M((92, 124, 148), "tile_brick", 0.075, 0.09, 0.5), "uf_pattern": M((198, 198, 194), "tile", 0.2, 0.04, 0.35), "uf_ink": M((88, 90, 92), gloss=0.3),
     "uf_red": M((186, 38, 44), gloss=0.4), "uf_dark_wood": M((66, 50, 44), "wood", gloss=0.25), "uf_top_dark": M((58, 58, 62), "stone", 0.9, 0.2, 0.6), "uf_top_white": M((232, 230, 224), "stone", 1.2, 0.05, 0.5),
     # furniture
-    "uf_plank_top": M((150, 104, 72), "boards_u", 0.09, 0.22, 0.2), "uf_oak": M((214, 176, 124), "boards_u", 0.06, 0.05, 0.25), "uf_frame": M((158, 150, 128), "metal", gloss=0.35), "uf_foot": M((142, 148, 154), "metal", gloss=0.35),
-    "uf_wire": M((186, 190, 192), gloss=0.6), "uf_vinyl": M((96, 94, 90), gloss=0.2), "uf_wave": M((126, 152, 156), "wood", gloss=0.05), "uf_teal": M((34, 104, 112), gloss=0.15), "uf_cap": M((176, 170, 160), "stone", 0.9, 0.06, 0.4),
+    "uf_oak": M((214, 176, 124), "boards_u", 0.06, 0.05, 0.25),
+    "uf_steel": M((112, 118, 124), "metal", gloss=0.5), "uf_wire": M((186, 190, 192), gloss=0.6), "uf_vinyl": M((96, 94, 90), gloss=0.2), "uf_wave": M((126, 152, 156), "wood", gloss=0.05), "uf_teal": M((34, 104, 112), gloss=0.15), "uf_cap": M((176, 170, 160), "stone", 0.9, 0.06, 0.4),
     "uf_coral": M((206, 62, 52)),
     # light, screens, signs
-    "uf_glow": M((255, 250, 238), glow=1.0, **ON), "uf_bulb": M((255, 246, 222), glow=1.0, **ON), "uf_screen_dark": M((30, 40, 58), glow=0.5, glow_on="screen", gloss=0.4), "uf_screen_white": M((232, 236, 238), glow=0.7, glow_on="screen", gloss=0.4),
+    "uf_glow": M((255, 250, 238), glow=1.0, **ON), "uf_screen_dark": M((30, 40, 58), glow=0.5, glow_on="screen", gloss=0.4), "uf_screen_white": M((232, 236, 238), glow=0.7, glow_on="screen", gloss=0.4),
     "uf_screen_pink": M((214, 40, 128), glow=0.7, glow_on="screen"), "uf_screen_gold": M((240, 176, 56), glow=0.7, glow_on="screen"), "uf_screen_green": M((96, 170, 70), glow=0.7, glow_on="screen"), "uf_screen_blue": M((50, 120, 190), glow=0.7, glow_on="screen"),
     "uf_screen_food": M((190, 96, 50), glow=0.6, glow_on="screen"), "uf_sign_red": M((214, 40, 36), glow=0.6, **ON), "uf_sign_teal": M((36, 150, 172), glow=0.2, **ON), "uf_sign_lime": M((186, 214, 50), glow=0.2, **ON), "uf_sign_white": M((244, 244, 240), glow=0.2, **ON),
     # food
