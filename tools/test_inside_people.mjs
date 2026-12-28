@@ -202,6 +202,12 @@ if (campus) {
   check(changes > 200 && !popped && !close, '665: a day in four rooms: nobody comes or goes in the picture or beside the player', `${changes} changes, ${popped} in the picture, ${close} close by`);
   check(off / 10 < 0.12, '665: the rooms keep up with the hour', `${(off * 10).toFixed(1)} % of the places behind`);
   check(most > 20 && most <= INSIDERS.most, '665: people drawn at most', String(most));
+  // from the street, through the panes: a few, the near ones, and nobody to talk to
+  { const J = { ...I, seen: b.rooms.map(() => ({ on: false })), paned: new Uint8Array(b.rooms.length).fill(1) }, x = 40, z = 6;
+    folk.update(0.05, null, [], 'none', eye, []); clock.hours = 12.5; folk.settle(J); let most = 0, tris = 0, far = 0;
+    for (let i = 0; i < 400; i++) { const at = x + i * 0.05; clock.seconds += 0.05; player.position.set(at, 0, z); eye.position.set(at, 1.6, z); eye.lookAt(at, 1.4, -20); eye.updateMatrixWorld(); folk.update(0.05, null, [], 'none', eye, [J]); most = Math.max(most, folk.info.drawn); if (i > 60) tris = Math.max(tris, folk.info.tris); for (const p of L) if (p.slot >= 0) far = Math.max(far, Math.hypot(p.x - at, p.z - z)); }
+    check(most > 5 && most <= INSIDERS.panes && tris <= INSIDERS.glass && far <= INSIDERS.behind + 2 && !folk.talker, '665: people behind the panes, seen from the street', `${most} people, ${tris} triangles at most, the farthest at ${far.toFixed(0)} m`);
+    folk.update(0.05, null, [], 'none', eye, []); check(folk.info.drawn === 0, '665: nobody left when no room shows'); }
   // to the barista: looks up, answers
   clock.hours = 12.5; folk.settle(I); const k = L.find((p) => p.talk === 'barista');
   player.position.set(k.x - 1.7, 0, k.z); eye.position.set(k.x - 1.7, 1.6, k.z); eye.lookAt(k.x, 1.4, k.z); eye.updateMatrixWorld();
