@@ -14,7 +14,15 @@ import math
 
 from . import _facade, cds
 from ._cds_kit import face
-from ._union_kit import MATERIALS, parts                  # noqa: F401  (make_interiors.py reads both here)
+from . import _union_food_kit, _union_kit
+
+MATERIALS = {**_union_kit.MATERIALS, **_union_food_kit.MATERIALS}      # make_interiors.py reads this and parts() here
+
+
+def parts(K):
+    _union_kit.parts(K)
+    _union_food_kit.parts(K)
+
 
 REF = "way/130209090"
 BUILDINGS = {REF}
@@ -26,7 +34,7 @@ COLS_U = (22.5, 30.9, 39.4, 47.8, 56.3)                   # lines of columns: th
 COLS_V = (14.15, 22.6, 31.0, 39.5, 47.9)
 # the rooms' outlines, inner faces of their walls
 LOBBY = (22.35, 4.56, 47.82, 14.02)
-FOOD = [(12.0, 14.3), (53.7, 14.3), (53.7, 35.8), (64.8, 35.8), (64.8, 39.45), (66.35, 39.45), (66.35, 50.0), (12.0, 50.0)]
+FOOD = [(12.0, 14.28), (53.7, 14.28), (53.7, 35.8), (64.8, 35.8), (64.8, 39.45), (66.35, 39.45), (66.35, 50.0), (12.0, 50.0)]
 COFFEE = [(48.1, 0.35), (64.36, 0.35), (64.36, 10.47), (66.03, 10.47), (66.03, 17.12), (54.0, 17.12), (54.0, 14.02), (48.1, 14.02)]
 SHOP = (5.93, 0.35, 22.1, 14.0)
 PASSAGE = (53.98, 23.3, 64.6, 35.5)
