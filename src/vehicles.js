@@ -290,6 +290,7 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
   depth.customProgramCacheKey = () => 'vehicle-far-depth';
   far.customDepthMaterial = depth;
   far.castShadow = far.receiveShadow = true;
+  far.material.shadowSide = THREE.DoubleSide; // the shape has no underside: from its back faces alone the sun shone through under every car, and it seemed to hover
   far.onBeforeShadow = () => { far.count = ns; }; far.onAfterShadow = () => { far.count = nf; }; // those that cast come first
   group.add(far);
 
@@ -403,7 +404,7 @@ export function createPoolMesh(capacity) {
   const iA = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4); // x, z, heading, brake
   const iB = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4); // half length, half width, metres free ahead, gain of the head lamps
   iA.setUsage(THREE.DynamicDrawUsage); iB.setUsage(THREE.DynamicDrawUsage);
-  const iY = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1); // height of the road there
+  const iY = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2); // height of the road there, how much it climbs a metre ahead
   iY.setUsage(THREE.DynamicDrawUsage);
   g.setAttribute('iA', iA); g.setAttribute('iB', iB); g.setAttribute('iY', iY);
   const iC = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2); // strength of the dark under it, gain of the tail lamps
@@ -418,7 +419,7 @@ attribute float aKind;
 attribute vec4 iA;
 attribute vec4 iB;
 attribute vec3 iHead; attribute vec3 iTail;
-attribute float iY;
+attribute vec2 iY;
 uniform float uNight;
 varying vec2 vUv;
 varying vec3 vCol;
@@ -452,12 +453,12 @@ void main() {
     p = iA.xy + fwd * along + right * position.x * iB.y * 1.05;
     vCol = vec3(1.0, 0.08, 0.04) * (0.12 + 0.3 * iA.w) * uNight * iC.y;
   }
-  vec4 mvPosition = modelViewMatrix * vec4(p.x, iY + lift, p.y, 1.0);
+  vec4 mvPosition = modelViewMatrix * vec4(p.x, iY.x + iY.y * dot(p - iA.xy, fwd) + lift, p.y, 1.0);
   gl_Position = aKind < 1.5 && (uNight < 0.02 || iB.w + iC.y <= 0.0) ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mvPosition;
   if (aKind > 2.5) { // faces the camera, stands a little before the lamp, fades when seen from the side
     bool tail = aKind > 4.5; float sd = aKind > 5.5 || (aKind > 3.5 && aKind < 4.5) ? 1.0 : -1.0;
     vec3 l = tail ? iTail : iHead; vec2 dir = tail ? -fwd : fwd, at = iA.xy - fwd * l.z + right * sd * l.x;
-    vec3 lamp = vec3(at.x, iY + l.y, at.y), to = cameraPosition - lamp; float dist = length(to);
+    vec3 lamp = vec3(at.x, iY.x + iY.y * dot(at - iA.xy, fwd) + l.y, at.y), to = cameraPosition - lamp; float dist = length(to);
     float face = dot(normalize(to.xz), dir);
     vec4 mv = viewMatrix * vec4(lamp, 1.0); mv.xy += position.xz * (tail ? 0.26 : 0.45) * (1.0 + dist * 0.012); mv.xyz *= 1.0 - min(0.5, 0.25 / max(dist, 0.5));
     vHalo = 1.0; vCol = tail ? vec3(1.0, 0.05, 0.03) * (0.16 + 0.34 * iA.w) * smoothstep(0.05, 0.6, face) : vec3(1.0, 0.94, 0.82) * 0.62 * smoothstep(0.1, 0.95, face);

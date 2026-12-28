@@ -14,8 +14,8 @@
 //     still (no animation either), so screenshots come out the same. ?seed= varies the crowd.
 //   - Every walker (KIND.person, circle) and cyclist (KIND.bike, box) is added to ctx.obstacles
 //     every frame; cars, buses, trains and the player are read from it (last frame).
-//   - Real shadows when the sun's shadow map is on, blob shadows when it is off (checked twice a
-//     second: the O key flips it).
+//   - Real shadows when the sun's shadow map is on, with a faint blob right under the feet (the map loses
+//     thin legs); larger blobs when it is off (checked twice a second: the O key flips it).
 //
 // Draw calls: crowd near / middle / distant / blob shadows (4; the cyclists' riders are people of
 // the same crowd, so they add none), cyclists' bikes 1, racks 1, benches,
@@ -133,7 +133,7 @@ export async function createPeople(ctx) {
   let ms = 0, msAcc = 0, msN = 0, nDrawn = 0, nCalls = 0, nTris = 0;
 
   function applyShadows(on) {
-    shadowsOn = on;
+    shadowsOn = on; crowd.setSunShadows(on);
     for (const obj of [crowd.object, cyclists.object]) obj.traverse((o) => {
       if (!o.isMesh) return;
       if (o.name.endsWith('shadows')) return;
@@ -141,7 +141,6 @@ export async function createPeople(ctx) {
     });
     furniture.castShadow = on;
   }
-  function hideBlobs(obj) { obj.traverse((o) => { if (o.isInstancedMesh && o.name.endsWith('shadows') && shadowsOn) o.visible = false; }); }
 
   function update(dt, c = ctx) {
     const tStart = performance.now();
@@ -155,7 +154,7 @@ export async function createPeople(ctx) {
       if (life.fills !== fills) { fills = life.fills; shownLook.fill(-1); } // other people
       started = true;
     } else if (!started || jumped) {
-      sim.reset(T, hours, fx, fz, seed);
+      sim.reset(T, hours, fx, fz, seed, c.obstacles.added); // (src/traffic.js has set its vehicles down already)
       started = true;
       for (let i = 0; i < N; i++) shownLook[i] = -1;
     } else if (T !== lastT) {
@@ -209,19 +208,18 @@ export async function createPeople(ctx) {
     crowd.update(animDt, c);      // walkers and riders
     cyclists.update(animDt, c);   // the bikes, cranks in step with their riders
 
-    // ---- shadows: the sun's when the shadow map is on, blobs when it is off ----
+    // ---- shadows: the sun's when the shadow map is on, and a faint blob under the feet; larger blobs when it is off ----
     if ((shadowCheck -= dt) <= 0) {
       shadowCheck = 0.5;
       const on = !!c.renderer?.shadowMap?.enabled;
       if (on !== shadowsOn) applyShadows(on);
     }
-    if (shadowsOn) { hideBlobs(crowd.object); hideBlobs(cyclists.object); }
 
     // ---- stats ----
     const ci = crowd.info, bi = cyclists.bikes.info;
     nTris = ci.near * ci.trianglesNear + ci.far * ci.trianglesFar + ci.distant * ci.trianglesDistant
       + bi.triangles;
-    nCalls = (ci.near ? 1 : 0) + (ci.far ? 1 : 0) + (ci.distant ? 1 : 0) + (ci.shadows && !shadowsOn ? 1 : 0)
+    nCalls = (ci.near ? 1 : 0) + (ci.far ? 1 : 0) + (ci.distant ? 1 : 0) + (ci.shadows ? 1 : 0)
       + bi.calls + 1;
     msAcc += performance.now() - tStart;
     if (++msN >= 30) { ms = msAcc / msN; msAcc = 0; msN = 0; }

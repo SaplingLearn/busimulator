@@ -137,11 +137,21 @@ export function drawCutting(cut, K, data, decks = null) {
   }
 
   // ---- round every opening: a parapet, and wire above it; a deck shows its face below ------------------------------
-  for (const { pts, side, kind, sec } of cut.rims()) {
+  const rims = cut.rims();
+  /** Unit normal away from the opening of a rim's piece i, i + 1. */
+  const away = ({ pts, side }, i) => { const [p, q] = [pts[i], pts[i + 1]], L = hyp(q[0] - p[0], q[1] - p[1]) || 1; return [((q[1] - p[1]) / L) * side, (-(q[0] - p[0]) / L) * side]; };
+  /** At a corner of the opening, where another rim goes on: the mitre of both, so that parapet, mesh and pipe meet in one post. */
+  const corner = (r, i) => {
+    const p = r.pts[i], a = away(r, i ? i - 1 : 0);
+    for (const o of rims) if (o !== r) for (const k of [0, o.pts.length - 1]) if (hyp(o.pts[k][0] - p[0], o.pts[k][1] - p[1]) < 0.05) { const b = away(o, k ? k - 1 : 0), d = Math.max(0.35, 1 + a[0] * b[0] + a[1] * b[1]); return [(a[0] + b[0]) / d, (a[1] + b[1]) / d]; }
+    return null;
+  };
+  for (const rim of rims) {
+    const { pts, side, kind, sec } = rim;
     const n = []; // unit normals away from the opening, mitred
     for (let i = 0; i < pts.length; i++) {
       let nx = 0, nz = 0; for (const [p, q] of [[pts[i - 1], pts[i]], [pts[i], pts[i + 1]]]) if (p && q) { const L = hyp(q[0] - p[0], q[1] - p[1]); if (L < 1e-4) continue; nx += ((q[1] - p[1]) / L) * side; nz += (-(q[0] - p[0]) / L) * side; }
-      const L = hyp(nx, nz) || 1; n.push([nx / L, nz / L]);
+      const L = hyp(nx, nz) || 1, end = i === 0 || i === pts.length - 1; n.push((end && corner(rim, i)) || [nx / L, nz / L]);
     }
     const at = (i, d, y) => [pts[i][0] + n[i][0] * d, y, pts[i][1] + n[i][1] * d];
     const wallTop = 0.82, high = kind === 'deck' ? 2.3 : 1.75;
@@ -160,7 +170,7 @@ export function drawCutting(cut, K, data, decks = null) {
       q(at(i, 0.28, wallTop), at(i + 1, 0.28, wallTop), at(i + 1, 0.28, foot), at(i, 0.28, foot));
       set('mid', FIN.mesh, 0x9da3a1); K.sheet(at(i, 0.14, wallTop), at(i + 1, 0.14, wallTop), at(i + 1, 0.14, wallTop + high), at(i, 0.14, wallTop + high));
       set('mid', FIN.steel, 0x8f9695); K.beam(at(i, 0.14, wallTop + high), at(i + 1, 0.14, wallTop + high), 0.05, 0.05);
-      K.tier = 'mid'; const m = Math.max(1, Math.round(L / 2.9)); for (let k = 0; k < m; k++) { const t = k / m, x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t + n[i][0] * 0.14, z = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t + n[i][1] * 0.14; K.beam([x, wallTop, z], [x, wallTop + high, z], 0.05, 0.05); }
+      K.tier = 'mid'; const m = Math.max(1, Math.round(L / 2.9)); for (let k = 0; k < (i + 2 === pts.length ? m + 1 : m); k++) { const t = k / m, x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t + (n[i][0] + (n[i + 1][0] - n[i][0]) * t) * 0.14, z = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t + (n[i][1] + (n[i + 1][1] - n[i][1]) * t) * 0.14; K.beam([x, wallTop, z], [x, wallTop + high, z], 0.05, 0.05); }
     }
   }
 }

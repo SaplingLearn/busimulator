@@ -33,7 +33,7 @@
 import * as THREE from 'three';
 import { decodeBuilding, decodeKit } from './interiors-data.js';
 import { DIM, Inside, PANES } from './interiors-building.js';
-import { createGlassInside } from './glass-inside.js';
+import { LAST, createGlassInside } from './glass-inside.js';
 import { glassUniforms } from './building-glass.js';
 import { createInsiders } from './interiors-people.js';
 import { hojoFeet } from './hojo-deck.js';
@@ -146,7 +146,7 @@ export function createInteriors(ctx, target, say = () => null) {
   }
   const insiders = off || params.get('insiders') === '0' ? null : createInsiders({ inner, uniforms, player, clock, say });
   const planes = [0, 1, 2, 3].map(() => new THREE.Plane());
-  const panes = createGlassInside({ renderer, inner, uniforms, quality: () => ctx.preset }); // the same rooms behind the glass of the front
+  const panes = createGlassInside({ renderer, inner, uniforms, quality: () => ctx.preset, shops: glassUniforms.glassShops }); // the same rooms behind the glass of the front
   const NONE = [];
 
   // ---- files -------------------------------------------------------------------------------------
@@ -163,16 +163,48 @@ export function createInteriors(ctx, target, say = () => null) {
 
   function file(ref) {
     if (!files.has(ref)) {
-      kitWanted ??= get('kit.bin').then(decodeKit).then((k) => (kit = k));
-      files.set(ref, Promise.all([get(`${ref.replace('/', '-')}.bin`).then(decodeBuilding), kitWanted]).then(([b]) => b));
+      kitWanted ??= get('kit.bin').then((f) => decodeKit(f, { faces: !maker })).then((k) => (kit = k));
+      files.set(ref, Promise.all([get(`${ref.replace('/', '-')}.bin`).then((f) => decodeBuilding(f, maker ? { faces: false, pause: () => new Promise((r) => setTimeout(r, 12)) } : {})), kitWanted]).then(([b]) => b));
     }
     return files.get(ref);
   }
-  /** Start on a building; it is ready some frames later. */
-  function want(ref) {
+  // What takes long is worked out in a worker: src/interiors-worker.js. Without one: here, a few milliseconds a picture.
+  let maker = null;
+  if (!off && typeof Worker !== 'undefined') {
+    try {
+      maker = new Worker(new URL('./interiors-worker.js', import.meta.url), { type: 'module' });
+      maker.postMessage({ kit: new URL(`${BASE}kit.bin`, location.href).href });
+      maker.onerror = (e) => { console.warn('interiors: no worker:', e.message); maker = null; for (const h of houses.values()) if (!h.whole) again(h); };
+      maker.onmessage = ({ data: m }) => {
+        const h = houses.get(m.ref);
+        if (!h || h.job !== m.job) return; // dropped meanwhile
+        if (m.error) { console.warn(`interiors: ${m.ref}: ${m.error}`); again(h); } else if (m.made) { h.made = m.made; begin(h); } else h.rest = m.rest;
+      };
+    } catch (e) { console.warn('interiors: no worker:', e.message); }
+  }
+  /** Both halves are there: what src/interiors-make.js made, and the building it belongs to. */
+  function begin(h) { if (h.inside && h.made) { h.steps = h.inside.put(h.made); h.made = null; } }
+  /** The worker did not do it: from the start, here. */
+  function again(h) {
+    const { ref, now } = h;
+    if (h.inside && h.inside === here || h.inside?.fronts) return; // (it stands, only its people and some of its light are missing)
+    h.inside?.dispose(); houses.delete(ref); files.delete(ref);
+    if (!kit?.quads) kitWanted = get('kit.bin').then(decodeKit).then((k) => (kit = k));
+    want(ref, false).now = now;
+  }
+  let jobs = 0;
+  /** Start on a building; it is ready some frames later. h.whole: with its people and all its light. */
+  function want(ref, away = !!maker) {
     if (houses.has(ref)) return houses.get(ref);
-    const h = { ref, inside: null, steps: null, far: 0, melt: 0, leaves: false, panes: null };
+    const h = { ref, inside: null, steps: null, made: null, rest: null, whole: false, job: ++jobs, way: 0, far: 0, melt: 0, leaves: false, panes: null };
     houses.set(ref, h);
+    if (away) {
+      const p = fixed ?? (params.has('view') ? camera.position : player.position);
+      maker.postMessage({ ref, job: h.job, url: new URL(`${BASE}${ref.replace('/', '-')}.bin`, location.href).href, eye: { x: p.x, z: p.z }, far: LAST + 4, empty: !insiders });
+      file(ref).then((b) => { if (houses.get(ref) === h) { h.inside = new Inside(b, kit, uniforms, !insiders); begin(h); } }).catch((e) => { console.warn(`interiors: ${ref}: ${e.message}`); files.delete(ref); });
+      return h;
+    }
+    if (files.has(ref) && maker) files.delete(ref); // (that one came without its faces)
     file(ref).then((b) => {
       if (houses.get(ref) !== h) return;
       h.inside = new Inside(b, kit, uniforms, !insiders);
@@ -186,6 +218,7 @@ export function createInteriors(ctx, target, say = () => null) {
     if (h.melt > 0) { h.leaves = true; return; } // its rooms fade out of the windows first
     if (h.inside) for (const l of h.inside.data.links) if (l.twin) { part(l.twin); part(l); }
     h.inside?.dispose();
+    if (!h.whole) maker?.postMessage({ stop: ref });
     houses.delete(ref); files.delete(ref);
   }
   /** A way into the next building whose other half has gone: shut. */
@@ -220,9 +253,14 @@ export function createInteriors(ctx, target, say = () => null) {
     I.casters.visible = false;
     scene.add(I.casters);
     I.casters.updateMatrixWorld(true);
-    insiders?.settle(I);
     pair(I);
     warm(I);
+    if (I.places) { insiders?.settle(I); h.whole = true; }
+  }
+  /** The rest of its light, and in the next picture its people. */
+  function finish(h) {
+    if (h.rest) { h.inside.rest(h.rest); h.rest = null; return; }
+    h.whole = insiders?.settle(h.inside, h.now ? Infinity : 400) ?? true;
   }
   let warmed = false;
   /** Compile the programs before they are needed, with and without the clipping planes of an open door. */
@@ -418,13 +456,15 @@ export function createInteriors(ctx, target, say = () => null) {
       if (fixed) { if (fixed.I) lies(fixed.I); else near.set(fixed.ref, 0); }
       for (const h of houses.values()) if (h.now && !h.inside?.fronts) near.set(h.ref, 0); // visit() waits for it
       const order = [...near].sort((a, b) => a[1] - b[1]);
-      for (const h of houses.values()) h.leaves = false;
+      for (const h of houses.values()) { h.leaves = false; h.way = near.get(h.ref) ?? Infinity; }
       for (const ref of [...houses.keys()]) if (!near.has(ref)) drop(ref);
       const keep = new Set(order.slice(0, KEEP).map(([r]) => r));
       for (const [ref, g] of order.slice(0, KEEP)) if (g < FETCH && !houses.has(ref)) { want(ref); break; }
       for (const ref of [...houses.keys()]) if (!keep.has(ref)) drop(ref);
     }
-    for (const h of houses.values()) if (h.steps) { make(h, h.now); break; }
+    let next = null; // the nearest first
+    for (const h of houses.values()) if ((h.steps || h.inside?.fronts && !h.whole && (h.rest || h.inside.places)) && (!next || h.way < next.way)) next = h;
+    if (next?.steps) make(next, next.now); else if (next) finish(next);
   }
 
   // ---- the pictures ---------------------------------------------------------------------------------
@@ -707,7 +747,7 @@ export function createInteriors(ctx, target, say = () => null) {
     const h = want(o.ref);
     h.now = true;
     await file(o.ref);
-    while (!h.inside?.ready) { if (h.steps) make(h, true); else await new Promise((r) => setTimeout(r, 5)); if (houses.get(o.ref) !== h) throw new Error(`no inside for ${o.ref}`); }
+    while (!h.whole) { if (h.steps) make(h, true); else if (h.inside?.fronts && (h.rest || h.inside.places)) finish(h); else await new Promise((r) => setTimeout(r, 5)); if (houses.get(o.ref) !== h) throw new Error(`no inside for ${o.ref}`); }
     const I = h.inside, b = I.data;
     if (o.out) {
       const e = I.fronts[o.door ?? 0], { port: p } = e;
@@ -764,7 +804,8 @@ export function createInteriors(ctx, target, say = () => null) {
       }
       panes.melt(houses, camera, dt, !!fixed);
       aim();
-      insiders?.update(dt, shown, beside, mode, eye);
+      if (mode === 'none' && panes.shown.length) camera.updateMatrixWorld();
+      insiders?.update(dt, shown, beside, mode, mode === 'none' ? camera : eye, panes.shown);
     },
     before, render, visit,
     get ready() { return ready; },

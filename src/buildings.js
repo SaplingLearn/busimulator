@@ -53,6 +53,8 @@ export const BUILDING_CELL = 50;
  *  `far` metres on. What stands on a roof is about five pixels then; flat things on a wall (windows, bands) make the
  *  wall's look from afar and stay until they are one. Parts of their own in the same batch: no draw call more. By `far`. */
 export const SMALL = [{ size: 2, far: 400 }, { size: 4, far: 750 }, { size: 2, far: 1000, flat: true }, { size: 8, far: 1300 }, { size: 4, far: 1700, flat: true }];
+/** Undersides and tops of ledges, the sides of openings, narrower than 35 cm: under a pixel from here on. Their shadow ends sooner (CAST in src/chunks.js). */
+export const STRIP = { kind: 'building-strip', far: 400 };
 /** Cell size (m) of the detail tier: small, so its distance band is close to the real distance. */
 export const DETAIL_CELL = 50;
 /** Far distance (m) of the detail tier until the quality setting sets its own (src/main.js). */
@@ -367,7 +369,8 @@ export function mergeBuildings(root, options = {}) {
       // one instance per cell; the triangles go to the cell of their centroid, so a building on a
       // cell edge is split between two cells, each with its own (correct) box
       const parts = [...splitGeometry(geometry, (x, z, t) => buildingCellKey(x, z) + (sizes?.[t] ?? 0) * SMALL_KEY)].map(([key, g]) => {
-        const s = SMALL[Math.floor(key / SMALL_KEY) - 1];
+        const c = Math.floor(key / SMALL_KEY), s = SMALL[c - 1];
+        if (c > SMALL.length) return { geometry: g, kind: STRIP.kind, far: STRIP.far, occluder: false };
         return s ? { geometry: g, kind: `building-${s.flat ? 'flat' : 'small'}-${s.size}`, far: s.far, occluder: false } : { geometry: g, kind: 'building', occluder: true };
       });
       geometry.dispose();

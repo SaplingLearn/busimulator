@@ -54,19 +54,21 @@ export function decodeQuads(cols, unit) {
 
 /** kit.bin: { mats, parts: Map(name -> { name, mount, near, far, box, solids, lights }), quads }.
  *  near / far: { first, opaque, glass } in quads, the see-through ones last. */
-export async function decodeKit(buffer) {
+export async function decodeKit(buffer, { faces = true } = {}) {
   const { json, cols } = await unpack(buffer, 'BKT1');
   const parts = new Map();
   for (const [name, mount, a, ao, ag, b, bo, bg, box, solids, lights] of json.parts) {
     const near = { first: a, opaque: ao, glass: ag };
     parts.set(name, { name, mount: ['floor', 'wall', 'ceiling'][mount], near, far: bo + bg ? { first: b, opaque: bo, glass: bg } : near, box, solids, lights });
   }
-  return { mats: json.mats, names: json.names, parts, quads: decodeQuads(cols, json.unit) };
+  return { mats: json.mats, names: json.names, parts, quads: faces ? decodeQuads(cols, json.unit) : null };
 }
 
-/** One building. Plan coordinates: x = u, z = -v (model space), y up. */
-export async function decodeBuilding(buffer) {
+/** One building. Plan coordinates: x = u, z = -v (model space), y up. faces false: without its faces (`quads` null).
+ *  pause(): waited for between the parts of the work, where nobody may notice it. */
+export async function decodeBuilding(buffer, { faces = true, pause = null } = {}) {
   const { json: j, cols } = await unpack(buffer, 'BIN1');
+  await pause?.();
   // furniture: one a column entry, or `in` of them in an even row up to jx, jy, jz
   const m = j.placed, many = (i) => (cols.in ? u16(cols.in, m, i) : 1);
   let n = 0;
@@ -81,6 +83,8 @@ export async function decodeBuilding(buffer) {
     }
     return out;
   };
+  const placed = { n, part: col('ii'), x: place('x'), y: place('y'), z: place('z'), turn: col('it').map((x) => x / 65536 * 2 * Math.PI), room: col('ir'), tint: col('ic'), tint2: col('id') };
+  await pause?.();
   const pairs = (r) => { const out = []; for (let i = 0; i < r.length; i += 2) out.push([r[i], -r[i + 1]]); return out; }; // plan u, v -> model x, z
   const rect = (r) => ({ x0: r[0], x1: r[2], z0: -r[3], z1: -r[1] });
   // rooms that are another one over again: `like` is that one, `shift` how far it is from there
@@ -130,8 +134,8 @@ export async function decodeBuilding(buffer) {
     lamps: j.lamps.map(([room, u, y, v, power]) => ({ room, x: u, y, z: -v, power })),
     lifts: j.lifts.map(([name, cars]) => ({ name, stops: cars.map(([floor, room]) => ({ floor, room })) })),
     extra: j.extra.map(([room, ...v]) => ({ room, o: v.slice(0, 3), s: v.slice(3, 6), t: v.slice(6, 9), n: v.slice(9, 12) })),
-    placed: { n, part: col('ii'), x: place('x'), y: place('y'), z: place('z'), turn: col('it').map((x) => x / 65536 * 2 * Math.PI), room: col('ir'), tint: col('ic'), tint2: col('id') },
-    quads: decodeQuads(cols, j.unit),
+    placed,
+    quads: faces ? decodeQuads(cols, j.unit) : null,
   });
 }
 /** Every height of a building by b.down. */
@@ -141,7 +145,7 @@ function letDown(b) {
   for (const o of [...b.ports, ...b.voids, ...b.walks, ...b.solids]) { o.y0 += d; o.y1 += d; }
   for (const e of b.extra) e.o[1] += d;
   for (let i = 0; i < b.placed.n; i++) b.placed.y[i] += d;
-  for (let i = 1; i < b.quads.pos.length; i += 3) b.quads.pos[i] += d;
+  if (b.quads) for (let i = 1; i < b.quads.pos.length; i += 3) b.quads.pos[i] += d;
   return b;
 }
 

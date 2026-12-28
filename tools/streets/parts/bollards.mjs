@@ -1,6 +1,6 @@
 // The four kinds of bollard close up (src/furniture/bollards.js).
 import * as K from '../kit.mjs';
-import { materials, POST, GRANITE, granite, hang, bed } from '../../../src/furniture/bollards.js';
+import { materials, POST, GRANITE, granite, hang, bed, base } from '../../../src/furniture/bollards.js';
 export const id = 'bollards', order = 60, budget = 900, replaces = ['bollard'];
 export { materials };
 
@@ -44,7 +44,7 @@ function garden(o) {
 }
 export function build(S, out) {
   for (const it of S.furniture) if (it.t === 'bollard') out.stand(it.x, it.z, it.h, (o) => {
-    if (it.v === 1) stone(o); else if (it.v === 2) green(o); else if (it.v === 3) garden(o); else city(o);
+    if (it.v === 1) stone(o); else if (it.v === 2) green(o); else if (it.v === 3) garden(o); else if (it.v === 4) base(o, 16); else city(o);
   });
   // the chains and the bed by themselves: no post, so nothing that would stop a walker
   for (const it of S.furniture) if (it.t === 'bollard' && it.v === 3) { out.stand(it.x, it.z, it.h, chain); out.stand(it.x, it.z, it.h, bed); }

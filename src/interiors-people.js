@@ -1,8 +1,9 @@
 // The people in the rooms: who of src/inside-places.js is there now, drawn with the figures of the streets (src/crowd.js).
 //
 //   createInsiders({ inner, uniforms, player, clock, say }) -> {
-//     settle(I)                          a building is ready: everybody who is in it at this hour takes his place
-//     update(dt, shown, beside, mode, eye)     after the camera has been aimed: the drawn ones, the changes, who looks up
+//     settle(I, most)                    a building is ready: everybody who is in it at this hour takes his place (so many a call)
+//     update(dt, shown, beside, mode, eye, panes)   after the camera has been aimed: the drawn ones, the changes, who looks up;
+//                                         panes: the buildings whose rooms show through the glass of their front (src/glass-inside.js)
 //     object, info, stats() }
 //
 // ONE CROWD OF ITS OWN in the scene of the inside, so that they stand in the depth of the rooms: the detailed body near by, the
@@ -33,9 +34,12 @@ export const INSIDERS = {
   meet: 2.3, forget: 3.4,    // m: looks up at somebody who comes so near; does so again after he has been so far away
   glance: 3.2,               // s: for so long
   hear: 2.0,                 // m: can be talked to
+  panes: 17, glass: 5000,    // behind the glass of a front, seen from the street: so many people and triangles at most, the nearest
+  behind: 30, sides: 5,      // m: and no farther than this; m: one so much nearer takes the place of another
   hold: 0.7,                 // s a place must be out of sight before it changes
 };
 const H = INSIDERS, LOOKS = 192;
+const NOBODIES = [];
 const NOBODY = { near: 0, far: 0, distant: 0, trianglesNear: 0, trianglesFar: 0, trianglesDistant: 0 };
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 
@@ -57,9 +61,11 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
   inner.add(crowd.object);
   const slots = new Array(H.most).fill(null), looks = new Array(LOOKS * 2).fill(null);
   const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(), view = { camera: null, frustum };
-  const HERE = new Float64Array(H.most * 6), N = new Float64Array(6); // of a slot: x, z, floor, heading, still looks up (s), out of sight (s); N below
-  const TALK_D = 0, SHARE = 1, MIDDLE = 2, MS = 3, LAST = 4, DT = 5; N[TALK_D] = Infinity; N[SHARE] = 1; N[MIDDLE] = H.middle; N[LAST] = NaN;
+  const HERE = new Float64Array(H.most * 6), N = new Float64Array(7); // of a slot: x, z, floor, heading, still looks up (s), out of sight (s); N below
+  const TALK_D = 0, SHARE = 1, MIDDLE = 2, MS = 3, LAST = 4, DT = 5, CLOSE = 6; N[CLOSE] = 10; N[TALK_D] = Infinity; N[SHARE] = 1; N[MIDDLE] = H.middle; N[LAST] = NaN;
   const up = [0, 0, 0], down = [0, 0, 0], light = new Float32Array(6);
+  let glass = false; // rooms behind panes count too
+  const shows = (I, r) => I.seen[r].on || glass && I.paned?.[r] === 1;
   let free = H.most, drawn = 0, talker = null, now = crowd.info; // now: what was drawn last
 
   const look = (p) => {
@@ -95,15 +101,18 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
     crowd.setVisible(s, true);
   }
   const inSight = (I, i) => {
-    if (!I.seen[I.places[i].room].on) return false;
+    if (!shows(I, I.places[i].room)) return false;
     const c = ball.center, S = I.spots; c.x = S[i * 3]; c.y = S[i * 3 + 1]; c.z = S[i * 3 + 2]; ball.radius = 1.15;
     return frustum.intersectsSphere(ball);
   };
 
-  function settle(I) {
-    I.spots = new Float64Array(I.places.length * 3); let k = 0;
-    for (const p of I.places) { p.slot = -1; p.due = 0; [p.wx, p.wz] = I.toWorld(p.x, p.z); I.spots[k++] = p.wx; I.spots[k++] = p.y + 0.9; I.spots[k++] = p.wz; change(I, p, filled(p, clock.day, clock.hours)); }
-    I.turn = 0;
+  /** most: so many now; true once all have. */
+  function settle(I, most = Infinity) {
+    const from = I.settled ?? 0, to = Math.min(I.places.length, from + most), S = I.setting ??= new Float64Array(I.places.length * 3); let k = from * 3;
+    for (let i = from; i < to; i++) { const p = I.places[i]; p.slot = -1; p.due = 0; [p.wx, p.wz] = I.toWorld(p.x, p.z); S[k++] = p.wx; S[k++] = p.y + 0.9; S[k++] = p.wz; change(I, p, filled(p, clock.day, clock.hours)); }
+    I.settled = to; if (to < I.places.length) return false;
+    I.settled = 0; I.spots = S; I.setting = null; I.turn = 0;
+    return true;
   }
 
   /** The pose of somebody who is drawn: his work, a word with his neighbour, a look at the player. */
@@ -133,25 +142,40 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
   }
   const headed = (a, table) => (table ? (a > 0.35 ? POSE.sitLookL : a < -0.35 ? POSE.sitLookR : POSE.sitLook) : a > 0.35 ? POSE.sitRestL : a < -0.35 ? POSE.sitRestR : POSE.sitRest);
 
-  function update(dt, shown, beside, mode, eye) {
-    const t0 = performance.now();
-    if (mode === 'none') { if (free < H.most) for (let s = 0; s < H.most; s++) if (slots[s]) drop(slots[s]); crowd.object.visible = false; now = NOBODY; drawn = 0; talker = null; N[TALK_D] = Infinity; N[LAST] = clock.hours; return; }
+  /** The drawn one farthest from (x, z), if he is `sides` farther than d. */
+  function farthest(x, z, d) {
+    let best = null, most = (d + H.sides) ** 2;
+    for (let s = 0; s < H.most; s++) if (slots[s]) { const e = (HERE[s * 6] - x) ** 2 + (HERE[s * 6 + 1] - z) ** 2; if (e > most) { most = e; best = slots[s]; } }
+    return best;
+  }
+  function update(dt, shown, beside, mode, eye, panes = NOBODIES) {
+    const t0 = performance.now(), street = mode !== 'inside', only = mode === 'none', few = street ? H.panes : H.most;
+    glass = street && panes.length > 0;
+    let come = street ? 2 : H.most; // (each asks for the light of his place, which takes a moment)
+    if (only && !glass) { if (free < H.most) for (let s = 0; s < H.most; s++) if (slots[s]) drop(slots[s]); crowd.object.visible = false; now = NOBODY; drawn = 0; talker = null; N[TALK_D] = Infinity; N[LAST] = clock.hours; return; }
     crowd.object.visible = true;
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse));
     const gone = Math.abs(clock.hours - N[LAST]), jumped = gone > 0.3 && gone < 23.7; N[LAST] = clock.hours; N[DT] = dt;
     const P = player.position, spoke = talker;
     talker = null; N[TALK_D] = Infinity;
-    for (let s = 0; s < H.most; s++) { const p = slots[s]; if (p && !(p.in === shown || beside.includes(p.in))) drop(p); }
+    for (let s = 0; s < H.most; s++) { const p = slots[s]; if (p && !(p.in === shown || beside.includes(p.in) || glass && panes.includes(p.in))) drop(p); }
     const cx = eye.matrixWorld.elements[12], cz = eye.matrixWorld.elements[14];
-    for (let k = -1; k < beside.length; k++) {
-      const I = k < 0 ? shown : beside[k], L = I.places, S = I.spots;
-      if (!L?.length) continue;
+    const more = glass ? panes.length : 0, all = beside.length;
+    for (let k = -1; k < all + more; k++) {
+      const I = k < 0 ? shown : k < all ? beside[k] : panes[k - all];
+      if (!I || k >= all && (I === shown || beside.includes(I))) continue;
+      const L = I.places, S = I.spots, reach = street ? H.behind * H.behind : H.far * H.far;
+      if (!L?.length || !S) continue; // (or not settled yet)
       if (jumped) { for (let i = 0; i < L.length; i++) { const on = filled(L[i], clock.day, clock.hours); if (on !== L[i].on) change(I, L[i], on); } }
       for (let i = 0; i < L.length; i++) {
         const p = L[i];
-        if (!p.on || !I.seen[p.room].on) { if (p.slot >= 0) drop(p); continue; }
-        const ex = S[i * 3] - cx, ez = S[i * 3 + 2] - cz, sees = ex * ex + ez * ez < H.far * H.far && inSight(I, i);
-        if (p.slot >= 0) { const o = p.slot * 6 + 5; if (sees) HERE[o] = 0; else if ((HERE[o] += dt) > 1) { drop(p); continue; } } else if (sees) { p.in = I; take(I, p); p.posed = -1; }
+        if (!p.on || !shows(I, p.room)) { if (p.slot >= 0) drop(p); continue; }
+        const ex = S[i * 3] - cx, ez = S[i * 3 + 2] - cz, sees = ex * ex + ez * ez < reach && inSight(I, i);
+        if (p.slot >= 0) { const o = p.slot * 6 + 5; if (sees) HERE[o] = 0; else if ((HERE[o] += dt) > 1) { drop(p); continue; } } else if (sees && come > 0) {
+          come--;
+          if (H.most - free >= few) { const q = farthest(cx, cz, Math.sqrt(ex * ex + ez * ez)); if (!q) continue; drop(q); }
+          p.in = I; take(I, p); p.posed = -1;
+        }
         if (p.slot >= 0) live(p);
       }
       // the hour goes on: a few places at a time, where nobody sees it
@@ -162,13 +186,14 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
         if (!p.due) p.due = clock.seconds; else if (clock.seconds - p.due > H.hold) { change(I, p, on); p.due = 0; }
       }
     }
+    if (only) { talker = null; N[TALK_D] = Infinity; } // nobody hears one through the glass
     if (spoke !== talker && talker) HERE[talker.slot * 6 + 4] = Math.max(HERE[talker.slot * 6 + 4], 0.6);
     const most = drawn > H.many ? H.few : H.close;
     if (now.near > most) N[SHARE] = Math.max(0.3, N[SHARE] - dt * 0.5); else if (now.near < most - 2 || now.near === 0) N[SHARE] = Math.min(1, N[SHARE] + dt * 0.25);
-    const door = mode === 'door'; // through an open door from the street: one level of detail, one draw call
-    crowd.setCloseUp(door ? 0 : N[SHARE]);
+    crowd.setCloseUp(street ? 0 : N[SHARE]); // from the street: two levels of detail at most
+    if (now.far * now.trianglesFar + now.distant * now.trianglesDistant > H.glass) N[CLOSE] = Math.max(3, N[CLOSE] - dt * 8); else if (now.far * now.trianglesFar + now.distant * now.trianglesDistant < H.glass * 0.75) N[CLOSE] = Math.min(10, N[CLOSE] + dt * 2);
     if (now.far > H.crowded) N[MIDDLE] = Math.max(H.least, N[MIDDLE] - dt * 8); else if (now.far < H.crowded - 8) N[MIDDLE] = Math.min(H.middle, N[MIDDLE] + dt * 2);
-    crowd.setMiddle(door ? Infinity : N[MIDDLE]);
+    crowd.setMiddle(street ? N[CLOSE] : N[MIDDLE]);
     view.camera = eye;
     crowd.update(dt, view);
     now = crowd.info; drawn = now.near + now.far + now.distant;

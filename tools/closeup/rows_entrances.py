@@ -1493,8 +1493,9 @@ def _behind(mesh, q, a, b, s, R):
             for i in range(n):
                 x, r = p + (t - p) * (i + .5) / n, R.uniform(.13, .20)
                 h = R.uniform(.26, .55)
-                K.lathe(m, w, (x, .07, o1 - wide / 2 + R.uniform(-.04, .04)), [(r * .6, 0), (r, h * .45), (r * .7, h * .85), (0, h)], R.choice(("row_shrub", "row_shrub", "kit_vine", "kit_vine_dark")),
-                        sides=5, turn=R.random() * 60, back=True)
+                c, prof = (x, .07, o1 - wide / 2 + R.uniform(-.04, .04)), [(r * .6, 0), (r, h * .45), (r * .7, h * .85), (0, h)]
+                K.lathe(m, w, c, prof, R.choice(("row_shrub", "row_shrub", "kit_shrub", "kit_shrub_dark")), sides=6, turn=R.random() * 60, back=True)
+                _leaves(m, w, c, prof, 34, random.Random(G.h32("bed leaves|%.2f|%.2f" % w.at(x, c[2]))))
             w.box(det, "row_shrub", p + .15, t - .15, .08, .24, o1 - wide + .12, o1 - .12, "ft")
     elif kind == "bins":
         n = R.choice((1, 2, 2, 3))

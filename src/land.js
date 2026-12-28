@@ -147,7 +147,7 @@ function joined(parts) {
   return L;
 }
 function sinkInto(R, b, low, open) {
-  const drawn = new Map(), P = b.pos, C = b.col, E = b.ext, keep = [], n = E.length / (P.length / 3), { x0: X0, x1: X1, z0: Z0, z1: Z1 } = R;
+  const drawn = new Map(), P = b.pos, C = b.col, E = b.ext, keep = [], n = E.length / (P.length / 3), runs = b.relist?.(), { x0: X0, x1: X1, z0: Z0, z1: Z1 } = R;
   const cuts = open.map((q) => { const t = lined(q); let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < t.length; i += 2) { x0 = Math.min(x0, t[i]); x1 = Math.max(x1, t[i]); z0 = Math.min(z0, t[i + 1]); z1 = Math.max(z1, t[i + 1]); } return { t, x0, x1, z0, z1 }; }).filter((c) => !beside(R, c.x0, c.x1, c.z0, c.z1));
   const put = (B, p, to) => {
     const at = [];
@@ -155,6 +155,7 @@ function sinkInto(R, b, low, open) {
     for (let k = 1; k + 1 < p.length; k++) { const [u, v, w] = [p[0], p[k], p[k + 1]], a = (v[0] - u[0]) * (w[2] - u[2]) - (v[2] - u[2]) * (w[0] - u[0]); if (Math.abs(a) < 1e-7) continue; if (a < 0) to.push(at[0], at[k], at[k + 1]); else to.push(at[0], at[k + 1], at[k]); }
   };
   for (let i = 0; i < b.idx.length; i += 3) {
+    runs?.at(i, keep.length);
     const I = [b.idx[i], b.idx[i + 1], b.idx[i + 2]], x = I.map((k) => P[k * 3]), z = I.map((k) => P[k * 3 + 2]);
     const x0 = Math.min(...x), x1 = Math.max(...x), z0 = Math.min(...z), z1 = Math.max(...z);
     if (beside(R, x0, x1, z0, z1)) { keep.push(...I); continue; }
@@ -177,7 +178,7 @@ function sinkInto(R, b, low, open) {
     for (const q of cuts) if (q.x0 < bx1 && q.x1 > bx0 && q.z0 < bz1 && q.z1 > bz0) list = list.flatMap((o) => without(o, q.t));
     for (const o of list) if (Math.abs(areaOf(o)) > 1e-4) put(low, o.map((v) => { const w = v.slice(); w[1] += c.a * v[0] + c.b * v[2] + c.c; return w; }), low.idx);
   }
-  b.idx = keep;
+  if (runs) runs.done(keep); else b.idx = keep;
 }
 
 /** The parts of a convex outline that lie in the low part, on its ground: lists of [x, y, z]. */

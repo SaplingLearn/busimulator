@@ -1,6 +1,6 @@
 // Timber utility poles with crossarms, wires, a few transformers and the drops to the houses, on the streets
 // where such poles were seen: Ashford, Gardner, Malvern, Buswell, Mountfort, Medfield, Monmouth (docs/streets/
-// poles_signs.md 1.5). Nobody publishes the poles one by one, so the place along the street is a rule: one side,
+// poles_signs.md 1.5), and in the streets of wooden houses in the west (ESTIMATE). Nobody publishes the poles one by one, so the place along the street is a rule: one side,
 // behind the kerb, every 33 to 40 m, off walk lines, ramps and trees. Trunk, arm and wires are drawn at every distance by
 // src/street-lines.js; this part adds what one sees from near. No lettering, no tags.
 import { bar, box, dome, lathe, tube } from '../kit.mjs';

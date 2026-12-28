@@ -168,6 +168,8 @@ K.steps(mesh, w, 1, 3, .54, 3, cheeks=.25); K.handrail(m, w, [(1, .9), (3, .9)])
 K.lantern(m, w, 1.4, 2.1); K.glow(ctx, w, K.Rect(1.32, 1.48, 2.0, 2.24), o=.3)
 K.downspout(m, w, .3, 9.0, shifts=[(4.2, .3)], hopper=True); K.electric_meter(m, w, 2.2)
 K.vine(m, w, K.Rect(4, 7, 0, 5), share=.8, clear=[r.opening for r in storey.windows])
+K.ivy(mesh, w, lambda u: 6 + 2 * math.sin(u), clear=openings)            # a whole wall of old ivy, all three tiers
+K.sprigs(mesh.close, c, r, y0, h, prof, "bed 3")                         # leaves (blossom=True: petals) on a turned shrub
 ```
 
 | part | cost | part | cost |

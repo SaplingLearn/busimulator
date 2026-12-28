@@ -68,7 +68,7 @@ def stand(mesh, s):
     for k in range(s["bays"] + 1):
         u = .05 + (w.L - .1) * k / s["bays"]
         for o in (-half, half):
-            w.box(mesh, STEEL, u - .04, u + .04, FOOT, side, o - .04, o + .04, "flrk")
+            w.box(mesh, STEEL, u - .06, u + .06, FOOT, side, o - .06, o + .06, "flrk")   # (posts under 11 cm stop nobody: GLB_MIN_LENGTH in src/collision.js)
         for (o0, y0), (o1, y1) in zip(arc, arc[1:]):        # the bow under and over the glass, as one flat strip each side
             for e, f in ((.05, 1), (-.05, -1)):
                 q = [pt(u - .04, o0, y0 + e), pt(u + .04, o0, y0 + e), pt(u + .04, o1, y1 + e), pt(u - .04, o1, y1 + e)]

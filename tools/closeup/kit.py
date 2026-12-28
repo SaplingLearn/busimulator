@@ -80,12 +80,12 @@ PLAIN = {
     "kit_lamp": (250, 238, 206),     # lamp glass by day
     "kit_lead": (118, 122, 126),     # flashings
     "kit_pot": (164, 98, 70),        # clay chimney pots
-    "kit_canvas": (52, 70, 62), "kit_canvas_red": (122, 40, 38), "kit_canvas_blue": (44, 62, 92),
+    "kit_canvas": (52, 70, 62), "kit_canvas_red": (122, 40, 38), "kit_canvas_blue": (60, 86, 130),
     "kit_sign": (54, 54, 52),        # blank sign panels
     "kit_plate": (240, 238, 230),    # number plates, numerals
     "kit_yellow": (214, 172, 44),    # bollards, clearance bars, dock edges
     "kit_soot": (72, 68, 62),        # the shade in a carving's or a dentil row's hollows
-    "kit_vine": (58, 88, 44), "kit_vine_dark": (40, 66, 36), "kit_stem": (84, 66, 50),
+    "kit_vine": (58, 88, 44), "kit_vine_dark": (40, 66, 36), "kit_shrub": (66, 98, 50), "kit_shrub_dark": (50, 80, 43), "kit_stem": (84, 66, 50),
     "kit_grass": (120, 138, 74), "kit_soil": (74, 60, 48),
     "kit_signal_red": (190, 38, 30), "kit_signal_green": (44, 150, 82),
     "kit_seal": (28, 28, 30),        # dock seals, gaskets
@@ -5016,10 +5016,11 @@ def gas_meter(m, w, u, y=0.0, mat="kit_grey", effort=None):
 
 def conduit(m, w, path, mat="kit_steel", r=0.014, off=0.03, every=1.2, box_at_end=False, effort=None):
     """Electrical conduit or a small pipe along (u, y) points, with straps (6 sides / 4 / a plain
-    strip: 12 / 6 / 2 triangles a piece and 10 a strap). box_at_end: a junction box at its last point."""
+    strip: 12 / 6 / 2 triangles a piece and 10 a strap). box_at_end: a junction box at its last point,
+    without one it bends into the wall there."""
     e = _eff(effort, min(p[1] for p in path))
     if e:
-        tube(m, w, [(u, y, off) for u, y in path], round_section(r, 6 if e == 2 else 4), mat, skip_back=True, caps=False)
+        tube(m, w, [(u, y, off) for u, y in path] + ([] if box_at_end else [(*path[-1], -.01)]), round_section(r, 6 if e == 2 else 4), mat, skip_back=True, caps=False)
     else:
         for (ua, ya), (ub, yb) in zip(path, path[1:]):
             w.rect(m, mat, min(ua, ub) - r, max(ua, ub) + r, min(ya, yb) - r, max(ya, yb) + r, off)
@@ -5048,7 +5049,7 @@ def cabinet(m, w, u0, u1, y0, y1, d=0.2, mat="kit_grey", doors=1, effort=None):
     """A wall cabinet (switchgear, telephone, irrigation): body, doors with a gap round them, latch,
     sloping top (22 / 10 / 6 triangles with one door)."""
     e = _eff(effort, y0)
-    w.bracket(m, mat, [(0, y0), (d, y0), (d, y1 - .03), (0, y1)], u0, u1)
+    w.bracket(m, mat, [(0, y0), (d, y0), (d, y1 - .03), (0, y1)], u0, u1)      # (all four corners: its sides need them)
     for k in range(doors) if e else ():
         a, b = u0 + (u1 - u0) * k / doors + .015, u0 + (u1 - u0) * (k + 1) / doors - .015
         w.box(m, mat, a, b, y0 + .02, y1 - .06, d, d + .012, "flrt" if e == 2 else "ft")
@@ -5629,6 +5630,136 @@ def vine(m, w, r, share=0.5, clear=(), leaf=0.15, seed="vine", mats=("kit_vine",
             w.face(m, mt, [base, R_, tip, L_])
 
 
+def _ivy_leaf(m, w, mat, u, y, k, a, out, tilt):
+    """One leaf of k metres on the wall, its tip toward the angle a, folded along the rib. 2 triangles."""
+    d, s = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
+    P = lambda t, x, o: (u + d[0] * t * k + s[0] * x * k, max(y + d[1] * t * k + s[1] * x * k, .01), out + o * k)
+    base, tip = P(-.5, 0, 0), P(.5, 0, tilt)
+    w.face(m, mat, [base, P(-.12, -.42, tilt * .3 - .1), tip])
+    w.face(m, mat, [base, tip, P(-.12, .42, tilt * .3 - .1)])
+
+
+def ivy(mesh, w, top, clear=(), seed="ivy", mat="morse_vine", leaves=("kit_vine", "kit_vine_dark"), cell=.55, thick=.115):
+    """Old ivy on a whole wall. Main mesh: one ragged green sheet that grows out of the ground up to top(u) metres,
+    thinner and with more gaps toward its upper edge, round the Rects in `clear` (src/foliage.js paints its leaves:
+    the material must be of the kind `greens`). Detail tier: big leaves along its rim. Close tier: leaves over rim and face and
+    shoots that run up past it. A wall of 20 x 12 m half covered: 420 / 610 / 2,800 triangles."""
+    R = rng(seed, "ivy")
+    nu, ny = max(1, round(w.L / cell)), int(max(top(w.L * i / 40) for i in range(41)) / cell) + 2
+    cu, tab = w.L / nu, [[R.random() for _ in range(64)] for _ in range(64)]
+
+    def noise(x, y):
+        i, j = math.floor(x), math.floor(y)
+        f, g = (t * t * (3 - 2 * t) for t in (x - i, y - j))
+        q = lambda a, b: tab[(i + a) % 64][(j + b) % 64]
+        return (q(0, 0) * (1 - f) + q(1, 0) * f) * (1 - g) + (q(0, 1) * (1 - f) + q(1, 1) * f) * g
+    blocked = lambda u, y, k=.0: any(c.u0 - k < u < c.u1 + k and c.y0 - k < y < c.y1 + k for c in clear)
+
+    def grows(i, j):
+        u, y = i * cu, j * cell
+        t = top(u)
+        return y < t and not blocked(u, y, .16) and noise(u / 1.5 + 9, y / 1.5) + .45 * (noise(u / .7, y / .7) - .5) < 1.02 - .55 * (y / t) ** 2
+    on = {(i, j) for i in range(nu + 1) for j in range(ny + 1) if grows(i, j)}
+    near = lambda i, j: ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1))
+    seen, todo = set(), [p for p in on if p[1] <= 1]                # only what hangs together with its foot
+    while todo:
+        p = todo.pop()
+        if p in seen or p not in on:
+            continue
+        seen.add(p)
+        todo += near(*p)
+    on = seen
+    cut = {}
+
+    def edge(p, q):
+        """Where the rim crosses the line from the grown corner p to the bare corner q."""
+        if (p, q) not in cut:
+            t = .15 + .75 * R.random()
+            while t > .12 and blocked((p[0] + (q[0] - p[0]) * t) * cu, (p[1] + (q[1] - p[1]) * t) * cell, .05):
+                t -= .1
+            cut[p, q] = ((p[0] + (q[0] - p[0]) * t) * cu, (p[1] + (q[1] - p[1]) * t) * cell)
+        return cut[p, q]
+    full, rim, face = set(), [], []
+    for j in range(ny):
+        for i in range(nu):
+            c = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            k = sum(p in on for p in c)
+            if k == 4:
+                full.add((i, j))
+                face.append((i, j))
+            elif k:
+                pts, ends = [], []
+                for p, q in zip(c, c[1:] + c[:1]):
+                    if p in on:
+                        pts.append((p[0] * cu, p[1] * cell))
+                    if (p in on) != (q in on):
+                        ends.append(edge(p, q) if p in on else edge(q, p))
+                        pts.append(ends[-1])
+                w.face(mesh, mat, [(u, y, thick) for u, y in pts])
+                if k == 1 or len(ends) == 2:
+                    rim.append(ends[:2])
+                else:
+                    rim += [ends[:2], ends[2:]]
+    while full:                                                     # what is wholly grown over, in large rectangles
+        i, j = min(full, key=lambda p: (p[1], p[0]))
+        a = i
+        while (a + 1, j) in full:
+            a += 1
+        b = j
+        while all((k, b + 1) in full for k in range(i, a + 1)):
+            b += 1
+        full -= {(k, l) for k in range(i, a + 1) for l in range(j, b + 1)}
+        w.face(mesh, mat, [(i * cu, j * cell, thick), ((a + 1) * cu, j * cell, thick), ((a + 1) * cu, (b + 1) * cell, thick), (i * cu, (b + 1) * cell, thick)])
+    shade = lambda: leaves[R.random() > .6]
+    down = lambda: -math.pi / 2 + (R.random() - .5) * 2.2
+    for (u0, y0), (u1, y1) in rim:
+        L = math.hypot(u1 - u0, y1 - y0)
+        for tier, step, size, wide in ((mesh.detail, .24, .21, .1), (mesh.close, .075, .13, .26)):
+            for _ in range(int(L / step + R.random())):
+                t = R.random()
+                u, y = u0 + (u1 - u0) * t + (R.random() - .5) * wide, y0 + (y1 - y0) * t + (R.random() - .5) * wide
+                k = size * (.75 + .5 * R.random())
+                if .05 < u < w.L - .05 and y > .05 and not blocked(u, y, k * .45):
+                    _ivy_leaf(tier, w, shade(), u, y, k, down(), thick - .06 * R.random(), .2 + .4 * R.random())
+    m = mesh.close
+    for i, j in face:                                               # over the sheet: standing off it, in clumps
+        for _ in range(int(4.5 * noise(i * .7, j * .7 + 20) + R.random())):
+            _ivy_leaf(m, w, shade(), (i + R.random()) * cu, (j + R.random()) * cell, .13 * (.8 + .6 * R.random()), down(), thick + .01 + .07 * R.random(), .3 + .5 * R.random())
+    for (u, y), _ in rim[::7]:                                       # shoots that run on over the bare wall
+        a, n = math.pi / 2 + (R.random() - .5) * 1.8, 4 + int(7 * R.random())
+        for q in range(n):
+            u, y, a = u + math.cos(a) * .09, y + math.sin(a) * .09, a + (R.random() - .5) * .5
+            if not .08 < u < w.L - .08 or y < .1 or blocked(u, y, .08):
+                break
+            _ivy_leaf(m, w, shade(), u, y, .11 - .005 * q, a + (.9 if q % 2 else -.9), .03, .4)
+
+
+def sprigs(m, c, r, y0, h, prof, seed, mats=("kit_vine", "kit_vine_dark"), n=40, size=.1, blossom=False):
+    """Close tier: single leaves that stand out of a round shrub or a cushion of flowers and break its outline. c: plan point,
+    prof: the (share of r, share of h) its body was turned from (lathe()), the top last. blossom: small level petals
+    on its upper side instead. 2 triangles each."""
+    R, w = rng(seed, "sprigs"), at_point(c, tops=True)
+    for k in range(n):
+        t, a = (k + R.random()) / n * (len(prof) - 1), k * 2.39996
+        i = min(int(t), len(prof) - 2)
+        q, v = (prof[i][j] + (prof[i + 1][j] - prof[i][j]) * (t - i) for j in (0, 1))
+        if blossom and v < .35:
+            continue
+        up = .25 + .75 * v
+        N = _unit((math.cos(a) * (1.15 - up), up, math.sin(a) * (1.15 - up)))
+        e = _unit((-math.sin(a) + (R.random() - .5) * 1.4, (R.random() - .5) * .6, math.cos(a)))       # across the leaf
+        d = _unit(_cross(N, e))
+        d = d if d[1] > 0 else tuple(-x for x in d)
+        k_, lift = size * (.75 + .5 * R.random()), .15 if blossom else .5 + .6 * R.random()
+        P = (math.cos(a) * r * q, y0 + h * v, math.sin(a) * r * q)
+        at = lambda s, x: tuple(P[j] - N[j] * .015 + (d[j] + N[j] * lift) * s * k_ + e[j] * x * k_ for j in range(3))
+        A, B, C, D = at(0, 0), at(.42, .3), at(1, 0), at(.42, -.3)
+        f = (A, B, C, D) if _dot(_cross([x - y for x, y in zip(B, A)], [x - y for x, y in zip(C, A)]), N) > 0 else (A, D, C, B)
+        mat = mats[int(R.random() * len(mats))]
+        w.face(m, mat, f[:3])
+        w.face(m, mat, (f[0], f[2], f[3]))
+
+
 def planting(m, line, y=0.0, depth=0.6, out=0.05, pitch=0.35, h=0.45, seed="bed", kinds=("grass", "shrub"), edge="trim_stone", effort=None):
     """A planted strip at the foot of a wall: soil in a low kerb, tufts of grass (6 folded blades) and
     small shrubs (a five-sided dome) in a staggered row. line: as in sweep(); depth: how wide the bed;
@@ -5659,7 +5790,7 @@ def planting(m, line, y=0.0, depth=0.6, out=0.05, pitch=0.35, h=0.45, seed="bed"
                         w.face(m, "kit_grass" if j % 2 else "kit_vine", f)
             else:
                 lathe(m, t, (u, y + .03, o), [(max(rr, .1) * .8, 0), (max(rr, .1), k * .35), (max(rr, .1) * .6, k * .75), (0, k * .9)] if e == 2
-                        else [(max(rr, .1), 0), (max(rr, .1) * .8, k * .55), (0, k * .85)], "kit_vine" if i % 3 else "kit_vine_dark", sides=6 if e == 2 else 5,
+                        else [(max(rr, .1), 0), (max(rr, .1) * .8, k * .55), (0, k * .85)], "kit_shrub" if i % 3 else "kit_shrub_dark", sides=6 if e == 2 else 5,
                                 turn=60 * R.random(), back=True)
 
 

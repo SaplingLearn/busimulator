@@ -478,8 +478,8 @@ export function poseSitForward(pose, t) {
   setE(pose.q[BONE.head], 0.4 + 0.05 * sl, 0.3 * sl, 0);
   legTo(pose, -1, _a.set(-0.17, ANKLE_H, -0.3), 0, 0.2);
   legTo(pose, 1, _a.set(0.17, ANKLE_H, -0.33), 0, 0.2);
-  armTo(pose, -1, _a.set(-0.045, 0.56, -0.46), _v.set(-0.9, -0.7, 0.2));
-  armTo(pose, 1, _a.set(0.055, 0.575, -0.45), _v.set(0.9, -0.7, 0.2));
+  armTo(pose, -1, _a.set(-0.05, 0.63, -0.37), _v.set(-0.9, -0.7, 0.2)); // (the forearms lie on the thighs, the hands meet over the knees)
+  armTo(pose, 1, _a.set(0.055, 0.645, -0.36), _v.set(0.9, -0.7, 0.2));
   setE(pose.q[BONE.handL], 0.2, 0.9, 0.1); setE(pose.q[BONE.handR], 0.2, -0.9, -0.1);
   return pose;
 }
@@ -733,9 +733,9 @@ export function poseRide(pose, phase) {
     legTo(pose, side, _a, pitch, 0.02);
   }
   const [gx, gy, gz] = RIDE.grip;
-  armTo(pose, -1, _a.set(-gx + 0.015, gy + 0.03, gz + 0.06), _v.set(-0.5, -0.3, 0.8));
-  armTo(pose, 1, _a.set(gx - 0.015, gy + 0.03, gz + 0.06), _v.set(0.5, -0.3, 0.8));
-  setE(pose.q[BONE.handL], 0.9, 0.2, 0.1); setE(pose.q[BONE.handR], 0.9, -0.2, -0.1);
+  armTo(pose, -1, _a.set(-gx + 0.015, gy + 0.072, gz + 0.053), _v.set(-0.5, -0.3, 0.8));
+  armTo(pose, 1, _a.set(gx - 0.015, gy + 0.072, gz + 0.053), _v.set(0.5, -0.3, 0.8));
+  for (const side of [1, -1]) hand(pose, side, 0.06, -1.35, side * 0.08); // the palms on the grips, the fingers round them
   return pose;
 }
 
@@ -783,9 +783,9 @@ export function poseMount(pose, u, phase = 0) {
   legTo(pose, -1, _a.set(m[8], Math.max(ANKLE_H, m[9]), m[10]), m[11], 0.08);
   legTo(pose, 1, _a.set(m[12], Math.max(ANKLE_H, m[13]), m[14]), m[15], 0.04);
   const [gx, gy, gz] = RIDE.grip;
-  armTo(pose, -1, _a.set(-gx + 0.015, gy + 0.03, gz + 0.06), _v.set(-0.5, -0.3, 0.8));
-  armTo(pose, 1, _a.set(gx - 0.015, gy + 0.03, gz + 0.06), _v.set(0.5, -0.3, 0.8));
-  setE(pose.q[BONE.handL], 0.9, 0.2, 0.1); setE(pose.q[BONE.handR], 0.9, -0.2, -0.1);
+  armTo(pose, -1, _a.set(-gx + 0.015, gy + 0.072, gz + 0.053), _v.set(-0.5, -0.3, 0.8));
+  armTo(pose, 1, _a.set(gx - 0.015, gy + 0.072, gz + 0.053), _v.set(0.5, -0.3, 0.8));
+  for (const side of [1, -1]) hand(pose, side, 0.06, -1.35, side * 0.08); // the palms on the grips, the fingers round them
   return pose;
 }
 
@@ -923,7 +923,7 @@ export const PART = {
   hairShort: 1 << 0, hairLong: 1 << 1, hairBun: 1 << 2, hairCurly: 1 << 3, hairPony: 1 << 4, hairBuzz: 1 << 5,
   cap: 1 << 6, beanie: 1 << 7, hijab: 1 << 8, hood: 1 << 9, collar: 1 << 10, placket: 1 << 11,
   skirt: 1 << 12, dress: 1 << 13, backpack: 1 << 14, messenger: 1 << 15, tote: 1 << 16, headphones: 1 << 17,
-  cup: 1 << 18, phone: 1 << 19, glasses: 1 << 20, beard: 1 << 21, face: 1 << 22,
+  cup: 1 << 18, phone: 1 << 19, glasses: 1 << 20, beard: 1 << 21, open: 1 << 22, hairAny: 1 << 23, // (open: the fingers of a hand that holds no bar)
 };
 /**
  * Second look-mask word (instance float 7, iAnim.w): more overlay parts. A geometry part of this
@@ -935,8 +935,8 @@ export const PART2 = {
   coat: 1 << 0, scarf: 1 << 1, shoulderBag: 1 << 2, sling: 1 << 3, daypack: 1 << 4, rolltop: 1 << 5,
   helmet: 1 << 6, bucket: 1 << 7, pompom: 1 << 8, shades: 1 << 9, bob: 1 << 10, afro: 1 << 11,
   bottle: 1 << 12, book: 1 << 13, suitcase: 1 << 14, straps: 1 << 15, hem: 1 << 16,
-  mug: 1 << 17, // a paper cup in a raised hand, held round its side (the one of PART hangs from an arm that hangs)
-  hairAny: 1 << 18, coatFar: 1 << 19, hatAny: 1 << 20, packAny: 1 << 21, hemAny: 1 << 22,
+  ears: 1 << 17, fist: 1 << 18, coatFar: 1 << 19, hatAny: 1 << 20, packAny: 1 << 21, hemAny: 1 << 22, // (fist: the fingers round a bar)
+  mug: 1 << 23, // a paper cup in a raised hand, held round its side (the one of PART hangs from an arm that hangs)
 };
 /** Colour slots (per person) used by the body triangles. 16 and up are fixed colours. */
 export const SLOT = {
@@ -945,7 +945,7 @@ export const SLOT = {
   dark: 16, white: 17, steel: 18, wheel: 19, lip: 20, shade: 21, lock: 22, // (lip and shade: from the skin's colour; lock: a darker strand, from the hair's)
 };
 
-export const SKIN_TONES = [0xf5d9c6, 0xedc3a3, 0xe2b08c, 0xd29c74, 0xbd845c, 0xa26d48, 0x8a5838, 0x70452b, 0x5a3622, 0x45291b];
+export const SKIN_TONES = [0xf5d9c6, 0xedc3a3, 0xe2b08c, 0xd29c74, 0xbd845c, 0xa26d48, 0x8a5838, 0x70452b, 0x5a3622, 0x4f3122];
 export const HAIR_COLORS = [0x1b1918, 0x1b1918, 0x2c2019, 0x3d2b1f, 0x55392a, 0x6e4a31, 0x8a6240, 0xb89466, 0xd2b47c, 0x7b3a24, 0x9a9590, 0xd8d4cc];
 const CLOTH = {
   black: 0x222327, charcoal: 0x3c3f45, grey: 0x7f8389, heather: 0xa7a9ad, white: 0xe7e5e0, cream: 0xdcd2bd,
@@ -1078,6 +1078,13 @@ const shade = (hex, k) => {
   return c.getHex();
 };
 
+/** Cloth or leather, or `other` where it is so near the skin's own brown that it would look like bare skin. */
+const APART = 50;
+function notSkin(color, skin, other) {
+  const [r, g, b] = [color >> 16, (color >> 8) & 255, color & 255];
+  return r > g && g > b && r - b > 25 && Math.hypot(r - (skin >> 16), g - ((skin >> 8) & 255), b - (skin & 255)) < APART ? other[(r + g + b) % other.length] : color;
+}
+
 /**
  * A random campus look. `seed` is a number or a function returning [0, 1).
  * `season` 0 (summer) .. 1 (winter) biases toward shorts and t-shirts or coats, puffers, scarves
@@ -1134,6 +1141,7 @@ export function randomLook(seed = 1, { season = 0.45, rider = false } = {}) {
   if (k === 'vest') look.top.color = pick(r, [CLOTH.black, CLOTH.navy, CLOTH.olive, CLOTH.forest, CLOTH.rust, CLOTH.maroon, CLOTH.royal]);
   if (k === 'vest' || k === 'raglan' || k === 'cardigan') look.top.under = pick(r, TOP_COLORS.filter((c) => c !== look.top.color));
   if (k === 'raglan') look.top.color = r() < 0.7 ? CLOTH.white : CLOTH.heather;
+  look.top.color = notSkin(look.top.color, look.skin, [CLOTH.forest, CLOTH.navy, CLOTH.teal]);
   look.top.accent = k === 'jacket' ? pick(r, TOP_COLORS) : k === 'shirt' || k === 'flannel' || k === 'coat' || k === 'blazer' || k === 'polo' ? shade(look.top.color, 0.86)
     : k === 'cardigan' ? look.top.under : look.top.color;
 
@@ -1145,11 +1153,14 @@ export function randomLook(seed = 1, { season = 0.45, rider = false } = {}) {
   look.bottom = { kind: bk, color: bk === 'jeans' ? pick(r, DENIM) : bk === 'joggers' ? pick(r, [CLOTH.black, CLOTH.charcoal, CLOTH.grey, CLOTH.heather, CLOTH.navy, CLOTH.olive])
     : bk === 'leggings' ? pick(r, [CLOTH.black, CLOTH.black, CLOTH.charcoal, CLOTH.navy, CLOTH.plum]) : bk === 'cargo' ? pick(r, [CLOTH.olive, CLOTH.khaki, CLOTH.black, CLOTH.beige, CLOTH.charcoal])
       : bk === 'chinos' ? pick(r, [CLOTH.khaki, CLOTH.beige, CLOTH.navy, CLOTH.olive, CLOTH.cream, CLOTH.tan]) : pick(r, TROUSERS) };
-  if (bk === 'dress') { look.top = { kind: 'dress', color: pick(r, TOP_COLORS) }; look.bottom.color = look.top.color; }
+  if (bk === 'dress') { look.top = { kind: 'dress', color: notSkin(pick(r, TOP_COLORS), look.skin, [CLOTH.forest, CLOTH.navy, CLOTH.teal]) }; look.bottom.color = look.top.color; }
   if ((bk === 'skirt' || bk === 'dress') && winter) look.bottom.legs = pick(r, [CLOTH.black, CLOTH.black, CLOTH.charcoal, CLOTH.navy]);
   if (bk === 'skirt') look.bottom.color = pick(r, [...TROUSERS, CLOTH.plum, CLOTH.maroon, ...DENIM.slice(0, 3)]);
 
-  const shoe = winter && r() < 0.25 ? pick(r, BOOTS) : pick(r, SHOES);
+  if (bk !== 'dress') look.bottom.color = notSkin(look.bottom.color, look.skin, [CLOTH.navy, CLOTH.charcoal, CLOTH.grey]);
+
+  let shoe = winter && r() < 0.25 ? pick(r, BOOTS) : pick(r, SHOES);
+  if (bk === 'shorts' || bk === 'skirt' || bk === 'dress') shoe = notSkin(shoe, look.skin, [0xeeeeea, 0x222327]);
   look.shoes = { color: shoe, sole: shoe === 0x222327 && r() < 0.5 ? 0xeeeeea : (shoe > 0xc00000 ? shade(shoe, 0.92) : r() < 0.6 ? 0xeeeeea : 0x2a2a2a) };
   if (BOOTS.includes(shoe)) look.shoes.sole = 0x1e1a18;
   look.socks = BOOTS.includes(shoe) ? shoe : r() < 0.6 ? 0xe7e5e0 : pick(r, [CLOTH.black, CLOTH.grey, CLOTH.navy]);
@@ -1166,7 +1177,7 @@ export function randomLook(seed = 1, { season = 0.45, rider = false } = {}) {
   else if (b < 0.71 && fem) { const c = pick(r, [CLOTH.black, CLOTH.brown, CLOTH.tan, CLOTH.cream, CLOTH.maroon, CLOTH.camel]); look.bag = { kind: 'shoulder', color: c, strap: c }; }
   if (r() < 0.14) look.headphones = pick(r, [CLOTH.black, CLOTH.white, CLOTH.charcoal, CLOTH.beige]);
   const h = r();
-  if (rider) { /* both hands on the bars */ }
+  if (rider) look.rider = true; // both hands closed on the bars
   else if (h < 0.11) look.hand = 'cup';
   else if (h < 0.19 && look.bag?.kind !== 'tote') look.hand = 'phone';
   else if (h < 0.24) look.hand = 'bottle';
@@ -1220,11 +1231,11 @@ export function compileLook(look) {
   const bottom = look.bottom ?? { kind: 'jeans', color: DENIM[1] };
   const skin = look.skin ?? SKIN_TONES[3];
   const hair = look.hair ?? { style: 'short', color: HAIR_COLORS[2] };
-  let mask = PART.face | (HAIR_BITS[hair.style] ?? PART.hairShort);
+  let mask = (look.rider ? 0 : PART.open) | (HAIR_BITS[hair.style] ?? PART.hairShort);
   let mask2 = 0;
   if (hair.style === 'bob') mask2 |= PART2.bob;
   if (hair.style === 'afro') mask2 |= PART2.afro;
-  if (hair.style !== 'none') mask2 |= PART2.hairAny;
+  if (hair.style !== 'none') mask |= PART.hairAny;
   const hw = look.headwear?.kind;
   if (hw && hw !== 'hijab') { // under a hat it lies flat, and a bun is worn low
     if (mask & PART.hairBun) mask = (mask & ~PART.hairBun) | PART.hairPony;
@@ -1235,10 +1246,12 @@ export function compileLook(look) {
   if (hw === 'cap') mask |= PART.cap;
   if (hw === 'beanie') mask |= PART.beanie;
   if (hw === 'beanie' && look.headwear.pompom) mask2 |= PART2.pompom;
-  if (hw === 'hijab') { mask = (mask & ~0x3f) | PART.hijab; mask2 &= ~(PART2.bob | PART2.afro | PART2.hairAny); }
+  if (hw === 'hijab') { mask = (mask & ~(0x3f | PART.hairAny)) | PART.hijab; mask2 &= ~(PART2.bob | PART2.afro); }
   if (hw === 'helmet') mask2 |= PART2.helmet;
   if (hw === 'bucket') mask2 |= PART2.bucket;
   if (hw && hw !== 'hijab') mask2 |= PART2.hatAny;
+  if (look.rider) mask2 |= PART2.fist;
+  if (!(mask & (PART.hijab | PART.hairLong)) && !(mask2 & PART2.bob)) mask2 |= PART2.ears; // (else they come out through what covers them)
   if (top.kind === 'hoodie') mask |= PART.hood;
   if (top.kind === 'shirt' || top.kind === 'jacket' || top.kind === 'polo' || top.kind === 'flannel' || top.kind === 'blazer' || top.kind === 'coat') mask |= PART.collar;
   if (top.kind === 'shirt' || top.kind === 'jacket' || top.kind === 'puffer' || top.kind === 'vest' || top.kind === 'flannel' || top.kind === 'blazer'
@@ -1487,9 +1500,9 @@ const DRAPE = 2; // added to the weight of the second bone
 const legBind = (x, y) => (y > 0.95 ? [P_.pelvis] : [P_.thighL, P_.thighR, DRAPE + smoothstep(x, -0.1, 0.1)]);
 /**
  * A shell over the head. phiMax(theta) gives the lower edge, phiMin(theta) the upper (0 = crown).
- * theta range [th0, th1] (default all round).
+ * theta range [th0, th1] (default all round). hem: the edge is tucked under the skin, so that nobody looks in below it.
  */
-function headShell(B, { s, segs, rings, phiMax, phiMin = () => 0, th0 = -Math.PI, th1 = Math.PI, bump = null, slot, bindFn, at = null, pow = 1 }) {
+function headShell(B, { s, segs, rings, phiMax, phiMin = () => 0, th0 = -Math.PI, th1 = Math.PI, bump = null, slot, bindFn, at = null, pow = 1, hem = false }) {
   if (at) segs = at.length; // the columns' own angles, all round
   const closed = at !== null || th1 - th0 >= TAU - 1e-6;
   const cols = closed ? segs : segs + 1;
@@ -1508,6 +1521,13 @@ function headShell(B, { s, segs, rings, phiMax, phiMin = () => 0, th0 = -Math.PI
     verts.push(row);
   }
   gridTris(B, verts, closed ? segs : cols, HEAD_C, false, closed);
+  if (!hem) return;
+  const tuck = [0, 1].map((under) => Array.from({ length: cols }, (_, k) => {
+    const th = at ? at[k] : th0 + (th1 - th0) * (k / segs), ph = phiMax(th);
+    headPoint(ph, th, under ? 0.94 : s, pt, !under && bump ? bump(ph, th, k) : 0);
+    return B.v(pt[0], pt[1], pt[2], bindFn ? bindFn(pt) : [P_.head], slot, HEAD_C[0], HEAD_C[1], HEAD_C[2]);
+  }));
+  gridTris(B, tuck, closed ? segs : cols, [0, 1.95, 0], false, closed); // (seen from below: away from the crown)
 }
 const edge = (front, side, back) => (th) => {
   const c = Math.cos(th);
@@ -1628,7 +1648,7 @@ export function buildPersonGeometry(lod = 0) {
       B.end(); shoulderNormals(B, torso, side); B.begin({ region: REGION.arm, side, part: -PART2.hem }); // a short sleeve stands off the arm at its hem
       tube(B, [{ y: 1.36, rx: 0.0505, rz: 0.0555 }, { y: 1.30, rx: 0.0535, rz: 0.0580 }, { y: 1.228, rx: 0.0585, rz: 0.0635 }, { y: 1.2285, rx: 0.050, rz: 0.054 }].map((q) => ({ ...q, cx, bind: [ua], slot: T.sleeve, infl: 1 })), { segs: S.limb, caps: [false, false] });
     }
-    else tube(B, [...keep(arm), { y: 0.80, rx: 0.02, rz: 0.04, bind: [ha], slot: T.skin, cx, far: 1, region: REGION.armShift }, { y: 0.71, rx: 0.012, rz: 0.025, bind: [ha], slot: T.skin, cx, far: 1, region: REGION.armShift }], { segs: S.limb, caps: [true, true] });
+    else tube(B, [...keep(arm), { y: 0.80, rx: 0.02, rz: 0.04, bind: [ha], slot: T.skin, cx, far: 1, region: REGION.armShift }, { y: 0.722, rx: 0.014, rz: 0.033, bind: [ha], slot: T.skin, cx, far: 1, region: REGION.armShift }], { segs: S.limb, caps: [true, true] });
     B.end(); if (!near) shoulderNormals(B, torso, side);
     if (near) {
       B.begin({ region: REGION.armShift, side });
@@ -1641,7 +1661,10 @@ export function buildPersonGeometry(lod = 0) {
       ].map((s) => ({ ...s, cx: cx - side * 0.003, cz: -0.002 })), { segs: S.hand, caps: [true, true] });
       B.end();
       for (const [z, l, w] of [[-0.0295, 0.94, 1], [-0.0098, 1.06, 1.04], [0.0098, 0.99, 1], [0.0285, 0.80, 0.88]]) { // four fingers, bent a little more from the first to the last
-        B.begin({ region: REGION.armShift, side });
+        B.begin({ region: REGION.armShift, side, part: -PART2.fist }); // closed round a bar
+        pathTube(B, [[cx - side * 0.002, 0.803, z], [cx - side * 0.006, 0.778, z], [cx - side * 0.018, 0.764, z], [cx - side * 0.036, 0.762, z], [cx - side * 0.048, 0.780, z], [cx - side * 0.041, 0.800, z]],
+          { w: 0.0092 * w, t: 0.0088 * w, bindFn: () => [ha], slot: T.skin, segs: 6, up: [0, 0, 1], widths: [1.02, 1, 1, 0.94, 0.86, 0.5] });
+        B.end(); B.begin({ region: REGION.armShift, side, part: PART.open });
         const b = 1 + z * 9;
         pathTube(B, [[cx - side * 0.002, 0.803, z], [cx - side * 0.003, 0.796 - 0.018 * l, z * 1.02], [cx - side * 0.006 * b, 0.796 - 0.040 * l, z * 1.03], [cx - side * 0.013 * b, 0.796 - 0.058 * l, z * 1.0], [cx - side * 0.024 * b, 0.796 - 0.074 * l, z * 0.96], [cx - side * 0.030 * b, 0.796 - 0.080 * l, z * 0.95]],
           { w: 0.0092 * w, t: 0.0088 * w, bindFn: () => [ha], slot: T.skin, segs: 6, up: [0, 0, 1], widths: [1.02, 0.95, 1.03, 0.92, 0.84, 0.45] });
@@ -1718,7 +1741,7 @@ export function buildPersonGeometry(lod = 0) {
 
   // ---- headwear ----
   B.begin({ region: REGION.none, part: PART.cap });
-  headShell(B, { s: near ? 1.105 : 1.17, segs: S.hair, rings: S.hairRings, phiMax: edge(1.17, 1.40, 1.52), slot: T.headwear, bump: (ph) => 0.03 * smoothstep(ph, 0.2, 0.9) });
+  headShell(B, { s: near ? 1.105 : 1.17, segs: S.hair, rings: S.hairRings, phiMax: edge(1.17, 1.40, 1.52), slot: T.headwear, hem: near, bump: (ph) => 0.03 * smoothstep(ph, 0.2, 0.9) });
   for (const under of [false, true]) { // the peak: bent down to both sides, seen from above and from below
     const n = near ? 10 : 4, m = near ? 3 : 1, rows = [];
     for (let i = 0; i <= m; i++) {
@@ -1735,12 +1758,12 @@ export function buildPersonGeometry(lod = 0) {
   B.end();
   B.begin({ region: REGION.none, part: PART.hijab });
   const faceEdge = (th) => { const w = smoothstep(Math.cos(th), 0.56, 0.80); return lerp(2.72, 1.06, w); };
-  headShell(B, { s: near ? 1.075 : 1.17, at: near ? [0, 0.3, 0.5, 0.62, 0.72, 0.82, 0.93, 1.1, 1.4, 1.8, 2.3, 2.8].flatMap((t) => (t ? [t, -t] : [t])).sort((a, b) => a - b) : null, segs: 8, rings: near ? 7 : 3, phiMax: faceEdge, slot: T.headwear, bump: (ph) => 0.05 * smoothstep(ph, 0.5, 1.2) });
+  headShell(B, { s: near ? 1.075 : 1.17, at: near ? [0, 0.3, 0.5, 0.62, 0.72, 0.82, 0.93, 1.1, 1.4, 1.8, 2.3, 2.8].flatMap((t) => (t ? [t, -t] : [t])).sort((a, b) => a - b) : null, segs: 8, rings: near ? 7 : 3, phiMax: faceEdge, slot: T.headwear, hem: near, bump: (ph) => 0.05 * smoothstep(ph, 0.5, 1.2) });
   tube(B, keep([
     { y: 1.585, rx: 0.07, rz: 0.075, cz: 0.012, bind: [P_.head], slot: T.headwear, far: 1 },
     { y: 1.50, rx: 0.088, rz: 0.088, cz: 0.012, bind: [P_.head, P_.chest, 0.6], slot: T.headwear },
-    { y: 1.455, rx: 0.15, rz: 0.11, cz: 0.012, bind: [P_.chest], slot: T.headwear },
-    { y: 1.39, rx: 0.20, rz: 0.13, cz: 0.01, bind: [P_.chest], slot: T.headwear, far: 1 },
+    { y: 1.462, rx: 0.155, rz: 0.112, cz: 0.012, bind: [P_.chest], slot: T.headwear, region: REGION.torso, infl: 1 }, // (over the coat, as wide as it is)
+    { y: 1.385, rx: 0.212, rz: 0.134, cz: 0.01, bind: [P_.chest], slot: T.headwear, far: 1, region: REGION.torso, infl: 1 },
   ]), { segs: near ? 12 : 6, caps: [false, false], exp: 2.3 });
   B.end();
   if (near) B.begin({ region: REGION.none, part: PART.headphones });
@@ -1917,14 +1940,11 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
 
   // scarf: a thick roll round the neck and one end hanging down the front
   part(PART2.scarf, { region: REGION.torso, infl: 1 });
-  tube(B, keep([
-    { y: 1.425, rx: 0.12, rz: 0.092, cz: 0.012, bind: [P_.chest], slot: T.headwear, far: 1 },
-    { y: 1.462, rx: 0.108, rz: 0.088, cz: 0.014, bind: [P_.chest], slot: T.headwear },
-    { y: 1.515, rx: 0.08, rz: 0.075, cz: 0.018, bind: [P_.chest, P_.head, 0.45], slot: T.headwear, far: 1 },
-  ]), { segs: near ? 10 : 4, exp: 2.2, caps: [false, false] });
+  tube(B, (near ? [[1.464, 0.121, 0.081], [1.474, 0.126, 0.093], [1.497, 0.111, 0.092], [1.518, 0.083, 0.077], [1.514, 0.07, 0.066]] : [[1.425, 0.12, 0.092], [1.515, 0.08, 0.075]]) // (near: a roll that lies on the shoulders, its rim just off the cloth)
+    .map(([y, rx, rz], i) => ({ y, rx, rz, cz: near ? 0.019 : 0.012, bind: i > (near ? 1 : 0) ? [P_.chest, P_.head, 0.45] : [P_.chest], slot: T.headwear })), { segs: near ? S.torso : 4, exp: near ? 2.5 : 2.2, caps: [false, false] });
   if (near) {
-    pathTube(B, [[0.05, 1.44, torsoZ(1.44) - 0.03], [0.058, 1.36, torsoZ(1.36) - 0.016], [0.062, 1.26, torsoZ(1.26) - 0.013], [0.064, 1.2, torsoZ(1.2) - 0.012]],
-      { w: 0.034, t: 0.008, slot: T.headwear, segs: 4, up: [0, 0, -1], bindFn: () => [P_.chest], ctrFn: axis });
+    pathTube(B, [[0.05, 1.476, -0.064], [0.053, 1.43, torsoZ(1.43) - 0.01], [0.058, 1.36, torsoZ(1.36) - 0.01], [0.062, 1.26, torsoZ(1.26) - 0.008], [0.064, 1.2, torsoZ(1.2) - 0.007]],
+      { w: 0.034, t: 0.006, slot: T.headwear, segs: 4, up: [0, 0, -1], bindFn: byY, ctrFn: axis }); // (flat on the cloth)
   }
   B.end();
 
@@ -2001,7 +2021,7 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
     B.end();
   } else {
     part(PART2.helmet | PART2.bucket);
-    headShell(B, { s: 1.18, segs: 6, rings: 2, phiMax: edge(1.2, 1.4, 1.55), slot: T.headwear });
+    headShell(B, { s: 1.2, rings: 2, at: Array.from({ length: S.head }, (_, k) => (k / S.head) * TAU), phiMax: edge(1.2, 1.4, 1.55), slot: T.headwear });
     B.end();
   }
 
@@ -2137,7 +2157,7 @@ function people_distantGeometry() {
   }
   B.end();
   const shell = (part, opts) => { B.begin({ region: REGION.none, part }); headShell(B, { segs: 5, rings: 2, at: [0, 1, 2, 3, 4].map((k) => (k / 5) * TAU + 0.3), pow: 0.42, ...opts }); B.end(); };
-  shell(-PART2.hairAny, { s: 1.12, phiMax: edge(0.95, 1.72, 2.08), slot: T.hair }); // every hair style
+  shell(PART.hairAny, { s: 1.12, phiMax: edge(0.95, 1.72, 2.08), slot: T.hair }); // every hair style
   shell(PART.hijab, { s: 1.14, rings: 2, phiMax: edge(1.1, 2.5, 2.75), slot: T.headwear });
   B.begin({ region: REGION.none, part: PART.hijab }); // the drape over the neck and shoulders
   tube(B, [
@@ -2620,7 +2640,7 @@ export function createCharacter(look = LOOKS[0]) {
     compiled = compileLook(l);
     writeLook(data, 0, compiled);
     buffer.needsUpdate = true;
-    body.wear(compiled.mask | PART.phone, compiled.mask2 ?? 0);
+    body.wear(compiled.mask | PART.phone, (compiled.mask2 ?? 0) | PART2.fist); // (what the phone and the bike ask for too)
   }
   setLook(look);
 
@@ -2685,8 +2705,9 @@ export function createCharacter(look = LOOKS[0]) {
       handAt.set(0, -0.08, 0).applyQuaternion(_wq[b]).add(_wp[b]);
       if (heldAs.both) handAt.add(_v.set(0, -0.08, 0).applyQuaternion(_wq[BONE.handR]).add(_wp[BONE.handR])).multiplyScalar(0.5);
     }
-    const mask = poseName === 'phone' ? compiled.mask | PART.phone : compiled.mask;
-    if (data[10] !== mask) { data[10] = mask; buffer.needsUpdate = true; }
+    const mask = poseName === 'phone' ? compiled.mask | PART.phone : poseName === 'ride' ? compiled.mask & ~PART.open : compiled.mask;
+    const mask2 = (compiled.mask2 ?? 0) | (poseName === 'ride' ? PART2.fist : 0);
+    if (data[10] !== mask || data[7] !== mask2) { data[10] = mask; data[7] = mask2; buffer.needsUpdate = true; }
 
     // lean: forward when speeding up, back when braking, into turns
     const accel = (speed - lastSpeed) / dt;

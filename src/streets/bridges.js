@@ -90,11 +90,13 @@ export function buildBridges(D, K, paint = null) {
         set('mid', FIN.lattice, C.rail); K.sheet(pt(a, u(a), a.y + 0.22), pt(b, u(b), b.y + 0.22), pt(b, u(b), b.y + 1.12), pt(a, u(a), a.y + 1.12));
       }
     });
+    const last = l.st.findLast((p) => p.y >= 0.03).s - 0.5; // (the parapet ends in a pilaster; one past its end stood alone on the sidewalk)
     for (const side of [-1, 1]) {
       postsAlong(l, side, 2, (p, w) => {
         if (p.y < 0.05) return;
+        const s = p.s; if (s > last) p = D.station(l, last);
         if (inArch(p.s)) { set('mid', FIN.steel, C.rail); K.box(pt(p, w - side * 0.12, p.y + 0.66), [0.04, 0.66, 0.04], [p.tx, p.tz], 'b'); set('close', FIN.steel, C.rail); K.lathe(...pt(p, w - side * 0.12, p.y + 1.32), [[0.03, 0], [0.055, 0.045], [0.03, 0.09], [0, 0.1]], 6); }
-        else if (Math.round(p.s) % 18 < 2) { set('mid', FIN.concrete, C.tan); K.box(pt(p, w - side * 0.14, p.y + 0.86), [0.5, 0.86, 0.23], [p.tx, p.tz], 'b'); }
+        else if (Math.round(s) % 18 < 2) { set('mid', FIN.concrete, C.tan); K.box(pt(p, w - side * 0.14, p.y + 0.86), [0.5, 0.86, 0.23], [p.tx, p.tz], 'b'); }
       });
     }
 

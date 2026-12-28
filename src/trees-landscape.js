@@ -28,6 +28,7 @@ import { KCB_TREES, kcbTree } from './kcb-grounds.js';
 import { COURT_TREES } from './cummington-court.js';
 import { hash01 } from './trees/hash.js';
 import { leafy } from './foliage.js';
+import { SHRUBS, shrub } from './shrubs.js';
 import { METCALF_TREES, metcalfTree } from './metcalf-plaza.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -36,6 +37,7 @@ export const TREES_LANDSCAPE = {
   // building-detail band (main.js QUALITY.detailFar, 220 at high) scales them, and the cap
   land: 90,             // kerbs, fence, bed edging, hedges, shrubs
   capTris: 6500,        // triangles in the near mesh at the high preset (scaled like the radii)
+  leaves: [7, 22],      // m: a shrub has all its leaves, some of them (src/shrubs.js); less far where that is too much
   refDetailFar: 220,
   rebuildMove: 2,       // m the camera moves before the near mesh is rebuilt
   rebuildTurnCos: Math.cos(5 * Math.PI / 180),
@@ -50,6 +52,7 @@ const COL = {
   fence: 0x24272a,      // low black iron fence
   hedge: 0x4f7d45,
   shrub: [0x5d8f4e, 0x6b9a52, 0x527f4a, 0x77a35a],
+  soil: 0x5a4030,       // the mulched strip under a row at a wall
 };
 
 /** Tree pit types. */
@@ -220,7 +223,7 @@ export function trees_landscape_plan(data) {
   for (const row of CDS_TREES) list.push(Object.assign(cdsTree(treeAt, row), { pit: inCdsBed(row[0], row[1]) ? TL_PIT.none : TL_PIT.plain, yaw: -0.16, away: 0, kerb: 9, where: 'plaza' }));
   for (const c of data.cover?.trees ?? []) { // back yards, groves: seen from the air (src/cover.js)
     const t = c.place === 'shrub' ? { x: c.x, z: c.z, kind: 'shrub', dbh: 0.03, h: 0.9 + 0.9 * hash01(c.x, c.z, 73), w: 1.2 + 0.8 * hash01(c.x, c.z, 74), tint: 0, bloom: 0, row: true } : treeAt(c.x, c.z, c.place, { kind: -1, room: c.room }, kinds);
-    t.pit = TL_PIT.none; t.yaw = t.away = 0; t.kerb = 9; t.where = c.place; list.push(t);
+    t.pit = c.place === 'plaza' ? TL_PIT.plain : TL_PIT.none; t.yaw = t.away = 0; t.kerb = 9; t.where = c.place; list.push(t);
   }
   // planting places that stand empty (city records)
   for (const { x, z } of data.records?.pits ?? []) {
@@ -273,21 +276,21 @@ function tplFrom(geo) {
   return a;
 }
 const TPL = {
-  flare: 0, limb: 1, box: 2, kerb: 3, quad: 4, octa: 5, ico: 6, post: 7, dome: 8,
+  flare: 0, limb: 1, box: 2, kerb: 3, quad: 4, octa: 5, ico: 6, post: 7,
+  dome: 8, // and its other versions; TPL.leaves of them on, the same with leaves
 };
-/** A shrub: a five-sided dome, base radius 1 on y = 0, 1 tall (15 triangles). */
-function tplDome(sides = 5) {
-  const out = [], r1 = 0.78, y1 = 0.6;
-  for (let k = 0; k < sides; k++) {
-    const a = (k / sides) * Math.PI * 2, b = ((k + 1) / sides) * Math.PI * 2;
-    const p0 = [Math.sin(a), 0, Math.cos(a)], p1 = [Math.sin(b), 0, Math.cos(b)];
-    const q0 = [Math.sin(a) * r1, y1, Math.cos(a) * r1], q1 = [Math.sin(b) * r1, y1, Math.cos(b) * r1];
-    out.push(...p0, ...p1, ...q1, ...p0, ...q1, ...q0, ...q0, ...q1, 0, 1, 0);
+/** Corners alone to corners with their triangle's normal and a tone of 1. */
+function facet(tri) {
+  const out = new Float32Array(tri.length / 3 * 7);
+  for (let i = 0, o = 0; i < tri.length; i += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = tri.subarray(i, i + 9), ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz) || 1;
+    for (let k = 0; k < 9; k += 3, o += 7) out.set([tri[i + k], tri[i + k + 1], tri[i + k + 2], nx / l, ny / l, nz / l, 1], o);
   }
-  return new Float32Array(out);
+  return out;
 }
 function makeTemplates() {
-  return [
+  const flat = [
     tplFrustum(6, 1, 0.64),                        // flare: matches the trunk's 6 sides
     tplFrustum(4, 1, 0.55, Math.PI / 4),           // limb
     tplBox('tnsew'),                               // box (hedge)
@@ -296,8 +299,8 @@ function makeTemplates() {
     tplFrom(new THREE.OctahedronGeometry(1, 0)),   // shrub
     tplFrom(new THREE.IcosahedronGeometry(1, 0)),  // canopy lobe
     tplBox('nsew'),                                // fence post
-    tplDome(5),                                    // shrub
   ];
+  return [...flat.map(facet), ...[0, 1, 2].flatMap((level) => Array.from({ length: SHRUBS }, (_, v) => shrub(v, level)))];
 }
 
 // ---- the near layer ------------------------------------------------------------------------
@@ -320,12 +323,12 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
   const plan = ctx.ground.treePlan ?? trees_landscape_plan(data);
   const ix = plan.index ?? trees_landscape_index(data);
   const tpl = makeTemplates();
-  const tplTris = tpl.map((a) => a.length / 9);
+  const tplTris = tpl.map((a) => a.length / 21);
 
   // pieces: template, 3x4 affine (row-major: m0 m1 m2 tx / m4 m5 m6 ty / m8 m9 m10 tz), colour
   const pTpl = [], pMat = [], pCol = [];
   // groups: x, y, z, radius (sphere), kind, first piece, piece count, triangles
-  const gX = [], gY = [], gZ = [], gR = [], gKind = [], gFirst = [], gCount = [], gTris = [];
+  const gX = [], gY = [], gZ = [], gR = [], gKind = [], gFirst = [], gCount = [], gTris = [], gShrubs = [];
   const KIND_LAND = 0;
   const solid = []; // what of it stops the player (src/street-solids.js): the lawn fences and hedges
   const edging = []; // the mall's kerbs and fences, [height, ax, az, bx, bz, ...] (tools/test_roadnet.mjs)
@@ -334,19 +337,21 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
   const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), sv = new THREE.Vector3(), tv = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
   const lin = (hex) => { col.setHex(hex); return [col.r, col.g, col.b]; };
-  let gOpen = -1, gTrisAcc = 0;
-  function beginGroup(kind) { gOpen = pTpl.length; gTrisAcc = 0; gKind.push(kind); }
+  let gOpen = -1, gTrisAcc = 0, gShrubsAcc = 0;
+  function beginGroup(kind) { gOpen = pTpl.length; gTrisAcc = gShrubsAcc = 0; gKind.push(kind); }
   function endGroup(x, y, z, r) {
     gX.push(x); gY.push(y); gZ.push(z); gR.push(r);
-    gFirst.push(gOpen); gCount.push(pTpl.length - gOpen); gTris.push(gTrisAcc);
+    gFirst.push(gOpen); gCount.push(pTpl.length - gOpen); gTris.push(gTrisAcc); gShrubs.push(gShrubsAcc);
   }
   function piece(t, matrix, rgb) {
     const e = matrix.elements; // column-major
     pTpl.push(t);
     pMat.push(e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]);
     pCol.push(rgb[0], rgb[1], rgb[2]);
-    gTrisAcc += tplTris[t];
+    gTrisAcc += tplTris[t]; if (t >= TPL.dome) gShrubsAcc++;
   }
+  /** a shrub: its version, turn and green by its place */
+  const bush = (x, z, sx, h, sz, salt) => put(TPL.dome + Math.floor(hash01(x, z, salt + 100) * SHRUBS), x, 0, z, hash01(x, z, salt) * 6.28, sx, h, sz, shrubRGB[Math.floor(hash01(x, z, salt + 1) * 4)]);
   /** template t at (x, y, z), turned by yaw about +y, scaled (sx, sy, sz) */
   const fall = {};
   function put(t, x, y, z, yaw, sx, sy, sz, rgb) {
@@ -369,10 +374,33 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
     put(t, (ax + bx) / 2, y0, (az + bz) / 2, Math.atan2(bx - ax, bz - az) + Math.PI / 2, len, h, w, rgb);
   }
 
+  /** The end of a kerb: from (x, z), where it is h high, down to nothing len m on along (ux, uz). */
+  function sink(x, z, ux, uz, len, w, h, rgb) {
+    m4.set(-ux * len, 0, uz * w, x + ux * len / 2, h, h, 0, -h / 2, -uz * len, 0, -ux * w, z + uz * len / 2, 0, 0, 0, 1);
+    piece(TPL.kerb, m4, rgb);
+  }
+
+  /** Kerbs from the runs of edgeRuns: joined at the corners, and down into the ground where they stop in the open. each(run, length): after every piece. */
+  function layKerbs(runs, w, h, rgb, each) {
+    const key = (x, z) => `${Math.round(x * 20)},${Math.round(z * 20)}`, from = new Map(), to = new Map(), dir = (q) => { const l = Math.hypot(q[2] - q[0], q[3] - q[1]); return [(q[2] - q[0]) / l, (q[3] - q[1]) / l, l]; };
+    for (const q of runs) { from.set(key(q[0], q[1]), q); to.set(key(q[2], q[3]), q); }
+    // round a corner both go on by half their width, so that no wedge stays open outside
+    const over = (q, o) => { if (!o) return 0; const [a, b] = dir(q), [c, d] = dir(o); return Math.min(0.2, (w / 2) * Math.sqrt(Math.max(0, 1 - (a * c + b * d)) / Math.max(0.05, 1 + (a * c + b * d)))); };
+    for (const q of runs) {
+      const [ax, az, bx, bz, , , last, first] = q, [ux, uz, len] = dir(q), fall = Math.min(0.7, len / 3), p0 = first ? fall : -over(q, to.get(key(ax, az))), p1 = last ? fall : -over(q, from.get(key(bx, bz)));
+      beginGroup(KIND_LAND);
+      run(TPL.kerb, ax + ux * p0, az + uz * p0, bx - ux * p1, bz - uz * p1, w, h, 0, rgb);
+      if (first) sink(ax + ux * p0, az + uz * p0, -ux, -uz, fall, w, h, rgb);
+      if (last) sink(bx - ux * p1, bz - uz * p1, ux, uz, fall, w, h, rgb);
+      each?.(q, len);
+      endGroup((ax + bx) / 2, 0.1, (az + bz) / 2, len / 2 + 0.3);
+    }
+  }
+
   const brickRGB = lin(COL.brick), shrubRGB = COL.shrub.map(lin);
 
   // ---- 2. Commonwealth Ave Mall lawns: granite kerb and low black iron fence -----------------
-  const granRGB = lin(COL.granite), fenceRGB = lin(COL.fence), hedgeRGB = lin(COL.hedge);
+  const soilRGB = lin(COL.soil), granRGB = lin(COL.granite), fenceRGB = lin(COL.fence), hedgeRGB = lin(COL.hedge);
   const pathTmp = {}, roadTmp = {};
   /** clear of every mapped path, crossing and carriageway by `pad` (m) */
   const pathClear = (x, z, pad) => ix.paths.nearest(x, z, pad + 4, null, pathTmp).d > pad;
@@ -433,9 +461,10 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
   /**
    * The stretches of a ring's edges where keep(x, z, nx, nz) holds (n: inwards), at least `least` m
    * long, moved `off` m inwards with their corners mitred, in pieces of at most 6 m:
-   * emit(ax, az, bx, bz, nx, nz, last) (last: nothing follows on from b).
+   * emit(ax, az, bx, bz, nx, nz, last, first) (last: nothing follows on from b; first: nothing comes
+   * before a). Stretches that are together shorter than `whole` m are left out.
    */
-  function edgeRuns(ring, flip, keep, least, off, emit) {
+  function edgeRuns(ring, flip, keep, least, off, emit, whole = 0) {
     const sg = (ringArea(ring) > 0 ? 1 : -1) * flip, E = [];
     for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
       const ax = ring[j], az = ring[j + 1], ex = ring[i] - ax, ez = ring[i + 1] - az, len = Math.hypot(ex, ez); if (len < 0.02) continue;
@@ -444,16 +473,19 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
       E.push({ ax, az, ux, uz, nx, nz, len, runs });
     }
     const m = E.length;
+    /** metres that go on round the corners from edge i, one way or the other */
+    const on = (i, way) => { let l = 0; for (let k = 1; k < m && l < whole; k++) { const e = E[(i + way * k + m * k) % m], r = e.runs.find((q) => (way > 0 ? q[0] < 1e-6 : q[1] > e.len - 1e-6)); if (!r) break; l += r[1] - r[0]; if (r[1] - r[0] < e.len - 1e-6) break; } return l; };
     for (let i = 0; i < m; i++) {
       const e = E[i], p = E[(i + m - 1) % m], q = E[(i + 1) % m];
       for (const [s0, s1] of e.runs) {
         const fromP = s0 < 1e-6 && p.runs.some((r) => r[1] > p.len - 1e-6), toQ = s1 > e.len - 1e-6 && q.runs.some((r) => r[0] < 1e-6);
         if (s1 - s0 < least && !fromP && !toQ) continue;
+        if (s1 - s0 + (fromP ? on(i, -1) : 0) + (toQ ? on(i, 1) : 0) < whole) continue;
         // where the inner lines of two edges meet: off * tan(half the turn) along the edge
         const cut = (a, b) => { const c = a.ux * b.ux + a.uz * b.uz, t = (a.ux * b.nx + a.uz * b.nz); return Math.max(-0.6, Math.min(1.5, (-off * t) / Math.max(0.15, 1 + c))); };
         const a0 = s0 + (fromP ? cut(p, e) : 0), a1 = s1 - (toQ ? cut(e, q) : 0); if (a1 - a0 < 0.05) continue;
         const k = Math.max(1, Math.ceil((a1 - a0) / 6));
-        for (let h = 0; h < k; h++) { const t0 = a0 + ((a1 - a0) * h) / k, t1 = a0 + ((a1 - a0) * (h + 1)) / k; emit(e.ax + e.ux * t0 + e.nx * off, e.az + e.uz * t0 + e.nz * off, e.ax + e.ux * t1 + e.nx * off, e.az + e.uz * t1 + e.nz * off, e.nx, e.nz, h === k - 1 && !toQ); }
+        for (let h = 0; h < k; h++) { const t0 = a0 + ((a1 - a0) * h) / k, t1 = a0 + ((a1 - a0) * (h + 1)) / k; emit(e.ax + e.ux * t0 + e.nx * off, e.az + e.uz * t0 + e.nz * off, e.ax + e.ux * t1 + e.nx * off, e.az + e.uz * t1 + e.nz * off, e.nx, e.nz, h === k - 1 && !toQ, h === 0 && !fromP); }
       }
     }
   }
@@ -491,18 +523,13 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
     // where the lawn runs up to the carriageway the street's own kerb is its edge (src/street-kerbs.js)
     const edgeHere = (x, z, nx, nz) => kerbHere(x, z, nx, nz) && !(ctx.surface?.kerbDist(x, z) < 0.7);
     const fenceHere = (x, z, nx, nz) => kerbHere(x, z, nx, nz) && !roadClear(x, z, 4) && streetClear(x + nx * 0.45, z + nz * 0.45, 0.8) && pathClear(x + nx * 0.45, z + nz * 0.45, 0.6);
-    edgeRuns(ring, flip, edgeHere, 0.4, 0.075, (...run) => { kerbs.push(run.map(Number)); });
+    edgeRuns(ring, flip, edgeHere, 0.4, 0.075, (...run) => { kerbs.push(run.map(Number)); }, 6);
     edgeRuns(ring, flip, fenceHere, 2, 0.45, (...run) => { fences.push(run.map(Number)); });
   }
   return { kerbs, fences };
   });
-    for (const [ax, az, bx, bz] of mall.kerbs) {
-      beginGroup(KIND_LAND);
-      // granite kerb on the lawn's edge (READ granite; 0.12 m high, 0.15 wide ESTIMATE)
-      run(TPL.kerb, ax, az, bx, bz, 0.15, 0.12, 0, granRGB); edging.push(0.12, ax, az, bx, bz);
-      const len = Math.hypot(bx - ax, bz - az); counts.kerbM += len;
-      endGroup((ax + bx) / 2, 0.1, (az + bz) / 2, len / 2 + 0.3);
-    }
+    // granite kerb on the lawn's edge (READ granite; 0.12 m high, 0.15 wide ESTIMATE)
+    layKerbs(mall.kerbs, 0.15, 0.12, granRGB, ([ax, az, bx, bz], len) => { edging.push(0.12, ax, az, bx, bz); counts.kerbM += len; });
     // low black iron fence 0.45 m in (READ "low black iron fence at the edge"; 0.6 m high, posts
     // every ~1.5 m ESTIMATE), a post at every end and corner
     for (const [ax, az, bx, bz, nx, nz, last] of mall.fences) {
@@ -538,21 +565,18 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
       const sg = ringArea(ring) > 0 ? 1 : -1;
       if (!inwardOk(ring, (-(bz - az) / len) * sg, ((bx - ax) / len) * sg, (ax + bx) / 2, (az + bz) / 2)) flip = -1;
     }
+    // (the edging stops at a bench that stands on the edge of the bed: it would go through the sitter's legs)
+    const rim = []; edgeRuns(ring, flip, (x, z, nx, nz) => pathClear(x, z, 0.3) && roadClear(x, z, 0.5) && !underSeat(x + nx * 0.1, z + nz * 0.1), 1, 0.1, (...q) => { rim.push(q); }, 2);
+    layKerbs(rim, 0.2, 0.16, brickRGB);
     walkRing(ring, 2.2, (x, z) => pathClear(x, z, 0.3) && roadClear(x, z, 0.5), (ax, az, bx, bz, nx0, nz0) => {
       const nx = nx0 * flip, nz = nz0 * flip;
       const mx = (ax + bx) / 2, mz = (az + bz) / 2;
       beginGroup(KIND_LAND);
-      // (the edging stops at a bench that stands on the edge of the bed: it would go through the sitter's legs)
-      for (let q = 0, from = -1; q <= 22; q++) {
-        const u = q / 22, on = q < 22 && !underSeat(ax + (bx - ax) * (u + 0.5 / 22) + nx * 0.1, az + (bz - az) * (u + 0.5 / 22) + nz * 0.1);
-        if (on && from < 0) from = u;
-        if (!on && from >= 0) { run(TPL.kerb, ax + (bx - ax) * from + nx * 0.1, az + (bz - az) * from + nz * 0.1, ax + (bx - ax) * u + nx * 0.1, az + (bz - az) * u + nz * 0.1, 0.2, 0.16, 0, brickRGB); from = -1; }
-      }
       // a shrub just inside the edging, not under a trunk
       const sx = mx + nx * 0.75, sz = mz + nz * 0.75;
       if (inRing(ring, sx, sz) && !atSeat(sx, sz) && !treeNear(sx, sz, 1.3) && pathClear(sx, sz, 0.8)) {
         const h = 0.45 + hash01(sx, sz, 61) * 0.3;
-        put(TPL.dome, sx, 0, sz, hash01(sx, sz, 62) * 3, 0.6, h, 0.55, shrubRGB[Math.floor(hash01(sx, sz, 63) * 4)]);
+        bush(sx, sz, 0.6, h, 0.55, 62);
         counts.shrubs++;
       }
       endGroup(mx, 0.4, mz, Math.hypot(bx - ax, bz - az) / 2 + 1);
@@ -614,6 +638,8 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
           const x0 = ax + (bx - ax) * t0 + nx * OFF, z0 = az + (bz - az) * t0 + nz * OFF;
           const x1 = ax + (bx - ax) * t1 + nx * OFF, z1 = az + (bz - az) * t1 + nz * OFF;
           beginGroup(KIND_LAND);
+          landSlope((x0 + x1) / 2, (z0 + z1) / 2, fall);
+          if (Math.hypot(fall.a, fall.b) < 0.3) run(TPL.box, x0, z0, x1, z1, hedgy ? 1.05 : 1.25, 0.035, 0, soilRGB); // (level: on the slope to the river it would lie in the ground) // also where the ground at the wall is paved
           if (hedgy) {
             const h = 0.8 + hash01(x0, z0, 71) * 0.25;
             run(TPL.box, x0, z0, x1, z1, 0.75, h, 0, hedgeRGB);
@@ -627,7 +653,7 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
               const tt = (u + 0.5) / n, sx = x0 + (x1 - x0) * tt, sz = z0 + (z1 - z0) * tt;
               if (atSeat(sx, sz)) continue;
               const h = 0.55 + hash01(sx, sz, 72) * 0.4;
-              put(TPL.dome, sx, 0, sz, hash01(sx, sz, 73) * 3, 0.6, h, 0.55, shrubRGB[Math.floor(hash01(sx, sz, 74) * 4)]);
+              bush(sx, sz, 0.6, h, 0.55, 73);
               counts.shrubs++;
             }
           }
@@ -689,10 +715,11 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
             const x1 = ax + (bx - ax) * t1 + nx * OFF, z1 = az + (bz - az) * t1 + nz * OFF;
             beginGroup(KIND_LAND);
             const n = q - first;
+            run(TPL.box, x0, z0, x1, z1, 0.85, 0.035, 0, soilRGB);
             for (let u = 0; u < n; u++) {
               const tt = (u + 0.5) / n, sx = x0 + (x1 - x0) * tt, sz = z0 + (z1 - z0) * tt;
               const h = 0.4 + hash01(sx, sz, 80) * 0.25;
-              put(TPL.dome, sx, 0, sz, hash01(sx, sz, 81) * 3, 0.42, h, 0.36, shrubRGB[Math.floor(hash01(sx, sz, 82) * 4)]);
+              bush(sx, sz, 0.42, h, 0.36, 81);
               counts.shrubs++;
             }
             counts.rows++;
@@ -709,7 +736,7 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
   const NG = gX.length, NP = pTpl.length;
   const G = {
     x: Float32Array.from(gX), y: Float32Array.from(gY), z: Float32Array.from(gZ), r: Float32Array.from(gR),
-    kind: Uint8Array.from(gKind), first: Uint32Array.from(gFirst), count: Uint16Array.from(gCount), tris: Uint16Array.from(gTris),
+    kind: Uint8Array.from(gKind), first: Uint32Array.from(gFirst), count: Uint16Array.from(gCount), tris: Uint16Array.from(gTris), shrubs: Uint16Array.from(gShrubs),
   };
   const P = { tpl: Uint8Array.from(pTpl), m: Float32Array.from(pMat), c: Float32Array.from(pCol) };
   const CELL = 32;
@@ -740,7 +767,7 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
   geo.setAttribute('position', aPos); geo.setAttribute('normal', aNor); geo.setAttribute('color', aCol);
   geo.setDrawRange(0, 0);
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-  const material = leafy(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true }), { bright: 0.5 });
+  const material = leafy(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), { mulch: true, bright: 0.5, cards: true });
   const mesh = new THREE.Mesh(geo, material);
   mesh.name = 'trees-landscape-near';
   mesh.frustumCulled = false;     // the groups were tested one by one when the mesh was built
@@ -755,6 +782,9 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
   const sel = new Uint32Array(NG), selD = new Float32Array(NG);
   let lastScale = -1, nTris = 0, nGroups = 0, rebuilds = 0, lastMs = 0;
   const radii = new Float32Array(1);
+  let leaves = 1; // how far the shrubs have leaves, of L.leaves
+  const level = (d) => (d < L.leaves[0] * leaves ? 2 : d < L.leaves[1] * leaves ? 1 : 0);
+  const trisOf = (g, l) => G.tris[g] + G.shrubs[g] * (tplTris[TPL.dome + l * SHRUBS] - tplTris[TPL.dome]);
 
   function scaleNow() {
     const far = ctx.culling?.tunables?.bands?.['building-detail']?.far ?? L.refDetailFar;
@@ -783,46 +813,39 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
         sel[ns] = g; selD[ns] = d; ns++;
       }
     }
-    // shrink the radii until the triangles fit
+    // fewer leaves, then shorter radii, until the triangles fit
     const cap = L.capTris * scale;
-    radii[0] = L.land * scale;
+    radii[0] = L.land * scale; leaves = 1;
     let total = 0;
-    for (let it = 0; it < 8; it++) {
+    for (let it = 0; it < 14; it++) {
       total = 0;
-      for (let k = 0; k < ns; k++) { const g = sel[k]; if (selD[k] <= radii[G.kind[g]]) total += G.tris[g]; }
+      for (let k = 0; k < ns; k++) { const g = sel[k]; if (selD[k] <= radii[G.kind[g]]) total += trisOf(g, level(selD[k])); }
       if (total <= cap) break;
-      radii[0] *= 0.85;
+      if (it < 6) leaves *= it < 5 ? 0.75 : 0; else radii[0] *= 0.85;
     }
     // write
     let o = 0, ng = 0;
     for (let k = 0; k < ns; k++) {
       const g = sel[k];
       if (selD[k] > radii[G.kind[g]]) continue;
-      if ((o / 9) + G.tris[g] > capMax) break;
+      const lod = level(selD[k]) * SHRUBS;
+      if ((o / 9) + trisOf(g, level(selD[k])) > capMax) break;
       ng++;
       for (let p = G.first[g], pe = p + G.count[g]; p < pe; p++) {
-        const src = tpl[P.tpl[p]], m = P.m, mo = p * 12;
+        const t = P.tpl[p], src = tpl[t < TPL.dome ? t : t + lod], m = P.m, mo = p * 12;
         const m0 = m[mo], m1 = m[mo + 1], m2 = m[mo + 2], m3 = m[mo + 3], m4_ = m[mo + 4], m5 = m[mo + 5], m6 = m[mo + 6], m7 = m[mo + 7];
         const m8 = m[mo + 8], m9 = m[mo + 9], m10 = m[mo + 10], m11 = m[mo + 11];
         const r = P.c[p * 3], gg = P.c[p * 3 + 1], b = P.c[p * 3 + 2];
-        for (let v = 0; v < src.length; v += 9) {
-          for (let w = 0; w < 9; w += 3) {
-            const x = src[v + w], y = src[v + w + 1], z = src[v + w + 2];
-            pos[o + w] = m0 * x + m1 * y + m2 * z + m3;
-            pos[o + w + 1] = m4_ * x + m5 * y + m6 * z + m7;
-            pos[o + w + 2] = m8 * x + m9 * y + m10 * z + m11;
-          }
-          // flat normal of the transformed triangle (mirrored scales do not occur)
-          const ax = pos[o + 3] - pos[o], ay = pos[o + 4] - pos[o + 1], az = pos[o + 5] - pos[o + 2];
-          const bx = pos[o + 6] - pos[o], by = pos[o + 7] - pos[o + 1], bz = pos[o + 8] - pos[o + 2];
-          let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-          const l = Math.hypot(nx, ny, nz) || 1;
-          nx /= l; ny /= l; nz /= l;
-          for (let w = 0; w < 9; w += 3) {
-            nor[o + w] = nx; nor[o + w + 1] = ny; nor[o + w + 2] = nz;
-            rgb[o + w] = r; rgb[o + w + 1] = gg; rgb[o + w + 2] = b;
-          }
-          o += 9;
+        for (let v = 0; v < src.length; v += 7, o += 3) {
+          const x = src[v], y = src[v + 1], z = src[v + 2], a = src[v + 3], e = src[v + 4], f = src[v + 5], tone = src[v + 6];
+          pos[o] = m0 * x + m1 * y + m2 * z + m3; pos[o + 1] = m4_ * x + m5 * y + m6 * z + m7; pos[o + 2] = m8 * x + m9 * y + m10 * z + m11;
+          // the normal by the cofactors (mirrored scales do not occur), as long as it was
+          const nx = (m5 * m10 - m6 * m9) * a + (m6 * m8 - m4_ * m10) * e + (m4_ * m9 - m5 * m8) * f;
+          const ny = (m2 * m9 - m1 * m10) * a + (m0 * m10 - m2 * m8) * e + (m1 * m8 - m0 * m9) * f;
+          const nz = (m1 * m6 - m2 * m5) * a + (m2 * m4_ - m0 * m6) * e + (m0 * m5 - m1 * m4_) * f;
+          const l = Math.sqrt((a * a + e * e + f * f) / (nx * nx + ny * ny + nz * nz));
+          nor[o] = nx * l; nor[o + 1] = ny * l; nor[o + 2] = nz * l;
+          rgb[o] = r * tone; rgb[o + 1] = gg * tone; rgb[o + 2] = b * tone;
         }
       }
     }

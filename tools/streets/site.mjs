@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { toWorld, fromWorld } from '../../src/frame.js';
 import { applyStreetRecords, RECORDS_PATH } from '../../src/street-records.js';
-import { COVER_PATH, withCover } from '../../src/cover.js';
+import { COVER_PATH, isStub, withCover } from '../../src/cover.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -129,12 +129,14 @@ export async function createSite({ cover = true } = {}) {
     roadSegs.line(r.pts, r.w / 2, r);
     if (SIDEWALK.has(r.k)) walkSegs.line(r.pts, r.w / 2 + 2.4, r);
   });
-  for (const p of paths) if (layerOf(p) >= 0) pathSegs.line(p.pts, p.w / 2, p);
+  const stub = isStub(ground.cover);
+  for (const p of paths) if (layerOf(p) >= 0 && !stub(p)) pathSegs.line(p.pts, p.w / 2, p);
   for (const r of ground.rails ?? []) if (layerOf(r) === 0) railSegs.line(r.pts, (r.w ?? 2.8) / 2, r);
   for (const c of net.crossings) crossSegs.line([...c.a, ...c.b], (c.width ?? 3) / 2, c);
   for (const b of net.bikeways) if (b.kind === 'track') trackSegs.line(b.pts, 0.75, b);
   const buildings = new Polys(); for (const f of footprints) buildings.poly(f.rings, f);
-  const flat = {}; for (const k of ['plaza', 'parking', 'pitch', 'grass', 'wood', 'water']) { flat[k] = new Polys(80); for (const p of areas[k] ?? []) flat[k].poly(p, k); }
+  const flat = {}; for (const k of ['plaza', 'parking', 'pitch', 'grass', 'wood', 'water', 'yard']) { flat[k] = new Polys(80); for (const p of areas[k] ?? []) flat[k].poly(p, k); }
+  const seams = new Polys(80); for (const p of ground.cover?.seams ?? []) seams.poly(p, 1); // slivers of lawn between two walks, paved
 
   /** What is on top at (x, z): 'building' 'crossing' 'carriageway' 'driveway' 'track' (rails) 'cycletrack'
    *  'sidewalk' 'path' 'plaza' 'parking' 'pitch' 'grass' 'wood' 'water' or 'base' (bare paving). */
@@ -146,13 +148,13 @@ export async function createSite({ cover = true } = {}) {
     if (road) return cross ? 'crossing' : road.tag.k === 'service' ? 'driveway' : 'carriageway';
     if (trackSegs.hit(x, z)) return 'cycletrack';
     if (walkSegs.hit(x, z)) return 'sidewalk';
-    if (pathSegs.hit(x, z)) return 'path';
+    if (pathSegs.hit(x, z) || seams.hit(x, z)) return 'path';
     for (const k of ['plaza', 'parking', 'pitch', 'water', 'wood', 'grass']) if (flat[k].hit(x, z)) return k;
     return 'base';
   };
   // what lies on the ground no map names, where S.surface says 'base': 'lot', 'court', 'brick', 'gravel', 'wood', 'lawn' (src/cover.js), or null
   const under = Object.entries(ground.cover?.areas ?? {}).reverse().map(([k, list]) => { const p = new Polys(80); for (const q of list) p.poly(q, k); return p; });
-  S.cover = (x, z) => { for (const p of under) { const hit = p.hit(x, z); if (hit) return hit.tag; } return null; };
+  S.cover = (x, z) => { if (flat.yard.hit(x, z)) return 'lawn'; /* round the houses: over what the survey saw */ for (const p of under) { const hit = p.hit(x, z); if (hit) return hit.tag; } return null; };
   /** The road over (x, z): its record in ground.json ({ k, w, pts, l }), or null. */
   S.roadAt = (x, z) => roadSegs.hit(x, z)?.tag ?? null;
   /** The building over (x, z), as an OSM id, or null. */

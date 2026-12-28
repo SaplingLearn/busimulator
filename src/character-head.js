@@ -77,7 +77,7 @@ export function buildHead(B, kit, level) {
   B.end();
   // ---- ears: a rim, the hollow in it, the lobe ----
   for (const side of [-1, 1]) {
-    B.begin({ region: REGION.none, part: PART.face });
+    B.begin({ region: REGION.none, part: -PART2.ears });
     const n = near ? 9 : 5, O = [side * 0.0745, 1.6385, 0.004], rim = [], inn = [], root = [];
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU, c = Math.cos(a), s = Math.sin(a), w = c > 0 ? 0.0165 : 0.0115 + 0.003 * c, y = O[1] + 0.031 * c * (c < 0 ? 0.95 : 1), z = O[2] + w * s + 0.006 * c;

@@ -2200,7 +2200,7 @@ def paint_specific_bands(cv, rng):
     # granite / cast-stone hotel base with tall round-headed windows
     oy = B_HOTEL_BASE * BAND_H
     paint_stone(cv, oy, (190, 180, 164), (150, 142, 128), rng, course=8, block=48, kind="ashlar_large")
-    paint_round_arch(cv, oy, 64, 26, 58, 22, None, grad=((70, 80, 92), (40, 46, 56)), shadow=1.6, clip=8)
+    paint_round_arch(cv, oy, 64, 26, 58, 22, None, grad=((70, 80, 92), (40, 46, 56)), shadow=1.6, ky=22 / 18)
     register_window(oy, 44, 16, 84, 58)
     cv.rect(62, oy + 14, 66, oy + 58, (170, 162, 146))
     cv.rect(62, oy + 14, 62.5, oy + 58, (186, 178, 162))
@@ -2566,7 +2566,7 @@ PLAIN = {
     "trim_metal": (92, 96, 102), "trim_concrete": (190, 186, 178),
     "roof_dark": (84, 84, 86), "roof_light": (164, 164, 160), "roof_gravel": (124, 120, 114),
     "slate": (74, 78, 88), "roof_green": (96, 122, 74), "roof_metal": (176, 182, 188),
-    "roof_copper": (104, 146, 128), "mech": (156, 158, 160), "door": (56, 42, 34),
+    "roof_copper": (104, 146, 128), "mech": (156, 158, 160), "door": (88, 61, 44),
     "glass_dark": (42, 50, 62), "stone": (176, 168, 152), "chimney": (128, 66, 52),
     "glass_rail": (150, 172, 180), "fin_white": (226, 228, 226), "fin_metal": (120, 126, 132),
     "concrete_fin": (184, 178, 164), "water_tank": (112, 92, 72), "hatch": (120, 120, 118),
@@ -2712,8 +2712,8 @@ PLAIN.update({
     "blk_sign_red": (140, 47, 40),
     "blk_sign_blue": (31, 58, 95),
     "blk_sign_green": (46, 72, 60),
-    "blk_leaf": (60, 44, 36),           # panelled door leaves
-    "blk_panel": (78, 60, 50),          # their raised panels
+    "blk_leaf": (86, 58, 42),           # panelled door leaves
+    "blk_panel": (106, 75, 55),          # their raised panels
     "blk_service": (96, 108, 100),      # flush painted metal service doors, grey-green (facades.json row 9)
     "blk_slat": (72, 72, 70),           # roller-door slats
     "blk_iron": (28, 28, 28),           # security grilles and tie rods (#1C1C1C)
@@ -2780,7 +2780,6 @@ PLAIN.update({
     "morse_marble_dk": (190, 186, 176),  # its base course and the shade side of mouldings
     "morse_reveal": (172, 168, 158),     # window reveals and soffits in marble, in shade
     "morse_vine": (78, 107, 60),         # heavy vine, #4E6B3C (b5 8a)
-    "morse_vine_dk": (58, 84, 46),       # the vine's darker, deeper clumps
     "morse_copper": (111, 143, 122),     # patinated copper dome, #6F8F7A (b5 8a)
     "morse_copper_dk": (88, 118, 100),   # its ribs and the drum cornice
     "morse_glass": (40, 48, 58),         # window glass in the deep marble openings
@@ -2999,7 +2998,7 @@ class Mesh:
             p.pos.extend(q)
             p.nrm.extend((nx, ny, nz))
             if p.uv is not None:
-                p.uv.extend(uvs[k] if uvs else (0.5, 0.5))
+                p.uv.extend(uvs[k] if uvs else plain_uv())
         for k in range(1, n - 1):
             p.idx.extend((base, base + k, base + k + 1))
         p.n += n
@@ -3026,7 +3025,7 @@ class Mesh:
             p.pos.extend((q[0], y, -q[1]))
             p.nrm.extend((0.0, 1.0 if up else -1.0, 0.0))
             if p.uv is not None:
-                p.uv.extend((0.5, 0.5))
+                p.uv.extend(plain_uv())
         for k in range(0, len(tris), 3):
             a, b, c = tris[k], tris[k + 1], tris[k + 2]
             ax, ay = pts[a]
@@ -3378,6 +3377,23 @@ def blank_u(band):
     begins sooner. A band that is glass from edge to edge has none, and gets BLANK_U all the same."""
     x0 = min((w[0] for w in WINDOWS.get(band, ())), default=TEX_W)
     return BLANK_U if x0 - 5 >= BLANK_U[1] * TEX_W or x0 < 12 else (1 / TEX_W, (x0 - 5) / TEX_W)
+
+
+def plain_strip(band):
+    """(u0, u1, v0, v1) of plain wall to go with a band. One that is glass from edge to edge has none, and pulled over a
+    whole end wall it is a single window without a frame: brick beside the ribbons, concrete beside the glass."""
+    if band in CURTAIN_BANDS and min(w[0] for w in WINDOWS[band]) < 12:
+        band = B_BRICK if band in (B_MODERN, B_MED_BRICK, B_SHOP) else B_CONCRETE
+    return blank_u(band) + band_v(band)
+
+
+def plain_uv(at=[]):
+    """The one spot of the atlas for painted walls drawn without coordinates: plain concrete. (Its middle is a corner where
+    four panes meet: every pixel fell to another of them.)"""
+    if not at:
+        u0, u1, v0, v1 = plain_strip(B_CONCRETE)
+        at.append(((u0 + u1) / 2, (v0 + v1) / 2))
+    return at[0]
 
 
 def is_alley(name):
@@ -8515,6 +8531,9 @@ def landmark_ballpark(mesh, b, ctx, rng, vols):
     outline_o = offset_ring_var(outline, [0.0 if {outline[i], outline[(i + 1) % on]} == set(chord) else WALL_OUT
                                           for i in range(on)])
     lans, over = _ballpark_lansdowne(ctx, outline, outline_o)
+    party = [{outline[i], outline[(i + 1) % on]} == set(chord) for i in range(on)]
+    foot = offset_ring_var(outline, [0.0 if party[i] else WALL_OUT + (0.0 if i in lans else 0.12) for i in range(on)])
+    base = ys[0] + (ys[1] - ys[0]) * 12 / BAND_H + 0.02         # over the granite painted at the foot of the band
     fen_recs = []
     for i in range(on):
         if {outline[i], outline[(i + 1) % on]} == set(chord) or i in lans:
@@ -8530,12 +8549,13 @@ def landmark_ballpark(mesh, b, ctx, rng, vols):
             if u0 == 0.0:
                 fen_recs.append((LmbWall(a, c), ys[k], ys[k + 1], band, int(u1), k))
         mesh.wall("trim_stone", a, c, H - 0.7, H)
+        p, q = foot[i], foot[(i + 1) % on]                      # the water table goes round the corners
+        mesh.detail.wall("trim_stone", p, q, ys[0], base)
+        _face_up(mesh.detail, "trim_stone", [(p[0], base, -p[1]), (q[0], base, -q[1]), (c[0], base, -c[1]), (a[0], base, -a[1])])
     # close up, only on the street walls a player walks past: white frames with their mullions
     # and stone heads on the ground storey, sills on the first floor, a granite water table
-    lmb_windows(mesh.detail, fen_recs, "trim_white", "trim_stone", full=1, upper="sill", head_mat="trim_stone", upto=2)
-    for (wl, y0, y1, band, nb, k) in fen_recs:
-        if k == 0:
-            wl.block(mesh.detail, "trim_stone", 0.0, wl.L, -0.2, 0.45, 0.0, 0.12, "fu")
+    lmb_windows(mesh.detail, fen_recs, "trim_white", "trim_stone", full=1, upper="sill", head_mat="trim_stone", upto=2, bars=0.55,
+                cross=(0.3,), stone={B_BRICK_GROUND: (5, 51.5, 34), B_BRICK: (7, 56, 31)})
     _ballpark_lansdowne_walls(mesh, ctx, outline_o, lans, over, ys, H, facade)
     # 4. The bowl: padded wall, then NROWS rows of green seats on stepped terraces up to the
     #    concourse roof, with a concrete cross-aisle walkway part way up and
@@ -8906,10 +8926,12 @@ def lmb_rects(w, y0, y1, band, nb):
 
 
 def lmb_windows(det, storeys, frame_mat, sill_mat=None, full=4, upper="sill", skip_bands=(), lights=True,
-                w=LMB_FRAME_W, d=LMB_FRAME_D, sill=0.07, head_mat=None, only=None, upto=999):
+                w=LMB_FRAME_W, d=LMB_FRAME_D, sill=0.07, head_mat=None, only=None, upto=999, bars=1.0, cross=(), stone=None):
     """Frames, sills (and optional heads) round every painted window of `storeys`. Storeys with
     index < `full` get the whole frame and its lights; above them `upper` is "frame" (a shallow
-    frame, no outer edges), "sill" (only the sill) or None, up to storey `upto`."""
+    frame, no outer edges), "sill" (only the sill) or None, up to storey `upto`. bars: how stout the bars are beside the
+    frame; cross: transoms besides the painted ones; stone: band -> the texels (top of the lintel, foot of the sill, half
+    their width) of the painted stones, which head and sill then cover whole."""
     n = 0
     for (wl, y0, y1, band, nb, k) in storeys:
         if k >= upto or band in skip_bands or band in LMB_CURTAIN or (only is not None and band not in only):
@@ -8918,22 +8940,27 @@ def lmb_windows(det, storeys, frame_mat, sill_mat=None, full=4, upper="sill", sk
         if hi and upper is None:
             continue
         mull, trans = LMB_LIGHTS.get(band, ((), ()))
+        px = (stone or {}).get(band)
         for (u0, u1, ya, yb) in lmb_rects(wl, y0, y1, band, nb):
+            side, y_head, y_sill = w + 0.08, yb + w + 0.18, ya - w - sill
+            if px:
+                side = max(side, px[2] / TEX_W * wl.L / nb - (u1 - u0) / 2 + 0.01)
+                y_head, y_sill = y1 - (y1 - y0) * px[0] / BAND_H + 0.01, y1 - (y1 - y0) * px[1] / BAND_H - 0.01
             if not hi:
                 wl.frame(det, frame_mat, u0, u1, ya, yb, w, d)
                 if lights:
                     for f in mull:
                         uc = u0 + (u1 - u0) * f
-                        wl.bar(det, frame_mat, uc - w * 0.4, uc + w * 0.4, ya, yb, d * 0.9)
-                    for f in trans:
+                        wl.bar(det, frame_mat, uc - w * 0.4 * bars, uc + w * 0.4 * bars, ya, yb, d * 0.9 * bars)
+                    for f in (*trans, *cross):
                         yc = yb - (yb - ya) * f
-                        wl.bar(det, frame_mat, u0, u1, yc - w * 0.4, yc + w * 0.4, d * 0.9)
+                        wl.bar(det, frame_mat, u0, u1, yc - w * 0.4 * bars, yc + w * 0.4 * bars, d * 0.9 * bars)
                 if head_mat:
-                    wl.block(det, head_mat, u0 - w - 0.08, u1 + w + 0.08, yb + w, yb + w + 0.18, 0.0, d + 0.03, "fudlr")
+                    wl.block(det, head_mat, u0 - side, u1 + side, yb + w, y_head, 0.0, d + 0.03, "fudlr")
             elif upper == "frame":
                 wl.frame(det, frame_mat, u0, u1, ya, yb, w, d * 0.7, outer=False)
             if sill_mat and (not hi or upper in ("sill", "frame")):
-                wl.block(det, sill_mat, u0 - w - 0.06, u1 + w + 0.06, ya - w - sill, ya - w, 0.0, d + 0.06, "fudlr" if not hi else "fd")     # (from the street: its underside)
+                wl.block(det, sill_mat, u0 - side + 0.02, u1 + side - 0.02, y_sill, ya - w, 0.0, d + 0.06, "fudlr" if not hi else "fd")     # (from the street: its underside)
             n += 1
     return n
 
@@ -9503,7 +9530,7 @@ MORSE_TOP = 12.0             # parapet top: the survey's "B+3 ~12 m" mass
 # survey's 15.8 m ("B+3 ~12 m vs OSM 15.8: the dome and drum"); the radius and drum are ESTIMATE.
 MORSE_DOME = (5.6, 12.75, 13.0, 15.8)
 MORSE_DOOR = (0.95, 2.75)    # Comm Ave door: half width, spring of its round head (ESTIMATE)
-MORSE_VINE = {"north": 0.85, "east": 0.85}  # share of piers carrying vine on the two street faces
+MORSE_VINE = {"north": 0.85, "east": 0.85}  # how much of the two street faces the ivy covers (ESTIMATE)
 MORSE_VINE_REST = 0.45       # elsewhere
 
 
@@ -9526,7 +9553,7 @@ def morse_cfa_booth_morse_openings(L, front, floor):
 
 def morse_cfa_booth_morse_wall(mesh, ctx, v, W, front, rng, face_name):
     """One marble wall with deep round-headed openings, their surrounds (close up), glass, lit
-    quads and vine on the piers and between the levels."""
+    quads and ivy."""
     P, L = W["P"], W["L"]
     dm = mesh.detail
     R = MORSE_RECESS
@@ -9586,6 +9613,13 @@ def morse_cfa_booth_morse_wall(mesh, ctx, v, W, front, rng, face_name):
                                           spring - 0.05, -R, -R + 0.05, faces="f")
                     morse_cfa_booth_block(dm, W, "morse_frame", uc + s * hw * 0.5 - 0.05, uc + s * hw * 0.5 + 0.05, 1.05, 1.15,
                                           -R + 0.05, -R + 0.08, faces="fud")
+                for s in (-1, 1):                                # close up: a light over two panels in each leaf
+                    m, wide = uc + s * (hw - 0.06) / 2, hw / 2 - 0.17
+                    for y0, y1, mat in ((0.2, 0.92, "blk_panel"), (1.26, spring - 0.2, "glass_dark")):
+                        morse_cfa_booth_block(mesh.close, W, mat, m - wide, m + wide, y0, y1, -R, -R + 0.06, faces="f")
+                        for a0, a1, b0, b1 in ((m - wide - 0.05, m - wide, y0 - 0.05, y1 + 0.05), (m + wide, m + wide + 0.05, y0 - 0.05, y1 + 0.05),
+                                               (m - wide, m + wide, y1, y1 + 0.05), (m - wide, m + wide, y0 - 0.05, y0)):
+                            morse_cfa_booth_block(mesh.close, W, "door", a0, a1, b0, b1, -R, -R + 0.075, faces="fudlr")
                 morse_cfa_booth_block(dm, W, "morse_frame", u0, u1, spring - 0.05, spring + 0.05, -R, -R + 0.08, faces="fud")
                 morse_cfa_booth_block(dm, W, "morse_frame", uc - 0.03, uc + 0.03, 0.0, spring, -R + 0.05, -R + 0.08, faces="f")
             # lit after dark (an auditorium: most windows lit for an evening event), at the glass plane
@@ -9608,68 +9642,20 @@ def morse_cfa_booth_morse_wall(mesh, ctx, v, W, front, rng, face_name):
         if e > u:
             morse_cfa_booth_block(mesh, W, "morse_marble_dk", u, e, -0.2, 0.62, 0.0, 0.08, faces="fu")
         u = uc + hw + 0.2
-    # vine: irregular green masses climbing the piers from the ground and spreading along the strips
-    # between the levels, built from overlapping blobs kept clear of the openings, darker clumps on
-    # top (flat colour patches on the wall)
+    # ivy (tools/closeup/kit.py): one mass from the ground up, higher in some places than in others, that leaves the openings
+    # and their surrounds free
+    K = CLOSEUP.kit
     share = MORSE_VINE.get(face_name, MORSE_VINE_REST)
-    cols = []
-    u = 0.0
-    centres = [o[0] for o in levels[0]]
-    for i, uc in enumerate(centres):
-        hw = max(lv[i][1] for lv in levels if len(lv) > i)
-        cols.append((u + 0.04 if u > 0 else 0.12, uc - hw - 0.24))
-        u = uc + hw + 0.24
-    cols.append((u + 0.04, L - 0.12))
-    strips = [(MORSE_WINDOWS[0][1] + MORSE_WINDOWS[0][2] + 0.26, MORSE_WINDOWS[1][0] - 0.18),
-              (MORSE_WINDOWS[1][1] + MORSE_WINDOWS[1][2] + 0.26, MORSE_WINDOWS[2][0] - 0.18),
-              (MORSE_WINDOWS[2][1] + MORSE_WINDOWS[2][2] + 0.26, MORSE_CORNICE[0] - 0.05)]
-    for ci, (c0, c1) in enumerate(cols):
-        if c1 - c0 < 0.4 or rng.random() > share:
-            continue
-        hgt = 2.5 + rng.random() * 8.5
-        cu, half = (c0 + c1) / 2, (c1 - c0) / 2
-        y = 0.25
-        while y < hgt:
-            # wider low down, narrowing as it climbs
-            rx = half * (1.0 - 0.3 * y / 11.0) * rng.uniform(0.75, 1.0)
-            ry = rng.uniform(0.35, 0.6)
-            morse_cfa_booth_morse_blob(mesh, W, "morse_vine", cu + rng.uniform(-0.1, 0.1) * half, y, rx, ry,
-                                       (c0, c1), None, 0.11, rng)
-            if rng.random() < 0.3:
-                morse_cfa_booth_morse_blob(mesh, W, "morse_vine_dk", cu + rng.uniform(-0.4, 0.4) * half, y + 0.1,
-                                           rx * 0.45, ry * 0.6, (c0, c1), None, 0.125, rng)
-            y += ry * 1.1
-        # spreading along the strips it reaches, both ways, thinning out
-        for s0, s1 in strips:
-            if hgt < s0 + 0.1 or rng.random() > 0.7:
-                continue
-            sm, sh = (s0 + s1) / 2, (s1 - s0) / 2
-            for dirn in (-1, 1):
-                ext = rng.uniform(0.6, 3.5)
-                uu = cu
-                while abs(uu - cu) < ext:
-                    k = 1.0 - abs(uu - cu) / (ext + 0.5)
-                    rx = rng.uniform(0.35, 0.6)
-                    morse_cfa_booth_morse_blob(mesh, W, "morse_vine", uu, sm + rng.uniform(-0.2, 0.2) * sh, rx,
-                                               sh * (0.6 + 0.4 * k), (0.12, L - 0.12), (s0, s1), 0.112, rng)
-                    uu += dirn * rx * 1.2
+    r = K.rng("morse", f"ivy {face_name} {L:.1f}")
+    p = [r.random() * 6.28 for _ in range(3)]
+    clear = [K.Rect(uc - hw - 0.23, uc + hw + 0.23, sill - 0.14 if sill > 0.05 else 0.0, spring + hw + 0.24)
+             for ops in levels for uc, hw, sill, spring in ops]
 
-
-def morse_cfa_booth_morse_blob(mesh, W, mat, uc, yc, rx, ry, ulim, ylim, o, rng, k=7):
-    """One irregular leafy blob (a star-shaped polygon) at (uc, yc), clipped to the u range ulim
-    and the y range ylim (the clear wall between the openings)."""
-    pts = [(uc, yc)]
-    for j in range(k + 1):
-        t = 2 * math.pi * (j % k) / k + 0.3
-        r = rng.uniform(0.7, 1.15)
-        u = uc + rx * r * math.cos(t)
-        y = yc + ry * r * math.sin(t)
-        u = min(max(u, ulim[0]), ulim[1])
-        if ylim:
-            y = min(max(y, ylim[0]), ylim[1])
-        pts.append((u, max(0.0, y)))
-    pts[-1] = pts[1]       # closes the fan round the centre
-    morse_cfa_booth_plate(mesh, W, mat, pts, o)
+    def height(u):
+        h = 14.0 * share - 3.9 + 2.9 * math.sin(u * 0.42 + p[0]) + 1.7 * math.sin(u * 1.1 + p[1]) + 0.9 * math.sin(u * 2.7 + p[2])
+        return min(h, MORSE_CORNICE[0] - 0.25) if h > 1.2 else 0.05
+    if L > 3.0:
+        K.ivy(mesh, K.Wall(W["xy"](0.0), W["xy"](L), W["n"]), height, clear, f"morse {face_name} {L:.1f}")
 
 
 def landmark_morse(mesh, b, ctx, rng, vols):
@@ -10157,7 +10143,7 @@ def morse_cfa_booth_booth_ipe(mesh, ctx, W, y_eave, rng):
         ns = 7
         for s in range(ns):
             y = y0 + (y1 - y0) * (s + 0.75) / ns
-            B(dm, W, "morse_booth_ipe_old", u0, u1, y - 0.07, y, 0.07, 0.17, faces="fud")
+            B(dm, W, "morse_booth_ipe_old", u0, u1, y - 0.035, y, 0.07, 0.17, faces="fud")
         if rng.random() < 0.55:
             on = 16.3 + rng.random() * 2.0
             morse_cfa_booth_lit_plate(ctx, W, [(u0 + 0.03, y0 + 0.03), (u1 - 0.03, y0 + 0.03), (u1 - 0.03, y1 - 0.03), (u0 + 0.03, y1 - 0.03)],
@@ -12110,7 +12096,8 @@ def east_sheets_flat_wall(mesh, ctx, v, sg, y0, y1, mat, wins, k, T, lights=True
         mesh.wall(mat, row_off(p, eu, u0), row_off(p, eu, u1), gy1, y1)
         s = u1
         # reveals and the glass
-        W.block(mesh, mat, u0, u1, gy0, gy1, -rev, 0.0, "ud")
+        W.block(mesh, mat, u0, u1, gy0, gy0, -rev, 0.0, "u")          # the sill looks up, the head down
+        W.block(mesh, mat, u0, u1, gy1, gy1, -rev, 0.0, "d")
         W.block(mesh, mat, u0, u0, gy0, gy1, -rev, 0.0, "r")
         W.block(mesh, mat, u1, u1, gy0, gy1, -rev, 0.0, "l")
         mesh.wall("glass_dark", row_off(row_off(p, eu, u0), nrm, -rev), row_off(row_off(p, eu, u1), nrm, -rev), gy0, gy1)
@@ -12636,6 +12623,7 @@ def east_sheets_entrance(mesh, ctx, v, b, sp, T, front, lay, ys, stone, lr):
             h = 2.55
             tr = 0.5
             row_door(mesh, ctx, v, c, feu, fn, yf, hw, h, tr, "case", "blk_leaf", T["trim"], lr, head=ys[2])
+            door_ware(mesh.close, row_off(c, fn, ROW_LEAF), feu, fn, yf, h, "blk_panel")
             D = ord_stoop(mesh, c, feu, fn, yf, hw, mat=T["trim"], steps=6, depth=1.65)
         # planted forecourt: a railed sunken areaway on both sides of the stoop, low shrubs
         ra = 1.65
@@ -12656,12 +12644,25 @@ def east_sheets_entrance(mesh, ctx, v, b, sp, T, front, lay, ys, stone, lr):
         yf = 0.3
         W = LmbWall(fa, row_off(fa, feu, front["L"]), fn)
         W.block(mesh, "wall_brick", dc - hw - 0.05, dc + hw + 0.05, -0.2, yf + 2.25, 0.0, 0.02, "f")
-        W.block(mesh, "blk_service", dc - hw, dc + hw, yf, yf + 2.15, 0.0, 0.06, "fudlr")
-        W.block(mesh, "glass_dark", dc - 0.12, dc + 0.12, yf + 1.35, yf + 1.75, 0.06, 0.07, "f")
-        W.frame(det, "east_frame_white", dc - hw, dc + hw, yf, yf + 2.15, 0.07, 0.1)
+        W.block(mesh, "blk_service", dc - hw, dc + hw, yf, yf + 2.15, 0.0, 0.085, "fudlr")     # (before the sill course)
+        W.block(mesh, "glass_dark", dc - 0.12, dc + 0.12, yf + 1.35, yf + 1.75, 0.085, 0.095, "f")
+        W.frame(det, "east_frame_white", dc - hw, dc + hw, yf, yf + 2.15, 0.07, 0.12)
         for k, (d0, d1) in enumerate(((0.0, 0.7), (0.0, 0.35))):
             yy = yf * (k + 1) / 2
             W.block(mesh, T["trim"], dc - hw - 0.15, dc + hw + 0.15, -0.1, yy, d0, d1 if k == 0 else 0.35, "fulr")
+
+
+def door_ware(m, c, eu, nrm, y, h, stile, gap=0.09, knob="kit_brass"):
+    """What a pair of leaves drawn as one sheet lacks close up: the meeting stile, a plate and a knob on each leaf and a
+    kick rail. c: the middle of the leaves, in their plane."""
+    w = CLOSEUP.kit.Wall(row_off(c, eu, -1.0), row_off(c, eu, 1.0))
+    if (w.n[0] * nrm[0] + w.n[1] * nrm[1]) < 0:
+        w = CLOSEUP.kit.Wall(row_off(c, eu, 1.0), row_off(c, eu, -1.0))
+    w.box(m, stile, 0.97, 1.03, y + 0.02, y + h - 0.02, 0, 0.035, "flr")
+    for s in (-1, 1):
+        u = 1.0 + s * gap
+        w.box(m, knob, u - 0.024, u + 0.024, y + 0.88, y + 1.14, 0.02, 0.03, "flrt")
+        w.box(m, knob, u - 0.026, u + 0.026, y + 0.99, y + 1.04, 0.03, 0.085, "flrtb")
 
 
 def east_sheets_chimneys(mesh, v, info, y0, y1, r):
@@ -12679,7 +12680,7 @@ def east_sheets_chimneys(mesh, v, info, y0, y1, r):
 
 
 def east_sheets_ac(mesh, b, front, lay, ys, T):
-    """Through-wall AC units at a few openings (the sheets: "at scattered openings"), seeded."""
+    """Window AC units at a few openings (the sheets: "at scattered openings"), seeded: in the lower sash, on the sill."""
     r = random.Random(h32(b.ref + "|ac"))
     fa, feu, fn = front["a"], front["eu"], front["n"]
     for c, w in lay["cols"]:
@@ -12689,7 +12690,7 @@ def east_sheets_ac(mesh, b, front, lay, ys, T):
             band = east_sheets_storey_band(T.get("tkey", "s"), k, 0) or B_BRICK
             sy = ys[k + 1] - (ys[k + 1] - ys[k]) * WINDOWS[band][0][3] / BAND_H
             W = LmbWall(fa, row_off(fa, feu, front["L"]), fn)
-            W.block(mesh.detail, "east_ac", c - 0.32, c + 0.32, sy - 0.6, sy - 0.18, 0.0, 0.32, "fudlr")
+            W.block(mesh.detail, "east_ac", c - 0.32, c + 0.32, sy + 0.01, sy + 0.43, 0.0, 0.32, "fudlr")
 
 
 # ---- east-sheets: registrations ----
@@ -13006,6 +13007,11 @@ def named_east_tudor_door(mesh, e, y_floor, hw=0.8, spring=2.3, rise=0.55, ow=1.
     for (u0, h0), (u1, h1) in zip(head, head[1:]):
         named_east_face(dm, "blk_leaf", [P(u0, spring, Dl), P(u1, spring, Dl), P(u1, h1, Dl), P(u0, h0, Dl)], out3)
     blk_post(dm, "trim_metal", e["a"], e["b"], 0.5, e["n"], 0.025, y_floor + 0.05, y_floor + spring + rise - 0.12, Dl + 0.006)
+    for s in (-1, 1):
+        for h0, h1 in ((0.16, 0.86), (1.02, 1.62), (1.74, spring - 0.06)):
+            q = [P(u, h, Dl + 0.012) for u, h in ((s * hw / 2 - 0.27, h0), (s * hw / 2 + 0.27, h0), (s * hw / 2 + 0.27, h1), (s * hw / 2 - 0.27, h1))]
+            named_east_face(mesh.close, "blk_panel", q, out3)
+    door_ware(mesh.close, row_off(blk_at(e["a"], e["b"], 0.5, e["n"]), e["n"], Dl), e["eu"], e["n"], y_floor, spring + rise - 0.14, "blk_panel", knob="kit_iron")
     # the square label (hood mould) over the plate, its drops, and a step at the door
     blk_slab(mesh, "trim_stone", blk_at(e["a"], e["b"], 0.5 - (ow + 0.12) / e["L"], e["n"]), blk_at(e["a"], e["b"], 0.5 + (ow + 0.12) / e["L"], e["n"]),
              e["n"], y_floor + oh, y_floor + oh + 0.2, D + 0.08, bottom=True)
@@ -14268,7 +14274,8 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
     if k0 > 0:
         # corbel: a sloped stone underside from the oriel's floor back into the wall
         yb = ys[k0]
-        drop = min(1.0, (yb - ys[k0 - 1]) * 0.3)
+        shop = k0 == 1 and (getattr(v, "ord", None) or {}).get("shop")
+        drop = 0.14 if shop else min(1.0, (yb - ys[k0 - 1]) * 0.3)              # over a shop it ends behind the shop's cornice
 
         def chord(p):
             t = (p[0] - p0[0]) * eu[0] + (p[1] - p0[1]) * eu[1]
@@ -14277,7 +14284,8 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
             foot = [chord(p) for p in (s1, s0) if dist(p, chord(p)) > 0.02]      # an end on the wall has none: it would lie in the wall
             row_face(mesh, tm, [row_p3(s0, yb), row_p3(s1, yb)] + [row_p3(p, yb - drop) for p in foot],
                      row_d3(right_normal(s0, s1), -1.0))
-        row_ledge(det, tm, row_off(p0, eu, -0.05), row_off(p3, eu, 0.05), nrm, yb - drop - 0.12, yb - drop, 0.06, top=False)
+        if not shop:
+            row_ledge(det, tm, row_off(p0, eu, -0.05), row_off(p3, eu, 0.05), nrm, yb - drop - 0.12, yb - drop, 0.06, top=False)
     # the oriel's own cornice, continuing the house's: front at `lip` from every facet
     if rl is None:
         cb, ct, lip = spec["cornice"]
@@ -14413,7 +14421,7 @@ def row_door(mesh, ctx, v, c, eu, nrm, yf, hw, h, tr, kind, leaf, trim, rng, hea
     for cx in (-0.5, 0.5):
         for y0, y1 in ((0.12, 0.42), (0.52, 0.92)):
             pc = row_off(row_off(c, eu, cx * hw), nrm, ROW_LEAF + 0.02)
-            det.wall("row_panel", row_off(pc, eu, -hw * 0.36), row_off(pc, eu, hw * 0.36), yf + h * y0, yf + h * y1)
+            det.wall("blk_panel" if leaf in ("blk_leaf", "door") else "row_panel", row_off(pc, eu, -hw * 0.36), row_off(pc, eu, hw * 0.36), yf + h * y0, yf + h * y1)
     if tr > 0.15:
         mesh.wall("glass_dark", a, b, yf + h + 0.07, top - 0.02)
         row_ledge(det, trim, a, b, nrm, yf + h, yf + h + 0.07, 0.03, top=True, bottom=True)
@@ -16804,6 +16812,8 @@ def main():
                 facades.begin()
             if backdrop:
                 top, vols = CLOSEUP.backdrop.build(mesh, b, ctx)
+                if facades:
+                    facades.plain(mesh, ctx)
             elif kind:
                 top = LANDMARK_FN[kind](mesh, b, ctx, rng, vols)
             else:
