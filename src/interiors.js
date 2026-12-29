@@ -68,7 +68,7 @@ const DAY_GAIN = 2.1;             // what the eye makes of a room by day, agains
 const STREET = 0.68;               // how bright a room looks by day from the sunny street, against from inside
 const LAMP_GAIN = 2.4;            // and of a room lit by lamps
 const LAMP_COLOR = 0xffe2bc;
-const LAMP_DAY = 0.9;             // lamps that burn all day look weaker by day
+const LAMP_DAY = 1.3;             // lamps that burn all day: the eye (EXPOSURE in look.js) is set 0.64 as wide by day, and a room without a window should not look so much darker for it
 // --------------------------------------------------------------------------------------------
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
