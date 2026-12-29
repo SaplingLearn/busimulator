@@ -390,7 +390,7 @@ class BowlRoom:
         for k in range(12):                                  # folding chairs at the boards, and room beside them
             x = a + 1.2 + 1.55 * k
             if x < z - 0.8:
-                I.put(r, "arena_wheel_place", *B.at(8, x, -13.75), B.look(8), loose=True)
+                I.put(r, "chair_folding", *B.at(8, x, -13.75), B.look(8), tint=RED, loose=True)
 
     def flat(self, i, mat, x0, x1, o0, o1, y):
         B = self.B
