@@ -51,6 +51,8 @@ Built: lift halls, two stairs and corridors, the same on every floor. OWNER (28 
 - Below. OWNER: residents go down there. NO SOURCE says what is in it. Older plans had two floors of bicycle storage (READ; whether built is not known). Everything there is ESTIMATE: bicycle room, storage, table tennis, a second practice room, recycling. Stair and lift: ESTIMATE.
 
 ## To ask somebody who lives there
+
+The owner was asked on 28 December 2026: does not know what is below Student Village II; for Student Village I our best guess stands for now. Do not ask again; change it when a source turns up.
 1. Student Village II: what is on the level below, and does one reach it from the lobby?
 2. Student Village I, below: which side are the study rooms, the office and the laundry on; how many study rooms; is there more (games, music, bicycles, mail)?
 3. Lobby of I: at which end does the stair go down, and is the desk by the west tower's doorway or nearer the entrance? Where are the letter boxes?

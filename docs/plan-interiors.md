@@ -262,7 +262,7 @@ and that has no such name, or that a flat was drawn with (`room.flat`), and make
 is shut until its name is written into the list. A `hall` is a large one drawn by hand: its module shuts the rooms itself, with
 `state="shut"` or `I.shut_door`. For both the test walks every opening, door, stair and lift that is not shut and fails if it comes into a student's room or a flat.
 Windows of what was taken away keep the made-up rooms behind their glass (`npm run fronts`). Private houses are not touched; the constant
-`PRIVATE_HOUSES_TOO` in `_residences.py` would shut their flats too (off: the owner has not decided).
+`PRIVATE_HOUSES_TOO` in `_residences.py` would shut their flats too (off: the owner wants the private houses left open, 28 December 2026).
 
 ### Like rooms
 

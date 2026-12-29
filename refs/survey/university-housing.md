@@ -224,7 +224,7 @@ Only the building and that it is university housing stands here: no names, no un
   455 and 457 Park Drive, 37 to 39 Carlton Street, 37 to 47 St. Mary's Street, 53 to 57 Deerfield Street, 83 Ivy Street.
 
 ## Not residences of the university: 70 buildings with a flat or a bedroom one can enter
-In neither A nor B. They are left exactly as they were; the owner has not decided about them (`PRIVATE_HOUSES_TOO` in `_residences.py`).
+In neither A nor B. They are left exactly as they were; the owner wants them left open, 28 December 2026 (`PRIVATE_HOUSES_TOO` in `_residences.py`).
 97, 99, 111 and 119 Bay State Road are houses of fraternities and student societies, by the map not of this university: other people's
 student housing, so the owner may want them shut as well.
 
