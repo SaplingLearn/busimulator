@@ -28,12 +28,14 @@ const KINDS = [
   ['commons', /^(commons|common room|lounge|students' lounge|games room|great hall|concourse|seat steps|gathering room|break room)$/],
   ['class', /^(class|classroom|class room|seminar|seminar room|lecture|lecture hall|pc|computer room)$/],
   ['meeting', /^(meeting|meeting room|small meeting room)$/],
-  ['office', /^(office|open office|director's office|drawing office|faculty room)$/],
+  ['office', /^(office|open office|letting office|bank offices|hotel office|director's office|drawing office|faculty room)$/],
   ['project', /^(project floor)$/],
   ['workshop', /^(design|model|wood|sew|paint|draw|sculpt|print|metal|workshop|crit|electric|robot|printers|model workshop|photo|weld)$/],
   ['church', /^(church|chapel room|lower chapel)$/],
   ['gym', /^(gym|rehearsal|practice|swimming pool|climbing|track|cycling room|exercise room|squash|racquetball|rehabilitation|spectators)$/],
   ['theatre', /^(theatre|club|assembly)$/],
+  ['rest', /^(television room|residents' lounge|breakfast room|party room|vending room|pantry|fruit and bread|dining|hall|staff room|crew room|quiet room)$/], // seats, nobody serves
+  ['wash', /^laundry$/],
 ];
 /** Machines that somebody can be on: how high and how far back he is, what he does and how fast. */
 const MACHINES = {
@@ -49,7 +51,7 @@ export function kindOf(b, room) {
   if (/^(shut|closed) /.test(plainUse(room.use))) return null; // nobody serves there, so nobody sits there
   const u = plainUse(room.use), k = KINDS.find(([, re]) => re.test(u))?.[0] ?? sells(b, room);
   if (k === 'workshop' && u === 'workshop' && (room.y < -0.5 || b.floors[room.floor].k < 0 || /-1/.test(room.name))) return null; // a row house's cellar
-  if ((k === 'library' || k === 'office' || k === 'commons') && /^\d+ /.test(room.name)) return null;                     // rooms of a row house: somebody's home
+  if ((k === 'library' || k === 'office' || k === 'commons' || k === 'rest' || k === 'wash') && /^\d+ /.test(room.name)) return null;                     // rooms of a row house: somebody's home
   return k;
 }
 
@@ -89,11 +91,13 @@ const DAY = {
   church: [[7.5, 0], [8.5, 0.06], [12, 0.09], [17.5, 0.07], [20, 0]],
   gym: [[6, 0], [7.5, 0.5], [10, 0.3], [17.5, 0.7], [21, 0.4], [22.8, 0]],
   theatre: [[13, 0], [14, 0.04], [18.6, 0.05], [19.4, 0.5], [21.8, 0.5], [22.2, 0]],
+  rest: [[7, 0], [8.5, 0.35], [10.5, 0.2], [12.5, 0.5], [14, 0.25], [18, 0.45], [20.5, 0.5], [22.5, 0.2], [23.5, 0]],
+  wash: [[7, 0], [9, 0.2], [15, 0.3], [20, 0.5], [22.5, 0.2], [23.5, 0]],
   study: [[8, 0], [9, 0.04], [17, 0.06], [21, 0.08], [23, 0.02], [23.5, 0]], // a classroom between classes
 };
-const WEEKEND = { cafe: 0.85, shop: 1.1, lobby: 0.5, library: 0.6, commons: 0.8, meeting: 0.1, office: 0.04, project: 0.5, workshop: 0.4, church: 1, gym: 0.8, theatre: 1, study: 0.6 };
+const WEEKEND = { cafe: 0.85, shop: 1.1, lobby: 0.5, library: 0.6, commons: 0.8, meeting: 0.1, office: 0.04, project: 0.5, workshop: 0.4, church: 1, gym: 0.8, theatre: 1, rest: 1, wash: 1.2, study: 0.6 };
 /** The most people in one room, about: what a place without end (a hall of 200 seats) is filled to. */
-const MOST = { cafe: 22, shop: 9, lobby: 14, library: 18, commons: 18, class: 26, meeting: 7, office: 4, project: 20, workshop: 9, church: 12, gym: 8, theatre: 40 };
+const MOST = { cafe: 22, shop: 9, lobby: 14, library: 18, commons: 18, class: 26, meeting: 7, office: 4, project: 20, workshop: 9, church: 12, gym: 8, theatre: 40, rest: 18, wash: 4 };
 export const ROOM_MOST = 40;
 const CLASSES = [[8, 9.25], [9.5, 10.75], [11, 12.25], [12.5, 13.75], [14, 15.25], [15.5, 16.75], [17, 18.25], [18.5, 20.75]];
 /** A staff's hours. */
