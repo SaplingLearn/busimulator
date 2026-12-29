@@ -78,7 +78,7 @@ def _seats(K, n):
     for k in range(n + 1):
         x = x0 + k * W
         p.box("arena_seat_arm", x - 0.018, 0.0 if k % 2 == 0 else 0.5, 0.08, x + 0.018, 0.62, 0.30, "-y+x-z" if k < n else "-y-z")
-    p.solid(x0, 0.0, -x0, 0.20, 1.0)
+    p.solid(x0, 0.0, -x0, 0.26, 1.0)  # (so that whoever comes along the row keeps clear of those who have stepped back)
 
 
 def _step(K):
