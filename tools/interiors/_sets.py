@@ -90,9 +90,9 @@ def shelves(D, n, part=None, walls=None, front=0.5):
     return out
 
 
-def plant(D, n=1):
+def plant(D, n=1, front=0):
     for _ in range(n):
-        D.wall(D.rng.choice(("plant_floor", "plant_floor", "plant_snake", "plant_palm")), "corner", front=0, tint="pot")
+        D.wall(D.rng.choice(("plant_floor", "plant_floor", "plant_snake", "plant_palm")), "corner", front=front, tint="pot")
 
 
 def living(D, fire=None, walls=None, tv=None, desk=False, piano=None):
@@ -739,7 +739,7 @@ def landing(D, kind="home"):
         t = D.beside(s, D.rng.choice(("table_side", "plant_floor")), 1) if s else None
         D.on(t, "lamp_table", 0, 0) if t and t["part"] == "table_side" else None
         D.wall("table_console", "any", front=0.7, tint="wood")
-    plant(D) if _some(D, 0.5) else None
+    plant(D, front=0.62) if _some(D, 0.5) else None          # (between it and the rail one still gets by)
     m = D.middle(0.8, 2.75, (0, 90), step=0.12)
     D.spot("rug_runner", *m, tint="rug", tint2="rug2") if m and kind == "home" else None
     if D.r.h < 3.4:
