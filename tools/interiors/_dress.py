@@ -15,9 +15,10 @@ every other. `look` is a dict of colours, see _sets.py.
 import math
 
 from . import _checks
-from ._builder import rot_of, seg_dist
+from ._builder import area, rot_of, seg_dist
 
 WAY = 0.72                 # m kept free in front of a door
+MOST_LIT = 25.0          # m2 that one ceiling lamp of a counted few lights
 TOPS = {"fireplace_wood": 1.2, "fireplace_marble": 1.2, "fireplace_cold": 1.2, "table_console": 0.8, "nightstand": 0.58, "table_side": 0.58, "table_coffee": 0.42, "table_coffee_glass": 0.42,
         "dresser": 0.86, "chest_drawers": 1.15, "credenza": 0.72, "tv_bench": 0.48, "bookcase_low": 1.07, "desk_office": 0.74, "desk_writing": 0.76, "desk_dorm": 0.765, "desk_teacher": 0.76,
         "desk_standing": 1.05, "table_dining": 0.75, "table_dining_large": 0.75, "table_round": 0.75, "table_cafe": 0.74, "table_cafe_square": 0.74, "table_canteen": 0.74, "table_conference": 0.75,
@@ -272,8 +273,12 @@ class Dress:
     # ---- light, walls, windows ---------------------------------------------------------------------------
 
     def lamp(self, part, n=None, spacing=3.2, tint="metal", drop=0.0):
-        """Ceiling lamps: one in the middle, or a row where the room is long; never under a stair's hole."""
+        """Ceiling lamps: one in the middle, or a row where the room is long; never under a stair's hole. A number of lamps is
+        meant for a room of the usual size: a much larger one gets rows of them. And where the room is not a rectangle, most of a
+        grid over its outline may miss it, so whatever then lies far from every lamp gets one of its own."""
         r = self.r
+        if n is not None and abs(area(r.ring)) > MOST_LIT * n:
+            n, spacing = None, max(spacing, 4.4)
         if r.h - drop + self.box(part)[2] < 2.0 and part != "flush_dome":
             return self.lamp("flush_dome", n, spacing, tint)
         u0, v0, u1, v1 = r.rect
@@ -289,6 +294,18 @@ class Dress:
                     if not c or n is None and nu * nv > 1 and (out or (i, j) != (nu - 1, nv - 1)):
                         continue
                     u, v = min(c)[1]
+                out.append(self.I._place(r, part, u, v, r.y + r.h - drop, 0, self._c(tint) if self.I.kit.get(part).tints else None, None, False, "ceiling"))
+        if n is None and len(out) < nu * nv:
+            spots = [q for q in ((u0 + 0.5 + (W - 1.0) * s / 40, v0 + 0.5 + (H - 1.0) * t / 40) for s in range(41) for t in range(41)) if not bad(*q)]
+            far = lambda q: min((math.dist(q, (p["u"], p["v"])) for p in out), default=99.0)
+            while spots and len(out) < nu * nv:
+                q = max(spots, key=far)
+                if far(q) < spacing:
+                    break
+                near = [s for s in spots if math.dist(s, q) < spacing / 2]    # (not in the far corner itself)
+                u, v = sum(s[0] for s in near) / len(near), sum(s[1] for s in near) / len(near)
+                if bad(u, v):
+                    u, v = q
                 out.append(self.I._place(r, part, u, v, r.y + r.h - drop, 0, self._c(tint) if self.I.kit.get(part).tints else None, None, False, "ceiling"))
         return out
 
