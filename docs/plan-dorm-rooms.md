@@ -61,7 +61,7 @@ E or Enter goes. A long list scrolls and fades at its ends. While the panel is t
 2. **575 Commonwealth**: six floors of rooms are published, the outside of the game has five storeys. **14 Buswell**: five above the ground floor are published, the game has four. The insides follow the plans.
 3. **610 Beacon**: the annex's levels lie between those of the main house; here they are at the same height but for one step of the short lift.
 4. **Warren**: the middle tower is being rebuilt and stays shut. The first takes the drawing of 2026, the third the old one. That both hold for floors 5 or 6 to 18 is ESTIMATE.
-5. **Not published**, so not built: Kilachand's 9th floor, the 26th of 33 Harry Agganis Way.
+5. **Not published**, so not built: Kilachand's 9th floor, the 2nd (study rooms) and the 26th of 33 Harry Agganis Way.
 6. **580 Commonwealth**: the ground floor is the restaurant and shared rooms as before, not the ten studios of the published 1st floor.
 7. **Houses**: the about 175 small residences (Bay State Road, Beacon Street, Buswell Street, Park Drive and others), with 22 and 24 Buswell, keep the floors the game already had, made by the rule in
    `rows.py`. They have no lift. Their plans are counted in `dorm-rooms.csv` but not drawn. That would be the next step: the same engine, a sheet for each house or type of house.
