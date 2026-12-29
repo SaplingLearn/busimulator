@@ -80,7 +80,7 @@ class Halls:
                         if z == 0:
                             m.quad("arena_red", *[(x_, y_, -0.03) for x_, y_ in w[::-1]])
                 for k, no in enumerate(two):
-                    I._letters(m, str(no), 0, y + (0.03 if len(two) == 2 and k == 0 else -0.2 if len(two) == 2 else -0.09), 0.008, 0.34, 0.15, 0.003, mat="arena_red")
+                    I._letters(m, str(no), 0, y + ((0.1, -0.1)[k] if len(two) == 2 else 0), 0.008, 0.34, 0.15, 0.003, mat="arena_red")
 
     def drape(self, i, x, w, y0, y1, o=IN + 0.03):
         """A black curtain on the inner wall of facet i, in four folds."""
