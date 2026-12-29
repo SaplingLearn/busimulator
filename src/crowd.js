@@ -25,7 +25,7 @@ import {
   createPersonMaterials, createPersonInstanceGeometry, blobMaterial, BLOB_SHADOW_Y, randomLook, PART, PART2, steerCode, lightCode,
 } from './character.js';
 
-import { POSE, SIT_TIME, seated, ease } from './poses.js';
+import { POSE, SIT_TIME, seated, swims, ease } from './poses.js';
 export { POSE };
 const POSE_NAMES = Object.keys(POSE);
 /** The loop of each idle pose, and how he gets into it from standing; by pose number. */
@@ -298,8 +298,9 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
         if (d > reach) continue;
       }
       if (frustum) {
-        sphere.center.set(px[i], py[i] + 0.9 * h, pz[i]);
-        sphere.radius = (riders || eff[i] === POSE.ride ? 1.3 : 1.05) * h;
+        const lies = swims(eff[i]);
+        sphere.center.set(px[i], py[i] + (lies ? 0 : 0.9 * h), pz[i]);
+        sphere.radius = (riders || lies || eff[i] === POSE.ride ? 1.3 : 1.05) * h;
         if (!frustum.intersectsSphere(sphere)) continue;
       }
 

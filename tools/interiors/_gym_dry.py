@@ -29,6 +29,11 @@ def outwards(a):
     return (a - 90) % 360
 
 
+def ball(H, room, u, v, tint="#c4672b"):
+    """The ball of a game, where it lies when nobody plays: the same place as `rest` in src/inside-gym.js, which finds it by that."""
+    H.I.put(H[room], "ball_play", u, v, 0, tint=tint)
+
+
 # ---- halls ----------------------------------------------------------------------------------------------
 
 def hoops(H, r, cu, v0, v1):
@@ -52,6 +57,8 @@ def three_courts(H):
         c = u0 + w * (k + 0.5)
         H.court(r, c - 7.4, v0 + 2.6, c + 7.4, v1 - 2.6, "gy_line_white", "gy_key")
         hoops(H, r, c, v0 + 2.6, v1 - 2.6)
+        if k != 1:
+            ball(H, "3-court gym", c, 18.8)
         H.oblong(r.mesh, "gy_line_yellow", c - 4.5, v0 + 7.3, c + 4.5, v1 - 7.3, 0.05, y + 0.02)
         H.band(r.mesh, "gy_line_yellow", (c - 4.5, (v0 + v1) / 2), (c + 4.5, (v0 + v1) / 2), 0.05, y + 0.022)
     mid = (v0 + v1) / 2
@@ -110,6 +117,7 @@ def four_courts(H):
         c = u0 + w * (k + 0.5)
         H.court(r, c - 7.3, v0 + 0.35, c + 7.3, v1 - 0.35, "gy_line_black", "gy_key")
         hoops(H, r, c, v0 + 0.35, v1 - 0.35)
+        ball(H, "4-court gym", c, 19.2 if k else 11.0, "#c4672b" if k else "#e8e4d6")
         H.oblong(r.mesh, "gy_line_white", c - 4.5, v0 + 4.0, c + 4.5, v1 - 4.0, 0.05, y + 0.02)
         if k:
             x = u0 + w * k
@@ -446,6 +454,9 @@ def small_courts(H):
         for v in (v0 + 4.57, v0 + 6.1, v0 + 7.6):
             H.band(m, "gy_line_red", (u0, v), (u1, v), 0.05, y + 0.012)
         lights(H, r)
+    ball(H, "squash court 1", 56, 43.05, "#26282d"), ball(H, "squash court 2", 63, 43.05, "#26282d")
+    for n, u in ((6, 52.7), (4, 65.1), (3, 71.3)):
+        ball(H, f"racquetball court {n}", u, 52.4, "#2f6fb0")
     r = H["break lounge"]
     for u, v, q in ((70.4, 39.2, 180), (73.2, 39.2, 180), (71.8, 42.4, 0)):
         I.put(r, "sofa_modern" if v > 41 else "chair_lounge", u, v, q, tint="#3f5f7f" if v > 41 else "#a8322c")

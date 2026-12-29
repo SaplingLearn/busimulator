@@ -260,7 +260,7 @@ export function* places(b, world, kit) {
     const put = (i, x, z) => { const c = Math.cos(P.turn[i]), s = Math.sin(P.turn[i]); return [P.x[i] + x * c + z * s, P.z[i] - x * s + z * c]; };
     const add = (p) => {
       p.of = of; p.room = r.i; p.key = Math.round(p.x * 50) * 4099 + Math.round(p.z * 50) * 31 + r.floor; p.off = hash(seed, p.key, 3) * STAY; p.like ??= 1; p.rank ??= 0;
-      p.folk = world.addFolk(p.bx ?? p.x, p.y0, p.bz ?? p.z, p.r); // (on until all are placed)
+      p.folk = world.addFolk(p.bx ?? p.x, p.y0, p.bz ?? p.z, p.r, !!p.lap); // (on until all are placed)
       mine.push(p);
       return p;
     };
@@ -311,7 +311,7 @@ export function* places(b, world, kit) {
       if (room !== r.name) continue;
       const a = look * Math.PI / 180, x = u, z = -v;
 const p = add({ role, x, y0: r.y, z, turn: Math.atan2(-Math.sin(a), -Math.cos(a)), does: [does], r: 0.2, ...more, y: r.y + (more?.y ?? 0) });
-      if (more?.lap) p.path = more.lap.map(([u2, v2, n]) => [u2, -v2, n && b.rooms.find((q) => q.name === n).i]);
+      if (more?.lap) p.path = more.lap.map(([u2, v2, n, act]) => [u2, -v2, n && b.rooms.find((q) => q.name === n).i, act]);
     }
     // ---- on the machines of a gym
     if (kind === 'gym') for (const i of list) {

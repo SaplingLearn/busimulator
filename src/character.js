@@ -906,6 +906,60 @@ export function poseWork(pose, t) {
   return pose;
 }
 
+// ---- in the water: the origin on its surface, which is opaque in the game; so what is meant to be seen is above y = 0 ----
+/** A closed way through points [phase, x, y, z, how far the elbow points up], the way of a wrist: between them smooth. */
+function stroke(keys, ph, out) {
+  const n = keys.length; let i = 0; while (i < n - 1 && keys[i + 1][0] <= ph) i++;
+  const b = keys[i], c = keys[(i + 1) % n], a = keys[(i + n - 1) % n], d = keys[(i + 2) % n], t = (ph - b[0]) / ((i === n - 1 ? 1 : c[0]) - b[0]);
+  const f = (k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t);
+  out.set(f(1), f(2), f(3)); return f(4);
+}
+//                  in: ahead of the shoulder     the pull, under water          out at the hip    over the water, the elbow high
+const CRAWL_ARM = [[0, 0.17, -0.02, -0.97, 0.7], [0.18, 0.18, -0.13, -1.0, 0.5], [0.4, 0.2, -0.47, -0.72, 0.3], [0.56, 0.12, -0.46, -0.32, 0.3], [0.7, 0.26, 0.02, 0.04, 1], [0.8, 0.42, 0.17, -0.2, 1.3], [0.9, 0.36, 0.16, -0.62, 1.2]];
+const BACK_ARM = [[0, 0.2, -0.03, -0.99, 0], [0.16, 0.42, -0.22, -0.82, -0.6], [0.32, 0.52, -0.26, -0.45, -0.8], [0.48, 0.3, -0.24, -0.02, -0.4], [0.6, 0.22, 0.05, 0.04, 0], [0.72, 0.21, 0.42, -0.2, 0], [0.86, 0.2, 0.44, -0.66, 0]];
+const _sk = new THREE.Vector3(), _roll = new THREE.Quaternion();
+const rollBy = (q, a) => q.multiply(_roll.setFromAxisAngle(_v.set(0, 1, 0), a));
+/** Front crawl, head first along -z. Loop: both arms once, a breath to the right; six beats of the legs. */
+export function poseCrawl(pose, ph) {
+  const s = Math.sin((ph - 0.05) * TAU), breath = smoothstep(ph, 0.24, 0.36) - smoothstep(ph, 0.48, 0.6); // the right arm is half a loop behind: over the water at 0.2 to 0.5
+  pose.root.set(0, -0.045 + 0.012 * Math.cos(2 * ph * TAU), 0);
+  rollBy(setE(pose.q[BONE.pelvis], -Math.PI / 2 + 0.03, 0, 0), -0.26 * s);
+  setE(pose.q[BONE.chest], 0.07, -0.26 * s, 0);
+  setE(pose.q[BONE.head], 0.3 - 0.12 * breath, 0.5 * s * (1 - breath) - 0.75 * breath, 0);
+  for (const side of [-1, 1]) {
+    const b = side < 0 ? BONE.thighL : BONE.thighR, k = Math.sin((3 * ph + (side < 0 ? 0 : 0.5)) * TAU);
+    setE(pose.q[b], 0.02 + 0.13 * k, 0, 0); setE(pose.q[b + 1], -0.1 - 0.09 * Math.sin((3 * ph + (side < 0 ? 0 : 0.5) - 0.2) * TAU), 0, 0); setE(pose.q[b + 2], -1.0, 0, 0);
+    const up = stroke(CRAWL_ARM, frac(ph + (side < 0 ? 0 : 0.5)), _sk); _sk.x *= side;
+    armTo(pose, side, _a.copy(_sk), _v.set(side * 0.8, up, 0.1)); setE(pose.q[side < 0 ? BONE.handL : BONE.handR], 0.12, 0, 0);
+  }
+  return pose;
+}
+/** On the back, head first along -z too: he looks at the ceiling, the arms go over straight. */
+export function poseBackstroke(pose, ph) {
+  const s = Math.sin((ph - 0.05) * TAU);
+  pose.root.set(0, -0.06, 0);
+  rollBy(setE(pose.q[BONE.pelvis], Math.PI / 2 - 0.08, Math.PI, 0), 0.24 * s);
+  setE(pose.q[BONE.chest], 0.05, 0.22 * s, 0);
+  setE(pose.q[BONE.head], 0.22, -0.46 * s, 0);
+  for (const side of [-1, 1]) { // (on the back the right arm is on the other side of the lane)
+    const b = side < 0 ? BONE.thighL : BONE.thighR, f = 3 * ph + (side < 0 ? 0 : 0.5);
+    setE(pose.q[b], 0.02 + 0.15 * Math.sin(f * TAU), 0, 0); setE(pose.q[b + 1], -0.2 - 0.14 * Math.sin((f - 0.2) * TAU), 0, 0); setE(pose.q[b + 2], -1.0, 0, 0);
+    const up = stroke(BACK_ARM, frac(ph + (side < 0 ? 0 : 0.5)), _sk); _sk.x *= -side;
+    armTo(pose, side, _a.copy(_sk), _v.set(-side, up, 0.2)); setE(pose.q[side < 0 ? BONE.handL : BONE.handR], 0, 0, 0);
+  }
+  return pose;
+}
+/** Upright at the wall, 0.45 m from it: head and shoulders out, the forearms on the edge. Loop 4 s. */
+export function posePoolEdge(pose, t) {
+  const br = wave(t, 4), sl = wave(t, 4, 0.3);
+  pose.root.set(0, -0.41 + 0.012 * br, 0);
+  setE(pose.q[BONE.pelvis], -0.1, 0, 0); setE(pose.q[BONE.chest], -0.04, 0.05 * sl, 0); setE(pose.q[BONE.head], 0.12, 0.2 * sl, 0);
+  for (const b of [BONE.thighL, BONE.thighR]) { const k = (b === BONE.thighL ? 1 : -1) * sl; setE(pose.q[b], 0.1 + 0.2 * k, 0, 0); setE(pose.q[b + 1], -0.4 - 0.15 * k, 0, 0); setE(pose.q[b + 2], -0.6, 0, 0); }
+  armTo(pose, -1, _a.set(-0.1, 0.055, -0.5), _v.set(-1, 0.25, 0)); armTo(pose, 1, _a.set(0.1, 0.055, -0.5), _v.set(1, 0.25, 0));
+  setE(pose.q[BONE.handL], 1.1, 0.5, 0); setE(pose.q[BONE.handR], 1.1, -0.5, 0);
+  return pose;
+}
+
 // ==== clips (baked by src/crowd.js) ================================================================
 /**
  * The loops a crowd plays. `gait` clips are driven by distance (phase from speed / stride),
@@ -949,6 +1003,7 @@ export const CLIPS = [
   { name: 'sitLap', frames: 80, duration: 8, pose: (p, ph) => poseSitLap(p, ph * 8) },
   ...[['sitLookL', -1, true], ['sitLook', 0, true], ['sitLookR', 1, true], ['sitRestL', -1, false], ['sitRest', 0, false], ['sitRestR', 1, false]].map(([name, side, table]) => ({ name, frames: 16, duration: 4, pose: (p, ph) => poseSitLook(p, ph * 4, side, table) })),
   { name: 'work', frames: 40, duration: 8, pose: (p, ph) => poseWork(p, ph * 8) },
+  { name: 'crawl', frames: 48, duration: 1.6, pose: poseCrawl }, { name: 'backstroke', frames: 40, duration: 1.9, pose: poseBackstroke }, { name: 'poolEdge', frames: 16, duration: 4, pose: (p, ph) => posePoolEdge(p, ph * 4) },
 ];
 // sitting down on each of the seats: played once, not a loop
 for (const [name, p] of Object.entries(POSE)) if (FEET[p] !== undefined && !FOUND.has(name)) { const c = CLIPS.find((o) => o.name === name); CLIPS.push({ name: `${name}Down`, frames: 20, once: true, pose: (q, u) => poseDown(q, (o, t) => c.pose(o, t), FEET[p], u) }); }
