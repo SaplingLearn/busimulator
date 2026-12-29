@@ -164,20 +164,16 @@ class Halls:
         I.opening(hall, r, at=B.along(i, c, WIDE), w=w - 0.3, h=2.6, y=UP, frame="arena_grey" if dark else "arena_red")
         out = B.look(i)
         at = lambda x, o: B.at(i, x, o)
-        # the counter: one long body with a pale top; the hatch for the staff is at its end
-        a, z = x0 + 0.16, x1 - 1.0
-        body = [at(a, WIDE - 0.02), at(z, WIDE - 0.02), at(z, WIDE + 0.62), at(a, WIDE + 0.62)]
-        mat = "steel_dark" if dark else "arena_white"
-        slab(r, mat, at(a, WIDE + 0.03), at(z, WIDE + 0.03), UP + 0.1, UP + 0.98, 0.55 if self.left(at(a, 0), at(z, 0), at(a, 1)) else -0.55)
-        slab(r, "arena_ink", at(a, WIDE + 0.08), at(z, WIDE + 0.08), UP, UP + 0.1, 0.5 if self.left(at(a, 0), at(z, 0), at(a, 1)) else -0.5)
-        slab(r, "laminate_white", at(a, WIDE - 0.03), at(z, WIDE - 0.03), UP + 0.98, UP + 1.03, 0.68 if self.left(at(a, 0), at(z, 0), at(a, 1)) else -0.68)
-        solid(I, body, UP, UP + 1.05)
-        n = max(2, round((z - a) / 1.9))
+        # the counter: one long row, its front level with the wall; the staff's hatch is at its end
+        n = int((w - 0.95) / 1.2)
+        tint = DARK if dark else RED if kind == "pizza" else WHITE
         for k in range(n):
-            x = a + (z - a) * (k + 0.5) / n
-            I.put(r, "till", *at(x, WIDE + 0.3), B.look(i, False), y=1.03, loose=True)
-            if k % 2 and kind != "shop":
-                I.put(r, "condiments", *at(x + 0.6, WIDE + 0.2), out, y=1.03, loose=True)
+            x = x0 + 0.77 + 1.2 * k
+            I.put(r, "counter_plain", *at(x, WIDE + 0.42), out, tint=tint, tint2=WHITE, loose=True)
+            if k % 2 == 0:
+                I.put(r, "till", *at(x, WIDE + 0.42), out, y=1.0, loose=True)
+            elif kind != "shop":
+                I.put(r, "condiments", *at(x, WIDE + 0.34), out, y=1.0, loose=True)
         if kind == "shop":
             for k in range(int((w - 0.6) / 1.25)):
                 I.put(r, "shelf_shop", *at(x0 + 0.9 + 1.25 * k, ROOM), out, loose=True)
@@ -208,10 +204,6 @@ class Halls:
             m.box({"sweet": "arena_blue", "snack": "arena_ink", "pizza": "exit_board" if False else "arena_ink"}.get(kind, "arena_red"), -half, 2.78, 0.05, half, 3.36, 0.11, "-z")
             I._letters(m, word, 0, 2.9, 0.11, half * 2 - 0.4, 0.34, 0.004, mat="arena_white")
         return r
-
-    @staticmethod
-    def left(p, q, o):
-        return (q[0] - p[0]) * (o[1] - p[1]) - (q[1] - p[1]) * (o[0] - p[0]) > 0
 
     def sauces(self, i, x0, x1, dark=False):
         """A shelf along the wall with sauces, cups and napkins, white tiles over it."""

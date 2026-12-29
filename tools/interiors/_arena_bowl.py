@@ -495,7 +495,7 @@ def boxes(I, B, bowl):
                 n += 1
                 name = {"suite": f"suite {n}", "large": f"suite {n}", "press": "press box", "open": f"wheelchair places {n}", "lounge": "lounge"}[kind]
                 r = I.room(name, 1, poly=B.quad(i, p, q, PASS, BACK), y=UP, h=2.65, floor_mat="arena_grey" if kind == "open" else "arena_brown", wall_mat="arena_red" if kind == "open" else "paint_grey",
-                           skirting=None if kind == "open" else "trim_dark", lamps="always", windows=False, use={"press": "office", "open": "corridor"}.get(kind, "lounge"))
+                           skirting=None if kind == "open" else "trim_dark", lamps="always", windows=False, use={"press": "press", "open": "corridor"}.get(kind, "suite"))
                 x0, x1 = (lo if p is None else p), (hi if q is None else q)
                 b0, b1 = max(x0, B.span(i, BACK)[0] + 0.1), min(x1, B.span(i, BACK)[1] - 0.1)
                 door = b0 + 0.75 if k % 2 else b1 - 0.75     # the doors of two neighbours stand side by side
