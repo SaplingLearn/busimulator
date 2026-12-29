@@ -89,8 +89,12 @@ def concourse(H):
         I.put(r, "table_cafe", u, v, 0, tint="#d9c39a")
         for s, w in ((-0.66, 180), (0.66, 0)):
             I.put(r, "chair_stack", u, v + s, 180 if s < 0 else 0, tint=RED if int(u) % 2 else BLUE)
-    for u in (12.0, 15.0, 33.6, 37.0):                       # benches at the glass over the pool
-        I.put(r, "bench_wood", u, 36.95, 180, tint=OAK)
+    # just inside the gates: treadmills and crosstrainers in a row at the glass over the pool
+    for a, b in ((10.9, 20.6), (31.4, 40.9)):
+        H.block(m, "gy_blue", a, 35.2, y, b, V1 - 0.02, y + 0.012, "-y")
+    for k in range(8):
+        I.put(r, "treadmill", 11.7 + 1.16 * k, 36.45, 0), I.put(r, "elliptical" if k > 3 else "treadmill", 32.2 + 1.16 * k, 36.45, 0)
+    I.put(r, "bench_wood", 26.0, 37.2, 180, tint=OAK)
     I.put(r, "bin_recycling", 42.2, 21.0, 90)
     for u, v in ((41.6, 24.0), (41.6, 31.6), (58.9, 33.6), (10.4, 20.0)):
         H.column(r, u, v, 0.4)

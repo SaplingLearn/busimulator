@@ -28,11 +28,26 @@ Signs say what a room is for and nothing else. No seal, no names, nothing about 
 - Multipurpose rooms: 1, 2 25 x 53 ft; 3, 4 38.5 x 37; 5 43 x 48; 6 the cycling room with 20 bikes; 7 33 x 36 [2]. Fitness center 18,000 square feet [2].
 - Dance theater: floor 40 x 80 ft, 225 seats, eleven rows that fold away [3]. Clinic of 4,500 square feet with a pool let into the floor [2].
 
+- The owner, who knows the building, 29 December 2026: "the gym is missing the treadmills and glass around the middle part with all the equipment".
+- "Just inside the gates, rows of treadmills and ellipticals overlook" the competition and diving pools; 27 treadmills, 20 ellipticals, 8 climbers,
+  machines on most floors; on the first floor the main weight area "has a wall of mirrors" and dumbbells; on the second 14 bicycles at the windows over the avenue
+  and a second set of dumbbells [4, BU Today, 3 November 2025]. In 2005: 33 treadmills on two levels, 27,000 pounds of weights [4, Bridge].
+- "A wall of windows in the lobby" leans over the competition pool [4, Bridge].
+
 ## PHOTO
+Fitness floor from the track (two pictures at bu.edu/fitrec and in BU Today 2025): blue round floor, pale floor outside it; round the opening of the stair a guard of WHITE
+BARS with a wooden cap, no glass, over a deep white rim; machines close round it; three towers of cables; between the round columns screens in white frames,
+mirrors in their lower part, with thin posts up to the drum: that is the glass round the middle. Behind them, at the windows, bicycles, crosstrainers, treadmills; small
+screens hang from the drum. Fitness center, first floor (three pictures): crosstrainers at the glass, a row of treadmills behind them, more machines
+round the stair, all looking out; a dark blue band over the glass; a red round floor under the stair with a wooden desk; blue mats.
+Not settled by any picture: the wall behind the climbing rock, what divides the hall and the fitness center, whether the screens' upper part is glazed.
+
 White ceilings and round columns, blue floor with red discs and the round stair (fitness center); red track with white rails and pale wood; maple courts with
 dark red keys; dark red seats and teal wall (competition pool); square white columns, blue mosaic (recreation pool); brown cast rock; red velvet and black cloth (theater).
 
 ## ESTIMATE
+- Fitness center: glass from floor to ceiling between it and the hall, and on both sides of the climbing rock; mirrors and mats along the rock's back;
+  the number and order of the machines (29 treadmills on these floors, READ 27 today and 33 in 2005; more crosstrainers than the 20 of today); which pane of a screen is a mirror (the one at the column) and which is clear.
 - All floor heights (fitted to the windows of our outside), every wall's place, the sizes where the outline left another room than READ,
   the course of the grand stair, the lift's place, the plain stairs, and all furniture and colours not named under PHOTO.
 - Water is drawn level with the deck and not transparent. The movable bridge stands across at 25 yards.

@@ -28,6 +28,7 @@ MATERIALS = {
     "gy_court_wall": M((242, 241, 236), gloss=0.3), "gy_ink": M((52, 56, 62)), "gy_frame": M((222, 223, 219), "metal", gloss=0.3), "gy_navy": M((40, 56, 96), gloss=0.1), "gy_counter": M((226, 222, 212), "terrazzo", 1.0, 0.1, 0.4),
     "gy_hold_red": M((204, 50, 48)), "gy_hold_green": M((66, 146, 82)), "gy_hold_blue": M((56, 104, 176)), "gy_hold_yellow": M((232, 190, 56)), "gy_hold_pink": M((226, 88, 150)), "gy_hold_orange": M((228, 120, 44)),
     "gy_lane": M((10, 62, 100), gloss=0.8), "gy_rubber": M((142, 72, 60), gloss=0.1), "gy_board": M((26, 30, 36), gloss=0.2), "gy_digits": M((255, 176, 60), glow=1.0, glow_on="always"),
+    "gy_mirror_wall": M((186, 200, 208), gloss=0.9), "gy_mirror_light": M((214, 226, 232), gloss=0.9), "gy_mirror_blue": M((146, 162, 180), gloss=0.9), "gy_mirror_red": M((178, 164, 164), gloss=0.9),
     "gy_pennant_red": M((184, 34, 42)), "gy_smoothie": M((236, 226, 196), glow=0.5, glow_on="always"),
 }
 RAIL = ("gy_white", "gy_white", "maple")                    # white balusters, a maple hand rail

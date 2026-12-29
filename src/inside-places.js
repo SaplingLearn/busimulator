@@ -38,6 +38,7 @@ const KINDS = [
 const MACHINES = {
   treadmill: { does: 'run', y: 0.2, z: 0.1, pace: 2.6 }, elliptical: { does: 'walk', y: 0.24, z: 0.05, pace: 1.5 },
   bike_spin: { does: 'ride', y: 0.06, z: 0.17, pace: 6 }, bike_recumbent: { does: 'sit', y: 0.05, z: 0.2 },
+  machine_press: { does: 'sit', y: 0.05, z: 0.16 },
 };
 const NURSERY = new Set(['way/29793571']); // the chairs are for children
 /** The use without the house's number before it and the floor behind it. */
@@ -313,8 +314,8 @@ export function* places(b, world, kit) {
 const p = add({ role, x, y0: r.y, z, turn: Math.atan2(-Math.sin(a), -Math.cos(a)), does: [does], r: 0.2, ...more, y: r.y + (more?.y ?? 0) });
       if (more?.lap) p.path = more.lap.map(([u2, v2, n, act]) => [u2, -v2, n && b.rooms.find((q) => q.name === n).i, act]);
     }
-    // ---- on the machines of a gym
-    if (kind === 'gym') for (const i of list) {
+    // ---- on the machines of a gym, and of a hall where some stand
+    if (kind === 'gym' || kind === 'commons') for (const i of list) {
       const m = MACHINES[name(i)]; if (!m) continue;
       const [x, z] = put(i, 0, m.z);
       add({ role: 'guest', x, y: P.y[i] + m.y, z, y0: P.y[i], turn: P.turn[i] + Math.PI, does: [m.does], pace: m.pace, sport: 1, busy: true, r: 0.2, like: 0.8 });

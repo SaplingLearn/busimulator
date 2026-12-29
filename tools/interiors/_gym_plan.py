@@ -21,6 +21,7 @@ GYM3 = (61.05, 1.5, 115.2, 34.15)
 POOL = (14.45, 41.35, 37.3, 70.35)                           # ten lanes, along v
 NORTH = 87.0
 HX = (26.02, 17.3)                                           # the round stair in the fitness centre
+ROUND_GLASS = False                                          # its guard upstairs: white bars as every photograph shows it; True: panes
 
 
 def windows(H):
@@ -226,7 +227,8 @@ def ways(H):
     j("pool stand", "competition pool", 0.0, 9.38)
     r("pool stand", "competition pool", 0.0, glass=True)
     d("pool stand", "stand washroom", at=9.0)
-    g("fitness centre", "concourse", 18.2, 22.6, 0.0, 3.4, [(20.4, 1.7, 2)], axis=1)
+    g("fitness centre", "concourse", 17.9, 22.8, 0.0, 4.7, [(20.4, 1.7, 2)], axis=1)
+    g("fitness centre", "rotunda", 14.7, 18.9, 0.0, 4.7), g("fitness centre", "rotunda", 33.1, 37.4, 0.0, 4.7)      # to both sides of the rock
     I.opening(H["concourse"], H["fitness centre"], at=40.2, w=2.6, h=3.0, frame="gy_white")
     for n in (1, 2):
         d("fitness centre", f"training office {n}")
@@ -283,7 +285,7 @@ def stairs(H):
     I.walks.append((q, T2, T2, None, "landing")), I.solids.append((q, T2 - 0.3, T2, "stair"))
     for a, b in ((P(4.75, 350, HX), P(5.38, 350, HX)), (P(3.04, 350, HX), P(3.04, 361, HX)), (P(3.04, 361, HX), P(3.04, 372, HX)), (P(3.04, 372, HX), P(5.38, 372, HX)),
                  *((P(5.38, t, HX), P(5.38, min(t + 13, 710), HX)) for t in range(372, 710, 13))):
-        H.bars(m, a, b, T2, T2, posts=False)
+        H.bars(m, a, b, T2, T2, glass=ROUND_GLASS, posts=False)
         I._fence(a, b, T2 - 0.3, T2 + 1.07)
     # up to the running track, along the round wall
     H.curved("fitness floor", "track ring", C, 11.0, 12.6, 80, 122, T2, T3, lands=(12,), n=24, wide=1.2, foot=P(11.8, 77), head=P(14.4, 126))

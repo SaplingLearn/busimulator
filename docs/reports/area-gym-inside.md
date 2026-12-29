@@ -46,3 +46,16 @@ kit.bin + 374 bytes. `tools/test_games.mjs` (2 s, in `npm test`).
 Merge: `interiors`, then `fronts`; nothing else.
 Still off: no rackets; volleyball players stand on their spots; two runners in one lane still pass through each other; the ball has no shadow; from
 over 28 m the entrance window shows the made-up gym; the track by the avenue windows looking east takes 66 calls at 17:30 (415,000 triangles).
+
+## Round three: the middle of the fitness floors
+The owner: "the gym is missing the treadmills and glass around the middle part with all the equipment". What the photographs show and what they leave open: `refs/survey/gym-inside.md`.
+Hall: twelve treadmills and four crosstrainers in a row at the glass over the pool (READ: just inside the gates); one sees them from the front door.
+Fitness center (street): crosstrainers at the glass, treadmills behind them, bicycles and crosstrainers round the stair; glass from floor to ceiling to the hall and beside
+the climbing rock; mirrors behind the weights (READ) and along the rock's back; blue band, desk under the stair, towers of cables.
+Fitness floor (2): machines close round the opening of the stair, five cable towers, benches; between the round columns the screens of glass and mirror (PHOTO); pale floor outside the blue round.
+The guard of the round opening keeps its white bars: every photograph shows bars and a wooden cap. `ROUND_GLASS = True` in `_gym_plan.py` makes it glass.
+Mirrors do not mirror: flat colours with gleams (`reflection` in `_gym_dry.py`).
+Two parts more in the kit: `machine_press`, `cable_tower` (`kit/sport.py`). Machines in a hall (`commons`) carry people too, not only in a gym (`src/inside-places.js`).
+Numbers: kit.bin 1,481 kB (limit 1,500), gym 179 kB, 198,582 triangles a floor at most; views at 17:30, high: 44 to 57 calls, 289,000 to 382,000 triangles.
+Merge: `interiors`, then `fronts`; nothing else.
+Still off: no climbers of stairs and no straps on a frame (both are there in reality); the weight area is emptier than the real one; upper white wall of the drum bare, as in the photographs.

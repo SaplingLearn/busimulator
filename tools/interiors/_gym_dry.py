@@ -3,7 +3,7 @@ import math
 
 from ._builder import rect_ring
 from ._gym_kit import C, P, Z, arc, area
-from ._gym_plan import A0, A17, HX, L1, L2, R0, T2, T3, UNDER
+from ._gym_plan import A, A0, A17, HX, L1, L2, R0, T2, T3, UNDER
 from ._cds_kit import face
 from .kit import _draw as kit
 
@@ -205,24 +205,60 @@ def television(H, r, u, v, rot, drop=2.55):
         f.box("gy_ink", -0.03, y + 0.74, -0.03, 0.03, r.h, 0.01, "-y+y")
 
 
+def round_row(H, r, parts, q, a0, a1, step, skip=(), wide=4.6, turn=0, **o):
+    """Machines on a circle round the rotunda's middle, all looking out; none within `wide` degrees of the columns at `skip`."""
+    n = max(1, round((a1 - a0) / step))
+    for k in range(n + 1):
+        a = a0 + (a1 - a0) * k / n
+        if all(abs(a - s) > wide for s in skip):
+            H.I.put(r, parts[k % len(parts)], *P(q, a), outwards(a) + turn, **o)
+
+
+def reflection(put, w, y0, y1, floor, n=1):
+    """A mirror in flat colours: the floor in its lower part, and over each of its n panes two slanting gleams.
+    put(colour, points, d): a piece of it, points (x, y) with x from 0 to w, d metres before the pane."""
+    eye = min(1.18, y1)
+    put(floor, [(0, y0), (w, y0), (w, eye), (0, eye)], 0), put("gy_mirror_wall", [(0, eye), (w, eye), (w, y1), (0, y1)], 0)
+    p, h = w / n, y1 - y0 - 0.1
+    for k in range(n):
+        for a, b in ((0.10, 0.30), (0.36, 0.43)):            # each leans over by 0.45 of the pane
+            x = [p * (k + t) for t in (a, b, b + 0.45, a + 0.45)]
+            put("gy_mirror_light", [(x[0], y0 + 0.05), (x[1], y0 + 0.05), (x[2], y0 + 0.05 + h), (x[3], y0 + 0.05 + h)], 0.012)
+
+
+def mirrors(H, r, wall, a, b, y1=2.3, floor="gy_mirror_blue"):
+    """A wall of mirrors from the floor up, a dark blue band over it."""
+    w = b - a
+    with H.I.on_wall(r, wall, (a + b) / 2) as f:
+        f.box("gy_frame", -w / 2 - 0.03, 0.09, 0.002, w / 2 + 0.03, y1 + 0.03, 0.012, "-z")
+        n = max(1, round(w / 1.6))
+        reflection(lambda c, q, d: f.quad(c, *[(x - w / 2, y, 0.03 + d) for x, y in q]), w, 0.12, y1, floor, n)
+        for k in range(1, n):
+            f.box("gy_frame", w * k / n - w / 2 - 0.008, 0.12, 0.03, w * k / n - w / 2 + 0.008, y1, 0.05, "-z")
+        f.box("gy_navy", -w / 2 - 0.03, y1 + 0.05, 0.002, w / 2 + 0.03, y1 + 0.45, 0.03, "-z")
+
+
 def fitness_ground(H):
-    """Weights on red rubber to the east, machines behind the glass of the rotunda, the round stair in the middle."""
+    """Machines three deep between the round stair and the glass, all looking out; weights on red rubber to the east before a wall of mirrors."""
     I, r = H.I, H["fitness centre"]
     H.paint(r.mesh, "gy_rubber", [(33.6, 1.55), (52.35, 1.55), (52.35, 16.2), (41.9, 16.2), (39.2, 12.6), (36.6, 8.6)], r.y + 0.006)
     red_disc(H, r, HX, 5.2)
     for a in (205, 235, 265):
         H.column(r, *P(11.2, a), 0.42)
     H.column(r, 40.2, 8.0, 0.42), H.column(r, 40.6, 17.4, 0.42)
-    a, k = A0 + 7, 0
-    while a < A17 - 6:                                       # behind the glass, looking out
-        part = ("treadmill", "treadmill", "elliptical", "elliptical", "bike_recumbent")[(k // 5) % 5 if k % 11 else 0]
-        I.put(r, part, *P(13.55, a), outwards(a))
-        a, k = a + (4.6 if k % 6 != 5 else 8.0), k + 1
-    for a in (206, 228, 250, 272):
-        television(H, r, *P(12.6, a), outwards(a) + 0, 2.2)
+    round_row(H, r, ("elliptical",), 13.75, A0 + 6, A17 - 6, 5.6)          # at the glass
+    round_row(H, r, ("treadmill",), 11.15, 197, 286, 5.5, (205, 235, 265), 4.7)
+    round_row(H, r, ("bike_recumbent", "bike_recumbent", "bike_spin"), 8.0, 198, 282, 7.6)
+    round_row(H, r, ("elliptical",), 8.2, 292, 328, 8.5)
+    for a in range(200, 288, 12):
+        television(H, r, *P(12.7, a), outwards(a), 2.2)
+    for k in range(17):                                      # the blue band over the glass
+        a, b = P(15.0, A[k]), P(15.0, A[k + 1])
+        q = [(p[0], y, -p[1]) for p, y in ((a, 4.25), (b, 4.25), (b, 4.88), (a, 4.88))]
+        face(H.draw(r), "gy_navy", q, (C[0] - a[0], 0, a[1] - C[1]))
     # free weights
-    for u in (44.2, 49.7):
-        I.wall_put(r, "rack_dumbbells", "back", u) if False else None
+    red = "gy_mirror_red"
+    mirrors(H, r, "back", 42.05, 43.85, floor=red), mirrors(H, r, "back", 45.3, 49.05, floor=red), mirrors(H, r, "back", 50.55, 52.3, floor=red)
     H.along(r, "right", "rack_dumbbells", 2.4, 8.5, 11.8, most=1), H.along(r, "back", "rack_dumbbells", 2.4, 42.2, 52.2, most=2)
     H.along(r, "back", "rack_kettlebells", 1.5, 42.2, 52.2, most=1)
     for u in (36.6, 40.2, 43.8):
@@ -231,17 +267,22 @@ def fitness_ground(H):
         I.put(r, "bench_press", u, 2.9, 180)
     for u in (43.4, 45.6, 47.8, 50.0):
         I.put(r, "bench_incline" if u > 46 else "bench_flat", u, 13.4 - 0.2, 0, tint="#26282c")
-    for u in (43.6, 47.6):
-        I.put(r, "cable_machine", u, 9.1, 0, tint=STEEL), I.put(r, "cable_machine", u, 9.3, 180, tint=STEEL)
-    I.put(r, "leg_press", 39.0, 12.6, 90, tint=RED), I.put(r, "leg_press", 38.6, 15.2, 90, tint=RED)
+    for u in (44.6, 48.0, 51.0):
+        I.put(r, "bench_incline", u, 11.1, 180, tint="#26282c")
+    for u in (43.0, 46.6):
+        I.put(r, "cable_tower", u, 8.8, 0)
     for u, v in ((38.4, 5.4), (42.0, 5.6), (46.0, 5.6)):
         I.put(r, "plate_tree", u, v, 0)
-    # by the way in from the lobby: a desk of wood, mats
-    I.put(r, "counter_shop", 17.2, 19.4, 270, tint="#c9985a", tint2="#e8e6de")
-    for u, v in ((16.0, 16.6), (17.2, 16.6), (18.4, 16.6)):
-        I.put(r, "mat_exercise", u, v, 0, tint=BLUE)
-    I.wall_put(r, "mats_rolled", "back", 19.2) if False else None
-    I.put(r, "mats_stack", 33.9, 20.6, 0, tint=BLUE)
+    # the machines between the weights and the way in from the juice bar
+    for v in (10.6, 12.5, 14.4):
+        I.put(r, "machine_press", 38.3, v, 90), I.put(r, "leg_press", 36.1, v, 90, tint=RED)
+    # along the wall of the climbing rock: mirrors, mats before them, machines at its ends; the desk of wood in the round of the stair
+    mirrors(H, r, "back", 19.3, 32.7, 2.7)
+    H.words(r, "back", 26.0, 3.55, "STRETCHING", 0.3, 4.0), I.wall_put(r, "clock_wall", "back", 21.0, y=3.45)
+    I.put(r, "counter_shop", 26.0, 17.4, 180, tint="#c9985a", tint2="#e8e6de")
+    for u in (20.0, 21.6, 30.6, 32.2):
+        I.put(r, "mat_exercise", u, 21.7, 0, tint=BLUE)
+    I.put(r, "mats_stack", 34.4, 21.9, 0, tint=BLUE)
     for a in range(196, 288, 11):
         for q in (9.2, 13.4):
             u, v = P(q, a)
@@ -252,25 +293,59 @@ def fitness_ground(H):
     H.words(r, "back", 47.2, 3.55, "WEIGHTS", 0.3, 3.0)
 
 
+def screens(H, r, a, sides=(-1, 1)):
+    """The glass round the middle: beside a column a mirror and a pane in white frames, clear glass over them up to the drum."""
+    m, top, y = H.draw(r), UNDER - T2 - 0.02, r.y
+    for s in sides:
+        t = [a + s * d for d in (2.6, 7.6, 12.6)]
+        for k in (0, 1):
+            p, q = P(12.4, t[k]), P(12.4, t[k + 1])
+            Q = lambda f, h: (p[0] + (q[0] - p[0]) * f, y + h, -(p[1] + (q[1] - p[1]) * f))
+            for f in (0, 1) if k == 0 else (1,):
+                m.rod("gy_frame", Q(f, 0), Q(f, top), 0.035, 4)
+            for h in (0.06, 2.25, top - 0.03):
+                m.rod("gy_frame", Q(0, h), Q(1, h), 0.035, 4)
+            m.sheet("glass", Q(0.02, 2.29), Q(0.98, 2.29), Q(0.98, top - 0.06), Q(0.02, top - 0.06))
+            if k:
+                m.sheet("glass", Q(0.02, 0.1), Q(0.98, 0.1), Q(0.98, 2.21), Q(0.02, 2.21))
+            else:
+                n, L = (C[0] - p[0], 0, p[1] - C[1]), math.dist(p, q)
+                reflection(lambda c, q, d: face(m, c, [tuple(e + d * t / 12.4 for e, t in zip(Q(x / L, h), n)) for x, h in q], n), L, 0.1, 2.21, "gy_mirror_blue")
+                face(m, "gy_white", [Q(0.02, 0.1), Q(0.98, 0.1), Q(0.98, 2.21), Q(0.02, 2.21)], (-n[0], 0, -n[2]))
+            H.I._fence(p, q, y, y + 2.25, 0.04)
+
+
 def fitness_floor(H):
     """Blue rubber under the high roof of the rotunda: cable towers round the opening of the stair, machines at the glass."""
     I, r, w = H.I, H["fitness floor"], H["window ring"]
     m = H.draw(r)
     for a in (140, 178, 216, 254, 292, 330, 8, 46):
         H.column(r, *P(12.5, a), 0.48)
-    kinds = ("cable_machine", "leg_press", "cable_machine", "bench_incline", "cable_machine", "leg_press", "cable_machine", "bench_flat")
-    for k, a in enumerate((148, 170, 190, 208, 226, 246, 266, 284, 302, 322)):
-        q, part = P(9.3, a), kinds[k % 8]
-        I.put(r, part, *q, outwards(a) + (180 if k % 2 else 0), tint=STEEL if part[0] == "c" else RED if part[0] == "l" else "#26282c")
-        if part == "cable_machine":
-            b = P(9.3 + 0.12, a)
-            I.put(r, part, b[0] + 0.0, b[1] + 0.0, outwards(a) + (0 if k % 2 else 180), tint=STEEL) if False else None
+    for a, b in ((-228, 56), (124, 132)):                    # pale floor outside the blue round
+        H.curve(m, "gy_tan", C, 12.42, a, b, 2.48, r.y + 0.006, max(1, round((b - a) / 8)))
+    for a in (178, 216, 254, 292):
+        screens(H, r, a, (1,) if a == 178 else (-1, 1))
+    # round the opening of the stair, dense: machines with their backs to its rail, towers and benches farther out
+    ring = ("machine_press", "machine_press", "leg_press")
+    for k in range(17):
+        a = 28 + 19.0 * k
+        if 340 < a:                                          # the head of the stair
+            continue
+        part = ring[k % 3]
+        I.put(r, part, *P(7.15, a, HX), outwards(a), **({"tint": "#26282c"} if part == "leg_press" else {}))
+    for a in (160, 197, 235, 273, 311):
+        I.put(r, "cable_tower", *P(10.35, a), outwards(a))
+    for a in (209, 223, 247, 261, 285, 299):                 # benches before the mirrors
+        I.put(r, "bench_incline" if a % 2 else "bench_flat", *P(11.5, a), outwards(a), tint="#26282c")
+    for a in (216, 254, 292):
+        I.put(r, "plate_tree", *P(11.3, a), outwards(a))
     for a in (30, 44):
-        I.put(r, "rower", *P(9.6, a), outwards(a))
+        I.put(r, "rower", *P(9.9, a), outwards(a))
+    # at the glass: bicycles over the avenue, treadmills in the middle, crosstrainers toward the square
     a, k = A0 - 58, 0
     while a < A17 - 4:
-        part = ("elliptical", "bike_spin", "treadmill", "treadmill", "bike_recumbent")[(k // 4) % 5]
-        if abs((a - 184.9)) > 9:                             # the way to the training rooms
+        part = "treadmill" if 212 < a < 236 else "elliptical" if a < 212 else ("bike_spin", "bike_spin", "bike_recumbent")[k % 3]
+        if abs(a - 184.9) > 9:                               # the way to the training rooms
             I.put(w, part, *P(15.75, a), outwards(a))
         a, k = a + (3.75 if k % 6 != 5 else 6.5), k + 1
     for a in range(200, 290, 14):
