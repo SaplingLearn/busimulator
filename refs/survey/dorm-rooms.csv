@@ -45,11 +45,11 @@ relation/9685874,135-bay-state-road,room,5,1,0,0,0,2,0,2,0,0,0,0,0,program,https
 relation/9685876,139-bay-state-road,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/139-bay-state-road/
 relation/9685876,139-bay-state-road,flat,B,1,0,1,0,0,0,1,1,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/139-bay-state-road/
 way/1189270380,14-buswell-street,flat,1,1,8,0,0,0,0,0,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
-way/1189270380,14-buswell-street,flat,2,1,16,0,0,0,0,0,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
-way/1189270380,14-buswell-street,flat,3,1,16,0,0,0,0,0,0,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
-way/1189270380,14-buswell-street,flat,4,1,17,0,0,0,0,0,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
-way/1189270380,14-buswell-street,flat,5,1,14,0,0,0,0,0,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
-way/1189270380,14-buswell-street,flat,6,1,14,0,0,0,0,0,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
+way/1189270380,14-buswell-street,flat,2,1,16,0,0,0,0,0,0,0,0,0,0,by eye,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
+way/1189270380,14-buswell-street,flat,3,1,16,0,0,0,0,0,0,0,0,0,0,by eye,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
+way/1189270380,14-buswell-street,flat,4,1,16,0,0,0,0,0,0,0,0,0,0,by eye,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
+way/1189270380,14-buswell-street,flat,5,1,16,0,0,0,0,0,0,0,0,0,0,by eye,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
+way/1189270380,14-buswell-street,flat,6,1,16,0,0,0,0,0,0,0,0,0,0,by eye,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
 relation/9685951,15-buswell-street,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/15-buswell-street/
 relation/9685951,15-buswell-street,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/15-buswell-street/
 relation/9685951,15-buswell-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/15-buswell-street/

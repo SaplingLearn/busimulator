@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { INSIDE_GLSL, LAST, NEAR, SLACK, isPane, reachOf, sharesOf, toPane } from '../src/glass-inside.js';
-import { fronts, homes, looksOf } from './bake_fronts.mjs';
+import { fronts, homes, looksOf, student } from './bake_fronts.mjs';
 import { CELL, STEP, STOREYS, frontUniforms, kitFor, layerOf, useFronts } from '../src/front-looks.js';
 import { KIT_NAMES } from '../src/room-kits.js';
 
@@ -36,7 +36,7 @@ for await (const h of fronts()) {
     if (r.kit !== 'entry' && r.kit !== 'parlour') for (const p of r.panes) if (p.r * 2 > CELL) asked.push([p, r.kit]);
   }
   const shut = homes[ref]?.[1] === 'house'; // a residence: behind most of its glass is a room nobody may enter, so none is built
-  for (const p of h.blanks) { if (!shut) blank += m2(p); ok(Math.abs(Math.hypot(p.nx, p.nz) - 1) < 1e-3, `${ref}: glass without a direction`); }
+  for (const p of h.blanks) { if (!shut && !student(ref, p)) blank += m2(p); ok(Math.abs(Math.hypot(p.nx, p.nz) - 1) < 1e-3, `${ref}: glass without a direction`); }
   for (const p of list) {
     const { o } = p, at = `${ref}: ${o.kind} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`;
     if (!shut) real += o.w * (o.y1 - o.y0);

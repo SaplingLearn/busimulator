@@ -30,6 +30,9 @@ A program looked for the marks by colour and shape. Then:
 - 10 Buick: 810 counted; its 185 flats for four and 31 for two make 802, and there are a few studios.
 - Warren: 602 in the third tower and 616 in the first (ESTIMATE: 14 floors like the drawing). Three such towers make about 1,800, as published.
 - NOT SURE: crowded drawings, above all Kilachand, gave up to 4 marks more or less in two readings. Count again before using one.
+- 14 Buswell: counted again by eye, 16 flats on each of floors 2 to 6 and no laundry mark on the 3rd (the program had 14 to 17 and one).
+- 10 Buick Street: doors counted by eye on every drawing: 5 flats on the 1st floor, 16 on the 2nd, 17 on 3 to 9, 12 on 10, 12 and 14, 14 on 11, 13 and 15, 6 on the 16th, 7 on the 17th.
+- The drawing of The Towers is about 1.5 times as wide as the game's building allows, beside its depth: squeezed when laid over it.
 - The plain word "typical" on a drawing was put on the floors its caption names.
 
 ## Sizes (ESTIMATE)
@@ -95,7 +98,7 @@ Claflin is entered under its own outline; `residences.json` has it under Sleeper
 | 133 bay state road | relation/9685873 | F | 4 | 3 | 5 | 0 | 0 | 13 | 7 | 7 |
 | 135 bay state road | relation/9685874 | E | 5 | 1 | 0 | 0 | 8 | 33 | 9 | 0 |
 | 139 bay state road | relation/9685876 | F | 2 | 1 | 2 | 0 | 0 | 5 | 3 | 3 |
-| 14 buswell street | way/1189270380 | D | 6 | 85 | 0 | 0 | 0 | 85 | 0 | 0 |
+| 14 buswell street | way/1189270380 | D | 6 | 88 | 0 | 0 | 0 | 88 | 0 | 0 |
 | 15 buswell street | relation/9685951 | F | 5 | 1 | 9 | 0 | 0 | 19 | 10 | 10 |
 | 153 bay state road | relation/9685966 | E | 5 | 4 | 5 | 3 | 0 | 23 | 7 | 2 |
 | 159 bay state road | relation/9685969 | E | 5 | 4 | 5 | 3 | 0 | 23 | 9 | 1 |
