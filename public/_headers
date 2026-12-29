@@ -1,8 +1,10 @@
-# Names with a hash in them: a new build has new names, so a browser may keep these for good.
+# Names with a hash in them: a new build has new names, so a browser may keep these. For a day and not for good: these lines
+# go by the address, so a 404 given in the wrong moment of a deploy gets them too, and "immutable" would keep that for a year.
+# After the day it asks once and is answered with 304.
 /assets/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=86400
 /world/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=86400
 /fonts/*
   Cache-Control: public, max-age=604800
 # Everything else (index.html, data, models, interiors) is asked for again each time and answered with 304 when unchanged.
