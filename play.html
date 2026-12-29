@@ -38,7 +38,7 @@
       #loading h1 { position: absolute; left: var(--side); top: 26px; margin: 0; padding: .4em .62em .24em; font-size: clamp(30px, 3.7vw, 60px); font-weight: 800; line-height: 1; letter-spacing: -.022em; color: #fff; background: var(--green); }
       #loading h1::before, #loading h1::after { content: ""; position: absolute; bottom: 100%; width: 5px; height: 26px; background: var(--ink); }
       #loading h1::before { left: 12%; } #loading h1::after { right: 12%; }
-      #menu-side { position: absolute; right: var(--side); top: 26px; display: flex; gap: 8px; }
+      #menu-side { position: absolute; right: var(--side); top: 26px; display: flex; gap: 8px; will-change: transform; } /* (a layer of its own: without it Chromium leaves the picture above it out, pale blue) */
       #loading #menu-side button { min-height: 48px; padding: 5px 20px 0; font-weight: 700; color: #fff; background: var(--ink); }
       #loading #menu-side button:is(:hover, [aria-expanded="true"]) { color: var(--ink); background: #fff; }
 
