@@ -16,7 +16,7 @@ WINDOW_REACH = 1.35      # m from an outer room's wall to the pane outside (bays
 PERSON = 0.27            # m: radius of somebody indoors
 CASE = 0.075             # m: width of a door case
 POST = CASE + 0.03         # m: wall that stays between a front door's hole and the glass beside it
-DIM = 0.07                    # glass to floor: a room with less is lit by day too
+DIM, DIM_LOW = 0.09, 0.25     # glass to floor: a room with less is lit by day too; and one below the street, whose windows look into a pit
 OUTDOORS, NEXT = -1, -2       # what is behind an opening without a second room: the street, or the building next door
 LINK_REACH = 1.6         # m from a room's wall to the line where it meets the next building
 
@@ -345,7 +345,7 @@ class Interior:
         for r in self.rooms:                                 # little daylight: the lamps are on by day too
             if r.o["lamps"] is None:
                 some = glass.get(r, 0.0) + sum(glass.get(q, 0.0) for q in by.get(r, ())) / 3
-                r.o["lamps"] = "evening" if some > DIM * abs(area(r.ring)) else "always"
+                r.o["lamps"] = "evening" if some > (DIM_LOW if r.y < -0.5 else DIM) * abs(area(r.ring)) else "always"
         for low, high, a, b, kind, h, d, left in list(self._open_rails()):
             m = Mesh()
             for s, t in left:
