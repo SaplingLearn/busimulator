@@ -14,7 +14,7 @@ MATERIALS = {
     "arena_stone": M((186, 158, 134), "block", gloss=0.1), "arena_metal": M((150, 154, 160), "metal", gloss=0.45), "arena_frame": M((228, 226, 218), gloss=0.2), "arena_lime": M((206, 204, 150), "plaster"), "arena_red": M((190, 34, 46), gloss=0.15),
     "arena_greyblock": M((84, 86, 90), "block", gloss=0.15), "arena_drape": M((20, 20, 22), "carpet"), "arena_bronze": M((64, 58, 52), gloss=0.4), "arena_stair": M((186, 178, 160), "terrazzo", gloss=0.25), "arena_blind": M((226, 230, 230), glow=0.9, glow_on="day"),
     "arena_brown": M((74, 60, 52), "carpet"), "arena_joint2": M((70, 72, 76)), "arena_umber": M((64, 38, 30), "wood", gloss=0.25),
-    "arena_block": M((214, 211, 202), "block"), "arena_panel": M((214, 164, 98), "wood", gloss=0.25), "arena_joint": M((150, 108, 62)), "arena_maple": M((206, 156, 96), "wood", gloss=0.3), "arena_tile": M((206, 206, 200), "tile", 0.3, 0.03, 0.3),
+    "arena_block": M((214, 211, 202), "block"), "arena_panel": M((196, 142, 88), "wood", gloss=0.25), "arena_joint": M((138, 96, 56)), "arena_maple": M((192, 140, 88), "wood", gloss=0.3), "arena_tile": M((206, 206, 200), "tile", 0.3, 0.03, 0.3),
     "arena_carpet": M((86, 40, 46), "carpet"), "arena_white": M((238, 237, 232), gloss=0.1), "arena_ink": M((44, 44, 48)), "arena_glow": M((255, 246, 226), glow=1.0, glow_on="always"),
     "arena_screen": M((40, 66, 104), glow=0.8, glow_on="screen"), "arena_screen_red": M((190, 44, 52), glow=0.8, glow_on="screen"), "arena_screen_pale": M((226, 230, 234), glow=0.8, glow_on="screen"),
     "arena_lamp": M((250, 252, 255), glow=1.0, glow_on="always"), "arena_blue": M((38, 72, 132), "block", gloss=0.2), "arena_step": M((70, 72, 76), "metal", gloss=0.4),
