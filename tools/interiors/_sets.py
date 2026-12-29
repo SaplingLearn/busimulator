@@ -46,10 +46,11 @@ def seats(D, t, chair, n=None, gap=None, tint=None, tint2=None, ends=True):
     out = []
     if "round" in t["part"] or t["part"] == "table_cafe":
         n = n or 4
-        k0 = D.rng.random() * 40
+        k0 = D.rng.random() * 8                             # (a table counts as the square round it, whose corners pushed most chairs away)
         for k in range(n):
             a = math.radians(k0 + 360 * k / n)
-            q = W / 2 + gap + 0.05
+            c, d = sorted((abs(math.sin(a)), abs(math.cos(a))))
+            q = W / 2 / d + 0.26 * c + gap + 0.03
             out.append(D.at(t, chair, q * math.sin(a), q * math.cos(a), math.degrees(a) + 180 + D.rng.uniform(-8, 8), tint=tint, tint2=tint2))
         return out
     m = max(1, int((W - 0.1) / 0.6))
