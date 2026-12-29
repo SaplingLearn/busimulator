@@ -118,18 +118,19 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
     }
     railEnds.push([run[0], -1, col, run], [run[n - 1], 1, col, run]);
   }
-  /** Once every guard rail stands: its ends, turned down and away with a striped plate. Where two rails meet (the tip between a road and its ramp) there is no room for that: a rounded shoe. */
+  /** Once every guard rail stands: its ends, turned down and away with a striped plate. Where two rails meet (the tip between a road and its ramp), or where it would lie across a walk or a carriageway, there is no room for that: a rounded shoe. */
   const railEnds = [];
   function drawRailEnds() {
     for (const [p, d, col, own] of railEnds) {
-      const y = low(p.x, p.z);
-      if (railEnds.some(([q, , , o]) => o !== own && hyp(q.x - p.x, q.z - p.z) < 6)) {
+      const y = low(p.x, p.z), to = (s, u) => ({ x: p.x + p.tx * d * s + p.nx * u, z: p.z + p.tz * d * s + p.nz * u });
+      const inWay = [[1.2, 0.1], [1.9, 0.22], [2.6, 0.33], [3.3, 0.45]].some(([s, u]) => { const q = to(s, u); return paths.gap(q.x, q.z) < 0.15 || roads.gap(q.x, q.z) < 0.15; }); // over a walk or a carriageway
+      if (inWay || railEnds.some(([q, , , o]) => o !== own && hyp(q.x - p.x, q.z - p.z) < 6)) {
         set('mid', FIN.steel, col); let a = V(p, y + 0.565);
         for (const [f, u] of [[0.16, 0.03], [0.26, 0.1], [0.27, 0.2]]) { const b = [p.x + p.tx * d * f + p.nx * u, y + 0.565, p.z + p.tz * d * f + p.nz * u]; K.beam(a, b, 0.03, 0.31, true); a = b; }
         continue;
       }
       // (over one more post, and with its tip in the ground: an end in the air is no end)
-      const to = (s, u) => ({ x: p.x + p.tx * d * s + p.nx * u, z: p.z + p.tz * d * s + p.nz * u }), m = to(1.2, 0.1), e = to(3.3, 0.45), rise = (q) => { const g = landY(p.x, p.z) - landY(q.x, q.z); return Math.abs(g) > 0.5 ? g : 0; }, yM = y + 0.5 + rise(m), yE = low(e.x, e.z) - 0.17 + rise(e); // (rise: into a wall beside it, not up on to what lies behind)
+      const m = to(1.2, 0.1), e = to(3.3, 0.45), rise = (q) => { const g = landY(p.x, p.z) - landY(q.x, q.z); return Math.abs(g) > 0.5 ? g : 0; }, yM = y + 0.5 + rise(m), yE = low(e.x, e.z) - 0.17 + rise(e); // (rise: into a wall beside it, not up on to what lies behind)
       set('mid', FIN.steel, col); K.beam([p.x, y + 0.565, p.z], [m.x, yM, m.z], 0.06, 0.31, true); K.beam([m.x, yM, m.z], [e.x, yE, e.z], 0.06, 0.31, true);
       set('mid', FIN.steel, 0x8f9596); K.box([m.x + p.nx * 0.1, yM - 0.2, m.z + p.nz * 0.1], [0.045, 0.31, 0.07], [p.tx, p.tz], 'b');
       set('close', FIN.plain, 0xe0b429); K.box([p.x + p.tx * d * 0.2 - p.nx * 0.05, y + 0.6, p.z + p.tz * d * 0.2 - p.nz * 0.05], [0.02, 0.16, 0.14], [p.tx, p.tz]);
