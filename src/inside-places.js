@@ -36,6 +36,7 @@ const KINDS = [
   ['theatre', /^(theatre|club|assembly)$/],
   ['rest', /^(television room|residents' lounge|breakfast room|party room|vending room|pantry|fruit and bread|dining|hall|staff room|crew room|quiet room)$/], // seats, nobody serves
   ['wash', /^laundry$/],
+  ['suite', /^(suite|press)$/], // of the arena: while a game is on
 ];
 /** Machines that somebody can be on: how high and how far back he is, what he does and how fast. */
 const MACHINES = {
@@ -93,11 +94,12 @@ const DAY = {
   theatre: [[13, 0], [14, 0.04], [18.6, 0.05], [19.4, 0.5], [21.8, 0.5], [22.2, 0]],
   rest: [[7, 0], [8.5, 0.35], [10.5, 0.2], [12.5, 0.5], [14, 0.25], [18, 0.45], [20.5, 0.5], [22.5, 0.2], [23.5, 0]],
   wash: [[7, 0], [9, 0.2], [15, 0.3], [20, 0.5], [22.5, 0.2], [23.5, 0]],
+  suite: [[17.4, 0], [18.9, 0.55], [22, 0.6], [22.7, 0]],
   study: [[8, 0], [9, 0.04], [17, 0.06], [21, 0.08], [23, 0.02], [23.5, 0]], // a classroom between classes
 };
-const WEEKEND = { cafe: 0.85, shop: 1.1, lobby: 0.5, library: 0.6, commons: 0.8, meeting: 0.1, office: 0.04, project: 0.5, workshop: 0.4, church: 1, gym: 0.8, theatre: 1, rest: 1, wash: 1.2, study: 0.6 };
+const WEEKEND = { cafe: 0.85, shop: 1.1, lobby: 0.5, library: 0.6, commons: 0.8, meeting: 0.1, office: 0.04, project: 0.5, workshop: 0.4, church: 1, gym: 0.8, theatre: 1, rest: 1, wash: 1.2, suite: 1, study: 0.6 };
 /** The most people in one room, about: what a place without end (a hall of 200 seats) is filled to. */
-const MOST = { cafe: 22, shop: 9, lobby: 14, library: 18, commons: 18, class: 26, meeting: 7, office: 4, project: 20, workshop: 9, church: 12, gym: 8, theatre: 40, rest: 18, wash: 4 };
+const MOST = { cafe: 22, shop: 9, lobby: 14, library: 18, commons: 18, class: 26, meeting: 7, office: 4, project: 20, workshop: 9, church: 12, gym: 8, theatre: 40, rest: 18, wash: 4, suite: 14 };
 export const ROOM_MOST = 40;
 const CLASSES = [[8, 9.25], [9.5, 10.75], [11, 12.25], [12.5, 13.75], [14, 15.25], [15.5, 16.75], [17, 18.25], [18.5, 20.75]];
 /** A staff's hours. */
@@ -270,7 +272,7 @@ export function* places(b, world, kit) {
   for (const r of b.rooms) {
     const kind = kindOf(b, r);
     if (!kind) continue;
-    const of = { kind, room: r.i, seed, guests: 0, box: r.box, game: b.ref === ARENA && (kind === 'cafe' || kind === 'shop') }, mine = [], list = byRoom[r.i];
+    const of = { kind, room: r.i, seed, guests: 0, box: r.box, game: b.ref === ARENA && (kind === 'cafe' || kind === 'shop' || kind === 'suite') }, mine = [], list = byRoom[r.i];
     const name = (i) => b.parts[P.part[i]];
     const local = (i, x, z) => { const c = Math.cos(P.turn[i]), s = Math.sin(P.turn[i]), dx = x - P.x[i], dz = z - P.z[i]; return [dx * c - dz * s, dx * s + dz * c]; };
     const put = (i, x, z) => { const c = Math.cos(P.turn[i]), s = Math.sin(P.turn[i]); return [P.x[i] + x * c + z * s, P.z[i] - x * s + z * c]; };
@@ -489,7 +491,7 @@ const p = add({ role, x, y0: r.y, z, turn: Math.atan2(-Math.sin(a), -Math.cos(a)
 /** What one does on a seat, by the room and what is before him. */
 function doings(kind, p) {
   if (p.pod) return ['sitPhone', 'sitLegs', 'sit']; // (the small table on its arm holds what he brought)
-  if (p.table) {
+  if (p.table && !(kind === 'suite' && p.on !== 'type')) {
     if (p.on === 'type') return ['sitType'];
     if (p.on === 'read') return kind === 'class' ? ['sitTable'] : ['sitTable', 'sitTalk'];
     if (p.on === 'eat') return kind === 'cafe' ? ['sitTable', 'sitTalk', 'sitDrink', 'sitTable', 'sitPhone'] : ['sitTable', 'sitTalk', 'sitPhone'];
@@ -499,6 +501,7 @@ function doings(kind, p) {
     if (kind === 'library' || kind === 'project' || kind === 'office' || kind === 'workshop') return ['sitLaptop', 'sitTable', 'sitLaptop'];
     return ['sitLaptop', 'sitTalk', 'sitTable', 'sitDrink'];
   }
+  if (kind === 'suite') return ['sit', 'sitLegs', 'sit', 'sitTalk']; // he watches the game
   if (kind === 'church' || kind === 'theatre') return ['sit'];
   if (kind === 'class') return ['sit', 'sitLap', 'sitLegs'];
   if (kind === 'commons' || kind === 'project' || kind === 'library') return ['sitLap', 'sitPhone', 'sitLap', 'sitTalk', 'sit'];
