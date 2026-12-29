@@ -49,7 +49,7 @@ export function createArenaNight({ inner, uniforms, player, clock }) {
       const m = /^arena_seats_(\d)$/.exec(b.parts[P.part[i]]); if (!m) continue;
       const n = +m[1], c = Math.cos(P.turn[i]), s = Math.sin(P.turn[i]), y = P.y[i]; I.light.at(bowl, P.x[i], y + 1.2, P.z[i], 0, 1, 0, up); const light = Math.min(1, up[2] / 4);
       for (let q = 0; q < n; q++) {
-        const lx = (q - (n - 1) / 2) * 0.51, lz = 0.36, x = P.x[i] + lx * c + lz * s, z = P.z[i] - lx * s + lz * c, [wx, wz] = I.toWorld(x, z), dx = wx - MIDDLE[0], dz = wz - MIDDLE[1];
+        const lx = (q - (n - 1) / 2) * 0.497, lz = 0.36, x = P.x[i] + lx * c + lz * s, z = P.z[i] - lx * s + lz * c, [wx, wz] = I.toWorld(x, z), dx = wx - MIDDLE[0], dz = wz - MIDDLE[1];
         const t = C * dx + S * dz, u = S * dx - C * dz, id = seats.length, r = (j) => mix(id, j, 5), a = (Math.atan2(u, t) / (2 * Math.PI) + 1.0625) % 1;
         const band = u > 36 && y > 2.0 && Math.abs(t) < 5.5, students = u > 30 && Math.abs(t) < 17 && !band, guest = u < -30 && t > 4 && t < 14, keen = students || band;
         const top = band ? 0xc8202f : guest ? (r(1) < 0.6 ? 0x28415f : 0xe4e1d8) : (students ? FANS : TOPS)[Math.floor(r(1) * (students ? FANS.length : TOPS.length))];
@@ -81,9 +81,9 @@ export function createArenaNight({ inner, uniforms, player, clock }) {
       const d = Math.sqrt(d0), nx = (best.x - wx) / d, nz = (best.z - wz) / d; // from the till to the middle of the corridor
       for (let k = 0; k < 3; k++) { const o = 1.95 + (k === 0 ? 0 : 0.18), a = k * 0.78, x = wx + nx * o + best.dx * a, z = wz + nz * o + best.dz * a, [lx, lz] = I.toLocal(x, z), r = free(lx, UP, lz); if (r < 0 || still.length >= NIGHT.lines) continue; stand(lx, lz, UP, k ? Math.atan2(best.dx, best.dz) : Math.atan2(nx, nz), [POSE.wait, POSE.stand, POSE.phone][(k + i) % 3], r); }
     }
-    const lobby = still.length, hall = b.rooms.findIndex((r) => r.name === 'lobby');
-    for (let k = 0; k < 6; k++) { const u = 54.6 + 1.94 * (k + (k > 2 ? 1 : 0)); for (let q = 0; q < 1 + (k * 7) % 3; q++) stand(u, -(12.9 - q * 0.85), 0, b.yaw, q ? POSE.wait : POSE.stand, hall); } // before the ticket windows
-    for (const [u, v] of [[44, 7.6], [50.6, 9.6], [66.5, 6.4], [35.5, 9.8]]) for (const e of [-1, 1]) stand(u + e * 0.42, -v, 0, b.yaw + e * Math.PI / 2, e > 0 ? POSE.talk : POSE.stand, hall);
+    const lobby = still.length, named = (n) => b.rooms.findIndex((r) => r.name === n), hall = named('lobby'), booths = named('ticket hall');
+    for (let k = 0; k < 6; k++) { const u = 80.2 + 0.93 * k; for (let q = 0; q < 1 + (k * 7) % 3; q++) stand(u, -(26.05 - q * 0.85), 0, b.yaw, q ? POSE.wait : POSE.stand, booths); } // before the ticket windows
+    for (const [u, v] of [[44, 6.4], [57.4, 5.6], [66.5, 7.4], [35.5, 6.6]]) for (const e of [-1, 1]) stand(u + e * 0.42, -v, 0, b.yaw + e * Math.PI / 2, e > 0 ? POSE.talk : POSE.stand, hall);
     yield;
     const walk = Array.from({ length: NIGHT.walkers }, (_, i) => ({ from: mix(i, 1) * 96, v: (0.85 + 0.5 * mix(i, 2)) * (i % 2 ? 1 : -1), lane: (i % 2 ? 1 : -1) * (0.35 + 0.95 * mix(i, 3)), slot: -1, side: 0, k: 7000 + i, cell: -1 }));
     const looks = Array.from({ length: 64 }, (_, i) => compileLook(dressed(i, i % 8 < 5 ? FANS[i % 5] : -1)));
@@ -197,7 +197,7 @@ export function createArenaNight({ inner, uniforms, player, clock }) {
         const keeper = i === 5 || i === 11; skaters.put(n++, x, ICE, z, Math.atan2(-wx, -wz), M[o + 5], keeper ? 0.12 : Math.min(1, v / 5), i > 11 ? 0.18 : keeper ? 0.42 : 0.3 + Math.min(0.32, v * 0.045), 0);
       }
       if (now.phase === PLAY) for (let i = 0; i < BENCH * 2; i++) { // on the benches: the home side's in the west, the others' in the east
-        const home = i < BENCH, k = home ? i : i - BENCH, t = home ? -14.98 : 14.98, s = home ? 0.7 - k * 0.73 : -3.1 + k * 0.76, up = match.scored && home ? 0 : 1;
+        const home = i < BENCH, k = home ? i : i - BENCH, t = home ? -14.98 : 14.98, s = home ? 0.3 - k * 1.12 : -4.5 + k * 1.12, up = match.scored && home ? 0 : 1;
         skaters.put(n++, MIDDLE[0] + C * t + S * s, ICE + 0.02, MIDDLE[1] + S * t - C * s, home ? -Math.PI / 2 - TILT : Math.PI / 2 - TILT, i * 1.7, 0, 0.16, up);
       }
     }

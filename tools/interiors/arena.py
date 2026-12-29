@@ -1,11 +1,11 @@
 """The university's arena, 925 Commonwealth Avenue: what the public gets to see of it on the night of a hockey game.
 
-Three levels. The lobby lies level with the avenue between two glazed corner halls; stairs, escalators and a lift go up to the
-concourse, 5.1 m higher, which runs all the way round; from it 24 ways lead to the TOP of the bowl, and one walks down its 17 rows to
+Three levels. The lobby lies level with the avenue, a long bow between two glazed corner halls with a grand stair in each; these and three
+lifts go up to the concourse, 5.1 m higher, which runs all the way round; from it 24 ways lead to the TOP of the bowl, and one walks down its 17 rows to
 the ice, 4.5 m under the avenue. Facts, sources, estimates: refs/survey/arena-inside.md. The game, the skaters, the spectators and the
 scoreboard's picture are not in the file: src/arena/ puts them in when a game is on.
 
-_arena_plan.py  where things are    _arena_bowl.py  ice, stands, suites, roof    _arena_halls.py  lobby, concourse    _arena_kit.py  parts
+_arena_plan.py  where things are    _arena_bowl.py  ice, stands, suites, roof    _arena_halls.py  concourse    _arena_lobby.py  lobby, stairs, club room    _arena_kit.py  parts
 """
 from ._arena_bowl import BowlRoom, boxes, passages
 from ._arena_halls import Halls
