@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Campus Simulator</title>
+    <title>Proto Campus</title>
     <meta name="description" content="Walk a mile and a half of Boston's Commonwealth Avenue in your browser: the campus, the trams, the river, and the rooms behind the doors. A free fan project." />
     <script>
       // The game's own address is /play. Whoever comes here with an old link to a place in it (?view=, ?inside=, ?hour= ...) goes on there.
@@ -107,7 +107,7 @@
     <header>
       <div class="film">
         <video id="film" muted loop playsinline preload="none" poster="/front/ride.webp" aria-label="The game: the plaza before the chapel, trams in the bend, and the river at sunset"></video>
-        <h1>Campus Simulator</h1>
+        <h1>Proto Campus</h1>
         <button id="still" type="button" hidden>Play film</button>
       </div>
       <div class="band"><p>Walk the campus, from Packard's Corner to Kenmore Square</p><a class="play" href="/play">Play</a></div>
@@ -193,7 +193,7 @@
       </div>
       <a id="end" href="/play">Play<svg viewBox="0 0 92 34" aria-hidden="true"><use href="#tram" /></svg></a>
     </main>
-    <footer><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> ·&nbsp; Street records: <a href="https://data.boston.gov/" target="_blank" rel="noopener">City of Boston</a>, <a href="https://data.cambridgema.gov/" target="_blank" rel="noopener">City of Cambridge</a> ·&nbsp; Land cover: <a href="https://www.mass.gov/info-details/massgis-data-2016-land-coverland-use" target="_blank" rel="noopener">MassGIS and NOAA</a> ·&nbsp; Independent fan project, not affiliated with Boston University</footer>
+    <footer><a href="https://proto.boston" target="_blank" rel="noopener">Made by Proto</a> ·&nbsp; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> ·&nbsp; Street records: <a href="https://data.boston.gov/" target="_blank" rel="noopener">City of Boston</a>, <a href="https://data.cambridgema.gov/" target="_blank" rel="noopener">City of Cambridge</a> ·&nbsp; Land cover: <a href="https://www.mass.gov/info-details/massgis-data-2016-land-coverland-use" target="_blank" rel="noopener">MassGIS and NOAA</a> ·&nbsp; Independent fan project, not affiliated with Boston University</footer>
     <script type="module">
       import { stampSvg } from '/src/passport-stamps.js';
       for (const box of document.querySelectorAll('[data-stamps]')) box.innerHTML = box.dataset.stamps.split(' ').map((id) => stampSvg(id, {})).join('');
