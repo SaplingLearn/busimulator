@@ -301,7 +301,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
 
   /** F: take off; in the air, let go and drop to the ground, where there is ground below. */
   function toggleFly() {
-    if (!canFly || ride !== RIDE_NONE || indoors) return; // (no take-off indoors: there are ceilings)
+    if (!canFly || ride !== RIDE_NONE || indoors || car?.on) return; // (no take-off indoors: there are ceilings; nor out of a car)
     if (!fly) { fly = FLY_ON; flyFast = false; flyVel.set(vel.x, 5, vel.y); return; } // off the ground at once
     if (fly === FLY_FALL) { fly = FLY_ON; return; }
     const g = under(pos.x, pos.z, pos.y);
