@@ -200,7 +200,7 @@ export function createPassportBook({ passport, player, clock, errands = [], read
       b.append(li);
     }
     l.append(el('h3', '', 'You were there'), a); r.append(el('h3', '', 'You helped'), errands.length ? b : el('p', 'none', 'Nobody has asked. Yet.'));
-    for (const [h, n] of [[a, passport.events.length], [b, errands.length]]) h.classList.toggle('dense', n > 9);
+    for (const [h, n] of [[a, passport.events.length], [b, errands.length]]) { h.classList.toggle('dense', n > 9); h.style.setProperty('--n', n); } // (as many lines as there are fit on the page)
     body.append(l, r);
   }
 
