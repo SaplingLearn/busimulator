@@ -267,7 +267,7 @@ const dist = (ring, p) => { const c = middle(ring); return Math.hypot(c[0] - p.x
 export const onMap = (t, b) => { const m = (t.w ?? 1) / 2 + 1.5; return !t.model && t.x > b.minX + m && t.x < b.maxX - m && t.z > b.minZ + m && t.z < b.maxZ - m; };
 /** Is (x, z) on a playing field or on the hard ground of a court? No tree, bin or bird belongs there. */
 export function onField(x, z) {
-  const p = sportsPlan(); field_ ??= [...FIELDS.filter((f) => !IN_MODELS.includes(f.area)).map((f) => f.ring), ...p.paint.filter((q) => q.c.startsWith('court') || q.c === 'fieldTurf').map((q) => q.ring)].map((r) => { const X = r.filter((_, i) => !(i % 2)), Z = r.filter((_, i) => i % 2); return { r, x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) }; });
+  const p = sportsPlan(); field_ ??= [...FIELDS.filter((f) => !IN_MODELS.includes(f.area)).map((f) => f.ring), ...p.paint.filter((q) => q.c.startsWith('court') || q.c === 'fieldTurf' || q.c === 'trackRubber').map((q) => q.ring)].map((r) => { const X = r.filter((_, i) => !(i % 2)), Z = r.filter((_, i) => i % 2); return { r, x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) }; });
   return field_.some((f) => x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1 && within(f.r, x, z));
 }
 let field_ = null;
