@@ -647,7 +647,7 @@ def atrium_lights(H):
         for du in (-0.45, 1.35 - 2.6):
             x = u + du
             if r.rect[0] + 0.35 < x < r.rect[2] - 0.35:
-                I.put(r, "cds_bench", x, 1.95, 90 if (n + (du < -1)) % 2 else 270, y=y)
+                I.put(r, "cds_bench", x, 1.95, 270 if du < -1 else 90, y=y)     # back to back: legs need the room before them
                 if rng.random() < 0.45:
                     I.put(r, "laptop", x, 1.5 + 0.5 * rng.random(), 90, y=y + 0.45, loose=True)
         x = u + 0.35
