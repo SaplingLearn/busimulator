@@ -564,9 +564,13 @@ class Plan:
                 done = False
                 for x in got:
                     done = done or self._way(c, x, "fire", None, None, into=x)
+                if not done and not c.joined:               # a landing with a flight up and one down: all of it is the way to a stair
+                    done = any(self._way(c, x, "fire", None, None, into=x, landing=True) for x in got)
                 if not done and not c.joined:
                     got = sorted((x for x in live if x is not c and free(c, x)), key=lambda x: -self._share(c.ring, x.ring))
-                    any(self._way(c, x, "fire", None, None, into=x) for x in got if self._share(c.ring, x.ring) > 1.2)
+                    done = any(self._way(c, x, "fire", None, None, into=x) for x in got if self._share(c.ring, x.ring) > 1.2)
+                    if not done:
+                        self.I.error(f"{c.name} on {F.k}: no place for a door on this landing")
         waiting = [c for c in live if not way(c) and not stair(c)]
         for c in waiting:
             if not c.o.get("to") and (any(way(x) for x in c.joined) or any(c.name in q[:2] for q in F.links)):
@@ -598,8 +602,9 @@ class Plan:
                 if any(self._way(c, x, c.o.get("door", self.uses[c.use].get("door", "door"))) for x in got):
                     c.o["alone"] = False
 
-    def _way(self, a, b, kind, at=None, w=None, into=None, far=None, **o):
-        """A way between two cells where there is room for it on both sides: False when there is none."""
+    def _way(self, a, b, kind, at=None, w=None, into=None, far=None, landing=False, **o):
+        """A way between two cells where there is room for it on both sides: False when there is none. landing: on the side it does
+        not open to it may lead straight on to the free ground before a stair."""
         I, L = self.I, self.look
         A, B = a.room, b.room
         if kind == "all":
@@ -640,7 +645,7 @@ class Plan:
                         continue
                     if best is not None and cost >= best[0]:
                         continue
-                    if self._blocked(A, e1, x, w, swing if into is A else 0.5) or self._blocked(B, e2, (c[0] - s[0]) * g[0] + (c[1] - s[1]) * g[1], w, swing if into is B else 0.5):
+                    if self._blocked(A, e1, x, w, swing if into is A else 0.5, landing and into is not A) or self._blocked(B, e2, (c[0] - s[0]) * g[0] + (c[1] - s[1]) * g[1], w, swing if into is B else 0.5, landing and into is not B):
                         continue
                     best = (cost, c[axis], c)
         if not best:
@@ -667,8 +672,8 @@ class Plan:
         b.o.setdefault("doors", []).append(c)
         return True
 
-    def _blocked(self, r, e, t, w, deep):
-        """Would a way at t on wall e of room r meet another one, a stair or a door's swing?"""
+    def _blocked(self, r, e, t, w, deep, landing=False):
+        """Would a way at t on wall e of room r meet another one, a stair or a door's swing? landing: the free ground before a stair is none."""
         p, q, L, d, n = r.edge(e)
         for t0, t1, y0, y1, o in r.openings[e]:
             if t - w / 2 < t1 + 0.2 and t + w / 2 > t0 - 0.2:
@@ -676,6 +681,8 @@ class Plan:
         P = lambda s, k: (p[0] + d[0] * s + n[0] * k, p[1] + d[1] * s + n[1] * k)
         ring = [P(t - w / 2, 0.02), P(t + w / 2, 0.02), P(t + w / 2, deep), P(t - w / 2, deep)]
         for z, y0, y1, what in (*self.I.zones, *self.I.solids):
+            if landing and what.startswith("the way to the stair"):
+                continue
             if y1 > r.y + 0.1 and y0 < r.y + 1.9 and _checks.overlap(ring, z, 0.02):
                 return True
         return False

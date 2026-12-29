@@ -13,6 +13,7 @@
 //             and out again, without a jump
 //   floors    from the front door on foot and by lift: every room of every floor can be reached, and
 //             nobody falls or gets out by another way than a door
+//             every storey a stair passes has a way off its landing
 //   homes     in a residence of the university no student's room and no flat can be entered (tools/interiors/residences.json)
 //   next door from one building into the next through the ways between them, and back
 //   light     every room has some by day or from lamps, and lamps when it is dark
@@ -230,6 +231,8 @@ for (const [ref, bytes, doors] of index.buildings) {
   const locked = (r) => { const ways = b.ports.filter((o) => (o.a === r.i || o.b === r.i) && o.kind !== 'window'); return ways.length > 0 && ways.every((o) => o.kind === 'door' && o.door?.state === 'shut'); };
   const lost = b.rooms.filter((r) => !reached.has(r.i) && !locked(r));
   check(!lost.length, `${ref}: every room can be walked to`, lost.length ? `not ${lost.slice(0, 6).map((r) => `${r.name} on floor ${b.floors[r.floor].k}`).join(', ')}${lost.length > 6 ? ` and ${lost.length - 6} more` : ''}` : `${b.rooms.length} rooms on ${b.floors.length} floors, ${seen.size} places`);
+  const bare = b.rooms.filter((r) => r.use === 'stair' && !b.ports.some((o) => o.kind !== 'window' && (o.a === r.i || o.b === r.i)));
+  check(!bare.length, `${ref}: every landing of a stair has a door to its storey`, bare.map((r) => r.name).join(', '));
   check(!outsideAt, `${ref}: no way out but the doors`, outsideAt ? `out at u, v, y = ${outsideAt.map((v) => v.toFixed(2)).join(', ')}` : '');
 
   // ---- light
