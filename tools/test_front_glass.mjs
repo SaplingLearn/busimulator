@@ -77,7 +77,8 @@ for (const [p, kit] of asked) {
 const houses = all.length;
 ok(asked.length > 100 && wrong < asked.length * 0.05, `${wrong} of ${asked.length} wide panes find another kind of room`);
 ok(bare.length < 40, `rooms without a wall or a floor: ${bare.length}: ${bare.slice(0, 20).join(', ')}`);
-ok(real > blank * 3, `only ${Math.round(real)} m2 of glass have their room behind them, ${Math.round(blank)} a wall (node tools/bake_fronts.mjs --blanks)`);
+// (it was 3 while glass counted by its middle only; since 29 December 2026 what stands beside a door counts too: 31,266 to 10,473 m2)
+ok(real > blank * 2.9, `only ${Math.round(real)} m2 of glass have their room behind them, ${Math.round(blank)} a wall (node tools/bake_fronts.mjs --blanks)`);
 for (const [name, kit] of [['bicycle shop', 'bikes'], ['bakery and cafe 0', 'bakery'], ['lobby 0', 'lounge'], ['bedroom 0b', null], ['laundry -1', null], ['dining hall 0', 'dining'], ['staff kitchen -1', null], ['vestibule', 'entry'], ['stair hall 0', 'entry'], ['living room 0', 'parlour'], ['noodle bar', 'takeaway'], ['corner store 0', 'grocer'], ['cellar store -1', null]]) ok(kitFor({ name, use: '' }) === kit, `${name}: ${kitFor({ name, use: '' })}`);
 ok(panes > 300, `only ${panes} panes in ${houses} houses`);
 console.log(`front glass: ${checks} checks, ${panes} panes of ${houses} houses; ${Math.round(real)} m2 of glass with the real room behind them, ${Math.round(blank)} m2 with a wall (without the residences); ${file.looks.length} looks, ${image.width} x ${image.height} cells, ${(JSON.stringify(file).length / 1024).toFixed(1)} kB, ${wrong} of ${asked.length} wide panes with a neighbour's kind, ${bare.length} rooms without colours`);
