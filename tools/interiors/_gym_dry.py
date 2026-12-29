@@ -584,7 +584,11 @@ def studios(H):
             H.band(r.mesh, "gy_ink", (u0 + 0.5, v), (u1 - 0.5, v), 0.02, r.y + 0.016)
         I.put(r, "mats_stack", u0 + 0.9, v1 - 0.9, 0, tint=tint)
         H.lamps(r, (u0 + 1.3, u1 - 1.3), (24.5, 28, 31.5), 0.9, "troffer")
-    I.ceil_put(H["studio 1"], "bag_punch", 1.7, 24.6), I.ceil_put(H["studio 1"], "bag_punch", 4.1, 24.6)
+    r = H["studio 1"]
+    low = r.h - 2.6                                          # the bags are 2 m long and end 0.6 m over the floor: under a high ceiling on a longer chain
+    for u in (1.7, 4.1):
+        I.ceil_put(r, "bag_punch", u, 24.6, drop=low)
+        I.item(r, (u - 0.012, 24.588, 2.6, u + 0.012, 24.612, r.h), "steel_dark", solid=False)
     r = H["studio 5"]
     for u in (44.0, 46.2, 48.4):
         for v in (11.0, 14.0, 21.5, 24.4):
