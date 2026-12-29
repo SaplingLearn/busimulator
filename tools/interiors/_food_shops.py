@@ -61,7 +61,7 @@ def bagels(D):
     D.wall("east_board_cup", "mid", D.side("left"), front=0, tint="#5A2D22"), D.wall("fridge_drinks", "any", D.side("right"), front=0.5, tint="#5A2D22"), D.wall("trash_station", "any", D.side("right"), front=0.5, tint="#5A2D22")
     D.pictures(2, ("picture_landscape", "picture_set"), D.side("left") + D.side("right"))
     D.wall("plant_floor", "corner", D.side("front"), front=0, tint="#5A2D22")
-    D.look["wood"] = "#5A2D22"
+    D.look = {**D.look, "wood": "#5A2D22"}
     ends(D)
 
 
@@ -80,7 +80,7 @@ def thai(D):
     lamps(D, "downlight", [(u0 + 1.6, v1 - 1.2), (u0 + 3.8, v1 - 1.2)])
     D.pictures(2, ("picture_abstract", "picture_landscape"), D.side("left") + D.side("right"))
     D.wall("plant_palm", "corner", D.side("front"), front=0, tint="#C9982F"), D.wall("flats_shelf_show", "corner", D.side("right"), front=0.1, tint="#6B2F1E")
-    D.look["wood"] = "#6B2F1E"
+    D.look = {**D.look, "wood": "#6B2F1E"}
     ends(D)
 
 
@@ -209,7 +209,7 @@ def doughnuts(D):
         table(D, "table_cafe_square", u0 + u, v0 + v, 0, "chair_stack", 2, (("east_donuts", -0.05, 0.1), ("cup_paper", 0.22, 0)) if i % 2 == 0 else (("cup_paper", 0.1, 0.1), ("cup_paper", -0.1, -0.1)), _tint="#F4EBDD", tint=("#F07A22", "#D83A84")[i % 2])
     lamps(D, "pendant_dome", [(u1 - 0.7, v0 + 2.6), (u1 - 0.7, v0 + 4.5), (u0 + 1.1, v0 + 3.7)], "#F07A22")
     D.wall("trash_station", "any", D.side("left"), front=0.4, tint="#D83A84"), D.wall("poster", "any", D.side("left"), front=0, tint="#D83A84"), D.wall("poster", "any", D.side("left"), front=0, tint="#F07A22")
-    D.look.update(shop_lamp="downlight", wood="#D83A84")
+    D.look = {**D.look, "shop_lamp": "downlight", "wood": "#D83A84"}
 
 
 def burgers(D):
@@ -229,7 +229,7 @@ def burgers(D):
     lamps(D, "downlight", [(u1 - 0.9, v0 + 1.4), (u1 - 0.9, v0 + 3.6), (u1 - 3.0, v0 + 2.6)])
     D.wall("east_board_burger", "any", D.side("left") + D.side("back"), front=0), D.wall("poster", "any", D.side("back"), front=0, tint="#F8C51C")
     D.wall("trash_station", "any", D.side("back"), front=0.4, tint="#C9211E")
-    D.look["wood"] = "#C9211E"
+    D.look = {**D.look, "wood": "#C9211E"}
     ends(D, hooks=())
 
 
@@ -250,7 +250,7 @@ def tandoor(D):
     lamps(D, "east_lantern", [(u1 - 0.8, v0 + v) for v in (2.9, 4.75, 6.6)] + [(u0 + 0.8, v0 + v) for v in (4.2, 6.2)] + [(u0 + 2.2, v0 + 1.3)], "#B8863C")
     D.wall("picture_abstract", "any", D.side("left"), front=0, tint="#C9A24B"), D.wall("east_mirror", "any", D.side("left"), front=0, tint="#C9A24B")
     D.wall("plant_palm", "corner", D.side("front"), front=0, tint="#B8863C")
-    D.look.update(shop_lamp="downlight", wood="#4A2E22")
+    D.look = {**D.look, "shop_lamp": "downlight", "wood": "#4A2E22"}
 
 
 def taproom(D):
@@ -275,7 +275,7 @@ def taproom(D):
     table(D, "table_cafe", u0 + 2.4, v0 + 1.4, 90, "chair_bentwood", 2, (("east_pitcher", 0, 0),), _tint="#6B4630", tint="#3E2A20", tint2="#3E2A20")
     lamps(D, "pendant_cone", [(u1 - 1.9, v1 - 1.4 - 1.5 * i) for i in range(5)] + [(u0 + 0.6, v0 + v) for v in (3.6, 5.9, 8.2)], "#B0904E")
     D.wall("flats_menu", "mid", D.side("back"), front=0, y=-0.2), D.wall("poster", "any", D.side("left"), front=0, tint="#C9982F"), D.wall("picture_set", "any", D.side("left"), front=0), D.wall("coat_hooks", "any", D.side("left"), front=0.2, tint="wood")
-    D.look.update(shop_lamp="downlight", wood="#3E2A20")
+    D.look = {**D.look, "shop_lamp": "downlight", "wood": "#3E2A20"}
 
 
 def kenmore_corner(I, b, s):

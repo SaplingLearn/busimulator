@@ -43,7 +43,7 @@ def hotel_lobby(D):
     lamps(D, "chandelier", [(u0 + 4.0, v0 + 5.0), (u0 + 9.3, v0 + 3.4), (u0 + 14.6, v0 + 3.4)])
     lamps(D, "pendant_drum", [(u0 + 6.0, v1 - 2.0), (u0 + 7.8, v1 - 2.0), (u0 + 14.6, v0 + 8.2), (u0 + 11.0, v0 + 8.2)], "#E9DFC9")
     lamps(D, "downlight", [(u0 + u, v0 + v) for u in (2.0, 5.5, 12.0, 16.5) for v in (1.8, 6.4, 10.4)])
-    D.look["wood"] = WOOD
+    D.look = {**D.look, "wood": WOOD}
     ends(D, hooks=())
 
 
