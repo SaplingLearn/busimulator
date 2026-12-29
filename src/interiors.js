@@ -274,7 +274,7 @@ export function createInteriors(ctx, target, say = () => null) {
     h.steps = null;
     const I = h.inside;
     I.fronts = I.world.entries.map((e) => I.world.prepare(e, doors.find((d) => d.ref === I.ref && d.port === e.port.i)?.run ?? 0,
-      (x, z) => { const [a, c] = I.toWorld(x, z), f = deckFeet(a, I.data.down, c); return collision.isFree(a, c, player.radius ?? 0.35, f, f + 1.75); }, (x, z) => landY(...I.toWorld(x, z))));
+      (x, z) => { const [a, c] = I.toWorld(x, z), f = deckFeet(a, I.data.down, c); return collision.isFree(a, c, player.radius ?? 0.35, f, f + 1.75); }, (x, z) => landY(...I.toWorld(x, z)), collision.stepAt && ((x, z) => collision.stepAt(...I.toWorld(x, z)))));
     inner.add(I.group);
     I.group.visible = false;
     I.group.updateMatrixWorld(true);

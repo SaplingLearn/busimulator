@@ -14,6 +14,8 @@ const DROP = 1.2;               // m: nobody walks off anything higher
 const LIP = 0.06;               // m: how far a threshold reaches into the rooms beside it
 const FRONT_FREE = 0.9;         // m of pavement in front of the last step that belong to an open front door
 
+const TREAD = 0.04; // m between two heights of a flight before a door
+
 export function createWorld(b, kit) { const s = worldSteps(b, kit); let r; do r = s.next(); while (!r.done); return r.value; }
 /** The same in pieces: every yield is a place to stop. */
 export function* worldSteps(b, kit) {
@@ -303,7 +305,20 @@ export function* worldSteps(b, kit) {
     return { d: -((x - mx) * o.n[0] + (z - mz) * o.n[1]), s: (x - mx) * -o.n[1] + (z - mz) * o.n[0] };
   }
   /** The height of the way up to a front door, d metres in front of it. */
-  const approach = (e, d) => (e.foot ?? b.down) + (e.port.y0 - (e.foot ?? b.down)) * (e.rise > 0.3 ? Math.min(1, Math.max(0, 1 - (d - 0.5) / Math.max(0.3, e.rise - 0.35))) : Math.max(0, 1 - d / 0.4));
+  const ramp = (e, d) => (e.foot ?? b.down) + (e.port.y0 - (e.foot ?? b.down)) * (e.rise > 0.3 ? Math.min(1, Math.max(0, 1 - (d - 0.5) / Math.max(0.3, e.rise - 0.35))) : Math.max(0, 1 - d / 0.4));
+  /** The height of the ground d metres before a front door: of the steps as they are built where they are known, else an even slope. */
+  const approach = (e, d) => (e.treads && d > 0 ? e.treads[Math.min(e.treads.length - 1, Math.round(d / TREAD))] : ramp(e, d));
+  /** treads(x, z) -> how high a step stands there, 0 beside them. Only a flight that leads up to the door itself counts. */
+  function flightOf(e, treads, mx, mz) {
+    const o = e.port, at = [];
+    if (o.y0 < 0.25 || e.foot || !(e.rise > 0.3)) return null;
+    for (let i = 0; i * TREAD <= e.rise + 0.8; i++) at.push(treads(mx - o.n[0] * i * TREAD, mz - o.n[1] * i * TREAD));
+    const top = at.findIndex((h) => h > 0);
+    if (top < 0 || top * TREAD > 0.5 || Math.abs(at[top] - o.y0) > 0.2) return null;
+    at.fill(at[top], 0, top);
+    for (let i = 1; i < at.length; i++) if (at[i] > at[i - 1] + 0.01 || at[i - 1] - at[i] > 0.45) return null; // not one flight down
+    return at[at.length - 1] < 0.3 ? at : null;
+  }
   /** Does an open front door look after somebody at (x, z)? */
   function inFront(e, x, z, slack = 0) {
     const { d, s } = atEntry(e.port, x, z);
@@ -344,12 +359,13 @@ export function* worldSteps(b, kit) {
    * The steps answer (e.run) from a little further out than the street lets a body come, or one would stick
    * between the two; the ground rises over e.rise.
    */
-  function prepare(e, steps, free, land = null) {
+  function prepare(e, steps, free, land = null, treads = null) {
     const o = e.port, mx = (o.pb[0][0] + o.pb[1][0]) / 2, mz = (o.pb[0][1] + o.pb[1][1]) / 2;
     { const low = land?.(mx - o.n[0], mz - o.n[1]) ?? 0; e.foot = !b.down && low < -1.2 ? low : b.down; } // a door on low ground of a house that stands on the pavement
     e.door = o.door; e.run = e.rise = steps; e.reach = Infinity; e.free = free;
     for (let s = 0.1; s < 9; s += 0.1) if (free(mx - o.n[0] * s, mz - o.n[1] * s)) { e.reach = s; break; }
     if (e.reach < 9) { e.rise = Math.max(steps, e.reach - 0.3); e.run = Math.max(steps, e.reach + 0.05); }
+    e.treads = treads && flightOf(e, treads, mx, mz);
     return e;
   }
   return { b, walls, solids, entries, addFolk, dropFolk, near: nearTo, passable, inHole, roomAt, portAt, placeAt, ground, resolve, ray, atEntry, approach, inFront, onSteps, step, prepare, beyond };

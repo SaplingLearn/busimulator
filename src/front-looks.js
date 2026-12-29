@@ -64,12 +64,30 @@ export function coloursOf(b, room) {
  * Each: a pane as put() takes it, and room: the room's number, or -1 where there is none within DEPTH.
  */
 const DEPTH = [1, 2, 3.2, 4.6, 6.5];
+/** The parts of the windows' width that no opening of the inside stands behind: glass on both sides of a door is two parts. */
+function closed(windows, panes) {
+  const out = [];
+  for (const [ax, ay, bx, by, low, high] of windows) {
+    const l = Math.hypot(bx - ax, by - ay), tx = (bx - ax) / l, tz = -(by - ay) / l, y = (low + high) / 2, open = [];
+    for (const p of panes) {
+      const dx = p.x - ax, dz = p.z + ay, at = dx * tx + dz * tz;
+      if (y > p.y0 - 0.2 && y < p.y1 + 0.2 && Math.abs(dx * tz - dz * tx) < 1.2 && Math.abs(p.nx * tx + p.nz * tz) < 0.5) open.push([at - p.r - 0.1, at + p.r + 0.1]);
+    }
+    open.sort((a, b) => a[0] - b[0]);
+    let from = 0;
+    for (const [a, b] of [...open, [l, l]]) {
+      const to = Math.min(l, a);
+      if (to - from > (open.length ? 0.6 : 0)) out.push([ax + tx * from, ay - tz * from, ax + tx * to, ay - tz * to, low, high]);
+      from = Math.max(from, b);
+    }
+  }
+  return out;
+}
 export function blanksOf(b, windows, panes) {
   const cos = Math.cos(b.yaw), sin = Math.sin(b.yaw), top = Math.max(...b.rooms.map((r) => r.y)) + 2.5, out = [];
-  for (const [ax, ay, bx, by, low, high] of windows) {
+  for (const [ax, ay, bx, by, low, high] of closed(windows, panes)) {
     const l = Math.hypot(bx - ax, by - ay), y = (low + high) / 2, x = (ax + bx) / 2, z = -(ay + by) / 2, tx = (bx - ax) / l, tz = -(by - ay) / l;
     if (l * (high - low) < 1.2 || low > top || y < b.down + 0.3) continue;
-    if (panes.some((p) => y > p.y0 - 0.2 && y < p.y1 + 0.2 && Math.abs((x - p.x) * p.nx + (z - p.z) * p.nz) < 1.2 && Math.abs((x - p.x) * p.nz - (z - p.z) * p.nx) < p.r + 0.1)) continue;
     let room = -1, nx = tz, nz = -tx;
     search: for (const d of DEPTH) for (const s of [1, -1]) {
       const dx = x - s * tz * d - b.x, dz = z + s * tx * d - b.z, u = dx * cos - dz * sin, v = dx * sin + dz * cos;
