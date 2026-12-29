@@ -137,6 +137,7 @@ def uses(rooms, s, top, rng, fire):
                 r.use("cellar stairs" if k < 0 else "landing", "cellar" if k < 0 else "hall", S.landing, kind=kind if k >= 0 else "cellar")
         elif z in ("passage", "wingpass"):
             r.use("passage", "cellar" if k < 0 else "hall", S.hall, seat=False, coats=False)
+    large = [("games room", "room", S.games), ("laundry", "kitchen", S.laundry, 2)]
     for k in sorted({r.k for r in rooms}):
         rs = [r for r in rooms if r.k == k and not r.job]
         if k < 0:
@@ -149,15 +150,15 @@ def uses(rooms, s, top, rng, fire):
                 else:
                     r.use("store", "cellar", S.store)
         elif flats:
-            _flat(rs, k, use, rng, fire)
+            _flat(rs, k, use, rng, fire, large)
         elif use == "H1":
-            _family(rs, k, top, s, rng, fire)
+            _family(rs, k, top, s, rng, fire, large)
         elif use == "D":
-            _dormitory(rs, k, flags, rng, fire)
+            _dormitory(rs, k, flags, rng, fire, large)
         elif use == "O":
             _offices(rs, k, top, s, rng, fire)
         else:
-            _shared(rs, k, top, rng, fire)
+            _shared(rs, k, top, rng, fire, large)
     for r in rooms:
         if not r.job:
             r.use("closet", "bed", S.closet) if r.area < 9 or not r.light else r.use("study", "room", S.study)
@@ -176,11 +177,10 @@ def _take(rs, *zones, least=0.0, light=None, small=False):
     return min(left, key=lambda r: r.area) if left else None
 
 
-def _spares(rs):
+def _spares(rs, large):
     """What is left over: closets where it is dark, small rooms with a window for work, and where a dark one is too large for a
-    closet a games room, a laundry, a store."""
+    closet a games room, a laundry (large: what the house has not got yet, one of each), a store."""
     S = _sets
-    large = [("games room", "room", S.games), ("laundry", "kitchen", S.laundry, 2)]
     for r in rs:
         if not r.job:
             if r.light and r.area > 4 and r.narrow > 1.5:
@@ -199,7 +199,7 @@ def _baths(rs, n, shared=0):
             done += 1
 
 
-def _flat(rs, k, use, rng, fire):
+def _flat(rs, k, use, rng, fire, large):
     """One flat a floor."""
     S = _sets
     front, others = _take(rs, "front"), [r for r in rs if r.zone != "front"]
@@ -225,10 +225,10 @@ def _flat(rs, k, use, rng, fire):
             front.use("living room", "best", S.living, desk=True, tv=True)
         else:
             front.use("living room", "best", S.living, **lit, desk=student)
-    _spares(rs)
+    _spares(rs, large)
 
 
-def _family(rs, k, top, s, rng, fire):
+def _family(rs, k, top, s, rng, fire, large):
     """A house of one family (or of whoever the look says)."""
     S, music = _sets, s["look"] in ("S10", "S12")
     get = lambda *z, **o: _take(rs, *z, **o)
@@ -260,7 +260,7 @@ def _family(rs, k, top, s, rng, fire):
             elif k == 2:
                 f.use("family room", "room", S.living, tv=True)
             else:
-                f.use("games room" if s["look"] == "S7" else "library", "room", S.games if s["look"] == "S7" else S.library)
+                f.use(*(large.pop(0) if s["look"] == "S7" and large and large[0][0] == "games room" else ("library", "room", S.library)))
         h = get("hallroom")
         if h and h.area > 4:
             h.use(*(("study", "room", S.study) if k == 1 else ("child's room", "bed", S.child) if k < 4 and h.area > 5.5 else ("store", "bed", S.store)))
@@ -268,10 +268,10 @@ def _family(rs, k, top, s, rng, fire):
         for r in sorted((r for r in rs if not r.job and r.area > 7.5 and r.light), key=lambda r: -r.area):
             r.use(*(("child's room", "bed", S.child) if (k + n) % 2 and k < top else ("guest room" if k == top else "bedroom", "bed", S.bedroom)))
             n += 1
-    _spares(rs)
+    _spares(rs, large)
 
 
-def _dormitory(rs, k, flags, rng, fire):
+def _dormitory(rs, k, flags, rng, fire, large):
     S = _sets
     if k == 0:
         f, b = _take(rs, "front"), _take(rs, "back", "rear")
@@ -287,7 +287,7 @@ def _dormitory(rs, k, flags, rng, fire):
             continue
         n = 3 if r.area > 25 else 2 if r.area > 11.5 else 1
         r.use(("single", "double", "triple")[n - 1] + " room", "bed", S.dorm, n)
-    _spares(rs)
+    _spares(rs, large)
 
 
 def _offices(rs, k, top, s, rng, fire):
@@ -320,7 +320,7 @@ def _offices(rs, k, top, s, rng, fire):
             r.use("store", "bed", S.store)
 
 
-def _shared(rs, k, top, rng, fire):
+def _shared(rs, k, top, rng, fire, large):
     """A house that a group of people shares."""
     S = _sets
     f = _take(rs, "front")
@@ -335,12 +335,12 @@ def _shared(rs, k, top, rng, fire):
                 r.use("library", "best", S.library)
     else:
         if f and k == top:
-            f.use("games room", "room", S.games)
+            f.use(*(large.pop(0) if large and large[0][0] == "games room" else ("library", "room", S.library)))
         _baths(rs, 2, shared=2)
         for r in rs:
             if not r.job and r.light and r.area > 5.5:
                 r.use("bedroom", "bed", *((S.dorm, 2) if r.area > 14 else (S.bedroom,)))
-    _spares(rs)
+    _spares(rs, large)
 
 
 def _cellar(rs, use, flags, rng):
