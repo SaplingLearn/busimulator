@@ -301,6 +301,18 @@ export function createInteriors(ctx, target, say = () => null) {
   // ---- walking ------------------------------------------------------------------------------------
   // What the player asks instead of the outdoors' collision while he is inside, or in the way that
   // belongs to an open front door (see setIndoors() in src/player.js).
+  /** The front door before which somebody at (x, z), feet at y, stands: of several the nearest, and none that lies a storey above or below. */
+  function frontAt(I, x, z, y, slack, open = null) {
+    const W = I.world;
+    let best = null, near = Infinity;
+    for (const f of I.fronts) {
+      if (open && !open(f) || !W.inFront(f, x, z, slack)) continue;
+      const { d, s } = W.atEntry(f.port, x, z), off = Math.abs(s) - f.port.w / 2;
+      if (off < near && Math.abs(y - W.approach(f, Math.max(0, d))) < LEVEL) { best = f; near = off; }
+    }
+    return best;
+  }
+  const LEVEL = 2, isOpen = (f) => f.door.want > 0 && f.reach < 9;
   const way = {
     walk: WALK, run: RUN, boom: BOOM,
     get feet() { return feet; },
@@ -309,9 +321,9 @@ export function createInteriors(ctx, target, say = () => null) {
       if (over) here = over.twin.in; // through the wall between two buildings: from here on the other one answers
       const I = here, W = I.world;
       const [lx, lz] = I.toLocal(x, z), [ox, oz] = I.toLocal(px, pz);
-      const e = I.fronts.find((f) => W.atEntry(f.port, lx, lz).d > 0 && W.inFront(f, lx, lz, 0.4));
+      const f = frontAt(I, lx, lz, feet, 0.4), e = f && W.atEntry(f.port, lx, lz).d > 0 ? f : null;
       let q = null;
-      if (e && W.roomAt(lx, feet + 0.9, lz) < 0) { // on the steps outside
+      if (e && !W.placeAt(lx, feet + 0.9, lz)) { // on the steps outside
         q = W.onSteps(e, lx, lz, ox, oz);
         if (!q) {
           const f = deckFeet(x, feet, z), r = collision.resolve(x, z, player.radius ?? 0.35, f, f + 1.75), [nx, nz] = I.toLocal(r.x, r.z);
@@ -329,8 +341,8 @@ export function createInteriors(ctx, target, say = () => null) {
       const dx = dir.x * I.cos - dir.z * I.sin, dz = dir.x * I.sin + dir.z * I.cos;
       const len = wanted + GAP * 2; // (not cut to BOOM here: src/player.js shortens it gently, or the view leaps forward at the door)
       let t0 = 0;
-      if (W.roomAt(x, p.y, z) < 0 && !W.portAt(x, p.y, z)) { // the chest is outside: does the boom go in at the door?
-        const e = I.fronts.find((f) => W.inFront(f, x, z, 0.4));
+      if (!W.placeAt(x, p.y, z)) { // the chest is outside: does the boom go in at the door?
+        const e = frontAt(I, x, z, feet, 0.4);
         if (!e) return outside(p, dir, 0, len);
         const o = e.port, k = dx * o.n[0] + dz * o.n[1], { d } = W.atEntry(o, x, z);
         const t = k > 1e-6 ? (d + 0.01) / k : Infinity;
@@ -401,10 +413,9 @@ export function createInteriors(ctx, target, say = () => null) {
       }
       I.moveDoors(dt);
       // ---- in or out
-      const on = I.fronts.find((e) => W.inFront(e, x, z, here === I ? 0.3 : 0) && e.door.want > 0 && e.reach < 9);
-      const r = W.roomAt(x, (here === I ? feet : p.y) + 0.9, z);
+      const on = frontAt(I, x, z, here === I ? feet : p.y, here === I ? 0.3 : 0, isOpen);
       if (here === I) {
-        room = r >= 0 ? r : W.portAt(x, feet + 0.9, z)?.a ?? -1;
+        room = W.placeAt(x, feet + 0.9, z)?.room ?? -1;
         if (room < 0 && !on) leave();
       } else if (!here && on && !past) { feet = p.y; enter(I); }
     }

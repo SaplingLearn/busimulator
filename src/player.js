@@ -414,7 +414,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (pos.x === stillX && pos.z === stillZ) return true;
     stillX = NaN;
     if (Math.hypot(pos.x - turnX, pos.z - turnZ) > STILL) turns = 0;
-    if (mx * stepX + mz * stepZ < 0 && turns++ === 0) { turnX = pos.x; turnZ = pos.z; }
+    if (mx * stepX + mz * stepZ < -1e-8 && turns++ === 0) { turnX = pos.x; turnZ = pos.z; } // (less is the last digit of a number, not a turn)
     if (mx * mx + mz * mz > 1e-8) { stepX = mx; stepZ = mz; } // (there may be a frame without a step between two turns)
     if (turns < STILL_TURNS) return false;
     stillX = pos.x; stillZ = pos.z; turns = 0;

@@ -125,6 +125,20 @@ export function* worldSteps(b, kit) {
     for (const o of b.ports) if (y > o.y0 - 0.02 && y < o.y1 + 0.02 && inHole(o, x, z)) return o;
     return null;
   }
+  const CRACK = 0.01, ROUND = [[CRACK, 0], [-CRACK, 0], [0, CRACK], [0, -CRACK]];
+  /** Where somebody at a point is: { x, z, room }, or null outside. An opening counts as the room before it; between an opening and a
+      room there may be a few millimetres that belong to neither (the bake rounds): then x and z are moved out of them. */
+  function placeAt(x, y, z) {
+    let room = roomAt(x, y, z);
+    if (room < 0) room = portAt(x, y, z)?.a ?? -1;
+    if (room >= 0) return { x, z, room };
+    for (const [a, c] of ROUND) {
+      room = roomAt(x + a, y, z + c);
+      if (room < 0) room = portAt(x + a, y, z + c)?.a ?? -1;
+      if (room >= 0) return { x: x + a, z: z + c, room };
+    }
+    return null;
+  }
   const blocks = (w) => (w.link ? !w.link.twin : !w.door || w.door.open < 0.55);
 
   /** The floor under (x, z) for feet at y, or null when there is none. */
@@ -213,8 +227,24 @@ export function* worldSteps(b, kit) {
       }
       if (t0 < t1 && t0 > 0) stop = Math.min(stop, t0);
     }
+    const from = placeAt(x, y, z);
+    if (!from) return { t: 0, out: false };
+    x = from.x; z = from.z;
     let hole = portAt(x, y, z), at = hole ? -1 : roomAt(x, y, z), t = 0;
-    if (!hole && at < 0) return { t: 0, out: false };
+    // Between two storeys (the eye of a stair) a floor's thickness has sides too: where the ray leaves the hole, it ends.
+    const through = (v, up) => {
+      const to = b.rooms[up ? v.hi : v.lo], end = ((up ? to.y : to.y + to.h) - y) / dy;
+      const side = Math.min(dx > 0 ? (v.x1 - x) / dx : dx < 0 ? (v.x0 - x) / dx : Infinity, dz > 0 ? (v.z1 - z) / dz : dz < 0 ? (v.z0 - z) / dz : Infinity);
+      return side < end ? -side : end; // negative: ends there
+    };
+    if (!hole && y < b.rooms[at].y - 0.02) { // he starts inside that thickness
+      const v = b.voids.find((q) => q.hi === at && y > q.y0 - 0.02 && y < q.y1 + 0.02 && inRect(q, x, z));
+      if (v) {
+        const e = dy ? through(v, dy > 0) : through(v, true);
+        if (!dy || e <= 0) return { t: Math.max(0, Math.min(stop, dy ? -e : Math.min(dx > 0 ? (v.x1 - x) / dx : dx < 0 ? (v.x0 - x) / dx : Infinity, dz > 0 ? (v.z1 - z) / dz : dz < 0 ? (v.z0 - z) / dz : Infinity))), out: false };
+        t = e; at = dy > 0 ? v.hi : v.lo;
+      }
+    }
     for (let hop = 0; hop < 16; hop++) {
       if (t >= stop) break;
       if (hole) { // through the wall: out by one of its two sides, or against the reveal
@@ -247,7 +277,7 @@ export function* worldSteps(b, kit) {
         if (u >= t - 1e-4 && u < best) {
           best = u; next = null;
           const v = r.voids.find((q) => (up ? q.lo : q.hi) === at && inRect(q, x + dx * u, z + dz * u));
-          if (v) next = { room: up ? v.hi : v.lo };
+          if (v) { const e = through(v, up); if (e < 0) best = Math.max(u, -e); else { best = Math.max(u, e); next = { room: up ? v.hi : v.lo }; } }
         }
       }
       t = Math.max(t, best);
@@ -285,11 +315,13 @@ export function* worldSteps(b, kit) {
    */
   function onSteps(e, x, z, px, pz) {
     const o = e.port, mx = (o.pb[0][0] + o.pb[1][0]) / 2, mz = (o.pb[0][1] + o.pb[1][1]) / 2;
-    const at = atEntry(o, x, z), wide = Math.max(0.1, o.w / 2 - RADIUS + (at.d < 0.35 ? 0.02 : 0.3));
+    // narrower towards the leaf, step by step: whoever comes at an angle is led in, not thrown back
+    const room = (d) => Math.max(0.1, o.w / 2 - RADIUS + 0.02 + 0.28 * Math.min(1, Math.max(0, (d - 0.35) / 0.4)));
+    const at = atEntry(o, x, z), wide = room(at.d);
     let { d, s } = at;
     if (d < e.run && Math.abs(s) > wide) { // past the side: a wall or a drop, unless one can walk on along the front there
       const from = atEntry(o, px, pz), k = Math.max(d, e.reach + 0.02);
-      if (from.d >= e.run || Math.abs(from.s) > wide + 0.01) return null;
+      if (from.d >= e.run || Math.abs(from.s) > room(from.d) + 0.01) return null;
       if (d > e.reach - 0.2 && e.free(mx - o.n[0] * k - o.n[1] * s, mz - o.n[1] * k + o.n[0] * s)) return null;
     }
     if (d < e.run) s = Math.min(wide, Math.max(-wide, s));
@@ -320,5 +352,5 @@ export function* worldSteps(b, kit) {
     if (e.reach < 9) { e.rise = Math.max(steps, e.reach - 0.3); e.run = Math.max(steps, e.reach + 0.05); }
     return e;
   }
-  return { b, walls, solids, entries, addFolk, dropFolk, near: nearTo, passable, inHole, roomAt, portAt, ground, resolve, ray, atEntry, approach, inFront, onSteps, step, prepare, beyond };
+  return { b, walls, solids, entries, addFolk, dropFolk, near: nearTo, passable, inHole, roomAt, portAt, placeAt, ground, resolve, ray, atEntry, approach, inFront, onSteps, step, prepare, beyond };
 }
