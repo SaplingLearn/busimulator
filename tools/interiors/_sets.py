@@ -7,6 +7,7 @@ D.rng decides between equal things, so two rooms with the same set differ.
 import math
 
 from ._builder import area as ring_area, rot_of
+from ._dress import rot
 
 LOOK = {
     "wood": "#8A5F3C", "wood2": "#6B4630", "cloth": "#5E6E7A", "cloth2": "#A5714B", "accent": "#A5392B", "rug": "#7A2230", "rug2": "#27345C", "metal": "#8F7A4E", "frame": "#5A3A22",
@@ -269,6 +270,7 @@ def study(D):
     D.wall("globe", "corner", front=0, tint="wood") if _some(D, 0.4) else None
     extras(D)
     plant(D)
+    more(D, "soft", "talk")
     D.lamp(D.look["ceiling"], n=1)
     fittings(D, pictures=2)
     return D.finish()
@@ -423,6 +425,54 @@ def washroom(D, n=2, showers=None):
     return D.finish()
 
 
+def more(D, *groups, over=30, each=24, most=5):
+    """A room much larger than one group of furniture needs gets others of its kind, spread over its length: "talk" a round
+    table with chairs, "soft" a sofa and two chairs round a low table, "read" a table to read at, "stock" shelves back to back."""
+    r = D.r
+    n = min(most, math.ceil((r.area - over) / each)) if r.area > over else 0
+    if n <= 0:
+        return
+    u0, v0, u1, v1 = r.rect
+    W, H = u1 - u0, v1 - v0
+    nu = max(1, min(n, round(math.sqrt(n * W / H))))
+    nv = math.ceil(n / nu)
+    def clear():
+        w = D._ways()
+        return None not in w and len(set(w)) <= 1
+    if not clear():
+        return
+    for k in range(n):
+        had = len(D.placed)
+        near = (u0 + W * (k % nu + 0.5) / nu, v0 + H * (k // nu + 0.5) / nv)
+        what = groups[k % len(groups)]
+        turn = (0, 90) if W > H else (90, 0)
+        if what == "soft":
+            m = D.middle(2.6, 2.9, turn, 0.3, near)
+            if m:
+                du, dv = rot((0, -0.95), m[2])
+                p = D.spot("sofa_2", m[0] + du, m[1] + dv, m[2], tint="cloth", tint2="wood")
+                t = D.at(p, "table_coffee", 0, 1.05, tint="wood")
+                for s in (-1, 1) if t else ():
+                    D.at(p, "chair_lounge", s * 0.6, 2.05, 180 - 12 * s, tint="cloth2", tint2="wood")
+        elif what == "stock":
+            m = D.middle(1.4, 1.2, turn, 0.55, near)
+            if m:
+                for s in (-1, 1):
+                    du, dv = rot((0, 0.26 * s), m[2])
+                    D.spot("shelf_stock", m[0] + du, m[1] + dv, m[2] + (0 if s > 0 else 180))
+        elif what == "read":
+            m = D.middle(2.4, 1.2, turn, 0.6, near)
+            t = D.spot("table_library", *m, tint="wood") if m else None
+            seats(D, t, "chair_library", 4, tint="leather", tint2="wood", ends=False)
+        else:
+            m = D.middle(1.15, 1.15, (0,), 0.65, near)
+            t = D.spot("table_round", *m, tint="wood") if m else None
+            seats(D, t, "chair_sled", 4, tint="cloth2")
+        if len(D.placed) > had and not clear():              # it would stand in somebody's way: then none of it
+            for p in D.placed[had:][::-1]:
+                D.drop(p)
+
+
 def bedroom(D, guest=False, fire=None):
     L, r = D.look, D.r
     if fire:
@@ -459,6 +509,7 @@ def bedroom(D, guest=False, fire=None):
     if _some(D, 0.4 + 0.3 * L["mess"]):
         D.wall(D.rng.choice(("laundry_basket", "shoes", "backpack", "suitcase", "shoes")), "corner", front=0)
     plant(D) if r.area > 13 else None
+    more(D, "soft", "talk", over=24)
     D.lamp("flush_dome" if r.h < 2.75 else L["ceiling"], n=1)
     fittings(D, pictures=1 + (r.area > 14))
     return D.finish()
@@ -477,6 +528,7 @@ def child(D):
     for _ in range(2):
         D.wall(D.rng.choice(("poster", "picture_abstract", "poster")), "any", front=0, tint="accent")
     D.wall("laundry_basket", "corner", front=0)
+    more(D, "talk", "soft", over=24)
     D.lamp("flush_dome", n=1)
     fittings(D, curtains="short", pictures=0)
     return D.finish()
@@ -554,6 +606,7 @@ def common(D, fire=None, piano=False):
     shelves(D, 2, "bookcase_wide")
     D.wall("bin_recycling" if r.area > 24 else "bin_swing", "corner", front=0)
     plant(D, 2)
+    more(D, "soft", "talk", over=45)
     D.lamp(L["ceiling"], n=2 if r.area > 18 else 1)
     fittings(D, pictures=2)
     return D.finish()
@@ -622,6 +675,7 @@ def store(D):
         D.wall("shelf_stock" if D.r.area > 3 else "shelf_wall", "any", y=0 if D.r.area > 3 else 1.4, front=0.4 if D.r.area > 3 else 0, tint="wood" if D.r.area <= 3 else None)
     for part in ("box_carton", "mop_bucket", "broom_set", "box_carton_small"):
         D.wall(part, "corner", front=0)
+    more(D, "stock", over=18, each=14, most=6)
     D.lamp("bulb_bare", n=max(1, math.ceil(D.r.area / 20)))  # (one bulb lights no store of 100 m2)
     fittings(D, curtains="roller", pictures=0, radiators=False)
     return D.finish()
@@ -743,6 +797,7 @@ def office(D, n=2, fire=None, meet=False):
     D.wall("whiteboard" if r.area > 15 else "noticeboard", "any", front=0, tint="wood")
     D.wall("coat_stand", "corner", front=0, tint="wood")
     plant(D)
+    more(D, "soft", "talk", over=36)
     D.lamp(L["ceiling"] if r.h > 2.8 else "troffer", n=1 if r.area < 14 else 2)
     fittings(D, curtains=L["curtains"] if L["curtains"] in ("slats", "roller") else "slats", pictures=1 + (r.area > 16))
     return D.finish()
@@ -772,6 +827,7 @@ def seminar(D, fire=None, big=True):
     D.wall("tv_wall", "any", front=0) if D.rng.random() < 0.6 else None
     shelves(D, 1)
     plant(D)
+    more(D, "talk", "soft", over=40)
     D.lamp(L["ceiling"] if r.h > 2.9 else "troffer", n=2)
     fittings(D, curtains="slats", pictures=1)
     return D.finish()
@@ -800,6 +856,7 @@ def reception(D, fire=None):
     D.wall("coat_stand", "corner", front=0, tint="wood")
     shelves(D, 1)
     plant(D, 2)
+    more(D, "soft", over=40)
     D.lamp(L["ceiling"], n=2 if r.area > 20 else 1)
     fittings(D, pictures=2)
     return D.finish()
@@ -818,6 +875,7 @@ def library(D):
     D.wall(L["armchair"], "corner", front=0.4, tint="cloth2", tint2="wood")
     D.wall("globe", "corner", front=0, tint="wood")
     plant(D)
+    more(D, "read", "soft")
     D.lamp(L["ceiling"], n=1 if r.area < 18 else 2)
     fittings(D, pictures=1)
     return D.finish()
@@ -854,6 +912,7 @@ def games(D):
     for _ in range(3):
         D.wall("poster", "any", front=0, tint=D.rng.choice(("accent", "cloth", "rug2")))
     D.wall("bin_swing", "corner", front=0)
+    more(D, "talk", "soft", over=36)
     D.lamp("pendant_school" if D.r.h > 2.9 else "strip_light", n=2)
     fittings(D, pictures=0)
     return D.finish()
