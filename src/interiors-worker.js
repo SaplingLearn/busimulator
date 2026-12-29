@@ -9,15 +9,17 @@ import { panesOf } from './glass-inside.js';
 import { frontRooms, makeInside } from './interiors-make.js';
 
 const jobs = new Map();
-let kit = null, runs = false;
+let kit = null, kitAt = '', runs = false;
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
 const buffers = (o) => [...new Set(Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer))];
+
+const furniture = () => get(kitAt).then(decodeKit).catch((e) => { kit = null; throw e; }); // (failed: the next house asks again)
 
 async function start(m) {
   const job = { ref: m.ref, job: m.job, steps: null };
   jobs.set(m.ref, job);
   try {
-    const [b, k] = await Promise.all([get(m.url).then(decodeBuilding), kit]);
+    const [b, k] = await Promise.all([get(m.url).then(decodeBuilding), kit ??= furniture()]);
     if (jobs.get(m.ref) !== job) return;
     const cos = Math.cos(b.yaw), sin = Math.sin(b.yaw), panes = panesOf(b, (x, z) => [b.x + x * cos + z * sin, b.z - x * sin + z * cos]);
     job.steps = makeInside(b, k, { empty: m.empty, front: frontRooms(b, m.eye, m.far, panes) });
@@ -48,5 +50,5 @@ pause.port1.onmessage = () => {
 function run() { if (!runs) { runs = true; next(); } }
 
 onmessage = ({ data }) => {
-  if (data.kit) { kit = get(data.kit).then(decodeKit); kit.catch(() => {}); } else if (data.stop) jobs.delete(data.stop); else start(data);
+  if (data.kit) { kitAt = data.kit; kit = furniture(); kit.catch(() => {}); } else if (data.stop) jobs.delete(data.stop); else start(data);
 };

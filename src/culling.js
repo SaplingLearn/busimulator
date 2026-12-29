@@ -338,6 +338,7 @@ export async function createCulling(ctx) {
   ctx.culling = api;
 
   globalThis.addEventListener?.('keydown', (e) => {
+    if (!import.meta.env?.DEV) return; // (not for players: F8 makes houses vanish)
     if (e.code === 'F7') { e.preventDefault(); debugTint = !debugTint; }
     if (e.code === 'F8') { e.preventDefault(); frozen = !frozen; }
   });

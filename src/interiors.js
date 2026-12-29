@@ -167,9 +167,11 @@ export function createInteriors(ctx, target, say = () => null) {
     for (const [ref, , list] of j.buildings) for (const [x, y, z, yaw, w, h, run, port] of list) doors.push({ ref, x, y, z, yaw, w, h, run, port });
   }).catch((e) => console.warn('interiors: no index', e.message));
 
+  /** The furniture, once for all houses; a download that failed is asked for again by the next house. */
+  const kitFile = (how) => get('kit.bin').then((f) => decodeKit(f, how)).then((k) => (kit = k)).catch((e) => { kitWanted = null; throw e; });
   function file(ref) {
     if (!files.has(ref)) {
-      kitWanted ??= get('kit.bin').then((f) => decodeKit(f, { faces: !maker })).then((k) => (kit = k));
+      kitWanted ??= kitFile({ faces: !maker });
       files.set(ref, Promise.all([get(`${ref.replace('/', '-')}.bin`).then((f) => decodeBuilding(f, maker ? { faces: false, pause: () => new Promise((r) => setTimeout(r, 12)) } : {})), kitWanted]).then(([b]) => b));
     }
     return files.get(ref);
@@ -180,7 +182,7 @@ export function createInteriors(ctx, target, say = () => null) {
     try {
       maker = new Worker(new URL('./interiors-worker.js', import.meta.url), { type: 'module' });
       maker.postMessage({ kit: new URL(`${BASE}kit.bin`, location.href).href });
-      maker.onerror = (e) => { console.warn('interiors: no worker:', e.message); maker = null; for (const h of houses.values()) if (!h.whole) again(h); };
+      maker.onerror = (e) => { console.warn('interiors: no worker:', e.message); maker = null; for (const h of [...houses.values()]) if (!h.whole) again(h); }; // (a copy: again() puts the same house in anew)
       maker.onmessage = ({ data: m }) => {
         const h = houses.get(m.ref);
         if (!h || h.job !== m.job) return; // dropped meanwhile
@@ -195,7 +197,7 @@ export function createInteriors(ctx, target, say = () => null) {
     const { ref, now } = h;
     if (h.inside && h.inside === here || h.inside?.fronts) return; // (it stands, only its people and some of its light are missing)
     h.inside?.dispose(); houses.delete(ref); files.delete(ref);
-    if (!kit?.quads) kitWanted = get('kit.bin').then(decodeKit).then((k) => (kit = k));
+    if (!kit?.quads) { kitWanted = kitFile(); kitWanted.catch(() => {}); }
     want(ref, false).now = now;
   }
   let jobs = 0;
@@ -207,7 +209,7 @@ export function createInteriors(ctx, target, say = () => null) {
     if (away) {
       const p = fixed ?? (params.has('view') ? camera.position : player.position);
       maker.postMessage({ ref, job: h.job, url: new URL(`${BASE}${ref.replace('/', '-')}.bin`, location.href).href, eye: { x: p.x, z: p.z }, far: LAST + 4, empty: !insiders });
-      file(ref).then((b) => { if (houses.get(ref) === h) { h.inside = new Inside(b, kit, uniforms, !insiders); begin(h); } }).catch((e) => { console.warn(`interiors: ${ref}: ${e.message}`); files.delete(ref); });
+      file(ref).then((b) => { if (houses.get(ref) === h) { h.inside = new Inside(b, kit, uniforms, !insiders); begin(h); } }).catch((e) => later(h, e));
       return h;
     }
     if (files.has(ref) && maker) files.delete(ref); // (that one came without its faces)
@@ -215,8 +217,14 @@ export function createInteriors(ctx, target, say = () => null) {
       if (houses.get(ref) !== h) return;
       h.inside = new Inside(b, kit, uniforms, !insiders);
       h.steps = h.inside.build();
-    }).catch((e) => { console.warn(`interiors: ${ref}: ${e.message}`); files.delete(ref); });
+    }).catch((e) => later(h, e));
     return h;
+  }
+  /** Its file did not come: forgotten after a moment, so that stream() asks for it again while one is near. */
+  function later(h, e) {
+    console.warn(`interiors: ${h.ref}: ${e.message}`);
+    files.delete(h.ref);
+    setTimeout(() => { if (houses.get(h.ref) === h && !h.inside) houses.delete(h.ref); }, 3000);
   }
   function drop(ref) {
     const h = houses.get(ref);
@@ -410,6 +418,11 @@ export function createInteriors(ctx, target, say = () => null) {
         }
         if (near && !past) { d.want = 1; d.hold = HOLD; } else if (d.want && (d.hold -= dt) <= 0) { d.want = 0; if (opened === d) opened = null; }
         if (front && inside && W.inHole(o, x, z, 0.1)) { d.want = 1; d.hold = HOLD; }
+        // nor does it shut between him and a camera that is still outside
+        if (front && inside && d.open > 0 && level) {
+          const [cx, cz] = I.toLocal(camera.position.x, camera.position.z), c = W.atEntry(o, cx, cz), { d: out } = W.atEntry(o, x, z);
+          if (c.d > -o.gap - 0.25 && c.d < 8 && Math.abs(c.s) < o.w / 2 + 1.5 && out > -o.gap - BOOM - 1) { d.want = 1; d.hold = Math.max(d.hold, 0.2); }
+        }
       }
       I.moveDoors(dt);
       // ---- in or out
@@ -630,6 +643,7 @@ export function createInteriors(ctx, target, say = () => null) {
   const rungs = [], stood = [];    // those of LADDER
   let looked = 0, less = false, spared = 0, counted = 0, high = 0;
   function spare() {
+    giveBack(); // (nothing to do, but after a picture that broke off)
     if (looked-- <= 0) { // now and then: some of them come later than the first room
       looked = 240; plain.length = soil.length = rungs.length = flat.length = 0;
       scene.traverse((o) => { if (o.isMesh && /^(vehicles-far|street-furniture|ground-low)$/.test(o.name || o.parent?.name)) flat.push(o); });

@@ -404,7 +404,7 @@ window.addEventListener('keydown', (e) => {
     setQuality(QUALITY_ORDER[(QUALITY_ORDER.indexOf(quality.name) + 1) % QUALITY_ORDER.length], true);
     quality.note = '';
   }
-  if (e.code === 'F4' && collision.debugGroup) {
+  if (import.meta.env?.DEV && e.code === 'F4' && collision.debugGroup) {
     e.preventDefault();
     if (!debugLines) { debugLines = collision.debugGroup(); debugLines.visible = false; scene.add(debugLines); }
     debugLines.visible = !debugLines.visible;
@@ -450,7 +450,8 @@ async function startBench() {
 const most = params.has('bench') ? 0 : Number(params.get('fps') ?? 60), due = steady ? steady.turn : createPace(most);
 let last = performance.now(), acc = 0, n = 0, firstFrame = true, atMenu = !!menu; // (its view: src/menu.js)
 function tick(now) {
-  if (!due(now)) { requestAnimationFrame(tick); return; }
+  requestAnimationFrame(tick); // first: whatever goes wrong in one picture, the next one comes
+  if (!due(now)) return;
   const began = performance.now();
   bench?.begin(began);
   if (steady?.changed) keepSteady();
@@ -542,7 +543,6 @@ function tick(now) {
   if (steady && playing && !view && !quality.pixelOverride && !document.hidden) steady.drawn(performance.now() - began);
   if (firstFrame) { firstFrame = false; mark('first-frame'); cooledDown(); }
   if (drawn) { const ok = drawn; drawn = null; if (turn || !ctx.life?.empty) screen.sign(); ok(); } // (pictures of empty streets are no sign of life)
-  requestAnimationFrame(tick);
 }
 // One preset down when frames stay slow (only while nobody chose a preset).
 function autoStep() {
