@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Campus Simulator</title>
+    <title>Proto Campus</title>
     <link rel="icon" href="data:," />
     <link rel="preload" href="/menu/campus.webp" as="image" type="image/webp" />
     <link rel="preload" href="/fonts/overpass.woff2" as="font" type="font/woff2" crossorigin />
@@ -160,7 +160,7 @@
     <button id="menu-open" type="button" hidden>Menu</button>
     <main id="loading" data-at="main">
       <img id="menu-picture" src="/menu/campus.webp" alt="" fetchpriority="high" />
-      <h1>Campus Simulator</h1>
+      <h1>Proto Campus</h1>
       <nav id="menu-side" aria-label="Menu">
         <button type="button" data-go="settings" aria-expanded="false">Settings</button>
         <button type="button" data-go="controls" aria-expanded="false">Controls</button>
@@ -200,7 +200,7 @@
       <div id="sign">
         <div id="menu">
           <div class="band">
-            <div id="menu-roll" aria-hidden="true"><div style="--i: 3"></div></div><span class="ingame">Campus Simulator</span>
+            <div id="menu-roll" aria-hidden="true"><div style="--i: 3"></div></div><span class="ingame">Proto Campus</span>
             <button id="menu-play" type="button" data-go="load"><b><span class="before">Play</span><span class="ingame">Resume</span></b><small id="menu-loaded">Loading</small></button>
           </div>
           <div class="strip">
@@ -228,7 +228,7 @@
       <p id="loading-say" class="heard" role="status"></p>
       <div role="alert"><div id="loading-trouble" hidden><p></p><button id="loading-again" type="button">Try again</button></div></div>
     </main>
-    <div id="credit"><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a><span class="more"> · Street records: <a href="https://data.boston.gov/" target="_blank" rel="noopener">City of Boston</a>, <a href="https://data.cambridgema.gov/" target="_blank" rel="noopener">City of Cambridge</a> · Land cover: <a href="https://www.mass.gov/info-details/massgis-data-2016-land-coverland-use" target="_blank" rel="noopener">MassGIS and NOAA</a> · Independent fan project, not affiliated with Boston University</span></span></div>
+    <div id="credit"><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a><span class="more"> · <a href="https://proto.boston" target="_blank" rel="noopener">Made by Proto</a> · Street records: <a href="https://data.boston.gov/" target="_blank" rel="noopener">City of Boston</a>, <a href="https://data.cambridgema.gov/" target="_blank" rel="noopener">City of Cambridge</a> · Land cover: <a href="https://www.mass.gov/info-details/massgis-data-2016-land-coverland-use" target="_blank" rel="noopener">MassGIS and NOAA</a> · Independent fan project, not affiliated with Boston University</span></span></div>
     <script>
       // What goes wrong before or beside the game's own script; src/loading.js uses it too.
       { // the graphics driver takes the picture away: without a word there would be an empty page

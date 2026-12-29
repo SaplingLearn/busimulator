@@ -1,6 +1,17 @@
 # Putting the game online
 
-Address: https://busim.saplinglearn.com (`routes` in `wrangler.jsonc`; Cloudflare account: Saplinglearn).
+Address: https://campus.proto.boston (`routes` in `wrangler.jsonc`; Cloudflare account: Saplinglearn). The old address,
+https://busim.saplinglearn.com, sends everybody on to the same page there.
+
+The address hangs on both Cloudflare accounts, because the game is in one and the domain `proto.boston` in the other
+(a plain CNAME between two accounts is refused, error 1014). If one of these is deleted, the address is down:
+
+| Where | What |
+|---|---|
+| Saplinglearn, zone `saplinglearn.com`, DNS | `campus-origin`, AAAA `100::`, proxied: the fallback origin, a stand-in with nothing behind it |
+| Saplinglearn, `saplinglearn.com`, SSL/TLS, Custom Hostnames | `campus.proto.boston` (Cloudflare for SaaS; renews the certificate) |
+| Saplinglearn, `saplinglearn.com`, Rules, Redirect Rules | `busim.saplinglearn.com` to `campus.proto.boston`, path and query kept |
+| Andres's account, zone `proto.boston`, DNS | `campus`, CNAME `campus-origin.saplinglearn.com`, DNS only (not proxied) |
 
 The game is static files on Cloudflare Workers (`wrangler.jsonc`, no Worker script). Workers Builds makes and publishes it
 on every push to `main`:

@@ -4,8 +4,12 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "busimulator",
   "compatibility_date": "2026-12-17",
-  // Cloudflare makes the DNS record and the certificate itself (the zone is in the same account)
-  "routes": [{ "pattern": "busim.saplinglearn.com", "custom_domain": true }],
+  // campus.proto.boston is a custom hostname of the zone saplinglearn.com (proto.boston itself is in another account), so it
+  // reaches the game by a route. The old address stays attached; a redirect rule of the zone sends it on. See docs/deploy.md.
+  "routes": [
+    { "pattern": "campus.proto.boston/*", "zone_name": "saplinglearn.com" },
+    { "pattern": "busim.saplinglearn.com", "custom_domain": true }
+  ],
   "workers_dev": true,
   "preview_urls": true,
   "assets": {
