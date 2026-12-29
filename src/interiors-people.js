@@ -57,6 +57,7 @@ function lookFor(k, staff, sport = 0) { // sport: 1 dressed to exercise, 2 in th
     const c = [0x2f3b57, 0x8f2f36, 0x3c3f45, 0xdedbd2, 0x3f6f8c, 0x55705c][k % 6];
     l.top = { kind: k % 5 === 0 ? 'longsleeve' : k % 5 === 1 ? 'tank' : 'tshirt', color: c, accent: c };
     l.bottom = { kind: k % 3 ? 'shorts' : 'leggings', color: k % 2 ? 0x26282d : 0x2c3550 };
+    l.shoes = { color: [0xe7e5e0, 0x3c3f45, 0x3f6f8c, 0xb9bcc0][k % 4], sole: 0xeeeeea }; l.socks = 0xe7e5e0;
     delete l.glasses; delete l.headwear;
     if (l.hair.style === 'long' || l.hair.style === 'bob') l.hair.style = 'ponytail';
     if (sport === 2) { l.top = { kind: 'tank', color: [0x24365e, 0x26282d, 0x7a2730][k % 3], accent: 0x26282d }; l.headwear = { kind: 'beanie', color: [0xa8322c, 0x24365e, 0xe4e2da, 0x26282d][k % 4], pompom: false }; if (l.hair.style !== 'none') l.hair.style = 'short'; l.bottom = { kind: 'shorts', color: l.top.color }; l.shoes = { color: l.skin, sole: l.skin }; l.socks = l.skin; }
