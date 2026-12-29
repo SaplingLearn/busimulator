@@ -617,9 +617,10 @@ export function createInteriors(ctx, target, say = () => null) {
   function giveBack() {
     if (!less) return;
     less = false;
-    for (let i = 0; i < plain.length; i++) plain[i][NOT_DRAWN.has(plain[i].name) ? 'visible' : 'castShadow'] = were[i];
-    for (let i = 0; i < soil.length; i++) soil[i].visible = lay[i];
+    // (the other way round than spare(): one object may stand in two of the lists)
     for (let i = 0; i < flat.length; i++) flat[i].castShadow = cast[i];
+    for (let i = 0; i < soil.length; i++) soil[i].visible = lay[i];
+    for (let i = 0; i < plain.length; i++) plain[i][NOT_DRAWN.has(plain[i].name) ? 'visible' : 'castShadow'] = were[i];
     for (let i = 0; i < rungs.length; i++) rungs[i].visible = stood[i];
   }
 
