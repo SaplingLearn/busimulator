@@ -162,6 +162,9 @@ function nearGeometry() {
   for (const e of [-1, 1]) { const x = e * 0.031; quad([[x + 0.013, 1.66, -0.102], [x - 0.013, 1.66, -0.102], [x - 0.013, 1.669, -0.101], [x + 0.013, 1.669, -0.101]], [0, 0, -1], 4); } // eyes
   quad([[0.02, 1.592, -0.0975], [-0.02, 1.592, -0.0975], [-0.02, 1.599, -0.0985], [0.02, 1.599, -0.0985]], [0, 0, -1], 6); // mouth
   for (let i = 0; i < 5; i++) { const at = (j) => (j / 5 - 0.5) * 2 * Math.PI, a = at(i), b = at(i + 1), v = (t, r, y) => corner([Math.sin(t) * r, y, 0.016 + Math.cos(t) * r], [Math.sin(t), 0, Math.cos(t)], y < 1.5 ? 1 : 2, 2, 0, 1, y < 1.5 ? 1 : 0.75), q = [v(a, 0.066, 1.42), v(b, 0.066, 1.42), v(b, 0.052, 1.57), v(a, 0.052, 1.57)]; idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); } // neck
+  // the shoulders up to the neck: the chest taken above is open there, and from a row higher one looked into it
+  const RIM = [[0.108, 0.1], [0.159, -0.031], [0, -0.096], [-0.159, -0.031], [-0.108, 0.1]].map(([x, z]) => { const t = Math.atan2(x, z), n = [Math.sin(t) * 0.45, 0.89, Math.cos(t) * 0.45]; return [corner([x, 1.37, z], n, 1, 1, 0, 0, 1), corner([Math.sin(t) * 0.064, 1.435, 0.016 + Math.cos(t) * 0.064], n, 1, 1, 0, 0, 0.85)]; });
+  for (let i = 0; i < 5; i++) { const [a, d] = RIM[i], [b, c] = RIM[(i + 1) % 5]; idx.push(a, b, c, a, c, d); }
   for (let i = 0; i < 4; i++) { const at = (j) => (j / 4 - 0.5) * 1.15 * Math.PI, v = (t, r, y) => corner([Math.sin(t) * r, y, 0.012 + Math.cos(t) * r * 1.1], [Math.sin(t), 0.1, Math.cos(t)], 2, 1, y < 1.5 ? 0.5 : 0, LONG, 1), a = at(i), b = at(i + 1), q = [v(a, 0.096, 1.4), v(b, 0.096, 1.4), v(b, 0.083, 1.66), v(a, 0.083, 1.66)]; idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); } // long hair
   const g = new THREE.InstancedBufferGeometry(); g.setIndex(idx);
   ['position', 'aStand', 'aClap', 'aCheer'].forEach((k, q) => g.setAttribute(k, new THREE.Float32BufferAttribute(at[q], 3)));
