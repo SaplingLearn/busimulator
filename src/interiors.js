@@ -401,6 +401,14 @@ export function createInteriors(ctx, target, say = () => null) {
     player.setIndoors(null);
   }
 
+  /** Does the doorway o, with its middle at (mx, mz), lie between somebody at (x, z) and the camera behind them (or just behind that)? */
+  function between(I, o, mx, mz, x, z) {
+    let nx = o.pa[1][1] - o.pa[0][1], nz = o.pa[0][0] - o.pa[1][0]; const w = Math.hypot(nx, nz) || 1; nx /= w; nz /= w; // across the wall
+    const [cx, cz] = I.toLocal(camera.position.x, camera.position.z), a = (x - mx) * nx + (z - mz) * nz, c = (cx - mx) * nx + (cz - mz) * nz;
+    if (Math.abs(a) > BOOM + 1 || a * (c - Math.sign(a) * 0.45) > 0) return false; // (0.45: the camera keeps clear of a shut leaf)
+    const t = a / (a - c || 1e-6), s = (x + (cx - x) * t - mx) * nz - (z + (cz - z) * t - mz) * nx;
+    return Math.abs(s) < w / 2 + 0.3;
+  }
   const push = new THREE.Vector2();
   function movement(dt) {
     const p = player.position;
@@ -433,6 +441,7 @@ export function createInteriors(ctx, target, say = () => null) {
         }
         if (near && !past) { d.want = 1; d.hold = HOLD; } else if (d.want && (d.hold -= dt) <= 0) { d.want = 0; if (opened === d) opened = null; }
         if (front && inside && W.inHole(o, x, z, 0.1)) { d.want = 1; d.hold = HOLD; }
+        if (!front && inside && level && d.open > 0 && o.kind !== 'lift' && between(I, o, mx, mz, x, z)) { d.want = 1; d.hold = Math.max(d.hold, 0.2); }
         // nor does it shut between him and a camera that is still on the other side
         if (front && inside && d.open > 0 && Math.abs(feet - o.y0) < LEVEL) {
           const [cx, cz] = I.toLocal(camera.position.x, camera.position.z), c = W.atEntry(o, cx, cz), { d: out } = W.atEntry(o, x, z);
