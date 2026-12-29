@@ -27,6 +27,7 @@ class Halls:
         self.landings()
         self.stairs()
         self.below()
+        self.offices()
 
     # ---- the drawn front
 
@@ -408,6 +409,43 @@ class Halls:
                 I.door(self.facet[i], r, at=B.along(i, x, IN), w=0.9, leaf="door_wood", into=r, state="auto" if k == self.SHOWN else "shut", style="flush")
 
     SHOWN = 3                                                 # the suite one can look into: over the red line, on the east side
+
+    # ---- behind the low windows of the west side
+
+    def offices(self):
+        """The arena's own offices along the side street, with a small lobby behind the side doors and a corridor. ESTIMATE."""
+        I = self.I
+        ws = sorted([w for w in self.b.windows if w.y0 < 1.2 and w.u < 6.5 and 55 < w.v < 119 and w.w > 2], key=lambda w: w.v)
+        line = self.behind_pane(ws[-1])
+        x = lambda v: self.on(line, 1, v)[0]
+        strip = lambda name, lo, hi, a, b, h, **k: I.room(name, 0, poly=[(x(lo) + a, lo), (x(lo) + b, lo), (x(hi) + b, hi), (x(hi) + a, hi)], h=h, wall_mat="paint_white", **k)
+        lobby = strip("side lobby", 45.6, 60.6, 0, 7.2, 3.9, floor_mat="arena_floor", lamps="always", use="lobby", skirting="steel_dark")
+        for d in self.b.doors:
+            if d.u < 6 and 45 < d.v < 54 and d.glazed:
+                I.entry(lobby, d)
+        for v in (48.6, 53.2, 57.8):
+            I.ceil_put(lobby, "downlight", x(v) + 3.6, v)
+            I.light(lobby, x(v) + 3.6, v, 3.6, 1.4)
+        I.put(lobby, "bench_wood", x(56.6) + 0.6, 56.6, 90, tint=TAN, loose=True)
+        I.put(lobby, "plant_palm", x(46.4) + 0.8, 46.4)
+        I.wall_put(lobby, "picture_landscape", "right", 53.2, tint=RED)
+        way = strip("office corridor", 60.8, 119.0, 5.4, 7.2, 2.9, floor_mat="carpet_grey", lamps="always", use="corridor")
+        I.opening(lobby, way, w=1.5, h=2.4, frame="steel_dark")
+        for v in range(64, 118, 6):
+            I.ceil_put(way, "downlight", x(v) + 6.3, v)
+            I.light(way, x(v) + 6.3, v, 2.7, 1.0)
+        for k, (lo, hi) in enumerate(((60.8, 69.7), (69.9, 78.4), (78.6, 87.1), (87.3, 97.8), (98.0, 109.0), (109.2, 119.0))):
+            r = strip(f"arena office {k + 1}", lo, hi, 0, 5.2, 3.7, floor_mat="carpet_grey", lamps="evening", use="office")
+            I.door(r, way, at=lo + 1.3, leaf="door_wood", style="flush")
+            for q in range(2):
+                v = lo + (hi - lo) * (0.36 + 0.42 * q)
+                u = x(v) + 2.0
+                I.put(r, "desk_office", u, v, 90)
+                I.put(r, "computer_set", u, v, 90, y=0.74, loose=True)
+                I.put(r, "chair_task", u + 0.8, v, 90, tint=(GREY, RED)[k % 2])
+                I.ceil_put(r, "troffer", x(v) + 2.6, v)
+            I.wall_put(r, "picture_landscape", "right", (lo + hi) / 2 + 0.6, tint=(RED, DARK, WHITE)[k % 3])
+            I.put(r, "plant_palm", x(hi) + 0.7, hi - 0.7)
 
     # ---- the landings over the two halls, and over the lobby
 

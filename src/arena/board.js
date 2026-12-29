@@ -32,14 +32,18 @@ export function createBoards(uniforms, at) {
     const s0 = -15 + 10 * k, s1 = s0 + 10, t = e * 28.28, a = e > 0 ? s1 : s0, b = e > 0 ? s0 : s1; // seen from the ice
     quad([P(t, a, 7.72), P(t, b, 7.72), P(t, b, 8.36), P(t, a, 8.36)], [1, 1, 1], strip(0, 1));
   }
+  for (const e of [1, -1]) for (const t of [-0.55, 0.55]) { // the red lamps behind each goal, on the glass: uv -2, they turn for a goal
+    const y = -1.55, f = (x, h, d) => P(t + x, e * (30.62 + d), y + h), lit = [[-2, 0], [-2, 0], [-2, 0], [-2, 0]], c = [1, 0.05, 0.04];
+    for (const [ax, az, bx, bz] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) { const w = 0.16, q = [f(ax * w, 0, az * w), f(bx * w, 0, bz * w), f(bx * w * 0.8, 0.34, bz * w * 0.8), f(ax * w * 0.8, 0.34, az * w * 0.8)], a = [f(ax * 0.1, -0.12, az * 0.1), f(bx * 0.1, -0.12, bz * 0.1), f(bx * 0.1, 0, bz * 0.1), f(ax * 0.1, 0, az * 0.1)]; quad(q, c, lit); quad([...q].reverse(), c, lit); quad(a, dark); quad([...a].reverse(), dark); }
+  }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
   const canvas = document.createElement('canvas'), c = canvas.getContext('2d'); canvas.width = W; canvas.height = H; c.fillStyle = INK; c.fillRect(0, 0, W, H);
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.name = 'arena-boards';
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     name: 'arena-boards', uniforms: { ...uniforms, tBoard: { value: tex } }, side: THREE.FrontSide,
     vertexShader: 'attribute vec3 color; varying vec2 vUv; varying vec3 vC; void main() { vUv = uv; vC = color; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D tBoard; uniform vec3 uAlw; varying vec2 vUv; varying vec3 vC;
-void main() { vec3 c = vUv.x < -0.5 ? vC * uAlw * 0.3 : texture2D(tBoard, vUv).rgb * 1.15; gl_FragColor = vec4(c, 0.5);
+    fragmentShader: `uniform sampler2D tBoard; uniform vec3 uAlw; uniform float uGoal; varying vec2 vUv; varying vec3 vC;
+void main() { vec3 c = vUv.x < -1.5 ? vC * (0.12 + 9.0 * uGoal) : vUv.x < -0.5 ? vC * uAlw * 0.3 : texture2D(tBoard, vUv).rgb * 1.15; gl_FragColor = vec4(c, 0.5);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }` }));
@@ -66,8 +70,8 @@ void main() { vec3 c = vUv.x < -0.5 ? vC * uAlw * 0.3 : texture2D(tBoard, vUv).r
   let last = -1;
   const two = (n) => (n < 10 ? `0${n}` : `${n}`);
   /** now: of schedule.look(); goal: just scored; saved for `code`, so that nothing is painted twice. */
-  function paint(now, home, guests, goal, tonight) {
-    const left = Math.ceil(now.left), code = now.phase * 1e7 + (now.phase === NONE ? (tonight ? 1 : 0) : left * 100 + home * 10 + guests + now.period * 1e6) + (goal ? 0.5 : 0);
+  function paint(now, home, guests, goal, tonight, blink = false) {
+    const left = Math.ceil(now.left), code = now.phase * 1e7 + (now.phase === NONE ? (tonight ? 1 : 0) : left * 100 + home * 10 + guests + now.period * 1e6) + (goal ? (blink ? 0.5 : 0.25) : 0);
     if (code === last) return; last = code;
     const say = (t, x, y, h, color, align = 0.5) => write(c, t, x, y, h, color, { align, wide: 1.05 });
     c.fillStyle = INK; c.fillRect(0, 0, W, H);
@@ -77,13 +81,13 @@ void main() { vec3 c = vUv.x < -0.5 ? vC * uAlw * 0.3 : texture2D(tBoard, vUv).r
     } else {
       for (const [x, name, n, bg] of [[0, 'HOME', home, RED], [MW - 236, 'GUESTS', guests, '#28415f']]) { c.fillStyle = bg; c.fillRect(x, 0, 236, 306); say(name, x + 118, 62, 34, PALE); say(`${n}`, x + 118, 270, 170, PALE); }
       say(`${Math.floor(left / 60)}:${two(left % 60)}`, MW / 2, 118, 76, GOLD); say('PERIOD', MW / 2, 178, 26, PALE); say(`${now.period}`, MW / 2, 274, 76, PALE);
-      c.fillStyle = goal ? GOLD : '#141a24'; c.fillRect(0, 318, MW, MH - 318);
+      const [on, off] = blink ? [RED, PALE] : [GOLD, INK]; c.fillStyle = goal ? on : '#141a24'; c.fillRect(0, 318, MW, MH - 318);
       const word = goal ? 'GOAL!' : now.phase === OPEN ? 'WELCOME' : now.phase === WARMUP ? 'WARM-UP' : now.phase === BREAK ? 'BREAK' : now.phase === AFTER ? 'GOOD NIGHT' : left % 90 < 45 ? 'MAKE NOISE' : 'GO HOME TEAM';
-      const h = Math.min(120, 660 / textWidth(word, 1, 1.05)); say(word, MW / 2, 318 + (MH - 318 + h) / 2, h, goal ? INK : PALE);
+      const h = Math.min(120, 660 / textWidth(word, 1, 1.05)); say(word, MW / 2, 318 + (MH - 318 + h) / 2, h, goal ? off : PALE);
     }
-    c.fillStyle = goal ? GOLD : RED; c.fillRect(0, RY - 6, W, RH + 12);
+    c.fillStyle = goal && !blink ? GOLD : RED; c.fillRect(0, RY - 6, W, RH + 12);
     const run = now.phase === NONE ? ['HOCKEY', 'FRIDAY + SATURDAY', '7:00'] : goal ? ['GOAL!', 'GOAL!', 'GOAL!'] : ['HOME', `${home} - ${guests}`, 'GUESTS'];
-    run.forEach((t, i) => say(t, W * (i + 0.5) / 3, RY + 48, 34, goal ? INK : PALE));
+    run.forEach((t, i) => say(t, W * (i + 0.5) / 3, RY + 48, 34, goal && !blink ? INK : PALE));
     tex.needsUpdate = true;
   }
   return { mesh, net, flood, paint, triangles: idx.length / 3 };
