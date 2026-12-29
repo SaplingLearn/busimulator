@@ -111,6 +111,10 @@ export const anchored = (g) => wayIds.every((id) => way(g, id) !== null);
 export function markDecks(g) {
   if (!anchored(g)) return false;
   for (const id of PAINTED_HERE) way(g, id).deck = true;
+  { // the freight track: level up to where its ramp begins, and only that is painted on the ground (the leg `rail` draws the rest)
+    const t = way(g, 't0'), from = t.pts.slice(0, 10);
+    if (!t.deck && Math.hypot(from[8] + 480, from[9] + 215) < 1) { t.deck = true; g.rails.push({ ...t, pts: from, deck: false }); }
+  }
   way(g, 'r827').pts = [1245.8, 271.5, 1245.58, 224]; // what is left of the flyover's way at street level
   // track with real rails (src/streets/parkway.js): the painted ties go
   // the parkway's carriageways are 7.2 m, not the 8.1 m of the map's rule (docs/streets/river.md 3.1); the
