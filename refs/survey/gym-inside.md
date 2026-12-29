@@ -29,6 +29,7 @@ Signs say what a room is for and nothing else. No seal, no names, nothing about 
 - Dance theater: floor 40 x 80 ft, 225 seats, eleven rows that fold away [3]. Clinic of 4,500 square feet with a pool let into the floor [2].
 
 - The owner, who knows the building, 29 December 2026: "the gym is missing the treadmills and glass around the middle part with all the equipment".
+- The owner, later the same day, about the round opening upstairs: "the glass is inside of the railing like the railing and the treadmills are outside". Built so: panes on the edge of the hole, the white rail round them, treadmills outside it.
 - "Just inside the gates, rows of treadmills and ellipticals overlook" the competition and diving pools; 27 treadmills, 20 ellipticals, 8 climbers,
   machines on most floors; on the first floor the main weight area "has a wall of mirrors" and dumbbells; on the second 14 bicycles at the windows over the avenue
   and a second set of dumbbells [4, BU Today, 3 November 2025]. In 2005: 33 treadmills on two levels, 27,000 pounds of weights [4, Bridge].

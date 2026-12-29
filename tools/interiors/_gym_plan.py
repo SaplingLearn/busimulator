@@ -21,7 +21,7 @@ GYM3 = (61.05, 1.5, 115.2, 34.15)
 POOL = (14.45, 41.35, 37.3, 70.35)                           # ten lanes, along v
 NORTH = 87.0
 HX = (26.02, 17.3)                                           # the round stair in the fitness centre
-ROUND_GLASS = False                                          # its guard upstairs: white bars as every photograph shows it; True: panes
+ROUND_PANES = 5.27                                           # its guard upstairs: white bars with a wooden cap (every photograph), and inside of them, on the edge of the hole, panes of glass (the owner, who knows the building)
 
 
 def windows(H):
@@ -285,8 +285,14 @@ def stairs(H):
     I.walks.append((q, T2, T2, None, "landing")), I.solids.append((q, T2 - 0.3, T2, "stair"))
     for a, b in ((P(4.75, 350, HX), P(5.38, 350, HX)), (P(3.04, 350, HX), P(3.04, 361, HX)), (P(3.04, 361, HX), P(3.04, 372, HX)), (P(3.04, 372, HX), P(5.38, 372, HX)),
                  *((P(5.38, t, HX), P(5.38, min(t + 13, 710), HX)) for t in range(372, 710, 13))):
-        H.bars(m, a, b, T2, T2, glass=ROUND_GLASS, posts=False)
+        H.bars(m, a, b, T2, T2, posts=False)
         I._fence(a, b, T2 - 0.3, T2 + 1.07)
+    for t in range(372, 710, 13):                            # the panes: from the rim to just under the cap, each held at its ends
+        a, b = P(ROUND_PANES, t + 0.35, HX), P(ROUND_PANES, min(t + 13, 710) - 0.35, HX)
+        m.sheet("glass", (a[0], T2 - 0.12, -a[1]), (b[0], T2 - 0.12, -b[1]), (b[0], T2 + 1.0, -b[1]), (a[0], T2 + 1.0, -a[1]))
+        m.rod("steel", (a[0], T2 + 1.0, -a[1]), (b[0], T2 + 1.0, -b[1]), 0.012, 4)
+        for p in (a, b):
+            m.rod("steel", (p[0], T2 - 0.12, -p[1]), (p[0], T2 + 1.0, -p[1]), 0.012, 4)
     # up to the running track, along the round wall
     H.curved("fitness floor", "track ring", C, 11.0, 12.6, 80, 122, T2, T3, lands=(12,), n=24, wide=1.2, foot=P(11.8, 77), head=P(14.4, 126))
     m = I.stair_runs[-1][0]

@@ -325,11 +325,13 @@ def fitness_floor(H):
         H.curve(m, "gy_tan", C, 12.42, a, b, 2.48, r.y + 0.006, max(1, round((b - a) / 8)))
     for a in (178, 216, 254, 292):
         screens(H, r, a, (1,) if a == 178 else (-1, 1))
-    # round the opening of the stair, dense: machines with their backs to its rail, towers and benches farther out
+    # round the opening of the stair, outside its rail: treadmills (the owner), to the east machines with weights; towers and benches farther out
+    for a in range(128, 340, 11):
+        I.put(r, "treadmill", *P(7.2, a, HX), outwards(a))
     ring = ("machine_press", "machine_press", "leg_press")
     for k in range(17):
         a = 28 + 19.0 * k
-        if 340 < a:                                          # the head of the stair
+        if 118 < a:                                          # the treadmills, and the head of the stair
             continue
         part = ring[k % 3]
         I.put(r, part, *P(7.15, a, HX), outwards(a), **({"tint": "#26282c"} if part == "leg_press" else {}))
