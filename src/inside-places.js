@@ -45,6 +45,7 @@ const NURSERY = new Set(['way/29793571']); // the chairs are for children
 export const plainUse = (use) => use.replace(/^(house ?)?(\d+|[A-Z]) /, '').replace(/( -?\d+[a-z]?)?( \(\d+\))?$/, '');
 export function kindOf(b, room) {
   if (NURSERY.has(b.ref)) return null;
+  if (/^(shut|closed) /.test(plainUse(room.use))) return null; // nobody serves there, so nobody sits there
   const u = plainUse(room.use), k = KINDS.find(([, re]) => re.test(u))?.[0] ?? sells(b, room);
   if (k === 'workshop' && u === 'workshop' && (room.y < -0.5 || b.floors[room.floor].k < 0 || /-1/.test(room.name))) return null; // a row house's cellar
   if ((k === 'library' || k === 'office' || k === 'commons') && /^\d+ /.test(room.name)) return null;                     // rooms of a row house: somebody's home
