@@ -114,6 +114,8 @@ class Halls:
                     for d in (1, -1):
                         n = B.out(i)
                         put(hall, "arena_glass", [(*B.at(i, a, IN - 0.05), UP + 1.12), (*B.at(i, z, IN - 0.05), UP + 1.12), (*B.at(i, z, IN - 0.05), UP + 2.1), (*B.at(i, a, IN - 0.05), UP + 2.1)], (n[0] * d, n[1] * d, 0))
+                    n = B.out(i)
+                    put(hall, "arena_greyblock", [(*B.at(i, a, IN + 0.02), UP + 0.02), (*B.at(i, z, IN + 0.02), UP + 0.02), (*B.at(i, z, IN + 0.02), UP + 0.8), (*B.at(i, a, IN + 0.02), UP + 0.8)], (*n, 0))
                     slab(hall, "arena_umber", B.at(i, a, IN + 0.01), B.at(i, z, IN + 0.01), UP + 0.78, UP + 1.1, -0.05)
                     slab(hall, "arena_ink", B.at(i, a, IN + 0.0), B.at(i, z, IN + 0.0), UP + 1.1, UP + 1.14, -0.24)
                     solid(I, [B.at(i, a, IN), B.at(i, z, IN), B.at(i, z, IN + 0.24), B.at(i, a, IN + 0.24)], UP, UP + 1.14)
@@ -212,7 +214,7 @@ class Halls:
             w = (x1 - x0) / 2
             m.box("tile_white", -w, 1.0, 0.001, w, 2.6, 0.02, "-z")
             m.box("steel_dark" if dark else "arena_grey", -w - 0.2, 2.6, 0.001, w + 0.2, 3.45, 0.05, "-z")
-            m.box("laminate_grey", -w, 0.1, 0.001, w, 0.92, 0.42, "-z"), m.box("laminate_white", -w, 0.92, 0.001, w, 0.96, 0.46, "-z")
+            m.box("steel_dark", -w, 0, 0.001, w, 0.1, 0.38, "-z"), m.box("laminate_grey", -w, 0.1, 0.001, w, 0.92, 0.42, "-z"), m.box("laminate_white", -w, 0.92, 0.001, w, 0.96, 0.46, "-z")
             for k in range(round(w / 0.45) * 2):
                 x = -w + 0.45 * k
                 m.quad("steel_dark", (x, 0.12, 0.422), (x + 0.012, 0.12, 0.422), (x + 0.012, 0.9, 0.422), (x, 0.9, 0.422))
