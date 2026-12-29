@@ -29,7 +29,7 @@ const index = JSON.parse(fs.readFileSync(path.join(DIR, 'index.json'), 'utf8')),
 const HOURS = [3, 7.5, 9, 10, 12.5, 15, 18, 20, 22], DAYS = [0, 3, 5];
 
 /** Parts with a seat's or a counter's word in their name on which nobody sits and behind which nobody sells. */
-const NOT_FOR_PEOPLE = /child|rocking|high_chair|stacked|table|bench_(joiner|press|incline|flat|electric|sculpt|plants)|workbench|tv_bench|auto_booth|piano|^chairs_|flightcase|(type|trophy|display|suit|book)_?case/;
+const NOT_FOR_PEOPLE = /child|rocking|high_chair|stacked|table(?!t)|bench_(joiner|press|incline|flat|electric|sculpt|plants)|workbench|tv_bench|auto_booth|piano|^chairs_|flightcase|(type|trophy|display|suit|book)_?case/;
 
 /** The height of the highest face that looks up at a point between lo and hi, of all furniture of a room: read from the triangles. */
 function under(b, room, x, z, lo, hi) {

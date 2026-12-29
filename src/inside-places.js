@@ -144,7 +144,8 @@ export function filled(p, day, hour) {
 
 // ---- the parts -------------------------------------------------------------------------------------------------------
 const SEAT = /chair|sofa|bench|stool|seat|pew|swivel|_task|cube|pouf|cds_shell|cds_pod|auto_shell|(^|_)booth$|banquette|settee|couch|ottoman|stall$/;
-const NO_SEAT = /child|rocking|high_chair|stacked|bench_joiner|bench_press|bench_incline|bench_flat|bench_electric|bench_sculpt|bench_plants|table|workbench|tv_bench|auto_stall|auto_booth|wc_|auto_shelf|arena|seat_theatre|chairs_|piano/;
+// (a chair_tablet is a chair with a board to write on, no table)
+const NO_SEAT = /child|rocking|high_chair|stacked|bench_joiner|bench_press|bench_incline|bench_flat|bench_electric|bench_sculpt|bench_plants|table(?!t)|workbench|tv_bench|auto_stall|auto_booth|wc_|auto_shelf|arena|seat_theatre|chairs_|piano/;
 export const isSeat = (name) => SEAT.test(name) && !NO_SEAT.test(name);
 /** Seats that a part's faces do not say by themselves: [x, z of the front edge, turn], y from the faces there. */
 const SEATS = {
