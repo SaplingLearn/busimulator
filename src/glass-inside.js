@@ -28,7 +28,7 @@ const MELT = 0.6;                       // s
 const MOST = 3;                         // houses in one picture
 const LOW = 2.6, SMALL = 0.9;           // m above the house's own ground: what begins higher is no ground floor, and has to be so large (m2)
 const SCALE = { high: 0.8, ultra: 1 };  // of the picture's size, each way; a preset that is not here keeps the worked out rooms
-const DAY = 0.52, LAMPS = 0.5;          // the light of the built rooms as it is taken over: as bright as the rooms it takes the place of
+const DAY = 0.86, LAMPS = 0.8;          // the light of the built rooms as it is taken over: what a pane lets through, so that the room looks the same as through the open door beside it (how bright it looks from the street: fromStreet() in interiors.js)
 const WIDER = 0.07, END = 0.4;          // m: a mark reaches over its opening, so that no edge of it lies on glass; and at the end of a front
 const BETWEEN = 3.6;                    // m: openings of one front no farther apart are one sheet of glass, as far as anybody can tell
 const OFF = 0.5;                        // m: a pane lies so far from the opening it belongs to, at most

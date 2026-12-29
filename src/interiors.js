@@ -65,6 +65,7 @@ const FACE_OUT = 0.12;            // m: how far the drawn door's hardware stands
 const SLAB = 0.25;               // m of depth, about, into which the inside is squeezed behind an open door
 const deckFeet = (x, y, z) => Math.max(0, hojoFeet(x, y, z)); // what the outdoors' collision is asked with before a front door: 0, but not on the hotel's deck
 const DAY_GAIN = 2.1;             // what the eye makes of a room by day, against the light outdoors
+const STREET = 0.68;               // how bright a room looks by day from the sunny street, against from inside
 const LAMP_GAIN = 2.4;            // and of a room lit by lamps
 const LAMP_COLOR = 0xffe2bc;
 const LAMP_DAY = 0.9;             // lamps that burn all day look weaker by day
@@ -326,7 +327,7 @@ export function createInteriors(ctx, target, say = () => null) {
     reach(p, dir, wanted) {
       const I = here, W = I.world, [x, z] = I.toLocal(p.x, p.z);
       const dx = dir.x * I.cos - dir.z * I.sin, dz = dir.x * I.sin + dir.z * I.cos;
-      const len = Math.min(wanted, BOOM) + GAP * 2;
+      const len = wanted + GAP * 2; // (not cut to BOOM here: src/player.js shortens it gently, or the view leaps forward at the door)
       let t0 = 0;
       if (W.roomAt(x, p.y, z) < 0 && !W.portAt(x, p.y, z)) { // the chest is outside: does the boom go in at the door?
         const e = I.fronts.find((f) => W.inFront(f, x, z, 0.4));
@@ -488,15 +489,31 @@ export function createInteriors(ctx, target, say = () => null) {
 
   // ---- the pictures ---------------------------------------------------------------------------------
   let eyes = 1, dtNow = 0;
+  const wantOf = (I, r) => { const room = r >= 0 ? I.light.rooms[r] : null; return room ? clamp((0.27 / Math.max(0.01, (room.bounce[0] + room.bounce[2] / 2) * room.rho)) ** 0.85, 0.75, 3.4) : 1; };
+  /** The same for a camera outdoors: by the front door it is nearest to. */
+  function fromStreet(night) {
+    let best = 32, in_ = null, port = null;
+    for (const h of houses.values()) {
+      const I = h.inside;
+      if (!I?.ready || !I.fronts || mode === 'door' && I !== shown) continue;
+      const [x, z] = I.toLocal(camera.position.x, camera.position.z);
+      for (const e of I.fronts) { const { d, s } = I.world.atEntry(e.port, x, z), g = Math.hypot(d, Math.max(0, Math.abs(s) - e.port.w / 2)); if (g < best) { best = g; in_ = I; port = e.port; } }
+    }
+    const by = 1 - smooth(0.3, 4.5, best), sun_ = 1 - smooth(0.12, 0.5, night);
+    const w = in_ ? wantOf(in_, port.a) : 1, near = 1 - smooth(24, 32, best);
+    return (1 + (Math.min(1, w) - 1) * near) * (1 - (1 - STREET) * sun_ * (1 - by));
+  }
   function lights(night, sunny = true) {
-    // eyes get used to a room with little daylight (small windows, a deep hall) or dark walls within half a second
-    const r = typeof gate === 'number' ? gate : gate?.a ?? -1, room = mode === 'inside' && r >= 0 ? shown.light.rooms[r] : null;
-    const want = room ? clamp((0.27 / Math.max(0.01, (room.bounce[0] + room.bounce[2] / 2) * room.rho)) ** 0.85, 1, 3.4) : 1;
-    eyes += (want - eyes) * (fixed ? 1 : 1 - Math.exp(-dtNow / 0.2));
+    // Eyes get used to a room: little daylight (small windows, a deep hall) or dark walls look brighter after half a second, a hall all of
+    // glass a little less bright. From the street by day a room looks darker than from inside, the same through an open door and through the
+    // panes beside it (glass-inside.js), and gets brighter as one comes up to the door: nothing leaps at the threshold.
+    if (sunny && mode === 'inside') eyes += (wantOf(shown, typeof gate === 'number' ? gate : gate?.a ?? -1) - eyes) * (fixed ? 1 : 1 - Math.exp(-dtNow / 0.4));
+    else eyes = fromStreet(night);
     const on = smooth(0.12, 0.5, night), U = uniforms;
     U.uDay.value.copy(hemi.color).lerp(hemi.groundColor, 0.4).multiplyScalar(hemi.intensity * DAY_GAIN * eyes);
-    U.uEve.value.copy(lampColor).multiplyScalar(LAMP_GAIN * on);
-    U.uAlw.value.copy(lampColor).lerp(tmp.setRGB(1, 1, 1), 0.35).multiplyScalar(LAMP_GAIN * (LAMP_DAY + (1 - LAMP_DAY) * on));
+    const lamp = LAMP_GAIN * (on + (1 - on) * Math.min(1, eyes));
+    U.uEve.value.copy(lampColor).multiplyScalar(lamp * on);
+    U.uAlw.value.copy(lampColor).lerp(tmp.setRGB(1, 1, 1), 0.35).multiplyScalar(lamp * (LAMP_DAY + (1 - LAMP_DAY) * on));
     U.uGlow.value.set(on, 1, 1, 0.02 + 0.98 * (1 - smooth(0.05, 0.6, night)));
     sun.color.copy(key.color); sun.intensity = sunny ? key.intensity : 0; sun.visible = key.visible;
     sun.castShadow = key.castShadow; sun.shadow = key.shadow; // the shadow map of the outdoors

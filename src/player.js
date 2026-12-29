@@ -86,6 +86,8 @@ const CAM_FOLLOW_RATE = 14;        // 1/s smoothing of the focus following the p
 const CAM_GLIDE = 1.4, CAM_GLIDE_RATE = 2.5; // s and 1/s: the first moments after the start menu
 const CAM_ZOOM_RATE = 10;          // 1/s smoothing of wheel zoom
 const CAM_BOOM_OUT_RATE = 5;       // 1/s: how fast the boom grows back after a wall let go
+const CAM_ROOM_TIME = 1.1;         // s: from the boom outdoors to the one in a room, and back
+const CAM_DUCK_STEP = 0.09, CAM_DUCK_AHEAD = 0.1, CAM_DUCK_RATE = 12; // rad, rad, 1/s: under the head of a doorway
 const CAM_BOOM_STEP = 0.25;        // m: sampling step of the boom-vs-buildings test
 const CAM_WALL_GAP = 0.45;         // m kept between the camera and the wall that shortened it
 const HIDE_BODY_WITHIN = 0.8;      // hide the character when the camera is this close to the focus (it would be inside the head and shoulders)
@@ -797,6 +799,9 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     return reach;
   }
 
+  let room_ = 0, roomBoom = CAM_DISTANCE; // 0 outdoors .. 1 indoors, for the length of the boom; the last building's boom
+  let duck = 0; // rad: so much lower than asked for, under a doorway
+  const aimAt = (pitch) => { const c = Math.cos(pitch); dir.set(Math.sin(camYaw) * c, Math.sin(pitch), Math.cos(camYaw) * c); };
   let gliding = 0; // s: so long the view still goes over gently from where the start menu had it
   function updateCamera(dt, snap = false) {
     const slow = gliding > 0 ? CAM_GLIDE_RATE + (CAM_LOOK_RATE - CAM_GLIDE_RATE) * (1 - gliding / CAM_GLIDE) ** 3 : 0; gliding = snap ? 0 : Math.max(0, gliding - dt);
@@ -805,7 +810,11 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     camPitch += (lookPitch - camPitch) * kLook;
     const back = ride === RIDE_ON ? 1 + BIKE_VIEW * ease(clamp((bSpeed - BIKE_VIEW_FROM) / (BIKE_VIEW_TO - BIKE_VIEW_FROM), 0, 1)) : 1;
     if (back !== bView) bView = snap ? back : Math.abs(back - bView) < 1e-4 ? back : bView + (back - bView) * damp(1.5, dt);
-    camDistance += ((indoors ? Math.min(zoom, indoors.boom) : zoom * bView) - camDistance) * (snap ? 1 : damp(slow ? Math.min(slow, CAM_ZOOM_RATE) : CAM_ZOOM_RATE, dt));
+    // through a door the view comes closer over a second, at a walk's pace, not in one leap
+    room_ = snap ? (indoors ? 1 : 0) : clamp(room_ + (indoors ? dt : -dt) / CAM_ROOM_TIME, 0, 1);
+    if (indoors) roomBoom = indoors.boom;
+    const open = zoom * bView, near = Math.min(zoom, roomBoom);
+    camDistance += (open + (near - open) * ease(room_) - camDistance) * (snap ? 1 : damp(slow ? Math.min(slow, CAM_ZOOM_RATE) : CAM_ZOOM_RATE, dt));
 
     const fx = pos.x, fy = pos.y + (car?.on ? car.eye : CAM_FOCUS_HEIGHT), fz = pos.z;
     if (snap) focus.set(fx, fy, fz);
@@ -816,9 +825,19 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       if (shut(focus.x, focus.y, focus.z)) focus.set(fx, fy, fz);
     }
 
+    // Under the head of a doorway the view goes lower, so that it follows him through instead of leaping in front of the wall above it: the
+    // least of a few steps down that leaves the boom free. Looked for a little higher than it is (CAM_DUCK_AHEAD), to be low in time.
+    let low = 0;
+    if (indoors && !snap && camPitch > 0.05) {
+      for (let k = 0; k <= 4; k++) {
+        aimAt(camPitch - k * CAM_DUCK_STEP + CAM_DUCK_AHEAD);
+        if (indoors.reach(focus, dir, camDistance) > camDistance - 0.12) { low = k * CAM_DUCK_STEP; break; }
+      }
+    }
+    duck = snap ? 0 : duck + (low - duck) * damp(low > duck ? CAM_DUCK_RATE : CAM_DUCK_RATE / 3, dt);
+    if (duck < 1e-4) duck = 0;
     // from the focus back to the camera: -forward(camYaw), raised by the pitch
-    const cp = Math.cos(camPitch);
-    dir.set(Math.sin(camYaw) * cp, Math.sin(camPitch), Math.cos(camYaw) * cp);
+    aimAt(camPitch - duck);
 
     const reach = freeBoom(camDistance);
     // pull in at once (never show the inside of a wall), let out gently
@@ -827,7 +846,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
 
     camera.position.set(focus.x + dir.x * boom, focus.y + dir.y * boom, focus.z + dir.z * boom);
     // Same as lookAt(focus), but well defined when the boom is 0.
-    camera.rotation.set(-camPitch, camYaw, 0, 'YXZ');
+    camera.rotation.set(-(camPitch - duck), camYaw, 0, 'YXZ');
     visual.visible = boom > HIDE_BODY_WITHIN;
   }
 
