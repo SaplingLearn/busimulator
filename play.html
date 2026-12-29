@@ -151,6 +151,13 @@
         #loading h1 { top: 18px; } #menu-side { top: 86px; right: auto; left: var(--side); } #loading section { top: 142px; left: var(--side); max-height: calc(100% - 160px); width: auto; } #menu-roll span { display: none; } #menu .strip, #menu-load .strip { padding-bottom: 92px; }
       }
       @media (max-height: 780px) { #sign .strip { padding-top: 14px; } #loading section { max-height: calc(100% - 100px); z-index: 1; } }
+      /* an open sheet lies over the credits where there is no room for both; they are back with the menu */
+      #loading:is([data-at="settings"], [data-at="controls"]) + #credit { z-index: 9; }
+      @media (max-height: 340px) { /* a window hardly higher than the signs: Play stays in it, the line and the times are scrolled to, the credits run in one line */
+        #loading h1 { display: none; } #loading #menu-side { top: 8px; left: var(--side); right: auto; } #loading #menu-side button { min-height: 38px; }
+        #sign { top: 54px; overflow-y: auto; } #sign .band { height: 76px; } #sign .strip, #menu .strip, #menu-load .strip { padding-bottom: 40px; } #loading section { top: 54px; max-height: calc(100% - 62px); }
+        #loading:not([hidden]) + #credit { bottom: 0; background: #fff; } #loading:not([hidden]) + #credit > span { display: block; overflow-x: auto; white-space: nowrap; pointer-events: auto; }
+      }
       #lost { position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: start; gap: 14px; padding: 24px; background: #dde4da; color: #17251f; font: 500 18px/1.4 Overpass, system-ui, sans-serif; }
       #lost p { max-width: 46ch; margin: 0; }
       #lost b { font-size: 28px; line-height: 1.1; }
