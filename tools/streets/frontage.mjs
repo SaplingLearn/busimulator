@@ -21,6 +21,7 @@ import { decodeDetail } from '../../src/buildings.js';
 export const FRONT = {
   step: 0.5,        // m between the columns a frontage is read in
   walk: 2.75,       // m behind the kerb that always stay free (two concrete panels, baystate.md section 2)
+  pair: 1.5,        // m from the line people walk to the edge of a bed, where there is room
   deep: 6.4,        // m: the deepest bed; behind it the ground stays as it is (2 to 4 m in the study; the drawn houses stand farther back)
   reach: 13,        // m: a building farther behind the kerb has no front garden
   thin: 0.6,        // m: narrower strips are left alone
@@ -174,6 +175,7 @@ function frontBeds(S, F) {
   for (const f of S.furniture) if (f.t !== 'bladeLamp') { const s = S.furnitureSize(f.t); put(f.x, f.z, (s ? Math.hypot(s[0], s[1]) : 0.2) + 0.35); }
   for (const l of [S.places.benches, S.places.racks, S.places.docks]) for (const b of l ?? []) put(b.x, b.z, 1.3);
   for (const l of S.lamps) put(l.x, l.z, 0.35);
+  { const { n, x, z } = S.places.spots; for (let i = 0; i < n; i++) put(x[i], z[i], 0.6); } // where people wait and stand: a queue at a stop is not in the ivy
   for (const t of S.trees) if (t.pit !== 'none') put(t.x, t.z, 1.15); // its pit
   const doorAt = new Map(); for (const d of F.doors) { const c = k(d.x, d.z); if (doorAt.has(c)) doorAt.get(c).push(d); else doorAt.set(c, [d]); }
   const around = (map, x, z, r, fn) => { for (let i = Math.floor((x - r) / C); i <= Math.floor((x + r) / C); i++) for (let j = Math.floor((z - r) / C); j <= Math.floor((z + r) / C); j++) for (const e of map.get(i * 100003 + j) ?? []) if (fn(e)) return e; return null; };
@@ -220,6 +222,7 @@ function frontBeds(S, F) {
       let d1 = Math.min(wall, d0 + deep);
       const bare = (e) => S.surface(x + nx * e, z + nz * e) === 'base';
       for (let e = d0 + 0.15; e < d1; e += 0.35) if (!bare(e)) { let lo = Math.max(d0, e - 0.35), hi = e; for (let i = 0; i < 5; i++) { const c = (lo + hi) / 2; if (bare(c)) lo = c; else hi = c; } d1 = lo - 0.05; break; } // (to the very edge, or the bed's back would run in steps)
+      for (let k = 0; k < 5 && d0 < d1 && onLine(x + nx * d0, z + nz * d0, FRONT.pair); k++) d0 += 0.2; // two who walk side by side do not tread on it
       if (d1 - d0 < thin) return stop();
       // doors: the way to each stays open, as wide as its stoop
       const mid = (d0 + d1) / 2, mx = x + nx * mid, mz = z + nz * mid;
