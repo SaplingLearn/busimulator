@@ -154,6 +154,8 @@ class Dress:
         r, I = self.r, self.I
         x0, x1, h0, h1, z0, z1 = self.box(part)
         hung = I.kit.get(part).mount == "wall"
+        if not y and h0 < -0.05:                            # made to hang from a height, and none was named: not under the floor
+            y = 1.5 if hung else min(r.h, 2.95)
         flat = hung and not turn and z1 - z0 < THIN
         walls = self.walls(part, blank=blank) if walls is None else [walls] if isinstance(walls, int) else walls
         dado = r.o["dado"][1] if r.o["dado"] else 0
