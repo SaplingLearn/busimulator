@@ -43,15 +43,21 @@ export function drawLand(K, decks = null) {
     // a dark curtain with a ragged edge, column by column, and small leafy tufts all over it, none in line with the next
     const D = 0.6, high = (q) => { const x = a[0] + u[0] * q, z = a[1] + u[1] * q; return Math.sin(x * 0.21 + z * 0.13) + Math.sin(x * 0.083 - z * 0.31); };
     const on = (h, v, o) => [a[0] + u[0] * h - u[1] * side * (0.13 + o), v, a[1] + u[1] * h + u[0] * side * (0.13 + o)], tri = (p, q, r) => (side < 0 ? K.tri(p, r, q) : K.tri(p, q, r));
+    // how far down it hangs and how high it climbs at a line between two columns: both end there at the same height, so its edge is one ragged line and no row of teeth
+    const edge = (q) => {
+      const h0 = hash(q + a[0], a[1]), h1 = hash(a[1], q + a[0]), wave = high(q), p = on(q, 0, 0.4), room = top - landY(p[0], p[2]);
+      if (wave < least || room < 0.3) return [0.12, 0];
+      const reach = Math.min(room, (0.5 + wave) * (1.5 + 0.5 * h0) + 0.5 * h1); return [reach, wave > 0.9 ? Math.min(room - reach, (wave - 0.8) * (2.2 + h1)) : 0];
+    };
     for (let s = 0.1; s + D < L; s += D) {
-      const h0 = hash(s + a[0], a[1]), h1 = hash(a[1], s + a[0]), m = s + D / 2, wave = high(m), foot = landY(on(m, 0, 0.4)[0], on(m, 0, 0.4)[2]);
-      if (foot > -1.2 || wave < least) continue; // (it grows in stretches)
-      const reach = Math.min(top - foot, (0.5 + wave) * (1.5 + 0.5 * h0) + 0.5 * h1), climbs = wave > 0.9 ? Math.min(top - foot - reach, (wave - 0.8) * (2.2 + h1)) : 0;
-      for (const [y0, y1] of [[top, top - reach], ...(climbs > 0.3 ? [[foot - 0.05, foot + climbs]] : [])]) {
-        const way = Math.sign(y1 - y0), len = Math.abs(y1 - y0), neck = y0 + way * len * 0.7;
+      const h1 = hash(a[1], s + a[0]), m = s + D / 2, mid = on(m, 0, 0.4), foot = landY(mid[0], mid[2]);
+      if (foot > -1.2 || high(m) < least) continue; // (it grows in stretches)
+      const [r0, c0] = edge(s), [r1, c1] = edge(s + D), low = top - foot;
+      for (const [y0, l0, l1] of [[top, -Math.min(r0, low), -Math.min(r1, low)], ...(c0 + c1 > 0.6 ? [[foot - 0.05, c0 + 0.05, c1 + 0.05]] : [])]) {
+        const way = Math.sign(l0 + l1), len = Math.abs(l0 + l1) / 2;
         set('mid', FIN.grass, IVY[2]);
-        const A = on(s - 0.04, y0, 0), B = on(s + D + 0.04, y0, 0), C = on(s + D + 0.04, neck, 0.01), E = on(s - 0.04, neck, 0.01), T = on(m + 0.3 * (h0 - 0.5), y1, 0.01);
-        if (way < 0) { tri(E, C, B); tri(E, B, A); tri(T, C, E); } else { tri(A, B, C); tri(A, C, E); tri(E, C, T); }
+        const A = on(s, y0, 0), B = on(s + D, y0, 0), C = on(s + D, y0 + l1, 0.01), E = on(s, y0 + l0, 0.01);
+        if (way < 0) { tri(E, C, B); tri(E, B, A); } else { tri(A, B, C); tri(A, C, E); }
         for (let q = 0, y = 0.15 * h1; y < len; q++, y += 0.44 + 0.2 * hash(q + s, a[0])) {
           const e = hash(q * 7 + s, a[1]), f = hash(s, q * 3 + a[0]), r = (0.2 + 0.15 * f) * (1 - 0.35 * y / len), cx = s + D * (0.1 + 0.8 * e), cy = y0 + way * y, d = 0.05 + 0.07 * f;
           if (cy - r < foot) continue;
