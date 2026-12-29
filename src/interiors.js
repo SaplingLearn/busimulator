@@ -557,6 +557,7 @@ export function createInteriors(ctx, target, say = () => null) {
   function see() {
     mode = 'none'; shown = null; gate = null; outRect = null; beside.length = 0;
     camera.userData.shadowView = null;
+    farAgain();
     if (camera.view) camera.clearViewOffset();
     const c = camera.position;
     let best = Infinity;
@@ -595,10 +596,13 @@ export function createInteriors(ctx, target, say = () => null) {
       x0 = clamp(Math.floor((r[0] + 1) / 2 * w) - 1, 0, w - 1); x1 = clamp(Math.ceil((r[2] + 1) / 2 * w) + 1, x0 + 1, w);
       y0 = clamp(Math.floor((r[1] + 1) / 2 * h) - 1, 0, h - 1); y1 = clamp(Math.ceil((r[3] + 1) / 2 * h) + 1, y0 + 1, h);
     }
+    if (!r) { farOut = camera.far; camera.far = 1; } // (or that one line of sight runs through the whole town, and all it meets is drawn)
     camera.setViewOffset(w, h, x0, h - y1, x1 - x0, y1 - y0);
     port.set(x0, y0, x1 - x0, y1 - y0);
   }
   const port = new THREE.Vector4();
+  let farOut = 0;
+  function farAgain() { if (farOut) { camera.far = farOut; farOut = 0; } }
   const WHOLE = [-1, -1, 1, 1];
   /** Look on into the buildings next door through the open ways that show; r: where the outdoors show so far. */
   function onward(from, r) {
@@ -647,6 +651,7 @@ export function createInteriors(ctx, target, say = () => null) {
     return -e[9] + e[5] * outRect[1] * t - Math.abs(e[1]) * t * camera.aspect;
   }
   function giveBack() {
+    farAgain();
     if (!less) return;
     less = false;
     // (the other way round than spare(): one object may stand in two of the lists)
