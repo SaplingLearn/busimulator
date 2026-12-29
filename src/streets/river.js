@@ -142,7 +142,10 @@ export function createRiver({ data, river, decks, K }) {
   const wp = [], wd = [];
   const CELL = 40; // small cells: the sheet's distance to the bank is interpolated over them
   const seen = new Set();
-  for (const [r, big] of [...polys.map((p) => [p.ring, p.big]), ...outer.map((r) => [r, true])].sort((a, b) => b[1] - a[1])) {
+  const sheets = [...polys.map((p) => [p.ring, p.big]), ...outer.map((r) => [r, true])].sort((a, b) => b[1] - a[1]);
+  const ends = (big) => { let a = 1e9, b = -1e9; for (const [r, k] of sheets) if (k === big) for (let i = 1; i < r.length; i += 2) { a = Math.min(a, r[i]); b = Math.max(b, r[i]); } return [a, b]; };
+  const shore = [ends(false), ends(true)]; // where the whole of each level of water ends: at the edge of the map the river goes on in another ring
+  for (const [r, big] of sheets) {
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); }
     for (let i = Math.floor(x0 / CELL); i * CELL < x1; i++) for (let j = Math.floor(z0 / CELL); j * CELL < z1; j++) {
       const k = `${i},${j}${big ? '' : ',h'}`; if (seen.has(k)) continue;
@@ -150,7 +153,7 @@ export function createRiver({ data, river, decks, K }) {
       for (let a = 0; a <= 4 && !hit; a++) for (let b = 0; b <= 4 && !hit; b++) hit = wet(x + (a / 4) * CELL, z + (b / 4) * CELL);
       for (let q = 0; q < r.length && !hit; q += 2) hit = r[q] >= x && r[q] <= x + CELL && r[q + 1] >= z && r[q + 1] <= z + CELL;
       if (!hit) continue; seen.add(k);
-      const za = Math.max(z, z0 - 1), zb = Math.min(z + CELL, z1 + 1), c = [[x, za], [x, zb], [x + CELL, zb], [x + CELL, za]]; // (cut off at the shore's end: two levels of water nearly meet at the Muddy River's mouth)
+      const [s0, s1] = shore[big ? 1 : 0], za = Math.max(z, s0 - 1), zb = Math.min(z + CELL, s1 + 1), c = [[x, za], [x, zb], [x + CELL, zb], [x + CELL, za]]; // (cut off at the shore's end: two levels of water nearly meet at the Muddy River's mouth)
       for (const q of [0, 1, 2, 0, 2, 3]) { wp.push(c[q][0], levelOf(big), c[q][1]); wd.push(bankDist(...c[q])); }
     }
   }
