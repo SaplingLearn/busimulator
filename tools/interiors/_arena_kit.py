@@ -7,14 +7,17 @@ MATERIALS = {
     "arena_tread": M((126, 125, 121), "concrete"), "arena_riser": M((104, 103, 100), "concrete"), "arena_aisle": M((142, 140, 134), "concrete"), "arena_nose": M((214, 176, 52)),
     "arena_wall": M((150, 150, 148), "plaster"), "arena_wall_up": M((128, 130, 134), "plaster"), "arena_band": M((150, 32, 42), gloss=0.1), "arena_deck": M((70, 72, 76), "boards", 0.9, 0.05),
     "arena_truss": M((198, 200, 200), gloss=0.1), "arena_black": M((28, 29, 32), gloss=0.15), "arena_rail": M((172, 176, 178), "metal", gloss=0.5),
-    "arena_seat": M((158, 30, 40), gloss=0.2), "arena_seat_pan": M((128, 24, 34), gloss=0.2), "arena_seat_arm": M((44, 45, 48), gloss=0.2),
+    "arena_seat": M((146, 28, 42), gloss=0.2), "arena_seat_pan": M((118, 22, 34), gloss=0.2), "arena_seat_arm": M((44, 45, 48), gloss=0.2),
     "arena_ice": M((226, 236, 242), "concrete", 3.0, gloss=0.55), "arena_line_red": M((196, 44, 52), gloss=0.4), "arena_line_blue": M((44, 74, 150), gloss=0.4), "arena_crease": M((150, 196, 226), gloss=0.4),
     "arena_board": M((240, 241, 240), gloss=0.35), "arena_kick": M((226, 190, 60), gloss=0.3), "arena_cap": M((156, 30, 40), gloss=0.3), "arena_glass": M((214, 226, 228), "glass", gloss=0.5),
-    "arena_rubber": M((52, 53, 56), "carpet"), "arena_floor": M((168, 164, 156), "terrazzo", gloss=0.3), "arena_floor_red": M((142, 44, 48), "terrazzo", gloss=0.3),
-    "arena_block": M((214, 211, 202), "block"), "arena_panel": M((150, 100, 62), "wood", gloss=0.2), "arena_joint": M((92, 58, 36)), "arena_tile": M((206, 206, 200), "tile", 0.3, 0.03, 0.3),
+    "arena_rubber": M((52, 53, 56), "carpet"), "arena_floor": M((206, 200, 184), "terrazzo", gloss=0.4), "arena_floor_red": M((176, 36, 44), "terrazzo", gloss=0.35), "arena_grey": M((88, 90, 94), "terrazzo", gloss=0.35),
+    "arena_stone": M((186, 158, 134), "block", gloss=0.1), "arena_metal": M((150, 154, 160), "metal", gloss=0.45), "arena_frame": M((228, 226, 218), gloss=0.2), "arena_lime": M((206, 204, 150), "plaster"), "arena_red": M((190, 34, 46), gloss=0.15),
+    "arena_greyblock": M((84, 86, 90), "block", gloss=0.15), "arena_drape": M((20, 20, 22), "carpet"), "arena_bronze": M((64, 58, 52), gloss=0.4), "arena_stair": M((186, 178, 160), "terrazzo", gloss=0.25), "arena_blind": M((226, 230, 230), glow=0.9, glow_on="day"),
+    "arena_brown": M((74, 60, 52), "carpet"), "arena_joint2": M((70, 72, 76)), "arena_umber": M((64, 38, 30), "wood", gloss=0.25),
+    "arena_block": M((214, 211, 202), "block"), "arena_panel": M((214, 164, 98), "wood", gloss=0.25), "arena_joint": M((150, 108, 62)), "arena_maple": M((206, 156, 96), "wood", gloss=0.3), "arena_tile": M((206, 206, 200), "tile", 0.3, 0.03, 0.3),
     "arena_carpet": M((86, 40, 46), "carpet"), "arena_white": M((238, 237, 232), gloss=0.1), "arena_ink": M((44, 44, 48)), "arena_glow": M((255, 246, 226), glow=1.0, glow_on="always"),
     "arena_screen": M((40, 66, 104), glow=0.8, glow_on="screen"), "arena_screen_red": M((190, 44, 52), glow=0.8, glow_on="screen"), "arena_screen_pale": M((226, 230, 234), glow=0.8, glow_on="screen"),
-    "arena_lamp": M((250, 252, 255), glow=1.0, glow_on="always"), "arena_step": M((70, 72, 76), "metal", gloss=0.4),
+    "arena_lamp": M((250, 252, 255), glow=1.0, glow_on="always"), "arena_blue": M((38, 72, 132), "block", gloss=0.2), "arena_step": M((70, 72, 76), "metal", gloss=0.4),
 }
 CHUNK = 8                                                # at most so many seats in one part
 

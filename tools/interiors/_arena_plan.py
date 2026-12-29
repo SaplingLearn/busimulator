@@ -15,11 +15,11 @@ FAR = {0: 28.4, 22.5: 37.03, 45: 43.38, 67.5: 46.51, 90: 45.9}      # how far ea
 ICE, HALL, UP = -4.5, 0.0, 5.1                            # heights: the ice, the lobby, the concourse
 ROWS, DEEP, RISE, FIRST = 17, 0.83, 0.49, -4.0            # row k's tread lies at FIRST + RISE * k
 RINK, ROUND = (30.48, 13.715), 6.71                       # half its length and width, the radius of its corners
-SIDE, END = (-19.3, -7.1, 7.1, 19.3), (-6.0, 6.0)         # the aisles in the long sides and in the ends
+SIDE, END = (-19.3, -7.1, 7.1, 19.3), (-6.1, 6.1)         # the aisles in the long sides and in the ends
 AISLE = 1.2
-SEAT = 0.51
+SEAT = 0.497                                              # 22 seats between the aisles of 102, 26 in 113
 TOP, TRUSS_FOOT = 19.5, 12.1                               # the top of the bowl's room; the undersides of the trusses
-LOW = 5                                                   # rows left out over the ways in at the height of the ice
+LOWS = {2: 10, 14: 10, 6: 5}                              # facets with a way in at the height of the ice, and how many rows it takes away
 
 
 class Bowl:
@@ -102,11 +102,30 @@ class Bowl:
             out += [(i, x) for x in (SIDE if i % 8 == 0 else END if i % 8 == 4 else (self.mid(i),))]
         return out
 
+    def cuts(self, i):
+        """What is left out of facet i's rows: [(from x, to x, first row, end)]; None: from or to the facet's end."""
+        m = self.mid(i) if i % 4 else 0.0
+        out = [(None, None, 0, LOWS[i])] if i in LOWS else []
+        out += {0: [(-6.4, 6.4, 0, BENCH), (-4.5, -0.5, BENCH, 6)],
+                8: [(None, PEN[0], 0, TERRACE), (*PEN, 0, BENCH), (-2.05, 0.05, BENCH, 6)],
+                7: [(None, None, 0, TERRACE)],
+                1: [(m + 0.6, None, 0, 3)], 13: [(m + 0.6, None, 0, 3)], 5: [(m + 0.6, None, 0, 2)],
+                3: [(None, m - 0.6, 0, 3)], 15: [(None, m - 0.6, 0, 3)]}.get(i, [])
+        return out
 
-VOMITORIES = (2, 6, 14)                                   # facets with a way in at the height of the ice: north-east, north-west, south-east
-BENCH = 3                                                 # rows that the benches and boxes take
-CUTS = {0: (-6.4, 6.4, BENCH), 8: (-6.4, 6.4, BENCH)}     # the visitors' bench in the east; the home bench and the scorer in the west
-BOX = {8: ((-14.6, -7.9, BENCH),)}                        # and the two penalty boxes beside it
+    def first(self, i, x):
+        """The lowest row the aisle at x of facet i comes down to."""
+        k = CORNER if i % 4 == 2 else ROWS - 1
+        while k > 0 and i % 4 != 2 and any((p is None or p <= x - AISLE / 2 + 0.01) and (q is None or q >= x + AISLE / 2 - 0.01) for p, q in pieces(self, i, k - 1)):
+            k -= 1
+        return k
+
+
+CORNER = 12                                               # in the four corners the aisle comes down to this row only; below it seats go right across
+BENCH = 2                                                 # rows that the benches, the scorer and the penalty boxes take
+PEN = (-8.35, 9.85)                                       # these lie side by side in the west, from the penalty box in the north to the end of the home bench
+HOME, AWAY = (-1.2, 9.85), (-6.4, 6.4)                    # the benches: along facet 8 (to the south), along facet 0 (to the north)
+TERRACE = 3                                               # rows left out north of the penalty box: a flat strip at the ice with high tables
 
 
 def tread(k):
@@ -115,36 +134,38 @@ def tread(k):
 
 def pieces(B, i, k):
     """The stretches of row k on facet i: [(from, to)], what is cut out left out. Row -1 stands on the floor behind the goals."""
-    if i % 8 != 4 and k < 0 or i % 16 in VOMITORIES and k < LOW:
+    if i % 8 != 4 and k < 0:
         return []
-    a, b = B.span(i, (k + 1 - ROWS) * DEEP)
-    a0, b0 = B.span(i, (k - ROWS) * DEEP)
     out = [(None, None)]
-    for x0, x1, rows in ((CUTS[i],) if i in CUTS else ()) + BOX.get(i, ()):
-        if k < rows:
-            new = []
-            for p, q in out:
-                if (p is None or p < x0) and (q is None or q > x1):
-                    new += [(p, x0), (x1, q)]
-                else:
-                    new.append((p, q))
-            out = new
+    for x0, x1, k0, k1 in B.cuts(i):
+        if not k0 <= k < k1:
+            continue
+        new = []
+        for p, q in out:
+            lo, hi = -99 if p is None else p, 99 if q is None else q
+            a, b = -99 if x0 is None else x0, 99 if x1 is None else x1
+            if b <= lo or a >= hi:
+                new.append((p, q))
+                continue
+            if a > lo:
+                new.append((p, x0))
+            if b < hi:
+                new.append((x1, q))
+        out = new
     return out
 
 
 def blocks(B, i, k):
     """Where the seats of row k stand on facet i: [(first seat's middle, number)]."""
     o = (k + 1 - ROWS) * DEEP
-    front = B.span(i, o - DEEP + 0.15)
-    marks = [x for j, x in B.aisles() if j == i]
+    front = B.span(i, o - 0.42)
+    marks = [x for j, x in B.aisles() if j == i and (k >= CORNER or i % 4 != 2)]
     out = []
     for p, q in pieces(B, i, k):
-        lo, hi = front[0] + 0.04 if p is None else p + 0.03, front[1] - 0.04 if q is None else q - 0.03
-        cuts = [lo] + [y for x in marks if lo < x < hi for y in (x - AISLE / 2, x + AISLE / 2)] + [hi]
+        lo, hi = front[0] + 0.02 if p is None else p + 0.03, front[1] - 0.02 if q is None else q - 0.03
+        cuts = [lo] + [y for x in marks if lo < x + AISLE / 2 and x - AISLE / 2 < hi for y in (x - AISLE / 2, x + AISLE / 2)] + [hi]
         for a, b in zip(cuts[::2], cuts[1::2]):
             n = int((b - a) / SEAT + 1e-6)
             if n > 0:
-                spare = b - a - n * SEAT
-                at = a + spare / 2 if a != lo or b != hi else a + spare / 2
-                out.append((at + SEAT / 2, n))
+                out.append((a + (b - a - n * SEAT) / 2 + SEAT / 2, n))
     return out

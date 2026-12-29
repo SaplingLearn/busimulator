@@ -2,14 +2,14 @@
 import math
 
 from ._arena_kit import CHUNK, RED, WHITE, DARK, arch
-from ._arena_plan import AISLE, BENCH, BOX, CUTS, DEEP, FIRST, HALL, ICE, LOW, RINK, RISE, ROUND, ROWS, SEAT, TOP, TRUSS_FOOT, UP, VOMITORIES, blocks, pieces, tread
+from ._arena_plan import AISLE, AWAY, BENCH, CORNER, DEEP, FIRST, HALL, HOME, ICE, LOWS, PEN, RINK, RISE, ROUND, ROWS, SEAT, TERRACE, TOP, TRUSS_FOOT, UP, blocks, pieces, tread
 from ._builder import rot_of
 from ._cds_kit import face
 
 PASS, BACK = 0.12, 3.0                                    # the ways through and the suites lie between these, outside the last row
 MOUTH = 1.7                                               # width of a way through
-HEAD = ICE + 2.45                                         # the ceiling of the ways in at the height of the ice
-LANE = 1.5                                                # half the width of those
+HEADS = {2: ICE + 4.2, 14: ICE + 4.2, 6: ICE + 2.45}      # the ceilings of the ways in at the height of the ice
+LANES = {2: 2.15, 14: 2.15, 6: 1.5}                       # half the width of those: two are 14 feet wide and high
 
 
 def put(r, mat, pts, out):
@@ -49,38 +49,47 @@ class BowlRoom:
         self.ice()
         self.boards()
         self.benches()
+        self.terrace()
         self.roof()
 
     # ---- the stands
 
     def rows(self):
         B, I, r = self.B, self.I, self.r
+        mix = lambda s, e, t: (s[0] + (e[0] - s[0]) * t, s[1] + (e[1] - s[1]) * t)
         for i in range(16):
             n = B.out(i)
+            inn = (-n[0], -n[1], 0)
             for k in range(-1, ROWS):
                 o0, o1 = (k - ROWS) * DEEP, (k + 1 - ROWS) * DEEP
-                y, low = (tread(k), tread(k - 1)) if k >= 0 else (ICE, ICE)
-                for p, q in pieces(B, i, k):
-                    a, z = B.quad(i, p, q, o0, o1, 0.0)[:2]
-                    c, d = B.quad(i, p, q, o0, o1, 0.0)[2:]
-                    if k >= 0:
-                        # the tread, in pieces of about 6 m: the light is worked out at the corners
-                        L = math.dist(z, c)
-                        m = max(1, round(L / 6))
-                        mix = lambda s, e, t: (s[0] + (e[0] - s[0]) * t, s[1] + (e[1] - s[1]) * t)
-                        for j in range(m):
-                            f, g = j / m, (j + 1) / m
-                            put(r, "arena_tread", [(*mix(a, d, f), y), (*mix(a, d, g), y), (*mix(z, c, g), y), (*mix(z, c, f), y)], (0, 0, 1))
-                            foot = low if k and (p, q) in pieces(B, i, k - 1) or k == 0 else None
-                            if foot is not None:
-                                put(r, "arena_riser", [(*mix(a, d, f), foot), (*mix(a, d, g), foot), (*mix(a, d, g), y), (*mix(a, d, f), y)], (-n[0], -n[1], 0))
-                        if foot is None:                   # over what is cut out: the wall behind it goes down to the ice's level
-                            self.behind(i, k, p, q, a, d, y)
-                        I.walks.append(([a, d, c, z], y, y, None, "platform"))
-                        for e, f, x in ((a, z, p), (d, c, q)):        # the ends beside what is cut out
-                            if x is not None:
-                                t = B.at(i, x + (0.3 if e is a else -0.3), o0)
-                                put(r, "arena_riser", [(*e, ICE), (*f, ICE), (*f, y), (*e, y)], (e[0] - t[0], e[1] - t[1], 0))
+                y = tread(k) if k >= 0 else ICE
+                for p, q in pieces(B, i, k) if k >= 0 else ():
+                    a, z, c, d = B.quad(i, p, q, o0, o1, 0.0)
+                    # the tread, in pieces of about 6 m: the light is worked out at the corners
+                    m = max(1, round(math.dist(z, c) / 6))
+                    for j in range(m):
+                        f, g = j / m, (j + 1) / m
+                        put(r, "arena_tread", [(*mix(a, d, f), y), (*mix(a, d, g), y), (*mix(z, c, g), y), (*mix(z, c, f), y)], (0, 0, 1))
+                    I.walks.append(([a, d, c, z], y, y, None, "platform"))
+                    # its front: a riser over the row before it, a wall down to the ice's level where that is left out
+                    lo, hi = B.span(i, o0)
+                    x0, x1 = lo if p is None else p, hi if q is None else q
+                    below = pieces(B, i, k - 1) if k else [(None, None)]
+                    held = sorted((max(x0, lo if s is None else s), min(x1, hi if t is None else t)) for s, t in below)
+                    at = x0
+                    for s, t in [h for h in held if h[1] - h[0] > 0.02] + [(x1, x1)]:
+                        if s - at > 0.02:
+                            self.behind(i, k, at, s, o0, y)
+                        if t - s > 0.02:
+                            m = max(1, round((t - s) / 6))
+                            foot = tread(k - 1) if k else ICE
+                            for j in range(m):
+                                e, f = B.at(i, s + (t - s) * j / m, o0), B.at(i, s + (t - s) * (j + 1) / m, o0)
+                                put(r, "arena_riser", [(*e, foot), (*f, foot), (*f, y), (*e, y)], inn)
+                        at = t
+                    for x, s in ((p, -1), (q, 1)):               # its ends beside what is cut out
+                        if x is not None:
+                            self.end(i, x, s, o0, o1, y, k)
                 for x, count in blocks(B, i, k):
                     self.taken += count
                     turn = B.look(i)
@@ -90,28 +99,52 @@ class BowlRoom:
                         I.put(r, f"arena_seats_{m}", u, v, turn, y=y - r.y, loose=True)
                         x, count = x + m * SEAT, count - m
 
-    def behind(self, i, k, p, q, a, d, y):
-        """The wall under the first row over a cut: behind a bench, or over and beside a way in at the ice's height."""
+    def end(self, i, x, s, o0, o1, y, k):
+        """The wall at a row's end beside what is left out; s: on which side of it that lies along x."""
         B, I, r = self.B, self.I, self.r
-        n, o = B.out(i), (k - ROWS) * DEEP
+        a, z = B.at(i, x, o0), B.at(i, x, o1)
+        t = B.at(i, x + s, o0)
+        out = (t[0] - a[0], t[1] - a[1], 0)
+        put(r, "arena_wall", [(*a, ICE), (*z, ICE), (*z, y + 0.12), (*a, y + 0.12)], out)
+        put(r, "arena_wall", [(*a, y), (*z, y), (*z, y + 0.12), (*a, y + 0.12)], (-out[0], -out[1], 0))
+        b, c = B.at(i, x + s * 0.06, o0), B.at(i, x + s * 0.06, o1)
+        put(r, "arena_rail", [(*a, y + 0.12), (*z, y + 0.12), (*c, y + 0.12), (*b, y + 0.12)], (0, 0, 1))
+        if k >= 1:                                             # a bar over it
+            slab(r, "arena_rail", a, z, y + 0.9, y + 0.95, 0.04)
+            slab(r, "arena_rail", a, B.at(i, x, o0 + 0.04), y, y + 0.9, 0.04)
+        solid(I, [a, z, c, b], ICE, y + (1.1 if k >= 1 else 0.1))
+
+    def behind(self, i, k, x0, x1, o, y):
+        """The wall under the front of row k where the row before it is left out, and the rail on it."""
+        B, I, r = self.B, self.I, self.r
+        n = B.out(i)
         inn = (-n[0], -n[1], 0)
-        if i in VOMITORIES:
-            m = B.mid(i)
-            e, f = B.at(i, m - LANE, o), B.at(i, m + LANE, o)
-            for s, t, y0 in ((a, e, ICE), (e, f, HEAD), (f, d, ICE)):
-                put(r, "arena_wall", [(*s, y0), (*t, y0), (*t, y), (*s, y)], inn)
-        else:
-            cuts = [c for c in ((CUTS[i],) if i in CUTS else ()) + BOX.get(i, ())]
-            lo = tread(k - 1)
-            put(r, "arena_riser", [(*a, lo), (*d, lo), (*d, y), (*a, y)], inn)
-            for x0, x1, rows in cuts:
-                s, t = B.at(i, x0, o), B.at(i, x1, o)
-                put(r, "arena_wall", [(*s, ICE), (*t, ICE), (*t, lo), (*s, lo)], (-n[0], -n[1], 0))
+        way = i in LOWS and k == LOWS[i]
+        m, w = B.mid(i), LANES.get(i, 0)
+        mat = "arena_wall" if way or i % 8 == 0 and k > TERRACE else "arena_blue" if k == TERRACE and i in (7, 8) else "arena_wall"
+        for s, t, y0 in ((x0, m - w, ICE), (m - w, m + w, HEADS[i]), (m + w, x1, ICE)) if way else ((x0, x1, ICE),):
+            q = max(1, round((t - s) / 6))
+            for j in range(q):
+                e, f = B.at(i, s + (t - s) * j / q, o), B.at(i, s + (t - s) * (j + 1) / q, o)
+                put(r, mat, [(*e, y0), (*f, y0), (*f, y), (*e, y)], inn)
+        if mat == "arena_blue":                               # pale letters' place: a band, no word
+            e, f = B.at(i, x0 + 0.5, o - 0.006), B.at(i, x1 - 0.5, o - 0.006)
+            put(r, "arena_white", [(*e, y - 0.62), (*f, y - 0.62), (*f, y - 0.52), (*e, y - 0.52)], inn)
+        if way and i != 6:                                   # over the two wide ways a board, red
+            e, f = B.at(i, m - 1.9, o - 0.05), B.at(i, m + 1.9, o - 0.05)
+            slab(r, "arena_black", e, f, HEADS[i] + 0.08, y - 0.04, -0.04)
+            e, f = B.at(i, m - 1.84, o - 0.056), B.at(i, m + 1.84, o - 0.056)
+            put(r, "arena_screen_red", [(*e, HEADS[i] + 0.13), (*f, HEADS[i] + 0.13), (*f, y - 0.09), (*e, y - 0.09)], inn)
+        solid(I, [B.at(i, x0, o), B.at(i, x1, o), B.at(i, x1, o + 0.12), B.at(i, x0, o + 0.12)], HEADS[i] if way else ICE, y)
+        if way:                                              # (the mouth itself stays free below its ceiling)
+            for s, t in ((x0, m - w), (m + w, x1)):
+                solid(I, [B.at(i, s, o), B.at(i, t, o), B.at(i, t, o + 0.12), B.at(i, s, o + 0.12)], ICE, y)
+        self.rail(i, x0 + 0.03, x1 - 0.03, o + 0.03, y)
 
     def aisles(self):
         B, I, r = self.B, self.I, self.r
         for i, x in B.aisles():
-            first = LOW if i in VOMITORIES else 0
+            first = B.first(i, x)
             w = AISLE / 2
             turn = B.look(i)
             for k in range(first, ROWS):                   # a half step before every riser
@@ -128,14 +161,11 @@ class BowlRoom:
                 e, f = B.at(i, x - w, o), B.at(i, x + w, o)
                 y = tread(k) + 0.004
                 put(r, "arena_aisle", [(*a, y), (*d, y), (*f, y), (*e, y)], (0, 0, 1))
-        for i, cut in list(CUTS.items()) + [(8, BOX[8][0])]:                # a glass rail over the benches
-            self.rail(i, cut[0], cut[1], (BENCH - ROWS) * DEEP + 0.03, tread(BENCH))
-        for i in VOMITORIES:
-            a, z = B.span(i, (LOW - ROWS) * DEEP)
-            self.rail(i, a + 0.03, z - 0.03, (LOW - ROWS) * DEEP + 0.03, tread(LOW))
 
     def rail(self, i, x0, x1, o, y, h=0.95):
         B, r = self.B, self.r
+        if x1 - x0 < 0.2:
+            return
         p, q = B.at(i, x0, o), B.at(i, x1, o)
         ring = slab(r, "arena_rail", p, q, y + h, y + h + 0.05, -0.05)
         a, z = B.at(i, x0, o + 0.02), B.at(i, x1, o + 0.02)
@@ -151,40 +181,39 @@ class BowlRoom:
     def ways_below(self):
         """Three ways in under the corner stands, level with the ice."""
         B, I, r = self.B, self.I, self.r
-        for i in VOMITORIES:
-            m, o0 = B.mid(i), (LOW - ROWS) * DEEP
-            n = B.out(i)
+        for i, low in LOWS.items():
+            m, o0, lane, head = B.mid(i), (low - ROWS) * DEEP, LANES[i], HEADS[i]
             for s in (-1, 1):
-                a, z = B.at(i, m + s * LANE, o0), B.at(i, m + s * LANE, 0)
+                a, z = B.at(i, m + s * lane, o0), B.at(i, m + s * lane, 0)
                 t = (B.at(i, m, 0)[0] - z[0], B.at(i, m, 0)[1] - z[1], 0)
-                put(r, "arena_block", [(*a, ICE), (*z, ICE), (*z, HEAD), (*a, HEAD)], t)
-                b0, b1 = B.at(i, m + s * (LANE + 0.12), o0), B.at(i, m + s * (LANE + 0.12), 0)
-                solid(I, [a, z, b1, b0], ICE, HEAD)
-                e = B.span(i, o0)[0 if s < 0 else 1]           # and the wall beside the mouth, and where the next stand begins
-                f = B.at(i, e, o0)
-                solid(I, [a, f, B.at(i, e, o0 + 0.12), B.at(i, m + s * LANE, o0 + 0.12)], ICE, tread(LOW))
-                g = B.at(i, B.span(i, -ROWS * DEEP)[0 if s < 0 else 1], -ROWS * DEEP)
-                h = B.at(i, B.mid(i), -ROWS * DEEP / 2)
-                w = (h[0] - f[0], h[1] - f[1])
-                k = math.hypot(*w)
-                th = (-w[0] / k * 0.1, -w[1] / k * 0.1)
-                for j in range(1, LOW):                         # the neighbour's rows end here with a rising wall
-                    p, q = [B.at(i, B.span(i, (j + d - ROWS) * DEEP)[0 if s < 0 else 1], (j + d - ROWS) * DEEP) for d in (0, 1)]
-                    y = tread(j)
+                put(r, "arena_block", [(*a, ICE), (*z, ICE), (*z, head), (*a, head)], t)
+                b0, b1 = B.at(i, m + s * (lane + 0.12), o0), B.at(i, m + s * (lane + 0.12), 0)
+                solid(I, [a, z, b1, b0], ICE, head)
+                e = 0 if s < 0 else 1                           # the neighbour's rows end here with a rising wall
+                j = (i + s) % 16
+                h = B.at(i, m, (o0 - ROWS * DEEP) / 2)
+                for k in range(low):
+                    if not any((q if s < 0 else p) is None for p, q in pieces(B, j, k)):
+                        continue
+                    p, q = [B.at(i, B.span(i, (k + d - ROWS) * DEEP)[e], (k + d - ROWS) * DEEP) for d in (0, 1)]
+                    w = (h[0] - q[0], h[1] - q[1])
+                    th = [-c / math.hypot(*w) * 0.1 for c in w]
+                    y = tread(k)
                     put(r, "arena_wall", [(*p, ICE), (*q, ICE), (*q, y + 0.12), (*p, y + 0.12)], (*w, 0))
-                    solid(I, [p, q, (q[0] + th[0], q[1] + th[1]), (p[0] + th[0], p[1] + th[1])], ICE, y + 1.1)
-                    slab(r, "arena_rail", p, q, y + 0.95, y + 1.0, 0.04)
-                    slab(r, "arena_rail", p, (p[0] + (q[0] - p[0]) * 0.05, p[1] + (q[1] - p[1]) * 0.05), y, y + 0.95, 0.04)
-            for j in range(4):                              # its ceiling, with a lamp in every other piece
+                    solid(I, [p, q, (q[0] + th[0], q[1] + th[1]), (p[0] + th[0], p[1] + th[1])], ICE, y + (1.1 if k else 0.1))
+                    if k:
+                        slab(r, "arena_rail", p, q, y + 0.95, y + 1.0, 0.04)
+                        slab(r, "arena_rail", p, (p[0] + (q[0] - p[0]) * 0.05, p[1] + (q[1] - p[1]) * 0.05), y, y + 0.95, 0.04)
+            for j in range(4):                              # its ceiling, with a lamp in every piece
                 a0, a1 = o0 * (1 - j / 4), o0 * (1 - (j + 1) / 4)
-                q = [B.at(i, m - LANE, a0), B.at(i, m + LANE, a0), B.at(i, m + LANE, a1), B.at(i, m - LANE, a1)]
-                put(r, "arena_white", [(*p, HEAD) for p in q], (0, 0, -1))
+                q = [B.at(i, m - lane, a0), B.at(i, m + lane, a0), B.at(i, m + lane, a1), B.at(i, m - lane, a1)]
+                put(r, "arena_white", [(*p, head) for p in q], (0, 0, -1))
                 c = B.at(i, m, (a0 + a1) / 2)
                 q = [B.at(i, m - 0.5, (a0 + a1) / 2 - 0.1), B.at(i, m + 0.5, (a0 + a1) / 2 - 0.1), B.at(i, m + 0.5, (a0 + a1) / 2 + 0.1), B.at(i, m - 0.5, (a0 + a1) / 2 + 0.1)]
-                put(r, "arena_lamp", [(*p, HEAD - 0.01) for p in q], (0, 0, -1))
-                I.light(r, *c, HEAD - 0.15 - r.y, 0.8)
+                put(r, "arena_lamp", [(*p, head - 0.01) for p in q], (0, 0, -1))
+                I.light(r, *c, head - 0.15 - r.y, 0.8)
             if i != 14:                                      # what lies behind these two is not for visitors
-                I.shut_door(r, self.edge(i), at=B.along(i, m), w=1.8, h=2.1, leaf="door_steel", frame="steel_dark", style="flush")
+                I.shut_door(r, self.edge(i), at=B.along(i, m), w=1.8 if i == 6 else 3.6, h=2.1 if i == 6 else 3.4, leaf="door_steel", frame="steel_dark", style="flush")
 
     def edge(self, i):
         """The number of the room's wall along facet i."""
@@ -270,7 +299,7 @@ class BowlRoom:
             self.I.put(r, "goal_hockey", u, v, rot_of(n), y=0.03, loose=True)
         ring("arena_line_blue", 0, 0, 4.572)
         spot("arena_line_blue", 0, 0, 0.3)
-        ring("arena_line_red", W, 0, 3.05, 0.05, 12, 90, 270)       # the referee's half round before the scorer's table (west: the game's -t)
+        ring("arena_line_red", -W, 4.2, 3.05, 0.05, 12, -90, 90)    # the referee's half round before the scorer's table, in the west
 
     def boards(self):
         """The boards with seamless glass on them; at the players' benches none, behind the goals higher."""
@@ -288,7 +317,7 @@ class BowlRoom:
             m = ((a[0] + c[0]) / 2, (a[1] + c[1]) / 2)
             out = (B.ex[0] * n[0] + B.ey[0] * n[1], B.ex[1] * n[0] + B.ey[1] * n[1])
             y, inn = ICE + 0.03, (-out[0], -out[1], 0)
-            open_ = abs(m[0]) > RINK[1] - 0.1 and (abs(m[1]) < 5.4 and m[0] > 0 or -6.2 < m[1] < 1.2 and m[0] < 0)
+            open_ = abs(m[0]) > RINK[1] - 0.1 and (abs(m[1]) < 5.4 and m[0] > 0 or -9.0 < m[1] < 0.9 and m[0] < 0)
             top = ICE + 1.10
             put(r, "arena_kick", [(*o(a, 0), y), (*o(c, 0), y), (*o(c, 0), y + 0.2), (*o(a, 0), y + 0.2)], inn)
             put(r, "arena_board", [(*o(a, 0), y + 0.2), (*o(c, 0), y + 0.2), (*o(c, 0), top - 0.05), (*o(a, 0), top - 0.05)], inn)
@@ -305,34 +334,63 @@ class BowlRoom:
         """The players' benches, the scorer's table and the penalty boxes, cut into the lowest rows; closed to visitors."""
         B, I, r = self.B, self.I, self.r
         o0, o1 = -14.45, (BENCH - ROWS) * DEEP
-        for i, x0, x1 in ((0, -5.6, 5.6), (8, -1.2, 6.2)):
-            n = max(1, round((x1 - x0) / 2.4))
+        self.flat(0, "arena_rubber", *AWAY, o0, o1, ICE + 0.02)
+        self.flat(8, "arena_rubber", *PEN, o0, o1, ICE + 0.02)
+        for i, (x0, x1) in ((0, AWAY), (8, HOME)):
+            n = 4
             for k in range(n):
-                x = x0 + (x1 - x0) * (k + 0.5) / n
-                I.put(r, "bench_players", *B.at(i, x, o0 + 1.0), B.look(i), tint=RED, loose=True)
-            self.flat(i, "arena_rubber", x0 - 0.5, x1 + 0.4, o0, o1, ICE + 0.02)
-            self.slab(i, "arena_rail", x0 - 0.5, x0 - 0.42, o0, o1, ICE, ICE + 1.6)
-        # scorer: a table with a red cloth between the home bench and the boxes
-        self.flat(8, "arena_rubber", -6.3, -1.8, o0, o1, ICE + 0.02)
-        self.slab(8, "arena_band", -5.9, -2.1, o0 + 0.05, o0 + 0.65, ICE, ICE + 1.02, "arena_white")
-        for x in (-5.2, -4.0, -2.8):
-            I.put(r, "chair_task", *B.at(8, x, o0 + 1.1), B.look(8), tint=DARK, loose=True)
-            I.put(r, "laptop", *B.at(8, x, o0 + 0.35), B.look(8, False), y=1.02, loose=True)
-        a, z = BOX[8][0][:2]
-        self.flat(8, "arena_rubber", a, z, o0, o1, ICE + 0.02)
-        for x in (a + 1.6, z - 1.6):
-            I.put(r, "bench_players", *B.at(8, x, o0 + 1.0), B.look(8), tint=RED, loose=True)
-        self.slab(8, "arena_rail", (a + z) / 2 - 0.04, (a + z) / 2 + 0.04, o0, o1, ICE, ICE + 1.8)
-        for i, xs in ((0, CUTS[0][:2]), (8, CUTS[8][:2] + (a, z))):          # nobody climbs in from the seats beside them
+                x = x0 + 0.4 + (x1 - x0 - 0.8) * (k + 0.5) / n
+                I.put(r, "bench_players", *B.at(i, x, o0 + 0.95), B.look(i), tint=RED if i else "#28415f", loose=True)
+            self.slab(i, "arena_band" if i else "arena_blue", x0 + 0.3, x1 - 0.3, o1 - 0.06, o1 - 0.01, ICE + 0.6, ICE + 0.95)
+        # from the north: a penalty box, the scorer's table with a red cloth, the other penalty box, the home bench
+        for a, z in ((PEN[0], -5.85), (-3.5, -1.8)):
+            I.put(r, "bench_players", *B.at(8, (a + z) / 2, o0 + 0.95), B.look(8), tint=RED, loose=True)
+        self.slab(8, "arena_band", -5.65, -3.7, o0 + 0.05, o0 + 0.6, ICE, ICE + 1.02, "arena_white")
+        for x in (-5.2, -4.2):
+            I.put(r, "chair_task", *B.at(8, x, o0 + 1.0), B.look(8), tint=DARK, loose=True)
+            I.put(r, "laptop", *B.at(8, x, o0 + 0.32), B.look(8, False), y=1.02, loose=True)
+        for x in (-5.8, -3.55, -1.5):                        # glass between them
+            for s in (1, -1):
+                p, q = B.at(8, x, o0), B.at(8, x, o1)
+                put(r, "arena_glass", [(*p, ICE + 1.05), (*q, ICE + 1.05), (*q, ICE + 2.6), (*p, ICE + 2.6)], (B.ey[0] * s, B.ey[1] * s, 0))
+            self.slab(8, "arena_board", x - 0.04, x + 0.04, o0, o1, ICE, ICE + 1.05)
+        for i, xs in ((0, AWAY), (8, PEN)):                  # nobody climbs in from the seats beside them
             for x in xs:
-                p, q = B.at(i, x, -ROWS * DEEP), B.at(i, x, o1)
-                solid(I, slab(r, "arena_rail", p, q, tread(2) + 0.55, tread(2) + 0.6, 0.05), ICE, tread(2) + 1.0)
-                put(r, "arena_glass", [(*p, ICE + 0.6), (*q, ICE + 0.6), (*q, tread(2) + 0.55), (*p, tread(2) + 0.55)], (*B.ey, 0))
-                put(r, "arena_glass", [(*p, ICE + 0.6), (*q, ICE + 0.6), (*q, tread(2) + 0.55), (*p, tread(2) + 0.55)], (-B.ey[0], -B.ey[1], 0))
-        for i, x in ((0, 0.0), (8, 2.5)):                    # the teams' way to their rooms, shut: behind each bench
+                p, q = B.at(i, x, -ROWS * DEEP - 0.35), B.at(i, x, o1)
+                y = tread(1) + 1.0
+                solid(I, slab(r, "arena_rail", p, q, y, y + 0.05, 0.05), ICE, y + 0.3)
+                for s in (1, -1):
+                    put(r, "arena_glass", [(*p, ICE + 0.6), (*q, ICE + 0.6), (*q, y), (*p, y)], (B.ey[0] * s, B.ey[1] * s, 0))
+        for i, x in ((0, -2.5), (8, -1.0)):                  # the teams' way to their rooms, shut: in a cutting behind each bench
             n = B.out(i)
-            p, q = B.at(i, x - 0.55, o1 - 0.012), B.at(i, x + 0.55, o1 - 0.012)
-            put(r, "door_steel", [(*p, ICE + 0.02), (*q, ICE + 0.02), (*q, tread(BENCH - 1) - 0.06), (*p, tread(BENCH - 1) - 0.06)], (-n[0], -n[1], 0))
+            o = (6 - ROWS) * DEEP
+            self.flat(i, "arena_rubber", x - (2.0 if i == 0 else 1.05), x + (2.0 if i == 0 else 1.05), o1, o, ICE + 0.02)
+            p, q = B.at(i, x - 0.9, o - 0.012), B.at(i, x + 0.9, o - 0.012)
+            put(r, "arena_band", [(*p, ICE + 0.02), (*q, ICE + 0.02), (*q, ICE + 2.2), (*p, ICE + 2.2)], (-n[0], -n[1], 0))
+            for e in (-0.95, 0, 0.95):
+                self.slab(i, "arena_rail", x + e - 0.04, x + e + 0.04, o - 0.05, o, ICE, ICE + 2.25)
+
+    def terrace(self):
+        """The flat strip beside the ice in the north-west: a red floor, high tables, places for wheelchairs along the boards."""
+        B, I, r = self.B, self.I, self.r
+        o1 = (TERRACE - ROWS) * DEEP
+        a, z = B.span(8, o1)[0], PEN[0] - 0.06
+        for x in range(4):
+            self.flat(8, "arena_floor_red", a + (z - a) * x / 4, a + (z - a) * (x + 1) / 4, -14.45, o1, ICE + 0.012)
+        lo, hi = B.span(7, -14.0)
+        q = [B.at(7, B.span(7, o)[e], o) for e, o in ((0, -14.0), (1, -14.0), (1, o1), (0, o1))]
+        put(r, "arena_floor_red", [(*p, ICE + 0.012) for p in q], (0, 0, 1))
+        for i, xs in ((8, [a + 1.6 + 2.35 * k for k in range(8)]), (7, [lo + 3.4, lo + 6.6])):
+            for x in xs:
+                if i == 8 and x > z - 1.2:
+                    continue
+                I.put(r, "un_table_bar", *B.at(i, x, o1 - 0.55), B.look(i), tint="#d9b36a", loose=True)
+                for e in (-0.62, 0.62):
+                    I.put(r, "un_stool_back", *B.at(i, x + e, o1 - 0.55), B.look(i) + (90 if e < 0 else 270), tint=DARK, loose=True)
+        for k in range(12):                                  # folding chairs at the boards, and room beside them
+            x = a + 1.2 + 1.55 * k
+            if x < z - 0.8:
+                I.put(r, "arena_wheel_place", *B.at(8, x, -13.75), B.look(8), loose=True)
 
     def flat(self, i, mat, x0, x1, o0, o1, y):
         B = self.B
@@ -409,69 +467,82 @@ def passages(I, B, bowl):
     return out
 
 
+RING = {                                                  # what lies between the ways in, along each facet: s a suite, l a large one, w places for wheelchairs, 4 a box for four, p the press, u the lounge
+    0: ("ss", "ss", "wsw", "l", "ss"), 1: ("s", "s"), 2: ("w", "w"), 3: ("s", "s"), 4: ("w", "u", "w"), 5: ("s", "s"), 6: ("w", "w"), 7: ("s", "s"),
+    8: ("ss", "w44", "p", "444w", "ss"), 9: ("s", "s"), 10: ("w", "w"), 11: ("s", "s"), 12: ("w", "wsw", "w"), 13: ("s", "s"), 14: ("w", "w"), 15: ("s", "s")}
+KINDS = {"s": "suite", "l": "large", "w": "open", "4": "suite", "p": "press", "u": "lounge"}
+SHARE = {"s": 1.0, "l": 1.0, "w": 0.62, "4": 0.7, "p": 1.0, "u": 1.0}
+
+
 def boxes(I, B, bowl):
-    """The suites, the press and the open places for wheelchairs in the same ring. Returns [(room, facet, middle, kind)]."""
+    """The suites, the press and the open places for wheelchairs in the same ring. Returns [(room, facet, its door, kind, from, to)]."""
     out = []
     w = MOUTH / 2 + 0.08 + 0.12
     n = 0
     for i in range(16):
         xs = [x for j, x in B.aisles() if j == i]
         marks = [None] + [v for x in xs for v in (x - w, x + w)] + [None]
-        for a, z in zip(marks[::2], marks[1::2]):
+        for (a, z), what in zip(zip(marks[::2], marks[1::2]), RING[i]):
             lo = B.span(i, PASS)[0] if a is None else a
             hi = B.span(i, PASS)[1] if z is None else z
-            if i % 8 == 0:
-                kind, m = "suite", 2 if a is None or z is None else 3
-                if i == 8 and a is not None and lo < 0 < hi:
-                    kind, m = "press", 1
-            elif i % 8 == 4:
-                kind, m = ("open", 1) if a is not None and z is not None else ("suite", 1)
-            elif i % 4 == 2:
-                kind, m = "open", 1
-            else:
-                kind, m = ("suite", 1) if (i, a is None) == (1, True) else (None, 0)
-            for k in range(m):
-                p = a if k == 0 else lo + (hi - lo) * k / m + 0.06
-                q = z if k == m - 1 else lo + (hi - lo) * (k + 1) / m - 0.06
+            total = sum(SHARE[c] for c in what)
+            at = lo
+            for k, c in enumerate(what):
+                kind = KINDS[c]
+                p = a if k == 0 else at + 0.06
+                at += (hi - lo) * SHARE[c] / total
+                q = z if k == len(what) - 1 else at - 0.06
                 n += 1
-                name = {"suite": f"suite {n}", "press": "press box", "open": f"wheelchair places {n}"}[kind]
-                r = I.room(name, 1, poly=B.quad(i, p, q, PASS, BACK), y=UP, h=2.65, floor_mat="concrete" if kind == "open" else "arena_carpet", wall_mat="arena_wall" if kind == "open" else "paint_grey",
-                           skirting=None if kind == "open" else "trim_dark", lamps="always", windows=False, use={"suite": "lounge", "press": "office", "open": "corridor"}[kind])
+                name = {"suite": f"suite {n}", "large": f"suite {n}", "press": "press box", "open": f"wheelchair places {n}", "lounge": "lounge"}[kind]
+                r = I.room(name, 1, poly=B.quad(i, p, q, PASS, BACK), y=UP, h=2.65, floor_mat="arena_grey" if kind == "open" else "arena_brown", wall_mat="arena_red" if kind == "open" else "paint_grey",
+                           skirting=None if kind == "open" else "trim_dark", lamps="always", windows=False, use={"press": "office", "open": "corridor"}.get(kind, "lounge"))
                 x0, x1 = (lo if p is None else p), (hi if q is None else q)
-                out.append((r, i, (x0 + x1) / 2 if kind == "open" else x1 - 0.75, kind))
-                c = (x0 + x1) / 2
-                I.opening(bowl.r, r, at=B.along(i, c), w=x1 - x0 - 0.22, h=2.35, y=UP, frame="arena_rail")
+                b0, b1 = max(x0, B.span(i, BACK)[0] + 0.1), min(x1, B.span(i, BACK)[1] - 0.1)
+                door = b0 + 0.75 if k % 2 else b1 - 0.75     # the doors of two neighbours stand side by side
+                out.append((r, i, door, kind, b0, b1))
+                m = (x0 + x1) / 2
+                I.opening(bowl.r, r, at=B.along(i, m), w=x1 - x0 - 0.22, h=2.35, y=UP, frame="arena_rail")
                 front(I, B, r, i, x0 + 0.1, x1 - 0.1, kind)
                 turn = B.look(i)
-                if kind == "open":
-                    k = max(1, int((x1 - x0 - 0.3) / 1.6))
-                    for j in range(k):
-                        I.put(r, "arena_wheel_place", *B.at(i, c + (j - (k - 1) / 2) * 1.6, 0.95), turn, loose=True)
+                k_ = max(1, int((x1 - x0 - 0.4) / (0.62 if kind != "open" else 0.72)))
+                if kind == "open":                           # red folding chairs, room for wheelchairs between them
+                    for j in range(k_):
+                        if j % 4 != 3:
+                            I.put(r, "chair_folding", *B.at(i, m + (j - (k_ - 1) / 2) * 0.72, 0.85), turn, tint=RED, loose=True)
+                elif kind == "lounge":
+                    for j in range(5):
+                        x = m + (j - 2) * 2.0
+                        I.put(r, "un_table_bar", *B.at(i, x, 0.95), turn, tint="#c79a62", loose=True)
+                        for e in (-0.62, 0.62):
+                            I.put(r, "un_stool_back", *B.at(i, x + e, 0.95), turn + (90 if e < 0 else 270), tint=DARK, loose=True)
                 else:
-                    k = max(2, int((x1 - x0 - 0.5) / 0.62))
-                    for j in range(k):
-                        I.put(r, "stool_bar" if kind == "suite" else "chair_task", *B.at(i, c + (j - (k - 1) / 2) * 0.62, 0.85), turn, tint=RED if kind == "suite" else DARK, loose=True)
+                    for j in range(k_):
+                        I.put(r, "chair_task" if kind == "press" else "un_stool_back", *B.at(i, m + (j - (k_ - 1) / 2) * 0.62, 0.85), turn, tint=DARK, loose=True)
                     if kind == "press":
-                        for j in range(k // 2):
-                            I.put(r, "laptop", *B.at(i, c + (j - (k // 2 - 1) / 2) * 1.24, 0.37), B.look(i, False), y=0.98, loose=True)
-                    else:
-                        I.put(r, "sofa_2", *B.at(i, c - 0.6, 2.45), turn, tint=DARK, loose=True)
-                for t in ((c,) if x1 - x0 < 5 else (c - 2.4, c + 2.4)):
+                        for j in range(k_ // 2):
+                            I.put(r, "laptop", *B.at(i, m + (j - (k_ // 2 - 1) / 2) * 1.24, 0.37), B.look(i, False), y=0.98, loose=True)
+                    else:                                    # a counter along the back wall, away from the door
+                        s = -1 if door > m else 1
+                        e0, e1 = sorted((door + s * 0.75, (b0 if s < 0 else b1) - s * 0.05))
+                        if e1 - e0 > 0.8:
+                            a_, z_ = B.at(i, e0, BACK - 0.02), B.at(i, e1, BACK - 0.02)
+                            slab(r, "arena_maple", a_, z_, UP, UP + 0.98, -0.5 if s and _left(a_, z_, B.at(i, e0, 9)) else 0.5)
+                            slab(r, "arena_ink", a_, z_, UP + 0.98, UP + 1.02, -0.54 if _left(a_, z_, B.at(i, e0, 9)) else 0.54)
+                            solid(I, [B.at(i, e0, BACK - 0.55), B.at(i, e1, BACK - 0.55), B.at(i, e1, BACK), B.at(i, e0, BACK)], UP, UP + 1.02)
+                for t in ((m,) if x1 - x0 < 5 else (m - 2.4, m + 2.4)):
                     I.ceil_put(r, "troffer", *B.at(i, t, 1.6), turn)
     return out
 
 
+def _left(p, q, o):
+    return (q[0] - p[0]) * (o[1] - p[1]) - (q[1] - p[1]) * (o[0] - p[0]) > 0
+
+
 def front(I, B, r, i, x0, x1, kind):
-    """The parapet to the bowl: 0.75 m of wall with a counter on it, or a glass rail before the wheelchairs."""
-    o = 0.10
-    n = B.out(i)
-    if kind == "open":
-        a, z = B.at(i, x0, PASS + o), B.at(i, x1, PASS + o)
-        for s in (1, -1):
-            put(r, "arena_glass", [(*a, UP + 0.04), (*z, UP + 0.04), (*z, UP + 0.86), (*a, UP + 0.86)], (n[0] * s, n[1] * s, 0))
-        slab(r, "arena_rail", a, z, UP + 0.86, UP + 0.91, -0.05)
-    else:
-        a, z = B.at(i, x0, PASS + 0.02), B.at(i, x1, PASS + 0.02)
-        slab(r, "arena_band", a, z, UP, UP + 0.94, -0.1)
-        slab(r, "arena_white", a, z, UP + 0.94, UP + 0.98, -0.42)
+    """The parapet to the bowl: dark grey, with a wooden top and in the suites a narrow counter behind it."""
+    a, z = B.at(i, x0, PASS + 0.02), B.at(i, x1, PASS + 0.02)
+    s = -1 if _left(a, z, B.at(i, x0, -9)) else 1             # its thickness lies behind it
+    high = 0.86 if kind == "open" else 0.94
+    slab(r, "arena_greyblock", a, z, UP, UP + high, 0.1 * s)
+    slab(r, "arena_maple", a, z, UP + high, UP + high + 0.04, (0.14 if kind == "open" else 0.36) * s)
     solid(I, [B.at(i, x0, PASS), B.at(i, x1, PASS), B.at(i, x1, PASS + 0.2), B.at(i, x0, PASS + 0.2)], UP, UP + 1.0)

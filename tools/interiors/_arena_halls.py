@@ -1,285 +1,189 @@
-"""Round the arena's bowl: the lobby with its two glazed halls, the concourse with its stands and washrooms, the hall at the height
-of the ice. Places: _arena_plan.py; what is READ and what ESTIMATE: refs/survey/arena-inside.md."""
+"""The concourse round the top of the arena's bowl: its ceiling, the red wall of the suites with the ways in between black curtains, the food
+counters, washrooms and the walls with pictures opposite; and the offices along the side street. Places: _arena_plan.py; what is READ and what
+ESTIMATE: refs/survey/arena-inside.md."""
 import math
 
-from . import _facade
-from ._arena_bowl import BACK, face_in, put, slab, solid
+from ._arena_bowl import BACK, put, slab, solid
 from ._arena_kit import DARK, RED, WHITE
-from ._arena_plan import HALL, ICE, UP
+from ._arena_lobby import Lobby
+from ._arena_plan import UP
 from ._builder import rot_of
 
 IN, WIDE, ROOM = 3.12, 8.57, 12.3                          # the concourse lies between IN and WIDE outside the last row, its stands reach to ROOM
+HIGH = 3.5
 TAN, GREY = "#8a5a36", "#5a5e66"
-
-
-def cross_at(p, d, q, e):
-    k = d[0] * e[1] - d[1] * e[0]
-    s = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / k
-    return (p[0] + d[0] * s, p[1] + d[1] * s)
+SECTIONS = (105, 104, 103, 102, 101, 120, 119, 118, 117, 116, 115, 114, 113, 112, 111, 110, 109, 108, 107, 106)      # counter-clockwise, from the first aisle of facet 0 on
 
 
 class Halls:
     def __init__(self, I, b, B, bowl):
         self.I, self.b, self.B, self.bowl = I, b, B, bowl
-        self.front()
         self.concourse()
-        self.lobby()
-        self.landings()
-        self.stairs()
-        self.below()
+        self.lobby = Lobby(I, b, B, bowl, self.facet)
         self.offices()
-
-    # ---- the drawn front
-
-    def front(self):
-        """Lines 0.35 m behind the bow's nine bays and the glass of the two corner halls."""
-        ws = [w for w in self.b.windows if w.y0 < 1 and w.v < 25]
-        line = self.behind_pane
-        bow = sorted([w for w in ws if 3 < w.w < 4.6], key=lambda w: w.u)
-        L = [line(w) for w in bow]
-        self.joint = [cross_at(*p, *q) for p, q in zip(L, L[1:])]        # between bay k and k + 1 (of the nine with a low window)
-        self.first, self.last = L[0], L[-1]
-        glass = sorted([w for w in ws if w.w > 7], key=lambda w: w.u)
-        self.west, self.east = [line(w) for w in glass[:2]], [line(w) for w in glass[2:]]       # each: the side street's, the avenue's
-        self.bays = bow
-        self.part_panes(glass + [bow[4]])
-
-    def part_panes(self, panes):
-        """A door stands in the glass: the pane is cut beside and over it, for a wall can have only one hole at a place."""
-        b = self.b
-        for w in panes:
-            f = math.radians(w.facing)
-            d = (math.cos(f), math.sin(f))
-            to = lambda p: (p[0] - w.u) * d[0] + (p[1] - w.v) * d[1]
-            doors = sorted((to((q.u, q.v)) - q.w / 2 - 0.08, to((q.u, q.v)) + q.w / 2 + 0.08) for q in b.doors if abs(q.facing - w.facing) < 3 and math.dist((q.u, q.v), (w.u, w.v)) < w.w / 2)
-            if not doors:
-                continue
-            x0, x1 = doors[0][0], doors[-1][1]
-            for k, (a, z, y0) in enumerate(((-w.w / 2, x0, w.y0), (x0, x1, 2.62), (x1, w.w / 2, w.y0))):
-                m = (a + z) / 2
-                b.windows.append(_facade.Window(20000 + 10 * w.i + k, w.u + d[0] * m, w.v + d[1] * m, z - a - 0.06, y0, w.y1, w.facing, w.kind, w.storey))
-            b.windows.remove(w)
-
-    def on(self, l, axis, value):
-        p, d = l
-        t = (value - p[axis]) / d[axis]
-        return (p[0] + d[0] * t, p[1] + d[1] * t)
-
-    # ---- level with the pavement
-
-    def lobby(self):
-        I, J = self.I, self.joint
-        look = dict(floor_mat="arena_floor", wall_mat="arena_white", ceil_mat="ceiling_white", skirting="steel_dark", lamps="always", h=4.86, use="lobby")
-        w0, w1 = self.west                                   # sorted by u: the side street's glass first
-        w_side, w_av = w0, w1
-        a, z = J[0], J[-1]
-        self.L0, self.L1 = a[0], z[0]
-        corner = cross_at(*w_side, *w_av)
-        west = [(self.L0 - 0.06, 27.4), (13.1, 27.4), self.on(w_side, 1, 19.6), corner, self.on(w_av, 0, 23.1), (23.75, 7.2), self.on(self.first, 0, 23.75), self.on(self.first, 0, self.L0 - 0.06)]
-        self.hall_w = I.room("west hall", 0, poly=west, **look)
-        e_av, e_side = self.east
-        corner = cross_at(*e_side, *e_av)
-        self.E0 = self.L1 + 0.06
-        east = [(self.E0, 28.0), (self.E0, self.on(self.last, 0, self.E0)[1]), self.on(self.last, 0, 77.35), (77.35, 11.0), self.on(e_av, 0, 77.9), corner, self.on(e_side, 1, 24.4), (86.3, 28.0)]
-        self.hall_e = I.room("east hall", 0, poly=east, **look)
-        ring = []
-        for k in range(1, 8):                                # two corners behind each pane: the outline cuts the corners between the bays
-            p, d = self.lineof(k)
-            ring += [(p[0] + d[0] * x, p[1] + d[1] * x) for x in ((-2.3, 2.3) if d[0] > 0 else (2.3, -2.3))]
-        ring[0] = self.on(self.lineof(1), 0, self.L0 + 0.06)
-        ring[-1] = self.on(self.lineof(7), 0, self.L1 - 0.06)
-        n = len(ring)
-        ring += [(self.L1 - 0.06, 14.0), (44.62, 14.0), (44.62, 17.0), (self.L0 + 0.06, 17.0)]
-        self.hall = I.room("lobby", 0, poly=ring, walls={n: "arena_panel"}, **look)
-        I.opening(self.hall_w, self.hall, w=None, h=4.2, frame=None)
-        I.opening(self.hall_e, self.hall, w=None, h=4.2, frame=None)
-        for d in self.b.doors:
-            if d.v < 25 and d.glazed:
-                room = self.hall_w if d.u < 26 else self.hall_e if d.u > 77 else self.hall
-                I.entry(room, d)
-        # the ticket windows, in the wall opposite the avenue, near the main entrance
-        office = I.room("ticket office", 0, rect=(53.4, 14.12, 71.3, 17.4), h=3.0, floor_mat="carpet_grey", wall_mat="paint_white", lamps="always", windows=False, use="office")
-        for k in range(8):
-            u = 54.6 + 1.94 * k
-            I.opening(self.hall, office, at=u, w=1.2, h=1.1, y=1.05, frame="steel_dark")
-            for n in (1, -1):
-                put(self.hall, "arena_glass", [(u - 0.6, 14.06, 1.3), (u + 0.6, 14.06, 1.3), (u + 0.6, 14.06, 2.15), (u - 0.6, 14.06, 2.15)], (0, n, 0))
-            slab(self.hall, "arena_white", (u - 0.7, 13.72), (u + 0.7, 13.72), 1.0, 1.05, 0.34)
-            I.put(office, "chair_task", u, 15.2, 0, tint=GREY)
-            I.put(office, "computer_set", u, 14.5, 180, y=0.98, loose=True)
-        slab(office, "laminate_white", (53.6, 14.2), (69.2, 14.2), 0.93, 0.98, 0.6)
-        I.door(self.hall, office, at=70.5, leaf="door_wood", state="shut", style="flush")
-        I.solid(self.hall, (53.4, 13.70, 69.4, 14.0), 0, 1.1)
-        for u in (56, 61.4, 66.8):
-            I.ceil_put(office, "troffer", u, 15.8)
-        with I.on_wall(self.hall, self.wall_at(self.hall, (61, 14.0)), 61.4) as m:       # the board over them, and the word
-            m.box("arena_black", -7.9, 2.45, 0, 7.9, 3.25, 0.08, "-z")
-            for k in range(6):
-                x = -7.7 + 2.6 * k
-                m.quad("arena_screen_red" if k % 2 else "arena_screen", (x, 2.52, 0.085), (x + 2.4, 2.52, 0.085), (x + 2.4, 3.18, 0.085), (x, 3.18, 0.085))
-            I._letters(m, "TICKETS", 0, 3.42, 0.0, 2.6, 0.34, 0.012, mat="arena_white")
-        # the panelled wall with moving pictures beside the escalators
-        with I.on_wall(self.hall, self.wall_at(self.hall, (49, 14.0)), 49.4) as m:
-            for k in range(3):
-                x = -2.3 + 1.6 * k
-                m.box("arena_black", x - 0.05, 1.35, 0, x + 1.45, 3.65, 0.06, "-z")
-                m.quad(("arena_screen", "arena_screen_pale", "arena_screen_red")[k], (x, 1.4, 0.065), (x + 1.4, 1.4, 0.065), (x + 1.4, 3.6, 0.065), (x, 3.6, 0.065))
-        # washrooms: two at the west end, two at the east
-        a = self.L0 + 0.06
-        self.washroom("washroom west 1", 0, (a, 17.12, a + 5.2, 23.4), self.hall, a + 0.8, "front", "WOMEN", True)
-        self.washroom("washroom west 2", 0, (a + 5.32, 17.12, a + 10.4, 23.4), self.hall, a + 6.1, "front", "MEN", False)
-        e = self.E0 - 0.12
-        self.washroom("washroom east 1", 0, (e - 6.6, 17.55, e, 22.2), self.hall_e, 18.4, "right", "WOMEN", True)
-        self.washroom("washroom east 2", 0, (e - 6.6, 22.32, e, 27.0), self.hall_e, 23.2, "right", "MEN", False)
-        # lamps, floor mats, plants, plaques
-        for r, at in ((self.hall, [(u, v) for u in range(33, 71, 5) for v in (3.4, 7.4, 11.4)]), (self.hall_w, [(16.5, 13), (21, 11.5), (26.5, 6), (26.5, 11), (26.5, 20), (26.5, 25), (16, 23)]),
-                      (self.hall_e, [(75, 9), (75, 14.5), (82, 16.4), (74.4, 20), (74.4, 25), (84.8, 21), (84.8, 26)])):
-            for u, v in at:
-                I.ceil_put(r, "downlight", u, v)
-                I.light(r, u, v, 4.6, 1.6)
-        for d in self.b.doors:
-            if d.v < 25 and d.glazed:
-                f = math.radians(d.facing)
-                n = (-math.sin(f), math.cos(f))
-                room = self.hall_w if d.u < 26 else self.hall_e if d.u > 77 else self.hall
-                w = d.w / 2 + 0.1
-                c = lambda s, t: (d.u + n[0] * s - n[1] * t, d.v + n[1] * s + n[0] * t, 0.012)
-                put(room, "arena_rubber", [c(0.62, -w), c(0.62, w), c(2.4, w), c(2.4, -w)], (0, 0, 1))
-        for u in (31.2, 36.6, 41.2, 47.6, 55.4, 62.4, 68.0):
-            I.put(self.hall, "plant_snake" if int(u) % 2 else "plant_floor", u, self.sill(u) + 0.5, 180)
-        for u in (34.4, 41.6, 57.2, 63.2):
-            I.put(self.hall, "bench_wood", u + 1.6, self.sill(u + 1.6) + 1.1, 180, tint=TAN, loose=True)
-        for r, u, v in ((self.hall, 47.6, 13.4), (self.hall_e, 73.0, 27.4), (self.hall_w, 28.9, 26.9)):
-            I.put(r, "bin_recycling", u, v, 0 if r is not self.hall_w else 0)
-        for k, v in enumerate((19.3, 21.6)):
-            I.wall_put(self.hall_w, "picture_landscape", "right", v, tint=DARK)
-        I.wall_put(self.hall_w, "picture_set", "right", 24.6, tint=RED)
-        for u in (72.6,):
-            I.ceil_put(self.hall_e, "exit_ceiling", 79.0, 17.0, 0)
-
-    @staticmethod
-    def behind_pane(w):
-        """The line of the inner wall behind a pane: (a point, its direction)."""
-        n = (math.sin(math.radians(w.facing)), -math.cos(math.radians(w.facing)))
-        return ((w.u - n[0] * 0.35, w.v - n[1] * 0.35), (-n[1], n[0]))
-
-    def lineof(self, k):
-        return self.behind_pane(self.bays[k])
-
-    def sill(self, u):
-        """v of the lobby's front wall at u."""
-        J = self.joint
-        k = next((k for k in range(len(J) - 1) if J[k][0] <= u <= J[k + 1][0]), 0)
-        return self.on(self.lineof(k + 1), 0, u)[1]
-
-    def wall_at(self, r, p):
-        from ._builder import seg_dist
-        return min(range(len(r.ring)), key=lambda e: seg_dist(p, *r.edge(e)[:2]))
-
-    def washroom(self, name, k, rect, hall, at, side, sign, women, floor=None):
-        """A washroom with an anteroom: the door, a screen wall so that nobody looks in, basins, then the stalls. The door is in its wall
-        `side`; for the turned ones of the concourse see ring_washroom()."""
-        I = self.I
-        r = I.room(name, k, rect=rect, h=2.7, floor_mat="arena_tile", wall_mat="tile_white", skirting=None, lamps="always", windows=False, use="washroom")
-        u0, v0, u1, v1 = rect
-        I.door(hall, r, at=at, w=0.95, leaf="door_wood", into=r)
-        if side == "front":
-            I.sign(hall, self.wall_at(hall, (at, v0)), at + 1.05, 1.55, 0.7, 0.2, sign)
-            n = int((u1 - u0 - 0.2) / 0.92)
-            for j in range(n):
-                I.wall_put(r, "wc_stall_end" if j == 0 else "wc_stall", "back", u1 - 0.56 - 0.92 * j, tint=GREY)
-            I.item(r, (u0 + 1.6, v0, 0, u0 + 1.7, v0 + 1.7, 2.1), "tile_white")
-            I.wall_put(r, "basins_row", "right", v0 + 2.4)
-            I.wall_put(r, "dispenser_towel", "right", v0 + 0.5)
-            I.wall_put(r, "hand_dryer", "left", v0 + 3.0)
-        else:
-            I.sign(hall, self.wall_at(hall, (u1, at)), at + 1.05, 1.55, 0.7, 0.2, sign)
-            n = int((v1 - v0 - 0.2) / 0.92)
-            for j in range(n):
-                I.wall_put(r, "wc_stall_end" if j == 0 else "wc_stall", "left", v1 - 0.56 - 0.92 * j, tint=GREY)
-            I.item(r, (u1 - 1.7, v0 + 1.6, 0, u1, v0 + 1.7, 2.1), "tile_white")
-            I.wall_put(r, "basins_row", "back", u0 + 3.4)
-            I.wall_put(r, "dispenser_towel", "back", u0 + 5.2)
-            I.wall_put(r, "hand_dryer", "back", u0 + 5.8)
-        for t in (0.3, 0.7):
-            I.ceil_put(r, "troffer", u0 + (u1 - u0) * (0.5 if side == "front" else t), v0 + (v1 - v0) * (t if side == "front" else 0.5))
-        return r
-
-    # ---- the concourse
 
     def concourse(self):
         I, B = self.I, self.B
         names = {"east": (0, 0), "north-east": (1, 3), "north": (4, 4), "north-west": (5, 7), "west": (8, 8), "south-west": (9, 11), "south": (12, 12), "south-east": (13, 15)}
         self.ring = {}
+        strip = lambda r, mat, i, o0, o1, y, up, x0=None, x1=None: put(r, mat, [(*B.at(i, B.span(i, o)[e] if x is None else x, o), y) for e, o, x in ((0, o0, x0), (1, o0, x1), (1, o1, x1), (0, o1, x0))], (0, 0, up))
+        self.strip = strip
         for n, (a, z) in names.items():
-            self.ring[n] = r = I.room(f"concourse {n}", 1, poly=B.band(a, z, IN, WIDE), y=UP, h=3.0, floor_mat="arena_floor", wall_mat="arena_block", ceil_mat="ceiling_white", skirting="steel_dark", lamps="always",
+            self.ring[n] = r = I.room(f"concourse {n}", 1, poly=B.band(a, z, IN, WIDE), y=UP, h=HIGH, floor_mat="arena_floor", wall_mat="arena_white", ceil_mat="ceiling_white", skirting="steel_dark", lamps="always",
                                       windows=False, use="concourse")
             for i in range(a, z + 1):
                 x0, x1 = B.span(i, 5.9)
+                # grey metal hangs lower along the inner side, in long panels; lamps in it and along its edge
+                strip(r, "arena_metal", i, IN + 0.02, 6.5, UP + 3.08, -1)
+                for o in (4.2, 5.35):
+                    strip(r, "arena_joint2", i, o, o + 0.03, UP + 3.075, -1)
+                p, q = B.at(i, B.span(i, 6.5)[0], 6.5), B.at(i, B.span(i, 6.5)[1], 6.5)
+                put(r, "arena_metal", [(*p, UP + 3.08), (*q, UP + 3.08), (*q, UP + HIGH), (*p, UP + HIGH)], (*B.out(i), 0))
                 m = max(1, round((x1 - x0) / 4.6))
                 for k in range(m):
                     x = x0 + (x1 - x0) * (k + 0.5) / m
-                    I.ceil_put(r, "strip_light_long", *B.at(i, x, 5.9), B.look(i))
-                    if k:                                    # a painted rib of the ceiling between two lamps
-                        q = [B.at(i, x - (x1 - x0) / m / 2 + e, o) for e, o in ((-0.1, IN + 0.02), (0.1, IN + 0.02), (0.1, WIDE - 0.02), (-0.1, WIDE - 0.02))]
-                        put(r, "arena_band", [(*p, UP + 2.995) for p in q], (0, 0, -1))
-                # a red border in the floor, and a red band along the inner wall
-                for o0, o1 in ((IN + 0.35, IN + 0.6), (WIDE - 0.6, WIDE - 0.35)):
-                    q = [B.at(i, B.span(i, o)[e] + (0.3 if e == 0 else -0.3), o) for e, o in ((0, o0), (1, o0), (1, o1), (0, o1))]
-                    put(r, "arena_floor_red", [(*p, UP + 0.006) for p in q], (0, 0, 1))
+                    c = [B.at(i, x + e, o) for e, o in ((-1.1, 5.75), (1.1, 5.75), (1.1, 5.9), (-1.1, 5.9))]
+                    put(r, "arena_lamp", [(*p_, UP + 3.07) for p_ in c], (0, 0, -1))
+                    I.light(r, *B.at(i, x, 5.9), 2.9, 1.5)
+                    I.ceil_put(r, "downlight", *B.at(i, x, 7.6))
+                    if m > 3 and k % 2:
+                        I.light(r, *B.at(i, x, 7.6), 3.2, 0.8)
+                strip(r, "arena_grey", i, IN + 0.02, IN + 0.95, UP + 0.004, 1)          # dark terrazzo along the wall of the suites
         order = list(names)
         for n, q in zip(order, order[1:] + order[:1]):
-            I.opening(self.ring[n], self.ring[q], w=None, h=2.7, frame=None)
+            I.opening(self.ring[n], self.ring[q], w=None, h=HIGH - 0.02, frame=None)
         self.facet = {i: self.ring[n] for n, (a, z) in names.items() for i in range(a, z + 1)}
 
+    # ---- the inner side: ways in, suites
+
     def ways(self, passages):
-        """The mouths of the ways into the bowl, with their section numbers."""
+        """The mouths of the ways into the bowl between black curtains, a red strip before each, its sections on a round sign over it."""
         I, B = self.I, self.B
-        for j, (r, i, x) in enumerate(passages):
+        marks = [(i, x) for i, x in B.aisles() if i % 4 != 2]
+        self.holes = {i: [] for i in range(16)}              # facet: what is open in its inner wall, [(from, to, how high)]
+        for r, i, x in passages:
             hall = self.facet[i]
-            I.opening(hall, r, at=B.along(i, x, IN), w=1.7, h=2.3, y=UP, frame="arena_band")
-            n = B.out(i)
-            u, v = B.at(i, x, IN)
-            with I.frame(hall, u, v, rot_of(n)) as m:
-                m.box("arena_band", -0.5, 2.42, 0.001, 0.5, 2.9, 0.03, "-z")
-                I._letters(m, str(j + 1), 0, 2.52, 0.03, 0.6, 0.27, 0.004, mat="arena_white")
-        for k in range(24):                                  # between them: long pictures of plain colour, benches, drinking water
-            r, i, x = passages[k]
-            q, i2, x2 = passages[(k + 1) % 24]
-            if i != i2 or x2 - x < 5:
-                continue
-            c, hall, turn = (x + x2) / 2, self.facet[i], B.look(i, False)
-            u, v = B.at(i, c, IN)
-            with I.frame(hall, u, v, rot_of(B.out(i))) as m:
-                w = (x2 - x) / 2 - 1.4
-                m.box("arena_ink", -w, 0.95, 0.001, w, 2.35, 0.03, "-z")
-                for j, (a, z, c_) in enumerate(((0, 0.18, "arena_band"), (0.18, 0.24, "arena_white"), (0.24, 0.62, "steel_dark"), (0.62, 0.68, "arena_white"), (0.68, 1.0, "arena_band"))):
-                    m.quad(c_, (-w + 2 * w * a + 0.03, 0.98, 0.032), (-w + 2 * w * z, 0.98, 0.032), (-w + 2 * w * z + (0.3 if j < 4 else -0.03), 2.32, 0.032), (-w + 2 * w * a + (0.3 if j else 0.03), 2.32, 0.032))
+            I.opening(hall, r, at=B.along(i, x, IN), w=1.7, h=2.5, y=UP, frame="arena_rail")
+            self.holes[i].append((x - 0.85, x + 0.85, 2.5))
+            self.strip(hall, "arena_floor_red", i, IN + 0.05, IN + 3.0, UP + 0.008, 1, x - 0.8, x + 0.8)
+            for s in (-1, 1):
+                self.drape(i, x + s * 0.72, 0.42, 0.0, 2.62)
+            n = sum(1 for m in marks if m < (i, x))
+            two = (SECTIONS[n], SECTIONS[(n + 1) % 20]) if (i, x) in marks else (SECTIONS[n % 20],)
+            with I.frame(hall, *B.at(i, x, IN + 0.24), B.look(i, False)) as m:
+                y, ra = 2.72, 0.33
+                c = [(ra * math.cos(math.pi * k / 6), y + ra * math.sin(math.pi * k / 6)) for k in range(12)]
+                for mat, f, z in (("arena_red", 1.0, 0.0), ("arena_white", 0.86, 0.006)):
+                    for k in range(1, 11, 2):
+                        w = [c[0], c[k], c[k + 1], c[min(k + 2, 11)]]
+                        m.quad(mat, *[(x_ * f, y + (y_ - y) * f, z) for x_, y_ in w])
+                        if z == 0:
+                            m.quad("arena_red", *[(x_, y_, -0.03) for x_, y_ in w[::-1]])
+                for k, no in enumerate(two):
+                    I._letters(m, str(no), 0, y + (0.03 if len(two) == 2 and k == 0 else -0.2 if len(two) == 2 else -0.09), 0.008, 0.34, 0.15, 0.003, mat="arena_red")
+
+    def drape(self, i, x, w, y0, y1, o=IN + 0.03):
+        """A black curtain on the inner wall of facet i, in four folds."""
+        B, r = self.B, self.facet[i]
+        n, out = 4, B.out(i)
+        for k in range(n):
+            a, z = x - w / 2 + w * k / n, x - w / 2 + w * (k + 1) / n
+            oa, oz = (o, o + 0.1) if k % 2 else (o + 0.1, o)
+            p, q = B.at(i, a, oa), B.at(i, z, oz)
+            put(r, "arena_drape", [(*p, UP + y0), (*q, UP + y0), (*q, UP + y1), (*p, UP + y1)], (*out, 0))
+
+    def boxes(self, boxes):
+        """The doors of the ring of suites, and the wide openings where wheelchairs stand and one looks straight on to the ice."""
+        I, B = self.I, self.B
+        shown = 0
+        for r, i, x, kind, x0, x1 in boxes:
+            hall = self.facet[i]
+            if kind == "open":
+                w = min(x1 - x0 - 0.3, 5.2)
+                I.opening(hall, r, at=B.along(i, (x0 + x1) / 2, IN), w=w, h=2.62, frame="arena_rail")
+                self.holes[i].append(((x0 + x1 - w) / 2, (x0 + x1 + w) / 2, 2.62))
+                for e in (x0 + 0.25, x1 - 0.25):
+                    self.drape(i, e, 0.5, 0.0, 2.62)
+            elif kind == "lounge":                             # one with a dark front of wood and glass
+                c = (x0 + x1) / 2
+                w = (x1 - x0) / 2 - 0.9
+                for s in (-1, 1):
+                    I.opening(hall, r, at=B.along(i, c + s * (0.62 + w / 2), IN), w=w, h=1.4, y=UP + 1.12, frame="arena_umber")
+                    a, z = sorted((c + s * 0.62, c + s * (0.62 + w)))
+                    self.holes[i].append((a, z, 2.52))
+                    for d in (1, -1):
+                        n = B.out(i)
+                        put(hall, "arena_glass", [(*B.at(i, a, IN - 0.05), UP + 1.12), (*B.at(i, z, IN - 0.05), UP + 1.12), (*B.at(i, z, IN - 0.05), UP + 2.1), (*B.at(i, a, IN - 0.05), UP + 2.1)], (n[0] * d, n[1] * d, 0))
+                    slab(hall, "arena_umber", B.at(i, a, IN + 0.01), B.at(i, z, IN + 0.01), UP + 0.78, UP + 1.1, -0.05)
+                    slab(hall, "arena_ink", B.at(i, a, IN + 0.0), B.at(i, z, IN + 0.0), UP + 1.1, UP + 1.14, -0.24)
+                    solid(I, [B.at(i, a, IN), B.at(i, z, IN), B.at(i, z, IN + 0.24), B.at(i, a, IN + 0.24)], UP, UP + 1.14)
+                    for k in range(3):
+                        x_ = a + (z - a) * k / 2
+                        slab(hall, "arena_umber", B.at(i, x_ - 0.09, IN + 0.01), B.at(i, x_ + 0.09, IN + 0.01), UP + 0.78, UP + 3.05, -0.12)
+                I.door(hall, r, at=B.along(i, c, IN), w=0.95, h=2.3, leaf="arena_umber", glazed=0.9, frame="arena_umber", into=r)
+                self.holes[i].append((c - 0.5, c + 0.5, 2.3))
+            else:
+                show = kind == "suite" and i == 0 and abs((x0 + x1) / 2) > 8 and not shown
+                shown += show
+                for at in ((x,) if kind != "large" else (x0 + 1.0, x1 - 1.0)):
+                    I.door(hall, r, at=B.along(i, at, IN), w=0.92, leaf="arena_maple", frame="arena_rail", into=r, state="auto" if show or kind == "large" else "shut", style="flush")
+                    self.holes[i].append((at - 0.56, at + 0.56, 2.12))
+                    with I.frame(hall, *B.at(i, at + 0.85, IN), rot_of(B.out(i))) as m:
+                        m.box("arena_ink", -0.09, 1.5, 0.026, 0.09, 1.68, 0.035, "-z"), m.box("arena_white", -0.08, 1.74, 0.026, 0.08, 1.84, 0.035, "-z")
+        for i in range(16):
+            self.red_wall(i)
+
+    def red_wall(self, i):
+        """Dark grey blocks below, red above to 2.55 m, a grey rail, and over it a black curtain that keeps the light out of the bowl."""
+        B, r = self.B, self.facet[i]
+        lo, hi = B.span(i, IN)
+        n = B.out(i)
+        o = IN + 0.02
+        sheet = lambda mat, a, z, y0, y1: put(r, mat, [(*B.at(i, a, o), UP + y0), (*B.at(i, z, o), UP + y0), (*B.at(i, z, o), UP + y1), (*B.at(i, a, o), UP + y1)], (*n, 0)) if z - a > 0.02 and y1 - y0 > 0.02 else None
+        at = lo + 0.01
+        for a, z, h in sorted(self.holes[i]) + [(hi - 0.01, hi, 0)]:
+            sheet("arena_greyblock", at, a, 0.02, 0.86)
+            sheet("arena_red", at, a, 0.86, 2.55)
+            if z < hi:
+                sheet("arena_red", a, z, h + 0.09, 2.55)
+            at = max(at, z)
+        k = max(1, round((hi - lo) / 2.6))
+        for j in range(k):
+            sheet("arena_drape", lo + (hi - lo) * j / k, lo + (hi - lo) * (j + 1) / k, 2.62, 3.08)
+        p, q = B.at(i, lo, o), B.at(i, hi, o)
+        slab(r, "arena_rail", p, q, UP + 2.55, UP + 2.62, -0.05)
+
+    # ---- the outer side
 
     def stand(self, name, i, x0, x1, kind):
-        """A stand in the outer wall of the concourse: a wide mouth, a counter 0.85 m back, the kitchen behind it."""
+        """A stand in the outer wall of the concourse: a long counter flush with the wall, screens with the bill of fare over it, the kitchen behind."""
         I, B, hall = self.I, self.B, self.facet[i]
-        r = I.room(name, 1, poly=B.quad(i, x0, x1, WIDE + 0.12, ROOM), y=UP, h=2.9, floor_mat="tile_grey", wall_mat="tile_white", skirting=None, lamps="always", windows=False, use=kind)
+        r = I.room(name, 1, poly=B.quad(i, x0, x1, WIDE + 0.12, ROOM), y=UP, h=3.0, floor_mat="tile_grey", wall_mat="arena_band" if kind in ("grill", "pizza", "sweet") else "tile_white", skirting=None, lamps="always", windows=False, use=kind)
         c, w = (x0 + x1) / 2, x1 - x0
-        I.opening(hall, r, at=B.along(i, c, WIDE), w=w - 0.5, h=2.45, y=UP, frame="arena_band")
-        out, into = B.look(i), B.look(i, False)            # out: towards the concourse
+        dark = kind in ("snack", "shop")
+        I.opening(hall, r, at=B.along(i, c, WIDE), w=w - 0.3, h=2.6, y=UP, frame="arena_grey" if dark else "arena_red")
+        out = B.look(i)
         at = lambda x, o: B.at(i, x, o)
+        # the counter: one long body with a pale top; the hatch for the staff is at its end
+        a, z = x0 + 0.16, x1 - 1.0
+        body = [at(a, WIDE - 0.02), at(z, WIDE - 0.02), at(z, WIDE + 0.62), at(a, WIDE + 0.62)]
+        mat = "steel_dark" if dark else "arena_white"
+        slab(r, mat, at(a, WIDE + 0.03), at(z, WIDE + 0.03), UP + 0.1, UP + 0.98, 0.55 if self.left(at(a, 0), at(z, 0), at(a, 1)) else -0.55)
+        slab(r, "arena_ink", at(a, WIDE + 0.08), at(z, WIDE + 0.08), UP, UP + 0.1, 0.5 if self.left(at(a, 0), at(z, 0), at(a, 1)) else -0.5)
+        slab(r, "laminate_white", at(a, WIDE - 0.03), at(z, WIDE - 0.03), UP + 0.98, UP + 1.03, 0.68 if self.left(at(a, 0), at(z, 0), at(a, 1)) else -0.68)
+        solid(I, body, UP, UP + 1.05)
+        n = max(2, round((z - a) / 1.9))
+        for k in range(n):
+            x = a + (z - a) * (k + 0.5) / n
+            I.put(r, "till", *at(x, WIDE + 0.3), B.look(i, False), y=1.03, loose=True)
+            if k % 2 and kind != "shop":
+                I.put(r, "condiments", *at(x + 0.6, WIDE + 0.2), out, y=1.03, loose=True)
         if kind == "shop":
-            for k in range(int((w - 1.0) / 1.9)):
-                I.put(r, "counter_shop" if k == 0 else "counter_plain", *at(x0 + 1.4 + 1.9 * k, 9.95), out, tint=TAN, loose=True)
             for k in range(int((w - 0.6) / 1.25)):
                 I.put(r, "shelf_shop", *at(x0 + 0.9 + 1.25 * k, ROOM), out, loose=True)
-            for k in range(3):
-                I.put(r, "rack_clothes", *at(x0 + 1.6 + 2.4 * k, 11.3), out, loose=True)
+            for k in range(max(1, int((w - 1.4) / 2.3))):
+                I.put(r, "rack_clothes", *at(x0 + 1.4 + 2.3 * k, 11.1), out, loose=True)
         else:
-            n = int((w - 0.5) / 1.2)
-            for k in range(n):
-                x = c + (k - (n - 1) / 2) * 1.2
-                I.put(r, "counter_plain", *at(x, 9.95), out, tint=RED, tint2=WHITE, loose=True)
-                if k % 3 == 1:
-                    I.put(r, "till", *at(x, 9.95), out, y=1.0, loose=True)
-                elif k % 3 == 2:
-                    I.put(r, "condiments", *at(x, 9.85), out, y=1.0, loose=True)
             back = {"grill": ("fryer", "fryer", "range_restaurant", "fridge_drinks_double"), "pizza": ("oven_pizza", "fridge_drinks_double"), "sweet": ("freezer_chest", "fridge_drinks_double"),
                     "snack": ("fridge_drinks_double", "shelf_shop", "fridge_drinks_double")}[kind]
             x = x0 + 0.3
@@ -294,31 +198,57 @@ class Halls:
                     x += pw + 0.12
             m = max(1, int(w / 3.2))
             for k in range(m):
-                I.ceil_put(r, "menu_board", *at(c + (k - (m - 1) / 2) * 2.7, 10.6), out, drop=0.0)
+                I.ceil_put(r, "menu_board", *at(c + (k - (m - 1) / 2) * 2.7, 10.2), out, drop=0.0)
         for k in range(max(1, round(w / 4))):
             I.ceil_put(r, "troffer", *at(x0 + w * (k + 0.5) / max(1, round(w / 4)), 11.2), out)
-        word = {"grill": "GRILL", "pizza": "PIZZA", "sweet": "ICE CREAM", "snack": "POPCORN", "shop": "FAN SHOP"}[kind]
-        u, v = B.at(i, c, WIDE)
-        with I.frame(hall, u, v, B.look(i)) as m:
-            m.box("arena_band", -w / 2 + 0.25, 2.5, 0.001, w / 2 - 0.25, 2.94, 0.06, "-z")
-            I._letters(m, word, 0, 2.6, 0.06, min(w - 1.2, 0.27 * len(word)), 0.24, 0.004, mat="arena_white")
+        word = {"grill": "GRILL", "pizza": "PIZZA", "sweet": "ICE CREAM", "snack": "SNACKS", "shop": "FAN SHOP"}[kind]
+        with I.frame(hall, *at(c, WIDE), out) as m:
+            m.box("steel_dark" if dark else "arena_grey", -w / 2, 2.66, 0.001, w / 2, 3.45, 0.05, "-z")
+            half = min(w / 2 - 0.4, 0.2 * len(word) + 0.35)
+            m.box({"sweet": "arena_blue", "snack": "arena_ink", "pizza": "exit_board" if False else "arena_ink"}.get(kind, "arena_red"), -half, 2.78, 0.05, half, 3.36, 0.11, "-z")
+            I._letters(m, word, 0, 2.9, 0.11, half * 2 - 0.4, 0.34, 0.004, mat="arena_white")
         return r
 
+    @staticmethod
+    def left(p, q, o):
+        return (q[0] - p[0]) * (o[1] - p[1]) - (q[1] - p[1]) * (o[0] - p[0]) > 0
+
+    def sauces(self, i, x0, x1, dark=False):
+        """A shelf along the wall with sauces, cups and napkins, white tiles over it."""
+        I, B, r = self.I, self.B, self.facet[i]
+        with I.frame(r, *B.at(i, (x0 + x1) / 2, WIDE), B.look(i)) as m:
+            w = (x1 - x0) / 2
+            m.box("tile_white", -w, 1.0, 0.001, w, 2.6, 0.02, "-z")
+            m.box("steel_dark" if dark else "arena_grey", -w - 0.2, 2.6, 0.001, w + 0.2, 3.45, 0.05, "-z")
+            m.box("laminate_grey", -w, 0.1, 0.001, w, 0.92, 0.42, "-z"), m.box("laminate_white", -w, 0.92, 0.001, w, 0.96, 0.46, "-z")
+            for k in range(round(w / 0.45) * 2):
+                x = -w + 0.45 * k
+                m.quad("steel_dark", (x, 0.12, 0.422), (x + 0.012, 0.12, 0.422), (x + 0.012, 0.9, 0.422), (x, 0.9, 0.422))
+            for k, c in enumerate(("arena_red", "arena_nose", "arena_blue", "arena_red")):
+                x = -0.3 + 0.2 * k
+                m.box(c, x - 0.05, 0.96, 0.12, x + 0.05, 1.2, 0.22, "-y")
+            r_, c = 0.42, []
+            c = [(r_ * math.cos(math.pi * k / 6), 1.85 + r_ * math.sin(math.pi * k / 6)) for k in range(12)]
+            for k in range(1, 11, 2):
+                m.quad("arena_red", *[(*q, 0.024) for q in (c[0], c[k], c[k + 1], c[min(k + 2, 11)])])
+        solid(I, [B.at(i, x0, WIDE - 0.46), B.at(i, x1, WIDE - 0.46), B.at(i, x1, WIDE), B.at(i, x0, WIDE)], UP, UP + 1.0)
+        I.put(r, "bin_recycling", *B.at(i, x0 - 0.5, WIDE - 0.32), B.look(i), loose=True)
+
     def ring_washroom(self, name, i, x0, x1, sign, women):
+        """Its way in has no door: one goes round a screen wall."""
         I, B, hall = self.I, self.B, self.facet[i]
         r = I.room(name, 1, poly=B.quad(i, x0, x1, WIDE + 0.12, ROOM), y=UP, h=2.7, floor_mat="arena_tile", wall_mat="tile_white", skirting=None, lamps="always", windows=False, use="washroom")
         out, into = B.look(i), B.look(i, False)
         at = lambda x, o: B.at(i, x, o)
-        I.door(hall, r, at=B.along(i, x0 + 0.8, WIDE), w=0.95, leaf="door_wood", into=r)
-        u, v = at(x0 + 1.75, WIDE)
-        with I.frame(hall, u, v, out) as m:
-            m.box("arena_band", -0.42, 1.5, 0.001, 0.42, 1.74, 0.02, "-z")
-            I._letters(m, sign, 0, 1.55, 0.02, 0.62, 0.14, 0.003, mat="arena_white")
+        I.opening(hall, r, at=B.along(i, x0 + 0.85, WIDE), w=1.3, h=2.3, frame="arena_white")
+        with I.frame(hall, *at(x0 + 2.0, WIDE), out) as m:
+            m.box("arena_ink", -0.36, 1.42, 0.001, 0.36, 1.68, 0.02, "-z")
+            I._letters(m, sign, 0, 1.48, 0.02, 0.56, 0.13, 0.003, mat="arena_white")
         n = int((x1 - x0 - 0.2) / 0.92)
         for k in range(n):
             men = not women and k >= n - 3
             I.put(r, "urinal" if men else "wc_stall_end" if k == 0 else "wc_stall", *at(x0 + 0.56 + 0.92 * k, ROOM), out, loose=True, **({} if men else dict(tint=GREY)))
-        w = [at(x0 + 1.6, WIDE + 0.12), at(x0 + 1.7, WIDE + 0.12), at(x0 + 1.7, WIDE + 1.25), at(x0 + 1.6, WIDE + 1.25)]
+        w = [at(x0 + 1.62, WIDE + 0.12), at(x0 + 1.72, WIDE + 0.12), at(x0 + 1.72, WIDE + 1.35), at(x0 + 1.62, WIDE + 1.35)]
         for a, b in zip(w, w[1:] + w[:1]):
             put(r, "tile_white", [(*a, UP), (*b, UP), (*b, UP + 2.1), (*a, UP + 2.1)], ((a[0] + b[0]) / 2 - sum(p[0] for p in w) / 4, (a[1] + b[1]) / 2 - sum(p[1] for p in w) / 4, 0))
         put(r, "steel_dark", [(*p, UP + 2.1) for p in w], (0, 0, 1))
@@ -327,60 +257,125 @@ class Halls:
         while x + 1.0 < x1:
             I.put(r, "basins_row", *at(x, WIDE + 0.13), into, loose=True)
             x += 2.3
-        I.put(r, "hand_dryer", *at(x1 - 0.35, WIDE + 0.13), into, loose=True) if x - 1.3 < x1 - 0.7 else None
         for k in range(2):
             I.ceil_put(r, "troffer", *at(x0 + (x1 - x0) * (k + 0.5) / 2, 10.4), out)
         return r
 
+    def cart(self, i, x, word=None):
+        """Something that stands before the wall and sells: a cooler with drinks, a black desk before it."""
+        I, B, r = self.I, self.B, self.facet[i]
+        I.put(r, "fridge_drinks_double", *B.at(i, x, WIDE - 0.02), B.look(i), loose=True)
+        with I.frame(r, *B.at(i, x + 0.2, WIDE - 1.55), B.look(i)) as m:
+            m.box("arena_ink", -0.9, 0, -0.2, 0.9, 1.08, 0.2, "-y"), m.quad("arena_nose", (-0.85, 0.3, 0.202), (0.85, 0.3, 0.202), (0.85, 0.34, 0.202), (-0.85, 0.34, 0.202))
+        solid(I, [B.at(i, x + 1.1, WIDE - 1.76), B.at(i, x + 1.1, WIDE - 1.34), B.at(i, x - 0.7, WIDE - 1.34), B.at(i, x - 0.7, WIDE - 1.76)], UP, UP + 1.1)
+
+    def lightboxes(self, i, x0, n):
+        """Framed boxes with light in them, plain in colour: posters of nothing."""
+        for k in range(n):
+            with self.I.frame(self.facet[i], *self.B.at(i, x0 + 1.75 * k, WIDE), self.B.look(i)) as m:
+                m.box("stainless", -0.68, 1.15, 0.001, 0.68, 2.1, 0.05, "-z")
+                m.quad(("arena_screen_red", "arena_screen_pale", "arena_screen")[k % 3], (-0.62, 1.21, 0.052), (0.62, 1.21, 0.052), (0.62, 2.04, 0.052), (-0.62, 2.04, 0.052))
+                m.quad("arena_white", (-0.4, 1.5, 0.054), (0.4, 1.5, 0.054), (0.4, 1.58, 0.054), (-0.4, 1.58, 0.054))
+
+    def wall_of_players(self, i, x0, x1, shirts):
+        """A long row of framed pictures, or of framed shirts in two colours, without names or numbers."""
+        I, B = self.I, self.B
+        with I.frame(self.facet[i], *B.at(i, (x0 + x1) / 2, WIDE), B.look(i)) as m:
+            w = (x1 - x0) / 2
+            step = 0.86 if shirts else 0.52
+            for k in range(int(2 * w / step)):
+                x = -w + step * (k + 0.5)
+                for y in (0.95, 1.95) if shirts else (1.15, 1.75):
+                    a, h = (0.38, 0.9) if shirts else (0.2, 0.5)
+                    m.box("arena_ink", x - a, y, 0.001, x + a, y + h, 0.03, "-z")
+                    c = ("arena_red", "arena_blue", "arena_white", "arena_nose", "arena_grey")[(k * 3 + int(y * 2)) % 5]
+                    if shirts:
+                        m.quad(c, (x - 0.2, y + 0.1, 0.032), (x + 0.2, y + 0.1, 0.032), (x + 0.2, y + 0.8, 0.032), (x - 0.2, y + 0.8, 0.032))
+                        m.quad(c, (x - 0.33, y + 0.42, 0.032), (x - 0.2, y + 0.36, 0.032), (x - 0.2, y + 0.8, 0.032), (x - 0.24, y + 0.78, 0.032))
+                        m.quad(c, (x + 0.2, y + 0.36, 0.032), (x + 0.33, y + 0.42, 0.032), (x + 0.24, y + 0.78, 0.032), (x + 0.2, y + 0.8, 0.032))
+                    else:
+                        m.quad("arena_white" if k % 3 else "arena_red", (x - 0.17, y + 0.03, 0.032), (x + 0.17, y + 0.03, 0.032), (x + 0.17, y + 0.47, 0.032), (x - 0.17, y + 0.47, 0.032))
+                        m.quad("steel_dark", (x - 0.08, y + 0.08, 0.034), (x + 0.08, y + 0.08, 0.034), (x + 0.05, y + 0.38, 0.034), (x - 0.05, y + 0.38, 0.034))
+
+    def case(self, i, x):
+        """A tall glass case of pale wood with cups and old things, a light in it."""
+        I, B, r = self.I, self.B, self.facet[i]
+        with I.frame(r, *B.at(i, x, WIDE), B.look(i)) as m:
+            m.box("arena_maple", -1.3, 0, 0.001, 1.3, 0.8, 0.5, "-z"), m.box("arena_maple", -1.3, 2.3, 0.001, 1.3, 2.75, 0.5, "-z")
+            for a in (-1.3, -0.04, 1.22):
+                m.box("arena_maple", a, 0.8, 0.001, a + 0.08, 2.3, 0.5, "-z")
+            m.quad("arena_screen_pale", (-1.22, 0.8, 0.01), (1.22, 0.8, 0.01), (1.22, 2.3, 0.01), (-1.22, 2.3, 0.01))
+            for k, (x_, y, c) in enumerate(((-0.9, 0.8, "brass"), (-0.45, 0.8, "arena_red"), (0.35, 0.8, "arena_ink"), (0.85, 0.8, "brass"), (-0.7, 1.5, "arena_white"), (0.5, 1.5, "arena_red"), (0.95, 1.5, "brass"))):
+                m.box(c, x_ - 0.13, y, 0.12, x_ + 0.13, y + (0.45 if c == "brass" else 0.34), 0.3, "-y")
+            m.box("glass", -1.22, 1.47, 0.05, 1.22, 1.5, 0.42)
+            m.quad("arena_glass", (-1.22, 0.8, 0.49), (1.22, 0.8, 0.49), (1.22, 2.3, 0.49), (-1.22, 2.3, 0.49))
+        solid(I, [B.at(i, x - 1.3, WIDE - 0.5), B.at(i, x + 1.3, WIDE - 0.5), B.at(i, x + 1.3, WIDE), B.at(i, x - 1.3, WIDE)], UP, UP + 2.7)
+
     def stands(self):
         I, B = self.I, self.B
-        self.stand("stand east", 0, -26.0, -16.4, "snack")
-        self.ring_washroom("washroom ring 1", 0, -14.6, -7.6, "WOMEN", True)
-        self.ring_washroom("washroom ring 2", 0, -7.4, -1.6, "MEN", False)
-        self.stand("fan shop", 0, 0.2, 9.8, "shop")
-        self.ring_washroom("washroom ring 3", 0, 11.6, 17.0, "ALL", True)
-        self.stand("stand south-east", 15, *self.inset(15, 1.0), "pizza")
-        self.stand("stand north 1", 4, -10.4, -1.2, "sweet")
-        self.stand("stand north 2", 4, 1.2, 10.4, "snack")
-        self.stand("stand west", 8, 14.6, 24.4, "grill")
-        self.ring_washroom("washroom ring 4", 8, -2.6, 4.4, "WOMEN", True)
-        self.ring_washroom("washroom ring 5", 8, 4.6, 10.4, "MEN", False)
-        self.stand("stand west 2", 8, -14.6, -5.4, "snack")
-        # guests' help and first aid: a counter in the north-east, a shut door in the south-west
+        wall = lambda i, x, w=0.95, **k: I.shut_door(self.facet[i], self.wall_out(self.facet[i], i), at=B.along(i, x, WIDE), w=w, **{**dict(leaf="door_steel", frame="steel_dark", style="flush"), **k})
+        east, west = B.span(15, WIDE), B.span(9, WIDE)
+        # south: the club room's way in between two glass cases, a long counter on either side of it
+        self.stand("stand south-east", 13, B.span(13, ROOM)[0] + 1.6, B.span(13, WIDE)[1] - 5.2, "pizza")
+        self.stand("stand south-west", 11, B.span(11, WIDE)[0] + 7.5, B.span(11, ROOM)[1] - 1.6, "grill")
+        self.sauces(12, 7.6, 10.4), self.sauces(12, -10.4, -7.6)
+        for x in (-4.6, 4.6):
+            self.case(12, x)
+        # east, from the south: the shop with its painted wall, a double door, light boxes, washrooms, the long dark counters
+        self.stand("fan shop", 15, east[0] + 0.7, east[0] + 6.0, "shop")
+        wall(15, east[1] - 4.2, 1.8, h=2.2), self.cart(15, east[1] - 2.0)
+        self.cart(0, -28.0), self.lightboxes(0, -25.2, 3)
+        self.ring_washroom("washroom ring 1", 0, -20.6, -14.4, "WOMEN", True), self.ring_washroom("washroom ring 2", 0, -14.2, -9.6, "MEN", False)
+        self.sauces(0, -8.4, -5.8, True)
+        self.stand("stand east 1", 0, -5.2, 1.4, "snack"), self.stand("stand east 2", 0, 1.6, 8.2, "grill")
+        self.sauces(0, 9.4, 12.0, True)
+        self.ring_washroom("washroom ring 3", 0, 13.4, 19.0, "ALL", True)
+        self.lightboxes(0, 21.2, 3), wall(0, 27.6)
+        # north-east: help, the wall of shirts; north: two counters side by side; north-west: the players of old, sweets, a lift
         r = I.room("guest services", 1, poly=B.quad(1, *self.inset(1, 1.6), WIDE + 0.12, ROOM - 0.6), y=UP, h=2.9, floor_mat="carpet_grey", wall_mat="paint_white", lamps="always", windows=False, use="office")
         c = B.mid(1)
-        I.opening(self.facet[1], r, at=B.along(1, c, WIDE), w=3.6, h=2.45, y=UP, frame="arena_band")
+        I.opening(self.facet[1], r, at=B.along(1, c, WIDE), w=3.6, h=2.45, y=UP, frame="arena_white")
         for k in (-1, 0, 1):
             I.put(r, "counter_plain", *B.at(1, c + 1.2 * k, 9.95), B.look(1), tint=TAN, tint2=WHITE, loose=True)
         I.put(r, "till", *B.at(1, c + 0.3, 9.95), B.look(1), y=1.0, loose=True)
         I.ceil_put(r, "troffer", *B.at(1, c, 10.6), B.look(1))
         I.put(r, "cabinet_lateral", *B.at(1, c, ROOM - 0.85), B.look(1), loose=True)
         self.word(1, c, "HELP DESK")
-        # shut doors along the outer wall: offices, stores, the kitchens' ways
-        for i, x, sign in ((2, B.mid(2), None), (3, B.mid(3) - 1, None), (5, B.mid(5), None), (6, B.mid(6), None), (7, B.mid(7) + 1, None), (9, B.mid(9), "FIRST AID"), (0, 20.4, None), (0, 24.8, None), (8, -20.0, None), (8, 12.2, None), (12, 10.0, None)):
-            r = self.facet[i]
-            I.shut_door(r, self.wall_out(r, i), at=B.along(i, x, WIDE), w=0.95 if i % 4 else 0.9, leaf="door_wood", frame="steel_dark", style="flush")
-            if sign:
-                self.word(i, x, sign)
-        # bins, fountains, plaques, exits
-        for i, x in ((0, -15.5), (0, 10.7), (1, B.mid(1) - 3.3), (3, B.mid(3) + 3.2), (4, 0.0), (6, B.mid(6) + 3), (8, 13.5), (8, -4.0), (15, B.span(15, WIDE)[1] - 0.3)):
-            if i == 15:
-                continue
-            I.put(self.facet[i], "bin_recycling", *B.at(i, x, WIDE - 0.32), B.look(i), loose=True)
-        for i, x in ((0, 18.4), (8, -16.4), (2, B.mid(2) + 2.4), (6, B.mid(6) - 2.4)):
+        m = B.mid(2)
+        wall(2, m + 1.5, 1.8, h=2.2), self.cart(2, m - 2.6)
+        lo, hi = self.inset(3, 0.6)
+        self.wall_of_players(3, lo, hi - 5.4, True)
+        self.ring_washroom("washroom ring 4", 3, hi - 4.8, hi, "MEN", False)
+        self.ring_washroom("washroom ring 5", 4, -12.0, -7.4, "WOMEN", True)
+        self.sauces(4, -6.4, -4.4)
+        self.stand("stand north 1", 4, -3.9, 1.0, "sweet"), self.stand("stand north 2", 4, 1.2, 6.1, "grill")
+        self.sauces(4, 7.2, 9.2), wall(4, 10.8)
+        lo, hi = self.inset(5, 0.6)
+        self.ring_washroom("washroom ring 6", 5, lo, lo + 4.6, "MEN", False)
+        self.wall_of_players(5, lo + 5.2, hi, False)
+        m = B.mid(6)
+        self.ring_washroom("washroom ring 7", 6, m - 5.6, m - 0.8, "WOMEN", True)
+        with I.frame(self.facet[6], *B.at(6, m + 2.6, WIDE - 0.9), B.look(6)) as f:       # a cart with ice cream, dots in five colours
+            f.box("arena_white", -1.0, 0.15, -0.42, 1.0, 1.0, 0.42), f.box("arena_blue", -1.05, 1.0, -0.47, 1.05, 1.06, 0.47)
+            for k in range(7):
+                x = -0.84 + 0.28 * k
+                f.box(("arena_red", "arena_nose", "arena_blue")[k % 3], x - 0.07, 0.45 + 0.2 * (k % 2), 0.42, x + 0.07, 0.59 + 0.2 * (k % 2), 0.43, "-z")
+        solid(I, [B.at(6, m + 1.55, WIDE - 1.4), B.at(6, m + 3.65, WIDE - 1.4), B.at(6, m + 3.65, WIDE - 0.4), B.at(6, m + 1.55, WIDE - 0.4)], UP, UP + 1.1)
+        m = B.mid(7)
+        wall(7, m - 1.5, 1.1, h=2.15, leaf="stainless", frame="stainless"), wall(7, m - 4.0, 0.95), self.cart(7, m + 2.0)
+        # west, from the north: coolers, the dark counters, washrooms, light boxes
+        self.lightboxes(8, -27.6, 4), wall(8, -19.6)
+        self.sauces(8, -17.6, -15.0, True)
+        self.stand("stand west 1", 8, -14.2, -7.4, "snack"), self.stand("stand west 2", 8, -7.2, -0.6, "grill")
+        self.sauces(8, 0.6, 3.2, True)
+        self.ring_washroom("washroom ring 8", 8, 4.4, 10.4, "WOMEN", True), self.ring_washroom("washroom ring 9", 8, 10.6, 15.6, "MEN", False)
+        self.lightboxes(8, 17.8, 3), self.cart(8, 24.6), self.cart(8, 27.4)
+        wall(9, B.mid(9) + 2.6, 1.8, h=2.2), wall(9, B.mid(9) - 1.6, leaf="arena_maple")
+        self.word(9, B.mid(9) - 1.6, "FIRST AID")
+        for i, x in ((0, 20.2), (8, 16.6), (2, B.mid(2) - 5.2), (12, 11.4)):
             I.put(self.facet[i], "fountain", *B.at(i, x, WIDE), B.look(i), loose=True)
-        for i in (2, 3, 5, 6, 7):                            # the wall of the players of old: plain plaques
-            for s in (-1, 1):
-                for k in range(2):
-                    x = B.mid(i) + s * (1.25 + 0.8 * k)
-                    if (i, s) in ((2, 1), (6, -1), (3, 1), (6, 1)):
-                        continue
-                    with I.frame(self.facet[i], *B.at(i, x, WIDE), B.look(i)) as m:
-                        m.box("oak_dark", -0.28, 1.25, 0.001, 0.28, 2.0, 0.025, "-z")
-                        m.quad("brass", (-0.2, 1.33, 0.027), (0.2, 1.33, 0.027), (0.2, 1.55, 0.027), (-0.2, 1.55, 0.027))
-                        m.quad("steel_dark", (-0.2, 1.6, 0.027), (0.2, 1.6, 0.027), (0.2, 1.93, 0.027), (-0.2, 1.93, 0.027))
-        for i, x in ((0, -20), (0, 14), (4, 0), (8, 14), (8, -14), (2, B.mid(2)), (6, B.mid(6)), (12, -8), (14, B.mid(14))):
-            I.ceil_put(self.facet[i], "exit_ceiling", *B.at(i, x, 6.6), B.look(i) + 90)
+        for i, x in ((0, -22), (0, 11), (4, 6.6), (8, 4), (8, -15), (2, B.mid(2)), (6, B.mid(6)), (12, -8), (14, B.mid(14))):
+            I.ceil_put(self.facet[i], "exit_ceiling", *B.at(i, x, 7.2), B.look(i) + 90)
 
     def inset(self, i, d):
         a, z = self.B.span(i, WIDE)
@@ -399,25 +394,14 @@ class Halls:
             m.box("arena_white", -w / 2 - 0.15, y, 0.001, w / 2 + 0.15, y + 0.3, 0.03, "-z")
             self.I._letters(m, text, 0, y + 0.07, 0.03, w, 0.16, 0.004, mat="arena_band")
 
-    def boxes(self, boxes):
-        """The doors of the ring of suites: open to the places for wheelchairs and to one suite, else shut."""
-        I, B = self.I, self.B
-        for k, (r, i, x, kind) in enumerate(boxes):
-            if kind == "open":
-                I.opening(self.facet[i], r, at=B.along(i, x, IN), w=2.0, h=2.3, frame="arena_band")
-            else:
-                I.door(self.facet[i], r, at=B.along(i, x, IN), w=0.9, leaf="door_wood", into=r, state="auto" if k == self.SHOWN else "shut", style="flush")
-
-    SHOWN = 3                                                 # the suite one can look into: over the red line, on the east side
-
     # ---- behind the low windows of the west side
 
     def offices(self):
         """The arena's own offices along the side street, locked and seen through the glass only, and a small lobby behind the side doors. ESTIMATE."""
         I = self.I
         ws = sorted([w for w in self.b.windows if w.y0 < 1.2 and w.u < 6.5 and 55 < w.v < 119 and w.w > 2], key=lambda w: w.v)
-        line = self.behind_pane(ws[-1])
-        x = lambda v: self.on(line, 1, v)[0]
+        line = self.lobby.behind_pane(ws[-1])
+        x = lambda v: self.lobby.on(line, 1, v)[0]
         strip = lambda name, lo, hi, a, b, h, **k: I.room(name, 0, poly=[(x(lo) + a, lo), (x(lo) + b, lo), (x(hi) + b, hi), (x(hi) + a, hi)], h=h, wall_mat="paint_white", **k)
         lobby = strip("side lobby", 45.6, 60.6, 0, 7.2, 3.9, floor_mat="arena_floor", lamps="always", use="lobby", skirting="steel_dark")
         for d in self.b.doors:
@@ -446,81 +430,3 @@ class Halls:
                 I.ceil_put(r, "troffer", x(v) + 2.6, v)
             I.wall_put(r, "picture_landscape", "right", (lo + hi) / 2 + 0.6, tint=(RED, DARK, WHITE)[k % 3])
             I.put(r, "plant_palm", x(hi) + 0.7, hi - 0.7)
-
-    # ---- the landings over the two halls, and over the lobby
-
-    def landings(self):
-        I, B = self.I, self.B
-        look = dict(y=UP, h=3.08, floor_mat="arena_floor", wall_mat="arena_white", skirting="steel_dark", lamps="always", use="concourse")
-        g = WIDE + 0.12
-        lo, hi = B.span(14, g)
-        e_av, e_side = self.east
-        self.up_e = I.room("landing east", 1, poly=[B.at(14, lo + 0.2, g), (73.9, 23.6), (73.9, 13.2), (77.35, 11.0), self.on(e_av, 0, 77.9), cross_at(*e_side, *e_av), self.on(e_side, 1, 24.4), (86.3, 30.0), B.at(14, hi - 0.2, g)], **look)
-        I.opening(self.up_e, self.facet[14], at=B.along(14, (lo + hi) / 2, g), w=7.4, h=2.7, frame="arena_rail")
-        lo, hi = B.span(10, g)
-        w_side, w_av = self.west
-        self.up_w = I.room("landing west", 1, poly=[B.at(10, lo + 0.2, g), (13.1, 28.0), self.on(w_side, 1, 19.6), cross_at(*w_side, *w_av), self.on(w_av, 0, 23.1), (26.6, 7.6), (26.6, 19.0), B.at(10, hi - 0.2, g)], **look)
-        I.opening(self.up_w, self.facet[10], at=B.along(10, (lo + hi) / 2, g), w=7.4, h=2.7, frame="arena_rail")
-        # over the lobby: the head of the escalators
-        x = lambda u: (u - B.c[0] - B.ey[0] * -(B.far[12] + g)) / B.ex[0]
-        self.up_m = I.room("escalator landing", 1, poly=[(37.0, 7.0), (44.62, 7.0), B.at(12, x(44.62), g), B.at(12, x(37.0), g)], windows=False, **look)
-        I.opening(self.up_m, self.facet[12], w=7.0, h=2.7, frame="arena_rail")
-        for r, at in ((self.up_e, [(76, 16), (81, 16), (84.6, 22), (84, 29), (79, 30)]), (self.up_w, [(15, 15), (21, 12), (25, 12), (22, 20), (16, 22), (17, 26)]), (self.up_m, [(37.6, 11), (37.6, 15), (43.6, 11), (43.6, 15), (40, 17)])):
-            for u, v in at:
-                I.ceil_put(r, "downlight", u, v)
-                I.light(r, u, v, 2.9, 1.3)
-        # the room for clubs behind the bow's high windows is let for parties: shut
-        I.shut_door(self.up_m, "left", at=9.6, w=1.7, h=2.1, leaf="door_wood", frame="arena_panel", style="glass", glazed=0.6)
-        for v in (12.4, 14.0):
-            I.wall_put(self.up_m, "picture_landscape", "left", v, tint=DARK)
-        I.put(self.up_e, "bench_wood", 85.3, 21.6, 90 + 180, tint=TAN, loose=True)
-        I.put(self.up_w, "bench_wood", 22.6, 9.9, 180 + 26, tint=TAN, loose=True)
-        I.put(self.up_w, "plant_palm", 25.8, 8.6)
-        I.put(self.up_e, "plant_palm", 75.0, 13.6)
-
-    def stairs(self):
-        I = self.I
-        I.stair(self.hall_e, self.up_e, (76.2, 18.0, 79.4, 26.4), up="back", mat="arena_aisle", rail="glass", side="steel_dark")
-        I.stair(self.hall_w, self.up_w, (16.4, 15.4, 24.8, 18.6), up="left", mat="arena_aisle", rail="glass", side="steel_dark")
-        for k, u in enumerate((38.2, 40.4)):                 # two escalators, standing still for whoever would rather walk
-            q = (u, 7.4, u + 1.25, 15.8)
-            I.stair(self.hall, self.up_m, q, up="back", mat="arena_step", rail="glass", side="stainless")
-            for s in (0, 1):
-                x = u - 0.04 if s == 0 else u + 1.29
-                self.hall.trim.rod("rubber_black", (x, 1.02, -7.2), (x, UP + 1.05, -15.8), 0.045, 5, True)
-        I.lift((44.76, 14.3, 46.7, 16.3), [(0, self.hall, "right"), (1, self.up_m, "right")], name="A")
-        # a hole over the glass of the main entrance, two storeys high
-        I.void(self.hall_e, self.up_e, (81.0, 17.6, 85.4, 26.4), rail="glass")
-
-    # ---- the hall at the height of the ice
-
-    def below(self):
-        I, B = self.I, self.B
-        lo14, hi14 = B.span(14, 0.12)
-        a, b_ = B.at(14, lo14 + 0.1, 0.12), B.at(14, hi14, 0.12)
-        c = B.at(15, B.span(15, 0.12)[0] + 5.0, 0.12)
-        r = self.low = I.room("ice level hall", -1, poly=[(81.2, 18.2), (84.6, 18.2), (84.6, 28.4), (84.6, 43.6), (c[0] + 0.4, 43.6), c, b_, a, (a[0] + 0.6, 28.4), (81.2, 28.4)], y=ICE, h=3.6, floor_mat="concrete_polished", wall_mat="arena_block",
-                              skirting="steel_dark", lamps="always", windows=False, use="corridor")
-        I.stair(r, self.hall_e, (81.5, 18.5, 84.2, 25.9), up="front", mat="arena_aisle", rail="steel", side="steel_dark")
-        I.opening(self.bowl.r, r, at=B.along(14, B.mid(14), 0), w=2.6, h=2.3, frame="steel_dark")
-        self.washroom_low("washroom low 1", (84.72, 29.0, 88.4, 34.0), 29.9, "WOMEN")
-        self.washroom_low("washroom low 2", (84.72, 34.12, 88.0, 39.2), 35.0, "MEN")
-        for w, at in (("back", None), ("front", 72.0)):
-            I.shut_door(r, w, at=at, w=1.8 if w == "back" else 0.95, h=2.1, leaf="door_steel", frame="steel_dark", style="flush")
-        for u, v in ((72, 31.4), (77, 31.4), (82, 31.4), (78, 36.5), (82.4, 36.5), (81, 41.5), (82.8, 26.9)):
-            I.ceil_put(r, "strip_light_long", u, v)
-        I.put(r, "bench_wood", 80.4, 43.2, 0, tint=TAN, loose=True)
-        with I.on_wall(r, self.wall_at(r, (76, 28.4)), 76) as m:
-            m.box("arena_band", -4.0, 1.0, 0.001, 4.0, 1.5, 0.004, "-z")
-            m.box("steel_dark", -4.0, 1.5, 0.001, 4.0, 1.6, 0.004, "-z")
-
-    def washroom_low(self, name, rect, at, sign):
-        I = self.I
-        r = I.room(name, -1, rect=rect, y=ICE, h=2.7, floor_mat="arena_tile", wall_mat="tile_white", skirting=None, lamps="always", windows=False, use="washroom")
-        u0, v0, u1, v1 = rect
-        I.door(self.low, r, at=at, w=0.95, leaf="door_wood", into=r)
-        I.sign(self.low, self.wall_at(self.low, (84.6, at)), at + 1.05, 1.55, 0.7, 0.2, sign)
-        for k in range(3):
-            I.wall_put(r, "wc_stall_end" if k == 0 else "wc_stall", "right", v0 + 1.4 + 0.92 * k, tint=GREY)
-        I.wall_put(r, "basins_row", "back", u0 + 1.1)
-        I.ceil_put(r, "troffer", (u0 + u1) / 2, (v0 + v1) / 2)
