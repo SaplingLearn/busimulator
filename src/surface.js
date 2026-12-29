@@ -546,7 +546,7 @@ export function createSurface({ ground, layout = null, net = null, collision = n
   }
   // an island a crossing runs over: too narrow for a ramp up and one down, so it is cut through at the
   // street's level (Boston does the same, sheet R.9: at least 1.5 m wide)
-  let cuts = 0;
+  let cuts = 0, clipped = 0;
   for (const c of net?.crossings ?? NONE) {
     if (!c.walk || c.rail) continue;
     const dx = c.b[0] - c.a[0], dz = c.b[1] - c.a[1], L = hyp(dx, dz); if (L < 1) continue;
@@ -556,7 +556,13 @@ export function createSurface({ ground, layout = null, net = null, collision = n
       const open = openAt(c.a[0] + ux * t, c.a[1] + uz * t), rail = !open && topPiece?.rank >= 880;
       if (!open && was) from = rail ? NaN : t;
       if (open && !was && t - from < ISLAND) {
-        const P = (v, u) => [c.a[0] + ux * v - uz * u, c.a[1] + uz * v + ux * u], q = [...P(from - 0.5, -half), ...P(t + 0.4, -half), ...P(t + 0.4, half), ...P(from - 0.5, half)];
+        const P = (v, u) => [c.a[0] + ux * v - uz * u, c.a[1] + uz * v + ux * u];
+        // over a corner of the island only: the whole corner goes, off along the crossing's inner side, or a notch stays in the kerb
+        let v0 = from - 0.5, v1 = t + 0.4;
+        const road = (u) => { for (let v = from - 0.2; v <= t + 0.1; v += 0.2) if (!openAt(...P(v, u))) return false; return true; }, edge = (u) => !openAt(...P(v0, u)) || !openAt(...P(v1, u));
+        const side = road(-half - 0.15) ? half : road(half + 0.15) ? -half : 0;
+        if (side && edge(side)) { let k = 0; while (k++ < 20 && !openAt(...P(v0, side))) v0 -= 0.2; k = 0; while (k++ < 20 && !openAt(...P(v1, side))) v1 += 0.2; clipped++; }
+        const q = [...P(v0, -half), ...P(v1, -half), ...P(v1, half), ...P(v0, half)];
         addPiece({ q: convexity(q) > 0 ? q : reversed(q), open: true, rank: 870, road: -1, s0: 0, s1: 0, kind: 'cut' }); cuts++;
       }
       was = open;
@@ -956,7 +962,7 @@ export function createSurface({ ground, layout = null, net = null, collision = n
 
   return answers({
     kerbs, segs, refused, islands, ramps, aprons, tables, ends, bikeRamps, bikeLinks, facets, pieces, ways,
-    stats: { corners, smoothed, walls, cuts, slivers, crumbs, noRamp, shared, open: lines.filter((l) => !l.closed).length, lines: lines.length },
+    stats: { corners, smoothed, walls, cuts, clipped, slivers, crumbs, noRamp, shared, open: lines.filter((l) => !l.closed).length, lines: lines.length },
   });
 }
 function box(p) { const q = p.q; p.x0 = p.z0 = Infinity; p.x1 = p.z1 = -Infinity; for (let i = 0; i < q.length; i += 2) { p.x0 = Math.min(p.x0, q[i]); p.x1 = Math.max(p.x1, q[i]); p.z0 = Math.min(p.z0, q[i + 1]); p.z1 = Math.max(p.z1, q[i + 1]); } }
