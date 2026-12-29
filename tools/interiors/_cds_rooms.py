@@ -374,9 +374,9 @@ def screen(H, r, wall, at, y=0.0, lines=(), kind="text"):
                 h = 0.09 if k == 0 else 0.07
                 H.I._letters(f, t, 0, 0.71 if k == 0 else 0.60 - 0.135 * k, z, 1.25, h, 0.005, mat=WH if k == 0 else "cds_ink")
         else:
-            H.I._letters(f, lines[0], 0, 0.70, z, 1.2, 0.07, 0.002, mat="cds_ink")
+            H.I._letters(f, lines[0], 0, 0.70, z, 1.2, 0.07, 0.006, mat="cds_ink")
             for k, h in enumerate((0.18, 0.30, 0.24, 0.42, 0.36, 0.50)):
-                f.box(("cds_ink", "cds_ink_red", "cds_ink_green")[k % 3], -0.55 + 0.19 * k, 0.09, z, -0.42 + 0.19 * k, 0.09 + h, z + 0.002)
+                f.box(("cds_ink", "cds_ink_red", "cds_ink_green")[k % 3], -0.55 + 0.19 * k, 0.09, z, -0.42 + 0.19 * k, 0.09 + h, z + 0.006)
 
 
 # ---- the first floor ----------------------------------------------------------------------------------
