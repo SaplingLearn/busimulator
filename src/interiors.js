@@ -22,8 +22,8 @@
 // THE SUN comes in through the same shadow map as outdoors: the faces of the rooms cast into it
 // (only there), with holes where the windows are.
 //
-// Keys: E opens a shut front door, and in a lift goes to the next floor. Doors open by themselves for
-// somebody who walks up to them.
+// Keys: E opens a shut front door. In a lift the arrow keys choose a floor and E or Enter goes there (src/lift-panel.js).
+// Doors open by themselves for somebody who walks up to them.
 //
 // To look at a room:  ?inside=way/29936567  &floor=0  &room=hall (name or number)  &at=u,v (plan metres)
 //   &yaw= degrees on the plan: 0 looks away from the street, positive = left  &pitch=  &eye= metres
@@ -40,6 +40,8 @@ import { createArenaNight } from './arena/index.js';
 import { createInsiders } from './interiors-people.js';
 import { hojoFeet } from './hojo-deck.js';
 import { landY } from './land.js';
+import { floorsOf, rideTime } from './lift-floors.js';
+import { createLiftPanel } from './lift-panel.js';
 import { DOOR_LAMP, lightDoors, wallLightUniforms } from './wall-lights.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -62,7 +64,6 @@ const NOT_DRAWN = new Set(['drift', 'birds', 'river-nets', 'transit-wires', 'tra
 // ... and what goes too, one after the other, while a wide front on a busy street makes too many draw calls of it; comes back when there are few.
 const LADDER = ['transit-station-lamps', 'river-structures', 'transit-signs', 'signal-ped-heads', 'street-lines', 'transit-near'], MOST_CALLS = 57;
 const HOLD = 0.9;                 // s a door stays open behind you
-const LIFT_TIME = 1.5;            // s between the doors closing and opening
 const FACE_OUT = 0.12;            // m: how far the drawn door's hardware stands out from its leaf
 const SLAB = 0.25;               // m of depth, about, into which the inside is squeezed behind an open door
 const deckFeet = (x, y, z) => Math.max(0, hojoFeet(x, y, z)); // what the outdoors' collision is asked with before a front door: 0, but not on the hotel's deck
@@ -78,8 +79,9 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 const D = Math.PI / 180;
 const BASE = 'interiors/';
 
-/** target: () => the render target the frame is drawn into; say: () => what shows a card with words (src/happenings/). */
-export function createInteriors(ctx, target, say = () => null) {
+/** target: () => the render target the frame is drawn into; say: () => what shows a card with words (src/happenings/); busy: () => something
+ *  else has the keys now, the map or the passport. */
+export function createInteriors(ctx, target, say = () => null, busy = () => false) {
   const { renderer, scene, camera, params, player, collision, clock } = ctx;
   const off = params.get('interiors') === '0';
   let index = null, kit = null, kitWanted = null;
@@ -89,7 +91,8 @@ export function createInteriors(ctx, target, say = () => null) {
   const houses = new Map();        // ref -> { inside, steps (generator) }
   let here = null;                 // the Inside the player is in, or at the open door of
   let feet = 0, room = -1;
-  let lift = null;                 // { stops, at, next, t }
+  let lift = null;                 // { at, next, t, moved }: the ride
+  let panel = null;                // src/lift-panel.js, made at the first lift
   let hint = '';
   let mode = 'none', shown = null, gate = null, outRect = null;
   const beside = [];               // what else is in view, through ways from one building into the next
@@ -399,7 +402,7 @@ export function createInteriors(ctx, target, say = () => null) {
     player.setIndoors(way);
   }
   function leave() {
-    here = null; room = -1; lift = null;
+    here = null; room = -1; lift = null; panel?.hide();
     player.setIndoors(null);
   }
 
@@ -474,10 +477,13 @@ export function createInteriors(ctx, target, say = () => null) {
   const gates = (I, r) => I.data.doors.filter((d) => d.port.kind === 'lift' && (d.port.b === r || d.port.a === r));
   function ride(dt) {
     const c = car();
-    if (!c) { if (lift) lift = null; return; }
+    if (!c || c.l.stops.length < 2) { lift = null; panel?.hide(); return; }
+    const F = c.l.order ??= floorsOf(here.data, c.l);
+    panel ??= createLiftPanel({ go, busy });
+    panel.show(c.l, F, F.findIndex((f) => f.stop === c.i));
     if (!lift) {
-      const next = c.l.stops[(c.i + 1) % c.l.stops.length];
-      if (c.l.stops.length > 1) hint = `E · lift to ${here.data.floors[next.floor].label}`;
+      const to = F[panel.choice];
+      hint = to.stop === c.i ? '↑ ↓ choose a floor' : `↑ ↓ choose a floor · E go to ${to.label}`;
       return;
     }
     const I = here, from = gates(I, c.l.stops[lift.at].room), to = gates(I, c.l.stops[lift.next].room);
@@ -485,11 +491,24 @@ export function createInteriors(ctx, target, say = () => null) {
     if (!lift.moved) {
       for (const d of from) { d.want = 0; d.hold = 0; }
       if (from.every((d) => d.open === 0)) {
-        lift.wait ??= lift.t + LIFT_TIME;
-        if (lift.t < lift.wait) return;
-        const y0 = I.data.rooms[c.l.stops[lift.at].room].y, y1 = I.data.rooms[c.l.stops[lift.next].room].y;
-        feet += y1 - y0; player.lift(y1 - y0);
-        room = c.l.stops[lift.next].room; lift.moved = true;
+        const A = I.data.rooms[c.l.stops[lift.at].room], B = I.data.rooms[c.l.stops[lift.next].room], long = rideTime(B.y - A.y);
+        lift.shut ??= lift.t;
+        const y = A.y + (B.y - A.y) * smooth(0, long, lift.t - lift.shut); // where the car is by now: the floors go by on the panel
+        panel.ride(F.reduce((k, f, i) => (Math.abs(f.y - y) < Math.abs(F[k].y - y) ? i : k), 0), Math.sign(B.y - A.y));
+        if (lift.t - lift.shut < long) return;
+        // the car of another floor may stand aside, its door on another wall (lobbies that lie beside the shaft): the same car, and who rides
+        // stands in it as before, turned with it
+        const mid = (R) => [(R.box.x0 + R.box.x1) / 2, (R.box.z0 + R.box.z1) / 2], [ax, az] = mid(A), [bx, bz] = mid(B);
+        const side = ([d], x, z) => (d ? Math.atan2(d.port.pa[0][0] + d.port.pa[1][0] - 2 * x, d.port.pa[0][1] + d.port.pa[1][1] - 2 * z) : 0);
+        feet += B.y - A.y;
+        if (Math.hypot(bx - ax, bz - az) < 0.01) player.lift(B.y - A.y);
+        else {
+          const turn = Math.round((side(to, bx, bz) - side(from, ax, az)) / (Math.PI / 2)) * (Math.PI / 2), c = Math.cos(turn), s = Math.sin(turn);
+          const [px, pz] = I.toLocal(player.position.x, player.position.z), ox = px - ax, oz = pz - az, in_ = (v, a, z) => Math.min(Math.max(v, a + 0.4), z - 0.4);
+          player.carry(...I.toWorld(in_(bx + ox * c + oz * s, B.box.x0, B.box.x1), in_(bz - ox * s + oz * c, B.box.z0, B.box.z1)), turn, B.y - A.y);
+        }
+        room = B.i; lift.moved = true;
+        panel.arrive(F.findIndex((f) => f.stop === lift.next));
       }
     } else {
       for (const d of to) { d.want = 1; d.hold = HOLD; }
@@ -497,10 +516,16 @@ export function createInteriors(ctx, target, say = () => null) {
     }
   }
 
+  /** To floor i of the panel. */
+  function go(i) {
+    const c = car(), next = c?.l.order?.[i]?.stop;
+    if (c && !lift && next !== undefined && next !== c.i) lift = { at: c.i, next, t: 0, moved: false };
+  }
+
   /** E. True when it was meant for a door or a lift. */
   function act() {
     const c = car();
-    if (c && !lift && c.l.stops.length > 1) { lift = { at: c.i, next: (c.i + 1) % c.l.stops.length, t: 0, moved: false }; return true; }
+    if (c && c.l.stops.length > 1) { if (panel?.shown) go(panel.choice); return true; }
     if (!here && hint) {
       for (const h of houses.values()) for (const e of h.inside?.fronts ?? []) {
         const I = h.inside, [x, z] = I.toLocal(player.position.x, player.position.z), { d, s } = I.world.atEntry(e.port, x, z);
