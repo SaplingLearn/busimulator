@@ -73,9 +73,10 @@ export function createParkedBikes(ctx, { items, places }) {
   let shadows = !!ctx.renderer?.shadowMap?.enabled, check = 0;
   const crowd = createBicycleCrowd({ capacity: Math.max(1, n), maxDistance: T.max, castShadow: shadows, occlude: true });
   all.forEach(({ b, spec }, i) => {
+    b.y = places.groundY(b.x, b.z);
     crowd.setScale(i, b.dock || !spec.ride ? 1 : 0.95 + ((i * 37) % 11) / 100);
     crowd.setSpec(i, spec);
-    crowd.park(i, b.x, places.groundY(b.x, b.z), b.z, b.h, spec.color, b.dock ? 0 : ((i * 13) % 7 - 3) / 9, -b.side * RACK_LEAN * (0.8 + ((i * 29) % 5) / 20));
+    crowd.park(i, b.x, b.y, b.z, b.h, spec.color, b.dock ? 0 : ((i * 13) % 7 - 3) / 9, -b.side * RACK_LEAN * (0.8 + ((i * 29) % 5) / 20));
     // the pedal beside the rack stands up and forward, clear of the hoop's legs
     crowd.setCrank(i, b.side < 0 ? 2.1 : b.side > 0 ? -1.05 : (i * 2.4) % 6.28);
   });

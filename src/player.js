@@ -96,6 +96,7 @@ const CHARACTER_STORAGE_KEY = 'busimulator.character';
 export const BIKE_SPEED = BIKE_PACES.city.cruise; // m/s, about 6: an ordinary bike with a direction key held (the others, and with Shift: src/bike-pace.js)
 export const BIKE_SPRINT = PACE.top; // m/s: no bike is ever faster, downhill neither
 const BIKE_REACH = 2.4;            // m: a parked bike this close can be taken
+const BIKE_LEVEL = 1.5;            // m: and no higher or lower than this (on a bridge, or on the path under it)
 const BIKE_SWAY = 0.05;            // rad: how a bike swings from side to side under a rider who starts as hard as he can
 const BIKE_VIEW = 0.16, BIKE_VIEW_FROM = 5, BIKE_VIEW_TO = 10; // the camera falls back by this share between these speeds, m/s
 const BIKE_LATERAL = 6.5;           // m/s^2: the most a turn may pull sideways (the steering lock at speed)
@@ -553,7 +554,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     let best = -1, bd = BIKE_REACH * BIKE_REACH;
     for (let k = 0; k < L.length; k++) {
       const dx = L[k].x - pos.x, dz = L[k].z - pos.z, d = dx * dx + dz * dz;
-      if (d < bd && !collision.between?.(pos.x, pos.z, L[k].x, L[k].z, footing(), footing() + 1.7, BIKE_STANDS)) { bd = d; best = k; } // not through a railing
+      if (d < bd && !(Math.abs(L[k].y - pos.y) > BIKE_LEVEL) && !collision.between?.(pos.x, pos.z, L[k].x, L[k].z, footing(), footing() + 1.7, BIKE_STANDS)) { bd = d; best = k; } // not through a railing
     }
     return best;
   }
@@ -700,7 +701,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   /** The leg is back over: the bike stays here on its stand, the rider stands at its left. */
   function leaveBike(h) {
     const b = bikes.list[bikeK];
-    b.x = pos.x; b.z = pos.z; b.h = yaw;
+    b.x = pos.x; b.y = pos.y; b.z = pos.z; b.h = yaw;
     settleK = bikeK; settleT = 0; settleSteer0 = bSteer;
     const x0 = pos.x, z0 = pos.z, s = Math.sin(yaw), c = Math.cos(yaw);
     // (moved there, not put there: with a fence on that side the rider stays on this side of it)
