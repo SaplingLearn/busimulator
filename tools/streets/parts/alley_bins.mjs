@@ -2,7 +2,7 @@
 // rust; the cart's rim, handle, hinge, ribs and wheels; bags with their knots; boxes pressed flat under a string.
 import * as K from '../kit.mjs';
 import { materials, types, SKIP, CART, CARD, COLOR, SIDE, hull } from '../../../src/furniture/alley_bins.js';
-export const id = 'alley_bins', order = 60, budget = 2800, replaces = Object.keys(types);
+export const id = 'alley_bins', order = 60, budget = 3300, replaces = Object.keys(types);
 export { materials };
 const Q = Math.PI / 2;
 /** Rust that eats up from an edge and runs down from it: x0 to x1 along the edge at y, ragged to `up` above it, two or three runs below [about 16]. */

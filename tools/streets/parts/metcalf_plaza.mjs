@@ -47,7 +47,7 @@ export function build(S, out) {
     const us = b.ring.map((p) => p[0]), vs = b.ring.map((p) => p[1]);
     for (let u = Math.min(...us); u < Math.max(...us); u += 0.36) for (let v = Math.min(...vs); v < Math.max(...vs); v += 0.36) {
       const q = rand(id, u, v, 'q'), pu = u + 0.3 * rand(id, u, v, 'u'), pv = v + 0.3 * rand(id, u, v, 'v'); if (!inside(b.ring, pu, pv)) continue;
-      const d = edge(b.ring, pu, pv) - b.wall; if (d < 0.03 || q > (d < 0.4 ? 0.95 : 0.4)) continue;
+      const d = edge(b.ring, pu, pv) - b.wall; if (d < 0.03 || q > (d < 0.4 ? 0.95 : 0.2)) continue; // thick at the edge, where one stands; the soil below has the lawn's colour
       const [x, z] = at(pu, pv); if (METCALF_TREES.some((t) => Math.hypot(t.x - x, t.z - z) < 0.45)) continue;
       const y = b.top - LIP + (b.mound - b.top + LIP) * Math.min(1, d / b.slope);
       put(pu, pv, (o) => tuft(o, BLADES, Math.floor(q * 97) % 5, d < 0.4 ? 0.1 : 0.07, 0.07), Math.floor(q * 61) * 0.5236, y - 0.01);

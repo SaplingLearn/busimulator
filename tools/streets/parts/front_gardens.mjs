@@ -171,5 +171,5 @@ export function build(S, B) {
     else out.stand(s.x, s.z, s.turn, (o) => shrubLeaves(o, SPRIGS, s.r, s.h, s.v, 34, 0.09), { y: 0.085 });
   }
 }
-/** Shrubs over 0.4 m stop the player; they stand well behind the walk and beside the ways to the doors. */
-export const solid = (S) => gardens(S).flatMap((b) => b.shrubs.filter((s) => s.h > 0.36).map((s) => ({ x: s.x, z: s.z, h: 0, w: s.r * 1.3, d: s.r * 1.3, top: s.h + 0.05 })));
+/** Shrubs whose leaves reach over 0.4 m stop the player; they stand well behind the walk and beside the ways to the doors. */
+export const solid = (S) => gardens(S).flatMap((b) => b.shrubs.filter((s) => s.h > 0.3).map((s) => ({ x: s.x, z: s.z, h: 0, w: s.r * 1.3, d: s.r * 1.3, top: s.h + 0.05 })));

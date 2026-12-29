@@ -61,7 +61,7 @@ export const BANK_RAILS = [[0, 7], [2, 4]];
 
 /** Hedges and dense shrubs: middle line, height, width, clipped or loose. Heights and places from the lidar. */
 export const COM_HEDGES = [
-  { line: [409.2, 116, 409.5, 112.6, 409.2, 109.9], h: 1.05, w: 2.2, cut: true },
+  { line: [409.2, 115.86, 409.5, 112.6, 409.2, 109.9], h: 1.05, w: 2.2, cut: true },
   { line: [416.5, 116.8, 416.9, 113.9, 419, 111.6], h: 1, w: 2.2, cut: true }, // (0.4 m west of the lidar's place at the door: else it hangs over the bank)
   { line: [384, 106.9, 389.4, 106.6], h: 0.6, w: 1.3, cut: true },
   { line: [430.6, 112.4, 434, 112.7, 436.4, 112.8], h: 1.7, w: 1.7, cut: false },
