@@ -147,7 +147,7 @@ anew in every room; tints may always differ.
 
 ### The trial
 
-A trial in Python, outside the repository, ran step 3 on fronts of the game's real buildings and step 5 on one floor.
+A trial in Python, outside the repository, tried the walls on fronts of the game's real buildings and the furniture on one floor.
 
 | Front | Rooms | Windows as wanted | Widths off, mean | Remark |
 |---|---|---|---|---|
@@ -156,8 +156,10 @@ A trial in Python, outside the repository, ran step 3 on fronts of the game's re
 | Warren, first tower | 9 | 9 of 9 | 3.2 % | the corner triple is off by 16 % |
 | 10 Buick, one side | 8 | 8 of 8 | 2.0 % | the mirror image fits as well: the recipe must say which way |
 | The Towers | 8 | not tested | 1.0 % | one sheet of glass: only the pitch is known |
-| 575 Commonwealth | 16 | not tested | 1.1 % | lobby |
+| 575 Commonwealth | 16 | not tested | 1.1 % | the same |
 | 1019 Commonwealth | 14 | 10 of 14 | 8.0 % | the windows disagree: the game's front has 18 even ones, the drawing fewer rooms |
+
+The two towers of Warren were taken for each other in this trial (seen later): the first, new one is the eastern. The floors that are built have it right.
 
 Would the arrangements fit elsewhere? Tried on 1,833 published rooms and flats, scaled to the game's buildings: every room of the large halls, 100 % of the triples, 99 % of the
 doubles and 97 % of the singles in houses take one. This test looks at length and width only, not at bows, doors and chimneys, so the true share is lower.
