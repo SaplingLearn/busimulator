@@ -304,6 +304,50 @@ def leg_press(P, fabric="burgundy"):
         P.tube("black", [(s * .27, .40, .40), (s * .29, .48, .20), (s * .29, .60, .16)], .015, 6)
 
 
+@part("machine_press", "sport", tint=("shroud",))
+def machine_press(P, shroud="charcoal"):
+    """Machine for one exercise: a shrouded stack of weights, a seat before it, two arms from over the head; the user faces -z."""
+    P.solid(-.55, .55, 0, 1.6, -.80, .72)
+    P.bev(shroud, -.21, .21, .02, 1.50, -.78, -.47, .05, "tv")
+    for s in (-1, 1):
+        P.leg("steel", (s * .24, 0, -.62), (s * .24, 1.54, -.62), .03)
+    P.box("pale", -.15, .15, 1.10, 1.40, -.7815, -.78, only="k")
+    P.box("pale", -.14, .14, 1.16, 1.42, -.46, -.4585, only="f")
+    P.box("black", -.09, .09, .22, 1.04, -.46, -.4585, only="f")
+    P.box("steel", -.05, .05, .02, .10, -.46, .68)
+    P.box("steel", -.34, .34, 0, .07, .58, .68)
+    P.leg("steel", (0, .08, .52), (0, 1.30, .66), .035)
+    P.leg("steel", (0, .08, .22), (0, .42, .22), .035)
+    P.cushion("black", -.20, .20, .42, .50, .04, .44, .03, .01)
+    with P.at(0, .54, .50, rx=8):
+        P.cushion("black", -.15, .15, 0, .76, 0, .09, .03, 0)
+    for s in (-1, 1):
+        P.tube("steel", [(s * .10, 1.26, .66), (s * .44, 1.36, .50), (s * .48, 1.20, .12), (s * .46, .96, -.02)], .026, 5)
+        P.tube("black", [(s * .46, .98, -.01), (s * .24, .98, -.05)], .021, 5)
+
+
+@part("cable_tower", "sport", tint=("frame",))
+def cable_tower(P, frame="steel"):
+    """A tower for four: four stacks of weights in a cage under a ring, a pulley and a bar on each side, two of them with a seat."""
+    P.solid(-.62, .62, 0, 2, -.62, .62)
+    P.lathe(frame, [(.50, 2.26), (.50, 2.36), (.42, 2.36), (.42, 2.26)], 0, 0, 0, n=12, caps="")
+    P.cyl("charcoal", 0, 2.28, 0, .42, .02, 12, caps="01")
+    for k in range(4):
+        with P.at(ry=90 * k):
+            for x in (-.24, .24):
+                P.leg(frame, (x, 0, .40), (x, 2.28, .40), .026)
+            P.box("black", -.17, .17, .08, .92, .24, .40, skip="b")
+            P.box(frame, -.27, .27, 0, .08, .20, .46)
+            P.tube("chrome", [(0, .92, .33), (0, 2.26, .33)], .012, 4, caps=False)
+            P.leg(frame, (0, 2.24, .40), (0, 2.12, .80), .03)
+            P.tube("black", [(0, 2.12, .80), (0, 1.80, .80)], .006, 4, caps=False)
+            P.tube("chrome", [(-.44, 1.66, .80), (-.30, 1.80, .80), (.30, 1.80, .80), (.44, 1.66, .80)], .015, 5)
+            if k % 2:
+                P.cushion("black", -.20, .20, .44, .52, .74, 1.08, .03, .01)
+                P.leg(frame, (0, .05, .46), (0, .05, 1.0), .03)
+                P.leg(frame, (0, .05, .92), (0, .44, .92), .03)
+
+
 @part("rack_kettlebells", "sport", mount="wall")
 def rack_kettlebells(P, w=1.4):
     """Two shelves: kettlebells below, medicine balls above."""
