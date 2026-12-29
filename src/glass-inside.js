@@ -23,6 +23,7 @@ import * as THREE from 'three';
 export const NEAR = 11, MORE = 7, LAST = 28, SLACK = 1.18; // m from the eye to a pane where it begins to show the built room: MORE times the side of a square as
                                         // large as its row of glass, from NEAR to LAST; SLACK times that: there it lets go of it
 const MANY = 45000, FEWER = 0.35;       // triangles behind panes in one picture; the least that the reaches shrink to
+const DOOR = 1.8;                        // the panes round a front door and over it: their reach shrinks so much later
 const MELT = 0.6;                       // s
 const MOST = 3;                         // houses in one picture
 const LOW = 2.6, SMALL = 0.9;           // m above the house's own ground: what begins higher is no ground floor, and has to be so large (m2)
@@ -84,6 +85,9 @@ export function panesOf(b, toWorld) {
     if (right > -0.02 && right < BETWEEN || left > -0.02 && left < BETWEEN) { const a = rowOf(p), c = rowOf(q); if (a !== c) c.row = a; }
     if (p.o.kind === 'entry' && q.o.kind === 'window' && Math.max(right, left) < BETWEEN * 2) p.top = Math.max(p.top, q.o.y1);
   }
+  // the door one walks up to and what is over it: when there is too much to draw these are the last to let go (melt() below)
+  const doors = own.filter((p) => p.o.kind === 'entry'), door = (p) => doors.some((d) => { const [x, z] = d.o.pb[0], t = (q) => (q[0] - x) * d.tx + (q[1] - z) * d.tz;
+    return p.o.n[0] * d.o.n[0] + p.o.n[1] * d.o.n[1] > 0.98 && Math.abs((p.p[0] - x) * d.o.n[0] + (p.p[1] - z) * d.o.n[1]) < 1 && t(p.p) < d.o.w + 1 && t(p.q) > -1; });
   const areas = new Map();
   for (const p of own) areas.set(rowOf(p), (areas.get(rowOf(p)) ?? 0) + (p.o.y1 - p.o.y0) * p.o.w);
   return own.map((own_) => {
@@ -91,7 +95,7 @@ export function panesOf(b, toWorld) {
     const reach = ([p, q]) => [[p[0] - tx * left, p[1] - tz * left], [q[0] + tx * right, q[1] + tz * right]];
     const wide = { i: o.i, a: o.a, b: o.b, n: o.n, gap: o.gap, pa: reach(o.pa), pb: reach(o.pb), y0: o.y0 - WIDER, y1: top + WIDER };
     const [x0, z0] = toWorld(...wide.pb[0]), [x1, z1] = toWorld(...wide.pb[1]), [mx, mz] = toWorld(o.pb[0][0] - o.n[0], o.pb[0][1] - o.n[1]), [fx, fz] = toWorld(...o.pb[0]);
-    return { o, wide, x0, z0, x1, z1, y0: wide.y0, y1: wide.y1, y: (o.y0 + o.y1) / 2, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(x1 - x0, z1 - z0) / 2, nx: mx - fx, nz: mz - fz, melt: 0, reach: reachOf(areas.get(rowOf(own_))) };
+    return { o, wide, x0, z0, x1, z1, y0: wide.y0, y1: wide.y1, y: (o.y0 + o.y1) / 2, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(x1 - x0, z1 - z0) / 2, nx: mx - fx, nz: mz - fz, melt: 0, reach: reachOf(areas.get(rowOf(own_))), door: door(own_) };
   });
 }
 /** Metres from (x, y, z) to a pane, or Infinity for whoever stands behind it. */
@@ -172,7 +176,7 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
         if (!h.inside?.ready || !h.inside.fronts) continue;
         h.panes ??= panesOf(h.inside.data, (x, z) => h.inside.toWorld(x, z));
         for (const p of h.panes) {
-          const d = on && !h.leaves ? toPane(p, c.x, c.z, c.y) : Infinity, r = Math.max(NEAR * 0.6, p.reach * pull), to = d < r || d < r * SLACK && p.melt > 0 ? 1 : 0;
+          const d = on && !h.leaves ? toPane(p, c.x, c.z, c.y) : Infinity, r = Math.max(NEAR * 0.6, p.reach * (p.door ? Math.min(1, pull * DOOR) : pull)), to = d < r || d < r * SLACK && p.melt > 0 ? 1 : 0;
           p.melt = now || !on ? to : p.melt < to ? Math.min(1, p.melt + dt / MELT) : Math.max(0, p.melt - dt / MELT);
           h.melt = Math.max(h.melt, p.melt);
         }
