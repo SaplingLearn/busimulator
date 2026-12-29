@@ -198,6 +198,18 @@ export async function createTraffic(ctx) {
       return true;
     };
     /** One more parked car; paint: 0..1, which colour it has. */
+    /** Would a car of this body stand in one that is parked already? (bays of two sources overlap, and a long car fills more than its bay) */
+    const taken = (x, z, h, body) => {
+      const B = BODIES[body], L = B.len / 2, W = B.wid / 2, c = Math.cos(h), s = Math.sin(h);
+      for (let k = 0; k < park.n; k++) {
+        const dx = park.x[k] - x, dz = park.z[k] - z, l = park.hl[k], w = park.hw[k];
+        if (Math.abs(dx) > L + l || Math.abs(dz) > L + l) continue;
+        const C = Math.cos(park.h[k]), S = Math.sin(park.h[k]), cc = Math.abs(c * C + s * S), ss = Math.abs(s * C - c * S);
+        if (Math.abs(dx * s + dz * c) < L + l * cc + w * ss && Math.abs(dx * c - dz * s) < W + l * ss + w * cc
+          && Math.abs(dx * S + dz * C) < l + L * cc + W * ss && Math.abs(dx * C - dz * S) < w + L * ss + W * cc) return true;
+      }
+      return false;
+    };
     const keep = (x, z, h, t, body, steer, paint) => {
       const n = park.n++, B = BODIES[body];
       park.x[n] = x; park.z[n] = z; park.h[n] = h; park.type[n] = t; park.body[n] = body; park.steer[n] = steer;
@@ -241,7 +253,9 @@ export async function createTraffic(ctx) {
     for (const [x, z, h] of [...stuviBays(), ...kcbBays()]) {
       const nose = h + (rnd() < 0.75 ? 0 : Math.PI);
       if (rnd() > P.stuviFill || park.n >= PARK_CAP || onPath(x, z, h) || (net.nearestLane(x, z, pass)?.dist ?? 9) < 2.9 || lamps.some((m) => Math.hypot(m.x - x, m.z - z) < 1.9)) continue;
-      const t = pickW(P.types), n = park.n++, body = pickBody(t, n + 4096), B = BODIES[body];
+      const t = pickW(P.types), body = pickBody(t, park.n + 4096), B = BODIES[body];
+      if (taken(x, z, nose, body)) continue;
+      const n = park.n++;
       park.x[n] = x; park.z[n] = z; park.h[n] = nose + (rnd() - 0.5) * 0.05; park.type[n] = t; park.body[n] = body; park.steer[n] = (rnd() - 0.5) * 0.3; park.hl[n] = B.len / 2; park.hw[n] = B.wid / 2;
       park.color[n] = t === 4 ? PAINT.length + pickW(PAINT_WORK.map(([, w], i) => [i, w])) : pickW(PAINT.map(([, w], i) => [i, w]));
     }
@@ -251,7 +265,7 @@ export async function createTraffic(ctx) {
       const full = chance(Math.floor(q.x / 55) * 131 + Math.floor(q.z / 55), 21), take = rnd(), t = pickW(P.types), id = park.n + 4096, back = rnd() < P.backedIn, off = rnd() - 0.5, skew = (rnd() - 0.5) * 0.04, steer = (rnd() - 0.5) * 0.3, tone = rnd();
       if (take > P.lotFill[0] + (P.lotFill[1] - P.lotFill[0]) * full) continue;
       const x = q.x + Math.cos(q.h) * off * 0.08, z = q.z - Math.sin(q.h) * off * 0.08, h = q.h + (back ? 0 : Math.PI);
-      if (!onPath(x, z, h) && !decks?.cut.open(x, z, 2.6)) { keep(x, z, h + skew, t, pickBody(t, id), steer, tone); park.hw[park.n - 1] = Math.min(park.hw[park.n - 1], P.lotWide); }
+      if (!onPath(x, z, h) && !decks?.cut.open(x, z, 2.6) && !taken(x, z, h + skew, pickBody(t, id))) { keep(x, z, h + skew, t, pickBody(t, id), steer, tone); park.hw[park.n - 1] = Math.min(park.hw[park.n - 1], P.lotWide); }
     }
     for (const [x, z, h, t, paint] of GAS_CARS) if (park.n < PARK_CAP) keep(x, z, h, t, pickBody(t, park.n + 4096), 0, paint);
     // the deck and the garage of the former hotel: the bays that are taken are settled there
