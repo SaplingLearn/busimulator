@@ -417,6 +417,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   /** Room for walker i at (px, pz) at the height he is at: on a footbridge the walls down below are no concern of his, nor is the next tread of a stair. */
   const over = (i) => y[i] - landY(x[i], z[i]); // over the ground there, as the collision counts (src/land.js)
   const feet = (h) => (h > 0.4 ? h + 0.3 : h);
+  const ASIDE = 3; // m/s: how fast somebody is put out of a wall
   const clear = (i, px, pz, r) => { const h = over(i); return collision.isFree(px, pz, girth(i, r), feet(h), h + 1.7); };
   const girth = (i, r) => (state[i] === ST.goto && (act[i] === ACT.spot || act[i] === ACT.route) ? Math.min(r, 0.13) : r); // to and from a seat: past its arm, knees by the wall (src/seats.js has checked the way at 0.14)
   /** Well out of sight: the place he has to be at, and the body that is drawn after it (8 m: a head turns fast, the simulation is a moment ahead). */
@@ -1150,7 +1151,10 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         else if (nearFree(i, x0, z0)) { x[i] = nf.x; z[i] = nf.z; }
         else { x[i] = r.x; z[i] = r.z; }
       }
-      else { x[i] = r.x; z[i] = r.z; }
+      else { // out of it, but no faster than one steps aside: a shoulder in a thin wall was set 0.4 m over from one picture to the next
+        const m = hyp(r.x - x0, r.z - z0), k = Math.min(1, Math.max(hyp(x[i] - x0, z[i] - z0), ASIDE * dt) / (m || 1));
+        x[i] = x0 + (r.x - x0) * k; z[i] = z0 + (r.z - z0) * k;
+      }
       // against a wall he goes no faster than he gets on: who only pushes is held up, and looks for a way round
       if (dt > 0) { const mx = (x[i] - x0) / dt, mz = (z[i] - z0) / dt, m = hyp(mx, mz); if (m < sp) { vx[i] = mx; vz[i] = mz; speed[i] = m; } }
       lat[i] *= 0.7;
