@@ -54,6 +54,8 @@ looked at only; nothing of them ships. Nothing is noted here about security, acc
 | A club room of 5,600 sq ft; a room for quiet; plaques and two statues of players | READ W, V. Not built but for plain plaques |
 | Layout of lobby, landings and halls, all furniture, the hall at the ice in the south-east | ESTIMATE |
 | Changing rooms, ice plant, kitchens, offices, loading | shut doors |
+| Behind the low windows of the west side: a side lobby and six locked offices with a corridor | ESTIMATE; nothing read about what is there |
+| Red lamps behind the goals that light for a goal | ESTIMATE, as in any rink |
 
 ## A game night
 

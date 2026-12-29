@@ -226,7 +226,9 @@ for (const [ref, bytes, doors] of index.buildings) {
       if (Math.hypot(q.x - x, q.z - z) > 0.12 && !through(q)) visit(q.x, q.z, q.y);
     }
   }
-  const lost = b.rooms.filter((r) => !reached.has(r.i));
+  // a room whose every way in is a locked door is only looked into through its windows
+  const locked = (r) => { const ways = b.ports.filter((o) => (o.a === r.i || o.b === r.i) && o.kind !== 'window'); return ways.length > 0 && ways.every((o) => o.kind === 'door' && o.door?.state === 'shut'); };
+  const lost = b.rooms.filter((r) => !reached.has(r.i) && !locked(r));
   check(!lost.length, `${ref}: every room can be walked to`, lost.length ? `not ${lost.slice(0, 6).map((r) => `${r.name} on floor ${b.floors[r.floor].k}`).join(', ')}${lost.length > 6 ? ` and ${lost.length - 6} more` : ''}` : `${b.rooms.length} rooms on ${b.floors.length} floors, ${seen.size} places`);
   check(!outsideAt, `${ref}: no way out but the doors`, outsideAt ? `out at u, v, y = ${outsideAt.map((v) => v.toFixed(2)).join(', ')}` : '');
 

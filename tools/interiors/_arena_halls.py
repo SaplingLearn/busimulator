@@ -413,7 +413,7 @@ class Halls:
     # ---- behind the low windows of the west side
 
     def offices(self):
-        """The arena's own offices along the side street, with a small lobby behind the side doors and a corridor. ESTIMATE."""
+        """The arena's own offices along the side street, locked and seen through the glass only, and a small lobby behind the side doors. ESTIMATE."""
         I = self.I
         ws = sorted([w for w in self.b.windows if w.y0 < 1.2 and w.u < 6.5 and 55 < w.v < 119 and w.w > 2], key=lambda w: w.v)
         line = self.behind_pane(ws[-1])
@@ -430,13 +430,13 @@ class Halls:
         I.put(lobby, "plant_palm", x(46.4) + 0.8, 46.4)
         I.wall_put(lobby, "picture_landscape", "right", 53.2, tint=RED)
         way = strip("office corridor", 60.8, 119.0, 5.4, 7.2, 2.9, floor_mat="carpet_grey", lamps="always", use="corridor")
-        I.opening(lobby, way, w=1.5, h=2.4, frame="steel_dark")
+        I.door(lobby, way, leaf="door_wood", state="shut", style="flush")         # locked: nobody of the public goes in
         for v in range(64, 118, 6):
             I.ceil_put(way, "downlight", x(v) + 6.3, v)
             I.light(way, x(v) + 6.3, v, 2.7, 1.0)
         for k, (lo, hi) in enumerate(((60.8, 69.7), (69.9, 78.4), (78.6, 87.1), (87.3, 97.8), (98.0, 109.0), (109.2, 119.0))):
             r = strip(f"arena office {k + 1}", lo, hi, 0, 5.2, 3.7, floor_mat="carpet_grey", lamps="evening", use="office")
-            I.door(r, way, at=lo + 1.3, leaf="door_wood", style="flush")
+            I.door(r, way, at=lo + 1.3, leaf="door_wood", state="shut", style="flush")
             for q in range(2):
                 v = lo + (hi - lo) * (0.36 + 0.42 * q)
                 u = x(v) + 2.0
