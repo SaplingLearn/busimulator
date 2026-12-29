@@ -95,8 +95,8 @@ body:has(#passport:not([hidden])) :is(#hint, #say, #stats) { display: none; }
 #passport .heard { visibility: hidden; }
 #passport .none { margin: 0; }
 
-/* the mark at the edge of the screen */
-#found { position: fixed; right: 12px; bottom: calc(var(--foot, 44px) + 54px); z-index: 4; display: grid; grid-template-columns: 104px auto; align-items: center; gap: 14px; max-width: 330px; padding: 12px 18px 12px 14px; box-sizing: border-box; background: var(--page); border-radius: 6px; font-size: 15px; pointer-events: none; }
+/* the mark at the edge of the screen: under the menu's button, for what somebody says stands at the foot */
+#found { position: fixed; right: 12px; top: 60px; z-index: 4; display: grid; grid-template-columns: 104px auto; align-items: center; gap: 14px; max-width: 330px; padding: 12px 18px 12px 14px; box-sizing: border-box; background: var(--page); border-radius: 6px; font-size: 15px; pointer-events: none; }
 #found .pic { width: 104px; height: 104px; display: grid; place-items: center; } #found .pic canvas { width: 100%; } #found .stamp { width: 100%; }
 #found .say { display: grid; gap: 3px; } #found b { font-size: 17px; font-weight: 700; line-height: 1.15; } #found small { margin-top: 5px; font-size: 14px; color: #43554b; }
 #found.in .pic { animation: press .34s cubic-bezier(.3, .7, .3, 1) .12s both; }
