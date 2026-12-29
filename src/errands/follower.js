@@ -26,6 +26,7 @@ const PUT = 40;                    // m in one picture without a door or wings: 
 const HURRY = 11;                  // m/s, far behind and out of sight
 const LOOK = 2.4;                  // s: cars that will be here so soon count
 const DODGE = 3.4, SAFE = 0.9; // m/s out of the way of a car; m beside it that are enough
+const ASIDE = [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2, 3.1];
 const TURNS = [0.6, -0.6, 1.2, -1.2, 1.9, -1.9];
 const hyp = (x, z) => Math.sqrt(x * x + z * z);
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
@@ -33,7 +34,7 @@ const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 export function createFollower(w, F) {
   const TX = new Float64Array(MOST), TZ = new Float64Array(MOST), TY = new Float64Array(MOST);
   let head = 0, at = 0;            // points written, the next one to go to; both count on, the arrays go round
-  let lastX = NaN, lastZ = 0, lost = false, lostFor = 0, tryIn = 0, look = 0, stuckFor = 0, markX = 0, markZ = 0, seen = true, seenIn = 0, wasAway = false, side = 1, resting = false, onRoad = false;
+  let lastX = NaN, lastZ = 0, lost = false, lostFor = 0, tryIn = 0, look = 0, stuckFor = 0, markX = 0, markZ = 0, seen = true, seenIn = 0, aside = false, wasAway = false, side = 1, resting = false, onRoad = false;
   const f = { x: 0, y: 0, z: 0, h: 0, v: 0, vx: 0, vz: 0, dist: 0, waiting: false, behind: false, gone: 0 };
 
   const push = (x, y, z) => { const k = head++ % MOST; TX[k] = x; TY[k] = y; TZ[k] = z; };
@@ -188,6 +189,15 @@ export function createFollower(w, F) {
         if (at < head) { const k = at % MOST; tx = TX[k]; tz = TZ[k]; left = hyp(tx - f.x, tz - f.z) + (head - 1 - at) * STEP + hyp(p.x - lastX, p.z - lastZ); }
         if (resting ? left > F.gap + 0.55 : left > F.gap) want = Math.min(!seen && left > 25 ? HURRY : F.run, Math.max(0.5, pv * 0.9 + (left - F.gap) * 1.1));
         resting = want === 0;
+        // he stopped on the very spot where it stands (at the door of a tram, in a corner): a step to the side
+        if (!resting || dist > 0.8 || pv > 0.6 || Math.abs(p.y - f.y) > 0.6) aside = false; else if (dist < 0.5) aside = true;
+        if (aside) {
+          const a0 = dist > 0.05 ? Math.atan2(-dx, -dz) : f.h + Math.PI / 2;
+          for (const a of ASIDE) {
+            const x = p.x + Math.sin(a0 + a) * 0.95, z = p.z + Math.cos(a0 + a) * 0.95;
+            if (clearTo(x, z) && bodyAt(x, z, F.r) < 0 && (onRoad || w.road(x, z) > 0.15)) { tx = x; tz = z; want = 1.1; break; }
+          }
+        }
       } else resting = false;
     }
 
