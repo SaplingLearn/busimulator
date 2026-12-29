@@ -15,7 +15,9 @@
     <meta name="twitter:card" content="summary_large_image" />
     <script>
       // The game's own address is /play. Whoever comes here with an old link to a place in it (?view=, ?inside=, ?hour= ...) goes on there.
-      if (location.search.length > 1) location.replace('/play' + location.search + location.hash);
+      // Not what chat and social apps hang on to a link (utm_source, fbclid ...): that visitor has come for this page.
+      const known = /^(view|inside|room|floor|at|from|out|walk|open|door|lng|lat|x|z|yaw|pitch|eye|alt|hour|day|dayrate|t|seed|quality|pixels|fps|steady|shadows|occlusion|worker|beyond|interiors|insiders|wet|fog|snow|bench|debug|stats)$/;
+      if ([...new URLSearchParams(location.search).keys()].some((k) => known.test(k))) location.replace('/play' + location.search + location.hash);
     </script>
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
@@ -197,7 +199,7 @@
         <h2>Before you get on</h2>
         <dl>
           <div><dt>A computer with a keyboard</dt><dd>You walk with W A S D and look around with the mouse. Phones have no controls yet.</dd></div>
-          <div><dt>A minute the first time</dt><dd>The whole campus is about 56 MB. After that your browser has most of it already.</dd></div>
+          <div><dt>A minute the first time</dt><dd>The whole campus is about 62 MB. After that your browser has most of it already.</dd></div>
           <div><dt>Nothing to install</dt><dd>It runs in the browser, free and without an account. Your passport is kept on your own computer.</dd></div>
         </dl>
       </div>
