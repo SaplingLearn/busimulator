@@ -55,8 +55,10 @@ const FRONT_AT = 1.5;             // m before the door's leaf: it opens for some
 const DOOR_AT = 1.2;              // the same for the doors inside
 // What the outdoors does without while the camera is in a room: seen through panes these shadows change nothing or a few dozen
 // pixels (measured in five rooms on the busiest streets, by day and at night), and each costs a draw call.
-const NO_SHADOW = new Set(['streets', 'transit-signs', 'transit-trains', 'signal-metal', 'signal-heads', 'signal-ped-heads', 'bicycles', 'crowd-distant', 'river-structures', 'people-furniture', 'props-art', 'happenings', 'transit-static']);
-const NOT_DRAWN = new Set(['drift']);
+const NO_SHADOW = new Set(['streets', 'transit-signs', 'transit-trains', 'signal-metal', 'signal-heads', 'signal-ped-heads', 'bicycles', 'crowd-distant', 'river-structures', 'people-furniture', 'props-art', 'happenings', 'transit-static', 'street-furniture', 'crowd-far', 'trees', 'ground-low']);
+const NOT_DRAWN = new Set(['drift', 'birds', 'river-nets', 'transit-wires', 'transit-prints', 'people-furniture', 'crowd-shadows', 'beyond-ground', 'beyond-lines']);
+// ... and what goes too, one after the other, while a wide front on a busy street makes too many draw calls of it; comes back when there are few.
+const LADDER = ['transit-station-lamps', 'river-structures', 'transit-signs', 'signal-ped-heads', 'street-lines', 'transit-near'], MOST_CALLS = 57;
 const HOLD = 0.9;                 // s a door stays open behind you
 const LIFT_TIME = 1.5;            // s between the doors closing and opening
 const FACE_OUT = 0.12;            // m: how far the drawn door's hardware stands out from its leaf
@@ -588,12 +590,14 @@ export function createInteriors(ctx, target, say = () => null) {
   // ---- what the outdoors leaves out for a camera in a room
   const plain = [], were = [];     // the objects; what they were before this frame
   const soil = [], lay = [];       // the ground: from below the street its level parts show their undersides, which are not there; the low ones only where every line of sight rises, and what stands by the river where hardly one falls
-  let looked = 0, less = false;
+  const rungs = [], stood = [];    // those of LADDER
+  let looked = 0, less = false, spared = 0, counted = 0, high = 0;
   function spare() {
     if (looked-- <= 0) { // now and then: some of them come later than the first room
-      looked = 240; plain.length = soil.length = 0;
-      scene.traverse((o) => { if (o.isMesh && /^ground-|^river-structures$/.test(o.name)) soil.push(o); if (o.isMesh && (NO_SHADOW.has(o.name) || NOT_DRAWN.has(o.name))) plain.push(o); });
+      looked = 240; plain.length = soil.length = rungs.length = 0;
+      scene.traverse((o) => { if (o.isMesh && /^ground-|^river-structures$/.test(o.name)) soil.push(o); if (o.isMesh && NO_SHADOW.has(o.name) || (o.isMesh || o.isLine) && NOT_DRAWN.has(o.name)) plain.push(o); if (o.isMesh && LADDER.includes(o.name)) rungs.push(o); });
     }
+    for (let i = 0; i < rungs.length; i++) { const o = rungs[i]; stood[i] = o.visible; if (LADDER.indexOf(o.name) < spared) o.visible = false; }
     for (let i = 0; i < plain.length; i++) {
       const o = plain[i], k = NOT_DRAWN.has(o.name) ? 'visible' : 'castShadow';
       were[i] = o[k]; o[k] = false;
@@ -612,6 +616,7 @@ export function createInteriors(ctx, target, say = () => null) {
     less = false;
     for (let i = 0; i < plain.length; i++) plain[i][NOT_DRAWN.has(plain[i].name) ? 'visible' : 'castShadow'] = were[i];
     for (let i = 0; i < soil.length; i++) soil[i].visible = lay[i];
+    for (let i = 0; i < rungs.length; i++) rungs[i].visible = stood[i];
   }
 
   /** Just before the outdoors is drawn. */
@@ -760,6 +765,10 @@ export function createInteriors(ctx, target, say = () => null) {
     if (with_) inner.children.pop();
     renderer.autoClear = auto; renderer.shadowMap.autoUpdate = shadows;
     numbers.calls = renderer.info.render.calls - calls; numbers.tris = renderer.info.render.triangles - tris;
+    if (mode === 'inside') { // (over some pictures: the shadow map is not drawn in every one)
+      high = Math.max(high, renderer.info.render.calls);
+      if (++counted >= 12) { if (high > MOST_CALLS && spared < LADDER.length) spared++; else if (high < MOST_CALLS - 8 && spared > 0) spared--; counted = high = 0; }
+    }
     numbers.ms += (performance.now() - t0 - numbers.ms) * 0.05;
   }
 
