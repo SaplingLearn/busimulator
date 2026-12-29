@@ -4,6 +4,7 @@
 //   2. round the blocks along the avenue with the game's own keys, among live traffic and people
 //   3. straight at walls, trees, parked cars, down to the river, against the border: it stops, and reverse gets it away again
 //   4. people in the way: standing, walking, crossing; and a car that stands in a lane makes a jam that goes away
+//   6. on the rails: a tram pushes it off, and never runs through it
 //   in every picture: the box is in nothing that is built, touches nobody, and no vehicle drives through it
 //   5. what E does when there is no room, the hold on E, memory from picture to picture
 import { Session } from 'node:inspector';
@@ -140,6 +141,22 @@ console.log('people and traffic');
   E(); run(2); check(!car.on, 'he gets out of a car that stands across a lane', `${waits} cars stand near it after 45 s, lane ${L}`); const k = mine.k, x = park.x[k], z = park.z[k];
   seen = () => false; player.teleport(420, -20, 0); run(12); check(Math.hypot(park.x[k] - x, park.z[k] - z) > 3, 'far away and out of sight it goes back to where it was parked');
   seen = () => true; player.teleport(x + 6, z + 3, 0); run(40); let stand = 0, go = 0; for (let q = 0, i; i = sim.act[q], q < sim.count; q++) if (Math.hypot(sim.x[i] - x, sim.z[i] - z) < 80) { if (sim.speed[i] > 1) go++; else stand++; } check(go > 0, 'and the traffic there runs again', `${go} drive, ${stand} stand`);
+}
+
+// ---- a tram does not stop for a car on its rails: it goes ahead of it and off to the side, never through it --------------------
+{
+  console.log('on the rails'); if (!car.on) take(0, -20); LIVE = false; watch = false; const L = w.layout, q = {}, HL = 6.5, HW = 1.32; let n = 0, through = [], worst = 0;
+  for (let s = 187; s < L.length - 60; s += 131) for (const dir of [1, -1]) for (const turn of [0, 1.1]) {
+    L.at(s, q); const x = q.x + q.ox * dir, z = q.z + q.oz * dir; if (col.border.distance(x, z) < 4 || Math.abs(w.groundY(x, z) - w.surface.surfaceY(x, z)) > 0.4) continue;
+    mine.x = x; mine.z = z; mine.h = Math.atan2(-q.tx, -q.tz) + turn; mine.v = 0; mine.y = w.groundY(x, z); if (drv.depth(x, z, mine.h) > 0.05) continue; n++; let at_ = s - dir * 22, inside = 0;
+    extra = (dt) => { // a train of one piece at 9 m/s
+      at_ += dir * 9 * dt; L.at(at_, q); const bx = q.x + q.ox * dir, bz = q.z + q.oz * dir, h = Math.atan2(-q.tx * dir, -q.tz * dir), dx = mine.x - bx, dz = mine.z - bz;
+      const f = Math.abs(dx * Math.sin(h) + dz * Math.cos(h)), r = Math.abs(dx * Math.cos(h) - dz * Math.sin(h)); if (f < HL && r < HW) { inside += dt; worst = Math.max(worst, HW - r); }
+      ob.addBox(bx, bz, h, HL, HW, -Math.sin(h) * 9, -Math.cos(h) * 9, KIND.train, w.groundY(bx, bz));
+    };
+    run(7); extra = null; if (inside > 0.3) through.push(`${s} ${dir > 0 ? 'out' : 'in'} ${inside.toFixed(1)} s`);
+  }
+  check(n > 20 && !through.length, 'a tram pushes the car off its rails', through.length ? through.slice(0, 6).join(', ') : `${n} places, ${worst.toFixed(2)} m in it at most`); hold(); E(); run(1); watch = LIVE = true;
 }
 
 // ---- 5: the hold on E, memory --------------------------------------------------------------------------------------------------------

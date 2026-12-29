@@ -33,7 +33,8 @@ before one that stands, and does not come out of nothing beside one. The worker 
 and each car taken or left as a message (`moved`).
 
 **A car left behind** stays, solid, with its lamps off. One that stands in a lane goes back to its old bay when the player is 160 m away and
-sees neither place. On the tracks nobody gets out; trams do not stop, they push the car off.
+sees neither place. On the tracks nobody gets out; trams do not stop, they push the car off: ahead of
+them and to the side where there is room, turned along the rails (`offTrack`); one that is wedged in all the same is put back onto the street.
 
 **Drawing.** `drawMine` in `src/traffic.js`, with the other vehicles: no draw call more. The player's own figure sits at the wheel.
 

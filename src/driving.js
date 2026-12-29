@@ -32,6 +32,7 @@ export const DRIVE = {
   rescue: 1.1,                   // s that E is held: back onto the street
   home: 160,                     // m: a car left in a lane is back at its old place once the player is so far away and does not see it
 };
+const SHOVE = { aside: 3.2, turn: 2.2, brush: 0.1, wedged: 0.5 }; // before a tram: m/s to the side, rad/s, m into a post on the way, m in the tram for a quarter of a second: it is put onto the street
 const HINT_IN = 'E · drive', HINT_OUT = 'E · get out', HINT_FULL = 'No room to get out here · hold E: back onto the street', HINT_RAILS = 'Not on the tracks';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI, damp = (r, dt) => 1 - Math.exp(-r * dt);
 const LEFT = -1, RIGHT = 1;
@@ -197,8 +198,34 @@ export function createDriving(ctx, { traffic, people = null }) {
     const d = depth(mine.x, mine.z, mine.h, false), f0 = out.fixed; if (d < 0.01) return;
     const b = out.body, o = O(); if (b < 0 && d < 0.05) return;
     const speed = b >= 0 ? Math.sqrt(o.vx[b] ** 2 + o.vz[b] ** 2) : 0; if (b >= 0 && o.kind[b] !== KIND.train && speed > 0.3 && d < 0.3) return;
+    if (b >= 0 && o.kind[b] === KIND.train && speed > 0.3) { offTrack(b, d, f0, speed, dt); return; }
     const q = Math.min(d + 0.01, (speed * 1.3 + 0.8) * dt), nx = out.nx, nz = out.nz, x = mine.x + nx * q, z = mine.z + nz * q;
     if (depth(x, z, mine.h, false) < d && out.fixed <= Math.max(f0, deepEnough) && toEdge(x, z, mine.h) > 0 && Math.abs(ground(x, z, mine.y) - mine.y) < 0.4) { put(x, z, mine.h); mine.v *= 0.8; }
+  }
+
+  /**
+   * Before a train that runs: ahead with it, and meanwhile to the side where there is room beside the track, the car turned along
+   * the rails. Straight ahead alone ends at the next pole or fence. Where neither side has room it is kept in the middle of the
+   * track, where the train itself fits past everything; and what is wedged in all the same goes back onto the street, as with E held.
+   */
+  let stuckT = 0;
+  function offTrack(b, d, f0, speed, dt) {
+    const o = O(), ax = o.vx[b] / speed, az = o.vz[b] / speed, rx = -az, rz = ax, tx = o.x[b], tz = o.z[b], nx = out.nx, nz = out.nz; // ahead, and to its right
+    const lat = (mine.x - tx) * rx + (mine.z - tz) * rz, fits = o.hw[b] + mine.hw + 0.12, along = Math.atan2(-ax, -az), turn = wrap((along - mine.h) * 2) / 2; // (either way round)
+    let goal = 0, side = 0; const h1 = mine.h + turn;
+    for (let u = 0; u < 7 && !side; u++) for (let q = 0; q < 2; q++) {
+      const sd = (lat < 0) === !q ? -1 : 1, l = sd * (fits + u * 0.3), x = mine.x + rx * (l - lat), z = mine.z + rz * (l - lat);
+      if (Math.abs(ground(x, z, mine.y) - mine.y) > 0.4 || toEdge(x, z, h1) < 0.05) continue; const f = footing(mine.x, mine.y, mine.z);
+      if (depth(x, z, h1, false) > deepEnough || col.between?.(mine.x, mine.z, x, z, f + 0.2, f + 1.5)) continue; goal = l; side = sd; break;
+    }
+    const front = nx * ax + nz * az > 0.5, q = Math.min(d + 0.01, (speed * 1.3 + 0.8) * dt), w = clamp(goal - lat, -SHOVE.aside * dt, SHOVE.aside * dt), t = clamp(turn, -SHOVE.turn * dt, SHOVE.turn * dt);
+    const px = front ? ax * q : nx * q, pz = front ? az * q : nz * q;
+    const back = clamp(-lat, -SHOVE.aside * dt, SHOVE.aside * dt);
+    for (let i = 0; i < 6; i++) { // all of it; without the turn; ahead and to the middle, past a pole; ahead alone; only aside
+      const g = i > 3 ? 0 : 1, e = i === 2 ? back : i === 3 ? 0 : w, x = mine.x + px * g + rx * e, z = mine.z + pz * g + rz * e, h = mine.h + (i === 1 || i === 3 || i === 5 ? 0 : t);
+      if (depth(x, z, h, false) < d + (g ? 0 : speed * dt) && out.fixed <= Math.max(f0, SHOVE.brush) && toEdge(x, z, h) > 0 && Math.abs(ground(x, z, mine.y) - mine.y) < 0.4) { put(x, z, h); mine.v *= 0.8; break; }
+    }
+    stuckT = d > SHOVE.wedged ? stuckT + dt : 0; if (stuckT > 0.25) { stuckT = 0; rescue(); }
   }
 
   // ---- in and out ------------------------------------------------------------------------------------------------------------
