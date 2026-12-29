@@ -389,8 +389,14 @@ def bath(D, kind=None):
     return D.finish()
 
 
-def washroom(D, n=2):
-    """Shared: basins in a row, WC stalls, shower cabins."""
+def toilets(D, n=2):
+    """Where people do not live (shops, restaurants, schools): basins and WC stalls."""
+    return washroom(D, n, 0)
+
+
+def washroom(D, n=2, showers=None):
+    """Shared, in a house people live in: basins in a row, WC stalls, shower cabins (as many as stalls)."""
+    showers = n if showers is None else showers
     D.wall("basins_pair" if D.r.area < 9 else "basins_row", "any", D.walls(blank=True), front=0.7)
     s = D.wall("wc_stall_end", "corner", front=0.6, tint="steel", blank=True)
     if s:
@@ -401,11 +407,11 @@ def washroom(D, n=2):
                 D._put("wc", s["u"], s["v"], s["rot"], s["y"], "floor", None, None, None, False)
     else:
         D.wall("wc", "any", front=0.45)
-    for _ in range(n):
+    for _ in range(showers):
         D.wall("shower", "corner", front=0.6, blank=True)
     D.wall("dispenser_towel", "any", front=0)
     D.wall("bin_swing", "corner", front=0)
-    D.wall("towel_rail", "any", front=0, tint="accent")
+    D.wall("towel_rail", "any", front=0, tint="accent") if showers else None
     D.lamp("flush_dome", n=1 if D.r.area < 8 else 2)
     fittings(D, curtains="roller", pictures=0)
     return D.finish()
@@ -610,7 +616,7 @@ def store(D):
         D.wall("shelf_stock" if D.r.area > 3 else "shelf_wall", "any", y=0 if D.r.area > 3 else 1.4, front=0.4 if D.r.area > 3 else 0, tint="wood" if D.r.area <= 3 else None)
     for part in ("box_carton", "mop_bucket", "broom_set", "box_carton_small"):
         D.wall(part, "corner", front=0)
-    D.lamp("bulb_bare", n=1)
+    D.lamp("bulb_bare", n=max(1, math.ceil(D.r.area / 20)))  # (one bulb lights no store of 100 m2)
     fittings(D, curtains="roller", pictures=0, radiators=False)
     return D.finish()
 

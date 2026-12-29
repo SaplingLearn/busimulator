@@ -189,7 +189,7 @@ def kitchen(D, *first):
 
 def washroom(D):
     """One room for one guest: a wide door, a basin with a mirror, a rail."""
-    return _sets.washroom(D, 1)
+    return _sets.toilets(D, 1)
 
 
 def store(D):

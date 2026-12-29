@@ -44,7 +44,7 @@ def behind(P, r, rect, kitchen=0.55, wash=True, out=None, wide=False, name=""):
     if wide:                                                # passage on the left, kitchen on the right
         m = u0 + 1.3
         p = P.room(0, "back passage" + name, "cellar", (u0, v0, m, v1), _plans.corridor, always=True)
-        w = P.room(0, "wash room" + name, "bath", (m + G, v0, m + G + 2.0, v0 + 2.3), S.washroom, 1, always=True)
+        w = P.room(0, "wash room" + name, "bath", (m + G, v0, m + G + 2.0, v0 + 2.3), S.toilets, 1, always=True)
         k = P.room(0, "kitchen" + name, "kitchen", (m + G * 2 + 2.0, v0, u1, v1), F.back_kitchen, always=True)
         s = P.room(0, "store" + name, "cellar", (m + G, v0 + 2.3 + G, m + G + 2.0, v1), S.store, always=True)
         P.door(r, p, w=.9), P.door(p, w, w=.8), P.door(p, s), P.door(r, k, w=.9, style="vision", leaf="door_steel")
@@ -52,7 +52,7 @@ def behind(P, r, rect, kitchen=0.55, wash=True, out=None, wide=False, name=""):
         c = v0 + (v1 - v0) * kitchen
         k = P.room(0, "kitchen" + name, "kitchen", (u0 + 1.3 + G, v0, u1, c), F.back_kitchen, always=True)
         p = P.room(0, "back passage" + name, "cellar", (u0, v0, u0 + 1.3, v1), _plans.corridor, always=True)
-        w = P.room(0, "wash room" + name, "bath", (u0 + 1.3 + G, c + G, u1, c + G + 2.2), S.washroom, 2, always=True)
+        w = P.room(0, "wash room" + name, "bath", (u0 + 1.3 + G, c + G, u1, c + G + 2.2), S.toilets, 2, always=True)
         s = P.room(0, "store" + name, "cellar", (u0 + 1.3 + G, c + 2 * G + 2.2, u1, v1), S.store, always=True)
         P.door(r, p, w=.9), P.door(p, w, w=.8), P.door(p, s), P.door(p, k, w=.9, style="vision", leaf="door_steel")
         P.door(r, k, w=.9, style="vision", leaf="door_steel")
@@ -131,7 +131,7 @@ def bent_row(I, b):
     for i, kind, label in ((2, "viet", "vietnamese cafe"), (5, "wraps", "wrap bar"), (6, "seafood_boil", "seafood boil")):
         r = shop(P, kind, label, strip(b, i, -2.0, 10.4), [b.doors[i]])
         k = P.room(0, "kitchen of the " + label, "kitchen", strip(b, i, 10.4 + G, 13.6), F.back_kitchen, always=True, poly=strip(b, i, 10.4 + G, 13.6))
-        w = P.room(0, "wash room of the " + label, "bath", None, _sets.washroom, 1, always=True, poly=strip(b, i, 13.6 + G, 15.6))
+        w = P.room(0, "wash room of the " + label, "bath", None, _sets.toilets, 1, always=True, poly=strip(b, i, 13.6 + G, 15.6))
         P.door(r, k, w=.9, style="vision", leaf="door_steel"), P.door(k, w, w=.8)
     P.dress()
 
@@ -149,8 +149,8 @@ def food_hall(I, b):
         if d.facing or d.u > 22:
             I.entry(r, d)
     p = P.room(0, "back passage", "cellar", (12.95, v + G, 14.65, None), _plans.corridor, always=True, opts=dict(h=3.4))
-    w1 = P.room(0, "wash room", "bath", (8.6, v + G, 12.95 - G, 33.0), _sets.washroom, 3, always=True, opts=dict(h=3.0))
-    w2 = P.room(0, "wash room", "bath", (14.65 + G, v + G, 19.0, 33.0), _sets.washroom, 3, always=True, opts=dict(h=3.0))
+    w1 = P.room(0, "wash room", "bath", (8.6, v + G, 12.95 - G, 33.0), _sets.toilets, 3, always=True, opts=dict(h=3.0))
+    w2 = P.room(0, "wash room", "bath", (14.65 + G, v + G, 19.0, 33.0), _sets.toilets, 3, always=True, opts=dict(h=3.0))
     k = P.room(0, "kitchen", "kitchen", (19.0 + G, v + G, None, None), F.back_kitchen, always=True, opts=dict(h=3.4))
     k2 = P.room(0, "store", "cellar", (None, v + G, 8.6 - G, None), _sets.store, always=True, opts=dict(h=3.4))
     s = P.room(0, "store", "cellar", (8.6, 33.0 + G, 12.95 - G, None), _sets.store, always=True, opts=dict(h=3.4))
