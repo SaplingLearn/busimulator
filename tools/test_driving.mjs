@@ -161,6 +161,7 @@ console.log('people and traffic');
 
 // ---- 5: the hold on E, memory --------------------------------------------------------------------------------------------------------
 console.log('and');
+{ take(-640, -70); player.canFly = true; player.takeOff(); frame(); const up = player.flying; E(); run(1); check(!up && !player.flying && !car.on, 'the flying word at the wheel lifts nobody off, nor afterwards'); player.canFly = false; }
 { take(-640, -70); const x = mine.x, z = mine.z; w.press('KeyE'); run(1.5); w.release('KeyE'); frame(); const L = net.nearestLane(mine.x, mine.z); check(car.on && Math.hypot(mine.x - x, mine.z - z) > 1.5 && L.dist < 0.5 && drv.depth(mine.x, mine.z, mine.h) <= 0, 'E held: it stands in a lane, free');
   player.teleport(0, -20, 0); frame(); check(!car.on && player.visual.position.length() < 0.5, 'put somewhere else, he sits in no car'); }
 { // somebody who goes along with him (src/errands/) gets in and out again

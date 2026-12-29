@@ -203,6 +203,16 @@ export function createDriving(ctx, { traffic, people = null }) {
     if (depth(x, z, mine.h, false) < d && out.fixed <= Math.max(f0, deepEnough) && toEdge(x, z, mine.h) > 0 && Math.abs(ground(x, z, mine.y) - mine.y) < 0.4) { put(x, z, mine.h); mine.v *= 0.8; }
   }
 
+  /** The nearest place where the car stands free of the train and of all else, along the track or as it is. */
+  function squeeze(along) {
+    for (let r = 0.5; r < 9; r += 0.5) for (let k = 0; k < 16; k++) for (let q = 0; q < 2; q++) {
+      const x = mine.x + Math.cos(k * Math.PI / 8) * r, z = mine.z + Math.sin(k * Math.PI / 8) * r, h = q ? mine.h : along, y = ground(x, z, mine.y);
+      if (Math.abs(y - mine.y) > 0.4 || toEdge(x, z, h) < 0.05 || depth(x, z, h, false) > deepEnough) continue;
+      put(x, z, h); mine.v = 0; return true;
+    }
+    return false;
+  }
+
   /**
    * Before a train that runs: ahead with it, and meanwhile to the side where there is room beside the track, the car turned along
    * the rails. Straight ahead alone ends at the next pole or fence. Where neither side has room it is kept in the middle of the
@@ -225,7 +235,7 @@ export function createDriving(ctx, { traffic, people = null }) {
       const g = i > 3 ? 0 : 1, e = i === 2 ? back : i === 3 ? 0 : w, x = mine.x + px * g + rx * e, z = mine.z + pz * g + rz * e, h = mine.h + (i === 1 || i === 3 || i === 5 ? 0 : t);
       if (depth(x, z, h, false) < d + (g ? 0 : speed * dt) && out.fixed <= Math.max(f0, SHOVE.brush) && toEdge(x, z, h) > 0 && Math.abs(ground(x, z, mine.y) - mine.y) < 0.4) { put(x, z, h); mine.v *= 0.8; break; }
     }
-    stuckT = d > SHOVE.wedged ? stuckT + dt : 0; if (stuckT > 0.25) { stuckT = 0; rescue(); }
+    stuckT = d > SHOVE.wedged ? stuckT + dt : 0; if (stuckT > 0.25) { stuckT = 0; if (!squeeze(along)) rescue(); }
   }
 
   // ---- in and out ------------------------------------------------------------------------------------------------------------
