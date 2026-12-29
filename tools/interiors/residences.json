@@ -4,6 +4,7 @@
   "ground": ["common room", "shared kitchen", "parlour", "dining hall", "library", "washroom", "reception", "parcel room", "bicycle room", "bicycles and bins", "gym", "boiler room", "store", "cellar store", "workshop", "archive", "staff kitchen", "crepes", "cookies", "shop kitchen", "shop washroom"],
   "private": "bed ?room|living room|bathroom|studio|(single|double|triple|large|guest|family|child's|student|student's|resident's|small) room|^(entry|flat|kitchen|study|closet|linen|pantry|box room|drawing room|dining room|garden room|playroom)$",
   "residences": {
+    "way/29889456": ["273 Babcock Street", "hall", "A B"],
     "way/813732836": ["275 Babcock Street", "hall", "A B"],
     "way/29680668": ["277 Babcock Street", "hall", "A B"],
     "relation/9679644": ["11 Bay State Road", "house", "B"],

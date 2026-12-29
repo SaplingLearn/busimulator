@@ -10,16 +10,18 @@ Each has a trade's own counter, floor, seats and light, so that no two look alik
     way/825276179    pizza and coffee to eat at the window, a chequered floor
     way/825276169    a Yemeni kitchen: low seats along the wall, bread from a clay oven
     way/29952155     hot pot under the tower at 580: a pot in the middle of every table, a bar of sauces; round it what the
-                     residents share (the front has one door only: they go through the restaurant)
+                     residents share (the front has one door only: they go through the restaurant), and the floors of studios
     way/29716750     636 Beacon: behind one hall a skewer house, a curry house and a Korean chicken house
-    relation/20512578  Warren Towers, the shops of the podium only: coffee, sushi bowls, cash machines, a corner store, sandwiches; and
-                     the lobby of the main entrance
+    relation/20512578  Warren Towers, the shops of the podium only: coffee, sushi bowls, cash machines, a corner store, sandwiches;
+                     the lobby of the main entrance, and the floors 5 to 18 of the two towers that are in use (the third is being rebuilt)
 """
 import math
 
 from . import _plans, _sets
 from ._block import G
 from ._builder import PlanError
+from ._dorm_floors import raise_floors
+from ._dorm_sheets_east import STUDIOS, WARREN
 from ._dress import Dress
 from . import _dorm_rooms as dorm, _food_rooms as more
 from ._food_east_kit import parts  # noqa: F401  (this area's own furniture)
@@ -272,6 +274,7 @@ def tower_580(I, b):
     z = P.room(0, "bicycle room", "cellar", (30.72, 22.02, None, None), more.bicycle_room, opts=pale)
     d = dict(leaf="door_oak", style="vision")
     P.door(r, l, at=11.0, w=0.95, **d), P.door(l, c, at=26.4, **d), P.door(c, g, at=17.6, **d), P.door(c, y, at=26.4, **d), P.door(y, z, at=24.4, **d)
+    raise_floors(I, b, {k: (3.7 + 3.075 * (k - 1), 2.65, str(k + 1), STUDIOS) for k in range(1, 11)}, dict(accent="#5E7F78", accent2="#C9A06C"), {"lift hall": ("A", [(0, c, "left", (25.52, 19.0))])})
     P.dress()
 
 
@@ -463,7 +466,10 @@ def warren(I, b):
     dk = P.room(0, "bread kitchen", "kitchen", None, kitchen, opts=staff, poly=four(*(155.0, 9.52, 161.6, 13.2)))
     I.entry(d, b.doors[17], glazed=1.0, style="glass")
     P.door(d, dk, at=161.0, w=0.9, leaf="door_steel", style="vision")
-    warren_shared(I, P, m)
+    hall = warren_shared(I, P, m)
+    b.tall = b.height                                       # the outside's volumes are those of the podium
+    raise_floors(I, b, {k: (15.5 + 2.85 * (k - 1), 2.4, str(k + 4), WARREN["5" if k == 1 else "a"]) for k in range(1, 15)}, dict(accent=RED, accent2="#3F7F86"),
+                 {"lift hall a": ("A", [(0, hall, "front", (84.0, 11.12))]), "lift hall c": ("C", [(0, hall, "front", (106.2, 11.12))])})
     P.dress()
 
 
@@ -621,11 +627,14 @@ def warren_shared(I, P, lobby):
     P.door(wash, common, at=24.0, w=1.0, leaf="door_wood", style="vision"), P.door(bikes, mail, at=86.6, w=1.0, leaf="door_wood", style="vision")
     for r, wall, at in ((hall, "back", 83.2), (hall, "left", 15.7)):
         P.shut(r, wall, at, w=0.9, leaf="door_wood", style="vision"), I.sign(r, wall, at, 2.25, 1.0, 0.18, dorm.SHUT, mat="#F4F2EC", board=dorm.INK)
+    for name, at in (("TOWER A", 84.0), ("TOWER B", 100.0), ("TOWER C", 106.2)):
+        I.sign(hall, "front", at, 2.6, 1.1, 0.2, name, mat="#F4F2EC", board=dorm.INK)
+    return hall
 
 
 def warren_hall(D):
     """Lifts to the three towers, dark red wood and glass before the common room, blue seats."""
-    dorm.lifts(D, "front", (97.4, 99.6, 101.8)), dorm.fix(D, "copier", "front", 106.4), dorm.fix(D, "noticeboard_large", "front", 85.2, front=0, tint=WOOD_RED), dorm.fix(D, "parcel_lockers", "front", 83.4, tint=TEAL)
+    dorm.lifts(D, "front", (100.0,), sign=None), dorm.fix(D, "copier", "front", 103.4), dorm.fix(D, "noticeboard_large", "front", 97.4, front=0, tint=WOOD_RED), dorm.fix(D, "parcel_lockers", "front", 86.6, tint=TEAL)
     for u in (96.4, 99.2):
         D.spot("bench_pad", u, 16.05, 0, tint=BLUE)
     dorm.fix(D, "vending_drinks", "back", 106.0), dorm.fix(D, "vending_snacks", "back", 107.1)

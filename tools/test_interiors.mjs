@@ -225,7 +225,7 @@ for (const [ref, bytes, doors] of index.buildings) {
     const r = W.roomAt(x, y + 0.9, z);
     if (r >= 0) reached.add(r); else if (!W.portAt(x, y + 0.9, z) && !joint(x, y + 0.9, z)) { outsideAt ??= [x, -z, y]; return; }
     stack.push([x, z, y]);
-    if (r >= 0) for (const l of b.lifts) { const here = l.stops.findIndex((s) => s.room === r); if (here >= 0) for (const s of l.stops) if (s.room !== r) visit(x, z, y + b.rooms[s.room].y - b.rooms[r].y); }
+    if (r >= 0) for (const l of b.lifts) { const here = l.stops.findIndex((s) => s.room === r); if (here >= 0) for (const s of l.stops) if (s.room !== r) { const p = b.rooms[r], q = b.rooms[s.room]; visit(x + (q.box.x0 + q.box.x1 - p.box.x0 - p.box.x1) / 2, z + (q.box.z0 + q.box.z1 - p.box.z0 - p.box.z1) / 2, y + q.y - p.y); } }
   };
   for (const s of starts) visit(...s);
   const doorsOut = b.ports.filter((o) => o.b === -1);

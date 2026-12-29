@@ -3,12 +3,14 @@
 The lobby is after the university's photographs (looked at only): pillars of polished metal, a ceiling of brown panels of bamboo with sunken
 lamps, tall black and white panels, a red-orange wall, a round sofa on a patterned brown floor, armchairs on feet of maple; the hall of the
 lifts in maple. That there is a level below which residents use is OWNER; what is in it no source says: every room there is ESTIMATE.
-refs/survey/stuvi-inside.md. The floors of flats stay shut (two of the six lifts' doors open: one car, between the two floors).
+refs/survey/stuvi-inside.md. The floors of the flats are after the published plans, their doors stay shut: _dorm_sheets_east.py.
 """
 import math
 
 from . import _dorm_rooms_west as R, _facade
 from ._auto.tools import along, around, basics, corner, lights, wall_things
+from ._dorm_floors import raise_floors
+from ._dorm_sheets_east import AGGANIS
 from ._materials import M
 from ._plans import G
 from ._stuvi_kit import METAL
@@ -106,7 +108,10 @@ def below(I, P, lobby, lift):
     I.ceil_put(s0, "auto_strip", 24.6, 7.1, 90), I.ceil_put(s0, "auto_strip", 29.0, 7.1, 0), I.ceil_put(s1, "auto_strip", 32.7, 7.1, 90)
     I.sign(lobby, "right", 7.72, 2.3, 0.5, 0.12, "STAIRS", board=None)
     I.door(lobby, s0, at=7.72, w=0.84, into=lobby, leaf="door_steel", style="vision", frame="trim_grey"), I.door(s1, hall, at=32.75, w=0.9, into=hall, leaf="door_steel", style="vision", frame="trim_grey")
-    I.lift((29.1, 11.93, 31.1, 14.05), [(-1, hall, "back"), (0, lift, "back")], "A")
+    # the flats' floors, 3 to 25: the car stands before the lobby below, the real shafts are in the hall between the towers
+    sheet = lambda n: AGGANIS["a" if n < 20 else "20" if n in (20, 22, 24) else "21"]
+    raise_floors(I, b, {n - 2: (7.6 + 3.15 * (n - 3), 2.7, str(n), sheet(n)) for n in range(3, 26)}, dict(accent="#AE6040", accent2="#3F5A66", wood="#D3A366", leaf="dw_maple_panel"),
+                 {"lift hall": ("A", [(-1, hall, "back", (30.1, 11.8)), (0, lift, "back", (30.1, 11.8))])})
     I.opening(hall, way, at=10.05, w=2.6, h=2.4), I.opening(hall, front, at=10.05, w=2.6, h=2.4)
     steel = dict(leaf="door_steel", style="vision", frame="trim_grey")
     I.door(front, bikes, at=10.05, w=1.5, leaves=2, into=bikes, **steel), I.door(front, trunks, at=19.0, w=1.2, into=trunks, **steel)
