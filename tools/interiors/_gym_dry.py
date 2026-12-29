@@ -278,7 +278,7 @@ def fitness_ground(H):
         I.put(r, "machine_press", 38.3, v, 90), I.put(r, "leg_press", 36.1, v, 90, tint=RED)
     # along the wall of the climbing rock: mirrors, mats before them, machines at its ends; the desk of wood in the round of the stair
     mirrors(H, r, "back", 19.3, 32.7, 2.7)
-    H.words(r, "back", 26.0, 3.55, "STRETCHING", 0.3, 4.0), I.wall_put(r, "clock_wall", "back", 21.0, y=3.45)
+    H.words(r, "back", 26.0, 3.55, "STRETCHING", 0.3, 4.0), I.wall_put(r, "clock_wall", "back", 21.0, y=1.5)
     I.put(r, "counter_shop", 26.0, 17.4, 180, tint="#c9985a", tint2="#e8e6de")
     for u in (20.0, 21.6, 30.6, 32.2):
         I.put(r, "mat_exercise", u, 21.7, 0, tint=BLUE)

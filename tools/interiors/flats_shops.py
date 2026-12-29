@@ -157,7 +157,7 @@ def back_rooms(P, shop, v, deep=None):
     way = (None, v, d.u + 0.85, None) if left else (d.u - 0.85, v, None, None)
     p = P.room(0, "back passage", "cellar", way, bins, always=True)
     e = (d.u + 0.85 + G, None) if left else (None, d.u - 0.85 - G)
-    wc = P.room(0, "washroom", "bath", (e[0], v, e[1], v + 2.1), S.washroom, 1, always=True)
+    wc = P.room(0, "washroom", "bath", (e[0], v, e[1], v + 2.1), S.toilets, 1, always=True)
     st = P.room(0, "store", "cellar", (e[0], v + 2.1 + G, e[1], None), S.store, always=True)
     P.I.entry(p, d)
     P.door(shop, p, w=0.9, style="vision", leaf="door_steel"), P.door(p, wc, w=0.76), P.door(p, st)
@@ -290,7 +290,7 @@ def lobby(D):
     D.wall("fireplace_marble", "any", walls, front=0.7) if D.r.area > 22 else None
     t = D.wall("table_console", "any", walls, front=0.6, tint="wood")
     D.on(t, "flowers", 0, 0)
-    _sets.above(D, t, "mirror_wall", y=0.95, tint="frame")
+    _sets.above(D, t, "mirror_wall", tint="frame")
     for p in ("bench_pad", "armchair_club", "umbrella_stand", "noticeboard"):
         D.wall(p, "any", front=0.4 if p in ("bench_pad", "armchair_club") else 0, tint="cloth")
     m = D.middle(1.4, 2.2, (0, 90), 0.2)
@@ -666,7 +666,7 @@ def showroom(I, b):
                 P.shut(H[k], wall, at, w=1.0)
             continue
         P.mood(f"firm {k}", looks[k], k)
-        wc = P.room(k, "washroom", "bath", (x1 + G, v2, 25.0, z), S.washroom, 3)
+        wc = P.room(k, "washroom", "bath", (x1 + G, v2, 25.0, z), S.toilets, 3)
         P.door(H[k], wc)
         long = k % 2 == 0
         cut = P.clear(k, (0.4, 0.4, x0 - G, 31.0), 1, 13.0 if k in (2, 5) else z)
@@ -695,7 +695,7 @@ def showroom(I, b):
     ch = P.room(0, "changing room", "bath", (None, 24.4 + G, 7.0, None), S.washroom, 3)
     of = P.room(0, "office", "room", (7.0 + G, 24.4 + G, x0 - G, None), S.office, 3)
     P.mood()
-    wc = P.room(0, "washroom", "bath", (x1 + G, v2, 25.0, z), S.washroom, 3)
+    wc = P.room(0, "washroom", "bath", (x1 + G, v2, 25.0, z), S.toilets, 3)
     st = P.room(0, "store", "cellar", (x0, z + G, None, None), S.store)
     P.door(H[0], sh, w=1.5, leaves=2, glazed=0.9, at=4.5), P.door(H[0], ca, w=1.5, leaves=2, glazed=0.9, at=4.5), P.door(H[0], yo, w=1.5, leaves=2, glazed=0.6, at=16.0), P.door(yo, ch), P.door(yo, of), P.door(H[0], wc), P.door(H[0], st)
     ways_in(I, b)
@@ -752,7 +752,7 @@ def plots(I, b):
         a = P.room(0, "copy shop" if n < 0 else "eyewear shop", "shop", (None, glass, None, c), copy_shop if n < 0 else eyewear, always=True)
         P.mood()
         t = P.room(0, "store", "cellar", (None, c + G, 5.0 if n > 0 else None, e), S.store)
-        w = P.room(0, "washroom", "bath", (None, e + G, None, e + 3.2), S.washroom, 2)
+        w = P.room(0, "washroom", "bath", (None, e + G, None, e + 3.2), S.toilets, 2)
         P.door(a, t), P.door(t, w)
         J[0, 6.0, 0] = a
         back = [P.room(k, "back stairs", "hall", (5.0 + G, c + G, None, e), S.landing, kind="office", always=True) for k in range(7)] if n > 0 else []
@@ -784,7 +784,7 @@ def plots(I, b):
         for m, v in (("A", y1 + G), ("B", y1 + 2 * G + 1.7)):
             I.lift((x0 - G - 1.7, v, x0 - G, v + 1.7), [(k, h, "left") for k, h in enumerate(H)], name=m)
         for k in range(7):
-            w1 = P.room(k, "washroom", "bath", (x1 + G, f, None, f + 3.4), S.washroom, 3, like="wash 1", always=True)
+            w1 = P.room(k, "washroom", "bath", (x1 + G, f, None, f + 3.4), S.toilets, 3, like="wash 1", always=True)
             P.door(H[k], w1)
             if k in shut:
                 P.shut(H[k], "front", 5.1, w=1.0), P.shut(H[k], "back", 5.1, w=1.0), P.shut(H[k], "right", 17.6), P.shut(H[k], "right", 20.6)

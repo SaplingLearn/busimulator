@@ -19,7 +19,9 @@ def side(r, u, v):
 
 
 def hang(H, r, part, u, v, y=0.0, **k):
+    """On the wall at (u, v), its lower edge y m over the floor (0: as the part is made; many are drawn at the height they hang at)."""
     e, at = side(r, u, v)
+    y -= max(0.0, H.I.kit.parts[part].box_[2]) if y else 0.0
     return H.I.wall_put(r, part, e, at, y=y, **k)
 
 
