@@ -7502,7 +7502,9 @@ def cds_teeth(mesh, a, b, side, y0, y1):
             pts, mats = [(wl.L - u, o) for u, o in reversed(pts)], mats[::-1]
         for (p, q), mat in zip(zip(pts, pts[1:]), mats):
             mesh.face(mat, [wl.P(p[0], y0, p[1]), wl.P(q[0], y0, q[1]), wl.P(q[0], y1, q[1]), wl.P(p[0], y1, p[1])])
-        mesh.face("cds_fascia", [wl.P(u, y0, o) for u, o in reversed(pts)])
+    # what closes their feet: one even strip along all of them. A triangle under each panel hung in the sky for whoever
+    # looks up along the wall, because the panel over it mirrors that sky
+    mesh.face("cds_fascia", [wl.P(wl.L, y0, 0.0), wl.P(wl.L, y0, d), wl.P(0.0, y0, d), wl.P(0.0, y0, 0.0)])
 
 
 def cds_seg_outside(p, q, rects, eps=0.05):
