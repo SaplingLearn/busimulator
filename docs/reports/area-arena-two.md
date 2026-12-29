@@ -23,7 +23,7 @@ Follows `area-arena-inside.md`. Way/102384832, game nights Friday and Saturday.
 | into the faces of a side stand | 58 | 348,112 | 152,828 |
 | from the ice's edge (before the shoulders were added) | 58 | 413,401 | 203,986 |
 | behind the goal (before the shoulders were added) | 57 | 348,281 | 164,492 |
-| walk along a row, at most | 45 | 292,991 | 223,592 |
+| walk from the concourse along a row and back, at most | 45 | 292,991 | 223,592 |
 | lobby, east hall, foot of the stair, side lobby, 8 directions each | 59 at most (was 73 to 77) | 335,647 | 36,766 |
 
 The arena's file is 109 kB, `kit.bin` 1,472 kB as before.
@@ -35,7 +35,7 @@ The arena's file is 109 kB, `kit.bin` 1,472 kB as before.
   crowd figure one sees the difference when more than 15 people are within 7 m.
 - In the dissolve a person is dotted for the moment it takes.
 - From across the street the offices show the made-up room of an office; the real one shows from nearby.
-- Of the west and north windows two of the side doors' panes and a few by the avenue still have no room behind them.
+- Two windows at the north-west corner have a wall behind them and keep the made-up room of an office (17 before).
 - What the first report lists otherwise.
 
 ## What the merge needs
