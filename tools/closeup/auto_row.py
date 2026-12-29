@@ -21,6 +21,7 @@ import random
 import re
 
 from . import kit as K
+from . import land
 
 G = None  # the generator's namespace, set by closeup.load()
 
@@ -836,6 +837,15 @@ def _service_door(A, w, U0, U1, Y1, i, office=False, mat=None):
         K.downlight(m, w, c, .4, 2.86, r=.09, rim=lk["sash"], ctx=A.ctx)
         K.intercom(m, w, c - .88, 1.42, effort=2)
     else:
+        dy = land.foot(w, c, .8)
+        if dy < -.5:              # the ground lies lower here: a door of the basement, on the wall that runs down to it. It stays shut
+            w.rect(A.mesh, mat, U0, U1, -.2, Y1)
+            K.door(m, w, c, dy + .02, .91, DOOR_H, 1, "flush", lk["service"], lk["service"], handle="lever", metal="kit_steel", kick=True, closed_by=i % 2 == 0,
+                   hinged=True, o=.03, effort=2 if A.street else 1, far=A.dm)
+            K.wall_pack(m, w, c, dy + 2.75, effort=2 if A.street else 1)
+            K.glow(A.ctx, w, K.Rect(c - .1, c + .1, dy + 2.66, dy + 2.78), o=.14, mat="lit_soft")
+            w.box(m, "ar_trim_concrete", c - .75, c + .75, dy - .2, dy + .015, 0, .3, "flrt")
+            return
         r = K.Rect(c - .54, c + .54, -.2, 2.24)
         bk = _hole(A, w, mat, U0, U1, -.2, Y1, r, .12, lk["service"])
         K.door(m, bk, c, .02, .91, DOOR_H, 1, "vision" if i % 3 == 2 else "flush", lk["service"], lk["service"], handle="lever", metal="kit_steel", kick=True, closed_by=i % 2 == 0,

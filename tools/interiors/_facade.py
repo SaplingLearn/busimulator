@@ -266,6 +266,8 @@ class Recorder:
             self.ways.append([round(v, 2) for v in (c[0], c[1], n[0], n[1], hw, y0)])
 
     def _note(self, c, n, hw, y0, y1, leaf, glazed, kind, look="", leaves=0, hand=""):
+        if y0 < -0.8:                                # a door of the basement, down on lower ground (auto_row._service_door): it stays shut
+            return
         self._way(c, n, hw, y0)
         if not self.on:                              # a background house: its row is not written
             return
