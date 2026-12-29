@@ -617,7 +617,9 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   const stub = isStub(data.cover);
   for (const p of data.paths ?? []) if (!p.deck && !stub(p)) ((p.l ?? 0) > 0 ? raisedPaths : groundPaths).push(p);
   groundPaths.push(...(data.pathsOut ?? [])); // past the edge of the map
-  groundPaths.sort((p, q) => (pathRank[p.k] ?? 2) - (pathRank[q.k] ?? 2));
+  // (the asphalt river path last: it runs through, and the slabs of a footway that joins it end at its edge)
+  const rankOf = (p) => (p.asphalt ? 3 : pathRank[p.k] ?? 2);
+  groundPaths.sort((p, q) => rankOf(p) - rankOf(q));
   // a mapped cycleway that src/markings.js draws as a track is not painted beside it once more
   const trackAt = net ? (x, z) => net.nearestBikeway(x, z, near)?.dist < 3.4 && net.bikeways[near.bikeway].kind === 'track' : null, near = {};
   const pavedOver = (() => {
