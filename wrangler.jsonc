@@ -14,7 +14,7 @@
   "preview_urls": true,
   "assets": {
     "directory": "./dist",
-    // a missing file must answer 404, never index.html: the loaders look at res.ok
-    "not_found_handling": "none"
+    // a missing file must answer 404, never index.html: the loaders look at res.ok. This one does, with public/404.html for people to read
+    "not_found_handling": "404-page"
   }
 }
