@@ -152,6 +152,12 @@ const SEATS = {
  *  cases as high as a counter. Not the salad bar guests help themselves from. */
 const COUNTER = /(^|_)counter(_|$)|^desk_reception$|^desk_concierge$|^auto_reception$|^checkout$|_(sushi|ice|donut|pizza|cake|pastry)_case$/, NO_COUNTER = /stool|counter_salad|table/;
 export const isCounter = (name) => COUNTER.test(name) && !NO_COUNTER.test(name);
+/** Would two laptops, 0.34 by 0.24 m, lie in one another? */
+const lapsMeet = (a, b) => across(a, b) && across(b, a);
+function across(a, { x, z, turn }) {
+  const c = Math.cos(a.turn), s = Math.sin(a.turn), dx = x - a.x, dz = z - a.z, C = Math.abs(Math.cos(turn - a.turn)), S = Math.abs(Math.sin(turn - a.turn));
+  return Math.abs(dx * c - dz * s) < 0.17 + 0.17 * C + 0.12 * S && Math.abs(dx * s + dz * c) < 0.12 + 0.12 * C + 0.17 * S;
+}
 const CLEAR = [-0.16, -0.08, 0, 0.08, 0.16].flatMap((a) => [-0.1, -0.03, 0.04, 0.1].map((d) => [a, d])); // a laptop's place: along the edge, away from it
 /** Where one can stand behind a counter: [along it, from its middle to him, the free circle he needs], the best first. The aisle to the
  *  machines behind is often hardly wider than a person is deep. Last: at one of its ends. */
@@ -407,6 +413,8 @@ const p = add({ role, x, y0: r.y, z, turn: Math.atan2(-Math.sin(a), -Math.cos(a)
           if (!B || lx < B[0] - 0.02 || lx > B[1] + 0.02 || lz < B[4] - 0.02 || lz > B[5] + 0.02) return false;
           return k === board ? topAt(t.tops, lx, lz, table - P.y[k] + 0.012, table - P.y[k] + 0.4) !== null : P.y[k] > table - 0.05 && P.y[k] < table + 0.1;
         }))) on = 'eat';
+        // nor may two laptops lie in one another: whoever sits down second there has none
+        if (table && on === null && mine.some((p) => p.prop && p.table && Math.abs(p.prop.y - table) < 0.1 && lapsMeet(p.prop, { x: x + fx * 0.33, z: z + fz * 0.33, turn }))) on = 'eat';
         const own = table ? { x: x + fx * 0.33, y: table + 0.005, z: z + fz * 0.33, turn } : { x: x + fx * 0.14, y: top + 0.185, z: z + fz * 0.14, turn };
         const p = { role: 'guest', x, y: top - 0.45, z, y0: r.y, bx, bz, turn, seat: true, table: table > 0, on, pod: name(i) === 'cds_pod', prop: on === null && name(i) !== 'cds_pod' ? own : null, r: kit.parts.get(name(i)).solids.some((q) => q[3] > 0.6) ? 0.1 : 0.2, part: i, does: null };
         p.y0 = world.ground(bx, bz, top - 0.2) ?? r.y;
