@@ -40,7 +40,7 @@ export function createErrands(ctx, { people, storage } = {}) {
   const { places } = people, params = ctx.params, fixed = !!(params?.has('view') || params?.has('t') || params?.has('bench') || params?.has('debug'));
   const held = read(store), done = held.done;
   let now = fixed ? null : held.now, def = now ? ERRANDS.find((e) => e.id === now.id) : null, asked = null, taken = -1e9, joined = false, told = 0, fizz = 0, quietFor = 0;
-  const save = () => { if (fixed) return; try { store?.setItem(KEY, JSON.stringify({ v: VERSION, now, done: [...done] })); } catch { /* full or forbidden: it lasts as long as the page */ } };
+  const save = (over = false) => { if (fixed) return; if (!over) for (const id of read(store).done) done.add(id); try { store?.setItem(KEY, JSON.stringify({ v: VERSION, now, done: [...done] })); } catch { /* full or forbidden: it lasts as long as the page */ } };
   const isDone = (e) => (ctx.passport ? ctx.passport.has('errand', e.id) : done.has(e.id));
   const clock = () => ctx.clock.seconds;
 
@@ -226,7 +226,7 @@ export function createErrands(ctx, { people, storage } = {}) {
     }
     line.show(aim(p.x, p.z), target.x - p.x, target.z - p.z, P.cameraYaw);
   }
-  ctx.passport?.on?.((w) => { if (w === null) { drop(); done.clear(); save(); } });
+  ctx.passport?.on?.((w) => { if (w === null) { drop(); done.clear(); save(true); } });
 
   return {
     events, update, followers,

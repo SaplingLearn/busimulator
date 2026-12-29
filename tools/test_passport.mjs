@@ -86,6 +86,11 @@ const stand = (p) => { player.position.x = p.x; player.position.z = p.z; player.
   check(KINDS.every((k) => again.count(k) === pass.count(k)) && again.when('gift', 'flyer/x').day === 3, 'all of it is there the next time');
   pass.clear(); check(told.at(-1) === null && KINDS.every((k) => !pass.count(k)) && !createPassport({ storage: store }).count('place'), 'starting over empties it for good');
 }
+{ // two tabs of one browser: what either has got is kept
+  const store = shop(), a = createPassport({ storage: store }), b = createPassport({ storage: store }); a.met('errand', 'e'); a.add('place', ids[0]); a.add('place', ids[1]); b.add('place', ids[2]); b.add('errand', 'e'); a.add('gift', 'x');
+  const all = createPassport({ storage: store }); check(all.count('place') === 3 && all.has('errand', 'e') && !all.isMet('errand', 'e') && all.count('gift') === 1 && b.count('place') === 3, 'two tabs do not wipe out each other\'s stamps');
+  b.clear(); check(!createPassport({ storage: store }).count('place'), 'starting over in one of them empties it too');
+}
 {
   const pass = createPassport({ storage: shop(), clock, events: EVENTS }), got = [], shut = []; pass.on((w) => got.push(w.id));
   for (const e of EVENTS) { player.position.x = e.at.x; player.position.z = e.at.z; player.position.y = 0; for (let h = 0; h < 168 && !pass.has('event', e.id); h++) { clock.day = Math.floor(h / 24); clock.hours = h % 24 + 0.5; const n = got.length; pass.update(1, ctx, null); if (got.slice(n).some((i) => EVENTS.some((q) => q.id === i && !q.open(clock.hours, clock.day)))) shut.push(e.id); } }

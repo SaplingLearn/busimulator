@@ -65,7 +65,16 @@ export function createPassport({ storage, clock = null, places = PLACES, events 
   let text = null;
   try { text = store?.getItem(KEY) ?? null; } catch { /* forbidden */ }
   const { got, met, old } = read(store, text), told = new Set();
-  const save = () => {
+  /** Another tab of the game may have written since: what it has got is kept, and known here from now on. */
+  const join = () => {
+    try {
+      const there = read(null, store?.getItem(KEY) ?? null);
+      for (const k of KINDS) for (const [id, w] of there.got.get(k)) if (!got.get(k).has(id)) { got.get(k).set(id, w); met.delete(`${k}/${id}`); }
+      for (const m of there.met) { const i = m.indexOf('/'); if (!got.get(m.slice(0, i))?.has(m.slice(i + 1))) met.add(m); }
+    } catch { /* forbidden */ }
+  };
+  const save = (over = false) => {
+    if (!over) join();
     try { store?.setItem(KEY, JSON.stringify({ v: VERSION, got: Object.fromEntries(KINDS.map((k) => [k, Object.fromEntries([...got.get(k)].map(([id, w]) => [id, [w.day, Math.round(w.hours * 100) / 100]]))])), met: [...met] })); return true; } catch { return false; }
   };
   if (old && save()) try { store.removeItem(OLD_POCKET); } catch { /* then again next time */ }
@@ -88,7 +97,7 @@ export function createPassport({ storage, clock = null, places = PLACES, events 
     met(kind, id) { const k = `${kind}/${id}`; if (!got.has(kind) || !good(k) || met.has(k) || got.get(kind).has(id)) return false; met.add(k); save(); return true; },
     isMet: (kind, id) => met.has(`${kind}/${id}`),
     on(fn) { told.add(fn); return () => told.delete(fn); },
-    clear() { for (const l of got.values()) l.clear(); met.clear(); save(); tell(null); },
+    clear() { for (const l of got.values()) l.clear(); met.clear(); save(true); tell(null); },
     places, events,
     update(dt, ctx, interiors = null) {
       if ((wait[0] -= dt) > 0) return;
