@@ -264,7 +264,7 @@ export class Inside {
       else this._visit(side === 'a' ? o.b : o.a, q, depth + 1, o, most);
     }
     for (const v of r.voids) {
-      const up = v.lo === i, y = up ? v.y0 : v.y1;
+      const up = v.lo === i, y = up || cy < v.y1 ? v.y0 : v.y1; // (an eye in the thickness of the floor belongs to the room above and looks out below)
       if (v === came || (up ? cy > y : cy < y)) continue;
       const q = this._clip(rect, v.x0, y, v.z0, v.x1, y, v.z0, v.x1, y, v.z1, v.x0, y, v.z1);
       if (q) this._visit(up ? v.hi : v.lo, q, depth + 1, v, most);

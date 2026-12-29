@@ -362,7 +362,7 @@ export async function createTraffic(ctx) {
     V.lights = LIGHT.on | LIGHT.drl | mine.lights; V.dip = mine.dip; V.lean = mine.lean; V.cast = dx * dx + dz * dz < DRAW.shadowDistance ** 2 ? 1 : 0;
     V.x = mine.x; V.y = mine.y; V.z = mine.z; V.h = mine.h; V.slope = mine.slope; V.body = park.body[k];
     fleet.put(1, 0);
-    pool(mine.x, mine.y, mine.z, mine.h, mine.lights & LIGHT.brake ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? 1 : 0, night > 0.02 ? 1 : 0, B.lamps, night > 0.02 ? freeAhead(-1, mine.x, mine.z, mine.h, B.len / 2) : 0);
+    pool(mine.x, mine.y, mine.z, mine.h, mine.slope, mine.lights & LIGHT.brake ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? 1 : 0, night > 0.02 ? 1 : 0, B.lamps, night > 0.02 ? freeAhead(-1, mine.x, mine.z, mine.h, B.len / 2) : 0);
   }
   const put = (A, k) => fleet.put(A[k], A[k] >= 1 ? 0 : A[k + 1]);
   /** Metres from a vehicle's front to the next one ahead in its way: as far as its light reaches along the road. */
