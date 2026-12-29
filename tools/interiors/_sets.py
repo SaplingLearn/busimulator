@@ -125,8 +125,13 @@ def living(D, fire=None, walls=None, tv=None, desk=False, piano=None):
         big = r.area > 22
         D.at(s, "rug_large" if big else "rug_border", 0, 1.25, tint="rug", tint2="rug2")
         t = D.at(s, D.rng.choice(("table_coffee", "table_coffee", "table_coffee_glass")), 0, 1.02, tint="wood") or D.at(s, "table_side", 0, 0.8, tint="wood")
+        tiny = t and t["part"] == "table_side"               # (a round top of 0.24 m: room for two small things)
         for k in range(2 + L["mess"]):
-            D.on(t, D.rng.choice(("books_pile", "mug", "books_open", "candle_jar", "fruit_bowl", "papers", "flowers")), (-0.3, 0.28, 0.0)[k % 3], (0.05, -0.08, 0.1)[k % 3], D.rng.uniform(0, 360))
+            what, turn = D.rng.choice(("books_pile", "mug", "books_open", "candle_jar", "fruit_bowl", "papers", "flowers")), D.rng.uniform(0, 360)
+            if not tiny:
+                D.on(t, what, (-0.3, 0.28, 0.0)[k % 3], (0.05, -0.08, 0.1)[k % 3], turn)
+            elif k < 2:
+                D.on(t, ("candle_jar", "mug")[k], (-0.1, 0.1)[k], (0.05, -0.06)[k], turn)
         if L["sofa"] != "sofa_modern":
             D.on(s, "pillow", -half + 0.32, 0.05, 0, 0.5, "accent")
             D.on(s, "pillow", half - 0.34, 0.03, 0, 0.5, "cloth2")
