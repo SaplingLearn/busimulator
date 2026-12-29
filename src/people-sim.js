@@ -220,7 +220,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   let lfx = 1e9, lfz = 1e9, lastListH = -1, areaWeight = 0;
   const AREA_REF = options.areaRef ?? 330; // the summed node weight of a busy stretch of Comm Ave (Marsh Plaza: about 390)
 
-  const SEAT_KIND = (k) => k === SPOT.bench || k === SPOT.sit || k === SPOT.table, seatN = []; // the seats round the player
+  const SEAT_KIND = (k) => k === SPOT.bench || k === SPOT.sit || k === SPOT.table, seatN = [], restN = []; // the seats round the player; with the places on the lawns
   /** The share of the seats that is taken: about noon more than at breakfast, few at night. */
   const seatShare = () => (0.06 + 0.42 * busy * (1 - 0.8 * night)) * share;
   /** At the full share: how likely somebody sits or stands at spot s (not at a stop), how many groups talk on a plaza. */
@@ -256,8 +256,8 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       for (let s = 0; s < spots.n; s++) if (!atStop(spots.kind[s]) && hyp(spots.x[s] - fx, spots.z[s] - fz) <= R - 5) resting += usualAt(s);
       for (let k = 0; k < hot.length; k++) if (hot[k].kind === 'plaza' && hotW[k]) resting += Math.round(usualGroups()) * GROUP;
     }
-    seatN.length = 0;
-    for (let s = 0; s < spots.n; s++) if (SEAT_KIND(spots.kind[s]) && hyp(spots.x[s] - fx, spots.z[s] - fz) < R - 12) seatN.push(s);
+    seatN.length = restN.length = 0;
+    for (let s = 0; s < spots.n; s++) if ((SEAT_KIND(spots.kind[s]) || spots.kind[s] === SPOT.grass) && hyp(spots.x[s] - fx, spots.z[s] - fz) < R - 12) { restN.push(s); if (SEAT_KIND(spots.kind[s])) seatN.push(s); }
     nLocalB = 0; wLocalB = 0;
     for (const b of bikes) {
       if (blind[b.id]) continue;
@@ -1325,11 +1325,13 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     pose[i] = POSE.walk;
   }
 
-  /** At the tables people come and go while nobody looks. */
-  function refillTables() {
-    let all = 0, taken = 0, pick = -1, n = 0;
-    for (const s of seatN) { if (spots.kind[s] !== SPOT.table) continue; all++; if (spotOcc[s] >= 0) taken++; else if (!isVisible(spots.x[s], spots.z[s], 3) && rng() * ++n < 1) pick = s; }
-    if (pick >= 0 && taken < all * seatShare()) spawnAtSpot(pick, 60 + rng() * 360);
+  /** At the tables, on the benches and on the lawns people come and go while nobody looks: more leave than walk there. */
+  let turn = 0;
+  const REST = [(k) => k === SPOT.table, (k) => k === SPOT.bench || k === SPOT.sit, (k) => k === SPOT.grass];
+  function refillSeats() {
+    const mine = REST[turn = (turn + 1) % REST.length]; let want = 0, taken = 0, pick = -1, n = 0;
+    for (const s of restN) { if (!mine(spots.kind[s])) continue; want += usualAt(s) * share; if (spotOcc[s] >= 0) taken++; else if (!isVisible(spots.x[s], spots.z[s], 3) && rng() * ++n < 1) pick = s; }
+    if (pick >= 0 && taken < want - 0.5) spawnAtSpot(pick, spots.kind[pick] === SPOT.grass ? 60 + rng() * 900 : 60 + rng() * 360);
   }
   function leaveSpot(i) {
     const s = spotOf[i];
@@ -1525,17 +1527,16 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const lq = {}, dp = { x: 0, z: 0 };
   let toTrain = 0, toBus = 0;
   const busCool = new Float64Array(hot.length);
-  /** Platforms the walk graph does not reach (none in today's data): new riders appear on them
-   *  out of sight between trains, to about the number a reachable platform holds. */
+  /** Fewer walk to a platform than its trains take away: new riders appear on it out of sight, to about the number
+   *  that stood there at the start (at one the walk graph reaches, one at a time). */
   function refillPlatforms() {
     for (const pl of places.platforms) {
-      if (pl.access >= 0) continue;
       const h = hot[pl.hot];
       if (hyp(h.x - fx, h.z - fz) > R - 10) continue;
       const want = Math.round(2 + 9 * busy * (1 - 0.6 * night));
       let have = 0;
       for (let s = 0; s < spots.n; s++) if (spots.hot[s] === pl.hot && spotOcc[s] >= 0) have++;
-      for (let tries = 0; have < want && tries < 4; tries++) {
+      for (let tries = 0; have < want && tries < (pl.access >= 0 ? 1 : 4); tries++) {
         const s = freeSpotAt(pl.hot, SPOT.platform);
         if (s < 0 || isVisible(spots.x[s], spots.z[s])) continue;
         if (spawnAtSpot(s, 1e9) >= 0) have++;
@@ -2094,7 +2095,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     offTracks(dt);
     for (let i = 0; i < used; i++) if (state[i] && !inDoor(i)) keepOnPlatform(i);
     if (frame % 240 === 0) refillPlatforms();
-    if (frame % 150 === 75) refillTables();
+    if (frame % 50 === 25) refillSeats();
     // keep the streets populated: new walkers where nobody can see them appear
     const want = targets();
     let walking = countWalking();
