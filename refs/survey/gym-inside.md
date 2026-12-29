@@ -40,3 +40,5 @@ dark red keys; dark red seats and teal wall (competition pool); square white col
 - The second pair of doors, to the court behind the house, leads to the lift hall; that it is
   an entrance for visitors is ESTIMATE.
 - People, their number and what they do. Locker rooms and washrooms are empty.
+- Swimming speeds (0.85 to 1.35 m/s), the open turn, how games run, the players' ways. The ball sizes are those of the sports; the squash and
+  racquetball balls are drawn larger (36 mm radius) to be seen at all.

@@ -152,7 +152,7 @@ export class Inside {
     return null;
   }
   _people({ places, laptops }) {
-    for (const p of places) p.folk = Object.assign(this.world.addFolk(p.folk.x, p.folk.y, p.folk.z, p.folk.r), { on: false }); // (those of the world they were found in)
+    for (const p of places) p.folk = Object.assign(this.world.addFolk(p.folk.x, p.folk.y, p.folk.z, p.folk.r, !!p.path), { on: false }); // (those of the world they were found in)
     for (const l of laptops) {
       const it = { u: this.laptop, id: l.id, room: l.room, x: l.x, y: l.y, z: l.z, door: null, off: true };
       places[l.at].item = it; this.items.push(it); this.byRoom[l.room].push(it);
@@ -167,6 +167,14 @@ export class Inside {
     M[o + 4] = 0; M[o + 5] = 1; M[o + 6] = 0; M[o + 7] = 0;
     M[o + 8] = s; M[o + 9] = 0; M[o + 10] = c; M[o + 11] = 0;
     M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
+    this.solid._matricesTexture.needsUpdate = true;
+  }
+  /** A ball in play (src/inside-games.js): its middle at (x, y, z), k times as large as the piece. */
+  moveBall(it, x, y, z, k) {
+    const M = this.solid._matricesTexture.image.data, o = it.id * 16;
+    it.x = x; it.y = y; it.z = z;
+    M[o] = M[o + 5] = M[o + 10] = k; M[o + 2] = M[o + 8] = 0;
+    M[o + 12] = x; M[o + 13] = y - it.u.c[1] * k; M[o + 14] = z;
     this.solid._matricesTexture.needsUpdate = true;
   }
   _leaf(it) {

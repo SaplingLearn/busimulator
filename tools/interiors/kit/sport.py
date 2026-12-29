@@ -537,6 +537,12 @@ def table_tennis(P, top="sign_blue"):
     P.ball("white", .2, .78, .25, .02, 8)
 
 
+@part("ball_play", "sport", tint=("colour",))
+def ball_play(P, colour="orange/plain"):
+    """A ball in play; the game moves it (src/inside-games.js)."""
+    P.ball(colour, 0, .12, 0, .12, 8)
+
+
 @part("net_volley", "sport")
 def net_volley(P, w=9.5):
     """Volleyball net on two posts, across x."""

@@ -86,7 +86,12 @@ export function* worldSteps(b, kit) {
   for (const w of walls) file('walls', w, Math.min(w.ax, w.bx), Math.max(w.ax, w.bx), Math.min(w.az, w.bz), Math.max(w.az, w.bz));
   for (const s of solids) { file('solids', s, s.x0, s.x1, s.z0, s.z1); if (++work % 1500 === 0) yield; }
   /** Somebody who is in the way of others while `on`: a circle on the floor at y (src/inside-places.js). r 0: lets everybody by. */
-  function addFolk(x, y, z, r) { const f = { x, y, z, r, on: true }; if (r > 0) file('folk', f, x - r, x + r, z - r, z + r); return f; }
+  function addFolk(x, y, z, r, moves = false) { // moves: runs about (src/interiors-people.js keeps x and z, and keeps him from running into the player)
+    const f = { x, y, z, r, on: !moves };
+    if (r > 0) { if (moves) movers.push(f); else file('folk', f, x - r, x + r, z - r, z + r); }
+    return f;
+  }
+  const movers = [];
   function dropFolk(f) { f.on = false; for (const c of cells.values()) { const i = c.folk.indexOf(f); if (i >= 0) c.folk.splice(i, 1); } }
   const nearTo = (x, z) => cells.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) ?? NOTHING;
   for (const w of b.walks) {
@@ -174,7 +179,8 @@ export function* worldSteps(b, kit) {
           x += (x - cx) / d * (radius - bd); z += (z - cz) / d * (radius - bd); moved = true;
         }
       }
-      for (const f of near.folk) {
+      for (let i = 0, n = near.folk.length; i < n + movers.length; i++) {
+        const f = i < n ? near.folk[i] : movers[i - n];
         if (!f.on || Math.abs(f.y - y) > 1) continue;
         const dx = x - f.x, dz = z - f.z, d = Math.hypot(dx, dz), r = f.r + radius;
         if (d >= r - 1e-6) continue;

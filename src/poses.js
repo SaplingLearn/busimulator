@@ -7,7 +7,9 @@ export const POSE = { stand: 0, walk: 1, run: 2, wait: 3, phone: 4, sit: 5, ride
   // for those who take part in something (src/happenings/)
   wave: 19, give: 20, cheer: 21, clap: 22, strum: 23, hold: 24, point: 25, horn: 26,
   // at tables, in lounges and behind counters (src/interiors-people.js); Look: at a table, Rest: leaning back; L, R: the head to that side
-  sitType: 27, sitDrink: 28, sitTalk: 29, sitLap: 30, sitLookL: 31, sitLook: 32, sitLookR: 33, sitRestL: 34, sitRest: 35, sitRestR: 36, work: 37 };
+  sitType: 27, sitDrink: 28, sitTalk: 29, sitLap: 30, sitLookL: 31, sitLook: 32, sitLookR: 33, sitRestL: 34, sitRest: 35, sitRestR: 36, work: 37,
+  // in the water: the origin lies on its surface (src/inside-gym.js)
+  crawl: 38, backstroke: 39, poolEdge: 40 };
 
 /** s, from standing to sitting, and back. The feet stay where they are: the body goes back on to the seat. */
 /** Numbers a place in the list of src/seats.js: x, z, y, heading, kind, hotspot, walk node. */
@@ -20,6 +22,8 @@ for (const p of ['sit', 'sitPhone', 'sitLegs', 'sitForward', 'sitTable']) FEET[P
 export const FOUND = new Set(['sitType', 'sitDrink', 'sitTalk', 'sitLap', 'sitLookL', 'sitLook', 'sitLookR', 'sitRestL', 'sitRest', 'sitRestR']);
 for (const p of FOUND) FEET[POSE[p]] = 0.26;
 FEET[POSE.sitStep] = 0.5; for (const p of ['cross', 'stretched', 'knees', 'lie']) FEET[POSE[p]] = 0.24;
+/** In the water: the body lies about its origin instead of standing on it. */
+export const swims = (p) => p >= POSE.crawl && p <= POSE.poolEdge;
 export const seated = (p) => FEET[p] !== undefined;
 /** 0..1 of the way for 0..1 of the time. */
 export const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
