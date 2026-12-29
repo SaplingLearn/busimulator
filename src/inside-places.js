@@ -16,6 +16,7 @@
 
 import { RADIUS } from './interiors-world.js';
 import { GYM } from './inside-gym.js';
+import { ARENA, DOORS, gameDay, gameOn } from './arena/schedule.js';
 
 /** What sort of room it is, by the use the generator wrote. A room that is not here is known by its furniture (`sells`), or stays
  *  empty: bedrooms, flats, washrooms, stores. */
@@ -120,7 +121,9 @@ export function classAt(seed, room, day, hour) {
 /** Is somebody at this place at that day and hour? */
 export function filled(p, day, hour) {
   const d = day % 7, end = d === 0 || d === 6, R = p.of;
+  if (R.game && !(p.role === 'staff' ? gameDay(day) && hour >= DOORS - 0.5 && gameOn(day, Math.max(hour, DOORS)) : gameOn(day, hour))) return false; // the arena's stands sell on game nights only
   if (p.role === 'staff') {
+    if (R.game) return true;
     const [a, z] = OPEN[R.kind] ?? OPEN.office;
     return hour >= a && hour < z && !(end && (R.kind === 'office' || R.kind === 'library' && hour < 11)) && (p.rank === 0 || share(R.kind, hour) > 0.4);
   }
@@ -262,7 +265,7 @@ export function* places(b, world, kit) {
   for (const r of b.rooms) {
     const kind = kindOf(b, r);
     if (!kind) continue;
-    const of = { kind, room: r.i, seed, guests: 0, box: r.box }, mine = [], list = byRoom[r.i];
+    const of = { kind, room: r.i, seed, guests: 0, box: r.box, game: b.ref === ARENA && (kind === 'cafe' || kind === 'shop') }, mine = [], list = byRoom[r.i];
     const name = (i) => b.parts[P.part[i]];
     const local = (i, x, z) => { const c = Math.cos(P.turn[i]), s = Math.sin(P.turn[i]), dx = x - P.x[i], dz = z - P.z[i]; return [dx * c - dz * s, dx * s + dz * c]; };
     const put = (i, x, z) => { const c = Math.cos(P.turn[i]), s = Math.sin(P.turn[i]); return [P.x[i] + x * c + z * s, P.z[i] - x * s + z * c]; };
