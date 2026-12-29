@@ -866,7 +866,7 @@ export function createInteriors(ctx, target, say = () => null) {
     while (!h.whole) { if (h.steps) make(h, true); else if (h.inside?.fronts && (h.rest || h.inside.places)) finish(h); else await new Promise((r) => setTimeout(r, 5)); if (houses.get(o.ref) !== h) throw new Error(`no inside for ${o.ref}`); }
     const I = h.inside, b = I.data;
     if (o.out) {
-      const e = I.fronts[o.door ?? 0], { port: p } = e;
+      const e = I.fronts[o.door] ?? I.fronts[0], { port: p } = e;
       const mx = (p.pb[0][0] + p.pb[1][0]) / 2, mz = (p.pb[0][1] + p.pb[1][1]) / 2, [x, z] = I.toWorld(mx - p.n[0] * o.out, mz - p.n[1] * o.out);
       fixed = { ...o, x, z, y: o.eye ?? 1.65, yaw: Math.atan2(-p.n[0], -p.n[1]) + b.yaw + (o.yaw ?? 0) * D, pitch: (o.pitch ?? 0) * D, I };
       e.door.state = 'open'; e.door.want = e.door.open = 1;
@@ -898,9 +898,9 @@ export function createInteriors(ctx, target, say = () => null) {
     return I;
   }
   if (params.get('inside') && !off) {
-    const num = (k) => (params.has(k) ? Number(params.get(k)) : undefined);
+    const num = (k) => (params.get(k) && Number.isFinite(Number(params.get(k))) ? Number(params.get(k)) : undefined), at = params.get('at')?.split(',').map(Number); // (what is no number is left out)
     ready = visit({
-      ref: params.get('inside'), floor: num('floor'), room: params.get('room') ?? undefined, at: params.get('at')?.split(',').map(Number),
+      ref: params.get('inside'), floor: num('floor'), room: params.get('room') ?? undefined, at: at?.length === 2 && at.every(Number.isFinite) ? at : undefined,
       yaw: num('yaw'), pitch: num('pitch'), eye: num('eye'), walk: params.get('walk') === '1', out: num('out'), door: num('door'), open: params.get('open') === '1',
     }).catch((e) => console.warn('interiors:', e));
   }

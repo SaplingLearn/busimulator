@@ -425,7 +425,8 @@ function applyFixedView() {
     camera.position.set(cx, alt, cz + alt * 0.45);
     camera.lookAt(cx, 0, cz);
   } else if (view === 'street') {
-    placeCamera(Number(params.get('lng')), Number(params.get('lat')), Number(params.get('yaw')) || 0, Number(params.get('eye')) || 1.7, Number(params.get('pitch')) || 0);
+    const [lng, lat] = ['lng', 'lat'].map((k) => parseFloat(params.get(k))), there = Number.isFinite(lng + lat); // (a link without a place looks at the chapel square)
+    placeCamera(there ? lng : -71.10655, there ? lat : 42.35035, Number(params.get('yaw')) || 0, Number(params.get('eye')) || 1.7, Number(params.get('pitch')) || 0);
   }
 }
 function placeCamera(lng, lat, yawDeg, eye, pitchDeg) {

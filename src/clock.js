@@ -43,19 +43,25 @@ export function skyDir(hours, decl, out = new THREE.Vector3()) {
   return out.set(east, up, -north).normalize();
 }
 
+/** An hour out of the address, 13.5 or 13:30; null for anything else, which would make the whole world black. */
+export function readHour(text) {
+  const m = /^\s*(-?\d+(?:\.\d+)?)(?::([0-5]?\d))?\s*$/.exec(text ?? ''); if (!m) return null;
+  return Number(m[1]) + (m[2] ? Number(m[2]) / 60 : 0);
+}
+
 /**
  * @param {URLSearchParams} params
  * @param {() => number} secondsFn  where the simulation seconds start (src/transit.js transitClock)
  */
 export function createClock(params, secondsFn) {
-  const fixedHour = params.has('hour') ? Number(params.get('hour')) : null;
+  const fixedHour = readHour(params.get('hour'));
   const frozen = !!params.get('t') && Number.isFinite(Number(params.get('t')));
   const saidDay = params.has('day') ? Math.floor(Number(params.get('day'))) : NaN;
   const clock = {
     day: saidDay >= 0 ? saidDay : frozen ? 3 : 1 + (Math.floor(Date.now() / 864e5) % 5),
     seconds: secondsFn(),
     hours: ((fixedHour ?? DEFAULT_HOUR) % 24 + 24) % 24,
-    rate: params.has('dayrate') ? Number(params.get('dayrate')) : (fixedHour != null ? 0 : DEFAULT_RATE),
+    rate: params.get('dayrate') && Number.isFinite(Number(params.get('dayrate'))) ? Number(params.get('dayrate')) : (fixedHour != null ? 0 : DEFAULT_RATE),
     sunDir: new THREE.Vector3(), moonDir: new THREE.Vector3(),
     sunElevation: 0, night: 0, twilight: 0,
     setHours(h) { clock.hours = ((h % 24) + 24) % 24; refresh(); },
