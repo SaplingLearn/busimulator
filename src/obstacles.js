@@ -87,7 +87,10 @@ export function createObstacles() {
         for (let i = 0; i < read.count; i++) {
           if (read.kind[i] === ignoreKind || Math.abs(read.y[i] - y) > STOREY) continue;
           const d = depth(i, out.x, out.z, r);
-          if (d > 0) { out.x += tmp.nx * d; out.z += tmp.nz * d; out.hit = i; moved = true; }
+          if (d > 0) {
+            if (read.kind[i] === KIND.train) aside(i, out.x, out.z);
+            out.x += tmp.nx * d; out.z += tmp.nz * d; out.hit = i; moved = true;
+          }
         }
         if (!moved) break;
       }
@@ -96,6 +99,13 @@ export function createObstacles() {
   };
 
   const tmp = { nx: 0, nz: 0 };
+  /** Before a train's nose or behind its end: out to the side as well, or he would be carried along before it for as long as it runs. */
+  function aside(i, x, z) {
+    const h = read.heading[i], c = Math.cos(h), s = Math.sin(h);
+    if (Math.abs(tmp.nx * s + tmp.nz * c) < 0.7) return;
+    const side = (x - read.x[i]) * c - (z - read.z[i]) * s < 0 ? -1 : 1;
+    tmp.nx += c * side; tmp.nz -= s * side;
+  }
   function depth(i, x, z, r) {
     const dx = x - read.x[i], dz = z - read.z[i];
     const reach = r + read.r[i];
