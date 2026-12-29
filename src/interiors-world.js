@@ -141,6 +141,33 @@ export function* worldSteps(b, kit) {
     }
     return null;
   }
+  /** Is a point in a room, and in none of its furniture? */
+  function freeAt(x, y, z) {
+    if (roomAt(x, y, z) < 0) return false;
+    for (const s of solids) if (s.y0 < y + 0.6 && s.y1 > y - 0.85 && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && inRing(s.ring, x, z)) return false;
+    return true;
+  }
+  /**
+   * Which way a door swings for somebody at (x, z) who opens it: 1 as the plan has it, -1 the other way. Away from him, not into his
+   * face, so out of the building for somebody who leaves. The plan's side is kept free of furniture; the other way only where nothing
+   * stands in the way of a leaf. wall(x, y, z): is there a wall of the outdoors?
+   */
+  function swing(d, x, z, wall) {
+    const o = d.port, l = d.leaves[0], a = l.turn + l.sign * Math.PI / 2;
+    if (d.slides) return 1;
+    const into = l.sign * (Math.cos(a) * o.n[0] - Math.sin(a) * o.n[1]) > 0 ? 1 : -1; // 1: into room a (a leaf of sign -1 reaches from its hinge to -x)
+    const side = (x - (o.pa[0][0] + o.pb[1][0]) / 2) * o.n[0] + (z - (o.pa[0][1] + o.pb[1][1]) / 2) * o.n[1] > 0 ? 1 : -1;
+    return side === into && (d.both ??= otherWay(d, wall)) ? -1 : 1;
+  }
+  function otherWay(d, wall) {
+    const o = d.port, w = o.w / d.leaves.length, y = o.y0 + 0.9;
+    for (const l of d.leaves) for (let i = 1; i <= 6; i++) for (const r of [0.55, 0.97]) {
+      const a = l.turn - l.sign * i / 6 * 1.5, q = l.sign * w * r, x = l.x + Math.cos(a) * q, z = l.z - Math.sin(a) * q;
+      if (inHole(o, x, z)) continue; // still between the sides of the hole
+      if (o.b < 0 ? atEntry(o, x, z).d > 0.4 && wall(x, y, z) : !freeAt(x, y, z)) return false; // (0.4: a wall of the outdoors counts as 0.3 m thicker than it is drawn)
+    }
+    return true;
+  }
   const blocks = (w) => (w.link ? !w.link.twin : !w.door || w.door.open < 0.55);
 
   /** The floor under (x, z) for feet at y, or null when there is none. */
@@ -368,5 +395,5 @@ export function* worldSteps(b, kit) {
     e.treads = treads && flightOf(e, treads, mx, mz);
     return e;
   }
-  return { b, walls, solids, entries, addFolk, dropFolk, near: nearTo, passable, inHole, roomAt, portAt, placeAt, ground, resolve, ray, atEntry, approach, inFront, onSteps, step, prepare, beyond };
+  return { b, walls, solids, entries, addFolk, dropFolk, near: nearTo, passable, inHole, swing, roomAt, portAt, placeAt, ground, resolve, ray, atEntry, approach, inFront, onSteps, step, prepare, beyond };
 }

@@ -35,6 +35,7 @@ import { decodeBuilding, decodeKit } from './interiors-data.js';
 import { DIM, Inside, PANES } from './interiors-building.js';
 import { LAST, createGlassInside } from './glass-inside.js';
 import { glassUniforms } from './building-glass.js';
+import { SURFACE_GATES, surfaceUniforms } from './building-surface.js';
 import { createArenaNight } from './arena/index.js';
 import { createInsiders } from './interiors-people.js';
 import { hojoFeet } from './hojo-deck.js';
@@ -48,7 +49,7 @@ const BUDGET = 3;                 // ms a frame for building one
 const NEAR = 0.04;                // m: the near plane indoors
 const BOOM = 2.7;                 // m: the longest boom indoors
 const BEYOND = 60;                // m: how far away the outdoors is taken to be where it shows through a window or a door
-const LEAF = 0.12;                // m before the drawn front door's leaf: what stands out of it is not seen from indoors
+const LEAF = 0.12;                // m before the drawn front door's leaf: nothing of the outdoors nearer than that is seen from indoors (bars of the front)
 const GAP = 0.1;                  // m between the camera and a wall
 const WALK = 2.1, RUN = 4.2;      // m/s indoors
 const FRONT_AT = 1.5;             // m before the door's leaf: it opens for somebody who walks up to it
@@ -409,6 +410,8 @@ export function createInteriors(ctx, target, say = () => null) {
     const t = a / (a - c || 1e-6), s = (x + (cx - x) * t - mx) * nz - (z + (cz - z) * t - mz) * nx;
     return Math.abs(s) < w / 2 + 0.3;
   }
+  /** A door swings away from whoever opens it: see swing() in src/interiors-world.js. */
+  const swing = (I, o, d, x, z) => { d.away = I.world.swing(d, x, z, (a, y, c) => { const [wx, wz] = I.toWorld(a, c); return collision.pointInSolid(wx, y, wz); }); };
   const push = new THREE.Vector2();
   function movement(dt) {
     const p = player.position;
@@ -437,9 +440,9 @@ export function createInteriors(ctx, target, say = () => null) {
         } else if (inside && level) {
           const q = W.inHole(o, x, z, DOOR_AT) || Math.hypot(x - mx, z - mz) < DOOR_AT;
           near = q && !(lift && o.kind === 'lift') && (!o.link || !!o.link.twin);
-          if (near && o.link) { const t = o.link.twin.port.door; if (t) { t.want = 1; t.hold = HOLD; } }
+          if (near && o.link) { const t = o.link.twin.port.door; if (t) { if (t.open === 0) swing(o.link.twin.in, o.link.twin.port, t, ...o.link.twin.in.toLocal(p.x, p.z)); t.want = 1; t.hold = HOLD; } }
         }
-        if (near && !past) { d.want = 1; d.hold = HOLD; } else if (d.want && (d.hold -= dt) <= 0) { d.want = 0; if (opened === d) opened = null; }
+        if (near && !past) { if (d.open === 0) swing(I, o, d, x, z); d.want = 1; d.hold = HOLD; } else if (d.want && (d.hold -= dt) <= 0) { d.want = 0; if (opened === d) opened = null; }
         if (front && inside && W.inHole(o, x, z, 0.1)) { d.want = 1; d.hold = HOLD; }
         if (!front && inside && level && d.open > 0 && o.kind !== 'lift' && between(I, o, mx, mz, x, z)) { d.want = 1; d.hold = Math.max(d.hold, 0.2); }
         // nor does it shut between him and a camera that is still on the other side
@@ -734,8 +737,9 @@ export function createInteriors(ctx, target, say = () => null) {
     for (const o of J.data.ports) if (o.b < 0 && !o.link && o.kind !== 'shut' && J.seen[o.a].on && (o.kind !== 'window' || o.light >= DIM) && (!o.door || o.door.open > 0 || o.door.clear)) yield o;
   }
   /**
-   * The drawn front door is shut, and its knobs, strips and mouldings stand out of it: from indoors they would hang in the open
-   * doorway. So the near plane of the outdoors is laid just before that leaf, where no other hole in view lies behind it.
+   * The drawn front door is shut, and its knobs, strips and mouldings stand up to 0.24 m out of it: from indoors they would hang in
+   * the open doorway. The walls' shader folds them away (surfGate); and the near plane of the outdoors is laid just before that leaf, where no
+   * other hole in view lies behind it.
    * (clearViewOffset() in render() makes the camera whole again.)
    */
   function cutLeaf() {
@@ -743,6 +747,7 @@ export function createInteriors(ctx, target, say = () => null) {
     let door = null;
     const at = (o, q) => (q[0] - o.pb[0][0]) * -o.n[0] + (q[1] - o.pb[0][1]) * -o.n[1]; // metres outside of the leaf
     for (const o of outer(I)) if (o.kind === 'entry' && at(o, c) < -0.1 && (!door || at(o, c) > at(door, c))) door = o;
+    foldDoors(I, c, at);
     if (!door) return;
     for (const J of [I, ...beside]) for (const o of outer(J)) for (const q of o.pb) if (at(door, J === I ? q : I.toLocal(...J.toWorld(q[0], q[1]))) < -0.02) return;
     const [x0, z0] = I.toWorld(door.pb[0][0], door.pb[0][1]), [x1, z1] = I.toWorld(door.pb[0][0] - door.n[0], door.pb[0][1] - door.n[1]);
@@ -755,6 +760,21 @@ export function createInteriors(ctx, target, say = () => null) {
     e[2] = n.x * k; e[6] = n.y * k; e[10] = n.z * k + 1; e[14] = constant * k;
     camera.projectionMatrixInverse.copy(m).invert();
   }
+
+  const folds = surfaceUniforms.surfGate.value, ways = [];
+  function foldDoors(I, c, at) {
+    ways.length = 0;
+    for (const o of outer(I)) if (o.kind === 'entry') { const d = Math.hypot((o.pb[0][0] + o.pb[1][0]) / 2 - c[0], (o.pb[0][1] + o.pb[1][1]) / 2 - c[1]); let i = ways.length; while (i > 0 && ways[i - 1].fold > d) i--; o.fold = d; ways.splice(i, 0, o); }
+    for (let i = 0; i < SURFACE_GATES; i++) {
+      const o = ways[i], g = folds[i * 2], q = folds[i * 2 + 1];
+      if (!o) { q.w = 0; continue; }
+      const [x, z] = I.toWorld((o.pb[0][0] + o.pb[1][0]) / 2, (o.pb[0][1] + o.pb[1][1]) / 2), nx = -o.n[0], nz = -o.n[1];
+      g.set(x, o.y0, z, o.y1 - o.y0);
+      q.set(nx * I.cos + nz * I.sin, -nx * I.sin + nz * I.cos, o.w / 2, 1);
+    }
+  }
+  /** And the doors stand where they are again, for everything else that is drawn. */
+  function unfoldDoors() { for (let i = 1; i < folds.length; i += 2) folds[i].w = 0; }
 
   function backdrop(I) {
     const a = holes.geometry.attributes.position;
@@ -780,11 +800,13 @@ export function createInteriors(ctx, target, say = () => null) {
     wall.material.uniforms.c.value.copy(U.uDay.value).multiplyScalar(m[0]).add(tmp.copy(always ? U.uAlw.value : U.uEve.value).multiplyScalar(m[always ? 2 : 1])).multiplyScalar(0.35 / Math.PI);
   }
 
+  const leafOnly = new THREE.Scene(); leafOnly.matrixWorldAutoUpdate = false;
   const v = [0, 1, 2, 3].map(() => new THREE.Vector3()), n = new THREE.Vector3(), q = new THREE.Vector3(), m4 = new THREE.Matrix4();
   /** Just after it. */
   function render() {
     byEye = false;
     giveBack();
+    unfoldDoors();
     if (mode === 'none') return;
     const t0 = performance.now(), into = target();
     const calls = renderer.info.render.calls, tris = renderer.info.render.triangles;
@@ -842,6 +864,11 @@ export function createInteriors(ctx, target, say = () => null) {
       renderer.render(inner, eye);
       renderer.clippingPlanes = NONE;
       if (close) giveDepth();
+      if (o.door.away < 0 && o.door.open > 0 && I.onlyDoor(o.door, camera)) { // its leaves stand out over the street: once more, not cut off at the hole
+        leafOnly.fog = scene.fog; leafOnly.children = [I.group];
+        renderer.render(leafOnly, camera);
+        leafOnly.children = [];
+      }
     }
     if (with_) inner.children.pop();
     renderer.autoClear = auto; renderer.shadowMap.autoUpdate = shadows;
