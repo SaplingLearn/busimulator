@@ -108,3 +108,7 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
   handed over at dusk without a gap (`SHOP_ON`).
 - Beyond 60 to 85 m, and on low from the start, `glassAfar` draws a pane without its room: the same blind, the same colours. Where a
   pixel covers more than a pane it fades to the average; keep that when you add something, or far walls will flicker.
+
+## Lamps over the front doors
+
+`lightDoors()` in `src/wall-lights.js`: at night the six front doors nearest to the camera that lead into an inside light their steps, rails and wall, in the buildings' own shader (no draw call, no lamp body). The place comes from `public/interiors/index.json`; chosen just before the outdoors is drawn (`before()` in `src/interiors.js`). Without it the raised steps were black: the street lamps' light lies on the ground only.

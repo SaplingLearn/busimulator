@@ -40,6 +40,7 @@ import { createArenaNight } from './arena/index.js';
 import { createInsiders } from './interiors-people.js';
 import { hojoFeet } from './hojo-deck.js';
 import { landY } from './land.js';
+import { DOOR_LAMP, lightDoors, wallLightUniforms } from './wall-lights.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 const FETCH = 60;                 // m from a front door: its building is loaded (a front reaches far to both sides of it, and shows its rooms from up to 28 m)
@@ -165,7 +166,7 @@ export function createInteriors(ctx, target, say = () => null) {
   const loaded = off ? Promise.resolve() : get('index.json').then((j) => {
     index = j;
     for (const [ref, , list] of j.buildings) known.add(ref);
-    for (const [ref, , list] of j.buildings) for (const [x, y, z, yaw, w, h, run, port] of list) doors.push({ ref, x, y, z, yaw, w, h, run, port });
+    for (const [ref, , list] of j.buildings) for (const [x, y, z, yaw, w, h, run, port] of list) doors.push({ ref, x, y, z, yaw, w, h, run, port, outX: -Math.sin(yaw), outZ: -Math.cos(yaw), lampAt: 0 }); // (yaw: of the way out)
   }).catch((e) => console.warn('interiors: no index', e.message));
 
   /** The furniture, once for all houses; a download that failed is asked for again by the next house. */
@@ -705,6 +706,7 @@ export function createInteriors(ctx, target, say = () => null) {
 
   /** Just before the outdoors is drawn. */
   function before() {
+    if (wallLightUniforms.wallLightOn.value > 0) lightDoors(doors, camera.position.x, camera.position.z, DOOR_LAMP);
     if (mode !== 'inside') { behindPanes(); return; }
     panes.off();
     spare();

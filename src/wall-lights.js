@@ -8,12 +8,16 @@
 import * as THREE from 'three';
 
 const MOST = 6;
+export const DOOR_LIGHTS = 6;
+export const DOOR_LAMP = 0.9; // how bright the lamp over a front door is
+const DOOR_FAR = 60; // m
 const FRONT = 0, STREET = 1, POINT = 2, UNDER = 3, AROUND = 4;
 /** Per light three vec4: where [x, z, normal x, normal z] (POINT: [x, z, reach, nearest]; AROUND: [x, z, reach, foot]);
  *  shape [half width, top, how far behind the plane it reaches, in front of it]; [colour, kind]. */
 export const wallLightUniforms = {
   wallLightOn: { value: 0 },                                    // 0 by day .. 1
   wallLightCount: { value: 0 },
+  doorLight: { value: Array.from({ length: DOOR_LIGHTS }, () => new THREE.Vector4()) }, // lamps over the front doors near by: where [x, y, z], how bright
   wallLight: { value: Array.from({ length: MOST * 3 }, () => new THREE.Vector4()) },
 };
 
@@ -21,6 +25,7 @@ export const WALL_LIGHT_GLSL = /* glsl */ `
 uniform float wallLightOn;
 uniform int wallLightCount;
 uniform vec4 wallLight[${MOST * 3}];
+uniform vec4 doorLight[${DOOR_LIGHTS}];
 /** Light on a wall at p (world) with the normal n. */
 vec3 wallLights(vec3 p, vec3 n) {
   vec3 sum = vec3(0.0);
@@ -57,6 +62,16 @@ vec3 wallLights(vec3 p, vec3 n) {
       float along_ = 1.0 - smoothstep(1.0 - min(12.0 / shape.x, 0.9), 1.0, u);
       sum += col.rgb * max(facing, 0.0) * along_ * in_ * (h < 0.45 ? 0.75 + 0.55 * h : (1.0 - h) * 1.82);
     }
+  }
+  // the lamp over a front door: on its steps, their rails and the wall round it
+  for (int i = 0; i < ${DOOR_LIGHTS}; i++) {
+    vec4 at = doorLight[i];
+    if (at.w <= 0.0) break;
+    vec3 d = at.xyz - p;
+    float far = length(d);
+    if (far > 8.0) continue;
+    float k = 1.0 - far / 8.0, down = clamp(d.y / max(far, 0.05), 0.0, 1.0); // most of it goes down
+    sum += vec3(1.0, 0.76, 0.5) * at.w * k * (0.3 + 0.7 * max(dot(n, d) / max(far, 0.05), 0.0)) * (0.35 + 1.5 * down) / (1.0 + 0.12 * far * far);
   }
   return sum * wallLightOn;
 }
@@ -112,4 +127,25 @@ export function addPointLight(x, z, { nearest, reach, top, colour, gain }) {
 /** Light all round a tower at (x, z), on what of it stands within `reach` metres between `foot` and `top`. */
 export function addTowerLight({ x, z, reach, foot, top, colour, gain }) {
   put([x, z, reach, foot], [1, top, 0, 0], colour, gain, AROUND);
+}
+
+/** The lamps over the front doors nearest to (x, z), brightest first gone: one that is about to give its place to another is dark by then.
+ *  doors: { x, y, z, outX, outZ, h, lampAt }, y the threshold, out the way out. */
+const nearest = [];
+export function lightDoors(doors, x, z, gain) {
+  nearest.length = 0;
+  for (const d of doors) {
+    const m = Math.hypot(d.x - x, d.z - z);
+    if (m > DOOR_FAR || nearest.length > DOOR_LIGHTS && m >= nearest[DOOR_LIGHTS].lampAt) continue;
+    d.lampAt = m;
+    let i = nearest.length; while (i > 0 && nearest[i - 1].lampAt > m) i--;
+    nearest.splice(i, 0, d);
+    if (nearest.length > DOOR_LIGHTS + 1) nearest.pop();
+  }
+  const end = nearest.length > DOOR_LIGHTS ? nearest[DOOR_LIGHTS].lampAt : DOOR_FAR;
+  for (let i = 0; i < DOOR_LIGHTS; i++) {
+    const v = wallLightUniforms.doorLight.value[i], d = nearest[i];
+    if (!d) { v.w = 0; continue; }
+    v.set(d.x + d.outX * 0.35, d.y + d.h + 0.15, d.z + d.outZ * 0.35, gain * Math.min(1, Math.max(1e-4, (end - d.lampAt) / 6)));
+  }
 }
