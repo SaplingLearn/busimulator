@@ -1,35 +1,70 @@
-# Plan: dorm rooms, made by rule from what the university publishes
+# Plan: the floors of the dormitories, after the university's published plans
 
-Status: proposal, 29 December 2026. Only this plan, its sources and one drawing are new; no game code, no baked data, no rule is changed.
-Sources, counts and doubts: `refs/survey/dorm-rooms.md`. The counts floor by floor: `refs/survey/dorm-rooms.csv`.
+Status: built for the thirteen large halls, 29 December 2026. Sources, counts and doubts: `refs/survey/dorm-rooms.md`. Floor by floor: `refs/survey/dorm-rooms.csv`.
 
-## The owner has to decide one thing first
+## What the owner decided (29 December 2026)
 
-The owner's rule of 28 December 2026 stands: "none of the dorms they shoud be able to walk into" (`docs/plan-interiors.md`, "Residences").
-The contract says of those doors: "with nothing built behind them". This plan makes rooms behind them, so it cannot go into the game before the
-owner has chosen:
+- Every floor of a hall is there, with the layout it really has, and one can walk over it.
+- Every student's door is where the plan has it, and locked. Nothing is built behind it. This is the rule of 28 December ("none of the dorms they shoud be able to walk into"), unchanged.
+- What the residents share is real rooms one enters: washrooms, lounges, study rooms, laundries, kitchens.
+- Every floor can be reached by lift; in the lift ↑ and ↓ choose the floor.
 
-| | What the player gets | What has to change |
+An earlier version of this plan asked for a decision about the rooms themselves. That is answered, so its part about furnishing them is shelved (at the end).
+
+## What is built
+
+| Hall | Floors after a published plan | Lift |
 |---|---|---|
-| **Nothing in the game** | Rooms exist in the generator and a page under `dev/` only | nothing |
-| **Mode A: look, do not enter** (recommended) | Doors stay shut. From the street and the courts the rooms behind the glass are the right ones: right width, right number of beds, desk at the window | the words "nothing built behind them". The rule and its test stay. `students_room` in `tools/interiors/_dorm_rooms.py` does this already for a few rooms |
-| **Mode B: walk in** | Doors open | the rule itself, `residences.json`, `_residences.py`, `tools/test_interiors.mjs`, `CLAUDE.md` |
+| Claflin | 2 to 13 | lobby |
+| Sleeper | 2 to 13 | lobby |
+| Rich | 2 to 13 | lobby |
+| Warren Towers, two of three towers | 5 to 18 each | two, one a tower |
+| The Towers, both | 2 to 9 | two, one a tower |
+| 575 Commonwealth | 2 to 7 | lobby |
+| 610 Beacon with its annex | 2 to 9 | two, and a short one between the annex's levels |
+| Kilachand | 2 to 8 | two |
+| 580 Commonwealth | 2 to 11 | residents' passage |
+| 1019 Commonwealth | 2 to 6 | lobby |
+| 14 Buswell | 2 to 6 | hall |
+| 33 Harry Agganis Way | 3 to 25 | one, from the level below |
+| 10 Buick Street | 1 to 17 (corrected; the 18th was there before, its plan is not published) | two, one a slab |
 
-Steps 1 to 3 below are the same for all three. No step after them starts without the answer.
+## How a floor is made
 
-## Goal
+    published drawing  ->  a sheet, typed by hand in metres of the game's building  ->  raise_floors  ->  rooms, doors, stairs, lifts, furniture  ->  checks
 
-For every residence of the university in the game, every floor gets the rooms it really has: how many, in which order along the corridor, for one,
-two, three or four people, with which bath, kitchen and closet; and each room is furnished the way such a room is used.
+1. **Sheet** (`tools/interiors/_dorm_sheets.py`, `_dorm_sheets_east.py`). The drawing is laid over the outline of the game's building and stretched to it. Then a
+   person writes down where the corridors, lift halls, stairs and shared rooms lie, how they join, and where every student's door stands and for how many people it is.
+   No room numbers. Floors that are alike share one sheet, so they are stored once.
+2. **Engine** (`_dorm_floors.py`, `raise_floors`). Makes the rooms, puts each way on the wall two rooms share, hangs a shut door at every student's place, runs the stairs
+   from sheet to sheet, and one lift through all of them. The other lifts of a bank are doors that stay shut.
+3. **Furniture** (`_dorm_floor_rooms.py`): one rule for each kind of shared room. Washers and dryers along the walls, cubicles and basins, sofas, study tables, a kitchen.
+   Which kind of room it is comes from the drawing; what stands in it is ESTIMATE.
+4. **Ground floor.** No plan of a lobby is published. Where the lobby drawn earlier and the plan above do not meet, the lift's car stands at another place on that floor
+   (`places`), and whoever rides is moved and turned with it. So the stairs join the upper floors only.
 
-Good enough means:
-1. Each floor has the published number of singles, doubles, triples, quads or flats. No exception without a written reason.
-2. The order of the rooms along each front is the published one, and every room has its own windows: no wall ends on glass.
-3. Every student has a bed, a desk with a chair, and a place for clothes. One can walk from the door to each of them.
-4. Same input, same bytes. Two rooms of one kind differ in their things, not in their walls.
-5. The budgets of `docs/plan-interiors.md` hold.
+## The lift
 
-Not a goal: real room or flat numbers, who lives where, locks, cameras, guards; a copy of a drawing; the marks of the university; private houses.
+`src/lift-panel.js`, `src/lift-floors.js`. Entering a lift shows the list of its floors, the highest on top, the one you are on marked. ↑ and ↓ move the choice, Home and End jump,
+E or Enter goes. A long list scrolls and fades at its ends. While the panel is there the arrows do not turn the view; W A S D and the mouse work as ever.
+
+## Checks
+
+- `tools/test_dorm_floors.py`: singles, doubles, triples, quads, washrooms, lounges and laundries of every sheet against the published numbers; for suites and flats the number of doors;
+  every room of a sheet can be walked to from the lift; every door lies on a corridor.
+- `tools/test_interiors.mjs`: the game's own walking code goes to every room of every floor on foot and by lift, and finds no way into a student's room.
+- `tools/test_lift_panel.mjs`: the list, the keys, and that every lift in the game gives a usable list.
+
+## What is not exact, and what is missing
+
+1. **Not to scale.** The drawings say so themselves. Order, number and neighbours are the published ones; metres are ESTIMATE. The drawing of The Towers is about 1.5 times too wide for the building.
+2. **575 Commonwealth**: six floors of rooms are published, the outside of the game has five storeys. **14 Buswell**: five above the ground floor are published, the game has four. The insides follow the plans.
+3. **610 Beacon**: the annex's levels lie between those of the main house; here they are at the same height but for one step of the short lift.
+4. **Warren**: the middle tower is being rebuilt and stays shut. The first takes the drawing of 2026, the third the old one. That both hold for floors 5 or 6 to 18 is ESTIMATE.
+5. **Not published**, so not built: Kilachand's 9th floor, the 26th of 33 Harry Agganis Way.
+6. **580 Commonwealth**: the ground floor is the restaurant and shared rooms as before, not the ten studios of the published 1st floor.
+7. **Houses**: the about 175 small residences (Bay State Road, Beacon Street, Buswell Street, Park Drive and others), with 22 and 24 Buswell, keep the floors the game already had, made by the rule in
+   `rows.py`. They have no lift. Their plans are counted in `dorm-rooms.csv` but not drawn. That would be the next step: the same engine, a sheet for each house or type of house.
 
 ## What is known
 
@@ -46,38 +81,13 @@ Today's rule for houses, `_dormitory` in `tools/interiors/rows.py`, guesses the 
 Tried on 600 published rooms in houses it is right for 67 %. Most of its faults are singles in large rooms: area does not tell, so the
 number has to be data.
 
-## The idea
+## Shelved: inside the students' rooms
 
-Neither a copy of plans nor free invention: a short **recipe** a person can read says what is on a floor and in which order; the **building** says
-where walls can stand; **rules** place doors and furniture; **chance** only chooses colours and things.
+The owner does not want these rooms built. Kept because the reading and the trial are done.
 
-    recipe (order, kind)  +  shell (outline, windows)  ->  rooms  ->  doors, closets, baths  ->  furniture  ->  things  ->  checks
+A short recipe says which rooms are on a floor and in which order; the building says where walls can stand; rules place the furniture; chance only chooses colours and things.
 
-### 1. Recipe
-
-One file, `tools/interiors/dorm_recipes.json`, typed by hand from the drawings, checked against `dorm-rooms.csv`. No coordinates, no numbers of rooms.
-
-    "way/29889456": {
-      "type": "racetrack",
-      "source": "housing page, read 29 December 2026",
-      "floors": {"4 5 7 8 10 11 13": "a", "3 6 9 12": "b", "2": "c"},
-      "a": {
-        "lane":  ["12*double"],
-        "field": ["5*double", "2*triple:w3", "5*double"],
-        "ends":  ["2*single", "2*single"],
-        "core":  ["stair", "bath", "lifts", "bath", "stair"]
-      }
-    }
-
-A room may carry a relative width (`double:1.36`), the number of windows it wants (`w3`), and what belongs to it (`+bath`, `+closet`). A front is named
-by what it looks at, never "left" or "right": nearly even fronts cannot be told from their mirror image by fitting (seen in the trial below).
-
-### 2. Floors
-
-`b.storeys` is not safe for upper floors: Warren has 5 there and 18 floors in fact, The Towers 2 and 9. Take the heights from the rows of windows,
-grouped by their sills, and give like floors one height (`h=`), so that like rooms are stored once.
-
-### 3. Walls along a front
+### Walls along a front
 
 Each front is one line with windows on it. Choose the places of the cross walls, in steps of 0.1 m, that make the sum least:
 
@@ -90,7 +100,7 @@ under half a second. Three cases:
 - **One sheet of glass over many rooms** (The Towers, 575 Commonwealth): panes over 12 m do not count; walls fall on the even pitch, and the glass hides them.
 - **No answer, or a cost over 0.25**: the build stops and says so. It never squeezes rooms in.
 
-### 4. Inside the front: by type of building
+### Inside the front: by type of building
 
 | Type | Buildings | Plan |
 |---|---|---|
@@ -105,7 +115,7 @@ E and F use the shell `_house.py` already makes. The recipe replaces only the gu
 Order of cutting in all types: core, corridor (1.5 m; 0.9 m within a suite), wet rooms back to back, rooms, closets, doors. A door stands at the
 corridor end of a room, at least 0.1 m from the cross wall, hinged on the side without the bed.
 
-### 5. Furniture
+### Furniture
 
 Sizes are those of the kit: bed 1.02 x 2.15 m, desk 1.07 x 0.61, wardrobe 0.95 x 0.65. The kit file is almost full (1.48 of 1.5 MB), so **no new parts**.
 
@@ -125,17 +135,17 @@ bed, desk and wardrobe; 0.75 m behind a desk. Wishes, by weight: desk at dayligh
 If none passes: try the pieces wall by wall, largest first, at most 2,000 tries with `b.rng("dorm", floor, room)`; then beds one over the other. If
 that fails as well the build stops and names the room. Leaving out somebody's bed is not a way out.
 
-### 6. Things
+### Things
 
 A person is made up for each bed from a seed: tidy or not, one of a few interests, two colours. It chooses bedspread, rug, posters, lamp, plant, books,
 laundry, guitar. Only parts of the kit, no brands, no lettering, no names. To keep files small choose among three or four sets per kind of room, not
 anew in every room; tints may always differ.
 
-### 7. No drawing
+### No drawing
 
 27 residences have none. They get the recipe of the nearest house of the same type and width, marked `ESTIMATE` in the file. None of it is presented as known.
 
-## The trial
+### The trial
 
 A trial in Python, outside the repository, ran step 3 on fronts of the game's real buildings and step 5 on one floor.
 
@@ -146,57 +156,13 @@ A trial in Python, outside the repository, ran step 3 on fronts of the game's re
 | Warren, first tower | 9 | 9 of 9 | 3.2 % | the corner triple is off by 16 % |
 | 10 Buick, one side | 8 | 8 of 8 | 2.0 % | the mirror image fits as well: the recipe must say which way |
 | The Towers | 8 | not tested | 1.0 % | one sheet of glass: only the pitch is known |
-| 575 Commonwealth | 16 | not tested | 1.1 % | the same |
-| **1019 Commonwealth** | 14 | **10 of 14** | 8.0 % | **does not fit.** The game's front has 18 even windows, the drawing fewer rooms. Look at the outside again first |
-
-![A floor of Claflin made by the trial](plan-dorm-rooms-claflin.svg)
-
-A made floor of Claflin: 22 doubles, 2 triples and 4 singles, as published; no piece of furniture overlaps another or leaves its room. In this picture the
-walls of the 24 rooms along the fronts were found by the rule. The core, the depth of the rooms and the four singles at the ends were set by hand.
+| 575 Commonwealth | 16 | not tested | 1.1 % | lobby |
+| 1019 Commonwealth | 14 | 10 of 14 | 8.0 % | the windows disagree: the game's front has 18 even ones, the drawing fewer rooms |
 
 Would the arrangements fit elsewhere? Tried on 1,833 published rooms and flats, scaled to the game's buildings: every room of the large halls, 100 % of the triples, 99 % of the
 doubles and 97 % of the singles in houses take one. This test looks at length and width only, not at bows, doors and chimneys, so the true share is lower.
 Flats were measured whole, not by bedroom, and say nothing yet.
 
-## Size and speed
+### The drawings' rights
 
-- Files: all insides are 9.7 of 25 MB. Before the rooms of students were taken out on 28 December the residences were 4.5 MB, now 2.9 MB, so the houses' rooms cost
-  about 1.6 MB. The large halls come on top; a typical floor is stored once. Stop if all insides pass 14 MB or a building 400 kB.
-- Triangles: a bed, desk, chair and wardrobe are about 1,280 near by and 320 far off. A floor of Warren with 132 people would be about 170,000 near by, of 250,000 allowed.
-  In mode A only rooms at the windows are drawn, with the simple furniture.
-- Both are estimates from the kit's tables, not measured in the game.
-
-## Steps
-
-Each step is a pull request of its own and leaves the tests green.
-
-1. **Recipes and their check.** `dorm_recipes.json` for Claflin, Sleeper, Rich and Warren; `tools/test_dorm_recipes.py`: numbers against `dorm-rooms.csv`, no digits that look
-   like a room number, every floor covered once.
-2. **Walls.** `tools/interiors/_dorm_align.py` with floors, fronts and types A and B. Done when the four halls and The Towers pass with no cost over 0.25.
-3. **Furniture and a page to look at it.** `_dorm_furnish.py`, and `dev/dorms.html` with a floor from above and one room at eye level, not linked from the game. **The owner looks here and decides.**
-4. **West Campus and Warren in the game**, in the mode chosen. Measure file size and frame time before going on.
-5. **The other large halls**: The Towers, 610 Beacon, Kilachand, the two Student Villages, 580 Commonwealth, 14 Buswell. 575 and 1019 Commonwealth only after their questions below.
-6. **Houses, type E**, street by street: Bay State Road first, it has the most.
-7. **Houses with flats, type F**, after reading which rooms are bedrooms. Then the 27 without a drawing.
-
-## Checks
-
-`tools/test_dorm_rooms.py`, over every room made:
-- singles, doubles, triples, quads and flats per floor equal the table;
-- beds, desks, chairs and wardrobes equal the people;
-- nothing overlaps, nothing outside its room, no wall on a pane;
-- on a grid of 0.1 m a person 0.5 m wide gets from the door to every bed and desk;
-- every bedroom has a window; a room without one is written down with its source;
-- a second build gives the same bytes;
-- in mode A `tools/test_interiors.mjs` stays as it is and passes: nobody gets into a room.
-
-By eye, as for every inside: for each type one floor beside its drawing, by somebody who did not build it.
-
-## Open questions
-
-1. **Owner:** nothing, mode A or mode B?
-2. **575 Commonwealth:** the drawings are for floors 2 to 7, six floors of rooms. The game has five, read from a photo and a filing (`refs/survey/hojo-decks-and-garage.md`). One is wrong, or the numbers count a deck.
-3. **1019 Commonwealth:** windows and drawing disagree, see the trial.
-4. **Warren:** the first tower takes the drawing of 2026, the third the old one until it is rebuilt. Which floors the new drawing covers is not said; taken as 5 to 18. The middle one is shut and gets no rooms until it is done.
-5. **The drawings' rights:** they are the university's. This plan takes facts from them (how many, which kind, which order) and puts no image into the repository. If the owner wants it stricter, the recipes can be kept to numbers and type only.
-6. **Counts by program:** right on the sheets looked at by eye, but on crowded ones off by up to four between two readings. Whoever types a recipe counts again.
+They are the university's. This repository takes facts from them (how many, which kind, which order, where) and holds no image of them.

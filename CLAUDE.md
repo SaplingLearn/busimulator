@@ -134,6 +134,8 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | 808 Commonwealth Avenue (the common ground center, gallery): arcade with canopy at the corner; first and second floor inside | `_corner` in `tools/closeup/auto_row.py`; `tools/interiors/thurman.py` with `_thurman_*.py`; `refs/survey/thurman-center.md` (known and invented) |
 | Insides of buildings | `tools/make_interiors.py`, `tools/interiors/*.py` (one module per area, `kit/` the furniture), `src/interiors*.js` (what takes long is made in a worker: `src/interiors-make.js`, `src/interiors-worker.js`). `docs/plan-interiors.md` is the contract |
 | No student's room and no flat of a university residence can be entered (owner, 28 December 2026) | `tools/interiors/residences.json` (the one list: which buildings, which rooms may stand open), `_residences.py` (the rule, for every module; `PRIVATE_HOUSES_TOO` is off), checked in `tools/test_interiors.mjs`; `refs/survey/university-housing.md`; `docs/plan-interiors.md`, "Residences" |
+| The floors of the large halls after the university's published plans: corridors, stairs, washrooms, lounges, laundries, every student's door (shut) | `tools/interiors/_dorm_floors.py` (`raise_floors`), `_dorm_floor_rooms.py` (furniture), `_dorm_sheets.py` (West Campus), `_dorm_sheets_east.py` (the rest); `tools/test_dorm_floors.py`; `refs/survey/dorm-rooms.csv`; `docs/plan-dorm-rooms.md` |
+| Riding a lift: the list of floors, arrow keys | `src/lift-panel.js`, `src/lift-panel.css`, `src/lift-floors.js` (which floors, which one next), wired in `src/interiors.js`; `tools/test_lift_panel.mjs` |
 | Ground floors of the large halls of residence in the east | `tools/interiors/dorms_east.py`, `_dorm_rooms.py`, `_dorms_kit.py`; Warren's in `food_east.py`; `refs/survey/dorms-inside.md` |
 | Student Village I and II inside: lobbies, market, lower levels, corridors, the 18th floor (the flats are shut doors: no student room in any dormitory can be entered) | `tools/interiors/stuvi.py` (`_stuvi_rooms.py`, `_stuvi_kit.py`), `stuvi_two.py`; doors on ground lower than the house's own: `foot` in `src/interiors-world.js`; `refs/survey/stuvi-inside.md` |
 | The arena inside, and its game nights (Friday and Saturday, doors 17:30, puck 19:00) | `tools/interiors/arena.py`, `_arena_*.py` (the bowl's plan: `_arena_plan.py`); `src/arena/`: `schedule.js` (when, and the goals of an evening), `match.js` (the game, pure), `bodies.js` (near and near and far spectators, skaters: one shader each), `board.js`, `index.js` (hooked into `src/interiors.js`; the stands are read off the parts `arena_seats_N`). Outdoors: `src/happenings/gamenight.js`, `arenaline.js`. Look: `?inside=way/102384832&hour=19.5&day=5`. `refs/survey/arena-inside.md` |
@@ -221,7 +223,7 @@ and off again (the bike is left where the player gets off).
 
 Inside a building: `?inside=way/29936567`, with `&floor=1&room=<name>`, `&at=u,v&yaw=..`, `&out=3` (from the street at its
 open front door) or `&walk=1`; `?interiors=0` switches the insides off. `tools/shoot_inside.cjs` takes pictures of rooms.
-In the game doors open for whoever walks up to them; `E` opens or closes one and moves a lift.
+In the game doors open for whoever walks up to them; `E` opens or closes one. In a lift the arrow keys choose a floor and `E` goes there.
 
 Keep a query camera outside every footprint (`public/data/building-footprints.json`): walls are
 one-sided, so from inside a building they vanish and the backs of its detail-tier window frames
