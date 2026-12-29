@@ -320,6 +320,12 @@ export function createInteriors(ctx, target, say = () => null) {
     }
     return best;
   }
+  /** Is the camera still behind the front door through which somebody now at (x, z) has just gone out? */
+  function viewInside(I, x, z) {
+    const W = I.world, [cx, cz] = I.toLocal(camera.position.x, camera.position.z);
+    return I.fronts.some((f) => f.door.open > 0.5 && W.atEntry(f.port, x, z).d < f.run + VIEW_OUT && W.atEntry(f.port, x, z).d > 0 && Math.abs(W.atEntry(f.port, x, z).s) < VIEW_OUT && W.atEntry(f.port, cx, cz).d < f.reach + 0.1 && W.atEntry(f.port, cx, cz).d > -5 && Math.abs(W.atEntry(f.port, cx, cz).s) < f.port.w / 2 + 1);
+  }
+  const VIEW_OUT = 6;               // m: so far he may be ahead of it
   const LEVEL = 2, isOpen = (f) => f.door.want > 0 && f.reach < 9;
   const way = {
     walk: WALK, run: RUN, boom: BOOM,
@@ -338,6 +344,10 @@ export function createInteriors(ctx, target, say = () => null) {
           if (W.inFront(e, nx, nz, 0.4)) feet = W.approach(e, W.atEntry(e.port, nx, nz).d);
           return r;
         }
+      } else if (!e && !W.placeAt(lx, feet + 0.9, lz) && !W.placeAt(ox, feet + 0.9, oz)) { // out already, only the view is still inside (see movement())
+        const f = deckFeet(x, feet, z), r = collision.resolve(x, z, player.radius ?? 0.35, f, f + 1.75);
+        feet = player.groundAt?.(r.x, r.z, feet) ?? 0;
+        return r;
       } else q = W.step(lx, lz, ox, oz, feet);
       feet = q.y;
       const [wx, wz] = I.toWorld(q.x, q.z);
@@ -349,14 +359,18 @@ export function createInteriors(ctx, target, say = () => null) {
       const dx = dir.x * I.cos - dir.z * I.sin, dz = dir.x * I.sin + dir.z * I.cos;
       const len = wanted + GAP * 2; // (not cut to BOOM here: src/player.js shortens it gently, or the view leaps forward at the door)
       let t0 = 0;
+      // so far out the boom is clear of the wall round a front door, which the outdoors' outline has in one piece
+      const clear = (e) => { const k = e ? -(dx * e.port.n[0] + dz * e.port.n[1]) : 0; return k > 0.2 && e.reach < 9 ? (e.reach - W.atEntry(e.port, x, z).d) / k : 0; };
       if (!W.placeAt(x, p.y, z)) { // the chest is outside: does the boom go in at the door?
-        const e = frontAt(I, x, z, feet, 0.4);
-        if (!e) return outside(p, dir, 0, len);
-        const o = e.port, k = dx * o.n[0] + dz * o.n[1], { d } = W.atEntry(o, x, z);
-        const t = k > 1e-6 ? (d + 0.01) / k : Infinity;
-        const s = W.atEntry(o, x + dx * t, z + dz * t).s, y = p.y + dir.y * t;
-        if (!(t < len) || Math.abs(s) > o.w / 2 - 0.05 || y > o.y1 || y < o.y0 || e.door.open < 0.5) return outside(p, dir, 0, len);
-        t0 = t;
+        for (const e of I.fronts) {
+          const o = e.port, k = dx * o.n[0] + dz * o.n[1], { d } = W.atEntry(o, x, z);
+          if (d < 0 || k <= 1e-6 || e.door.open < 0.5) continue;
+          const t = (d + 0.01) / k, s = W.atEntry(o, x + dx * t, z + dz * t).s, y = p.y + dir.y * t;
+          if (Math.abs(s) > o.w / 2 - 0.05 || y > o.y1 || y < o.y0) continue;
+          if (t < len) { t0 = t; break; }
+          if (d < e.reach + len) return wanted; // it ends before the leaf, between the sides of the way in
+        }
+        if (!t0) return outside(p, dir, 0, len, clear(frontAt(I, x, z, feet, 0.4)));
       }
       let hit = W.ray(x + dx * t0, p.y + dir.y * t0, z + dz * t0, dx, dir.y, dz, len - t0);
       for (let k = 0; hit.out && hit.port.link && k < 3; k++) { // on in the next building
@@ -364,14 +378,15 @@ export function createInteriors(ctx, target, say = () => null) {
         const J = hit.port.link.twin.in, [qx, qz] = J.toLocal(p.x + dir.x * t0, p.z + dir.z * t0);
         hit = J.world.ray(qx, p.y + dir.y * t0, qz, dir.x * J.cos - dir.z * J.sin, dir.y, dir.x * J.sin + dir.z * J.cos, len - t0);
       }
-      if (hit.out && !hit.port.link) return outside(p, dir, t0 + hit.t, len);
+      if (hit.out && !hit.port.link) return outside(p, dir, t0 + hit.t, len, clear(I.fronts.find((f) => f.port === hit.port)));
       return Math.max(0, Math.min(len, t0 + hit.t) - GAP * 2);
     },
     solidAt() { return false; },
   };
-  function outside(p, dir, from, len) {
+  function outside(p, dir, from, len, free = 0) {
     let t = from;
-    while (t < len && !(collision.pointInSolid(p.x + dir.x * t, p.y + dir.y * t, p.z + dir.z * t) && t > from + 0.45)) t += 0.05;
+    const own = Math.max(from + 0.45, free);
+    while (t < len && !(collision.pointInSolid(p.x + dir.x * t, p.y + dir.y * t, p.z + dir.z * t) && t > own)) t += 0.05;
     let reach = Math.max(0, Math.min(t, len) - GAP * 2);
     if (dir.y < -1e-4) reach = Math.min(reach, Math.max(0, (p.y - (here?.data.down ?? 0) - 0.35) / -dir.y));
     return reach;
@@ -418,10 +433,10 @@ export function createInteriors(ctx, target, say = () => null) {
         }
         if (near && !past) { d.want = 1; d.hold = HOLD; } else if (d.want && (d.hold -= dt) <= 0) { d.want = 0; if (opened === d) opened = null; }
         if (front && inside && W.inHole(o, x, z, 0.1)) { d.want = 1; d.hold = HOLD; }
-        // nor does it shut between him and a camera that is still outside
-        if (front && inside && d.open > 0 && level) {
+        // nor does it shut between him and a camera that is still on the other side
+        if (front && inside && d.open > 0 && Math.abs(feet - o.y0) < LEVEL) {
           const [cx, cz] = I.toLocal(camera.position.x, camera.position.z), c = W.atEntry(o, cx, cz), { d: out } = W.atEntry(o, x, z);
-          if (c.d > -o.gap - 0.25 && c.d < 8 && Math.abs(c.s) < o.w / 2 + 1.5 && out > -o.gap - BOOM - 1) { d.want = 1; d.hold = Math.max(d.hold, 0.2); }
+          if (Math.abs(c.s) < o.w / 2 + 1.5 && (out <= 0 ? c.d > -o.gap - 0.25 && c.d < 8 && out > -o.gap - BOOM - 1 : out < VIEW_OUT && c.d < e.reach + 0.1 && c.d > -o.gap - 4)) { d.want = 1; d.hold = Math.max(d.hold, 0.2); }
         }
       }
       I.moveDoors(dt);
@@ -429,7 +444,8 @@ export function createInteriors(ctx, target, say = () => null) {
       const on = frontAt(I, x, z, here === I ? feet : p.y, here === I ? 0.3 : 0, isOpen);
       if (here === I) {
         room = W.placeAt(x, feet + 0.9, z)?.room ?? -1;
-        if (room < 0 && !on) leave();
+        // out: when the view is out as well, or it would leap forward in front of the wall it is still behind
+        if (room < 0 && !on && !viewInside(I, x, z)) leave();
       } else if (!here && on && !past) { feet = p.y; enter(I); }
     }
     if (!here && !past && at && at.d.want === 0) hint = 'E · open the door';

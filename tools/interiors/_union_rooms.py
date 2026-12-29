@@ -25,7 +25,7 @@ def shell(H):
 
     H.way(lounge, shop, 9.5, 12.9, 2.75, 1), H.way(lounge, coffee, 7.8, 11.8, 3.1, 1)
     for d in H.doors:
-        I.entry(court, d, frame="un_frame", leaf="un_frame", leaves=2, style="glass", glazed=1.0)
+        I.entry(court, d, frame="un_frame", glazed=1.0)
     H.way(court, river, 52.0, 61.6, 3.3, 1)
     for at in (9.0, 22.0):                                 # dark french doors, pushed back all day
         I.door(river, academy, at=at, w=1.9, h=2.4, leaf="un_walnut", leaves=2, frame="un_walnut", style="glass", glazed=1.0, state="open", into=academy)

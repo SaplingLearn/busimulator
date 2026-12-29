@@ -113,8 +113,8 @@ def shell(H):
     H.hole(ngal, hub, e, f, lo + 0.25, hi - 0.25, UP, UP + 2.5)
 
     # ---- the ways in
-    I.entry(ves, 0, frame="qu_frame", leaf="qu_frame", style="glass", glazed=1.0)
-    I.entry(side, 1, frame="qu_frame", leaf="qu_frame", style="glass", glazed=1.0)
+    I.entry(ves, 0, frame="qu_frame", glazed=1.0)
+    I.entry(side, 1, frame="qu_frame", glazed=1.0)
     H.glass(ves, ent, 61.3, 70.3, 3.62, [(64.45, 1.8, 2, ent), (67.15, 1.8, 2, ent)], h=2.3)
     # ---- glass fronts and doors of the first floor
     H.glass(career, ent, 5.6, 9.9, 3.1, [(8.9, 0.95, 1, career)], edge=1), H.glass(advise, ent, 5.6, 9.9, 3.1, [(8.9, 0.95, 1, advise)], edge=1)

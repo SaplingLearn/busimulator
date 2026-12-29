@@ -419,7 +419,7 @@ def _nave(I, b, r):
                     w.poly("chapel_carve", pts if t > 0 else pts[::-1])
         I.solid(r, (AXIS + s * 3.55 - 2.72, 24.05, AXIS + s * 3.55 + 2.72, 24.25), 0, 0.9)
     # ---- before the chancel
-    I.put(r, "pulpit_side", 3.99, 25.15, 30, tint=OAK)
+    I.put(r, "pulpit_side", 4.12, 25.62, 30, tint=OAK)      # (behind the way from the nave to the door in the corner)
     I.put(r, "lectern_eagle", 13.45, 25.35, 25, tint="#BA9650")
     I.put(r, "armchair_wing", 15.28, 25.0, 270, tint=RED, tint2=OAK)
     for u in (4.86, 12.54):                              # low oak rails beside the steps
