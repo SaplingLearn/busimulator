@@ -465,7 +465,7 @@ def court_house(I, b):
         else:
             m = P.room(0, "gym", "best", (22.73, None, x0 - G, 6.78), gym, opts=dict(floor_mat="rubber_black"))
         P.door(q, m, glazed=0.6 if n else 0)
-    co = P.room(0, "common room", "best", (14.0, 19.3, 23.2, v0 - G), S.common, fire="fireplace_wood", piano=True)
+    co = P.room(0, "common room", "best", (14.0, 19.3, 23.2, v0 - G), S.common, fire="fireplace_wood", piano=True, opts=dict(lamps="always"))      # (glass on the court only)
     P.door(H[0], co, w=1.5, leaves=2, glazed=0.6, at=20.0)
     bk = sorted((d for d in b.doors if d.v > 25), key=lambda d: d.u)
     la = P.room(0, "laundry", "bath", (None, v1 + G, bk[0].u - 1.1 - G, None), S.laundry, 4)
