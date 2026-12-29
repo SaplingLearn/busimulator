@@ -444,7 +444,7 @@ def build(I, b):
         _block.build(I, b, s, floors, cellar)
         return after(I, b, s)
     for w in b.windows:                                     # drawn behind a front door
-        if any(abs(w.u - d.u) < 0.5 and abs(w.v - d.v) < 0.35 and w.y0 < d.y + d.h - 0.3 and w.y1 > d.y for d in b.doors):
+        if any(w.w < d.w + 0.75 and abs(w.u - d.u) < 0.5 and abs(w.v - d.v) < 0.35 and w.y0 < d.y + d.h - 0.3 and w.y1 > d.y for d in b.doors):
             I.skip_window(w.i, "behind the front door")
     n = len(s["plans"])
     lims = _house.split(b, n, _rows_data.LINES.get(b.ref)) if n > 1 else [(None, None)]

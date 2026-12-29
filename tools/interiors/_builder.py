@@ -15,6 +15,7 @@ REACH = 0.9              # m: walls of two rooms at most this far apart can have
 WINDOW_REACH = 1.35      # m from an outer room's wall to the pane outside (bays and bows stand forward)
 PERSON = 0.27            # m: radius of somebody indoors
 CASE = 0.075             # m: width of a door case
+POST = CASE + 0.03         # m: wall that stays between a front door's hole and the glass beside it
 DIM = 0.07                    # glass to floor: a room with less is lit by day too
 OUTDOORS, NEXT = -1, -2       # what is behind an opening without a second room: the street, or the building next door
 LINK_REACH = 1.6         # m from a room's wall to the line where it meets the next building
@@ -750,31 +751,48 @@ class Interior:
         for e in range(len(r.ring)):
             a, b, L, d, n = r.edge(e)
             facing = rot_of((-n[0], -n[1]))
+            reach = max([WINDOW_REACH] + [o[4].gap + 0.15 for o in r.openings[e] if o[4].kind == "entry"])   # (the glass beside a front door lies as far off as the door)
             for w in self.b.windows:
                 if w.i in self.skipped or getattr(w, "cut", None) or abs((w.facing - facing + 180) % 360 - 180) > 8:
                     continue
                 gap = -((w.u - a[0]) * n[0] + (w.v - a[1]) * n[1])
                 t = (w.u - a[0]) * d[0] + (w.v - a[1]) * d[1]
-                if not 0.05 < gap < WINDOW_REACH or t < 0 or t > L:
+                if not 0.05 < gap < reach or t < 0 or t > L:
                     continue
                 ww, wy0, wy1 = self.window_as.get(w.i, {}).get("size") or (w.w, w.y0, w.y1)
                 t0, t1 = max(t - ww / 2, 0.03), min(t + ww / 2, L - 0.03)
                 y0, y1 = max(wy0, r.y + 0.02), min(wy1, r.y + r.h - 0.04)
                 if t1 - t0 < max(0.25, 0.4 * ww) or y1 - y0 < max(0.3, 0.35 * (wy1 - wy0)):
                     continue
-                if any(t0 < q1 + 0.03 and t1 > q0 - 0.03 and y0 < z1 + 0.04 and y1 > z0 - 0.04 for q0, q1, z0, z1, _ in r.openings[e]):   # (the panes of one shop window stand just 4 cm apart)
+                there = [q for q in r.openings[e] if t0 < q[1] + 0.03 and t1 > q[0] - 0.03 and y0 < q[3] + 0.04 and y1 > q[2] - 0.04]   # (the panes of one shop window stand just 4 cm apart)
+                if any(q[4].kind != "entry" for q in there):
                     continue
                 if any(o_.kind == "window" and o_.facade is w for o_ in self.ports):
                     continue
                 P = lambda t: (a[0] + d[0] * t, a[1] + d[1] * t)
-                if self.between(r, P((t0 + t1) / 2), n, gap, y0, y1):          # another room's window, or nobody's
-                    continue
-                pa = (P(t1), P(t0))
-                o = Opening("window", r, e, (t0, t1), None, None, None, y0, y1, pa, tuple((p[0] - n[0] * gap, p[1] - n[1] * gap) for p in pa), n)
-                o.facade, w.cut = w, r.name
-                self.ports.append(o)
-                r.openings[e].append((t0, t1, y0, y1, o))
-                self._window_unit(o, kind if isinstance(kind, str) else None, r)
+                for t0, t1, y0, y1 in self._beside(t0, t1, y0, y1, there) if there else [(t0, t1, y0, y1)]:
+                    if self.between(r, P((t0 + t1) / 2), n, gap, y0, y1):          # another room's window, or nobody's
+                        continue
+                    pa = (P(t1), P(t0))
+                    o = Opening("window", r, e, (t0, t1), None, None, None, y0, y1, pa, tuple((p[0] - n[0] * gap, p[1] - n[1] * gap) for p in pa), n)
+                    o.facade, w.cut = w, r.name
+                    self.ports.append(o)
+                    r.openings[e].append((t0, t1, y0, y1, o))
+                    self._window_unit(o, kind if isinstance(kind, str) else None, r)
+
+    @staticmethod
+    def _beside(t0, t1, y0, y1, doors):
+        """What is left of a sheet of glass that front doors stand in: the parts between and beside them, and those over them."""
+        out, at = [], t0
+        for q0, q1, _, top, _ in sorted(doors, key=lambda q: q[0]):
+            if q0 - POST - at > 0.35:
+                out.append((at, q0 - POST, y0, y1))
+            if y1 - top - POST > 0.35 and min(q1, t1) - max(q0, t0) > 0.35:
+                out.append((max(q0, t0), min(q1, t1), top + POST, y1))
+            at = max(at, q1 + POST)
+        if t1 - at > 0.35:
+            out.append((at, t1, y0, y1))
+        return out
 
     def _window_unit(self, o, kind, r):
         W, H, g, m, t = o.w, o.y1 - o.y0, o.gap, o.trim, r.o["window_trim"]

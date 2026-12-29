@@ -415,9 +415,9 @@ def ways_in(I, b, most=0.24):
 
 
 def doors_first(I, b):
-    """A pane that the outside draws in or right behind a front door is that door's own glass."""
+    """A pane that the outside draws in or right behind a front door is that door's own glass, unless it goes on beside it."""
     for w in b.windows:
-        if not getattr(w, "beside", False) and any(abs(w.u - d.u) < d.w / 2 + 0.1 and abs(w.v - d.v) < 0.45 and w.y0 < d.y + d.h - 0.3 and w.y1 > d.y + 0.1 for d in b.doors):
+        if not getattr(w, "beside", False) and any(w.w < d.w + 0.75 and abs(w.u - d.u) < d.w / 2 + 0.1 and abs(w.v - d.v) < 0.45 and w.y0 < d.y + d.h - 0.3 and w.y1 > d.y + 0.1 for d in b.doors):
             I.skip_window(w.i, "behind the front door")
 
 
