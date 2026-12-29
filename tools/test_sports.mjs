@@ -57,7 +57,7 @@ check(!grown.length && !left.length && !post.length, 'no tree, bin, bench or lam
 
 // ---- a way in: from the middle of each field to a walk, among everything the street parts put up
 const { solids } = bakeParts(S, await loadParts()), CELL = 4, grid = new Map(), key = (i, j) => i * 100003 + j;
-for (const s of solids) { const r = s.r ?? Math.hypot(s.w, s.d) / 2; for (let i = Math.floor((s.x - r - 0.4) / CELL); i <= Math.floor((s.x + r + 0.4) / CELL); i++) for (let j = Math.floor((s.z - r - 0.4) / CELL); j <= Math.floor((s.z + r + 0.4) / CELL); j++) { const k = key(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(s); } }
+for (const s of solids) { const r = s.r || Math.hypot(s.w, s.d) / 2; for (let i = Math.floor((s.x - r - 0.4) / CELL); i <= Math.floor((s.x + r + 0.4) / CELL); i++) for (let j = Math.floor((s.z - r - 0.4) / CELL); j <= Math.floor((s.z + r + 0.4) / CELL); j++) { const k = key(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(s); } }
 const R = 0.3, free = (x, z) => S.collision.isFree(x, z, R) && !(grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []).some((s) => { const dx = x - s.x, dz = z - s.z; if (s.r) return Math.hypot(dx, dz) < s.r + R; const c = Math.cos(s.h), q = Math.sin(s.h), a = Math.max(0, Math.abs(dx * c - dz * q) - s.w / 2), b = Math.max(0, Math.abs(dx * q + dz * c) - s.d / 2); return a * a + b * b < R * R; });
 const shut = [];
 for (const f of FIELDS) {

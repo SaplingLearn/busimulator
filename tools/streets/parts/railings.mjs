@@ -69,8 +69,10 @@ export function claim(S) {
     const P = b.pts, wire = b.kind === 'chain' && !b.field, free = [], len = (s) => Math.hypot(s[2] - s[0], s[3] - s[1]);
     for (let i = 0; i + 3 < P.length; i += 2) { const s = P.slice(i, i + 4), beside = wire && parapet(s); free.push(...freeRuns(S, s, { not: wire ? (x, z) => notHere(x, z) || beside(x, z) : notHere })); }
     let round = 0; for (let i = 0; i + 3 < P.length; i += 2) round += Math.hypot(P[i + 2] - P[i], P[i + 3] - P[i + 1]);
-    if (free.length && Math.hypot(P[0] - P.at(-2), P[1] - P.at(-1)) < 1 && round - free.reduce((n, s) => n + len(s), 0) < 1.5) { // a closed ring without a mapped gate: leave a way in
-      const s = free.reduce((a, c) => (len(c) > len(a) ? c : a)), L = len(s), k = (L - 1.3) / L; if (L > 4) { s[2] = s[0] + (s[2] - s[0]) * k; s[3] = s[1] + (s[3] - s[1]) * k; }
+    if (free.length && Math.hypot(P[0] - P.at(-2), P[1] - P.at(-1)) < 1 && round - free.reduce((n, q) => n + len(q), 0) < (b.field ? 4 : 1.5)) { // a closed ring without a mapped gate: leave a way in (round a field a mast or another fence takes a metre off at a corner)
+      const s = free.reduce((a, c) => (len(c) > len(a) ? c : a)), L = len(s), k = (L - 1.3) / L; if (L > 12) { // clear of the corner, where a mast or the next fence stands before it
+        const at = (t) => [s[0] + ((s[2] - s[0]) * t) / L, s[1] + ((s[3] - s[1]) * t) / L], rest = [...at(L - 3), s[2], s[3]]; [s[2], s[3]] = at(L - 5); free.push(rest);
+      } else if (L > 4) { s[2] = s[0] + (s[2] - s[0]) * k; s[3] = s[1] + (s[3] - s[1]) * k; }
     }
     for (const s of free) { runs.push({ kind: b.kind, top: b.h, field: b.field, s, ...lay(s) }); claimRun(S, id, s); }
   }
