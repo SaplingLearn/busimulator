@@ -36,7 +36,7 @@ export class Inside {
     this.matrix = new THREE.Matrix4().makeRotationY(data.yaw).setPosition(data.x, 0, data.z);
     this.world = null; this.ready = false; this.time = 0;
     this.uniforms = { ...uniforms, tMats: { value: null }, tInst: { value: null }, tLight: { value: null } };
-    for (const d of data.doors) { d.open = d.state === 'open' ? 1 : 0; d.want = d.open; d.hold = 0; }
+    for (const d of data.doors) { d.open = d.state === 'open' ? 1 : 0; d.want = d.open; d.hold = 0; d.away = 1; }
     this.group = new THREE.Group();
     this.group.matrixAutoUpdate = false;
     this.group.matrix.copy(this.matrix);
@@ -182,7 +182,7 @@ export class Inside {
     if (it.at === d.open) return;
     it.at = d.open;
     const e = d.open * d.open * (3 - 2 * d.open);
-    const a = l.turn + (d.slides ? 0 : l.sign * DOOR_TURN * e);
+    const a = l.turn + (d.slides ? 0 : d.away * l.sign * DOOR_TURN * e);
     this._matrix(it.id, l.x + l.dx * e, l.y, l.z + l.dz * e, Math.cos(a), Math.sin(a));
   }
 
@@ -319,6 +319,16 @@ export class Inside {
     }
     G.visible = G._multiDrawCount > 0;
     N.draws = S._multiDrawCount + G._multiDrawCount;
+  }
+  /** Draw nothing but the leaves of one door. False: they are not in the picture. */
+  onlyDoor(door, camera) {
+    const S = this.solid, G = this.sheet, P = camera.projectionMatrix.elements;
+    this.end = -1; this.nLate = 0;
+    S._multiDrawCount = G._multiDrawCount = 0;
+    for (const l of this.leaves) if (l.door === door) this._item(l, FULL, P[0] + 1, P[5] + 1, FINE);
+    for (let i = 0; i < this.nLate; i += 3) this._draw(G, this.late[i], this.late[i + 1], this.late[i + 2]);
+    G.visible = G._multiDrawCount > 0;
+    return S._multiDrawCount + G._multiDrawCount > 0;
   }
   _framed(r, fine) { return r.under ? !fine.frames : r.port < 0 || fine.frames || this.entered[r.port] !== this.looks; }
   /** Quads first .. first + count with the matrix id, in the list of mesh m. */

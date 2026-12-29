@@ -182,6 +182,8 @@ and light, sight and walking go from room to room only through the openings you 
                  None: the middle of what they share
         leaf     material of the leaf (door_panel white, door_wood, door_steel, door_dark ...); glazed: share of glass 0..1
         hinge    side of the hinge seen from r1; into: the room it swings into (default r2)
+                 In the game a door swings away from whoever opens it (`swing()` in src/interiors-world.js), so out of the building for
+                 somebody who leaves; the side given here is the one kept free, and the only one where the other has no room.
         state    "auto": opens when somebody walks up and closes behind them; "open": always stands open; "shut": locked
         style    "panel", "half" (glass above), "glass", "vision" (a small pane) or "flush"; None: by leaf and glazed
         y        height of the sill above the pavement (not above the floor), when that is not the higher of the two floors:

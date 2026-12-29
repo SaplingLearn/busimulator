@@ -90,6 +90,7 @@ function homesOpen(b, kind) {
 const downs = new Map(); // how far a house stands under the avenue's level (tools/closeup/land.py DOWN); over it on the hotel's deck, where the outside's own heights have it in them already
 const nextDoor = new Map(); // decoded a second time: what is next to somebody's way out
 
+const swings = { front: [0, 0], inner: [0, 0] }; // doors that swing, and those with room for it on one side only
 for (const [ref, bytes, doors] of index.buildings) {
   if (only.length && !only.includes(ref)) continue;
   const t0 = performance.now(), before = failures;
@@ -135,6 +136,18 @@ for (const [ref, bytes, doors] of index.buildings) {
   const up = (x, z) => Math.max(0, hojoFeet(x, b.down, z)), free = (p) => { const [x, z] = toWorld(...p); return collision.isFree(x, z, BODY, up(x, z), up(x, z) + 1.75); }; // (on the hotel's deck)
   for (const d of b.doors) d.open = 1;
   check(W.entries.length + b.links.length > 0 && doors.length === W.entries.length, `${ref}: a front door, or a way in from next door`);
+  // ---- a door swings away from whoever opens it: out of the building for somebody who leaves, unless a wall or furniture is in the way
+  for (const d of b.doors) {
+    const o = d.port;
+    if (d.state !== 'auto' || d.slides) continue;
+    const mx = (o.pa[0][0] + o.pb[1][0]) / 2, mz = (o.pa[0][1] + o.pb[1][1]) / 2, wall = (x, y, z) => collision.pointInSolid(...[toWorld(x, z)].map(([p, q]) => [p, y, q])[0]);
+    const tip = (l, away) => { const a = l.turn + away * l.sign * 1.5; return l.sign * (Math.cos(a) * o.n[0] - Math.sin(a) * o.n[1]); };
+    const ways = [1, -1].map((k) => [k, W.swing(d, mx + o.n[0] * k, mz + o.n[1] * k, wall)]);
+    const toward = ways.filter(([k, away]) => d.leaves.some((l) => tip(l, away) * k > 0)); // the leaf comes to the side he stands on
+    const n = swings[o.b < 0 ? 'front' : 'inner'];
+    n[0]++; if (toward.length) n[1]++;
+    check(toward.length < 2 && (!toward.length || !d.both), `${ref}: the door at ${mx.toFixed(1)}, ${(-mz).toFixed(1)} swings away from whoever opens it`);
+  }
   const starts = [];
   for (const e of W.entries) {
     const d = doors.find((q) => q[7] === e.port.i), at = `${ref}: front door ${W.entries.indexOf(e)}`;
@@ -254,6 +267,8 @@ for (const [ref, bytes, doors] of index.buildings) {
   if (most > MAX_TRIS) console.log(`  note ${ref}: ${most.toLocaleString()} triangles on one floor, all furniture near; look at the numbers of tools/shoot_inside.cjs`);
   console.log(`${failures === before ? 'ok  ' : 'FAIL'} ${ref}  ${b.rooms.length} rooms, ${b.floors.length} floors, ${b.placed.n} pieces, ${(size / 1000).toFixed(0)} kB, ${most.toLocaleString()} triangles a floor at most, ${(performance.now() - t0).toFixed(0)} ms`);
 }
+
+console.log(`doors that swing: ${swings.front[0]} front doors, ${swings.front[1]} of them only inwards; ${swings.inner[0]} inside, ${swings.inner[1]} only one way`);
 
 // ---- the doors are the ones the facade drew
 const drawn = new Map(fs.readFileSync(path.join(ROOT, 'tools/interiors/facades.json'), 'utf8').split('\n').filter((l) => l.includes('"ref"')).map((l) => { const o = JSON.parse(l.trim().replace(/,$/, '')); return [o.ref, o]; }));

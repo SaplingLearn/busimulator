@@ -194,7 +194,11 @@ for (const n of KIND_NAMES) {
 }
 const zeros = (n) => Array.from({ length: n }, () => new THREE.Vector4());
 /** Shared by every patched material; the glass shader may read them too. */
+export const SURFACE_GATES = 4;
 export const surfaceUniforms = {
+  // the front doors somebody indoors looks out through (src/interiors.js): what is drawn in their holes, the shut doors, is folded away.
+  // Two vec4 each: the middle of the threshold and how high; the way out (x, z), half the width, 1 (0: none)
+  surfGate: { value: Array.from({ length: SURFACE_GATES * 2 }, () => new THREE.Vector4()) },
   surfLevel: { value: 3 },          // 0 off, 1 cheap, 2 with relief, 3 full
   surfKind: { value: kindTable },   // 4 vec4 per kind
   surfBand: { value: zeros(ATLAS_BANDS * 3) }, // per band: slot A, slot B (kind, joint rgb), then (B's first and last row / 64, softness, windows)
@@ -948,6 +952,7 @@ export function patchSurfaceMaterial(material, early = false) { // early: the ta
     v = put(v, '#include <common>', /* glsl */ `
 attribute vec4 surf;
 uniform highp sampler2D surfLand;
+uniform vec4 surfGate[${SURFACE_GATES * 2}];
 flat varying vec4 vSurfT;
 flat varying vec4 vSurfN;
 varying float vSurfLow;
@@ -981,7 +986,15 @@ ${surfaceHooks.vertexPars}`);
 ${surfaceHooks.vertex}`);
     // A shade sheet hangs 1.3 m over the floor, also over recesses and passages one can walk into: from a camera below it, it was a
     // black ceiling. The picture leaves it out; the shadow map has a material of its own and keeps it.
-    v = put(v, '#include <begin_vertex>', `#ifndef USE_MAP\n  if (normal.y < -0.99 && abs(surf.x - ${SURFACE_KIND.shade.toFixed(1)}) < 0.5) transformed = vec3(0.0);\n#endif`);
+    v = put(v, '#include <begin_vertex>', `#ifndef USE_MAP\n  if (normal.y < -0.99 && abs(surf.x - ${SURFACE_KIND.shade.toFixed(1)}) < 0.5) transformed = vec3(0.0);\n#endif
+  // the shut door in a hole one looks out through: all of it into one line along the threshold, so nothing of it has a face left
+  for (int i = 0; i < ${SURFACE_GATES * 2}; i += 2) {
+    vec4 g = surfGate[i], o = surfGate[i + 1];
+    if (o.w < 0.5) break;
+    vec3 q = position - g.xyz;
+    float d = dot(q.xz, o.xy);
+    if (d > -0.5 && d < 0.4 && q.y > 0.03 && q.y < g.w + 0.1 && abs(dot(q.xz, vec2(-o.y, o.x))) < o.z + 0.02) { transformed.xz -= o.xy * d; transformed.y = g.y - 0.1; }
+  }`);
     f = put(f, '#include <lights_lambert_pars_fragment>', `${pars}\n${LEAVES_GLSL}\n${WALL_LIGHT_GLSL}\n${surfaceHooks.pars}`);
     f = f.replace('#include <map_fragment>', () => body);
     f = put(f, '#include <normal_fragment_maps>', `  normal = normalize(normal - surfSlope.x * surfTv - surfSlope.y * surfBv);\n${surfaceHooks.glass}`);
