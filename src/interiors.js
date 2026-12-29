@@ -503,12 +503,15 @@ export function createInteriors(ctx, target, say = () => null) {
     const w = in_ ? wantOf(in_, port.a) : 1, near = 1 - smooth(24, 32, best);
     return (1 + (Math.min(1, w) - 1) * near) * (1 - (1 - STREET) * sun_ * (1 - by));
   }
+  // Eyes get used to a room: little daylight (small windows, a deep hall) or dark walls look brighter after half a second, a hall all of
+  // glass a little less bright. From the street by day a room looks darker than from inside, the same through an open door and through the
+  // panes beside it (glass-inside.js), and gets brighter as one comes up to the door: nothing leaps at the threshold.
+  // Once a picture, both ways, so that the light never leaps, neither coming in nor going out.
+  function adapt() {
+    const want = mode === 'inside' ? wantOf(shown, typeof gate === 'number' ? gate : gate?.a ?? -1) : fromStreet(clock.night);
+    eyes += (want - eyes) * (fixed ? 1 : 1 - Math.exp(-dtNow / 0.4));
+  }
   function lights(night, sunny = true) {
-    // Eyes get used to a room: little daylight (small windows, a deep hall) or dark walls look brighter after half a second, a hall all of
-    // glass a little less bright. From the street by day a room looks darker than from inside, the same through an open door and through the
-    // panes beside it (glass-inside.js), and gets brighter as one comes up to the door: nothing leaps at the threshold.
-    if (sunny && mode === 'inside') eyes += (wantOf(shown, typeof gate === 'number' ? gate : gate?.a ?? -1) - eyes) * (fixed ? 1 : 1 - Math.exp(-dtNow / 0.4));
-    else eyes = fromStreet(night);
     const on = smooth(0.12, 0.5, night), U = uniforms;
     U.uDay.value.copy(hemi.color).lerp(hemi.groundColor, 0.4).multiplyScalar(hemi.intensity * DAY_GAIN * eyes);
     const lamp = LAMP_GAIN * (on + (1 - on) * Math.min(1, eyes));
@@ -536,6 +539,7 @@ export function createInteriors(ctx, target, say = () => null) {
   /** After the camera has been placed: what will be seen, and how much of the outdoors. */
   function aim() {
     see();
+    adapt();
     // the rooms' faces stand in the shadow map only while they are looked at: outdoors nothing may change
     for (const h of houses.values()) if (h.inside?.casters) h.inside.casters.visible = mode !== 'none' && (h.inside === shown || beside.includes(h.inside));
   }
