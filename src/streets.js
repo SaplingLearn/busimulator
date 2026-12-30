@@ -127,7 +127,7 @@ export async function createStreets(ctx, extra = {}) {
   if (bands) bands[KIND] = bands[KIND] ? { ...band, ...bands[KIND] } : band;
   ctx.culling?.manage(tier);
   const walls = ctx.collision?.addWalls ? ctx.collision.addWalls(solidWalls(head.solids), 'street') : 0;
-  const lines = createStreetLines(ctx, head.far); // poles, wires and fences, seen from afar
+  const lines = await createStreetLines(ctx, head.far); // poles, wires and fences, seen from afar
   console.info(`[streets] ${tier.pack.cells} cells, ${head.solids?.length ?? 0} solids (${walls} walls), ${(bytes.length / 1e6).toFixed(1)} MB in memory`);
   return {
     tier, lines, solids: head.solids ?? [],

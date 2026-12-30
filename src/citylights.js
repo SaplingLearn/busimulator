@@ -31,7 +31,7 @@ import { lampSteps, hash01, lampSunk } from './citylights-place.js';
 import { LAMP_LOOKS, lampLookFor } from './lamp-looks.js';
 import { createLampPosts } from './lamp-models.js';
 import { CLOTH, HANG, chooseBanners } from './banner-art.js';
-import { atOnce, breathe, inSteps } from './baked.js';
+import { atOnce, baked, breathe, hasBaked, inSteps } from './baked.js';
 import { LAMPS as STATION_LAMPS } from './kenmore-station.js';
 import { GAS_LAMPS } from './gas-station.js';
 import { buildWindows } from './citylights-windows.js';
@@ -447,13 +447,14 @@ function lightMesh(base, material, cap, name) {
 /** Every lamp the game stands on the ground: placeLamps() with this file's tunables, without the plaza
  *  lanterns that would stand in the chapel's steps. Pure, so that tools/bake_streets.mjs finds the very same posts. */
 export const placeCityLamps = (...o) => atOnce(cityLampSteps(...o));
-function* cityLampSteps(groundData, footprints, net = null, surface = null) {
+function* cityLampSteps(groundData, footprints, net = null, surface = null, keep = false) {
   const placeT = {
     buildingClear: LAMPS.buildingClear, railClear: LAMPS.railClear, roadClear: LAMPS.roadClear,
     streetClasses: LAMPS.streetClasses, street: LAMPS.street, path: LAMPS.path,
     sunk: surface ? lampSunk(surface) : null, // surface: src/surface.js createSurface(...)
   };
-  const { lamps: placed } = yield* lampSteps(groundData, footprints, placeT, net);
+  const { lamps: placed } = keep && hasBaked('city-lamps') ? baked('city-lamps') : yield* lampSteps(groundData, footprints, placeT, net);
+  if (keep) baked('city-lamps', () => ({ lamps: placed })); // worked out at build time (src/baked.js)
   const chapelFp = CHAPEL.enabled ? footprints.find((f) => f.osm === CHAPEL.osm) : null;
   const chapel = chapelFp ? buildChapelFront(chapelFp.rings[0]) : null;
   if (chapel) {
@@ -480,7 +481,8 @@ export async function createCityLights(ctx) {
   scene.add(group);
 
   // ---- lamps ----
-  const { placed, chapel } = await inSteps(cityLampSteps(groundData, footprints, ctx.roadnet, ctx.surface));
+  const { placed, chapel } = await inSteps(cityLampSteps(groundData, footprints, ctx.roadnet, ctx.surface, true));
+  await breathe();
   ctx.decks?.lamps?.(placed); // lamps on bridges stand on their decks (src/streets/river-bridges.js)
   const S = LAMPS.street, P = LAMPS.path;
   const nL = placed.length;
@@ -513,6 +515,7 @@ export async function createCityLights(ctx) {
 
   await breathe();
   // light sources ("heads"): every lamp's lantern, then the extras (platforms, floodlights, chapel)
+  await breathe();
   const heads = []; // init-time only: { x, y, z, ang, kind, thr, lamp, light: LAMP_LIGHT name|null, lens:[s,h]|null, glow:size|null }
   placed.forEach((L, i) => {
     const highway = /^(motorway|trunk)/.test(L.cls);   // recorded lamps of the parkway and the turnpike
@@ -541,7 +544,7 @@ export async function createCityLights(ctx) {
 
   { // some stay bare: those that would hang deepest in a tree
     const trees = ctx.ground.treePlan?.trees ?? [];
-    for (const h of hung) h.deep = trees.reduce((most, t) => Math.max(most, t.w / 2 - Math.hypot(t.x - h.x, t.z - h.z)), -1);
+    for (const h of hung) { await breathe(); h.deep = trees.reduce((most, t) => Math.max(most, t.w / 2 - Math.hypot(t.x - h.x, t.z - h.z)), -1); }
     hung.sort((a, b) => a.deep - b.deep || a.i - b.i).length = Math.round(hung.length * S.bannerShare);
     chooseBanners(hung).forEach((d, k) => { banners[hung[k].i] = 1 + d; bannerY[hung[k].i] = lampY0[hung[k].i] + HANG.y + CLOTH.h / 2; });
   }

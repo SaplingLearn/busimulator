@@ -9,19 +9,21 @@
 //   { kind: 'bar', a: [x, y, z], b: [x, y, z], w, color }           a straight square bar (goals, masts, benches of src/sports-fields.js)
 //   { kind: 'face', p: [[x, y, z] x 4], color }                     a flat face, seen from both sides
 //   { kind: 'fence', a: [x, z], b: [x, z], y, h, bay, color, body }  body: share of the bay that looks filled (0 to 1)
+import { breathe } from './baked.js';
 import * as THREE from 'three';
 import { ChunkedBatch, splitGeometry } from './chunks.js';
 
 export const LINES = { square: 100, pole: 420, wire: 170, fence: 150, bar: 260, face: 320 }; // m: squares; seen to
 const NAMES = { pole: 'street-pole', wire: 'street-wire', fence: 'street-fence-far', bar: 'street-bar', face: 'street-face' };
 
-export function createStreetLines(ctx, list) {
+export async function createStreetLines(ctx, list) {
   if (!list?.length) return null;
   const B = Object.fromEntries(Object.keys(NAMES).map((k) => [k, build()]));
-  for (const e of list) DRAW[e.kind]?.(B[e.kind], e);
+  for (const e of list) { const pause = breathe(); if (pause) await pause; DRAW[e.kind]?.(B[e.kind], e); }
   const parts = [];
   for (const [k, b] of Object.entries(B)) {
     if (!b.pos.length) continue;
+    await breathe();
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
@@ -32,7 +34,7 @@ export function createStreetLines(ctx, list) {
   }
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   material.name = 'street-lines';
-  const batch = new ChunkedBatch(parts, material, 'street-lines');
+  const batch = await ChunkedBatch.make(parts, material, 'street-lines');
   batch.castShadow = false; batch.receiveShadow = false;
   ctx.scene.add(batch);
   const bands = ctx.culling?.tunables?.bands;

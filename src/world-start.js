@@ -25,7 +25,7 @@ import { createErrands } from './errands/index.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
 import { createForest } from './trees/forest.js';
-import { standTrees } from './stand-height.js';
+import { standSteps } from './stand-height.js';
 import { startNursery } from './trees/nursery.js';
 import { createDrift } from './drift.js';
 import { seasonNow } from './trees/season.js';
@@ -123,7 +123,7 @@ export async function* startRest(ctx) {
   errands.setVoice(happenings.say);
   yield ['happenings', happenings]; // club tables and whatever else goes on
   yield ['errands', errands]; // small jobs for people on the campus; their places are events too
-  standTrees(ground.treePlan.trees, ctx.decks); // on the bank: on its slope
+  await inSteps(standSteps(ground.treePlan.trees, ctx.decks)); // on the bank: on its slope
   if (ctx.renderer.render) { // (not where the world is baked: the trees' pictures need a graphics card)
     const beyond = ctx.beyond = await createBeyond(ctx, outside); // the town round the map; its trees stand in the same forest
     if (beyond) { scene.add(beyond.group); culling.manage(beyond.group); cityLights.addFar(beyond.lamps); }

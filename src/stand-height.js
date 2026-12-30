@@ -5,6 +5,7 @@
 //                              walk on, else the street under a deck) and the soil of a raised bed on it. A crown at the height
 //                              of a deck ends at the deck's side (t.w), as it does at a wall; t.tight: and is drawn as narrow as that
 //   intoDeck(t, decks)         { over: metres the crown reaches into a deck, gap: metres from the trunk to it, leg } or null
+import { atOnce } from './baked.js';
 import { soilY } from './raised-beds.js';
 
 const LEAF = 0.35, LEAST = 2.2; // m: how far twigs may reach over a parapet; the narrowest crown (a little less than treeAt() of src/trees/place.js gives)
@@ -20,8 +21,11 @@ export function intoDeck(t, decks) {
   }
   return worst;
 }
-export function standTrees(trees, decks) {
+export const standTrees = (trees, decks) => atOnce(standSteps(trees, decks));
+/** The same, for inSteps() (src/baked.js). */
+export function* standSteps(trees, decks) {
   for (const t of trees) {
+    yield;
     t.y = (decks ? decks.standY(t.x, t.z, 0) : 0) + soilY(t.x, t.z);
     if (!decks || t.kind === 'shrub') continue;
     const d = intoDeck(t, decks); if (d && d.over > LEAF) { t.w = Math.max(LEAST, 2 * (d.gap + LEAF)); t.tight = true; }

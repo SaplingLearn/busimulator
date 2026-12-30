@@ -1156,6 +1156,7 @@ function* track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack
   // (positions ESTIMATE: the survey does not place them)
   const secS = [];
   for (const pts of L.extras) {
+    yield;
     let a = Infinity, b = -Infinity;
     for (let k = 0; k < pts.length; k += 2) { const s = L.project(pts[k], pts[k + 1]).s; a = Math.min(a, s); b = Math.max(b, s); }
     for (const s of [a - T.sectionPad, b + T.sectionPad]) if (!secS.some((o) => Math.abs(o - s) < 15)) secS.push(s);
@@ -1163,6 +1164,7 @@ function* track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack
 
   // the wires as thin tubes near the camera, one geometry per span
   for (const sp of spans) {
+    yield;
     const B = new Builder();
     for (let k = 0; k + 1 < sp.C.length; k++) {
       B.beam(sp.C[k], sp.C[k + 1], T.contactTube, T.contactTube, col.wire, false);
@@ -1186,6 +1188,7 @@ function* track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack
   // road on one side to the first pole after it on the other, with a hanger down to each contact
   // wire it passes over (transit.json: "a web rather than a line")
   for (const g of L.gaps) {
+    yield;
     if (!g.kinds.includes('road')) continue;
     const before = {}, after = {};
     for (const side of [1, -1]) {

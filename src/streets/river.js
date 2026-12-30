@@ -13,6 +13,7 @@
 // the same (the Cambridge side, the map's east end) the bank is that much higher. The Muddy River and the pond, all
 // of whose ground is level, stay 1.05 m under it (WATER_HIGH).
 
+import { baked } from '../baked.js';
 import * as THREE from 'three';
 import { toWorld } from '../frame.js';
 import { FIN } from './mesh-kit.js';
@@ -140,8 +141,9 @@ export function* createRiver({ data, river, decks, K }) {
     edges.push({ ax, az, bx, bz, nx, nz, L, p, i: i / 2 });
   }
   const bankDist = (x, z) => { let d = 60; for (const e of edges) { const t = Math.max(0, Math.min(1, ((x - e.ax) * (e.bx - e.ax) + (z - e.az) * (e.bz - e.az)) / (e.L * e.L))); d = Math.min(d, hyp(e.ax + (e.bx - e.ax) * t - x, e.az + (e.bz - e.az) * t - z)); } return d; };
-  const wp = [], wd = [];
   const CELL = 40; // small cells: the sheet's distance to the bank is interpolated over them
+  const sheet = baked('river-sheet', () => { // both of these at build time: src/baked.js
+  const wp = [], wd = [];
   const seen = new Set();
   const sheets = [...polys.map((p) => [p.ring, p.big]), ...outer.map((r) => [r, true])].sort((a, b) => b[1] - a[1]);
   const ends = (big) => { let a = 1e9, b = -1e9; for (const [r, k] of sheets) if (k === big) for (let i = 1; i < r.length; i += 2) { a = Math.min(a, r[i]); b = Math.max(b, r[i]); } return [a, b]; };
@@ -149,7 +151,6 @@ export function* createRiver({ data, river, decks, K }) {
   for (const [r, big] of sheets) {
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); }
     for (let i = Math.floor(x0 / CELL); i * CELL < x1; i++) for (let j = Math.floor(z0 / CELL); j * CELL < z1; j++) {
-      yield;
       const k = `${i},${j}${big ? '' : ',h'}`; if (seen.has(k)) continue;
       const x = i * CELL, z = j * CELL; let hit = false;
       for (let a = 0; a <= 4 && !hit; a++) for (let b = 0; b <= 4 && !hit; b++) hit = wet(x + (a / 4) * CELL, z + (b / 4) * CELL);
@@ -159,8 +160,11 @@ export function* createRiver({ data, river, decks, K }) {
       for (const q of [0, 1, 2, 0, 2, 3]) { wp.push(c[q][0], levelOf(big), c[q][1]); wd.push(bankDist(...c[q])); }
     }
   }
+  const spots = []; for (const k of seen) { const [i, j] = k.split(',').map(Number); spots.push((i + 0.5) * CELL, (j + 0.5) * CELL); } // the middles of the squares
+  return { at: new Float32Array(wp), bank: new Float32Array(wd), spots };
+  });
   const wg = new THREE.BufferGeometry();
-  wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wg.setAttribute('aBank', new THREE.Float32BufferAttribute(wd, 1));
+  wg.setAttribute('position', new THREE.BufferAttribute(sheet.at, 3)); wg.setAttribute('aBank', new THREE.BufferAttribute(sheet.bank, 1));
   const water = new THREE.Mesh(wg, waterMaterial());
   water.name = 'river-water'; water.renderOrder = -8.45; water.matrixAutoUpdate = false; water.userData.noShadow = true;
 
@@ -193,11 +197,11 @@ export function* createRiver({ data, river, decks, K }) {
     earth: (h) => [[-0.8, -0.03, FIN.grass, 0x7f9c5c], [0, 0.0, FIN.grass, 0x7f9c5c], [0.9, -0.35, FIN.grass, 0x6f7d4c], [2.0, -h - 0.1, FIN.grass, 0x4f4a38], [2.8, -h - 0.85]],
   };
   {
+    const { px, w, h, x0, z0 } = baked('river-banks', () => {
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (const e of edges) { x0 = Math.min(x0, e.ax, e.bx); x1 = Math.max(x1, e.ax, e.bx); z0 = Math.min(z0, e.az, e.bz); z1 = Math.max(z1, e.az, e.bz); }
     x0 -= BANK_FAR; z0 -= BANK_FAR; const w = Math.ceil((x1 + BANK_FAR - x0) / BANK_CELL), h = Math.ceil((z1 + BANK_FAR - z0) / BANK_CELL), D = new Float32Array(w * h).fill(BANK_FAR), S = new Float32Array(w * h).fill(BANK_FAR);
     for (const e of edges) {
-      yield;
       const reach = BANK_FAR + 2, mx = (e.ax + e.bx) / 2, mz = (e.az + e.bz) / 2, off = EDGE[kindAt(e, mx, mz)](rim(e, mx, mz) - levelOf(e.p.big));
       const c0 = Math.max(0, Math.floor((Math.min(e.ax, e.bx) - reach - x0) / BANK_CELL)), c1 = Math.min(w - 1, Math.ceil((Math.max(e.ax, e.bx) + reach - x0) / BANK_CELL));
       const r0 = Math.max(0, Math.floor((Math.min(e.az, e.bz) - reach - z0) / BANK_CELL)), r1 = Math.min(h - 1, Math.ceil((Math.max(e.az, e.bz) + reach - z0) / BANK_CELL));
@@ -209,11 +213,12 @@ export function* createRiver({ data, river, decks, K }) {
     }
     const px = new Uint8Array(w * h * 2), cut = (v) => Math.round(255 * Math.max(0, Math.min(1, v)));
     for (let i = 0; i < w * h; i++) {
-      if (!(i & 2047)) yield;
       const x = x0 + (i % w + 0.5) * BANK_CELL, z = z0 + (Math.floor(i / w) + 0.5) * BANK_CELL, dry = D[i] === BANK_FAR && !wet(x, z);
       const past = x < minX + BANK_CELL || x > maxX - BANK_CELL || z < minZ + BANK_CELL || z > maxZ - BANK_CELL; // open water at the edge of the map: the river goes on (src/beyond.js)
       px[i * 2] = dry ? (past ? 255 : 0) : cut((S[i] - BANK_LOW) / (BANK_FAR - BANK_LOW)); px[i * 2 + 1] = dry ? 0 : cut(D[i] / BANK_FAR);
     }
+    return { px, w, h, x0, z0 };
+    });
     const t = new THREE.DataTexture(px, w, h, THREE.RGFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
     bankUniforms.uBankMap.value = t; bankUniforms.uBankBox.value.set(x0, z0, 1 / (w * BANK_CELL), 1 / (h * BANK_CELL));
     /** Metres to the water's edge at (x, z), 0 on land. */
@@ -376,7 +381,7 @@ export function* createRiver({ data, river, decks, K }) {
   }
 
   // where there is water to be seen: middles of the sheet's cells, for switching mask and sheet off
-  const spots = []; for (const k of seen) { const [i, j] = k.split(',').map(Number); spots.push((i + 0.5) * CELL, (j + 0.5) * CELL); }
+  const { spots } = sheet;
   return { maskMesh, water, walls, levelAt: (z) => levelOf(z < WATER_PART), edges, level, wet, covered, spots, nearBank, kindAt, reach: CELL * 0.6 };
 }
 

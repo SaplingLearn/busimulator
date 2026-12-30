@@ -11,6 +11,7 @@ import { bindGlassSky, loadRooms } from './building-glass.js';
 import { setMaxTextureSize } from './atlas.js';
 import { warmUp } from './warm-up.js';
 import { loadProps } from './props.js';
+import { personGeometry } from './character.js';
 import { loadCollision } from './collision.js';
 import { createPlayer } from './player.js';
 import { createCheat } from './cheat.js';
@@ -241,6 +242,7 @@ const { buildings, ground, collision } = ctx;
 stage('world-files');
 
 if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
+for (const lod of [0, 1]) { personGeometry(lod); await screen.breath(); } // (kept: the player's body is made of them)
 const player = ctx.player = createPlayer({ scene, camera, domElement: canvas, collision });
 createCheat({ player });
 player.setBodies((x, z, r) => ctx.obstacles.blocked(x, z, r, KIND.player, player.position.y) >= 0); // (no parked bike is rolled out into a car)
