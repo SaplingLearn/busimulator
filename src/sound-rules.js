@@ -11,7 +11,7 @@ export const dullAt = (d, inside) => (inside ? 620 : clamp(15000 - d * 170, 1800
 /** How much higher something sounds that comes nearer at v m/s (the real thing, a little less of it). */
 export const doppler = (v) => 1 + clamp(v, -30, 30) / 343 * 0.8;
 
-export const LIMIT = { holds: 8, hits: 6, music: 12 }; // voices at once: things that go on, things that happen, notes: 26
+export const LIMIT = { holds: 10, hits: 6, music: 12 }; // voices at once: things that go on, things that happen, notes: 28
 export const EVERY = 0.1; // s between two looks round
 
 // ---- when it pleases ---------------------------------------------------------------------------------------------------------------
@@ -21,7 +21,7 @@ export const pause = (mean, random = Math.random) => mean * clamp(-Math.log(1 - 
 /** The same from the least and the usual most of a table; both alike: exactly so (a clock). */
 export const gap = (lo, hi, random = Math.random) => (lo === hi ? lo : lo + pause((hi - lo) * 0.6, random));
 /** Noises that go on: after some seconds they melt into another part of themselves, so that no two stretches are the same (src/sound-engine.js). What has a beat of its own, an engine or a tune, is left as it is. */
-export const MELTS = new Set(['air', 'leaves', 'river', 'fountain', 'crickets', 'tyre_dry', 'tyre_wet', 'bike_tyre', 'bike_brick', 'bike_chain', 'wind_fly', 'wind_fast', 'room_quiet', 'room_air', 'pool', 'fire', 'crowd', 'claps', 'skates']);
+export const MELTS = new Set(['air', 'leaves', 'river', 'fountain', 'crickets', 'tyre_dry', 'tyre_wet', 'tyre_brick', 'tyre_grass', 'car_skid', 'bike_tyre', 'bike_brick', 'bike_chain', 'wind_fly', 'wind_fast', 'room_quiet', 'room_air', 'pool', 'fire', 'crowd', 'claps', 'skates']);
 
 // ---- what is remembered ------------------------------------------------------------------------------------------------------
 export const KEY = 'busimulator.sound', DEFAULT = { music: 0.35, effects: 0.6, mute: false };
@@ -45,7 +45,7 @@ export const CAR = 3, BUS = 4; // (KIND in src/obstacles.js)
 /** What a passing vehicle sounds like: src/sound.js gives each one voice, the one that is loudest at that speed. half: half its length, m. */
 export function vehicle(kind, half, v, wet, seed, out) {
   const big = kind === BUS || half > 3.4;
-  if (big) { out.name = v < 1 ? 'diesel_idle' : 'diesel_run'; out.rate = v < 1 ? 1 : 0.72 + 0.32 * gears(v, 3.6); out.gain = v < 1 ? 0.5 : 0.8; out.ref = 5; out.far = 85; } else if (v < 2.5) { out.name = seed % 5 === 0 ? 'car_electric' : 'car_idle'; out.rate = (0.92 + (seed % 7) * 0.03) * (1 + v * 0.12); out.gain = seed % 5 === 0 ? 0.12 : 0.3; out.ref = 3; out.far = 26; } else { out.name = wet > 0.3 ? 'tyre_wet' : 'tyre_dry'; out.rate = 0.62 + v * 0.045; out.gain = clamp(v / 14, 0.15, 1) * 0.85; out.ref = 4; out.far = 70; }
+  if (big) { out.name = v < 1 ? 'diesel_idle' : 'diesel_run'; out.rate = v < 1 ? 1 : 0.72 + 0.32 * gears(v, 3.6); out.gain = v < 1 ? 0.5 : 0.8; out.ref = 5; out.far = 85; } else if (v < 2.5) { out.name = seed % 5 === 0 ? 'car_electric' : 'car_idle'; out.rate = (0.92 + (seed % 7) * 0.03) * (1 + v * 0.12); out.gain = seed % 5 === 0 ? 0.12 : 0.22; out.ref = 3; out.far = 26; } else { out.name = wet > 0.3 ? 'tyre_wet' : 'tyre_dry'; out.rate = 0.62 + v * 0.045; out.gain = clamp(v / 14, 0.15, 1) * 0.85; out.ref = 4; out.far = 70; }
   return out;
 }
 /** The freewheel's ticks follow the wheel (20 teeth, 2.1 m round): which of the three, and how much faster or slower than it was made. */
@@ -54,6 +54,36 @@ export function freewheel(v, out) { const n = (v / 2.1) * 20, i = n < 18 ? 0 : n
 export const TYRES = { pave: ['bike_tyre', 0.2, 9000], brick: ['bike_brick', 0.26, 5000], grass: ['bike_tyre', 0.3, 1500], gravel: ['bike_brick', 0.34, 9000] };
 /** Up through the gears: 0.6 after a change .. 1.6 before the next. */
 export function gears(v, each = 4.4) { const g = Math.floor(v / each); return 0.6 + (v / each - g) * (g ? 0.75 : 1) + (g ? 0.25 : 0); }
+
+/** A car's tyres by the ground: sound, how loud at full speed; and how much they cry when they slide. */
+export const WHEELS = { pave: ['tyre_dry', 0.5, 1], brick: ['tyre_brick', 0.55, 0.9], gravel: ['tyre_brick', 0.7, 0.15], grass: ['tyre_grass', 0.62, 0.08] };
+const RATIO = [22, 12.5, 8.5, 6.2], IDLE = 26; // firings of the motor for each metre, by gear; a second when it stands
+/**
+ * The gearbox of the player's car. step(dt, v, gas 0..1) -> revs: firings a second. Under load it shifts late, else early; while it shifts the motor hangs free.
+ * load: how hard it pulls, 0..1. The three stretches of sound around it: `mix(revs, out)`.
+ */
+export function createGearbox() {
+  const G = { gear: 0, revs: IDLE, load: 0, shift: 0, shifts: 0,
+    step(dt, v, gas) {
+      const f = v * RATIO[G.gear], up = 66 + 46 * gas, down = 34 + 10 * gas; G.shift = Math.max(0, G.shift - dt);
+      if (!G.shift && f > up && G.gear < 3) { G.gear++; G.shift = 0.28; G.shifts++; } else if (!G.shift && f < down && G.gear && v * RATIO[G.gear - 1] < up - 8) { G.gear--; G.shift = 0.2; }
+      const slip = G.gear ? 0 : 30 * gas * (1 - smooth(1.5, 4, v)), want = Math.max(IDLE + slip, v * RATIO[G.gear]); // (from standing the clutch slips: it turns faster than the wheels)
+      G.revs += (want - G.revs) * (1 - Math.exp(-dt * (want > G.revs ? 9 : 11))); G.load += ((G.shift > 0.08 ? 0 : gas) - G.load) * (1 - Math.exp(-dt * 12)); return G.revs;
+    },
+    reset() { G.gear = 0; G.revs = IDLE; G.load = 0; G.shift = 0; } };
+  return G;
+}
+const STRETCH = [['car_idle', 26], ['car_low', 48], ['car_mid', 86], ['car_high', 140]];
+/** Which two recordings of the motor, how much of each (equal power) and how fast. */
+export function motorAt(revs, out) {
+  let i = 0; while (i < 2 && revs > STRETCH[i + 1][1]) i++; const a = STRETCH[i], b = STRETCH[i + 1], u = clamp((Math.log(revs / a[1]) / Math.log(b[1] / a[1]) - 0.2) / 0.6, 0, 1);
+  out.a = a[0]; out.b = b[0]; out.ga = Math.cos(u * 1.5708); out.gb = Math.sin(u * 1.5708); out.ra = revs / a[1]; out.rb = revs / b[1]; return out;
+}
+/** How much the tyres slide, 0..1. v m/s, turn rad/s; gas, brake 0..1, hard: with Shift; hand: the hand brake. */
+export function slide(v, turn, { gas = 0, brake = 0, hand = false, hard = false }) {
+  const side = smooth(4.3, 6.4, Math.abs(turn) * v) * smooth(3.5, 7, v), stop = Math.max(brake * smooth(5.5, 12.5, v), hand ? smooth(1.5, 6, v) : 0), go = gas * (hard ? 0.8 : 0.3) * (v > 0.05 ? 1 - smooth(1.6, 3.6, v) : 0);
+  return Math.min(1, Math.max(side * 0.7, stop, go) + 0.3 * Math.min(side, stop));
+}
 
 // ---- doors ---------------------------------------------------------------------------------------------------------------------
 /** By its leaf (tools/interiors/kit: '~leaf|<kind>|...', '~slide...') and what it leads to. */
