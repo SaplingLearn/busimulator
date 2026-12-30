@@ -140,10 +140,12 @@ export function createDriving(ctx, { traffic, people = null }) {
 
   // ---- driving -------------------------------------------------------------------------------------------------------------
   function step(dt) {
-    const W = P.held('KeyW'), S = P.held('KeyS'), hand = P.held('Space'), quick = P.held('ShiftLeft') || P.held('ShiftRight'), side = (P.held('KeyA') ? 1 : 0) - (P.held('KeyD') ? 1 : 0), v0 = mine.v;
+    // (a thumb on the stick, src/touch.js: anywhere but down is gas, so that one can steer hard and still roll; down brakes and backs)
+    const T0 = P.stick, by = T0?.on && Math.hypot(T0.x, T0.y) > 0.12, W = by ? T0.y > -0.4 : P.held('KeyW'), S = by ? T0.y <= -0.4 : P.held('KeyS'), hand = P.held('Space');
+    const quick = by ? T0.run : P.held('ShiftLeft') || P.held('ShiftRight'), side = by ? -Math.sign(T0.x) * Math.min(1, Math.abs(T0.x) * 1.15) : (P.held('KeyA') ? 1 : 0) - (P.held('KeyD') ? 1 : 0), v0 = mine.v;
     let v = v0; const top = quick ? DRIVE.fast : DRIVE.top;
     if (noteT > 0) noteT -= dt;
-    if (W && !P.held('KeyE')) wantOut = false;
+    if (W && !by && !P.held('KeyE')) wantOut = false;
     const slow = (a) => { v = Math.abs(v) <= a * dt ? 0 : v - Math.sign(v) * a * dt; };
     let braking = false;
     if (wantOut) { slow(DRIVE.brake); braking = true; }

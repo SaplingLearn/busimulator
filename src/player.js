@@ -227,6 +227,9 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   const keys = new Set();
   let dragging = false;
   const held = (codes) => codes.some((c) => keys.has(c));
+  const stick = { on: false, x: 0, y: 0, run: false }; // a thumb instead of the keys (src/touch.js): x right, y ahead, together at most 1
+  const sideways = () => (stick.on ? stick.x : (held(KEY_RIGHT) ? 1 : 0) - (held(KEY_LEFT) ? 1 : 0)), forth = () => (stick.on ? stick.y : (held(KEY_FORWARD) ? 1 : 0) - (held(KEY_BACK) ? 1 : 0));
+  const quick = () => (stick.on ? stick.run : held(KEY_RUN));
   const isLocked = () => doc.pointerLockElement === domElement;
   const typingIn = (el) => !!el && (el.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? '') && el.type !== 'radio')); // (the start menu's choices are radio buttons)
 
@@ -258,7 +261,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (e.code === 'MetaLeft' || e.code === 'MetaRight') keys.clear();
   }
   let lookSpeed = 1; // of the mouse: the settings (src/menu.js)
-  function releaseAll() { keys.clear(); dragging = false; }
+  function releaseAll() { keys.clear(); dragging = false; stick.on = false; }
   function onVisibility() { if (doc.hidden) releaseAll(); }
 
   function requestLock() {
@@ -330,9 +333,9 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     noLanding = Math.max(0, noLanding - dt);
     if (fly === FLY_FALL) flyVel.y = Math.max(-FALL_MAX, flyVel.y - FALL * dt);
     else {
-      const ix = (held(KEY_RIGHT) ? 1 : 0) - (held(KEY_LEFT) ? 1 : 0), iz = (held(KEY_FORWARD) ? 1 : 0) - (held(KEY_BACK) ? 1 : 0);
+      const ix = sideways(), iz = forth();
       const iy = (keys.has(KEY_RISE) ? 1 : 0) - (held(KEY_RUN) ? 1 : 0);
-      if (!held(KEY_FORWARD)) flyFast = false;
+      if (stick.on) flyFast = stick.run; else if (!held(KEY_FORWARD)) flyFast = false;
       const n = (flyFast ? FLY_FAST : FLY_SPEED) / Math.max(1, Math.hypot(ix, iz)), s = Math.sin(lookYaw), c = Math.cos(lookYaw), k = damp(FLY_RATE, dt);
       flyVel.x += ((-s * iz + c * ix) * n - flyVel.x) * k;
       flyVel.z += ((-c * iz - s * ix) * n - flyVel.z) * k;
@@ -431,16 +434,15 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     return true;
   }
   function updateMovement(dt) {
-    // wish direction from the keys, relative to where the camera looks
-    const ix = (held(KEY_RIGHT) ? 1 : 0) - (held(KEY_LEFT) ? 1 : 0);
-    const iz = (held(KEY_FORWARD) ? 1 : 0) - (held(KEY_BACK) ? 1 : 0);
+    // wish direction from the keys, relative to where the camera looks; a stick pushed a little way walks slower
+    const ix = sideways(), iz = forth();
     let wantX = 0, wantZ = 0;
     const moving = ix !== 0 || iz !== 0;
     if (moving) {
-      const n = 1 / Math.hypot(ix, iz);
+      const push = Math.hypot(ix, iz), n = Math.min(1, push) / push;
       const s = Math.sin(lookYaw), c = Math.cos(lookYaw);
       // forward = (-s, -c), right = (c, -s)
-      const speed = held(KEY_RUN) ? indoors?.run ?? RUN_SPEED : indoors?.walk ?? WALK_SPEED;
+      const speed = quick() ? indoors?.run ?? RUN_SPEED : indoors?.walk ?? WALK_SPEED;
       wantX = (-s * iz + c * ix) * n * speed;
       wantZ = (-c * iz - s * ix) * n * speed;
     }
@@ -649,8 +651,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   }
 
   function rideBike(dt, h) {
-    const ix = (held(KEY_RIGHT) ? 1 : 0) - (held(KEY_LEFT) ? 1 : 0);
-    const iz = (held(KEY_FORWARD) ? 1 : 0) - (held(KEY_BACK) ? 1 : 0);
+    const ix = sideways(), iz = forth();
     const has = (ix !== 0 || iz !== 0) && !wantOff;
     const wb = (RIDE.rearAxleZ - RIDE.frontAxleZ) * h;
     let diff = 0;                    // from the bike's heading to where the keys point
@@ -663,7 +664,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     bY = pos.y;
     const limit = has ? turnLimit(pace.pace, diff) : Infinity;
     pace.v = bSpeed;
-    bSpeed = pace.step(dt, has, held(KEY_RUN), wantOff || (Math.abs(diff) > 2 && bSpeed > limit) ? PACE.brake : 0, limit, bGrade);
+    bSpeed = pace.step(dt, has, quick(), wantOff || (Math.abs(diff) > 2 && bSpeed > limit) ? PACE.brake : 0, limit, bGrade);
     const pedalling = pace.pedals || (pace.pace.fixed && bSpeed > 1);
     // steering toward it, with less lock the faster the bike goes
     const lock = Math.min(BIKE_STEER_MAX, Math.atan(BIKE_LATERAL * wb / Math.max(0.01, bSpeed * bSpeed)));
@@ -968,7 +969,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     get yaw() { return yaw; },
     set yaw(v) { yaw = wrapAngle(v); object.rotation.y = yaw; },
     /** Current speed over the ground, m/s. */
-    get speed() { return vel.length(); }, get pushing() { return held(KEY_FORWARD) || held(KEY_BACK) || held(KEY_LEFT) || held(KEY_RIGHT); },
+    get speed() { return vel.length(); }, get pushing() { return stick.on ? !!(stick.x || stick.y) : held(KEY_FORWARD) || held(KEY_BACK) || held(KEY_LEFT) || held(KEY_RIGHT); },
     /** The same as a vector: x and z (as y), m/s. */
     get velocity() { return vel; }, get rings() { return rings; },
     /** Where the camera looks (same convention as yaw) and how high it sits, radians. */
@@ -997,7 +998,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** make(inner) -> the car's side of it (src/driving.js); `car` is that while the player is at the wheel, else null. */
     setCar(make) {
       car = make({
-        pos, vel, held: (code) => keys.has(code), damp,
+        pos, vel, held: (code) => keys.has(code), stick, damp,
         get yaw() { return yaw; }, set yaw(v) { turnRate = 0; yaw = wrapAngle(v); object.rotation.y = yaw; },
         get lookYaw() { return lookYaw; }, set lookYaw(v) { lookYaw = v; }, get lookPitch() { return lookPitch; }, set lookPitch(v) { lookPitch = v; }, get lookIdle() { return lookIdle; },
         get zoom() { return zoom; }, set zoom(v) { zoom = v; },
@@ -1019,6 +1020,14 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     characterReady: null,
     /** Let go of every key that is held, as when the window loses the focus (a page over the game: src/passport-book.js); take the mouse again. */
     release: releaseAll, lock: requestLock,
+    // Fingers (src/touch.js). steer({ x, y, run }): where the thumb pushes, null: it is gone. turn(): the view, in radians, times the look
+    // speed of the settings; by itself: it follows him, nobody has looked. hold(): a key of the air that is a button there.
+    steer(to) { stick.on = !!to; if (to) { stick.x = to.x; stick.y = to.y; stick.run = !!to.run; } },
+    turn(by, up, itself = false) { const k = itself ? 1 : lookSpeed; lookYaw += by * k; lookPitch = clamp(lookPitch + up * k, CAM_MIN_PITCH, CAM_MAX_PITCH); if (!itself) lookIdle = 0; },
+    zoomBy(f) { zoom = clamp(zoom * f, CAM_MIN_DISTANCE, CAM_MAX_DISTANCE); },
+    hold(code, down) { if (down) keys.add(code); else keys.delete(code); },
+    /** The line at the foot of the screen, '' for none. */
+    get hint() { return hintShown; },
     get lookSpeed() { return lookSpeed; }, set lookSpeed(v) { lookSpeed = clamp(v || 1, 0.1, 5); },
     /** Put the character in an idle pose ('auto' = stand / walk / run from speed; 'wait', 'phone', 'sit', 'ride'). */
     setPose(name) { character?.setPose(name); },

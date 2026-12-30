@@ -238,7 +238,7 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
           state = 'in';
           screen.hidden = true;
           enter.blur();
-          if (e !== 'auto') try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* refused: dragging still works */ }
+          if (e !== 'auto' && !document.body.classList.contains('touch')) try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* refused: dragging still works */ }
           ok();
         };
         if (auto) { come('auto'); return; }

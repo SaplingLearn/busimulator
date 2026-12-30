@@ -1,0 +1,31 @@
+/* What a phone or a tablet shows over the game (src/touch.js): the stick, the buttons, two words for who is new. In the one look of docs/ui.md: soft plates,
+   the thing one is most likely to want white. body.touch: fingers play. Nothing here is hit but the buttons; the picture behind takes the rest. */
+#view { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#touch { --thumb: max(16px, env(safe-area-inset-bottom)); --edge: max(16px, env(safe-area-inset-right)); position: fixed; inset: 0; z-index: 2; pointer-events: none; color: var(--ui-ink); font: 500 var(--ui-em)/1.3 var(--ui-font); -webkit-user-select: none; user-select: none; }
+#touch[hidden], #touch [hidden] { display: none; } body:has(#loading:not([hidden])) #touch { display: none; }
+#touch p { margin: 0; }
+
+#touch .ring { position: absolute; left: calc(max(16px, env(safe-area-inset-left)) + 60px); top: calc(100% - var(--thumb) - 92px); width: 104px; height: 104px; margin: -52px 0 0 -52px; box-sizing: border-box; border-radius: 50%; background: rgba(var(--ui-dark), .2); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .42); opacity: .75; transition: opacity var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
+#touch .ring.on { opacity: 1; background: rgba(var(--ui-dark), .34); } #touch .ring.run { background: rgba(255, 255, 255, .3); }
+#touch .knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(255, 255, 255, .86); }
+#touch .tell { padding: .3em .9em; font-weight: 700; white-space: nowrap; background: var(--ui-sheet); border-radius: var(--ui-round); }
+#touch .ring .tell { position: absolute; left: 50%; bottom: calc(100% + 10px); translate: -50% 0; } #touch .tell.look { position: absolute; right: var(--edge); top: 56%; }
+#touch:is(.knows-walk .walk, .knows-look .look), #touch.knows-walk .tell.walk, #touch.knows-look .tell.look { display: none; }
+
+#touch .side { position: absolute; right: var(--edge); bottom: calc(var(--thumb) + 26px); display: flex; flex-direction: column; align-items: flex-end; gap: 12px; max-width: min(62vw, 22em); }
+#touch :is(.acts, .more) { display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: 10px; } #touch :is(.acts, .more):empty { display: none; }
+#touch button { min-width: 52px; min-height: 52px; box-sizing: border-box; padding: .5em 1.2em; font: inherit; font-size: 1.1em; font-weight: 700; line-height: 1.15; color: var(--ui-ink); background: var(--ui-sheet); border: 0; border-radius: 26px; pointer-events: auto; touch-action: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; transition: scale var(--ui-time) var(--ui-ease); }
+#touch button.first { color: var(--ui-play-ink); background: var(--ui-play); } #touch button.held { scale: .94; background: rgba(var(--ui-dark), .95); } #touch button.first.held { background: #dce6f0; }
+#touch button.round { width: 58px; height: 58px; padding: 0; border-radius: 50%; } #touch svg { display: block; width: 26px; height: 26px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+#touch .line { position: absolute; left: 50%; bottom: calc(var(--thumb) + 26px); translate: -50% 0; width: max-content; max-width: 36vw; padding: .5em 1.2em; box-sizing: border-box; text-align: center; background: var(--ui-sheet); border-radius: var(--ui-round); }
+
+/* what lies there for a keyboard makes room: the hint is the button, the map stands beside the menu, words come above the thumbs */
+body.touch #hint, body.touch :is(#menu-open, #overview-button, #overview, #found, #passport) kbd { display: none; }
+body.touch #menu-open { min-height: 44px; padding: .45em 1.2em; right: max(12px, env(safe-area-inset-right)); }
+body.touch:not(:has(#overview:not([hidden]))) #overview-button { top: 12px; bottom: auto; right: calc(max(12px, env(safe-area-inset-right)) + 5.6em); min-width: 44px; min-height: 44px; padding: .45em .8em; } body.touch:not(:has(#overview:not([hidden]))) #overview-button span { display: none; }
+body.touch #errand { left: max(12px, env(safe-area-inset-left)); max-width: calc(100vw - 13em); }
+body.touch #say { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 26px); left: 24vw; right: 34vw; }
+@media (max-aspect-ratio: 1/1) { /* held upright: the words above both thumbs */
+  #touch .line { bottom: calc(var(--thumb) + 178px); max-width: calc(100vw - 32px); } #touch .side { max-width: 58vw; }
+  body.touch #say { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 178px); left: 12px; right: 12px; }
+}

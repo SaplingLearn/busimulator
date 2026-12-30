@@ -28,6 +28,7 @@ import { cameBack, comeBack, keptIndices, letGo, letGoPixels, letGoSteps, watchU
 import { createPassport } from './passport.js';
 import { createPassportBook } from './passport-book.js';
 import { createOverview } from './overview.js';
+import { createTouch } from './touch.js';
 import { EVENTS } from './happenings/all.js';
 import { ERRANDS } from './errands/all.js';
 import { ENCOUNTERS } from './encounters/all.js';
@@ -59,6 +60,8 @@ import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js
 // close-up screenshots of facade detail).
 const UPSCALE_SMOOTH = true;   // true: bilinear upscale, false: hard pixels
 const MAX_CANVAS_DPR = 2;
+// The lens, from the top of the picture to its foot, in degrees. Held upright a phone would show 30 of them from side to side: then it opens further.
+const FOV = 60, UPRIGHT = { below: 0.8, fov: 72 }; // below: width to height
 
 // Quality presets: ?quality=low|medium|high|ultra, the Q key cycles them (remembered in
 // localStorage), shown in the F3 overlay.
@@ -168,7 +171,7 @@ const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !para
 canvas.addEventListener('webglcontextlost', () => { if (quality.source === 'auto') store.set(oneLower(quality.name), QUALITY_LOWERED_KEY); });
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 6000);
+const camera = new THREE.PerspectiveCamera(FOV, 1, 0.3, 6000);
 
 
 // ---- Offscreen low-res target + upscale pass -------------------------------------------------
@@ -205,7 +208,7 @@ function resize() {
   blitMaterial.needsUpdate = true;
   ao.attach(shaded ? target : null, quality.preset);
   picture.attach(target, quality.preset);
-  camera.aspect = w / h;
+  camera.aspect = w / h; camera.fov = w / h < UPRIGHT.below ? UPRIGHT.fov : FOV;
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
@@ -297,6 +300,9 @@ passport.on((w) => { if (w === null) records.clear(); });
 const book = unasked ? null : createPassportBook({ passport, wardrobe, records, today, secrets: SECRETS, player, clock: ctx.clock, errands: ERRANDS, encounters: ENCOUNTERS, firsts: FIRSTS, ready: () => playing && !overview?.isOpen });
 // the view from above, where places can be clicked (M). Nothing of it is there before it is opened, but its button
 const overview = unasked ? null : createOverview({ ctx, systems, passport, events: EVENTS, errands: ERRANDS, ready: () => playing && !book?.isOpen });
+const menuScreen = document.getElementById('loading');
+// played with fingers: a stick, a view to drag, buttons for what the hints offer
+const touch = unasked ? null : createTouch({ player, canvas, shut: () => !playing || !menuScreen.hidden || overview.isOpen || book.isOpen });
 
 /**
  * What a late system puts into the scene waits outside it until the system is whole; its shaders are asked for (the
@@ -549,6 +555,7 @@ function tick(now) {
 
   ctx.clock.update(dt);
   systems.ride?.carry(dt); // the trolley he is in is where it is now, and he with it
+  touch?.update(dt);
   player.update(dt);
   // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
   const inside = systems.interiors?.inside;
