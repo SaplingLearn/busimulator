@@ -6,6 +6,7 @@
 // What was let go cannot be sent a second time: when the browser takes the graphics away and gives them back
 // (webglcontextrestored) the page has to start anew, see comeBack().
 import * as THREE from 'three';
+import { atOnce } from './baked.js';
 
 /** Meshes under this many bytes are not worth it. */
 const LEAST = 100_000;
@@ -26,23 +27,27 @@ export function watchUploads() {
 
 const bytesOf = (g) => { let n = g.index?.array.byteLength ?? 0; for (const a of Object.values(g.attributes)) n += a.array?.byteLength ?? 0; return n; };
 /** Lets go of everything fixed under `root`, but for what `keep(object)` says: at once what has been sent, the rest as soon as it is. Returns the bytes. */
-export function letGo(root, keep = () => false) {
+export const letGo = (...o) => atOnce(letGoSteps(...o));
+/** The same, for inSteps() (src/baked.js). */
+export function* letGoSteps(root, keep = () => false) {
   let bytes = 0;
-  const done = new Set();
-  root.traverse((o) => {
+  const done = new Set(), all = [];
+  root.traverse((o) => { if (o.isMesh) all.push(o); });
+  for (const o of all) {
+    yield;
     const g = o.geometry;
-    if (!o.isMesh || !g || done.has(g) || o.isSkinnedMesh || o.userData.grows || keep(o) || o.material?.wireframe) return;
+    if (!o.isMesh || !g || done.has(g) || o.isSkinnedMesh || o.userData.grows || keep(o) || o.material?.wireframe) continue;
     done.add(g);
-    const all = [...Object.values(g.attributes), ...(g.index ? [g.index] : [])];
-    if (all.some((a) => !a.isBufferAttribute || a.isInstancedBufferAttribute || a.usage !== THREE.StaticDrawUsage || a.onUploadCallback !== THREE.BufferAttribute.prototype.onUploadCallback)) return;
+    const arrays = [...Object.values(g.attributes), ...(g.index ? [g.index] : [])];
+    if (arrays.some((a) => !a.isBufferAttribute || a.isInstancedBufferAttribute || a.usage !== THREE.StaticDrawUsage || a.onUploadCallback !== THREE.BufferAttribute.prototype.onUploadCallback)) continue;
     const n = bytesOf(g);
-    if (n < LEAST) return;
+    if (n < LEAST) continue;
     // three.js would work these out at the first picture
-    if (o.isBatchedMesh && o._geometryInfo) for (let i = 0; i < o._geometryInfo.length; i++) { if (o._geometryInfo[i].active) { o.getBoundingBoxAt(i, box); o.getBoundingSphereAt(i, ball); } }
+    if (o.isBatchedMesh && o._geometryInfo) for (let i = 0; i < o._geometryInfo.length; i++) { if (!(i & 63)) yield; if (o._geometryInfo[i].active) { o.getBoundingBoxAt(i, box); o.getBoundingSphereAt(i, ball); } }
     else if (!g.boundingSphere) g.computeBoundingSphere(); // (whatever this object says: another may share the geometry, or ask later)
-    for (const a of all) { if (sent.has(a)) drop(a); else leave.add(a); }
+    for (const a of arrays) { if (sent.has(a)) drop(a); else leave.add(a); }
     bytes += n;
-  });
+  }
   return bytes;
 }
 

@@ -19,12 +19,12 @@ import { createPlayer } from './player.js';
 import { createCheat } from './cheat.js';
 import { transitClock } from './transit.js';
 import { startFirst, startRest } from './world-start.js';
-import { breathe, setBreath } from './baked.js';
+import { breathe, inSteps, setBreath } from './baked.js';
 import { createLoading } from './loading.js';
 import './ui.css'; // docs/ui.md
 import { createMenu } from './menu.js';
 import { createSoundSettings } from './sound-settings.js';
-import { cameBack, comeBack, letGo, letGoPixels, watchUploads } from './let-go.js';
+import { cameBack, comeBack, letGo, letGoPixels, letGoSteps, watchUploads } from './let-go.js';
 import { createPassport } from './passport.js';
 import { createPassportBook } from './passport-book.js';
 import { createOverview } from './overview.js';
@@ -306,7 +306,6 @@ async function theRest() {
   stage('later-files');
   for await (const [name, system] of startRest(ctx)) await join(name, system);
   await join('street-solids');
-  setBreath(null);
   delete scene.add; // three.js's own again
   keepAmbientAlpha(scene);
   askShaders(scene); // whatever has changed since it joined
@@ -325,7 +324,7 @@ const SETTLE = { turns: 6, still: 3, most: 20 };
  * The first picture of everything would send 300 MB to the graphics card at once, a second in which nothing answers. So
  * the big meshes stay out of the pictures behind the loading screen until it is their turn, some MB at each picture.
  */
-const SEND = { first: 12e6, least: 6e6, most: 80e6, quick: 30, slow: 80, mesh: 1e6 }, NOWHERE = 1 << 30; // bytes at a time (more after a picture that took less than `quick` ms, less after one over `slow`); what a mesh counts for besides its own; a layer that no camera sees
+const SEND = { first: 12e6, least: 6e6, most: 80e6, quick: 30, slow: 80, mesh: 2e5 }, NOWHERE = 1 << 30; // bytes at a time (more after a picture that took less than `quick` ms, less after one over `slow`); what a mesh counts for besides its own; a layer that no camera sees
 function holdBack() {
   const queue = [];
   scene.traverse((o) => {
@@ -354,8 +353,9 @@ async function settle() {
   const tiers = [buildings.close, systems.streets?.tier].filter(Boolean), usual = tiers.map((t) => [t.tune.budgetMs, t.tune.budgetQuads]);
   for (const t of tiers) { t.last.setFromMatrixPosition(camera.matrixWorld); t.tune.budgetMs = 8; t.tune.budgetQuads = 40_000; }
   while (more()) await nextPicture();
+  mark('sent');
   for (let i = 1; i < SETTLE.turns; i++) { turn = (i * 2 * Math.PI) / SETTLE.turns; await nextPicture(); }
-  turn = 0;
+  turn = 0; mark('looked-round');
   const end = performance.now() + SETTLE.most * 1000, coming = () => (buildings.close?.numbers.waiting ?? 0) + (systems.streets?.tier.numbers.waiting ?? 0) > 0;
   for (let still = 0; still < SETTLE.still;) { await nextPicture(); still = ctx.life?.empty || (coming() && performance.now() < end) ? 0 : still + 1; }
   tiers.forEach((t, i) => { [t.tune.budgetMs, t.tune.budgetQuads] = usual[i]; });
@@ -615,7 +615,7 @@ async function nearWalls() {
   setBreath(() => new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); }));
   try { await buildings.loadClose(); } finally { setBreath(null); }
   if (!buildings.close) return;
-  culling.manage(buildings.close); setReach(reach);
+  culling.api.manage(buildings.close); setReach(reach);
   buildings.close.last.setFromMatrixPosition(camera.matrixWorld); buildings.close.tune.rushMs = 5; // (not all that is near in one picture)
 }
 await theRest();
@@ -624,12 +624,13 @@ await systems.interiors.ready; // ?inside=
 gone = true;
 { // the far side of the river reads the houses once more when it is first seen (survey() in src/streets/skyline.js): they stay until then
   const houses = new Set([...buildings.group.children.filter((b) => !buildings.detail.includes(b)), ctx.beyond?.town, ctx.cityLights?.group.getObjectByName('citylights-windows')]);
-  const spared = letGo(scene, (o) => houses.has(o));
+  const spared = await inSteps(letGoSteps(scene, (o) => houses.has(o)));
+  setBreath(null);
   ctx.surveyed = () => { for (const o of houses) if (o) letGo(o); };
   console.info(`[let-go] ${(spared / 1e6).toFixed(0)} MB of the world stay on the graphics card alone`);
 }
 const more = whole ? null : holdBack();
-if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); const inside = systems.interiors.prepare(); await settle(); await inside; await firstDraw(); }
+if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); const inside = systems.interiors.prepare(); await settle(); mark('streets-full'); await inside; mark('inside'); await firstDraw(); }
 menu?.settled();
 letGoPixels(renderer, [buildings.materials?.atlas?.map, surfaceUniforms.surfMask.value, lookUniforms.lookLamps.value]); // (lookField is read by the leaves in the wind: src/drift.js)
 loading = false;

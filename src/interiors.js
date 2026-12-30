@@ -313,6 +313,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     renderer.clippingPlanes = UNCUT;
     panes.warm(() => renderer.compile(what, camera, inner));
     renderer.clippingPlanes = NONE;
+    for (const s of [marks, behind, beyond]) renderer.compile(s, camera); // the openings, and what stands behind an inside
     inner.children.pop();
     inner.fog = haze; renderer.setRenderTarget(was);
     I.group.visible = seen;
