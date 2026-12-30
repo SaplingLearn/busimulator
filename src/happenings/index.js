@@ -80,10 +80,10 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   batch.castShadow = batch.receiveShadow = true; batch.userData.shadowSeen = true;
   ctx.scene.add(batch);
   const shapes = new Map(); // key -> { id, n, uses }
-  function shapeOf(ev, t) {
-    const key = t.key ? `${ev.id}/${t.key}` : null, had = key ? shapes.get(key) : null;
+  function shapeOf(ev, t, simple = false) {
+    const key = t.key ? `${ev.id}/${t.key}${simple ? '/simple' : ''}` : null, had = key ? shapes.get(key) : null;
     if (had) { had.uses++; return had; }
-    const p = new Parts(lay, ev.id); t.make(p);
+    const p = new Parts(lay, ev.id); p.simple = simple; t.make(p);
     const n = p.pos.length / 3, g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(p.pos), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(p.nor, (v) => Math.round(v * 127)), 3, true));
@@ -99,6 +99,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   shapeOf({ id: '' }, { key: 'none', make: (p) => p.tri([0, 0, 0], [0.01, 0, 0], [0, 0, 0.01], 0, 0) }); // (so that its shader can be made while the game loads)
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E3 = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
   function place(o) {
+    if (o.bone) { batch.setMatrixAt(o.inst, o.up < 1 ? M.copy(o.bone).scale(S3.setScalar(Math.max(0.001, o.up))) : o.bone); return; }
     E3.set(o.rx, o.h, o.rz, 'YXZ'); const s = Math.max(0.001, o.up);
     batch.setMatrixAt(o.inst, M.compose(P3.set(o.x, o.y, o.z), Q.setFromEuler(E3), S3.set(0.3 + 0.7 * s, s, (0.3 + 0.7 * s) * o.long)));
   }
@@ -128,10 +129,11 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     const day = ctx.clock.day ?? 3;
     if (e.next && e.next.day !== day) forgetShapes(e);
     const n = e.next ??= { day, plan: planOf(e.ev, day), shapes: [], quick: false };
-    while (n.shapes.length < n.plan.things.length) { n.shapes.push(shapeOf(e.ev, n.plan.things[n.shapes.length])); if (performance.now() > end) break; }
+    while (n.shapes.length < n.plan.things.length) { const t = n.plan.things[n.shapes.length], s = shapeOf(e.ev, t); n.shapes.push(s); if (t.fine && !s.simple) s.simple = shapeOf(e.ev, t, true); // (kept as long as the fine one)
+      if (performance.now() > end) break; }
     return n.shapes.length === n.plan.things.length;
   }
-  function letGo(shape) { if (--shape.uses === 0) { batch.deleteGeometry(shape.id); spoilt += shape.n; if (shape.key) shapes.delete(shape.key); } }
+  function letGo(shape) { if (--shape.uses === 0) { if (shape.simple) { letGo(shape.simple); shape.simple = null; } batch.deleteGeometry(shape.id); spoilt += shape.n; if (shape.key) shapes.delete(shape.key); } }
   function forgetShapes(e) { for (const s of e.next.shapes) letGo(s); e.next = null; }
   function setUp(e, atOnce) {
     const { day, plan, shapes: made } = e.next; e.next = null;
@@ -139,7 +141,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     e.things = plan.things.map((t, i) => {
       const shape = made[i], y0 = t.y + groundY(t.x, t.z);
       if (inUse >= batch.maxInstanceCount) batch.setInstanceCount(Math.ceil(inUse * 1.5));
-      const o = { t, shape, inst: batch.addInstance(shape.id), x: t.x, y: y0, z: t.z, gx: NaN, gz: NaN, gy: 0.5, h: t.h, rx: 0, rz: 0, long: 1, up: atOnce ? 1 : 0, wait: i * H.apart, far: t.far ?? (t.small ? H.smallFar : H.thingFar), shown: true, solids: t.moves ? [] : solidsOf(t) };
+      const o = { t, shape, inst: batch.addInstance(shape.id), x: t.x, y: y0, z: t.z, gx: NaN, gz: NaN, gy: 0.5, h: t.h, rx: 0, rz: 0, long: 1, up: atOnce ? 1 : 0, wait: i * H.apart, far: t.far ?? (t.small ? H.smallFar : H.thingFar), shown: true, bone: null, fine: true, solids: t.moves ? [] : solidsOf(t) };
       if (t.lies) layOut(o);
       inUse++; place(o); return o;
     });
@@ -180,6 +182,8 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     prop(k, x, y, z, h = 0, pitch = 0, roll = 0) { const o = cur.things[k]; if (!o) return; o.x = x; o.z = z; o.y = y + under(o); o.h = h; o.rx = pitch; o.rz = roll; if (o.shown) place(o); },
     /** The same with y above sea level, so to say: for what is carried, also over a bridge. `long`: so many times as long, front to back. */
     lift(k, x, y, z, h = 0, pitch = 0, roll = 0, long = 1) { const o = cur.things[k]; if (!o) return; o.x = x; o.z = z; o.y = y; o.h = h; o.rx = pitch; o.rz = roll; o.long = long; if (o.shown) place(o); },
+    /** A piece of a body on a skeleton: where it is, how it is turned and stretched, as a matrix (src/encounters/animals.js). */
+    bone(k, m) { const o = cur.things[k]; if (!o) return; (o.bone ??= new THREE.Matrix4()).copy(m); const e = m.elements; o.x = e[12]; o.y = e[13]; o.z = e[14]; if (o.shown) place(o); },
     /** Something without a body of the crowd (a dog) goes here: walkers and cars take care of it. */
     mover(x, z, vx, vz) { addMover(x, z, vx, vz); },
     /** Person i of `people` is at x, z, faces h, does `pose` (a name or a number of POSE) at `speed` m/s; y: the height of his feet, where it is not the ground's. */
@@ -313,7 +317,8 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
           left += o.up > 0 ? 1 : 0;
           const d = hyp(o.x - camera.x, o.z - camera.z), vis = o.up > 0 && d < o.far + (o.shown ? 3 : 0) && (!o.t.on || o.t.on());
           if (vis !== o.shown) { batch.setVisibleAt(o.inst, vis); o.shown = vis; if (vis) place(o); }
-          if (vis) { tris += o.shape.n / 3; shown++; }
+          if (vis && o.shape.simple && (d < o.t.fine + (o.fine ? 0.5 : 0)) !== o.fine) { o.fine = !o.fine; batch.setGeometryIdAt(o.inst, o.fine ? o.shape.id : o.shape.simple.id); }
+          if (vis) { tris += (o.fine ? o.shape : o.shape.simple).n / 3; shown++; }
           if (vis && o.t.faces) { o.h = Math.atan2(o.x - camera.x, o.z - camera.z); place(o); }
           if (d < 60 && o.up > 0.5) for (const q of o.solids) if (Math.abs(q[0] - px) + Math.abs(q[1] - pz) < solid) { if (q.length === 3) c.obstacles.addCircle(q[0], q[1], q[2], 0, 0, KIND.other, o.y); else c.obstacles.addBox(q[0], q[1], q[2], q[3], q[4], 0, 0, KIND.other, o.y); }
         }

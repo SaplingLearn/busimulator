@@ -18,6 +18,6 @@ export default {
       if (d <= 0.78 || m.pt > 14) { S.v = 0; m.go('sniffs'); m.sound('rabbit-sniff', S.x, S.y, S.z); m.finish(); m.say('The rabbit', 'It sniffs at your left shoe, then at your right one. It prefers the left.'); }
     } else if (m.phase === 'sniffs') { S.v = 0; M.nod = 0.35 + 0.12 * Math.sin(m.t * 17); m.turn(S, m.toPlayer(S.x, S.z), 4); if (m.pt > 7 || m.p.v > 2) m.go('flees'); }
     else if (m.phase === 'flees') { const h = m.toPlayer(S.x, S.z) + Math.PI + 0.4 * Math.sin(m.pt * 3), x = S.x - Math.sin(h), z = S.z - Math.cos(h); if (m.pt < 9 && m.spots.line(S.x, S.z, x, z, 0.15)) goTo(S, x, z, 6, m.dt, m.height, 5); else { S.v = 0; if (!m.seen(S.x, S.y, S.z) || d > 60) m.go('gone'); } M.nod = 0; }
-    if (m.phase !== 'gone') move(out, a.beast, S, M);
+    if (m.phase !== 'gone') move(out, a.beast, S, M, m.dt);
   },
 };

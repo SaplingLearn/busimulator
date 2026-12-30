@@ -25,7 +25,7 @@ export default {
       if (m.phase === 'stand') { const x = m.x + c * off, z = m.z - s * off; if (goTo(S, x, z, 0.8, m.dt, m.height)) { S.v = 0; m.turn(S, d < 12 ? m.toPlayer(S.x, S.z) : m.h + Math.sin(m.t * 0.2 + g.k) * 0.8, 3); } M.nod = d < 7 ? 0.5 + 0.12 * Math.sin(m.t * 6 + g.k * 2) : 0.15 * Math.sin(m.t * 0.7 + g.k); M.wing = d < 5.5 && g.k % 2 === 0 ? Math.min(1, M.wing + m.dt * 3) : Math.max(0, M.wing - m.dt * 3); M.beat = Math.sin(m.t * 5 + g.k) * 0.5; }
       else if (m.phase === 'follow') { M.nod *= 0.9; M.wing = Math.max(0, M.wing - m.dt * 3); a.trail.at(4 + g.k * 2, q); const gap = Math.hypot(q.x - S.x, q.z - S.z); if (gap > 0.25 && close > 0.8) goTo(S, q.x, q.z, Math.min(4.2, 0.5 + gap * 1.1), m.dt, m.height, 6); else { S.v = 0; m.turn(S, m.toPlayer(S.x, S.z), 2); } }
       else { S.v = 0; M.nod = 0.9 * Math.max(0, Math.sin(m.pt * 0.6 + g.k * 1.7)); }
-      M.wag = Math.sin(m.t * 9 + g.k) * (S.v > 0.1 ? 0.18 : 0.04); M.look = Math.sin(m.t * 0.9 + g.k * 2.1) * 0.25; move(out, g.beast, S, M); if (S.v > 0.1) out.mover(S.x, S.z, 0, 0);
+      M.wag = Math.sin(m.t * 9 + g.k) * (S.v > 0.1 ? 0.18 : 0.04); M.look = Math.sin(m.t * 0.9 + g.k * 2.1) * 0.25; move(out, g.beast, S, M, m.dt); if (S.v > 0.1) out.mover(S.x, S.z, 0, 0);
     }
   },
 };

@@ -21,6 +21,6 @@ export default {
       const e = 1.6; m.body(S.x, S.z, S.y, S.v ? vx : 0, S.v ? vz : 0, 0.3); out.mover(S.x, S.z, S.v ? vx : 0, S.v ? vz : 0); out.mover(S.x - Math.sin(S.h) * e, S.z - Math.cos(S.h) * e, 0, 0); // (its way is taken a step before it)
       if (m.pt > 90) m.go('there');
     } else { S.v = 0; M.look = 0.7 * Math.sin(m.pt * 0.8); M.nod = 0.7 * Math.max(0, Math.sin(m.pt * 0.7)); if (!m.over) { m.talk(S.x, S.z, 'Say well done', 4); if (m.pt > 25) { if (m.n[0] && m.met) m.finish(); else m.drop(); } } }
-    move(out, a.beast, S, M);
+    move(out, a.beast, S, M, m.dt);
   },
 };

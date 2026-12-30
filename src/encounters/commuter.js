@@ -14,6 +14,6 @@ export default {
       if (!aboard) { if (!r?.on) { m.go('flies'); m.a.y = F.y; m.sound('pigeons-up', F.x, F.y, F.z); if (m.n[1]) m.finish(); else m.drop(); } } else m.n[1] = 1;
       m.x = F.x; m.y = F.y; m.z = F.z; M.nod = 0.4 * Math.max(0, Math.sin(m.t * 2.3)); M.look = 0.8 * Math.sin(m.t * 0.7); if (!m.over && aboard && F.v < 0.1) m.talk(F.x, F.z, 'Nod to the pigeon', 2.6); else m.hint = '';
     } else { m.a.up += m.dt * 4; F.y += m.dt * 4; F.x -= Math.sin(F.h) * 4 * m.dt; F.z -= Math.cos(F.h) * 4 * m.dt; F.pitch = 0.35; M.wing = 1; M.beat = m.pt * 34; M.nod = 0; }
-    if (m.a.up < 25) move(out, m.a.beast, F, M);
+    if (m.a.up < 25) move(out, m.a.beast, F, M, m.dt);
   },
 };

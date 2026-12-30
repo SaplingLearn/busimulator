@@ -10,6 +10,6 @@ export default {
   step(m, out) {
     const { P, M, l, beast, pads } = m.a, ask = m.phase === 'thinks'; m.turn(P, ask ? m.toPlayer(P.x, P.z) : m.h + 0.7 * Math.sin(m.t * 0.4), 4); M.nod = ask && m.pt < 4 ? 0 : 0.35 * Math.max(0, Math.sin(m.t * 3)); M.look = ask ? 0.5 * Math.sin(m.pt * 1.4) : 0.4 * Math.sin(m.t * 0.9); M.wing = m.over && m.t < 1.5 ? 1 : Math.max(0, M.wing - m.dt * 3); M.beat = m.t * 9;
     if (!m.over && (!ask || m.pt > 4)) { if (ask && !m.n[0]) { m.n[0] = 1; m.sound('pigeon-coo', P.x, P.y, P.z); m.say('The pigeon', 'Coo.', 'Three people write that down.'); } m.talk(P.x, P.z, ask ? 'Write it down too' : 'Raise your hand', 3.6); }
-    move(out, beast, P, M); l.forEach((S, i) => { m.turn(S, m.h + Math.PI + (i - 1) * 0.32, 4); show(m, out, i, S, 'hold'); out.lift(pads[i], S.x, S.y + 0.004 * Math.sin(m.t * 17 + i * 2), S.z, S.h); });
+    move(out, beast, P, M, m.dt); l.forEach((S, i) => { m.turn(S, m.h + Math.PI + (i - 1) * 0.32, 4); show(m, out, i, S, 'hold'); out.lift(pads[i], S.x, S.y + 0.004 * Math.sin(m.t * 17 + i * 2), S.z, S.h); });
   },
 };

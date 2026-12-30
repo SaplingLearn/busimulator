@@ -1,4 +1,5 @@
 // Somebody has bagels left over. A squirrel has been waiting for you to take one.
+import { loft } from './body.js';
 import { KINDS, move, newMood, put } from './animals.js';
 import { ahead, bagel, bare, bodyAt, goTo, show } from './tools.js';
 
@@ -8,6 +9,7 @@ export default {
   people: (m) => [{ as: 'bagel-giver', pose: 'hold', look: bare({ top: { kind: 'coat', color: 0x3f6b57 } }) }],
   props(kit, m) {
     const a = m.a; a.beast = put(kit, KINDS.squirrel, m.x, m.z, () => a.runs); a.item = kit.put({ x: m.x, z: m.z, moves: true, far: 40, on: () => a.bagel === 'hand' ? !!m.hand() : a.bagel === 'squirrel', key: 'bagel' }, bagel);
+    a.twig = kit.put({ x: m.x, z: m.z, moves: true, far: 70, on: () => m.phase === 'eats', key: 'twig' }, (p) => loft(p, [[-0.42, -0.03, 0.022, 0.022, 0.022], [-0.1, -0.004, 0.017, 0.017, 0.017], [0.1, 0, 0.014, 0.014, 0.014], [0.34, 0.03, 0.006, 0.006, 0.006], [0.36, 0.032, 0, 0, 0]], { n: 7, rings: 8, color: 0x5d4a3a }));
     a.box = kit.put({ x: m.x, z: m.z, h: m.h, moves: true, far: 80, key: 'bagels' }, (p) => { p.box(0.36, 0.09, 0.26, 0, 0.98, -0.36, 0xb08a5c, { under: true }); for (let i = 0; i < 6; i++) p.tube(0.05, 0.045, 0.035, 7, -0.11 + (i % 3) * 0.11, 1.055, -0.42 + (i > 2 ? 0.12 : 0), i % 2 ? 0xc98f4e : 0xd6a366); });
   },
   act(m) {
@@ -29,9 +31,10 @@ export default {
     } else if (m.phase === 'back') {
       const t = a.tree, d = Math.hypot(t.x - S.x, t.z - S.z), k = Math.max(0, d - 0.3) / (d || 1); if (goTo(S, S.x + (t.x - S.x) * k, S.z + (t.z - S.z) * k, 6, m.dt, m.height) || m.pt > 12) { m.go('climbs'); a.foot = S.y; S.v = 1; }
     } else if (m.phase === 'climbs') { S.pitch = Math.min(1.45, S.pitch + m.dt * 9); S.y += m.dt * 2.2; S.gone += m.dt * 2.2; S.v = 2; if (S.y > a.foot + 2.35) { m.go('eats'); S.v = 0; m.t = 0; } }
-    else if (m.phase === 'eats') { S.pitch += (0.15 - S.pitch) * Math.min(1, m.dt * 6); M.sit = Math.min(1, M.sit + m.dt * 3); M.nod = 0.25 + 0.2 * Math.sin(m.pt * 14); M.wag = 0.25 * Math.sin(m.pt * 2.1); if (m.pt < 0.1) S.h += Math.PI; if (!m.over) { m.talk(S.x, S.z, 'Ask for it back', 3.4); if (m.pt > 40) m.finish(); } }
-    move(out, a.beast, S, M);
-    if (a.bagel === 'squirrel') { const q = ahead(S, 0.13), up = m.phase === 'eats' ? 0.12 : 0.13; out.lift(a.item, S.pitch > 1 ? S.x : q.x, S.y + up + (S.pitch > 1 ? 0.12 : 0), S.pitch > 1 ? S.z : q.z, S.h, 1.2); }
+    else if (m.phase === 'eats') { S.pitch += (0 - S.pitch) * Math.min(1, m.dt * 6); M.sit = Math.min(1, M.sit + m.dt * 3); M.nod = 0.25 + 0.2 * Math.sin(m.pt * 14); M.wag = 0.25 * Math.sin(m.pt * 2.1); if (m.pt < 0.1) S.h += Math.PI; if (!m.over) { m.talk(S.x, S.z, 'Ask for it back', 3.4); if (m.pt > 40) m.finish(); } }
+    move(out, a.beast, S, M, m.dt);
+    if (a.bagel === 'squirrel') { const q = m.phase === 'eats' ? a.beast.hands : a.beast.mouth, e = m.phase === 'eats' ? 0.03 : 0.045, f = Math.cos(S.pitch) * e; out.lift(a.item, q.x - Math.sin(S.h) * f, q.y + Math.sin(S.pitch) * e, q.z - Math.cos(S.h) * f, S.h, 1.35 + (m.phase === 'eats' ? 0 : S.pitch), m.phase === 'eats' ? m.pt * 0.7 : 0); }
+    if (m.phase === 'eats') out.lift(a.twig, S.x, S.y - 0.017, S.z, S.h);
     if (a.bagel === 'hand') { const h = m.hand(); if (h) out.lift(a.item, h.x, h.y + 0.02, h.z, m.p.h, 0.5); }
   },
 };

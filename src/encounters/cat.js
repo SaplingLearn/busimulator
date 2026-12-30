@@ -17,6 +17,6 @@ export default {
       if (F.gone > 110 || (m.pt > 100 && F.v < 0.1) || (m.away && m.pt > 5)) { m.go('home'); m.finish(); if (!m.away) { m.sound('cat-meow'); m.say('The cat', 'It sits down. It has arrived. Nobody else can see at what.'); } }
     } else { F.v = 0; m.turn(F, m.near(F.x, F.z) < 8 ? m.toPlayer(F.x, F.z) : F.h, 1.5); }
     if (!m.over) m.talk(F.x, F.z, m.phase === 'sits' ? 'Say hello to the cat' : F.v < 0.2 ? 'Scratch its ear' : '', 1.9);
-    M.sit += ((F.v < 0.1 ? 1 : 0) - M.sit) * Math.min(1, m.dt * 4); M.wag = Math.sin(m.t * 1.7) * 0.5; M.look = F.v < 0.1 ? 0.4 * Math.sin(m.t * 0.6) : 0; move(out, m.a.beast, F, M); if (F.v > 0.1) out.mover(F.x, F.z, F.vx, F.vz);
+    M.sit += ((F.v < 0.1 ? 1 : 0) - M.sit) * Math.min(1, m.dt * 4); M.wag = Math.sin(m.t * 1.7) * 0.5; M.look = F.v < 0.1 ? 0.4 * Math.sin(m.t * 0.6) : 0; move(out, m.a.beast, F, M, m.dt); if (F.v > 0.1) out.mover(F.x, F.z, F.vx, F.vz);
   },
 };

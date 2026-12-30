@@ -10,6 +10,7 @@
 //     small   drawn only near (45 m): what lies on a table
 //     moves   step() moves it (out.prop); it never stands in anybody's way
 //     far     drawn up to so many metres; else 210, or 45 when small
+//     fine    beyond so many metres it is drawn as make() makes it with p.simple = true
 //     on      () -> is it there now? asked every picture; only for what is not solid
 //     faces   it turns its front to the camera (the sign over somebody's head)
 //     key     things with the same key are the same shape: made once
@@ -25,7 +26,7 @@ const _c = new THREE.Color(), _m = new THREE.Matrix4(), _e = new THREE.Euler();
 
 let hexOf = -1; // the colour _c has
 export class Parts {
-  constructor(lay, event) { this.lay = lay; this.event = event; this.pos = []; this.nor = []; this.col = []; this.uv = []; }
+  constructor(lay, event) { this.lay = lay; this.event = event; this.simple = false; this.pos = []; this.nor = []; this.col = []; this.uv = []; }
   tri(a, b, c, color, glow, uvs) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz); if (l < 1e-10) return;
@@ -78,7 +79,7 @@ export function createKit(day = 0) {
   const things = [];
   const kit = {
     day, things,
-    put(at, make) { things.push({ x: at.x, z: at.z, h: at.h ?? 0, y: at.y ?? 0, solid: at.solid ?? null, small: !!at.small, far: at.far ?? null, moves: !!at.moves, lies: !!at.lies, hangs: !!at.hangs, faces: !!at.faces, on: at.on ?? null, key: at.key ?? null, make }); return things.length - 1; },
+    put(at, make) { things.push({ x: at.x, z: at.z, h: at.h ?? 0, y: at.y ?? 0, solid: at.solid ?? null, small: !!at.small, far: at.far ?? null, fine: at.fine ?? 0, moves: !!at.moves, lies: !!at.lies, hangs: !!at.hangs, faces: !!at.faces, on: at.on ?? null, key: at.key ?? null, make }); return things.length - 1; },
     /** A point of a thing's own frame in the world: `right` of it, `ahead` of it. */
     from: (at, right, ahead) => [at.x + Math.cos(at.h ?? 0) * right - Math.sin(at.h ?? 0) * ahead, at.z - Math.sin(at.h ?? 0) * right - Math.cos(at.h ?? 0) * ahead],
 
