@@ -2,12 +2,12 @@
 // that stands close by (src/start-bikes.js), and then where something near is to be done. A line goes by being done, and what has been
 // done before its line would come needs none. Who comes back sees one line, "Three new things today", once a day, and nothing else.
 //
-//   createSteps({ store, now, known }) -> steps     pure: which line, when, and for how long. known: he has played before there was this
+//   createSteps({ store, now, known }) -> steps     pure: which line, when, and for how long. known: they have played before there was this
 //     steps.see            what the game knows now; one object, filled in by the caller before each step()
 //     steps.step(dt)       -> one of LINES, or null; `steps.did`: it has just been done, and goes
 //     steps.live           false: everything is said, nothing is left to ask
 //     steps.on, .set(on)   the switch in the settings: off for good, or all of it once more
-//   nearThing({ ... }) -> something to do near him  pure
+//   nearThing({ ... }) -> something to do near them  pure
 //   createFirstSteps({ ctx, systems, today, touch, shut }).update(dt)     what the page shows of it, in #steps (src/first-steps.css)
 //
 // The lines stand where the hint for E stands, above it when there is one, and wait while somebody speaks or something lies over the
@@ -18,14 +18,14 @@ import { ERRANDS } from './errands/all.js';
 
 export const KEY = 'busimulator.first-steps', VERSION = 1;
 export const STEP = {
-  begin: 1.3, gap: 0.6, did: 0.5, up: 2, // s before the first line (the view goes behind him first), between two, that a line stays once it is done, that he takes to get on a bike
-  walked: 3, turned: 0.5, ran: 2,      // m, rad, m: then he can do it
-  runAfter: 10,                        // m on foot without having run, before he is told
+  begin: 1.3, gap: 0.6, did: 0.5, up: 2, // s before the first line (the view goes behind them first), between two, that a line stays once it is done, that they take to get on a bike
+  walked: 3, turned: 0.5, ran: 2,      // m, rad, m: then they can do it
+  runAfter: 10,                        // m on foot without having run, before they are told
   long: 40, run: 8, today: 7,          // s that a line stays at most; the last two
-  most: 180, nearer: 3,                // s for one that leads somewhere, as long as he comes nearer by so many m every `long`
-  bike: 40, lost: 60,                  // m: how near a bike is offered; when he has left it behind
-  thing: 300, place: 600,              // m: how near something to do is; and a place he has no stamp of, where there is nothing else (Packard's Corner in the morning)
-  there: 12,                           // m from it: he has found it
+  most: 180, nearer: 3,                // s for one that leads somewhere, as long as they come nearer by so many m every `long`
+  bike: 40, lost: 60,                  // m: how near a bike is offered; when they have left it behind
+  thing: 300, place: 600,              // m: how near something to do is; and a place they have no stamp of, where there is nothing else (Packard's Corner in the morning)
+  there: 12,                           // m from it: they have found it
   over: 300, chance: 60,               // s of play after which nobody needs a word; and after which "today" is not said any more
   goesOn: 3600e3,                      // ms: who was in the middle of it and is back so soon goes on with it
 };
@@ -50,14 +50,14 @@ const PLAN = [ // is: done; ready: can it be said now; quiet: it waits, unseen; 
 ];
 
 export function createSteps({ store = null, now = Date.now, known = false } = {}) {
-  /** walked, ran (m on foot), turned (rad, by himself) since he came in; locked: the mouse is caught; ride: player.rideState; offered: E would take a bike;
+  /** walked, ran (m on foot), turned (rad, by themself) since they came in; locked: the mouse is caught; ride: player.rideState; offered: E would take a bike;
    *  busy: somebody speaks, or something lies over the game; away: indoors, in a car, a trolley or the air; errand: one is under way; goals: how many of the three of today are still
    *  open, day: of which day */
   const see = { walked: 0, turned: 0, ran: 0, locked: true, fingers: false, ride: 0, offered: false, busy: false, away: false, errand: false, bikeFar: Infinity, thingFar: Infinity, goals: 0, day: NaN };
   const done = {}; let off = false, day = NaN, back = false, live = true;
   let cur = null, shown = null, t = 0, whole = 0, near = Infinity, gap = STEP.begin, did = 0, clock = 0;
-  const save = () => { try { store?.setItem(KEY, JSON.stringify({ v: VERSION, done: PLAN.filter((p) => done[p.id]).map((p) => p.id), day: Number.isFinite(day) ? day : null, at: now(), off })); } catch { /* full or forbidden: then he is new again next time */ } };
-  { // what he was told before
+  const save = () => { try { store?.setItem(KEY, JSON.stringify({ v: VERSION, done: PLAN.filter((p) => done[p.id]).map((p) => p.id), day: Number.isFinite(day) ? day : null, at: now(), off })); } catch { /* full or forbidden: then they are new again next time */ } };
+  { // what they were told before
     let v = null; try { v = JSON.parse(store?.getItem(KEY) ?? 'null'); } catch { /* forbidden, or no words of ours */ }
     if (v?.v === VERSION && Array.isArray(v.done)) {
       for (const p of PLAN) if (v.done.includes(p.id)) done[p.id] = true;
@@ -95,7 +95,7 @@ export function createSteps({ store = null, now = Date.now, known = false } = {}
       if (cur) {
         const far = cur.far?.(see) ?? 0, hidden = !!cur.quiet?.(see);
         if (far < near - STEP.nearer) { near = far; t = 0; } if (!hidden && !cur.idle?.(see)) { t += dt; whole += dt; }
-        if (cur.gone?.(see) && cur.id === 'run') { cur = shown = null; return null; } // (he has a bike under him: another time)
+        if (cur.gone?.(see) && cur.id === 'run') { cur = shown = null; return null; } // (they have a bike under them: another time)
         if (t >= cur.most || whole >= STEP.most || cur.gone?.(see)) { const p = cur; cur = shown = null; gap = STEP.gap; learn(p); if (done.next) over(); return null; }
         return (shown = hidden ? null : cur.line(see));
       }
@@ -139,7 +139,7 @@ export function createFirstSteps({ ctx, systems = {}, today = null, touch = null
     if (m !== metres) { metres = m; far.textContent = `${m} m`; }
     if (a !== turn) { turn = a; arrow.style.transform = `rotate(${a}deg)`; }
   }
-  /** Once a second: the nearest bike, and something to do, which stays the same once he has been told of it. */
+  /** Once a second: the nearest bike, and something to do, which stays the same once they have been told of it. */
   function look(p) {
     const { x, y, z } = p.position; let least = Infinity; bike = null;
     if (!steps.has('bike')) for (const b of p.bikes?.list ?? []) { const d = (b.x - x) ** 2 + (b.z - z) ** 2; if (d < least && !(Math.abs(b.y - y) > 3)) { least = d; bike = b; } }

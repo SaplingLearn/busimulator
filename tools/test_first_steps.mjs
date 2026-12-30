@@ -28,13 +28,13 @@ const ids = (l) => l.map(([q]) => q.id).join(' '), walk = (see) => { see.walked 
 let clock = 1e12; const now = () => clock;
 { // everything in its order, each goes by being done
   const store = box(), a = createSteps({ store, now }), see = a.see; see.locked = false; see.goals = 3; see.day = 4;
-  let l = play(a, 3); assert.equal(ids(l), 'walk'); assert.equal(l[0][0], LINES.walk); assert.ok(l[0][1] < 3 - STEP.begin + 0.1, 'not before the view is behind him');
-  play(a, 1.1, walk); assert.ok(a.did && a.has('walk'), 'three metres: he can walk'); l = play(a, 2); assert.equal(l.at(-1)[0], LINES.click, 'the mouse is not caught');
+  let l = play(a, 3); assert.equal(ids(l), 'walk'); assert.equal(l[0][0], LINES.walk); assert.ok(l[0][1] < 3 - STEP.begin + 0.1, 'not before the view is behind them');
+  play(a, 1.1, walk); assert.ok(a.did && a.has('walk'), 'three metres: they can walk'); l = play(a, 2); assert.equal(l.at(-1)[0], LINES.click, 'the mouse is not caught');
   see.locked = true; l = play(a, 1); assert.deepEqual(l.map(([q]) => q), [LINES.look], 'now it is');
-  play(a, 0.6, look); l = play(a, 4, walk); assert.equal(ids(l), 'look run', 'he has walked ten metres and never run'); play(a, 0.6, run); assert.ok(a.has('run'));
+  play(a, 0.6, look); l = play(a, 4, walk); assert.equal(ids(l), 'look run', 'they have walked ten metres and never run'); play(a, 0.6, run); assert.ok(a.has('run'));
   see.bikeFar = 9; l = play(a, 2); assert.equal(ids(l.filter(([q]) => q.id !== 'run')), 'bike');
-  see.bikeFar = 2; see.offered = true; assert.equal(ids(play(a, 5)), '', 'the hint for E has taken over'); assert.equal(a.at, 'bike'); see.ride = 1; see.offered = false; see.thingFar = 70; l = play(a, STEP.up + 0.5); assert.ok(a.has('bike')); assert.equal(ids(l), 'next'); assert.ok(l[0][1] < 0.6, 'not while he gets on');
-  l = play(a, 60, (s) => { s.thingFar -= 0.95 * DT; }); assert.equal(ids(l), 'next', 'it stays while he comes nearer'); see.thingFar = 11; play(a, 1); assert.ok(!a.live, 'he is there: that was all');
+  see.bikeFar = 2; see.offered = true; assert.equal(ids(play(a, 5)), '', 'the hint for E has taken over'); assert.equal(a.at, 'bike'); see.ride = 1; see.offered = false; see.thingFar = 70; l = play(a, STEP.up + 0.5); assert.ok(a.has('bike')); assert.equal(ids(l), 'next'); assert.ok(l[0][1] < 0.6, 'not while they get on');
+  l = play(a, 60, (s) => { s.thingFar -= 0.95 * DT; }); assert.equal(ids(l), 'next', 'it stays while they come nearer'); see.thingFar = 11; play(a, 1); assert.ok(!a.live, 'they are there: that was all');
   assert.equal(play(a, 5, walk).length, 0); assert.deepEqual(JSON.parse(store.data.get(KEY)).done, ['walk', 'look', 'run', 'bike', 'next']);
   const b = createSteps({ store, now, known: true }); Object.assign(b.see, { goals: 3, day: 4 }); assert.equal(play(b, 90, walk).length, 0, 'the same day again: nothing at all'); assert.ok(!b.live);
   const c = createSteps({ store, now, known: true }); Object.assign(c.see, { goals: 3, day: 5 }); l = play(c, 90, walk); assert.equal(ids(l), 'today', 'another day: one line'); assert.ok(Math.abs(l[0][1] - STEP.today) < 0.1 && !c.live);
@@ -53,16 +53,16 @@ let clock = 1e12; const now = () => clock;
   for (const k in LINES) assert.ok(LINES[k].text.replace(/[{}]/g, '').length <= 60, LINES[k].text);
 }
 { // they wait, and none stays too long
-  const a = createSteps({ now }); a.see.busy = true; assert.equal(play(a, 100).length, 0, 'the menu, or somebody speaks'); a.see.busy = false; assert.equal(ids(play(a, 90)), 'walk', 'he has gone for tea: it waits for him'); a.see.turned = 0.2; const l = play(a, 100); assert.equal(ids(l), 'walk look'); for (const [q, s] of l) assert.ok(s <= STEP.long + DT, `${q.id} ${s}`);
+  const a = createSteps({ now }); a.see.busy = true; assert.equal(play(a, 100).length, 0, 'the menu, or somebody speaks'); a.see.busy = false; assert.equal(ids(play(a, 90)), 'walk', 'they have gone for tea: it waits for them'); a.see.turned = 0.2; const l = play(a, 100); assert.equal(ids(l), 'walk look'); for (const [q, s] of l) assert.ok(s <= STEP.long + DT, `${q.id} ${s}`);
   a.see.bikeFar = 5; a.see.thingFar = 50; assert.equal(play(a, 60).length, 0, 'who has not moved a step needs no bike'); const k = play(a, 52, (q, t) => { if (t < 1.2) walk(q); }); assert.equal(ids(k), 'bike next'); assert.ok(k[0][1] <= STEP.long + DT && k[1][1] < 12);
   a.see.busy = true; assert.equal(play(a, 1).length, 0); a.see.busy = false; assert.equal(ids(play(a, 60)), 'next', 'goes on where it was'); assert.ok(!a.live);
   const b = createSteps({ now }); Object.assign(b.see, { walked: 4, turned: 1, thingFar: 250, bikeFar: 99 }); let s = 0; for (const [, t] of play(b, 290, (q) => { q.thingFar = 100 + 90 * Math.exp(-s++ / 3000); })) assert.ok(t <= STEP.most + 1, `${t}`); assert.ok(!b.live);
-  const c = createSteps({ now }); Object.assign(c.see, { walked: 4, turned: 1, bikeFar: 15 }); play(c, 3); c.see.away = true; assert.equal(play(c, 60).length, 0, 'indoors no arrow'); c.see.away = false; assert.equal(ids(play(c, 2)), 'bike'); c.see.bikeFar = 80; play(c, 1); assert.ok(c.has('bike'), 'he has left it behind');
+  const c = createSteps({ now }); Object.assign(c.see, { walked: 4, turned: 1, bikeFar: 15 }); play(c, 3); c.see.away = true; assert.equal(play(c, 60).length, 0, 'indoors no arrow'); c.see.away = false; assert.equal(ids(play(c, 2)), 'bike'); c.see.bikeFar = 80; play(c, 1); assert.ok(c.has('bike'), 'they have left it behind');
   const d = createSteps({ now }); assert.equal(play(d, STEP.over + 5, (q) => { walk(q); q.ride = 3; }).length + 0, 1 - 0 * d.live, 'look, and then nothing for ever'); assert.ok(!d.live);
 }
 { // a reload in the middle; coming back later; before there was this
   const store = box(); let a = createSteps({ store, now }); play(a, 3, walk); assert.ok(a.has('walk')); clock += 6e5; a = createSteps({ store, now, known: true }); assert.equal(ids(play(a, 3)), 'look', 'ten minutes later it goes on');
-  clock += 9e6; a = createSteps({ store, now, known: true }); Object.assign(a.see, { goals: 3, day: 2 }); assert.equal(ids(play(a, 100)), 'today', 'hours later he comes back');
+  clock += 9e6; a = createSteps({ store, now, known: true }); Object.assign(a.see, { goals: 3, day: 2 }); assert.equal(ids(play(a, 100)), 'today', 'hours later they come back');
   const none = box(); a = createSteps({ store: none, now }); play(a, 4); a = createSteps({ store: none, now }); assert.equal(ids(play(a, 3)), 'walk', 'looked in and never took a step: still new');
   a = createSteps({ store: box(), now, known: true }); Object.assign(a.see, { goals: 3, day: 2 }); assert.equal(ids(play(a, 100)), 'today', 'has played before there was this');
   a = createSteps({ store: box(), now, known: true }); Object.assign(a.see, { goals: 2, day: 2 }); assert.equal(play(a, 100).length, 0, 'one of the three is done: they are not new');
@@ -108,7 +108,7 @@ const spawn = { x: 80, z: -32.6, yaw: -0.17 }, starts = startsOf(spawn);
   writes = 0; tick(200); assert.equal(writes, 0, 'nothing is written while nothing changes'); player.hint = 'E · open the door'; tick(1); assert.ok(el.set.has('up'), 'above the hint, never over it'); player.hint = '';
   doc.say.hidden = false; tick(2); assert.ok(el.hidden, 'somebody speaks'); doc.say.hidden = true; tick(30);
   const go = () => { player.pushing = true; player.speed = 3; player.position.z -= 3 * DT; }, stop = () => { player.pushing = false; player.speed = 0; }; tick(32, go); stop(); assert.ok(el.set.has('did')); tick(40); assert.equal(words.textContent, LINES.click.text); doc.pointerLockElement = {}; tick(1); assert.equal(words.textContent, LINES.look.text);
-  tick(30, () => { player.cameraYaw += 0.03; }); assert.ok(!F.steps.has('look'), 'the view that goes by itself is not his doing'); player.cameraYaw = 0; tick(30, () => { player.cameraYaw += 0.03; player.lookIdle = 0; }); player.lookIdle = 9; assert.ok(F.steps.has('look')); player.cameraYaw = 0; tick(50);
+  tick(30, () => { player.cameraYaw += 0.03; }); assert.ok(!F.steps.has('look'), 'the view that goes by itself is not their doing'); player.cameraYaw = 0; tick(30, () => { player.cameraYaw += 0.03; player.lookIdle = 0; }); player.lookIdle = 9; assert.ok(F.steps.has('look')); player.cameraYaw = 0; tick(50);
   assert.equal(el.dataset.step, 'bike'); assert.ok(!arrow.hidden); const d = Math.hypot(6, player.position.z + 8); assert.equal(far.textContent, `${Math.round(d)} m`); assert.equal(arrow.style.transform, `rotate(${Math.round((Math.atan2(6, player.position.z + 8) * 180) / Math.PI / 3) * 3}deg)`, 'the bike is ahead, to the right');
   player.hint = 'E · get on the bike'; tick(3); assert.ok(el.hidden, 'the hint says it now'); player.hint = ''; player.rideState = 3; tick(100); assert.equal(el.dataset.step, 'next'); assert.ok(!el.hidden); assert.equal(words.textContent, F.thing.text);
   const was = F.thing.what; player.position.x += 60; tick(60); assert.equal(F.thing.what, was, 'it does not change its mind'); sw.onclick(); assert.ok(el.hidden && state.textContent === 'off'); tick(200); assert.ok(el.hidden); player.rideState = 0; sw.onclick(); touch.on = true; tick(60); assert.equal(words.textContent, LINES.walkThumb.text);
@@ -131,10 +131,10 @@ for (const s of startsOf(free.spawn)) {
   say(list.every((q) => q === b || Math.hypot(q.x - b.x, q.z - b.z) > 1.5), 'another bike there'); const door = Math.min(...doors.map(([x, z]) => Math.hypot(x - b.x, z - b.z))); say(door > 2.5, `a door ${door.toFixed(1)} m off`);
   say(kept.every((q) => { const [x, z, r] = Array.isArray(q) ? q : [q.x, q.z, q.r]; return Math.hypot(x - b.x, z - b.z) > r + 0.9; }), 'where something goes on'); say(Math.abs(b.y - places.groundY(b.x, b.z)) < 0.01, 'not on the ground');
   const o = crowd.getOptions(k); say((o & BIKE_OPT.bell) && (o & BIKE_OPT.stand), 'no bell or no stand'); kinds += ` ${crowd.getKind(k)}`;
-  // with the real keys: he looks at it, walks there, E, and away
+  // with the real keys: they look at it, walk there, E, and away
   player.teleport(at.x, at.z, Math.atan2(at.x - b.x, at.z - b.z)); w.press('KeyW'); let t = 0, was = { x: b.x, z: b.z }; const frame = () => { ctx.clock.seconds += DT; player.update(DT); t += DT; };
   while (t < 6 && !/get on the/.test(w.player.hint) && Math.hypot(player.position.x - b.x, player.position.z - b.z) > 1.1) frame(); w.release('KeyW'); const near = Math.hypot(player.position.x - b.x, player.position.z - b.z); say(near < 2.4, `the way there is not free: stopped ${near.toFixed(1)} m off`); const came = t;
-  w.press('KeyE'); w.release('KeyE'); while (t < came + 6 && !player.riding) frame(); say(player.riding, 'he cannot get on'); const yaw = b.h, from = { x: player.position.x, z: player.position.z };
+  w.press('KeyE'); w.release('KeyE'); while (t < came + 6 && !player.riding) frame(); say(player.riding, 'they cannot get on'); const yaw = b.h, from = { x: player.position.x, z: player.position.z };
   player.teleport(from.x, from.z, player.yaw); w.press('KeyW'); let road = 0; for (let i = 0; i < 60; i++) { frame(); if (surface.isRoad(player.position.x, player.position.z)) road++; } w.releaseAll(); const gone = Math.hypot(player.position.x - from.x, player.position.z - from.z); say(gone > 2.5, `rides ${gone.toFixed(1)} m in two seconds`); say(!road, 'and sets off into the road'); player.leaveBike(); Object.assign(b, was, { h: yaw });
   rows.push([s, b, at, `${s.id}: ${d.toFixed(1)} m, on it after ${(came).toFixed(1)} s, a door ${door.toFixed(0)} m off`]);
 }
