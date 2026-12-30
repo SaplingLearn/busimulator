@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeBuilding } from '../src/interiors-data.js';
-import { choose, floorsOf, rideTime } from '../src/lift-floors.js';
+import { choose, floorsOf, keyed, rideTime } from '../src/lift-floors.js';
 
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public/interiors');
 let failures = 0, checks = 0, lifts = 0, most = 0;
@@ -19,6 +19,9 @@ for (const n of [2, 5, 26]) {
   check(choose(k, 1, n, true) === n - 1 && choose(k, 1, n) === 0, `at the top of ${n}: a held key stops, a new press goes round`);
   check(choose(0, -1, n, true) === 0 && choose(0, -1, n) === n - 1, `at the foot of ${n}: the same`);
 }
+check(keyed('ArrowUp', 3, 9) === 4 && keyed('ArrowDown', 3, 9) === 2 && keyed('ArrowUp', 8, 9, true) === 8, 'the arrows go one floor up and down');
+check([0, 4, 8].every((k) => keyed('Home', k, 9) === 0 && keyed('End', k, 9) === 8), 'Home and End jump to the lowest and the highest floor');
+check(keyed('KeyW', 3, 9) === null, 'the walking keys are not taken');
 check(choose(0, 1, 1) === 0, 'a lift with one floor stays there');
 check(rideTime(3) > 1.2 && rideTime(3) < 2 && rideTime(80) < 4 && rideTime(-3) === rideTime(3), 'a floor takes 1.5 s, the whole tower under 4');
 

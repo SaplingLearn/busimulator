@@ -1,5 +1,5 @@
-// The panel in a lift: every floor it stops at, the lowest at the foot. Arrow up and down choose one, Enter or E goes there; a click on a
-// floor does both. src/interiors.js shows it while the player stands in the car, and moves the car.
+// The panel in a lift: every floor it stops at, the lowest at the foot. Arrow up and down choose one, Home and End the lowest and
+// the highest, Enter or E goes there; a click on a floor does both. src/interiors.js shows it while the player stands in the car, and moves the car.
 //
 //   const panel = createLiftPanel({ go });  panel.show(lift, floors, at)  panel.hide()  panel.ride(k, up)  panel.choice
 //   floors: [{ label, what }], from the lowest to the highest; at: which one the car stands at; what: what everybody can use there
@@ -7,7 +7,7 @@
 // choose() and floorsOf() are plain sums, for tools/test_lift_panel.mjs; without a document (a test) the panel only keeps the choice.
 
 import './lift-panel.css';
-import { choose } from './lift-floors.js';
+import { choose, keyed } from './lift-floors.js';
 
 export function createLiftPanel({ go, busy = () => false, doc = globalThis.document, win = globalThis }) {
   let lift = null, floors = [], at = 0, pick = 0, riding = false, rows = [];
@@ -45,12 +45,11 @@ export function createLiftPanel({ go, busy = () => false, doc = globalThis.docum
   /** The keys: before the player's own, which turn the view with the same arrows. */
   function onKey(e) {
     if (!lift || root.hidden || busy() || e.ctrlKey || e.metaKey || e.altKey) return;
-    const step = e.code === 'ArrowUp' ? 1 : e.code === 'ArrowDown' ? -1 : 0, enter = e.code === 'Enter' || e.code === 'NumpadEnter';
-    if (!step && !enter) return;
+    const to = keyed(e.code, pick, floors.length, e.repeat), enter = e.code === 'Enter' || e.code === 'NumpadEnter';
+    if (to === null && !enter) return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (riding) return;
     if (enter) { if (!e.repeat) go(pick); return; }
-    const to = choose(pick, step, floors.length, e.repeat);
     if (to === pick) return;
     pick = to; draw();
     voice.textContent = `Floor ${floors[pick].label}${floors[pick].what ? `, ${floors[pick].what}` : ''}`;
