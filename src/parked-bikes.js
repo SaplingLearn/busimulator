@@ -92,7 +92,7 @@ export function createParkedBikes(ctx, { items, places }) {
       crowd.update(0, c);
       if ((check -= dt) <= 0) {
         check = 0.5;
-        const on = !!c.renderer?.shadowMap?.enabled;
+        const on = !!c.renderer?.shadowMap?.enabled && !c.renderer.shadowMap.unseen;
         if (on !== shadows) { shadows = on; crowd.object.traverse((o) => { if (o.isMesh) o.castShadow = on; }); }
       }
     },

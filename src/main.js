@@ -18,6 +18,7 @@ import { personGeometry } from './character.js';
 import { loadCollision } from './collision.js';
 import { createPlayer } from './player.js';
 import { createCheat } from './cheat.js';
+import { patientPrograms } from './patient-programs.js';
 import { transitClock } from './transit.js';
 import { startFirst, startRest } from './world-start.js';
 import { breathe, inSteps, setBreath } from './baked.js';
@@ -127,6 +128,7 @@ watchUploads();
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.info.autoReset = false;
 standInForMultiDraw(renderer);
+const patient = patientPrograms(renderer.getContext()); // before the first shader: Firefox cannot say whether one is ready
 setMaxTextureSize(renderer.capabilities.maxTextureSize);
 renderer.debug.checkShaderErrors = import.meta.env.DEV; // reading a program's log waits for the driver
 
@@ -303,7 +305,7 @@ const overview = unasked ? null : createOverview({ ctx, systems, passport, event
  * driver makes them beside the work that goes on here), then it joins.
  */
 const waiting = [];
-const firstDraw = whole ? null : createFirstDraw(renderer, target); // src/first-draw.js: every shader once, before the player is in
+const firstDraw = whole ? null : createFirstDraw(renderer, target, { patient }); // src/first-draw.js: every shader once, before the player is in
 function askShaders(o) {
   const was = renderer.getRenderTarget();
   renderer.setRenderTarget(target); // the program depends on where it draws
@@ -458,10 +460,39 @@ function setQuality(name, explicit) {
   if (explicit) { quality.source = 'chosen'; store.set(name); store.set(chipOf(gpu), QUALITY_CHIP_KEY); }
   quality.slow = 0; quality.settle = AUTO_SETTLE;
   steady?.reset(); if (steady) steady.changed = false;
+  if (playing && !unasked && firstDraw) { remake(name, explicit); return; }
   resize();
   applyQuality();
   const compile = (o) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile(o, camera, scene); renderer.setRenderTarget(was); };
   changeShaderLevel(levelOf(name), renderer, [[scene, compile], ...(systems.interiors?.shaderSteps() ?? [])]); // the pictures go on with the old ones until the driver has the new ones ready
+}
+/**
+ * The same in the running game, behind a page that says so (#changing in play.html): other shaders take a small graphics chip
+ * half a minute, and no picture can be drawn meanwhile. The page itself goes on, for nothing here waits for the driver.
+ */
+let changing = 0;
+async function remake(name, explicit) {
+  const mine = ++changing, page = document.getElementById('changing'), bar = document.getElementById('changing-fill'), began = performance.now(), current = () => mine === changing;
+  const part = (n, all) => { if (current()) bar.style.width = `${Math.round(100 * Math.min(1, n / Math.max(1, all)))}%`; };
+  page.firstElementChild.textContent = explicit ? `Changing the graphics to ${name}` : 'Making the game run smoother';
+  bar.style.width = '0%'; page.hidden = false;
+  const turned = () => new Promise((ok) => { const late = setTimeout(ok, 250); requestAnimationFrame(() => setTimeout(() => { clearTimeout(late); ok(); })); }); // (a hidden page gets no pictures)
+  try {
+    await turned(); await turned(); // it is on the screen before anything heavy begins
+    if (!current()) return;
+    resize(); applyQuality();
+    const compile = (o) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile(o, camera, scene); renderer.setRenderTarget(was); };
+    await changeShaderLevel(levelOf(name), renderer, [[scene, compile], ...(systems.interiors?.shaderSteps() ?? [])], { pause: 0, quiet: () => !patient?.open, tell: (n, all) => part(n * 0.5, all) });
+    if (!current()) return;
+    await firstDraw((n, all) => part(all + n, all * 2));
+    if (!current()) return;
+    dayNight.stillAgain();
+    await new Promise((ok) => { setTimeout(ok, Math.max(0, 350 - (performance.now() - began))); }); // no flash
+  } catch (err) { console.warn('[quality]', err); }
+  if (!current()) return;
+  changing = 0; last = performance.now(); // (the time behind it did not pass in the game)
+  await nextPicture();
+  if (!changing) page.hidden = true;
 }
 /** Fewer or more pixels, details nearer or further: what src/steady.js decided. Before a picture, never after: resize() empties the canvas. */
 function keepSteady() { steady.changed = false; resize(); setReach(reach); }
@@ -536,6 +567,7 @@ const most = params.has('bench') ? 0 : Number(params.get('fps') ?? 60), due = st
 let last = performance.now(), acc = 0, n = 0, firstFrame = true, atMenu = !!menu; // (its view: src/menu.js)
 function tick(now) {
   requestAnimationFrame(tick); // first: whatever goes wrong in one picture, the next one comes
+  if (changing) { last = now; return; } // another quality is being made ready
   if (!due(now)) return;
   const began = performance.now();
   bench?.begin(began);

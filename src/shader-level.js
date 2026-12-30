@@ -67,9 +67,10 @@ function samples(root) {
 }
 
 let turn = 0;
-/** steps: [root, compile(object)] pairs; compile has the renderer make the programs of one object, for the target it is drawn to. */
-export async function changeShaderLevel(n, renderer, steps, patience = 60_000) {
-  const mine = ++turn, was = shaderLevel.value, waiting = new Set(), rest = () => new Promise((ok) => { setTimeout(ok, 16); });
+/** quiet(): is the driver at none just now (src/patient-programs.js)? A question asked meanwhile would wait for that one.
+ *  steps: [root, compile(object)] pairs; compile has the renderer make the programs of one object, for the target it is drawn to. */
+export async function changeShaderLevel(n, renderer, steps, { patience = 60_000, pause = 16, quiet = () => true, tell = null } = {}) {
+  const mine = ++turn, was = shaderLevel.value, waiting = new Set(), rest = () => new Promise((ok) => { setTimeout(ok, pause); });
   if (n === was) return true;
   // three.js keeps every program a material has had: each is made to ask for its new one, then given its old one back
   for (const [root, compile] of steps) for (const o of samples(root)) {
@@ -83,8 +84,10 @@ export async function changeShaderLevel(n, renderer, steps, patience = 60_000) {
   }
   // One a turn: the first question to a program waits for the driver where it cannot say whether it is ready (no KHR_parallel_shader_compile,
   // then isReady() is always true), and even for a ready one it takes a moment. All in one picture would be the stop this is to avoid.
+  const all = waiting.size;
   for (const end = performance.now() + patience; waiting.size && performance.now() < end;) {
-    for (const p of waiting) if (p.isReady()) { waiting.delete(p); p.getUniforms(); break; }
+    if (quiet()) for (const p of waiting) if (p.isReady()) { waiting.delete(p); p.getUniforms(); break; }
+    tell?.(all - waiting.size, all);
     await rest();
     if (mine !== turn) return false;
   }

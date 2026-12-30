@@ -27,6 +27,8 @@
       #stats { position: fixed; top: 8px; left: 8px; padding: 8px 12px; color: #fff; background: var(--ui-sheet); border-radius: 12px; font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre; pointer-events: none; }
       /* what lies on the picture alone: soft plates */
       #hint, #say, #errand, #notice, #menu-open, #updated { font: 500 var(--ui-em)/1.35 var(--ui-font); color: var(--ui-ink); }
+      #changing { position: fixed; inset: 0; z-index: 12; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .9em; color: var(--ui-ink); font: 700 calc(var(--ui-em) * 1.3)/1.3 var(--ui-font); background: rgba(var(--ui-dark), .72); }
+      #changing[hidden] { display: none; } #changing p { margin: 0; } #changing > div { width: min(17em, 70vw); height: .36em; overflow: hidden; background: var(--ui-soft); border-radius: .2em; } #changing-fill { width: 0; height: 100%; background: #fff; border-radius: inherit; transition: width .3s linear; }
       [hidden]:is(#hint, #say, #found, #overview-note) { display: none; }
       #hint { position: fixed; left: 0; right: 0; bottom: 2.6em; text-align: center; pointer-events: none; }
       :is(#hint, #notice) span { display: inline-block; padding: .5em 1.2em; background: var(--ui-sheet); border-radius: var(--ui-round); }
@@ -237,6 +239,7 @@
       <p id="loading-say" class="heard" role="status"></p>
     </main>
     <div id="credit"><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a><span class="more"> · <a href="https://proto.boston" target="_blank" rel="noopener">Made by Proto</a> · Street records: <a href="https://data.boston.gov/" target="_blank" rel="noopener">City of Boston</a>, <a href="https://data.cambridgema.gov/" target="_blank" rel="noopener">City of Cambridge</a> · Land cover: <a href="https://www.mass.gov/info-details/massgis-data-2016-land-coverland-use" target="_blank" rel="noopener">MassGIS and NOAA</a> · Independent fan project, not affiliated with Boston University</span></span></div>
+    <div id="changing" role="status" hidden><p>Changing the graphics</p><div><div id="changing-fill"></div></div></div>
     <script>
       // What goes wrong before or beside the game's own script; src/loading.js uses it too.
       { // the graphics driver takes the picture away: without a word there would be an empty page
