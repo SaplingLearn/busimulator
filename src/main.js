@@ -585,6 +585,7 @@ mark('complete');
 await screen.ready(); // until the player comes in
 mark('ready');
 playing = true;
+if (!view && !params.has('t')) for (const t of [buildings.close, systems.streets?.tier]) if (t) t.tune.rushMs = 5; // a jump from now on is caught up with bit by bit
 menu?.leave(); menu?.play({ openProgress, openMap: () => { overview.open(); return overview; } }); // his view goes over to the usual one; from now on the menu opens over the running game
 if (soundSettings) import('./sound.js').then(({ createSound }) => { systems.sound = createSound(ctx, { systems, settings: soundSettings, book, overview }); }).catch(() => {}); // comes by itself, or not at all
 acc = n = 0; quality.slow = 0; quality.settle = AUTO_SETTLE; // slow pictures of the start say nothing about the game

@@ -32,7 +32,8 @@ export const CLOSE = {
   hysteresis: 3,     // metres either side of the far edge before a cell appears / goes away
   preload: 10,       // metres beyond the far edge a cell is loaded, so it is ready when it appears
   keep: 20,          // metres beyond the far edge a loaded cell is kept
-  jump: 15,          // metres in one frame: a teleport, everything in range is loaded at once
+  jump: 15,          // metres in one frame: a teleport, everything in range is loaded at once ...
+  rushMs: Infinity,  // ... or, once somebody plays (src/main.js), the nearest first and so many ms a picture until it is there
   // Appearing and going: the whole cell is scaled a little about the camera. That leaves every
   // vertex where it is on the screen and only pushes it back, so for fadeS seconds the pieces
   // come out of the wall they sit on, the flattest last. Nothing is blended or discarded, MSAA edges stay
@@ -334,7 +335,7 @@ export class CloseTier extends THREE.Group {
     this.chunks = {
       count: n, box: pack.box, sub: null, tris,
       near: new Float32Array(n), far: new Float32Array(n).fill(far), kind: new Array(n).fill(kind),
-      occluder: new Uint8Array(n), main: new Uint8Array(n).fill(1), shadow: new Uint8Array(n), managed: false, camera: null,
+      occluder: new Uint8Array(n), main: new Uint8Array(n).fill(1), shadow: new Uint8Array(n), managed: false, bands: 0, camera: null,
     };
     this.isCellTable = true; // findChunkedBatches (chunks.js)
 
@@ -345,6 +346,7 @@ export class CloseTier extends THREE.Group {
     this.dist = new Float32Array(n);
     this.job = { cell: -1, run: 0, quad: 0, ax: 0, ay: 0, az: 0, page: [0, 0], batch: -1, left: 0 };
     this.last = new THREE.Vector3(Infinity, 0, 0);
+    this.rush = false; // catching up after a jump
     this.cam = new THREE.Vector3();
     this.numbers = { drawn: 0, drawnCells: 0, loaded: 0, loadedCells: 0, waiting: 0, decoded: 0, ms: 0, worstMs: 0, jumps: 0 };
   }
@@ -373,12 +375,13 @@ export class CloseTier extends THREE.Group {
     }
 
     if (waiting || this.job.cell >= 0) {
-      const until = jump ? Infinity : t0 + this.tune.budgetMs, most = N.decoded + (jump ? Infinity : this.tune.budgetQuads);
+      if (jump) this.rush = true;
+      const whole = jump && this.tune.rushMs === Infinity, until = this.rush ? t0 + this.tune.rushMs : t0 + this.tune.budgetMs, most = N.decoded + (this.rush ? Infinity : this.tune.budgetQuads);
       while (N.decoded < most && (this.job.cell >= 0 || this._next(jump ? far : load))) {
-        this._decode(jump ? 1 << 30 : PAGE);
+        this._decode(whole ? 1 << 30 : PAGE);
         if (performance.now() >= until) break;
       }
-    }
+    } else this.rush = false;
 
     // fades, and what to draw
     viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
