@@ -6,7 +6,7 @@ import { LIMIT } from './sound-rules.js';
 
 const WITH = { pad: 'pad', keys: 'piano', bass: 'bass', brush: 'brush', tune: 'piano', bars: 'bars', drops: 'drop', high: 'glint', wide: 'wide' };
 const OWN = { pad: 0.2, keys: 0.3, bass: 0.42, brush: 0.1, tune: 0.42, bars: 0.32, drops: 0.17, high: 0.13, wide: 0.15 }; // how loud each instrument is against the others
-const AHEAD = 1.4, FADE = 2.2, NOTES = 96; // s; s to 1/e in which a layer comes and goes
+const AHEAD = 1.4, FADE = 2.2, NOTES = 96, MELT = 1.3; // s; s to 1/e in which a layer comes and goes
 const keysOf = Object.fromEntries(Object.values(WITH).map((w) => [w, Object.keys(BANK).filter((k) => k.startsWith(`${w}_`) && BANK[k].g === 'music').map((k) => [k, BANK[k].note ?? 60])]));
 
 export function createMusic(E, { start = Math.floor((Date.now() / 1000 / BAR) % 4096) } = {}) {
@@ -22,7 +22,8 @@ export function createMusic(E, { start = Math.floor((Date.now() / 1000 / BAR) % 
     if (!p) { for (const q of pool) if (!q.hold && (!p || q.end < p.end)) p = q; if (!p) return; p.g.gain.cancelScheduledValues(t - 0.03); p.g.gain.setTargetAtTime(0, t - 0.03, 0.007); try { p.src.stop(t); } catch { /* over */ } } // the one that has faded most makes room
     if (p.to !== x.l) { p.g.disconnect(); p.g.connect(layers[x.l]); p.to = x.l; }
     const src = C.createBufferSource(), g = p.g.gain, v = x.v * OWN[L]; src.buffer = b; src.playbackRate.value = rate; src.connect(p.g); p.src = src; p.hold = !!s.loop;
-    if (s.loop) { const l = x.long * BEAT; src.loop = true; src.loopStart = from; src.loopEnd = from + long; src.start(t, from + (x.m * 0.37) % long); g.setValueAtTime(0, t); g.linearRampToValueAtTime(v, t + 1.1); g.setValueAtTime(v, t + l - 1.2); g.linearRampToValueAtTime(0, t + l); src.stop(t + l + 0.02); p.end = t + l; } else { const l = Math.min((long + 0.03) / rate, x.long * BEAT + 0.6); g.setValueAtTime(v, t); g.setValueAtTime(v, t + Math.max(0.02, l - 0.4)); g.linearRampToValueAtTime(0, t + l); src.start(t, from, long + 0.03); src.stop(t + l + 0.01); p.end = t + l; }
+    if (s.loop) { const l = x.long * BEAT; src.loop = true; src.loopStart = from; src.loopEnd = from + long; src.start(t, from + (x.m * 0.37) % long); g.setValueAtTime(0, t); g.linearRampToValueAtTime(v * 0.707, t + MELT / 2); g.linearRampToValueAtTime(v, t + MELT); g.setValueAtTime(v, t + l - MELT); g.linearRampToValueAtTime(v * 0.707, t + l - MELT / 2); g.linearRampToValueAtTime(0, t + l); // (as loud where two bars meet: else it swells with every bar)
+      src.stop(t + l + 0.02); p.end = t + l; } else { const l = Math.min((long + 0.03) / rate, x.long * BEAT + 0.6); g.setValueAtTime(v, t); g.setValueAtTime(v, t + Math.max(0.02, l - 0.4)); g.linearRampToValueAtTime(0, t + l); src.start(t, from, long + 0.03); src.stop(t + l + 0.01); p.end = t + l; }
     played++;
   }
   return {

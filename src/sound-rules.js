@@ -11,8 +11,17 @@ export const dullAt = (d, inside) => (inside ? 620 : clamp(15000 - d * 170, 1800
 /** How much higher something sounds that comes nearer at v m/s (the real thing, a little less of it). */
 export const doppler = (v) => 1 + clamp(v, -30, 30) / 343 * 0.8;
 
-export const LIMIT = { holds: 8, hits: 6, music: 10 }; // voices at once: things that go on, things that happen, notes: 24
+export const LIMIT = { holds: 8, hits: 6, music: 12 }; // voices at once: things that go on, things that happen, notes: 26
 export const EVERY = 0.1; // s between two looks round
+
+// ---- when it pleases ---------------------------------------------------------------------------------------------------------------
+// Nothing comes in a beat of its own (owner, 30 December 2026: "its in patterns very repetitive"). Two rules for everything that sounds by itself:
+/** s till the next one: mostly soon, now and then not for a long while; mean s on average, never under a quarter nor over four times that. */
+export const pause = (mean, random = Math.random) => mean * clamp(-Math.log(1 - random()), 0.25, 4);
+/** The same from the least and the usual most of a table; both alike: exactly so (a clock). */
+export const gap = (lo, hi, random = Math.random) => (lo === hi ? lo : lo + pause((hi - lo) * 0.6, random));
+/** Noises that go on: after some seconds they melt into another part of themselves, so that no two stretches are the same (src/sound-engine.js). What has a beat of its own, an engine or a tune, is left as it is. */
+export const MELTS = new Set(['air', 'leaves', 'river', 'fountain', 'crickets', 'tyre_dry', 'tyre_wet', 'bike_tyre', 'wind_fly', 'wind_fast', 'room_quiet', 'room_air', 'pool', 'fire', 'crowd', 'claps', 'skates']);
 
 // ---- what is remembered ------------------------------------------------------------------------------------------------------
 export const KEY = 'busimulator.sound', DEFAULT = { music: 0.35, effects: 0.6, mute: false };
@@ -77,21 +86,21 @@ export const SILENT = { // furniture somebody might expect here, and why not
 };
 
 // ---- events: what goes on while one is there, what happens now and then ------------------------------------------------------------
-/** hold: [sound, how loud, heard from m]; hits: [sound, how loud, heard from m, least and most s between two]; timed: src/sound.js has the moment from the event itself. */
+/** voices: [how loud, heard from m, s between two that speak]: people talking there, one at a time; hold: [sound, how loud, heard from m]; hits: [sound, how loud, heard from m, least and most s between two]; timed: src/sound.js has the moment from the event itself. */
 export const HAPPENING = {
-  'club-tables': { hold: [['murmur', 0.5, 34]], hits: [['talk', 0.35, 16, 3, 8], ['laugh', 0.25, 22, 12, 30]] },
+  'club-tables': { voices: [0.4, 22, 6], hits: [['laugh', 0.22, 22, 20, 60]] },
   busker: { hold: [['guitar', 0.75, 48]] },
-  eggdrop: { hold: [['murmur', 0.22, 24]], timed: 'the egg lands, and they cheer or not' },
+  eggdrop: { voices: [0.35, 18, 7], timed: 'the egg lands, and they cheer or not' },
   census: { hits: [['squirrel', 0.3, 18, 6, 15]] },
   filmcrew: { timed: 'the clapper before each take, and somebody calls' },
-  firealarm: { hold: [['alarm', 0.42, 75], ['murmur', 0.4, 26]] },
+  firealarm: { hold: [['alarm', 0.42, 75]], voices: [0.45, 24, 3] },
   tour: { hits: [['megaphone', 0.35, 28, 4, 9]] },
-  beach: { hold: [['murmur', 0.25, 26]], hits: [['laugh', 0.3, 26, 9, 25], ['ball', 0.2, 20, 4, 9]] },
+  beach: { voices: [0.35, 20, 7], hits: [['laugh', 0.3, 26, 14, 45], ['ball', 0.2, 20, 4, 9]] },
   movie: { hits: [['film', 0.45, 34, 6, 7.5], ['laugh', 0.3, 26, 14, 35]] },
-  market: { hold: [['murmur', 0.55, 36]], hits: [['talk', 0.35, 16, 3, 7], ['page', 0.2, 10, 5, 12]] },
+  market: { voices: [0.42, 24, 3.5], hits: [['page', 0.2, 10, 5, 12]] },
   brass: { hold: [['brass', 0.75, 58]] },
-  dogs: { hits: [['bark', 0.4, 32, 3, 11], ['talk', 0.3, 14, 5, 12]] },
-  arenaline: { hold: [['murmur', 0.55, 36]], hits: [['laugh', 0.3, 24, 8, 22]] },
+  dogs: { voices: [0.32, 16, 8], hits: [['bark', 0.4, 32, 4, 20]] },
+  arenaline: { voices: [0.42, 24, 3.5], hits: [['laugh', 0.3, 24, 12, 40]] },
   gameboard: { silent: 'a lit board that only shows the score' },
   gamecall: { hold: [['crowd', 0.24, 60]] }, // out of the arena's doors
   couch: { silent: 'a couch; who sits on it gets the sound of sitting down' },
@@ -109,7 +118,7 @@ export const WORDS = {
   voice: ['talk', 0.7, 1, 18], laugh: ['laugh', 0.45, 1, 20], giggle: ['giggle', 0.4, 1, 18], gasp: ['gasp', 0.5, 1, 24], yelp: ['yelp', 0.5, 1, 22], sneeze: ['sneeze', 0.45, 1, 26], yawn: ['yawn', 0.35, 1, 18], sigh: ['sigh', 0.4, 1, 12], boing: ['boing', 0.5, 1, 30], cheer: ['cheer', 0.5, 1, 45], gift: ['gift', 0.5, 1, 20], bell: ['bike_bell', 0.5, 1, 25], whistle: ['whistle', 0.4, 1, 40], page: ['page', 0.4, 1, 10], bump: ['car_bump', 0.4, 1, 30], splash: ['splash', 0.5, 1, 25],
   // the encounters (src/encounters/): animals, voices without words, things
   'squirrel-run': ['squirrel', 0.3, 1.2, 20], 'squirrel-chatter': ['cheeky', 0.45, 1, 26], 'goose-hiss': ['goose', 0.45, 0.8, 28], 'goose-honk': ['honk_band', 0.5, 1, 42], 'cat-meow': ['cat_meow', 0.45, 1, 20], 'cat-purr': ['cat_purr', 0.4, 1, 7], 'rabbit-thump': ['land_soft', 0.35, 1.3, 16], 'rabbit-sniff': ['breath', 0.25, 1.8, 8], 'hawk-cry': ['hawk_cry', 0.45, 1, 80], 'pigeons-up': ['wings', 0.6, 1, 40], 'pigeon-coo': ['coo_huff', 0.4, 1, 20], 'turkey-gobble': ['gobble', 0.5, 1, 42], 'raccoon-chitter': ['cheeky', 0.4, 0.7, 20], 'snail-pop': ['bike_stand', 0.15, 2, 8], 'duck-quack': ['goose', 0.4, 1.5, 28], 'duck-march': ['walk_tick', 0.2, 1.4, 14],
-  oh: ['oooh', 0.4, 1, 20], hey: ['yay', 0.4, 0.9, 40], hm: ['syl_nose', 0.4, 1, 14], psst: ['syl_whisper', 0.4, 1.2, 12], pant: ['huff', 0.45, 1, 18], 'snore-small': ['snore', 0.35, 1.1, 14], 'voice-whisper': ['syl_whisper', 0.4, 1, 10], 'voice-speech': ['talk', 0.6, 0.95, 24], 'voice-phone': ['talk', 0.5, 1.1, 18], 'voice-angry': ['talk', 0.7, 0.85, 26],
+  oh: ['oooh', 0.4, 1, 20], hey: ['yay', 0.4, 1, 40], hm: ['syl_nose', 0.4, 1, 14], psst: ['syl_whisper', 0.4, 1.2, 12], pant: ['huff', 0.45, 1, 18], 'snore-small': ['snore', 0.35, 1.1, 14], 'voice-whisper': ['syl_whisper', 0.4, 1, 10], 'voice-speech': ['talk', 0.6, 1.02, 24], 'voice-phone': ['talk', 0.5, 1.1, 18], 'voice-angry': ['talk', 0.7, 1, 26],
   'paper-bag': ['page', 0.4, 0.9, 12], 'bin-rattle': ['bin_rattle', 0.45, 1, 28], 'camera-click': ['typing', 0.4, 1.3, 12], 'balloon-squeak': ['squeak', 0.35, 1.4, 16], 'applause-one': ['clapper', 0.35, 1, 24], bonk: ['clank', 0.45, 0.6, 26], splat: ['land_soft', 0.4, 0.9, 20], 'machine-hum': ['rumble', 0.3, 1.2, 14], 'can-drop': ['clank', 0.35, 1.5, 18],
 };
 
@@ -136,5 +145,5 @@ export const rush = (v, up) => 0.04 + 0.16 * smooth(0, 16, v) + 0.13 * smooth(16
 export const rushRate = (v) => 0.75 + 0.013 * Math.min(50, v);
 /** Birds between two songs, s: early in the morning there is one after the other, at night none. */
 export const birdsEvery = (hours, night, leaves) => (night > 0.6 || leaves <= 0 ? Infinity : (hours > 4.5 && hours < 9 ? 1.6 : hours < 17 ? 4.5 : 3.2) / clamp(leaves, 0.25, 1));
-/** Murmur of n people within some metres. */
-export const murmurOf = (n) => (n < 3 ? 0 : Math.min(0.75, 0.1 + 0.045 * (n - 2)));
+/** Among n people within some metres somebody says something every so many s: single, clear, quiet voices; no bed of murmur, which was noise in waves. */
+export const talkEvery = (n) => (n < 1.5 ? Infinity : clamp(15 - 0.8 * n, 3.6, 13));
