@@ -235,7 +235,7 @@ export function createTramRide(ctx, { people = null } = {}) {
   function setDown() {
     if (!on) return; // (somebody has put him elsewhere in the half second it took to get dark)
     const st = last, bits = usable.get(P.dir * (st + 1)); let k = 0; while (!(bits & (1 << k)) && k < 4) k++;
-    frameAt(L, P.dir, stops[st].s, F2); toWorld(F2, SECTIONS[k].door, OUT, 0, o); const x = o.x, z = o.z, h = headingOf(o); off(); if (boardedAt !== last) ctx.passport?.add?.('gift', 'sticker/first-ride'); player.teleport(x, z, h - Math.PI / 2); say(LAST_STOP, 4);
+    frameAt(L, P.dir, stops[st].s, F2); toWorld(F2, SECTIONS[k].door, OUT, 0, o); const x = o.x, z = o.z, h = headingOf(o); off(); if (boardedAt !== last) ctx.passport?.add?.('gift', 'sticker/first-ride'); player.teleport(x, z, h - Math.PI / 2); ctx.passport?.add?.('secret', 'last'); say(LAST_STOP, 4);
   }
   function kenmore() { if (!on) return; off(); const S = RIDE.stairs; player.teleport(S.x, S.z, S.yaw); if (boardedAt >= 0) ctx.passport?.add?.('gift', 'sticker/first-ride'); say(GONE_DOWN, 4); }
   function down() {

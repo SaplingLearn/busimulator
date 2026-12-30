@@ -234,7 +234,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // E: a door or a lift first (src/interiors.js), then the bikes; nothing of it in the air
     if (e.code === KEY_BIKE && wheel) { if (!e.repeat) { keys.add(e.code); car.press(); } return; }
     if (e.code === KEY_BIKE) { if (!e.repeat && !fly && !(ride === RIDE_NONE && taken())) toggleBike(); return; }
-    if (e.code === KEY_BELL) { if (!e.repeat && ride === RIDE_ON && hasBell()) cue('bell', pos.x, pos.z); return; }
+    if (e.code === KEY_BELL) { if (!e.repeat && ride === RIDE_ON && hasBell()) { rings++; cue('bell', pos.x, pos.z); } return; }
     if (e.code === KEY_FLY) { if (!e.repeat && !wheel) toggleFly(); return; }
     if (e.code === KEY_RISE) e.preventDefault(); // would press the button that has the focus
     if (!e.repeat && canFly && !wheel && (e.code === KEY_RISE || e.code === 'KeyW')) {
@@ -538,7 +538,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   let bX = 0, bZ = 0, bH = 0;                                       // where the bike is while the rider walks up to it
   let aPX0 = 0, aPZ0 = 0, aPX1 = 0, aPZ1 = 0, aBX0 = 0, aBZ0 = 0, aBX1 = 0, aBZ1 = 0, aRoll = 0, aLean0 = 0, aSteer0 = 0, aWheel0 = 0, aCrank0 = 0;
   const pace = createRide(); let bGrade = 0, bY = NaN, bView = 1;              // the forces on it; the slope under it, and the height it was at
-  let onBike = null; const hasBell = () => bikeK >= 0 && !!(bikes.crowd.getOptions?.(bikeK) & BIKE_OPT.bell);
+  let onBike = null, rings = 0; const hasBell = () => bikeK >= 0 && !!(bikes.crowd.getOptions?.(bikeK) & BIKE_OPT.bell);
   /** The numbers of parked bike k. */
   const paceAt = (k) => paceOf(BIKE_KINDS[bikes.crowd.getKind?.(k)]);
   let settleK = -1, settleT = 0, settleSteer0 = 0;
@@ -942,7 +942,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** Current speed over the ground, m/s. */
     get speed() { return vel.length(); }, get pushing() { return held(KEY_FORWARD) || held(KEY_BACK) || held(KEY_LEFT) || held(KEY_RIGHT); },
     /** The same as a vector: x and z (as y), m/s. */
-    get velocity() { return vel; },
+    get velocity() { return vel; }, get rings() { return rings; },
     /** Where the camera looks (same convention as yaw) and how high it sits, radians. */
     get cameraYaw() { return camYaw; },
     get cameraPitch() { return camPitch; },

@@ -61,7 +61,9 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     if (!awake || off || paused()) return false; const p = WORDS[name]; if (!p && (!Object.hasOwn(E.bank, name) || E.bank[name].loop)) return false; if (name === 'voice' || name === 'talk') { chatter(x, z, 0.6, 2.5, 18); return true; }
     return !!at(p ? p[0] : name, x, z, (p ? p[1] : 0.5) * (Math.abs((y ?? py) - py) > 6 ? 0.5 : 1), 3, p ? p[3] : 25, (p ? p[2] : 1) * vary(0.06));
   }
-  ctx.sound = { play };
+  /** The same again from a wall far off, twice, each time duller: under the bridge. */
+  function echo(name) { [0.42, 0.86].forEach((s, i) => setTimeout(() => { if (awake && !off && !paused()) E.hit(name, i ? 0.09 : 0.2, 0.985, i ? 0.4 : -0.3, i ? 1100 : 2200); }, s * 1000)); }
+  ctx.sound = { play, echo };
   const vary = (w = 0.08) => 1 + (random() - 0.5) * 2 * w, between = (a, b) => a + (b - a) * random();
   const VOICE = {}, BLAH = 'something about nothing at all, and then some more of it';
   /** Somebody says a line, in gibberish of his own (src/sound-funny.js). */
@@ -82,7 +84,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     else if (what === 'cheat') { E.need('air'); cheats = 25; } else if (what === 'wings') { if (!(random() < 0.2 && F2.react('offended', x, z))) at('wings', x, z, 0.55, 3, 32, vary(), true); } else if (what === 'sparrows') at('wings', x, z, 0.25, 2, 16, 1.7 * vary(), true); else if (what === 'goose') { if (!(random() < 0.4 && F2.react('band', x, z))) at('goose', x, z, 0.5, 4, 40, vary(), true); } else if (what === 'squirrel') { if (!(random() < 0.35 && F2.react('cheeky', x, z))) at('squirrel', x, z, 0.35, 3, 22, vary(), true); }
   });
   let cheats = 0; // (its file may still be on its way)
-  ctx.passport?.on?.((w) => { if (awake && STAMP[w.kind]) E.hit(STAMP[w.kind], 0.5, 1, 0, 14000, 'ui'); });
+  ctx.passport?.on?.((w) => { if (w && awake && STAMP[w.kind]) E.hit(STAMP[w.kind], 0.5, 1, 0, 14000, 'ui'); });
 
   // ---- what makes one smile (src/sound-funny.js) ------------------------------------------------------------------------------------------------------
   const W = { x: 0, z: 0, near: 0, hours: 12, inside: false, library: false, food: false, desk: false, air: false, busker: false, stuck: false, busy: false }; let library = false, food = false, desk = false, busker = null, stuck = null, nearI = -1, nearQ = Infinity, nearV = 0, stillFor = 0, sighAt = 0, ranInto = false;

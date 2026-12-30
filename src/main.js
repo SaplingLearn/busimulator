@@ -33,6 +33,9 @@ import { EVENTS } from './happenings/all.js';
 import { ERRANDS } from './errands/all.js';
 import { ENCOUNTERS } from './encounters/all.js';
 import { FIRSTS, createFirsts } from './passport-firsts.js';
+import { DAYS, createToday } from './passport-today.js';
+import { SECRETS, createSecrets } from './passport-secrets.js';
+import { createRecords } from './passport-records.js';
 import { giftsOf } from './passport-gifts.js';
 import { createWardrobe } from './wardrobe.js';
 import { createPace } from './pace.js';
@@ -273,7 +276,7 @@ player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
 function openProgress() { book.open(); return book; }
 // what the player collects on the campus, and the book that shows it (B). A picture with a fixed camera has neither and keeps nothing.
 const passport = ctx.passport = createPassport({ clock: ctx.clock, events: EVENTS, storage: unasked ? null : undefined,
-  known: { gift: giftsOf(EVENTS).map((g) => g.key), errand: ERRANDS.map((e) => e.id), encounter: ENCOUNTERS.map((e) => e.id), first: FIRSTS.map((f) => f.id) } });
+  known: { gift: giftsOf(EVENTS).map((g) => g.key), errand: ERRANDS.map((e) => e.id), encounter: ENCOUNTERS.map((e) => e.id), first: FIRSTS.map((f) => f.id), secret: SECRETS.map((s) => s.id), day: DAYS.map((d) => d.id) } });
 // what comes of it: things to wear, a bell and a colour for the bike, and flying for who has been everywhere
 const wardrobe = ctx.wardrobe = createWardrobe({ passport, storage: unasked ? null : undefined });
 player.setDress(wardrobe.dress); player.setBikeTaken(wardrobe.bike);
@@ -287,7 +290,9 @@ const culling = await createCulling(ctx);
 stage('culling');
 /** What runs every frame. The second part of the start fills it in; until then a system is missing. */
 const systems = { dayNight, culling };
-const firsts = createFirsts({ passport, systems });
+const firsts = createFirsts({ passport, systems }), secrets = createSecrets({ passport, systems }), records = createRecords({ clock: ctx.clock, systems, storage: unasked ? null : undefined });
+const today = createToday({ passport, clock: ctx.clock, systems, storage: unasked ? null : undefined });
+passport.on((w) => { if (w === null) records.clear(); });
 // the view from above, where places can be clicked (M). Nothing of it is there before it is opened, but its button
 const overview = unasked ? null : createOverview({ ctx, systems, passport, events: EVENTS, errands: ERRANDS, ready: () => playing && !book?.isOpen });
 
@@ -550,7 +555,7 @@ function tick(now) {
   flying = bench?.camera(now) ?? false;
   if (turn) camera.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP, turn); // settle()
   if (view) applyFixedView();
-  if (playing && book) { passport.update(dt, ctx, systems.interiors); firsts.update(dt, ctx); }
+  if (playing && book) { passport.update(dt, ctx, systems.interiors); firsts.update(dt, ctx); secrets.update(dt, ctx); today.update(dt, ctx); records.update(dt, ctx); }
   overview?.update(dt); // lifts the camera out of the player's back
   systems.interiors?.update(dt); // doors, and the camera's part of the picture when it is indoors
   if (atMenu) atMenu = menu.update(dt);

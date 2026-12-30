@@ -40,8 +40,9 @@ const [WAIT, X, Z, RODE, DROVE, WENT, CX, CZ, FROM, ANGLE, ROUND, OFF, SIZE] = A
 
 export function createFirsts({ passport, systems }) {
   const S = new Float64Array(SIZE); S[X] = S[Z] = S[ANGLE] = NaN;
-  let top = 0, house = '', scored = [], evening = -1, driving = false;
+  let top = 0, house = '', at = null, scored = [], evening = -1, driving = false;
   const give = (id) => passport.add('first', id), open = (id) => !passport.has('first', id);
+  const over = (r) => at.data.floors?.[r.floor]?.k ?? r.floor; // (the building's own numbers: the ground floor is 0, whatever lies under it)
   const from2 = (x, z) => (x - S[CX]) * (x - S[CX]) + (z - S[CZ]) * (z - S[CZ]);
   const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 
@@ -68,8 +69,8 @@ export function createFirsts({ passport, systems }) {
       // in a house
       if (inside) {
         if (I.riding && open('lift')) give('lift');
-        if (house !== inside.ref) { house = inside.ref; top = 0; for (const r of inside.data.rooms) if (r.floor > top) top = r.floor; }
-        if (top >= TALL && I.room.floor === top && open('top')) give('top');
+        if (house !== inside.ref) { house = inside.ref; at = inside; top = 0; for (const r of inside.data.rooms) if (over(r) > top) top = over(r); }
+        if (top >= TALL && over(I.room) === top && open('top')) give('top');
         if (house === ARENA && open('goal')) {
           if (evening !== clock.day) { evening = clock.day; scored = goals(evening); }
           if (gameDay(clock.day)) for (let i = 0; i < scored.length; i++) { const late = clock.hours - scored[i].hours; if (late >= 0 && late < GOAL) give('goal'); }

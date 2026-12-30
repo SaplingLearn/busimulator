@@ -11,7 +11,9 @@ import { createDriving } from '../src/driving.js';
 import { KIND } from '../src/obstacles.js';
 import { FIRSTS, createFirsts, onTrack } from '../src/passport-firsts.js';
 import { createPassport } from '../src/passport.js';
-import { isElectric } from '../src/bicycle.js';
+import { BENCH, SECRETS, createSecrets } from '../src/passport-secrets.js';
+import { SEAL } from '../src/marsh-plaza.js';
+import { BIKE_OPT, isElectric } from '../src/bicycle.js';
 import { TRACK } from '../src/sports-data.js';
 import { DOORS, SECTIONS, createFrame, frameAt, headingOf, toWorld } from '../src/tram-car.js';
 import { createTramRide } from '../src/tram-ride.js';
@@ -34,10 +36,10 @@ const hemi = new THREE.HemisphereLight(), key = new THREE.DirectionalLight(); he
 clock.day = 3; clock.sunDir = new THREE.Vector3(); player.canFly = false;
 const hour = (h) => { clock.hours = h; skyDir(h, 12 * Math.PI / 180, clock.sunDir); clock.sunElevation = Math.asin(clock.sunDir.y); clock.night = clock.sunElevation < 0 ? 1 : 0; };
 hour(13);
-const passport = ctx.passport = createPassport({ clock, storage: null, known: { first: FIRSTS.map((f) => f.id) } });
+const passport = ctx.passport = createPassport({ clock, storage: null, known: { first: FIRSTS.map((f) => f.id), secret: SECRETS.map((q) => q.id) } });
 const drv = createDriving(ctx, { traffic, people }), ride = createTramRide(ctx, { people }); ctx.ride = ride;
 registerHooks({ load: (url, more, next) => (url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, more)) }); // (a style sheet is nothing here)
-const { createInteriors } = await import('../src/interiors.js'), target = { width: 1280, height: 720 }, interiors = createInteriors(ctx, () => target), systems = { ride, interiors }, firsts = createFirsts({ passport, systems });
+const { createInteriors } = await import('../src/interiors.js'), target = { width: 1280, height: 720 }, interiors = createInteriors(ctx, () => target), systems = { ride, interiors }, firsts = createFirsts({ passport, systems }); let secrets = createSecrets({ passport, systems });
 console.log(`first times (the world took ${((performance.now() - began) / 1000).toFixed(0)} s)`);
 
 // ---- one picture, in the order of src/main.js -------------------------------------------------------------------------------------
@@ -45,7 +47,7 @@ const HZ = 30, P = player.position, push = { x: 0, z: 0, hit: -1 }, F = createFr
 function frame(dt = 1 / HZ) {
   clock.seconds += dt; ride.carry(dt); player.update(dt);
   if (!ride.on && !player.indoors && !player.car) { ob.pushOut(P.x, P.z, 0.35, push, KIND.player, P.y); if (push.hit >= 0) player.displace(push.x - P.x, push.z - P.z, dt, 0); }
-  passport.update(dt, ctx, interiors); firsts.update(dt, ctx);
+  passport.update(dt, ctx, interiors); firsts.update(dt, ctx); secrets.update(dt, ctx);
   if (rooms) interiors.update(dt);
   ctx.focus.copy(P); ctx.camera.updateMatrixWorld(); ob.swap(); if (player.car) player.car.body(ob); else ob.addCircle(P.x, P.z, 0.35, 0, 0, KIND.player, P.y);
   ctx.transit.update(clock.seconds, ctx); ride.update(dt);
@@ -157,6 +159,9 @@ console.log('over the bridge');
   player.teleport(...path[0], 0); run(0.5); let top = 0; const half = path.findIndex((p) => p[1] < -240), ok1 = along(path.slice(1, half + 1), ['KeyW', 'ShiftLeft'], 1.2); top = P.y; const ok2 = along(path.slice(0, half).reverse(), ['KeyW', 'ShiftLeft'], 1.2);
   check(ok1 && ok2, 'half over and back', `${top.toFixed(1)} m up in the middle, ${path.length} points`); gives('', 'to the middle and back');
   const ok3 = along(path, ['KeyW', 'ShiftLeft'], 1.2); check(ok3, 'from bank to bank', `at ${P.x.toFixed(0)}, ${P.z.toFixed(0)}`); gives('bridge', 'over it on foot'); void y;
+  // round a few blocks, on the sidewalks
+  again(); secrets = createSecrets({ passport, systems }); const corners = [[330, 30], [584, 58], [586, -90], [347, -104]].map(([x, z]) => near(x, z)), legs = corners.map((a, i) => route(a, corners[(i + 1) % 4])), round = legs.flat(); let long = 0; for (let i = 1; i < round.length; i++) long += Math.hypot(round[i][0] - round[i - 1][0], round[i][1] - round[i - 1][1]);
+  player.teleport(...round[0], 0); run(0.5); const half2 = legs[0].concat(legs[1]); along(half2, ['KeyW', 'ShiftLeft'], 1.2); along([...half2].reverse(), ['KeyW', 'ShiftLeft'], 1.2); check(!passport.has('secret', 'loop'), 'two sides of the blocks and back: no secret'); const okR = along(round, ['KeyW', 'ShiftLeft'], 1.2); check(okR && passport.has('secret', 'loop'), 'round the blocks: the long way', `${long.toFixed(0)} m`); got();
   again(); player.canFly = true; player.teleport(-225, -140, 0); run(0.5); tap('Space'); run(0.12); tap('Space'); run(1.2, ['Space']); const up = player.flying; along([[-262, -240], [-290, -326]], ['KeyW'], 4); check(up, 'Space twice takes off'); gives('air', 'over it in the air'); tap('Space'); run(0.12); tap('Space'); run(6, ['ShiftLeft'], () => !player.flying); player.canFly = false; run(3);
 }
 
@@ -176,6 +181,26 @@ console.log('the sun');
   again(); player.teleport(col.spawn.x, col.spawn.z, 0); const list = []; for (let h = 0; h < 24; h += 1 / 60) { hour(h); run(0.3); if (passport.has('first', 'sunrise') && !list.length) list.push(h); }
   gives('sunrise', 'a whole day outside', `at ${Math.floor(list[0])}:${String(Math.round((list[0] % 1) * 60)).padStart(2, '0')}`); check(list[0] > 4 && list[0] < 6.5, 'when it comes up, not when it goes down');
   again(); rooms = true; hour(12); await interiors.visit({ ref: 'way/29927783', walk: true }); for (let h = 4; h < 8; h += 1 / 30) { hour(h); run(0.3); } gives('', 'not from bed'); interiors.leave();
+}
+// ---- the secrets ------------------------------------------------------------------------------------------------------------------------------
+console.log('six secrets');
+{
+  hour(13); rooms = false; const only = (want, what, more = '') => { const l = passport.list('secret').join(' '); return check(l === want, `${what}: ${want || 'nothing'}`, [l !== want && `it gave ${l || 'nothing'}`, more].filter(Boolean).join(', ')); }, anew = () => { again(); secrets = createSecrets({ passport, systems }); };
+  // the bench: he walks up to it and looks where it looks
+  anew(); const bx = BENCH.x + BENCH.look[0] * 0.9, bz = BENCH.z + BENCH.look[1] * 0.9; let from = null; for (let a = 0; a < 6.28 && !from; a += 0.3) { const x = bx + Math.sin(a) * 4, z = bz + Math.cos(a) * 4; if ([4, 3, 2, 1].every((q) => col.isFree(bx + Math.sin(a) * q, bz + Math.cos(a) * q, 0.35))) from = [x, z]; }
+  if (check(!!from, 'there is a way to the bench')) { player.teleport(...from, 0); run(0.5); along([[bx, bz]], ['KeyW'], 0.5); run(1); only('', 'at the bench'); for (let q = 0; q < 40; q++) { look(P.x + BENCH.look[0] * 9, P.z + BENCH.look[1] * 9); frame(); } run(5); only('bench', 'looking at the wall with it'); }
+  // the echo: a bike with a bell, on the boardwalk
+  anew(); let bike = null; const list = player.bikes.list; for (let k = 0; k < list.length && !bike; k++) { const b = list[k], s = Math.sin(b.h), c = Math.cos(b.h), spot = [[-1, 0], [1, 0], [0, 1.2], [0, -1.2]].map(([a, u]) => [b.x + c * a - s * u, b.z - s * a - c * u]).find(([x, z]) => col.isFree(x, z, 0.35)); if (!spot || !(player.bikes.crowd.getOptions(k) & BIKE_OPT.bell)) continue; player.teleport(...spot, 0); run(0.3); tap('KeyE'); run(4, [], () => player.riding); if (player.riding) bike = b; else run(1); }
+  const before = player.rings; tap('KeyR'); run(0.5); check(!!bike && player.rings === before + 1, 'R rings on a bike of the street'); only('', 'in the street');
+  run(6, ['KeyS'], () => player.speed < 0.2); tap('KeyE'); run(4, [], () => !player.rideState); const y0 = w.groundY(-262, -222, -1); check(y0 < 1.5 && col.isFree(-262, -222, 0.5, y0 + 0.1, y0 + 1.7), 'the boardwalk under the bridge has room for a bike', `${y0.toFixed(1)} m`);
+  // the last stop
+  anew(); const times = stopTimes(), dir = 1, end = L.stops.length - 1, l = times.outbound.stops, st = l.at(-2), n = Math.ceil((1_700_000_000 - st.phase - st.arrive) / SERVICE.headway), si = L.stops.findIndex((q) => q.id === st.id), k = [0, 1, 2, 3, 4].find((d) => ride.usable.get(dir * (si + 1)) & (1 << d)); void end; clock.seconds = st.phase + st.arrive + n * SERVICE.headway - 3; frameAt(L, dir, L.stops[si].s, F); toWorld(F, SECTIONS[k].door, 2.4, 0, o); player.teleport(o.x, o.z, headingOf(o) + Math.PI / 2);
+  run(3 + DOORS.open + 1); tap('KeyE'); run(3, [], () => ride.on && ride.at.w < 0.8); check(ride.on, 'on at the last stop but one'); run(4); only('', 'on the way'); run(400, [], () => !ride.on); run(1); only('last', 'and still in it when it turns back');
+  // the arena at night
+  anew(); rooms = true; let quiet = 3; while (gameDay(quiet)) quiet++; clock.day = quiet; hour(23); await interiors.visit({ ref: ARENA, room: 'lobby', walk: true }); run(1); only('', 'in the lobby of the arena at night'); await interiors.visit({ ref: ARENA, room: 'arena bowl', walk: true }); run(1); only('seats', 'in its bowl'); interiors.leave(); rooms = false; clock.day = 3; hour(13); player.teleport(col.spawn.x, col.spawn.z, 0); run(0.5);
+  // over the plaza
+  anew(); const by = SEAL.r + 1.6, wayOver = []; for (const q of [by, -by]) for (const t of [0, Math.PI / 4, Math.PI / 2, -Math.PI / 4]) { const c = Math.cos(t), s = Math.sin(t), p = [-13, -8, -4, 0, 4, 8, 13].map((u) => [SEAL.x + c * u - s * q, SEAL.z + s * u + c * q]); if (p.every(([x, z]) => col.isFree(x, z, 0.4))) wayOver.push(p); }
+  if (check(wayOver.length > 0, 'there is a free way over the plaza beside the seal', `${wayOver.length}`)) { const p = wayOver[0]; player.teleport(...p[0], 0); run(0.5); for (let q = 0; q < 4; q++) along(q % 2 ? [...p].reverse() : p, ['KeyW'], 0.6); only('', 'four times over it', `${secrets.crossed}`); along(p, ['KeyW'], 0.6); only('seal', 'five'); }
 }
 console.log(bad ? `${bad} FAILED` : 'every first time is had by doing it', `(${((performance.now() - began) / 1000).toFixed(0)} s)`);
 process.exit(bad ? 1 : 0);
