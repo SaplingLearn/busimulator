@@ -53,7 +53,7 @@ export const OCC = {
   // The buffer is kept while the eye has moved less than this (m) since it was made: whatever a wall's outline, pulled in by
   // `inset`, hid from there the drawn wall still hides from here. It is made `wide` times as wide and high as the picture,
   // so that one may turn a little meanwhile. On foot it is made every third to sixth picture.
-  still: 0.12, wide: 1.07,
+  still: 0.3, wide: 1.07,
   maxEye: 150,             // camera higher than this (m): walls seen from above hide little, skip
   // landmarks with see-through or open parts, never occluders
   skipLandmarks: ['arcade', 'chapel', 'garage', 'ballpark'],

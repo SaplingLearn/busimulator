@@ -112,6 +112,7 @@ export async function createCulling(ctx) {
 
   // per-instance state, flattened over every batch; rebuilt when a system created later hands
   // its own batches over (api.manage)
+  const LATE = 8; let turn = 0;
   let total = 0, never, band, hiddenRun, occludedNow, kindOf, kNear, kFar, kPad, wake, trisAll = 0, witness, asked, verdict, live, starts, lives, soonest;
   const kinds = [], defNear = [], defFar = [];
   function rebuild() {
@@ -230,9 +231,9 @@ export async function createCulling(ctx) {
     const doOcc = T.occlusion && occ.enabled;
     // the same view as the last frames, and everything that was to be hidden after a few of them is: nothing to do
     if (sameView(doOcc) && !changed && !debugTint && !tinted) same++; else same = 0;
-    if (same > OCC.hideAfter + 1) { times[tn++ % times.length] = performance.now() - t0; return; }
+    if (same > OCC.hideAfter + LATE + 1) { times[tn++ % times.length] = performance.now() - t0; return; }
     if (doOcc) occ.update(camera, frustum);
-    const hideAfter = OCC.hideAfter, epoch = occ.epoch;
+    const hideAfter = OCC.hideAfter, epoch = occ.epoch; turn++;
 
     N.fill(0);
     N[2] = trisAll;
@@ -273,7 +274,8 @@ export async function createCulling(ctx) {
         if (vis && doOcc) {
           // the whole box first (cheap, and settles far cells at once), then its tight sub-boxes
           const o = i * SUB * SUB * 6;
-          if (asked[s] !== epoch) {
+          // who was hidden is asked for every new buffer, who was seen within LATE pictures: drawn a little too long is no fault
+          if (asked[s] !== epoch && (verdict[s] === 1 || epoch - asked[s] > LATE || (turn + s) % LATE === 0)) {
             asked[s] = epoch;
             verdict[s] = !(sub !== null && occ.inSight(sub, o + witness[s] * 6)) && (occ.boxHidden(bx, i * 6) || (sub !== null && occ.boxesHidden(sub, o, SUB * SUB, witness, s))) ? 1 : 0;
           }
