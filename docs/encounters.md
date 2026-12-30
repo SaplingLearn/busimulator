@@ -103,3 +103,11 @@ bones, where the joints are, the pieces. `put(kit, KINDS.x, ...)` in `props()`, 
 - Numbers with a fraction go from function to function in vectors that are there, not as arguments, so that a flock leaves next to nothing on the heap.
 
 `node tools/test_encounters.mjs animals` (one second): each stands on the ground in every pose, feet do not slide, triangles.
+
+## Contact with the ground, and places that are roads
+
+- `src/happenings/contact.js` draws a soft dark patch under each foot and the body of an animal (one instanced draw call, the material
+  the people have). `darken()` in `src/encounters/animals.js` lays it along the slope; at a kerb only the feet get one, in the air none.
+- `places.roadClear` leaves out the lanes of the parkway, the turnpike and bridges. `onFast()` in `src/encounters/spots.js` knows
+  them; a new rule for a place has to go through `ok()`, `line()` or `dry()`. `line()` does not look at its own starting point.
+- Whoever stands beside the place found (listeners, a queue) needs `off` in the rule, so that nobody stands on the walk.

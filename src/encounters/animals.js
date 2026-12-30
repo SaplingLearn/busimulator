@@ -201,7 +201,7 @@ export const KINDS = {
 /** Where the links of a neck begin, how long each is: at rest, so that a link is about as long as it is made. */
 export function put(kit, K, x, z, on, far = 70) {
   const at = { x, z, moves: true, on, far, fine: K.fine ?? FINE }, n = `animal/${K.id}`, piece = (id, make, more) => kit.put({ ...at, key: `${n}/${id}`, ...more }, make);
-  const A = { K, open: 0, dt: 0, t: Math.abs(x * 7.3 + z * 3.1) % 10, ph: 0, gone: NaN, on: 0, run: 0, mouth: new V3(), hands: new V3(), under: new Float64Array(7).fill(1e9), prints: Array.from({ length: K.legs === 4 ? 4 : 2 }, () => new V3()), head: piece('head', K.head), legs: [], neck: [], tail: [], wings: null, folds: null };
+  const A = { K, open: 0, dt: 0, t: Math.abs(x * 7.3 + z * 3.1) % 10, ph: 0, gone: NaN, on: 0, run: 0, mouth: new V3(), hands: new V3(), under: new Float64Array(12).fill(1e9), darks: Array.from({ length: K.legs === 4 ? 5 : 3 }, () => new Float64Array(8)), prints: Array.from({ length: K.legs === 4 ? 4 : 2 }, () => new V3()), head: piece('head', K.head), legs: [], neck: [], tail: [], wings: null, folds: null };
   if (K.legs === 4) {
     A.rear = piece('rear', K.rear); A.chest = piece('chest', K.chest); A.neck.push(piece('neck', (p) => { K.neckPiece(p, K.neck[0], K.neckR[0], K.neckR[1], true); if (K.collar) loft(p, [[-0.007, 0, K.neckR[0], K.neckR[0], K.neckR[0]], [0.007, 0, K.neckR[0] * 0.97, K.neckR[0] * 0.97, K.neckR[0] * 0.97]], { n: 10, rings: 1, color: K.collar, pitch: -PI / 2, at: [0, -K.neck[0] * 0.55, 0] }); }));
     const T = K.tail; T.long = [T.L]; for (let i = 0; i < T.n; i++) { const r = (k) => (T.fat ? T.r[1] * T.fat[Math.min(T.n - 1, k)] : T.r[0] + (T.r[1] - T.r[0]) * (k / T.n)); A.tail.push(piece(`tail${i}`, (p) => link(T.color(i), T.fat ? 8 : 6)(p, T.L, r(i), i === T.n - 1 && T.tip ? r(i) * T.tip : r(i + 1), i === T.n - 1))); }
@@ -259,24 +259,26 @@ export function move(out, A, S, M, dt = 0) {
   const ease = Math.min(1, dt * 9); A.on += ((S.v > 0.04 ? 1 : 0) - A.on) * ease; A.run += ((S.v > 2 ? 1 : 0) - A.run) * Math.min(1, dt * 5);
   if (K.legs === 4) four4(A, K, S, M, stride); else two2(A, K, S, M, stride);
   A.mouth.set(0, K.mouthAt[0], -K.mouthAt[1]).applyMatrix4(H).applyMatrix4(R);
-  if (out.dark) darken(out, A, K, S);
+  if (out.dark) { darken(A, K, S, M, out); for (let k = 0; k < A.darks.length; k++) out.dark(A.darks[k]); }
 }
-const spot = new Float64Array(8);
-/** The dark under each foot that is on the ground and under the body between them; less and less while the animal rises. */
-function darken(out, A, K, S) {
-  const four = K.legs === 4, G = A.under, L = four ? (K.spine[0] + K.spine[1]) * 0.72 : K.hip[0] * 0.72, W = four ? K.hip[2] * 2.1 : L * 0.72;
-  if (Math.abs(S.x - G[0]) + Math.abs(S.z - G[1]) + Math.abs(S.y - G[2]) > 0.08) { // the ground is asked only when it has gone on
+/** The dark under each foot that is on the ground and under the body between them, into A.darks; less and less while the animal rises. */
+function darken(A, K, S, M, out) {
+  const four = K.legs === 4, G = A.under, D = A.darks;
+  if (A.fly) { G[0] = 1e9; for (let k = 0; k < D.length; k++) D[k][4] = 0; return; }
+  if (G[0] === S.x && G[1] === S.z && G[2] === S.y && G[7] === S.h && G[8] === M.sit && A.on < 0.01) return; // as it was
+  const L = four ? (K.spine[0] + K.spine[1]) * 0.72 : K.hip[0] * 0.72, W = four ? K.hip[2] * 2.1 : L * 0.72;
+  if (Math.abs(S.x - G[9]) + Math.abs(S.z - G[10]) + Math.abs(S.y - G[11]) > 0.08) { // the ground is asked only when it has gone on
     const y = out.ground(S.x, S.z, S.y), e = Math.max(0.05, L * 0.8), xa = out.ground(S.x - e, S.z, S.y), xb = out.ground(S.x + e, S.z, S.y), za = out.ground(S.x, S.z - e, S.y), zb = out.ground(S.x, S.z + e, S.y);
     const even = Math.abs(xa + xb - 2 * y) < 0.03 && Math.abs(za + zb - 2 * y) < 0.03 && Math.abs(xb - xa) < e && Math.abs(zb - za) < e; // (no: a kerb runs under it, and only the feet get theirs)
-    G[0] = S.x; G[1] = S.z; G[2] = S.y; G[3] = y; G[4] = even ? 1 : 0; G[5] = even ? (xb - xa) / (2 * e) : 0; G[6] = even ? (zb - za) / (2 * e) : 0;
+    G[9] = S.x; G[10] = S.z; G[11] = S.y; G[3] = y; G[4] = even ? 1 : 0; G[5] = even ? (xb - xa) / (2 * e) : 0; G[6] = even ? (zb - za) / (2 * e) : 0;
   }
-  const near = 1 - clamp((S.y - G[3]) / (K.hip[0] * 1.5 + 0.05)); if (near <= 0 || A.fly || S.pitch > 0.9) return;
-  spot[3] = S.h; spot[6] = G[5]; spot[7] = G[6];
-  if (G[4]) { spot[0] = S.x; spot[1] = G[3] + (S.x - G[0]) * G[5] + (S.z - G[1]) * G[6]; spot[2] = S.z; spot[4] = W * near; spot[5] = L * near; out.dark(spot); }
-  const l = K.pawH * (four ? 2.4 : 5) + 0.006, ahead = four ? K.pawH : K.pawH * 3;
-  for (let k = 0; k < A.prints.length; k++) { const q = A.prints[k], up = 1 - clamp((q.y - K.pawH) / (K.hip[0] * 0.4)); if (up * near <= 0.05) continue;
-    const m = R.elements, z = q.z - ahead; spot[0] = m[0] * q.x + m[8] * z + m[12]; spot[2] = m[2] * q.x + m[10] * z + m[14]; spot[1] = S.y + (spot[0] - S.x) * G[5] + (spot[2] - S.z) * G[6]; // (by hand: numbers handed to a call are put on the heap)
-    spot[4] = l * 0.8 * up * near; spot[5] = l * up * near; out.dark(spot); }
+  G[0] = S.x; G[1] = S.z; G[2] = S.y; G[7] = S.h; G[8] = M.sit;
+  for (let k = 0; k < D.length; k++) { const q = D[k]; q[3] = S.h; q[4] = 0; q[6] = G[5]; q[7] = G[6]; } // (a width of 0: none)
+  const near = 1 - clamp((S.y - G[3]) / (K.hip[0] * 1.5 + 0.05)); if (near <= 0 || S.pitch > 0.9) return;
+  if (G[4]) { const q = D[0]; q[0] = S.x; q[1] = G[3] + (S.x - G[9]) * G[5] + (S.z - G[10]) * G[6]; q[2] = S.z; q[4] = W * near; q[5] = L * near; }
+  const l = K.pawH * (four ? 2.4 : 5) + 0.006, ahead = four ? K.pawH : K.pawH * 3, m = R.elements;
+  for (let k = 0; k < A.prints.length; k++) { const p = A.prints[k], q = D[k + 1], up = 1 - clamp((p.y - K.pawH) / (K.hip[0] * 0.4)), z = p.z - ahead; if (up * near <= 0.05) continue;
+    q[0] = m[0] * p.x + m[8] * z + m[12]; q[2] = m[2] * p.x + m[10] * z + m[14]; q[1] = S.y + (q[0] - S.x) * G[5] + (q[2] - S.z) * G[6]; q[4] = l * 0.8 * up * near; q[5] = l * up * near; }
 }
 
 

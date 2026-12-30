@@ -2,7 +2,7 @@
 // world, away from what else goes on, and not where somebody would see it appear.
 //   const spots = createSpots(ctx, places)
 //   spots.find(rule, p, heading, random, out) -> true and out { x, y, z, h }     a few tries a call: ask again later
-//     rule: { on: 'pave' | 'grass' | 'path' | 'crossing', zones: [[x, z, r], ...], d: [from, to] m from the player, room: m, tree: true, seen: true }
+//     rule: { on: 'pave' | 'grass' | 'path' | 'crossing', zones: [[x, z, r], ...], d: [from, to] m from the player, room: m, off: m more from a walk (up to 2), tree: true, seen: true }
 //   spots.ok(x, z, y, room), spots.line(ax, az, bx, bz, r)  -> free and level all the way, over no road?
 const hyp = (x, z) => Math.sqrt(x * x + z * z);
 const CELL = 24, FAR_ENOUGH = 70; // m: from there on nobody notices that somebody was not there before
@@ -14,7 +14,7 @@ export function createSpots(ctx, places) {
   const grid = new Map(), key = (i, j) => i * 4096 + j; // the walks, by squares
   for (const e of W.edges) {
     if (places.banned[e.id]) continue; const ax = W.nodeX[e.a], az = W.nodeZ[e.a], bx = W.nodeX[e.b], bz = W.nodeZ[e.b];
-    for (let i = Math.floor((Math.min(ax, bx) - 2) / CELL); i <= Math.floor((Math.max(ax, bx) + 2) / CELL); i++) for (let j = Math.floor((Math.min(az, bz) - 2) / CELL); j <= Math.floor((Math.max(az, bz) + 2) / CELL); j++) { const k = key(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(e); }
+    for (let i = Math.floor((Math.min(ax, bx) - 3) / CELL); i <= Math.floor((Math.max(ax, bx) + 3) / CELL); i++) for (let j = Math.floor((Math.min(az, bz) - 3) / CELL); j <= Math.floor((Math.max(az, bz) + 3) / CELL); j++) { const k = key(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(e); }
   }
   // the lanes places.roadClear leaves out, because a street crosses them on another level: the parkway, the turnpike, bridges
   const fast = new Map(); for (const l of ctx.roadnet.lanes ?? []) { const way = /^motorway/.test(l.cls); if (!way && l.layer === 0) continue; const p = l.pts, w = l.width / 2 + (way ? 2.5 : 0.4); // (with the shoulder)
@@ -80,12 +80,12 @@ export function createSpots(ctx, places) {
       const d = hyp(x - p.x, z - p.z); if (d < d0 || d > d1) continue;
       if (!rule.zones) y = height(x, z, p.y); if (!rule.zones && Math.abs(y - p.y) > 2) continue;
       if (rule.on === 'crossing') { if (onFast(x, z, y) || onFast(out.bx, out.bz, height(out.bx, out.bz, y)) || !free.isFree(x, z, 0.3, y + 0.28, y + 1.5) || (border && border.distance && Math.min(border.distance(x, z), border.distance(out.bx, out.bz)) < SPOT.border)) continue; }
-      else { if (!ok(x, z, y, room) || kept(x, z, room)) continue; if (rule.on === 'grass' ? !grass(x, z) : rule.on === 'pave' && (grass(x, z) || lot(x, z))) continue; if (rule.on !== 'path' && offWalk(x, z) < SPOT.offWalk + room * 0.5) continue; if (rule.on === 'pave' && !joined(x, z, y)) continue; }
+      else { if (!ok(x, z, y, room) || kept(x, z, room)) continue; if (rule.on === 'grass' ? !grass(x, z) : rule.on === 'pave' && (grass(x, z) || lot(x, z))) continue; if (rule.on !== 'path' && offWalk(x, z) < SPOT.offWalk + (rule.off ?? room * 0.5)) continue; if (rule.on === 'pave' && !joined(x, z, y)) continue; }
       if (d < FAR_ENOUGH && !rule.seen && seen(x, y, z)) continue;
       if (rule.tree && !(out.tree = treeBy(x, z))) continue;
       out.x = x; out.y = y; out.z = z; out.h = h; return true;
     }
     return false;
   }
-  return { find, ok, line, onFast, treeBy, grass, offWalk, joined, seen, height, free, setKeep(l) { keep = l; }, setDoors(l) { doors = l; } };
+  return { find, ok, line, dry, onFast, treeBy, grass, offWalk, joined, seen, height, free, setKeep(l) { keep = l; }, setDoors(l) { doors = l; } };
 }
