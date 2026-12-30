@@ -236,8 +236,8 @@ export class FlatBuilder {
     this.frame = frame;
   }
 
-  /** end: { u: [ux, uz], along, half } of the ribbon it rounds off, whose metres go on across it. */
-  disc(x, z, r, y, c, sides = 10, end = null) {
+  /** end: { u: [ux, uz], along, half } of the ribbon it rounds off, whose metres go on across it. edge: [ax, az, nx, nz], nothing of it on the side n points to. */
+  disc(x, z, r, y, c, sides = 10, end = null, edge = null) {
     const vert = (px, pz) => {
       if (end) { const ax = px - x, az = pz - z; this.at = [end.along + ax * end.u[0] + az * end.u[1], ax * end.u[1] - az * end.u[0], end.half]; }
       const v = this.vert(px, y, pz, c); this.at = null; return v;
@@ -246,7 +246,9 @@ export class FlatBuilder {
     const first = this.pos.length / 3;
     for (let i = 0; i < sides; i++) {
       const a = (i / sides) * Math.PI * 2;
-      vert(x + Math.cos(a) * r, z + Math.sin(a) * r);
+      let px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      if (edge) { const d = Math.max(0, (px - edge[0]) * edge[2] + (pz - edge[1]) * edge[3]); px -= edge[2] * d; pz -= edge[3] * d; }
+      vert(px, pz);
     }
     for (let i = 0; i < sides; i++) this.tri(centre, first + i, first + ((i + 1) % sides));
   }
@@ -320,7 +322,7 @@ export class FlatBuilder {
         if (done.get(key) >= cap.r) continue;
         done.set(key, cap.r);
       }
-      this.disc(cap.x, cap.z, cap.r, y, c, sides, cap.end);
+      this.disc(cap.x, cap.z, cap.r, y, c, sides, cap.end, cap.edge);
     }
     caps.clear();
   }
@@ -611,6 +613,18 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   //    network stays connected under the streets; their bars come later, on top of the road.
   //    (Mapped steps and cycleways without a track of their own are pieces of sidewalk; in a plaza a path is the plaza's own paving.)
   const pathColor = (p) => (p.asphalt ? col.pathAsphalt : col.path), plazaAt = areaIndex([areas.plaza ?? []]), greenAt = areaIndex([areas.grass ?? []]);
+  /** The side of a plaza that a round end reaches over: [a point of it, the way into the plaza], or null. */
+  const plazaSide = ({ x, z, r }) => {
+    let best = r, side = null;
+    for (const [q] of areas.plaza ?? []) for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) {
+      const ex = q[i] - q[j], ez = q[i + 1] - q[j + 1], L = Math.hypot(ex, ez); if (L < 0.5) continue;
+      const t = Math.max(0, Math.min(1, ((x - q[j]) * ex + (z - q[j + 1]) * ez) / (L * L))), px = q[j] + ex * t, pz = q[j + 1] + ez * t, d = Math.hypot(px - x, pz - z);
+      if (d >= best) continue;
+      const nx = -ez / L, nz = ex / L, a = inRing(q, px + nx * 0.05, pz + nz * 0.05), b = inRing(q, px - nx * 0.05, pz - nz * 0.05); if (a === b) continue;
+      best = d; side = a ? [px, pz, nx, nz] : [px, pz, -nx, -nz];
+    }
+    return side;
+  };
   const pathRank = { c: 0, s: 1 };
   const groundPaths = [], raisedPaths = [];
   // `deck`: drawn as a real structure by src/streets/bridges.js
@@ -641,6 +655,7 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
       if (!cur) return;
       // a round end that lies wholly inside other paving of the same colour is never seen
       if (cur === col.path) for (const [key, c] of caps) if (pavedOver(c.x, c.z, c.r)) caps.delete(key);
+      if (cur === col.path) for (const c of caps.values()) c.edge = plazaSide(c); // no round tongue of slabs over the border of a plaza
       b.flushCaps(caps, Y, cur, 8, done);
     };
     for (const p of groundPaths) {
