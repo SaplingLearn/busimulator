@@ -33,7 +33,7 @@
 import * as THREE from 'three';
 import { decodeBuilding, decodeKit } from './interiors-data.js';
 import { DIM, Inside, PANES } from './interiors-building.js';
-import { CLEAR, LAST, createGlassInside } from './glass-inside.js';
+import { CLEAR, LAST, UNCUT, createGlassInside } from './glass-inside.js';
 import { glassUniforms } from './building-glass.js';
 import { SURFACE_GATES, surfaceUniforms } from './building-surface.js';
 import { createArenaNight } from './arena/index.js';
@@ -297,23 +297,24 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     h.whole = insiders?.settle(h.inside, h.now ? Infinity : 400) ?? true;
   }
   let warmed = false;
-  /** Compile the programs before they are needed, with and without the clipping planes of an open door. */
+  /** Compile the programs before they are needed. */
   function warm(I) {
     if (warmed) return;
     warmed = true;
     askShaders(I);
   }
   function askShaders(I) {
-    const seen = I.group.visible;
-    inner.fog ??= CLEAR;
+    const seen = I.group.visible, was = renderer.getRenderTarget(), haze = inner.fog;
+    renderer.setRenderTarget(target()); // the program depends on where it draws: for the screen it would be another, that no picture uses
+    inner.fog = CLEAR;
     I.group.visible = true;
     lights(0);
     inner.children.push(player.object);
-    renderer.clippingPlanes = planes;
-    renderer.compile(inner, camera);
-    renderer.clippingPlanes = NONE;
+    renderer.clippingPlanes = UNCUT;
     panes.warm(() => renderer.compile(inner, camera));
+    renderer.clippingPlanes = NONE;
     inner.children.pop();
+    inner.fog = haze; renderer.setRenderTarget(was);
     I.group.visible = seen;
   }
 
@@ -861,7 +862,9 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
       backdrop(I);
       renderer.render(behind, eye);
       renderer.clearDepth();
+      renderer.clippingPlanes = UNCUT;
       renderer.render(inner, eye);
+      renderer.clippingPlanes = NONE;
       giveDepth();
     } else {
       // the door's rectangle, pulled a little towards the camera so that it clears the drawn door
@@ -899,7 +902,9 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
       if (close) giveDepth();
       if (o.door.away < 0 && o.door.open > 0 && I.onlyDoor(o.door, camera)) { // its leaves stand out over the street: once more, not cut off at the hole
         leafOnly.fog = scene.fog; leafOnly.children = [I.group];
+        renderer.clippingPlanes = UNCUT;
         renderer.render(leafOnly, camera);
+        renderer.clippingPlanes = NONE;
         leafOnly.children = [];
       }
     }

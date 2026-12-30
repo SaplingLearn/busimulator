@@ -20,6 +20,9 @@
 import * as THREE from 'three';
 /** Air without haze. Not null: without fog every material would need a second program. */
 export const CLEAR = new THREE.Fog(0x000000, 1e6, 2e6);
+/** Four planes that cut nothing away. The insides are always drawn with four, an open door's or these: their number is part of the program. */
+export const UNCUT = [0, 1, 2, 3].map(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6));
+const NONE = [];
 
 // ---- Tunables ----------------------------------------------------------------------------------
 export const NEAR = 11, MORE = 7, LAST = 28, SLACK = 1.18; // m from the eye to a pane where it begins to show the built room: MORE times the side of a square as
@@ -258,7 +261,9 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
       marks.visible = true; inner.fog = CLEAR;
       renderer.autoClear = false; renderer.shadowMap.autoUpdate = false;
       if (body) inner.children.push(body);
+      renderer.clippingPlanes = UNCUT;
       renderer.render(inner, camera);
+      renderer.clippingPlanes = NONE;
       if (body) inner.children.pop();
       marks.visible = false; inner.fog = fog;
       for (const h of chosen) h.inside.group.visible = false;

@@ -107,7 +107,7 @@ vec3 vehSky(vec3 r, float soft) {
     vec3 brick = mix(vec3(0.24, 0.13, 0.095), vec3(0.4, 0.36, 0.3), tone);
     // rows of windows, where the mirror is sharp enough to show them
     float win = 0.0;
-    #ifndef VEH_FAR
+    #if !defined(VEH_FAR) && LOOK_LEVEL > 0
     if (soft < 0.2) { vec2 q = vec2(f * 4.0, h * 26.0), g = abs(fract(q) - 0.5), w = fwidth(q) + 0.04; win = (1.0 - smoothstep(0.24 - w.x, 0.24 + w.x, g.x)) * (1.0 - smoothstep(0.3 - w.y, 0.3 + w.y, g.y)) * step(h, roof - 0.02) * smoothstep(0.7, 0.2, max(w.x, w.y)); }
     #endif
     float sunny = max(dot(normalize(skySunDir.xz + 1e-5), -normalize(r.xz + 1e-5)), 0.0);
