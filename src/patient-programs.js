@@ -15,6 +15,7 @@ const NAME = 'KHR_parallel_shader_compile';
 const ASK = ['getProgramParameter', 'getProgramInfoLog', 'getActiveUniform', 'getActiveAttrib', 'getUniformLocation', 'getAttribLocation', 'getActiveUniforms', 'getUniformBlockIndex',
   'getActiveUniformBlockParameter', 'getActiveUniformBlockName', 'getUniformIndices', 'getFragDataLocation', 'getTransformFeedbackVarying', 'getUniform', 'uniformBlockBinding', 'validateProgram', 'useProgram'];
 
+const CONSTANT = new Set([0x1F00, 0x1F01, 0x9245, 0x9246, 0x8B4D, 0x0D33]); // VENDOR, RENDERER, both unmasked, MAX_COMBINED_TEXTURE_IMAGE_UNITS, MAX_TEXTURE_SIZE
 const BATCH = 8, AGAIN = 3; // so many at once; the next ones when no more than so many are left
 export function patientPrograms(gl, { pause = (fn, ms) => setTimeout(fn, ms) } = {}) {
   if (gl.getExtension(NAME)) return null;
@@ -61,6 +62,9 @@ export function patientPrograms(gl, { pause = (fn, ms) => setTimeout(fn, ms) } =
   for (const name of ASK) wrap(name, (f) => (name === 'getProgramParameter' ? (p, what) => { if (what === DONE) return !jobs.has(p); if (jobs.size) need(p); return f(p, what); }
       : name === 'useProgram' ? (p) => { if (jobs.size && p) need(p); f(p); }
         : (p, a, b) => { if (jobs.size) need(p); return a === undefined ? f(p) : b === undefined ? f(p, a) : f(p, a, b); }));
+  const told = new Map(); // what never changes is asked once, at the start (src/trees/forest.js asked for the chip's name in the middle of it all: a second and a half)
+  wrap('getParameter', (f) => (what) => { if (!CONSTANT.has(what)) return f(what); if (!told.has(what)) told.set(what, f(what)); return told.get(what); });
+  for (const what of [gl.RENDERER, gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS, gl.MAX_TEXTURE_SIZE]) if (what) gl.getParameter(what);
   wrap('deleteShader', (f) => (s) => { compile(s); f(s); }); // (three.js throws them away before its first question: the program still needs them)
   wrap('deleteProgram', (f) => (p) => {
     if (jobs.has(p)) { const fence = jobs.get(p); if (fence) { gl.deleteSync(fence); busy--; } jobs.delete(p); }

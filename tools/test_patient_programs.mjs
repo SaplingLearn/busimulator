@@ -16,6 +16,7 @@ function machine({ extension = false } = {}) {
     linkProgram: (p) => { p.linked = p.shaders.length === 2 && p.shaders.every((s) => s.compiled); free = Math.max(free, t) + EACH; log.push(p.id); },
     deleteProgram: (p) => { p.gone = true; }, isContextLost: () => gl.lost,
     getProgramParameter: (p, w) => { ask(); return w === gl.LINK_STATUS ? p.linked : 7; }, getUniform: (p, at) => { ask(); return at; }, getUniformLocation: (p, n) => { ask(); return n; }, useProgram: (p) => { gl.using = p; },
+    RENDERER: 0x1F01, getParameter: (w) => { ask(); return `p${w}`; },
     fenceSync: () => ({ at: Math.max(free, t) }), deleteSync: () => {}, getSyncParameter: (f) => (t >= f.at ? 2 : 0), flush() {},
   };
   const run = (ms) => { const end = t + ms; for (;;) { timers.sort((a, b) => a.at - b.at); if (!timers.length || timers[0].at > end) break; const k = timers.shift(); t = Math.max(t, k.at); k.fn(); } t = Math.max(t, end); };
@@ -28,6 +29,7 @@ const DONE = 0x91B1;
 {
   const m = machine(), q = patientPrograms(m.gl, { pause: m.pause }), gl = m.gl;
   check(gl.getExtension('KHR_parallel_shader_compile')?.COMPLETION_STATUS_KHR === DONE, 'three.js finds the extension');
+  make(gl); m.run(1); check(gl.getParameter(gl.RENDERER) === `p${0x1F01}` && m.stood === 0, "the chip's name is known without asking again"); m.run(EACH * 2);
   const all = Array.from({ length: 40 }, () => make(gl));
   check(all.every((p) => gl.getProgramParameter(p, DONE) === false) && m.stood === 0, 'forty asked for: none is ready, and to ask costs nothing');
   m.run(EACH * 10); const some = all.filter((p) => gl.getProgramParameter(p, DONE)).length;
@@ -35,7 +37,7 @@ const DONE = 0x91B1;
   const last = all.at(-1), t0 = m.t; check(gl.getProgramParameter(last, gl.LINK_STATUS) === true && m.t - t0 <= EACH * 9 + 1, `who needs the last one now waits for one lot at most (${Math.round(m.t - t0)} ms, not ${EACH * 30})`);
   const before = m.stood; m.run(EACH * 60);
   check(all.every((p) => gl.getProgramParameter(p, DONE) && p.linked) && q.open === 0 && m.stood === before, 'all come, each linked with both its shaders');
-  check(new Set(m.log).size === 40 && m.log.length === 40, 'none was handed over twice');
+  check(new Set(m.log).size === 41 && m.log.length === 41, 'none was handed over twice');
 }
 {
   const m = machine(), q = patientPrograms(m.gl, { pause: m.pause }), gl = m.gl;
