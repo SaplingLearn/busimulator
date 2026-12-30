@@ -1016,6 +1016,8 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     get inside() { return here && room >= 0 ? here : null; },
     get room() { return here && room >= 0 ? here.data.rooms[room] : null; },
     get mode() { return mode; },
+    /** In a lift that is on its way. */
+    get riding() { return way.riding; },
     get feet() { return feet; },
     houses, doors, numbers, uniforms, act, panes, insiders, night,
     stats() {

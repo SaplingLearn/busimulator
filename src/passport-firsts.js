@@ -24,7 +24,7 @@ export const FIRSTS = [
   { id: 'air', name: 'Left the ground', hint: 'There is a way. It helps to know every district.', note: 'So that is what the roofs look like.' },
 ];
 
-const LOOK_EVERY = 0.25, FAR = 100, DRIVEN = 200, BACK = 4; // s; m on a bike, m in a car, m from where it stood
+const LOOK_EVERY = 0.25, FAR = 100, DRIVEN = 200, AWAY = 30, BACK = 4; // s; m on a bike, m in a car, m from where it stood (to and fro in its bay is no drive), m from there again
 const TALL = 10;                                              // a house with so many floors over the ground
 const DECK = { x: [-315, -205], south: -165, north: -316, y: 3 }; // the bridge: its two ends, and the height above which it is the deck, not the path below
 const SUN = [-0.035, 0.07];                                   // rad over the horizon
@@ -34,14 +34,15 @@ const inRing = (r, x, z) => { let odd = false; for (let i = 0, j = r.length - 2;
 const middle = (() => { let x = 0, z = 0; for (let i = 0; i < TRACK.inner.length; i += 2) { x += TRACK.inner[i]; z += TRACK.inner[i + 1]; } return [(2 * x) / TRACK.inner.length, (2 * z) / TRACK.inner.length]; })();
 export const onTrack = (x, z) => inRing(TRACK.outer, x, z) && !inRing(TRACK.inner, x, z);
 
-// one number each: until the next look; where he was then; m ridden, m driven; where the car stood; where on the bridge he came from;
+// one number each: until the next look; where he was then; m ridden, m driven; how far the car has been from where it stood, and where that is; where on the bridge he came from;
 // round the track: where he was seen, how far round
-const [WAIT, X, Z, RODE, DROVE, CX, CZ, FROM, ANGLE, ROUND, OFF, SIZE] = Array.from({ length: 12 }, (_, i) => i);
+const [WAIT, X, Z, RODE, DROVE, WENT, CX, CZ, FROM, ANGLE, ROUND, OFF, SIZE] = Array.from({ length: 13 }, (_, i) => i);
 
 export function createFirsts({ passport, systems }) {
   const S = new Float64Array(SIZE); S[X] = S[Z] = S[ANGLE] = NaN;
   let top = 0, house = '', scored = [], evening = -1, driving = false;
   const give = (id) => passport.add('first', id), open = (id) => !passport.has('first', id);
+  const from2 = (x, z) => (x - S[CX]) * (x - S[CX]) + (z - S[CZ]) * (z - S[CZ]);
   const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 
   return {
@@ -60,8 +61,8 @@ export function createFirsts({ passport, systems }) {
 
       // at the wheel. Where it stood is where it is at the first look; it is parked when he gets out
       const car = !!p.car;
-      if (car && !driving) { S[CX] = x; S[CZ] = z; S[DROVE] = 0; } else if (car) { if (!leapt) S[DROVE] += d; if (S[DROVE] > DRIVEN && open('car')) give('car'); }
-      else if (driving && S[DROVE] > DRIVEN && open('parked')) { const u = x - S[CX], v = z - S[CZ]; if (u * u + v * v < BACK * BACK) give('parked'); }
+      if (car && !driving) { S[CX] = x; S[CZ] = z; S[DROVE] = S[WENT] = 0; } else if (car) { if (!leapt) S[DROVE] += d; S[WENT] = Math.max(S[WENT], from2(x, z)); if (S[DROVE] > DRIVEN && S[WENT] > AWAY * AWAY && open('car')) give('car'); }
+      else if (driving && S[DROVE] > DRIVEN && S[WENT] > AWAY * AWAY && open('parked') && from2(x, z) < BACK * BACK) give('parked');
       driving = car;
 
       // in a house
