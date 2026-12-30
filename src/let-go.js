@@ -40,6 +40,7 @@ export function letGo(root, keep = () => false) {
     // three.js would work these out at the first picture
     if (o.isBatchedMesh && o._geometryInfo) for (let i = 0; i < o._geometryInfo.length; i++) { if (o._geometryInfo[i].active) { o.getBoundingBoxAt(i, box); o.getBoundingSphereAt(i, ball); } }
     else if (!g.boundingSphere) g.computeBoundingSphere(); // (whatever this object says: another may share the geometry, or ask later)
+    if (!g.boundingBox && !o.isBatchedMesh) g.computeBoundingBox(); // the shadows ask for it (isFlat in src/daynight.js), at a change of the preset as well
     for (const a of all) { if (sent.has(a)) drop(a); else leave.add(a); }
     bytes += n;
   });
