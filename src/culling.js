@@ -115,7 +115,9 @@ export async function createCulling(ctx) {
   const LATE = 8; let turn = 0;
   let total = 0, never, band, hiddenRun, occludedNow, kindOf, kNear, kFar, kPad, wake, trisAll = 0, witness, asked, verdict, live, starts, lives, soonest;
   const kinds = [], defNear = [], defFar = [];
+  let listed = 0; // so many batches have been looked at part by part: what was found of them stays when others come
   function rebuild() {
+    const was = { never, kindOf };
     total = 0;
     for (const b of batches) { total += b.chunks.count; b.chunks.managed = true; b.chunks.camera = camera; }
     never = new Uint8Array(total);       // too far beyond the border: left out for good
@@ -131,11 +133,12 @@ export async function createCulling(ctx) {
     live = new Int32Array(total); starts = new Int32Array(batches.length); lives = new Int32Array(batches.length); soonest = new Float64Array(batches.length).fill(-1);
     asked = new Int32Array(total); verdict = new Uint8Array(total); // for which buffer (occ.epoch) it was asked whether a part is hidden, and what the answer was
     witness = new Uint8Array(total);     // which of a part's sub-boxes was in sight
+    if (listed) { never.set(was.never); kindOf.set(was.kindOf); }
     let s = 0, k = -1;
-    trisAll = 0;
     for (const [bi, b] of batches.entries()) {
       const ch = b.chunks;
       starts[bi] = s; ch.bands++;
+      if (bi < listed) { s += ch.count; continue; }
       for (let i = 0; i < ch.count; i++, s++) {
         if (k < 0 || kinds[k] !== ch.kind[i] || defNear[k] !== ch.near[i] || defFar[k] !== ch.far[i]) k = kinds.findIndex((q, j) => q === ch.kind[i] && defNear[j] === ch.near[i] && defFar[j] === ch.far[i]); // parts of one kind may have bands of their own
         if (k < 0) { k = kinds.length; kinds.push(ch.kind[i]); defNear.push(ch.near[i]); defFar.push(ch.far[i]); }
@@ -145,6 +148,7 @@ export async function createCulling(ctx) {
         if (!(ch.near[i] > 0)) trisAll += ch.tris[i];
       }
     }
+    listed = batches.length;
     kNear = new Float64Array(kinds.length); kFar = new Float64Array(kinds.length);
     kPad = new Float64Array(kinds.length); // over 0: no hysteresis, drawn to far + pad
     inited = false;
