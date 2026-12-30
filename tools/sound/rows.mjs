@@ -114,7 +114,7 @@ export const ROWS = [
   ['Funny', 'Geese like a brass band, an offended pigeon, a cheeky squirrel', 'in place of the plain sound, now and then', 'honk_band coo_huff cheeky', S, "F2.react('band'"],
   ['Funny', 'A turkey\'s gobble', 'asked for by name', 'gobble', R, "turkey: ['gobble'"],
   ['Encounters', 'Whatever is asked for by name', 'ctx.sound?.play(name, x, y, z)', 'bark goose wings bird squirrel talk laugh cheer gift bike_bell whistle page car_bump splash', R, 'export const WORDS'],
-  ['Encounters', 'Animals, voices and things of the encounters', 'their own names in WORDS; the lines on the card are babbled as all others', 'cheeky squeak snore land_soft breath scream coo_huff gobble oooh yay syl_nose syl_whisper huff clank typing clapper rumble', R, "'squirrel-run'"],
+  ['Encounters', 'Animals, voices and things of the encounters', 'their own names in WORDS; the lines on the card are babbled as all others', 'cat_meow cat_purr hawk_cry bin_rattle cheeky squeak snore land_soft breath coo_huff gobble oooh yay syl_nose syl_whisper huff clank typing clapper rumble', R, "'squirrel-run'"],
   ['Menu', 'Buttons', 'once the player has been in', 'ui_click', S, "E.hit('ui_click', 0.6"],
   ['Menu', 'Before the first Play', '', '', S, 'comes after Play', 'browsers allow no sound before a press, and nothing is loaded that early'],
   ['Menu', 'The effects slider', 'a bird, to hear how loud', 'bird', S, "'slider' && paused()"],
