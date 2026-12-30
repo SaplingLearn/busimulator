@@ -22,7 +22,7 @@ G = 0.04                                                 # half the gap between 
 IN, BACK, LINE, WALL = 0.45, 14.34, 18.3, 23.0           # the inner face of the front; the end of the seats; the counters' front; the kitchen's wall
 SKY = (3.46, 9.34)                                       # the skylight, from the avenue
 STEEL, WHITE, BLACK, FRAME = "stainless", "wt_white", "wd_black", "cds_frame"
-RED, TEAL, OAK, BROWN = "#C8352A", "#27545E", "#D2B084", "#7A2E26"
+OAK, BROWN, TEAL = "#D2B084", "#7A2E26", "#27545E"
 DARK = [(19.0, 23.0), (27.0, 31.0), (35.0, 39.0), (54.9, 58.2)]          # the dark fields of the ceiling
 WORDS = "DINING HALL"
 
@@ -33,7 +33,7 @@ MATERIALS = {
     "wt_copper": M((150, 86, 52), "wood", gloss=0.3), "wt_tile": M((230, 229, 223), "boards", 0.076, 0.06, 0.4), "wt_tile_black": M((40, 40, 42), "boards", 0.076, 0.05, 0.45),
     "wt_flute": M((140, 86, 60), "boards", 0.05, 0.12, 0.3), "wt_slat": M((178, 126, 82), "boards", 0.045, 0.14, 0.15), "wt_oak": M((214, 182, 140), "wood", gloss=0.15),
     "wt_pearl": M((226, 222, 210), "tile_brick", 0.06, 0.08, 0.5), "wt_marble": M((236, 235, 231), "stone", 1.2, 0.12, 0.5), "wt_red": M((190, 42, 30), gloss=0.4),
-    "wt_teal": M((48, 96, 106), gloss=0.2), "wt_fluted": M((242, 241, 238), "boards", 0.055, 0.08), "wt_wood": M((70, 48, 38), "wood", gloss=0.2), "wt_mesh": M((58, 58, 62)),
+    "wt_teal": M((48, 96, 106), gloss=0.2), "wt_fluted": M((242, 241, 238), "boards", 0.055, 0.08), "wt_wood": M((70, 48, 38), "wood", gloss=0.2), "wt_mesh": M((88, 88, 94)),
     "wt_top": M((240, 239, 236), gloss=0.3), "wt_pier": M((186, 168, 146), "plaster"), "wt_screen": M((236, 240, 244), glow=0.7, glow_on="always"), "wt_rail": M((120, 84, 62), "wood", gloss=0.2), "wt_fire": M((255, 150, 60), glow=0.9, glow_on="always"),
 }
 
@@ -121,7 +121,7 @@ class Hall(House):
 
     def __init__(self, I, b):
         super().__init__(I, b)
-        self.rng, self.P, self.N = b.rng("warren dining"), Plan(I, (0.0, 0.0), 0.0), None
+        self.rng, self.P = b.rng("warren dining"), Plan(I, (0.0, 0.0), 0.0)
         self.seats = 0
 
     def room(self, name, ring, h=TOP, wall=WHITE, floor="wt_floor", ceil="wt_ceiling", use="dining hall", **o):
@@ -189,14 +189,12 @@ def way_up(H, lobby):
     for q in ((u0, v0 - 0.14, u1 + 0.14, v0), (u1, v0, u1 + 0.14, v1 + 0.07)):
         P.box(u, WHITE, q[0], q[1], 0, q[2], q[3], 1.02, skip="+y")
         P.box(u, "wt_wood", q[0] - 0.02, q[1] - 0.02, 1.02, q[2] + 0.02, min(q[3] + 0.02, 10.97), 1.07, solid=False)
-    n = 50
-    with P.draw(s) as m:                                 # the black hand rails on the glass
-        for v in (v0 + 0.05,):
-            m.rod("plastic_black", (u1 - 0.1, Y / n + 0.96, -v), (u0 + 0.1, Y + 0.96, -v), 0.036, 6, True)
+    with P.draw(s) as m:                                 # the black hand rail on the glass
+        m.rod("plastic_black", (u1 - 0.1, Y / 50 + 0.96, -v0 - 0.05), (u0 + 0.1, Y + 0.96, -v0 - 0.05), 0.036, 6, True)
     I.lift((81.95, 0.74, 83.85, 2.28), [(0, s, "front"), (1, u, "front")], "D")
 
     # down in the hall
-    I.sign(lobby, "left", 4.3, 2.86, 2.3, 0.3, "< " + WORDS, mat="#F4F2EC", board="#2B2A2C")
+    I.sign(lobby, "left", 4.3, 2.86, 2.1, 0.3, WORDS, mat="#F4F2EC", board="#2B2A2C")
     I.sign(s, "back", 84.4, 2.4, 2.3, 0.3, "< " + WORDS, mat="#F4F2EC", board="#2B2A2C")
     P.put(s, "bench_pad", 76.4, 2.75, 180, tint="#2F5E9E"), P.put(s, "bench_pad", 78.6, 2.75, 180, tint="#2F5E9E")
     P.put(s, "plant_palm", 68.0, 3.4, 0, tint="#E8E4DA"), P.put(s, "plant_floor", 80.6, 2.85, 0, tint="#E8E4DA")
@@ -214,7 +212,7 @@ def way_up(H, lobby):
 
     # above: a red-brown desk beside the hole, the windows with their brown rail, the way into the hall
     H.glazing(62.3, 81.7, 5, 3.4)
-    d = P.put(u, "desk_reception", 63.75, 9.75, 0, tint=BROWN, tint2="#E8E4DA")
+    P.put(u, "desk_reception", 63.75, 9.75, 0, tint=BROWN, tint2="#E8E4DA")
     P.on(u, "computer_set", 63.5, 9.85, 1.1, 180)
     with P.draw(u) as m:
         m.box("wt_rail", 62.35, 0.80, -1.02, 81.7, 0.92, -0.96)
@@ -232,8 +230,8 @@ def way_up(H, lobby):
     for x in (70.6, 79.6):
         P.put(u, "bench_pad", x, 1.5, 180, tint="#2F5E9E")
     for x in (71.3, 76.0):                                 # to sit and wait for others, along the wall round the hole
-        P.put(u, "sofa_modern", x, 8.2, 0, tint="#7A2E26", tint2="#E6DCC6"), P.put(u, "table_coffee", x, 6.95, 0, tint="#B98C5C")
-        P.put(u, "armchair_club", x - 1.9, 6.9, 90, tint="#27545E"), P.put(u, "armchair_club", x + 1.9, 6.9, 270, tint="#27545E")
+        P.put(u, "sofa_modern", x, 8.2, 0, tint=BROWN, tint2="#E6DCC6"), P.put(u, "table_coffee", x, 6.95, 0, tint="#B98C5C")
+        P.put(u, "armchair_club", x - 1.9, 6.9, 90, tint=TEAL), P.put(u, "armchair_club", x + 1.9, 6.9, 270, tint=TEAL)
     P.put(u, "plant_palm", 63.3, 2.0, 0, tint="#E8E4DA"), P.put(u, "plant_floor", 85.0, 8.4, 0, tint="#E8E4DA")
     I.wall_put(u, "noticeboard_large", "back", 72.5, tint="#B98C5C")
     P.ceil(u, "exit_ceiling", 66.6, 9.98, 270)
@@ -324,8 +322,8 @@ def ring(H, r, u, v, long, wide, slant, h=TOP - 0.17):
             p, q, s, t = path[i - 1], path[i], inner[i], inner[i - 1]
             z = lambda e, y: (e[0], y, -e[1])
             m.quad("wt_ring", z(t, h), z(s, h), z(q, h), z(p, h))
-            m.quad("wt_taupe", z(p, h), z(q, h), z(q, TOP - 0.015), z(p, TOP - 0.015))
-            m.quad("wt_taupe", z(s, h), z(t, h), z(t, TOP - 0.015), z(s, TOP - 0.015))
+            for e, f in ((p, q), (s, t)):                 # the light goes a little way up its sides, so that it is seen from afar
+                m.quad("wt_ring", z(e, h), z(f, h), z(f, h + 0.05), z(e, h + 0.05)), m.quad("wt_taupe", z(e, h + 0.05), z(f, h + 0.05), z(f, TOP - 0.015), z(e, TOP - 0.015))
     H.I.light(r, u, v, h - 0.12, 0.45 + 0.35 * long)
 
 
@@ -688,7 +686,7 @@ def entrance(H):
     I.solid(q, (60.2, 4.37, 60.8, 4.86), 0, 1.0)
     P.box(q, STEEL, 60.48, 4.37, 0.5, 60.52, 4.88, 0.96, solid=False)
     # who has no card pays at the till beside them
-    c = P.put(q, "counter_plain", 59.4, 8.5, 90, tint=BROWN, tint2="#E8E4DA")
+    P.put(q, "counter_plain", 59.4, 8.5, 90, tint=BROWN, tint2="#E8E4DA")
     P.on(q, "till", 59.4, 8.55, 1.0, 270)
     for v in (5.4, 6.8, 8.3):
         P.ceil(q, "wd_spot", 59.4, v), P.ceil(q, "wd_spot", 61.1, v)
