@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { inRing } from './interiors-data.js';
 import { createWorld } from './interiors-world.js';
 import { LAPTOP, places, seatsOf } from './inside-places.js';
+import { cellsOf, inOrder } from './sun-cells.js';
 import { bakeMap, createLight, encode, fillMap, layMap, soft } from './interiors-light.js';
 
 const THIN = 0.06; // m: furniture narrower than this throws no shadow (a texel of the shadow map is 0.13 m)
@@ -265,10 +266,12 @@ export function* makeInside(b, kit, { empty = false, front = null } = {}) {
   }
   if (first) for (const r of b.rooms) if (first.has(r.like)) first.add(r.i);
   yield* lights(first);
+  const wall = new Float32Array(dp), castA = cellsOf(castersOf(b, idx), pos), castB = cellsOf(inOrder(thick), wall); // (sorted: src/sun-cells.js)
+  yield;
   const made = {
     floors: floorsOf(b),
     parts: [...used.values()].map((u) => u && { near: u.near, far: u.far, r: u.r, c: u.c }), leafParts: leaves.map((l) => l.u.n), laptop: laptop?.n ?? -1,
-    items: Float64Array.from(rows), runs, sheets, pos, nrm, aM, idx, dp: new Float32Array(dp), thick, casts: castersOf(b, idx), count, moved, spare, width: map.width, height: map.height,
+    items: Float64Array.from(rows), runs, sheets, pos, nrm, aM, idx, dp: wall, thick, castA: castA.index, castAAt: castA.at, castABox: castA.box, castB: castB.index, castBAt: castB.at, castBBox: castB.box, count, moved, spare, width: map.width, height: map.height,
   };
   if (!first) { Object.assign(made, { aL, inst, map: map.data }, yield* people()); yield { made }; return; }
   // (whoever gets this takes it away, src/interiors-worker.js: what the rest of the light still needs goes out as a copy)
