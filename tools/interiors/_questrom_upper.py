@@ -342,7 +342,7 @@ class Floor:
             H.lamps(r, us, vs, 0.75)
         for r, u, v, t in ((sg, 86.6, 14.6, 90), (wl, 19.4, 18.6, 0), (self["north corridor"], 50.9, 35.8, 90)):
             I.ceil_put(r, "exit_ceiling", u, v, t)
-        self.word(sg, "right", 21.7, 2.58, "EAST LIFTS"), self.word(wl, "right", 22.0, 2.42, "WEST LIFTS"), self.word(self["cross passage"], "right", 25.6, 2.42, "MEN", 0.10), self.word(self["cross passage"], "right", 18.4, 2.42, "WOMEN", 0.10)
+        self.word(sg, "right", 21.7, 2.58, "EAST ELEVATORS"), self.word(wl, "right", 22.0, 2.42, "WEST ELEVATORS"), self.word(self["cross passage"], "right", 25.6, 2.42, "MEN", 0.10), self.word(self["cross passage"], "right", 18.4, 2.42, "WOMEN", 0.10)
         for name, wall, ats in (("north corridor", "front", (19.6, 40.0, 47.2, 54.6, 70.2, 80.6)), ("south corridor", "back", (28.6, 37.4, 47.4, 58.4, 71.6)), ("west corridor", "right", (29.6, 32.4)), ("east corridor", "left", (31.8, 17.4))):
             for at in ats:                                # what the departments pin up between the pictures, chairs under some of it
                 if self.space(self[name], "qu_sheets", wall, at):

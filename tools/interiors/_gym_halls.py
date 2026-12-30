@@ -103,7 +103,7 @@ def concourse(H):
         H.lamps(r, (u,), (35.8,), 1.4)
     H.lamps(r, (43.5, 48, 52.5, 57), (22.5, 26.5, 31), 1.2)
     H.lamps(r, (11.2,), (19.5, 23.5, 27.5, 31.5), 1.6), H.lamps(r, (15.4, 37.6), (30.4,), 1.4)
-    H.words(r, "back", 47.0, 3.1, "LOCKERS   LIFT", 0.2, 3.4)
+    H.words(r, "back", 47.0, 3.1, "LOCKERS   ELEVATOR", 0.2, 3.4)
     s = H["grand stair"]
     for a in (68, 80, 92, 104, 114):
         I.ceil_put(s, "downlight", *P(14.6, a)), I.light(s, *P(14.6, a), s.h - 0.6, 1.2)

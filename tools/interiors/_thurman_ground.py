@@ -246,7 +246,7 @@ def great(H):
         hang(H, r, wall, at, w, h, k)
     I.wall_put(r, "bin_recycling", "back", 26.4, off=0.25), I.put(r, "bin_recycling", 13.2, 1.0, 180)
     H.fittings(r, ("extinguisher", "back", 13.6), ("exit_wall", "back", 13.2))
-    I.sign(r, "back", 25.75, 2.0, 0.5, 0.16, "LIFT", mat="th_ink", board=None)
+    I.sign(r, "back", 25.75, 2.0, 0.7, 0.16, "ELEVATOR", mat="th_ink", board=None)
 
 
 def hang(H, r, wall, at, w, h, seed, y=1.6, frame="th_black"):

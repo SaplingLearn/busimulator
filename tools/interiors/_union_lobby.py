@@ -38,8 +38,8 @@ def furnish(H):
     I.sign(r, "front", 57.35, 1.5, 0.34, 0.22, "WC", "un_letter", "un_teal"), I.sign(r, "front", 61.25, 1.5, 0.34, 0.22, "WC", "un_letter", "un_teal")
     I.wall_put(r, "fountain", "front", 59.3)
     I.wall_put(r, "lift_front", "front", 63.3)
-    H.words(r, "LIFT RESTS TODAY", 63.3, v0 + 0.012, 2.72, 180, 0.12, 1.7, "un_crimson")
-    I.wall_put(r, "un_notices", "front", 55.4), I.wall_put(r, "un_screen_week", "back", 56.4)
+    H.words(r, "NO ELEVATOR TODAY", 63.3, v0 + 0.012, 2.72, 180, 0.12, 1.7, "un_crimson")
+    I.wall_put(r, "un_notices", "front", 55.9), I.wall_put(r, "un_screen_week", "back", 56.4)
     I.put(r, "un_plant", 54.5, 32.2), I.put(r, "un_plant", 54.45, 23.75), I.put(r, "un_bins", 54.4, 25.35, 90)
     # the washrooms
     for w, near_u in (("washroom 1", 1), ("washroom 2", 0)):

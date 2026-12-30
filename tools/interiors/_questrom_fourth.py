@@ -176,7 +176,7 @@ def graduates(H):
     with I.frame(r, 11.4, 27.2, 90) as f:
         f.box("qu_wood", -1.5, 0, -0.30, 1.5, 1.05, 0.30), f.box("qu_plinth", -1.55, 1.05, -0.34, 1.55, 1.09, 0.36)
     I.solid(r, (11.05, 25.6, 11.75, 28.8), 0, 1.09), I.put(r, "qu_pc", 11.3, 27.2, 270, y=1.09, loose=True), I.put(r, "qu_stool", 10.6, 27.2, 90)
-    H.words(r, H.side(r, 14.0), 26.0, 2.35, "GRADUATE CENTRE", 0.15, 2.8, "qu_wood")
+    H.words(r, H.side(r, 14.0), 26.0, 2.35, "GRADUATE CENTER", 0.15, 2.8, "qu_wood")
     for v, t in ((20.0, "#3f5f7a"), (23.4, "#c98f34")):
         for s in (-1, 1):
             I.put(r, "qu_sofa", 11.4, v + 1.2 * s, 180 if s < 0 else 0, tint=t)
@@ -228,15 +228,25 @@ def kitchen(H):
     I, R = H.I, H.r
     r = R["pantry"]
     for v in (34.6, 37.2):
-        I.item(r, (82.2, v - 0.4, 0.05, 87.4, v + 0.4, 0.90), "stainless"), I.solid(r, (82.2, v - 0.4, 87.4, v + 0.4), 0, 0.9)
+        for u in (83.4, 85.4):
+            I.put(r, "table_prep", u, v)
     for u in (83.0, 85.6):
-        I.put(r, "coffee_urn", u, 37.3, 0, y=0.90, loose=True)
-    I.item(r, (79.3, N - 0.65, 0, 88.6, N - 0.02, 0.84), "stainless"), I.put(r, "cds_cart", 80.4, 35.0) if "cds_cart" in I.kit.parts else None
+        I.put(r, "coffee_urn", u, 37.2, 0, y=0.90, loose=True)
+    I.item(r, (79.3, N - 0.65, 0, 88.6, N - 0.02, 0.84), "stainless")   # (under the windows only what is lower than they are)
+    I.wall_put(r, "sink_commercial", "front", 83.7), I.wall_put(r, "dishwasher_pass", "front", 85.15), I.wall_put(r, "rack_dishes", "front", 86.2, off=0.27)
+    I.wall_put(r, "fridge_reach", "front", 87.6), I.wall_put(r, "fridge_reach", "front", 89.05), I.wall_put(r, "shelf_stock", "right", 37.4, off=0.25)
+    I.put(r, "cds_cart", 80.4, 35.0) if "cds_cart" in I.kit.parts else None
     H.lamps(r, (80.6, 83.4, 86.2, 88.6), (33.0, 35.9, 38.6), 0.95)
     r = R["kitchen"]
-    I.item(r, (92.6, 33.6, 0.05, 95.6, 34.6, 0.90), "stainless"), I.item(r, (92.6, 36.6, 0.05, 95.6, 37.6, 0.90), "stainless"), I.item(r, (91.0, N - 0.70, 0, 97.4, N - 0.02, 0.84), "stainless"), I.item(r, (97.15, 32.0, 0, 97.88, 38.8, 0.84), "stainless")
+    for u in (93.2, 95.2):
+        I.put(r, "table_prep", u, 35.4)
+    I.item(r, (91.2, N - 0.70, 0, 97.4, N - 0.02, 0.84), "stainless"), I.item(r, (97.15, 32.0, 0, 97.88, 38.8, 0.84), "stainless")
+    for v in (36.9, 37.85, 38.8):
+        I.wall_put(r, "range_restaurant", "left", v)
+    I.ceil_put(r, "hood_kitchen", 90.68, 37.85, 90), I.wall_put(r, "fridge_reach", "left", 32.0), I.wall_put(r, "fridge_reach", "left", 33.45)
+    I.wall_put(r, "sink_commercial", "front", 93.4), I.wall_put(r, "rack_dishes", "front", 96.9, off=0.27)
     H.lamps(r, (91.4, 94.0, 96.6), (32.2, 35.6, 38.8), 0.95), H.lamps(r, (93.6, 96.6), (29.9,), 0.95)
     r = R["kitchen store"]
     for v in (22.4, 24.0, 25.6):
-        I.wall_put(r, "bookcase_low", "left", v, tint="#8a8e92")
+        I.wall_put(r, "shelf_stock", "left", v, off=0.25)
     H.lamps(r, (96.0,), (22.0, 24.6, 27.2), 0.9)

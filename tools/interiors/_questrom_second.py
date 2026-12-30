@@ -286,8 +286,8 @@ def halls(H):
     for r, ats in ((n, (("220", 31.7), ("222", 42.4))), (ng, (("224", 56.4), ("228", 75.1), ("240", 90.9))), (s, (("212", 29.0), ("210", 37.7), ("208", 46.0)))):
         for t, at in ats:
             word(r, "back" if r is not s else "front", at, 2.42, "ROOM " + t)
-    word(p, "left", 22.1, 2.42, "ROOM 211"), word(p, "right", 26.2, 2.42, "MEN"), word(p, "right", 18.2, 2.42, "WOMEN"), word(ng, H.side(ng, 79.7), 26.6, 2.42, "TEAM ROOMS >"), word(ng, "left", 25.9, 2.42, "< WEST LIFTS")
-    word(n, "back", 24.6, 2.42, "LIBRARY"), word(sg, "right", 21.7, 2.58, "EAST LIFTS", 0.12), word(l2, "right", 22.0, 2.42, "WEST LIFTS"), word(sg, "front", 58.4, 2.42, "STUDENT LOUNGE >")
+    word(p, "left", 22.1, 2.42, "ROOM 211"), word(p, "right", 26.2, 2.42, "MEN"), word(p, "right", 18.2, 2.42, "WOMEN"), word(ng, H.side(ng, 79.7), 26.6, 2.42, "TEAM ROOMS >"), word(ng, "left", 25.9, 2.42, "< WEST ELEVATORS")
+    word(n, "back", 24.6, 2.42, "LIBRARY"), word(sg, "right", 21.7, 2.58, "EAST ELEVATORS", 0.12), word(l2, "right", 22.0, 2.42, "WEST ELEVATORS"), word(sg, "front", 58.4, 2.42, "STUDENT LOUNGE >")
     for wall, at, r in (("left", 17.3 + 1.6, l2),):
         I.wall_put(r, "poster", wall, at, y=0.1, tint="#7a2c34")
     for r, us, vs in ((n, (19.4, 22.4, 25.4, 28.4, 31.4, 34.4, 37.4, 40.4, 43.4, 46.4, 49.4), (29.85,)), (s, (19.4, 22.4, 25.4, 28.4, 31.4, 34.4, 37.4, 40.4, 43.4, 46.4, 49.4), (14.3,)), (p, (33.9,), (17.0, 19.8, 22.6, 25.4)),

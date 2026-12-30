@@ -67,9 +67,9 @@ def dress(H, n, words=(), sheets=(), pictures=(), benches=(), bins=()):
             H.lamps(r(name), us, vs, 0.75)
     for name, u, v, rot in (("south gallery", 86.6, 13.9, 90), ("west lift hall", 19.4, 18.6, 0)):
         I.ceil_put(r(name), "exit_ceiling", u, v, rot)
-    for name, wall, at, text in (("south gallery", "right", 21.7, "EAST LIFTS"), ("west lift hall", "right", 22.0, "WEST LIFTS"), ("passage", "right", 26.2, "MEN"), ("passage", "right", 18.2, "WOMEN"), *words):
+    for name, wall, at, text in (("south gallery", "right", 21.7, "EAST ELEVATORS"), ("west lift hall", "right", 22.0, "WEST ELEVATORS"), ("passage", "right", 26.2, "MEN"), ("passage", "right", 18.2, "WOMEN"), *words):
         q = r(name)
-        H.words(q, H.side(q, 79.7) if text == "EAST LIFTS" else where(q, wall), at, 2.58 if text == "EAST LIFTS" else 2.42, text, 0.12, 3.0, "qu_ink")
+        H.words(q, H.side(q, 79.7) if text == "EAST ELEVATORS" else where(q, wall), at, 2.58 if text == "EAST ELEVATORS" else 2.42, text, 0.12, 3.0, "qu_ink")
     H.words(r("west lift hall"), "left", 22.0, 1.5, str(n), 0.7, 1.2, "qu_wood")
     for name, wall, at in sheets:
         I.wall_put(r(name), "qu_sheets", where(r(name), wall), at)

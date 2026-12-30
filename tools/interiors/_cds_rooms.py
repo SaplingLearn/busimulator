@@ -464,7 +464,7 @@ def first(H):
     I.wall_put(lobby, "fountain", "front", 70.6), I.wall_put(lobby, "noticeboard_large", "front", 73.4, tint="#c79a62")
     I.wall_put(lobby, "trash_station", "front", 75.4, tint="#c79a62"), I.wall_put(lobby, "extinguisher_cabinet", "front", 72.0)
     H.words(lobby, "back", 57.4, 3.1, "SEMINAR ROOM 102", 0.15, 3.4), H.words(lobby, "front", 70.0, 3.1, "CLASSROOM 101", 0.15, 3.0)
-    H.words(lobby, "back", 74.1, 3.0, "LIFTS", 0.15, 1.2), H.words(lobby, "back", 66.05, 2.55, "WC", 0.2, 0.6)
+    H.words(lobby, "back", 74.1, 3.0, "ELEVATORS", 0.15, 1.2), H.words(lobby, "back", 66.05, 2.55, "WC", 0.2, 0.6)
     screen(H, lobby, "back", 21.2, 0.3, ("TODAY", "DEMO NIGHT 6 PM", "STUDY GROUP 4 PM", "ROBOT CLUB 7 PM")), screen(H, lobby, "back", 22.9, 0.3, ("UPSTAIRS", "PROJECT FLOOR 2", "BRING AN IDEA", "ALL WELCOME"))
 
     # lamps: pairs in the timber ceiling; a line of warm light along the top of the timber walls
@@ -777,7 +777,7 @@ def second(H):
         I.wall_put(up, "cubbies", "front", u, tint="#c79a62")
     I.wall_put(up, "fountain", "front", 70.6), I.wall_put(up, "trash_station", "front", 78.6, tint="#c79a62"), I.wall_put(up, "noticeboard_large", "front", 58.5, tint="#c79a62")
     I.put(up, "plant_floor", 86.1, 12.8, tint="#4a4c50")
-    for wall, at, y, t in (("front", 52.9, 3.0, "204"), ("front", 64.6, 3.0, "205"), ("front", 77.0, 3.0, "206"), ("back", 58.6, 3.0, "STUDY ROOM 203"), ("back", 83.0, 3.0, "COMPUTER ROOM 207"), ("back", 74.1, 3.0, "LIFTS"), ("back", 66.05, 2.55, "WC")):
+    for wall, at, y, t in (("front", 52.9, 3.0, "204"), ("front", 64.6, 3.0, "205"), ("front", 77.0, 3.0, "206"), ("back", 58.6, 3.0, "STUDY ROOM 203"), ("back", 83.0, 3.0, "COMPUTER ROOM 207"), ("back", 74.1, 3.0, "ELEVATORS"), ("back", 66.05, 2.55, "WC")):
         H.words(up, wall, at, y, t, 0.17, 3.2)
     with I.on_wall(up, "back", 22.0) as f:                                 # on the timber of the core, where one comes up
         I._letters(f, "2", 0, 2.1, 0, 1.0, 1.5, 0.012, mat="cds_black")

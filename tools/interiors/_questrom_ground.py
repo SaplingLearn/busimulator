@@ -151,7 +151,7 @@ def build(H):
         H.lamps(r, (92.2, 95.8), (v,), 0.95)
     r = R["equipment room"]
     for v in (17.4, 18.9, 20.4, 21.9):
-        I.wall_put(r, "bookcase_low", "left", v, tint="#5a5e62")
+        I.wall_put(r, "shelf_stock", "left", v, off=0.25)
     I.put(r, "qu_folding", 97.2, 19.7, 90), I.put(r, "bin_recycling", 97.2, 23.4, 270), H.lamps(r, (95.9,), (17.0, 20.0, 23.0), 0.9)
     r = R["garage hall"]
     corner(H, r, 96.9, 11.2, 270, "#8c3a34", False), I.put(r, "bin_recycling", 95.0, 12.4, 90), word(r, "left", 9.0, "GARAGE", 2.5, 0.18, 1.6), H.lamps(r, (96.1,), (7.0, 9.8, 12.6), 0.9), I.put(r, "plant_floor", 97.3, 6.1, tint="#d8d2c0")

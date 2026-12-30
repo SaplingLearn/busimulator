@@ -251,7 +251,7 @@ def first(H):
             I._letters(f, t, 0, 1.60 - 0.15 * k, 0.039, 0.56, 0.05, 0.008, mat="qu_ink")
     I.solid(ent, (62.25, 9.5, 62.95, 9.9), 0, 1.75)
     # ---- the atrium's walls: portraits of nobody, a banner, a model under glass, words over the lifts
-    word(south, "right", 21.7, 2.92, "EAST LIFTS", 0.17), word(south, "right", 21.7, 2.68, "FLOORS 1 - 6", 0.09)
+    word(south, "right", 21.7, 2.92, "EAST ELEVATORS", 0.17), word(south, "right", 21.7, 2.68, "FLOORS 1 - 6", 0.09)
     I.wall_put(north, "picture_portrait", H.side(north, 79.7), 26.4, y=0.15), I.wall_put(south, "picture_portrait", "right", 19.0, y=0.15)
     with I.on_wall(north, "back", 73.2) as f:                                # a teal banner of three loops
         f.box("qu_teal", -0.65, 1.35, 0, 0.65, 2.65, 0.02, "-z")
@@ -290,8 +290,8 @@ def first(H):
     for u, v, rot in ((9.4, 24.6, 180), (10.8, 24.6, 180), (9.4, 27.1, 0), (10.8, 27.1, 0)):
         I.put(side, "qu_armchair", u, v, rot, tint="#8c3a34")
     I.put(side, "table_coffee", 10.1, 25.85, 0, tint="#7a3222"), I.put(side, "table_coffee", 10.1, 18.85, 0, tint="#7a3222"), I.put(side, "plant_floor", 5.8, 14.95, tint="#d8d2c0"), I.put(side, "plant_floor", 5.8, 28.65, tint="#d8d2c0"), I.put(side, "bin_recycling", 13.4, 17.0, 270)
-    word(side, "right", 21.8, 2.75, "< WEST LIFTS >", 0.16), I.wall_put(side, "picture_abstract", "right", 20.3, y=0.15), I.wall_put(side, "picture_abstract", "right", 23.3, y=0.15), I.wall_put(side, "qu_sheets", "back", 13.0)
-    word(side, "front", 9.5, 2.45, "PROGRAMMES", 0.11, 1.8), word(side, "back", 9.0, 2.45, "STUDENT OFFICE", 0.11, 1.8), word(lift1, "right", 22.0, 2.6, "WEST LIFTS", 0.15), I.wall_put(lift1, "poster", "right", 22.0, y=0.05, tint="#7a2c34")
+    word(side, "right", 21.8, 2.75, "< WEST ELEVATORS >", 0.16), I.wall_put(side, "picture_abstract", "right", 20.3, y=0.15), I.wall_put(side, "picture_abstract", "right", 23.3, y=0.15), I.wall_put(side, "qu_sheets", "back", 13.0)
+    word(side, "front", 9.5, 2.45, "PROGRAMS", 0.11, 1.8), word(side, "back", 9.0, 2.45, "STUDENT OFFICE", 0.11, 1.8), word(lift1, "right", 22.0, 2.6, "WEST ELEVATORS", 0.15), I.wall_put(lift1, "poster", "right", 22.0, y=0.05, tint="#7a2c34")
     word(lift1, "right", 15.2, 2.0, "ATRIUM >", 0.14)
     for r, a, b in ((ves, (62.4, 2.0), (69.2, 3.8)), (side, (5.6, 22.2), (7.8, 24.4))):
         if r is side:                                                        # the mat inside the side door
