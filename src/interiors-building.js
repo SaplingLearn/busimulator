@@ -27,6 +27,9 @@ class Batch extends THREE.BatchedMesh { // the draw list is written by look()
 }
 
 
+/** One attribute (or the index, without a name) in a geometry of its own, for src/interiors.js to send to the card and to forget: `once`. */
+function parcel(name, a) { const o = new THREE.BufferGeometry(); if (name) o.setAttribute(name, a); else o.setIndex(a); o.once = true; return o; }
+
 export class Inside {
   constructor(data, kit, uniforms, empty = false) { // empty: no people
     this.empty = empty; this.places = null; // null: not known yet
@@ -139,14 +142,14 @@ export class Inside {
   }
   /** All that the card needs of it, the large things one by one: the first picture of a big house would wait 30 ms for them. */
   stock() {
-    const g = this.solid.geometry, U = this.uniforms, own = (name, a) => { const o = new THREE.BufferGeometry(); if (name) o.setAttribute(name, a); else o.setIndex(a); return o; };
+    const g = this.solid.geometry, U = this.uniforms, own = parcel;
     return [...Object.entries(g.attributes).map(([k, a]) => own(k, a)), own(null, g.index), own(null, this.caster.geometry.index), this.shutters.geometry,
       U.tInst.value, U.tLight.value, U.tMats.value, this.solid._matricesTexture, this.solid._indirectTexture, this.sheet._indirectTexture];
   }
   /** The light of all rooms, and the people's places: { aL, inst, map, places, laptops }, one of them a call. Returns what has to go to the card, null: that was the last. */
   rest(r) {
     const U = this.uniforms, a = this.solid.geometry.attributes.aL;
-    if (r.aL) { a.array = r.aL; a.needsUpdate = true; r.aL = null; const g = new THREE.BufferGeometry(); g.setAttribute('aL', a); return g; }
+    if (r.aL) { a.array = r.aL; a.needsUpdate = true; r.aL = null; return parcel('aL', a); }
     for (const [k, t] of [['inst', U.tInst.value], ['map', U.tLight.value]]) if (r[k]) { t.image.data = r[k]; t.needsUpdate = true; r[k] = null; return t; }
     this._people(r);
     return null;

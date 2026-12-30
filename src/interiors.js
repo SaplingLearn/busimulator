@@ -264,6 +264,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     renderer.autoClear = false; renderer.shadowMap.autoUpdate = false;
     renderer.setRenderTarget(nowhere); renderer.render(post, camera); renderer.setRenderTarget(target);
     renderer.autoClear = auto; renderer.shadowMap.autoUpdate = shadows;
+    if (o.once) { o.attributes = {}; o.index = null; o.dispose(); } // (only the wrapping: what it carried stays on the card, for the building)
   }
   const FRAME = 'frame'; // yielded by a step after which the picture has had enough
   function* sending(I) { for (const o of I.stock()) { send(o); yield FRAME; } }
