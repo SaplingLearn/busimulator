@@ -18,6 +18,7 @@ import { EVENTS } from './all.js';
 import { createKit, Parts, postsOf, solidsOf } from './kit.js';
 import { layPictures, paintSheet } from './sheet.js';
 import { createPocket } from './pocket.js';
+import { createContact } from './contact.js';
 import { KIND } from '../obstacles.js';
 import { PEOPLE } from '../people-sim.js';
 import { POSE } from '../poses.js';
@@ -79,6 +80,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   batch.name = 'happenings'; batch.sortObjects = false; batch.frustumCulled = false; batch.perObjectFrustumCulled = true;
   batch.castShadow = batch.receiveShadow = true; batch.userData.shadowSeen = true;
   ctx.scene.add(batch);
+  const contact = createContact(ctx.scene);
   const shapes = new Map(); // key -> { id, n, uses }
   function shapeOf(ev, t, simple = false) {
     const key = t.key ? `${ev.id}/${t.key}${simple ? '/simple' : ''}` : null, had = key ? shapes.get(key) : null;
@@ -184,6 +186,8 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     lift(k, x, y, z, h = 0, pitch = 0, roll = 0, long = 1) { const o = cur.things[k]; if (!o) return; o.x = x; o.z = z; o.y = y; o.h = h; o.rx = pitch; o.rz = roll; o.long = long; if (o.shown) place(o); },
     /** A piece of a body on a skeleton: where it is, how it is turned and stretched, as a matrix (src/encounters/animals.js). */
     bone(k, m) { const o = cur.things[k]; if (!o) return; (o.bone ??= new THREE.Matrix4()).copy(m); const e = m.elements; o.x = e[12]; o.y = e[13]; o.z = e[14]; if (o.shown) place(o); },
+    /** The dark under a foot or a body (./contact.js), and how high the ground is there. */
+    dark: contact.dark, ground: (x, z, y) => places.groundY(x, z, y),
     /** Something without a body of the crowd (a dog) goes here: walkers and cars take care of it. */
     mover(x, z, vx, vz) { addMover(x, z, vx, vz); },
     /** Person i of `people` is at x, z, faces h, does `pose` (a name or a number of POSE) at `speed` m/s; y: the height of his feet, where it is not the ground's. */
@@ -287,7 +291,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     lastT = T; lastX = fx; lastZ = fz; lastHours = hours;
     c.camera.getWorldPosition(camera);
     uNight.value = c.clock.night ?? 0;
-    movers[0] = 0; drawn = tris = 0; let shown = 0;
+    contact.begin(camera); movers[0] = 0; drawn = tris = 0; let shown = 0;
     const p = c.player?.position ?? null, away = !p || !!c.player.indoors || !!c.player.flying, px = away ? 1e9 : p.x, pz = away ? 1e9 : p.z;
     let any = false;
     solid = c.player?.car ? 28 : 12;
@@ -325,13 +329,13 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
         if (e.closing && left === 0 && e.folk.every((f) => f.gone >= f.way.long)) takeDown(e);
       }
     } else talkTo = null;
-    batch.visible = shown > 0; // (an empty list is a draw call all the same)
+    contact.end(); batch.visible = shown > 0; // (an empty list is a draw call all the same)
     if (p) card.update(dt, p.x, p.z); // (the true place: people inside the buildings speak through it too)
     ms += (performance.now() - t0 - ms) * 0.05;
   }
 
   return {
-    update, batch, pocket, lay, /** Discs where something goes on at some time of the week: [x, z, r]. */ keep,
+    update, batch, contact: contact.mesh, pocket, lay, /** Discs where something goes on at some time of the week: [x, z, r]. */ keep,
     /** Something is said without having been asked: { who, line, note? } as long as the player stays within r of x, z. */
     say(s, x, z, r = 6) { card.say(s.who ?? '', s.line, s.note ?? '', { x, z, r }); },
     list: () => all.map(({ ev, on }) => ({ id: ev.id, title: ev.title, x: ev.at.x, z: ev.at.z, open: !!ev.open(ctx.clock.hours, ctx.clock.day ?? 3), here: on })),

@@ -13,6 +13,7 @@ import { SPOT } from '../src/encounters/spots.js';
 import { createErrands } from '../src/errands/index.js';
 import { createHappenings, planOf } from '../src/happenings/index.js';
 import { EVENTS } from '../src/happenings/all.js';
+import { createContact } from '../src/happenings/contact.js';
 import { createKit, Parts } from '../src/happenings/kit.js';
 import { KINDS, move, newBody, newMood, put as putAnimal } from '../src/encounters/animals.js';
 import * as THREE from 'three';
@@ -41,6 +42,10 @@ if (!only.length || only.includes('animals')) {
       if (!(least > -0.012) || !(low < (S.v > 2 ? 0.16 : 0.012))) off.push(`${K.id} ${name} ${least.toFixed(3)}..${low.toFixed(3)}`); if (S.v && S.v < 2 && (!stood || slid > 0.12)) slide.push(`${K.id} ${name} ${slid.toFixed(2)} (${stood})`);
     }
   }
+  const dim = []; { const mesh = { add() {} }, C = createContact(mesh), at = new THREE.Vector3(), run = (K, ground, y, fly = false) => { const kit = createKit(3), A = putAnimal(kit, K, 0, 0, null), S = newBody(), o = { bone() {}, dark: C.dark, ground }; S.y = y; A.fly = fly; C.begin(at); move(o, A, S, newMood(), 1 / 60); C.end(); return C.mesh; };
+    for (const K of Object.values(KINDS)) { const legs = K.legs === 4 ? 4 : 2, n = (...a) => run(K, ...a).count, slope = run(K, (x) => 0.1 * x, 0).instanceMatrix.array, tilt = slope[1] / slope[0];
+      if (n(() => 0, 0) !== legs + 1) dim.push(`${K.id} stands: ${n(() => 0, 0)}`); if (n((x) => (x > -0.01 ? 0 : -0.15), 0) !== legs) dim.push(`${K.id} at a kerb`); if (n(() => 0, 3)) dim.push(`${K.id} in the air`); if (n(() => 0, 0, true)) dim.push(`${K.id} flies`); if (Math.abs(tilt - 0.1) > 1e-6) dim.push(`${K.id} on a slope ${tilt}`); } }
+  check(!dim.length, 'dark under every foot and the body, along the slope, only under the feet at a kerb, none in the air', some(dim));
   check(!big.length, 'no animal over 2,800 triangles near by or 950 farther off', some(big)); check(!off.length, 'each stands on the ground, in every pose', some(off)); check(!slide.length, 'a foot that stands does not slide', some(slide)); if (only.length === 1 && only[0] === 'animals') process.exit(bad ? 1 : 0);
 }
 let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
