@@ -15,7 +15,7 @@ Everything is synthesized by `npm run sounds` from noise and sines with fixed se
 - Files: `public/sound/street|air|music.mp3` after Play, `inside` in the first building, `events` near a happening or in the arena on a game night.
   `funny` a little after the first. 2.4 MB in all, 51 MB unpacked if all are there. MP3 at 32 kHz mono, which Chrome, Firefox and Safari decode.
 - Sound sleeps (the AudioContext too) when it is off, the page hidden or the menu open.
-- Settings page: music, effects, no sound (`#menu-sound`); **X** in the game. Kept in `localStorage` as `busimulator.sound`.
+- Settings page: all sound off or on, music, effects (`#menu-sound`); off or on also on the start screen, in the menu of the game, and by **X** anywhere (every button with `data-sound`; X says so in `#notice`). Off is silent within 30 ms, the sliders keep their values. Kept in `localStorage` as `busimulator.sound`.
 
 ## Music
 
@@ -94,11 +94,11 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | People | Steps of others | the three nearest within 9 m | `step_pave` | `src/sound.js:159` | done |
 | People | Murmur | from three people on, by how many | `murmur` | `src/sound.js:167` | done |
 | People | Talk and laughter of others | who stands near by; laughter seldom | `syl_plain` `syl_nose` `syl_air` `talk` `laugh` | `src/sound.js:168` | done |
-| People | Who speaks to the player | syllables without words; wind and beds step back | `talk` | `src/happenings/index.js:351` | done |
+| People | Who speaks to the player | syllables without words; wind and beds step back | `talk` | `src/happenings/index.js:355` | done |
 | People | In the buildings | murmur and talk by how many are near | `murmur` `talk` | `src/sound.js:226` | done |
-| Animals | Pigeons, sparrows, gulls taking off | startled | `wings` | `src/birds.js:1109` | done |
-| Animals | Geese | when one comes too near | `goose` | `src/birds.js:1174` | done |
-| Animals | Squirrels | up a trunk | `squirrel` | `src/birds.js:1227` | done |
+| Animals | Pigeons, sparrows, gulls taking off | startled | `wings` | `src/birds.js:1113` | done |
+| Animals | Geese | when one comes too near | `goose` | `src/birds.js:1178` | done |
+| Animals | Squirrels | up a trunk | `squirrel` | `src/birds.js:1231` | done |
 | Animals | Song birds | by day, most in the early morning, more under trees | `bird` | `src/sound.js:200` | done |
 | Animals | Crickets | at night, not in winter | `crickets` | `src/sound.js:199` | done |
 | Animals | Dogs | the dog park's, the lost one that comes along | `bark` | `src/sound.js:257` | done |
@@ -161,7 +161,7 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Menu | Buttons | once the player has been in | `ui_click` | `src/sound.js:49` | done |
 | Menu | Before the first Play |  | - | `src/sound.js:1` | left out: browsers allow no sound before a press, and nothing is loaded that early |
 | Menu | The effects slider | a bird, to hear how loud | `bird` | `src/sound.js:46` | done |
-| Keys | Hour, day speed, puddles, shadows, quality |  | - | `src/daynight.js:66` | left out: tools for looking; what they change is heard in the music and the birds |
+| Keys | Hour, day speed, puddles, shadows, quality |  | - | `src/daynight.js:72` | left out: tools for looking; what they change is heard in the music and the birds |
 | Music | One piece without an end | layers by hour, wet ground, mist, gusts, height, speed, inside | - | `src/music-score.js:44` | done |
 <!-- /table -->
 

@@ -86,7 +86,8 @@ export default async function menuKeys(folder = '') {
     await press('Enter'); assert.equal(await at(), 'settings'); assert.equal(await on(), 'high'); await sizes('settings');
     await press('Escape'); assert.deepEqual([await at(), await on()], ['main', 'settings']);
     await press('ArrowDown'); await press('Enter'); assert.equal(await at(), 'controls'); await sizes('controls'); await press('Escape'); assert.equal(await on(), 'controls');
-    await press('KeyW'); assert.equal(await at(), 'load'); await sizes('load'); await press('Escape');
+    await press('KeyW'); assert.equal(await at(), 'load'); await sizes('load'); await press('Escape'); assert.equal(await on(), 'controls', 'back where one was');
+    await press('ArrowUp'); await press('ArrowUp'); assert.equal(await on(), 'midday'); await press('Enter'); assert.equal(await at(), 'load', 'Enter plays from anywhere, and the same press does not go back'); await press('Escape');
 
     // in the game
     await ev('G.play(); G.heard.length = 0'); assert.equal(await open(), false);

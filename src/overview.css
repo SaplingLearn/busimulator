@@ -62,6 +62,7 @@ body:has(#overview:not([hidden])) #credit { z-index: 4; }
 #overview-veil { position: fixed; inset: 0; z-index: 2; background: #dde4da; opacity: 0; pointer-events: none; transition: opacity .16s; }
 #overview-veil.on { opacity: 1; }
 #overview-note { position: fixed; z-index: 3; left: 12px; right: 12px; bottom: calc(var(--foot, 44px) + 60px); display: grid; justify-items: center; pointer-events: none; }
+#overview-note span:empty, body:has(#loading:not([hidden])) #overview-note { display: none; }
 #overview-note span { padding: .5em 1.2em; font: 500 var(--ui-em)/1.35 var(--ui-font); color: var(--ui-ink); background: var(--ui-sheet); border-radius: var(--ui-round); }
 @media (hover: none) and (pointer: coarse) { #overview-button kbd { display: none; } #overview-button { padding-right: 1em; } }
 @media (prefers-reduced-motion: reduce) { #overview .signs, #overview-veil { transition: none; } }

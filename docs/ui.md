@@ -1,15 +1,45 @@
 # What lies over the game
 
-One set of measures and colours, in `src/ui.css`, for the start menu, the menu in the game, settings, controls, the loading page, hints, what people say, the
-errand line, the lift list, the map and its button, the passport and notices. The final values wait for the owner's choice of a look (30 December 2026); the names stay.
-Until then only new screens use them; the old ones move over with the chosen look.
+One look (chosen on 30 December 2026): words on the picture, the light turned down behind them. No boxes, no sharp edges, no frames, no lines, no blur. All measures
+and colours are in `src/ui.css`, which `play.html` links before anything else; the menu's own rules are in `play.html`, the map's in `src/overview.css`, the lift's in
+`src/lift-panel.css`. The passport and its notice (`#found`, `src/passport-book.css`) still have the old look and the old font.
 
-- Size: `font-size: var(--ui-em)` on the outermost element, everything inside in `em`. No `vw` or `vh` of its own anywhere else.
-- Panel: `--ui-sheet`, `--ui-ink`, `--ui-quiet`, `--ui-shade`, `--ui-round`, inner padding at least `--ui-gap`. No blur behind it: the browser would work it out anew for every picture.
-- Inside a panel: `--ui-soft` for fields, keys and the row under the mouse, `--ui-round-in` for their corners, always smaller than the panel's. No frames and no lines where air does it.
-- Chosen: `--ui-on` with `--ui-on-ink`. `--ui-play` belongs to the one button that goes on with the game.
-- Motion: `transition: … var(--ui-time) var(--ui-ease)`, only as an answer to what one does. It is 0 for who wants no motion.
-- Words: sentence case, never all capitals. 4.5:1 against the panel, with white and with black behind it.
+## Names in `src/ui.css`
+
+| Name | What |
+|---|---|
+| `--ui-font` | Gabarito (`public/fonts/gabarito.woff2`, OFL). Another one: the `@font-face` there, this name, the preload in `play.html` |
+| `--ui-em` | the one measure, from the smaller of width and height: 15 to 28 px, 14 under 700 px of height, 13 under 520 |
+| `--ui-left`, `--ui-top`, `--ui-width` | where every page begins, and how wide its words may be |
+| `--ui-line`, `--ui-gap`, `--ui-group` | gaps: between lines of a list, between things side by side, between groups. Closer in low windows |
+| `--ui-dark` | the evening blue the light is turned down with, as `r, g, b`: `rgba(var(--ui-dark), .84)` |
+| `--ui-sheet` | a soft plate for what lies on the picture alone (hint, speech, errand line, notice, map signs) |
+| `--ui-ink`, `--ui-quiet` | words; second words and what is not chosen |
+| `--ui-soft` | a key, the line of a slider, the plate of what is chosen or under the mouse |
+| `--ui-play`, `--ui-play-ink` | the one button that goes on (Play, Go there, Reload), and the chosen floor in the lift |
+| `--ui-warm`, `--ui-leaf` | lamplight: something is on or new; green: yours already, or the way there |
+| `--ui-round`, `--ui-round-in` | corners of a plate; of a key in it, always smaller. A button is round to half its height |
+| `--ui-time`, `--ui-ease` | motion, only as an answer to what one does; 0 for who wants none |
+
+## A page
+
+- `font: 500 var(--ui-em)/1.3 var(--ui-font)` on the outermost element, everything inside in `em`. No `vw` or `vh` of its own.
+- It begins at `left: var(--ui-left); top: var(--ui-top)`; its title is 2.6em, 700, line height 1.05, letters -.02em; then `--ui-group`, then the groups. Nothing jumps from page to page.
+- A group has a small bold heading (1em, 700) and quiet lines. Sizes: 3.7em the name of the game, 2.6em a title, 1.75em what one is most likely to want, 1em the rest, .92em a note.
+- Chosen in a list: white and bold, with a dot of .5em in the margin. Chosen among words side by side: white and bold on `--ui-soft`.
+- "Back" with the key Esc stands below the page, never above.
+- The side behind the words is darkened by `.shade`: measured in em, so that it reaches as far as they do. Quiet words need .7 of `--ui-dark` or more behind them to hold 4.5:1 over
+  a white wall, a white key or chosen word on `--ui-soft` as well. A page wider than 29em (the passport) needs its own: the same .8 as far as its words reach, then out over about 20em.
+- The bottom: Play, or how far the loading is, at the right; the credits at the left (`--credits` is how high they are, `--lines` how many lines they may take).
+- Words: sentence case, never all capitals.
 - Keys: what opens over the game takes Tab and Esc itself, keeps the focus inside and gives it back.
-- Settings: a new group is one more `<div class="group">` or `<fieldset class="group">` in `#menu-set .body` of `play.html`; a slider is `<label class="slide">Name <input type="range"></label>`.
+- Something with `display` of its own and `hidden` in the page needs a rule for `[hidden]`, or an empty plate stays on the picture.
+
+## Adding
+
+- Settings: one more `<fieldset class="group"><legend>Name</legend>` in `#menu-set .body` of `play.html`; a slider is `<label class="slide">Name<input type="range"></label>`, a switch
+  `<div class="slide"><span id="x">Name</span><button class="switch" role="switch" aria-checked="true" aria-labelledby="x"><i></i><span data-state>on</span></button></div>`.
+- Sound off, on: every button with `data-sound` turns it and shows it (start screen, menu in the game, settings), like X; `src/sound-settings.js` keeps them the same.
+- A short word over the game: `#notice` (`.on` while it shows), as for X.
 - Progress: `openProgress()` in `src/main.js` is the one place that opens it; it returns `{ isOpen }`.
+- Check: `node tools/menu_keys.mjs [folder for pictures]`: keys, focus, nothing cut off or over something else in 17 windows, contrast of every word over white.

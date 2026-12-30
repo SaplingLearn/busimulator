@@ -29,6 +29,7 @@
       #stats { position: fixed; top: 8px; left: 8px; padding: 8px 12px; color: #fff; background: var(--ui-sheet); border-radius: 12px; font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre; pointer-events: none; }
       /* what lies on the picture alone: soft plates */
       #hint, #say, #errand, #notice, #menu-open, #updated { font: 500 var(--ui-em)/1.35 var(--ui-font); color: var(--ui-ink); }
+      [hidden]:is(#hint, #say, #found, #overview-note) { display: none; }
       #hint { position: fixed; left: 0; right: 0; bottom: 2.6em; text-align: center; pointer-events: none; }
       :is(#hint, #notice) span { display: inline-block; padding: .5em 1.2em; background: var(--ui-sheet); border-radius: var(--ui-round); }
       #notice { position: fixed; z-index: 6; left: 0; right: 0; top: 12px; text-align: center; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity var(--ui-time) var(--ui-ease), visibility var(--ui-time); } #notice.on { opacity: 1; visibility: visible; } #notice span { font-weight: 700; }
@@ -68,7 +69,7 @@
       #loading:is([data-at="main"]:not([data-game]), [data-at="start"]) .shade::after { opacity: 1; }
       [data-at="load"] .shade::after { background: radial-gradient(ellipse 44em 24em at 100% 100%, rgba(var(--ui-dark), .84), rgba(var(--ui-dark), .8) 56%, rgba(var(--ui-dark), .3) 80%, rgba(var(--ui-dark), 0)); opacity: 1; }
       #loading:not([hidden]) + #credit { z-index: 11; left: var(--ui-left); right: calc(var(--ui-em) * 1.6); bottom: calc(var(--ui-em) * 1.1); text-align: left; color: var(--ui-ink); font: 500 clamp(12px, var(--ui-em) * .68, 18px)/1.4 var(--ui-font); }
-      :is(#loading:is([data-at="main"]:not([data-game]), [data-at="start"]), #loading[data-at="load"]):not([hidden]) + #credit { right: calc(var(--ui-em) * 20); }
+      #loading:is([data-at="main"]:not([data-game]), [data-at="start"]):not([hidden]) + #credit { right: calc(var(--ui-em) * 20); } #loading[data-at="load"]:not([hidden]) + #credit { right: calc(var(--ui-em) * 23); }
       #loading:not([hidden]) + #credit > span { padding: 0; }
 
       #sign { position: absolute; left: var(--ui-left); top: var(--ui-top); bottom: calc(var(--credits) + .5em); display: flex; flex-direction: column; align-items: flex-start; width: var(--ui-width); }
@@ -83,14 +84,14 @@
       #sign :is(#menu-play, #loading-enter):hover { background: #dce6f0; }
       #sign :is(#loading-again, #menu-character) { padding: .5em 1.1em; font-weight: 700; background: var(--ui-soft); border-radius: 1.2em; } #sign :is(#loading-again, #menu-character):hover { background: rgba(255, 255, 255, .32); }
 
-      .page { display: flex; flex-direction: column; align-items: flex-start; flex: 0 1 auto; min-height: 0; width: 100%; } .page[hidden] { display: none; }
+      :where(#sign) .page { display: flex; flex-direction: column; align-items: flex-start; flex: 0 1 auto; min-height: 0; width: 100%; } :where(#sign) .page[hidden] { display: none; }
       /* (wider than the words by what stands beside them: the dot, the plates, the ring of the focus) */
-      .page > .body { flex: 0 1 auto; min-height: 0; box-sizing: border-box; width: calc(100% + 2.6em); margin: 0 -1.2em 0 -1.4em; padding: var(--ui-group) 1.2em .5em 1.4em; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; outline: none; }
+      :where(#sign) .page > .body { flex: 0 1 auto; min-height: 0; box-sizing: border-box; width: calc(100% + 2.6em); margin: 0 -1.2em 0 -1.4em; padding: var(--ui-group) 1.2em .5em 1.4em; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; outline: none; }
       #sign fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
       #sign :is(legend, h3) { margin: 0 0 var(--ui-line); padding: 0; font-size: 1em; font-weight: 700; }
-      .group + .group { margin-top: var(--ui-group) !important; }
+      :where(#sign) .group + .group { margin-top: var(--ui-group) !important; }
       #sign input[type="radio"] { position: absolute; opacity: 0; }
-      .foot { display: flex; flex-wrap: wrap; gap: 0 2em; margin-top: calc(var(--ui-group) * .9); } .foot button { min-height: 2.4em; font-weight: 700 !important; }
+      :where(#sign) .foot { display: flex; flex-wrap: wrap; gap: 0 2em; margin-top: calc(var(--ui-group) * .9); } :where(#sign) .foot button { min-height: 2.4em; font-weight: 700 !important; }
 
       /* the stops from west to east, all in one size: the chosen one white and bold with a dot beside it, and what is near under it */
       #menu-stops label { position: relative; display: block; width: max-content; max-width: 100%; padding: calc(var(--ui-line) / 2) 0; color: var(--ui-quiet); cursor: pointer; }
@@ -99,8 +100,8 @@
       :is(#menu-stops label, #menu-game button)::before { content: ""; position: absolute; left: -1.2em; top: calc(var(--ui-line) / 2 + .4em); width: .5em; height: .5em; border-radius: 50%; background: #fff; opacity: 0; scale: .4; transition: opacity var(--ui-time) var(--ui-ease), scale var(--ui-time) var(--ui-ease); }
       :is(#menu-stops label:has(:checked), #menu-game button:is(:hover, :focus-visible))::before { opacity: 1; scale: 1; }
       /* a few words side by side, one of them chosen */
-      .pick { display: flex; flex-wrap: wrap; gap: .2em; margin-left: -.85em; } .pick label { cursor: pointer; } .pick span { display: block; padding: .35em .85em; color: var(--ui-quiet); border-radius: 1.2em; transition: color var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
-      .pick input:checked + span { font-weight: 700; background: var(--ui-soft); }
+      :where(#sign) .pick { display: flex; flex-wrap: wrap; gap: .2em; margin-left: -.85em; } :where(#sign) .pick label { cursor: pointer; } :where(#sign) .pick span { display: block; padding: .35em .85em; color: var(--ui-quiet); border-radius: 1.2em; transition: color var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
+      :where(#sign) .pick input:checked + span { font-weight: 700; background: var(--ui-soft); }
 
       /* over the running game: what one is likely to want large, with its key; the rest below; all keys in one column */
       #menu-game .body { padding-top: 0; } #menu-game button { position: relative; display: flex; align-items: center; justify-content: space-between; max-width: 100%; }
@@ -109,28 +110,28 @@
       #menu-game .big button::before { left: -.72em; top: calc(50% - .15em); width: .3em; height: .3em; } #menu-game .mid button::before { left: -1.06em; top: calc(50% - .22em); width: .44em; height: .44em; }
 
       /* Settings: a new group is one more fieldset or div with class group in #menu-set .body; a line to slide on, or a switch, stands in a row with class slide */
-      .note { margin: .4em 0 0; font-size: .92em; color: var(--ui-quiet); } #menu-graphics { min-height: 1.3em; }
+      :where(#sign) .note { margin: .4em 0 0; font-size: .92em; color: var(--ui-quiet); } #menu-graphics { min-height: 1.3em; }
       #menu-chip { font-size: .92em; color: var(--ui-quiet); } #menu-chip summary { cursor: pointer; } #menu-chip ul { margin: .4em 0 0; padding-left: 1.2em; }
-      .slide { display: grid; grid-template-columns: 6.4em 1fr; align-items: center; padding: calc(var(--ui-line) / 2) 0; transition: opacity var(--ui-time) var(--ui-ease); } .off label.slide { opacity: .5; }
-      .slide input { appearance: none; width: 100%; height: 1.3em; margin: 0; background: linear-gradient(90deg, #fff var(--v, 50%), var(--ui-soft) var(--v, 50%)) center / 100% .36em no-repeat; border-radius: .7em; cursor: pointer; }
-      .slide input::-webkit-slider-thumb { appearance: none; width: 1.15em; height: 1.15em; background: #fff; border: 0; border-radius: 50%; } .slide input::-moz-range-thumb { width: 1.15em; height: 1.15em; background: #fff; border: 0; border-radius: 50%; } .slide input::-moz-range-track { background: none; }
-      #sign .switch { display: flex; align-items: center; justify-self: start; gap: .7em; min-height: 2.4em; } .switch [data-state] { text-transform: capitalize; }
-      .switch i { position: relative; width: 2.7em; height: 1.5em; background: var(--ui-soft); border-radius: .75em; transition: background var(--ui-time) var(--ui-ease); }
-      .switch i::before { content: ""; position: absolute; left: .2em; top: .2em; width: 1.1em; height: 1.1em; border-radius: 50%; background: #fff; transition: translate var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
-      .switch[aria-checked="true"] i { background: #fff; } .switch[aria-checked="true"] i::before { translate: 1.2em 0; background: var(--ui-play-ink); }
+      :where(#sign) .slide { display: grid; grid-template-columns: 6.4em 1fr; align-items: center; padding: calc(var(--ui-line) / 2) 0; transition: opacity var(--ui-time) var(--ui-ease); } :where(#sign) .off label.slide { opacity: .5; }
+      :where(#sign) .slide input { appearance: none; width: 100%; height: 1.3em; margin: 0; background: linear-gradient(90deg, #fff var(--v, 50%), var(--ui-soft) var(--v, 50%)) center / 100% .36em no-repeat; border-radius: .7em; cursor: pointer; }
+      :where(#sign) .slide input::-webkit-slider-thumb { appearance: none; width: 1.15em; height: 1.15em; background: #fff; border: 0; border-radius: 50%; } :where(#sign) .slide input::-moz-range-thumb { width: 1.15em; height: 1.15em; background: #fff; border: 0; border-radius: 50%; } :where(#sign) .slide input::-moz-range-track { background: none; }
+      #sign .switch { display: flex; align-items: center; justify-self: start; gap: .7em; min-height: 2.4em; } :where(#sign) .switch [data-state] { text-transform: capitalize; }
+      :where(#sign) .switch i { position: relative; width: 2.7em; height: 1.5em; background: var(--ui-soft); border-radius: .75em; transition: background var(--ui-time) var(--ui-ease); }
+      :where(#sign) .switch i::before { content: ""; position: absolute; left: .2em; top: .2em; width: 1.1em; height: 1.1em; border-radius: 50%; background: #fff; transition: translate var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
+      :where(#sign) .switch[aria-checked="true"] i { background: #fff; } :where(#sign) .switch[aria-checked="true"] i::before { translate: 1.2em 0; background: var(--ui-play-ink); }
       #menu-who { display: flex; align-items: center; gap: 1em; } #menu-who svg { display: block; width: 3.4em; border-radius: var(--ui-round-in); } #loading:not(.ready) #menu-who { display: none; }
       #menu-keys { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--ui-line) * .8) var(--ui-gap); margin: 0; } #menu-keys div { grid-column: 1 / 3; display: grid; grid-template-columns: 8.2em 1fr; align-items: center; } #menu-keys .half { grid-column: auto; grid-template-columns: 2.6em 1fr; }
       #menu-keys dt { display: flex; gap: .2em; } #menu-keys dd { margin: 0; line-height: 1.2; color: var(--ui-quiet); }
-      .mouse { width: 1.1em; height: 1.55em; margin-left: .2em; }
+      :where(#sign) .mouse { width: 1.1em; height: 1.55em; margin-left: .2em; }
       #sign #menu-back { flex: none; display: flex; align-items: center; gap: .6em; min-height: 2.4em; margin-top: calc(var(--ui-group) * .7); font-weight: 700; }
 
       /* Play was pressed before all is there: how far it is, where Play was */
-      #menu-load { position: fixed; right: max(var(--ui-em) * 1.4, min(var(--ui-em) * 4.8, 6.5vw)); bottom: calc(var(--ui-em) * 4.4); width: 14em; max-width: calc(100vw - var(--ui-em) * 3.2); gap: .7em; align-items: stretch; }
+      #menu-load { position: fixed; right: max(var(--ui-em) * 1.4, min(var(--ui-em) * 4.8, 6.5vw)); bottom: calc(var(--ui-em) * 4.4); width: 17em; max-width: calc(100vw - var(--ui-em) * 3.2); gap: .7em; align-items: stretch; }
       #loading-now { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ui-gap); color: var(--ui-quiet); } #loading-percent { font-size: 1.75em; font-weight: 700; line-height: 1; color: var(--ui-ink); font-variant-numeric: tabular-nums; }
       #loading-bar { height: .36em; overflow: hidden; background: var(--ui-soft); border-radius: .2em; } #loading-fill { width: 0; height: 100%; background: #fff; border-radius: inherit; transition: width .3s linear; }
 
       /* the ring of the focus, soft like the rest; in the list over the game the dot says it */
-      #sign :is(button, summary, .slide input):focus-visible, .pick input:focus-visible + span { outline: .13em solid rgba(255, 255, 255, .85); outline-offset: .2em; }
+      #sign :is(button, summary, .slide input):focus-visible, :where(#sign) .pick input:focus-visible + span { outline: .13em solid rgba(255, 255, 255, .85); outline-offset: .2em; }
       #sign :is(.foot button, #menu-back, .switch, summary):focus-visible { outline-offset: .3em; border-radius: .5em; } #menu-stops input:focus-visible + span { outline: .13em solid rgba(255, 255, 255, .6); outline-offset: .22em; border-radius: .5em; }
       #sign #menu-game button:focus-visible { outline: none; } @media (forced-colors: active) { #sign #menu-game button:focus-visible { outline: 2px solid; } }
 
@@ -216,7 +217,7 @@
           <div><dt><kbd>Tab</kbd></dt><dd>This menu: arrow keys and Enter</dd></div>
           <div><dt><kbd>E</kbd></dt><dd>Trolleys, bikes, parked cars, doors, lifts, people</dd></div>
           <div><dt><kbd>M</kbd></dt><dd>See the campus from above</dd></div>
-          <div><dt><kbd>B</kbd></dt><dd>Open your passport</dd></div>
+          <div><dt><kbd>B</kbd></dt><dd>Your progress: the passport</dd></div>
           <div><dt><kbd>C</kbd></dt><dd>Change character</dd></div>
           <div><dt><kbd>Esc</kbd></dt><dd>Free the mouse, close the menu</dd></div>
           <div><dt><kbd>[</kbd><kbd>]</kbd></dt><dd>An hour earlier, later</dd></div>
@@ -306,8 +307,8 @@
             const l = spots(), i = l.indexOf(line ? stops.find((x) => x.checked) : on), n = i < 0 ? 0 : i + step;
             if (l[n]) stand(l[n]);
           } else if (side && on?.closest?.('.foot')) { const l = spots(), to = l[l.indexOf(on) + side]; if (to?.closest('.foot')) stand(to); }
-          else if (!game && at === 'main' && (/^Key[WASD]$/.test(e.code) || (/Enter$/.test(e.code) && !on?.closest?.('a, button')))) go('load');
-          else if (game && at === 'start' && /Enter$/.test(e.code) && on?.type === 'radio') go('load');
+          else if (!game && at === 'main' && (/^Key[WASD]$/.test(e.code) || (/Enter$/.test(e.code) && !on?.closest?.('a, button')))) { e.preventDefault(); go('load'); } // (or the same press would click what has the focus then: Back)
+          else if (game && at === 'start' && /Enter$/.test(e.code) && on?.type === 'radio') { e.preventDefault(); go('load'); }
         }, true);
       }
       window.__trouble = (() => {
