@@ -75,6 +75,19 @@ About 40 buildings of all kinds on a real graphics card, a ground floor, a stair
 - A hand rail ends where its wall ends. The mirror over a row of basins stands in front of the cap of a tiled dado.
 - The Law library's wing (way/29936567) has a plan of its own; `testhouse.py` now only shows how the calls are used.
 
+## Rules added with the tidying of 2026-12-29
+- A house has at most one games room and one laundry, wherever they are (`large` in `rows.py`). Several houses in one building have one each.
+- No large bare patch in the middle of a room: `Dress.fill` (`_dress.py`) puts further groups there while a bare circle is left, and takes one
+  away again that closes a way. The sets of `_sets.py` ask for it through `more()`, the generic uses through the table in `_auto/fill.py`.
+- What hangs from the ceiling is tidied in `Dress.ceiling()` (called by `finish()`): no hood in a hood, no lamp in an air duct. Who changes a
+  part afterwards calls it again. In a corridor lower than 3.2 m the lamps lie flush, no pendant hangs before a lift.
+- `picture_landscape`, `picture_abstract` and `poster` have a second and a third kind that take turns by themselves (`IN_TURN` in `_builder.py`).
+  A shared common room has four arrangements, by the house's own dice.
+- A stair's rail stands on posts where its side is open to the lower room; along a wall it has brackets.
+- A room without windows has the same light at noon and at night (`windowless()` and the lamp's share in `src/interiors.js`: lamps are measured against
+  the picture's exposure of the hour, `EXPOSURE` in `src/look.js`). Each side of a door leaf has the light of the room it looks into (`itemLight`).
+- Corners are rounded to three places before they are put on the file's grid (`_format.py`): two ways to the same corner gave a gap of 3 mm.
+
 ## People in the rooms
 See "People" in `docs/plan-interiors.md`; `node --expose-gc tools/test_inside_people.mjs`. It checks every seat and every way in every building.
 - The large student halls of the west: `dorms_west.py` (Student Village II, the third West Campus hall with its podium, 1019 Commonwealth Avenue), `_west_dining_halls.py` (the two halls over the dining hall), `food_west.py` (Student Village I); rooms in `_dorm_rooms_west.py`, pieces in `kit/dorm_hall.py`; what is known: `refs/survey/dorms-inside-west.md`.
