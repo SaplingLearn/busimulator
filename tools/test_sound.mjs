@@ -17,11 +17,8 @@ import { KINDS } from '../src/passport.js';
 import { ROWS, SYSTEMS } from './sound/rows.mjs';
 import { dB, period } from './sound/offline.mjs';
 import { NOISES, STEP, beat, plaza, sum } from './sound/plaza.mjs';
-<<<<<<< HEAD
-=======
 import { EFFECTS } from './sound/effects.mjs';
 import { RIDE, ride } from './sound/trips.mjs';
->>>>>>> 7bb2eada
 
 let failures = 0; const check = (ok, label) => { console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${label}`); if (!ok) failures++; };
 const src = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), has = (s) => !!BANK[s];
@@ -95,11 +92,7 @@ console.log('a walk, a flight, a ride');
   run(1); let h = run(30, (t) => { P.speed = 1.4; P.position.x = t * 1.4; P.character.phase = (t * 0.9) % 1; }); says.push(...new Set(h)); check(Math.abs(count(h, 'step_') - 54) <= 2, `30 s of walking at 0.9 strides a second: ${count(h, 'step_')} steps`); check(count(h, 'step_grass') > 5 && count(h, 'step_pave') > 5, 'over the pavement, then over the lawn'); check(!S.failed, 'nothing went wrong');
   P.speed = 0; P.character.phase = -1; h = run(5); check(count(h, 'step_') === 0, 'who stands makes no steps');
   P.flying = true; h = run(3, (t) => { P.position.y = 10 + t * 10; P.position.z -= 14 / 60; }); check(count(h, 'fly_up') === 1, 'taking off'); await wait(); await wait(); P.flyingFast = true; h = run(3, () => { P.position.z -= 45 / 60; }); check(count(h, 'fly_burst') === 1 && count(h, 'wind_fast') >= 1, 'fast: the burst and the roar'); P.flying = P.flyingFast = false; P.position.y = 0; h = run(1); check(count(h, 'land_') === 1, 'coming down');
-<<<<<<< HEAD
-  P.rideState = 3; P.bikePace = { pedals: true, pace: { motor: { limit: 8 } } }; h = run(2, () => { P.speed = 5; }); check(['bike_tyre', 'bike_chain', 'bike_motor'].every((k) => h.includes(k)), 'an electric bicycle'); P.bikePace.pedals = false; h = run(1); check(h.includes('bike_free'), 'the freewheel when he stops pedalling'); P.rideState = 0; P.speed = 0; run(1);
-=======
   P.rideState = 3; P.bikePace = { pedals: true, pace: { motor: { limit: 8 } } }; h = run(2, () => { P.speed = 5; }); check(['bike_tyre', 'bike_chain', 'bike_motor'].every((k) => h.includes(k)), 'an electric bicycle'); P.bikePace.pedals = false; h = run(1); check(count(h, 'bike_free') >= 1, 'the freewheel when he stops pedalling'); P.rideState = 0; P.speed = 0; run(1);
->>>>>>> 7bb2eada
   O.count = 1; O.kind[0] = KIND.car; O.z[0] = P.position.z; let most = 0; h = run(12, (t) => { O.x[0] = P.position.x - 60 + t * 10; O.vx[0] = 10; most = Math.max(most, S.engine.holds.filter((v) => v.key.startsWith('car')).length); }); check(count(h, 'tyre_dry') >= 1 && most === 1, 'a car goes by: one voice from the beginning to the end'); O.vx[0] = 0; O.count = 0;
   P.position.y = 0; O.count = 1; O.kind[0] = KIND.person; O.vx[0] = O.vz[0] = 0; P.speed = 1.4; h = run(6, () => { O.x[0] = P.position.x + 0.5; O.z[0] = P.position.z; }); check(count(h, 'oof') === 1, 'who is bumped into says so, once'); P.speed = 0; run(16);
   P.flying = P.flyingFast = true; h = run(5, (t) => { P.position.y = 8; P.position.x += 40 / 60; O.x[0] = P.position.x + 3; }); check(h.some((n) => ['gasp', 'oooh', 'scream'].includes(n)), 'somebody is amazed at who flies past low'); P.flying = P.flyingFast = false; P.position.y = 0; run(1); O.count = 0;
@@ -119,9 +112,6 @@ console.log('ten minutes on the plaza');
   check(!curves.get('river'), 'the river, 150 m off, is not heard'); const talk = log.filter((l) => /^syl_|^talk/.test(l[1])).map((l) => l[0]).sort((a, b) => a - b), begin = talk.filter((t, i) => !i || t - talk[i - 1] > 0.6), birds = log.filter((l) => l[1] === 'bird');
   for (const [what, times] of [['voices', begin], ['birds', birds.map((l) => l[0])]]) { const b = beat(times); check(b.n > 20 && b.odd > 0.5 && b.same < 0.3, `${what}: ${b.n + 1} times, no beat in it (${b.odd.toFixed(2)}; ${(100 * b.same).toFixed(0)} % of the pauses alike)`); }
   check(birds.every((l, i) => !i || l[2] !== birds[i - 1][2]), 'never the same bird twice running'); const loops = log.filter((l) => l[1] === 'air').map((l) => l[2]); check(new Set(loops.map((v) => v.toFixed(2))).size > loops.length * 0.9, `the wind goes on in another part of itself each time (${loops.length} times)`); }
-<<<<<<< HEAD
-{ const fly = async (go) => { const { curves } = await plaza({ seconds: 14, go, tables: false }), c = sum(curves, ['air', 'wind_fly', 'wind_fast']).subarray(60); return dB(c.reduce((a, b) => a + b, 0) / c.length); }, still = await fly([0, 0]), slow = await fly([9, 18]), fast = await fly([42, 45]); check(slow > still + 12 && fast > slow + 1.5 && fast < -30, `the wind grows with flying: ${still.toFixed(0)}, ${slow.toFixed(0)}, ${fast.toFixed(0)} dB`); }
-=======
 { const fly = async (go) => { const { curves } = await plaza({ seconds: 14, go, tables: false }), c = sum(curves, ['air', 'wind_fly', 'wind_fast', 'fly_turn']).subarray(60); return dB(c.reduce((a, b) => a + b, 0) / c.length); }, still = await fly([0, 0]), slow = await fly([9, 18]), fast = await fly([42, 45]); check(slow > still + 12 && fast > slow + 1.5 && fast < -30, `the wind grows with flying: ${still.toFixed(0)}, ${slow.toFixed(0)}, ${fast.toFixed(0)} dB`); }
 
 console.log('a ride: on, pedals, rolls, brakes, stands, and rings twice'); // ("the bell sounds weird on the bike and the pedal sound is weird")
@@ -132,7 +122,6 @@ console.log('a ride: on, pedals, rolls, brakes, stands, and rings twice'); // ("
   const bells = log.filter((l) => l[1] === 'bike_bell'); check(bells.length === 2 && bells.every((b, i) => Math.abs(b[0] - RIDE.bells[i]) < 0.15), 'the bell twice, once each time'); check(bells[0]?.[2] !== bells[1]?.[2], 'not the same ring twice'); check(log.some((l) => l[1] === 'bike_brake' && l[0] > r1 && l[0] < s0), 'the brake rubs');
   const e = (await plaza({ seconds: 28, tables: false, drive: ride({ motor: { limit: 8.9 } }) })).curves.get('bike_motor'), on = (a, b) => dB(e.subarray(Math.round(a / STEP), Math.round(b / STEP)).reduce((p, q) => p + q, 0) / ((b - a) / STEP)); check(on(6, 15) > -60 && on(17.5, 24) < -85, 'the motor hums only while it helps'); }
 { const x = EFFECTS.bike_bell.x[0], n = 320, env = []; for (let k = 0; k + n <= x.length; k += n) { let q = 0; for (let j = 0; j < n; j++) q += x[k + j] ** 2; env.push(dB(q / n)); } const top = Math.max(...env), hits = []; env.forEach((v, k) => { if (k && v > top - 12 && v - env[k - 1] > 3) hits.push(k); }); check(hits.length === 1 && hits[0] > 12 && env.at(-10) < top - 40, `ding, ${hits[0] * 10} ms later ding, no warble in it, gone after a second`); }
->>>>>>> 7bb2eada
 
 console.log('all sound off');
 { // the page's three switches, X, and an AudioContext of the browser's kind: off is silent at once, asleep soon after, and off after a reload

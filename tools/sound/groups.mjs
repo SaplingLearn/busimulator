@@ -2,11 +2,7 @@
 const w = (s) => s.trim().split(/\s+/);
 export const GROUPS = {
   street: w(`step_pave step_brick step_grass step_gravel land_soft land_hard door_glass_open door_glass_close door_wood_open door_wood_close door_steel_open door_steel_close
-<<<<<<< HEAD
-    bike_free bike_tyre bike_chain bike_motor bike_bell bike_stand bike_dock car_idle car_run car_electric diesel_idle diesel_run tyre_dry tyre_wet car_open car_close car_start car_bump car_kerb car_brake horn
-=======
     bike_free_slow bike_free bike_free_fast bike_tyre bike_brick bike_chain bike_brake bike_motor bike_bell bike_stand bike_dock car_idle car_run car_electric diesel_idle diesel_run tyre_dry tyre_wet car_open car_close car_start car_bump car_kerb car_brake horn
->>>>>>> 7bb2eada
     air_brake bus_door bus_kneel tram_roll tram_motor tram_brake tram_bell tram_door tram_chime walk_tick walk_wait air leaves river fountain bird wings goose squirrel crickets talk laugh breath  bark
     ui_click ui_open ui_close stamp gift errand_take errand_step errand_done page sit`),
   air: w('wind_fly wind_fast fly_up fly_burst fly_turn cheat'),

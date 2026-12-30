@@ -21,11 +21,7 @@ export const pause = (mean, random = Math.random) => mean * clamp(-Math.log(1 - 
 /** The same from the least and the usual most of a table; both alike: exactly so (a clock). */
 export const gap = (lo, hi, random = Math.random) => (lo === hi ? lo : lo + pause((hi - lo) * 0.6, random));
 /** Noises that go on: after some seconds they melt into another part of themselves, so that no two stretches are the same (src/sound-engine.js). What has a beat of its own, an engine or a tune, is left as it is. */
-<<<<<<< HEAD
-export const MELTS = new Set(['air', 'leaves', 'river', 'fountain', 'crickets', 'tyre_dry', 'tyre_wet', 'bike_tyre', 'wind_fly', 'wind_fast', 'room_quiet', 'room_air', 'pool', 'fire', 'crowd', 'claps', 'skates']);
-=======
 export const MELTS = new Set(['air', 'leaves', 'river', 'fountain', 'crickets', 'tyre_dry', 'tyre_wet', 'bike_tyre', 'bike_brick', 'bike_chain', 'wind_fly', 'wind_fast', 'room_quiet', 'room_air', 'pool', 'fire', 'crowd', 'claps', 'skates']);
->>>>>>> 7bb2eada
 
 // ---- what is remembered ------------------------------------------------------------------------------------------------------
 export const KEY = 'busimulator.sound', DEFAULT = { music: 0.35, effects: 0.6, mute: false };
