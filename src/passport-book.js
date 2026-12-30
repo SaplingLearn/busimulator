@@ -67,7 +67,8 @@ export function createPassportBook({ passport, wardrobe, records = null, today =
     if (what.kind !== 'stop' && what.kind !== 'district') { fresh.add(`${what.kind}/${what.id}`); last = what; }
     if (open) fill(); else { queue.push(what); next(); }
   });
-  today?.on?.((w) => { if (open) { if (PAGES[page].id === 'today') fill(); } else if (w.left || passport.has('day', today.ticket) && ![...queue].some((q) => q.kind === 'day')) { queue.push({ kind: 'goal', id: w.goal.id, goal: w }); next(); } });
+  today?.on?.((w) => { if (open) { if (PAGES[page].id === 'today') fill(); } else if (w.left || passport.when('day', today.ticket)?.day !== clock?.day) { // (the ticket itself is told by the passport, the first time)
+    queue.push({ kind: 'goal', id: w.goal.id, goal: w }); next(); } });
 
   // ---- the pages --------------------------------------------------------------------------------------------------------------
   let title = null, tabs = [], body = null, tell = null, foot = null;
