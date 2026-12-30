@@ -30,6 +30,7 @@ import { createPassport } from './passport.js';
 import { createPassportBook } from './passport-book.js';
 import { createOverview } from './overview.js';
 import { createTouch } from './touch.js';
+import { createFirstSteps } from './first-steps.js';
 import { EVENTS } from './happenings/all.js';
 import { ERRANDS } from './errands/all.js';
 import { ENCOUNTERS } from './encounters/all.js';
@@ -305,6 +306,7 @@ const overview = unasked ? null : createOverview({ ctx, systems, passport, event
 const menuScreen = document.getElementById('loading');
 // played with fingers: a stick, a view to drag, buttons for what the hints offer
 const touch = unasked ? null : createTouch({ player, canvas, shut: () => !playing || !menuScreen.hidden || overview.isOpen || book.isOpen });
+const steps = unasked ? null : createFirstSteps({ ctx, systems, today, touch, shut: () => !menuScreen.hidden || overview.isOpen || book.isOpen }); // one line at a time for who is new
 
 /**
  * What a late system puts into the scene waits outside it until the system is whole; its shaders are asked for (the
@@ -602,6 +604,7 @@ function tick(now) {
   if (view) applyFixedView();
   if (playing && book) { passport.update(dt, ctx, systems.interiors); firsts.update(dt, ctx); secrets.update(dt, ctx); today.update(dt, ctx); records.update(dt, ctx); }
   if (playing) trail.update(dt);
+  if (playing) steps?.update(dt);
   overview?.update(dt); // lifts the camera out of the player's back
   systems.interiors?.update(dt); // doors, and the camera's part of the picture when it is indoors
   book?.update(dt, camera); // (its view: he stands beside the words, and turns round where clothes are tried on; after the insides, which make the lens whole again)

@@ -58,24 +58,20 @@ export function readHint(text) {
   return { say: say.join(' · '), acts };
 }
 
-const SEEN = 'busimulator.touch'; // who has walked and looked with his fingers once needs no word about it
 const ICON = {
   up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>', down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>',
 };
 
 /** shut(): is something else over the game (the menu, the view from above, the progress)? */
-export function createTouch({ player, canvas, shut = () => false, doc = document, win = window, storage = win.localStorage }) {
+export function createTouch({ player, canvas, shut = () => false, doc = document, win = window }) {
   const el = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-  const root = el('div'), ring = el('div', 'ring'), knob = el('div', 'knob'), tellWalk = el('p', 'tell walk', 'Walk'), tellLook = el('p', 'tell look', 'Drag to look around');
+  const root = el('div'), ring = el('div', 'ring'), knob = el('div', 'knob'); // (who is new is told by src/first-steps.js)
   const side = el('div', 'side'), acts = el('div', 'acts'), more = el('div', 'more'), line = el('p', 'line');
-  root.id = 'touch'; root.hidden = true; ring.append(knob, tellWalk); side.append(more, acts); root.append(ring, tellLook, line, side);
+  root.id = 'touch'; root.hidden = true; ring.append(knob); side.append(more, acts); root.append(ring, line, side);
   doc.getElementById('menu-open')?.before(root); if (!root.parentNode) doc.body.append(root);
 
   let on = false, walk = null, lookAt = 99, touched = -1e9; // walk: the thumb on the stick { id, x, y }
   const looks = new Map(), stick = { x: 0, y: 0, run: false }, down = new Set(); // the fingers that look; the buttons that are held
-  const learnt = (() => { try { return new Set(JSON.parse(storage?.getItem(SEEN) ?? '[]')); } catch { return new Set(); } })();
-  const learn = (what) => { if (learnt.has(what)) return; learnt.add(what); root.classList.add(`knows-${what}`); try { storage?.setItem(SEEN, JSON.stringify([...learnt])); } catch { /* private window */ } };
-  for (const w of learnt) root.classList.add(`knows-${w}`);
 
   // ---- there or not --------------------------------------------------------------------------
   const enter = () => { if (on) return; on = true; doc.body.classList.add('touch'); };
@@ -110,7 +106,6 @@ export function createTouch({ player, canvas, shut = () => false, doc = document
     if (walk?.id === e.pointerId) {
       const dx = e.clientX - walk.x, dy = e.clientY - walk.y;
       stickOf(dx, dy, stick); player.steer(stick); place(dx, dy);
-      if (stick.x || stick.y) learn('walk');
       return;
     }
     const f = looks.get(e.pointerId);
@@ -119,7 +114,7 @@ export function createTouch({ player, canvas, shut = () => false, doc = document
     f.x = e.clientX; f.y = e.clientY;
     if (two) { const now = apart(); if (was > 20 && now > 20) player.zoomBy(was / now); lookAt = 0; return; }
     if (looks.size > 2) return;
-    player.turn(-dx * TOUCH.look, dy * TOUCH.lookUp); lookAt = 0; learn('look');
+    player.turn(-dx * TOUCH.look, dy * TOUCH.lookUp); lookAt = 0;
   }
   function end(e) {
     if (!finger(e)) return;

@@ -1028,6 +1028,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     hold(code, down) { if (down) keys.add(code); else keys.delete(code); },
     /** The line at the foot of the screen, '' for none. */
     get hint() { return hintShown; },
+    /** s since the player turned the view. */
+    get lookIdle() { return lookIdle; },
     get lookSpeed() { return lookSpeed; }, set lookSpeed(v) { lookSpeed = clamp(v || 1, 0.1, 5); },
     /** Put the character in an idle pose ('auto' = stand / walk / run from speed; 'wait', 'phone', 'sit', 'ride'). */
     setPose(name) { character?.setPose(name); },

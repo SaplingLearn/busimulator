@@ -1,4 +1,4 @@
-/* What a phone or a tablet shows over the game (src/touch.js): the stick, the buttons, two words for who is new. In the one look of docs/ui.md: soft plates,
+/* What a phone or a tablet shows over the game (src/touch.js): the stick and the buttons. In the one look of docs/ui.md: soft plates,
    the thing one is most likely to want white. body.touch: fingers play. Nothing here is hit but the buttons; the picture behind takes the rest. */
 #view { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #touch { --thumb: max(16px, env(safe-area-inset-bottom)); --edge: max(16px, env(safe-area-inset-right)); position: fixed; inset: 0; z-index: 2; pointer-events: none; color: var(--ui-ink); font: 500 var(--ui-em)/1.3 var(--ui-font); -webkit-user-select: none; user-select: none; }
@@ -8,9 +8,6 @@
 #touch .ring { position: absolute; left: calc(max(16px, env(safe-area-inset-left)) + 60px); top: calc(100% - var(--thumb) - 92px); width: 104px; height: 104px; margin: -52px 0 0 -52px; box-sizing: border-box; border-radius: 50%; background: rgba(var(--ui-dark), .2); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .42); opacity: .75; transition: opacity var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
 #touch .ring.on { opacity: 1; background: rgba(var(--ui-dark), .34); } #touch .ring.run { background: rgba(255, 255, 255, .3); }
 #touch .knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(255, 255, 255, .86); }
-#touch .tell { padding: .3em .9em; font-weight: 700; white-space: nowrap; background: var(--ui-sheet); border-radius: var(--ui-round); }
-#touch .ring .tell { position: absolute; left: 50%; bottom: calc(100% + 10px); translate: -50% 0; } #touch .tell.look { position: absolute; right: var(--edge); top: 56%; }
-#touch:is(.knows-walk .walk, .knows-look .look), #touch.knows-walk .tell.walk, #touch.knows-look .tell.look { display: none; }
 
 #touch .side { position: absolute; right: var(--edge); bottom: calc(var(--thumb) + 26px); display: flex; flex-direction: column; align-items: flex-end; gap: 12px; max-width: min(62vw, 22em); }
 #touch :is(.acts, .more) { display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: 10px; } #touch :is(.acts, .more):empty { display: none; }
@@ -32,4 +29,3 @@ body.touch #say { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 26px); l
 /* the list in a lift: as high as there is room, pushed with the finger, a floor is tapped */
 body.touch #lift { --row: 44px; top: 66px; right: max(12px, env(safe-area-inset-right)); transform: none; }
 body.touch #lift .sight { max-height: calc(100vh - 66px - 5.6em - max(16px, env(safe-area-inset-bottom))); overflow-y: auto; touch-action: pan-y; mask-image: none; scrollbar-width: none; overscroll-behavior: contain; } body.touch #lift ol { transform: none; }
-body:has(#lift:not([hidden])) #touch .tell.look { display: none; }

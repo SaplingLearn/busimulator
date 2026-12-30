@@ -3,12 +3,14 @@
 // gets off (src/player.js), so they are not part of the baked close tier.
 //
 //   createParkedBikes(ctx, { items, places }) -> { update(dt, ctx), stats(), info, list, crowd }
-//   placeParkedBikes(items, places, room) -> [{ x, z, h, side, dock }]   pure
+//   placeParkedBikes(items, places, room, more) -> [{ x, z, h, side, dock }]   pure
 //     items   src/street-furniture-place.js: 'rack' (a hoop in the plane of its x), 'ring' (a post with a ring in
 //             that plane), 'dock' (+z is the side its bike stands on); most stand where the records have a rack
 //     places  src/people-places.js: what it places itself (places.parked), if anything
 //     room(x, z, h)  is there room for a bike with its middle at (x, z)?
-import { createBicycleCrowd, bikeSpec, RACK_OFFSET, RACK_LEAN } from './bicycle.js';
+//     more    what else stands somewhere, last in the list: one by each place to start from (src/start-bikes.js)
+import { createBicycleCrowd, bikeSpec, BIKE_KIND, BIKE_OPT, RACK_OFFSET, RACK_LEAN } from './bicycle.js';
+import { startBikes, startsOf } from './start-bikes.js';
 
 export const PARKED_BIKES = {
   max: 110,                                // m: seen this far, as far as their racks
@@ -22,7 +24,7 @@ export const PARKED_BIKES = {
 
 const hash = (a, b, c = 0) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
 
-export function placeParkedBikes(items, places = null, room = () => true) {
+export function placeParkedBikes(items, places = null, room = () => true, more = []) {
   const T = PARKED_BIKES, out = [], cells = new Map(), key = (i, j) => i * 100003 + j;
   const put = (b) => { const k = key(Math.floor(b.x / 3), Math.floor(b.z / 3)); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(b); out.push(b); };
   /** another bike already on this ground? (they stand in line with each other or side by side) */
@@ -58,14 +60,22 @@ export function placeParkedBikes(items, places = null, room = () => true) {
       put({ x, z, h, side: (it.x - x) * Math.cos(h) - (it.z - z) * Math.sin(h) > 0 ? 1 : -1 });
     }
   }
+  for (const b of more) if (!taken(b.x, b.z, b.h)) put(b);
   return out;
+}
+
+/** The k-th bike by a start: an everyday one, fit to ride, on its stand, not locked, with a bell. The numbers of all the others stay what they were. */
+const LEFT = { kinds: [BIKE_KIND.city, BIKE_KIND.cruiser, BIKE_KIND.stepthrough, BIKE_KIND.hybrid], has: BIKE_OPT.stand | BIKE_OPT.bell, not: BIKE_OPT.cover | BIKE_OPT.lockFrame, wear: 0.4, lean: 0.12, steer: 0.3 }; // (leans as in src/player.js when it is left)
+function startSpec(k) {
+  for (let n = 0, kind = LEFT.kinds[k % LEFT.kinds.length]; ; n++) { const s = bikeSpec(90001 + k * 1000 + n, 'rack', { kind }); if (s.ride && s.wear < LEFT.wear && (s.options & LEFT.has) === LEFT.has && !(s.options & LEFT.not)) return s; }
 }
 
 export function createParkedBikes(ctx, { items, places }) {
   const T = PARKED_BIKES, col = ctx.collision ? { ...ctx.collision, ...(ctx.collision.forPlayer ?? {}) } : null, S = ctx.surface ?? null;
   // the bike's two ends: clear of walls, trunks and posts, and on the sidewalk
   const room = (x, z, h) => [-0.62, 0.62].every((u) => { const px = x + Math.sin(h) * u, pz = z + Math.cos(h) * u; return (!col?.isFree || col.isFree(px, pz, 0.12)) && !S?.isRoad?.(px, pz); });
-  const all = placeParkedBikes(items, places, room).map((b, i) => ({ b, spec: bikeSpec(i + 7001, b.dock ? 'dock' : 'rack', { rackSide: b.side }) }));
+  const starts = ctx.collision?.spawn ? startBikes(startsOf(ctx.collision.spawn), room) : [];
+  const all = placeParkedBikes(items, places, room, starts).map((b, i) => ({ b, spec: b.start ? startSpec(starts.indexOf(b)) : bikeSpec(i + 7001, b.dock ? 'dock' : 'rack', { rackSide: b.side }) }));
   // the ones the player can take come first; those with a wheel or the saddle gone, children's bikes and
   // kick scooters after them
   all.sort((p, q) => Number(q.spec.ride) - Number(p.spec.ride));
@@ -76,7 +86,7 @@ export function createParkedBikes(ctx, { items, places }) {
     b.y = places.groundY(b.x, b.z);
     crowd.setScale(i, b.dock || !spec.ride ? 1 : 0.95 + ((i * 37) % 11) / 100);
     crowd.setSpec(i, spec);
-    crowd.park(i, b.x, b.y, b.z, b.h, spec.color, b.dock ? 0 : ((i * 13) % 7 - 3) / 9, -b.side * RACK_LEAN * (0.8 + ((i * 29) % 5) / 20));
+    crowd.park(i, b.x, b.y, b.z, b.h, spec.color, b.dock ? 0 : b.start ? LEFT.steer : ((i * 13) % 7 - 3) / 9, b.start ? LEFT.lean : -b.side * RACK_LEAN * (0.8 + ((i * 29) % 5) / 20));
     // the pedal beside the rack stands up and forward, clear of the hoop's legs
     crowd.setCrank(i, b.side < 0 ? 2.1 : b.side > 0 ? -1.05 : (i * 2.4) % 6.28);
   });
