@@ -8,6 +8,7 @@ Any parked car can be driven. All of it is in `src/driving.js`; the numbers are 
 | W, S | forward; brake, then reverse |
 | A, D | steer |
 | Space | handbrake |
+| H | the horn, as long as it is held (`src/horns.js`: each car has its own) |
 | Shift | up to 50 km/h instead of 40 |
 | mouse, arrows, wheel | look around, as everywhere; a second later the view swings back behind the car |
 | E held for a second | back onto the nearest free piece of street, when nothing else helps |
@@ -40,6 +41,6 @@ them and to the side where there is room, turned along the rails (`offTrack`); o
 
 **Errands.** Who goes along gets in when he is within 14 m, and out with the player; else he waits. Stamps are collected from the car too.
 
-**Not there:** no horn, no damage, no blinkers, no traffic rules for the player, no garages, no door that opens.
+**Not there:** no damage, no blinkers, no traffic rules for the player, no garages, no door that opens.
 
 Test: `node --expose-gc tools/test_driving.mjs` (a minute; `--way` prints where the test's driver is, `--memory` who allocates).

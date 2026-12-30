@@ -59,7 +59,6 @@ once('honk_band', 2, (r, i) => { const y = buf(1.7), n = i ? [[0, 330, 0.16], [0
 once('coo_huff', 1, (r) => { const y = buf(1.1); for (const [t, s, f] of [[0, 0.2, 330], [0.26, 0.42, 390], [0.74, 0.2, 300]]) add(y, shape(band(tone(s, (q) => f * (1 + 0.1 * Math.sin((q / s) * 3.1) + 0.03 * Math.sin(q * 170)), [1, 0.25]), 450, 1), gate(s, 0.04, 0.07)), t); return y; }, 0.6);
 once('cheeky', 1, (r) => { const y = buf(1.1); let t = 0; for (let k = 0; k < 9; k++) { add(y, shape(band(tone(0.05, (q) => 2100 + (k % 3) * 420 - 7000 * q, [1, 0.8, 0.6]), 2600, 1.2), hit(0.003, 0.015)), t, 1); t += k < 6 ? 0.075 : 0.16; } return y; }, 0.5);
 once('gobble', 2, (r, i) => shape(band(tone(0.95, (t) => (620 - 260 * t) * (1 + 0.32 * Math.sign(Math.sin(t * (70 + i * 9)))), [0.6, 1, 0.8, 0.5]), 1250, 1), gate(0.95, 0.03, 0.2)), 0.65);
-once('sad_horn', 1, () => { const s = 0.75; return shape(band(tone(s, (t) => 350 - 55 * ease(t / s) + 5 * Math.sin(t * 40), [1, 0.7, 0.6, 0.45, 0.3]), 900, 0.6), gate(s, 0.02, 0.25)); }, 0.6);
 once('wrong_note', 1, () => { const y = buf(1.2); for (const f of [196, 207.7, 311]) add(y, gen(1.1, (t) => (Math.sin(6.283 * f * t) + 0.5 * Math.sin(12.57 * f * t) * Math.exp(-t * 4)) * Math.exp(-t * 4.5) * Math.min(1, t / 0.002)), f > 300 ? 0.02 : 0); return high(y, 120); }, 0.6);
 
 // ---- the encounters' own (src/encounters/) ---------------------------------------------------------------------------------------------------------------------------------

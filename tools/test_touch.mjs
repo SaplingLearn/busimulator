@@ -25,12 +25,13 @@ for (let d = 0, last = 0; d < 200; d++) { const s = at(d, 0), v = Math.hypot(s.x
 assert.deepEqual(readHint(''), { say: '', acts: [] });
 assert.deepEqual(readHint('E · get on the bike'), { say: '', acts: [{ code: 'KeyE', label: 'Get on the bike', hold: false }] });
 assert.deepEqual(readHint('E · get off · R · ring').acts.map((a) => [a.code, a.label]), [['KeyE', 'Get off'], ['KeyR', 'Ring']]);
+assert.deepEqual(readHint('E · get out · H · honk').acts.map((a) => [a.code, a.label]), [['KeyE', 'Get out'], ['KeyH', 'Honk']]);
 assert.deepEqual(readHint('No room to get out here · hold E: back onto the street'), { say: 'No room to get out here', acts: [{ code: 'KeyE', label: 'Hold: back onto the street', hold: true }] });
 assert.deepEqual(readHint('The campus ends here'), { say: 'The campus ends here', acts: [] });
 // every line in the source that names a key
 const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(path.join(dir, f.name)) : f.name.endsWith('.js') && f.name !== 'touch.js' ? [path.join(dir, f.name)] : []));
 let lines = 0;
-for (const f of files(path.join(ROOT, 'src'))) for (const m of fs.readFileSync(f, 'utf8').matchAll(/(['`])((?:[ERF] · |[^'`\n]* · (?:[ERF] · |[ERF] |hold [ERF]: |[ERF]: ))(?:(?!\1).)+)\1/g)) {
+for (const f of files(path.join(ROOT, 'src'))) for (const m of fs.readFileSync(f, 'utf8').matchAll(/(['`])((?:[ERFH] · |[^'`\n]* · (?:[ERFH] · |[ERFH] |hold [ERFH]: |[ERFH]: ))(?:(?!\1).)+)\1/g)) {
   if (process.argv.includes('--lines')) console.log(path.basename(f), '|', m[2]);
   const text = m[2].replace(/\$\{[^}]*\}/g, 'say something'), h = readHint(text); lines++;
   assert.ok(h.acts.length || !h.say || /tap/i.test(h.say), `${path.basename(f)}: "${text}" gives nothing to press`);
