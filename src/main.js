@@ -262,12 +262,13 @@ const overview = unasked ? null : createOverview({ ctx, systems, passport, event
  * driver makes them beside the work that goes on here), then it joins.
  */
 const waiting = [];
-let firstDraw = null; // src/first-draw.js: every shader once, before the player is in
+const firstDraw = whole ? null : createFirstDraw(renderer, target); // src/first-draw.js: every shader once, before the player is in
 function askShaders(o) {
   const was = renderer.getRenderTarget();
   renderer.setRenderTarget(target); // the program depends on where it draws
   for (const p of [renderer.compileAsync(o, camera, scene), askShadows(renderer, o, camera, scene)]) p.catch(() => {}); // (when they are ready: src/first-draw.js)
   renderer.setRenderTarget(was);
+  firstDraw?.(); // beside the work here
 }
 askShaders(player.object); askShaders(ground.group); askShaders(buildings.group);
 async function join(name, system = null) {
@@ -294,7 +295,7 @@ async function theRest() {
   keepAmbientAlpha(scene);
   askShaders(scene); // whatever has changed since it joined
   await rooms;
-  if (!whole) { firstDraw = createFirstDraw(renderer, target); await firstDraw(screen.part); }
+  await firstDraw?.(screen.part);
   stage('shaders');
 }
 
@@ -308,21 +309,24 @@ const SETTLE = { turns: 6, still: 3, most: 20 };
  * The first picture of everything would send 300 MB to the graphics card at once, a second in which nothing answers. So
  * the big meshes stay out of the pictures behind the loading screen until it is their turn, some MB at each picture.
  */
-const SEND = 12e6, NOWHERE = 1 << 30; // bytes at a time; a layer that no camera sees
+const SEND = { first: 12e6, least: 6e6, most: 80e6, quick: 30, slow: 80 }, HELD = 2e5, NOWHERE = 1 << 30; // bytes at a time (more after a picture that took less than `quick` ms, less after one over `slow`); what is held back; a layer that no camera sees
 function holdBack() {
   const queue = [];
   scene.traverse((o) => {
     if (!o.isMesh || o.layers.mask !== 1) return;
     let bytes = o.geometry.index?.array?.byteLength ?? 0;
     for (const a of Object.values(o.geometry.attributes)) bytes += (a.array ?? a.data?.array)?.byteLength ?? 0;
-    if (bytes > 1e6) { queue.push([o, bytes]); o.layers.mask = NOWHERE; }
+    if (bytes > HELD) { queue.push([o, bytes]); o.layers.mask = NOWHERE; }
   });
   const pictures = new Set(), look = (v) => { if (v?.isTexture && v.image && !v.isRenderTargetTexture) pictures.add(v); };
   scene.traverse((o) => { for (const m of [o.material ?? []].flat()) { for (const v of Object.values(m)) look(v); for (const u of Object.values(m.uniforms ?? {})) look(u?.value); } });
+  let piece = SEND.first, before = 0;
   return () => {
+    const now = performance.now(), took = now - before; before = now;
+    piece = took < SEND.quick ? Math.min(SEND.most, piece * 1.6) : took > SEND.slow ? Math.max(SEND.least, piece / 2) : piece; // as much as this computer takes at once
     for (const t of pictures) { pictures.delete(t); renderer.initTexture(t); break; } // one a picture
     let sum = 0;
-    while (queue.length && sum < SEND) { const [o, bytes] = queue.shift(); o.layers.mask = 1; sum += bytes; }
+    while (queue.length && sum < piece) { const [o, bytes] = queue.shift(); o.layers.mask = 1; sum += bytes; }
     return queue.length + pictures.size > 0;
   };
 }

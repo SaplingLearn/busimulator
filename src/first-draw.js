@@ -16,24 +16,23 @@ const wait = (ms) => new Promise((ok) => { if (ms || !channel) setTimeout(ok, ms
 /**
  * @param {THREE.WebGLRenderer} renderer
  * @param {THREE.WebGLRenderTarget} like  the target the game draws into: the driver looks at its format too
- * @returns {(tell?: (done: number, all: number) => void) => Promise<{ done: number, all: number, given: boolean }>} call it
- *          again for shaders that have come since. given: it gave up, the driver is still busy
+ * @returns {(tell?: (done: number, all: number) => void) => Promise<boolean>} goes on until every shader there is has been
+ *          drawn with; false: it gave up, the driver is still busy. Call it whenever new ones may have come and leave it to
+ *          run beside other work; who waits for it gives `tell`
  */
 export function createFirstDraw(renderer, like, { now = () => performance.now(), pause = wait } = {}) {
-  const seen = new WeakSet();
-  return async function drawAll(tell = () => {}) {
-    const gl = renderer.getContext(), list = renderer.info.programs.filter((p) => p.program && !seen.has(p));
-    if (!list.length) return { done: 0, all: 0, given: false };
+  const seen = new WeakSet(), gl = renderer.getContext();
+  let run = null, say = null, done = 0, began = 0, last = 0;
+  const ready = (p) => p.program && !seen.has(p) && (p.isReady?.() ?? true);
+  async function go() {
+    await null; // (`run` is set by now)
     const small = new THREE.WebGLRenderTarget(4, 4, { type: like.texture.type, format: like.texture.format, colorSpace: like.texture.colorSpace, samples: like.samples });
-    const began = now(), left = new Set(list);
-    let fence = null, looks = 0, done = 0, last = began, given = false;
-    tell(0, list.length);
-    while (done < list.length) {
+    let fence = null, looks = 0, given = false;
+    while (fence || renderer.info.programs.some((p) => p.program && !seen.has(p))) {
       if (!fence) { // one at a time: whatever is asked of the driver meanwhile would wait for the shader it is at
-        let p = null;
-        for (const q of left) if (q.isReady?.() ?? true) { p = q; break; }
+        const p = renderer.info.programs.find(ready);
         if (p) {
-          left.delete(p); seen.add(p);
+          seen.add(p);
           const was = renderer.getRenderTarget();
           renderer.setRenderTarget(small);
           drawOnce(gl, p.program);
@@ -46,13 +45,15 @@ export function createFirstDraw(renderer, like, { now = () => performance.now(),
       await pause(looks++ < 4 ? 0 : PAUSE);
       if (gl.isContextLost()) { given = true; break; }
       const t = now();
-      if (fence && gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED) { gl.deleteSync(fence); fence = null; last = t; tell(++done, list.length); }
+      if (fence && gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED) { gl.deleteSync(fence); fence = null; last = t; done++; say?.(done, Math.max(done, renderer.info.programs.length)); }
       if (t - last > STILL * 1000 || t - began > MOST * 1000) { given = true; break; }
     }
     if (fence) gl.deleteSync(fence);
     small.dispose();
-    return { done, all: list.length, given };
-  };
+    run = null;
+    return !given;
+  }
+  return (tell = null) => { say = tell; began = last = now(); return (run ??= go()); };
 }
 
 /** Everything a program reads stays at nothing, but of the right sort: two sorts of texture on one unit, or a float where a whole number is read, and it would not be drawn at all. */

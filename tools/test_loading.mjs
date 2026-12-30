@@ -53,10 +53,11 @@ async function ask(S, init) {
   const gl = new Proxy({ useProgram(p) { on = p; }, drawArrays() { draws.push(on); }, getProgramParameter: () => 0, getParameter: () => 32, fenceSync: () => ({}), getSyncParameter: () => (slow ? 0 : 1), SIGNALED: 1, isContextLost: () => false }, { get: (o, k) => o[k] ?? (() => 0) });
   const programs = Array.from({ length: 20 }, (_, i) => ({ program: i + 1 }));
   const draw = createFirstDraw({ getContext: () => gl, info: { programs }, getRenderTarget: () => null, setRenderTarget() {}, resetState() {} }, { texture: {}, samples: 0 }, { now: () => t, pause: async () => { t += 100; } });
-  const told = []; assert.deepEqual(await draw((n, all) => told.push(`${n}/${all}`)), { done: 20, all: 20, given: false });
+  const told = []; assert.equal(await draw((n, all) => told.push(`${n}/${all}`)), true);
   assert.deepEqual(draws, programs.map((p) => p.program)); assert.equal(told.at(-1), '20/20');
-  assert.equal((await draw()).all, 0); programs.push({ program: 21 }); assert.equal((await draw()).all, 1); // only what is new
-  slow = true; t = 0; programs.push({ program: 22 }); assert.equal((await draw()).given, true); assert.ok(t > 29_000 && t < 32_000, `${t}`);
+  assert.equal(await draw(), true); assert.equal(draws.length, 20);
+  programs.push({ program: 21 }); const beside = draw(); programs.push({ program: 22 }); assert.equal(draw(), beside); await beside; assert.deepEqual(draws.slice(20), [21, 22]); // only what is new, also what comes meanwhile
+  slow = true; t = 0; programs.push({ program: 23 }); assert.equal(await draw(), false); assert.ok(t > 29_000 && t < 32_000, `${t}`);
 }
 { // every stage is a mark that the start sets, and in that order
   const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
