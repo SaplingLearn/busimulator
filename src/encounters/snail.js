@@ -3,7 +3,7 @@ import { PI, egg, loft, mix, smooth, soft } from './body.js';
 import { ahead } from './tools.js';
 export default {
   id: 'snail', title: 'The snail with an appointment', blurb: 'You saved it two days.', when: (c) => c.wet > 0.3, at: { on: 'pave', room: 0.6, d: [10, 60], seen: true },
-  begin(m) { m.a = { S: { x: m.x, y: m.y, z: m.z, h: m.h }, to: null }; for (let k = 0; k < 12 && !m.a.to; k++) { const h = m.random() * 6.28, x = m.x - Math.sin(h) * 2.6, z = m.z - Math.cos(h) * 2.6; if (m.spots.line(m.x, m.z, x, z, 0.2)) { m.a.to = { x, z }; m.a.S.h = h; } } m.go('creeps'); return !!m.a.to; },
+  begin(m) { m.a = { S: { x: m.x, y: m.y, z: m.z, h: m.h }, to: null, dark: new Float64Array(8) }; for (let k = 0; k < 12 && !m.a.to; k++) { const h = m.random() * 6.28, x = m.x - Math.sin(h) * 2.6, z = m.z - Math.cos(h) * 2.6; if (m.spots.line(m.x, m.z, x, z, 0.2)) { m.a.to = { x, z }; m.a.S.h = h; } } m.go('creeps'); return !!m.a.to; },
   props(kit, m) {
     const at = { x: m.x, z: m.z, moves: true, far: 26, fine: 6 };
     m.a.snail = kit.put({ ...at, key: 'snail/foot' }, (p) => { // the foot, and the head on its neck with the two pairs of horns
@@ -26,6 +26,14 @@ export default {
     if (m.phase === 'creeps') { S.x -= Math.sin(S.h) * 0.004 * m.dt; S.z -= Math.cos(S.h) * 0.004 * m.dt; m.talk(S.x, S.z, 'Pick up the snail', 1.5); }
     else if (m.phase === 'carried') { const h = m.hand(), q = h ?? ahead({ x: m.p.x, z: m.p.z, h: m.p.h }, 0.3); S.x = q.x; S.z = q.z; S.y = (h ? h.y : m.p.y + 1) - 0.01; S.h = m.p.h; m.talk(to.x, to.z, 'Set it down here', 1.7); if (m.d > 40 || m.away) { m.holding = null; S.x = to.x; S.z = to.z; S.y = m.height(to.x, to.z, m.y); m.go('there'); m.drop(); } }
     else S.h += m.dt * 0.03;
+    if (out.dark) { // the dark under it, along the slope it creeps on; in the hand none
+      const D = m.a.dark; D[3] = S.h; D[4] = 0;
+      if (m.phase !== 'carried') {
+        if (Math.abs(D[0] - S.x) + Math.abs(D[2] - S.z) > 0.01) { const e = 0.08, y = S.y; D[6] = (out.ground(S.x + e, S.z, y) - out.ground(S.x - e, S.z, y)) / (2 * e); D[7] = (out.ground(S.x, S.z + e, y) - out.ground(S.x, S.z - e, y)) / (2 * e); if (Math.abs(D[6]) + Math.abs(D[7]) > 0.5) D[6] = D[7] = 0; D[0] = S.x; D[1] = y; D[2] = S.z; }
+        D[4] = 0.055; D[5] = 0.13;
+      }
+      out.dark(D);
+    }
     const w = Math.sin(m.t * 1.6); out.lift(snail, S.x, S.y, S.z, S.h, 0, 0, 1 + 0.07 * w); out.lift(shell, S.x + Math.sin(S.h) * 0.012, S.y + 0.043, S.z + Math.cos(S.h) * 0.012, S.h, 0.05 * w, 0.06); out.prop(sign, S.x, 0.26 + 0.03 * Math.sin(m.t * 3), S.z);
   },
 };
