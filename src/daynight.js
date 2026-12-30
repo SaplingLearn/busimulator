@@ -77,7 +77,12 @@ function shadowSafe(material) {
 const box = new THREE.Box3();
 function isFlat(mesh) {
   if (mesh.isInstancedMesh) return false;
-  const g = mesh.geometry;
+  const g = mesh.geometry, parts = mesh.chunks?.box;
+  if (parts) { // of a big batch the boxes of its parts are known: no walk over a million corners
+    let low = Infinity, high = -Infinity;
+    for (let i = 0; i < mesh.chunks.count * 6; i += 6) { low = Math.min(low, parts[i + 1]); high = Math.max(high, parts[i + 4]); }
+    if (high >= low) return high - low < 0.35;
+  }
   if (!g.boundingBox) g.computeBoundingBox();
   box.copy(g.boundingBox);
   return box.max.y - box.min.y < 0.35; // pavement, markings: casting them only costs and causes acne

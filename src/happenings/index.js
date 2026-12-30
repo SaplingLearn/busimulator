@@ -272,14 +272,14 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     uNight.value = c.clock.night ?? 0;
     movers[0] = 0; drawn = tris = 0; let shown = 0;
     const p = c.player?.position ?? null, away = !p || !!c.player.indoors || !!c.player.flying, px = away ? 1e9 : p.x, pz = away ? 1e9 : p.z;
-    let any = false;
+    let any = false, set = 0;
     solid = c.player?.car ? 28 : 12;
     for (const e of all) {
       const at = e.ev.at; e.dist = Math.max(0, hyp(at.x - fx, at.z - fz) - at.r);
       const want = e.dist < (e.on ? H.leave : H.near) && !!e.ev.open(hours, day) && (!e.on || e.day === day || !!e.ev.everyDay || (e.day === day - 1 && hours < 6 && e.ev.open(0, day))), quick = held || jumped || !!e.ev.atOnce || e.dist > H.near || !inSight(e);
       // (another day: other clubs; only what runs past midnight stays as it was)
       if (want && e.closing) takeDown(e);
-      if (want && !e.on) setUp(e, quick);
+      if (want && !e.on) { if (!c.settling || !set++) setUp(e, quick || !!c.settling); } // (behind the loading screen one at each picture)
       else if (!want && e.on && !e.closing) { if (quick) takeDown(e); else { e.closing = true; e.since = 0; e.folk.forEach((f, i) => { if (f.p.moves && f.is === HERE) leadTo(f, f.x, f.z); f.is = GOING; f.gone = f.way.long ? -i * 1.3 : 1e9; }); } }
       if (e.on && (e.things.length || e.folk.length)) any = true;
     }

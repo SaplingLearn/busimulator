@@ -52,6 +52,14 @@ export function lostParts(names) {
 
 const wait = (s) => new Promise((ok) => { setTimeout(ok, s * 1000); });
 
+/** The answer with these bytes. Whoever wants just them gets them as they are: a Response of its own would copy 60 MB twice. */
+function arrived(whole, headers) {
+  const res = new Response(null, { status: 200, headers }), read = () => new TextDecoder().decode(whole);
+  const give = { arrayBuffer: async () => whole.buffer, text: async () => read(), json: async () => JSON.parse(read()), blob: async () => new Blob([whole], { type: headers['content-type'] }) };
+  for (const [name, value] of Object.entries(give)) Object.defineProperty(res, name, { value });
+  return res;
+}
+
 /**
  * fetch() with a count of the bytes, and with patience. Pure but for `real`: tools/test_loading.mjs.
  * on: { bytes(name, got, all or 0), failed(name, why) }, both optional.
@@ -83,7 +91,7 @@ export function patientFetch(real, on = {}, { tries = TRIES, again = AGAIN, stal
         const whole = new Uint8Array(got);
         let at = 0;
         for (const p of parts) { whole.set(p, at); at += p.length; }
-        return new Response(whole, { status: 200, headers: { 'content-type': res.headers.get('content-type') ?? '', 'content-length': String(got) } });
+        return arrived(whole, { 'content-type': res.headers.get('content-type') ?? '', 'content-length': String(got) });
       } catch (err) {
         if (theirs?.aborted) throw err;
         if (n >= tries) { on.failed?.(name, String(stop.signal.reason?.message ?? err?.message ?? err)); throw err; }

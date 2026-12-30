@@ -60,17 +60,19 @@ const EMPTY = 0, LOADING = 1, READY = 2;
 export const isClose = (b) => b.length > 8 && b[0] === 0x42 && b[1] === 0x43 && b[2] === 0x4c && b[3] === 0x31; // 'BCL1'
 
 /** One byte-plane column (write_close_bin) as a typed array. */
-function column(bytes, o, n, size, signed) {
-  const p1 = o + n, p2 = p1 + n; // the second and third byte of every value
-  if (size === 1) return signed ? Int8Array.from(bytes.subarray(o, p1), (v) => (v >>> 1) ^ -(v & 1)) : bytes.slice(o, p1);
-  if (size === 2) {
-    const a = signed ? new Int16Array(n) : new Uint16Array(n);
-    if (signed) for (let i = 0; i < n; i++) { const v = bytes[o + i] | (bytes[p1 + i] << 8); a[i] = (v >>> 1) ^ -(v & 1); }
-    else for (let i = 0; i < n; i++) a[i] = bytes[o + i] | (bytes[p1 + i] << 8);
+function* column(bytes, o, n, size, signed) {
+  const p1 = o + n, p2 = p1 + n, every = 32767; // the second and third byte of every value; a frame may pass after so many
+  if (size === 1) {
+    if (!signed) return bytes.slice(o, p1);
+    const a = new Int8Array(n);
+    for (let i = 0; i < n; i++) { if (!(i & every)) yield; const v = bytes[o + i]; a[i] = (v >>> 1) ^ -(v & 1); }
     return a;
   }
-  const a = signed ? new Int32Array(n) : new Uint32Array(n);
-  for (let i = 0; i < n; i++) { const v = bytes[o + i] | (bytes[p1 + i] << 8) | (bytes[p2 + i] << 16); a[i] = signed ? (v >>> 1) ^ -(v & 1) : v; }
+  const a = size === 2 ? (signed ? new Int16Array(n) : new Uint16Array(n)) : signed ? new Int32Array(n) : new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (!(i & every)) yield;
+    const v = bytes[o + i] | (bytes[p1 + i] << 8) | (size === 2 ? 0 : bytes[p2 + i] << 16); a[i] = signed ? (v >>> 1) ^ -(v & 1) : v;
+  }
   return a;
 }
 
@@ -87,7 +89,7 @@ export function* closeSteps(bytes) {
   const cols = {};
   let o = 8 + jl;
   for (const [name, size, signed, n] of head.columns) {
-    cols[name] = column(bytes, o, n, size, signed);
+    cols[name] = yield* column(bytes, o, n, size, signed);
     o += n * size;
     yield;
   }

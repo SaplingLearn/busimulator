@@ -126,12 +126,12 @@ export async function createCulling(ctx) {
     // Most of the 15,000 instances are far outside their band, and the camera has to travel a while before that
     // changes: `wake` says how far (on the scale of path[0]). Until then nothing about their distance is worked out
     wake = new Float64Array(total);
-    let s = 0;
+    let s = 0, k = -1;
     trisAll = 0;
     for (const b of batches) {
       const ch = b.chunks;
       for (let i = 0; i < ch.count; i++, s++) {
-        let k = kinds.findIndex((q, j) => q === ch.kind[i] && defNear[j] === ch.near[i] && defFar[j] === ch.far[i]); // parts of one kind may have bands of their own
+        if (k < 0 || kinds[k] !== ch.kind[i] || defNear[k] !== ch.near[i] || defFar[k] !== ch.far[i]) k = kinds.findIndex((q, j) => q === ch.kind[i] && defNear[j] === ch.near[i] && defFar[j] === ch.far[i]); // parts of one kind may have bands of their own
         if (k < 0) { k = kinds.length; kinds.push(ch.kind[i]); defNear.push(ch.near[i]); defFar.push(ch.far[i]); }
         kindOf[s] = k;
         const lim = T.outside[ch.kind[i]], o = i * 6;

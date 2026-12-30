@@ -17,7 +17,7 @@ import { createPlayer } from './player.js';
 import { createCheat } from './cheat.js';
 import { transitClock } from './transit.js';
 import { startFirst, startRest } from './world-start.js';
-import { setBreath } from './baked.js';
+import { breathe, setBreath } from './baked.js';
 import { createLoading } from './loading.js';
 import { createMenu } from './menu.js';
 import { createPassport } from './passport.js';
@@ -275,6 +275,7 @@ function askShaders(o) {
 askShaders(player.object); askShaders(ground.group); askShaders(buildings.group);
 async function join(name, system = null) {
   for (const o of waiting.splice(0)) {
+    await breathe();
     keepAmbientAlpha(o); // blended materials leave the target's alpha to the ambient occlusion
     askShaders(o);
     THREE.Scene.prototype.add.call(scene, o);
@@ -311,14 +312,14 @@ const SETTLE = { turns: 6, still: 3, most: 20 };
  * The first picture of everything would send 300 MB to the graphics card at once, a second in which nothing answers. So
  * the big meshes stay out of the pictures behind the loading screen until it is their turn, some MB at each picture.
  */
-const SEND = { first: 12e6, least: 6e6, most: 80e6, quick: 30, slow: 80 }, HELD = 2e5, NOWHERE = 1 << 30; // bytes at a time (more after a picture that took less than `quick` ms, less after one over `slow`); what is held back; a layer that no camera sees
+const SEND = { first: 12e6, least: 6e6, most: 80e6, quick: 30, slow: 80, mesh: 1e6 }, NOWHERE = 1 << 30; // bytes at a time (more after a picture that took less than `quick` ms, less after one over `slow`); what a mesh counts for besides its own; a layer that no camera sees
 function holdBack() {
   const queue = [];
   scene.traverse((o) => {
     if (!o.isMesh || o.layers.mask !== 1) return;
     let bytes = o.geometry.index?.array?.byteLength ?? 0;
     for (const a of Object.values(o.geometry.attributes)) bytes += (a.array ?? a.data?.array)?.byteLength ?? 0;
-    if (bytes > HELD) { queue.push([o, bytes]); o.layers.mask = NOWHERE; }
+    queue.push([o, bytes + SEND.mesh]); o.layers.mask = NOWHERE; // (the first picture of a small one takes time too: its shader's places are looked up)
   });
   const pictures = new Set(), look = (v) => { if (v?.isTexture && v.image && !v.isRenderTargetTexture) pictures.add(v); };
   scene.traverse((o) => { for (const m of [o.material ?? []].flat()) { for (const v of Object.values(m)) look(v); for (const u of Object.values(m.uniforms ?? {})) look(u?.value); } });
@@ -336,11 +337,16 @@ const patience = (s) => new Promise((ok) => { setTimeout(ok, s * 1000); });
 let turn = 0, drawn = null;
 const nextPicture = () => new Promise((ok) => { drawn = ok; });
 async function settle() {
+  ctx.settling = true; // what comes near him is set up one after the other (src/happenings/index.js), the close tiers too: not all of it in the first picture
+  const tiers = [buildings.close, systems.streets?.tier].filter(Boolean), usual = tiers.map((t) => [t.tune.budgetMs, t.tune.budgetQuads]);
+  for (const t of tiers) { t.last.setFromMatrixPosition(camera.matrixWorld); t.tune.budgetMs = 8; t.tune.budgetQuads = 40_000; }
   while (more()) await nextPicture();
   for (let i = 1; i < SETTLE.turns; i++) { turn = (i * 2 * Math.PI) / SETTLE.turns; await nextPicture(); }
   turn = 0;
   const end = performance.now() + SETTLE.most * 1000, coming = () => (buildings.close?.numbers.waiting ?? 0) + (systems.streets?.tier.numbers.waiting ?? 0) > 0;
   for (let still = 0; still < SETTLE.still;) { await nextPicture(); still = ctx.life?.empty || (coming() && performance.now() < end) ? 0 : still + 1; }
+  tiers.forEach((t, i) => { [t.tune.budgetMs, t.tune.budgetQuads] = usual[i]; });
+  ctx.settling = false;
 }
 
 // The parts of a preset that live in other systems: the two building bands and the shadow map.
