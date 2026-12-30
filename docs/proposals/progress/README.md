@@ -101,6 +101,9 @@ Each step can be pushed alone. Size is by how much code and testing it takes: S 
 | 6 | Encounters into Found | `passport.add('encounter', id)`; each needs id, name, hint, note, picture | S |
 | 7 | Records, the trail, secrets | new `src/passport-records.js`, `src/player.js` | M |
 
+All seven are built (30 December 2026). Different from the plan: the screens follow the look chosen later (`docs/ui.md`), not the mock-up here; the secret on a quiet roof became the empty
+arena at night (no lift goes to a roof); Found also holds things, events, errands, first times and secrets, a group each.
+
 Steps 1 to 4 are the ones that change how it feels. If only one thing is built after step 1, it should be step 4 with the stops of
 step 2: getting something real.
 

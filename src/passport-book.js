@@ -21,7 +21,7 @@ import { WEEK } from './clock.js';
 const NOTE = 7, SHORT = 2.5; // s that the notice stays; at least, when the next one waits
 const AGAIN = 1;             // s between two looks whether "Today" has changed
 const LENS = { yaw: 0.42, pitch: 0.05, distance: 4.3, swing: 0.16, turn: 30, there: 0.7 }; // as in src/menu.js: rad from his front, m, s for once to and fro; s until the lens is there
-const ASIDE = { you: 0.2, places: 0.24, found: 0.24, today: 0.22, wear: 0.16 }, LIFT = 0.27; // share of the picture by which it moves over, so that he stands beside the words; upwards in a high window, where he tries things on
+const ASIDE = { you: 0.2, places: 0.24, found: 0.24, today: 0.22, wear: 0.16 }, DOWN = 0.22; // share of the picture by which it moves over, so that he stands beside the words; in a high window, where he tries things on, under them
 
 const el = (tag, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const TICK = '<svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="24" class="a"/><path d="M21 33l8 8 15-17" class="l hl" stroke-width="5.5"/></svg>';
@@ -162,7 +162,7 @@ export function createPassportBook({ passport, wardrobe, records = null, today =
   // ---- the lens while clothes are tried on -------------------------------------------------------------------------------------------
   let lens = null, eye = null, far = 0, t = 0, again = 0, sign = '';
   /** The lens is shifted, not turned: walls stay upright (as in src/menu.js). */
-  const aside = (v) => { if (!(v > 1e-3)) { eye.clearViewOffset(); eye = null; far = 0; return; } const a = eye.aspect, tall = a < 1; eye.setViewOffset(a, 1, tall ? 0 : -v * a, tall ? v * (LIFT / ASIDE.wear) : 0, a, 1); };
+  const aside = (v) => { if (!(v > 1e-3)) { eye.clearViewOffset(); eye = null; far = 0; return; } const a = eye.aspect, tall = a < 1; eye.setViewOffset(a, 1, tall ? 0 : -v * a, tall ? -v * (DOWN / ASIDE.wear) : 0, a, 1); };
   function lensBack() { if (!lens) return; player.pose(null, lens.was); lens = null; }
   function update(dt, camera) {
     if (open && PAGES[page].id === 'wear') {

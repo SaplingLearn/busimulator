@@ -2,7 +2,7 @@
 
 One look (chosen on 30 December 2026): words on the picture, the light turned down behind them. No boxes, no sharp edges, no frames, no lines, no blur. All measures
 and colours are in `src/ui.css`, which `play.html` links before anything else; the menu's own rules are in `play.html`, the map's in `src/overview.css`, the lift's in
-`src/lift-panel.css`. The passport and its notice (`#found`, `src/passport-book.css`) still have the old look and the old font.
+`src/lift-panel.css`. the progress and its notice (`#found`) in `src/passport-book.css`. Only the front page (`index.html`) and `public/404.html` still use Overpass.
 
 ## Names in `src/ui.css`
 
@@ -29,7 +29,7 @@ and colours are in `src/ui.css`, which `play.html` links before anything else; t
 - Chosen in a list: white and bold, with a dot of .5em in the margin. Chosen among words side by side: white and bold on `--ui-soft`.
 - "Back" with the key Esc stands below the page, never above.
 - The side behind the words is darkened by `.shade`: measured in em, so that it reaches as far as they do. Quiet words need .7 of `--ui-dark` or more behind them to hold 4.5:1 over
-  a white wall, a white key or chosen word on `--ui-soft` as well. A page wider than 29em (the passport) needs its own: the same .8 as far as its words reach, then out over about 20em.
+  a white wall, a white key or chosen word on `--ui-soft` as well. A page wider than 29em (the progress) has its own, `.dark`: `--reach` is how far its words go, .7 there, then out over 30em.
 - The bottom: Play, or how far the loading is, at the right; the credits at the left (`--credits` is how high they are, `--lines` how many lines they may take).
 - Words: sentence case, never all capitals.
 - Keys: what opens over the game takes Tab and Esc itself, keeps the focus inside and gives it back.
@@ -41,5 +41,6 @@ and colours are in `src/ui.css`, which `play.html` links before anything else; t
   `<div class="slide"><span id="x">Name</span><button class="switch" role="switch" aria-checked="true" aria-labelledby="x"><i></i><span data-state>on</span></button></div>`.
 - Sound off, on: every button with `data-sound` turns it and shows it (start screen, menu in the game, settings), like X; `src/sound-settings.js` keeps them the same.
 - A short word over the game: `#notice` (`.on` while it shows), as for X.
-- Progress: `openProgress()` in `src/main.js` is the one place that opens it; it returns `{ isOpen }`.
+- A page of the progress: its words and their order in `src/passport-pages.js`, a function of the same name under `draw` in `src/passport-book.js`; everything one can stand on has a `data-key`, then the arrows find it. The lens moves over by `ASIDE`, so that the player stands beside the words.
+- Progress: `openProgress()` in `src/main.js` is the one place that opens it; it returns `{ isOpen, through }` (through: left with Tab, past the menu into the game).
 - Check: `node tools/menu_keys.mjs [folder for pictures]`: keys, focus, nothing cut off or over something else in 17 windows, contrast of every word over white.
