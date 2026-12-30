@@ -57,6 +57,7 @@ function arrived(whole, headers) {
   const res = new Response(null, { status: 200, headers }), read = () => new TextDecoder().decode(whole);
   const give = { arrayBuffer: async () => whole.buffer, text: async () => read(), json: async () => JSON.parse(read()), blob: async () => new Blob([whole], { type: headers['content-type'] }) };
   for (const [name, value] of Object.entries(give)) Object.defineProperty(res, name, { value });
+  Object.defineProperty(res, 'body', { get: () => new Response(whole).body }); // (three.js's own loader reads the stream)
   return res;
 }
 
