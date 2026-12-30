@@ -13,7 +13,9 @@ import { SPOT } from '../src/encounters/spots.js';
 import { createErrands } from '../src/errands/index.js';
 import { createHappenings, planOf } from '../src/happenings/index.js';
 import { EVENTS } from '../src/happenings/all.js';
-import { Parts } from '../src/happenings/kit.js';
+import { createKit, Parts } from '../src/happenings/kit.js';
+import { KINDS, move, newBody, newMood, put as putAnimal } from '../src/encounters/animals.js';
+import * as THREE from 'three';
 import { KIND } from '../src/obstacles.js';
 import { POSE } from '../src/poses.js';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -24,6 +26,23 @@ import { createTramRide } from '../src/tram-ride.js';
 const only = process.argv.slice(2).filter((a) => !a.startsWith('--')), list = ENCOUNTERS.filter((e) => !only.length || only.includes(e.id));
 let bad = 0; const check = (ok, what, more = '') => { if (!ok) bad++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''}`); return ok; };
 const some = (l) => `${l.length}: ${[...new Set(l)].slice(0, 5).join('; ')}`, name = (x, z) => `${x.toFixed(1)}, ${z.toFixed(1)}`, wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+// ---- the animals themselves: standing on the ground, feet that stay where they are put -----------------------------------------------------
+const LAY = { plain: [0, 0], uv: () => [0, 0, 1, 1] };
+if (!only.length || only.includes('animals')) {
+  const POSES = { stands: {}, walks: { v: 0.6 }, runs: { v: 3.6 }, sits: { sit: 1 }, 'lowers its head': { nod: 1 }, looks: { look: 0.8 }, 'spreads its wings': { wing: 1, beat: 0.6 } }, off = [], slide = [], big = [], v3 = new THREE.Vector3();
+  for (const K of Object.values(KINDS)) {
+    const kit = createKit(3), A = putAnimal(kit, K, 0, 0, null), bones = [], out = { bone: (k, m) => { (bones[k] ??= new THREE.Matrix4()).copy(m); } }, shapes = [0, 1].map((far) => kit.things.map((t) => { const q = new Parts(LAY, 'x'); q.simple = !!far; t.make(q); return q; })), n = shapes.map((l) => l.reduce((a, q) => a + q.triangles, 0));
+    if (n[0] > 2800 || n[1] > 950) big.push(`${K.id} ${n}`);
+    for (const [name, P] of Object.entries(POSES)) {
+      const S = newBody(), M = Object.assign(newMood(), { sit: P.sit ?? 0, nod: P.nod ?? 0, look: P.look ?? 0, wing: P.wing ?? 0, beat: P.beat ?? 0 }), dt = 1 / 60; S.v = P.v ?? 0; let least = 9, low = 0, slid = 0, stood = 0; const feet = A.legs.map(() => null);
+      for (let i = 0; i < 150; i++) { S.z -= S.v * dt; S.gone += S.v * dt; move(out, A, S, M, dt); if (i < 90) continue;
+        A.legs.forEach((P2, k) => { const e = bones[P2[3]].elements, was = feet[k]; if (was && S.v && Math.abs(e[13] - was[1]) < 1e-6 && Math.abs(e[13] - K.pawH) < 1e-6) { stood++; slid = Math.max(slid, Math.abs(e[14] - was[2]) / (S.v * dt)); } feet[k] = [e[12], e[13], e[14]]; });
+        if (i % 6 === 0) { let y0 = 9; kit.things.forEach((t, k) => { if (!bones[k] || (t.on && !t.on())) return; const q = shapes[0][k].pos; for (let j = 0; j < q.length; j += 3) y0 = Math.min(y0, v3.set(q[j], q[j + 1], q[j + 2]).applyMatrix4(bones[k]).y); }); least = Math.min(least, y0); low = Math.max(low, y0); } }
+      if (!(least > -0.012) || !(low < (S.v > 2 ? 0.16 : 0.012))) off.push(`${K.id} ${name} ${least.toFixed(3)}..${low.toFixed(3)}`); if (S.v && S.v < 2 && (!stood || slid > 0.12)) slide.push(`${K.id} ${name} ${slid.toFixed(2)} (${stood})`);
+    }
+  }
+  check(!big.length, 'no animal over 2,800 triangles near by or 950 farther off', some(big)); check(!off.length, 'each stands on the ground, in every pose', some(off)); check(!slide.length, 'a foot that stands does not slide', some(slide)); if (only.length === 1 && only[0] === 'animals') process.exit(bad ? 1 : 0);
+}
 let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
 const began = performance.now(), w = await loadWorld({ bodies: true }), { ctx, people, places } = w, free = w.collision, player = w.player, W = w.net.walk;
@@ -77,11 +96,11 @@ const settle = (e) => { ctx.clock.hours = HOUR(e); ctx.weather.wet = e.id === 's
       const m = enc.state, ev = enc.events[ENCOUNTERS.indexOf(e)], P = planOf(ev, 3), tag = `${e.id} ${name(m.x, m.z)}`; found.get(e.id).push([x, z]);
       const y = places.groundY(m.x, m.z, m.y); if (Math.abs(y - m.y) > 0.3 || !free.isFree(m.x, m.z, 0.3, y + 0.28, y + 1.6)) wrong.push(`${tag} not free`); if (e.at?.on !== 'crossing' && e.id !== 'sleeper' && places.kerbClear(m.x, m.z) < 0.6) wrong.push(`${tag} road`);
       if (e.at?.on === 'pave' || e.at?.on === 'grass') { if (enc.spots.offWalk(m.x, m.z) < SPOT.offWalk) wrong.push(`${tag} walk`); if (doors.some((d) => Math.hypot(d.x - m.x, d.z - m.z) < 2.6)) wrong.push(`${tag} door`); } if (w.edge.distance(m.x, m.z) < 1) wrong.push(`${tag} border`);
-      if (!tris[e.id]) tris[e.id] = P.things.reduce((s, t) => { const q = new Parts(happenings.lay, ev.id); t.make(q); return s + q.triangles; }, 0); for (const q of P.people) if (q.pose && POSE[q.pose] === undefined) wrong.push(`${e.id} pose ${q.pose}`); enc.stop(); }
+      if (!tris[e.id]) tris[e.id] = [0, 1].map((far) => P.things.reduce((s, t) => { const q = new Parts(happenings.lay, ev.id); q.simple = !!far; t.make(q); return s + q.triangles; }, 0)); for (const q of P.people) if (q.pose && POSE[q.pose] === undefined) wrong.push(`${e.id} pose ${q.pose}`); enc.stop(); }
     if (!found.get(e.id).length) wrong.push(`${e.id} nowhere`);
   }
   check(!wrong.length, `from ${starts.length} starts: every place free, level, off roads, walks and doors`, some(wrong)); console.log('       places found from:', [...found].map(([id, l]) => `${id} ${l.length}`).join(', ')); console.log('       triangles:', Object.entries(tris).map(([k, v]) => `${k} ${v}`).join(', '));
-  check(Object.values(tris).every((v) => v <= 3000), 'none over 3,000 triangles');
+  check(Object.values(tris).every(([near, far]) => near <= 17000 && far <= 6500), 'a whole flock at one\'s feet is under 17,000 triangles, from 8 m on under 6,500');
 }
 ctx.culling.sphereVisible = (x, y, z) => Math.hypot(x - player.position.x, z - player.position.z) < 9;
 
@@ -149,7 +168,7 @@ if (!only.length || only.includes('rest')) {
   for (const t of ['{broken', '{"v":1,"had":{"nobody":3,"cat":"x"},"last":["nobody",4]}', '[]', '{"v":9}']) { store.set(KEY, t); let ok = true; try { const q = createEncounters(ctx, { people, storage }); ok = q.memory.last.length === 0; } catch { ok = false; } if (!ok) check(false, 'broken notes', t); } check(true, 'broken notes start empty');
   for (const id of ['geese', 'hawk', 'cat']) { settle(ENCOUNTERS.find((e) => e.id === id)); let ok = false; for (const [x, z] of found.get(id) ?? []) { put(x, z); if ((ok = enc.start(id))) break; } if (!ok) continue; if (id !== 'hawk') { put(enc.state.x + 1, enc.state.z + 1); } for (let i = 0; i < 600; i++) frame(); // memory
     const probe = new Session(); probe.connect(); probe.post('HeapProfiler.startSampling', { samplingInterval: 1024, includeObjectsCollectedByMinorGC: true, includeObjectsCollectedByMajorGC: true }); const t0 = performance.now(); for (let i = 0; i < 3000; i++) { ctx.clock.seconds += 0.016; enc.state.t = 1; ob.swap(); enc.update(0.016); happenings.update(0.016); } const ms = (performance.now() - t0) / 3000;
-    let own = 0; probe.post('HeapProfiler.stopSampling', (e, r) => { const add = (q) => { if (q.callFrame.url.includes('/src/encounters/')) own += q.selfSize; q.children.forEach(add); }; if (!e) add(r.profile.head); }); probe.disconnect(); check(own / 3000 < 6000, `${id}: next to no memory from picture to picture`, `${(own / 3000).toFixed(0)} bytes; ${ms.toFixed(3)} ms with all happenings`); enc.stop(); }
+    let own = 0; probe.post('HeapProfiler.stopSampling', (e, r) => { const add = (q) => { if (q.callFrame.url.includes('/src/encounters/')) own += q.selfSize; q.children.forEach(add); }; if (!e) add(r.profile.head); }); probe.disconnect(); check(own / 3000 < 1500, `${id}: next to no memory from picture to picture`, `${(own / 3000).toFixed(0)} bytes; ${ms.toFixed(3)} ms with all happenings`); enc.stop(); }
 }
 console.log(`\nsounds: ${[...sounds].sort().join(', ')}`); void CHANCE;
 console.log(bad ? `\nencounters: ${bad} FAILED` : `\nencounters: all good (${((performance.now() - began) / 1000).toFixed(0)} s)`); process.exit(bad ? 1 : 0);

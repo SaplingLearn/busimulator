@@ -119,8 +119,8 @@ export const KINDS = {
     foot: web(0x201f22, 0.092, 0.045), legColor: [0xcfc3b0, 0x201f22],
   }),
   duck: two({
-    id: 'duck', stride: [0.13, 0.26], most: 0.13, lift: 0.025, sway: 0.13, hip: [0.105, -0.012, 0.034], leg: [0.045, 0.062], legR: [0.024, 0.007, 0.006], pawH: 0.007, sitDrop: 0.065, base: [0.098, 0.182, 56], links: 3, neckR: [0.04, 0.029, 0.024, 0.023],
-    up: [0.128, 0.276, 84, 0, 0], mid: [0.2, 0.2, 10, 0, -0.08], low: [0.2, 0.05, -60, -0.8, -0.3],
+    id: 'duck', stride: [0.13, 0.26], most: 0.13, lift: 0.025, sway: 0.13, hip: [0.105, -0.012, 0.034], leg: [0.045, 0.062], legR: [0.024, 0.007, 0.006], pawH: 0.007, sitDrop: 0.0855, base: [0.098, 0.182, 56], links: 3, neckR: [0.04, 0.029, 0.024, 0.023],
+    up: [0.128, 0.276, 84, 0, 0], mid: [0.2, 0.2, 10, 0, -0.08], low: [0.2, 0.0745, -60, -0.8, -0.3],
     body: (p) => { const f0 = rows(0x7d6146, 0xa98a66, 0.07, 0.06, 0.3); loft(p, [[-0.185, 0.182, 0, 0, 0], [-0.155, 0.172, 0.034, 0.024, 0.03], [-0.1, 0.16, 0.064, 0.05, 0.056], [-0.03, 0.156, 0.078, 0.062, 0.07], [0.04, 0.16, 0.074, 0.06, 0.072], [0.09, 0.174, 0.056, 0.05, 0.062], [0.13, 0.19, 0, 0, 0]], { n: 13, rings: 12, color: (x, y, f, up) => mix(f0(x, y, f), 0xcdb594, soft(-0.2, -0.8, up) * 0.7) }); },
     neckPiece: link(coat(0x9b8060, 0xb89c78), 10),
     head: (p) => {
@@ -133,7 +133,7 @@ export const KINDS = {
     shoulder: [0.19, 0.04, 0.05], foot: web(0xdb8234, 0.05, 0.026), legColor: [0x8a6f52, 0xdb8234],
   }),
   duckling: two({
-    id: 'duckling', fine: 3.5, stride: [0.06, 0.16], most: 0.06, lift: 0.012, sway: 0.18, hip: [0.045, -0.004, 0.015], leg: [0.019, 0.027], legR: [0.011, 0.0034, 0.003], pawH: 0.0035, sitDrop: 0.028, base: [0.03, 0.078, 58], links: 2, neckR: [0.022, 0.018, 0.017],
+    id: 'duckling', fine: 3.5, stride: [0.06, 0.16], most: 0.06, lift: 0.012, sway: 0.18, hip: [0.045, -0.004, 0.015], leg: [0.019, 0.027], legR: [0.011, 0.0034, 0.003], pawH: 0.0035, sitDrop: 0.0356, base: [0.03, 0.078, 58], links: 2, neckR: [0.022, 0.018, 0.017],
     up: [0.042, 0.108, 84, 0, 0], mid: [0.06, 0.08, 20, 0, -0.1], low: [0.07, 0.03, -50, -0.7, -0.3],
     body: (p) => loft(p, [[-0.062, 0.08, 0, 0, 0], [-0.045, 0.072, 0.018, 0.015, 0.017], [-0.015, 0.067, 0.034, 0.029, 0.031], [0.018, 0.07, 0.031, 0.028, 0.031], [0.048, 0.078, 0, 0, 0]], { n: 12, rings: 9, color: (x, y, f, up) => mix(0xefcf62, 0x7d6238, soft(0.45, 0.8, up) * (1 - 0.8 * soft(0.012, 0.004, Math.abs(Math.abs(x) - 0.014)))) }),
     neckPiece: link((x, y, f, up) => mix(0xefcf62, 0x7d6238, soft(0.5, 0.9, up)), 8),
@@ -145,7 +145,7 @@ export const KINDS = {
     fold: (p, s) => egg(p, s * 0.031, 0.069, 0.002, 0.02, 0.006, 0.011, 0xdcb950, { n: 7, rings: 6 }), shoulder: [0.08, 0.02, 0.01], foot: web(0xc9803e, 0.024, 0.0125), legColor: [0xe3c258, 0xc9803e],
   }),
   pigeon: two({
-    id: 'pigeon', fine: 4.5, stride: [0.13, 0.22], most: 0.13, lift: 0.022, bob: 0.026, hip: [0.092, 0.002, 0.022], leg: [0.042, 0.052], legR: [0.018, 0.0055, 0.0042], pawH: 0.005, sitDrop: 0.05, base: [0.05, 0.142, 50], links: 3, neckR: [0.04, 0.0305, 0.0225, 0.0185],
+    id: 'pigeon', fine: 4.5, stride: [0.13, 0.22], most: 0.13, lift: 0.022, bob: 0.026, hip: [0.092, 0.002, 0.022], leg: [0.042, 0.052], legR: [0.018, 0.0055, 0.0042], pawH: 0.005, sitDrop: 0.067, base: [0.05, 0.142, 50], links: 3, neckR: [0.04, 0.0305, 0.0225, 0.0185],
     up: [0.082, 0.197, 66, 0, 0], mid: [0.112, 0.125, 0, -0.5, -0.3], low: [0.118, 0.052, -52, -1.2, -0.58],
     body: (p) => loft(p, [[-0.122, 0.106, 0, 0, 0], [-0.1, 0.107, 0.024, 0.017, 0.021], [-0.06, 0.109, 0.039, 0.031, 0.037], [0.0, 0.118, 0.05, 0.044, 0.05], [0.038, 0.13, 0.046, 0.043, 0.049], [0.062, 0.145, 0.029, 0.03, 0.034], [0.078, 0.15, 0, 0, 0]], { n: 11, rings: 9, color: (x, y, f, up) => mix(mix(0x9aa0a8, 0x767c88, soft(-0.2, -0.7, up)), 0x5a6271, soft(0.02, 0.06, f)) }),
     neckPiece: (p, L, a, b, end, i) => link((x, y, f, up) => i === 0 ? mix(0x5a6271, 0x4f7f72, soft(0.2, 1, f / L)) : i === 1 ? mix(mix(0x4f7f72, 0x6d4f78, soft(0.3, -0.6, up)), 0x5b6078, soft(0.5, 1, f / L)) : mix(0x5b6078, 0x666d7b, f / L), 9)(p, L, a, b, end),
@@ -159,7 +159,7 @@ export const KINDS = {
     foot: web(0xc55f55, 0.032, 0), legColor: [0x767c88, 0xc55f55],
   }),
   hawk: two({
-    id: 'hawk', stride: [0.16, 0.2], most: 0.16, lift: 0.04, hip: [0.165, 0.005, 0.042], leg: [0.09, 0.085], legR: [0.04, 0.013, 0.009], pawH: 0.01, sitDrop: 0.05, base: [0.062, 0.36, 72], links: 1, neckR: [0.06, 0.05], stoop: 0.95,
+    id: 'hawk', stride: [0.16, 0.2], most: 0.16, lift: 0.04, hip: [0.165, 0.005, 0.042], leg: [0.09, 0.085], legR: [0.04, 0.013, 0.009], pawH: 0.01, sitDrop: 0.03, base: [0.062, 0.36, 72], links: 1, neckR: [0.06, 0.05], stoop: 0.95,
     up: [0.074, 0.405, 80, 0, 0], mid: [0.12, 0.38, 40, -0.5, 0], low: [0.14, 0.34, 20, -1, -0.2],
     body: (p) => loft(p, [[-0.2, 0, 0, 0, 0], [-0.165, 0, 0.04, 0.035, 0.035], [-0.08, 0, 0.074, 0.066, 0.068], [0.02, 0.004, 0.086, 0.074, 0.08], [0.11, 0.006, 0.076, 0.066, 0.07], [0.165, 0.004, 0.054, 0.05, 0.05], [0.205, 0, 0, 0, 0]], { n: 14, rings: 15, at: [0, 0.245, 0], pitch: 0.95, color: (x, y, f, up) => { const front = soft(-0.05, -0.4, up), cream = 0xeadfca, band = soft(0.045, 0.02, Math.abs(f + 0.015)) * (Math.sin(x * 230 + Math.floor(f * 60) * 1.7) > 0.1 ? 1 : 0); return mix(rows(0x5f432e, 0x7e5d40, 0.08, 0.08)(x, y, f), mix(mix(cream, 0x9c6a42, band * 0.85), 0xb58258, soft(0.1, 0.17, f) * 0.75), front); } }),
     neckPiece: link((x, y, f, up) => mix(0x6d4c33, 0xb58258, soft(-0.2, -0.7, up)), 11),
@@ -168,13 +168,13 @@ export const KINDS = {
       bill(p, 0.047, 0.006, 0.034, 0.011, 0.0135, (x, y, f) => mix(0xe3b23c, 0x2b2a30, soft(0.004, 0.012, f)), 0.011);
       for (const e of [-1, 1]) { eye(p, e * 0.031, 0.02, 0.028, 0.0088, 0xe8c04a); egg(p, e * 0.031, 0.0305, 0.028, 0.017, 0.0075, 0.0045, 0x523823, { n: 7, rings: 5, pitch: -0.25, yaw: e * 0.35 }); }
     }, mouthAt: [0, 0.08],
-    tail: (p) => fan(p, 0.02, 0, 0.2, 0.12, (x, y, f) => mix(0xb4603a, 0x3a2418, soft(0.012, 0.006, Math.abs(f - 0.172))), { n: 7, spread: 0.2, pitch: -0.85 }), tailAt: [0.135, -0.09],
+    tail: (p) => fan(p, 0.02, 0, 0.2, 0.12, (x, y, f) => mix(0xb4603a, 0x3a2418, soft(0.012, 0.006, Math.abs(f - 0.172))), { n: 7, spread: 0.2, pitch: -0.72 }), tailAt: [0.135, -0.09],
     fold: (p, s) => folded(p, s, 0.15, -0.235, 0.0, 0.08, 0.098, rows(0x5a3f2b, 0x84623f, 0.09, 0.1, 0.3), 0x33251c), foldAt: [0.25, 0, 0.95],
     shoulder: [0.345, 0.045, 0.045], arm: [0.28, 0.24], hand: [0.4, 0.22], armPiece: (p, s) => arm(p, s, 0.28, 0.24, 0x634630, 0xe3d6bf), handPiece: (p, s) => hand(p, s, 0.4, 0.22, 0x5f442f, 0x2f231b, 6, 0xd9ccb5),
     foot: (p) => { web(0xe2b13c, 0.052, 0, 0.12)(p); for (const a of [-0.5, 0, 0.5]) loft(p, [[0, 0, 0, 0, 0], [0.004, 0, 0.0042, 0.0042, 0.0042], [0.012, -0.002, 0.003, 0.003, 0.003], [0.019, -0.008, 0, 0, 0]], { n: 5, rings: 4, color: 0x1f1c1e, yaw: -a, at: [Math.sin(a) * 0.05, 0.002, Math.cos(a) * 0.05] }); }, legColor: [0xd9c4a0, 0xe2b13c],
   }),
   turkey: two({
-    id: 'turkey', stride: [0.36, 0.3], most: 0.42, lift: 0.09, bob: 0.045, hip: [0.4, -0.01, 0.075], leg: [0.19, 0.225], legR: [0.075, 0.018, 0.0125], pawH: 0.016, sitDrop: 0.3, base: [0.2, 0.66, 66], links: 5, neckR: [0.076, 0.05, 0.037, 0.031, 0.029, 0.028],
+    id: 'turkey', stride: [0.36, 0.3], most: 0.42, lift: 0.09, bob: 0.045, hip: [0.4, -0.01, 0.075], leg: [0.19, 0.225], legR: [0.075, 0.018, 0.0125], pawH: 0.016, sitDrop: 0.3688, base: [0.2, 0.66, 66], links: 5, neckR: [0.076, 0.05, 0.037, 0.031, 0.029, 0.028],
     up: [0.275, 0.925, 84, 0, 0], mid: [0.42, 0.7, 20, -0.2, -0.1], low: [0.46, 0.2, -62, -1.0, -0.5],
     body: (p) => {
       const f0 = rows(0x4a3223, 0x8a5a34, 0.12, 0.12, 0.3);
@@ -204,10 +204,10 @@ export function put(kit, K, x, z, on, far = 70) {
   const A = { K, open: 0, dt: 0, t: Math.abs(x * 7.3 + z * 3.1) % 10, ph: 0, gone: NaN, on: 0, run: 0, mouth: new V3(), hands: new V3(), head: piece('head', K.head), legs: [], neck: [], tail: [], wings: null, folds: null };
   if (K.legs === 4) {
     A.rear = piece('rear', K.rear); A.chest = piece('chest', K.chest); A.neck.push(piece('neck', (p) => { K.neckPiece(p, K.neck[0], K.neckR[0], K.neckR[1], true); if (K.collar) loft(p, [[-0.007, 0, K.neckR[0], K.neckR[0], K.neckR[0]], [0.007, 0, K.neckR[0] * 0.97, K.neckR[0] * 0.97, K.neckR[0] * 0.97]], { n: 10, rings: 1, color: K.collar, pitch: -PI / 2, at: [0, -K.neck[0] * 0.55, 0] }); }));
-    const T = K.tail; for (let i = 0; i < T.n; i++) { const r = (k) => (T.fat ? T.r[1] * T.fat[Math.min(T.n - 1, k)] : T.r[0] + (T.r[1] - T.r[0]) * (k / T.n)); A.tail.push(piece(`tail${i}`, (p) => link(T.color(i), T.fat ? 8 : 6)(p, T.L, r(i), i === T.n - 1 && T.tip ? r(i) * T.tip : r(i + 1), i === T.n - 1))); }
+    const T = K.tail; T.long = [T.L]; for (let i = 0; i < T.n; i++) { const r = (k) => (T.fat ? T.r[1] * T.fat[Math.min(T.n - 1, k)] : T.r[0] + (T.r[1] - T.r[0]) * (k / T.n)); A.tail.push(piece(`tail${i}`, (p) => link(T.color(i), T.fat ? 8 : 6)(p, T.L, r(i), i === T.n - 1 && T.tip ? r(i) * T.tip : r(i + 1), i === T.n - 1))); }
     for (let k = 0; k < 4; k++) { const f = k > 1, w = f ? 'f' : 'h'; A.legs.push([piece(`u${w}`, (p) => K.upper(p, f)), piece(`l${w}`, (p) => K.lower(p, f)), f ? -1 : piece('meta', K.foot), piece('paw', K.paw)]); }
   } else {
-    A.rear = piece('body', K.body); A.tail.push(piece('tail', K.tail)); const N = K.links, L = neckLong(K) / N; A.link = L;
+    A.rear = piece('body', K.body); A.tail.push(piece('tail', K.tail)); const N = K.links, L = neckLong(K) / N; A.link = [L];
     for (let i = 0; i < N; i++) A.neck.push(piece(`neck${i}`, (p) => K.neckPiece(p, L, K.neckR[i], K.neckR[i + 1], i === N - 1, i)));
     for (let k = 0; k < 2; k++) A.legs.push([piece('thigh', (p) => limb(p, K.leg[0], K.legR[0], K.legR[1] * 1.25, K.legColor[0], { wide: 0.75, belly: K.legR[0] * 0.15 })), piece('shin', (p) => limb(p, K.leg[1], K.legR[1], K.legR[2], K.legColor[1], { n: 6, cap: 'ab' })), -1, piece('foot', K.foot)]);
     const shut = () => !(A.open > 0.03 && K.armPiece) && (!on || on()), open = () => A.open > 0.03 && (!on || on());
@@ -220,33 +220,37 @@ export const newMood = () => ({ look: 0, nod: 0, sit: 0, wag: 0, wing: 0, beat: 
 export const newBody = () => ({ x: 0, y: 0, z: 0, h: 0, v: 0, gone: 0, pitch: 0 });
 
 // ---- moving it -------------------------------------------------------------------------------------------------------------
-const R = new M4(), B = new M4(), C = new M4(), H = new M4(), W = new M4(), L4 = new M4(), O = new M4(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), _p = new V3(), _s = new V3(1, 1, 1);
+const R = new M4(), B = new M4(), C = new M4(), H = new M4(), W = new M4(), L4 = new M4(), O = new M4(), _e = new THREE.Euler(), _q = new THREE.Quaternion();
 const a1 = new V3(), a2 = new V3(), a3 = new V3(), a4 = new V3(), a5 = new V3(), ux = new V3(), uy = new V3(), uz = new V3(), bendTo = new V3(), RIGHT = new V3(1, 0, 0);
-/** M = P · (moved by x, y, z and turned). */
-function joint(M, P, x, y, z, yaw = 0, pitch = 0, roll = 0, sx = 1, sy = sx, sz = 1) { L4.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(pitch, yaw, roll, 'YXZ')), _s.set(sx, sy, sz)); return M.multiplyMatrices(P, L4); }
+// Numbers go from function to function in these vectors and in `gait`, not as arguments: a number with a fraction that is handed to a function
+// lies on the heap for a moment, and a flock hands over thousands in every picture.
+const by = new V3(), turn = new V3(), NONE = new V3(), swell = new V3(1, 1, 1), ONE = new V3(1, 1, 1);
+/** M = P · (moved by `at` and turned: x pitch, y yaw, z roll). */
+function joint(M, P, at, t = NONE, size = ONE) { L4.compose(at, _q.setFromEuler(_e.set(t.x, t.y, t.z, 'YXZ')), size); return M.multiplyMatrices(P, L4); }
 let sink = null; // `out` of this step
 const draw = (k, M) => sink.bone(k, O.multiplyMatrices(R, M));
-/** A piece that hangs down from 0 by L: from a to b, both in the animal's own frame; it is stretched a little where that is needed, so nothing ever gapes. */
-function span(k, a, b, L) {
+/** A piece that hangs down from 0 by its length L = K[i]: from a to b, both in the animal's own frame; it is stretched a little where that is needed, so nothing ever gapes. */
+function span(k, a, b, K, i) {
+  const L = K[i];
   uy.subVectors(a, b); const d = uy.length() || 1e-6; uy.multiplyScalar(1 / d); ux.copy(RIGHT).addScaledVector(uy, -uy.x).normalize(); uz.crossVectors(ux, uy); uy.multiplyScalar(d / L);
   W.makeBasis(ux, uy, uz).setPosition(a); draw(k, W);
 }
-/** The joint between a and c for two bones; dir 1: it points forward, -1: back. */
-function knee(a, c, L1, L2, dir, to, least = 0) {
-  const short = a.distanceTo(c) / (least * (L1 + L2) || 1e-6); if (short < 1) { L1 *= short; L2 *= short; } // (drawn in, it goes under the body, not out of the back)
+/** The joint between a and c for two bones, K[0] and K[1] long; dir 1: it points forward, -1: back. gait.least: how much of them it shows at least. */
+function knee(a, c, K, dir, to) {
+  let L1 = K[0], L2 = K[1]; const least = gait.least, short = a.distanceTo(c) / (least * (L1 + L2) || 1e-6); if (short < 1) { L1 *= short; L2 *= short; } // (drawn in, it goes under the body, not out of the back)
   uy.subVectors(c, a); const d = Math.min(uy.length(), (L1 + L2) * 0.999), full = uy.length() || 1e-6; uy.multiplyScalar(1 / full);
   const u = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - u * u)); bendTo.set(0, 0, -dir).addScaledVector(uy, dir * uy.z).normalize();
   return to.copy(a).addScaledVector(uy, u * (full / d)).addScaledVector(bendTo, h);
 }
-const foot = { f: 0, up: 0, tip: 0 };
+const foot = { f: 0.5, up: 0.5, tip: 0.5 }, gait = { ph: 0.5, reach: 0.5, duty: 0.5, lift: 0.5, on: 0.5, least: 0.5 };
 /** Where a foot is at phase ph (0..1): on the ground it goes back as fast as the body goes on. reach: how far it goes over the ground. */
-function step(ph, reach, duty, lift, on) {
-  ph -= Math.floor(ph); if (ph < duty) { foot.f = reach * (0.5 - ph / duty) * on; foot.up = 0; foot.tip = 0; return; }
+function step() {
+  const { reach, duty, lift, on } = gait, ph = gait.ph - Math.floor(gait.ph); if (ph < duty) { foot.f = reach * (0.5 - ph / duty) * on; foot.up = 0; foot.tip = 0; return; }
   const t = (ph - duty) / (1 - duty), s = t * t * (3 - 2 * t); foot.f = reach * (s - 0.5) * on; foot.up = lift * Math.sin(PI * t) * on; foot.tip = -0.7 * Math.sin(PI * Math.min(1, t * 1.5)) * on * (t < 0.67 ? 1 : 0);
 }
 const neckP = [new V3(), new V3(), new V3(), new V3()];
-const bez = (t, to) => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t, [p, q, r, s] = neckP; return to.set(p.x * a + q.x * b + r.x * c + s.x * d, p.y * a + q.y * b + r.y * c + s.y * d, p.z * a + q.z * b + r.z * c + s.z * d); };
-function neckLong(K) { const [f0, y0, w0] = K.base, [f1, y1, w1] = K.up, q = Math.hypot(f1 - f0, y1 - y0) * 0.36; neckP[0].set(0, y0, -f0); neckP[1].set(0, y0 + Math.sin(w0 * D) * q, -f0 - Math.cos(w0 * D) * q); neckP[2].set(0, y1 - Math.sin(w1 * D) * q, -f1 + Math.cos(w1 * D) * q); neckP[3].set(0, y1, -f1); let L = 0; bez(0, a1); for (let i = 1; i <= 12; i++) { bez(i / 12, a2); L += a1.distanceTo(a2); a1.copy(a2); } return L; }
+const bez = (i, n, to) => { const t = i / n, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t, p = neckP[0], q = neckP[1], r = neckP[2], s = neckP[3]; return to.set(p.x * a + q.x * b + r.x * c + s.x * d, p.y * a + q.y * b + r.y * c + s.y * d, p.z * a + q.z * b + r.z * c + s.z * d); };
+function neckLong(K) { const [f0, y0, w0] = K.base, [f1, y1, w1] = K.up, q = Math.hypot(f1 - f0, y1 - y0) * 0.36; neckP[0].set(0, y0, -f0); neckP[1].set(0, y0 + Math.sin(w0 * D) * q, -f0 - Math.cos(w0 * D) * q); neckP[2].set(0, y1 - Math.sin(w1 * D) * q, -f1 + Math.cos(w1 * D) * q); neckP[3].set(0, y1, -f1); let L = 0; bez(0, 1, a1); for (let i = 1; i <= 12; i++) { bez(i, 12, a2); L += a1.distanceTo(a2); a1.copy(a2); } return L; }
 
 export function move(out, A, S, M, dt = 0) {
   const K = A.K; sink = out; A.open = M.wing; dt = Math.min(dt, 0.1); A.t += dt;
@@ -264,70 +268,72 @@ function four4(A, K, S, M, stride) {
   const hipY = K.hip[0] + (K.sitHip - K.hip[0]) * sit + on * bounce + breath * 0.0012, tilt = K.sitTilt * sit + rock + S.pitch, bend = K.sitBend * sit - rock * 1.5 * g - (K.crouch ? 0.06 * (1 - on) : 0);
   // while it climbs (pitch near upright) the whole animal is turned about its middle
   const climb = S.pitch > 0.9; if (climb) { L4.makeRotationX(S.pitch); L4.setPosition(0, 0.02, 0); R.multiply(L4); }
-  joint(B, ID, 0, hipY, -K.hip[1], on * 0.05 * Math.sin(w), climb ? rock : tilt, 0); draw(A.rear, B);
-  joint(C, B, 0, 0, -K.spine[0], M.look * 0.12 * (1 - on) - on * 0.07 * Math.sin(w), bend); joint(H, C, 0, 0, 0, 0, 0, 0, 1 + 0.014 * breath); draw(A.chest, H);
+  joint(B, ID, by.set(0, hipY, -K.hip[1]), turn.set(climb ? rock : tilt, on * 0.05 * Math.sin(w), 0)); draw(A.rear, B);
+  joint(C, B, by.set(0, 0, -K.spine[0]), turn.set(bend, M.look * 0.12 * (1 - on) - on * 0.07 * Math.sin(w), 0)); joint(H, C, NONE, NONE, swell.set(1 + 0.014 * breath, 1 + 0.014 * breath, 1)); draw(A.chest, H);
   // neck and head: the head keeps level by itself
   const nod = clamp(M.nod), n = K.neck, up = n[1] + (n[2] - n[1]) * nod + tilt * 0.35 * (climb ? 0 : 1), yaw = M.look, base = a1.set(0, K.neckAt[0], -K.neckAt[1]).applyMatrix4(C);
   const q = Math.cos(up) * n[0], hy = base.y + Math.sin(up) * n[0] + on * 0.004 * Math.sin(w * 2 + 1), hx = base.x - Math.sin(yaw * 0.45) * q, hz = base.z - Math.cos(yaw * 0.45) * q;
-  joint(H, ID, hx, hy, hz, yaw, -M.nod * 0.85 + (climb ? 0 : S.pitch * 0.4) + 0.015 * breath, 0.06 * M.look * (1 - on), K.big ?? 1, K.big ?? 1, K.big ?? 1); draw(A.head, H);
-  span(A.neck[0], base, a2.set(0, -K.neckR[1] * 0.15, K.headBack).applyMatrix4(H), n[0]);
+  joint(H, ID, by.set(hx, hy, hz), turn.set(-M.nod * 0.85 + (climb ? 0 : S.pitch * 0.4) + 0.015 * breath, yaw, 0.06 * M.look * (1 - on)), swell.set(K.big ?? 1, K.big ?? 1, K.big ?? 1)); draw(A.head, H);
+  span(A.neck[0], base, a2.set(0, -K.neckR[1] * 0.15, K.headBack).applyMatrix4(H), n, 0);
   // tail: link after link, each a little later in its swing
   const N = K.tail, tl = A.tail.length; let el = N.stand[0] + (N.sit[0] - N.stand[0]) * sit + rock * 0.6, tu = N.stand[1] + (N.sit[1] - N.stand[1]) * sit, yw = 0; a3.set(0, N.at[0], -N.at[1]).applyMatrix4(B);
   for (let i = 0; i < tl; i++) {
     yw += (N.side * M.wag * (i + 1)) / tl * 0.55 + 0.05 * Math.sin(T * 1.3 - i * 0.7) * N.side + sit * N.side * 0.35 * (N.curl ? 0 : 1); const e = N.curl ? el + tu * Math.min(i, 4) - (i > 4 ? (i - 4) * 0.62 : 0) : el + tu * i;
-    const r = Math.cos(e) * N.L, floor = N.r[1] * 1.02; a4.set(a3.x + Math.sin(yw) * r, a3.y + Math.sin(e) * N.L, a3.z + Math.cos(yw) * r); if (!climb && a4.y < floor) a4.y = floor; span(A.tail[i], a3, a4, N.L); a3.copy(a4);
+    const r = Math.cos(e) * N.L, floor = N.r[1] * 1.02; a4.set(a3.x + Math.sin(yw) * r, a3.y + Math.sin(e) * N.L, a3.z + Math.cos(yw) * r); if (!climb && a4.y < floor) a4.y = floor; span(A.tail[i], a3, a4, N.long, 0); a3.copy(a4);
   }
   // legs: 0 left behind, 1 right behind, 2 left in front, 3 right in front
-  const paws = K.pawsUp ? Math.max(M.paws, sit) : M.paws; let hx2 = 0, hy2 = 0, hz2 = 0;
+  const paws = K.pawsUp ? Math.max(M.paws, sit) : M.paws; const fast = soft(0.7, 1.5, S.v); let hx2 = 0, hy2 = 0, hz2 = 0;
   for (let k = 0; k < 4; k++) {
     const front = k > 1, s = k & 1 ? 1 : -1, P = A.legs[k], side = front ? K.shoulder[2] : K.hip[2];
-    const off = hop ? (front ? 0.52 : 0) + (k & 1 ? 0.07 : 0) : [0, 0.5, 0.25 + 0.25 * soft(0.7, 1.5, S.v), 0.75 + 0.25 * soft(0.7, 1.5, S.v)][k]; step(ph + off, reach, duty, K.lift * (front ? 0.8 : 1), on);
+    const off = hop ? (front ? 0.52 : 0) + (k & 1 ? 0.07 : 0) : (k & 1) * 0.5 + (front ? 0.25 + 0.25 * fast : 0); gait.ph = ph + off; gait.reach = reach; gait.duty = duty; gait.lift = K.lift * (front ? 0.8 : 1); gait.on = on; gait.least = front ? 0 : 0.62 * on; step();
     if (front) {
       a1.set(s * side * 0.85, K.shoulder[0] - K.hip[0], -K.spine[1] * 0.93).applyMatrix4(C);
       const stand = K.shoulder[1] + (-a1.z - K.shoulder[1]) * sit, up1 = Math.max(0, paws);
       a2.set(s * side * (1 - 0.1 * on), K.pawH + foot.up, -(stand + foot.f)); if (up1 > 0) { a5.set(s * side * 0.55, a1.y - (K.front[0] + K.front[1]) * 0.42, a1.z - (K.front[0] + K.front[1]) * 0.62); a2.lerp(a5, up1); hx2 += a2.x / 2; hy2 += a2.y / 2; hz2 += a2.z / 2; }
-      knee(a1, a2, K.front[0], K.front[1], -1, a3); span(P[0], a1, a3, K.front[0]); span(P[1], a3, a2, K.front[1]);
-      joint(W, ID, a2.x, a2.y, a2.z, -s * 0.06, foot.tip * 1.1 - up1 * 0.7); draw(P[3], W);
+      knee(a1, a2, K.front, -1, a3); span(P[0], a1, a3, K.front, 0); span(P[1], a3, a2, K.front, 1);
+      joint(W, ID, a2, turn.set(foot.tip * 1.1 - up1 * 0.7, -s * 0.06, 0)); draw(P[3], W);
     } else {
       a1.set(s * side, -0.004, 0).applyMatrix4(B); const flat = Math.max(sit, K.crouch ? 1 - on * 0.75 : 0), out1 = 1 + 0.35 * sit;
       const at = K.hip[1] + 0.02 * (1 - sit) * (K.crouch ? 0 : -1) + sit * (K.hind[2] * 0.75 + 0.012) + (K.crouch ? 0.045 * (1 - on) * (1 - sit) : 0);
       a2.set(s * side * out1, K.pawH + foot.up, -(at + foot.f)); const lean = K.heel + (1.42 - K.heel) * flat + (hop ? -0.35 * on * (1 - flat) : 0) - foot.tip * 0.75; // the heel: from upright to flat on the ground
-      a4.set(a2.x, a2.y + Math.cos(lean) * K.hind[2], a2.z + Math.sin(lean) * K.hind[2]); knee(a1, a4, K.hind[0], K.hind[1], 1, a3, 0.62 * on);
-      span(P[0], a1, a3, K.hind[0]); span(P[1], a3, a4, K.hind[1]); span(P[2], a4, a2, K.hind[2]); joint(W, ID, a2.x, a2.y, a2.z, -s * (0.08 + 0.2 * sit), foot.tip); draw(P[3], W);
+      a4.set(a2.x, a2.y + Math.cos(lean) * K.hind[2], a2.z + Math.sin(lean) * K.hind[2]); knee(a1, a4, K.hind, 1, a3);
+      span(P[0], a1, a3, K.hind, 0); span(P[1], a3, a4, K.hind, 1); span(P[2], a4, a2, K.hind, 2); joint(W, ID, a2, turn.set(foot.tip, -s * (0.08 + 0.2 * sit), 0)); draw(P[3], W);
     }
   }
   if (paws > 0) A.hands.set(hx2, hy2, hz2 - 0.01).applyMatrix4(R);
 }
 const ID = new M4();
 
+const pose = new Float64Array(5);
 function two2(A, K, S, M, stride) {
   const T = A.t, w = A.ph * 2 * PI, on = A.on * (1 - soft(0, 0.3, M.wing) * (S.v > 0.05 ? 0 : 1)), air = A.K.armPiece && M.wing > 0.9 && (Math.abs(S.pitch) > 0.05 || A.fly) ? 1 : 0, sit = soft(0, 1, M.sit), breath = Math.sin(T * 2.4) * (1 - on);
   const reach = Math.min(K.most, stride * 0.6), duty = reach / stride, nod = clamp(M.nod, 0, 1.15), sway = (K.sway ?? 0.02) * Math.sin(w) * on;
   // the three poses of the neck, one into the other
-  const lo = nod < 0.5 ? K.up : K.mid, hi = nod < 0.5 ? K.mid : K.low, t = nod < 0.5 ? soft(0, 1, nod * 2) : soft(0, 1, Math.min(1, nod * 2 - 1)), v = (i) => lo[i] + (hi[i] - lo[i]) * t;
-  const drop = -K.sitDrop * sit - (nod > 0.5 ? 0.03 * K.hip[0] * t : 0) + on * 0.02 * K.hip[0] * Math.cos(w * 2), pitch = v(4) + S.pitch - (air && K.stoop ? K.stoop : 0);
+  const lo = nod < 0.5 ? K.up : K.mid, hi = nod < 0.5 ? K.mid : K.low, t = nod < 0.5 ? soft(0, 1, nod * 2) : soft(0, 1, Math.min(1, nod * 2 - 1)); for (let i = 0; i < 5; i++) pose[i] = lo[i] + (hi[i] - lo[i]) * t;
+  const drop = -K.sitDrop * sit - (nod > 0.5 ? 0.03 * K.hip[0] * t : 0) + on * 0.02 * K.hip[0] * Math.cos(w * 2), pitch = pose[4] + S.pitch - (air && K.stoop ? K.stoop : 0);
   // the body turns about the hips
-  joint(B, ID, -sway * K.hip[2] * 2, K.hip[0] + drop + breath * 0.001, -K.hip[1], sway * 0.7, pitch, sway); joint(C, B, 0, -K.hip[0], K.hip[1]); joint(W, C, 0, 0, 0, 0, 0, 0, 1 + 0.012 * breath); draw(A.rear, W);
-  joint(W, C, 0, K.tailAt[0], -K.tailAt[1], M.wag, 0, 0); draw(A.tail[0], W);
+  joint(B, ID, by.set(-sway * K.hip[2] * 2, K.hip[0] + drop + breath * 0.001, -K.hip[1]), turn.set(pitch, sway * 0.7, sway)); joint(C, B, by.set(0, -K.hip[0], K.hip[1])); joint(W, C, NONE, NONE, swell.set(1 + 0.012 * breath, 1 + 0.012 * breath, 1)); draw(A.rear, W);
+  joint(W, C, by.set(0, K.tailAt[0], -K.tailAt[1]), turn.set(K.stoop ? sit * -0.5 : 0, M.wag, 0)); draw(A.tail[0], W);
   // the head stays where it is while the body goes on, then it is there at once
   let bob = 0; if (K.bob && !air) { const u = (A.ph * 2) % 1; bob = on * K.bob * (u < 0.62 ? 1 - (2 * u) / 0.62 : -1 + 2 * soft(0.62, 1, u)); }
-  a1.set(0, K.base[1], -K.base[0]).applyMatrix4(C); let hf = v(0) + bob, hy = v(1) + drop * (nod > 0.5 ? 1 - t : 1) + on * 0.004 * Math.sin(w * 2), hp = v(3);
-  if (nod > 1) { hp -= (nod - 1) * 0.3; } if (air || S.pitch) { a2.set(0, v(1), -v(0)).applyMatrix4(C); const e = air ? 1 : 0.6; hf += (-a2.z - hf) * e; hy += (a2.y - hy) * e; hp += S.pitch * 0.3 * e; }
-  const turn = M.look, bx = -a1.z, dx = hf - bx, yaw = turn * 0.45; joint(H, ID, a1.x - Math.sin(yaw) * dx, hy, a1.z - Math.cos(yaw) * dx, turn, hp, 0); draw(A.head, H);
-  const q = Math.hypot(dx, hy - a1.y) * 0.36, w0 = K.base[2] * D + pitch * 0.8, w1 = v(2) * D + (air ? pitch : 0); neckP[0].copy(a1); neckP[3].setFromMatrixPosition(H);
+  a1.set(0, K.base[1], -K.base[0]).applyMatrix4(C); let hf = pose[0] + bob, hy = pose[1] + drop * (nod > 0.5 ? 1 - t : 1) + on * 0.004 * Math.sin(w * 2), hp = pose[3];
+  if (nod > 1) { hp -= (nod - 1) * 0.3; } if (air || S.pitch) { a2.set(0, pose[1], -pose[0]).applyMatrix4(C); const e = air ? 1 : 0.6; hf += (-a2.z - hf) * e; hy += (a2.y - hy) * e; hp += S.pitch * 0.3 * e; }
+  const aside = M.look, bx = -a1.z, dx = hf - bx, yaw = aside * 0.45; joint(H, ID, by.set(a1.x - Math.sin(yaw) * dx, hy, a1.z - Math.cos(yaw) * dx), turn.set(hp, aside, 0)); draw(A.head, H);
+  const q = Math.hypot(dx, hy - a1.y) * 0.36, w0 = K.base[2] * D + pitch * 0.8, w1 = pose[2] * D + (air ? pitch : 0); neckP[0].copy(a1); neckP[3].setFromMatrixPosition(H);
   neckP[1].set(a1.x - Math.sin(yaw) * 0.3 * Math.cos(w0) * q, a1.y + Math.sin(w0) * q, a1.z - Math.cos(w0) * q); neckP[2].set(neckP[3].x + Math.sin(yaw) * Math.cos(w1) * q, neckP[3].y - Math.sin(w1) * q, neckP[3].z + Math.cos(yaw) * Math.cos(w1) * q);
-  const N = A.neck.length; bez(0, a2); for (let i = 0; i < N; i++) { bez((i + 1) / N, a3); span(A.neck[i], a2, a3, A.link); a2.copy(a3); }
+  const N = A.neck.length; a2.copy(a1); for (let i = 0; i < N; i++) { bez(i + 1, N, a3); span(A.neck[i], a2, a3, A.link, 0); a2.copy(a3); }
   for (let k = 0; k < 2; k++) {
-    const s = k ? 1 : -1, P = A.legs[k]; a1.set(s * K.hip[2], K.hip[0] + 0.02 * K.hip[0], -K.hip[1]).applyMatrix4(C); step(A.ph + k * 0.5, reach, duty, K.lift, on);
-    if (air) { a2.set(s * K.hip[2] * 0.8, K.hip[0] - K.leg[0] * 0.5, -K.hip[1] + K.leg[0] + K.leg[1] * 0.55).applyMatrix4(C); foot.tip = -1.3; } else a2.set(s * K.hip[2] * (1 - 0.25 * on), K.pawH + foot.up, -(K.hip[1] + 0.012 + foot.f - sit * 0.03)); if (sit > 0) a2.y += sit * K.sitDrop * 0.32;
-    knee(a1, a2, K.leg[0], K.leg[1], -1, a3); span(P[0], a1, a3, K.leg[0]); span(P[1], a3, a2, K.leg[1]); joint(W, ID, a2.x, a2.y, a2.z, -s * 0.12, foot.tip); draw(P[3], W);
+    const s = k ? 1 : -1, P = A.legs[k]; a1.set(s * K.hip[2], K.hip[0] + 0.02 * K.hip[0], -K.hip[1]).applyMatrix4(C); gait.ph = A.ph + k * 0.5; gait.reach = reach; gait.duty = duty; gait.lift = K.lift; gait.on = on; step();
+    if (air) { a2.set(s * K.hip[2] * 0.8, K.hip[0] - K.leg[0] * 0.5, -K.hip[1] + K.leg[0] + K.leg[1] * 0.55).applyMatrix4(C); foot.tip = -1.3; } else a2.set(s * K.hip[2] * (1 - 0.25 * on), K.pawH + foot.up, -(K.hip[1] + 0.012 + foot.f)); gait.least = 0;
+    if (sit > 0 && !K.stoop) { const u = soft(0.35, 1, sit); a5.copy(a1); a5.y += 0.17 * K.hip[0]; a5.z -= 0.1 * K.leg[0]; a2.lerp(a5, u); gait.least = u; } // (who sits has his legs under his feathers)
+    knee(a1, a2, K.leg, -1, a3); span(P[0], a1, a3, K.leg, 0); span(P[1], a3, a2, K.leg, 1); joint(W, ID, a2, turn.set(foot.tip, -s * 0.12, 0)); draw(P[3], W);
   }
-  for (let k = 0; k < 2; k++) { const F = K.foldAt; if (F) joint(W, C, 0, F[0], -F[1], 0, F[2]); draw(A.folds[k], F ? W : C); }
+  for (let k = 0; k < 2; k++) { const F = K.foldAt; if (F) joint(W, C, by.set(0, F[0], -F[1]), turn.set(F[2], 0, 0)); draw(A.folds[k], F ? W : C); }
   if (A.wings && M.wing > 0.03) {
     const e = soft(0, 1, M.wing), beat = Math.sin(M.beat), late = Math.sin(M.beat - 0.9), un = K.stoop && air ? K.stoop : 0;
     for (let k = 0; k < 2; k++) {
-      const s = k ? 1 : -1, W2 = A.wings[k], f = (1 - e); joint(H2, C, s * K.shoulder[1], K.shoulder[0], -K.shoulder[2], -s * 1.35 * f, un * 0 + (un ? 0 : -0.1) - f * 1.1 + (K.stoop ? K.stoop * (air ? 1 : 0.4) : 0), s * e * (0.62 * beat + 0.16), 0.55 + 0.45 * e); draw(W2[0], H2);
-      joint(W, H2, s * K.arm[0], 0, 0, -s * (0.9 * f + 0.12 * (1 - beat) * e), 0, s * e * (0.42 * late - 0.06)); draw(W2[1], W);
+      const s = k ? 1 : -1, W2 = A.wings[k], f = (1 - e); joint(H2, C, by.set(s * K.shoulder[1], K.shoulder[0], -K.shoulder[2]), turn.set(un * 0 + (un ? 0 : -0.1) - f * 1.1 + (K.stoop ? K.stoop * (air ? 1 : 0.4) : 0), -s * 1.35 * f, s * e * (0.62 * beat + 0.16)), swell.set(0.55 + 0.45 * e, 0.55 + 0.45 * e, 1)); draw(W2[0], H2);
+      joint(W, H2, by.set(s * K.arm[0], 0, 0), turn.set(0, -s * (0.9 * f + 0.12 * (1 - beat) * e), s * e * (0.42 * late - 0.06))); draw(W2[1], W);
     }
   }
 }

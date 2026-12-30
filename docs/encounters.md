@@ -80,7 +80,7 @@ beside. One in 45 s at most, the same kind after four minutes. No mark in the bo
 ## Sounds
 
 `ctx.sound?.play?.(name, x, y, z)`; metres of the world, y above the sea. The name goes into `WORDS` of `src/sound-rules.js`, which says what is
-played for it: so far sounds that were there, made higher or lower. A cat (`squeak`), a hawk (`scream`) and a rattling bin (`clank`) deserve their own.
+played for it. `cat_meow`, `cat_purr`, `hawk_cry` and `bin_rattle` were made for them (`tools/sound/funny.mjs`); the others are sounds that were there, higher or lower.
 
 Animals: `squirrel-run`, `squirrel-chatter`, `goose-hiss`, `goose-honk`, `cat-meow`, `cat-purr`, `rabbit-thump`, `rabbit-sniff`,
 `hawk-cry`, `pigeons-up`, `pigeon-coo`, `turkey-gobble`, `raccoon-chitter`, `snail-pop`,
@@ -89,3 +89,17 @@ Voices without words: `gasp`, `oh`, `hey`, `hm`, `giggle`, `breath`, `cheer`, `p
 `voice-angry`, `oof`, `pant`.
 Things: `paper-bag`, `bin-rattle`, `camera-click`, `balloon-squeak`, `applause-one`, `bonk` (a head, a lamp post, nobody hurt), `splat` (a sandwich),
 `machine-hum`, `can-drop`.
+
+## The animals' bodies
+
+`src/encounters/body.js` makes rounded pieces: `loft` lays a closed skin round a row of stations (forward, height, half width, up, down) and colours it
+point by point, `limb`, `egg`, `ear`, `blade` are shorter ways to the same. `src/encounters/animals.js` has a row for each kind (`KINDS`): lengths of the
+bones, where the joints are, the pieces. `put(kit, KINDS.x, ...)` in `props()`, `move(out, beast, S, mood, dt)` in `step()`:
+
+- `S` is where it is (`newBody()`): `gone`, the metres walked, turns the gait, `v` its speed. A foot on the ground stays where it is until it is lifted.
+- `mood` (`newMood()`): `look` (sideways), `nod` (0 up, 1 at the ground), `sit`, `paws`, `wing` (0 folded, 1 open), `beat`, `wag`.
+- `beast.fly = true` while it is in the air. `beast.mouth` and `beast.hands` are where it holds something, in the world.
+- Every piece has a finer shape for near by (`fine`: 8 m, less for those who come in a flock) and a simple one (`p.simple`), which the happenings swap.
+- Numbers with a fraction go from function to function in vectors that are there, not as arguments, so that a flock leaves next to nothing on the heap.
+
+`node tools/test_encounters.mjs animals` (one second): each stands on the ground in every pose, feet do not slide, triangles.

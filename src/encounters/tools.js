@@ -5,7 +5,9 @@ export { goTo, newBody };
 
 /** Somebody with a place of his own: S = newBody() at x, z. */
 export const bodyAt = (x, y, z, h = 0) => Object.assign(newBody(), { x, y, z, h });
-export const ahead = (S, d, right = 0) => ({ x: S.x - Math.sin(S.h) * d + Math.cos(S.h) * right, z: S.z - Math.cos(S.h) * d - Math.sin(S.h) * right });
+const before = Array.from({ length: 4 }, () => ({ x: 0.5, z: 0.5 })); let turnOf = 0;
+/** The point d m before S (four of them are given out in turn: to use at once, not to keep). */
+export function ahead(S, d, right = 0) { const q = before[(turnOf = (turnOf + 1) & 3)], s = Math.sin(S.h), c = Math.cos(S.h); q.x = S.x - s * d + c * right; q.z = S.z - c * d - s * right; return q; }
 /** Who has nothing to hold and no hat to hide under. */
 export const bare = (over = {}) => ({ bag: null, hand: null, height: 1, ...over });
 /** Person k where S is: he walks when it moves. */
