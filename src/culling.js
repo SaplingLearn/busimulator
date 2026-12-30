@@ -112,7 +112,7 @@ export async function createCulling(ctx) {
 
   // per-instance state, flattened over every batch; rebuilt when a system created later hands
   // its own batches over (api.manage)
-  let total = 0, never, band, hiddenRun, occludedNow, kindOf, kNear, kFar, kPad, wake, trisAll = 0, witness, live, starts, lives, soonest;
+  let total = 0, never, band, hiddenRun, occludedNow, kindOf, kNear, kFar, kPad, wake, trisAll = 0, witness, asked, verdict, live, starts, lives, soonest;
   const kinds = [], defNear = [], defFar = [];
   function rebuild() {
     total = 0;
@@ -128,6 +128,7 @@ export async function createCulling(ctx) {
     wake = new Float64Array(total);
     // and those that are inside it, batch by batch: all that a frame looks at until the first of the others wakes (`soonest`)
     live = new Int32Array(total); starts = new Int32Array(batches.length); lives = new Int32Array(batches.length); soonest = new Float64Array(batches.length).fill(-1);
+    asked = new Int32Array(total); verdict = new Uint8Array(total); // for which buffer (occ.epoch) it was asked whether a part is hidden, and what the answer was
     witness = new Uint8Array(total);     // which of a part's sub-boxes was in sight
     let s = 0;
     trisAll = 0;
@@ -231,7 +232,7 @@ export async function createCulling(ctx) {
     if (sameView(doOcc) && !changed && !debugTint && !tinted) same++; else same = 0;
     if (same > OCC.hideAfter + 1) { times[tn++ % times.length] = performance.now() - t0; return; }
     if (doOcc) occ.update(camera, frustum);
-    const hideAfter = OCC.hideAfter;
+    const hideAfter = OCC.hideAfter, epoch = occ.epoch;
 
     N.fill(0);
     N[2] = trisAll;
@@ -272,8 +273,11 @@ export async function createCulling(ctx) {
         if (vis && doOcc) {
           // the whole box first (cheap, and settles far cells at once), then its tight sub-boxes
           const o = i * SUB * SUB * 6;
-          if (sub !== null && occ.inSight(sub, o + witness[s] * 6)) hiddenRun[s] = 0;
-          else if (occ.boxHidden(bx, i * 6) || (sub !== null && occ.boxesHidden(sub, o, SUB * SUB, witness, s))) {
+          if (asked[s] !== epoch) {
+            asked[s] = epoch;
+            verdict[s] = !(sub !== null && occ.inSight(sub, o + witness[s] * 6)) && (occ.boxHidden(bx, i * 6) || (sub !== null && occ.boxesHidden(sub, o, SUB * SUB, witness, s))) ? 1 : 0;
+          }
+          if (verdict[s] === 1) {
             if (hiddenRun[s] < 255) hiddenRun[s]++;
             if (hiddenRun[s] >= hideAfter) {
               vis = false;
