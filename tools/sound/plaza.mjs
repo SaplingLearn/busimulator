@@ -13,7 +13,7 @@ let groups = null;
 export async function plaza({ seconds = 60, hours = 10, wet = 0.14, go: [v, up] = [0, 0], seed = 5, tables = true, drive = null, each = null }) {
   groups ??= await recipes(BANK); const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, was = globalThis.fetch;
   globalThis.fetch = async (u) => ({ ok: true, arrayBuffer: async () => /sound\/(\w+)/.exec(u)[1] });
-  const O = { count: 0 }; for (const k of ['x', 'z', 'y', 'vx', 'vz', 'hl', 'hw', 'kind', 'open']) O[k] = new Float64Array(40);
+  const O = { count: 0 }; for (const k of ['x', 'z', 'y', 'vx', 'vz', 'hl', 'hw', 'heading', 'kind', 'open']) O[k] = new Float64Array(40);
   const P = { position: { x: 0, y: up, z: 0 }, cameraYaw: 0, speed: v, flying: up > 3, flyingFast: v > 25, rideState: 0, bikePace: null, car: null, character: { phase: -1 }, groundAt: () => 0 }, clock = { hours, seconds: 0, night: hours > 19 || hours < 6 ? 1 : 0 };
   const trees = Array.from({ length: 9 }, (_, i) => ({ x: -20 + i * 5, z: 8 + (i % 3) * 5 })), happenings = { active: tables ? [{ on: true, closing: false, ev: { id: 'club-tables', at: { x: -9, z: 8 } } }] : [] };
   const ctx = { player: P, clock, obstacles: O, weather: { wet, fog: 0 }, params: new URLSearchParams(''), ground: { data: { areas: { water: [[[-900, -150, 900, -150, 900, -400, -900, -400]]], grass: [[[30, -50, 90, -50, 90, 50, 30, 50]]] }, paths: [] }, treePlan: { trees } } };
@@ -21,7 +21,7 @@ export async function plaza({ seconds = 60, hours = 10, wet = 0.14, go: [v, up] 
   const n = Math.round(seconds / STEP), curves = new Map(), cars = Array.from({ length: 4 }, (_, k) => ({ x: 200, v: 9, next: k * 7 * random(), z: 32 + (k % 2) * 3 })); let far = 0;
   for (let i = 0; i < n; i++) {
     const t = i * STEP; clock.seconds += STEP; far += v * STEP; if (up > 3) { P.position.x = 30 * Math.sin(far / v / 3); P.position.z = v * 3 * (1 - Math.cos(far / v / 3)); } else if (v) { P.position.x = Math.abs((far % 40) - 20) - 10; P.character.phase = (far / 1.5) % 1; }
-    let k = 0; const put = (kind, x, z, vx, hl) => { O.kind[k] = kind; O.x[k] = x; O.z[k] = z; O.vx[k] = vx; O.vz[k] = 0; O.hl[k] = hl; O.y[k] = 0; O.open[k] = 0; k++; };
+    let k = 0; const put = (kind, x, z, vx, hl) => { O.kind[k] = kind; O.x[k] = x; O.z[k] = z; O.vx[k] = vx; O.vz[k] = 0; O.hl[k] = hl; O.y[k] = 0; O.open[k] = 0; O.heading[k] = -Math.PI / 2; k++; };
     for (let j = 0; j < 8; j++) put(KIND.person, -6 + j * 1.7, 5 + (j % 2), 0, 0.3); put(KIND.person, ((t * 1.3) % 80) - 40, -4, 1.3, 0.3); put(KIND.person, 40 - ((t * 1.2 + 31) % 95), 3, -1.2, 0.3);
     for (const c of cars) { if (c.x > 95) { if (t < c.next) continue; c.x = -95; c.v = 6 + 6 * random(); c.next = t + 190 / c.v + 25 * random(); } c.x += c.v * STEP; put(KIND.car, c.x, c.z, c.v, 2.3); } O.count = k;
     drive?.(t, ctx, O); S.update(STEP); C.run(STEP, (stems) => { for (const [name, [l, r]] of stems) { let q = 0; for (let j = 0; j < BLOCK; j++) q += l[j] * l[j] + r[j] * r[j]; let c = curves.get(name); if (!c) curves.set(name, (c = new Float64Array(n))); c[i] += q / 12 / BLOCK; } each?.(stems, t); });

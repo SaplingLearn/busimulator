@@ -61,6 +61,12 @@ export function createEngine({ context: C, base = '/', load = (url) => fetch(url
     hit(name, level, rate = 1, pan = 0, dull = 15000, bus = 'near') {
       if (level < QUIET) return false; const b = bufferOf(name); if (!b) return false; const t = C.currentTime, v = slot(level, t); if (!v) return false; ready(v, level, pan, dull, bus, t); start(v, b, name, rate); return true;
     },
+    /** Something that is held: back comes what `let` needs to end it, or null. Nothing that merely happens takes its voice away. long: it ends by itself after so many s. */
+    hold(name, level, rate = 1, pan = 0, dull = 15000, bus = 'near', long = Infinity) {
+      if (level < QUIET) return null; const b = bufferOf(name); if (!b) return null; const t = C.currentTime, v = slot(level + 1, t); if (!v) return null; ready(v, level, pan, dull, bus, t); const src = start(v, b, name, rate); v.level = level + 1; if (long < Infinity) api.let(v, src, 0.09, long); return v;
+    },
+    /** It ends, `after` s from now, within `fade` s; src: what sounded in it then (its voice may have gone to another since). */
+    let(v, src, fade = 0.09, after = 0) { const t = C.currentTime; if (v.src !== src || v.until <= t) return; v.g.gain.setTargetAtTime(0, t + after, fade / 4); try { src.stop(t + after + fade); } catch { /* over */ } v.until = Math.min(v.until, t + after + fade); },
     /** Many short ones after each other in one voice: fill(put), put(name, seconds from now, rate). Somebody speaks. */
     phrase(fill, level, pan = 0, dull = 15000, bus = 'near') {
       if (level < QUIET || !bufferOf('syl_plain')) return false; const t = C.currentTime, v = slot(level, t); if (!v) return false; ready(v, level, pan, dull, bus, t);

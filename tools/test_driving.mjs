@@ -7,6 +7,7 @@
 //   6. on the rails: a tram pushes it off, and never runs through it
 //   in every picture: the box is in nothing that is built, touches nobody, and no vehicle drives through it
 //   5. what E does when there is no room, the hold on E, memory from picture to picture
+import { listen } from '../src/sound-cue.js';
 import { Session } from 'node:inspector';
 import { loadWorld } from './robot/world.mjs';
 import { createDriving, DRIVE } from '../src/driving.js';
@@ -92,11 +93,13 @@ let boxed = 0; const laneHere = () => (net.nearestLane(mine.x, mine.z, {}, (l) =
 run(3);
 for (const [name, x, z] of PLACES) {
   console.log(name); const k = take(x, z); if (!check(k >= 0 && player.rideState === 5, 'E takes a parked car', k >= 0 ? `no. ${k} at ${where()}` : '')) continue;
+  { const l = []; listen((what, _x, _z, n) => { if (what === 'horn') l.push(n); }); w.press('KeyH'); run(0.5); const on = car.horn && l.join() === '1'; w.release('KeyH'); run(0.1); check(on && !car.horn && l.join() === '1,0', 'H is the horn, as long as it is held', l.join()); listen(null); }
   if (!leaveBay()) { boxed++; hold(); check(car.on && drv.depth(mine.x, mine.z, mine.h) <= 0, 'boxed in: E held puts it onto the street', drv.stoppedBy); } else check(true, 'it leaves its bay'); 
   let r = drive(30, laneHere(), k % 3), again = ''; if (r.metres < 60) { boxed++; hold(); again = ', after E held'; r = drive(30, laneHere(), k % 3); } check(r.metres > 60, 'and drives round the blocks', `${r.metres.toFixed(0)} m, ${r.turns} lanes${again}, stopped at last by ${drv.stoppedBy || 'nothing'}`);
   run(3, ['KeyS'], () => mine.v <= 0); E(); run(2); let out = !car.on;
   if (!out) { hold(); E(); run(1.5); out = !car.on; }
   const px = player.position.x, pz = player.position.z, d = inBox(px - park.x[k], pz - park.z[k], park.h[k], park.hl[k], park.hw[k]);
+  if (out) { let n = 0; listen((what) => { if (what === 'horn') n++; }); w.press('KeyH'); run(0.3); w.release('KeyH'); run(0.1); check(!n && !car.horn, 'on foot H does nothing'); listen(null); }
   check(out && free(px, pz) && d > 0.3 && d < 1.6 && ob.blocked(px, pz, 0.3, KIND.player, player.position.y) < 0, 'E gets out beside it on free ground', `${d.toFixed(2)} m from the car`);
   frame(); frame(); let solid = false; for (let i = 0; i < ob.count; i++) if (ob.kind[i] === KIND.car && Math.hypot(ob.x[i] - park.x[k], ob.z[i] - park.z[k]) < 0.1) solid = true; check(solid && traffic.driven.own.n > 0, 'the car stays, solid, and the traffic knows it');
 }

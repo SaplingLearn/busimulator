@@ -30,12 +30,12 @@ export const JUST_SO = {
   humming: { sound: 'hum_tune', pause: 110, level: 0.3, far: 14, when: (w) => w.near > 0 && !w.library }, whistling: { sound: 'whistle_tune', pause: 130, level: 0.28, far: 24, when: (w) => w.near > 0 && !w.inside },
   slurping: { sound: 'slurp', pause: 45, level: 0.4, far: 12, when: (w) => w.inside && w.food && w.near > 0 }, chewing: { sound: 'chew', pause: 55, level: 0.32, far: 9, when: (w) => w.inside && w.food && w.near > 0 },
   rumbling: { sound: 'rumble', pause: 140, level: 0.34, far: 10, me: true, when: (w) => w.hours > 11 && w.hours < 12.7 && !w.air }, bored: { sound: 'bored', pause: 90, level: 0.35, far: 12, when: (w) => w.near > 0 && w.inside && w.desk },
-  wrong: { sound: 'wrong_note', pause: 40, level: 0.4, far: 45, at: 'busker', when: (w) => w.busker }, 'sad horn': { sound: 'sad_horn', pause: 75, level: 0.35, far: 70, at: 'stuck', when: (w) => w.stuck && !w.inside },
+  wrong: { sound: 'wrong_note', pause: 40, level: 0.4, far: 45, at: 'busker', when: (w) => w.busker },
 };
 /** What answers something that has just happened: at once, but each with its pause. */
 export const REACTIONS = {
   oof: { sound: 'oof', pause: 4, level: 0.5, far: 16 }, huff: { sound: 'huff', pause: 22, level: 0.45, far: 10 }, gasp: { sound: 'gasp', pause: 9, level: 0.6, far: 26 }, oooh: { sound: 'oooh', pause: 14, level: 0.6, far: 34 },
-  yelp: { sound: 'yelp', pause: 6, level: 0.6, far: 22 }, scream: { sound: 'scream', pause: 30, level: 0.55, far: 45 }, sigh: { sound: 'sigh', pause: 50, level: 0.4, far: 10 }, yay: { sound: 'yay', pause: 60, level: 0.35, far: 14 }, whoa: { sound: 'whoa', pause: 25, level: 0.5, far: 20 },
+  yelp: { sound: 'yelp', pause: 6, level: 0.6, far: 22 }, scream: { sound: 'scream', pause: 30, level: 0.55, far: 45 }, sigh: { sound: 'sigh', pause: 50, level: 0.4, far: 10 }, laugh: { sound: 'laugh', pause: 18, level: 0.45, far: 22 }, yay: { sound: 'yay', pause: 60, level: 0.35, far: 14 }, whoa: { sound: 'whoa', pause: 25, level: 0.5, far: 20 },
   hup: { sound: 'hup', pause: 6, level: 0.35, me: true }, wheee: { sound: 'wheee', pause: 35, level: 0.4, me: true }, ow: { sound: 'ow', pause: 8, level: 0.4, me: true }, boing: { sound: 'boing', pause: 3, level: 0.6, me: true },
   band: { sound: 'honk_band', pause: 25, level: 0.5, far: 42 }, offended: { sound: 'coo_huff', pause: 30, level: 0.4, far: 18 }, cheeky: { sound: 'cheeky', pause: 30, level: 0.4, far: 22 }, snort: { sound: 'snort', pause: 20, level: 0.45, far: 12, always: true },
 };
