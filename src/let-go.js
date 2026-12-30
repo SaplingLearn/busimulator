@@ -10,10 +10,12 @@ import * as THREE from 'three';
 /** Meshes under this many bytes are not worth it. */
 const LEAST = 100_000;
 const box = new THREE.Box3(), ball = new THREE.Sphere();
-const sent = new WeakSet(), leave = new WeakSet();
+const sent = new WeakSet(), leave = new WeakSet(), gone = new WeakSet();
 const empty = new Map(); // one array without entries for each type
 
 function drop(a) {
+  if (gone.has(a)) return; // (graphics that came back are sent it once more before the page starts anew)
+  gone.add(a);
   const T = a.array.constructor;
   if (!empty.has(T)) empty.set(T, new T(0));
   a.array = empty.get(T);

@@ -12,5 +12,7 @@ check(flat.attributes.position.array.length === 0 && flat.attributes.position.co
 if (!flat.boundingBox) flat.computeBoundingBox(); // as src/daynight.js asks, to know whether it is too flat to throw a shadow
 const b = flat.boundingBox; check(b.max.y - b.min.y < 0.35 && b.max.x - b.min.x === 40, 'its box is still right');
 check(Math.abs(flat.boundingSphere?.radius - Math.hypot(20, 30)) < 0.01, 'so is its ball');
+let again = true; try { for (const a of [...Object.values(flat.attributes), flat.index]) a.onUploadCallback(); } catch (e) { again = false; }
+check(again, 'sent once more, by a picture between lost graphics and the new start of the page, it does no harm');
 check(small.geometry.attributes.position.array.length > 0, 'a small one keeps its corners');
 console.log(failures ? `${failures} failed` : 'let go: all good'); process.exit(failures ? 1 : 0);
