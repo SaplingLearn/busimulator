@@ -18,7 +18,7 @@
 // No DOM use here: ground.js imports this under node (tools/test_transit.mjs).
 
 import * as THREE from 'three';
-import { baked } from './baked.js';
+import { atOnce, baked, inSteps } from './baked.js';
 import { orderTriangles, packFacing, visibleRuns } from './facing.js';
 import { drawsAreDear, sameForAll } from './multi-draw.js';
 import { FacedBatch, orderByFacing } from './faced-batch.js';
@@ -113,27 +113,21 @@ export const splitByCell = (geometry) => splitGeometry(geometry, (x, z) => cellK
  * Normals and colours made here come as floats; as 16-bit numbers (what the buildings' files hold) they take half the
  * memory, here and on the graphics card, and are exact to 1/32,000. null: leave it as it is (a colour above 1).
  */
-function slim(name, { array: a, itemSize }) {
-  if (!(a instanceof Float32Array) || itemSize !== 3 || (name !== 'normal' && name !== 'color')) return null;
-  const n = a.length / 3;
-  if (name === 'normal') {
-    const b = new Int16Array(n * 4); // the 4th is padding
-    for (let i = 0, o = 0; o < a.length; i += 4, o += 3) { b[i] = Math.round(a[o] * 32767); b[i + 1] = Math.round(a[o + 1] * 32767); b[i + 2] = Math.round(a[o + 2] * 32767); }
-    return new THREE.BufferAttribute(b, 4, true);
+function slim(name, { array: a, itemSize }) { const r = slimming(name, a, itemSize); return r && atOnce(r); }
+function slimming(name, a, itemSize) { return a instanceof Float32Array && itemSize === 3 && (name === 'normal' || name === 'color') ? slimSteps(name, a) : null; }
+function* slimSteps(name, a) {
+  const n = a.length / 3, normal = name === 'normal', size = normal ? 4 : 3, b = normal ? new Int16Array(n * 4) : new Uint16Array(a.length); // a normal's 4th is padding
+  for (let v = 0; v < n;) {
+    const e = Math.min(n, v + 60_000);
+    if (normal) for (; v < e; v++) { const i = v * 4, o = v * 3; b[i] = Math.round(a[o] * 32767); b[i + 1] = Math.round(a[o + 1] * 32767); b[i + 2] = Math.round(a[o + 2] * 32767); }
+    else { for (let i = v * 3; i < e * 3; i++) { if (!(a[i] >= 0 && a[i] <= 1)) return null; b[i] = Math.round(a[i] * 65535); } v = e; }
+    yield;
   }
-  const b = new Uint16Array(a.length);
-  for (let i = 0; i < a.length; i++) { if (!(a[i] >= 0 && a[i] <= 1)) return null; b[i] = Math.round(a[i] * 65535); }
-  return new THREE.BufferAttribute(b, 3, true);
-}
-
-/** The dear part of a batch with `facing`, ahead of it and with a pause after each part: `await sortParts(parts, breathe)`, then new ChunkedBatch(parts, ...). */
-export async function sortParts(parts, breathe) {
-  for (const p of parts) if (p.geometry.attributes.position.count > 0) { p.sorted = orderByFacing(p.geometry); await breathe(); }
-  return parts;
+  return new THREE.BufferAttribute(b, size, true);
 }
 
 export class ChunkedBatch extends FacedBatch {
-  constructor(parts, material, name = '', { facing = false, small = false, cell = CELL_SIZE } = {}) { // cell: the grid that parts[].cell counts in; small: slim() its normals and colours (not for a batch that will freeze())
+  constructor(parts, material, name = '', { facing = false, small = false, cell = CELL_SIZE, later = false } = {}) { // cell: the grid that parts[].cell counts in; small: slim() its normals and colours (not for a batch that will freeze())
     if (parts.frozen) { // ChunkedBatch.thaw()
       const f = parts.frozen, n = f.chunks.count;
       super(Math.max(1, n), f.attributes.position.array.length / f.attributes.position.itemSize, f.index ? f.index.length : 0, material);
@@ -173,9 +167,9 @@ export class ChunkedBatch extends FacedBatch {
       camera: null,   // the camera `main` is for
     };
     const sorted = [];
-    parts.forEach((p, i) => {
+    const put = (p, i) => {
       const g = p.geometry;
-      if (facing) sorted.push(p.sorted ?? orderByFacing(g));
+      if (facing) sorted.push(orderByFacing(g));
       if (!g.boundingBox) g.computeBoundingBox();
       const b = g.boundingBox;
       chunks.box.set([b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z], i * 6);
@@ -193,14 +187,25 @@ export class ChunkedBatch extends FacedBatch {
       // without culling.js: the near band of every LOD pair, everything else
       chunks.main[i] = chunks.shadow[i] = chunks.near[i] > 0 ? 0 : 1;
       g.dispose();
-    });
-    if (facing) {
-      chunks.facing = packFacing(sorted);
-      // indexed: freeze() needs them, a mesh is stored smallest in the order it was made in
-      if (indexed) { const all = new Uint8Array(indices / 3); let o = 0; for (const f of sorted) { all.set(f.group, o); o += f.group.length; } chunks.facing.group = all; }
-    }
-    if (small) for (const [k, a] of Object.entries(this.geometry.attributes)) { const b = slim(k, a); if (b) this.geometry.setAttribute(k, b); }
-    this._setChunks(chunks);
+    };
+    const steps = function* () {
+      for (let i = 0; i < n; i++) { put(parts[i], i); yield; }
+      if (facing) {
+        chunks.facing = packFacing(sorted);
+        // indexed: freeze() needs them, a mesh is stored smallest in the order it was made in
+        if (indexed) { const all = new Uint8Array(indices / 3); let o = 0; for (const f of sorted) { all.set(f.group, o); o += f.group.length; } chunks.facing.group = all; }
+      }
+      if (small) for (const [k, a] of Object.entries(this.geometry.attributes)) { const r = slimming(k, a.array, a.itemSize), b = r && (yield* r); if (b) this.geometry.setAttribute(k, b); }
+      this._setChunks(chunks);
+    }.call(this);
+    if (later) this._steps = steps; else atOnce(steps);
+  }
+
+  /** The same batch as `new`, put together a part at a time with pauses: `await ChunkedBatch.make(parts, material, name, options)`. */
+  static async make(parts, material, name, options) {
+    const batch = new ChunkedBatch(parts, material, name, { ...options, later: true });
+    await inSteps(batch._steps); batch._steps = null;
+    return batch;
   }
 
   _setChunks(chunks) {

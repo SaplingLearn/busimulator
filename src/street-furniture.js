@@ -28,7 +28,7 @@
 
 import * as THREE from 'three';
 import { baked, breathe } from './baked.js';
-import { ChunkedBatch, sortParts } from './chunks.js';
+import { ChunkedBatch } from './chunks.js';
 import { Pen, toneAt } from './furniture/shared.js';
 import { payParts, signLayout, signpostParts } from './street-signs.js';
 import { LAMP_LOOKS } from './lamp-looks.js';
@@ -289,8 +289,7 @@ if (aSwap >= 0.0) { // its close-up is drawn: this shape folds up to nothing
 totalEmissiveRadiance += max(0.0, -vGlow) * uNight * diffuseColor.rgb;
 totalEmissiveRadiance += max(0.0, vGlow) * uNight * vec3(${glowC.r.toFixed(4)}, ${glowC.g.toFixed(4)}, ${glowC.b.toFixed(4)}) * 0.8;`);
   };
-  await sortParts(parts, breathe);
-  const batch = new ChunkedBatch(parts, material, 'street-furniture', { facing: true, small: true });
+  const batch = await ChunkedBatch.make(parts, material, 'street-furniture', { facing: true, small: true });
   batch.castShadow = true;           // one draw call more; a thing without a shadow floats
   batch.userData.shadowSeen = true;
   batch.receiveShadow = true;
