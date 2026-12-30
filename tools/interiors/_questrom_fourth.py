@@ -30,7 +30,7 @@ def shell(H):
     spine.rooms(H, 4, TEAM, "team room", use="meeting room", ceil="qu_tiles", h=2.7)
     H.paint4 = spine.washrooms(H, 4)
     # ---- the graduates' centre: offices along the streets round one large room
-    main = cell("graduate centre", K, [(4.02, 10.02), (23.8, 10.02), (23.8, B), (14.0, B), (14.0, 12.5), (8.0, 12.5), (8.0, 17.4), (14.0, 17.4), (14.0, 36.28), (4.02, 36.28)], use="lounge", floor="qu_carpet", h=H2)
+    main = cell("graduate center", K, [(4.02, 10.02), (23.8, 10.02), (23.8, B), (14.0, B), (14.0, 12.5), (8.0, 12.5), (8.0, 17.4), (14.0, 17.4), (14.0, 36.28), (4.02, 36.28)], use="lounge", floor="qu_carpet", h=H2)
     for k in range(7):
         q = cell(f"office 416 W{k + 1}", K, (0.36, WEST[k] + (0.06 if k else 0), 3.9, WEST[k + 1] - (0.06 if k < 6 else 0)), **off)
         H.glass(q, main, max(q.rect[1], 10.02) + 0.1, min(q.rect[3], 36.28) - 0.1, Y + 2.5, [(min(q.rect[3], 36.28) - 0.8, 0.9, 1, q)], edge=1)
@@ -172,7 +172,7 @@ def tray(H, r):
 
 def graduates(H):
     """The large room of the graduates' centre: a counter at the door, sofas, tables, work places."""
-    I, r, rng = H.I, H.r["graduate centre"], H.b.rng("graduates")
+    I, r, rng = H.I, H.r["graduate center"], H.b.rng("graduates")
     with I.frame(r, 11.4, 27.2, 90) as f:
         f.box("qu_wood", -1.5, 0, -0.30, 1.5, 1.05, 0.30), f.box("qu_plinth", -1.55, 1.05, -0.34, 1.55, 1.09, 0.36)
     I.solid(r, (11.05, 25.6, 11.75, 28.8), 0, 1.09), I.put(r, "qu_pc", 11.3, 27.2, 270, y=1.09, loose=True), I.put(r, "qu_stool", 10.6, 27.2, 90)
@@ -239,7 +239,9 @@ def kitchen(H):
     H.lamps(r, (80.6, 83.4, 86.2, 88.6), (33.0, 35.9, 38.6), 0.95)
     r = R["kitchen"]
     for u in (93.2, 95.2):
-        I.put(r, "table_prep", u, 35.4)
+        for v in (32.9, 35.4, 37.9):
+            I.put(r, "table_prep", u, v)
+    I.put(r, "cds_cart", 94.2, 30.6, 90) if "cds_cart" in I.kit.parts else None
     I.item(r, (91.2, N - 0.70, 0, 97.4, N - 0.02, 0.84), "stainless"), I.item(r, (97.15, 32.0, 0, 97.88, 38.8, 0.84), "stainless")
     for v in (36.9, 37.85, 38.8):
         I.wall_put(r, "range_restaurant", "left", v)

@@ -20,7 +20,7 @@ SA, SB = 60.25, 119.75                                       # from its east end
 GYM3 = (61.05, 1.5, 115.2, 34.15)
 POOL = (14.45, 41.35, 37.3, 70.35)                           # ten lanes, along v
 NORTH = 87.0
-HX = (26.02, 17.3)                                           # the round stair in the fitness centre
+HX = (26.02, 17.3)                                           # the round stair in the fitness center
 ROUND_PANES = 5.27                                           # its guard upstairs: white bars with a wooden cap (every photograph), and inside of them, on the edge of the hole, panes of glass (the owner, who knows the building)
 
 
@@ -108,7 +108,7 @@ def shell(H):
     c("entrance", 0, (W, 14.6, 8.3, 17.25), h=4.6, floor="gy_black", wall="gy_white", use="waiting porch")
     c("lobby", 0, (W, 17.4, 9.4, V1), h=4.9, floor="gy_lobby", use="reception")
     c("concourse", 0, [(9.48, 18.0), P(R1, 178), *arc(R1, 178, 120.25)[1:], *arc(16.45, 120.25, 59.75), *arc(R1, 59.75, 9.06), (60.9, 19.6), (60.9, V1), (9.48, V1)], h=4.9, floor="gy_lobby", use="concourse")
-    c("fitness centre", 0, [P(15.05, t) for t in A] + [(32.5, 1.5), (52.4, 1.5), (52.4, 16.25), (41.85, 16.25), (41.85, 19.45), *arc(R0, 8.5, 24.4), *arc(R0, 155.6, 179)], h=4.9, floor="gy_blue", wall="gy_white", use="gym")
+    c("fitness center", 0, [P(15.05, t) for t in A] + [(32.5, 1.5), (52.4, 1.5), (52.4, 16.25), (41.85, 16.25), (41.85, 19.45), *arc(R0, 8.5, 24.4), *arc(R0, 155.6, 179)], h=4.9, floor="gy_blue", wall="gy_white", use="gym")
     c("training office 1", 0, (42.0, 16.4, 47.1, 19.45), h=3.0, use="office", floor="gy_tan", ceil="gy_tiles")
     c("training office 2", 0, (47.25, 16.4, 52.4, 19.45), h=3.0, use="office", floor="gy_tan", ceil="gy_tiles")
     c("fitness room A", 0, (52.55, 10.55, 60.9, 19.45), h=4.4, floor="gy_red", wall="gy_white", use="gym")
@@ -227,13 +227,13 @@ def ways(H):
     j("pool stand", "competition pool", 0.0, 9.38)
     r("pool stand", "competition pool", 0.0, glass=True)
     d("pool stand", "stand washroom", at=9.0)
-    g("fitness centre", "concourse", 17.9, 22.8, 0.0, 4.7, [(20.4, 1.7, 2)], axis=1)
-    g("fitness centre", "rotunda", 14.7, 18.9, 0.0, 4.7), g("fitness centre", "rotunda", 33.1, 37.4, 0.0, 4.7)      # to both sides of the rock
-    I.opening(H["concourse"], H["fitness centre"], at=40.2, w=2.6, h=3.0, frame="gy_white")
+    g("fitness center", "concourse", 17.9, 22.8, 0.0, 4.7, [(20.4, 1.7, 2)], axis=1)
+    g("fitness center", "rotunda", 14.7, 18.9, 0.0, 4.7), g("fitness center", "rotunda", 33.1, 37.4, 0.0, 4.7)      # to both sides of the rock
+    I.opening(H["concourse"], H["fitness center"], at=40.2, w=2.6, h=3.0, frame="gy_white")
     for n in (1, 2):
-        d("fitness centre", f"training office {n}")
+        d("fitness center", f"training office {n}")
     for n, v0, v1, at in (("A", 10.8, 16.0, 13.4), ("B", 1.9, 10.1, 7.0)):
-        g("fitness centre", f"fitness room {n}", v0, v1, 0.0, 3.2, [(at, 1.7, 2)], axis=1)
+        g("fitness center", f"fitness room {n}", v0, v1, 0.0, 3.2, [(at, 1.7, 2)], axis=1)
     j("concourse", "lift hall 0", 0.0, 3.58)
     d("lift hall 0", "men's lockers 0", at=41.0, leaf="door_steel", style="flush"), d("lift hall 0", "women's lockers 0", at=50.0, leaf="door_steel", style="flush")
     d("concourse", "first response office", at=58.0)
@@ -275,9 +275,9 @@ def stairs(H):
     rooms = tuple(H[n] for n in ("grand stair", "concourse L1", "concourse", "landing 2", "rotunda", "fitness floor"))
     H.curved("grand stair", "concourse", C, S0 + 0.35, S1 - 0.15, SB - 1.6, SA + 0.1, L1, G0, lands=(9, 18), n=27, rooms=rooms, foot=P(mid, SB - 0.5), head=P(mid, SA - 2.6))
     H.curved("concourse", "landing 2", C, S0 + 0.35, S1 - 0.15, SB - 0.1, SA + 0.1, G0, T2, lands=(10, 21), n=32, rooms=rooms, foot=P(mid, SB + 2.6), head=P(mid, SA - 2.6))
-    # the round stair of the fitness centre: half a turn round its south side, up through a round hole
-    I.round_void(H["fitness centre"], H["fitness floor"], HX, 5.35, rail=None)
-    H.curved("fitness centre", "fitness floor", HX, 3.0, 4.75, 172, 350, G0, T2, lands=(15,), n=32, wide=1.4, head=P(6.1, 361, HX))
+    # the round stair of the fitness center: half a turn round its south side, up through a round hole
+    I.round_void(H["fitness center"], H["fitness floor"], HX, 5.35, rail=None)
+    H.curved("fitness center", "fitness floor", HX, 3.0, 4.75, 172, 350, G0, T2, lands=(15,), n=32, wide=1.4, head=P(6.1, 361, HX))
     m = I.stair_runs[-1][0]
     q = [P(3.0, 350, HX), P(5.5, 350, HX), P(5.5, 372, HX), P(3.0, 372, HX)]        # a landing from its last step to the edge of the floor
     m.prism("gy_white", q, T2 - 0.3, T2 - 0.004, False)

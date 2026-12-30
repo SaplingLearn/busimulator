@@ -211,7 +211,7 @@ def school(I, b):
     P.mood()
     P.gap(mh, H[0], w=1.9), P.gap(wh, H[0], w=1.9)
     P.mood("g", "S6", 2)
-    side(0, True, (5.12, 77.3), (16.0, "office", "room", S.office, 4), (26.0, "seminar room", "best", S.seminar), (31.0, None), (37.0, None), (48.5, "reading room", "best", S.library), (61.0, "students' lounge", "best", lounge, dict(wide=True)), (66.0, "cloak room", "hall", S.hall, dict(letters=True, seat=True)), (77.3, "coffee room", "kitchen", S.shared_kitchen, 12))
+    side(0, True, (5.12, 77.3), (16.0, "office", "room", S.office, 4), (26.0, "seminar room", "best", S.seminar), (31.0, None), (37.0, None), (48.5, "reading room", "best", S.library), (61.0, "students' lounge", "best", lounge, dict(wide=True)), (66.0, "cloak room", "hall", S.hall, dict(letters=True, seat=True)), (77.3, "coffee room", "kitchen", S.shared_kitchen, dict(seats_=12, runs=1)))
     P.mood()
     side(0, False, (5.12, 26.0), (w0 - G, "lecture hall", "best", lecture, dict(wide=True)))
     side(0, False, (w1 + G, 69.4), (34.0, "store", "cellar", S.store, dict(deep=15.0)), (40.0, None), (50.0, "archive", "cellar", S.store), (55.0, "boiler room", "cellar", works), (62.0, "washroom", "bath", S.toilets, 4), (70.0, "washroom", "bath", S.toilets, 4))

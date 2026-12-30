@@ -40,7 +40,7 @@ def shell(H):
     # ---- over the garage: a passage with what is lent out, a hall before the garage's door
     store, gar = cell("equipment room", 0, (93.9, 15.4, 97.9, 24.88), use="office", floor="vinyl_grey", h=H0), cell("garage hall", 0, (94.3, 5.4, 97.9, 15.28), use="lobby", floor="qu_floor", h=H0)
     H.door(project, store, 95.3, into=store), H.door(store, gar, 95.3, into=gar)
-    # ---- the avenue: the careers office with its long hall, and the programmes' offices west of it
+    # ---- the avenue: the careers office with its long hall, and the programs' offices west of it
     hall = cell("careers hall", 0, [(42.62, 0.2), (55.5, 0.2), (55.5, 4.3), (51.2, 4.3), (51.2, 10.36), (42.62, 10.36)], use="lounge", floor="qu_carpet", h=H0)
     back = cell("careers team", 0, (24.9, 7.42, 42.5, 10.36), use="office", floor="qu_carpet", h=H1)
     H.join(hall, front, 0, 3.15), H.join(hall, back, 0, 3.15)
@@ -48,18 +48,18 @@ def shell(H):
         r = cell(f"interview {n}", 0, (a, 3.32, b, 7.3), **OFFICE)
         H.glass(r, back, a + 0.1, b - 0.1, 2.6, [(b - 0.9, 0.9, 1, r)], edge=0)
     H.glass(hall, corr, 43.0, 51.0, 2.8, [(47.0, 1.7, 2, hall)], edge=0)
-    pro = cell("programme office", 0, [(5.8, 10.22), (16.46, 10.22), (16.46, 10.48), (17.9, 10.48), (17.9, 14.28), (5.8, 14.28)], use="office", floor="qu_carpet", h=H1)
+    pro = cell("program office", 0, [(5.8, 10.22), (16.46, 10.22), (16.46, 10.48), (17.9, 10.48), (17.9, 14.28), (5.8, 14.28)], use="office", floor="qu_carpet", h=H1)
     H.glass(pro, corr, 10.6, 12.5, 2.8, [(11.55, 1.0, 1, pro)], edge=1), H.door(side, pro, 9.5, into=pro)
     for k in range(5):
         a, b = WEST[k] + (0.06 if k else 0), WEST[k + 1] - 0.06 if k < 4 else 24.15
-        r = cell(f"programme {k + 1}", 0, (a, 6.2, b, 10.1 if k < 3 else 10.36), **OFFICE)
+        r = cell(f"program {k + 1}", 0, (a, 6.2, b, 10.1 if k < 3 else 10.36), **OFFICE)
         if k == 3:
             H.door(corr, r, 19.2, into=r)
         elif k == 4:
             H.door(corr, r, 21.4, into=r)
         else:
             H.glass(r, pro, a + 0.1, b - 0.1, 2.6, [(b - 0.9, 0.9, 1, r)], edge=0)
-    sw = cell("head of programmes", 0, (0.36, 9.03, 5.68, 13.3), **OFFICE)
+    sw = cell("head of programs", 0, (0.36, 9.03, 5.68, 13.3), **OFFICE)
     H.door(pro, sw, 11.4, into=sw)
 
 
@@ -79,12 +79,12 @@ def build(H):
     for k in range(7):
         r = R[f"advising {k + 1}"]
         office(H, r, "back", k), wood(r)
-    office(H, R["advising 8"], "left", 1, a=-0.7), office(H, R["head of advising"], "left", 0, bare=("back",)), office(H, R["head of programmes"], "left", 2, bare=("front",))
+    office(H, R["advising 8"], "left", 1, a=-0.7), office(H, R["head of advising"], "left", 0, bare=("back",)), office(H, R["head of programs"], "left", 2, bare=("front",))
     for i, n in enumerate(AVENUE):
         office(H, R[f"interview {n}"], "front", i, bare=("left",) if n == "Q" else ())
     for i in range(5):
-        office(H, R[f"programme {i + 1}"], "front", i + 1)
-    for n in ("advising 8", "head of advising", "head of programmes", *(f"interview {n}" for n in AVENUE), *(f"programme {i + 1}" for i in range(5))):
+        office(H, R[f"program {i + 1}"], "front", i + 1)
+    for n in ("advising 8", "head of advising", "head of programs", *(f"interview {n}" for n in AVENUE), *(f"program {i + 1}" for i in range(5))):
         wood(R[n])
     word = lambda r, wall, at, t, y=2.42, h=0.12, w=2.4: H.words(r, wall, at, y, t, h, w, "qu_ink")
     for k, (n, ps) in enumerate(((1, ((95.9, 15.0), (95.9, 17.6))), (2, ((95.9, 21.5),)), (3, ((95.9, 25.2),)), (4, ((95.9, 29.4),)))):
@@ -168,5 +168,5 @@ def build(H):
     wood(r), desks(H, r, rng, ((27.6, 9.95), (30.6, 9.95), (35.0, 9.95), (38.0, 9.95)), 180), I.wall_put(r, "bookcase_low", "back", 33.0, tint="#74301f"), H.lamps(r, (26.4, 29.4, 32.4, 35.4, 38.4, 41.2), (8.8,), 0.8)
     r, rng = R["admissions team"], H.b.rng("admissions team")
     wood(r), desks(H, r, rng, ((83.2, 2.4), (86.0, 2.4), (83.2, 5.4), (86.0, 5.4)), 180), round_table(H, r, rng, 86.6, 8.4, 4, "qu_table_low", "qu_chair_shell", 0.86), I.wall_put(r, "bookcase_low", "back", 83.2, tint="#74301f"), I.wall_put(r, "picture_landscape", "front", 84.6, y=0.12), H.lamps(r, (82.2, 84.6, 87.0), (2.0, 5.0, 8.0), 0.8)
-    r, rng = R["programme office"], H.b.rng("programmes")
+    r, rng = R["program office"], H.b.rng("programs")
     wood(r), corner(H, r, 14.6, 13.7, 0, "#8c3a34", False), I.wall_put(r, "qu_sheets", "back", 11.8), I.put(r, "plant_floor", 17.3, 13.7, tint="#d8d2c0"), I.wall_put(r, "bookcase_low", "back", 7.2, tint="#74301f"), H.lamps(r, (7.4, 10.4, 13.4, 16.4), (12.2,), 0.85)

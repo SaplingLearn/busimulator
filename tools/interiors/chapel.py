@@ -314,7 +314,7 @@ def _narthex(I, r, gstair, cloak, landing, ways):
     for d in ways:
         I.put(r, "doormat", d.u, v0 + 0.6, 0)
     for u in (6.9, 10.5):
-        I.wall_put(r, "sconce_candle", "back", u, tint="#5A4632")
+        I.wall_put(r, "sconce_candle", "back", u, y=0.55, tint="#5A4632")       # over the camera of whoever turns round at these doors
     for v, w in ((4.95, "left"), (v0 + 1.0, "right")):
         I.put(r, "bench_wood", 3.95 if w == "left" else 13.45, v, 90 if w == "left" else 270, tint=OAK)
     I.wall_put(r, "table_console", "front", 5.1, tint=OAK)
@@ -711,7 +711,7 @@ def _lower(I, hall, small, recess, lounge, dining):
     I.wall_put(hall, "noticeboard", "right", 19.5, tint=OAK)
     I.wall_put(hall, "table_console", "right", 22.6, tint=OAK)
     I.put(hall, "flowers", 16.9, 22.6, y=0.8)
-    I.put(hall, "plant_floor", 1.3, 25.85)
+    I.put(hall, "plant_floor", 1.3, 26.1)
     I.put(hall, "plant_palm", 16.2, 25.4)
     I.wall_put(hall, "bookcase_low", "left", 24.8, tint=OAK)
     I.wall_put(hall, "exit_wall", "back", 2.0, y=0.05)

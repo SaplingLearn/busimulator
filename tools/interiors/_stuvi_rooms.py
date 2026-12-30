@@ -199,7 +199,7 @@ def furnish_lobby(I, r):
     I.solid(r, (41.35, 40.67, 42.15, 41.25), 0, 1.7)
     group(I, r, 32.65, 34.1, 90, plant=False)
     # plants in black pots
-    for u, v in ((36.5, 22.7), (36.5, 27.6), (42.0, 22.7), (42.0, 37.3), (43.0, 28.45), (43.0, 31.65), (36.55, 38.0)):
+    for u, v in ((36.5, 22.7), (36.5, 27.6), (42.0, 22.7), (42.0, 37.3), (43.0, 28.4), (43.0, 31.4), (36.55, 38.0)):
         I.put(r, "sv_plant_low", u, v, tint="#26282B")
     for u, v in ((31.35, 23.6), (31.35, 36.6), (47.5, 23.7), (47.6, 28.0), (31.35, 41.5)):
         I.put(r, "sv_dracaena", u, v, 40, tint="#26282B")
@@ -544,7 +544,7 @@ def long_study(I, r):
             for d in (-1.0, 0.0, 1.0):
                 I.put(r, "sv_chair_oval", u + 0.92 * s, 56.0 + d, 270 if s > 0 else 90, tint=SAGE)
     for u in (31.4, 32.45, 33.5, 34.55):
-        I.put(r, "dw_carrel_desk", u, 52.64, 180, tint="#C9904F", tint2="#E8E4DA"), I.put(r, "auto_chair", u, 53.42, 0, tint="#3A3C3E", loose=True)
+        I.put(r, "dw_carrel_desk", u, 52.64, 180, tint="#C9904F", tint2="#E8E4DA"), I.put(r, "auto_chair", u, 53.66, 0, tint="#3A3C3E", loose=True)
     I.wall_put(r, "auto_books", "left", 57.6, tint="#C9904F"), I.wall_put(r, "auto_board", "left", 55.4), I.wall_put(r, "auto_clock", "right", 55.6)
     I.wall_put(r, "auto_print", "right", 57.4, tint="#5D7480", tint2="#E3DBC9"), I.put(r, "sv_plant_low", 41.4, 52.8, tint="#26282B")
     downs(I, r, (32.6, 36.4, 40.0), (53.6, 57.2), part="troffer")

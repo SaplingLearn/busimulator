@@ -40,7 +40,7 @@ def furnish(H):
     I.wall_put(r, "lift_front", "front", 63.3)
     H.words(r, "NO ELEVATOR TODAY", 63.3, v0 + 0.012, 2.72, 180, 0.12, 1.7, "un_crimson")
     I.wall_put(r, "un_notices", "front", 55.9), I.wall_put(r, "un_screen_week", "back", 56.4)
-    I.put(r, "un_plant", 54.5, 32.2), I.put(r, "un_plant", 54.45, 23.75), I.put(r, "un_bins", 54.4, 25.35, 90)
+    I.put(r, "un_plant", 54.5, 32.2), I.put(r, "un_plant", 54.45, 24.05), I.put(r, "un_bins", 54.4, 25.35, 90)
     # the washrooms
     for w, near_u in (("washroom 1", 1), ("washroom 2", 0)):
         q = H.r[w]

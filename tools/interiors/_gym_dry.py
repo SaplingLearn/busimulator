@@ -240,7 +240,7 @@ def mirrors(H, r, wall, a, b, y1=2.3, floor="gy_mirror_blue"):
 
 def fitness_ground(H):
     """Machines three deep between the round stair and the glass, all looking out; weights on red rubber to the east before a wall of mirrors."""
-    I, r = H.I, H["fitness centre"]
+    I, r = H.I, H["fitness center"]
     H.paint(r.mesh, "gy_rubber", [(33.6, 1.55), (52.35, 1.55), (52.35, 16.2), (41.9, 16.2), (39.2, 12.6), (36.6, 8.6)], r.y + 0.006)
     red_disc(H, r, HX, 5.2)
     for a in (205, 235, 265):

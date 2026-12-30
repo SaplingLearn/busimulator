@@ -196,7 +196,7 @@ def court(H):
         if any(abs(u - c) < 0.5 for c in COLS_U[2:]) or u > 63.8:
             continue
         I.wall_put(r, "un_bench", "back", u, tint="#5c4238", loose=True)
-        H.seats(r, u, 62.55, 0, "un_table_two", 1, tint=TEALC if k % 3 else GREYC, top=PALE)
+        H.seats(r, u, 62.55, 180, "un_table_two", 1, tint=TEALC if k % 3 else GREYC, top=PALE)
     for k in range(13):                                    # and in the middle for four, two and round ones
         u = 33.2 + 2.45 * k
         if u < 63.5:
