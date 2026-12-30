@@ -21,7 +21,7 @@ export function read(store) {
 }
 export function write(store, s) { try { store.setItem(KEY, JSON.stringify({ music: s.music, effects: s.effects, mute: s.mute })); } catch { /* private window */ } }
 /** A slider's way to a loudness: the ear counts in steps, not in amounts. */
-export const FULL = { music: 3, effects: 2.1, ui: 1.3, fast: 0.5 }; // at the top of its slider; fast: the roar of flying fast
+export const FULL = { music: 3, effects: 2.1, ui: 1.3, fast: 0.25 }; // at the top of its slider; fast: the roar of flying fast
 export const loudness = (v) => (v <= 0 ? 0 : v ** 1.7);
 
 // ---- underfoot -----------------------------------------------------------------------------------------------------------------
@@ -114,10 +114,25 @@ export const WORDS = {
 };
 
 // ---- outdoors --------------------------------------------------------------------------------------------------------------------
-/** The wind in the ears, 0..1.5: a little always, with the gusts one sees; more over water, on roofs and high up. up: m above the ground. */
-export const breeze = (gust, up, overWater, byRiver) => (0.11 + 0.1 * gust) * (1 + 0.9 * smooth(3, 30, up) + 0.8 * overWater + 0.45 * byRiver);
+/** The wind in the ears: on a calm day next to nothing, more over water, on roofs and high up. blow: createWind(). up: m above the ground. */
+export const breeze = (blow, up, overWater, byRiver) => (0.002 + 0.065 * blow) * (1 + 0.9 * smooth(3, 30, up) + 0.8 * overWater + 0.45 * byRiver);
+/** How windy it is by the weather, 0..1: a wet night a little, a clear day not at all. */
+export const windy = (wet) => 0.5 * smooth(0.5, 1, wet);
+/**
+ * How it blows, as one hears it: long stretches of nearly nothing, and a gust when it pleases, each of another length, height and colour. On a calm
+ * day minutes lie between two, in the wet or in the air seconds. Never by a sine: the ear finds every period (the leaves one sees go by src/wind.js).
+ * update(dt, windy, air) -> blow, 0.1 .. 1.6; .tone -1..1: dark or light.
+ */
+export function createWind(random = Math.random) {
+  const between = (a, b) => a + (b - a) * random(); let t = 0, next = between(15, 90), h = 0, rise = 1, hold = 0, fall = 1, rest = 0.12, tone = 0, goal = 0;
+  const W = { blow: 0.12, tone: 0, update(dt, windy = 0, air = 0) {
+    const w = Math.max(windy, air); t += dt; if (t < 0) t = 0; rest += (0.12 + 0.35 * windy + 0.45 * air - rest) * Math.min(1, dt / 3); tone += (goal - tone) * Math.min(1, dt / 2.5);
+    const end = rise + hold + fall; if (h && t > end) { h = 0; t = 0; next = between(50 - 46 * w, 190 - 165 * w); } else if (!h && t > Math.min(next, 190 - 165 * w)) { t = 0; h = between(0.25, 0.7) * (1 + 0.7 * w) * (random() < 0.3 ? 0.5 : 1); rise = between(2, 8); hold = between(0, 4); fall = between(3, 13); goal = between(-1, 1); }
+    W.tone = tone; return (W.blow = rest + (h ? h * smooth(0, rise, t) * (1 - smooth(rise + hold, end, t)) : 0));
+  } }; return W;
+}
 /** Flying: how loud the rush is, and how fast it runs (its pitch), by m/s and m of height. */
-export const rush = (v, up) => 0.1 + 0.34 * smooth(0, 16, v) + 0.22 * smooth(16, 46, v) + 0.09 * smooth(10, 120, up);
+export const rush = (v, up) => 0.04 + 0.16 * smooth(0, 16, v) + 0.13 * smooth(16, 46, v) + 0.045 * smooth(10, 120, up);
 export const rushRate = (v) => 0.75 + 0.013 * Math.min(50, v);
 /** Birds between two songs, s: early in the morning there is one after the other, at night none. */
 export const birdsEvery = (hours, night, leaves) => (night > 0.6 || leaves <= 0 ? Infinity : (hours > 4.5 && hours < 9 ? 1.6 : hours < 17 ? 4.5 : 3.2) / clamp(leaves, 0.25, 1));

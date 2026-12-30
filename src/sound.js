@@ -13,8 +13,7 @@ import { createMusic } from './sound-music.js';
 import { createFunny, gibberish, moodOf, seedOf, voiceOf } from './sound-funny.js';
 import { createSoundGround } from './sound-ground.js';
 import { listen } from './sound-cue.js';
-import { DOORS, ERRAND, EVERY, FULL, HAPPENING, MACHINES, STAMP, WORDS, birdsEvery, breeze, doorOf, doppler, dullAt, floorOf, gears, loudness, murmurOf, near, roomOf, rush, rushRate, smooth, strideOf, vehicle } from './sound-rules.js';
-import { gustAt } from './wind.js';
+import { DOORS, ERRAND, EVERY, FULL, HAPPENING, MACHINES, STAMP, WORDS, birdsEvery, breeze, createWind, doorOf, doppler, dullAt, floorOf, gears, loudness, murmurOf, near, roomOf, rush, rushRate, smooth, strideOf, vehicle, windy } from './sound-rules.js';
 import { DRIVEN, KIND } from './obstacles.js';
 import { createFrame, frameAt } from './tram-car.js';
 import { fountainAt } from './com-plaza.js';
@@ -29,7 +28,7 @@ const hyp = (x, z) => Math.sqrt(x * x + z * z), clamp = (v, a, b) => (v < a ? a 
 export function createSound(ctx, { systems, settings, book = null, overview = null, context = null, base = import.meta.env?.BASE_URL ?? '/', doc = globalThis.document, random = Math.random }) {
   let C = context;
   if (!C) { const Make = globalThis.AudioContext ?? globalThis.webkitAudioContext; if (!Make) return null; try { C = new Make({ sampleRate: 32000, latencyHint: 'interactive' }); } catch { try { C = new Make(); } catch { return null; } } }
-  const live = !context, E = createEngine({ context: C, base, random }), music = createMusic(E), { player, clock } = ctx, season = seasonNow(ctx.params);
+  const live = !context, E = createEngine({ context: C, base, random }), music = createMusic(E), { player, clock } = ctx, season = seasonNow(ctx.params), wind = createWind(random);
   const loading = doc?.getElementById?.('loading') ?? null, V = { name: '', rate: 1, gain: 0, ref: 1, far: 1 }, world = { hours: 12, wet: 0, mist: 0, gust: 1, air: 0, inside: false };
   let earth = null, off = false, awake = true, wait = 0, t = 0, px = 0, py = 0, pz = 0, rx = 1, rz = 0, inside = false, ducked = 0, sleeping = 0, previewing = 0, now = 0;
 
@@ -167,7 +166,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   }
   const gone = new Float64Array(WALKERS); let crowdN = 0, crowdX = 0, crowdZ = 0, chat = -1, chatAt = 6, laughAt = 30;
   function people() {
-    const o = ctx.obstacles, m = murmurOf(crowdN); if (m > 0 && !inside) { const k = 1 / Math.max(1, crowdN); goes('people', 'murmur', px + (crowdX * k - px) * 0.5, pz + (crowdZ * k - pz) * 0.5, m * 0.7, 6, 30); }
+    const o = ctx.obstacles, m = murmurOf(crowdN); if (m > 0 && !inside) { const k = 1 / Math.max(1, crowdN); goes('people', 'murmur', px + (crowdX * k - px) * 0.5, pz + (crowdZ * k - pz) * 0.5, m * 0.18, 6, 30); }
     if (chat >= 0 && chat < o.count && now > chatAt && !inside && !player.flying) { chatAt = now + between(3.5, 11); chatter(o.x[chat], o.z[chat], 0.32, 2, 12); if (now > laughAt) { laughAt = now + between(25, 80); at('laugh', o.x[chat], o.z[chat], 0.3, 2, 14, vary(0.12)); } }
   }
 
@@ -193,13 +192,13 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   // ---- outdoors: wind, leaves, water, birds, crickets, signals ----------------------------------------------------------------------------------------------
   const river = { x: 0, z: 0, d: Infinity }, spring = fountainAt(-1.4, 4.4); let leaves = 0, over = false, slow = 0, birdAt = 3, tickAt = 0, sign = null, doorAjar = 0;
   function outdoors(up) {
-    const gust = world.gust, day = clock.night;
+    const { blow, tone } = wind, day = clock.night;
     if (--slow <= 0 && earth) { slow = 7; leaves = season === 'winter' ? 0 : earth.leaves(px, pz); earth.river(px, pz, river); over = river.d < 160 && earth.overWater(px, pz); sign = null; let d = 15 * 15; if (!inside && !flew) for (const h of ctx.signals?.pedHeads ?? []) { const q = (h.x - px) ** 2 + (h.z - pz) ** 2; if (q < d) { d = q; sign = h; } } }
-    const w = breeze(gust, flew ? 0 : Math.max(0, py - 1), over && !flew ? 1 : 0, 1 - smooth(20, 130, river.d)), low = inside ? 0.05 + 0.3 * doorAjar : systems.ride?.on ? 0.12 : player.car ? 0.4 : 1;
-    E.want('wind', 'air', w * low, 0.8 + 0.18 * gust, 0, inside ? 500 : 2500 + 2600 * gust); // always there, never the same
-    if (leaves > 0 && up < 25) E.want('leaves', 'leaves', leaves * (0.12 + 0.34 * gust) * low * (1 - up / 25), 0.9 + 0.12 * gust, 0.15 * Math.sin(now * 0.3), inside ? 700 : 12000);
+    const w = breeze(blow, flew ? 0 : Math.max(0, py - 1), over && !flew ? 1 : 0, 1 - smooth(20, 130, river.d)), low = inside ? 0.05 + 0.3 * doorAjar : systems.ride?.on ? 0.12 : player.car ? 0.4 : 1;
+    E.want('wind', 'air', w * low, 0.95 + 0.12 * tone, 0, inside ? 500 : 2600 + 1400 * tone);
+    if (leaves > 0 && up < 25) E.want('leaves', 'leaves', leaves * 0.09 * blow * low * (1 - up / 25), 1 + 0.12 * tone, 0.3 * tone, inside ? 700 : 12000);
     if (river.d < 75 || over) goes('river', 'river', over ? px : river.x, over ? pz : river.z, 0.5 * (1 - smooth(20, 70, up)), 9, 75); goes('fountain', 'fountain', spring[0], spring[1], 0.7 * (1 - smooth(10, 40, up)), 4, 38);
-    if (season !== 'winter' && day > 0.5) E.want('crickets', 'crickets', (0.12 + 0.3 * leaves) * smooth(0.5, 1, day) * (1 - smooth(15, 60, up)) * low, 1, 0.3, inside ? 900 : 15000);
+    if (season !== 'winter' && day > 0.5) E.want('crickets', 'crickets', (0.04 + 0.1 * leaves) * smooth(0.5, 1, day) * (1 - smooth(15, 60, up)) * low, 1, 0.3, inside ? 900 : 15000);
     if (now > birdAt) { const e = birdsEvery(clock.hours, day, leaves + 0.12); birdAt = now + (e < Infinity ? between(0.5, 1.6) * e : 5); if (e < Infinity && up < 60 && !systems.ride?.on) { const a = random() * 6.28, r = between(6, 34); at('bird', px + Math.cos(a) * r, pz + Math.sin(a) * r, 0.34 * (1 - smooth(20, 60, up)), 7, 60, vary(0.12), true); } }
     if (sign && now > tickAt) { const s = ctx.signals.crossing(sign.crossing), go = s === 'walk'; if (s) at(go ? 'walk_tick' : 'walk_wait', sign.x, sign.z, go ? 0.9 : 0.45, 2.5, 15, 1, true); tickAt = now + (go ? 0.17 : s === 'flash' ? 0.5 : 1.05); }
   }
@@ -277,7 +276,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   function round(dt) {
     const p = player.position, y = player.cameraYaw; px = p.x; py = p.y; pz = p.z; rx = Math.cos(y); rz = -Math.sin(y); inside = systems.interiors?.mode === 'inside' || !!systems.interiors?.inside;
     if (first) { first = false; lx = px; ly = py; lz = pz; } earth ??= ctx.ground?.data ? createSoundGround({ data: ctx.ground.data, trees: ctx.ground.treePlan?.trees, surface: ctx.surface }) : null;
-    world.hours = clock.hours; world.wet = ctx.weather?.wet ?? 0; world.mist = ctx.weather?.fog ?? 0; world.gust = gustAt(clock.seconds, px); world.inside = inside; music.update(world);
+    world.hours = clock.hours; world.wet = ctx.weather?.wet ?? 0; world.mist = ctx.weather?.fog ?? 0; world.gust = 0.8 + 0.5 * wind.update(dt, windy(world.wet), player.flying ? 1 : 0.5 * smooth(8, 50, py)); world.inside = inside; music.update(world);
     if (paused()) return; if (ducked !== t) { t = ducked; } E.level('bed', now < ducked ? 0.62 : 1, now < ducked ? 0.25 : 0.9);
     if (inside && now > countAt) { countAt = now + 1; const c = systems.interiors?.insiders?.info; peopleIn = c ? c.near + c.far * 0.6 : 0; } else if (!inside) peopleIn = 0;
     E.begin(); const up = self(dt); high = inside || systems.ride?.on ? 0 : player.flying ? up : py > 3 ? py : 0; traffic(dt); people(); trolleys(dt); outdoors(up); indoors(); arena(); events(); pages(); funny(dt); E.end();
