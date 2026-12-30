@@ -382,12 +382,8 @@ function setQuality(name, explicit) {
   steady?.reset(); if (steady) steady.changed = false;
   resize();
   applyQuality();
-  changeShaderLevel(levelOf(name), renderer, () => { // the pictures go on with the old ones until the driver has the new ones ready
-    const was = renderer.getRenderTarget();
-    renderer.setRenderTarget(target); renderer.compile(scene, camera);
-    systems.interiors?.askShaders();
-    renderer.setRenderTarget(was);
-  });
+  const compile = (o) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile(o, camera, scene); renderer.setRenderTarget(was); };
+  changeShaderLevel(levelOf(name), renderer, [[scene, compile], ...(systems.interiors?.shaderSteps() ?? [])]); // the pictures go on with the old ones until the driver has the new ones ready
 }
 /** Fewer or more pixels, details nearer or further: what src/steady.js decided. Before a picture, never after: resize() empties the canvas. */
 function keepSteady() { steady.changed = false; resize(); setReach(reach); }

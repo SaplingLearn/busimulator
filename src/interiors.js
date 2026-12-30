@@ -301,9 +301,9 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   function warm(I) {
     if (warmed) return;
     warmed = true;
-    askShaders(I);
+    askShaders(I, inner);
   }
-  function askShaders(I) {
+  function askShaders(I, what) {
     const seen = I.group.visible, was = renderer.getRenderTarget(), haze = inner.fog;
     renderer.setRenderTarget(target()); // the program depends on where it draws: for the screen it would be another, that no picture uses
     inner.fog = CLEAR;
@@ -311,7 +311,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     lights(0);
     inner.children.push(player.object);
     renderer.clippingPlanes = UNCUT;
-    panes.warm(() => renderer.compile(inner, camera));
+    panes.warm(() => renderer.compile(what, camera, inner));
     renderer.clippingPlanes = NONE;
     inner.children.pop();
     inner.fog = haze; renderer.setRenderTarget(was);
@@ -972,7 +972,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
 
   return {
     /** The programs of the insides, once there are any: another preset has others (src/shader-level.js). */
-    askShaders() { const h = warmed && [...houses.values()].find((x) => x.inside?.group); if (h) askShaders(h.inside); },
+    shaderSteps() { const h = warmed && [...houses.values()].find((x) => x.inside?.group); return h ? [inner, player.object].map((root) => [root, (o) => askShaders(h.inside, o)]) : []; },
     /** After the player moved, before the camera's frustum is worked out. */
     update(dt) {
       dtNow = dt;

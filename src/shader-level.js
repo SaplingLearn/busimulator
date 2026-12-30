@@ -13,8 +13,8 @@
 //
 //   levelOf(preset)                 0 .. 2
 //   setShaderLevel(n)               from now on; materials already drawn change at their next picture
-//   changeShaderLevel(n, renderer, ask)   the same without a stop: the new programs are asked for first, and what is there goes on
-//                                   being drawn until they are ready. ask() has the renderer compile what is in view. Resolves true once changed
+//   changeShaderLevel(n, renderer, steps)   the same without a stop: the new programs are asked for first, a material a turn, and
+//                                   what is there goes on being drawn until they are ready. Resolves true once changed
 import * as THREE from 'three';
 
 const LEVEL = { low: 0, medium: 1 };
@@ -54,21 +54,39 @@ Object.defineProperty(THREE.Material.prototype, 'customProgramCacheKey', {
 function touch() { for (const ref of made) { const m = ref.deref(); if (m) m.needsUpdate = true; else made.delete(ref); } }
 export function setShaderLevel(n) { if (n !== shaderLevel.value) { shaderLevel.value = n; touch(); } }
 
+/** The meshes under `root` that need a program of their own, one for each. */
+function samples(root) {
+  const seen = new Set(), out = [];
+  root.traverse((o) => {
+    if (!o.material) return;
+    const all = Array.isArray(o.material) ? o.material : [o.material];
+    const key = `${all.map((m) => m.id)}/${!!o.isBatchedMesh}${!!o.isInstancedMesh}${!!o.instanceColor}${!!o.isSkinnedMesh}${o.receiveShadow}/${Object.keys(o.geometry?.attributes ?? {})}`;
+    if (!seen.has(key)) { seen.add(key); out.push(o); }
+  });
+  return out;
+}
+
 let turn = 0;
-export async function changeShaderLevel(n, renderer, ask, patience = 60_000) {
-  const mine = ++turn, was = shaderLevel.value;
+/** steps: [root, compile(object)] pairs; compile has the renderer make the programs of one object, for the target it is drawn to. */
+export async function changeShaderLevel(n, renderer, steps, patience = 60_000) {
+  const mine = ++turn, was = shaderLevel.value, waiting = new Set(), rest = () => new Promise((ok) => { setTimeout(ok, 16); });
   if (n === was) return true;
-  // three.js keeps every program a material has had: it is made to ask for the new ones, then given its old one back
-  shaderLevel.value = n; touch();
-  const waiting = [];
-  try {
-    ask();
-    for (const ref of made) { const m = ref.deref(), p = m && renderer.properties.get(m).currentProgram; if (p && !waiting.includes(p)) waiting.push(p); }
-  } finally { shaderLevel.value = was; touch(); }
-  for (const end = performance.now() + patience; waiting.length && performance.now() < end;) {
-    while (waiting.length && waiting.at(-1).isReady()) waiting.pop();
-    if (waiting.length) await new Promise((ok) => { setTimeout(ok, 50); });
+  // three.js keeps every program a material has had: each is made to ask for its new one, then given its old one back
+  for (const [root, compile] of steps) for (const o of samples(root)) {
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    if (!mats.some((m) => known.has(m) && !plain(m))) continue;
+    const again = () => { for (const m of mats) m.needsUpdate = true; };
+    shaderLevel.value = n; again();
+    try { compile(o); for (const m of mats) { const p = renderer.properties.get(m).currentProgram; if (p) waiting.add(p); } } finally { shaderLevel.value = was; again(); }
+    await rest();
     if (mine !== turn) return false; // another change has been asked for meanwhile
+  }
+  // One a turn: the first question to a program waits for the driver where it cannot say whether it is ready (no KHR_parallel_shader_compile,
+  // then isReady() is always true), and even for a ready one it takes a moment. All in one picture would be the stop this is to avoid.
+  for (const end = performance.now() + patience; waiting.size && performance.now() < end;) {
+    for (const p of waiting) if (p.isReady()) { waiting.delete(p); p.getUniforms(); break; }
+    await rest();
+    if (mine !== turn) return false;
   }
   setShaderLevel(n);
   return true;

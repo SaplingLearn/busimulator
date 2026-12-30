@@ -223,7 +223,7 @@ void main() {
         #if GLASS_LEVEL > 1
         : glassBehind(a, w, vec3(0.0), vec3(0.0), vec3(0.0), vColor, vec3(0.0));
         #else // the light of the room alone: more of it above, less toward the sides
-        : vColor * (0.42 + 0.5 * smoothstep(0.0, 1.0, (w.at.y - w.rect.y) / max(w.rect.w - w.rect.y, 0.1))) * (1.0 - 0.3 * abs(2.0 * (w.at.x - w.rect.x) / max(w.rect.z - w.rect.x, 0.1) - 1.0));
+        : vColor * vec3(0.62, 0.45, 0.28) * (0.42 + 0.5 * smoothstep(0.0, 1.0, (w.at.y - w.rect.y) / max(w.rect.w - w.rect.y, 0.1))) * (1.0 - 0.3 * abs(2.0 * (w.at.x - w.rect.x) / max(w.rect.z - w.rect.x, 0.1) - 1.0));
         #endif
       // the reveal catches a little of it
       room = mix(room, vColor * vec3(0.21, 0.165, 0.12) * (1.0 - 0.45 * w.deep), w.side);
