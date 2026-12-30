@@ -158,7 +158,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   const movers = new Float64Array(1 + PEOPLE.movers * 4);
   const addMover = (x, z, vx, vz) => { if (movers[0] >= PEOPLE.movers) return; const o = 1 + movers[0]++ * 4; movers[o] = x; movers[o + 1] = z; movers[o + 2] = vx; movers[o + 3] = vz; };
   people.setMovers(movers);
-  people.setKeep(Float32Array.from(all.flatMap((e) => keepOf(e.ev)).flat()));
+  const keep = all.flatMap((e) => keepOf(e.ev)); people.setKeep(Float32Array.from(keep.flat()));
 
   // ---- what an event's step() writes to ------------------------------------------------------------------------------
   let cur = null, stepDt = 0;
@@ -281,7 +281,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       if (want && e.closing) takeDown(e);
       if (want && !e.on) setUp(e, quick);
       else if (!want && e.on && !e.closing) { if (quick) takeDown(e); else { e.closing = true; e.since = 0; e.folk.forEach((f, i) => { if (f.p.moves && f.is === HERE) leadTo(f, f.x, f.z); f.is = GOING; f.gone = f.way.long ? -i * 1.3 : 1e9; }); } }
-      if (e.on && (e.things.length || e.folk.length)) any = true;
+      if (e.on && (e.things.length || e.folk.length || e.ev.encounter)) any = true;
     }
     for (const e of all) if (e.ev.remark) remark(e, px, pz, hours, day);
     if (any) {
@@ -313,7 +313,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   }
 
   return {
-    update, batch, pocket, lay,
+    update, batch, pocket, lay, /** Discs where something goes on at some time of the week: [x, z, r]. */ keep,
     /** Something is said without having been asked: { who, line, note? } as long as the player stays within r of x, z. */
     say(s, x, z, r = 6) { card.say(s.who ?? '', s.line, s.note ?? '', { x, z, r }); },
     list: () => all.map(({ ev, on }) => ({ id: ev.id, title: ev.title, x: ev.at.x, z: ev.at.z, open: !!ev.open(ctx.clock.hours, ctx.clock.day ?? 3), here: on })),

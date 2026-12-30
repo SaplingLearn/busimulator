@@ -2734,8 +2734,8 @@ const POSE_FADE = 0.35;                // s to blend between idle poses
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 /** Idle poses the player character can be put in (setPose). */
-export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride', 'sitStep'];
-const IDLE_FN = { stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait(p, t % 8), phone: (p, t) => posePhone(p, t % 6), sit: (p, t) => poseSit(p, t % 4), sitStep: (p, t) => poseSitStep(p, t % 4) };
+export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride', 'sitStep', 'wave', 'give', 'cheer', 'point'];
+const IDLE_FN = { stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait(p, t % 8), phone: (p, t) => posePhone(p, t % 6), sit: (p, t) => poseSit(p, t % 4), sitStep: (p, t) => poseSitStep(p, t % 4), wave: (p, t) => poseWave(p, t % 2), give: (p, t) => poseGive(p, t % 4), cheer: (p, t) => poseCheer(p, t % 2), point: (p, t) => posePoint(p, t % 8) };
 
 /**
  * One detailed, CPU-animated person (the player). Synchronous; no files.

@@ -22,6 +22,7 @@ import { EVENTS } from './happenings/all.js';
 import { createDriving } from './driving.js';
 import { createTramRide } from './tram-ride.js';
 import { createErrands } from './errands/index.js';
+import { createEncounters } from './encounters/index.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
 import { createForest } from './trees/forest.js';
@@ -119,10 +120,11 @@ export async function* startRest(ctx) {
   yield ['people', people];
   ctx.ride = createTramRide(ctx, { people });
   yield ['ride', ctx.ride]; // the player and others in the trolleys
-  const errands = createErrands(ctx, { people }), happenings = createHappenings(ctx, { people, events: [...EVENTS, ...errands.events] });
-  errands.setVoice(happenings.say);
+  const errands = createErrands(ctx, { people }), encounters = createEncounters(ctx, { people, errands }), happenings = createHappenings(ctx, { people, events: [...EVENTS, ...errands.events, ...encounters.events] });
+  errands.setVoice(happenings.say); encounters.attach(happenings);
   yield ['happenings', happenings]; // club tables and whatever else goes on
   yield ['errands', errands]; // small jobs for people on the campus; their places are events too
+  yield ['encounters', encounters]; // what happens to the player: src/encounters/
   standTrees(ground.treePlan.trees, ctx.decks); // on the bank: on its slope
   if (ctx.renderer.render) { // (not where the world is baked: the trees' pictures need a graphics card)
     const beyond = ctx.beyond = await createBeyond(ctx, outside); // the town round the map; its trees stand in the same forest
