@@ -18,6 +18,7 @@ import { transitClock } from './transit.js';
 import { startFirst, startRest } from './world-start.js';
 import { setBreath } from './baked.js';
 import { createLoading } from './loading.js';
+import './ui.css'; // docs/ui.md
 import { createMenu } from './menu.js';
 import { createPassport } from './passport.js';
 import { createPassportBook } from './passport-book.js';
