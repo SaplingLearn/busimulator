@@ -2,8 +2,8 @@
 
 Nothing here is built yet. `mockup.html` shows how it would look: open it in a browser, `B` opens and closes the passport,
 `1` to `5` and the arrow keys do the rest. The strip at its foot switches between a first visit, a passport under way, a finished
-district, the notice in the game, and light panels instead of dark ones. The look is one set of properties at the top of its
-style sheet, so the menu's tokens (`src/ui.css`, once they are there) can take their place. Pictures: `pictures/`. The numbers in it are an example, the stamps, places, events and hours are the
+district, the notice in the game, and light panels instead of dark ones. It is built on the names of `src/ui.css` (branch
+of the menu, 03bc7237), so the look the owner chooses changes it in one place. It adds one name: `--ui-mark`, what one has reached. Pictures: `pictures/`. The numbers in it are an example, the stamps, places, events and hours are the
 game's own. Encounters, secrets and records in it are placeholders until they are built.
 
 ## What there is today
