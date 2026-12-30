@@ -39,6 +39,8 @@ import { lineOf, way, wayIds } from './ways.js';
 const LAND = 'land';                 // in a profile: as high as the ground there
 export const KERB = 0.15;            // READ: city standard, 6 in
 export const STEP = 3;               // metres between stations (a long even ramp: `step`)
+/** What on() fills, with its numbers in place from the start: one that gets them later makes a new object of each. */
+const place0 = () => ({ hit: false, s: 0.5, u: 0.5, top: 0.5, i: 0, t: 0.5, road: false, y: 0.5 });
 const SMOOTH = 1e-6;
 const SLIT = 0.15;                   // m: how far beyond its edge a deck still carries whoever comes from another beside it
 
@@ -295,7 +297,7 @@ export function createDecks(g) {
     return down < 3 && down < up;
   };
 
-  const q = { hit: false }, walk = legs.filter((l) => !l.closed);
+  const q = place0(), walk = legs.filter((l) => !l.closed);
   // which of them can lie at a place at all, by squares: over most of the campus none does, and heights are asked for
   // hundreds of times a picture
   const SQ = 24, ROOM = SLIT + 3, NONE = [];
@@ -383,7 +385,7 @@ export function createDecks(g) {
   }
 
   /** Is this point of the map on another leg at about the same height? (then no parapet between them) */
-  const o2 = {};
+  const o2 = place0();
   function joined(l, x, z, y, tol = 0.6) {
     for (const m of legs) { if (m === l || m.closed !== l.closed) continue; on(m, x, z, 0, o2); if (o2.hit && Math.abs(o2.top - y) < tol) return true; }
     return false;
