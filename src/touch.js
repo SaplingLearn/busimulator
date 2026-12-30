@@ -38,6 +38,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const OWN = [
   [/^Flying /, { say: '', acts: [] }], // (up, down and land stand there anyway)
   [/^You can fly now/, { say: 'You can fly now: outdoors, on foot, tap Fly', acts: [] }],
+  [/^↑ ↓ choose a floor/, { say: 'Tap a floor', acts: [] }], // (the list in the lift: src/lift-panel.js)
 ];
 /**
  * A line for the keyboard taken apart: { say: what is only read, acts: [{ code, label, hold }] }.

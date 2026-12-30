@@ -33,7 +33,7 @@ let lines = 0;
 for (const f of files(path.join(ROOT, 'src'))) for (const m of fs.readFileSync(f, 'utf8').matchAll(/(['`])((?:[ERF] · |[^'`\n]* · (?:[ERF] · |[ERF] |hold [ERF]: |[ERF]: ))(?:(?!\1).)+)\1/g)) {
   if (process.argv.includes('--lines')) console.log(path.basename(f), '|', m[2]);
   const text = m[2].replace(/\$\{[^}]*\}/g, 'say something'), h = readHint(text); lines++;
-  assert.ok(h.acts.length || !h.say || /tap/.test(h.say), `${path.basename(f)}: "${text}" gives nothing to press`);
+  assert.ok(h.acts.length || !h.say || /tap/i.test(h.say), `${path.basename(f)}: "${text}" gives nothing to press`);
   for (const w of [h.say, ...h.acts.map((a) => a.label)]) assert.ok(!/\b(E|R|F|W|Shift|Space|Tab|Esc)\b|[↑↓←→]/.test(w), `${path.basename(f)}: "${w}" speaks of a key`);
 }
 assert.ok(lines >= 10, `only ${lines} lines found: did the hints change their form?`);

@@ -29,3 +29,7 @@ body.touch #say { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 26px); l
   #touch .line { bottom: calc(var(--thumb) + 178px); max-width: calc(100vw - 32px); } #touch .side { max-width: 58vw; }
   body.touch #say { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 178px); left: 12px; right: 12px; }
 }
+/* the list in a lift: as high as there is room, pushed with the finger, a floor is tapped */
+body.touch #lift { --row: 44px; top: 66px; right: max(12px, env(safe-area-inset-right)); transform: none; }
+body.touch #lift .sight { max-height: calc(100vh - 66px - 5.6em - max(16px, env(safe-area-inset-bottom))); overflow-y: auto; touch-action: pan-y; mask-image: none; scrollbar-width: none; overscroll-behavior: contain; } body.touch #lift ol { transform: none; }
+body:has(#lift:not([hidden])) #touch .tell.look { display: none; }
