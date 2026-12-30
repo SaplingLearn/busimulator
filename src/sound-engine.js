@@ -13,7 +13,7 @@ import { LIMIT } from './sound-rules.js';
 const WANTS = 64, QUIET = 0.004;
 export function createEngine({ context: C, base = '/', load = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.arrayBuffer(); }), random = Math.random }) {
   const gain = (to, v = 1) => { const g = C.createGain(); g.gain.value = v; g.connect(to); return g; };
-  const guard = C.createDynamicsCompressor(); guard.threshold.value = -9; guard.knee.value = 6; guard.ratio.value = 12; guard.attack.value = 0.003; guard.release.value = 0.2; guard.connect(C.destination); // nothing gets louder than this
+  const guard = C.createDynamicsCompressor(); guard.threshold.value = -9; guard.knee.value = 6; guard.ratio.value = 12; guard.attack.value = 0.003; guard.release.value = 0.2; { const last = C.createGain(); last.gain.value = 0.9; guard.connect(last); last.connect(C.destination); } // nothing gets louder than this
   const out = gain(guard, 0), game = gain(out), effects = gain(game), bed = gain(effects), ui = gain(out), music = gain(game);
   const buses = { bed, near: effects, ui }, files = new Map(), last = new Map();
   const voice = () => { const pan = C.createStereoPanner(), g = gain(pan, 0), dull = C.createBiquadFilter(); dull.type = 'lowpass'; dull.Q.value = 0.4; dull.connect(g); return { pan, g, dull, bus: null, src: null, key: '', name: '', level: 0, until: 0 }; };

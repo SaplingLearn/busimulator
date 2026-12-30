@@ -6,6 +6,6 @@ export const GROUPS = {
     air_brake bus_door bus_kneel tram_roll tram_motor tram_brake tram_bell tram_door tram_chime walk_tick walk_wait air leaves river fountain bird wings goose squirrel crickets talk laugh breath murmur bark
     ui_click ui_open ui_close stamp gift errand_take errand_step errand_done page sit`),
   air: w('wind_fly wind_fast fly_up fly_burst fly_turn cheat'),
-  inside: w(`step_tile step_wood step_carpet step_soft squeak door_slide gate_open lift_door lift_ride lift_arrive room_quiet room_air hum washer treadmill coffee dishes typing copier ball clank pool splash fire clock practice organ`),
+  inside: w(`step_tile step_wood step_carpet step_soft squeak door_slide lift_door lift_ride lift_arrive room_quiet room_air hum washer treadmill coffee dishes typing copier ball clank pool splash fire clock practice organ`),
   events: w('crowd cheer claps whistle goal_horn skates puck guitar brass alarm clapper egg film megaphone'),
 };

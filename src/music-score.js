@@ -53,7 +53,7 @@ export function levels(w, out) {
   out.high = (0.4 * m + 0.35 * d + 0.12 * e + 0.2 * n) * (1 - 0.8 * mist) * (0.75 + 0.25 * gust) + 0.45 * air; // glints of a clear day, more in a gust
   out.wide = air;
   out.dull = (w.inside ? 900 : 9500 - 6000 * mist * (1 - air)) ;
-  out.gain = w.inside ? 0.62 : 1;
+  out.gain = (w.inside ? 0.62 : 1) * (1 + 0.9 * (w.air ?? 0)); // (up there the wind is louder too)
   return out;
 }
 export function barOf(n, w, put) {

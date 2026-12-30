@@ -21,6 +21,7 @@ export function read(store) {
 }
 export function write(store, s) { try { store.setItem(KEY, JSON.stringify({ music: s.music, effects: s.effects, mute: s.mute })); } catch { /* private window */ } }
 /** A slider's way to a loudness: the ear counts in steps, not in amounts. */
+export const FULL = { music: 3, effects: 2.1, ui: 1.3, fast: 0.5 }; // at the top of its slider; fast: the roar of flying fast
 export const loudness = (v) => (v <= 0 ? 0 : v ** 1.7);
 
 // ---- underfoot -----------------------------------------------------------------------------------------------------------------
@@ -79,7 +80,7 @@ export const SILENT = { // furniture somebody might expect here, and why not
 /** hold: [sound, how loud, heard from m]; hits: [sound, how loud, heard from m, least and most s between two]; timed: src/sound.js has the moment from the event itself. */
 export const HAPPENING = {
   'club-tables': { hold: [['murmur', 0.5, 34]], hits: [['talk', 0.35, 16, 3, 8], ['laugh', 0.25, 22, 12, 30]] },
-  busker: { hold: [['guitar', 0.75, 48]], hits: [['claps', 0, 1, 99, 99]] },
+  busker: { hold: [['guitar', 0.75, 48]] },
   eggdrop: { hold: [['murmur', 0.22, 24]], timed: 'the egg lands, and they cheer or not' },
   census: { hits: [['squirrel', 0.3, 18, 6, 15]] },
   filmcrew: { timed: 'the clapper before each take, and somebody calls' },
@@ -101,11 +102,18 @@ export const ERRAND = { book: 'page', coffee: 'dishes', dog: 'bark', 'first-day'
 /** What the passport keeps (KINDS in src/passport.js). */
 export const STAMP = { place: 'stamp', gift: 'gift', event: 'stamp', errand: 'errand_done' };
 
+/** ctx.sound.play(name, x, y, z): what others may ask for by a word of their own, [sound, how loud, pitch, heard from m]. Every sound of the bank can be asked
+ *  for by its own name too; a name that is neither is silent. New words (docs/encounters.md): a line here. */
+export const WORDS = {
+  dog: ['bark', 0.5, 1, 35], 'small-dog': ['bark', 0.4, 1.35, 30], goose: ['goose', 0.6, 1, 42], duck: ['goose', 0.4, 1.4, 30], turkey: ['goose', 0.5, 0.75, 38], gull: ['goose', 0.35, 1.7, 45], pigeon: ['wings', 0.45, 1, 25], sparrow: ['wings', 0.25, 1.7, 16], squirrel: ['squirrel', 0.4, 1, 22], bird: ['bird', 0.4, 1, 60], flutter: ['wings', 0.5, 1, 30],
+  voice: ['talk', 0.7, 1, 18], laugh: ['laugh', 0.45, 1, 20], cheer: ['cheer', 0.5, 1, 45], gift: ['gift', 0.5, 1, 20], bell: ['bike_bell', 0.5, 1, 25], whistle: ['whistle', 0.4, 1, 40], page: ['page', 0.4, 1, 10], bump: ['car_bump', 0.4, 1, 30], splash: ['splash', 0.5, 1, 25],
+};
+
 // ---- outdoors --------------------------------------------------------------------------------------------------------------------
 /** The wind in the ears, 0..1.5: a little always, with the gusts one sees; more over water, on roofs and high up. up: m above the ground. */
-export const breeze = (gust, up, overWater, byRiver) => (0.2 + 0.16 * gust) * (1 + 0.9 * smooth(3, 30, up) + 0.8 * overWater + 0.45 * byRiver);
+export const breeze = (gust, up, overWater, byRiver) => (0.11 + 0.1 * gust) * (1 + 0.9 * smooth(3, 30, up) + 0.8 * overWater + 0.45 * byRiver);
 /** Flying: how loud the rush is, and how fast it runs (its pitch), by m/s and m of height. */
-export const rush = (v, up) => 0.16 + 0.5 * smooth(0, 16, v) + 0.3 * smooth(16, 46, v) + 0.12 * smooth(10, 120, up);
+export const rush = (v, up) => 0.1 + 0.34 * smooth(0, 16, v) + 0.22 * smooth(16, 46, v) + 0.09 * smooth(10, 120, up);
 export const rushRate = (v) => 0.75 + 0.013 * Math.min(50, v);
 /** Birds between two songs, s: early in the morning there is one after the other, at night none. */
 export const birdsEvery = (hours, night, leaves) => (night > 0.6 || leaves <= 0 ? Infinity : (hours > 4.5 && hours < 9 ? 1.6 : hours < 17 ? 4.5 : 3.2) / clamp(leaves, 0.25, 1));

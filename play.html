@@ -101,7 +101,7 @@
       #menu-quality input:checked + span { color: #fff; background: var(--green); }
       #menu-set p { min-height: 1.35em; margin: 8px 0 22px; }
       #menu-turn { display: flex; align-items: center; gap: 18px; margin: 0 0 22px; font-weight: 700; } #menu-look { flex: 1; min-width: 0; height: 32px; margin: 0; accent-color: var(--green); cursor: pointer; }
-      #menu-sound { display: grid; gap: 4px; margin: 0 0 22px; font-weight: 700; } #menu-sound label { display: flex; align-items: center; gap: 18px; min-height: 32px; } #menu-sound input[type="range"] { flex: 1; min-width: 0; height: 32px; margin: 0; accent-color: var(--green); cursor: pointer; } #menu-sound input[type="checkbox"] { width: 18px; height: 18px; margin: 0 -8px 0 0; accent-color: var(--green); }
+      #menu-sound { display: grid; gap: 4px; margin: 0 0 22px; font-weight: 700; } #menu-sound label { display: flex; align-items: center; gap: 18px; min-height: 32px; } #menu-sound span { min-width: 3.9em; } #menu-sound input[type="range"] { flex: 1; min-width: 0; height: 32px; margin: 0; accent-color: var(--green); cursor: pointer; } #menu-sound input[type="checkbox"] { width: 18px; height: 18px; margin: 0 -8px 0 0; accent-color: var(--green); }
       #menu-who { display: flex; align-items: center; gap: 18px; }
       #menu-who svg { display: block; width: 84px; }
       #loading section button { min-height: 46px; padding: 5px 18px 0; font-weight: 700; color: #fff; background: var(--ink); }
@@ -197,7 +197,7 @@
         </fieldset>
         <p id="menu-graphics" aria-live="polite"></p>
         <label id="menu-turn">Look speed <input id="menu-look" type="range" min="0.3" max="2.5" step="0.1" value="1" /></label>
-        <div id="menu-sound"><label>Music <input id="menu-music" type="range" min="0" max="1" step="0.05" value="0.35" /></label><label>Effects <input id="menu-effects" type="range" min="0" max="1" step="0.05" value="0.6" /></label><label><input id="menu-mute" type="checkbox" /> No sound</label></div>
+        <div id="menu-sound"><label><span>Music</span><input id="menu-music" type="range" min="0" max="1" step="0.05" value="0.35" /></label><label><span>Effects</span><input id="menu-effects" type="range" min="0" max="1" step="0.05" value="0.6" /></label><label><input id="menu-mute" type="checkbox" /> No sound</label></div>
         <div id="menu-who"><div id="menu-photo"></div><button id="menu-character" type="button">Change character</button></div>
       </section>
       <section data-page="controls" aria-label="Controls" hidden>
