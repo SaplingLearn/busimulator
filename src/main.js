@@ -1,8 +1,8 @@
 // Scene setup, the low-resolution render pass, the frame loop and the on-screen stats.
 import * as THREE from 'three';
+import { changeShaderLevel, levelOf, setShaderLevel } from './shader-level.js'; // before everything that makes a material
 import { toWorld } from './frame.js';
 import { loadBuildings } from './buildings.js';
-import { setSurfaceQuality } from './building-surface.js';
 import { bindLookSky, lookUniforms, setLookQuality, softSun, toneBlit } from './look.js';
 import { createPicture } from './picture.js';
 import { createWeather } from './weather.js';
@@ -131,6 +131,7 @@ const quality = {
   get preset() { return QUALITY[this.name]; },
   get pixels() { return this.pixelOverride || this.preset.pixels; },
 };
+setShaderLevel(levelOf(quality.name)); // before the first shader is asked for
 // Less is drawn while pictures come unevenly (src/steady.js), whatever the preset: ?steady=0 leaves that out.
 const steady = Number(params.get('fps') ?? 60) > 0 && !params.has('bench') && params.get('steady') !== '0'
   ? createSteady({ most: Number(params.get('fps') ?? 60), halve: () => quality.source !== 'auto' || quality.name === 'low' }) : null;
@@ -356,7 +357,6 @@ function keepBudget() {
 }
 function applyQuality() {
   const q = quality.preset;
-  setSurfaceQuality(quality.name);
   setLookQuality(quality.name);
   needRelief();
   systems.forest?.setQuality(quality.name);
@@ -382,6 +382,12 @@ function setQuality(name, explicit) {
   steady?.reset(); if (steady) steady.changed = false;
   resize();
   applyQuality();
+  changeShaderLevel(levelOf(name), renderer, () => { // the pictures go on with the old ones until the driver has the new ones ready
+    const was = renderer.getRenderTarget();
+    renderer.setRenderTarget(target); renderer.compile(scene, camera);
+    systems.interiors?.askShaders();
+    renderer.setRenderTarget(was);
+  });
 }
 /** Fewer or more pixels, details nearer or further: what src/steady.js decided. Before a picture, never after: resize() empties the canvas. */
 function keepSteady() { steady.changed = false; resize(); setReach(reach); }

@@ -227,7 +227,7 @@ export const GLOW = /* glsl */ `
   float edge = pow(1.0 - clamp(dot(n, -E), 0.0, 1.0), 3.0), behind = pow(max(dot(E, skySun), 0.0), 2.0), ndl = dot(n, skySun);
   vec3 cloth = mix(diffuseColor.rgb, vec3(0.5), 0.35 * (1.0 - pSkin) * (1.0 - 0.75 * pHair));
   totalEmissiveRadiance += cloth * edge * (1.0 - 0.55 * pSkin) * (0.16 * lookSky(vec3(n.x, max(n.y, 0.25), n.z)) + skySunC * (0.55 * behind * skySunVis * max(ndl + 0.55, 0.0)));
-  if (lookState.x > 0.05 && lookState.y > 0.5 && edge > 0.03) totalEmissiveRadiance += cloth * edge * 0.6 * (0.55 + 0.45 * n.y) * lookLampLight(cameraPosition + E * length(vViewPosition), vec3(n.x, 0.5, n.z));
+  if (lookState.x > 0.05 && LOOK_F > 0.5 && edge > 0.03) totalEmissiveRadiance += cloth * edge * 0.6 * (0.55 + 0.45 * n.y) * lookLampLight(cameraPosition + E * length(vViewPosition), vec3(n.x, 0.5, n.z));
   totalEmissiveRadiance += diffuseColor.rgb * (skySunC * skySunVis * 0.085 * smoothstep(0.25, -0.55, ndl) + 0.05 * lookSky(vec3(n.x, 0.35, n.z)));
   if (pSkin > 0.0) totalEmissiveRadiance += pSkin * diffuseColor.rgb * vec3(1.0, 0.42, 0.28) * skySunC * skySunVis * 0.11 * smoothstep(-0.45, 0.05, ndl) * smoothstep(0.55, 0.05, ndl);
   vec3 half_ = normalize(skySun - E); float spec = max(dot(n, half_), 0.0);

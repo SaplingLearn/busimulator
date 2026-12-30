@@ -7,6 +7,7 @@
 //   LAMP_GLSL                             the light of the street's lamps on everything lit, at night
 //   updateLook(clock)                     once a frame, from src/daynight.js
 import * as THREE from 'three';
+import { levelOf } from './shader-level.js'; // (first: no material may be made before it)
 import { MARKS_TILE } from './look-grain.js';
 
 /** A uniform's value that stays ONE object in every material (three.js clones a shader's uniforms). */
@@ -120,12 +121,15 @@ vec3 lookLampLight(vec3 p, vec3 n) {
   if (![at, head, first].every((x) => t.includes(x)) || t.indexOf(first) < t.indexOf(head)) console.warn('look: three.js has another shadow lookup now, the edges stay as they are');
   else {
     t = t.replace(head, `uniform vec4 lookSunSoft;\n\t\t${head}`).replace(first, /* glsl */ `${first}
+        #if LOOK_LEVEL > 0
         vec3 sx = dFdx(shadowCoord.xyz), sy = dFdy(shadowCoord.xyz); float det = sx.x * sy.y - sx.y * sy.x;
-        vec2 slope = vec2(sy.y * sx.z - sx.y * sy.z, sx.x * sy.z - sy.x * sx.z) / (abs(det) < 1e-14 ? 1e-14 : det);`).replace(at, /* glsl */ `
+        vec2 slope = vec2(sy.y * sx.z - sx.y * sy.z, sx.x * sy.z - sy.x * sx.z) / (abs(det) < 1e-14 ? 1e-14 : det);
+        #endif`).replace(at, /* glsl */ `
+        #if LOOK_LEVEL > 0
         if (lookSunSoft.y > 0.0) {
           float steep = min(1.0, 8.0 * lookSunSoft.x / (lookSunSoft.y * max(length(slope), 1e-9))); slope *= steep;
           float slack = length(slope) / shadowMapSize.x; // a texel holds one depth: that much is lost across it
-          float turn = interleavedGradientNoise(gl_FragCoord.xy) * PI2, near3 = 0.0, near20 = 0.0; bool fine = lookSunSoft.z > 1.5;
+          float turn = interleavedGradientNoise(gl_FragCoord.xy) * PI2, near3 = 0.0, near20 = 0.0; const bool fine = LOOK_LEVEL > 1;
           for (int i = 0; i < 4; i++) {
             vec2 o = vogelDiskSample(i, 4, turn) * lookSunSoft.y * (fine ? 0.9 : 0.6); vec3 q = vec3(shadowCoord.xy + o, shadowCoord.z + dot(o, slope));
             if (fine) { near3 += 1.0 - texture(shadowMap, q - vec3(0.0, 0.0, 3.0 * lookSunSoft.x)); near20 += 1.0 - texture(shadowMap, q - vec3(0.0, 0.0, 20.0 * lookSunSoft.x)); }
@@ -133,12 +137,13 @@ vec3 lookLampLight(vec3 p, vec3 n) {
           }
           float wide = shadowRadius / shadowMapSize.x + (fine ? 0.13 * min(near3 * 0.5, 1.0) + 0.55 * min(near20 * 0.5, 1.0) : 0.24 * min(near3 * 0.6, 1.0)) * lookSunSoft.y, sum = 0.0;
           int n = fine ? (near3 > 0.0 ? 14 : 5) : near3 > 0.0 ? 8 : 4; // a sharp edge needs few
-          for (int i = 0; i < 14; i++) {
+          for (int i = 0; i < (fine ? 14 : 8); i++) {
             if (i >= n) break;
             vec2 o = vogelDiskSample(i, n, turn) * wide; sum += texture(shadowMap, vec3(shadowCoord.xy + o, shadowCoord.z + dot(o, slope) - slack - (n > 5 ? 0.04 * lookSunSoft.x : 0.0)));
           }
           return mix(1.0, sum / float(n) * smoothstep(0.3, 1.0, steep), shadowIntensity);
         }
+        #endif
         ${at}`);
     C.shadowmap_pars_fragment = t;
   }
@@ -149,8 +154,8 @@ export function softSun(light, level) {
   const v = lookUniforms.lookSunSoft.value; v.x = 1 / (c.far - c.near); v.y = level ? 1 / (c.right - c.left) : 0; v.z = Number(level) || 0;
 }
 
-const LEVEL = { low: 0, medium: 1 };
-export function setLookQuality(preset) { lookUniforms.lookState.value.y = LEVEL[preset] ?? 2; }
+/** What works by number follows at once; the shaders' own constant (src/shader-level.js) is changed by who calls this. */
+export function setLookQuality(preset) { lookUniforms.lookState.value.y = levelOf(preset); }
 
 // ---- the tone of the finished picture ----------------------------------------------------------------
 const EXPOSURE = { day: 0.8, night: 1.25 };

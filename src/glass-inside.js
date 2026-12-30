@@ -18,6 +18,8 @@
 // if there is glass in it, one for the marks; only as far as the panes
 // reach. Over about MANY triangles all reaches shrink until it is less. Nothing on the low and medium presets.
 import * as THREE from 'three';
+/** Air without haze. Not null: without fog every material would need a second program. */
+export const CLEAR = new THREE.Fog(0x000000, 1e6, 2e6);
 
 // ---- Tunables ----------------------------------------------------------------------------------
 export const NEAR = 11, MORE = 7, LAST = 28, SLACK = 1.18; // m from the eye to a pane where it begins to show the built room: MORE times the side of a square as
@@ -253,7 +255,7 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
       into.scissorTest = false; renderer.setRenderTarget(into); renderer.clear(); // (alpha 0 everywhere, or a pane beside the part drawn would find an old mark)
       into.scissorTest = true; renderer.setRenderTarget(into);
       renderer.setClearColor(dim, 0); renderer.clear();
-      marks.visible = true; inner.fog = null;
+      marks.visible = true; inner.fog = CLEAR;
       renderer.autoClear = false; renderer.shadowMap.autoUpdate = false;
       if (body) inner.children.push(body);
       renderer.render(inner, camera);

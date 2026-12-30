@@ -101,7 +101,7 @@ vec3 vehSky(vec3 r, float soft) {
     vec3 d = normalize(vec3(r.x, max(h, 0.02), r.z));
     col = mix(skyHorizon, skyZenith, sqrt(d.y));
     if (skyTwilight > 0.01) { float t = dot(normalize(skySunDir.xz + 1e-5), normalize(r.xz + 1e-5)) * 0.5 + 0.5; col = mix(col, skyGlow, clamp(skyTwilight * t * t * t * exp(-max(h, 0.0) * 6.0) * 0.9, 0.0, 0.9)); }
-    if (lookState.y > 0.5) col = cloudsLit(col, cloudAt(d, 0.7 + 3.8 * soft), d, skyHorizon, skyZenith, skySun, skyGlow, skySunDir, skyTwilight, skySunVis);
+    if (LOOK_F > 0.5) col = cloudsLit(col, cloudAt(d, 0.7 + 3.8 * soft), d, skyHorizon, skyZenith, skySun, skyGlow, skySunDir, skyTwilight, skySunVis);
   }
   if (over < 1.0) {
     vec3 brick = mix(vec3(0.24, 0.13, 0.095), vec3(0.4, 0.36, 0.3), tone);

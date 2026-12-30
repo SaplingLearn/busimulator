@@ -33,7 +33,7 @@
 import * as THREE from 'three';
 import { decodeBuilding, decodeKit } from './interiors-data.js';
 import { DIM, Inside, PANES } from './interiors-building.js';
-import { LAST, createGlassInside } from './glass-inside.js';
+import { CLEAR, LAST, createGlassInside } from './glass-inside.js';
 import { glassUniforms } from './building-glass.js';
 import { SURFACE_GATES, surfaceUniforms } from './building-surface.js';
 import { createArenaNight } from './arena/index.js';
@@ -301,6 +301,11 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   function warm(I) {
     if (warmed) return;
     warmed = true;
+    askShaders(I);
+  }
+  function askShaders(I) {
+    const seen = I.group.visible;
+    inner.fog ??= CLEAR;
     I.group.visible = true;
     lights(0);
     inner.children.push(player.object);
@@ -309,7 +314,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     renderer.clippingPlanes = NONE;
     panes.warm(() => renderer.compile(inner, camera));
     inner.children.pop();
-    I.group.visible = false;
+    I.group.visible = seen;
   }
 
   // ---- walking ------------------------------------------------------------------------------------
@@ -961,6 +966,8 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   }
 
   return {
+    /** The programs of the insides, once there are any: another preset has others (src/shader-level.js). */
+    askShaders() { const h = warmed && [...houses.values()].find((x) => x.inside?.group); if (h) askShaders(h.inside); },
     /** After the player moved, before the camera's frustum is worked out. */
     update(dt) {
       dtNow = dt;

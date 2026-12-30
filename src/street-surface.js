@@ -14,7 +14,7 @@
 //
 // Each pixel is shaded ONCE: the top layer is drawn first and marks the stencil, what lies below is then left out.
 //
-// Levels (lookState.y): 0 low: slabs, joints, courses, wheel tracks, patches, paint, and one texture of blotches;
+// Levels (LOOK_LEVEL, src/shader-level.js): 0 low: slabs, joints, courses, wheel tracks, patches, paint, and one texture of blotches;
 // 1 medium: the grain of the material, cracks, and relief: joints are cut in with rounded edges, the grain is rough.
 // The relief tilts the normal (sRim, sTilt: worked out from the pattern and from the grain that is read anyway), so it
 // follows the sun and goes flat in the shade; 2 high and ultra: gum, cracked slabs, moss in the joints, and lookRelief
@@ -101,7 +101,7 @@ vec3 sBricks(vec2 g, vec2 w, vec3 size, float dark, float worn, out float id, ou
   float joint = 1.0 - (1.0 - ax) * (1.0 - ay), seen = 1.0 - max(gone.x, gone.y), id2 = fract(id * 57.3);
   float share = size.z / size.x + size.z / size.y;
   rim = vec3(0.0, 0.0, joint);
-  if (lookState.y > 0.5 && w.y < 0.02) {
+  if (LOOK_F > 0.5 && w.y < 0.02) {
     rim.xy = -sign(q) * vec2(sRim(o.x, 0.007, 0.0035, w.x), sRim(o.y, 0.007, 0.0035, w.y)) * (1.0 - gone) * (1.0 - 0.4 * worn);
     rim.xy += (vec2(id2, fract(id * 91.7)) - 0.5) * 0.045 * seen; // none lies quite level
   }
@@ -122,7 +122,7 @@ vec3 sHerring(vec2 g, float w, float h, float jointW, float dark, float worn, ou
   float id = lookHash(unit * 1.7 + 3.0), id2 = fract(id * 57.3), gone = smoothstep(0.1, 0.62, w / h);
   float joint = mix(sLine(d, jointW, w), 1.5 * jointW / h, gone);
   rim = vec3(0.0, 0.0, joint);
-  if (lookState.y > 0.5 && w < 0.02) {
+  if (LOOK_F > 0.5 && w < 0.02) {
     rim.xy = (step(e.xy, e.zw) * 2.0 - 1.0) * vec2(sRim(s.x, 0.007, 0.0035, w), sRim(s.y, 0.007, 0.0035, w)) * (1.0 - gone) * (1.0 - 0.4 * worn);
     rim.xy += (vec2(id2, fract(id * 91.7)) - 0.5) * 0.045 * (1.0 - gone);
   }
@@ -178,7 +178,7 @@ vec3 lawnTone(vec3 c, float grain, float mid, float slow, float dry) {
 /** The same at P (metres in the world), Dx and Dy from one pixel to the next. lean: how the blades tilt, 0 from afar. */
 vec3 lawnAt(vec3 c, vec2 P, vec2 Dx, vec2 Dy, out vec2 lean) {
   float mid = textureGrad(lookMarks, P / ${f(MARKS_TILE)}, Dx / ${f(MARKS_TILE)}, Dy / ${f(MARKS_TILE)}).b - 0.5, slow = textureLod(lookMarks, P.yx / 71.0 + 0.3, 1.0).b - 0.5;
-  vec4 G = lookState.y > 0.5 ? textureGrad(lookGrain, P / ${f(GRAIN.grass[0])}, Dx / ${f(GRAIN.grass[0])}, Dy / ${f(GRAIN.grass[0])}) * 2.0 - 1.0 : vec4(0.0);
+  vec4 G = LOOK_F > 0.5 ? textureGrad(lookGrain, P / ${f(GRAIN.grass[0])}, Dx / ${f(GRAIN.grass[0])}, Dy / ${f(GRAIN.grass[0])}) * 2.0 - 1.0 : vec4(0.0);
   lean = G.rb * 0.22 * (1.0 - smoothstep(0.003, 0.009, max(length(Dx), length(Dy))));
   return lawnTone(c, G.${GRAIN.grass[1]} * ${f(GRAIN.grass[2])}, mid, slow, 1.0);
 }
@@ -214,7 +214,7 @@ const body = /* glsl */ `
   float px = max(max(length(Dx), length(Dy)), 1e-4); // the pixel on the ground, its longer side
   int kind = int(vMade.x);
   float lane = floor(vMade.y / 64.0) * 0.1, halfW = mod(vMade.y, 64.0);
-  bool mid_ = lookState.y > 0.5, full = lookState.y > 1.5;
+  const bool mid_ = LOOK_LEVEL > 0, full = LOOK_LEVEL > 1;
   vec2 F = textureLod(lookField, lookAt(P), 0.0).rg;
   float edge = F.r;                                     // metres to the kerb line, below 0 on the road
   vec4 M = textureGrad(lookMarks, P / ${f(MARKS_TILE)}, Dx / ${f(MARKS_TILE)}, Dy / ${f(MARKS_TILE)});
@@ -525,7 +525,7 @@ const body = /* glsl */ `
 /** Worn stone and tar throw a low sun toward whoever looks against it. By day the direct light is the sun's alone, with its
  *  shadow in it already: divided by the colour it is the light that falls here, and no shadow is looked up again. */
 const SHINE_GLSL = /* glsl */ `
-  if (lookState.y > 1.5 && lookState.x < 0.5 && gShine > 0.0) {
+  if (LOOK_F > 1.5 && lookState.x < 0.5 && gShine > 0.0) {
     vec3 V = -normalize(gE), H = normalize(V + skySun); float m = max(dot(normalize(vec3(-gSlope.x, 1.0, -gSlope.y)), H), 0.0), f = 1.0 - max(dot(V, H), 0.0);
     reflectedLight.directDiffuse += reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.03)) * (1.5 * gShine * pow(m, 20.0) * (0.04 + 0.96 * f * f * f * f * f) * (1.0 - 2.0 * lookState.x));
   }`;
@@ -551,7 +551,7 @@ const vec3 gGrain[${KINDS}] = vec3[](${Object.keys(K).map((k) => `vec3(${f(GRAIN
     sh.vertexShader = put(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\n  vMade = ground.xy; vOn = ground.zw;\n#ifdef MARKS\n  vMark = mark;\n#endif');
     sh.fragmentShader = put(sh.fragmentShader, '#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\n${pars}${tables}${marks ? paintPars(asphalt) : ''}`);
     sh.fragmentShader = put(sh.fragmentShader, '#include <color_fragment>', body);
-    sh.fragmentShader = put(sh.fragmentShader, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  if (lookState.y > 0.5) normal = normalize(normal - (viewMatrix * vec4(gSlope.x, 0.0, gSlope.y, 0.0)).xyz);');
+    sh.fragmentShader = put(sh.fragmentShader, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  if (LOOK_F > 0.5) normal = normalize(normal - (viewMatrix * vec4(gSlope.x, 0.0, gSlope.y, 0.0)).xyz);');
     sh.fragmentShader = put(sh.fragmentShader, '#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= gShade * gOpen; reflectedLight.directDiffuse *= gShade;' + SHINE_GLSL + '\n  if (gFilm > 0.0) { vec4 w = wetLight(cameraPosition + gE, gE, gPx); reflectedLight.indirectDiffuse *= 1.0 - w.a; reflectedLight.directDiffuse *= 1.0 - w.a; totalEmissiveRadiance += w.rgb * mix(1.0, gShade * gOpen, 0.5); }');
     if (marks) sh.fragmentShader = put(sh.fragmentShader, '#include <dithering_fragment>', '#include <dithering_fragment>\n  if (gGone) discard; // (last: the slopes on the screen need their neighbours)');
   };
@@ -564,14 +564,14 @@ export const KERB_PARS = `${LOOK_GLSL}${BASE}
 vec2 sAt = vec2(0.0); vec3 sCut = vec3(0.0); // for the relief: metres on the piece; slope along them, share of joint
 `;
 /** After normal_fragment_maps, for the kerbs and the close parts: grooves and grain, from medium on. */
-export const RELIEF_GLSL = '  if (lookState.y > 0.5) normal = sTilt(normal, -vViewPosition, sAt, sCut.xy);';
+export const RELIEF_GLSL = '  if (LOOK_F > 0.5) normal = sTilt(normal, -vViewPosition, sAt, sCut.xy);';
 /** vStreet: metres along, metres across (a top: 0 at the road; a face: height, 0 at the top), kind (KIND there). */
 export const KERB_GLSL = /* glsl */ `
 {
   int kind = int(vStreet.z + 0.5);
   vec2 m = vStreet.xy, w = max(fwidth(m), vec2(1e-4));
   float px = max(w.x, w.y);
-  vec4 G = lookState.y > 0.5 ? texture2D(lookGrain, m / (kind == 1 ? 0.6 : 2.2)) * 2.0 - 1.0 : vec4(0.0);
+  vec4 G = LOOK_F > 0.5 ? texture2D(lookGrain, m / (kind == 1 ? 0.6 : 2.2)) * 2.0 - 1.0 : vec4(0.0);
   float mid = texture2D(lookMarks, m / 5.0).b - 0.5, close_ = 1.0 - smoothstep(0.004, 0.012, px);
   sAt = m;
   if (kind == 1) {
@@ -595,7 +595,7 @@ export const KERB_GLSL = /* glsl */ `
   } else if (kind == 4) {
     float id;
     diffuseColor.rgb *= sBricks(m, w, vec3(0.206, 0.104, 0.004), 0.07, 0.5, id, sCut);
-  } else if (lookState.y > 0.5) { // asphalt slopes
+  } else if (LOOK_F > 0.5) { // asphalt slopes
     diffuseColor.rgb *= 1.0 + 0.44 * (texture2D(lookGrain, (cameraPosition + lookFromEye(vViewPosition)).xz / 0.75).r * 2.0 - 1.0);
   }
 }`;
@@ -610,7 +610,7 @@ export function closeSurface(names) {
   int k = int(vKind.x + 0.5);
   vec2 m = vUvS, w = max(fwidth(m), vec2(1e-4));
   float px = max(w.x, w.y), own = vKind.y;
-  vec4 G = lookState.y > 0.5 ? texture2D(lookGrain, m / (${is('stone')} ? 0.6 : ${is('soil', 'leaf')} ? 0.9 : 1.4) + own * 7.0) * 2.0 - 1.0 : vec4(0.0);
+  vec4 G = LOOK_F > 0.5 ? texture2D(lookGrain, m / (${is('stone')} ? 0.6 : ${is('soil', 'leaf')} ? 0.9 : 1.4) + own * 7.0) * 2.0 - 1.0 : vec4(0.0);
   float slow = texture2D(lookMarks, m / 2.3 + own * 5.0).b - 0.5, close_ = 1.0 - smoothstep(0.004, 0.012, px);
   sAt = m;
   vec3 c = vec3(1.0);
