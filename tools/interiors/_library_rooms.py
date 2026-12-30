@@ -225,7 +225,7 @@ def link(H):
             if not (y > 8 and 6 < x < 14):
                 I.ceil_put(r, "mu_lamp_round", *at(x, y))
         for y in (2.6, 7.6):
-            I.light(r, *at(x, y), 3.2, 1.0)
+            I.light(r, *at(x, y), 3.2, 2.2)
     # the stair to the floor above goes up into its dark well; a chain before the first step
     foot, w, n, go, rise = at(14.4, 8.6), 1.5, 23, 0.29, 0.172
     with I.frame(r, *foot, tilt + 180) as m:                # x: up the stair, to the west; z: to the north glass
@@ -290,7 +290,7 @@ def foyer(H):
             m.box("mu_soffit", 8.1, FOYER_H - 0.3, -v - 1.12, 23.38, FOYER_H - 0.002, -v - 0.88, "+y")
     for v in span(3.2, 19.4, 3.3):
         for u in (10.4, 15.4, 20.4):
-            I.light(r, u, v, FOYER_H - 0.6, 1.15)
+            I.light(r, u, v, FOYER_H - 0.6, 2.6)
     for u, v in ((19.4, 5.8), (19.4, 11.4)):               # round low tables with four seats
         I.put(r, "mu_table_round", u, v)
         for k in range(4):

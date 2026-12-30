@@ -9,7 +9,7 @@ const VERT_PARS = /* glsl */`
 attribute vec4 aM;                 // material (low, high byte), shade, flags: 1 light map, 2 grain along s, 4 lamps always on
 attribute vec4 aL;                 // light by the vertex, or the place in the light map (two 16 bit numbers)
 uniform sampler2D tMats;           // per material: colour + kind; scale, tone, gloss, glow (+ 2 per way it glows)
-uniform sampler2D tInst;           // per instance: light + own?; tint 1; tint 2; the side the day comes from
+uniform sampler2D tInst;           // per instance: light + own? (0.75: a door's leaf); tint 1, or the light on the leaf's far side; tint 2; the side the day comes from, or where the leaf's near side looks
 varying vec4 vLight;               // rgb light, or uv; w: 1 light map
 varying vec3 vP;
 flat varying vec3 vPN;
@@ -30,7 +30,13 @@ const VERT = /* glsl */`
   vWay = vec3(c.x, mod(floor(flags / 2.0), 2.0), floor(flags / 4.0));
   vShade = aM.z / 255.0;
   vP = position; vPN = normal;
-  if (own.a > 0.5) {               // furniture: one light for the piece, turned to its faces
+  if (own.a > 0.5 && own.a < 0.9) { // a door's leaf: each side has the light of the room it looks to, an open one that of the room it stands in
+    mat3 turn = mat3(batchingMatrix); vec4 far = texelFetch(tInst, ivec2(1, id), 0), way = texelFetch(tInst, ivec2(3, id), 0);
+    vec2 to = normalize(way.xy * 2.0 - 1.0);
+    float out_ = clamp(dot((turn * position).xz, to) / 0.3, -1.0, 1.0), k = clamp(0.5 + 0.5 * mix(dot(normalize(turn * normal).xz, to), sign(out_), abs(out_)), 0.0, 1.0);
+    vWay.z = way.z;
+    vLight = vec4(sqrt(mix(far.rgb * far.rgb, own.rgb * own.rgb, k)), 0.0);
+  } else if (own.a > 0.5) {        // furniture: one light for the piece, turned to its faces
     vec3 n = normalize(mat3(batchingMatrix) * normal);
     vec4 way = texelFetch(tInst, ivec2(3, id), 0);
     vWay.z = way.z;
@@ -197,7 +203,7 @@ export function createInteriorMaterial(uniforms, glass) {
         }
       `);
   };
-  m.customProgramCacheKey = () => (glass ? 'interior-glass-3' : 'interior-3');
+  m.customProgramCacheKey = () => (glass ? 'interior-glass-4' : 'interior-4');
   return m;
 }
 

@@ -36,6 +36,7 @@ import { decodeBuilding, decodeKit } from './interiors-data.js';
 import { DIM, Inside, PANES } from './interiors-building.js';
 import { CLEAR, LAST, UNCUT, createGlassInside } from './glass-inside.js';
 import { glassUniforms } from './building-glass.js';
+import { EXPOSURE, toneUniforms } from './look.js';
 import { SURFACE_GATES, surfaceUniforms } from './building-surface.js';
 import { createArenaNight } from './arena/index.js';
 import { createInsiders } from './interiors-people.js';
@@ -72,7 +73,6 @@ const DAY_GAIN = 2.1;             // what the eye makes of a room by day, agains
 const STREET = 0.68;               // how bright a room looks by day from the sunny street, against from inside
 const LAMP_GAIN = 2.4;            // and of a room lit by lamps
 const LAMP_COLOR = 0xffe2bc;
-const LAMP_DAY = 1.3;             // lamps that burn all day: the eye (EXPOSURE in look.js) is set 0.64 as wide by day, and a room without a window should not look so much darker for it
 // --------------------------------------------------------------------------------------------
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -578,8 +578,12 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   }
 
   // ---- the pictures ---------------------------------------------------------------------------------
-  let eyes = 1, dtNow = 0;
+  let eyes = 1, inner_ = 0, dusk = 1, dtNow = 0;
+  /** 1 for a room that has nothing but its lamps, 0 for one with daylight. */
+  const windowless = (I, r) => { const b = r >= 0 ? I.light.rooms[r]?.bounce : null; return b && b[2] > 0 ? 1 - smooth(0.08, 0.35, b[0] / (b[0] + b[2])) : 0; };
   const wantOf = (I, r) => { const room = r >= 0 ? I.light.rooms[r] : null; return room ? clamp((0.27 / Math.max(0.01, (room.bounce[0] + room.bounce[2] / 2) * room.rho)) ** 0.85, 0.75, 3.4) : 1; };
+  /** ... and to one with few lamps or dark walls, where the lamps are all there is: up to half as bright again. */
+  const wantDusk = (I, r) => { const m = r >= 0 ? I.light.rooms[r] : null; return m ? clamp((0.1 / Math.max(0.01, (m.bounce[1] + m.bounce[2]) * Math.max(0.3, m.rho))) ** 0.5, 1, 1.5) : 1; };
   /** The same for a camera outdoors: by the front door it is nearest to. */
   function fromStreet(night) {
     let best = 32, in_ = null, port = null;
@@ -598,15 +602,19 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   // panes beside it (glass-inside.js), and gets brighter as one comes up to the door: nothing leaps at the threshold.
   // Once a picture, both ways, so that the light never leaps, neither coming in nor going out.
   function adapt() {
-    const want = mode === 'inside' ? wantOf(shown, typeof gate === 'number' ? gate : gate?.a ?? -1) : fromStreet(clock.night);
-    eyes += (want - eyes) * (fixed ? 1 : 1 - Math.exp(-dtNow / 0.4));
+    const r = typeof gate === 'number' ? gate : gate?.a ?? -1, want = mode === 'inside' ? wantOf(shown, r) : fromStreet(clock.night), k = fixed ? 1 : 1 - Math.exp(-dtNow / 0.4);
+    eyes += (want - eyes) * k;
+    inner_ += ((mode === 'inside' ? windowless(shown, r) : 0) - inner_) * k;
+    dusk += ((mode === 'inside' ? wantDusk(shown, r) : 1) - dusk) * k;
   }
   function lights(night, sunny = true) {
     const on = smooth(0.12, 0.5, night), U = uniforms;
     U.uDay.value.copy(hemi.color).lerp(hemi.groundColor, 0.4).multiplyScalar(hemi.intensity * DAY_GAIN * eyes);
-    const lamp = LAMP_GAIN * (on + (1 - on) * Math.min(1, eyes));
+    // A room without a window looks the same at any hour: its eyes have nothing to get used to, and lamps that burn all day make up for the
+    // picture's own exposure (look.js), which is set for the sun outdoors and 0.64 as wide by day.
+    const lamp = LAMP_GAIN * (on * dusk + (1 - on) * (inner_ * dusk + (1 - inner_) * Math.min(1, eyes)));
     U.uEve.value.copy(lampColor).multiplyScalar(lamp * on);
-    U.uAlw.value.copy(lampColor).lerp(tmp.setRGB(1, 1, 1), 0.35).multiplyScalar(lamp * (LAMP_DAY + (1 - LAMP_DAY) * on));
+    U.uAlw.value.copy(lampColor).lerp(tmp.setRGB(1, 1, 1), 0.35).multiplyScalar(lamp * EXPOSURE.night / toneUniforms.lookExposure.value);
     U.uGlow.value.set(on, 1, 1, 0.02 + 0.98 * (1 - smooth(0.05, 0.6, night)));
     sun.color.copy(key.color); sun.intensity = sunny ? key.intensity : 0; sun.visible = key.visible;
     sun.castShadow = key.castShadow; sun.shadow = key.shadow; // the shadow map of the outdoors

@@ -220,17 +220,20 @@ export function* makeInside(b, kit, { empty = false, front = null } = {}) {
       return;
     }
     let { x, y, z } = it;
-    if (m === 'wall' && !it.door) { x += it.s * 0.12; z += it.c * 0.12; }
-    if (m === 'ceiling') y -= 0.1; else if (!it.door) y = Math.max(y, it.oy + 0.35);
-    const sum = [0, 0, 0], day = [0, 0, 0, 0];
-    const rooms = it.door ? [it.door.port.a, ...(it.door.port.b >= 0 ? [it.door.port.b] : [])] : [it.room];
-    for (const r of rooms) {
-      let px = x, pz = z;
-      if (it.door) { const g = r === it.door.port.a ? 0.3 : -0.3 - it.door.port.gap; px = x + it.door.port.n[0] * (it.door.port.gap / 2 + g); pz = z + it.door.port.n[1] * (it.door.port.gap / 2 + g); }
-      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([a, c], k) => { lit(r, px, y, pz, a, 0, c); day[k] += e[0]; for (let j = 0; j < 3; j++) sum[j] += e[j] * 0.17 / rooms.length; });
-      lit(r, px, y, pz, 0, m === 'ceiling' ? -1 : 1, 0);
-      for (let j = 0; j < 3; j++) sum[j] += e[j] * 0.32 / rooms.length;
+    if (it.door) { // a leaf has two sides, each in the light of its own room (column 1; own.a of 0.75 says so): in the middle of the two a white one glowed in a dark store
+      const p = it.door.port, two = p.b >= 0;
+      const side = (r, s) => { const g = s * (p.gap / 2 + 0.06), X = x + p.n[0] * g, Z = z + p.n[1] * g; lit(r, X, y, Z, p.n[0] * s, 0, p.n[1] * s); return e.map((v) => encode(soft(v) * 0.94)); };
+      const a = side(p.a, 1);
+      inst.set([...a, 191], o); inst.set([...(two ? side(p.b, -1) : a), 0], o + 4);
+      inst.set([Math.round((p.n[0] * 0.5 + 0.5) * 255), Math.round((p.n[1] * 0.5 + 0.5) * 255), r0.always ? 255 : 0, 255], o + 12);
+      return;
     }
+    if (m === 'wall') { x += it.s * 0.12; z += it.c * 0.12; }
+    if (m === 'ceiling') y -= 0.1; else y = Math.max(y, it.oy + 0.35);
+    const sum = [0, 0, 0], day = [0, 0, 0, 0];
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([a, c], k) => { lit(it.room, x, y, z, a, 0, c); day[k] += e[0]; for (let j = 0; j < 3; j++) sum[j] += e[j] * 0.17; });
+    lit(it.room, x, y, z, 0, m === 'ceiling' ? -1 : 1, 0);
+    for (let j = 0; j < 3; j++) sum[j] += e[j] * 0.32;
     const all = day[0] + day[1] + day[2] + day[3] || 1;
     inst.set([encode(soft(sum[0])), encode(soft(sum[1])), encode(soft(sum[2])), 255], o);
     tint(it.id, 1, it.tint); tint(it.id, 2, it.tint2);

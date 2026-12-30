@@ -598,7 +598,7 @@ def vestibules(H):
         n = 2 if u1 - u0 > 3.5 else 1
         for k in range(n):
             I.ceil_put(r, "downlight", u0 + (u1 - u0) * (k + 0.5) / n, (v0 + v1) / 2)
-            I.light(r, u0 + (u1 - u0) * (k + 0.5) / n, (v0 + v1) / 2, 3.0, 1.0)
+            I.light(r, u0 + (u1 - u0) * (k + 0.5) / n, (v0 + v1) / 2, 3.0, 6.0)              # (dark walls and a dark mat: the first room one comes into)
     for r in (R["lift hall 1"], R["lift hall 2"]):                           # dark metal walls, one ring of light with narrow ends
         y = r.y + r.h - 0.22
         for u0, u1 in (((21.5, 24.9), (25.6, 29.0)) if r.k else ((15.2, 18.6), (21.5, 24.9), (25.6, 29.0))):

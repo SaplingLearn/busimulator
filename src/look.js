@@ -158,7 +158,7 @@ export function softSun(light, level) {
 export function setLookQuality(preset) { lookUniforms.lookState.value.y = levelOf(preset); }
 
 // ---- the tone of the finished picture ----------------------------------------------------------------
-const EXPOSURE = { day: 0.8, night: 1.25 };
+export const EXPOSURE = { day: 0.8, night: 1.25 };
 /** What src/picture.js lays over the frame. lookFinish: x bloom, y air (0 none, 1 its own half-size picture, 2 worked out here), z film (grade, corners, grain), w bloom in full mist. */
 export const finishUniforms = {
   lookBloom: { value: null }, lookAir: { value: null }, lookAirDepth: { value: null }, lookDepthK: { value: new THREE.Vector2() },
