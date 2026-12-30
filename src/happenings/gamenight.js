@@ -6,7 +6,7 @@ import { sign } from './props-more.js';
 const BOARDS = [{ x: -845.2, z: -174.6, h: Math.PI - 0.1 }, { x: -814.6, z: -180.2, h: Math.PI + 0.3 }];
 
 export const gameboard = {
-  id: 'gameboard', title: 'Hockey, Friday and Saturday', at: { x: -830, z: -177, r: 18 }, open: () => true,
+  id: 'gameboard', title: 'The board outside the arena', at: { x: -830, z: -177, r: 18 }, open: () => true,
   pictures: { board: sign(180, 285, '#a3202c', [['HOCKEY', 0.2, 0.13, '#fff8ea'], ['FRIDAY', 0.4, 0.1, '#fff8ea'], ['SATURDAY', 0.53, 0.1, '#fff8ea'], ['7:00', 0.75, 0.15, '#f0c24a'], ['DOORS 5:30', 0.9, 0.07, '#fff8ea']]) },
   props(kit) { for (const b of BOARDS) kit.aboard(b, { w: 0.66, h: 1.05, pic: 'board' }); },
   people: [],
