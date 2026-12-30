@@ -7,7 +7,8 @@
 #lift .head b { padding-top: .18em; font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 #lift .head i { width: 16px; height: 16px; background: #fff; clip-path: polygon(50% 8%, 96% 88%, 4% 88%); opacity: .35; }
 #lift.riding .head i { opacity: 1; } #lift.riding.down .head i { transform: rotate(180deg); }
-#lift .sight { height: calc(var(--row) * var(--seen)); max-height: calc(100vh - 220px); overflow: hidden; container-type: size; }
+/* (as high as leaves the button below it free: src/overview.css) */
+#lift .sight { height: calc(var(--row) * var(--seen)); max-height: calc(100vh - 276px); overflow: hidden; container-type: size; }
 /* there are more floors above or below what is shown */
 #lift .sight.up { mask-image: linear-gradient(#0003, #000 calc(var(--row) * 1.2)); } #lift .sight.down { mask-image: linear-gradient(#000 calc(100% - var(--row) * 1.2), #0003); }
 #lift .sight.up.down { mask-image: linear-gradient(#0003, #000 calc(var(--row) * 1.2), #000 calc(100% - var(--row) * 1.2), #0003); }
