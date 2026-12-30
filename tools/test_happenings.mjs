@@ -80,9 +80,10 @@ for (const ev of events) {
   ctx.focus.set(ev.at.x, 0, ev.at.z); cam.position.set(ev.at.x, 1.7, ev.at.z + 1); cam.updateMatrixWorld();
   const frame = (dt = 1 / 30) => { clock.seconds += dt; ctx.obstacles.swap(); happenings.update(dt, ctx); };
   const mine = () => happenings.active.find((e) => e.ev === ev);
+  const there = () => { for (let i = 0; i < 90 && !mine(); i++) frame(0); }; // (its shapes are made a few a picture)
   clock.day = day; clock.hours = shut ?? 0; clock.seconds = 1000; ctx.focus.x += 5000; frame(); ctx.focus.x -= 5000; frame();
   check(shut === undefined || !mine(), 'shut, nothing is there');
-  clock.hours = mid; frame(); frame();
+  clock.hours = mid; there(); frame();
   const P = planOf(ev, day);
   check(mine()?.folk.length === P.people.length && mine().things.length === P.things.length, `open at ${mid}, all is there`, `${mine()?.things.length} things, ${mine()?.folk.length} people`);
   if (ev.step) {
@@ -103,12 +104,12 @@ for (const ev of events) {
   }
   { // the same time, the same picture
     const snap = () => JSON.stringify([mine().folk.map((f) => [f.x.toFixed(4), f.z.toFixed(4), f.pose, f.h.toFixed(4)]), mine().things.map((o) => [o.x.toFixed(4), o.y.toFixed(4), o.z.toFixed(4), o.h.toFixed(4)])]);
-    clock.seconds = 5000; frame(0); frame(0); const a = snap(); clock.seconds = 9000; frame(); ctx.focus.x += 5000; frame(); ctx.focus.x -= 5000; clock.seconds = 5000; frame(0); frame(0);
+    clock.seconds = 5000; frame(0); frame(0); const a = snap(); clock.seconds = 9000; frame(); ctx.focus.x += 5000; frame(); ctx.focus.x -= 5000; clock.seconds = 5000; there(); frame(0); frame(0);
     check(a === snap(), 'the same time gives the same picture');
   }
   if (days.length > 1) { // another day while it is set up: that day's things, not the old ones
     const next = days[(days.indexOf(day) + 1) % days.length] + (days.indexOf(day) + 1 < days.length ? 0 : 7), h = hour.find((q) => q >= 6 && ev.open(q, next));
-    if (h !== undefined) { clock.hours = h; clock.day = next; frame(); frame(); const N = planOf(ev, next); check(mine()?.day === next && mine().things.length === N.things.length && mine().folk.length === N.people.length, 'on another day it is that day\'s'); clock.day = day; clock.hours = mid; frame(); frame(); }
+    if (h !== undefined) { clock.hours = h; clock.day = next; frame(); there(); frame(); const N = planOf(ev, next); check(mine()?.day === next && mine().things.length === N.things.length && mine().folk.length === N.people.length, 'on another day it is that day\'s'); clock.day = day; clock.hours = mid; frame(); frame(); }
   }
   { // memory
     for (let i = 0; i < 3000; i++) frame();
@@ -123,7 +124,7 @@ for (const ev of events) {
     if (hour.includes(mid) && (planOf(ev, day).people.every((q) => !(q.way ?? ev.way)?.length) === false)) {
       ctx.culling.sphereVisible = (x, y, z) => close({ x, z }); const first = hour.find((q) => q >= 0.25 && !ev.open(q - 0.25, day));
       if (first !== undefined) {
-        clock.hours = first - 0.02; frame(); frame(); clock.hours = first; frame(); const early = [], seen = new Map(); let up = 0; const lifted = mine()?.folk.filter((f) => f.is === 1 && f.p.y > 0.1).length;
+        clock.hours = first - 0.02; frame(); frame(); clock.hours = first; frame(); there(); const early = [], seen = new Map(); let up = 0; const lifted = mine()?.folk.filter((f) => f.is === 1 && f.p.y > 0.1).length;
         for (let i = 0; i < 30 * 90; i++) { frame(); const e = mine(); if (!e) break; const there = e.folk.some((f) => f.is === 1); if (!there && e.things.some((o) => o.up > 0)) up++; e.folk.forEach((f, k) => { const w = seen.get(k); if (w && f.way.long > 3 && Math.hypot(f.x - w[0], f.z - w[1]) > 0.6 && close(f) && i < 1200) early.push(`${f.p.role} ${name(f.x, f.z)} after ${(i / 30).toFixed(1)} s`); seen.set(k, [f.x, f.z]); }); }
         const e = mine(); check(e && !early.length && e.folk.every((f) => f.is === 1) && e.things.every((o) => o.up === 1), 'at the beginning its people walk in, and all is there within 90 s', some(early)); check(!up, 'nothing is put up before somebody is there'); check(!lifted, 'nobody lies or stands in the air before that');
         clock.hours = shut; ctx.focus.x += 5000; frame(); ctx.focus.x -= 5000; frame();

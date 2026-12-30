@@ -23,14 +23,15 @@ import * as THREE from 'three';
 
 const _c = new THREE.Color(), _m = new THREE.Matrix4(), _e = new THREE.Euler();
 
+let hexOf = -1; // the colour _c has
 export class Parts {
   constructor(lay, event) { this.lay = lay; this.event = event; this.pos = []; this.nor = []; this.col = []; this.uv = []; }
   tri(a, b, c, color, glow, uvs) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz); if (l < 1e-10) return;
-    nx /= l; ny /= l; nz /= l; _c.setHex(color);
+    nx /= l; ny /= l; nz /= l; if (color !== hexOf) { _c.setHex(color); hexOf = color; }
     const [pu, pv] = this.lay.plain;
-    [a, b, c].forEach((p, i) => { this.pos.push(p[0], p[1], p[2]); this.nor.push(nx, ny, nz); this.col.push(_c.r, _c.g, _c.b, 1 - glow); this.uv.push(uvs ? uvs[i][0] : pu, uvs ? uvs[i][1] : pv); });
+    for (let i = 0; i < 3; i++) { const p = i === 0 ? a : i === 1 ? b : c; this.pos.push(p[0], p[1], p[2]); this.nor.push(nx, ny, nz); this.col.push(_c.r, _c.g, _c.b, 1 - glow); this.uv.push(uvs ? uvs[i][0] : pu, uvs ? uvs[i][1] : pv); };
   }
   /** a lower left, b lower right, c upper right, d upper left, as seen from outside. */
   quad(a, b, c, d, color, { pic, glow = 0 } = {}) {

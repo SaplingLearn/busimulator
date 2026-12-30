@@ -97,6 +97,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Sidewalks up to the houses, driveways, cycle tracks as paved | `src/ground-paving.js` (the walk on to the walls and its course of pavers, the avenue's brick strip, plaza borders, `trackRuns`), `src/drive-shape.js` (even sides and square ends of driveways; bollards at dead ends in `src/street-furniture-place.js`). Pure, run in the bake |
 | What the ground is (street, driveway, railway, sidewalk) | `src/street-shape.js`, from the true kerbs of `src/surface.js` |
 | Draw calls without multi-draw, uploads | `src/multi-draw.js` (stands in for the extension: joins ranges, instanced draws), `src/send.js` (sends only the used part of a buffer) |
+| Memory: arrays and pictures the graphics card has are let go of | `src/let-go.js`. Who changes a fixed mesh after the start gives the attribute `DynamicDrawUsage`, a batch that takes more shapes later `userData.grows`; who reads one after the start names it at `letGo` in `src/main.js`. After a lost and restored context the page starts anew where the player stood (`comeBack`) |
 | Border of the player's world | `src/world-edge.js`: one closed outline, `BORDER`, round what is built with care. It holds the player only (on foot, on the bike, in the air), through `setBorder` in `src/collision.js` and `softly()` in `src/player.js`; cars, trams and people cross it. After a change `node tools/test_edge.mjs`. Detail cells farther than 90 m past it are never drawn (`TUNABLES.outside` in `src/culling.js`) |
 | Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |
 | The look: haze, bloom, mirrors, wet ground, soft shadows, film | `docs/look.md`; `src/look.js`, `src/picture.js`, `src/look-mirror.js`, `src/weather.js`, `src/drift.js`; the river: `src/streets/river.js`, `water-light.js`, `skyline.js`, `water-life.js` |
@@ -193,6 +194,10 @@ A player who has not chosen gets the preset of `src/default-quality.js`: high wi
 processor (Intel, AMD), one lower than last time after the browser lost the graphics.
 Shaders are asked for while the rest loads (`askShaders` in `src/main.js`, with the shadow map's and the picture's own): a shader
 first met in a picture stops the game. `renderer.info.programs` before and after the first picture shows what was missed.
+The preset's level is a constant of every shader (`LOOK_LEVEL`, `SURF_LEVEL`, `GLASS_LEVEL`; `src/shader-level.js`), never a uniform:
+what stands behind `if (LOOK_LEVEL > 0)` is not compiled at low. A weak chip spends over a minute on shaders otherwise. A pass of its
+own must have the same fog, number of clipping planes and kind of target as the one its shaders were asked for with, or each
+material gets a second program (`CLEAR`, `UNCUT` in `src/glass-inside.js`). A change of preset asks for the new programs first.
 Low and medium draw the shadow map only every second frame (`shadowEvery`, `planShadow` in
 `src/daynight.js`): whatever moves the light, or puts something new into the view at a jump, must have it
 drawn at once. `frame.calls` and `frame.triangles` always count a whole frame, shadow map included; with

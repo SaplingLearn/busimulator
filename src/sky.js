@@ -107,7 +107,7 @@ void main() {
     col = mix(col, iceC, smoothstep(0.46, 0.9, ice) * 0.3 * low);
     // heaps: src/clouds.js. Their edges are frayed here, finer than the map is
     vec3 e = d;
-    if (lookState.y > 0.5) { vec2 w = d.xz / h; e.xz += h * 0.012 * vec2(texture2D(lookMarks, w * 0.9 + drift).b - 0.5, texture2D(lookMarks, w.yx * 0.9 + drift + 0.5).b - 0.5) * 2.0; }
+    if (LOOK_F > 0.5) { vec2 w = d.xz / h; e.xz += h * 0.012 * vec2(texture2D(lookMarks, w * 0.9 + drift).b - 0.5, texture2D(lookMarks, w.yx * 0.9 + drift + 0.5).b - 0.5) * 2.0; }
     vec4 C = cloudAt(normalize(e), 0.0);
     col = cloudsLit(col, C, d, horizon, zenith, sunColor, glowColor, sunDir, twilight, sunVis);
     open = 1.0 - C.a;

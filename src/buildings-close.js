@@ -32,7 +32,8 @@ export const CLOSE = {
   hysteresis: 3,     // metres either side of the far edge before a cell appears / goes away
   preload: 10,       // metres beyond the far edge a cell is loaded, so it is ready when it appears
   keep: 20,          // metres beyond the far edge a loaded cell is kept
-  jump: 15,          // metres in one frame: a teleport, everything in range is loaded at once
+  jump: 15,          // metres in one frame: a teleport, everything in range is loaded at once ...
+  rushMs: Infinity,  // ... or, once somebody plays (src/main.js), the nearest first and so many ms a picture until it is there
   // Appearing and going: the whole cell is scaled a little about the camera. That leaves every
   // vertex where it is on the screen and only pushes it back, so for fadeS seconds the pieces
   // come out of the wall they sit on, the flattest last. Nothing is blended or discarded, MSAA edges stay
@@ -107,7 +108,7 @@ export function parseClose(bytes) {
       quads[t][c] += runQuads[r];
     }
   }
-  return { ...cols, cells, cell: head.cell, unit: head.unit, materials: head.materials, uvScale: head.uv, textured, cellRun, runQuad, runUv, quads, box, shapes: cols.shapeN.length / 3 };
+  return { ...cols, cells, cell: head.cell, unit: head.unit, materials: head.materials, uvScale: head.uv, textured, cellRun, runQuad, runUv, quads, box, shapes: cols.shapeN.length / 3, uvRows: (cols.uvRow?.length ?? 0) / 8 };
 }
 
 /** Fill an index array for quads of four vertices each: 0 1 2, 0 2 3, 4 5 6 ... */
@@ -334,7 +335,7 @@ export class CloseTier extends THREE.Group {
     this.chunks = {
       count: n, box: pack.box, sub: null, tris,
       near: new Float32Array(n), far: new Float32Array(n).fill(far), kind: new Array(n).fill(kind),
-      occluder: new Uint8Array(n), main: new Uint8Array(n).fill(1), shadow: new Uint8Array(n), managed: false, camera: null,
+      occluder: new Uint8Array(n), main: new Uint8Array(n).fill(1), shadow: new Uint8Array(n), managed: false, bands: 0, camera: null,
     };
     this.isCellTable = true; // findChunkedBatches (chunks.js)
 
@@ -345,6 +346,7 @@ export class CloseTier extends THREE.Group {
     this.dist = new Float32Array(n);
     this.job = { cell: -1, run: 0, quad: 0, ax: 0, ay: 0, az: 0, page: [0, 0], batch: -1, left: 0 };
     this.last = new THREE.Vector3(Infinity, 0, 0);
+    this.rush = false; // catching up after a jump
     this.cam = new THREE.Vector3();
     this.numbers = { drawn: 0, drawnCells: 0, loaded: 0, loadedCells: 0, waiting: 0, decoded: 0, ms: 0, worstMs: 0, jumps: 0 };
   }
@@ -373,12 +375,13 @@ export class CloseTier extends THREE.Group {
     }
 
     if (waiting || this.job.cell >= 0) {
-      const until = jump ? Infinity : t0 + this.tune.budgetMs, most = N.decoded + (jump ? Infinity : this.tune.budgetQuads);
+      if (jump) this.rush = true;
+      const whole = jump && this.tune.rushMs === Infinity, until = this.rush ? t0 + this.tune.rushMs : t0 + this.tune.budgetMs, most = N.decoded + (this.rush ? Infinity : this.tune.budgetQuads);
       while (N.decoded < most && (this.job.cell >= 0 || this._next(jump ? far : load))) {
-        this._decode(jump ? 1 << 30 : PAGE);
+        this._decode(whole ? 1 << 30 : PAGE);
         if (performance.now() >= until) break;
       }
-    }
+    } else this.rush = false;
 
     // fades, and what to draw
     viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
@@ -473,8 +476,10 @@ export class CloseTier extends THREE.Group {
       j.ax = ax; j.ay = ay; j.az = az;
       page.ranges.push([page.quads * 4, take * 4, this.sources[mi], undefined, r]);
       if (t) {
-        const { min, step } = P.uvScale, uv = P.uv, u4 = page.uv;
-        for (let i = page.quads * 8, u = P.runUv[r] + j.quad * 8, e = i + take * 8; i < e; i += 2, u += 2) {
+        const { min, step } = P.uvScale, uv = P.uv, u4 = page.uv, set = P.uvSet, row = P.uvRow, rows = P.uvRows;
+        if (set) for (let i = page.quads * 8, u = P.runUv[r] / 8 + j.quad, e = i + take * 8; i < e; u++) { // the streets: rows of a table
+          for (let a = set[u], z = i + 8; i < z; i += 2, a += rows * 2) { u4[i] = min[0] + row[a] * step[0]; u4[i + 1] = min[1] + row[a + rows] * step[1]; }
+        } else for (let i = page.quads * 8, u = P.runUv[r] + j.quad * 8, e = i + take * 8; i < e; i += 2, u += 2) {
           u4[i] = min[0] + uv[u] * step[0]; u4[i + 1] = min[1] + uv[u + 1] * step[1];
         }
       }
