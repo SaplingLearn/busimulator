@@ -106,10 +106,10 @@ export function createSteps({ store = null, now = Date.now, known = false } = {}
   };
 }
 
-/** What is to be done near (x, z), now: somebody who has an errand, one of the goals of today that has a place, or a place without a stamp. -> { x, z, far, text, what } or null. */
-export function nearThing({ x, z, hours, day = 0, errands = ERRANDS, isDone = () => false, goals = [], places = [], has = () => false }) {
+/** What is to be done near (x, z), now: somebody who has an errand, one of the goals of today that has a place, or a place without a stamp. only: nothing but this one, while it is still to be had. -> { x, z, far, text, what } or null. */
+export function nearThing({ x, z, hours, day = 0, errands = ERRANDS, isDone = () => false, goals = [], places = [], has = () => false, only = null }) {
   let best = null, least = Infinity;
-  const look = (px, pz, text, what, k, most = STEP.thing, from = STEP.there) => { const far = Math.hypot(px - x, pz - z); if (far <= most && far >= from && far * k < least) { least = far * k; best = { x: px, z: pz, far, text, what }; } };
+  const look = (px, pz, text, what, k, most = STEP.thing, from = STEP.there) => { if (only && what !== only) return; const far = Math.hypot(px - x, pz - z); if (far <= most && far >= from && far * k < least) { least = far * k; best = { x: px, z: pz, far, text, what }; } };
   for (const e of errands) if (!isDone(e.id) && within(hours, e.hours)) { const p = e.places.find((q) => q.id === 'giver'); if (p) look(p.talk?.x ?? p.x, p.talk?.z ?? p.z, HAND, e.id, 0.7); } // (people first)
   for (const g of goals) if (!g.done && Number.isFinite(g.x) && (g.kind === 'event' ? g.what?.open?.(hours, day) !== false : within(hours, g.what?.hours))) look(g.x, g.z, g.text, g.id, 1);
   for (const p of places) if (!p.inside && !p.y && !has(p.id) && within(hours, p.hours)) look(p.x, p.z, `Go and see: ${p.name.replace(/^The /, 'the ')}`, `place/${p.id}`, 1.5, STEP.place, p.r + 5);
@@ -144,8 +144,7 @@ export function createFirstSteps({ ctx, systems = {}, today = null, touch = null
     const { x, y, z } = p.position; let least = Infinity; bike = null;
     if (!steps.has('bike')) for (const b of p.bikes?.list ?? []) { const d = (b.x - x) ** 2 + (b.z - z) ** 2; if (d < least && !(Math.abs(b.y - y) > 3)) { least = d; bike = b; } }
     const goals = today?.goals ?? [], isDone = (id) => !!ctx.passport?.has('errand', id);
-    if (steps.at !== 'next') thing = nearThing({ x, z, hours: ctx.clock.hours, day: ctx.clock.day, isDone, goals, places: ctx.passport?.places, has: (id) => ctx.passport.has('place', id) });
-    else if (thing && (goals.some((g) => g.id === thing.what && g.done) || (thing.what.startsWith('place/') && ctx.passport?.has('place', thing.what.slice(6))))) thing = null;
+    thing = nearThing({ x, z, hours: ctx.clock.hours, day: ctx.clock.day, isDone, goals, places: ctx.passport?.places, has: (id) => ctx.passport.has('place', id), only: steps.at === 'next' ? thing?.what : null });
     see.goals = 0; for (const g of goals) if (!g.done) see.goals++; see.day = today?.day ?? NaN;
   }
   const flat = (q, p) => (q ? Math.hypot(q.x - p.position.x, q.z - p.position.z) : Infinity);

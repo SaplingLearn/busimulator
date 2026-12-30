@@ -4,7 +4,7 @@
 //           who comes back sees one line, once a day; the switch; a broken or forbidden store
 //   near    what one is led to, from every start at every hour
 //   page    #steps: words, keys, arrow and metres; written only when something has changed
-//   bikes   one fit to ride by every start: in reach, off the road and the rails, out of doors' ways and of what goes on, nobody walks through it; and
+//   bikes   one fit to ride by every start: in reach, off the road, the cycle track and the rails, out of doors' ways and of what goes on, nobody walks through it; and
 //           the player walks there with the real keys, gets on and rides away
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -111,7 +111,7 @@ const spawn = { x: 80, z: -32.6, yaw: -0.17 }, starts = startsOf(spawn);
   tick(30, () => { player.cameraYaw += 0.03; }); assert.ok(!F.steps.has('look'), 'the view that goes by itself is not his doing'); player.cameraYaw = 0; tick(30, () => { player.cameraYaw += 0.03; player.lookIdle = 0; }); player.lookIdle = 9; assert.ok(F.steps.has('look')); player.cameraYaw = 0; tick(50);
   assert.equal(el.dataset.step, 'bike'); assert.ok(!arrow.hidden); const d = Math.hypot(6, player.position.z + 8); assert.equal(far.textContent, `${Math.round(d)} m`); assert.equal(arrow.style.transform, `rotate(${Math.round((Math.atan2(6, player.position.z + 8) * 180) / Math.PI / 3) * 3}deg)`, 'the bike is ahead, to the right');
   player.hint = 'E · get on the bike'; tick(3); assert.ok(el.hidden, 'the hint says it now'); player.hint = ''; player.rideState = 3; tick(100); assert.equal(el.dataset.step, 'next'); assert.ok(!el.hidden); assert.equal(words.textContent, F.thing.text);
-  const was = F.thing; player.position.x += 60; tick(60); assert.equal(F.thing, was, 'it does not change its mind'); sw.onclick(); assert.ok(el.hidden && state.textContent === 'off'); tick(200); assert.ok(el.hidden); player.rideState = 0; sw.onclick(); touch.on = true; tick(60); assert.equal(words.textContent, LINES.walkThumb.text);
+  const was = F.thing.what; player.position.x += 60; tick(60); assert.equal(F.thing.what, was, 'it does not change its mind'); sw.onclick(); assert.ok(el.hidden && state.textContent === 'off'); tick(200); assert.ok(el.hidden); player.rideState = 0; sw.onclick(); touch.on = true; tick(60); assert.equal(words.textContent, LINES.walkThumb.text);
   console.log('page: words, keys, the arrow, the switch, thumbs: all right');
 }
 
@@ -119,7 +119,7 @@ const spawn = { x: 80, z: -32.6, yaw: -0.17 }, starts = startsOf(spawn);
 assert.deepEqual(Object.keys(SPOT).sort(), Object.keys(PLACES).sort(), 'a place for a bike by every start');
 assert.equal(startBikes(starts, () => false).length, 0); { const l = startBikes([{ id: 'new', x: 0, z: 0, yaw: 0 }]); assert.equal(l.length, 1); assert.ok(l[0].z < -3 && l[0].x > 1, 'a start without a place of its own: ahead, to the right'); }
 const { loadWorld } = await import('./robot/world.mjs'), { keepOf } = await import('../src/happenings/index.js'), { BIKE_OPT } = await import('../src/bicycle.js');
-const began = performance.now(), w = await loadWorld({ bodies: true }), { ctx, player, people, surface, places } = w, free = w.collision, list = player.bikes.list, crowd = player.bikes.crowd, ob = ctx.obstacles;
+const began = performance.now(), w = await loadWorld({ bodies: true }), { ctx, player, people, surface, places, net } = w, free = w.collision, list = player.bikes.list, crowd = player.bikes.crowd, ob = ctx.obstacles;
 console.log(`the world took ${((performance.now() - began) / 1000).toFixed(0)} s, ${list.length} bikes fit to ride`);
 const doors = JSON.parse(fs.readFileSync(new URL('../public/interiors/index.json', import.meta.url), 'utf8')).buildings.flatMap(([, , l]) => l.map(([x, , z]) => [x, z]));
 const kept = [...EVENTS.flatMap(keepOf), ...ERRANDS.flatMap((e) => e.places.map((q) => [q.x, q.z, q.r ?? 3]))], wrong = [], rows = []; let kinds = '';
@@ -127,7 +127,7 @@ for (const s of startsOf(free.spawn)) {
   const at = free.findFree(s.x, s.z, player.radius), k = list.findIndex((b) => b.start && Math.hypot(b.x - at.x, b.z - at.z) < 9), b = list[k], say = (ok, what) => { if (!ok) wrong.push(`${s.id}: ${what}`); };
   if (!b) { say(false, 'no bike'); continue; }
   const d = Math.hypot(b.x - at.x, b.z - at.z), S = Math.sin(b.h), C = Math.cos(b.h), along = [-0.95, -0.5, 0, 0.5, 0.95].map((u) => [b.x - S * u, b.z - C * u]);
-  say(d > 3 && d < 7.5, `${d.toFixed(1)} m off`); say(along.every(([x, z]) => !surface.isRoad(x, z) && places.roadClear(x, z) > 0.2), 'on the road'); say(along.every(([x, z]) => places.railSlack(x, z) > 0.35), 'on the rails'); say(along.every(([x, z]) => free.isFree(x, z, 0.12)), 'in something');
+  say(d > 3 && d < 7.5, `${d.toFixed(1)} m off`); say(along.every(([x, z]) => !surface.isRoad(x, z) && places.roadClear(x, z) > 0.2), 'on the road'); say(along.every(([x, z]) => places.railSlack(x, z) > 0.35), 'on the rails'); { const n = net.nearestBikeway(b.x, b.z, { bikeway: -1, s: 0, dist: 0 }), k = n && net.bikeways[n.bikeway].kind; say(!n || k === 'connector' || n.dist > 1.7, `on the ${k} for bicycles, ${n?.dist.toFixed(1)} m off its middle`); } say(along.every(([x, z]) => free.isFree(x, z, 0.12)), 'in something');
   say(list.every((q) => q === b || Math.hypot(q.x - b.x, q.z - b.z) > 1.5), 'another bike there'); const door = Math.min(...doors.map(([x, z]) => Math.hypot(x - b.x, z - b.z))); say(door > 2.5, `a door ${door.toFixed(1)} m off`);
   say(kept.every((q) => { const [x, z, r] = Array.isArray(q) ? q : [q.x, q.z, q.r]; return Math.hypot(x - b.x, z - b.z) > r + 0.9; }), 'where something goes on'); say(Math.abs(b.y - places.groundY(b.x, b.z)) < 0.01, 'not on the ground');
   const o = crowd.getOptions(k); say((o & BIKE_OPT.bell) && (o & BIKE_OPT.stand), 'no bell or no stand'); kinds += ` ${crowd.getKind(k)}`;
@@ -140,12 +140,13 @@ for (const s of startsOf(free.spawn)) {
 }
 // two minutes of everybody else round each: nobody walks through it all day
 for (const row of rows) {
-  const [s, b, at] = row, S = Math.sin(b.h), C = Math.cos(b.h); player.teleport(at.x, at.z, s.yaw); ctx.focus.set(at.x, 0, at.z); let through = 0, n = 0, inside = new Set();
+  const [s, b, at] = row, S = Math.sin(b.h), C = Math.cos(b.h); player.teleport(at.x, at.z, s.yaw); ctx.focus.set(at.x, 0, at.z); let through = 0, ridden = 0, n = 0, inside = new Set();
   for (let i = 0; i < 60 * 15; i++) {
     ctx.clock.seconds += 1 / 15; people.update(1 / 15, ctx); const P = people.sim; const now = new Set();
-    for (let k = 0; k < P.N; k++) { if (!P.state[k]) continue; const dx = P.x[k] - b.x, dz = P.z[k] - b.z; if (Math.abs(dx) > 20 || Math.abs(dz) > 20) continue; n++; if (Math.abs(dx * S + dz * C) < 0.8 && Math.abs(dx * C - dz * S) < 0.25) { now.add(k); if (!inside.has(k)) through++; } } inside = now; ob.swap();
+    for (let k = 0; k < P.N; k++) { if (!P.state[k]) continue; const dx = P.x[k] - b.x, dz = P.z[k] - b.z; if (Math.abs(dx) > 20 || Math.abs(dz) > 20) continue; n++; if (Math.abs(dx * S + dz * C) < 0.8 && Math.abs(dx * C - dz * S) < 0.25) { now.add(k); if (!inside.has(k)) through++; } } inside = now;
+    for (let k = 0; k < P.NB; k++) if (P.bAlive[k]) { const dx = P.bx[k] - b.x, dz = P.bz[k] - b.z; if (Math.abs(dx * S + dz * C) < 1.2 && Math.abs(dx * C - dz * S) < 0.5) ridden++; } ob.swap();
   }
-  row[3] += `, ${through} of the people of a minute (${(n / 900).toFixed(0)} near) walk through it`; if (through > 1) wrong.push(`${s.id}: ${through} walk through it in a minute`);
+  row[3] += `, ${through} of the people of a minute (${(n / 900).toFixed(0)} near) walk through it`; if (ridden) wrong.push(`${s.id}: cyclists ride through it`); if (through > 1) wrong.push(`${s.id}: ${through} walk through it in a minute`);
 }
 console.log(rows.map((r) => `  ${r[3]}`).join('\n')); console.log(`kinds:${kinds}`);
 assert.deepEqual(wrong, []); console.log('bikes: all right'); process.exit(0);
