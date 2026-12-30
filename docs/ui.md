@@ -56,3 +56,16 @@ While it is there `body` has the class `touch`.
 - Something that lies over the game and takes its own clicks stands above `#touch` (z-index 2). While the menu, the view from above or the progress is open the layer is away and lets go of everything held.
 - Right below is for buttons, left below for the stick: nothing else goes there under `body.touch`. Nothing one taps is smaller than 44 px.
 - Keys drawn in a `kbd` are left out there. A text with two versions: `data-mouse` and `data-fingers` in `play.html`.
+
+## The first steps
+
+`src/first-steps.js`, `src/first-steps.css`. Whoever is new is told one thing at a time, in `#steps`, where the hint for E stands and above it while there is one: walk, look around, run, the bike
+close by, something to do near. A line goes by being done, else after 40 s; what was done before its turn is never said. The time of a line stands still while it cannot be seen (the menu,
+the view from above, the progress, somebody who speaks) and while nobody has moved yet. After five minutes, or with the first errand, it is over.
+
+- Who comes back sees "Three new things today" for 7 s, once a day, while all three are open, and else nothing. Known are the last lines (`busimulator.first-steps` in localStorage) and the
+  passport: whoever has a mark in it was here before.
+- A line: one more in `LINES` (words; a key in `{ }`; a second one for fingers, without keys) and one in `PLAN` (when it can be said, when it is done). At most 60 letters.
+- The switch "First steps" in the settings ends them for good; turned on again, they begin anew.
+- Something to do near is looked up, not listed: somebody with an errand, a goal of today with a place, else a place without a stamp, each only while it is open (`nearThing`).
+- A new start in `PLACES` (`src/menu.js`) needs a line in `SPOT` of `src/start-bikes.js`: where its bike stands. The test walks there, gets on and rides away.
