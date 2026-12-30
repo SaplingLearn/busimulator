@@ -3,6 +3,7 @@
 //   'gift'    a flyer, sticker, button ... somebody gave him: '<kind>/<id>', from src/happenings/pocket.js
 //   'event'   the first time he stood at something that was going on (src/happenings/all.js; given here)
 //   'errand'  a job that is done (src/errands/)
+//   'encounter'  something that happened to him (src/encounters/); kept, and so far shown nowhere
 // An errand that he was asked for and has not finished is a 'met' one: met('errand', id) shows it in the book as open.
 //
 //   const passport = createPassport({ clock })
@@ -18,7 +19,7 @@
 import { PLACES } from './passport-places.js';
 
 export const KEY = 'busimulator.passport', VERSION = 1, OLD_POCKET = 'busimulator.pocket';
-export const KINDS = ['place', 'gift', 'event', 'errand'];
+export const KINDS = ['place', 'gift', 'event', 'errand', 'encounter'];
 const LOOK_EVERY = 0.25;  // s between two looks round
 const AT_EVENT = 1.5;     // m outside of an event's circle that still counts as being there
 const LONGEST = 80;       // letters of an id

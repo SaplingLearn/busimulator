@@ -511,6 +511,7 @@ function tick(now) {
   systems.ride?.update(dt); // needs the trains where they are; its riders are drawn with the people
   systems.traffic?.update(dt, ctx);
   systems.errands?.update(dt, ctx); // who goes along with the player, what he carries; drawn by the next line
+  systems.encounters?.update(dt, ctx);
   systems.happenings?.update(dt, ctx); // before the people: its own are drawn with them
   systems.people?.setGlass?.(systems.interiors?.mode === 'inside' || !!systems.ride?.on); // from a room the street's people are seen through panes
   systems.people?.update(dt, ctx);
@@ -591,6 +592,7 @@ menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality
 }
 await theRest();
 systems.interiors = createInteriors(ctx, () => target, () => systems.happenings?.say, () => !playing || !!overview?.isOpen || !!book?.isOpen); // the insides of the buildings: docs/plan-interiors.md
+systems.encounters?.meet(systems.interiors);
 await systems.interiors.ready; // ?inside=
 gone = true;
 { // the far side of the river reads the houses once more when it is first seen (survey() in src/streets/skyline.js): they stay until then

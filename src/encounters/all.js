@@ -1,0 +1,34 @@
+// The encounters (src/encounters/index.js). How to add one: docs/encounters.md.
+import again from './again.js';
+import bagel from './bagel.js';
+import balloon from './balloon.js';
+import cat from './cat.js';
+import circles from './circles.js';
+import commuter from './commuter.js';
+import companion from './companion.js';
+import ducks from './ducks.js';
+import gazers from './gazers.js';
+import geese from './geese.js';
+import glasses from './glasses.js';
+import hawk from './hawk.js';
+import laptop from './laptop.js';
+import lecture from './lecture.js';
+import onlookers from './onlookers.js';
+import phonecall from './phonecall.js';
+import photo from './photo.js';
+import proposal from './proposal.js';
+import queue from './queue.js';
+import rabbit from './rabbit.js';
+import raccoon from './raccoon.js';
+import racer from './racer.js';
+import sidestep from './sidestep.js';
+import sleeper from './sleeper.js';
+import snail from './snail.js';
+import sorry from './sorry.js';
+import speech from './speech.js';
+import turkey from './turkey.js';
+import vending from './vending.js';
+import wave from './wave.js';
+import witness from './witness.js';
+
+export const ENCOUNTERS = [again, bagel, balloon, cat, circles, commuter, companion, ducks, gazers, geese, glasses, hawk, laptop, lecture, onlookers, phonecall, photo, proposal, queue, rabbit, raccoon, racer, sidestep, sleeper, snail, sorry, speech, turkey, vending, wave, witness];

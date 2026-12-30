@@ -18,6 +18,7 @@ import { EVENTS } from './all.js';
 import { createKit, Parts, postsOf, solidsOf } from './kit.js';
 import { layPictures, paintSheet } from './sheet.js';
 import { createPocket } from './pocket.js';
+import { createContact } from './contact.js';
 import { KIND } from '../obstacles.js';
 import { PEOPLE } from '../people-sim.js';
 import { POSE } from '../poses.js';
@@ -79,11 +80,12 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   batch.name = 'happenings'; batch.sortObjects = false; batch.frustumCulled = false; batch.perObjectFrustumCulled = true;
   batch.castShadow = batch.receiveShadow = true; batch.userData.shadowSeen = true;
   ctx.scene.add(batch);
+  const contact = createContact(ctx.scene);
   const shapes = new Map(); // key -> { id, n, uses }
-  function shapeOf(ev, t) {
-    const key = t.key ? `${ev.id}/${t.key}` : null, had = key ? shapes.get(key) : null;
+  function shapeOf(ev, t, simple = false) {
+    const key = t.key ? `${ev.id}/${t.key}${simple ? '/simple' : ''}` : null, had = key ? shapes.get(key) : null;
     if (had) { had.uses++; return had; }
-    const p = new Parts(lay, ev.id); t.make(p);
+    const p = new Parts(lay, ev.id); p.simple = simple; t.make(p);
     const n = p.pos.length / 3, g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(p.pos), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(p.nor, (v) => Math.round(v * 127)), 3, true));
@@ -99,6 +101,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   shapeOf({ id: '' }, { key: 'none', make: (p) => p.tri([0, 0, 0], [0.01, 0, 0], [0, 0, 0.01], 0, 0) }); // (so that its shader can be made while the game loads)
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E3 = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
   function place(o) {
+    if (o.bone) { batch.setMatrixAt(o.inst, o.up < 1 ? M.copy(o.bone).scale(S3.setScalar(Math.max(0.001, o.up))) : o.bone); return; }
     E3.set(o.rx, o.h, o.rz, 'YXZ'); const s = Math.max(0.001, o.up);
     batch.setMatrixAt(o.inst, M.compose(P3.set(o.x, o.y, o.z), Q.setFromEuler(E3), S3.set(0.3 + 0.7 * s, s, (0.3 + 0.7 * s) * o.long)));
   }
@@ -128,10 +131,11 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     const day = ctx.clock.day ?? 3;
     if (e.next && e.next.day !== day) forgetShapes(e);
     const n = e.next ??= { day, plan: planOf(e.ev, day), shapes: [], quick: false };
-    while (n.shapes.length < n.plan.things.length) { n.shapes.push(shapeOf(e.ev, n.plan.things[n.shapes.length])); if (performance.now() > end) break; }
+    while (n.shapes.length < n.plan.things.length) { const t = n.plan.things[n.shapes.length], s = shapeOf(e.ev, t); n.shapes.push(s); if (t.fine && !s.simple) s.simple = shapeOf(e.ev, t, true); // (kept as long as the fine one)
+      if (performance.now() > end) break; }
     return n.shapes.length === n.plan.things.length;
   }
-  function letGo(shape) { if (--shape.uses === 0) { batch.deleteGeometry(shape.id); spoilt += shape.n; if (shape.key) shapes.delete(shape.key); } }
+  function letGo(shape) { if (--shape.uses === 0) { if (shape.simple) { letGo(shape.simple); shape.simple = null; } batch.deleteGeometry(shape.id); spoilt += shape.n; if (shape.key) shapes.delete(shape.key); } }
   function forgetShapes(e) { for (const s of e.next.shapes) letGo(s); e.next = null; }
   function setUp(e, atOnce) {
     const { day, plan, shapes: made } = e.next; e.next = null;
@@ -139,7 +143,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     e.things = plan.things.map((t, i) => {
       const shape = made[i], y0 = t.y + groundY(t.x, t.z);
       if (inUse >= batch.maxInstanceCount) batch.setInstanceCount(Math.ceil(inUse * 1.5));
-      const o = { t, shape, inst: batch.addInstance(shape.id), x: t.x, y: y0, z: t.z, gx: NaN, gz: NaN, gy: 0.5, h: t.h, rx: 0, rz: 0, long: 1, up: atOnce ? 1 : 0, wait: i * H.apart, far: t.far ?? (t.small ? H.smallFar : H.thingFar), shown: true, solids: t.moves ? [] : solidsOf(t) };
+      const o = { t, shape, inst: batch.addInstance(shape.id), x: t.x, y: y0, z: t.z, gx: NaN, gz: NaN, gy: 0.5, h: t.h, rx: 0, rz: 0, long: 1, up: atOnce ? 1 : 0, wait: i * H.apart, far: t.far ?? (t.small ? H.smallFar : H.thingFar), shown: true, bone: null, fine: true, solids: t.moves ? [] : solidsOf(t) };
       if (t.lies) layOut(o);
       inUse++; place(o); return o;
     });
@@ -171,7 +175,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   const movers = new Float64Array(1 + PEOPLE.movers * 4);
   const addMover = (x, z, vx, vz) => { if (movers[0] >= PEOPLE.movers) return; const o = 1 + movers[0]++ * 4; movers[o] = x; movers[o + 1] = z; movers[o + 2] = vx; movers[o + 3] = vz; };
   people.setMovers(movers);
-  people.setKeep(Float32Array.from(all.flatMap((e) => keepOf(e.ev)).flat()));
+  const keep = all.flatMap((e) => keepOf(e.ev)); people.setKeep(Float32Array.from(keep.flat()));
 
   // ---- what an event's step() writes to ------------------------------------------------------------------------------
   let cur = null, stepDt = 0;
@@ -180,6 +184,10 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     prop(k, x, y, z, h = 0, pitch = 0, roll = 0) { const o = cur.things[k]; if (!o) return; o.x = x; o.z = z; o.y = y + under(o); o.h = h; o.rx = pitch; o.rz = roll; if (o.shown) place(o); },
     /** The same with y above sea level, so to say: for what is carried, also over a bridge. `long`: so many times as long, front to back. */
     lift(k, x, y, z, h = 0, pitch = 0, roll = 0, long = 1) { const o = cur.things[k]; if (!o) return; o.x = x; o.z = z; o.y = y; o.h = h; o.rx = pitch; o.rz = roll; o.long = long; if (o.shown) place(o); },
+    /** A piece of a body on a skeleton: where it is, how it is turned and stretched, as a matrix (src/encounters/animals.js). */
+    bone(k, m) { const o = cur.things[k]; if (!o) return; (o.bone ??= new THREE.Matrix4()).copy(m); const e = m.elements; o.x = e[12]; o.y = e[13]; o.z = e[14]; if (o.shown) place(o); },
+    /** The dark under a foot or a body (./contact.js), and how high the ground is there. */
+    dark: contact.dark, ground: (x, z, y) => places.groundY(x, z, y),
     /** Something without a body of the crowd (a dog) goes here: walkers and cars take care of it. */
     mover(x, z, vx, vz) { addMover(x, z, vx, vz); },
     /** Person i of `people` is at x, z, faces h, does `pose` (a name or a number of POSE) at `speed` m/s; y: the height of his feet, where it is not the ground's. */
@@ -283,7 +291,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     lastT = T; lastX = fx; lastZ = fz; lastHours = hours;
     c.camera.getWorldPosition(camera);
     uNight.value = c.clock.night ?? 0;
-    movers[0] = 0; drawn = tris = 0; let shown = 0;
+    contact.begin(camera); movers[0] = 0; drawn = tris = 0; let shown = 0;
     const p = c.player?.position ?? null, away = !p || !!c.player.indoors || !!c.player.flying, px = away ? 1e9 : p.x, pz = away ? 1e9 : p.z;
     let any = false;
     solid = c.player?.car ? 28 : 12;
@@ -294,7 +302,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       if (want && e.closing) takeDown(e);
       if (want && !e.on) { const all = makeShapes(e, held ? Infinity : t0 + H.making); if (quick) e.next.quick = true; if (all) setUp(e, e.next.quick); } else if (e.next) forgetShapes(e);
       else if (!want && e.on && !e.closing) { if (quick) takeDown(e); else { e.closing = true; e.since = 0; e.folk.forEach((f, i) => { if (f.p.moves && f.is === HERE) leadTo(f, f.x, f.z); f.is = GOING; f.gone = f.way.long ? -i * 1.3 : 1e9; }); } }
-      if (e.on && (e.things.length || e.folk.length)) any = true;
+      if (e.on && (e.things.length || e.folk.length || e.ev.encounter)) any = true;
     }
     for (const e of all) if (e.ev.remark) remark(e, px, pz, hours, day);
     if (any) {
@@ -313,20 +321,21 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
           left += o.up > 0 ? 1 : 0;
           const d = hyp(o.x - camera.x, o.z - camera.z), vis = o.up > 0 && d < o.far + (o.shown ? 3 : 0) && (!o.t.on || o.t.on());
           if (vis !== o.shown) { batch.setVisibleAt(o.inst, vis); o.shown = vis; if (vis) place(o); }
-          if (vis) { tris += o.shape.n / 3; shown++; }
+          if (vis && o.shape.simple && (d < o.t.fine + (o.fine ? 0.5 : 0)) !== o.fine) { o.fine = !o.fine; batch.setGeometryIdAt(o.inst, o.fine ? o.shape.id : o.shape.simple.id); }
+          if (vis) { tris += (o.fine ? o.shape : o.shape.simple).n / 3; shown++; }
           if (vis && o.t.faces) { o.h = Math.atan2(o.x - camera.x, o.z - camera.z); place(o); }
           if (d < 60 && o.up > 0.5) for (const q of o.solids) if (Math.abs(q[0] - px) + Math.abs(q[1] - pz) < solid) { if (q.length === 3) c.obstacles.addCircle(q[0], q[1], q[2], 0, 0, KIND.other, o.y); else c.obstacles.addBox(q[0], q[1], q[2], q[3], q[4], 0, 0, KIND.other, o.y); }
         }
         if (e.closing && left === 0 && e.folk.every((f) => f.gone >= f.way.long)) takeDown(e);
       }
     } else talkTo = null;
-    batch.visible = shown > 0; // (an empty list is a draw call all the same)
+    contact.end(); batch.visible = shown > 0; // (an empty list is a draw call all the same)
     if (p) card.update(dt, p.x, p.z); // (the true place: people inside the buildings speak through it too)
     ms += (performance.now() - t0 - ms) * 0.05;
   }
 
   return {
-    update, batch, pocket, lay,
+    update, batch, contact: contact.mesh, pocket, lay, /** Discs where something goes on at some time of the week: [x, z, r]. */ keep,
     /** Something is said without having been asked: { who, line, note? } as long as the player stays within r of x, z. */
     say(s, x, z, r = 6) { card.say(s.who ?? '', s.line, s.note ?? '', { x, z, r }); },
     list: () => all.map(({ ev, on }) => ({ id: ev.id, title: ev.title, x: ev.at.x, z: ev.at.z, open: !!ev.open(ctx.clock.hours, ctx.clock.day ?? 3), here: on })),

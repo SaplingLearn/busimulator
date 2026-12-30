@@ -59,4 +59,16 @@ once('cheeky', 1, (r) => { const y = buf(1.1); let t = 0; for (let k = 0; k < 9;
 once('gobble', 2, (r, i) => shape(band(tone(0.95, (t) => (620 - 260 * t) * (1 + 0.32 * Math.sign(Math.sin(t * (70 + i * 9)))), [0.6, 1, 0.8, 0.5]), 1250, 1), gate(0.95, 0.03, 0.2)), 0.65);
 once('sad_horn', 1, () => { const s = 0.75; return shape(band(tone(s, (t) => 350 - 55 * ease(t / s) + 5 * Math.sin(t * 40), [1, 0.7, 0.6, 0.45, 0.3]), 900, 0.6), gate(s, 0.02, 0.25)); }, 0.6);
 once('wrong_note', 1, () => { const y = buf(1.2); for (const f of [196, 207.7, 311]) add(y, gen(1.1, (t) => (Math.sin(6.283 * f * t) + 0.5 * Math.sin(12.57 * f * t) * Math.exp(-t * 4)) * Math.exp(-t * 4.5) * Math.min(1, t / 0.002)), f > 300 ? 0.02 : 0); return high(y, 120); }, 0.6);
+
+// ---- the encounters' own (src/encounters/) ---------------------------------------------------------------------------------------------------------------------------------
+// A meow: a small throat that opens (m, i, a, o) while the tone rises and falls; the third is the short "mrrp" of a cat that greets.
+once('cat_meow', 3, (r, i) => (i === 2
+  ? mix(0.34, [shape(v(0.28, [430, 560, 760], 'mie', r, { on: 0.02, off: 0.07, breath: 0.2 }), (t) => 0.62 + 0.38 * Math.sin(t * 176) * (t < 0.2 ? 1 : 0.2))])
+  : mix(0.85, [high(v(0.72 + i * 0.1, [[560, 790, 470], [640, 720, 400]][i], ['mieaou', 'miaaou'][i], r, { on: 0.05, off: 0.22, wob: 0.012, hz: 6, breath: 0.16 }), 380), 0, 1])), 0.55);
+// Purring: some 26 soft beats a second, out and in, the breath in a little brighter.
+once('cat_purr', 1, (r) => { const s = 3.2, y = buf(s), n = brown(s, r), w = pink(s, r); let p = 0; const beat = gen(s, (t) => { const out = (t % 1.6) < 0.85; p += (out ? 25 : 28) / 32000; const q = p % 1; return Math.exp(-q * 5) * Math.min(1, q * 14) * (0.35 + 0.65 * Math.sin((((t % 1.6) - (out ? 0 : 0.85)) / (out ? 0.85 : 0.75)) * Math.PI)) * (out ? 1 : 0.75); }); add(y, shape(band(n, 170, 0.8), (t) => beat[Math.min(beat.length - 1, Math.round(t * 32000))]), 0, 3); add(y, shape(band(w, 620, 0.7), (t) => beat[Math.min(beat.length - 1, Math.round(t * 32000))]), 0, 0.5); return shape(y, gate(s, 0.25, 0.5)); }, 0.5);
+// A hawk far up: one hoarse, falling whistle.
+once('hawk_cry', 2, (r, i) => { const s = 1.5 + i * 0.3, f = (t) => (2350 - i * 150) * (0.72 + 0.28 * ease(t / 0.12)) * (1 - 0.34 * ease((t - 0.25) / (s - 0.3))) * (1 + 0.012 * Math.sin(t * 210)); return room(shape(mix(s, [tone(s, f, [1, 0.4, 0.22, 0.1])], [band(white(s, r), f, 5), 0, 0.9]), (t) => gate(s, 0.05, 0.5)(t) * (0.8 + 0.2 * Math.sin(t * 160 + r()))), 0.9, 0.35); }, 0.5);
+// Somebody small in a bin: tins against sheet iron, paper, the lid that swings back.
+once('bin_rattle', 3, (r, i) => { const y = buf(1.15); for (let k = 0, t = 0.02; k < 6 + i; k++) { const f = 700 + r() * 1500; add(y, struck(0.22, [[f, 0.025 + r() * 0.03, 0.6], [f * 2.31, 0.016, 0.4], [f * 3.9, 0.008, 0.2], [210 + r() * 60, 0.05, 0.7]], 0.0006), t, 0.35 + r() * 0.65); add(y, puff(0.09, 2600 + r() * 1800, r, 0.006, 0.02, 0.8), t + 0.02, 0.5); t += 0.06 + r() * 0.11; } add(y, struck(0.4, [[148, 0.09, 1], [317, 0.07, 0.6], [702, 0.04, 0.3]], 0.001), 0.82, 0.8); return y; }, 0.65);
 export const FUNNY = E;
