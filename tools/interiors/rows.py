@@ -137,11 +137,13 @@ def uses(rooms, s, top, rng, fire):
                 r.use("cellar stairs" if k < 0 else "landing", "cellar" if k < 0 else "hall", S.landing, kind=kind if k >= 0 else "cellar")
         elif z in ("passage", "wingpass"):
             r.use("passage", "cellar" if k < 0 else "hall", S.hall, seat=False, coats=False)
-    large = [("games room", "room", S.games), ("laundry", "kitchen", S.laundry, 2)]
+    large = [("games room", "room", S.games), ("laundry", "kitchen", S.laundry, 2)]        # (one of each in a house, wherever it is)
+    large = [x for x in large if x[0] not in [r.job[0] for r in rooms if r.job]]
     for k in sorted({r.k for r in rooms}):
         rs = [r for r in rooms if r.k == k and not r.job]
         if k < 0:
             _cellar(rs, use, flags, rng)
+            large = [x for x in large if x[0] not in [r.job[0] for r in rs if r.job]]
         elif k == 0 and use == "S":
             for r in rs:
                 if r.zone == "shop":
