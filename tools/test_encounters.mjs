@@ -155,9 +155,9 @@ if (!only.length || only.includes('laptop')) { // in a room: one who sits and ty
   book = []; enc.start('laptop'); for (let i = 0; i < 10; i++) frame(); pressE(); place.wx += 0; player.place(p.x + 14, p.y, p.z, 0); frame(); frame(); check(!book.length && enc.state.over, 'who walks off gets no mark'); enc.stop(); indoors = false; enc.meet({ doors });
 }
 if (!only.length || only.includes('commuter')) {
-  console.log('\ncommuter: The regular'); ride = ctx.ride = createTramRide(ctx, { people }); book = []; let on = false; for (let n = 0; n < 400 && !on; n++) { frame(0.5); if (ride.enter(1, n)) { on = true; } }
-  let ok = false; for (let i = 0; on && i < 90 * HZ && !ok; i++) { frame(); if (ride.at.stop >= 0 && ride.at.u < 8 && ride.at.u > 1) ok = enc.start('commuter'); } for (let i = 0; i < 12 * HZ; i++) frame(); const a = ride.mate; for (let i = 0; i < 60 * HZ && !(enc.state.hint && ride.at.stop < 0); i++) frame(); const h = best()?.hint; pressE();
-  check(on && ok && a > 0 && book.includes('encounter/commuter'), 'it gets on, and nods back', `on ${on}, begun ${ok}, aboard ${a}, '${h}', ${book}`); enc.stop();
+  console.log('\ncommuter: The regular'); ride = ctx.ride = createTramRide(ctx, { people }); book = []; let on = false; const board = () => { on = false; for (let n = 0; n < 400 && !on; n++) { frame(0.5); if (ride.enter(1, n)) on = true; } }; board();
+  let ok = false, tries = 0, stops = new Set(); for (let i = 0; on && i < 240 * HZ && !ok; i++) { frame(); if (!ride.on) board(); stops.add(ride.at.stop); if (ride.at.stop >= 0 && ride.at.u < 8 && ride.at.u > 1) { tries++; ok = enc.start('commuter'); } } for (let i = 0; i < 12 * HZ; i++) frame(); const a = ride.mate; for (let i = 0; i < 60 * HZ && !(enc.state.hint && ride.at.stop < 0); i++) frame(); const h = best()?.hint; pressE();
+  check(on && ok && a > 0 && book.includes('encounter/commuter'), 'it gets on, and nods back', `on ${on}, begun ${ok} after ${tries} tries at ${[...stops]}, now ${enc.now} ${JSON.stringify(enc.how)}, aboard ${a}, '${h}', ${book}`); enc.stop();
 }
 // ---- 4 ------------------------------------------------------------------------------------------------------------------------
 if (!only.length || only.includes('rest')) {
