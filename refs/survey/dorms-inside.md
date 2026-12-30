@@ -39,9 +39,9 @@ Common to all: students' own rooms, flats and offices stay shut. One lift of eac
 
 ## Warren Towers, relation/20512578
 - READ [8]: bicycles, common space, games room, laundry, multipurpose room, music room, piano, print station, study lounge, television lounge,
-  vending. PHOTO [8]: dark red wood and glass, pale tiles with teal, blue chairs. The dining hall is on the floor above the shops: shut.
+  vending. PHOTO [8]: dark red wood and glass, pale tiles with teal, blue chairs. The dining hall is on the fourth floor, over the garage: `warren-dining.md`.
 - ESTIMATE: where all these lie. They are put without windows between the shops and the alley. Escalators in the lobby (READ,
-  `realism/warren.md`) are not built: where they stand is NOT RESOLVED.
+  `realism/warren.md`): where they stand is NOT RESOLVED. A stair beside the lobby stands for them, an ESTIMATE (`warren-dining.md`).
 
 ## 14 Buswell Street, way/1189270380, and 22 and 24 Buswell Street, relation/65258
 - Apartment houses of 1924 and 1914, used as residences (`realism/cummington.md`). READ [9]: "many residences have study lounges and laundry facilities on

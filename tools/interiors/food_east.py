@@ -13,7 +13,8 @@ Each has a trade's own counter, floor, seats and light, so that no two look alik
                      residents share (the front has one door only: they go through the restaurant), and the floors of studios
     way/29716750     636 Beacon: behind one hall a skewer house, a curry house and a Korean chicken house
     relation/20512578  Warren Towers, the shops of the podium only: coffee, sushi bowls, cash machines, a corner store, sandwiches;
-                     the lobby of the main entrance, and the floors 5 to 18 of the two towers that are in use (the third is being rebuilt)
+                     the lobby of the main entrance, the dining hall on the fourth floor (_warren_dining.py), and the floors 5 to 18 of
+                     the two towers that are in use (the third is being rebuilt)
 """
 import math
 
@@ -23,12 +24,16 @@ from ._builder import PlanError
 from ._dorm_floors import raise_floors
 from ._dorm_sheets_east import STUDIOS, WARREN
 from ._dress import Dress
-from . import _dorm_rooms as dorm, _food_rooms as more
-from ._food_east_kit import parts  # noqa: F401  (this area's own furniture)
+from . import _dorm_rooms as dorm, _food_east_kit, _food_rooms as more, _warren_dining
 from ._food_kit import House, KITCHEN, MATERIALS, WASH, behind, booths, chairs, ends, fin, glass_over, kitchen, lamps, line, run, stools, store, table, washroom  # noqa: F401
 from ._plans import doors_first
 
 HERE = {}
+MATERIALS = {**MATERIALS, **_warren_dining.MATERIALS}
+
+
+def parts(K):                                              # this area's own furniture
+    _food_east_kit.parts(K), _warren_dining.parts(K)
 
 
 def four(u0, v0, u1, v1):
@@ -437,7 +442,7 @@ def korean_chicken(D):
 @draws("relation/20512578")
 def warren(I, b):
     """The shops of the podium's front, each with its own door, the cash machines, the lobby of the main entrance and behind it what
-    the residents of all three towers share; the dining hall on the next floor and the towers stay shut.
+    the residents of all three towers share; over it the dining hall and the floors of two towers.
     Where they lie: refs/survey/warren-today.md (metres from the west corner; here u runs from the east)."""
     P = House(I, b, "T7", "U4", "S")
     P.floors((0.0, 4.1))
@@ -468,7 +473,8 @@ def warren(I, b):
     P.door(d, dk, at=161.0, w=0.9, leaf="door_steel", style="vision")
     hall = warren_shared(I, P, m)
     b.tall = b.height                                       # the outside's volumes are those of the podium
-    raise_floors(I, b, {k: (15.5 + 2.85 * (k - 1), 2.4, str(k + 4), WARREN["5" if k == 1 else "a"]) for k in range(1, 15)}, dict(accent=RED, accent2="#3F7F86"),
+    _warren_dining.rise(I, b, m)                            # floor 1 here: the podium's fourth level; so the towers begin at 2
+    raise_floors(I, b, {k: (15.5 + 2.85 * (k - 2), 2.4, str(k + 3), WARREN["5" if k == 2 else "a"]) for k in range(2, 16)}, dict(accent=RED, accent2="#3F7F86"),
                  {"lift hall a": ("A", [(0, hall, "front", (84.0, 11.12))]), "lift hall c": ("C", [(0, hall, "front", (106.2, 11.12))])})
     P.dress()
 

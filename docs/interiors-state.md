@@ -15,6 +15,8 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
   the parking house way/468538536, 708 to 714, burgers, doughnuts, the tap room and the tandoor), `_food_kit.py` (laying out by hand), `_food_east_kit.py` (furniture).
 - Large halls of residence in the east: `dorms_east.py` (Beacon Street's wedge, 91 and 140 Bay State Road, the former hotel at 575, 14 and 22 Buswell
   Street), rooms in `_dorm_rooms.py`; Warren's shared rooms are `warren_shared()` in `food_east.py`. Sources: `refs/survey/dorms-inside.md`.
+  Warren's dining hall on the fourth floor and the stair up to it: `_warren_dining.py` (`refs/survey/warren-dining.md`); it is the one named exception of
+  `residences.json` (`upper`). Floor 1 of that inside is the fourth of the building, the towers begin at 2.
   The lobby at 575 stands on a deck: `LEVEL` in `_format.py` lifts the whole inside, and in its plan heights count from the deck.
 - Apartment buildings and shops (`flats_shops.py`, 12), other generic buildings (`generic.py`, 15) and the School of Theology (`theology.py`),
   2026-12-26. The two open arcades beside it (way/1007090934, way/1007090938) have nothing inside.

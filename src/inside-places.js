@@ -250,6 +250,14 @@ const BY_HAND = {
     ['lobby', 'staff', 12.86, 23.55, 90, 'work', { rank: 0, talk: 'barista' }], ['lobby', 'staff', 13.35, 25.7, 90, 'work', { rank: 1 }],
     ['lobby', 'line', 11.12, 23.4, 270, 'stand', { rank: 0 }], ['lobby', 'line', 11.1, 22.55, 180, 'phone', { rank: 1 }], ['lobby', 'line', 11.35, 21.7, 180, 'stand', { rank: 2 }], ['lobby', 'line', 11.75, 20.95, 150, 'phone', { rank: 3 }],
   ],
+  'relation/20512578': [ // the dining hall: behind the counters that are built in, and who stands in line before them
+    ['servery 1', 'staff', 52.3, 19.55, 180, 'work', { rank: 0 }], ['servery 1', 'staff', 54.4, 20.3, 0, 'work', { rank: 1 }], ['servery 1', 'staff', 48.5, 19.55, 180, 'work', { rank: 0 }], ['servery 1', 'staff', 34.0, 19.57, 0, 'work', { rank: 0 }], ['servery 1', 'staff', 32.5, 19.55, 180, 'work', { rank: 1 }],
+    ['servery 1', 'staff', 29.95, 19.55, 180, 'work', { rank: 1 }], ['servery 1', 'staff', 22.1, 19.55, 180, 'work', { rank: 0 }], ['servery 1', 'staff', 24.9, 19.55, 180, 'stand', { rank: 1 }], ['servery 1', 'staff', 18.5, 19.55, 180, 'work', { rank: 0 }],
+    ['servery 1', 'line', 48.5, 17.8, 0, 'stand', { rank: 0, desk: 1 }], ['servery 1', 'line', 48.6, 17.05, 10, 'phone', { rank: 1, desk: 1 }], ['servery 1', 'line', 48.2, 16.35, 350, 'stand', { rank: 2, desk: 1 }], ['servery 1', 'line', 48.45, 15.6, 0, 'phone', { rank: 3, desk: 1 }],
+    ['servery 1', 'line', 32.0, 17.8, 0, 'stand', { rank: 0, desk: 2 }], ['servery 1', 'line', 32.4, 17.05, 30, 'stand', { rank: 1, desk: 2 }], ['servery 1', 'line', 31.75, 15.8, 270, 'phone', { rank: 2, desk: 2 }], ['servery 1', 'line', 30.95, 15.8, 270, 'stand', { rank: 3, desk: 2 }],
+    ['servery 1', 'line', 52.3, 17.8, 0, 'stand', { rank: 0, desk: 3 }], ['servery 1', 'line', 53.1, 17.45, 20, 'phone', { rank: 1, desk: 3 }], ['servery 1', 'line', 22.1, 17.8, 0, 'stand', { rank: 0, desk: 4 }], ['servery 1', 'line', 22.9, 17.4, 30, 'phone', { rank: 2, desk: 4 }],
+    ['servery 1', 'guest', 42.2, 15.2, 0, 'stand', { like: 1.8 }], ['servery 1', 'guest', 45.6, 16.8, 180, 'stand', { like: 1.8 }], ['servery 1', 'guest', 59.0, 16.05, 0, 'stand', { like: 1.4 }], ['servery 1', 'guest', 18.15, 16.0, 90, 'stand', { like: 1.5 }],
+  ],
   'way/130209089': [ // the services desk is 12 m long: two more behind it
     ['services hall', 'staff', 10.72, 38.2, 90, 'work', { rank: 1 }], ['services hall', 'staff', 10.72, 43.3, 90, 'work', { rank: 2 }],
   ],
