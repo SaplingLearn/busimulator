@@ -46,7 +46,7 @@ export function breathe() {
 }
 /** A long builder written as a generator, with a bare `yield` where a frame may pass: its result, a step at a time... */
 export async function inSteps(steps) {
-  for (;;) { const r = steps.next(); if (r.done) return r.value; await breathe(); }
+  for (;;) { const r = steps.next(); if (r.done) return r.value; const pause = breathe(); if (pause) await pause; }
 }
 /** ... or in one go, for who cannot wait (tools, tests). */
 export function atOnce(steps) {

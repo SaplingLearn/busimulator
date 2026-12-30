@@ -10,7 +10,7 @@
 import { BufferAttribute, BufferGeometry, Mesh, Sphere, Vector3 } from 'three';
 import { atOnce, baked, hasBaked } from '../baked.js';
 import { ChunkedBatch } from '../chunks.js';
-import { KERB, createDecks, markDecks } from './decks.js';
+import { KERB, createDecks, markDecks, markSteps } from './decks.js';
 import { hojoBoom } from '../hojo-grounds.js';
 import { deckLamps } from './deck-lamps.js';
 import { splitPaint } from './deck-paint.js';
@@ -26,7 +26,7 @@ import { createWaterLife } from './water-life.js';
 import { lookUniforms } from '../look.js';
 import { LIGHTS, MASK_ORDER, WATER_Y, createRiver, bindWaterSky, rowingBoat, waterMaterial } from './river.js';
 
-export { markDecks };
+export { markDecks, markSteps };
 
 /** Everything without a browser: also used by tools/test_river.mjs. */
 export const planRiverBridges = (o) => atOnce(planSteps(o));

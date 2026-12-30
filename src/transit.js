@@ -1405,6 +1405,7 @@ export function* transitSteps(groundData) {
   const inCrossing = (s, pad = 0) => xGaps.some((g) => s > g.s0 - pad && s < g.s1 + pad);
   const HEAD = CROSSING_END.head, lift = L.bedLift;
   for (let i = 0, a = sTrack0; i <= xGaps.length; i++) {
+    yield;
     const b = i < xGaps.length ? xGaps[i].s0 - HEAD : sTrack1;
     if (b - a > 1e-3) {
       // a sample either side of every place where the trough changes its width, and where the bank of ballast before a crossing begins
@@ -1440,12 +1441,15 @@ export function* transitSteps(groundData) {
       [cx + nx * hl + tx * hw, y, cz + nz * hl + tz * hw], [cx - nx * hl + tx * hw, y, cz - nz * hl + tz * hw], tieTones[Math.floor(old * tieTones.length)]);
   };
   for (const side of [1, -1]) {
+    yield;
     for (let s = sTrack0 + 0.3; s < Math.min(sTrack1, L.length + TRANSIT_LOD.tieFar); s += D.tieSpacing) {
+      yield;
       if (inCrossing(s, HEAD)) continue; // paved over
       const [x, y, z] = P(s, side * H(s));
       tie(x, y, z, q.tx, q.tz, D.tieLength);
     }
     for (const r of [-1, 1]) {
+      yield;
       const lat = (s) => side * H(s) + r * (D.gauge / 2 + D.railHead / 2);
       // a head and a web (track-wires wave 3): the head's top and sides, then one thin plate for
       // the web down into the bed, so it also lines the flangeway slots at the crossings. The foot,
@@ -1545,6 +1549,7 @@ export function* transitSteps(groundData) {
 
   // ---- reservation fence and barriers (collision: transit-data.js walls) ------------------------
   for (const run of L.barriers) {
+    yield;
     const { s0: f0, s1: f1, side } = run;
     const lat = (s) => side * (H(s) + D.fenceOffset);
     if (run.kind === 'jersey') { jerseyAlong(Ssh, f0, f1, lat); continue; }
@@ -1584,6 +1589,7 @@ export function* transitSteps(groundData) {
   const signs = []; // collected while the shelters are built
   const glass = rgb(C.glass, GLASS_ALPHA);
   for (const st of L.stops) {
+    yield;
     const backD = D.platformEdge + st.width;
     const ph = (s) => L.platformY(st, s) + RAIL_DROP; // above the bed, like everything here
     const ss = [];
@@ -1593,6 +1599,7 @@ export function* transitSteps(groundData) {
     ss.sort((a, b) => a - b);
 
     for (const side of [1, -1]) {
+      yield;
       const lat = (s, d) => side * (H(s) + d);
       // deck: pale lip, yellow band, asphalt; faces at the track and at the back
       const band = (d0, d1, c) => strip(S, ss, (s) => [[lat(s, d0), ph(s) + 0.002, d0], [lat(s, d1), ph(s) + 0.002, d1]], c);
@@ -1855,6 +1862,7 @@ export function* transitSteps(groundData) {
   const polesBySide = { 1: [], [-1]: [] };
   const wireAt = { 1: [], [-1]: [] }; // every pole that carries the wire, polesBySide only those one can come near
   for (const p of [...L.poles, ...L.outerPoles]) {
+    yield;
     const lat = p.side * (H(p.s) + p.off);
     const [x, y, z] = P(p.s, lat, p.base);
     const topY = Math.max(railY(p.s) + wireHeight(p.s, true) + 0.35, y + 2.9);
@@ -1874,11 +1882,13 @@ export function* transitSteps(groundData) {
   const bend = (a, b) => { const A = L.at(a, {}), B = L.at(b, {}); return Math.asin(Math.max(-1, Math.min(1, (A.tx * B.tz - A.tz * B.tx) * Math.sign(A.tx * A.oz - A.tz * A.ox)))); };
   const spans = []; // track-wires wave 3: the wire points of every span, for the close-up tubes
   for (const side of [1, -1]) {
+    yield;
     const list = [{ s: -12, armY: null }, ...wireAt[side]]; // (from inside the tunnel)
     const lat = (s) => side * H(s);
     // from side to side on the straight, always to the outside of a bend
     list.forEach((p, i) => { const t = bend(Math.max(0, p.s - 8), p.s + 8); p.stagger = Math.abs(t) > 0.08 ? -0.2 * Math.sign(t) * side : (i % 2 ? 1 : -1) * 0.2; });
     for (let i = 0; i + 1 < list.length; i++) {
+      yield;
       const a = list[i], b = list[i + 1];
       const tight = Math.abs(bend(a.s, b.s)) > 0.08, n = Math.max(2, Math.ceil((b.s - a.s) / (tight ? 3 : 6)));
       const sag = Math.min(0.35, (b.s - a.s) * 0.01);
@@ -1914,6 +1924,7 @@ export function* transitSteps(groundData) {
     const low = (m) => L.gaps.some((g) => m > g.s0 && m < g.s1) || feet.some(([a, b]) => m > a && m < b);
     let last = null; // the piece before: { y, w }
     for (let i = 0; i + 1 < marks.length; i++) {
+      yield;
       const a = marks[i], b = marks[i + 1], m = (a + b) / 2;
       if (b - a < 0.01) continue;
       const w = L.gaps.some((g) => m > g.s0 && m < g.s1) ? RESERVATION.outer + 0.1 /* (a little inside the paving's rim) */ : onMap(m) ? L.bedEdge(m) : VERGE.from, y = low(m) ? ROAD_Y : 0, ss = [a];
@@ -2021,6 +2032,7 @@ export function* transitSteps(groundData) {
   // one contiguous span of ranges that covers every cell in view and within wireFar
   const wireCells = new Map();
   for (let i = 0; i < wirePos.length; i += 6) {
+    yield;
     const key = cellKey(cellIndex((wirePos[i] + wirePos[i + 3]) / 2), cellIndex((wirePos[i + 2] + wirePos[i + 5]) / 2));
     let list = wireCells.get(key);
     if (!list) wireCells.set(key, (list = []));
@@ -2091,7 +2103,9 @@ export function* transitSteps(groundData) {
   const instLod = new Int8Array(SLOTS * NSEC);
   const white = new THREE.Color(1, 1, 1);
   for (let i = 0; i < SLOTS; i++) {
+    yield;
     for (const sec of TRAIN_SECTIONS) {
+      yield;
       const id = trains.addInstance(geoId[sec.geo]);
       trains.setColorAt(id, white);
       trains.setVisibleAt(id, false);

@@ -38,6 +38,7 @@
 //   * The river (river.json) is a walk-only barrier when BLOCK_RIVER: it stops the player, not
 //     the camera.
 
+import { atOnce, inSteps } from './baked.js';
 import { PROPS, bearingToRotationY } from './props-data.js';
 import { toWorld } from './frame.js';
 import { aboveLand } from './land.js';
@@ -506,7 +507,9 @@ export function decodeGlbSegments(data) {
  *   hiding: what src/occlusion.js may hide things behind (tools/collision_sheets.mjs); likewise.
  * @param {{ THREE?: object }} [opts]  three.js, only needed for debugGroup()
  */
-export function buildCollision({ models, footprints, river = null, glb = null, glbSegments = null, openings = glbSegments?.openings ?? null, treads = glbSegments?.treads ?? null, flights = glbSegments?.flights ?? null, hiding = glbSegments?.hiding ?? null }, opts = {}) {
+export const buildCollision = (data, opts) => atOnce(collisionSteps(data, opts));
+/** The same, for inSteps() (src/baked.js). */
+export function* collisionSteps({ models, footprints, river = null, glb = null, glbSegments = null, openings = glbSegments?.openings ?? null, treads = glbSegments?.treads ?? null, flights = glbSegments?.flights ?? null, hiding = glbSegments?.hiding ?? null }, opts = {}) {
   const campus = models.campuses.find((c) => c.id === CAMPUS_ID) ?? models.campuses[0];
   const fpById = new Map(footprints.map((f) => [f.osm, f.rings]));
   let outlines = null; // [{ rings, x0, x1, z0, z1 }], made when first asked for
@@ -554,6 +557,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   }
 
   for (const b of campus.buildings) {
+    yield;
     if (b.partOf) { stats.aliases++; continue; }
     stats.total++;
     let made = 0;
@@ -575,7 +579,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   if (openings) {
     const by = new Map();
     for (const o of openings) if (solids[o.solid]?.osm === o.osm) { if (!by.has(o.solid)) by.set(o.solid, []); by.get(o.solid).push(o); }
-    for (const [k, list] of by) { solids[k].whole = solids[k].rings; solids[k].rings = cutOpenings(solids[k].rings, list); }
+    for (const [k, list] of by) { yield; solids[k].whole = solids[k].rings; solids[k].rings = cutOpenings(solids[k].rings, list); }
     for (let k = solids.length - 1; k >= 0; k--) if (!solids[k].open && !solids[k].rings.length) solids.splice(k, 1); // (a roof on posts has no outline)
     stats.openings = openings.length;
   }
@@ -1119,5 +1123,5 @@ export async function loadCollision(given = {}) {
     USE_GLB_DETAIL ? optional(detail(), 'glb detail (stoops, bays, landmark extras)') : null,
     import('three'),
   ]);
-  return buildCollision({ models, footprints, river, ...glbDetail }, { THREE });
+  return inSteps(collisionSteps({ models, footprints, river, ...glbDetail }, { THREE }));
 }

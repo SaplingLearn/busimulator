@@ -37,7 +37,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ChunkedBatch, splitGeometry, cellKey } from './chunks.js';
-import { inSteps } from './baked.js';
+import { breathe, inSteps } from './baked.js';
 import { maxTextureSize, prepareAtlas, setAtlasLevels } from './atlas.js';
 import { CloseTier, closeSteps, isClose } from './buildings-close.js';
 import { addSurfaceAttributes, addWallAngles, loadSurface, patchSurfaceMaterial, surfaceClass, TABLES_URL, thawWalls } from './building-surface.js';
@@ -85,6 +85,7 @@ export async function loadBuildings(url = MODEL_URL) {
     group.name = 'buildings';
     for (const head of meta.buildings) {
       const { slot, plainKind } = head.material;
+      await breathe();
       const mesh = thawBatch(near, head, makeMaterial(head.material, slot === 'atlas' ? atlas : null));
       if (plainKind) materials[slot] ??= mesh.material;
       group.add(mesh);
@@ -103,6 +104,7 @@ export async function loadBuildings(url = MODEL_URL) {
     if (pack && !detailBytes) {
       addWallAngles(packedAngles(pack));
       for (const head of pack.meta.buildings) {
+        await pause();
         const mesh = thawBatch(pack, head, out.materials[head.material.slot] ?? makeMaterial(head.material, atlas));
         asDetail(mesh);
         out.group.add(mesh);
