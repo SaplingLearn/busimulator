@@ -21,6 +21,7 @@
 // Draw calls: src/vehicles.js has the three levels of detail in 1 batch (close and middle models), 1 for
 // the clear glass of the close ones, and 1 instanced mesh for everything far away (plus 1 for all
 // shadows) + 1 for headlight pools and the dark under each vehicle + 3 signal hardware.
+import { lean } from './lean.js';
 import * as THREE from 'three';
 import { baked, breathe } from './baked.js';
 import { createTrafficSim, trainBoxes, TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, PALETTE, BUS, ARTIC, ARTIC_FRONT, REASON, prepareLanes } from './traffic-sim.js';
@@ -41,7 +42,8 @@ export { TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, HARDWARE
 export const DRAW = {
   vehicleDistance: 620,     // m from the camera
   nearShare: 0.34,          // the middle models this near: share of the quality preset's building-detail
-                            // distance (low 31 m, medium 48, high 51, ultra 82)
+                            // distance (low 22 m, medium 36, high 51, ultra 82), but at least ...
+  nearLeast: 28,            // ... this many metres: nearer than that one sees that the far model is made of boxes
   closeShare: 0.25,         // the close models: share of that again, but ...
   closeRange: [7, 15],      // ... between these (m), and never more than ...
   closeMost: 8,             // ... this many vehicles (the nearest in view)
@@ -385,7 +387,7 @@ export async function createTraffic(ctx) {
     V.paint = B.paints ? B.paints[k % B.paints.length] : paint[park.color[k]]; V.band = WHITE; V.metal = park.type[k] !== 4 && park.color[k] !== 0 && chance(id, 12) < 0.75 ? 1 : 0;
     V.seed = chance(id, 10); V.rim = B.rims[Math.floor(chance(id, 9) * B.rims.length)]; V.roll = mine.roll; V.steer = mine.steer; V.bits = parkBits[k] | (mine.driver ? VAR.driver : 0);
     if (night > 0.02) { lampsAt(mine.x, mine.z); lampTo(lampOut, 0); } else V.lamp = 0;
-    V.lights = LIGHT.on | LIGHT.drl | mine.lights; V.dip = mine.dip; V.lean = mine.lean; V.cast = dx * dx + dz * dz < DRAW.shadowDistance ** 2 ? 1 : 0;
+    V.lights = LIGHT.on | LIGHT.drl | mine.lights; V.dip = mine.dip; V.lean = mine.lean; V.cast = dx * dx + dz * dz < Math.min(DRAW.shadowDistance, lean.cast) ** 2 ? 1 : 0;
     V.x = mine.x; V.y = mine.y; V.z = mine.z; V.h = mine.h; V.slope = mine.slope; V.body = park.body[k];
     fleet.put(1, 0);
     pool(mine.x, mine.y, mine.z, mine.h, mine.slope, mine.lights & LIGHT.brake ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? 1 : 0, night > 0.02 ? 1 : 0, B.lamps, night > 0.02 ? freeAhead(-1, mine.x, mine.z, mine.h, B.len / 2) : 0);
@@ -423,12 +425,12 @@ export async function createTraffic(ctx) {
     np++;
   }
   function draw(dt, real) {
-    const cam = ctx.camera.position, D2 = DRAW.vehicleDistance ** 2, PD2 = DRAW.poolDistance ** 2, PK2 = P.drawDistance ** 2, SD2 = DRAW.shadowDistance ** 2, step = real / DRAW.fadeTime;
+    const cam = ctx.camera.position, D2 = DRAW.vehicleDistance ** 2, PD2 = DRAW.poolDistance ** 2, PK2 = P.drawDistance ** 2, SD2 = Math.min(DRAW.shadowDistance, lean.cast) ** 2, step = real / DRAW.fadeTime;
     const night = ctx.clock.night, n = sim.count;
     fleet.uniforms.uNight.value = night;
     fleet.uniforms.uBlink.value = (ctx.clock.seconds % 0.8) < 0.42 ? 1 : 0;
     pools.material.uniforms.uNight.value = night;
-    const nd = (ctx.culling?.tunables?.bands?.['building-detail']?.far ?? 220) * DRAW.nearShare;
+    const nd = Math.max(DRAW.nearLeast, (ctx.culling?.tunables?.bands?.['building-detail']?.far ?? 220) * DRAW.nearShare);
     let cd = Math.max(DRAW.closeRange[0], Math.min(DRAW.closeRange[1], nd * DRAW.closeShare));
     nearest.fill(1e9); np = 0;
     // who is in view, and how near

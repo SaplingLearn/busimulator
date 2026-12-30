@@ -7,14 +7,17 @@
 // (webglcontextrestored) the page has to start anew, see comeBack().
 import * as THREE from 'three';
 import { atOnce } from './baked.js';
+import { copiesIndices } from './multi-draw.js';
 
 /** Meshes under this many bytes are not worth it. */
 const LEAST = 100_000;
 const box = new THREE.Box3(), ball = new THREE.Sphere();
-const sent = new WeakSet(), leave = new WeakSet();
+const sent = new WeakSet(), leave = new WeakSet(), gone = new WeakSet();
 const empty = new Map(); // one array without entries for each type
 
 function drop(a) {
+  if (gone.has(a)) return; // (graphics that came back are sent it once more before the page starts anew)
+  gone.add(a);
   const T = a.array.constructor;
   if (!empty.has(T)) empty.set(T, new T(0));
   a.array = empty.get(T);
@@ -26,6 +29,8 @@ export function watchUploads() {
 }
 
 const bytesOf = (g) => { let n = g.index?.array.byteLength ?? 0; for (const a of Object.values(g.attributes)) n += a.array?.byteLength ?? 0; return n; };
+/** Bytes of indices that stay because the browser has no WEBGL_multi_draw (src/multi-draw.js copies from them). */
+export let keptIndices = 0;
 /** Lets go of everything fixed under `root`, but for what `keep(object)` says: at once what has been sent, the rest as soon as it is. Returns the bytes. */
 export const letGo = (...o) => atOnce(letGoSteps(...o));
 /** The same, for inSteps() (src/baked.js). */
@@ -38,13 +43,18 @@ export function* letGoSteps(root, keep = () => false) {
     const g = o.geometry;
     if (!o.isMesh || !g || done.has(g) || o.isSkinnedMesh || o.userData.grows || keep(o) || o.material?.wireframe) continue;
     done.add(g);
-    const arrays = [...Object.values(g.attributes), ...(g.index ? [g.index] : [])];
+    const arrays = [...Object.values(g.attributes), ...(g.index && !copiesIndices(o) ? [g.index] : [])];
     if (arrays.some((a) => !a.isBufferAttribute || a.isInstancedBufferAttribute || a.usage !== THREE.StaticDrawUsage || a.onUploadCallback !== THREE.BufferAttribute.prototype.onUploadCallback)) continue;
-    const n = bytesOf(g);
+    let n = bytesOf(g);
     if (n < LEAST) continue;
+    if (g.index && !arrays.includes(g.index)) { n -= g.index.array.byteLength; keptIndices += g.index.array.byteLength; }
     // three.js would work these out at the first picture
-    if (o.isBatchedMesh && o._geometryInfo) for (let i = 0; i < o._geometryInfo.length; i++) { if (!(i & 63)) yield; if (o._geometryInfo[i].active) { o.getBoundingBoxAt(i, box); o.getBoundingSphereAt(i, ball); } }
-    else if (!g.boundingSphere) g.computeBoundingSphere(); // (whatever this object says: another may share the geometry, or ask later)
+    if (o.isBatchedMesh && o._geometryInfo) {
+      const whole = new THREE.Box3();
+      for (let i = 0; i < o._geometryInfo.length; i++) { if (!(i & 63)) yield; if (o._geometryInfo[i].active) { whole.union(o.getBoundingBoxAt(i, box)); o.getBoundingSphereAt(i, ball); } }
+      if (!g.boundingBox) g.boundingBox = whole;
+    } else if (!g.boundingSphere) g.computeBoundingSphere(); // (whatever this object says: another may share the geometry, or ask later)
+    if (!g.boundingBox) g.computeBoundingBox(); // the shadows ask for it (isFlat in src/daynight.js), at a change of the preset as well
     for (const a of arrays) { if (sent.has(a)) drop(a); else leave.add(a); }
     bytes += n;
   }

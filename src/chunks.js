@@ -20,7 +20,8 @@
 import * as THREE from 'three';
 import { atOnce, baked, breathe, inSteps } from './baked.js';
 import { MOST_RUNS, orderTriangles, packFacing, visibleRuns } from './facing.js';
-import { drawsAreDear, sameForAll } from './multi-draw.js';
+import { sameForAll } from './multi-draw.js';
+import { SMALL_PARTS, lean } from './lean.js';
 import { FacedBatch, orderByFacing } from './faced-batch.js';
 
 /** Cell size in metres. 200 was the best measured trade-off, see the report in culling.js. */
@@ -257,7 +258,7 @@ export class ChunkedBatch extends FacedBatch {
     this._kept = [null, null];
     this._first = Uint32Array.from(this._geometryInfo, (g) => g.start); this._size = Uint32Array.from(this._geometryInfo, (g) => g.count);
     this._indirectTexture.needsUpdate = true; // once: every matrix is the identity, so it does not matter which one a part takes
-    sameForAll.add(this._multiDrawCounts);
+    sameForAll.set(this._multiDrawCounts, this.geometry);
   }
 
   /**
@@ -349,18 +350,21 @@ export class ChunkedBatch extends FacedBatch {
     planesOf(shadowCamera, lightPlanes, Infinity);
     // indoors only the windows' part of the picture is drawn outside, but the sun comes in from all of it
     camera = camera.userData.shadowView ?? camera;
-    planesOf(camera, viewPlanes, SHADOW_VIEW + 3 * Math.max(0, camera.matrixWorld.elements[13]));
+    planesOf(camera, viewPlanes, Math.min(SHADOW_VIEW, lean.shadowView) + 3 * Math.max(0, camera.matrixWorld.elements[13]));
     const e = shadowCamera.matrixWorld.elements; // the light shines along its -z axis
-    const reach = this._castTo ??= Float64Array.from(c.kind, (k) => (CAST[k] ?? Infinity) ** 2), eye = camera.matrixWorld.elements;
+    const reach = this._castTo ??= Float64Array.from(c.kind, (k) => (CAST[k] ?? Infinity) ** 2), eye = camera.matrixWorld.elements, most = lean.castFar ** 2;
+    const bare = lean.smallCast ? null : this._tiny ??= Uint8Array.from(c.kind, (k) => (SMALL_PARTS.test(k) ? 1 : 0));
     const L = Math.hypot(e[8], e[9], e[10]) || 1, dx = -e[8] / L, dy = -e[9] / L, dz = -e[10] / L;
     const live = this._live, order = this.order;
     for (let q = 0, n = this._inBand(); q < n; q++) {
       const i = order[live[q]], o = i * 6;
       out[i] = 0;
-      if (reach[i] < Infinity) { const x = Math.max(bx[o] - eye[12], 0, eye[12] - bx[o + 3]), z = Math.max(bx[o + 2] - eye[14], 0, eye[14] - bx[o + 5]); if (x * x + z * z > reach[i]) continue; }
+      if (bare && bare[i]) continue;
+      const far = Math.min(reach[i], most);
+      if (far < Infinity) { const x = Math.max(bx[o] - eye[12], 0, eye[12] - bx[o + 3]), z = Math.max(bx[o + 2] - eye[14], 0, eye[14] - bx[o + 5]); if (x * x + z * z > far) continue; }
       if (c.noShadow[i] || !boxReaches(lightPlanes, bx, o, 0, 0, 0)) continue;
       const t = (bx[o + 4] + SHADOW_FLOOR) / Math.max(0.01, -dy); // metres along the light to the floor
-      if (boxReaches(viewPlanes, bx, o, dx * t, dy * t, dz * t)) out[i] = 1;
+      if (lean.wholeShadow || boxReaches(viewPlanes, bx, o, dx * t, dy * t, dz * t)) out[i] = 1;
     }
     return out;
   }
@@ -368,22 +372,20 @@ export class ChunkedBatch extends FacedBatch {
   /**
    * The draw list: the parts in `mask`, in instance order, of each the runs that can show their front. What
    * three.js and FacedBatch would list, without their objects and without sending the parts' numbers to the graphics
-   * card. Ranges that touch are one. Where draw calls are dear (src/multi-draw.js) so are ranges with little between
-   * them, as long as all of that may be drawn: seen from behind, hidden or outside the picture, but not another shape of the same thing.
+   * card. Ranges that touch are one.
    * Which runs a part shows is worked out again only when the eye (or the sun) has moved so far that it can be others.
    */
   _list(mask, camera, geometry, material, forShadow) {
     const c = this.chunks, order = this.order, first = this._first, size = this._size, starts = this._multiDrawStarts, counts = this._multiDrawCounts, runs = this._runs;
-    const bytes = geometry.index ? geometry.index.array.BYTES_PER_ELEMENT : 1, faced = this._seenFrom(camera, material), E = this.seen, gap = drawsAreDear.value ? JOIN * 3 : 0;
+    const bytes = geometry.index ? geometry.index.array.BYTES_PER_ELEMENT : 1, faced = this._seenFrom(camera, material), E = this.seen;
     const kept = this._kept[forShadow ? 1 : 0] ??= { runs: new Int32Array(faced || this.facing ? c.count * MOST_RUNS * 2 : 0), many: new Uint8Array(c.count), until: new Float64Array(c.count).fill(-1), trip: new Float64Array(1), at: new Float64Array(4) };
     const { trip, at, until, many } = kept, live = this._live;
     if (faced) { trip[0] += E[3] === at[3] ? Math.sqrt((E[0] - at[0]) ** 2 + (E[1] - at[1]) ** 2 + (E[2] - at[2]) ** 2) : 1e6; for (let q = 0; q < 4; q++) at[q] = E[q]; }
-    let o = 0, end = -1, open = -1; // where the last range ends; up to where everything after it may be drawn too
+    let o = 0, end = -1; // where the last range ends
     for (let j = 0, n = this._inBand(); j < n; j++) {
-      const i = order[live[j]], from = first[i], to = from + size[i];
+      const i = order[live[j]], from = first[i];
       const other = forShadow ? c.noShadow?.[i] : c.onlyShadow?.[i]; // belongs to the other pass
-      if (mask[i] !== 1 || other) { if (from === open && !other) open = to; continue; }
-      if (from !== open) end = -1;
+      if (mask[i] !== 1 || other) continue;
       let r = 2, list = runs, b = 0;
       if (faced) {
         list = kept.runs; b = i * MOST_RUNS * 2;
@@ -392,10 +394,9 @@ export class ChunkedBatch extends FacedBatch {
       } else { runs[0] = 0; runs[1] = size[i] / 3; }
       for (let q = 0; q < r; q += 2) {
         const s = from + list[b + q] * 3, l = list[b + q + 1] * 3;
-        if (end >= 0 && s - end <= gap) counts[o - 1] = s + l - starts[o - 1]; else { starts[o] = s; counts[o++] = l; }
+        if (s === end) counts[o - 1] += l; else { starts[o] = s; counts[o++] = l; }
         end = s + l;
       }
-      open = to;
     }
     for (let k = 0; k < o; k++) starts[k] *= bytes;
     this._multiDrawCount = o;
@@ -420,8 +421,6 @@ export class ChunkedBatch extends FacedBatch {
   }
 }
 
-/** Triangles drawn along between two ranges, rather than a draw call more, where the browser has no WEBGL_multi_draw. */
-const JOIN = 200;
 const ROOM = new Float64Array(1), NEAR = 1e-4; // m: rounding
 const SHADOW_FLOOR = 15; // metres below the ground: nothing lower receives a shadow
 const PCF_MARGIN = 2;    // metres round the view, for the shadow filter's neighbouring texels
