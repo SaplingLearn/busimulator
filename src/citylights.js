@@ -31,7 +31,7 @@ import { lampSteps, hash01, lampSunk } from './citylights-place.js';
 import { LAMP_LOOKS, lampLookFor } from './lamp-looks.js';
 import { createLampPosts } from './lamp-models.js';
 import { CLOTH, HANG, chooseBanners } from './banner-art.js';
-import { atOnce, baked, breathe, hasBaked, inSteps } from './baked.js';
+import { atOnce, baked, breathe, inSteps } from './baked.js';
 import { LAMPS as STATION_LAMPS } from './kenmore-station.js';
 import { GAS_LAMPS } from './gas-station.js';
 import { buildWindows } from './citylights-windows.js';
@@ -453,8 +453,7 @@ function* cityLampSteps(groundData, footprints, net = null, surface = null, keep
     streetClasses: LAMPS.streetClasses, street: LAMPS.street, path: LAMPS.path,
     sunk: surface ? lampSunk(surface) : null, // surface: src/surface.js createSurface(...)
   };
-  const { lamps: placed } = keep && hasBaked('city-lamps') ? baked('city-lamps') : yield* lampSteps(groundData, footprints, placeT, net);
-  if (keep) baked('city-lamps', () => ({ lamps: placed })); // worked out at build time (src/baked.js)
+  const { lamps: placed } = keep ? baked('city-lamps', () => atOnce(lampSteps(groundData, footprints, placeT, net))) : yield* lampSteps(groundData, footprints, placeT, net); // worked out at build time (src/baked.js)
   const chapelFp = CHAPEL.enabled ? footprints.find((f) => f.osm === CHAPEL.osm) : null;
   const chapel = chapelFp ? buildChapelFront(chapelFp.rings[0]) : null;
   if (chapel) {
