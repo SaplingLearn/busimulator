@@ -8,7 +8,7 @@ export default {
   people: () => [{ as: 'tourer', soft: true, look: bare({ top: { kind: 'puffer', color: 0xe8c65a } }) }],
   act(m) { m.finish(); m.gesture('point', 2.5); m.sound('giggle'); return { who: 'Somebody out of breath', line: 'So this is the famous circle. I had pictured it larger. Will there be a gift shop?' }; },
   step(m, out) {
-    const A = m.a.A; m.a.trail.push(m.p.x, m.p.y, m.p.z); m.x = A.x; m.z = A.z; m.y = A.y; m.a.trail.at(Math.min(5, m.a.trail.length - 1), q); const g = Math.hypot(q.x - A.x, q.z - A.z);
+    const A = m.a.A; m.a.trail.push(m.p.x, m.p.y, m.p.z); m.x = A.x; m.z = A.z; m.y = A.y; m.a.trail.at(Math.min(m.p.v < 0.5 ? 1 : 5, m.a.trail.length - 1), q); const g = Math.hypot(q.x - A.x, q.z - A.z);
     if (!m.over && g > 0.4 && m.near(A.x, A.z) > 1.2) { goTo(A, q.x, q.z, Math.min(5.4, 1 + g), m.dt, m.height); if (Math.floor(m.t / 2) !== m.n[1]) { m.n[1] = Math.floor(m.t / 2); m.sound('pant', A.x, A.y + 1.5, A.z); } } else { A.v = 0; m.turn(A, m.toPlayer(A.x, A.z), 5); }
     if (!m.over) { m.talk(A.x, A.z, 'Say that you are the guide', 3); if (!m.n[0] && m.t > 3) { m.n[0] = 1; m.say('Somebody out of breath', 'Is this the tour? Wait for me! Which way is round?'); } if (m.t > 40 || m.d > 30) { if (m.t > 12) m.finish(); else m.drop(); } } out.person(0, A.x, A.z, A.h, A.v > 2.6 ? 'run' : A.v > 0.1 ? 'walk' : m.over && m.t < 4 ? 'cheer' : 'stand', A.v, A.y);
   },
