@@ -74,17 +74,19 @@ class Mesh3 {
   }
 }
 
-/** The cycle tracks as convex pieces [x, z, ...], a little wider than their asphalt: a ramp or an apron that lies across one
- *  is asphalt there (its sides stay parallel, no wedge of concrete cuts into it). */
+/** The cycle tracks as convex pieces [x, z, ...], as wide as their asphalt and mitred like it (src/markings.js): a ramp or an
+ *  apron that lies across one is asphalt there, its sides in one line with the track's. */
 function trackStrips(surface, net) {
-  const out = [], half = 0.76 + 0.15, add = (pts, brick) => {
-    for (let i = 0; i + 3 < pts.length; i += 2) {
-      const ax = pts[i], az = pts[i + 1], ex = pts[i + 2] - ax, ez = pts[i + 3] - az, l = Math.hypot(ex, ez); if (l < 0.05) continue;
-      const ux = ex / l, uz = ez / l, e = 0.12, P = (a, r) => [ax + ux * a - uz * r, az + uz * a + ux * r];
-      out.push(Object.assign([...P(-e, -half), ...P(l + e, -half), ...P(l + e, half), ...P(-e, half)], { brick }));
+  const out = [], half = 0.76;
+  for (const { pts: p, brick } of trackRuns(surface, net).runs) {
+    const n = p.length / 2, dir = []; // the way to the left of each stretch
+    for (let i = 0; i + 1 < n; i++) { const ex = p[2 * i + 2] - p[2 * i], ez = p[2 * i + 3] - p[2 * i + 1], l = Math.hypot(ex, ez); dir.push(l < 0.05 ? null : [-ez / l, ex / l]); }
+    const side = (i, k) => { const a = dir[k], b = dir[i - 1] && dir[i] ? dir[k === i ? i - 1 : i] : a, x = a[0] + b[0], z = a[1] + b[1], m = (2 * half) / Math.max(1, x * x + z * z); return [x * m, z * m]; };
+    for (let i = 0; i + 1 < n; i++) if (dir[i]) {
+      const s = side(i, i), t = side(i + 1, i), [ax, az, bx, bz] = p.slice(2 * i, 2 * i + 4);
+      out.push(Object.assign([ax - s[0], az - s[1], bx - t[0], bz - t[1], bx + t[0], bz + t[1], ax + s[0], az + s[1]], { brick }));
     }
-  };
-  for (const r of trackRuns(surface, net).runs) add(r.pts, r.brick);
+  }
   return out;
 }
 /** Cut a convex polygon of points [x, y, z] along a convex piece q: [what lies inside or null, the rest]. */

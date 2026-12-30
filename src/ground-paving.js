@@ -244,7 +244,7 @@ export function paintDrives(b, col, y, plan) {
  * track, the riders are on the road there (src/markings.js draws them a dotted lane: `road`).
  */
 export function trackRuns(surface, net) {
-  const EDGE = 0.55, GRAZE = 1.8, LEAST = 15, STEP = 0.4, out = [], road = [], ends = [];
+  const EDGE = 0.55, GRAZE = 1.8, LEAST = 15, STEP = 0.4, LAP = 0.6, out = [], road = [], ends = [];
   /** An end that comes down nowhere: the paving stops where the line begins to turn away to the street, cut square, with a stone across. */
   const square = (pts, last) => {
     const p = last ? pts : pts.reduceRight((a, _, i) => (i % 2 ? a : [...a, pts[i], pts[i + 1]]), []), n = p.length; let i = n - 2, d = 0;
@@ -270,6 +270,14 @@ export function trackRuns(surface, net) {
     for (const r of surface.bikeRamps) if (r.bikeway === b.id) { if (!r.ramp) open[r.last ? 1 : 0] = true; if (r.last) pts.push(...r.path.slice(2)); else for (let k = 2; k < r.path.length; k += 2) pts.unshift(r.path[k], r.path[k + 1]); }
     add(pts, { bikeway: b.id, brick: b.surface === 'brick', link: false }, ...open);
   }
-  for (const l of surface.bikeLinks) add(Array.from(l.pts), { bikeway: -1, brick: false, link: true });
+  // (a link begins and ends a step inside the tracks it joins, so that its corners are mitred and no wedge of paving stays open there)
+  const beside = (x, z, ax, az) => {
+    for (const { pts: p } of out) for (const [i, j] of [[0, 2], [p.length - 2, p.length - 4]]) {
+      if (hyp(p[i] - x, p[i + 1] - z) > 0.05) continue;
+      const ex = p[j] - p[i], ez = p[j + 1] - p[i + 1], l = hyp(ex, ez), d = Math.min(LAP, l); if (l > 0.05 && ex * (ax - x) + ez * (az - z) < 0) return [x + (ex / l) * d, z + (ez / l) * d];
+    }
+    return [];
+  };
+  for (const pts of surface.bikeLinks.map((l) => { const p = Array.from(l.pts), n = p.length; return [...beside(...p.slice(0, 4)), ...p, ...beside(p[n - 2], p[n - 1], p[n - 4], p[n - 3])]; })) add(pts, { bikeway: -1, brick: false, link: true });
   return { runs: out, road, ends };
 }
