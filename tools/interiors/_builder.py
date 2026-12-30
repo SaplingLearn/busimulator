@@ -198,6 +198,8 @@ class Opening:
         return (u, p[1], -v)
 
 
+IN_TURN = ("picture_landscape", "picture_abstract", "poster")      # parts that have a second and a third kind: _2, _3 (kit/clutter.py)
+
 class Interior:
     """The `I` of build(I, b)."""
 
@@ -921,7 +923,7 @@ class Interior:
             going = (s1 - s0 if dr[0] else t1 - t0) / k
             if going < 0.2:
                 raise PlanError(f"stair {low.name} - {high.name}: only {going:.2f} m of going a step; make it longer")
-            self._flight(m, P, (s0, t0, s1, t1), dr, low.y + k0 * rise, rise, k, going, mat, under, low.y, rail, rect, high, last=k0 + k == n, side=side, runner=runner)
+            self._flight(m, P, (s0, t0, s1, t1), dr, low.y + k0 * rise, rise, k, going, mat, under, low.y, rail, rect, high, last=k0 + k == n, side=side, runner=runner, low=low)
         for s0, t0, s1, t1, k in lands:
             y = low.y + k * rise
             q = [P(s0, t0), P(s1, t0), P(s1, t1), P(s0, t1)]
@@ -976,7 +978,7 @@ class Interior:
         if y0 > (r_.y if r_ else -99) + 0.01:
             m._fan(mat, [z(p, y0) for p in q[::-1]])
 
-    def _flight(self, m, P, box, dr, y0, rise, n, going, mat, under, floor_y, rail, rect, high, last, side=None, runner=None):
+    def _flight(self, m, P, box, dr, y0, rise, n, going, mat, under, floor_y, rail, rect, high, last, side=None, runner=None, low=None):
         s0, t0, s1, t1 = box
         along = (lambda k, x: P(s0 + k if dr[0] > 0 else s1 - k, x)) if dr[0] else (lambda k, x: P(x, t0 + k if dr[1] > 0 else t1 - k))
         lo, hi = (t0, t1) if dr[0] else (s0, s1)
@@ -1016,7 +1018,9 @@ class Interior:
         if rail:
             for x, s in ((A, 1), (B, -1)):
                 e = 0.05 if (x < (lo + hi) / 2) else -0.05
-                if self._wall_gap(high, along(L / 2, x)) < 0.15:       # against a wall: a handrail on brackets
+                deep = [k for k in range(41) if low and y0 + rise + 0.86 + (top - y0 - rise) * k / 40 < low.y + low.h]       # where it is the lower room's wall that counts
+                free = sum(self._wall_gap(low, along(L * k / 40, x)) > 0.15 for k in deep) > 0.5 * max(1, len(deep))         # open to that room: posts, no rail in the air
+                if not free and self._wall_gap(high, along(L / 2, x)) < 0.15:       # against a wall: a handrail on brackets
                     # only as far as the wall goes: past its end the rail would stand free in the hall
                     near = [self._wall_gap(high, along(L * k / 40, x)) < 0.15 for k in range(41)]
                     k0 = k1 = 20
@@ -1027,6 +1031,11 @@ class Interior:
                     h = lambda k: y0 + rise + 0.86 + (top - y0 - rise) * k / 40
                     self.hand_rails.append((along(L * k0 / 40, x), along(L * k1 / 40, x), h(k0), h(k1)))
                     m.rod("oak_dark", z(along(L * k0 / 40, x + e * 1.2), h(k0)), z(along(L * k1 / 40, x + e * 1.2), h(k1)), 0.022, 6, True)
+                    n_ = max(2, round(L * (k1 - k0) / 40 / 1.3) + 1)
+                    for i in range(n_) if k1 > k0 else ():
+                        k = k0 + (k1 - k0) * (0.06 + 0.88 * i / (n_ - 1))
+                        wall = self._wall_gap(high, along(L * k / 40, x))
+                        m.rod("steel_dark", z(along(L * k / 40, x + e * 1.2), h(k) - 0.01), z(along(L * k / 40, x - e * 20 * max(0.012, wall - 0.004)), h(k) - 0.06), 0.009, 3)
                     continue
                 p0, p1 = along(going / 2, x + e), along(L - going / 2, x + e)
                 self._rail(m, p0, p1, y0 + rise, top, rail, 0.95)
@@ -1132,6 +1141,10 @@ class Interior:
         return self._place(r, part, u, v, r.y + y, rot, tint, tint2, loose, "floor")
 
     def _place(self, r, part, u, v, y, rot, tint, tint2, loose, how, wall=None):
+        if part in IN_TURN:                                 # the same picture does not hang in room after room
+            n = r.__dict__["hung"] = r.__dict__.get("hung", 0) + 1
+            k = (sum(map(ord, r.name)) + 2 * r.k + len(self.b.ref) + int(self.b.ref[-1]) + n) % 3
+            part = part if k == 0 else f"{part}_{k + 1}"
         if part not in self.kit.parts:
             raise PlanError(f"no part {part!r} in the kit")
         p = dict(part=part, room=r, u=float(u), v=float(v), y=float(y), rot=float(rot) % 360, tint=tint, tint2=tint2, loose=loose, how=how, wall=wall, i=len(self.placed))
@@ -1214,7 +1227,7 @@ FONT = {c: [int(x, 16) for x in rows.split()] for c, rows in {
     "A": "E 11 11 1F 11 11 11", "B": "1E 11 11 1E 11 11 1E", "C": "E 11 10 10 10 11 E", "D": "1E 11 11 11 11 11 1E", "E": "1F 10 10 1E 10 10 1F", "F": "1F 10 10 1E 10 10 10",
     "G": "E 11 10 17 11 11 F", "H": "11 11 11 1F 11 11 11", "I": "E 4 4 4 4 4 E", "J": "7 2 2 2 2 12 C", "K": "11 12 14 18 14 12 11", "L": "10 10 10 10 10 10 1F",
     "M": "11 1B 15 15 11 11 11", "N": "11 19 15 13 11 11 11", "O": "E 11 11 11 11 11 E", "P": "1E 11 11 1E 10 10 10", "Q": "E 11 11 11 15 12 D", "R": "1E 11 11 1E 14 12 11",
-    "S": "F 10 10 E 1 1 1E", "T": "1F 4 4 4 4 4 4", "U": "11 11 11 11 11 11 E", "V": "11 11 11 11 11 A 4", "W": "11 11 11 15 15 1B 11", "X": "11 11 A 4 A 11 11",
+    "S": "F 10 10 E 1 1 1E", "T": "1F 4 4 4 4 4 4", "U": "11 11 11 11 11 11 E", "V": "11 11 11 11 11 A 4", "W": "11 11 11 15 15 15 A", "X": "11 11 A 4 A 11 11",
     "Y": "11 11 A 4 4 4 4", "Z": "1F 1 2 4 8 10 1F", "0": "E 11 13 15 19 11 E", "1": "4 C 4 4 4 4 E", "2": "E 11 1 6 8 10 1F", "3": "E 11 1 6 1 11 E", "4": "2 6 A 12 1F 2 2",
     "5": "1F 10 1E 1 1 11 E", "6": "6 8 10 1E 11 11 E", "7": "1F 1 2 4 8 8 8", "8": "E 11 11 E 11 11 E", "9": "E 11 11 F 1 2 C", "-": "0 0 0 1F 0 0 0", ".": "0 0 0 0 0 C C",
     ":": "0 C C 0 C C 0", "/": "1 1 2 4 8 10 10", "&": "C 12 14 8 15 12 D", " ": "0 0 0 0 0 0 0", ">": "10 8 4 2 4 8 10", "<": "1 2 4 8 4 2 1", "+": "0 4 4 1F 4 4 0"}.items()}

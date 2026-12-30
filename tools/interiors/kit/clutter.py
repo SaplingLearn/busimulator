@@ -212,16 +212,31 @@ def _frame(P, c, w, h, y, z=.03, m=.05, mat="paper"):
 
 
 @part("picture_landscape", "clutter", mount="wall", tint=("frame",))
-def picture_landscape(P, frame="brass", w=1.1, h=.8, y=1.25):
-    """Invented landscape in a gilt frame: sky, hills, water, trees."""
+@part("picture_landscape_2", "clutter", mount="wall", tint=("frame",), v=1)
+@part("picture_landscape_3", "clutter", mount="wall", tint=("frame",), v=2)
+def picture_landscape(P, frame="brass", w=1.1, h=.8, y=1.25, v=0):
+    """Invented landscape in a gilt frame: sky, hills, water, trees; _2 a shore in the evening, _3 snow on a ridge. The engine takes them in turn."""
     m = .07
     P.panel(frame, -w / 2, w / 2, y, y + h, .035, .025, .02, .035)
     P.box(frame, -w / 2, w / 2, y, y + h, 0, .035, only="lrtb")
     z = .0165
     a, b, q, k = -w / 2 + m, w / 2 - m, y + m, h - 2 * m
-    sky = [(150, 176, 196), (182, 196, 200), (222, 206, 176)]
+    sky = ([(150, 176, 196), (182, 196, 200), (222, 206, 176)], [(92, 98, 132), (188, 122, 106), (232, 176, 112)], [(196, 208, 218), (210, 218, 224), (226, 228, 226)])[v]
     for i in range(3):
         P.poly(sky[i], [(a, q + k * (.85 - .15 * i) if i < 2 else q + k * .45, z), (b, q + k * (.85 - .15 * i) if i < 2 else q + k * .45, z), (b, q + k * (1 - .15 * i), z), (a, q + k * (1 - .15 * i), z)])
+    if v == 1:                                              # the sea, a low sun, a spit of land with a boat
+        P.poly((74, 92, 120), [(a, q, z + .001), (b, q, z + .001), (b, q + k * .46, z + .001), (a, q + k * .46, z + .001)])
+        P.poly((246, 214, 150), [(a + .68 * (b - a) + .06 * math.cos(math.radians(t)), q + k * .56 + .06 * math.sin(math.radians(t)), z + .001) for t in range(0, 360, 45)])
+        P.poly((222, 168, 120), [(a + .64 * (b - a), q + k * .10, z + .002), (a + .72 * (b - a), q + k * .10, z + .002), (a + .70 * (b - a), q + k * .44, z + .002), (a + .66 * (b - a), q + k * .44, z + .002)])
+        P.shape((52, 50, 58), [(a, q), (a + .5 * (b - a), q), (a + .34 * (b - a), q + k * .16), (a, q + k * .30)], lambda u, v: (u, v, z + .003))
+        P.poly((236, 226, 206), [(a + .40 * (b - a), q + k * .36, z + .003), (a + .47 * (b - a), q + k * .36, z + .003), (a + .41 * (b - a), q + k * .62, z + .003)])
+        return
+    if v == 2:                                              # a ridge under snow, dark woods, a white field
+        P.shape((118, 130, 146), [(a, q + k * .38), (b, q + k * .38), (b, q + k * .58), (a + .74 * (b - a), q + k * .80), (a + .52 * (b - a), q + k * .56), (a + .3 * (b - a), q + k * .74), (a, q + k * .5)], lambda u, v: (u, v, z + .001))
+        P.shape((240, 242, 242), [(a + .62 * (b - a), q + k * .67), (a + .70 * (b - a), q + k * .70), (a + .78 * (b - a), q + k * .66), (a + .86 * (b - a), q + k * .69), (a + .74 * (b - a), q + k * .80)], lambda u, v: (u, v, z + .002))
+        P.poly((58, 76, 74), [(a, q + k * .30, z + .003), (b, q + k * .30, z + .003), (b, q + k * .42, z + .003), (a, q + k * .47, z + .003)])
+        P.poly((232, 232, 226), [(a, q, z + .002), (b, q, z + .002), (b, q + k * .33, z + .002), (a, q + k * .33, z + .002)])
+        return
     P.shape((112, 128, 136), [(a, q + k * .40), (b, q + k * .40), (b, q + k * .52), (a + .7 * (b - a), q + k * .62), (a + .5 * (b - a), q + k * .53), (a + .25 * (b - a), q + k * .66), (a, q + k * .5)], lambda u, v: (u, v, z + .001))
     P.poly((128, 154, 160), [(a, q + k * .22, z + .001), (b, q + k * .22, z + .001), (b, q + k * .40, z + .001), (a, q + k * .40, z + .001)])
     P.shape((86, 100, 58), [(a, q), (b, q), (b, q + k * .30), (a + .55 * (b - a), q + k * .20), (a, q + k * .32)], lambda u, v: (u, v, z + .002))
@@ -231,11 +246,20 @@ def picture_landscape(P, frame="brass", w=1.1, h=.8, y=1.25):
 
 
 @part("picture_abstract", "clutter", mount="wall", tint=("frame",))
-def picture_abstract(P, frame="black", w=.9, h=.9, y=1.15):
-    """Abstract of coloured blocks in a thin black frame."""
+@part("picture_abstract_2", "clutter", mount="wall", tint=("frame",), v=1)
+@part("picture_abstract_3", "clutter", mount="wall", tint=("frame",), v=2)
+def picture_abstract(P, frame="black", w=.9, h=.9, y=1.15, v=0):
+    """Abstract of coloured blocks in a thin black frame; _2 bands, _3 rounds. The engine takes them in turn."""
     _frame(P, frame, w, h, y, .03, .02)
     a, b, q, r = -w / 2 + .10, w / 2 - .10, y + .10, y + h - .10
-    for i, (x0, x1, y0, y1, c) in enumerate(((0, .55, .45, 1, (196, 88, 62)), (.60, 1, .62, 1, (226, 178, 84)), (.60, 1, .30, .57, (64, 92, 118)), (0, .3, 0, .40, (52, 60, 66)), (.35, 1, 0, .25, (178, 172, 150)), (.35, .55, .30, .40, (108, 136, 118)))):
+    if v == 2:
+        for x, t, R, c in ((.36, .60, .30, (62, 104, 116)), (.70, .34, .24, (214, 142, 74)), (.60, .76, .12, (58, 54, 62))):
+            z = .0092 + .001 * (R < .3) + .001 * (R < .2)
+            P.poly(c, [(a + (b - a) * (x + R * math.cos(math.radians(g))), q + (r - q) * (t + R * math.sin(math.radians(g))), z) for g in range(0, 360, 36)])
+        return
+    blocks = ((0, 1, .78, 1, (44, 62, 84)), (0, 1, .58, .74, (118, 148, 150)), (0, .7, .42, .54, (224, 202, 158)), (0, 1, .16, .38, (190, 104, 84)), (.3, 1, 0, .12, (86, 62, 66))) if v == 1 else \
+        ((0, .55, .45, 1, (196, 88, 62)), (.60, 1, .62, 1, (226, 178, 84)), (.60, 1, .30, .57, (64, 92, 118)), (0, .3, 0, .40, (52, 60, 66)), (.35, 1, 0, .25, (178, 172, 150)), (.35, .55, .30, .40, (108, 136, 118)))
+    for x0, x1, y0, y1, c in blocks:
         P.box(c, a + (b - a) * x0, a + (b - a) * x1, q + (r - q) * y0, q + (r - q) * y1, .008, .0092, only="f")
 
 
@@ -270,9 +294,24 @@ def picture_set(P, frame="black"):
 
 
 @part("poster", "clutter", mount="wall", tint=("ground",))
-def poster(P, ground="slate_blue", w=.6, h=.9, y=1.05):
-    """Unframed poster: a coloured ground with plain shapes."""
+@part("poster_2", "clutter", mount="wall", tint=("ground",), v=1)
+@part("poster_3", "clutter", mount="wall", tint=("ground",), v=2)
+def poster(P, ground="slate_blue", w=.6, h=.9, y=1.05, v=0):
+    """Unframed poster: a coloured ground with plain shapes, three kinds. The engine takes them in turn."""
     P.box(ground, -w / 2, w / 2, y, y + h, 0, .010, only="fltr")         # nearer to the wall it flickers from across the room
+    if v == 1:                                              # stripes across, a block of lines below
+        for i, c in enumerate(((238, 230, 208), (222, 132, 84), (238, 230, 208), (72, 96, 112))):
+            P.poly(c, [(-w / 2 + .03, y + .38 + .11 * i, .013), (w / 2 - .03, y + .46 + .11 * i, .013), (w / 2 - .03, y + .52 + .11 * i, .013), (-w / 2 + .03, y + .44 + .11 * i, .013)])
+        for i in range(3):
+            P.box("paper", -w / 2 + .05, w / 2 - .05 - .1 * i, y + .22 - .05 * i, y + .245 - .05 * i, 0, .013, only="f")
+        return
+    if v == 2:                                              # a large ring, a word's worth of lines on top
+        for i in range(12):
+            g, e = math.radians(30 * i), math.radians(30 * i + 30)
+            P.poly((240, 226, 190), [(.13 * math.cos(g), y + .36 + .13 * math.sin(g), .013), (.22 * math.cos(g), y + .36 + .22 * math.sin(g), .013), (.22 * math.cos(e), y + .36 + .22 * math.sin(e), .013), (.13 * math.cos(e), y + .36 + .13 * math.sin(e), .013)])
+        for i in range(2):
+            P.box("paper", -w / 2 + .05 + .08 * i, w / 2 - .05 - .08 * i, y + .78 - .07 * i, y + .815 - .07 * i, 0, .013, only="f")
+        return
     P.poly((236, 200, 120), [(.06 + .15 * math.cos(math.radians(a)), y + .58 + .15 * math.sin(math.radians(a)), .013) for a in range(0, 360, 45)])
     P.shape((32, 40, 52), [(-w / 2 + .02, y + .16), (w / 2 - .02, y + .16), (w / 2 - .02, y + .34), (.1, y + .46), (-.05, y + .34), (-.17, y + .52), (-w / 2 + .02, y + .38)], lambda u, v: (u, v, .016))
     for i in range(2):
