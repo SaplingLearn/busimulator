@@ -50,6 +50,7 @@ const DONE = 0x91B1;
   const t0 = m.stood; gl.getProgramParameter(c[0], gl.LINK_STATUS); check(m.stood === t0, 'a question then is answered at once');
   gl.useProgram(c[0]); q.give(); m.run(EACH * 20); check(c.every((p) => gl.getProgramParameter(p, DONE)), 'given back, it goes on');
   check(gl.using === c[0], 'the program in use is still the one the game had chosen');
+  { let done = false; make(gl); m.run(1); q.through().then(() => { done = true; }); m.run(EACH / 2); await null; const early = done; m.run(EACH * 2); await null; await null; check(!early && done, 'through(): only when the driver is'); }
   make(gl); gl.lost = true; m.run(50); check(q.open === 0, 'graphics taken away: nothing is waited for');
 }
 console.log(bad ? `${bad} FAILED` : 'patient programs: all good'); process.exit(bad ? 1 : 0);

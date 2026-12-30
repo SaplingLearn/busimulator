@@ -9,6 +9,7 @@
 //   const patient = patientPrograms(gl)     null where the browser can do it itself. Call it before the first program is made
 //   patient.take()     true: the driver is at none, and gets no other before give(): now questions are answered at once
 //   patient.give()
+//   await patient.through()   the graphics are through with all that was asked of them; the page goes on meanwhile
 //   patient.open       how many are not finished
 const DONE = 0x91B1; // COMPLETION_STATUS_KHR
 const NAME = 'KHR_parallel_shader_compile';
@@ -74,6 +75,12 @@ export function patientPrograms(gl, { pause = (fn, ms) => setTimeout(fn, ms) } =
   gl.canvas?.addEventListener?.('webglcontextlost', () => { jobs.clear(); raw.clear(); busy = 0; taken = false; });
 
   return {
+    /** When the graphics are through with everything asked of them so far. */
+    through: () => new Promise((ok) => {
+      const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+      const look = () => { if (gl.isContextLost() || gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED) { gl.deleteSync(fence); ok(); } else pause(look, 4); };
+      pause(look, 0);
+    }),
     take() { taken = true; return !busy; },
     give() { taken = false; if (jobs.size) later(); },
     get open() { return jobs.size; },

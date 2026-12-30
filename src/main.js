@@ -388,11 +388,15 @@ function holdBack() {
 const patience = (s) => new Promise((ok) => { setTimeout(ok, s * 1000); });
 let turn = 0, drawn = null;
 const nextPicture = () => new Promise((ok) => { drawn = ok; });
+// Firefox draws in a process of its own: the page is through with a picture long before that, sends ever more, and then stands still until all of it is
+// done. So the pictures behind the loading screen wait for it, and holdBack() sees how long one really took.
+let held = false;
+async function through() { if (!patient) return; held = true; await patient.through(); held = false; }
 async function settle() {
   ctx.settling = true; // what comes near him is set up one after the other (src/happenings/index.js), the close tiers too: not all of it in the first picture
   const tiers = [buildings.close, systems.streets?.tier].filter(Boolean), usual = tiers.map((t) => [t.tune.budgetMs, t.tune.budgetQuads]);
   for (const t of tiers) { t.last.setFromMatrixPosition(camera.matrixWorld); t.tune.budgetMs = 8; t.tune.budgetQuads = 40_000; }
-  const picture = async () => { firstDraw(); await nextPicture(); }; // (shaders that only now came up are drawn with beside the pictures)
+  const picture = async () => { firstDraw(); await nextPicture(); await through(); }; // (shaders that only now came up are drawn with beside the pictures)
   while (more()) await picture();
   dayNight.stillAgain(); mark('sent');
   const wide = 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), turns = screen.asked() ? Math.min(SETTLE.turns, Math.max(3, Math.ceil((2 * Math.PI) / (wide * 0.95)))) : SETTLE.turns;
@@ -567,7 +571,7 @@ const most = params.has('bench') ? 0 : Number(params.get('fps') ?? 60), due = st
 let last = performance.now(), acc = 0, n = 0, firstFrame = true, atMenu = !!menu; // (its view: src/menu.js)
 function tick(now) {
   requestAnimationFrame(tick); // first: whatever goes wrong in one picture, the next one comes
-  if (changing) { last = now; return; } // another quality is being made ready
+  if (changing || held) { last = now; return; } // another quality is being made ready; the graphics are behind
   if (!due(now)) return;
   const began = performance.now();
   bench?.begin(began);
