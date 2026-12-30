@@ -23,6 +23,7 @@
 // wing span of 1.4 m, house sparrow 0.15 m, grey squirrel 0.25 m and as much tail.
 // Local axes: x right, y up, f forward (world forward is (-sin h, -cos h), as everywhere here).
 
+import { cue } from './sound-cue.js';
 import { landY } from './land.js';
 import { WATER_LOW } from './streets/water-light.js';
 import * as THREE from 'three';
@@ -1105,7 +1106,7 @@ export function createBirds(ctx, extra = {}) {
   }
 
   function takeOff(i, s) {
-    state[i] = S.fly; age[i] = 0; left[i] = (s.kind === SPARROW ? 0.5 : 3.2) + rnd() * (s.kind === SPARROW ? 0.8 : 3.5);
+    cue(s.kind === SPARROW ? 'sparrows' : 'wings', px[i], pz[i]); state[i] = S.fly; age[i] = 0; left[i] = (s.kind === SPARROW ? 0.5 : 3.2) + rnd() * (s.kind === SPARROW ? 0.8 : 3.5);
     const a = Math.atan2(threat.dz, threat.dx) + (rnd() - 0.5) * 1.9, v = 1.6 + rnd() * 1.4;
     vx[i] = Math.cos(a) * v; vz[i] = Math.sin(a) * v; vy[i] = 1.6 + rnd() * 1.2;
     spare[i] = (rnd() - 0.5) * 2.2; // where in the flock it flies
@@ -1170,7 +1171,7 @@ export function createBirds(ctx, extra = {}) {
     if (lvl > 0 && !s.swim) {
       if (kind === GOOSE) {
         const d = threat.gap;
-        if (d < 1.8 && state[i] !== S.hiss && rand[i] > 0.35) { state[i] = S.hiss; left[i] = 1.6 + rnd() * 1.5; }
+        if (d < 1.8 && state[i] !== S.hiss && rand[i] > 0.35) { cue('goose', px[i], pz[i]); state[i] = S.hiss; left[i] = 1.6 + rnd() * 1.5; }
         else if (state[i] !== S.hiss && (state[i] !== S.walk || spare[i] !== 1)) { fleeTo(i, s, 5); speedWant[i] = 0.5 + 0.25 * rand[i]; spare[i] = 1; }
       } else if (kind === SQUIRREL) { if (spare[i] !== 1) { toTree(i, s); } }
       else if (state[i] !== S.walk || spare[i] !== 1) { fleeTo(i, s, 2.5); speedWant[i] = W.walk[1] * 1.35; spare[i] = 1; }
@@ -1223,7 +1224,7 @@ export function createBirds(ctx, extra = {}) {
   }
   function startClimb(i, s) {
     const t = s.p.trees[tree[i]], dx = px[i] - t.x, dz = pz[i] - t.z;
-    state[i] = S.climb; age[i] = 0; left[i] = 9 + rnd() * 12; vy[i] = 0; look[i] = Math.atan2(dz, dx); lookT[i] = 1;
+    cue('squirrel', px[i], pz[i]); state[i] = S.climb; age[i] = 0; left[i] = 9 + rnd() * 12; vy[i] = 0; look[i] = Math.atan2(dz, dx); lookT[i] = 1;
   }
   function climbTree(i, s, dt, lvl) {
     const t = s.p.trees[tree[i]], top = Math.max(1.8, t.h * 0.85); age[i] += dt;

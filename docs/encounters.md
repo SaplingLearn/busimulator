@@ -12,7 +12,7 @@ puts one somewhere near him now and then; each is a file `src/encounters/<id>.js
   doors, away from what `src/happenings/` has there, and where nobody sees it appear (or 70 m off).
 - **How**: every one is an event of `src/happenings/`: its people, things and card. So no shader and no draw call of its own.
 - **Try one**: `?encounter=geese`, or `__sim.systems.encounters.start('geese')`; `?encounters=0`: none.
-- **The book**: `ctx.passport?.add?.('encounter', id)` at the end. Does nothing until `KINDS` of `src/passport.js` has the kind.
+- **The book**: `ctx.passport?.add?.('encounter', id)` at the end. It is kept, but no page shows it yet and it counts for no title.
   `title` and `blurb` of each are for its page (`ENCOUNTERS` of `all.js`).
 
 ## To add one
@@ -79,7 +79,8 @@ beside. One in 45 s at most, the same kind after four minutes. No mark in the bo
 
 ## Sounds
 
-`ctx.sound?.play?.(name, x, y, z)`; metres of the world, y above the sea. Nothing happens where there is no such sound.
+`ctx.sound?.play?.(name, x, y, z)`; metres of the world, y above the sea. The name goes into `WORDS` of `src/sound-rules.js`, which says what is
+played for it: so far sounds that were there, made higher or lower. A cat (`squeak`), a hawk (`scream`) and a rattling bin (`clank`) deserve their own.
 
 Animals: `squirrel-run`, `squirrel-chatter`, `goose-hiss`, `goose-honk`, `cat-meow`, `cat-purr`, `rabbit-thump`, `rabbit-sniff`,
 `hawk-cry`, `pigeons-up`, `pigeon-coo`, `turkey-gobble`, `raccoon-chitter`, `snail-pop`,

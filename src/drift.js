@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { KINDS } from './trees/kinds/index.js';
 import { hash01 } from './trees/hash.js';
 import { lookUniforms, skyUniforms } from './look.js';
+import { GUSTS, GUST_WAY } from './wind.js';
 
 const COUNT = { summer: 60, autumn: 520, winter: 0, spring: 960 }; // (a petal has half the triangles of a leaf)
 const SHARE = { low: 0, medium: 0.5, high: 1, ultra: 1 };
@@ -18,8 +19,6 @@ const LEAF = { size: [0.07, 0.12], fall: [0.75, 1.25] }, PETAL = { size: [0.045,
 const WIND = [0.52, 0.17];              // m/s, east and south
 const AHEAD = 10;                       // m before the eye
 const LOOK_AT = 72, EVERY = 3, TREES_EVERY = 0.7; // so many pieces every so many frames; s between two looks for the trees near by
-// Gusts: the wind blows with 1 + the sum of a sin(w t + p); its way is known at once, here and in the shader. [a, w, p]
-const GUSTS = [[0.5, 0.41, 0], [0.4, 1.07, 1.3]], GUST_WAY = 0.045; // the third number: a gust comes over the street from the west, 1/m
 const SWEEP = { kerb: 2.6, wall: 1.6, share: 0.8, longer: 2.2 }; // m: what lands so near a kerb (on the road) or a wall is swept there; how many are; how much longer they lie
 const BARE = new Set(['conifer', 'pine', 'shrub']);
 

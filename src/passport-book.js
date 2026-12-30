@@ -12,7 +12,7 @@ import { STRETCHES } from './passport-places.js';
 import { INKS, stampSvg } from './passport-stamps.js';
 import { giftsOf, paintGift } from './passport-gifts.js';
 import { portrait } from './passport-portrait.js';
-import { nextTitle, titleOf, KINDS } from './passport.js';
+import { nextTitle, titleOf } from './passport.js';
 import { toWorld } from './frame.js';
 import { STOPS, KENMORE_LNGLAT } from './transit-data.js';
 import { WEEK } from './clock.js';
@@ -66,6 +66,7 @@ export function createPassportBook({ passport, player, clock, errands = [], read
   }
   passport.on((what) => {
     if (!what) { fresh.clear(); queue.length = 0; last = null; if (open) turnTo(page, false); return; }
+    if (what.kind === 'encounter') return; // (no page for them yet)
     fresh.add(`${what.kind}/${what.id}`); if (what.kind === 'gift' && !gifts.some((g) => g.key === what.id)) return;
     last = what;
     if (open) { turnTo(page, false); return; }
@@ -105,7 +106,7 @@ export function createPassportBook({ passport, player, clock, errands = [], read
     photo.innerHTML = portrait(player.characterName);
     who.append(el('h2', '', 'Campus passport'), el('p', 'title', titleOf(got)), el('p', 'next', next ? `${next.more} more ${next.more === 1 ? 'stamp' : 'stamps'} to the next title` : 'No title left. Walk anyway.'));
     who.append(startOver()); l.append(photo, who);
-    const all = KINDS.reduce((s, k) => s + countOf(k), 0), of = KINDS.reduce((s, k) => s + total[k], 0), table = el('dl', 'much');
+    const shown = ['place', 'gift', 'event', 'errand'], all = shown.reduce((s, k) => s + countOf(k), 0), of = shown.reduce((s, k) => s + total[k], 0), table = el('dl', 'much');
     for (const [kind, name] of [['place', 'Stamps'], ['gift', 'Things'], ['event', 'Events'], ['errand', 'Errands']]) {
       const n = countOf(kind), dd = el('dd'), pips = el('span', 'pips'); pips.setAttribute('aria-hidden', 'true');
       for (let i = 0; i < total[kind]; i++) pips.append(el('i', i < n ? 'on' : ''));

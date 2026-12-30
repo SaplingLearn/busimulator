@@ -1,0 +1,20 @@
+/* The measures and colours of everything that lies over the game: docs/ui.md. The values are the glass of today; the look the owner chooses changes them here alone. */
+:root {
+  --ui-em: clamp(15px, min(1.1vw, 2vh), 28px); /* the one measure: the smaller of width and height */
+  --ui-font: Overpass, system-ui, sans-serif;
+  --ui-sheet: rgba(24, 30, 36, .76);  /* a panel over the game: white on it holds 4.5:1 over white */
+  --ui-ink: #fff;                     /* words on it */
+  --ui-quiet: #d9dcd8;                /* second words */
+  --ui-soft: rgba(255, 255, 255, .14); /* a field, a key, the row under the mouse */
+  --ui-on: #1d6b45;                   /* what is chosen */
+  --ui-on-ink: #fff;
+  --ui-play: #f3c33c;                 /* the one accent: what goes on with the game */
+  --ui-play-ink: #17251f;
+  --ui-round: 1.5em;                  /* a panel; what lies inside: this less the gap between them */
+  --ui-round-in: .9em;
+  --ui-gap: .6em;
+  --ui-shade: 0 .8em 2.4em rgba(15, 20, 30, .22);
+  --ui-time: .2s;
+  --ui-ease: cubic-bezier(.3, 0, .2, 1);
+}
+@media (prefers-reduced-motion: reduce) { :root { --ui-time: 0s; } }

@@ -16,6 +16,9 @@ import { EVENTS } from '../src/happenings/all.js';
 import { Parts } from '../src/happenings/kit.js';
 import { KIND } from '../src/obstacles.js';
 import { POSE } from '../src/poses.js';
+import { readdirSync, readFileSync } from 'node:fs';
+import { WORDS } from '../src/sound-rules.js';
+import { BANK } from '../src/sound-bank.js';
 import { createTramRide } from '../src/tram-ride.js';
 
 const only = process.argv.slice(2).filter((a) => !a.startsWith('--')), list = ENCOUNTERS.filter((e) => !only.length || only.includes(e.id));
@@ -59,6 +62,8 @@ const face = (yaw) => { let d = wrap(yaw - player.cameraYaw); d = Math.max(-0.3,
 console.log(`${ENCOUNTERS.length} encounters (the world took ${((performance.now() - began) / 1000).toFixed(0)} s)`);
 check(new Set(ENCOUNTERS.map((e) => e.id)).size === ENCOUNTERS.length && ENCOUNTERS.every((e) => e.id && e.title && e.blurb && e.begin && e.step && e.act && (e.at || e.spot)), 'each with a name, a title, a line for the book, a place');
 { const wrong = ENCOUNTERS.filter((e) => /\bBU\b|terrier|boston university|starbucks|dunkin|bluebike|MBTA/i.test(e.title + e.blurb + e.act + e.step)).map((e) => e.id); check(!wrong.length, 'no real names', some(wrong)); }
+
+{ const dir = new URL('../src/encounters/', import.meta.url), names = readdirSync(dir).flatMap((f) => [...readFileSync(new URL(f, dir), 'utf8').matchAll(/sound(?:\(|: )'([a-z-]+)'/g)].map((q) => q[1])), dumb = names.filter((n) => !WORDS[n] && !BANK[n]); check(names.length > 40 && !dumb.length, 'every sound asked for is known (src/sound-rules.js)', some(dumb)); }
 
 // ---- 2 ------------------------------------------------------------------------------------------------------------------------
 const SPECIAL = new Set(['laptop', 'commuter', 'gazers', 'onlookers', 'circles', 'racer']); // (played further down)
