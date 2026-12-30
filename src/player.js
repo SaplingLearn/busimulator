@@ -879,7 +879,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // Same as lookAt(focus), but well defined when the boom is 0.
     camera.rotation.set(-(camPitch - duck), camYaw, 0, 'YXZ');
     visual.visible = boom > HIDE_BODY_WITHIN;
-    if (character) character.gone = clamp((MELT_BODY_WITHIN - boom) / (MELT_BODY_WITHIN - HIDE_BODY_WITHIN), 0, 1); // no blinking in and out
+    if (character) character.gone = posed ? 0 : clamp((MELT_BODY_WITHIN - boom) / (MELT_BODY_WITHIN - HIDE_BODY_WITHIN), 0, 1); // no blinking in and out
     const melt = indoors || posed ? 0 : clamp(boom - CAM_MELT_KEEP - (car?.on ? 2 : 0), 0, CAM_MELT);
     const way = lensWay.value;
     way.x = snap || Math.abs(melt - way.x) < 0.01 ? melt : way.x + (melt - way.x) * damp(4, dt); way.y = pos.y;
