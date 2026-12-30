@@ -31,7 +31,7 @@ for (const h of [0, 1.1]) for (const near of [true, false]) {
   const c = batch.chunks, i = [0, 1].find((k) => (c.near[k] === 0) === near), info = batch.getGeometryRangeAt(i), at = batch.geometry.attributes, seen = { 1: 0, '-1': 0 };
   const ax = [Math.cos(h), -Math.sin(h)], az = [Math.sin(h), Math.cos(h)]; // the lamp's own x and z
   for (let v = info.start; v < info.start + info.count; v += 3) {
-    const p = [0, 1, 2].map((k) => { const x = at.position.getX(v + k), y = at.position.getY(v + k), z = at.position.getZ(v + k); return { x: x * ax[0] + z * ax[1], y, z: x * az[0] + z * az[1], u: at.uv.getX(v + k), v: at.uv.getY(v + k), n: at.normal.getX(v + k) * ax[0] + at.normal.getZ(v + k) * ax[1] }; });
+    const p = [0, 1, 2].map((c) => { const k = batch.geometry.index.getX(v + c); const x = at.position.getX(k), y = at.position.getY(k), z = at.position.getZ(k); return { x: x * ax[0] + z * ax[1], y, z: x * az[0] + z * az[1], u: at.uv.getX(k), v: at.uv.getY(k), n: at.normal.getX(k) * ax[0] + at.normal.getZ(k) * ax[1] }; });
     if (p.every((q) => Math.abs(q.u - PLAIN[0]) < 1e-3 && Math.abs(q.v - PLAIN[1]) < 1e-3)) continue;
     const face = Math.sign(p[0].n), sx = (q) => -face * q.z; // to the reader's right
     const area = (sx(p[1]) - sx(p[0])) * (p[2].y - p[0].y) - (sx(p[2]) - sx(p[0])) * (p[1].y - p[0].y), printed = (p[1].u - p[0].u) * (p[2].v - p[0].v) - (p[2].u - p[0].u) * (p[1].v - p[0].v);

@@ -60,7 +60,7 @@ export class Inside {
 
   /** What src/interiors-make.js has made, to the card, in pieces. made.places null: people and the rest of the light come later, by rest(). */
   * put(made) {
-    const { data: b, kit } = this;
+    const { data: b, kit } = this; this.floors = made?.floors ?? null;
     this.world = yield* worldSteps(b, kit);
     this.light = yield* lightSteps(b, kit);
     yield;

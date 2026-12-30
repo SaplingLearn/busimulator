@@ -5,9 +5,15 @@
   Cache-Control: public, max-age=86400
 /world/*
   Cache-Control: public, max-age=86400
+/models/*
+  Cache-Control: public, max-age=86400
+/data/*
+  Cache-Control: public, max-age=86400
+/interiors/*
+  Cache-Control: public, max-age=86400
 /fonts/*
   Cache-Control: public, max-age=604800
-# Everything else (index.html, data, models, interiors) is asked for again each time and answered with 304 when unchanged.
+# Everything else (index.html, sound, pictures) is asked for again each time and answered with 304 when unchanged.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

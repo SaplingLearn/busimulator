@@ -123,7 +123,7 @@ void pStrands(inout vec3 col, inout float h, float dist) {
 }
 
 /** Folds as heights in metres: at the bend of a joint, where cloth hangs from, where it stacks up. */
-float pFold(vec2 p, float turn, float stretch) { float n = pN(vec2(p.x + p.y * turn, p.y - p.x * turn * 0.3) * vec2(11.0, 11.0 * stretch) + vWho.x * 50.0); n = sin(3.14159 * n); return n * n * (0.4 + 0.6 * n); }
+float pFold(vec2 p, float turn, float stretch) { if (LOOK_LEVEL < 1) return 0.3; /* low: cloth without folds, in their mean tone */ float n = pN(vec2(p.x + p.y * turn, p.y - p.x * turn * 0.3) * vec2(11.0, 11.0 * stretch) + vWho.x * 50.0); n = sin(3.14159 * n); return n * n * (0.4 + 0.6 * n); }
 
 void pCloth(inout vec3 col, inout float h, float w, float dist) {
   float slot = vWho.y; vec3 q = vBody.xyz; if (q.y > 1.39 && slot != 3.0) q.y -= clamp(q.z - 0.03, -0.09, 0.09) * 0.27 * smoothstep(1.40, 1.47, q.y); // (NECKLINE: tilted by settle() in src/character.js)
@@ -211,7 +211,7 @@ export const PAINT_MAIN = /* glsl */ `
   else if (dist < 7.0 && slot < 11.5) h += 0.0022 * pFold(vBody.xy + vBody.z, 0.4, 1.0);
   col *= mix(1.0, vBody.w, 0.85);                                                                // where the body shades itself
   diffuseColor.rgb = col;
-  if (dist < 28.0) {
+  if (LOOK_LEVEL > 0 && dist < 28.0) {
     h *= smoothstep(28.0, 14.0, dist);
     vec3 P = -vViewPosition, dx = dFdx(P), dy = dFdy(P), r1 = cross(dy, normal), r2 = cross(normal, dx); float det = dot(dx, r1), gate = 1.0;
     vec2 dh = vec2(dFdx(h), dFdy(h)); float most = 0.7 * (length(dx) + length(dy)) * 0.5; dh = clamp(dh, -most, most);   // (across an edge the relief jumps)
@@ -227,7 +227,7 @@ export const GLOW = /* glsl */ `
   float edge = pow(1.0 - clamp(dot(n, -E), 0.0, 1.0), 3.0), behind = pow(max(dot(E, skySun), 0.0), 2.0), ndl = dot(n, skySun);
   vec3 cloth = mix(diffuseColor.rgb, vec3(0.5), 0.35 * (1.0 - pSkin) * (1.0 - 0.75 * pHair));
   totalEmissiveRadiance += cloth * edge * (1.0 - 0.55 * pSkin) * (0.16 * lookSky(vec3(n.x, max(n.y, 0.25), n.z)) + skySunC * (0.55 * behind * skySunVis * max(ndl + 0.55, 0.0)));
-  if (lookState.x > 0.05 && lookState.y > 0.5 && edge > 0.03) totalEmissiveRadiance += cloth * edge * 0.6 * (0.55 + 0.45 * n.y) * lookLampLight(cameraPosition + E * length(vViewPosition), vec3(n.x, 0.5, n.z));
+  if (lookState.x > 0.05 && LOOK_F > 0.5 && edge > 0.03) totalEmissiveRadiance += cloth * edge * 0.6 * (0.55 + 0.45 * n.y) * lookLampLight(cameraPosition + E * length(vViewPosition), vec3(n.x, 0.5, n.z));
   totalEmissiveRadiance += diffuseColor.rgb * (skySunC * skySunVis * 0.085 * smoothstep(0.25, -0.55, ndl) + 0.05 * lookSky(vec3(n.x, 0.35, n.z)));
   if (pSkin > 0.0) totalEmissiveRadiance += pSkin * diffuseColor.rgb * vec3(1.0, 0.42, 0.28) * skySunC * skySunVis * 0.11 * smoothstep(-0.45, 0.05, ndl) * smoothstep(0.55, 0.05, ndl);
   vec3 half_ = normalize(skySun - E); float spec = max(dot(n, half_), 0.0);

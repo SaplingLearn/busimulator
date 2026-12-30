@@ -13,6 +13,7 @@
 //        { input, back }        one per picture: where to, seen from where; `back`: frames that are done with
 //   out  { input, frames }      the answer to each input: `input` to be used again, a frame for every step
 //        { error }              it cannot go on: the main thread takes over
+import './file-names.js'; // first
 import { baked, setBaked } from './baked.js';
 import { joinLanes, joinWays, WAYS_PATH } from './beyond-ways.js';
 import { buildCollision, BAKED_SEGMENTS_PATH, decodeGlbSegments } from './collision.js';

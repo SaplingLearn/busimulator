@@ -117,6 +117,15 @@ export async function createTraffic(ctx) {
     rest.y = (a + b) / 2; rest.py = (a - b) / (2 * half);
     return rest;
   }
+  // A vehicle's ground is asked for again only when it has moved: at all where it is near, farther off by a 250th of the way to it.
+  const askedX = new Float64Array(sim.x.length * 2).fill(NaN), askedZ = new Float64Array(sim.x.length * 2), askedH = new Float32Array(sim.x.length * 2), askedY = new Float32Array(sim.x.length * 2), askedP = new Float32Array(sim.x.length * 2), askedL = new Int8Array(sim.x.length * 2);
+  function standAgain(k, x, z, h, half, d) {
+    const dx = x - askedX[k], dz = z - askedZ[k], far = d > 25 ? d * 0.004 : 0;
+    if (dx * dx + dz * dz <= far * far && askedL[k] === layer && Math.abs(h - askedH[k]) <= far * 0.1) { rest.y = askedY[k]; rest.py = askedP[k]; return rest; }
+    const r = standOn(x, z, h, half); if (r !== rest) return r;
+    askedX[k] = x; askedZ[k] = z; askedH[k] = h; askedL[k] = layer; askedY[k] = r.y; askedP[k] = r.py;
+    return r;
+  }
   // on its springs: a kerb or a rail crossing is taken in a few pictures, not in one. By slot; two places for the two halves of a long bus.
   const springs = sim.x.length * 2, springY = new Float32Array(springs), springP = new Float32Array(springs), springOf = new Float64Array(springs).fill(-1);
   function ride(k, serial, r, speed, dt) {
@@ -394,6 +403,15 @@ export async function createTraffic(ctx) {
     return Math.max(0, best);
   }
   const visT = new Uint8Array(CAP), visP = new Uint8Array(PARK_CAP);
+  // the parked cars that can be seen from round here, of all 5,000: gathered anew when the eye has gone ROUND metres, or one was moved
+  const round = new Int16Array(PARK_CAP), ROUND = 20; let nRound = 0, roundX = NaN, roundZ = NaN;
+  function gather(cam) {
+    roundX = cam.x; roundZ = cam.z; nRound = 0;
+    for (let k = 0; k < park.n; k++) {
+      const dx = park.x[k] - cam.x, dz = park.z[k] - cam.z;
+      if (dx * dx + dz * dz <= (P.drawDistance + ROUND) ** 2) round[nRound++] = k; else { visP[k] = 0; lvP[k * 2] = -1; }
+    }
+  }
   let np = 0;
   function pool(x, y, z, h, slope, brake, hl, hw, head, tail, L, ahead = 10.2) {
     if (np >= 640) return;
@@ -420,8 +438,9 @@ export async function createTraffic(ctx) {
       visT[i] = d2 <= D2 && visible(x, z, sim.len[i] / 2 + 1) && !bodies.underDeck(sim, i) ? 1 : 0;
       if (visT[i]) rank(d2); else { lvT[i * 4] = lvT[i * 4 + 2] = -1; springOf[i * 2] = springOf[i * 2 + 1] = -1; }
     }
-    for (let k = 0; k < park.n; k++) {
-      const dx = park.x[k] - cam.x, dz = park.z[k] - cam.z, d2 = dx * dx + dz * dz;
+    if (!(Math.abs(cam.x - roundX) + Math.abs(cam.z - roundZ) < ROUND)) gather(cam);
+    for (let q = 0; q < nRound; q++) {
+      const k = round[q], dx = park.x[k] - cam.x, dz = park.z[k] - cam.z, d2 = dx * dx + dz * dz;
       visP[k] = d2 <= (k < hotelFrom ? PK2 : HOJO_CARS[k - hotelFrom]?.[3] ? DECK2 : GARAGE2) && visible(park.x[k], park.z[k], 3) ? 1 : 0;
       if (visP[k]) rank(d2); else lvP[k * 2] = -1;
     }
@@ -445,14 +464,14 @@ export async function createTraffic(ctx) {
       V.dip = mDip[i]; V.lean = mLean[i];
       V.steer = v > 0.3 || mYaw[i] !== 0 ? Math.max(-0.6, Math.min(0.6, Math.atan2(mYaw[i] * B.len * 0.58, Math.max(1.5, v)))) : 0;
       if (t === ARTIC) {
-        let r = ride(i * 2, id, standOn(x, z, h, ARTIC_FRONT * 0.32), v, dt); const y0 = r.y, p0 = r.py;
+        let r = ride(i * 2, id, standAgain(i * 2, x, z, h, ARTIC_FRONT * 0.32, d), v, dt); const y0 = r.y, p0 = r.py;
         V.x = x; V.y = r.y; V.z = z; V.h = h; V.slope = r.py; V.body = BODY.articF; put(lvT, i * 4);
-        r = ride(i * 2 + 1, id, standOn(sim.x2[i], sim.z2[i], sim.h2[i], 2.5), v, dt);
+        r = ride(i * 2 + 1, id, standAgain(i * 2 + 1, sim.x2[i], sim.z2[i], sim.h2[i], 2.5, d), v, dt);
         const ex = sim.x2[i] - cam.x, ez = sim.z2[i] - cam.z, e = Math.max(0, Math.sqrt(ex * ex + ez * ez) - 1.5);
         V.x = sim.x2[i]; V.y = r.y; V.z = sim.z2[i]; V.h = sim.h2[i]; V.slope = r.py; V.body = BODY.articR; V.lean = 0; V.dip = 0; levels(lvT, i * 4 + 2, e, cd, nd, step); put(lvT, i * 4 + 2);
         if (d * d < PD2) { pool(x, y0, z, h, p0, br > 0 ? 1 : 0, ARTIC_FRONT / 2, B.wid / 2, night > 0.02 ? 1.15 : 0, 0, BODIES[BODY.articF].lamps, lights ? freeAhead(i, x, z, h, ARTIC_FRONT / 2) : 0); pool(V.x, r.y, V.z, V.h, r.py, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, 0, night > 0.02 ? 1.15 : 0, B.lamps); }
       } else {
-        const r = ride(i * 2, id, standOn(x, z, h, sim.len[i] * 0.3), v, dt), y = r.y;
+        const r = ride(i * 2, id, standAgain(i * 2, x, z, h, sim.len[i] * 0.3, d), v, dt), y = r.y;
         V.x = x; V.y = y; V.z = z; V.h = h; V.slope = r.py; V.body = mBody[i]; put(lvT, i * 4);
         if (d * d < PD2) pool(x, y, z, h, r.py, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? (big ? 1.15 : 1) : 0, night > 0.02 ? 1 : 0, B.lamps, lights ? freeAhead(i, x, z, h, B.len / 2) : 0);
       }
@@ -460,8 +479,8 @@ export async function createTraffic(ctx) {
     if (mine.on) drawMine(cam, night);
     V.dip = V.lean = V.roll = 0; V.band = WHITE; V.lights = 0;
     layer = 0;
-    for (let k = 0; k < park.n; k++) {
-      if (!visP[k]) continue;
+    for (let q = 0; q < nRound; q++) {
+      const k = round[q]; if (!visP[k]) continue;
       const x = park.x[k], z = park.z[k], dx = x - cam.x, dz = z - cam.z, d = Math.sqrt(dx * dx + dz * dz), id = k + 4096, B = BODIES[park.body[k]];
       V.paint = B.paints ? B.paints[k % B.paints.length] : paint[park.color[k]]; V.metal = park.type[k] !== 4 && park.color[k] !== 0 && chance(id, 12) < 0.75 ? 1 : 0;
       V.seed = chance(id, 10); V.rim = B.rims[Math.floor(chance(id, 9) * B.rims.length)]; V.roll = chance(id, 11) * 6; V.steer = park.steer[k]; V.bits = parkBits[k]; lampTo(parkLamp, k * 4);
@@ -516,7 +535,7 @@ export async function createTraffic(ctx) {
 
   /** Parked car k stands here now; slope: how far its nose is up, m per m. */
   function place(k, x, z, h, y, slope, steer) {
-    const to = { k, x, z, h, y }; moveParked(park, to); life?.moved(to);
+    const to = { k, x, z, h, y }; moveParked(park, to); life?.moved(to); roundX = NaN;
     park.py[k] = slope; park.steer[k] = steer; lvP[k * 2] = -1;
     if (x !== GONE) { lampsAt(x, z); parkLamp.set(lampOut, k * 4); }
   }

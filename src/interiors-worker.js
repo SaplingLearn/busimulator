@@ -4,6 +4,7 @@
 //        { stop }                                not wanted any more
 //   out  { ref, job, made } then { ref, job, rest }, or { ref, job, error }
 // Two buildings on the way take turns, one piece each: a small one is not held up by a large one.
+import './file-names.js'; // first
 import { decodeBuilding, decodeKit } from './interiors-data.js';
 import { panesOf } from './glass-inside.js';
 import { frontRooms, makeInside } from './interiors-make.js';

@@ -1,4 +1,5 @@
 // Fetches and unpacks the baked world (tools/bake_world.mjs) off the main thread. No three.js here.
+import './file-names.js'; // first
 import { decodePack, inflated, packsOf } from './pack.js';
 import { decodeValues } from './values.js';
 import { atlasLevels, maskLevels, noisePixels, readPixels, readSurface } from './images.js';

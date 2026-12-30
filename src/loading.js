@@ -206,6 +206,8 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
   channel.port1.onmessage = () => turns.shift()?.();
   return {
     failed,
+    /** This file comes after the start: the bar does not wait for it. */
+    later(name) { progress.file(name.split('/').pop(), 1); },
     get state() { return state; },
     sign,
     done(name) { sign(); progress.done(name, performance.now()); draw(); },

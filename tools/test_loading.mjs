@@ -1,5 +1,6 @@
 // node tools/test_loading.mjs: the loading screen's parts that need no browser (src/loading.js): downloads that fail, stop or
-// are cut are begun anew and then reported; the bar only grows and ends at 100 %; its stages are those of the start.
+// are cut are begun anew and then reported; the bar only grows and ends at 100 %; its stages are those of the start. Then the menu's keys,
+// focus and sizes (tools/menu_keys.mjs), where there is a Chromium.
 import { fetchAhead } from '../src/ahead.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -133,4 +134,6 @@ assert.equal(lostParts(['roadnet.json', 'beyond.bin', 'who-knows.bin']), 'The tr
   assert.equal(asked.length, 0);
 }
 
+// the menu by its keys alone, in a real browser (no graphics card is used)
+await (await import('./menu_keys.mjs')).default();
 console.log('loading: ok');

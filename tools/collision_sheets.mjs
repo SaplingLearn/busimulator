@@ -204,5 +204,7 @@ export function findSheets(solids, meshes, skip, outlines) {
     if (r) kept.push(r);
   }
   const cm = (v) => Math.round(v * 20); // steps of 5 cm
-  return { bare, lower, sheets: kept.map((r) => [cm(r.px + r.dx * r.a), cm(r.pz + r.dz * r.a), cm(r.px + r.dx * r.b), cm(r.pz + r.dz * r.b), Math.floor(r.h * 20)]) };
+  // the ends in one fixed order: which came first hung on the last digit of a sum, and that differs from computer to computer
+  const ends = (ax, az, bx, bz, h) => (ax < bx || (ax === bx && az <= bz) ? [ax, az, bx, bz, h] : [bx, bz, ax, az, h]);
+  return { bare, lower, sheets: kept.map((r) => ends(cm(r.px + r.dx * r.a), cm(r.pz + r.dz * r.a), cm(r.px + r.dx * r.b), cm(r.pz + r.dz * r.b), Math.floor(r.h * 20))) };
 }

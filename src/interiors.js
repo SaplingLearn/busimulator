@@ -33,7 +33,7 @@
 import * as THREE from 'three';
 import { decodeBuilding, decodeKit } from './interiors-data.js';
 import { DIM, Inside, PANES } from './interiors-building.js';
-import { LAST, createGlassInside } from './glass-inside.js';
+import { CLEAR, LAST, UNCUT, createGlassInside } from './glass-inside.js';
 import { glassUniforms } from './building-glass.js';
 import { SURFACE_GATES, surfaceUniforms } from './building-surface.js';
 import { createArenaNight } from './arena/index.js';
@@ -297,19 +297,25 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     h.whole = insiders?.settle(h.inside, h.now ? Infinity : 400) ?? true;
   }
   let warmed = false;
-  /** Compile the programs before they are needed, with and without the clipping planes of an open door. */
+  /** Compile the programs before they are needed. */
   function warm(I) {
     if (warmed) return;
     warmed = true;
+    askShaders(I, inner);
+  }
+  function askShaders(I, what) {
+    const seen = I.group.visible, was = renderer.getRenderTarget(), haze = inner.fog;
+    renderer.setRenderTarget(target()); // the program depends on where it draws: for the screen it would be another, that no picture uses
+    inner.fog = CLEAR;
     I.group.visible = true;
     lights(0);
     inner.children.push(player.object);
-    renderer.clippingPlanes = planes;
-    renderer.compile(inner, camera);
+    renderer.clippingPlanes = UNCUT;
+    panes.warm(() => renderer.compile(what, camera, inner));
     renderer.clippingPlanes = NONE;
-    panes.warm(() => renderer.compile(inner, camera));
     inner.children.pop();
-    I.group.visible = false;
+    inner.fog = haze; renderer.setRenderTarget(was);
+    I.group.visible = seen;
   }
 
   // ---- walking ------------------------------------------------------------------------------------
@@ -336,6 +342,8 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   const way = {
     walk: WALK, run: RUN, boom: BOOM,
     get feet() { return feet; },
+    /** In a lift that is on its way. */
+    get riding() { return !!lift && lift.shut !== undefined && !lift.moved; },
     resolve(x, z, px, pz) {
       const over = here.data.links.length ? here.world.beyond(...here.toLocal(x, z), feet) : null;
       if (over) here = over.twin.in; // through the wall between two buildings: from here on the other one answers
@@ -856,7 +864,9 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
       backdrop(I);
       renderer.render(behind, eye);
       renderer.clearDepth();
+      renderer.clippingPlanes = UNCUT;
       renderer.render(inner, eye);
+      renderer.clippingPlanes = NONE;
       giveDepth();
     } else {
       // the door's rectangle, pulled a little towards the camera so that it clears the drawn door
@@ -894,7 +904,9 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
       if (close) giveDepth();
       if (o.door.away < 0 && o.door.open > 0 && I.onlyDoor(o.door, camera)) { // its leaves stand out over the street: once more, not cut off at the hole
         leafOnly.fog = scene.fog; leafOnly.children = [I.group];
+        renderer.clippingPlanes = UNCUT;
         renderer.render(leafOnly, camera);
+        renderer.clippingPlanes = NONE;
         leafOnly.children = [];
       }
     }
@@ -961,6 +973,8 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   }
 
   return {
+    /** The programs of the insides, once there are any: another preset has others (src/shader-level.js). */
+    shaderSteps() { const h = warmed && [...houses.values()].find((x) => x.inside?.group); return h ? [inner, player.object].map((root) => [root, (o) => askShaders(h.inside, o)]) : []; },
     /** After the player moved, before the camera's frustum is worked out. */
     update(dt) {
       dtNow = dt;

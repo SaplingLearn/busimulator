@@ -22,6 +22,8 @@ function along(table, hours) {
   const a = table[i - 1], b = table[i];
   return a[1] + (b[1] - a[1]) * THREE.MathUtils.clamp((hours - a[0]) / (b[0] - a[0]), 0, 1);
 }
+/** What P makes of it: the next one, with Shift the one before (so whoever pressed it by mistake can take it back: src/cheat.js). */
+export const nextState = (state, e) => (state + (e.shiftKey ? STATES.length - 1 : 1)) % STATES.length;
 export const wetAt = (hours) => along(HOURS, hours);
 /** held: how wet somebody wants it (0..1), or null: the hour decided that too. */
 export const fogAt = (hours, held = null) => (held === null ? along(FOG, hours) : Math.min(1, along(FOG, hours) * (0.5 + 0.5 * held) + AFTER_RAIN * held * held));
@@ -75,7 +77,7 @@ export function createWeather(ctx) {
   let state = 0, now = -1, fog = -1, wait = 0, mapped = false;
   addEventListener('keydown', (e) => {
     if (e.code !== KEY || e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '')) return;
-    state = (state + 1) % STATES.length; e.preventDefault();
+    state = nextState(state, e); e.preventDefault();
   });
   const near = lookUniforms.lookNearLamps.value, pick = new Int32Array(NEAR_LAMPS), dist = new Float32Array(NEAR_LAMPS);
 

@@ -1971,7 +1971,7 @@ export function* transitSteps(groundData) {
     }
     staticParts.push(...stations.parts); // stations wave 3: near-only furniture, same batch
     yield;
-    const staticMesh = new ChunkedBatch(staticParts, material, 'transit-static', { small: true });
+    const staticMesh = new ChunkedBatch(staticParts, material, 'transit-static', { small: true, weld: true });
     staticMesh.renderOrder = -8; // after the cut mask, see the header comment
     const glassMesh = new THREE.Mesh(G.geometry(), trackFenceMaterial(FENCE_KINDS.map((k) => FENCES[k])));
     glassMesh.name = 'transit-glass';
@@ -2803,7 +2803,7 @@ if (vTrainIn < 0.5) {
   vec3 E = lookFromEye(vViewPosition), V = normalize(E), n = normalize((vec4(normal, 0.0) * viewMatrix).xyz), R = reflect(V, n);
   float edge = 1.0 - abs(dot(n, V)), skin = 0.03 + 0.42 * edge * edge * edge * edge;
   totalEmissiveRadiance += skin * (R.y > 0.0 ? 1.0 : 0.3) * lookSky(R);
-  if (uNight > 0.05 && lookState.y > 0.5) totalEmissiveRadiance += (0.5 * skin + 0.05 * edge) * lookLampLight(cameraPosition + E, vec3(n.x, 0.4, n.z));
+  if (uNight > 0.05 && LOOK_F > 0.5) totalEmissiveRadiance += (0.5 * skin + 0.05 * edge) * lookLampLight(cameraPosition + E, vec3(n.x, 0.4, n.z));
 }`);
   };
   m.customProgramCacheKey = () => 'transit-train';
@@ -2824,7 +2824,7 @@ function trains_glass(uniforms) {
   // the street opposite stands dark before the lower sky
   vec3 far = mix(skyHorizon * 0.32, lookSky(R), smoothstep(0.02, 0.2, R.y + 0.05 * sin(atan(R.x, R.z) * 23.0)));
   outgoingLight = far * F * dim + (skySunC * skySunVis) * (F * 9.0 * pow(max(dot(R, skySun), 0.0), 900.0)) * dim;
-  if (uNight > 0.05 && lookState.y > 0.5) outgoingLight += F * 1.4 * lookLampLight(cameraPosition + E, vec3(n.x, 0.4, n.z));
+  if (uNight > 0.05 && LOOK_F > 0.5) outgoingLight += F * 1.4 * lookLampLight(cameraPosition + E, vec3(n.x, 0.4, n.z));
   diffuseColor.a = mix(mix(0.54, 0.3, uNight), 1.0, F); // dark by day, as in photographs
   outgoingLight = mix(outgoingLight, film * 0.82 + outgoingLight * 0.3, held); diffuseColor.a = mix(diffuseColor.a, mix(0.84, 0.6, uNight), held); // (after dark the lamps inside show through)
 }
