@@ -364,7 +364,10 @@ export function* worldSteps(b, kit) {
     if (d < e.run && Math.abs(s) > wide) { // past the side: a wall or a drop, unless one can walk on along the front there
       const from = atEntry(o, px, pz), k = Math.max(d, e.reach + 0.02);
       if (from.d >= e.run || Math.abs(from.s) > room(from.d) + 0.01) return null;
-      if (d > e.reach - 0.2 && e.free(mx - o.n[0] * k - o.n[1] * s, mz - o.n[1] * k + o.n[0] * s)) return null;
+      if (d > e.reach - 0.2 && e.free(mx - o.n[0] * k - o.n[1] * s, mz - o.n[1] * k + o.n[0] * s)) {
+        if (d > e.reach - 0.04) return null;
+        d = Math.min(e.reach, d + Math.abs(s) - wide);      // what he cannot go to the side he goes out: the street's collision would put him there at once, 0.2 m in one frame
+      }
     }
     if (d < e.run) s = Math.min(wide, Math.max(-wide, s));
     if (o.door && o.door.open < 0.55) d = Math.max(d, RADIUS + 0.05);
