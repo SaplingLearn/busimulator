@@ -64,12 +64,12 @@ export const DETAIL_FAR = 140;
  * @returns {Promise<{ group: THREE.Group, detail: THREE.Object3D[], close: CloseTier | null, stats: { sourcePrimitives: number, drawCalls: number, triangles: number, detailTriangles: number }, loadTiers: (pause?: () => Promise<void>) => Promise<void> }>}
  */
 export async function loadBuildings(url = MODEL_URL) {
-  const images = loadImages(maxTextureSize(), TABLES_URL), nearPack = loadPack('near');
-  const surface = loadSurface({ footprints: false, made: images });
-  const near = await nearPack, levels = (await images)?.levels;
+  let images = loadImages(maxTextureSize(), TABLES_URL), nearPack = loadPack('near');
+  let surface = loadSurface({ footprints: false, made: images });
+  let near = await nearPack; const levels = (await images)?.levels;
   // only now: until then they would take their share of the line from what the first picture needs
-  const closeBytes = fetchPacked(url.replace(/\.glb$/, '-close.bin'), isClose, closeStats);
-  const detailPack = loadPack('detail');
+  let closeBytes = fetchPacked(url.replace(/\.glb$/, '-close.bin'), isClose, closeStats);
+  let detailPack = loadPack('detail');
   let out, detailBytes = null, atlas = null;
   if (near && levels) {
     // worked out at build time (tools/bake_world.mjs)
@@ -95,11 +95,13 @@ export async function loadBuildings(url = MODEL_URL) {
     atlas = findAtlas(gltf.scene);
     out = mergeBuildings(gltf.scene, { chunked: true });
   }
-  /** The two finer tiers, added to the group when they are ready. The silhouette stands without them. */
+  near = nearPack = images = surface = null; // loadTiers() lives as long as the game and would keep all of this scope: 130 MB of files unpacked
+  /** The two finer tiers, added to the group when they are ready. The silhouette stands without them. Once. */
   out.loadTiers = async (pause = () => {}) => {
     const pack = await detailPack, bytes = detailBytes && await detailBytes;
+    detailPack = detailBytes = null;
     await pause();
-    if (pack && !detailBytes) {
+    if (pack && !bytes) {
       addWallAngles(packedAngles(pack));
       for (const head of pack.meta.buildings) {
         const mesh = thawBatch(pack, head, out.materials[head.material.slot] ?? makeMaterial(head.material, atlas));
@@ -126,6 +128,7 @@ export async function loadBuildings(url = MODEL_URL) {
     out.stats.detailBytes = detailStats.bytes;
     out.stats.detailDecodeMs = detailStats.decodeMs;
     const packed = await closeBytes;
+    closeBytes = null;
     await pause();
     if (packed) {
       try {
