@@ -242,10 +242,10 @@ export function buildBridges(D, K, paint = null) {
         for (const u of g) { const f = (p) => u * (p.l / (l.half ?? 4.5)); strip(a, b, (p) => [[f(p) + 0.04, p.y - 0.25], [f(p) + 0.04, p.y - l.thick + 0.05], [f(p) + 0.19, p.y - l.thick + 0.05], [f(p) + 0.19, p.y - l.thick], [f(p) - 0.19, p.y - l.thick], [f(p) - 0.19, p.y - l.thick + 0.05], [f(p) - 0.04, p.y - l.thick + 0.05], [f(p) - 0.04, p.y - 0.25]]); }
       }
     }
-    for (const s of l.pike ? [] : l.open) if (s > 1 && s < l.length - 1) { const p = D.station(l, s), A = pt(p, -p.l, -0.2), B = pt(p, p.r, -0.2), U = pt(p, p.r, p.y - 0.2), V = pt(p, -p.l, p.y - 0.2); set('main', FIN.concrete, C.concrete); if (s < l.length / 2) K.quad(B, A, V, U); else K.quad(A, B, U, V); }
+    for (const s of l.pike ? [] : [...l.open, ...(l.open2 ?? [])]) if (s > 1 && s < l.length - 1) { const p = D.station(l, s), A = pt(p, -p.l, -0.2), B = pt(p, p.r, -0.2), U = pt(p, p.r, p.y - 0.2), V = pt(p, -p.l, p.y - 0.2); set('main', FIN.concrete, C.concrete); if (s < l.length / 2) K.quad(B, A, V, U); else K.quad(A, B, U, V); }
     D.edges(l, (i, side, a, b, w) => {
-      const o = (p) => w(p), n = (p) => w(p) - side * 0.4, m = (p) => w(p) - side * 0.18, open = isOpen(l, a, b) || (l.pike && side < 0 && a.s < l.open[0]), dn = (p) => (open ? p.y - 0.45 : l.pike ? Math.min(p.y - 0.2, 0) : -0.3);
-      const k = (p) => (l.pike && p.s < l.open[0] ? 1 : Math.min(1, p.y / 0.5)); // the barrier grows out of the ground (the turnpike's goes on from the cutting's parapet)
+      const o = (p) => w(p), n = (p) => w(p) - side * 0.4, m = (p) => w(p) - side * 0.18, open = isOpen(l, a, b) || (l.pike && side < 0 && a.s < l.open[0]), dn = (p) => (open ? p.y - 0.45 : l.pike ? Math.min(p.y - 0.2, 0) : Math.min(0, landY(p.x, p.z)) - 0.3);
+      const k = (p) => (l.pike && p.s < l.open[0] ? 1 : Math.min(1, (p.y - Math.min(0, landY(p.x, p.z))) / 0.5)); // the barrier grows out of the ground (the turnpike's goes on from the cutting's parapet)
       set('main', FIN.concrete, C.concrete);
       const face = side < 0 ? (p) => [[o(p), dn(p)], [o(p), p.y + 0.86 * k(p)], [m(p), p.y + 0.86 * k(p)], [m(p) + 0.05, p.y + 0.33 * k(p)], [n(p), p.y + 0.2 * k(p)], [n(p), p.y]]
         : (p) => [[n(p), p.y], [n(p), p.y + 0.2 * k(p)], [m(p) - 0.05, p.y + 0.33 * k(p)], [m(p), p.y + 0.86 * k(p)], [o(p), p.y + 0.86 * k(p)], [o(p), dn(p)]];
@@ -263,7 +263,7 @@ export function buildBridges(D, K, paint = null) {
     line(l, 1, l.length - 1, e(0.35, -1), 0.12, l.lanes === 'two' ? C.white : C.yellow, 0.025); line(l, 1, l.length - 1, e(0.35, 1), 0.12, C.white, 0.025);
     const plain = l.id.startsWith('cg-') && l.id !== 'cg-main' ? 45 : l.bare ?? 0; // no lines where the four ramps still share one deck
     if (l.lanes === 'two') { line(l, 1, l.length - 2, -0.13, 0.1, C.yellow, 0.025); line(l, 1, l.length - 2, 0.13, 0.1, C.yellow, 0.025); dashes(l, 2, l.length - 2, -3.5); dashes(l, 2, l.length - 2, 3.5); }
-    else if (!l.taper) dashes(l, plain + 2, l.length - 2, 0);
+    else if (!l.taper) dashes(l, plain + 2, l.narrow ? l.project(...l.narrow.from) : l.length - 2, 0);
   }
 
   // ---- the freight bridge --------------------------------------------------------------------------

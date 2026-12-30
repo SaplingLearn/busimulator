@@ -36,6 +36,25 @@ check(leg && west && pit, 'viaduct, cutting and the tracks\' pit are there');
   check(under > 500 && !low.length, 'every track under the viaduct has 5 m of clear height', `${under} m of track, least ${least.toFixed(1)}; ${low.slice(0, 5).join('; ')}`);
   check(!jump.length, 'no track jumps', jump.slice(0, 5).join('; '));
 }
+// ---- the ramps at Charlesgate: what passes under one has room, and none is steeper than a car manages
+{
+  const q = {}, low = []; let steep = 0, under = 0;
+  for (const l of D.legs) {
+    if (!/^cg-|^storrow/.test(l.id)) continue;
+    for (let i = 0; i + 1 < l.st.length; i++) steep = Math.max(steep, Math.abs(l.st[i + 1].y - l.st[i].y) / (l.st[i + 1].s - l.st[i].s));
+    for (const [list, need] of [[g.roads, 3], [g.paths, 2.4]]) for (const f of list) for (let i = 0; i + 3 < f.pts.length; i += 2) {
+      const ex = f.pts[i + 2] - f.pts[i], ez = f.pts[i + 3] - f.pts[i + 1], L = Math.hypot(ex, ez), w = Math.max(0, f.w / 2 - 0.5);
+      for (let s = 0; s < L; s++) for (const u of [-w, 0, w]) {
+        const x = f.pts[i] + (ex * s - ez * u) / L, z = f.pts[i + 1] + (ez * s + ex * u) / L; D.on(l, x, z, 0, q);
+        if (!q.hit || !D.isOpen(l, q.s) || (list === g.paths && f.deck)) continue; // (its own way, or one that joins it, is as high as it is)
+        const h = q.top - (list === g.roads ? D.laneY(x, z, f.l ?? 0) : 0); if (h < 1.6) continue; under++;
+        if (h - l.thick < need) low.push(`${l.id} ${x.toFixed(0)},${z.toFixed(0)}: ${(h - l.thick).toFixed(1)}`);
+      }
+    }
+  }
+  check(under > 200 && !low.length, 'cars have 3 m and walkers 2.4 m under the ramps at Charlesgate', `${under} places; ${low.slice(0, 5).join('; ')}`);
+  check(steep < 0.1, 'no ramp there is steeper than 10 %', (steep * 100).toFixed(1));
+}
 // ---- the parkway and the paths are not in the bank, no column stands on a way
 {
   const q = {}, hit = [];
