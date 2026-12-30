@@ -754,7 +754,9 @@ def east_wing(f, top):
     deck = .33
     for u, solid_leaf in ((p0 + 1.7, True), (p0 + 5.5, False), (p0 + 8.6, False)):
         if solid_leaf:
-            f.w.rect(f.d, "cum_door_white", u - 1.0, u + 1.0, deck, deck + 2.3, .04)
+            # shut, without glass: a pair of steel leaves in the same white frame
+            K.door(f.c, f.w, u, deck, .92, 2.15, 2, "flush", "kit_grey", "kit_white", handle="pull", metal="kit_steel", kick=True, far=f.d)
+            f.w.rect(f.d, "cum_dark", u - .008, u + .008, deck, deck + 2.15, .0145)
             continue
         K.door(f.c, f.w, u, deck, .92, 2.15, 2, "alum", "cum_door_white", "kit_white", "cum_glass", handle="bar", metal="kit_steel", far=f.d)
         K.glow(f.ctx, f.w, K.Rect(u - .85, u + .85, deck + .3, deck + 2.0), .05, "lit_soft", 15.8, 30.5)

@@ -10458,6 +10458,21 @@ def myles_storefront(mesh, ctx, v, e, ys, door_hw, frame="blk_frame"):
     return set(bays)
 
 
+def myles_door_piers(mesh, v, e, ys, covered):
+    """The entrance stands on the line between two bays: what is left of them beside its surround is a stone pier on a
+    granite foot, not half a round-headed window."""
+    a, b, L, nb, nrm = e["a"], e["b"], e["L"], e["nb"], e["n"]
+    d = e.get("door") or {"t": 0.5, "hw": min(DOOR_SIZE["big"][0], L * 0.216)}
+    lo, hi = d["t"] - (d["hw"] + 0.18) / L, d["t"] + (d["hw"] + 0.18) / L   # to the outer edge of the door's jambs
+    for i in range(nb):
+        for t0, t1 in ((i / nb, min((i + 1) / nb, lo)), (max(i / nb, hi), (i + 1) / nb)):
+            if i in covered or (i + 1) / nb <= lo or i / nb >= hi or (t1 - t0) * L < 0.1:
+                continue
+            p, q = blk_at(a, b, t0, nrm), blk_at(a, b, t1, nrm)
+            blk_slab(mesh, blk_trim(v), p, q, nrm, 0.95, ys[1] - 0.02, 0.06)
+            blk_slab(mesh, "blk_granite", p, q, nrm, -0.2, 0.95, 0.12, bottom=False)
+
+
 def myles_penthouses(mesh, v, y_roof):
     """Two roof penthouses to ~27.4 m (b5 10), set well back from every outer wall so the street
     does not see them, and their louvres."""
@@ -10527,6 +10542,7 @@ def landmark_myles(mesh, b, ctx, rng, vols):
                 continue
             add_door(mesh, v, e, 0.0, "big", rng, canopy=True)
             covered[id(e)] = myles_storefront(mesh, ctx, v, e, ys, 1.6, frames[0])
+            myles_door_piers(mesh, v, e, ys, covered[id(e)])
         bands = myles_academy_sargent_cilse_bands(v, ys)
         trim = blk_trim(v)
         dm = mesh.detail
