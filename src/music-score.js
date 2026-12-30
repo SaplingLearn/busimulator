@@ -36,7 +36,7 @@ const BY = DAYPARTS.map((d) => SECTIONS.filter((s) => s.when === d));
 export function hash(a, b = 0) { let x = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 1, 0xc2b2ae35); x ^= x >>> 15; x = Math.imul(x, 0x2c1b3c6d); return ((x ^ (x >>> 13)) >>> 0) / 4294967296; }
 export const daypart = (h) => (h >= 5 && h < 10 ? 0 : h >= 10 && h < 17 ? 1 : h >= 17 && h < 21.5 ? 2 : 3);
 /** Which section stands at place k of the row, and which of its tunes: never the same section twice running. */
-export function sectionAt(k, part) { const L = BY[part], n = L.length, step = 1 + Math.floor(hash(k >> 3, part) * (n - 1)); return L[(k * (n > 2 ? step : 1) + Math.floor(hash(k >> 3, 9) * n)) % n]; }
+export function sectionAt(k, part) { const L = BY[part], n = L.length; if (n < 3) return L[k % n]; let i = 0; for (let j = (k >> 6 << 6) + 1; j <= k; j++) { const was = i; i = (i + 1 + Math.floor(hash(j, 9 + part) * (n - 1))) % n; if ((j & 63) === 63 && i === 0) i = was === 1 ? 2 : 1; } return L[i]; }
 
 const up = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** How much of an hour is in from a to b, with u hours of twilight at both ends; round midnight too. */
@@ -46,7 +46,7 @@ export function levels(w, out) {
   out.pad = (0.55 * m + 0.45 * d + 0.6 * e + 0.85 * n) * (1 + 0.25 * mist) + 0.2 * air;
   out.keys = (0.6 * m + 0.6 * d + 0.45 * e + 0.12 * n) * (1 - 0.35 * wet) * (1 - 0.4 * mist) * (1 - 0.45 * air);
   out.bass = 0.35 * m + 0.6 * d + 0.55 * e + 0.4 * n;
-  out.brush = (0.55 * d + 0.42 * e) * (1 - 0.75 * wet) * (1 - 0.7 * mist) * (1 - air);  // a dry street's
+  out.brush = (0.4 * d + 0.32 * e) * (1 - 0.75 * wet) * (1 - 0.7 * mist) * (1 - air);  // a dry street's
   out.tune = (0.75 * m + 0.7 * d + 0.2 * e + 0.6 * n) * (1 - 0.3 * mist);
   out.bars = 0.15 * m + 0.2 * d + 0.7 * e + 0.12 * n + 0.15 * air;
   out.drops = 0.75 * up(0.15, 0.8, wet) * (1 - 0.5 * air);                                       // from the eaves, after the shower
@@ -58,18 +58,19 @@ export function levels(w, out) {
 }
 export function barOf(n, w, put) {
   const part = daypart(w.hours), k = Math.floor(n / SECTION), b = n % SECTION, s = sectionAt(k, part), c = s.chords[b], r = (i) => hash(n * 31 + i, 5), air = w.air ?? 0, wet = w.wet ?? 0;
-  for (let i = 1; i < 4; i++) put(0, c[i], 0, 4.7, 0.6);
+  for (let i = 1; i < 4; i++) put(0, c[i], 0, 4 + 1.3 / BEAT, 0.6);
   // the hand: broken in the morning, in the walking pace of the day, late and full in the evening, one low third at night
   if (part === 0) for (let i = 0; i < 6; i++) put(1, c[[1, 2, 3, 4, 3, 2][i]], i * (4 / 6), 2.2, (i ? 0.34 : 0.5) * (0.9 + 0.2 * r(i)));
   else if (part === 1) for (const [at, v] of b % 2 ? [[0, 0.44], [2.5, 0.32]] : [[0, 0.44], [1.5, 0.28]]) for (let i = 2; i < 5; i++) put(1, c[i], at + (i - 2) * 0.015, 1.6, v);
   else if (part === 2) for (let i = 1; i < 5; i++) put(1, c[i], (i - 1) * 0.05 + (b % 4 === 3 ? 1.67 : 0), 2.6, 0.36);
   else if (b % 2 === 0) { put(1, c[1], 0.5, 3, 0.35); put(1, c[3], 1, 3, 0.3); }
   put(2, c[0] < 34 ? c[0] + 12 : c[0], 0, part === 3 ? 3.8 : 2.3, 0.62); if (part === 1 || part === 2) put(2, (c[0] < 34 ? c[0] + 12 : c[0]) + (b % 2 ? 7 : 12), part === 2 ? 2.67 : 2.5, 1.2, 0.4);
-  if (part === 1 || part === 2) for (const [at, v] of part === 1 ? [[0.5, 0.35], [1, 0.8], [2.5, 0.3], [3, 0.8], [3.57, 0.3]] : [[1, 0.7], [1.67, 0.25], [3, 0.7], [3.67, 0.3]]) put(3, 60, at, 0.4, v * (0.85 + 0.3 * r(at * 7)));
+  if ((part === 1 || part === 2) && hash(k, 60) < 0.5) for (const [at, v] of part === 1 ? [[0.5, 0.35], [1, 0.8], [2.5, 0.3], [3, 0.8], [3.57, 0.3]] : [[1, 0.7], [1.67, 0.25], [3, 0.7], [3.67, 0.3]]) if (r(at * 7 + 100) < 0.75) put(3, 60, at, 0.4, v * (0.7 + 0.5 * r(at * 7))); // (in half of the sections, and never the same twice: a brush is a noise)
   // the tune: which of them, on keys or on metal, and now and then a section without
-  const pick = hash(k, 21 + part), T = s.tunes[Math.floor(pick * 7.99) % s.tunes.length], rest = hash(k, 40) < 0.22;
-  if (!rest) for (const [at, m, l] of T[b]) { put(4, m, at, Math.max(2, l + 1), 0.66 + (at === 0 ? 0.08 : 0)); put(5, part === 2 ? m : m - 12, at, 3, part === 2 ? 0.62 : 0.4); }
+  const pick = hash(k, 21 + part), T = s.tunes[Math.floor(pick * 7.99) % s.tunes.length], rest = hash(k, 40) < 0.25;
+  if (!rest) for (const [at, m, l] of T[b]) { if (at > 0 && r(at * 9 + 200) < 0.12) continue; // (now and then a note is left out)
+    put(4, m, at, Math.max(2, l + 1), 0.66 + (at === 0 ? 0.08 : 0)); put(5, part === 2 ? m : m - 12, at, 3, part === 2 ? 0.62 : 0.4); }
   if (wet > 0.1) for (let i = 0; i < 4; i++) if (r(50 + i) < 0.72) put(6, c[1 + Math.floor(r(60 + i) * 4)] + 12 + (r(70 + i) < 0.4 ? 12 : 0), i + (r(80 + i) < 0.5 ? 0.5 : 0), 1.6, 0.35 + 0.35 * r(90 + i));
   if (r(11) < 0.55 || air > 0.3) put(7, c[2 + Math.floor(r(12) * 3)] + 24, Math.floor(r(13) * 7) / 2, 3, 0.4 + 0.25 * r(14));
-  if (air > 0.03) { put(8, c[2] + 12, 0, 4.8, 0.6); put(8, c[4] + 12, 0, 4.8, 0.55); }
+  if (air > 0.03) { put(8, c[2] + 12, 0, 4 + 1.3 / BEAT, 0.6); put(8, c[4] + 12, 0, 4 + 1.3 / BEAT, 0.55); }
 }

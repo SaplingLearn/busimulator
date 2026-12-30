@@ -49,13 +49,17 @@ export function room(x, rt = 0.4, wet = 0.25, damp = 3500, tail = rt) {
 }
 export const soft = (x, d = 1) => { const y = new Float32Array(x.length); for (let i = 0; i < x.length; i++) y[i] = Math.tanh(x[i] * d) / Math.tanh(d); return y; };
 
+/** A line that wanders between lo and hi and never comes back to a beat: for what moves in a noise. */
+export function wander(s, r, lo, hi, quick = 1.2) { const at = [0], v = [r()]; while (at[at.length - 1] < s + 1) { at.push(at[at.length - 1] + quick * (0.4 + 1.5 * r())); v.push(r()); } let i = 0; return (t) => { if (t < at[i]) i = 0; while (t > at[i + 1]) i++; const u = ease((t - at[i]) / (at[i + 1] - at[i])); return lo + (hi - lo) * (v[i] + (v[i + 1] - v[i]) * u); }; }
+
 // ---- voices without words: a buzz through the shape of a mouth. No recording, no language, nobody's voice.
 const VOWEL = { a: [760, 1240, 2550], e: [520, 1780, 2500], i: [320, 2150, 2900], o: [480, 880, 2450], u: [350, 760, 2350], m: [260, 1050, 2200], r: [430, 1250, 1650] };
-export function voice(s, f0, vowels, r, breath = 0.12) {
+/** size: how small the head is: its formants lie that much higher (1: a grown man; everybody in the game is 1.2, and talks high: src/sound-funny.js). */
+export function voice(s, f0, vowels, r, breath = 0.12, size = 1.2) {
   let p = 0, j = 0; const at = (t) => { const u = (t / s) * (vowels.length - 1), i = Math.min(vowels.length - 2, Math.floor(u)); return [VOWEL[vowels[i]], VOWEL[vowels[i + 1]] ?? VOWEL[vowels[i]], ease(u - i)]; };
   if (vowels.length < 2) vowels = [vowels[0], vowels[0]];
-  const src = gen(s, (t) => { j = j * 0.995 + (r() - 0.5) * 0.004; p += (f0(t) * (1 + j)) / SR; const q = p % 1; return (q < 0.6 ? 3 * (q / 0.6) ** 2 - 2 * (q / 0.6) ** 3 : 1 - ease((q - 0.6) / 0.16)) - 0.45 + (r() - 0.5) * breath; }), d = high(src, 90), out = buf(s);
-  [1, 0.55, 0.22].forEach((g, k) => add(out, band(d, (t) => { const [a, b, u] = at(t); return a[k] + (b[k] - a[k]) * u; }, [5, 8, 9][k]), 0, g));
+  const src = gen(s, (t) => { j = j * 0.995 + (r() - 0.5) * 0.004; p += (f0(t) * (1 + j)) / SR; const q = p % 1; return (q < 0.6 ? 3 * (q / 0.6) ** 2 - 2 * (q / 0.6) ** 3 : 1 - ease((q - 0.6) / 0.16)) - 0.45 + (r() - 0.5) * breath; }), d = high(src, 90), out = buf(s); if (size > 1) add(d, high(src, 900), 0, 1.6); // (bright, as a small mouth is: without this the high ones hum like through a wall)
+  (size > 1 ? [0.8, 1, 0.6] : [1, 0.55, 0.22]).forEach((g, k) => add(out, band(d, (t) => { const [a, b, u] = at(t); return (a[k] + (b[k] - a[k]) * u) * size; }, [5, 8, 9][k]), 0, g));
   return out;
 }
 /** Talk one cannot understand: syllables, some with a hiss before them, the tune of a sentence. */

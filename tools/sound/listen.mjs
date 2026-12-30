@@ -14,6 +14,7 @@ import { fogAt, wetAt } from '../../src/weather.js';
 import { BLOCK, RATE, dB, flatness, offline, period } from './offline.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; }, num = (k, d) => Number(arg(k, d));
+const PEOPLE = /^(syl_|talk|laugh|giggle|murmur|cheer|sneeze|bless|hiccup|yawn|hum_tune|oof|huff|gasp|oooh|yelp|scream|sigh|yay|whoa|bored|snort)/; // (also written by themselves, beside the --mp3)
 const SECONDS = num('seconds', 240), PUB = new URL('../../public/', import.meta.url).pathname, STEP = (12 * BLOCK) / RATE;
 const groups = Object.fromEntries(Object.keys(FILES).map((g) => { const r = spawnSync('ffmpeg', ['-v', 'error', '-i', `${PUB}sound/${g}.mp3`, '-ac', '1', '-ar', `${RATE}`, '-f', 'f32le', '-'], { maxBuffer: 1 << 28 }); return [g, new Float32Array(r.stdout.buffer.slice(r.stdout.byteOffset, r.stdout.byteOffset + r.stdout.length))]; }));
 let seed = num('seed', 1); const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -37,14 +38,14 @@ async function hear(go, SECONDS) {
 [v, up] = GO[go]; far = 0; seed = num('seed', 1); clock.hours = HOUR; clock.seconds = 400; for (let i = 0; i < 400; i++) world(0.05); // the streets fill
 const C = offline({ groups, bank: BANK }), settings = { mute: false, music: num('music', 0.35), effects: num('effects', 0.6), on() {} }, sound = createSound(ctx, { systems: S, settings, context: C, doc: null, base: '/', random });
 for (const g of Object.keys(FILES)) await sound.engine.ready(g);
-const STEPS = Math.round(SECONDS / STEP), L = new Map(), mix = new Float32Array(STEPS * 12 * BLOCK * 2), PART = RATE * 16; let at = 0, step = 0;
+const STEPS = Math.round(SECONDS / STEP), L = new Map(), mix = new Float32Array(STEPS * 12 * BLOCK * 2), folk = new Float32Array(mix.length), PART = RATE * 16; let at = 0, step = 0;
 const layer = (k) => { let l = L.get(k); if (!l) L.set(k, (l = { p: new Float64Array(STEPS), mem: [new Float64Array(8), new Float64Array(8)], x: new Float32Array(PART), n: 0 })); return l; }, all = layer('ALL'), both = [new Float32Array(BLOCK), new Float32Array(BLOCK)];
 const t0 = performance.now();
 for (; step < STEPS; step++) {
   world(STEP / 2); world(STEP / 2); sound.update(STEP);
   C.run(STEP, (stems) => {
     both[0].fill(0); both[1].fill(0);
-    for (const [k, [l, r]] of stems) { const o = layer(k); o.p[step] += (kSum(l, o.mem[0]) + kSum(r, o.mem[1])) / (12 * BLOCK); for (let i = 0; i < BLOCK; i++) { both[0][i] += l[i]; both[1][i] += r[i]; if (o.n < PART && (l[i] || r[i])) o.x[o.n++] = l[i] + r[i]; } }
+    for (const [k, [l, r]] of stems) { const o = layer(k); if (PEOPLE.test(k)) for (let i = 0; i < BLOCK; i++) { folk[at + i * 2] += l[i]; folk[at + i * 2 + 1] += r[i]; } o.p[step] += (kSum(l, o.mem[0]) + kSum(r, o.mem[1])) / (12 * BLOCK); for (let i = 0; i < BLOCK; i++) { both[0][i] += l[i]; both[1][i] += r[i]; if (o.n < PART && (l[i] || r[i])) o.x[o.n++] = l[i] + r[i]; } }
     all.p[step] += (kSum(both[0], all.mem[0]) + kSum(both[1], all.mem[1])) / (12 * BLOCK); for (let i = 0; i < BLOCK; i++) { mix[at++] = both[0][i]; mix[at++] = both[1][i]; if (all.n < PART) all.x[all.n++] = both[0][i] + both[1][i]; }
   });
   if (step % 20 === 0) await new Promise((r) => setImmediate(r));
@@ -57,7 +58,7 @@ rows.sort((a, b) => b[1] - a[1]);
 console.log(`\n${go} at ${x.toFixed(0)}, ${z.toFixed(0)}, ${SECONDS} s from ${HOUR}:00, wet ${ctx.weather.wet} (${((performance.now() - t0) / 1000).toFixed(0)} s to work out)\nlayer           LUFS  of the whole  heard  swing dB  period s (sure)  noise`);
 for (const r of rows) if (r[2] > 0.02) console.log(`${r[0].padEnd(14)} ${r[1].toFixed(1).padStart(6)} ${r[2].toFixed(1).padStart(8)} % ${r[3].toFixed(0).padStart(7)} % ${Math.min(99, r[4]).toFixed(1).padStart(7)} ${r[5].toFixed(1).padStart(9)} (${r[6].toFixed(2)}) ${r[7].toFixed(3).padStart(8)}`);
 console.log('happenings:', S.happenings?.active?.filter((e) => e.on).map((e) => `${e.ev.id} ${Math.hypot(e.ev.at.x - x, e.ev.at.z - z).toFixed(0)} m`).join(', '));
-if (arg('mp3') && go === GOES[0]) { const from = Math.round(num('from', 60) * RATE) * 2, part = mix.subarray(from, from + num('long', 60) * RATE * 2); let top = 0; for (const v of part) top = Math.max(top, Math.abs(v)); const r = spawnSync('ffmpeg', ['-y', '-v', 'error', '-f', 'f32le', '-ar', `${RATE}`, '-ac', '2', '-i', '-', '-b:a', '160k', arg('mp3')], { input: Buffer.from(part.buffer, part.byteOffset, part.byteLength) }); if (r.status) throw new Error(`${r.stderr}`); console.log(`${arg('mp3')}: peak ${dB(top * top).toFixed(1)} dB`); }
+if (arg('mp3') && go === GOES[0]) for (const [x, file, long] of [[mix, arg('mp3'), num('long', 60)], [folk, arg('mp3').replace(/\.mp3$/, '-people.mp3'), 30]]) { const from = Math.round(num('from', 60) * RATE) * 2, part = x.subarray(from, from + long * RATE * 2); let top = 0; for (const v of part) top = Math.max(top, Math.abs(v)); const r = spawnSync('ffmpeg', ['-y', '-v', 'error', '-f', 'f32le', '-ar', `${RATE}`, '-ac', '2', '-i', '-', '-b:a', '160k', file], { input: Buffer.from(part.buffer, part.byteOffset, part.byteLength) }); if (r.status) throw new Error(`${r.stderr}`); console.log(`${file}: peak ${dB(top * top).toFixed(1)} dB`); }
 }
 const GOES = arg('go', 'stand').split(','); for (const g of GOES) await hear(g, g === GOES[0] ? SECONDS : Math.min(SECONDS, 48));
 fs.writeSync(1, ''); process.exit(0);
