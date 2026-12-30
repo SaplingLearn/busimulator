@@ -40,9 +40,12 @@ export function letGo(root, keep = () => false) {
     const n = bytesOf(g);
     if (n < LEAST) return;
     // three.js would work these out at the first picture
-    if (o.isBatchedMesh && o._geometryInfo) for (let i = 0; i < o._geometryInfo.length; i++) { if (o._geometryInfo[i].active) { o.getBoundingBoxAt(i, box); o.getBoundingSphereAt(i, ball); } }
-    else if (!g.boundingSphere) g.computeBoundingSphere(); // (whatever this object says: another may share the geometry, or ask later)
-    if (!g.boundingBox && !o.isBatchedMesh) g.computeBoundingBox(); // the shadows ask for it (isFlat in src/daynight.js), at a change of the preset as well
+    if (o.isBatchedMesh && o._geometryInfo) {
+      const whole = new THREE.Box3();
+      for (let i = 0; i < o._geometryInfo.length; i++) { if (o._geometryInfo[i].active) { whole.union(o.getBoundingBoxAt(i, box)); o.getBoundingSphereAt(i, ball); } }
+      if (!g.boundingBox) g.boundingBox = whole;
+    } else if (!g.boundingSphere) g.computeBoundingSphere(); // (whatever this object says: another may share the geometry, or ask later)
+    if (!g.boundingBox) g.computeBoundingBox(); // the shadows ask for it (isFlat in src/daynight.js), at a change of the preset as well
     for (const a of all) { if (sent.has(a)) drop(a); else leave.add(a); }
     bytes += n;
   });
