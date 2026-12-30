@@ -20,5 +20,7 @@ import * as park_seats from './park_seats.js';
 import * as scooters from './scooters.js';
 import * as lawn_chairs from './lawn_chairs.js';
 import * as marsh_benches from './marsh_benches.js';
+import * as fingerposts from './fingerposts.js';
 
 export const FURNITURE = [lawn_chairs, marsh_benches, campus_maps, bike_docks, hydrants, letter_boxes, compactors, litter_baskets, bench_iron, bench_others, rack_ring, rack_hoop, bollards, street_cabinets, alley_bins, yard_things, cafe_tables, plaza_seats, park_seats, scooters];
+FURNITURE.push(fingerposts); // last: where they stand was worked out with everything else in its place

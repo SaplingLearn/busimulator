@@ -48,6 +48,7 @@ body:has(#overview:not([hidden])) #credit { z-index: 4; }
 #overview .card h2 { margin: 0 1.3em .4em 0; font-size: 1.6em; font-weight: 700; line-height: 1.1; letter-spacing: -.015em; text-wrap: balance; }
 #overview .card p { margin: 0 0 .4em; color: var(--ui-quiet); }
 #overview .card .with { color: var(--ui-warm); }
+#overview .card .far { color: var(--ui-ink); font-weight: 700; }
 #overview .card .do { display: grid; gap: .5em; margin-top: 1.1em; }
 #overview .card .do button { min-height: 2.6em; padding: 0 1.2em; font-weight: 700; text-align: left; background: var(--ui-soft); border-radius: 1.3em; }
 #overview .card .do .go { color: var(--ui-play-ink); background: var(--ui-play); }
