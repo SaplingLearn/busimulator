@@ -6,8 +6,11 @@ draws (tools/interiors/_dorm_sheets*.py), counted against refs/survey/dorm-rooms
 
 Where a door leads to one bedroom the numbers of singles, doubles, triples and quads must be the published ones. Where it leads to a
 suite or a flat the plan counts its bedrooms, so here the doors are counted on the drawing itself (FLATS). No baking: a second.
+The ninth floor of the old hotel is drawn by hand: NINTH is what was measured, and the building as it is baked is held against it.
 """
 import csv
+import gzip
+import json
 import math
 import sys
 from pathlib import Path
@@ -33,6 +36,10 @@ FLATS = {
     "610 Beacon": [(E.WEDGE, {2: 21, 3: 24, 4: 25, 5: 19, 6: 21, 7: 21, 8: 21, 9: 20})], "Kilachand": [(E.HOTEL, {2: 16, 3: 17, 4: 16, 5: 17, 6: 17, 7: 17, 8: 15})],
     "1019 Commonwealth": [(E.AVENUE, {"a": 9, "5": 9})], "33 Harry Agganis": [(E.AGGANIS, {"a": 10, "20": 5, "21": 4})], "14 Buswell": [({"a": E.COURT}, {"a": 16})],
 }
+# the ninth floor of the old hotel: room, its clear width and depth in metres off the architect's drawing (refs/survey/kilachand-ninth.md); the drawing is
+# good to 0.2 m, and it draws a wall as a line in the middle of the wall
+NINTH = {"lounge": (12.6, 15.4), "lounge (2)": (17.3, 6.0), "study bar": (17.3, 2.6), "meeting room": (6.6, 3.4), "meeting room (2)": (3.6, 3.4), "meeting room (3)": (6.8, 3.4),
+         "seminar room": (9.3, 8.6), "quiet study room": (5.9, 4.4), "music room": (4.7, 4.5)}
 bad, good = [], 0
 
 
@@ -108,6 +115,17 @@ for r in rows:
 for name, sheets in {**{n: h for n, h in west.items()}, "towers": E.TOWERS, "575": E.MOTOR, "warren": E.WARREN, "610": E.WEDGE, "kilachand": E.HOTEL, "1019": E.AVENUE, "580": {"a": E.STUDIOS}, "14 buswell": {"a": E.COURT}, "33 agganis": E.AGGANIS}.items():
     for k, s in sheets.items():
         together(f"{name} {k}", s)
+raw = gzip.decompress((ROOT / "public/interiors/way-29863053.bin").read_bytes())
+hotel = json.loads(raw[8:8 + int.from_bytes(raw[4:8], "little")])
+top = {r[1][:-2]: (n, r) for n, r in enumerate(hotel["rooms"]) if r[0] == 8}
+for name, size in NINTH.items():
+    us, vs = (top[name][1][6][i::2] for i in (0, 1))
+    for got, want in zip((max(us) - min(us), max(vs) - min(vs)), size):
+        check(-0.7 < got - want < 0.35, f"the ninth floor: {name} is {got:.2f} m, measured {want}")
+for lift, stops in hotel["lifts"]:
+    check([hotel["floors"][s[0]][3] for s in stops][-1] == "9", f"the {lift} lift does not go up to the ninth floor")
+for name, (n, _) in top.items():
+    check(any(n in p[1:3] for p in hotel["ports"]), f"the ninth floor: nobody gets into {name}")
 print(*bad, sep="\n")
 print(f"{good} checks passed" + (f", {len(bad)} FAILED" if bad else ""))
 sys.exit(bool(bad))

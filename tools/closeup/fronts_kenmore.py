@@ -139,7 +139,7 @@ def kilachand(T, vols, top):
     line = ring_of(v)
     K.sweep(m, line, [(0, 0), (.09, .05), (.09, .3), (0, .36)], STONE, 7.98, closed=True)                   # under the third floor's windows
     K.sweep(T.far, line, [(.05, 0), (.05, .14)], STONE, 11.55, closed=True)
-    K.sweep(m, line, [(0, 0), (.1, .1), (.12, .35), (.42, .5), (.42, .68), (0, .78)], STONE, 28.55, closed=True)
+    K.sweep(m, line, [(0, 0), (.1, .1), (.12, .35), (.42, .5), (.42, .68), (0, .78)], STONE, 25.05, closed=True)
     # tall windows with many panes where people walk past them
     for i in (6, 7, 8, 9, 10):
         w = walls[i]

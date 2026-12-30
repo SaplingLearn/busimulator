@@ -395,12 +395,18 @@ class Interior:
     # ---- openings --------------------------------------------------------------------------------
 
     def _shared(self, r1, r2, at):
-        """The place where walls of r1 and r2 run along each other: (e1, e2, lo, hi) on e1, gap."""
+        """The place where walls of r1 and r2 run along each other: (e1, e2, lo, hi) on e1, gap. at: the plan's u or v there, or
+        the place itself (u, v), where the two rooms meet at walls on opposite sides."""
         best = None
         for e1 in range(len(r1.ring)):
             a, b, L, d, n = r1.edge(e1)
             axis = 0 if abs(d[0]) >= abs(d[1]) else 1
-            t_at = None if at is None else (at - a[axis]) / d[axis]
+            if isinstance(at, tuple):
+                if abs((at[0] - a[0]) * n[0] + (at[1] - a[1]) * n[1]) > 0.5:
+                    continue
+                t_at = (at[0] - a[0]) * d[0] + (at[1] - a[1]) * d[1]
+            else:
+                t_at = None if at is None else (at - a[axis]) / d[axis]
             for e2 in range(len(r2.ring)):
                 p, q, M, g, m = r2.edge(e2)
                 if d[0] * g[0] + d[1] * g[1] > -0.999:

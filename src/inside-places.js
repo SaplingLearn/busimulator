@@ -34,7 +34,7 @@ const KINDS = [
   ['church', /^(church|chapel room|lower chapel)$/],
   ['gym', /^(gym|rehearsal|practice|swimming pool|climbing|track|cycling room|exercise room|squash|racquetball|rehabilitation|spectators)$/],
   ['theatre', /^(theatre|club|assembly)$/],
-  ['rest', /^(television room|residents' lounge|breakfast room|party room|vending room|pantry|fruit and bread|dining|hall|staff room|crew room|quiet room)$/], // seats, nobody serves
+  ['rest', /^(television room|residents' lounge|breakfast room|party room|vending room|pantry|fruit and bread|dining|hall|staff room|crew room|quiet room|practice room)$/], // seats, nobody serves
   ['wash', /^laundry$/],
   ['suite', /^(suite|press)$/], // of the arena: while a game is on
 ];
@@ -252,6 +252,12 @@ const BY_HAND = {
   ],
   'way/130209089': [ // the services desk is 12 m long: two more behind it
     ['services hall', 'staff', 10.72, 38.2, 90, 'work', { rank: 1 }], ['services hall', 'staff', 10.72, 43.3, 90, 'work', { rank: 2 }],
+  ],
+  'way/29863053': [ // the ninth floor: who explains something at the screen, who plays the piano, who walks along the river side
+    ['meeting room 8', 'guest', 18.6, 8.0, 80, 'give', { like: 1.6 }], ['meeting room (3) 8', 'guest', 29.45, 10.1, 100, 'give', { like: 1.4 }],
+    ['music room 8', 'guest', 8.6, 6.42, 180, 'sitType', { y: 0.05, seat: true, like: 1.8, r: 0.1 }],
+    ['lounge 8', 'guest', 11.6, 26.4, 270, 'stand', { like: 1.4 }], ['lounge (3) 8', 'guest', 30.7, 28.6, 90, 'phone', { like: 1.4 }],
+    ['study bar 8', 'guest', 13.0, 17.7, 0, 'walk', { lap: [[13, 17.7, 'study bar 8'], [29.3, 17.7, 'study bar 8'], [30.6, 18.3, 'lounge (3) 8'], [32.4, 18.4, 'lounge (3) 8'], [32.4, 18.7, 'lounge (3) 8'], [30.6, 18.6, 'lounge (3) 8'], [29.3, 17.95, 'study bar 8'], [13, 17.95, 'study bar 8'], [11.6, 18.7, 'lounge 8'], [9.4, 18.9, 'lounge 8'], [9.4, 18.4, 'lounge 8'], [11.6, 18.3, 'lounge 8']], pace: 1.2, start: 0.1, busy: true, like: 1.9 }],
   ],
 };
 

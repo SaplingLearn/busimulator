@@ -131,9 +131,10 @@ def shut_doors(I, rooms, sheet, look, k):
             I.shut_door(r, e, at, w=w, h=2.05, leaf="door_steel" if own else look["leaf"], frame=look["frame"], style="flush")
 
 
-def raise_floors(I, b, floors, look=None, lifts=None):
+def raise_floors(I, b, floors, look=None, lifts=None, top=None):
     """floors: {k: (y, h, label, sheet)}. lifts: {the key of a hall with a running lift: (name, [(k, room below, wall, (u, v) or None), ...])},
-    where the car stops in the lobby; the place is the middle of its door on that wall, when the lobby lies beside the true shaft."""
+    where the car stops in the lobby; the place is the middle of its door on that wall, when the lobby lies beside the true shaft.
+    top: top(stairs, cars, look) draws a storey by hand above these and takes the stairs and the lifts on to it."""
     look = {**LOOK, **(look or {})}
     lifts = lifts or {}
     for k, (y, h, label, _) in sorted(floors.items()):
@@ -179,6 +180,8 @@ def raise_floors(I, b, floors, look=None, lifts=None):
                 I.wall_put(r, "lift_front", FACING[side], (rect[0] + rect[2]) / 2 if side in ("front", "back") else (rect[1] + rect[3]) / 2)
         shut_doors(I, rooms, sheet, look, k)
         dress += [(r, what, key, sheet) for key, (r, what) in rooms.items()]
+    if top:
+        top(stairs, cars, look)
     for i, (key, (rect, stops)) in enumerate(sorted(cars.items())):
         name, below = lifts.get(key, ("ABCD"[i], []))
         u0, v0, u1, v1 = rect

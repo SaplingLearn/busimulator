@@ -174,7 +174,7 @@ WEDGE.update({6: WEDGE[2], 7: WEDGE[2], 8: WEDGE[2]})
 
 # ---- Kilachand Hall -----------------------------------------------------------------------------------------------------------
 # The old hotel: two wings and a link, a small hall with two lifts in the west, two more on the corridor in the east. Every door leads
-# to one or two rooms with a bathroom of their own. The ninth floor is not published: the lifts stop below it.
+# to one or two rooms with a bathroom of their own. The ninth floor, where nobody lives, is drawn by hand: _hotel_ninth.py.
 
 def _hotel(floor):
     deep = floor in (3, 7, 8)                               # there the west corridor reaches down between two doors

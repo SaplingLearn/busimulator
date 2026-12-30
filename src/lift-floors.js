@@ -7,6 +7,13 @@ export function choose(pick, step, n, held = false) {
   return held || n < 2 ? pick : (to + n) % n;
 }
 
+/** The floor chosen after a key, by its code; null: not a key of the list. Home is the lowest floor, End the highest. */
+export function keyed(code, pick, n, held = false) {
+  if (code === 'Home') return 0;
+  if (code === 'End') return n - 1;
+  return code === 'ArrowUp' ? choose(pick, 1, n, held) : code === 'ArrowDown' ? choose(pick, -1, n, held) : null;
+}
+
 const label = (name) => name.replace(/ \(\d+\)$/, '').replace(/ -?\d+[a-z]?$/, '');
 // what a floor has that somebody would go there for, in the order it is told
 const WORTH = [[/laundry/, 'laundry'], [/shared kitchen/, 'kitchen'], [/study (room|lounge)|library|reading/, 'study'], [/games room/, 'games'], [/music|practice/, 'music'], [/gym|fitness/, 'gym'], [/dining|servery/, 'dining'], [/lounge|common room/, 'lounge']];

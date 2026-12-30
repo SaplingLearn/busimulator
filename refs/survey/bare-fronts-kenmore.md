@@ -18,9 +18,11 @@ bu.edu/housing/residences/largedorms/kilachand/.
 | Green iron balconies at the second floor of the court and the wings' ends; oval medallions between the third-floor windows | yes |
 | A limestone string under the third floor's windows, a thin one above; quoins on the wings' corners up to the fourth floor; a heavy cornice under the top storey | yes |
 | Green lamps on posts at both sides of the door | yes |
-| Keystones over the second-floor windows, plain thin heads above; a cartouche with garlands on the seventh floor; a glazed top storey set back over the middle; different corner windows at the wings | no |
+| Keystones over the second-floor windows, plain thin heads above; a cartouche with garlands on the seventh floor; different corner windows at the wings | no |
+| A ninth storey of glass under low metal roofs, a gable over each wing | yes, since 29 December 2026: `kilachand-ninth.md`, `tools/closeup/hotel_ninth.py` |
 
-NOT RESOLVED: the river side (one distant picture only): it keeps the generic windows. Whether the 32.4 m of the map include the glazed storey.
+NOT RESOLVED: the river side (one distant picture only): below the ninth storey it keeps the generic windows. The 32.4 m of the map include the glazed storey: eight storeys of brick up to
+28.9 m (MEASURED on photographs), the glass on top of them. The heavy cornice lies under the eighth storey, not under the ninth.
 
 ## The Towers, 140 Bay State Road, `way/242272535`
 
