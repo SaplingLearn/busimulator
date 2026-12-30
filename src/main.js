@@ -241,6 +241,8 @@ const player = ctx.player = createPlayer({ scene, camera, domElement: canvas, co
 createCheat({ player });
 player.setBodies((x, z, r) => ctx.obstacles.blocked(x, z, r, KIND.player, player.position.y) >= 0); // (no parked bike is rolled out into a car)
 player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
+/** What the menu's "Progress" opens; returns what is open: { isOpen }. */
+function openProgress() { book.open(); return book; }
 // what the player collects on the campus, and the book that shows it (B). A picture with a fixed camera has neither and keeps nothing.
 const passport = ctx.passport = createPassport({ clock: ctx.clock, events: EVENTS, storage: unasked ? null : undefined });
 const book = unasked ? null : createPassportBook({ passport, player, clock: ctx.clock, errands: ERRANDS, ready: () => playing });
@@ -577,7 +579,7 @@ mark('complete');
 await screen.ready(); // until the player comes in
 mark('ready');
 playing = true;
-menu?.leave(); menu?.play(); // his view goes over to the usual one; from now on the menu opens over the running game
+menu?.leave(); menu?.play({ openProgress, openMap: () => { overview.open(); return overview; } }); // his view goes over to the usual one; from now on the menu opens over the running game
 acc = n = 0; quality.slow = 0; quality.settle = AUTO_SETTLE; // slow pictures of the start say nothing about the game
 if (whole) { last = performance.now(); requestAnimationFrame(tick); }
 if (params.has('bench')) startBench();

@@ -1,5 +1,6 @@
 // node tools/test_loading.mjs: the loading screen's parts that need no browser (src/loading.js): downloads that fail, stop or
-// are cut are begun anew and then reported; the bar only grows and ends at 100 %; its stages are those of the start.
+// are cut are begun anew and then reported; the bar only grows and ends at 100 %; its stages are those of the start. Then the menu's keys,
+// focus and sizes (tools/menu_keys.mjs), where there is a Chromium.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { STAGES, createProgress, lostParts, patientFetch } from '../src/loading.js';
@@ -72,4 +73,6 @@ assert.equal(defaultQuality({ gpu: 'Intel', lowered: 'medium' }), 'low');
 assert.equal(lostParts(['way-1.bin', 'kit.bin']), 'The inside of the buildings');
 assert.equal(lostParts(['roadnet.json', 'beyond.bin', 'who-knows.bin']), 'The traffic, the city around the campus and a part of the campus');
 
+// the menu by its keys alone, in a real browser (no graphics card is used)
+await (await import('./menu_keys.mjs')).default();
 console.log('loading: ok');
