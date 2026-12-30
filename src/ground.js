@@ -771,6 +771,7 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   sinkFlat(floor, lowDepth, open);
   for (const q of open) for (const p of landPieces(q, ROAD_Y)) { const v = p.map(([x, y, z]) => lowDepth.vert(x, y, z, SHUT)); for (let k = 1; k + 1 < v.length; k++) lowDepth.tri(v[0], v[k], v[k + 1]); }
   { const bank = new FlatBuilder(); bankFloor(bank, SHUT); sinkBanks(bank, lowDepth); sinkBanks(b, low); sinkBanks(mask, gone); } // before the College of Communication (src/com-banks.js)
+  overlap(lowDepth, 0.008, 0.004);
   return { pave: b, road: extra, mask, ties, low, lowDepth };
 }
 /** Where the sidewalk's level is open over the low ground: the carriageways and the mouths of ramps and drives, convex outlines. */
@@ -779,6 +780,25 @@ export function lowOpenings(surface) {
   return [...maskPieces(surface).filter((p) => p.open && p.kind !== 'bed' && near(p.q)).map((p) => p.q), ...surface.facets.filter((f) => !f.over && near(f.poly)).map((f) => f.poly)];
 }
 const areaOf = (r) => { let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1]; return Math.abs(a) / 2; };
+/**
+ * Under each triangle of the low ground's depth the same once more, `by` metres wider all round and `down` lower. Pieces meet
+ * along the folds of the slopes with corners of one on the side of the other, and through those cracks the sky (drawn last,
+ * where no depth is) showed as rows of bright dots.
+ */
+function overlap(B, by, down) {
+  const p = B.pos, n = B.idx.length, SHUT = [0, 0, 0];
+  for (let t = 0; t < n; t += 3) {
+    const v = [0, 1, 2].map((k) => { const i = B.idx[t + k] * 3; return [p[i], p[i + 1], p[i + 2]]; }), [a, b, c] = v;
+    const det = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]); if (Math.abs(det) < 1e-4) continue;
+    const gx = ((b[1] - a[1]) * (c[2] - a[2]) - (c[1] - a[1]) * (b[2] - a[2])) / det, gz = ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / det;
+    const out = v.map((q, k) => { // away from the two neighbours; a sharp corner no further than 4 times as far
+      const [r, s] = [v[(k + 1) % 3], v[(k + 2) % 3]], e = Math.hypot(q[0] - r[0], q[2] - r[2]), f = Math.hypot(q[0] - s[0], q[2] - s[2]);
+      const ux = (q[0] - r[0]) / e, uz = (q[2] - r[2]) / e, wx = (q[0] - s[0]) / f, wz = (q[2] - s[2]) / f, m = by / Math.max(0.25, Math.abs(ux * wz - uz * wx));
+      const dx = (ux + wx) * m, dz = (uz + wz) * m; return B.vert(q[0] + dx, q[1] + gx * dx + gz * dz - down, q[2] + dz, SHUT);
+    });
+    B.tri(...out);
+  }
+}
 /** Is most of the outline of a lawn inside one larger plaza? */
 function inPlaza(ring, plazas) {
   return plazas.some((p) => {
