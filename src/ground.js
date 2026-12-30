@@ -956,7 +956,7 @@ function groundValue(data, river, { surface, omitRails, net, layout, collision }
   triangles += ties.idx.length / 3;
   const batches = [paint(pave, 'ground-flat', tieParts), paint(mask, 'ground-depth'), paint(road, 'ground-road'), paint(low, 'ground-low'), paint(lowDepth, 'low-depth')];
   const { index, ...treePlan } = trees_landscape_plan(data); // drawn by src/trees/forest.js; the index: only for who asks for a plan itself
-  return { bounds: { ...data.bounds }, attribution: data.attribution, trees: data.trees, treePlan, batches, triangles };
+  return { bounds: { ...data.bounds }, attribution: data.attribution, trees: data.trees, treePlan, batches, triangles, under: groundUnder(data.bounds) };
 }
 
 /** The ground's materials. src/warm-up.js asks for a set of its own, to have their shaders compiled during the download. */
@@ -972,7 +972,31 @@ export function groundMaterials() {
   return { pave: groundMaterial('ground', PALETTE.road, false), road: groundMaterial('ground-road', PALETTE.road, true), paint: groundMaterial('markings', PALETTE.road, false, true), opening, plate: new THREE.MeshBasicMaterial({ colorWrite: false }), low: groundMaterial('ground-low', PALETTE.road, true), lowDepth: new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 6 }) };
 }
 
-function assembleGround({ bounds, attribution, trees, treePlan, batches, triangles }) {
+/** What lies under all of it: the plate the street level opens over, and the bare ground all round. Cut along the low ground, so plain data too. */
+function groundUnder(bounds) {
+  // in pieces of at most 200 m: SwiftShader (every headless picture) puts a plane kilometres long up
+  // to 0.2 m too high near the camera, more than the kerb
+  const { minX, maxX, minZ, maxZ } = grown(bounds, OUTER), w = maxX - minX, d = maxZ - minZ;
+  const nx = Math.ceil(w / 200), nz = Math.ceil(d / 200);
+  const b = new FlatBuilder(), c = [0, 0, 0], sx = w / nx, sz = d / nz;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) b.rect(minX + i * sx, minZ + j * sz, minX + (i + 1) * sx, minZ + (j + 1) * sz, ROAD_Y, c);
+  sinkFlat(b, new FlatBuilder());
+  sinkBanks(b, new FlatBuilder());
+  const S = GROUND_OPTIONS.skirt, s = new FlatBuilder();
+  s.rect(bounds.minX - S, bounds.minZ - S, bounds.maxX + S, bounds.maxZ + S, 0, Object.assign(s.color(PALETTE.base), { kind: KIND.base }));
+  sinkFlat(s, new FlatBuilder()); // (not over the low ground, which is painted after it)
+  sinkBanks(s, new FlatBuilder());
+  const g = s.geometry(), skirt = { index: g.index.array, attributes: Object.entries(g.attributes).map(([name, a]) => [name, a.array, a.itemSize, a.normalized]) };
+  return { plate: { index: new Uint32Array(b.idx), attributes: [['position', new Float32Array(b.pos), 3, false]] }, skirt, triangles: nx * nz * 2 + 2 };
+}
+function geometryOf({ index, attributes }) {
+  const g = new THREE.BufferGeometry();
+  for (const [name, array, size, normalized] of attributes) g.setAttribute(name, new THREE.BufferAttribute(array, size, normalized));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  return g;
+}
+
+function assembleGround({ bounds, attribution, trees, treePlan, batches, triangles, under }) {
   const group = new THREE.Group();
   group.name = 'ground';
   const { pave, road, opening, plate: plateMaterial, low, lowDepth } = groundMaterials();
@@ -982,33 +1006,12 @@ function assembleGround({ bounds, attribution, trees, treePlan, batches, triangl
     batch.renderOrder = order; batch.receiveShadow = receives;
     group.add(batch);
   }
-  {
-    // in pieces of at most 200 m: SwiftShader (every headless picture) puts a plane kilometres long up
-    // to 0.2 m too high near the camera, more than the kerb
-    const { minX, maxX, minZ, maxZ } = grown(bounds, OUTER), w = maxX - minX, d = maxZ - minZ;
-    const nx = Math.ceil(w / 200), nz = Math.ceil(d / 200);
-    const b = new FlatBuilder(), c = [0, 0, 0], sx = w / nx, sz = d / nz;
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) b.rect(minX + i * sx, minZ + j * sz, minX + (i + 1) * sx, minZ + (j + 1) * sz, ROAD_Y, c);
-    sinkFlat(b, new FlatBuilder());
-    sinkBanks(b, new FlatBuilder());
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setIndex(b.idx);
-    const plate = new THREE.Mesh(g, plateMaterial);
-    plate.name = 'road-depth';
-    plate.renderOrder = -10.47;
-    plate.matrixAutoUpdate = false;
-    group.add(plate);
-    triangles += nx * nz * 2;
-  }
-  { // bare ground all round, wherever nothing is yet
-    const S = GROUND_OPTIONS.skirt, b = new FlatBuilder();
-    b.rect(bounds.minX - S, bounds.minZ - S, bounds.maxX + S, bounds.maxZ + S, 0, Object.assign(b.color(PALETTE.base), { kind: KIND.base }));
-    sinkFlat(b, new FlatBuilder()); // (not over the low ground, which is painted after it)
-    sinkBanks(b, new FlatBuilder());
-    const skirt = new THREE.Mesh(b.geometry(), pave);
-    skirt.name = 'ground-skirt'; skirt.renderOrder = -10.4; skirt.receiveShadow = true; skirt.matrixAutoUpdate = false;
-    group.add(skirt);
-    triangles += 2;
-  }
+  const plate = new THREE.Mesh(geometryOf(under.plate), plateMaterial);
+  plate.name = 'road-depth'; plate.renderOrder = -10.47; plate.matrixAutoUpdate = false;
+  const skirt = new THREE.Mesh(geometryOf(under.skirt), pave); // bare ground all round, wherever nothing is yet
+  skirt.name = 'ground-skirt'; skirt.renderOrder = -10.4; skirt.receiveShadow = true; skirt.matrixAutoUpdate = false;
+  group.add(plate, skirt);
+  triangles += under.triangles;
   return {
     group, bounds, attribution,
     stats: { drawCalls: batches.length + 2, triangles, trees: treePlan.n },

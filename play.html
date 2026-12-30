@@ -45,6 +45,8 @@
       #loading { --ink: #17251f; --green: #1d6b45; --deep: #143d2b; --pale: #dfe8e2; --go: #f3c33c; --side: clamp(20px, 4.2vw, 72px); position: fixed; inset: 0; z-index: 10; overflow: hidden; color: var(--ink); font: 500 17px/1.35 Overpass, system-ui, sans-serif; }
       body:has(#loading:not([hidden])) :is(#hint, #say, #stats, #errand, #menu-open, #overview-button) { display: none; }
       #menu-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #bfd9ee; transition: opacity .9s, visibility .9s; }
+      [data-at="load"] #menu-picture { animation: drift 40s ease-in-out infinite alternate; } @keyframes drift { to { transform: scale(1.12) translate(-3%, 1.5%); } } /* who waits looks slowly over the campus */
+      @media (prefers-reduced-motion: reduce) { [data-at="load"] #menu-picture { animation: none; } }
       .ready #menu-picture { opacity: 0; visibility: hidden; }
       #loading button { font: inherit; color: inherit; border: 0; cursor: pointer; }
       #loading h1 { position: absolute; left: var(--side); top: 26px; margin: 0; padding: .4em .62em .24em; font-size: clamp(30px, 3.7vw, 60px); font-weight: 800; line-height: 1; letter-spacing: -.022em; color: #fff; background: var(--green); }
@@ -227,7 +229,7 @@
         <div id="menu">
           <div class="band">
             <div id="menu-roll" aria-hidden="true"><div style="--i: 3"></div></div><span class="ingame">Proto Campus</span>
-            <button id="menu-play" type="button" data-go="load"><b><span class="before">Play</span><span class="ingame">Resume</span></b><small id="menu-loaded">Loading</small></button>
+            <button id="menu-play" type="button" data-go="load"><b><span class="before">Play</span><span class="ingame">Resume</span></b><small id="menu-loaded">Press Enter</small></button>
           </div>
           <div class="strip">
             <fieldset id="menu-stops"><legend class="heard">Where to start: a stop of the Green Line</legend>

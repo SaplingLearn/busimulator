@@ -36,7 +36,7 @@ export const recordBaked = (fn) => { record = fn; };
  * For a slow builder that cannot be baked: `await breathe()` in its loop lets a frame through after
  * every few ms of work (SLICE: the least and the most). It costs nothing where nobody watches (fixed views, tests, bakes).
  */
-export const SLICE = [6, 30];
+export const SLICE = [6, 12];
 let slice = SLICE[0];
 export function breathe() {
   const t0 = performance.now();

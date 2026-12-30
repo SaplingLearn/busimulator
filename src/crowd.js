@@ -19,6 +19,7 @@
 // frustum, picks the level of detail by distance and packs the visible people into the three
 // instance buffers. No allocation per frame.
 
+import { atOnce } from './baked.js';
 import * as THREE from 'three';
 import {
   CLIPS, CLIP, SKIN_ROWS, INSTANCE_FLOATS, RIDE, Pose, writeSkinRows, compileLook, personGeometry,
@@ -47,22 +48,25 @@ const CAST_DISTANCE = 120;       // m: nor one from the sun (a person is 14 pixe
 // ---- the animation texture -------------------------------------------------------------------
 let _anim = null;
 /** Bake every clip once: { texture, rows, start[clip], frames[clip] }. */
-export function animationTexture() {
+export const animationTexture = () => _anim ?? atOnce(animationSteps());
+/** The same ahead of its first use, for inSteps() (src/baked.js). */
+export function* animationSteps() {
   if (_anim) return _anim;
   const start = [], frames = [];
   let rows = 0;
   for (const c of CLIPS) { start.push(rows); frames.push(c.frames); rows += c.frames + 1; }
   const f32 = new Float32Array(rows * SKIN_ROWS * 4);
   const pose = new Pose();
-  CLIPS.forEach((c, ci) => {
+  for (const [ci, c] of CLIPS.entries()) {
     for (let f = 0; f <= c.frames; f++) {
+      if (!(f & 3)) yield;
       pose.reset();
       c.pose(pose, c.once ? f / c.frames : (f % c.frames) / c.frames);
       writeSkinRows(pose, f32, (start[ci] + f) * SKIN_ROWS * 4);
     }
-  });
+  }
   const half = new Uint16Array(f32.length);
-  for (let i = 0; i < f32.length; i++) half[i] = THREE.DataUtils.toHalfFloat(f32[i]);
+  for (let i = 0; i < f32.length; i++) { if (!(i & 8191)) yield; half[i] = THREE.DataUtils.toHalfFloat(f32[i]); }
   const texture = new THREE.DataTexture(half, SKIN_ROWS, rows, THREE.RGBAFormat, THREE.HalfFloatType);
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
   texture.generateMipmaps = false;

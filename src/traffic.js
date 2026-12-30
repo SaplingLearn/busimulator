@@ -126,10 +126,10 @@ export async function createTraffic(ctx) {
     return r;
   }
   await breathe();
-  if (P.enabled) buildParked();
+  if (P.enabled) await buildParked();
   for (let k = 0; k < park.n; k++) { const r = standOn(park.x[k], park.z[k], park.h[k], 1.35); park.y[k] = r.y; park.py[k] = r.py; }
   HOJO_CARS.forEach(([x, z, , level], i) => { const k = hotelFrom + i; if (k < park.n) { park.y[k] = level ? hojoTop(x, z) : landY(x, z); park.py[k] = 0; } });
-  function buildParked() {
+  async function buildParked() {
     let st = seed * 9301 + 49297;
     const rnd = () => { st = (st * 16807) % 2147483647; return st / 2147483647; };
     const pickW = (tbl) => { let tot = 0; for (const [, w] of tbl) tot += w; let r = rnd() * tot; for (const [k, w] of tbl) { r -= w; if (r <= 0) return k; } return tbl[0][0]; };
@@ -223,6 +223,7 @@ export async function createTraffic(ctx) {
     // crossings, bus stops and driveways, and always inside the drawn carriageway, along
     // one kerb or both): the lanes leave this room, so the cars stand at the kerb and traffic keeps to its lane
     for (const st of net.parking ?? []) {
+      await breathe();
       const l = net.lanes[st.lane];
       if (!l) continue;
       const len = st.s1 - st.s0, n = Math.floor(len / P.stall), pad = (len - n * P.stall) / 2;
@@ -251,6 +252,7 @@ export async function createTraffic(ctx) {
     // the car parks under Student Village I and beside the classroom building at Kenmore: clear of its aisles, its walks and its lamps
     const lamps = ctx.ground?.data?.records?.lamps ?? [];
     for (const [x, z, h] of [...stuviBays(), ...kcbBays()]) {
+      await breathe();
       const nose = h + (rnd() < 0.75 ? 0 : Math.PI);
       if (rnd() > P.stuviFill || park.n >= PARK_CAP || onPath(x, z, h) || (net.nearestLane(x, z, pass)?.dist ?? 9) < 2.9 || lamps.some((m) => Math.hypot(m.x - x, m.z - z) < 1.9)) continue;
       const t = pickW(P.types), body = pickBody(t, park.n + 4096), B = BODIES[body];
@@ -261,6 +263,7 @@ export async function createTraffic(ctx) {
     }
     // the lots and yards (src/cover.js): a bay each, nose in or backed in; some lots are fuller than others
     for (const q of ctx.ground?.data?.cover?.stalls ?? []) {
+      await breathe();
       if (park.n >= PARK_CAP) break;
       const full = chance(Math.floor(q.x / 55) * 131 + Math.floor(q.z / 55), 21), take = rnd(), t = pickW(P.types), id = park.n + 4096, back = rnd() < P.backedIn, off = rnd() - 0.5, skew = (rnd() - 0.5) * 0.04, steer = (rnd() - 0.5) * 0.3, tone = rnd();
       if (take > P.lotFill[0] + (P.lotFill[1] - P.lotFill[0]) * full) continue;

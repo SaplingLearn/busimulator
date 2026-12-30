@@ -5,6 +5,7 @@
 //
 //   await createPlanting(ctx) -> { batch, stats() } or null     one ChunkedBatch, one draw call, no shadow cast
 import * as THREE from 'three';
+import { atOnce, inSteps } from './baked.js';
 import { ChunkedBatch } from './chunks.js';
 import { leafy } from './foliage.js';
 
@@ -16,11 +17,13 @@ export const PLANTING = { far: 320 }; // m: a hedge is two pixels high there
 const KIND = 'planting';
 
 /** The parts for a ChunkedBatch from the bytes of public/models/planting-far.bin (unzipped). Pure. */
-export function parsePlanting(bytes, far = PLANTING.far) {
+export const parsePlanting = (bytes, far) => atOnce(plantingSteps(bytes, far));
+function* plantingSteps(bytes, far = PLANTING.far) {
   if (String.fromCharCode(...bytes.subarray(0, 4)) !== 'PLN1') return null;
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), hl = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + hl)));
   const pos = 8 + hl, attr = pos + H.quads * 24, c = new THREE.Color(); let s = 0;
-  return H.cells.map(([i, j, n]) => { // one part for each 60 m square: small enough to be left out behind houses
+  const parts = [];
+  for (const [i, j, n] of H.cells) { // one part for each 60 m square: small enough to be left out behind houses
     const P = new Float32Array(n * 12), N = new Float32Array(n * 12), C = new Float32Array(n * 12), I = [];
     for (let k = 0; k < n; k++, s++) {
       const p = pos + s * 24, a = attr + s * 8;
@@ -37,8 +40,10 @@ export function parsePlanting(bytes, far = PLANTING.far) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(P, 3)); geometry.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geometry.setAttribute('color', new THREE.BufferAttribute(C, 3));
     geometry.setIndex(new THREE.Uint32BufferAttribute(I, 1));
-    return { geometry, kind: KIND, far, cell: [i, j] };
-  });
+    parts.push({ geometry, kind: KIND, far, cell: [i, j] });
+    yield;
+  }
+  return parts;
 }
 
 export async function createPlanting(ctx, file = 'planting-far.bin') {
@@ -48,7 +53,7 @@ export async function createPlanting(ctx, file = 'planting-far.bin') {
     if (res.ok) {
       let b = new Uint8Array(await res.arrayBuffer());
       if (b[0] === 0x1f && b[1] === 0x8b) b = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-      parts = parsePlanting(b); // a dev server answers a missing file with index.html: no 'PLN1'
+      parts = await inSteps(plantingSteps(b)); // a dev server answers a missing file with index.html: no 'PLN1'
     }
   } catch (err) { console.warn('[planting] unreadable, drawing without it:', err); }
   if (!parts?.length) { console.info(`[planting] no public/models/${file}: npm run streets`); return null; }

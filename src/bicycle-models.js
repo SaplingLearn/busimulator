@@ -10,6 +10,7 @@
 //
 // Per vertex: position, normal, aBike = (part, colour slot, shade 0..255, 0).
 
+import { atOnce } from './baked.js';
 import * as THREE from 'three';
 import { RIDE } from './character.js';
 
@@ -848,10 +849,12 @@ let _built = null;
  * All kinds at all levels: { geometry, ranges } with ranges[(kind * BIKE_LODS + lod) * ITEMS.length * 2 + item * 2]
  * = first index, + 1 = index count (0: this kind has no such thing at this level). body, front and seat follow each other.
  */
-export function bikeModels() {
+export const bikeModels = () => _built ?? atOnce(bikeSteps());
+/** The same ahead of its first use, for inSteps() (src/baked.js). */
+export function* bikeSteps() {
   if (_built) return _built;
   const g = new Mesh(), I = ITEMS.length, ranges = new Int32Array(KIND_SPECS.length * BIKE_LODS * I * 2);
-  KIND_SPECS.forEach((s, k) => {
+  for (const [k, s] of KIND_SPECS.entries()) {
     for (let lod = 0; lod < BIKE_LODS; lod++) {
       const base = (k * BIKE_LODS + lod) * I * 2;
       for (let it = 0; it < I; it++) {
@@ -868,9 +871,10 @@ export function bikeModels() {
         else if (name === 'seat') saddle(g, s, lod);
         else if (!(FIXED[s.id] ?? []).includes(name) && !(NONE[s.id] ?? []).includes(name)) ITEM_BUILD[name](g, s, lod);
         ranges[base + it * 2] = start; ranges[base + it * 2 + 1] = g.i.length - start;
+        yield;
       }
     }
-  });
+  }
   const nv = g.p.length / 3, geometry = new THREE.BufferGeometry(), nor = new Int8Array(nv * 4);
   for (let i = 0; i < nv; i++) for (let j = 0; j < 3; j++) nor[i * 4 + j] = Math.round(g.n[i * 3 + j] * 127);
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(g.p), 3));

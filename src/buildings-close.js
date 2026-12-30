@@ -21,6 +21,7 @@
 // each), receives light and shadow, casts none, and nothing here is an occluder or collision.
 import * as THREE from 'three';
 import { Facing, GROUPS, visibleRuns } from './facing.js';
+import { atOnce } from './baked.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 /** Far distance (m) until the quality preset sets its own (src/main.js QUALITY closeFar). */
@@ -77,7 +78,9 @@ function column(bytes, o, n, size, signed) {
  * Read a close file into typed arrays (nothing is expanded yet). No DOM, runs under node.
  * @param {Uint8Array} bytes  the inflated file
  */
-export function parseClose(bytes) {
+export const parseClose = (bytes) => atOnce(closeSteps(bytes));
+/** The same, for inSteps() (src/baked.js). */
+export function* closeSteps(bytes) {
   if (!isClose(bytes)) throw new Error('not a close-tier file');
   const jl = new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true);
   const head = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + jl)));
@@ -86,6 +89,7 @@ export function parseClose(bytes) {
   for (const [name, size, signed, n] of head.columns) {
     cols[name] = column(bytes, o, n, size, signed);
     o += n * size;
+    yield;
   }
   const { cellX, cellZ, cellRuns, cellBox, runMat, runQuads } = cols;
   const cells = cellX.length, runs = runMat.length;

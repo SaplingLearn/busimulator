@@ -170,19 +170,21 @@ function drawTile(g, T, seed) {
 /** Which sheet of tiles a season needs: the same name, the same picture. */
 export const sheetOf = (season) => (SEASONAL[season] ? season : 'autumn');
 /** The leaf texture, `tile` pixels a tile, with that season's twigs and flowers. Needs a DOM. */
-export function leafTexture(tile = 512, season = 'summer') {
+export function* leafSteps(tile = 512, season = 'summer') {
   const n = tile * 4, canvas = document.createElement('canvas');
   canvas.width = canvas.height = n;
   const g = canvas.getContext('2d', { willReadFrequently: true });
-  TILES.forEach((T0, i) => {
-    const T = T0 ?? SEASONAL[season]?.[i]; if (!T) return;
+  for (let i = 0; i < TILES.length; i++) {
+    const T = TILES[i] ?? SEASONAL[season]?.[i]; if (!T) continue;
     g.save();
     g.beginPath(); g.rect((i % 4) * tile, Math.floor(i / 4) * tile, tile, tile); g.clip();
     g.translate((i % 4) * tile, Math.floor(i / 4) * tile); g.scale(tile, tile);
     drawTile(g, T, 101 + i * 7);
     g.restore();
-  });
+    yield; // a frame may pass here (src/baked.js inSteps)
+  }
   const d = g.getImageData(0, 0, n, n).data;
+  yield;
   // no black fringe in the smaller mip levels: empty pixels take a leaf's middle colour
   for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 8) { d[i] = 175; d[i + 1] = 128; d[i + 2] = 134; d[i + 3] = 0; }
   const t = new THREE.DataTexture(new Uint8Array(d.buffer), n, n, THREE.RGBAFormat);

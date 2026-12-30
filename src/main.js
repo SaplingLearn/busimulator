@@ -324,8 +324,8 @@ function holdBack() {
   return () => {
     const now = performance.now(), took = now - before; before = now;
     piece = took < SEND.quick ? Math.min(SEND.most, piece * 1.6) : took > SEND.slow ? Math.max(SEND.least, piece / 2) : piece; // as much as this computer takes at once
-    for (const t of pictures) { pictures.delete(t); renderer.initTexture(t); break; } // one a picture
     let sum = 0;
+    for (const t of pictures) { if (sum >= piece) break; pictures.delete(t); renderer.initTexture(t); const { width = 1, height = 1, depth = 1 } = t.image; sum += width * height * (depth || 1) * 4; }
     while (queue.length && sum < piece) { const [o, bytes] = queue.shift(); o.layers.mask = 1; sum += bytes; }
     return queue.length + pictures.size > 0;
   };

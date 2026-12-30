@@ -53,7 +53,7 @@ import { buildTransitLayout, DIMS, STOPS, FENCES, GUARD, WALK, wireHeight } from
 import { CUT_COLORS, STORED, alongTrack, drawCut, drawEndRail, drawIsland, drawPad, storedAt } from './trolley-cut.js';
 import { FACING, TRACK, trackMaterial, trackFenceMaterial } from './transit-surface.js';
 import { ROAD_Y, KERB_WIDTH, RAIL_DROP, RAIL_PAVING_Y, RESERVATION, CROSSING_END } from './surface-levels.js';
-import { busStopPlaces, drawBusStops } from './bus-stops.js';
+import { busStopSteps, drawBusStops } from './bus-stops.js';
 import { OPENINGS, stationGlass } from './kenmore-station.js';
 import { RAMP } from './questrom-walks.js';
 import { trainsAt, B_BRANCH_LINE } from './transit-schedule.js';
@@ -1035,13 +1035,14 @@ function track_wires_tie_geometry(D, col) {
  * line segments to the wire mesh: the far form of the cantilevers, the span-wire web over road
  * crossings and the extra tracks' own wires.
  */
-function track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0, sTrack1, turnouts, polesBySide, spans, line }) {
+function* track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0, sTrack1, turnouts, polesBySide, spans, line }) {
   const T = TRACK_WIRES, items = [], R = D.gauge / 2 + D.railHead / 2;
 
   // ties: one shared tie set per tie per track
   const tieGeo = track_wires_tie_geometry(D, col);
   for (const side of [1, -1]) {
-    for (let s = sTrack0 + 0.3; s < sTrack1; s += D.tieSpacing) {
+    for (let s = sTrack0 + 0.3, k = 0; s < sTrack1; s += D.tieSpacing) {
+      if (!(++k & 127)) yield;
       if (inCrossing(s, D.tieWidth / 2)) continue;
       const [x, y, z] = P(s, side * H(s));
       items.push({ geometry: tieGeo, x, y, z, r: T.near.ties, tx: q.tx, tz: q.tz });
@@ -1063,8 +1064,9 @@ function track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0
       return false;
     });
   };
-  L.extras.forEach((pts, ei) => {
+  for (const [ei, pts] of L.extras.entries()) {
     for (let i = 0; i + 3 < pts.length; i += 2) {
+      yield;
       const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3];
       const len = Math.hypot(bx - ax, bz - az);
       if (len < 1e-6) continue;
@@ -1074,10 +1076,11 @@ function track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0
         if (!nearOther(x, z, ei)) items.push({ geometry: tieGeo, x, y: 0.004 - RAIL_DROP, z, r: T.near.ties, tx, tz });
       }
     }
-  });
+  }
 
   // switches: tie bars, the switch machine and its throw rod, the frogs, the guard rails
   for (const tw of turnouts) {
+    yield;
     const B = new Builder(), { thr } = tw, y = tw.y + thr.extraY;
     const tnx = -thr.tz, tnz = thr.tx;
     const sgn = tnx * tw.mx + tnz * tw.mz > 0 ? 1 : -1;
@@ -1898,7 +1901,7 @@ export function* transitSteps(groundData) {
 
   yield; // a frame may pass here (src/baked.js inSteps)
   // ---- track-wires wave 3: close-up track and overhead hardware, one draw call -----------------
-  const nearItems = track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0, sTrack1: L.length + 60, turnouts, polesBySide, spans, line });
+  const nearItems = yield* track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0, sTrack1: L.length + 60, turnouts, polesBySide, spans, line });
 
   yield; // a frame may pass here (src/baked.js inSteps)
   // ---- cut mask: the opening of the cut at street level ----------------------------------------
@@ -1938,10 +1941,10 @@ export function* transitSteps(groundData) {
   function* finishSteps(env = {}) {
     if (finished) return;
     finished = true;
-    if (env.surface) { verges(env.surface); drawIsland({ S, Sb }, K, env.surface); }
+    if (env.surface) { yield* verges(env.surface); drawIsland({ S, Sb }, K, env.surface); }
     yield;
     const lit = [cutLit]; // stations wave 3: shelter lamp lenses, and the panels of the bus shelters, night only
-    if (env.surface && env.net) api.busStops = busStopPlaces({ net: env.net, ground: groundData, surface: env.surface, collision: env.collision });
+    if (env.surface && env.net) api.busStops = yield* busStopSteps({ net: env.net, ground: groundData, surface: env.surface, collision: env.collision });
     if (api.busStops) stats.busStops = drawBusStops({ solid: Ssh, detail: Sd, glass: G, rgb, glassAlpha: GLASS_ALPHA, lamp: () => { const B = new Builder(); lit.push(B); return B; } }, api.busStops);
     stationGlass(G, rgb);
     yield;
@@ -1964,7 +1967,7 @@ export function* transitSteps(groundData) {
     stats.triangles.static = S.triangles + Sb.triangles + St.triangles + Ssh.triangles + Sd.triangles + Sp.triangles + Sc.triangles; stats.triangles.glass = G.triangles;
   }
   /** Grass, ballast or a paved walk from the edge of the trough to the road's kerb. */
-  function verges(surface) {
+  function* verges(surface) {
     const c = { x: 0, z: 0 };
     for (const e of L.edges) {
       if (!e.verge) continue;
@@ -1974,7 +1977,7 @@ export function* transitSteps(groundData) {
         return 9;
       };
       // a sample every metre, and of those the ones the outline needs
-      const all = []; for (let k = 0, n = Math.max(2, Math.ceil((e.s1 - e.s0) * 2)); k <= n; k++) { const s = e.s0 + ((e.s1 - e.s0) * k) / n; all.push([s, kerb(Math.min(e.s1 - 0.05, Math.max(e.s0 + 0.05, s)))]); }
+      const all = []; for (let k = 0, n = Math.max(2, Math.ceil((e.s1 - e.s0) * 2)); k <= n; k++) { if (!(k & 15)) yield; const s = e.s0 + ((e.s1 - e.s0) * k) / n; all.push([s, kerb(Math.min(e.s1 - 0.05, Math.max(e.s0 + 0.05, s)))]); }
       const ss = [all[0]]; let i = 0;
       while (i < all.length - 1) {
         let j = i + 1;
@@ -2069,9 +2072,9 @@ export function* transitSteps(groundData) {
   // where the section lies in its own car
   for (const sec of TRAIN_SECTIONS) secSpec[sec.geo].car = { type: sec.car ? 't7' : 't8', at: sec.off - (sec.car ? T8_LENGTH + COUPLE : 0), len: sec.car ? T7_LENGTH : T8_LENGTH };
   const secB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, buildSection(sp, col)]));
-  const secNearB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, trains_buildSectionNear(sp, col, false)]));
-  const secOpenB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, trains_buildSectionNear(sp, col, true)]));
-  const secBareB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, trains_buildSectionNear(sp, col, 'bare')])); // the leaves of the open doors left out: while they move
+  const secNearB = {}; for (const [k, sp] of Object.entries(secSpec)) { secNearB[k] = trains_buildSectionNear(sp, col, false); yield; }
+  const secOpenB = {}; for (const [k, sp] of Object.entries(secSpec)) { secOpenB[k] = trains_buildSectionNear(sp, col, true); yield; }
+  const secBareB = {}; for (const [k, sp] of Object.entries(secSpec)) { secBareB[k] = trains_buildSectionNear(sp, col, 'bare'); yield; } // the leaves of the open doors left out: while they move
   const geoSets = [secB, secNearB, secOpenB, secBareB].map((set) => Object.fromEntries(Object.entries(set).map(([k, b]) => [k, b.geometry()])));
   let maxVerts = 0;
   for (const set of geoSets) for (const g of Object.values(set)) maxVerts += g.attributes.position.count;

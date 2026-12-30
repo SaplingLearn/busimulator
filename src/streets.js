@@ -9,7 +9,8 @@
 // round the camera, one draw call, no shadows cast. What a part calls solid goes into the player's
 // collision here, from the same file, so the two cannot disagree.
 import * as THREE from 'three';
-import { CloseTier, isClose, parseClose } from './buildings-close.js';
+import { CloseTier, closeSteps, isClose } from './buildings-close.js';
+import { inSteps } from './baked.js';
 import { STREET_KINDS, STREET_MATERIALS } from './street-materials.js';
 import { createStreetLines } from './street-lines.js';
 import { lookUniforms } from './look.js';
@@ -113,7 +114,7 @@ export async function createStreets(ctx, extra = {}) {
   let tier, head;
   try {
     head = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true))));
-    const pack = parseClose(bytes);
+    const pack = await inSteps(closeSteps(bytes));
     if (!pack.cells) return null;
     tier = new CloseTier(pack, { plain: null, atlas: streetMaterial() }, streetAttributes(pack), { name: 'streets-close', kind: KIND, far, ...numbers });
   } catch (err) {

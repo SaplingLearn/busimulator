@@ -39,17 +39,17 @@ const DRAWN = 'river-structures';
 function* planSteps({ data, river, surface = null, collision = null, net = null, keep = false }) {
   const decks = createDecks(data), have = keep && hasBaked(DRAWN), K = have ? new MuteKit() : new Kit();
   if (!decks.legs.length) return null;
-  const paint = net ? splitPaint(net, decks) : null; // what the network paints on a deck is drawn here
+  const paint = net ? yield* splitPaint(net, decks) : null; // what the network paints on a deck is drawn here
   yield; // a frame may pass here (src/baked.js inSteps)
   if (have) {
-    const water = createRiver({ data, river, decks, K });
+    const water = yield* createRiver({ data, river, decks, K });
     onBank(decks);
     decks.paintLow = paint?.low ?? null;
     return { decks, K, water, paint, ...baked(DRAWN) };
   }
   buildBridges(decks, K, paint?.high ?? null);
   yield;
-  const water = createRiver({ data, river, decks, K });
+  const water = yield* createRiver({ data, river, decks, K });
   yield;
   const road = buildParkway({ data, decks, K, surface, wet: water.wet, buildings: collision });
   yield;

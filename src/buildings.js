@@ -37,8 +37,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ChunkedBatch, splitGeometry, cellKey } from './chunks.js';
+import { inSteps } from './baked.js';
 import { maxTextureSize, prepareAtlas, setAtlasLevels } from './atlas.js';
-import { CloseTier, isClose, parseClose } from './buildings-close.js';
+import { CloseTier, closeSteps, isClose } from './buildings-close.js';
 import { addSurfaceAttributes, addWallAngles, loadSurface, patchSurfaceMaterial, surfaceClass, TABLES_URL, thawWalls } from './building-surface.js';
 import { dropPack, loadImages, loadPack, packedAngles, thawBatch } from './world-pack.js';
 
@@ -130,7 +131,7 @@ export async function loadBuildings(url = MODEL_URL) {
     if (packed) {
       try {
         const t0 = performance.now();
-        out.close = new CloseTier(parseClose(packed), out.materials, addVertexAttributes);
+        out.close = new CloseTier(await inSteps(closeSteps(packed)), out.materials, addVertexAttributes);
         out.group.add(out.close);
         closeStats.decodeMs = performance.now() - t0;
       } catch (err) {

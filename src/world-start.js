@@ -31,8 +31,8 @@ import { createDrift } from './drift.js';
 import { seasonNow } from './trees/season.js';
 import { createStreetFurniture } from './street-furniture.js';
 import { createParkedBikes } from './parked-bikes.js';
-import { createBirds } from './birds.js';
-import { markDecks, riverSteps } from './streets/river-bridges.js';
+import { birdSteps } from './birds.js';
+import { markSteps, riverSteps } from './streets/river-bridges.js';
 import { createPlanting } from './planting.js';
 import { bakeDecks, bakeFields, bakeLamps } from './look-fields.js';
 import { createStreets } from './streets.js';
@@ -49,7 +49,7 @@ export async function startFirst(ctx, load, mark = () => {}) {
   /** The map and what is worked out from it, once. In the built game nobody asks before the first picture. */
   const street = () => (map ??= (async () => {
     const [{ data, river }, roadnet, walls] = await Promise.all([fetchGround(), loadRoadnet(ctx), collision]);
-    markDecks(data); // the ways that stand above the ground are drawn by src/streets/bridges.js
+    await inSteps(markSteps(data)); // the ways that stand above the ground are drawn by src/streets/bridges.js
     await breathe();
     const transit = await inSteps(transitSteps(data)); // the Green Line B branch; its rails are omitted from the ground
     walls.setBounds(data.bounds);
@@ -107,7 +107,7 @@ export async function* startRest(ctx) {
   scene.add(roofSign.mesh);
   yield ['roofSign', roofSign];
   // the maps that the street's surfaces and the lamps' light go by (src/look.js)
-  bakeFields({ bounds: data.bounds, surface, footprints: cityLights.footprints });
+  await bakeFields({ bounds: data.bounds, surface, footprints: cityLights.footprints });
   await breathe();
   await bakeLamps(data.bounds, cityLights.lights);
   await breathe();
@@ -147,7 +147,7 @@ export async function* startRest(ctx) {
   yield ['streets', streets];
   streetFurniture.connect(streets);         // where a close-up is drawn, the shape seen from afar steps aside
   yield ['parkedBikes', createParkedBikes(ctx, { items: streetFurniture.items, places: people.places })]; // at every rack and dock
-  yield ['birds', createBirds(ctx, { places: people.places })];
+  yield ['birds', await inSteps(birdSteps(ctx, { places: people.places }))];
   await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
   ctx.driving = createDriving(ctx, { traffic, people }); // any parked car
 }

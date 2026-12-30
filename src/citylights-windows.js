@@ -22,6 +22,7 @@
 // They stand in groups by place and by the way they look (src/light-cells.js). Just before the picture is drawn each group that
 // is out of it, farther than T.drawDistance, turned away or hidden behind houses is left out; the rest is one multi-draw. No
 // allocation from picture to picture.
+import { breathe } from './baked.js';
 import * as THREE from 'three';
 import { ATLAS_BANDS, atlasLookupGlsl } from './atlas.js';
 import { SHEET, SHEET_BAND, SHEET_WAY, isHall, isShopfront, litRoom, paneNumber } from './glass-sheets.js';
@@ -56,14 +57,15 @@ export async function decodeLitWindows(buf) {
   let o = 12 + jl;
   for (const [name, size, signed] of head.columns) { // stored a byte plane at a time
     const v = new Int32Array(n);
+    await breathe();
     for (let k = 0; k < size; k++) for (let i = 0; i < n; i++) v[i] |= b[o + k * n + i] << (8 * k);
     if (signed && size < 4) for (let i = 0, sh = 32 - 8 * size; i < n; i++) v[i] = (v[i] << sh) >> sh;
     d[name] = v;
     o += size * n;
   }
-  const scaled = (unit, ...names) => { for (const k of names) d[k] = Float64Array.from(d[k], (v) => v / unit); };
-  scaled(1000, 'x', 'y', 'z', 'ux', 'uy', 'uz', 'vx', 'vy', 'vz', 'bay', 'above', 'storey');
-  scaled(4096, 'u');
+  const scaled = async (unit, ...names) => { for (const k of names) { const a = d[k], b = new Float64Array(n); for (let i = 0; i < n; i++) b[i] = a[i] / unit; d[k] = b; await breathe(); } };
+  await scaled(1000, 'x', 'y', 'z', 'ux', 'uy', 'uz', 'vx', 'vy', 'vz', 'bay', 'above', 'storey');
+  await scaled(4096, 'u');
   return d;
 }
 const SHOP_ON = 17;                       // hours: before any dusk
@@ -500,6 +502,7 @@ export async function buildWindows(buf, T) {
   const keepIdx = [], kArr = [], onArr = [], offArr = [], growArr = [], colArr = [], shopArr = [], neonArr = [], tvArr = [];
   const tube = { code: 0, colour: 0, front: 0 }, fronts = new Map();
   for (let i = 0; i < d.n; i++) {
+    if (!(i & 255)) await breathe();
     const m = d.mat[i];
     const w = Math.hypot(d.ux[i], d.uz[i]), y0 = d.y[i], h = Math.abs(d.vy[i]);
     const s = seedOf(i);
@@ -565,7 +568,9 @@ export async function buildWindows(buf, T) {
   for (let k = 0; k < n; k++) corners(d, keepIdx[k], raw, k * 12);
   const order = orderOf(raw, n);
   const onT = new Float32Array(n), offT = new Float32Array(n);
+  await breathe();
   for (let qi = 0; qi < n; qi++) {
+    if (!(qi & 255)) await breathe();
     const vv = qi * 4, t = qi * 6;
     index[t] = vv; index[t + 1] = vv + 1; index[t + 2] = vv + 2;
     index[t + 3] = vv; index[t + 4] = vv + 2; index[t + 5] = vv + 3;

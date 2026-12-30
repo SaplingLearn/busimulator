@@ -29,6 +29,7 @@
 // are both given at points of the map and interpolated along the leg. Lateral distance u is positive to
 // the RIGHT of the direction of travel.
 
+import { atOnce } from '../baked.js';
 import { DEEP, DIVIDE, clipWater, createCutting } from './cutting.js';
 import { PIKE_WAYS, grades, pikeSpecs } from './viaduct.js';
 import { RIVER_WALL, landWalls, landY } from '../land.js';
@@ -114,7 +115,9 @@ const PAINTED_HERE = ['r226', 'r3', 'r311', 'r286', 'r812', 'r266', 'r814', 'r61
 /** Does the map still have every way this rests on? If not, nothing is raised and tools/test_river.mjs fails. */
 export const anchored = (g) => wayIds.every((id) => way(g, id) !== null);
 
-export function markDecks(g) {
+export const markDecks = (g) => atOnce(markSteps(g));
+/** The same, for inSteps() (src/baked.js). */
+export function* markSteps(g) {
   if (!anchored(g)) return false;
   for (const id of PAINTED_HERE) way(g, id).deck = true;
   { // the freight track: level up to where its ramp begins, and only that is painted on the ground (the leg `rail` draws the rest)
@@ -129,20 +132,25 @@ export function markDecks(g) {
   for (const p of g.paths) if (p.k === 'c' && p.w >= 4 && p.pts[1] < -80) p.asphalt = true;
   g.rails.forEach((r) => { if (!r.deck && (r.l ?? 0) >= 0) r.track = true; });
   clipWater(g);
+  yield;
   const D = createDecks(g), q = {};
+  yield;
   const t = [], info = g.treeInfo && []; // (treeInfo[i] is the record of tree i: src/street-records.js)
   for (let i = 0; i < g.trees.length; i += 2) {
+    if (!(i & 255)) yield;
     let hit = false;
     for (const l of D.legs) { D.on(l, g.trees[i], g.trees[i + 1], 1.2, q); if (q.hit) hit = true; }
     if (D.cut.open(g.trees[i], g.trees[i + 1], 1)) hit = true;
     if (!hit) { t.push(g.trees[i], g.trees[i + 1]); info?.push(g.treeInfo[i / 2]); }
   }
+  yield;
   // the parkway's rails and stone wall: whose place is in them stands behind them
   const at = []; for (let i = 0; i < t.length; i += 2) at.push({ x: t[i], z: t[i + 1] });
   behindRails(g.roads, at, 0.45); behindRails(g.roads, g.cover?.trees ?? [], 0.45); behindRails(g.roads, g.records?.lamps ?? [], 0.3); at.forEach((o, i) => { t[i * 2] = o.x; t[i * 2 + 1] = o.z; if (info?.[i]) Object.assign(info[i], o); });
   g.trees = t; if (info) g.treeInfo = info;
   // nor does anything of the city's records stand in the air over a cutting
   if (g.records) for (const k of ['trees', 'lamps', 'hydrants', 'signals', 'signs', 'pay', 'meters', 'bins', 'benches', 'racks', 'docks', 'postboxes', 'fountains', 'tables', 'busStops', 'catchBasins', 'pits']) g.records[k] = g.records[k]?.filter((o) => !D.cut.open(o.x, o.z, 0.4));
+  yield;
   // The lists know a place on the plan and no height. A sign may stand on the river bridge, but never on stairs or a footbridge:
   // it stands on the ground beside them
   if (g.records) for (const k of ['signs', 'hydrants', 'bins', 'benches', 'racks']) for (const o of g.records[k] ?? []) beside(D, o);

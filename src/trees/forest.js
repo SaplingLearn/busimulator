@@ -19,7 +19,7 @@ import { drawsAreDear } from '../multi-draw.js';
 import { hash01 } from './hash.js';
 import { growTree, STYLE } from './grow.js';
 import { formOf, pruning, standing } from './stand.js';
-import { leafTexture, sheetOf } from './leaves.js';
+import { leafSteps, sheetOf } from './leaves.js';
 import { PARS, Q, VIEWS, VIEW_COUNT, barkShare, cardShare, treeDepthMaterial, treeMaterial, treeUniforms } from './shade.js';
 
 const MOVE = 1.5, TURN = Math.cos(4 * Math.PI / 180);
@@ -123,7 +123,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
   /** Grow the forms and paint their pictures; a frame may pass at every yield (src/baked.js). */
   function* seasonSteps(name) {
     const t0 = performance.now();
-    if (!U.uLeaves.value || sheetOf(name) !== sheetOf(season)) { U.uLeaves.value?.dispose(); U.uLeaves.value = leafTexture(D.leaf, sheetOf(name)); }
+    if (!U.uLeaves.value || sheetOf(name) !== sheetOf(season)) { U.uLeaves.value?.dispose(); U.uLeaves.value = yield* leafSteps(D.leaf, sheetOf(name)); }
     season = name;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), e = new THREE.Euler();
     variants = [...formsOf(trees, season).values()];

@@ -88,7 +88,8 @@ export function levelWays(data) {
   return level;
 }
 
-export function createRiver({ data, river, decks, K }) {
+/** A generator, for inSteps() (src/baked.js): what it returns is the river. */
+export function* createRiver({ data, river, decks, K }) {
   const { minX, maxX, minZ, maxZ } = data.bounds;
   const polys = [];
   for (const p of data.areas.water) polys.push({ ring: p[0], big: p[0].length > 100 && p[0].some((v, i) => i % 2 && v < -300) });
@@ -148,6 +149,7 @@ export function createRiver({ data, river, decks, K }) {
   for (const [r, big] of sheets) {
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); }
     for (let i = Math.floor(x0 / CELL); i * CELL < x1; i++) for (let j = Math.floor(z0 / CELL); j * CELL < z1; j++) {
+      yield;
       const k = `${i},${j}${big ? '' : ',h'}`; if (seen.has(k)) continue;
       const x = i * CELL, z = j * CELL; let hit = false;
       for (let a = 0; a <= 4 && !hit; a++) for (let b = 0; b <= 4 && !hit; b++) hit = wet(x + (a / 4) * CELL, z + (b / 4) * CELL);
@@ -195,6 +197,7 @@ export function createRiver({ data, river, decks, K }) {
     for (const e of edges) { x0 = Math.min(x0, e.ax, e.bx); x1 = Math.max(x1, e.ax, e.bx); z0 = Math.min(z0, e.az, e.bz); z1 = Math.max(z1, e.az, e.bz); }
     x0 -= BANK_FAR; z0 -= BANK_FAR; const w = Math.ceil((x1 + BANK_FAR - x0) / BANK_CELL), h = Math.ceil((z1 + BANK_FAR - z0) / BANK_CELL), D = new Float32Array(w * h).fill(BANK_FAR), S = new Float32Array(w * h).fill(BANK_FAR);
     for (const e of edges) {
+      yield;
       const reach = BANK_FAR + 2, mx = (e.ax + e.bx) / 2, mz = (e.az + e.bz) / 2, off = EDGE[kindAt(e, mx, mz)](rim(e, mx, mz) - levelOf(e.p.big));
       const c0 = Math.max(0, Math.floor((Math.min(e.ax, e.bx) - reach - x0) / BANK_CELL)), c1 = Math.min(w - 1, Math.ceil((Math.max(e.ax, e.bx) + reach - x0) / BANK_CELL));
       const r0 = Math.max(0, Math.floor((Math.min(e.az, e.bz) - reach - z0) / BANK_CELL)), r1 = Math.min(h - 1, Math.ceil((Math.max(e.az, e.bz) + reach - z0) / BANK_CELL));
@@ -206,6 +209,7 @@ export function createRiver({ data, river, decks, K }) {
     }
     const px = new Uint8Array(w * h * 2), cut = (v) => Math.round(255 * Math.max(0, Math.min(1, v)));
     for (let i = 0; i < w * h; i++) {
+      if (!(i & 2047)) yield;
       const x = x0 + (i % w + 0.5) * BANK_CELL, z = z0 + (Math.floor(i / w) + 0.5) * BANK_CELL, dry = D[i] === BANK_FAR && !wet(x, z);
       const past = x < minX + BANK_CELL || x > maxX - BANK_CELL || z < minZ + BANK_CELL || z > maxZ - BANK_CELL; // open water at the edge of the map: the river goes on (src/beyond.js)
       px[i * 2] = dry ? (past ? 255 : 0) : cut((S[i] - BANK_LOW) / (BANK_FAR - BANK_LOW)); px[i * 2 + 1] = dry ? 0 : cut(D[i] / BANK_FAR);

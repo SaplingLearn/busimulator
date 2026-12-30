@@ -27,11 +27,11 @@
 // public/data/lit-windows.bin, written by `python3 tools/make_building_models.py --lights`).
 import * as THREE from 'three';
 import { toWorld } from './frame.js';
-import { placeLamps, hash01, lampSunk } from './citylights-place.js';
+import { lampSteps, hash01, lampSunk } from './citylights-place.js';
 import { LAMP_LOOKS, lampLookFor } from './lamp-looks.js';
 import { createLampPosts } from './lamp-models.js';
 import { CLOTH, HANG, chooseBanners } from './banner-art.js';
-import { breathe } from './baked.js';
+import { atOnce, breathe, inSteps } from './baked.js';
 import { LAMPS as STATION_LAMPS } from './kenmore-station.js';
 import { GAS_LAMPS } from './gas-station.js';
 import { buildWindows } from './citylights-windows.js';
@@ -446,13 +446,14 @@ function lightMesh(base, material, cap, name) {
 
 /** Every lamp the game stands on the ground: placeLamps() with this file's tunables, without the plaza
  *  lanterns that would stand in the chapel's steps. Pure, so that tools/bake_streets.mjs finds the very same posts. */
-export function placeCityLamps(groundData, footprints, net = null, surface = null) {
+export const placeCityLamps = (...o) => atOnce(cityLampSteps(...o));
+function* cityLampSteps(groundData, footprints, net = null, surface = null) {
   const placeT = {
     buildingClear: LAMPS.buildingClear, railClear: LAMPS.railClear, roadClear: LAMPS.roadClear,
     streetClasses: LAMPS.streetClasses, street: LAMPS.street, path: LAMPS.path,
     sunk: surface ? lampSunk(surface) : null, // surface: src/surface.js createSurface(...)
   };
-  const { lamps: placed } = placeLamps(groundData, footprints, placeT, net);
+  const { lamps: placed } = yield* lampSteps(groundData, footprints, placeT, net);
   const chapelFp = CHAPEL.enabled ? footprints.find((f) => f.osm === CHAPEL.osm) : null;
   const chapel = chapelFp ? buildChapelFront(chapelFp.rings[0]) : null;
   if (chapel) {
@@ -479,7 +480,7 @@ export async function createCityLights(ctx) {
   scene.add(group);
 
   // ---- lamps ----
-  const { placed, chapel } = placeCityLamps(groundData, footprints, ctx.roadnet, ctx.surface);
+  const { placed, chapel } = await inSteps(cityLampSteps(groundData, footprints, ctx.roadnet, ctx.surface));
   ctx.decks?.lamps?.(placed); // lamps on bridges stand on their decks (src/streets/river-bridges.js)
   const S = LAMPS.street, P = LAMPS.path;
   const nL = placed.length;

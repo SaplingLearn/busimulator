@@ -1,5 +1,6 @@
 // node tools/test_loading.mjs: the loading screen's parts that need no browser (src/loading.js): downloads that fail, stop or
 // are cut are begun anew and then reported; the bar only grows and ends at 100 %; its stages are those of the start.
+import { fetchAhead } from '../src/ahead.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { STAGES, createProgress, lostParts, patientFetch } from '../src/loading.js';
@@ -47,6 +48,14 @@ async function ask(S, init) {
   const p = createProgress([['a', 1, 'A'], ['b', 1, 'B']], []);
   p.done('a'); p.part(30, 40); assert.deepEqual([p.value, p.text], [0.875, 'B, 30 of 40']);
   p.done('b'); assert.deepEqual([p.value, p.text], [1, '']);
+}
+{ // a long stage moves on while it is worked at, slower and slower, and is not done before it is
+  const p = createProgress([['a', 1, 'A'], ['b', 1, 'B']], []);
+  p.goes(1000); p.goes(1040); const early = p.value; assert.ok(early > 0.1 && early < 0.3, String(early));
+  p.done('a', 1100); assert.equal(p.value, 0.5);
+  const at = [0, 50, 100, 200, 9000].map((t) => { p.goes(1100 + t); return p.value; }), step = at.slice(1).map((v, i) => v - at[i]);
+  assert.ok(step.every((d) => d > 0) && step[0] > step[1] && at.at(-1) < 0.93, at.join());
+  p.done('b', 20000); assert.equal(p.value, 1);
 }
 { // every shader is drawn with once; a driver that never finishes is not waited for for ever
   const draws = []; let slow = false, t = 0, on = null;
@@ -109,5 +118,19 @@ assert.match(graphicsNote({ gpu: INTEL, system: WIN, left: 'high' }).text, /lowe
 // what is told of files that did not come: what it means, no file name
 assert.equal(lostParts(['way-1.bin', 'kit.bin']), 'The inside of the buildings');
 assert.equal(lostParts(['roadnet.json', 'beyond.bin', 'who-knows.bin']), 'The traffic, the city around the campus and a part of the campus');
+
+// what the front page fetches ahead of the game: scripts by the names in its page, then the first files; nothing where the line is paid by the byte
+{
+  const asked = [], get = (gone) => async (url, o) => { asked.push(url); assert.equal(o.priority, 'low'); return { ok: url !== gone, text: async () => '<script type="module" crossorigin src="/assets/play-1.js"></script><link rel="modulepreload" href="/assets/three-2.js"><link rel="icon" href="/favicon.ico">', arrayBuffer: async () => null }; };
+  const all = ['/assets/play-1.js', '/assets/three-2.js', '/world/k/first.bin', '/world/k/atlas.png', '/world/k/near.bin'];
+  assert.deepEqual(await fetchAhead({ get: get(), key: 'k', line: undefined }), all);
+  assert.deepEqual(asked, ['/play', ...all]); asked.length = 0;
+  assert.deepEqual(await fetchAhead({ get: get('/world/k/first.bin'), key: 'k', line: { effectiveType: '4g' } }), all.slice(0, 2));
+  asked.length = 0;
+  for (const line of [{ saveData: true, effectiveType: '4g' }, { effectiveType: '3g' }]) assert.deepEqual(await fetchAhead({ get: get(), key: 'k', line }), []);
+  assert.deepEqual(await fetchAhead({ get: get(), key: null, line: undefined }), []); // the dev server
+  assert.deepEqual(await fetchAhead({ get: async () => { throw new Error('no line'); }, key: 'k', line: undefined }), []);
+  assert.equal(asked.length, 0);
+}
 
 console.log('loading: ok');
