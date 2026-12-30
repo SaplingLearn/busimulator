@@ -204,7 +204,7 @@ const _eye = new THREE.Vector3(), _to = new THREE.Vector3();
 export function createSkyline() {
   const whole = texture(picture, COLS), blocks = COLS / BLOCK, part = Array.from({ length: blocks }, (_, b) => texture(picture.subarray(b * BLOCK * ROWS * 8, (b + 1) * BLOCK * ROWS * 8), BLOCK));
   const done = new Float64Array(blocks * 5).fill(NaN); // eye x, y, z, sun, hour of each block
-  let M = null, work = null, turn = 0, ready = false, ms = 0, drawn = 0, took = 0;
+  let M = null, work = null, spare = false, turn = 0, ready = false, ms = 0, drawn = 0, took = 0;
   function* survey(ctx) {
     const map = surveyMap(), water = ctx.waterBank;
     yield* enterWater(map, water);
@@ -225,7 +225,7 @@ export function createSkyline() {
     enterTrees(map, [...(ctx.ground?.treePlan?.trees ?? []), ...(ctx.beyond?.trees ?? [])], season === 'autumn' ? [0.23, 0.12, 0.03] : season === 'winter' ? [0.075, 0.065, 0.055] : undefined); yield;
     const lit = ctx.cityLights?.group.getObjectByName('citylights-windows'), A = lit?.geometry.attributes;
     yield* enterLights(map, { position: A?.position, col: A?.wcol.array, sched: A?.sched.array, n: A ? A.position.count / 4 : 0, gain: lit?.material.uniforms.uIntensity.value ?? 1 }, ctx.cityLights?.headPoints);
-    M = map; ready = true; ctx.surveyed?.(); // (src/main.js lets go of what was read here)
+    M = map; ready = true;
   }
   /** Average colour of each band of the facade atlas (its smallest level has a row a band), linear. */
   function atlasMeans(map) {
@@ -246,19 +246,26 @@ export function createSkyline() {
     for (let c = b * BLOCK; c < (b + 1) * BLOCK; c++) column(M, picture, c, eye.x, eye.y, eye.z, sun, light, hour);
     const o = b * 5; done[o] = eye.x; done[o + 1] = eye.y; done[o + 2] = eye.z; done[o + 3] = sun.x + sun.y * 3; done[o + 4] = hour; drawn++;
   }
+  /** The survey, for about `most` ms of it. true: it is done. */
+  function goOn(ctx, most) {
+    if (!ready) {
+      if (!ctx.cityLights?.group || !ctx.ground?.treePlan || !ctx.waterBank || ctx.beyond === undefined) return false; // the world is still being put together
+      work ??= survey(ctx);
+      const t0 = performance.now();
+      do if (work.next().done) break; while (performance.now() - t0 < most);
+      took += performance.now() - t0;
+      if (ready) farUniforms.uFar.value = whole;
+    }
+    if (ready && !spare && ctx.surveyed) { spare = true; work = null; ctx.surveyed(); } // (src/main.js lets go of what was read here)
+    return ready;
+  }
   return {
+    /** Low quality shows none of it, but until it has been surveyed the houses' arrays must stay, 60 MB: a little a frame once he plays, so that a better quality can still be chosen. */
+    prepare(ctx) { if (!spare && ctx.surveyed) goOn(ctx, 1); },
     update(ctx, seen) {
       if (!seen) return;
       const still = ctx.params?.has('t') ?? false; // (a frozen picture has all of it at once)
-      if (!ready) {
-        if (!ctx.cityLights?.group || !ctx.ground?.treePlan || !ctx.waterBank || ctx.beyond === undefined) return; // the world is still being put together
-        work ??= survey(ctx);
-        const t0 = performance.now();
-        do if (work.next().done) break; while (still || performance.now() - t0 < 3);
-        took += performance.now() - t0;
-        if (!ready) return;
-        farUniforms.uFar.value = whole;
-      }
+      if (!goOn(ctx, still ? Infinity : 3)) return;
       const t0 = performance.now(), clock = ctx.clock, eye = _eye.copy(ctx.camera.position), s = clock.sunDir, up = Math.max(0, s.y), light = Math.min(1, up / 0.35), hour = clock.night > 0.02 ? Math.round((clock.hours < 12 ? clock.hours + 24 : clock.hours) * 20) / 20 : -1;
       sun.x = s.x; sun.y = s.y; sun.z = s.z; drawn = 0;
       const e = ctx.camera.matrixWorld.elements, flat = Math.hypot(e[8], e[10]), P = ctx.camera.projectionMatrix.elements;
