@@ -858,7 +858,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // Pull in at once (never show the inside of a wall), let out gently. Indoors, where a wall is always near, the one that will be behind
     // him in a moment is seen coming from how the view turns and he walks, and the camera is on its way before it has to leap.
     let soon = camDistance;
-    if (indoors && !snap && dt > 0) {
+    if (indoors && !posed && !snap && dt > 0) {
       const k = damp(CAM_AHEAD_RATE, dt), c = Math.cos(camPitch - duck);
       turning += (wrapAngle(camYaw - wasYaw) / dt - turning) * k;
       going.x += ((focus.x - was.x) / dt - going.x) * k; going.z += ((focus.z - was.z) / dt - going.z) * k;
