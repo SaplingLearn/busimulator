@@ -26,6 +26,7 @@
 // Sizes and colours are ESTIMATE (generic forms of each type) unless marked READ in the comments;
 // no lettering, logos or marks on anything: plates, blades, screens and box fronts are blank.
 
+import { meltBeforeLens } from './lens-way.js';
 import * as THREE from 'three';
 import { baked, breathe } from './baked.js';
 import { ChunkedBatch } from './chunks.js';
@@ -275,6 +276,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
   const uNight = { value: 0 }, uSwap = { value: swapMap }, uSwapped = { value: 0 };
   const glowC = new THREE.Color(K.payGlow);
   material.onBeforeCompile = (sh) => {
+    meltBeforeLens(sh);
     sh.uniforms.uNight = uNight; sh.uniforms.uSwap = uSwap; sh.uniforms.uSwapped = uSwapped;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow;\nattribute float aSwap;\nuniform sampler2D uSwap;\nuniform int uSwapped;\nvarying float vGlow;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>

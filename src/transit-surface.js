@@ -8,6 +8,7 @@
 //      the nearest track, for a rail from the middle of its head, for a fence v is the height above its foot.
 //   kind  TRACK below. 0: plain, nothing is done.
 // The colour of the vertex stays the mean colour of the piece, so the far view is what it always was.
+import { meltBeforeLens } from './lens-way.js';
 import * as THREE from 'three';
 
 export const TRACK = {
@@ -208,6 +209,7 @@ export const FACING = /* glsl */`if (dot(transformedNormal, mvPosition.xyz) > 0.
 
 function patched(material, key, chunk, code) {
   material.onBeforeCompile = (sh) => {
+    meltBeforeLens(sh);
     const swap = (src, what, text) => { if (!src.includes(what)) throw new Error(`transit: three.js no longer has ${what}`); return src.replace(what, text); };
     sh.vertexShader = swap(swap(swap(sh.vertexShader, '#include <shadowmap_vertex>', FACING), '#include <common>', '#include <common>\nattribute vec3 aTrack;\nvarying vec3 vTrack;\nvarying vec3 vTrackW;'),
       '#include <project_vertex>', `#include <project_vertex>

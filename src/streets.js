@@ -8,6 +8,7 @@
 // It is the buildings' CloseTier (src/buildings-close.js) with its own numbers: 25 m cells streamed in
 // round the camera, one draw call, no shadows cast. What a part calls solid goes into the player's
 // collision here, from the same file, so the two cannot disagree.
+import { meltBeforeLens } from './lens-way.js';
 import * as THREE from 'three';
 import { CloseTier, closeSteps, isClose } from './buildings-close.js';
 import { readClose } from './world-pack.js';
@@ -41,6 +42,7 @@ export function streetMaterial() {
   const sheeting = STREET_KINDS.indexOf('sheeting').toFixed(1), tube = STREET_KINDS.indexOf('perforated').toFixed(1);
   const put = (src, at, text) => { if (!src.includes(at)) throw new Error(`streets: ${at} is gone from three.js`); return src.replace(at, () => text); };
   m.onBeforeCompile = (sh) => {
+    meltBeforeLens(sh);
     Object.assign(sh.uniforms, lookUniforms);
     sh.uniforms.uStreetNight = streetNight;
     sh.vertexShader = put(put(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec4 streetKind;\nvarying vec2 vUvS;\nflat varying vec2 vKind;'),
