@@ -265,17 +265,18 @@ const spot = new Float64Array(8);
 /** The dark under each foot that is on the ground and under the body between them; less and less while the animal rises. */
 function darken(out, A, K, S) {
   const four = K.legs === 4, G = A.under, L = four ? (K.spine[0] + K.spine[1]) * 0.72 : K.hip[0] * 0.72, W = four ? K.hip[2] * 2.1 : L * 0.72;
-  if (Math.abs(S.x - G[0]) + Math.abs(S.z - G[1]) + Math.abs(S.y - G[2]) > 0.015) { // the ground is asked only when it has gone on
+  if (Math.abs(S.x - G[0]) + Math.abs(S.z - G[1]) + Math.abs(S.y - G[2]) > 0.08) { // the ground is asked only when it has gone on
     const y = out.ground(S.x, S.z, S.y), e = Math.max(0.05, L * 0.8), xa = out.ground(S.x - e, S.z, S.y), xb = out.ground(S.x + e, S.z, S.y), za = out.ground(S.x, S.z - e, S.y), zb = out.ground(S.x, S.z + e, S.y);
     const even = Math.abs(xa + xb - 2 * y) < 0.03 && Math.abs(za + zb - 2 * y) < 0.03 && Math.abs(xb - xa) < e && Math.abs(zb - za) < e; // (no: a kerb runs under it, and only the feet get theirs)
     G[0] = S.x; G[1] = S.z; G[2] = S.y; G[3] = y; G[4] = even ? 1 : 0; G[5] = even ? (xb - xa) / (2 * e) : 0; G[6] = even ? (zb - za) / (2 * e) : 0;
   }
   const near = 1 - clamp((S.y - G[3]) / (K.hip[0] * 1.5 + 0.05)); if (near <= 0 || A.fly || S.pitch > 0.9) return;
   spot[3] = S.h; spot[6] = G[5]; spot[7] = G[6];
-  if (G[4]) { spot[0] = S.x; spot[1] = G[3]; spot[2] = S.z; spot[4] = W * near; spot[5] = L * near; out.dark(spot); }
+  if (G[4]) { spot[0] = S.x; spot[1] = G[3] + (S.x - G[0]) * G[5] + (S.z - G[1]) * G[6]; spot[2] = S.z; spot[4] = W * near; spot[5] = L * near; out.dark(spot); }
   const l = K.pawH * (four ? 2.4 : 5) + 0.006, ahead = four ? K.pawH : K.pawH * 3;
   for (let k = 0; k < A.prints.length; k++) { const q = A.prints[k], up = 1 - clamp((q.y - K.pawH) / (K.hip[0] * 0.4)); if (up * near <= 0.05) continue;
-    a1.set(q.x, 0, q.z - ahead).applyMatrix4(R); spot[0] = a1.x; spot[1] = S.y + (a1.x - S.x) * G[5] + (a1.z - S.z) * G[6]; spot[2] = a1.z; spot[4] = l * 0.8 * up * near; spot[5] = l * up * near; out.dark(spot); }
+    const m = R.elements, z = q.z - ahead; spot[0] = m[0] * q.x + m[8] * z + m[12]; spot[2] = m[2] * q.x + m[10] * z + m[14]; spot[1] = S.y + (spot[0] - S.x) * G[5] + (spot[2] - S.z) * G[6]; // (by hand: numbers handed to a call are put on the heap)
+    spot[4] = l * 0.8 * up * near; spot[5] = l * up * near; out.dark(spot); }
 }
 
 

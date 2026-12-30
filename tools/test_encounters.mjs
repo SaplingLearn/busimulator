@@ -92,6 +92,8 @@ check(new Set(ENCOUNTERS.map((e) => e.id)).size === ENCOUNTERS.length && ENCOUNT
 // ---- 2 ------------------------------------------------------------------------------------------------------------------------
 const SPECIAL = new Set(['laptop', 'commuter', 'gazers', 'onlookers', 'circles', 'racer']); // (played further down)
 const starts = []; { const inside = (x, z) => w.edge.distance(x, z) > 6; for (let n = 0; n < W.nodeX.length; n++) { const x = W.nodeX[n], z = W.nodeZ[n]; if (W.adjStart[n + 1] > W.adjStart[n] && inside(x, z) && places.roadClear(x, z) > 0.5 && free.isFree(x, z, 0.4, places.groundY(x, z) + 0.28, places.groundY(x, z) + 1.7) && starts.every((s) => Math.hypot(s[0] - x, s[1] - z) > 95)) starts.push([x, z]); } }
+/** Asked of the road network itself: a lane of the parkway, the turnpike or a bridge, on this level. */
+const fastLane = (x, z, y) => w.net.lanes.some((l) => (/^motorway/.test(l.cls) || l.layer !== 0) && Math.abs(w.decks.laneY(x, z, l.layer) - y) < 2 && l.pts.some((_, k) => { if (k % 2 || k + 3 >= l.pts.length) return false; const [ax, az, bx, bz] = l.pts.slice(k, k + 4), dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * t - x, az + dz * t - z) < l.width / 2 + 0.3; }));
 const HOUR = (e) => (e.hours ? (e.hours[0] < e.hours[1] ? (e.hours[0] + e.hours[1]) / 2 : (e.hours[0] + 1) % 24) : 13), found = new Map();
 const settle = (e) => { ctx.clock.hours = HOUR(e); ctx.weather.wet = e.id === 'snail' ? 0.9 : 0; };
 {
@@ -99,7 +101,7 @@ const settle = (e) => { ctx.clock.hours = HOUR(e); ctx.weather.wet = e.id === 's
   for (const e of list) { if (SPECIAL.has(e.id)) continue; settle(e); found.set(e.id, []);
     for (const [x, z] of starts) { player.teleport(x, z, rnd() * 6.28); player.update(0.01); if (e.id === 'witness') { fake.flying = true; enc.update(0.05); delete fake.flying; } enc.update(0.05); if (!enc.start(e.id)) continue;
       const m = enc.state, ev = enc.events[ENCOUNTERS.indexOf(e)], P = planOf(ev, 3), tag = `${e.id} ${name(m.x, m.z)}`; found.get(e.id).push([x, z]);
-      const y = places.groundY(m.x, m.z, m.y); if (Math.abs(y - m.y) > 0.3 || !free.isFree(m.x, m.z, 0.3, y + 0.28, y + 1.6)) wrong.push(`${tag} not free`); if (e.at?.on !== 'crossing' && e.id !== 'sleeper' && places.kerbClear(m.x, m.z) < 0.6) wrong.push(`${tag} road`);
+      const y = places.groundY(m.x, m.z, m.y); if (Math.abs(y - m.y) > 0.3 || !free.isFree(m.x, m.z, 0.3, y + 0.28, y + 1.6)) wrong.push(`${tag} not free`); if (e.at?.on !== 'crossing' && e.id !== 'sleeper' && places.kerbClear(m.x, m.z) < 0.6) wrong.push(`${tag} road`); if (fastLane(m.x, m.z, m.y)) wrong.push(`${tag} on the parkway or a bridge's lane`);
       if (e.at?.on === 'pave' || e.at?.on === 'grass') { if (enc.spots.offWalk(m.x, m.z) < SPOT.offWalk) wrong.push(`${tag} walk`); if (doors.some((d) => Math.hypot(d.x - m.x, d.z - m.z) < 2.6)) wrong.push(`${tag} door`); } if (w.edge.distance(m.x, m.z) < 1) wrong.push(`${tag} border`);
       if (!tris[e.id]) tris[e.id] = [0, 1].map((far) => P.things.reduce((s, t) => { const q = new Parts(happenings.lay, ev.id); q.simple = !!far; t.make(q); return s + q.triangles; }, 0)); for (const q of P.people) if (q.pose && POSE[q.pose] === undefined) wrong.push(`${e.id} pose ${q.pose}`); enc.stop(); }
     if (!found.get(e.id).length) wrong.push(`${e.id} nowhere`);
