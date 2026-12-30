@@ -505,9 +505,9 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     return true;
   }
   /** C: the next preset, counted from the one asked for last. */
-  function nextCharacter() {
+  function nextCharacter(by = 1) {
     const i = CHARACTER_NAMES.indexOf(wantedName ?? characterName ?? DEFAULT_CHARACTER);
-    return setCharacter(CHARACTER_NAMES[(i + 1) % CHARACTER_NAMES.length]);
+    return setCharacter(CHARACTER_NAMES[(i + (by < 0 ? CHARACTER_NAMES.length - 1 : 1)) % CHARACTER_NAMES.length]);
   }
   const motion = { speed: 0, turnRate: 0, quick: 1, mount: 1, pedal: 1, crank: null, lean: null, steer: 0, air: false, airLean: 0, airUp: 0, airBank: 0, airFast: false };
   function updateCharacter(dt) {

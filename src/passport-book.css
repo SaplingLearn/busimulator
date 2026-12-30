@@ -1,113 +1,57 @@
-/* The campus passport (src/passport-book.js). Sizes in em of #passport: 16 px at 1280 x 720, more on a larger window. */
-#passport, #found { --ink: #17251f; --green: #1d6b45; --page: #eef2ec; --faint: #6b7a71; color: var(--ink); font-family: Overpass, system-ui, sans-serif; font-weight: 500; line-height: 1.3; }
-#passport { position: fixed; inset: 0; z-index: 5; display: grid; grid-template-rows: auto auto; grid-template-columns: 73em; place-content: center; padding-bottom: 28px; background: rgba(17, 32, 25, .62); font-size: clamp(10px, min(1.25vw, 2.2222vh), 30px); overflow: auto; }
-body:has(#passport:not([hidden])) :is(#hint, #say, #stats) { display: none; }
-#passport:not([hidden]) ~ #credit, body:has(#passport:not([hidden])) #credit { z-index: 6; }
-#passport button { font: inherit; color: inherit; cursor: pointer; }
-#passport button:focus-visible { outline: .19em solid #f3c33c; outline-offset: .13em; }
+/* The progress (src/passport-book.js): five pages in the look of docs/ui.md, words on the darkened side of the picture. Everything in em of --ui-em; colours and gaps by their
+   names in src/ui.css. --reach: how far the words of a page go, and with them the dark. */
+#passport { --reach: 37em; position: fixed; inset: 0; z-index: 5; overflow: hidden; color: var(--ui-ink); font: 500 var(--ui-em)/1.3 var(--ui-font); -webkit-font-smoothing: antialiased; }
+#passport[hidden] { display: none; }
+#passport[data-page="places"], #passport[data-page="found"] { --reach: 47em; } #passport[data-page="today"] { --reach: 42em; } #passport[data-page="wear"] { --reach: 25em; }
+#passport .dark { position: absolute; inset: 0; --d: var(--ui-dark); background: linear-gradient(90deg, rgba(var(--d), .84) 0, rgba(var(--d), .8) calc(var(--ui-left) + var(--reach) * .7), rgba(var(--d), .7) calc(var(--ui-left) + var(--reach)), rgba(var(--d), .42) calc(var(--ui-left) + var(--reach) + 8em), rgba(var(--d), .18) calc(var(--ui-left) + var(--reach) + 16em), rgba(var(--d), .05) calc(var(--ui-left) + var(--reach) + 23em), rgba(var(--d), 0) calc(var(--ui-left) + var(--reach) + 30em)); }
+#passport .words { position: absolute; left: var(--ui-left); top: var(--ui-top); bottom: 2.6em; width: min(var(--reach), 100vw - var(--ui-left) - 1.4em); display: flex; flex-direction: column; align-items: flex-start; }
+#passport :is(h2, h3, p) { margin: 0; } #passport h2 { font-size: 2.6em; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; } #passport h2 span { margin-left: .5em; font-size: .5em; font-weight: 500; letter-spacing: 0; color: var(--ui-quiet); }
+#passport h3 { font-size: 1em; font-weight: 700; } #passport h3 span { margin-left: .8em; font-size: .92em; font-weight: 500; color: var(--ui-quiet); }
+#passport button { margin: 0; padding: 0; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; } #passport :focus { outline: none; }
+#passport kbd, #found kbd { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 2em; padding: .28em .6em; font: inherit; font-size: .76em; font-weight: 700; line-height: 1.15; background: var(--ui-soft); border-radius: var(--ui-round-in); }
+#passport .tabs, #passport .groups { display: flex; flex-wrap: wrap; gap: .2em; margin-left: -.85em; } #passport .tabs { flex-wrap: nowrap; width: max-content; margin-top: var(--ui-gap); }
+#passport :is(.tabs button, .word) { display: flex; align-items: center; gap: .55em; padding: .35em .85em; color: var(--ui-quiet); border-radius: 1.2em; transition: color var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
+#passport .tabs button { padding-right: .4em; } #passport .tabs kbd { min-width: 1.75em; } #passport :is([aria-selected="true"], [aria-pressed="true"]) { font-weight: 700; color: var(--ui-ink); background: var(--ui-soft); } #passport [aria-selected="true"] kbd { background: none; }
+#passport :is(.tabs button, .word, .row, .foot button):hover { color: var(--ui-ink); } #passport :is(.tabs button, .word, .foot button):focus-visible { color: var(--ui-ink); box-shadow: 0 0 0 .13em #fff; }
+/* (wider than the words by what stands beside them: the dot, the plates, the ring of the focus) */
+#passport .body { flex: 0 1 auto; min-height: 0; box-sizing: border-box; width: calc(100% + 2.8em); margin: 0 -1.4em; padding: calc(var(--ui-group) * .9) 1.4em .5em; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; }
+#passport .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.6em; margin: calc(var(--ui-group) * .5) 0 0 -.6em; } #passport .foot button { display: flex; align-items: center; gap: .6em; min-height: 2.2em; padding: 0 .6em; font-weight: 700; border-radius: 1.1em; } #passport .foot .quiet { font-weight: 500; color: var(--ui-quiet); } #passport .ask { font-weight: 500; }
+#passport .two { display: grid; grid-template-columns: 1fr 1.25fr; gap: 0 3.2em; }
 
-/* the line with its stops, as in the start menu */
-#passport .line { position: relative; display: flex; justify-content: space-between; width: 63em; height: 3.6em; margin-left: 1.6em; }
-#passport .line::before { content: ""; position: absolute; left: .7em; right: 3em; top: .78em; height: .62em; background: #fff; border-radius: .31em; }
-#passport .stop { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: .3em; padding: .35em 0 0; background: none; border: 0; }
-#passport .stop i { width: 1.45em; height: 1.45em; box-sizing: border-box; border: .32em solid var(--green); border-radius: 50%; background: #fff; }
-#passport .stop span { padding: .2em .5em .06em; margin-left: -.2em; font-size: .94em; font-weight: 600; line-height: 1.25; white-space: nowrap; background: #fff; border-radius: .2em; }
-#passport .stop:hover span { background: #cfe3d6; }
-#passport .stop[aria-selected="true"] i { border-width: .5em; }
-#passport .stop[aria-selected="true"] span { color: #fff; background: var(--green); }
-#passport .stop:focus-visible { outline: none; }
-#passport .stop:focus-visible span { outline: .19em solid #f3c33c; outline-offset: .1em; }
-#passport .shut { position: absolute; display: flex; align-items: center; justify-self: end; grid-row: 1; grid-column: 1 / 2; align-self: start; margin-top: .3em; padding: .42em .5em .3em .8em; font-weight: 700; color: #fff; background: var(--ink); border: 0; border-radius: .38em; }
-#passport kbd { display: block; height: auto; margin-left: .55em; padding: .15em .42em 0; font: inherit; color: var(--ink); background: #fff; border-radius: .2em; }
+/* lines: a name, and at the right how much */
+#passport .row { position: relative; display: flex; justify-content: space-between; gap: 1em; width: 100%; padding: calc(var(--ui-line) / 2) 0 !important; color: var(--ui-quiet); } #passport .row b { flex: none; font-weight: 700; color: var(--ui-ink); font-variant-numeric: tabular-nums; } #passport .row.gap b { font-weight: 500; color: var(--ui-quiet); } #passport h3 + .row { margin-top: calc(var(--ui-line) / 2); }
+#passport :is(button.row, .choice, .lines .thing)::before { content: ""; position: absolute; left: -1.2em; top: calc(var(--ui-line) / 2 + .4em); width: .5em; height: .5em; border-radius: 50%; background: #fff; opacity: 0; scale: .4; transition: opacity var(--ui-time) var(--ui-ease), scale var(--ui-time) var(--ui-ease); } #passport :is(button.row:focus, .choice:focus, .lines .at)::before { opacity: 1; scale: 1; } #passport button.row:focus span { font-weight: 700; color: var(--ui-ink); }
+/* you */
+#passport .way { max-width: 31em; margin-bottom: var(--ui-group); } #passport .way .next { margin-top: .15em; font-size: 1.3em; line-height: 1.25; } #passport .way p:first-child { color: var(--ui-quiet); } #passport .bar { height: .4em; margin-top: .8em; overflow: hidden; background: var(--ui-soft); border-radius: .2em; } #passport .bar i { display: block; height: 100%; background: #fff; border-radius: .2em; }
+/* stamps, faces, gifts: all in one size; the one that is looked at large beside them */
+#passport .beside { display: grid; grid-template-columns: 29.4em minmax(0, 1fr); gap: 0 2.6em; align-items: start; } #passport .shelf { display: grid; grid-template-columns: repeat(8, 1fr); gap: .2em; margin: .3em -.3em var(--ui-gap); } #passport .shelves .shelf:last-child { margin-bottom: 0; }
+#passport .thing { position: relative; } #passport .shelf .thing { display: grid; place-items: center; aspect-ratio: 1; padding: .3em; border-radius: .9em; transition: background var(--ui-time) var(--ui-ease); } #passport .shelf .at { background: var(--ui-soft); } #passport .shelf .thing:focus-visible { box-shadow: 0 0 0 .13em #fff; }
+#passport .thing :is(svg, canvas) { display: block; width: 100%; height: 100%; } #passport .shelf .gap > * { filter: brightness(0) invert(1); opacity: .3; } #passport .shelf .gap .h { fill-opacity: 0; } #passport .shelf .gap.at > * { opacity: .5; }
+#passport .new::after { content: ""; position: absolute; right: .1em; top: .1em; width: .6em; height: .6em; background: var(--ui-warm); border-radius: 50%; } #passport .lines .new::after { right: auto; left: calc(100% + .7em); top: .55em; }
+#passport .tell { display: grid; gap: .5em; justify-items: start; padding-top: .2em; } #passport .tell .pic { width: 12.5em; max-width: 100%; aspect-ratio: 1; margin-bottom: .5em; } #passport .tell .pic > * { display: block; width: 100%; height: 100%; } #passport .tell.gap .pic > * { filter: brightness(0) invert(1); opacity: .3; }
+#passport .tell b { font-size: 1.4em; font-weight: 700; line-height: 1.15; text-wrap: balance; } #passport .tell small { font-size: .92em; color: var(--ui-quiet); }
+#passport .groups { margin-bottom: var(--ui-gap); } #passport .lines { margin-top: calc(var(--ui-line) / 2); } #passport .lines.many { columns: 2; column-gap: 1.6em; } #passport .lines .thing { display: block; break-inside: avoid; width: max-content; max-width: 100%; padding: calc(var(--ui-line) / 2.6) 0; } #passport .lines .gap { color: var(--ui-quiet); font-weight: 500; } #passport .lines .thing:not(.gap) { font-weight: 700; } #passport .lines .at { color: var(--ui-ink); }
+.mark { fill: currentColor; } .mark .a { fill: var(--ui-warm); } .mark .h { fill: rgb(var(--ui-dark)); } .mark .l { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; } .mark .l.a { stroke: var(--ui-warm); } .mark .l.hl { stroke: rgb(var(--ui-dark)); } .stamp { font-family: var(--ui-font); font-weight: 800; isolation: isolate; } .stamp .over { mix-blend-mode: multiply; }
+/* today */
+#passport .goal { display: grid; grid-template-columns: 1.1em 1fr; gap: .8em; margin-top: .75em; } #passport .goal i { box-sizing: border-box; width: 1.1em; height: 1.1em; margin-top: .12em; border: .14em solid var(--ui-quiet); border-radius: 50%; } #passport .goal b { display: block; font-weight: 700; } #passport .goal span { font-size: .92em; color: var(--ui-quiet); } #passport .goal.done i { background: var(--ui-leaf); border-color: var(--ui-leaf); }
+#passport .goal + h3 { margin-top: var(--ui-group); } #passport .two h3 span { display: block; margin: .1em 0 0; } #passport .row + h3 { margin-top: calc(var(--ui-group) * .8); } #passport .week { display: flex; gap: .35em; margin-top: .7em; } #passport .week span { display: grid; place-items: center; width: 2.1em; height: 2.1em; font-size: .92em; color: var(--ui-quiet); background: var(--ui-soft); border-radius: 50%; } #passport .week .on { font-weight: 700; color: var(--ui-play-ink); background: var(--ui-warm); } #passport .week .now:not(.on) { font-weight: 700; color: var(--ui-ink); box-shadow: 0 0 0 .13em #fff; } #passport .none { color: var(--ui-quiet); }
+/* clothes: up and down the rows, left and right through what there is; he stands beside them and wears it */
+#passport .choice { position: relative; display: grid; grid-template-columns: 8.4em 1fr; align-items: center; min-height: 1.9em; color: var(--ui-quiet); } #passport .choice::before { top: .7em; } #passport .choice > span { color: var(--ui-ink); } #passport .choice.gap > span { color: var(--ui-quiet); } #passport .choice.gap b { font-weight: 500; font-size: .92em; } #passport .choice:focus > span { font-weight: 700; }
+#passport .what { display: flex; align-items: center; gap: .3em; color: var(--ui-ink); } #passport .what b { min-width: 10.2em; font-weight: 700; } #passport .choice:not(:focus) .what b { font-weight: 500; }
+#passport :is(.less, .more) { display: grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; opacity: .6; } #passport :is(.less, .more)::before { content: ""; width: .5em; height: .5em; border: solid currentColor; border-width: .15em .15em 0 0; border-radius: .06em; rotate: 45deg; translate: -.1em 0; } #passport .less::before { rotate: -135deg; translate: .1em 0; } #passport .choice:focus :is(.less, .more), #passport :is(.less, .more):hover { opacity: 1; background: var(--ui-soft); }
+#passport .dots { grid-column: 2; display: none; flex-wrap: wrap; gap: .42em; padding: .35em 0 .5em; } #passport .under .dots, #passport .choice:is(:focus, :focus-within) .dots { display: flex; } #passport .dot { width: 1.3em; height: 1.3em; border-radius: 50%; box-shadow: 0 0 0 .08em rgba(255, 255, 255, .4); } #passport .dot.on { box-shadow: 0 0 0 .16em rgb(var(--ui-dark)), 0 0 0 .32em #fff; } #passport .dot.none { background: linear-gradient(135deg, transparent 45%, #fff 45%, #fff 55%, transparent 55%); }
 
-/* the book */
-#passport .cover { position: relative; width: 73em; height: 36.4em; box-sizing: border-box; padding: .62em .8em; background: #143d2b; border-radius: .75em; box-shadow: 0 1.2em 2.6em rgba(0, 0, 0, .45); perspective: 160em; }
-#passport .spread { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 100%; outline: none; }
-#passport .half { position: relative; box-sizing: border-box; min-width: 0; padding: 1.3em 1.5em; background: var(--print, none) var(--page); }
-#passport .left { border-radius: .4em 0 0 .4em; background-image: linear-gradient(90deg, transparent 86%, rgba(30, 50, 40, .16)), var(--print); }
-#passport .right { border-radius: 0 .4em .4em 0; background-image: linear-gradient(270deg, transparent 90%, rgba(30, 50, 40, .12)), var(--print); }
-#passport .spread::after { content: ""; position: absolute; left: 50%; top: 1em; bottom: 1em; border-left: .12em dashed rgba(20, 61, 43, .55); }
-#passport .leaf { position: absolute; top: .62em; bottom: .62em; left: 50%; right: .8em; z-index: 2; background: var(--page); transform-origin: 0 50%; box-shadow: 0 0 1.6em rgba(0, 0, 0, .25); }
-#passport .leaf.on { animation: leaf-on var(--turn) cubic-bezier(.45, .05, .5, .95) both; }
-#passport .leaf.back { animation: leaf-on var(--turn) cubic-bezier(.45, .05, .5, .95) reverse both; }
-@keyframes leaf-on { from { transform: rotateY(0); } to { transform: rotateY(-180deg); } }
+/* the notice when something is new */
+#found { position: fixed; right: 12px; top: 4.2em; z-index: 4; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .9em; max-width: min(23em, 100vw - 24px); box-sizing: border-box; padding: .7em 1em .7em .8em; font: 500 var(--ui-em)/1.3 var(--ui-font); color: var(--ui-ink); background: var(--ui-sheet); border-radius: var(--ui-round); pointer-events: none; }
+#found .pic { width: 3.6em; height: 3.6em; } #found .pic > * { display: block; width: 100%; height: 100%; } #found .say { display: grid; } #found b { font-weight: 700; line-height: 1.2; text-wrap: balance; } #found span { font-size: .92em; color: var(--ui-quiet); }
+#found.in { animation: found-in .3s var(--ui-ease) both; } @keyframes found-in { from { opacity: 0; translate: 1.2em 0; } }
+body:has(:is(#loading, #passport):not([hidden])) #found { display: none; } body:has(#passport:not([hidden])) :is(#hint, #say, #errand, #notice, #overview-button, #stats) { display: none; }
 
-/* the bearer */
-#passport .data { padding-bottom: 19.6em; }
-#passport .data.left { display: grid; grid-template-columns: 9.6em 1fr; gap: 1.6em; align-items: start; }
-#passport .photo { padding: .4em; background: #fff; box-shadow: 0 .1em .4em rgba(23, 37, 31, .3); rotate: -1.6deg; }
-#passport .photo svg { display: block; width: 100%; }
-#passport h2 { margin: .1em 0 .5em; font-size: 1.06em; font-weight: 600; color: var(--green); }
-#passport .title { margin: 0; font-size: 2.15em; font-weight: 800; line-height: 1.04; letter-spacing: -.015em; text-wrap: balance; }
-#passport .next { margin: .6em 0 .9em; }
-#passport .again { display: flex; flex-wrap: wrap; align-items: center; gap: .4em .9em; }
-#passport .again span { flex-basis: 100%; }
-#passport .plain { padding: 0; font-size: .94em; text-decoration: underline; text-underline-offset: .2em; background: none; border: 0; }
-#passport .sure { padding: .4em .8em .25em; font-size: .94em; font-weight: 700; color: #fff; background: #b0432c; border: 0; border-radius: .38em; }
-#passport .much { display: grid; grid-template-columns: 5em 1fr; gap: .62em 0; margin: .2em 0 1em; }
-#passport .much dt { font-weight: 700; } #passport .much dd { display: flex; justify-content: space-between; gap: 1em; margin: 0; }
-#passport .pips { display: flex; flex-wrap: wrap; align-content: center; gap: .26em; max-width: 18.6em; }
-#passport .pips i { width: .84em; height: .84em; box-sizing: border-box; border: .1em solid #8ba096; border-radius: 50%; }
-#passport .pips i.on { background: var(--green); border-color: var(--green); }
-#passport .much .n { white-space: nowrap; font-variant-numeric: tabular-nums; }
-#passport .all { margin: 0; }
-#passport .map { position: absolute; left: 1.5em; right: 1.5em; bottom: 1.3em; height: 17.2em; z-index: 1; }
-#passport .map canvas { display: block; width: 100%; height: 15.2em; border-radius: .3em; }
-#passport .spots { position: absolute; inset: 0 0 auto; height: 15.2em; container-type: inline-size; }
-#passport .spots button { position: absolute; top: calc(60% + var(--b) * 100cqw); width: 1em; height: 1em; margin: -.5em; padding: 0; box-sizing: border-box; border: .2em solid var(--ink); border-radius: 50%; background: #fff; }
-#passport .spots button::after { content: ""; position: absolute; inset: -.45em; }
-#passport .spots .on { background: var(--green); border-color: #fff; box-shadow: 0 0 0 .13em var(--green); }
-#passport .spots button:is(:hover, :focus-visible) { z-index: 1; scale: 1.45; }
-#passport .where { margin: .45em 0 0; font-size: 1em; }
-#passport .where.open { font-weight: 700; }
-
-/* the stamps */
-#passport .stamps { display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: .4em 1.2em; padding: .9em 1.5em 1em; }
-#passport figure { margin: 0; min-width: 0; min-height: 0; }
-#passport .stamps figure { display: grid; grid-template-rows: 12.2em auto; justify-items: center; align-content: start; text-align: center; }
-#passport .stamp { display: block; width: 100%; height: 100%; overflow: visible; filter: url(#worn); }
-#passport .pic { mix-blend-mode: multiply; } #passport .things .got .pic { mix-blend-mode: normal; }
-#passport .stamp .over, #found .stamp .over { mix-blend-mode: multiply; }
-#passport .stamps .pic { width: 12.2em; height: 12.2em; }
-#passport figcaption b { display: block; margin-top: .25em; font-weight: 700; line-height: 1.2; } #passport .stamps figcaption span { display: block; font-size: .94em; line-height: 1.25; text-wrap: balance; }
-/* a missing one leaves its shape in the paper */
-#passport .gap .stamp, #passport .gap canvas { filter: brightness(0) opacity(.075); }
-#passport .stamps .gap figcaption { max-width: 15em; margin-top: .25em; text-wrap: balance; }
-#passport .here :is(b, figcaption):not(:has(b)) { text-decoration: underline; text-decoration-thickness: .16em; text-underline-offset: .2em; }
-#passport .fresh .pic { animation: press .34s cubic-bezier(.3, .7, .3, 1) calc(.2s + var(--n, 0) * .16s) both; }
-@keyframes press { from { opacity: 0; transform: scale(1.5); } 62% { opacity: 1; transform: scale(.965); } to { opacity: 1; transform: none; } }
-
-/* things that were given */
-#passport .things { display: grid; grid-template-columns: repeat(var(--cols, 3), 1fr); grid-auto-rows: 1fr; gap: .5em .9em; padding: 1.1em 1.5em; }
-#passport .things figure { display: grid; grid-template-rows: 1fr auto; justify-items: center; text-align: center; }
-#passport .things .pic { display: grid; place-items: center; min-height: 0; } #passport .things canvas { width: 10.4em; height: 10.4em; max-width: 100%; max-height: 100%; object-fit: contain; }
-#passport .things figcaption { font-size: .94em; line-height: 1.2; min-height: 3.6em; text-wrap: balance; } #passport .things figcaption b { margin: 0; }
-
-/* events and errands */
-#passport h3 { margin: 0 0 .5em; font-size: 1.5em; font-weight: 800; letter-spacing: -.01em; line-height: 1.1; }
-#passport ol { margin: 0; padding: 0; list-style: none; }
-#passport li { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: 3.1em; padding: .25em 6em .1em 0; box-sizing: border-box; border-bottom: .08em solid #a9bbb0; }
-#passport li b { font-weight: 700; line-height: 1.2; } #passport li span { font-size: .92em; line-height: 1.25; } #passport li.gap span { color: #43554b; }
-#passport li .pic { position: absolute; right: .2em; top: 50%; width: 5em; height: 2.7em; margin-top: -1.35em; }
-#passport .dense.things canvas { width: 6.7em; height: 6.7em; } #passport .dense.things figcaption { min-height: 2.5em; font-size: .9em; line-height: 1.15; }
-#passport .dense.things { gap: .2em .6em; padding: .8em 1.2em .6em; }
-#passport .dense li { min-height: min(2.05em, 29.6em / var(--n, 14)); padding-top: .15em; } #passport .dense li:has(b) { flex-direction: row; justify-content: space-between; align-items: center; } #passport .dense li .pic { scale: .7; }
-#passport .heard { visibility: hidden; }
-#passport .none { margin: 0; }
-
-/* the mark at the edge of the screen: under the menu's button, for what somebody says stands at the foot */
-#found { position: fixed; right: 12px; top: 60px; z-index: 4; display: grid; grid-template-columns: 104px auto; align-items: center; gap: 14px; max-width: 330px; padding: 12px 18px 12px 14px; box-sizing: border-box; background: var(--page); border-radius: 6px; font-size: 15px; pointer-events: none; }
-#found .pic { width: 104px; height: 104px; display: grid; place-items: center; } #found .pic canvas { width: 100%; } #found .stamp { width: 100%; }
-#found .say { display: grid; gap: 3px; } #found b { font-size: 17px; font-weight: 700; line-height: 1.15; } #found small { margin-top: 5px; font-size: 14px; color: #43554b; }
-#found.in .pic { animation: press .34s cubic-bezier(.3, .7, .3, 1) .12s both; }
-body:has(#loading:not([hidden])) #found { display: none; }
-
-@media (max-width: 760px) {
-  #passport { display: block; padding: 8px 8px 60px; font-size: 14px; }
-  #passport .line { width: auto; height: auto; margin: 0 0 10px; flex-wrap: wrap; gap: 4px 10px; justify-content: flex-start; padding-top: 44px; } #passport .line::before, #passport .stop i { display: none; }
-  #passport .shut { right: 8px; top: 8px; }
-  #passport .cover { width: auto; height: auto; } #passport .spread { grid-template-columns: 1fr; } #passport .spread::after, #passport .leaf { display: none; }
-  #passport .data { padding-bottom: 1.3em; } #passport .map { position: relative; inset: auto; margin: 0; padding: 1em; background: var(--page); height: auto; } #passport .spots { inset: 1em 1em auto; }
-  #passport .stamps { grid-template-rows: none; grid-auto-rows: auto; } #passport .stamps .pic, #passport .stamps figure { width: 100%; }
+/* narrow and high: one column, what is looked at above the things */
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  #passport { --reach: 100vw !important; } #passport .dark { background: rgba(var(--ui-dark), .82); } #passport[data-page="wear"] .dark { background: linear-gradient(180deg, rgba(var(--ui-dark), .8) 0, rgba(var(--ui-dark), .8) 34em, rgba(var(--ui-dark), 0) 46em); }
+  #passport .words { top: max(1.4em, env(safe-area-inset-top)); bottom: 1.8em; } #passport .tabs kbd { display: none; } #passport .tabs button { padding: .35em .7em; } #passport .two { grid-template-columns: minmax(0, 1fr); gap: var(--ui-group); } #passport .beside { grid-template-columns: minmax(0, 1fr); gap: var(--ui-gap); }
+  #passport .tell { order: -1; grid-template-columns: 6em 1fr; gap: .1em 1em; align-content: start; min-height: 7em; } #passport .tell .pic { grid-row: 1 / 4; width: 6em; margin: 0; } #passport .tell.plain { grid-template-columns: 1fr; min-height: 5em; } #passport .shelf { grid-template-columns: repeat(auto-fill, minmax(3.3em, 1fr)); }
 }
-@media (prefers-reduced-motion: reduce) { #passport *, #found * { animation: none !important; transition: none !important; } }
+@media (max-width: 560px) { #found { left: 12px; max-width: none; } #found kbd { display: none; } #passport .choice { grid-template-columns: 7em 1fr; min-height: 2.3em; } }
+@media (prefers-reduced-motion: reduce) { #found.in { animation: none; } }

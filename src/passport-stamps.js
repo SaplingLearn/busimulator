@@ -4,8 +4,7 @@
 //   stampSvg(id, { when, turn })   the whole <svg>, 200 x 200; when: 'WED 14:20', printed where the stamp has room for it
 //   INKS                           the colours
 //
-// White is paper: a stamp is laid over the page with mix-blend-mode multiply (play.html), so what is white here is a hole
-// in the ink. Where two inks lie over each other they mix, as on a real one (class `over`). Letters are set one by one,
+// White is paper: what is white here is the paper it was pressed on, and it lies on the picture like a sticker. Where two inks lie over each other they mix, as on a real one (class `over`). Letters are set one by one,
 // with the widths of the game's own type, so that they run evenly round a curve.
 
 export const INKS = { green: '#1d6b45', brick: '#b0432c', river: '#23628c', ink: '#26343d', plum: '#74355c', ochre: '#c98a16' };
@@ -27,7 +26,7 @@ const round = (n, r, fn, from = 0) => many(n, (i) => { const a = from + (i / n) 
 let cut = 0; // names of clipping shapes: one page holds many stamps
 const clip = (shape, what) => { const id = `st${++cut}`; return `<clipPath id="${id}">${shape}</clipPath><g clip-path="url(#${id})">${what}</g>`; };
 
-const WIDE = { A: 0.73, B: 0.702, C: 0.636, D: 0.72, E: 0.632, F: 0.579, G: 0.679, H: 0.728, I: 0.3, J: 0.561, K: 0.724, L: 0.569, M: 0.811, N: 0.722, O: 0.72, P: 0.641, Q: 0.721, R: 0.698, S: 0.618, T: 0.609, U: 0.72, V: 0.692, W: 0.851, X: 0.703, Y: 0.698, Z: 0.635, 0: 0.663, 1: 0.409, 2: 0.611, 3: 0.599, 4: 0.65, 5: 0.608, 6: 0.62, 7: 0.541, 8: 0.635, 9: 0.62, ' ': 0.255, ':': 0.249, "'": 0.256, '.': 0.249, ',': 0.257, '-': 0.42 };
+const WIDE = { A: 0.651, B: 0.586, C: 0.691, D: 0.655, E: 0.529, F: 0.511, G: 0.71, H: 0.671, I: 0.265, J: 0.557, K: 0.639, L: 0.493, M: 0.859, N: 0.698, O: 0.734, P: 0.577, Q: 0.734, R: 0.593, S: 0.574, T: 0.58, U: 0.66, V: 0.644, W: 0.997, X: 0.682, Y: 0.627, Z: 0.585, 0: 0.57, 1: 0.371, 2: 0.524, 3: 0.542, 4: 0.596, 5: 0.542, 6: 0.568, 7: 0.506, 8: 0.556, 9: 0.568, ' ': 0.26, ':': 0.286, "'": 0.215, '.': 0.286, ',': 0.293, '-': 0.37 };
 const wide = (t, size, gap) => { let w = -gap; for (const c of t) w += (WIDE[c] ?? 0.65) * size + gap; return w; };
 /** Words on a level line, x its middle, y its foot. */
 const word = (t, x, y, size, c, gap = size * 0.06) => {
@@ -151,8 +150,11 @@ const i16 = (a) => (Math.round(a / 22.5) % 2 ? 8 : 13);
 export const hasStamp = (id) => Object.hasOwn(STAMPS, id);
 export const STAMP_IDS = Object.keys(STAMPS);
 
+/** Two that are drawn with nothing round them get paper of their own: they lie on a dark picture. */
+const PAPER = { globe: disc(100, 100, 99, W), burst: box(38, 3, 124, 192, W, 10) };
+
 /** The stamp as one <svg>. when: words for its date line. turn: degrees that the hand was off. */
 export function stampSvg(id, { when = '', turn = 0 } = {}) {
   const draw = STAMPS[id]; if (!draw) return '';
-  return `<svg class="stamp" viewBox="0 0 200 200" aria-hidden="true" font-family="Overpass, system-ui, sans-serif" font-weight="800"${turn ? ` style="rotate:${f1(turn)}deg"` : ''}>${draw(when)}</svg>`;
+  return `<svg class="stamp" viewBox="0 0 200 200" aria-hidden="true" font-family="Gabarito, system-ui, sans-serif" font-weight="800"${turn ? ` style="rotate:${f1(turn)}deg"` : ''}>${PAPER[id] ?? ''}${draw(when)}</svg>`;
 }

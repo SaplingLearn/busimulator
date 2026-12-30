@@ -151,7 +151,7 @@ export function createMenu(params = new URLSearchParams()) {
       const lend = (open, back) => () => {
         hide(); const it = open?.();
         if (!it?.isOpen) { show(); return; }
-        const t = setInterval(() => { if (it.isOpen) return; clearInterval(t); if (back) show(); else if (mouse && screen.hidden) player.lock?.(); }, 100);
+        const t = setInterval(() => { if (it.isOpen) return; clearInterval(t); if (back && !it.through) show(); else if (mouse && screen.hidden) player.lock?.(); }, 100);
       };
       document.addEventListener('pointerlockchange', () => { mouse ||= !!document.pointerLockElement; });
       screen.addEventListener('resume', goOn);

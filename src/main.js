@@ -284,7 +284,6 @@ wardrobe.on(() => { player.setDress(); player.setBikeTaken(wardrobe.bike); });
 if (wardrobe.flying) player.canFly = true;
 passport.on((w) => { if (w?.kind === 'district' && wardrobe.flying) player.canFly = true; });
 const trail = createTrailRibbon(ctx, wardrobe); scene.add(trail.object);
-const book = unasked ? null : createPassportBook({ passport, player, clock: ctx.clock, errands: ERRANDS, encounters: ENCOUNTERS, firsts: FIRSTS, gives: wardrobe.gives, ready: () => playing });
 mark('player');
 dayNight.adopt(ground.group, buildings.group, player.object);
 const culling = await createCulling(ctx);
@@ -294,6 +293,7 @@ const systems = { dayNight, culling };
 const firsts = createFirsts({ passport, systems }), secrets = createSecrets({ passport, systems }), records = createRecords({ clock: ctx.clock, systems, storage: unasked ? null : undefined });
 const today = createToday({ passport, clock: ctx.clock, systems, storage: unasked ? null : undefined });
 passport.on((w) => { if (w === null) records.clear(); });
+const book = unasked ? null : createPassportBook({ passport, wardrobe, records, today, secrets: SECRETS, player, clock: ctx.clock, errands: ERRANDS, encounters: ENCOUNTERS, firsts: FIRSTS, ready: () => playing && !overview?.isOpen });
 // the view from above, where places can be clicked (M). Nothing of it is there before it is opened, but its button
 const overview = unasked ? null : createOverview({ ctx, systems, passport, events: EVENTS, errands: ERRANDS, ready: () => playing && !book?.isOpen });
 
@@ -560,6 +560,7 @@ function tick(now) {
   if (playing) trail.update(dt);
   overview?.update(dt); // lifts the camera out of the player's back
   systems.interiors?.update(dt); // doors, and the camera's part of the picture when it is indoors
+  book?.update(dt, camera); // (its view: he stands beside the words, and turns round where clothes are tried on; after the insides, which make the lens whole again)
   if (atMenu) atMenu = menu.update(dt);
   camera.updateMatrixWorld();
   ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

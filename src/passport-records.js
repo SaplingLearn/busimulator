@@ -12,7 +12,7 @@ const km = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} k
 /** low: less is better. note: once there is one; hint: until then. */
 export const RECORDS = [
   { id: 'walk', name: 'Longest walk without a ride', say: km, note: 'Your shoes know.', hint: 'It counts from now.' },
-  { id: 'avenue', name: 'Kenmore to Packard\'s Corner by bike', say: clockOf, low: true, note: 'With all the lights.', hint: 'Start on the square. Do not get off.' },
+  { id: 'avenue', name: 'Kenmore to Packard\'s Corner', say: clockOf, low: true, note: 'With all the lights.', hint: 'Start on the square. Do not get off.' },
   { id: 'speed', name: 'Fastest on two wheels', say: (v) => `${Math.round(v * 3.6)} km/h`, note: 'Downhill counts.', hint: 'Shift helps.' },
   { id: 'stops', name: 'Trolley stops in one go', say: (n) => `${n}`, note: 'Nobody asked for a ticket.', hint: 'Get on, and stay on.' },
   { id: 'floor', name: 'Highest floor', say: (n) => `${n}`, note: 'By lift, it still counts.', hint: 'Any stair will do for a start.' },
