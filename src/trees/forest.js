@@ -367,6 +367,8 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
 
   return {
     mesh, uniforms: U, plan, setSeason: (name) => atOnce(seasonSteps(name)),
+    /** The graphics card has forgotten the pictures of the far trees (its context was lost and is back). */
+    again: () => atOnce(bakeSteps()),
     get season() { return season; },
     get variants() { return variants; },
     /** Triangles that the rest of the game leaves over once the trees have their least; below 0: too few. */

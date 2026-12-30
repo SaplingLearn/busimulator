@@ -190,5 +190,7 @@ export function createClouds() {
     U.cloudMix.value.set(shown === 1 ? k : 1 - k, up);
     for (let i = 0; i < 2; i++) { const t = (seconds - drawn[i].at) / BASE; U.cloudDrift.value.setComponent(i * 2, t * WIND[0]).setComponent(i * 2 + 1, t * WIND[1]); }
   }
-  return { update, get busy() { return tile >= 0; }, get size() { return size; } };
+  /** The graphics card has forgotten everything (its context was lost and is back): the noise and the map are drawn anew. */
+  function again() { lumps?.dispose(); march?.dispose(); quad?.geometry.dispose(); scene = null; was.level = -1; }
+  return { update, again, get busy() { return tile >= 0; }, get size() { return size; } };
 }

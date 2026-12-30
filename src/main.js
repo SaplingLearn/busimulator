@@ -220,11 +220,13 @@ const later = readBaked('later'); // asked for at once: nobody walks before all 
 const first = startFirst(ctx, { buildings: loadBuildings, collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
 let relief = null; // (the skin of the street close up, 22 MB: only for who sees it)
 function needRelief() { if (!relief && quality.name !== 'low' && quality.name !== 'medium') lookUniforms.lookRelief.value = relief = growRelief(renderer); }
-{ // the surfaces of the street, made by the graphics card: no files
+function growSurfaces() { // the surfaces of the street, made by the graphics card: no files
   const grown = growLook(renderer);
   for (const k of ['lookGrain', 'lookMarks']) lookUniforms[k].value = grown[k];
   needRelief();
 }
+growSurfaces();
+canvas.addEventListener('webglcontextrestored', () => { relief = null; growSurfaces(); dayNight.clouds.again(); systems.forest?.again(); }); // what is drawn only once was on the card alone, and is gone with it
 const cooledDown = warmUp(renderer, camera, scene, target);
 picture.ask(); ao.ask();
 renderer.setRenderTarget(null);
