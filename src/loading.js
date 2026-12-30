@@ -41,6 +41,14 @@ export const STAGES = [
 /** Big files that the main thread fetches: [end of the address, weight]. */
 const FILES = [['models/streets-close.bin', 12], ['models/buildings-charles-river-close.bin', 3]];
 
+/** What somebody who plays loses with a file; the names are in the console. */
+const MEANS = [[/^kit\.bin|^(way|relation)-|^index\.json/, 'the inside of the buildings'], [/^roadnet/, 'the traffic'], [/^buildings|^building-|^facade|^lit-|^fronts|^rooms/, 'a part of the buildings'], [/^planting/, 'a part of the trees'],
+  [/^beyond/, 'the city around the campus'], [/^street|^cover/, 'a part of the streets']];
+export function lostParts(names) {
+  const o = [...new Set(names.map((n) => MEANS.find(([k]) => k.test(n))?.[1] ?? 'a part of the campus'))], s = o.length > 1 ? `${o.slice(0, -1).join(', ')} and ${o.at(-1)}` : o[0] ?? '';
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 const wait = (s) => new Promise((ok) => { setTimeout(ok, s * 1000); });
 
 /**
@@ -146,7 +154,7 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
     return get(input, init);
   };
   for (const path of ahead) { const p = get(base + path); p.catch(() => {}); kept.set(full(base + path).href, p); }
-  function list() { const n = [...failed.keys()]; return n.length > 3 ? `${n.length} files` : n.join(', '); }
+  function list() { return lostParts([...failed.keys()]); }
 
   // ---- silence --------------------------------------------------------------------------------
   const watch = setInterval(() => {
