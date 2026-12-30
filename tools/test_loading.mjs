@@ -2,10 +2,11 @@
 // are cut are begun anew and then reported; the bar only grows and ends at 100 %; its stages are those of the start. Then the menu's keys,
 // focus and sizes (tools/menu_keys.mjs), where there is a Chromium.
 import { fetchAhead } from '../src/ahead.js';
-import { worldFile } from '../src/world-files.js';
+import { LATER, worldFile } from '../src/world-files.js';
+import { inflated } from '../src/pack.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { STAGES, createProgress, lostParts, patientFetch } from '../src/loading.js';
+import { FILES, STAGES, createProgress, lostParts, patientFetch } from '../src/loading.js';
 import { createFirstDraw } from '../src/first-draw.js';
 import { createPace } from '../src/pace.js';
 import { chipOf, defaultQuality, graphicsNote, oneLower, startQuality } from '../src/default-quality.js';
@@ -45,6 +46,15 @@ async function ask(S, init) {
   p.file('f.bin', 0.5); assert.equal(p.value, 0.25);
   p.file('f.bin', 0.1); assert.equal(p.value, 0.25, 'begun anew: it does not go back');
   p.done('b'); assert.equal(p.value, 1); assert.equal(p.text, '');
+}
+{ // a worker tells of the bytes while they come, and has all of them; the big files the bar counts are there under these names
+  const was = globalThis.fetch, told = []; let how = null;
+  globalThis.fetch = async (_, o) => { how = o; return new Response(new ReadableStream({ async start(c) { for (const b of [[1, 2, 3], [4], [5, 6]]) { c.enqueue(new Uint8Array(b)); await new Promise((ok) => { setTimeout(ok, 260); }); } c.close(); } }), { headers: { 'content-length': '6' } }); };
+  assert.deepEqual([...await inflated('x', { tell: (got, all) => told.push([got, all]), priority: 'low' })], [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual([told[0], told.at(-1), how], [[3, 6], [6, 6], { priority: 'low' }]);
+  globalThis.fetch = was;
+  const baked = ['first', ...LATER, 'near', 'detail'].map((f) => `${f}.bin`);
+  for (const [path] of FILES) assert.ok(baked.includes(path) || /^models\//.test(path), path);
 }
 { // pieces of a stage move the bar and are named
   const p = createProgress([['a', 1, 'A'], ['b', 1, 'B']], []);

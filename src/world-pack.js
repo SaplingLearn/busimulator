@@ -10,17 +10,20 @@ import { LATER, worldFile } from './world-files.js';
 
 const CORES = 4, FEW = 2; // up to so many cores: so many pieces of `later` are unpacked side by side; else all at once
 
-function ask(message, name, onValue = null, give = []) {
+let told = () => {};
+/** fn(name, got, all or 0): bytes of a file that the player waits for have come (src/loading.js). */
+export const onBytes = (fn) => { told = fn; };
+function ask(message, name, onValue = null) {
   if (typeof Worker === 'undefined') return Promise.resolve(null);
   return new Promise((ok) => {
     const worker = new Worker(new URL('./world-worker.js', import.meta.url), { type: 'module' });
     const done = (pack, why) => { worker.terminate(); if (!pack && (!why || / 404/.test(why)) && gone(name)) return; if (!pack) console.warn(`[world] ${name} not used:`, why); ok(pack); };
-    worker.onmessage = ({ data }) => { if (onValue && data.name) onValue(data.name, data.value); else done(data.pack ?? null, data.error); };
+    worker.onmessage = ({ data }) => { if ('got' in data) told(name, data.got, data.all); else if (onValue && data.name) onValue(data.name, data.value); else done(data.pack ?? null, data.error); };
     worker.onerror = (e) => done(null, e.message);
-    worker.postMessage(message, give);
+    worker.postMessage(message);
   });
 }
-const full = (url) => new URL(url, location.href).href;
+const full = (url) => (typeof Worker === 'undefined' ? url : new URL(url, location.href).href); // (under node nobody asks for it)
 /** { levels: the facade atlas's mip chain, mask: the wall mask's, noise: the walls' grain } or null */
 export const loadImages = (limit, surfaceUrl) => ask({ atlasUrl: full(worldFile('atlas.png')), surfaceUrl: full(surfaceUrl), limit }, 'atlas.png');
 
@@ -33,8 +36,8 @@ export async function readBaked(name) {
   return came.every(Boolean);
 }
 
-/** A close-up file, read (src/close-file.js): from its bytes, which are gone afterwards, or from its address. null: read it here. */
-export const readClose = (close) => ask({ close: typeof close === 'string' ? full(close) : close }, 'close-up file', null, typeof close === 'string' ? [] : [close.buffer]);
+/** A close-up file, read (src/close-file.js), at the lowest priority: nobody waits for one (src/close-later.js). null: read it here. */
+export const readClose = (url) => ask({ close: full(url) }, 'close-up file');
 
 const cache = new Map();
 /** @param {'near' | 'detail'} name  @returns {Promise<{ meta: any, arrays: any } | null>} */
