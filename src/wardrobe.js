@@ -39,7 +39,7 @@ export const THINGS = [
 export const SLOTS = [...new Set(THINGS.map((t) => t.slot))];
 const BY_ID = new Map(THINGS.map((t) => [t.id, t])), OF_ITSELF = new Map(THINGS.filter((t) => t.self).map((t) => [t.slot, { id: t.id, color: null, off: false }]));
 const SHARED = new Set([BIKE_KIND.share, BIKE_KIND.shareElectric]);
-const GIVES = { 1: 'A scarf is yours.', 2: 'Every bike you take has a bell now: R.', 3: 'Headphones and sunglasses are yours.', 4: 'Your bikes come in twelve colours now.', 5: 'Seven bags are yours.', 6: 'Shoes in ten colours are yours.', 7: 'You leave a trail when you fly, or ride fast.' };
+const GIVES = { 1: 'A scarf is yours.', 2: 'Every bike you take has a bell: R.', 3: 'Headphones and sunglasses are yours.', 4: 'Your bikes come in twelve colours.', 5: 'Seven bags are yours.', 6: 'Shoes in ten colours are yours.', 7: 'You leave a trail when you fly, or ride fast.' };
 
 export function createWardrobe({ passport, storage } = {}) {
   let store = null; try { store = storage === undefined ? globalThis.localStorage ?? null : storage; } catch { /* forbidden */ }
