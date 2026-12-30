@@ -11,6 +11,7 @@
 // One directional "key" light does both jobs: it follows the sun by day and the moon by night,
 // fading through zero in between (sun at about -2 degrees), so there is one shadow map and one
 // light in every lit shader. Colours below are sRGB hex; they are blended in linear space.
+import { lean } from './lean.js';
 import * as THREE from 'three';
 import { createSky } from './sky.js';
 import { lookUniforms, updateLook } from './look.js';
@@ -47,6 +48,7 @@ const KEY_SWITCH = -2 * DEG;     // the key light swaps from sun to moon at this
 const MOON_SHADOW = 0.55;        // moon shadows are paler
 
 const SHADOW_MAP = 2048;         // texels
+const STILL_LAYER = 5;           // of three.js: the casters that stand still, besides their own
 const SHADOW_HALF = 130;         // m: the shadow box is 260 m across (0.13 m a texel)
 const SHADOW_AHEAD = 40;         // m: box centre is pushed this far ahead of the camera
 const SHADOW_DIST = 1200;        // m: light camera distance from the box centre
@@ -58,6 +60,10 @@ const SHADOW_RADIUS = 1.6;
 // of what moves comes a frame late. (Nothing falls into its own older shadow: the backs of things are drawn into the map.)
 // It is drawn at once when, since the last time, the light or the camera has turned by more, or the camera moved by
 // more, than this. (The camera: only what throws a shadow into the picture is in the map, src/chunks.js.)
+// What stands still is kept in a shadow map of its own (the presets with `shadowStill`: low, medium), copied under what moves
+// each time that is drawn. It is drawn again when the square's middle has gone STILL.move of its half side, when the tip of the
+// shadow of something STILL.tall metres high has gone a texel, and after STILL.most seconds in any case (parts of the world that joined).
+const STILL = { move: 0.1, tall: 20, least: 0.1, most: 3 }; // least: seconds between two drawings for the sun's sake
 const REDRAW_LIGHT = 0.08 * DEG; // the sun at the normal day speed turns 0.01 degrees a frame, at the fast one 0.2
 const REDRAW_TURN = 1 * DEG;
 const REDRAW_MOVE = 1.5;         // m
@@ -190,12 +196,51 @@ export function createDayNight(ctx) {
   }
   // What the last drawing of the map took. now: this frame kept the map; whoever counts whole frames adds the rest
   // (the F3 numbers, the trees' budget, the measuring tools).
-  const kept = { now: false, calls: 0, triangles: 0 };
+  // ---- what stands still, kept ----
+  let still = false, stillMap = null, stillDue = true, stillSign = -1, stillAt = -1e9, stillTurn = 0;
+  const stillThings = [], stillCenter = new THREE.Vector3(1e9, 0, 0), stillDir = new THREE.Vector3(), stood = [];
+  const isStill = (o) => o.isMesh && (o.chunks || o.name === 'trees' || o.name === 'happenings' || o.parent?.name === 'parked-bikes');
+  function findStill() { stillThings.length = 0; scene.traverse((o) => { if (isStill(o)) { o.layers.enable(STILL_LAYER); stillThings.push(o); } }); }
+  function signOf() { let n = 0; for (let i = 0; i < stillThings.length; i++) { const o = stillThings[i]; n = (n * 3 + (o.castShadow ? 1 : 0) + (o.visible ? 1 : 0)) % 1000003; } return n; }
+  function drawInTwo(map, lights, s, camera) {
+    const gl = renderer.getContext(), info = renderer.info.render, sign = signOf(), size = sh.mapSize.x;
+    if (stillDue || sign !== stillSign || !stillMap || stillMap.width !== size) {
+      const main = sh.map, calls = info.calls, triangles = info.triangles;
+      findStill(); stillSign = signOf(); stillDue = false;
+      sh.map = stillMap; sh.camera.layers.set(STILL_LAYER); lean.wholeShadow = true;
+      drawMap.call(map, lights, s, camera);
+      lean.wholeShadow = false; sh.camera.layers.set(0); stillMap = sh.map; sh.map = main;
+      kept.stillCalls = info.calls - calls; kept.stillTriangles = info.triangles - triangles; kept.stillTimes++;
+      map.needsUpdate = true;
+    }
+    for (let i = 0; i < stillThings.length; i++) { stood[i] = stillThings[i].castShadow; stillThings[i].castShadow = false; }
+    const clear = renderer.clear, from = renderer.properties.get(stillMap).__webglFramebuffer;
+    renderer.clear = () => { // in place of an empty map
+      renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
+      gl.blitFramebuffer(0, 0, size, size, 0, 0, size, size, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+      renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    };
+    try { drawMap.call(map, lights, s, camera); } finally {
+      renderer.clear = clear;
+      for (let i = 0; i < stillThings.length; i++) stillThings[i].castShadow = stood[i];
+    }
+  }
+  renderer.domElement?.addEventListener?.('webglcontextrestored', () => { stillDue = true; });
+  /** The kept map serves on: then the light stays where it was for it. Else dir and center are what it will be drawn with. */
+  function holdStill(dir, seconds) {
+    const texel = 2 * half / sh.mapSize.x, turn = texel / STILL.tall * Math.max(1e-4, dir.y * dir.y); // (a tip goes tall / sin² for each radian)
+    const since = seconds - stillAt, turned = dir.distanceTo(stillDir);
+    if (!stillDue && stillMap && half === stillTurn && since >= 0 && since < STILL.most && (turned < turn || (since < STILL.least && turned < 0.02)) && center.distanceTo(stillCenter) < STILL.move * half) {
+      center.copy(stillCenter); dir.copy(stillDir); return true;
+    }
+    stillDue = true; stillAt = seconds; stillTurn = half; stillCenter.copy(center); stillDir.copy(dir); return false;
+  }
+  const kept = { now: false, stillCalls: 0, stillTriangles: 0, stillTimes: 0, calls: 0, triangles: 0 };
   let mapDrawn = false; // in this frame: the inside of a building asks for the map once more and takes it as it is (src/interiors.js)
   const drawMap = renderer.shadowMap.render;
   if (drawMap) renderer.shadowMap.render = function (lights, s, camera) {
     const info = renderer.info.render, calls = info.calls, triangles = info.triangles, drawn = this.autoUpdate || this.needsUpdate;
-    drawMap.call(this, lights, s, camera);
+    if (still && drawn && lights.length && this.enabled) drawInTwo(this, lights, s, camera); else drawMap.call(this, lights, s, camera);
     if (!lights.length || !this.enabled) return;
     if (drawn) mapDrawn = true;
     kept.now = !mapDrawn;
@@ -247,9 +292,9 @@ export function createDayNight(ctx) {
     si = a.si + (b.si - a.si) * t;
   }
 
-  let half = SHADOW_HALF, aimX = NaN, aimZ = NaN; // of the shadow box now; where its middle is asked to be
+  let usual = SHADOW_HALF, half = SHADOW_HALF, aimX = NaN, aimZ = NaN; // of the shadow box now; where its middle is asked to be
   /** From high above (src/overview.js): a box of other size round x, z. No arguments: as ever, round the focus. */
-  function setShadowBox(size = SHADOW_HALF, x = NaN, z = NaN) {
+  function setShadowBox(size = usual, x = NaN, z = NaN) {
     aimX = x; aimZ = z;
     if (size === half) return;
     half = size; age = Infinity;
@@ -257,16 +302,23 @@ export function createDayNight(ctx) {
     sh.bias = SHADOW_BIAS * (half / SHADOW_HALF); sh.normalBias = SHADOW_NORMAL_BIAS * (half / SHADOW_HALF);
     const soft = lookUniforms.lookSunSoft.value; if (soft.y > 0) soft.y = 1 / (2 * half); // (softSun() in src/look.js: a metre's share of the box)
   }
+  const heldDir = new THREE.Vector3(), stillSnapped = new THREE.Vector3();
   function placeShadow(dir, camera) {
     // box centre: the focus, nudged ahead of the camera; snapped to whole texels in light space
     camera.getWorldDirection(fwd).setY(0);
-    if (fwd.lengthSq() > 1e-6) fwd.normalize().multiplyScalar(SHADOW_AHEAD);
+    if (fwd.lengthSq() > 1e-6) fwd.normalize().multiplyScalar(SHADOW_AHEAD * usual / SHADOW_HALF);
     if (aimX === aimX) center.set(aimX, 0, aimZ); else center.copy(ctx.focus).add(fwd).setY(0);
+    if (still) { dir = heldDir.copy(dir); if (holdStill(dir, performance.now() / 1000)) { setKey(dir); return; } }
     lx.crossVectors(up, dir).normalize();
     ly.crossVectors(dir, lx);
-    const texel = (2 * half) / SHADOW_MAP;
+    const texel = (2 * half) / Math.min(SHADOW_MAP, sh.mapSize.x);
     const u = center.dot(lx), v = center.dot(ly);
     center.addScaledVector(lx, Math.round(u / texel) * texel - u).addScaledVector(ly, Math.round(v / texel) * texel - v);
+    if (still) stillSnapped.copy(center);
+    setKey(dir);
+  }
+  function setKey(dir) {
+    if (still) center.copy(stillSnapped);
     key.target.position.copy(center);
     key.position.copy(center).addScaledVector(dir, SHADOW_DIST);
     key.target.updateMatrixWorld();
@@ -339,12 +391,16 @@ export function createDayNight(ctx) {
   return {
     update,
     stats() {
-      return `sky: ${keyIsMoon ? 'moon' : 'sun'} ${key.intensity.toFixed(2)}  shadows ${shadowsOn ? `on ${sh.mapSize.x}px ${SHADOW_HALF * 2}m${every > 1 ? ` every ${every} frames` : ''}` : 'off'}  ${ms.toFixed(3)} ms`;
+      return `sky: ${keyIsMoon ? 'moon' : 'sun'} ${key.intensity.toFixed(2)}  shadows ${shadowsOn ? `on ${sh.mapSize.x}px ${usual * 2}m${every > 1 ? ` every ${every} frames` : ''}` : 'off'}  ${ms.toFixed(3)} ms`;
     },
     get shadows() { return shadowsOn; },
     setShadows, setShadowBox,
+    /** Half the side of the square round the player that has shadows (m), from now on. */
+    setShadowReach(m = SHADOW_HALF) { const plain = half === usual; usual = m; if (plain) setShadowBox(); },
     /** The shadow map is drawn every n frames (1: every one), and at once when something jumps. */
     setShadowEvery(n) { every = n; age = Infinity; },
+    /** Keep the shadows of what stands still (STILL), or draw them all each time. */
+    setShadowStill(on) { still = !!on; stillDue = true; if (!still && stillMap) { stillMap.depthTexture?.dispose(); stillMap.dispose(); stillMap = null; } },
     /** now: this frame kept the shadow map; calls, triangles: what the last drawing of it took. */
     shadowKept: kept,
     /** Shadows for what joins the world after the sky. */
