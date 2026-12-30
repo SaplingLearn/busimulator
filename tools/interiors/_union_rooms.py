@@ -191,7 +191,7 @@ def court(H):
             H.beam(r, u - 0.35, 53.5, u + 0.35, 63.72)
     H.beam(r, 31.55, 53.2, 64.85, 53.85, 3.4)
     # at the windows: tables for two along the bench
-    for k in range(25):
+    for k in range(1, 25):                                 # (a plant stands in the corner before the first)
         u = 32.5 + 1.25 * k
         if any(abs(u - c) < 0.5 for c in COLS_U[2:]) or u > 63.8:
             continue
