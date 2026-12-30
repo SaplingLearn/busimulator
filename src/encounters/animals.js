@@ -325,7 +325,7 @@ function two2(A, K, S, M, stride) {
   for (let k = 0; k < 2; k++) {
     const s = k ? 1 : -1, P = A.legs[k]; a1.set(s * K.hip[2], K.hip[0] + 0.02 * K.hip[0], -K.hip[1]).applyMatrix4(C); gait.ph = A.ph + k * 0.5; gait.reach = reach; gait.duty = duty; gait.lift = K.lift; gait.on = on; step();
     if (air) { a2.set(s * K.hip[2] * 0.8, K.hip[0] - K.leg[0] * 0.5, -K.hip[1] + K.leg[0] + K.leg[1] * 0.55).applyMatrix4(C); foot.tip = -1.3; } else a2.set(s * K.hip[2] * (1 - 0.25 * on), K.pawH + foot.up, -(K.hip[1] + 0.012 + foot.f)); gait.least = 0;
-    if (sit > 0 && !K.stoop) { const u = soft(0.35, 1, sit); a5.copy(a1); a5.y += 0.17 * K.hip[0]; a5.z -= 0.1 * K.leg[0]; a2.lerp(a5, u); gait.least = u; } // (who sits has his legs under his feathers)
+    if (sit > 0 && !K.stoop) { const u = soft(0.35, 1, sit); a5.copy(a1); a5.y += 0.26 * K.hip[0]; a5.z -= 0.1 * K.leg[0]; a2.lerp(a5, u); gait.least = u; } // (who sits has his legs under his feathers)
     knee(a1, a2, K.leg, -1, a3); span(P[0], a1, a3, K.leg, 0); span(P[1], a3, a2, K.leg, 1); joint(W, ID, a2, turn.set(foot.tip, -s * 0.12, 0)); draw(P[3], W);
   }
   for (let k = 0; k < 2; k++) { const F = K.foldAt; if (F) joint(W, C, by.set(0, F[0], -F[1]), turn.set(F[2], 0, 0)); draw(A.folds[k], F ? W : C); }
