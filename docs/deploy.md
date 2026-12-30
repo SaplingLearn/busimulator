@@ -31,5 +31,14 @@ By hand, signed in with `npx wrangler login`: `npm run deploy`. To try it in Clo
 
 - `public/_headers`: names with a hash (`/assets`, `/world`) are asked for again each time as well (a 404 gets the same header, and in the seconds of a deploy a new page can meet one: kept for a day it locked a browser out); so is everything else, that is, asked for
   again and answered with 304 when unchanged. A big new file under a fixed name belongs in the second group.
-- No file may be over 25 MiB (Cloudflare's limit). The largest are the buildings glb, `streets-close.bin` and `later.bin`, about 14 MB each.
-- A first visit to `/play` loads about 62 MB, the front page about 5 MB. The `.bin` packs are gzipped by the bakes, so the host cannot make them smaller.
+- No file may be over 25 MiB (Cloudflare's limit). The largest are the buildings glb (15 MB, not asked for in the built game), `streets-close.bin` (9 MB) and the world's `detail.bin` (8 MB).
+- A first visit to `/play` loads about 55 MB, the front page about 5 MB. The `.bin` packs are gzipped by the bakes, so the host cannot make them smaller.
+
+## What an update costs who comes back
+
+Every file of the game is called after a hash of its own bytes: scripts (`/assets`), models, data and insides, and the baked world
+(`/world`, `src/world-files.js`). So an update costs its scripts (about 1 MB) and the files that really are other ones. The world is
+cut into pieces for that: `first`, `near`, `detail`, and of the rest `river`, `life` (surface, ways, lanes), `vehicles`, `markings`
+and `rest`. A bake gives the same bytes each time (on Cloudflare's builder as here); `node tools/test_world_names.mjs` bakes twice and
+compares. A value of `baked()` that comes out differently each time would rename its file at every build: that test and
+`tools/test_world.mjs` find it.

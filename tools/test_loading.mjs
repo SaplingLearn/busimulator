@@ -2,6 +2,7 @@
 // are cut are begun anew and then reported; the bar only grows and ends at 100 %; its stages are those of the start. Then the menu's keys,
 // focus and sizes (tools/menu_keys.mjs), where there is a Chromium.
 import { fetchAhead } from '../src/ahead.js';
+import { worldFile } from '../src/world-files.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { STAGES, createProgress, lostParts, patientFetch } from '../src/loading.js';
@@ -123,14 +124,15 @@ assert.equal(lostParts(['roadnet.json', 'beyond.bin', 'who-knows.bin']), 'The tr
 // what the front page fetches ahead of the game: scripts by the names in its page, then the first files; nothing where the line is paid by the byte
 {
   const asked = [], get = (gone) => async (url, o) => { asked.push(url); assert.equal(o.priority, 'low'); return { ok: url !== gone, text: async () => '<script type="module" crossorigin src="/assets/play-1.js"></script><link rel="modulepreload" href="/assets/three-2.js"><link rel="icon" href="/favicon.ico">', arrayBuffer: async () => null }; };
-  const all = ['/assets/play-1.js', '/assets/three-2.js', '/world/k/first.bin', '/world/k/atlas.png', '/world/k/near.bin'];
-  assert.deepEqual(await fetchAhead({ get: get(), key: 'k', line: undefined }), all);
+  const files = ['first.bin', 'atlas.png', 'near.bin'].map((n) => worldFile(n, { 'first.bin': 'first.1.bin', 'atlas.png': 'atlas.2.png', 'near.bin': 'near.3.bin' }));
+  const all = ['/assets/play-1.js', '/assets/three-2.js', ...files];
+  assert.deepEqual(await fetchAhead({ get: get(), files, line: undefined }), all);
   assert.deepEqual(asked, ['/play', ...all]); asked.length = 0;
-  assert.deepEqual(await fetchAhead({ get: get('/world/k/first.bin'), key: 'k', line: { effectiveType: '4g' } }), all.slice(0, 2));
+  assert.deepEqual(await fetchAhead({ get: get('/world/first.1.bin'), files, line: { effectiveType: '4g' } }), all.slice(0, 2));
   asked.length = 0;
-  for (const line of [{ saveData: true, effectiveType: '4g' }, { effectiveType: '3g' }]) assert.deepEqual(await fetchAhead({ get: get(), key: 'k', line }), []);
-  assert.deepEqual(await fetchAhead({ get: get(), key: null, line: undefined }), []); // the dev server
-  assert.deepEqual(await fetchAhead({ get: async () => { throw new Error('no line'); }, key: 'k', line: undefined }), []);
+  for (const line of [{ saveData: true, effectiveType: '4g' }, { effectiveType: '3g' }]) assert.deepEqual(await fetchAhead({ get: get(), files, line }), []);
+  assert.deepEqual(await fetchAhead({ get: get(), line: undefined }), []); // the dev server
+  assert.deepEqual(await fetchAhead({ get: async () => { throw new Error('no line'); }, files, line: undefined }), []);
   assert.equal(asked.length, 0);
 }
 

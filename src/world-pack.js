@@ -2,15 +2,13 @@
 // here without touching a vertex. A file that is missing or unreadable is no fault: the game then works
 // it out itself, slowly, as the bake does.
 //
-// The files lie in world/<key>/, and the key is made from everything they depend on (tools/vite-world.mjs)
-// and built into the script: a script can never meet the files of another version, not in a cache either.
+// What the files are called stands in src/world-files.js: a script can never meet the files of another version, not in a cache either.
 import { setBaked } from './baked.js';
 import { ChunkedBatch } from './chunks.js';
 import { gone } from './updated.js';
+import { LATER, worldFile } from './world-files.js';
 
-/* global __WORLD_KEY__ */
-const DIR = `${import.meta.env?.BASE_URL ?? '/'}world/${typeof __WORLD_KEY__ === 'undefined' ? 'dev' : __WORLD_KEY__}/`;
-const ATLAS_URL = `${DIR}atlas.png`;
+const CORES = 4, FEW = 2; // up to so many cores: so many pieces of `later` are unpacked side by side; else all at once
 
 function ask(message, name, onValue = null, give = []) {
   if (typeof Worker === 'undefined') return Promise.resolve(null);
@@ -24,10 +22,16 @@ function ask(message, name, onValue = null, give = []) {
 }
 const full = (url) => new URL(url, location.href).href;
 /** { levels: the facade atlas's mip chain, mask: the wall mask's, noise: the walls' grain } or null */
-export const loadImages = (limit, surfaceUrl) => ask({ atlasUrl: full(ATLAS_URL), surfaceUrl: full(surfaceUrl), limit }, 'atlas.png');
+export const loadImages = (limit, surfaceUrl) => ask({ atlasUrl: full(worldFile('atlas.png')), surfaceUrl: full(surfaceUrl), limit }, 'atlas.png');
 
-/** The values of src/baked.js: 'first' for the first picture, 'later' for the rest. */
-export const readBaked = (name) => ask({ valuesUrl: full(`${DIR}${name}.bin`) }, `${name}.bin`, setBaked);
+const readValues = (file) => ask({ valuesUrl: full(worldFile(`${file}.bin`)) }, `${file}.bin`, setBaked);
+/** The values of src/baked.js: 'first' for the first picture, 'later' for the rest, which lies in several files. What does not come is made on the page. */
+export async function readBaked(name) {
+  if (name !== 'later') return readValues(name);
+  const todo = [...LATER], came = [], lane = async () => { while (todo.length) came.push(await readValues(todo.shift())); };
+  await Promise.all(Array.from({ length: (globalThis.navigator?.hardwareConcurrency ?? CORES) > CORES ? todo.length : FEW }, lane));
+  return came.every(Boolean);
+}
 
 /** A close-up file, read (src/close-file.js): from its bytes, which are gone afterwards, or from its address. null: read it here. */
 export const readClose = (close) => ask({ close: typeof close === 'string' ? full(close) : close }, 'close-up file', null, typeof close === 'string' ? [] : [close.buffer]);
@@ -35,7 +39,7 @@ export const readClose = (close) => ask({ close: typeof close === 'string' ? ful
 const cache = new Map();
 /** @param {'near' | 'detail'} name  @returns {Promise<{ meta: any, arrays: any } | null>} */
 export function loadPack(name) {
-  if (!cache.has(name)) cache.set(name, ask({ url: full(`${DIR}${name}.bin`) }, `${name}.bin`));
+  if (!cache.has(name)) cache.set(name, ask({ url: full(worldFile(`${name}.bin`)) }, `${name}.bin`));
   return cache.get(name);
 }
 /** The arrays are the scene's now: forget the pack. */
