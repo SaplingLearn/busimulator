@@ -78,6 +78,7 @@ export async function recipes(bank) {
 export const dB = (p) => 10 * Math.log10(p + 1e-12);
 /** The strongest period in a curve (its trend over 60 s taken away): [seconds, correlation 0..1] among least..most seconds; only true tops count. */
 export function period(curve, step, least = 1.5, most = 60) {
+  { let m = 0; for (const q of curve) m = Math.max(m, q); if (m > 0) curve = Float64Array.from(curve, (q) => q / m); } // (quiet ones count like loud ones)
   const n = curve.length, w = Math.round(60 / step), x = new Float64Array(n); let s = 0, a = 0, b = 0;
   for (let i = 0; i < n; i++) { while (b < Math.min(n, i + (w >> 1))) s += curve[b++]; while (a < i - (w >> 1)) s -= curve[a++]; x[i] = curve[i] - s / (b - a); }
   let v = 0; for (const q of x) v += q * q; if (v < 1e-9) return [0, 0]; const c = (k) => { let t = 0, p = 0, q = 0; for (let i = 0; i + k < n; i++) { t += x[i] * x[i + k]; p += x[i] ** 2; q += x[i + k] ** 2; } return t / Math.sqrt(p * q || 1); };
