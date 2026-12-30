@@ -89,7 +89,7 @@ export function move(out, A, S, M) {
   const swing = on * (hop ? 0.9 : 0.55);
   for (let k = 0; k < K.legs; k++) {
     const front = k > 1, right = (k & 1 ? 1 : -1) * K.side; let a = air ? -1.2 : hop ? Math.sin(ph + (front ? 2.4 : 0)) * swing : Math.sin(ph + (k === 0 || k === 3 ? 0 : Math.PI)) * swing;
-    if (K.legs === 4 && !front) a += sit * 1.3; if (K.legs === 4 && front) a -= sit * 0.5;
+    if (K.legs === 4 && !front) a += sit * 1.3; if (K.legs === 4 && front && K.id !== 'cat') a -= sit * 0.5;
     q = at(S, tip, right, K.hip, K.legs === 4 ? (front ? K.front : K.back) : K.back); const low = K.legs === 4 && front ? 0 : 0;
     out.lift(A.legs[k], q.x, Math.max(q.y, air ? -1e9 : y0 + (sit > 0.5 && !front ? 0.02 : 0)) + low, q.z, S.h, (K.legs === 2 && sit > 0.6 ? 1.3 : a) + (K.legs === 4 ? S.pitch : 0));
   }

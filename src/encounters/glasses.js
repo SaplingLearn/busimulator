@@ -7,6 +7,6 @@ export default {
   act(m) { if (m.phase === 'looks') { m.go('asks'); m.sound('hm'); return { who: 'A professor', line: 'You have not seen a pair of glasses? I would describe them, but I would need them for that.' }; } m.gesture('point', 3); m.sound('oh'); m.sound('giggle'); m.go('found'); m.finish(); return { who: 'A professor', line: 'On my... Ah. Excellent. A result. We shall say that we found them together.' }; },
   step(m, out) {
     const A = m.a.A, d = m.near(A.x, A.z), q = ahead(A, 0.9), look = m.phase === 'looks'; m.turn(A, look && d > 3 ? m.h + 1.7 * Math.sin(m.t * 0.6) : m.toPlayer(A.x, A.z), 3); if (!m.over) m.talk(q.x, q.z, look ? 'Can I help?' : 'Point at their head', 2.5); show(m, out, 0, A, m.over ? 'cheer' : look ? 'wait' : 'talk');
-    const up = m.over && m.t > 1.2 ? 1.62 : 1.775, f = m.over && m.t > 1.2 ? 0.125 : 0.03; out.lift(m.a.pair, A.x - Math.sin(A.h) * f, A.y + up, A.z - Math.cos(A.h) * f, A.h, up > 1.7 ? 0.35 : 0);
+    const up = m.over && m.t > 1.2 ? 1.62 : 1.775, f = m.over && m.t > 1.2 ? 0.085 : 0.03; out.lift(m.a.pair, A.x - Math.sin(A.h) * f, A.y + up, A.z - Math.cos(A.h) * f, A.h, up > 1.7 ? 0.35 : 0);
   },
 };
