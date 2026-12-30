@@ -31,9 +31,8 @@ const DONE = 0x91B1;
   const all = Array.from({ length: 40 }, () => make(gl));
   check(all.every((p) => gl.getProgramParameter(p, DONE) === false) && m.stood === 0, 'forty asked for: none is ready, and to ask costs nothing');
   m.run(EACH * 10); const some = all.filter((p) => gl.getProgramParameter(p, DONE)).length;
-  check(some >= 7 && some <= 10 && m.stood === 0, `after the time of ten, ${some} are ready`);
-  const next = all.find((p) => !gl.getProgramParameter(p, DONE)); void next;
-  const last = all.at(-1), t0 = m.t; check(gl.getProgramParameter(last, gl.LINK_STATUS) === true && m.t - t0 <= EACH * 2 + 1, `who needs the last one now waits for two at most (${Math.round(m.t - t0)} ms, not ${EACH * 30})`);
+  check(some >= 6 && some <= 10 && m.stood === 0, `after the time of ten, ${some} are ready`);
+  const last = all.at(-1), t0 = m.t; check(gl.getProgramParameter(last, gl.LINK_STATUS) === true && m.t - t0 <= EACH * 9 + 1, `who needs the last one now waits for one lot at most (${Math.round(m.t - t0)} ms, not ${EACH * 30})`);
   const before = m.stood; m.run(EACH * 60);
   check(all.every((p) => gl.getProgramParameter(p, DONE) && p.linked) && q.open === 0 && m.stood === before, 'all come, each linked with both its shaders');
   check(new Set(m.log).size === 40 && m.log.length === 40, 'none was handed over twice');
@@ -43,10 +42,12 @@ const DONE = 0x91B1;
   const a = make(gl), b = make(gl); for (const s of b.s) gl.deleteShader(s); // three.js throws the shaders away before it asks
   gl.useProgram(b); check(b.linked, 'thrown away shaders were compiled before');
   gl.deleteProgram(a); m.run(500); check(q.open === 0, 'a program nobody wants any more is forgotten');
-  const c = make(gl), d = make(gl); m.run(1); check(q.take() === false, 'taken while the driver is at one: not yet');
-  m.run(EACH * 3); check(q.take() === true && gl.getProgramParameter(c, DONE) && !gl.getProgramParameter(d, DONE), 'then it stands free, and the next one waits');
-  const t0 = m.stood; gl.getProgramParameter(c, gl.LINK_STATUS); check(m.stood === t0, 'a question then is answered at once');
-  q.give(); m.run(EACH * 3); check(gl.getProgramParameter(d, DONE), 'given back, it goes on');
+  const c = Array.from({ length: 12 }, () => make(gl)); m.run(1); check(q.take() === false, 'taken while the driver is at some: not yet');
+  m.run(EACH * 20); const made = c.filter((p) => gl.getProgramParameter(p, DONE)).length;
+  check(q.take() === true && made > 0 && made <= 8, `then it stands free with ${made} made, and the others wait`);
+  const t0 = m.stood; gl.getProgramParameter(c[0], gl.LINK_STATUS); check(m.stood === t0, 'a question then is answered at once');
+  gl.useProgram(c[0]); q.give(); m.run(EACH * 20); check(c.every((p) => gl.getProgramParameter(p, DONE)), 'given back, it goes on');
+  check(gl.using === c[0], 'the program in use is still the one the game had chosen');
   make(gl); gl.lost = true; m.run(50); check(q.open === 0, 'graphics taken away: nothing is waited for');
 }
 console.log(bad ? `${bad} FAILED` : 'patient programs: all good'); process.exit(bad ? 1 : 0);

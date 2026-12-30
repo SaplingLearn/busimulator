@@ -482,9 +482,9 @@ async function remake(name, explicit) {
     if (!current()) return;
     resize(); applyQuality();
     const compile = (o) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile(o, camera, scene); renderer.setRenderTarget(was); };
-    await changeShaderLevel(levelOf(name), renderer, [[scene, compile], ...(systems.interiors?.shaderSteps() ?? [])], { pause: 0, quiet: () => !patient?.open, tell: (n, all) => part(n * 0.5, all) });
+    await changeShaderLevel(levelOf(name), renderer, [[scene, compile], ...(systems.interiors?.shaderSteps() ?? [])], { pause: 0, quiet: () => !patient?.open, tell: (n, all) => part(n * 0.85, all) });
     if (!current()) return;
-    await firstDraw((n, all) => part(all + n, all * 2));
+    let from = -1; await firstDraw((n, all) => { if (from < 0) from = n - 1; part(0.85 + 0.15 * (n - from) / Math.max(1, all - from), 1); });
     if (!current()) return;
     dayNight.stillAgain();
     await new Promise((ok) => { setTimeout(ok, Math.max(0, 350 - (performance.now() - began))); }); // no flash

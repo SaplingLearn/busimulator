@@ -196,6 +196,10 @@ A preset may change while playing: `setShare` of the two simulations lets the nu
 where the camera does not see it (`npm test` checks that); buses and the people at the stops stay.
 A player who has not chosen gets the preset of `src/default-quality.js`: high with a graphics card, low on graphics inside the
 processor (Intel, AMD), one lower than last time after the browser lost the graphics.
+Firefox cannot say whether a shader is ready, and every question about one waits for all that were asked for: `src/patient-programs.js` hands them
+over a few at a time and answers for the driver (`node tools/test_patient_programs.mjs`). So no new code asks a program anything (`getProgramParameter`,
+`useProgram` too) before it is ready, and nothing in the running game may make all shaders anew: shadows off is an intensity of 0, another
+quality is made ready behind a page of its own (`remake` in `src/main.js`, `#changing` in `play.html`), and shaders without a word of the level keep theirs (`src/shader-level.js`).
 Shaders are asked for while the rest loads (`askShaders` in `src/main.js`, with the shadow map's and the picture's own): a shader
 first met in a picture stops the game. `renderer.info.programs` before and after the first picture shows what was missed.
 The preset's level is a constant of every shader (`LOOK_LEVEL`, `SURF_LEVEL`, `GLASS_LEVEL`; `src/shader-level.js`), never a uniform:

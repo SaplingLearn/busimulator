@@ -31,7 +31,7 @@ export function createFirstDraw(renderer, like, { now = () => performance.now(),
     while (fence || renderer.info.programs.some((p) => p.program && !seen.has(p))) {
       if (!fence) { // one at a time: whatever is asked of the driver meanwhile would wait for the shader it is at
         const p = renderer.info.programs.find(ready);
-        if (p && (patient?.take() ?? true)) { // (src/patient-programs.js: nothing else is handed over until this one is drawn)
+        if (p && (patient?.take() ?? true)) { // (src/patient-programs.js: nothing else is handed over until these are drawn)
           seen.add(p);
           const was = renderer.getRenderTarget();
           renderer.setRenderTarget(small);
@@ -40,12 +40,12 @@ export function createFirstDraw(renderer, like, { now = () => performance.now(),
           gl.flush();
           renderer.resetState(); // three.js knows nothing of what was set here
           renderer.setRenderTarget(was);
-        } else if (!p) patient?.give();
+        } else if (!p) patient?.give(); // all that are ready are drawn: the next few
       }
       await pause(looks++ < 4 ? 0 : PAUSE);
       if (gl.isContextLost()) { given = true; break; }
       const t = now();
-      if (fence && gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED) { gl.deleteSync(fence); fence = null; patient?.give(); last = t; done++; say?.(done, Math.max(done, renderer.info.programs.length)); }
+      if (fence && gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED) { gl.deleteSync(fence); fence = null; last = t; done++; say?.(done, Math.max(done, renderer.info.programs.length)); }
       if (t - last > STILL * 1000 || t - began > MOST * 1000) { given = true; break; }
     }
     if (fence) gl.deleteSync(fence);
