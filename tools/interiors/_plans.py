@@ -463,8 +463,13 @@ def corridor(D, plants=1, board=False, runner=False):
     D.wall("noticeboard", "any", front=0) if board else None
     D.wall("light_emergency", "end", front=0, y=0.0)
     _sets.plant(D, plants)
-    D.lamp(D.look["ceiling"], spacing=3.4)
-    _sets.fittings(D, pictures=2)
+    lamp = D.look["ceiling"]                                # (whoever steps out of a lift looks straight at the first one: a hanging lamp in a low corridor fills the picture)
+    D.lamp("flush_dome" if "pendant" in lamp and D.r.h < 3.2 else lamp, spacing=3.4)
+    L = max(D.r.rect[2] - D.r.rect[0], D.r.rect[3] - D.r.rect[1])
+    if L > 11:                                              # a long one: another thing on every floor
+        for what in D.rng.sample(("bookcase_low", "chair_lounge", "table_console", "bench_wood"), 2):
+            D.wall(what, "any", front=0.95, tint="cloth" if what == "chair_lounge" else "wood", **({"tint2": "wood"} if what == "chair_lounge" else {}))
+    _sets.fittings(D, pictures=2 + int(L / 8))
     D.finish()
 
 

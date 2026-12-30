@@ -270,6 +270,50 @@ class Dress:
                         best = (k, u, v, ang)
         return best and best[1:]
 
+    def hole(self, not_=(), step=0.3, h=1.0):
+        """The middle and radius of the largest circle of bare floor: clear of walls, furniture, doors' ways. not_: [(u, v, r)] left out."""
+        r = self.r
+        u0, v0, u1, v1 = r.rect
+        walls = [r.edge(e)[:2] for e in range(len(r.ring))]
+        near = [b for _, b, y0, y1, *_ in self.near if y0 < r.y + h and y1 > r.y + 0.05]
+        best = (0.0, 0.0, 0.0)
+        for i in range(1, int((u1 - u0) / step)):
+            for j in range(1, int((v1 - v0) / step)):
+                q = u0 + step * i, v0 + step * j
+                d = min(min(q[0] - u0, u1 - q[0], q[1] - v0, v1 - q[1]) + 0.3, 6.0)
+                if d <= best[2] or any(math.dist(q, n[:2]) < n[2] for n in not_) or not r.holds(q):
+                    continue
+                for b in near:
+                    d = min(d, math.hypot(max(b[0] - q[0], 0, q[0] - b[2]), max(b[1] - q[1], 0, q[1] - b[3])))
+                    if d <= best[2]:
+                        break
+                else:
+                    d = min(d, min(seg_dist(q, *w) + 0.3 for w in walls))      # (furniture may stand nearer to a wall than to other furniture)
+                    if d > best[2]:
+                        best = (*q, d)
+        return best
+
+    def fill(self, put, least=1.8, most=8):
+        """put(k, near) sets up group k near a point and says whether it did: in the largest bare place first, until none is left with
+        a radius of `least`, or `most` groups stand. What would stand in somebody's way is taken away again."""
+        clear = lambda: (lambda w: None not in w and len(set(w)) <= 1)(self._ways())
+        if not clear():
+            return 0
+        tried, n = [], 0
+        for _ in range(most * 2):
+            u, v, q = self.hole(tried)
+            if q < least or n >= most:
+                break
+            had = len(self.placed)
+            ok = put(n, (u, v))
+            if ok and not clear():
+                for p in self.placed[had:][::-1]:
+                    self.drop(p)
+                ok = False
+            n += bool(ok)
+            tried.append((u, v, 1.0 if ok else 1.4))
+        return n
+
     # ---- light, walls, windows ---------------------------------------------------------------------------
 
     def lamp(self, part, n=None, spacing=3.2, tint="metal", drop=0.0):
@@ -425,8 +469,48 @@ class Dress:
                 out.append(spot(q, high.y, 0.55))
         return out
 
+    def ceiling(self):
+        """What hangs from the ceiling, tidied: a hood that hangs in another goes, and a lamp that hangs in an air duct moves beside it."""
+        I, r = self.I, self.r
+        up = [p for p in I.placed if p["room"] is r and p["how"] == "ceiling"]
+
+        def lap(p, q, by=(0.0, 0.0)):                       # how far p, moved by (du, dv), reaches into q
+            a, b = self.box(p["part"]), self.box(q["part"])
+            if min(p["y"] + a[3], q["y"] + b[3]) - max(p["y"] + a[2], q["y"] + b[2]) < 0.02:
+                return 0.0
+            f, g = self.foot(p["part"], p["u"] + by[0], p["v"] + by[1], p["rot"]), self.foot(q["part"], q["u"], q["v"], q["rot"])
+            out = 9.0
+            for t in (math.radians(p["rot"]), math.radians(p["rot"] + 90), math.radians(q["rot"]), math.radians(q["rot"] + 90)):
+                n = math.cos(t), math.sin(t)
+                x, y = [c[0] * n[0] + c[1] * n[1] for c in f], [c[0] * n[0] + c[1] * n[1] for c in g]
+                out = min(out, min(max(x), max(y)) - max(min(x), min(y)))
+            return max(0.0, out)
+        hoods = []
+        for p in [p for p in up if "hood" in p["part"]]:
+            if any(lap(p, q) > 0.3 for q in hoods):
+                I.placed.remove(p)
+                up.remove(p)
+            else:
+                hoods.append(p)
+        ducts = [p for p in up if "duct" in p["part"]]
+        for p in up:
+            if "duct" in p["part"] or "hood" in p["part"] or not any(lap(p, d) > 0.02 for d in ducts):
+                continue
+            rest = [q for q in up if q is not p]
+            for k in range(1, 15):                          # the nearest place beside it, to either side
+                for a, s in ((a, s) for a in (0, 90) for s in (1, -1)):
+                    t = math.radians(a)
+                    d = 0.1 * k * s * math.cos(t), 0.1 * k * s * math.sin(t)
+                    if all(r.holds(c) for c in self.foot(p["part"], p["u"] + d[0], p["v"] + d[1], p["rot"])) and not any(lap(p, q, d) > 0.0 for q in rest):
+                        p["u"], p["v"] = p["u"] + d[0], p["v"] + d[1]
+                        break
+                else:
+                    continue
+                break
+
     def finish(self):
         """Call it last: while a door cannot be reached from another, the last solid piece goes."""
+        self.ceiling()
         solid = [p for p in self.placed if self.I.kit.get(p["part"]).solids and p["how"] != "ceiling"]
         gone = []
         while solid:

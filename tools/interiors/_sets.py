@@ -406,6 +406,9 @@ def washroom(D, n=2, showers=None):
     """Shared, in a house people live in: basins in a row, WC stalls, shower cabins (as many as stalls)."""
     showers = n if showers is None else showers
     D.wall("basins_pair" if D.r.area < 9 else "basins_row", "any", D.walls(blank=True), front=0.7)
+    if D.r.area > 30:                                       # a large one: a second row of basins, a stall for every 5 m2
+        D.wall("basins_row", "any", D.walls(blank=True), front=0.7)
+        n = max(n, min(8, int(D.r.area / 5)))
     s = D.wall("wc_stall_end", "corner", front=0.6, tint="steel", blank=True)
     if s:
         D._put("wc", s["u"], s["v"], s["rot"], s["y"], "floor", None, None, None, False)
@@ -425,17 +428,86 @@ def washroom(D, n=2, showers=None):
     return D.finish()
 
 
-def more(D, *groups, over=30, each=24, most=5):
-    """A room much larger than one group of furniture needs gets others of its kind, spread over its length: "talk" a round
-    table with chairs, "soft" a sofa and two chairs round a low table, "read" a table to read at, "stock" shelves back to back."""
+def group(D, what, near):
+    """One more group of furniture in a large room, as near to a point as there is place: "talk" a round table with chairs, "soft" a
+    sofa and two chairs round a low table, "read" a table to read at, "stock" shelves back to back, "eat" a set table, "fold" a table for
+    the washing with baskets, "bench" a work bench free in the room, "kept" what people keep under the house, "play" a music stand each."""
     r = D.r
-    n = min(most, math.ceil((r.area - over) / each)) if r.area > over else 0
-    if n <= 0:
+    turn = (0, 90) if r.rect[2] - r.rect[0] > r.rect[3] - r.rect[1] else (90, 0)
+    if what == "soft":
+        m = D.middle(2.6, 2.9, turn, 0.3, near)
+        if m:
+            du, dv = rot((0, -0.95), m[2])
+            p = D.spot("sofa_2", m[0] + du, m[1] + dv, m[2], tint="cloth", tint2="wood")
+            t = D.at(p, "table_coffee", 0, 1.05, tint="wood")
+            for s in (-1, 1) if t else ():
+                D.at(p, "chair_lounge", s * 0.6, 2.05, 180 - 12 * s, tint="cloth2", tint2="wood")
+            return bool(p)
+    elif what == "stock":
+        m = D.middle(1.4, 1.2, turn, 0.55, near)
+        if m:
+            for s in (-1, 1):
+                du, dv = rot((0, 0.26 * s), m[2])
+                D.spot("shelf_stock", m[0] + du, m[1] + dv, m[2] + (0 if s > 0 else 180))
+            return True
+    elif what == "read":
+        m = D.middle(2.4, 1.2, turn, 0.6, near)
+        t = D.spot("table_library", *m, tint="wood") if m else None
+        seats(D, t, "chair_library", 4, tint="leather", tint2="wood", ends=False)
+        return bool(t)
+    elif what == "eat":
+        m = D.middle(1.65, 0.92, turn, 0.66, near)
+        t = D.spot("table_dining", *m, tint="wood") if m else None
+        seats(D, t, D.look["chair"], tint="cloth2" if D.look["chair"] == "chair_dining" else "wood", tint2="wood")
+        D.on(t, D.rng.choice(("fruit_bowl", "flowers", "mug")))
+        return bool(t)
+    elif what == "fold":
+        m = D.middle(1.8, 0.9, turn, 0.75, near)
+        t = D.spot("table_laundry", *m, tint="unit") if m else None
+        D.on(t, "laundry_basket", 0.45, 0)
+        D.at(t, "laundry_cart", 1.35, 0, 90, tint="unit") if t else None
+        return bool(t)
+    elif what == "bench":
+        m = D.middle(1.8, 0.8, turn, 0.7, near)
+        t = D.spot("workbench", *m, tint="wood") if m else None
+        D.on(t, "box_carton_small", 0.55, 0)
+        D.at(t, "stool_low", -0.3, 0.62, tint="wood")
+        return bool(t)
+    elif what == "kept":                                    # boxes, a trunk, a bicycle
+        m = D.middle(1.9, 1.7, turn, 0.45, near)
+        if m:
+            for part, x, z, a in (("trunk", -0.45, -0.4, 0), ("box_carton", 0.45, -0.4, 8), ("box_carton", 0.5, 0.25, -12), ("suitcase", -0.5, 0.35, 90)):
+                du, dv = rot((x, z), m[2])
+                D.spot(part, m[0] + du, m[1] + dv, m[2] + a, tint="leather")
+            return True
+    elif what == "play":                                    # two who play together
+        m = D.middle(2.1, 1.9, turn, 0.4, near)
+        if m:
+            for x in (-0.6, 0.6):
+                du, dv = rot((x, -0.45), m[2])
+                c = D.spot("chair_stack", m[0] + du, m[1] + dv, m[2] - 12 * (1 if x > 0 else -1), tint="cloth")
+                D.at(c, "music_stand", 0, 0.85, 180)
+            return True
+    else:
+        m = D.middle(1.15, 1.15, (0,), 0.65, near)
+        t = D.spot("table_round", *m, tint="wood") if m else None
+        seats(D, t, "chair_sled", 4, tint="cloth2")
+        return bool(t)
+    return False
+
+
+def more(D, *groups, over=30, each=24, most=5, least=2.0):
+    """A room much larger than one group of furniture needs gets others of its kind (group()), spread over its length; then, where a
+    circle of bare floor of radius `least` is still left, one there."""
+    r = D.r
+    if r.area <= over:
         return
+    n = min(most, math.ceil((r.area - over) / each))
     u0, v0, u1, v1 = r.rect
     W, H = u1 - u0, v1 - v0
     nu = max(1, min(n, round(math.sqrt(n * W / H))))
     nv = math.ceil(n / nu)
+
     def clear():
         w = D._ways()
         return None not in w and len(set(w)) <= 1
@@ -443,34 +515,11 @@ def more(D, *groups, over=30, each=24, most=5):
         return
     for k in range(n):
         had = len(D.placed)
-        near = (u0 + W * (k % nu + 0.5) / nu, v0 + H * (k // nu + 0.5) / nv)
-        what = groups[k % len(groups)]
-        turn = (0, 90) if W > H else (90, 0)
-        if what == "soft":
-            m = D.middle(2.6, 2.9, turn, 0.3, near)
-            if m:
-                du, dv = rot((0, -0.95), m[2])
-                p = D.spot("sofa_2", m[0] + du, m[1] + dv, m[2], tint="cloth", tint2="wood")
-                t = D.at(p, "table_coffee", 0, 1.05, tint="wood")
-                for s in (-1, 1) if t else ():
-                    D.at(p, "chair_lounge", s * 0.6, 2.05, 180 - 12 * s, tint="cloth2", tint2="wood")
-        elif what == "stock":
-            m = D.middle(1.4, 1.2, turn, 0.55, near)
-            if m:
-                for s in (-1, 1):
-                    du, dv = rot((0, 0.26 * s), m[2])
-                    D.spot("shelf_stock", m[0] + du, m[1] + dv, m[2] + (0 if s > 0 else 180))
-        elif what == "read":
-            m = D.middle(2.4, 1.2, turn, 0.6, near)
-            t = D.spot("table_library", *m, tint="wood") if m else None
-            seats(D, t, "chair_library", 4, tint="leather", tint2="wood", ends=False)
-        else:
-            m = D.middle(1.15, 1.15, (0,), 0.65, near)
-            t = D.spot("table_round", *m, tint="wood") if m else None
-            seats(D, t, "chair_sled", 4, tint="cloth2")
+        group(D, groups[k % len(groups)], (u0 + W * (k % nu + 0.5) / nu, v0 + H * (k // nu + 0.5) / nv))
         if len(D.placed) > had and not clear():              # it would stand in somebody's way: then none of it
             for p in D.placed[had:][::-1]:
                 D.drop(p)
+    D.fill(lambda k, near: group(D, groups[(k + n) % len(groups)], near) or group(D, groups[(k + n + 1) % len(groups)], near), least, 2 + int(r.area / 25))
 
 
 def bedroom(D, guest=False, fire=None):
@@ -585,8 +634,19 @@ def common(D, fire=None, piano=False):
         p = D.wall("piano_upright", "mid", D.walls(blank=True), front=0.8, tint="wood2")
         D.at(p, "piano_bench", 0, 0.85, tint="leather") if p else None
     D.wall("noticeboard_large" if r.area > 18 else "noticeboard", "any", front=0, tint="wood")
-    s = D.wall("sofa_3", "mid", front=0.8, tint="cloth")
-    if s:
+    way = D.rng.randrange(4)                                # neighbours' rooms are the same in size: how one is set up goes by the house
+    s = D.wall("sofa_3" if way < 3 else "sofa_2", ("mid", "corner", "mid", "corner")[way], front=0.8, tint="cloth")
+    if s and way == 1:                                      # sofas side by side to the screen, a low table each
+        D.at(s, "table_coffee", 0, 1.05, tint="wood")
+        q = D.beside(s, "sofa_2", 1, gap=0.35, tint="cloth2") or D.beside(s, "sofa_2", -1, gap=0.35, tint="cloth2")
+        D.at(q, "table_side", 0, 0.95, tint="wood") if q else None
+        D.at(s, L["armchair"], 0.2, 2.5, 170, tint="cloth2", tint2="wood")
+    elif s and way == 3:                                    # easy chairs in a ring round a rug
+        D.at(s, "rug_round", 0, 1.5, tint="rug", tint2="rug2")
+        D.at(s, "table_coffee", 0, 1.35, tint="wood")
+        for x, z, a in ((1.55, 0.95, -70), (-1.55, 0.95, 70), (0.75, 2.6, 195), (-0.75, 2.6, 165)):
+            D.at(s, "chair_lounge", x, z, a, tint="cloth2", tint2="wood")
+    elif s:
         D.at(s, "rug_large", 0, 1.35, tint="rug", tint2="rug2")
         t = D.at(s, "table_coffee", 0, 1.05, tint="wood")
         D.on(t, "books_pile", 0.3, 0)
@@ -599,12 +659,14 @@ def common(D, fire=None, piano=False):
     D.on(v, "monitor", 0, 0.2) if v else None
     if r.area > 20:
         m = D.middle(1.15, 1.15, margin=0.65)
-        if m:
+        if way == 2:                                        # a long table to work at instead of the round one
+            group(D, "read", ((r.rect[0] + r.rect[2]) / 2, (r.rect[1] + r.rect[3]) / 2))
+        elif m:
             t = D.spot("table_round", *m, tint="wood")
             seats(D, t, "chair_windsor", 4, tint="wood")
             D.on(t, "books_pile", 0.2, 0.1) if t else None
-    shelves(D, 2, "bookcase_wide")
-    D.wall("bin_recycling" if r.area > 24 else "bin_swing", "corner", front=0)
+    shelves(D, 2 if way != 2 else 3, "bookcase_wide" if way % 2 == 0 else "bookcase_low")
+    D.wall("bin_swing", "corner", front=0)
     plant(D, 2)
     more(D, "soft", "talk", over=45)
     D.lamp(L["ceiling"], n=2 if r.area > 18 else 1)
@@ -612,9 +674,9 @@ def common(D, fire=None, piano=False):
     return D.finish()
 
 
-def shared_kitchen(D, seats_=8):
+def shared_kitchen(D, seats_=8, runs=2):
     L = D.look
-    for k in range(2):
+    for k in range(runs):
         run = D.wall("kitchen_run" if D.r.area > 14 else "kitchen_run_small", "corner", D.walls(blank=True), front=0.8, tint="unit", tint2="top") or D.wall("kitchen_run_small", "corner", D.walls(blank=True), front=0.8, tint="unit", tint2="top")
     if not run:
         D.wall("fridge", "any", front=0.6)
@@ -624,6 +686,7 @@ def shared_kitchen(D, seats_=8):
     D.wall("clock_wall", "any", front=0, tint="frame")
     D.wall("shelf_wall", "any", y=1.5, front=0, tint="wood")
     D.wall("extinguisher", "any", front=0)
+    more(D, "eat", "talk", over=34)
     D.lamp("strip_light" if D.r.h < 2.5 else "pendant_school", n=2)
     fittings(D, curtains="roller", pictures=0)
     return D.finish()
@@ -644,6 +707,7 @@ def laundry(D, n=3):
     D.wall("chair_folding", "any", front=0.2)
     D.wall("broom_set", "corner", front=0)
     D.wall("shelf_wall", "any", y=1.5, front=0, tint="wood")
+    more(D, "fold", "stock", over=26, each=30)
     D.lamp("strip_light" if D.r.h < 2.6 else "flush_dome", n=1 if D.r.area < 14 else 2)
     fittings(D, curtains="none", pictures=0, radiators=False)
     return D.finish()
@@ -664,6 +728,7 @@ def cellar(D):
             D.wall(part, "any", front=0)
     D.wall("panel_electric", "any", front=0) if D.r.h > 2.7 else None
     D.wall("pipe_riser", "corner", front=0) if D.r.h > 2.7 else None
+    more(D, "kept", "bench", "stock", over=26, each=26)
     D.lamp("bulb_bare" if D.r.h < 2.5 else "pendant_school", n=1 if D.r.area < 14 else 2)
     fittings(D, curtains="none", pictures=0, radiators=False)
     return D.finish()
@@ -716,6 +781,16 @@ def hall(D, seat=True, board=False, runner=True, letters=False, coats=True):
         long = v1 - v0 > u1 - u0
         m = D.middle(0.8, 2.75, (0,) if long else (90,), step=0.1)
         D.spot("rug_runner", *m, tint="rug", tint2="rug2") if m else None
+    L = max(r.rect[2] - r.rect[0], r.rect[3] - r.rect[1])
+    if L > 11 and not coats:                                # a long way past many doors: something to see every few metres, another thing on every floor
+        way = D.rng.sample(("noticeboard", "bookcase_low", "plant_floor", "chair_lounge", "table_console", "coat_hooks"), 4)
+        for i in range(int(L / 5)):
+            what = way[i % 4]
+            wide = min(r.rect[2] - r.rect[0], r.rect[3] - r.rect[1])
+            if what in ("noticeboard", "coat_hooks") or wide > 1.45:
+                D.wall(what, "any", front=0 if what == "noticeboard" else 0.9 if wide > 1.45 else 0.3, tint="cloth" if what == "chair_lounge" else "wood", **({"tint2": "wood"} if what == "chair_lounge" else {}))
+        D.pictures(int(L / 7))
+    more(D, "soft", over=34, each=40, least=2.2)            # (a hall as large as a room: somewhere to sit down)
     D.lamp("pendant_lantern" if r.h > 4.2 else D.look.get("hall_lamp", "pendant_globe") if r.h > 2.9 else "flush_dome", spacing=3.4)
     fittings(D, curtains="none", pictures=2 if r.area > 6 else 1)
     return D.finish()
@@ -894,11 +969,12 @@ def music(D, piano="piano_grand", fire=None):
         D.at(p, "piano_bench", 0, 0.85, tint="leather") if p else None
     for _ in range(3):
         D.wall("music_stand", "any", front=0.4)
-    for _ in range(4):
+    for _ in range(2 if D.r.area > 16 else 4):              # (in a larger room they stand where one plays: "play")
         D.wall("chair_stack", "any", front=0.4, tint="cloth")
     for x in ("guitar", "guitar", "speaker_floor"):
         D.wall(x, "corner", front=0)
     shelves(D, 1, "bookcase_low")
+    more(D, "play", "soft", over=16, each=22, least=1.6)
     D.lamp(D.look["ceiling"], n=1 if D.r.area < 20 else 2)
     fittings(D, pictures=2)
     return D.finish()
@@ -925,6 +1001,7 @@ def copy_corner(D):
     D.wall("kitchenette", "any", front=0.6, tint="unit", tint2="top") if D.r.area > 5 else None
     D.wall("shelf_wall", "any", y=1.6, front=0, tint="wood")
     D.wall("bin_waste", "corner", front=0)
+    more(D, "bench", "stock", over=22)
     D.lamp("flush_dome", n=1)
     fittings(D, curtains="slats", pictures=0)
     return D.finish()

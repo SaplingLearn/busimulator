@@ -933,6 +933,7 @@ def back_kitchen(D):
     big_kitchen(D)
     for p in D.I.placed[n:]:                                 # its heaviest pieces in the light make
         p["part"] = {"rack_dishes": "fw_rack", "flats_pots": "fw_pots", "duct_round": "fw_duct"}.get(p["part"], p["part"])
+    D.ceiling()                                              # that duct hangs higher: no lamp in it either
 
 
 SHOPS = {f.__name__: f for f in (coffee, donuts, bubble_tea, bubble_tea_ices, sushi, seafood_house, seafood_boil, thai, pasta, viet, korean_grill, halal_grill, taqueria, taco_bar, cantina, chicken, fiery, southern, pho, pizza, pizzeria, subs, bowls, burritos,

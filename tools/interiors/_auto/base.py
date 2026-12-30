@@ -24,6 +24,7 @@ from .._facade import _inside
 from .._dress import Dress
 from . import geo
 from .looks import LOOK
+from .fill import fill
 
 DAY = 0.45                     # less glass than this seen from the middle of a room (_daylight): lamps on by day
 T = 0.06                       # half of a partition's thickness
@@ -747,6 +748,7 @@ class Plan:
         u0, v0, u1, v1 = c.room.rect
         D = Room(self.I, c.room, self.b.rng(f"{c.use} {round(u1 - u0)} {round(v1 - v0)} {round(u0)} {round(v0)}"), look, c)
         U["fn"](self, D, c, **c.o.get("with", {}))
+        fill(self, D, c)
         gone = D.finish()
         if gone:
             self.I.__dict__.setdefault("gone", []).append((c.room.name, gone))
