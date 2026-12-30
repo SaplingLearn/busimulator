@@ -4,7 +4,7 @@
 // Has to listen before src/passport-book.js does (both take the keys on their way down): src/main.js makes it first.
 import { cue } from './sound-cue.js';
 export const WORD = 'protoboston';
-const PAUSE = 2000; // ms between two letters
+const PAUSE = 4000; // ms between two letters
 
 export function createCheat({ player, target = globalThis, now = () => performance.now(), again = (e) => target.dispatchEvent(new KeyboardEvent('keydown', { code: e.code, key: e.key, shiftKey: !e.shiftKey, bubbles: true, cancelable: true })) }) {
   let n = 0, at = 0, first = null, own = false;

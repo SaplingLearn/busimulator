@@ -194,6 +194,7 @@ export function createDayNight(ctx) {
   function planShadow(dir, camera) {
     const map = renderer.shadowMap, e = camera.matrixWorld.elements;
     kept.now = false; mapDrawn = false;
+    if (!shadowsOn) { map.autoUpdate = map.needsUpdate = false; key.shadow.intensity = 0; return; }
     map.autoUpdate = every <= 1 || frozen;
     if (map.autoUpdate) { age = Infinity; return; }
     eye.set(e[12], e[13], e[14]); viewDir.set(-e[8], -e[9], -e[10]).normalize();
@@ -249,7 +250,7 @@ export function createDayNight(ctx) {
   if (drawMap) renderer.shadowMap.render = function (lights, s, camera) {
     const info = renderer.info.render, calls = info.calls, triangles = info.triangles, drawn = this.autoUpdate || this.needsUpdate;
     if (still && drawn && lights.length && this.enabled) drawInTwo(this, lights, s, camera); else drawMap.call(this, lights, s, camera);
-    if (!lights.length || !this.enabled) return;
+    if (!lights.length || !this.enabled || !shadowsOn) return;
     if (drawn) mapDrawn = true;
     kept.now = !mapDrawn;
     if (drawn) { kept.calls = info.calls - calls; kept.triangles = info.triangles - triangles; }
@@ -268,8 +269,10 @@ export function createDayNight(ctx) {
   let speedIx = clock.rate === 0 ? 2 : clock.rate === SPEED_FAST ? 1 : 0;
   function setShadows(on) {
     shadowsOn = on; age = Infinity;
-    renderer.shadowMap.enabled = on;
-    key.castShadow = on;
+    renderer.shadowMap.unseen = !on; // whoever has a shadow of his own for want of the sun's looks at this
+    if (renderer.shadowMap.enabled) return; // every shader stays as it is: without that light throwing one, all hundred would be made anew, half a minute on a small graphics chip
+    if (!on) return;
+    renderer.shadowMap.enabled = key.castShadow = true; // begun with ?shadows=0
     scene.traverse((o) => { if (o.material && o.receiveShadow) for (const m of [o.material].flat()) m.needsUpdate = true; });
   }
   const typing = (t) => t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));

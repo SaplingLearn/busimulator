@@ -154,6 +154,8 @@ export function createDriving(ctx, { traffic, people = null }) {
     else if (S && !W) { if (v > 0.05) { slow(DRIVE.brake); braking = true; } else v = Math.max(-DRIVE.back, v - DRIVE.pushBack * dt); }
     else slow(DRIVE.roll + Math.abs(v) * 0.09);
 
+    api.gas = (W && !S && v0 > -0.05) || (S && !W && v0 <= 0.05) ? 1 : 0; api.hard = quick; api.hand = hand && v0 !== 0; api.brake = braking && !hand ? 1 : 0;
+
     // the front wheels
     const most = Math.min(DRIVE.lock, Math.atan((base * DRIVE.grip) / Math.max(1, v * v))), want = side * most;
     steer += clamp(want - steer, -(side ? DRIVE.steerRate : DRIVE.steerBack) * dt * 0.5, (side ? DRIVE.steerRate : DRIVE.steerBack) * dt * 0.5); steer = clamp(steer, -DRIVE.lock, DRIVE.lock);
@@ -260,7 +262,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     const B = BODIES[park.body[i]]; k = i; front = B.wheels[0].u; rear = B.wheels[1].u; base = front - rear;
     if (!homes.has(i)) homes.set(i, { x: park.x[i], z: park.z[i], h: park.h[i], y: ground(park.x[i], park.z[i], P.pos.y), slope: park.py[i], steer: park.steer[i] });
     mine.k = i; put(park.x[i], park.z[i], park.h[i]); mine.v = 0; mine.hl = park.hl[i]; mine.hw = park.hw[i]; mine.y = ground(mine.x, mine.z, P.pos.y); mine.dip = mine.lean = 0; mine.slope = park.py[i]; mine.roll = 0; mine.driver = false;
-    steer = park.steer[i]; acc = dipV = leanV = kick = heldT = noteT = 0; wantOut = false; mine.on = true; D.take(i);
+    api.gas = api.brake = 0; api.hand = api.hard = false; steer = park.steer[i]; acc = dipV = leanV = kick = heldT = noteT = 0; wantOut = false; mine.on = true; D.take(i);
     stand(1); P.pos.set(mine.x, mine.y, mine.z); P.vel.set(0, 0); P.yaw = mine.h; zoomWas = P.zoom; P.zoom = Math.max(P.zoom, DRIVE.boom); api.turn = 0;
   }
   /** Free ground for somebody at (x, z), who comes from the car's side at (sx, sz)? */
@@ -337,7 +339,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   }
 
   const api = {
-    get on() { return mine.on; }, keys: new Set(['Space']), eye: DRIVE.eye, turn: 0,
+    get on() { return mine.on; }, keys: new Set(['Space']), eye: DRIVE.eye, turn: 0, gas: 0, brake: 0, hand: false, hard: false, // (what the pedals do: src/sound.js)
     get h() { return mine.h; }, /** m/s; also what he would drive if nobody stood there: those go out of the way. */ get v() { return Math.abs(mine.v) < Math.abs(wish) ? wish : mine.v; }, get hl() { return mine.hl; }, get hw() { return mine.hw; }, get y() { return mine.y; }, get k() { return mine.k; }, get steer() { return steer; },
     get hint() { return noteT > 0 ? note : !wantOut && Math.abs(mine.v) < 0.3 ? HINT_OUT : ''; },
     press() { wantOut = true; heldT = 0; }, step, leave, rescue,

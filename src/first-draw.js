@@ -20,7 +20,7 @@ const wait = (ms) => new Promise((ok) => { if (ms || !channel) setTimeout(ok, ms
  *          drawn with; false: it gave up, the driver is still busy. Call it whenever new ones may have come and leave it to
  *          run beside other work; who waits for it gives `tell`
  */
-export function createFirstDraw(renderer, like, { now = () => performance.now(), pause = wait } = {}) {
+export function createFirstDraw(renderer, like, { now = () => performance.now(), pause = wait, patient = null } = {}) {
   const seen = new WeakSet(), gl = renderer.getContext();
   let run = null, say = null, done = 0, began = 0, last = 0;
   const ready = (p) => p.program && !seen.has(p) && (p.isReady?.() ?? true);
@@ -31,7 +31,7 @@ export function createFirstDraw(renderer, like, { now = () => performance.now(),
     while (fence || renderer.info.programs.some((p) => p.program && !seen.has(p))) {
       if (!fence) { // one at a time: whatever is asked of the driver meanwhile would wait for the shader it is at
         const p = renderer.info.programs.find(ready);
-        if (p) {
+        if (p && (patient?.take() ?? true)) { // (src/patient-programs.js: nothing else is handed over until these are drawn)
           seen.add(p);
           const was = renderer.getRenderTarget();
           renderer.setRenderTarget(small);
@@ -40,7 +40,7 @@ export function createFirstDraw(renderer, like, { now = () => performance.now(),
           gl.flush();
           renderer.resetState(); // three.js knows nothing of what was set here
           renderer.setRenderTarget(was);
-        }
+        } else if (!p) patient?.give(); // all that are ready are drawn: the next few
       }
       await pause(looks++ < 4 ? 0 : PAUSE);
       if (gl.isContextLost()) { given = true; break; }
@@ -49,6 +49,7 @@ export function createFirstDraw(renderer, like, { now = () => performance.now(),
       if (t - last > STILL * 1000 || t - began > MOST * 1000) { given = true; break; }
     }
     if (fence) gl.deleteSync(fence);
+    patient?.give();
     small.dispose();
     run = null;
     return !given;

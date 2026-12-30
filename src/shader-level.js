@@ -27,6 +27,10 @@ const defines = () => `#define LOOK_LEVEL ${shaderLevel.value}\n#define LOOK_F $
 const plain = (m) => m.isMeshDepthMaterial || m.isMeshDistanceMaterial || m.isRawShaderMaterial;
 
 const made = new Set(); // WeakRefs of the materials that have a program
+// A third of all shaders never asks for the level: those keep the program they have (a new one of the same text takes the driver as long as any other).
+const same = new WeakMap(); // material -> the level its first program was made at
+const WORDS = /\b(LOOK_LEVEL|LOOK_F|SURF_LEVEL|GLASS_LEVEL)\b/, INCLUDE = /^[ \t]*#include +<([\w\d./]+)>/gm;
+const asks = (text, deep = 0) => WORDS.test(text) || (deep < 6 && [...text.matchAll(INCLUDE)].some((m) => asks(THREE.ShaderChunk[m[1]] ?? '', deep + 1)));
 const known = new WeakSet(), OWN = Symbol('onBeforeCompile'), KEY = Symbol('cacheKey'), WRAP = Symbol('wrapped');
 const nothing = THREE.Material.prototype.onBeforeCompile;
 Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
@@ -37,7 +41,7 @@ Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
     return m[WRAP] ??= (sh, renderer) => {
       own.call(m, sh, renderer);
       if (plain(m)) return;
-      if (!known.has(m)) { known.add(m); made.add(new WeakRef(m)); }
+      if (!known.has(m)) { known.add(m); if (asks(sh.vertexShader) || asks(sh.fragmentShader)) made.add(new WeakRef(m)); else same.set(m, shaderLevel.value); }
       for (const k of ['vertexShader', 'fragmentShader']) if (!sh[k].startsWith('#define LOOK_LEVEL')) sh[k] = defines() + sh[k];
     };
   },
@@ -47,7 +51,7 @@ Object.defineProperty(THREE.Material.prototype, 'customProgramCacheKey', {
   set(f) { this[KEY] = f; },
   get() {
     const m = this, key = m[KEY];
-    return () => { const own = key ? key.call(m) : (m[OWN] ?? nothing).toString(); return plain(m) ? own : `${shaderLevel.value}/${own}`; };
+    return () => { const own = key ? key.call(m) : (m[OWN] ?? nothing).toString(); return plain(m) ? own : `${same.get(m) ?? shaderLevel.value}/${own}`; };
   },
 });
 
@@ -67,14 +71,15 @@ function samples(root) {
 }
 
 let turn = 0;
-/** steps: [root, compile(object)] pairs; compile has the renderer make the programs of one object, for the target it is drawn to. */
-export async function changeShaderLevel(n, renderer, steps, patience = 60_000) {
-  const mine = ++turn, was = shaderLevel.value, waiting = new Set(), rest = () => new Promise((ok) => { setTimeout(ok, 16); });
+/** quiet(): is the driver at none just now (src/patient-programs.js)? A question asked meanwhile would wait for that one.
+ *  steps: [root, compile(object)] pairs; compile has the renderer make the programs of one object, for the target it is drawn to. */
+export async function changeShaderLevel(n, renderer, steps, { patience = 60_000, pause = 16, quiet = () => true, tell = null } = {}) {
+  const mine = ++turn, was = shaderLevel.value, waiting = new Set(), rest = () => new Promise((ok) => { setTimeout(ok, pause); });
   if (n === was) return true;
   // three.js keeps every program a material has had: each is made to ask for its new one, then given its old one back
   for (const [root, compile] of steps) for (const o of samples(root)) {
     const mats = Array.isArray(o.material) ? o.material : [o.material];
-    if (!mats.some((m) => known.has(m) && !plain(m))) continue;
+    if (!mats.some((m) => known.has(m) && !same.has(m) && !plain(m))) continue;
     const again = () => { for (const m of mats) m.needsUpdate = true; };
     shaderLevel.value = n; again();
     try { compile(o); for (const m of mats) { const p = renderer.properties.get(m).currentProgram; if (p) waiting.add(p); } } finally { shaderLevel.value = was; again(); }
@@ -83,8 +88,10 @@ export async function changeShaderLevel(n, renderer, steps, patience = 60_000) {
   }
   // One a turn: the first question to a program waits for the driver where it cannot say whether it is ready (no KHR_parallel_shader_compile,
   // then isReady() is always true), and even for a ready one it takes a moment. All in one picture would be the stop this is to avoid.
+  const all = waiting.size;
   for (const end = performance.now() + patience; waiting.size && performance.now() < end;) {
-    for (const p of waiting) if (p.isReady()) { waiting.delete(p); p.getUniforms(); break; }
+    if (quiet()) for (const p of waiting) if (p.isReady()) { waiting.delete(p); p.getUniforms(); break; }
+    if (tell) { let n = all; for (const p of waiting) n -= p.isReady() ? 0.1 : 1; tell(n, all); } // (being made is what takes long, not being asked)
     await rest();
     if (mine !== turn) return false;
   }

@@ -221,7 +221,7 @@ export async function createPeople(ctx) {
     // ---- shadows: the sun's when the shadow map is on, and a faint blob under the feet; larger blobs when it is off ----
     if ((shadowCheck -= dt) <= 0) {
       shadowCheck = 0.5;
-      const on = !!c.renderer?.shadowMap?.enabled;
+      const on = !!c.renderer?.shadowMap?.enabled && !c.renderer.shadowMap.unseen;
       if (on !== shadowsOn) applyShadows(on);
     }
 

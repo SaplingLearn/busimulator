@@ -18,6 +18,7 @@ import { personGeometry } from './character.js';
 import { loadCollision } from './collision.js';
 import { createPlayer } from './player.js';
 import { createCheat } from './cheat.js';
+import { patientPrograms } from './patient-programs.js';
 import { transitClock } from './transit.js';
 import { startFirst, startRest } from './world-start.js';
 import { breathe, inSteps, setBreath } from './baked.js';
@@ -130,6 +131,7 @@ watchUploads();
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.info.autoReset = false;
 standInForMultiDraw(renderer);
+const patient = patientPrograms(renderer.getContext()); // before the first shader: Firefox cannot say whether one is ready
 setMaxTextureSize(renderer.capabilities.maxTextureSize);
 renderer.debug.checkShaderErrors = import.meta.env.DEV; // reading a program's log waits for the driver
 
@@ -309,7 +311,7 @@ const touch = unasked ? null : createTouch({ player, canvas, shut: () => !playin
  * driver makes them beside the work that goes on here), then it joins.
  */
 const waiting = [];
-const firstDraw = whole ? null : createFirstDraw(renderer, target); // src/first-draw.js: every shader once, before the player is in
+const firstDraw = whole ? null : createFirstDraw(renderer, target, { patient }); // src/first-draw.js: every shader once, before the player is in
 function askShaders(o) {
   const was = renderer.getRenderTarget();
   renderer.setRenderTarget(target); // the program depends on where it draws
@@ -392,11 +394,15 @@ function holdBack() {
 const patience = (s) => new Promise((ok) => { setTimeout(ok, s * 1000); });
 let turn = 0, drawn = null;
 const nextPicture = () => new Promise((ok) => { drawn = ok; });
+// Firefox draws in a process of its own: the page is through with a picture long before that, sends ever more, and then stands still until all of it is
+// done. So the pictures behind the loading screen wait for it, and holdBack() sees how long one really took.
+let held = false;
+async function through() { if (!patient) return; held = true; await patient.through(); held = false; }
 async function settle() {
   ctx.settling = true; // what comes near him is set up one after the other (src/happenings/index.js), the close tiers too: not all of it in the first picture
   const tiers = [buildings.close, systems.streets?.tier].filter(Boolean), usual = tiers.map((t) => [t.tune.budgetMs, t.tune.budgetQuads]);
   for (const t of tiers) { t.last.setFromMatrixPosition(camera.matrixWorld); t.tune.budgetMs = 8; t.tune.budgetQuads = 40_000; }
-  const picture = async () => { firstDraw(); await nextPicture(); }; // (shaders that only now came up are drawn with beside the pictures)
+  const picture = async () => { firstDraw(); await nextPicture(); await through(); }; // (shaders that only now came up are drawn with beside the pictures)
   while (more()) await picture();
   dayNight.stillAgain(); mark('sent');
   const wide = 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), turns = screen.asked() ? Math.min(SETTLE.turns, Math.max(3, Math.ceil((2 * Math.PI) / (wide * 0.95)))) : SETTLE.turns;
@@ -464,10 +470,39 @@ function setQuality(name, explicit) {
   if (explicit) { quality.source = 'chosen'; store.set(name); store.set(chipOf(gpu), QUALITY_CHIP_KEY); }
   quality.slow = 0; quality.settle = AUTO_SETTLE;
   steady?.reset(); if (steady) steady.changed = false;
+  if (playing && !unasked && firstDraw) { remake(name, explicit); return; }
   resize();
   applyQuality();
   const compile = (o) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile(o, camera, scene); renderer.setRenderTarget(was); };
   changeShaderLevel(levelOf(name), renderer, [[scene, compile], ...(systems.interiors?.shaderSteps() ?? [])]); // the pictures go on with the old ones until the driver has the new ones ready
+}
+/**
+ * The same in the running game, behind a page that says so (#changing in play.html): other shaders take a small graphics chip
+ * half a minute, and no picture can be drawn meanwhile. The page itself goes on, for nothing here waits for the driver.
+ */
+let changing = 0;
+async function remake(name, explicit) {
+  const mine = ++changing, page = document.getElementById('changing'), bar = document.getElementById('changing-fill'), began = performance.now(), current = () => mine === changing;
+  const part = (n, all) => { if (current()) bar.style.width = `${Math.round(100 * Math.min(1, n / Math.max(1, all)))}%`; };
+  page.firstElementChild.textContent = explicit ? `Changing the graphics to ${name}` : 'Making the game run smoother';
+  bar.style.width = '0%'; page.hidden = false;
+  const turned = () => new Promise((ok) => { const late = setTimeout(ok, 250); requestAnimationFrame(() => setTimeout(() => { clearTimeout(late); ok(); })); }); // (a hidden page gets no pictures)
+  try {
+    await turned(); await turned(); // it is on the screen before anything heavy begins
+    if (!current()) return;
+    resize(); applyQuality();
+    const compile = (o) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile(o, camera, scene); renderer.setRenderTarget(was); };
+    await changeShaderLevel(levelOf(name), renderer, [[scene, compile], ...(systems.interiors?.shaderSteps() ?? [])], { pause: 0, quiet: () => !patient?.open, tell: (n, all) => part(n * 0.85, all) });
+    if (!current()) return;
+    let from = -1; await firstDraw((n, all) => { if (from < 0) from = n - 1; part(0.85 + 0.15 * (n - from) / Math.max(1, all - from), 1); });
+    if (!current()) return;
+    dayNight.stillAgain();
+    await new Promise((ok) => { setTimeout(ok, Math.max(0, 350 - (performance.now() - began))); }); // no flash
+  } catch (err) { console.warn('[quality]', err); }
+  if (!current()) return;
+  changing = 0; last = performance.now(); // (the time behind it did not pass in the game)
+  await nextPicture();
+  if (!changing) page.hidden = true;
 }
 /** Fewer or more pixels, details nearer or further: what src/steady.js decided. Before a picture, never after: resize() empties the canvas. */
 function keepSteady() { steady.changed = false; resize(); setReach(reach); }
@@ -542,6 +577,7 @@ const most = params.has('bench') ? 0 : Number(params.get('fps') ?? 60), due = st
 let last = performance.now(), acc = 0, n = 0, firstFrame = true, atMenu = !!menu; // (its view: src/menu.js)
 function tick(now) {
   requestAnimationFrame(tick); // first: whatever goes wrong in one picture, the next one comes
+  if (changing || held) { last = now; return; } // another quality is being made ready; the graphics are behind
   if (!due(now)) return;
   const began = performance.now();
   bench?.begin(began);
