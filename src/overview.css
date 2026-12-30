@@ -1,75 +1,67 @@
-/* The view from above (src/overview.js): the button, the signs, the card. Colours and shapes of the start menu (play.html). */
-#overview, #overview-button { --ink: #17251f; --green: #1d6b45; --glass: rgba(16, 30, 25, .72); font: 600 15px/1.2 Overpass, system-ui, sans-serif; }
-#overview button, #overview-button { font: inherit; border: 0; cursor: pointer; }
-#overview-button { position: fixed; z-index: 4; right: 12px; bottom: var(--foot, 44px); display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 3px 10px 0 13px; color: #fff; background: var(--glass); border-radius: 8px; }
-#overview-button:hover { background: rgba(16, 30, 25, .9); }
-#overview-button svg { width: 20px; height: 20px; margin-top: -3px; }
-#overview-button kbd, #overview kbd { padding: 3px 7px 1px; font: inherit; font-size: 13px; color: var(--ink); background: #fff; border-radius: 4px; }
-#overview-button:focus-visible, #overview button:focus-visible { outline: 3px solid #f3c33c; outline-offset: 2px; }
+/* The view from above (src/overview.js): the button, the signs, the card. Measures and colours: src/ui.css. A sign is a dark soft plate like everything that
+   lies on the picture alone; white: chosen, or oneself; lamplight: something is on; green: yours already, or the way there; blue: bicycles. */
+#overview, #overview-button { font: 500 var(--ui-em)/1.3 var(--ui-font); }
+#overview button, #overview-button { font: inherit; color: inherit; border: 0; cursor: pointer; transition: background var(--ui-time) var(--ui-ease); }
+#overview-button { position: fixed; z-index: 4; right: 12px; bottom: var(--foot, 44px); display: flex; align-items: center; gap: .6em; padding: .45em .6em .45em 1em; font-weight: 700 !important; color: var(--ui-ink) !important; background: var(--ui-sheet); border-radius: var(--ui-round); }
+#overview-button:hover, #overview .zoom button:hover { background: rgba(var(--ui-dark), .92); }
+#overview-button svg { width: 1.25em; height: 1.25em; }
+#overview-button kbd, #overview kbd { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 2em; padding: .28em .6em; font: inherit; font-size: .82em; font-weight: 700; line-height: 1.15; background: var(--ui-soft); border-radius: var(--ui-round-in); }
+#overview-button:focus-visible, #overview button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 body:has(#loading:not([hidden])) #overview-button, body:has(#passport:not([hidden])) #overview-button { display: none; }
 body:has(#overview:not([hidden])) :is(#hint, #say, #errand, #found) { display: none; }
 body:has(#overview:not([hidden])) #credit { z-index: 4; }
 
-#overview { position: fixed; inset: 0; z-index: 3; overflow: hidden; color: #fff; outline: none; user-select: none; -webkit-user-select: none; }
+#overview { position: fixed; inset: 0; z-index: 3; overflow: hidden; color: var(--ui-ink); outline: none; user-select: none; -webkit-user-select: none; }
 #overview .ground { position: absolute; inset: 0; touch-action: none; cursor: grab; }
 #overview .ground.on { cursor: pointer; }
 #overview .ground.held { cursor: grabbing; }
 #overview .signs { position: absolute; inset: 0; pointer-events: none; transition: opacity .25s; }
 #overview.flies .signs, #overview.flies .card, #overview.flies .tell, #overview.flies .zoom { opacity: 0; visibility: hidden; }
 
-/* a sign stands with its foot on the place; .dot: only its ring is drawn */
-#overview .sign { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 3px 9px 0; white-space: nowrap; color: var(--ink); background: #fff; border-radius: 5px; box-shadow: 0 1px 5px rgba(10, 25, 18, .4); pointer-events: auto; }
+/* a sign stands with its foot on the place; .dot: only its ring is drawn (the sizes in px: src/overview.js counts with them) */
+#overview .sign { --plate: rgba(var(--ui-dark), .84); --mark: #fff; position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 11px; font-size: 15px; font-weight: 700; line-height: 1.2; white-space: nowrap; color: var(--ui-ink); background: var(--plate); border-radius: 13px; pointer-events: auto; }
 #overview .sign[hidden] { display: none; }
-#overview .sign::after { content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: #fff; }
-#overview .sign i { flex: none; box-sizing: border-box; width: 14px; height: 14px; margin-top: -3px; border: 4px solid var(--green); border-radius: 50%; background: #fff; }
-#overview .sign:hover, #overview .sign.on { background: #cfe3d6; z-index: 2; }
-#overview .sign:is(:hover, .on)::after { border-top-color: #cfe3d6; }
+#overview .sign::after { content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: var(--plate); }
+#overview .sign i { flex: none; box-sizing: border-box; width: 11px; height: 11px; border: 3px solid var(--mark); border-radius: 50%; }
+#overview .sign:is(:hover, .on) { --plate: #fff; color: var(--ui-play-ink); z-index: 2; } #overview .sign:not(.dot):is(:hover, .on) { --mark: var(--ui-play-ink); }
 #overview .sign:focus-visible { z-index: 3; }
 #overview .building i { display: none; }
 #overview .building.plain { font-weight: 500; }
-#overview .event { background: #f3c33c; } #overview .event::after { border-top-color: #f3c33c; }
-#overview .event i { width: 13px; height: 13px; border: 0; border-radius: 0; background: var(--ink); clip-path: polygon(50% 0, 62% 35%, 98% 35%, 69% 57%, 80% 92%, 50% 71%, 20% 92%, 31% 57%, 2% 35%, 38% 35%); }
-#overview :is(.errand, .next) { color: #fff; background: var(--green); } #overview :is(.errand, .next)::after { border-top-color: var(--green); }
-#overview :is(.errand, .next) i { width: 11px; height: 14px; border: 0; border-radius: 0; background: #fff; clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); }
-#overview :is(.errand, .next):is(:hover, .on) { background: #14502f; } #overview :is(.errand, .next):is(:hover, .on)::after { border-top-color: #14502f; }
-#overview .you { color: #fff; background: #b0432c; pointer-events: none; } #overview .you::after { border-top-color: #b0432c; } #overview .you i { display: none; }
-#overview .sign.dot { width: 26px; height: 26px; min-height: 0; padding: 0; justify-content: center; background: none; box-shadow: none; }
+#overview .event { --mark: var(--ui-warm); } #overview :is(.errand, .next) { --mark: var(--ui-leaf); } #overview .bikes { --mark: #a9d3f5; }
+#overview .event i { width: 14px; height: 14px; border: 0; border-radius: 0; background: var(--mark); clip-path: polygon(50% 0, 62% 35%, 98% 35%, 69% 57%, 80% 92%, 50% 71%, 20% 92%, 31% 57%, 2% 35%, 38% 35%); }
+#overview :is(.errand, .next) i { width: 11px; height: 14px; border: 0; border-radius: 0; background: var(--mark); clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); }
+#overview .you { --plate: #fff; color: var(--ui-play-ink); pointer-events: none; } #overview .you i { display: none; }
+#overview .sign.dot { width: 26px; height: 26px; min-height: 0; padding: 0; justify-content: center; background: none; }
 #overview .sign.dot::after { display: none; } #overview .sign.dot span { display: none; }
-#overview .sign.dot i { display: block; width: 15px; height: 15px; margin: 0; border: 3px solid var(--ink); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .85); clip-path: none; border-radius: 50%; background: #fff; }
-#overview .dot.have i { border-color: #fff; background: var(--green); box-shadow: 0 0 0 2px var(--green); }
-#overview .dot.bikes i { border-radius: 3px; border-color: #1f5f99; background: #cfe2f2; }
-#overview .dot.stop i { border-color: var(--green); } #overview .dot.event i { background: #f3c33c; } #overview .dot:is(.errand, .next) i { border-color: #fff; background: var(--green); }
-#overview .dot.building i { width: 9px; height: 9px; border-width: 0; }
+#overview .sign.dot i { display: block; width: 15px; height: 15px; margin: 0; border: 3px solid rgba(var(--ui-dark), .9); clip-path: none; border-radius: 50%; background: var(--mark); transition: scale var(--ui-time) var(--ui-ease); }
+#overview .dot.have { --mark: var(--ui-leaf); }
+#overview .dot.building i { width: 11px; height: 11px; border-width: 2px; }
 #overview .sign.dot:is(:hover, .on) i { scale: 1.4; }
 
-#overview .tell { position: absolute; top: 12px; left: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; max-width: calc(100% - 48px); padding: 10px 13px 7px; font-weight: 500; background: var(--glass); border-radius: 8px; }
-#overview .tell button { padding: 5px 10px 3px; color: #fff; background: rgba(255, 255, 255, .16); border-radius: 6px; }
-#overview .tell button:hover { background: rgba(255, 255, 255, .3); }
-#overview .zoom { position: absolute; right: 12px; bottom: calc(var(--foot, 44px) + 54px); display: grid; gap: 4px; }
-#overview .zoom button { width: 44px; height: 44px; padding: 3px 0 0; font-size: 24px; color: #fff; background: var(--glass); border-radius: 8px; }
-#overview .zoom button:hover { background: rgba(16, 30, 25, .9); }
+#overview .tell { position: absolute; top: 12px; left: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: .4em 1em; max-width: calc(100% - 48px); box-sizing: border-box; padding: .55em 1.2em; background: var(--ui-sheet); border-radius: var(--ui-round); }
+#overview .tell button { padding: .2em .9em; font-weight: 700; background: var(--ui-soft); border-radius: 1em; }
+#overview :is(.tell button, .card .do button, .card .shut):hover { background: rgba(255, 255, 255, .32); }
+#overview .zoom { position: absolute; right: 12px; bottom: calc(var(--foot, 44px) + 3.4em); display: grid; gap: .3em; }
+#overview .zoom button { width: 44px; height: 44px; padding: 0; font-size: 1.5em; line-height: 1; background: var(--ui-sheet); border-radius: 50%; }
 
-#overview .card { position: absolute; top: 12px; right: 12px; width: 300px; box-sizing: border-box; padding: 18px 20px 20px; background: var(--glass); background: rgba(16, 30, 25, .86); border-radius: 10px; user-select: text; -webkit-user-select: text; }
-#overview .card h2 { margin: 0 30px 8px 0; font-size: 24px; font-weight: 700; line-height: 1.08; text-wrap: balance; }
-#overview .card p { margin: 0 0 6px; font-weight: 500; line-height: 1.35; }
-#overview .card .with { color: #ffe08a; }
-#overview .card .do { display: grid; gap: 7px; margin-top: 14px; }
-#overview .card .do button { min-height: 44px; padding: 3px 14px 0; font-size: 16px; text-align: left; color: #fff; background: rgba(255, 255, 255, .16); border-radius: 8px; }
-#overview .card .do button:hover { background: rgba(255, 255, 255, .3); }
-#overview .card .do .go { color: var(--ink); background: #fff; font-weight: 700; }
-#overview .card .do .go:hover { background: #d9ebe0; }
-#overview .card .shut { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; padding: 2px 0 0; font-size: 20px; color: #fff; background: none; border-radius: 6px; }
-#overview .card .shut:hover { background: rgba(255, 255, 255, .2); }
+#overview .card { position: absolute; top: 12px; right: 12px; width: 19em; box-sizing: border-box; padding: 1.4em 1.5em 1.5em; background: rgba(var(--ui-dark), .86); border-radius: 1.8em; user-select: text; -webkit-user-select: text; }
+#overview .card h2 { margin: 0 1.3em .4em 0; font-size: 1.6em; font-weight: 700; line-height: 1.1; letter-spacing: -.015em; text-wrap: balance; }
+#overview .card p { margin: 0 0 .4em; color: var(--ui-quiet); }
+#overview .card .with { color: var(--ui-warm); }
+#overview .card .do { display: grid; gap: .5em; margin-top: 1.1em; }
+#overview .card .do button { min-height: 2.6em; padding: 0 1.2em; font-weight: 700; text-align: left; background: var(--ui-soft); border-radius: 1.3em; }
+#overview .card .do .go { color: var(--ui-play-ink); background: var(--ui-play); }
+#overview .card .do .go:hover { background: #dce6f0; }
+#overview .card .shut { position: absolute; top: .9em; right: .9em; width: 2.2em; height: 2.2em; padding: 0; line-height: 1; background: none; border-radius: 50%; }
 @media (max-width: 700px) {
-  #overview .card { top: auto; left: 12px; right: 12px; bottom: calc(var(--foot, 44px) + 54px); width: auto; padding: 14px 16px 16px; }
-  #overview .card .do { grid-template-columns: 1fr 1fr; margin-top: 10px; }
-  #overview .card h2 { font-size: 21px; }
+  #overview .card { top: auto; left: 12px; right: 12px; bottom: calc(var(--foot, 44px) + 3.4em); width: auto; padding: 1.1em 1.3em 1.2em; }
+  #overview .card .do { grid-template-columns: 1fr 1fr; margin-top: .7em; }
+  #overview .card h2 { font-size: 1.4em; }
   #overview:has(.card:not([hidden])) .zoom { display: none; }
-  #overview .tell { font-size: 14px; }
 }
 #overview-veil { position: fixed; inset: 0; z-index: 2; background: #dde4da; opacity: 0; pointer-events: none; transition: opacity .16s; }
 #overview-veil.on { opacity: 1; }
 #overview-note { position: fixed; z-index: 3; left: 12px; right: 12px; bottom: calc(var(--foot, 44px) + 60px); display: grid; justify-items: center; pointer-events: none; }
-#overview-note span { padding: 9px 14px 6px; font: 600 16px/1.3 Overpass, system-ui, sans-serif; color: #17251f; background: rgba(255, 255, 255, .92); border-radius: 6px; }
-@media (hover: none) and (pointer: coarse) { #overview-button kbd { display: none; } #overview-button { padding-right: 13px; } }
+#overview-note span { padding: .5em 1.2em; font: 500 var(--ui-em)/1.35 var(--ui-font); color: var(--ui-ink); background: var(--ui-sheet); border-radius: var(--ui-round); }
+@media (hover: none) and (pointer: coarse) { #overview-button kbd { display: none; } #overview-button { padding-right: 1em; } }
 @media (prefers-reduced-motion: reduce) { #overview .signs, #overview-veil { transition: none; } }

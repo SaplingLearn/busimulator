@@ -1,28 +1,28 @@
-/* The panel in a lift, src/lift-panel.js: a sign like those of the tram stop in the start menu. Green says where the car is, white and ink the
-   floors, the chosen one in ink. */
-#lift { --row: 44px; --seen: min(var(--n), 9); position: fixed; right: clamp(14px, 3.4vw, 52px); top: 50%; width: 252px; transform: translateY(-50%); color: #17251f; background: #fff; border-radius: 8px; overflow: hidden;
-  font: 500 15px/1 Overpass, system-ui, sans-serif; box-shadow: 0 2px 14px rgba(16, 30, 25, .28); user-select: none; }
+/* The panel in a lift, src/lift-panel.js: a soft dark plate like all that lies on the picture alone (src/ui.css). Large above: where the car is; the floors below
+   it, the chosen one white; the dot says on which one the car stands. */
+#lift { --row: max(36px, 2.5em); --seen: min(var(--n), 9); position: fixed; right: clamp(14px, 3.4vw, 52px); top: 50%; width: 15.5em; box-sizing: border-box; padding: .9em .7em .7em; transform: translateY(-50%); color: var(--ui-ink); background: rgba(var(--ui-dark), .84); border-radius: 1.8em; overflow: hidden;
+  font: 500 var(--ui-em)/1 var(--ui-font); user-select: none; }
 #lift[hidden] { display: none; }
-#lift .head { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 16px; color: #fff; background: #1d6b45; }
-#lift .head b { padding-top: .18em; font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-#lift .head i { width: 16px; height: 16px; background: #fff; clip-path: polygon(50% 8%, 96% 88%, 4% 88%); opacity: .35; }
+#lift .head { display: flex; align-items: center; gap: .7em; height: 2.6em; padding: 0 1em .5em; box-sizing: border-box; }
+#lift .head b { font-size: 2em; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+#lift .head i { width: .9em; height: .9em; background: #fff; clip-path: polygon(50% 8%, 96% 88%, 4% 88%); opacity: .35; transition: opacity var(--ui-time) var(--ui-ease); }
 #lift.riding .head i { opacity: 1; } #lift.riding.down .head i { transform: rotate(180deg); }
 /* (as high as leaves the button below it free: src/overview.css) */
-#lift .sight { height: calc(var(--row) * var(--seen)); max-height: calc(100vh - 276px); overflow: hidden; container-type: size; }
+#lift .sight { height: calc(var(--row) * var(--seen)); max-height: calc(100vh - 240px - 3em); overflow: hidden; container-type: size; }
 /* there are more floors above or below what is shown */
 #lift .sight.up { mask-image: linear-gradient(#0003, #000 calc(var(--row) * 1.2)); } #lift .sight.down { mask-image: linear-gradient(#000 calc(100% - var(--row) * 1.2), #0003); }
 #lift .sight.up.down { mask-image: linear-gradient(#0003, #000 calc(var(--row) * 1.2), #000 calc(100% - var(--row) * 1.2), #0003); }
 #lift ol { position: relative; height: calc(var(--row) * var(--n)); margin: 0; padding: 0; list-style: none;
-  transform: translateY(calc(-1 * clamp(0px, var(--top) * var(--row) + var(--row) / 2 - 50cqh, var(--n) * var(--row) - 100cqh))); transition: transform .16s cubic-bezier(.2, .7, .2, 1); }
+  transform: translateY(calc(-1 * clamp(0px, var(--top) * var(--row) + var(--row) / 2 - 50cqh, var(--n) * var(--row) - 100cqh))); transition: transform var(--ui-time) var(--ui-ease); }
 #lift li { position: absolute; left: 0; right: 0; top: calc(var(--i) * var(--row)); height: var(--row); }
-#lift button { display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; padding: 0 16px; border: 0; color: inherit; background: none; font: inherit; text-align: left; cursor: pointer; }
-#lift button b { flex: none; width: 34px; padding-top: .2em; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-#lift button span { flex: 1; min-width: 0; padding-top: .2em; overflow: hidden; color: #4c5c54; text-overflow: ellipsis; white-space: nowrap; }
-#lift li.here button::after { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: #1d6b45; }
-#lift button:hover { background: #dfe8e2; }
-#lift li.pick button { color: #fff; background: #17251f; } #lift li.pick button span { color: #dfe8e2; } #lift li.pick.here button::after { background: #fff; }
+#lift button { display: flex; align-items: center; gap: .6em; width: 100%; height: 100%; padding: 0 1em; border: 0; border-radius: calc(var(--row) / 2); color: inherit; background: none; font: inherit; line-height: 1.2; text-align: left; cursor: pointer; transition: background var(--ui-time) var(--ui-ease), color var(--ui-time) var(--ui-ease); }
+#lift button b { flex: none; width: 1.7em; font-size: 1.2em; font-weight: 700; font-variant-numeric: tabular-nums; }
+#lift button span { flex: 1; min-width: 0; overflow: hidden; color: var(--ui-quiet); text-overflow: ellipsis; white-space: nowrap; }
+#lift li.here button::after { content: ""; flex: none; width: .5em; height: .5em; border-radius: 50%; background: currentColor; }
+#lift button:hover { background: var(--ui-soft); }
+#lift li.pick button { color: var(--ui-play-ink); background: var(--ui-play); } #lift li.pick button span { color: inherit; }
 #lift.riding button { cursor: default; } #lift.riding li:not(.pick) { opacity: .45; }
 #lift p { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 body:has(#loading:not([hidden])) #lift { display: none; }
-@media (max-height: 560px) { #lift { --row: 34px; } #lift .head { height: 46px; } #lift .head b { font-size: 26px; } }
+@media (max-height: 560px) { #lift { --row: 32px; } #lift .head { height: 2.2em; } #lift .head b { font-size: 1.6em; } }
 @media (prefers-reduced-motion: reduce) { #lift ol { transition: none; } }
