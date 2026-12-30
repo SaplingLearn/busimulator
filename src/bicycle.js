@@ -21,6 +21,8 @@
 // street photographs (docs/streets/furniture.md): most are black, grey or dark blue. No brand
 // marks, no lettering; the shared scheme's bikes have the real ones' colours, with plain fields where those carry a name.
 
+import { lean } from './lean.js';
+import { drawsAreDear } from './multi-draw.js';
 import { BIKE_SHARE } from './furniture/shared.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -292,6 +294,15 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
   const at = LOD_AT.map((d) => d * Math.min(1, lodDistance / 14)), nLod = new Int32Array(BIKE_LODS);
   const camPos = new THREE.Vector3(), sphere = new THREE.Sphere();
 
+  /** Puts the ranges of a list in order of where they start. They are a hundred at most. */
+  function alike(list, off) {
+    const { starts: S, counts: C } = list;
+    for (let k = 1; k < list.n; k++) {
+      const s = S[k], c = C[k], id = ids[off + k]; let j = k - 1;
+      while (j >= 0 && (S[j] > s || (S[j] === s && C[j] > c))) { S[j + 1] = S[j]; C[j + 1] = C[j]; ids[off + j + 1] = ids[off + j]; j--; }
+      if (j + 1 !== k) { S[j + 1] = s; C[j + 1] = c; ids[off + j + 1] = id; idDirty = true; }
+    }
+  }
   /** Add one range to a list, joining it to the one before when they touch and belong to the same bike. */
   function draw(list, off, i, base, item) {
     const c = ranges[base + item * 2 + 1];
@@ -353,7 +364,7 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
         if (d > maxDistance) continue;
         // the level by distance; the one it has now holds a little longer
         const old = lodOf[i];
-        for (lod = 0; lod < 3; lod++) if (d < at[lod] * (lod < 2 ? pull : 1) * (old <= lod ? LOD_SLACK : 1)) break;
+        for (lod = 0; lod < 3; lod++) if (d < at[lod] * lean.near * (lod < 2 ? pull : 1) * (old <= lod ? LOD_SLACK : 1)) break;
         if (held >= 0) lod = held;
         lodOf[i] = lod;
       }
@@ -363,13 +374,14 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
       if (dirty[i]) { write(i); any = true; }
       const n = drawBike(main, 0, i, lod);
       if (lod < 2) triNear += n; else triFar += n;
-      if (mesh.castShadow && d < CAST_DISTANCE) drawBike(shade, half, i, 3); // the coarsest: a shadow map texel is 6 to 13 cm
+      if (mesh.castShadow && d < CAST_DISTANCE && d < lean.cast) drawBike(shade, half, i, 3); // the coarsest: a shadow map texel is 6 to 13 cm
       moved[i] = 0;
     }
     nNear = nLod[0] + nLod[1]; nFar = nLod[2] + nLod[3]; nTris = triNear + triFar;
     // a full rack beside the camera: bring the near distances in, gently; let them out again later
     if (nLod[0] > MAX_NEAR || nLod[1] > MAX_MIDDLE) pull = Math.max(0.6, pull * 0.96); else if (pull < 1 && nLod[0] < MAX_NEAR && nLod[1] < MAX_MIDDLE - 3) pull = Math.min(1, pull * 1.002);
     if (any) mesh._matricesTexture.needsUpdate = true;
+    if (drawsAreDear.value) { alike(main, 0); alike(shade, half); } // equal bikes side by side: one instanced call (src/multi-draw.js)
     if (idDirty) mesh._indirectTexture.needsUpdate = true;
     mesh.visible = main.n > 0;
     mesh.use(0);

@@ -29,6 +29,7 @@
 // with occlusion on and off and comparing the pictures pixel by pixel.
 
 import * as THREE from 'three';
+import { lean } from './lean.js';
 import { landY } from './land.js';
 
 const EDGE = 0.99; // of the buffer's half width
@@ -153,7 +154,7 @@ export async function createOccluders(ctx) {
   const msBox = new Float64Array(1);
   const stats = { walls: 0, get ms() { return msBox[0]; } };
   const M0 = new Float64Array(16), P0 = new Float64Array(16), whole = new THREE.Frustum(), wideView = new THREE.Matrix4(), viewOf = new THREE.Matrix4(); // what the buffer was made with
-  let epoch = 0;
+  let epoch = 0, madeFor = -1; // (another preset draws other walls into it)
   let empty = true; // nothing drawn into the buffer this frame
 
   // two projected-quad slots (the current wall and the next one), fixed size
@@ -349,7 +350,7 @@ export async function createOccluders(ctx) {
 
   /** Does the buffer of an earlier picture say it for this one as well? */
   function serves(camera) {
-    if (epoch === 0) return false;
+    if (epoch === 0 || madeFor !== lean.set) return false;
     const m = camera.matrixWorld.elements, p = camera.projectionMatrix.elements;
     for (let i = 0; i < 16; i++) if (p[i] !== P0[i]) return false;
     const dx = m[12] - M0[12], dy = m[13] - M0[13], dz = m[14] - M0[14];
@@ -366,7 +367,7 @@ export async function createOccluders(ctx) {
   function update(camera) {
     const t0 = performance.now();
     if (serves(camera)) { msBox[0] = performance.now() - t0; return; }
-    epoch++;
+    epoch++; madeFor = lean.set;
     for (let i = 0; i < 16; i++) { M0[i] = camera.matrixWorld.elements[i]; P0[i] = camera.projectionMatrix.elements[i]; }
     wideView.fromArray(P0); for (let i = 0; i < 16; i += 4) { wideView.elements[i] /= OCC.wide; wideView.elements[i + 1] /= OCC.wide; }
     for (let i = 0; i < 16; i++) P[i] = wideView.elements[i];
@@ -380,7 +381,7 @@ export async function createOccluders(ctx) {
     F[3] = Math.max(camera.near, 0.05);
     const me = camera.matrixWorld.elements;
     F[0] = me[12]; F[1] = me[13]; F[2] = me[14];
-    W = Math.min(MAXW, OCC.width);
+    W = Math.min(MAXW, lean.hideWidth || OCC.width);
     H = Math.max(8, Math.min(MAXH, Math.round(OCC.rows * W / OCC.width * 16 / 9 / (camera.aspect || 1))));
     nLevels = 0;
     for (let w = W, h = H; ; w = Math.ceil(w / 2), h = Math.ceil(h / 2)) {
@@ -396,7 +397,7 @@ export async function createOccluders(ctx) {
     }
     levels[0].d.fill(0, 0, W * H); // 1 / farthest depth; 0 = nothing hides anything
     stats.walls = 0;
-    const R2 = OCC.range * OCC.range;
+    const R2 = (lean.hideRange || OCC.range) ** 2;
 
     // a camera at or under the ground could see the walls' underground part: no occluders then;
     // nor from high above, where walls hide little and the buffer would cost for nothing
@@ -496,6 +497,10 @@ export async function createOccluders(ctx) {
       if (px > maxX) maxX = px;
       if (py < minY) minY = py;
       if (py > maxY) maxY = py;
+    }
+    if (lean.loose > 0 && zmin > lean.looseFrom) { // a sliver of it at most would show
+      const e = lean.loose, mx = (minX + maxX) / 2, my = (minY + maxY) / 2;
+      minX = Math.min(minX + e, mx); maxX = Math.max(maxX - e, mx); minY = Math.min(minY + e, my); maxY = Math.max(maxY - e, my);
     }
     // pixels the projected box can touch, clamped to the buffer
     let ax = Math.floor(minX), bxp = Math.floor(maxX), ay = Math.floor(minY), byp = Math.floor(maxY);

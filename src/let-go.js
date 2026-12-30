@@ -6,6 +6,7 @@
 // What was let go cannot be sent a second time: when the browser takes the graphics away and gives them back
 // (webglcontextrestored) the page has to start anew, see comeBack().
 import * as THREE from 'three';
+import { copiesIndices } from './multi-draw.js';
 
 /** Meshes under this many bytes are not worth it. */
 const LEAST = 100_000;
@@ -27,6 +28,8 @@ export function watchUploads() {
 }
 
 const bytesOf = (g) => { let n = g.index?.array.byteLength ?? 0; for (const a of Object.values(g.attributes)) n += a.array?.byteLength ?? 0; return n; };
+/** Bytes of indices that stay because the browser has no WEBGL_multi_draw (src/multi-draw.js copies from them). */
+export let keptIndices = 0;
 /** Lets go of everything fixed under `root`, but for what `keep(object)` says: at once what has been sent, the rest as soon as it is. Returns the bytes. */
 export function letGo(root, keep = () => false) {
   let bytes = 0;
@@ -35,10 +38,11 @@ export function letGo(root, keep = () => false) {
     const g = o.geometry;
     if (!o.isMesh || !g || done.has(g) || o.isSkinnedMesh || o.userData.grows || keep(o) || o.material?.wireframe) return;
     done.add(g);
-    const all = [...Object.values(g.attributes), ...(g.index ? [g.index] : [])];
+    const all = [...Object.values(g.attributes), ...(g.index && !copiesIndices(o) ? [g.index] : [])];
     if (all.some((a) => !a.isBufferAttribute || a.isInstancedBufferAttribute || a.usage !== THREE.StaticDrawUsage || a.onUploadCallback !== THREE.BufferAttribute.prototype.onUploadCallback)) return;
-    const n = bytesOf(g);
+    let n = bytesOf(g);
     if (n < LEAST) return;
+    if (g.index && !all.includes(g.index)) { n -= g.index.array.byteLength; keptIndices += g.index.array.byteLength; }
     // three.js would work these out at the first picture
     if (o.isBatchedMesh && o._geometryInfo) {
       const whole = new THREE.Box3();

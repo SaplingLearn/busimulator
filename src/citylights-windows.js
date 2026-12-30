@@ -29,7 +29,7 @@ import { GLASS_GLSL, GLASS_KEY, glassRow, glassUniforms, isGlassUnit } from './b
 import { isHallPane, surfaceRects, surfaceUniforms, wallNumbers } from './building-surface.js';
 import { hash01 } from './citylights-place.js';
 import { groupsOf, listCells, orderOf } from './light-cells.js';
-import { drawsAreDear, sameForAll } from './multi-draw.js';
+import { sameForAll } from './multi-draw.js';
 
 /** Colours of the generator's lamp materials (LIT_MATERIALS there): warm, soft, neutral, cool. As bright
  *  as its own, but paler: a room lit by them close up should be believable, not orange or blue. */
@@ -452,7 +452,7 @@ class WindowMesh extends THREE.Mesh {
     this.isBatchedMesh = true;
     this._colorsTexture = this._matricesTexture = this._indirectTexture = null;
     this._multiDrawStarts = new Int32Array(groups.count); this._multiDrawCounts = new Int32Array(groups.count); this._multiDrawCount = 0;
-    sameForAll.add(this._multiDrawCounts);
+    sameForAll.set(this._multiDrawCounts, geometry);
     this.groups = groups; this.reach = reach; this.hidden = null; // hidden(x, y, z, r): behind houses (src/culling.js)
     this.quads = 0;
     this._planes = new Float64Array(24); this._m = new THREE.Matrix4();
@@ -464,7 +464,7 @@ class WindowMesh extends THREE.Mesh {
       const c = p >> 1, s = p & 1 ? -1 : 1, o = p * 4, a = e[3] + s * e[c], b = e[7] + s * e[4 + c], q = e[11] + s * e[8 + c], l = Math.hypot(a, b, q) || 1;
       P[o] = a / l; P[o + 1] = b / l; P[o + 2] = q / l; P[o + 3] = (e[15] + s * e[12 + c]) / l;
     }
-    const w = camera.matrixWorld.elements, n = listCells(this.groups, w[12], w[14], P, this.reach, this.hidden, drawsAreDear.value ? 500 : 0, S, C);
+    const w = camera.matrixWorld.elements, n = listCells(this.groups, w[12], w[14], P, this.reach, this.hidden, 0, S, C);
     this.quads = 0;
     for (let k = 0; k < n; k++) { this.quads += C[k]; S[k] *= 24; C[k] *= 6; }
     this._multiDrawCount = n;

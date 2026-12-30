@@ -19,6 +19,7 @@
 // frustum, picks the level of detail by distance and packs the visible people into the three
 // instance buffers. No allocation per frame.
 
+import { lean } from './lean.js';
 import * as THREE from 'three';
 import {
   CLIPS, CLIP, SKIN_ROWS, INSTANCE_FLOATS, RIDE, Pose, writeSkinRows, compileLook, personGeometry,
@@ -328,8 +329,8 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
       }
 
       if (!cam || (d < closeUp * tight * fine[i] && (!glass || fine[i] < 1))) writeRecord(near, nNear++, i);
-      else if (d < middle) writeRecord(far, nFar++, i);
-      else if (d >= CAST_DISTANCE || lit) writeRecord(dist, nDist++, i);
+      else if (d < middle * lean.near) writeRecord(far, nFar++, i);
+      else if (d >= Math.min(CAST_DISTANCE, lean.cast) || lit) writeRecord(dist, nDist++, i);
       else { // the first one that throws no shadow makes room at the end
         if (nCast < nDist) dd.copyWithin(nDist * INSTANCE_FLOATS, nCast * INSTANCE_FLOATS, (nCast + 1) * INSTANCE_FLOATS);
         writeRecord(dist, nCast++, i); nDist++;
