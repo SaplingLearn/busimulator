@@ -2,7 +2,7 @@
 // are cut are begun anew and then reported; the bar only grows and ends at 100 %; its stages are those of the start.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { STAGES, createProgress, patientFetch } from '../src/loading.js';
+import { STAGES, createProgress, lostParts, patientFetch } from '../src/loading.js';
 import { createPace } from '../src/pace.js';
 import { defaultQuality, oneLower } from '../src/default-quality.js';
 
@@ -67,5 +67,9 @@ for (const [gpu, want] of [
 assert.equal(defaultQuality({ gpu: 'Apple GPU', mobile: true }), 'medium');
 assert.equal(defaultQuality({ gpu: 'NVIDIA', lowered: oneLower('high') }), 'medium');
 assert.equal(defaultQuality({ gpu: 'Intel', lowered: 'medium' }), 'low');
+
+// what is told of files that did not come: what it means, no file name
+assert.equal(lostParts(['way-1.bin', 'kit.bin']), 'The inside of the buildings');
+assert.equal(lostParts(['roadnet.json', 'beyond.bin', 'who-knows.bin']), 'The traffic, the city around the campus and a part of the campus');
 
 console.log('loading: ok');
