@@ -21,9 +21,10 @@
 // the shops of Warren Towers and of 708 to 744 Commonwealth Avenue are told apart one by one (glassUnit, glassTrade).
 //
 // ?glass=0 turns it off, 1 is the cheap path of the low preset (reveal and reflection, no room by
-// day), 2 the full one. It follows surfLevel (?surface= and the quality preset) otherwise.
+// day), 2 the full one. It follows the walls' level (src/shader-level.js) otherwise.
 
 import * as THREE from 'three';
+import { shaderLevel } from './shader-level.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { ATLAS_BANDS } from './atlas.js';
 import { ROOMS_GLSL, STREET_GLSL } from './glass-rooms.js';
@@ -84,14 +85,13 @@ try {
   const q = new URLSearchParams(globalThis.location?.search ?? '').get('glass');
   if (q !== null && q !== '') forced = Math.max(0, Math.min(3, Number(q) || 0));
 } catch { /* no location under node */ }
+shaderLevel.glass = forced;
 
 const colour = (hex) => ({ value: new THREE.Color(hex) });
 const noSheet = new THREE.DataTexture(new Uint8Array(4), 1, 1); // rooms are bare until the sheet has come
 noSheet.needsUpdate = true;
 export const glassUniforms = {
   glassTable: { value: table },
-  glassForce: { value: forced ?? -1 },        // -1: as surfLevel
-  surfLevel: surfaceUniforms.surfLevel,
   roomSheet: { value: noSheet },              // the furniture (public/models/rooms.png), once it is there
   glassShops: { value: 0 },                   // 0 .. 1: how much of the light of shopfronts is on (src/citylights.js)
   // the sky's own (src/sky.js), once bindGlassSky() has been called
@@ -180,10 +180,9 @@ function fillTable(map) {
 // start of the wall (atlas u = 0), y from the floor of the storey.
 export const GLASS_GLSL = /* glsl */ `
 uniform highp sampler2D glassTable;
-uniform int glassForce;
 
 /** One place: which storey of which wall, and where on it. */
-struct GlassAt { int band; float bay, storey, key, home; vec2 p; vec3 V; float px, eye, built; vec3 at; vec2 T; bool life; }; // built: how brightly a room that is really there is to be shown (src/glass-inside.js); at, T: the place on the glass and the way along the wall, in the world; life: with what src/glass-life.js adds
+struct GlassAt { int band; float bay, storey, key, home; vec2 p; vec3 V; float px, eye, built; vec3 at; vec2 T; }; // built: how brightly a room that is really there is to be shown (src/glass-inside.js); at, T: the place on the glass and the way along the wall, in the world; life: with what src/glass-life.js adds
 /** The pane there, and what the eye meets first: the glass, or a side of the reveal. */
 struct GlassPane { vec4 rect; vec4 kind; vec2 at; float side, deep; vec2 face; float number; };
 
@@ -736,7 +735,7 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
   if (kind == ${HOME} || kind == ${OFFICE}) {
     float drop = s.x < 0.34 ? 0.0 : s.x < 0.9 ? 0.12 + 0.62 * s.x * s.y : 0.985;
     if (look > 0) drop = s.x < 0.7 ? 0.0 : 0.3 * s.y;   // where there is a room to be seen the blinds are up
-    if (a.life && s.w > 0.86 && drop > 0.1 && drop < 0.9) drop += 0.1 * (q.x - w.rect.x) / max(size.x, 0.3) / max(size.y, 0.5); // one that hangs askew
+    if (GLASS_LEVEL > 2 && s.w > 0.86 && drop > 0.1 && drop < 0.9) drop += 0.1 * (q.x - w.rect.x) / max(size.x, 0.3) / max(size.y, 0.5); // one that hangs askew
     float foot = w.rect.w - size.y * drop, slats = max(step(0.5, r.w), step(0.9, s.x)); // (one all the way down is never a plain grey board)
     float edge = clamp((q.y - foot) / max(a.px, 0.002) + 0.5, 0.0, 1.0) * step(0.001, drop);
     // slats of 5 cm, each averaged over the pixel; long before two of them share one they give way to their mean, or they beat against the picture in rings
@@ -780,7 +779,7 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     }
   }
   seenC = mix(seenC, built.rgb, built.a);
-  if (a.life && (kind == ${SHOP} || kind == ${LOBBY} && a.band == ${ATLAS_BANDS}) && (a.band != ${ATLAS_BANDS} || a.key < 1.0)) { // on the glass of a front at the street
+  if (GLASS_LEVEL > 2 && (kind == ${SHOP} || kind == ${LOBBY} && a.band == ${ATLAS_BANDS}) && (a.band != ${ATLAS_BANDS} || a.key < 1.0)) { // on the glass of a front at the street
     vec4 note = lifeNotice(w.at - w.rect.xy, size, w.rect.y, fract(s * vec4(31.7, 47.3, 59.9, 71.1)), kind == ${SHOP}, max(a.px, 0.0015));
     if (note.a > 0.0) seenC = mix(seenC, note.rgb * (day * 0.6 + sun * glassSun(w.at, w.kind.y, w.rect, L) * 0.7 + lamp * 0.3), note.a);
   }
@@ -905,7 +904,7 @@ const through = /* glsl */ `
         totalEmissiveRadiance += mix(own, deep, 0.5) * hemisphereLights[0].skyColor * (RECIPROCAL_PI * (surfN.y < -0.05 ? 0.62 : 0.25));
       #endif
       #if NUM_DIR_LIGHTS > 0
-      if (surfN.y < -0.05 && surfL.z < 0.0 && surfLevel > 0) { // from under it: the sun on its back
+      if (surfN.y < -0.05 && surfL.z < 0.0 && SURF_LEVEL > 0) { // from under it: the sun on its back
         float open = 1.0;
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
           vec3 at = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w;   // half a metre nearer to the sun: beyond the cloth itself
@@ -943,14 +942,14 @@ const through = /* glsl */ `
 `;
 
 const after = /* glsl */ `
-  int glassLevel = glassForce < 0 ? surfLevel : glassForce;
-  if (glassLevel > 0 && surfW.x > 0.004) {
-    bool life = glassLevel > 2;                        // what src/glass-life.js adds: high and ultra
+  const int glassLevel = GLASS_LEVEL;
+  if (GLASS_LEVEL > 0 && surfW.x > 0.004) {
+    const bool life = GLASS_LEVEL > 2;                        // what src/glass-life.js adds: high and ultra
     vec4 made = vec4(0.0), one = vec4(0.5);            // what the glass is like (KINDS there), and this pane's own numbers
     float dull = 1.0;
     float dist = length(vViewPosition);
     float near = 1.0 - (glassLevel > 1 ? smoothstep(60.0, 85.0, dist) : smoothstep(30.0, 45.0, dist));
-    bool full = glassLevel > 1 && near > 0.0;
+    bool full = GLASS_LEVEL > 1 && near > 0.0;
     float px = max(surfF.x, surfF.y);
     // the light outside, as an upright white surface here sends it back: shadows and all
     vec3 paint = max(diffuseColor.rgb, vec3(1e-3));
@@ -967,7 +966,7 @@ const after = /* glsl */ `
       a.bay = surfDim.x; a.storey = surfDim.y;
       a.key = vGlass.x; a.home = vGlass.y;
       a.p = vec2(vMapUv.x * surfDim.x, (1.0 - surfCell.y) * surfDim.y);
-      a.V = V; a.px = px; a.eye = dist; a.built = glassInsideInfo.z; a.at = cameraPosition + axes * surfV * dist; a.T = surfT.xz; a.life = life;
+      a.V = V; a.px = px; a.eye = dist; a.built = glassInsideInfo.z; a.at = cameraPosition + axes * surfV * dist; a.T = surfT.xz;
       vec4 row2 = texelFetch(glassTable, ivec2(2, a.band), 0), row3 = texelFetch(glassTable, ivec2(3, a.band), 0);
       vec3 old = row2.rgb * vColor.rgb, frame = row3.rgb * vColor.rgb;
       vec4 row = texelFetch(glassTable, ivec2(1, a.band), 0);
@@ -989,8 +988,7 @@ const after = /* glsl */ `
         side = w.side * near;
         at = surfP + (w.at - a.p);
         float hot = sunOn.r + sunOn.g > 0.004 ? glassSun(w.at, w.kind.y, w.rect, surfL) : 0.0;
-        bool unit = a.band == ${UNIT_BAND} && vMapUv.x > ${(UNIT_U * 7.5).toFixed(1)}; // the shops told apart show on the low preset too
-        if ((full || unit) && w.kind.x > 0.5) {
+        if (GLASS_LEVEL > 1 && full && w.kind.x > 0.5) {
           vec3 room = glassBehind(a, w, surfL, skyOn, sunOn, vec3(0.0), works);
           behind = mix(behind, room, near);
         }
@@ -1002,7 +1000,7 @@ const after = /* glsl */ `
         // dust, thicker along the edges: it is what shows the shadow of the head on the glass
         float rim = glassLevel > 1 ? 1.0 - textureLod(surfMask, atlasUv + (w.at - a.p) / vec2(surfDim.x, -surfDim.y * ${ATLAS_BANDS.toFixed(1)}), 3.6).r : 0.3;
         film = (skyOn + sunOn * hot) * (0.012 + 0.07 * rim * rim) * near;
-        if (life) {
+        if (GLASS_LEVEL > 2) {
           vec2 q = w.at - w.rect.xy, size = w.rect.zw - w.rect.xy, e = min(q, size - q);
           made = lifeKind(vec4(row.w, row2.w, fract(row3.w), step(1.5, row3.w)), surfSeed); one = h;
           tilt += lifeTilt(at, mid, made, h, px);
@@ -1039,16 +1037,16 @@ const after = /* glsl */ `
           float rib = fract(surfP.y / 0.05);
           behind *= 1.0 - (0.3 * smoothstep(0.55, 1.0, rib) + 0.1 * rib) * (1.0 - smoothstep(0.012, 0.04, px));
         } else if (room == ${SHEET.frost}) { // ground or printed: light, but nothing to be seen through it
-          if (life) { behind = paint * (skyOn + sunOn * 0.7) * 0.85 + vec3(1.0, 0.9, 0.74) * (0.06 * glassShops); f0 = 0.05; dull = 0.3; }
+          if (GLASS_LEVEL > 2) { behind = paint * (skyOn + sunOn * 0.7) * 0.85 + vec3(1.0, 0.9, 0.74) * (0.06 * glassShops); f0 = 0.05; dull = 0.3; }
         } else if (room > 0) {
-          GlassAt a; a.life = life; a.V = V; a.px = px; a.eye = dist; a.at = cameraPosition + axes * surfV * dist; a.T = surfT.xz;
+          GlassAt a; a.V = V; a.px = px; a.eye = dist; a.at = cameraPosition + axes * surfV * dist; a.T = surfT.xz;
           a.built = glassInsideInfo.z + (room == ${SHEET.lobby} ? glassInsideInfo.w : 0.0); // (no lit quads there: see below)
           GlassPane w = glassSheet(a, size, q, surfP, room, vSheet.w, surfSeed * 97.0);
           vec3 works = vec3(1.0, 0.86, 0.68) * 0.3 * (1.0 - smoothstep(0.08, 0.3, lookState.x));
           if (room == ${SHEET.lobby}) works = max(works, vec3(0.8, 0.74, 0.62) * glassShops);  // no lit quads there: src/citylights-windows.js
           vec3 body = behind * 0.3;                                       // what the glass itself sends back
           if (!(full && near >= 1.0)) behind = mix(vec3(0.03) * skyOn + works * (room == ${SHEET.shop} || room == ${SHEET.lobby} ? 0.25 : 0.0), glassAfar(a, w, skyOn, sunOn, works), 1.0 - smoothstep(0.35, 0.6, px));
-          if (full) behind = mix(behind, glassBehind(a, w, surfL, skyOn, sunOn, vec3(0.0), works), near);
+          if (GLASS_LEVEL > 1 && full) behind = mix(behind, glassBehind(a, w, surfL, skyOn, sunOn, vec3(0.0), works), near);
           behind = behind * glassHue(paint) + body;
           if (vSheet.x > 0.05) { // the bead of rubber that holds it
             vec2 e = max(min(q, size - q), 0.0); film = (skyOn + sunOn) * 0.035 * exp(-min(e.x, e.y) * 16.0) * near; // (at an edge seen from far off q lies metres outside: exp() of that is infinite, times near = 0 a black pixel)
@@ -1056,7 +1054,7 @@ const after = /* glsl */ `
           }
         }
         tilt = ((h.xy - 0.5) * 0.03 + (h.zw - 0.5) * 0.022 * (q / size - 0.5)) * (1.0 - smoothstep(0.1, 0.5, px));
-        if (life) {
+        if (GLASS_LEVEL > 2) {
           made = lifeKind(LIFE_SHEET[clamp(room, 0, 7)], surfSeed); one = h; hue = paint;
           tilt += lifeTilt(surfP, clamp(q / size, 0.0, 1.0) - 0.5, made, h, px);
           film += (skyOn + sunOn) * (LIFE_DUST * made.y * lifeDust(q, size, h, px) * near);
@@ -1074,7 +1072,7 @@ const after = /* glsl */ `
     vec3 R = V + 2.0 * c * n;
     R.z = abs(R.z);
     vec3 mirror = glassMirror(R, at, axes, surfL, surfSeed, abs(surfN.y) < 0.3, full, min(surfF.x, surfF.y) / dist * 2.0);
-    if (life && full && surfK != ${SURFACE_KIND.mirror}) {
+    if (GLASS_LEVEL > 2 && full && surfK != ${SURFACE_KIND.mirror}) {
       if (made.w > 0.5 && px < 0.03) { // two panes, not quite parallel: everything twice
         vec3 R2 = reflect(V, normalize(vec3(tilt + (one.zw - 0.5) * 0.02, 1.0))); R2.z = abs(R2.z);
         mirror = mix(mirror, glassMirror(R2, at + V.xy * (0.03 / -V.z), axes, surfL, surfSeed, abs(surfN.y) < 0.3, true, min(surfF.x, surfF.y) / dist * 2.0), LIFE_SECOND * (1.0 - smoothstep(0.015, 0.03, px)));

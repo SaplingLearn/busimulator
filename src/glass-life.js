@@ -1,6 +1,6 @@
 // What makes a pane a piece of glass (src/building-glass.js puts it to work): its tint, its waves, dust and rain marks, the seal round
 // double glazing and its second reflection, papers and stickers on it, the street's lamps in it at night. High and ultra only
-// (surfLevel 3 of src/building-surface.js: low is 1, medium 2); shading alone, no triangle and no draw call. Each thing fades out
+// (GLASS_LEVEL 3 of src/shader-level.js: low is 1, medium 2); shading alone, no triangle and no draw call. Each thing fades out
 // before it is finer than a pixel.
 //
 // KINDS says what a storey's glass is like, by its band; glass without paint goes by its room (SHEET_KINDS). What no source

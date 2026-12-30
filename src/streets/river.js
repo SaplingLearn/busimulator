@@ -451,7 +451,7 @@ export function bindWaterSky(U) { Object.assign(SKY, U); }
 
 export const LIGHTS = 16; // lamps nearest to the eye whose light runs down the water at night
 
-// lookState.y: 0 low has the plain river: three sets of ripples under a clear sky, the dark line of the far bank, lamps. From medium up
+// LOOK_LEVEL: 0 low has the plain river: three sets of ripples under a clear sky, the dark line of the far bank, lamps. From medium up
 // (`rich`): smooth and ruffled patches that the wind moves, clouds and the far side in the mirror (skyline.js), the bed near the bank with its fish
 // (water-life.js), the wet line of the shore. High and ultra: the last frame in the mirror too (src/look-mirror.js).
 export function waterMaterial() {
@@ -514,7 +514,7 @@ vec4 pebbles(vec2 p) {
 }
 void main() {
   vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
-  bool rich = lookState.y > 0.5; float px = max(length(fwidth(vW.xz)), 1e-4), shore = rich ? shoreAt(vW.xz) : 0.0;
+  const bool rich = LOOK_LEVEL > 0; float px = max(length(fwidth(vW.xz)), 1e-4), shore = rich ? shoreAt(vW.xz) : 0.0;
   // three sets of ripples, each let go where it gets finer than the pixels (else it sparkles)
   vec2 p = vW.xz, g = vec2(0.0); float rough = 0.0;
   mat2 r1 = mat2(0.80, 0.60, -0.60, 0.80), r2 = mat2(0.28, 0.96, -0.96, 0.28);

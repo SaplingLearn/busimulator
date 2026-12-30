@@ -23,6 +23,7 @@
 // For the glass shader (src/building-glass.js): see surfaceHooks and SURFACE GLSL below.
 
 import * as THREE from 'three';
+import { shaderLevel } from './shader-level.js';
 import { WALL_LIGHT_GLSL, wallLightUniforms } from './wall-lights.js';
 import { LEDGE_ROWS, NOISE_SIZE, maskLevels, noisePixels, readSurface } from './images.js';
 import { ANISOTROPY, ATLAS_BANDS, atlasLookupGlsl, halve, maxTextureSize, patchAtlasMaterial } from './atlas.js';
@@ -199,7 +200,6 @@ export const surfaceUniforms = {
   // the front doors somebody indoors looks out through (src/interiors.js): what is drawn in their holes, the shut doors, is folded away.
   // Two vec4 each: the middle of the threshold and how high; the way out (x, z), half the width, 1 (0: none)
   surfGate: { value: Array.from({ length: SURFACE_GATES * 2 }, () => new THREE.Vector4()) },
-  surfLevel: { value: 3 },          // 0 off, 1 cheap, 2 with relief, 3 full
   surfKind: { value: kindTable },   // 4 vec4 per kind
   surfBand: { value: zeros(ATLAS_BANDS * 3) }, // per band: slot A, slot B (kind, joint rgb), then (B's first and last row / 64, softness, windows)
   surfMask: { value: null },        // the class image: r glass, g frame, b trim, rest wall; a: 1 under a sill, falling to 0 LEDGE_ROWS lower
@@ -241,12 +241,8 @@ try {
   const q = new URLSearchParams(globalThis.location?.search ?? '').get('surface');
   if (q !== null && q !== '') forced = Math.max(0, Math.min(3, Number(q) || 0));
 } catch { /* no location under node */ }
-if (forced !== null) surfaceUniforms.surfLevel.value = forced;
+shaderLevel.surface = forced; // else one more than the preset's level: 1 cheap, 2 with relief, 3 full (0 is off)
 
-/** Match the quality preset: the low one gets the cheap path, medium the relief without the extras. ?surface= wins. */
-export function setSurfaceQuality(preset) {
-  surfaceUniforms.surfLevel.value = forced ?? ({ low: 1, medium: 2 }[preset] ?? 3);
-}
 
 // ---- loading ------------------------------------------------------------------------------------
 const LAND_STEP = 1.5; // m
@@ -600,7 +596,6 @@ function stackWalls(list) {
 // float surfSun (direct light only).
 
 const pars = /* glsl */ `
-uniform int surfLevel;
 uniform vec4 surfKind[${KIND_NAMES.length * 4}];
 uniform sampler2D surfNoise;
 flat varying vec4 vSurfT;
@@ -772,8 +767,8 @@ const body = /* glsl */ `
   #endif
   float surfSeed = vSurfN.w;
 
-  if (surfLevel > 0 && surfW.x < 0.99) {
-    bool full = surfLevel > 1, best = surfLevel > 2;
+  if (SURF_LEVEL > 0 && surfW.x < 0.99) {
+    const bool full = SURF_LEVEL > 1, best = SURF_LEVEL > 2;
     vec4 kc = surfKind[surfK * 4 + 2], kd = surfKind[surfK * 4 + 3];
     vec4 unit = surfKind[surfK * 4];
     float stone = surfW.w + surfW.z;             // what weathers

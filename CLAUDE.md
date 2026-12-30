@@ -192,6 +192,10 @@ A player who has not chosen gets the preset of `src/default-quality.js`: high wi
 processor (Intel, AMD), one lower than last time after the browser lost the graphics.
 Shaders are asked for while the rest loads (`askShaders` in `src/main.js`, with the shadow map's and the picture's own): a shader
 first met in a picture stops the game. `renderer.info.programs` before and after the first picture shows what was missed.
+The preset's level is a constant of every shader (`LOOK_LEVEL`, `SURF_LEVEL`, `GLASS_LEVEL`; `src/shader-level.js`), never a uniform:
+what stands behind `if (LOOK_LEVEL > 0)` is not compiled at low. A weak chip spends over a minute on shaders otherwise. A pass of its
+own must have the same fog, number of clipping planes and kind of target as the one its shaders were asked for with, or each
+material gets a second program (`CLEAR`, `UNCUT` in `src/glass-inside.js`). A change of preset asks for the new programs first.
 Low and medium draw the shadow map only every second frame (`shadowEvery`, `planShadow` in
 `src/daynight.js`): whatever moves the light, or puts something new into the view at a jump, must have it
 drawn at once. `frame.calls` and `frame.triangles` always count a whole frame, shadow map included; with

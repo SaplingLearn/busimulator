@@ -33,8 +33,8 @@ for (const [name, text] of [['notices', NOTICE_GLSL], ['life', LIFE_GLSL]]) {
   for (const [loop, end] of text.matchAll(/for \(int i = 0; i < ([^;]+);/g)) ok(/^\d+$/.test(end), `${name}: ${loop}`);
   ok(!/\bwhile\b|undefined|NaN|\$\{/.test(text), name);
 }
-// low and medium keep the glass they had: all of it hangs on `life`, and that is level 3
-const wall = fs.readFileSync(new URL('../src/building-glass.js', import.meta.url), 'utf8'), lit = fs.readFileSync(new URL('../src/citylights-windows.js', import.meta.url), 'utf8');
-ok(/bool life = glassLevel > 2;/.test(wall) && /a\.life = glassLevel > 2;/.test(lit), 'high and ultra only');
-ok((wall.match(/GlassAt a;/g) ?? []).length === (wall.match(/a\.life = life;/g) ?? []).length, 'every place on a wall says whether it has it');
+// low and medium keep the glass they had: all of it hangs on GLASS_LEVEL 3, a constant of the shader (src/shader-level.js)
+const wall = fs.readFileSync(new URL('../src/building-glass.js', import.meta.url), 'utf8');
+ok(/const bool life = GLASS_LEVEL > 2;/.test(wall) && !/\ba\.life\b/.test(wall), 'high and ultra only');
+for (const m of wall.matchAll(/^.*\b(?:lifeKind|lifeTilt|lifeDust|lifeSeal|lifeLamps|lifeNotice)\(.*$/gm)) ok(wall.lastIndexOf('GLASS_LEVEL > 2', m.index + m[0].length) > m.index - 1600, `not behind the level: ${m[0].trim().slice(0, 80)}`);
 console.log(`glass life: ${checks} checks, all fine`);
