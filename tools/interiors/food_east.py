@@ -604,7 +604,7 @@ RED, TEAL, BLUE = "#8E2F2B", "#3F7F86", "#2F5E9E"
 def warren_shared(I, P, lobby):
     """What the three towers share. In truth it lies on the fourth floor, round the court over the garage (READ, refs/survey/dorms-inside.md);
     here it stands behind the shops, without windows. Finishes and furniture after the published photographs of the rooms themselves."""
-    tile = fin("hotel_vinyl", "#EDE6D3/plaster", "ceiling_grid", "trim_dark", h=3.2)       # pale squares with teal ones let in, cream walls
+    tile = fin("hotel_vinyl", "#E5DAC0/plaster", "ceiling_grid", "trim_dark", h=3.2)       # pale squares with teal ones let in, cream walls
     rug = fin("flats_carpet_tile", "#E6E2D8/plaster", "ceiling_grid", "trim_dark", h=3.0)
     glass = dict(leaf="door_glass", style="glass", glazed=1.0)
     room = lambda label, kind, q, what, *a, **o: P.room(0, label, kind, None, what, *a, opts=o, poly=four(*q))
@@ -623,7 +623,7 @@ def warren_shared(I, P, lobby):
     music = room("practice room", "room", (100.12, 27.52, 108.0, 34.4), warren_music, **{**rug, "walls": {"back": "#3B4A57/plaster"}})
     P.door(study, common, at=95.0, w=1.7, leaves=2, **glass), P.door(music, common, at=104.0, w=0.95, leaf="door_wood", style="vision")
     # white tiles up to a man's height, terracotta over them, a grey floor; the bicycles stand in the garage itself: bare concrete
-    wash = room("laundry", "cellar", (108.12, 20.12, 120.0, 27.4), warren_laundry, **fin("vinyl_grey", "#D8785C/plaster", "ceiling_white", "trim_grey", dado=("tile_white", 2.05), h=3.0))
+    wash = room("laundry", "cellar", (108.12, 20.12, 120.0, 27.4), warren_laundry, **fin("hotel_lino", "#D8785C/plaster", "ceiling_white", "trim_grey", dado=("tile_white", 2.05), h=3.0))
     bikes = room("bicycle room", "cellar", (77.0, 23.12, 88.48, 30.0), warren_bicycles, **fin("concrete", "block_white", "#4A4C4E/plaster", "concrete", h=3.1))
     P.door(wash, common, at=24.0, w=1.0, leaf="door_oak", style="vision", frame="trim_black"), P.door(bikes, mail, at=86.6, w=1.0, leaf="door_steel", style="vision")
     for r, wall, at in ((hall, "front", 82.68), (hall, "front", 104.65)):          # the stairs, beside the lifts: behind them is no other room
@@ -633,7 +633,7 @@ def warren_shared(I, P, lobby):
     return hall
 
 
-GAMES_RED, FLOOR_TEAL, FLOOR_SAGE = "#A8242C/plaster", "#5F9A92/plain", "#B9C3AE/plain"
+GAMES_RED, FLOOR_TEAL, FLOOR_SAGE = "#8F2430/plaster", "#5F9A92/plain", "#B9C3AE/plain"
 
 
 def inlay(D, mat, *rects):

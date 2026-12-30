@@ -19,16 +19,16 @@ from ._hotel_ninth import screen
 from ._materials import M
 
 MATERIALS = {
-    "hotel_plank": M((206, 200, 189), "boards", 0.2, 0.05, 0.25),          # tiles that look like pale planks
-    "hotel_cork": M((203, 192, 173), "carpet"), "hotel_rug": M((88, 70, 56), "carpet"),
-    "hotel_vinyl": M((212, 203, 184), "tile", 0.305, 0.03, 0.25), "hotel_tile": M((206, 199, 186), "tile", 0.45, 0.03, 0.2),
-    "hotel_mosaic": M((156, 190, 118), "tile", 0.05, 0.22, 0.35),
+    "hotel_plank": M((168, 159, 146), "boards", 0.2, 0.05, 0.25),          # tiles that look like pale planks
+    "hotel_cork": M((164, 152, 134), "carpet"), "hotel_rug": M((88, 70, 56), "carpet"),
+    "hotel_vinyl": M((188, 177, 157), "tile", 0.305, 0.03, 0.25), "hotel_tile": M((176, 167, 152), "tile", 0.45, 0.03, 0.2),
+    "hotel_lino": M((146, 152, 146), "tile", 0.61, 0.02, 0.2), "hotel_mosaic": M((156, 190, 118), "tile", 0.05, 0.22, 0.35),
     "hotel_oak": M((198, 148, 90), "wood", gloss=0.15), "hotel_oak_joint": M((150, 106, 60)), "hotel_ash": M((222, 190, 142), "wood", gloss=0.12),
     "hotel_cobalt": M((18, 66, 172), gloss=0.6), "hotel_white": M((243, 242, 238), gloss=0.25), "hotel_black": M((30, 30, 33), gloss=0.5),
     "hotel_ribbon": M((226, 118, 38), "wood", glow=0.45), "hotel_ribbon_in": M((255, 176, 84), glow=0.9), "hotel_fire": M((255, 158, 60), glow=0.9, glow_on="always"),
     "hotel_drum": M((250, 243, 226), glow=0.95), "hotel_drum_band": M((198, 178, 132), glow=0.5), "hotel_drop": M((52, 104, 190), glow=0.35, gloss=0.6),
 }
-WALL, WARM = "#E3E0D8/plaster", "#DDD6CA/plaster"
+WALL, WARM = "#CCC8BA/plaster", "#D0C7B5/plaster"
 OAK, COBALT, RED, PURPLE, BEIGE, NAVY, CHAR, ORANGE = "#C6945A", "#1E48B0", "#B3302C", "#6A3F78", "#C2A982", "#272C5C", "#56555B", "#DE5A22"
 WHITE, OLIVE = "#F1F0EC", "#8C8871"
 LOBBY_V, ROOM_V = 15.6, 15.72                                          # the wall between the lobby and the common room
@@ -48,7 +48,7 @@ def ground(I, b, P, stay, back):
     white = "trim_white"
     pale = fin("hotel_plank", WALL, "ceiling_white", white, dado=(WALL, 0.95), crown=white)
     soft = fin("hotel_cork", WARM, "ceiling_grid", white, dado=(WARM, 0.95), crown=white, h=3.6)
-    plain = fin("hotel_vinyl", "#EDE9DE/plaster", "ceiling_grid", "trim_dark", h=3.0)
+    plain = fin("hotel_vinyl", "#DAD5C7/plaster", "ceiling_grid", "trim_dark", h=3.0)
     wet = fin("tile_grey", "#E8EAE8/plaster", "ceiling_white", "trim_grey", h=2.7)
     panes = dict(leaf="door_panel", style="glass", glazed=0.8)
     glass = dict(leaf="door_glass", style="glass", glazed=1.0)
@@ -82,7 +82,7 @@ def ground(I, b, P, stay, back):
     P.door(office2, mid, at=31.6, w=0.88, **stay)
     seminar = P.room(0, "seminar room", "room", (36.52, 6.52, None, 10.4), seminars, opts=dict(soft, h=3.2))
     P.door(seminar, mid, at=8.4, w=0.95, **glass)
-    kitchen = P.room(0, "shared kitchen", "kitchen", (36.52, 13.5, None, 19.6), cook, opts=fin("hotel_tile", "#DEDFDA/plaster", "ceiling_grid", white, h=3.0))
+    kitchen = P.room(0, "shared kitchen", "kitchen", (36.52, 13.5, None, 19.6), cook, opts=fin("hotel_tile", "#CFD0C9/plaster", "ceiling_grid", white, h=3.0))
     P.door(common, kitchen, at=16.2, w=1.0, **glass)
     return lift, mid
 
