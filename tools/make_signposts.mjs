@@ -18,7 +18,8 @@ import { POSTS } from '../src/furniture/fingerposts-data.js';
 
 /** [id, wished x, z, how far away it may stand instead (m), the arms: ids of NAMES, 'stop/...' or 'place/...' (src/passport-places.js)]. */
 export const SITES = [
-  ['chapel', 76, -21.6, 8, ['way/130209089', 'way/485223499', 'way/277434241', 'stop/kenmore']],                        // library, law tower, stack of books
+  // 13 m west of the chapel's axis, at the crossing from the stop: the view from the street to the chapel stays free (8 to 14 m: tested)
+  ['chapel', 66.05, -24.93, 1, ['way/130209089', 'way/485223499', 'way/277434241', 'stop/kenmore']],                        // library, law tower, stack of books
   ['bu-central', 66.5, 17.5, 9, ['way/1007090937', 'way/130209090', 'way/29513001', 'relation/20512578']],              // chapel, student union, robot workshop, three towers
   ['bu-east', 311, 13.5, 9, ['way/277434241', 'relation/20512578', 'way/29887049', 'way/1007090937']],                  // stack of books, three towers, big house, chapel
   ['blandford', 585, 63, 8, ['way/337210330', 'way/316156067', 'stop/kenmore', 'way/277434241']],                       // hall with the dome, old motor hotel, stack of books

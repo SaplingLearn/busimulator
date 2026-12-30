@@ -7,6 +7,7 @@ import { minutes, metres, onFoot, short } from '../src/walk-times.js';
 import { FINGER, layout, types } from '../src/furniture/fingerposts.js';
 import { POSTS } from '../src/furniture/fingerposts-data.js';
 import { LETTERS } from '../src/print-letters.js';
+import { uv } from '../src/marsh-plaza.js';
 import { MAP_HINT, REACH, createMapPosts, isMapPost } from '../src/map-posts.js';
 import { armOf, placesOf, room, round, taken } from './make_signposts.mjs';
 import { loadWorld } from './robot/world.mjs';
@@ -44,6 +45,7 @@ console.log('\nthe signposts');
   none(names, 'only names the view from above uses');
   none(time, 'every arm says the minutes the way finder says');
   none(way, 'and points where one sets out: along the walk or over the crossing');
+  const [aside] = uv(POSTS[0].x, POSTS[0].z); check(POSTS[0].id === 'chapel' && Math.abs(aside) > 8 && Math.abs(aside) < 14, 'none in the view from the street to the chapel', `${Math.abs(aside).toFixed(1)} m beside its axis`);
   none(stand, 'none in a wall, on a road, a track, a crossing, a ramp, a walking line, in a door or at a tree');
   none(small, `letters no smaller than 8 cm, all on the board (from ${(least * 100).toFixed(1)} cm, boards up to ${longest.toFixed(2)} m)`);
 }
