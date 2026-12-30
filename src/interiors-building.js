@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { lightSteps } from './interiors-light.js';
 import { ITEM, makeInside } from './interiors-make.js';
 import { worldSteps } from './interiors-world.js';
+import { SunCells } from './sun-cells.js';
 import { createInteriorMaterial, materialTexture } from './interiors-material.js';
 
 /** How finely it is drawn. far (m): beyond this a part is drawn in its simple form; tiny (of the distance): smaller furniture is left out;
@@ -128,13 +129,15 @@ export class Inside {
       return mesh;
     };
     const quiet = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-    const cg = new THREE.BufferGeometry(), casts = made.casts.length;
+    const cg = new THREE.BufferGeometry(), sorted = (k) => ({ index: made[k], at: made[`${k}At`], box: made[`${k}Box`] });
     cg.setAttribute('position', g.attributes.position);
-    cg.setIndex(new THREE.BufferAttribute(made.casts, 1));
-    this.caster = hide(new THREE.Mesh(cg, quiet), () => casts);
+    const castA = new SunCells(cg, sorted('castA'));
+    this.caster = hide(new THREE.Mesh(cg, quiet), () => castA.n);
     const dg = new THREE.BufferGeometry(), fronts = b.doors.filter((d) => d.port.kind === 'entry' && !d.clear), { thick } = made;
     dg.setAttribute('position', new THREE.BufferAttribute(made.dp, 3)); // the walls a second time: shadows() in src/interiors-make.js
-    this.shutters = hide(new THREE.Mesh(dg, quiet), () => (fronts.every((d) => d.open < 0.05) ? Infinity : thick));
+    const castB = new SunCells(dg, sorted('castB'), made.dp.length / 3 - thick);
+    this.shutters = hide(new THREE.Mesh(dg, quiet), () => (fronts.every((d) => d.open < 0.05) ? castB.n + castB.tail : castB.n));
+    this.sun = [castA, castB]; // which of them are drawn: src/sun-cells.js
     this.casters = new THREE.Group();
     this.casters.add(this.caster, this.shutters);
     if (made.places) this._people(made);
@@ -366,8 +369,8 @@ export class Inside {
     this.group.removeFromParent();
     if (!this.ready) return;
     this.ready = false;
-    for (const m of [this.solid, this.sheet]) { m.material.dispose(); m.dispose(); }
-    this.solid.geometry.dispose(); this.caster.geometry.dispose(); this.shutters.geometry.dispose(); this.caster.material.dispose();
+    for (const m of [this.solid, this.sheet]) { if (!this.keeps) m.material.dispose(); m.dispose(); } // (keeps: its materials hold the programs for the houses that come later)
+    this.solid.geometry.dispose(); this.caster.geometry.dispose(); this.shutters.geometry.dispose(); if (!this.keeps) this.caster.material.dispose();
     for (const k of ['tMats', 'tInst', 'tLight']) this.uniforms[k].value?.dispose();
   }
 }

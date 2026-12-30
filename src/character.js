@@ -2562,7 +2562,7 @@ uniform vec3 uDay; uniform vec3 uEve; uniform vec3 uAlw;
 flat varying vec3 vRoomUp; flat varying vec3 vRoomDown;
 `;
 export function createPersonMaterials({ texture = null, room = null } = {}) {
-  const uniforms = { uTime: { value: 0 }, ...(texture ? { uAnim: { value: texture } } : { uBones: { value: new Float32Array(SKIN_ROWS * 4) } }) };
+  const uniforms = { uTime: { value: 0 }, ...(texture ? { uAnim: { value: texture } } : { uBones: { value: new Float32Array(SKIN_ROWS * 4) }, uGone: { value: 0 } }) }; // uGone: 0 there .. 1 melted away
   const defines = texture ? '#define PERSON_TEXTURE\n' : '';
   const key = room ? 'person-room' : texture ? 'person-tex' : 'person-uni';
   const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -2590,6 +2590,9 @@ export function createPersonMaterials({ texture = null, room = null } = {}) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform float lensRoom;\n${SKY_GLSL}`)
       .replace('void main() {', `void main() {
         if (lensRoom > 0.0 && length(vViewPosition) < lensRoom * (0.72 + 0.28 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))))) discard;`);
+    if (!texture) shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float uGone;
+      void main() {
+        if (uGone > 0.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < uGone) discard;`);
   };
   material.customProgramCacheKey = () => key;
   const depth = new THREE.MeshDepthMaterial();
@@ -2917,6 +2920,8 @@ export function createCharacter(look = LOOKS[0]) {
     get lift() { return Math.max(0, (pose.root.y - 0.948) * compiled.build[0]); },
     get height() { return REFERENCE_HEIGHT * compiled.build[0]; },
     get phase() { return moveW > 0.3 ? phase : -1; }, // 0 the left heel comes down, 0.5 the right one; -1: stands
+    /** 0: there, towards 1: melting away (the camera has come close). */
+    set gone(k) { uniforms.uGone.value = k; },
     get state() { return { phase, cadence: rate.cadence, stride: rate.stride, run: rate.run, amp: rate.amp, moveW, pitch, roll, pose: poseName }; },
     dispose() {
       object.removeFromParent();

@@ -46,6 +46,7 @@ import { createClock } from './clock.js';
 import { createFirstDraw } from './first-draw.js';
 import { chipOf, graphicsNote, oneLower, startQuality } from './default-quality.js';
 import { askShadows, createDayNight } from './daynight.js';
+import { createSunCells } from './sun-cells.js';
 import { setLean } from './lean.js';
 import { createCulling } from './culling.js';
 import { createObstacles, KIND } from './obstacles.js';
@@ -237,7 +238,7 @@ const ctx = {
 };
 const viewProj = new THREE.Matrix4();
 const pushTmp = { x: 0, z: 0, hit: -1 };
-const dayNight = ctx.dayNight = createDayNight(ctx);
+const dayNight = ctx.dayNight = createDayNight(ctx), sunCells = createSunCells(renderer);
 bindGlassSky(dayNight.sky.material.uniforms); // what the windows mirror
 bindLookSky(dayNight.sky.material.uniforms); // what wet ground mirrors
 const weather = ctx.weather = createWeather(ctx);
@@ -580,6 +581,7 @@ function tick(now) {
   systems.people?.setGlass?.(systems.interiors?.mode === 'inside' || !!systems.ride?.on); // from a room the street's people are seen through panes
   systems.people?.update(dt, ctx);
   overview?.light(); dayNight.update(dt, ctx); overview?.air(scene.fog);
+  if (systems.interiors) sunCells.update(systems.interiors.houses, dayNight.key);
   weather.update(dt, ctx);
   systems.markings?.update(dt, ctx);
   systems.cityLights?.update(dt, ctx);

@@ -140,6 +140,7 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
       u.uT.value = bankUniforms.uWaterT.value = c.clock.seconds % 3600; u.uNight.value = night;
       batch.material.userData.uniforms.uNight.value = night;
       if (see && lookUniforms.lookState.value.y > 0.5) { c.waterBank ??= water.nearBank; skyline.update(c, true); life.update(dt, c, rower); } // not at low
+      else if (lookUniforms.lookState.value.y <= 0.5 && c.surveyed) { c.waterBank ??= water.nearBank; skyline.prepare(c); }
       if (!heads && (heads = c.cityLights?.headPoints ?? null)) findWet();
       if (heads && night > 0.02 && (lampT -= dt) <= 0) { lampT = 0.4; nearestLamps(c.camera, u.uLamps.value); }
     },

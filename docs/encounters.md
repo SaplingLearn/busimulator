@@ -108,6 +108,7 @@ bones, where the joints are, the pieces. `put(kit, KINDS.x, ...)` in `props()`, 
 
 - `src/happenings/contact.js` draws a soft dark patch under each foot and the body of an animal (one instanced draw call, the material
   the people have). `darken()` in `src/encounters/animals.js` lays it along the slope; at a kerb only the feet get one, in the air none.
+  The snail gives its own (`out.dark` in `src/encounters/snail.js`), none while it is carried.
 - `places.roadClear` leaves out the lanes of the parkway, the turnpike and bridges. `onFast()` in `src/encounters/spots.js` knows
   them; a new rule for a place has to go through `ok()`, `line()` or `dry()`. `line()` does not look at its own starting point.
 - Whoever stands beside the place found (listeners, a queue) needs `off` in the rule, so that nobody stands on the walk.
