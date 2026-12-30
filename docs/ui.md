@@ -44,3 +44,15 @@ and colours are in `src/ui.css`, which `play.html` links before anything else; t
 - A page of the progress: its words and their order in `src/passport-pages.js`, a function of the same name under `draw` in `src/passport-book.js`; everything one can stand on has a `data-key`, then the arrows find it. The lens moves over by `ASIDE`, so that the player stands beside the words.
 - Progress: `openProgress()` in `src/main.js` is the one place that opens it; it returns `{ isOpen, through }` (through: left with Tab, past the menu into the game).
 - Check: `node tools/menu_keys.mjs [folder for pictures]`: keys, focus, nothing cut off or over something else in 17 windows, contrast of every word over white.
+
+## Fingers
+
+`src/touch.js`, `src/touch.css`. There from the start where fingers are all there is, elsewhere from the first touch on; a key or a mouse that moves sends it away.
+While it is there `body` has the class `touch`.
+
+- The left 45 % of the picture is for the thumb that walks; any other finger on the picture looks, two of them zoom. While nobody looks, the view turns after a stick held to the side.
+- A new thing one can do with E, R or F needs nothing of its own: give its hint the usual form, `E · open the door`, parts apart by ` · `, and it becomes a button that presses the key.
+  `hold E: ...` becomes a button to hold. Words without a key stay words. `tools/test_touch.mjs` reads every such line in the source and fails if a key's name is left in what a finger sees.
+- Something that lies over the game and takes its own clicks stands above `#touch` (z-index 2). While the menu, the view from above or the progress is open the layer is away and lets go of everything held.
+- Right below is for buttons, left below for the stick: nothing else goes there under `body.touch`. Nothing one taps is smaller than 44 px.
+- Keys drawn in a `kbd` are left out there. A text with two versions: `data-mouse` and `data-fingers` in `play.html`.
