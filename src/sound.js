@@ -10,6 +10,7 @@
 // new sound itself needs; when it is muted, hidden or paused nothing is done at all.
 import { createEngine } from './sound-engine.js';
 import { createMusic } from './sound-music.js';
+import { createFunny, gibberish, moodOf, seedOf, voiceOf } from './sound-funny.js';
 import { createSoundGround } from './sound-ground.js';
 import { listen } from './sound-cue.js';
 import { DOORS, ERRAND, EVERY, FULL, HAPPENING, MACHINES, STAMP, WORDS, birdsEvery, breeze, doorOf, doppler, dullAt, floorOf, gears, loudness, murmurOf, near, roomOf, rush, rushRate, smooth, strideOf, vehicle } from './sound-rules.js';
@@ -41,7 +42,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     if (want !== awake) { awake = want; E.level('all', want ? 1 : 0, hidden ? 0.05 : 0.35); if (!want) sleeping = t0 + 450; }
     if (want || (t0 < sleeping && !hidden)) { if (C.state !== 'running' && want) C.resume().catch(() => {}); } else if (C.state === 'running') C.suspend().catch(() => {});
   }
-  levels(0.01); E.level('all', 0, 0.001); E.level('all', 1, live ? 2.5 : 0.05); E.ready('street').then(() => E.need('air')); E.need('music'); // (what is heard at once first; 0.1 MB for the air, so that taking off is not missed)
+  levels(0.01); E.level('all', 0, 0.001); E.level('all', 1, live ? 2.5 : 0.05); E.ready('street').then(() => E.ready('air')).then(() => E.need('funny')); E.need('music'); // (what is heard at once first; 0.1 MB for the air, so that taking off is not missed)
   settings.on((what, by) => { levels(); if (by === 'slider' && paused() && !settings.mute) { previewing = performance.now() + 5000; look(); if (what === 'effects') E.hit('bird', 0.5, 1, 0, 12000, 'ui'); } look(); });
   if (live) {
     doc.addEventListener('visibilitychange', look); for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (awake && C.state !== 'running') C.resume().catch(() => {}); }, true); // (Safari: only out of a press)
@@ -50,31 +51,54 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   }
 
   // ---- where a sound is ------------------------------------------------------------------------------------------------------------------
-  let D = 0; // how far the last place asked for is
-  const pan = (x, z) => { const dx = x - px, dz = z - pz; D = hyp(dx, dz); return D < 0.5 ? 0 : clamp(((dx * rx + dz * rz) / D) * Math.min(1, D / 3) * 0.85, -0.85, 0.85); };
+  let D = 0, high = 0; // how far the last place asked for is; how far under one the street is
+  const pan = (x, z) => { const dx = x - px, dz = z - pz; D = Math.sqrt(dx * dx + dz * dz + high * high); return D < 0.5 ? 0 : clamp(((dx * rx + dz * rz) / D) * Math.min(1, D / 3) * 0.85, -0.85, 0.85); };
   /** Once, at a place. out: it is outdoors (dull and quiet for who is inside). */
   function at(name, x, z, level, ref, far, rate = 1, out = false) { const p = pan(x, z), wall = out && inside; return E.hit(name, level * near(D, ref, far) * (wall ? 0.22 : 1), rate, p, dullAt(D, wall)); }
   function goes(key, name, x, z, level, ref, far, rate = 1, out = true) { const p = pan(x, z), wall = out && inside; E.want(key, name, level * near(D, ref, far) * (wall ? 0.2 : 1), rate, p, dullAt(D, wall)); }
   /** For everything that is not looked at here: encounters and what is to come. y: its height; an unknown name is silent. */
   function play(name, x = px, y = py, z = pz) {
-    if (!awake || off || paused()) return false; const p = WORDS[name]; if (!p && (!Object.hasOwn(E.bank, name) || E.bank[name].loop)) return false; if (name === 'voice' || name === 'talk') duck(1.5);
+    if (!awake || off || paused()) return false; const p = WORDS[name]; if (!p && (!Object.hasOwn(E.bank, name) || E.bank[name].loop)) return false; if (name === 'voice' || name === 'talk') { chatter(x, z, 0.6, 2.5, 18); return true; }
     return !!at(p ? p[0] : name, x, z, (p ? p[1] : 0.5) * (Math.abs((y ?? py) - py) > 6 ? 0.5 : 1), 3, p ? p[3] : 25, (p ? p[2] : 1) * vary(0.06));
   }
   ctx.sound = { play };
   const vary = (w = 0.08) => 1 + (random() - 0.5) * 2 * w, between = (a, b) => a + (b - a) * random();
-  const talk = (x, z, level, n = 40, seed = 0) => { duck(0.9 + n * 0.02); at('talk', x, z, level, 2.5, 18, (seed % 2 ? 1.22 : 0.84) * vary(0.09)); };
+  const VOICE = {}, BLAH = 'something about nothing at all, and then some more of it';
+  /** Somebody says a line, in gibberish of his own (src/sound-funny.js). */
+  function speak(x, z, level, ref, far, line, seed, mood) {
+    voiceOf(seed, VOICE); const p = pan(x, z), g = level * near(D, ref, far) * (mood === 'shout' ? 1.5 : mood === 'whisper' ? 0.8 : 1); let long = 0;
+    if (!E.phrase((put) => { long = gibberish(line, VOICE, mood, put, random); }, g, p, Math.min(VOICE.dull, dullAt(D, false)))) { long = 1.2; at('talk', x, z, level, ref, far, 0.8 + 0.5 * random()); } // (its file is still on the way)
+    return long;
+  }
+  const chatter = (x, z, level, ref, far) => speak(x, z, level, ref, far, BLAH.slice(0, 8 + Math.floor(random() * 38)), Math.floor(random() * 1e6), library ? 'whisper' : random() < 0.25 ? 'ask' : random() < 0.2 ? 'excited' : random() < 0.15 ? 'bored' : 'plain');
   const duck = (s) => { ducked = Math.max(ducked, now + s); };
 
   // ---- said by the others (src/sound-cue.js) ------------------------------------------------------------------------------------------------
-  const more = { x: 0, z: 0, at: 0, left: 0 };
-  listen((what, x, z, n) => {
+  listen((what, x, z, n, who) => {
     if (!awake) return;
-    if (what === 'say') { talk(x, z, 0.75, n, Math.round(x * 7 + z)); more.x = x; more.z = z; more.left = Math.min(2, Math.floor(n / 45)); more.at = now + 1.4; }
-    else if (what === 'bump') { E.hit('car_bump', clamp(0.25 + n * 0.07, 0, 0.9), vary()); } else if (what === 'kerb') E.hit('car_kerb', 0.5, vary());
-    else if (what === 'cheat') { E.need('air'); cheats = 25; } else if (what === 'wings') at('wings', x, z, 0.55, 3, 32, vary(), true); else if (what === 'sparrows') at('wings', x, z, 0.25, 2, 16, 1.7 * vary(), true); else if (what === 'goose') at('goose', x, z, 0.5, 4, 40, vary(), true); else if (what === 'squirrel') at('squirrel', x, z, 0.35, 3, 22, vary(), true);
+    if (what === 'say') duck(0.6 + speak(x, z, 0.75, 2.5, 20, n, seedOf(`${who}${Math.round(x / 3)},${Math.round(z / 3)}`), moodOf(n, library)));
+    else if (what === 'bump') { E.hit('car_bump', clamp(0.25 + n * 0.07, 0, 0.9), vary()); if (n > 4) F2.react('ow'); } else if (what === 'kerb') E.hit('car_kerb', 0.5, vary());
+    else if (what === 'cheat') { E.need('air'); cheats = 25; } else if (what === 'wings') { if (!(random() < 0.2 && F2.react('offended', x, z))) at('wings', x, z, 0.55, 3, 32, vary(), true); } else if (what === 'sparrows') at('wings', x, z, 0.25, 2, 16, 1.7 * vary(), true); else if (what === 'goose') { if (!(random() < 0.4 && F2.react('band', x, z))) at('goose', x, z, 0.5, 4, 40, vary(), true); } else if (what === 'squirrel') { if (!(random() < 0.35 && F2.react('cheeky', x, z))) at('squirrel', x, z, 0.35, 3, 22, vary(), true); }
   });
   let cheats = 0; // (its file may still be on its way)
   ctx.passport?.on?.((w) => { if (awake && STAMP[w.kind]) E.hit(STAMP[w.kind], 0.5, 1, 0, 14000, 'ui'); });
+
+  // ---- what makes one smile (src/sound-funny.js) ------------------------------------------------------------------------------------------------------
+  const W = { x: 0, z: 0, near: 0, hours: 12, inside: false, library: false, food: false, desk: false, air: false, busker: false, stuck: false, busy: false }; let library = false, food = false, desk = false, busker = null, stuck = null, nearI = -1, nearQ = Infinity, nearV = 0, stillFor = 0, sighAt = 0, ranInto = false;
+  const F2 = createFunny((name, who, level, far, rate, x, z) => {
+    if (who === 'me') return E.hit(name, level, rate); if (who === 'busker') { if (!busker) return false; x = busker.x; z = busker.z; } else if (who === 'stuck') { if (!stuck) return false; x = stuck.x; z = stuck.z; }
+    else if (!Number.isFinite(x)) { if (who === 'other' && !inside) { if (nearI < 0 || nearI >= ctx.obstacles.count) return false; x = ctx.obstacles.x[nearI]; z = ctx.obstacles.z[nearI]; } else { const a = random() * 6.28, q = who === 'far' ? 9 : 4; x = px + Math.cos(a) * q; z = pz + Math.sin(a) * q; } }
+    return at(name, x, z, level, 2.5, far, rate);
+  }, random);
+  function funny(dt) {
+    const o = ctx.obstacles, up = high, one = nearI >= 0, x = one ? o.x[nearI] : NaN, z = one ? o.z[nearI] : NaN, on = !player.rideState && !player.flying, v = one ? hyp(o.vx[nearI], o.vz[nearI]) : 0; stillFor = player.speed < 0.1 && on ? stillFor + dt : 0;
+    if (one && !inside) {
+      if (on && nearQ < 0.75 && player.speed > 1) F2.react('oof', x, z); if (stillFor > 1.5 && nearQ < 2.4 && v < 0.15 && nearV > 0.5) F2.react('huff', x, z); // (he had to stop for who stands in the way)
+      if (player.flying && up < 14 && v3 > 10 && nearQ < 150) F2.react(random() < 0.6 ? 'gasp' : 'oooh', x, z);
+    }
+    nearV = v; if (ranInto) { ranInto = false; F2.react('ow'); } if (player.flyingFast && v3 > 38 && random() < 0.04) F2.react('wheee'); if (sighAt && now > sighAt) { sighAt = 0; F2.react('sigh'); }
+    W.x = px; W.z = pz; W.near = inside ? peopleIn : up > 15 ? 0 : crowdN; W.hours = clock.hours; W.inside = inside; W.library = library; W.food = food; W.desk = desk; W.air = !!player.flying; W.busker = !!busker; W.stuck = !!stuck; W.busy = now < ducked; F2.update(dt, W);
+  }
 
   // ---- the player's own ------------------------------------------------------------------------------------------------------------------------
   let half = -1, side = 1, ranFor = 0, breathAt = 0, ride = 0, car = null, flew = false, fast = false, fellY = 0, lx = 0, ly = 0, lz = 0, v3 = 0, vh = 0, turnWas = 0, turnAt = 0, seated = false, floor = 'pave', floorAt = 0, brakes = false, revs = 0, vCar = 0;
@@ -94,8 +118,8 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     const v = player.speed; ranFor = clamp(ranFor + (v > 2.8 && !player.rideState && !player.flying ? dt : -dt * 1.6), 0, 26); if (ranFor > 13 && now > breathAt) { breathAt = now + (v > 2.8 ? 0.62 : 0.95); E.hit('breath', 0.1 * smooth(13, 24, ranFor), vary(0.05)); }
     // the bicycle
     const r = player.rideState, P = player.bikePace;
-    if (r !== ride) { if (r === 2) E.hit('bike_stand', 0.4, vary()); else if (r === 4) E.hit('car_brake', 0.12, 1.5); else if (r === 0 && ride === 4) E.hit(/share/.test(P?.kind ?? '') ? 'bike_dock' : 'bike_stand', 0.45, vary()); ride = r; }
-    if (r === 3 && v > 0.3) { E.want('tyre', 'bike_tyre', 0.5 * smooth(0, 9, v), 0.7 + v * 0.05); if (P?.pedals) E.want('chain', 'bike_chain', 0.3, clamp(v / 5, 0.4, 1.7)); else E.want('free', 'bike_free', 0.3 * smooth(0.4, 4, v), clamp(v / 5.5, 0.25, 1.9)); if (P?.pace?.motor && P.pedals && v < P.pace.motor.limit + 0.3) E.want('assist', 'bike_motor', 0.26, 0.55 + v * 0.075); }
+    if (r !== ride) { if (r === 2) E.hit('bike_stand', 0.4, vary()); else if (r === 4) E.hit('car_brake', 0.12, 1.5); else if (r === 0 && ride === 4) { E.hit(/share/.test(ridden) ? 'bike_dock' : 'bike_stand', 0.45, vary()); if (crowdN >= 1 && random() < 0.4) F2.react('yay'); } ride = r; }
+    if (P) ridden = P.pace?.name ?? ''; if (r === 3 && v > 0.3) { E.want('tyre', 'bike_tyre', 0.5 * smooth(0, 9, v), 0.7 + v * 0.05); if (P?.pedals) E.want('chain', 'bike_chain', 0.3, clamp(v / 5, 0.4, 1.7)); else E.want('free', 'bike_free', 0.3 * smooth(0.4, 4, v), clamp(v / 5.5, 0.25, 1.9)); if (P?.pace?.motor && P.pedals && v < P.pace.motor.limit + 0.3) E.want('assist', 'bike_motor', 0.26, 0.55 + v * 0.075); }
     // at the wheel: the engine by speed and gear, the tyres by the ground
     const c = player.car; if (!!c !== !!car) { if (c) { E.hit('car_open', 0.45); starts = now + 0.55; } else { E.hit('car_open', 0.4); shuts = now + 0.5; } car = c; revs = 0; vCar = 0; }
     if (shuts && now > shuts) { shuts = 0; E.hit('car_close', 0.55); } if (starts && now > starts) { if (starts < 1e8) { E.hit('car_close', 0.5); starts = 1e9; startAt = now + 0.55; } else if (now > startAt) { starts = 0; E.hit('car_start', 0.55); started = now + 0.6; } }
@@ -105,22 +129,22 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
       const b = pull < -5.5 && s > 1.5; if (b && !brakes) E.hit('car_brake', clamp(-pull * 0.035, 0.1, 0.4), vary()); brakes = b; if (Math.abs(c.turn) * s > 5 && now > turnAt) { turnAt = now + 0.9; E.hit('car_brake', 0.2, 1.15 * vary()); }
     }
     // in the air
-    const dx = px - lx, dy = py - ly, dz = pz - lz, moved = Math.sqrt(dx * dx + dy * dy + dz * dz) / dt; lx = px; ly = py; lz = pz; if (moved < 90) { v3 += (moved - v3) * 0.45; vh += (dy / dt - vh) * 0.45; }
+    const dx = px - lx, dy = py - ly, dz = pz - lz, moved = Math.sqrt(dx * dx + dy * dy + dz * dz) / dt; lx = px; ly = py; lz = pz; { const m = hyp(dx, dz) / dt; if (!r && !player.flying && player.pushing && wentAt > 2.7 && m < 0.7) ranInto = true; wentAt = m < 9 ? m : 0; } if (moved < 90) { v3 += (moved - v3) * 0.45; vh += (dy / dt - vh) * 0.45; }
     if (cheats > 0) { cheats--; if (E.hit('cheat', 0.6, 1, 0, 14000, 'ui')) cheats = 0; }
     const up = player.flying ? Math.max(0, py - (player.groundAt?.(px, pz) ?? 0)) : 0;
     if (player.flying) {
-      if (!flew) { E.need('air'); E.hit('fly_up', 0.6); turnWas = Math.atan2(dx, dz); } const f = player.flyingFast; if (f && !fast) E.hit('fly_burst', 0.75); fast = f; fellY = Math.min(fellY * 0.9, vh);
+      if (!flew) { E.need('air'); E.hit('fly_up', 0.6); F2.react('hup'); turnWas = Math.atan2(dx, dz); } const f = player.flyingFast; if (f && !fast) { E.hit('fly_burst', 0.75); if (nearI >= 0 && nearQ < 400 && up < 25) F2.react('scream', ctx.obstacles.x[nearI], ctx.obstacles.z[nearI]); } fast = f; fellY = Math.min(fellY * 0.9, vh);
       const fastness = smooth(17, 40, v3); E.want('rush', 'wind_fly', rush(v3, up) * (1 - 0.45 * fastness), rushRate(v3), 0, 15000); if (fastness > 0) E.want('rush2', 'wind_fast', FULL.fast * fastness, 0.8 + v3 * 0.007);
       const a = hyp(dx, dz) > 0.3 ? Math.atan2(dx, dz) : turnWas, d = a - turnWas - Math.round((a - turnWas) / 6.2832) * 6.2832; turnWas = a; if (Math.abs(d) / dt * v3 > 13 && v3 > 6 && now > turnAt) { turnAt = now + 0.75; E.hit('fly_turn', clamp(0.15 + v3 * 0.011, 0, 0.6), vary() * (0.85 + v3 * 0.008), clamp(-d * 2, -0.6, 0.6)); }
-    } else if (flew) { const hard = smooth(4, 26, -fellY); E.hit(hard > 0.45 ? 'land_hard' : 'land_soft', 0.4 + 0.5 * hard, vary()); fellY = 0; fast = false; }
+    } else if (flew) { const hard = smooth(4, 26, -fellY); E.hit(hard > 0.45 ? 'land_hard' : 'land_soft', 0.4 + 0.5 * hard, vary()); if (!(fellY < -25 && F2.react('boing')) && nearI >= 0 && nearQ < 16) F2.react('yelp', ctx.obstacles.x[nearI], ctx.obstacles.z[nearI]); fellY = 0; fast = false; }
     flew = !!player.flying; world.air = flew ? clamp(0.25 + 0.4 * smooth(4, 60, up) + 0.45 * smooth(8, 42, v3), 0, 1) : 0; return up;
   }
-  let shuts = 0, starts = 0, startAt = 0, started = 0;
+  let ridden = '', wentAt = 0, shuts = 0, starts = 0, startAt = 0, started = 0;
 
   // ---- cars, buses, trucks: found again by where they must be by now; each has one voice ------------------------------------------------------------
   const T = Array.from({ length: CARS }, () => ({ on: false, x: 0, z: 0, vx: 0, vz: 0, v: 0, kind: 0, half: 0, y: 0, stood: 0, seed: 0, open: 0, seen: false, honked: false })); let honkAt = 25, bellAt = 10;
   function traffic(dt) {
-    const o = ctx.obstacles; for (const c of T) c.seen = false; let n = 0, walkers = 0; crowdN = 0; crowdX = crowdZ = 0; chat = -1;
+    const o = ctx.obstacles; for (const c of T) c.seen = false; let n = 0, walkers = 0; crowdN = 0; crowdX = crowdZ = 0; chat = -1; nearI = -1; nearQ = Infinity; stuck = null;
     for (let i = 0; i < o.count; i++) {
       const k = o.kind[i], dx = o.x[i] - px, dz = o.z[i] - pz, q = dx * dx + dz * dz; if (q > HEARD * HEARD || k === KIND.player || o.open[i] === DRIVEN) continue; const v = hyp(o.vx[i], o.vz[i]);
       if (k === KIND.car || k === KIND.bus) {
@@ -129,10 +153,11 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
         c.seen = true; c.kind = k; c.half = o.hl[i]; c.x = o.x[i]; c.z = o.z[i]; c.vx = o.vx[i]; c.vz = o.vz[i]; c.y = o.y[i];
         if (k === KIND.bus) { if (o.open[i] && !c.open) { at('air_brake', c.x, c.z, 0.5, 4, 45, vary(), true); at('bus_door', c.x, c.z, 0.5, 4, 32, vary(), true); if (c.seed % 3 === 0) at('bus_kneel', c.x, c.z, 0.35, 4, 30, 1, true); } else if (!o.open[i] && c.open) at('bus_door', c.x, c.z, 0.5, 4, 32, vary(), true); c.open = o.open[i]; }
         if (c.v > 2.5 && v < 1 && k === KIND.bus) at('air_brake', c.x, c.z, 0.4, 4, 45, vary(), true); if (c.v - v > 0.75 && v > 1) at('car_brake', c.x, c.z, 0.1, 3, 25, vary(), true);
-        c.stood = v < 0.2 ? c.stood + dt : 0; if (!v) c.honked = c.honked && c.stood > 0; if (c.stood > 70 && !c.honked && now > honkAt && k === KIND.car) { c.honked = true; honkAt = now + between(45, 110); at('horn', c.x, c.z, 0.42, 6, 95, vary(0.03), true); } c.v = v; n++;
+        c.stood = v < 0.2 ? c.stood + dt : 0; if (c.stood > 25 && k === KIND.car) stuck = c; if (!v) c.honked = c.honked && c.stood > 0; if (c.stood > 70 && !c.honked && now > honkAt && k === KIND.car) { c.honked = true; honkAt = now + between(45, 110); at('horn', c.x, c.z, 0.42, 6, 95, vary(0.03), true); } c.v = v; n++;
       } else if (k === KIND.person) {
+        if (q < nearQ) { nearQ = q; nearI = i; }
         if (q < 200) { crowdN += q < 80 ? 1 : 0.5; crowdX += o.x[i]; crowdZ += o.z[i]; if (v < 0.2 && q < 70 && random() < 0.3) chat = i; } if (q < 81 && v > 0.4 && walkers < WALKERS && !inside) { const w = walkers++; gone[w] += v * dt; if (gone[w] > strideOf(v)) { gone[w] = 0; at(`step_${floor}`, o.x[i], o.z[i], v > 2.2 ? 0.2 : 0.12, 1.6, 9, vary(0.1)); } }
-      } else if (k === KIND.bike && q < 170) { const close = -(dx * o.vx[i] + dz * o.vz[i]) / (Math.sqrt(q) || 1); if (v > 2) goes('cyclist', 'bike_free', o.x[i], o.z[i], 0.3, 2, 13, v / 5.5); if (close > 2.6 && close > v * 0.93 && now > bellAt && !inside && !player.flying) { bellAt = now + 14; at('bike_bell', o.x[i], o.z[i], 0.45, 3, 20, vary(0.04)); } }
+      } else if (k === KIND.bike && q < 170) { const close = -(dx * o.vx[i] + dz * o.vz[i]) / (Math.sqrt(q) || 1); if (v > 2) goes('cyclist', 'bike_free', o.x[i], o.z[i], 0.3, 2, 13, v / 5.5); if (close > 2.6 && close > v * 0.93 && now > bellAt && !inside && !player.flying) { bellAt = now + 14; if (!(random() < 0.4 && F2.react('whoa', o.x[i], o.z[i]))) at('bike_bell', o.x[i], o.z[i], 0.45, 3, 20, vary(0.04)); } }
     }
     for (let i = 0; i < CARS; i++) { const c = T[i]; if (!c.on) continue; if (!c.seen) { c.on = false; continue; } vehicle(c.kind, c.half, c.v, world.wet, c.seed, V); const dx = px - c.x, dz = pz - c.z, d = hyp(dx, dz) || 1, high = Math.abs(py - c.y) > 2.5 ? 0.55 : 1; goes(CAR_KEYS[i], V.name, c.x, c.z, V.gain * high, V.ref, V.far, V.rate * doppler((c.vx * dx + c.vz * dz) / d)); }
     return n;
@@ -140,8 +165,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   const gone = new Float64Array(WALKERS); let crowdN = 0, crowdX = 0, crowdZ = 0, chat = -1, chatAt = 6, laughAt = 30;
   function people() {
     const o = ctx.obstacles, m = murmurOf(crowdN); if (m > 0 && !inside) { const k = 1 / Math.max(1, crowdN); goes('people', 'murmur', px + (crowdX * k - px) * 0.5, pz + (crowdZ * k - pz) * 0.5, m * 0.7, 6, 30); }
-    if (chat >= 0 && chat < o.count && now > chatAt && !inside && !player.flying) { chatAt = now + between(3.5, 11); at('talk', o.x[chat], o.z[chat], 0.3, 2, 12, (random() < 0.5 ? 0.84 : 1.2) * vary()); if (now > laughAt) { laughAt = now + between(25, 80); at('laugh', o.x[chat], o.z[chat], 0.3, 2, 14, vary(0.12)); } }
-    if (more.left > 0 && now > more.at) { more.left--; more.at = now + 1.3; talk(more.x, more.z, 0.65, 20, Math.round(more.x * 7 + more.z)); }
+    if (chat >= 0 && chat < o.count && now > chatAt && !inside && !player.flying) { chatAt = now + between(3.5, 11); chatter(o.x[chat], o.z[chat], 0.32, 2, 12); if (now > laughAt) { laughAt = now + between(25, 80); at('laugh', o.x[chat], o.z[chat], 0.3, 2, 14, vary(0.12)); } }
   }
 
   // ---- the trolleys, seen from outside and from within -------------------------------------------------------------------------------------------------
@@ -195,11 +219,11 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
       }
     }
     if (inside) E.need('inside'); const H = I.inside; if (H !== house) { house = H; spots = H ? machines(H) : null; room = null; }
-    if (!H) { rode = false; return; } const r = I.room;
-    if (r !== room) { room = r; kind = roomOf(`${r.use} ${r.name}`); hitAt = now + between(1, 5); }
+    if (!H) { rode = library = food = desk = false; return; } const r = I.room;
+    if (r !== room) { room = r; const what = `${r.use} ${r.name}`; kind = roomOf(what); library = /library|reading|study|quiet|stack/i.test(what); food = /dining|food|caf|coffee|restaurant|bakery|pizza|grill|servery/i.test(what); desk = /class|office|lecture|seminar/i.test(what); hitAt = now + between(1, 5); }
     E.want('room', kind[1], kind[2] * 0.7, 1, 0, 9000);
-    const L = I.riding; if (L) E.want('lift', 'lift_ride', 0.5); else if (rode) E.hit('lift_arrive', 0.45); rode = L;
-    if (I.insiders) { let n = 0; if (r) n = peopleIn; if (n > 2) E.want('inside people', 'murmur', murmurOf(n) * 0.75, 1, 0.1, 3200); if (n > 2 && now > chatAt) { chatAt = now + between(4, 12); const a = random() * 6.28; at('talk', px + Math.cos(a) * 5, pz + Math.sin(a) * 5, 0.28, 2.5, 14, (random() < 0.5 ? 0.84 : 1.2) * vary()); } }
+    const L = I.riding; if (L && !rode) sighAt = now + 2.4; if (L) E.want('lift', 'lift_ride', 0.5); else if (rode) E.hit('lift_arrive', 0.45); rode = L;
+    if (I.insiders) { let n = 0; if (r) n = peopleIn; if (n > 2) E.want('inside people', 'murmur', murmurOf(n) * 0.75, 1, 0.1, 3200); if (n > 2 && now > chatAt) { chatAt = now + between(4, 12); const a = random() * 6.28; chatter(px + Math.cos(a) * 5, pz + Math.sin(a) * 5, 0.3, 2.5, 14); } }
     if (kind[3].length && now > hitAt && peopleIn > 0) { const h = kind[3][Math.floor(random() * kind[3].length)]; hitAt = now + between(h[2], h[3]); const a = random() * 6.28, q = between(3, 8); at(h[0], px + Math.cos(a) * q, pz + Math.sin(a) * q, h[1] * 1.6, 3, 20, vary()); }
     if (/practice|rehears/.test(r.name) || /practice/.test(r.use)) E.want('practice', 'practice', clock.hours > 8 && clock.hours < 22 ? 0.3 : 0, 1, -0.4, 1300);
     for (const q of near6) { q.s = null; q.d = Infinity; }
@@ -219,7 +243,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   // ---- happenings and errands ---------------------------------------------------------------------------------------------------------------------------------------------
   let going = [], goAt = 0, err = null, step = -1, erring = null, runWas = -1, landed = true, takeWas = -1; const nextOf = new Map();
   function events() {
-    if (now > goAt) { goAt = now + 1; going = systems.happenings?.active ?? []; } let k = 0;
+    if (now > goAt) { goAt = now + 1; going = systems.happenings?.active ?? []; busker = null; for (const e of going) if (e.ev.id === 'busker' && !e.closing && hyp(e.ev.at.x - px, e.ev.at.z - pz) < 35) busker = e.ev.at; } let k = 0;
     for (const e of going) {
       const id = e.ev.id, H = HAPPENING[id], a = e.ev.at; if (!H || H.silent || e.closing || !e.on) continue; const d = hyp(a.x - px, a.z - pz); if (d > 90) continue; E.need('events');
       for (const h of H.hold ?? []) if (k < 8) goes(HAPPEN[k++], h[0], a.x, a.z, h[1], 5, h[2]);
@@ -253,7 +277,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     world.hours = clock.hours; world.wet = ctx.weather?.wet ?? 0; world.mist = ctx.weather?.fog ?? 0; world.gust = gustAt(clock.seconds, px); world.inside = inside; music.update(world);
     if (paused()) return; if (ducked !== t) { t = ducked; } E.level('bed', now < ducked ? 0.62 : 1, now < ducked ? 0.25 : 0.9);
     if (inside && now > countAt) { countAt = now + 1; const c = systems.interiors?.insiders?.info; peopleIn = c ? c.near + c.far * 0.6 : 0; } else if (!inside) peopleIn = 0;
-    E.begin(); const up = self(dt); traffic(dt); people(); trolleys(dt); outdoors(up); indoors(); arena(); events(); pages(); E.end();
+    E.begin(); const up = self(dt); high = inside || systems.ride?.on ? 0 : player.flying ? up : py > 3 ? py : 0; traffic(dt); people(); trolleys(dt); outdoors(up); indoors(); arena(); events(); pages(); funny(dt); E.end();
   }
   return { update, engine: E, music, world, get ms() { return cost; }, get awake() { return awake; }, get failed() { return off; }, stats: () => (off ? 'sound: failed' : awake ? `sound: ${E.count} effects, ${music.voices} notes, wind ${world.gust.toFixed(1)}, ${cost.toFixed(2)} ms` : 'sound: off') };
 }

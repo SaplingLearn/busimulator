@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { SR, peakOf, rmsOf } from './sound/dsp.mjs';
 import { EFFECTS } from './sound/effects.mjs';
+import { FUNNY } from './sound/funny.mjs';
 import { INSTRUMENTS } from './sound/instruments.mjs';
 import { GROUPS } from './sound/groups.mjs';
 
@@ -21,9 +22,9 @@ function trimmed(x) { const p = peakOf(x) * 0.004; let n = x.length; while (n > 
 /** Louder or softer than made, so that all of them stand at like loudness beside each other (measured on dev/sounds.html). */
 const BALANCE = { walk_tick: 2.5, walk_wait: 2.5, ui_click: 2.5, clapper: 3, puck: 2.5, ball: 2.5, bike_stand: 1.8, step_brick: 1.4, stamp: 2.2, car_bump: 2.6, egg: 1.6, clank: 1.8, errand_step: 1.7, bike_dock: 1.3, film: 0.45, coffee: 0.6, copier: 0.6, bus_kneel: 0.7, whistle: 0.8, car_start: 0.75, tram_brake: 0.8, organ: 0.9 };
 for (const [k, f] of Object.entries(BALANCE)) for (const x of EFFECTS[k].x) { const g = Math.min(f, 0.92 / peakOf(x)); for (let i = 0; i < x.length; i++) x[i] *= g; }
-const all = { ...EFFECTS, ...INSTRUMENTS }, left = new Set(Object.keys(all)), files = {}, sounds = {};
+const all = { ...EFFECTS, ...FUNNY, ...INSTRUMENTS }, left = new Set(Object.keys(all)), files = {}, sounds = {};
 mkdirSync(OUT, { recursive: true }); if (wavAt) mkdirSync(wavAt, { recursive: true });
-for (const [group, names] of Object.entries({ ...GROUPS, music: Object.keys(INSTRUMENTS) })) {
+for (const [group, names] of Object.entries({ ...GROUPS, funny: Object.keys(FUNNY), music: Object.keys(INSTRUMENTS) })) {
   const parts = [], gap = Math.round(GAP * SR); let at = gap; parts.push(new Float32Array(gap));
   for (const name of names) {
     const e = all[name]; if (!e) throw new Error(`${group}: there is no sound ${name}`); left.delete(name);

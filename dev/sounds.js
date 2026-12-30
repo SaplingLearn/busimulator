@@ -3,6 +3,7 @@ import { BANK, FILES } from '../src/sound-bank.js';
 import { createEngine } from '../src/sound-engine.js';
 import { createMusic } from '../src/sound-music.js';
 import { DEFAULT, FULL, breeze, loudness, rush, rushRate, smooth } from '../src/sound-rules.js';
+import { MOODS, gibberish, voiceOf } from '../src/sound-funny.js';
 import { gustAt } from '../src/wind.js';
 
 const $ = (id) => document.getElementById(id), state = { hours: 13, wet: 0, mist: 0, inside: false, height: 0, speed: 0, music: DEFAULT.music, effects: DEFAULT.effects }, world = { hours: 13, wet: 0, mist: 0, gust: 1, air: 0, inside: false }, on = new Set();
@@ -19,7 +20,9 @@ const wake = async () => { if (!E) { let C; try { C = new AudioContext({ sampleR
 for (const [k, name, a, b, step] of SET) { const l = document.createElement('label'), i = document.createElement('input'), o = document.createElement('output'); l.append(name); if (a === undefined) { i.type = 'checkbox'; i.onchange = () => { state[k] = i.checked; }; l.append(i); } else { i.type = 'range'; i.min = a; i.max = b; i.step = step; i.value = state[k]; o.textContent = state[k]; i.oninput = () => { state[k] = +i.value; o.textContent = i.value; }; l.append(o, i); } $('set').append(l); }
 const flip = (b, k) => { if (on.has(k)) on.delete(k); else on.add(k); b.setAttribute('aria-pressed', on.has(k)); };
 for (const k of ['music', 'wind']) $(k).onclick = async () => { flip($(k), k); await wake(); };
-const TITLE = { street: 'Outdoors, people, the game itself', air: 'Flying', inside: 'In the buildings', events: 'Arena and happenings', music: 'The instruments of the music' };
+const LINES = { plain: 'The library is quiet until about noon.', ask: 'Do you know where the lecture hall is?', shout: 'WATCH OUT FOR THE GOOSE!!', whisper: 'Not so loud, people are working.', bored: 'I have been standing here since nine...', excited: 'We got the big room for tonight!' };
+{ const h = document.createElement('h2'), d = document.createElement('div'); h.textContent = 'Funny: seven people, six moods, no words'; d.className = 'list'; for (let who = 1; who < 8; who++) for (const mood of Object.keys(MOODS)) { const b = document.createElement('button'); b.textContent = `Person ${who}, ${mood}`; b.title = LINES[mood]; b.onclick = async () => { await wake(); E.phrase((put) => gibberish(LINES[mood], voiceOf(who * 7919), mood, put), 0.6, 0, voiceOf(who * 7919).dull); }; d.append(b); } $('effects').append(h, d); }
+const TITLE = { funny: 'Funny: noises', street: 'Outdoors, people, the game itself', air: 'Flying', inside: 'In the buildings', events: 'Arena and happenings', music: 'The instruments of the music' };
 for (const g of Object.keys(FILES)) { const h = document.createElement('h2'), d = document.createElement('div'); h.textContent = TITLE[g] ?? g; d.className = 'list'; for (const n of Object.keys(BANK).filter((x) => BANK[x].g === g)) { const b = document.createElement('button'); b.textContent = n.replace(/_/g, ' '); if (BANK[n].loop) { b.className = 'loop'; b.setAttribute('aria-pressed', 'false'); } b.onclick = async () => { if (BANK[n].loop) flip(b, n); await wake(); if (!BANK[n].loop) E.hit(n, 0.6); }; d.append(b); } $('effects').append(h, d); }
 
 /** For tools: s seconds of a state (or what script(E, M, t) does ten times a second), rendered without being heard: { peak, rms per second, data }. */

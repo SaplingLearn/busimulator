@@ -331,7 +331,7 @@ function createCard() {
   return {
     say(who, line, note, at) {
       left = 3.2 + line.length * 0.055 + (note ? 1.5 : 0); x = at.x; z = at.z; r = at.r + 2.5;
-      if (who) cue('say', x, z, line.length);
+      if (who) cue('say', x, z, line, who);
       if (!parts?.length) return;
       [who, line, note].forEach((text, i) => { parts[i].textContent = text; parts[i].hidden = !text; });
       el.hidden = false;

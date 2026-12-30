@@ -64,7 +64,7 @@ export const ROOMS = [
   [/bedroom|living|suite|lounge|common|parlou?r|drawing|family/, 'room_quiet', 0.45, []],
   [/./, 'room_air', 0.36, []],
 ];
-export const roomOf = (name) => { for (const r of ROOMS) if (r[0].test(name)) return r; return ROOMS[ROOMS.length - 1]; };
+export const roomOf = (text) => { const name = text.toLowerCase(); for (const r of ROOMS) if (r[0].test(name)) return r; return ROOMS[ROOMS.length - 1]; };
 /** What stands in a room and can be heard: [its name in the kit, sound, how loud, m, goes on or: least and most s between two]. */
 export const MACHINES = [
   [/treadmill|elliptical/, 'treadmill', 0.35, 9], [/washer|dryer/, 'washer', 0.4, 8], [/vending|fridge_drinks|drinks_machine|freezer_chest|sv_freezer|fridge_reach|auto_fridges/, 'hum', 0.32, 5], [/^boiler|server/, 'hum', 0.6, 8],
@@ -105,8 +105,8 @@ export const STAMP = { place: 'stamp', gift: 'gift', event: 'stamp', errand: 'er
 /** ctx.sound.play(name, x, y, z): what others may ask for by a word of their own, [sound, how loud, pitch, heard from m]. Every sound of the bank can be asked
  *  for by its own name too; a name that is neither is silent. New words (docs/encounters.md): a line here. */
 export const WORDS = {
-  dog: ['bark', 0.5, 1, 35], 'small-dog': ['bark', 0.4, 1.35, 30], goose: ['goose', 0.6, 1, 42], duck: ['goose', 0.4, 1.4, 30], turkey: ['goose', 0.5, 0.75, 38], gull: ['goose', 0.35, 1.7, 45], pigeon: ['wings', 0.45, 1, 25], sparrow: ['wings', 0.25, 1.7, 16], squirrel: ['squirrel', 0.4, 1, 22], bird: ['bird', 0.4, 1, 60], flutter: ['wings', 0.5, 1, 30],
-  voice: ['talk', 0.7, 1, 18], laugh: ['laugh', 0.45, 1, 20], cheer: ['cheer', 0.5, 1, 45], gift: ['gift', 0.5, 1, 20], bell: ['bike_bell', 0.5, 1, 25], whistle: ['whistle', 0.4, 1, 40], page: ['page', 0.4, 1, 10], bump: ['car_bump', 0.4, 1, 30], splash: ['splash', 0.5, 1, 25],
+  dog: ['bark', 0.5, 1, 35], 'small-dog': ['bark', 0.4, 1.35, 30], goose: ['goose', 0.6, 1, 42], duck: ['goose', 0.4, 1.4, 30], turkey: ['gobble', 0.5, 1, 42], 'goose-band': ['honk_band', 0.5, 1, 45], 'pigeon-huff': ['coo_huff', 0.45, 1, 20], 'squirrel-cheek': ['cheeky', 0.45, 1, 24], hiss: ['goose', 0.5, 0.8, 30], gull: ['goose', 0.35, 1.7, 45], pigeon: ['wings', 0.45, 1, 25], sparrow: ['wings', 0.25, 1.7, 16], squirrel: ['squirrel', 0.4, 1, 22], bird: ['bird', 0.4, 1, 60], flutter: ['wings', 0.5, 1, 30],
+  voice: ['talk', 0.7, 1, 18], laugh: ['laugh', 0.45, 1, 20], giggle: ['giggle', 0.4, 1, 18], gasp: ['gasp', 0.5, 1, 24], yelp: ['yelp', 0.5, 1, 22], sneeze: ['sneeze', 0.45, 1, 26], yawn: ['yawn', 0.35, 1, 18], sigh: ['sigh', 0.4, 1, 12], boing: ['boing', 0.5, 1, 30], cheer: ['cheer', 0.5, 1, 45], gift: ['gift', 0.5, 1, 20], bell: ['bike_bell', 0.5, 1, 25], whistle: ['whistle', 0.4, 1, 40], page: ['page', 0.4, 1, 10], bump: ['car_bump', 0.4, 1, 30], splash: ['splash', 0.5, 1, 25],
 };
 
 // ---- outdoors --------------------------------------------------------------------------------------------------------------------

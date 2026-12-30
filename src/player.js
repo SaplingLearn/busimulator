@@ -934,7 +934,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     get yaw() { return yaw; },
     set yaw(v) { yaw = wrapAngle(v); object.rotation.y = yaw; },
     /** Current speed over the ground, m/s. */
-    get speed() { return vel.length(); },
+    get speed() { return vel.length(); }, get pushing() { return held(KEY_FORWARD) || held(KEY_BACK) || held(KEY_LEFT) || held(KEY_RIGHT); },
     /** The same as a vector: x and z (as y), m/s. */
     get velocity() { return vel; },
     /** Where the camera looks (same convention as yaw) and how high it sits, radians. */

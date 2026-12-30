@@ -16,7 +16,7 @@ export function createEngine({ context: C, base = '/', load = (url) => fetch(url
   const guard = C.createDynamicsCompressor(); guard.threshold.value = -9; guard.knee.value = 6; guard.ratio.value = 12; guard.attack.value = 0.003; guard.release.value = 0.2; { const last = C.createGain(); last.gain.value = 0.9; guard.connect(last); last.connect(C.destination); } // nothing gets louder than this
   const out = gain(guard, 0), game = gain(out), effects = gain(game), bed = gain(effects), ui = gain(out), music = gain(game);
   const buses = { bed, near: effects, ui }, files = new Map(), last = new Map();
-  const voice = () => { const pan = C.createStereoPanner(), g = gain(pan, 0), dull = C.createBiquadFilter(); dull.type = 'lowpass'; dull.Q.value = 0.4; dull.connect(g); return { pan, g, dull, bus: null, src: null, key: '', name: '', level: 0, until: 0 }; };
+  const voice = () => { const pan = C.createStereoPanner(), g = gain(pan, 0), dull = C.createBiquadFilter(); dull.type = 'lowpass'; dull.Q.value = 0.4; dull.connect(g); return { pan, g, dull, bus: null, src: null, more: [], key: '', name: '', level: 0, until: 0 }; };
   const holds = Array.from({ length: LIMIT.holds }, voice), hits = Array.from({ length: LIMIT.hits }, voice);
   const wants = Array.from({ length: WANTS }, () => ({ key: '', name: '', gain: 0, rate: 1, pan: 0, dull: 0, bus: 'bed', taken: false })); let n = 0;
 
@@ -34,6 +34,14 @@ export function createEngine({ context: C, base = '/', load = (url) => fetch(url
   }
   const stop = (v, fade) => { const t = C.currentTime; v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, fade / 4); try { v.src?.stop(t + fade); } catch { /* it has not begun */ } v.src = null; v.key = v.name = ''; v.level = 0; v.until = t + fade; };
 
+  /** A slot for something that happens; louder than what it takes the place of, or none. */
+  function slot(level, t) {
+    let v = null, least = Infinity; for (const h of hits) { if (h.until <= t) { v = h; break; } if (h.level < least) { least = h.level; v = h; } }
+    if (v.until > t) { if (v.level > level) return null; try { v.src?.stop(); } catch { /* over */ } for (const s of v.more) try { s.stop(); } catch { /* over */ } }
+    v.more.length = 0; return v;
+  }
+  function ready(v, level, pan, dull, bus, t) { onto(v, bus); v.level = level; v.g.gain.cancelScheduledValues(t); v.g.gain.setValueAtTime(level, t); v.pan.pan.value = pan; v.dull.frequency.value = Math.min(dull, C.sampleRate * 0.45); }
+
   const api = {
     context: C, buses, music, need, holds, hits, bank: BANK,
     ready: (g) => { need(g); return files.get(g).ready; },
@@ -41,10 +49,12 @@ export function createEngine({ context: C, base = '/', load = (url) => fetch(url
     /** Loudness of everything, music, effects; over fade s. */
     level(which, v, fade = 0.4) { const p = { all: out, game, effects, bed, music, ui }[which].gain; p.setTargetAtTime(v, C.currentTime, fade / 3); },
     hit(name, level, rate = 1, pan = 0, dull = 15000, bus = 'near') {
-      if (level < QUIET) return false; const b = bufferOf(name); if (!b) return false; const t = C.currentTime; let v = null, least = Infinity;
-      for (const h of hits) { if (h.until <= t) { v = h; break; } if (h.level < least) { least = h.level; v = h; } }
-      if (v.until > t) { if (v.level > level) return false; try { v.src?.stop(); } catch { /* over */ } }
-      onto(v, bus); v.level = level; v.g.gain.cancelScheduledValues(t); v.g.gain.setValueAtTime(level, t); v.pan.pan.value = pan; v.dull.frequency.value = Math.min(dull, C.sampleRate * 0.45); start(v, b, name, rate); return true;
+      if (level < QUIET) return false; const b = bufferOf(name); if (!b) return false; const t = C.currentTime, v = slot(level, t); if (!v) return false; ready(v, level, pan, dull, bus, t); start(v, b, name, rate); return true;
+    },
+    /** Many short ones after each other in one voice: fill(put), put(name, seconds from now, rate). Somebody speaks. */
+    phrase(fill, level, pan = 0, dull = 15000, bus = 'near') {
+      if (level < QUIET || !bufferOf('syl_plain')) return false; const t = C.currentTime, v = slot(level, t); if (!v) return false; ready(v, level, pan, dull, bus, t);
+      fill((name, after, rate) => { const b = bufferOf(name); if (b) v.more.push(start(v, b, name, rate, t + after)); }); return true;
     },
     begin() { n = 0; },
     want(key, name, level, rate = 1, pan = 0, dull = 15000, bus = 'bed') { if (level < QUIET || n >= WANTS) return; const w = wants[n++]; w.key = key; w.name = name; w.gain = level; w.rate = rate; w.pan = pan; w.dull = dull; w.bus = bus; w.taken = false; },
