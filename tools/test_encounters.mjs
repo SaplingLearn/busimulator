@@ -29,7 +29,7 @@ const some = (l) => `${l.length}: ${[...new Set(l)].slice(0, 5).join('; ')}`, na
 // ---- the animals themselves: standing on the ground, feet that stay where they are put -----------------------------------------------------
 const LAY = { plain: [0, 0], uv: () => [0, 0, 1, 1] };
 if (!only.length || only.includes('animals')) {
-  const POSES = { stands: {}, walks: { v: 0.6 }, runs: { v: 3.6 }, sits: { sit: 1 }, 'lowers its head': { nod: 1 }, looks: { look: 0.8 }, 'spreads its wings': { wing: 1, beat: 0.6 } }, off = [], slide = [], big = [], v3 = new THREE.Vector3();
+  const POSES = { stands: {}, walks: { v: 0.6 }, runs: { v: 3.6 }, sits: { sit: 1 }, 'lowers its head': { nod: 1 }, looks: { look: 0.8 }, 'spreads its wings': { wing: 1, beat: 0.6 }, 'folds them': { wing: 0.15, beat: 0.6 } }, off = [], slide = [], big = [], v3 = new THREE.Vector3();
   for (const K of Object.values(KINDS)) {
     const kit = createKit(3), A = putAnimal(kit, K, 0, 0, null), bones = [], out = { bone: (k, m) => { (bones[k] ??= new THREE.Matrix4()).copy(m); } }, shapes = [0, 1].map((far) => kit.things.map((t) => { const q = new Parts(LAY, 'x'); q.simple = !!far; t.make(q); return q; })), n = shapes.map((l) => l.reduce((a, q) => a + q.triangles, 0));
     if (n[0] > 2800 || n[1] > 950) big.push(`${K.id} ${n}`);

@@ -332,8 +332,8 @@ function two2(A, K, S, M, stride) {
   if (A.wings && M.wing > 0.03) {
     const e = soft(0, 1, M.wing), beat = Math.sin(M.beat), late = Math.sin(M.beat - 0.9), un = K.stoop && air ? K.stoop : 0;
     for (let k = 0; k < 2; k++) {
-      const s = k ? 1 : -1, W2 = A.wings[k], f = (1 - e); joint(H2, C, by.set(s * K.shoulder[1], K.shoulder[0], -K.shoulder[2]), turn.set(un * 0 + (un ? 0 : -0.1) - f * 1.1 + (K.stoop ? K.stoop * (air ? 1 : 0.4) : 0), -s * 1.35 * f, s * e * (0.62 * beat + 0.16)), swell.set(0.55 + 0.45 * e, 0.55 + 0.45 * e, 1)); draw(W2[0], H2);
-      joint(W, H2, by.set(s * K.arm[0], 0, 0), turn.set(0, -s * (0.9 * f + 0.12 * (1 - beat) * e), s * e * (0.42 * late - 0.06))); draw(W2[1], W);
+      const s = k ? 1 : -1, W2 = A.wings[k], f = (1 - e); joint(H2, C, by.set(s * K.shoulder[1], K.shoulder[0], -K.shoulder[2]), turn.set((un ? 0 : -0.1) + f * 1.1 + (K.stoop ? K.stoop * (air ? 1 : 0.4) * e : 0), -s * 1.35 * f, s * (e * (0.62 * beat + 0.16) - (K.stoop ? 0.72 * f : 0))), swell.set(0.55 + 0.45 * e, 0.55 + 0.45 * e, 1)); draw(W2[0], H2);
+      joint(W, H2, by.set(s * K.arm[0], 0, 0), turn.set(0, -s * (0.1 * f + 0.12 * (1 - beat) * e), s * e * (0.42 * late - 0.06))); draw(W2[1], W);
     }
   }
 }
