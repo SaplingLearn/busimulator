@@ -35,7 +35,7 @@ export const TREE_DETAIL = DETAIL;
 // `most`. With more in view all near trees are drawn as if a little farther away, in steps of a tenth. So a quiet
 // street gets full crowns and Kenmore at rush hour thin ones. (MARGIN: for whoever walks or drives into the picture next.)
 const SHARE = { high: { budget: 450_000, least: 15_000, most: 70_000 }, ultra: { budget: 500_000, least: 22_000, most: 94_000 },
-  medium: { budget: 450_000, least: 16_000, most: 40_000 }, low: { budget: 450_000, least: 14_000, most: 24_000 } };
+  medium: { budget: 450_000, least: 14_000, most: 34_000 }, low: { budget: 450_000, least: 11_000, most: 20_000 } };
 const MARGIN = 15_000;
 const NEAREST = 0.4;            // however little is left: pictures no nearer than this share of the usual distance
 const LAMP_ROOM = 0.7;         // m of air left round a lantern that hangs in a crown
@@ -359,8 +359,8 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
     for (let k = 0; k < nNear; k++) {
       const i = near[k], v = variants[VI[i]], q = nearQ[k];
       const bark = barkAt(v, q), cards = countAt(v, q);
-      A.add(q >= Q.coarse ? v.at.coarse : v.at.fine, bark, i);
-      A.add(v.at.cards, cards * 6, i);
+      if (q >= Q.coarse && v.at.coarse + bark === v.at.cards) A.add(v.at.coarse, bark + cards * 6, i); // side by side in the buffer: one range
+      else { A.add(q >= Q.coarse ? v.at.coarse : v.at.fine, bark, i); A.add(v.at.cards, cards * 6, i); }
       tris += bark / 3 + cards * 2;
     }
   }
@@ -373,7 +373,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
     get variants() { return variants; },
     /** Triangles that the rest of the game leaves over once the trees have their least; below 0: too few. */
     get spare() { return others ? roomLeft() - share.least : Infinity; },
-    setQuality(name) { const d = DETAIL[name]; share = SHARE[name] ?? share; if (d && d.lod !== lod0) { lod0 = d.lod; squeeze = 1; last.set(1e9, 0, 0); } },
+    setQuality(name, budget = 0) { const d = DETAIL[name]; share = SHARE[name] ?? share; if (budget) share = { ...share, budget }; if (d && d.lod !== lod0) { lod0 = d.lod; squeeze = 1; last.set(1e9, 0, 0); } },
     /**
      * lamps: x, z, height of the lantern, kind (1: a warm path lantern), four numbers each; heads: x, y, z, half
      * width of each lamp's lantern (src/citylights.js). Each tree is lit by the nearest one, and is pruned round
