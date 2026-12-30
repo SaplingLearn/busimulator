@@ -1,0 +1,66 @@
+// The voices: at most LIMIT of them at once, kept and used again; what sounds in them comes out of the packed files (src/sound-bank.js).
+//
+//   const E = createEngine({ context, base })      context: an AudioContext, or an OfflineAudioContext for a test
+//   E.need(group)                                  that file, if it is not there yet; until then its sounds are simply not heard
+//   E.hit(name, gain, rate, pan, dull, bus)        something happens
+//   E.begin(); E.want(key, name, gain, rate, pan, dull, bus); E.end()    ten times a second: all that goes on now; the loudest get a voice
+//   E.notes ...                                    src/sound-music.js
+//
+// Whatever fails (no file, no sound in this browser) is swallowed: then it is quiet. Nothing is allocated but the source that every sound needs.
+import { BANK, FILES } from './sound-bank.js';
+import { LIMIT } from './sound-rules.js';
+
+const WANTS = 64, QUIET = 0.004;
+export function createEngine({ context: C, base = '/', load = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.arrayBuffer(); }), random = Math.random }) {
+  const gain = (to, v = 1) => { const g = C.createGain(); g.gain.value = v; g.connect(to); return g; };
+  const guard = C.createDynamicsCompressor(); guard.threshold.value = -9; guard.knee.value = 6; guard.ratio.value = 12; guard.attack.value = 0.003; guard.release.value = 0.2; guard.connect(C.destination); // nothing gets louder than this
+  const out = gain(guard, 0), game = gain(out), effects = gain(game), bed = gain(effects), ui = gain(out), music = gain(game);
+  const buses = { bed, near: effects, ui }, files = new Map(), last = new Map();
+  const voice = () => { const pan = C.createStereoPanner(), g = gain(pan, 0), dull = C.createBiquadFilter(); dull.type = 'lowpass'; dull.Q.value = 0.4; dull.connect(g); return { pan, g, dull, bus: null, src: null, key: '', name: '', level: 0, until: 0 }; };
+  const holds = Array.from({ length: LIMIT.holds }, voice), hits = Array.from({ length: LIMIT.hits }, voice);
+  const wants = Array.from({ length: WANTS }, () => ({ key: '', name: '', gain: 0, rate: 1, pan: 0, dull: 0, bus: 'bed', taken: false })); let n = 0;
+
+  function need(g) {
+    if (files.has(g)) return; const f = { buffer: null }; files.set(g, f);
+    f.ready = Promise.resolve().then(() => load(`${base}sound/${g}.mp3?v=${FILES[g].v}`)).then((b) => C.decodeAudioData(b)).then((b) => { f.buffer = b; }).catch(() => { setTimeout(() => files.delete(g), 30000); }); // asked for again after a while
+  }
+  const bufferOf = (name) => { const s = BANK[name]; if (!s) return null; const f = files.get(s.g); if (!f) { need(s.g); return null; } return f.buffer; };
+  function onto(v, bus) { if (v.bus !== bus) { v.pan.disconnect(); v.pan.connect(buses[bus]); v.bus = bus; } }
+  function start(v, buffer, name, rate, at = C.currentTime) {
+    const s = BANK[name]; let k = 0; if (s.at.length > 1) { const was = last.get(name) ?? -1; k = Math.floor(random() * (s.at.length - 1)); if (k >= was) k++; if (was < 0) k = Math.min(k, s.at.length - 1); last.set(name, k); }
+    const [from, long] = s.at[k], src = C.createBufferSource(); src.buffer = buffer; src.playbackRate.value = rate; src.connect(v.dull);
+    if (s.loop) { src.loop = true; src.loopStart = from; src.loopEnd = from + long; src.start(at, from + random() * long); v.until = Infinity; } else { src.start(at, from, long + 0.05); v.until = at + (long + 0.05) / rate; }
+    v.src = src; v.name = name; return src;
+  }
+  const stop = (v, fade) => { const t = C.currentTime; v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, fade / 4); try { v.src?.stop(t + fade); } catch { /* it has not begun */ } v.src = null; v.key = v.name = ''; v.level = 0; v.until = t + fade; };
+
+  const api = {
+    context: C, buses, music, need, holds, hits, bank: BANK,
+    ready: (g) => { need(g); return files.get(g).ready; },
+    buffer: bufferOf,
+    /** Loudness of everything, music, effects; over fade s. */
+    level(which, v, fade = 0.4) { const p = { all: out, game, effects, bed, music, ui }[which].gain; p.setTargetAtTime(v, C.currentTime, fade / 3); },
+    hit(name, level, rate = 1, pan = 0, dull = 15000, bus = 'near') {
+      if (level < QUIET) return false; const b = bufferOf(name); if (!b) return false; const t = C.currentTime; let v = null, least = Infinity;
+      for (const h of hits) { if (h.until <= t) { v = h; break; } if (h.level < least) { least = h.level; v = h; } }
+      if (v.until > t) { if (v.level > level) return false; try { v.src?.stop(); } catch { /* over */ } }
+      onto(v, bus); v.level = level; v.g.gain.cancelScheduledValues(t); v.g.gain.setValueAtTime(level, t); v.pan.pan.value = pan; v.dull.frequency.value = Math.min(dull, C.sampleRate * 0.45); start(v, b, name, rate); return true;
+    },
+    begin() { n = 0; },
+    want(key, name, level, rate = 1, pan = 0, dull = 15000, bus = 'bed') { if (level < QUIET || n >= WANTS) return; const w = wants[n++]; w.key = key; w.name = name; w.gain = level; w.rate = rate; w.pan = pan; w.dull = dull; w.bus = bus; w.taken = false; },
+    end() {
+      const t = C.currentTime;
+      while (n > LIMIT.holds) { let k = 0, least = Infinity; for (let i = 0; i < n; i++) { let g = wants[i].gain; for (const v of holds) if (v.key === wants[i].key) g *= 1.3; if (g < least) { least = g; k = i; } } const w = wants[k]; wants[k] = wants[n - 1]; wants[n - 1] = w; n--; } // who has a voice keeps it a little longer
+      for (const v of holds) if (v.src) { let w = null; for (let i = 0; i < n; i++) if (!wants[i].taken && wants[i].key === v.key && wants[i].name === v.name) { w = wants[i]; break; } if (!w) stop(v, 0.5); else { w.taken = true; set(v, w, t, 0.12); } }
+      for (let i = 0; i < n; i++) { const w = wants[i]; if (w.taken) continue; let v = null; for (const h of holds) if (!h.src && h.until <= t) { v = h; break; } if (!v) break; const b = bufferOf(w.name); if (!b) continue; onto(v, w.bus); v.key = w.key; v.pan.pan.value = w.pan; v.dull.frequency.value = Math.min(w.dull, C.sampleRate * 0.45); start(v, b, w.name, w.rate); v.g.gain.cancelScheduledValues(t); v.g.gain.setValueAtTime(0, t); set(v, w, t, 0.18); }
+    },
+    get count() { const t = C.currentTime; let k = 0; for (const v of holds) if (v.src || v.until > t) k++; for (const v of hits) if (v.until > t) k++; return k; },
+    get peak() { return guard.reduction; },
+  };
+  function set(v, w, t, k) {
+    if (Math.abs(w.gain - v.level) > 0.002) v.g.gain.setTargetAtTime(w.gain, t, k); v.level = w.gain; const p = v.src.playbackRate;
+    if (Math.abs(p.value - w.rate) > 0.003) p.setTargetAtTime(w.rate, t, 0.08); if (Math.abs(v.pan.pan.value - w.pan) > 0.01) v.pan.pan.setTargetAtTime(w.pan, t, 0.06);
+    const d = Math.min(w.dull, C.sampleRate * 0.45); if (Math.abs(v.dull.frequency.value - d) > 40) v.dull.frequency.setTargetAtTime(d, t, 0.1);
+  }
+  return api;
+}

@@ -266,6 +266,7 @@ export function* makeInside(b, kit, { empty = false, front = null } = {}) {
   if (first) for (const r of b.rooms) if (first.has(r.like)) first.add(r.i);
   yield* lights(first);
   const made = {
+    floors: floorsOf(b),
     parts: [...used.values()].map((u) => u && { near: u.near, far: u.far, r: u.r, c: u.c }), leafParts: leaves.map((l) => l.u.n), laptop: laptop?.n ?? -1,
     items: Float64Array.from(rows), runs, sheets, pos, nrm, aM, idx, dp: new Float32Array(dp), thick, casts: castersOf(b, idx), count, moved, spare, width: map.width, height: map.height,
   };
@@ -275,6 +276,14 @@ export function* makeInside(b, kit, { empty = false, front = null } = {}) {
   yield { made };
   yield* lights(null, first);
   yield { rest: { aL, inst, map: map.data, ...yield* people() } };
+}
+
+/** Which material the floor of each room has: src/sound.js hears it. */
+function floorsOf(b) {
+  const of = new Map(b.rooms.filter((r) => r.like === r.i).map((r) => [r.surf, r.i])), out = new Int16Array(b.rooms.length).fill(-1);
+  for (let i = 0; i < b.opaque; i++) { const r = of.get(b.quads.surf[i]); if (r !== undefined && out[r] < 0) out[r] = b.quads.mat[i]; }
+  for (const r of b.rooms) out[r.i] = out[r.like];
+  return out;
 }
 
 /** The corners of the faces that throw a shadow: without the furniture's narrower than half a texel of the shadow map (six in ten of a big house's), they throw none. */

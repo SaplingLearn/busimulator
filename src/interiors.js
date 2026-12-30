@@ -336,6 +336,8 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   const way = {
     walk: WALK, run: RUN, boom: BOOM,
     get feet() { return feet; },
+    /** In a lift that is on its way. */
+    get riding() { return !!lift && lift.shut !== undefined && !lift.moved; },
     resolve(x, z, px, pz) {
       const over = here.data.links.length ? here.world.beyond(...here.toLocal(x, z), feet) : null;
       if (over) here = over.twin.in; // through the wall between two buildings: from here on the other one answers

@@ -1,0 +1,113 @@
+// Which sound when: tables and small sums, pure. src/sound.js asks them ten times a second; tools/test_sound.mjs holds them against
+// the game's lists, so that a happening, an errand or a kind of door that is new and has no sound here (or a reason) fails the test.
+// The whole list, with where each is hooked in: docs/sound.md.
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/** How loud something is d metres off that is itself (1) at ref metres or nearer; nothing from far on. */
+export const near = (d, ref, far) => (d >= far ? 0 : (ref / Math.max(ref, d)) * Math.min(1, (far - d) / (far * 0.35)));
+/** How dull: the air and the walls between take the high tones first. Hz. */
+export const dullAt = (d, inside) => (inside ? 620 : clamp(15000 - d * 170, 1800, 15000));
+/** How much higher something sounds that comes nearer at v m/s (the real thing, a little less of it). */
+export const doppler = (v) => 1 + clamp(v, -30, 30) / 343 * 0.8;
+
+export const LIMIT = { holds: 8, hits: 6, music: 10 }; // voices at once: things that go on, things that happen, notes: 24
+export const EVERY = 0.1; // s between two looks round
+
+// ---- what is remembered ------------------------------------------------------------------------------------------------------
+export const KEY = 'busimulator.sound', DEFAULT = { music: 0.35, effects: 0.6, mute: false };
+export function read(store) {
+  try { const v = JSON.parse(store.getItem(KEY)) ?? {}, n = (x, d) => (typeof x === 'number' && x >= 0 && x <= 1 ? x : d); return { music: n(v.music, DEFAULT.music), effects: n(v.effects, DEFAULT.effects), mute: v.mute === true }; } catch { return { ...DEFAULT }; }
+}
+export function write(store, s) { try { store.setItem(KEY, JSON.stringify({ music: s.music, effects: s.effects, mute: s.mute })); } catch { /* private window */ } }
+/** A slider's way to a loudness: the ear counts in steps, not in amounts. */
+export const loudness = (v) => (v <= 0 ? 0 : v ** 1.7);
+
+// ---- underfoot -----------------------------------------------------------------------------------------------------------------
+export const GROUNDS = ['pave', 'brick', 'grass', 'gravel', 'tile', 'wood', 'carpet', 'soft'];
+/** The sound of a floor by the name of its material (tools/interiors/, kit). */
+export const floorOf = (name = '') => (/carpet|rug|felt|fabric/.test(name) ? 'carpet' : /rubber|mat(_|$)|vinyl|cork|studio/.test(name) ? 'soft' : /board|wood|oak|maple|parquet|ply|college|walnut|court/.test(name) ? 'wood' : /slab|cellar|concrete|brick|stand|pave/.test(name) ? 'pave' : 'tile');
+/** Metres from one footfall to the next, for people whose legs nobody asks. */
+export const strideOf = (v) => (v > 2.2 ? 1.25 : 0.72);
+
+// ---- engines -------------------------------------------------------------------------------------------------------------------
+export const CAR = 3, BUS = 4; // (KIND in src/obstacles.js)
+/** What a passing vehicle sounds like: src/sound.js gives each one voice, the one that is loudest at that speed. half: half its length, m. */
+export function vehicle(kind, half, v, wet, seed, out) {
+  const big = kind === BUS || half > 3.4;
+  if (big) { out.name = v < 1 ? 'diesel_idle' : 'diesel_run'; out.rate = v < 1 ? 1 : 0.72 + 0.32 * gears(v, 3.6); out.gain = v < 1 ? 0.5 : 0.8; out.ref = 5; out.far = 85; } else if (v < 2.5) { out.name = seed % 5 === 0 ? 'car_electric' : 'car_idle'; out.rate = (0.92 + (seed % 7) * 0.03) * (1 + v * 0.12); out.gain = seed % 5 === 0 ? 0.12 : 0.3; out.ref = 3; out.far = 26; } else { out.name = wet > 0.3 ? 'tyre_wet' : 'tyre_dry'; out.rate = 0.62 + v * 0.045; out.gain = clamp(v / 14, 0.15, 1) * 0.85; out.ref = 4; out.far = 70; }
+  return out;
+}
+/** Up through the gears: 0.6 after a change .. 1.6 before the next. */
+export function gears(v, each = 4.4) { const g = Math.floor(v / each); return 0.6 + (v / each - g) * (g ? 0.75 : 1) + (g ? 0.25 : 0); }
+
+// ---- doors ---------------------------------------------------------------------------------------------------------------------
+/** By its leaf (tools/interiors/kit: '~leaf|<kind>|...', '~slide...') and what it leads to. */
+export const doorOf = (part, port = '') => (port === 'lift' ? 'lift' : /^~slide/.test(part) ? 'slide' : /\|(glass|half|vision)\|/.test(part) ? 'glass' : /\|flush\|/.test(part) ? 'steel' : 'wood');
+export const DOORS = { lift: ['lift_door', 'lift_door'], slide: ['door_slide', 'door_slide'], glass: ['door_glass_open', 'door_glass_close'], steel: ['door_steel_open', 'door_steel_close'], wood: ['door_wood_open', 'door_wood_close'] };
+export const LEAVES = ['panel', 'flush', 'glass', 'vision', 'half']; // every kind there is; a new one has to be thought of above
+
+// ---- rooms: [what one hears of its air, how loud], and what happens in it now and then: [sound, how loud, least and most s between two] ----------
+export const ROOMS = [
+  [/lift/, 'room_air', 0.35, []],
+  [/gym|court|fitness|weight|studio|dance|climb/, 'room_air', 0.6, [['clank', 0.16, 5, 14], ['ball', 0.2, 2, 7], ['squeak', 0.14, 3, 9]]],
+  [/pool|natator|spa/, 'pool', 0.7, [['splash', 0.3, 3, 9]]],
+  [/dining|food|caf|servery|coffee|restaurant|kitchen|pantry|bar\b|shop|store ?front|market|grill|bakery|pizza|counter/, 'room_air', 0.55, [['dishes', 0.2, 3, 10]]],
+  [/library|reading|study|quiet|archive|stack/, 'room_quiet', 0.45, [['page', 0.14, 7, 22], ['typing', 0.1, 8, 24]]],
+  [/office|open office|computer|lab|meeting|copy|reception|workshop|studio/, 'room_air', 0.42, [['typing', 0.13, 5, 16]]],
+  [/class|seminar|lecture|auditorium|theat/, 'room_air', 0.4, [['page', 0.1, 9, 24]]],
+  [/practice|music|rehears/, 'room_quiet', 0.3, []],
+  [/chapel|nave|sanctuary|chancel/, 'room_quiet', 0.5, [['organ', 0.22, 45, 110]]],
+  [/laundry|boiler|mechanical|cellar|garage|loading|plant/, 'room_air', 0.7, []],
+  [/concourse|bowl|arena|seats/, 'room_air', 0.7, []],
+  [/bedroom|living|suite|lounge|common|parlou?r|drawing|family/, 'room_quiet', 0.45, []],
+  [/./, 'room_air', 0.36, []],
+];
+export const roomOf = (name) => { for (const r of ROOMS) if (r[0].test(name)) return r; return ROOMS[ROOMS.length - 1]; };
+/** What stands in a room and can be heard: [its name in the kit, sound, how loud, m, goes on or: least and most s between two]. */
+export const MACHINES = [
+  [/treadmill|elliptical/, 'treadmill', 0.35, 9], [/washer|dryer/, 'washer', 0.4, 8], [/vending|fridge_drinks|drinks_machine|freezer_chest|sv_freezer|fridge_reach|auto_fridges/, 'hum', 0.32, 5], [/^boiler|server/, 'hum', 0.6, 8],
+  [/fireplace_wood|fireplace_marble/, 'fire', 0.4, 7], [/fan_floor/, 'room_air', 0.5, 5], [/^fountain$/, 'hum', 0.12, 3],
+  [/espresso_machine|coffee_grinder/, 'coffee', 0.3, 10, 9, 26], [/copier|printer/, 'copier', 0.16, 7, 25, 80], [/clock_tall|clock_wall|qu_clock|auto_clock/, 'clock', 0.1, 4, 1, 1], [/rack_dumbbells|cable_machine|machine_press|rack_kettlebells/, 'clank', 0.25, 12, 5, 15], [/dishwasher|rack_dishes|dish_drainer/, 'dishes', 0.2, 9, 5, 15],
+];
+export const SILENT = { // furniture somebody might expect here, and why not
+  piano: 'nobody sits at them in the game; somebody practises behind the wall of the practice rooms', drum_kit: 'nobody plays it', organ_console: 'heard in the chapel now and then', mu_gate: 'the gates in the library stand open, nothing on them moves', wd_gate: 'stands open',
+  tv: 'its picture stands still', microwave: 'not running', shower: 'nobody takes one', hand_dryer: 'nobody uses it', foosball: 'nobody plays', bike_spin: 'whoever rides one is quieter than the room',
+};
+
+// ---- events: what goes on while one is there, what happens now and then ------------------------------------------------------------
+/** hold: [sound, how loud, heard from m]; hits: [sound, how loud, heard from m, least and most s between two]; timed: src/sound.js has the moment from the event itself. */
+export const HAPPENING = {
+  'club-tables': { hold: [['murmur', 0.5, 34]], hits: [['talk', 0.35, 16, 3, 8], ['laugh', 0.25, 22, 12, 30]] },
+  busker: { hold: [['guitar', 0.75, 48]], hits: [['claps', 0, 1, 99, 99]] },
+  eggdrop: { hold: [['murmur', 0.22, 24]], timed: 'the egg lands, and they cheer or not' },
+  census: { hits: [['squirrel', 0.3, 18, 6, 15]] },
+  filmcrew: { timed: 'the clapper before each take, and somebody calls' },
+  firealarm: { hold: [['alarm', 0.42, 75], ['murmur', 0.4, 26]] },
+  tour: { hits: [['megaphone', 0.35, 28, 4, 9]] },
+  beach: { hold: [['murmur', 0.25, 26]], hits: [['laugh', 0.3, 26, 9, 25], ['ball', 0.2, 20, 4, 9]] },
+  movie: { hits: [['film', 0.45, 34, 6, 7.5], ['laugh', 0.3, 26, 14, 35]] },
+  market: { hold: [['murmur', 0.55, 36]], hits: [['talk', 0.35, 16, 3, 7], ['page', 0.2, 10, 5, 12]] },
+  brass: { hold: [['brass', 0.75, 58]] },
+  dogs: { hits: [['bark', 0.4, 32, 3, 11], ['talk', 0.3, 14, 5, 12]] },
+  arenaline: { hold: [['murmur', 0.55, 36]], hits: [['laugh', 0.3, 24, 8, 22]] },
+  gameboard: { silent: 'a lit board that only shows the score' },
+  gamecall: { hold: [['crowd', 0.24, 60]] }, // out of the arena's doors
+  couch: { silent: 'a couch; who sits on it gets the sound of sitting down' },
+  seal: { silent: 'what one hears for stepping on it is a line of text: the babble of whoever says it' },
+};
+/** Errands: taking one, each step and the end sound the same for all; this is what is their own at each step. */
+export const ERRAND = { book: 'page', coffee: 'dishes', dog: 'bark', 'first-day': 'page', keys: 'clank', posters: 'page', sample: 'dishes', trumpet: 'bike_stand' };
+/** What the passport keeps (KINDS in src/passport.js). */
+export const STAMP = { place: 'stamp', gift: 'gift', event: 'stamp', errand: 'errand_done' };
+
+// ---- outdoors --------------------------------------------------------------------------------------------------------------------
+/** The wind in the ears, 0..1.5: a little always, with the gusts one sees; more over water, on roofs and high up. up: m above the ground. */
+export const breeze = (gust, up, overWater, byRiver) => (0.2 + 0.16 * gust) * (1 + 0.9 * smooth(3, 30, up) + 0.8 * overWater + 0.45 * byRiver);
+/** Flying: how loud the rush is, and how fast it runs (its pitch), by m/s and m of height. */
+export const rush = (v, up) => 0.16 + 0.5 * smooth(0, 16, v) + 0.3 * smooth(16, 46, v) + 0.12 * smooth(10, 120, up);
+export const rushRate = (v) => 0.75 + 0.013 * Math.min(50, v);
+/** Birds between two songs, s: early in the morning there is one after the other, at night none. */
+export const birdsEvery = (hours, night, leaves) => (night > 0.6 || leaves <= 0 ? Infinity : (hours > 4.5 && hours < 9 ? 1.6 : hours < 17 ? 4.5 : 3.2) / clamp(leaves, 0.25, 1));
+/** Murmur of n people within some metres. */
+export const murmurOf = (n) => (n < 3 ? 0 : Math.min(0.75, 0.1 + 0.045 * (n - 2)));

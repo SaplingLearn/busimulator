@@ -1007,7 +1007,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** May F take off? (src/main.js: the development server; src/cheat.js) */
     get canFly() { return canFly; },
     set canFly(v) { canFly = !!v; },
-    get flying() { return fly !== FLY_NONE; },
+    get flying() { return fly !== FLY_NONE; }, get flyingFast() { return fly === FLY_ON && flyFast; },
     /** Inside a building (src/interiors.js): what answers instead of the outdoors' collision; null: outdoors. */
     setIndoors(way) { indoors = way; },
     get indoors() { return !!indoors; },

@@ -12,6 +12,7 @@
 // one by one, and at the end the same backwards. While ?t= holds the clock everything is simply there.
 // Walkers go round what stands (people.setStanding) and who moves (people.setMovers); the player is stopped by all of it
 // (ctx.obstacles). Nothing is allocated from picture to picture.
+import { cue } from '../sound-cue.js';
 import * as THREE from 'three';
 import { EVENTS } from './all.js';
 import { createKit, Parts, postsOf, solidsOf } from './kit.js';
@@ -330,6 +331,7 @@ function createCard() {
   return {
     say(who, line, note, at) {
       left = 3.2 + line.length * 0.055 + (note ? 1.5 : 0); x = at.x; z = at.z; r = at.r + 2.5;
+      if (who) cue('say', x, z, line.length);
       if (!parts?.length) return;
       [who, line, note].forEach((text, i) => { parts[i].textContent = text; parts[i].hidden = !text; });
       el.hidden = false;
