@@ -5,8 +5,9 @@ import { LOOKS } from './character.js';
 const css = (n) => `#${(n ?? 0x888888).toString(16).padStart(6, '0')}`;
 const dark = (n, k = 0.8) => css((Math.round(((n >> 16) & 255) * k) << 16) | (Math.round(((n >> 8) & 255) * k) << 8) | Math.round((n & 255) * k));
 
-export function portrait(name) {
-  const l = LOOKS.find((q) => q.name === name) ?? LOOKS[0], w = 50 * (l.shoulders ?? 1), skin = css(l.skin), hair = l.hair?.color, H = hair === undefined ? '' : css(hair), top = l.top.color, hat = l.headwear, out = [];
+/** who: the name of a character, or a look like those of LOOKS (src/wardrobe.js). */
+export function portrait(who) {
+  const l = typeof who === 'object' && who ? who : LOOKS.find((q) => q.name === who) ?? LOOKS[0], w = 50 * (l.shoulders ?? 1), skin = css(l.skin), hair = l.hair?.color, H = hair === undefined ? '' : css(hair), top = l.top.color, hat = l.headwear, out = [];
   const p = (d, c) => out.push(`<path d="${d}" fill="${c}"/>`), style = l.hair?.style;
   // hair behind the head
   if (style === 'long') p('M34 62C32 26 88 26 86 62L90 108H30Z', dark(hair, 0.85)); if (style === 'bob') p('M35 58C34 28 86 28 85 58L87 82H33Z', dark(hair, 0.85));

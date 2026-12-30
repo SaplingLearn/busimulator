@@ -76,7 +76,8 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   // ---- said by the others (src/sound-cue.js) ------------------------------------------------------------------------------------------------
   listen((what, x, z, n, who) => {
     if (!awake) return;
-    if (what === 'say') duck(0.6 + speak(x, z, 0.75, 2.5, 20, n, seedOf(`${who}${Math.round(x / 3)},${Math.round(z / 3)}`), moodOf(n, library)));
+    if (what === 'bell') E.hit('bike_bell', 0.5, vary(0.03));
+    else if (what === 'say') duck(0.6 + speak(x, z, 0.75, 2.5, 20, n, seedOf(`${who}${Math.round(x / 3)},${Math.round(z / 3)}`), moodOf(n, library)));
     else if (what === 'bump') { E.hit('car_bump', clamp(0.25 + n * 0.07, 0, 0.9), vary()); if (n > 4) F2.react('ow'); } else if (what === 'kerb') E.hit('car_kerb', 0.5, vary());
     else if (what === 'cheat') { E.need('air'); cheats = 25; } else if (what === 'wings') { if (!(random() < 0.2 && F2.react('offended', x, z))) at('wings', x, z, 0.55, 3, 32, vary(), true); } else if (what === 'sparrows') at('wings', x, z, 0.25, 2, 16, 1.7 * vary(), true); else if (what === 'goose') { if (!(random() < 0.4 && F2.react('band', x, z))) at('goose', x, z, 0.5, 4, 40, vary(), true); } else if (what === 'squirrel') { if (!(random() < 0.35 && F2.react('cheeky', x, z))) at('squirrel', x, z, 0.35, 3, 22, vary(), true); }
   });

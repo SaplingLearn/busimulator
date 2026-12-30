@@ -41,10 +41,12 @@
 // goes on which kind of bike, uphill, downhill, with a motor: src/bike-pace.js.
 
 import * as THREE from 'three';
-import { CHARACTER_NAMES, DEFAULT_CHARACTER, MOUNT_BACK, MOUNT_SIDE, REFERENCE_HEIGHT, RIDE, createBlobShadow, createCharacter } from './character.js';
+import { CHARACTER_NAMES, DEFAULT_CHARACTER, LOOKS, MOUNT_BACK, MOUNT_SIDE, REFERENCE_HEIGHT, RIDE, createBlobShadow, createCharacter } from './character.js';
 import { GLB_STEP_RISE } from './collision.js';
 import { footing as footingAt, landY } from './land.js';
 import { BIKE_KINDS } from './bicycle-models.js';
+import { BIKE_OPT } from './bicycle.js';
+import { cue } from './sound-cue.js';
 import { BIKE_PACES, PACE, createRide, feelGrade, paceOf, turnLimit } from './bike-pace.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -116,7 +118,7 @@ const BIKE_MOUNT_TIME = 1.1;       // s to swing the leg over
 const BIKE_DISMOUNT_TIME = 0.95;   // s to swing it back
 const BIKE_STAND_LEAN = 0.12;      // rad: how a bike left on its stand leans (to its left)
 const BIKE_STAND_STEER = 0.3;      // rad: and how far its front wheel is turned
-const HINT_ON = 'E · get on the bike', HINT_ON_ELECTRIC = 'E · get on the e-bike', HINT_OFF = 'E · get off';
+const HINT_ON = 'E · get on the bike', HINT_ON_ELECTRIC = 'E · get on the e-bike', HINT_OFF = 'E · get off', HINT_OFF_BELL = 'E · get off · R · ring';
 const HINT_EDGE = 'The campus ends here', EDGE_STAY = 1.2; // s that it stays after the last push
 const IN_CAR = 5;                  // rideState at the wheel (src/driving.js)
 const RIDE_NONE = 0, RIDE_APPROACH = 1, RIDE_MOUNT = 2, RIDE_ON = 3, RIDE_OFF = 4;
@@ -129,7 +131,7 @@ const KEY_RIGHT = ['KeyD'];
 const KEY_LOOK_UP = ['ArrowUp'], KEY_LOOK_DOWN = ['ArrowDown'], KEY_LOOK_LEFT = ['ArrowLeft'], KEY_LOOK_RIGHT = ['ArrowRight'];
 const KEY_RUN = ['ShiftLeft', 'ShiftRight'];
 const KEY_NEXT_CHARACTER = 'KeyC';
-const KEY_BIKE = 'KeyE';
+const KEY_BIKE = 'KeyE', KEY_BELL = 'KeyR';
 const KEY_FLY = 'KeyF', KEY_RISE = 'Space';
 const FLY_SPEED = 14, FLY_FAST = 45; // m/s level, and after W twice
 const FLY_CLIMB = 11, FLY_CLIMB_FAST = 26; // m/s up and down
@@ -224,7 +226,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
 
   function onKeyDown(e) {
     const wheel = !!car?.on;         // at the wheel of a car: some keys mean something else
-    if (!GAME_KEYS.has(e.code) && !(wheel && car.keys.has(e.code)) && !(canFly && (e.code === KEY_FLY || e.code === KEY_RISE)) && e.code !== KEY_NEXT_CHARACTER && e.code !== KEY_BIKE) return;
+    if (!GAME_KEYS.has(e.code) && !(wheel && car.keys.has(e.code)) && !(canFly && (e.code === KEY_FLY || e.code === KEY_RISE)) && e.code !== KEY_NEXT_CHARACTER && e.code !== KEY_BIKE && e.code !== KEY_BELL) return;
     // Leave the keyboard alone when it is being used for something else: typing in a field, or a
     // browser shortcut (Ctrl+W, Cmd+S, Alt+Left ...).
     if (typingIn(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -232,6 +234,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // E: a door or a lift first (src/interiors.js), then the bikes; nothing of it in the air
     if (e.code === KEY_BIKE && wheel) { if (!e.repeat) { keys.add(e.code); car.press(); } return; }
     if (e.code === KEY_BIKE) { if (!e.repeat && !fly && !(ride === RIDE_NONE && taken())) toggleBike(); return; }
+    if (e.code === KEY_BELL) { if (!e.repeat && ride === RIDE_ON && hasBell()) cue('bell', pos.x, pos.z); return; }
     if (e.code === KEY_FLY) { if (!e.repeat && !wheel) toggleFly(); return; }
     if (e.code === KEY_RISE) e.preventDefault(); // would press the button that has the focus
     if (!e.repeat && canFly && !wheel && (e.code === KEY_RISE || e.code === 'KeyW')) {
@@ -471,6 +474,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   // If the character cannot be built, whatever is shown (the capsule at first) stays.
   let character = null;            // the one shown: { object, update, lift, dispose } or null
   let characterName = null;        // its name
+  let dress = (l) => l, shownLook = null; // what else he wears over it (src/wardrobe.js)
   let wantedName = null;           // the one asked for last (shown, or still loading)
   let loadId = 0;                  // only the latest request may take the stage
   let disposed = false;
@@ -485,9 +489,10 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (name === characterName) return true;
     loadId++;
     try {
-      if (character) character.setLook(name);
+      const look = dress(LOOKS.find((l) => l.name === name));
+      if (character) character.setLook(look);
       else {
-        character = createCharacter(name);
+        character = createCharacter(look);
         character.update(1e-3, { speed: vel.length(), turnRate: 0 }); // in pose before it is first drawn
         setVisual(character.object);
       }
@@ -496,7 +501,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       wantedName = characterName;
       return false;
     }
-    characterName = name;
+    characterName = name; shownLook = character.look ?? null;
     return true;
   }
   /** C: the next preset, counted from the one asked for last. */
@@ -533,6 +538,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   let bX = 0, bZ = 0, bH = 0;                                       // where the bike is while the rider walks up to it
   let aPX0 = 0, aPZ0 = 0, aPX1 = 0, aPZ1 = 0, aBX0 = 0, aBZ0 = 0, aBX1 = 0, aBZ1 = 0, aRoll = 0, aLean0 = 0, aSteer0 = 0, aWheel0 = 0, aCrank0 = 0;
   const pace = createRide(); let bGrade = 0, bY = NaN, bView = 1;              // the forces on it; the slope under it, and the height it was at
+  let onBike = null; const hasBell = () => bikeK >= 0 && !!(bikes.crowd.getOptions?.(bikeK) & BIKE_OPT.bell);
   /** The numbers of parked bike k. */
   const paceAt = (k) => paceOf(BIKE_KINDS[bikes.crowd.getKind?.(k)]);
   let settleK = -1, settleT = 0, settleSteer0 = 0;
@@ -594,7 +600,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     aPX1 = aBX1 + (lx * MOUNT_SIDE - fx * MOUNT_BACK) * h; aPZ1 = aBZ1 + (lz * MOUNT_SIDE - fz * MOUNT_BACK) * h;
     rideDur = Math.max(0.55, Math.hypot(aPX1 - aPX0, aPZ1 - aPZ0) / BIKE_APPROACH_SPEED);
     c.setScale(k, h);
-    ride = RIDE_APPROACH; bikeK = k; rideT = 0; wantOff = false;
+    ride = RIDE_APPROACH; bikeK = k; rideT = 0; wantOff = false; onBike?.(c, k);
     if (settleK === k) settleK = -1;
   }
 
@@ -743,7 +749,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (car?.on) { setHint(car.hint); return; }
     if (fly) { setHint(noLanding > 0 ? HINT_NO_LANDING : HINT_FLY); return; }
     const said = ride === RIDE_NONE ? hintOffered() : '';
-    if (said || ride !== RIDE_NONE) { setHint(said ? said : ride === RIDE_ON && !wantOff ? HINT_OFF : ''); return; }
+    if (said || ride !== RIDE_NONE) { setHint(said ? said : ride === RIDE_ON && !wantOff ? (hasBell() ? HINT_OFF_BELL : HINT_OFF) : ''); return; }
     const near = nearestBike();
     setHint(near < 0 ? '' : paceAt(near).electric ? HINT_ON_ELECTRIC : HINT_ON);
   }
@@ -949,6 +955,11 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     get characterName() { return characterName; },
     setCharacter,
     nextCharacter,
+    /** fn(look) -> look: what he wears over the character (src/wardrobe.js); called without: that has changed. look: what is shown. */
+    setDress(fn = dress) { dress = fn; if (!character || !characterName) return; shownLook = dress(LOOKS.find((l) => l.name === characterName)); character.setLook(shownLook); },
+    get look() { return shownLook; },
+    /** fn(crowd, k): he takes that bike, or rides it and something has changed. */
+    setBikeTaken(fn) { onBike = fn; if (ride !== RIDE_NONE) fn(bikes.crowd, bikeK); },
     /** The parked bikes the player may take: { crowd: createBicycleCrowd(), list: [{ x, z, h }] } (src/parked-bikes.js). */
     setBikes(b) { bikes = b; },
     get bikes() { return bikes; },
@@ -1004,6 +1015,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** fn(x, z, r) -> does a car or anybody stand there? (a bike is not rolled out into it) */
     setBodies(fn) { bodyAt = fn; },
     takeOff,
+    /** A line at the foot of the screen for some seconds, outdoors. */
+    note(text, s = 6) { note = text; noteT = s; },
     /** May F take off? (src/main.js: the development server; src/cheat.js) */
     get canFly() { return canFly; },
     set canFly(v) { canFly = !!v; },
