@@ -132,6 +132,7 @@ export function createStopPrints() {
     mesh() {
       const g = new THREE.BufferGeometry(), set = (n, a, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k));
       set('position', pos, 3); set('normal', nor, 3); set('uv', uv, 2); set('aGlow', glow, 2);
+      g.attributes.uv.setUsage(THREE.DynamicDrawUsage); // the minutes change: update()
       const m = new THREE.MeshLambertMaterial({ map: sheetOr() });
       m.onBeforeCompile = (sh) => {
         sh.uniforms.uNight = uniforms.uNight;

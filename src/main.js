@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { toWorld } from './frame.js';
 import { loadBuildings } from './buildings.js';
-import { setSurfaceQuality } from './building-surface.js';
+import { setSurfaceQuality, surfaceUniforms } from './building-surface.js';
 import { bindLookSky, lookUniforms, setLookQuality, softSun, toneBlit } from './look.js';
 import { createPicture } from './picture.js';
 import { createWeather } from './weather.js';
@@ -19,6 +19,7 @@ import { startFirst, startRest } from './world-start.js';
 import { setBreath } from './baked.js';
 import { createLoading } from './loading.js';
 import { createMenu } from './menu.js';
+import { cameBack, comeBack, letGo, letGoPixels, watchUploads } from './let-go.js';
 import { createPassport } from './passport.js';
 import { createPassportBook } from './passport-book.js';
 import { createOverview } from './overview.js';
@@ -100,6 +101,7 @@ const screen = createLoading({
 });
 const stage = (name) => { mark(name); screen.done(name); };
 
+watchUploads();
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.info.autoReset = false;
 standInForMultiDraw(renderer);
@@ -226,7 +228,8 @@ function growSurfaces() { // the surfaces of the street, made by the graphics ca
   needRelief();
 }
 growSurfaces();
-canvas.addEventListener('webglcontextrestored', () => { relief = null; growSurfaces(); dayNight.clouds.again(); systems.forest?.again(); }); // what is drawn only once was on the card alone, and is gone with it
+let gone = false; // the arrays of the fixed world (src/let-go.js)
+canvas.addEventListener('webglcontextrestored', () => { if (gone) { comeBack(ctx.player); return; } relief = null; growSurfaces(); dayNight.clouds.again(); systems.forest?.again(); }); // what is drawn only once was on the card alone, and is gone with it
 const cooledDown = warmUp(renderer, camera, scene, target);
 picture.ask(); ao.ask();
 renderer.setRenderTarget(null);
@@ -565,12 +568,24 @@ function autoStep() {
 window.__sim = { get interiors() { return systems.interiors; }, steady, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, passport, book, overview, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
 menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality, setQuality, camera, moved: () => ctx.focus.copy(player.position) }); // what was chosen meanwhile is done before the streets fill
+{ // where the player stood when the graphics were taken away
+  const back = cameBack();
+  if (back) { const free = collision.forPlayer.findFree(back.x, back.z, player.radius); player.teleport(free.x, free.z, back.yaw); }
+}
 await theRest();
 systems.interiors = createInteriors(ctx, () => target, () => systems.happenings?.say, () => !playing || !!overview?.isOpen || !!book?.isOpen); // the insides of the buildings: docs/plan-interiors.md
 await systems.interiors.ready; // ?inside=
+gone = true;
+{ // the far side of the river reads the houses once more when it is first seen (survey() in src/streets/skyline.js): they stay until then
+  const houses = new Set([...buildings.group.children.filter((b) => !buildings.detail.includes(b)), ctx.beyond?.town, ctx.cityLights?.group.getObjectByName('citylights-windows')]);
+  const spared = letGo(scene, (o) => houses.has(o));
+  ctx.surveyed = () => { for (const o of houses) if (o) letGo(o); };
+  console.info(`[let-go] ${(spared / 1e6).toFixed(0)} MB of the world stay on the graphics card alone`);
+}
 const more = whole ? null : holdBack();
 if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); }
 menu?.settled();
+letGoPixels(renderer, [buildings.materials?.atlas?.map, surfaceUniforms.surfMask.value, lookUniforms.lookLamps.value]); // (lookField is read by the leaves in the wind: src/drift.js)
 loading = false;
 stage('settled');
 mark('complete');
