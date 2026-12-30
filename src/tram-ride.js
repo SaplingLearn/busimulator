@@ -96,7 +96,7 @@ export function createTramRide(ctx, { people = null } = {}) {
       if (w <= CAR.half) {
         const c = CARS[car]; if (vd > 1e-4) t = Math.min(t, (c.to - 0.05 - d) / vd); else if (vd < -1e-4) t = Math.min(t, (d - c.from - 0.05) / -vd);
         const room = CAR.wall - 0.2, tw = vw > 1e-4 ? (room - w) / vw : vw < -1e-4 ? (room + w) / -vw : Infinity;
-        if (tw < t) { const k = vw > 0 ? doorBeside(d + vd * tw) : -1; if (!(k >= 0 && open & (1 << k) && Math.abs(d + vd * tw - SECTIONS[k].door) < SECTIONS[k].width / 2 - 0.15 && y + vy * tw < 2.35)) t = tw; }
+        if (tw < t) { const k = vw > 0 ? doorBeside(d + vd * tw) : -1; if (!(k >= 0 && open & (1 << k) && Math.abs(d + vd * tw - SECTIONS[k].door) < SECTIONS[k].width / 2 - 0.15 && y + vy * tw < 2.35)) t = tw; else t = Math.min(t, tw + (CAR.edge + 0.2 - room) / Math.abs(vw)); } // (no further out than the platform's edge: at Packard's Corner a shelter stands close to it)
       }
       return Math.max(0, t - 0.14);
     },
@@ -233,10 +233,11 @@ export function createTramRide(ctx, { people = null } = {}) {
   }
   function go(fn) { after = fn; A[DARK_T] = 0; }
   function setDown() {
+    if (!on) return; // (somebody has put him elsewhere in the half second it took to get dark)
     const st = last, bits = usable.get(P.dir * (st + 1)); let k = 0; while (!(bits & (1 << k)) && k < 4) k++;
     frameAt(L, P.dir, stops[st].s, F2); toWorld(F2, SECTIONS[k].door, OUT, 0, o); const x = o.x, z = o.z, h = headingOf(o); off(); if (boardedAt !== last) ctx.passport?.add?.('gift', 'sticker/first-ride'); player.teleport(x, z, h - Math.PI / 2); say(LAST_STOP, 4);
   }
-  function kenmore() { off(); const S = RIDE.stairs; player.teleport(S.x, S.z, S.yaw); if (boardedAt >= 0) ctx.passport?.add?.('gift', 'sticker/first-ride'); say(GONE_DOWN, 4); }
+  function kenmore() { if (!on) return; off(); const S = RIDE.stairs; player.teleport(S.x, S.z, S.yaw); if (boardedAt >= 0) ctx.passport?.add?.('gift', 'sticker/first-ride'); say(GONE_DOWN, 4); }
   function down() {
     const d = SECTIONS[2].door, w = -0.1, w0 = whenAt(1, RIDE.start - (CAR.length / 2 - d), T()), skip = w0.t - T();
     ctx.clock.seconds = w0.t; if (ctx.clock.rate) ctx.clock.addHours?.(ctx.clock.rate * skip);
