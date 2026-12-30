@@ -114,7 +114,7 @@ export const ROWS = [
   ['Funny', 'Geese like a brass band, an offended pigeon, a cheeky squirrel', 'in place of the plain sound, now and then', 'honk_band coo_huff cheeky', S, "F2.react('band'"],
   ['Funny', 'A turkey\'s gobble', 'asked for by name', 'gobble', R, "turkey: ['gobble'"],
   ['Encounters', 'Whatever is asked for by name', 'ctx.sound?.play(name, x, y, z)', 'bark goose wings bird squirrel talk laugh cheer gift bike_bell whistle page car_bump splash', R, 'export const WORDS'],
-  ['Menu', 'Buttons', 'once the player has been in', 'ui_click', S, "E.hit('ui_click', 1.2"],
+  ['Menu', 'Buttons', 'once the player has been in', 'ui_click', S, "E.hit('ui_click', 0.6"],
   ['Menu', 'Before the first Play', '', '', S, 'comes after Play', 'browsers allow no sound before a press, and nothing is loaded that early'],
   ['Menu', 'The effects slider', 'a bird, to hear how loud', 'bird', S, "'slider' && paused()"],
   ['Keys', 'Hour, day speed, puddles, shadows, quality', '', '', 'src/daynight.js', "KEY_EARLIER = 'BracketLeft'", 'tools for looking; what they change is heard in the music and the birds'],

@@ -46,8 +46,8 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   settings.on((what, by) => { levels(); if (by === 'slider' && paused() && !settings.mute) { previewing = performance.now() + 5000; look(); if (what === 'effects') E.hit('bird', 0.5, 1, 0, 12000, 'ui'); } look(); });
   if (live) {
     doc.addEventListener('visibilitychange', look); for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (awake && C.state !== 'running') C.resume().catch(() => {}); }, true); // (Safari: only out of a press)
-    loading?.addEventListener('click', (e) => { if (settings.mute || !e.target.closest?.('button, a, label')) return; previewing = Math.max(previewing, performance.now() + 350); look(); E.hit('ui_click', 1.2, 1, 0, 9000, 'ui'); }, true);
-    addEventListener('keydown', (e) => { if (inside && /^Arrow(Up|Down)$/.test(e.code) && /lift/.test(systems.interiors?.room?.use ?? '')) E.hit('ui_click', 0.7, 1.2, 0, 9000, 'ui'); }, true);
+    loading?.addEventListener('click', (e) => { if (settings.mute || !e.target.closest?.('button, a, label')) return; previewing = Math.max(previewing, performance.now() + 350); look(); E.hit('ui_click', 0.6, 1, 0, 9000, 'ui'); }, true);
+    addEventListener('keydown', (e) => { if (inside && /^Arrow(Up|Down)$/.test(e.code) && /lift/.test(systems.interiors?.room?.use ?? '')) E.hit('ui_click', 0.4, 1, 0, 9000, 'ui'); }, true);
   }
 
   // ---- where a sound is ------------------------------------------------------------------------------------------------------------------
@@ -260,7 +260,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   let opened = false, page = null, above = false, chosen = null;
   function pages() {
     if (book) { const o = !!book.isOpen; if (o !== opened) { opened = o; E.hit(o ? 'page' : 'ui_close', 0.4, 0.9, 0, 12000, 'ui'); page = book.page; } else if (o && book.page !== page) { page = book.page; E.hit('page', 0.45, vary(), 0, 12000, 'ui'); } }
-    if (overview) { const o = !!overview.isOpen; if (o !== above) { above = o; E.hit(o ? 'ui_open' : 'ui_close', 0.45, 1, 0, 12000, 'ui'); } const c = o ? overview.chosen ?? null : null; if (c !== chosen) { if (c) E.hit('ui_click', 0.9, 1.1, 0, 9000, 'ui'); chosen = c; } }
+    if (overview) { const o = !!overview.isOpen; if (o !== above) { above = o; E.hit(o ? 'ui_open' : 'ui_close', 0.45, 1, 0, 12000, 'ui'); } const c = o ? overview.chosen ?? null : null; if (c !== chosen) { if (c) E.hit('ui_click', 0.5, 1, 0, 9000, 'ui'); chosen = c; } }
   }
 
   let cost = 0, first = true; { const s = systems.errands?.state; if (s) { err = s.id; step = s.step; } }

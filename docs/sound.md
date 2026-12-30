@@ -23,6 +23,8 @@ One piece without an end (`src/music-score.js`): nine layers over the same bars 
 the bar. The state of the world moves only the loudness of the layers, over seconds: drops when the ground is wet, duller in mist, wide and high in the air,
 softer and duller inside. It has no rain, since the game has none.
 
+The sounds of the pages, the book and the errands are felt-soft notes of F, G, A, C and D, which go with every bar of it.
+
 ## Wind
 
 `src/wind.js` has the gusts that blow the leaves about (`src/drift.js`); the wind one hears follows the same sum at the same second. Stronger on roofs, on the

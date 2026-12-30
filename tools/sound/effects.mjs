@@ -101,7 +101,7 @@ function filt2(x, f, q) { return band(x, f, q); }
 once('fly_up', 1, (r) => shape(mix(1.3, [band(pink(1.3, r), (t) => 260 + 1500 * ease(t / 0.8), 1.1)], [shape(low(brown(1.3, r), 160), hit(0.01, 0.18)), 0, 2]), gate(1.3, 0.05, 0.75)));
 once('fly_burst', 1, (r) => mix(1.7, [shape(low(brown(1.6, r), 130), hit(0.012, 0.35)), 0, 2.4], [shape(band(pink(1.6, r), (t) => 2100 - 1200 * ease(t / 1.2), 0.8), (t) => ease(t / 0.05) * Math.exp(-t / 0.42)), 0, 0.9], [tone(1.2, (t) => 95 - 40 * t).map((v, i) => v * Math.exp(-i / SR / 0.25)), 0, 0.5]));
 once('fly_turn', 2, (r) => shape(band(pink(0.8, r), (t) => 700 + 900 * Math.sin((t / 0.8) * Math.PI), 1.3), (t) => Math.sin((t / 0.8) * Math.PI) ** 2));
-once('cheat', 1, (r) => mix(1.9, ...[[392, 0], [494, 0.09], [587, 0.18], [740, 0.27], [988, 0.4]].map(([f, at]) => [struck(1.4, [[f, 0.36, 0.5], [f * 2.01, 0.2, 0.2], [f * 3.98, 0.08, 0.08]], 0.003), at, 0.8]), [shape(high(white(1.3, r), 5200), (t) => ease(t / 0.35) * Math.exp(-t / 0.4)), 0.15, 0.07]));
+once('cheat', 1, (r) => mix(2.1, ...[[349.2, 0], [440, 0.1], [523.3, 0.2], [698.5, 0.3], [880, 0.44]].map(([f, at]) => [gen(1.5, (t) => (Math.sin(TAU * f * t) + 0.2 * Math.sin(TAU * 2 * f * t) * Math.exp(-t / 0.15)) * ease(t / 0.014) * Math.exp(-t / 0.34)), at, 0.8]), [shape(high(white(1.3, r), 5200), (t) => ease(t / 0.35) * Math.exp(-t / 0.4)), 0.15, 0.05]));
 
 // ---- outdoors ---------------------------------------------------------------------------------------------------------------
 on('air', loop(5, (s) => mix(s, [low(brown(s, R()), 240), 0, 1.4], [band(pink(s, R()), (t) => 480 + 130 * Math.sin(t * 1.3), 0.6), 0, 0.35]), 1), 0.12); // the town far off
@@ -172,13 +172,16 @@ once('film', 1, () => low(phrase(6, [[0, 45, 2], [0, 57, 2], [0.8, 60, 1.6], [1.
 once('megaphone', 2, (r) => { const x = babble(1.3, 165, r); return soft(band(x, 1500, 1.4), 6); }, 0.6);
 
 // ---- the game's own small sounds ----------------------------------------------------------------------------------------------
-once('ui_click', 2, (r, i) => struck(0.06, [[i ? 640 : 520, 0.012, 0.8], [1300, 0.006, 0.3]], 0.002), 0.5);
-once('ui_open', 1, (r) => mix(0.35, [shape(band(pink(0.3, r), (t) => 900 + 3000 * t, 0.9), gate(0.3, 0.08, 0.16)), 0, 0.5], [struck(0.2, [[440, 0.05, 0.4], [660, 0.05, 0.3]], 0.006), 0.05]), 0.5);
-once('ui_close', 1, (r) => mix(0.3, [shape(band(pink(0.26, r), (t) => 1900 - 3800 * t, 0.9), gate(0.26, 0.05, 0.16)), 0, 0.5], [struck(0.2, [[392, 0.04, 0.4]], 0.006), 0.05]), 0.5);
-once('stamp', 2, (r) => mix(0.5, [struck(0.3, [[74, 0.05, 1], [152, 0.035, 0.7], [330, 0.02, 0.35]])], [shape(low(white(0.15, r), 2200), hit(0.001, 0.014)), 0, 0.6], [shape(band(pink(0.2, r), 2300, 1), gate(0.2, 0.05, 0.1)), 0.13, 0.12]));
-once('gift', 1, (r) => mix(0.8, [shape(band(pink(0.3, r), 2800, 0.8), gate(0.3, 0.05, 0.2)), 0, 0.3], [struck(0.6, [[659, 0.16, 0.5], [1318, 0.08, 0.15]], 0.004), 0.1], [struck(0.6, [[880, 0.2, 0.5], [1760, 0.09, 0.15]], 0.004), 0.2]), 0.6);
-once('errand_take', 1, () => mix(1.1, [struck(0.8, [[440, 0.22, 0.6], [880, 0.1, 0.15]], 0.004)], [struck(0.8, [[587, 0.26, 0.6], [1174, 0.1, 0.15]], 0.004), 0.14]), 0.6);
-once('errand_step', 1, () => struck(0.6, [[587, 0.16, 0.6], [1174, 0.08, 0.15]], 0.004), 0.55);
-once('errand_done', 1, () => mix(1.8, ...[[392, 0], [494, 0.13], [587, 0.26], [784, 0.42]].map(([f, at]) => [struck(1.3, [[f, 0.36, 0.6], [f * 2, 0.16, 0.16], [f * 4, 0.06, 0.05]], 0.004), at])), 0.65);
+// The pages, the errands and the book: felt and warm wood, a soft beginning, and only notes of F major pentatonic (F G A C D), which go with every bar of the music.
+const N = { F3: 174.6, C4: 261.6, F4: 349.2, G4: 392, A4: 440, C5: 523.3, D5: 587.3, F5: 698.5, A5: 880 };
+const felt = (f, d = 0.16, a = 0.014) => gen(d * 5, (t) => (Math.sin(TAU * f * t) + 0.16 * Math.sin(TAU * 2 * f * t) * Math.exp(-t / (d * 0.5)) + 0.05 * Math.sin(TAU * 3 * f * t) * Math.exp(-t / (d * 0.3))) * ease(t / a) * Math.exp(-t / d));
+once('ui_click', 3, (r, i) => mix(0.3, [felt([N.F4, N.A4, N.C5][i], 0.055, 0.008)], [felt(N.F3, 0.035, 0.008), 0, 0.35]), 0.5);
+once('ui_open', 1, (r) => mix(0.7, [felt(N.F4, 0.12)], [felt(N.C5, 0.14), 0.07, 0.8], [shape(low(pink(0.3, r), 1400), (t) => Math.sin((t / 0.3) * Math.PI) ** 2), 0, 0.12]), 0.5);
+once('ui_close', 1, (r) => mix(0.7, [felt(N.C5, 0.1)], [felt(N.F4, 0.13), 0.07, 0.8], [shape(low(pink(0.26, r), 1100), (t) => Math.sin((t / 0.26) * Math.PI) ** 2), 0, 0.12]), 0.5);
+once('stamp', 2, (r) => mix(0.8, [struck(0.3, [[87.3, 0.06, 1], [174.6, 0.04, 0.5]], 0.004)], [shape(low(white(0.15, r), 1500), hit(0.004, 0.016)), 0, 0.4], [felt(N.A4, 0.12), 0.06, 0.3], [felt(N.C5, 0.14), 0.13, 0.3]));
+once('gift', 1, (r) => mix(1.2, [shape(low(pink(0.3, r), 2400), gate(0.3, 0.08, 0.2)), 0, 0.25], [felt(N.C5, 0.17), 0.1], [felt(N.F5, 0.2), 0.22, 0.8]), 0.55);
+once('errand_take', 1, () => mix(1.3, [felt(N.A4, 0.2)], [felt(N.D5, 0.24), 0.15, 0.9]), 0.55);
+once('errand_step', 1, () => mix(0.9, [felt(N.D5, 0.16)], [felt(N.A4, 0.16), 0, 0.3]), 0.5);
+once('errand_done', 1, () => mix(2, ...[[N.F4, 0], [N.A4, 0.14], [N.C5, 0.28], [N.F5, 0.44]].map(([f, at], i) => [felt(f, 0.3), at, 1 - i * 0.08]), [felt(N.F3, 0.4), 0.44, 0.5]), 0.6);
 once('sit', 2, (r) => mix(0.4, [low(step(r, { thump: 0.7, f: 80, hiss: 0.5, hf: 600, hd: 0.05 }), 900)], [shape(band(pink(0.3, r), 1500, 0.7), gate(0.3, 0.06, 0.2)), 0, 0.25]));
 export const EFFECTS = E;

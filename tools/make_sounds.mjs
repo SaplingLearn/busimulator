@@ -20,7 +20,7 @@ function wav(x) { const b = Buffer.alloc(44 + x.length * 2); b.write('RIFF', 0);
 /** Without what nobody hears at its end. */
 function trimmed(x) { const p = peakOf(x) * 0.004; let n = x.length; while (n > 100 && Math.abs(x[n - 1]) < p) n--; const y = x.slice(0, Math.min(x.length, n + 160)), k = Math.min(400, y.length); for (let i = 0; i < k; i++) y[y.length - 1 - i] *= i / k; return y; }
 /** Louder or softer than made, so that all of them stand at like loudness beside each other (measured on dev/sounds.html). */
-const BALANCE = { walk_tick: 2.5, walk_wait: 2.5, ui_click: 2.5, clapper: 3, puck: 2.5, ball: 2.5, bike_stand: 1.8, step_brick: 1.4, stamp: 2.2, car_bump: 2.6, egg: 1.6, clank: 1.8, errand_step: 1.7, bike_dock: 1.3, film: 0.45, coffee: 0.6, copier: 0.6, bus_kneel: 0.7, whistle: 0.8, car_start: 0.75, tram_brake: 0.8, organ: 0.9 };
+const BALANCE = { walk_tick: 2.5, walk_wait: 2.5, ui_click: 1.4, clapper: 3, puck: 2.5, ball: 2.5, bike_stand: 1.8, step_brick: 1.4, stamp: 1.2, car_bump: 2.6, egg: 1.6, clank: 1.8, bike_dock: 1.3, film: 0.45, coffee: 0.6, copier: 0.6, bus_kneel: 0.7, whistle: 0.8, car_start: 0.75, tram_brake: 0.8, organ: 0.9 };
 for (const [k, f] of Object.entries(BALANCE)) for (const x of EFFECTS[k].x) { const g = Math.min(f, 0.92 / peakOf(x)); for (let i = 0; i < x.length; i++) x[i] *= g; }
 const all = { ...EFFECTS, ...FUNNY, ...INSTRUMENTS }, left = new Set(Object.keys(all)), files = {}, sounds = {};
 mkdirSync(OUT, { recursive: true }); if (wavAt) mkdirSync(wavAt, { recursive: true });
