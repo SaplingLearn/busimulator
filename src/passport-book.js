@@ -12,7 +12,7 @@ import { STRETCHES } from './passport-places.js';
 import { INKS, stampSvg } from './passport-stamps.js';
 import { giftsOf, paintGift } from './passport-gifts.js';
 import { portrait } from './passport-portrait.js';
-import { nextTitle, titleOf } from './passport.js';
+import { TITLES } from './passport.js';
 import { toWorld } from './frame.js';
 import { STOPS, KENMORE_LNGLAT } from './transit-data.js';
 import { WEEK } from './clock.js';
@@ -40,12 +40,12 @@ export function whenOpen(ev) {
   return `${name}, ${starts.size > 1 ? 'at different times' : `from ${clockOf(from)}`}`;
 }
 
-export function createPassportBook({ passport, player, clock, errands = [], ready = () => true }) {
+export function createPassportBook({ passport, player, clock, errands = [], encounters = [], firsts = [], gives = () => '', ready = () => true }) {
   const gifts = giftsOf(passport.events), still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const fresh = new Set();  // what has come since the book was last open: '<kind>/<id>'
   let root = null, page = 0, open = false, locked = false, before = null, asked = false, turning = 0;
-  const total = { place: passport.places.length, gift: gifts.length, event: passport.events.length, errand: errands.length };
-  const countOf = (kind) => Math.min(total[kind], kind === 'place' ? passport.places.filter((p) => passport.has('place', p.id)).length : kind === 'gift' ? gifts.filter((g) => passport.has('gift', g.key)).length : kind === 'event' ? passport.events.filter((e) => passport.has('event', e.id)).length : errands.filter((e) => passport.has('errand', e.id)).length);
+  const total = Object.fromEntries(['place', 'gift', 'event', 'errand', 'encounter', 'first'].map((k) => [k, passport.total(k)]));
+  const countOf = (kind) => passport.counted(kind);
   const pageOf = ({ kind, id }) => (kind === 'place' ? PAGES.findIndex((q) => q.id === passport.places.find((p) => p.id === id)?.stretch) : PAGES.findIndex((q) => q.id === (kind === 'gift' ? 'things' : 'days')));
 
   // ---- the mark at the edge of the screen --------------------------------------------------------------------------------
@@ -57,6 +57,9 @@ export function createPassportBook({ passport, player, clock, errands = [], read
     const pic = el('div', 'pic'), say = el('div', 'say'), name = el('b'), more = el('span');
     if (what.kind === 'place') { const p = passport.places.find((q) => q.id === what.id); pic.innerHTML = stampSvg(p.id, { turn: crooked(p.id) }); name.textContent = p.name; more.textContent = passport.count('place') === 1 ? 'Your first stamp.' : p.note; }
     else if (what.kind === 'gift') { const g = gifts.find((q) => q.key === what.id); if (!g) return show(); pic.append(paintGift(g, 150)); name.textContent = g.name; more.textContent = 'It is in your passport.'; }
+    else if (what.kind === 'stop') { pic.innerHTML = tick('NEW', INKS.river, crooked(what.id, 6)); name.textContent = TITLES[+what.id][1]; more.textContent = what.gives || 'So the book calls you now.'; }
+    else if (what.kind === 'district') { pic.innerHTML = tick('ALL', INKS.brick, crooked(what.id, 6)); name.textContent = `${STRETCHES.find((s) => s.id === what.id)?.name}: every stamp`; more.textContent = what.gives || 'You have been everywhere here.'; }
+    else if (what.kind === 'encounter' || what.kind === 'first') { const e = (what.kind === 'first' ? firsts : encounters).find((q) => q.id === what.id); if (!e) return show(); pic.innerHTML = tick(what.kind === 'first' ? 'FIRST' : 'MET', what.kind === 'first' ? INKS.brick : INKS.river, crooked(e.id, 6)); name.textContent = e.name ?? e.title; more.textContent = e.note ?? e.blurb; }
     else { const list = what.kind === 'event' ? passport.events : errands, e = list.find((q) => q.id === what.id); if (!e) return show(); pic.innerHTML = tick(what.kind === 'event' ? 'SEEN' : 'DONE', what.kind === 'event' ? INKS.river : INKS.brick, crooked(e.id, 12)); name.textContent = e.title; more.textContent = what.kind === 'event' ? 'You were there.' : 'Done, and thank you.'; }
     say.append(name, more, el('small', '', 'B opens your passport'));
     note.replaceChildren(pic, say); note.hidden = false;
@@ -66,13 +69,14 @@ export function createPassportBook({ passport, player, clock, errands = [], read
   }
   passport.on((what) => {
     if (!what) { fresh.clear(); queue.length = 0; last = null; if (open) turnTo(page, false); return; }
-    if (what.kind === 'encounter') return; // (no page for them yet)
+    if (what.kind === 'secret' || what.kind === 'day') return; // (nothing of them yet)
+    if (what.kind === 'stop' || what.kind === 'district' || what.kind === 'encounter' || what.kind === 'first') { if (open) turnTo(page, false); else { queue.push({ ...what, gives: gives(what.kind, what.id) }); next(); } return; } // (no page of their own yet: the first one counts them)
     fresh.add(`${what.kind}/${what.id}`); if (what.kind === 'gift' && !gifts.some((g) => g.key === what.id)) return;
     last = what;
     if (open) { turnTo(page, false); return; }
-    queue.push(what);
-    if (note.hidden) show(); else { clearTimeout(gone); gone = setTimeout(show, Math.max(0, SHORT * 1000 - (performance.now() - since))); }
+    queue.push(what); next();
   });
+  const next = () => { if (note.hidden) show(); else { clearTimeout(gone); gone = setTimeout(show, Math.max(0, SHORT * 1000 - (performance.now() - since))); } };
   let last = null;
   const tick = (word, c, turn) => `<svg class="stamp" viewBox="0 0 120 64" aria-hidden="true" style="rotate:${turn.toFixed(1)}deg"><rect x="4" y="6" width="112" height="52" rx="8" fill="none" stroke="${c}" stroke-width="6"/><rect x="11" y="13" width="98" height="38" rx="3" fill="none" stroke="${c}" stroke-width="2"/><text x="60" y="43" text-anchor="middle" font-family="Overpass, sans-serif" font-weight="800" font-size="27" letter-spacing="2" fill="${c}">${word}</text></svg>`;
 
@@ -102,12 +106,12 @@ export function createPassportBook({ passport, player, clock, errands = [], read
 
   /** The bearer: who, how much, and the map. */
   function bearer() {
-    const [l, r] = halves('data'), got = countOf('place'), next = nextTitle(got), who = el('div', 'who'), photo = el('div', 'photo');
-    photo.innerHTML = portrait(player.characterName);
-    who.append(el('h2', '', 'Campus passport'), el('p', 'title', titleOf(got)), el('p', 'next', next ? `${next.more} more ${next.more === 1 ? 'stamp' : 'stamps'} to the next title` : 'No title left. Walk anyway.'));
+    const [l, r] = halves('data'), next = passport.next, who = el('div', 'who'), photo = el('div', 'photo');
+    photo.innerHTML = portrait(player.look ?? player.characterName);
+    who.append(el('h2', '', 'Campus passport'), el('p', 'title', passport.title), el('p', 'next', next ? `${next.more} more ${next.more === 1 ? 'mark' : 'marks'} to the next title` : 'No title left. Walk anyway.'));
     who.append(startOver()); l.append(photo, who);
-    const shown = ['place', 'gift', 'event', 'errand'], all = shown.reduce((s, k) => s + countOf(k), 0), of = shown.reduce((s, k) => s + total[k], 0), table = el('dl', 'much');
-    for (const [kind, name] of [['place', 'Stamps'], ['gift', 'Things'], ['event', 'Events'], ['errand', 'Errands']]) {
+    const all = passport.marks(), of = passport.total(), table = el('dl', 'much');
+    for (const [kind, name] of [['place', 'Stamps'], ['gift', 'Things'], ['event', 'Events'], ['errand', 'Errands'], ['encounter', 'Met'], ['first', 'Firsts']]) {
       const n = countOf(kind), dd = el('dd'), pips = el('span', 'pips'); pips.setAttribute('aria-hidden', 'true');
       for (let i = 0; i < total[kind]; i++) pips.append(el('i', i < n ? 'on' : ''));
       dd.append(pips, el('span', 'n', total[kind] ? `${n} of ${total[kind]}` : 'none yet')); table.append(el('dt', '', name), dd);

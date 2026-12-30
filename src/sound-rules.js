@@ -99,8 +99,8 @@ export const HAPPENING = {
 };
 /** Errands: taking one, each step and the end sound the same for all; this is what is their own at each step. */
 export const ERRAND = { book: 'page', coffee: 'dishes', dog: 'bark', 'first-day': 'page', keys: 'clank', posters: 'page', sample: 'dishes', trumpet: 'bike_stand' };
-/** What the passport keeps (KINDS in src/passport.js). */
-export const STAMP = { place: 'stamp', gift: 'gift', event: 'stamp', errand: 'errand_done', encounter: 'stamp' };
+/** What the passport keeps (KINDS in src/passport.js), and what comes of it: a stretch that is whole, the next stop. */
+export const STAMP = { place: 'stamp', gift: 'gift', event: 'stamp', errand: 'errand_done', encounter: 'stamp', first: 'stamp', secret: 'stamp', day: 'stamp', district: 'errand_done', stop: 'errand_done' };
 
 /** ctx.sound.play(name, x, y, z): what others may ask for by a word of their own, [sound, how loud, pitch, heard from m]. Every sound of the bank can be asked
  *  for by its own name too; a name that is neither is silent. New words (docs/encounters.md): a line here. */

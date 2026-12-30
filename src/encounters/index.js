@@ -9,8 +9,8 @@
 //
 // Each is a file src/encounters/<id>.js, listed in all.js, and an event of src/happenings/ whose place is wherever it was put this
 // time: people, things and the card with what is said are that engine's, so none costs a draw call or a shader of its own.
-// Remembered in the browser: how often each was had, and the last ones. Done ones go into the passport (kind 'encounter'), if
-// there is a page for them. Fixed cameras (?view=, ?t=, the bench) have none, unless ?encounter=<id> asks for one.
+// Remembered in the browser: how often each was had, and the last ones. Done ones go into the passport (kind 'encounter').
+// Fixed cameras (?view=, ?t=, the bench) have none, unless ?encounter=<id> asks for one.
 import { Vector3 } from 'three';
 import { KIND } from '../obstacles.js';
 import { ENCOUNTERS } from './all.js';

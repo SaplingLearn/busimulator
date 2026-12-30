@@ -1,6 +1,6 @@
 // How one learns that there is a game in the arena: a board on the pavement by its doors, all week, and on the evening itself a word from
 // whoever hurries past. When: src/arena/schedule.js.
-import { CLOSE, DOORS, gameDay } from '../arena/schedule.js';
+import { ARENA, CLOSE, DOORS, gameDay } from '../arena/schedule.js';
 import { sign } from './props-more.js';
 
 const BOARDS = [{ x: -845.2, z: -174.6, h: Math.PI - 0.1 }, { x: -814.6, z: -180.2, h: Math.PI + 0.3 }];
@@ -15,8 +15,8 @@ export const gameboard = {
     : ['Hockey, Friday and Saturday. Doors 5:30, puck at 7:00.', 'Under it, by hand: the hall is open. Go in and look at the ice.'] })),
 };
 export const gamecall = {
-  id: 'gamecall', title: 'Game night', at: { x: -840, z: -252, r: 34 }, keep: [], open: (hours, day) => gameDay(day) && hours >= DOORS && hours < CLOSE - 0.8,
-  remark: { r: 86, away: 135, // (from the middle of the ice: the pavement along the whole front. The passport's mark is for who is inside, `at`)
+  id: 'gamecall', title: 'Game night', at: { x: -840, z: -252, r: 34 }, inside: ARENA, keep: [], open: (hours, day) => gameDay(day) && hours >= DOORS && hours < CLOSE - 0.8,
+  remark: { r: 86, away: 135, // (from the middle of the ice: the pavement along the whole front. The passport's mark is for who is in the building: `inside`)
     who: 'Somebody in a red scarf', lines: [
     'There is a game tonight! In the arena, doors are open. Puck at seven.',
     'Hear that? That is six thousand people. Go in, the doors in the glass are open.',

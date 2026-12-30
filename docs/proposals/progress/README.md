@@ -50,14 +50,15 @@ stop is one of today's eight titles, and each gives something one can wear or us
 |---|---|---|
 | Just got off the train | 0 | |
 | Has left the platform | 3 | a scarf |
-| Walks with a purpose | 8 | a bell for the bike |
-| Gets asked for directions | 16 | headphones, sunglasses |
-| Gives the right ones | 28 | twelve colours for the bike |
-| Knows a shortcut | 42 | seven bags |
-| Owns comfortable shoes | 60 | shoes in any colour |
-| Could draw the map | 85 | a trail when flying or riding fast |
+| Walks with a purpose | 10 | a bell for the bike |
+| Gets asked for directions | 20 | headphones, sunglasses |
+| Gives the right ones | 34 | twelve colours for the bike |
+| Knows a shortcut | 50 | seven bags |
+| Owns comfortable shoes | 72 | shoes in any colour |
+| Could draw the map | 100 | a trail when flying or riding fast |
 
-There would be 112 marks, so nobody needs all of them for the last stop. All of the clothes exist in `src/character.js`, and the
+There are 131 marks (32 stamps, 18 things, 17 events, 8 errands, 31 encounters, 12 firsts, 6 secrets, 7 day tickets), so nobody
+needs all of them for the last stop. (Worked out again when the encounters were there: 112 and 85 before.) All of the clothes exist in `src/character.js`, and the
 colours and the bell in `src/bicycle.js`. The twelve characters stay open to everybody, as now.
 
 The parts:
@@ -77,8 +78,9 @@ How it plays:
   25 marks, the third or fourth stop.
 - **Many visits.** The other districts, the arena evenings, seven day tickets, secrets, better records.
 
-**Nobody loses anything.** The store goes from version 1 to 2: the same entry in the browser, read once, new kinds added empty. A
-full passport of today (74 marks) starts at the seventh stop. Whoever holds a higher title from stamps alone keeps it.
+**Nobody loses anything.** The store goes from version 1 to 2, in an entry of its own: the old one is read at every start and never
+written, so a tab that still runs the old game spoils nothing. A full passport of before (74 marks) starts at the last stop,
+since all 32 stamps were the last title. Whoever holds a higher title from stamps alone keeps it.
 
 ### What I would leave out
 

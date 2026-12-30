@@ -12,8 +12,8 @@ puts one somewhere near him now and then; each is a file `src/encounters/<id>.js
   doors, away from what `src/happenings/` has there, and where nobody sees it appear (or 70 m off).
 - **How**: every one is an event of `src/happenings/`: its people, things and card. So no shader and no draw call of its own.
 - **Try one**: `?encounter=geese`, or `__sim.systems.encounters.start('geese')`; `?encounters=0`: none.
-- **The book**: `ctx.passport?.add?.('encounter', id)` at the end. It is kept, but no page shows it yet and it counts for no title.
-  `title` and `blurb` of each are for its page (`ENCOUNTERS` of `all.js`).
+- **The book**: `ctx.passport?.add?.('encounter', id)` at the end: a mark like any other (`src/passport.js`). `title` and `blurb` of each are
+  what the note at the edge of the screen says, and are for its page (`ENCOUNTERS` of `all.js`), which is still to come.
 
 ## To add one
 
