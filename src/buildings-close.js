@@ -108,7 +108,7 @@ export function parseClose(bytes) {
       quads[t][c] += runQuads[r];
     }
   }
-  return { ...cols, cells, cell: head.cell, unit: head.unit, materials: head.materials, uvScale: head.uv, textured, cellRun, runQuad, runUv, quads, box, shapes: cols.shapeN.length / 3 };
+  return { ...cols, cells, cell: head.cell, unit: head.unit, materials: head.materials, uvScale: head.uv, textured, cellRun, runQuad, runUv, quads, box, shapes: cols.shapeN.length / 3, uvRows: (cols.uvRow?.length ?? 0) / 8 };
 }
 
 /** Fill an index array for quads of four vertices each: 0 1 2, 0 2 3, 4 5 6 ... */
@@ -476,8 +476,10 @@ export class CloseTier extends THREE.Group {
       j.ax = ax; j.ay = ay; j.az = az;
       page.ranges.push([page.quads * 4, take * 4, this.sources[mi], undefined, r]);
       if (t) {
-        const { min, step } = P.uvScale, uv = P.uv, u4 = page.uv;
-        for (let i = page.quads * 8, u = P.runUv[r] + j.quad * 8, e = i + take * 8; i < e; i += 2, u += 2) {
+        const { min, step } = P.uvScale, uv = P.uv, u4 = page.uv, set = P.uvSet, row = P.uvRow, rows = P.uvRows;
+        if (set) for (let i = page.quads * 8, u = P.runUv[r] / 8 + j.quad, e = i + take * 8; i < e; u++) { // the streets: rows of a table
+          for (let a = set[u], z = i + 8; i < z; i += 2, a += rows * 2) { u4[i] = min[0] + row[a] * step[0]; u4[i + 1] = min[1] + row[a + rows] * step[1]; }
+        } else for (let i = page.quads * 8, u = P.runUv[r] + j.quad * 8, e = i + take * 8; i < e; i += 2, u += 2) {
           u4[i] = min[0] + uv[u] * step[0]; u4[i + 1] = min[1] + uv[u + 1] * step[1];
         }
       }

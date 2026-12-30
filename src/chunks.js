@@ -126,8 +126,36 @@ function slim(name, { array: a, itemSize }) {
   return new THREE.BufferAttribute(b, 3, true);
 }
 
+/**
+ * A corner that the triangle before has as well, exactly, is kept once (the two halves of a quad: four corners and an index
+ * instead of six). A third fewer corners to keep, to send and to work out, for the same picture. The geometry given is disposed.
+ */
+export function pairs(g) {
+  if (g.index) return g;
+  const list = Object.values(g.attributes), n = g.attributes.position.count, index = new Uint32Array(n), from = new Uint32Array(n);
+  const same = (i, j) => { for (const { array: a, itemSize: k } of list) for (let c = 0; c < k; c++) if (a[i * k + c] !== a[j * k + c]) return false; return true; };
+  let m = 0;
+  for (let i = 0; i < n; i += 3) {
+    for (let k = i; k < i + 3; k++) {
+      let at = -1;
+      for (let j = Math.max(0, i - 3); at < 0 && j < i; j++) if (same(k, j)) at = index[j];
+      if (at < 0) { at = m; from[m++] = k; }
+      index[k] = at;
+    }
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, { array: a, itemSize: k, normalized }] of Object.entries(g.attributes)) {
+    const b = new a.constructor(m * k);
+    for (let i = 0, o = 0; i < m; i++) for (let c = 0, s = from[i] * k; c < k; c++) b[o++] = a[s + c];
+    out.setAttribute(name, new THREE.BufferAttribute(b, k, normalized));
+  }
+  out.setIndex(new THREE.BufferAttribute(index, 1));
+  g.dispose();
+  return out;
+}
+
 export class ChunkedBatch extends FacedBatch {
-  constructor(parts, material, name = '', { facing = false, small = false, cell = CELL_SIZE } = {}) { // cell: the grid that parts[].cell counts in; small: slim() its normals and colours (not for a batch that will freeze())
+  constructor(parts, material, name = '', { facing = false, small = false, weld = false, cell = CELL_SIZE } = {}) { // cell: the grid that parts[].cell counts in; weld: pairs() for parts without an index; small: slim() its normals and colours (not for a batch that will freeze())
     if (parts.frozen) { // ChunkedBatch.thaw()
       const f = parts.frozen, n = f.chunks.count;
       super(Math.max(1, n), f.attributes.position.array.length / f.attributes.position.itemSize, f.index ? f.index.length : 0, material);
@@ -135,6 +163,7 @@ export class ChunkedBatch extends FacedBatch {
       return;
     }
     parts = parts.filter((p) => p.geometry.attributes.position.count > 0);
+    if (weld) parts = parts.map((p) => ({ ...p, geometry: pairs(p.geometry) }));
     const indexed = parts.length > 0 && parts[0].geometry.index !== null;
     let verts = 0, indices = 0;
     for (const p of parts) {

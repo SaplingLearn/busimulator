@@ -185,7 +185,7 @@ export const cellAt = (key) => { const j = ((key % 65536) + 65536 + 32768) % 655
 
 // ---- the file --------------------------------------------------------------------------------------
 /** The bytes of the file: format 'BCL1' (write_close_bin in tools/make_building_models.py describes it;
- *  src/buildings-close.js reads it) with one more column, runTone, and `solids` (and what `extra` holds) in the head. A run is
+ *  src/buildings-close.js reads it) with `uv` said by the table (uvSet: which row of uvRow, eight numbers, each quad has), one more column, runTone, and `solids` (and what `extra` holds) in the head. A run is
  *  one item's quads of one material in one cell, in the item's own frame. */
 export function encode(B, solids = [], keep = null, extra = {}) {
   const cells = new Map(), w = new Float64Array(12);
@@ -197,8 +197,8 @@ export function encode(B, solids = [], keep = null, extra = {}) {
     if (!c) cells.set(key, (c = []));
     c.push(q);
   }
-  const col = { cellX: [], cellZ: [], cellRuns: [], cellBox: [], runMat: [], runTurn: [], runTone: [], runQuads: [], runX: [], runY: [], runZ: [], quadShape: [], quadX: [], quadY: [], quadZ: [], uv: [] };
-  const shapes = new Map(), shapeList = [], D = B.data;
+  const col = { cellX: [], cellZ: [], cellRuns: [], cellBox: [], runMat: [], runTurn: [], runTone: [], runQuads: [], runX: [], runY: [], runZ: [], quadShape: [], quadX: [], quadY: [], quadZ: [], uvSet: [] };
+  const shapes = new Map(), shapeList = [], sets = new Map(), setList = [], D = B.data;
   const keys = [...cells.keys()].map((k) => [...cellAt(k), k]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   for (const [i, j, key] of keys) {
     const list = cells.get(key).sort((a, b) => B.mat[a] - B.mat[b] || a - b), x0 = i * CELL, z0 = j * CELL;
@@ -227,7 +227,10 @@ export function encode(B, solids = [], keep = null, extra = {}) {
       let n = shapes.get(id);
       if (n === undefined) { shapes.set(id, (n = shapeList.length)); shapeList.push(s); }
       col.quadShape.push(n);
-      for (let k = 12; k < 20; k++) col.uv.push(D[o + k]);
+      const uv = D.slice(o + 12, o + 20), us = uv.join(); // few are different: 186,000 rows for 2.1 million quads
+      let m = sets.get(us);
+      if (m === undefined) { sets.set(us, (m = setList.length)); setList.push(uv); }
+      col.uvSet.push(m);
     }
     col.cellX.push(i); col.cellZ.push(j); col.cellRuns.push(runs);
     [x0, 0, z0].forEach((c, a) => col.cellBox.push(Math.floor((lo[a] - c) * 100 - 0.05)));
@@ -236,6 +239,8 @@ export function encode(B, solids = [], keep = null, extra = {}) {
   col.shapeV = []; col.shapeN = [];
   for (let k = 0; k < 9; k++) for (const s of shapeList) col.shapeV.push(s[k]);
   for (let k = 9; k < 12; k++) for (const s of shapeList) col.shapeN.push(s[k]);
+  col.uvRow = [];
+  for (let k = 0; k < 8; k++) for (const s of setList) col.uvRow.push(s[k]);
 
   const columns = [], body = [];
   const add = (name, size, signed) => {
@@ -250,7 +255,7 @@ export function encode(B, solids = [], keep = null, extra = {}) {
   };
   add('cellX', 2, 1); add('cellZ', 2, 1); add('cellRuns', 2, 0); add('cellBox', 2, 1);
   add('runMat', B.materials.length > 256 ? 2 : 1, 0); add('runTurn', 3, 0); add('runTone', 1, 0); add('runQuads', 3, 0); add('runX', 2, 0); add('runY', 3, 1); add('runZ', 2, 0);
-  add('shapeV', 2, 1); add('shapeN', 1, 1); add('quadShape', 3, 0); add('quadX', 2, 1); add('quadY', 2, 1); add('quadZ', 2, 1); add('uv', 2, 0);
+  add('shapeV', 2, 1); add('shapeN', 1, 1); add('quadShape', 3, 0); add('quadX', 2, 1); add('quadY', 2, 1); add('quadZ', 2, 1); add('uvSet', 3, 0); add('uvRow', 2, 0);
   const head = {
     version: 1, cell: CELL, unit: UNIT, uv: { min: [UV_MIN, UV_MIN], step: [UNIT, UNIT] }, columns, solids, replaces: B.replaces ?? [], ...extra,
     materials: B.materials.map((m) => ({ name: m.name, color: linear(m.color), kind: m.kind, vary: m.vary ?? 0.05, textured: true })),

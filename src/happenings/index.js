@@ -75,6 +75,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   };
   let room = H.vertices, used = 0, inUse = 0, spoilt = 0;
   const batch = new THREE.BatchedMesh(H.instances, room, 0, material);
+  batch.userData.grows = true; // (src/let-go.js)
   batch.name = 'happenings'; batch.sortObjects = false; batch.frustumCulled = false; batch.perObjectFrustumCulled = true;
   batch.castShadow = batch.receiveShadow = true; batch.userData.shadowSeen = true;
   ctx.scene.add(batch);

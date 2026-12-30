@@ -1954,7 +1954,7 @@ export function* transitSteps(groundData) {
     }
     staticParts.push(...stations.parts); // stations wave 3: near-only furniture, same batch
     yield;
-    const staticMesh = new ChunkedBatch(staticParts, material, 'transit-static', { small: true });
+    const staticMesh = new ChunkedBatch(staticParts, material, 'transit-static', { small: true, weld: true });
     staticMesh.renderOrder = -8; // after the cut mask, see the header comment
     const glassMesh = new THREE.Mesh(G.geometry(), trackFenceMaterial(FENCE_KINDS.map((k) => FENCES[k])));
     glassMesh.name = 'transit-glass';

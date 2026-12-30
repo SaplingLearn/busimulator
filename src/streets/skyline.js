@@ -225,7 +225,7 @@ export function createSkyline() {
     enterTrees(map, [...(ctx.ground?.treePlan?.trees ?? []), ...(ctx.beyond?.trees ?? [])], season === 'autumn' ? [0.23, 0.12, 0.03] : season === 'winter' ? [0.075, 0.065, 0.055] : undefined); yield;
     const lit = ctx.cityLights?.group.getObjectByName('citylights-windows'), A = lit?.geometry.attributes;
     yield* enterLights(map, { position: A?.position, col: A?.wcol.array, sched: A?.sched.array, n: A ? A.position.count / 4 : 0, gain: lit?.material.uniforms.uIntensity.value ?? 1 }, ctx.cityLights?.headPoints);
-    M = map; ready = true;
+    M = map; ready = true; ctx.surveyed?.(); // (src/main.js lets go of what was read here)
   }
   /** Average colour of each band of the facade atlas (its smallest level has a row a band), linear. */
   function atlasMeans(map) {
