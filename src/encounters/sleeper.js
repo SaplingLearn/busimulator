@@ -4,7 +4,7 @@ import { bare, bodyAt, show } from './tools.js';
 export default {
   id: 'sleeper', title: 'One second too late', blurb: 'The next one is theirs. Or the one after that.', hours: [6, 24], weight: 1.3,
   spot(m, how, out) { // a place where people wait for the trolley (src/people-places.js: kind 2)
-    const S = m.people.spots; let n = 0; for (let i = 0; i + 6 < S.length; i += 7) { if (S[i + 4] !== 2) continue; const x = S[i], z = S[i + 1], d = m.near(x, z); if (d < 12 || d > 95 || !m.spots.free.isFree(x, z, 0.3, S[i + 2] + 0.28, S[i + 2] + 1.6) || (d < 70 && m.seen(x, S[i + 2], z)) || m.random() * ++n > 1) continue; Object.assign(out, { x, z, y: S[i + 2], h: S[i + 3] }); } return n > 0;
+    const S = m.people.spots; let n = 0; for (let i = 0; i + 6 < S.length; i += 7) { if (S[i + 4] !== 2) continue; const x = S[i], z = S[i + 1], d = m.near(x, z); if (d < 12 || d > 95 || m.spots.free.border?.distance?.(x, z) < 1.5 || !m.spots.free.isFree(x, z, 0.3, S[i + 2] + 0.28, S[i + 2] + 1.6) || (d < 70 && m.seen(x, S[i + 2], z)) || m.random() * ++n > 1) continue; Object.assign(out, { x, z, y: S[i + 2], h: S[i + 3] }); } return n > 0;
   },
   begin(m) { m.a = { A: bodyAt(m.x, m.y, m.z, m.h) }; m.go('sleeps'); }, people: () => [{ as: 'sleeper', soft: true, look: bare({ top: { kind: 'hoodie', color: 0x5b6e4a } }) }],
   act(m) { m.go('awake'); m.sound('yawn'); m.finish(); return { who: 'A student, asleep', line: 'What? Yes! Forty-two! Oh. Thank you. I was in an exam. I was winning.' }; },

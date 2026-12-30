@@ -141,6 +141,8 @@ export function createEncounters(ctx, { people, errands = null, storage, random 
     events, update, spots, memory, how,
     attach(h) { engine = h; spots.setKeep(h.keep ?? []); }, meet(i) { inner = i; known = -1; },
     get now() { return now?.id ?? null; }, get state() { return m; }, stop,
+    /** Everybody may react again (the test). */
+    again() { reacted.clear(); },
     /** The next one is this, as soon as there is a place for it; true if at once. */
     start(id) { if (now) stop(); wish = id; wait = 0; tryIn = 0; const P = ctx.player; how.mode ||= 'foot'; for (let k = 0; k < 40; k++) if (choose(P)) return true; return false; },
     stats: () => (now ? `encounter ${now.id}, ${m.phase || 'waits'}${m.over ? ', over' : ''}, ${m.d.toFixed(0)} m` : `no encounter, next in ${Math.max(0, wait).toFixed(0)} s`),
