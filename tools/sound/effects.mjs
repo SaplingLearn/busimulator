@@ -49,11 +49,20 @@ on('lift_ride', loop(3, (s) => mix(s, [low(brown(s, R()), 260), 0, 1.2], [tone(s
 once('lift_arrive', 1, () => mix(1.4, [struck(1.3, [[587.3, 0.35, 0.6], [1174.6, 0.18, 0.16], [2349, 0.06, 0.05]], 0.004)], [struck(1.2, [[440, 0.42, 0.6], [880, 0.2, 0.15]], 0.004), 0.2]), 0.6);
 
 // ---- bicycle --------------------------------------------------------------------------------------------------------------
-on('bike_free', ring(1, (put) => { const r = R(); for (let i = 0; i < 24; i++) put(i / 24, struck(0.03, [[3900 + r() * 250, 0.003, 1], [2500, 0.004, 0.6], [5700, 0.002, 0.4]]), 0.75 + r() * 0.25); }), 0.07);
-on('bike_tyre', loop(2.5, (s) => mix(s, [band(pink(s, R()), 750, 0.6), 0, 1], [high(white(s, R()), 3500), 0, 0.03])), 0.12);
-on('bike_chain', ring(1, (put) => { const r = R(); for (let i = 0; i < 16; i++) put(i / 16 + r() * 0.004, shape(band(white(0.05, r), 1900 + (i % 2) * 500, 2.5), hit(0.006, 0.011)), 0.6 + r() * 0.3); }), 0.08);
-on('bike_motor', loop(2, (s) => band(tone(s, 212, [1, 0.5, 0.7, 0.25, 0.3, 0.1]), 700, 0.6), 0.05), 0.1);
-once('bike_bell', 2, (r, i) => mix(1.3, ...[0, 0.085, 0.17].slice(0, 2 + i).map((at, k) => [struck(1.1, [[2140, 0.32, 0.6], [2163, 0.3, 0.4], [4480, 0.12, 0.3], [6300, 0.06, 0.15]], 0.0004), at, k ? 0.75 : 1])), 0.7);
+// The freewheel: three of them by how many ticks a second (12, 26, 56), so that its pitch hardly moves while the ticks follow the wheel.
+for (const [name, n, l] of [['bike_free_slow', 12, 0.03], ['bike_free', 26, 0.034], ['bike_free_fast', 56, 0.034]]) on(name, ring(2, (put) => { const r = R(); for (let i = 0; i < n * 2; i++) put(i / n + (r() - 0.5) * 0.0015, mix(0.02, [struck(0.02, [[4700 + r() * 500, 0.0016, 1], [3300, 0.002, 0.5], [7600, 0.001, 0.3]], 0.0002)]), 0.7 + r() * 0.3); }), l);
+on('bike_tyre', loop(6, (s) => { const r = R(); return shape(mix(s, [band(pink(s, r), wander(s, r, 900, 1300), 0.5), 0, 1], [high(white(s, r), 4200), 0, 0.05]), wander(s, r, 0.75, 1)); }), 0.1);
+on('bike_brick', loop(6, (s) => { const r = R(), y = mix(s, [band(pink(s, r), 800, 0.6), 0, 0.6]); for (let t = 0.02; t < s - 0.06; t += 0.028 + r() * 0.022) add(y, low(step(r, { long: 0.05, hiss: 0.2, thump: 0.5, f: 150, d: 0.008, gap: 0.02 }), 1300), t, 0.25 + r() * 0.35); return y; }), 0.1);
+// The chain: a soft whirr with the links in it, no beat of the pedals.
+on('bike_chain', loop(6, (s) => { const r = R(), w = wander(s, r, 0.6, 1); let p = 0; return shape(band(pink(s, r), 2700, 0.8), (t) => { p += (46 + 5 * w(t)) / SR; return w(t) * (0.72 + 0.28 * Math.sin(TAU * p)); }); }), 0.06);
+on('bike_motor', loop(4, (s) => mix(s, [low(tone(s, 236, [1, 0.35, 0.2, 0.08]), 900), 0, 1], [band(pink(s, R()), 1100, 0.8), 0, 0.12]), 0.2), 0.08);
+once('bike_brake', 2, (r) => shape(band(pink(0.5, r), (t) => 2900 - 900 * t, 0.9), gate(0.5, 0.06, 0.3)), 0.5);
+// A thumb bell, ding-ding: a small steel cup, its tones far apart and high (3 to 7 kHz), struck twice; it has died away in a second.
+once('bike_bell', 4, (r, i) => {
+  const f = 3050 * [1, 1.03, 0.985, 1.015][i], y = buf(1.35), hitAt = [0.002, 0.2 + [0, 0.025, -0.02, 0.012][i]];
+  hitAt.forEach((at, k) => { const v = () => 0.8 + 0.4 * r(); add(y, struck(1.1, [[f, 0.17, 0.55 * v()], [f * 1.0013, 0.15, 0.25 * v()], [f * 1.47, 0.12, 0.4 * v()], [f * 1.93, 0.075, 0.28 * v()], [f * 2.31, 0.04, 0.16 * v()]], 0.0003), at, k ? 0.82 : 1); add(y, shape(high(white(0.006, r), 5000), hit(0.0002, 0.0012)), at, 0.35); });
+  return shape(y, gate(1.35, 0.0005, 0.2));
+}, 0.6);
 once('bike_stand', 2, (r) => mix(0.5, [struck(0.3, [[760, 0.05, 0.6], [1540, 0.03, 0.5], [2890, 0.02, 0.35], [220, 0.03, 0.5]])], [struck(0.2, [[1120, 0.03, 0.4], [340, 0.03, 0.4]]), 0.12 + r() * 0.03, 0.7], [low(step(r, {}), 1200), 0.1, 0.4]));
 once('bike_dock', 1, (r) => mix(0.6, [struck(0.3, [[180, 0.05, 1], [610, 0.04, 0.5], [1500, 0.02, 0.4]])], [latch(r, 1200), 0.14], [tone(0.07, 1320, [1, 0, 0.15]), 0.4, 0.2]));
 

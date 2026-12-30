@@ -21,7 +21,11 @@ export const pause = (mean, random = Math.random) => mean * clamp(-Math.log(1 - 
 /** The same from the least and the usual most of a table; both alike: exactly so (a clock). */
 export const gap = (lo, hi, random = Math.random) => (lo === hi ? lo : lo + pause((hi - lo) * 0.6, random));
 /** Noises that go on: after some seconds they melt into another part of themselves, so that no two stretches are the same (src/sound-engine.js). What has a beat of its own, an engine or a tune, is left as it is. */
+<<<<<<< HEAD
 export const MELTS = new Set(['air', 'leaves', 'river', 'fountain', 'crickets', 'tyre_dry', 'tyre_wet', 'bike_tyre', 'wind_fly', 'wind_fast', 'room_quiet', 'room_air', 'pool', 'fire', 'crowd', 'claps', 'skates']);
+=======
+export const MELTS = new Set(['air', 'leaves', 'river', 'fountain', 'crickets', 'tyre_dry', 'tyre_wet', 'bike_tyre', 'bike_brick', 'bike_chain', 'wind_fly', 'wind_fast', 'room_quiet', 'room_air', 'pool', 'fire', 'crowd', 'claps', 'skates']);
+>>>>>>> 7bb2eada
 
 // ---- what is remembered ------------------------------------------------------------------------------------------------------
 export const KEY = 'busimulator.sound', DEFAULT = { music: 0.35, effects: 0.6, mute: false };
@@ -48,6 +52,10 @@ export function vehicle(kind, half, v, wet, seed, out) {
   if (big) { out.name = v < 1 ? 'diesel_idle' : 'diesel_run'; out.rate = v < 1 ? 1 : 0.72 + 0.32 * gears(v, 3.6); out.gain = v < 1 ? 0.5 : 0.8; out.ref = 5; out.far = 85; } else if (v < 2.5) { out.name = seed % 5 === 0 ? 'car_electric' : 'car_idle'; out.rate = (0.92 + (seed % 7) * 0.03) * (1 + v * 0.12); out.gain = seed % 5 === 0 ? 0.12 : 0.3; out.ref = 3; out.far = 26; } else { out.name = wet > 0.3 ? 'tyre_wet' : 'tyre_dry'; out.rate = 0.62 + v * 0.045; out.gain = clamp(v / 14, 0.15, 1) * 0.85; out.ref = 4; out.far = 70; }
   return out;
 }
+/** The freewheel's ticks follow the wheel (20 teeth, 2.1 m round): which of the three, and how much faster or slower than it was made. */
+export function freewheel(v, out) { const n = (v / 2.1) * 20, i = n < 18 ? 0 : n < 39 ? 1 : 2; out.name = ['bike_free_slow', 'bike_free', 'bike_free_fast'][i]; out.rate = clamp(n / [12, 26, 56][i], 0.35, 1.7); return out; }
+/** A bicycle's tyres by the ground: sound, how loud at full speed, how dull (Hz). */
+export const TYRES = { pave: ['bike_tyre', 0.2, 9000], brick: ['bike_brick', 0.26, 5000], grass: ['bike_tyre', 0.3, 1500], gravel: ['bike_brick', 0.34, 9000] };
 /** Up through the gears: 0.6 after a change .. 1.6 before the next. */
 export function gears(v, each = 4.4) { const g = Math.floor(v / each); return 0.6 + (v / each - g) * (g ? 0.75 : 1) + (g ? 0.25 : 0); }
 

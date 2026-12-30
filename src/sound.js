@@ -13,7 +13,11 @@ import { createMusic } from './sound-music.js';
 import { HUMAN, createFunny, gibberish, moodOf, seedOf, voiceOf } from './sound-funny.js';
 import { createSoundGround } from './sound-ground.js';
 import { listen } from './sound-cue.js';
+<<<<<<< HEAD
 import { DOORS, ERRAND, EVERY, FULL, HAPPENING, MACHINES, STAMP, WORDS, birdsEvery, breeze, createWind, doorOf, doppler, dullAt, floorOf, gap, gears, loudness, near, pause, roomOf, rush, rushRate, smooth, strideOf, talkEvery, vehicle, windy } from './sound-rules.js';
+=======
+import { DOORS, ERRAND, EVERY, FULL, HAPPENING, MACHINES, STAMP, TYRES, WORDS, birdsEvery, breeze, createWind, doorOf, doppler, dullAt, floorOf, freewheel, gap, gears, loudness, near, pause, roomOf, rush, rushRate, smooth, strideOf, talkEvery, vehicle, windy } from './sound-rules.js';
+>>>>>>> 7bb2eada
 import { DRIVEN, KIND } from './obstacles.js';
 import { createFrame, frameAt } from './tram-car.js';
 import { fountainAt } from './com-plaza.js';
@@ -79,7 +83,11 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   // ---- said by the others (src/sound-cue.js) ------------------------------------------------------------------------------------------------
   listen((what, x, z, n, who) => {
     if (!awake) return;
+<<<<<<< HEAD
     if (what === 'bell') E.hit('bike_bell', 0.5, vary(0.03));
+=======
+    if (what === 'bell') E.hit('bike_bell', 0.44, vary(0.025), 0, 15000);
+>>>>>>> 7bb2eada
     else if (what === 'say') duck(0.6 + speak(x, z, 0.75, 2.5, 20, n, seedOf(`${who}`), moodOf(n, library)));
     else if (what === 'bump') { E.hit('car_bump', clamp(0.25 + n * 0.07, 0, 0.9), vary()); if (n > 4) F2.react('ow'); } else if (what === 'kerb') E.hit('car_kerb', 0.5, vary());
     else if (what === 'cheat') { E.need('air'); cheats = 25; } else if (what === 'wings') { if (!(random() < 0.2 && F2.react('offended', x, z))) at('wings', x, z, 0.55, 3, 32, vary(), true); } else if (what === 'sparrows') at('wings', x, z, 0.25, 2, 16, 1.7 * vary(), true); else if (what === 'goose') { if (!(random() < 0.4 && F2.react('band', x, z))) at('goose', x, z, 0.5, 4, 40, vary(), true); } else if (what === 'squirrel') { if (!(random() < 0.35 && F2.react('cheeky', x, z))) at('squirrel', x, z, 0.35, 3, 22, vary(), true); }
@@ -123,7 +131,12 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     // the bicycle
     const r = player.rideState, P = player.bikePace;
     if (r !== ride) { if (r === 2) E.hit('bike_stand', 0.4, vary()); else if (r === 4) E.hit('car_brake', 0.12, 1.5); else if (r === 0 && ride === 4) { E.hit(/share/.test(ridden) ? 'bike_dock' : 'bike_stand', 0.45, vary()); if (crowdN >= 1 && random() < 0.4) F2.react('yay'); } ride = r; }
-    if (P) ridden = P.pace?.name ?? ''; if (r === 3 && v > 0.3) { E.want('tyre', 'bike_tyre', 0.5 * smooth(0, 9, v), 0.7 + v * 0.05); if (P?.pedals) E.want('chain', 'bike_chain', 0.3, clamp(v / 5, 0.4, 1.7)); else E.want('free', 'bike_free', 0.3 * smooth(0.4, 4, v), clamp(v / 5.5, 0.25, 1.9)); if (P?.pace?.motor && P.pedals && v < P.pace.motor.limit + 0.3) E.want('assist', 'bike_motor', 0.26, 0.55 + v * 0.075); }
+    if (P) ridden = P.pace?.name ?? ''; if (r === 3 && P) {
+      if (now > floorAt) { floor = underfoot(); floorAt = now + 0.3; } const G = TYRES[floor] ?? TYRES.pave, turning = P.pedals ? v * (P.turn || 0.2) : 0; // crank turns a second
+      if (v > 0.3) { E.want('tyre', G[0], G[1] * smooth(0.2, 9, v), 0.85 + v * 0.03, 0, G[2]); if (turning > 0) E.want('chain', 'bike_chain', 0.16 * smooth(0.1, 1.4, turning), 0.8 + 0.2 * Math.min(1.8, turning)); else { freewheel(v, V); E.want('free', V.name, 0.17 * smooth(0.3, 2.5, v), V.rate); } }
+      const m = P.pace?.motor; if (m && P.pedals && v > 0.3 && v < m.limit) E.want('assist', 'bike_motor', 0.17 * Math.min(1, (m.limit - v) / 0.9), 0.7 + v * 0.05); // (only while it helps)
+      const pull = (v - vBike) / dt; vBike = v; if (pull < -2.6 && v > 0.8 && now > rubAt) { rubAt = now + between(0.7, 1.5); E.hit('bike_brake', clamp(-pull * 0.022, 0.05, 0.14), vary(0.12)); }
+    } else vBike = 0;
     // at the wheel: the engine by speed and gear, the tyres by the ground
     const c = player.car; if (!!c !== !!car) { if (c) { E.hit('car_open', 0.45); starts = now + 0.55; } else { E.hit('car_open', 0.4); shuts = now + 0.5; } car = c; revs = 0; vCar = 0; }
     if (shuts && now > shuts) { shuts = 0; E.hit('car_close', 0.55); } if (starts && now > starts) { if (starts < 1e8) { E.hit('car_close', 0.5); starts = 1e9; startAt = now + 0.55; } else if (now > startAt) { starts = 0; E.hit('car_start', 0.55); started = now + 0.6; } }
@@ -139,16 +152,20 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     if (player.flying) {
       if (!flew) { E.need('air'); E.hit('fly_up', 0.6); F2.react('hup'); turnWas = Math.atan2(dx, dz); } const f = player.flyingFast; if (f && !fast) { E.hit('fly_burst', 0.75); if (nearI >= 0 && nearQ < 400 && up < 25) F2.react('scream', ctx.obstacles.x[nearI], ctx.obstacles.z[nearI]); } fast = f; fellY = Math.min(fellY * 0.9, vh);
       const fastness = smooth(17, 40, v3); E.want('rush', 'wind_fly', rush(v3, up) * (1 - 0.45 * fastness), rushRate(v3), 0, 15000); if (fastness > 0) E.want('rush2', 'wind_fast', FULL.fast * fastness, 0.8 + v3 * 0.007);
-      const a = hyp(dx, dz) > 0.3 ? Math.atan2(dx, dz) : turnWas, d = a - turnWas - Math.round((a - turnWas) / 6.2832) * 6.2832; turnWas = a; if (Math.abs(d) / dt * v3 > 13 && v3 > 6 && now > turnAt) { turnAt = now + 0.75; E.hit('fly_turn', clamp(0.15 + v3 * 0.011, 0, 0.6), vary() * (0.85 + v3 * 0.008), clamp(-d * 2, -0.6, 0.6)); }
+      const a = hyp(dx, dz) > 0.3 ? Math.atan2(dx, dz) : turnWas, d = a - turnWas - Math.round((a - turnWas) / 6.2832) * 6.2832; turnWas = a; if (Math.abs(d) / dt * v3 > 13 && v3 > 6 && now > turnAt) { if (now > bentAt) E.hit('fly_turn', clamp(0.06 + v3 * 0.003, 0, 0.18), vary() * (0.85 + v3 * 0.008), clamp(-d * 2, -0.6, 0.6)); bentAt = now + 1.2; turnAt = now + 0.2; } // (going into a bend, not all the way round it)
     } else if (flew) { const hard = smooth(4, 26, -fellY); E.hit(hard > 0.45 ? 'land_hard' : 'land_soft', 0.4 + 0.5 * hard, vary()); if (!(fellY < -25 && F2.react('boing')) && nearI >= 0 && nearQ < 16) F2.react('yelp', ctx.obstacles.x[nearI], ctx.obstacles.z[nearI]); fellY = 0; fast = false; }
     flew = !!player.flying; world.air = flew ? clamp(0.25 + 0.4 * smooth(4, 60, up) + 0.45 * smooth(8, 42, v3), 0, 1) : 0; return up;
   }
-  let ridden = '', wentAt = 0, shuts = 0, starts = 0, startAt = 0, started = 0;
+  let ridden = '', bentAt = 0, vBike = 0, rubAt = 0, wentAt = 0, shuts = 0, starts = 0, startAt = 0, started = 0;
 
   // ---- cars, buses, trucks: found again by where they must be by now; each has one voice ------------------------------------------------------------
   const T = Array.from({ length: CARS }, () => ({ on: false, x: 0, z: 0, vx: 0, vz: 0, v: 0, kind: 0, half: 0, y: 0, stood: 0, seed: 0, open: 0, seen: false, honked: false })); let honkAt = 25, bellAt = 10;
   function traffic(dt) {
+<<<<<<< HEAD
     const o = ctx.obstacles; for (const c of T) c.seen = false; let n = 0, walkers = 0; crowdN = 0; stand = 0; chat = -1; nearI = -1; nearQ = Infinity; stuck = null;
+=======
+    const o = ctx.obstacles; for (const c of T) c.seen = false; let n = 0, walkers = 0; crowdN = 0; stand = 0; chat = -1; nearI = -1; nearQ = Infinity; stuck = null; let cycling = Infinity;
+>>>>>>> 7bb2eada
     for (let i = 0; i < o.count; i++) {
       const k = o.kind[i], dx = o.x[i] - px, dz = o.z[i] - pz, q = dx * dx + dz * dz; if (q > HEARD * HEARD || k === KIND.player || o.open[i] === DRIVEN) continue; const v = hyp(o.vx[i], o.vz[i]);
       if (k === KIND.car || k === KIND.bus) {
@@ -161,7 +178,11 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
       } else if (k === KIND.person) {
         if (q < nearQ) { nearQ = q; nearI = i; }
         if (q < 200) { crowdN += q < 80 ? 1 : 0.5; if (v < 0.2 && q < 150 && random() * ++stand < 1) chat = i; } if (q < 81 && v > 0.4 && walkers < WALKERS && !inside) { const w = walkers++; gone[w] += v * dt; if (gone[w] > strideOf(v)) { gone[w] = 0; at(`step_${floor}`, o.x[i], o.z[i], v > 2.2 ? 0.2 : 0.12, 1.6, 9, vary(0.1)); } }
+<<<<<<< HEAD
       } else if (k === KIND.bike && q < 170) { const close = -(dx * o.vx[i] + dz * o.vz[i]) / (Math.sqrt(q) || 1); if (v > 2) goes('cyclist', 'bike_free', o.x[i], o.z[i], 0.3, 2, 13, v / 5.5); if (close > 2.6 && close > v * 0.93 && now > bellAt && !inside && !player.flying) { bellAt = now + 14; if (!(random() < 0.4 && F2.react('whoa', o.x[i], o.z[i]))) at('bike_bell', o.x[i], o.z[i], 0.45, 3, 20, vary(0.04)); } }
+=======
+      } else if (k === KIND.bike && q < 170) { const close = -(dx * o.vx[i] + dz * o.vz[i]) / (Math.sqrt(q) || 1); if (v > 2 && q < cycling) { cycling = q; freewheel(v, V); goes('cyclist', V.name, o.x[i], o.z[i], 0.14, 2, 11, V.rate); } if (close > 2.6 && close > v * 0.93 && now > bellAt && !inside && !player.flying) { bellAt = now + pause(40, random); if (!(random() < 0.4 && F2.react('whoa', o.x[i], o.z[i]))) at('bike_bell', o.x[i], o.z[i], 0.2, 3, 20, vary(0.05)); } }
+>>>>>>> 7bb2eada
     }
     for (let i = 0; i < CARS; i++) { const c = T[i]; if (!c.on) continue; if (!c.seen) { c.on = false; continue; } vehicle(c.kind, c.half, c.v, world.wet, c.seed, V); const dx = px - c.x, dz = pz - c.z, d = hyp(dx, dz) || 1, high = Math.abs(py - c.y) > 2.5 ? 0.55 : 1; goes(CAR_KEYS[i], V.name, c.x, c.z, V.gain * high, V.ref, V.far, V.rate * doppler((c.vx * dx + c.vz * dz) / d)); }
     return n;
