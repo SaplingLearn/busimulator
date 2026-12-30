@@ -14,3 +14,19 @@ export function ride({ motor = null, name = 'city' } = {}) {
     P.speed = pace.v = v; P.position.x += v * dt; if (rung < RIDE.bells.length && t >= RIDE.bells[rung]) { rung++; cue('bell', P.position.x, P.position.z); }
   };
 }
+
+/** Into a car at 1 s; full throttle from 5, S from 13 till it stands; off again at 18, hand brake and wheel from 23; a kerb at 28, the lawn till 34, where it rolls to a stop; out at 38. */
+export const DRIVE = { seconds: 42, on: 1, pull: [5, 13], brake: [13, 14.6], idle: [15.5, 18], again: [18, 23], hand: [23, 24.4], kerb: 28, grass: [28.6, 33], out: 38 };
+export function drive() {
+  const D = DRIVE, car = { v: 0, turn: 0, gas: 0, brake: 0, hand: false, hard: false }; let last = 0, kerb = false, x = 0;
+  const step = (t, dt) => { // (what src/driving.js does with the keys, on an empty square)
+    const gas = between(t, ...D.pull) || between(t, ...D.again) || between(t, 25, 33), hard = between(t, ...D.pull), s = between(t, 13, 15), hand = between(t, ...D.hand), top = hard ? 13.9 : t > 24 ? 7 : 11.2;
+    let v = car.v; if (hand) v -= 7 * dt; else if (s) v -= 8.5 * dt; else if (gas) v += v < top ? 4.4 * (1.06 - (v / top) ** 2) * dt : -2 * dt; else v -= (t > 33 ? 1.1 + v * 0.09 : 0) * dt; car.v = Math.max(0, v);
+    car.gas = gas ? 1 : 0; car.hard = hard; car.brake = s && car.v > 0 ? 1 : 0; car.hand = hand && car.v > 0; car.turn = hand ? 6.2 / Math.max(3, car.v) : 0; return car.v * dt;
+  };
+  let start = 0; for (let t = 0; t < D.kerb; t += 0.01) start -= step(t, 0.01); car.v = 0;
+  return (t, ctx) => {
+    const P = ctx.player, dt = t - last; last = t; P.position.z = -45; if (!t) x = 30 + start; const on = t >= D.on && t < D.out; P.car = on ? car : null; P.rideState = on ? 5 : 0; if (on) x += step(t, dt); P.position.x = x; P.speed = on ? car.v : 0;
+    if (!kerb && t >= D.kerb) { kerb = true; cue('kerb'); }
+  };
+}

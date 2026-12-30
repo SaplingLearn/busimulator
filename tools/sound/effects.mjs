@@ -73,19 +73,44 @@ function engine(s, f, { cyl = 4, body = 320, dirt = 0.15, tick = 0 }) {
   const x = ring(s, (put) => { for (let i = 0; i < n; i++) put(i / f1, gen(Math.min(0.06, 2.2 / f1), (t) => Math.sin(TAU * f1 * 0.9 * t) * Math.exp(-t * f1 * 1.6) + (r() - 0.5) * dirt * Math.exp(-t * f1 * 2)), per[i % cyl] * (0.94 + r() * 0.12)); if (tick) for (let i = 0; i < n; i++) put(i / f1, shape(band(white(0.014, r), 2700, 1.2), hit(0.001, 0.003)), tick * (0.6 + r() * 0.7)); });
   const twice = buf(s * 2); add(twice, x); add(twice, x, s); const y = mix(s * 2, [low(twice, body, 0.9), 0, 1], [band(twice, body * 2.4, 1), 0, 0.35], [high(twice, 1800), 0, tick ? 0.5 : 0.08]); return y.slice(y.length / 2); // (its second round: the filters have settled)
 }
-on('car_idle', engine(2, 25, { body: 170 }), 0.12);
-on('car_run', engine(2, 62, { body: 330, dirt: 0.3 }), 0.13);
+/**
+ * The motor of a car as one hears it on small speakers too: each firing a short burst, through an exhaust and an air box that stay where they are (f: firings a
+ * second). Much of it lies between 300 and 2500 Hz: what is only deep, a laptop does not give back at all. edge: how hard it burns; rough: how uneven.
+ */
+function motor(s, f, { edge = 1, rough = 0.12, cyl = 4 } = {}) {
+  const r = R(), n = Math.round(f * s / cyl) * cyl, f1 = n / s, per = Array.from({ length: cyl }, () => 0.8 + r() * 0.4), w = wander(s, r, 1 - rough, 1);
+  const x = ring(s, (put) => { for (let i = 0; i < n; i++) { const g = per[i % cyl] * w(i / f1); put(i / f1, gen(Math.min(0.03, 1.5 / f1), (t) => (Math.exp(-t * 900) - 0.55 * Math.exp(-t * 330)) + (r() - 0.5) * 0.35 * edge * Math.exp(-t * 420)), g); } });
+  const two = buf(s * 2); add(two, x); add(two, x, s); const y = mix(s * 2, [low(two, 190, 0.8), 0, 0.7], [band(two, 420, 1.1), 0, 1], [band(two, 830, 1.4), 0, 0.85 * edge], [band(two, 1650, 1.2), 0, 0.5 * edge], [high(two, 2600), 0, 0.12 * edge]); return y.slice(y.length / 2);
+}
+on('car_idle', motor(3, 26, { edge: 0.55, rough: 0.2 }), 0.11);
+on('car_low', motor(3, 48, { edge: 0.9 }), 0.12);
+on('car_mid', motor(2, 86, { edge: 1.1 }), 0.12);
+on('car_high', motor(2, 140, { edge: 1.3, rough: 0.07 }), 0.12);
+/** Rubber that slides: a few tones close together that waver and rasp, and the air between them. */
+on('car_skid', loop(5, (s) => { const r = R(), a = wander(s, r, 0.93, 1.06, 9), b = wander(s, r, 0.94, 1.05, 7), g = wander(s, r, 0.55, 1, 12); return shape(mix(s, [tone(s, (t) => 905 * a(t), [1, 0.5, 0.22, 0.1]), 0, 0.5], [tone(s, (t) => 1130 * b(t), [1, 0.4, 0.15]), 0, 0.42], [tone(s, (t) => 1540 * a(t) * b(t), [1, 0.3]), 0, 0.22], [band(white(s, r), 1500, 0.8), 0, 0.4]), g); }), 0.13);
+on('tyre_brick', loop(5, (s) => { const r = R(), y = mix(s, [band(pink(s, r), 620, 0.6), 0, 0.7], [low(brown(s, r), 200), 0, 0.3]); for (let t = 0.02; t < s - 0.08; t += 0.05 + r() * 0.02) add(y, low(step(r, { long: 0.07, hiss: 0.25, thump: 0.6, f: 210, d: 0.012, gap: 0.03 }), 1200), t, 0.4 + r() * 0.4); return y; }), 0.13);
+on('tyre_grass', loop(5, (s) => { const r = R(); return shape(mix(s, [band(pink(s, r), 480, 0.5), 0, 0.8], [high(white(s, r), 2600), 0, 0.1]), wander(s, r, 0.5, 1, 6)); }), 0.12);
 on('car_electric', loop(2, (s) => mix(s, [tone(s, 310, [1, 0.3, 0.2]), 0, 0.3], [tone(s, 466, [1]), 0, 0.12], [band(pink(s, R()), 900, 0.7), 0, 0.3]), 0.1), 0.09);
 on('diesel_idle', engine(2.4, 15, { cyl: 6, body: 130, dirt: 0.5, tick: 0.22 }), 0.13);
 on('diesel_run', engine(2.4, 40, { cyl: 6, body: 240, dirt: 0.7, tick: 0.16 }), 0.14);
 on('tyre_dry', loop(6.5, (s) => mix(s, [band(pink(s, R()), 850, 0.5), 0, 1], [low(brown(s, R()), 180), 0, 0.5])), 0.13);
 on('tyre_wet', loop(5.5, (s) => mix(s, [high(white(s, R()), 2200, 0.6), 0, 0.5], [band(pink(s, R()), 1500, 0.5), 0, 0.8])), 0.13);
-once('car_open', 2, (r) => mix(0.6, [latch(r, 950)], [struck(0.2, [[140, 0.03, 0.7], [390, 0.02, 0.4]]), 0.03, 0.6], [shape(low(pink(0.4, r), 700), gate(0.4, 0.08, 0.25)), 0.05, 0.25]));
-once('car_close', 2, (r) => mix(0.6, [struck(0.45, [[62, 0.07, 1], [108, 0.06, 0.8], [215, 0.03, 0.4], [640, 0.02, 0.15]]), 0.03], [shape(low(pink(0.2, r), 1400), hit(0.001, 0.02)), 0.03, 0.6], [latch(r, 1050, 0.3), 0.05]));
-once('car_start', 1, (r) => mix(1.3, [shape(band(ring(0.65, (put) => { for (let i = 0; i < 9; i++) put(i * 0.072, shape(band(white(0.07, r), 700, 1.1), hit(0.012, 0.02))); }), 800, 0.6), gate(0.65, 0.03, 0.08)), 0, 0.9], [shape(tone(0.65, (t) => 210 + 30 * Math.sin(t * 87), [1, 0.6, 0.5, 0.3]), gate(0.65, 0.03, 0.06)), 0, 0.22], [shape(engine(0.7, 44, { body: 300, dirt: 0.4 }), gate(0.7, 0.06, 0.35)), 0.58, 0.9]));
-once('car_bump', 2, (r) => mix(0.6, [struck(0.4, [[58, 0.08, 1], [137, 0.05, 0.7], [295, 0.04, 0.4], [720, 0.03, 0.2]])], [shape(low(pink(0.3, r), 1600), hit(0.001, 0.04)), 0, 0.7]));
-once('car_kerb', 2, (r) => mix(0.5, [struck(0.3, [[74, 0.05, 1], [150, 0.03, 0.5]])], [struck(0.3, [[66, 0.05, 1], [140, 0.03, 0.5]]), 0.14, 0.8], [shape(low(pink(0.3, r), 900), hit(0.003, 0.05)), 0, 0.4]));
+once('car_open', 2, (r) => mix(0.6, [latch(r, 950)], [latch(r, 1500, 0.4), 0.03], [struck(0.2, [[140, 0.03, 0.5], [390, 0.025, 0.6], [820, 0.012, 0.3]]), 0.03, 0.7], [shape(band(pink(0.4, r), 620, 0.7), gate(0.4, 0.08, 0.25)), 0.05, 0.3]));
+once('car_close', 2, (r) => mix(0.6, [struck(0.45, [[82, 0.06, 0.8], [165, 0.05, 0.8], [330, 0.035, 0.7], [610, 0.02, 0.35]]), 0.03], [shape(band(pink(0.2, r), 700, 0.6), hit(0.001, 0.025)), 0.03, 0.9], [latch(r, 1050, 0.4), 0.05]));
+// The starter turns it over a few times, it catches, races up and settles where the idle goes on.
+once('car_start', 2, (r, i) => {
+  const turns = 5 + i * 2, each = 0.105, on = turns * each, whirr = shape(mix(on, [tone(on, (t) => 420 + 60 * Math.sin((t / each) * TAU), [1, 0.7, 0.5, 0.35, 0.2]), 0, 0.22], [band(white(on, r), 1500, 1), 0, 0.12]), gate(on, 0.02, 0.04)), y = buf(on + 1.5); add(y, whirr);
+  for (let k = 0; k < turns; k++) add(y, shape(band(white(0.09, r), 420 + 40 * r(), 1.1), hit(0.012, 0.028)), k * each, 0.9);
+  const long = 1.5; let p = 0; const f = (t) => 26 + 62 * ease(t / 0.16) * Math.exp(-Math.max(0, t - 0.16) / 0.33), dry = gen(long, (t) => { p += f(t) / SR; const q = (p % 1) / f(t); return (Math.exp(-q * 900) - 0.55 * Math.exp(-q * 330)) * (0.85 + 0.3 * ((Math.floor(p) * 0.37) % 1)) + (r() - 0.5) * 0.3 * Math.exp(-q * 420); });
+  add(y, shape(mix(long, [low(dry, 190, 0.8), 0, 0.7], [band(dry, 420, 1.1), 0, 1], [band(dry, 830, 1.4), 0, 0.8], [band(dry, 1650, 1.2), 0, 0.45]), gate(long, 0.03, 0.45)), on - 0.03, 1.5); return y;
+});
+once('car_stop', 1, (r) => { let p = 0; const s = 0.8, f = (t) => 26 * (1 - 0.75 * ease(t / 0.7)), dry = gen(s, (t) => { p += f(t) / SR; const q = (p % 1) / f(t); return (Math.exp(-q * 700) - 0.5 * Math.exp(-q * 300)); }); return shape(mix(s, [low(dry, 240, 0.8), 0, 0.8], [band(dry, 480, 1), 0, 1], [struck(0.15, [[310, 0.03, 0.4], [690, 0.02, 0.3]]), 0.62, 0.4]), gate(s, 0.01, 0.3)); });
+once('car_bump', 2, (r) => mix(0.6, [struck(0.4, [[88, 0.07, 0.8], [190, 0.05, 0.8], [410, 0.04, 0.6], [860, 0.03, 0.3]])], [shape(band(pink(0.3, r), 900, 0.5), hit(0.001, 0.04)), 0, 0.9]));
+once('car_kerb', 2, (r) => mix(0.55, ...[0, 0.13].map((at, k) => [struck(0.3, [[92, 0.05, 0.8], [215, 0.035, 0.8], [440, 0.02, 0.5]]), at, k ? 0.8 : 1]), [shape(band(pink(0.4, r), 700, 0.6), hit(0.003, 0.05)), 0, 0.6], [struck(0.12, [[1250, 0.012, 0.3], [1900, 0.008, 0.2]]), 0.16 + r() * 0.03, 0.5]));
 once('car_brake', 2, (r) => shape(mix(0.7, [band(white(0.7, r), 1500, 1), 0, 0.5], [tone(0.7, (t) => 2350 - 260 * t + 30 * r(), [1, 0.2]), 0, 0.07]), gate(0.7, 0.12, 0.35)), 0.6);
+// Brakes that sing a little in the last metre before it stands; and somebody else's tyres, short.
+once('car_squeal', 3, (r, i) => { const f = [1950, 2280, 1740][i], w = wander(0.8, r, 0.985, 1.01, 5); return shape(mix(0.8, [tone(0.8, (t) => f * w(t) * (1 - 0.03 * t), [1, 0.12]), 0, 0.5], [band(white(0.8, r), f, 6), 0, 0.5]), (t) => gate(0.8, 0.2, 0.3)(t)); }, 0.45);
+once('car_chirp', 3, (r, i) => { const s = 0.42 + i * 0.12, a = wander(s, r, 0.94, 1.06, 9), f = [980, 1090, 890][i]; return shape(mix(s, [tone(s, (t) => f * a(t) * (1 - 0.1 * t), [1, 0.5, 0.2]), 0, 0.5], [tone(s, (t) => f * 1.27 * a(t), [1, 0.3]), 0, 0.35], [band(white(s, r), 1500, 0.8), 0, 0.4]), gate(s, 0.03, 0.2)); }, 0.6);
 once('horn', 3, (r, i) => { const f = [392, 349, 440][i], s = [0.28, 0.42, 0.2][i]; return room(shape(band(mix(s, [tone(s, f, [1, 0.7, 0.6, 0.5, 0.4, 0.25])], [tone(s, f * 1.26, [1, 0.7, 0.6, 0.5, 0.3]), 0, 0.9]), 1100, 0.6), gate(s, 0.012, 0.03)), 0.5, 0.2); });
 once('air_brake', 2, (r) => mix(1, [shape(high(white(0.9, r), 1500), (t) => ease(t / 0.01) * (0.25 + Math.exp(-t / 0.09)) * gate(0.9, 0.01, 0.4)(t))], [struck(0.1, [[190, 0.02, 1]]), 0, 0.6]));
 once('bus_door', 2, (r) => mix(1.2, [shape(high(white(0.5, r), 2100), gate(0.5, 0.02, 0.3)), 0, 0.35], [shape(low(pink(0.9, r), 1000), gate(0.9, 0.15, 0.2)), 0.1, 0.5], [struck(0.25, [[84, 0.05, 1], [240, 0.03, 0.6], [900, 0.02, 0.3]]), 0.93, 0.9]));

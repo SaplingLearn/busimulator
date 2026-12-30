@@ -66,6 +66,7 @@ function leaveBay() {
 /** Put into a lane, as after holding E: for the runs that start somewhere else. */
 function putInLane(x, z, min = 0) { const L = net.nearestLane(x, z, {}, (l) => l.length > min && !(l.layer < 0)); if (!L) return -1; net.sampleLane(L.lane, L.s, at); mine.x = at.x; mine.z = at.z; mine.h = at.heading; mine.v = 0; mine.y = w.groundY(at.x, at.z); player.position.set(at.x, mine.y, at.z); return L.lane; }
 
+const pedals = [0, 0, 0, 0]; // pictures with W and with S, and how many of them the car said so (src/sound.js hears it)
 /** Drives along lanes with W, S, A, D for `s` seconds; turn: which way at a crossing. Waits for what is before it, as one does. */
 function drive(s, lane, turn = 0, quick = false) {
   let l = lane, back = 0, tries = 0, stuck = 0, turns = 0, ss = 0; const keys = { KeyW: 0, KeyS: 0, KeyA: 0, KeyD: 0, ShiftLeft: 0 }, set = (k, on) => { if (!!keys[k] !== !!on) { keys[k] = on; (on ? w.press : w.release)(k); } };
@@ -80,7 +81,7 @@ function drive(s, lane, turn = 0, quick = false) {
     const go = clear < 1.5 ? 0 : Math.min(want, Math.sqrt(10 * (clear - 1.2))); stuck = Math.abs(mine.v) < 0.2 ? stuck + 1 : 0; const backing = back > 0; if (backing) back--; else if (stuck > 2 * HZ && (clear > 1.5 || clear < 0.4)) { back = 2.2 * HZ; stuck = 0; tries++; }
     set('KeyA', backing ? eh < -0.05 : e > 0.04 + Math.abs(car.steer) * 0.02 && car.steer < e * 1.4); set('KeyD', backing ? eh > 0.05 : e < -0.04 - Math.abs(car.steer) * 0.02 && car.steer > e * 1.4); set('KeyW', !backing && mine.v < go - 0.2); set('KeyS', backing || mine.v > go + 0.8); set('ShiftLeft', quick);
     if (process.argv.includes('--way') && n % (2 * HZ) === 0) console.log(n / HZ, where(), 'h', mine.h.toFixed(2), 'v', mine.v.toFixed(1), 'lane', l, ss.toFixed(1), 'of', L.length.toFixed(0), 'e', e.toFixed(2), 'clear', clear.toFixed(1), backing ? 'back' : '', drv.stoppedBy, 'before', drv.before(1).toFixed(1));
-    frame(); touched(); if (stuck > 35 * HZ || tries > 6) break;
+    const vWas = mine.v; frame(); touched(); if (keys.KeyW && vWas > 0.2) { pedals[0]++; if (car.gas === 1 && !car.brake) pedals[1]++; } if (keys.KeyS && vWas > 0.5) { pedals[2]++; if (car.brake === 1 && !car.gas) pedals[3]++; } if (stuck > 35 * HZ || tries > 6) break;
   }
   for (const k of Object.keys(keys)) set(k, 0); return { metres: metres - m0, tries, turns };
 }
@@ -100,6 +101,7 @@ for (const [name, x, z] of PLACES) {
   frame(); frame(); let solid = false; for (let i = 0; i < ob.count; i++) if (ob.kind[i] === KIND.car && Math.hypot(ob.x[i] - park.x[k], ob.z[i] - park.z[k]) < 0.1) solid = true; check(solid && traffic.driven.own.n > 0, 'the car stays, solid, and the traffic knows it');
 }
 
+check(pedals[0] > 500 && pedals[2] > 10 && pedals[1] > pedals[0] * 0.8 && pedals[3] > pedals[2] * 0.95, 'the car says what the pedals do', pedals.join(' '));
 // Measured on 30 December 2026 from eight moments of the traffic, before and after a change of it: 34 of 80 drives, one to three of the five each time.
 check(boxed <= 3, 'the hold on E is not needed most of the time', `${boxed} of ${PLACES.length}`);
 
