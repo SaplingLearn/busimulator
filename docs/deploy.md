@@ -29,7 +29,7 @@ Two pages: `index.html` at `/` (the front page: pictures and a film from the gam
 
 By hand, signed in with `npx wrangler login`: `npm run deploy`. To try it in Cloudflare's own runtime: `npm run preview:cloudflare`.
 
-- `public/_headers`: names with a hash (`/assets`, `/world`) are kept by the browser for a day (a 404 gets the same header, so not for good); everything else is asked for
+- `public/_headers`: names with a hash (`/assets`, `/world`) are asked for again each time as well (a 404 gets the same header, and in the seconds of a deploy a new page can meet one: kept for a day it locked a browser out); so is everything else, that is, asked for
   again and answered with 304 when unchanged. A big new file under a fixed name belongs in the second group.
 - No file may be over 25 MiB (Cloudflare's limit). The largest are the buildings glb, `streets-close.bin` and `later.bin`, about 14 MB each.
 - A first visit to `/play` loads about 62 MB, the front page about 5 MB. The `.bin` packs are gzipped by the bakes, so the host cannot make them smaller.
