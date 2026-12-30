@@ -21,6 +21,7 @@ Common to all: students' own rooms, flats and offices stay shut. One lift of eac
   round lamps, beige and navy sofas, grand piano, round white tables with red chairs, green curtains (common room); oak and green kitchen
   with an island and blue lamps; meeting room with a long white table.
 - ESTIMATE: every wall's place, the panelled lobby, the gates, which room lies in the east wing. No ground floor plan was found.
+- The ninth floor, a place to study under a glass storey, has a note of its own: `kilachand-ninth.md`.
 
 ## The Towers, way/242272535 (140 Bay State Road)
 - READ [6]: residence office, mail room, music room, piano, study lounge, television lounge, print station. The laundry of the area is in the

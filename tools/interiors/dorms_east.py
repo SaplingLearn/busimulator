@@ -17,13 +17,18 @@ plans do not meet (`places`). The stairs join the upper floors only. No names: a
 """
 import math
 
-from . import _dorm_rooms as d, _dorm_sheets_east as DS, _plans
+from . import _dorm_rooms as d, _dorm_sheets_east as DS, _dorms_kit, _hotel_ninth, _ninth_kit, _plans
 from ._dorm_floors import raise_floors
-from ._dorms_kit import parts  # noqa: F401  (these halls' own furniture)
 from ._dorm_rooms import ends
 from ._food_kit import House, WASH, fin, lamps, line, run, table, washroom  # noqa: F401
+from ._ninth_kit import MATERIALS  # noqa: F401  (make_interiors.py reads it here)
 
 HERE = {}
+
+
+def parts(K):
+    """These halls' own furniture."""
+    _dorms_kit.parts(K), _ninth_kit.parts(K)
 
 
 def four(u0, v0, u1, v1):
@@ -313,7 +318,8 @@ def old_hotel(I, b):
     P.gap(way, tv, at=35.45, w=1.5, h=2.5), P.door(tv, study, at=36.4, w=1.6, leaves=2, leaf="door_glass", style="glass", glazed=1.0)
     stairs_shut(P, (lift, "back", 7.0), (mid, "back", 32.4))
     raise_floors(I, b, {k: (4.35 if k == 1 else 7.9 + 3.56 * (k - 2), 3.05, str(k + 1), DS.HOTEL[k + 1]) for k in range(1, 8)}, dict(accent=WINE, accent2="#33473C", wood=OAK, leaf="door_wood", frame="oak_dark"),
-                 {"lift hall w": ("west", [(0, lift, "left", (5.5, 8.6))]), "lift hall e": ("east", [(0, mid, "right", (36.4, 11.7))])})
+                 {"lift hall w": ("west", [(0, lift, "left", (5.5, 8.6))]), "lift hall e": ("east", [(0, mid, "right", (36.4, 11.7))])},
+                 top=lambda stairs, cars, look: _hotel_ninth.ninth(I, b, 8, stairs, cars, look))
     P.dress()
 
 
