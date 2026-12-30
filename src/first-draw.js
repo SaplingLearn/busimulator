@@ -60,21 +60,27 @@ export function createFirstDraw(renderer, like, { now = () => performance.now(),
 function drawOnce(gl, program) {
   gl.useProgram(program);
   gl.bindVertexArray(null);
+  const back = []; // three.js remembers what it has set in a program it has drawn with, and would not set it again: all as it was, afterwards
   const units = new Map(), most = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS);
   for (let i = 0, n = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); i < n; i++) {
     const u = gl.getActiveUniform(program, i);
     if (!SAMPLERS.has(u.type)) continue;
     if (!units.has(u.type)) units.set(u.type, most - 1 - units.size); // from the last unit down: nothing of the game's is bound there
-    const at = gl.getUniformLocation(program, u.name);
-    if (u.size > 1) gl.uniform1iv(at, new Int32Array(u.size).fill(units.get(u.type))); else gl.uniform1i(at, units.get(u.type));
+    for (let k = 0; k < u.size; k++) {
+      const at = gl.getUniformLocation(program, k ? u.name.replace(/\[0\]$/, `[${k}]`) : u.name); if (!at) continue;
+      back.push([at, gl.getUniform(program, at)]); gl.uniform1i(at, units.get(u.type));
+    }
   }
+  const whole = [];
   for (let i = 0, n = gl.getProgramParameter(program, gl.ACTIVE_ATTRIBUTES); i < n; i++) {
     const a = gl.getActiveAttrib(program, i), at = gl.getAttribLocation(program, a.name);
     if (at < 0) continue; // gl_VertexID and the like
-    gl.disableVertexAttribArray(at);
+    gl.disableVertexAttribArray(at); whole.push(at);
     if (INTS.has(a.type)) gl.vertexAttribI4i(at, 0, 0, 0, 0); else if (UINTS.has(a.type)) gl.vertexAttribI4ui(at, 0, 0, 0, 0); else gl.vertexAttrib4f(at, 0, 0, 0, 1);
   }
   gl.drawArrays(gl.TRIANGLES, 0, 3);
+  for (const [at, unit] of back) gl.uniform1i(at, unit);
+  for (const at of whole) gl.vertexAttrib4f(at, 0, 0, 0, 1); // (a whole number left here would be an error for the next that reads a float)
 }
 // (the numbers of WebGL 2: sampler2D, 3D, Cube, 2DShadow, 2DArray, 2DArrayShadow, CubeShadow, and those of whole numbers)
 const SAMPLERS = new Set([0x8B5E, 0x8B5F, 0x8B60, 0x8B62, 0x8DC1, 0x8DC4, 0x8DC5, 0x8DCA, 0x8DCB, 0x8DCC, 0x8DCF, 0x8DD2, 0x8DD3, 0x8DD4, 0x8DD7]);
