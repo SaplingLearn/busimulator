@@ -36,6 +36,7 @@ import { FIRSTS, createFirsts } from './passport-firsts.js';
 import { DAYS, createToday } from './passport-today.js';
 import { SECRETS, createSecrets } from './passport-secrets.js';
 import { createRecords } from './passport-records.js';
+import { createTrailRibbon } from './trail.js';
 import { giftsOf } from './passport-gifts.js';
 import { createWardrobe } from './wardrobe.js';
 import { createPace } from './pace.js';
@@ -283,6 +284,7 @@ player.setDress(wardrobe.dress); player.setBikeTaken(wardrobe.bike);
 wardrobe.on(() => { player.setDress(); player.setBikeTaken(wardrobe.bike); });
 if (wardrobe.flying) player.canFly = true;
 passport.on((w) => { if (w?.kind === 'district' && wardrobe.flying) player.canFly = true; });
+const trail = createTrailRibbon(ctx, wardrobe); scene.add(trail.object);
 const book = unasked ? null : createPassportBook({ passport, player, clock: ctx.clock, errands: ERRANDS, encounters: ENCOUNTERS, firsts: FIRSTS, gives: wardrobe.gives, ready: () => playing });
 mark('player');
 dayNight.adopt(ground.group, buildings.group, player.object);
@@ -556,6 +558,7 @@ function tick(now) {
   if (turn) camera.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP, turn); // settle()
   if (view) applyFixedView();
   if (playing && book) { passport.update(dt, ctx, systems.interiors); firsts.update(dt, ctx); secrets.update(dt, ctx); today.update(dt, ctx); records.update(dt, ctx); }
+  if (playing) trail.update(dt);
   overview?.update(dt); // lifts the camera out of the player's back
   systems.interiors?.update(dt); // doors, and the camera's part of the picture when it is indoors
   if (atMenu) atMenu = menu.update(dt);
