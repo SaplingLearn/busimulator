@@ -39,6 +39,8 @@ Bakes, in dependency order. Run the ones downstream of whatever you changed:
     npm run rooms         paint public/models/rooms.png, the furniture behind the ground-floor windows
                           (a few seconds; after a change of tools/bake_rooms.mjs or of the list in src/room-sheet.js)
 
+    npm run sounds        make every sound and the music (10 s, needs ffmpeg) -> public/sound/, src/sound-bank.js; and the table in docs/sound.md
+
 The road network reads the recorded signals from street-records.json, and the records are cleaned against
 its cycle tracks and crossings: after `npm run roadnet` run `npm run records`.
 `npm run bake` runs all bakes from `buildings` on, those that do not need each other at the same time, and leaves out what has not
@@ -147,6 +149,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Player, collision | `src/player.js`, `src/collision.js`, `src/obstacles.js`, `src/street-solids.js` (trees, lamps, posts, railings, shelters, water: for the player only), `tools/collision_openings.mjs` (recesses and passages cut into the outlines by the bake), `tools/collision_steps.mjs` (steps before doors the player can climb; furniture and gardens stay off their feet) |
 | People inside the buildings | `src/inside-places.js` (where: read off the chairs and counters at load, nothing baked; who is there at which day and hour; `BY_HAND` for what the furniture cannot say), `src/interiors-people.js` (draws them with the streets' crowd, E), `src/inside-lines.js` (what they say). Solid like a chair, and never where they would close a way. `?insiders=0` leaves them out. Test: `node --expose-gc tools/test_inside_people.mjs [way/...]`. `docs/plan-interiors.md`, "People" |
 | The player drives a car (E beside a parked one) | `docs/driving.md`; `src/driving.js`; `boxDepth` in `src/collision.js`, `driven` in `src/traffic.js`, `env.own` in `src/traffic-sim.js`, `IN.car` in `src/life-core.js`. Test: `node --expose-gc tools/test_driving.mjs` |
+| Sound: music, wind, steps, doors, cars, everything | `docs/sound.md` (with a row for each thing, and why something is silent). All made by us: `tools/make_sounds.mjs`, `tools/sound/`. `src/sound.js` looks at what the others show and makes the sound of it; tables `src/sound-rules.js`, voices `src/sound-engine.js`, music `src/sound-music.js` + `src/music-score.js`, the gusts `src/wind.js`, sliders and X `src/sound-settings.js`. What cannot be seen from outside: `cue()` of `src/sound-cue.js`, or `ctx.sound?.play(name, x, y, z)`. A new happening, errand or door kind needs a line in `sound-rules.js` and a row in `tools/sound/rows.mjs`. Hear them: `/dev/sounds.html`. Test: `node --expose-gc tools/test_sound.mjs` |
 | Robot player | `tools/robot.mjs`, `tools/robot/` |
 
 Budgets for a busy street view: about 62 draw calls and 450,000 triangles at the high quality

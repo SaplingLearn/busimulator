@@ -108,6 +108,8 @@
       .slide { display: flex; align-items: center; gap: 1em; font-weight: 700; } .slide input { flex: 1; min-width: 0; height: 2em; margin: 0; accent-color: #fff; cursor: pointer; }
       #menu-who { display: flex; align-items: center; gap: 1em; } #menu-who svg { display: block; width: 4.4em; }
       #sign .group button { min-height: 2.7em; padding: .25em 1em 0; font-weight: 700; color: var(--ink); background: #fff; } #sign .group button:hover { background: #cfe3d6; }
+      #menu-sound label { display: flex; align-items: center; gap: 1em; min-height: 2.2em; font-weight: 700; } #menu-sound span { min-width: 3.9em; }
+      #menu-sound input[type="range"] { flex: 1; min-width: 0; height: 2em; margin: 0; accent-color: #fff; cursor: pointer; } #menu-sound input[type="checkbox"] { width: 1.1em; height: 1.1em; margin: 0; accent-color: #fff; }
       #loading:not(.ready) #menu-who { display: none; }
       #menu-keys { display: grid; gap: .5em; margin: 0; } #menu-keys div { display: grid; grid-template-columns: 7.4em 1fr; align-items: center; gap: .9em; }
       #menu-keys dt { display: flex; gap: .2em; } #menu-keys dd { margin: 0; padding-top: .2em; line-height: 1.2; }
@@ -209,6 +211,7 @@
               </div>
               <p id="menu-graphics" aria-live="polite"></p>
             </fieldset>
+            <div id="menu-sound" class="group"><label><span>Music</span><input id="menu-music" type="range" min="0" max="1" step="0.05" value="0.35" /></label><label><span>Effects</span><input id="menu-effects" type="range" min="0" max="1" step="0.05" value="0.6" /></label><label><input id="menu-mute" type="checkbox" /> No sound</label></div>
             <div class="group"><label class="slide">Look speed <input id="menu-look" type="range" min="0.3" max="2.5" step="0.1" value="1" /></label></div>
             <div id="menu-who" class="group"><div id="menu-photo"></div><button id="menu-character" type="button">Change character</button></div>
           </div>
@@ -231,6 +234,7 @@
           <div><dt><kbd>P</kbd></dt><dd>Puddles</dd></div>
           <div><dt><kbd>O</kbd></dt><dd>Shadows</dd></div>
           <div><dt><kbd>Q</kbd></dt><dd>Graphics quality</dd></div>
+          <div><dt><kbd>X</kbd></dt><dd>Sound off, on</dd></div>
         </dl>
         </div></div>
         <div id="menu-load" class="page" data-page="load" data-title="Loading" hidden>

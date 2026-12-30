@@ -14,6 +14,7 @@
 import { DRIVEN, KIND, STOREY } from './obstacles.js';
 import { GONE } from './life-core.js';
 import { footing } from './land.js';
+import { cue } from './sound-cue.js';
 import { BODIES, LIGHT, VAR } from './vehicles.js';
 
 export const DRIVE = {
@@ -165,9 +166,9 @@ export function createDriving(ctx, { traffic, people = null }) {
     mine.v = v; const hWas = mine.h, go = v * dt, n = Math.max(1, Math.ceil(Math.abs(go) / DRIVE.step)); let hit = false;
     if (go) for (let i = 0; i < n && !hit; i++) {
       if (!advance(go / n)) { hit = true; break; }
-      if (Math.abs(climb) > 0.06) { const m = climb > 0 ? DRIVE.kerb : DRIVE.kerb * 2; if (Math.abs(mine.v) > m) { kick += climb > 0 ? -0.25 : 0.18; mine.v = Math.sign(v) * m; break; } }
+      if (Math.abs(climb) > 0.06) { const m = climb > 0 ? DRIVE.kerb : DRIVE.kerb * 2; if (Math.abs(mine.v) > m) { cue('kerb'); kick += climb > 0 ? -0.25 : 0.18; mine.v = Math.sign(v) * m; break; } }
     }
-    if (hit) { kick += clamp(v * 0.05, -0.3, 0.3); mine.v = 0; } // a bump, and it stands
+    if (hit) { if (Math.abs(v) > 0.7) cue('bump', 0, 0, Math.abs(v)); kick += clamp(v * 0.05, -0.3, 0.3); mine.v = 0; } // a bump, and it stands
     shoved(dt);
 
     // how it holds itself

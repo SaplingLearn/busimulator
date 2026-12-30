@@ -20,6 +20,7 @@ import { setBreath } from './baked.js';
 import { createLoading } from './loading.js';
 import './ui.css'; // docs/ui.md
 import { createMenu } from './menu.js';
+import { createSoundSettings } from './sound-settings.js';
 import { createPassport } from './passport.js';
 import { createPassportBook } from './passport-book.js';
 import { createOverview } from './overview.js';
@@ -95,6 +96,7 @@ const params = new URLSearchParams(location.search);
 // listener for keys comes before everybody else's. A picture, a measurement or a debug view needs no click.
 const unasked = ['view', 't', 'bench', 'debug'].some((k) => params.has(k));
 const menu = unasked ? null : createMenu(params);
+const soundSettings = unasked ? null : createSoundSettings();
 const screen = createLoading({
   canvas, auto: unasked,
   ahead: params.has('streetsFile') ? [] : ['models/streets-close.bin'], // by far the biggest, and asked for last
@@ -514,6 +516,7 @@ function tick(now) {
   systems.streetFurniture?.update(dt, ctx);
   systems.parkedBikes?.update(dt, ctx);
   systems.birds?.update(dt, ctx);
+  systems.sound?.update(dt); // last: it listens to all the others
 
   bench?.beforeDraw();
   renderer.info.reset();
@@ -581,6 +584,7 @@ await screen.ready(); // until the player comes in
 mark('ready');
 playing = true;
 menu?.leave(); menu?.play({ openProgress, openMap: () => { overview.open(); return overview; } }); // his view goes over to the usual one; from now on the menu opens over the running game
+if (soundSettings) import('./sound.js').then(({ createSound }) => { systems.sound = createSound(ctx, { systems, settings: soundSettings, book, overview }); }).catch(() => {}); // comes by itself, or not at all
 acc = n = 0; quality.slow = 0; quality.settle = AUTO_SETTLE; // slow pictures of the start say nothing about the game
 if (whole) { last = performance.now(); requestAnimationFrame(tick); }
 if (params.has('bench')) startBench();
