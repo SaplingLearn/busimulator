@@ -29,7 +29,7 @@ import { createSteady } from './steady.js';
 import { standInForMultiDraw } from './multi-draw.js';
 import { readBaked } from './world-pack.js';
 import { createClock } from './clock.js';
-import { defaultQuality, oneLower } from './default-quality.js';
+import { chipOf, graphicsNote, oneLower, startQuality } from './default-quality.js';
 import { askShadows, createDayNight } from './daynight.js';
 import { createCulling } from './culling.js';
 import { createObstacles, KIND } from './obstacles.js';
@@ -75,7 +75,7 @@ export const QUALITY = {
 };
 const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
 const QUALITY_KEY = 'KeyQ';
-const QUALITY_STORAGE_KEY = 'busimulator.quality', QUALITY_LOWERED_KEY = 'busimulator.quality.lowered'; // the second: after a lost context
+const QUALITY_STORAGE_KEY = 'busimulator.quality', QUALITY_LOWERED_KEY = 'busimulator.quality.lowered', QUALITY_CHIP_KEY = 'busimulator.quality.chip'; // the second: after a lost context; the third: what drew when the player chose
 // Automatic step down (only while the player has not chosen a preset, and never in a fixed ?view):
 // one preset lower when the average frame time stays above AUTO_MS for AUTO_WINDOWS half-second
 // windows in a row. Nothing counts before the player is in, nor the first AUTO_SETTLE windows after that or a change.
@@ -118,13 +118,15 @@ function gpuName() {
   } catch { return ''; }
 }
 const urlQuality = QUALITY[params.get('quality')] ? params.get('quality') : null;
-const savedQuality = QUALITY[store.get()] ? store.get() : null;
+const gpu = gpuName(), begin = startQuality({
+  saved: QUALITY[store.get()] ? store.get() : null, savedChip: store.get(QUALITY_CHIP_KEY),
+  gpu, fine: globalThis.matchMedia?.('(pointer: fine)').matches ?? true, mobile: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent ?? ''),
+  cores: navigator.hardwareConcurrency ?? 4, memory: navigator.deviceMemory ?? 8, lowered: store.get(QUALITY_LOWERED_KEY),
+});
 const quality = {
-  name: urlQuality ?? savedQuality ?? defaultQuality({
-    gpu: gpuName(), fine: globalThis.matchMedia?.('(pointer: fine)').matches ?? true, mobile: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent ?? ''),
-    cores: navigator.hardwareConcurrency ?? 4, memory: navigator.deviceMemory ?? 8, lowered: store.get(QUALITY_LOWERED_KEY),
-  }),
-  source: urlQuality ? 'url' : savedQuality ? 'saved' : 'auto',
+  name: urlQuality ?? begin.name,
+  source: urlQuality ? 'url' : begin.source,
+  graphics: graphicsNote({ gpu, system: navigator.userAgent ?? '', left: urlQuality ? null : begin.left }), // for the settings page
   pixelOverride: Number(params.get('pixels')) > 0 ? Math.max(50_000, Number(params.get('pixels'))) : 0,
   note: '',             // last automatic change, for F3
   slow: 0, settle: AUTO_SETTLE,
@@ -377,7 +379,7 @@ function applyQuality() {
 function setQuality(name, explicit) {
   if (!QUALITY[name]) return;
   quality.name = name;
-  if (explicit) { quality.source = 'chosen'; store.set(name); }
+  if (explicit) { quality.source = 'chosen'; store.set(name); store.set(chipOf(gpu), QUALITY_CHIP_KEY); }
   quality.slow = 0; quality.settle = AUTO_SETTLE;
   steady?.reset(); if (steady) steady.changed = false;
   resize();

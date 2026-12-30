@@ -110,6 +110,12 @@ export function createMenu(params = new URLSearchParams()) {
       sync = (graphics = true, time = true) => { // (Q, [ and ], ?hour= change them too)
         if (graphics) for (const i of all('graphics')) i.checked = i.value === quality.name;
         if (time) for (const i of all('time')) i.checked = Math.abs(clock.hours - TIMES[i.value]) <= 1;
+        if (quality.graphics) {
+          const chip = $('menu-chip');
+          chip.firstElementChild.textContent = `${quality.graphics.text} How to change that`;
+          chip.lastElementChild.replaceChildren(...quality.graphics.how.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+          chip.hidden = false;
+        }
         explain();
       };
       sync(!early.has('graphics'), !early.has('time'));

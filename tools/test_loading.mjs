@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { STAGES, createProgress, lostParts, patientFetch } from '../src/loading.js';
 import { createPace } from '../src/pace.js';
-import { defaultQuality, oneLower } from '../src/default-quality.js';
+import { chipOf, defaultQuality, graphicsNote, oneLower, startQuality } from '../src/default-quality.js';
 
 const quick = { tries: 3, again: 0.001, stall: 0.05 };
 const body = (n, { stop = false, close = true } = {}) => new ReadableStream({ start(c) { c.enqueue(new Uint8Array(n)); if (stop) c.error(new Error('cut')); else if (close) c.close(); } });
@@ -67,6 +67,27 @@ for (const [gpu, want] of [
 assert.equal(defaultQuality({ gpu: 'Apple GPU', mobile: true }), 'medium');
 assert.equal(defaultQuality({ gpu: 'NVIDIA', lowered: oneLower('high') }), 'medium');
 assert.equal(defaultQuality({ gpu: 'Intel', lowered: 'medium' }), 'low');
+
+// what draws, a choice made on another chip, and what the settings page says about it
+const INTEL = 'ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (RPL-P), OpenGL ES 3.2)', CARD = 'NVIDIA GeForce GTX 980, or similar', SOFT = 'llvmpipe (LLVM 19.1, 256 bits)';
+for (const [gpu, want] of [[INTEL, 'shared'], ['Intel(R) HD Graphics, or similar', 'shared'], ['AMD Radeon 780M (radeonsi)', 'shared'], ['AMD Radeon RX 7800 XT', 'card'], ['Apple M2', 'card'], [CARD, 'card'], [SOFT, 'software'], ['Google SwiftShader', 'software'], ['', '']]) assert.equal(chipOf(gpu), want, gpu);
+const start = (o) => { const r = startQuality({ cores: 16, ...o }); return `${r.name} ${r.source} ${r.left}`; };
+assert.equal(start({ gpu: INTEL, saved: 'high', savedChip: 'card' }), 'low auto high'); // chosen on the card, drawn by the weaker chip today
+assert.equal(start({ gpu: INTEL, saved: 'high', savedChip: 'shared' }), 'high saved null'); // chosen on this one: his choice
+assert.equal(start({ gpu: INTEL, saved: 'high' }), 'high saved null'); // from before the chip was kept
+assert.equal(start({ gpu: SOFT, saved: 'medium', savedChip: 'shared' }), 'low auto medium');
+assert.equal(start({ gpu: INTEL, saved: 'low', savedChip: 'card' }), 'low saved null');
+assert.equal(start({ gpu: CARD, saved: 'low', savedChip: 'shared' }), 'low saved null');
+assert.equal(start({ gpu: '', saved: 'high', savedChip: 'card' }), 'high saved null');
+assert.equal(start({ gpu: CARD }), 'high auto null');
+const WIN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140', MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605', LINUX = 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
+for (const gpu of [CARD, 'Apple M2', 'AMD Radeon RX 7800 XT', '']) assert.equal(graphicsNote({ gpu, system: WIN }), null, gpu);
+assert.equal(graphicsNote({ gpu: INTEL, system: 'Mozilla/5.0 (Linux; Android 15) Mobile' }), null);
+assert.match(graphicsNote({ gpu: INTEL, system: WIN }).how.join(), /^If your computer has a separate graphics card, open Windows/);
+assert.match(graphicsNote({ gpu: INTEL, system: MAC }).how.join(), /Automatic graphics switching/);
+assert.match(graphicsNote({ gpu: INTEL, system: LINUX }).how.join(), /Discrete Graphics Card/);
+assert.equal(graphicsNote({ gpu: SOFT, system: LINUX }).how.length, 2); assert.match(graphicsNote({ gpu: SOFT, system: LINUX }).how[0], /In Firefox/);
+assert.match(graphicsNote({ gpu: INTEL, system: WIN, left: 'high' }).text, /lower than your last choice/);
 
 // what is told of files that did not come: what it means, no file name
 assert.equal(lostParts(['way-1.bin', 'kit.bin']), 'The inside of the buildings');
