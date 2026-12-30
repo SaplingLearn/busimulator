@@ -1035,7 +1035,7 @@ export const PART2 = {
 export const SLOT = {
   skin: 0, hair: 1, top: 2, sleeve: 3, forearm: 4, hips: 5, thigh: 6, shin: 7,
   shoe: 8, sole: 9, bag: 10, strap: 11, accent: 12, headwear: 13, waist: 14, sock: 15,
-  dark: 16, white: 17, steel: 18, wheel: 19, lip: 20, shade: 21, lock: 22, // (lip and shade: from the skin's colour; lock: a darker strand, from the hair's)
+  dark: 16, white: 17, steel: 18, wheel: 19, lip: 20, shade: 21, lock: 22, scarf: 23, // (lip and shade: from the skin's colour; lock: a darker strand, from the hair's; scarf: see fourMore)
 };
 
 export const SKIN_TONES = [0xf5d9c6, 0xedc3a3, 0xe2b08c, 0xd29c74, 0xbd845c, 0xa26d48, 0x8a5838, 0x70452b, 0x5a3622, 0x4f3122];
@@ -1297,7 +1297,7 @@ const BOTTOM_KIND = { jeans: BOTTOMS.jeans, joggers: BOTTOMS.joggers, leggings: 
 const FIT = { jeans: [5, 7], trousers: [6, 9], chinos: [5, 7], cargo: [8, 11], joggers: [7, 6], leggings: [0, 0], shorts: [11, 0], skirt: [0, 0], dress: [0, 0] }; // of 15: how wide thigh and shin are cut
 /**
  * What is his own beyond colours and parts (iMore): a number 0..1 that decides his face; how wide the trousers are (thigh x 16 +
- * shin); age 0..15 + how much a man's face (0 .. 0.99); the kinds of cloth, the hair and the beard: top + 16 bottom + 256 STYLE + 4096 hat.
+ * shin) + 256 x the scarf's colour, five bits each of red, green and blue; age 0..15 + how much a man's face (0 .. 0.99); the kinds of cloth, the hair and the beard: top + 16 bottom + 256 STYLE + 4096 hat.
  */
 function fourMore(look, top, bottom, hair, mask, mask2, longPants) {
   let h = 2166136261; for (const v of [look.skin ?? 7, hair.color, top.color, bottom.color, Math.round((look.height ?? 1) * 1e4), Math.round((look.girth ?? 1) * 1e4), Math.round((look.shoulders ?? 1) * 1e4)]) { h = Math.imul(h ^ v, 16777619); h ^= h >>> 13; }
@@ -1309,7 +1309,8 @@ function fourMore(look, top, bottom, hair, mask, mask2, longPants) {
   const denim = top.kind === 'jacket' && DENIM.includes(top.color);
   const topKind = denim ? TOPS.denim : TOP_KIND[top.kind] ?? (top.kind !== 'polo' && top.kind !== 'raglan' && top.kind !== 'dress' && (h >>> 5) % 100 < 16 ? TOPS.stripes : TOPS.jersey);
   const style = mask & PART.hijab ? STYLE.none : mask & PART.hairBuzz ? STYLE.buzz : STYLE[{ ponytail: 'back', bun: 'back', afro: 'curly' }[hair.style] ?? hair.style] ?? STYLE.none;
-  return [seed, fit(a) * 16 + (longPants ? fit(b) : 0), Math.round(clamp(age, 0, 1) * 15) + man, topKind + 16 * (BOTTOM_KIND[bottom.kind] ?? 0) + 256 * style + (look.headwear ? 4096 : 0) + (look.beard ? 8192 : 0)];
+  const S = look.scarf ?? 0, scarf = (S >> 19 & 31) * 1024 + (S >> 11 & 31) * 32 + (S >> 3 & 31); // (all sixteen colours have an owner, and a hat may be another colour than the scarf under it)
+  return [seed, fit(a) * 16 + (longPants ? fit(b) : 0) + 256 * scarf, Math.round(clamp(age, 0, 1) * 15) + man, topKind + 16 * (BOTTOM_KIND[bottom.kind] ?? 0) + 256 * style + (look.headwear ? 4096 : 0) + (look.beard ? 8192 : 0)];
 }
 const _compiled = new WeakMap();
 
@@ -1384,7 +1385,7 @@ export function compileLook(look) {
   colors[SLOT.bag] = look.bag?.color ?? (look.hand === 'book' ? look.handColor ?? BOOKS[0] : look.suitcase ?? CLOTH.black);
   colors[SLOT.strap] = look.bag?.strap ?? look.bag?.color ?? CLOTH.black;
   colors[SLOT.accent] = top.kind === 'jacket' || top.kind === 'puffer' || top.kind === 'vest' ? shade(top.color, 0.72) : top.accent ?? top.color;
-  colors[SLOT.headwear] = look.headwear?.color ?? look.scarf ?? hair.color;
+  colors[SLOT.headwear] = look.headwear?.color ?? hair.color;
   colors[SLOT.waist] = bottom.kind === 'skirt' && top.kind !== 'coat' ? bottom.color : top.color; // (what hangs over the hips; tucked into a skirt)
   colors[SLOT.sock] = longPants ? (BOOTS.includes(look.shoes?.color) ? look.shoes.color : bottom.color) : (bottom.legs ?? look.socks ?? CLOTH.white);
   if (look.headphones != null) colors[SLOT.strap] = look.headphones;
@@ -2051,10 +2052,10 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
   // scarf: a thick roll round the neck and one end hanging down the front
   part(PART2.scarf, { region: REGION.torso, infl: 1 });
   tube(B, (near ? [[1.462, 0.108, 0.078], [1.472, 0.114, 0.090], [1.495, 0.103, 0.089], [1.518, 0.078, 0.074], [1.514, 0.064, 0.062]] : [[1.425, 0.12, 0.092], [1.515, 0.08, 0.075]]) // (near: a roll that lies on the shoulders, its rim just off the cloth)
-    .map(([y, rx, rz], i) => ({ y, rx, rz, cz: near ? 0.019 : 0.012, bind: i > (near ? 1 : 0) ? [P_.chest, P_.head, 0.45] : [P_.chest], slot: T.headwear })), { segs: near ? S.torso : 4, exp: near ? 2.5 : 2.2, caps: [false, false] });
+    .map(([y, rx, rz], i) => ({ y, rx, rz, cz: near ? 0.019 : 0.012, bind: i > (near ? 1 : 0) ? [P_.chest, P_.head, 0.45] : [P_.chest], slot: T.scarf })), { segs: near ? S.torso : 4, exp: near ? 2.5 : 2.2, caps: [false, false] });
   if (near) {
     pathTube(B, [[0.05, 1.476, -0.064], [0.053, 1.43, torsoZ(1.43) - 0.01], [0.058, 1.36, torsoZ(1.36) - 0.01], [0.062, 1.26, torsoZ(1.26) - 0.008], [0.064, 1.2, torsoZ(1.2) - 0.007]],
-      { w: 0.034, t: 0.006, slot: T.headwear, segs: 4, up: [0, 0, -1], bindFn: byY, ctrFn: axis }); // (flat on the cloth)
+      { w: 0.034, t: 0.006, slot: T.scarf, segs: 4, up: [0, 0, -1], bindFn: byY, ctrFn: axis }); // (flat on the cloth)
   }
   B.end();
 
@@ -2478,7 +2479,7 @@ void personTransform(out vec3 P, out vec3 N) {
     p.x += side * ((iBuild.y - 1.0) * 0.17 + (iMix.w - 1.0) * 0.05);
   } else if (region == 2) {
     p.xz = aCenter.xz + (p.xz - aCenter.xz) * iBuild.w * ((int(iAnim.w) & ${PART2.coat}) != 0 ? 1.0 - 0.30 * smoothstep(0.53, 0.68, p.y) : 1.0); // (no thigh comes through a coat)
-    float wt = floor(iMore.y / 16.0), ws = mod(iMore.y, 16.0), wide = (slot < 6.5 ? wt : ws > 0.0 ? mix(wt, ws, smoothstep(0.604, 0.33, p.y)) : 0.0) * 0.0022 * ((int(iAnim.w) & ${PART2.coat}) != 0 && p.y > 0.5 ? 0.0 : 1.0); // trousers stand off the leg, the more the lower
+    float wt = floor(mod(iMore.y, 256.0) / 16.0), ws = mod(iMore.y, 16.0), wide = (slot < 6.5 ? wt : ws > 0.0 ? mix(wt, ws, smoothstep(0.604, 0.33, p.y)) : 0.0) * 0.0022 * ((int(iAnim.w) & ${PART2.coat}) != 0 && p.y > 0.5 ? 0.0 : 1.0); // trousers stand off the leg, the more the lower
     if (wide > 0.0) { vec2 d = p.xz - aCenter.xz; p.xz += d / max(length(d), 0.001) * wide * (slot < 6.5 ? smoothstep(0.89, 0.61, p.y) : mix(1.0, 1.12, smoothstep(0.6, 0.05, p.y))); }
     p.x += side * (iBuild.z - 1.0) * 0.1;
   } else if (region == 4) {
@@ -2518,7 +2519,8 @@ void personTransform(out vec3 P, out vec3 N) {
   N = normalize(vec3(n.x * ch + n.z * sh, n.y, -n.x * sh + n.z * ch));
 #ifdef PERSON_COLOR
   vec3 col;
-  if (slot > 21.5) col = personSrgb(iColA.y) * 0.8;
+  if (slot > 22.5) { float c = floor(iMore.y / 256.0); col = personSrgb((floor(c / 1024.0) * 65536.0 + mod(floor(c / 32.0), 32.0) * 256.0 + mod(c, 32.0)) * 8.0 + 263172.0); slot = 13.0; } // (cloth like a hat's; 263172: half a step in each)
+  else if (slot > 21.5) col = personSrgb(iColA.y) * 0.8;
   else if (slot > 19.5) { col = personSrgb(iColA.x); col = slot > 20.5 ? col * 0.62 : col * vec3(0.8, 0.5, 0.5) + vec3(0.035, 0.0, 0.004); }
   else if (slot > 15.5) col = slot > 18.5 ? vec3(0.018, 0.018, 0.02) : slot > 17.5 ? vec3(0.33, 0.35, 0.37) : slot > 16.5 ? vec3(0.80, 0.77, 0.71) : vec3(0.012, 0.013, 0.016);
   else {
