@@ -1,20 +1,26 @@
-/* The measures and colours of everything that lies over the game: docs/ui.md. The values are the glass of today; the look the owner chooses changes them here alone. */
+/* The measures and colours of everything that lies over the game: docs/ui.md. Words on the picture, the light turned down behind them; no boxes, no sharp edges.
+   Another font: its file here, its name in --ui-font, and the preload in play.html. */
+@font-face { font-family: Gabarito; src: url(/fonts/gabarito.woff2) format("woff2"); font-weight: 400 900; font-display: swap; }
 :root {
+  --ui-font: Gabarito, system-ui, sans-serif;
   --ui-em: clamp(15px, min(1.1vw, 2vh), 28px); /* the one measure: the smaller of width and height */
-  --ui-font: Overpass, system-ui, sans-serif;
-  --ui-sheet: rgba(24, 30, 36, .76);  /* a panel over the game: white on it holds 4.5:1 over white */
-  --ui-ink: #fff;                     /* words on it */
-  --ui-quiet: #d9dcd8;                /* second words */
-  --ui-soft: rgba(255, 255, 255, .14); /* a field, a key, the row under the mouse */
-  --ui-on: #1d6b45;                   /* what is chosen */
-  --ui-on-ink: #fff;
-  --ui-play: #f3c33c;                 /* the one accent: what goes on with the game */
-  --ui-play-ink: #17251f;
-  --ui-round: 1.5em;                  /* a panel; what lies inside: this less the gap between them */
-  --ui-round-in: .9em;
-  --ui-gap: .6em;
-  --ui-shade: 0 .8em 2.4em rgba(15, 20, 30, .22);
-  --ui-time: .2s;
-  --ui-ease: cubic-bezier(.3, 0, .2, 1);
+  --ui-left: max(var(--ui-em) * 1.8, min(var(--ui-em) * 5, 6.5vw)); /* where every page begins, from the left and from the top */
+  --ui-top: 11vh;
+  --ui-width: min(var(--ui-em) * 23, 100vw - var(--ui-left) - var(--ui-em) * 1.4);
+  --ui-line: .54em;   /* gaps: between the lines of a list */
+  --ui-gap: 1em;      /* between things side by side */
+  --ui-group: 2em;    /* between groups */
+  --ui-dark: 17, 25, 37;                       /* evening blue: what the light is turned down with */
+  --ui-sheet: rgba(var(--ui-dark), .78);       /* a soft plate, where words lie on the picture alone */
+  --ui-ink: #fff;                              /* words */
+  --ui-quiet: rgba(255, 255, 255, .82);        /* second words, and what is not chosen */
+  --ui-soft: rgba(255, 255, 255, .2);          /* a key, a line to slide on, the plate of what is chosen */
+  --ui-play: #fff; --ui-play-ink: #1b2634;     /* the one button that goes on */
+  --ui-warm: #ffcf87;                          /* lamplight: something is on, or new */
+  --ui-leaf: #94d8a8;                          /* yours already; the way there */
+  --ui-round: 1.4em; --ui-round-in: .7em;      /* corners of a plate; of a key in it */
+  --ui-time: .2s; --ui-ease: cubic-bezier(.3, 0, .2, 1);
 }
+@media (max-height: 700px) { :root { --ui-em: 14px; --ui-line: .4em; --ui-gap: .8em; --ui-group: 1.45em; } }
+@media (max-height: 520px) { :root { --ui-em: 13px; --ui-line: .34em; --ui-group: 1.2em; --ui-top: 9vh; } }
 @media (prefers-reduced-motion: reduce) { :root { --ui-time: 0s; } }
