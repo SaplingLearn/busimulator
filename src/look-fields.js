@@ -6,6 +6,7 @@
 //               distance is a straight slope across it, which is what the sampler draws between pixels.
 //   lookLamps   LAMP_CELL m a pixel: the light of every lamp on the ground, square root of a share of LAMP_MAX; a: the
 //               clock.night at which the lamps that light this spot come on.
+import { breathe } from './baked.js';
 import * as THREE from 'three';
 import { baked } from './baked.js';
 import { LAND_BOXES, landY } from './land.js';
@@ -102,9 +103,10 @@ function deckHeights({ minX, maxX, minZ, maxZ }, decks) {
 
 const LAMP_MOST = 2;  // where many lamps stand close together the light nears this and no more
 /** heads: [{ x, y, z, light, thr }], light one of LAMP_LIGHT (or own: the same numbers; facing [x, z]: a wall that shines that way), thr the clock.night at which it comes on. */
-export function bakeLamps({ minX, maxX, minZ, maxZ }, heads) {
+export async function bakeLamps({ minX, maxX, minZ, maxZ }, heads) {
   const S = LAMP_CELL, w = Math.ceil((maxX - minX) / S), h = Math.ceil((maxZ - minZ) / S), sum = new Float32Array(w * h * 5), c = new THREE.Color();
   for (const L of heads) {
+    await breathe();
     const { color, top, far, facing } = L.own ?? LAMP_LIGHT[L.light], y = Math.max(2.2, L.y - landY(L.x, L.z)), y2 = y * y, f2 = far * far;
     c.setHex(color);
     const x0 = Math.max(0, Math.floor((L.x - far - minX) / S)), x1 = Math.min(w - 1, Math.ceil((L.x + far - minX) / S));

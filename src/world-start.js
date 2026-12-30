@@ -109,7 +109,7 @@ export async function* startRest(ctx) {
   // the maps that the street's surfaces and the lamps' light go by (src/look.js)
   bakeFields({ bounds: data.bounds, surface, footprints: cityLights.footprints });
   await breathe();
-  bakeLamps(data.bounds, cityLights.lights);
+  await bakeLamps(data.bounds, cityLights.lights);
   await breathe();
   bakeDecks(data.bounds, ctx.decks);
   yield ['look-fields'];

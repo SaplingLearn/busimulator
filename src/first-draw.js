@@ -4,10 +4,14 @@
 // drawn with every one of them behind the loading screen. Fences tell how far the driver is; nothing here waits for it.
 import * as THREE from 'three';
 
-const AT_ONCE = 8;     // shaders under way at the driver
 const STILL = 30;      // s without one that is finished: go on without the rest
 const MOST = 240;      // s in all
-const PAUSE = 4;       // ms between two looks
+const PAUSE = 4;       // ms between two looks at a driver that takes longer
+
+const channel = typeof MessageChannel === 'undefined' ? null : new MessageChannel(), turns = [];
+if (channel) { channel.port1.onmessage = () => turns.shift()?.(); channel.port1.unref?.(); channel.port2.unref?.(); }
+/** 0: the next turn of the page (a timer would take 4 ms at least). */
+const wait = (ms) => new Promise((ok) => { if (ms || !channel) setTimeout(ok, ms); else { turns.push(ok); channel.port2.postMessage(0); } });
 
 /**
  * @param {THREE.WebGLRenderer} renderer
@@ -15,38 +19,37 @@ const PAUSE = 4;       // ms between two looks
  * @returns {(tell?: (done: number, all: number) => void) => Promise<{ done: number, all: number, given: boolean }>} call it
  *          again for shaders that have come since. given: it gave up, the driver is still busy
  */
-export function createFirstDraw(renderer, like, { now = () => performance.now(), pause = (ms) => new Promise((ok) => { setTimeout(ok, ms); }) } = {}) {
+export function createFirstDraw(renderer, like, { now = () => performance.now(), pause = wait } = {}) {
   const seen = new WeakSet();
   return async function drawAll(tell = () => {}) {
     const gl = renderer.getContext(), list = renderer.info.programs.filter((p) => p.program && !seen.has(p));
     if (!list.length) return { done: 0, all: 0, given: false };
     const small = new THREE.WebGLRenderTarget(4, 4, { type: like.texture.type, format: like.texture.format, colorSpace: like.texture.colorSpace, samples: like.samples });
-    const began = now(), under = [];
-    let next = 0, done = 0, last = began, given = false;
+    const began = now(), left = new Set(list);
+    let fence = null, looks = 0, done = 0, last = began, given = false;
     tell(0, list.length);
     while (done < list.length) {
-      if (next < list.length && under.length < AT_ONCE) {
-        const was = renderer.getRenderTarget();
-        renderer.setRenderTarget(small);
-        while (next < list.length && under.length < AT_ONCE) {
-          const p = list[next++];
-          seen.add(p);
+      if (!fence) { // one at a time: whatever is asked of the driver meanwhile would wait for the shader it is at
+        let p = null;
+        for (const q of left) if (q.isReady?.() ?? true) { p = q; break; }
+        if (p) {
+          left.delete(p); seen.add(p);
+          const was = renderer.getRenderTarget();
+          renderer.setRenderTarget(small);
           drawOnce(gl, p.program);
-          under.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0));
+          fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); looks = 0;
+          gl.flush();
+          renderer.resetState(); // three.js knows nothing of what was set here
+          renderer.setRenderTarget(was);
         }
-        gl.flush();
-        renderer.resetState(); // three.js knows nothing of what was set here
-        renderer.setRenderTarget(was);
       }
-      await pause(PAUSE);
+      await pause(looks++ < 4 ? 0 : PAUSE);
       if (gl.isContextLost()) { given = true; break; }
-      let some = false;
-      while (under.length && (!under[0] || gl.getSyncParameter(under[0], gl.SYNC_STATUS) === gl.SIGNALED)) { gl.deleteSync(under.shift()); done++; some = true; }
       const t = now();
-      if (some) { last = t; tell(done, list.length); }
+      if (fence && gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED) { gl.deleteSync(fence); fence = null; last = t; tell(++done, list.length); }
       if (t - last > STILL * 1000 || t - began > MOST * 1000) { given = true; break; }
     }
-    for (const f of under) gl.deleteSync(f);
+    if (fence) gl.deleteSync(fence);
     small.dispose();
     return { done, all: list.length, given };
   };

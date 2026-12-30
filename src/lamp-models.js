@@ -6,7 +6,7 @@
 // which fits on the near shape.
 import * as THREE from 'three';
 import { breathe } from './baked.js';
-import { ChunkedBatch } from './chunks.js';
+import { ChunkedBatch, sortParts } from './chunks.js';
 import { LAMP_LOOKS } from './lamp-looks.js';
 import { BANNERS, CLOTH, HANG } from './banner-art.js';
 import { PLAIN, streetPrints, uvOf } from './street-prints.js';
@@ -154,7 +154,7 @@ export async function createLampPosts(list, culling) {
     await breathe();
     parts.push({ geometry: merge(cell, 0), kind: 'lamp-post', far: LAMP_POSTS.nearFar }, { geometry: merge(cell, 1), kind: 'lamp-post-far', near: LAMP_POSTS.nearFar, far: LAMP_POSTS.far });
   }
-  await breathe();
+  await sortParts(parts, breathe);
   const batch = new ChunkedBatch(parts, new THREE.MeshLambertMaterial({ vertexColors: true, map: streetPrints() }), 'lamp-posts', { facing: true, small: true });
   batch.castShadow = false;
   batch.name = 'citylights-posts';

@@ -135,8 +135,9 @@ const quality = {
   get pixels() { return this.pixelOverride || this.preset.pixels; },
 };
 // Less is drawn while pictures come unevenly (src/steady.js), whatever the preset: ?steady=0 leaves that out.
+const STEADY_KEY = `busimulator.steady.${chipOf(gpu)}.`; // + preset: where src/steady.js ended last time
 const steady = Number(params.get('fps') ?? 60) > 0 && !params.has('bench') && params.get('steady') !== '0'
-  ? createSteady({ most: Number(params.get('fps') ?? 60), halve: () => quality.source !== 'auto' || quality.name === 'low' }) : null;
+  ? createSteady({ most: Number(params.get('fps') ?? 60), halve: () => quality.source !== 'auto' || quality.name === 'low', from: (() => { try { return JSON.parse(store.get(STEADY_KEY + quality.name)); } catch { return null; } })() }) : null;
 // the automatic step down only runs when nobody chose: not with ?quality, a saved choice, ?pixels or ?view
 const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !params.get('view') && !params.get('inside');
 // the graphics driver gave up (play.html says so to the player): the next start is easier on it, unless the player chose a preset
@@ -307,7 +308,7 @@ const SETTLE = { turns: 6, still: 3, most: 20 };
  * The first picture of everything would send 300 MB to the graphics card at once, a second in which nothing answers. So
  * the big meshes stay out of the pictures behind the loading screen until it is their turn, some MB at each picture.
  */
-const SEND = 40e6, NOWHERE = 1 << 30; // bytes at a time; a layer that no camera sees
+const SEND = 12e6, NOWHERE = 1 << 30; // bytes at a time; a layer that no camera sees
 function holdBack() {
   const queue = [];
   scene.traverse((o) => {
@@ -316,7 +317,14 @@ function holdBack() {
     for (const a of Object.values(o.geometry.attributes)) bytes += (a.array ?? a.data?.array)?.byteLength ?? 0;
     if (bytes > 1e6) { queue.push([o, bytes]); o.layers.mask = NOWHERE; }
   });
-  return () => { let sum = 0; while (queue.length && sum < SEND) { const [o, bytes] = queue.shift(); o.layers.mask = 1; sum += bytes; } return queue.length > 0; };
+  const pictures = new Set(), look = (v) => { if (v?.isTexture && v.image && !v.isRenderTargetTexture) pictures.add(v); };
+  scene.traverse((o) => { for (const m of [o.material ?? []].flat()) { for (const v of Object.values(m)) look(v); for (const u of Object.values(m.uniforms ?? {})) look(u?.value); } });
+  return () => {
+    for (const t of pictures) { pictures.delete(t); renderer.initTexture(t); break; } // one a picture
+    let sum = 0;
+    while (queue.length && sum < SEND) { const [o, bytes] = queue.shift(); o.layers.mask = 1; sum += bytes; }
+    return queue.length + pictures.size > 0;
+  };
 }
 const patience = (s) => new Promise((ok) => { setTimeout(ok, s * 1000); });
 let turn = 0, drawn = null;
@@ -389,6 +397,8 @@ function setQuality(name, explicit) {
 }
 /** Fewer or more pixels, details nearer or further: what src/steady.js decided. Before a picture, never after: resize() empties the canvas. */
 function keepSteady() { steady.changed = false; resize(); setReach(reach); }
+/** For the next start, when the page goes. */
+addEventListener('pagehide', () => { const f = playing && steady?.found; if (f) store.set(JSON.stringify(f), STEADY_KEY + quality.name); });
 applyQuality();
 const detailBatches = buildings.detail; // filled by startRest()
 /** Detail-tier triangles drawn in the camera pass this frame (for F3). */

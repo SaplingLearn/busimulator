@@ -126,6 +126,12 @@ function slim(name, { array: a, itemSize }) {
   return new THREE.BufferAttribute(b, 3, true);
 }
 
+/** The dear part of a batch with `facing`, ahead of it and with a pause after each part: `await sortParts(parts, breathe)`, then new ChunkedBatch(parts, ...). */
+export async function sortParts(parts, breathe) {
+  for (const p of parts) if (p.geometry.attributes.position.count > 0) { p.sorted = orderByFacing(p.geometry); await breathe(); }
+  return parts;
+}
+
 export class ChunkedBatch extends FacedBatch {
   constructor(parts, material, name = '', { facing = false, small = false, cell = CELL_SIZE } = {}) { // cell: the grid that parts[].cell counts in; small: slim() its normals and colours (not for a batch that will freeze())
     if (parts.frozen) { // ChunkedBatch.thaw()
@@ -169,7 +175,7 @@ export class ChunkedBatch extends FacedBatch {
     const sorted = [];
     parts.forEach((p, i) => {
       const g = p.geometry;
-      if (facing) sorted.push(orderByFacing(g));
+      if (facing) sorted.push(p.sorted ?? orderByFacing(g));
       if (!g.boundingBox) g.computeBoundingBox();
       const b = g.boundingBox;
       chunks.box.set([b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z], i * 6);
