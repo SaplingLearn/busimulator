@@ -1,19 +1,14 @@
-# Names with a hash in them: a new build has new names, so a browser may keep these. For a day and not for good: these lines
-# go by the address, so a 404 given in the wrong moment of a deploy gets them too, and "immutable" would keep that for a year.
-# After the day it asks once and is answered with 304.
+# Names with a hash in them (/assets, /world) are asked for again each time all the same, and answered with 304. These lines go
+# by the address, so a 404 gets them too, and in the seconds of a deploy the new page is there before its script is (seen on
+# 30 December 2026: the script and two files of /world answered 404). A browser told to keep that for a day stayed without the
+# game for a day, and a plain reload did not help.
 /assets/*
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=0, must-revalidate
 /world/*
-  Cache-Control: public, max-age=86400
-/models/*
-  Cache-Control: public, max-age=86400
-/data/*
-  Cache-Control: public, max-age=86400
-/interiors/*
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=0, must-revalidate
 /fonts/*
   Cache-Control: public, max-age=604800
-# Everything else (index.html, sound, pictures) is asked for again each time and answered with 304 when unchanged.
+# Everything else (index.html, data, models, interiors) is asked for again each time and answered with 304 when unchanged.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

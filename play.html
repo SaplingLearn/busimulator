@@ -331,9 +331,20 @@
             const to = new URL(location.href), n = Number(to.searchParams.get('anew')) || 0; if (n >= 3) return false;
             console.warn('[updated] ' + what + ' is gone: the page is fetched anew'); to.searchParams.set('anew', n + 1);
             T.hide(); if (n) T.show('The game is being updated. One moment.'); T.coming = true;
-            setTimeout(() => fetch(to, { cache: 'no-store' }).then((r) => { if (!r.ok) throw 0; location.replace(to); }).catch(() => { // (no line: this page with its message is better than the browser's own)
-              T.coming = false; T.dead = true; T.show('A part of the game did not arrive, and the site cannot be reached just now.');
-            }), [500, 4000, 10000][n]);
+            // The new page may be there before its scripts are, and the browser may have kept that they were not: everything the new page names, and what
+            // failed here, is asked for past the browser's store (which puts it right there too), and only then one goes. No use going: this page with its message stays.
+            const past = (u) => fetch(u, { cache: 'reload' }), rest = (ms) => new Promise((ok) => setTimeout(ok, ms));
+            (async () => {
+              await rest([500, 4000, 10000][n]);
+              for (let i = 0; i < 5; i++, await rest(3000)) try {
+                const r = await past(to); if (!r.ok) continue;
+                const names = [...new DOMParser().parseFromString(await r.text(), 'text/html').querySelectorAll('script[src], link[rel=modulepreload], link[rel=stylesheet]')].map((e) => new URL(e.getAttribute('src') || e.getAttribute('href'), to).href);
+                const failed = performance.getEntriesByType('resource').filter((e) => e.responseStatus >= 400 && e.name.startsWith(location.origin)).map((e) => e.name);
+                await Promise.all(failed.map((u) => past(u).catch(() => 0)));
+                if ((await Promise.all(names.map(past))).every((a) => a.ok)) return location.replace(to);
+              } catch { /* no line: again */ }
+              T.coming = false; T.dead = true; T.show('A part of the game did not arrive. The site may be in the middle of an update: try again in a minute.');
+            })();
             return true;
           } };
         again.onclick = () => { const to = new URL(location.href); to.searchParams.delete('anew'); if (to.href === location.href) location.reload(); else location.replace(to); };

@@ -94,7 +94,7 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | People | Steps of others | the three nearest within 9 m | `step_pave` | `src/sound.js:159` | done |
 | People | Murmur | from three people on, by how many | `murmur` | `src/sound.js:167` | done |
 | People | Talk and laughter of others | who stands near by; laughter seldom | `syl_plain` `syl_nose` `syl_air` `talk` `laugh` | `src/sound.js:168` | done |
-| People | Who speaks to the player | syllables without words; wind and beds step back | `talk` | `src/happenings/index.js:334` | done |
+| People | Who speaks to the player | syllables without words; wind and beds step back | `talk` | `src/happenings/index.js:351` | done |
 | People | In the buildings | murmur and talk by how many are near | `murmur` `talk` | `src/sound.js:226` | done |
 | Animals | Pigeons, sparrows, gulls taking off | startled | `wings` | `src/birds.js:1109` | done |
 | Animals | Geese | when one comes too near | `goose` | `src/birds.js:1174` | done |
@@ -157,6 +157,7 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Funny | Geese like a brass band, an offended pigeon, a cheeky squirrel | in place of the plain sound, now and then | `honk_band` `coo_huff` `cheeky` | `src/sound.js:81` | done |
 | Funny | A turkey's gobble | asked for by name | `gobble` | `src/sound-rules.js:108` | done |
 | Encounters | Whatever is asked for by name | ctx.sound?.play(name, x, y, z) | `bark` `goose` `wings` `bird` `squirrel` `talk` `laugh` `cheer` `gift` `bike_bell` `whistle` `page` `car_bump` `splash` | `src/sound-rules.js:107` | done |
+| Encounters | Animals, voices and things of the encounters | their own names in WORDS; the lines on the card are babbled as all others | `cat_meow` `cat_purr` `hawk_cry` `bin_rattle` `cheeky` `squeak` `snore` `land_soft` `breath` `coo_huff` `gobble` `oooh` `yay` `syl_nose` `syl_whisper` `huff` `clank` `typing` `clapper` `rumble` | `src/sound-rules.js:111` | done |
 | Menu | Buttons | once the player has been in | `ui_click` | `src/sound.js:49` | done |
 | Menu | Before the first Play |  | - | `src/sound.js:1` | left out: browsers allow no sound before a press, and nothing is loaded that early |
 | Menu | The effects slider | a bird, to hear how loud | `bird` | `src/sound.js:46` | done |

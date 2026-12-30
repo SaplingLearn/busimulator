@@ -100,13 +100,17 @@ export const HAPPENING = {
 /** Errands: taking one, each step and the end sound the same for all; this is what is their own at each step. */
 export const ERRAND = { book: 'page', coffee: 'dishes', dog: 'bark', 'first-day': 'page', keys: 'clank', posters: 'page', sample: 'dishes', trumpet: 'bike_stand' };
 /** What the passport keeps (KINDS in src/passport.js). */
-export const STAMP = { place: 'stamp', gift: 'gift', event: 'stamp', errand: 'errand_done' };
+export const STAMP = { place: 'stamp', gift: 'gift', event: 'stamp', errand: 'errand_done', encounter: 'stamp' };
 
 /** ctx.sound.play(name, x, y, z): what others may ask for by a word of their own, [sound, how loud, pitch, heard from m]. Every sound of the bank can be asked
  *  for by its own name too; a name that is neither is silent. New words (docs/encounters.md): a line here. */
 export const WORDS = {
   dog: ['bark', 0.5, 1, 35], 'small-dog': ['bark', 0.4, 1.35, 30], goose: ['goose', 0.6, 1, 42], duck: ['goose', 0.4, 1.4, 30], turkey: ['gobble', 0.5, 1, 42], 'goose-band': ['honk_band', 0.5, 1, 45], 'pigeon-huff': ['coo_huff', 0.45, 1, 20], 'squirrel-cheek': ['cheeky', 0.45, 1, 24], hiss: ['goose', 0.5, 0.8, 30], gull: ['goose', 0.35, 1.7, 45], pigeon: ['wings', 0.45, 1, 25], sparrow: ['wings', 0.25, 1.7, 16], squirrel: ['squirrel', 0.4, 1, 22], bird: ['bird', 0.4, 1, 60], flutter: ['wings', 0.5, 1, 30],
   voice: ['talk', 0.7, 1, 18], laugh: ['laugh', 0.45, 1, 20], giggle: ['giggle', 0.4, 1, 18], gasp: ['gasp', 0.5, 1, 24], yelp: ['yelp', 0.5, 1, 22], sneeze: ['sneeze', 0.45, 1, 26], yawn: ['yawn', 0.35, 1, 18], sigh: ['sigh', 0.4, 1, 12], boing: ['boing', 0.5, 1, 30], cheer: ['cheer', 0.5, 1, 45], gift: ['gift', 0.5, 1, 20], bell: ['bike_bell', 0.5, 1, 25], whistle: ['whistle', 0.4, 1, 40], page: ['page', 0.4, 1, 10], bump: ['car_bump', 0.4, 1, 30], splash: ['splash', 0.5, 1, 25],
+  // the encounters (src/encounters/): animals, voices without words, things
+  'squirrel-run': ['squirrel', 0.3, 1.2, 20], 'squirrel-chatter': ['cheeky', 0.45, 1, 26], 'goose-hiss': ['goose', 0.45, 0.8, 28], 'goose-honk': ['honk_band', 0.5, 1, 42], 'cat-meow': ['cat_meow', 0.45, 1, 20], 'cat-purr': ['cat_purr', 0.4, 1, 7], 'rabbit-thump': ['land_soft', 0.35, 1.3, 16], 'rabbit-sniff': ['breath', 0.25, 1.8, 8], 'hawk-cry': ['hawk_cry', 0.45, 1, 80], 'pigeons-up': ['wings', 0.6, 1, 40], 'pigeon-coo': ['coo_huff', 0.4, 1, 20], 'turkey-gobble': ['gobble', 0.5, 1, 42], 'raccoon-chitter': ['cheeky', 0.4, 0.7, 20], 'snail-pop': ['bike_stand', 0.15, 2, 8], 'duck-quack': ['goose', 0.4, 1.5, 28], 'duck-march': ['walk_tick', 0.2, 1.4, 14],
+  oh: ['oooh', 0.4, 1, 20], hey: ['yay', 0.4, 0.9, 40], hm: ['syl_nose', 0.4, 1, 14], psst: ['syl_whisper', 0.4, 1.2, 12], pant: ['huff', 0.45, 1, 18], 'snore-small': ['snore', 0.35, 1.1, 14], 'voice-whisper': ['syl_whisper', 0.4, 1, 10], 'voice-speech': ['talk', 0.6, 0.95, 24], 'voice-phone': ['talk', 0.5, 1.1, 18], 'voice-angry': ['talk', 0.7, 0.85, 26],
+  'paper-bag': ['page', 0.4, 0.9, 12], 'bin-rattle': ['bin_rattle', 0.45, 1, 28], 'camera-click': ['typing', 0.4, 1.3, 12], 'balloon-squeak': ['squeak', 0.35, 1.4, 16], 'applause-one': ['clapper', 0.35, 1, 24], bonk: ['clank', 0.45, 0.6, 26], splat: ['land_soft', 0.4, 0.9, 20], 'machine-hum': ['rumble', 0.3, 1.2, 14], 'can-drop': ['clank', 0.35, 1.5, 18],
 };
 
 // ---- outdoors --------------------------------------------------------------------------------------------------------------------

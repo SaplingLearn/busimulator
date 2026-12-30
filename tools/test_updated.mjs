@@ -1,6 +1,7 @@
 // Part of tools/test_loading.mjs: the site is updated under a page (src/updated.js, `anew` in play.html). A small server plays the site: play.html as it is, a
 // few lines for the game, and 404 for what an update took away. In a Chromium without a window; nothing asks for the graphics.
-//   before the player is in   the main script, a file it imports, a worker, a download: the page is fetched anew and arrives; one that never comes: three times, then a message
+// The 404 says "keep me for a day", as the live site's did on 30 December 2026: a page that asks in the usual way never sees the file.
+//   before the player is in   the main script, a file it imports, a worker: the page is fetched anew and arrives; a download is asked for again; what never comes: a message, in the end
 //   while playing             a late file: nobody is thrown out; the line with "Reload" comes only when the site really has another version
 // node tools/test_updated.mjs
 import assert from 'node:assert/strict';
@@ -12,13 +13,12 @@ import { spawn } from 'node:child_process';
 
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const PAGE = fs.readFileSync('play.html', 'utf8'), MAIN = '<script type="module" src="/src/main.js"></script>';
-const GAME = `import './chunk.js'; import { gone, playingNow } from '/src/updated.js';
-const never = () => new Promise(() => {});
+const GAME = `import './chunk.js'; import '/src/file-names.js'; import { gone, playingNow } from '/src/updated.js';
 await new Promise((ok, no) => { const w = new Worker('/assets/worker.js', { type: 'module' }); w.onmessage = ok; w.onerror = (e) => { if (!(!e.message && gone('worker'))) no(new Error('worker: ' + e.message)); }; });
-const r = await fetch('/data/file.bin'); if (r.status === 404 && gone('file.bin')) await never();
+const r = await fetch('/data/file.bin'); if (!r.ok) throw new Error('file.bin');
 window.G = { reloads: 0, late: () => import('/assets/late.js').catch(() => gone('late.js')) };
 playingNow(() => { G.reloads++; }); __trouble.over = true; __trouble.hide();`;
-const FILES = { '/assets/chunk.js': '', '/assets/worker.js': 'postMessage(1)', '/data/file.bin': 'x', '/assets/late.js': '', '/src/updated.js': fs.readFileSync('src/updated.js', 'utf8') };
+const FILES = { '/assets/chunk.js': '', '/assets/worker.js': 'postMessage(1)', '/data/file.bin': 'x', '/assets/late.js': '', '/src/file-names.js': fs.readFileSync('src/file-names.js', 'utf8'), '/src/updated.js': fs.readFileSync('src/updated.js', 'utf8') };
 
 export default async function updated() {
   const bin = fs.globSync(`${os.homedir()}/.cache/ms-playwright/chromium-*/chrome-linux*/chrome`).at(-1);
@@ -27,7 +27,7 @@ export default async function updated() {
   const server = http.createServer((q, a) => {
     const p = new URL(q.url, 'http://x').pathname, say = (code, type, text) => { a.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); a.end(text); };
     if (p === '/play.html') { if (q.headers['sec-fetch-mode'] === 'navigate') S.pages++; return say(200, 'text/html', PAGE.replace(MAIN, `<script>globalThis.__FILE_NAMES__ = {};</script><script type="module" src="/assets/play-${S.version}.js"></script>`)); }
-    if (S.missing(p)) return say(404, 'text/plain', 'gone');
+    if (S.missing(p)) { a.writeHead(404, { 'content-type': 'text/plain', 'cache-control': 'public, max-age=86400' }); return a.end('gone'); }
     if (p === `/assets/play-${S.version}.js`) return say(200, 'text/javascript', GAME);
     return p in FILES ? say(200, 'text/javascript', FILES[p]) : say(404, 'text/plain', 'none');
   });
@@ -44,19 +44,23 @@ export default async function updated() {
     const ev = async (expression) => (await c('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }))?.result?.value;
     const until = async (what, seconds) => { for (let i = 0; i < seconds * 10; i++) { if (await ev(what)) return true; await wait(100); } return false; };
     const open = async (missing) => { S.pages = 0; S.missing = missing; await c('Page.navigate', { url: 'about:blank' }); await c('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/play.html?hour=13` }); };
-    await c('Page.enable');
+    await c('Page.enable'); await c('Network.enable');
 
-    for (const [name, file] of [['main script', '/assets/play-a.js'], ['imported file', '/assets/chunk.js'], ['worker', '/assets/worker.js'], ['download', '/data/file.bin']]) {
-      let left = 1;
+    for (const [name, file, times, pages] of [['main script', '/assets/play-a.js', 1, 2], ['main script, for a while', '/assets/play-a.js', 3, 2], ['imported file', '/assets/chunk.js', 1, 2], ['worker', '/assets/worker.js', 1, 2], ['download', '/data/file.bin', 2, 1]]) {
+      await c('Network.clearBrowserCache'); let left = times;
       await open((p) => p === file && left-- > 0);
-      assert.ok(await until('!!window.G', 10), `${name} gone once: the page never recovered`);
-      assert.equal(S.pages, 2, `${name} gone once: fetched anew ${S.pages - 1} times`);
+      assert.ok(await until('!!window.G', 15), `${name} gone: the page never recovered`);
+      assert.equal(S.pages, pages, `${name} gone: fetched anew ${S.pages - 1} times`);
       assert.match(await ev('location.search'), /hour=13/, 'what the address asked for is lost');
     }
+    const said = (what) => `!document.getElementById("loading-trouble").hidden && /${what}/.test(document.getElementById("loading-trouble").textContent)`;
     await open((p) => p === '/assets/play-a.js');
-    assert.ok(await until('!document.getElementById("loading-trouble").hidden && /did not arrive/.test(document.getElementById("loading-trouble").textContent)', 25), 'a script that never comes: no message');
-    const pages = S.pages; await wait(2500);
-    assert.equal(pages, 4, `a script that never comes: ${pages} pages`); assert.equal(S.pages, pages, 'it goes on for ever');
+    assert.ok(await until(said('did not arrive'), 40), 'a script that never comes: no message');
+    assert.equal(S.pages, 1, 'a script that never comes: this page with its message is left for one that is no better');
+    await c('Network.clearBrowserCache'); await open((p) => p === '/assets/worker.js');
+    assert.ok(await until(said('could not start: worker'), 40), 'a worker that never comes: no end');
+    assert.equal(S.pages, 4, `a worker that never comes: ${S.pages} pages`); await wait(1500); assert.equal(S.pages, 4, 'it goes on for ever');
+    await c('Network.clearBrowserCache');
 
     const seen = '!document.getElementById("updated").hidden';
     await open((p) => p === '/assets/late.js');
