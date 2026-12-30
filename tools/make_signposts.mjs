@@ -12,8 +12,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { STOPS } from '../src/transit-data.js';
-import { NAMES } from '../src/overview-places.js';
 import { findWay } from '../src/overview-way.js';
 import { metres, minutes } from '../src/walk-times.js';
 import { POSTS } from '../src/furniture/fingerposts-data.js';
@@ -51,7 +49,7 @@ export function room(w, x, z, more = []) {
     const a = Math.abs((x - r.x) * r.nz - (z - r.z) * r.nx), b = (x - r.x) * r.nx + (z - r.z) * r.nz; if (a < r.half + (r.flare ?? 0) + 0.5 && Math.abs(b) < (r.depth ?? 2) + 1.2) return 'a ramp';
   }
   for (const e of net.walk.edges) { const a = net.walk.nodes[e.a], b = net.walk.nodes[e.b]; if (segment(x, z, a.x, a.z, b.x, b.z) < 1) return 'a walking line'; }
-  if (near(w.trees.trees, 1.9)) return 'a tree and its pit';
+  if (near(w.trees.trees, 1.3, (t) => ({ x: t.x, z: t.z, r: Math.max(0.6, t.w / 2) }))) return 'a tree, its pit and its leaves';
   for (let i = 0; i < w.lamps.length; i += 4) if (hyp(w.lamps[i] - x, w.lamps[i + 1] - z) < 1.5) return 'a lamp';
   if (near([...w.hardware.poles, ...w.hardware.posts], 1.5)) return 'a signal';
   const own = w.items.filter((it) => it.t !== 'fingerpost');
@@ -127,6 +125,5 @@ ${posts.map((p) => `  { id: '${p.id}', x: ${p.x}, z: ${p.z}, arms: [${p.arms.map
 `;
   const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/furniture/fingerposts-data.js'), same = fs.readFileSync(file, 'utf8') === text;
   if (process.argv.includes('--check')) { console.log(same ? 'as it is' : `would change (${old.length} posts now)`); if (!same) process.exitCode = 1; } else if (!process.exitCode) fs.writeFileSync(file, text);
-  void NAMES; void STOPS;
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) { await main(); process.exit(process.exitCode ?? 0); }
