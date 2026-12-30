@@ -1,6 +1,6 @@
 // Every effect of the game, made from noise, struck bodies and tones: nothing is recorded, nothing is taken from anywhere.
 // name -> { x: [variants], loop }. Which one sounds when: src/sound-rules.js, docs/sound.md.
-import { SR, TAU, add, babble, band, brown, buf, ease, gate, gen, high, hit, loop, low, mix, pink, ring, rng, rmsOf, room, scale, shape, soft, struck, toPeak, tone, voice, white } from './dsp.mjs';
+import { SR, TAU, add, babble, band, brown, buf, ease, gate, gen, high, hit, loop, low, mix, pink, ring, rng, rmsOf, room, scale, shape, soft, struck, toPeak, tone, voice, wander, white } from './dsp.mjs';
 
 const E = {};
 let seed = 1;
@@ -69,8 +69,8 @@ on('car_run', engine(2, 62, { body: 330, dirt: 0.3 }), 0.13);
 on('car_electric', loop(2, (s) => mix(s, [tone(s, 310, [1, 0.3, 0.2]), 0, 0.3], [tone(s, 466, [1]), 0, 0.12], [band(pink(s, R()), 900, 0.7), 0, 0.3]), 0.1), 0.09);
 on('diesel_idle', engine(2.4, 15, { cyl: 6, body: 130, dirt: 0.5, tick: 0.22 }), 0.13);
 on('diesel_run', engine(2.4, 40, { cyl: 6, body: 240, dirt: 0.7, tick: 0.16 }), 0.14);
-on('tyre_dry', loop(3, (s) => mix(s, [band(pink(s, R()), 850, 0.5), 0, 1], [low(brown(s, R()), 180), 0, 0.5])), 0.13);
-on('tyre_wet', loop(3, (s) => mix(s, [high(white(s, R()), 2200, 0.6), 0, 0.5], [band(pink(s, R()), 1500, 0.5), 0, 0.8])), 0.13);
+on('tyre_dry', loop(6.5, (s) => mix(s, [band(pink(s, R()), 850, 0.5), 0, 1], [low(brown(s, R()), 180), 0, 0.5])), 0.13);
+on('tyre_wet', loop(5.5, (s) => mix(s, [high(white(s, R()), 2200, 0.6), 0, 0.5], [band(pink(s, R()), 1500, 0.5), 0, 0.8])), 0.13);
 once('car_open', 2, (r) => mix(0.6, [latch(r, 950)], [struck(0.2, [[140, 0.03, 0.7], [390, 0.02, 0.4]]), 0.03, 0.6], [shape(low(pink(0.4, r), 700), gate(0.4, 0.08, 0.25)), 0.05, 0.25]));
 once('car_close', 2, (r) => mix(0.6, [struck(0.45, [[62, 0.07, 1], [108, 0.06, 0.8], [215, 0.03, 0.4], [640, 0.02, 0.15]]), 0.03], [shape(low(pink(0.2, r), 1400), hit(0.001, 0.02)), 0.03, 0.6], [latch(r, 1050, 0.3), 0.05]));
 once('car_start', 1, (r) => mix(1.3, [shape(band(ring(0.65, (put) => { for (let i = 0; i < 9; i++) put(i * 0.072, shape(band(white(0.07, r), 700, 1.1), hit(0.012, 0.02))); }), 800, 0.6), gate(0.65, 0.03, 0.08)), 0, 0.9], [shape(tone(0.65, (t) => 210 + 30 * Math.sin(t * 87), [1, 0.6, 0.5, 0.3]), gate(0.65, 0.03, 0.06)), 0, 0.22], [shape(engine(0.7, 44, { body: 300, dirt: 0.4 }), gate(0.7, 0.06, 0.35)), 0.58, 0.9]));
@@ -95,8 +95,8 @@ once('walk_tick', 1, () => struck(0.06, [[1230, 0.009, 0.8], [2460, 0.005, 0.35]
 once('walk_wait', 1, () => struck(0.09, [[820, 0.014, 0.8], [1640, 0.007, 0.2]]), 0.6);
 
 // ---- in the air ---------------------------------------------------------------------------------------------------------------
-on('wind_fly', loop(5, (s) => { const r = R(), a = r() * 6, x = pink(s, r); return mix(s, [filt2(x, (t) => 520 + 190 * Math.sin(t * 1.9 + a) + 120 * Math.sin(t * 4.7), 1.1)], [high(white(s, R()), 3800), 0, 0.035]); }, 0.8), 0.14);
-on('wind_fast', loop(3.5, (s) => mix(s, [filt2(pink(s, R()), (t) => 1250 + 300 * Math.sin(t * 3.1), 0.8)], [low(brown(s, R()), 150), 0, 1.4], [high(white(s, R()), 3000), 0, 0.09]), 0.6), 0.15);
+on('wind_fly', loop(11, (s) => { const r = R(), x = pink(s, r); return mix(s, [filt2(x, wander(s, r, 380, 740, 1.6), 0.8)], [high(white(s, R()), 3800), 0, 0.035]); }, 0.8), 0.14);
+on('wind_fast', loop(8, (s) => mix(s, [filt2(pink(s, R()), wander(s, R(), 1000, 1500), 0.7)], [low(brown(s, R()), 150), 0, 1.4], [high(white(s, R()), 3000), 0, 0.09]), 0.6), 0.15);
 function filt2(x, f, q) { return band(x, f, q); }
 once('fly_up', 1, (r) => shape(mix(1.3, [band(pink(1.3, r), (t) => 260 + 1500 * ease(t / 0.8), 1.1)], [shape(low(brown(1.3, r), 160), hit(0.01, 0.18)), 0, 2]), gate(1.3, 0.05, 0.75)));
 once('fly_burst', 1, (r) => mix(1.7, [shape(low(brown(1.6, r), 130), hit(0.012, 0.35)), 0, 2.4], [shape(band(pink(1.6, r), (t) => 2100 - 1200 * ease(t / 1.2), 0.8), (t) => ease(t / 0.05) * Math.exp(-t / 0.42)), 0, 0.9], [tone(1.2, (t) => 95 - 40 * t).map((v, i) => v * Math.exp(-i / SR / 0.25)), 0, 0.5]));
@@ -104,10 +104,10 @@ once('fly_turn', 2, (r) => shape(band(pink(0.8, r), (t) => 700 + 900 * Math.sin(
 once('cheat', 1, (r) => mix(2.1, ...[[349.2, 0], [440, 0.1], [523.3, 0.2], [698.5, 0.3], [880, 0.44]].map(([f, at]) => [gen(1.5, (t) => (Math.sin(TAU * f * t) + 0.2 * Math.sin(TAU * 2 * f * t) * Math.exp(-t / 0.15)) * ease(t / 0.014) * Math.exp(-t / 0.34)), at, 0.8]), [shape(high(white(1.3, r), 5200), (t) => ease(t / 0.35) * Math.exp(-t / 0.4)), 0.15, 0.05]));
 
 // ---- outdoors ---------------------------------------------------------------------------------------------------------------
-on('air', loop(5, (s) => mix(s, [low(brown(s, R()), 240), 0, 1.4], [band(pink(s, R()), (t) => 480 + 130 * Math.sin(t * 1.3), 0.6), 0, 0.35]), 1), 0.12); // the town far off
-on('leaves', loop(4, (s) => { const r = R(), a = r() * 6; return shape(band(pink(s, r), 3300, 0.5), (t) => 0.55 + 0.3 * Math.sin(t * 1.57 + a) + 0.15 * Math.sin(t * 4.1)); }, 0.8), 0.09);
-on('river', loop(4.5, (s) => { const r = R(), y = mix(s, [band(pink(s, r), 520, 0.6), 0, 0.7]); for (let i = 0; i < 90; i++) { const f = 420 + r() * 900, l = 0.05 + r() * 0.09; add(y, shape(tone(l, (t) => f * (1 + 2.2 * t)), gate(l, 0.01, 0.04)), r() * (s - 0.2), 0.05 + r() * 0.09); } return y; }, 0.7), 0.1);
-on('fountain', loop(3, (s) => { const r = R(), y = mix(s, [high(pink(s, r), 900), 0, 0.9]); for (let i = 0; i < 160; i++) { const f = 900 + r() * 1900; add(y, shape(tone(0.03, f), hit(0.002, 0.008)), r() * (s - 0.1), 0.2 * r()); } return y; }), 0.11);
+on('air', loop(12, (s) => mix(s, [low(brown(s, R()), 240), 0, 1], [band(pink(s, R()), wander(s, R(), 420, 760, 2), 0.6), 0, 0.5]), 1), 0.12); // soft air round one
+on('leaves', loop(10, (s) => { const r = R(); return shape(band(pink(s, r), wander(s, r, 2700, 4100, 1.5), 0.5), wander(s, r, 0.45, 1, 1.1)); }, 0.8), 0.09);
+on('river', loop(10, (s) => { const r = R(), y = mix(s, [band(pink(s, r), 520, 0.6), 0, 0.7]); for (let i = 0; i < 200; i++) { const f = 420 + r() * 900, l = 0.05 + r() * 0.09; add(y, shape(tone(l, (t) => f * (1 + 2.2 * t)), gate(l, 0.01, 0.04)), r() * (s - 0.2), 0.05 + r() * 0.09); } return y; }, 0.7), 0.1);
+on('fountain', loop(7, (s) => { const r = R(), y = mix(s, [high(pink(s, r), 900), 0, 0.9]); for (let i = 0; i < 370; i++) { const f = 900 + r() * 1900; add(y, shape(tone(0.03, f), hit(0.002, 0.008)), r() * (s - 0.1), 0.2 * r()); } return y; }), 0.11);
 const chirp = (f0, f1, l, wob = 0, rate = 0) => shape(tone(l, (t) => f0 + (f1 - f0) * (t / l) + wob * Math.sin(TAU * rate * t), [1, 0.08]), gate(l, 0.008, 0.03));
 once('bird', 7, (r, i) => { // seven small birds, none of them a particular one
   const y = buf(1.7), n = [5, 3, 8, 2, 6, 4, 10][i]; let t = 0.02;
@@ -117,23 +117,21 @@ once('bird', 7, (r, i) => { // seven small birds, none of them a particular one
 once('wings', 2, (r) => { const y = buf(1.1); for (let i = 0, t = 0; i < 9; i++) { add(y, shape(band(pink(0.09, r), 1100, 0.8), hit(0.014, 0.022)), t, 1 - i * 0.09); t += 0.075 + i * 0.006; } return y; });
 once('goose', 2, (r, i) => mix(0.5, [shape(band(tone(0.24, (t) => 430 + 190 * Math.sin((t / 0.24) * 2.6), [0.5, 1, 0.9, 0.7, 0.5, 0.3]), 1150, 1.5), gate(0.24, 0.02, 0.08))], i ? [shape(band(tone(0.16, 520, [0.5, 1, 0.8, 0.6, 0.4]), 1250, 1.5), gate(0.16, 0.015, 0.06)), 0.28, 0.8] : [buf(0.1)]), 0.65);
 once('squirrel', 1, (r) => { const y = buf(1); for (let i = 0; i < 6; i++) add(y, shape(band(tone(0.06, (t) => 2600 - 9000 * t, [1, 0.7, 0.5]), 2500, 1.4), hit(0.003, 0.018)), i * 0.14 + r() * 0.02, 1 - i * 0.08); return y; }, 0.6);
-on('crickets', ring(3, (put) => { const r = R(); for (const [f, n, l] of [[4450, 5, 0.7], [4120, 4, 0.5], [4780, 7, 0.45]]) for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) put((i * 3) / n + k * 0.034 + f / 9000, shape(tone(0.024, f, [1, 0.1]), gate(0.024, 0.006, 0.01)), l * (0.85 + r() * 0.15)); }), 0.07);
+on('crickets', ring(9, (put) => { const r = R(); for (const [f, n, l] of [[4450, 13, 0.7], [4120, 10, 0.5], [4780, 17, 0.45]]) for (let i = 0; i < n; i++) if (r() < 0.8) for (let k = 0, o = (r() - 0.5) * 0.5; k < 3; k++) put(((i * 9) / n + o + k * 0.034 + f / 9000 + 9) % 9, shape(tone(0.024, f, [1, 0.1]), gate(0.024, 0.006, 0.01)), l * (0.85 + r() * 0.15)); }), 0.07);
 once('splash', 2, (r) => { const y = mix(0.8, [shape(band(pink(0.7, r), 1400, 0.6), hit(0.012, 0.11))]); for (let i = 0; i < 14; i++) { const f = 500 + r() * 1300; add(y, shape(tone(0.05, (t) => f * (1 + 4 * t)), gate(0.05, 0.005, 0.02)), 0.05 + r() * 0.5, 0.2 * r()); } return y; });
 
 // ---- people --------------------------------------------------------------------------------------------------------------------
-once('talk', 5, (r, i) => babble([1.2, 0.9, 1.5, 1.05, 0.7][i], 150, r, i === 1 || i === 4)); // slower: a deeper voice, quicker: a higher one
-once('laugh', 2, (r, i) => { const y = buf(1.2); for (let k = 0, t = 0.02; k < 5 + i; k++) { const f = 235 - k * 11; add(y, shape(band(white(0.05, r), 1500, 0.8), gate(0.05, 0.01, 0.03)), t - 0.03, 0.12); add(y, shape(voice(0.11, (q) => f * (1 - q), i ? 'ae' : 'aa', r, 0.4), gate(0.11, 0.015, 0.05)), t, 1 - k * 0.12); t += 0.165; } return y; });
+once('talk', 5, (r, i) => babble([1.2, 0.9, 1.5, 1.05, 0.7][i], [285, 330, 265, 305, 350][i], r, i === 1 || i === 4)); // light and high, each another (owner, 30 December 2026: the low ones were creepy)
+once('laugh', 2, (r, i) => { const y = buf(1.2); for (let k = 0, t = 0.02; k < 5 + i; k++) { const f = (i ? 430 : 370) - k * 9 + (k % 2) * 25; add(y, shape(voice(0.1, (q) => f * (1.06 - 1.2 * q), i ? 'ie' : 'ae', r, 0.1), gate(0.1, 0.01, 0.045)), t, 1 - k * 0.12); t += 0.125 + r() * 0.03; } return y; });
 once('breath', 2, (r, i) => shape(band(pink(0.55, r), i ? 900 : 1500, 0.9), (t) => Math.sin((t / 0.55) * Math.PI) ** 1.5), 0.6);
-const chatter = (s, n, r, cut) => low(ring(s, (put) => { for (let i = 0; i < n; i++) { const l = 0.8 + r() * 1.6; put(r() * s, babble(l, 95 + r() * 135, r, r() < 0.3), 0.3 + r() * 0.7); } }), cut);
-on('murmur', chatter(6, 16, R(), 1900), 0.11);
-on('crowd', (() => { const r = R(); return low(ring(5, (put) => { for (let i = 0; i < 60; i++) put(r() * 5, babble(0.8 + r() * 1.4, 100 + r() * 150, r), 0.3 + r() * 0.5); put(0, loop(5, (s) => band(pink(s, r), 700, 0.6)), 1.4); }), 2600); })(), 0.13);
-once('cheer', 2, (r, i) => { const s = i ? 1.6 : 3, y = buf(s); for (let k = 0; k < (i ? 14 : 34); k++) { const f = 170 + r() * 230, l = s * (0.5 + r() * 0.3), v = 'aeo'[Math.floor(r() * 3)]; add(y, shape(voice(l, (t) => f * (1 + 0.25 * Math.sin((t / l) * 2.4)), v + v, r, 0.5), gate(l, 0.12, l * 0.5)), r() * s * 0.2, 0.4 + r() * 0.6); } add(y, shape(band(pink(s, r), 1500, 0.6), gate(s, 0.25, s * 0.6)), 0, 1.6); return y; });
+on('crowd', (() => { const r = R(); return low(ring(9, (put) => { for (let i = 0; i < 80; i++) put(r() * 9, babble(0.7 + r() * 1.2, 230 + r() * 190, r, r() < 0.3), 0.25 + r() * r() * 0.9); }), 5200); })(), 0.12); // (many clear voices, no hiss under them)
+once('cheer', 2, (r, i) => { const s = i ? 1.6 : 3, y = buf(s); for (let k = 0; k < (i ? 14 : 34); k++) { const f = 280 + r() * 260, l = s * (0.5 + r() * 0.3), v = 'aeo'[Math.floor(r() * 3)]; add(y, shape(voice(l, (t) => f * (1 + 0.25 * Math.sin((t / l) * 2.4)), v + v, r, 0.15), gate(l, 0.08, l * 0.5)), r() * s * 0.2, 0.4 + r() * 0.6); } add(y, shape(band(pink(s, r), 1900, 0.6), gate(s, 0.25, s * 0.6)), 0, 0.35); return y; });
 on('claps', ring(3, (put) => { const r = R(); for (let i = 0; i < 130; i++) put(r() * 3, shape(band(white(0.05, r), 900 + r() * 1500, 1.2), hit(0.0008, 0.007 + r() * 0.006)), 0.3 + r() * 0.7); }), 0.1);
 once('bark', 3, (r, i) => mix(0.35, [shape(band(tone(0.17, (t) => (i ? 360 : 300) + 330 * Math.sin((t / 0.17) * 2.8), [0.6, 1, 0.8, 0.7, 0.5, 0.4]), 900, 1), gate(0.17, 0.012, 0.09))], [shape(band(white(0.12, r), 1300, 1), hit(0.004, 0.03)), 0, 0.5]));
 
 // ---- rooms and machines --------------------------------------------------------------------------------------------------------
-on('room_quiet', loop(4, (s) => mix(s, [low(brown(s, R()), 170), 0, 1.2], [band(pink(s, R()), 420, 0.7), 0, 0.22]), 0.8), 0.09);
-on('room_air', loop(4, (s) => mix(s, [band(pink(s, R()), 330, 0.5), 0, 1], [high(pink(s, R()), 2500), 0, 0.1]), 0.8), 0.1); // vents of a large house
+on('room_quiet', loop(9, (s) => mix(s, [low(brown(s, R()), 170), 0, 1.2], [band(pink(s, R()), 420, 0.7), 0, 0.22]), 0.8), 0.09);
+on('room_air', loop(9, (s) => mix(s, [band(pink(s, R()), 330, 0.5), 0, 1], [high(pink(s, R()), 2500), 0, 0.1]), 0.8), 0.1); // vents of a large house
 on('hum', loop(2, (s) => mix(s, [tone(s, 60, [0.5, 1, 0.3, 0.5, 0.1, 0.25]), 0, 1], [band(pink(s, R()), 500, 0.8), 0, 0.5]), 0.1), 0.09);
 on('washer', ring(3, (put) => { put(0, loop(3, (s) => mix(s, [tone(s, 100, [1, 0.5, 0.4, 0.2]), 0, 0.16], [low(brown(s, R()), 400), 0, 1]))); const r = R(); for (const t of [0.1, 0.75, 1.6, 2.25]) put(t, shape(low(pink(0.6, r), 700), (q) => Math.sin((q / 0.6) * Math.PI) ** 2), 1.3); }), 0.11);
 on('treadmill', ring(1.4, (put) => { put(0, loop(1.4, (s) => mix(s, [tone(s, 150, [1, 0.6, 0.4, 0.3]), 0, 0.14], [band(pink(s, R()), 900, 0.6), 0, 0.5]), 0.2)); const r = R(); for (let i = 0; i < 4; i++) put(i * 0.35, low(step(r, { thump: 1.4, f: 70, hf: 900, d: 0.04 }), 900), 0.9); }), 0.11);
@@ -144,7 +142,7 @@ once('page', 3, (r) => shape(band(mix(0.45, [pink(0.45, r)], [white(0.45, r), 0,
 once('copier', 1, (r) => mix(2, [shape(tone(1.9, (t) => 140 + 60 * Math.sin(t * 6.6), [1, 0.5, 0.4, 0.3]), gate(1.9, 0.15, 0.3)), 0, 0.14], ...[0.3, 0.95, 1.6].map((at) => [shape(band(pink(0.3, r), 1900, 0.7), gate(0.3, 0.03, 0.12)), at, 0.6])));
 once('ball', 3, (r, i) => struck(0.3, [[88 + i * 9, 0.045, 1], [176, 0.03, 0.5], [620, 0.02, 0.18], [1240, 0.012, 0.1]]));
 once('clank', 3, (r) => mix(0.7, [struck(0.6, [[430 + r() * 90, 0.09, 0.5], [1130 + r() * 200, 0.08, 0.45], [2270, 0.05, 0.3], [3900, 0.03, 0.15], [90, 0.04, 0.7]], 0.0005)], [struck(0.3, [[520, 0.05, 0.5], [1460, 0.04, 0.35]]), 0.09 + r() * 0.03, 0.5]));
-on('pool', loop(4, (s) => { const r = R(), y = mix(s, [band(pink(s, r), 700, 0.5), 0, 0.5]); for (let i = 0; i < 30; i++) add(y, shape(band(pink(0.3, r), 900 + r() * 700, 0.8), hit(0.03, 0.06)), r() * (s - 0.4), 0.5 * r()); return room(y, 1.5, 0.5, 3000, 0).slice(0, y.length); }, 0.7), 0.1);
+on('pool', loop(8, (s) => { const r = R(), y = mix(s, [band(pink(s, r), 700, 0.5), 0, 0.5]); for (let i = 0; i < 60; i++) add(y, shape(band(pink(0.3, r), 900 + r() * 700, 0.8), hit(0.03, 0.06)), r() * (s - 0.4), 0.5 * r()); return room(y, 1.5, 0.5, 3000, 0).slice(0, y.length); }, 0.7), 0.1);
 on('fire', ring(3, (put) => { const r = R(); put(0, loop(3, (s) => low(brown(s, r), 300)), 1); for (let i = 0; i < 45; i++) put(r() * 3, shape(band(white(0.02, r), 1200 + r() * 3500, 1.5), hit(0.0005, 0.002 + r() * 0.004)), 0.5 * r()); }), 0.08);
 once('clock', 1, () => mix(0.1, [struck(0.08, [[2300, 0.006, 0.6], [880, 0.01, 0.4]])]), 0.5);
 once('whistle', 2, (r, i) => { const s = i ? 0.7 : 0.35; return room(shape(mix(s, [tone(s, (t) => 2850 + 130 * Math.sign(Math.sin(t * 230)), [1, 0.15])], [band(white(s, r), 2900, 3), 0, 0.3]), gate(s, 0.02, 0.05)), 0.8, 0.3); }, 0.6);

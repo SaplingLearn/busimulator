@@ -2,17 +2,17 @@
 import { BANK, FILES } from '../src/sound-bank.js';
 import { createEngine } from '../src/sound-engine.js';
 import { createMusic } from '../src/sound-music.js';
-import { DEFAULT, FULL, breeze, loudness, rush, rushRate, smooth } from '../src/sound-rules.js';
+import { DEFAULT, FULL, breeze, createWind, loudness, rush, rushRate, smooth, windy } from '../src/sound-rules.js';
 import { MOODS, gibberish, voiceOf } from '../src/sound-funny.js';
-import { gustAt } from '../src/wind.js';
+let W = createWind(), was = 0; // (one for the page, a new one for each piece that is worked out)
 
 const $ = (id) => document.getElementById(id), state = { hours: 13, wet: 0, mist: 0, inside: false, height: 0, speed: 0, music: DEFAULT.music, effects: DEFAULT.effects }, world = { hours: 13, wet: 0, mist: 0, gust: 1, air: 0, inside: false }, on = new Set();
 const SET = [['hours', 'Hour', 0, 24, 0.5], ['wet', 'Wet ground', 0, 1, 0.05], ['mist', 'Mist', 0, 1, 0.05], ['speed', 'Flying: speed, m/s', 0, 50, 1], ['height', 'Flying: height, m', 0, 120, 2], ['music', 'Music', 0, 1, 0.05], ['effects', 'Effects', 0, 1, 0.05], ['inside', 'Inside a building']];
 /** The same sums as in src/sound.js, for the switches here. */
 function look(E, M, t, s = state, wind = on.has('wind'), music = on.has('music')) {
-  world.hours = s.hours; world.wet = s.wet; world.mist = s.mist; world.inside = s.inside; world.gust = gustAt(t, 0); const flies = s.speed > 0 || s.height > 0; world.air = flies ? Math.min(1, 0.25 + 0.4 * smooth(4, 60, s.height) + 0.45 * smooth(8, 42, s.speed)) : 0;
+  world.hours = s.hours; world.wet = s.wet; world.mist = s.mist; world.inside = s.inside; const flies = s.speed > 0 || s.height > 0; if (t < was) W = createWind(); world.gust = 0.8 + 0.5 * W.update(Math.min(0.2, Math.max(0, t - was)), windy(s.wet), flies ? 1 : 0); was = t; world.air = flies ? Math.min(1, 0.25 + 0.4 * smooth(4, 60, s.height) + 0.45 * smooth(8, 42, s.speed)) : 0;
   E.level('music', music ? loudness(s.music) * FULL.music : 0); E.level('effects', loudness(s.effects) * FULL.effects); M.update(world); E.begin();
-  if (wind) { const k = smooth(17, 40, s.speed), w = breeze(world.gust, 0, 0, 0) * (s.inside ? 0.05 : 1); E.want('wind', 'air', w, 0.8 + 0.18 * world.gust, 0, s.inside ? 500 : 2500 + 2600 * world.gust); if (flies) { E.want('rush', 'wind_fly', rush(s.speed, s.height) * (1 - 0.45 * k), rushRate(s.speed)); E.want('rush2', 'wind_fast', FULL.fast * k, 0.8 + s.speed * 0.007); } }
+  if (wind) { const k = smooth(17, 40, s.speed), w = breeze(W.blow, 0, 0, 0) * (s.inside ? 0.05 : 1); E.want('wind', 'air', w, 0.95 + 0.12 * W.tone, 0, s.inside ? 500 : 2600 + 1400 * W.tone); if (flies) { E.want('rush', 'wind_fly', rush(s.speed, s.height) * (1 - 0.45 * k), rushRate(s.speed)); E.want('rush2', 'wind_fast', FULL.fast * k, 0.8 + s.speed * 0.007); } }
   for (const n of on) if (BANK[n]) E.want(n, n, 0.6); E.end();
 }
 let E = null, M = null;
