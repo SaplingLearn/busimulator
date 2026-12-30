@@ -9,10 +9,13 @@
 const BUILT = typeof __FILE_NAMES__ !== 'undefined', PAUSE = 4000, AGAIN = 30_000; // ms: before one looks, and before one looks once more
 const wait = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
 let reload = null, looking = false;
+// The scripts of the workers: the browser may have kept that one was not there, and does not reliably list it among what failed. play.html asks for them past its store.
+const workers = [];
+if (BUILT && typeof document !== 'undefined' && typeof Worker !== 'undefined') globalThis.Worker = class extends Worker { constructor(url, how) { super(url, how); workers.push(String(url)); } };
 
 export function gone(what) {
   if (!BUILT || typeof document === 'undefined') return false;
-  if (!reload) return Boolean(window.__trouble?.anew(what));
+  if (!reload) return Boolean(window.__trouble?.anew(what, workers));
   look(what);
   return false;
 }

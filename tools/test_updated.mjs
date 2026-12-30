@@ -14,7 +14,7 @@ import { spawn } from 'node:child_process';
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const PAGE = fs.readFileSync('play.html', 'utf8'), MAIN = '<script type="module" src="/src/main.js"></script>';
 const GAME = `import './chunk.js'; import '/src/file-names.js'; import { gone, playingNow } from '/src/updated.js';
-await new Promise((ok, no) => { const w = new Worker('/assets/worker.js', { type: 'module' }); w.onmessage = ok; w.onerror = (e) => { if (!(!e.message && gone('worker'))) no(new Error('worker: ' + e.message)); }; });
+await new Promise((ok, no) => { performance.clearResourceTimings(); performance.setResourceTimingBufferSize(0); const w = new Worker('/assets/worker.js', { type: 'module' }); w.onmessage = ok; w.onerror = (e) => { if (!(!e.message && gone('worker'))) no(new Error('worker: ' + e.message)); }; });
 const r = await fetch('/data/file.bin'); if (!r.ok) throw new Error('file.bin');
 window.G = { reloads: 0, late: () => import('/assets/late.js').catch(() => gone('late.js')) };
 playingNow(() => { G.reloads++; }); __trouble.over = true; __trouble.hide();`;

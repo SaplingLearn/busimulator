@@ -326,7 +326,7 @@
         const T = { mine: false, dead: false, over: false, coming: false, lost: '', show(text) { if (T.coming) return; box.firstElementChild.textContent = text; box.hidden = false; }, hide() { box.hidden = true; },
           // A file of the game answered 404: the site was updated under this page (src/updated.js). The page is fetched anew under another address, at most three times:
           // the address counts, so it cannot go on for ever, whatever the browser forgets. false: that was all.
-          anew(what) {
+          anew(what, workers = []) {
             if (T.over) return false; if (T.coming) return true;
             const to = new URL(location.href), n = Number(to.searchParams.get('anew')) || 0; if (n >= 3) return false;
             console.warn('[updated] ' + what + ' is gone: the page is fetched anew'); to.searchParams.set('anew', n + 1);
@@ -339,7 +339,7 @@
               for (let i = 0; i < 5; i++, await rest(3000)) try {
                 const r = await past(to); if (!r.ok) continue;
                 const names = [...new DOMParser().parseFromString(await r.text(), 'text/html').querySelectorAll('script[src], link[rel=modulepreload], link[rel=stylesheet]')].map((e) => new URL(e.getAttribute('src') || e.getAttribute('href'), to).href);
-                const failed = performance.getEntriesByType('resource').filter((e) => e.responseStatus >= 400 && e.name.startsWith(location.origin)).map((e) => e.name);
+                const failed = performance.getEntriesByType('resource').filter((e) => e.responseStatus >= 400 && e.name.startsWith(location.origin)).map((e) => e.name).concat(workers);
                 await Promise.all(failed.map((u) => past(u).catch(() => 0)));
                 if ((await Promise.all(names.map(past))).every((a) => a.ok)) return location.replace(to);
               } catch { /* no line: again */ }
