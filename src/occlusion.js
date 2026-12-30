@@ -433,15 +433,20 @@ export async function createOccluders(ctx) {
   }
 
   /** count boxes (6 floats each from sub[o]; empty ones have min > max): each one either
-   *  outside the camera frustum or hidden? */
-  function boxesHidden(sub, o, count) {
+   *  outside the camera frustum or hidden? witness[s]: the one that was in sight the last time, asked about first. */
+  function boxesHidden(sub, o, count, witness, s) {
     for (let k = 0; k < count; k++) {
       const q = o + k * 6;
       if (sub[q] > sub[q + 3]) continue;
       if (outsideFrustum(sub, q)) continue;
-      if (!rectHidden(sub, q)) return false;
+      if (!rectHidden(sub, q)) { witness[s] = k; return false; }
     }
     return true;
+  }
+
+  /** Is that one still in sight? Then neither the whole nor all the others need be looked at. */
+  function inSight(sub, q) {
+    return sub[q] <= sub[q + 3] && !outsideFrustum(sub, q) && !rectHidden(sub, q);
   }
 
   // box: 6 numbers at b[o] (min x y z, max x y z)
@@ -497,6 +502,7 @@ export async function createOccluders(ctx) {
     update,
     boxHidden,
     boxesHidden,
+    inSight,
     sphereHidden,
     stats,
     /** for debugging: why a box is not hidden: [rect x0 y0 x1 y1, zmin, worst buffer value] */
@@ -523,5 +529,5 @@ export async function createOccluders(ctx) {
 }
 
 function disabled() {
-  return { enabled: false, wallCount: 0, update() {}, boxHidden() { return false; }, boxesHidden() { return false; }, sphereHidden() { return false; }, stats: { walls: 0, ms: 0 }, buffer: () => null };
+  return { enabled: false, wallCount: 0, update() {}, boxHidden() { return false; }, boxesHidden() { return false; }, inSight() { return true; }, sphereHidden() { return false; }, stats: { walls: 0, ms: 0 }, buffer: () => null };
 }

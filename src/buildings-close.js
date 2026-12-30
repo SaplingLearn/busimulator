@@ -334,7 +334,7 @@ export class CloseTier extends THREE.Group {
     this.chunks = {
       count: n, box: pack.box, sub: null, tris,
       near: new Float32Array(n), far: new Float32Array(n).fill(far), kind: new Array(n).fill(kind),
-      occluder: new Uint8Array(n), main: new Uint8Array(n).fill(1), shadow: new Uint8Array(n), managed: false, camera: null,
+      occluder: new Uint8Array(n), main: new Uint8Array(n).fill(1), shadow: new Uint8Array(n), managed: false, bands: 0, camera: null,
     };
     this.isCellTable = true; // findChunkedBatches (chunks.js)
 
