@@ -521,9 +521,16 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     if (tgt.next.length === 0 && !tgt.isSink) w *= 0.05;
     return w;
   }
-  let W_TYPE = 0;
+  let W_TYPE = 0, W_CAR = 0;
+  /** Does way `id` lead i back to a junction he goes through on his path? Then he drives round a block of short lanes to where he
+   *  came from: nobody does, and with others on their way in such a ring stands still for good, each waiting for the room of the next. */
+  function leadsBack(i, id) {
+    const c = lanes[id], n = c.kind === 'connector' ? lanes[c.next[0]] : c; if (!n) return false;
+    for (let k = 0, o = i * P; k < plen[i]; k++) { const l = lanes[path[o + k]]; if (l.kind !== 'connector' && l.from === n.to) return true; }
+    return false;
+  }
   function typedWeight(id) {
-    const w = laneWeight(id) * (W_TYPE >= PICKUP && deadEnd[id] ? 1e-4 : 1), narrow = lanes[id].width < T.wideOnly ? 0 : 1;
+    const w = laneWeight(id) * (leadsBack(W_CAR, id) ? 1e-3 : 1) * (W_TYPE >= PICKUP && deadEnd[id] ? 1e-4 : 1), narrow = lanes[id].width < T.wideOnly ? 0 : 1;
     if (W_TYPE >= BUS) return (lanes[id].bus ? 1 : 0.02) * Math.max(0.001, w) * (narrow || 1e-6);
     return W_TYPE >= 4 ? w * (narrow || 1e-6) : w; // (never 0: if all ways on are narrow, one of them and not a closed one)
   }
@@ -531,7 +538,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     const nx = lanes[from].next;
     if (nx.length === 0) return -1;
     if (nx.length === 1) return nx[0];
-    W_TYPE = type[i];
+    W_TYPE = type[i]; W_CAR = i;
     return pickWeighted(nx, typedWeight);
   }
   function extendPath(i) {

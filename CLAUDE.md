@@ -242,8 +242,8 @@ seem to hang in mid-air (that was the "floating frames" once reported at Theolog
 
 - What a scan of the whole map found and nobody has mended yet: the end of `docs/map-scan.md`.
 - Some junctions still jam at rush hour now and then (stuck cars are removed out of sight). `tools/test_traffic.mjs 10 seed=1..7`,
-  27 December 2026, ten minutes each at Marsh Plaza, the BU Bridge, Kenmore and at night: 38 cars removed in all seven runs, one
-  stood over two minutes (118 and 8 before nobody waited any more for the car behind him). With some seeds the bus check of the
+  30 December 2026, ten minutes each at Marsh Plaza, the BU Bridge, Kenmore and at night: 6 cars removed in all seven runs, none
+  stood over two minutes (58 and 9 before nobody drove round a block of short lanes back to where he came from: `leadsBack`). With some seeds the bus check of the
   thinned-out traffic at St Mary's St fails (seed 1). Packard's Corner (about 130 at 17:30) was not measured again.
 - Triangles at the high preset, the most in any frame while the game runs, once `keepBudget` has settled (headless, software
   drawing at 2 pictures a second): Kenmore at 18:00 422,000, the student union 429,000, Packard's Corner 421,000, Blandford
