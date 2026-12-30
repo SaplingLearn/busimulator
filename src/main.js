@@ -1,8 +1,9 @@
 // Scene setup, the low-resolution render pass, the frame loop and the on-screen stats.
 import * as THREE from 'three';
+import { changeShaderLevel, levelOf, setShaderLevel } from './shader-level.js'; // before everything that makes a material
 import { toWorld } from './frame.js';
 import { loadBuildings } from './buildings.js';
-import { setSurfaceQuality } from './building-surface.js';
+import { surfaceUniforms } from './building-surface.js';
 import { bindLookSky, lookUniforms, setLookQuality, softSun, toneBlit } from './look.js';
 import { createPicture } from './picture.js';
 import { createWeather } from './weather.js';
@@ -18,7 +19,10 @@ import { transitClock } from './transit.js';
 import { startFirst, startRest } from './world-start.js';
 import { setBreath } from './baked.js';
 import { createLoading } from './loading.js';
+import './ui.css'; // docs/ui.md
 import { createMenu } from './menu.js';
+import { createSoundSettings } from './sound-settings.js';
+import { cameBack, comeBack, keptIndices, letGo, letGoPixels, watchUploads } from './let-go.js';
 import { createPassport } from './passport.js';
 import { createPassportBook } from './passport-book.js';
 import { createOverview } from './overview.js';
@@ -100,12 +104,14 @@ const params = new URLSearchParams(location.search);
 // listener for keys comes before everybody else's. A picture, a measurement or a debug view needs no click.
 const unasked = ['view', 't', 'bench', 'debug'].some((k) => params.has(k));
 const menu = unasked ? null : createMenu(params);
+const soundSettings = unasked ? null : createSoundSettings();
 const screen = createLoading({
   canvas, auto: unasked,
   ahead: params.has('streetsFile') ? [] : ['models/streets-close.bin'], // by far the biggest, and asked for last
 });
 const stage = (name) => { mark(name); screen.done(name); };
 
+watchUploads();
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.info.autoReset = false;
 standInForMultiDraw(renderer);
@@ -137,6 +143,7 @@ const quality = {
   get preset() { return QUALITY[this.name]; },
   get pixels() { return this.pixelOverride || this.preset.pixels; },
 };
+setShaderLevel(levelOf(quality.name)); // before the first shader is asked for
 // Less is drawn while pictures come unevenly (src/steady.js), whatever the preset: ?steady=0 leaves that out.
 const steady = Number(params.get('fps') ?? 60) > 0 && !params.has('bench') && params.get('steady') !== '0'
   ? createSteady({ most: Number(params.get('fps') ?? 60), halve: () => quality.source !== 'auto' || quality.name === 'low' }) : null;
@@ -232,7 +239,8 @@ function growSurfaces() { // the surfaces of the street, made by the graphics ca
   needRelief();
 }
 growSurfaces();
-canvas.addEventListener('webglcontextrestored', () => { relief = null; growSurfaces(); dayNight.clouds.again(); systems.forest?.again(); }); // what is drawn only once was on the card alone, and is gone with it
+let gone = false; // the arrays of the fixed world (src/let-go.js)
+canvas.addEventListener('webglcontextrestored', () => { if (gone) { comeBack(ctx.player); return; } relief = null; growSurfaces(); dayNight.clouds.again(); systems.forest?.again(); }); // what is drawn only once was on the card alone, and is gone with it
 const cooledDown = warmUp(renderer, camera, scene, target);
 picture.ask(); ao.ask();
 renderer.setRenderTarget(null);
@@ -247,6 +255,8 @@ const player = ctx.player = createPlayer({ scene, camera, domElement: canvas, co
 createCheat({ player });
 player.setBodies((x, z, r) => ctx.obstacles.blocked(x, z, r, KIND.player, player.position.y) >= 0); // (no parked bike is rolled out into a car)
 player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
+/** What the menu's "Progress" opens; returns what is open: { isOpen }. */
+function openProgress() { book.open(); return book; }
 // what the player collects on the campus, and the book that shows it (B). A picture with a fixed camera has neither and keeps nothing.
 const passport = ctx.passport = createPassport({ clock: ctx.clock, events: EVENTS, storage: unasked ? null : undefined });
 const book = unasked ? null : createPassportBook({ passport, player, clock: ctx.clock, errands: ERRANDS, ready: () => playing });
@@ -363,7 +373,6 @@ function keepBudget() {
 }
 function applyQuality() {
   const q = quality.preset;
-  setSurfaceQuality(quality.name);
   setLookQuality(quality.name);
   needRelief();
   systems.forest?.setQuality(quality.name, q.budget);
@@ -390,6 +399,8 @@ function setQuality(name, explicit) {
   steady?.reset(); if (steady) steady.changed = false;
   resize();
   applyQuality();
+  const compile = (o) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile(o, camera, scene); renderer.setRenderTarget(was); };
+  changeShaderLevel(levelOf(name), renderer, [[scene, compile], ...(systems.interiors?.shaderSteps() ?? [])]); // the pictures go on with the old ones until the driver has the new ones ready
 }
 /** Fewer or more pixels, details nearer or further: what src/steady.js decided. Before a picture, never after: resize() empties the canvas. */
 function keepSteady() { steady.changed = false; resize(); setReach(reach); }
@@ -519,6 +530,7 @@ function tick(now) {
   systems.streetFurniture?.update(dt, ctx);
   systems.parkedBikes?.update(dt, ctx);
   systems.birds?.update(dt, ctx);
+  systems.sound?.update(dt); // last: it listens to all the others
 
   bench?.beforeDraw();
   renderer.info.reset();
@@ -573,19 +585,33 @@ function autoStep() {
 window.__sim = { get interiors() { return systems.interiors; }, steady, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, passport, book, overview, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
 menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality, setQuality, camera, moved: () => ctx.focus.copy(player.position) }); // what was chosen meanwhile is done before the streets fill
+{ // where the player stood when the graphics were taken away
+  const back = cameBack();
+  if (back) { const free = collision.forPlayer.findFree(back.x, back.z, player.radius); player.teleport(free.x, free.z, back.yaw); }
+}
 await theRest();
 systems.interiors = createInteriors(ctx, () => target, () => systems.happenings?.say, () => !playing || !!overview?.isOpen || !!book?.isOpen); // the insides of the buildings: docs/plan-interiors.md
 await systems.interiors.ready; // ?inside=
+gone = true;
+{ // the far side of the river reads the houses once more when it is first seen (survey() in src/streets/skyline.js): they stay until then
+  const houses = new Set([...buildings.group.children.filter((b) => !buildings.detail.includes(b)), ctx.beyond?.town, ctx.cityLights?.group.getObjectByName('citylights-windows')]);
+  const spared = letGo(scene, (o) => houses.has(o));
+  ctx.surveyed = () => { for (const o of houses) if (o) letGo(o); };
+  console.info(`[let-go] ${(spared / 1e6).toFixed(0)} MB of the world stay on the graphics card alone${keptIndices ? `, ${(keptIndices / 1e6).toFixed(0)} MB of indices here too` : ''}`);
+}
 const more = whole ? null : holdBack();
 if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); }
 menu?.settled();
+letGoPixels(renderer, [buildings.materials?.atlas?.map, surfaceUniforms.surfMask.value, lookUniforms.lookLamps.value]); // (lookField is read by the leaves in the wind: src/drift.js)
 loading = false;
 stage('settled');
 mark('complete');
 await screen.ready(); // until the player comes in
 mark('ready');
 playing = true;
-menu?.leave(); menu?.play(); // his view goes over to the usual one; from now on the menu opens over the running game
+if (!view && !params.has('t')) for (const t of [buildings.close, systems.streets?.tier]) if (t) t.tune.rushMs = 5; // a jump from now on is caught up with bit by bit
+menu?.leave(); menu?.play({ openProgress, openMap: () => { overview.open(); return overview; } }); // his view goes over to the usual one; from now on the menu opens over the running game
+if (soundSettings) import('./sound.js').then(({ createSound }) => { systems.sound = createSound(ctx, { systems, settings: soundSettings, book, overview }); }).catch(() => {}); // comes by itself, or not at all
 acc = n = 0; quality.slow = 0; quality.settle = AUTO_SETTLE; // slow pictures of the start say nothing about the game
 if (whole) { last = performance.now(); requestAnimationFrame(tick); }
 if (params.has('bench')) startBench();

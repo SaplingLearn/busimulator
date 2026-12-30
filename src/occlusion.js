@@ -28,9 +28,11 @@
 // can never have been visible. tools/measure_culling.cjs --occlusion checks that by rendering
 // with occlusion on and off and comparing the pictures pixel by pixel.
 
+import * as THREE from 'three';
 import { lean } from './lean.js';
 import { landY } from './land.js';
 
+const EDGE = 0.99; // of the buffer's half width
 export const OCC = {
   // 80 pixels and 200 m drew some 80,000 triangles at Kenmore of pieces without a pixel in the picture;
   // 128 and 700 m leave out 36,000 of them
@@ -49,6 +51,10 @@ export const OCC = {
                            // building 100 m away meets the ground inside the horizon's pixel row,
                            // so without this no far wall would ever cover that row
   hideAfter: 2,            // frames a chunk must test hidden in a row before it is hidden
+  // The buffer is kept while the eye has moved less than this (m) since it was made: whatever a wall's outline, pulled in by
+  // `inset`, hid from there the drawn wall still hides from here. It is made `wide` times as wide and high as the picture,
+  // so that one may turn a little meanwhile. On foot it is made every third to sixth picture.
+  still: 0.3, wide: 1.07,
   maxEye: 150,             // camera higher than this (m): walls seen from above hide little, skip
   // landmarks with see-through or open parts, never occluders
   skipLandmarks: ['arcade', 'chapel', 'garage', 'ballpark'],
@@ -147,6 +153,8 @@ export async function createOccluders(ctx) {
   const I = new Int32Array(4);   // rowRange result lo, hi; excluded-vertex count
   const msBox = new Float64Array(1);
   const stats = { walls: 0, get ms() { return msBox[0]; } };
+  const M0 = new Float64Array(16), P0 = new Float64Array(16), whole = new THREE.Frustum(), wideView = new THREE.Matrix4(), viewOf = new THREE.Matrix4(); // what the buffer was made with
+  let epoch = 0, madeFor = -1; // (another preset draws other walls into it)
   let empty = true; // nothing drawn into the buffer this frame
 
   // two projected-quad slots (the current wall and the next one), fixed size
@@ -340,14 +348,36 @@ export async function createOccluders(ctx) {
   /** Too far off to rise a pixel row above the horizon: it would hide nothing. */
   const low = (top, d2) => { const h = (top - F[1]) * P[5] * H * 0.5; return h > 0 && h * h < d2; };
 
-  function update(camera, frustum) {
+  /** Does the buffer of an earlier picture say it for this one as well? */
+  function serves(camera) {
+    if (epoch === 0 || madeFor !== lean.set) return false;
+    const m = camera.matrixWorld.elements, p = camera.projectionMatrix.elements;
+    for (let i = 0; i < 16; i++) if (p[i] !== P0[i]) return false;
+    const dx = m[12] - M0[12], dy = m[13] - M0[13], dz = m[14] - M0[14];
+    if (dx * dx + dy * dy + dz * dz > OCC.still * OCC.still || p[15] !== 0) return false;
+    for (let k = 0; k < 4; k++) { // the corners of the picture, as directions: inside what the buffer covers?
+      const x = ((k & 1 ? 1 : -1) + p[8]) / p[0], y = ((k & 2 ? 1 : -1) + p[9]) / p[5];
+      const wx = m[0] * x + m[4] * y - m[8], wy = m[1] * x + m[5] * y - m[9], wz = m[2] * x + m[6] * y - m[10];
+      const vx = V[0] * wx + V[4] * wy + V[8] * wz, vy = V[1] * wx + V[5] * wy + V[9] * wz, w = -(V[2] * wx + V[6] * wy + V[10] * wz);
+      if (!(w > 0) || Math.abs(P[0] * vx - P[8] * w) > w * EDGE || Math.abs(P[5] * vy - P[9] * w) > w * EDGE) return false;
+    }
+    return true;
+  }
+
+  function update(camera) {
     const t0 = performance.now();
+    if (serves(camera)) { msBox[0] = performance.now() - t0; return; }
+    epoch++; madeFor = lean.set;
+    for (let i = 0; i < 16; i++) { M0[i] = camera.matrixWorld.elements[i]; P0[i] = camera.projectionMatrix.elements[i]; }
+    wideView.fromArray(P0); for (let i = 0; i < 16; i += 4) { wideView.elements[i] /= OCC.wide; wideView.elements[i + 1] /= OCC.wide; }
+    for (let i = 0; i < 16; i++) P[i] = wideView.elements[i];
+    whole.setFromProjectionMatrix(wideView.multiply(viewOf.fromArray(camera.matrixWorldInverse.elements)));
     for (let i = 0; i < 6; i++) {
-      const pl = frustum.planes[i];
+      const pl = whole.planes[i];
       FP[i * 4] = pl.normal.x; FP[i * 4 + 1] = pl.normal.y; FP[i * 4 + 2] = pl.normal.z; FP[i * 4 + 3] = pl.constant;
     }
-    const ve = camera.matrixWorldInverse.elements, pe = camera.projectionMatrix.elements;
-    for (let i = 0; i < 16; i++) { V[i] = ve[i]; P[i] = pe[i]; }
+    const ve = camera.matrixWorldInverse.elements;
+    for (let i = 0; i < 16; i++) V[i] = ve[i];
     F[3] = Math.max(camera.near, 0.05);
     const me = camera.matrixWorld.elements;
     F[0] = me[12]; F[1] = me[13]; F[2] = me[14];
@@ -434,15 +464,20 @@ export async function createOccluders(ctx) {
   }
 
   /** count boxes (6 floats each from sub[o]; empty ones have min > max): each one either
-   *  outside the camera frustum or hidden? */
-  function boxesHidden(sub, o, count) {
+   *  outside the camera frustum or hidden? witness[s]: the one that was in sight the last time, asked about first. */
+  function boxesHidden(sub, o, count, witness, s) {
     for (let k = 0; k < count; k++) {
       const q = o + k * 6;
       if (sub[q] > sub[q + 3]) continue;
       if (outsideFrustum(sub, q)) continue;
-      if (!rectHidden(sub, q)) return false;
+      if (!rectHidden(sub, q)) { witness[s] = k; return false; }
     }
     return true;
+  }
+
+  /** Is that one still in sight? Then neither the whole nor all the others need be looked at. */
+  function inSight(sub, q) {
+    return sub[q] <= sub[q + 3] && !outsideFrustum(sub, q) && !rectHidden(sub, q);
   }
 
   // box: 6 numbers at b[o] (min x y z, max x y z)
@@ -500,8 +535,11 @@ export async function createOccluders(ctx) {
     wallCount,
     solidCount: occ.length,
     update,
+    /** Another number: another buffer. What was said of a box holds until then. */
+    get epoch() { return epoch; },
     boxHidden,
     boxesHidden,
+    inSight,
     sphereHidden,
     stats,
     /** for debugging: why a box is not hidden: [rect x0 y0 x1 y1, zmin, worst buffer value] */
@@ -523,10 +561,10 @@ export async function createOccluders(ctx) {
       return [minX, minY, maxX, maxY, zmin, worst];
     },
     /** for debugging: the level-0 buffer (1 / farthest depth, 0 = empty) and its size */
-    buffer: () => ({ w: W, h: H, d: levels[0].d }),
+    buffer: () => ({ w: W, h: H, d: levels[0].d, wide: OCC.wide }),
   };
 }
 
 function disabled() {
-  return { enabled: false, wallCount: 0, update() {}, boxHidden() { return false; }, boxesHidden() { return false; }, sphereHidden() { return false; }, stats: { walls: 0, ms: 0 }, buffer: () => null };
+  return { enabled: false, wallCount: 0, update() {}, boxHidden() { return false; }, boxesHidden() { return false; }, inSight() { return true; }, sphereHidden() { return false; }, stats: { walls: 0, ms: 0 }, buffer: () => null };
 }

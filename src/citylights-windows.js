@@ -127,7 +127,6 @@ void main() {
 
 const FRAG = /* glsl */ `
 precision highp int;
-uniform int surfLevel;
 uniform float uFade;
 uniform sampler2D surfMask;
 varying vec3 vColor;
@@ -188,7 +187,7 @@ void main() {
   #endif
   vec3 col = vColor * vFar;
   vec2 atX = dFdx(vAt), atY = dFdy(vAt);
-  int glassLevel = glassForce < 0 ? surfLevel : glassForce;
+  const int glassLevel = GLASS_LEVEL;
   float dist = length(vEye);
   if (vWho.x > 254.5) col *= lampShape(vAt, vDim.xy);
   if (vNeon > 0.5) { // from afar as much light as all of it together
@@ -206,7 +205,7 @@ void main() {
     a.key = glassKey(vWho.z, vWho.w + up * a.storey, vWho.y);
     vec3 T = vec3(vDim.z, 0.0, vDim.w), V = vEye / dist;
     a.V = vec3(dot(V, T), V.y, -abs(dot(V, vec3(-T.z, 0.0, T.x))));
-    a.V.z = min(a.V.z, -0.004); a.eye = dist; a.built = vLit * glassInsideInfo.w; a.life = glassLevel > 2; a.at = cameraPosition + vEye; a.T = T.xz;
+    a.V.z = min(a.V.z, -0.004); a.eye = dist; a.built = vLit * glassInsideInfo.w; a.at = cameraPosition + vEye; a.T = T.xz;
     a.px = max(length(vec2(atX.x, atY.x)), length(vec2(atX.y, atY.y))) * 1.15;
     float glass = 1.0;
     if (a.band < ${ATLAS_BANDS}) { // painted sash bars and frames stay dark
@@ -221,7 +220,11 @@ void main() {
       if (sheet >= 0) w = glassSheet(a, vPane.zw - vPane.xy, vAt - vPane.xy, vAt, sheet, vWho.y, glassWay(T.xz) * 97.0);
       else w = glassFind(a, vPane);
       vec3 room = sheet == 0 ? vColor * vFar : sheet == 7 ? vColor * 0.5 * (1.0 - 0.3 * smoothstep(0.55, 1.0, fract(vAt.y / 0.05)) * (1.0 - smoothstep(0.012, 0.04, a.px)))
+        #if GLASS_LEVEL > 1
         : glassBehind(a, w, vec3(0.0), vec3(0.0), vec3(0.0), vColor, vec3(0.0));
+        #else // the light of the room alone: more of it above, less toward the sides
+        : vColor * vec3(0.62, 0.45, 0.28) * (0.42 + 0.5 * smoothstep(0.0, 1.0, (w.at.y - w.rect.y) / max(w.rect.w - w.rect.y, 0.1))) * (1.0 - 0.3 * abs(2.0 * (w.at.x - w.rect.x) / max(w.rect.z - w.rect.x, 0.1) - 1.0));
+        #endif
       // the reveal catches a little of it
       room = mix(room, vColor * vec3(0.21, 0.165, 0.12) * (1.0 - 0.45 * w.deep), w.side);
       if (vNeon > 0.5) room += neonLight(vAt - 0.5 * (vPane.xy + vPane.zw), 0.5 * (vPane.zw - vPane.xy), max(a.px, 1e-4)) * (1.0 - 0.75 * w.side);
@@ -603,8 +606,8 @@ export async function buildWindows(buf, T) {
       uT: { value: 12 }, uFade: { value: 0 }, uSec: { value: 0 }, uIntensity: { value: T.intensity },
     }]),
   });
-  for (const k of ['glassTable', 'glassForce', 'roomSheet', 'glassInside', 'glassInsideInfo', 'glassFronts', 'glassFrontsAt']) material.uniforms[k] = glassUniforms[k]; // shared, not copies
-  for (const k of ['surfLevel', 'surfMask']) material.uniforms[k] = surfaceUniforms[k];
+  for (const k of ['glassTable', 'roomSheet', 'glassInside', 'glassInsideInfo', 'glassFronts', 'glassFrontsAt']) material.uniforms[k] = glassUniforms[k]; // shared, not copies
+  for (const k of ['surfMask']) material.uniforms[k] = surfaceUniforms[k];
   const mesh = new WindowMesh(geometry, material, groupsOf(pos, n), T.drawDistance);
   mesh.name = 'citylights-windows';
   mesh.renderOrder = 5;

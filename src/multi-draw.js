@@ -17,6 +17,9 @@ export const sameForAll = new WeakMap();
 /** True once standInForMultiDraw() has found the extension missing: makers of lists may then sort and join them. */
 export const drawsAreDear = { value: false };
 
+/** Are this mesh's indices still read after the start? Then they must stay (src/let-go.js). */
+export const copiesIndices = (mesh) => drawsAreDear.value && !!mesh._multiDrawCounts && sameForAll.has(mesh._multiDrawCounts);
+
 const LISTS = 3;  // of one batch are kept: for the picture, for the shadow map, and one for a mirror or an inside
 const FEW = 2;    // ranges are drawn as they are
 
@@ -77,7 +80,7 @@ export function standInForMultiDraw(renderer) {
   gl.canvas.addEventListener?.('webglcontextrestored', () => { for (const g of all) g.deref()?.forget(); }, true);
   function draw(mode, starts, counts, type, n) {
     const u = place(), geometry = sameForAll.get(counts), numbered = !geometry;
-    if (geometry && n > FEW) {
+    if (geometry && n > FEW && !(type && geometry.index.array.length === 0)) { // (an index let go of all the same: range by range)
       let g = gathered.get(counts); if (!g) { gathered.set(counts, (g = new Gathered(gl))); all.add(new WeakRef(g)); }
       if (u.holds !== 0) { gl.uniform1i(u.at, 0); u.holds = 0; }
       const was = gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING), l = g.take(type ? geometry.index : null, starts, counts, n);

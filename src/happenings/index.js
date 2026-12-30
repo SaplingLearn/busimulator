@@ -12,6 +12,7 @@
 // one by one, and at the end the same backwards. While ?t= holds the clock everything is simply there.
 // Walkers go round what stands (people.setStanding) and who moves (people.setMovers); the player is stopped by all of it
 // (ctx.obstacles). Nothing is allocated from picture to picture.
+import { cue } from '../sound-cue.js';
 import * as THREE from 'three';
 import { EVENTS } from './all.js';
 import { createKit, Parts, postsOf, solidsOf } from './kit.js';
@@ -23,6 +24,7 @@ import { POSE } from '../poses.js';
 import { compileLook, randomLook } from '../character.js';
 
 export const HAPPENINGS = {
+  making: 3,                     // ms a picture for the shapes of what is set up, one shape at least
   near: 190, leave: 220,         // m from the event's circle: set up, taken away
   thingFar: 210, smallFar: 45,   // m: things are drawn up to here, small ones up to there
   meet: 6.5, talkAt: 3.2,        // m: a host waves at who comes so near; turns and talks to who stands so near
@@ -73,6 +75,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   };
   let room = H.vertices, used = 0, inUse = 0, spoilt = 0;
   const batch = new THREE.BatchedMesh(H.instances, room, 0, material);
+  batch.userData.grows = true; // (src/let-go.js)
   batch.name = 'happenings'; batch.sortObjects = false; batch.frustumCulled = false; batch.perObjectFrustumCulled = true;
   batch.castShadow = batch.receiveShadow = true; batch.userData.shadowSeen = true;
   ctx.scene.add(batch);
@@ -120,11 +123,21 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   // ---- setting up and taking down ----------------------------------------------------------------------------------
   const seen = (x, y, z, r) => (ctx.culling?.sphereVisible ? ctx.culling.sphereVisible(x, y + 0.9, z, r, 150) : false);
   const inSight = (e) => e.dist < 130 && seen(e.ev.at.x, 0.6 + e.y, e.ev.at.z, e.ev.at.r + 2);
+  /** The shapes of an event's things, some every picture until `end`: making them all takes too long for one. True: all are there. */
+  function makeShapes(e, end) {
+    const day = ctx.clock.day ?? 3;
+    if (e.next && e.next.day !== day) forgetShapes(e);
+    const n = e.next ??= { day, plan: planOf(e.ev, day), shapes: [], quick: false };
+    while (n.shapes.length < n.plan.things.length) { n.shapes.push(shapeOf(e.ev, n.plan.things[n.shapes.length])); if (performance.now() > end) break; }
+    return n.shapes.length === n.plan.things.length;
+  }
+  function letGo(shape) { if (--shape.uses === 0) { batch.deleteGeometry(shape.id); spoilt += shape.n; if (shape.key) shapes.delete(shape.key); } }
+  function forgetShapes(e) { for (const s of e.next.shapes) letGo(s); e.next = null; }
   function setUp(e, atOnce) {
-    const day = ctx.clock.day ?? 3, plan = planOf(e.ev, day);
+    const { day, plan, shapes: made } = e.next; e.next = null;
     e.on = true; e.closing = false; e.day = day; e.since = 0; e.talk = plan.talk; e.asked = new Float64Array(Math.max(1, plan.talk.length)).fill(-1e9); e.told = new Int32Array(Math.max(1, plan.talk.length));
     e.things = plan.things.map((t, i) => {
-      const shape = shapeOf(e.ev, t), y0 = t.y + groundY(t.x, t.z);
+      const shape = made[i], y0 = t.y + groundY(t.x, t.z);
       if (inUse >= batch.maxInstanceCount) batch.setInstanceCount(Math.ceil(inUse * 1.5));
       const o = { t, shape, inst: batch.addInstance(shape.id), x: t.x, y: y0, z: t.z, gx: NaN, gz: NaN, gy: 0.5, h: t.h, rx: 0, rz: 0, long: 1, up: atOnce ? 1 : 0, wait: i * H.apart, far: t.far ?? (t.small ? H.smallFar : H.thingFar), shown: true, solids: t.moves ? [] : solidsOf(t) };
       if (t.lies) layOut(o);
@@ -141,7 +154,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     stand();
   }
   function takeDown(e) {
-    for (const o of e.things) { batch.deleteInstance(o.inst); inUse--; if (--o.shape.uses === 0) { batch.deleteGeometry(o.shape.id); spoilt += o.shape.n; if (o.shape.key) shapes.delete(`${e.ev.id}/${o.t.key}`); } }
+    for (const o of e.things) { batch.deleteInstance(o.inst); inUse--; letGo(o.shape); }
     for (const f of e.folk) { crowd.setVisible(f.slot, false); freeSlots.push(f.slot); }
     e.things = []; e.folk = []; e.talk = []; e.on = e.closing = false;
     stand();
@@ -279,7 +292,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       const want = e.dist < (e.on ? H.leave : H.near) && !!e.ev.open(hours, day) && (!e.on || e.day === day || !!e.ev.everyDay || (e.day === day - 1 && hours < 6 && e.ev.open(0, day))), quick = held || jumped || !!e.ev.atOnce || e.dist > H.near || !inSight(e);
       // (another day: other clubs; only what runs past midnight stays as it was)
       if (want && e.closing) takeDown(e);
-      if (want && !e.on) setUp(e, quick);
+      if (want && !e.on) { const all = makeShapes(e, held ? Infinity : t0 + H.making); if (quick) e.next.quick = true; if (all) setUp(e, e.next.quick); } else if (e.next) forgetShapes(e);
       else if (!want && e.on && !e.closing) { if (quick) takeDown(e); else { e.closing = true; e.since = 0; e.folk.forEach((f, i) => { if (f.p.moves && f.is === HERE) leadTo(f, f.x, f.z); f.is = GOING; f.gone = f.way.long ? -i * 1.3 : 1e9; }); } }
       if (e.on && (e.things.length || e.folk.length)) any = true;
     }
@@ -330,6 +343,7 @@ function createCard() {
   return {
     say(who, line, note, at) {
       left = 3.2 + line.length * 0.055 + (note ? 1.5 : 0); x = at.x; z = at.z; r = at.r + 2.5;
+      if (who) cue('say', x, z, line, who);
       if (!parts?.length) return;
       [who, line, note].forEach((text, i) => { parts[i].textContent = text; parts[i].hidden = !text; });
       el.hidden = false;

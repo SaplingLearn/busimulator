@@ -40,6 +40,6 @@ them and to the side where there is room, turned along the rails (`offTrack`); o
 
 **Errands.** Who goes along gets in when he is within 14 m, and out with the player; else he waits. Stamps are collected from the car too.
 
-**Not there:** no sound, no damage, no blinkers, no traffic rules for the player, no garages, no door that opens.
+**Not there:** no horn, no damage, no blinkers, no traffic rules for the player, no garages, no door that opens.
 
 Test: `node --expose-gc tools/test_driving.mjs` (a minute; `--way` prints where the test's driver is, `--memory` who allocates).

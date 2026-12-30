@@ -109,7 +109,9 @@ const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE
 export function askShadows(renderer, object, camera, scene) {
   const casters = [];
   object.traverse((o) => {
-    if (!o.isMesh || !o.castShadow || Array.isArray(o.material)) return;
+    if (!o.material) return;
+    // (what throws none stays out: without the fog it would get a second program that no picture ever uses)
+    if (!o.isMesh || !o.castShadow || Array.isArray(o.material)) { casters.push(o, o.material); o.material = null; return; }
     const m = o.material, d = o.customDepthMaterial ?? new THREE.MeshDepthMaterial();
     d.side = m.shadowSide ?? SHADOW_SIDE[m.side];
     d.map = m.map; d.alphaMap = m.alphaMap; d.alphaTest = m.alphaToCoverage ? 0.5 : m.alphaTest;

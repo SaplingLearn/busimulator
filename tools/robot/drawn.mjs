@@ -142,10 +142,10 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
     const grid = new Map(), key = (x, z) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
     for (const it of furniture.items) { const k = key(it.x, it.z); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(it); }
     const nameAt = (x, z) => { let b = null, bd = 4; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const it of grid.get(key(x + i * 4, z + j * 4)) ?? []) { const d = Math.hypot(it.x - x, it.z - z); if (d < bd) { bd = d; b = it; } } return b ? { blade: 'street-name post', bladeLamp: 'lamp', sign: 'sign post', rack: 'bike hoop', ring: 'bike ring', benchOther: 'bench', dock: 'bike dock', dockplate: 'bike dock', dockpay: 'bike dock', dockmap: 'bike dock', pay: 'pay station', postbox: 'post box' }[b.t] ?? b.t : 'street furniture'; };
-    const b = furniture.batch, pos = b.geometry.attributes.position.array;
+    const b = furniture.batch, pos = b.geometry.attributes.position.array, idx = b.geometry.index.array;
     for (let i = 0; i < b.chunks.count; i++) if (!(b.chunks.near[i] > 0)) {
       const r = b.getGeometryRangeAt(i);
-      for (let v = r.start; v < r.start + r.count; v += 3) geometry(idOf(nameAt(pos[v * 3], pos[v * 3 + 2])), pos, null, null, v, 3);
+      for (let v = r.start; v < r.start + r.count; v += 3) geometry(idOf(nameAt(pos[idx[v] * 3], pos[idx[v] * 3 + 2])), pos, idx, null, v, 3);
     }
   }
   scene(cityLights, traffic, people);

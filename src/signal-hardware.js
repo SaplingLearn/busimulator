@@ -263,7 +263,14 @@ export function createSignalHardware(ctx) {
     sphere.center.set(x, y, z); sphere.radius = r;
     return ctx.frustum.intersectsSphere(sphere);
   }
+  // the pieces near enough at all, of the whole town's: gathered anew when the eye has gone 15 m
+  const round0 = new Int32Array(nM), ROUND = 15; let nRound = 0, roundX = NaN, roundZ = NaN;
+  function gather(cam) {
+    roundX = cam.x; roundZ = cam.z; nRound = 0;
+    for (let k = 0; k < nM; k++) { const dx = mats[k * 16 + 12] - cam.x, dz = mats[k * 16 + 14] - cam.z, D = (shapes[k * 3 + 2] === 1 ? H.smallDistance : H.drawDistance) + ROUND; if (dx * dx + dz * dz <= D * D) round0[nRound++] = k; }
+  }
   function update() {
+    if (!(Math.abs(ctx.camera.position.x - roundX) + Math.abs(ctx.camera.position.z - roundZ) < ROUND)) gather(ctx.camera.position);
     const cam = ctx.camera.position, D2 = (H.drawDistance * Math.max(lean.small, 0.7)) ** 2, S2 = (H.smallDistance * lean.small) ** 2;
     const night = ctx.clock?.night ?? 0;
     headMat.userData.uniforms.uNight.value = night;
@@ -273,8 +280,8 @@ export function createSignalHardware(ctx) {
     const mm = metal.instanceMatrix.array, mc = metal.instanceColor.array, ms = metalShape.array;
     for (let round = 0; round < 2; round++) {
       if (round === 1) casters = n;
-      for (let k = 0; k < nM; k++) {
-        const shadow = shapes[k * 3 + 2] === 2; if (shadow && round === 1) continue;
+      for (let q = 0; q < nRound; q++) {
+        const k = round0[q], shadow = shapes[k * 3 + 2] === 2; if (shadow && round === 1) continue;
         const o = k * 16, D = shapes[k * 3 + 2] === 1 ? S2 : D2, dx = mats[o + 12] - cam.x, dz = mats[o + 14] - cam.z;
         if (dx * dx + dz * dz > D) continue; // most of them: before a call that has to pack its numbers
         if (!turn(round, mats[o + 12], mats[o + 14], cam) || !visible(mats[o + 12], mats[o + 13], mats[o + 14], R[k], cam, D)) continue;

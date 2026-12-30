@@ -19,7 +19,7 @@
 
 import * as THREE from 'three';
 import { baked } from './baked.js';
-import { orderTriangles, packFacing, visibleRuns } from './facing.js';
+import { MOST_RUNS, orderTriangles, packFacing, visibleRuns } from './facing.js';
 import { sameForAll } from './multi-draw.js';
 import { SMALL_PARTS, lean } from './lean.js';
 import { FacedBatch, orderByFacing } from './faced-batch.js';
@@ -127,8 +127,36 @@ function slim(name, { array: a, itemSize }) {
   return new THREE.BufferAttribute(b, 3, true);
 }
 
+/**
+ * A corner that the triangle before has as well, exactly, is kept once (the two halves of a quad: four corners and an index
+ * instead of six). A third fewer corners to keep, to send and to work out, for the same picture. The geometry given is disposed.
+ */
+export function pairs(g) {
+  if (g.index) return g;
+  const list = Object.values(g.attributes), n = g.attributes.position.count, index = new Uint32Array(n), from = new Uint32Array(n);
+  const same = (i, j) => { for (const { array: a, itemSize: k } of list) for (let c = 0; c < k; c++) if (a[i * k + c] !== a[j * k + c]) return false; return true; };
+  let m = 0;
+  for (let i = 0; i < n; i += 3) {
+    for (let k = i; k < i + 3; k++) {
+      let at = -1;
+      for (let j = Math.max(0, i - 3); at < 0 && j < i; j++) if (same(k, j)) at = index[j];
+      if (at < 0) { at = m; from[m++] = k; }
+      index[k] = at;
+    }
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, { array: a, itemSize: k, normalized }] of Object.entries(g.attributes)) {
+    const b = new a.constructor(m * k);
+    for (let i = 0, o = 0; i < m; i++) for (let c = 0, s = from[i] * k; c < k; c++) b[o++] = a[s + c];
+    out.setAttribute(name, new THREE.BufferAttribute(b, k, normalized));
+  }
+  out.setIndex(new THREE.BufferAttribute(index, 1));
+  g.dispose();
+  return out;
+}
+
 export class ChunkedBatch extends FacedBatch {
-  constructor(parts, material, name = '', { facing = false, small = false, cell = CELL_SIZE } = {}) { // cell: the grid that parts[].cell counts in; small: slim() its normals and colours (not for a batch that will freeze())
+  constructor(parts, material, name = '', { facing = false, small = false, weld = false, cell = CELL_SIZE } = {}) { // cell: the grid that parts[].cell counts in; weld: pairs() for parts without an index; small: slim() its normals and colours (not for a batch that will freeze())
     if (parts.frozen) { // ChunkedBatch.thaw()
       const f = parts.frozen, n = f.chunks.count;
       super(Math.max(1, n), f.attributes.position.array.length / f.attributes.position.itemSize, f.index ? f.index.length : 0, material);
@@ -136,6 +164,7 @@ export class ChunkedBatch extends FacedBatch {
       return;
     }
     parts = parts.filter((p) => p.geometry.attributes.position.count > 0);
+    if (weld) parts = parts.map((p) => ({ ...p, geometry: pairs(p.geometry) }));
     const indexed = parts.length > 0 && parts[0].geometry.index !== null;
     let verts = 0, indices = 0;
     for (const p of parts) {
@@ -165,6 +194,7 @@ export class ChunkedBatch extends FacedBatch {
       onlyShadow: new Uint8Array(n), // 1: drawn into the shadow map alone
       facing: null,
       managed: false, // set by culling.js once it writes `main` every frame
+      bands: 0,       // and counted up by it whenever `shadow` has changed
       camera: null,   // the camera `main` is for
     };
     const sorted = [];
@@ -212,6 +242,8 @@ export class ChunkedBatch extends FacedBatch {
     this.useFacing(chunks.facing);
     // for _list(): where each part stands in the buffer
     this._runs ??= new Int32Array(2);
+    this._live = new Int32Array(n); this._liveCount = 0; this._liveOf = -1;
+    this._kept = [null, null];
     this._first = Uint32Array.from(this._geometryInfo, (g) => g.start); this._size = Uint32Array.from(this._geometryInfo, (g) => g.count);
     this._indirectTexture.needsUpdate = true; // once: every matrix is the identity, so it does not matter which one a part takes
     sameForAll.set(this._multiDrawCounts, this.geometry);
@@ -222,7 +254,7 @@ export class ChunkedBatch extends FacedBatch {
    * and thaw() makes the batch again without touching a vertex.
    */
   freeze() {
-    const { managed, camera, ...chunks } = this.chunks;
+    const { managed, bands, camera, ...chunks } = this.chunks;
     const attributes = {};
     for (const [k, a] of Object.entries(this.geometry.attributes)) attributes[k] = { array: a.array, itemSize: a.itemSize, normalized: a.normalized };
     const info = this._geometryInfo;
@@ -256,7 +288,7 @@ export class ChunkedBatch extends FacedBatch {
     this._nextVertexStart = v; this._nextIndexStart = x;
     const facing = f.chunks.facing;
     if (facing?.group) { for (const p of this._geometryInfo) orderTriangles(f.index, p.indexStart, 3, facing.group, p.indexStart / 3, p.indexCount / 3); facing.group = null; }
-    this._setChunks({ noShadow: new Uint8Array(n), onlyShadow: new Uint8Array(n), facing: null, ...f.chunks, managed: false, camera: null });
+    this._setChunks({ noShadow: new Uint8Array(n), onlyShadow: new Uint8Array(n), facing: null, ...f.chunks, managed: false, bands: 0, camera: null });
   }
 
   /**
@@ -281,12 +313,23 @@ export class ChunkedBatch extends FacedBatch {
       order[j + 1] = v;
     }
     for (let i = 0; i < n; i++) this.setGeometryIdAt(i, order[i]);
+    this._liveOf = -1;
   }
 
   _applyMask(mask) {
     const info = this._instanceInfo, order = this.order;
     for (let i = 0, n = info.length; i < n; i++) info[i].visible = mask[order[i]] === 1;
     this._visibilityChanged = true;
+  }
+
+  /** The instances whose part is inside its distance band, in order: of 15,000 parts a few hundred, and the same ones for many frames. */
+  _inBand() {
+    const c = this.chunks, live = this._live, of = c.managed ? c.bands : -2;
+    if (of === this._liveOf && of >= 0) return this._liveCount;
+    let o = 0;
+    for (let k = 0, order = this.order, n = c.count; k < n; k++) if (c.shadow[order[k]] === 1) live[o++] = k;
+    this._liveOf = of; this._casts?.fill(0);
+    return this._liveCount = o;
   }
 
   /** chunks.shadow, less the cells that cannot matter to this light and this view. No allocation. */
@@ -300,12 +343,14 @@ export class ChunkedBatch extends FacedBatch {
     const reach = this._castTo ??= Float64Array.from(c.kind, (k) => (CAST[k] ?? Infinity) ** 2), eye = camera.matrixWorld.elements, most = lean.castFar ** 2;
     const bare = lean.smallCast ? null : this._tiny ??= Uint8Array.from(c.kind, (k) => (SMALL_PARTS.test(k) ? 1 : 0));
     const L = Math.hypot(e[8], e[9], e[10]) || 1, dx = -e[8] / L, dy = -e[9] / L, dz = -e[10] / L;
-    for (let i = 0, o = 0; i < c.count; i++, o += 6) {
+    const live = this._live, order = this.order;
+    for (let q = 0, n = this._inBand(); q < n; q++) {
+      const i = order[live[q]], o = i * 6;
       out[i] = 0;
       if (bare && bare[i]) continue;
       const far = Math.min(reach[i], most);
       if (far < Infinity) { const x = Math.max(bx[o] - eye[12], 0, eye[12] - bx[o + 3]), z = Math.max(bx[o + 2] - eye[14], 0, eye[14] - bx[o + 5]); if (x * x + z * z > far) continue; }
-      if (!c.shadow[i] || c.noShadow[i] || !boxReaches(lightPlanes, bx, o, 0, 0, 0)) continue;
+      if (c.noShadow[i] || !boxReaches(lightPlanes, bx, o, 0, 0, 0)) continue;
       const t = (bx[o + 4] + SHADOW_FLOOR) / Math.max(0.01, -dy); // metres along the light to the floor
       if (lean.wholeShadow || boxReaches(viewPlanes, bx, o, dx * t, dy * t, dz * t)) out[i] = 1;
     }
@@ -316,19 +361,27 @@ export class ChunkedBatch extends FacedBatch {
    * The draw list: the parts in `mask`, in instance order, of each the runs that can show their front. What
    * three.js and FacedBatch would list, without their objects and without sending the parts' numbers to the graphics
    * card. Ranges that touch are one.
+   * Which runs a part shows is worked out again only when the eye (or the sun) has moved so far that it can be others.
    */
   _list(mask, camera, geometry, material, forShadow) {
     const c = this.chunks, order = this.order, first = this._first, size = this._size, starts = this._multiDrawStarts, counts = this._multiDrawCounts, runs = this._runs;
     const bytes = geometry.index ? geometry.index.array.BYTES_PER_ELEMENT : 1, faced = this._seenFrom(camera, material), E = this.seen;
+    const kept = this._kept[forShadow ? 1 : 0] ??= { runs: new Int32Array(faced || this.facing ? c.count * MOST_RUNS * 2 : 0), many: new Uint8Array(c.count), until: new Float64Array(c.count).fill(-1), trip: new Float64Array(1), at: new Float64Array(4) };
+    const { trip, at, until, many } = kept, live = this._live;
+    if (faced) { trip[0] += E[3] === at[3] ? Math.sqrt((E[0] - at[0]) ** 2 + (E[1] - at[1]) ** 2 + (E[2] - at[2]) ** 2) : 1e6; for (let q = 0; q < 4; q++) at[q] = E[q]; }
     let o = 0, end = -1; // where the last range ends
-    for (let k = 0, n = c.count; k < n; k++) {
-      const i = order[k], from = first[i];
+    for (let j = 0, n = this._inBand(); j < n; j++) {
+      const i = order[live[j]], from = first[i];
       const other = forShadow ? c.noShadow?.[i] : c.onlyShadow?.[i]; // belongs to the other pass
       if (mask[i] !== 1 || other) continue;
-      let r = 2;
-      if (faced) r = visibleRuns(c.facing, i, E[0], E[1], E[2], E[3], runs, 0); else { runs[0] = 0; runs[1] = size[i] / 3; }
+      let r = 2, list = runs, b = 0;
+      if (faced) {
+        list = kept.runs; b = i * MOST_RUNS * 2;
+        if (!(trip[0] < until[i])) { ROOM[0] = Infinity; many[i] = visibleRuns(c.facing, i, E[0], E[1], E[2], E[3], list, b, 0, b, MOST_RUNS, ROOM) - b; until[i] = trip[0] + ROOM[0] - NEAR; }
+        r = many[i];
+      } else { runs[0] = 0; runs[1] = size[i] / 3; }
       for (let q = 0; q < r; q += 2) {
-        const s = from + runs[q] * 3, l = runs[q + 1] * 3;
+        const s = from + list[b + q] * 3, l = list[b + q + 1] * 3;
         if (s === end) counts[o - 1] += l; else { starts[o] = s; counts[o++] = l; }
         end = s + l;
       }
@@ -356,6 +409,7 @@ export class ChunkedBatch extends FacedBatch {
   }
 }
 
+const ROOM = new Float64Array(1), NEAR = 1e-4; // m: rounding
 const SHADOW_FLOOR = 15; // metres below the ground: nothing lower receives a shadow
 const PCF_MARGIN = 2;    // metres round the view, for the shadow filter's neighbouring texels
 // Shadows are kept this far (metres) in front of the camera, more from a height. With the sun low a

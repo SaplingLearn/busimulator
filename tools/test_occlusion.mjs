@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { buildCollision, decodeGlbSegments, readGlbTriangles } from '../src/collision.js';
-import { createOccluders } from '../src/occlusion.js';
+import { createOccluders, OCC } from '../src/occlusion.js';
 import { BAKED_PATH, GLB_PATH } from './bake_collision.mjs';
 
 const J = (f) => JSON.parse(fs.readFileSync(new URL(`../public/data/${f}`, import.meta.url)));
@@ -50,16 +50,18 @@ for (let p = 0; p < places; p++) {
   camera.position.set(x, [1.7, 1.7, 1.7, 4, 9, 25][p % 6], z); camera.rotation.set(rnd(-0.15, 0.2), rnd(0, 2 * Math.PI), 0, 'YXZ'); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
   frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   occ.update(camera, frustum);
-  const { w, h, d } = occ.buffer(), o = camera.position.toArray();
+  // (the buffer is kept while the eye moves OCC.still metres: the line is followed from a place so far away)
+  const { w, h, d, wide } = occ.buffer(), o = camera.position.toArray(), way = rnd(0, 6.283), o2 = [o[0] + Math.cos(way) * OCC.still, o[1], o[2] + Math.sin(way) * OCC.still];
   for (let q = 0; q < RAYS; q++) {
     const cx = Math.floor(rnd(0, w)), cy = Math.floor(rnd(0, h)), near = d[cy * w + cx]; lines++;
     if (!(near > 0)) continue;
     covered++;
     // a point of the pixel, as a direction one metre deep
-    v.set(((cx + rnd()) / w * 2 - 1) / camera.projectionMatrix.elements[0], (1 - (cy + rnd()) / h * 2) / camera.projectionMatrix.elements[5], -1).transformDirection(camera.matrixWorld);
+    v.set(((cx + rnd()) / w * 2 - 1) * wide / camera.projectionMatrix.elements[0], (1 - (cy + rnd()) / h * 2) * wide / camera.projectionMatrix.elements[5], -1).transformDirection(camera.matrixWorld);
     const depth = -v.clone().transformDirection(camera.matrixWorldInverse).z, dir = [v.x / depth, v.y / depth, v.z / depth], far = 1 / near + SLACK;
     if (dir[1] < 0 && -o[1] / dir[1] < far) continue; // the ground comes first
-    if (blocked(o, dir, far)) continue;
+    const dir2 = [0, 1, 2].map((k) => o[k] + dir[k] * far - o2[k]);
+    if (blocked(o, dir, far) && blocked(o2, dir2, 1)) continue;
     wrong++;
     const at = [0, 2].map((k) => Math.round((o[k] + dir[k] / near) / 10) * 10).join(','); const e = bad.get(at) ?? { n: 0, from: o.map((c) => +c.toFixed(1)), y: +(o[1] + dir[1] / near).toFixed(1) }; e.n++; bad.set(at, e);
   }
