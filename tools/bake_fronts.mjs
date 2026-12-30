@@ -2,7 +2,7 @@
 // (src/front-looks.js). A second; after `npm run interiors`.
 //   node tools/bake_fronts.mjs [--blanks]      --blanks: which glass has no opening in the inside behind it, the most first
 import fs from 'node:fs';
-import { FRONTS_URL, blanksOf, coloursOf, collectLooks, kitFor, layerOf } from '../src/front-looks.js';
+import { FRONTS_URL, blanksOf, coloursOf, collectLooks, kitFor, layerOf, STOREYS } from '../src/front-looks.js';
 import { panesOf } from '../src/glass-inside.js';
 import { kindOf } from '../src/inside-places.js';
 import { decodeBuilding } from '../src/interiors-data.js';
@@ -10,6 +10,8 @@ import { decodeBuilding } from '../src/interiors-data.js';
 const root = new URL('../public/', import.meta.url);
 /** The university's residences: what lies behind their glass without an opening is a room nobody can enter and nobody built (tools/interiors/_residences.py). */
 export const homes = JSON.parse(fs.readFileSync(new URL('interiors/residences.json', import.meta.url), 'utf8')).residences;
+/** Glass upstairs in a large hall of residence with nothing behind it: a student's room, shut, so it keeps the made-up one with its curtains. */
+export const student = (ref, p) => homes[ref]?.[1] === 'hall' && p.room < 0 && p.y >= STOREYS[0];
 const size = (p) => p.r * 2 * (p.y1 - p.y0);
 const wide = (r) => r.panes.reduce((s, p) => s + size(p), 0);
 /** The looks of all houses. The rooms with the most glass choose their colours first: there is room for 255 looks. */
@@ -31,7 +33,7 @@ export async function* fronts() {
     const rooms = [...by].map(([i, list]) => { const room = b.rooms[i], [wall, floor] = coloursOf(b, room); return { room, kit: kitFor(room, kindOf(b, room)), wall, floor, panes: list }; });
     // nothing at all behind it: like the room of that storey with the most glass
     const told = rooms.filter((r) => r.kit && r.wall && r.floor).sort((a, c) => wide(c) - wide(a));
-    for (const p of blanks) if (p.room < 0 && !own) told.find((r) => layerOf(r.panes[0].y) === layerOf(p.y))?.panes.push(p);
+    for (const p of blanks) if (p.room < 0 && !own && !student(ref, p)) told.find((r) => layerOf(r.panes[0].y) === layerOf(p.y))?.panes.push(p);
     yield { ref, b, panes, blanks, rooms };
   }
 }

@@ -1,0 +1,800 @@
+building,residence,marks,floors,floor_count,single,double,triple,quad,unmarked_studio,bath,kitchen,living_or_lounge,laundry,powder_room,shower_room,counted,source_page
+way/29927783,10-buick-street,room,1,1,20,0,0,0,0,10,5,5,2,0,0,program,https://www.bu.edu/housing/residence/student-village/10-buick-street/
+way/29927783,10-buick-street,room,10 12 14,3,48,0,0,0,0,24,12,12,0,0,0,program,https://www.bu.edu/housing/residence/student-village/10-buick-street/
+way/29927783,10-buick-street,room,11 13 15,3,46,0,0,0,0,24,14,12,0,0,0,program,https://www.bu.edu/housing/residence/student-village/10-buick-street/
+way/29927783,10-buick-street,room,16,1,24,0,0,0,0,12,6,6,2,0,0,program,https://www.bu.edu/housing/residence/student-village/10-buick-street/
+way/29927783,10-buick-street,room,17,1,23,0,0,0,0,12,7,6,2,0,0,program,https://www.bu.edu/housing/residence/student-village/10-buick-street/
+way/29927783,10-buick-street,room,2,1,55,0,0,0,0,28,9,15,0,0,0,program,https://www.bu.edu/housing/residence/student-village/10-buick-street/
+way/29927783,10-buick-street,room,3-9,7,58,0,0,0,0,30,17,16,0,0,0,program,https://www.bu.edu/housing/residence/student-village/10-buick-street/
+way/29786702,100-mountfort-street,flat,3,1,3,0,0,0,0,1,1,1,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/100-mountfort-street/
+way/300840086,1019-commonwealth-avenue,room,2-4,3,1,27,0,0,0,10,0,9,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/1019-commonwealth-avenue/
+way/300840086,1019-commonwealth-avenue,room,5-6,2,1,27,0,0,0,10,0,9,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/1019-commonwealth-avenue/
+relation/9685949,11-buswell-street,room,1,1,1,1,0,0,0,0,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/11-buswell-street/
+relation/9685949,11-buswell-street,room,2,1,1,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/11-buswell-street/
+relation/9685949,11-buswell-street,room,3,1,1,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/11-buswell-street/
+relation/9685949,11-buswell-street,room,4,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/11-buswell-street/
+relation/9685949,11-buswell-street,room,B,1,0,1,0,0,0,1,0,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/11-buswell-street/
+way/1237917174 way/29650727,110-bay-state-road,flat,1,1,0,1,0,0,0,1,1,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/110-bay-state-road/
+way/1237917174 way/29650727,110-bay-state-road,flat,2,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/110-bay-state-road/
+way/1237917174 way/29650727,110-bay-state-road,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/110-bay-state-road/
+way/1237917174 way/29650727,110-bay-state-road,flat,4,1,0,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/110-bay-state-road/
+way/1237917174 way/29650727,110-bay-state-road,flat,B,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/110-bay-state-road/
+relation/9685866,115-bay-state-road,flat,1,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/115-bay-state-road/
+relation/9685866,115-bay-state-road,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/115-bay-state-road/
+relation/9685866,115-bay-state-road,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/115-bay-state-road/
+relation/9685866,115-bay-state-road,flat,4,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/115-bay-state-road/
+relation/9685866,115-bay-state-road,flat,B,1,1,1,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/115-bay-state-road/
+relation/9685886,126-bay-state-road,room,1,1,1,0,1,0,0,2,1,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/126-bay-state-road/
+relation/9685886,126-bay-state-road,room,2,1,1,1,0,1,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/126-bay-state-road/
+relation/9685886,126-bay-state-road,room,3,1,2,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/126-bay-state-road/
+relation/9685886,126-bay-state-road,room,4,1,1,0,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/126-bay-state-road/
+relation/9685950,13-buswell-street,room,1,1,0,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/13-buswell-street/
+relation/9685950,13-buswell-street,room,2,1,1,1,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/13-buswell-street/
+relation/9685950,13-buswell-street,room,3,1,1,1,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/13-buswell-street/
+relation/9685950,13-buswell-street,room,4,1,1,1,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/13-buswell-street/
+relation/9685950,13-buswell-street,room,B,1,0,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/13-buswell-street/
+relation/9685873,133-bay-state-road,flat,1,1,2,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/133-bay-state-road/
+relation/9685873,133-bay-state-road,flat,2,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/133-bay-state-road/
+relation/9685873,133-bay-state-road,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/133-bay-state-road/
+relation/9685873,133-bay-state-road,flat,B,1,0,1,0,0,0,1,1,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/133-bay-state-road/
+relation/9685874,135-bay-state-road,room,1,1,1,0,0,0,0,1,0,1,1,1,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/135-bay-state-road/
+relation/9685874,135-bay-state-road,room,2,1,0,0,0,2,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/135-bay-state-road/
+relation/9685874,135-bay-state-road,room,3,1,0,0,0,2,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/135-bay-state-road/
+relation/9685874,135-bay-state-road,room,4,1,0,0,0,2,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/135-bay-state-road/
+relation/9685874,135-bay-state-road,room,5,1,0,0,0,2,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/135-bay-state-road/
+relation/9685876,139-bay-state-road,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/139-bay-state-road/
+relation/9685876,139-bay-state-road,flat,B,1,0,1,0,0,0,1,1,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/139-bay-state-road/
+way/1189270380,14-buswell-street,flat,1,1,8,0,0,0,0,0,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
+way/1189270380,14-buswell-street,flat,2,1,16,0,0,0,0,0,0,0,0,0,0,by eye,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
+way/1189270380,14-buswell-street,flat,3,1,16,0,0,0,0,0,0,0,0,0,0,by eye,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
+way/1189270380,14-buswell-street,flat,4,1,16,0,0,0,0,0,0,0,0,0,0,by eye,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
+way/1189270380,14-buswell-street,flat,5,1,16,0,0,0,0,0,0,0,0,0,0,by eye,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
+way/1189270380,14-buswell-street,flat,6,1,16,0,0,0,0,0,0,0,0,0,0,by eye,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/14-buswell-street/
+relation/9685951,15-buswell-street,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/15-buswell-street/
+relation/9685951,15-buswell-street,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/15-buswell-street/
+relation/9685951,15-buswell-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/15-buswell-street/
+relation/9685951,15-buswell-street,flat,4,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/15-buswell-street/
+relation/9685951,15-buswell-street,flat,B,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/15-buswell-street/
+relation/9685966,153-bay-state-road,room,1,1,1,0,0,0,0,2,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/153-bay-state-road/
+relation/9685966,153-bay-state-road,room,2,1,0,1,2,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/153-bay-state-road/
+relation/9685966,153-bay-state-road,room,3,1,1,2,1,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/153-bay-state-road/
+relation/9685966,153-bay-state-road,room,4,1,2,1,0,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/153-bay-state-road/
+relation/9685966,153-bay-state-road,room,B,1,0,1,0,0,0,2,1,1,1,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/153-bay-state-road/
+relation/9685969,159-bay-state-road,room,1,1,1,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/159-bay-state-road/
+relation/9685969,159-bay-state-road,room,2,1,0,0,2,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/159-bay-state-road/
+relation/9685969,159-bay-state-road,room,3,1,1,1,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/159-bay-state-road/
+relation/9685969,159-bay-state-road,room,4,1,2,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/159-bay-state-road/
+relation/9685969,159-bay-state-road,room,B,1,0,1,0,0,0,2,0,1,1,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/159-bay-state-road/
+relation/9685970,161-bay-state-road,room,1,1,1,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/161-bay-state-road/
+relation/9685970,161-bay-state-road,room,2,1,0,0,2,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/161-bay-state-road/
+relation/9685970,161-bay-state-road,room,3,1,1,1,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/161-bay-state-road/
+relation/9685970,161-bay-state-road,room,4,1,2,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/161-bay-state-road/
+relation/9685970,161-bay-state-road,room,B,1,0,1,0,0,0,2,0,1,1,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/161-bay-state-road/
+relation/9686001 relation/9686002,162-164-bay-state-road,room,1,1,2,2,0,0,0,2,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/162-164-bay-state-road/
+relation/9686001 relation/9686002,162-164-bay-state-road,room,2,1,1,2,2,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/162-164-bay-state-road/
+relation/9686001 relation/9686002,162-164-bay-state-road,room,3,1,2,3,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/162-164-bay-state-road/
+relation/9686001 relation/9686002,162-164-bay-state-road,room,4,1,7,1,0,0,0,3,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/162-164-bay-state-road/
+relation/9686001 relation/9686002,162-164-bay-state-road,room,B,1,0,1,0,0,0,0,1,0,2,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/162-164-bay-state-road/
+relation/9685971,163-bay-state-road,room,1,1,1,0,0,0,0,1,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/163-bay-state-road/
+relation/9685971,163-bay-state-road,room,2,1,0,0,2,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/163-bay-state-road/
+relation/9685971,163-bay-state-road,room,3,1,1,1,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/163-bay-state-road/
+relation/9685971,163-bay-state-road,room,4,1,2,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/163-bay-state-road/
+relation/9685971,163-bay-state-road,room,B,1,0,1,0,0,0,2,1,0,1,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/163-bay-state-road/
+relation/9685973 relation/9685974,167-169-bay-state-road,room,1,1,1,3,0,0,0,2,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/167-169-bay-state-road/
+relation/9685973 relation/9685974,167-169-bay-state-road,room,2,1,2,1,3,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/167-169-bay-state-road/
+relation/9685973 relation/9685974,167-169-bay-state-road,room,3,1,4,2,2,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/167-169-bay-state-road/
+relation/9685973 relation/9685974,167-169-bay-state-road,room,4,1,4,1,3,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/167-169-bay-state-road/
+relation/9685973 relation/9685974,167-169-bay-state-road,room,B,1,0,1,0,0,0,1,1,0,1,2,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/167-169-bay-state-road/
+relation/9685952,17-buswell-street,flat,1,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/17-buswell-street/
+relation/9685952,17-buswell-street,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/17-buswell-street/
+relation/9685952,17-buswell-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/17-buswell-street/
+relation/9685952,17-buswell-street,flat,4,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/17-buswell-street/
+relation/9685952,17-buswell-street,flat,B,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/17-buswell-street/
+relation/9685975,171-bay-state-road,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/171-bay-state-road/
+relation/9685975,171-bay-state-road,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/171-bay-state-road/
+relation/9685975,171-bay-state-road,flat,B,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/171-bay-state-road/
+relation/9686005,172-bay-state-road,room,1,1,1,0,0,0,0,1,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/172-bay-state-road/
+relation/9686005,172-bay-state-road,room,2,1,0,1,1,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/172-bay-state-road/
+relation/9686005,172-bay-state-road,room,3,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/172-bay-state-road/
+relation/9686005,172-bay-state-road,room,B,1,0,1,0,0,0,1,0,0,1,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/172-bay-state-road/
+relation/9685976,173-bay-state-road,flat,1,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/173-bay-state-road/
+relation/9685976,173-bay-state-road,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/173-bay-state-road/
+relation/9685976,173-bay-state-road,flat,3,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/173-bay-state-road/
+relation/9685976,173-bay-state-road,flat,B,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/173-bay-state-road/
+relation/9685977,175-bay-state-road,room,1,1,1,0,0,0,0,1,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/175-bay-state-road/
+relation/9685977,175-bay-state-road,room,2,1,0,0,1,1,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/175-bay-state-road/
+relation/9685977,175-bay-state-road,room,3,1,1,1,0,1,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/175-bay-state-road/
+relation/9685977,175-bay-state-road,room,4,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/175-bay-state-road/
+relation/9685977,175-bay-state-road,room,B,1,0,1,0,0,0,1,0,0,1,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/175-bay-state-road/
+relation/9686007,176-bay-state-road,room,1,1,0,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/176-bay-state-road/
+relation/9686007,176-bay-state-road,room,2,1,1,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/176-bay-state-road/
+relation/9686007,176-bay-state-road,room,3,1,2,2,0,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/176-bay-state-road/
+relation/9686007,176-bay-state-road,room,B,1,0,1,0,0,0,1,0,0,1,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/176-bay-state-road/
+relation/9685978,177-bay-state-road,room,1,1,0,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/177-bay-state-road/
+relation/9685978,177-bay-state-road,room,2,1,1,1,0,1,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/177-bay-state-road/
+relation/9685978,177-bay-state-road,room,3,1,1,1,0,1,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/177-bay-state-road/
+relation/9685978,177-bay-state-road,room,4,1,1,1,1,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/177-bay-state-road/
+relation/9685978,177-bay-state-road,room,B,1,1,0,0,0,0,1,1,0,1,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/177-bay-state-road/
+relation/9686008,178-bay-state-road,room,1,1,1,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/178-bay-state-road/
+relation/9686008,178-bay-state-road,room,2,1,0,1,1,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/178-bay-state-road/
+relation/9686008,178-bay-state-road,room,3,1,2,2,0,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/178-bay-state-road/
+relation/9686008,178-bay-state-road,room,B,1,0,1,0,0,0,1,0,0,1,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/178-bay-state-road/
+relation/9685979,179-bay-state-road,room,1,1,1,0,0,0,0,1,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/179-bay-state-road/
+relation/9685979,179-bay-state-road,room,2,1,2,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/179-bay-state-road/
+relation/9685979,179-bay-state-road,room,3,1,2,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/179-bay-state-road/
+relation/9685979,179-bay-state-road,room,4,1,2,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/179-bay-state-road/
+relation/9685979,179-bay-state-road,room,B,1,0,2,0,0,0,2,0,0,1,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/179-bay-state-road/
+relation/9686009,180-bay-state-road,room,1,1,1,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/180-bay-state-road/
+relation/9686009,180-bay-state-road,room,2,1,0,1,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/180-bay-state-road/
+relation/9686009,180-bay-state-road,room,3,1,0,0,2,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/180-bay-state-road/
+relation/9686009,180-bay-state-road,room,B,1,0,1,0,0,0,1,0,0,1,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/180-bay-state-road/
+relation/9685980,181-bay-state-road,room,1,1,1,0,0,0,0,1,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/181-bay-state-road/
+relation/9685980,181-bay-state-road,room,2,1,0,0,2,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/181-bay-state-road/
+relation/9685980,181-bay-state-road,room,3,1,2,0,2,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/181-bay-state-road/
+relation/9685980,181-bay-state-road,room,4,1,2,0,2,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/181-bay-state-road/
+relation/9685980,181-bay-state-road,room,B,1,0,1,0,0,0,1,0,1,1,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/181-bay-state-road/
+relation/9686010,182-bay-state-road,room,1,1,1,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/182-bay-state-road/
+relation/9686010,182-bay-state-road,room,2,1,0,0,2,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/182-bay-state-road/
+relation/9686010,182-bay-state-road,room,3,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/182-bay-state-road/
+relation/9686010,182-bay-state-road,room,B,1,0,0,0,0,0,0,0,1,1,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/182-bay-state-road/
+relation/9685981,183-bay-state-road,room,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-graduate-brownstone-residences/183-bay-state-road/
+relation/9685981,183-bay-state-road,room,2,1,3,0,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-graduate-brownstone-residences/183-bay-state-road/
+relation/9685981,183-bay-state-road,room,3,1,3,0,0,0,0,3,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-graduate-brownstone-residences/183-bay-state-road/
+relation/9685981,183-bay-state-road,room,4,1,4,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-graduate-brownstone-residences/183-bay-state-road/
+relation/9686011 relation/9686012,184-186-bay-state-road,room,1,1,1,2,0,0,0,2,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/184-186-bay-state-road/
+relation/9686011 relation/9686012,184-186-bay-state-road,room,2,1,1,2,2,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/184-186-bay-state-road/
+relation/9686011 relation/9686012,184-186-bay-state-road,room,3,1,4,4,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/184-186-bay-state-road/
+relation/9686011 relation/9686012,184-186-bay-state-road,room,B,1,0,0,0,0,0,0,0,2,2,2,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/184-186-bay-state-road/
+relation/9686013 relation/9686014,188-190-bay-state-road,room,1,1,1,2,0,0,0,2,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/188-190-bay-state-road/
+relation/9686013 relation/9686014,188-190-bay-state-road,room,2,1,0,0,4,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/188-190-bay-state-road/
+relation/9686013 relation/9686014,188-190-bay-state-road,room,3,1,4,4,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/188-190-bay-state-road/
+relation/9686013 relation/9686014,188-190-bay-state-road,room,B,1,0,1,0,0,0,1,1,1,1,2,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/188-190-bay-state-road/
+relation/9686015,192-bay-state-road,room,1,1,1,0,0,0,0,1,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/192-bay-state-road/
+relation/9686015,192-bay-state-road,room,2,1,0,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/192-bay-state-road/
+relation/9686015,192-bay-state-road,room,3,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/192-bay-state-road/
+relation/9686015,192-bay-state-road,room,B,1,0,1,0,0,0,1,0,0,1,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/192-bay-state-road/
+relation/9686016,194-bay-state-road,room,1,1,1,1,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/194-bay-state-road/
+relation/9686016,194-bay-state-road,room,2,1,1,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/194-bay-state-road/
+relation/9686016,194-bay-state-road,room,3,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/194-bay-state-road/
+relation/9686016,194-bay-state-road,room,B,1,0,0,0,0,0,0,0,1,1,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/194-bay-state-road/
+relation/9685987 relation/9685988,195-197-bay-state-road,room,1,1,3,1,0,0,0,4,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/195-197-bay-state-road/
+relation/9685987 relation/9685988,195-197-bay-state-road,room,2,1,1,7,0,0,0,3,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/195-197-bay-state-road/
+relation/9685987 relation/9685988,195-197-bay-state-road,room,3,1,3,5,0,0,0,3,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/195-197-bay-state-road/
+relation/9685987 relation/9685988,195-197-bay-state-road,room,4,1,3,5,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/195-197-bay-state-road/
+relation/9685987 relation/9685988,195-197-bay-state-road,room,B,1,1,1,0,0,0,1,0,0,1,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/195-197-bay-state-road/
+relation/9686017,196-bay-state-road,room,1,1,0,2,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/196-bay-state-road/
+relation/9686017,196-bay-state-road,room,2,1,1,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/196-bay-state-road/
+relation/9686017,196-bay-state-road,room,3,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/196-bay-state-road/
+relation/9686018,198-bay-state-road,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/198-bay-state-road/
+relation/9686018,198-bay-state-road,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/198-bay-state-road/
+relation/9686018,198-bay-state-road,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/198-bay-state-road/
+relation/9686018,198-bay-state-road,flat,B,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/198-bay-state-road/
+relation/9685989,199-bay-state-road,room,1,1,0,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/199-bay-state-road/
+relation/9685989,199-bay-state-road,room,2,1,0,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/199-bay-state-road/
+relation/9685989,199-bay-state-road,room,3,1,2,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/199-bay-state-road/
+relation/9685989,199-bay-state-road,room,4,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/199-bay-state-road/
+relation/9685989,199-bay-state-road,room,B,1,1,0,0,0,0,1,1,0,1,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/199-bay-state-road/
+relation/9685943 relation/9685944,1a-buswell-street,flat,1,1,3,1,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/1a-buswell-street/
+relation/9685943 relation/9685944,1a-buswell-street,flat,2,1,5,0,0,0,0,4,4,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/1a-buswell-street/
+relation/9685943 relation/9685944,1a-buswell-street,flat,3,1,5,0,0,0,0,4,4,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/1a-buswell-street/
+relation/9685943 relation/9685944,1a-buswell-street,flat,4,1,5,0,0,0,0,4,4,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/1a-buswell-street/
+relation/9685943 relation/9685944,1a-buswell-street,flat,B,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/1a-buswell-street/
+way/1189270382,2-buswell-street,flat,1,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/2-buswell-street/
+way/1189270382,2-buswell-street,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/2-buswell-street/
+way/1189270382,2-buswell-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/2-buswell-street/
+way/1189270382,2-buswell-street,flat,4,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/2-buswell-street/
+relation/9685990,201-bay-state-road,room,1,1,1,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/201-bay-state-road/
+relation/9685990,201-bay-state-road,room,2,1,1,0,1,1,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/201-bay-state-road/
+relation/9685990,201-bay-state-road,room,3,1,0,0,2,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/201-bay-state-road/
+relation/9685990,201-bay-state-road,room,4,1,1,1,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/201-bay-state-road/
+relation/9686020,202-bay-state-road,room,1,1,1,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/202-bay-state-road/
+relation/9686020,202-bay-state-road,room,2,1,1,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/202-bay-state-road/
+relation/9686020,202-bay-state-road,room,3,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/202-bay-state-road/
+relation/9686020,202-bay-state-road,room,4,1,2,2,0,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/202-bay-state-road/
+relation/9685991,203-bay-state-road,room,1,1,0,2,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/203-bay-state-road/
+relation/9685991,203-bay-state-road,room,2,1,0,0,2,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/203-bay-state-road/
+relation/9685991,203-bay-state-road,room,3,1,1,1,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/203-bay-state-road/
+relation/9685991,203-bay-state-road,room,4,1,2,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/203-bay-state-road/
+relation/9685991,203-bay-state-road,room,B,1,0,1,0,0,0,2,1,0,1,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/203-bay-state-road/
+relation/9686021,204-bay-state-road,room,1,1,1,0,0,0,0,1,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/204-bay-state-road/
+relation/9686021,204-bay-state-road,room,2,1,0,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/204-bay-state-road/
+relation/9686021,204-bay-state-road,room,3,1,1,2,0,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/204-bay-state-road/
+relation/9686021,204-bay-state-road,room,4,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/204-bay-state-road/
+relation/9686021,204-bay-state-road,room,B,1,0,1,0,0,0,1,0,0,1,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/204-bay-state-road/
+relation/9686022,206-bay-state-road,room,1,1,1,0,0,0,0,1,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/206-bay-state-road/
+relation/9686022,206-bay-state-road,room,2,1,0,0,2,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/206-bay-state-road/
+relation/9686022,206-bay-state-road,room,3,1,1,1,1,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/206-bay-state-road/
+relation/9686022,206-bay-state-road,room,4,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/206-bay-state-road/
+relation/9686022,206-bay-state-road,room,B,1,0,1,0,0,0,1,0,1,1,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/206-bay-state-road/
+relation/9685993,207-bay-state-road,room,1,1,3,0,0,0,0,2,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/207-bay-state-road/
+relation/9685993,207-bay-state-road,room,2,1,2,2,0,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/207-bay-state-road/
+relation/9685993,207-bay-state-road,room,3,1,2,1,1,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/207-bay-state-road/
+relation/9685993,207-bay-state-road,room,4,1,2,1,1,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/207-bay-state-road/
+relation/9686023,208-bay-state-road,room,1,1,0,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/208-bay-state-road/
+relation/9686023,208-bay-state-road,room,2,1,0,1,1,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/208-bay-state-road/
+relation/9686023,208-bay-state-road,room,3,1,1,1,1,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/208-bay-state-road/
+relation/9686023,208-bay-state-road,room,4,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/208-bay-state-road/
+relation/9686023,208-bay-state-road,room,B,1,0,1,0,0,0,1,0,0,1,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/208-bay-state-road/
+relation/9685994,209-bay-state-road,room,1,1,1,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/209-bay-state-road/
+relation/9685994,209-bay-state-road,room,2,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/209-bay-state-road/
+relation/9685994,209-bay-state-road,room,3,1,2,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/209-bay-state-road/
+relation/9685994,209-bay-state-road,room,4,1,2,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/209-bay-state-road/
+relation/9685994,209-bay-state-road,room,B,1,0,0,1,0,0,1,0,0,1,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/209-bay-state-road/
+relation/9686024 relation/9686025,210-212-bay-state-road,room,1,1,1,2,0,0,0,2,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/210-212-bay-state-road/
+relation/9686024 relation/9686025,210-212-bay-state-road,room,2,1,5,3,0,0,0,2,0,0,0,2,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/210-212-bay-state-road/
+relation/9686024 relation/9686025,210-212-bay-state-road,room,3,1,4,4,0,0,0,2,0,0,0,2,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/210-212-bay-state-road/
+relation/9686024 relation/9686025,210-212-bay-state-road,room,4,1,5,3,0,0,0,2,0,0,0,2,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/210-212-bay-state-road/
+relation/9686024 relation/9686025,210-212-bay-state-road,room,B,1,0,3,0,0,0,3,0,0,2,2,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/210-212-bay-state-road/
+relation/9686026,214-bay-state-road,flat,1,1,0,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/214-bay-state-road/
+relation/9686026,214-bay-state-road,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/214-bay-state-road/
+relation/9686026,214-bay-state-road,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/214-bay-state-road/
+relation/9686026,214-bay-state-road,flat,4,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/214-bay-state-road/
+relation/9686026,214-bay-state-road,flat,B,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/214-bay-state-road/
+relation/65258,22-buswell-street,flat,1,1,3,3,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/22-buswell-street/
+relation/65258,22-buswell-street,flat,2,1,1,5,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/22-buswell-street/
+relation/65258,22-buswell-street,flat,3,1,1,5,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/22-buswell-street/
+relation/65258,22-buswell-street,flat,4,1,1,5,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/22-buswell-street/
+relation/65258,24-buswell-street,flat,1,1,2,4,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/24-buswell-street/
+relation/65258,24-buswell-street,flat,2,1,1,5,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/24-buswell-street/
+relation/65258,24-buswell-street,flat,3,1,1,5,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/24-buswell-street/
+relation/65258,24-buswell-street,flat,4,1,1,5,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/24-buswell-street/
+way/29588011,25-aberdeen-street,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/25-aberdeen-street/
+way/29588011,25-aberdeen-street,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/25-aberdeen-street/
+way/29588011,25-aberdeen-street,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/25-aberdeen-street/
+way/29588011,25-aberdeen-street,flat,B,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/25-aberdeen-street/
+relation/9685955,29-buswell-street,room,1,1,1,1,0,0,0,1,1,1,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/29-buswell-street/
+relation/9685955,29-buswell-street,room,2,1,1,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/29-buswell-street/
+relation/9685955,29-buswell-street,room,3,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/29-buswell-street/
+relation/9685945,3-buswell-street,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/3-buswell-street/
+relation/9685945,3-buswell-street,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/3-buswell-street/
+relation/9685945,3-buswell-street,flat,3,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/3-buswell-street/
+relation/9685945,3-buswell-street,flat,4,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/3-buswell-street/
+relation/9685945,3-buswell-street,flat,B,1,0,0,1,0,0,1,1,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/3-buswell-street/
+relation/9685956,31-buswell-street,room,1,1,0,2,0,0,0,1,0,1,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/31-buswell-street/
+relation/9685956,31-buswell-street,room,2,1,0,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/31-buswell-street/
+relation/9685956,31-buswell-street,room,3,1,0,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/31-buswell-street/
+relation/9685956,31-buswell-street,room,B,1,1,0,0,0,0,1,1,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/31-buswell-street/
+relation/9685957,33-buswell-street,room,1,1,0,3,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/33-buswell-street/
+relation/9685957,33-buswell-street,room,2,1,0,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/33-buswell-street/
+relation/9685957,33-buswell-street,room,3,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/33-buswell-street/
+relation/9685957,33-buswell-street,room,B,1,1,0,0,0,0,1,1,1,1,1,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/33-buswell-street/
+way/155291470,33-harry-agganis-way,room,20,1,17,0,0,0,0,5,5,5,0,0,0,program,https://www.bu.edu/housing/residence/student-village/33-harry-agganis-way/
+way/155291470,33-harry-agganis-way,room,21 23 25,3,14,0,0,0,0,4,4,4,0,0,0,program,https://www.bu.edu/housing/residence/student-village/33-harry-agganis-way/
+way/155291470,33-harry-agganis-way,room,22 24,2,17,0,0,0,0,5,5,5,0,0,0,program,https://www.bu.edu/housing/residence/student-village/33-harry-agganis-way/
+way/155291470,33-harry-agganis-way,room,3-19,17,35,8,0,0,0,14,6,10,0,0,0,program,https://www.bu.edu/housing/residence/student-village/33-harry-agganis-way/
+way/1189420778 way/1189420781,34-buswell-street,flat,1,1,1,4,0,0,0,5,5,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/34-buswell-street/
+way/1189420778 way/1189420781,34-buswell-street,flat,2,1,0,5,0,0,0,5,5,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/34-buswell-street/
+way/1189420778 way/1189420781,34-buswell-street,flat,3,1,0,5,0,0,0,5,5,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/34-buswell-street/
+way/1189420778 way/1189420781,34-buswell-street,flat,4,1,0,5,0,0,0,5,5,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/34-buswell-street/
+way/1189420778 way/1189420781,34-buswell-street,flat,5,1,0,5,0,0,0,5,5,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/34-buswell-street/
+way/1189420778 way/1189420781,34-buswell-street,flat,B,1,1,3,0,0,0,4,4,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/34-buswell-street/
+relation/9685958,35-buswell-street,flat,1,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/35-buswell-street/
+relation/9685958,35-buswell-street,flat,2,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/35-buswell-street/
+relation/9685958,35-buswell-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/35-buswell-street/
+relation/9685958,35-buswell-street,flat,B,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/35-buswell-street/
+relation/9685959,37-buswell-street,room,1,1,1,2,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/37-buswell-street/
+relation/9685959,37-buswell-street,room,2,1,3,1,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/37-buswell-street/
+relation/9685959,37-buswell-street,room,3,1,3,1,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/37-buswell-street/
+relation/9685959,37-buswell-street,room,B,1,0,1,0,0,0,2,0,1,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/37-buswell-street/
+way/1189420779,38-buswell-street,flat,1,1,0,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/38-buswell-street/
+way/1189420779,38-buswell-street,flat,2,1,2,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/38-buswell-street/
+way/1189420779,38-buswell-street,flat,3,1,2,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/38-buswell-street/
+way/1189420779,38-buswell-street,flat,4,1,2,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/38-buswell-street/
+way/1189420779,38-buswell-street,flat,5,1,2,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/38-buswell-street/
+relation/9685960,39-buswell-street,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/39-buswell-street/
+relation/9685960,39-buswell-street,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/39-buswell-street/
+relation/9685960,39-buswell-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/39-buswell-street/
+relation/9685960,39-buswell-street,flat,B,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/39-buswell-street/
+way/1189420780,40-buswell-street,room,1,1,1,0,0,0,0,1,1,1,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/40-buswell-street/
+way/1189420780,40-buswell-street,room,2,1,0,1,1,1,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/40-buswell-street/
+way/1189420780,40-buswell-street,room,3,1,0,1,1,1,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/40-buswell-street/
+way/1189420780,40-buswell-street,room,4,1,0,1,1,1,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/40-buswell-street/
+way/1189420780,40-buswell-street,room,5,1,0,1,1,1,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/40-buswell-street/
+relation/9685961,41-buswell-street,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/41-buswell-street/
+relation/9685961,41-buswell-street,flat,2,1,1,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/41-buswell-street/
+relation/9685961,41-buswell-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/41-buswell-street/
+relation/9685961,41-buswell-street,flat,B,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/41-buswell-street/
+relation/9685962,43-buswell-street,room,1,1,1,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/43-buswell-street/
+relation/9685962,43-buswell-street,room,2,1,1,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/43-buswell-street/
+relation/9685962,43-buswell-street,room,3,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/43-buswell-street/
+way/29680872,44-buswell-street,room,1,1,5,1,0,0,0,2,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/44-buswell-street/
+way/29680872,44-buswell-street,room,2,1,8,2,0,0,0,2,0,1,0,1,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/44-buswell-street/
+way/29680872,44-buswell-street,room,3,1,8,2,0,0,0,2,0,1,0,1,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/44-buswell-street/
+way/29680872,44-buswell-street,room,4,1,8,2,0,0,0,2,0,1,0,1,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/44-buswell-street/
+way/29680872,44-buswell-street,room,5,1,8,2,0,0,0,2,0,1,0,1,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/44-buswell-street/
+relation/9685963,45-buswell-street,room,1,1,0,3,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/45-buswell-street/
+relation/9685963,45-buswell-street,room,2,1,2,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/45-buswell-street/
+relation/9685963,45-buswell-street,room,3,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/45-buswell-street/
+relation/9685963,45-buswell-street,room,B,1,0,1,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/45-buswell-street/
+way/1189270383,46-mountfort-street,flat,1,1,6,5,0,0,0,6,6,6,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/46-mountfort-street/
+way/1189270383,46-mountfort-street,flat,2,1,5,7,0,0,0,6,6,6,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/46-mountfort-street/
+way/1189270383,46-mountfort-street,flat,3,1,5,7,0,0,0,6,6,6,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/46-mountfort-street/
+way/1189270383,46-mountfort-street,flat,4,1,5,7,0,0,0,6,6,6,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/46-mountfort-street/
+way/1189270383,46-mountfort-street,flat,B,1,0,0,2,0,0,1,1,1,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/46-mountfort-street/
+relation/9685964,47-buswell-street,room,1,1,0,3,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/47-buswell-street/
+relation/9685964,47-buswell-street,room,2,1,2,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/47-buswell-street/
+relation/9685964,47-buswell-street,room,3,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/47-buswell-street/
+relation/9685964,47-buswell-street,room,B,1,0,1,0,0,0,2,0,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/47-buswell-street/
+way/1189420782,48-buswell-street,room,1,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/48-buswell-street/
+way/1189420782,48-buswell-street,room,2,1,6,3,0,0,0,2,0,2,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/48-buswell-street/
+way/1189420782,48-buswell-street,room,3,1,5,3,1,0,0,2,0,2,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/48-buswell-street/
+way/1189420782,48-buswell-street,room,4,1,5,3,1,0,0,2,0,2,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/48-buswell-street/
+way/1189420782,48-buswell-street,room,5,1,5,3,1,0,0,2,0,2,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/48-buswell-street/
+relation/9712512 relation/9712513,481-483-commonwealth-avenue,room,1,1,1,1,2,0,0,1,1,0,0,1,1,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/481-483-commonwealth-avenue/
+relation/9712512 relation/9712513,481-483-commonwealth-avenue,room,2,1,3,0,1,2,0,4,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/481-483-commonwealth-avenue/
+relation/9712512 relation/9712513,481-483-commonwealth-avenue,room,3,1,4,2,2,0,0,4,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/481-483-commonwealth-avenue/
+relation/9712512 relation/9712513,481-483-commonwealth-avenue,room,4,1,6,1,2,0,0,4,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/481-483-commonwealth-avenue/
+relation/9712512 relation/9712513,481-483-commonwealth-avenue,room,5,1,0,1,0,1,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/481-483-commonwealth-avenue/
+relation/9712512 relation/9712513,481-483-commonwealth-avenue,room,B,1,0,4,0,0,0,1,0,0,1,2,1,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/481-483-commonwealth-avenue/
+relation/9685946,5-buswell-street,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/15-buswell-street/
+relation/9685946,5-buswell-street,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/15-buswell-street/
+relation/9685946,5-buswell-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/15-buswell-street/
+relation/9685946,5-buswell-street,flat,4,1,0,2,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/15-buswell-street/
+way/29904193,500-park-drive,flat,1,1,3,0,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/500-park-drive/
+way/29904193,500-park-drive,flat,2,1,4,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/500-park-drive/
+way/29904193,500-park-drive,flat,3,1,4,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/500-park-drive/
+way/29904193,504-park-drive,flat,1,1,5,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/504-park-drive/
+way/29904193,504-park-drive,flat,2,1,5,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/504-park-drive/
+way/29904193,504-park-drive,flat,3,1,5,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/504-park-drive/
+relation/9685953,509-park-drive,flat,1,1,1,6,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/509-park-drive/
+relation/9685953,509-park-drive,flat,2,1,2,6,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/509-park-drive/
+relation/9685953,509-park-drive,flat,3,1,2,6,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/509-park-drive/
+relation/9685953,509-park-drive,flat,4,1,2,6,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/509-park-drive/
+relation/9685953,509-park-drive,flat,5,1,2,6,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/509-park-drive/
+relation/9685953,509-park-drive,flat,B,1,4,0,0,0,0,4,4,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/509-park-drive/
+way/29680834,514-park-drive,room,1,1,1,1,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/514-park-drive/
+way/29680834,514-park-drive,room,2,1,2,4,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/514-park-drive/
+way/29680834,514-park-drive,room,3,1,2,4,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/514-park-drive/
+way/29829063,515-park-drive,flat,1,1,4,1,0,0,0,3,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/515-park-drive/
+way/29829063,515-park-drive,flat,2,1,1,2,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/515-park-drive/
+way/29829063,515-park-drive,flat,3,1,0,3,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/515-park-drive/
+way/29829063,515-park-drive,flat,4,1,0,3,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/515-park-drive/
+way/29680834,516-park-drive,room,1,1,3,1,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/516-park-drive/
+way/29680834,516-park-drive,room,2,1,2,4,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/516-park-drive/
+way/29680834,516-park-drive,room,3,1,2,4,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/516-park-drive/
+way/29680834,518-park-drive,room,2,1,2,4,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/518-park-drive/
+way/29680834,518-park-drive,room,3,1,2,4,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/518-park-drive/
+way/1189420783,52-buswell-street,flat,1,1,2,2,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/52-buswell-street/
+way/1189420783,52-buswell-street,flat,2,1,3,2,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/52-buswell-street/
+way/1189420783,52-buswell-street,flat,3,1,3,2,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/52-buswell-street/
+way/1189420783,52-buswell-street,flat,4,1,3,2,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/52-buswell-street/
+way/29680834,520-park-drive,room,1,1,3,1,0,0,0,2,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/520-park-drive/
+way/29680834,520-park-drive,room,2,1,2,4,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/520-park-drive/
+way/29680834,520-park-drive,room,3,1,2,4,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/520-park-drive/
+way/29680834,522-park-drive,room,1,1,1,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/522-park-drive/
+way/29680834,522-park-drive,room,2,1,2,4,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/522-park-drive/
+way/29680834,522-park-drive,room,3,1,2,4,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/522-park-drive/
+relation/9685965,55-buswell-street,flat,1,1,4,2,0,0,0,2,2,2,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/55-buswell-street/
+relation/9685965,55-buswell-street,flat,2,1,4,2,0,0,0,2,2,2,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/55-buswell-street/
+relation/9685965,55-buswell-street,flat,3,1,4,1,0,0,0,2,2,2,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/55-buswell-street/
+relation/9685965,55-buswell-street,flat,4,1,3,2,0,0,0,2,2,2,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/55-buswell-street/
+relation/9679558,56-bay-state-road,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/56-bay-state-road/
+relation/9679558,56-bay-state-road,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/56-bay-state-road/
+relation/9679558,56-bay-state-road,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/56-bay-state-road/
+relation/9679558,56-bay-state-road,flat,4,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/56-bay-state-road/
+relation/9679558,56-bay-state-road,flat,B,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/56-bay-state-road/
+way/316156067,575-commonwealth-avenue,room,2,1,6,21,0,0,0,29,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/575-commonwealth-avenue/
+way/316156067,575-commonwealth-avenue,room,3-6,4,2,0,29,0,0,31,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/575-commonwealth-avenue/
+way/316156067,575-commonwealth-avenue,room,7,1,13,0,13,0,0,26,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/575-commonwealth-avenue/
+relation/9679559,58-bay-state-road,flat,1,1,2,0,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/58-bay-state-road/
+relation/9679559,58-bay-state-road,flat,2,1,1,0,0,0,0,1,1,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/58-bay-state-road/
+relation/9679559,58-bay-state-road,flat,3,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/58-bay-state-road/
+relation/9679559,58-bay-state-road,flat,4,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/58-bay-state-road/
+relation/9679559,58-bay-state-road,flat,B,1,1,0,0,0,0,1,1,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/58-bay-state-road/
+way/29952155,580-commonwealth-avenue,flat,1,1,0,0,0,0,10,0,0,0,0,0,0,hand,https://www.bu.edu/housing/residence/central-campus-graduate-apartments/580-commonwealth-avenue/
+way/29952155,580-commonwealth-avenue,flat,11,1,0,0,0,0,21,0,0,0,0,0,0,hand,https://www.bu.edu/housing/residence/central-campus-graduate-apartments/580-commonwealth-avenue/
+way/29952155,580-commonwealth-avenue,flat,2-10,9,0,0,0,0,21,0,0,0,0,0,0,hand,https://www.bu.edu/housing/residence/central-campus-graduate-apartments/580-commonwealth-avenue/
+way/1189270381,6-buswell-street,flat,1,1,6,6,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/6-buswell-street/
+way/1189270381,6-buswell-street,flat,2,1,6,6,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/6-buswell-street/
+way/1189270381,6-buswell-street,flat,3,1,6,6,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/6-buswell-street/
+way/1189270381,6-buswell-street,flat,4,1,6,5,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/6-buswell-street/
+relation/9679560,60-bay-state-road,flat,1,1,2,0,0,0,0,2,2,0,2,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/60-bay-state-road/
+relation/9679560,60-bay-state-road,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/60-bay-state-road/
+relation/9679560,60-bay-state-road,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/60-bay-state-road/
+relation/9679560,60-bay-state-road,flat,4,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/60-bay-state-road/
+relation/9679560,60-bay-state-road,flat,B,1,2,0,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/60-bay-state-road/
+way/29557600,610-beacon-street,room,1,1,8,6,0,0,0,5,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/610-beacon-street/
+way/29557600,610-beacon-street,room,2,1,38,24,0,0,0,24,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/610-beacon-street/
+way/29557600,610-beacon-street,room,3,1,51,25,0,0,0,29,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/610-beacon-street/
+way/29557600,610-beacon-street,room,4,1,51,29,0,0,0,31,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/610-beacon-street/
+way/29557600,610-beacon-street,room,5,1,38,20,0,0,0,22,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/610-beacon-street/
+way/29557600,610-beacon-street,room,6,1,38,24,0,0,0,24,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/610-beacon-street/
+way/29557600,610-beacon-street,room,7,1,38,24,0,0,0,24,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/610-beacon-street/
+way/29557600,610-beacon-street,room,8,1,38,24,0,0,0,24,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/610-beacon-street/
+way/29557600,610-beacon-street,room,9,1,36,21,0,0,0,22,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/610-beacon-street/
+relation/9679561,62-bay-state-road,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/62-bay-state-road/
+relation/9679561,62-bay-state-road,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/62-bay-state-road/
+relation/9679561,62-bay-state-road,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/62-bay-state-road/
+relation/9679561,62-bay-state-road,flat,4,1,2,0,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/62-bay-state-road/
+relation/9679561,62-bay-state-road,flat,B,1,2,0,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/62-bay-state-road/
+relation/9686031,625-commonwealth-avenue,room,1,1,1,1,0,0,0,1,1,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/625-commonwealth-avenue/
+relation/9686031,625-commonwealth-avenue,room,2,1,1,1,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/625-commonwealth-avenue/
+relation/9686031,625-commonwealth-avenue,room,3,1,1,1,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/625-commonwealth-avenue/
+relation/9686031,625-commonwealth-avenue,room,4,1,1,1,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/625-commonwealth-avenue/
+relation/9686031,625-commonwealth-avenue,room,B,1,0,1,0,0,0,2,1,0,1,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/625-commonwealth-avenue/
+relation/9685947,7-buswell-street,room,1,1,1,0,0,0,0,1,1,1,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/37-buswell-street/
+relation/9685947,7-buswell-street,room,2,1,0,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/37-buswell-street/
+relation/9685947,7-buswell-street,room,3,1,1,2,0,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/37-buswell-street/
+relation/9685947,7-buswell-street,room,4,1,1,1,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/37-buswell-street/
+relation/9685947,7-buswell-street,room,B,1,0,1,0,0,0,1,0,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/37-buswell-street/
+relation/9685930,7-euston-street,flat,1,1,4,0,0,0,0,4,4,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/7-euston-street/
+relation/9685930,7-euston-street,flat,2,1,4,0,0,0,0,4,4,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/7-euston-street/
+relation/9685930,7-euston-street,flat,3,1,4,0,0,0,0,4,4,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/7-euston-street/
+way/1189253165,708-commonwealth-avenue,flat,2,1,1,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/708-commonwealth-avenue/
+way/1189253165,708-commonwealth-avenue,flat,3,1,2,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/708-commonwealth-avenue/
+way/1189253164,710-commonwealth-avenue,flat,2,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-graduate-apartments/710-commonwealth-avenue/
+way/1189253164,710-commonwealth-avenue,flat,3,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-graduate-apartments/710-commonwealth-avenue/
+way/1189253162,714-commonwealth-avenue,flat,2,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-graduate-apartments/714-commonwealth-avenue/
+way/1189253162,714-commonwealth-avenue,flat,3,1,1,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/714-commonwealth-avenue/
+way/1189253160,722-commonwealth-avenue,flat,1,1,2,5,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/722-commonwealth-avenue/
+way/1189253160,722-commonwealth-avenue,flat,2,1,1,8,0,0,0,7,7,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/722-commonwealth-avenue/
+way/1189253160,722-commonwealth-avenue,flat,3,1,1,8,0,0,0,7,7,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/722-commonwealth-avenue/
+way/1189253160,722-commonwealth-avenue,flat,4,1,2,7,0,0,0,7,7,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/722-commonwealth-avenue/
+way/1189253160,722-commonwealth-avenue,flat,5,1,1,8,0,0,0,7,7,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/722-commonwealth-avenue/
+way/1189253160,726-commonwealth-avenue,flat,1,1,2,7,0,0,0,7,7,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/726-commonwealth-avenue/
+way/1189253160,726-commonwealth-avenue,flat,2,1,1,8,0,0,0,7,7,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/726-commonwealth-avenue/
+way/1189253160,726-commonwealth-avenue,flat,3,1,2,7,0,0,0,7,7,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/726-commonwealth-avenue/
+way/1189253160,726-commonwealth-avenue,flat,4,1,1,8,0,0,0,7,7,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/726-commonwealth-avenue/
+way/1189253160,726-commonwealth-avenue,flat,5,1,1,8,0,0,0,7,7,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/726-commonwealth-avenue/
+way/1189253160,726-commonwealth-avenue,flat,B,1,0,2,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/726-commonwealth-avenue/
+way/1189253159,728-commonwealth-avenue,flat,1,1,2,6,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/728-commonwealth-avenue/
+way/1189253159,728-commonwealth-avenue,flat,2,1,1,8,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/728-commonwealth-avenue/
+way/1189253159,728-commonwealth-avenue,flat,3,1,1,8,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/728-commonwealth-avenue/
+way/1189253159,728-commonwealth-avenue,flat,4,1,2,7,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/728-commonwealth-avenue/
+way/1189253159,728-commonwealth-avenue,flat,5,1,1,8,0,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/728-commonwealth-avenue/
+relation/9679567,74-bay-state-road,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/74-bay-state-road/
+relation/9679567,74-bay-state-road,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/74-bay-state-road/
+relation/9679567,74-bay-state-road,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/74-bay-state-road/
+relation/9679567,74-bay-state-road,flat,4,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/74-bay-state-road/
+relation/9679567,74-bay-state-road,flat,B,1,2,0,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/74-bay-state-road/
+relation/9679568,76-bay-state-road,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/76-bay-state-road/
+relation/9679568,76-bay-state-road,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/76-bay-state-road/
+relation/9679568,76-bay-state-road,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/76-bay-state-road/
+relation/9679568,76-bay-state-road,flat,4,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/76-bay-state-road/
+relation/9679568,76-bay-state-road,flat,B,1,2,0,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/76-bay-state-road/
+relation/9679569,78-bay-state-road,flat,1,1,2,0,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/78-bay-state-road/
+relation/9679569,78-bay-state-road,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/78-bay-state-road/
+relation/9679569,78-bay-state-road,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/78-bay-state-road/
+relation/9679569,78-bay-state-road,flat,4,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/78-bay-state-road/
+relation/9679569,78-bay-state-road,flat,B,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/78-bay-state-road/
+relation/9679554,79-bay-state-road,room,1,1,1,0,0,0,0,2,2,1,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/79-bay-state-road/
+relation/9679554,79-bay-state-road,room,2,1,1,3,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/79-bay-state-road/
+relation/9679554,79-bay-state-road,room,3,1,2,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/79-bay-state-road/
+relation/9679554,79-bay-state-road,room,4,1,2,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/79-bay-state-road/
+relation/9679554,79-bay-state-road,room,5,1,4,0,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/79-bay-state-road/
+relation/9679554,79-bay-state-road,room,B,1,2,0,0,0,0,2,1,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/79-bay-state-road/
+relation/9679570,80-bay-state-road,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/80-bay-state-road/
+relation/9679570,80-bay-state-road,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/80-bay-state-road/
+relation/9679570,80-bay-state-road,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/80-bay-state-road/
+relation/9679570,80-bay-state-road,flat,4,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/80-bay-state-road/
+relation/9679570,80-bay-state-road,flat,B,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/80-bay-state-road/
+relation/9679555 relation/9679556,81-83-bay-state-road,room,1,1,0,1,0,0,0,1,1,1,0,1,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/81-83-bay-state-road/
+relation/9679555 relation/9679556,81-83-bay-state-road,room,1,1,0,3,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/81-83-bay-state-road/
+relation/9679555 relation/9679556,81-83-bay-state-road,room,2,1,1,2,0,0,0,0,0,0,0,1,1,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/81-83-bay-state-road/
+relation/9679555 relation/9679556,81-83-bay-state-road,room,2,1,3,0,0,0,0,2,1,1,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/81-83-bay-state-road/
+relation/9679555 relation/9679556,81-83-bay-state-road,room,3,1,0,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/81-83-bay-state-road/
+relation/9679555 relation/9679556,81-83-bay-state-road,room,3,1,3,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/81-83-bay-state-road/
+relation/9679555 relation/9679556,81-83-bay-state-road,room,4,1,2,1,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/81-83-bay-state-road/
+relation/9679555 relation/9679556,81-83-bay-state-road,room,4,1,3,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/81-83-bay-state-road/
+relation/9679555 relation/9679556,81-83-bay-state-road,room,5,1,1,1,0,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/81-83-bay-state-road/
+relation/9679555 relation/9679556,81-83-bay-state-road,room,5,1,3,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/81-83-bay-state-road/
+relation/9679571,82-bay-state-road,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/82-bay-state-road/
+relation/9679571,82-bay-state-road,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/82-bay-state-road/
+relation/9679571,82-bay-state-road,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/82-bay-state-road/
+relation/9679571,82-bay-state-road,flat,4,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/82-bay-state-road/
+relation/9679571,82-bay-state-road,flat,B,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/82-bay-state-road/
+relation/9685897 relation/9685898,822-beacon-street,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/822-beacon-street/
+relation/9685897 relation/9685898,822-beacon-street,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/822-beacon-street/
+relation/9685896,824-beacon-street,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/824-beacon-street/
+relation/9685896,824-beacon-street,flat,2,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/824-beacon-street/
+relation/9685896,824-beacon-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/824-beacon-street/
+relation/9685896,824-beacon-street,flat,B,1,1,0,0,0,0,1,1,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/824-beacon-street/
+relation/9685895,826-beacon-street,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/826-beacon-street/
+relation/9685895,826-beacon-street,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/826-beacon-street/
+relation/9685895,826-beacon-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/826-beacon-street/
+relation/9685895,826-beacon-street,flat,B,1,1,0,0,0,0,1,1,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/826-beacon-street/
+relation/9685894,828-beacon-street,flat,1,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/828-beacon-street/
+relation/9685894,828-beacon-street,flat,2,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/828-beacon-street/
+relation/9685894,828-beacon-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/828-beacon-street/
+relation/9685894,828-beacon-street,flat,4,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/828-beacon-street/
+relation/9685894,828-beacon-street,flat,B,1,1,0,0,0,0,1,1,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/828-beacon-street/
+relation/9685893,830-beacon-street,flat,1,1,0,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/830-beacon-street/
+relation/9685893,830-beacon-street,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/830-beacon-street/
+relation/9685893,830-beacon-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/830-beacon-street/
+relation/9685893,830-beacon-street,flat,4,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/830-beacon-street/
+relation/9685893,830-beacon-street,flat,B,1,0,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/830-beacon-street/
+relation/9685892,832-beacon-street,flat,1,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/832-beacon-street/
+relation/9685892,832-beacon-street,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/832-beacon-street/
+relation/9685892,832-beacon-street,flat,3,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/832-beacon-street/
+relation/9685892,832-beacon-street,flat,3,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/832-beacon-street/
+relation/9685892,832-beacon-street,flat,4,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/832-beacon-street/
+relation/9685892,832-beacon-street,flat,B,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/832-beacon-street/
+relation/9685891,834-beacon-street,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/834-beacon-street/
+relation/9685891,834-beacon-street,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/834-beacon-street/
+relation/9685891,834-beacon-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/834-beacon-street/
+relation/9685891,834-beacon-street,flat,B,1,2,0,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/834-beacon-street/
+relation/9685891 relation/9685890,836-beacon-street,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/836-beacon-street/
+relation/9685891 relation/9685890,836-beacon-street,flat,2,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/836-beacon-street/
+relation/9685891 relation/9685890,836-beacon-street,flat,3,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/836-beacon-street/
+relation/9685891 relation/9685890,836-beacon-street,flat,B,1,2,0,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/836-beacon-street/
+relation/9679572,84-bay-state-road,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/84-bay-state-road/
+relation/9679572,84-bay-state-road,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/84-bay-state-road/
+relation/9679572,84-bay-state-road,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/84-bay-state-road/
+relation/9679572,84-bay-state-road,flat,4,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/84-bay-state-road/
+relation/9679572,84-bay-state-road,flat,B,1,2,0,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/84-bay-state-road/
+relation/9685899,844-beacon-street,flat,1,1,1,5,0,0,0,5,5,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/844-beacon-street/
+relation/9685899,844-beacon-street,flat,2,1,2,5,0,0,0,5,5,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/844-beacon-street/
+relation/9685899,844-beacon-street,flat,3,1,1,6,0,0,0,5,5,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/844-beacon-street/
+relation/9685899,844-beacon-street,flat,4,1,1,6,0,0,0,5,5,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/844-beacon-street/
+relation/9685899,844-beacon-street,flat,5,1,1,6,0,0,0,5,5,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/844-beacon-street/
+relation/9685899,844-beacon-street,flat,B,1,0,4,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/844-beacon-street/
+way/1258740896,845-beacon-street,flat,1,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/845-beacon-street/
+way/1258740896,845-beacon-street,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/845-beacon-street/
+way/1258740896,845-beacon-street,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/845-beacon-street/
+way/1258740896,845-beacon-street,flat,4,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/845-beacon-street/
+relation/9685900,848-beacon-street,flat,1,1,2,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/848-beacon-street/
+relation/9685900,848-beacon-street,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/848-beacon-street/
+relation/9685900,848-beacon-street,flat,3,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/848-beacon-street/
+relation/9685900,848-beacon-street,flat,4,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/848-beacon-street/
+relation/9685900,848-beacon-street,flat,B,1,0,0,1,0,0,2,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/848-beacon-street/
+relation/9685901,850-beacon-street,room,1,1,2,0,0,0,0,1,2,0,0,1,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-brownstone-residences/850-beacon-street/
+relation/9685901,850-beacon-street,room,2,1,3,0,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-brownstone-residences/850-beacon-street/
+relation/9685901,850-beacon-street,room,3,1,4,0,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-brownstone-residences/850-beacon-street/
+relation/9685901,850-beacon-street,room,4,1,5,0,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-brownstone-residences/850-beacon-street/
+relation/9685901,850-beacon-street,room,B,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-brownstone-residences/850-beacon-street/
+relation/9685902,852-beacon-street,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/852-beacon-street/
+relation/9685902,852-beacon-street,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/852-beacon-street/
+relation/9685902,852-beacon-street,flat,3,1,0,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/852-beacon-street/
+relation/9685902,852-beacon-street,flat,3,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/852-beacon-street/
+relation/9685902,852-beacon-street,flat,4,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/852-beacon-street/
+relation/9685902,852-beacon-street,flat,B,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/852-beacon-street/
+way/1258740892,853-beacon-street,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/853-beacon-street/
+way/1258740892,853-beacon-street,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/853-beacon-street/
+way/1258740892,853-beacon-street,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/853-beacon-street/
+way/1258740892,853-beacon-street,flat,4,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/853-beacon-street/
+way/1258740892,853-beacon-street,flat,B,1,2,0,0,0,0,2,2,0,2,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/853-beacon-street/
+relation/9685904,856-beacon-street,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/856-beacon-street/
+relation/9685904,856-beacon-street,flat,2,1,0,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/856-beacon-street/
+relation/9685904,856-beacon-street,flat,2,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/856-beacon-street/
+relation/9685904,856-beacon-street,flat,3,1,0,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/856-beacon-street/
+relation/9685904,856-beacon-street,flat,3,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/856-beacon-street/
+relation/9685904,856-beacon-street,flat,4,1,2,0,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/856-beacon-street/
+relation/9685904,856-beacon-street,flat,5,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/856-beacon-street/
+relation/9679573,86-bay-state-road,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/86-bay-state-road/
+relation/9679573,86-bay-state-road,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/86-bay-state-road/
+relation/9679573,86-bay-state-road,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/86-bay-state-road/
+relation/9679573,86-bay-state-road,flat,4,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/86-bay-state-road/
+relation/9679573,86-bay-state-road,flat,B,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/86-bay-state-road/
+relation/9685906,860-beacon-street,flat,1,1,0,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/860-beacon-street/
+relation/9685906,860-beacon-street,flat,2,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/860-beacon-street/
+relation/9685906,860-beacon-street,flat,2,1,3,0,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/860-beacon-street/
+relation/9685906,860-beacon-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/860-beacon-street/
+relation/9685906,860-beacon-street,flat,3,1,2,0,0,0,0,1,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/860-beacon-street/
+relation/9685906,860-beacon-street,flat,4,1,0,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/860-beacon-street/
+relation/9685906,860-beacon-street,flat,4,1,3,0,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/860-beacon-street/
+relation/9685906,860-beacon-street,flat,5,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/860-beacon-street/
+relation/9685906,860-beacon-street,flat,5,1,2,0,0,0,0,2,2,0,2,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/860-beacon-street/
+relation/9685906,860-beacon-street,flat,6,1,0,3,3,0,0,6,6,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/860-beacon-street/
+relation/9685906,860-beacon-street,flat,6,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/860-beacon-street/
+relation/9685906,860-beacon-street,flat,7,1,1,3,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/860-beacon-street/
+relation/9685906,860-beacon-street,flat,7,1,5,0,0,0,0,5,5,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/860-beacon-street/
+relation/9685907,862-beacon-street,flat,2,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/862-beacon-street/
+relation/9685907,862-beacon-street,flat,2,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/862-beacon-street/
+relation/9685907,862-beacon-street,flat,3,1,0,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/862-beacon-street/
+relation/9685907,862-beacon-street,flat,3,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/862-beacon-street/
+relation/9685907,862-beacon-street,flat,4,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/862-beacon-street/
+relation/9685907,862-beacon-street,flat,5,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/862-beacon-street/
+relation/9685908,864-beacon-street,flat,1,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/864-beacon-street/
+relation/9685908,864-beacon-street,flat,2,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/864-beacon-street/
+relation/9685908,864-beacon-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/864-beacon-street/
+relation/9685908,864-beacon-street,flat,4,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/864-beacon-street/
+relation/9685908,864-beacon-street,flat,B,1,2,0,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/864-beacon-street/
+relation/9685909,866-beacon-street,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/866-beacon-street/
+relation/9685909,866-beacon-street,flat,2,1,0,2,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/866-beacon-street/
+relation/9685909,866-beacon-street,flat,3,1,1,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/866-beacon-street/
+relation/9685909,866-beacon-street,flat,B,1,0,1,0,0,0,1,1,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/866-beacon-street/
+way/1258740887,867-beacon-street,flat,2,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/867-beacon-street/
+way/1258740887,867-beacon-street,flat,3,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/867-beacon-street/
+relation/9685911,870-beacon-street,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/870-beacon-street/
+relation/9685911,870-beacon-street,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/870-beacon-street/
+relation/9685911,870-beacon-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/870-beacon-street/
+relation/9685911,870-beacon-street,flat,4,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/870-beacon-street/
+relation/9685911,870-beacon-street,flat,B,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/870-beacon-street/
+relation/9685912,872-beacon-street,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/872-beacon-street/
+relation/9685912,872-beacon-street,flat,2,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/872-beacon-street/
+relation/9685912,872-beacon-street,flat,3,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/872-beacon-street/
+relation/9685912,872-beacon-street,flat,4,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/872-beacon-street/
+relation/9685912,872-beacon-street,flat,B,1,1,0,0,0,0,1,1,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/872-beacon-street/
+relation/9679574,88-bay-state-road,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/88-bay-state-road/
+relation/9679574,88-bay-state-road,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/88-bay-state-road/
+relation/9679574,88-bay-state-road,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/88-bay-state-road/
+relation/9679574,88-bay-state-road,flat,4,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/88-bay-state-road/
+relation/9679574,88-bay-state-road,flat,B,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-graduate-apartments/88-bay-state-road/
+relation/9679575 relation/9679576,90-92-bay-state-road,room,1,1,1,0,0,0,0,1,3,2,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/90-92-bay-state-road/
+relation/9679575 relation/9679576,90-92-bay-state-road,room,2,1,2,4,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/90-92-bay-state-road/
+relation/9679575 relation/9679576,90-92-bay-state-road,room,3,1,2,4,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/90-92-bay-state-road/
+relation/9679575 relation/9679576,90-92-bay-state-road,room,4,1,3,4,0,0,0,2,0,0,0,1,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/90-92-bay-state-road/
+relation/9679575 relation/9679576,90-92-bay-state-road,room,B,1,2,0,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/90-92-bay-state-road/
+way/1189420784,90-st-marys-street,room,1,1,14,0,0,0,0,2,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-brownstone-residences/90-st-marys-street/
+way/1189420784,90-st-marys-street,room,2,1,14,0,0,0,0,2,3,0,0,2,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-brownstone-residences/90-st-marys-street/
+way/1189420784,90-st-marys-street,room,3,1,14,0,0,0,0,3,2,0,0,2,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-brownstone-residences/90-st-marys-street/
+way/1189420784,90-st-marys-street,room,B,1,13,0,0,0,0,2,2,0,6,2,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-brownstone-residences/90-st-marys-street/
+relation/9685915,906-beacon-street,flat,1,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/906-beacon-street/
+relation/9685915,906-beacon-street,flat,2,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/906-beacon-street/
+relation/9685915,906-beacon-street,flat,3,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/906-beacon-street/
+relation/9685915,906-beacon-street,flat,4,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/906-beacon-street/
+relation/9685916,908-beacon-street,flat,1,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/908-beacon-street/
+relation/9685916,908-beacon-street,flat,2,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/908-beacon-street/
+relation/9685916,908-beacon-street,flat,3,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/908-beacon-street/
+relation/9685916,908-beacon-street,flat,4,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/908-beacon-street/
+way/316156070,94-bay-state-road,flat,1,1,0,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/94-bay-state-road/
+way/316156070,94-bay-state-road,flat,2,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/94-bay-state-road/
+way/316156070,94-bay-state-road,flat,3,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/94-bay-state-road/
+way/316156070,94-bay-state-road,flat,4,1,0,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/94-bay-state-road/
+way/316156070,94-bay-state-road,flat,B,1,0,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/94-bay-state-road/
+way/29786702,96-mountfort-street,flat,1,1,3,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/96-mountfort-street/
+way/29786702,96-mountfort-street,flat,2,1,2,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/96-mountfort-street/
+way/29786702,96-mountfort-street,flat,3,1,2,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/96-mountfort-street/
+way/29786702,96-mountfort-street,flat,4,1,2,2,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/96-mountfort-street/
+way/29786702,98-mountfort-street,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/98-mountfort-street/
+way/29786702,98-mountfort-street,flat,2,1,0,4,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/98-mountfort-street/
+way/29786702,98-mountfort-street,flat,3,1,0,4,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/98-mountfort-street/
+way/29786702,98-mountfort-street,flat,4,1,0,2,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/98-mountfort-street/
+way/29889456,claflin-hall,room,2,1,2,17,3,0,0,3,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/claflin-hall/
+way/29889456,claflin-hall,room,3 6 9 12,4,3,17,2,1,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/claflin-hall/
+way/29889456,claflin-hall,room,4 5 7 8 10 11 13,7,4,22,2,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/claflin-hall/
+relation/9686003 relation/9686004,college-of-general-studies-house,room,1,1,1,2,0,0,0,2,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/college-of-general-studies-house/
+relation/9686003 relation/9686004,college-of-general-studies-house,room,2,1,1,1,3,0,0,2,0,0,0,2,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/college-of-general-studies-house/
+relation/9686003 relation/9686004,college-of-general-studies-house,room,3,1,0,1,3,0,0,2,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/college-of-general-studies-house/
+relation/9686003 relation/9686004,college-of-general-studies-house,room,4,1,2,2,1,0,0,3,0,0,0,2,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/college-of-general-studies-house/
+relation/9686003 relation/9686004,college-of-general-studies-house,room,B,1,0,1,0,0,0,3,1,1,2,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/college-of-general-studies-house/
+relation/9685999 relation/9686000,common-ground-house,room,1,1,2,0,1,0,0,1,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/common-ground-house/
+relation/9685999 relation/9686000,common-ground-house,room,2,1,2,4,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/common-ground-house/
+relation/9685999 relation/9686000,common-ground-house,room,3,1,4,3,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/common-ground-house/
+relation/9685999 relation/9686000,common-ground-house,room,4,1,4,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/common-ground-house/
+way/29635363,core-curriculum-house,room,1,1,2,2,0,0,0,2,1,1,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/core-curriculum-house/
+way/29635363,core-curriculum-house,room,2,1,5,2,0,0,0,3,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/core-curriculum-house/
+way/29635363,core-curriculum-house,room,3,1,5,2,0,0,0,3,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/core-curriculum-house/
+relation/9685943,engineering-house,room,1,1,2,1,0,0,0,3,1,1,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/engineering-house/
+relation/9685943,engineering-house,room,2,1,1,3,0,0,0,4,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/engineering-house/
+relation/9685943,engineering-house,room,3,1,1,3,0,0,0,4,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/engineering-house/
+relation/9685943,engineering-house,room,4,1,1,3,0,0,0,4,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/engineering-house/
+way/29863053,kilachand-hall,room,2,1,1,16,6,0,0,16,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/kilachand-hall/
+way/29863053,kilachand-hall,room,3,1,1,20,3,0,0,15,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/kilachand-hall/
+way/29863053,kilachand-hall,room,4,1,1,20,5,0,0,16,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/kilachand-hall/
+way/29863053,kilachand-hall,room,5,1,2,17,6,0,0,17,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/kilachand-hall/
+way/29863053,kilachand-hall,room,6,1,1,19,4,0,0,15,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/kilachand-hall/
+way/29863053,kilachand-hall,room,7,1,1,22,4,0,0,14,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/kilachand-hall/
+way/29863053,kilachand-hall,room,8,1,1,16,3,0,0,15,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/kilachand-hall/
+relation/9685867,kilachand-honors-college-house,room,1,1,1,0,1,0,0,2,1,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/kilachand-honors-college-house/
+relation/9685867,kilachand-honors-college-house,room,2,1,0,2,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/kilachand-honors-college-house/
+relation/9685867,kilachand-honors-college-house,room,3,1,0,2,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/kilachand-honors-college-house/
+relation/9685867,kilachand-honors-college-house,room,4,1,0,3,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/kilachand-honors-college-house/
+relation/9685867,kilachand-honors-college-house,room,5,1,0,0,1,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/kilachand-honors-college-house/
+way/697017309,lavender-house,room,1,1,2,0,0,0,0,2,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/lavender-house/
+way/697017309,lavender-house,room,2,1,2,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/lavender-house/
+way/697017309,lavender-house,room,3,1,2,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/lavender-house/
+way/697017309,lavender-house,room,4,1,2,2,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/lavender-house/
+relation/9685968,limited-parietal-house,room,1,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/limited-parietal-house/
+relation/9685968,limited-parietal-house,room,2,1,1,0,2,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/limited-parietal-house/
+relation/9685968,limited-parietal-house,room,3,1,0,3,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/limited-parietal-house/
+relation/9685968,limited-parietal-house,room,4,1,2,2,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/limited-parietal-house/
+way/29680668,rich-hall,room,2,1,2,24,0,0,0,3,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/rich-hall/
+way/29680668,rich-hall,room,3-13,11,4,22,2,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/rich-hall/
+relation/9685992,sargent-college-house,room,1,1,1,0,0,0,0,1,1,1,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/sargent-college-house/
+relation/9685992,sargent-college-house,room,2,1,0,0,2,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/sargent-college-house/
+relation/9685992,sargent-college-house,room,3,1,0,0,2,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/sargent-college-house/
+relation/9685992,sargent-college-house,room,4,1,0,0,2,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/sargent-college-house/
+relation/9685992,sargent-college-house,room,B,1,0,1,0,0,0,1,0,0,1,1,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/sargent-college-house/
+way/813732836,sleeper-hall,room,13,1,4,24,0,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/sleeper-hall/
+way/813732836,sleeper-hall,room,2,1,1,10,0,0,0,2,0,4,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/sleeper-hall/
+way/813732836,sleeper-hall,room,3 5 7 10 12,5,4,20,4,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/sleeper-hall/
+way/813732836,sleeper-hall,room,4 6 8 9 11,5,4,22,2,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/sleeper-hall/
+way/242272535,the-towers,room,2,1,2,29,0,0,0,2,0,1,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/the-towers/
+way/242272535,the-towers,room,3-9,7,2,32,0,0,0,2,0,2,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/the-towers/
+relation/9686019,trustee-scholars-house,room,1,1,0,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/trustee-scholars-house/
+relation/9686019,trustee-scholars-house,room,2,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/trustee-scholars-house/
+relation/9686019,trustee-scholars-house,room,3,1,2,2,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/trustee-scholars-house/
+relation/9686019,trustee-scholars-house,room,4,1,4,1,0,0,0,0,0,0,0,1,1,program,https://www.bu.edu/housing/residence/central-campus-traditional-brownstones/trustee-scholars-house/
+relation/20512578,warren-towers,room,5,1,4,13,0,0,0,2,0,0,1,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/warren-towers/
+relation/20512578,warren-towers,room,6-18,13,4,18,0,1,0,0,0,1,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/warren-towers/
+relation/20512578,warren-towers-a-fairfield,room,typical,14,2,15,4,0,0,8,0,1,0,0,0,program,https://www.bu.edu/housing/residence/warren-towers-a-fairfield/
+,1053-beacon-street,room,2,1,7,0,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/1053-beacon-street/
+,1053-beacon-street,room,3,1,8,0,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/1053-beacon-street/
+,1053-beacon-street,room,4,1,8,0,0,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/1053-beacon-street/
+,1053-beacon-street,room,B,1,2,0,0,0,0,1,0,1,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/1053-beacon-street/
+,112-bay-state-road,flat,1,1,0,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/112-bay-state-road/
+,112-bay-state-road,flat,2,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/112-bay-state-road/
+,112-bay-state-road,flat,3,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/112-bay-state-road/
+,112-bay-state-road,flat,4,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/112-bay-state-road/
+,112-bay-state-road,flat,B,1,0,1,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-apartments/112-bay-state-road/
+,16-arundel-street,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/16-arundel-street/
+,16-arundel-street,flat,2,1,2,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/16-arundel-street/
+,16-arundel-street,flat,3,1,2,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/16-arundel-street/
+,16-arundel-street,flat,4,1,2,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/16-arundel-street/
+,16-arundel-street,flat,B,1,3,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/16-arundel-street/
+,27-aberdeen-street,flat,1,1,3,0,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/27-aberdeen-street/
+,27-aberdeen-street,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/27-aberdeen-street/
+,27-aberdeen-street,flat,3,1,3,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/27-aberdeen-street/
+,27-aberdeen-street,flat,B,1,3,0,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/27-aberdeen-street/
+,37-39-carlton-street,room,1,1,1,0,0,0,0,1,0,1,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/37-39-carlton-street/
+,37-39-carlton-street,room,2,1,2,2,3,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/37-39-carlton-street/
+,37-39-carlton-street,room,3,1,2,2,3,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/37-39-carlton-street/
+,37-39-carlton-street,room,4,1,3,4,1,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/37-39-carlton-street/
+,39-st-marys-street,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/39-st-marys-street/
+,39-st-marys-street,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/39-st-marys-street/
+,39-st-marys-street,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/39-st-marys-street/
+,41-st-marys-street,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/41-st-marys-street/
+,41-st-marys-street,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/41-st-marys-street/
+,41-st-marys-street,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/41-st-marys-street/
+,42-buswell-street,room,1,1,3,0,0,0,0,2,1,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/42-buswell-street/
+,42-buswell-street,room,2,1,8,1,0,0,0,3,0,1,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/42-buswell-street/
+,42-buswell-street,room,3,1,8,1,0,0,0,3,0,1,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/42-buswell-street/
+,42-buswell-street,room,4,1,8,1,0,0,0,3,0,1,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/42-buswell-street/
+,42-buswell-street,room,5,1,8,1,0,0,0,3,0,1,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-traditional-brownstones/42-buswell-street/
+,43-st-marys-street,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/43-st-marys-street/
+,43-st-marys-street,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/43-st-marys-street/
+,43-st-marys-street,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/43-st-marys-street/
+,455-park-drive,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/455-park-drive/
+,455-park-drive,flat,2,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/455-park-drive/
+,455-park-drive,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/455-park-drive/
+,457-park-drive,flat,1,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/457-park-drive/
+,457-park-drive,flat,2,1,2,0,0,0,0,2,2,0,1,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/457-park-drive/
+,457-park-drive,flat,3,1,2,0,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-graduate-apartments/457-park-drive/
+,50-buswell-street,flat,1,1,1,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/50-buswell-street/
+,50-buswell-street,flat,2,1,2,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/50-buswell-street/
+,50-buswell-street,flat,3,1,2,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/50-buswell-street/
+,50-buswell-street,flat,4,1,2,1,0,0,0,2,2,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/50-buswell-street/
+,517-521-beacon-street,room,1,1,3,4,0,0,0,3,1,1,0,2,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/517-521-beacon-street/
+,517-521-beacon-street,room,2,1,6,6,0,0,0,4,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/517-521-beacon-street/
+,517-521-beacon-street,room,3,1,6,5,0,0,0,3,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/517-521-beacon-street/
+,517-521-beacon-street,room,4,1,5,6,0,0,0,3,0,1,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/517-521-beacon-street/
+,517-521-beacon-street,room,B,1,0,1,0,0,0,2,0,1,1,1,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/517-521-beacon-street/
+,531-beacon-street,room,1,1,1,0,0,0,0,0,1,1,0,1,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/531-beacon-street/
+,531-beacon-street,room,2,1,1,0,2,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/531-beacon-street/
+,531-beacon-street,room,3,1,2,0,2,0,0,1,0,0,0,0,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/531-beacon-street/
+,531-beacon-street,room,4,1,2,0,2,0,0,1,0,0,0,1,0,program,https://www.bu.edu/housing/residence/east-campus-traditional-brownstones/531-beacon-street/
+,627-629-commonwealth-avenue,flat,2,1,4,2,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/627-629-commonwealth-avenue/
+,627-629-commonwealth-avenue,flat,3,1,1,3,0,0,0,4,4,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/627-629-commonwealth-avenue/
+,627-629-commonwealth-avenue,flat,4,1,0,4,0,0,0,4,4,0,0,0,0,program,https://www.bu.edu/housing/residence/central-campus-apartments/627-629-commonwealth-avenue/
+,74-st-marys-street,flat,1,1,2,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/74-st-marys-street/
+,74-st-marys-street,flat,2,1,1,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/74-st-marys-street/
+,74-st-marys-street,flat,3,1,2,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/74-st-marys-street/
+,74-st-marys-street,flat,4,1,2,0,0,0,0,1,1,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/74-st-marys-street/
+,820-beacon-street,flat,1,1,1,2,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/820-beacon-street/
+,820-beacon-street,flat,2,1,2,1,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/820-beacon-street/
+,820-beacon-street,flat,3,1,2,1,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/820-beacon-street/
+,820-beacon-street,flat,4,1,2,1,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/820-beacon-street/
+,820-beacon-street,flat,5,1,2,1,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/820-beacon-street/
+,820-beacon-street,flat,6,1,2,1,0,0,0,3,3,0,0,0,0,program,https://www.bu.edu/housing/residence/south-campus-apartments/820-beacon-street/
+,campus-center-student-residence,room,3,1,0,6,0,0,0,3,0,0,0,1,0,program,https://www.bu.edu/housing/residence/fenway-campus/campus-center-student-residence/
+,campus-center-student-residence,room,4,1,1,13,2,0,0,2,0,1,1,0,0,program,https://www.bu.edu/housing/residence/fenway-campus/campus-center-student-residence/
+,campus-center-student-residence,room,5,1,1,15,2,0,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/fenway-campus/campus-center-student-residence/
+,campus-center-student-residence,room,6,1,1,12,0,0,0,7,0,0,0,0,0,program,https://www.bu.edu/housing/residence/fenway-campus/campus-center-student-residence/
+,danielsen-hall,room,1,1,2,6,1,0,0,6,0,2,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/danielsen-hall/
+,danielsen-hall,room,10,1,4,9,3,0,0,9,0,1,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/danielsen-hall/
+,danielsen-hall,room,2,1,4,9,3,0,0,9,0,1,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/danielsen-hall/
+,danielsen-hall,room,3,1,4,9,3,0,0,9,0,1,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/danielsen-hall/
+,danielsen-hall,room,4,1,3,10,3,0,0,8,0,0,0,1,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/danielsen-hall/
+,danielsen-hall,room,5,1,4,9,3,0,0,9,0,1,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/danielsen-hall/
+,danielsen-hall,room,6,1,4,9,3,0,0,9,0,1,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/danielsen-hall/
+,danielsen-hall,room,7,1,4,9,3,0,0,9,0,1,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/danielsen-hall/
+,danielsen-hall,room,8,1,3,7,2,0,0,7,0,0,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/danielsen-hall/
+,danielsen-hall,room,9,1,3,10,3,0,0,9,0,1,0,0,0,program,https://www.bu.edu/housing/residence/large-traditional-style-residences/danielsen-hall/
+,longwood-house,room,1,1,1,8,0,0,0,3,0,1,0,1,0,program,https://www.bu.edu/housing/residence/fenway-campus/longwood-house/
+,longwood-house,room,2,1,5,8,1,1,0,4,0,0,1,0,0,program,https://www.bu.edu/housing/residence/fenway-campus/longwood-house/
+,longwood-house,room,3,1,3,9,0,2,0,4,0,0,0,0,0,program,https://www.bu.edu/housing/residence/fenway-campus/longwood-house/
+,medical-student-residence,flat,1,1,0,0,0,0,0,0,0,0,0,0,0,not marked,https://www.bu.edu/housing/residence/medical-campus-graduate-apartments/medical-student-residence/
+,medical-student-residence,flat,typical,1,0,0,0,0,0,0,0,0,0,0,0,not marked,https://www.bu.edu/housing/residence/medical-campus-graduate-apartments/medical-student-residence/
+,peabody-hall,room,1,1,7,17,2,0,0,12,1,0,1,0,0,program,https://www.bu.edu/housing/residence/fenway-campus/peabody-hall/
+,peabody-hall,room,2,1,6,18,4,0,0,14,1,0,1,0,0,program,https://www.bu.edu/housing/residence/fenway-campus/peabody-hall/
+,peabody-hall,room,3,1,6,18,4,0,0,14,1,0,1,0,0,program,https://www.bu.edu/housing/residence/fenway-campus/peabody-hall/
+,peabody-hall,room,4,1,5,19,4,0,0,14,1,0,1,0,0,program,https://www.bu.edu/housing/residence/fenway-campus/peabody-hall/
+,peabody-hall,room,5,1,5,19,4,0,0,14,1,0,1,0,0,program,https://www.bu.edu/housing/residence/fenway-campus/peabody-hall/
+,pilgrim-house,room,1,1,0,3,0,0,0,1,1,0,0,1,0,program,https://www.bu.edu/housing/residence/fenway-campus/pilgrim-house/
+,pilgrim-house,room,2,1,6,11,1,1,0,2,0,0,0,0,0,program,https://www.bu.edu/housing/residence/fenway-campus/pilgrim-house/
+,pilgrim-house,room,3,1,7,13,1,1,0,3,0,0,0,0,0,program,https://www.bu.edu/housing/residence/fenway-campus/pilgrim-house/
+,riverway-house,room,1,1,2,8,4,0,0,6,1,2,0,0,0,program,https://www.bu.edu/housing/residence/fenway-campus/riverway-house/
+,riverway-house,room,2,1,3,11,6,0,0,7,0,0,0,0,0,program,https://www.bu.edu/housing/residence/fenway-campus/riverway-house/
+,riverway-house,room,3,1,3,11,6,0,0,7,0,0,0,0,0,program,https://www.bu.edu/housing/residence/fenway-campus/riverway-house/
+,riverway-house,room,B,1,2,7,0,0,0,5,0,0,1,0,0,program,https://www.bu.edu/housing/residence/fenway-campus/riverway-house/

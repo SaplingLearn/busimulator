@@ -91,13 +91,13 @@ def table_set(D, u, v, wood, chair, cloth, n=4, part="auto_table_round"):
 # ---- rooms many halls have, each in its own dress ----------------------------------------------------------------
 
 def lift_hall(D, walls, sign=True, lamp=("auto_down", 2.0, 2.0, None), pad=0.0):
-    """walls: {side: number of lifts}"""
+    """walls: {side: number of lifts, or how far along that wall each stands}"""
     P, R, c = room(D, "corridor")
     lights(P, R, c, *lamp)
     for side, n in walls.items():
         e = max(R.side(side), key=lambda e: R.r.edge(e)[2])
         L = R.r.edge(e)[2]
-        lifts(R, e, [pad + (L - pad) * (k + .5) / n for k in range(n)], sign)
+        lifts(R, e, n if isinstance(n, tuple) else [pad + (L - pad) * (k + .5) / n for k in range(n)], sign)
     basics(P, R, c, heat=False, blinds=False, clock=False, bin_=False, exting=True)
     R.finish()
 

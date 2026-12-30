@@ -1,11 +1,12 @@
-"""The ground floors of the large student halls in the west: the third West Campus hall, 1019 Commonwealth
-Avenue. (The two Student Villages are in stuvi.py and stuvi_two.py, the two halls over the dining hall in west_dining.py.)
+"""The large student halls in the west: the third West Campus hall, 1019 Commonwealth Avenue. (The two Student Villages are in stuvi.py and stuvi_two.py, the two halls over the dining hall in west_dining.py.)
 
 What the housing pages say and show is built as such: refs/survey/dorms-inside-west.md; where the rooms lie is ESTIMATE, for no plan
-of a ground floor is published. Beyond the gates stand lifts that do not come; the homes above stay shut.
+of a ground floor is published. The floors above are after the published plans: _dorm_sheets.py, _dorm_sheets_east.py; one lift runs to
+all of them, the students' rooms are shut doors.
 """
-from . import _dorm_rooms_west as R, _facade, _sets
+from . import _dorm_rooms_west as R, _dorm_sheets as DS, _dorm_sheets_east as DE, _facade, _sets
 from ._auto.tools import along, around, basics, corner, lights, settle, wall_things
+from ._dorm_floors import raise_floors
 from ._materials import M
 from ._plans import G, Plan, beside_doors, doors_first
 from ._west_rooms import auto, room
@@ -51,8 +52,8 @@ def west_third(I, b):
     films = rm("theatre", (7.9 + G, n, 20.0, None), wc_films, **fin("carpet_grey", "#D9D4C8", h=3.5, walls={"right": "dw_orange"}))
     games = rm("games room", (None, n, 7.9, None), wc_games, **fin("tile_grey", "#EFE6D4", h=3.5, walls={"left": "dw_pillar_blue"}))
     post = rm("mail room", (39.0 + G, None, None, m), lambda D: R.mail(D, "#8E9296", 9, "#C9A06C", 2, 6, 2), **fin("dw_quartz", "#EFE9DA", h=3.3))
-    lift = rm("lift lobby", (28.0 + G, 7.5, 39.0, m), lambda D: R.lift_hall(D, dict(front=4), lamp=("auto_dome", 2.6, 2.6, "#C8663A")), **fin("dw_quartz", "#E9DDC6", h=3.0))
-    wash = rm("laundry", (28.0 + G, None, 39.0, 7.5 - G), lambda D: R.laundry(D, "#F2F2EE", "#EDEBE4", table="#C8663A", chair="#C8663A", most=20), **fin("tile_grey", "#DCE6E2", h=3.2))
+    lift = rm("lift lobby", (28.0 + G, 7.5, 39.0, m), lambda D: R.lift_hall(D, dict(front=(2.3, 7.3)), lamp=("auto_dome", 2.6, 2.6, "#C8663A")), **fin("dw_quartz", "#E9DDC6", h=3.0))
+    wash = rm("laundry", (28.0 + G, None, 39.0, 4.5), lambda D: R.laundry(D, "#F2F2EE", "#EDEBE4", table="#C8663A", chair="#C8663A", most=20), **fin("tile_grey", "#DCE6E2", h=3.2))
     music = rm("practice", (20.0 + G, None, 28.0, 5.9), lambda D: R.music(D, "#2E3033", "#C8663A"), **fin("carpet_grey", "#C9BFA8", h=3.3))
     prints = rm("computer room", (20.0 + G, 5.9 + G, 28.0, m), lambda D: R.print_room(D, "#C9A06C", "#C8663A"), **fin("carpet_grey", "#EFE9DA", h=3.3))
     study = rm("study room", (7.9 + G, None, 20.0, m), wc_study, **fin("carpet_grey", "#EFE6D4", h=3.3, walls={"front": "#5D8A86/plaster"}))
@@ -66,10 +67,29 @@ def west_third(I, b):
     glass = dict(leaf="door_oak", style="glass", glazed=1.0)
     P.gap(lobby, lounge, at=19.0, w=3.0, h=2.6), P.gap(lobby, lift, w=2.3, h=2.5), P.gap(lobby, post, at=46.5, w=2.4, h=2.5)
     P.door(lounge, films, at=18.0, w=1.7, h=2.2, leaves=2, **glass), P.door(films, games, at=16.0, w=1.6, h=2.2, leaves=2, **glass)
-    P.door(lounge, prints, at=26.0, w=.95), P.door(lift, wash, at=33.5, w=1.4, h=2.2, leaves=2, **glass), P.door(lift, post, at=11.0, w=.95)
+    P.door(lounge, prints, at=26.0, w=.95), P.door(post, wash, at=2.2, w=1.4, h=2.2, leaves=2, **glass), P.door(lift, post, at=11.0, w=.95)
     P.door(films, study, at=14.0, w=1.6, h=2.2, leaves=2, **glass), P.door(study, tv, at=6.0, w=1.6, h=2.2, leaves=2, **glass), P.door(games, tv, at=4.0, w=1.2)
     P.door(study, music, at=3.0, w=.95), P.door(music, prints, at=26.5, w=.95)
+    slabs(I, b, DS.RICH, {k: "2" if k == 1 else "a" for k in range(1, 13)}, lift, "front", (33.5, 7.5), accent="#C8663A", accent2="#5D8A86")
     P.dress()
+
+
+def west_first(I, b):
+    """way/29889456. Its ground floor lies in the file of the hall over the dining hall (west_dining.py), all but the lift lobby, which one
+    enters from the passage behind the gates."""
+    I.floor(0, 0.0, 3.55, "1")
+    other = _facade.of("way/813732836")
+    lobby = I.room("lift lobby", 0, rect=(24.65, 15.05, 28.6, 16.6), h=2.7, lamps="always", use="lobby", windows=False, **fin("wd_floor_dark", "wd_cream", "wd_cream"))
+    I.link(lobby, other.ref, (26.6, 16.675), w=2.4, h=2.3, leaf=None, frame="wd_cream")
+    slabs(I, b, DS.CLAFLIN, {k: "2" if k == 1 else "b" if k in (2, 5, 8, 11) else "a" for k in range(1, 13)}, lobby, "front", (25.75, 15.05), accent="#C9983A", accent2="#4F7A5A")
+    I.wall_put(lobby, "lift_front", "front", 27.7)
+    for u in (25.7, 27.6):
+        I.ceil_put(lobby, "wd_spot", u, 15.8)
+
+
+def slabs(I, b, sheets, which, lobby, wall, at, **look):
+    """The floors of a hall of West Campus: 2.7 m each, their windows 0.9 m above the floor."""
+    raise_floors(I, b, {k: (5.3 + 2.7 * (k - 1), 2.42, str(k + 1), sheets[s]) for k, s in which.items()}, look, {"lift hall": ("A", [(0, lobby, wall, at)])})
 
 
 def wc_lobby(D):
@@ -224,7 +244,7 @@ def avenue_house(I, b):
     study = H.rm("study room", (10.4 + G, 14.25 + G, None, 20.2), av_study, floor="carpet_blue")
     tv = H.rm("students' lounge", (10.4 + G, 20.2 + G, None, 25.2), av_tv, floor="carpet_blue")
     side = H.rm("side hall", (10.4 + G, 25.2 + G, None, 26.75), corridor, "#D8D4C8")
-    lift = H.rm("lift lobby", (3.4, 9.2 + G, 8.45 - G, 13.5), R.lift_hall, dict(left=2))
+    lift = H.rm("lift lobby", (3.4, 9.2 + G, 8.45 - G, 13.5), R.lift_hall, dict(left=(1.0,)), False)
     wash = H.rm("laundry", (None, 13.5 + G, 8.45 - G, 21.0), lambda D: R.laundry(D, "#F2F2EE", "#F2F2EE", table="#2F3F5C", chair="#A8322C", most=16), dado=None, floor="tile_grey")
     prints = H.rm("computer room", (None, 21.0 + G, 8.45 - G, 28.0), R.print_room, "#C9A06C", "#2E3033", floor="carpet_blue")
     P.gap(lobby, hall, w=1.6, h=2.6), P.door(hall, post, w=1.0), P.gap(hall, lift, w=2.4, h=2.5), P.gap(hall, side, w=1.05)
@@ -236,6 +256,7 @@ def avenue_house(I, b):
         P.shut(hall, "left", v)
     for d, r in ((0, lobby), (1, hall), (2, side)):
         I.entry(r, b.doors[d])
+    raise_floors(I, b, {k: (4.0 + 3.26 * (k - 1), 2.8, str(k + 1), DE.AVENUE["5" if k > 3 else "a"]) for k in range(1, 6)}, dict(accent="#A8322C", accent2="#2F3F5C"), {"lift hall": ("A", [(0, lift, "left", (3.4, 10.45))])})
     P.dress()
 
 
@@ -332,7 +353,7 @@ def sofa_room(D, seats=("#7A4A34", "#4F6B52"), wood="#8A5A34"):
     R_.finish()
 
 
-DRAW = {"way/29680668": west_third, "way/300840086": avenue_house}
+DRAW = {"way/29889456": west_first, "way/29680668": west_third, "way/300840086": avenue_house}
 BUILDINGS = set(DRAW)
 
 

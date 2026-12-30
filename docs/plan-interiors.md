@@ -221,8 +221,11 @@ and light, sight and walking go from room to room only through the openings you 
     I.platform(room, rect or poly, y, mat, edge="oak_dark", base=None)   a raised floor you can walk on. Tiers of a
                                  lecture hall are platforms, joined by I.steps. base: its underside (None: the room's floor);
                                  with a base 2 m up it is a balcony one can walk under
-    I.lift(rect, stops=[(floor, room), ...], name="A")    a lift car at rect: the same car stands at every stop, its door in
-                                 the wall it shares with that room. The shaft must be a gap between rooms. E moves it
+    I.lift(rect, stops=[(floor, room), ...], name="A", places=None)    a lift car at rect: the same car stands at every stop, its
+                                 door in the wall it shares with that room. The shaft must be a gap between rooms. places: {floor: rect}
+                                 where the car stands elsewhere on that floor (a hall whose upper floors have a published plan and
+                                 whose lobby has none): the same size, and whoever rides is moved and turned with the car.
+                                 ↑ ↓ choose a floor, E or Enter goes there
 
 ### Furniture and lamps
 
@@ -262,7 +265,9 @@ rooms that may stand open in one: `open` on every floor, `ground` on the ground 
 Then `_residences.shut(I)`, called by `make_interiors.py` after any `build()`, takes away each room of a `house` in that list that one could reach
 and that has no such name, or that a flat was drawn with (`room.flat`), and makes its door a shut one (`I.close(rooms)`). So a room with a new name
 is shut until its name is written into the list. A `hall` is a large one drawn by hand: its module shuts the rooms itself, with
-`state="shut"` or `I.shut_door`. For both the test walks every opening, door, stair and lift that is not shut and fails if it comes into a student's room or a flat.
+`state="shut"` or `I.shut_door`. The floors above the lobby of a large hall
+are drawn from a sheet each: `_dorm_floors.py` (`raise_floors`), the sheets in `_dorm_sheets.py` and `_dorm_sheets_east.py`, checked against
+the published counts by `tools/test_dorm_floors.py`. A student's door there is a shut one with no room behind it. For both the test walks every opening, door, stair and lift that is not shut and fails if it comes into a student's room or a flat.
 Windows of what was taken away keep the made-up rooms behind their glass (`npm run fronts`). Private houses are not touched; the constant
 `PRIVATE_HOUSES_TOO` in `_residences.py` would shut their flats too (off: the owner wants the private houses left open, 28 December 2026).
 
@@ -429,8 +434,8 @@ threshold on the drawn wall in the game's metres, the yaw of the way out, clear 
   little daylight the eyes get used to it (up to 2.2 times). A room without a window is lit
   by its lamps all day, unless its module says `lamps="evening"`: then it is dark, which the test refuses. The sun itself
   comes through the windows by the outdoors' shadow map, in which the rooms' walls stand while somebody is inside.
-- **Walking.** Doors open when somebody comes near and close behind him; E opens or closes one by hand, and in a lift moves
-  it. Steps up to 0.56 m; nobody walks off an edge higher than 1.2 m. Outdoors everything is as it was: `src/player.js` asks
+- **Walking.** Doors open when somebody comes near and close behind him; E opens or closes one by hand. In a lift a
+  panel lists the floors (`src/lift-panel.js`, `src/lift-floors.js`): ↑ ↓ choose, E or Enter goes; Home and End jump to the ends. W A S D walk as ever. Steps up to 0.56 m; nobody walks off an edge higher than 1.2 m. Outdoors everything is as it was: `src/player.js` asks
   the inside only while the player is in a building or on the steps of an open door.
 - `depthCamera()` gives the ambient occlusion the camera whose depth is in the target.
 

@@ -49,7 +49,7 @@ def check(I):
     rooms = I.rooms
     down = lambda v: v.base - (0.6 if v.base > 0.5 else 12)                     # below the ground there may be floors
     behind = lambda p, r: any(w.y0 < r.y + r.h and w.y1 > r.y and _behind(w, p) for w in b.windows)        # in a bow, which the outline leaves out
-    inside = lambda p, y: any(_facade._inside(v.ring, p) and down(v) <= y <= v.top + 3.5 or min(seg_dist(p, v.ring[i - 1], v.ring[i]) for i in range(len(v.ring))) < 0.05 for v in b.volumes)
+    inside = lambda p, y: any(_facade._inside(v.ring, p) and down(v) <= y <= max(v.top, getattr(b, "tall", 0)) + 3.5 or min(seg_dist(p, v.ring[i - 1], v.ring[i]) for i in range(len(v.ring))) < 0.05 for v in b.volumes)
     for r in rooms:
         R = r.ring
         if r.area < 0.6:

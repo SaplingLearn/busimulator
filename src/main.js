@@ -564,7 +564,7 @@ window.__sim = { get interiors() { return systems.interiors; }, steady, THREE, r
 
 menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality, setQuality, camera, moved: () => ctx.focus.copy(player.position) }); // what was chosen meanwhile is done before the streets fill
 await theRest();
-systems.interiors = createInteriors(ctx, () => target, () => systems.happenings?.say); // the insides of the buildings: docs/plan-interiors.md
+systems.interiors = createInteriors(ctx, () => target, () => systems.happenings?.say, () => !playing || !!overview?.isOpen || !!book?.isOpen); // the insides of the buildings: docs/plan-interiors.md
 await systems.interiors.ready; // ?inside=
 const more = whole ? null : holdBack();
 if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); }

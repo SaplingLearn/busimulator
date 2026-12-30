@@ -1065,10 +1065,15 @@ class Interior:
             self.solids.append((ring, base, y, "platform"))
         return ring
 
-    def lift(self, rect, stops, name="A", w=0.95, h=2.1):
-        """A lift: the same car at every stop. stops: [(floor, room, wall of that room), ...] or [(floor, room), ...]."""
-        cars = []
+    def lift(self, rect, stops, name="A", w=0.95, h=2.1, places=None):
+        """A lift: the same car at every stop. stops: [(floor, room, wall of that room), ...] or [(floor, room), ...].
+        places: {floor: rect}, where the car stands on a floor whose lobby lies beside the true shaft, as long and as wide:
+        who rides sees only the car, and steps out there."""
+        cars, shaft = [], rect
         for k, room, *wall in stops:
+            rect = (places or {}).get(k, shaft)
+            if abs(rect[2] - rect[0] - shaft[2] + shaft[0]) > 0.002 or abs(rect[3] - rect[1] - shaft[3] + shaft[1]) > 0.002:
+                raise PlanError(f"lift {name}: its car has another size on floor {k}")
             at = None if not wall else (rect[1] + rect[3]) / 2 if wall[0] in ("left", "right") else (rect[0] + rect[2]) / 2
             car = self.room(f"lift {name} {k}", k, rect=rect, y=room.y, h=2.35, floor_mat="vinyl_grey", wall_mat="stainless", ceil_mat="laminate_white", skirting="steel_dark", lamps="always",
                             use="lift", windows=False)

@@ -1,8 +1,10 @@
-"""The ground floors of the large halls of residence east of the chapel square, as rooms to walk into.
+"""The large halls of residence east of the chapel square, as rooms to walk into: the ground floors, and every floor above that has a
+published plan (_dorm_sheets_east.py; the engine: _dorm_floors.py).
 
 What is really where, from which published plan or picture, and what is only an ESTIMATE: refs/survey/dorms-inside.md. The
-outside's own outlines, doors and windows (facades.json) come first. Students' own rooms are seen through their windows and stay
-shut; so do the lifts and the stairs up. No names: a hall is told by its plan, its floor and its colours.
+outside's own outlines, doors and windows (facades.json) come first. Students' own rooms are
+shut doors at their true places. One lift in each hall runs; its car stands at another place on the ground floor than above where the two
+plans do not meet (`places`). The stairs join the upper floors only. No names: a hall is told by its plan, its floor and its colours.
 
     way/29557600     the wedge on Beacon Street, renovated in 2018: gates, open lounges along the street, mail, games, study rooms in
                      the round point, a laundry; the students' rooms of the annex
@@ -15,7 +17,8 @@ shut; so do the lifts and the stairs up. No names: a hall is told by its plan, i
 """
 import math
 
-from . import _dorm_rooms as d, _plans
+from . import _dorm_rooms as d, _dorm_sheets_east as DS, _plans
+from ._dorm_floors import raise_floors
 from ._dorms_kit import parts  # noqa: F401  (these halls' own furniture)
 from ._dorm_rooms import ends
 from ._food_kit import House, WASH, fin, lamps, line, run, table, washroom  # noqa: F401
@@ -97,20 +100,20 @@ def wedge(I, b):
     k = P.room(0, "shared kitchen", "kitchen", (29.7, 8.02, 36.2, 13.0), d_kitchen, opts=fin("east_tile_slate", grey, "ceiling_white", "trim_dark", walls={"left": "#C98A3A/plaster"}))
     q = P.room(0, "study room", "room", (36.32, 8.02, 41.0, 13.0), d.quiet, opts=soft)
     w1 = P.room(0, "washroom", "bath", (41.12, 8.02, 45.0, 13.0), d.washroom, opts=dict(WASH, h=2.7))
-    lift = P.room(0, "lift lobby", "hall", (49.4, 8.02, 54.8, 13.0), wedge_lifts, opts=fin("qu_tiles", ink, "ceiling_white", "trim_dark"))
+    lift = P.room(0, "lift lobby", "hall", (51.92, 8.02, 55.5, 13.0), wedge_lifts, opts=fin("qu_tiles", ink, "ceiling_white", "trim_dark"))
     mail = P.room(0, "mail room", "room", (57.6, 8.02, 65.4, 13.0), wedge_mail, opts=fin("qu_tiles", grey, "ceiling_grid", "trim_dark", walls={"right": "#C98A3A/plaster"}))
     nook = P.room(0, "lounge", "room", (65.52, 8.02, 71.7, None), wedge_nook, opts=fin("fw_pale_boards", grey, "ceiling_white", "trim_dark", walls={"right": "#5E7F78/plaster"}))
     P.gap(west, k, at=34.4, w=1.6), P.gap(k, back, at=31.4, w=1.4), P.door(q, west, at=37.0, w=0.88, **glass), P.door(w1, lobby, at=44.0, leaf="door_wood", style="flush")
-    P.gap(lobby, lift, at=52.1, w=3.2, h=2.6), P.gap(lift, back, at=52.1, w=3.2, h=2.6)
+    P.gap(lobby, lift, at=53.7, w=2.8, h=2.6), P.gap(lift, back, at=53.7, w=2.8, h=2.6)
     P.gap(mail, way, at=60.6, w=1.8), P.gap(nook, way, at=67.2, w=1.8), P.gap(back, nook, at=14.0, w=1.1)
     # behind the back corridor: bicycles on both sides of the way out to the river side
     bikes, exit_, bikes2 = (P.room(0, *a, opts=BACK) for a in (("bicycle room", "cellar", (44.9, 16.57, 50.7, None), d.bicycles, (("front", 46.6), ("back", 48.4)), 3),
                                                                ("way out", "hall", (50.82, 16.57, 53.8, None), d.passage, "flush_dome", 3.0, (), 0), ("bicycle room", "cellar", (53.92, 16.57, None, None), d.bicycles, (("back", 57.4),), 2)))
     P.gap(back, exit_, at=52.3, w=1.8), P.door(exit_, bikes, at=18.6, w=1.1, leaf="door_steel", style="vision"), P.door(exit_, bikes2, at=18.6, w=1.1, leaf="door_steel", style="vision")
-    stairs_shut(P, (back, "front", 25.6), (lobby, "back", 55.6))
+    stairs_shut(P, (back, "front", 25.6), (lobby, "back", 56.6))
     # the west wing: laundry, a room to meet in, the staff's
     wash = P.room(0, "laundry", "cellar", (18.4, 14.32, 24.28, 27.4), wedge_laundry, opts=fin("wd_vinyl", grey, "ceiling_grid", "trim_dark", walls={"right": "#5E7F78/plaster"}))
-    plant = P.room(0, "service", "cellar", (18.4, 8.02, 24.28, 14.2), d.service, opts=BACK)
+    plant = P.room(0, "service", "cellar", (18.4, 10.9, 24.28, 14.2), d.service, opts=BACK)
     shop = P.room(0, "workshop", "cellar", (18.4, 27.52, 27.08, None), d.service, opts=BACK)
     meet = P.room(0, "meeting room", "room", (27.2, 16.57, 33.0, 28.1), wedge_meeting, opts=soft)
     men = P.room(0, "office", "room", (27.32, 28.22, 33.0, None), d.work_room, opts=soft)
@@ -142,6 +145,8 @@ def wedge(I, b):
     foot = P.room(0, "annex way out", "hall", (10.72, 35.52, 13.5, None), d.stair_hall, opts=BACK)
     P.door(tail, cor, at=9.5, w=0.9, **STAY), P.door(tail, foot, at=12.2, **STAY)
     P.door(n[0], r[-1], at=4.4, **STAY), P.door(n[1], n[0], at=4.4, **STAY), P.door(n[2], n[1], at=1.8, **STAY), P.door(n[3], n[1], at=5.2, **STAY), P.door(n[4], tail, at=9.6, **STAY)
+    raise_floors(I, b, {k: (3.2 + 2.55 * (k - 1), 2.35, str(k + 1), DS.WEDGE[k + 1]) for k in range(1, 9)}, dict(accent="#C98A3A", accent2="#5E7F78"),
+                 {"lift hall": ("A", [(0, lift, "left", None)]), "lift hall w": ("B", [(0, link, "back", None)]), "lift hall x": ("C", [])})
     P.dress()
 
 
@@ -216,8 +221,8 @@ def wedge_back(D):
 
 
 def wedge_lifts(D):
-    d.lifts(D, "left", (10.5,)), d.lifts(D, "right", (10.5,))
-    lamps(D, "qu_panel_lamp", [(52.1, 9.4), (52.1, 11.6)])
+    d.lifts(D, "right", (10.1,))
+    lamps(D, "qu_panel_lamp", [(53.7, 9.4), (53.7, 11.6)])
     ends(D, hooks=())
 
 
@@ -281,8 +286,8 @@ def old_hotel(I, b):
         P.door(lobby, dining, at=at, w=1.6, h=2.4, leaves=2, leaf="door_glass", style="glass", glazed=1.0)
     # the west wing
     front = P.room(0, "lounge", "room", (None, None, 12.6, 6.9), hotel_lounge, opts=white)
-    lift = P.room(0, "lift lobby", "hall", (5.5, 7.02, 12.6, 12.9), hotel_lifts, "left", (8.6, 11.0), opts=old)
-    office = P.room(0, "office", "room", (None, 7.02, 5.38, 12.9), d.work_room, OAK, 1, WINE, opts=cork)
+    lift = P.room(0, "lift lobby", "hall", (5.5, 7.02, 12.6, 12.9), hotel_lifts, "left", (11.0,), opts=old)
+    office = P.room(0, "office", "room", (None, 9.9, 5.38, 12.9), d.work_room, OAK, 1, WINE, opts=cork)
     mail = P.room(0, "mail room", "room", (None, 13.02, 12.6, 19.6), hotel_mail, opts=plain)
     wash = P.room(0, "laundry", "cellar", (None, 19.72, 12.6, 26.4), hotel_laundry, opts=dict(plain, walls={"left": "#C9D6DD/plaster"}))
     bikes = P.room(0, "bicycle room", "cellar", (None, 26.52, 12.6, None), d.bicycles, (("front", 3.0), ("right", 30.0)), 4, opts=BACK)
@@ -295,9 +300,9 @@ def old_hotel(I, b):
     dean2 = P.room(0, "office", "room", (40.12, None, None, 6.4), d.work_room, OAK, 1, WINE, opts=cork)
     I.entry(hall, b.doors[0], glazed=1.0, style="glass")
     P.door(dean, hall, at=5.6, w=0.88, **STAY), P.door(dean2, hall, at=5.6, w=0.88, **STAY)
-    mid = P.room(0, "east lobby", "hall", (30.32, 6.52, 36.4, 13.5), hotel_lifts, "left", (12.6,), opts=old)
+    mid = P.room(0, "east lobby", "hall", (30.32, 6.52, 36.4, 13.5), hotel_lifts, "left", (), opts=old)
     P.gap(lobby, mid, at=10.0, w=2.4, h=2.8), P.gap(hall, mid, at=34.8, w=1.8, h=2.8)
-    life = P.room(0, "office", "room", (36.52, 6.52, None, 13.0), d.work_room, OAK, 2, WINE, opts=cork)
+    life = P.room(0, "office", "room", (36.52, 6.52, None, 10.4), d.work_room, OAK, 2, WINE, opts=cork)
     P.door(life, mid, at=8.4, w=0.9, leaf="door_wood", style="vision")
     way = P.room(0, "passage", "hall", (34.5, 13.62, 36.4, 19.6), d.passage, "pendant_globe", 3.0, (), 0, opts=dict(plain, h=3.4))
     kitchen = P.room(0, "shared kitchen", "kitchen", (36.52, 13.12, None, 19.6), hotel_kitchen, opts=fin("east_tile_green", "#EFE9DC/plaster", "ceiling_white", "oak_dark", h=3.4, walls={"back": "east_tile_teal"}))
@@ -307,6 +312,8 @@ def old_hotel(I, b):
     P.gap(mid, way, at=35.45, w=1.4, h=2.5), P.door(way, kitchen, at=16.2, w=1.0, leaf="door_glass", style="glass", glazed=1.0), P.door(way, meet, at=19.0, w=0.95, leaf="door_glass", style="glass", glazed=1.0)
     P.gap(way, tv, at=35.45, w=1.5, h=2.5), P.door(tv, study, at=36.4, w=1.6, leaves=2, leaf="door_glass", style="glass", glazed=1.0)
     stairs_shut(P, (lift, "back", 7.0), (mid, "back", 32.4))
+    raise_floors(I, b, {k: (4.35 if k == 1 else 7.9 + 3.56 * (k - 2), 3.05, str(k + 1), DS.HOTEL[k + 1]) for k in range(1, 8)}, dict(accent=WINE, accent2="#33473C", wood=OAK, leaf="door_wood", frame="oak_dark"),
+                 {"lift hall w": ("west", [(0, lift, "left", (5.5, 8.6))]), "lift hall e": ("east", [(0, mid, "right", (36.4, 11.7))])})
     P.dress()
 
 
@@ -361,7 +368,8 @@ def hotel_lounge(D):
 
 def hotel_lifts(D, side, ats):
     """Two lifts in brass, the stairs beside them; both only for who lives here."""
-    d.lifts(D, side, ats, old=True, tint="#B9975A", tint2="#4A3A2E")
+    if ats:
+        d.lifts(D, side, ats, old=True, tint="#B9975A", tint2="#4A3A2E")
     [D.wall("bench_wood", "any", D.walls(blank=True), front=0.6, tint=OAK) for _ in range(2)], D.wall("table_console", "any", front=0.6, tint=OAK), D.wall("plant_palm", "corner", front=0, tint="#E8E4DA")
     m = D.middle(2.6, 3.7, (0, 90), 0.2)
     D.spot("rug_large", m[0], m[1], m[2] + 90, tint=WINE, tint2="#C9A55C") if m else None
@@ -455,21 +463,25 @@ def two_towers(I, b):
     glass = dict(leaf="door_glass", style="glass", glazed=1.0)
     P.gap(lobby, lounge, at=8.4, w=2.0, h=2.6), P.gap(lobby, way, at=44.4, w=3.0, h=2.6), P.gap(lounge, way, at=19.4, w=2.0, h=2.6)
     P.door(tv, way, at=22.4, w=1.6, leaves=2, **glass), P.door(study, way, at=34.6, w=1.6, leaves=2, **glass), P.door(small, way, at=42.6, w=0.9, leaf="door_wood", style="vision")
-    # the feet of the two towers: lifts, the room at the street end and the one at the river end
+    foot = []
+    # the feet of the two towers, the east one on the left: lifts, the room at the street end and the one at the river end
     for k, (u0, u1, vf, vb, s) in enumerate(((0.33, 16.42, 1.15, 29.85, -1), (47.32, 63.67, 0.33, 30.78, 1))):
         a, z = (5.4, 16.42) if k == 0 else (47.32, 58.4)
-        hall = P.room(0, "west tower" if k == 0 else "east tower", "hall", (a, 12.4, z, 16.4), tower_lifts, opts=block)
+        hall = P.room(0, "east tower" if k == 0 else "west tower", "hall", (a, 12.4, z, 16.4), tower_lifts, opts=block)
         P.gap(hall, way, at=14.4, w=2.0, h=2.4), stairs_shut(P, (hall, "left" if k == 0 else "right", 14.4))
         f0, f1 = (10.4, u1) if k == 0 else (57.6, u1)
         p0, p1 = (10.4, 13.4) if k == 0 else (55.4, 58.4)
         pas = P.room(0, "tower passage", "hall", (p0, 7.6, p1, 12.28), d.passage, "strip_light", 3.0, (), 1, opts=block)
         room = P.room(0, "music room" if k == 0 else "study room", "room", (f0, None, f1, 7.48), (tower_music, d.quiet)[k], *((True, ORANGE) if k else ()), opts=dict(carpet, h=2.75))
+        foot.append(hall)
         P.gap(hall, pas, at=(p0 + p1) / 2, w=1.5, h=2.3), P.door(room, pas, at=58.0 if k else 12.0, w=0.8 if k else 0.95, **glass)
         g0, g1 = (u0, 6.6) if k == 0 else (u0, 53.6)
         q0, q1 = (5.4, 8.2) if k == 0 else (50.8, 53.6)
         pas2 = P.room(0, "tower passage", "hall", (q0, 16.52, q1, 22.4), d.passage, "strip_light", 3.0, (), 1, opts=block)
         room2 = P.room(0, "lounge" if k == 0 else "vending room", "room", (g0, 22.52, max(g1, q1), None), (tower_corner, tower_machines)[k], opts=dict(carpet, h=2.75))
         P.gap(hall, pas2, at=(q0 + q1) / 2, w=1.5, h=2.3), P.gap(pas2, room2, at=(q0 + q1) / 2, w=1.4, h=2.3)
+    raise_floors(I, b, {k: (3.25 + 2.52 * (k - 1), 2.32, str(k + 1), DS.TOWERS["2" if k == 1 else "a"]) for k in range(1, 9)}, dict(accent=ORANGE, accent2="#2B3A4E"),
+                 {"lift hall e": ("east", [(0, foot[0], "back", (9.6, 16.4))]), "lift hall w": ("west", [(0, foot[1], "back", (56.4, 16.4))])})
     P.dress()
 
 
@@ -550,7 +562,7 @@ def tower_study(D):
 
 def tower_lifts(D):
     k = D.r.rect[0] > 40
-    d.lifts(D, "back", (56.4, 54.4) if k else (9.6, 11.6)), d.fix(D, "vending_drinks", "front", 53.6 if k else 7.2), d.fix(D, "bench_pad", "front", 51.0 if k else 8.9, tint=ORANGE)
+    d.lifts(D, "back", (58.0,) if k else (11.6,)), d.fix(D, "vending_drinks", "front", 53.6 if k else 7.2), d.fix(D, "bench_pad", "front", 51.0 if k else 8.9, tint=ORANGE)
     D.wall("noticeboard", "any", D.side("front"), front=0, tint="#B98C5C"), D.lamp("strip_light_long", spacing=3.0)
     ends(D)
 
@@ -602,6 +614,9 @@ def motor_hotel(I, b):
     I.entry(lobby, door, glazed=1.0, style="glass")
     P.door(games, lobby, at=14.4, w=1.7, leaves=2, leaf="door_glass", style="glass", glazed=1.0)
     stairs_shut(P, (lobby, "back", 27.4))
+    # six floors by the published plans; the outside is drawn two storeys lower than that, which nobody sees from a corridor without windows
+    raise_floors(I, b, {k: (4.35 + 2.72 * (k - 1), 2.45, str(k + 1), DS.MOTOR["2" if k == 1 else "7" if k == 6 else "a"]) for k in range(1, 7)}, dict(accent="#E0B02E", accent2="#8C9196", wood=MAHOGANY),
+                 {"lift hall": ("A", [(0, lobby, "back", (31.0, 19.2))])})
     P.dress()
 
 
@@ -622,11 +637,11 @@ def frosted(m, o):
 def motor_lobby(D):
     """A dark ceiling with brass lamps, the long marble desk, glass gates before the two lifts in their wall of brown marble."""
     I, r = D.I, D.r
-    I.item(r, (29.4, 19.1, 0.0, 34.9, 19.19, 3.28), "marble_dark", solid=False)
+    for u0, y0, u1 in ((29.4, 0.0, 30.38), (30.38, 2.24, 31.62), (31.62, 0.0, 34.9)):
+        I.item(r, (u0, 19.1, y0, u1, 19.19, 3.28), "marble_dark", solid=False)
     d.desk(D, 28.4, 14.7, 90, 1, MARBLE, "#B9A898"), D.spot("dorm_screen", 28.4, 16.72, 90)
     d.barrier(D, "u", 17.4, 29.0, 37.5, (31.0, 32.1, 33.2))
-    for u in (31.0, 33.4):
-        d.fix(D, "lift_front", "back", u, front=1.0, tint="#A9ADB0") or D.spot("lift_front", u, 19.08, 0)
+    d.fix(D, "lift_front", "back", 33.4, front=1.0, tint="#A9ADB0") or D.spot("lift_front", 33.4, 19.08, 0)
     I.sign(r, "back", 32.2, 2.55, 1.3, 0.2, d.CARDS, mat="#F4F2EC", board=d.INK)
     # the lounge in the west: grey and navy sofas, round white tables with yellow chairs
     d.sofas(D, 23.0, 19.6, 0, "sofa_modern", "chair_lounge", "#8C9196", d.NAVY, "table_coffee", "#2B3A4E", 1.35)
@@ -673,15 +688,18 @@ def court_house(I, b):
     study = P.room(0, "study room", "room", (29.82, 22.12, 43.43, 26.3), court_study, opts=fin("row_boards_warm", "#D9C9A6/plaster", "ceiling_white", "trim_white"))
     for r in (lounge, study):
         P.door(r, hall, at=25.2, w=1.5, leaves=2, leaf="door_glass", style="glass", glazed=1.0)
-    wash = P.room(0, "laundry", "cellar", (25.12, 28.02, 30.8, None), d.laundry, (("front", 29.6, 1), ("left", 29.6, 3)), (("right", 29.6, 3),), (), opts=fin("wd_vinyl", "#E4E4E0/plaster", "ceiling_white", "trim_white"))
-    P.door(wash, back, at=26.6, w=0.95, leaf="door_wood", style="vision")
+    wash = P.room(0, "laundry", "cellar", (28.6, 28.02, 34.3, None), d.laundry, (("front", 33.1, 1), ("left", 29.6, 3)), (("right", 29.6, 3),), (), opts=fin("wd_vinyl", "#E4E4E0/plaster", "ceiling_white", "trim_white"))
+    P.door(wash, back, at=30.1, w=0.95, leaf="door_wood", style="vision")
     flats(P, west, [((None, None, 7.98, 6.75), 4.0), ((None, 7.4, 7.98, 13.0), 10.2), ((None, 13.12, 7.98, 18.6), 16.0), ((None, 18.72, 7.98, 24.15), 21.4),
                     ((9.92, None, 17.6, 5.3), 3.0), ((9.92, 5.42, 17.6, 10.8), 8.0), ((9.92, 10.92, 17.6, 16.4), 13.6), ((9.92, 16.52, 17.6, 22.0), 19.2)], ROOM)
     flats(P, east, [((45.27, None, None, 7.3), 4.0), ((45.27, 7.5, None, 14.05), 11.0), ((45.27, 14.17, None, 20.2), 17.0), ((45.27, 20.32, None, 26.25), 23.0),
                     ((35.9, None, 43.43, 6.7), 4.0), ((35.9, 6.82, 43.43, 12.75), 9.8), ((35.9, 12.87, 43.43, 18.8), 15.8), ((35.9, 18.92, 43.43, 22.0), 20.4)], ROOM)
-    flats(P, back, [((8.1, 28.02, 13.3, None), 11.0), ((13.42, 28.02, 19.1, None), 16.2), ((19.22, 28.02, 25.0, None), 22.0), ((30.92, 28.02, 36.65, None), 33.6), ((36.77, 28.02, 42.5, None), 39.6), ((42.62, 28.02, 45.15, None), 44.0),
-                    ((None, 24.27, 7.98, 29.6), 27.2), ((45.27, 26.37, None, 29.4), 27.2), ((None, 29.72, 7.98, None), 7.0, 6), ((45.27, 29.52, None, None), 46.4, 7)], ROOM)
+    flats(P, back, [((8.1, 28.02, 13.3, None), 11.0), ((13.42, 28.02, 19.1, None), 16.2), ((19.22, 28.02, 25.0, None), 22.0), ((36.77, 28.02, 42.5, None), 39.6), ((42.62, 28.02, 45.15, None), 44.0),
+                    ((None, 24.27, 7.98, 29.6), 27.2), ((45.27, 26.37, None, 29.4), 27.2), ((None, 29.72, 7.98, None), 7.0, 5), ((45.27, 29.52, None, None), 46.4, 6)], ROOM)
     stairs_shut(P, (hall, "back", 28.9))
+    # six floors by the published plans, one more than the outside has storeys: see motor_hotel
+    raise_floors(I, b, {k: (4.4 + 3.5 * (k - 1), 3.0, str(k + 1), DS.COURT) for k in range(1, 6)}, dict(accent="#C98A3A", accent2="#5E7F78", wood=OAK, leaf="door_wood", frame="oak_dark"),
+                 {"lift hall": ("A", [(0, back, "back", (27.3, 27.9))])})
     P.dress()
 
 

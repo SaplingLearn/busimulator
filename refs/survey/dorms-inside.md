@@ -4,7 +4,7 @@ Built in `tools/interiors/dorms_east.py` (rooms: `_dorm_rooms.py`, own furniture
 `food_east.py`. READ: written or drawn by the university. PHOTO: seen in a photograph (looking only; nothing measured, nothing ships).
 ESTIMATE: invented after the kind of house. Colours are ESTIMATE everywhere unless PHOTO stands there. Inside there are no names, no
 seal, no lettering of the university; the boards say RESIDENTS ONLY, STAIRS CLOSED, MARKET.
-Common to all: students' own rooms, flats, offices, stairs and lifts stay shut. Rooms behind the windows are real.
+Common to all: students' own rooms, flats and offices stay shut. One lift of each hall runs to the floors above, which are after published plans (`dorm-rooms.md`, `docs/plan-dorm-rooms.md`); where its car stands in the lobby is ESTIMATE. Rooms behind the windows are real.
 
 ## Myles Standish Hall, way/29557600 (610 Beacon Street, 1926, renovated 2018)
 - READ, the published plan of the ground floor of 2015 (Project Notification Form, figure 2-6 [1]): lobby with gates, open lounges and games

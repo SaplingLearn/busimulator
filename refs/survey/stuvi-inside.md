@@ -39,7 +39,7 @@ Lower level
 - OWNER: study rooms, laundry, residence hall office. ESTIMATE: where each lies, and four study rooms behind glass along the south side; meeting rooms, long study room, games, music room, bicycles, snacks: that they are on this floor (the house has them) and where. No source shows pool or table football.
 
 Floors 2-17: READ: 185 flats for four (four single bedrooms, two baths, kitchen, living and dining room), 31 for two, studios; cooker, sink, microwave, large refrigerator; bedrooms about 100 sq ft.
-Built: lift halls, two stairs and corridors, the same on every floor. OWNER (28 December 2026): "none of the dorms they shoud be able to walk into": every flat is a shut door with nothing built behind it; from outside its windows show the usual made-up rooms. ESTIMATE: the notice boards, pictures, plants and mats in the corridors, where the doors stand; two of the lifts run, the others are doors only.
+Built: lift halls, two stairs in each slab and corridors; the doors since 29 December 2026 floor by floor after the published plans (floors 1 to 17). OWNER (28 December 2026): "none of the dorms they shoud be able to walk into": every flat is a shut door with nothing built behind it; from outside its windows show the usual made-up rooms. ESTIMATE: the notice boards, pictures, plants and mats in the corridors, where the doors stand; two of the lifts run, the others are doors only.
 
 18th floor: LOOK: glass on all sides, round tables with grey chairs on red carpet, round columns, a block panelled in maple. ESTIMATE: number of tables.
 
@@ -47,7 +47,7 @@ Built: lift halls, two stairs and corridors, the same on every floor. OWNER (28 
 
 - LOOK (lobby): round pillars in polished metal; ceiling of copper-brown panels with sunken lamps; tall black and white panels; red-orange walls; brown patterned floor; round sofa, teal-grey armchairs on maple feet; plants. Lift hall: maple, dark strips, steel doors on both sides, tan tiles, bright fields in the ceiling.
 - READ (2009): study rooms large and small, media room, two music rooms, laundry with a view of the field, art on floors 1 and 2. READ (2006): first and second floor are service floors (post, study, laundry, vending).
-- The other rooms of the first floor are as before (`dorms-inside-west.md`): places ESTIMATE. The second floor with its study rooms is not built.
+- The other rooms of the first floor are as before (`dorms-inside-west.md`): places ESTIMATE. The second floor with its study rooms is not built: no plan of it is published. Floors 3 to 25 are (29 December 2026): corridors, stairs, lift hall and flats' doors after the published plans, `dorm-rooms.md`.
 - Below. OWNER: residents go down there. NO SOURCE says what is in it. Older plans had two floors of bicycle storage (READ; whether built is not known). Everything there is ESTIMATE: bicycle room, storage, table tennis, a second practice room, recycling. Stair and lift: ESTIMATE.
 
 ## To ask somebody who lives there
