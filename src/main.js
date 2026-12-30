@@ -29,6 +29,7 @@ import { createSteady } from './steady.js';
 import { standInForMultiDraw } from './multi-draw.js';
 import { readBaked } from './world-pack.js';
 import { createClock } from './clock.js';
+import { createFirstDraw } from './first-draw.js';
 import { chipOf, graphicsNote, oneLower, startQuality } from './default-quality.js';
 import { askShadows, createDayNight } from './daynight.js';
 import { createCulling } from './culling.js';
@@ -259,11 +260,12 @@ const overview = unasked ? null : createOverview({ ctx, systems, passport, event
  * What a late system puts into the scene waits outside it until the system is whole; its shaders are asked for (the
  * driver makes them beside the work that goes on here), then it joins.
  */
-const waiting = [], shaders = [];
+const waiting = [];
+let firstDraw = null; // src/first-draw.js: every shader once, before the player is in
 function askShaders(o) {
   const was = renderer.getRenderTarget();
   renderer.setRenderTarget(target); // the program depends on where it draws
-  shaders.push(renderer.compileAsync(o, camera, scene), askShadows(renderer, o, camera, scene));
+  for (const p of [renderer.compileAsync(o, camera, scene), askShadows(renderer, o, camera, scene)]) p.catch(() => {}); // (when they are ready: src/first-draw.js)
   renderer.setRenderTarget(was);
 }
 askShaders(player.object); askShaders(ground.group); askShaders(buildings.group);
@@ -291,7 +293,7 @@ async function theRest() {
   keepAmbientAlpha(scene);
   askShaders(scene); // whatever has changed since it joined
   await rooms;
-  await Promise.race([Promise.all(shaders), patience(SETTLE.most)]); // (one that is not ready is waited for when it is drawn)
+  if (!whole) { firstDraw = createFirstDraw(renderer, target); await firstDraw(screen.part); }
   stage('shaders');
 }
 
@@ -571,7 +573,7 @@ await theRest();
 systems.interiors = createInteriors(ctx, () => target, () => systems.happenings?.say, () => !playing || !!overview?.isOpen || !!book?.isOpen); // the insides of the buildings: docs/plan-interiors.md
 await systems.interiors.ready; // ?inside=
 const more = whole ? null : holdBack();
-if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); }
+if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); const inside = systems.interiors.prepare(); await settle(); await inside; await firstDraw(); }
 menu?.settled();
 loading = false;
 stage('settled');

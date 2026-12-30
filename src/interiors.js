@@ -553,7 +553,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
       };
       if (here) lies(here);
       if (fixed) { if (fixed.I) lies(fixed.I); else near.set(fixed.ref, 0); }
-      for (const h of houses.values()) if (h.now && !h.inside?.fronts) near.set(h.ref, 0); // visit() waits for it
+      for (const h of houses.values()) if (h.now && !h.whole) near.set(h.ref, 0); // visit() and prepare() wait for it
       const order = [...near].sort((a, b) => a[1] - b[1]);
       for (const h of houses.values()) { h.leaves = false; h.way = near.get(h.ref) ?? Infinity; }
       for (const ref of [...houses.keys()]) if (!near.has(ref)) drop(ref);
@@ -980,6 +980,15 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
       night?.update(dt, mode === 'none' ? null : shown, eye);
     },
     before, render, visit,
+    /** The nearest inside is made and its shaders are asked for, behind the loading screen; most: s that this may take. */
+    async prepare(most = 20) {
+      const end = performance.now() + most * 1000;
+      await loaded;
+      if (off || warmed || !doors.length) return;
+      const p = player.position, far = (d) => Math.hypot(d.x - p.x, d.z - p.z);
+      want(doors.reduce((a, b) => (far(b) < far(a) ? b : a)).ref).now = true;
+      while (!warmed && performance.now() < end) await new Promise((r) => setTimeout(r, 20));
+    },
     /** The player is put somewhere else: out of the building at once (src/overview-places.js). */
     leave() { if (here) leave(); },
     get ready() { return ready; },

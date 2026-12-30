@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { STAGES, createProgress, lostParts, patientFetch } from '../src/loading.js';
+import { createFirstDraw } from '../src/first-draw.js';
 import { createPace } from '../src/pace.js';
 import { chipOf, defaultQuality, graphicsNote, oneLower, startQuality } from '../src/default-quality.js';
 
@@ -41,6 +42,21 @@ async function ask(S, init) {
   p.file('f.bin', 0.5); assert.equal(p.value, 0.25);
   p.file('f.bin', 0.1); assert.equal(p.value, 0.25, 'begun anew: it does not go back');
   p.done('b'); assert.equal(p.value, 1); assert.equal(p.text, '');
+}
+{ // pieces of a stage move the bar and are named
+  const p = createProgress([['a', 1, 'A'], ['b', 1, 'B']], []);
+  p.done('a'); p.part(30, 40); assert.deepEqual([p.value, p.text], [0.875, 'B, 30 of 40']);
+  p.done('b'); assert.deepEqual([p.value, p.text], [1, '']);
+}
+{ // every shader is drawn with once; a driver that never finishes is not waited for for ever
+  const draws = []; let slow = false, t = 0, on = null;
+  const gl = new Proxy({ useProgram(p) { on = p; }, drawArrays() { draws.push(on); }, getProgramParameter: () => 0, getParameter: () => 32, fenceSync: () => ({}), getSyncParameter: () => (slow ? 0 : 1), SIGNALED: 1, isContextLost: () => false }, { get: (o, k) => o[k] ?? (() => 0) });
+  const programs = Array.from({ length: 20 }, (_, i) => ({ program: i + 1 }));
+  const draw = createFirstDraw({ getContext: () => gl, info: { programs }, getRenderTarget: () => null, setRenderTarget() {}, resetState() {} }, { texture: {}, samples: 0 }, { now: () => t, pause: async () => { t += 100; } });
+  const told = []; assert.deepEqual(await draw((n, all) => told.push(`${n}/${all}`)), { done: 20, all: 20, given: false });
+  assert.deepEqual(draws, programs.map((p) => p.program)); assert.equal(told.at(-1), '20/20');
+  assert.equal((await draw()).all, 0); programs.push({ program: 21 }); assert.equal((await draw()).all, 1); // only what is new
+  slow = true; t = 0; programs.push({ program: 22 }); assert.equal((await draw()).given, true); assert.ok(t > 29_000 && t < 32_000, `${t}`);
 }
 { // every stage is a mark that the start sets, and in that order
   const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');

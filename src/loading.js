@@ -4,6 +4,7 @@
 //
 //   const loading = createLoading({ canvas, auto, ahead })   before anything is fetched and before anybody listens for keys
 //   loading.done(name)      one of STAGES is over
+//   loading.part(n, all)    so much of the stage under way is finished
 //   loading.breath()        for setBreath() in src/baked.js: lets the page be drawn; not bound to the screen's rate
 //   loading.ready()         everything is there: resolves when the player comes in (auto, or Play was pressed before: at once)
 //   loading.failed          names of the files that did not arrive
@@ -35,7 +36,7 @@ export const STAGES = [
   ['planting', 4, 'Setting out benches and gardens'],
   ['streets', 3, 'Paving the sidewalks'],
   ['street-solids', 2, 'Finishing the streets'],
-  ['shaders', 3, 'Preparing the light'],
+  ['shaders', 12, 'Preparing the graphics'],
   ['settled', 7, 'Filling the streets'],
 ];
 /** Big files that the main thread fetches: [end of the address, weight]. */
@@ -95,15 +96,18 @@ export function patientFetch(real, on = {}, { tries = TRIES, again = AGAIN, stal
 /** The share that is done, 0..1. Pure. */
 export function createProgress(stages = STAGES, files = FILES) {
   const total = [...stages, ...files].reduce((s, [, w]) => s + w, 0), share = new Map();
-  let k = 0, most = 0;
+  let k = 0, most = 0, part = 0, count = '';
   return {
     /** A stage is over, and all before it. */
-    done(name) { const i = stages.findIndex(([n]) => n === name); if (i >= k) k = i + 1; },
+    done(name) { const i = stages.findIndex(([n]) => n === name); if (i >= k) { k = i + 1; part = 0; count = ''; } },
+    /** n of `all` pieces of the stage under way are finished. */
+    part(n, all) { part = all ? n / all : 0; count = all ? `, ${n} of ${all}` : ''; },
     file(name, part) { share.set(name, part); },
-    get text() { return stages[k]?.[2] ?? ''; },
+    get text() { return stages[k] ? stages[k][2] + count : ''; },
     get value() {
       let s = 0;
       for (let i = 0; i < k; i++) s += stages[i][1];
+      if (k < stages.length) s += part * stages[k][1];
       for (const [path, w] of files) s += w * (k === stages.length ? 1 : share.get(path.split('/').pop()) ?? 0);
       return (most = Math.max(most, Math.min(1, s / total)));
     },
@@ -188,6 +192,8 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
     get state() { return state; },
     sign,
     done(name) { sign(); progress.done(name); draw(); },
+    /** So many pieces of what is being done are finished: the bar and its line say so. */
+    part(n, all) { sign(); progress.part(n, all); draw(); },
     breath() {
       sign();
       if (document.hidden || performance.now() - painted < PAINT) return new Promise((ok) => { turns.push(ok); channel.port2.postMessage(0); });

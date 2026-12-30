@@ -139,20 +139,26 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
       u.uT.value = bankUniforms.uWaterT.value = c.clock.seconds % 3600; u.uNight.value = night;
       batch.material.userData.uniforms.uNight.value = night;
       if (see && lookUniforms.lookState.value.y > 0.5) { c.waterBank ??= water.nearBank; skyline.update(c, true); life.update(dt, c, rower); } // not at low
-      heads ??= c.cityLights?.headPoints ?? null;
+      if (!heads && (heads = c.cityLights?.headPoints ?? null)) findWet();
       if (heads && night > 0.02 && (lampT -= dt) <= 0) { lampT = 0.4; nearestLamps(c.camera, u.uLamps.value); }
     },
     stats() { return `river: ${counts.main} main, ${counts.mid} mid, ${counts.close} close tris, ${plan.walls.length} walls; ${skyline.stats()}, ${life.places} places for fish`; }, skyline, life,
   };
 
   // the lamps that would be mirrored: near the water, nearest to the eye first
+  /** Which lamps stand by the water. Asked once, in the first picture behind the loading screen: every lamp against every bank. */
+  function findWet() {
+    const banks = water.edges.filter((e) => e.p.big), { x, y, z } = heads;
+    heads.wet = [];
+    for (let i = 0; i < heads.n; i++) {
+      let near = y[i] > 11;
+      for (let k = 0; k < banks.length && !near; k++) { const e = banks[k], dx = e.bx - e.ax, dz = e.bz - e.az, t = Math.max(0, Math.min(1, ((x[i] - e.ax) * dx + (z[i] - e.az) * dz) / (e.L * e.L))), ox = e.ax + dx * t - x[i], oz = e.az + dz * t - z[i]; near = ox * ox + oz * oz < 3600; }
+      if (near) heads.wet.push(i);
+    }
+    heads.d = new Float32Array(heads.wet.length); heads.used = new Uint8Array(heads.wet.length);
+  }
   function nearestLamps(camera, out) {
     const eye = camera.position, m = camera.matrixWorld.elements;
-    if (!heads.wet) {
-      heads.wet = [];
-      for (let i = 0; i < heads.n; i++) { let d = Infinity; for (const e of water.edges) if (e.p.big) { const t = Math.max(0, Math.min(1, ((heads.x[i] - e.ax) * (e.bx - e.ax) + (heads.z[i] - e.az) * (e.bz - e.az)) / (e.L * e.L))); d = Math.min(d, Math.hypot(e.ax + (e.bx - e.ax) * t - heads.x[i], e.az + (e.bz - e.az) * t - heads.z[i])); } if (d < 60 || heads.y[i] > 11) heads.wet.push(i); }
-      heads.d = new Float32Array(heads.wet.length); heads.used = new Uint8Array(heads.wet.length);
-    }
     const W = heads.wet, D = heads.d; heads.used.fill(0);
     for (let k = 0; k < W.length; k++) { const i = W[k], dx = heads.x[i] - eye.x, dz = heads.z[i] - eye.z; D[k] = dx * dx + dz * dz;
       // in front of the eye, and with water where its mirror image would stand
