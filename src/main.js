@@ -210,7 +210,7 @@ resize();
 // does without those: whoever takes it waits for what he needs.
 const whole = params.has('view') || params.has('t');
 let loading = true, playing = false;
-setBreath(screen.breath); // long work lets the loading screen be drawn
+setBreath(screen.breath, screen.asked); // long work lets the loading screen be drawn
 
 // ---- Systems ---------------------------------------------------------------------------------
 // Everything that lives in the world gets the same context. See docs/plan-life-and-light.md.
@@ -305,13 +305,24 @@ async function join(name, system = null) {
   await screen.breath();
 }
 
+let inside = null; // the promise of the nearest one
+/** The insides of the buildings (docs/plan-interiors.md). Once. */
+function startInteriors() {
+  if (systems.interiors) return;
+  systems.interiors = createInteriors(ctx, () => target, () => systems.happenings?.say, () => !playing || !!overview?.isOpen || !!book?.isOpen);
+  systems.encounters?.meet(systems.interiors);
+  if (!whole) inside = systems.interiors.prepare(60);
+}
 /** The second part of the start: see above. */
 async function theRest() {
   const rooms = loadRooms(); // the furniture behind the windows
   scene.add = (...objects) => { waiting.push(...objects); return scene; };
   await later;
   stage('later-files');
-  for await (const [name, system] of startRest(ctx)) await join(name, system);
+  for await (const [name, system] of startRest(ctx)) {
+    await join(name, system);
+    if (name === 'encounters' && !params.has('inside')) startInteriors(); // the nearest inside is made in its worker beside the rest
+  }
   await join('street-solids');
   delete scene.add; // three.js's own again
   keepAmbientAlpha(scene);
@@ -326,12 +337,12 @@ async function theRest() {
  * sent to the graphics card) before the player looks there; then until the streets are full and the close tiers near him
  * are in. most: s that this may take; the worker of traffic and people has its own limit (src/life.js).
  */
-const SETTLE = { turns: 6, still: 3, most: 20 };
+const SETTLE = { turns: 6, still: 3, most: 20 }; // (the player waits already: no more turns than the lens needs, and one still picture)
 /**
  * The first picture of everything would send 300 MB to the graphics card at once, a second in which nothing answers. So
  * the big meshes stay out of the pictures behind the loading screen until it is their turn, some MB at each picture.
  */
-const SEND = { first: 12e6, least: 6e6, most: 80e6, quick: 30, slow: 80, mesh: 2e5 }, NOWHERE = 1 << 30; // bytes at a time (more after a picture that took less than `quick` ms, less after one over `slow`); what a mesh counts for besides its own; a layer that no camera sees
+const SEND = { first: 12e6, least: 6e6, most: 80e6, quick: 30, slow: 80, asked: 220, mesh: 2e5 }, NOWHERE = 1 << 30; // bytes at a time (more after a picture that took less than `quick` ms, less after one over `slow`); asked: ms for a picture once Play is pressed (each costs a whole drawing of the streets besides, so then few and large ones); what a mesh counts for besides its own; a layer that no camera sees
 function holdBack() {
   const queue = [];
   scene.traverse((o) => {
@@ -345,7 +356,8 @@ function holdBack() {
   let piece = SEND.first, before = 0;
   return () => {
     const now = performance.now(), took = now - before; before = now;
-    piece = took < SEND.quick ? Math.min(SEND.most, piece * 1.6) : took > SEND.slow ? Math.max(SEND.least, piece / 2) : piece; // as much as this computer takes at once
+    if (screen.asked()) piece = Math.min(SEND.most * 2, Math.max(SEND.first * 2, piece * Math.min(3, Math.max(0.5, SEND.asked / took))));
+    else piece = took < SEND.quick ? Math.min(SEND.most, piece * 1.6) : took > SEND.slow ? Math.max(SEND.least, piece / 2) : piece; // as much as this computer takes at once
     let sum = 0;
     for (const t of pictures) { if (sum >= piece) break; pictures.delete(t); renderer.initTexture(t); const { width = 1, height = 1, depth = 1 } = t.image; sum += width * height * (depth || 1) * 4; }
     while (queue.length && sum < piece) { const [o, bytes] = queue.shift(); o.layers.mask = 1; sum += bytes; }
@@ -359,12 +371,14 @@ async function settle() {
   ctx.settling = true; // what comes near him is set up one after the other (src/happenings/index.js), the close tiers too: not all of it in the first picture
   const tiers = [buildings.close, systems.streets?.tier].filter(Boolean), usual = tiers.map((t) => [t.tune.budgetMs, t.tune.budgetQuads]);
   for (const t of tiers) { t.last.setFromMatrixPosition(camera.matrixWorld); t.tune.budgetMs = 8; t.tune.budgetQuads = 40_000; }
-  while (more()) await nextPicture();
+  const picture = async () => { firstDraw(); await nextPicture(); }; // (shaders that only now came up are drawn with beside the pictures)
+  while (more()) await picture();
   dayNight.stillAgain(); mark('sent');
-  for (let i = 1; i < SETTLE.turns; i++) { turn = (i * 2 * Math.PI) / SETTLE.turns; await nextPicture(); }
+  const wide = 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), turns = screen.asked() ? Math.min(SETTLE.turns, Math.max(3, Math.ceil((2 * Math.PI) / (wide * 0.95)))) : SETTLE.turns;
+  for (let i = 1; i < turns; i++) { turn = (i * 2 * Math.PI) / turns; await picture(); }
   turn = 0; mark('looked-round');
   const end = performance.now() + SETTLE.most * 1000, coming = () => (buildings.close?.numbers.waiting ?? 0) + (systems.streets?.tier.numbers.waiting ?? 0) > 0;
-  for (let still = 0; still < SETTLE.still;) { await nextPicture(); still = ctx.life?.empty || (coming() && performance.now() < end) ? 0 : still + 1; }
+  for (let still = 0; still < (screen.asked() ? 1 : SETTLE.still);) { await picture(); still = ctx.life?.empty || (coming() && performance.now() < end) ? 0 : still + 1; }
   tiers.forEach((t, i) => { [t.tune.budgetMs, t.tune.budgetQuads] = usual[i]; });
   ctx.settling = false;
 }
@@ -629,8 +643,7 @@ async function nearWalls() {
   buildings.close.last.setFromMatrixPosition(camera.matrixWorld); buildings.close.tune.rushMs = 5; // (not all that is near in one picture)
 }
 await theRest();
-systems.interiors = createInteriors(ctx, () => target, () => systems.happenings?.say, () => !playing || !!overview?.isOpen || !!book?.isOpen); // the insides of the buildings: docs/plan-interiors.md
-systems.encounters?.meet(systems.interiors);
+startInteriors();
 await systems.interiors.ready; // ?inside=
 gone = true;
 { // the far side of the river reads the houses once more when it is first seen (survey() in src/streets/skyline.js): they stay until then
@@ -641,7 +654,7 @@ gone = true;
   console.info(`[let-go] ${(spared / 1e6).toFixed(0)} MB of the world stay on the graphics card alone${keptIndices ? `, ${(keptIndices / 1e6).toFixed(0)} MB of indices here too` : ''}`);
 }
 const more = whole ? null : holdBack();
-if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); const inside = systems.interiors.prepare(); await settle(); mark('streets-full'); await inside; mark('inside'); await firstDraw(); }
+if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); mark('streets-full'); await inside; mark('inside'); await firstDraw(); }
 menu?.settled();
 letGoPixels(renderer, [buildings.materials?.atlas?.map, surfaceUniforms.surfMask.value, lookUniforms.lookLamps.value]); // (lookField is read by the leaves in the wind: src/drift.js)
 loading = false;

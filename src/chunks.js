@@ -134,12 +134,13 @@ function* slimSteps(name, a) {
 export function pairs(g) {
   if (g.index) return g;
   const list = Object.values(g.attributes), n = g.attributes.position.count, index = new Uint32Array(n), from = new Uint32Array(n);
-  const same = (i, j) => { for (const { array: a, itemSize: k } of list) for (let c = 0; c < k; c++) if (a[i * k + c] !== a[j * k + c]) return false; return true; };
+  const P = g.attributes.position.array, kp = g.attributes.position.itemSize; // looked at first: nearly every pair already differs there
+  const same = (i, j) => { if (P[i * kp + 1] !== P[j * kp + 1]) return false; for (const { array: a, itemSize: k } of list) for (let c = 0; c < k; c++) if (a[i * k + c] !== a[j * k + c]) return false; return true; };
   let m = 0;
   for (let i = 0; i < n; i += 3) {
     for (let k = i; k < i + 3; k++) {
-      let at = -1;
-      for (let j = Math.max(0, i - 3); at < 0 && j < i; j++) if (same(k, j)) at = index[j];
+      let at = -1; const x = P[k * kp];
+      for (let j = i ? i - 3 : 0; at < 0 && j < i; j++) if (x === P[j * kp] && same(k, j)) at = index[j];
       if (at < 0) { at = m; from[m++] = k; }
       index[k] = at;
     }
@@ -147,7 +148,8 @@ export function pairs(g) {
   const out = new THREE.BufferGeometry();
   for (const [name, { array: a, itemSize: k, normalized }] of Object.entries(g.attributes)) {
     const b = new a.constructor(m * k);
-    for (let i = 0, o = 0; i < m; i++) for (let c = 0, s = from[i] * k; c < k; c++) b[o++] = a[s + c];
+    if (k === 3) for (let i = 0, o = 0; i < m; i++, o += 3) { const s = from[i] * 3; b[o] = a[s]; b[o + 1] = a[s + 1]; b[o + 2] = a[s + 2]; }
+    else for (let i = 0, o = 0; i < m; i++) for (let c = 0, s = from[i] * k; c < k; c++) b[o++] = a[s + c];
     out.setAttribute(name, new THREE.BufferAttribute(b, k, normalized));
   }
   out.setIndex(new THREE.BufferAttribute(index, 1));
@@ -214,6 +216,7 @@ export class ChunkedBatch extends FacedBatch {
       chunks.tris[i] = (indexed ? g.index.count : g.attributes.position.count) / 3;
       subBoxes(g, b, chunks.sub, i * SUB * SUB * 6);
       const gid = this.addGeometry(g);
+      { const info = this._geometryInfo[gid]; info.boundingBox = b; info.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); } // (known already; the box's own sphere is a little larger)
       this.addInstance(gid);
       // without culling.js: the near band of every LOD pair, everything else
       chunks.main[i] = chunks.shadow[i] = chunks.near[i] > 0 ? 0 : 1;
@@ -460,17 +463,18 @@ export const SUB = 4;
 
 function subBoxes(g, b, out, o) {
   for (let k = 0; k < SUB * SUB; k++) out.set([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], o + k * 6);
-  const pos = g.attributes.position, index = g.index;
-  const tri = (index ? index.count : pos.count) / 3;
+  const pos = g.attributes.position, index = g.index, P = pos.array, I = index?.array, plain = pos.isBufferAttribute && !pos.normalized && pos.itemSize === 3 && P instanceof Float32Array;
+  const tri = (index ? index.count : pos.count) / 3, corners = [0, 0, 0];
   const sx = (b.max.x - b.min.x) / SUB || 1, sz = (b.max.z - b.min.z) / SUB || 1;
   for (let t = 0; t < tri; t++) {
-    const a = index ? index.getX(t * 3) : t * 3, c = index ? index.getX(t * 3 + 1) : t * 3 + 1, d = index ? index.getX(t * 3 + 2) : t * 3 + 2;
-    const mx = (pos.getX(a) + pos.getX(c) + pos.getX(d)) / 3, mz = (pos.getZ(a) + pos.getZ(c) + pos.getZ(d)) / 3;
+    const a = I ? I[t * 3] : t * 3, c = I ? I[t * 3 + 1] : t * 3 + 1, d = I ? I[t * 3 + 2] : t * 3 + 2;
+    corners[0] = a; corners[1] = c; corners[2] = d;
+    const mx = plain ? (P[a * 3] + P[c * 3] + P[d * 3]) / 3 : (pos.getX(a) + pos.getX(c) + pos.getX(d)) / 3, mz = plain ? (P[a * 3 + 2] + P[c * 3 + 2] + P[d * 3 + 2]) / 3 : (pos.getZ(a) + pos.getZ(c) + pos.getZ(d)) / 3;
     const ix = Math.min(SUB - 1, Math.max(0, Math.floor((mx - b.min.x) / sx)));
     const iz = Math.min(SUB - 1, Math.max(0, Math.floor((mz - b.min.z) / sz)));
     const q = o + (iz * SUB + ix) * 6;
-    for (const v of [a, c, d]) {
-      const x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v);
+    for (let n = 0; n < 3; n++) {
+      const v = corners[n], x = plain ? P[v * 3] : pos.getX(v), y = plain ? P[v * 3 + 1] : pos.getY(v), z = plain ? P[v * 3 + 2] : pos.getZ(v);
       if (x < out[q]) out[q] = x;
       if (y < out[q + 1]) out[q + 1] = y;
       if (z < out[q + 2]) out[q + 2] = z;

@@ -12,14 +12,14 @@ import { gone } from './updated.js';
 const DIR = `${import.meta.env?.BASE_URL ?? '/'}world/${typeof __WORLD_KEY__ === 'undefined' ? 'dev' : __WORLD_KEY__}/`;
 const ATLAS_URL = `${DIR}atlas.png`;
 
-function ask(message, name, onValue = null) {
+function ask(message, name, onValue = null, give = []) {
   if (typeof Worker === 'undefined') return Promise.resolve(null);
   return new Promise((ok) => {
     const worker = new Worker(new URL('./world-worker.js', import.meta.url), { type: 'module' });
     const done = (pack, why) => { worker.terminate(); if (!pack && (!why || / 404/.test(why)) && gone(name)) return; if (!pack) console.warn(`[world] ${name} not used:`, why); ok(pack); };
     worker.onmessage = ({ data }) => { if (onValue && data.name) onValue(data.name, data.value); else done(data.pack ?? null, data.error); };
     worker.onerror = (e) => done(null, e.message);
-    worker.postMessage(message);
+    worker.postMessage(message, give);
   });
 }
 const full = (url) => new URL(url, location.href).href;
@@ -28,6 +28,9 @@ export const loadImages = (limit, surfaceUrl) => ask({ atlasUrl: full(ATLAS_URL)
 
 /** The values of src/baked.js: 'first' for the first picture, 'later' for the rest. */
 export const readBaked = (name) => ask({ valuesUrl: full(`${DIR}${name}.bin`) }, `${name}.bin`, setBaked);
+
+/** A close-up file, read (src/close-file.js): from its bytes, which are gone afterwards, or from its address. null: read it here. */
+export const readClose = (close) => ask({ close: typeof close === 'string' ? full(close) : close }, 'close-up file', null, typeof close === 'string' ? [] : [close.buffer]);
 
 const cache = new Map();
 /** @param {'near' | 'detail'} name  @returns {Promise<{ meta: any, arrays: any } | null>} */

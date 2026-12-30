@@ -20,6 +20,7 @@
 const TRIES = 3, AGAIN = 1;    // s between two tries
 const STALL = 30;              // s without a sign of life before the player is told, and before a download is begun anew
 const PAINT = 100;             // ms of work between two pictures of the bar
+const PAINT_ASKED = 250;       // the same once Play is pressed: a picture costs up to 16 ms of waiting for the screen
 
 /** [mark, weight, what is being done until then]. In this order; the names are the marks of src/main.js. */
 export const STAGES = [
@@ -152,6 +153,7 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
     if (state === 'loading') { text.textContent = progress.text; } // (what comes later still draws, and must not take back "Press Enter")
     bar.setAttribute('aria-valuenow', p);
   }
+  function asked() { return screen.dataset.at === 'load'; }
   function sign() { alive = performance.now(); if (quiet) { quiet = false; if (failed.size) missing(); else trouble.hide(); } }
   function missing() { trouble.lost = list(); if (!auto && !trouble.dead) trouble.show(`${list()} did not arrive.`); }
 
@@ -209,6 +211,8 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
     /** This file comes after the start: the bar does not wait for it. */
     later(name) { progress.file(name.split('/').pop(), 1); },
     get state() { return state; },
+    /** Play is pressed: the page with the bar shows, and he waits. */
+    asked,
     sign,
     done(name) { sign(); progress.done(name, performance.now()); draw(); },
     /** So many pieces of what is being done are finished: the bar and its line say so. */
@@ -216,7 +220,7 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
     breath() {
       sign();
       progress.goes(performance.now()); if (performance.now() - drawn > PAINT * 4) { drawn = performance.now(); draw(); }
-      if (document.hidden || performance.now() - painted < PAINT) return new Promise((ok) => { turns.push(ok); channel.port2.postMessage(0); });
+      if (document.hidden || performance.now() - painted < (asked() ? PAINT_ASKED : PAINT)) return new Promise((ok) => { turns.push(ok); channel.port2.postMessage(0); });
       return new Promise((ok) => { // a page that is hidden meanwhile is not drawn
         const on = () => { painted = performance.now(); ok(); }, late = setTimeout(on, 250);
         requestAnimationFrame(() => setTimeout(() => { clearTimeout(late); on(); }));
@@ -240,7 +244,6 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
         if (auto) { come('auto'); return; }
         state = 'ready';
         screen.classList.add('ready');
-        const asked = () => screen.dataset.at === 'load';
         if (failed.size) trouble.show(`${list()} did not arrive, so something will be missing.`); else if (asked()) { come(); return; }
         text.textContent = failed.size ? 'Ready, but not complete' : 'Ready';
         say.textContent = failed.size ? '' : 'The campus is ready.';

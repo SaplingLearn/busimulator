@@ -41,7 +41,7 @@ import { breathe, inSteps } from './baked.js';
 import { maxTextureSize, prepareAtlas, setAtlasLevels } from './atlas.js';
 import { CloseTier, closeSteps, isClose } from './buildings-close.js';
 import { addSurfaceAttributes, addWallAngles, loadSurface, patchSurfaceMaterial, surfaceClass, TABLES_URL, thawWalls } from './building-surface.js';
-import { dropPack, loadImages, loadPack, packedAngles, thawBatch } from './world-pack.js';
+import { dropPack, loadImages, loadPack, readClose, packedAngles, thawBatch } from './world-pack.js';
 
 const MODEL_URL = '/models/buildings-charles-river.glb';
 /** Name of the glb node that holds the detail tier (tools/make_building_models.py write_glb). */
@@ -70,7 +70,13 @@ export async function loadBuildings(url = MODEL_URL, { closeLate = false } = {})
   let surface = loadSurface({ footprints: false, made: images });
   let near = await nearPack; const levels = (await images)?.levels;
   // only now: until then they would take their share of the line from what the first picture needs
-  const askClose = () => fetchPacked(url.replace(/\.glb$/, '-close.bin'), isClose, closeStats);
+  const closeUrl = url.replace(/\.glb$/, '-close.bin');
+  const askClose = async () => { // in a worker; else here
+    const t0 = performance.now(), pack = await readClose(closeUrl);
+    if (pack) { closeStats.bytes = pack.bytes; closeStats.decodeMs = performance.now() - t0; return pack; }
+    const bytes = await fetchPacked(closeUrl, isClose, closeStats);
+    return bytes && inSteps(closeSteps(bytes)).catch((err) => { console.warn('[buildings] close file unreadable, drawing without the close tier:', err); return null; });
+  };
   let closeBytes = closeLate ? null : askClose();
   let detailPack = loadPack('detail');
   let out, detailBytes = null, atlas = null;
@@ -136,18 +142,9 @@ export async function loadBuildings(url = MODEL_URL, { closeLate = false } = {})
     else { const bytes = closeBytes; closeBytes = null; await closeTier(bytes, pause); }
   };
   async function closeTier(coming, pause) {
-    const packed = await coming;
+    const pack = await coming;
     await pause();
-    if (packed) {
-      try {
-        const t0 = performance.now();
-        out.close = new CloseTier(await inSteps(closeSteps(packed)), out.materials, addVertexAttributes);
-        out.group.add(out.close);
-        closeStats.decodeMs = performance.now() - t0;
-      } catch (err) {
-        console.warn('[buildings] close file unreadable, drawing without the close tier:', err);
-      }
-    }
+    if (pack) { out.close = new CloseTier(pack, out.materials, addVertexAttributes); out.group.add(out.close); }
     out.stats.closeBytes = closeStats.bytes;
     out.stats.closeParseMs = closeStats.decodeMs;
   }

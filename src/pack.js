@@ -194,8 +194,10 @@ export function decodePack(bytes, wanted) {
 export async function inflated(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
-  let buf = new Uint8Array(await res.arrayBuffer());
-  // gzipped by the bake; a host that already inflated it hands over the bare file
+  return unpacked(new Uint8Array(await res.arrayBuffer()));
+}
+/** Gzipped by the bake; a host that already inflated it hands over the bare file. */
+export async function unpacked(buf) {
   if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   return buf;
 }

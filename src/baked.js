@@ -37,20 +37,29 @@ export const recordBaked = (fn) => { record = fn; };
  * every few ms of work (SLICE: the least and the most). It costs nothing where nobody watches (fixed views, tests, bakes).
  */
 export const SLICE = [6, 12];
-let slice = SLICE[0];
+/** The same once the player has pressed Play: now only the bar has to move, and every pause makes him wait longer. */
+export const SLICE_ASKED = 100;
+let slice = SLICE[0], asked = () => false;
 export function breathe() {
   const t0 = performance.now();
-  if (!wait || t0 - last < slice) return null;
+  if (!wait || t0 - last < (asked() ? SLICE_ASKED : slice)) return null;
   // work for as long as a frame took, so that a slow machine does not need for ever
   return wait().then(() => { last = performance.now(); slice = Math.min(SLICE[1], Math.max(SLICE[0], last - t0)); });
 }
 /** A long builder written as a generator, with a bare `yield` where a frame may pass: its result, a step at a time... */
 export async function inSteps(steps) {
-  for (;;) { const r = steps.next(); if (r.done) return r.value; const pause = breathe(); if (pause) await pause; }
+  // the clock is not looked at after every step: where steps are short that took longer than the steps
+  for (let n = 0, each = 1, t0 = performance.now(); ;) {
+    const r = steps.next(); if (r.done) return r.value;
+    if (++n < each) continue;
+    const t = performance.now(); each = t - t0 > 2 ? Math.max(1, each >> 2) : t - t0 < 0.5 ? Math.min(256, each * 2) : each; n = 0;
+    const pause = breathe(); if (pause) await pause;
+    t0 = pause ? performance.now() : t;
+  }
 }
 /** ... or in one go, for who cannot wait (tools, tests). */
 export function atOnce(steps) {
   for (;;) { const r = steps.next(); if (r.done) return r.value; }
 }
-/** Only for src/main.js: how to let a frame through, or null. */
-export const setBreath = (fn) => { wait = fn; last = performance.now(); };
+/** Only for src/main.js: how to let a frame through, or null; and whether the player waits for it now. */
+export const setBreath = (fn, waiting = () => false) => { wait = fn; asked = waiting; last = performance.now(); };

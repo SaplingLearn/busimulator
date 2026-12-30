@@ -94,7 +94,6 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     if (!l.main || l.kind !== 'lane') continue;
     const o = { x: 0, z: 0, heading: 0 };
     for (let s = 0; s <= l.length; s += 4) {
-      yield;
       net.sampleLane(l, s, o);
       for (let dz = -22; dz <= 22; dz += G) for (let dx = -22; dx <= 22; dx += G) if (dx * dx + dz * dz <= 22 * 22) nearMain[gi(o.x + dx, o.z + dz)] = 1;
     }
@@ -503,14 +502,12 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     if (W.nodes[e.a].layer || W.nodes[e.b].layer) continue;
     const n = Math.max(2, Math.ceil(e.length / 1.5));
     for (let k = 1; k < n; k++) {
-      yield;
       const t = k / n;
       if (roadClear(nX[e.a] + (nX[e.b] - nX[e.a]) * t, nZ[e.a] + (nZ[e.b] - nZ[e.a]) * t) < -0.3) { roadEdge[e.id] = 2; break; }
     }
     // (a metre of lane between two of those points)
     const m = Math.ceil(e.length / 0.25);
     for (let k = 0, run = 0; k <= m && !roadEdge[e.id]; k++) {
-      yield;
       const t = k / m;
       run = roadClear(nX[e.a] + (nX[e.b] - nX[e.a]) * t, nZ[e.a] + (nZ[e.b] - nZ[e.a]) * t) < -0.3 ? run + 1 : 0;
       if (run >= 4) roadEdge[e.id] = 2;
@@ -601,7 +598,6 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     const main = isNearMain(x, z);
     let d = main ? 1.3 : 0.22, ni = main ? 0.25 : 0.06;
     for (const h of hotspots) {
-      yield;
       if (h.kind === 'lawn') continue; // long and thin: weighted by their own nodes below
       const dd = hyp(x - h.x, z - h.z), rr = h.r * 1.6 + 10;
       if (dd < rr) { const k = 1 - dd / rr; d += h.day * k; ni += h.night * k; }
