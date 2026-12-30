@@ -16,6 +16,8 @@ const NAMES = typeof __WORLD_FILES__ === 'undefined' ? null : __WORLD_FILES__;
 /** Do the files have names that last? */
 export const NAMED = Boolean(NAMES);
 
+// A new value needs no entry here: it lies in rest.bin. One that src/life-worker.js reads has to be named in `life`, or
+// tools/test_world_names.mjs fails; one of a megabyte or more is worth a piece of its own.
 const PIECES = [['river', /^river-/], ['life', /^(surface-|people-(lanes|hotspots)$|traffic-lanes$)/], ['vehicles', /^vehicles$/], ['markings', /^markings$/], ['rest', /./]];
 /** The pieces of what comes after the first picture, the largest first. */
 export const LATER = PIECES.map(([piece]) => piece);

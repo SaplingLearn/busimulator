@@ -23,6 +23,7 @@ assert.deepEqual(Object.keys(names).sort(), ['atlas.png', 'detail.bin', 'near.bi
 assert.equal(worldFile('river.bin', names), `/world/${names['river.bin']}`);
 assert.equal(worldFile('river.bin'), '/world/dev/river.bin');
 for (const n of Object.values(names)) assert.match(n, /^\w+\.[0-9a-f]{10}\.(bin|png)$/);
+assert.deepEqual(['a-value-nobody-has-entered', 'way-hops'].map((n) => fileOf(n)), ['rest', 'rest'], 'a new value is never lost');
 { // 1
   const values = new Map(), lies = new Map();
   for (const file of ['first', ...LATER]) for (const bytes of packsOf(zlib.gunzipSync(fs.readFileSync(path.join(one, `${file}.bin`))))) {

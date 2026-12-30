@@ -51,3 +51,7 @@ cut into pieces for that: `first`, `near`, `detail`, and of the rest `river`, `l
 and `rest`. A bake gives the same bytes each time (on Cloudflare's builder as here); `node tools/test_world_names.mjs` bakes twice and
 compares. A value of `baked()` that comes out differently each time would rename its file at every build: that test and
 `tools/test_world.mjs` find it.
+
+A new `baked()` value has to be entered nowhere: it lies in `rest`, or in `first` when `startFirst()` asks for it. Only
+two kinds need a word in `PIECES` of `src/world-files.js`: one that `src/life-worker.js` reads goes into `life` (the worker opens no
+other file; the test fails until it is there), and one of a megabyte or more deserves a piece of its own.
