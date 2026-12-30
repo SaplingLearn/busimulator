@@ -18,7 +18,7 @@ await new Promise((ok, no) => { performance.clearResourceTimings(); performance.
 const r = await fetch('/data/file.bin'); if (!r.ok) throw new Error('file.bin');
 window.G = { reloads: 0, late: () => import('/assets/late.js').catch(() => gone('late.js')) };
 playingNow(() => { G.reloads++; }); __trouble.over = true; __trouble.hide();`;
-const FILES = { '/assets/chunk.js': '', '/assets/worker.js': 'postMessage(1)', '/data/file.bin': 'x', '/assets/late.js': '', '/src/file-names.js': fs.readFileSync('src/file-names.js', 'utf8'), '/src/updated.js': fs.readFileSync('src/updated.js', 'utf8') };
+const FILES = { '/src/ui.css': fs.readFileSync('src/ui.css', 'utf8'), '/assets/chunk.js': '', '/assets/worker.js': 'postMessage(1)', '/data/file.bin': 'x', '/assets/late.js': '', '/src/file-names.js': fs.readFileSync('src/file-names.js', 'utf8'), '/src/updated.js': fs.readFileSync('src/updated.js', 'utf8') };
 
 export default async function updated() {
   const bin = fs.globSync(`${os.homedir()}/.cache/ms-playwright/chromium-*/chrome-linux*/chrome`).at(-1);
@@ -29,7 +29,7 @@ export default async function updated() {
     if (p === '/play.html') { if (q.headers['sec-fetch-mode'] === 'navigate') S.pages++; return say(200, 'text/html', PAGE.replace(MAIN, `<script>globalThis.__FILE_NAMES__ = {};</script><script type="module" src="/assets/play-${S.version}.js"></script>`)); }
     if (S.missing(p)) { a.writeHead(404, { 'content-type': 'text/plain', 'cache-control': 'public, max-age=86400' }); return a.end('gone'); }
     if (p === `/assets/play-${S.version}.js`) return say(200, 'text/javascript', GAME);
-    return p in FILES ? say(200, 'text/javascript', FILES[p]) : say(404, 'text/plain', 'none');
+    return p in FILES ? say(200, p.endsWith('.css') ? 'text/css' : 'text/javascript', FILES[p]) : say(404, 'text/plain', 'none');
   });
   await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'updated-')), b = spawn(bin, ['--headless=new', `--user-data-dir=${home}`, '--remote-debugging-port=0', '--no-first-run', '--disable-gpu', 'about:blank'], { stdio: 'ignore' });

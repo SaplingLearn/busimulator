@@ -93,4 +93,22 @@ console.log('a walk, a flight, a ride');
   globalThis.gc?.(); const b = process.memoryUsage().heapUsed; run(60); globalThis.gc?.(); if (globalThis.gc) { started = []; globalThis.gc(); const more = (process.memoryUsage().heapUsed - b) / 1024; check(more < 400, `a minute leaves nothing behind (${more.toFixed(0)} KB)`); }
   check(!S.failed, 'still nothing went wrong');
 }
+
+console.log('all sound off');
+{ // the page's three switches, X, and an AudioContext of the browser's kind: off is silent at once, asleep soon after, and off after a reload
+  const attrs = () => { const state = { textContent: 'on' }, a = {}; return { a, state, setAttribute: (k, v) => { a[k] = v; }, querySelector: () => state }; }, switches = [attrs(), attrs(), attrs()], heard = {}, hear = (k, f) => (heard[k] ??= []).push(f);
+  const line = { textContent: '' }, on = new Set(), page = { notice: { firstElementChild: line, classList: { add: (c) => on.add(c), remove: (c) => on.delete(c) } }, loading: { hidden: true, addEventListener: (k, f) => { if (k === 'click') page.click = f; } } };
+  const doc = { hidden: false, getElementById: (id) => page[id] ?? null, querySelectorAll: () => switches, addEventListener() {} }, kept = new Map(), store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  let C = null; globalThis.AudioContext = function () { C = { ...fake(), state: 'running', slept: 0, gains: [], suspend: async () => { C.state = 'suspended'; }, resume: async () => { C.state = 'running'; } }; const plain = C.createGain; Object.defineProperty(C, 'currentTime', { get: () => T }); C.createGain = () => { const g = plain(); g.gain.setTargetAtTime = (v, t, c) => { g.gain.value = v; g.gain.fade = c; }; C.gains.push(g); return g; }; return C; };
+  globalThis.addEventListener ??= () => {}; const P = { position: { x: 0, y: 0, z: 0 }, cameraYaw: 0, speed: 0, flying: false, flyingFast: false, rideState: 0, bikePace: null, car: null, character: { phase: -1 }, groundAt: () => 0 };
+  const ctx = { player: P, clock: { hours: 12, seconds: 0 }, obstacles: { count: 0 }, weather: { wet: 0, fog: 0 }, params: new URLSearchParams(''), ground: { data: { areas: { water: [], grass: [] } } } };
+  const settings = createSoundSettings({ store, doc, target: { addEventListener: hear } }), S = createSound(ctx, { systems: {}, settings, base: '/', doc }), same = (off) => switches.every((s) => s.a['aria-checked'] === String(!off) && s.state.textContent === (off ? 'off' : 'on')) && JSON.parse(kept.get(R.KEY) ?? '{"mute":false}').mute === off;
+  await wait(); await wait(); const all = C.gains.find((g) => g.gain.value === 1 && g.gain.fade > 0.5); check(!!all && same(false), 'on: loud, and all three switches say so');
+  heard.keydown[0]({ code: 'KeyX', target: {} }); check(all.gain.value === 0 && all.gain.fade <= 0.011, `X: silent within ${(all.gain.fade * 3000).toFixed(0)} ms, music and effects alike`); check(same(true) && line.textContent === 'Sound off' && on.has('on'), 'the switches, the browser and the notice say off');
+  started = []; page.loading.hidden = false; page.click({ target: { closest: () => ({}) } }); check(started.length === 0 && all.gain.value === 0, "the menu's own clicks are silent too"); page.loading.hidden = true;
+  await new Promise((r) => setTimeout(r, 520)); for (let i = 0; i < 40; i++) S.update(1 / 60); check(C.state === 'suspended', 'then the sound sleeps');
+  settings.set('music', 0.8, 'slider'); check(settings.mute && all.gain.value === 0 && settings.music === 0.8, 'a slider keeps its new value and wakes nothing');
+  const again = createSoundSettings({ store, doc, target: {} }); check(again.mute && again.music === 0.8 && same(true), 'off after a reload');
+  switches[1].onclick(); check(!again.mute && same(false), 'a switch turns it on again'); heard.keydown[0]({ code: 'KeyX', target: {} }); check(settings.mute === false && all.gain.value === 1 && line.textContent === 'Sound on', 'X again: back');
+}
 console.log(failures ? `${failures} failed` : 'all good'); process.exit(failures ? 1 : 0);

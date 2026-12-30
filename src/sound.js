@@ -39,7 +39,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   /** Awake or not: a hidden page, a mute, the menu. The context sleeps then and costs nothing. */
   function look() {
     if (!live) return; const t0 = performance.now(), hidden = !!doc.hidden, still = paused() && t0 > previewing, want = !hidden && !silent() && !still;
-    if (want !== awake) { awake = want; E.level('all', want ? 1 : 0, hidden ? 0.05 : 0.35); if (!want) sleeping = t0 + 450; }
+    if (want !== awake) { awake = want; E.level('all', want ? 1 : 0, hidden || settings.mute ? 0.03 : 0.35); if (!want) sleeping = t0 + 450; }
     if (want || (t0 < sleeping && !hidden)) { if (C.state !== 'running' && want) C.resume().catch(() => {}); } else if (C.state === 'running') C.suspend().catch(() => {});
   }
   levels(0.01); E.level('all', 0, 0.001); E.level('all', 1, live ? 2.5 : 0.05); E.ready('street').then(() => E.ready('air')).then(() => E.need('funny')); E.need('music'); // (what is heard at once first; 0.1 MB for the air, so that taking off is not missed)

@@ -145,7 +145,7 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
   trouble.mine = true;              // from here on this file watches
   if (!trouble.dead) trouble.hide(); // the script was late, but here it is
   if (auto) window.__page('load');
-  fill.style.transitionDuration = '1s'; // the tram rides on evenly, always a little behind the truth
+  fill.style.transitionDuration = '1s'; // it moves on evenly, always a little behind the truth
 
   function draw() {
     const p = Math.floor(progress.value * 100);

@@ -53,11 +53,11 @@ export function createMenu(params = new URLSearchParams()) {
   const $ = (id) => document.getElementById(id), all = (name) => [...document.getElementsByName(name)];
   const make = (tag, text = '', more = {}) => Object.assign(document.createElement(tag), { textContent: text }, more);
   const early = new Set(), act = { stop: null, graphics: null, time: null }; // chosen before anything could be done about it; what is done
-  const first = IDS.includes(params.get('from')) ? params.get('from') : FIRST, roll = $('menu-roll').firstElementChild, tram = $('menu-tram');
+  const first = IDS.includes(params.get('from')) ? params.get('from') : FIRST;
   for (const id of IDS) {
     const label = make('label');
-    label.append(make('input', '', { type: 'radio', name: 'stop', value: id, checked: id === first }), make('span', NAMES[id]));
-    $('menu-stops').append(label); roll.append(make('p', LINE[id]));
+    label.append(make('input', '', { type: 'radio', name: 'stop', value: id, checked: id === first }), make('span', NAMES[id]), make('p', LINE[id]));
+    $('menu-stops').append(label);
   }
   const chosen = (name) => all(name).find((i) => i.checked)?.value;
   const explain = () => { $('menu-graphics').textContent = GRAPHICS[chosen('graphics')] ?? 'Picked for your computer once the campus is loaded.'; };
@@ -65,9 +65,8 @@ export function createMenu(params = new URLSearchParams()) {
   let player = null, sync = () => {};
   try { look.value = localStorage.getItem(LOOK) || 1; } catch { /* private window */ }
   look.oninput = () => { setLook(); try { localStorage.setItem(LOOK, look.value); } catch { /* private window */ } };
-  const where = () => { const i = IDS.indexOf(chosen('stop')); for (const o of [roll, tram]) o.style.setProperty('--i', i); }; // the curtain rolls on, the tram goes there
-  for (const name in act) for (const input of all(name)) input.onchange = () => { if (name === 'stop') where(); if (name === 'graphics') explain(); if (act[name]) act[name](input.value); else early.add(name); };
-  where(); explain();
+  for (const name in act) for (const input of all(name)) input.onchange = () => { if (name === 'graphics') explain(); if (act[name]) act[name](input.value); else early.add(name); };
+  explain();
   if (first !== FIRST) early.add('stop');
   if (Object.hasOwn(TIMES, params.get('at'))) { for (const i of all('time')) i.checked = i.value === params.get('at'); early.add('time'); }
 
@@ -158,7 +157,7 @@ export function createMenu(params = new URLSearchParams()) {
       screen.addEventListener('resume', goOn);
       screen.addEventListener('start', () => act.stop(chosen('stop')));
       screen.addEventListener('progress', lend(openProgress, true)); screen.addEventListener('map', lend(openMap, false));
-      for (const input of all('stop')) input.onchange = where; // now it is a wish until "Go there"
+      for (const input of all('stop')) input.onchange = null; // now it is a wish until "Go there"
       button.hidden = false; button.classList.add('new'); button.onclick = () => { button.blur(); show(); };
       // (not in the capture phase: the passport and the view from above take their keys first)
       window.addEventListener('keydown', (e) => {

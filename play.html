@@ -19,211 +19,191 @@
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="preload" href="/menu/campus.webp" as="image" type="image/webp" />
-    <link rel="preload" href="/fonts/overpass.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/src/ui.css" />
     <style>
+      /* (for the passport alone: it is only fetched when that is opened) */
       @font-face { font-family: Overpass; src: url(/fonts/overpass.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
       html, body { margin: 0; height: 100%; overflow: hidden; background: #bfd9ee; font: 13px/1.4 system-ui, sans-serif; color: #1d2733; }
       #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; image-rendering: auto; }
-      #stats { position: fixed; top: 8px; left: 8px; padding: 6px 9px; color: #fff; background: rgba(16, 30, 25, .72); border-radius: 6px; font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre; pointer-events: none; }
-      #hint { position: fixed; left: 0; right: 0; bottom: 40px; text-align: center; pointer-events: none; }
-      #hint span { display: inline-block; padding: 8px 14px 6px; color: #fff; background: rgba(16, 30, 25, .72); border-radius: 8px; font: 500 15px/1.25 Overpass, system-ui, sans-serif; font-kerning: none; }
-      #say { position: fixed; left: 12px; right: 12px; bottom: 80px; display: grid; justify-items: center; pointer-events: none; }
-      #say div { max-width: 46ch; padding: 11px 16px 9px; color: #fff; background: rgba(16, 30, 25, .82); border-radius: 8px; font: 500 16px/1.35 Overpass, system-ui, sans-serif; }
-      #errand { position: fixed; top: 12px; left: 12px; display: flex; align-items: center; max-width: min(calc(100vw - 24px), 60ch); overflow: hidden; color: #fff; background: rgba(16, 30, 25, .72); border-radius: 8px; font: 500 15px/1.25 Overpass, system-ui, sans-serif; pointer-events: none; }
+      #stats { position: fixed; top: 8px; left: 8px; padding: 8px 12px; color: #fff; background: var(--ui-sheet); border-radius: 12px; font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre; pointer-events: none; }
+      /* what lies on the picture alone: soft plates */
+      #hint, #say, #errand, #notice, #menu-open, #updated { font: 500 var(--ui-em)/1.35 var(--ui-font); color: var(--ui-ink); }
+      [hidden]:is(#hint, #say, #found, #overview-note) { display: none; }
+      #hint { position: fixed; left: 0; right: 0; bottom: 2.6em; text-align: center; pointer-events: none; }
+      :is(#hint, #notice) span { display: inline-block; padding: .5em 1.2em; background: var(--ui-sheet); border-radius: var(--ui-round); }
+      #notice { position: fixed; z-index: 6; left: 0; right: 0; top: 12px; text-align: center; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity var(--ui-time) var(--ui-ease), visibility var(--ui-time); } #notice.on { opacity: 1; visibility: visible; } #notice span { font-weight: 700; }
+      #say { position: fixed; left: 12px; right: 12px; bottom: 5.6em; display: grid; justify-items: center; pointer-events: none; }
+      #say div { max-width: 40ch; padding: .8em 1.4em; background: var(--ui-sheet); border-radius: var(--ui-round); }
+      #say p { margin: 0; font-size: 1.08em; } #say b { font-weight: 700; color: var(--ui-quiet); } #say small { display: block; margin-top: .3em; font-size: .92em; color: var(--ui-quiet); }
+      #errand { position: fixed; top: 12px; left: 12px; display: flex; align-items: center; gap: .7em; max-width: min(calc(100vw - 24px), 34em); padding: .55em 1.2em; box-sizing: border-box; background: var(--ui-sheet); border-radius: var(--ui-round); pointer-events: none; }
       #errand[hidden] { display: none; } #stats:not([hidden]) ~ #errand { top: auto; bottom: 12px; }
-      #errand div { flex: none; align-self: stretch; display: grid; place-items: center; width: 38px; background: #1d6b45; }
-      #errand i { width: 14px; height: 18px; background: #fff; clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); }
-      #errand span { padding: 9px 4px 6px 12px; } #errand b { flex: none; min-width: 52px; box-sizing: border-box; padding: 9px 12px 6px 8px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
-      #say p { margin: 0; } #say b { font-size: 13px; } #say small { display: block; margin-top: 4px; font-size: 13px; }
-      #credit { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; pointer-events: none; }
+      #errand i { display: block; width: .8em; height: 1em; background: var(--ui-leaf); clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); }
+      #errand b { flex: none; min-width: 2.6em; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; } #errand b:empty { display: none; }
+      :is(#menu-open, #sign) kbd { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 2em; padding: .28em .6em; font: inherit; font-size: .82em; font-weight: 700; line-height: 1.15; background: var(--ui-soft); border-radius: var(--ui-round-in); }
+      #menu-open { position: fixed; top: 12px; right: 12px; display: flex; align-items: center; gap: .6em; padding: .45em .6em .45em 1.1em; font-weight: 700; background: var(--ui-sheet); border: 0; border-radius: var(--ui-round); cursor: pointer; transition: background var(--ui-time) var(--ui-ease); }
+      #menu-open[hidden] { display: none; } #menu-open kbd { transition: background var(--ui-time), color var(--ui-time); } #menu-open.new kbd { color: var(--ui-play-ink); background: var(--ui-warm); }
+      #menu-open:hover { background: rgba(var(--ui-dark), .92); } #menu-open:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+      body:has(:is(#overview, #passport):not([hidden])) #menu-open { display: none; }
+
+      #credit { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; pointer-events: none; font-family: var(--ui-font); }
       #credit > span { display: inline-block; padding: 3px 9px; }
-      /* while playing only the map's own line, small and without a plate; all of it stands in the menu */
-      body:has(#loading[hidden]) #credit { font-size: 11px; color: rgba(255,255,255,.72); text-shadow: 0 0 3px rgba(0,0,0,.7), 0 1px 1px rgba(0,0,0,.5); }
-      body:has(#loading[hidden]) #credit .more { display: none; } body:has(#loading[hidden]) #credit a { text-decoration: none; }
       #credit a { pointer-events: auto; color: inherit; }
-      /* The menu, before the game and over it: the flag of a tram stop. A post at the left edge, and hanging from it one sign of dark glass
-         through which the campus is seen: the name on green, the line with its stops in white. Yellow is for Play alone. Everything is in em of
-         #sign, so it grows with the window; its pages take turns in the same sign, and what is too long scrolls inside. No blur behind it: that is worked out anew for every picture. */
-      #loading { --ink: #17251f; --green: #1d6b45; --glass: rgba(16, 30, 25, .74); --rule: rgba(255, 255, 255, .2); --go: #f3c33c; position: fixed; inset: 0; z-index: 10; overflow: hidden; color: #fff; font-family: Overpass, system-ui, sans-serif; font-weight: 500; font-kerning: none; line-height: 1.3; }
-      body:has(#loading:not([hidden])) :is(#hint, #say, #stats, #errand, #menu-open, #overview-button) { display: none; }
+      /* while playing only the map's own line, small and without a plate; all of it stands in the menu */
+      body:has(#loading[hidden]) #credit { font-size: 12px; color: rgba(255,255,255,.8); text-shadow: 0 0 3px rgba(0,0,0,.7), 0 1px 1px rgba(0,0,0,.5); }
+      body:has(#loading[hidden]) #credit .more { display: none; } body:has(#loading[hidden]) #credit a { text-decoration: none; }
+
+      /* The menu, before the game and over it: words on the picture, whose left side is darkened under them (.shade). That is measured in em like the words, so it
+         reaches as far as they do in every window, and it is dark enough for the quiet ones over a white wall (tools/menu_keys.mjs measures it). Every page begins
+         at the same place; Play, or how far the loading is, stands at the bottom right. What is too long scrolls. No blur: that is worked out anew for every picture. */
+      #loading { --lines: 2; --credits: calc(var(--ui-em) * 1.1 + clamp(12px, var(--ui-em) * .68, 18px) * 1.4 * var(--lines)); position: fixed; inset: 0; z-index: 10; overflow: hidden; color: var(--ui-ink); font: 500 var(--ui-em)/1.3 var(--ui-font); -webkit-font-smoothing: antialiased; }
+      body:has(#loading:not([hidden])) :is(#hint, #say, #stats, #errand, #notice, #menu-open, #overview-button) { display: none; }
       #menu-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #bfd9ee; transition: opacity .9s, visibility .9s; }
       [data-at="load"] #menu-picture { animation: drift 40s ease-in-out infinite alternate; } @keyframes drift { to { transform: scale(1.12) translate(-3%, 1.5%); } } /* who waits looks slowly over the campus */
       @media (prefers-reduced-motion: reduce) { [data-at="load"] #menu-picture { animation: none; } }
       .ready #menu-picture { opacity: 0; visibility: hidden; }
-      #sign { position: absolute; left: 2.2em; top: 50%; translate: 0 -50%; display: flex; flex-direction: column; box-sizing: border-box; width: 22em; max-width: calc(100% - 3.2em); max-height: calc(100% - 20px); background: var(--glass); font-size: clamp(15px, min(1.1vw, 2vh), 28px); }
-      #sign::before { content: ""; position: absolute; right: 100%; top: -100vh; bottom: -100vh; width: .5em; background: var(--ink); } /* the post */
-      #sign > header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1em; padding: .2em .5em .2em 1.1em; min-height: 3.3em; box-sizing: border-box; background: var(--green); }
-      #sign h1, #sign h2 { margin: 0; padding-top: .2em; font-size: 1.85em; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
-      #loading[data-at="start"] #menu-title { font-size: 1.45em; }
-      #loading:not([data-at="main"]) h1, #loading[data-at="main"] :is(#menu-title, #menu-back) { display: none; }
-      #sign button { font: inherit; color: inherit; border: 0; cursor: pointer; background: none; }
-      #menu-back { flex: none; min-height: 2.5em; padding: .3em .8em 0; font-weight: 700; } #menu-back:hover { color: var(--ink); background: #fff; }
-      #no-keys { display: none; flex: none; margin: 0; padding: .7em 1.1em .5em; font-size: .94em; background: var(--ink); }
-      @media (hover: none) and (pointer: coarse) { #no-keys { display: block; } }
-      #loading-trouble { padding: .8em 1.1em .7em; color: var(--ink); background: var(--go); overflow-wrap: anywhere; }
-      #loading-trouble p { margin: 0; }
-      #sign #loading-again { min-height: 2.6em; margin-top: .6em; padding: .25em 1em 0; font-weight: 700; color: #fff; background: var(--ink); }
+      .shade, .shade::after { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(var(--ui-dark), .84) 0, rgba(var(--ui-dark), .8) 20em, rgba(var(--ui-dark), .7) 29em, rgba(var(--ui-dark), .42) 38em, rgba(var(--ui-dark), .18) 46em, rgba(var(--ui-dark), .05) 54em, rgba(var(--ui-dark), 0) 61em); }
+      /* under the credits, as many lines as they take (--lines); it lies below Play */
+      .shade::before { content: ""; position: absolute; inset: auto 0 0; height: calc(var(--credits) + var(--ui-em) * 3); background: linear-gradient(0deg, rgba(var(--ui-dark), .76) 0, rgba(var(--ui-dark), .7) var(--credits), rgba(var(--ui-dark), .26) calc(var(--credits) + var(--ui-em) * 1.3), rgba(var(--ui-dark), 0)); }
+      .shade::after { content: ""; background: radial-gradient(ellipse 34em 20em at 100% 100%, rgba(var(--ui-dark), .72), rgba(var(--ui-dark), .4) 50%, rgba(var(--ui-dark), 0)); opacity: 0; transition: opacity var(--ui-time) var(--ui-ease); }
+      #loading:is([data-at="main"]:not([data-game]), [data-at="start"]) .shade::after { opacity: 1; }
+      [data-at="load"] .shade::after { background: radial-gradient(ellipse 44em 24em at 100% 100%, rgba(var(--ui-dark), .84), rgba(var(--ui-dark), .8) 56%, rgba(var(--ui-dark), .3) 80%, rgba(var(--ui-dark), 0)); opacity: 1; }
+      #loading:not([hidden]) + #credit { z-index: 11; left: var(--ui-left); right: calc(var(--ui-em) * 1.6); bottom: calc(var(--ui-em) * 1.1); text-align: left; color: var(--ui-ink); font: 500 clamp(12px, var(--ui-em) * .68, 18px)/1.4 var(--ui-font); }
+      #loading:is([data-at="main"]:not([data-game]), [data-at="start"]):not([hidden]) + #credit { right: calc(var(--ui-em) * 20); } #loading[data-at="load"]:not([hidden]) + #credit { right: calc(var(--ui-em) * 23); }
+      #loading:not([hidden]) + #credit > span { padding: 0; }
 
-      .page { display: flex; flex-direction: column; min-height: 0; flex: 0 1 auto; }
-      .page > .body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1em 1.1em; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .5) transparent; }
+      #sign { position: absolute; left: var(--ui-left); top: var(--ui-top); bottom: calc(var(--credits) + .5em); display: flex; flex-direction: column; align-items: flex-start; width: var(--ui-width); }
+      #sign h1 { margin: 0 0 0 -.04em; font-size: min(3.7em, 13.6vw); font-weight: 700; line-height: 1; letter-spacing: -.025em; white-space: nowrap; }
+      #sign h2 { margin: 0 0 0 -.03em; font-size: 2.6em; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; outline: none; }
+      #loading:not([data-at="main"], [data-at="load"]) h1, #loading:is([data-at="main"], [data-at="load"]) #menu-title, #loading[data-at="main"] #menu-back, #loading[data-game] :is(h1, .before, #menu-picture), #loading:not([data-game]) .ingame { display: none; }
+      #sign button { font: inherit; color: inherit; padding: 0; text-align: left; border: 0; cursor: pointer; background: none; transition: color var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
+      #no-keys { display: none; margin: var(--ui-gap) 0 0; } @media (hover: none) and (pointer: coarse) { #no-keys { display: block; } }
+      #sign > [role="alert"] { width: 100%; } #loading-trouble { margin-top: var(--ui-gap); padding: .9em 1.3em; overflow-wrap: anywhere; background: rgba(var(--ui-dark), .7); border-radius: var(--ui-round); } #loading-trouble p { margin: 0 0 .5em; }
+      #sign :is(#menu-play, #loading-enter) { min-height: 3em; padding: 0 3.4em; font-size: 1.5em; font-weight: 700; text-align: center; color: var(--ui-play-ink); background: var(--ui-play); border-radius: 1.5em; }
+      #sign #menu-play { position: fixed; right: max(var(--ui-em) * 1.4, min(var(--ui-em) * 4.8, 6.5vw)); bottom: calc(var(--ui-em) * 3.6); } #sign #loading-enter { min-height: 2.6em; font-size: 1.2em; }
+      #sign :is(#menu-play, #loading-enter):hover { background: #dce6f0; }
+      #sign :is(#loading-again, #menu-character) { padding: .5em 1.1em; font-weight: 700; background: var(--ui-soft); border-radius: 1.2em; } #sign :is(#loading-again, #menu-character):hover { background: rgba(255, 255, 255, .32); }
+
+      :where(#sign) .page { display: flex; flex-direction: column; align-items: flex-start; flex: 0 1 auto; min-height: 0; width: 100%; } :where(#sign) .page[hidden] { display: none; }
+      /* (wider than the words by what stands beside them: the dot, the plates, the ring of the focus) */
+      :where(#sign) .page > .body { flex: 0 1 auto; min-height: 0; box-sizing: border-box; width: calc(100% + 2.6em); margin: 0 -1.2em 0 -1.4em; padding: var(--ui-group) 1.2em .5em 1.4em; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; outline: none; }
       #sign fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-      #sign legend { padding: 0 0 .5em; font-weight: 700; }
+      #sign :is(legend, h3) { margin: 0 0 var(--ui-line); padding: 0; font-size: 1em; font-weight: 700; }
+      :where(#sign) .group + .group { margin-top: var(--ui-group) !important; }
       #sign input[type="radio"] { position: absolute; opacity: 0; }
-      #sign :is(#menu-play, #loading-enter) { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1em; width: 100%; min-height: 3.5em; padding: .2em 1.1em 0; text-align: left; color: var(--ink); background: var(--go); }
-      #sign :is(#menu-play, #loading-enter, #menu-resume):hover { background: #ffdc6e; }
-      #menu-play b, #loading-enter { font-size: 1.85em; font-weight: 800; line-height: 1; letter-spacing: -.02em; } #menu-play small { font-size: .94em; font-weight: 600; font-variant-numeric: tabular-nums; }
-      #sign #loading-enter { font-size: 1.4em; }
-      .foot { flex: none; display: flex; } .foot button { flex: 1; min-height: 2.9em; padding: .25em 1.1em 0; font-weight: 700; } .foot button + button { border-left: 1px solid var(--rule) !important; }
-      .foot button:hover { color: var(--ink) !important; background: #fff !important; }
+      :where(#sign) .foot { display: flex; flex-wrap: wrap; gap: 0 2em; margin-top: calc(var(--ui-group) * .9); } :where(#sign) .foot button { min-height: 2.4em; font-weight: 700 !important; }
 
-      /* the line, from west at the top to east; a small tram stands at the stop that is chosen */
-      #menu-stops { position: relative; }
-      #menu-stops label { position: relative; display: flex; align-items: center; height: 2.15em; padding-left: 2.5em; cursor: pointer; }
-      #menu-stops label span { padding: .28em .55em .08em; margin-left: -.1em; font-weight: 600; }
-      #menu-stops label::before { content: ""; position: absolute; left: .85em; top: 0; bottom: 0; width: .4em; background: #fff; }
-      #menu-stops label:first-of-type::before { top: 50%; } #menu-stops label:last-of-type::before { bottom: 50%; }
-      #menu-stops label::after { content: ""; position: absolute; left: .55em; top: 50%; width: 1em; height: 1em; margin-top: -.5em; box-sizing: border-box; border: .26em solid #fff; border-radius: 50%; background: var(--ink); }
-      #menu-stops label:hover span { background: rgba(255, 255, 255, .18); }
-      #menu-stops input:checked + span { color: #fff; background: var(--green); }
-      #menu-tram { position: absolute; z-index: 1; left: .1em; top: 0; width: 1.9em; height: 2.15em; transform: translateY(calc(var(--i) * 100%)); transition: transform .6s cubic-bezier(.5, 0, .2, 1); pointer-events: none; }
-      #menu-roll { height: 2.6em; margin: .7em 0 .9em; overflow: hidden; } /* what is near: it rolls like the curtain of an old tram */
-      #menu-roll div { height: 100%; transform: translateY(calc(var(--i) * -100%)); transition: transform .6s cubic-bezier(.5, 0, .2, 1); }
-      #menu-roll p { height: 100%; margin: 0; }
-      #menu-times { display: flex; } #menu-times > div { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: .4em; }
-      #menu-times label { cursor: pointer; } #menu-times svg { display: block; width: 100%; height: 2.6em; }
-      #menu-times span { display: block; padding: .38em 0 .1em; font-size: .94em; font-weight: 600; text-align: center; }
-      #menu-times label:hover span { background: rgba(255, 255, 255, .18); } #menu-times input:checked ~ span { background: var(--green); }
+      /* the stops from west to east, all in one size: the chosen one white and bold with a dot beside it, and what is near under it */
+      #menu-stops label { position: relative; display: block; width: max-content; max-width: 100%; padding: calc(var(--ui-line) / 2) 0; color: var(--ui-quiet); cursor: pointer; }
+      #menu-stops p { display: none; margin: .1em 0 .2em; font-size: .92em; line-height: 1.25; } #menu-stops input:checked ~ p { display: block; }
+      #menu-stops span { transition: color var(--ui-time) var(--ui-ease); } #menu-stops input:checked + span { font-weight: 700; } #sign label:hover span, #sign input:checked + span { color: var(--ui-ink); }
+      :is(#menu-stops label, #menu-game button)::before { content: ""; position: absolute; left: -1.2em; top: calc(var(--ui-line) / 2 + .4em); width: .5em; height: .5em; border-radius: 50%; background: #fff; opacity: 0; scale: .4; transition: opacity var(--ui-time) var(--ui-ease), scale var(--ui-time) var(--ui-ease); }
+      :is(#menu-stops label:has(:checked), #menu-game button:is(:hover, :focus-visible))::before { opacity: 1; scale: 1; }
+      /* a few words side by side, one of them chosen */
+      :where(#sign) .pick { display: flex; flex-wrap: wrap; gap: .2em; margin-left: -.85em; } :where(#sign) .pick label { cursor: pointer; } :where(#sign) .pick span { display: block; padding: .35em .85em; color: var(--ui-quiet); border-radius: 1.2em; transition: color var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
+      :where(#sign) .pick input:checked + span { font-weight: 700; background: var(--ui-soft); }
 
-      /* over the running game: what one can do now, one below the other */
-      #menu-game button { display: flex; align-items: center; justify-content: space-between; gap: 1em; width: 100%; min-height: 2.75em; padding: .2em .9em 0 1.1em; font-weight: 700; text-align: left; border-top: 1px solid var(--rule); }
-      #menu-game .body { padding: 0; }
-      #menu-game button:hover { color: var(--ink); background: #fff; }
-      #sign #menu-resume { min-height: 3.5em; color: var(--ink); background: var(--go); border: 0; } #menu-resume b { font-size: 1.85em; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
-      #menu-game kbd { flex: none; min-width: 1.9em; margin-top: -.2em; }
-      #loading:not([data-game]) .ingame, #loading[data-game] :is(#menu-picture, .before) { display: none; }
+      /* over the running game: what one is likely to want large, with its key; the rest below; all keys in one column */
+      #menu-game .body { padding-top: 0; } #menu-game button { position: relative; display: flex; align-items: center; justify-content: space-between; max-width: 100%; }
+      #menu-game .big button { width: 10.5em; padding: .24em 0; font-size: 1.75em; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; } #menu-game .big kbd { min-width: 2.4em; font-size: .5em; letter-spacing: 0; }
+      #menu-game .mid button { min-height: 2.1em; font-size: 1.15em; color: var(--ui-quiet); } #menu-game .mid button:has(kbd) { width: 15.98em; } #menu-game .mid kbd { min-width: 2.4em; font-size: .76em; color: var(--ui-ink); } #menu-game .mid button:is(:hover, :focus-visible) { color: var(--ui-ink); }
+      #menu-game .big button::before { left: -.72em; top: calc(50% - .15em); width: .3em; height: .3em; } #menu-game .mid button::before { left: -1.06em; top: calc(50% - .22em); width: .44em; height: .44em; }
 
-      /* Settings: a new group is one more fieldset, or div with class group, in #menu-set .body */
-      .group + .group { margin-top: 1.3em !important; }
-      #menu-quality > div { display: grid; grid-template-columns: repeat(4, 1fr); }
-      #menu-quality span { display: block; padding: .62em 0 .4em; font-weight: 600; text-align: center; background: rgba(255, 255, 255, .14); cursor: pointer; }
-      #menu-quality label:hover span { background: rgba(255, 255, 255, .26); } #menu-quality input:checked + span { background: var(--green); }
-      #menu-graphics { min-height: 2.6em; margin: .5em 0 0; }
-      #menu-chip { margin-top: .5em; font-size: .82em; line-height: 1.4; } #menu-chip summary { cursor: pointer; } #menu-chip ul { margin: .4em 0 0; padding-left: 1.2em; }
-      .slide { display: flex; align-items: center; gap: 1em; font-weight: 700; } .slide input { flex: 1; min-width: 0; height: 2em; margin: 0; accent-color: #fff; cursor: pointer; }
-      #menu-who { display: flex; align-items: center; gap: 1em; } #menu-who svg { display: block; width: 4.4em; }
-      #sign .group button { min-height: 2.7em; padding: .25em 1em 0; font-weight: 700; color: var(--ink); background: #fff; } #sign .group button:hover { background: #cfe3d6; }
-      #menu-sound label { display: flex; align-items: center; gap: 1em; min-height: 2.2em; font-weight: 700; } #menu-sound span { min-width: 3.9em; }
-      #menu-sound input[type="range"] { flex: 1; min-width: 0; height: 2em; margin: 0; accent-color: #fff; cursor: pointer; } #menu-sound input[type="checkbox"] { width: 1.1em; height: 1.1em; margin: 0; accent-color: #fff; }
-      #loading:not(.ready) #menu-who { display: none; }
-      #menu-keys { display: grid; gap: .5em; margin: 0; } #menu-keys div { display: grid; grid-template-columns: 7.4em 1fr; align-items: center; gap: .9em; }
-      #menu-keys dt { display: flex; gap: .2em; } #menu-keys dd { margin: 0; padding-top: .2em; line-height: 1.2; }
-      #sign kbd, #menu-open kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; padding: .16em .4em 0; box-sizing: border-box; font: inherit; font-size: .88em; font-weight: 700; line-height: 1; color: var(--ink, #17251f); background: #fff; border-radius: .25em; }
-      .mouse { width: 1.3em; height: 1.9em; }
+      /* Settings: a new group is one more fieldset or div with class group in #menu-set .body; a line to slide on, or a switch, stands in a row with class slide */
+      :where(#sign) .note { margin: .4em 0 0; font-size: .92em; color: var(--ui-quiet); } #menu-graphics { min-height: 1.3em; }
+      #menu-chip { font-size: .92em; color: var(--ui-quiet); } #menu-chip summary { cursor: pointer; } #menu-chip ul { margin: .4em 0 0; padding-left: 1.2em; }
+      :where(#sign) .slide { display: grid; grid-template-columns: 6.4em 1fr; align-items: center; padding: calc(var(--ui-line) / 2) 0; transition: opacity var(--ui-time) var(--ui-ease); } :where(#sign) .off label.slide { opacity: .5; }
+      :where(#sign) .slide input { appearance: none; width: 100%; height: 1.3em; margin: 0; background: linear-gradient(90deg, #fff var(--v, 50%), var(--ui-soft) var(--v, 50%)) center / 100% .36em no-repeat; border-radius: .7em; cursor: pointer; }
+      :where(#sign) .slide input::-webkit-slider-thumb { appearance: none; width: 1.15em; height: 1.15em; background: #fff; border: 0; border-radius: 50%; } :where(#sign) .slide input::-moz-range-thumb { width: 1.15em; height: 1.15em; background: #fff; border: 0; border-radius: 50%; } :where(#sign) .slide input::-moz-range-track { background: none; }
+      #sign .switch { display: flex; align-items: center; justify-self: start; gap: .7em; min-height: 2.4em; } :where(#sign) .switch [data-state] { text-transform: capitalize; }
+      :where(#sign) .switch i { position: relative; width: 2.7em; height: 1.5em; background: var(--ui-soft); border-radius: .75em; transition: background var(--ui-time) var(--ui-ease); }
+      :where(#sign) .switch i::before { content: ""; position: absolute; left: .2em; top: .2em; width: 1.1em; height: 1.1em; border-radius: 50%; background: #fff; transition: translate var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
+      :where(#sign) .switch[aria-checked="true"] i { background: #fff; } :where(#sign) .switch[aria-checked="true"] i::before { translate: 1.2em 0; background: var(--ui-play-ink); }
+      #menu-who { display: flex; align-items: center; gap: 1em; } #menu-who svg { display: block; width: 3.4em; border-radius: var(--ui-round-in); } #loading:not(.ready) #menu-who { display: none; }
+      #menu-keys { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--ui-line) * .8) var(--ui-gap); margin: 0; } #menu-keys div { grid-column: 1 / 3; display: grid; grid-template-columns: 8.2em 1fr; align-items: center; } #menu-keys .half { grid-column: auto; grid-template-columns: 2.6em 1fr; }
+      #menu-keys dt { display: flex; gap: .2em; } #menu-keys dd { margin: 0; line-height: 1.2; color: var(--ui-quiet); }
+      :where(#sign) .mouse { width: 1.1em; height: 1.55em; margin-left: .2em; }
+      #sign #menu-back { flex: none; display: flex; align-items: center; gap: .6em; min-height: 2.4em; margin-top: calc(var(--ui-group) * .7); font-weight: 700; }
 
-      #menu-open { position: fixed; top: 10px; right: 12px; display: flex; align-items: center; gap: .55em; min-height: 40px; padding: 2px 10px 0 14px; font: 700 15px/1 Overpass, system-ui, sans-serif; color: #fff; background: rgba(16, 30, 25, .74); border: 0; border-radius: 8px; cursor: pointer; }
-      #menu-open kbd { font-size: 13px; margin-top: -2px; } #menu-open.new kbd { background: #f3c33c; } #menu-open:not(.new) .new { display: none; }
-      body:has(:is(#overview, #passport):not([hidden])) #menu-open { display: none; }
-      #menu-open:hover { background: rgba(16, 30, 25, .92); } #menu-open:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+      /* Play was pressed before all is there: how far it is, where Play was */
+      #menu-load { position: fixed; right: max(var(--ui-em) * 1.4, min(var(--ui-em) * 4.8, 6.5vw)); bottom: calc(var(--ui-em) * 4.4); width: 17em; max-width: calc(100vw - var(--ui-em) * 3.2); gap: .7em; align-items: stretch; }
+      #loading-now { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ui-gap); color: var(--ui-quiet); } #loading-percent { font-size: 1.75em; font-weight: 700; line-height: 1; color: var(--ui-ink); font-variant-numeric: tabular-nums; }
+      #loading-bar { height: .36em; overflow: hidden; background: var(--ui-soft); border-radius: .2em; } #loading-fill { width: 0; height: 100%; background: #fff; border-radius: inherit; transition: width .3s linear; }
 
-      /* Play was pressed before all is there: the tram rides the whole line meanwhile */
-      #loading-now { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; min-height: 2.6em; font-weight: 600; } #loading-percent { font-size: 1.85em; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-      #loading-bar { position: relative; height: 3.2em; margin: 0 1.6em; }
-      #loading-bar::before { content: ""; position: absolute; left: 0; right: 0; top: 2.1em; height: .4em; background: rgba(255, 255, 255, .3); }
-      #loading-fill { position: absolute; left: 0; width: 0; top: 2.1em; height: .4em; background: #fff; transition: width .3s linear; }
-      #loading-fill .tram { position: absolute; right: -1.9em; bottom: .4em; width: 3.8em; height: 1.4em; }
-      #loading-bar .stops i { position: absolute; top: 1.8em; width: 1em; height: 1em; margin-left: -.5em; box-sizing: border-box; border: .26em solid #fff; border-radius: 50%; background: var(--ink); }
+      /* the ring of the focus, soft like the rest; in the list over the game the dot says it */
+      #sign :is(button, summary, .slide input):focus-visible, :where(#sign) .pick input:focus-visible + span { outline: .13em solid rgba(255, 255, 255, .85); outline-offset: .2em; }
+      #sign :is(.foot button, #menu-back, .switch, summary):focus-visible { outline-offset: .3em; border-radius: .5em; } #menu-stops input:focus-visible + span { outline: .13em solid rgba(255, 255, 255, .6); outline-offset: .22em; border-radius: .5em; }
+      #sign #menu-game button:focus-visible { outline: none; } @media (forced-colors: active) { #sign #menu-game button:focus-visible { outline: 2px solid; } }
 
-      #sign :is(button, a, input[type="range"]):focus-visible, #sign input:focus-visible + span, #menu-times input:focus-visible ~ span { outline: 3px solid #fff; outline-offset: -3px; }
-      #sign :is(#menu-play, #loading-enter, #menu-resume):focus-visible, #loading-again:focus-visible { outline: .22em solid var(--ink); outline-offset: -.4em; }
-      #sign .group :is(button, input):focus-visible, #sign .group input:focus-visible + span, #menu-stops input:focus-visible + span, #menu-times input:focus-visible ~ span { outline-offset: 2px; }
-
-      /* the credits beside the sign, on glass of their own; below it where the window is higher than wide */
-      #loading:not([hidden]) + #credit { z-index: 11; left: auto; right: 12px; bottom: 10px; box-sizing: border-box; max-width: calc(100% - 22 * clamp(15px, min(1.1vw, 2vh), 28px) - 4.2em - 24px); text-align: right; color: #fff; font: 500 clamp(12px, min(.72vw, 1.3vh), 18px)/1.4 Overpass, system-ui, sans-serif; }
-      #loading:not([hidden]) + #credit > span { padding: 5px 10px 3px; background: rgba(16, 30, 25, .74); }
-      #menu noscript { display: block; padding: .9em 1.1em; font-weight: 700; }
-      @media (max-aspect-ratio: 1/1), (max-width: 560px) {
-        #sign { top: auto; bottom: 62px; translate: none; max-height: calc(100% - 72px); }
-        #loading:not([hidden]) + #credit { left: 12px; max-width: none; text-align: left; bottom: 6px; font-size: 11px; }
+      @media (max-aspect-ratio: 1/1), (max-width: 760px) { #loading { --lines: 3; } #loading:not([hidden]) + #credit { right: calc(var(--ui-em) * 1.6) !important; } #sign #menu-play { bottom: calc(var(--ui-em) * 5); } #menu-load { bottom: calc(var(--ui-em) * 5.6); } #loading:is([data-at="main"]:not([data-game]), [data-at="start"]) #sign { bottom: 10.4em; } }
+      @media (max-width: 560px) { #loading { --lines: 4; } #sign #menu-play { left: var(--ui-left); right: calc(var(--ui-em) * 1.4); bottom: calc(var(--ui-em) * 6.8); min-height: 2.5em; font-size: 1.35em; } #menu-load { left: var(--ui-left); bottom: calc(var(--ui-em) * 7.4); width: auto; } #loading:is([data-at="main"]:not([data-game]), [data-at="start"]) #sign { bottom: 11em; } }
+      @media (max-height: 520px) and (min-width: 561px) { /* low and wide: the stops beside the rest */
+        #loading:is([data-at="main"]:not([data-game]), [data-at="start"]) #sign { width: min(38em, 100vw - var(--ui-left) - 1.4em); } #loading:is([data-at="main"]:not([data-game]), [data-at="start"]) .shade { background: linear-gradient(90deg, rgba(var(--ui-dark), .88) 0, rgba(var(--ui-dark), .87) 42em, rgba(var(--ui-dark), .4) 56em, rgba(var(--ui-dark), 0) 72em); }
+        #loading:is([data-at="main"]:not([data-game]), [data-at="start"]) + #credit { right: calc(var(--ui-em) * 20) !important; } #sign #menu-play { bottom: calc(var(--ui-em) * 1.6); font-size: 1.3em; min-height: 2.7em; }
+        #menu .body { display: grid; grid-template-columns: 1fr 1.25fr; column-gap: 2em; align-content: start; } #menu-stops { grid-row: 1 / 3; } #menu .body > .group { margin-top: 0 !important; } #menu .foot { margin-top: .6em; } #menu .pick { gap: 0; } #menu .pick span { padding-inline: .7em; } #loading { --lines: 4; }
       }
-      @media (max-width: 760px) and (max-aspect-ratio: 1/1), (max-width: 560px) { #sign { left: 14px; width: auto; min-width: min(22em, calc(100% - 22px)); max-width: calc(100% - 22px); font-size: 14px; bottom: 98px; max-height: calc(100% - 106px); } }
-      @media (max-height: 620px) and (min-aspect-ratio: 1/1) and (min-width: 561px) { #sign { font-size: 14px; } }
-      @media (max-height: 540px) and (min-aspect-ratio: 1/1) and (min-width: 561px) { /* low and wide: the line on the left, the rest beside it */
-        #sign { font-size: 13px; } #loading:is([data-at="main"]:not([data-game]), [data-at="start"]) #sign { width: 35em; } #menu .body { display: grid; grid-template-columns: 1fr 1.25fr; column-gap: 1em; align-content: start; padding-block: .6em; } #menu-stops { grid-row: 1 / 3; } #menu-roll { margin-top: .3em; height: 4em; }
-        #sign > header, #sign #menu-play, #sign #menu-resume { min-height: 2.9em; } #menu-game button { min-height: 2.4em; }
-        #loading:not([hidden]) + #credit { font-size: 11px; max-width: calc(100% - 508px); } #loading:not([hidden])[data-game]:not([data-at="start"]) + #credit { max-width: calc(100% - 350px); }
-      }
-      #lost { position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: start; gap: 14px; padding: 24px; background: #dde4da; color: #17251f; font: 500 18px/1.4 Overpass, system-ui, sans-serif; }
-      #lost p { max-width: 46ch; margin: 0; }
-      #lost b { font-size: 28px; line-height: 1.1; }
-      #updated { position: fixed; right: 16px; top: 16px; z-index: 40; max-width: 21em; padding: 14px 16px; font-size: 15px; line-height: 1.4; color: #fff; background: rgba(16, 24, 32, .86); border-radius: 12px; }
-      #updated[hidden] { display: none; }
-      #updated p { margin: 0 0 10px; }
-      #updated button { padding: 8px 14px; font: inherit; color: #fff; background: #1d6b45; border: 0; border-radius: 8px; cursor: pointer; }
-      #updated [data-do="later"] { background: transparent; }
-      #lost button { padding: 11px 18px 9px; font: inherit; font-weight: 700; color: #fff; background: #1d6b45; border: 0; border-radius: 6px; cursor: pointer; }
-      .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-      @media (prefers-reduced-motion: reduce) { #loading *, #loading { transition: none !important; } }
-      [hidden] { display: none !important; }
+      #updated { position: fixed; z-index: 12; left: 50%; bottom: 5em; translate: -50% 0; box-sizing: border-box; width: min(30em, 100vw - 24px); padding: 1.1em 1.4em; background: rgba(var(--ui-dark), .9); border-radius: var(--ui-round); } #updated[hidden] { display: none; } #updated p { margin: 0 0 .8em; }
+      :is(#updated, #lost) button { padding: .5em 1.3em; font: inherit; font-weight: 700; color: var(--ui-play-ink); background: var(--ui-play); border: 0; border-radius: 1.3em; cursor: pointer; } #updated button + button { color: var(--ui-ink); background: var(--ui-soft); } :is(#updated, #lost) button:focus-visible { outline: 2px solid var(--ui-warm); outline-offset: 3px; }
+      #lost { position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: start; gap: 1em; padding: 1.6em; background: rgb(var(--ui-dark)); color: var(--ui-ink); font: 500 var(--ui-em)/1.4 var(--ui-font); }
+      #lost p { max-width: 46ch; margin: 0; color: var(--ui-quiet); } #lost b { font-size: 2.6em; line-height: 1.1; letter-spacing: -.02em; }
+      #lost[hidden] { display: none; }
+      .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     </style>
   </head>
   <body>
     <canvas id="view"></canvas>
     <div id="stats" hidden></div>
     <div id="hint" hidden><span></span></div>
-    <div id="errand" hidden><div><i></i></div><span role="status"></span><b></b></div>
+    <div id="errand" hidden><i></i><span role="status"></span><b></b></div>
     <div id="say" role="status" hidden><div><b></b><p></p><small></small></div></div>
+    <div id="notice" role="status"><span></span></div>
     <div id="updated" role="status" hidden><p>The game was updated while you were playing, and a part of it can no longer be loaded here. Reload to get the new version. You stay where you are.</p><button type="button" data-do="reload">Reload</button> <button type="button" data-do="later">Later</button></div>
     <div id="lost" role="alert" hidden><b>The 3D graphics stopped</b><p>The graphics driver reset, so nothing can be drawn. Reload the game. If this comes back, quit the browser completely and open it again.</p><button type="button" onclick="location.reload()">Reload the game</button></div>
-    <svg hidden aria-hidden="true"><symbol id="tram" viewBox="0 0 92 34"><path d="M27 6L33 1H41M60 6L54 1H46" fill="none" stroke="#17251f" stroke-width="1.6" /><path d="M7 6H85Q89 6 90 11L91.5 22V28H.5V22L2 11Q3 6 7 6Z" fill="#17251f" /><path d="M.7 19H91.3L91.5 28H.5Z" fill="#1d6b45" /><path d="M.7 18H91.3V20.4H.7Z" fill="#fff" /><path d="M8.5 9H14V16H7ZM24 9H32V16H24ZM34 9H42V16H34ZM50 9H58V16H50ZM60 9H68V16H60ZM78 9H83.5L85 16H78Z" fill="#cfe3ec" /><path d="M16 8H22V27H16ZM70 8H76V27H70Z" fill="#a9c4b5" /><path d="M18.6 8H19.4V27H18.6ZM72.6 8H73.4V27H72.6ZM44.5 6H47.5V28H44.5Z" fill="#17251f" /><path d="M10 28H28V31H10ZM37 28H55V31H37ZM64 28H82V31H64Z" fill="#17251f" /><circle cx="14" cy="31" r="3" /><circle cx="24" cy="31" r="3" /><circle cx="41" cy="31" r="3" /><circle cx="51" cy="31" r="3" /><circle cx="68" cy="31" r="3" /><circle cx="78" cy="31" r="3" /></symbol></svg>
     <button id="menu-open" type="button" aria-keyshortcuts="Tab" hidden><span>Menu</span><kbd>Tab</kbd></button>
     <main id="loading" data-at="main">
       <img id="menu-picture" src="/menu/campus.webp" alt="" fetchpriority="high" />
+      <div class="shade"></div>
       <div id="sign">
-        <header>
-          <h1>Proto Campus</h1><h2 id="menu-title" tabindex="-1"></h2>
-          <button id="menu-back" type="button" data-go="main">Back</button>
-        </header>
+        <h1>Proto Campus</h1><h2 id="menu-title" tabindex="-1"></h2>
         <p id="no-keys">To play you need a computer with a keyboard: phones and tablets have no controls yet.</p>
         <div role="alert"><div id="loading-trouble" hidden><p></p><button id="loading-again" type="button">Try again</button></div></div>
         <div id="menu" class="page">
           <div class="body">
-            <fieldset id="menu-stops"><legend class="heard">Where to start: a stop of the Green Line</legend><svg id="menu-tram" viewBox="0 0 38 43" aria-hidden="true"><path d="M13 5L19 1L25 5" fill="none" stroke="#fff" stroke-width="1.6" /><path d="M8 9Q8 5 12 5H26Q30 5 30 9V37H8Z" fill="#fff" /><path d="M10 10H28V23H10Z" fill="#17251f" /><path d="M8 26H30V37H8Z" fill="#1d6b45" stroke="#fff" stroke-width="1.6" /><path d="M12 38H16V41H12ZM22 38H26V41H22Z" fill="#fff" /><circle cx="13" cy="31.5" r="1.9" fill="#fff" /><circle cx="25" cy="31.5" r="1.9" fill="#fff" /></svg></fieldset>
-            <div id="menu-roll" aria-hidden="true"><div style="--i: 3"></div></div>
-            <fieldset id="menu-times"><legend class="heard">Time of day</legend><div>
-            <label><input type="radio" name="time" value="morning" checked /><svg viewBox="0 0 68 48" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="68" height="48" fill="#cfe3ec" /><circle cx="34" cy="25" r="8" fill="#fff3c4" /><path d="M0 48V34H9V30H20V36H28V27H33V22H37V27H42V36H52V32H61V37H68V48Z" fill="#5d7f74" /></svg><span>Morning</span></label>
-            <label><input type="radio" name="time" value="midday" /><svg viewBox="0 0 68 48" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="68" height="48" fill="#7fb9e3" /><circle cx="34" cy="12" r="8" fill="#fff8dc" /><path d="M0 48V34H9V30H20V36H28V27H33V22H37V27H42V36H52V32H61V37H68V48Z" fill="#3f6f5c" /></svg><span>Midday</span></label>
-            <label><input type="radio" name="time" value="evening" /><svg viewBox="0 0 68 48" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="68" height="48" fill="#f0a878" /><circle cx="34" cy="27" r="8" fill="#fbe08a" /><path d="M0 48V34H9V30H20V36H28V27H33V22H37V27H42V36H52V32H61V37H68V48Z" fill="#4a4258" /></svg><span>Evening</span></label>
-            <label><input type="radio" name="time" value="night" /><svg viewBox="0 0 68 48" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="68" height="48" fill="#1b2a4a" /><circle cx="34" cy="12" r="8" fill="#eef0e2" /><path d="M31 25H33V29H31ZM12 33H14V35H12ZM55 35H57V37H55ZM23 39H25V41H23ZM46 40H48V42H46Z" fill="#f3c33c" /><path d="M0 48V34H9V30H20V36H28V27H33V22H37V27H42V36H52V32H61V37H68V48Z" fill="#0c1526" /></svg><span>Night</span></label>
-            </div></fieldset>
+            <fieldset id="menu-stops" class="group"><legend>Start at</legend></fieldset>
+            <div class="group">
+              <fieldset><legend>Time of day</legend><div class="pick"><label><input type="radio" name="time" value="morning" checked /><span>Morning</span></label><label><input type="radio" name="time" value="midday" /><span>Midday</span></label><label><input type="radio" name="time" value="evening" /><span>Evening</span></label><label><input type="radio" name="time" value="night" /><span>Night</span></label></div></fieldset>
+              <nav class="foot before" aria-label="Menu"><button type="button" data-go="settings">Settings</button><button type="button" data-go="controls">Controls</button><button type="button" role="switch" aria-checked="true" data-sound aria-label="Sound">Sound <span data-state>on</span></button></nav>
+            </div>
           </div>
           <noscript>This game needs JavaScript.</noscript>
-          <button id="menu-play" type="button" data-go="load"><b><span class="before">Play</span><span class="ingame">Go there</span></b><small id="menu-loaded" class="before">Press Enter</small></button>
-          <nav class="foot before" aria-label="Menu"><button type="button" data-go="settings">Settings</button><button type="button" data-go="controls">Controls</button></nav>
+          <button id="menu-play" type="button" data-go="load"><span class="before">Play</span><span class="ingame">Go there</span></button>
         </div>
-        <div id="menu-game" class="page" hidden>
-          <button id="menu-resume" type="button" data-go="load"><b>Resume</b><kbd>Tab</kbd></button>
-          <nav class="body" aria-label="Menu">
+        <div id="menu-game" class="page" hidden><nav class="body" aria-label="Menu">
+          <div class="group big">
+            <button id="menu-resume" type="button" data-go="load">Resume<kbd>Tab</kbd></button>
             <button type="button" data-do="progress">Progress<kbd>B</kbd></button>
             <button type="button" data-do="map">Map<kbd>M</kbd></button>
+          </div>
+          <div class="group mid">
             <button type="button" data-go="start">Start somewhere else</button>
             <button type="button" data-go="settings">Settings</button>
             <button type="button" data-go="controls">Controls</button>
-          </nav>
-        </div>
+            <button type="button" role="switch" aria-checked="true" data-sound aria-label="Sound"><span>Sound <span data-state>on</span></span><kbd>X</kbd></button>
+          </div>
+        </nav></div>
         <div id="menu-set" class="page" data-page="settings" data-title="Settings" hidden>
           <div class="body">
-            <fieldset id="menu-quality" class="group"><legend>Graphics quality</legend>
-              <div>
-                <label><input type="radio" name="graphics" value="low" /><span>Low</span></label>
-                <label><input type="radio" name="graphics" value="medium" /><span>Medium</span></label>
-                <label><input type="radio" name="graphics" value="high" /><span>High</span></label>
-                <label><input type="radio" name="graphics" value="ultra" /><span>Ultra</span></label>
-              </div>
-              <p id="menu-graphics" aria-live="polite"></p>
+            <fieldset class="group"><legend>Graphics</legend>
+              <div class="pick"><label><input type="radio" name="graphics" value="low" /><span>Low</span></label><label><input type="radio" name="graphics" value="medium" /><span>Medium</span></label><label><input type="radio" name="graphics" value="high" /><span>High</span></label><label><input type="radio" name="graphics" value="ultra" /><span>Ultra</span></label></div>
+              <p id="menu-graphics" class="note" aria-live="polite"></p>
               <details id="menu-chip" hidden><summary></summary><ul></ul></details>
             </fieldset>
-            <div id="menu-sound" class="group"><label><span>Music</span><input id="menu-music" type="range" min="0" max="1" step="0.05" value="0.35" /></label><label><span>Effects</span><input id="menu-effects" type="range" min="0" max="1" step="0.05" value="0.6" /></label><label><input id="menu-mute" type="checkbox" /> No sound</label></div>
-            <div class="group"><label class="slide">Look speed <input id="menu-look" type="range" min="0.3" max="2.5" step="0.1" value="1" /></label></div>
+            <fieldset id="menu-sound" class="group"><legend>Sound</legend>
+              <div class="slide"><span id="menu-all-sound">All sound</span><button class="switch" type="button" role="switch" aria-checked="true" data-sound aria-labelledby="menu-all-sound"><i></i><span data-state>on</span></button></div>
+              <label class="slide">Music<input id="menu-music" type="range" min="0" max="1" step="0.05" value="0.35" /></label>
+              <label class="slide">Effects<input id="menu-effects" type="range" min="0" max="1" step="0.05" value="0.6" /></label>
+            </fieldset>
+            <fieldset class="group"><legend>Mouse</legend><label class="slide">Look speed<input id="menu-look" type="range" min="0.3" max="2.5" step="0.1" value="1" /></label></fieldset>
             <div id="menu-who" class="group"><div id="menu-photo"></div><button id="menu-character" type="button">Change character</button></div>
           </div>
         </div>
@@ -233,29 +213,28 @@
           <div><dt><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></dt><dd>Look around</dd></div>
           <div><dt><kbd>Shift</kbd></dt><dd>Hold to run</dd></div>
           <div><dt><kbd>Space</kbd></dt><dd>Handbrake in a car</dd></div>
-          <div><dt><svg class="mouse" viewBox="0 0 34 50" aria-label="Mouse"><rect x="1" y="1" width="32" height="48" rx="16" fill="#fff" /><rect x="14.5" y="9" width="5" height="12" rx="2.5" fill="#1d6b45" /></svg></dt><dd>Look around, wheel to zoom</dd></div>
+          <div><dt><svg class="mouse" viewBox="0 0 34 50" aria-label="Mouse"><rect x="1" y="1" width="32" height="48" rx="16" fill="#fff" /><rect x="14.5" y="9" width="5" height="12" rx="2.5" fill="#1b2634" /></svg></dt><dd>Look around, wheel to zoom</dd></div>
           <div><dt><kbd>Tab</kbd></dt><dd>This menu: arrow keys and Enter</dd></div>
           <div><dt><kbd>E</kbd></dt><dd>Trolleys, bikes, parked cars, doors, lifts, people</dd></div>
           <div><dt><kbd>M</kbd></dt><dd>See the campus from above</dd></div>
-          <div><dt><kbd>B</kbd></dt><dd>Open your passport</dd></div>
+          <div><dt><kbd>B</kbd></dt><dd>Your progress: the passport</dd></div>
           <div><dt><kbd>C</kbd></dt><dd>Change character</dd></div>
           <div><dt><kbd>R</kbd></dt><dd>Ring the bell of a bike that has one</dd></div>
           <div><dt><kbd>Esc</kbd></dt><dd>Free the mouse, close the menu</dd></div>
           <div><dt><kbd>[</kbd><kbd>]</kbd></dt><dd>An hour earlier, later</dd></div>
           <div><dt><kbd>\</kbd></dt><dd>How fast the day passes</dd></div>
-          <div><dt><kbd>P</kbd></dt><dd>Puddles</dd></div>
-          <div><dt><kbd>O</kbd></dt><dd>Shadows</dd></div>
-          <div><dt><kbd>Q</kbd></dt><dd>Graphics quality</dd></div>
-          <div><dt><kbd>X</kbd></dt><dd>Sound off, on</dd></div>
+          <div class="half"><dt><kbd>P</kbd></dt><dd>Puddles</dd></div>
+          <div class="half"><dt><kbd>O</kbd></dt><dd>Shadows</dd></div>
+          <div class="half"><dt><kbd>Q</kbd></dt><dd>Graphics quality</dd></div>
+          <div class="half"><dt><kbd>X</kbd></dt><dd>Sound off, on</dd></div>
         </dl>
         </div></div>
         <div id="menu-load" class="page" data-page="load" data-title="Loading" hidden>
-          <div class="body">
-            <div id="loading-now"><span id="loading-text">Loading the game</span><span id="loading-percent">0%</span></div>
-            <div id="loading-bar" role="progressbar" aria-label="Loading the campus" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="loading-fill"><svg class="tram" viewBox="0 0 92 34" aria-hidden="true"><use href="#tram" /></svg></div><div class="stops"><i style="left:0%"></i><i style="left:16.9%"></i><i style="left:33.8%"></i><i style="left:55.3%"></i><i style="left:68.6%"></i><i style="left:83.0%"></i><i style="left:100%"></i></div></div>
-          </div>
+          <div id="loading-now"><span id="loading-text">Loading the game</span><span id="loading-percent">0%</span></div>
+          <div id="loading-bar" role="progressbar" aria-label="Loading the campus" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="loading-fill"></div></div>
           <button id="loading-enter" type="button" hidden>Play anyway</button>
         </div>
+        <button id="menu-back" type="button" data-go="main">Back<kbd>Esc</kbd></button>
       </div>
       <p id="loading-say" class="heard" role="status"></p>
     </main>
@@ -274,6 +253,8 @@
         const screen = document.getElementById('loading'), $ = (id) => document.getElementById(id), play = $('menu-play'), title = $('menu-title');
         const pages = [...screen.querySelectorAll('[data-page]')], inGame = () => 'game' in screen.dataset, tell = (what) => screen.dispatchEvent(new Event(what));
         let from = null; // the button that led to the page
+        const fill = (l = screen.querySelectorAll('.slide input')) => { for (const r of l) r.style.setProperty('--v', `${((r.value - r.min) / (r.max - r.min)) * 100}%`); }; // how far a line is white
+        screen.addEventListener('input', (e) => { if (e.target.type === 'range') fill([e.target]); });
         const seen = (el) => el.getClientRects().length > 0;
         /** What one can stand on, from the top down; of a group of choices only the chosen one. */
         const spots = () => [...$('sign').querySelectorAll('button, input, [tabindex="0"]')].filter((el) => seen(el.type === 'radio' ? el.parentNode : el) && (el.type !== 'radio' || el.checked || ![...document.getElementsByName(el.name)].some((r) => r.checked) && el === document.getElementsByName(el.name)[0]));
@@ -286,21 +267,29 @@
           screen.dataset.at = page;
           for (const p of pages) p.hidden = p.dataset.page !== page;
           $('menu').hidden = page !== (inGame() ? 'start' : 'main'); $('menu-game').hidden = !inGame() || page !== 'main';
-          title.textContent = page === 'start' ? 'Start somewhere else' : pages.find((p) => p.dataset.page === page)?.dataset.title ?? '';
+          title.textContent = page === 'start' ? 'Somewhere else' : pages.find((p) => p.dataset.page === page)?.dataset.title ?? '';
           if (page === 'main') stand(from && seen(from) ? from : inGame() ? $('menu-resume') : play);
-          else if (page === 'load') { const b = $('loading-enter'); if (b.hidden) title.focus({ preventScroll: true }); else stand(b); }
-          else stand(spots().find((el) => el.id !== 'menu-back'));
+          else if (page === 'load') { const b = $('loading-enter'); stand(b.hidden ? $('menu-back') : b); }
+          else stand(spots()[0]); // (Back is the last one)
+          fill();
           tell('page');
         };
         /** Opens it over the game, always at its first page. */
         window.__menu = () => { from = null; screen.dataset.game = ''; screen.dataset.at = ''; $('sign').setAttribute('role', 'dialog'); $('sign').setAttribute('aria-modal', 'true'); $('sign').setAttribute('aria-label', 'Menu'); screen.hidden = false; go('main'); };
         window.__page = go;
+        { // sound off, on, until src/sound-settings.js takes over (it keeps busimulator.sound too)
+          const all = screen.querySelectorAll('[data-sound]'), KEY = 'busimulator.sound'; let s = {};
+          const draw = () => { for (const b of all) { b.setAttribute('aria-checked', String(!s.mute)); b.querySelector('[data-state]').textContent = s.mute ? 'off' : 'on'; } };
+          try { s = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* private window */ }
+          for (const b of all) b.onclick = () => { s.mute = !s.mute; draw(); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* the same */ } };
+          draw();
+        }
         screen.addEventListener('click', (e) => { const b = e.target.closest('[data-go], [data-do]'); if (b?.dataset.go) go(b.dataset.go); else if (b) tell(b.dataset.do); });
         const pick = (r) => { r.checked = true; r.dispatchEvent(new Event('change')); };
         window.addEventListener('keydown', (e) => {
           if (screen.hidden) return;
           const game = inGame(), at = screen.dataset.at;
-          if (game) e.stopImmediatePropagation(); // over the running game: none of its keys gets through
+          if (game && e.code !== 'KeyX') e.stopImmediatePropagation(); // over the running game: none of its keys gets through, but that for the sound
           if (e.ctrlKey || e.metaKey || e.altKey) return;
           const on = document.activeElement, step = { ArrowUp: -1, ArrowDown: 1 }[e.code], side = { ArrowLeft: -1, ArrowRight: 1 }[e.code];
           if (e.code === 'Tab' && game) { // the key that opened it; with Shift one goes round inside
@@ -318,8 +307,9 @@
             }
             const l = spots(), i = l.indexOf(line ? stops.find((x) => x.checked) : on), n = i < 0 ? 0 : i + step;
             if (l[n]) stand(l[n]);
-          } else if (!game && at === 'main' && (/^Key[WASD]$/.test(e.code) || (/Enter$/.test(e.code) && !on?.closest?.('a, button')))) go('load');
-          else if (game && at === 'start' && /Enter$/.test(e.code) && on?.type === 'radio') go('load');
+          } else if (side && on?.closest?.('.foot')) { const l = spots(), to = l[l.indexOf(on) + side]; if (to?.closest('.foot')) stand(to); }
+          else if (!game && at === 'main' && (/^Key[WASD]$/.test(e.code) || (/Enter$/.test(e.code) && !on?.closest?.('a, button')))) { e.preventDefault(); go('load'); } // (or the same press would click what has the focus then: Back)
+          else if (game && at === 'start' && /Enter$/.test(e.code) && on?.type === 'radio') { e.preventDefault(); go('load'); }
         }, true);
       }
       window.__trouble = (() => {

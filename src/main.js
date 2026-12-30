@@ -22,7 +22,6 @@ import { transitClock } from './transit.js';
 import { startFirst, startRest } from './world-start.js';
 import { breathe, inSteps, setBreath } from './baked.js';
 import { createLoading } from './loading.js';
-import './ui.css'; // docs/ui.md
 import { createMenu } from './menu.js';
 import { createSoundSettings } from './sound-settings.js';
 import { cameBack, comeBack, keptIndices, letGo, letGoPixels, letGoSteps, watchUploads } from './let-go.js';
