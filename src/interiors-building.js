@@ -369,8 +369,8 @@ export class Inside {
     this.group.removeFromParent();
     if (!this.ready) return;
     this.ready = false;
-    for (const m of [this.solid, this.sheet]) { m.material.dispose(); m.dispose(); }
-    this.solid.geometry.dispose(); this.caster.geometry.dispose(); this.shutters.geometry.dispose(); this.caster.material.dispose();
+    for (const m of [this.solid, this.sheet]) { if (!this.keeps) m.material.dispose(); m.dispose(); } // (keeps: its materials hold the programs for the houses that come later)
+    this.solid.geometry.dispose(); this.caster.geometry.dispose(); this.shutters.geometry.dispose(); if (!this.keeps) this.caster.material.dispose();
     for (const k of ['tMats', 'tInst', 'tLight']) this.uniforms[k].value?.dispose();
   }
 }

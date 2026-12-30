@@ -30,6 +30,7 @@
 //   &walk=1 puts the player there with the normal camera   &out=4 looks at the open front door from the
 //   street, this many metres in front of it (&door=1: the second one)
 
+import { askShadows } from './daynight.js';
 import { gone } from './updated.js';
 import * as THREE from 'three';
 import { decodeBuilding, decodeKit } from './interiors-data.js';
@@ -301,7 +302,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   /** Compile the programs before they are needed. */
   function warm(I) {
     if (warmed) return;
-    warmed = true;
+    warmed = I.keeps = true;
     askShaders(I, inner);
   }
   function askShaders(I, what) {
@@ -315,7 +316,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     panes.warm(() => renderer.compile(what, camera, inner));
     renderer.clippingPlanes = NONE;
     for (const s of [marks, behind, beyond]) renderer.compile(s, camera); // the openings, and what stands behind an inside
-    { const out = I.casters.visible; I.casters.visible = true; renderer.compile(I.casters, camera, scene); I.casters.visible = out; } // what throws its shadow outdoors
+    { const out = I.casters.visible; I.casters.visible = true; renderer.compile(I.casters, camera, scene); askShadows(renderer, I.casters, camera, scene).catch(() => {}); I.casters.visible = out; } // what throws its shadow outdoors
     inner.children.pop();
     inner.fog = haze; renderer.setRenderTarget(was);
     I.group.visible = seen;
@@ -977,7 +978,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
 
   return {
     /** The programs of the insides, once there are any: another preset has others (src/shader-level.js). */
-    shaderSteps() { const h = warmed && [...houses.values()].find((x) => x.inside?.group); return h ? [inner, player.object].map((root) => [root, (o) => askShaders(h.inside, o)]) : []; },
+    shaderSteps() { const h = warmed && [...houses.values()].find((x) => x.inside?.group); if (h) h.inside.keeps = true; return h ? [inner, player.object].map((root) => [root, (o) => askShaders(h.inside, o)]) : []; },
     /** After the player moved, before the camera's frustum is worked out. */
     update(dt) {
       dtNow = dt;
