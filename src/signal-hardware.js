@@ -11,6 +11,7 @@
 //
 // Three draw calls: the metalwork (instanced prisms with eight sides, a colour each; one attribute makes
 // them round or square and tapers them), vehicle heads, pedestrian heads. No allocation per frame.
+import { lean } from './lean.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { signalLayout, armY, MAST, POST, HEAD, PED, BUTTON } from './signal-shapes.js';
@@ -253,7 +254,7 @@ export function createSignalHardware(ctx) {
   const sphere = new THREE.Sphere(), SIG = { g: 2, y: 1, r: 0 }, PEDS = { stop: 0, flash: 1, walk: 2 };
   let tris = 0;
   /** Is it this round's turn? The first (0) takes what is near enough to throw a shadow, the second the rest. */
-  const turn = (round, x, z, cam) => ((x - cam.x) ** 2 + (z - cam.z) ** 2 < H.castDistance * H.castDistance) === (round === 0);
+  const turn = (round, x, z, cam) => ((x - cam.x) ** 2 + (z - cam.z) ** 2 < Math.min(H.castDistance, lean.cast * 2) ** 2) === (round === 0);
   function visible(x, y, z, r, cam, D2) {
     const dx = x - cam.x, dz = z - cam.z;
     if (dx * dx + dz * dz > D2) return false;
@@ -263,7 +264,7 @@ export function createSignalHardware(ctx) {
     return ctx.frustum.intersectsSphere(sphere);
   }
   function update() {
-    const cam = ctx.camera.position, D2 = H.drawDistance * H.drawDistance, S2 = H.smallDistance * H.smallDistance;
+    const cam = ctx.camera.position, D2 = (H.drawDistance * Math.max(lean.small, 0.7)) ** 2, S2 = (H.smallDistance * lean.small) ** 2;
     const night = ctx.clock?.night ?? 0;
     headMat.userData.uniforms.uNight.value = night;
     pedMat.userData.uniforms.uNight.value = night;

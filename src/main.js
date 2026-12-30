@@ -31,6 +31,7 @@ import { readBaked } from './world-pack.js';
 import { createClock } from './clock.js';
 import { defaultQuality, oneLower } from './default-quality.js';
 import { askShadows, createDayNight } from './daynight.js';
+import { setLean } from './lean.js';
 import { createCulling } from './culling.js';
 import { createObstacles, KIND } from './obstacles.js';
 import { createInteriors } from './interiors.js';
@@ -57,7 +58,12 @@ const MAX_CANVAS_DPR = 2;
 //               and drawn (setShare in src/traffic-sim.js and src/people-sim.js). Buses, trains and double-parked
 //               vans stay, and the stops keep their people. Parked cars and birds are not cut: 10,000 of 370,000
 //               triangles and 0.1 ms, and 0.05 ms
-//   shadowMap   sun / moon shadow map size, texels, over the same 260 m box (src/daynight.js)
+//   budget      triangles of a whole frame that the trees and the finest detail are fitted into (SHARE in src/trees/forest.js; none: its own)
+//   reach       the finest detail keeps at least this share of its distances (none: REACH.least)
+//   lean        how far small things, finer bodies and shadows go where the picture is smaller (src/lean.js; none: as far as ever)
+//   shadowHalf  half the side of the square round the player that has shadows, m (none: 130)
+//   shadowStill the shadows of what stands still are kept from frame to frame (STILL in src/daynight.js; ?still=0 without)
+//   shadowMap   sun / moon shadow map size, texels, over that square (src/daynight.js)
 //   shadowEvery   the shadow map is drawn again every so many frames (src/daynight.js), and at once when the camera
 //               turns or jumps, the hour changes or the map is new. Not 3: at 30 frames a second the player's own
 //               shadow then slips 20 cm off the feet (40 cm running) and back ten times a second; with 2 it is half that
@@ -68,8 +74,8 @@ const MAX_CANVAS_DPR = 2;
 // Low draws the 420,000 px of the game before there were presets. See the measurements in the facade pass
 // report: the detail tier costs triangles, not draw calls (2 more), and the pixel cap costs fill.
 export const QUALITY = {
-  low: { pixels: 420_000, samples: 4, detailFar: 90, closeFar: 25, streetFar: 25, traffic: 0.5, people: 0.5, shadowMap: 2048, shadowEvery: 2, ao: 0, bloom: false, air: 0, finish: false, softSun: 0 },
-  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, closeFar: 35, streetFar: 35, traffic: 0.7, people: 0.7, shadowMap: 2048, shadowEvery: 2, ao: 1, bloom: true, air: 1, finish: true, softSun: 1 },
+  low: { pixels: 420_000, samples: 4, budget: 180_000, reach: 0.7, detailFar: 65, closeFar: 20, streetFar: 18, lean: { small: 0.45, near: 0.45, cast: 45, shadowView: 160, castFar: 220, smallCast: false, hideRange: 1500, loose: 0.5 }, shadowHalf: 90, shadowStill: true, traffic: 0.5, people: 0.5, shadowMap: 1280, shadowEvery: 2, ao: 0, bloom: false, air: 0, finish: false, softSun: 0 },
+  medium: { pixels: 1_000_000, samples: 4, budget: 300_000, detailFar: 105, closeFar: 35, streetFar: 30, lean: { small: 0.7, near: 0.7, cast: 80, shadowView: 260, castFar: 350, smallCast: false, hideRange: 1500, loose: 0.35 }, shadowHalf: 130, shadowStill: true, traffic: 0.7, people: 0.7, shadowMap: 2048, shadowEvery: 2, ao: 1, bloom: true, air: 1, finish: true, softSun: 1 },
   high: { pixels: 2_100_000, samples: 4, detailFar: 150, closeFar: 50, streetFar: 40, traffic: 1, people: 1, shadowMap: 4096, shadowEvery: 1, ao: 2, bloom: true, air: 2, finish: true, softSun: 2 },
   ultra: { pixels: Infinity, samples: 2, detailFar: 240, closeFar: 80, streetFar: 60, traffic: 1, people: 1, shadowMap: 4096, shadowEvery: 1, ao: 2, bloom: true, air: 2, finish: true, softSun: 2, lens: true },
 };
@@ -351,7 +357,8 @@ function keepBudget() {
   if (rode !== !!systems.ride?.on) { rode = !rode; setReach(reach); }
   if (--reachIn > 0 || !systems.forest) return;
   const spare = systems.forest.spare;
-  if (spare < 0 && reach > REACH.least) setReach(Math.max(REACH.least, reach - REACH.step * Math.min(REACH.most, Math.ceil(-spare / REACH.each))));
+  const least = quality.preset.reach ?? REACH.least;
+  if (spare < 0 && reach > least) setReach(Math.max(least, reach - REACH.step * Math.min(REACH.most, Math.ceil(-spare / REACH.each))));
   else if (spare > REACH.again && reach < 1) setReach(Math.min(1, reach + REACH.step));
 }
 function applyQuality() {
@@ -359,18 +366,19 @@ function applyQuality() {
   setSurfaceQuality(quality.name);
   setLookQuality(quality.name);
   needRelief();
-  systems.forest?.setQuality(quality.name);
+  systems.forest?.setQuality(quality.name, q.budget);
   systems.drift?.setQuality(quality.name);
   systems.traffic?.setShare?.(q.traffic); // (nobody vanishes or appears in view: the simulations see to it)
   systems.people?.setShare?.(q.people);
   if (keyLight) softSun(keyLight, q.softSun);
+  setLean(q.lean);
   setReach(1);
   if (keyLight && keyLight.shadow.mapSize.x !== q.shadowMap) {
     keyLight.shadow.mapSize.set(q.shadowMap, q.shadowMap);
     keyLight.shadow.map?.dispose(); // three.js makes a new one at the new size
     keyLight.shadow.map = null;
   }
-  dayNight.setShadowEvery(q.shadowEvery);
+  dayNight.setShadowReach(q.shadowHalf); dayNight.setShadowEvery(q.shadowEvery); dayNight.setShadowStill(q.shadowStill && params.get('still') !== '0');
   if (target && target.samples !== q.samples) resize();
 }
 /** Switch preset. explicit: the player chose it (remembered, and no more automatic changes). */

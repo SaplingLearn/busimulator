@@ -28,6 +28,7 @@
 // can never have been visible. tools/measure_culling.cjs --occlusion checks that by rendering
 // with occlusion on and off and comparing the pictures pixel by pixel.
 
+import { lean } from './lean.js';
 import { landY } from './land.js';
 
 export const OCC = {
@@ -350,7 +351,7 @@ export async function createOccluders(ctx) {
     F[3] = Math.max(camera.near, 0.05);
     const me = camera.matrixWorld.elements;
     F[0] = me[12]; F[1] = me[13]; F[2] = me[14];
-    W = Math.min(MAXW, OCC.width);
+    W = Math.min(MAXW, lean.hideWidth || OCC.width);
     H = Math.max(8, Math.min(MAXH, Math.round(OCC.rows * W / OCC.width * 16 / 9 / (camera.aspect || 1))));
     nLevels = 0;
     for (let w = W, h = H; ; w = Math.ceil(w / 2), h = Math.ceil(h / 2)) {
@@ -366,7 +367,7 @@ export async function createOccluders(ctx) {
     }
     levels[0].d.fill(0, 0, W * H); // 1 / farthest depth; 0 = nothing hides anything
     stats.walls = 0;
-    const R2 = OCC.range * OCC.range;
+    const R2 = (lean.hideRange || OCC.range) ** 2;
 
     // a camera at or under the ground could see the walls' underground part: no occluders then;
     // nor from high above, where walls hide little and the buffer would cost for nothing
@@ -461,6 +462,10 @@ export async function createOccluders(ctx) {
       if (px > maxX) maxX = px;
       if (py < minY) minY = py;
       if (py > maxY) maxY = py;
+    }
+    if (lean.loose > 0 && zmin > lean.looseFrom) { // a sliver of it at most would show
+      const e = lean.loose, mx = (minX + maxX) / 2, my = (minY + maxY) / 2;
+      minX = Math.min(minX + e, mx); maxX = Math.max(maxX - e, mx); minY = Math.min(minY + e, my); maxY = Math.max(maxY - e, my);
     }
     // pixels the projected box can touch, clamped to the buffer
     let ax = Math.floor(minX), bxp = Math.floor(maxX), ay = Math.floor(minY), byp = Math.floor(maxY);

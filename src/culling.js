@@ -51,6 +51,7 @@ import { DETAIL_FAR } from './buildings.js';
 import { CLOSE, CLOSE_FAR } from './buildings-close.js';
 import { createOccluders, OCC } from './occlusion.js';
 import { beyond } from './world-edge.js';
+import { FLAT_THINGS, SMALL_THINGS, lean } from './lean.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // Distance bands per kind, metres from the camera to the nearest point of a cell's box. The day
@@ -193,6 +194,7 @@ export async function createCulling(ctx) {
     return eq;
   }
 
+  let leanSet = 0;
   function update(dt, c = ctx) {
     if (frozen) return;
     const t0 = performance.now();
@@ -211,15 +213,18 @@ export async function createCulling(ctx) {
     const fog = c.scene?.fog;
     const fogFar = T.fogCull && fog && fog.isFog ? fog.far : Infinity;
     const noBands = T.bandsNeedFog && !fog;
-    let changed = fresh; // look at every instance anew
+    let changed = fresh || lean.set !== leanSet; leanSet = lean.set; // look at every instance anew
     for (let k = 0; k < kinds.length; k++) {
       const wasNear = kNear[k], wasFar = kFar[k];
       const o = T.bands[kinds[k]];
       const off = noBands && !(o && o.always);
       kNear[k] = off ? (defNear[k] > 0 ? Infinity : 0) : (o && o.near !== undefined ? o.near : defNear[k]);
       kPad[k] = o && o.pad !== undefined ? o.pad : 0;
+      const small = lean.small < 1 && SMALL_THINGS.test(kinds[k]) ? lean.small : 1; // (both ends: the two shapes of a pair still meet)
+      kNear[k] *= small;
       const up = o && o.high ? o.high * 4 * Math.max(0, Math.floor((cam.y - 3) / 4)) : 0; // in steps of 4 m: every change looks at all instances anew
-      kFar[k] = off ? Infinity : Math.min(o && o.far !== undefined ? o.far + kPad[k] + up : defFar[k], fogFar);
+      kFar[k] = off ? Infinity : Math.min(o && o.far !== undefined ? o.far * small + kPad[k] + up : defFar[k] * small, fogFar);
+      if (lean.small < 1 && !off && FLAT_THINGS[kinds[k]]) kFar[k] = Math.min(kFar[k], FLAT_THINGS[kinds[k]] * lean.small + 60 * 4 * Math.max(0, Math.floor((cam.y - 3) / 4)));
       if (kNear[k] !== wasNear || kFar[k] !== wasFar) changed = true;
     }
     const doOcc = T.occlusion && occ.enabled;
