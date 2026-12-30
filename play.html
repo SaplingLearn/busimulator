@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Proto Campus</title>
+    <script>var __early = []; __early.hear = function (e) { __early.push(e); }; addEventListener('error', __early.hear, true); // a script or style that fails before the lines at the end of this page are read</script>
     <script>if (location.protocol === 'http:' && location.hostname === 'campus.proto.boston') location.replace('https:' + location.href.slice(5));</script>
     <meta name="description" content="Walk a mile and a half of Boston's Commonwealth Avenue in your browser: the campus, the trams, the river, and the rooms behind the doors. A free fan project." />
     <meta property="og:type" content="website" />
@@ -154,6 +155,11 @@
       #lost { position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: start; gap: 14px; padding: 24px; background: #dde4da; color: #17251f; font: 500 18px/1.4 Overpass, system-ui, sans-serif; }
       #lost p { max-width: 46ch; margin: 0; }
       #lost b { font-size: 28px; line-height: 1.1; }
+      #updated { position: fixed; right: 16px; top: 16px; z-index: 40; max-width: 21em; padding: 14px 16px; font-size: 15px; line-height: 1.4; color: #fff; background: rgba(16, 24, 32, .86); border-radius: 12px; }
+      #updated[hidden] { display: none; }
+      #updated p { margin: 0 0 10px; }
+      #updated button { padding: 8px 14px; font: inherit; color: #fff; background: #1d6b45; border: 0; border-radius: 8px; cursor: pointer; }
+      #updated [data-do="later"] { background: transparent; }
       #lost button { padding: 11px 18px 9px; font: inherit; font-weight: 700; color: #fff; background: #1d6b45; border: 0; border-radius: 6px; cursor: pointer; }
       .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
       @media (prefers-reduced-motion: reduce) { #loading *, #loading { transition: none !important; } }
@@ -166,6 +172,7 @@
     <div id="hint" hidden><span></span></div>
     <div id="errand" hidden><div><i></i></div><span role="status"></span><b></b></div>
     <div id="say" role="status" hidden><div><b></b><p></p><small></small></div></div>
+    <div id="updated" role="status" hidden><p>The game was updated while you were playing, and a part of it can no longer be loaded here. Reload to get the new version. You stay where you are.</p><button type="button" data-do="reload">Reload</button> <button type="button" data-do="later">Later</button></div>
     <div id="lost" role="alert" hidden><b>The 3D graphics stopped</b><p>The graphics driver reset, so nothing can be drawn. Reload the game. If this comes back, quit the browser completely and open it again.</p><button type="button" onclick="location.reload()">Reload the game</button></div>
     <svg hidden aria-hidden="true"><symbol id="tram" viewBox="0 0 92 34"><path d="M27 6L33 1H41M60 6L54 1H46" fill="none" stroke="#17251f" stroke-width="1.6" /><path d="M7 6H85Q89 6 90 11L91.5 22V28H.5V22L2 11Q3 6 7 6Z" fill="#17251f" /><path d="M.7 19H91.3L91.5 28H.5Z" fill="#1d6b45" /><path d="M.7 18H91.3V20.4H.7Z" fill="#fff" /><path d="M8.5 9H14V16H7ZM24 9H32V16H24ZM34 9H42V16H34ZM50 9H58V16H50ZM60 9H68V16H60ZM78 9H83.5L85 16H78Z" fill="#cfe3ec" /><path d="M16 8H22V27H16ZM70 8H76V27H70Z" fill="#a9c4b5" /><path d="M18.6 8H19.4V27H18.6ZM72.6 8H73.4V27H72.6ZM44.5 6H47.5V28H44.5Z" fill="#17251f" /><path d="M10 28H28V31H10ZM37 28H55V31H37ZM64 28H82V31H64Z" fill="#17251f" /><circle cx="14" cy="31" r="3" /><circle cx="24" cy="31" r="3" /><circle cx="41" cy="31" r="3" /><circle cx="51" cy="31" r="3" /><circle cx="68" cy="31" r="3" /><circle cx="78" cy="31" r="3" /></symbol></svg>
     <button id="menu-open" type="button" aria-keyshortcuts="Tab" hidden><span>Menu</span><kbd>Tab</kbd></button>
@@ -316,18 +323,31 @@
       }
       window.__trouble = (() => {
         const box = document.getElementById('loading-trouble'), again = document.getElementById('loading-again');
-        const T = { mine: false, dead: false, over: false, lost: '', show(text) { box.firstElementChild.textContent = text; box.hidden = false; }, hide() { box.hidden = true; } };
-        again.onclick = () => location.reload();
+        const T = { mine: false, dead: false, over: false, coming: false, lost: '', show(text) { if (T.coming) return; box.firstElementChild.textContent = text; box.hidden = false; }, hide() { box.hidden = true; },
+          // A file of the game answered 404: the site was updated under this page (src/updated.js). The page is fetched anew under another address, at most three times:
+          // the address counts, so it cannot go on for ever, whatever the browser forgets. false: that was all.
+          anew(what) {
+            if (T.over) return false; if (T.coming) return true;
+            const to = new URL(location.href), n = Number(to.searchParams.get('anew')) || 0; if (n >= 3) return false;
+            console.warn('[updated] ' + what + ' is gone: the page is fetched anew'); to.searchParams.set('anew', n + 1);
+            T.hide(); if (n) T.show('The game is being updated. One moment.'); T.coming = true;
+            setTimeout(() => fetch(to, { cache: 'no-store' }).then((r) => { if (!r.ok) throw 0; location.replace(to); }).catch(() => { // (no line: this page with its message is better than the browser's own)
+              T.coming = false; T.dead = true; T.show('A part of the game did not arrive, and the site cannot be reached just now.');
+            }), [500, 4000, 10000][n]);
+            return true;
+          } };
+        again.onclick = () => { const to = new URL(location.href); to.searchParams.delete('anew'); if (to.href === location.href) location.reload(); else location.replace(to); };
         const stopped = (what) => {
-          if (T.over) return;
+          if (T.over || T.coming) return;
           T.dead = true;
           T.show(/webgl/i.test(what) ? 'This browser could not start 3D graphics (WebGL). Hardware acceleration may be switched off.'
             : T.lost ? T.lost + ' did not arrive, and the game cannot go on without it.' : 'The game could not start: ' + what.replace(/^Uncaught (Error: )?/, ''));
         };
-        addEventListener('error', (e) => {
-          if (e.target && e.target.tagName === 'SCRIPT') stopped('its script did not arrive.');
+        const failed = (e) => {
+          if (e.target && (e.target.tagName === 'SCRIPT' || e.target.rel === 'stylesheet')) { if (!T.anew(e.target.src || e.target.href) && e.target.src) stopped('its script did not arrive. The site may be in the middle of an update: try again in a minute.'); }
           else if (e.message && (!e.filename || e.filename.startsWith(location.origin))) stopped(e.message);
-        }, true);
+        };
+        addEventListener('error', failed, true); removeEventListener('error', __early.hear, true); __early.forEach(failed); // (what went wrong before this line was read)
         addEventListener('unhandledrejection', (e) => stopped(String((e.reason && e.reason.message) || e.reason)));
         setTimeout(() => { if (!T.mine) T.show('The game has not arrived after 30 seconds. Still waiting.'); }, 30000);
         return T;

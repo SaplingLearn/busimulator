@@ -136,4 +136,5 @@ assert.equal(lostParts(['roadnet.json', 'beyond.bin', 'who-knows.bin']), 'The tr
 
 // the menu by its keys alone, in a real browser (no graphics card is used)
 await (await import('./menu_keys.mjs')).default();
+await (await import('./test_updated.mjs')).default(); // the site is updated under the page
 console.log('loading: ok');

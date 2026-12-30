@@ -6,6 +6,7 @@
 // and built into the script: a script can never meet the files of another version, not in a cache either.
 import { setBaked } from './baked.js';
 import { ChunkedBatch } from './chunks.js';
+import { gone } from './updated.js';
 
 /* global __WORLD_KEY__ */
 const DIR = `${import.meta.env?.BASE_URL ?? '/'}world/${typeof __WORLD_KEY__ === 'undefined' ? 'dev' : __WORLD_KEY__}/`;
@@ -15,7 +16,7 @@ function ask(message, name, onValue = null) {
   if (typeof Worker === 'undefined') return Promise.resolve(null);
   return new Promise((ok) => {
     const worker = new Worker(new URL('./world-worker.js', import.meta.url), { type: 'module' });
-    const done = (pack, why) => { worker.terminate(); if (!pack) console.warn(`[world] ${name} not used:`, why); ok(pack); };
+    const done = (pack, why) => { worker.terminate(); if (!pack && (!why || / 404/.test(why)) && gone(name)) return; if (!pack) console.warn(`[world] ${name} not used:`, why); ok(pack); };
     worker.onmessage = ({ data }) => { if (onValue && data.name) onValue(data.name, data.value); else done(data.pack ?? null, data.error); };
     worker.onerror = (e) => done(null, e.message);
     worker.postMessage(message);

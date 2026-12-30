@@ -227,6 +227,7 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
       globalThis.fetch = real;
       channel.port1.close();
       trouble.hide(); trouble.over = true;
+      { const u = new URL(location.href); if (u.searchParams.has('anew')) { u.searchParams.delete('anew'); history.replaceState(history.state, '', u); } } // (it did arrive)
       return new Promise((ok) => {
         const come = (e) => {
           if (state === 'in') return;

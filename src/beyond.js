@@ -12,6 +12,7 @@
 //   beyond-lines    -10.8, lane lines of the main streets
 //   beyond-town     houses, river banks, bridges: ChunkedBatch, two levels of detail, walls by src/beyond-walls.js
 // The first 130 m of the streets are not here: they are ordinary ground (src/beyond-ways.js).
+import { gone } from './updated.js';
 import * as THREE from 'three';
 import { breathe, inSteps } from './baked.js';
 import { mapSteps, townSteps } from './beyond-town.js';
@@ -34,7 +35,7 @@ export function loadBeyond() {
   const away = () => new Promise((ok, no) => {
     const w = new Worker(new URL('./beyond-worker.js', import.meta.url), { type: 'module' });
     w.onmessage = ({ data }) => { w.terminate(); if (data.town) ok(data); else no(new Error(data.error)); };
-    w.onerror = (e) => { w.terminate(); no(new Error(e.message)); };
+    w.onerror = (e) => { w.terminate(); if (!e.message && gone('beyond-worker')) return; no(new Error(e.message)); };
     w.postMessage({ url, palette });
   });
   return (typeof Worker === 'undefined' ? here() : away().catch(here)).catch((err) => { console.warn('[beyond] nothing outside the map:', err.message); return null; });

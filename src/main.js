@@ -1,5 +1,6 @@
 // Scene setup, the low-resolution render pass, the frame loop and the on-screen stats.
 import './file-names.js'; // first: what a file is called in the built game
+import { gone as missing, playingNow } from './updated.js';
 import * as THREE from 'three';
 import { changeShaderLevel, levelOf, setShaderLevel } from './shader-level.js'; // before everything that makes a material
 import { toWorld } from './frame.js';
@@ -647,10 +648,12 @@ mark('complete');
 await screen.ready(); // until the player comes in
 mark('ready');
 playing = true;
+playingNow(() => { if (!comeBack(ctx.player, true)) location.reload(); });
 if (!view && !params.has('t')) for (const t of [buildings.close, systems.streets?.tier]) if (t) t.tune.rushMs = 5; // a jump from now on is caught up with bit by bit
 if (buildings.loadClose) setTimeout(nearWalls, 4000);
 menu?.leave(); menu?.play({ openProgress, openMap: () => { overview.open(); return overview; } }); // his view goes over to the usual one; from now on the menu opens over the running game
-if (soundSettings) import('./sound.js').then(({ createSound }) => { systems.sound = createSound(ctx, { systems, settings: soundSettings, book, overview }); }).catch(() => {}); // comes by itself, or not at all
+const soundFile = () => import('./sound.js');
+if (soundSettings) soundFile().catch(() => patience(5).then(soundFile)).catch((e) => { missing('sound.js'); throw e; }).then(({ createSound }) => { systems.sound = createSound(ctx, { systems, settings: soundSettings, book, overview }); }).catch(() => {}); // comes by itself, or not at all
 acc = n = 0; quality.slow = 0; quality.settle = AUTO_SETTLE; // slow pictures of the start say nothing about the game
 if (whole) { last = performance.now(); requestAnimationFrame(tick); }
 if (params.has('bench')) startBench();

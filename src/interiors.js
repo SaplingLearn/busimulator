@@ -30,6 +30,7 @@
 //   &walk=1 puts the player there with the normal camera   &out=4 looks at the open front door from the
 //   street, this many metres in front of it (&door=1: the second one)
 
+import { gone } from './updated.js';
 import * as THREE from 'three';
 import { decodeBuilding, decodeKit } from './interiors-data.js';
 import { DIM, Inside, PANES } from './interiors-building.js';
@@ -187,7 +188,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     try {
       maker = new Worker(new URL('./interiors-worker.js', import.meta.url), { type: 'module' });
       maker.postMessage({ kit: new URL(`${BASE}kit.bin`, location.href).href });
-      maker.onerror = (e) => { console.warn('interiors: no worker:', e.message); maker = null; for (const h of [...houses.values()]) if (!h.whole) again(h); }; // (a copy: again() puts the same house in anew)
+      maker.onerror = (e) => { if (!e.message && gone('interiors-worker')) return; console.warn('interiors: no worker:', e.message); maker = null; for (const h of [...houses.values()]) if (!h.whole) again(h); }; // (a copy: again() puts the same house in anew)
       maker.onmessage = ({ data: m }) => {
         const h = houses.get(m.ref);
         if (!h || h.job !== m.job) return; // dropped meanwhile
