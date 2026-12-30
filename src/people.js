@@ -31,10 +31,11 @@
 import { landY } from './land.js';
 import { breathe, inSteps } from './baked.js';
 import * as THREE from 'three';
-import { createCrowd } from './crowd.js';
+import { createCrowd, animationSteps } from './crowd.js';
 import { createCyclists, BIKE_KINDS } from './bicycle.js';
+import { bikeSteps } from './bicycle-models.js';
 import { paceOf } from './bike-pace.js';
-import { randomLook, compileLook, withSuitcase } from './character.js';
+import { personGeometry, randomLook, compileLook, withSuitcase } from './character.js';
 import { toWorld } from './frame.js';
 import { KIND } from './obstacles.js';
 import { SPOT, placesSteps } from './people-places.js';
@@ -88,6 +89,8 @@ export async function createPeople(ctx) {
   // ---- the crowd -------------------------------------------------------------------------
   let shadowsOn = !!ctx.renderer?.shadowMap?.enabled;
   // walkers are people 0 .. N-1 of the crowd, the cyclists' riders N .. N+NB-1, then come the guests
+  await inSteps(animationSteps());
+  for (const lod of [0, 1, 2, 3]) { personGeometry(lod); await breathe(); }
   const crowd = createCrowd({ capacity: N + NB + GUESTS + RIDERS, lodDistance: LOD_DISTANCE, farDistance: FAR_DISTANCE, maxDistance: Math.max(MAX_DISTANCE, BIKE_MAX) + 5, castShadow: shadowsOn, blobShadows: true, groundY: (x, z) => places.groundY(x, z) });
   crowd.setCount(N + NB + GUESTS + RIDERS);
   for (let i = N + NB; i < N + NB + GUESTS + RIDERS; i++) crowd.setVisible(i, false);
@@ -110,6 +113,7 @@ export async function createPeople(ctx) {
   for (let i = 0; i < N; i++) crowd.setVisible(i, false);
 
   await breathe();
+  await inSteps(bikeSteps());
   const cyclists = createCyclists({ capacity: NB, castShadow: shadowsOn, crowd, offset: N });
   cyclists.setCount(NB);
   const electric = Uint8Array.from({ length: NB }, (_, i) => (paceOf(BIKE_KINDS[cyclists.bikes.getKind(i)]).electric ? 1 : 0)); // they ride a little faster

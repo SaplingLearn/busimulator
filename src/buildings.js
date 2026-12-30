@@ -37,10 +37,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ChunkedBatch, splitGeometry, cellKey } from './chunks.js';
+import { breathe, inSteps } from './baked.js';
 import { maxTextureSize, prepareAtlas, setAtlasLevels } from './atlas.js';
-import { CloseTier, isClose, parseClose } from './buildings-close.js';
+import { CloseTier, closeSteps, isClose } from './buildings-close.js';
 import { addSurfaceAttributes, addWallAngles, loadSurface, patchSurfaceMaterial, surfaceClass, TABLES_URL, thawWalls } from './building-surface.js';
-import { dropPack, loadImages, loadPack, packedAngles, thawBatch } from './world-pack.js';
+import { dropPack, loadImages, loadPack, readClose, packedAngles, thawBatch } from './world-pack.js';
 
 const MODEL_URL = '/models/buildings-charles-river.glb';
 /** Name of the glb node that holds the detail tier (tools/make_building_models.py write_glb). */
@@ -63,13 +64,21 @@ export const DETAIL_FAR = 140;
 /**
  * @returns {Promise<{ group: THREE.Group, detail: THREE.Object3D[], close: CloseTier | null, stats: { sourcePrimitives: number, drawCalls: number, triangles: number, detailTriangles: number }, loadTiers: (pause?: () => Promise<void>) => Promise<void> }>}
  */
-export async function loadBuildings(url = MODEL_URL) {
-  const images = loadImages(maxTextureSize(), TABLES_URL), nearPack = loadPack('near');
-  const surface = loadSurface({ footprints: false, made: images });
-  const near = await nearPack, levels = (await images)?.levels;
+/** closeLate: the close tier's file is not asked for before somebody calls loadClose() of what comes back (src/main.js: low draws it 25 m far, and the player need not wait for its 5 MB). */
+export async function loadBuildings(url = MODEL_URL, { closeLate = false } = {}) {
+  let images = loadImages(maxTextureSize(), TABLES_URL), nearPack = loadPack('near');
+  let surface = loadSurface({ footprints: false, made: images });
+  let near = await nearPack; const levels = (await images)?.levels;
   // only now: until then they would take their share of the line from what the first picture needs
-  const closeBytes = fetchPacked(url.replace(/\.glb$/, '-close.bin'), isClose, closeStats);
-  const detailPack = loadPack('detail');
+  const closeUrl = url.replace(/\.glb$/, '-close.bin');
+  const askClose = async () => { // in a worker; else here
+    const t0 = performance.now(), pack = await readClose(closeUrl);
+    if (pack) { closeStats.bytes = pack.bytes; closeStats.decodeMs = performance.now() - t0; return pack; }
+    const bytes = await fetchPacked(closeUrl, isClose, closeStats);
+    return bytes && inSteps(closeSteps(bytes)).catch((err) => { console.warn('[buildings] close file unreadable, drawing without the close tier:', err); return null; });
+  };
+  let closeBytes = closeLate ? null : askClose();
+  let detailPack = loadPack('detail');
   let out, detailBytes = null, atlas = null;
   if (near && levels) {
     // worked out at build time (tools/bake_world.mjs)
@@ -84,6 +93,7 @@ export async function loadBuildings(url = MODEL_URL) {
     group.name = 'buildings';
     for (const head of meta.buildings) {
       const { slot, plainKind } = head.material;
+      await breathe();
       const mesh = thawBatch(near, head, makeMaterial(head.material, slot === 'atlas' ? atlas : null));
       if (plainKind) materials[slot] ??= mesh.material;
       group.add(mesh);
@@ -95,13 +105,16 @@ export async function loadBuildings(url = MODEL_URL) {
     atlas = findAtlas(gltf.scene);
     out = mergeBuildings(gltf.scene, { chunked: true });
   }
-  /** The two finer tiers, added to the group when they are ready. The silhouette stands without them. */
+  near = nearPack = images = surface = null; // loadTiers() lives as long as the game and would keep all of this scope: 130 MB of files unpacked
+  /** The two finer tiers, added to the group when they are ready. The silhouette stands without them. Once. */
   out.loadTiers = async (pause = () => {}) => {
     const pack = await detailPack, bytes = detailBytes && await detailBytes;
+    detailPack = detailBytes = null;
     await pause();
-    if (pack && !detailBytes) {
+    if (pack && !bytes) {
       addWallAngles(packedAngles(pack));
       for (const head of pack.meta.buildings) {
+        await pause();
         const mesh = thawBatch(pack, head, out.materials[head.material.slot] ?? makeMaterial(head.material, atlas));
         asDetail(mesh);
         out.group.add(mesh);
@@ -125,21 +138,16 @@ export async function loadBuildings(url = MODEL_URL) {
     }
     out.stats.detailBytes = detailStats.bytes;
     out.stats.detailDecodeMs = detailStats.decodeMs;
-    const packed = await closeBytes;
+    if (closeLate) out.loadClose = () => { out.loadClose = null; return closeTier(askClose(), pause); };
+    else { const bytes = closeBytes; closeBytes = null; await closeTier(bytes, pause); }
+  };
+  async function closeTier(coming, pause) {
+    const pack = await coming;
     await pause();
-    if (packed) {
-      try {
-        const t0 = performance.now();
-        out.close = new CloseTier(parseClose(packed), out.materials, addVertexAttributes);
-        out.group.add(out.close);
-        closeStats.decodeMs = performance.now() - t0;
-      } catch (err) {
-        console.warn('[buildings] close file unreadable, drawing without the close tier:', err);
-      }
-    }
+    if (pack) { out.close = new CloseTier(pack, out.materials, addVertexAttributes); out.group.add(out.close); }
     out.stats.closeBytes = closeStats.bytes;
     out.stats.closeParseMs = closeStats.decodeMs;
-  };
+  }
   return out;
 }
 

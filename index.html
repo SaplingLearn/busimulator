@@ -208,6 +208,7 @@
     </main>
     <footer><a href="https://proto.boston" target="_blank" rel="noopener">Made by Proto</a> ·&nbsp; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> ·&nbsp; Street records: <a href="https://data.boston.gov/" target="_blank" rel="noopener">City of Boston</a>, <a href="https://data.cambridgema.gov/" target="_blank" rel="noopener">City of Cambridge</a> ·&nbsp; Land cover: <a href="https://www.mass.gov/info-details/massgis-data-2016-land-coverland-use" target="_blank" rel="noopener">MassGIS and NOAA</a> ·&nbsp; Independent fan project, not affiliated with Boston University</footer>
     <script type="module">
+      import { fetchAhead } from '/src/ahead.js';
       import { stampSvg } from '/src/passport-stamps.js';
       for (const box of document.querySelectorAll('[data-stamps]')) box.innerHTML = box.dataset.stamps.split(' ').map((id) => stampSvg(id, {})).join('');
       const film = document.getElementById('film'), button = document.getElementById('still');
@@ -222,6 +223,7 @@
       button.addEventListener('click', () => { if (film.paused) start(); else film.pause(); });
       film.addEventListener('play', say); film.addEventListener('pause', say);
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !navigator.connection?.saveData) addEventListener('load', start);
+      addEventListener('load', () => { (got ?? Promise.resolve()).catch(() => {}).then(() => fetchAhead()); }); // the game itself, once the film is here (src/ahead.js)
       say();
     </script>
   </body>

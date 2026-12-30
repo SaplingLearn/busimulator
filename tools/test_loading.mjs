@@ -1,10 +1,13 @@
 // node tools/test_loading.mjs: the loading screen's parts that need no browser (src/loading.js): downloads that fail, stop or
-// are cut are begun anew and then reported; the bar only grows and ends at 100 %; its stages are those of the start.
+// are cut are begun anew and then reported; the bar only grows and ends at 100 %; its stages are those of the start. Then the menu's keys,
+// focus and sizes (tools/menu_keys.mjs), where there is a Chromium.
+import { fetchAhead } from '../src/ahead.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { STAGES, createProgress, lostParts, patientFetch } from '../src/loading.js';
+import { createFirstDraw } from '../src/first-draw.js';
 import { createPace } from '../src/pace.js';
-import { defaultQuality, oneLower } from '../src/default-quality.js';
+import { chipOf, defaultQuality, graphicsNote, oneLower, startQuality } from '../src/default-quality.js';
 
 const quick = { tries: 3, again: 0.001, stall: 0.05 };
 const body = (n, { stop = false, close = true } = {}) => new ReadableStream({ start(c) { c.enqueue(new Uint8Array(n)); if (stop) c.error(new Error('cut')); else if (close) c.close(); } });
@@ -42,6 +45,30 @@ async function ask(S, init) {
   p.file('f.bin', 0.1); assert.equal(p.value, 0.25, 'begun anew: it does not go back');
   p.done('b'); assert.equal(p.value, 1); assert.equal(p.text, '');
 }
+{ // pieces of a stage move the bar and are named
+  const p = createProgress([['a', 1, 'A'], ['b', 1, 'B']], []);
+  p.done('a'); p.part(30, 40); assert.deepEqual([p.value, p.text], [0.875, 'B, 30 of 40']);
+  p.done('b'); assert.deepEqual([p.value, p.text], [1, '']);
+}
+{ // a long stage moves on while it is worked at, slower and slower, and is not done before it is
+  const p = createProgress([['a', 1, 'A'], ['b', 1, 'B']], []);
+  p.goes(1000); p.goes(1040); const early = p.value; assert.ok(early > 0.1 && early < 0.3, String(early));
+  p.done('a', 1100); assert.equal(p.value, 0.5);
+  const at = [0, 50, 100, 200, 9000].map((t) => { p.goes(1100 + t); return p.value; }), step = at.slice(1).map((v, i) => v - at[i]);
+  assert.ok(step.every((d) => d > 0) && step[0] > step[1] && at.at(-1) < 0.93, at.join());
+  p.done('b', 20000); assert.equal(p.value, 1);
+}
+{ // every shader is drawn with once; a driver that never finishes is not waited for for ever
+  const draws = []; let slow = false, t = 0, on = null;
+  const gl = new Proxy({ useProgram(p) { on = p; }, drawArrays() { draws.push(on); }, getProgramParameter: () => 0, getParameter: () => 32, fenceSync: () => ({}), getSyncParameter: () => (slow ? 0 : 1), SIGNALED: 1, isContextLost: () => false }, { get: (o, k) => o[k] ?? (() => 0) });
+  const programs = Array.from({ length: 20 }, (_, i) => ({ program: i + 1 }));
+  const draw = createFirstDraw({ getContext: () => gl, info: { programs }, getRenderTarget: () => null, setRenderTarget() {}, resetState() {} }, { texture: {}, samples: 0 }, { now: () => t, pause: async () => { t += 100; } });
+  const told = []; assert.equal(await draw((n, all) => told.push(`${n}/${all}`)), true);
+  assert.deepEqual(draws, programs.map((p) => p.program)); assert.equal(told.at(-1), '20/20');
+  assert.equal(await draw(), true); assert.equal(draws.length, 20);
+  programs.push({ program: 21 }); const beside = draw(); programs.push({ program: 22 }); assert.equal(draw(), beside); await beside; assert.deepEqual(draws.slice(20), [21, 22]); // only what is new, also what comes meanwhile
+  slow = true; t = 0; programs.push({ program: 23 }); assert.equal(await draw(), false); assert.ok(t > 29_000 && t < 32_000, `${t}`);
+}
 { // every stage is a mark that the start sets, and in that order
   const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
   const main = read('main.js'), rest = [...read('world-start.js').matchAll(/yield \['([\w-]+)'/g)].map((m) => m[1]);
@@ -68,8 +95,46 @@ assert.equal(defaultQuality({ gpu: 'Apple GPU', mobile: true }), 'medium');
 assert.equal(defaultQuality({ gpu: 'NVIDIA', lowered: oneLower('high') }), 'medium');
 assert.equal(defaultQuality({ gpu: 'Intel', lowered: 'medium' }), 'low');
 
+// what draws, a choice made on another chip, and what the settings page says about it
+const INTEL = 'ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (RPL-P), OpenGL ES 3.2)', CARD = 'NVIDIA GeForce GTX 980, or similar', SOFT = 'llvmpipe (LLVM 19.1, 256 bits)';
+for (const [gpu, want] of [[INTEL, 'shared'], ['Intel(R) HD Graphics, or similar', 'shared'], ['AMD Radeon 780M (radeonsi)', 'shared'], ['AMD Radeon RX 7800 XT', 'card'], ['Apple M2', 'card'], [CARD, 'card'], [SOFT, 'software'], ['Google SwiftShader', 'software'], ['', '']]) assert.equal(chipOf(gpu), want, gpu);
+const start = (o) => { const r = startQuality({ cores: 16, ...o }); return `${r.name} ${r.source} ${r.left}`; };
+assert.equal(start({ gpu: INTEL, saved: 'high', savedChip: 'card' }), 'low auto high'); // chosen on the card, drawn by the weaker chip today
+assert.equal(start({ gpu: INTEL, saved: 'high', savedChip: 'shared' }), 'high saved null'); // chosen on this one: his choice
+assert.equal(start({ gpu: INTEL, saved: 'high' }), 'high saved null'); // from before the chip was kept
+assert.equal(start({ gpu: SOFT, saved: 'medium', savedChip: 'shared' }), 'low auto medium');
+assert.equal(start({ gpu: INTEL, saved: 'low', savedChip: 'card' }), 'low saved null');
+assert.equal(start({ gpu: CARD, saved: 'low', savedChip: 'shared' }), 'low saved null');
+assert.equal(start({ gpu: '', saved: 'high', savedChip: 'card' }), 'high saved null');
+assert.equal(start({ gpu: CARD }), 'high auto null');
+const WIN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140', MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605', LINUX = 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
+for (const gpu of [CARD, 'Apple M2', 'AMD Radeon RX 7800 XT', '']) assert.equal(graphicsNote({ gpu, system: WIN }), null, gpu);
+assert.equal(graphicsNote({ gpu: INTEL, system: 'Mozilla/5.0 (Linux; Android 15) Mobile' }), null);
+assert.match(graphicsNote({ gpu: INTEL, system: WIN }).how.join(), /^If your computer has a separate graphics card, open Windows/);
+assert.match(graphicsNote({ gpu: INTEL, system: MAC }).how.join(), /Automatic graphics switching/);
+assert.match(graphicsNote({ gpu: INTEL, system: LINUX }).how.join(), /Discrete Graphics Card/);
+assert.equal(graphicsNote({ gpu: SOFT, system: LINUX }).how.length, 2); assert.match(graphicsNote({ gpu: SOFT, system: LINUX }).how[0], /In Firefox/);
+assert.match(graphicsNote({ gpu: INTEL, system: WIN, left: 'high' }).text, /lower than your last choice/);
+
 // what is told of files that did not come: what it means, no file name
 assert.equal(lostParts(['way-1.bin', 'kit.bin']), 'The inside of the buildings');
 assert.equal(lostParts(['roadnet.json', 'beyond.bin', 'who-knows.bin']), 'The traffic, the city around the campus and a part of the campus');
 
+// what the front page fetches ahead of the game: scripts by the names in its page, then the first files; nothing where the line is paid by the byte
+{
+  const asked = [], get = (gone) => async (url, o) => { asked.push(url); assert.equal(o.priority, 'low'); return { ok: url !== gone, text: async () => '<script type="module" crossorigin src="/assets/play-1.js"></script><link rel="modulepreload" href="/assets/three-2.js"><link rel="icon" href="/favicon.ico">', arrayBuffer: async () => null }; };
+  const all = ['/assets/play-1.js', '/assets/three-2.js', '/world/k/first.bin', '/world/k/atlas.png', '/world/k/near.bin'];
+  assert.deepEqual(await fetchAhead({ get: get(), key: 'k', line: undefined }), all);
+  assert.deepEqual(asked, ['/play', ...all]); asked.length = 0;
+  assert.deepEqual(await fetchAhead({ get: get('/world/k/first.bin'), key: 'k', line: { effectiveType: '4g' } }), all.slice(0, 2));
+  asked.length = 0;
+  for (const line of [{ saveData: true, effectiveType: '4g' }, { effectiveType: '3g' }]) assert.deepEqual(await fetchAhead({ get: get(), key: 'k', line }), []);
+  assert.deepEqual(await fetchAhead({ get: get(), key: null, line: undefined }), []); // the dev server
+  assert.deepEqual(await fetchAhead({ get: async () => { throw new Error('no line'); }, key: 'k', line: undefined }), []);
+  assert.equal(asked.length, 0);
+}
+
+// the menu by its keys alone, in a real browser (no graphics card is used)
+await (await import('./menu_keys.mjs')).default();
+await (await import('./test_updated.mjs')).default(); // the site is updated under the page
 console.log('loading: ok');

@@ -90,6 +90,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   const nearMain = new Uint8Array(gw * gh);
   const gi = (x, z) => Math.max(0, Math.min(gw - 1, Math.floor((x - B.minX) / G))) + gw * Math.max(0, Math.min(gh - 1, Math.floor((z - B.minZ) / G)));
   for (const l of net.lanes) {
+    yield;
     if (!l.main || l.kind !== 'lane') continue;
     const o = { x: 0, z: 0, heading: 0 };
     for (let s = 0; s <= l.length; s += 4) {
@@ -382,6 +383,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   const rasters = [], pw = { s: 0, d: 0 };
   if (layout) {
     for (const st of layout.stops) {
+      yield;
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
       for (let s = st.s0; s <= st.s1; s += 2) for (const side of [1, -1]) {
         layout.at(s, q);
@@ -495,6 +497,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   // (driveways, alley mouths, kerb-less paths) where walkers must look for cars too
   const roadEdge = new Uint8Array(W.edges.length);
   for (const e of W.edges) {
+    yield;
     if (e.kind === 'crossing') { roadEdge[e.id] = 1; continue; }
     if (W.nodes[e.a].layer || W.nodes[e.b].layer) continue;
     const n = Math.max(2, Math.ceil(e.length / 1.5));
@@ -518,6 +521,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   if (layout) {
     const fq = {}, fp = { s: 0, d: 0 };
     for (const e of W.edges) {
+      yield;
       if (e.kind === 'crossing' || e.length < 10) continue; // short stubs lead onto rail crossings
       const n = Math.max(2, Math.ceil(e.length / 2));
       let inside = 0;
@@ -552,6 +556,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   // the short pieces of such a way along the rails go with the long ones; what leads straight across stays (the
   // second half of a crossing)
   for (const e of W.edges) {
+    yield;
     if (e.crossing != null || e.kind === 'crossing' || e.length >= 10 || banned[e.id]) continue;
     const x = (nX[e.a] + nX[e.b]) / 2, z = (nZ[e.a] + nZ[e.b]) / 2;
     if (railSlack(x, z) > -0.9) continue; // (rq: the rails there)
@@ -562,6 +567,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   const open = new Uint8Array(nX.length);
   for (const e of W.edges) if (!banned[e.id]) { open[e.a]++; open[e.b]++; }
   for (let more = true; more;) {
+    yield;
     more = false;
     for (const e of W.edges) for (const n of [e.a, e.b]) if (!banned[e.id] && open[n] === 1 && roadClear(nX[n], nZ[n]) < 0.1) { banned[e.id] = 1; open[e.a]--; open[e.b]--; more = true; }
   }
@@ -571,6 +577,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   // post. Never nearer to the road or the rails than it was; what finds no place within a metre stays.
   const ASIDE = { body: 0.3, step: 0.05, most: 1, ways: 24 };
   for (let n = 0; n < nN; n++) {
+    yield;
     const x = nX[n], z = nZ[n];
     if (!deg(n) || W.nodes[n].layer || collision.isFree(x, z, ASIDE.body)) continue;
     const road = Math.min(0.4, kerbClear(x, z)), rails = Math.min(0.1, railSlack(x, z));
@@ -585,6 +592,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   // ---- node weights and frontage --------------------------------------------------------------
   const nodeDay = new Float32Array(nN), nodeNight = new Float32Array(nN), frontage = new Uint8Array(nN);
   for (let n = 0; n < nN; n++) {
+    yield;
     if (!deg(n)) continue;
     const x = nX[n], z = nZ[n];
     const main = isNearMain(x, z);
@@ -665,6 +673,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     // On the steps people sit low (SPOT.step, the 'sitStep' pose): on the front edge of a tread
     // with their feet two risers down, beside the cheek walls, so that the way up stays free.
     for (const [u, edge] of [[0.45, -4], [4.05, -2], [4.0, -6]].map(([a, k]) => [a, k * STEP_TREAD])) {
+      yield;
       const x = STEP_A[0] + STEP_U[0] * u + STEP_N[0] * edge, z = STEP_A[1] + STEP_U[1] * u + STEP_N[1] * edge;
       const seatY = stepY(x - STEP_N[0] * 0.2, z - STEP_N[1] * 0.2);
       if (Math.abs(seatY - STEP_SEAT_DROP - stepY(x + STEP_N[0] * 0.6, z + STEP_N[1] * 0.6)) > 0.05 || !collision.isFree(x, z, 0.25)) continue; // (the glb's steps, not these numbers, have the last word)
@@ -672,6 +681,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     }
     // standing on the landing, beside the doors (heights from stepY)
     for (const [u, n] of [[0.6, -3.75]]) {
+      yield;
       const x = STEP_A[0] + STEP_U[0] * u + STEP_N[0] * n, z = STEP_A[1] + STEP_U[1] * u + STEP_N[1] * n;
       if (collision.isFree(x, z, 0.25)) addSpot(x, z, stepY(x - 0, z), out + (hashU(u * 10, 3) - 0.5) * 1.2, SPOT.stand, mh, nearestClearNode(x - STEP_N[0] * 2, z - STEP_N[1] * 2));
     }
@@ -748,6 +758,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     // racks: two runs along the east face, hoops across the run so bikes stand east-west
     for (const x of [-71.4, -74.0]) for (let z = -83.6; z <= -72.4; z += 0.9) if (collision.isFree(x, z, 0.95) && treeFree(x, z, 1.1)) racks.push({ x, z, h: EAST, union: true });
     for (const [x, z] of [[-70.6, -85.0], [-71.0, -84.4], [-76.6, -83.8], [-76.6, -82.8], [-72.7, -71.2]]) {
+      yield;
       if (!collision.isFree(x, z, 0.35) || racks.some((r) => hyp(r.x - x, r.z - z) < 1.3)) continue;
       stations.push({ x, z, h: WEST }); break;
     }
@@ -761,6 +772,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   {
     const near = new Map();
     for (let n = 0; n < nN; n++) {
+      yield;
       if (!frontage[n] || !isNearMain(nX[n], nZ[n]) || hashU(n, 7) > 0.035) continue;
       // two hoops beside the node, parallel to the street, 2.4 m from middle to middle (a bike is
       // 1.7 m long), on whichever side is clear
@@ -799,6 +811,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   // platform waiting spots: along both platforms of each stop, a little back from the edge, in
   // front of the shelters' back screens; not on the mini-high deck
   for (const pl of platforms) {
+    yield;
     const st = layout.stops[pl.stop];
     const usable = st.width - 1.0 - 0.45;           // from 1 m back from the edge to 0.45 m off the back
     // near where the doors will be (src/tram-car.js), beside them and not before them, and a few anywhere
@@ -806,6 +819,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     for (let i = 0; i < CAR_SECTIONS.length; i++) if (served(st, pl.side, i)) for (const o of [-1.25, 1.25, -2.1, 2.1, -2.95, 2.95]) at.push(doorS(st, pl.side, i) + o);
     for (let s = from; s < to; s += 5.4) if (at.every((q) => Math.abs(q - s) > 0.8)) at.push(s);
     for (let k = 0; k < at.length; k++) {
+      yield;
       const s = at[k]; if (s < from || s > to || CAR_SECTIONS.some((_, i) => Math.abs(doorS(st, pl.side, i) - s) < 0.95) || at.some((q, i) => i < k && Math.abs(q - s) < 0.7)) continue;
       const inShelter = st.shelters.some((sh) => sh.side === pl.side && s > sh.s0 - 0.4 && s < sh.s1 + 0.4);
       const mh = st.miniHigh;

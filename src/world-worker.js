@@ -1,5 +1,7 @@
 // Fetches and unpacks the baked world (tools/bake_world.mjs) off the main thread. No three.js here.
-import { decodePack, inflated, packsOf } from './pack.js';
+import './file-names.js'; // first
+import { decodePack, inflated, packsOf, unpacked } from './pack.js';
+import { isClose, parseClose } from './close-file.js';
 import { decodeValues } from './values.js';
 import { atlasLevels, maskLevels, noisePixels, readPixels, readSurface } from './images.js';
 
@@ -11,8 +13,16 @@ async function atlas(url, limit) {
   const img = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   return atlasLevels(readPixels(img, limit, () => new OffscreenCanvas(1, 1)));
 }
-self.onmessage = async ({ data: { url, valuesUrl, atlasUrl, surfaceUrl, limit } }) => {
+self.onmessage = async ({ data: { url, valuesUrl, atlasUrl, surfaceUrl, limit, close } }) => {
   try {
+    if (close) { // a close-up file: its bytes, or where it is
+      const bytes = typeof close === 'string' ? await inflated(close) : await unpacked(close);
+      if (!isClose(bytes)) throw new Error('not a close-up file'); // a dev server answers a missing file with index.html
+      const pack = parseClose(bytes);
+      pack.bytes = bytes.length;
+      self.postMessage({ pack }, [...new Set(Object.values(pack).flat().filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer))]);
+      return;
+    }
     if (valuesUrl) { // one message for each value: the main thread takes them in between frames
       for (const bytes of packsOf(await inflated(valuesUrl))) {
         const { meta, arrays } = decodePack(bytes), value = decodeValues({ tree: meta.tree, arrays });

@@ -23,6 +23,8 @@
 // wing span of 1.4 m, house sparrow 0.15 m, grey squirrel 0.25 m and as much tail.
 // Local axes: x right, y up, f forward (world forward is (-sin h, -cos h), as everywhere here).
 
+import { atOnce } from './baked.js';
+import { cue } from './sound-cue.js';
 import { landY } from './land.js';
 import { WATER_LOW } from './streets/water-light.js';
 import * as THREE from 'three';
@@ -877,13 +879,14 @@ function groundAround(data, cx, cz, R) {
 }
 
 /** A flock's patch: a grid of the cells it may stand on, all connected, round (x, z). */
-function buildPatch(sp, x, z, R, env) {
+function* buildPatch(sp, x, z, R, env) {
   const { data, collision, avoid, trees } = env;
   const cell = R > 11 ? 0.8 : 0.5, n = Math.ceil((2 * R) / cell), x0 = x - (n * cell) / 2, z0 = z - (n * cell) / 2;
   const at = groundAround(data, x, z, R + 1), water = sp.water, okKind = sp.ground, r = sp.room;
   const cells = new Uint8Array(n * n), rough = new Uint8Array(n * n);
   const tr = trees.filter((t) => hyp(t.x - x, t.z - z) < R + 2), av = avoid.filter((a) => hyp(a.x - x, a.z - z) < R + 3);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    if (!i) yield;
     const px = x0 + (i + 0.5) * cell, pz = z0 + (j + 0.5) * cell;
     if (hyp(px - x, pz - z) > R) continue;
     if (!okKind.includes(at(px, pz))) continue;
@@ -936,7 +939,9 @@ const AFLOAT = 0.275;                           // m a floating goose sits lower
 
 const CH = 10; // eased pose channels: head f, y, pitch, neck angle, yaw, body pitch, wings open, tail fan, legs tucked, drop
 
-export function createBirds(ctx, extra = {}) {
+export const createBirds = (ctx, extra) => atOnce(birdSteps(ctx, extra));
+/** The same, for inSteps() (src/baked.js). */
+export function* birdSteps(ctx, extra = {}) {
   const t0 = performance.now();
   const data = ctx.ground.data, collision = ctx.collision, places = extra.places ?? null;
   const groundY = (x, z) => { const low = ctx.surface?.surfaceY?.(x, z) ?? 0; return ctx.decks ? ctx.decks.standY(x, z, low) : low; }; // the one place a ground height comes from
@@ -962,7 +967,7 @@ export function createBirds(ctx, extra = {}) {
     const way = how === 'swim' ? SWIM : WAYS[kind];
     const site = { kind, x, z, R, way, soar: how === 'soar', swim: how === 'swim', first: total, count, fx: x, fz: z, timer: 0, near: 0, on: false, vis: false, ax: x, az: z, ar: 5, p: null };
     if (!site.soar) {
-      site.p = buildPatch(way, x, z, R, env);
+      site.p = yield* buildPatch(way, x, z, R, env);
       site.crowns = trees.filter((t) => hyp(t.x - x, t.z - z) < R + 16 + t.wide);
       if (site.p.list.length < 12) { console.warn(`[birds] no room at ${x}, ${z}`); continue; }
       // the open air to circle in: the roomiest spot near by
@@ -1105,7 +1110,7 @@ export function createBirds(ctx, extra = {}) {
   }
 
   function takeOff(i, s) {
-    state[i] = S.fly; age[i] = 0; left[i] = (s.kind === SPARROW ? 0.5 : 3.2) + rnd() * (s.kind === SPARROW ? 0.8 : 3.5);
+    cue(s.kind === SPARROW ? 'sparrows' : 'wings', px[i], pz[i]); state[i] = S.fly; age[i] = 0; left[i] = (s.kind === SPARROW ? 0.5 : 3.2) + rnd() * (s.kind === SPARROW ? 0.8 : 3.5);
     const a = Math.atan2(threat.dz, threat.dx) + (rnd() - 0.5) * 1.9, v = 1.6 + rnd() * 1.4;
     vx[i] = Math.cos(a) * v; vz[i] = Math.sin(a) * v; vy[i] = 1.6 + rnd() * 1.2;
     spare[i] = (rnd() - 0.5) * 2.2; // where in the flock it flies
@@ -1170,7 +1175,7 @@ export function createBirds(ctx, extra = {}) {
     if (lvl > 0 && !s.swim) {
       if (kind === GOOSE) {
         const d = threat.gap;
-        if (d < 1.8 && state[i] !== S.hiss && rand[i] > 0.35) { state[i] = S.hiss; left[i] = 1.6 + rnd() * 1.5; }
+        if (d < 1.8 && state[i] !== S.hiss && rand[i] > 0.35) { cue('goose', px[i], pz[i]); state[i] = S.hiss; left[i] = 1.6 + rnd() * 1.5; }
         else if (state[i] !== S.hiss && (state[i] !== S.walk || spare[i] !== 1)) { fleeTo(i, s, 5); speedWant[i] = 0.5 + 0.25 * rand[i]; spare[i] = 1; }
       } else if (kind === SQUIRREL) { if (spare[i] !== 1) { toTree(i, s); } }
       else if (state[i] !== S.walk || spare[i] !== 1) { fleeTo(i, s, 2.5); speedWant[i] = W.walk[1] * 1.35; spare[i] = 1; }
@@ -1223,7 +1228,7 @@ export function createBirds(ctx, extra = {}) {
   }
   function startClimb(i, s) {
     const t = s.p.trees[tree[i]], dx = px[i] - t.x, dz = pz[i] - t.z;
-    state[i] = S.climb; age[i] = 0; left[i] = 9 + rnd() * 12; vy[i] = 0; look[i] = Math.atan2(dz, dx); lookT[i] = 1;
+    cue('squirrel', px[i], pz[i]); state[i] = S.climb; age[i] = 0; left[i] = 9 + rnd() * 12; vy[i] = 0; look[i] = Math.atan2(dz, dx); lookT[i] = 1;
   }
   function climbTree(i, s, dt, lvl) {
     const t = s.p.trees[tree[i]], top = Math.max(1.8, t.h * 0.85); age[i] += dt;

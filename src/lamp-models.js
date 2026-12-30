@@ -154,8 +154,7 @@ export async function createLampPosts(list, culling) {
     await breathe();
     parts.push({ geometry: merge(cell, 0), kind: 'lamp-post', far: LAMP_POSTS.nearFar }, { geometry: merge(cell, 1), kind: 'lamp-post-far', near: LAMP_POSTS.nearFar, far: LAMP_POSTS.far });
   }
-  await breathe();
-  const batch = new ChunkedBatch(parts, new THREE.MeshLambertMaterial({ vertexColors: true, map: streetPrints() }), 'lamp-posts', { facing: true, small: true });
+  const batch = await ChunkedBatch.make(parts, new THREE.MeshLambertMaterial({ vertexColors: true, map: streetPrints() }), 'lamp-posts', { facing: true, small: true, weld: true });
   batch.castShadow = false;
   batch.name = 'citylights-posts';
   const bands = culling?.tunables?.bands;

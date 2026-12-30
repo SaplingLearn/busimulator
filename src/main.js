@@ -1,8 +1,11 @@
 // Scene setup, the low-resolution render pass, the frame loop and the on-screen stats.
+import './file-names.js'; // first: what a file is called in the built game
+import { gone as missing, playingNow } from './updated.js';
 import * as THREE from 'three';
+import { changeShaderLevel, levelOf, setShaderLevel } from './shader-level.js'; // before everything that makes a material
 import { toWorld } from './frame.js';
 import { loadBuildings } from './buildings.js';
-import { setSurfaceQuality } from './building-surface.js';
+import { surfaceUniforms } from './building-surface.js';
 import { bindLookSky, lookUniforms, setLookQuality, softSun, toneBlit } from './look.js';
 import { createPicture } from './picture.js';
 import { createWeather } from './weather.js';
@@ -11,14 +14,18 @@ import { bindGlassSky, loadRooms } from './building-glass.js';
 import { setMaxTextureSize } from './atlas.js';
 import { warmUp } from './warm-up.js';
 import { loadProps } from './props.js';
+import { personGeometry } from './character.js';
 import { loadCollision } from './collision.js';
 import { createPlayer } from './player.js';
 import { createCheat } from './cheat.js';
 import { transitClock } from './transit.js';
 import { startFirst, startRest } from './world-start.js';
-import { setBreath } from './baked.js';
+import { breathe, inSteps, setBreath } from './baked.js';
 import { createLoading } from './loading.js';
+import './ui.css'; // docs/ui.md
 import { createMenu } from './menu.js';
+import { createSoundSettings } from './sound-settings.js';
+import { cameBack, comeBack, keptIndices, letGo, letGoPixels, letGoSteps, watchUploads } from './let-go.js';
 import { createPassport } from './passport.js';
 import { createPassportBook } from './passport-book.js';
 import { createOverview } from './overview.js';
@@ -29,8 +36,10 @@ import { createSteady } from './steady.js';
 import { standInForMultiDraw } from './multi-draw.js';
 import { readBaked } from './world-pack.js';
 import { createClock } from './clock.js';
-import { defaultQuality, oneLower } from './default-quality.js';
+import { createFirstDraw } from './first-draw.js';
+import { chipOf, graphicsNote, oneLower, startQuality } from './default-quality.js';
 import { askShadows, createDayNight } from './daynight.js';
+import { setLean } from './lean.js';
 import { createCulling } from './culling.js';
 import { createObstacles, KIND } from './obstacles.js';
 import { createInteriors } from './interiors.js';
@@ -57,7 +66,12 @@ const MAX_CANVAS_DPR = 2;
 //               and drawn (setShare in src/traffic-sim.js and src/people-sim.js). Buses, trains and double-parked
 //               vans stay, and the stops keep their people. Parked cars and birds are not cut: 10,000 of 370,000
 //               triangles and 0.1 ms, and 0.05 ms
-//   shadowMap   sun / moon shadow map size, texels, over the same 260 m box (src/daynight.js)
+//   budget      triangles of a whole frame that the trees and the finest detail are fitted into (SHARE in src/trees/forest.js; none: its own)
+//   reach       the finest detail keeps at least this share of its distances (none: REACH.least)
+//   lean        how far small things, finer bodies and shadows go where the picture is smaller (src/lean.js; none: as far as ever)
+//   shadowHalf  half the side of the square round the player that has shadows, m (none: 130)
+//   shadowStill the shadows of what stands still are kept from frame to frame (STILL in src/daynight.js; ?still=0 without)
+//   shadowMap   sun / moon shadow map size, texels, over that square (src/daynight.js)
 //   shadowEvery   the shadow map is drawn again every so many frames (src/daynight.js), and at once when the camera
 //               turns or jumps, the hour changes or the map is new. Not 3: at 30 frames a second the player's own
 //               shadow then slips 20 cm off the feet (40 cm running) and back ten times a second; with 2 it is half that
@@ -68,14 +82,14 @@ const MAX_CANVAS_DPR = 2;
 // Low draws the 420,000 px of the game before there were presets. See the measurements in the facade pass
 // report: the detail tier costs triangles, not draw calls (2 more), and the pixel cap costs fill.
 export const QUALITY = {
-  low: { pixels: 420_000, samples: 4, detailFar: 90, closeFar: 25, streetFar: 25, traffic: 0.5, people: 0.5, shadowMap: 2048, shadowEvery: 2, ao: 0, bloom: false, air: 0, finish: false, softSun: 0 },
-  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, closeFar: 35, streetFar: 35, traffic: 0.7, people: 0.7, shadowMap: 2048, shadowEvery: 2, ao: 1, bloom: true, air: 1, finish: true, softSun: 1 },
+  low: { pixels: 420_000, samples: 4, budget: 180_000, reach: 0.7, detailFar: 65, closeFar: 20, streetFar: 18, lean: { small: 0.45, near: 0.45, cast: 45, shadowView: 160, castFar: 220, smallCast: false, hideRange: 1500, loose: 0.5 }, shadowHalf: 90, shadowStill: true, traffic: 0.5, people: 0.5, shadowMap: 1280, shadowEvery: 2, ao: 0, bloom: false, air: 0, finish: false, softSun: 0 },
+  medium: { pixels: 1_000_000, samples: 4, budget: 300_000, detailFar: 105, closeFar: 35, streetFar: 30, lean: { small: 0.7, near: 0.7, cast: 80, shadowView: 260, castFar: 350, smallCast: false, hideRange: 1500, loose: 0.35 }, shadowHalf: 130, shadowStill: true, traffic: 0.7, people: 0.7, shadowMap: 2048, shadowEvery: 2, ao: 1, bloom: true, air: 1, finish: true, softSun: 1 },
   high: { pixels: 2_100_000, samples: 4, detailFar: 150, closeFar: 50, streetFar: 40, traffic: 1, people: 1, shadowMap: 4096, shadowEvery: 1, ao: 2, bloom: true, air: 2, finish: true, softSun: 2 },
   ultra: { pixels: Infinity, samples: 2, detailFar: 240, closeFar: 80, streetFar: 60, traffic: 1, people: 1, shadowMap: 4096, shadowEvery: 1, ao: 2, bloom: true, air: 2, finish: true, softSun: 2, lens: true },
 };
 const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
 const QUALITY_KEY = 'KeyQ';
-const QUALITY_STORAGE_KEY = 'busimulator.quality', QUALITY_LOWERED_KEY = 'busimulator.quality.lowered'; // the second: after a lost context
+const QUALITY_STORAGE_KEY = 'busimulator.quality', QUALITY_LOWERED_KEY = 'busimulator.quality.lowered', QUALITY_CHIP_KEY = 'busimulator.quality.chip'; // the second: after a lost context; the third: what drew when the player chose
 // Automatic step down (only while the player has not chosen a preset, and never in a fixed ?view):
 // one preset lower when the average frame time stays above AUTO_MS for AUTO_WINDOWS half-second
 // windows in a row. Nothing counts before the player is in, nor the first AUTO_SETTLE windows after that or a change.
@@ -94,12 +108,14 @@ const params = new URLSearchParams(location.search);
 // listener for keys comes before everybody else's. A picture, a measurement or a debug view needs no click.
 const unasked = ['view', 't', 'bench', 'debug'].some((k) => params.has(k));
 const menu = unasked ? null : createMenu(params);
+const soundSettings = unasked ? null : createSoundSettings();
 const screen = createLoading({
   canvas, auto: unasked,
   ahead: params.has('streetsFile') ? [] : ['models/streets-close.bin'], // by far the biggest, and asked for last
 });
 const stage = (name) => { mark(name); screen.done(name); };
 
+watchUploads();
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.info.autoReset = false;
 standInForMultiDraw(renderer);
@@ -118,22 +134,26 @@ function gpuName() {
   } catch { return ''; }
 }
 const urlQuality = QUALITY[params.get('quality')] ? params.get('quality') : null;
-const savedQuality = QUALITY[store.get()] ? store.get() : null;
+const gpu = gpuName(), begin = startQuality({
+  saved: QUALITY[store.get()] ? store.get() : null, savedChip: store.get(QUALITY_CHIP_KEY),
+  gpu, fine: globalThis.matchMedia?.('(pointer: fine)').matches ?? true, mobile: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent ?? ''),
+  cores: navigator.hardwareConcurrency ?? 4, memory: navigator.deviceMemory ?? 8, lowered: store.get(QUALITY_LOWERED_KEY),
+});
 const quality = {
-  name: urlQuality ?? savedQuality ?? defaultQuality({
-    gpu: gpuName(), fine: globalThis.matchMedia?.('(pointer: fine)').matches ?? true, mobile: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent ?? ''),
-    cores: navigator.hardwareConcurrency ?? 4, memory: navigator.deviceMemory ?? 8, lowered: store.get(QUALITY_LOWERED_KEY),
-  }),
-  source: urlQuality ? 'url' : savedQuality ? 'saved' : 'auto',
+  name: urlQuality ?? begin.name,
+  source: urlQuality ? 'url' : begin.source,
+  graphics: graphicsNote({ gpu, system: navigator.userAgent ?? '', left: urlQuality ? null : begin.left }), // for the settings page
   pixelOverride: Number(params.get('pixels')) > 0 ? Math.max(50_000, Number(params.get('pixels'))) : 0,
   note: '',             // last automatic change, for F3
   slow: 0, settle: AUTO_SETTLE,
   get preset() { return QUALITY[this.name]; },
   get pixels() { return this.pixelOverride || this.preset.pixels; },
 };
+setShaderLevel(levelOf(quality.name)); // before the first shader is asked for
 // Less is drawn while pictures come unevenly (src/steady.js), whatever the preset: ?steady=0 leaves that out.
+const STEADY_KEY = `busimulator.steady.${chipOf(gpu)}.`; // + preset: where src/steady.js ended last time
 const steady = Number(params.get('fps') ?? 60) > 0 && !params.has('bench') && params.get('steady') !== '0'
-  ? createSteady({ most: Number(params.get('fps') ?? 60), halve: () => quality.source !== 'auto' || quality.name === 'low' }) : null;
+  ? createSteady({ most: Number(params.get('fps') ?? 60), halve: () => quality.source !== 'auto' || quality.name === 'low', from: (() => { try { return JSON.parse(store.get(STEADY_KEY + quality.name)); } catch { return null; } })() }) : null;
 // the automatic step down only runs when nobody chose: not with ?quality, a saved choice, ?pixels or ?view
 const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !params.get('view') && !params.get('inside');
 // the graphics driver gave up (play.html says so to the player): the next start is easier on it, unless the player chose a preset
@@ -190,7 +210,7 @@ resize();
 // does without those: whoever takes it waits for what he needs.
 const whole = params.has('view') || params.has('t');
 let loading = true, playing = false;
-setBreath(screen.breath); // long work lets the loading screen be drawn
+setBreath(screen.breath, screen.asked); // long work lets the loading screen be drawn
 
 // ---- Systems ---------------------------------------------------------------------------------
 // Everything that lives in the world gets the same context. See docs/plan-life-and-light.md.
@@ -217,7 +237,9 @@ const weather = ctx.weather = createWeather(ctx);
 const props = loadProps();
 props.catch(() => {}); // reported where it is awaited
 const later = readBaked('later'); // asked for at once: nobody walks before all of it is there, and it takes a worker a second to unpack
-const first = startFirst(ctx, { buildings: loadBuildings, collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
+const closeLate = !unasked && quality.name === 'low'; // walls close up (5 MB, drawn 25 m far): after Play, see nearWalls()
+if (closeLate) screen.later('models/buildings-charles-river-close.bin');
+const first = startFirst(ctx, { buildings: () => loadBuildings(undefined, { closeLate }), collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
 let relief = null; // (the skin of the street close up, 22 MB: only for who sees it)
 function needRelief() { if (!relief && quality.name !== 'low' && quality.name !== 'medium') lookUniforms.lookRelief.value = relief = growRelief(renderer); }
 function growSurfaces() { // the surfaces of the street, made by the graphics card: no files
@@ -226,7 +248,8 @@ function growSurfaces() { // the surfaces of the street, made by the graphics ca
   needRelief();
 }
 growSurfaces();
-canvas.addEventListener('webglcontextrestored', () => { relief = null; growSurfaces(); dayNight.clouds.again(); systems.forest?.again(); }); // what is drawn only once was on the card alone, and is gone with it
+let gone = false; // the arrays of the fixed world (src/let-go.js)
+canvas.addEventListener('webglcontextrestored', () => { if (gone) { if (!comeBack(ctx.player)) document.getElementById('lost').dataset.stay = ''; return; } relief = null; growSurfaces(); dayNight.clouds.again(); systems.forest?.again(); }); // what is drawn only once was on the card alone, and is gone with it
 const cooledDown = warmUp(renderer, camera, scene, target);
 picture.ask(); ao.ask();
 renderer.setRenderTarget(null);
@@ -237,10 +260,13 @@ const { buildings, ground, collision } = ctx;
 stage('world-files');
 
 if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
+for (const lod of [0, 1]) { personGeometry(lod); await screen.breath(); } // (kept: the player's body is made of them)
 const player = ctx.player = createPlayer({ scene, camera, domElement: canvas, collision });
 createCheat({ player });
 player.setBodies((x, z, r) => ctx.obstacles.blocked(x, z, r, KIND.player, player.position.y) >= 0); // (no parked bike is rolled out into a car)
 player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
+/** What the menu's "Progress" opens; returns what is open: { isOpen }. */
+function openProgress() { book.open(); return book; }
 // what the player collects on the campus, and the book that shows it (B). A picture with a fixed camera has neither and keeps nothing.
 const passport = ctx.passport = createPassport({ clock: ctx.clock, events: EVENTS, storage: unasked ? null : undefined });
 const book = unasked ? null : createPassportBook({ passport, player, clock: ctx.clock, errands: ERRANDS, ready: () => playing });
@@ -257,16 +283,19 @@ const overview = unasked ? null : createOverview({ ctx, systems, passport, event
  * What a late system puts into the scene waits outside it until the system is whole; its shaders are asked for (the
  * driver makes them beside the work that goes on here), then it joins.
  */
-const waiting = [], shaders = [];
+const waiting = [];
+const firstDraw = whole ? null : createFirstDraw(renderer, target); // src/first-draw.js: every shader once, before the player is in
 function askShaders(o) {
   const was = renderer.getRenderTarget();
   renderer.setRenderTarget(target); // the program depends on where it draws
-  shaders.push(renderer.compileAsync(o, camera, scene), askShadows(renderer, o, camera, scene));
+  for (const p of [renderer.compileAsync(o, camera, scene), askShadows(renderer, o, camera, scene)]) p.catch(() => {}); // (when they are ready: src/first-draw.js)
   renderer.setRenderTarget(was);
+  firstDraw?.(); // beside the work here
 }
 askShaders(player.object); askShaders(ground.group); askShaders(buildings.group);
 async function join(name, system = null) {
   for (const o of waiting.splice(0)) {
+    await breathe();
     keepAmbientAlpha(o); // blended materials leave the target's alpha to the ambient occlusion
     askShaders(o);
     THREE.Scene.prototype.add.call(scene, o);
@@ -276,20 +305,30 @@ async function join(name, system = null) {
   await screen.breath();
 }
 
+let inside = null; // the promise of the nearest one
+/** The insides of the buildings (docs/plan-interiors.md). Once. */
+function startInteriors() {
+  if (systems.interiors) return;
+  systems.interiors = createInteriors(ctx, () => target, () => systems.happenings?.say, () => !playing || !!overview?.isOpen || !!book?.isOpen);
+  systems.encounters?.meet(systems.interiors);
+  if (!whole) inside = systems.interiors.prepare(60);
+}
 /** The second part of the start: see above. */
 async function theRest() {
   const rooms = loadRooms(); // the furniture behind the windows
   scene.add = (...objects) => { waiting.push(...objects); return scene; };
   await later;
   stage('later-files');
-  for await (const [name, system] of startRest(ctx)) await join(name, system);
+  for await (const [name, system] of startRest(ctx)) {
+    await join(name, system);
+    if (name === 'encounters' && !params.has('inside')) startInteriors(); // the nearest inside is made in its worker beside the rest
+  }
   await join('street-solids');
-  setBreath(null);
   delete scene.add; // three.js's own again
   keepAmbientAlpha(scene);
   askShaders(scene); // whatever has changed since it joined
   await rooms;
-  await Promise.race([Promise.all(shaders), patience(SETTLE.most)]); // (one that is not ready is waited for when it is drawn)
+  await firstDraw?.(screen.part);
   stage('shaders');
 }
 
@@ -298,31 +337,50 @@ async function theRest() {
  * sent to the graphics card) before the player looks there; then until the streets are full and the close tiers near him
  * are in. most: s that this may take; the worker of traffic and people has its own limit (src/life.js).
  */
-const SETTLE = { turns: 6, still: 3, most: 20 };
+const SETTLE = { turns: 6, still: 3, most: 20 }; // (the player waits already: no more turns than the lens needs, and one still picture)
 /**
  * The first picture of everything would send 300 MB to the graphics card at once, a second in which nothing answers. So
  * the big meshes stay out of the pictures behind the loading screen until it is their turn, some MB at each picture.
  */
-const SEND = 40e6, NOWHERE = 1 << 30; // bytes at a time; a layer that no camera sees
+const SEND = { first: 12e6, least: 6e6, most: 80e6, quick: 30, slow: 80, asked: 220, mesh: 2e5 }, NOWHERE = 1 << 30; // bytes at a time (more after a picture that took less than `quick` ms, less after one over `slow`); asked: ms for a picture once Play is pressed (each costs a whole drawing of the streets besides, so then few and large ones); what a mesh counts for besides its own; a layer that no camera sees
 function holdBack() {
   const queue = [];
   scene.traverse((o) => {
     if (!o.isMesh || o.layers.mask !== 1) return;
     let bytes = o.geometry.index?.array?.byteLength ?? 0;
     for (const a of Object.values(o.geometry.attributes)) bytes += (a.array ?? a.data?.array)?.byteLength ?? 0;
-    if (bytes > 1e6) { queue.push([o, bytes]); o.layers.mask = NOWHERE; }
+    queue.push([o, bytes + SEND.mesh]); o.layers.mask = NOWHERE; // (the first picture of a small one takes time too: its shader's places are looked up)
   });
-  return () => { let sum = 0; while (queue.length && sum < SEND) { const [o, bytes] = queue.shift(); o.layers.mask = 1; sum += bytes; } return queue.length > 0; };
+  const pictures = new Set(), look = (v) => { if (v?.isTexture && v.image && !v.isRenderTargetTexture) pictures.add(v); };
+  scene.traverse((o) => { for (const m of [o.material ?? []].flat()) { for (const v of Object.values(m)) look(v); for (const u of Object.values(m.uniforms ?? {})) look(u?.value); } });
+  let piece = SEND.first, before = 0;
+  return () => {
+    const now = performance.now(), took = now - before; before = now;
+    if (screen.asked()) piece = Math.min(SEND.most * 2, Math.max(SEND.first * 2, piece * Math.min(3, Math.max(0.5, SEND.asked / took))));
+    else piece = took < SEND.quick ? Math.min(SEND.most, piece * 1.6) : took > SEND.slow ? Math.max(SEND.least, piece / 2) : piece; // as much as this computer takes at once
+    let sum = 0;
+    for (const t of pictures) { if (sum >= piece) break; pictures.delete(t); renderer.initTexture(t); const { width = 1, height = 1, depth = 1 } = t.image; sum += width * height * (depth || 1) * 4; }
+    while (queue.length && sum < piece) { const [o, bytes] = queue.shift(); o.layers.mask = 1; sum += bytes; }
+    return queue.length + pictures.size > 0;
+  };
 }
 const patience = (s) => new Promise((ok) => { setTimeout(ok, s * 1000); });
 let turn = 0, drawn = null;
 const nextPicture = () => new Promise((ok) => { drawn = ok; });
 async function settle() {
-  while (more()) await nextPicture();
-  for (let i = 1; i < SETTLE.turns; i++) { turn = (i * 2 * Math.PI) / SETTLE.turns; await nextPicture(); }
-  turn = 0;
+  ctx.settling = true; // what comes near him is set up one after the other (src/happenings/index.js), the close tiers too: not all of it in the first picture
+  const tiers = [buildings.close, systems.streets?.tier].filter(Boolean), usual = tiers.map((t) => [t.tune.budgetMs, t.tune.budgetQuads]);
+  for (const t of tiers) { t.last.setFromMatrixPosition(camera.matrixWorld); t.tune.budgetMs = 8; t.tune.budgetQuads = 40_000; }
+  const picture = async () => { firstDraw(); await nextPicture(); }; // (shaders that only now came up are drawn with beside the pictures)
+  while (more()) await picture();
+  dayNight.stillAgain(); mark('sent');
+  const wide = 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), turns = screen.asked() ? Math.min(SETTLE.turns, Math.max(3, Math.ceil((2 * Math.PI) / (wide * 0.95)))) : SETTLE.turns;
+  for (let i = 1; i < turns; i++) { turn = (i * 2 * Math.PI) / turns; await picture(); }
+  turn = 0; mark('looked-round');
   const end = performance.now() + SETTLE.most * 1000, coming = () => (buildings.close?.numbers.waiting ?? 0) + (systems.streets?.tier.numbers.waiting ?? 0) > 0;
-  for (let still = 0; still < SETTLE.still;) { await nextPicture(); still = ctx.life?.empty || (coming() && performance.now() < end) ? 0 : still + 1; }
+  for (let still = 0; still < (screen.asked() ? 1 : SETTLE.still);) { await picture(); still = ctx.life?.empty || (coming() && performance.now() < end) ? 0 : still + 1; }
+  tiers.forEach((t, i) => { [t.tune.budgetMs, t.tune.budgetQuads] = usual[i]; });
+  ctx.settling = false;
 }
 
 // The parts of a preset that live in other systems: the two building bands and the shadow map.
@@ -351,40 +409,45 @@ function keepBudget() {
   if (rode !== !!systems.ride?.on) { rode = !rode; setReach(reach); }
   if (--reachIn > 0 || !systems.forest) return;
   const spare = systems.forest.spare;
-  if (spare < 0 && reach > REACH.least) setReach(Math.max(REACH.least, reach - REACH.step * Math.min(REACH.most, Math.ceil(-spare / REACH.each))));
+  const least = quality.preset.reach ?? REACH.least;
+  if (spare < 0 && reach > least) setReach(Math.max(least, reach - REACH.step * Math.min(REACH.most, Math.ceil(-spare / REACH.each))));
   else if (spare > REACH.again && reach < 1) setReach(Math.min(1, reach + REACH.step));
 }
 function applyQuality() {
   const q = quality.preset;
-  setSurfaceQuality(quality.name);
   setLookQuality(quality.name);
   needRelief();
-  systems.forest?.setQuality(quality.name);
+  systems.forest?.setQuality(quality.name, q.budget);
   systems.drift?.setQuality(quality.name);
   systems.traffic?.setShare?.(q.traffic); // (nobody vanishes or appears in view: the simulations see to it)
   systems.people?.setShare?.(q.people);
   if (keyLight) softSun(keyLight, q.softSun);
+  setLean(q.lean);
   setReach(1);
   if (keyLight && keyLight.shadow.mapSize.x !== q.shadowMap) {
     keyLight.shadow.mapSize.set(q.shadowMap, q.shadowMap);
     keyLight.shadow.map?.dispose(); // three.js makes a new one at the new size
     keyLight.shadow.map = null;
   }
-  dayNight.setShadowEvery(q.shadowEvery);
+  dayNight.setShadowReach(q.shadowHalf); dayNight.setShadowEvery(q.shadowEvery); dayNight.setShadowStill(q.shadowStill && params.get('still') !== '0');
   if (target && target.samples !== q.samples) resize();
 }
 /** Switch preset. explicit: the player chose it (remembered, and no more automatic changes). */
 function setQuality(name, explicit) {
   if (!QUALITY[name]) return;
   quality.name = name;
-  if (explicit) { quality.source = 'chosen'; store.set(name); }
+  if (explicit) { quality.source = 'chosen'; store.set(name); store.set(chipOf(gpu), QUALITY_CHIP_KEY); }
   quality.slow = 0; quality.settle = AUTO_SETTLE;
   steady?.reset(); if (steady) steady.changed = false;
   resize();
   applyQuality();
+  const compile = (o) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile(o, camera, scene); renderer.setRenderTarget(was); };
+  changeShaderLevel(levelOf(name), renderer, [[scene, compile], ...(systems.interiors?.shaderSteps() ?? [])]); // the pictures go on with the old ones until the driver has the new ones ready
 }
 /** Fewer or more pixels, details nearer or further: what src/steady.js decided. Before a picture, never after: resize() empties the canvas. */
 function keepSteady() { steady.changed = false; resize(); setReach(reach); }
+/** For the next start, when the page goes. */
+addEventListener('pagehide', () => { const f = playing && steady?.found; if (f) store.set(JSON.stringify(f), STEADY_KEY + quality.name); });
 applyQuality();
 const detailBatches = buildings.detail; // filled by startRest()
 /** Detail-tier triangles drawn in the camera pass this frame (for F3). */
@@ -492,6 +555,7 @@ function tick(now) {
   systems.ride?.update(dt); // needs the trains where they are; its riders are drawn with the people
   systems.traffic?.update(dt, ctx);
   systems.errands?.update(dt, ctx); // who goes along with the player, what he carries; drawn by the next line
+  systems.encounters?.update(dt, ctx);
   systems.happenings?.update(dt, ctx); // before the people: its own are drawn with them
   systems.people?.setGlass?.(systems.interiors?.mode === 'inside' || !!systems.ride?.on); // from a room the street's people are seen through panes
   systems.people?.update(dt, ctx);
@@ -511,6 +575,7 @@ function tick(now) {
   systems.streetFurniture?.update(dt, ctx);
   systems.parkedBikes?.update(dt, ctx);
   systems.birds?.update(dt, ctx);
+  systems.sound?.update(dt); // last: it listens to all the others
 
   bench?.beforeDraw();
   renderer.info.reset();
@@ -565,19 +630,45 @@ function autoStep() {
 window.__sim = { get interiors() { return systems.interiors; }, steady, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, passport, book, overview, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
 menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality, setQuality, camera, moved: () => ctx.focus.copy(player.position) }); // what was chosen meanwhile is done before the streets fill
+{ // where the player stood when the graphics were taken away
+  const back = cameBack();
+  if (back) { const free = collision.forPlayer.findFree(back.x, back.z, player.radius); player.teleport(free.x, free.z, back.yaw); }
+}
+/** The walls' close-up parts, where they were not worth waiting for: read in small pieces between the pictures. */
+async function nearWalls() {
+  setBreath(() => new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); }));
+  try { await buildings.loadClose(); } finally { setBreath(null); }
+  if (!buildings.close) return;
+  culling.api.manage(buildings.close); setReach(reach);
+  buildings.close.last.setFromMatrixPosition(camera.matrixWorld); buildings.close.tune.rushMs = 5; // (not all that is near in one picture)
+}
 await theRest();
-systems.interiors = createInteriors(ctx, () => target, () => systems.happenings?.say, () => !playing || !!overview?.isOpen || !!book?.isOpen); // the insides of the buildings: docs/plan-interiors.md
+startInteriors();
 await systems.interiors.ready; // ?inside=
+gone = true;
+{ // the far side of the river reads the houses once more when it is first seen (survey() in src/streets/skyline.js): they stay until then
+  const houses = new Set([...buildings.group.children.filter((b) => !buildings.detail.includes(b)), ctx.beyond?.town, ctx.cityLights?.group.getObjectByName('citylights-windows')]);
+  const spared = await inSteps(letGoSteps(scene, (o) => houses.has(o)));
+  setBreath(null);
+  ctx.surveyed = () => { for (const o of houses) if (o) letGo(o); };
+  console.info(`[let-go] ${(spared / 1e6).toFixed(0)} MB of the world stay on the graphics card alone${keptIndices ? `, ${(keptIndices / 1e6).toFixed(0)} MB of indices here too` : ''}`);
+}
 const more = whole ? null : holdBack();
-if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); }
+if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); mark('streets-full'); await inside; mark('inside'); await firstDraw(); }
 menu?.settled();
+letGoPixels(renderer, [buildings.materials?.atlas?.map, surfaceUniforms.surfMask.value, lookUniforms.lookLamps.value]); // (lookField is read by the leaves in the wind: src/drift.js)
 loading = false;
 stage('settled');
 mark('complete');
 await screen.ready(); // until the player comes in
 mark('ready');
 playing = true;
-menu?.leave(); menu?.play(); // his view goes over to the usual one; from now on the menu opens over the running game
+playingNow(() => { if (!comeBack(ctx.player, true)) location.reload(); });
+if (!view && !params.has('t')) for (const t of [buildings.close, systems.streets?.tier]) if (t) t.tune.rushMs = 5; // a jump from now on is caught up with bit by bit
+if (buildings.loadClose) setTimeout(nearWalls, 4000);
+menu?.leave(); menu?.play({ openProgress, openMap: () => { overview.open(); return overview; } }); // his view goes over to the usual one; from now on the menu opens over the running game
+const soundFile = () => import('./sound.js');
+if (soundSettings) soundFile().catch(() => patience(5).then(soundFile)).catch((e) => { missing('sound.js'); throw e; }).then(({ createSound }) => { systems.sound = createSound(ctx, { systems, settings: soundSettings, book, overview }); }).catch(() => {}); // comes by itself, or not at all
 acc = n = 0; quality.slow = 0; quality.settle = AUTO_SETTLE; // slow pictures of the start say nothing about the game
 if (whole) { last = performance.now(); requestAnimationFrame(tick); }
 if (params.has('bench')) startBench();

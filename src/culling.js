@@ -51,6 +51,7 @@ import { DETAIL_FAR } from './buildings.js';
 import { CLOSE, CLOSE_FAR } from './buildings-close.js';
 import { createOccluders, OCC } from './occlusion.js';
 import { beyond } from './world-edge.js';
+import { FLAT_THINGS, SMALL_THINGS, lean } from './lean.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // Distance bands per kind, metres from the camera to the nearest point of a cell's box. The day
@@ -112,9 +113,12 @@ export async function createCulling(ctx) {
 
   // per-instance state, flattened over every batch; rebuilt when a system created later hands
   // its own batches over (api.manage)
-  let total = 0, never, band, hiddenRun, occludedNow, kindOf, kNear, kFar, kPad, wake, trisAll = 0;
+  const LATE = 8; let turn = 0;
+  let total = 0, never, band, hiddenRun, occludedNow, kindOf, kNear, kFar, kPad, wake, trisAll = 0, witness, asked, verdict, live, starts, lives, soonest;
   const kinds = [], defNear = [], defFar = [];
+  let listed = 0; // so many batches have been looked at part by part: what was found of them stays when others come
   function rebuild() {
+    const was = { never, kindOf };
     total = 0;
     for (const b of batches) { total += b.chunks.count; b.chunks.managed = true; b.chunks.camera = camera; }
     never = new Uint8Array(total);       // too far beyond the border: left out for good
@@ -126,12 +130,18 @@ export async function createCulling(ctx) {
     // Most of the 15,000 instances are far outside their band, and the camera has to travel a while before that
     // changes: `wake` says how far (on the scale of path[0]). Until then nothing about their distance is worked out
     wake = new Float64Array(total);
-    let s = 0;
-    trisAll = 0;
-    for (const b of batches) {
+    // and those that are inside it, batch by batch: all that a frame looks at until the first of the others wakes (`soonest`)
+    live = new Int32Array(total); starts = new Int32Array(batches.length); lives = new Int32Array(batches.length); soonest = new Float64Array(batches.length).fill(-1);
+    asked = new Int32Array(total); verdict = new Uint8Array(total); // for which buffer (occ.epoch) it was asked whether a part is hidden, and what the answer was
+    witness = new Uint8Array(total);     // which of a part's sub-boxes was in sight
+    if (listed) { never.set(was.never); kindOf.set(was.kindOf); }
+    let s = 0, k = -1;
+    for (const [bi, b] of batches.entries()) {
       const ch = b.chunks;
+      starts[bi] = s; ch.bands++;
+      if (bi < listed) { s += ch.count; continue; }
       for (let i = 0; i < ch.count; i++, s++) {
-        let k = kinds.findIndex((q, j) => q === ch.kind[i] && defNear[j] === ch.near[i] && defFar[j] === ch.far[i]); // parts of one kind may have bands of their own
+        if (k < 0 || kinds[k] !== ch.kind[i] || defNear[k] !== ch.near[i] || defFar[k] !== ch.far[i]) k = kinds.findIndex((q, j) => q === ch.kind[i] && defNear[j] === ch.near[i] && defFar[j] === ch.far[i]); // parts of one kind may have bands of their own
         if (k < 0) { k = kinds.length; kinds.push(ch.kind[i]); defNear.push(ch.near[i]); defFar.push(ch.far[i]); }
         kindOf[s] = k;
         const lim = T.outside[ch.kind[i]], o = i * 6;
@@ -139,6 +149,7 @@ export async function createCulling(ctx) {
         if (!(ch.near[i] > 0)) trisAll += ch.tris[i];
       }
     }
+    listed = batches.length;
     kNear = new Float64Array(kinds.length); kFar = new Float64Array(kinds.length);
     kPad = new Float64Array(kinds.length); // over 0: no hysteresis, drawn to far + pad
     inited = false;
@@ -193,6 +204,7 @@ export async function createCulling(ctx) {
     return eq;
   }
 
+  let leanSet = 0;
   function update(dt, c = ctx) {
     if (frozen) return;
     const t0 = performance.now();
@@ -211,36 +223,41 @@ export async function createCulling(ctx) {
     const fog = c.scene?.fog;
     const fogFar = T.fogCull && fog && fog.isFog ? fog.far : Infinity;
     const noBands = T.bandsNeedFog && !fog;
-    let changed = fresh; // look at every instance anew
+    let changed = fresh || lean.set !== leanSet; leanSet = lean.set; // look at every instance anew
     for (let k = 0; k < kinds.length; k++) {
       const wasNear = kNear[k], wasFar = kFar[k];
       const o = T.bands[kinds[k]];
       const off = noBands && !(o && o.always);
       kNear[k] = off ? (defNear[k] > 0 ? Infinity : 0) : (o && o.near !== undefined ? o.near : defNear[k]);
       kPad[k] = o && o.pad !== undefined ? o.pad : 0;
+      const small = lean.small < 1 && SMALL_THINGS.test(kinds[k]) ? lean.small : 1; // (both ends: the two shapes of a pair still meet)
+      kNear[k] *= small;
       const up = o && o.high ? o.high * 4 * Math.max(0, Math.floor((cam.y - 3) / 4)) : 0; // in steps of 4 m: every change looks at all instances anew
-      kFar[k] = off ? Infinity : Math.min(o && o.far !== undefined ? o.far + kPad[k] + up : defFar[k], fogFar);
+      kFar[k] = off ? Infinity : Math.min(o && o.far !== undefined ? o.far * small + kPad[k] + up : defFar[k] * small, fogFar);
+      if (lean.small < 1 && !off && FLAT_THINGS[kinds[k]]) kFar[k] = Math.min(kFar[k], FLAT_THINGS[kinds[k]] * lean.small + 60 * 4 * Math.max(0, Math.floor((cam.y - 3) / 4)));
       if (kNear[k] !== wasNear || kFar[k] !== wasFar) changed = true;
     }
     const doOcc = T.occlusion && occ.enabled;
     // the same view as the last frames, and everything that was to be hidden after a few of them is: nothing to do
     if (sameView(doOcc) && !changed && !debugTint && !tinted) same++; else same = 0;
-    if (same > OCC.hideAfter + 1) { times[tn++ % times.length] = performance.now() - t0; return; }
+    if (same > OCC.hideAfter + LATE + 1) { times[tn++ % times.length] = performance.now() - t0; return; }
     if (doOcc) occ.update(camera, frustum);
-    const hideAfter = OCC.hideAfter;
+    const hideAfter = OCC.hideAfter, epoch = occ.epoch; turn++;
 
     N.fill(0);
     N[2] = trisAll;
-    let s = 0;
     for (let bi = 0; bi < batches.length; bi++) {
       const batch = batches[bi];
       if (batch.painter) batch.orderBackToFront(C[0], C[2]);
       const ch = batch.chunks;
       const bx = ch.box, tris = ch.tris, main = ch.main, shadow = ch.shadow, sub = ch.sub;
-      for (let i = 0; i < ch.count; i++, s++) {
+      const s0 = starts[bi], all = changed || !(path[0] < soonest[bi]), many = all ? ch.count : lives[bi];
+      let nLive = 0, first = Infinity, moved = false;
+      for (let q = 0; q < many; q++) {
+        const i = all ? q : live[s0 + q], s = s0 + i;
         if (never[s] === 1) continue;
         let inBand = band[s] === 1;
-        if (changed || !(path[0] < wake[s])) {
+        if (all && (changed || !(path[0] < wake[s]))) {
           const near = kNear[kindOf[s]], far = kFar[kindOf[s]], slack = kPad[kindOf[s]] > 0 ? 0 : h;
           // distance from the camera to the nearest point of the box (inlined: no boxed doubles)
           const o6 = i * 6;
@@ -251,19 +268,27 @@ export async function createCulling(ctx) {
           if (fresh || near === Infinity || slack === 0) inBand = d >= near && d < far;
           else if (inBand) inBand = !(d >= far + slack || d < near - slack);
           else inBand = d < far - slack && (near <= 0 || d >= near + slack); // no near edge: also when a jump of the camera lands in it
+          if (shadow[i] !== (inBand ? 1 : 0)) moved = true;
           band[s] = shadow[i] = inBand ? 1 : 0;
           // no box comes nearer, or gets farther away, by more than the camera travels
           const room = inBand ? Math.min(far + slack - d, near > 0 ? d - near + slack : Infinity) : d >= far - slack ? d - far + slack : near + slack - d;
           wake[s] = path[0] + room - SAFE;
-          if (!inBand) { main[i] = 0; occludedNow[s] = 0; hiddenRun[s] = 0; continue; }
-        } else if (!inBand) continue;
+          if (!inBand) { if (wake[s] < first) first = wake[s]; main[i] = 0; occludedNow[s] = 0; hiddenRun[s] = 0; continue; }
+        }
+        if (all) { if (wake[s] < first) first = wake[s]; if (!inBand) continue; live[s0 + nLive++] = i; }
 
         occludedNow[s] = 0;
         let vis = inFrustum(bx, i * 6);
         if (!vis) N[5] += tris[i];
         if (vis && doOcc) {
           // the whole box first (cheap, and settles far cells at once), then its tight sub-boxes
-          if (occ.boxHidden(bx, i * 6) || (sub !== null && occ.boxesHidden(sub, i * SUB * SUB * 6, SUB * SUB))) {
+          const o = i * SUB * SUB * 6;
+          // who was hidden is asked for every new buffer, who was seen within LATE pictures: drawn a little too long is no fault
+          if (asked[s] !== epoch && (verdict[s] === 1 || epoch - asked[s] > LATE || (turn + s) % LATE === 0)) {
+            asked[s] = epoch;
+            verdict[s] = !(sub !== null && occ.inSight(sub, o + witness[s] * 6)) && (occ.boxHidden(bx, i * 6) || (sub !== null && occ.boxesHidden(sub, o, SUB * SUB, witness, s))) ? 1 : 0;
+          }
+          if (verdict[s] === 1) {
             if (hiddenRun[s] < 255) hiddenRun[s]++;
             if (hiddenRun[s] >= hideAfter) {
               vis = false;
@@ -277,12 +302,13 @@ export async function createCulling(ctx) {
         main[i] = vis ? 1 : 0;
         if (vis && !occludedNow[s]) { N[0]++; N[1] += tris[i]; }
       }
+      if (all) { lives[bi] = nLive; soonest[bi] = first; if (moved) ch.bands++; }
     }
     inited = true;
 
     if (debugTint || tinted) {
       // instance colours (debug only): red where occlusion would hide the chunk
-      s = 0;
+      let s = 0;
       for (const batch of batches) {
         const ch = batch.chunks;
         if (!batch.order) { s += ch.count; continue; } // the close tier: no instance colours

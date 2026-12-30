@@ -9,6 +9,8 @@
 // busRoutes), so the post stands where the bus stops and people wait; the public list (records.busStops) says which have a
 // shelter, and gives the stops of the side streets that no bus of ours serves. No names, no lettering but BUS.
 
+import { atOnce } from './baked.js';
+
 /** The standard shelter (docs/streets/furniture.md 1.3): width READ, the rest ESTIMATE. The post, blank. */
 export const BUS_SHELTER = {
   L: 4.0, D: 1.45, H: 2.6, post: 0.045, roof: 0.2, over: 0.25, glass: [0.18, 2.12], // glass from .. to above the paving
@@ -25,7 +27,9 @@ function segD(px, pz, ax, az, bx, bz) {
   return Math.hypot(ax + dx * t - px, az + dz * t - pz);
 }
 
-export function busStopPlaces({ net, ground, surface, collision = null }) {
+export const busStopPlaces = (o) => atOnce(busStopSteps(o));
+/** The same, for inSteps() (src/baked.js). */
+export function* busStopSteps({ net, ground, surface, collision = null }) {
   const R = ground.records ?? null, out = [], recorded = R?.busStops ?? [], used = new Set();
   const inside = (x, z) => !ground.bounds || (x > ground.bounds.minX + 6 && x < ground.bounds.maxX - 6 && z > ground.bounds.minZ + 6 && z < ground.bounds.maxZ - 6);
   /** The kerb beside (x, z): its place and the direction n away from the road. want: the side the road must lie on. */
@@ -43,6 +47,7 @@ export function busStopPlaces({ net, ground, surface, collision = null }) {
   };
   for (const p of net.places) {
     if (p.kind !== 'bus-stop' || !inside(p.x, p.z)) continue;
+    yield;
     const right = [Math.cos(p.heading), -Math.sin(p.heading)], fwd = [-Math.sin(p.heading), -Math.cos(p.heading)];
     if (out.some((o) => Math.hypot(o.px - p.x, o.pz - p.z) < 3)) continue;
     let flags = null, best = MATCH;
@@ -76,7 +81,7 @@ export function busStopPlaces({ net, ground, surface, collision = null }) {
     for (const b of tracks) for (let i = 0; i + 3 < b.pts.length; i += 2) if (segD(o.x, o.z, b.pts[i], b.pts[i + 1], b.pts[i + 2], b.pts[i + 3]) < 26) bikes.push(b.pts.slice(i, i + 4));
     for (const e of W.edges) { const a = W.nodes[e.a], b = W.nodes[e.b]; if (segD(o.x, o.z, a.x, a.z, b.x, b.z) < 26) walks.push([a.x, a.z, b.x, b.z]); }
     let best = null;
-    for (let a = -1; a <= 18; a += 0.5) for (const z0 of [1.5, 1.2, 1.0, 0.8, 0.6, 0.45, 1.8, 2.2, 2.6, 3, 3.5, 4, 4.5, 5]) {
+    for (let a = -1; a <= 18; a += 0.5, yield) for (const z0 of [1.5, 1.2, 1.0, 0.8, 0.6, 0.45, 1.8, 2.2, 2.6, 3, 3.5, 4, 4.5, 5]) {
       const cx = o.kx + tx * (a + B.L / 2 + 0.6) + o.nx * (z0 + B.D / 2), cz = o.kz + tz * (a + B.L / 2 + 0.6) + o.nz * (z0 + B.D / 2);
       let ok = true, walk = 9;
       for (const u of [-1, -0.5, 0, 0.5, 1]) for (const v of [-1, 0, 1]) {

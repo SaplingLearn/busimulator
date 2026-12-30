@@ -22,6 +22,7 @@
 // They stand in groups by place and by the way they look (src/light-cells.js). Just before the picture is drawn each group that
 // is out of it, farther than T.drawDistance, turned away or hidden behind houses is left out; the rest is one multi-draw. No
 // allocation from picture to picture.
+import { breathe } from './baked.js';
 import * as THREE from 'three';
 import { ATLAS_BANDS, atlasLookupGlsl } from './atlas.js';
 import { SHEET, SHEET_BAND, SHEET_WAY, isHall, isShopfront, litRoom, paneNumber } from './glass-sheets.js';
@@ -29,7 +30,7 @@ import { GLASS_GLSL, GLASS_KEY, glassRow, glassUniforms, isGlassUnit } from './b
 import { isHallPane, surfaceRects, surfaceUniforms, wallNumbers } from './building-surface.js';
 import { hash01 } from './citylights-place.js';
 import { groupsOf, listCells, orderOf } from './light-cells.js';
-import { drawsAreDear, sameForAll } from './multi-draw.js';
+import { sameForAll } from './multi-draw.js';
 
 /** Colours of the generator's lamp materials (LIT_MATERIALS there): warm, soft, neutral, cool. As bright
  *  as its own, but paler: a room lit by them close up should be believable, not orange or blue. */
@@ -56,14 +57,15 @@ export async function decodeLitWindows(buf) {
   let o = 12 + jl;
   for (const [name, size, signed] of head.columns) { // stored a byte plane at a time
     const v = new Int32Array(n);
+    await breathe();
     for (let k = 0; k < size; k++) for (let i = 0; i < n; i++) v[i] |= b[o + k * n + i] << (8 * k);
     if (signed && size < 4) for (let i = 0, sh = 32 - 8 * size; i < n; i++) v[i] = (v[i] << sh) >> sh;
     d[name] = v;
     o += size * n;
   }
-  const scaled = (unit, ...names) => { for (const k of names) d[k] = Float64Array.from(d[k], (v) => v / unit); };
-  scaled(1000, 'x', 'y', 'z', 'ux', 'uy', 'uz', 'vx', 'vy', 'vz', 'bay', 'above', 'storey');
-  scaled(4096, 'u');
+  const scaled = async (unit, ...names) => { for (const k of names) { const a = d[k], b = new Float64Array(n); for (let i = 0; i < n; i++) b[i] = a[i] / unit; d[k] = b; await breathe(); } };
+  await scaled(1000, 'x', 'y', 'z', 'ux', 'uy', 'uz', 'vx', 'vy', 'vz', 'bay', 'above', 'storey');
+  await scaled(4096, 'u');
   return d;
 }
 const SHOP_ON = 17;                       // hours: before any dusk
@@ -127,7 +129,6 @@ void main() {
 
 const FRAG = /* glsl */ `
 precision highp int;
-uniform int surfLevel;
 uniform float uFade;
 uniform sampler2D surfMask;
 varying vec3 vColor;
@@ -188,7 +189,7 @@ void main() {
   #endif
   vec3 col = vColor * vFar;
   vec2 atX = dFdx(vAt), atY = dFdy(vAt);
-  int glassLevel = glassForce < 0 ? surfLevel : glassForce;
+  const int glassLevel = GLASS_LEVEL;
   float dist = length(vEye);
   if (vWho.x > 254.5) col *= lampShape(vAt, vDim.xy);
   if (vNeon > 0.5) { // from afar as much light as all of it together
@@ -206,7 +207,7 @@ void main() {
     a.key = glassKey(vWho.z, vWho.w + up * a.storey, vWho.y);
     vec3 T = vec3(vDim.z, 0.0, vDim.w), V = vEye / dist;
     a.V = vec3(dot(V, T), V.y, -abs(dot(V, vec3(-T.z, 0.0, T.x))));
-    a.V.z = min(a.V.z, -0.004); a.eye = dist; a.built = vLit * glassInsideInfo.w; a.life = glassLevel > 2; a.at = cameraPosition + vEye; a.T = T.xz;
+    a.V.z = min(a.V.z, -0.004); a.eye = dist; a.built = vLit * glassInsideInfo.w; a.at = cameraPosition + vEye; a.T = T.xz;
     a.px = max(length(vec2(atX.x, atY.x)), length(vec2(atX.y, atY.y))) * 1.15;
     float glass = 1.0;
     if (a.band < ${ATLAS_BANDS}) { // painted sash bars and frames stay dark
@@ -221,7 +222,11 @@ void main() {
       if (sheet >= 0) w = glassSheet(a, vPane.zw - vPane.xy, vAt - vPane.xy, vAt, sheet, vWho.y, glassWay(T.xz) * 97.0);
       else w = glassFind(a, vPane);
       vec3 room = sheet == 0 ? vColor * vFar : sheet == 7 ? vColor * 0.5 * (1.0 - 0.3 * smoothstep(0.55, 1.0, fract(vAt.y / 0.05)) * (1.0 - smoothstep(0.012, 0.04, a.px)))
+        #if GLASS_LEVEL > 1
         : glassBehind(a, w, vec3(0.0), vec3(0.0), vec3(0.0), vColor, vec3(0.0));
+        #else // the light of the room alone: more of it above, less toward the sides
+        : vColor * vec3(0.62, 0.45, 0.28) * (0.42 + 0.5 * smoothstep(0.0, 1.0, (w.at.y - w.rect.y) / max(w.rect.w - w.rect.y, 0.1))) * (1.0 - 0.3 * abs(2.0 * (w.at.x - w.rect.x) / max(w.rect.z - w.rect.x, 0.1) - 1.0));
+        #endif
       // the reveal catches a little of it
       room = mix(room, vColor * vec3(0.21, 0.165, 0.12) * (1.0 - 0.45 * w.deep), w.side);
       if (vNeon > 0.5) room += neonLight(vAt - 0.5 * (vPane.xy + vPane.zw), 0.5 * (vPane.zw - vPane.xy), max(a.px, 1e-4)) * (1.0 - 0.75 * w.side);
@@ -449,7 +454,7 @@ class WindowMesh extends THREE.Mesh {
     this.isBatchedMesh = true;
     this._colorsTexture = this._matricesTexture = this._indirectTexture = null;
     this._multiDrawStarts = new Int32Array(groups.count); this._multiDrawCounts = new Int32Array(groups.count); this._multiDrawCount = 0;
-    sameForAll.add(this._multiDrawCounts);
+    sameForAll.set(this._multiDrawCounts, geometry);
     this.groups = groups; this.reach = reach; this.hidden = null; // hidden(x, y, z, r): behind houses (src/culling.js)
     this.quads = 0;
     this._planes = new Float64Array(24); this._m = new THREE.Matrix4();
@@ -461,7 +466,7 @@ class WindowMesh extends THREE.Mesh {
       const c = p >> 1, s = p & 1 ? -1 : 1, o = p * 4, a = e[3] + s * e[c], b = e[7] + s * e[4 + c], q = e[11] + s * e[8 + c], l = Math.hypot(a, b, q) || 1;
       P[o] = a / l; P[o + 1] = b / l; P[o + 2] = q / l; P[o + 3] = (e[15] + s * e[12 + c]) / l;
     }
-    const w = camera.matrixWorld.elements, n = listCells(this.groups, w[12], w[14], P, this.reach, this.hidden, drawsAreDear.value ? 500 : 0, S, C);
+    const w = camera.matrixWorld.elements, n = listCells(this.groups, w[12], w[14], P, this.reach, this.hidden, 0, S, C);
     this.quads = 0;
     for (let k = 0; k < n; k++) { this.quads += C[k]; S[k] *= 24; C[k] *= 6; }
     this._multiDrawCount = n;
@@ -500,6 +505,7 @@ export async function buildWindows(buf, T) {
   const keepIdx = [], kArr = [], onArr = [], offArr = [], growArr = [], colArr = [], shopArr = [], neonArr = [], tvArr = [];
   const tube = { code: 0, colour: 0, front: 0 }, fronts = new Map();
   for (let i = 0; i < d.n; i++) {
+    if (!(i & 255)) await breathe();
     const m = d.mat[i];
     const w = Math.hypot(d.ux[i], d.uz[i]), y0 = d.y[i], h = Math.abs(d.vy[i]);
     const s = seedOf(i);
@@ -565,7 +571,9 @@ export async function buildWindows(buf, T) {
   for (let k = 0; k < n; k++) corners(d, keepIdx[k], raw, k * 12);
   const order = orderOf(raw, n);
   const onT = new Float32Array(n), offT = new Float32Array(n);
+  await breathe();
   for (let qi = 0; qi < n; qi++) {
+    if (!(qi & 255)) await breathe();
     const vv = qi * 4, t = qi * 6;
     index[t] = vv; index[t + 1] = vv + 1; index[t + 2] = vv + 2;
     index[t + 3] = vv; index[t + 4] = vv + 2; index[t + 5] = vv + 3;
@@ -603,8 +611,8 @@ export async function buildWindows(buf, T) {
       uT: { value: 12 }, uFade: { value: 0 }, uSec: { value: 0 }, uIntensity: { value: T.intensity },
     }]),
   });
-  for (const k of ['glassTable', 'glassForce', 'roomSheet', 'glassInside', 'glassInsideInfo', 'glassFronts', 'glassFrontsAt']) material.uniforms[k] = glassUniforms[k]; // shared, not copies
-  for (const k of ['surfLevel', 'surfMask']) material.uniforms[k] = surfaceUniforms[k];
+  for (const k of ['glassTable', 'roomSheet', 'glassInside', 'glassInsideInfo', 'glassFronts', 'glassFrontsAt']) material.uniforms[k] = glassUniforms[k]; // shared, not copies
+  for (const k of ['surfMask']) material.uniforms[k] = surfaceUniforms[k];
   const mesh = new WindowMesh(geometry, material, groupsOf(pos, n), T.drawDistance);
   mesh.name = 'citylights-windows';
   mesh.renderOrder = 5;

@@ -29,6 +29,7 @@
 // are both given at points of the map and interpolated along the leg. Lateral distance u is positive to
 // the RIGHT of the direction of travel.
 
+import { atOnce } from '../baked.js';
 import { DEEP, DIVIDE, clipWater, createCutting } from './cutting.js';
 import { PIKE_WAYS, grades, pikeSpecs } from './viaduct.js';
 import { RIVER_WALL, landWalls, landY } from '../land.js';
@@ -39,6 +40,8 @@ import { lineOf, way, wayIds } from './ways.js';
 const LAND = 'land';                 // in a profile: as high as the ground there
 export const KERB = 0.15;            // READ: city standard, 6 in
 export const STEP = 3;               // metres between stations (a long even ramp: `step`)
+/** What on() fills, with its numbers in place from the start: one that gets them later makes a new object of each. */
+const place0 = () => ({ hit: false, s: 0.5, u: 0.5, top: 0.5, i: 0, t: 0.5, road: false, y: 0.5 });
 const SMOOTH = 1e-6;
 const SLIT = 0.15;                   // m: how far beyond its edge a deck still carries whoever comes from another beside it
 
@@ -114,7 +117,9 @@ const PAINTED_HERE = ['r226', 'r3', 'r311', 'r286', 'r812', 'r266', 'r814', 'r61
 /** Does the map still have every way this rests on? If not, nothing is raised and tools/test_river.mjs fails. */
 export const anchored = (g) => wayIds.every((id) => way(g, id) !== null);
 
-export function markDecks(g) {
+export const markDecks = (g) => atOnce(markSteps(g));
+/** The same, for inSteps() (src/baked.js). */
+export function* markSteps(g) {
   if (!anchored(g)) return false;
   for (const id of PAINTED_HERE) way(g, id).deck = true;
   { // the freight track: level up to where its ramp begins, and only that is painted on the ground (the leg `rail` draws the rest)
@@ -129,20 +134,25 @@ export function markDecks(g) {
   for (const p of g.paths) if (p.k === 'c' && p.w >= 4 && p.pts[1] < -80) p.asphalt = true;
   g.rails.forEach((r) => { if (!r.deck && (r.l ?? 0) >= 0) r.track = true; });
   clipWater(g);
+  yield;
   const D = createDecks(g), q = {};
+  yield;
   const t = [], info = g.treeInfo && []; // (treeInfo[i] is the record of tree i: src/street-records.js)
   for (let i = 0; i < g.trees.length; i += 2) {
+    if (!(i & 255)) yield;
     let hit = false;
     for (const l of D.legs) { D.on(l, g.trees[i], g.trees[i + 1], 1.2, q); if (q.hit) hit = true; }
     if (D.cut.open(g.trees[i], g.trees[i + 1], 1)) hit = true;
     if (!hit) { t.push(g.trees[i], g.trees[i + 1]); info?.push(g.treeInfo[i / 2]); }
   }
+  yield;
   // the parkway's rails and stone wall: whose place is in them stands behind them
   const at = []; for (let i = 0; i < t.length; i += 2) at.push({ x: t[i], z: t[i + 1] });
   behindRails(g.roads, at, 0.45); behindRails(g.roads, g.cover?.trees ?? [], 0.45); behindRails(g.roads, g.records?.lamps ?? [], 0.3); at.forEach((o, i) => { t[i * 2] = o.x; t[i * 2 + 1] = o.z; if (info?.[i]) Object.assign(info[i], o); });
   g.trees = t; if (info) g.treeInfo = info;
   // nor does anything of the city's records stand in the air over a cutting
   if (g.records) for (const k of ['trees', 'lamps', 'hydrants', 'signals', 'signs', 'pay', 'meters', 'bins', 'benches', 'racks', 'docks', 'postboxes', 'fountains', 'tables', 'busStops', 'catchBasins', 'pits']) g.records[k] = g.records[k]?.filter((o) => !D.cut.open(o.x, o.z, 0.4));
+  yield;
   // The lists know a place on the plan and no height. A sign may stand on the river bridge, but never on stairs or a footbridge:
   // it stands on the ground beside them
   if (g.records) for (const k of ['signs', 'hydrants', 'bins', 'benches', 'racks']) for (const o of g.records[k] ?? []) beside(D, o);
@@ -295,10 +305,25 @@ export function createDecks(g) {
     return down < 3 && down < up;
   };
 
-  const q = { hit: false }, walk = legs.filter((l) => !l.closed);
+  const q = place0(), walk = legs.filter((l) => !l.closed);
+  // which of them can lie at a place at all, by squares: over most of the campus none does, and heights are asked for
+  // hundreds of times a picture
+  const SQ = 24, ROOM = SLIT + 3, NONE = [];
+  let gx0 = Infinity, gx1 = -Infinity, gz0 = Infinity, gz1 = -Infinity;
+  for (const l of walk) { gx0 = Math.min(gx0, l.x0); gx1 = Math.max(gx1, l.x1); gz0 = Math.min(gz0, l.z0); gz1 = Math.max(gz1, l.z1); }
+  const cols = walk.length ? Math.ceil((gx1 - gx0 + 2 * SQ) / SQ) : 0, rows = walk.length ? Math.ceil((gz1 - gz0 + 2 * SQ) / SQ) : 0, squares = new Array(cols * rows).fill(NONE);
+  const col = (x) => Math.floor((x - gx0) / SQ) + 1, row = (z) => Math.floor((z - gz0) / SQ) + 1;
+  for (const l of walk) for (let i = 0; i + 1 < l.st.length; i++) {
+    const a = l.st[i], b = l.st[i + 1], w = Math.max(a.l, b.l, a.r, b.r) + 0.4 * hyp(b.x - a.x, b.z - a.z) + ROOM; // (0.4: the slack of on())
+    for (let r = Math.max(0, row(Math.min(a.z, b.z) - w)); r <= Math.min(rows - 1, row(Math.max(a.z, b.z) + w)); r++) for (let c = Math.max(0, col(Math.min(a.x, b.x) - w)); c <= Math.min(cols - 1, col(Math.max(a.x, b.x) + w)); c++) {
+      const k = r * cols + c; if (squares[k] === NONE) squares[k] = [l]; else if (squares[k][squares[k].length - 1] !== l) squares[k].push(l);
+    }
+  }
+  const legsAt = (x, z) => { const c = col(x), r = row(z); return c >= 0 && r >= 0 && c < cols && r < rows ? squares[r * cols + c] : NONE; };
   const isOpen = (l, s) => (l.open !== null && s > l.open[0] && s < l.open[1]) || (l.open2 !== null && s > l.open2[0] && s < l.open2[1]);
   const groundY = (x, z, y, low = 0) => { const g = low + landY(x, z), h = hojoY(x, z, y, g); return h === h ? h : overGround(x, z, y, g); }; // (the deck of the former hotel)
   function overGround(x, z, y, low) {
+    const walk = legsAt(x, z); if (walk.length === 0) return low;
     let best = NaN, solid = NaN, bd = Infinity;
     for (let k = 0; k < walk.length; k++) {
       const l = walk[k];
@@ -335,11 +360,13 @@ export function createDecks(g) {
   function standY(x, z, low = 0) {
     const h = hojoTop(x, z); if (h === h) return h;
     low += landY(x, z);
+    const walk = legsAt(x, z);
     for (let k = 0; k < walk.length; k++) { if (walk[k].kind === 'flyover') continue; on(walk[k], x, z, 0, q); if (q.hit) return overGround(x, z, undefined, low); }
     return overGround(x, z, 0, low);
   }
   function laneY(x, z, layer, low = 0) {
     const deep = layer <= DEEP; if (deep) { const y = cut.floorY(x, z); if (y === y) return y; layer = 0; } // (before and after it, a road like any other; the turnpike goes up on its viaduct)
+    const walk = legsAt(x, z);
     let top = NaN;
     for (let k = 0; k < walk.length; k++) {
       const l = walk[k];
@@ -366,7 +393,7 @@ export function createDecks(g) {
   }
 
   /** Is this point of the map on another leg at about the same height? (then no parapet between them) */
-  const o2 = {};
+  const o2 = place0();
   function joined(l, x, z, y, tol = 0.6) {
     for (const m of legs) { if (m === l || m.closed !== l.closed) continue; on(m, x, z, 0, o2); if (o2.hit && Math.abs(o2.top - y) < tol) return true; }
     return false;

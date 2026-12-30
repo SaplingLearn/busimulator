@@ -9,7 +9,9 @@
 // round the camera, one draw call, no shadows cast. What a part calls solid goes into the player's
 // collision here, from the same file, so the two cannot disagree.
 import * as THREE from 'three';
-import { CloseTier, isClose, parseClose } from './buildings-close.js';
+import { CloseTier, closeSteps, isClose } from './buildings-close.js';
+import { readClose } from './world-pack.js';
+import { inSteps } from './baked.js';
 import { STREET_KINDS, STREET_MATERIALS } from './street-materials.js';
 import { createStreetLines } from './street-lines.js';
 import { lookUniforms } from './look.js';
@@ -98,22 +100,24 @@ async function fetchTier() {
   try {
     // tools/look_street.mjs --game shows a file of its own (dev server only), so that several can look at once
     const own = import.meta.env?.DEV ? new URLSearchParams(location.search).get('streetsFile') : null;
-    const res = await fetch(own ? `/${own}` : `${import.meta.env?.BASE_URL ?? '/'}models/streets-close.bin`);
+    const url = own ? `/${own}` : `${import.meta.env?.BASE_URL ?? '/'}models/streets-close.bin`, res = await fetch(url);
     if (!res.ok) return null;
     let buf = new Uint8Array(await res.arrayBuffer());
+    const pack = await readClose(buf); if (pack) return pack; // in a worker; else here
+    if (!buf.length) buf = new Uint8Array(await (await fetch(url)).arrayBuffer()); // (it went to the worker)
     if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-    return isClose(buf) ? buf : null; // a dev server answers a missing file with index.html
-  } catch { return null; }
+    if (!isClose(buf)) return null; // a dev server answers a missing file with index.html
+    return Object.assign(await inSteps(closeSteps(buf)), { bytes: buf.length });
+  } catch (err) { console.warn('[streets] streets-close.bin is unreadable, drawing without it:', err); return null; }
 }
 
 export async function createStreets(ctx, extra = {}) {
-  const bytes = await fetchTier();
-  if (!bytes) { console.info('[streets] no public/models/streets-close.bin: npm run streets'); return null; }
+  const pack = await fetchTier();
+  if (!pack) { console.info('[streets] no public/models/streets-close.bin: npm run streets'); return null; }
   const { far, ...numbers } = STREETS;
   let tier, head;
   try {
-    head = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true))));
-    const pack = parseClose(bytes);
+    head = pack.head;
     if (!pack.cells) return null;
     tier = new CloseTier(pack, { plain: null, atlas: streetMaterial() }, streetAttributes(pack), { name: 'streets-close', kind: KIND, far, ...numbers });
   } catch (err) {
@@ -126,8 +130,8 @@ export async function createStreets(ctx, extra = {}) {
   if (bands) bands[KIND] = bands[KIND] ? { ...band, ...bands[KIND] } : band;
   ctx.culling?.manage(tier);
   const walls = ctx.collision?.addWalls ? ctx.collision.addWalls(solidWalls(head.solids), 'street') : 0;
-  const lines = createStreetLines(ctx, head.far); // poles, wires and fences, seen from afar
-  console.info(`[streets] ${tier.pack.cells} cells, ${head.solids?.length ?? 0} solids (${walls} walls), ${(bytes.length / 1e6).toFixed(1)} MB in memory`);
+  const lines = await createStreetLines(ctx, head.far); // poles, wires and fences, seen from afar
+  console.info(`[streets] ${tier.pack.cells} cells, ${head.solids?.length ?? 0} solids (${walls} walls), ${(pack.bytes / 1e6).toFixed(1)} MB in memory`);
   return {
     tier, lines, solids: head.solids ?? [],
     /** types of src/furniture whose close-up is in the file (parts say `replaces`) */

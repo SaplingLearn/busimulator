@@ -32,7 +32,8 @@ export const CLOSE = {
   hysteresis: 3,     // metres either side of the far edge before a cell appears / goes away
   preload: 10,       // metres beyond the far edge a cell is loaded, so it is ready when it appears
   keep: 20,          // metres beyond the far edge a loaded cell is kept
-  jump: 15,          // metres in one frame: a teleport, everything in range is loaded at once
+  jump: 15,          // metres in one frame: a teleport, everything in range is loaded at once ...
+  rushMs: Infinity,  // ... or, once somebody plays (src/main.js), the nearest first and so many ms a picture until it is there
   // Appearing and going: the whole cell is scaled a little about the camera. That leaves every
   // vertex where it is on the screen and only pushes it back, so for fadeS seconds the pieces
   // come out of the wall they sit on, the flattest last. Nothing is blended or discarded, MSAA edges stay
@@ -55,60 +56,7 @@ const viewPlanes = new Float64Array(16), viewMatrix = new THREE.Matrix4(), viewF
 
 const EMPTY = 0, LOADING = 1, READY = 2;
 
-/** True for the inflated bytes of a close file. */
-export const isClose = (b) => b.length > 8 && b[0] === 0x42 && b[1] === 0x43 && b[2] === 0x4c && b[3] === 0x31; // 'BCL1'
-
-/** One byte-plane column (write_close_bin) as a typed array. */
-function column(bytes, o, n, size, signed) {
-  const p1 = o + n, p2 = p1 + n; // the second and third byte of every value
-  if (size === 1) return signed ? Int8Array.from(bytes.subarray(o, p1), (v) => (v >>> 1) ^ -(v & 1)) : bytes.slice(o, p1);
-  if (size === 2) {
-    const a = signed ? new Int16Array(n) : new Uint16Array(n);
-    if (signed) for (let i = 0; i < n; i++) { const v = bytes[o + i] | (bytes[p1 + i] << 8); a[i] = (v >>> 1) ^ -(v & 1); }
-    else for (let i = 0; i < n; i++) a[i] = bytes[o + i] | (bytes[p1 + i] << 8);
-    return a;
-  }
-  const a = signed ? new Int32Array(n) : new Uint32Array(n);
-  for (let i = 0; i < n; i++) { const v = bytes[o + i] | (bytes[p1 + i] << 8) | (bytes[p2 + i] << 16); a[i] = signed ? (v >>> 1) ^ -(v & 1) : v; }
-  return a;
-}
-
-/**
- * Read a close file into typed arrays (nothing is expanded yet). No DOM, runs under node.
- * @param {Uint8Array} bytes  the inflated file
- */
-export function parseClose(bytes) {
-  if (!isClose(bytes)) throw new Error('not a close-tier file');
-  const jl = new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true);
-  const head = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + jl)));
-  const cols = {};
-  let o = 8 + jl;
-  for (const [name, size, signed, n] of head.columns) {
-    cols[name] = column(bytes, o, n, size, signed);
-    o += n * size;
-  }
-  const { cellX, cellZ, cellRuns, cellBox, runMat, runQuads } = cols;
-  const cells = cellX.length, runs = runMat.length;
-  // where each cell's runs, and each run's quads and uvs, start; quads per cell and material kind
-  const cellRun = new Uint32Array(cells + 1), runQuad = new Uint32Array(runs + 1), runUv = new Uint32Array(runs);
-  const textured = head.materials.map((m) => (m.textured ? 1 : 0));
-  const quads = [new Uint32Array(cells), new Uint32Array(cells)]; // [plain, atlas]
-  const box = new Float32Array(cells * 6);
-  for (let c = 0; c < cells; c++) {
-    cellRun[c + 1] = cellRun[c] + cellRuns[c];
-    for (let k = 0; k < 6; k++) box[c * 6 + k] = cellBox[c * 6 + k] / 100 + (k % 3 === 0 ? cellX[c] : k % 3 === 2 ? cellZ[c] : 0) * head.cell;
-  }
-  for (let c = 0, r = 0, uv = 0; c < cells; c++) {
-    for (; r < cellRun[c + 1]; r++) {
-      const t = textured[runMat[r]];
-      runQuad[r + 1] = runQuad[r] + runQuads[r];
-      runUv[r] = uv;
-      if (t) uv += runQuads[r] * 8;
-      quads[t][c] += runQuads[r];
-    }
-  }
-  return { ...cols, cells, cell: head.cell, unit: head.unit, materials: head.materials, uvScale: head.uv, textured, cellRun, runQuad, runUv, quads, box, shapes: cols.shapeN.length / 3 };
-}
+export { closeSteps, isClose, parseClose } from './close-file.js';
 
 /** Fill an index array for quads of four vertices each: 0 1 2, 0 2 3, 4 5 6 ... */
 function quadIndex(index) {
@@ -334,7 +282,7 @@ export class CloseTier extends THREE.Group {
     this.chunks = {
       count: n, box: pack.box, sub: null, tris,
       near: new Float32Array(n), far: new Float32Array(n).fill(far), kind: new Array(n).fill(kind),
-      occluder: new Uint8Array(n), main: new Uint8Array(n).fill(1), shadow: new Uint8Array(n), managed: false, camera: null,
+      occluder: new Uint8Array(n), main: new Uint8Array(n).fill(1), shadow: new Uint8Array(n), managed: false, bands: 0, camera: null,
     };
     this.isCellTable = true; // findChunkedBatches (chunks.js)
 
@@ -345,6 +293,7 @@ export class CloseTier extends THREE.Group {
     this.dist = new Float32Array(n);
     this.job = { cell: -1, run: 0, quad: 0, ax: 0, ay: 0, az: 0, page: [0, 0], batch: -1, left: 0 };
     this.last = new THREE.Vector3(Infinity, 0, 0);
+    this.rush = false; // catching up after a jump
     this.cam = new THREE.Vector3();
     this.numbers = { drawn: 0, drawnCells: 0, loaded: 0, loadedCells: 0, waiting: 0, decoded: 0, ms: 0, worstMs: 0, jumps: 0 };
   }
@@ -373,12 +322,13 @@ export class CloseTier extends THREE.Group {
     }
 
     if (waiting || this.job.cell >= 0) {
-      const until = jump ? Infinity : t0 + this.tune.budgetMs, most = N.decoded + (jump ? Infinity : this.tune.budgetQuads);
+      if (jump) this.rush = true;
+      const whole = jump && this.tune.rushMs === Infinity, until = this.rush ? t0 + this.tune.rushMs : t0 + this.tune.budgetMs, most = N.decoded + (this.rush ? Infinity : this.tune.budgetQuads);
       while (N.decoded < most && (this.job.cell >= 0 || this._next(jump ? far : load))) {
-        this._decode(jump ? 1 << 30 : PAGE);
+        this._decode(whole ? 1 << 30 : PAGE);
         if (performance.now() >= until) break;
       }
-    }
+    } else this.rush = false;
 
     // fades, and what to draw
     viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
@@ -473,8 +423,10 @@ export class CloseTier extends THREE.Group {
       j.ax = ax; j.ay = ay; j.az = az;
       page.ranges.push([page.quads * 4, take * 4, this.sources[mi], undefined, r]);
       if (t) {
-        const { min, step } = P.uvScale, uv = P.uv, u4 = page.uv;
-        for (let i = page.quads * 8, u = P.runUv[r] + j.quad * 8, e = i + take * 8; i < e; i += 2, u += 2) {
+        const { min, step } = P.uvScale, uv = P.uv, u4 = page.uv, set = P.uvSet, row = P.uvRow, rows = P.uvRows;
+        if (set) for (let i = page.quads * 8, u = P.runUv[r] / 8 + j.quad, e = i + take * 8; i < e; u++) { // the streets: rows of a table
+          for (let a = set[u], z = i + 8; i < z; i += 2, a += rows * 2) { u4[i] = min[0] + row[a] * step[0]; u4[i + 1] = min[1] + row[a + rows] * step[1]; }
+        } else for (let i = page.quads * 8, u = P.runUv[r] + j.quad * 8, e = i + take * 8; i < e; i += 2, u += 2) {
           u4[i] = min[0] + uv[u] * step[0]; u4[i + 1] = min[1] + uv[u + 1] * step[1];
         }
       }

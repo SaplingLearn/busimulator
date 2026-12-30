@@ -1,4 +1,5 @@
 // The town round the map (src/beyond-town.js), fetched and built off the main thread. No three.js here.
+import './file-names.js'; // first
 import { atOnce } from './baked.js';
 import { mapSteps, townSteps } from './beyond-town.js';
 import { decodePack, inflated } from './pack.js';

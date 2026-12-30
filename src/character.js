@@ -2734,8 +2734,8 @@ const POSE_FADE = 0.35;                // s to blend between idle poses
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 /** Idle poses the player character can be put in (setPose). */
-export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride', 'sitStep'];
-const IDLE_FN = { stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait(p, t % 8), phone: (p, t) => posePhone(p, t % 6), sit: (p, t) => poseSit(p, t % 4), sitStep: (p, t) => poseSitStep(p, t % 4) };
+export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride', 'sitStep', 'wave', 'give', 'cheer', 'point'];
+const IDLE_FN = { stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait(p, t % 8), phone: (p, t) => posePhone(p, t % 6), sit: (p, t) => poseSit(p, t % 4), sitStep: (p, t) => poseSitStep(p, t % 4), wave: (p, t) => poseWave(p, t % 2), give: (p, t) => poseGive(p, t % 4), cheer: (p, t) => poseCheer(p, t % 2), point: (p, t) => posePoint(p, t % 8) };
 
 /**
  * One detailed, CPU-animated person (the player). Synchronous; no files.
@@ -2914,6 +2914,7 @@ export function createCharacter(look = LOOKS[0]) {
     /** How far the pelvis is above its standing height, m (for the blob shadow). */
     get lift() { return Math.max(0, (pose.root.y - 0.948) * compiled.build[0]); },
     get height() { return REFERENCE_HEIGHT * compiled.build[0]; },
+    get phase() { return moveW > 0.3 ? phase : -1; }, // 0 the left heel comes down, 0.5 the right one; -1: stands
     get state() { return { phase, cadence: rate.cadence, stride: rate.stride, run: rate.run, amp: rate.amp, moveW, pitch, roll, pose: poseName }; },
     dispose() {
       object.removeFromParent();

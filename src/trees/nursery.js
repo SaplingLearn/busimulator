@@ -5,6 +5,7 @@
 //   const grown = await nursery.ready(trees)       Map: key of the form -> what growTree() gives. Asks for what is missing
 //                                                  still (the town round the map brings trees too), then lets the worker go.
 //                                                  A form that did not come is not in it: whoever needs it grows it
+import { gone } from '../updated.js';
 import { formsOf } from './forest.js';
 
 const PATIENCE = 20_000; // ms
@@ -17,7 +18,7 @@ export function startNursery(trees, season) {
   let open = 0, over = null, dead = false;
   const through = () => { if (open === 0 || dead) over?.(); };
   worker.onmessage = ({ data: { key, g } }) => { open--; if (g) grown.set(key, g); through(); };
-  worker.onerror = () => { dead = true; through(); };
+  worker.onerror = (e) => { if (!e.message && gone('tree-worker')) return; dead = true; through(); };
   function ask(list) {
     for (const v of formsOf(list, season).values()) {
       if (asked.has(v.key)) continue;

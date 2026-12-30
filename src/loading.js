@@ -4,12 +4,13 @@
 //
 //   const loading = createLoading({ canvas, auto, ahead })   before anything is fetched and before anybody listens for keys
 //   loading.done(name)      one of STAGES is over
+//   loading.part(n, all)    so much of the stage under way is finished
 //   loading.breath()        for setBreath() in src/baked.js: lets the page be drawn; not bound to the screen's rate
 //   loading.ready()         everything is there: resolves when the player comes in (auto, or Play was pressed before: at once)
 //   loading.failed          names of the files that did not arrive
 //
-// The bar is the share of what is done: every stage and every big file counts with its weight, a file by its bytes. No
-// clock moves it. Until the player is in, no key (but Shift), button or wheel reaches the game: the listener here is the window's
+// The bar is the share of what is done: every stage and every big file counts with its weight, a file by its bytes.
+// Within a stage it moves on while the work does, slower and slower, and reaches the stage's end only when that is done. Until the player is in, no key (but Shift), button or wheel reaches the game: the listener here is the window's
 // first. Whoever still holds a key from before must press it again.
 //
 // Downloads: while the screen is up, fetch() on the main thread counts bytes and tries again, up to TRIES times, when a
@@ -19,6 +20,7 @@
 const TRIES = 3, AGAIN = 1;    // s between two tries
 const STALL = 30;              // s without a sign of life before the player is told, and before a download is begun anew
 const PAINT = 100;             // ms of work between two pictures of the bar
+const PAINT_ASKED = 250;       // the same once Play is pressed: a picture costs up to 16 ms of waiting for the screen
 
 /** [mark, weight, what is being done until then]. In this order; the names are the marks of src/main.js. */
 export const STAGES = [
@@ -35,7 +37,7 @@ export const STAGES = [
   ['planting', 4, 'Setting out benches and gardens'],
   ['streets', 3, 'Paving the sidewalks'],
   ['street-solids', 2, 'Finishing the streets'],
-  ['shaders', 3, 'Preparing the light'],
+  ['shaders', 12, 'Preparing the graphics'],
   ['settled', 7, 'Filling the streets'],
 ];
 /** Big files that the main thread fetches: [end of the address, weight]. */
@@ -50,6 +52,15 @@ export function lostParts(names) {
 }
 
 const wait = (s) => new Promise((ok) => { setTimeout(ok, s * 1000); });
+
+/** The answer with these bytes. Whoever wants just them gets them as they are: a Response of its own would copy 60 MB twice. */
+function arrived(whole, headers) {
+  const res = new Response(null, { status: 200, headers }), read = () => new TextDecoder().decode(whole);
+  const give = { arrayBuffer: async () => whole.buffer, text: async () => read(), json: async () => JSON.parse(read()), blob: async () => new Blob([whole], { type: headers['content-type'] }) };
+  for (const [name, value] of Object.entries(give)) Object.defineProperty(res, name, { value });
+  Object.defineProperty(res, 'body', { get: () => new Response(whole).body }); // (three.js's own loader reads the stream)
+  return res;
+}
 
 /**
  * fetch() with a count of the bytes, and with patience. Pure but for `real`: tools/test_loading.mjs.
@@ -82,7 +93,7 @@ export function patientFetch(real, on = {}, { tries = TRIES, again = AGAIN, stal
         const whole = new Uint8Array(got);
         let at = 0;
         for (const p of parts) { whole.set(p, at); at += p.length; }
-        return new Response(whole, { status: 200, headers: { 'content-type': res.headers.get('content-type') ?? '', 'content-length': String(got) } });
+        return arrived(whole, { 'content-type': res.headers.get('content-type') ?? '', 'content-length': String(got) });
       } catch (err) {
         if (theirs?.aborted) throw err;
         if (n >= tries) { on.failed?.(name, String(stop.signal.reason?.message ?? err?.message ?? err)); throw err; }
@@ -92,18 +103,28 @@ export function patientFetch(real, on = {}, { tries = TRIES, again = AGAIN, stal
   };
 }
 
+const CREEP = 0.85, PACE = 80; // the most that is shown of a stage nobody counts, until it is over; ms for a weight of 1, until one stage has told
 /** The share that is done, 0..1. Pure. */
 export function createProgress(stages = STAGES, files = FILES) {
   const total = [...stages, ...files].reduce((s, [, w]) => s + w, 0), share = new Map();
-  let k = 0, most = 0;
+  let k = 0, most = 0, part = 0, count = '', from = 0, since = 0, pace = PACE; // pace: as this computer has been so far
   return {
     /** A stage is over, and all before it. */
-    done(name) { const i = stages.findIndex(([n]) => n === name); if (i >= k) k = i + 1; },
+    done(name, now = 0) {
+      const i = stages.findIndex(([n]) => n === name); if (i < k) return;
+      k = i + 1; part = 0; count = ''; since = now;
+      if (from) pace = (now - from) / stages.slice(0, k).reduce((s, [, w]) => s + w, 0);
+    },
+    /** Work on the stage goes on: it is as far as such a stage has come after this time, and never at its end before it is done. */
+    goes(now) { if (!since) { since = from = now; } else if (k < stages.length) part = Math.max(part, CREEP * (1 - Math.exp((since - now) / (stages[k][1] * pace)))); },
+    /** n of `all` pieces of the stage under way are finished. */
+    part(n, all) { part = all ? Math.max(part, n / all) : part; count = all ? `, ${n} of ${all}` : ''; },
     file(name, part) { share.set(name, part); },
-    get text() { return stages[k]?.[2] ?? ''; },
+    get text() { return stages[k] ? stages[k][2] + count : ''; },
     get value() {
       let s = 0;
       for (let i = 0; i < k; i++) s += stages[i][1];
+      if (k < stages.length) s += part * stages[k][1];
       for (const [path, w] of files) s += w * (k === stages.length ? 1 : share.get(path.split('/').pop()) ?? 0);
       return (most = Math.max(most, Math.min(1, s / total)));
     },
@@ -117,20 +138,22 @@ export function createProgress(stages = STAGES, files = FILES) {
 export function createLoading({ canvas, auto = false, ahead = [] }) {
   const $ = (id) => document.getElementById(id);
   const screen = $('loading'), bar = $('loading-bar'), fill = bar.firstElementChild, percent = $('loading-percent'), text = $('loading-text');
-  const say = $('loading-say'), enter = $('loading-enter'), loaded = $('menu-loaded'); // (the last: under the word Play)
+  const say = $('loading-say'), enter = $('loading-enter');
   const progress = createProgress(), failed = new Map();
   let state = 'loading', alive = performance.now(), quiet = false;
   const trouble = window.__trouble; // of play.html: { show(text), hide(), lost: names of missing files, dead: it has stopped, over: no longer needed }
   trouble.mine = true;              // from here on this file watches
   if (!trouble.dead) trouble.hide(); // the script was late, but here it is
   if (auto) window.__page('load');
+  fill.style.transitionDuration = '1s'; // the tram rides on evenly, always a little behind the truth
 
   function draw() {
     const p = Math.floor(progress.value * 100);
     fill.style.width = `${p}%`; percent.textContent = `${p}%`;
-    if (state === 'loading') { text.textContent = progress.text; loaded.textContent = `Loading, ${p}%`; } // (what comes later still draws, and must not take back "Press Enter")
+    if (state === 'loading') { text.textContent = progress.text; } // (what comes later still draws, and must not take back "Press Enter")
     bar.setAttribute('aria-valuenow', p);
   }
+  function asked() { return screen.dataset.at === 'load'; }
   function sign() { alive = performance.now(); if (quiet) { quiet = false; if (failed.size) missing(); else trouble.hide(); } }
   function missing() { trouble.lost = list(); if (!auto && !trouble.dead) trouble.show(`${list()} did not arrive.`); }
 
@@ -185,12 +208,19 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
   channel.port1.onmessage = () => turns.shift()?.();
   return {
     failed,
+    /** This file comes after the start: the bar does not wait for it. */
+    later(name) { progress.file(name.split('/').pop(), 1); },
     get state() { return state; },
+    /** Play is pressed: the page with the bar shows, and he waits. */
+    asked,
     sign,
-    done(name) { sign(); progress.done(name); draw(); },
+    done(name) { sign(); progress.done(name, performance.now()); draw(); },
+    /** So many pieces of what is being done are finished: the bar and its line say so. */
+    part(n, all) { sign(); progress.part(n, all); draw(); },
     breath() {
       sign();
-      if (document.hidden || performance.now() - painted < PAINT) return new Promise((ok) => { turns.push(ok); channel.port2.postMessage(0); });
+      progress.goes(performance.now()); if (performance.now() - drawn > PAINT * 4) { drawn = performance.now(); draw(); }
+      if (document.hidden || performance.now() - painted < (asked() ? PAINT_ASKED : PAINT)) return new Promise((ok) => { turns.push(ok); channel.port2.postMessage(0); });
       return new Promise((ok) => { // a page that is hidden meanwhile is not drawn
         const on = () => { painted = performance.now(); ok(); }, late = setTimeout(on, 250);
         requestAnimationFrame(() => setTimeout(() => { clearTimeout(late); on(); }));
@@ -201,6 +231,7 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
       globalThis.fetch = real;
       channel.port1.close();
       trouble.hide(); trouble.over = true;
+      { const u = new URL(location.href); if (u.searchParams.has('anew')) { u.searchParams.delete('anew'); history.replaceState(history.state, '', u); } } // (it did arrive)
       return new Promise((ok) => {
         const come = (e) => {
           if (state === 'in') return;
@@ -212,8 +243,7 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
         };
         if (auto) { come('auto'); return; }
         state = 'ready';
-        screen.classList.add('ready'); loaded.textContent = 'Press Enter';
-        const asked = () => screen.dataset.at === 'load';
+        screen.classList.add('ready');
         if (failed.size) trouble.show(`${list()} did not arrive, so something will be missing.`); else if (asked()) { come(); return; }
         text.textContent = failed.size ? 'Ready, but not complete' : 'Ready';
         say.textContent = failed.size ? '' : 'The campus is ready.';

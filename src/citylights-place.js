@@ -17,6 +17,7 @@
 //   sidewalk, plazas (on a grid) and the river path get lanterns, sparser.
 //   Never inside a building footprint, on water (except on a bridge), on the rail reservation, in
 //   the roadway of another street, on a road crossing, under an awning, or too close to another lamp.
+import { atOnce } from './baked.js';
 import { toWorld } from './frame.js';
 import { STUVI_LAMPS, stuviZone } from './stuvi-grounds.js';
 import { cdsZone } from './cds-grounds.js';
@@ -164,12 +165,15 @@ export const lampSunk = (surface) => (x, z) => surface.surfaceY(x, z) < -0.005 |
  * @param T         the LAMPS tunables (citylights.js)
  * @param net       src/roadnet.js: its cycle tracks and crossings are kept clear (optional)
  */
-export function placeLamps(data, footprints, T, net = null) {
+export const placeLamps = (...o) => atOnce(lampSteps(...o));
+/** The same, for inSteps() (src/baked.js). */
+export function* lampSteps(data, footprints, T, net = null) {
   const B = data.bounds;
   const roads = data.roads ?? [], paths = data.paths ?? [];
 
   const buildings = new PolyIndex(60);
   for (const f of footprints ?? []) {
+    yield;
     for (const ring of f.rings) {
       const flat = [];
       for (const [lng, lat] of ring) { const [x, z] = toWorld(lng, lat); flat.push(x, z); }
@@ -232,6 +236,7 @@ export function placeLamps(data, footprints, T, net = null) {
   const R = data.records;
   const recorded = new PointGrid(16);
   for (const l0 of R?.lamps ?? []) {
+    yield;
     const post = l0.look === 'acorn' || l0.look === 'path', l = post && !l0.layer && wheels.hit(l0.x, l0.z) ? { ...l0, ...aside(l0.x, l0.z) } : l0;
     lamps.push({ x: l.x, z: l.z, kind: l.look === 'acorn' || l.look === 'path' || l.look === 'cluster' ? 1 : 0, cls: l.look === 'acorn' || l.look === 'path' || l.look === 'cluster' ? 'path' : l.cls, dx: l.dx, dz: l.dz, ax: -l.dz, az: l.dx, layer: l.layer, look: l.look });
     placed.add(l.x, l.z); recorded.add(l.x, l.z);
@@ -241,6 +246,7 @@ export function placeLamps(data, footprints, T, net = null) {
   const order = roads.map((r, i) => i).filter((i) => S.classes.includes(roads[i].k));
   order.sort((a, b) => S.classes.indexOf(roads[a].k) - S.classes.indexOf(roads[b].k) || a - b);
   for (const ri of order) {
+    yield;
     const r = roads[ri];
     const L = polyLength(r.pts);
     if (L < 6) continue;
@@ -373,6 +379,7 @@ export function placeLamps(data, footprints, T, net = null) {
   const near = (x, z, f) => { let n = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of bayAt.get(key(x + i * 6, z + j * 6)) ?? []) if (f(b)) n++; return n; };
   for (const t of data.cover?.trees ?? []) trunks.add(t.x, t.z);
   for (const b of bays) {
+    yield;
     if (near(b.x, b.z, (o) => Math.hypot(o.x - b.x, o.z - b.z) < 9) < 5) continue; // a few cars in an alley: the houses' own lamps
     const fx = Math.sin(b.h), fz = Math.cos(b.h), x = b.x + fx * 2.75 + fz * 1.25, z = b.z + fz * 2.75 - fx * 1.25;
     if (near(x, z, (o) => { const ex = x - o.x, ez = z - o.z, along = ex * Math.sin(o.h) + ez * Math.cos(o.h), across = ex * Math.cos(o.h) - ez * Math.sin(o.h); return Math.abs(across) < 1.1 && Math.abs(along) < 2.6; })) continue;

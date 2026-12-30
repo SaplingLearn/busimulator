@@ -12,7 +12,8 @@ import { PAINT_LINES } from '../road-paint.js';
 const RUN_ON = new Set(['centre', 'bike']), JOINT = 32; // m
 const STEP = 1.5, LOW = 0.02; // m: a deck lower than this is still the street
 
-export function splitPaint(net, decks) {
+/** A generator, for inSteps() (src/baked.js). */
+export function* splitPaint(net, decks) {
   const legs = decks.legs.filter((l) => l.kind === 'bridge' || l.kind === 'flyover'), bridge = legs.find((l) => l.kind === 'bridge') ?? null, q = {};
   const none = () => ({ lines: [], stops: [], fields: [], glyphs: [] }), low = none(), high = { leg: bridge, ...none() };
   /** the leg whose carriageway is what one sees at (x, z), or null for the ground */
@@ -27,6 +28,7 @@ export function splitPaint(net, decks) {
   const plain = (p) => { const o = [p[0], p[1]]; for (let i = 2; i + 3 < p.length; i += 2) if (Math.abs((p[i] - p[i - 2]) * (p[i + 3] - p[i + 1]) - (p[i + 1] - p[i - 1]) * (p[i + 2] - p[i])) > 0.002) o.push(p[i], p[i + 1]); o.push(p[p.length - 2], p[p.length - 1]); return o; };
 
   for (const [k, p] of net.paint.lines) {
+    yield;
     if (!near(p)) { low.lines.push([k, p]); continue; }
     let cur = null, whose;
     const flush = () => { const o = cur && cur.length > 3 && give(whose); if (o) o.lines.push([k, whose ? cur : plain(cur)]); cur = null; };

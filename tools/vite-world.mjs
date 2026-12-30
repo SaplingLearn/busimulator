@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stillFits } from './record-inputs.mjs';
 import { hashOf } from './world-shims.mjs';
+import { withHash } from '../src/file-names.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = path.join(ROOT, 'node_modules/.cache/world'); // may be shared by several work folders
@@ -100,15 +101,27 @@ function bakeStreets() {
   execFileSync(process.execPath, ['--import', path.join(ROOT, 'tools/record-inputs.mjs'), path.join(ROOT, 'tools/bake_streets.mjs')], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
 }
 
+/** { 'models/a.bin': hash } of what src/file-names.js finds under another name in the built game. */
+function fileNames() {
+  const names = {}, all = (d) => fs.readdirSync(path.join(ROOT, 'public', d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? all(`${d}/${e.name}`) : [`${d}/${e.name}`]));
+  for (const f of ['models', 'data', 'interiors'].flatMap(all).sort()) names[f] = crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT, 'public', f))).digest('hex').slice(0, 10);
+  return names;
+}
+
 export default function world() {
-  let dir = null;
+  let dir = null, names = {}, out = null;
   return {
     name: 'world',
     async config(_, { command }) {
       if (command !== 'build') return undefined;
       bakeStreets();
       dir = await baked();
-      return { define: { __WORLD_KEY__: JSON.stringify(path.basename(dir)) } };
+      names = fileNames();
+      return { define: { __WORLD_KEY__: JSON.stringify(path.basename(dir)), __FILE_NAMES__: JSON.stringify(names) } };
+    },
+    configResolved(c) { out = path.resolve(c.root, c.build.outDir); },
+    closeBundle() { // (public/ has been copied by now)
+      for (const [f, hash] of Object.entries(names)) { const from = path.join(out, f); if (fs.existsSync(from)) fs.renameSync(from, path.join(out, withHash(f, hash))); }
     },
     configureServer(server) {
       let told = false;

@@ -13,6 +13,7 @@
 // the same (the Cambridge side, the map's east end) the bank is that much higher. The Muddy River and the pond, all
 // of whose ground is level, stay 1.05 m under it (WATER_HIGH).
 
+import { baked } from '../baked.js';
 import * as THREE from 'three';
 import { toWorld } from '../frame.js';
 import { FIN } from './mesh-kit.js';
@@ -88,7 +89,8 @@ export function levelWays(data) {
   return level;
 }
 
-export function createRiver({ data, river, decks, K }) {
+/** A generator, for inSteps() (src/baked.js): what it returns is the river. */
+export function* createRiver({ data, river, decks, K }) {
   const { minX, maxX, minZ, maxZ } = data.bounds;
   const polys = [];
   for (const p of data.areas.water) polys.push({ ring: p[0], big: p[0].length > 100 && p[0].some((v, i) => i % 2 && v < -300) });
@@ -139,8 +141,9 @@ export function createRiver({ data, river, decks, K }) {
     edges.push({ ax, az, bx, bz, nx, nz, L, p, i: i / 2 });
   }
   const bankDist = (x, z) => { let d = 60; for (const e of edges) { const t = Math.max(0, Math.min(1, ((x - e.ax) * (e.bx - e.ax) + (z - e.az) * (e.bz - e.az)) / (e.L * e.L))); d = Math.min(d, hyp(e.ax + (e.bx - e.ax) * t - x, e.az + (e.bz - e.az) * t - z)); } return d; };
-  const wp = [], wd = [];
   const CELL = 40; // small cells: the sheet's distance to the bank is interpolated over them
+  const sheet = baked('river-sheet', () => { // both of these at build time: src/baked.js
+  const wp = [], wd = [];
   const seen = new Set();
   const sheets = [...polys.map((p) => [p.ring, p.big]), ...outer.map((r) => [r, true])].sort((a, b) => b[1] - a[1]);
   const ends = (big) => { let a = 1e9, b = -1e9; for (const [r, k] of sheets) if (k === big) for (let i = 1; i < r.length; i += 2) { a = Math.min(a, r[i]); b = Math.max(b, r[i]); } return [a, b]; };
@@ -157,8 +160,11 @@ export function createRiver({ data, river, decks, K }) {
       for (const q of [0, 1, 2, 0, 2, 3]) { wp.push(c[q][0], levelOf(big), c[q][1]); wd.push(bankDist(...c[q])); }
     }
   }
+  const spots = []; for (const k of seen) { const [i, j] = k.split(',').map(Number); spots.push((i + 0.5) * CELL, (j + 0.5) * CELL); } // the middles of the squares
+  return { at: new Float32Array(wp), bank: new Float32Array(wd), spots };
+  });
   const wg = new THREE.BufferGeometry();
-  wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wg.setAttribute('aBank', new THREE.Float32BufferAttribute(wd, 1));
+  wg.setAttribute('position', new THREE.BufferAttribute(sheet.at, 3)); wg.setAttribute('aBank', new THREE.BufferAttribute(sheet.bank, 1));
   const water = new THREE.Mesh(wg, waterMaterial());
   water.name = 'river-water'; water.renderOrder = -8.45; water.matrixAutoUpdate = false; water.userData.noShadow = true;
 
@@ -191,6 +197,7 @@ export function createRiver({ data, river, decks, K }) {
     earth: (h) => [[-0.8, -0.03, FIN.grass, 0x7f9c5c], [0, 0.0, FIN.grass, 0x7f9c5c], [0.9, -0.35, FIN.grass, 0x6f7d4c], [2.0, -h - 0.1, FIN.grass, 0x4f4a38], [2.8, -h - 0.85]],
   };
   {
+    const { px, w, h, x0, z0 } = baked('river-banks', () => {
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (const e of edges) { x0 = Math.min(x0, e.ax, e.bx); x1 = Math.max(x1, e.ax, e.bx); z0 = Math.min(z0, e.az, e.bz); z1 = Math.max(z1, e.az, e.bz); }
     x0 -= BANK_FAR; z0 -= BANK_FAR; const w = Math.ceil((x1 + BANK_FAR - x0) / BANK_CELL), h = Math.ceil((z1 + BANK_FAR - z0) / BANK_CELL), D = new Float32Array(w * h).fill(BANK_FAR), S = new Float32Array(w * h).fill(BANK_FAR);
@@ -210,6 +217,8 @@ export function createRiver({ data, river, decks, K }) {
       const past = x < minX + BANK_CELL || x > maxX - BANK_CELL || z < minZ + BANK_CELL || z > maxZ - BANK_CELL; // open water at the edge of the map: the river goes on (src/beyond.js)
       px[i * 2] = dry ? (past ? 255 : 0) : cut((S[i] - BANK_LOW) / (BANK_FAR - BANK_LOW)); px[i * 2 + 1] = dry ? 0 : cut(D[i] / BANK_FAR);
     }
+    return { px, w, h, x0, z0 };
+    });
     const t = new THREE.DataTexture(px, w, h, THREE.RGFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
     bankUniforms.uBankMap.value = t; bankUniforms.uBankBox.value.set(x0, z0, 1 / (w * BANK_CELL), 1 / (h * BANK_CELL));
     /** Metres to the water's edge at (x, z), 0 on land. */
@@ -372,7 +381,7 @@ export function createRiver({ data, river, decks, K }) {
   }
 
   // where there is water to be seen: middles of the sheet's cells, for switching mask and sheet off
-  const spots = []; for (const k of seen) { const [i, j] = k.split(',').map(Number); spots.push((i + 0.5) * CELL, (j + 0.5) * CELL); }
+  const { spots } = sheet;
   return { maskMesh, water, walls, levelAt: (z) => levelOf(z < WATER_PART), edges, level, wet, covered, spots, nearBank, kindAt, reach: CELL * 0.6 };
 }
 
@@ -451,7 +460,7 @@ export function bindWaterSky(U) { Object.assign(SKY, U); }
 
 export const LIGHTS = 16; // lamps nearest to the eye whose light runs down the water at night
 
-// lookState.y: 0 low has the plain river: three sets of ripples under a clear sky, the dark line of the far bank, lamps. From medium up
+// LOOK_LEVEL: 0 low has the plain river: three sets of ripples under a clear sky, the dark line of the far bank, lamps. From medium up
 // (`rich`): smooth and ruffled patches that the wind moves, clouds and the far side in the mirror (skyline.js), the bed near the bank with its fish
 // (water-life.js), the wet line of the shore. High and ultra: the last frame in the mirror too (src/look-mirror.js).
 export function waterMaterial() {
@@ -514,7 +523,7 @@ vec4 pebbles(vec2 p) {
 }
 void main() {
   vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
-  bool rich = lookState.y > 0.5; float px = max(length(fwidth(vW.xz)), 1e-4), shore = rich ? shoreAt(vW.xz) : 0.0;
+  const bool rich = LOOK_LEVEL > 0; float px = max(length(fwidth(vW.xz)), 1e-4), shore = rich ? shoreAt(vW.xz) : 0.0;
   // three sets of ripples, each let go where it gets finer than the pixels (else it sparkles)
   vec2 p = vW.xz, g = vec2(0.0); float rough = 0.0;
   mat2 r1 = mat2(0.80, 0.60, -0.60, 0.80), r2 = mat2(0.28, 0.96, -0.96, 0.28);

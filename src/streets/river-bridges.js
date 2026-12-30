@@ -10,7 +10,7 @@
 import { BufferAttribute, BufferGeometry, Mesh, Sphere, Vector3 } from 'three';
 import { atOnce, baked, hasBaked } from '../baked.js';
 import { ChunkedBatch } from '../chunks.js';
-import { KERB, createDecks, markDecks } from './decks.js';
+import { KERB, createDecks, markDecks, markSteps } from './decks.js';
 import { hojoBoom } from '../hojo-grounds.js';
 import { deckLamps } from './deck-lamps.js';
 import { splitPaint } from './deck-paint.js';
@@ -26,7 +26,7 @@ import { createWaterLife } from './water-life.js';
 import { lookUniforms } from '../look.js';
 import { LIGHTS, MASK_ORDER, WATER_Y, createRiver, bindWaterSky, rowingBoat, waterMaterial } from './river.js';
 
-export { markDecks };
+export { markDecks, markSteps };
 
 /** Everything without a browser: also used by tools/test_river.mjs. */
 export const planRiverBridges = (o) => atOnce(planSteps(o));
@@ -39,17 +39,17 @@ const DRAWN = 'river-structures';
 function* planSteps({ data, river, surface = null, collision = null, net = null, keep = false }) {
   const decks = createDecks(data), have = keep && hasBaked(DRAWN), K = have ? new MuteKit() : new Kit();
   if (!decks.legs.length) return null;
-  const paint = net ? splitPaint(net, decks) : null; // what the network paints on a deck is drawn here
+  const paint = net ? yield* splitPaint(net, decks) : null; // what the network paints on a deck is drawn here
   yield; // a frame may pass here (src/baked.js inSteps)
   if (have) {
-    const water = createRiver({ data, river, decks, K });
+    const water = yield* createRiver({ data, river, decks, K });
     onBank(decks);
     decks.paintLow = paint?.low ?? null;
     return { decks, K, water, paint, ...baked(DRAWN) };
   }
   buildBridges(decks, K, paint?.high ?? null);
   yield;
-  const water = createRiver({ data, river, decks, K });
+  const water = yield* createRiver({ data, river, decks, K });
   yield;
   const road = buildParkway({ data, decks, K, surface, wet: water.wet, buildings: collision });
   yield;
@@ -70,6 +70,7 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
   if (!plan) return { decks: null, bindSky() {}, attach() {}, update() {}, stats: () => 'river: the map data moved, nothing raised' };
   const { decks, water, counts } = plan;
   const batch = batchLook(ChunkedBatch.thaw(plan.drawn, structureMaterial())), nets = plan.woven && netsLook(ChunkedBatch.thaw(plan.woven, netsMaterial()));
+  plan.drawn = plan.woven = null; // the plan stays, these 54 MB need not
   // the river's openings go into the railway cut's mask (src/transit.js), which so comes before the low ground
   // (src/ground.js has the order): one draw call for both, always drawn (a few hundred triangles and no colour)
   const shared = cutMask ? joinMasks(water.maskMesh, cutMask) : false;
@@ -139,20 +140,26 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
       u.uT.value = bankUniforms.uWaterT.value = c.clock.seconds % 3600; u.uNight.value = night;
       batch.material.userData.uniforms.uNight.value = night;
       if (see && lookUniforms.lookState.value.y > 0.5) { c.waterBank ??= water.nearBank; skyline.update(c, true); life.update(dt, c, rower); } // not at low
-      heads ??= c.cityLights?.headPoints ?? null;
+      if (!heads && (heads = c.cityLights?.headPoints ?? null)) findWet();
       if (heads && night > 0.02 && (lampT -= dt) <= 0) { lampT = 0.4; nearestLamps(c.camera, u.uLamps.value); }
     },
     stats() { return `river: ${counts.main} main, ${counts.mid} mid, ${counts.close} close tris, ${plan.walls.length} walls; ${skyline.stats()}, ${life.places} places for fish`; }, skyline, life,
   };
 
   // the lamps that would be mirrored: near the water, nearest to the eye first
+  /** Which lamps stand by the water. Asked once, in the first picture behind the loading screen: every lamp against every bank. */
+  function findWet() {
+    const banks = water.edges.filter((e) => e.p.big), { x, y, z } = heads;
+    heads.wet = [];
+    for (let i = 0; i < heads.n; i++) {
+      let near = y[i] > 11;
+      for (let k = 0; k < banks.length && !near; k++) { const e = banks[k], dx = e.bx - e.ax, dz = e.bz - e.az, t = Math.max(0, Math.min(1, ((x[i] - e.ax) * dx + (z[i] - e.az) * dz) / (e.L * e.L))), ox = e.ax + dx * t - x[i], oz = e.az + dz * t - z[i]; near = ox * ox + oz * oz < 3600; }
+      if (near) heads.wet.push(i);
+    }
+    heads.d = new Float32Array(heads.wet.length); heads.used = new Uint8Array(heads.wet.length);
+  }
   function nearestLamps(camera, out) {
     const eye = camera.position, m = camera.matrixWorld.elements;
-    if (!heads.wet) {
-      heads.wet = [];
-      for (let i = 0; i < heads.n; i++) { let d = Infinity; for (const e of water.edges) if (e.p.big) { const t = Math.max(0, Math.min(1, ((heads.x[i] - e.ax) * (e.bx - e.ax) + (heads.z[i] - e.az) * (e.bz - e.az)) / (e.L * e.L))); d = Math.min(d, Math.hypot(e.ax + (e.bx - e.ax) * t - heads.x[i], e.az + (e.bz - e.az) * t - heads.z[i])); } if (d < 60 || heads.y[i] > 11) heads.wet.push(i); }
-      heads.d = new Float32Array(heads.wet.length); heads.used = new Uint8Array(heads.wet.length);
-    }
     const W = heads.wet, D = heads.d; heads.used.fill(0);
     for (let k = 0; k < W.length; k++) { const i = W[k], dx = heads.x[i] - eye.x, dz = heads.z[i] - eye.z; D[k] = dx * dx + dz * dz;
       // in front of the eye, and with water where its mirror image would stand

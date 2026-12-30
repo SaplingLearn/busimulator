@@ -8,7 +8,8 @@
 //   menu.settled()                   the streets are full
 //   menu.update(dt)                  each picture; false: it is over, no need to ask again
 //   menu.leave()                     he plays: the view goes over to the usual one behind him
-//   menu.play()                      the player is in: the button "Menu" and Esc (when the mouse is free) open it over the running game
+//   menu.play({ openProgress, openMap })   the player is in: Tab, the button "Menu" and Esc (when the mouse is free) open it over the running game.
+//                                    Both open something that lies over the game and return it: { isOpen }
 import { lensRoom } from './character.js';
 import { toWorld } from './frame.js';
 import { portrait } from './passport-portrait.js';
@@ -26,38 +27,37 @@ export const PLACES = {
   blandford: [-71.10008, 42.34939, 100],
   kenmore: [-71.095185, 42.348903, 100],
 };
-/** The stops from west to east: [what is near, how far along the line it is drawn (0..1)]. The front page has them too. */
+/** The stops from west to east: what is near. */
 export const LINE = {
-  packards: ['Where the trams lean into the bend', 0],
-  babcock: ['The arena, the running track and the two tall dormitories', 0.169],
-  amory: ['The old car showrooms, on the way to the bridge', 0.338],
-  'bu-central': ['The chapel, its plaza and the lawn above the river', 0.553],
-  'bu-east': ['The stack of books, the three towers and the row houses', 0.686],
-  blandford: ['The green dome, the river landing and the parking deck', 0.83],
-  kenmore: ['The square with its glass canopy', 1],
+  packards: 'Where the trams lean into the bend',
+  babcock: 'The arena, the running track and the two tall dormitories',
+  amory: 'The old car showrooms, on the way to the bridge',
+  'bu-central': 'The chapel, its plaza and the lawn above the river',
+  'bu-east': 'The stack of books, the three towers and the row houses',
+  blandford: 'The green dome, the river landing and the parking deck',
+  kenmore: 'The square with its glass canopy',
 };
 const NAMES = { ...Object.fromEntries(STOPS.map((s) => [s.id, s.sign])), kenmore: 'Kenmore' }, IDS = Object.keys(LINE);
 /** What a preset means to who plays: said under the four of them. */
 const GRAPHICS = { low: 'Fastest. Half the usual people and cars.', medium: 'Fast. Somewhat fewer people and cars.', high: 'Full streets, sharp up close.', ultra: 'The sharpest. For a strong graphics card.' };
 const LOOK = 'campus-look-speed';
 export const TIMES = { morning: 10, midday: 13, evening: 17.8, night: 22 };
-/** The view behind the signs: how high it looks down (radians), m from the player, how far it swings (radians) and how long that takes (s); lift: the share of the picture's
- *  height he is moved up by, out from behind the sign (the lens is shifted, so walls stay upright). */
-const POSE = { pitch: 0.06, distance: 6.6, swing: 0.3, turn: 46, lift: 0.17 }, BACK = 1.2; // s: the lens goes back when he plays
+/** The view behind the signs: how high it looks down (radians), m from the player, how far it swings (radians) and how long that takes (s); aside: the share of the
+ *  picture's width he is moved to the right by, out from behind the sign; lift: of its height, upwards, where the window is higher than wide. */
+const POSE = { pitch: 0.06, distance: 6.6, swing: 0.3, turn: 46, lift: 0.24, aside: 0.13 }, BACK = 1.2; // s: the lens goes back when he plays
 const CLEAR = 3.6; // m: who passes closer to the lens than that melts away
+const NEW = 9; // s: the button in the corner points out its key
 const ASK = 3; // pictures after a choice until everybody stands where he belongs
 
 export function createMenu(params = new URLSearchParams()) {
   const $ = (id) => document.getElementById(id), all = (name) => [...document.getElementsByName(name)];
   const make = (tag, text = '', more = {}) => Object.assign(document.createElement(tag), { textContent: text }, more);
   const early = new Set(), act = { stop: null, graphics: null, time: null }; // chosen before anything could be done about it; what is done
-  const first = IDS.includes(params.get('from')) ? params.get('from') : FIRST, roll = $('menu-roll').firstElementChild, rail = $('menu-stops').querySelector('.rail');
-  for (const [i, id] of IDS.entries()) {
-    const label = make('label'), name = make('p'), half = (k) => Math.abs((LINE[IDS[k]]?.[1] ?? 9) - LINE[id][1]) / 2; // to the middle between two stops; the ends are free
-    for (const [k, v] of [['--x', LINE[id][1]], ['--before', half(i - 1)], ['--after', half(i + 1)]]) label.style.setProperty(k, v);
+  const first = IDS.includes(params.get('from')) ? params.get('from') : FIRST, roll = $('menu-roll').firstElementChild, tram = $('menu-tram');
+  for (const id of IDS) {
+    const label = make('label');
     label.append(make('input', '', { type: 'radio', name: 'stop', value: id, checked: id === first }), make('span', NAMES[id]));
-    $('menu-stops').append(label);
-    name.append(make('b', NAMES[id]), make('span', LINE[id][0])); roll.append(name);
+    $('menu-stops').append(label); roll.append(make('p', LINE[id]));
   }
   const chosen = (name) => all(name).find((i) => i.checked)?.value;
   const explain = () => { $('menu-graphics').textContent = GRAPHICS[chosen('graphics')] ?? 'Picked for your computer once the campus is loaded.'; };
@@ -65,12 +65,7 @@ export function createMenu(params = new URLSearchParams()) {
   let player = null, sync = () => {};
   try { look.value = localStorage.getItem(LOOK) || 1; } catch { /* private window */ }
   look.oninput = () => { setLook(); try { localStorage.setItem(LOOK, look.value); } catch { /* private window */ } };
-  let at = -1;
-  const where = () => { // the curtain rolls to the name, the tram goes there
-    const i = IDS.indexOf(chosen('stop')), tram = rail.querySelector('.tram');
-    if (at >= 0 && i !== at) tram.classList.toggle('back', i < at);
-    at = i; roll.style.setProperty('--i', i); rail.style.setProperty('--x', LINE[IDS[i]][1]);
-  };
+  const where = () => { const i = IDS.indexOf(chosen('stop')); for (const o of [roll, tram]) o.style.setProperty('--i', i); }; // the curtain rolls on, the tram goes there
   for (const name in act) for (const input of all(name)) input.onchange = () => { if (name === 'stop') where(); if (name === 'graphics') explain(); if (act[name]) act[name](input.value); else early.add(name); };
   where(); explain();
   if (first !== FIRST) early.add('stop');
@@ -78,7 +73,8 @@ export function createMenu(params = new URLSearchParams()) {
 
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   let who = null, eye = null, behind = 0, t = 0, back = 0, room = null, ask = 0, swing = POSE.swing, square = first === FIRST;
-  const lift = (k) => { if (k > 0) eye.setViewOffset(eye.aspect, 1, 0, k, eye.aspect, 1); else eye.clearViewOffset(); };
+  /** The lens is shifted (walls stay upright), so that he stands beside the sign, or above it in a window higher than wide. k: how much of it, 0..1 */
+  const lift = (k) => { if (!(k > 0)) { eye.clearViewOffset(); return; } const a = eye.aspect, tall = a < 1; eye.setViewOffset(a, 1, tall ? 0 : -POSE.aside * a * k, tall ? POSE.lift * k : 0, a, 1); };
   return {
     open({ player: whom, collision, bodies, clock, quality, setQuality, moved, camera }) {
       player = whom; setLook();
@@ -110,6 +106,12 @@ export function createMenu(params = new URLSearchParams()) {
       sync = (graphics = true, time = true) => { // (Q, [ and ], ?hour= change them too)
         if (graphics) for (const i of all('graphics')) i.checked = i.value === quality.name;
         if (time) for (const i of all('time')) i.checked = Math.abs(clock.hours - TIMES[i.value]) <= 1;
+        if (quality.graphics) {
+          const chip = $('menu-chip');
+          chip.firstElementChild.textContent = `${quality.graphics.text} How to change that`;
+          chip.lastElementChild.replaceChildren(...quality.graphics.how.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+          chip.hidden = false;
+        }
         explain();
       };
       sync(!early.has('graphics'), !early.has('time'));
@@ -128,27 +130,41 @@ export function createMenu(params = new URLSearchParams()) {
         if (ask && !--ask) room();
         if (!still.matches) t += dt;
         who.pose({ yaw: behind + swing * Math.sin((t * 2 * Math.PI) / POSE.turn), pitch: POSE.pitch, distance: POSE.distance });
-        lift(POSE.lift);
+        lift(1);
         lensRoom.value = Math.max(0, Math.min(CLEAR, eye.position.distanceTo(who.position) - 1.6)); // (a wall may push the lens close to him: he himself stays)
-      } else { back -= dt; lift(back > 0 ? POSE.lift * (1 - Math.cos((back / BACK) * Math.PI)) / 2 : 0); }
+      } else { back -= dt; lift(back > 0 ? (1 - Math.cos((back / BACK) * Math.PI)) / 2 : 0); }
       return !!who || back > 0;
     },
     leave() { who?.pose(null, behind); who = null; back = BACK; lensRoom.value = 0; },
-    play() {
+    play({ openProgress, openMap } = {}) {
       const screen = $('loading'), button = $('menu-open');
-      let locked = false;
+      let mouse = false, tip = setTimeout(() => button.classList.remove('new'), NEW * 1000); // was the mouse ever caught? Then it is again when he goes on
+      const over = () => ['passport', 'overview'].some((id) => $(id) && !$(id).hidden); // (they have their own Tab and Esc)
       const show = () => {
-        if (!screen.hidden) return;
-        locked = !!document.pointerLockElement; player.release?.(); document.exitPointerLock?.(); sync();
-        screen.dataset.game = ''; screen.hidden = false; window.__page('main'); $('menu-play').focus({ preventScroll: true });
+        if (!screen.hidden || over()) return;
+        mouse ||= !!document.pointerLockElement; player.release?.(); document.exitPointerLock?.(); sync();
+        clearTimeout(tip); button.classList.remove('new');
+        window.__menu();
       };
-      screen.addEventListener('resume', () => {
-        screen.hidden = true; document.activeElement?.blur?.();
-        if (locked) try { player.lock?.(); } catch { /* refused: a click takes the mouse again */ }
+      const hide = () => { screen.hidden = true; document.activeElement?.blur?.(); };
+      const goOn = () => { hide(); if (mouse) player.lock?.(); }; // (refused, as for a second after Esc: a click in the picture takes the mouse again)
+      /** Something that lies over the game, from the menu: when it is shut he is back in the game (back: in the menu). */
+      const lend = (open, back) => () => {
+        hide(); const it = open?.();
+        if (!it?.isOpen) { show(); return; }
+        const t = setInterval(() => { if (it.isOpen) return; clearInterval(t); if (back) show(); else if (mouse && screen.hidden) player.lock?.(); }, 100);
+      };
+      document.addEventListener('pointerlockchange', () => { mouse ||= !!document.pointerLockElement; });
+      screen.addEventListener('resume', goOn);
+      screen.addEventListener('start', () => act.stop(chosen('stop')));
+      screen.addEventListener('progress', lend(openProgress, true)); screen.addEventListener('map', lend(openMap, false));
+      for (const input of all('stop')) input.onchange = where; // now it is a wish until "Go there"
+      button.hidden = false; button.classList.add('new'); button.onclick = () => { button.blur(); show(); };
+      // (not in the capture phase: the passport and the view from above take their keys first)
+      window.addEventListener('keydown', (e) => {
+        if (e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (e.code !== 'Escape' && e.code !== 'Tab') || over()) return;
+        e.preventDefault(); show();
       });
-      button.hidden = false; button.onclick = () => { button.blur(); show(); };
-      // (not in the capture phase: the passport and the view from above take their Escape first)
-      window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && !e.repeat && !e.defaultPrevented) { e.preventDefault(); show(); } });
     },
   };
 }

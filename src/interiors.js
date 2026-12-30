@@ -30,10 +30,11 @@
 //   &walk=1 puts the player there with the normal camera   &out=4 looks at the open front door from the
 //   street, this many metres in front of it (&door=1: the second one)
 
+import { gone } from './updated.js';
 import * as THREE from 'three';
 import { decodeBuilding, decodeKit } from './interiors-data.js';
 import { DIM, Inside, PANES } from './interiors-building.js';
-import { LAST, createGlassInside } from './glass-inside.js';
+import { CLEAR, LAST, UNCUT, createGlassInside } from './glass-inside.js';
 import { glassUniforms } from './building-glass.js';
 import { SURFACE_GATES, surfaceUniforms } from './building-surface.js';
 import { createArenaNight } from './arena/index.js';
@@ -187,7 +188,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     try {
       maker = new Worker(new URL('./interiors-worker.js', import.meta.url), { type: 'module' });
       maker.postMessage({ kit: new URL(`${BASE}kit.bin`, location.href).href });
-      maker.onerror = (e) => { console.warn('interiors: no worker:', e.message); maker = null; for (const h of [...houses.values()]) if (!h.whole) again(h); }; // (a copy: again() puts the same house in anew)
+      maker.onerror = (e) => { if (!e.message && gone('interiors-worker')) return; console.warn('interiors: no worker:', e.message); maker = null; for (const h of [...houses.values()]) if (!h.whole) again(h); }; // (a copy: again() puts the same house in anew)
       maker.onmessage = ({ data: m }) => {
         const h = houses.get(m.ref);
         if (!h || h.job !== m.job) return; // dropped meanwhile
@@ -297,19 +298,27 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     h.whole = insiders?.settle(h.inside, h.now ? Infinity : 400) ?? true;
   }
   let warmed = false;
-  /** Compile the programs before they are needed, with and without the clipping planes of an open door. */
+  /** Compile the programs before they are needed. */
   function warm(I) {
     if (warmed) return;
     warmed = true;
+    askShaders(I, inner);
+  }
+  function askShaders(I, what) {
+    const seen = I.group.visible, was = renderer.getRenderTarget(), haze = inner.fog;
+    renderer.setRenderTarget(target()); // the program depends on where it draws: for the screen it would be another, that no picture uses
+    inner.fog = CLEAR;
     I.group.visible = true;
     lights(0);
     inner.children.push(player.object);
-    renderer.clippingPlanes = planes;
-    renderer.compile(inner, camera);
+    renderer.clippingPlanes = UNCUT;
+    panes.warm(() => renderer.compile(what, camera, inner));
     renderer.clippingPlanes = NONE;
-    panes.warm(() => renderer.compile(inner, camera));
+    for (const s of [marks, behind, beyond]) renderer.compile(s, camera); // the openings, and what stands behind an inside
+    { const out = I.casters.visible; I.casters.visible = true; renderer.compile(I.casters, camera, scene); I.casters.visible = out; } // what throws its shadow outdoors
     inner.children.pop();
-    I.group.visible = false;
+    inner.fog = haze; renderer.setRenderTarget(was);
+    I.group.visible = seen;
   }
 
   // ---- walking ------------------------------------------------------------------------------------
@@ -336,6 +345,8 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   const way = {
     walk: WALK, run: RUN, boom: BOOM,
     get feet() { return feet; },
+    /** In a lift that is on its way. */
+    get riding() { return !!lift && lift.shut !== undefined && !lift.moved; },
     resolve(x, z, px, pz) {
       const over = here.data.links.length ? here.world.beyond(...here.toLocal(x, z), feet) : null;
       if (over) here = over.twin.in; // through the wall between two buildings: from here on the other one answers
@@ -553,7 +564,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
       };
       if (here) lies(here);
       if (fixed) { if (fixed.I) lies(fixed.I); else near.set(fixed.ref, 0); }
-      for (const h of houses.values()) if (h.now && !h.inside?.fronts) near.set(h.ref, 0); // visit() waits for it
+      for (const h of houses.values()) if (h.now && !h.whole) near.set(h.ref, 0); // visit() and prepare() wait for it
       const order = [...near].sort((a, b) => a[1] - b[1]);
       for (const h of houses.values()) { h.leaves = false; h.way = near.get(h.ref) ?? Infinity; }
       for (const ref of [...houses.keys()]) if (!near.has(ref)) drop(ref);
@@ -856,7 +867,9 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
       backdrop(I);
       renderer.render(behind, eye);
       renderer.clearDepth();
+      renderer.clippingPlanes = UNCUT;
       renderer.render(inner, eye);
+      renderer.clippingPlanes = NONE;
       giveDepth();
     } else {
       // the door's rectangle, pulled a little towards the camera so that it clears the drawn door
@@ -894,7 +907,9 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
       if (close) giveDepth();
       if (o.door.away < 0 && o.door.open > 0 && I.onlyDoor(o.door, camera)) { // its leaves stand out over the street: once more, not cut off at the hole
         leafOnly.fog = scene.fog; leafOnly.children = [I.group];
+        renderer.clippingPlanes = UNCUT;
         renderer.render(leafOnly, camera);
+        renderer.clippingPlanes = NONE;
         leafOnly.children = [];
       }
     }
@@ -961,6 +976,8 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   }
 
   return {
+    /** The programs of the insides, once there are any: another preset has others (src/shader-level.js). */
+    shaderSteps() { const h = warmed && [...houses.values()].find((x) => x.inside?.group); return h ? [inner, player.object].map((root) => [root, (o) => askShaders(h.inside, o)]) : []; },
     /** After the player moved, before the camera's frustum is worked out. */
     update(dt) {
       dtNow = dt;
@@ -980,6 +997,15 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
       night?.update(dt, mode === 'none' ? null : shown, eye);
     },
     before, render, visit,
+    /** The nearest inside is made and its shaders are asked for, behind the loading screen; most: s that this may take. */
+    async prepare(most = 20) {
+      const end = performance.now() + most * 1000;
+      await loaded;
+      if (off || warmed || !doors.length) return;
+      const p = player.position, far = (d) => Math.hypot(d.x - p.x, d.z - p.z);
+      want(doors.reduce((a, b) => (far(b) < far(a) ? b : a)).ref).now = true;
+      while (!warmed && performance.now() < end) await new Promise((r) => setTimeout(r, 20));
+    },
     /** The player is put somewhere else: out of the building at once (src/overview-places.js). */
     leave() { if (here) leave(); },
     get ready() { return ready; },

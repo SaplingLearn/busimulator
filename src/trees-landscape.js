@@ -17,7 +17,7 @@
 // through src/street-solids.js; nothing else here is solid.
 
 import * as THREE from 'three';
-import { baked } from './baked.js';
+import { baked, breathe } from './baked.js';
 import { landSlope, landY } from './land.js';
 import { reservationTrees, treeAt } from './trees/place.js';
 import { ARENA_TREES } from './arena-plaza.js';
@@ -545,6 +545,7 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
   // ---- 3. planting beds in plazas: brick edging and shrubs (READ at GSU: "brick-edged planting
   //         beds"; elsewhere the same treatment for a small lawn inside or against a plaza) -----
   for (const p of ix.grass) {
+    await breathe();
     const ring = p.rings[0], b = p.box;
     const area = Math.abs(ringArea(ring));
     if (area > 900 || area < 6) continue;
@@ -593,6 +594,7 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
   // the edge of a lawn that starts a little way out, past a strip of paving
   const STEP = 1, OFFS = [0.3 + 0.55, 1.6, 2.4];
   for (const s of col2?.solids ?? []) {
+    await breathe();
     if (s.base > 0.5 || (s.kind !== 'footprint' && s.kind !== 'volume') || s.walkOnly) continue;
     const ring = s.rings[0];
     const sg = ringArea(ring) > 0 ? 1 : -1;

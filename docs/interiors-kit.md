@@ -93,8 +93,8 @@ What to take from it:
     node tools/shoot_inside.cjs <port> <folder> --hour 13,21 --rooms street,"hall 0" way/123
     node tools/shoot_inside.cjs <port> <folder> --floor 1 --at 4.2,3.0 --yaw 90 --pitch -5 --open way/123
 
-- `vite preview` serves `dist`. After building insides only: `rm -rf dist/interiors && cp -r public/interiors dist/`. After a
-  change in `src`: `npm run build`.
+- `vite preview` serves `dist`, where the insides' files carry a hash in their names (`src/file-names.js`): after building
+  insides and after a change in `src`: `npm run build`.
 - yaw 0 looks away from the street, + turns left. A picture takes 10 to 60 s on the busy machine: run batches in the
   background, small (`--size 640x400`), and only the rooms you changed.
 - It prints calls and triangles. Indoors at most 60 calls and 450,000 triangles, 250,000 of them the inside's.

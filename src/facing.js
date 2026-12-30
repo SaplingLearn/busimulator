@@ -22,6 +22,7 @@ const STEEP = 0.9;        // |ny| above this: up or down
 const SLACK = 0.002;      // m, and as a sine: rounding of the corners
 /** Runs per part, at most: then the last one takes in the rest. */
 export const MOST_RUNS = 3;
+const NO_ROOM = new Float64Array(1); // for those who do not ask
 
 /**
  * The groups of one part while they are being made: add() each triangle, close(), then bound() each corner.
@@ -161,21 +162,27 @@ export function packFacing(list) {
  * far away in that direction, w = 0. Turn the light's direction round for the shadow map.
  * Writes [first triangle, how many] pairs to `out` from `o` on and returns where it stopped. No allocation.
  * Several parts in one list: at, the triangles before this part; o0, where the list began; most, runs in all.
+ * room[0] becomes smaller where E may move less than that before this part's runs change (the planes are of length 1).
  */
-export function visibleRuns(F, i, ex, ey, ez, w, out, o, at = 0, o0 = o, most = MOST_RUNS) {
+export function visibleRuns(F, i, ex, ey, ez, w, out, o, at = 0, o0 = o, most = MOST_RUNS, room = NO_ROOM) {
   const { counts, first, planes } = F, eps = SLACK;
+  let least = Infinity;
   for (let g = 0, k = i * GROUPS; g < GROUPS; g++, k++) {
     const n = counts[k];
     if (!n) continue;
-    let away = first[k] < first[k + 1];
+    let away = first[k] < first[k + 1], most0 = Infinity;
     for (let p = first[k] * 4, e = first[k + 1] * 4; p < e; p += 4) {
-      if (ex * planes[p] + ey * planes[p + 1] + ez * planes[p + 2] > (w ? planes[p + 3] : 0) - eps) { away = false; break; }
+      const d = ex * planes[p] + ey * planes[p + 1] + ez * planes[p + 2] - (w ? planes[p + 3] : 0) + eps;
+      if (d > 0) { away = false; most0 = d; break; }
+      if (-d < most0) most0 = -d;
     }
+    if (most0 < least) least = most0;
     if (!away) {
       if (o > o0 && (at - out[o - 2] - out[o - 1] <= JOIN || o - o0 >= 2 * most)) out[o - 1] = at + n - out[o - 2];
       else { out[o] = at; out[o + 1] = n; o += 2; }
     }
     at += n;
   }
+  if (least < room[0]) room[0] = least;
   return o;
 }

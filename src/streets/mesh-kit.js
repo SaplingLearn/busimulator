@@ -119,7 +119,7 @@ export class Kit {
       parts.push({ geometry: g, kind: `river-${c.tier}`, far: c.deep ? Infinity : c.tier === 'main' && !(c.pos[0] > BIG.x[0] && c.pos[0] < BIG.x[1] && c.pos[2] > BIG.z[0] && c.pos[2] < BIG.z[1]) ? SMALL_FAR : TIERS[c.tier].far });
     }
     this.cells.clear();
-    return batchLook(new ChunkedBatch(parts, structureMaterial(), name, { facing: true, small: true }));
+    return batchLook(new ChunkedBatch(parts, structureMaterial(), name, { facing: true, small: true, weld: true }));
   }
   /** The see-through fences and railings: one more draw call where any is near. They throw no shadow (a sheet would throw a solid one). */
   nets(name = 'river-nets') {

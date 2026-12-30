@@ -13,6 +13,7 @@
 //   life.people.setPosts(list)       and what they walk round
 //   life.empty                       true until the streets have been filled for the first time
 //   life.failed                      the worker is gone: go on without it
+import { gone } from './updated.js';
 import { AT, carsJumped, IN, MOST, peopleJumped, readFrame, STEP, timeOf } from './life-core.js';
 import { PEOPLE } from './people-sim.js';
 
@@ -69,7 +70,7 @@ export function createLife(port, ctx, files = {}) {
     port.terminate?.();
     console.warn('[life] traffic and people go on without a worker:', why);
   }
-  port.onerror = (e) => fail(e?.message ?? 'it did not start');
+  port.onerror = (e) => (!e?.message && gone('life-worker')) || fail(e?.message ?? 'it did not start');
   port.onmessageerror = () => fail('unreadable message');
 
   // ---- what comes back -----------------------------------------------------------------------------------------

@@ -34,6 +34,7 @@
 // 2021; src/hojo-data.js, by tools/hojo_levels.mjs. Why these levels and what is an estimate: refs/survey/stuvi-levels.md,
 // refs/survey/river-slope.md, refs/survey/hojo-decks-and-garage.md. What is built down there (kind `steps`) gets no painted ground.
 
+import { atOnce } from './baked.js';
 import { LAND } from './land-data.js';
 import { RIVER_LAND } from './land-river.js';
 import { HOJO } from './hojo-data.js';
@@ -126,8 +127,10 @@ function without(p, t) {
 }
 const lined = (q) => { let a = 0; for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) a += q[j] * q[i + 1] - q[i] * q[j + 1]; if (a > 0) return q; const r = []; for (let i = q.length - 2; i >= 0; i -= 2) r.push(q[i], q[i + 1]); return r; };
 
-export function sinkFlat(b, low, open = []) {
-  for (const R of REGIONS) sinkInto(R, b, low, open);
+export const sinkFlat = (b, low, open) => atOnce(sinkSteps(b, low, open));
+/** The same, for inSteps() (src/baked.js). */
+export function* sinkSteps(b, low, open = []) {
+  for (const R of REGIONS) yield* sinkInto(R, b, low, open);
   return low;
 }
 /** Convex parts of one flat triangle, joined again wherever the two together are convex too: fewer triangles for the same picture. */
@@ -146,7 +149,7 @@ function joined(parts) {
   for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const o = two(L[i], L[j]); if (o) { L[i] = o; L.splice(j, 1); j = i; } }
   return L;
 }
-function sinkInto(R, b, low, open) {
+function* sinkInto(R, b, low, open) {
   const drawn = new Map(), P = b.pos, C = b.col, E = b.ext, keep = [], n = E.length / (P.length / 3), runs = b.relist?.(), { x0: X0, x1: X1, z0: Z0, z1: Z1 } = R;
   const cuts = open.map((q) => { const t = lined(q); let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < t.length; i += 2) { x0 = Math.min(x0, t[i]); x1 = Math.max(x1, t[i]); z0 = Math.min(z0, t[i + 1]); z1 = Math.max(z1, t[i + 1]); } return { t, x0, x1, z0, z1 }; }).filter((c) => !beside(R, c.x0, c.x1, c.z0, c.z1));
   const put = (B, p, to) => {
@@ -155,6 +158,7 @@ function sinkInto(R, b, low, open) {
     for (let k = 1; k + 1 < p.length; k++) { const [u, v, w] = [p[0], p[k], p[k + 1]], a = (v[0] - u[0]) * (w[2] - u[2]) - (v[2] - u[2]) * (w[0] - u[0]); if (Math.abs(a) < 1e-7) continue; if (a < 0) to.push(at[0], at[k], at[k + 1]); else to.push(at[0], at[k + 1], at[k]); }
   };
   for (let i = 0; i < b.idx.length; i += 3) {
+    if (i % 192 === 0) yield;
     runs?.at(i, keep.length);
     const I = [b.idx[i], b.idx[i + 1], b.idx[i + 2]], x = I.map((k) => P[k * 3]), z = I.map((k) => P[k * 3 + 2]);
     const x0 = Math.min(...x), x1 = Math.max(...x), z0 = Math.min(...z), z1 = Math.max(...z);
@@ -174,6 +178,7 @@ function sinkInto(R, b, low, open) {
     }
   }
   for (const [c, layers] of drawn) for (const p of layers) {
+    yield;
     let list = [p]; const [bx0, bx1, bz0, bz1] = boxOf(p);
     for (const q of cuts) if (q.x0 < bx1 && q.x1 > bx0 && q.z0 < bz1 && q.z1 > bz0) list = list.flatMap((o) => without(o, q.t));
     for (const o of list) if (Math.abs(areaOf(o)) > 1e-4) put(low, o.map((v) => { const w = v.slice(); w[1] += c.a * v[0] + c.b * v[2] + c.c; return w; }), low.idx);

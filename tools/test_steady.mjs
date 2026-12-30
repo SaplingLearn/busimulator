@@ -46,6 +46,11 @@ const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}
 { // a very slow computer, a picture a second: down to the least within a quarter of a minute
   const r = run({ gpu: (s) => 1000 * s, seconds: 40 }); assert.equal(r.S.share, SHARES.at(-1)); assert.ok(r.changes[0] < 12 && r.changes.length <= 6, `changes ${r.changes}`);
 }
+{ // where it ended is where the next start begins, at the same number of pictures on a faster screen too
+  const slow = createSteady({ from: [2, 1, 2] }); assert.deepEqual([slow.share, slow.ease, slow.every, slow.changed], [SHARES[2], EASES[1], 2, true]); assert.deepEqual(slow.found, [2, 1, 2]);
+  const S = createSteady({ from: [0, 0, 2] }); for (let i = 0; i < 200; i++) S.turn(i * 1000 / 120); assert.equal(S.every, 4); assert.deepEqual(S.found, [0, 0, 2]);
+  for (const from of [null, 'x', [9], [99, -4, 1], [0.5, 0, 1]]) { const Q = createSteady({ from }); assert.ok(SHARES.includes(Q.share) && EASES.includes(Q.ease)); }
+}
 { // a pause (hidden page, loading) is no slow picture
   const S = createSteady({}); let t = 0; for (let i = 0; i < 300; i++) { if (S.turn(t)) S.drawn(4); t += i === 200 ? 5000 : 16.67; } assert.equal(S.share, 1); assert.equal(S.ease, 1); assert.equal(S.every, 1);
 }

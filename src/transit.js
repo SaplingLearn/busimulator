@@ -53,7 +53,7 @@ import { buildTransitLayout, DIMS, STOPS, FENCES, GUARD, WALK, wireHeight } from
 import { CUT_COLORS, STORED, alongTrack, drawCut, drawEndRail, drawIsland, drawPad, storedAt } from './trolley-cut.js';
 import { FACING, TRACK, trackMaterial, trackFenceMaterial } from './transit-surface.js';
 import { ROAD_Y, KERB_WIDTH, RAIL_DROP, RAIL_PAVING_Y, RESERVATION, CROSSING_END } from './surface-levels.js';
-import { busStopPlaces, drawBusStops } from './bus-stops.js';
+import { busStopSteps, drawBusStops } from './bus-stops.js';
 import { OPENINGS, stationGlass } from './kenmore-station.js';
 import { RAMP } from './questrom-walks.js';
 import { trainsAt, B_BRANCH_LINE } from './transit-schedule.js';
@@ -1035,13 +1035,14 @@ function track_wires_tie_geometry(D, col) {
  * line segments to the wire mesh: the far form of the cantilevers, the span-wire web over road
  * crossings and the extra tracks' own wires.
  */
-function track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0, sTrack1, turnouts, polesBySide, spans, line }) {
+function* track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0, sTrack1, turnouts, polesBySide, spans, line }) {
   const T = TRACK_WIRES, items = [], R = D.gauge / 2 + D.railHead / 2;
 
   // ties: one shared tie set per tie per track
   const tieGeo = track_wires_tie_geometry(D, col);
   for (const side of [1, -1]) {
-    for (let s = sTrack0 + 0.3; s < sTrack1; s += D.tieSpacing) {
+    for (let s = sTrack0 + 0.3, k = 0; s < sTrack1; s += D.tieSpacing) {
+      if (!(++k & 127)) yield;
       if (inCrossing(s, D.tieWidth / 2)) continue;
       const [x, y, z] = P(s, side * H(s));
       items.push({ geometry: tieGeo, x, y, z, r: T.near.ties, tx: q.tx, tz: q.tz });
@@ -1063,8 +1064,9 @@ function track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0
       return false;
     });
   };
-  L.extras.forEach((pts, ei) => {
+  for (const [ei, pts] of L.extras.entries()) {
     for (let i = 0; i + 3 < pts.length; i += 2) {
+      yield;
       const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3];
       const len = Math.hypot(bx - ax, bz - az);
       if (len < 1e-6) continue;
@@ -1074,10 +1076,11 @@ function track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0
         if (!nearOther(x, z, ei)) items.push({ geometry: tieGeo, x, y: 0.004 - RAIL_DROP, z, r: T.near.ties, tx, tz });
       }
     }
-  });
+  }
 
   // switches: tie bars, the switch machine and its throw rod, the frogs, the guard rails
   for (const tw of turnouts) {
+    yield;
     const B = new Builder(), { thr } = tw, y = tw.y + thr.extraY;
     const tnx = -thr.tz, tnz = thr.tx;
     const sgn = tnx * tw.mx + tnz * tw.mz > 0 ? 1 : -1;
@@ -1153,6 +1156,7 @@ function track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0
   // (positions ESTIMATE: the survey does not place them)
   const secS = [];
   for (const pts of L.extras) {
+    yield;
     let a = Infinity, b = -Infinity;
     for (let k = 0; k < pts.length; k += 2) { const s = L.project(pts[k], pts[k + 1]).s; a = Math.min(a, s); b = Math.max(b, s); }
     for (const s of [a - T.sectionPad, b + T.sectionPad]) if (!secS.some((o) => Math.abs(o - s) < 15)) secS.push(s);
@@ -1160,6 +1164,7 @@ function track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0
 
   // the wires as thin tubes near the camera, one geometry per span
   for (const sp of spans) {
+    yield;
     const B = new Builder();
     for (let k = 0; k + 1 < sp.C.length; k++) {
       B.beam(sp.C[k], sp.C[k + 1], T.contactTube, T.contactTube, col.wire, false);
@@ -1183,6 +1188,7 @@ function track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0
   // road on one side to the first pole after it on the other, with a hanger down to each contact
   // wire it passes over (transit.json: "a web rather than a line")
   for (const g of L.gaps) {
+    yield;
     if (!g.kinds.includes('road')) continue;
     const before = {}, after = {};
     for (const side of [1, -1]) {
@@ -1402,6 +1408,7 @@ export function* transitSteps(groundData) {
   const inCrossing = (s, pad = 0) => xGaps.some((g) => s > g.s0 - pad && s < g.s1 + pad);
   const HEAD = CROSSING_END.head, lift = L.bedLift;
   for (let i = 0, a = sTrack0; i <= xGaps.length; i++) {
+    yield;
     const b = i < xGaps.length ? xGaps[i].s0 - HEAD : sTrack1;
     if (b - a > 1e-3) {
       // a sample either side of every place where the trough changes its width, and where the bank of ballast before a crossing begins
@@ -1437,12 +1444,15 @@ export function* transitSteps(groundData) {
       [cx + nx * hl + tx * hw, y, cz + nz * hl + tz * hw], [cx - nx * hl + tx * hw, y, cz - nz * hl + tz * hw], tieTones[Math.floor(old * tieTones.length)]);
   };
   for (const side of [1, -1]) {
+    yield;
     for (let s = sTrack0 + 0.3; s < Math.min(sTrack1, L.length + TRANSIT_LOD.tieFar); s += D.tieSpacing) {
+      yield;
       if (inCrossing(s, HEAD)) continue; // paved over
       const [x, y, z] = P(s, side * H(s));
       tie(x, y, z, q.tx, q.tz, D.tieLength);
     }
     for (const r of [-1, 1]) {
+      yield;
       const lat = (s) => side * H(s) + r * (D.gauge / 2 + D.railHead / 2);
       // a head and a web (track-wires wave 3): the head's top and sides, then one thin plate for
       // the web down into the bed, so it also lines the flangeway slots at the crossings. The foot,
@@ -1542,6 +1552,7 @@ export function* transitSteps(groundData) {
 
   // ---- reservation fence and barriers (collision: transit-data.js walls) ------------------------
   for (const run of L.barriers) {
+    yield;
     const { s0: f0, s1: f1, side } = run;
     const lat = (s) => side * (H(s) + D.fenceOffset);
     if (run.kind === 'jersey') { jerseyAlong(Ssh, f0, f1, lat); continue; }
@@ -1581,6 +1592,7 @@ export function* transitSteps(groundData) {
   const signs = []; // collected while the shelters are built
   const glass = rgb(C.glass, GLASS_ALPHA);
   for (const st of L.stops) {
+    yield;
     const backD = D.platformEdge + st.width;
     const ph = (s) => L.platformY(st, s) + RAIL_DROP; // above the bed, like everything here
     const ss = [];
@@ -1590,6 +1602,7 @@ export function* transitSteps(groundData) {
     ss.sort((a, b) => a - b);
 
     for (const side of [1, -1]) {
+      yield;
       const lat = (s, d) => side * (H(s) + d);
       // deck: pale lip, yellow band, asphalt; faces at the track and at the back
       const band = (d0, d1, c) => strip(S, ss, (s) => [[lat(s, d0), ph(s) + 0.002, d0], [lat(s, d1), ph(s) + 0.002, d1]], c);
@@ -1852,6 +1865,7 @@ export function* transitSteps(groundData) {
   const polesBySide = { 1: [], [-1]: [] };
   const wireAt = { 1: [], [-1]: [] }; // every pole that carries the wire, polesBySide only those one can come near
   for (const p of [...L.poles, ...L.outerPoles]) {
+    yield;
     const lat = p.side * (H(p.s) + p.off);
     const [x, y, z] = P(p.s, lat, p.base);
     const topY = Math.max(railY(p.s) + wireHeight(p.s, true) + 0.35, y + 2.9);
@@ -1871,11 +1885,13 @@ export function* transitSteps(groundData) {
   const bend = (a, b) => { const A = L.at(a, {}), B = L.at(b, {}); return Math.asin(Math.max(-1, Math.min(1, (A.tx * B.tz - A.tz * B.tx) * Math.sign(A.tx * A.oz - A.tz * A.ox)))); };
   const spans = []; // track-wires wave 3: the wire points of every span, for the close-up tubes
   for (const side of [1, -1]) {
+    yield;
     const list = [{ s: -12, armY: null }, ...wireAt[side]]; // (from inside the tunnel)
     const lat = (s) => side * H(s);
     // from side to side on the straight, always to the outside of a bend
     list.forEach((p, i) => { const t = bend(Math.max(0, p.s - 8), p.s + 8); p.stagger = Math.abs(t) > 0.08 ? -0.2 * Math.sign(t) * side : (i % 2 ? 1 : -1) * 0.2; });
     for (let i = 0; i + 1 < list.length; i++) {
+      yield;
       const a = list[i], b = list[i + 1];
       const tight = Math.abs(bend(a.s, b.s)) > 0.08, n = Math.max(2, Math.ceil((b.s - a.s) / (tight ? 3 : 6)));
       const sag = Math.min(0.35, (b.s - a.s) * 0.01);
@@ -1898,7 +1914,7 @@ export function* transitSteps(groundData) {
 
   yield; // a frame may pass here (src/baked.js inSteps)
   // ---- track-wires wave 3: close-up track and overhead hardware, one draw call -----------------
-  const nearItems = track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0, sTrack1: L.length + 60, turnouts, polesBySide, spans, line });
+  const nearItems = yield* track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0, sTrack1: L.length + 60, turnouts, polesBySide, spans, line });
 
   yield; // a frame may pass here (src/baked.js inSteps)
   // ---- cut mask: the opening of the cut at street level ----------------------------------------
@@ -1911,6 +1927,7 @@ export function* transitSteps(groundData) {
     const low = (m) => L.gaps.some((g) => m > g.s0 && m < g.s1) || feet.some(([a, b]) => m > a && m < b);
     let last = null; // the piece before: { y, w }
     for (let i = 0; i + 1 < marks.length; i++) {
+      yield;
       const a = marks[i], b = marks[i + 1], m = (a + b) / 2;
       if (b - a < 0.01) continue;
       const w = L.gaps.some((g) => m > g.s0 && m < g.s1) ? RESERVATION.outer + 0.1 /* (a little inside the paving's rim) */ : onMap(m) ? L.bedEdge(m) : VERGE.from, y = low(m) ? ROAD_Y : 0, ss = [a];
@@ -1938,10 +1955,10 @@ export function* transitSteps(groundData) {
   function* finishSteps(env = {}) {
     if (finished) return;
     finished = true;
-    if (env.surface) { verges(env.surface); drawIsland({ S, Sb }, K, env.surface); }
+    if (env.surface) { yield* verges(env.surface); drawIsland({ S, Sb }, K, env.surface); }
     yield;
     const lit = [cutLit]; // stations wave 3: shelter lamp lenses, and the panels of the bus shelters, night only
-    if (env.surface && env.net) api.busStops = busStopPlaces({ net: env.net, ground: groundData, surface: env.surface, collision: env.collision });
+    if (env.surface && env.net) api.busStops = yield* busStopSteps({ net: env.net, ground: groundData, surface: env.surface, collision: env.collision });
     if (api.busStops) stats.busStops = drawBusStops({ solid: Ssh, detail: Sd, glass: G, rgb, glassAlpha: GLASS_ALPHA, lamp: () => { const B = new Builder(); lit.push(B); return B; } }, api.busStops);
     stationGlass(G, rgb);
     yield;
@@ -1954,7 +1971,7 @@ export function* transitSteps(groundData) {
     }
     staticParts.push(...stations.parts); // stations wave 3: near-only furniture, same batch
     yield;
-    const staticMesh = new ChunkedBatch(staticParts, material, 'transit-static', { small: true });
+    const staticMesh = new ChunkedBatch(staticParts, material, 'transit-static', { small: true, weld: true });
     staticMesh.renderOrder = -8; // after the cut mask, see the header comment
     const glassMesh = new THREE.Mesh(G.geometry(), trackFenceMaterial(FENCE_KINDS.map((k) => FENCES[k])));
     glassMesh.name = 'transit-glass';
@@ -1964,7 +1981,7 @@ export function* transitSteps(groundData) {
     stats.triangles.static = S.triangles + Sb.triangles + St.triangles + Ssh.triangles + Sd.triangles + Sp.triangles + Sc.triangles; stats.triangles.glass = G.triangles;
   }
   /** Grass, ballast or a paved walk from the edge of the trough to the road's kerb. */
-  function verges(surface) {
+  function* verges(surface) {
     const c = { x: 0, z: 0 };
     for (const e of L.edges) {
       if (!e.verge) continue;
@@ -1974,7 +1991,7 @@ export function* transitSteps(groundData) {
         return 9;
       };
       // a sample every metre, and of those the ones the outline needs
-      const all = []; for (let k = 0, n = Math.max(2, Math.ceil((e.s1 - e.s0) * 2)); k <= n; k++) { const s = e.s0 + ((e.s1 - e.s0) * k) / n; all.push([s, kerb(Math.min(e.s1 - 0.05, Math.max(e.s0 + 0.05, s)))]); }
+      const all = []; for (let k = 0, n = Math.max(2, Math.ceil((e.s1 - e.s0) * 2)); k <= n; k++) { if (!(k & 15)) yield; const s = e.s0 + ((e.s1 - e.s0) * k) / n; all.push([s, kerb(Math.min(e.s1 - 0.05, Math.max(e.s0 + 0.05, s)))]); }
       const ss = [all[0]]; let i = 0;
       while (i < all.length - 1) {
         let j = i + 1;
@@ -2018,6 +2035,7 @@ export function* transitSteps(groundData) {
   // one contiguous span of ranges that covers every cell in view and within wireFar
   const wireCells = new Map();
   for (let i = 0; i < wirePos.length; i += 6) {
+    yield;
     const key = cellKey(cellIndex((wirePos[i] + wirePos[i + 3]) / 2), cellIndex((wirePos[i + 2] + wirePos[i + 5]) / 2));
     let list = wireCells.get(key);
     if (!list) wireCells.set(key, (list = []));
@@ -2069,9 +2087,9 @@ export function* transitSteps(groundData) {
   // where the section lies in its own car
   for (const sec of TRAIN_SECTIONS) secSpec[sec.geo].car = { type: sec.car ? 't7' : 't8', at: sec.off - (sec.car ? T8_LENGTH + COUPLE : 0), len: sec.car ? T7_LENGTH : T8_LENGTH };
   const secB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, buildSection(sp, col)]));
-  const secNearB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, trains_buildSectionNear(sp, col, false)]));
-  const secOpenB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, trains_buildSectionNear(sp, col, true)]));
-  const secBareB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, trains_buildSectionNear(sp, col, 'bare')])); // the leaves of the open doors left out: while they move
+  const secNearB = {}; for (const [k, sp] of Object.entries(secSpec)) { secNearB[k] = trains_buildSectionNear(sp, col, false); yield; }
+  const secOpenB = {}; for (const [k, sp] of Object.entries(secSpec)) { secOpenB[k] = trains_buildSectionNear(sp, col, true); yield; }
+  const secBareB = {}; for (const [k, sp] of Object.entries(secSpec)) { secBareB[k] = trains_buildSectionNear(sp, col, 'bare'); yield; } // the leaves of the open doors left out: while they move
   const geoSets = [secB, secNearB, secOpenB, secBareB].map((set) => Object.fromEntries(Object.entries(set).map(([k, b]) => [k, b.geometry()])));
   let maxVerts = 0;
   for (const set of geoSets) for (const g of Object.values(set)) maxVerts += g.attributes.position.count;
@@ -2088,7 +2106,9 @@ export function* transitSteps(groundData) {
   const instLod = new Int8Array(SLOTS * NSEC);
   const white = new THREE.Color(1, 1, 1);
   for (let i = 0; i < SLOTS; i++) {
+    yield;
     for (const sec of TRAIN_SECTIONS) {
+      yield;
       const id = trains.addInstance(geoId[sec.geo]);
       trains.setColorAt(id, white);
       trains.setVisibleAt(id, false);
@@ -2783,7 +2803,7 @@ if (vTrainIn < 0.5) {
   vec3 E = lookFromEye(vViewPosition), V = normalize(E), n = normalize((vec4(normal, 0.0) * viewMatrix).xyz), R = reflect(V, n);
   float edge = 1.0 - abs(dot(n, V)), skin = 0.03 + 0.42 * edge * edge * edge * edge;
   totalEmissiveRadiance += skin * (R.y > 0.0 ? 1.0 : 0.3) * lookSky(R);
-  if (uNight > 0.05 && lookState.y > 0.5) totalEmissiveRadiance += (0.5 * skin + 0.05 * edge) * lookLampLight(cameraPosition + E, vec3(n.x, 0.4, n.z));
+  if (uNight > 0.05 && LOOK_F > 0.5) totalEmissiveRadiance += (0.5 * skin + 0.05 * edge) * lookLampLight(cameraPosition + E, vec3(n.x, 0.4, n.z));
 }`);
   };
   m.customProgramCacheKey = () => 'transit-train';
@@ -2804,7 +2824,7 @@ function trains_glass(uniforms) {
   // the street opposite stands dark before the lower sky
   vec3 far = mix(skyHorizon * 0.32, lookSky(R), smoothstep(0.02, 0.2, R.y + 0.05 * sin(atan(R.x, R.z) * 23.0)));
   outgoingLight = far * F * dim + (skySunC * skySunVis) * (F * 9.0 * pow(max(dot(R, skySun), 0.0), 900.0)) * dim;
-  if (uNight > 0.05 && lookState.y > 0.5) outgoingLight += F * 1.4 * lookLampLight(cameraPosition + E, vec3(n.x, 0.4, n.z));
+  if (uNight > 0.05 && LOOK_F > 0.5) outgoingLight += F * 1.4 * lookLampLight(cameraPosition + E, vec3(n.x, 0.4, n.z));
   diffuseColor.a = mix(mix(0.54, 0.3, uNight), 1.0, F); // dark by day, as in photographs
   outgoingLight = mix(outgoingLight, film * 0.82 + outgoingLight * 0.3, held); diffuseColor.a = mix(diffuseColor.a, mix(0.84, 0.6, uNight), held); // (after dark the lamps inside show through)
 }
