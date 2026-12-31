@@ -88,7 +88,7 @@ the view from above, the progress, somebody who speaks) and while nobody has mov
 
 ## Pictures
 
-`src/photo-mode.js`, `src/photo-mode.css`: V, or "Take a picture" in the menu. The page is a page like any other: title, groups and Back at the left on the darkened picture, the white
+`src/photo-mode.js`, `src/photo-mode.css`: T, or "Take a picture" in the menu. The page is a page like any other: title, groups and Back at the left on the darkened picture, the white
 button that goes on at the bottom right. What does not get into the picture is darkened too (`.cut`); H leaves nothing but the picture.
 
 - Low, narrow or upright windows, and phones: one group at a time (`.tabs`) under the picture, the round shutter below it, nearer and farther at its sides, Back, Selfie, Character and Hide

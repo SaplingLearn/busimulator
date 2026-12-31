@@ -1,6 +1,6 @@
 // The season of the campus: by the calendar, by choice, by the address (src/season-choice.js), and where one stands after the campus was
 // loaded again for it (src/let-go.js). Plain node:  node tools/test_season.mjs
-import { CHOICES, DEFAULT_CHOICE, SEASONS, addressFor, givenSeason, keepChoice, pickSeason, readChoice, seasonNow, seasonOf } from '../src/season-choice.js';
+import { CHOICES, DEFAULT_CHOICE, SEASONS, addressFor, comesBack, givenSeason, keepChoice, pickSeason, readChoice, seasonNow, seasonOf } from '../src/season-choice.js';
 import { cameBack, comeBack } from '../src/let-go.js';
 import * as grown from '../src/trees/season.js';
 let failures = 0; const check = (ok, label) => { console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${label}`); if (!ok) failures++; };
@@ -54,5 +54,8 @@ check(addressFor(A, { ...menu, stop: 'amory', time: 'night' }, first) === 'http:
   check(cameBack() === null, 'once');
   comeBack(player, true); const c = cameBack(); check(c?.x === 12.5 && c.hours === undefined, 'without an hour as before');
   check(comeBack(player, true, { x: 0, z: 0, hours: 3 }) && cameBack().x === 12.5, 'where he stands is not to be said from outside');
+}
+{ // the promise under the button is what happens: the page starts anew out of doors and on foot
+  const at = (more) => comesBack({ playing: true, player: { indoors: null, car: null, rideState: 0, ...more } }); check(comesBack({ playing: false }) === '' && /stay where you are/.test(at({})), 'on foot in the street one stays'); check(/outside/.test(at({ indoors: {} })) && /on foot/.test(at({ rideState: 3 })) && /on foot/.test(at({ car: {} })), 'from a room one comes back outside, from a bike or a car on foot');
 }
 console.log(failures ? `${failures} failed` : 'season: all good'); process.exit(failures ? 1 : 0);

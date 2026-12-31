@@ -57,6 +57,9 @@ export function addressFor(href, { playing = true, stop = null, time = null } = 
 const NAMES = { calendar: 'By the calendar', summer: 'Summer', autumn: 'Autumn', winter: 'Winter', spring: 'Spring' };
 const SAY = { summer: 'Everything green, people on the lawns.', autumn: 'Leaves in every colour, scarves and jackets.', winter: 'Bare trees, coats, snow on lawns and roofs.', spring: 'Small fresh leaves, pear trees in white bloom.' };
 
+/** Where one is when the campus has loaded again (comeBack() in src/let-go.js keeps the spot on the ground, not the room, nor the bike). */
+export const comesBack = ({ playing, player }) => (!playing ? '' : player?.indoors ? '; you come back outside' : player?.car || player?.rideState ? '; you come back on foot' : '; you stay where you are');
+
 /**
  * One more group in Settings, after the graphics. A choice is kept at once; the campus is loaded again only by the button that comes with it,
  * for with the arrow keys one goes through all five on the way to the last.
@@ -68,7 +71,7 @@ export function seasonRow({ params, now, date = new Date() }) {
   const start = givenSeason(params) ?? readChoice(), first = now(); let choice = start;
   function show() {
     const s = choice === 'calendar' ? seasonOf(date) : choice, other = s !== has;
-    note.textContent = `${choice === 'calendar' ? `It is ${s} now. ` : ''}${SAY[s]}${other ? ` The campus has to load again for it${now().playing ? '; you stay where you are' : ''}.` : ''}`;
+    note.textContent = `${choice === 'calendar' ? `It is ${s} now. ` : ''}${SAY[s]}${other ? ` The campus has to load again for it${comesBack(now())}.` : ''}`;
     go.hidden = !other; go.textContent = `Load ${s}`;
   }
   for (const c of CHOICES) {

@@ -13,5 +13,5 @@
 #shots.goal b { color: var(--ui-warm); font-size: 1.35em; line-height: 1; } #shots.miss b { font-size: 1.15em; line-height: 1.17; }
 #shot-ring { position: fixed; left: 0; top: 0; z-index: 1; width: 22px; height: 22px; margin: -11px 0 0 -11px; box-sizing: border-box; border: 3px solid #fff; border-radius: 50%; outline: 2px solid rgba(var(--ui-dark), .55); pointer-events: none; }
 #shot-ring.over { border-color: #ff6a55; }
-body:has(:is(#loading, #overview, #passport):not([hidden])) :is(#shots, #shot-ring) { display: none; }
+body:has(:is(#loading, #overview, #passport, #photo):not([hidden])) :is(#shots, #shot-ring) { display: none; }
 body.touch #shots { top: 66px; } @media (orientation: landscape) { body.touch #shots { top: 12px; } }

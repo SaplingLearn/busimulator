@@ -61,14 +61,14 @@ export function createShootView({ player, ctx = {}, busy = () => false, way = ()
   const menu = doc?.getElementById?.('loading') ?? null, away = () => busy() || (!!menu && !menu.hidden);
   const mine = (e) => on && e.code === 'Space' && !away() && !e.ctrlKey && !e.metaKey && !e.altKey;
   function down(e) { if (!mine(e)) return; e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return; if (game.phase === DONE) again(); else held = true; }
-  function up(e) { if (!on || e.code !== 'Space') return; e.preventDefault(); if (away()) game.drop(); held = false; } // (behind the menu it is let go of too, and that is no shot)
+  function up(e) { if (!on || e.code !== 'Space') return; if (away()) { calm(); return; } e.preventDefault(); held = false; } // (under the menu it is let go of too, and that is no shot; its buttons hear the key)
   function calm() { held = false; game.drop(); }
   const LISTEN = [['keydown', down], ['keyup', up], ['blur', calm]];
 
   // ---- on the ice and off it
   const here = { t: 0, s: 0 }, answer = { x: 0, z: 0, hit: false };
   const ice = {
-    walk: 3.5, run: 6.5, boom: BOOM, feet: FEET, hold: 'stick', get face() { return player.cameraYaw; },
+    walk: 3.5, run: 6.5, boom: BOOM, feet: FEET, hold: 'stick', get face() { return away() ? undefined : player.cameraYaw; }, // (in the photo mode he turns as one likes)
     resolve(x, z) { toRink(x, z, P); answer.hit = onIce(P); answer.x = answer.hit ? worldX(P[0], P[1]) : x; answer.z = answer.hit ? worldZ(P[0], P[1]) : z; return answer; },
     /** The view stays inside the boards too. */
     reach(p, dir, wanted) {
@@ -110,8 +110,8 @@ export function createShootView({ player, ctx = {}, busy = () => false, way = ()
     }
     const p = player.position; toRink(p.x, p.z, P); Q[0] = P[0]; Q[1] = P[1];
     if (Math.abs(p.y - FEET) > 1.5 || inBoards(Q, -1)) { end(); return; } // put somewhere else: the menu, a link
+    if (away()) { calm(); return; } // (first: the hour of a picture is not the hour of the game)
     if (!free && (game.phase === READY || game.phase === DONE)) { end(); bye = 5; if (page) { page.root.hidden = false; tell(); } return; }
-    if (away()) { calm(); return; }
     me.t = P[0]; me.s = P[1]; me.a = -(player.cameraYaw + RINK_AT.tilt); if (dt > 0) game.step(dt, me, held);
     const k = game.phase;
     if (k !== was) {
@@ -127,7 +127,8 @@ export function createShootView({ player, ctx = {}, busy = () => false, way = ()
     const K = game.keeper, u = game.puck, dt = u[0] - K[0], ds = u[1] - K[1]; if (ds < -0.5) faces = Math.atan2(-(C * dt + S * ds), -(S * dt - C * ds));
     const p = player.object?.position ?? player.position, d = K[2], goal = game.phase === RESULT && game.last === IN;
     skaters.put(0, worldX(K[0], K[1]), ICE, worldZ(K[0], K[1]), faces, K[0] * 9, d > 0 ? -K[3] : 0.3, 0.42 - 0.22 * d, d > 0 ? -d : 0);
-    skaters.put(1, p.x, p.y, p.z, player.yaw, 0, (player.character?.height ?? 1.75) / 1.75, swing, 2);
+    const has = player.character?.poseName === 'auto'; // (who waves has no hand for the stick: src/character.js; it is out of sight then, far under the ice)
+    skaters.put(1, p.x, has ? p.y : p.y - 50, p.z, player.yaw, 0, (player.character?.height ?? 1.75) / 1.75, swing, 2);
     for (let i = 0; i < BENCH; i++) { const s = 0.3 - i * 1.12; skaters.put(2 + i, worldX(-14.98, s), ICE + 0.02, worldZ(-14.98, s), -Math.PI / 2 - RINK_AT.tilt, i * 1.7, 0, 0.16, goal ? 0 : 1); }
     skaters.send(2 + BENCH);
     const q = puck.matrix.elements, w = puck.matrixWorld.elements; puck.visible = true; q[12] = w[12] = worldX(u[0], u[1]); q[13] = w[13] = ICE + 0.03 + u[2]; q[14] = w[14] = worldZ(u[0], u[1]);

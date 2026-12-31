@@ -66,7 +66,7 @@ const { AGAIN, COME, HINT, RINK_AT, createShootView } = await import('../src/are
 function hall() {
   const said = [], keys = new Map(), store = { shots: 0 }, w = { room: 'lobby', busy: false, free: true, said, store, indoors: 'the hall', placed: 0, held: [] };
   const win = { innerWidth: 1280, innerHeight: 720, addEventListener: (k, f) => { if (!keys.has(k)) keys.set(k, new Set()); keys.get(k).add(f); }, removeEventListener: (k, f) => keys.get(k)?.delete(f) };
-  const player = w.player = { position: { x: -820, y: 0.03, z: -190 }, yaw: 1.1, cameraYaw: 1.1, cameraPitch: 0.2, lookSpeed: 1.5, rideState: 0, flying: false, character: { height: 1.7, setHold: (h) => w.held.push(h) }, setInteract(o) { w.offer = o; }, setIndoors(i) { w.indoors = i; }, release() {}, turn(a, b) { this.cameraYaw += a * this.lookSpeed; this.cameraPitch += b * this.lookSpeed; }, place(x, y, z, yaw) { Object.assign(this.position, { x, y, z }); this.yaw = this.cameraYaw = yaw; w.placed++; } };
+  const player = w.player = { position: { x: -820, y: 0.03, z: -190 }, yaw: 1.1, cameraYaw: 1.1, cameraPitch: 0.2, lookSpeed: 1.5, rideState: 0, flying: false, character: { height: 1.7, poseName: 'auto', setHold: (h) => w.held.push(h) }, setInteract(o) { w.offer = o; }, setIndoors(i) { w.indoors = i; }, release() {}, turn(a, b) { this.cameraYaw += a * this.lookSpeed; this.cameraPitch += b * this.lookSpeed; }, place(x, y, z, yaw) { Object.assign(this.position, { x, y, z }); this.yaw = this.cameraYaw = yaw; w.placed++; } };
   w.shots = createShootView({ player, ctx: { sound: { play: (n) => said.push(n) }, records: { best: () => store.shots, take: (id, v) => { store[id] = Math.max(store[id], v); } } }, busy: () => w.busy, way: () => 'the hall', room: () => w.room, doc: null, win });
   w.key = (type, code = 'Space', more = {}) => { let kept = true; const e = { code, repeat: false, preventDefault() {}, stopImmediatePropagation() { kept = false; }, ...more }; for (const f of [...keys.get(type) ?? []]) f(e); return kept; }; w.listening = () => [...keys.values()].reduce((n, l) => n + l.size, 0);
   w.run = (s) => { for (let t = 0; t < s - 1e-9; t += dt) w.shots.update(dt, null, w.free); }; w.shoot = (power = 0.8) => { w.key('keydown'); w.run(power * RULE.charge); w.key('keyup'); };
@@ -90,6 +90,13 @@ function hall() {
     const m = hall(); m.offer.act(); go(m); const k = m.placed; Object.assign(m.player.position, { x: 1064, y: 0.1, z: 150 }); m.shots.end(); if (m.placed !== k) wrong.push(`${phase}, put somewhere else, then end()`);
   }
   check(!wrong.length, 'E, the doors that open, the map and the menu, in the middle of anything: back where they stood, or where they were put', wrong.join('; '));
+  { // the photo mode or the menu lies over it: the ice waits, and their buttons get the key
+    const w = hall(); w.offer.act(); w.run(0.2); let kept = 0; const up = () => { kept = 0; w.key('keyup', 'Space', { preventDefault() { kept++; } }); return kept; };
+    w.player.cameraYaw = 0.4; check(w.indoors.face === 0.4 && up() === 1, 'on the ice he looks where one aims, and the key is the game\'s'); w.busy = true; check(w.indoors.face === undefined && up() === 0, 'under a page he can be turned, and a button that has the focus hears the key');
+    w.free = false; w.run(2); const on = w.shots.on; w.free = true; w.busy = false; w.run(0.2); check(on && w.shots.on && w.shots.game.phase === READY, 'an evening hour chosen for a picture does not open the doors');
+    const drawn = [], skaters = { put(i, x, y) { drawn[i] = y; }, send() {} }, puck = { matrix: { elements: [] }, matrixWorld: { elements: [] } }, stick = (pose) => { w.player.character.poseName = pose; w.shots.draw(skaters, puck); return drawn[1] - w.player.position.y; };
+    check(stick('auto') === 0 && stick('wave') < -5 && stick('auto') === 0, 'who waves has put the stick away');
+  }
   const w = hall(); for (let i = 0; i < 50; i++) { w.offer.act(); w.run(0.1); w.offer.act(); } check(w.home(), 'fifty times on and off: nothing is left behind');
 }
 

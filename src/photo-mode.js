@@ -179,7 +179,8 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
     const v = player.view; open = true; bare = false; phase = 0; pose = null; turned = 0; aside = 0; fov = usual(); held.clear(); off.x = off.y = off.z = 0; shape ??= window_() < 1 ? 'tall' : 'wide';
     was = { locked: !!document.pointerLockElement, focus: document.activeElement, hours: clock.hours, rate: clock.rate, yaw: player.yaw, pose: 'auto', view: v, foot: onFoot() };
     player.release?.(); document.exitPointerLock?.(); clock.rate = 0; real = Math.hypot(camera.position.x - player.position.x, camera.position.y - player.position.y - PHOTO.eye, camera.position.z - player.position.z);
-    view.yaw = v.yaw; view.pitch = v.pitch; view.distance = clamp(Math.min(v.distance, real + 0.3), LENS.near, LENS.far); player.pose(view);
+    view.yaw = v.yaw; view.pitch = v.pitch; view.distance = clamp(player.seesOut ? v.distance : Math.min(v.distance, real + 0.3), LENS.near, LENS.far); // (no farther than a wall lets it now; in first person `real` says nothing about walls)
+    player.pose(view);
     root.className = ''; root.hidden = false; P.done.hidden = true; P.veil.classList.remove('on'); bands(); sync(); root.focus({ preventScroll: true });
   }
   /** Everything as it was. */

@@ -51,7 +51,7 @@ export function createWaveBack(ctx, { people, happenings = null, random = Math.r
       if (crowd.carries(slot) || places.roadClear(px, pz) < BACK.road) return;
       found.push({ slot, folk, who, d, x: px, y: py, z: pz });
     };
-    for (let i = 0; i < S.used; i++) if (S.state[i]) look(i, null, S.look[i], B.x[i], B.y[i], B.z[i], B.hd[i], B.speed[i], B.pose[i]);
+    for (let i = 0; i < S.used; i++) if (S.state[i] && !people.felled?.[i]) look(i, null, S.look[i], B.x[i], B.y[i], B.z[i], B.hd[i], B.speed[i], B.pose[i]);
     for (const e of happenings?.()?.active ?? []) if (!e.ev.encounter) for (const f of e.folk) if (f.is === HERE && f.shown && !f.p.moves) look(f.slot, f, e, f.x, f.y ?? f.gy, f.z, f.turned, f.speed, f.pose);
     found.sort((a, b) => a.d - b.d);
     let n = 0; for (const q of found) if (n < BACK.most && sight(q.x, q.z)) {
@@ -73,8 +73,8 @@ export function createWaveBack(ctx, { people, happenings = null, random = Math.r
       const h = f ? f.turned : B.hd[i], off = (f ? f.speed : B.speed[i]) >= BACK.still || !STANDS[f ? f.pose : B.pose[i]];
       if (off) a.until = Math.min(a.until, T);
       a.x = f ? f.x : B.x[i]; a.z = f ? f.z : B.z[i];
-      const now = T >= a.from && T < a.until, to = now ? wrap(Math.atan2(a.x - me.x, a.z - me.z) - h) : 0, step = (off ? BACK.leave : BACK.turn) * dt;
-      a.off += clamp(to - a.off, -step, step);
+      const now = T >= a.from && T < a.until, to = now ? a.off + wrap(Math.atan2(a.x - me.x, a.z - me.z) - h - a.off) : 0, step = (off ? BACK.leave : BACK.turn) * dt;
+      a.off += clamp(to - a.off, -step, step); // (on the way he has begun: right behind him left and right are as far, and he would never get round)
       if (now && !a.up && Math.abs(to - a.off) < 0.7) { a.up = true; if (a.first) back.onAnswer?.(a); }
       if (a.off) crowd.setHeading(i, h + a.off);
       if (now && a.up) crowd.setPose(i, a.pose);

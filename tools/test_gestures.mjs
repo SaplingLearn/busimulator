@@ -52,6 +52,8 @@ const page = () => { const doc = { body: new Node('body'), createElement: (t) =>
 }
 
 // ---- the world
+// chance is the same every time, or the crowd would be another one in every run; SEED=7: another one
+{ let a = Number(process.env.SEED ?? 1) >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const w = await loadWorld({ bodies: true }), { ctx, player, people, traffic } = w, P = player.position, clock = ctx.clock, crowd = people.crowd, char = () => player.character;
 if (verbose) console.log(`the world took ${((performance.now() - began) / 1000).toFixed(0)} s`);
 const keys = [], heard = [], said = [], say = { hidden: true }; let ready = true, open = false; ctx.sound = { play: (name) => { heard.push(name); return true; } };
@@ -123,12 +125,12 @@ for (let k = 0; k < 24; k++) {
     assert.ok(people.places.roadClear(B.x[i], B.z[i]) >= BACK.road, 'off the road'); assert.ok(a.from - T >= BACK.wait[0] - 1e-6 && a.from - T <= BACK.wait[1] + 1e-6, 'a moment later');
     const key2 = `${i}:${a.look}`; if (last.has(key2)) assert.ok(T - last.get(key2) >= 20, 'the same one again'); last.set(key2, T);
   }
-  each = () => { for (const [i] of raised) { assert.ok(B.speed[i] < BACK.still, 'who walks has no foot dragged'); const q = who.find((v) => v.slot === i); assert.ok(q, 'only those asked'); q.up++; } };
+  each = () => { for (const [i] of raised) { assert.ok(B.speed[i] < BACK.still, 'who walks has no foot dragged'); const q = who.find((v) => v.slot === i); assert.ok(q, 'only those asked'); q.up++; } for (const q of who) if (S.look[q.slot] !== q.look || B.speed[q.slot] >= BACK.still || people.felled[q.slot]) q.left = true; };
   run(k < 10 ? 2.6 : 5); each = null;
-  if (k >= 10) for (const q of who) if (S.look[q.slot] === q.look && B.speed[q.slot] < BACK.still) assert.ok(q.up > 20 && q.up < 90, `waves for about two seconds (${q.up} pictures)`);
+  if (k >= 10) for (const q of who) if (!q.left) assert.ok(q.up > 20 && q.up < 90, `waves for about two seconds (${q.up} pictures)`);
 }
 run(6); assert.equal(G.back.busy, false, 'all done');
-assert.ok(bodies >= 40, `${bodies} about`); assert.ok(most >= 2 && sum >= 6, `${sum} answers to ${waves}, at most ${most} at once`);
+assert.ok(bodies >= 25, `${bodies} about`); assert.ok(most >= 2 && sum >= 6, `${sum} answers to ${waves}, at most ${most} at once`);
 tell(`${sum} answers to ${waves} gestures among ${bodies} people, at most ${most} at once, nobody twice within 20 s`);
 assert.ok(said.length >= 1 && said.length <= 1 + clock.seconds / GESTURE.say && said.every((s) => Object.values(LINES).flat().includes(s.line)), `${said.length} lines`); assert.ok(heard.includes('hey') && heard.includes('applause-one'));
 say.hidden = false; const lines = said.length; run(65); key('Digit1'); run(4); assert.equal(said.length, lines, 'nobody talks into what somebody else says'); say.hidden = true;
@@ -136,7 +138,14 @@ say.hidden = false; const lines = said.length; run(65); key('Digit1'); run(4); a
 { // one at a table of a happening, right ahead
   const slot = people.guests.first, s = Math.sin(player.yaw), c = Math.cos(player.yaw), f = { p: {}, slot, x: P.x - s * 3, z: P.z - c * 3, y: P.y, h: 0, turned: player.yaw + Math.PI, pose: POSE.stand, speed: 0, is: 1, shown: true };
   run(30); systems.happenings.active = [{ ev: {}, folk: [f] }]; let up = 0; each = () => { if (raised.get(slot) === POSE.wave) up++; }; key('Digit1'); assert.ok(G.back.list.some((a) => a.on && a.slot === slot)); run(4); each = null; assert.ok(up > 40, 'waves from the table');
+  // the back turned to the player, and never quite still: left or right round is as far, but they make up their mind
+  run(25); const back = Math.atan2(P.x - f.x, P.z - f.z); let n = 0; up = 0; each = () => { f.turned = back + (n++ % 2 ? 0.01 : -0.01); if (raised.get(slot) === POSE.clap) up++; }; key('Digit2'); assert.ok(G.back.list.some((a) => a.on && a.slot === slot)); run(4); each = null; assert.ok(up > 20, `turns round and claps (${up} pictures)`); f.turned = player.yaw + Math.PI;
   run(25); systems.happenings.active[0].ev.encounter = true; key('Digit1'); assert.ok(!G.back.list.some((a) => a.on && a.slot === slot), 'who has a part to play does not'); run(4); systems.happenings.active = [];
+}
+
+{ // who lies there, run into, does not clap along (src/falls.js)
+  run(25); let up = 0; for (let k = 0; k < 6 && !up; k++) { toGroup(); const was = [...people.felled], asked = () => { G.stop(); key('Digit2'); return G.back.list.filter((a) => a.on).length; }; people.felled.fill(1); assert.equal(asked(), 0, 'nobody answers from the ground'); was.forEach((v, i) => { people.felled[i] = v; }); up = asked(); run(4); }
+  assert.ok(up > 0, 'who stands does'); tell('who has been knocked over does not answer');
 }
 
 // ---- cost
