@@ -68,7 +68,7 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
   const worldOf = (I, b) => { if (I) { room.I = I; return room; } vehicles(b.x, b.z, b.y); return open; };
 
   // ---- everybody who is down ---------------------------------------------------------------------------------------------------
-  const down = Array.from({ length: LIVE }, (_, live) => ({ live, body: createFallBody(), at: NONE, crowd: null, slot: -1, look: -1, p: null, I: null, x: 0, z: 0, y: 0, h: 0, bx: 0, by: 0, bz: 0, bh: 0, mx: NaN, mz: NaN, t: 0, sent: 0, side: 1, was: 0, spoken: false, v: 0 })); // b: where he belongs; m: where he was put last
+  const down = Array.from({ length: LIVE }, (_, live) => ({ live, body: createFallBody(), at: NONE, crowd: null, slot: -1, look: -1, p: null, I: null, x: 0, z: 0, y: 0, h: 0, bx: 0, by: 0, bz: 0, bh: 0, mx: NaN, mz: NaN, told: new Float64Array(6), t: 0, sent: 0, side: 1, was: 0, spoken: false, v: 0 })); // b: where he belongs; m: where he was put last; told: the last three places the simulation was told, x and z
   const inUse = () => { let n = 0; for (const a of down) if (a.at) n++; return n; };
   const find = (crowd, i) => { for (const a of down) if (a.at && a.slot === i && a.crowd === crowd) return a; return null; };
   /** Person a stands, or walks; what he does by himself (a.own) comes back when he is where he belongs. */
@@ -92,7 +92,7 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
     a.at = TUMBLES; a.t = 0; a.sent = 0; a.was = 0; a.spoken = false; a.v = 0; a.x = x; a.y = y; a.z = z; a.h = h;
     if (stagger) a.body.reel(pose, x, y, z, h, c.height(i) / 1.75, how.px, how.pz, STAGGER + 0.15 * random(), how.seed);
     else { a.body.start(pose, x, y, z, h, c.height(i) / 1.75, how, worldOf(I, a)); if (!again && !I) spill(c.hands?.(i) ?? 0, x, y, z, h, how, i); }
-    if (crowd === street && i < N + NB) { people.felled[i] = 1; people.fell(i, x, z, h, stagger ? 1.5 : LYING); if (i >= N) people.cyclists.bikes.setAuto(i - N, 0); } if (p) p.folk.on = false;
+    if (crowd === street && i < N + NB) { people.felled[i] = 1; for (let n = 0; n < 6; n += 2) { a.told[n] = x; a.told[n + 1] = z; } people.fell(i, x, z, h, stagger ? 1.5 : LYING); if (i >= N) people.cyclists.bikes.setAuto(i - N, 0); } if (p) p.folk.on = false;
     return a;
   }
   /** One of them, a picture later. */
@@ -104,9 +104,9 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
     a.t += dt;
     if (a.at === TUMBLES) {
       const on = b.step(dt, worldOf(a.I, b)); setLive(a.live, b.pose); c.setFelled(i, a.live, 1); c.setSpeed(i, 0); act(a, POSE.stand); put(a, b.x, b.y, b.z, b.h); a.x = b.x; a.y = b.y; a.z = b.z; a.h = b.h;
-      if (walker && b.phase === FALLS && a.t - a.sent > 0.3) { a.sent = a.t; people.fell(i, b.x, b.z, b.h, LYING); }
+      if (walker && b.phase === FALLS && a.t - a.sent > 0.3) { a.sent = a.t; tell(a, b.x, b.z); people.fell(i, b.x, b.z, b.h, LYING); }
       if (b.phase !== a.was) {
-        if (walker && b.phase === LIES) people.fell(i, b.endX, b.endZ, b.h, LYING);
+        if (walker && b.phase === LIES) { tell(a, b.endX, b.endZ); people.fell(i, b.endX, b.endZ, b.h, LYING); }
         if (b.phase === SHAKES || (b.phase === RISES && random() < 0.3)) speak(a, FELL, 0.5, 9);
         a.was = b.phase;
       }
@@ -191,6 +191,10 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
     for (let k = 0; k < S.usedB; k++) if (S.bAlive[k]) { const i = N + k, f = people.felled[i], a = f ? c.x[i] : S.bx[k], b = f ? c.z[i] : S.bz[k]; if ((a - x) ** 2 + (b - z) ** 2 < R2) add(i, a, people.bikeY[k], b, S.bh[k], f ? 0 : S.bv[k]); }
     for (let i = N + NB; i < FOLK; i++) if (c.visible[i] && (c.x[i] - x) ** 2 + (c.z[i] - z) ** 2 < R2) { const p = c.poseNow(i); if (!seated(p) && !swims(p) && p !== POSE.ride) add(i, c.x[i], c.y[i], c.z[i], c.h[i], c.speed[i]); }
   }
+
+  const tell = (a, x, z) => { a.told.copyWithin(2, 0, 4); a.told[0] = x; a.told[1] = z; };
+  /** The simulation (in its worker) puts who tumbles where he was some pictures ago: that body is not there any more, and the car that hit him is. */
+  function onHisWay(x, z) { for (const a of down) if (a.at && a.at !== FADES && a.crowd === street) for (let n = 0; n < 6; n += 2) if ((a.told[n] - x) ** 2 + (a.told[n + 1] - z) ** 2 < 0.4) return true; return false; }
 
   // ---- the player himself --------------------------------------------------------------------------------------------------------------
   let P = null, crash = 0; const mine = createFallBody(), me = { on: false, I: null, ride: false };
@@ -290,7 +294,7 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
     update, rooms: null, fell: 0, bowled: 0, down, body: mine, HIT,
     /** src/interiors-people.js: before its crowd is drawn. */ indoors(dt) { for (const a of down) if (a.at && a.p) go(a, dt); },
     bowls(j) {
-      const o = ctx.obstacles, x = o.x[j], z = o.z[j], kind = o.kind[j]; if (kind !== KIND.person && kind !== KIND.bike) return false; if (inUse() >= LIVE) return false; if (api.vacant(x, z)) return true;
+      const o = ctx.obstacles, x = o.x[j], z = o.z[j], kind = o.kind[j]; if (kind !== KIND.person && kind !== KIND.bike) return false; if (inUse() >= LIVE) return false; if (api.vacant(x, z) || onHisWay(x, z)) return true;
       for (let n = 0; n < near.n; n++) if ((near.x[n] - x) ** 2 + (near.z[n] - z) ** 2 < 0.5) return true; return false;
     },
     vacant(x, z) { for (const a of down) if (a.at && a.at !== FADES && a.crowd === street && (a.bx - x) ** 2 + (a.bz - z) ** 2 < 0.3) return true; return false; },

@@ -111,6 +111,7 @@ const EYES_WAIT = 1, EYES_BACK = 3.2; // s after he last looked round on the bik
 const EYES_TURN = 2.3;             // rad: so far round he looks at the wheel
 const EYES_BOW = 0.13;             // m: who looks down at himself bends his neck, the eyes go forward (else one looks into his collar)
 const EYES_LEAN = 0.35;            // of a bike's lean, the picture's
+const EYES_FALL = { rate: 16, up: 9, low: 0.24, aside: 0.55, tilt: 0.42, nod: 0.34 }; // he falls over: 1/s the eyes follow the head down, and come up again; m over the ground at least; so much of its way to the side; rad the picture tilts and nods when he lies
 
 export const BIKE_SPEED = BIKE_PACES.city.cruise; // m/s, about 6: an ordinary bike with a direction key held (the others, and with Shift: src/bike-pace.js)
 export const BIKE_SPRINT = PACE.top; // m/s: no bike is ever faster, downhill neither
@@ -870,6 +871,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   function lens(near) { const fov = LENS + wide; if (camera.near !== near || Math.abs(camera.fov - fov) > 0.02 || (!wide && camera.fov !== fov)) { camera.near = near; camera.fov = fov; camera.updateProjectionMatrix(); } }
   /** At the wheel the lens widens a little with speed, slowly. */
   function widen(dt, most, snap) { const w = car?.on ? most * ease(clamp((car.share - 0.15) / 0.85, 0, 1)) : 0; wide = snap ? w : Math.abs(w - wide) < 0.01 ? w : wide + (w - wide) * damp(1.6, dt); }
+  const drop = new THREE.Vector3(); // the eyes of somebody who falls over, from where they usually are
   function eyeCamera(dt, snap) {
     const wheel = car?.on && !car.afoot, seat = wheel || fly || ride >= RIDE_MOUNT || (character && character.poseName !== 'auto'), k = snap ? 1 : damp(CAM_LOOK_RATE, dt), h = bodyScale();
     if (wheel) lookYaw = yaw + clamp(wrapAngle(lookYaw - yaw), -EYES_TURN, EYES_TURN);
@@ -877,14 +879,17 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // where they are: in the pose he has; on foot over his feet, at an even height, whichever way the body leans
     if (character) character.eyeAt(eye).applyQuaternion(eyeRoot.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw)); else eye.set(0, EYE_HEIGHT * h, 0);
     if (wheel && !car.stage) eye.y = Math.min(eye.y, car.top); // (it is lower than people sit in it: one sees out)
+    // falling over (src/falls.js) they go down with the head, softly: how far below and beside where they would be
+    { const E = EYES_FALL, on = !!fall?.on && !wheel && !fly, top = EYE_HEIGHT * h, k = snap ? 1 : damp(on ? E.rate : E.up, dt); drop.x += ((on ? eye.x * E.aside : 0) - drop.x) * k; drop.z += ((on ? eye.z * E.aside : 0) - drop.z) * k; drop.y += ((on ? clamp(eye.y - top, E.low - top, 0) : 0) - drop.y) * k; }
     steady = seat ? 0 : snap ? 1 : Math.min(1, steady + dt / 0.5); const w = ease(steady), s = Math.sin(camYaw), c = Math.cos(camYaw);
     if (w > 0) { const bow = ease(clamp((camPitch - 0.5) / 0.9, 0, 1)), on = (0.07 + EYES_BOW * bow) * h; eye.x += (-s * on - eye.x) * w; eye.z += (-c * on - eye.z) * w; const y = (EYE_HEIGHT - 0.04 * bow) * h; eye.y += (y + clamp((eye.y - y) * EYES_BOB, -0.03, 0.03) - eye.y) * w; }
-    eye.add(pos); if (posed || (!wheel && shut(eye.x - s * EYES_WALL, eye.y, eye.z - c * EYES_WALL))) for (let i = 0; i < 5; i++) { eye.x += (pos.x - eye.x) * 0.4; eye.z += (pos.z - eye.z) * 0.4; if (!shut(eye.x - s * EYES_WALL, eye.y, eye.z - c * EYES_WALL)) break; }
+    if (w > 0) eye.addScaledVector(drop, w); eye.add(pos); if (posed || (!wheel && shut(eye.x - s * EYES_WALL, eye.y, eye.z - c * EYES_WALL))) for (let i = 0; i < 5; i++) { eye.x += (pos.x - eye.x) * 0.4; eye.z += (pos.z - eye.z) * 0.4; if (!shut(eye.x - s * EYES_WALL, eye.y, eye.z - c * EYES_WALL)) break; }
     camera.position.copy(eye);
     // which way: in a car with the car, up and down hill
-    const lean = ride === RIDE_ON ? bLean * EYES_LEAN : 0; tilt += (lean - tilt) * (snap ? 1 : damp(8, dt));
+    const side = clamp((drop.x * c - drop.z * s) / 0.6, -1, 1), fore = clamp((-drop.x * s - drop.z * c) / 0.6, -1, 1);
+    const lean = ride === RIDE_ON ? bLean * EYES_LEAN : -side * EYES_FALL.tilt; tilt += (lean - tilt) * (snap ? 1 : damp(8, dt));
     if (wheel) { eyeRoot.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw).multiply(eyeLook.setFromEuler(eyeTurn.set(car.nose, 0, car.list))); camera.quaternion.copy(eyeRoot).multiply(eyeLook.setFromEuler(eyeTurn.set(-camPitch, wrapAngle(camYaw - yaw), 0))); }
-    else camera.rotation.set(-camPitch, camYaw, tilt, 'YXZ');
+    else camera.rotation.set(-clamp(camPitch + fore * EYES_FALL.nod, -EYES_PITCH, EYES_PITCH), camYaw, tilt, 'YXZ');
     widen(dt, EYES_WIDER, snap); lens(indoors || wheel ? EYES_NEAR_IN : EYES_NEAR);
     visual.visible = !!character; if (character) character.gone = 0; lensWay.value.x = 0; lensWay.value.y = pos.y;
     focus.set(pos.x, pos.y + (car?.on ? car.eye : CAM_FOCUS_HEIGHT), pos.z); was.copy(focus); wasYaw = camYaw; room_ = indoors ? 1 : 0; if (indoors) roomBoom = indoors.boom; camDistance = boom = Math.min(zoom, indoors ? roomBoom : zoom); // (ready for the usual one)

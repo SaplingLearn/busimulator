@@ -30,6 +30,10 @@ for (let i = 0; i < 90 && pitch() > 0.02; i++) { w.mouse(0, 8); player.update(1 
 tap('KeyV'); frame(); check(!player.seesOut && camera.position.distanceTo(P) > 0.5 && camera.near === 0.3 && !who.own, 'V again: from behind him'); player.teleport(...START, 0); run(1); { const a = Math.asin(-dirOf().y); check(Math.abs(a - 0.3) < 0.15, 'with the usual view down on him', `${a.toFixed(2)} rad`); }
 tap('KeyV');
 
+console.log('he falls over'); // (src/falls.js)
+{ run(0.2); const F = ctx.falls; F.trip({ px: 3, pz: 2 }); let low = 9, leap = 0, t = 0; const last = camera.position.clone(), step = () => { player.update(1 / HZ); F.update(1 / HZ); people.update(1 / HZ, ctx); leap = Math.max(leap, camera.position.distanceTo(last)); last.copy(camera.position); low = Math.min(low, eyeOver()); };
+  while (player.fallen && t < 5) { step(); t += 1 / HZ; } for (let i = 0; i < HZ; i++) step(); check(player.seesOut && low < 0.8 && low > 0.15, 'the eyes go down with him', `${low.toFixed(2)} m over the ground`); check(leap < 0.16, 'in one movement', `${(leap * 100).toFixed(0)} cm in a picture at most`); check(eyeOver() > 1.5 && Math.abs(camera.rotation.z) < 0.02, 'and up again, level', `${eyeOver().toFixed(2)} m after ${t.toFixed(1)} s`); player.teleport(...START, 0); run(0.2); }
+
 console.log('under the menu, in rooms'); player.pose({ yaw: 1, pitch: 0.2, distance: 4 }); frame(); check(!player.seesOut && camera.position.distanceTo(P) > 1.5 && !who.own, 'the start menu shows him from outside all the same'); player.pose(null, 0.5); frame(); check(player.seesOut && Math.abs(pitch()) < 0.02 && off(yawOf(), 0.5) < 0.02, 'and gives the view back, level');
 player.setIndoors({ resolve: (x, z) => ({ x, z, hit: false }), feet: P.y, reach: () => 0.6, walk: 2, run: 4, boom: 3 }); run(1, ['KeyW']); check(aside() < 0.15 && camera.near <= 0.06, 'in a room too, with a lens for small rooms', `${camera.near} m`); player.setIndoors(null); run(0.2);
 
