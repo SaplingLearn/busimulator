@@ -3,8 +3,8 @@
 // link alone, never from what stands behind the question mark. Plain data, nothing is imported here.
 //
 //   id     the stop, as in PLACES of src/menu.js; the name of the page and of its pictures: public/share/<id>.jpg (tools/make_previews.py cuts
-//          it from the front page's), public/front/<id>.webp (behind the menu while the campus loads)
-//   at     the time of day it starts at, as on the front page
+//          it from those of /about), public/front/<id>.webp (behind the menu while the campus loads)
+//   at     the time of day it starts at, as on /about
 //   alt    what the picture shows
 // An id must not be the name of a file or folder in public/: the host would serve that.
 export const SITE = 'https://campus.proto.boston';

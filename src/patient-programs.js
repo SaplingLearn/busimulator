@@ -18,8 +18,11 @@ const ASK = ['getProgramParameter', 'getProgramInfoLog', 'getActiveUniform', 'ge
 
 const CONSTANT = new Set([0x1F00, 0x1F01, 0x9245, 0x9246, 0x8B4D, 0x0D33]); // VENDOR, RENDERER, both unmasked, MAX_COMBINED_TEXTURE_IMAGE_UNITS, MAX_TEXTURE_SIZE
 const BATCH = 8, AGAIN = 3; // so many at once; the next ones when no more than so many are left
+// NVIDIA's driver makes one after the other and lets nothing else of the browser draw meanwhile, not even the film in the start
+// menu (30 December 2026: eight at once, six seconds without a picture). There they go one by one, and the page draws in between.
 export function patientPrograms(gl, { pause = (fn, ms) => setTimeout(fn, ms) } = {}) {
   if (gl.getExtension(NAME)) return null;
+  const single = /NVIDIA/i.test(String(gl.getParameter(gl.RENDERER))), batch = single ? 1 : BATCH, again = single ? 0 : AGAIN;
   const own = {}, wrap = (name, make) => { const f = gl[name]; if (typeof f !== 'function') return; own[name] = f.bind(gl); gl[name] = make(own[name]); };
   const parts = new WeakMap(); // program -> its shaders
   const raw = new Set();       // shaders not compiled yet
@@ -35,9 +38,9 @@ export function patientPrograms(gl, { pause = (fn, ms) => setTimeout(fn, ms) } =
       if (!fence || gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) break;
       gl.deleteSync(fence); jobs.delete(p); busy--; looks = 0;
     }
-    if (busy <= AGAIN && !taken) {
+    if (busy <= again && !taken) {
       const next = [];
-      for (const [p, fence] of jobs) if (!fence) { next.push(p); if (next.length + busy >= BATCH) break; }
+      for (const [p, fence] of jobs) if (!fence) { next.push(p); if (next.length + busy >= batch) break; }
       for (const p of next) submit(p);
       for (const p of next) { jobs.set(p, gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)); busy++; }
       if (next.length) { gl.flush(); looks = 0; }

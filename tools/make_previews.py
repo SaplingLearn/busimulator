@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The pictures a chat or a social app shows with a link: 1200 x 630, cut from the front page's own (public/front/), with the credits on a strip at the foot.
+"""The pictures a chat or a social app shows with a link: 1200 x 630, cut from those of the page about the game (about.html, public/front/), with the credits on a strip at the foot.
 
     python tools/make_previews.py        writes public/share/<stop>.jpg (src/share-pages.js) and public/preview.jpg (/ and /play); both are committed
 

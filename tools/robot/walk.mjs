@@ -54,11 +54,11 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
   }
   let fwd = false, sprint = false;
   function hold(f, s = false) { if (f !== fwd) { (f ? w.press : w.release)('KeyW'); fwd = f; } if (s !== sprint) { (s ? w.press : w.release)('ShiftLeft'); sprint = s; } }
-  function face(yaw) { let d = wrap(yaw - look); look = wrap(yaw); while (Math.abs(d) > 1e-6) { const c = Math.max(-0.3, Math.min(0.3, d)); w.mouse(-c / PX); d -= c; } }
+  function face(yaw) { let d = wrap(yaw - look); look = wrap(yaw); while (Math.abs(d) > 1e-6) { const c = Math.max(-0.3, Math.min(0.3, d)); w.mouse(-c / PX); d -= c; } if (gait === 'ride') p.bikeAim = look; }
 
   function begin(id, x, z, yaw, g) {
     task = id; gait = g; step = 0;
-    onBike(g === 'ride');
+    onBike(g === 'ride'); p.bikeAim = g === 'ride' ? yaw : null;
     w.releaseAll(); fwd = sprint = false;
     p.teleport(x, z, yaw); look = yaw; ox = 1e9; cars();
     ring.fill(NaN); ringK = 0;

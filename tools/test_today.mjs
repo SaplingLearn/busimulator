@@ -70,6 +70,11 @@ console.log('a day');
   passport.clear(); check(!today.goals.length && !data.has(KEY), 'cleared with the passport'); tick(3); check(today.goals.length === 3, 'and three again');
   // nothing by accident
   P.flying = true; const g0 = today.goals.filter((g) => g.done).length; for (const p of PLACES) to(p.x, p.z, 3); for (const e of EVENTS) to(e.at.x, e.at.z); check(today.goals.filter((g) => g.done).length === g0, 'flying past counts for nothing'); P.flying = false;
+  { // late in the day two of the three are ways to get about: each has a count of its own (31 December: a metre on foot was "a fourth floor")
+    data.set(KEY, JSON.stringify({ v: 1, day: 3, ids: ['walk', 'high', 'tram'], done: [false, false, false] })); clock.day = 3; systems.interiors.inside = null; Object.assign(P.position, { x: 0, y: 0, z: 0 });
+    const t = createToday({ passport: createPassport({ storage: null, clock, events: EVENTS }), clock, systems, storage }); for (let i = 0; i < 40; i++) { P.position.x += 1; t.update(0.25, ctx); }
+    check(t.goals.map((g) => g.id).join() === 'walk,high,tram' && t.goals[0].part > 0 && !t.goals.some((g) => g.done) && !t.goals[1].part && !t.goals[2].part, 'a walk counts for the walk alone', t.goals.map((g) => g.part.toFixed(2)).join(' '));
+  }
   const broken = ['{', 'null', '[]', '{"v":1}', '{"v":1,"day":3,"ids":["a","b","c"],"done":7}', '{"v":1,"day":3,"ids":["walk","walk"],"done":[]}', '{"v":9,"day":3,"ids":["walk","bike","tram"]}', '{"v":1,"day":"3","ids":["walk","bike","tram"]}']; let fine = true;
   for (const b of broken) { data.set(KEY, b); try { const t = createToday({ passport, clock, systems, storage }); t.update(1, ctx); fine &&= t.goals.length === 3; } catch (e) { fine = false; console.log(b, e.message); } } check(fine, 'a broken store starts the day anew');
   const none = createToday({ passport: createPassport({ storage: null, clock, events: EVENTS }), clock, systems, storage: { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() { throw new Error('no'); } } }); none.update(1, ctx); check(none.goals.length === 3, 'and a forbidden one is no reason to stop');

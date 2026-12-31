@@ -62,6 +62,11 @@
       [data-at="load"] #menu-picture { animation: drift 40s ease-in-out infinite alternate; } @keyframes drift { to { transform: scale(1.12) translate(-3%, 1.5%); } } /* who waits looks slowly over the campus */
       @media (prefers-reduced-motion: reduce) { [data-at="load"] #menu-picture { animation: none; } }
       .ready #menu-picture { opacity: 0; visibility: hidden; }
+      /* the film over it (the script below): two players, one shown, the other with the next scene; what it shows stands at the top right */
+      #menu-film { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity 1.2s, visibility 1.2s; } .filming #menu-film { opacity: 1; visibility: visible; } #loading[data-game] #menu-film { display: none; }
+      #menu-film video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s linear; } #menu-film video.on { opacity: 1; }
+      #menu-where { position: absolute; top: var(--ui-top); right: max(var(--ui-em) * 1.4, min(var(--ui-em) * 4.8, 6.5vw)); margin: 0; font-size: .92em; text-align: right; text-shadow: 0 0 .5em rgba(var(--ui-dark), .9), 0 0 .15em rgba(var(--ui-dark), .7); opacity: 0; transition: opacity .6s; } .filming #menu-where.on { opacity: 1; }
+      @media (max-aspect-ratio: 1/1), (max-width: 760px) { #menu-where { display: none; } }
       .shade, .shade::after { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(var(--ui-dark), .84) 0, rgba(var(--ui-dark), .8) 20em, rgba(var(--ui-dark), .7) 29em, rgba(var(--ui-dark), .42) 38em, rgba(var(--ui-dark), .18) 46em, rgba(var(--ui-dark), .05) 54em, rgba(var(--ui-dark), 0) 61em); }
       /* under the credits, as many lines as they take (--lines); it lies below Play */
       .shade::before { content: ""; position: absolute; inset: auto 0 0; height: calc(var(--credits) + var(--ui-em) * 3); background: linear-gradient(0deg, rgba(var(--ui-dark), .76) 0, rgba(var(--ui-dark), .7) var(--credits), rgba(var(--ui-dark), .26) calc(var(--credits) + var(--ui-em) * 1.3), rgba(var(--ui-dark), 0)); }
@@ -138,7 +143,8 @@
       #sign #menu-game button:focus-visible { outline: none; } @media (forced-colors: active) { #sign #menu-game button:focus-visible { outline: 2px solid; } }
 
       @media (max-aspect-ratio: 1/1), (max-width: 760px) { #loading { --lines: 3; } #loading:not([hidden]) + #credit { right: calc(var(--ui-em) * 1.6) !important; } #sign #menu-play { bottom: calc(var(--ui-em) * 5); } #menu-load { bottom: calc(var(--ui-em) * 5.6); } #loading:is([data-at="main"]:not([data-game]), [data-at="start"]) #sign { bottom: 10.4em; } }
-      @media (max-width: 560px) { #loading { --lines: 4; } #sign #menu-play { left: var(--ui-left); right: calc(var(--ui-em) * 1.4); bottom: calc(var(--ui-em) * 6.8); min-height: 2.5em; font-size: 1.35em; } #menu-load { left: var(--ui-left); bottom: calc(var(--ui-em) * 7.4); width: auto; } #loading:is([data-at="main"]:not([data-game]), [data-at="start"]) #sign { bottom: 11em; } }
+      @media (max-width: 560px) { #loading { --lines: 5; } #sign #menu-play { left: var(--ui-left); right: calc(var(--ui-em) * 1.4); bottom: calc(var(--ui-em) * 7.4); min-height: 2.5em; font-size: 1.35em; } #menu-load { left: var(--ui-left); bottom: calc(var(--ui-em) * 8); width: auto; } #loading:is([data-at="main"]:not([data-game]), [data-at="start"]) #sign { bottom: 11.4em; } }
+      @media (max-width: 560px) and (max-height: 760px) { #loading { --ui-group: .74em; } } /* a small phone: the whole page without scrolling, down to 360 x 640 */
       @media (max-height: 520px) and (min-width: 561px) { /* low and wide: the stops beside the rest */
         #loading:is([data-at="main"]:not([data-game]), [data-at="start"]) #sign { width: min(38em, 100vw - var(--ui-left) - 1.4em); } #loading:is([data-at="main"]:not([data-game]), [data-at="start"]) .shade { background: linear-gradient(90deg, rgba(var(--ui-dark), .88) 0, rgba(var(--ui-dark), .87) 42em, rgba(var(--ui-dark), .4) 56em, rgba(var(--ui-dark), 0) 72em); }
         #loading:is([data-at="main"]:not([data-game]), [data-at="start"]) + #credit { right: calc(var(--ui-em) * 20) !important; } #sign #menu-play { bottom: calc(var(--ui-em) * 1.6); font-size: 1.3em; min-height: 2.7em; }
@@ -164,7 +170,9 @@
     <button id="menu-open" type="button" aria-keyshortcuts="Tab" hidden><span>Menu</span><kbd>Tab</kbd></button>
     <main id="loading" data-at="main">
       <img id="menu-picture" src="/menu/campus.webp" alt="" fetchpriority="high" />
+      <div id="menu-film" aria-hidden="true"><video muted playsinline disablepictureinpicture></video><video muted playsinline disablepictureinpicture></video></div>
       <div class="shade"></div>
+      <p id="menu-where" aria-hidden="true"></p>
       <div id="sign">
         <h1>Proto Campus</h1><h2 id="menu-title" tabindex="-1"></h2>
         <p id="no-keys">One thumb walks, the other looks around. <button type="button" data-do="send">Send it to my computer</button></p>
@@ -215,13 +223,13 @@
         <dl id="menu-fingers" data-fingers>
           <div><dt>Left thumb</dt><dd>Anywhere on the left: walk, ride, drive</dd></div>
           <div><dt>Past the ring</dt><dd>Run, or drive faster</dd></div>
-          <div><dt>In a car</dt><dd>Up is gas, sideways steers, down brakes and backs up</dd></div>
+          <div><dt>On a bike, in a car</dt><dd>Up goes, sideways steers, down brakes and backs up</dd></div>
           <div><dt>Other thumb</dt><dd>Drag to look around</dd></div>
           <div><dt>Two fingers</dt><dd>On the right: closer, further away</dd></div>
           <div><dt>Buttons</dt><dd>They come with trolleys, bikes, parked cars, doors, lifts and people</dd></div>
         </dl>
         <dl id="menu-keys">
-          <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk, ride, drive</dd></div>
+          <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk, ride, drive; fly where you look</dd></div>
           <div><dt><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></dt><dd>Look around</dd></div>
           <div><dt><kbd>Shift</kbd></dt><dd>Hold to run</dd></div>
           <div><dt><kbd>Space</kbd></dt><dd>Handbrake in a car</dd></div>
@@ -251,7 +259,7 @@
       </div>
       <p id="loading-say" class="heard" role="status"></p>
     </main>
-    <div id="credit"><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a><span class="more"> · <a href="https://proto.boston" target="_blank" rel="noopener">Made by Proto</a> · Street records: <a href="https://data.boston.gov/" target="_blank" rel="noopener">City of Boston</a>, <a href="https://data.cambridgema.gov/" target="_blank" rel="noopener">City of Cambridge</a> · Land cover: <a href="https://www.mass.gov/info-details/massgis-data-2016-land-coverland-use" target="_blank" rel="noopener">MassGIS and NOAA</a> · Independent fan project, not affiliated with Boston University</span></span></div>
+    <div id="credit"><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a><span class="more"> · <a href="/about" target="_blank" rel="noopener">About the game</a> · <a href="https://proto.boston" target="_blank" rel="noopener">Made by Proto</a> · Street records: <a href="https://data.boston.gov/" target="_blank" rel="noopener">City of Boston</a>, <a href="https://data.cambridgema.gov/" target="_blank" rel="noopener">City of Cambridge</a> · Land cover: <a href="https://www.mass.gov/info-details/massgis-data-2016-land-coverland-use" target="_blank" rel="noopener">MassGIS and NOAA</a> · Independent fan project, not affiliated with Boston University</span></span></div>
     <div id="changing" role="status" hidden><p>Changing the graphics</p><div><div id="changing-fill"></div></div></div>
     <script>
       // What goes wrong before or beside the game's own script; src/loading.js uses it too.
@@ -325,6 +333,43 @@
           else if (!game && at === 'main' && (/^Key[WASD]$/.test(e.code) || (/Enter$/.test(e.code) && !on?.closest?.('a, button')))) { e.preventDefault(); go('load'); } // (or the same press would click what has the focus then: Back)
           else if (game && at === 'start' && /Enter$/.test(e.code) && on?.type === 'radio') { e.preventDefault(); go('load'); }
         }, true);
+      }
+      { // The film behind the start menu, scenes of the game itself (tools/film/), from the first moment on. While it covers everything (class "filming") the game
+        // draws next to nothing (src/main.js). Who chooses a stop or a time of day sees that scene; once the campus is there he sees the place itself, as in the settings.
+        const SCENES = [ // file, stop, time of day, what one sees
+          ['chapel', 'bu-central', 'morning', 'The chapel in the morning'],
+          ['fly', 'blandford', 'evening', 'Over the river'],
+          ['bend', 'packards', 'morning', 'A tram takes the bend at Packard\u2019s Corner'],
+          ['kenmore', 'kenmore', 'night', 'Kenmore at nine in the evening'],
+          ['bridge', 'amory', 'midday', 'The bridge at midday'],
+          ['west', 'babcock', 'evening', 'The avenue, looking west'],
+          ['books', 'bu-east', 'midday', 'The stack of books'],
+          ['river', 'bu-central', 'evening', 'The river at sunset'],
+          ['avenue', 'blandford', 'night', 'The avenue at ten at night'],
+        ];
+        const screen = document.getElementById('loading'), where = document.getElementById('menu-where'), players = [...document.querySelectorAll('#menu-film video')], q = new URLSearchParams(location.search);
+        const chosen = (n) => document.querySelector(`input[name="${n}"]:checked`)?.value, got = new Map(), FADE = 1.2; // s
+        let at = -1, on = 0, asked = 0, off = matchMedia('(prefers-reduced-motion: reduce)').matches || !!navigator.connection?.saveData || ['view', 't', 'inside', 'bench', 'debug'].some((k) => q.has(k)), live = false;
+        // (whole, as a blob: the host sends no parts of files, and Safari plays nothing without them)
+        const file = (i) => { if (!got.has(i)) got.set(i, fetch(`/menu/film/${SCENES[i][0]}.mp4`, { priority: 'low' }).then((r) => (r.ok ? r.blob() : Promise.reject(r.status))).then((b) => URL.createObjectURL(b)).catch(() => null)); return got.get(i); };
+        const show = () => { if (q.has('spot') && screen.classList.contains('ready')) live = true; const yes = !off && !live && at >= 0 && !(screen.classList.contains('ready') && !['main', 'load'].includes(screen.dataset.at)); if (yes !== screen.classList.contains('filming')) { screen.classList.toggle('filming', yes); if (at >= 0) { if (yes) players[on].play().catch(() => {}); else players[on].pause(); } } };
+        const next = async (i) => {
+          const turn = ++asked, url = await file(i); if (turn !== asked || off) return;
+          if (!url) { SCENES.length > 1 && got.size < SCENES.length ? next((i + 1) % SCENES.length) : 0; return; } // (it did not arrive: another one, or the picture stays)
+          const v = players[1 - on]; v.src = url; v.currentTime = 0;
+          try { await v.play(); } catch { return; } if (turn !== asked || off) { v.pause(); return; } // (not allowed to play: the picture stays)
+          players[on].classList.remove('on'); v.classList.add('on'); on = 1 - on; at = i; where.classList.remove('on'); setTimeout(() => { if (turn === asked) { where.textContent = SCENES[i][3]; where.classList.add('on'); } }, 600); show();
+          file((i + 1) % SCENES.length);
+        };
+        for (const v of players) v.ontimeupdate = () => { if (v === players[on] && v.duration - v.currentTime < FADE && !v.due) { v.due = true; next((at + 1) % SCENES.length); } };
+        for (const v of players) v.onplaying = () => { v.due = false; };
+        const wish = (e) => { if (off || !['stop', 'time'].includes(e.target.name) || 'game' in screen.dataset) return;
+          if (screen.classList.contains('ready')) { live = true; show(); return; }
+          const s = chosen('stop'), t = chosen('time'), fit = (c) => (c[1] === s) * (e.target.name === 'stop' ? 2 : 1) + (c[2] === t) * (e.target.name === 'time' ? 2 : 1), i = SCENES.reduce((b, c, k) => (fit(c) > fit(SCENES[b]) ? k : b), 0); if (i !== at) next(i); };
+        screen.addEventListener('change', wish); screen.addEventListener('page', show); new MutationObserver(() => { // the player is in: nothing of it stays
+          if (screen.hidden) { off = true; show(); for (const v of players) { v.removeAttribute('src'); v.load(); } for (const u of got.values()) u.then((x) => x && URL.revokeObjectURL(x)); got.clear(); } else show(); }).observe(screen, { attributes: true, attributeFilter: ['hidden', 'class'] });
+        const page = document.documentElement.dataset, s = q.get('from') || page.startFrom || 'bu-central', t = q.get('at') || page.startAt, own = SCENES.findIndex((c) => c[1] === s && c[2] === t); // (/kenmore says itself where it starts: tools/vite-share.mjs)
+        if (!off) next(Math.max(0, own < 0 ? SCENES.findIndex((c) => c[1] === s) : own));
       }
       window.__trouble = (() => {
         const box = document.getElementById('loading-trouble'), again = document.getElementById('loading-again');

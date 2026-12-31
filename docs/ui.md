@@ -2,7 +2,7 @@
 
 One look (chosen on 30 December 2026): words on the picture, the light turned down behind them. No boxes, no sharp edges, no frames, no lines, no blur. All measures
 and colours are in `src/ui.css`, which `play.html` links before anything else; the menu's own rules are in `play.html`, the map's in `src/overview.css`, the lift's in
-`src/lift-panel.css`. the progress and its notice (`#found`) in `src/passport-book.css`. Only the front page (`index.html`) and `public/404.html` still use Overpass.
+`src/lift-panel.css`. the progress and its notice (`#found`) in `src/passport-book.css`. Only the page about the game (`about.html`) and `public/404.html` still use Overpass.
 
 ## Names in `src/ui.css`
 

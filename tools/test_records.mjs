@@ -3,6 +3,7 @@
 //   each secret is found by what its hint says and by nothing that is nearly that; records only get better, are kept, and what is
 //   broken or forbidden in the store does no harm. With the game's own keys: tools/test_firsts.mjs.
 import { ARENA, gameDay } from '../src/arena/schedule.js';
+import { DRIVABLE } from '../src/car-models.js';
 import { SEAL } from '../src/marsh-plaza.js';
 import { createPassport } from '../src/passport.js';
 import { KEY, RECORDS, createRecords } from '../src/passport-records.js';
@@ -33,13 +34,14 @@ console.log('records');
 {
   const data = new Map(), storage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) }; let R = createRecords({ clock, systems, storage });
   const run = (dx, dz, n, more = {}) => { Object.assign(P, more); for (let i = 0; i < n; i++) { P.position.x += dx; P.position.z += dz; R.update(0.25, ctx); } }, at = (x, z, y = 0) => { Object.assign(P.position, { x, y, z }); R.update(0.25, ctx); };
-  at(0, 0); check(R.list().length === 6 && R.list().every((r) => r.value === '' && r.note), 'six, none of them yet');
+  at(0, 0); check(R.list().length === 7 && R.list().every((r) => r.value === '' && r.note), 'seven, none of them yet');
   run(1, 0, 90); check(!R.best('walk'), '90 m is no walk'); run(1, 0, 60); check(R.best('walk') === 150, 'one of 150 m', R.list()[0].value); at(400, 0); run(1, 0, 149); check(R.best('walk') === 150, 'put somewhere else: from the beginning'); P.rideState = 3; run(1, 0, 2); P.rideState = 0; run(1, 0, 1400); check(R.list()[0].value === '1.4 km', 'and longer after a ride', R.list()[0].value);
   P.riding = true; P.rideState = 3; at(1064, 150); P.speed = 8; for (let i = 1; i <= 400; i++) { P.position.x = 1064 - (2505 * i) / 400; P.position.z = 150 - (390 * i) / 400; R.update(0.25, ctx); } const t1 = R.best('avenue'); check(t1 > 80 && t1 < 100, 'along the avenue by bike', R.list()[1].value); at(1064, 150);
   for (let i = 1; i <= 800; i++) { P.position.x = 1064 - (2505 * i) / 800; P.position.z = 150 - (390 * i) / 800; R.update(0.25, ctx); } check(R.best('avenue') === t1, 'slower is no record'); at(1064, 150); for (let i = 1; i <= 300; i++) { P.position.x = 1064 - (2505 * i) / 300; P.position.z = 150 - (390 * i) / 300; if (i === 150) { P.riding = false; } if (i === 151) P.riding = true; R.update(0.25, ctx); } check(R.best('avenue') === t1, 'nor is one with a walk in it'); check(R.list()[2].value === '29 km/h', 'as fast as he was', R.list()[2].value); P.riding = false; P.rideState = 0;
   systems.ride.on = true; for (const s of [3, -1, 4, -1, 5]) { systems.ride.place.stop = s; run(0, 0, 3); } systems.ride.on = false; run(0, 0, 2); systems.ride.on = true; systems.ride.place.stop = 2; run(0, 0, 3); systems.ride.on = false; check(R.best('stops') === 2, 'stops in one go');
   systems.interiors.inside = { ref: 'way/1', data: { floors: [{ k: -1 }, { k: 0 }, { k: 7 }] } }; systems.interiors.room = { floor: 2 }; run(0, 0, 2); systems.interiors.inside = null; check(R.best('floor') === 7, 'the floor by the numbers of the house'); P.flying = true; at(0, 0, 84); P.flying = false; check(R.best('height') === 84 && R.list()[5].value === '84 m', 'how high he was');
+  P.car = { model: { body: DRIVABLE[4] } }; run(0, 0, 3); P.car = { model: { body: DRIVABLE[9] } }; run(0, 0, 3); P.car = { model: { body: DRIVABLE[4] } }; run(0, 0, 3); P.car = null; check(R.list()[6].value === `2 of ${DRIVABLE.length}`, 'models driven, each once', R.list()[6].value);
   R.save(); const text = data.get(KEY), again = createRecords({ clock, systems, storage }); check(JSON.stringify(again.list()) === JSON.stringify(R.list()), 'kept from one visit to the next', text); again.clear(); check(!data.has(KEY) && again.list().every((r) => !r.value), 'and cleared');
-  let fine = true; for (const b of ['{', 'null', '[]', '{"v":1}', '{"v":1,"best":[]}', '{"v":1,"best":{"walk":"far"}}', '{"v":1,"best":{"walk":[-3,1],"speed":[null]}}', '{"v":7,"best":{"walk":[900,1]}}']) { data.set(KEY, b); try { const r = createRecords({ clock, systems, storage }); fine &&= r.list().every((q) => !q.value); r.update(1, ctx); } catch (e) { fine = false; console.log(b, e.message); } } check(fine && RECORDS.length === 6, 'a broken store starts empty');
+  let fine = true; for (const b of ['{', 'null', '[]', '{"v":1}', '{"v":1,"best":[]}', '{"v":1,"best":{"walk":"far"}}', '{"v":1,"best":{"walk":[-3,1],"speed":[null]}}', '{"v":7,"best":{"walk":[900,1]}}']) { data.set(KEY, b); try { const r = createRecords({ clock, systems, storage }); fine &&= r.list().every((q) => !q.value); r.update(1, ctx); } catch (e) { fine = false; console.log(b, e.message); } } check(fine && RECORDS.length === 7, 'a broken store starts empty');
 }
 console.log(bad ? `\n${bad} FAILED` : '\nall good'); process.exit(bad ? 1 : 0);
