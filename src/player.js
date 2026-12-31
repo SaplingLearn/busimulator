@@ -41,7 +41,7 @@
 // goes on which kind of bike, uphill, downhill, with a motor: src/bike-pace.js.
 
 import * as THREE from 'three';
-import { CHARACTER_NAMES, DEFAULT_CHARACTER, LOOKS, MOUNT_BACK, MOUNT_SIDE, REFERENCE_HEIGHT, RIDE, createBlobShadow, createCharacter } from './character.js';
+import { CHARACTER_NAMES, DEFAULT_CHARACTER, LOOKS, MOUNT_BACK, MOUNT_SIDE, EYE_HEIGHT, REFERENCE_HEIGHT, RIDE, createBlobShadow, createCharacter } from './character.js';
 import { lensWay } from './lens-way.js';
 import { GLB_STEP_RISE } from './collision.js';
 import { footing as footingAt, landY } from './land.js';
@@ -101,6 +101,17 @@ const MELT_BODY_WITHIN = 1.05;     // from here on the character melts away
 const HIDE_BODY_WITHIN = 0.65;     // hide the character when the camera is this close to the focus (it would be inside the head and shoulders)
 const CHARACTER_STORAGE_KEY = 'busimulator.character';
 
+// Through his own eyes (V)
+const EYES_STORAGE_KEY = 'busimulator.eyes';
+const EYES_PITCH = 1.4;            // rad up and down: 80 degrees
+const EYES_NEAR = 0.12, EYES_NEAR_IN = 0.05, FAR_NEAR = 0.3; // m, the near plane: outdoors, in rooms and at the wheel; the usual view's
+const EYES_WALL = 0.16;            // m kept between the eyes and a wall
+const EYES_BOB = 0.22;             // so much of the head's own up and down is left while he walks
+const EYES_WAIT = 1, EYES_BACK = 3.2; // s after he last looked round on the bike or at the wheel; 1/s the view goes back to the front
+const EYES_TURN = 2.3;             // rad: so far round he looks at the wheel
+const EYES_BOW = 0.13;             // m: who looks down at himself bends his neck, the eyes go forward (else one looks into his collar)
+const EYES_LEAN = 0.35;            // of a bike's lean, the picture's
+
 export const BIKE_SPEED = BIKE_PACES.city.cruise; // m/s, about 6: an ordinary bike with a direction key held (the others, and with Shift: src/bike-pace.js)
 export const BIKE_SPRINT = PACE.top; // m/s: no bike is ever faster, downhill neither
 const BIKE_REACH = 2.4;            // m: a parked bike this close can be taken
@@ -141,6 +152,7 @@ const KEY_LOOK_UP = ['ArrowUp'], KEY_LOOK_DOWN = ['ArrowDown'], KEY_LOOK_LEFT = 
 const KEY_RUN = ['ShiftLeft', 'ShiftRight'];
 const KEY_NEXT_CHARACTER = 'KeyC';
 const KEY_BIKE = 'KeyE', KEY_BELL = 'KeyR', KEY_HORN = 'KeyH';
+const KEY_EYES = 'KeyV';
 const KEY_FLY = 'KeyF', KEY_RISE = 'Space';
 const FLY_SPEED = 14, FLY_FAST = 45; // m/s level, and after W twice
 const FLY_CLIMB = 11, FLY_CLIMB_FAST = 26; // m/s up and down
@@ -237,10 +249,11 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
 
   function onKeyDown(e) {
     const wheel = !!car?.on;         // at the wheel of a car: some keys mean something else
-    if (!GAME_KEYS.has(e.code) && !(wheel && car.keys.has(e.code)) && !(canFly && (e.code === KEY_FLY || e.code === KEY_RISE)) && e.code !== KEY_NEXT_CHARACTER && e.code !== KEY_BIKE && e.code !== KEY_BELL) return;
+    if (!GAME_KEYS.has(e.code) && !(wheel && car.keys.has(e.code)) && !(canFly && (e.code === KEY_FLY || e.code === KEY_RISE)) && e.code !== KEY_NEXT_CHARACTER && e.code !== KEY_BIKE && e.code !== KEY_BELL && e.code !== KEY_EYES) return;
     // Leave the keyboard alone when it is being used for something else: typing in a field, or a
     // browser shortcut (Ctrl+W, Cmd+S, Alt+Left ...).
     if (typingIn(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === KEY_EYES) { if (!e.repeat) setEyes(!eyes); return; }
     if (e.code === KEY_NEXT_CHARACTER) { if (!e.repeat) nextCharacter(); return; }
     // E: a door or a lift first (src/interiors.js), then the bikes; nothing of it in the air
     if (e.code === KEY_BIKE && wheel) { if (!e.repeat) { keys.add(e.code); car.press(); } return; }
@@ -286,10 +299,10 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const dx = clamp(e.movementX || 0, -150, 150), dy = clamp(e.movementY || 0, -150, 150);
     if (dx || dy) lookIdle = 0;
     lookYaw -= dx * CAM_MOUSE_SENS * lookSpeed;
-    lookPitch = clamp(lookPitch + dy * CAM_MOUSE_SENS * lookSpeed, CAM_MIN_PITCH, CAM_MAX_PITCH);
+    lookPitch = pitched(lookPitch + dy * CAM_MOUSE_SENS * lookSpeed);
   }
   function onWheel(e) {
-    e.preventDefault();
+    e.preventDefault(); if (own()) return;
     const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
     zoom = clamp(zoom * Math.exp(clamp(px, -300, 300) * CAM_WHEEL_SENS), CAM_MIN_DISTANCE, CAM_MAX_DISTANCE);
   }
@@ -340,7 +353,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       const iy = (keys.has(KEY_RISE) ? 1 : 0) - (held(KEY_RUN) ? 1 : 0);
       if (!held(KEY_FORWARD)) flyFast = false;
       const n = (flyFast ? FLY_FAST : FLY_SPEED) / Math.max(1, Math.hypot(ix, iz)), s = Math.sin(lookYaw), c = Math.cos(lookYaw), k = damp(FLY_RATE, dt);
-      const up = CAM_PITCH - lookPitch, off = Math.max(0, Math.abs(up) - FLY_LEVEL), climb = up > 0 ? off * FLY_LOOK_UP : -off * FLY_LOOK_DOWN, on = iz * Math.cos(climb);
+      const up = own() ? -lookPitch : CAM_PITCH - lookPitch, off = Math.max(0, Math.abs(up) - FLY_LEVEL), climb = own() ? up : up > 0 ? off * FLY_LOOK_UP : -off * FLY_LOOK_DOWN, on = iz * Math.cos(climb);
       flyVel.x += ((-s * on + c * ix) * n - flyVel.x) * k;
       flyVel.z += ((-c * on - s * ix) * n - flyVel.z) * k;
       flyVel.y += (iz * Math.sin(climb) * n + iy * (flyFast ? FLY_CLIMB_FAST : FLY_CLIMB) - flyVel.y) * k;
@@ -419,7 +432,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     keyYaw += (((held(KEY_LOOK_LEFT) ? 1 : 0) - (held(KEY_LOOK_RIGHT) ? 1 : 0)) * CAM_KEY_YAW - keyYaw) * k;
     keyPitch += (((held(KEY_LOOK_DOWN) ? 1 : 0) - (held(KEY_LOOK_UP) ? 1 : 0)) * CAM_KEY_PITCH - keyPitch) * k;
     if (Math.abs(keyYaw) > 1e-3) lookYaw += keyYaw * dt; else keyYaw = 0;
-    if (Math.abs(keyPitch) > 1e-3) lookPitch = clamp(lookPitch + keyPitch * dt, CAM_MIN_PITCH, CAM_MAX_PITCH); else keyPitch = 0;
+    if (Math.abs(keyPitch) > 1e-3) lookPitch = pitched(lookPitch + keyPitch * dt); else keyPitch = 0;
   }
 
   // Two things that answer each other (walls, or a wall and a parked car that pushes with displace()) move the
@@ -475,8 +488,10 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       }
     }
     // face the direction of travel
-    const yaw0 = yaw;
-    if (vel.lengthSq() > 0.09) {
+    const yaw0 = yaw; motion.back = false;
+    if (own()) { // the body stands as he looks, and goes sideways and backwards
+      yaw = wrapAngle(yaw + wrapAngle(lookYaw - yaw) * damp(TURN_RATE, dt)); motion.back = -vel.x * Math.sin(yaw) - vel.y * Math.cos(yaw) < -0.1;
+    } else if (vel.lengthSq() > 0.09) {
       const target = Math.atan2(-vel.x, -vel.y);
       yaw = wrapAngle(yaw + wrapAngle(target - yaw) * damp(TURN_RATE, dt));
     }
@@ -524,7 +539,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const i = CHARACTER_NAMES.indexOf(wantedName ?? characterName ?? DEFAULT_CHARACTER);
     return setCharacter(CHARACTER_NAMES[(i + (by < 0 ? CHARACTER_NAMES.length - 1 : 1)) % CHARACTER_NAMES.length]);
   }
-  const motion = { speed: 0, turnRate: 0, quick: 1, mount: 1, pedal: 1, crank: null, lean: null, steer: 0, cabin: null, wheel: 0, enter: null, air: false, airLean: 0, airUp: 0, airBank: 0, airFast: false };
+  const motion = { speed: 0, turnRate: 0, quick: 1, back: false, mount: 1, pedal: 1, crank: null, lean: null, steer: 0, cabin: null, wheel: 0, enter: null, air: false, airLean: 0, airUp: 0, airBank: 0, airFast: false };
   function updateCharacter(dt) {
     motion.speed = vel.length(); motion.turnRate = turnRate;
     motion.quick = WALK_QUICK + (RUN_QUICK - WALK_QUICK) * clamp((motion.speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED), 0, 1);
@@ -706,7 +721,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       }
     }
     if (bBack > 0) { way.x = -fx * bBack; way.z = -fz * bBack; softly(way, 'z', PLAYER_RADIUS); moveBy(way.x * dt, way.z * dt); }
-    if (!aimed && lookIdle > BIKE_LOOK_WAIT) lookYaw += bSpeed > 1.5 ? wrapAngle(yaw - lookYaw) * damp(BIKE_LOOK_RATE, dt) : wrapAngle(yaw - yaw0);
+    if (own()) eyesFront(dt, wrapAngle(yaw - yaw0), 0.06);
+    else if (!aimed && lookIdle > BIKE_LOOK_WAIT) lookYaw += bSpeed > 1.5 ? wrapAngle(yaw - lookYaw) * damp(BIKE_LOOK_RATE, dt) : wrapAngle(yaw - yaw0);
     vel.set(fx * (bSpeed - bBack), fz * (bSpeed - bBack));
     const sway = pace.push > 0.3 ? BIKE_SWAY * (pace.push - 0.3) * Math.sin(bCrank * 2 * Math.PI) : 0;
     bLean += (clamp(Math.atan(omega * bSpeed / 9.81), -0.45, 0.45) + sway - bLean) * damp(BIKE_LEAN_RATE, dt);
@@ -832,8 +848,45 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   let posed = false; // the start menu or the page of clothes turns the view: pose()
   let duck = 0; // rad: so much lower than asked for, under a doorway
   const aimAt = (pitch) => { const c = Math.cos(pitch); dir.set(Math.sin(camYaw) * c, Math.sin(pitch), Math.cos(camYaw) * c); };
+  // ---- through his own eyes ---------------------------------------------------------------------
+  // `eyes` is what V has chosen; the start menu and the page of clothes show him from outside all the same (`posed`). lookPitch is the
+  // camera's height in the usual view, where CAM_PITCH is how one stands; here it is how far one looks down, and 0 is level.
+  let eyes = false, eyesOn = false, steady = 1, tilt = 0; const eye = new THREE.Vector3(), eyeRoot = new THREE.Quaternion(), eyeLook = new THREE.Quaternion(), eyeTurn = new THREE.Euler(0, 0, 0, 'YXZ');
+  const own = () => eyes && !posed, pitched = (v) => (own() ? clamp(v, -EYES_PITCH, EYES_PITCH) : clamp(v, CAM_MIN_PITCH, CAM_MAX_PITCH));
+  function setEyes(on) {
+    if (!!on === eyes) return; const was = own(); eyes = !!on; if (own() !== was) lookPitch = pitched(lookPitch + (was ? CAM_PITCH : -CAM_PITCH));
+    try { storage?.setItem(EYES_STORAGE_KEY, eyes ? '1' : '0'); } catch { /* private window */ }
+  }
+  /** What the lens is like: only sent when it changes. */
+  function lens(near) { if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); } }
+  function eyeCamera(dt, snap) {
+    const wheel = car?.on && !car.afoot, seat = wheel || fly || ride >= RIDE_MOUNT || (character && character.poseName !== 'auto'), k = snap ? 1 : damp(CAM_LOOK_RATE, dt), h = bodyScale();
+    if (wheel) lookYaw = yaw + clamp(wrapAngle(lookYaw - yaw), -EYES_TURN, EYES_TURN);
+    camYaw += wrapAngle(lookYaw - camYaw) * k; camPitch += (lookPitch - camPitch) * k; gliding = 0; duck = 0; turning = 0;
+    // where they are: in the pose he has; on foot over his feet, at an even height, whichever way the body leans
+    if (character) character.eyeAt(eye).applyQuaternion(eyeRoot.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw)); else eye.set(0, EYE_HEIGHT * h, 0);
+    if (wheel && !car.stage) eye.y = Math.min(eye.y, car.top); // (it is lower than people sit in it: one sees out)
+    steady = seat ? 0 : snap ? 1 : Math.min(1, steady + dt / 0.5); const w = ease(steady), s = Math.sin(camYaw), c = Math.cos(camYaw);
+    if (w > 0) { const bow = ease(clamp((camPitch - 0.5) / 0.9, 0, 1)), on = (0.07 + EYES_BOW * bow) * h; eye.x += (-s * on - eye.x) * w; eye.z += (-c * on - eye.z) * w; const y = (EYE_HEIGHT - 0.04 * bow) * h; eye.y += (y + clamp((eye.y - y) * EYES_BOB, -0.03, 0.03) - eye.y) * w; }
+    eye.add(pos); if (posed || (!wheel && shut(eye.x - s * EYES_WALL, eye.y, eye.z - c * EYES_WALL))) for (let i = 0; i < 5; i++) { eye.x += (pos.x - eye.x) * 0.4; eye.z += (pos.z - eye.z) * 0.4; if (!shut(eye.x - s * EYES_WALL, eye.y, eye.z - c * EYES_WALL)) break; }
+    camera.position.copy(eye);
+    // which way: in a car with the car, up and down hill
+    const lean = ride === RIDE_ON ? bLean * EYES_LEAN : 0; tilt += (lean - tilt) * (snap ? 1 : damp(8, dt));
+    if (wheel) { eyeRoot.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw).multiply(eyeLook.setFromEuler(eyeTurn.set(car.nose, 0, car.list))); camera.quaternion.copy(eyeRoot).multiply(eyeLook.setFromEuler(eyeTurn.set(-camPitch, wrapAngle(camYaw - yaw), 0))); }
+    else camera.rotation.set(-camPitch, camYaw, tilt, 'YXZ');
+    lens(indoors || wheel ? EYES_NEAR_IN : EYES_NEAR);
+    visual.visible = !!character; if (character) character.gone = 0; lensWay.value.x = 0; lensWay.value.y = pos.y;
+    focus.set(pos.x, pos.y + (car?.on ? car.eye : CAM_FOCUS_HEIGHT), pos.z); was.copy(focus); wasYaw = camYaw; room_ = indoors ? 1 : 0; if (indoors) roomBoom = indoors.boom; camDistance = boom = Math.min(zoom, indoors ? roomBoom : zoom); // (ready for the usual one)
+  }
+  /** On the bike or at the wheel: the view turns with it, and a while after he looked round it goes back to the front. */
+  function eyesFront(dt, turned, rest = 0) {
+    lookYaw += turned; camYaw += turned; if (lookIdle < EYES_WAIT) return;
+    lookYaw += wrapAngle(yaw - lookYaw) * damp(EYES_BACK, dt); lookPitch += (rest - lookPitch) * damp(EYES_BACK, dt);
+  }
   let gliding = 0; // s: so long the view still goes over gently from where the start menu had it
   function updateCamera(dt, snap = false) {
+    if (own() !== eyesOn) { eyesOn = own(); if (character) character.own = eyesOn; snap = true; steady = 1; if (!eyesOn) lens(FAR_NEAR); }
+    if (eyesOn) { if (character && !character.own) character.own = true; eyeCamera(dt, snap); return; }
     const slow = gliding > 0 ? CAM_GLIDE_RATE + (CAM_LOOK_RATE - CAM_GLIDE_RATE) * (1 - gliding / CAM_GLIDE) ** 3 : 0; gliding = snap ? 0 : Math.max(0, gliding - dt);
     const kLook = snap ? 1 : damp(slow || CAM_LOOK_RATE, dt);
     camYaw += wrapAngle(lookYaw - camYaw) * kLook;
@@ -987,11 +1040,13 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     get velocity() { return vel; }, get rings() { return rings; },
     /** Where the camera looks (same convention as yaw) and how high it sits, radians. */
     get cameraYaw() { return camYaw; },
-    get cameraPitch() { return camPitch; },
+    get cameraPitch() { return eyesOn ? camPitch + CAM_PITCH : camPitch; },
+    /** V: through his own eyes, or from behind him (kept in the browser). `seesOut`: and that is what is on the screen now. */
+    get firstPerson() { return eyes; }, set firstPerson(v) { setEyes(v); }, get seesOut() { return eyesOn; },
     /** The start menu's view (src/menu.js): round him at yaw, pitch and distance; null: over to the usual one behind `yaw`, gently. */
     pose(at, behind = yaw) {
       posed = !!at;
-      if (at) { lookYaw = at.yaw; lookPitch = at.pitch; zoom = at.distance; } else { lookYaw = wrapAngle(behind); lookPitch = CAM_PITCH; zoom = CAM_DISTANCE; gliding = CAM_GLIDE; }
+      if (at) { lookYaw = at.yaw; lookPitch = at.pitch; zoom = at.distance; } else { lookYaw = wrapAngle(behind); lookPitch = eyes ? 0 : CAM_PITCH; zoom = CAM_DISTANCE; gliding = CAM_GLIDE; }
     },
     /** The animated character on screen (src/character.js), or null while the capsule stands in. */
     get character() { return character; },
@@ -1013,7 +1068,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       car = make({
         pos, vel, held: (code) => keys.has(code), damp,
         get yaw() { return yaw; }, set yaw(v) { turnRate = 0; yaw = wrapAngle(v); object.rotation.y = yaw; },
-        get lookYaw() { return lookYaw; }, set lookYaw(v) { lookYaw = v; }, get lookPitch() { return lookPitch; }, set lookPitch(v) { lookPitch = v; }, get lookIdle() { return lookIdle; },
+        get lookYaw() { return lookYaw; }, set lookYaw(v) { lookYaw = v; }, get lookPitch() { return lookPitch; }, set lookPitch(v) { lookPitch = v; }, get lookIdle() { return lookIdle; }, get eyes() { return own(); }, eyesFront,
         get zoom() { return zoom; }, set zoom(v) { zoom = v; },
         edge() { atEdge = EDGE_STAY; }, get still() { return ride === RIDE_NONE && !fly && !indoors; },
       });
@@ -1088,6 +1143,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       updateCamera(0, true);
     },
   };
+  try { setEyes(storage?.getItem(EYES_STORAGE_KEY) === '1'); } catch { /* private window */ }
   updateCamera(0, true);
   api.characterReady = setCharacter(CHARACTER_NAMES.includes(stored) ? stored : DEFAULT_CHARACTER);
   return api;

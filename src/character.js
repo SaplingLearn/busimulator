@@ -2518,7 +2518,7 @@ void personBone(float b, out vec4 r0, out vec4 r1, out vec4 r2) {
   }
 }
 #else
-uniform vec4 uBones[${SKIN_ROWS}];
+uniform vec4 uBones[${SKIN_ROWS}]; uniform float uOwn;
 void personBone(float b, out vec4 r0, out vec4 r1, out vec4 r2) {
   int i = int(b + 0.5) * 3; r0 = uBones[i]; r1 = uBones[i + 1]; r2 = uBones[i + 2];
 }
@@ -2582,6 +2582,9 @@ void personTransform(out vec3 P, out vec3 N) {
     p.x += side * (iBuild.z - 1.0) * 0.1;
   }
   vec4 r0, r1, r2;
+  #if defined(PERSON_COLOR) && !defined(PERSON_TEXTURE)
+  if (uOwn > 0.5 && ((aSkin.x > 1.5 && aSkin.x < 2.5) || (region == 3 && position.y > 1.44))) { P = vec3(0.0, -100.0, 0.0); N = vec3(0.0, 1.0, 0.0); return; }
+  #endif
   personBone(aSkin.x, r0, r1, r2);
   vec4 hp = vec4(p, 1.0);
   vec3 q = vec3(dot(r0, hp), dot(r1, hp), dot(r2, hp));
@@ -2637,8 +2640,11 @@ void personTransform(out vec3 P, out vec3 N) {
 }
 `;
 
+const EYES = new THREE.Vector3(0, 1.664, -0.085); // between them, on the body as it was modelled
+export const EYE_HEIGHT = EYES.y;
 /** m from the lens: who comes closer melts away, so that nobody stands before the picture of the start menu. 0: nobody does (the game). */
 export const lensRoom = { value: 0 };
+const OWN_NEAR = 0.21; // m before his own eyes in which nothing of himself is drawn
 
 /**
  * The person material pair: a MeshLambertMaterial (lit, fogged, shadow-receiving like the rest
@@ -2655,7 +2661,7 @@ uniform vec3 uDay; uniform vec3 uEve; uniform vec3 uAlw;
 flat varying vec3 vRoomUp; flat varying vec3 vRoomDown;
 `;
 export function createPersonMaterials({ texture = null, room = null } = {}) {
-  const uniforms = { uTime: { value: 0 }, ...(texture ? { uAnim: { value: texture } } : { uBones: { value: new Float32Array(SKIN_ROWS * 4) }, uGone: { value: 0 } }) }; // uGone: 0 there .. 1 melted away
+  const uniforms = { uTime: { value: 0 }, ...(texture ? { uAnim: { value: texture } } : { uBones: { value: new Float32Array(SKIN_ROWS * 4) }, uGone: { value: 0 }, uOwn: { value: 0 } }) }; // uGone: 0 there .. 1 melted away; uOwn: 1 seen through his own eyes, without his head (the shadow keeps it)
   const defines = texture ? '#define PERSON_TEXTURE\n' : '';
   const key = room ? 'person-room' : texture ? 'person-tex' : 'person-uni';
   const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -2683,8 +2689,9 @@ export function createPersonMaterials({ texture = null, room = null } = {}) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform float lensRoom;\n${SKY_GLSL}`)
       .replace('void main() {', `void main() {
         if (lensRoom > 0.0 && length(vViewPosition) < lensRoom * (0.72 + 0.28 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))))) discard;`);
-    if (!texture) shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float uGone;
+    if (!texture) shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float uGone; uniform float uOwn;
       void main() {
+        if (uOwn > 0.5 && length(vViewPosition) < ${OWN_NEAR}) discard;
         if (uGone > 0.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < uGone) discard;`);
   };
   material.customProgramCacheKey = () => key;
@@ -2923,7 +2930,7 @@ export function createCharacter(look = LOOKS[0]) {
       if (moveW > 0) {
         mixGait(gait, WALK, RUN, rate.run);
         gait.stride = rate.stride; gait.amp = rate.amp;
-        phase = (phase + rate.cadence * dt) % 1;
+        phase = (phase + rate.cadence * dt * (motion.back ? -1 : 1) + 1) % 1;
         poseGait(moving, phase, gait, Math.sin(idleT * 1.6));
       }
       if (moveW < 1) {
@@ -3023,6 +3030,10 @@ export function createCharacter(look = LOOKS[0]) {
     get phase() { return moveW > 0.3 ? phase : -1; }, // 0 the left heel comes down, 0.5 the right one; -1: stands
     /** 0: there, towards 1: melting away (the camera has come close). */
     set gone(k) { uniforms.uGone.value = k; },
+    /** Seen through his own eyes: his head is not drawn, but it throws its shadow. */
+    set own(on) { uniforms.uOwn.value = on ? 1 : 0; }, get own() { return uniforms.uOwn.value > 0; },
+    /** Where his eyes are in this pose, in the frame of what `object` stands in (its matrix is brought up to date). */
+    eyeAt(out) { bonePoint(pose, BONE.head, EYES, out); if (object.matrixAutoUpdate) object.updateMatrix(); return out.applyMatrix4(object.matrix); },
     get state() { return { phase, cadence: rate.cadence, stride: rate.stride, run: rate.run, amp: rate.amp, moveW, pitch, roll, pose: poseName }; },
     dispose() {
       object.removeFromParent();

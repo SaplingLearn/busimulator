@@ -13,7 +13,7 @@ import { sitter } from './vehicle-people.js';
 
 // ---- materials --------------------------------------------------------------------------------------
 /** Surface classes (src/vehicle-paint.js). */
-export const CLS = { matte: 0, paint: 1, glass: 2, metal: 3, lens: 4, room: 5, mesh: 6, gloss: 7, face: 8, tyre: 9, seam: 10, head: 11, tail: 12, disc: 13, grille: 14, person: 15 };
+export const CLS = { matte: 0, paint: 1, glass: 2, metal: 3, lens: 4, room: 5, mesh: 6, gloss: 7, face: 8, tyre: 9, seam: 10, head: 11, tail: 12, disc: 13, grille: 14, person: 15, dial: 16 };
 /** Panels, as far as the lacquer tells them apart (each hangs a little differently, one may come from another car). */
 export const PANEL = { wing: 1, front: 2, rear: 3, quarter: 4, bonnet: 5, boot: 6, bumperF: 7, bumperR: 8, roof: 9, pillar: 10 };
 /** Lamp codes. */
@@ -457,12 +457,12 @@ function car(spec, L) {
   if (near) {
     // inner skin of the pillars (those of a flat windscreen too), inner door panels, ceiling
     if (door) door.more.push(...hung); else parts.push(...hung);
-    parts.push(...inside(gh.filter((f) => f.v.every((v) => v[4] < 0.9) && f.v.some((v) => v[4] < 0.5 || v[1] < S.hei - 0.14)), T.trim, 0.03));
+    parts.push(...inside(gh.filter((f) => f.v.every((v) => v[4] < 0.9) && f.v.some((v) => v[4] < 0.5 || v[1] < S.hei - 0.14) && (S.van || f.v.every((v) => v[0] > g.w[1] - 0.2) || !f.v.every((v) => v[1] > S.hei - 0.26 && v[2] < -g.ws[1] + 0.16 && Math.abs(v[5]) > Math.abs(v[3])))), T.trim, 0.03));
     const zf = -(g.ws[0] - 0.42), zr = -(Math.max(g.rg[0] + 0.3, -hl + 0.35)), x = hw * 0.985 - 0.13, fl = S.gc + 0.14, yb = (u) => belt(u) - 0.01;
     const N = 4, P = [[], []]; for (let k = 0; k <= N; k++) { const z = lerp(door ? Math.min(zf, -S.doors[0] - 0.12) : zf, zr, k / N); P[0].push([x, fl, z]); P[1].push([Math.min(x + 0.04, g.w[0] - 0.055), yb(-z), z]); }
     { const wall = grid(P, T.room, () => [-1, 0, 0]); if (door) { const o = door.low.map(([u, y]) => [u, y < S.gc + 0.2 ? fl - 0.05 : y > belt(u) - 0.05 ? y + 0.1 : y]); parts.push(...cut(wall, VIEW.side, o, null, { into: door.card })); } else parts.push(...wall); }
     const bulk = S.van ? S.doors[1] - 0.12 : null, zb = bulk !== null ? -bulk : zr, yr = (u) => roofC(u) - 0.045 - (S.van ? 0.04 : 0);
-    { const a = g.ws[1] - (S.van ? 0.2 : 0.12), b = bulk ?? g.rg[1] + 0.12, w = g.w[1] - (S.van ? 0.12 : 0.07), P = [0, 0.5, 1].map((t) => { const u = lerp(a, b, t), y = yr(u); return [[0, y + 0.015, -u], [w, y - 0.015, -u]]; }); parts.push(...grid(P, T.ceil, () => [0, -1, 0])); }
+    { const a = g.ws[1] - (S.van ? 0.2 : 0.12), b = bulk ?? g.rg[1] + 0.12, w = g.w[1] - (S.van ? 0.12 : 0.07), P = [0, 0.5, 1].map((t) => { const u = lerp(a, b, t), y = yr(u); return [[0, y + 0.015, -u], [w, y - 0.015, -u]]; }); if (!S.van) { P[0][1][0] = g.w[1] - 0.01; } if (!S.van) { const u = g.ws[1] - 0.02, y = roofC(g.ws[1]) - ghp.rr * 0.8; P.unshift([[0, y + 0.01, -u], [g.w[1] + 0.01, y - 0.02, -u + 0.06]]); /* (the frame over the screen itself is left out: from in there it would hang before the eyes) */ } parts.push(...grid(P, T.ceil, () => [0, -1, 0])); }
     parts.push(...flat([[0, fl, zb], [x, fl, zb], [x, fl, zf], [0, fl, zf]], T.carpet, [0, 1, 0]));
     parts.push(...flat(bulk !== null ? [[0, fl, zb], [0, yr(bulk), zb], [g.w[1] - 0.12, yr(bulk), zb], [x, yb(bulk), zb], [x, fl, zb]] : [[0, fl, zb], [0, yb(-zr), zb], [x, yb(-zr), zb], [x, fl, zb]], T.room, [0, 0, -1]));
     if (S.trunk) parts.push(...flat([[0, yb(g.rg[0]) - 0.05, zr], [x, yb(g.rg[0]) - 0.05, zr], [x, yb(g.rg[0]) - 0.05, zr - 0.35], [0, yb(g.rg[0]) - 0.05, zr - 0.35]], T.dash, [0, 1, 0]));
@@ -615,18 +615,25 @@ function interior(all, S, g, belt, hw, roofC) {
   }
   // steering wheel (left), its column, the mirror behind the windscreen, a screen on the dash
   // (as far from the seat as arms reach with a bend in the elbow; it turns in the player's car: PARTS.wheel)
-  const wu = front + 0.3, wy = Math.min(hip + 0.35, belt(front + 0.52) - 0.05), R = 0.18, P = []; for (let i = 0; i <= 14; i++) { const a = (i / 14) * 2 * Math.PI; P.push([R * Math.cos(a), R * Math.sin(a), 0]); }
+  let instruments = 0; const wu = front + 0.3, wy = Math.min(hip + 0.35, belt(front + 0.52) - 0.05), R = 0.18, P = []; for (let i = 0; i <= 14; i++) { const a = (i / 14) * 2 * Math.PI; P.push([R * Math.cos(a), R * Math.sin(a), 0]); }
   const tilt = (f) => move(turn(f, 'x', -WHEEL_TILT), -sx, wy, -wu), own = (m) => as(m, { part: PARTS.wheel }), rim = own(T.trim), hub = own(T.dash);
   all.push(...tilt(tube(P, 0.015, rim, 5, false)), ...tilt(blob(0, 0, -0.01, 0.13, 0.12, 0.05, hub, { p: 3, nu: 6, nv: 3 })), ...tilt(box(0, 0, -0.005, 0.35, 0.03, 0.015, hub)), ...tilt(box(0, -0.1, -0.005, 0.035, 0.15, 0.015, hub)), ...tilt(tube([[0, 0, -0.03], [0, 0, -0.45]], 0.03, T.dash, 5)));
   all.push(...box(0, belt(front + 0.52) + 0.02, -(front + 0.62), 0.26, 0.15, 0.02, M(0x0a0d12, CLS.gloss)));
   if (!S.van) { const y = S.hei - 0.17, u = g.ws[1] + 0.12; all.push(...blob(0, y, -u, 0.24, 0.065, 0.04, T.trim, { p: 4, nu: 8, nv: 3 })); }
+  // the instruments, just over the rim of the wheel as the driver sees it, and the glass of the mirror
+  { const zf = -(g.ws[0] - 0.42) + 0.215, low = Math.min(0.45, (roofC(front - 0.25) - 0.18 - wy - 0.165) / 0.49) /* how steeply he looks down over it: less under a low roof */, dial = wy + 0.165 + low * (zf + wu + 0.073) + DIAL.h + 0.016, y = dial, w = DIAL.w, h = DIAL.h, lean = 0.024, q = [[-w, -h], [w, -h], [w, h], [-w, h]];
+    all.push(...turn(box(-sx, y - 0.004, zf - 0.028, 2 * w + 0.024, 2 * h + 0.02, 0.05, T.room), 'x', -0.44, [-sx, y, zf]), ...box(-sx, y - 0.09, zf - 0.06, 0.17, 0.12, 0.05, T.dash)); instruments = y - wy;
+    all.push(...flat(q.map(([a, b]) => [-sx + a, y + b, zf - (b / h) * lean]), M(0x000000, CLS.dial), [0, 0.2, 1])); }
+  if (!S.van) { const y = S.hei - 0.17, z = -(g.ws[1] + 0.12) + 0.0225; all.push(...flat([[-0.105, y - 0.024, z], [0.105, y - 0.024, z], [0.105, y + 0.024, z], [-0.105, y + 0.024, z]], M(0x39434b, CLS.gloss), [0, 0, 1])); }
   // a driver (only in a car that drives)
   const who = { hip: hip - 0.03, z: -front + 0.12, v: VAR.driver, cls: CLS.person };
   all.push(...sitter({ ...who, x: -sx, wheel: [wy + 0.045, -wu - 0.02, R * 0.96] }), ...sitter({ ...who, x: sx, side: 1 }));
   // what src/driving.js needs to put the player there (m, in the car's frame): the seat's middle, the top of its cushion, the front edge of its back,
   // the floor, the ceiling over the head, the steering wheel [y, z, radius]
-  return { x: -sx, seat: hip + 0.025, back: -front + 0.22, floor: fl, ceil: roofC(front - 0.25) - 0.05 - (S.van ? 0.04 : 0), wheel: [wy, -wu, R] };
+  return { x: -sx, seat: hip + 0.025, back: -front + 0.22, floor: fl, ceil: roofC(front - 0.25) - 0.05 - (S.van ? 0.04 : 0), wheel: [wy, -wu, R], dial: instruments };
 }
+/** Half the width and the height of the instruments, m. */
+export const DIAL = { w: 0.1035, h: 0.05 };
 /** How far a steering wheel leans, rad. */
 export const WHEEL_TILT = 0.42;
 

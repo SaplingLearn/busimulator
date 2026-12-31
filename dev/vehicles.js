@@ -1,6 +1,6 @@
 // Dev page for the vehicles: every body on an empty road, in the game's light. Not in the build.
 //   /dev/vehicles.html?hour=13   then window.show({ bodies: ['suvA'], level: 0, cam: [x, y, z], at: [x, y, z],
-//   gap, h, lights, steer, paint, moving, bits, hour, only, driver: 1 }) draws one picture (driver: the player's figure at the wheel of the first; door: [left, right] rad; enter: [u, side] getting in). Used by tools/shoot_vehicles.cjs.
+//   gap, h, lights, steer, paint, moving, bits, hour, only, driver: 1 }) draws one picture (driver: the player's figure at the wheel of the first; door: [left, right] rad; enter: [u, side] getting in; eyes: [yaw, down] through his eyes). Used by tools/shoot_vehicles.cjs.
 import * as THREE from 'three';
 import { createClock } from '../src/clock.js';
 import { createDayNight } from '../src/daynight.js';
@@ -39,7 +39,8 @@ window.show = (o) => {
       if (o.look !== undefined) who.setLook(LOOKS[o.look % LOOKS.length]); const w = wheelTurn(V.steer); motion.wheel = w; cabinOf(B.cab, who.height / REFERENCE_HEIGHT, WHEEL_TILT, motion.cabin); motion.enter = null; let open = [o.door?.[0] ?? 0, o.door?.[1] ?? 0];
       if (o.enter) { const [u, side] = o.enter, h = who.height / REFERENCE_HEIGHT, W = motion.enter = entryOf(B.cab, h, side, side * (B.wid / 2 + 0.5), -B.cab.door[0] - 0.18); W.u = u; W.open = doorAt(u, side) * 1.15; open = side < 0 ? [W.open, 0] : [0, W.open]; }
       who.update(0.02, motion);
-      seat.position.set(x, 0, 0); seat.rotation.y = V.h; who.object.position.x = B.cab.x; V.lights |= LIGHT.mine; V.bits &= ~VAR.driver; fleet.mine(b, w, ...open); who.object.visible = !o.empty;
+      seat.position.set(x, 0, 0); seat.rotation.y = V.h; who.object.position.x = B.cab.x; V.lights |= LIGHT.mine; V.bits &= ~VAR.driver; fleet.mine(b, w, ...open); who.object.visible = !o.empty; who.own = !!o.eyes; fleet.dash(o.mph ?? 0, o.revs ?? 0.3, o.gear ?? 1, !!o.eyes);
+      if (o.eyes) { seat.updateMatrixWorld(); who.object.updateMatrix(); who.eyeAt(camera.position); camera.position.y = Math.min(camera.position.y, B.cab.ceil - 0.16); camera.position.applyMatrix4(seat.matrixWorld); camera.near = 0.05; camera.updateProjectionMatrix(); camera.rotation.set(-o.eyes[1], V.h + o.eyes[0], 0, 'YXZ'); camera.updateMatrixWorld(); }
     }
     const L = o.level ?? 0; fleet.put(L === 0 ? 1 : 0, L === 1 ? 1 : 0);
     const q = np * 4; pools.iA.array.set([V.x, V.z, V.h, 0], q); pools.iB.array.set([B.len / 2, B.wid / 2, o.ahead ?? 10.2, V.lights & 1], q); pools.iHead.array.set(B.lamps[0], np * 3); pools.iTail.array.set(B.lamps[1], np * 3); pools.iY.array[np] = 0; pools.iC.array[np * 2] = 0.75; pools.iC.array[np * 2 + 1] = V.lights & 1; V.lampX = o.lamp?.[0] ?? 0; V.lampY = 7; V.lampZ = o.lamp?.[1] ?? 0; V.lamp = o.lamp?.[2] ?? 0; np++;

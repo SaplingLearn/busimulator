@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { glassUniforms } from './building-glass.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { PEOPLE_GLSL } from './vehicle-people.js';
-import { WHEEL_TILT } from './vehicle-bodies.js';
+import { DIAL, WHEEL_TILT } from './vehicle-bodies.js';
 
 const VERT_PARS = /* glsl */`#include <common>
 #if defined(VEH_FAR)
@@ -90,7 +90,7 @@ const VERT_WORLD = /* glsl */`
 const FRAG_PARS = /* glsl */`#include <lights_lambert_pars_fragment>
 centroid varying vec4 vCol; centroid varying vec3 vLoc; centroid varying vec3 vWorld; flat varying vec3 vSeed;
 flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet; flat varying vec4 vLack; flat varying vec2 vWho;
-uniform float uNight; uniform float uBlink;
+uniform float uNight; uniform float uBlink; uniform vec4 uDash; uniform vec4 uWheel; uniform float uDial;
 uniform vec3 skyZenith; uniform vec3 skyHorizon; uniform vec3 skyGlow; uniform vec3 skySun; uniform vec3 skySunDir; uniform float skySunVis; uniform float skyTwilight;
 ${CLOUD_GLSL}
 float vh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -159,6 +159,32 @@ vec3 vehToWorld(vec3 v) { return (vec4(v, 0.0) * viewMatrix).xyz; }
 float vAa(float edge, float x, float px) { return clamp((x - edge) / max(px, 1e-5) + 0.5, 0.0, 1.0); } // 1 beyond the edge, soft over a pixel
 vec3 vehGlow = vec3(0.0); // light a lamp's inside sends out by itself: added to totalEmissiveRadiance
 
+#ifndef VEH_FAR
+/** One of seven strokes of a figure n at p (-1 .. 1 across, -2 .. 2 up). */
+float vehDigit(vec2 p, int n, float px) {
+  int on = n == 0 ? 119 : n == 1 ? 36 : n == 2 ? 93 : n == 3 ? 109 : n == 4 ? 46 : n == 5 ? 107 : n == 6 ? 123 : n == 7 ? 37 : n == 8 ? 127 : 111; float d = 9.0; // bits: top, upper left, upper right, middle, lower left, lower right, foot
+  p.x -= 0.12 * p.y; // (a slant)
+  for (int k = 0; k < 7; k++) {
+    if ((on & (1 << k)) == 0) continue; bool flat_ = k == 0 || k == 3 || k == 6;
+    vec2 c = flat_ ? vec2(0.0, k == 0 ? 1.6 : k == 3 ? 0.0 : -1.6) : vec2(k == 1 || k == 4 ? -0.8 : 0.8, k < 3 ? 0.8 : -0.8), q = abs(p - c); if (!flat_) q = q.yx;
+    d = min(d, max(q.y - 0.17, q.x + q.y - 0.78));
+  }
+  return 1.0 - smoothstep(-px, px, d);
+}
+/** The instruments: how fast it goes in figures, how fast the motor turns as a bar, the gear. p: -1 .. 1 across and up. */
+vec3 vehDial(vec2 p) {
+  if (uDash.z < -0.5) return vec3(0.0);
+  float px = length(fwidth(p)) * 0.7, night = 0.55 + 0.45 * (1.0 - uNight); vec3 c = vec3(0.012, 0.016, 0.02), ink = vec3(0.80, 0.90, 0.96) * night;
+  int v = int(uDash.x + 0.5), gear = int(uDash.z + 0.5); vec2 q = p * vec2(2.07, 1.0) / 0.23; float s = px * 7.0; // (q: a figure is 2 wide and 4 high)
+  q.y -= 0.85;
+  if (v < 10) c += ink * vehDigit(q, v, s); else if (v < 100) c += ink * (vehDigit(q + vec2(1.4, 0.0), v / 10, s) + vehDigit(q - vec2(1.4, 0.0), v % 10, s)); else c += ink * (vehDigit(q + vec2(2.8, 0.0), v / 100, s) + vehDigit(q, (v / 10) % 10, s) + vehDigit(q - vec2(2.8, 0.0), v % 10, s));
+  vec2 g = (p - vec2(0.76, 0.0)) * vec2(2.07, 1.0) / 0.105; // the gear, small, to the right; reverse: a bar
+  c += vec3(0.95, 0.62, 0.25) * night * 0.8 * (gear == 0 ? 1.0 - smoothstep(0.0, 0.3, max(abs(g.x) - 0.9, abs(g.y) - 0.25)) : vehDigit(g, gear, px * 16.0));
+  float x = (p.x + 0.86) / 1.72, cell = abs(fract(x * 22.0) - 0.5), bar = step(0.0, x) * step(x, 1.0) * (1.0 - smoothstep(0.34, 0.42, cell)) * (1.0 - smoothstep(0.07, 0.07 + px * 2.0, abs(p.y + 0.74))); // the bar over it, red at its end
+  c += (x > 0.84 ? vec3(0.95, 0.16, 0.08) : vec3(0.32, 0.72, 0.85)) * night * bar * (x < uDash.y ? 0.95 : 0.09);
+  return c;
+}
+#endif
 /** A headlamp behind its clear cover. uv: along it (0 the inner end) and up. gu, gv: their slopes; I: the way one looks. */
 void vehHead(vec2 uv, vec3 gu, vec3 gv, vec3 n, vec3 I, float kind, int lights, inout vec3 col, inout vec3 glow) {
   vec2 m = 1.0 / max(vec2(length(gu), length(gv)), 0.5); vec3 tu = gu * m.x, tv = gv * m.y;
@@ -261,6 +287,7 @@ const FRAG_START = /* glsl */`
   if (cls == 3) { float bright = dot(diffuseColor.rgb, vec3(0.333)); vGloss = 0.8; vF0 = mix(0.3, 0.72, smoothstep(0.08, 0.5, bright)); vBlur = mix(0.75, 0.0, smoothstep(0.1, 0.4, bright)); diffuseColor.rgb *= 0.42; vMirror = vec3(0.95, 0.97, 1.0); }
   if (cls == 4) { vGloss = 1.0; vF0 = 0.05; diffuseColor.rgb *= 0.75 + 0.5 * smoothstep(0.35, 0.65, abs(fract(vLoc.y * 110.0) - 0.5) * 2.0) * smoothstep(0.004, 0.0015, fwidth(vLoc.y)); }
   if (cls == 5) vAo *= 0.62;
+  bool mineIn = uDash.w > 0.5 && (lights & 128) != 0; // the player's car, seen by the player in it
   if (cls == 15) { // somebody inside: the face is painted on the front of the head
     int part = int(vCol.b * 8.0 + 0.5); float who = part > 3 ? 1.0 : 0.0; if (who > 0.5) part -= 4;
     vec3 c = sitterColor(part == 3 ? 0 : part, who, vSeed);
@@ -395,6 +422,14 @@ const FRAG_OUT = /* glsl */`
   if (cls == 5) outgoingLight = mix(vec3(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))), outgoingLight, 0.4); // light inside has come through tinted panes and off the trim
   if (cls == 15) { vec3 nW = inverseTransformDirection(normal, viewMatrix); float C = cos(vLack.w), S = sin(vLack.w);
     outgoingLight = outgoingLight * 0.45 + diffuseColor.rgb * sitterLight(vec3(nW.x * C - nW.z * S, nW.y, nW.x * S + nW.z * C)) * vCol.a; }
+  #ifndef VEH_FAR
+  if (mineIn && (cls == 5 || cls == 0 || cls == 7) && vDist < 3.0) { // the eye is used to the light in there: what is dark from outside has its own greys, lighter towards the windows
+    vec3 nI = inverseTransformDirection(normal, viewMatrix); float C = cos(vLack.w), S = sin(vLack.w), back = nI.x * S + nI.z * C, up = nI.y;
+    float open = 0.42 + 0.34 * max(up, 0.0) + 0.16 * back + 0.10 * abs(nI.x * C - nI.z * S) - 0.10 * max(-up, 0.0);
+    outgoingLight += (diffuseColor.rgb * 1.3 + (cls == 5 ? vec3(0.088, 0.090, 0.096) : vec3(0.052, 0.053, 0.057))) * vehUpright * open * (cls == 7 ? 0.5 : 1.0) * mix(0.55, 1.0, smoothstep(0.35, 1.05, vLoc.y)) + uNight * vec3(0.0036, 0.0044, 0.0056) * (0.5 + open);
+  }
+  if (cls == 16) { outgoingLight = vec3(0.004); if ((lights & 128) != 0) outgoingLight += vehDial(vec2((vLoc.x - uWheel.x) / ${DIAL.w}, (vLoc.y - uDial) / ${DIAL.h.toFixed(3)})); }
+  #endif
   outgoingLight += totalEmissiveRadiance;
   #ifdef VEH_GLASS
     float vAlpha = vCol.a; vAo = 1.0;
@@ -473,7 +508,7 @@ export function vehicleMaterial(kind, uniforms, data) {
   if (kind === 'far') m.defines.VEH_FAR = 1; else if (kind === 'glass') m.defines.VEH_GLASS = 1; else m.defines.VEH_DENTS = 1;
   if (kind === 'glass') { m.transparent = true; m.premultipliedAlpha = true; m.depthWrite = false; }
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, cloudUniforms, { uNight: uniforms.uNight, uBlink: uniforms.uBlink, uWheel: uniforms.uWheel, uDoor: uniforms.uDoor, [kind === 'far' ? 'uShapes' : 'uVData']: { value: data } });
+    Object.assign(sh.uniforms, cloudUniforms, { uNight: uniforms.uNight, uBlink: uniforms.uBlink, uWheel: uniforms.uWheel, uDoor: uniforms.uDoor, uDash: uniforms.uDash, uDial: uniforms.uDial, [kind === 'far' ? 'uShapes' : 'uVData']: { value: data } });
     for (const k of ['skyZenith', 'skyHorizon', 'skyGlow', 'skySun', 'skySunDir', 'skySunVis', 'skyTwilight']) sh.uniforms[k] = glassUniforms[k];
     // the normal too is taken inside the covered part of a pixel: beyond the edge of a thin rolled face it runs wild, and
     // the edge shows as a row of bright dashes
