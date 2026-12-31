@@ -7,7 +7,7 @@ import { BADGE, CODE, LINES, badgeSheet, placesOf, words } from '../src/car-badg
 import { EXTRAS, extraOf } from '../src/car-extras.js';
 import { DRIVABLE, LOOK, MAKERS, MARK, MARKS, MODELS, PLATE, STICKERS, STICKER_SHARE, lookOf, markOf, modelOf, plateOf, plateText, stickerOf } from '../src/car-models.js';
 import { LOOKS as WHEEL_LOOKS, TINT, WALL, TREAD, WHEELS, wheelOf } from '../src/car-wheels.js';
-import { HORNS } from '../src/horns.js';
+import { SECONDS } from '../src/car-clips.js';
 import { PAINT, TYPES } from '../src/traffic-sim.js';
 import { BODIES, BODY, VAR, createVehicles, paintOf, pickBody, sharesOf, vehicleBits, vehicleShapes } from '../src/vehicles.js';
 
@@ -20,12 +20,12 @@ const REAL = `abarth acura alfa romeo alpine amgeneral aston martin audi bentley
  terrier rhett boston university green line lyft uber doordash grubhub citgo`.split(/\s+/);
 const near = (a, b) => { if (Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, d = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } } return d + (a.length - i) + (b.length - j) <= 1; };
 const L = Object.values(MODELS), ours = [...MAKERS, ...L.map((m) => m.name)];
-check(BODIES.every((b, k) => { const m = modelOf(k, 5); return m && m === modelOf(b.name, 5) && MAKERS.includes(MAKERS[m.maker]) && m.name && m.full && HORNS[m.horn] && m.pace > 0.5 && m.pace < 1.3; }), 'every body is a model with a maker, a name, a horn and a pace', `${BODIES.length} bodies, ${L.length} models`);
+check(BODIES.every((b, k) => { const m = modelOf(k, 5); return m && m === modelOf(b.name, 5) && MAKERS.includes(MAKERS[m.maker]) && m.name && m.full && SECONDS[`${m.body}-e`] && SECONDS[`${m.body}-t`] && m.pace > 0.5 && m.pace < 1.3; }), 'every body is a model with a maker, a name, a horn and a pace', `${BODIES.length} bodies, ${L.length} models`);
 check(new Set(ours.map((n) => n.toLowerCase())).size === ours.length && L.every((m) => L.filter((o) => o.body === m.body).length === 1), 'no name twice');
 const like = ours.flatMap((n) => n.toLowerCase().split(' ').flatMap((w) => REAL.filter((r) => (r.length > 3 ? near(w, r) : w === r)).map((r) => `${n} ~ ${r}`))); check(!like.length, `none is that of a real one, or a letter off (${REAL.length} on the list)`, like.join(', '));
-check(L.every((m) => m.line.length < 60 && m.hint === `E · drive the ${MAKERS[m.maker]} ${m.name}` && m.hello.startsWith(m.full)), 'each says one short line'); check(new Set(L.map((m) => m.line)).size === L.length, 'and none that of another');
-check(DRIVABLE.length === BODIES.filter((b) => b.type >= 0 && b.type < 4).length && DRIVABLE.every((n) => BODIES[BODY[n]].type < 4), 'the player can drive', `${DRIVABLE.length} models`);
-{ const w = sharesOf(1), train = DRIVABLE.filter((n) => MODELS[n].horn === 'train'); check(train.length === 2 && train.includes('hatchA') && MODELS.pickupA.horn === 'train' && Object.keys(HORNS).every((h) => L.some((m) => m.horn === h)), 'the train horn is on the commonest small car and on the largest pickup; no horn is left over', w.map(([n, s]) => `${n} ${s.toFixed(1)}`).join(', ')); }
+check(L.every((m) => m.line.length < 60 && m.hint === `F · drive the ${MAKERS[m.maker]} ${m.name}` && m.hello.startsWith(m.full)), 'each says one short line'); check(new Set(L.map((m) => m.line)).size === L.length, 'and none that of another');
+check(DRIVABLE.length === BODIES.filter((b) => !/^artic/.test(b.name)).length && DRIVABLE.every((n) => BODIES[BODY[n]]) && DRIVABLE.length < 31, 'the player can drive', `${DRIVABLE.length} models`);
+{ const n = {}, N = 6000; for (let t = 0; t < 6; t++) for (let i = 0; i < N; i++) { const b = modelOf(pickBody(t, i), i).body; n[b] = (n[b] ?? 0) + 1 / N; } const all = Object.keys(MODELS).filter((b) => !/^(bus|artic)/.test(b)), few = all.filter((b) => !(n[b] > 0.05)); check(!few.length, 'every model is about: at least one in twenty of its kind', few.join(', ') || all.map((b) => `${MODELS[b].name} ${(100 * n[b]).toFixed(0)}`).join(', ')); }
 
 console.log('one car');
 const N = 40000, look = (id, t) => { const b = pickBody(t, id); return [b, vehicleBits(b, id, true), paintOf(b, id, 0), plateOf(id)]; };

@@ -16,7 +16,7 @@ import { KIND } from '../src/obstacles.js';
 import { footing, landY } from '../src/land.js';
 
 let bad = 0; const check = (ok, what, more = '') => { if (!ok) bad++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''}`); return ok; };
-const OUT = 'KeyE', began = performance.now(), w = await loadWorld({ bodies: true }), { ctx, player, traffic, people, net } = w, ob = ctx.obstacles, col = w.collision;
+const OUT = 'KeyF', began = performance.now(), w = await loadWorld({ bodies: true }), { ctx, player, traffic, people, net } = w, ob = ctx.obstacles, col = w.collision;
 ctx.culling = { sphereVisible: () => true, manage() {}, tunables: { bands: {} } }; ctx.falls = null;
 setRoofs(JSON.parse(fs.readFileSync(new URL('../public/data/roofs.json', import.meta.url), 'utf8')));
 const drv = createDriving(ctx, { traffic, people }), car = drv.car, fly = drv.flight, trail = fly.trail, { mine, park } = traffic.driven, at = {}, wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;

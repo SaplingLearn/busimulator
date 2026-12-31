@@ -105,8 +105,9 @@ if (on('bike')) { // by bike
 }
 
 if (on('car')) { // at the wheel: somebody of ours is set down before the car, on a straight lane
+  if (player.riding || player.rideState) { player.leaveBike(); run(0.5); } // (from the part before)
   const { park } = traffic.driven, net = w.net, at = {}, nearCar = [...Array(park.n).keys()].filter((i) => park.type[i] < 4 && !traffic.driven.fixed(i)).sort((a, b) => hyp(park.x[a] - at0[0], park.z[a] - at0[1]) - hyp(park.x[b] - at0[0], park.z[b] - at0[1]));
-  for (const i of nearCar.slice(0, 40)) { const s = Math.sin(park.h[i]), c = Math.cos(park.h[i]); for (const sd of [-1, 1]) { const x = park.x[i] + c * sd * (park.hw[i] + 0.55), z = park.z[i] - s * sd * (park.hw[i] + 0.55); if (car.on || !col.isFree(x, z, 0.35)) continue; player.teleport(x, z, 0); run(0.2); w.press('KeyE'); w.release('KeyE'); frame(); if (car.on) run(9, () => !car.stage); } if (car.on) break; }
+  for (const i of nearCar.slice(0, 40)) { const s = Math.sin(park.h[i]), c = Math.cos(park.h[i]); for (const sd of [-1, 1]) { const x = park.x[i] + c * sd * (park.hw[i] + 0.55), z = park.z[i] - s * sd * (park.hw[i] + 0.55); if (car.on || !col.isFree(x, z, 0.35)) continue; player.teleport(x, z, 0); run(0.2); w.press('KeyF'); w.release('KeyF'); frame(); if (car.on) run(9, () => !car.stage); } if (car.on) break; }
   check(car.on && !car.stage, 'a car is taken');
   let lane = -1, best = 0; for (let i = 0; i < net.lanes.length; i++) { const L = net.lanes[i]; if (L.width < 2.6 || L.layer !== 0 || L.length < 60) continue; net.sampleLane(i, 5, at); const h = at.heading, d = hyp(at.x - at0[0], at.z - at0[1]); net.sampleLane(i, 55, at); if (Math.abs(turnBy(at.heading - h)) < 0.02 && 500 - d > best) { best = 500 - d; lane = i; } }
   const drive = (speed, keys, r, ahead, letGo = 0, thumb = null) => { // in an empty street

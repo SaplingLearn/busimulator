@@ -4,20 +4,20 @@ Any parked car can be driven. All of it is in `src/driving.js`; the numbers are 
 
 | Key | |
 |---|---|
-| E | beside a parked car: round to the driver's door and in. At the wheel: brake, stop, get out. W or a second E makes it quick |
+| E | the horn, as long as it is held; twice quickly its tune (`docs/sound.md`) |
+| F | beside a parked car: round to the driver's door and in. At the wheel: brake, stop, get out. W or a second F makes it quick |
 | W, S | forward; brake, then reverse |
 | A, D | steer |
 | Space | handbrake |
-| H | the horn, as long as it is held (`src/horns.js`: each model has its own) |
 | Shift | the foot to the floor: more pull, and up to 70 mph instead of 45 on a long straight |
 | V | through the driver's eyes, and back |
 | mouse, arrows, wheel | look around, as everywhere, which never steers; a second later the view swings back to the front |
-| E held for a second | back onto the nearest free piece of street, when nothing else helps |
+| F held for a second | back onto the nearest free piece of street, when nothing else helps |
 
 **Which cars.** Sedans, hatchbacks, SUVs and pickups of the parked ones (`traffic.parkedCars`). Not vans, not the cars on the two decks
 of the former hotel (they are walls of the collision).
 
-**Which model it is.** Every body in `src/vehicle-bodies.js` is a model of one of three invented makers (`src/car-models.js`: name, horn, colours it likes,
+**Which model it is.** Every body in `src/vehicle-bodies.js` is a model of one of three invented makers (`src/car-models.js`: name, colours it likes,
 roof, stripe, one line about it). The hint beside a car names it, and who has got in reads its line. `modelOf(body, id)` says all of it, also a `pace` that
 nothing uses yet; `ctx.systems.driving.model` is the car being driven. How many models somebody has driven stands in the passport (`src/passport-records.js`).
 A new model: a row at the end of `MODELS`, for a second one on a shape that exists a row in `VARIANTS`, and its wheels in `WHEELS`. Search the web for the name first: no real

@@ -39,6 +39,7 @@ for (const [group, names] of Object.entries({ ...GROUPS, funny: Object.keys(FUNN
   if (r.status) throw new Error(String(r.stderr || r.error));
   files[group] = { seconds: +(at / SR).toFixed(2), bytes: statSync(file).size, v: createHash('sha1').update(wav(pcm)).digest('hex').slice(0, 8) };
 }
+left.delete('horn_train'); // (goes into the cars' files: tools/make_car_sounds.mjs)
 if (left.size) throw new Error(`in no group: ${[...left].join(', ')}`);
 writeFileSync(`${ROOT}src/sound-bank.js`, `// Written by tools/make_sounds.mjs (npm run sounds): where each sound stands in public/sound/<g>.mp3.
 // at: [from, how long] in seconds for each of its variants; loop: it joins its own beginning; note: the key it was made at (MIDI).

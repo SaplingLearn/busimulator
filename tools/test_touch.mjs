@@ -26,10 +26,10 @@ for (let d = 0, last = 0; d < 200; d++) { const s = at(d, 0), v = Math.hypot(s.x
 assert.deepEqual(readHint(''), { say: '', acts: [] });
 assert.deepEqual(readHint('E · get on the bike'), { say: '', acts: [{ code: 'KeyE', label: 'Get on the bike', hold: false }] });
 assert.deepEqual(readHint('E · get off · R · ring').acts.map((a) => [a.code, a.label]), [['KeyE', 'Get off'], ['KeyR', 'Ring']]);
-assert.deepEqual(readHint('E · get out · H · honk').acts.map((a) => [a.code, a.label]), [['KeyE', 'Get out'], ['KeyH', 'Honk']]);
-assert.deepEqual(readHint('No room to get out here · hold E: back onto the street'), { say: 'No room to get out here', acts: [{ code: 'KeyE', label: 'Hold: back onto the street', hold: true }] });
+assert.deepEqual(readHint('F · get out · E · horn (twice: its tune)').acts.map((a) => [a.code, a.label]), [['KeyF', 'Get out'], ['KeyE', 'Horn (twice: its tune)']]);
+assert.deepEqual(readHint('No room to get out here · hold F: back onto the street'), { say: 'No room to get out here', acts: [{ code: 'KeyF', label: 'Hold: back onto the street', hold: true }] });
 assert.deepEqual(readHint('The campus ends here'), { say: 'The campus ends here', acts: [] });
-for (const m of DRIVABLE.map((b) => modelOf(b, 0))) { const h = readHint(m.hint); assert.ok(!h.say && h.acts.length === 1 && h.acts[0].code === 'KeyE' && /^Drive the [A-Z]/.test(h.acts[0].label) && h.acts[0].label.length < 34, `a button for every car: ${m.hint}`); }
+for (const m of DRIVABLE.map((b) => modelOf(b, 0))) { const h = readHint(m.hint); assert.ok(!h.say && h.acts.length === 1 && h.acts[0].code === 'KeyF' && /^Drive the [A-Z]/.test(h.acts[0].label) && h.acts[0].label.length < 34, `a button for every car: ${m.hint}`); }
 // every line in the source that names a key
 const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(path.join(dir, f.name)) : f.name.endsWith('.js') && f.name !== 'touch.js' ? [path.join(dir, f.name)] : []));
 let lines = 0;

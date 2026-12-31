@@ -32,7 +32,7 @@ export function stickOf(dx, dy, out = {}, T = TOUCH) {
   return out;
 }
 
-const KEY = { E: 'KeyE', R: 'KeyR', F: 'KeyF', H: 'KeyH' };
+const KEY = { E: 'KeyE', R: 'KeyR', F: 'KeyF' };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Hints that speak of keys no finger has, in other words: from the line to { say, acts }. */
 const OWN = [
@@ -50,7 +50,7 @@ export function readHint(text) {
   for (const [is, what] of OWN) if (is.test(text)) return what;
   const acts = [], say = [], parts = text.replace(' · Space twice · fly', '').split(' · '); // (that is a button of its own)
   for (let i = 0; i < parts.length; i++) {
-    const p = parts[i], held = /^hold ([ERFH]): (.+)$/.exec(p), one = /^([ERFH])(?::)? (.+)$/.exec(p);
+    const p = parts[i], held = /^hold ([ERF]): (.+)$/.exec(p), one = /^([ERF])(?::)? (.+)$/.exec(p);
     if (KEY[p] && i + 1 < parts.length) acts.push({ code: KEY[p], label: cap(parts[++i]), hold: false });
     else if (held) acts.push({ code: KEY[held[1]], label: `Hold: ${held[2]}`, hold: true });
     else if (one) acts.push({ code: KEY[one[1]], label: cap(one[2]), hold: false });
@@ -155,7 +155,7 @@ export function createTouch({ player, canvas, shut = () => false, doc = document
   let shownHint = null, shownMode = -1;
   const ON_FOOT = 0, IN_CAR = 1, IN_AIR = 2, CAN_FLY = 3, CAR_FLIES = 4, CAR_AIR = 5; // (the last two: the car that flies, src/flying-car.js)
   function buttons() {
-    const mode = player.flying ? IN_AIR : player.car ? (player.car.aloft ? CAR_AIR : player.car.flies ? CAR_FLIES : IN_CAR) : player.canFly && player.rideState === 0 && !player.indoors ? CAN_FLY : ON_FOOT;
+    const mode = player.flying ? IN_AIR : player.car ? (player.car.aloft ? CAR_AIR : player.car.flies ? CAR_FLIES : IN_CAR) : player.canFly && player.rideState === 0 && !player.indoors && !/(^|· )F · /.test(player.hint) ? CAN_FLY : ON_FOOT;
     if (mode !== shownMode) {
       shownMode = mode; shownHint = null;
       put(more, mode === IN_AIR || mode === CAR_AIR ? [button('round', 'Space', 'Up', { icon: ICON.up, own: true }), button('round', 'ShiftLeft', 'Down', { icon: ICON.down, own: true }), ...(mode === IN_AIR ? [button('', 'KeyF', 'Land')] : [])]
@@ -167,7 +167,7 @@ export function createTouch({ player, canvas, shut = () => false, doc = document
     shownHint = hint;
     const h = readHint(hint); line.textContent = h.say; line.hidden = !h.say;
     const list = h.acts.map((a, i) => button(i ? '' : 'first', a.code, a.label));
-    if ((mode === IN_CAR || mode === CAR_FLIES) && !list.length) list.push(button('', 'KeyE', 'Get out'), button('', 'KeyH', 'Honk')); // (it brakes first)
+    if ((mode === IN_CAR || mode === CAR_FLIES) && !list.length) list.push(button('', 'KeyF', 'Get out'), button('', 'KeyE', 'Horn')); // (it brakes first)
     put(acts, list);
   }
 

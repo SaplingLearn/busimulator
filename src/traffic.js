@@ -25,6 +25,8 @@ import { lean } from './lean.js';
 import * as THREE from 'three';
 import { baked, breathe } from './baked.js';
 import { createTrafficSim, trainBoxes, TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, PALETTE, BUS, ARTIC, ARTIC_FRONT, REASON, prepareLanes } from './traffic-sim.js';
+import { bigsIn } from './lot-bigs.js';
+import { edge } from './world-edge.js';
 import { createVehicles, vehicleShapes, createPoolMesh, BODIES, BODY, LIGHT, VAR, wheelTurn, pickBody, vehicleBits, chance, plateOf, paintOf } from './vehicles.js';
 import { modelOf } from './car-models.js';
 import { createSignalHardware, HARDWARE } from './signal-hardware.js';
@@ -215,6 +217,13 @@ export async function createTraffic(ctx) {
       }
       return false;
     };
+    /** Room for a big vehicle there: where the player gets to, no path, no wall, no other car, level ground. */
+    const bigFits = (x, z, h, body) => {
+      const id = BODY[body], B = BODIES[id], s = Math.sin(h), c = Math.cos(h), y = landY(x, z), box = ctx.collision?.forPlayer?.boxDepth;
+      if (edge.distance(x, z) < 12) return false;
+      for (let u = -B.len / 2; u <= B.len / 2 + 5; u += 2) { const px = x - s * u, pz = z - c * u; if (Math.abs(landY(px, pz) - y) > 0.25 || decks?.cut.open(px, pz, 2.6) || (u <= B.len / 2 && onPath(px, pz, h))) return false; }
+      return !(box && box(x, z, h, B.len / 2 + 0.3, B.wid / 2 + 0.15, y + 0.2, y + B.hei) > 0) && !taken(x, z, h, id);
+    };
     const keep = (x, z, h, t, body, steer, paint) => {
       const n = park.n++, B = BODIES[body];
       park.x[n] = x; park.z[n] = z; park.h[n] = h; park.type[n] = t; park.body[n] = body; park.steer[n] = steer;
@@ -267,11 +276,13 @@ export async function createTraffic(ctx) {
       park.color[n] = t === 4 ? PAINT.length + pickW(PAINT_WORK.map(([, w], i) => [i, w])) : pickW(PAINT.map(([, w], i) => [i, w]));
     }
     // the lots and yards (src/cover.js): a bay each, nose in or backed in; some lots are fuller than others
-    for (const q of ctx.ground?.data?.cover?.stalls ?? []) {
-      await breathe();
+    const stalls = ctx.ground?.data?.cover?.stalls ?? [], bigs = bigsIn(stalls, { fits: bigFits }); // the big ones first, over several bays each (src/lot-bigs.js)
+    for (const b of bigs.list) if (park.n < PARK_CAP) keep(b.x, b.z, b.h, b.type, BODY[b.body], 0, chance(Math.round(b.x) * 7 + Math.round(b.z), 23));
+    for (let i = 0; i < stalls.length; i++) {
+      const q = stalls[i]; await breathe();
       if (park.n >= PARK_CAP) break;
       const full = chance(Math.floor(q.x / 55) * 131 + Math.floor(q.z / 55), 21), take = rnd(), t = pickW(P.types), id = park.n + 4096, back = rnd() < P.backedIn, off = rnd() - 0.5, skew = (rnd() - 0.5) * 0.04, steer = (rnd() - 0.5) * 0.3, tone = rnd();
-      if (take > P.lotFill[0] + (P.lotFill[1] - P.lotFill[0]) * full) continue;
+      if (take > P.lotFill[0] + (P.lotFill[1] - P.lotFill[0]) * full || bigs.used.has(i)) continue;
       const x = q.x + Math.cos(q.h) * off * 0.08, z = q.z - Math.sin(q.h) * off * 0.08, h = q.h + (back ? 0 : Math.PI);
       if (!onPath(x, z, h) && !decks?.cut.open(x, z, 2.6) && !taken(x, z, h + skew, pickBody(t, id))) { keep(x, z, h + skew, t, pickBody(t, id), steer, tone); park.hw[park.n - 1] = Math.min(park.hw[park.n - 1], P.lotWide); }
     }
@@ -454,7 +465,7 @@ export async function createTraffic(ctx) {
     if (!(Math.abs(cam.x - roundX) + Math.abs(cam.z - roundZ) < ROUND)) gather(cam);
     for (let q = 0; q < nRound; q++) {
       const k = round[q], dx = park.x[k] - cam.x, dz = park.z[k] - cam.z, d2 = dx * dx + dz * dz;
-      visP[k] = d2 <= (k < hotelFrom ? PK2 : HOJO_CARS[k - hotelFrom]?.[3] ? DECK2 : GARAGE2) && visible(park.x[k], park.z[k], 3, park.y[k] > 5 ? park.y[k] : undefined) ? 1 : 0; // (over 5 m: the flying car, left on a roof)
+      visP[k] = d2 <= (k < hotelFrom ? PK2 : HOJO_CARS[k - hotelFrom]?.[3] ? DECK2 : GARAGE2) && visible(park.x[k], park.z[k], Math.max(3, park.hl[k]), park.y[k] > 5 ? park.y[k] : undefined) ? 1 : 0; // (over 5 m: the flying car, left on a roof)
       if (visP[k]) rank(d2); else lvP[k * 2] = -1;
     }
     cd = Math.min(cd, Math.sqrt(nearest[DRAW.closeMost]));

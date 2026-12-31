@@ -50,7 +50,7 @@ function touched() {
   if (!car.on) return; for (let i = 0; i < ob.count; i++) if (ob.kind[i] === KIND.person || ob.kind[i] === KIND.bike) { const d = inBox(ob.x[i] - mine.x, ob.z[i] - mine.z, mine.h, mine.hl, mine.hw); if (d < 0.05 && Math.abs(mine.v) > 0.2) { const f = -(ob.x[i] - mine.x) * Math.sin(mine.h) - (ob.z[i] - mine.z) * Math.cos(mine.h); if (f * Math.sign(mine.v) > mine.hl - 0.6) faults.person.push(`${where()} at ${mine.v.toFixed(1)} m/s`); } }
 }
 const run = (s, keys = [], until = null) => { keys.forEach(w.press); let n = 0; for (; n < s * HZ; n++) { frame(); touched(); if (until?.()) break; } keys.forEach(w.release); return n / HZ; };
-const E = () => { w.press('KeyE'); w.release('KeyE'); };
+const E = () => { w.press('KeyE'); w.release('KeyE'); }, off = () => { w.press('KeyF'); w.release('KeyF'); }; // F gets in and out, E is the horn
 const free = (x, z) => { const y = player.position.y, f = footing(x, y, z); return col.isFree(x, z, 0.34, f, f + 1.8); };
 
 function beside(i) {
@@ -59,7 +59,7 @@ function beside(i) {
   return false;
 }
 const nearestCar = (x, z, skip = 0) => [...Array(park.n).keys()].filter((i) => park.type[i] < 4 && !traffic.driven.fixed(i)).sort((a, b) => Math.hypot(park.x[a] - x, park.z[a] - z) - Math.hypot(park.x[b] - x, park.z[b] - z))[skip];
-function take(x, z) { for (let q = 0; q < 30; q++) { const i = nearestCar(x, z, q); if (!beside(i)) continue; run(0.3); E(); frame(); if (car.on) { run(9, [], () => !car.stage); return car.k; } } return -1; }
+function take(x, z) { for (let q = 0; q < 30; q++) { const i = nearestCar(x, z, q); if (!beside(i)) continue; run(0.3); off(); frame(); if (car.on) { run(9, [], () => !car.stage); return car.k; } } return -1; }
 /** Out of the bay, as anybody does it: forward to the lane, back the other way, until he is free. */
 function leaveBay() {
   const x0 = mine.x, z0 = mine.z, L = net.nearestLane(x0, z0); if (!L) return false; net.sampleLane(L.lane, L.s, at); const right = (at.x - x0) * Math.cos(mine.h) - (at.z - z0) * Math.sin(mine.h) > 0, [a, b] = right ? ['KeyD', 'KeyA'] : ['KeyA', 'KeyD'];
@@ -91,24 +91,27 @@ function drive(s, lane, turn = 0, quick = false) {
 
 // ---- 1, 2: five cars, and off --------------------------------------------------------------------------------------------------
 const PLACES = [['the student union', 0, -20], ['the west campus', -640, -70], ['Bay State Road', 480, -90], ['Kenmore', 860, 40], ["Packard's Corner", -1290, -230]];
-let boxed = 0; const laneHere = () => (net.nearestLane(mine.x, mine.z, {}, (l) => Math.abs(wrap((net.sampleLane(l.id, l.length / 2, at), at.heading) - mine.h)) < 1.2) ?? net.nearestLane(mine.x, mine.z)).lane; const hold = () => { w.press('KeyE'); run(1.5); w.release('KeyE'); run(0.1); };
+{ // the key: E beside a car does nothing, F gets in, F held on the way in is no call for help, F gets out
+  let k = -1; for (let q = 0; q < 30 && k < 0; q++) { const i = nearestCar(-640, -70, q); if (beside(i)) { run(0.3); if (!player.byBike) k = i; } }
+  E(); run(0.3); const byE = car.on; w.press('KeyF'); run(8, [], () => !car.stage && car.on); const x = mine.x, z = mine.z; run(1.5); w.release('KeyF'); run(0.2); const stays = car.on && Math.hypot(mine.x - x, mine.z - z) < 0.3; off(); run(4); check(k >= 0 && !byE && stays && !car.on, 'F gets in and out, E does not, and who keeps F down stays where he is', `${k} ${byE} ${stays} ${car.on}`); if (car.on) car.leave(); }
+let boxed = 0; const laneHere = () => (net.nearestLane(mine.x, mine.z, {}, (l) => Math.abs(wrap((net.sampleLane(l.id, l.length / 2, at), at.heading) - mine.h)) < 1.2) ?? net.nearestLane(mine.x, mine.z)).lane; const hold = () => { w.press('KeyF'); run(1.5); w.release('KeyF'); run(0.1); };
 run(3);
 for (const [name, x, z] of PLACES) {
-  console.log(name); const k = take(x, z); if (!check(k >= 0 && player.rideState === 5, 'E takes a parked car', k >= 0 ? `no. ${k} at ${where()}` : '')) continue;
-  { const l = []; listen((what, _x, _z, n) => { if (what === 'horn') l.push(n); }); w.press('KeyH'); run(0.5); const on = car.horn && l.join() === '1'; w.release('KeyH'); run(0.1); check(on && !car.horn && l.join() === '1,0', 'H is the horn, as long as it is held', l.join()); listen(null); }
-  if (!leaveBay()) { boxed++; hold(); check(car.on && drv.depth(mine.x, mine.z, mine.h) <= 0, 'boxed in: E held puts it onto the street', drv.stoppedBy); } else check(true, 'it leaves its bay'); 
-  let r = drive(30, laneHere(), k % 3), again = ''; if (r.metres < 60) { boxed++; hold(); again = ', after E held'; r = drive(30, laneHere(), k % 3); } check(r.metres > 60, 'and drives round the blocks', `${r.metres.toFixed(0)} m, ${r.turns} lanes${again}, stopped at last by ${drv.stoppedBy || 'nothing'}`);
-  run(3, ['KeyS'], () => mine.v <= 0); E(); run(2); let out = !car.on;
-  if (!out) { hold(); E(); run(1.5); out = !car.on; }
+  console.log(name); const k = take(x, z); if (!check(k >= 0 && player.rideState === 5, 'F takes a parked car', k >= 0 ? `no. ${k} at ${where()}` : '')) continue;
+  { const l = []; listen((what, _x, _z, n) => { if (what === 'horn') l.push(n); }); w.press('KeyE'); run(0.5); const on = car.horn && l.join() === '1'; w.release('KeyE'); run(0.1); check(on && !car.horn && l.join() === '1,0', 'E is the horn, as long as it is held', l.join()); listen(null); }
+  if (!leaveBay()) { boxed++; hold(); check(car.on && drv.depth(mine.x, mine.z, mine.h) <= 0, 'boxed in: F held puts it onto the street', drv.stoppedBy); } else check(true, 'it leaves its bay'); 
+  let r = drive(30, laneHere(), k % 3), again = ''; if (r.metres < 60) { boxed++; hold(); again = ', after F held'; r = drive(30, laneHere(), k % 3); } check(r.metres > 60, 'and drives round the blocks', `${r.metres.toFixed(0)} m, ${r.turns} lanes${again}, stopped at last by ${drv.stoppedBy || 'nothing'}`);
+  run(3, ['KeyS'], () => mine.v <= 0); off(); run(2); let out = !car.on;
+  if (!out) { hold(); off(); run(1.5); out = !car.on; }
   const px = player.position.x, pz = player.position.z, d = inBox(px - park.x[k], pz - park.z[k], park.h[k], park.hl[k], park.hw[k]);
-  if (out) { let n = 0; listen((what) => { if (what === 'horn') n++; }); w.press('KeyH'); run(0.3); w.release('KeyH'); run(0.1); check(!n && !car.horn, 'on foot H does nothing'); listen(null); }
-  check(out && free(px, pz) && d > 0.3 && d < 1.6 && ob.blocked(px, pz, 0.3, KIND.player, player.position.y) < 0, 'E gets out beside it on free ground', `${d.toFixed(2)} m from the car`);
+  if (out) { let n = 0; listen((what) => { if (what === 'horn') n++; }); E(); run(0.3); check(!n && !car.horn && !car.on, 'on foot E honks at nobody'); listen(null); if (player.rideState) player.leaveBike(); }
+  check(out && free(px, pz) && d > 0.3 && d < 1.6 && ob.blocked(px, pz, 0.3, KIND.player, player.position.y) < 0, 'F gets out beside it on free ground', `${d.toFixed(2)} m from the car`);
   frame(); frame(); let solid = false; for (let i = 0; i < ob.count; i++) if (ob.kind[i] === KIND.car && Math.hypot(ob.x[i] - park.x[k], ob.z[i] - park.z[k]) < 0.1) solid = true; check(solid && traffic.driven.own.n > 0, 'the car stays, solid, and the traffic knows it');
 }
 
 check(pedals[0] > 500 && pedals[2] > 10 && pedals[1] > pedals[0] * 0.8 && pedals[3] > pedals[2] * 0.95, 'the car says what the pedals do', pedals.join(' '));
 // Measured on 30 December 2026 from eight moments of the traffic, before and after a change of it: 34 of 80 drives, one to three of the five each time.
-check(boxed <= 3, 'the hold on E is not needed most of the time', `${boxed} of ${PLACES.length}`);
+check(boxed <= 3, 'the hold on F is not needed most of the time', `${boxed} of ${PLACES.length}`);
 
 // ---- 3: against things ------------------------------------------------------------------------------------------------------------
 console.log('against what is built');
@@ -154,7 +157,7 @@ console.log('people and traffic');
 }
 { // standing across a lane, then off
   const L = putInLane(-560, -30, 80); mine.h += 0.5; for (let i = 0; i < 3; i++) frame(); watch = false; run(1); watch = true; let waits = 0; run(45, [], () => { waits = 0; for (let q = 0, i; i = sim.act[q], q < sim.count; q++) if (sim.speed[i] < 0.3 && Math.hypot(sim.x[i] - mine.x, sim.z[i] - mine.z) < 60) waits++; return false; });
-  E(); run(2); check(!car.on, 'he gets out of a car that stands across a lane', `${waits} cars stand near it after 45 s, lane ${L}`); const k = mine.k, x = park.x[k], z = park.z[k];
+  off(); run(2); check(!car.on, 'he gets out of a car that stands across a lane', `${waits} cars stand near it after 45 s, lane ${L}`); const k = mine.k, x = park.x[k], z = park.z[k];
   seen = () => false; player.teleport(420, -20, 0); run(12); check(Math.hypot(park.x[k] - x, park.z[k] - z) > 3, 'far away and out of sight it goes back to where it was parked');
   seen = () => true; player.teleport(x + 6, z + 3, 0); run(40); let stand = 0, go = 0; for (let q = 0, i; i = sim.act[q], q < sim.count; q++) if (Math.hypot(sim.x[i] - x, sim.z[i] - z) < 80) { if (sim.speed[i] > 1) go++; else stand++; } check(go > 0, 'and the traffic there runs again', `${go} drive, ${stand} stand`);
 }
@@ -172,17 +175,17 @@ console.log('people and traffic');
     };
     run(7); extra = null; if (inside > 0.3) through.push(`${s} ${dir > 0 ? 'out' : 'in'} ${inside.toFixed(1)} s`);
   }
-  check(n > 20 && !through.length, 'a tram pushes the car off its rails', through.length ? through.slice(0, 6).join(', ') : `${n} places, ${worst.toFixed(2)} m in it at most`); hold(); E(); run(1); watch = LIVE = true;
+  check(n > 20 && !through.length, 'a tram pushes the car off its rails', through.length ? through.slice(0, 6).join(', ') : `${n} places, ${worst.toFixed(2)} m in it at most`); hold(); off(); run(1); watch = LIVE = true;
 }
 
 // ---- 5: the hold on E, memory --------------------------------------------------------------------------------------------------------
 console.log('and');
-{ take(-640, -70); player.canFly = true; player.takeOff(); frame(); const up = player.flying; E(); run(2.5); check(!up && !player.flying && !car.on, 'the flying word at the wheel lifts nobody off, nor afterwards'); player.canFly = false; }
-{ take(-640, -70); const x = mine.x, z = mine.z; w.press('KeyE'); run(1.5); w.release('KeyE'); frame(); const L = net.nearestLane(mine.x, mine.z); check(car.on && Math.hypot(mine.x - x, mine.z - z) > 1.5 && L.dist < 0.5 && drv.depth(mine.x, mine.z, mine.h) <= 0, 'E held: it stands in a lane, free');
+{ take(-640, -70); player.canFly = true; player.takeOff(); frame(); const up = player.flying; off(); run(2.5); check(!up && !player.flying && !car.on, 'the flying word at the wheel lifts nobody off, nor afterwards'); player.canFly = false; }
+{ take(-640, -70); const x = mine.x, z = mine.z; w.press('KeyF'); run(1.5); w.release('KeyF'); frame(); const L = net.nearestLane(mine.x, mine.z); check(car.on && Math.hypot(mine.x - x, mine.z - z) > 1.5 && L.dist < 0.5 && drv.depth(mine.x, mine.z, mine.h) <= 0, 'F held: it stands in a lane, free');
   player.teleport(0, -20, 0); frame(); check(!car.on && player.visual.position.length() < 0.5, 'put somewhere else, he sits in no car'); }
 { // somebody who goes along with him (src/errands/) gets in and out again
   const store = new Map(), er = createErrands(ctx, { people, storage: { getItem: (q) => store.get(q) ?? null, setItem: (q, v) => store.set(q, v), removeItem: (q) => store.delete(q) } }); extra = (dt) => er.update(dt, ctx);
-  LIVE = false; er.take('first-day'); const F = er.followers.person; player.teleport(F.x + 1.2, F.z, 0); run(1.5); LIVE = true; take(F.x, F.z); E(); run(1.5); F.start(player.position.x, player.position.y, player.position.z, 0); run(0.5); E(); frame(); const rode = car.on && !er.along; let shown = 0; w.press('KeyE'); run(1.4); w.release('KeyE'); drive(12, laneHere()); if (er.along) shown++; run(1, ['KeyS'], () => mine.v <= 0); E(); run(2.5); if (car.on) { hold(); E(); run(2.5); } extra = null;
+  LIVE = false; er.take('first-day'); const F = er.followers.person; player.teleport(F.x + 1.2, F.z, 0); run(1.5); LIVE = true; take(F.x, F.z); off(); run(1.5); F.start(player.position.x, player.position.y, player.position.z, 0); run(0.5); off(); frame(); const rode = car.on && !er.along; let shown = 0; w.press('KeyF'); run(1.4); w.release('KeyF'); drive(12, laneHere()); if (er.along) shown++; run(1, ['KeyS'], () => mine.v <= 0); off(); run(2.5); if (car.on) { hold(); off(); run(2.5); } extra = null;
   check(rode && !car.on && F.dist < 5 && shown === 0, 'who goes along on an errand rides along and is beside him afterwards', `${F.dist.toFixed(1)} m`); er.drop(); }
 if (globalThis.gc) { take(0, -20); LIVE = false; ob.swap(); ob.swap(); w.press('KeyW'); w.press('KeyA'); for (let i = 0; i < 3000; i++) { player.update(1 / HZ); if (i % 100 === 50) mine.v = 5; } const s = new Session(); s.connect(); const post = (m, p) => { let r; s.post(m, p, (e, v) => { r = v; }); return r; }; globalThis.gc(); post('HeapProfiler.startSampling', { samplingInterval: 512, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
   for (let i = 0; i < 1500; i++) { player.update(1 / HZ); if (i % 100 === 50) mine.v = 5; } const { profile } = post('HeapProfiler.stopSampling'); let bytes = 0; const who = {}; (function add(n) { if (n.selfSize) who[`${n.callFrame.functionName} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`] = (who[`${n.callFrame.functionName} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`] ?? 0) + n.selfSize; if (/driving\.js|boxDepth/.test(n.callFrame.url + n.callFrame.functionName)) bytes += n.selfSize; n.children.forEach(add); })(profile.head); w.releaseAll(); if (process.argv.includes('--memory')) console.log(Object.entries(who).sort((a, b) => b[1] - a[1]).slice(0, 14)); check(bytes / 1500 < 4500, 'next to no memory from picture to picture', `${(bytes / 1500).toFixed(0)} bytes, numbers that V8 puts on the heap`); }

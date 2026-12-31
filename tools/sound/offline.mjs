@@ -26,7 +26,7 @@ class Param {
 export function offline({ groups, bank }) {
   let now = 0; const log = [], live = new Set(), nodes = new Set(), at = {};
   for (const [name, b] of Object.entries(bank)) for (const [from, long] of b.at) (at[b.g] ??= []).push([from, from + long, b.g === 'music' ? 'music' : name]);
-  const nameOf = (g, t) => { for (const [a, b, n] of at[g]) if (t >= a - 1e-4 && t < b) return n; return g; };
+  const nameOf = (g, t) => { if (!at[g]) return g; for (const [a, b, n] of at[g]) if (t >= a - 1e-4 && t < b) return n; return g; };
   const node = (kind, params) => { const n = { kind, out: null, in: new Map(), mem: new Map(), used: new Set(), connect(o) { n.out = o; return o; }, disconnect() { n.out = null; }, ...params }; nodes.add(n); return n; };
   const P = (v) => new Param(C, v), depth = (n) => { let d = 0; for (let m = n.out; m; m = m.out) d++; return d; };
   const into = (n, stem) => { let b = n.in.get(stem); if (!b) n.in.set(stem, (b = [new Float32Array(BLOCK), new Float32Array(BLOCK)])); if (!n.used.has(stem)) { b[0].fill(0); b[1].fill(0); n.used.add(stem); } return b; };
@@ -35,7 +35,7 @@ export function offline({ groups, bank }) {
     get currentTime() { return now; }, sampleRate: RATE, state: 'running', destination: node('end', {}), resume: async () => {}, suspend: async () => {},
     createGain: () => node('gain', { gain: P(1) }), createStereoPanner: () => node('pan', { pan: P(0) }), createBiquadFilter: () => node('low', { frequency: P(350), Q: P(1), type: 'lowpass' }),
     createDynamicsCompressor: () => node('same', { threshold: P(0), knee: P(0), ratio: P(0), attack: P(0), release: P(0), reduction: 0 }),
-    decodeAudioData: async (g) => ({ g, x: groups[g] }),
+    decodeAudioData: async (g) => ({ g, x: groups[g] ?? new Float32Array(RATE) }),
     createBufferSource() {
       const s = { buffer: null, playbackRate: P(1), loop: false, loopStart: 0, loopEnd: 0, out: null, connect(o) { s.out = o; return o; }, disconnect() { s.out = null; }, from: 0, end: Infinity, p: 0, stem: '',
         start(t = now, off = 0, long = Infinity) { s.from = Math.max(now, t); s.p = off * RATE; s.last = s.loop ? Infinity : (off + long) * RATE; s.stem = nameOf(s.buffer.g, off); live.add(s); log.push([s.from, s.stem, off]); }, stop(t = now) { s.end = Math.min(s.end, Math.max(now, t)); } };

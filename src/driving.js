@@ -21,7 +21,7 @@ import { BACK, brakeAt, carPace, createMotor, steerMost, steerSpeed } from './ca
 import { BODIES, LIGHT, VAR, WHEEL_TILT, wheelTurn } from './vehicles.js';
 import { modelOf } from './car-models.js';
 import { createFlight } from './flying-car.js';
-import { REFERENCE_HEIGHT, cabinOf, doorAt, entryOf } from './character.js';
+import { REFERENCE_HEIGHT, cabinOf, climbTime, doorAt, entryOf } from './character.js';
 
 export const DRIVE = {
   reach: 1.3,                    // m from the car's side: E takes it
@@ -45,7 +45,7 @@ export const DRIVE = {
 };
 const BOWL = { from: HIT.bold, touch: HIT.car, ease: HIT.carEase };
 const SHOVE = { aside: 3.2, turn: 2.2, brush: 0.1, wedged: 0.5 }; // before a tram: m/s to the side, rad/s, m into a post on the way, m in the tram for a quarter of a second: it is put onto the street
-const HINT_OUT = 'E · get out · H · honk', HINT_WINGS = `${HINT_OUT} · Space twice · fly`, HINT_FULL = 'No room to get out here · hold E: back onto the street', HINT_RAILS = 'Not on the tracks';
+const HINT_OUT = 'F · get out · E · horn (twice: its tune)', HINT_WINGS = `${HINT_OUT} · Space twice · fly`, HINT_FULL = 'No room to get out here · hold F: back onto the street', HINT_RAILS = 'Not on the tracks';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI, damp = (r, dt) => 1 - Math.exp(-r * dt);
 const EYES_DOWN = 0.07; // rad: how one looks out over the bonnet
 const LEFT = -1, RIGHT = 1, DRIVES = 0, PLANS = 1, WALKS = 2, ENTERS = 3, LEAVES = 4;
@@ -57,6 +57,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   const homes = new Map(); // of the cars taken: where they were parked
   let P = null;            // the inside of src/player.js
   const motor = createMotor(); let footT = 0; // the motor and its gears (src/sound.js plays the same one); s the brake has been pressed
+  let tall = 1.5, longer = 0; // m: how high what it runs into may begin; how much longer it is than a car
   let k = -1, base = 2.7, front = 1.4, rear = -1.3; // the axles, m before the middle
   let steer = 0, acc = 0, dipV = 0, leanV = 0, kick = 0, wish = 0, wantOut = false, heldT = 0, note = '', noteT = 0, zoomWas = 5, stage = DRIVES, shown = null, seated = null, frames = 0;
 
@@ -64,7 +65,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   const out = { nx: 0, nz: 0, body: -1, fixed: 0 }; // fixed: the same for what is built alone
   /** How deep the box, put there, stands in walls and bodies; the way out of the deepest in `out`. soft: people count too. */
   function depth(x, z, h, soft = true) {
-    const f = footing(x, mine.y, z); let worst = col.boxDepth(x, z, h, mine.hl, mine.hw, f + 0.2, f + 1.5, !!mine.wings);
+    const f = footing(x, mine.y, z); let worst = col.boxDepth(x, z, h, mine.hl, mine.hw, f + 0.2, f + tall, !!mine.wings);
     out.body = -1; out.fixed = worst; if (worst > 0) { out.nx = col.boxOut.nx; out.nz = col.boxOut.nz; }
     const o = O(), sn = Math.sin(h), cs = Math.cos(h), hl = mine.hl, hw = mine.hw, R = Math.sqrt(hl * hl + hw * hw);
     for (let i = 0; i < o.count; i++) {
@@ -162,8 +163,8 @@ export function createDriving(ctx, { traffic, people = null }) {
     const T0 = P.stick, by = T0?.on && Math.hypot(T0.x, T0.y) > 0.12, W = by ? T0.y > -0.4 : P.held('KeyW'), S = by ? T0.y <= -0.4 : P.held('KeyS'), hand = P.held('Space');
     const quick = by ? T0.run : P.held('ShiftLeft') || P.held('ShiftRight'), side = by ? -Math.sign(T0.x) * Math.min(1, Math.abs(T0.x) * 1.15) : (P.held('KeyA') ? 1 : 0) - (P.held('KeyD') ? 1 : 0), v0 = mine.v;
     let v = v0; const K = motor.kind, go_ = W && !S && !hand && !wantOut && v0 > -0.05;
-    if (noteT > 0) noteT -= dt; if (api.horn && !P.held('KeyH')) api.honk(false);
-    if (W && !by && !P.held('KeyE')) wantOut = false;
+    if (noteT > 0) noteT -= dt; if (api.horn && !P.held('KeyE')) api.honk(false);
+    if (W && !by && !P.held('KeyF')) wantOut = false;
     const slow = (a) => { v = Math.abs(v) <= a * dt ? 0 : v - Math.sign(v) * a * dt; };
     let braking = false;
     if (wantOut) { slow(brakeAt(K, footT)); braking = true; }
@@ -222,8 +223,8 @@ export function createDriving(ctx, { traffic, people = null }) {
     if (P.eyes) P.eyesFront(dt, turned, P.lookPitch); else { P.lookYaw += turned; if (Math.abs(mine.v) > 1.5 && P.lookIdle > DRIVE.wait) P.lookYaw += wrap(mine.h - P.lookYaw) * damp(1.6, dt); }
   }
   function rescueKey(dt) {
-    // E: brake, then get out; held: back onto the street
-    if (P.held('KeyE')) { heldT += dt; if (heldT > DRIVE.rescue && heldT < 90) { heldT = 99; wantOut = false; rescue(); } } else { if (wantOut && Math.abs(mine.v) < 0.05) getOut(); heldT = 0; }
+    // F: brake, then get out; held: back onto the street
+    if (P.held('KeyF')) { heldT += dt; if (heldT > DRIVE.rescue && heldT < 90) { heldT = 99; wantOut = false; rescue(); } } else { if (wantOut && Math.abs(mine.v) < 0.05) getOut(); heldT = 0; }
   }
   /** On its wheels: height and slope from the ground under them. */
   function stand(e) {
@@ -278,13 +279,13 @@ export function createDriving(ctx, { traffic, people = null }) {
 
   // ---- in and out ------------------------------------------------------------------------------------------------------------
   const spot = { k: -1, d: 0 }, cabin = {}, lean = new Matrix4();
-  const mayDrive = (i) => park.type[i] < 4 && !D.fixed(i) && park.x[i] !== GONE && !(park.type[i] === 0 && D.bits(i) & VAR.rack);
+  const mayDrive = (i) => !!BODIES[park.body[i]].cab && park.type[i] >= 0 && !D.fixed(i) && park.x[i] !== GONE && !(park.type[i] === 0 && D.bits(i) & VAR.rack);
   /** The parked car whose side is within reach. */
   function nearest() {
-    spot.k = -1; spot.d = DRIVE.reach; if (!P.still || player.byBike) return;
+    spot.k = -1; spot.d = DRIVE.reach; if (!P.still) return; // (a bike beside it has another key)
     const { x, z } = P.pos;
     for (let i = 0; i < park.n; i++) {
-      const dx = x - park.x[i]; if (dx > 5 || dx < -5) continue; const dz = z - park.z[i]; if (dz > 5 || dz < -5) continue;
+      const dx = x - park.x[i]; if (dx > 8 || dx < -8) continue; const dz = z - park.z[i]; if (dz > 8 || dz < -8) continue;
       const s = Math.sin(park.h[i]), c = Math.cos(park.h[i]), f = -dx * s - dz * c, r = dx * c - dz * s, qf = clamp(f, -park.hl[i], park.hl[i]), qr = clamp(r, -park.hw[i], park.hw[i]), d = Math.sqrt((f - qf) ** 2 + (r - qr) ** 2);
       if (d >= spot.d || !mayDrive(i) || Math.abs(ground(park.x[i], park.z[i], P.pos.y) - P.pos.y) > 0.7) continue;
       const fy = footing(x, P.pos.y, z), nx = park.x[i] - s * qf + c * qr, nz = park.z[i] - c * qf - s * qr; if (d > 0.05 && col.between?.(x, z, nx, nz, fy + 0.2, fy + 1.4)) continue; // not through a fence
@@ -295,8 +296,9 @@ export function createDriving(ctx, { traffic, people = null }) {
     const B = BODIES[park.body[i]]; k = i; motor.on(carPace(B.name)); footT = 0; api.revs = 0.04; api.gear = 1; front = B.wheels[0].u; rear = B.wheels[1].u; base = front - rear;
     if (!homes.has(i)) homes.set(i, { x: park.x[i], z: park.z[i], h: park.h[i], y: ground(park.x[i], park.z[i], P.pos.y), slope: park.py[i], steer: park.steer[i] });
     stage = PLANS; flight.ready(); mine.air = mine.fold = mine.pitch = mine.bank = 0; mine.wings = false; ticks = 0; hurried = false; waited = 0; mine.runs = false; mine.openL = mine.openR = 0; mine.lights = 0; api.opened = api.shut = 0;
+    tall = Math.max(1.5, B.hei - 0.45); longer = Math.max(0, B.len - 5.2);
     mine.k = i; put(park.x[i], park.z[i], park.h[i]); mine.v = 0; mine.hl = park.hl[i]; mine.hw = park.hw[i]; mine.y = ground(mine.x, mine.z, P.pos.y); mine.dip = mine.lean = 0; mine.slope = park.py[i]; mine.roll = 0; mine.driver = false;
-    api.gas = api.brake = 0; api.hand = api.hard = false; steer = park.steer[i]; acc = dipV = leanV = kick = heldT = noteT = 0; wantOut = false; mine.on = true; D.take(i);
+    api.gas = api.brake = 0; api.hand = api.hard = false; steer = park.steer[i]; acc = dipV = leanV = kick = noteT = 0; heldT = 99; wantOut = false; mine.on = true; D.take(i);
     stand(1); P.vel.set(0, 0); zoomWas = P.zoom; api.turn = 0;
   }
 
@@ -339,25 +341,32 @@ export function createDriving(ctx, { traffic, people = null }) {
     const s = Math.sin(mine.h), c = Math.cos(mine.h), dx = P.pos.x - mine.x, dz = P.pos.z - mine.z, f = -dx * s - dz * c, r = dx * c - dz * s, L = mine.hl + 0.42, W = mine.hw + 0.42; let best = Infinity, end = 0;
     for (const e of Math.abs(r) >= mine.hw - 0.05 && r * sd > 0 ? [0] : f > 0 ? [1, -1] : [-1, 1]) { // straight there; round the front, round the back
       wp.n = 0; if (e) { if (Math.abs(f) < mine.hl || f * e < 0) add(wx(e * L, r > 0 ? W : -W), wz(e * L, r > 0 ? W : -W)); if (r * sd < 0 || Math.abs(r) < mine.hw) add(wx(e * L, sd * W), wz(e * L, sd * W)); } add(enter.wx, enter.wz);
-      let d = 0, x = P.pos.x, z = P.pos.z, ok = true; for (let i = 0; i < wp.n && ok; i++) { d += Math.sqrt((wp.x[i] - x) ** 2 + (wp.z[i] - z) ** 2); ok = d < Math.min(best, DRIVE.most) && clear(x, z, wp.x[i], wp.z[i]); x = wp.x[i]; z = wp.z[i]; }
+      let d = 0, x = P.pos.x, z = P.pos.z, ok = true; for (let i = 0; i < wp.n && ok; i++) { d += Math.sqrt((wp.x[i] - x) ** 2 + (wp.z[i] - z) ** 2); ok = d < Math.min(best, DRIVE.most + 2 * longer) && clear(x, z, wp.x[i], wp.z[i]); x = wp.x[i]; z = wp.z[i]; }
       if (ok) { best = d; end = e; if (!e) break; }
     }
     if (best < Infinity && end) { wp.n = 0; const e = end; if (Math.abs(f) < mine.hl || f * e < 0) add(wx(e * L, r > 0 ? W : -W), wz(e * L, r > 0 ? W : -W)); if (r * sd < 0 || Math.abs(r) < mine.hw) add(wx(e * L, sd * W), wz(e * L, sd * W)); add(enter.wx, enter.wz); }
     wp.i = 0; return best;
   }
+  /** What has no door that swings (a bus, a step van) is climbed into at its step: he walks there, and is in. */
+  function doorstep() {
+    const c = cabOf(); if (!c?.step) return false; const [sd, u] = c.step;
+    for (const e of [0.5, 0.7]) for (const du of [0, -0.3, 0.3]) { const x = wx(u + du, sd * (mine.hw + e)), z = wz(u + du, sd * (mine.hw + e)); if (free(x, z, wx(u + du, sd * mine.hw), wz(u + du, sd * mine.hw))) { enter.wx = x; enter.wz = z; return true; } }
+    return false;
+  }
+  const boom = () => DRIVE.boom + longer * 1.15; // m
   /** At the wheel, the motor runs. */
-  function seat() { stage = DRIVES; enter.u = 1; enter.open = mine.openL = mine.openR = 0; mine.runs = true; P.zoom = Math.max(P.zoom, DRIVE.boom); inside(); }
+  function seat() { stage = DRIVES; enter.u = 1; enter.open = mine.openL = mine.openR = 0; mine.runs = true; P.zoom = Math.max(P.zoom, boom()); inside(); }
   function inside() { P.pos.set(mine.x, mine.y, mine.z); P.vel.set(0, 0); P.yaw = mine.h; }
   function begin() {
     const h = player.character ? player.character.height / REFERENCE_HEIGHT : 1, dx = P.pos.x - mine.x, dz = P.pos.z - mine.z, s = Math.sin(mine.h), c = Math.cos(mine.h); // where he stands, as the seat sees it
     if (player.character) { player.character.setPose('drive', (cabOf().x - (dx * c - dz * s)) / h, -(dx * s + dz * c) / h, wrap(mine.h - P.yaw)); seated = player.character; }
-    stage = ENTERS; enter.u = 0; P.zoom = Math.max(P.zoom, DRIVE.boom); inside();
+    stage = ENTERS; enter.u = 0; P.zoom = Math.max(P.zoom, boom()); inside();
   }
   function through(dt) {
-    if (noteT > 0) noteT -= dt; if ((P.held('KeyW') || (P.stick?.on && P.stick.y > 0.4)) && !P.held('KeyE')) hurried = true; const fast = hurried ? DRIVE.hurry : 1;
+    if (noteT > 0) noteT -= dt; if ((P.held('KeyW') || (P.stick?.on && P.stick.y > 0.4)) && !P.held('KeyF')) hurried = true; const fast = hurried ? DRIVE.hurry : 1;
     if (stage === PLANS) {
       if (++ticks < 3) return; // (the bodies of this picture and the last still have it parked there)
-      let far = doorway(LEFT) ? route(LEFT) : Infinity; if (far === Infinity) far = doorway(RIGHT) ? route(RIGHT) : Infinity;
+      let far = doorway(LEFT) ? route(LEFT) : Infinity; if (far === Infinity) far = doorway(RIGHT) ? route(RIGHT) : Infinity; if (far === Infinity && doorstep()) far = route(cabOf().step[0]);
       if (far === Infinity) { seat(); return; }
       stage = WALKS; wp.fast = far > 3.4 ? DRIVE.jog : DRIVE.walk;
     }
@@ -370,14 +379,14 @@ export function createDriving(ctx, { traffic, people = null }) {
       }
       if (P.eyes && P.lookIdle > 0.3) P.lookYaw += wrap(P.yaw - P.lookYaw) * damp(7, dt);
       P.pos.y += (ground(P.pos.x, P.pos.z, P.pos.y) - P.pos.y) * damp(14, dt); P.vel.set((P.pos.x - x0) / dt, (P.pos.z - z0) / dt); const v = Math.sqrt(P.vel.x ** 2 + P.vel.y ** 2); if (v > DRIVE.jog) P.vel.multiplyScalar(DRIVE.jog / v);
-      if (waited > 0.8) { seat(); return; } if (wp.i >= wp.n) begin(); return;
+      if (waited > 0.8) { seat(); return; } if (wp.i >= wp.n) { if (cabOf().step) { api.opened++; api.shut++; seat(); } else begin(); } return;
     }
     // in, or out
     if (P.eyes && P.lookIdle > 0.3) { P.lookYaw += wrap(mine.h - P.lookYaw) * damp(4, dt); P.lookPitch += (EYES_DOWN - P.lookPitch) * damp(4, dt); }
     const was = enter.u, more = enter.side > 0 ? DRIVE.across : 0; inside();
     // something drives by just where he would step out: he waits in the open door till it is past
     if (stage === LEAVES && was <= DRIVE.look && was > DRIVE.look - 0.1 && waited < DRIVE.patience && !free(enter.wx, enter.wz, enter.wx, enter.wz)) { waited += dt; return; }
-    enter.u = stage === ENTERS ? Math.min(1, was + dt * fast / (DRIVE.enter + more)) : Math.max(0, was - dt * fast / (DRIVE.exit + more));
+    enter.u = stage === ENTERS ? Math.min(1, was + dt * fast / ((DRIVE.enter + more) * climbTime(cabOf()))) : Math.max(0, was - dt * fast / ((DRIVE.exit + more) * climbTime(cabOf())));
     const wide = doorAt(enter.u, enter.side); enter.open = wide * enter.most; mine[enter.side < 0 ? 'openL' : 'openR'] = enter.open;
     if (wide > 0 && !ajar) { ajar = true; api.opened++; } else if (wide === 0 && ajar) { ajar = false; api.shut++; }
     if (stage === ENTERS && enter.u >= 1) seat();
@@ -402,9 +411,9 @@ export function createDriving(ctx, { traffic, people = null }) {
   const door = { x: 0, z: 0 };
   /** The driver's door, a little farther back, the other side, before and behind. */
   function findDoor() {
-    const s = Math.sin(mine.h), c = Math.cos(mine.h), at = 0.2 - BODIES[park.body[k]].cab.back;
+    const s = Math.sin(mine.h), c = Math.cos(mine.h), { back, step } = cabOf(), at = step ? step[1] : 0.2 - back;
     const test = (u, e, su, se) => { door.x = mine.x - s * u + c * e; door.z = mine.z - c * u - s * e; return free(door.x, door.z, mine.x - s * su + c * se, mine.z - c * su - s * se); };
-    for (const sd of [LEFT, RIGHT]) for (const du of [0, -0.7, 0.7, -1.4]) for (const e of [0.45, 0.75]) if (test(at + du, sd * (mine.hw + e), at + du, sd * mine.hw)) return true;
+    for (const sd of step?.[0] === RIGHT ? [RIGHT, LEFT] : [LEFT, RIGHT]) for (const du of [0, -0.7, 0.7, -1.4]) for (const e of [0.45, 0.75]) if (test(at + du, sd * (mine.hw + e), at + du, sd * mine.hw)) return true;
     return test(-mine.hl - 0.55, 0, -mine.hl, 0) || test(mine.hl + 0.55, 0, mine.hl, 0);
   }
   function leave() {
@@ -460,7 +469,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   }
 
   const api = {
-    get on() { return mine.on; }, /** Which car it is: src/car-models.js. */ get model() { return modelOf(park.body[k], k + 4096); }, keys: new Set(['Space', 'KeyH']), eye: DRIVE.eye, turn: 0, horn: false, gas: 0, brake: 0, hand: false, hard: false, // (what the pedals do: src/sound.js)
+    get on() { return mine.on; }, /** For src/tire-marks.js: which body it is, where its middle is, how the road climbs. */ get bodyNo() { return park.body[k]; }, mine, /** Which car it is: src/car-models.js. */ get model() { return modelOf(park.body[k], k + 4096); }, keys: new Set(['Space', 'KeyF']), get eye() { return DRIVE.eye + Math.max(0, BODIES[park.body[k]].hei - 1.9) * 0.55; }, turn: 0, horn: false, gas: 0, brake: 0, hand: false, hard: false, // (what the pedals do: src/sound.js)
     get h() { return mine.h; }, /** m/s; also what he would drive if nobody stood there: those go out of the way. */ get v() { return Math.abs(mine.v) < Math.abs(wish) && !flight.on ? wish : mine.v; }, get hl() { return mine.hl; }, get hw() { return mine.hw; }, get y() { return mine.y; }, get k() { return mine.k; }, get steer() { return steer; },
     get hint() { return noteT > 0 ? note : stage ? '' : flight.on ? flight.hint : !wantOut && Math.abs(mine.v) < 0.3 ? (flight.can() ? HINT_WINGS : HINT_OUT) : ''; },
     /** Can it fly (src/flying-car.js)? Does it: 0 on the ground .. 1 in the air, smoothed; how hard its jets push, 0..1. */ get flies() { return flight.can(); }, get air() { return flight.air; }, get thrust() { return flight.thrust; },
@@ -469,7 +478,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     /** For the instruments (src/vehicle-paint.js): how fast the motor turns 0..1, the gear (0 back, -1 off). */ revs: 0, gear: 1, get inside() { return !!P?.eyes; },
     /** Its motor, for src/sound.js (revs, load, shifts); share: 0 slow .. 1 as fast as such a car goes (src/player.js: the camera). */ motor, get share() { return flight.on ? Math.max(0, mine.v) / 42 : Math.max(0, mine.v) / motor.kind.top; },
     opened: 0, shut: 0, /** Does the motor run? opened, shut: how often its doors were (src/sound.js). */ get runs() { return mine.runs; }, /** Still, or again, on his feet beside it. */ get afoot() { return stage === PLANS || stage === WALKS; }, get stage() { return stage; }, get enter() { return enter; },
-    press() { if (stage) { hurried = true; return; } wantOut = true; heldT = 0; }, /** The horn, as long as H is held; which one: src/horns.js, by the car (`k`). */ honk(on = true) { if (stage && on) return; if (on !== api.horn) { api.horn = on; cue('horn', mine.x, mine.z, on ? 1 : 0); } }, step, leave, rescue,
+    press() { if (stage) { hurried = true; return; } wantOut = true; heldT = 0; }, /** The horn, as long as E is held, and its tune for twice quickly: src/car-sound.js. While getting in: hurry. */ honk(on = true) { if (stage && on) { hurried = true; return; } if (on !== api.horn) { api.horn = on; cue('horn', mine.x, mine.z, on ? 1 : 0); } }, step, leave, rescue,
     /** Before the figure is posed (src/character.js, poseDrive): the car round him, and how far the steering wheel is turned. */
     drives(motion, who) {
       if (api.afoot) { motion.cabin = motion.enter = null; return; } motion.enter = enter;
@@ -487,7 +496,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     /** For src/falls.js: m/s that it really goes; whoever it hits takes some of that. */ get speed() { return flight.on ? 0 : mine.v; }, lose(k, by) { mine.v = Math.sign(mine.v) * Math.max(0, Math.abs(mine.v) * k - by); kick -= 0.12; },
   };
   player.setCar((inner) => { P = inner; return api; }); depth.out = out;
-  player.setInteract({
+  player.setInteract({ key: 'KeyF',
     get hint() { if (mine.on) return ''; if (++frames % 300 === 0) tidy(); nearest(); return spot.k >= 0 ? modelOf(park.body[spot.k], spot.k + 4096).hint : ''; },
     get distance() { return spot.d; },
     act() { if (mine.on) return false; nearest(); if (spot.k < 0) return false; getIn(spot.k); say(api.model.hello); return true; },
