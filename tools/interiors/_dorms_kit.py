@@ -1,5 +1,5 @@
-"""What only the large halls of residence need (dorms_east.py): table football, a low glass screen beside the gates, a long
-open fire. Drawn like the parts in kit/ (see kit/_draw.py); every name starts with dorm_. Sizes ESTIMATE from ordinary furniture."""
+"""What only the large halls of residence need (dorms_east.py): table football, a low glass screen beside the gates, a sofa, an easy
+chair and a chair of the hall at 91 Bay State Road. Drawn like the parts in kit/ (see kit/_draw.py); every name starts with dorm_. Sizes ESTIMATE from ordinary furniture."""
 from .kit import _draw as kit
 from .kit._draw import part, shade
 
@@ -41,28 +41,45 @@ def screen(P, w=1.2, h=1.05):
     P.box("stainless", -w / 2 + .05, w / 2 - .05, h - .03, h, -.02, .02)
 
 
-@part("dorm_fire_line", "dorms", mount="wall", tint=("board",))
-def fire_line(P, board="oak", w=2.8, h=2.5):
-    """A long low fire behind glass in a wall of wood."""
-    P.solid(-w / 2, w / 2, 0, h, 0, .28)
-    y0, y1 = .55, .95
-    a = w / 2 - .4
-    P.box(board, -w / 2, w / 2, 0, y0, 0, .28, skip="kb")
-    P.box(board, -w / 2, w / 2, y1, h, 0, .28, skip="kb")
+@part("dorm_sofa", "dorms", tint=("body", "cushion"))
+def sofa(P, body="beige", cushion="navy", w=2.1):
+    """A low square sofa for three: cloth sides and back, thick loose cushions of another colour."""
+    a = w / 2
+    P.solid(-a, a, 0, .74, -.44, .44)
+    P.box(body, -a, a, .05, .28, -.44, .42)
+    P.box(body, -a, a, .28, .72, -.44, -.30, skip="b")
     for s in (-1, 1):
-        P.box(board, *sorted((s * w / 2, s * a)), y0, y1, 0, .28, skip="ktb")
-    P.box("black", -a, a, y0, y1, .02, .05, only="f")
-    P.box("black", -a, a, y0, y0 + .03, .05, .27, skip="kb")
-    P.box("stainless", -a - .02, a + .02, y1, y1 + .03, .28, .29, skip="k"), P.box("stainless", -a - .02, a + .02, y0 - .03, y0, .28, .29, skip="k")
-    n = 14 if P.near else 5
+        P.box(body, *sorted((s * a, s * (a - .13))), .28, .60, -.30, .42, skip="bk")
+    n, k = 3, a - .135
     for i in range(n):
-        x = -a + .1 + (2 * a - .2) * (i + .5) / n
-        P.box("flame", x - .05, x + .05, y0 + .03, y0 + .13 + .06 * (i * 7 % 3), .12, .16, skip="b")
-    if P.near:
-        for i in range(1, 7):                                # joints of the boards
-            x = -w / 2 + w * i / 7
-            for p, q in ((0, y0 - .03), (y1 + .03, h)):
-                P.box(shade(board, .72), x - .004, x + .004, p, q, .28, .2815, only="f")
+        x0, x1 = -k + 2 * k * i / n, -k + 2 * k * (i + 1) / n
+        P.seat((x0 + x1) / 2, .44, .1)
+        P.box(cushion, x0 + .006, x1 - .006, .28, .44, -.14, .44, skip="b")
+        P.box(cushion, x0 + .012, x1 - .012, .42, .80, -.30, -.13, skip="bk")
+
+
+@part("dorm_soft_chair", "dorms", tint=("cloth",))
+def soft_chair(P, cloth="blue", w=.62):
+    """An easy chair in one piece, a thick bent cushion without legs."""
+    P.solid(-w / 2, w / 2, 0, .82, -.42, .42)
+    P.seat(0, .42, .12)
+    P.ext(cloth, [(-.38, .02), (.38, .02), (.43, .16), (.41, .36), (.30, .43), (.02, .40), (-.12, .47), (-.20, .78), (-.29, .86), (-.39, .82), (-.42, .60)], -w / 2, w / 2, axis="x")
+
+
+@part("dorm_chair_arc", "dorms", tint=("cloth",))
+def chair_arc(P, cloth="plum", frame="oak_light", back="black"):
+    """A chair of four oak legs under a black bow that is back and arms in one."""
+    P.solid(-.27, .27, 0, .78, -.27, .26)
+    P.seat(0, .465, .03)
+    P.box(cloth, -.23, .23, .425, .47, -.21, .24)
+    for x in (-.22, .22):
+        P.leg(frame, (x * 1.1, 0, .23), (x, .64, .16), .014, .018)
+        P.leg(frame, (x * 1.1, 0, -.25), (x * .92, .66, -.17), .014, .018)
+    pts = [(-.265, .16), (-.262, -.08), (-.17, -.235), (.17, -.235), (.262, -.08), (.265, .16)]
+    top = [.665, .70, .775, .775, .70, .665]
+    for i in range(5):
+        (x0, z0), (x1, z1), h0, h1 = pts[i], pts[i + 1], top[i], top[i + 1]
+        P.poly(back, [(x1, .63, z1), (x0, .63, z0), (x0, h0, z0), (x1, h1, z1)], two=True)
 
 
 parts = kit.family(__name__)
