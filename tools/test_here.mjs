@@ -70,7 +70,7 @@ const paramsOf = (url) => new URL(url).searchParams;
 const { createMenu } = await import('../src/menu.js');
 /** Just enough of play.html: which stop and which time are chosen, where he is put. */
 async function menuOf(address, { spawn = { x: 80, z: -33, yaw: 1 }, id = '' } = {}) {
-  const el = (tag) => { const e = { tag, children: [], parentNode: null, dataset: {}, textContent: '', append(...l) { for (const c of l) { c.parentNode = e; e.children.push(c); if (c.name) named.push(c); } }, addEventListener() {}, get lastElementChild() { return e.children.at(-1); }, get firstElementChild() { return e.children[0]; } }; return e; };
+  const el = (tag) => { const e = { tag, children: [], parentNode: null, dataset: {}, textContent: '', setAttribute() {}, querySelector: () => el('span'), append(...l) { for (const c of l) { c.parentNode = e; e.children.push(c); if (c.name) named.push(c); } }, addEventListener() {}, get lastElementChild() { return e.children.at(-1); }, get firstElementChild() { return e.children[0]; } }; return e; };
   const named = [], ids = {}, row = SHARE.find((r) => r.id === id);
   for (const value of ['morning', 'midday', 'evening', 'night']) named.push({ name: 'time', value, checked: value === 'morning' });
   globalThis.document = { documentElement: { dataset: row ? { startFrom: row.id, startAt: row.at } : {} }, getElementById: (i) => (ids[i] ??= el('div')), getElementsByName: (n) => named.filter((i) => i.name === n), createElement: el };

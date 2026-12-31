@@ -18,7 +18,7 @@ import { createSoundSettings } from '/src/sound-settings.js';
 createSoundSettings(); window.__trouble.mine = window.__trouble.over = true;
 const G = window.G = { heard: [], locks: 0, went: 0, map: false, book: false };
 const canvas = document.body.appendChild(document.createElement('canvas'));
-const player = { yaw: 0, cameraYaw: 0, position: { x: 0, z: 0 }, radius: 0.3, characterName: 'student', release() {}, lock() { G.locks++; }, pose() {}, teleport() { G.went++; }, nextCharacter() {}, characterReady: true };
+const player = { yaw: 0, cameraYaw: 0, position: { x: 0, z: 0 }, radius: 0.3, characterName: 'student', release() {}, lock() { G.locks++; }, pose() {}, teleport() { G.went++; }, nextCharacter() {}, characterReady: true, firstPerson: false }; G.player = player;
 const spot = { x: 0, z: 0, yaw: 0 }, thing = (name) => { const el = document.getElementById(name) ?? document.body.appendChild(Object.assign(document.createElement('div'), { id: name, hidden: true })); return () => { G[name] = true; el.hidden = false; return { get isOpen() { return G[name]; } }; }; };
 G.shut = (name) => { G[name] = false; document.getElementById(name).hidden = true; };
 const menu = createMenu(new URLSearchParams());
@@ -104,6 +104,10 @@ export default async function menuKeys(folder = '') {
     await press('Tab'); await ev('delete document.pointerLockElement'); await press('Escape'); assert.deepEqual([await open(), await ev('G.locks')], [false, 1]);
     await press('Escape'); assert.equal(await open(), true, 'Esc opens it too'); await press('Enter'); assert.deepEqual([await open(), await ev('G.locks')], [false, 2]);
     await press('KeyX'); assert.deepEqual(await ev(`[document.getElementById('notice').textContent, document.getElementById('notice').classList.contains('on')]`), ['Sound off', true], 'X in the game says so'); await press('KeyX'); assert.equal(await sound(), true);
+    // first person: the switch says what is so, and is what V is for who has no keys
+    const eyes = () => ev(`[G.player.firstPerson, document.getElementById('menu-eyes').getAttribute('aria-checked'), document.querySelector('#menu-eyes [data-state]').textContent]`);
+    await press('Tab'); assert.deepEqual(await eyes(), [false, 'false', 'off']); await ev(`document.getElementById('menu-eyes').click()`); assert.deepEqual([await eyes(), await open()], [[true, 'true', 'on'], true], 'and the menu stays'); await press('Tab');
+    await ev('G.player.firstPerson = false'); await press('Tab'); assert.deepEqual(await eyes(), [false, 'false', 'off'], 'changed by V meanwhile'); await press('Tab');
     // somewhere else: a wish until Enter; Esc leaves him where he is
     const went = await ev('G.went');
     await press('Tab'); for (let i = 0; i < 4; i++) await press('ArrowDown'); assert.equal(await on(), 'start'); await press('Enter'); assert.equal(await at(), 'start'); await sizes('goto');

@@ -72,7 +72,7 @@ body.touch #photo .pick span { min-height: 44px; box-sizing: border-box; padding
   #photo .shutter { left: auto; right: var(--r); bottom: 50%; translate: 0 50%; } #photo .near { left: auto; right: calc(var(--r) + 9px); bottom: 50%; translate: 0 50%; flex-direction: column; gap: 88px; } #photo .near button:first-child { order: 0; } #photo .near button { background: var(--ui-sheet); }
   #photo .tabs { left: var(--l); right: auto; bottom: calc(var(--safe) + 2px); flex-direction: column; gap: 0; } #photo .tabs button { min-width: 74px; min-height: 40px; } body.touch #photo .tabs button { min-height: 44px; }
   #photo .body { left: calc(var(--l) + 96px); right: calc(var(--r) + 92px); bottom: calc(var(--safe) + 2px); margin: 0 auto; }
-  #photo .panel .tell { top: var(--t); max-width: 40vw; }
+  #photo .panel .tell { top: var(--t); left: calc(var(--l) + 68px); right: calc(var(--r) + 238px); width: fit-content; max-width: none; }
   #photo .look { --w: calc(100vw - 20em - var(--l) - var(--r)); --h: calc(100vh - 30px - var(--safe)); inset: 0 auto 0 calc(var(--l) + 18em); width: var(--w); height: auto; }
   #photo .side { left: max(16px, var(--l)); right: auto; top: 12px; bottom: auto; width: 16em; margin: 0; } #photo .do { grid-auto-flow: row; gap: .4em; } #photo .do button { min-height: 44px; } #photo .side .foot { flex-wrap: nowrap; }
 }

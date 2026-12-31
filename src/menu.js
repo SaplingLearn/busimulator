@@ -76,6 +76,9 @@ export function createMenu(params = new URLSearchParams()) {
   look.oninput = () => { setLook(); try { localStorage.setItem(LOOK, look.value); } catch { /* private window */ } };
   for (const name in act) for (const input of all(name)) input.onchange = () => { if (name === 'graphics') explain(); if (act[name]) act[name](input.value); else early.add(name); };
   explain();
+  /** First person, as V has it (who plays with fingers has no V): the switch says what is so. */
+  const eyes = () => { const b = $('menu-eyes'), on = !!player?.firstPerson; b.setAttribute('aria-checked', String(on)); b.querySelector('[data-state]').textContent = on ? 'on' : 'off'; };
+  $('menu-eyes').onclick = () => { if (player) player.firstPerson = !player.firstPerson; eyes(); };
   let world = null, placed = () => {}; const seasons = seasonRow({ params, now: () => ({ playing: 'game' in $('loading').dataset, player, clock: world, stop: chosen('stop'), time: chosen('time') }) });
   if (first !== FIRST || spot) early.add('stop');
   const time = [params.get('at'), given === null ? page.startAt : null].find((t) => Object.hasOwn(TIMES, t));
@@ -87,7 +90,7 @@ export function createMenu(params = new URLSearchParams()) {
   const lift = (k) => { if (!(k > 0)) { eye.clearViewOffset(); return; } const a = eye.aspect, tall = a < 1; eye.setViewOffset(a, 1, tall ? 0 : -POSE.aside * a * k, tall ? POSE.lift * k : 0, a, 1); };
   return {
     open({ player: whom, collision, bodies, clock, quality, setQuality, moved, camera }) {
-      player = whom; setLook();
+      player = whom; setLook(); eyes();
       world = clock; placed = () => { facing(); square = false; sync(false); };
       const facing = () => { behind = player.cameraYaw; player.yaw = behind + Math.PI - 0.45; }; // the body turns to whoever chooses
       if (spot) at = { ...collision.forPlayer.findFree(spot.x, spot.z, player.radius), y: player.position.y };
@@ -164,7 +167,7 @@ export function createMenu(params = new URLSearchParams()) {
       const over = () => ['passport', 'overview', 'photo'].some((id) => $(id) && !$(id).hidden); // (they have their own Tab and Esc)
       const show = () => {
         if (!screen.hidden || over()) return;
-        mouse ||= !!document.pointerLockElement; player.release?.(); document.exitPointerLock?.(); sync(); seasons.show();
+        mouse ||= !!document.pointerLockElement; player.release?.(); document.exitPointerLock?.(); sync(); seasons.show(); eyes();
         clearTimeout(tip); button.classList.remove('new');
         window.__menu();
       };
