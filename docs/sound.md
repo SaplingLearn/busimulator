@@ -74,13 +74,16 @@ brakes waited for the starter. The engine there was lay under 330 Hz besides, wh
 
 H at the wheel honks (owner, 30 December 2026: "add horns for the cars that sound funny"). `src/horns.js` has all of the rules, `src/sound.js` makes it sound.
 
-- Ten kinds: a clown's rubber bulb, a duck, a rubber toy, a sad wah-wah, an old one that dies half way, an ocean liner, a goose, a kazoo, one that wobbles, a small
-  fanfare of our own that ends in a blunder. A car keeps its own (`hornOf`, by its number); large cars tend to the tiny ones, small cars to the huge ones.
+- Eleven kinds: a clown's rubber bulb, a duck, a rubber toy, a sad wah-wah, an old one that dies half way, an ocean liner, a freight train, a goose, a kazoo, one that wobbles, a small
+  fanfare of our own that ends in a blunder. A horn belongs to a model (`horn` in `src/car-models.js`), so one learns who honks how;
+  small cars tend to the huge ones. `hornOf` is only for a car nobody can name.
+- The train (owner, 30 December 2026: "i like the train horn one", which was the liner's until then): five chimes at once and one an octave below, each a
+  little astray by itself, tuned by us. It sits on the Pibbet Wobblet, the commonest small car, and on the Snorvig Clomper, the largest pickup.
 - A short press is a short honk. Held, a `loop` goes on till its breath is out (4 to 5 s), `again` comes again and again, `once` plays to its end.
 - Others honk (`createHonking`) when the player stands in their way for 3.5 to 8 s or cuts in, and seldom after standing for 70 s; one in five gets an answer. The
-  same car at most every 22 s. They are the same ten.
+  same car at most every 22 s. They are the same eleven, by the model of the car (`modelAt` in `src/traffic.js`).
 - Whoever stands within 13 m of the player's horn sometimes jumps or laughs. That people step aside was there before (`stepAside` in `src/people-sim.js`).
-- `node tools/sound/horns.mjs file.mp3`: all ten, pressed and held, with their numbers.
+- `node tools/sound/horns.mjs file.mp3`: all of them, pressed and held, with their numbers.
 
 ## Funny
 
@@ -104,8 +107,8 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Player | Shoes on a court | now and then when running in the gym | `squeak` | `src/sound.js:119` | done |
 | Player | Out of breath | after 13 s of running, until rested | `breath` | `src/sound.js:123` | done |
 | Player | Sitting down, getting up | in a trolley | `sit` | `src/sound.js:239` | done |
-| Player | Jumping |  | - | `src/player.js:141` | left out: there is no jump in the game; Space is for flying |
-| Player | Changing the character |  | - | `src/player.js:139` | left out: nothing moves; the next step sounds as before |
+| Player | Jumping |  | - | `src/player.js:144` | left out: there is no jump in the game; Space is for flying |
+| Player | Changing the character |  | - | `src/player.js:142` | left out: nothing moves; the next step sounds as before |
 | Flying | Taking off | F, or Space twice | `fly_up` | `src/sound.js:154` | done |
 | Flying | The rush of the air | by speed and height | `wind_fly` | `src/sound.js:155` | done |
 | Flying | Fast, like superman | the burst at W twice, then the roar | `fly_burst` `wind_fast` | `src/sound.js:154` | done |
@@ -117,7 +120,7 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Bicycle | Tyres, chain, freewheel | by speed and ground; the chain by the cranks, the freewheel by the wheel when nobody pedals | `bike_tyre` `bike_brick` `bike_chain` `bike_free_slow` `bike_free` `bike_free_fast` | `src/sound.js:129` | done |
 | Bicycle | Braking | a soft rub | `bike_brake` | `src/sound.js:131` | done |
 | Bicycle | The motor of an electric one | while it helps | `bike_motor` | `src/sound.js:130` | done |
-| Bicycle | The player's own bell |  | - | `src/player.js:140` | left out: there is no key for a bell |
+| Bicycle | The player's own bell |  | - | `src/player.js:143` | left out: there is no key for a bell |
 | Bicycle | Other cyclists | going by; a bell for who stands in the way | `bike_free` `bike_bell` | `src/sound.js:202` | done |
 | Own car | Getting in and out | door open, shut | `car_open` `car_close` | `src/sound.js:139` | done |
 | Own car | Starting, switching off | the starter, it catches and settles | `car_start` `car_stop` | `src/sound.js:138` | done |
@@ -125,16 +128,16 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Own car | Sliding tyres | hard braking, the hand brake, a start with Shift, a fast bend; by how much they slide | `car_skid` | `src/sound.js:146` | done |
 | Own car | The brakes | they sing a little when it comes to a stop gently | `car_squeal` | `src/sound.js:147` | done |
 | Own car | Tyres | by speed and ground; wet | `tyre_dry` `tyre_wet` `tyre_brick` `tyre_grass` | `src/sound.js:145` | done |
-| Own car | A kerb |  | `car_kerb` | `src/driving.js:171` | done |
-| Own car | A wall, another car | by speed | `car_bump` | `src/driving.js:173` | done |
-| Own car | The horn | H: ten kinds, each car keeps its own; as long as it is held | `horn_bulb` `horn_duck` `horn_squeak` `horn_wah` `horn_wheeze` `horn_ship` `horn_goose` `horn_kazoo` `horn_wobble` `horn_fanfare` | `src/horns.js:8` | done |
+| Own car | A kerb |  | `car_kerb` | `src/driving.js:172` | done |
+| Own car | A wall, another car | by speed | `car_bump` | `src/driving.js:174` | done |
+| Own car | The horn | H: eleven kinds, each model has its own; as long as it is held | `horn_bulb` `horn_duck` `horn_squeak` `horn_wah` `horn_wheeze` `horn_ship` `horn_train` `horn_goose` `horn_kazoo` `horn_wobble` `horn_fanfare` | `src/horns.js:8` | done |
 | Funny | Whoever stands near a horn | jumps or laughs, now and then | `yelp` `gasp` `laugh` | `src/sound.js:171` | done |
 | Traffic | Cars and vans | standing with the engine on, going by, with Doppler | `car_idle` `car_electric` `tyre_dry` `tyre_wet` | `src/sound-rules.js:46` | done |
 | Traffic | Trucks and buses | by speed | `diesel_idle` `diesel_run` | `src/sound-rules.js:48` | done |
 | Traffic | Buses at a stop | brake, doors, every third one kneels | `air_brake` `bus_door` `bus_kneel` | `src/sound.js:192` | done |
 | Traffic | Braking | now and then at a light; the tyres when one has to stop hard close by | `car_squeal` `car_brake` `car_chirp` `air_brake` | `src/sound.js:195` | done |
 | Traffic | Pulling away | the motor | `car_low` `car_mid` | `src/sound.js:206` | done |
-| Traffic | The horn | the player stands in its way or cuts in; who has stood for 70 s, seldom; now and then another answers | `horn_bulb` `horn_duck` `horn_squeak` `horn_wah` `horn_wheeze` `horn_ship` `horn_goose` `horn_kazoo` `horn_wobble` `horn_fanfare` | `src/sound.js:180` | done |
+| Traffic | The horn | the player stands in its way or cuts in; who has stood for 70 s, seldom; now and then another answers | `horn_bulb` `horn_duck` `horn_squeak` `horn_wah` `horn_wheeze` `horn_ship` `horn_train` `horn_goose` `horn_kazoo` `horn_wobble` `horn_fanfare` | `src/sound.js:180` | done |
 | Traffic | Parked cars |  | - | `src/sound.js:190` | left out: their engines are off |
 | Traffic | Lights for cars |  | - | `src/signals.js:46` | left out: the real ones are silent |
 | Traffic | Signals for walkers | fast ticks for walk, slow ones for wait, within 15 m | `walk_tick` `walk_wait` | `src/sound.js:253` | done |
@@ -207,7 +210,7 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Funny | A cyclist's fright | in place of the bell | `whoa` | `src/sound.js:202` | done |
 | Funny | The busker's wrong note | near him | `wrong_note` | `src/sound-funny.js:33` | done |
 | Funny | The player: taking off, full speed, walls |  | `hup` `wheee` `ow` | `src/sound.js:104` | done |
-| Funny | A grunt at a jump |  | - | `src/player.js:141` | left out: there is no jump; it is at taking off |
+| Funny | A grunt at a jump |  | - | `src/player.js:144` | left out: there is no jump; it is at taking off |
 | Funny | Geese like a brass band, an offended pigeon, a cheeky squirrel | in place of the plain sound, now and then | `honk_band` `coo_huff` `cheeky` | `src/sound.js:86` | done |
 | Funny | A turkey's gobble | asked for by name | `gobble` | `src/sound-rules.js:151` | done |
 | Encounters | Whatever is asked for by name | ctx.sound?.play(name, x, y, z) | `bark` `goose` `wings` `bird` `squirrel` `talk` `laugh` `cheer` `gift` `bike_bell` `whistle` `page` `car_bump` `splash` | `src/sound-rules.js:150` | done |

@@ -1,5 +1,7 @@
 // What one hears, without hearing it: the tables against the game's lists, the limits, mute and what is remembered, and a walk, a flight, a ride
 // and a street on a made-up AudioContext.  node --expose-gc tools/test_sound.mjs     (docs/sound.md)
+import { modelOf } from '../src/car-models.js';
+import { pickBody } from '../src/vehicles.js';
 import { readFileSync } from 'node:fs';
 import { BANK, FILES } from '../src/sound-bank.js';
 import * as R from '../src/sound-rules.js';
@@ -138,7 +140,7 @@ console.log('a drive: in, full throttle, brakes, hand brake, kerb, lawn, out'); 
 
 console.log('the horns'); // ("and add horns for the cars that sound funny")
 { const names = Object.keys(HORNS), of = (half) => Array.from({ length: 3000 }, (_, i) => hornOf(i, half)), big = of(2.8), small = of(2.1), any = of(2.35), share = (l, size) => l.filter((n) => HORNS[n].size === size).length / l.length;
-  check(names.length === 10 && names.every((n) => any.includes(n) && EFFECTS[HORNS[n].sound]), 'ten kinds, all of them about'); check(of(2.8).every((n, i) => n === big[i]), 'each car keeps its own'); check(share(big, 1) > 0.7 && share(small, 3) > 0.65, `large cars squeak (${(100 * share(big, 1)).toFixed(0)} %), small ones boom (${(100 * share(small, 3)).toFixed(0)} %)`); check(new Set(any.slice(0, 12)).size > 5, 'the next car has another');
+  check(names.length === 11 && names.every((n) => any.includes(n) && EFFECTS[HORNS[n].sound]), 'eleven kinds, all of them about'); check(of(2.8).every((n, i) => n === big[i]), 'each car keeps its own'); check(share(big, 1) > 0.7 && share(small, 3) > 0.65, `large cars squeak (${(100 * share(big, 1)).toFixed(0)} %), small ones boom (${(100 * share(small, 3)).toFixed(0)} %)`); check(new Set(Array.from({ length: 12 }, (_, i) => modelOf(pickBody(i % 3, i), i).horn)).size > 5, 'the next car has another, by its model');
   const { kinds } = await horns(), C = names.map((n) => colours(kinds[n].hold.y)); let least = 9, pair = ''; names.forEach((a, i) => names.forEach((b, j) => { if (j <= i) return; const d = Math.hypot(...C[i].map((v, k) => v - C[j][k])) + Math.abs(Math.log(kinds[a].tap.s / kinds[b].tap.s)) * 0.5 + Math.abs(Math.log(kinds[a].hold.s / kinds[b].hold.s)) * 0.5 + (HORNS[a].way !== HORNS[b].way ? 0.2 : 0); if (d < least) { least = d; pair = `${a}, ${b}`; } })); check(least > 0.25, `no two alike (the nearest: ${pair}, ${least.toFixed(2)})`);
   const T = names.map((n) => kinds[n].tap), L = names.map((n) => kinds[n].hold), lo = Math.min(...T.map((k) => k.level)), hi = Math.max(...T.map((k) => k.level)); check(T.every((k) => k.s > 0.2 && k.s < 1), `a press is short (${Math.min(...T.map((k) => k.s)).toFixed(2)} to ${Math.max(...T.map((k) => k.s)).toFixed(2)} s)`); check(names.every((n, i) => (HORNS[n].way === 'once' ? L[i].s > T[i].s * 2.5 && L[i].s < 2.6 : L[i].s > 3.2 && L[i].s < 4.2)), 'held it goes on, and ends with the key or by itself'); check(lo > -21 && hi < -13 && hi - lo < 6 && [...T, ...L].every((k) => k.peak < 0.8), `over motor and music, and not too loud (${lo.toFixed(0)} to ${hi.toFixed(0)} dB)`);
   const foot = await plaza({ seconds: 3, tables: false, drive: (t) => { if (t > 1 && t < 1.1) cue('horn', 0, 0, 1); } }); check(!foot.failed && !foot.log.some((l) => /^horn/.test(l[1])), 'on foot there is none'); }

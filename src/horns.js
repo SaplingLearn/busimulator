@@ -1,4 +1,4 @@
-// The cars' horns: funny ones, each car its own. Pure: which car has which, how each goes on while the key is held, and when the others honk.
+// The cars' horns: funny ones, each model its own (src/car-models.js). Pure: how each goes on while the key is held, and when the others honk.
 // src/driving.js has the key (H) and says cue('horn'), src/sound.js makes it sound, the sounds are in tools/sound/effects.mjs.
 
 /**
@@ -16,11 +16,12 @@ export const HORNS = {
   kazoo: { sound: 'horn_kazoo', way: 'loop', tap: 0.4, most: 4, size: 1 },            // a kazoo that looks for its note
   wobble: { sound: 'horn_wobble', way: 'loop', tap: 0.5, most: 4, size: 2 },          // one that wobbles like jelly
   fanfare: { sound: 'horn_fanfare', way: 'once', tap: 0.3, size: 3 },                 // a small fanfare of our own that ends in a blunder
+  train: { sound: 'horn_train', way: 'loop', tap: 0.6, most: 6, size: 3 },            // a freight train's: five chimes at once
 };
 const NAMES = Object.keys(HORNS), TINY = NAMES.filter((n) => HORNS[n].size === 1), HUGE = NAMES.filter((n) => HORNS[n].size === 3);
 export const BIG = 2.42, SMALL = 2.28; // m, half a car's length: over it large, under it small
 const bits = (h, k) => { let x = Math.imul((h + 1) ^ (k * 0x9e3779b9), 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
-/** The horn of car number `id` for good. Two large cars in three have a tiny one, two small ones in three a huge one. */
+/** A horn for a car whose model nobody knows, by its number and half its length. Two large cars in three have a tiny one, two small ones in three a huge one. */
 export function hornOf(id, half) { const own = bits(id, 1) < 0.66, l = own && half > BIG ? TINY : own && half < SMALL ? HUGE : NAMES; return l[Math.floor(bits(id, 2) * l.length)]; }
 
 export const HONK = { car: 22, gap: 5, answer: 0.22, near: 45, front: 9, side: 1.9 }; // s for the same car at least, s between any two but an answer, how often one answers, m to who answers, m before the car, m to its side

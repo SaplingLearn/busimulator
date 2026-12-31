@@ -164,7 +164,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   function blast() { const v = E.hold(mine.H.sound, 0.62, mine.rate * vary(0.02)); mine.v = v; mine.src = v?.src ?? null; mine.from = C.currentTime; mine.left--; if (mine.H.gap) mine.next = mine.from + between(...mine.H.gap); if (!v) mine.H = null; }
   function horn(on) {
     if (!on) { mine.held = false; return; } const c = player.car; if (!c) return; if (mine.v) E.let(mine.v, mine.src, 0.04);
-    mine.H = HORNS[hornOf(c.k ?? 0, c.hl ?? 2.3)]; mine.held = true; mine.rate = vary(0.06); mine.left = mine.H.way === 'again' ? mine.H.tap : 1; mine.tap = mine.H.tap * vary(0.2); blast();
+    mine.H = HORNS[c.model?.horn ?? hornOf(c.k ?? 0, c.hl ?? 2.3)]; mine.held = true; mine.rate = vary(0.06); mine.left = mine.H.way === 'again' ? mine.H.tap : 1; mine.tap = mine.H.tap * vary(0.2); blast();
     if (nearI >= 0 && nearQ < 170 && now > startleAt) { startleAt = now + 8 + pause(9, random); startled = now + between(0.2, 0.45); } // who stands near by jumps, or laughs
   }
   function honks() {
@@ -178,7 +178,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   const T = Array.from({ length: CARS }, () => ({ on: false, x: 0, z: 0, vx: 0, vz: 0, v: 0, kind: 0, half: 0, y: 0, stood: 0, seed: 0, open: 0, seen: false, slow: 0, pull: 0, hornAt: 0, blocked: 0, patience: 5, cut: false })); let singAt = 4, cryAt = 0, bellAt = 10;
   /** Somebody else's horn: a short one, or twice. */
   const honking = createHonking((c) => {
-    const H = HORNS[hornOf(c.seed, c.half)], p = pan(c.x, c.z), level = 0.62 * near(D, 7, 95) * (inside ? 0.2 : 1), rate = vary(0.05); if (H.way !== 'again') { E.hold(H.sound, level, rate, p, dullAt(D, inside), 'near', H.tap * between(0.9, 1.7)); return; }
+    const H = HORNS[systems.traffic?.modelAt?.(c.x, c.z)?.horn ?? hornOf(c.seed, c.half)], p = pan(c.x, c.z), level = 0.62 * near(D, 7, 95) * (inside ? 0.2 : 1), rate = vary(0.05); if (H.way !== 'again') { E.hold(H.sound, level, rate, p, dullAt(D, inside), 'near', H.tap * between(0.9, 1.7)); return; }
     E.hit(H.sound, level, rate, p, dullAt(D, inside)); if (H.tap > 1 || random() < 0.5) again = { at: now + between(...H.gap), sound: H.sound, level, rate: rate * vary(0.03), pan: p, dull: dullAt(D, inside) };
   }, random); let again = null;
   function traffic(dt) {
