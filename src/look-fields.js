@@ -10,10 +10,10 @@ import { breathe } from './baked.js';
 import * as THREE from 'three';
 import { baked } from './baked.js';
 import { LAND_BOXES, landY } from './land.js';
-import { DECK_LOW, DECK_MAX, LAMP_MAX, lookUniforms } from './look.js';
+import { DECK_CELL, DECK_LOW, DECK_MAX, LAMP_MAX, lookUniforms } from './look.js';
 import { toWorld } from './frame.js';
 
-const CELL = 1.5, LAMP_CELL = 2;
+const CELL = 1.5, LAMP_CELL = DECK_CELL;
 /** Colour of the light, strength on the ground right under the lamp, how far it reaches (m). */
 export const LAMP_LIGHT = {
   street: { color: 0xfff0dc, top: 2.3, far: 28 },

@@ -8,12 +8,12 @@
 //                                        RGBA. No sampler more. Again and again does no harm; before bakeDecks() it does nothing.
 //                                        With a list of [x, z, r]: circles that are 0 in alpha, 1 elsewhere (ways dug through the snow)
 //   SHUT_GLSL                            float skyShut(vec3 p): 0 under the open sky .. 1 under a roof, p in the world. It wants
-//                                        lookDeck and lookAt() of src/look.js, which every Lambert shader has. The ground itself is a
+//                                        lookDeck and lookBox of src/look.js, which every Lambert shader has. The ground itself is a
 //                                        roof too, for what lies under the streets: the turnpike's cutting counts as shut
 //
 // A square metre counts as covered when half of it is, a texel of 2 m when two of its four are: so an edge is on average where it is.
 import * as THREE from 'three';
-import { DECK_LOW, lookUniforms } from './look.js';
+import { DECK_CELL, DECK_LOW, lookUniforms } from './look.js';
 import { decodePack, unpacked } from './pack.js';
 
 export const OPEN_SKY_PATH = 'data/open-sky.bin';
@@ -69,7 +69,7 @@ export const SHUT_GLSL = /* glsl */ `
 float skyTop(vec4 deck) { return deck.b > 0.0 ? deck.b * ${(255 * STEP).toFixed(1)} : deck.g * -${DECK_LOW.toFixed(1)}; }
 float skyShut(vec3 p) {
   ivec2 last = textureSize(lookDeck, 0) - 1;
-  vec2 q = lookAt(p.xz) * vec2(last + 1) - 0.5, f = fract(q); ivec2 i = ivec2(floor(q));
+  vec2 q = (p.xz - lookBox.xy) / ${DECK_CELL.toFixed(1)} - 0.5, f = fract(q); ivec2 i = ivec2(floor(q));
   #define SKY_TOP(x, y) skyTop(texelFetch(lookDeck, clamp(i + ivec2(x, y), ivec2(0), last), 0))
   vec4 over = smoothstep(1.4, 2.2, vec4(SKY_TOP(0, 0), SKY_TOP(1, 0), SKY_TOP(0, 1), SKY_TOP(1, 1)) - p.y);
   #undef SKY_TOP

@@ -113,7 +113,7 @@ export function createWeather(ctx) {
   }
   return {
     update(dt, c = ctx) {
-      const held = STATES[state] ?? fixed, much = STATES[state] === null && rainFixed !== null ? rainFixed : fallAt(c.clock.hours, season, held);
+      const held = STATES[state] ?? fixed, much = STATES[state] === null && rainFixed !== null && fixed !== 0 ? rainFixed : fallAt(c.clock.hours, season, held);
       const want = held ?? Math.max(roadsWet(), wetAt(c.clock.hours), rainFixed !== null && !snows ? much * 0.85 : 0), mist = fogFixed ?? fogAt(c.clock.hours, held), jump = now < 0 || c.params.has('t') || c.params.has('view');
       now = jump ? want : now + THREE.MathUtils.clamp(want - now, -dt * 0.4, dt * 0.4);
       fog = jump ? mist : fog + THREE.MathUtils.clamp(mist - fog, -dt * 0.15, dt * 0.15);

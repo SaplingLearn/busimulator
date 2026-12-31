@@ -60,9 +60,9 @@ export function onIce(P) {
 }
 
 export function createShootout(seed = 1) {
-  const puck = new Float64Array(6), keeper = new Float64Array(4), marks = new Int32Array(SHOTS), n = new Int32Array(6), T = new Float64Array(11);
+  const puck = new Float64Array(6), keeper = new Float64Array(4), marks = new Int32Array(SHOTS), n = new Int32Array(6), T = new Float64Array(12);
   const PHASE = 0, SHOT = 1, IN_ = 2, SEED = 3, HELD = 4, STUCK = 5; // STUCK: 1 in the net, 2 in his glove
-  const TIME = 0, POWER = 1, AT = 2, TO = 3, FROM = 4, WAS = 5, REST = 6, SEEN = 7, SPED = 8, STICK = 9, DT = 10; // AT: since the shot; TO, FROM: his leap; SEEN: where he thinks the puck is; STICK: and where it will go; DT: this step (a number handed on would be garbage)
+  const TIME = 0, POWER = 1, AT = 2, TO = 3, FROM = 4, WAS = 5, REST = 6, SEEN = 7, SPED = 8, STICK = 9, DT = 10, GLOVE = 11; // GLOVE: where in his reach he holds the puck; AT: since the shot; TO, FROM: his leap; SEEN: where he thinks the puck is; STICK: and where it will go; DT: this step (a number handed on would be garbage)
   n[SEED] = seed | 1; n[PHASE] = DONE;
   const rnd = () => { n[SEED] = Math.imul(n[SEED] ^ (n[SEED] >>> 15), 0x2c1b3c6d) + 0x6d2b79f5 | 0; return ((n[SEED] ^ (n[SEED] >>> 13)) >>> 0) / 4294967296; };
   const Q = new Float64Array(7), KEEPER = ['late', 'walk', 'read', 'wait', 'wrong', 'leap', 'far'], LATE = 0, WALK = 1, READ = 2, WAIT = 3, WRONG = 4, LEAP = 5, FAR = 6; // the keeper of this shot
@@ -99,7 +99,7 @@ export function createShootout(seed = 1) {
   /** One small step of a puck that slides or flies. */
   function fly() {
     const dt = T[DT];
-    if (n[STUCK] === 2) { puck[0] = keeper[0] + T[TO]; puck[1] = keeper[1] - 0.25; return; }
+    if (n[STUCK] === 2) { puck[0] = keeper[0] + T[GLOVE]; puck[1] = keeper[1] - 0.25; return; }
     const t0 = puck[0], s0 = puck[1], h0 = puck[2];
     puck[0] += puck[3] * dt; puck[1] += puck[4] * dt; puck[2] += puck[5] * dt;
     if (puck[2] > 0) puck[5] -= G * dt; else { puck[2] = 0; if (puck[5] < -0.6) puck[5] *= -0.35; else puck[5] = 0; const k = 1 - 0.12 * dt; puck[3] *= k; puck[4] *= k; }
@@ -111,7 +111,7 @@ export function createShootout(seed = 1) {
       const f = (K - s0) / (puck[1] - s0), t = t0 + (puck[0] - t0) * f, h = h0 + (puck[2] - h0) * f, d = t - keeper[0];
       if (Math.abs(d) < reachOf(h, keeper[2]) && h < 1.75) {
         puck[0] = t; puck[1] = K - 0.12; puck[2] = h; end(SAVED);
-        if (h > 0.4) { n[STUCK] = 2; T[TO] = clamp(d, -0.45, 0.45); puck[3] = puck[4] = puck[5] = 0; } else { puck[4] *= -0.22; puck[3] = puck[3] * 0.3 + (d >= 0 ? 1 : -1) * (1.5 + 2.5 * Math.abs(d)); puck[5] = 0.6; }
+        if (h > 0.4) { n[STUCK] = 2; T[GLOVE] = clamp(d, -0.45, 0.45); puck[3] = puck[4] = puck[5] = 0; } else { puck[4] *= -0.22; puck[3] = puck[3] * 0.3 + (d >= 0 ? 1 : -1) * (1.5 + 2.5 * Math.abs(d)); puck[5] = 0.6; }
         return;
       }
     }

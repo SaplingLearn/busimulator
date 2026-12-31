@@ -31,6 +31,7 @@ assert.deepEqual(GESTURES.map((g) => g.id), ['wave', 'clap', 'cheer', 'point', '
   }
   const up = seatAt((x, z) => -z * 0.1, 0, 0, 0, 0); assert.ok(Math.abs(up.pitch - Math.atan(0.1)) < 1e-9 && Math.abs(up.roll) < 1e-9, 'yaw 0 looks along -z: it rises ahead');
   const right = seatAt((x) => x * 0.1, 0, 0, 0, 0); assert.ok(Math.abs(right.roll - Math.atan(0.1)) < 1e-9 && Math.abs(right.pitch) < 1e-9);
+  for (const hole of [[0, GESTURE.seat], [0, GESTURE.seat - GESTURE.legs], [0, GESTURE.seat + GESTURE.legs]]) for (const none of [NaN, undefined]) assert.equal(seatAt((x, z) => (Math.hypot(x - hole[0], z - hole[1]) < 0.05 ? none : 0), 0, 0, 0, 0), null, `no ground under the middle or the legs (${hole})`);
   tell('the ground: level or nearly, no kerb');
 }
 
@@ -73,6 +74,9 @@ for (let k = 0; k < GESTURES.length; k++) {
   w.press('KeyW'); let x = P.x, z = P.z, slid = 0, up = 0; each = () => { const d = Math.hypot(P.x - x, P.z - z); x = P.x; z = P.z; if (char().poseName !== 'auto' || char().low > 0.75) slid += d; if (!d) up += 1 / 30; }; run(2); each = null; w.releaseAll(); run(0.5);
   assert.equal(G.now, 0); assert.equal(char().poseName, 'auto'); assert.equal(slid, 0, `${g.id}: the feet stay while the pose is there`); assert.ok(up < 0.7, `${g.id}: walks after ${up} s`); assert.ok(Math.hypot(P.x - w.collision.spawn.x, P.z - w.collision.spawn.z) > 1, 'and walks');
   home(); key(`Digit${k + 1}`); run(5); if (g.s === Infinity) { assert.equal(G.now, k + 1, `${g.id} lasts`); key(`Digit${k + 1}`); } assert.equal(G.now, 0, `${g.id} is over`); run(1); assert.equal(char().low, 0); assert.equal(char().poseName, 'auto');
+}
+{ // from the lawn straight to the wheel: he sits as the car does, not as the ground lay
+  home(); key('Digit6'); run(3); const c = char(); assert.equal(c.low, 1); G.stop(); c.setPose('cross'); c.setPose('drive'); assert.equal(c.low, 0, 'nothing of the lawn is left'); c.setPose('auto'); run(1);
 }
 tell('1 to 6: six poses, and a step ends each before a foot moves');
 

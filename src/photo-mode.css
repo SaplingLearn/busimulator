@@ -49,6 +49,7 @@ body:has(#photo:not([hidden])) #credit { z-index: 6; }
 body.touch #photo .slide { min-height: 44px; } body.touch #photo .slide input { height: 44px; } body.touch #photo .slide input::-webkit-slider-thumb { width: 26px; height: 26px; } body.touch #photo .slide input::-moz-range-thumb { width: 26px; height: 26px; }
 body.touch #photo .pick span { min-height: 44px; box-sizing: border-box; padding: 0 .9em; line-height: 44px; border-radius: 22px; } body.touch #photo :is(.foot button, .back, .switch, .do button) { min-height: 44px; }
 
+@media (max-width: 760px) { #photo kbd { display: none; } } /* the row at the top has no room for the keys */
 @media (max-width: 760px), (max-height: 520px), (max-aspect-ratio: 1/1) {
   #photo { --safe: max(34px, env(safe-area-inset-bottom)); --l: max(12px, env(safe-area-inset-left)); --r: max(12px, env(safe-area-inset-right)); --t: max(12px, env(safe-area-inset-top)); }
   #photo .shade { background: linear-gradient(0deg, rgba(var(--ui-dark), .84) 0, rgba(var(--ui-dark), .78) calc(var(--safe) + 190px), rgba(var(--ui-dark), .3) calc(var(--safe) + 250px), rgba(var(--ui-dark), 0) calc(var(--safe) + 310px)); }

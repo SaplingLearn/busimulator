@@ -63,6 +63,10 @@ const tick = (k = 1, dt = 1 / 60) => { for (let i = 0; i < k; i++) { clock.updat
 /** A key: true if it got past the photo mode to the game. */
 const key = (code, more = {}, type = 'keydown') => { const e = new Event(type, { cancelable: true }); Object.assign(e, { code, repeat: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...more }); let through = false; const see = () => { through = true; }; page.addEventListener(type, see); page.dispatchEvent(e); page.removeEventListener(type, see); return through; };
 
+{ // a window in which the mere question for its storage throws: the game starts all the same (the photo mode is made with it)
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage'); Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('denied'); } });
+  assert.doesNotThrow(() => createPhotoMode({ ctx, systems, passport, ready: () => false, usual, size: () => {} }), 'storage denied'); if (had) Object.defineProperty(globalThis, 'localStorage', had); else delete globalThis.localStorage;
+}
 tick(30); assert.equal(made, before, 'nothing is made before the first opening'); assert.equal(photo.isOpen, false); ok('shut it makes nothing and does nothing');
 
 // ---- the lens ------------------------------------------------------------------------------------------------------------------------------------
@@ -103,6 +107,13 @@ for (const [how, out] of Object.entries(OUT)) for (const locked of [false, true]
   player.turn(0.3, 0.1); player.zoomBy(1.1); tick(60); let asked = 0; const lock = player.lock; player.lock = () => { asked++; }; doc.pointerLockElement = locked ? canvas : null; const was = state(); key('KeyT'); assert.ok(photo.isOpen, `V opens it (${how})`); assert.equal(doc.pointerLockElement, null, 'the mouse is free');
   tick(2); change(); out(); assert.ok(!photo.isOpen, `${how} shuts it`); assert.deepEqual(state(), was, `${how}: everything is back`); assert.equal(asked, locked && ['T', 'Esc', 'Tab', 'close()'].includes(how) ? 1 : 0, `${how}: the mouse is caught again only where it was`); player.lock = lock;
   clock.update(0.01); near(clock.sunElevation, (() => { const c = createClock(new URLSearchParams(`hour=${clock.hours}`), () => 0); return c.sunElevation; })(), 1e-9, 'the sun too'); tick(120); near(player.cameraPitch, was.view.pitch, 1e-3, 'the view glides back to where it was');
+}
+{ // while it is open the world goes on: what somebody reaches meanwhile happened at the real hour, not at the one chosen for the picture
+  assert.equal(photo.hours, null); photo.open(); const at = clock.hours; photo.set({ hours: 22.4 }); tick(2); assert.equal(photo.hours, at); assert.notEqual(clock.hours, at); photo.close(); assert.equal(photo.hours, null); assert.equal(clock.hours, at);
+  // shut in the middle of a shot (the context is lost): its large canvas gives the memory back; and the key that is down in the very first picture moves the lens from where it is
+  photo.open(); tick(2); const n = all.length; photo.shoot(); tick(2); assert.equal(photo.phase, 3); const paper = all.slice(n).filter((e) => e.tagName === 'CANVAS' && e.width * e.height > 1e6); assert.equal(paper.length, 1); photo.close(); assert.equal(paper[0].width * paper[0].height, 0, 'the canvas of a shot that was broken off'); shelf.clear();
+  player.teleport(player.position.x + 60, player.position.z, 1); tick(60); photo.open(); key('KeyD'); player.update(1 / 60); const from = camera.position.clone(); photo.update(1 / 60); const gone = camera.position.distanceTo(from); key('KeyD', {}, 'keyup'); photo.close(); tick(30); assert.ok(gone < 0.3, `the first picture: ${gone.toFixed(2)} m`);
+  ok('the real hour is known meanwhile, a shot that is broken off leaves nothing, the lens starts from where it is');
 }
 // (the last one has told it to begin smaller: below it is a new one)
 ok(`${Object.keys(OUT).length} ways out, each with the mouse caught and free: lens, hour, rate, day, pose, turn, view and size are back to the last bit`);

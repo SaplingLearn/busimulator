@@ -62,7 +62,7 @@ export function keepOf(ev) {
 }
 export const openOn = (ev, day) => { for (let h = 0; h < 24; h += 0.25) if (ev.open(h, day)) return true; return false; };
 
-const COLD = nowInYear().cold > 1, WARM = { tshirt: 'hoodie', tank: 'hoodie', polo: 'sweater', raglan: 'sweater', longsleeve: 'hoodie', shorts: 'joggers', skirt: 'leggings' };
+const COLD = nowInYear().cold > 1, WARM = { tshirt: 'hoodie', tee: 'hoodie', tank: 'hoodie', polo: 'sweater', raglan: 'sweater', longsleeve: 'hoodie', shorts: 'joggers', skirt: 'leggings' };
 /** The same clothes with sleeves and legs, in the same colours. */
 const inWinter = (look) => { if (!COLD || !look) return look; const l = { ...look }; for (const k of ['top', 'bottom']) if (WARM[l[k]?.kind]) l[k] = { ...l[k], kind: WARM[l[k].kind] }; return l; };
 
@@ -164,7 +164,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   }
   function takeDown(e) {
     for (const o of e.things) { batch.deleteInstance(o.inst); inUse--; letGo(o.shape); }
-    for (const f of e.folk) { crowd.setVisible(f.slot, false); freeSlots.push(f.slot); }
+    for (const f of e.folk) { crowd.setVisible(f.slot, false); f.shown = false; freeSlots.push(f.slot); } // (who still answers a greeting sees by it that they are gone: src/wave-back.js)
     e.things = []; e.folk = []; e.talk = []; e.on = e.closing = false;
     stand();
   }

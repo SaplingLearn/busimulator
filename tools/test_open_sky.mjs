@@ -3,7 +3,7 @@
 //   node tools/test_open_sky.mjs        a quarter of a minute: it bakes the file once more, without writing it
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { lookUniforms } from '../src/look.js';
+import { DECK_CELL, lookUniforms } from '../src/look.js';
 import { toWorld } from '../src/frame.js';
 import { OPEN_SKY_PATH, SHUT_GLSL, STEP, openSky, readOpenSky } from '../src/open-sky.js';
 import { bakeOpenSky } from './bake_open_sky.mjs';
@@ -52,7 +52,7 @@ console.log('for the shaders');
   check(Math.abs(px[i * 4 + 2] * STEP - sky.at(x, z)) <= 1.5, 'the chapel is in its place there', `${px[i * 4 + 2] * STEP} m`);
   const dug = (x, z) => px[(Math.floor((z - sky.minZ) / 2) * W + Math.floor((x - sky.minX) / 2)) * 4 + 3]; let ways = 0; for (let i = 3; i < px.length; i += 4) if (px[i] < 255) ways++;
   check(dug(120, 40) < 40 && dug(126, 40) === 255 && dug(120, 46) === 255 && ways > 3 && ways < 20, 'a way dug through the snow is 0 in its alpha, elsewhere that is 1', `${ways} texels`);
-  check(!/uniform/.test(SHUT_GLSL) && SHUT_GLSL.includes((255 * STEP).toFixed(1)), 'the shader takes no texture of its own and the same step');
+  check(!/uniform/.test(SHUT_GLSL) && SHUT_GLSL.includes((255 * STEP).toFixed(1)) && SHUT_GLSL.includes(`(p.xz - lookBox.xy) / ${DECK_CELL.toFixed(1)}`), 'the shader takes no texture of its own, the same step and the same cells');
 }
 console.log(failures ? `open sky: ${failures} failed` : 'open sky: all passed');
 process.exit(failures ? 1 : 0);

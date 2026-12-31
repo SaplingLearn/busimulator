@@ -49,6 +49,10 @@ const summer = Object.fromEntries(Object.entries(MADE).map(([k, make]) => [k, te
 
 console.log('in winter');
 snow.on = true;
+{ // two materials of one kind that differ in nothing but their own hook must not share a program
+  const make = (hook) => { const m = lambert(); m.onBeforeCompile = hook; return snowy(m, 'roofs'); }, a = (sh) => { sh.fragmentShader += '// a'; }, b = (sh) => { sh.fragmentShader += '// b'; };
+  check(make(a).customProgramCacheKey() !== make(b).customProgramCacheKey() && make(a).customProgramCacheKey() === make(a).customProgramCacheKey(), 'a key for every hook, the same for the same one');
+}
 {
   const once = (s, w) => s.split(w).length === 2, bad = [], keys = new Set();
   for (const [k, make] of Object.entries(MADE)) {

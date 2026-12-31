@@ -93,7 +93,7 @@ button that goes on at the bottom right. What does not get into the picture is d
 
 - Low, narrow or upright windows, and phones: one group at a time (`.tabs`) under the picture, the round shutter below it, nearer and farther at its sides, Back, Selfie, Character and Hide
   at the top. An upright window begins with the shape 4:5, whose dark lower part has room for all of it.
-- Tab, Esc and V go back to the game; over the finished card Esc goes back to the lens. The arrows look around until something has the focus, then they go from one to the next; Shift+Tab goes in.
+- Tab, Esc and T go back to the game; over the finished card Esc goes back to the lens. The arrows look around until something has the focus, then they go from one to the next; Shift+Tab goes in.
 - The card is a page as well: the picture large, Save white (on a phone Share, where the browser can share a file), Copy only where the browser can. What cannot work is not shown.
 - On the picture itself: the name of the place 5 % of the shorter side, the hour 2.2 %, the credits 1.5 % and never under 14 px, over dark that is .7 or more behind the small words. The switch
   "Name of the place" leaves the name and the hour out. **There is no switch for the credits**: `CREDITS` in `src/photo-card.js` stands on every card, on a narrow one in more lines.

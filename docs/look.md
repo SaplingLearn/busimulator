@@ -128,8 +128,8 @@ for letter those without snow (`node tools/test_snow.mjs` holds that, and that t
   (whatever looks up), `far` (the town outside the map), `green` (hedges, beds, small lawns), `kerbs`, `close` (the street's close parts), `line`
   (the trolley line), `bridges`, `trees`; the ground goes by its surfaces (`groundSnow`). Nobody else has any: people, animals, vehicles, trams,
   rooms, the arena. A file that begins to call it must be put on the list in the test.
-- **Where the sky is shut** no snow lies: `src/open-sky.js` keeps the highest roof over every 2 m of the map (`npm run open-sky`, 178 KB, loaded in winter
-  only) in the blue of the texture that tells how high decks lie. What is about 2 m under it is bare, and so is what lies that far below the ground: the
+- **Where the sky is shut** no snow lies: `src/open-sky.js` keeps the highest roof over every 2 m of the map (`npm run open-sky`, 178 KB, loaded in
+  every season: the rain asks for it too) in the blue of the texture that tells how high decks lie. What is about 2 m under it is bare, and so is what lies that far below the ground: the
   turnpike's cutting has no snow, open or not. Between two cells the share is mixed, never the height. In the alpha of the same texture are the
   ways across: no bank lies where people cross a road (`layRoofs(roadnet.crossings)`).
 - **Its shape** is in the shader too: `snLumps` (hills of a metre, a hand, a finger, each only while a pixel can show it), `snOver` (a sharp edge

@@ -732,7 +732,7 @@ export function poseDown(pose, sit, feet, u) {
   pose.root.x = _s1.root.x * u; pose.root.y = _s0.root.y + (_s1.root.y - _s0.root.y) * u; pose.root.z = (_s0.root.z - feet) * (1 - u) + _s1.root.z * u + away;
   const bow = Math.sin(Math.PI * u) * (low ? 0.75 : 0.42);
   pose.q[BONE.pelvis].multiply(setE(_q, -bow * 0.55, 0, 0)); pose.q[BONE.chest].multiply(setE(_q, -bow * 0.45, 0, 0)); pose.q[BONE.head].multiply(setE(_q, bow * 0.7, 0, 0));
-  for (const side of [-1, 1]) {
+  for (let side = -1; side < 2; side += 2) {
     const foot = side < 0 ? BONE.footL : BONE.footR;
     forward(_s0); _p0.copy(_wp[foot]); _p0.z -= feet; _f0.copy(_wq[foot]); _k0.copy(_wp[foot - 1]).sub(_h.addVectors(_wp[foot - 2], _wp[foot]).multiplyScalar(0.5));
     if (_k0.lengthSq() < 0.0025) _k0.set(0, 0, -1);
@@ -2926,7 +2926,7 @@ export function createCharacter(look = LOOKS[0]) {
   let poseName = 'auto', prevIdle = 'stand', idleBlend = 1;
   const rows = uniforms.uBones.value;
   let low = 0, sits = poseCross; const tilt = { pitch: 0, roll: 0 }; // on the ground: how far down he is, how he sits, how the ground lies there
-  const seatOf = (p) => sits(p, idleT % 8);
+  const seatOf = (p) => sits(p, idleT % 8), seatFor = () => (compiled.mask2 & HANGING ? poseStretched : poseCross); // (in a skirt or a long coat)
   let hold = null, heldAs = HOLDS.cup, holdW = 0; const handAt = new THREE.Vector3(0.2, 1.1, -0.3);
 
   function idleName() { return poseName === 'auto' || poseName === 'drive' ? 'stand' : poseName; }
@@ -2965,7 +2965,7 @@ export function createCharacter(look = LOOKS[0]) {
       }
       const down = poseName === 'cross';
       if (down || low > 0) { // the feet stay where he stood and the body goes back on to the ground behind them; up again it is the same backwards
-        if (low === 0) sits = compiled.mask2 & HANGING ? poseStretched : poseCross; // (in a skirt or a long coat)
+        if (low === 0) sits = seatFor();
         low = clamp(low + (down ? dt / SIT_TIME : -dt / GET_UP), 0, 1);
         const u = smoothstep(low, 0, 1), feet = FEET[POSE.cross];
         if (low >= 1) seatOf(idle); else { poseDown(idlePrev, seatOf, feet, u); blendPose(idle, idle, idlePrev, Math.min(1, low * 5)); }
@@ -3035,6 +3035,7 @@ export function createCharacter(look = LOOKS[0]) {
       if (name !== 'ride') { prevIdle = 'stand'; idleBlend = 1; moveW = 0; }
       low = 0;
     }
+    if (name === 'drive') low = 0; // (at the wheel nobody sits as the lawn lay)
     if (name === 'drive' && turned !== null) { // from where he stood, the object having been moved and turned by so much
       from.copy(pose); from.root.applyAxisAngle(Y_AXIS, -turned); from.root.x -= shiftX; from.root.z -= shiftZ; from.q[0].premultiply(_q.setFromAxisAngle(Y_AXIS, -turned)); fromT = 0;
     }
@@ -3047,7 +3048,7 @@ export function createCharacter(look = LOOKS[0]) {
   data[0] = data[1] = data[2] = data[3] = 0; data[8] = data[9] = 0;
   data[12] = 1; // height is the group's scale (so the shadow camera and bounds see it)
   const writeLookUnscaled = setLook;
-  function setLookPublic(l) { writeLookUnscaled(l); data[12] = 1; buffer.needsUpdate = true; }
+  function setLookPublic(l) { writeLookUnscaled(l); if (low > 0) sits = seatFor(); data[12] = 1; buffer.needsUpdate = true; }
   setLookPublic(look);
   update(1e-3, { speed: 0 });
 

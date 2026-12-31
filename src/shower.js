@@ -13,7 +13,7 @@
 // ask where the player is. Only the trolley he rides in moves: its sections are handed over (uFallCar).
 // While it is dry nothing is drawn at all; the shader is made while the game loads, as every other.
 import * as THREE from 'three';
-import { DECK_LOW, DECK_MAX, LAMP_FADE, LAMP_MAX, lookUniforms, skyUniforms } from './look.js';
+import { DECK_CELL, DECK_LOW, DECK_MAX, LAMP_FADE, LAMP_MAX, lookUniforms, skyUniforms } from './look.js';
 import { STEP } from './open-sky.js';
 import { WATER_HIGH, WATER_LOW, WATER_PART } from './streets/water-level.js';
 import { gustAt } from './wind.js';
@@ -66,7 +66,7 @@ vFall = vec4(0.0); vFallC = vec4(0.0);
   }
   p = fallWrap(p);
   vec2 uv = (p.xz - lookBox.xy) * lookBox.zw; ivec2 size = textureSize(lookDeck, 0);
-  vec4 deck = texelFetch(lookDeck, clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1), 0);
+  vec4 deck = texelFetch(lookDeck, clamp(ivec2(floor((p.xz - lookBox.xy) / ${DECK_CELL.toFixed(1)})), ivec2(0), size - 1), 0);
   float roof = fallRoof(deck); bool dry = roof > 0.3 && p.y < roof;
   if (splash) { // on the ground, on a bridge, on the river; not where the turnpike's cut or the edge of the water makes the height uncertain
     float low = textureLod(lookLow, uv, 0.0).r, road = textureLod(lookField, uv, 0.0).r;
@@ -128,7 +128,7 @@ const FRAGMENT = /* glsl */ `
 /** Is there a roof or a bridge over the point? By the same map and the same rule as in the shader above (fallRoof). */
 export function isCovered(x, y, z) {
   const im = lookUniforms.lookDeck.value.image, b = lookUniforms.lookBox.value, w = im.width, h = im.height; if (w < 2) return false;
-  const n = im.data.length / (w * h), c = Math.min(w - 1, Math.max(0, Math.floor((x - b.x) * b.z * w))), r = Math.min(h - 1, Math.max(0, Math.floor((z - b.y) * b.w * h))), i = (r * w + c) * n;
+  const n = im.data.length / (w * h), c = Math.min(w - 1, Math.max(0, Math.floor((x - b.x) / DECK_CELL))), r = Math.min(h - 1, Math.max(0, Math.floor((z - b.y) / DECK_CELL))), i = (r * w + c) * n;
   const roof = Math.max(im.data[i] / 255 * DECK_MAX, n > 2 ? im.data[i + 2] / 255 * TOP : 0);
   return roof > 0.3 && y < roof;
 }

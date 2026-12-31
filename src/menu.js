@@ -77,12 +77,13 @@ export function createMenu(params = new URLSearchParams()) {
   for (const name in act) for (const input of all(name)) input.onchange = () => { if (name === 'graphics') explain(); if (act[name]) act[name](input.value); else early.add(name); };
   explain();
   /** First person, as V has it (who plays with fingers has no V): the switch says what is so. */
-  const eyes = () => { const b = $('menu-eyes'), on = !!player?.firstPerson; b.setAttribute('aria-checked', String(on)); b.querySelector('[data-state]').textContent = on ? 'on' : 'off'; };
-  $('menu-eyes').onclick = () => { if (player) player.firstPerson = !player.firstPerson; eyes(); };
-  let world = null, placed = () => {}; const seasons = seasonRow({ params, now: () => ({ playing: 'game' in $('loading').dataset, player, clock: world, stop: chosen('stop'), time: chosen('time') }) });
+  let asEyes = false; const eyes = () => { const b = $('menu-eyes'), on = player ? !!player.firstPerson : asEyes; b.setAttribute('aria-checked', String(on)); b.querySelector('[data-state]').textContent = on ? 'on' : 'off'; };
+  $('menu-eyes').onclick = () => { if (player) player.firstPerson = !player.firstPerson; else asEyes = !asEyes; eyes(); }; // (asEyes: chosen before he is there)
+  let world = null, here = null, placed = () => {};
   if (first !== FIRST || spot) early.add('stop');
   const time = [params.get('at'), given === null ? page.startAt : null].find((t) => Object.hasOwn(TIMES, t));
   if (time) { for (const i of all('time')) i.checked = i.value === time; early.add('time'); } else if (given !== null) for (const i of all('time')) i.checked = Math.abs(given - TIMES[i.value]) <= 1;
+  const seasons = seasonRow({ params, now: () => ({ playing: 'game' in $('loading').dataset, player, clock: world, stop: chosen('stop'), time: chosen('time'), link: here && (() => here.link().url) }) }); // (after the stop and the time have been set: it asks what they are at first)
 
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   let who = null, eye = null, behind = 0, t = 0, back = 0, room = null, ask = 0, swing = POSE.swing, square = first === FIRST;
@@ -90,7 +91,7 @@ export function createMenu(params = new URLSearchParams()) {
   const lift = (k) => { if (!(k > 0)) { eye.clearViewOffset(); return; } const a = eye.aspect, tall = a < 1; eye.setViewOffset(a, 1, tall ? 0 : -POSE.aside * a * k, tall ? POSE.lift * k : 0, a, 1); };
   return {
     open({ player: whom, collision, bodies, clock, quality, setQuality, moved, camera }) {
-      player = whom; setLook(); eyes();
+      player = whom; setLook(); if (asEyes) player.firstPerson = true; eyes();
       world = clock; placed = () => { facing(); square = false; sync(false); };
       const facing = () => { behind = player.cameraYaw; player.yaw = behind + Math.PI - 0.45; }; // the body turns to whoever chooses
       if (spot) at = { ...collision.forPlayer.findFree(spot.x, spot.z, player.radius), y: player.position.y };
@@ -140,7 +141,7 @@ export function createMenu(params = new URLSearchParams()) {
     },
     /** The spot itself, or the nearest that will do; nowhere near: the stop's own start. Not if he has been put elsewhere meanwhile. */
     land(ways) {
-      if (!spot) return;
+      here = ways; if (!spot) return;
       const p = who.position, there = chosen('stop') === first && Math.hypot(p.x - at.x, p.z - at.z) < 0.5;
       at = ways.find(spot); if (!at) forget();
       if (there) act.stop(first);

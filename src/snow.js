@@ -10,6 +10,7 @@
 //
 // Opt in, by the KINDS below: a material nobody named has no snow. So people, animals, vehicles, trams and what is in them, rooms, the arena
 // and everything one can carry never turn white. Look and numbers: docs/look.md. Test: tools/test_snow.mjs.
+import { DECK_CELL } from './look.js';
 import { SHUT_GLSL, loadOpenSky } from './open-sky.js';
 import { seasonNow } from './season-choice.js';
 import { STREET_KINDS } from './street-materials.js';
@@ -49,7 +50,7 @@ float snOver(float v, float t, float px) { float s = 0.05 + 1.2 * px; return smo
 /** The bank a plough leaves along the kerb: open at every crossing, and here and there somebody has dug a way through. x: metres from the kerb line to the walk's side, below 0 on the road. */
 float snBank(float x, vec2 p, float rag, float px) {
   if (x < -0.9 || x > 1.6) return 0.0;
-  ivec2 last = textureSize(lookDeck, 0) - 1; vec2 q = lookAt(p) * vec2(last + 1) - 0.5, f = fract(q); ivec2 i = clamp(ivec2(floor(q)), ivec2(0), last - 1);
+  ivec2 last = textureSize(lookDeck, 0) - 1; vec2 q = (p - lookBox.xy) / ${DECK_CELL.toFixed(1)} - 0.5, f = fract(q); ivec2 i = clamp(ivec2(floor(q)), ivec2(0), last - 1);
   float dug = mix(mix(texelFetch(lookDeck, i, 0).a, texelFetch(lookDeck, i + ivec2(1, 0), 0).a, f.x), mix(texelFetch(lookDeck, i + ivec2(0, 1), 0).a, texelFetch(lookDeck, i + 1, 0).a, f.x), f.y);
   float there = snOver(dug + 0.4 * rag, 0.5, px) * (LOOK_LEVEL > 0 ? smoothstep(0.24, 0.36, snWave(p * 0.11 + 7.0)) : 1.0);
   return there * min(snOver(x + 0.35 * rag, -0.12, px), 1.0 - snOver(x + 0.7 * rag, 0.55, px));
@@ -136,7 +137,7 @@ const AIR = '#include <lights_fragment_end>', LAMBERT = '#include <lights_lamber
 /** kind: a name of KINDS, or { ground: the table of its surfaces } for the ground itself. */
 export function snowy(material, kind) {
   if (!lies()) return material;
-  const own = material.onBeforeCompile, key = material.customProgramCacheKey, ground = kind.ground;
+  const own = material.onBeforeCompile, key = material.customProgramCacheKey, was = key.call(material), ground = kind.ground; // (was: with the text of its own hook; asked later it would be that of the one below, the same for all of a kind)
   if (!ground && !KINDS[kind]) throw new Error(`snow: no such kind: ${kind}`);
   material.onBeforeCompile = (sh, renderer) => {
     own.call(material, sh, renderer);
@@ -144,7 +145,7 @@ export function snowy(material, kind) {
     f = ground ? put(f, END, `${groundSnow(ground)}\n${END}`) : put(f, LAMBERT, `${KINDS[kind]}\n${LAMBERT}`);
     sh.fragmentShader = put(f, AIR, `${AIR}\n  reflectedLight.indirectDiffuse *= mix(vec3(1.0), ${v3(SHADE)} * (1.0 + ${NIGHT.toFixed(2)} * lookState.x), gSnow);`);
   };
-  material.customProgramCacheKey = () => `snow-${ground ? 'ground' : kind}/${key.call(material)}`;
+  material.customProgramCacheKey = () => `snow-${ground ? 'ground' : kind}/${was}/${key.call(material)}`;
   return material;
 }
 

@@ -51,6 +51,14 @@ console.log('the rules');
   on(0.03, true); on(0.5, false); check(g.phase === READY && !g.power, 'a key only touched is no shot'); on(0.5, true); check(g.charging && g.power > 0.5, 'held: the power grows', g.power.toFixed(2)); g.drop(); on(0.5, false); check(g.phase === READY && !g.power, 'let go of behind the menu: no shot'); on(30, false); check(g.phase === READY && g.shot === 0, 'it waits as long as one likes');
   on(3, true); check(g.power === 1, 'no more than all of it'); on(dt, false); check(g.phase === FLIGHT, 'and off it goes'); g.step(5, me, false); on(8, false); check(g.phase === READY && g.shot === 1, 'one picture that takes five seconds does no harm'); for (let k = 0; k < 4; k++) { on(0.6, true); on(6, false); } check(g.phase === DONE && g.marks.every((m) => m) && g.scored === g.marks.filter((m) => m === IN).length, 'after five it is over', `${g.scored} in`); on(1, true); check(g.phase === DONE, 'and stays so'); g.begin(); check(g.phase === READY && !g.scored && !g.marks.some((m) => m) && g.shot === 0, 'until it begins again');
 }
+{ // a puck in the glove: he lands where he leapt to, he does not turn round in the air
+  let caught = 0, back = 0; for (let k = 0; k < 1500; k++) {
+    const g = createShootout(k * 31 + 2), me = { t: 6 * R() - 3, s: RINK.goal - 6 - 8 * R(), a: 0 }; g.begin(); me.a = aimAt(me.t, me.s, side() * (0.3 + 0.4 * R())); const p = 0.6 + 0.4 * R(); for (let t = 0; t < p * RULE.charge; t += dt) g.step(dt, me, true); g.step(dt, me, false); const from = g.keeper[0];
+    let was = from; while (g.phase === FLIGHT) { was = g.keeper[0]; g.step(dt, me, false); } if (g.last !== SAVED || Math.abs(g.puck[4]) > 0 || Math.abs(g.keeper[0] - from) < 0.15) continue; caught++;
+    const way = Math.sign(g.keeper[0] - from); for (let t = 0; t < 0.5 && g.phase === RESULT; t += dt) { const x = g.keeper[0]; g.step(dt, me, false); if ((g.keeper[0] - x) * way < -1e-6) { back++; break; } }
+  }
+  check(caught > 20 && !back, 'with the puck in his glove he lands where he leapt to', `${caught} caught, ${back} times he turned round`);
+}
 { // where one may stand: from every side towards every side
   let out = 0, crease = 0, other = 0, n = 0; for (let i = 0; i < 20000; i++) { const P = [(R() - 0.5) * 40, (R() - 0.5) * 80]; onIce(P); const Q = [P[0], P[1]]; inBoards(Q, RULE.body - 0.01); out = Math.max(out, Math.hypot(P[0] - Q[0], P[1] - Q[1])); if (P[1] > RINK.goal - RULE.near + 1e-9) crease++; if (Math.hypot(P[0], P[1] + RINK.goal + 0.4) < RULE.net - 0.02) other++; n++; }
   check(!crease && !other && out < 0.02, `${n} places: inside the boards, off the crease, round the other goal`);

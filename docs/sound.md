@@ -38,7 +38,8 @@ ear finds every pattern. The leaves one sees go by `src/wind.js`, which is not h
 
 One loop, `rain`, while the evening shower falls (`src/weather.js`: 18:09 to 19:00, or `?rain=1`). `shower()` in `src/sound-rules.js` says how loud and how dull: whole in the
 open, duller under a canopy (`isCovered` in `src/shower.js`, the same roofs that keep the rain off), in a car, in a trolley, and hardly there in a room, a little more at an open
-door. Snow makes none. It stays some 13 dB under the music, has no waves and no hiss, and melts into another part of itself as the wind does.
+door. Snow makes none. On Marsh Plaza at 18:24, in the open, the shower at its full strength and both volumes as they are at first, it stays some 13 dB under the
+music (`tools/test_sound.mjs`). It has no waves and no hiss, and melts into another part of itself as the wind does.
 
 ## No patterns, no noise
 

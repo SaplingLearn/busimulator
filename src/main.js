@@ -292,7 +292,7 @@ player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
 /** What the menu's "Progress" opens; returns what is open: { isOpen }. */
 function openProgress() { book.open(); return book; }
 // what the player collects on the campus, and the book that shows it (B). A picture with a fixed camera has neither and keeps nothing.
-const passport = ctx.passport = createPassport({ clock: ctx.clock, events: EVENTS, storage: unasked ? null : undefined,
+const passport = ctx.passport = createPassport({ clock: { get day() { return ctx.clock.day; }, get hours() { return ctx.photo?.hours ?? ctx.clock.hours; } }, events: EVENTS, storage: unasked ? null : undefined,
   known: { gift: giftsOf(EVENTS).map((g) => g.key), errand: ERRANDS.map((e) => e.id), encounter: ENCOUNTERS.map((e) => e.id), first: FIRSTS.map((f) => f.id), secret: SECRETS.map((s) => s.id), day: DAYS.map((d) => d.id) } });
 // what comes of it: things to wear, a bell and a colour for the bike, and flying for who has been everywhere
 const wardrobe = ctx.wardrobe = createWardrobe({ passport, storage: unasked ? null : undefined });
@@ -315,7 +315,7 @@ const book = unasked ? null : createPassportBook({ passport, wardrobe, records, 
 // the view from above, where places can be clicked (M). Nothing of it is there before it is opened, but its button
 const overview = unasked ? null : createOverview({ ctx, systems, passport, events: EVENTS, errands: ERRANDS, ready: () => playing && !book?.isOpen && !photo?.isOpen });
 // pictures (T): shut it is one check for null in tick(). It asks for the size of a shot by itself
-const photo = unasked ? null : createPhotoMode({ ctx, systems, passport, ready: () => playing && !changing && !book.isOpen && !overview.isOpen, usual: usualFov, size: (s) => { shot = s; resize(); }, settled: () => { quality.slow = 0; quality.settle = AUTO_SETTLE; } });
+const photo = ctx.photo = unasked ? null : createPhotoMode({ ctx, systems, passport, ready: () => playing && !changing && !book.isOpen && !overview.isOpen, usual: usualFov, size: (s) => { shot = s; resize(); }, settled: () => { quality.slow = 0; quality.settle = AUTO_SETTLE; } });
 const menuScreen = document.getElementById('loading');
 // played with fingers: a stick, a view to drag, buttons for what the hints offer
 const touch = unasked ? null : createTouch({ player, canvas, shut: () => !playing || !menuScreen.hidden || overview.isOpen || book.isOpen || photo.isOpen });

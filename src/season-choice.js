@@ -45,10 +45,13 @@ let year = null;
 /** The line of TIMES_OF_YEAR for this page. */
 export const nowInYear = () => (year ??= TIMES_OF_YEAR[seasonNow()]);
 
-/** The address to load the campus with once more: without a season in it, for that would win; before one plays also with the stop and the time of day, where the menu says another than at first. */
-export function addressFor(href, { playing = true, stop = null, time = null } = {}, first = {}) {
-  const url = new URL(href), q = url.searchParams; q.delete('season');
-  if (playing) return url.href;
+/**
+ * The address to load the campus with once more: without a season in it, for that would win; before one plays also with the stop and the time of day, where the menu says another than at first.
+ * Where the browser keeps nothing it has to say more: the season, and while one plays a link to the spot (src/here.js).
+ */
+export function addressFor(href, { playing = true, stop = null, time = null } = {}, first = {}, { season = null, link = null } = {}) {
+  const url = new URL(href), q = url.searchParams; q.delete('season'); if (season) q.set('season', season);
+  if (playing) { if (link) { for (const k of ['from', 'at', 'hour']) q.delete(k); for (const [k, v] of new URL(link).searchParams) q.set(k, v); } return url.href; }
   if (stop && stop !== first.stop) { q.delete('spot'); q.set('from', stop); } // (the first one is what the address says already, or its link to a spot)
   if (time && time !== first.time) { q.delete('when'); q.delete('hour'); q.set('at', time); }
   return url.href;
@@ -63,7 +66,7 @@ export const comesBack = ({ playing, player }) => (!playing ? '' : player?.indoo
 /**
  * One more group in Settings, after the graphics. A choice is kept at once; the campus is loaded again only by the button that comes with it,
  * for with the arrow keys one goes through all five on the way to the last.
- * now() -> { playing, player, clock, stop, time }
+ * now() -> { playing, player, clock, stop, time, link }        link(): the address of the spot where one stands
  */
 export function seasonRow({ params, now, date = new Date() }) {
   const make = (tag, more = {}, ...inside) => { const e = Object.assign(document.createElement(tag), more); e.append(...inside); return e; };
@@ -80,9 +83,11 @@ export function seasonRow({ params, now, date = new Date() }) {
     pick.append(make('label', {}, input, make('span', { textContent: NAMES[c] })));
   }
   go.onclick = () => {
-    const at = now(); keepChoice(choice); go.disabled = true;
-    try { history.replaceState(history.state, '', addressFor(location.href, at, first)); } catch { /* the address stays */ }
-    if (!at.playing || !comeBack(at.player, true, { hours: at.clock?.hours })) location.reload();
+    const at = now(), more = { season: keepChoice(choice) ? null : choice === 'calendar' ? seasonOf(date) : choice }; go.disabled = true;
+    const says = () => { try { history.replaceState(history.state, '', addressFor(location.href, at, first, more)); } catch { /* the address stays */ } };
+    says(); if (at.playing && comeBack(at.player, true, { hours: at.clock?.hours })) return;
+    if (at.playing && at.link) { more.link = at.link(); says(); } // (where one stood could not be kept)
+    location.reload();
   };
   show();
   document.getElementById('menu-season').append(pick, note, go);

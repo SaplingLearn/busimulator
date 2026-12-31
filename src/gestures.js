@@ -46,7 +46,8 @@ export function seatAt(ground, x, y, z, h, G = GESTURE) {
   const s = Math.sin(h), c = Math.cos(h), at = (ahead, right) => { const v = ground(x - s * ahead + c * right, z - c * ahead - s * right, y); return typeof v === 'number' ? v : NaN; };
   const m = -G.seat, r = G.reach, a = at(m + r, 0), b = at(m - r, 0), l = at(m, -r), q = at(m, r), mid = at(m, 0), up = (a - b) / (2 * r), side = (q - l) / (2 * r);
   if (!(Math.hypot(up, side) <= G.slope)) return null; // (not a number neither)
-  if (Math.abs(at(m + G.legs, 0) - mid - up * G.legs) > G.bump * 2 || Math.abs(at(m - G.legs, 0) - mid + up * G.legs) > G.bump * 2) return null;
+  const fore = at(m + G.legs, 0), aft = at(m - G.legs, 0); if (!Number.isFinite(mid + fore + aft)) return null;
+  if (Math.abs(fore - mid - up * G.legs) > G.bump * 2 || Math.abs(aft - mid + up * G.legs) > G.bump * 2) return null;
   if (Math.abs(a + b - l - q) / 2 > G.bump || Math.abs((a + b + l + q) / 4 - mid) > G.bump || Math.abs(mid + up * G.seat - y) > G.bump * 2) return null; // a kerb, a step, the rim of a bed
   return { pitch: Math.atan(up), roll: Math.atan(side) };
 }

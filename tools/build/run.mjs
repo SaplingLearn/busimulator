@@ -36,7 +36,7 @@ const BAKES = {
   roadnet: { after: ['ground:patch', 'collision'] },
   records: { after: ['roadnet'] },
   cover: { after: ['records'] },
-  'open-sky': { after: ['roadnet'] },
+  'open-sky': { after: ['cover', 'beyond'] }, // (its ground is the game's own: src/ground.js puts the records, the cover and the ways beyond into it)
   beyond: { after: ['records'] },
   streets: { after: ['cover', 'beyond', 'rooms'] },
 };

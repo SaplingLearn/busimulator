@@ -68,6 +68,10 @@ console.log('where it is dry');
   const covered = [['a shelter at the stop before the chapel', 12, 1.6, -15], ['the glass canopy at Kenmore', 975, 2, 122], ['the chapel', 88, 2, -75], ['the bridge over the river, from below', -262, -2, -300]], open = [['the square before the chapel', 78, 1.7, -30], ['the middle of the avenue', 575, 1.7, 12], ['the lawn above the river', 88, 1.7, -165], ['over the canopy at Kenmore', 975, 9, 122], ['over the chapel', 88, 40, -75], ['the river', 300, -3, -330]];
   const wet = covered.filter(([, x, y, z]) => !isCovered(x, y, z)).map((p) => p[0]), dry = open.filter(([, x, y, z]) => isCovered(x, y, z)).map((p) => p[0]);
   check(!wet.length, 'under a shelter, a canopy, a bridge and in a building nothing falls', wet.join()); check(!dry.length, 'on squares, streets, lawns, the river and over the roofs it does', dry.join());
+  // the map of the decks has cells of 2 m, the one that lookBox belongs to 1.5 m: at the far edge the two are not equally long
+  const { data: px, width: w2, height: h2 } = lookUniforms.lookDeck.value.image, top = (c, r) => Math.max(px[(r * w2 + c) * 4] / 255 * 20, px[(r * w2 + c) * 4 + 2] / 255 * 127.5); let off = 0, asked = 0;
+  for (let r = 0; r < h2; r += 3) for (let c = 0; c < w2; c++) for (const u of [0.04, 0.96]) { const roof = top(c, r); asked++; if (isCovered(b.minX + (c + u) * 2, 1.7, b.minZ + (r + u) * 2) !== (roof > 0.3 && roof > 1.7)) off++; }
+  check(off === 0, 'each cell of the map lies where it was measured, to the far corner', `${off} of ${asked} points in the wrong one`);
 }
 
 console.log('the pieces');
@@ -102,6 +106,7 @@ console.log('the weather sees to it');
   check(log[6][4] > 0.75 && log[2][4] === 0, 'and leaves wet streets');
   g.to(18.33); const press = (o = {}) => { for (const f of keys.slice(-1)) f({ code: 'KeyP', preventDefault() {}, ...o }); }; press(); for (let i = 0; i < 200; i++) g.w.update(0.05); check(g.w.falling === 0 && g.w.wet === 0 && g.uBow.value === 0, 'P for dry ends it'); press(); press(); press(); for (let i = 0; i < 200; i++) g.w.update(0.05); check(g.w.falling === 1, 'and by the hour brings it back');
   const h = weatherOf('rain=1'); h.to(13); check(h.w.falling === 1 && h.w.wet > 0.8 && h.uBow.value === 1, '?rain=1 holds it at any hour, on wet ground');
+  const d = weatherOf('rain=1&wet=0'); d.to(13); check(d.w.falling === 0 && d.w.wet === 0, 'not on ground that is held dry'); const e = weatherOf('rain=1&wet=1'); e.to(13); check(e.w.falling === 1 && e.w.wet === 1, 'on ground that is held wet it does');
   const s = weatherOf('season=winter'); s.to(10); check(s.w.falling > 0.2 && s.w.snows && s.uBow.value === 0 && s.w.fall.uniforms.uFall.value.z === 1 && s.w.wet >= wetAt(10) && s.w.wet < 0.5, 'snow makes no rainbow and does not wet the ground as rain does'); s.to(18.33); check(s.uBow.value === 0 && s.w.snows, 'nor in the evening');
 }
 

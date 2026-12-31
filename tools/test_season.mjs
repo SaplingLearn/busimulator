@@ -1,6 +1,7 @@
 // The season of the campus: by the calendar, by choice, by the address (src/season-choice.js), and where one stands after the campus was
 // loaded again for it (src/let-go.js). Plain node:  node tools/test_season.mjs
-import { CHOICES, DEFAULT_CHOICE, SEASONS, addressFor, comesBack, givenSeason, keepChoice, pickSeason, readChoice, seasonNow, seasonOf } from '../src/season-choice.js';
+import { readFileSync } from 'node:fs';
+import { CHOICES, DEFAULT_CHOICE, SEASONS, addressFor, comesBack, givenSeason, keepChoice, pickSeason, readChoice, seasonNow, seasonOf, seasonRow } from '../src/season-choice.js';
 import { cameBack, comeBack } from '../src/let-go.js';
 import * as grown from '../src/trees/season.js';
 let failures = 0; const check = (ok, label) => { console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${label}`); if (!ok) failures++; };
@@ -54,6 +55,22 @@ check(addressFor(A, { ...menu, stop: 'amory', time: 'night' }, first) === 'http:
   check(cameBack() === null, 'once');
   comeBack(player, true); const c = cameBack(); check(c?.x === 12.5 && c.hours === undefined, 'without an hour as before');
   check(comeBack(player, true, { x: 0, z: 0, hours: 3 }) && cameBack().x === 12.5, 'where he stands is not to be said from outside');
+}
+{ // the row itself, on a page that is only as much of one as it needs; where the browser keeps nothing, the address says all of it
+  class Thing { constructor(tag) { this.tag = tag; this.children = []; } append(...l) { this.children.push(...l); } }
+  const load = ({ keeps, href, state, then = {} }) => {
+    const s = keeps ? store() : broken, box = new Thing('div'), at = { href, loads: 0, reload() { this.loads++; } }; let now = state;
+    Object.defineProperty(globalThis, 'localStorage', { value: s, configurable: true, writable: true }); globalThis.sessionStorage = s; globalThis.location = at; globalThis.history = { state: null, replaceState(_, __, to) { at.href = String(to); } };
+    globalThis.document = { createElement: (t) => new Thing(t), getElementById: () => box };
+    seasonRow({ params: new URL(href).searchParams, now: () => now, date: july }); now = { ...state, ...then };
+    const [pick, , go] = box.children, i = pick.children.map((l) => l.children[0]).find((e) => e.value === 'winter'); i.onchange(); go.onclick(); delete globalThis.document;
+    return { q: new URL(at.href).searchParams, loads: at.loads, choice: readChoice(s), back: keeps ? cameBack() : null };
+  };
+  const player = { position: { x: 12.5, y: 0, z: -40 }, cameraYaw: 1.25 }, link = () => 'http://localhost/chapel?spot=42.350000,-71.100000,72&when=17:48&day=3', on = { playing: true, player, clock: { hours: 17.8 }, link };
+  const a = load({ keeps: true, href: 'http://localhost/play?quality=low&at=evening', state: on }); check(a.loads === 1 && a.choice === 'winter' && a.back?.x === 12.5 && !a.q.has('season') && !a.q.has('spot'), 'a browser that keeps things: the choice and the place are kept, not in the address');
+  const b = load({ keeps: false, href: 'http://localhost/kenmore?quality=low&at=evening&hour=9', state: on }); check(b.loads === 1 && b.q.get('season') === 'winter' && b.q.get('spot') === '42.350000,-71.100000,72' && b.q.get('when') === '17:48' && b.q.get('quality') === 'low' && !b.q.has('at') && !b.q.has('hour'), `one that keeps nothing: the address has the season, the spot and the hour (${b.q})`);
+  const c = load({ keeps: false, href: 'http://localhost/play?at=evening', state: { playing: false, stop: 'chapel', time: 'evening' }, then: { time: 'morning' } }); check(c.loads === 1 && c.q.get('season') === 'winter' && c.q.get('at') === 'morning', `before one plays too (${c.q})`);
+  const text = readFileSync(new URL('../src/menu.js', import.meta.url), 'utf8'); check(text.indexOf('seasonRow({') > text.indexOf("early.add('time')"), 'the row begins with the time of day that the address says');
 }
 { // the promise under the button is what happens: the page starts anew out of doors and on foot
   const at = (more) => comesBack({ playing: true, player: { indoors: null, car: null, rideState: 0, ...more } }); check(comesBack({ playing: false }) === '' && /stay where you are/.test(at({})), 'on foot in the street one stays'); check(/outside/.test(at({ indoors: {} })) && /on foot/.test(at({ rideState: 3 })) && /on foot/.test(at({ car: {} })), 'from a room one comes back outside, from a bike or a car on foot');

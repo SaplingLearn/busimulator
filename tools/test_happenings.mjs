@@ -118,8 +118,8 @@ for (const ev of events) {
   }
   if (shut !== undefined) { // goes in sight: as slowly as it is seen
     clock.hours = mid; ctx.culling.sphereVisible = () => true; const last = hour.filter((h) => h >= mid && ev.open(h, day)); let h = mid; for (const q of last) { if (q - h > 0.3) break; h = q; }
-    clock.hours = h; frame(); while (ev.open(clock.hours, day)) { clock.hours += 0.01; frame(); } const going = !!mine(); let s = 0; for (; s < 120 && mine(); s += 1 / 30) frame();
-    check((going || ev.remark) && !mine(), 'at the end it packs up in sight', `${s.toFixed(0)} s`);
+    clock.hours = h; frame(); while (ev.open(clock.hours, day)) { clock.hours += 0.01; frame(); } const going = !!mine(), left = mine()?.folk ?? []; let s = 0; for (; s < 120 && mine(); s += 1 / 30) frame();
+    check((going || ev.remark) && !mine(), 'at the end it packs up in sight', `${s.toFixed(0)} s`); check(left.every((f) => !f.shown), 'and none of them counts as there any more');
     const close = ({ x, z }) => Math.hypot(x - ev.at.x, z - ev.at.z) < ev.at.r + 1; // only the place itself is in view
     if (hour.includes(mid) && (planOf(ev, day).people.every((q) => !(q.way ?? ev.way)?.length) === false)) {
       ctx.culling.sphereVisible = (x, y, z) => close({ x, z }); const first = hour.find((q) => q >= 0.25 && !ev.open(q - 0.25, day));

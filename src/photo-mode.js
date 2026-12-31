@@ -50,7 +50,8 @@ const RAD = Math.PI / 180, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wra
 const el = (tag, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 
-export function createPhotoMode({ ctx, systems, passport, ready, size, usual, settled = () => {}, store = globalThis.localStorage }) {
+export function createPhotoMode({ ctx, systems, passport, ready, size, usual, settled = () => {}, store }) {
+  if (store === undefined) try { store = globalThis.localStorage; } catch { store = null; } // (denied: the mere question throws)
   const { camera, player, clock, renderer } = ctx, win = globalThis;
   let root = null, open = false, was = null, bare = false;
   // the lens: round the player, moved away by `off`, zoomed to `fov` (degrees), looking past them by `aside` (-1 to 1); how far they are turned (rad); the pose, null: none chosen
@@ -176,7 +177,7 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
   }
   function show() {
     if (open || !ready()) return; const no = refusal(); if (no) { sayOver(no); return; } if (!root) build();
-    const v = player.view; open = true; bare = false; phase = 0; pose = null; turned = 0; aside = 0; fov = usual(); held.clear(); off.x = off.y = off.z = 0; shape ??= window_() < 1 ? 'tall' : 'wide';
+    const v = player.view; open = true; bare = false; phase = 0; pose = null; turned = 0; aside = 0; fov = usual(); held.clear(); off.x = off.y = off.z = 0; last.x = camera.position.x; last.y = camera.position.y; last.z = camera.position.z; shape ??= window_() < 1 ? 'tall' : 'wide';
     was = { locked: !!document.pointerLockElement, focus: document.activeElement, hours: clock.hours, rate: clock.rate, yaw: player.yaw, pose: 'auto', view: v, foot: onFoot() };
     player.release?.(); document.exitPointerLock?.(); clock.rate = 0; real = Math.hypot(camera.position.x - player.position.x, camera.position.y - player.position.y - PHOTO.eye, camera.position.z - player.position.z);
     view.yaw = v.yaw; view.pitch = v.pitch; view.distance = clamp(player.seesOut ? v.distance : Math.min(v.distance, real + 0.3), LENS.near, LENS.far); // (no farther than a wall lets it now; in first person `real` says nothing about walls)
@@ -185,7 +186,7 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
   }
   /** Everything as it was. */
   function close({ lock = true } = {}) {
-    if (!open) return; open = false; held.clear(); const shot = phase >= 3; phase = 0; if (shot) { try { size(null); } catch (e) { console.warn('photo:', e); } keep.set(most === 'ultra' ? '' : `most:${most}`); settled(); }
+    if (!open) return; open = false; held.clear(); const shot = phase >= 3; phase = 0; free(plan?.paper); plan = null; if (shot) { try { size(null); } catch (e) { console.warn('photo:', e); } keep.set(most === 'ultra' ? '' : `most:${most}`); settled(); }
     if (pose !== null) player.setPose(!systems.gestures?.now && systems.gestures?.owns(was.pose) ? 'auto' : was.pose); pose = null; // (a gesture that a pose has ended stays over)
     if (was.foot && onFoot()) player.yaw = was.yaw;
     clock.rate = was.rate; if (clock.hours !== was.hours) { clock.setHours(was.hours); clock.hours = was.hours; } // (setHours turns the sun; to the last bit)
@@ -304,7 +305,7 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
 
   return {
     open: show, close, update, drawn, shoot, selfie, again, step, strip,
-    get isOpen() { return open; }, get phase() { return phase; }, get made() { return made; }, get lens() { return { ...view, off: { ...off }, fov, aside, turned, pose, shape, most }; },
+    get isOpen() { return open; }, /** The hour of the world while another one is chosen for the picture; shut: null. */ get hours() { return was ? was.hours : null; }, get phase() { return phase; }, get made() { return made; }, get lens() { return { ...view, off: { ...off }, fov, aside, turned, pose, shape, most }; },
     /** For the tests: the same as the controls. */
     set({ hours, zoom, side, turn, stance, form, move, yaw, pitch, distance }) {
       if (!open) return; if (hours !== undefined) clock.setHours(hours); if (zoom !== undefined) fov = clamp(zoom, LENS.fov[0], wide()); if (side !== undefined) aside = clamp(side, -1, 1); if (turn !== undefined) { turned = turn; face(); }

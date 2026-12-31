@@ -26,7 +26,7 @@ const worldX = (t, s) => RINK_AT.x + C * t + S * s, worldZ = (t, s) => RINK_AT.z
 
 export function createShootView({ player, ctx = {}, busy = () => false, way = () => null, room = () => '', doc = globalThis.document, win = globalThis }) {
   const game = createShootout((Math.random() * 1e9) | 0), me = { t: 0, s: 0, a: 0 }, back = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, P = [0, 0], Q = [0, 0];
-  let on = false, held = false, near = false, was = READY, swing = 0, faces = 0, best = 0, bye = 0, shown = '', bar = -1, ringX = NaN, ringY = NaN, turned = false;
+  let on = false, held = false, near = false, was = READY, swing = 0, faces = 0, best = 0, bye = 0, shown = -1, bar = -1, ringX = NaN, ringY = NaN, turned = false;
 
   // ---- on the page: the words, five lamps and the bar; the ring where the puck would come to the goal
   let page = null;
@@ -39,7 +39,7 @@ export function createShootView({ player, ctx = {}, busy = () => false, way = ()
   /** What the plate says; nothing is touched while it says it already. */
   function tell() {
     if (!page) return;
-    const k = game.phase, code = `${k} ${game.shot} ${game.marks.join('')} ${bye > 0}`; if (code === shown) return; shown = code;
+    const k = game.phase; let code = (k * 8 + game.shot) * 2 + (bye > 0 ? 1 : 0); for (let i = 0; i < SHOTS; i++) code = code * 8 + game.marks[i]; if (code === shown) return; shown = code;
     page.words.textContent = bye > 0 ? 'The doors are open. The ice is taken.' : k === RESULT ? WORD[game.last] : k === DONE ? END[game.scored] + (game.scored > best && best ? ' A new best.' : best > game.scored ? ` Your best: ${best}.` : '') : `Shot ${game.shot + 1} of ${SHOTS}`;
     page.lamps.forEach((l, i) => { l.className = game.marks[i] === IN ? 'in' : game.marks[i] ? 'out' : i === game.shot && k !== DONE ? 'now' : ''; });
     page.root.className = k === RESULT ? (game.last === IN ? 'goal' : 'miss') : k === DONE ? 'done' : ''; page.marks.hidden = bye > 0; page.rail.hidden = k === DONE || bye > 0;

@@ -140,12 +140,12 @@ export function createTouch({ player, canvas, shut = () => false, doc = document
   function button(cls, code, label, { icon = '', own = false, aims = false, does = null } = {}) {
     const b = el('button', cls); b.type = 'button'; b.setAttribute('aria-label', label);
     if (icon) b.innerHTML = icon; else b.textContent = label;
-    let held = false;
+    let held = false, by = null; // the finger it belongs to, as long as the browser has not lost hold of it
     b.press = () => { if (held) return; held = true; down.add(b); b.classList.add('held'); if (does) does(); else if (own) player.hold(code, true); else key('keydown', code); };
-    b.release = () => { if (!held) return; held = false; down.delete(b); b.classList.remove('held'); if (does) return; if (own) player.hold(code, false); else key('keyup', code); };
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* gone already */ } b.press(); });
-    if (aims) { let x = 0, y = 0; b.addEventListener('pointerdown', (e) => { x = e.clientX; y = e.clientY; }); b.addEventListener('pointermove', (e) => { if (!held) return; player.turn(-(e.clientX - x) * TOUCH.look, (e.clientY - y) * TOUCH.lookUp); x = e.clientX; y = e.clientY; }); } // (the thumb that holds it looks around too: the other one walks)
-    for (const what of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(what, b.release);
+    b.release = () => { by = null; if (!held) return; held = false; down.delete(b); b.classList.remove('held'); if (does) return; if (own) player.hold(code, false); else key('keyup', code); };
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (by !== null && b.hasPointerCapture?.(by) !== false) return; by = e.pointerId; try { b.setPointerCapture(e.pointerId); } catch { /* gone already */ } b.press(); });
+    if (aims) { let x = 0, y = 0; b.addEventListener('pointerdown', (e) => { if (e.pointerId === by) { x = e.clientX; y = e.clientY; } }); b.addEventListener('pointermove', (e) => { if (!held || e.pointerId !== by) return; player.turn(-(e.clientX - x) * TOUCH.look, (e.clientY - y) * TOUCH.lookUp); x = e.clientX; y = e.clientY; }); } // (the thumb that holds it looks around too: the other one walks)
+    for (const what of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(what, (e) => { if (by === null || e.pointerId === by) b.release(); }); // (another finger that comes and goes says nothing)
     b.addEventListener('contextmenu', (e) => e.preventDefault());
     b.addEventListener('click', (e) => { if (e.detail === 0) { b.press(); b.release(); } }); // (a screen reader, a switch)
     return b;

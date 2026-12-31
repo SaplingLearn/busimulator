@@ -74,6 +74,7 @@ float lookHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx
 // A material that works out its own light from the nearest lamps (cars, crowns) has defines.NO_LAMP_MAP.
 export const LAMP_MAX = 2.5;     // the light that the map's white stands for
 export const DECK_MAX = 20;      // m: the height the deck map's white stands for
+export const DECK_CELL = 2;       // m of one of its pixels. The box of the maps (lookBox) is that of lookField, 1.5 m a pixel: a little shorter, so whoever reads pixels counts them by this
 export const DECK_LOW = 8;        // m: and its green's, downwards
 export const LAMP_FADE = 0.05;   // of clock.night: how long a lamp takes to come on
 const LAMP_GLSL = /* glsl */ `
