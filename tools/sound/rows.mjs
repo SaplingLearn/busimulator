@@ -2,10 +2,10 @@
 // hooked in, why not]. tools/sound_table.mjs writes them into docs/sound.md with their lines; tools/test_sound.mjs holds them against the code.
 const S = 'src/sound.js', R = 'src/sound-rules.js';
 export const ROWS = [
-  ['Player', 'Steps, walking and running', 'each heel, from the gait phase of the legs', 'step_pave step_brick step_grass step_gravel step_tile step_wood step_carpet step_soft', S, 'E.hit(`step_${floor}`'],
+  ['Player', 'Steps, walking and running', 'each foot, from the gait phase of the legs; put together anew each time (src/footsteps.js)', 'step_heel step_sole step_toe step_fore step_wet step_pave step_brick step_grass step_gravel step_tile step_wood step_carpet step_soft', S, 'E.step(feet.step('],
   ['Player', 'What is underfoot outdoors', 'at a step: road, brick, lawn, path, gravel', 'step_grass step_brick step_gravel', 'src/sound-ground.js', 'under(x, z)'],
   ['Player', 'What is underfoot indoors', 'by the material of the room\'s floor', 'step_wood step_carpet step_tile step_soft', 'src/interiors-make.js', 'floors: floorsOf(b)'],
-  ['Player', 'Steps on stairs', 'as on the floor they belong to', 'step_tile', S, 'function underfoot'],
+  ['Player', 'Steps on stairs', 'as on the floor they belong to; up on the toes, down heavier', 'step_tile step_fore', S, 'function underfoot'],
   ['Player', 'Shoes on a court', 'now and then when running in the gym', 'squeak', S, "E.hit('squeak'"],
   ['Player', 'Out of breath', 'after 13 s of running, until rested', 'breath', S, "E.hit('breath'"],
   ['Player', 'Sitting down, getting up', 'in a trolley', 'sit', S, "E.hit('sit'"],
@@ -15,7 +15,7 @@ export const ROWS = [
   ['Flying', 'The rush of the air', 'by speed and height', 'wind_fly', S, "E.want('rush'"],
   ['Flying', 'Fast, like superman', 'the burst at W twice, then the roar', 'fly_burst wind_fast', S, "E.hit('fly_burst'"],
   ['Flying', 'A sharp turn', 'over 13 m/s2 across', 'fly_turn', S, "E.hit('fly_turn'"],
-  ['Flying', 'Coming down', 'soft or hard, by the speed of the fall', 'land_soft land_hard', S, "E.hit(hard > 0.45"],
+  ['Flying', 'Coming down', 'soft or hard, by the speed of the fall', 'land_soft land_hard', S, 'E.step(feet.land('],
   ['Flying', 'The word that lets one fly', 'typed', 'cheat', 'src/cheat.js', "cue('cheat')"],
   ['Bicycle', 'Getting on', '', 'bike_stand', S, 'if (r === 2) E.hit'],
   ['Bicycle', 'Leaving it, putting it into a dock', '', 'bike_stand bike_dock', S, "'bike_dock' : 'bike_stand'"],
@@ -52,7 +52,7 @@ export const ROWS = [
   ['Doors', 'Glass, wood, steel, sliding', 'opening; shutting at the latch; also when others go through', 'door_glass_open door_glass_close door_wood_open door_wood_close door_steel_open door_steel_close door_slide', S, 'at(DOORS[k][0]'],
   ['Doors', 'Revolving doors, gates', '', '', R, 'mu_gate', 'none of them turns in the game: they stand open'],
   ['Doors', 'Lift', 'its doors, the ride, the arrival, the buttons', 'lift_door lift_ride lift_arrive ui_click', S, "E.want('lift', 'lift_ride'"],
-  ['People', 'Steps of others', 'the three nearest within 9 m', 'step_pave', S, 'gone[w] > strideOf(v)'],
+  ['People', 'Steps of others', 'the three nearest within 9 m, each in shoes of his own', 'step_pave step_heel step_sole step_toe step_fore', S, 'E.step(w.feet.step('],
   ['People', 'People who talk with each other', 'from two on: one says something, often another answers, then a pause; oftener where many are; everybody keeps his voice', 'talk laugh giggle', S, 'const TALKS = '],
   ['People', 'Who speaks to the player', 'syllables without words; wind and beds step back', 'talk', 'src/happenings/index.js', "cue('say'"],
   ['People', 'In the buildings', 'they talk with each other, by how many are near', 'talk', S, "if (n > 1.4 && now > chatAt)"],

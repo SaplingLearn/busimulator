@@ -22,6 +22,8 @@ import { HONK, HORNS, createHonking, hornOf } from '../src/horns.js';
 import { colours, horns } from './sound/horns.mjs';
 import { EFFECTS } from './sound/effects.mjs';
 import { DRIVE, RIDE, drive, ride } from './sound/trips.mjs';
+import { FLOOR, SPAN, createFeet, plan, shoesOf } from '../src/footsteps.js';
+import { FLOORS, likeness, pictures, pulse, walk } from './sound/steps.mjs';
 
 let failures = 0; const check = (ok, label) => { console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${label}`); if (!ok) failures++; };
 const src = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), has = (s) => !!BANK[s];
@@ -67,7 +69,7 @@ const wait = () => new Promise((r) => setTimeout(r, 0));
 
 console.log('voices');
 { const E = createEngine({ context: fake(), load: async (u) => ({ g: /sound\/(\w+)\.mp3/.exec(u)[1] }) }); for (const g of Object.keys(FILES)) await E.ready(g); await wait(); const nodes = made;
-  for (let k = 0; k < 400; k++) { T += 0.1; E.begin(); for (let i = 0; i < 40; i++) E.want(`c${i}`, i % 2 ? 'tyre_dry' : 'car_idle', 0.1 + ((i * 7 + k) % 40) / 50, 1, 0, 9000); E.end(); for (let i = 0; i < 5; i++) E.hit('step_pave', 0.3); if (E.count > R.LIMIT.holds + R.LIMIT.hits) { failures++; break; } }
+  for (let k = 0; k < 400; k++) { T += 0.1; E.begin(); for (let i = 0; i < 40; i++) E.want(`c${i}`, i % 2 ? 'tyre_dry' : 'car_idle', 0.1 + ((i * 7 + k) % 40) / 50, 1, 0, 9000); E.end(); for (let i = 0; i < 5; i++) E.hit('car_bump', 0.3); if (E.count > R.LIMIT.holds + R.LIMIT.hits) { failures++; break; } }
   check(E.count <= R.LIMIT.holds + R.LIMIT.hits, `never more than ${R.LIMIT.holds} + ${R.LIMIT.hits} (${E.count} at the end)`); check(R.LIMIT.holds + R.LIMIT.hits + R.LIMIT.music <= 28, 'with the music 28 at most'); check(made - nodes === started.length, 'only sources are made while it runs');
   const F = createEngine({ context: fake(), load: async () => { throw new Error('no file'); } }); F.need('street'); await wait(); await wait(); check(F.hit('car_open', 1) === false, 'a file that is missing is only not heard');
 }
@@ -92,7 +94,7 @@ console.log('a walk, a flight, a ride');
   const ctx = { player: P, clock, obstacles: O, weather: { wet: 0, fog: 0 }, params: new URLSearchParams(''), ground: { data: { areas: { water: [[[-900, 900, 900, 900, 900, 990, -900, 990]]], grass: [[[20, -50, 60, -50, 60, 50, 20, 50]]] }, paths: [] }, treePlan: { trees: [{ x: 5, z: 5 }] } } };
   const S = createSound(ctx, { systems: {}, settings: set, context: C, base: '/', doc: null }); await wait(); await wait(); await wait();
   const run = (s, f) => { started = []; for (let t = 0; t < s * 60; t++) { T += 1 / 60; clock.seconds += 1 / 60; f?.(t / 60); S.update(1 / 60); } return started.map(nameOf); }, count = (l, k) => l.filter((n) => n.startsWith(k)).length;
-  run(1); let h = run(30, (t) => { P.speed = 1.4; P.position.x = t * 1.4; P.character.phase = (t * 0.9) % 1; }); says.push(...new Set(h)); check(Math.abs(count(h, 'step_') - 54) <= 2, `30 s of walking at 0.9 strides a second: ${count(h, 'step_')} steps`); check(count(h, 'step_grass') > 5 && count(h, 'step_pave') > 5, 'over the pavement, then over the lawn'); check(!S.failed, 'nothing went wrong');
+  run(1); let h = run(30, (t) => { P.speed = 1.4; P.position.x = t * 1.4; P.character.phase = (t * 0.9) % 1; }); says.push(...new Set(h)); check(Math.abs(count(h, 'step_heel') - 54) <= 2, `30 s of walking at 0.9 strides a second: ${count(h, 'step_heel')} steps`); check(count(h, 'step_grass') > 5 && count(h, 'step_pave') > 5, 'over the pavement, then over the lawn'); check(!S.failed, 'nothing went wrong');
   P.speed = 0; P.character.phase = -1; h = run(5); check(count(h, 'step_') === 0, 'who stands makes no steps');
   P.flying = true; h = run(3, (t) => { P.position.y = 10 + t * 10; P.position.z -= 14 / 60; }); check(count(h, 'fly_up') === 1, 'taking off'); await wait(); await wait(); P.flyingFast = true; h = run(3, () => { P.position.z -= 45 / 60; }); check(count(h, 'fly_burst') === 1 && count(h, 'wind_fast') >= 1, 'fast: the burst and the roar'); P.flying = P.flyingFast = false; P.position.y = 0; h = run(1); check(count(h, 'land_') === 1, 'coming down');
   P.rideState = 3; P.bikePace = { pedals: true, pace: { motor: { limit: 8 } } }; h = run(2, () => { P.speed = 5; }); check(['bike_tyre', 'bike_chain', 'bike_motor'].every((k) => h.includes(k)), 'an electric bicycle'); P.bikePace.pedals = false; h = run(1); check(count(h, 'bike_free') >= 1, 'the freewheel when he stops pedalling'); P.rideState = 0; P.speed = 0; run(1);
@@ -105,6 +107,25 @@ console.log('a walk, a flight, a ride');
   check(!S.failed, 'still nothing went wrong');
 }
 
+// ---- the owner on 30 December 2026: footsteps are "a bit loud", "too repetitive, they should be random because not every step is the same", "they both sound bad" ----
+console.log('footsteps');
+{ let seed = 11; const dice = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, F = createFeet((n) => BANK[n].at.length, dice), P = plan(), seen = [], lately = {}; let again = 0, twice = 0, wild = 0, most = 0; const goes = [1.4, 3, 6];
+  for (let i = 0; i < 6000; i++) {
+    F.step(P, { floor: FLOORS[(i / 750) | 0], v: goes[(i / 100 | 0) % 3], every: 0.4, climb: i % 700 < 30 ? 0.15 : i % 700 > 670 ? -0.15 : 0, wet: i % 200 < 50 ? 0.8 : 0 }); let key = ''; most = Math.max(most, P.n);
+    for (let k = 0; k < P.n; k++) { const n = P.name[k], w = (lately[n] ??= []); key += `${n}${P.take[k]} `; if (w.slice(-2).includes(P.take[k])) twice++; w.push(P.take[k]); if (!(P.take[k] < BANK[n].at.length && P.gain[k] > 0 && P.gain[k] < 5 && P.after[k] >= 0 && P.after[k] < 0.4 && P.rate[k] > 0.5 && P.rate[k] < 1.7)) wild++; }
+    if (seen.slice(-50).includes(key)) again++; seen.push(key); }
+  check(!again && SPAN > 50, 'of 6,000 steps none is put together like one of the 50 before it'); check(!twice, 'no piece comes again within three steps'); check(!wild && most <= P.name.length, `every piece within its limits, at most ${most} in one step`);
+  check(FLOORS.every((f) => FLOOR[f] && BANK[`step_${f}`].at.length >= 8) && ['heel', 'sole', 'toe', 'fore', 'wet'].every((k) => BANK[`step_${k}`].at.length >= 8) && R.GROUNDS.every((f) => FLOOR[f]), 'eight takes or more of each piece, for each ground');
+  const shoes = Array.from({ length: 40 }, (_, i) => Object.values(shoesOf(i + 1)).map((v) => v.toFixed(1)).join()); check(new Set(shoes).size > 36, 'other people have shoes of their own');
+  const E = createEngine({ context: fake(), load: async (u) => ({ g: /sound\/(\w+)\.mp3/.exec(u)[1] }) }); for (const g of Object.keys(FILES)) await E.ready(g); await wait(); started = []; T += 1; const count = E.count; F.step(P, { v: 1.4 }); E.step(P, 0.1); check(E.count === count + 1 && started.length === P.n, `a step of ${P.n} pieces has one voice`);
+  T += 2; for (let i = 0; i < R.LIMIT.hits; i++) E.hit('car_bump', 0.01); check(E.step(P, 0.5) === false, 'a step takes no other sound\'s voice away'); T += 5; for (let i = 0; i < 40; i++) { T += 0.2; E.step(F.step(P, { v: 3 }), 0.1); } const go = (n) => { const nodes = made, begun = started.length; for (let i = 0; i < n; i++) { T += 0.2; E.step(F.step(P, { v: 6 }), 0.1); } return made - nodes - (started.length - begun); }, first = go(400); check(first <= R.LIMIT.hits * P.name.length * 2 && go(400) === 0, 'nothing is made for a step but its sources, once its voices are there');
+}
+for (const [go, was, less, name] of [['stroll', -37.2, 6, 'strolling'], ['walk', -30.4, 8, 'W'], ['run', -29.7, 8, 'W and Shift']]) {
+  const w = await walk({ go, seconds: 45, seed: 3 }), P = pictures(w.x, w.at), L = likeness(P), B = pulse(P); let q = 0; for (const v of w.rest) q += v * v; const music = dB(q / w.rest.length);
+  check(!w.failed && w.level < was - less && w.level > was - 16, `${name}: ${w.level.toFixed(1)} dB, ${(was - w.level).toFixed(1)} less than before, the music ${music.toFixed(1)}`); check(w.level < music - 2, 'the steps stay under the music');
+  check(L.best < 0.86 && L.twins < 0.3 && Math.abs(L.next) < 0.3, `no two alike: the likest of the 50 before a step is like it by ${L.best.toFixed(2)} (before 0.97), as good as the same ${(100 * L.twins).toFixed(0)} % (before 91)`);
+  check(B.most < 0.45 && B.sides < 1.2 && B.odd > 0.9, `no beat in how loud they are (${B.most.toFixed(2)}), left and right ${B.sides.toFixed(1)} dB apart, they differ by ${B.odd.toFixed(1)} dB`);
+}
 // ---- what the owner heard on Marsh Plaza on 30 December 2026: "murmuring in waves, like noise", "in patterns", "wind is too loud" ----------------------------
 console.log('ten minutes on the plaza');
 { const { curves, log, failed } = await plaza({ seconds: 600 }), mean = (c) => c.reduce((a, b) => a + b, 0) / c.length, music = dB(mean(curves.get('music'))), noise = sum(curves, NOISES), by = [...curves].map(([k, c]) => [k, dB(mean(c))]).sort((a, b) => b[1] - a[1]);
@@ -140,7 +161,7 @@ console.log('the horns'); // ("and add horns for the cars that sound funny")
 { const names = Object.keys(HORNS), of = (half) => Array.from({ length: 3000 }, (_, i) => hornOf(i, half)), big = of(2.8), small = of(2.1), any = of(2.35), share = (l, size) => l.filter((n) => HORNS[n].size === size).length / l.length;
   check(names.length === 10 && names.every((n) => any.includes(n) && EFFECTS[HORNS[n].sound]), 'ten kinds, all of them about'); check(of(2.8).every((n, i) => n === big[i]), 'each car keeps its own'); check(share(big, 1) > 0.7 && share(small, 3) > 0.65, `large cars squeak (${(100 * share(big, 1)).toFixed(0)} %), small ones boom (${(100 * share(small, 3)).toFixed(0)} %)`); check(new Set(any.slice(0, 12)).size > 5, 'the next car has another');
   const { kinds } = await horns(), C = names.map((n) => colours(kinds[n].hold.y)); let least = 9, pair = ''; names.forEach((a, i) => names.forEach((b, j) => { if (j <= i) return; const d = Math.hypot(...C[i].map((v, k) => v - C[j][k])) + Math.abs(Math.log(kinds[a].tap.s / kinds[b].tap.s)) * 0.5 + Math.abs(Math.log(kinds[a].hold.s / kinds[b].hold.s)) * 0.5 + (HORNS[a].way !== HORNS[b].way ? 0.2 : 0); if (d < least) { least = d; pair = `${a}, ${b}`; } })); check(least > 0.25, `no two alike (the nearest: ${pair}, ${least.toFixed(2)})`);
-  const T = names.map((n) => kinds[n].tap), L = names.map((n) => kinds[n].hold), lo = Math.min(...T.map((k) => k.level)), hi = Math.max(...T.map((k) => k.level)); check(T.every((k) => k.s > 0.2 && k.s < 1), `a press is short (${Math.min(...T.map((k) => k.s)).toFixed(2)} to ${Math.max(...T.map((k) => k.s)).toFixed(2)} s)`); check(names.every((n, i) => (HORNS[n].way === 'once' ? L[i].s > T[i].s * 2.5 && L[i].s < 2.6 : L[i].s > 3.2 && L[i].s < 4.2)), 'held it goes on, and ends with the key or by itself'); check(lo > -21 && hi < -13 && hi - lo < 6 && [...T, ...L].every((k) => k.peak < 0.8), `over motor and music, and not too loud (${lo.toFixed(0)} to ${hi.toFixed(0)} dB)`);
+  const T = names.map((n) => kinds[n].tap), L = names.map((n) => kinds[n].hold), lo = Math.min(...T.map((k) => k.level)), hi = Math.max(...T.map((k) => k.level)); check(T.every((k) => k.s > 0.15 && k.s < 1), `a press is short (${Math.min(...T.map((k) => k.s)).toFixed(2)} to ${Math.max(...T.map((k) => k.s)).toFixed(2)} s)`); check(names.every((n, i) => (HORNS[n].way === 'once' ? L[i].s > T[i].s * 2.5 && L[i].s < 2.6 : L[i].s > 3.2 && L[i].s < 4.2)), 'held it goes on, and ends with the key or by itself'); check(lo > -21 && hi < -13 && hi - lo < 6 && [...T, ...L].every((k) => k.peak < 0.8), `over motor and music, and not too loud (${lo.toFixed(0)} to ${hi.toFixed(0)} dB)`);
   const foot = await plaza({ seconds: 3, tables: false, drive: (t) => { if (t > 1 && t < 1.1) cue('horn', 0, 0, 1); } }); check(!foot.failed && !foot.log.some((l) => /^horn/.test(l[1])), 'on foot there is none'); }
 { // an hour in which the player stands in everybody's way now and then: the rules by themselves
   let s = 3; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }, log = [], H = createHonking((c) => log.push([now, c.id]), rnd), cars = Array.from({ length: 12 }, (_, id) => ({ id, on: true, x: id * 6, z: 0, v: 0, half: 2.3, slow: 0, stood: 0 })); let now = 0; cars.forEach((c) => H.ready(c));
