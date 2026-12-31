@@ -1,14 +1,17 @@
-// What the player can do with their hands: keys 1 to 6 wave, clap, cheer, point, look at the phone or sit down on the ground; G, and with
+// What the player can do with their hands: keys 1 to 6 wave, clap, cheer, point, look at the phone or sit down; G, and with
 // fingers a small button, shows the six in a row (src/gesture-row.js). Any step ends it. Who stands about near by waves back (src/wave-back.js).
+// Sitting is on the bench, the low wall or the steps beside the player, else on the ground (src/sit.js: also E, where there is a seat).
 //
 //   GESTURES                 the list; its order is that of the keys. Photo mode poses with it, and a number may go over a line: only add at the end
 //   createGestures(ctx, { systems, ready, up, row }) -> { update(dt), start(id) -> did it begin?, stop(), now, can }
 //     ready(): is the game played, with nothing lying over it? up(): is the player wanted on their feet? row: createGestureRow(), or null
 //     now: 0, or the number of the gesture under way, from 1 on; sits(): lays the player down to sit where they stand, '' or why not; owns(pose)
+//     chair: what they sit on, null: nothing, or the ground (it cannot be turned round on: photo mode)
 //     update(dt): in every picture before player.update(): the gesture ends before the first step, so no foot slides
 //
 // Only on foot and standing. Nothing runs while there is no gesture. docs/ui.md, "Gestures"; test: node --expose-gc tools/test_gestures.mjs
 import { footing } from './land.js';
+import { SIT, createSit } from './sit.js';
 import { createWaveBack } from './wave-back.js';
 
 /** pose: one of CHARACTER_POSES (src/character.js); s: how long it lasts; talks: others answer it. */
@@ -36,6 +39,7 @@ export const LINES = {
   clap: ['Thank you, thank you. I only stood here.', 'What are we clapping for? I am in.', 'Finally somebody noticed.'],
   cheer: ['Yes! I do not know what, but yes!', 'Did we win? It feels like we won.', 'That is the spirit. Whatever it is.'],
 };
+const LEVEL = { pitch: 0, roll: 0 };
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 
 /**
@@ -56,11 +60,12 @@ const typing = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT
 
 export function createGestures(ctx, { systems = {}, ready = () => true, up = () => false, row = null, random = Math.random, win = globalThis, doc = globalThis.document } = {}) {
   let now = 0, left = 0, x0 = 0, z0 = 0, face = NaN, beat = 0, spoke = -1e9, turnOf = 0, back = null;
+  let going = null, went = 0, chair = null; // the seat they are on the way to, s it takes so far; the last one they sat on
   const P = () => ctx.player, said = {};
 
   /** On foot, and with nothing under them that goes? */
   const can = () => { const p = P(); return p.rideState === 0 && !p.flying && !p.car && !p.fallen && !ctx.ride?.on; };
-  function stop() { if (!now) return; const p = P(), g = GESTURES[now - 1]; now = 0; face = NaN; if (p.character?.poseName === g.pose) p.setPose('auto'); row?.show(0); } // (somebody else's by now: they end it)
+  function stop() { if (!now) return; const p = P(), g = GESTURES[now - 1]; now = 0; face = NaN; if (going) { going = null; p.lead(null); } if (g.id === 'sit') p.settled = false; if (p.character?.poseName === g.pose) p.setPose('auto'); row?.show(0); } // (somebody else's by now: they end it)
 
   // ---- others ------------------------------------------------------------------------------------------------------
   /** The first of them has turned round: a "hey", and once a minute a word. */
@@ -88,19 +93,33 @@ export function createGestures(ctx, { systems = {}, ready = () => true, up = () 
     const bx = x + Math.sin(h) * GESTURE.back, bz = z + Math.cos(h) * GESTURE.back, I = systems.interiors?.inside; if (I) return !I.world.resolve(...I.toLocal(bx, bz), y, ...I.toLocal(x, z)).hit;
     const f = footing(x, y, z); return ctx.collision?.isFree?.(bx, bz, GESTURE.body, f, f + 1) !== false;
   }
-  /** Lays the player down to sit: '', or why not. */
-  function seat(p) {
+  const SITS = GESTURES.findIndex((g) => g.id === 'sit') + 1;
+  const sit = createSit(ctx, { systems, ready, win, sits: () => now === SITS && !going, idle: () => !now && can(), begin: (asks) => (asks ? !why(P()) : start('sit')), up: stop });
+  /** Still before the seat they sat on? (they never leave the place before it: src/sit.js) */
+  const there = (p) => !!chair && !p.indoors && Math.abs(p.position.x - chair.x) + Math.abs(p.position.z - chair.z) < 0.15;
+  /** On to that seat, or on to the ground. */
+  function settle(p, on, lies = LEVEL) { chair = on; p.character.sitOn(on); Object.assign(p.character.tilt, lies); }
+  function seat(p) { if (there(p)) { settle(p, chair); p.yaw = chair.h; return ''; } const no = why(p); if (!no) settle(p, null, lay); return no; }
+  let lay = LEVEL; // how the ground lay where why() has just looked
+  /** Can they sit down on the ground here? '', or why not. */
+  function why(p) {
     const { x, y, z } = p.position, places = systems.people?.places, inside = p.indoors, lies = inside ? seatAt(floor, x, y, z, p.yaw) : p.groundAt ? seatAt(p.groundAt, x, y, z, p.yaw) : { pitch: 0, roll: 0 };
     if (!inside && places && (places.roadClear(x, z) < 0.3 || places.railSlack?.(x, z) < 0.3)) return 'Not here, in the way of the traffic';
     if (!lies || !room(x, y, z, p.yaw)) return lies ? 'No room to sit down here' : 'No level ground to sit on here';
-    Object.assign(p.character.tilt, lies); return '';
+    if (!inside && sit.snowed && sit.lawn(x, z)) return 'Too much snow to sit down here';
+    lay = lies; return '';
   }
 
   function start(id) {
     const k = GESTURES.findIndex((g) => g.id === id), g = GESTURES[k], p = P();
     if (!g || !p?.character || !can() || p.pushing || p.speed > GESTURE.still) return false;
     if (now === k + 1 && g.s === Infinity) { stop(); return true; } // (once more: the phone goes away, up again)
-    if (g.id === 'sit') { const why = seat(p); if (why) { p.note(why, 3); return false; } }
+    if (going) stop();
+    if (g.id === 'sit') {
+      const to = sit.near(); if (to) { if (now) stop(); now = k + 1; went = 0; going = to; row?.show(now); return true; } // a seat beside them: update() takes them there
+      chair = null; const no = seat(p); if (no) { p.note(no, 3); return false; }
+      p.settled = true; ctx.sound?.play?.('sit', p.position.x, p.position.y, p.position.z);
+    } else p.settled = false;
     now = k + 1; left = g.s; x0 = p.position.x; z0 = p.position.z; face = NaN; beat = 0;
     p.setPose(g.pose); row?.show(now);
     if (g.talks) greet(g, p);
@@ -119,14 +138,20 @@ export function createGestures(ctx, { systems = {}, ready = () => true, up = () 
   win.addEventListener?.('keydown', onKey);
 
   const api = {
-    get now() { return now; }, get can() { return can(); }, get walks() { return P().pushing; }, get back() { return back; },
+    get now() { return now; }, get can() { return can(); }, get walks() { return P().pushing; }, get back() { return back; }, sit,
+    get chair() { const p = P(); return chair && p.character?.poseName === 'cross' && there(p) ? chair : null; },
     start: (id) => ready() && start(id), stop, sits: () => seat(P()), owns: (pose) => GESTURES.some((g) => g.pose === pose),
     update(dt) {
-      row?.update(dt, api);
+      row?.update(dt, api); sit.update(dt);
       if (!now) return;
       const p = P(), g = GESTURES[now - 1], { x, z } = p.position; left -= dt;
+      if (going) {
+        if (up() || p.pushing || !can() || (went += dt) > SIT.most || p.character?.poseName !== 'auto') { stop(); return; } // (a step, or something in the way)
+        if (!sit.walk(p, going, dt)) return;
+        const to = going; going = null; p.lead(null); settle(p, to); x0 = x; z0 = z; left = Infinity; face = to.h; p.settled = true; p.setPose(g.pose); ctx.sound?.play?.('sit', x, p.position.y, z); return;
+      }
       if (left <= 0 || up() || p.pushing || p.speed > GESTURE.still || !can() || Math.abs(x - x0) + Math.abs(z - z0) > GESTURE.moved || p.character?.poseName !== g.pose) { stop(); return; }
-      if (face === face) { const d = wrap(face - p.yaw); if (Math.abs(d) < 0.02) face = NaN; else p.yaw += d * (1 - Math.exp(-GESTURE.turn * dt)); }
+      if (face === face) { const d = wrap(face - p.yaw); if (Math.abs(d) < 0.02) { p.yaw = face; face = NaN; } else p.yaw += d * (1 - Math.exp(-GESTURE.turn * dt)); }
       if (g.id === 'clap') { const b = Math.floor((p.character.idleTime - 0.375) / 0.5); if (b !== beat) { if (beat) ctx.sound?.play?.('applause-one', x, p.position.y + 1.2, z); beat = b; } } // (each time the hands meet: poseClap)
     },
   };

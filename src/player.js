@@ -460,6 +460,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     stillX = pos.x; stillZ = pos.z; turns = 0;
     return true;
   }
+  let led = null, settled = false; // { x, z } m/s: somebody else walks him; he sits (src/gestures.js): nobody pushes him, and he does not turn with the view
   function updateMovement(dt) {
     // wish direction from the keys, relative to where the camera looks; a stick pushed a little way walks slower
     const ix = sideways(), iz = forth();
@@ -474,6 +475,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       wantZ = (-c * iz - s * ix) * n * speed;
     }
     if (indoors?.wish) { wantX = indoors.wish.x; wantZ = indoors.wish.z; } // a tram's door lets him in or out
+    if (led) { wantX = led.x; wantZ = led.z; } // the last steps to a seat (src/sit.js)
     // accelerate toward it
     const dvx = wantX - vel.x, dvz = wantZ - vel.y;
     const dv = Math.hypot(dvx, dvz);
@@ -496,7 +498,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     }
     // face the direction of travel
     const yaw0 = yaw; motion.back = false;
-    if (own()) { // the body stands as he looks, and goes sideways and backwards
+    if (own() && !settled) { // the body stands as he looks, and goes sideways and backwards
       yaw = wrapAngle(yaw + wrapAngle(lookYaw - yaw) * damp(TURN_RATE, dt)); motion.back = -vel.x * Math.sin(yaw) - vel.y * Math.cos(yaw) < -0.1;
     } else if (vel.lengthSq() > 0.09) {
       const target = Math.atan2(-vel.x, -vel.y);
@@ -588,15 +590,15 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   const bodyScale = () => (character ? character.height / REFERENCE_HEIGHT : 1);
   const ease = (u) => u * u * (3 - 2 * u);
   function setHint(text) {
-    if (text === hintShown || !hintEl) return;
-    hintShown = text;
+    if (text === hintShown) return;
+    hintShown = text; if (!hintEl) return;
     hintEl.hidden = !text;
     if (text) hintText.textContent = text;
   }
 
   /** The parked bike within reach, or -1. */
   function nearestBike() {
-    if (!bikes || !character || indoors) return -1;
+    if (!bikes || !character || indoors || settled) return -1; // (who sits gets up first)
     const L = bikes.list;
     let best = -1, bd = BIKE_REACH * BIKE_REACH;
     for (let k = 0; k < L.length; k++) {
@@ -814,15 +816,17 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   const offers = []; let bothE = '', bothF = '', both = '';
   function hintOffered() {
     let e = '', f = '', de = Infinity, df = Infinity;
-    for (let i = 0; i < offers.length; i++) { const o = offers[i], far = o.distance ?? 0, own = o.key === KEY_FLY; if (far >= (own ? df : de)) continue; const h = o.hint; if (h) { if (own) { f = h; df = far; } else { e = h; de = far; } } }
+    let last = null;
+    for (let i = 0; i < offers.length; i++) { const o = offers[i]; if (o.last) { last = o; continue; } const far = o.distance ?? 0, own = o.key === KEY_FLY; if (far >= (own ? df : de)) continue; const h = o.hint; if (h) { if (own) { f = h; df = far; } else { e = h; de = far; } } }
     if (!e && f) { const near = nearestBike(); if (near >= 0) { e = paceAt(near).electric ? HINT_ON_ELECTRIC : HINT_ON; de = 0; } }
+    if (!e && !f && last && nearestBike() < 0) return last.hint;
     if (!e || !f) return e || f;
     if (e !== bothE || f !== bothF) { bothE = e; bothF = f; both = /^E · [^·]+$/.test(e) ? `${e} · ${f}` : de <= df ? e : f; } // each has a key of its own: both can be said
     return both;
   }
   /** Does anybody take the key just pressed? The nearest first; those without a hint may still know what it is for (a lift). */
   function taken(key) {
-    offers.sort((a, b) => (a.hint ? 0 : 1) - (b.hint ? 0 : 1) || (a.distance ?? 0) - (b.distance ?? 0));
+    offers.sort((a, b) => (a.last ? 1 : 0) - (b.last ? 1 : 0) || (a.hint ? 0 : 1) - (b.hint ? 0 : 1) || (a.distance ?? 0) - (b.distance ?? 0));
     return offers.some((o) => (o.key ?? KEY_BIKE) === key && o.act());
   }
 
@@ -883,7 +887,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   const drop = new THREE.Vector3(); // the eyes of somebody who falls over, from where they usually are
   function eyeCamera(dt, snap) {
     const wheel = car?.on && !car.afoot, seat = wheel || fly || ride >= RIDE_MOUNT || (character && character.poseName !== 'auto'), k = snap ? 1 : damp(CAM_LOOK_RATE, dt), h = bodyScale();
-    if (wheel) lookYaw = yaw + clamp(wrapAngle(lookYaw - yaw), -EYES_TURN, EYES_TURN);
+    if (wheel || settled) lookYaw = yaw + clamp(wrapAngle(lookYaw - yaw), -EYES_TURN, EYES_TURN);
     camYaw += wrapAngle(lookYaw - camYaw) * k; camPitch += (lookPitch - camPitch) * k; gliding = 0; duck = 0; turning = 0;
     // where they are: in the pose he has; on foot over his feet, at an even height, whichever way the body leans
     if (character) character.eyeAt(eye).applyQuaternion(eyeRoot.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw)); else eye.set(0, EYE_HEIGHT * h, 0);
@@ -1152,7 +1156,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
      *  With `dt`: pushed out of another body, which moves at `speed`. No faster than both go together and a little more,
      *  so that who squeezes out between two parked cars does not jump. */
     displace(dx, dz, dt = 0, speed = 0) {
-      if (fly || car?.on || fall?.on || (ride !== RIDE_NONE && ride !== RIDE_ON)) return; // (getting on or off a bike is one movement, never pushed about)
+      if (fly || car?.on || fall?.on || settled || (ride !== RIDE_NONE && ride !== RIDE_ON)) return; // (getting on or off a bike is one movement, never pushed about)
       const d = Math.hypot(dx, dz), most = dt > 0 ? (vel.length() + speed + PUSH_EASE) * dt : d, k = d > most ? most / d : 1;
       if (pos.x === stillX && pos.z === stillZ && d < STILL) return; // (stands still in a gap with no room to spare: trembles())
       moveBy(dx * k, dz * k);
@@ -1162,6 +1166,10 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** fn(x, z, r) -> does a car or anybody stand there? (a bike is not rolled out into it) */
     setBodies(fn) { bodyAt = fn; },
     takeOff,
+    /** { x, z } m/s: he is walked that way, whatever the keys say; null: they steer again. */
+    lead(v) { led = v; },
+    /** He sits, on the ground or on a seat: nobody pushes him about, in his own eyes the body stays as it is when he looks round, and no bike is offered. */
+    get settled() { return settled; }, set settled(v) { settled = !!v; },
     /** A line at the foot of the screen for some seconds, outdoors. */
     note(text, s = 6) { note = text; noteT = s; },
     /** May F take off? (src/main.js: the development server; src/cheat.js) */
@@ -1171,7 +1179,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** Inside a building (src/interiors.js): what answers instead of the outdoors' collision; null: outdoors. */
     setIndoors(way) { indoors = way; },
     get indoors() { return !!indoors; },
-    /** { act(), hint, distance? }: is offered the E key before the bikes are. More than one may be: the nearest gets it. */
+    /** { act(), hint, distance? }: is offered the E key before the bikes are. More than one may be: the nearest gets it. `last`: only when nobody else has a word to say, a bike or a car neither. */
     setInteract(i) { if (i && !offers.includes(i)) offers.push(i); },
     /** What he stands in has moved (src/tram-ride.js): he is at (x, z) now, dy higher and turned by `turn`, camera and all. */
     carry(x, z, turn, dy) {

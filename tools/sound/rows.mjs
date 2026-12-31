@@ -8,7 +8,7 @@ export const ROWS = [
   ['Player', 'Steps on stairs', 'as on the floor they belong to; up on the toes, down heavier', 'step_tile step_fore', S, 'function underfoot'],
   ['Player', 'Shoes on a court', 'now and then when running in the gym', 'squeak', S, "E.hit('squeak'"],
   ['Player', 'Out of breath', 'after 13 s of running, until rested', 'breath', S, "E.hit('breath'"],
-  ['Player', 'Sitting down, getting up', 'in a trolley', 'sit', S, "E.hit('sit'"],
+  ['Player', 'Sitting down, getting up', 'in a trolley, on a bench, a wall, steps, the ground', 'sit', S, "E.hit('sit'"],
   ['Player', 'Jumping', '', '', 'src/player.js', "KEY_RISE = 'Space'", 'there is no jump in the game; Space is for flying'],
   ['Player', 'Changing the character', '', '', 'src/player.js', "KEY_NEXT_CHARACTER = 'KeyC'", 'nothing moves; the next step sounds as before'],
   ['Flying', 'Taking off', 'F, or Space twice', 'fly_up', S, "E.hit('fly_up'"],

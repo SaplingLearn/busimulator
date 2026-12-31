@@ -135,7 +135,7 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Player | Steps on stairs | as on the floor they belong to; up on the toes, down heavier | `step_tile` `step_fore` | `src/sound.js:117` | done |
 | Player | Shoes on a court | now and then when running in the gym | `squeak` | `src/sound.js:127` | done |
 | Player | Out of breath | after 13 s of running, until rested | `breath` | `src/sound.js:138` | done |
-| Player | Sitting down, getting up | in a trolley | `sit` | `src/sound.js:258` | done |
+| Player | Sitting down, getting up | in a trolley, on a bench, a wall, steps, the ground | `sit` | `src/sound.js:258` | done |
 | Player | Jumping |  | - | `src/player.js:160` | left out: there is no jump in the game; Space is for flying |
 | Player | Changing the character |  | - | `src/player.js:157` | left out: nothing moves; the next step sounds as before |
 | Flying | Taking off | F, or Space twice | `fly_up` | `src/sound.js:175` | done |
@@ -246,8 +246,8 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Funny | A turkey's gobble | asked for by name | `gobble` | `src/sound-rules.js:142` | done |
 | Encounters | Whatever is asked for by name | ctx.sound?.play(name, x, y, z) | `bark` `goose` `wings` `bird` `squirrel` `talk` `laugh` `cheer` `gift` `bike_bell` `whistle` `page` `car_bump` `splash` | `src/sound-rules.js:141` | done |
 | Encounters | Animals, voices and things of the encounters | their own names in WORDS; the lines on the card are babbled as all others | `cat_meow` `cat_purr` `hawk_cry` `bin_rattle` `cheeky` `squeak` `snore` `land_soft` `breath` `coo_huff` `gobble` `oooh` `yay` `syl_nose` `syl_whisper` `huff` `clank` `typing` `clapper` `rumble` | `src/sound-rules.js:145` | done |
-| Gestures | The player cheers; the first who answers | the cheer begins; somebody has turned round (once a minute a line on the card instead, which is babbled) | `yay` | `src/gestures.js:71` | done |
-| Gestures | Clapping | each time the hands meet | `clapper` | `src/gestures.js:129` | done |
+| Gestures | The player cheers; the first who answers | the cheer begins; somebody has turned round (once a minute a line on the card instead, which is babbled) | `yay` | `src/gestures.js:77` | done |
+| Gestures | Clapping | each time the hands meet | `clapper` | `src/gestures.js:155` | done |
 | Menu | Buttons | once the player has been in | `ui_click` | `src/sound.js:53` | done |
 | Menu | Before the first Play | the music, from the first click or key on | - | `src/menu-music.js:4` | done |
 | Menu | The effects slider | a bird, to hear how loud | `bird` | `src/sound.js:50` | done |
