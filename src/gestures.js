@@ -24,7 +24,7 @@ export const GESTURE = {
   still: 0.4, moved: 0.3,     // m/s, m: faster, or pushed so far aside, and it is over
   turn: 7,                    // 1/s: how soon the player faces whoever is greeted
   view: 2.2, mid: 0.6,        // rad: the view farther round than this looks at the player's face; what lies in the middle of the picture
-  arm: 0.73,                  // rad to the right of the chest points the arm (posePoint)
+  arm: 0.52,                  // rad the body turns left of what is pointed at: the arm goes 0.73 to the right (posePoint), and a little of it is to be seen past the head
   seat: 0.2, reach: 0.35, legs: 0.7, // m: the middle of who sits is so far behind the feet; as far to each side the ground is looked at, and so far ahead and behind
   back: 0.25, body: 0.3,      // m: there must be so much room behind
   slope: 0.14, bump: 0.035,   // it may rise so much (8 degrees), and be so uneven, m
