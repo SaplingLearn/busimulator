@@ -2895,8 +2895,7 @@ export function createCharacter(look = LOOKS[0]) {
     const rollTarget = riding ? clamp(Math.atan(lat / 9.81), -0.5, 0.5) : clamp(lat * LEAN_PER_LATERAL, -MAX_LEAN_TURN, MAX_LEAN_TURN);
     if (riding && motion.lean != null) roll = motion.lean; // the bike's own lean, so the two never part
     else roll += (rollTarget - roll) * k;
-    if (felled) { pitch *= 1 - Math.min(1, motion.felledBy); roll *= 1 - Math.min(1, motion.felledBy); }
-    object.rotation.set(pitch, 0, roll);
+    const up = felled ? 1 - Math.min(1, motion.felledBy) : 1; object.rotation.set(pitch * up, 0, roll * up);
     object.position.y = riding ? 0 : Math.abs(Math.sin(roll)) * LEAN_FOOT_SIDE + Math.abs(Math.sin(pitch)) * LEAN_FOOT_FRONT;
     object.scale.setScalar(h);
   }

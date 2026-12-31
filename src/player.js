@@ -237,12 +237,12 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   const typingIn = (el) => !!el && (el.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? '') && el.type !== 'radio')); // (the start menu's choices are radio buttons)
 
   function onKeyDown(e) {
+    if (fall?.on && !typingIn(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) { if (e.code.startsWith('Arrow')) e.preventDefault(); if (!e.repeat) { fall.key(); if (GAME_KEYS.has(e.code)) keys.add(e.code); } return; } // he lies there: any key gets him up
     const wheel = !!car?.on;         // at the wheel of a car: some keys mean something else
     if (!GAME_KEYS.has(e.code) && !(wheel && car.keys.has(e.code)) && !(canFly && (e.code === KEY_FLY || e.code === KEY_RISE)) && e.code !== KEY_NEXT_CHARACTER && e.code !== KEY_BIKE && e.code !== KEY_BELL) return;
     // Leave the keyboard alone when it is being used for something else: typing in a field, or a
     // browser shortcut (Ctrl+W, Cmd+S, Alt+Left ...).
     if (typingIn(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (fall?.on) { if (!e.repeat) { fall.key(); if (e.code.startsWith('Arrow')) e.preventDefault(); if (GAME_KEYS.has(e.code)) keys.add(e.code); } return; } // he lies there: any key gets him up
     if (e.code === KEY_NEXT_CHARACTER) { if (!e.repeat) nextCharacter(); return; }
     // E: a door or a lift first (src/interiors.js), then the bikes; nothing of it in the air
     if (e.code === KEY_BIKE && wheel) { if (!e.repeat) { keys.add(e.code); car.press(); } return; }
@@ -526,7 +526,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const i = CHARACTER_NAMES.indexOf(wantedName ?? characterName ?? DEFAULT_CHARACTER);
     return setCharacter(CHARACTER_NAMES[(i + (by < 0 ? CHARACTER_NAMES.length - 1 : 1)) % CHARACTER_NAMES.length]);
   }
-  const motion = { speed: 0, turnRate: 0, quick: 1, mount: 1, pedal: 1, crank: null, lean: null, steer: 0, air: false, airLean: 0, airUp: 0, airBank: 0, airFast: false, felled: null, felledBy: 0 }; // (felled: src/falls.js)
+  const motion = { speed: 0, turnRate: 0, quick: 1, mount: 1, pedal: 1, crank: null, lean: null, steer: 0, air: false, airLean: 0, airUp: 0, airBank: 0, airFast: false };
   function updateCharacter(dt) {
     motion.speed = vel.length(); motion.turnRate = turnRate;
     motion.quick = WALK_QUICK + (RUN_QUICK - WALK_QUICK) * clamp((motion.speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED), 0, 1);
@@ -1030,6 +1030,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     get car() { return car?.on ? car : null; },
     /** make(inner) -> what src/player.js asks of src/falls.js. */
     setFall(make) {
+      motion.felled = null; motion.felledBy = 0;
       fall = make({ pos, vel, flyVel, motion, dropBike: dropped, slow(k) { bSpeed *= k; }, get character() { return character; }, get riding() { return ride === RIDE_ON; }, get indoors() { return indoors; }, get yaw() { return yaw; }, set yaw(v) { turnRate = 0; yaw = wrapAngle(v); object.rotation.y = yaw; } });
     },
     /** Does he lie on the ground just now, or stagger? */
