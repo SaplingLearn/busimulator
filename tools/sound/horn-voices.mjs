@@ -6,7 +6,7 @@
 //   tuneOf(body) -> { x, text }          pressed twice: a few bars of an old tune (horn-tunes.mjs) on the same horn
 //
 // Small cars have locomotives' horns, large ones what small cars had a lifetime ago (owner, 31 December 2026). The Clomper's and the Dollop's is the game's own.
-import { SR, add, buf, low, peakOf, rng, rmsOf, room, shape } from './dsp.mjs';
+import { SR, TAU, add, buf, low, peakOf, rng, rmsOf, room, shape } from './dsp.mjs';
 import { EFFECTS } from './effects.mjs';
 import { take } from './takes.mjs';
 import { TUNES, play } from './horn-tunes.mjs';
@@ -39,11 +39,11 @@ export const HORNS2 = {
   pickupA: { own: 1, tune: 'cucaracha', text: 'the big train horn' },
   hatchB2: { of: 'p5', st: 7, tune: 'haircut', text: 'a real locomotive’s five chimes, shrunk to its size' },
   hatchA: { of: 'k5la', st: 5, tune: 'toreador', text: 'a real locomotive horn, five chimes, a little higher' },
-  suvD: { of: 's5t', st: 6, tune: 'hornpipe', on: 'whistle', text: 'a real locomotive horn, lifted up' },
+  suvD: { of: 's5t', st: 6, tune: 'susanna', on: 'whistle', text: 'a real locomotive horn, lifted up' },
   wagon: { of: 'm5', st: 3, tune: 'doodah', text: 'an old locomotive’s five brass chimes' },
   sedanA: { of: 's3l', st: 2, tune: 'funeral', text: 'three real locomotive chimes' },
   sedanA2: { of: 'pm920', st: 5, tune: 'races', text: 'a sharp, bright locomotive horn' },
-  sedanE: { of: 'k5la', st: 8, tune: 'tarantella', text: 'a locomotive horn for a very small locomotive' },
+  sedanE: { of: 'k5la', st: 8, tune: 'peddler', text: 'a locomotive horn for a very small locomotive' },
   sedanB: { of: 'p5', st: 2, tune: 'joy', text: 'a locomotive’s five chimes, nearly full size' },
   suvA: { of: 's3l', st: 5, tune: 'bridge', text: 'three locomotive chimes, a bit higher' },
   suvA2: { of: 'm5', st: 6, tune: 'tell', text: 'an old locomotive’s brass chimes, excited' },
@@ -76,12 +76,35 @@ export function hornOf(body) {
   const H = HORNS2[body], r = rng(seedOf(body)); if (H.own) return { x: even(own()), held: true, text: H.text }; if (H.once) return { x: even(tail(note(body, r), 0.002, 0.05)), held: false, text: H.text }; if (H.raw) return { x: even(tail(take(H.of), 0.002, 0.03)), held: false, text: H.text };
   return { x: even(tail(held(note(body, r), HOLD, r), 0.003, 0.2)), held: true, text: H.text };
 }
-/** One horn that has a single note plays in three voices; one that is a chord already is moved as a whole. */
-const SINGLE = { alfa: -5, ball: -5, whistle: 0, air: -2, fiesta: -7 };
+// ---- tunes: every note is one single chime of a real horn, bent to exactly the pitch the song has there ------------------------------------------------
+/** The notes that sound in each recording (Hz). Two or more: they are taken apart. */
+const CHIMES = { k5la: [321, 424, 522, 644], p5: [267, 314, 427, 519], m5: [285, 333, 388, 463], s3l: [262, 320, 525], s5t: [265, 324, 380, 455], pm920: [302, 422, 514], maxima: [354, 450], alfa: [401, 500], oldpair: [316, 379, 442], air: [314], fiesta: [492], ball: [790], whistle: [1568] };
+function fft(re, im, back) {
+  const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let len = 2; len <= n; len <<= 1) { const a = ((back ? 1 : -1) * TAU) / len, H = len >> 1, c = new Float64Array(H), s = new Float64Array(H); for (let k = 0; k < H; k++) { c[k] = Math.cos(a * k); s[k] = Math.sin(a * k); } for (let i = 0; i < n; i += len) for (let k = 0; k < H; k++) { const p = i + k, q = p + H, x = re[q] * c[k] - im[q] * s[k], y = re[q] * s[k] + im[q] * c[k]; re[q] = re[p] - x; im[q] = im[p] - y; re[p] += x; im[p] += y; } }
+  if (back) for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
+}
+const spectrum = (x) => { let n = 1024; while (n < x.length + 4000) n <<= 1; const re = new Float64Array(n), im = new Float64Array(n); re.set(x); fft(re, im); return [re, im, n]; }, kept = new Map();
+/** One chime of a recording by itself, held perfectly level: { x, f }. */
+function chime(name, f0) {
+  const id = `${name} ${f0}`; if (kept.has(id)) return kept.get(id); const all = CHIMES[name], wide = name === 'ball' ? 0.09 : name === 'whistle' ? 0.06 : 0.02; let x = take(name); const a0 = steady(x); x = x.slice(Math.round(a0[0] * x.length * 0.8), Math.round(a0[1] * x.length)); const [re, im, n] = spectrum(x), r2 = new Float64Array(n), i2 = new Float64Array(n);
+  let top = f0, best = 0; for (let k = Math.round((f0 * (1 - wide) * n) / SR); k < (f0 * (1 + wide) * n) / SR; k++) { const e = re[k] ** 2 + im[k] ** 2; if (e > best) { best = e; top = (k * SR) / n; } } f0 = top;
+  if (all.length > 1) for (let k = 1; k < n / 2; k++) { const q = (k * SR) / n, h = Math.max(1, Math.round(q / f0)), d = Math.abs(q - h * f0); let g = 0.012 + Math.exp(-((d / Math.max(9, h * f0 * 0.011)) ** 4)); for (const o of all) if (Math.abs(o / f0 - 1) > 0.05) { const j = Math.max(1, Math.round(q / o)); if (Math.abs(q - j * o) < d) g *= 0.12; } if (q < f0 * 0.8) g = 0; re[k] *= g; im[k] *= g; re[n - k] *= g; im[n - k] *= g; }
+  // how its pitch wavers: the turning of its first tone
+  for (let k = 1; k < n / 2; k++) { const d = Math.abs((k * SR) / n / f0 - 1) / wide; if (d < 1.6) { const g = 2 * Math.exp(-(d ** 4)); r2[k] = re[k] * g; i2[k] = im[k] * g; } } fft(r2, i2, true); if (all.length > 1) { fft(re, im, true); x = Float32Array.from(re.subarray(0, x.length)); }
+  const H = 64, m = Math.floor(x.length / H) - 1, F = new Float64Array(m); for (let i = 0; i < m; i++) { let c = 0, s = 0; for (let j = i * H; j < (i + 1) * H; j++) { c += r2[j + 1] * r2[j] + i2[j + 1] * i2[j]; s += i2[j + 1] * r2[j] - r2[j + 1] * i2[j]; } F[i] = Math.min(f0 * (1 + wide * 1.5), Math.max(f0 * (1 - wide * 1.5), (Math.atan2(s, c) * SR) / TAU)); }
+  const W = 8, L = F.map((_, i) => { let a = 0, k = 0; for (let j = Math.max(0, i - W); j <= Math.min(m - 1, i + W); j++) { a += F[j]; k++; } return a / k; }), out = []; for (let p = 1; p < x.length - 3;) { const i = p | 0, u = p - i; out.push(x[i] + (x[i + 1] - x[i]) * u); p += f0 / L[Math.min(m - 1, (p / H) | 0)]; }
+  const y = Float32Array.from(out), v = { x: y, f: f0 }; const e = rmsOf(y); for (let i = 0; i < y.length; i++) y[i] *= 0.2 / e; kept.set(id, v); return v;
+}
+const hz = (m) => 440 * 2 ** ((m - 69) / 12);
+/** What the notes are played on where the car's own horn is no recording of single chimes, and how high each car sings: the MIDI note its melody lies round. */
+const PLAYS = { hatchB: 'k5la', pickupA: 'k5la', stepvan: 'oldpair' }, HIGH = { hatchB: 77, hatchB2: 77, hatchA: 76, sedanE: 77, suvD: 91, minivan: 76, bus: 64, articR: 69, boxtruck: 66, stepvan: 65 };
+export function tuneNotes(body) { const H = HORNS2[body], N0 = play(H.tune), mid = (Math.min(...N0.map((n) => n[2])) + Math.max(...N0.map((n) => n[2]))) / 2; return play(H.tune, Math.round(((HIGH[body] ?? 71) - mid) / 12)); }
 export function tuneOf(body) {
   const H = HORNS2[body], r = rng(seedOf(body) + 1); if (H.on === 'saucer') return { x: even(tail(take('saucer'), 0.05, 0.6)), text: 'a flying saucer' };
-  const from = H.on ?? H.of, single = H.on || H.chord, x = single ? bend(take(from), T(SINGLE[from] ?? 0)) : note(body, r), N = play(H.tune), end = N.at(-1)[0] + N.at(-1)[1], y = buf(end * (H.canon ? 1.6 : 1) + 0.6), made = new Map();
-  const at = (st) => made.get(st) ?? made.set(st, held(bend(x, T(st)), 2.6, r, true)).get(st);
-  const sing = (when, lift, g) => { for (const [t, d, st, under] of N) { const len = Math.max(0.07, d * 0.93), v = single ? [0, ...under.map((u) => -u)] : [0]; v.forEach((u, i) => { const p = at(st + u + lift).slice(0, Math.round(len * SR)); add(y, tail(p, 0.004, Math.min(0.045, len * 0.3)), when + t + (i ? r() * 0.006 : 0), g * (i ? 0.62 : 1)); }); } };
-  sing(0, 0, 1); if (H.canon) sing(end * 0.55, 4, 0.8); return { x: even(room(y, 0.35, 0.12)), text: `${TUNES[H.tune].text}${H.on === 'whistle' ? ', whistled' : ''}` };
+  const from = H.on ?? PLAYS[body] ?? H.of, all = CHIMES[from], N = tuneNotes(body), end = N.at(-1)[0] + N.at(-1)[1], y = buf(end * (H.canon ? 1.7 : 1) + 0.6), made = new Map();
+  const at = (m) => { if (!made.has(m)) { const f = hz(m), near = all.reduce((a, b) => (Math.abs(Math.log(b / f)) < Math.abs(Math.log(a / f)) ? b : a)), c = chime(from, near), x = bend(c.x, f / c.f), [a, b] = steady(x); made.set(m, hold(x, 2.8, r, a, b)); } return made.get(m); };
+  const one = (when, len, m, g) => add(y, tail(at(m).slice(0, Math.round(len * SR)), 0.006, Math.min(0.05, len * 0.3)), when, g);
+  const sing = (when, chords) => { for (const [t, d, m, low] of N) { const len = Math.max(0.075, d * 0.94); one(when + t, len, m, 1); if (chords) low.forEach((v, i) => one(when + t + 0.002 + r() * 0.005, len, v, i ? 0.34 : 0.4)); } };
+  sing(0, true); if (H.canon) sing(8 * 60 / TUNES[H.tune].bpm, false); return { x: even(room(y, 0.3, 0.1)), text: `${TUNES[H.tune].text}${H.on === 'whistle' ? ', whistled' : ''}` };
 }

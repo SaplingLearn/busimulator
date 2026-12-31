@@ -27,7 +27,7 @@ export const TAKES = {
   diesel: [FS(448217, 'Evilmikie', 'VW diesel engine'), 15.5, 47.4, 'highpass=f=30'], eight: [FS(651534, 'overmedium', 'V8 engine rev'), 2.4, 7.2, 'highpass=f=30'], coach: [FS(438082, 'craigsmith', 'Old bus, complete sequence'), 17.2, 46, 'highpass=f=30,bandreject=f=60:width_type=h:w=4'],
   // an engine being started
   startcar: [FS(433584, 'jackthemurray', 'Car starting and accelerating'), 1.25, 3.9, 'highpass=f=40,bass=g=-15:f=170:w=0.6,treble=g=9:f=900:w=0.6'], starthonda: [FS(487553, 'thepodcastdoctor', 'Honda engine start and rev'), 1.05, 3.4, 'highpass=f=30'], starttruck: [FS(453630, 'kyles', 'Truck, Mack diesel semi engine, start'), 0.65, 3.4, 'highpass=f=30'],
-  saucer: [FS(865652, 'IENBA', 'UFO flying'), 0.3, 5.6], whistle: [VC('ocarina_G5_sustain0', 'Small ocarina, G5'), 0, 3],
+  saucer: [FS(865652, 'IENBA', 'UFO flying'), 0.3, 5.6], whistle: [VC('ocarina_G5_sustain0', 'Small ocarina, G5 (sounds an octave higher)'), 0, 3],
 };
 const DIR = `${import.meta.dirname}/takes/`, kept = new Map();
 export function take(name) {

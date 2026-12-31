@@ -41,13 +41,13 @@ textarea{width:100%;min-height:96px;font:inherit;font-size:16px;color:inherit;ba
 #out{white-space:pre-wrap;font-size:14px;margin-top:14px}
 @media(max-width:560px){#stage{height:300px}#gauge{gap:10px}#mph{min-width:3.6em}#gear{min-width:5.4em}.nav{top:52%}}
 </style></head><body>
-<header class="w top"><div><h1>Car sound garage</h1><p>Every horn is a real recording now. Press E once for the horn, twice for the tune. Engines and tyres are still the old ones; recorded ones come next. Click the page once so the keys work.</p></div><button id="tour">Play a whole drive</button></header>
+<header class="w top"><div><h1>Car sound garage</h1><p>Engines, tyres and horns are all real recordings now. Hold W to drive. Press E once for the horn, twice for the tune. Click the page once so the keys work.</p></div><button id="tour">Play a whole drive</button></header>
 <section id="stage"><div class="w"><div id="who"><h2 id="name"></h2><p id="line"></p></div></div><div id="shade"></div><img id="car" alt=""><div id="dash"></div><button class="nav" id="prev" aria-label="Car before">‹</button><button class="nav" id="next" aria-label="Next car">›</button></section>
 <main class="w">
 <div id="gauge"><div id="mph">0 <small>mph</small></div><div id="bar"><div id="fill"></div></div><div id="gear">Off</div></div>
 <div class="deck">
 <section><h2>Engine</h2><p id="eng"></p><div class="row"><button id="key"><kbd>R</kbd>Start</button><button id="gas"><kbd>W</kbd>Hold to drive</button></div></section>
-<section><h2>Tyres</h2><p>Get up to speed first, then hold one. Flooring it from standing chirps too.</p><div class="row"><button id="slam"><kbd>Space</kbd>Slam the brakes</button><button id="turn"><kbd>D</kbd>Tight corner</button><button id="brake"><kbd>S</kbd>Brake gently</button></div></section>
+<section><h2>Tyres</h2><p><span id="tyr"></span> Get up to speed first, then hold one.</p><div class="row"><button id="slam"><kbd>Space</kbd>Slam the brakes</button><button id="turn"><kbd>D</kbd>Tight corner</button><button id="brake"><kbd>S</kbd>Brake gently</button></div></section>
 <section><h2>Horns</h2><p id="hrn"></p><div class="row"><button id="horn"><kbd>E</kbd>Horn</button><button id="funny"><kbd>E E</kbd><span id="tune">The tune</span></button></div></section>
 <section><h2>Bikes</h2><p>The same two on every bike: R once and R twice in the game.</p><div class="row"><button id="bell">Bell</button><button id="ahooga">Ahooga</button></div></section>
 </div></main>
@@ -61,16 +61,17 @@ textarea{width:100%;min-height:96px;font:inherit;font-size:16px;color:inherit;ba
 <script src="voice.js"></script>
 <script src="cars.js"></script>
 <script>
-{ const $=(i)=>document.getElementById(i),KEY='car-sounds-2'; let save={}; try{save=JSON.parse(localStorage.getItem(KEY))??{}}catch{} const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch{}};
+{ const $=(i)=>document.getElementById(i),KEY='car-sounds-3'; let save={}; try{save=JSON.parse(localStorage.getItem(KEY))??{}}catch{} const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch{}};
 const pickOf=(c)=>({horn:'keep',funny:'keep',note:'',...save[c.id],engine:save[c.id]?.engine==='redo'?'redo':'keep'});
 let at=Math.max(0,CARS.findIndex(c=>c.id===save.at)),on=false,v=0,shift=0,A=null,node=null,out=null,send=null,echo=null,playing=null,tour=null; const held=new Set(),buffers=new Map(); let motor=createMotor(),pace=carPace(CARS[at].id);
+const RATE=32000,recs=(async()=>{const T=await(await fetch('rec/tracks.json')).json(),O=new OfflineAudioContext(1,8,RATE),B={};await Promise.all(RECS.map(async(n)=>{const b=await O.decodeAudioData(await(await fetch(`rec/${n}.mp3`)).arrayBuffer());B[n]={x:b.getChannelData(0).slice(),sr:RATE,...(T[n]??{})}}));return B})(); recs.catch(()=>{});
 // ---- sound: made in an audio thread where the browser lets us, else here
 async function wake(){ if(A){ if(A.state!=='running')A.resume(); return } A=new AudioContext(); const all=A.createDynamicsCompressor(); all.threshold.value=-8; all.ratio.value=8; all.connect(A.destination); out=A.createGain(); out.gain.value=.95; out.connect(all);
  echo=A.createGain(); echo.gain.value=.2; for(const [s,g] of [[.11,.5],[.19,.32],[.31,.2]]){const d=A.createDelay(1),l=A.createBiquadFilter(),q=A.createGain();d.delayTime.value=s;l.frequency.value=2200;q.gain.value=g;echo.connect(d).connect(l).connect(q).connect(out)}
- const src=`${makeCarVoice};registerProcessor('car',class extends AudioWorkletProcessor{constructor(){super();this.V=null;this.old=null;this.port.onmessage=({data:d})=>{if(d.spec){this.old=this.V;this.fade=1;this.V=makeCarVoice(sampleRate,d.spec,d.seed);if(d.on)this.V.start()}else if(d.key!==undefined)this.V?.[d.key?'start':'stop']();else this.V?.set(d)};this.b=new Float32Array(128)}process(i,[[o]]){this.V?.fill(o);if(this.old){this.old.fill(this.b);for(let k=0;k<128;k++){this.fade-=.0004;o[k]=o[k]*(1-Math.max(0,this.fade))+this.b[k]*Math.max(0,this.fade)}if(this.fade<=0)this.old=null}return true}})`;
+ const src=`${makeCarVoice};registerProcessor('car',class extends AudioWorkletProcessor{constructor(){super();this.V=null;this.old=null;this.port.onmessage=({data:d})=>{if(d.bank)this.B=d.bank;else if(d.spec){this.old=this.V;this.fade=1;this.V=makeCarVoice(sampleRate,d.spec,d.seed,this.B);if(d.on)this.V.start()}else if(d.key!==undefined)this.V?.[d.key?'start':'stop']();else this.V?.set(d)};this.b=new Float32Array(128)}process(i,[[o]]){this.V?.fill(o);if(this.old){this.old.fill(this.b);for(let k=0;k<128;k++){this.fade-=.0004;o[k]=o[k]*(1-Math.max(0,this.fade))+this.b[k]*Math.max(0,this.fade)}if(this.fade<=0)this.old=null}return true}})`;
  try{const u=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));await A.audioWorklet.addModule(u);node=new AudioWorkletNode(A,'car',{numberOfInputs:0,outputChannelCount:[1]});send=(d)=>node.port.postMessage(d)}
- catch{let V=null;node=A.createScriptProcessor(1024,0,1);node.onaudioprocess=(e)=>{const o=e.outputBuffer.getChannelData(0);V?V.fill(o):o.fill(0)};send=(d)=>{if(d.spec){V=makeCarVoice(A.sampleRate,d.spec,d.seed);if(d.on)V.start()}else if(d.key!==undefined)V?.[d.key?'start':'stop']();else V?.set(d)}}
- node.connect(out); spec() }
+ catch{let V=null,B={};node=A.createScriptProcessor(1024,0,1);node.onaudioprocess=(e)=>{const o=e.outputBuffer.getChannelData(0);V?V.fill(o):o.fill(0)};send=(d)=>{if(d.bank)B=d.bank;else if(d.spec){V=makeCarVoice(A.sampleRate,d.spec,d.seed,B);if(d.on)V.start()}else if(d.key!==undefined)V?.[d.key?'start':'stop']();else V?.set(d)}}
+ node.connect(out); try{send({bank:await recs})}catch{$('eng').textContent='The engine recordings did not load. Reload the page.'} since=performance.now(); spec() }
 const spec=()=>send?.({spec:CARS[at].engine,seed:at*7+1,on});
 async function clip(n){ if(buffers.has(n))return buffers.get(n); const r=await fetch(`horns/${n}.mp3`),b=await A.decodeAudioData(await r.arrayBuffer()); buffers.set(n,b); return b }
 function hush(t=.07){ if(!playing)return; const p=playing; playing=null; p.g.gain.setTargetAtTime(0,A.currentTime,t/2); p.s.stop(A.currentTime+t*4) }
@@ -96,14 +97,14 @@ $('tour').onclick=async()=>{ if(tour){tour=null;drop();$('tour').textContent='Pl
 let last=performance.now(),road=0,lean=0; const spd=(x)=>Math.round(x*2.23694);
 function frame(t){ requestAnimationFrame(frame); let dt=Math.min(.06,(t-last)/1000); last=t;
  if(tour){ tour.t+=dt; tour.self=true; PLAN.forEach(([s,b,l],i)=>{ const a=tour?.t>=s,z=tour?.t>=s+l; if(a&&!z&&!tour.done.has(i)){tour.done.add(i);press(b)} if(z&&tour.done.has(i)&&!tour.done.has(i+.5)){tour.done.add(i+.5);lift(b)} }); tour.self=false; if(tour.t>19.5){tour=null} $('tour').textContent=tour?'Stop the drive':'Play a whole drive' }
- let slip=0,side=0,spin=0; const ready=on&&performance.now()-since>850;
+ let slip=0,side=0,spin=0; const ready=on&&performance.now()-since>1150;
  for(let left=dt;left>1e-4;left-=.01){ const d=Math.min(.01,left); if(held.has('slam')&&v>0){v=Math.max(0,v-9.2*d);motor.idle(d,v);slip=v>.4?1:0} else if(held.has('brake')&&v>0){v=Math.max(0,v-4.2*d);motor.idle(d,v)} else if(ready&&held.has('gas')){if(v<4.5)spin=.85;v=motor.step(d,v,true,true,0)} else v=on?motor.step(d,v,false,false,0):Math.max(0,v-1.4*d) }
  if(v<.05&&!held.has('gas'))v=0; if(held.has('turn')){side=Math.min(1,Math.max(0,(v-6)/7));v=Math.max(0,v-side*2.4*dt)}
  send?.({revs:motor.revs*(CARS[at].engine.idle??26)/26,load:on?motor.load:0,v,slip,side,spin});
  road=(road+v*dt*34)%160; $('dash').style.backgroundPositionX=road+'px'; lean+=(((slip?-1.6:0)+(spin&&held.has('gas')?1.1:0))-lean)*Math.min(1,dt*9); $('car').style.transform=`translateX(-50%) rotate(${lean}deg) translateY(${v>1&&!calm?Math.sin(t/70)*Math.min(1.2,v*.05):0}px) skewX(${side*2.5}deg)`;
  $('mph').firstChild.data=spd(v)+' '; $('fill').style.transform=`scaleX(${!on?0:Math.min(1,motor.revs/125)})`; $('gear').textContent=!on?'Off':v<.1?'Idling':`Gear ${motor.gear+1}` }
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
-function engine(){ $('eng').textContent=CARS[at].engineText; spec() }
+function engine(){ $('eng').textContent=CARS[at].engineText; $('tyr').textContent=CARS[at].tyreText; spec() }
 function picks(){ const c=CARS[at],p=pickOf(c); document.querySelectorAll('#pick [data-k]').forEach(r=>r.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',p[r.dataset.k]===b.dataset.v))); if(document.activeElement!==$('note'))$('note').value=p.note; const n=CARS.filter(c=>save[c.id]).length; $('count').textContent=n?`You have changed or noted ${n}. The rest stay as I suggest.`:'Each one already has my suggestion. Change only what you want different.'; document.querySelectorAll('#list button').forEach((b,i)=>{b.classList.toggle('on',i===at);const q=pickOf(CARS[i]);b.lastChild.textContent=({fuel:'Fuel',electric:'Electric',redo:'Redo engine'})[q.engine]+(save[CARS[i].id]?', yours':'')}) }
 function show(i){ hush(); at=(i+CARS.length)%CARS.length; save.at=CARS[at].id; keep(); const c=CARS[at]; pace=carPace(c.id); if(v<.1)motor.on(pace); $('name').textContent=c.full; $('line').textContent=c.line; $('n2').textContent=c.name; $('car').src=`cars/${c.id}.webp`; $('car').alt=c.full; $('hrn').textContent=c.hornText; $('tune').textContent=c.tune; engine(); picks(); if(A)for(const h of ['horn','funny'])clip(c[h]).catch(()=>{}) }
 $('prev').onclick=()=>show(at-1); $('next').onclick=()=>show(at+1);
