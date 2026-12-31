@@ -17,7 +17,7 @@
     <script>
       // The game's own address is /play. Whoever comes here with an old link to a place in it (?view=, ?inside=, ?hour= ...) goes on there.
       // Not what chat and social apps hang on to a link (utm_source, fbclid ...): that visitor has come for this page.
-      const known = /^(view|inside|room|floor|at|from|out|walk|open|door|lng|lat|x|z|yaw|pitch|eye|alt|hour|day|dayrate|t|seed|quality|pixels|fps|steady|shadows|occlusion|worker|beyond|interiors|insiders|wet|fog|snow|bench|debug|stats)$/;
+      const known = /^(view|inside|room|floor|at|from|spot|when|out|walk|open|door|lng|lat|x|z|yaw|pitch|eye|alt|hour|day|dayrate|t|seed|quality|pixels|fps|steady|shadows|occlusion|worker|beyond|interiors|insiders|wet|fog|snow|bench|debug|stats)$/;
       if ([...new URLSearchParams(location.search).keys()].some((k) => known.test(k))) location.replace('/play' + location.search + location.hash);
     </script>
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
@@ -133,43 +133,43 @@
         <section id="packards" aria-labelledby="packards-name">
           <div class="stop" aria-hidden="true"><i></i><span>7:30 am</span></div>
           <img src="/front/packards.webp" srcset="/front/packards-small.webp 960w, /front/packards.webp 1920w" sizes="(max-width: 700px) 100vw, 92vw" width="1920" height="1080" alt="A tram taking the bend at Packard's Corner in the early light" loading="lazy" />
-          <div class="band"><h2 id="packards-name">Packard's Corner</h2><a href="/play?from=packards&amp;at=morning">Start here</a></div>
+          <div class="band"><h2 id="packards-name">Packard's Corner</h2><a href="/packards">Start here</a></div>
           <div class="about"><p>The west end of the map. The avenue bends here, and the trams bend with it, a few feet from the cars.</p><div class="stamps" data-stamps="bend turf"></div></div>
         </section>
         <section id="babcock" aria-labelledby="babcock-name">
           <div class="stop" aria-hidden="true"><i></i><span>10:00 am</span></div>
           <img src="/front/babcock.webp" srcset="/front/babcock-small.webp 960w, /front/babcock.webp 1920w" sizes="(max-width: 700px) 100vw, 92vw" width="1920" height="1080" alt="Babcock Street in the morning, with the two tall dormitories" loading="lazy" />
-          <div class="band"><h2 id="babcock-name">Babcock Street</h2><a href="/play?from=babcock&amp;at=morning">Start here</a></div>
+          <div class="band"><h2 id="babcock-name">Babcock Street</h2><a href="/babcock">Start here</a></div>
           <div class="about"><p>The arena, the running track, and two tall dormitories whose shadows reach the other side of the street.</p><div class="stamps" data-stamps="track highrise passer arena"></div></div>
         </section>
         <section id="amory" aria-labelledby="amory-name">
           <div class="stop" aria-hidden="true"><i></i><span>noon</span></div>
           <img src="/front/amory.webp" srcset="/front/amory-small.webp 960w, /front/amory.webp 1920w" sizes="(max-width: 700px) 100vw, 92vw" width="1920" height="1080" alt="The old car showrooms on the avenue at noon" loading="lazy" />
-          <div class="band"><h2 id="amory-name">Amory Street</h2><a href="/play?from=amory&amp;at=midday">Start here</a></div>
+          <div class="band"><h2 id="amory-name">Amory Street</h2><a href="/amory">Start here</a></div>
           <div class="about"><p>Car showrooms from a hundred years ago, now full of paint and pianos. The bridge is a short walk on, with the boathouse below it.</p><div class="stamps" data-stamps="court columns theatre boathouse"></div></div>
         </section>
         <section id="bu-central" aria-labelledby="bu-central-name">
           <div class="stop" aria-hidden="true"><i></i><span>2:30 pm</span></div>
           <img src="/front/bu-central.webp" srcset="/front/bu-central-small.webp 960w, /front/bu-central.webp 1920w" sizes="(max-width: 700px) 100vw, 92vw" width="1920" height="1080" alt="The chapel and its plaza in the afternoon, with students at the tables" loading="lazy" />
-          <div class="band"><h2 id="bu-central-name">BU Central</h2><a href="/play?from=bu-central&amp;at=midday">Start here</a></div>
+          <div class="band"><h2 id="bu-central-name">BU Central</h2><a href="/bu-central">Start here</a></div>
           <div class="about"><p>The chapel, its plaza, and the arcades you can walk through. Behind them a lawn runs down to the river.</p><div class="stamps" data-stamps="chapel doves lawn lawtower"></div></div>
         </section>
         <section id="bu-east" aria-labelledby="bu-east-name">
           <div class="stop" aria-hidden="true"><i></i><span>5:30 pm</span></div>
           <img src="/front/bu-east.webp" srcset="/front/bu-east-small.webp 960w, /front/bu-east.webp 1920w" sizes="(max-width: 700px) 100vw, 92vw" width="1920" height="1080" alt="The tower that looks like a stack of books, in low sun" loading="lazy" />
-          <div class="band"><h2 id="bu-east-name">BU East</h2><a href="/play?from=bu-east&amp;at=evening">Start here</a></div>
+          <div class="band"><h2 id="bu-east-name">BU East</h2><a href="/bu-east">Start here</a></div>
           <div class="about"><p>A tower like a stack of books, three dormitory towers across the avenue, and the brick row houses of Bay State Road one street over.</p><div class="stamps" data-stamps="books towers castle globe"></div></div>
         </section>
         <section id="blandford" aria-labelledby="blandford-name">
           <div class="stop" aria-hidden="true"><i></i><span>6:45 pm</span></div>
           <img src="/front/blandford.webp" srcset="/front/blandford-small.webp 960w, /front/blandford.webp 1920w" sizes="(max-width: 700px) 100vw, 92vw" width="1920" height="1080" alt="The river from the landing at sunset" loading="lazy" />
-          <div class="band"><h2 id="blandford-name">Blandford Street</h2><a href="/play?from=blandford&amp;at=evening">Start here</a></div>
+          <div class="band"><h2 id="blandford-name">Blandford Street</h2><a href="/blandford">Start here</a></div>
           <div class="about"><p>The hall with the green dome, an old motor hotel with cars on its first floor, and a float on the river for the sunset.</p><div class="stamps" data-stamps="dome burst landing deck"></div></div>
         </section>
         <section id="kenmore" aria-labelledby="kenmore-name">
           <div class="stop" aria-hidden="true"><i></i><span>10:00 pm</span></div>
           <img src="/front/kenmore.webp" srcset="/front/kenmore-small.webp 960w, /front/kenmore.webp 1920w" sizes="(max-width: 700px) 100vw, 92vw" width="1920" height="1080" alt="Kenmore Square at night, with the lit glass canopy" loading="lazy" />
-          <div class="band"><h2 id="kenmore-name">Kenmore Square</h2><a href="/play?from=kenmore&amp;at=night">Start here</a></div>
+          <div class="band"><h2 id="kenmore-name">Kenmore Square</h2><a href="/kenmore">Start here</a></div>
           <div class="about"><p>The end of the line. Windows are lit, wet streets shine, and everybody waits for the bus under one glass roof.</p><div class="stamps" data-stamps="canopy"></div></div>
         </section>
       </div>

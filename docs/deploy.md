@@ -27,6 +27,13 @@ Two pages: `index.html` at `/` (the front page: pictures and a film from the gam
 (the game). An old link into the game (`/?view=...`, `/?inside=...`) goes on to `/play` by itself; what apps hang on to a link
 (`utm_source`, `fbclid`) does not. A wrong address answers 404 with `public/404.html`.
 
+Seven more addresses are the game too, one for each stop: `/packards`, `/babcock`, `/amory`, `/bu-central`, `/bu-east`, `/blandford`, `/kenmore`
+(`src/share-pages.js`). The build writes `play.html` once more for each as `dist/<stop>.html`, with its own title, description and link picture
+(`tools/vite-share.mjs`), because a chat reads those from the path alone. Cloudflare serves `kenmore.html` at `/kenmore`, as it does `play.html` at `/play`;
+nothing is set for it. So a file or folder in `public/` must not have the name of a stop. The link pictures (`public/share/`, `public/preview.jpg`; 1200 x 630,
+under 140 kB, the credits on them) are made by `python tools/make_previews.py` and committed. Apps keep a picture and its words for days: to see a new one, ask with
+the app's own checker, or hang `?1` on the link.
+
 By hand, signed in with `npx wrangler login`: `npm run deploy`. To try it in Cloudflare's own runtime: `npm run preview:cloudflare`.
 
 - `public/_headers`: names with a hash (`/assets`, `/world`) are asked for again each time as well (a 404 gets the same header, and in the seconds of a deploy a new page can meet one: kept for a day it locked a browser out); so is everything else, that is, asked for

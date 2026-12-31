@@ -3,15 +3,18 @@
 // as soon as it is. Then the campus itself shows behind the signs, from the place that is chosen, and the view goes slowly to
 // and fro round the player until he comes in.
 //
-//   const menu = createMenu(params)  at once; ?from=<stop> and ?at=<time of day> come from the front page (index.html)
+//   const menu = createMenu(params)  at once; ?from=<stop> and ?at=<time of day>, or the page itself says them (/kenmore: tools/vite-share.mjs); ?spot= is a link to a spot (src/here.js)
 //   menu.open({ player, collision, bodies, clock, quality, setQuality, moved, camera })   the player stands: the choices work from here on
+//   menu.land(here)                  the world is whole: the spot of a link is looked at once more, now with trees, cars, roads and heights
 //   menu.settled()                   the streets are full
 //   menu.update(dt)                  each picture; false: it is over, no need to ask again
 //   menu.leave()                     he plays: the view goes over to the usual one behind him
 //   menu.play({ openProgress, openMap })   the player is in: Tab, the button "Menu" and Esc (when the mouse is free) open it over the running game.
 //                                    Both open something that lies over the game and return it: { isOpen }
 import { lensRoom } from './character.js';
+import { readHour, readWhen } from './clock.js';
 import { toWorld } from './frame.js';
+import { readSpot, sendOn, stopNear } from './here.js';
 import { portrait } from './passport-portrait.js';
 import { STOPS } from './transit-data.js';
 
@@ -53,13 +56,17 @@ export function createMenu(params = new URLSearchParams()) {
   const $ = (id) => document.getElementById(id), all = (name) => [...document.getElementsByName(name)];
   const make = (tag, text = '', more = {}) => Object.assign(document.createElement(tag), { textContent: text }, more);
   const early = new Set(), act = { stop: null, graphics: null, time: null }; // chosen before anything could be done about it; what is done
-  const first = IDS.includes(params.get('from')) ? params.get('from') : FIRST;
+  const page = document.documentElement.dataset, given = readHour(params.get('hour')) ?? readWhen(params); let spot = readSpot(params), at = null; // of a link to a spot, and where one stands there
+  const first = [spot && stopNear(spot.x, spot.z), params.get('from'), page.startFrom].find((id) => IDS.includes(id)) ?? FIRST;
   for (const id of IDS) {
     const label = make('label');
     label.append(make('input', '', { type: 'radio', name: 'stop', value: id, checked: id === first }), make('span', NAMES[id]), make('p', LINE[id]));
     $('menu-stops').append(label);
   }
   const chosen = (name) => all(name).find((i) => i.checked)?.value;
+  const note = (text) => { all('stop').find((i) => i.value === first).parentNode.lastElementChild.textContent = text; }, forget = () => { if (spot) note(LINE[first]); spot = null; };
+  if (spot) note('The spot in your link, near this stop');
+  $('loading').addEventListener('send', sendOn);
   const explain = () => { $('menu-graphics').textContent = GRAPHICS[chosen('graphics')] ?? 'Picked for your computer once the campus is loaded.'; };
   const look = $('menu-look'), setLook = () => { if (player) player.lookSpeed = +look.value; };
   let player = null, sync = () => {};
@@ -67,8 +74,9 @@ export function createMenu(params = new URLSearchParams()) {
   look.oninput = () => { setLook(); try { localStorage.setItem(LOOK, look.value); } catch { /* private window */ } };
   for (const name in act) for (const input of all(name)) input.onchange = () => { if (name === 'graphics') explain(); if (act[name]) act[name](input.value); else early.add(name); };
   explain();
-  if (first !== FIRST) early.add('stop');
-  if (Object.hasOwn(TIMES, params.get('at'))) { for (const i of all('time')) i.checked = i.value === params.get('at'); early.add('time'); }
+  if (first !== FIRST || spot) early.add('stop');
+  const time = [params.get('at'), given === null ? page.startAt : null].find((t) => Object.hasOwn(TIMES, t));
+  if (time) { for (const i of all('time')) i.checked = i.value === time; early.add('time'); } else if (given !== null) for (const i of all('time')) i.checked = Math.abs(given - TIMES[i.value]) <= 1;
 
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   let who = null, eye = null, behind = 0, t = 0, back = 0, room = null, ask = 0, swing = POSE.swing, square = first === FIRST;
@@ -78,14 +86,16 @@ export function createMenu(params = new URLSearchParams()) {
     open({ player: whom, collision, bodies, clock, quality, setQuality, moved, camera }) {
       player = whom; setLook();
       const facing = () => { behind = player.cameraYaw; player.yaw = behind + Math.PI - 0.45; }; // the body turns to whoever chooses
+      if (spot) at = { ...collision.forPlayer.findFree(spot.x, spot.z, player.radius), y: player.position.y };
       act.stop = (id) => {
-        const place = PLACES[id];
-        if (!place) player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
+        const place = PLACES[id], link = spot && id === first;
+        if (link) player.place(at.x, at.y, at.z, spot.yaw);
+        else if (!place) player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
         else {
           const [x, z] = toWorld(place[0], place[1]), free = collision.forPlayer.findFree(x, z, player.radius);
           player.teleport(free.x, free.z, place[2] * Math.PI / 180);
         }
-        facing(); moved?.(); square = !place; swing = place?.[3] ?? POSE.swing; ask = ASK;
+        facing(); moved?.(); square = !place && !link; swing = link ? 0.12 : place?.[3] ?? POSE.swing; ask = ASK;
       };
       act.time = (id) => { clock.setHours(TIMES[id]); moved?.(); ask = ASK; };
       // Nobody may stand between the lens and him (people wait and talk in groups on the squares): then a few steps aside.
@@ -121,6 +131,13 @@ export function createMenu(params = new URLSearchParams()) {
       Promise.resolve(player.characterReady).then(photo);
       who = player; eye = camera;
     },
+    /** The spot itself, or the nearest that will do; nowhere near: the stop's own start. Not if he has been put elsewhere meanwhile. */
+    land(ways) {
+      if (!spot) return;
+      const p = who.position, there = chosen('stop') === first && Math.hypot(p.x - at.x, p.z - at.z) < 0.5;
+      at = ways.find(spot); if (!at) forget();
+      if (there) act.stop(first);
+    },
     /** The streets are full: from now on he can be seen. */
     settled() { ask = 1; },
     update(dt) {
@@ -136,7 +153,7 @@ export function createMenu(params = new URLSearchParams()) {
     },
     leave() { who?.pose(null, behind); who = null; back = BACK; lensRoom.value = 0; },
     play({ openProgress, openMap } = {}) {
-      const screen = $('loading'), button = $('menu-open');
+      const screen = $('loading'), button = $('menu-open'); forget(); // (from now on its stop is that stop)
       let mouse = false, tip = setTimeout(() => button.classList.remove('new'), NEW * 1000); // was the mouse ever caught? Then it is again when he goes on
       const over = () => ['passport', 'overview'].some((id) => $(id) && !$(id).hidden); // (they have their own Tab and Esc)
       const show = () => {

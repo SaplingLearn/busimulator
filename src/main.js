@@ -25,6 +25,7 @@ import { breathe, inSteps, setBreath } from './baked.js';
 import { createLoading } from './loading.js';
 import { createCloseLater } from './close-later.js';
 import { createMenu } from './menu.js';
+import { createHere } from './here.js';
 import { createSoundSettings } from './sound-settings.js';
 import { cameBack, comeBack, keptIndices, letGo, letGoPixels, letGoSteps, watchUploads } from './let-go.js';
 import { createPassport } from './passport.js';
@@ -707,6 +708,7 @@ menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality
 const fine = unasked ? null : createCloseLater({ buildings, systems, culling: culling.api, camera, setReach: () => setReach(reach) });
 await theRest();
 startInteriors();
+menu?.land(createHere({ ctx, systems })); // a link to a spot: the one he came with, and the button that makes one
 await systems.interiors.ready; // ?inside=
 gone = true;
 { // the far side of the river reads the houses once more when it is first seen (survey() in src/streets/skyline.js): they stay until then
