@@ -4,15 +4,18 @@
 //
 //   const streets = await createStreets(ctx)   null where the file has not been baked
 //   streets.update(dt, camera)                 once a frame, after culling.update(), before the render
+//   streets.ask(); await streets.arrive()      the file, 9 MB, and what is drawn of it: nobody waits for them (src/close-later.js).
+//                                              At once where ctx.closeNow says so (a picture with a fixed camera)
 //
 // It is the buildings' CloseTier (src/buildings-close.js) with its own numbers: 25 m cells streamed in
 // round the camera, one draw call, no shadows cast. What a part calls solid goes into the player's
-// collision here, from the same file, so the two cannot disagree.
+// collision here, from the same file, so the two cannot disagree. That, and what is seen from afar, stands in the
+// file's head, which is worked out with the baked world: nobody walks through a bin whose close-up is still on its way.
 import { meltBeforeLens } from './lens-way.js';
 import * as THREE from 'three';
-import { CloseTier, closeSteps, isClose } from './buildings-close.js';
+import { CLOSE, CloseTier, closeSteps, isClose } from './buildings-close.js';
 import { readClose } from './world-pack.js';
-import { inSteps } from './baked.js';
+import { baked, inSteps } from './baked.js';
 import { STREET_KINDS, STREET_MATERIALS } from './street-materials.js';
 import { createStreetLines } from './street-lines.js';
 import { lookUniforms } from './look.js';
@@ -98,47 +101,61 @@ export function solidWalls(solids) {
   return walls;
 }
 
-async function fetchTier() {
+/** The file, read: in a worker; else here. null: there is none. */
+async function readTier(url) {
   try {
-    // tools/look_street.mjs --game shows a file of its own (dev server only), so that several can look at once
-    const own = import.meta.env?.DEV ? new URLSearchParams(location.search).get('streetsFile') : null;
-    const url = own ? `/${own}` : `${import.meta.env?.BASE_URL ?? '/'}models/streets-close.bin`, res = await fetch(url);
+    const pack = await readClose(url); if (pack) return pack;
+    const res = await fetch(url);
     if (!res.ok) return null;
     let buf = new Uint8Array(await res.arrayBuffer());
-    const pack = await readClose(buf); if (pack) return pack; // in a worker; else here
-    if (!buf.length) buf = new Uint8Array(await (await fetch(url)).arrayBuffer()); // (it went to the worker)
     if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
     if (!isClose(buf)) return null; // a dev server answers a missing file with index.html
     return Object.assign(await inSteps(closeSteps(buf)), { bytes: buf.length });
   } catch (err) { console.warn('[streets] streets-close.bin is unreadable, drawing without it:', err); return null; }
 }
 
-export async function createStreets(ctx, extra = {}) {
-  const pack = await fetchTier();
-  if (!pack) { console.info('[streets] no public/models/streets-close.bin: npm run streets'); return null; }
-  const { far, ...numbers } = STREETS;
-  let tier, head;
-  try {
-    head = pack.head;
-    if (!pack.cells) return null;
-    tier = new CloseTier(pack, { plain: null, atlas: streetMaterial() }, streetAttributes(pack), { name: 'streets-close', kind: KIND, far, ...numbers });
-  } catch (err) {
-    console.warn('[streets] streets-close.bin is unreadable, drawing without it:', err);
-    return null;
-  }
-  ctx.scene.add(tier);
-  const band = { far, always: true, pad: tier.tune.hysteresis + 12 }; // the tier keeps its own distance state
+export async function createStreets(ctx) {
+  // tools/look_street.mjs --game shows a file of its own (dev server only), so that several can look at once
+  const own = import.meta.env?.DEV ? new URLSearchParams(location.search).get('streetsFile') : null;
+  let file = null, tier = null;
+  const ask = () => (file ??= readTier(own ? `/${own}` : `${import.meta.env?.BASE_URL ?? '/'}models/streets-close.bin`)); // once
+  const read = async () => { const p = await ask(); return p?.cells ? { solids: p.head.solids ?? [], replaces: p.head.replaces ?? [], far: p.head.far ?? [] } : null; };
+  const head = own ? await read() : await baked('streets-head', read);
+  if (!head) { console.info('[streets] no public/models/streets-close.bin: npm run streets'); return null; }
+  const { far, ...numbers } = STREETS, material = streetMaterial();
+  const band = { far, always: true, pad: (numbers.hysteresis ?? CLOSE.hysteresis) + 12 }; // the tier keeps its own distance state
   const bands = ctx.culling?.tunables?.bands;
   if (bands) bands[KIND] = bands[KIND] ? { ...band, ...bands[KIND] } : band;
-  ctx.culling?.manage(tier);
   const walls = ctx.collision?.addWalls ? ctx.collision.addWalls(solidWalls(head.solids), 'street') : 0;
-  const lines = await createStreetLines(ctx, head.far); // poles, wires and fences, seen from afar
-  console.info(`[streets] ${tier.pack.cells} cells, ${head.solids?.length ?? 0} solids (${walls} walls), ${(pack.bytes / 1e6).toFixed(1)} MB in memory`);
-  return {
-    tier, lines, solids: head.solids ?? [],
+  let standIn = null; // never drawn: whoever has shaders made finds the tier's here, long before there is a tier
+  if (ctx.renderer?.render && !ctx.closeNow) {
+    standIn = new THREE.BatchedMesh(1, 1, 1, material);
+    for (const [name, k] of Object.entries({ position: 3, normal: 4, color: 3, streetKind: 4 })) standIn.geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * k), k)); // (three.js takes another shader for a shape without them)
+    Object.assign(standIn, { name: 'streets-close-to-come', visible: false, receiveShadow: true, matrixAutoUpdate: false });
+    standIn.userData.shadowSeen = true; // (src/daynight.js: leave these choices alone)
+    ctx.scene.add(standIn);
+  }
+  const system = {
+    /** The CloseTier; null until arrive() has been through. */
+    get tier() { return tier; },
+    lines: null, solids: head.solids,
     /** types of src/furniture whose close-up is in the file (parts say `replaces`) */
-    replaces: head.replaces ?? [],
-    update(dt, camera) { streetNight.value = ctx.clock?.night ?? 0; tier.update(dt, camera, bands?.[KIND].far ?? far); },
-    stats: () => tier.stats() + (lines ? `\n${lines.stats()}` : ''),
+    replaces: head.replaces,
+    ask,
+    /** What the file draws joins the scene. Resolves with the tier, or null when the file did not come. Once. */
+    async arrive() {
+      const pack = await ask(); if (!pack?.cells) return null;
+      try { tier = new CloseTier(pack, { plain: null, atlas: material }, streetAttributes(pack), { name: 'streets-close', kind: KIND, far, ...numbers }); } catch (err) { console.warn('[streets] streets-close.bin is unreadable, drawing without it:', err); return null; }
+      standIn?.removeFromParent(); standIn?.dispose(); standIn = null;
+      ctx.scene.add(tier); ctx.culling?.manage(tier);
+      console.info(`[streets] ${tier.pack.cells} cells, ${(pack.bytes / 1e6).toFixed(1)} MB in memory`);
+      return tier;
+    },
+    update(dt, camera) { streetNight.value = ctx.clock?.night ?? 0; tier?.update(dt, camera, bands?.[KIND].far ?? far); },
+    stats: () => (tier ? tier.stats() : 'streets-close: on its way') + (system.lines ? `\n${system.lines.stats()}` : ''),
   };
+  if (ctx.closeNow) await system.arrive();
+  system.lines = await createStreetLines(ctx, head.far); // poles, wires and fences, seen from afar
+  console.info(`[streets] ${head.solids.length} solids (${walls} walls)`);
+  return system;
 }

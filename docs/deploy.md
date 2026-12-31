@@ -31,5 +31,27 @@ By hand, signed in with `npx wrangler login`: `npm run deploy`. To try it in Clo
 
 - `public/_headers`: names with a hash (`/assets`, `/world`) are asked for again each time as well (a 404 gets the same header, and in the seconds of a deploy a new page can meet one: kept for a day it locked a browser out); so is everything else, that is, asked for
   again and answered with 304 when unchanged. A big new file under a fixed name belongs in the second group.
-- No file may be over 25 MiB (Cloudflare's limit). The largest are the buildings glb, `streets-close.bin` and `later.bin`, about 14 MB each.
-- A first visit to `/play` loads about 62 MB, the front page about 5 MB. The `.bin` packs are gzipped by the bakes, so the host cannot make them smaller.
+- No file may be over 25 MiB (Cloudflare's limit). The largest are the buildings glb (15 MB, not asked for in the built game), `streets-close.bin` (9 MB) and the world's `detail.bin` (8 MB).
+- A first visit to `/play` loads about 55 MB, 41 of them before the player is in; the front page about 5 MB. The `.bin` packs are gzipped by the bakes, so the host cannot make them smaller.
+
+## What a first visit waits for
+
+The close-up files of walls (5 MB) and street (9 MB) are drawn 18 to 80 m far and are asked for last, at the lowest priority
+(`src/close-later.js`). On a quick line they are there before the first picture, and nothing is different. On a slow one the player
+comes in without them, and the finest parts come out of the walls and the ground around them when the files are there, also while
+they still read the menu. What of the street is solid, and what of it is seen from afar, is part of the baked world (`streets-head`),
+so nobody walks through a post whose close-up is still on its way. A picture with a fixed camera (`?view`, `?t`) and `?bench` wait
+for both, as ever.
+
+## What an update costs who comes back
+
+Every file of the game is called after a hash of its own bytes: scripts (`/assets`), models, data and insides, and the baked world
+(`/world`, `src/world-files.js`). So an update costs its scripts (about 1 MB) and the files that really are other ones. The world is
+cut into pieces for that: `first`, `near`, `detail`, and of the rest `river`, `life` (surface, ways, lanes), `vehicles`, `markings`
+and `rest`. A bake gives the same bytes each time (on Cloudflare's builder as here); `node tools/test_world_names.mjs` bakes twice and
+compares. A value of `baked()` that comes out differently each time would rename its file at every build: that test and
+`tools/test_world.mjs` find it.
+
+A new `baked()` value has to be entered nowhere: it lies in `rest`, or in `first` when `startFirst()` asks for it. Only
+two kinds need a word in `PIECES` of `src/world-files.js`: one that `src/life-worker.js` reads goes into `life` (the worker opens no
+other file; the test fails until it is there), and one of a megabyte or more deserves a piece of its own.

@@ -23,6 +23,7 @@ import { transitClock } from './transit.js';
 import { startFirst, startRest } from './world-start.js';
 import { breathe, inSteps, setBreath } from './baked.js';
 import { createLoading } from './loading.js';
+import { createCloseLater } from './close-later.js';
 import { createMenu } from './menu.js';
 import { createSoundSettings } from './sound-settings.js';
 import { cameBack, comeBack, keptIndices, letGo, letGoPixels, letGoSteps, watchUploads } from './let-go.js';
@@ -44,7 +45,7 @@ import { createWardrobe } from './wardrobe.js';
 import { createPace } from './pace.js';
 import { createSteady } from './steady.js';
 import { standInForMultiDraw } from './multi-draw.js';
-import { readBaked } from './world-pack.js';
+import { onBytes, readBaked } from './world-pack.js';
 import { createClock } from './clock.js';
 import { createFirstDraw } from './first-draw.js';
 import { chipOf, graphicsNote, oneLower, startQuality } from './default-quality.js';
@@ -124,9 +125,10 @@ const menu = unasked ? null : createMenu(params);
 const soundSettings = unasked ? null : createSoundSettings();
 const screen = createLoading({
   canvas, auto: unasked,
-  ahead: params.has('streetsFile') ? [] : ['models/streets-close.bin'], // by far the biggest, and asked for last
+  ahead: ['models/planting-far.bin', 'data/lit-windows.bin'], // the biggest of what is needed and asked for late
 });
 const stage = (name) => { mark(name); screen.done(name); };
+onBytes(screen.bytes);
 
 watchUploads();
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -251,9 +253,8 @@ const weather = ctx.weather = createWeather(ctx);
 const props = loadProps();
 props.catch(() => {}); // reported where it is awaited
 const later = readBaked('later'); // asked for at once: nobody walks before all of it is there, and it takes a worker a second to unpack
-const closeLate = !unasked && quality.name === 'low'; // walls close up (5 MB, drawn 25 m far): after Play, see nearWalls()
-if (closeLate) screen.later('models/buildings-charles-river-close.bin');
-const first = startFirst(ctx, { buildings: () => loadBuildings(undefined, { closeLate }), collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
+ctx.closeNow = unasked; // the finest parts of walls and street, 14 MB: who plays does not wait for them (src/close-later.js)
+const first = startFirst(ctx, { buildings: () => loadBuildings(undefined, { closeLate: !unasked }), collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
 let relief = null; // (the skin of the street close up, 22 MB: only for who sees it)
 function needRelief() { if (!relief && quality.name !== 'low' && quality.name !== 'medium') lookUniforms.lookRelief.value = relief = growRelief(renderer); }
 function growSurfaces() { // the surfaces of the street, made by the graphics card: no files
@@ -351,6 +352,7 @@ async function theRest() {
   for await (const [name, system] of startRest(ctx)) {
     await join(name, system);
     if (name === 'encounters' && !params.has('inside')) startInteriors(); // the nearest inside is made in its worker beside the rest
+    if (name === 'streets') fine?.ask(); // all that is needed has come, or is on its way
   }
   await join('street-solids');
   delete scene.add; // three.js's own again
@@ -410,7 +412,7 @@ async function settle() {
   const wide = 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), turns = screen.asked() ? Math.min(SETTLE.turns, Math.max(3, Math.ceil((2 * Math.PI) / (wide * 0.95)))) : SETTLE.turns;
   for (let i = 1; i < turns; i++) { turn = (i * 2 * Math.PI) / turns; await picture(); }
   turn = 0; mark('looked-round');
-  const end = performance.now() + SETTLE.most * 1000, coming = () => (buildings.close?.numbers.waiting ?? 0) + (systems.streets?.tier.numbers.waiting ?? 0) > 0;
+  const end = performance.now() + SETTLE.most * 1000, coming = () => (buildings.close?.numbers.waiting ?? 0) + (systems.streets?.tier?.numbers.waiting ?? 0) > 0;
   for (let still = 0; still < (screen.asked() ? 1 : SETTLE.still);) { await picture(); still = ctx.life?.empty || (coming() && performance.now() < end) ? 0 : still + 1; }
   tiers.forEach((t, i) => { [t.tune.budgetMs, t.tune.budgetQuads] = usual[i]; });
   ctx.settling = false;
@@ -702,14 +704,7 @@ menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality
   const back = cameBack();
   if (back) { const free = collision.forPlayer.findFree(back.x, back.z, player.radius); player.teleport(free.x, free.z, back.yaw); }
 }
-/** The walls' close-up parts, where they were not worth waiting for: read in small pieces between the pictures. */
-async function nearWalls() {
-  setBreath(() => new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); }));
-  try { await buildings.loadClose(); } finally { setBreath(null); }
-  if (!buildings.close) return;
-  culling.api.manage(buildings.close); setReach(reach);
-  buildings.close.last.setFromMatrixPosition(camera.matrixWorld); buildings.close.tune.rushMs = 5; // (not all that is near in one picture)
-}
+const fine = unasked ? null : createCloseLater({ buildings, systems, culling: culling.api, camera, setReach: () => setReach(reach) });
 await theRest();
 startInteriors();
 await systems.interiors.ready; // ?inside=
@@ -721,6 +716,7 @@ gone = true;
   ctx.surveyed = () => { for (const o of houses) if (o) letGo(o); };
   console.info(`[let-go] ${(spared / 1e6).toFixed(0)} MB of the world stay on the graphics card alone${keptIndices ? `, ${(keptIndices / 1e6).toFixed(0)} MB of indices here too` : ''}`);
 }
+await fine?.inTime();
 const more = whole ? null : holdBack();
 if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); mark('streets-full'); await inside; mark('inside'); await firstDraw(); }
 menu?.settled();
@@ -728,12 +724,12 @@ letGoPixels(renderer, [buildings.materials?.atlas?.map, surfaceUniforms.surfMask
 loading = false;
 stage('settled');
 mark('complete');
+fine?.goOn();
 await screen.ready(); // until the player comes in
 mark('ready');
 playing = true;
 playingNow(() => { if (!comeBack(ctx.player, true)) location.reload(); });
 if (!view && !params.has('t')) for (const t of [buildings.close, systems.streets?.tier]) if (t) t.tune.rushMs = 5; // a jump from now on is caught up with bit by bit
-if (buildings.loadClose) setTimeout(nearWalls, 4000);
 menu?.leave(); menu?.play({ openProgress, openMap: () => { overview.open(); return overview; } }); // his view goes over to the usual one; from now on the menu opens over the running game
 const soundFile = () => import('./sound.js');
 if (soundSettings) soundFile().catch(() => patience(5).then(soundFile)).catch((e) => { missing('sound.js'); throw e; }).then(({ createSound }) => { systems.sound = createSound(ctx, { systems, settings: soundSettings, book, overview }); }).catch(() => {}); // comes by itself, or not at all

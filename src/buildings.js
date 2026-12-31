@@ -64,7 +64,7 @@ export const DETAIL_FAR = 140;
 /**
  * @returns {Promise<{ group: THREE.Group, detail: THREE.Object3D[], close: CloseTier | null, stats: { sourcePrimitives: number, drawCalls: number, triangles: number, detailTriangles: number }, loadTiers: (pause?: () => Promise<void>) => Promise<void> }>}
  */
-/** closeLate: the close tier's file is not asked for before somebody calls loadClose() of what comes back (src/main.js: low draws it 25 m far, and the player need not wait for its 5 MB). */
+/** closeLate: the close tier's file is not asked for here. What comes back has `fine`, for src/close-later.js: ask() fetches the file, arrive() resolves with the tier when it is in the group. */
 export async function loadBuildings(url = MODEL_URL, { closeLate = false } = {}) {
   let images = loadImages(maxTextureSize(), TABLES_URL), nearPack = loadPack('near');
   let surface = loadSurface({ footprints: false, made: images });
@@ -138,7 +138,7 @@ export async function loadBuildings(url = MODEL_URL, { closeLate = false } = {})
     }
     out.stats.detailBytes = detailStats.bytes;
     out.stats.detailDecodeMs = detailStats.decodeMs;
-    if (closeLate) out.loadClose = () => { out.loadClose = null; return closeTier(askClose(), pause); };
+    if (closeLate) { let file = null; const ask = () => (file ??= askClose()); out.fine = { ask, arrive: async () => { await closeTier(ask(), pause); return out.close; } }; }
     else { const bytes = closeBytes; closeBytes = null; await closeTier(bytes, pause); }
   };
   async function closeTier(coming, pause) {
