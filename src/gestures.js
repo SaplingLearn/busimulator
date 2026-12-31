@@ -4,7 +4,7 @@
 //   GESTURES                 the list; its order is that of the keys. Photo mode poses with it, and a number may go over a line: only add at the end
 //   createGestures(ctx, { systems, ready, up, row }) -> { update(dt), start(id) -> did it begin?, stop(), now, can }
 //     ready(): is the game played, with nothing lying over it? up(): is the player wanted on their feet? row: createGestureRow(), or null
-//     now: 0, or the number of the gesture under way, from 1 on
+//     now: 0, or the number of the gesture under way, from 1 on; sits(): lays the player down to sit where they stand, '' or why not; owns(pose)
 //     update(dt): in every picture before player.update(): the gesture ends before the first step, so no foot slides
 //
 // Only on foot and standing. Nothing runs while there is no gesture. docs/ui.md, "Gestures"; test: node --expose-gc tools/test_gestures.mjs
@@ -87,19 +87,19 @@ export function createGestures(ctx, { systems = {}, ready = () => true, up = () 
     const bx = x + Math.sin(h) * GESTURE.back, bz = z + Math.cos(h) * GESTURE.back, I = systems.interiors?.inside; if (I) return !I.world.resolve(...I.toLocal(bx, bz), y, ...I.toLocal(x, z)).hit;
     const f = footing(x, y, z); return ctx.collision?.isFree?.(bx, bz, GESTURE.body, f, f + 1) !== false;
   }
-  /** Lays the player down to sit, or says why not. */
+  /** Lays the player down to sit: '', or why not. */
   function seat(p) {
     const { x, y, z } = p.position, places = systems.people?.places, inside = p.indoors, lies = inside ? seatAt(floor, x, y, z, p.yaw) : p.groundAt ? seatAt(p.groundAt, x, y, z, p.yaw) : { pitch: 0, roll: 0 };
-    if (!inside && places && (places.roadClear(x, z) < 0.3 || places.railSlack?.(x, z) < 0.3)) { p.note('Not here, in the way of the traffic', 3); return false; }
-    if (!lies || !room(x, y, z, p.yaw)) { p.note(lies ? 'No room to sit down here' : 'No level ground to sit on here', 3); return false; }
-    Object.assign(p.character.tilt, lies); return true;
+    if (!inside && places && (places.roadClear(x, z) < 0.3 || places.railSlack?.(x, z) < 0.3)) return 'Not here, in the way of the traffic';
+    if (!lies || !room(x, y, z, p.yaw)) return lies ? 'No room to sit down here' : 'No level ground to sit on here';
+    Object.assign(p.character.tilt, lies); return '';
   }
 
   function start(id) {
     const k = GESTURES.findIndex((g) => g.id === id), g = GESTURES[k], p = P();
     if (!g || !p?.character || !can() || p.pushing || p.speed > GESTURE.still) return false;
     if (now === k + 1 && g.s === Infinity) { stop(); return true; } // (once more: the phone goes away, up again)
-    if (g.id === 'sit' && !seat(p)) return false;
+    if (g.id === 'sit') { const why = seat(p); if (why) { p.note(why, 3); return false; } }
     now = k + 1; left = g.s; x0 = p.position.x; z0 = p.position.z; face = NaN; beat = 0;
     p.setPose(g.pose); row?.show(now);
     if (g.talks) greet(g, p);
@@ -119,7 +119,7 @@ export function createGestures(ctx, { systems = {}, ready = () => true, up = () 
 
   const api = {
     get now() { return now; }, get can() { return can(); }, get walks() { return P().pushing; }, get back() { return back; },
-    start: (id) => ready() && start(id), stop,
+    start: (id) => ready() && start(id), stop, sits: () => seat(P()), owns: (pose) => GESTURES.some((g) => g.pose === pose),
     update(dt) {
       row?.update(dt, api);
       if (!now) return;

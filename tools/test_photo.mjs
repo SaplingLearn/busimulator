@@ -118,7 +118,13 @@ ok(`${Object.keys(OUT).length} ways out, each with the mouse caught and free: le
   who.setPose('wave'); photo.open(); photo.set({ stance: 'phone' }); tick(2); photo.close(); assert.equal(who.poseName, 'wave', 'back to what it was'); who.setPose('auto');
   photo.open(); photo.set({ form: 'wide' }); photo.selfie(); tick(90); const c = camera.position, p = player.position; near(Math.hypot(c.x - p.x, c.z - p.z), 1.3, 0.06, 'at arm\'s length'); const f = { x: -Math.sin(player.yaw), z: -Math.cos(player.yaw) }; assert.ok(((c.x - p.x) * f.x + (c.z - p.z) * f.z) / 1.3 > 0.98, 'the player looks into the lens'); assert.equal(who.poseName, 'wave');
   photo.set({ form: 'tall' }); photo.selfie(); tick(2); assert.equal(who.poseName, 'auto', 'an upright picture has no room for the arm'); photo.set({ form: 'wide' }); photo.close();
-  const src = fs.readFileSync(new URL('../src/photo-mode.js', import.meta.url), 'utf8'), named = [...src.matchAll(/\['(\w+)', '[A-Z][a-z ]+'\]/g)].map((m) => m[1]); for (const id of ['auto', 'wait', 'phone', 'wave', 'cheer', 'point']) assert.ok(named.includes(id) && CHARACTER_POSES.includes(id), id); ok('refused in a car, on a trolley, half on a bike; poses only on foot; a selfie from arm\'s length');
+  { // sitting on the ground: by the rules of the gestures, and none of theirs is left behind when it is over (src/gestures.js)
+    const marked = () => all.find((i) => i.name === 'photo-pose' && i.checked && i.isConnected)?.value, G = systems.gestures = { now: 0, why: 'No room to sit down here', sits: () => G.why, owns: (p) => p === 'cross' || p === 'phone' };
+    photo.open(); photo.set({ stance: 'cross' }); tick(1); assert.equal(who.poseName, 'auto', 'no room, no seat'); assert.equal(marked(), 'auto'); G.why = ''; photo.set({ stance: 'cross' }); tick(1); assert.equal(who.poseName, 'cross'); photo.close(); assert.equal(who.poseName, 'auto', 'up again');
+    who.setPose('cross'); G.now = 6; photo.open(); assert.equal(marked(), 'cross', 'who sits already is marked so'); photo.set({ stance: 'wave' }); G.now = 0; tick(1); photo.close(); assert.equal(who.poseName, 'auto', 'the gesture is over, nobody walks about sitting');
+    who.setPose('cross'); G.now = 6; photo.open(); photo.close(); assert.equal(who.poseName, 'cross', 'who only took a picture sits on'); who.setPose('auto'); delete systems.gestures;
+  }
+  const src = fs.readFileSync(new URL('../src/photo-mode.js', import.meta.url), 'utf8'), named = [...src.matchAll(/\['(\w+)', '[A-Z][a-z ]+'\]/g)].map((m) => m[1]); for (const id of ['auto', 'wait', 'phone', 'wave', 'cheer', 'point', 'cross']) assert.ok(named.includes(id) && CHARACTER_POSES.includes(id), id); ok('refused in a car, on a trolley, half on a bike; poses only on foot; a selfie from arm\'s length');
 }
 
 // ---- the shot ------------------------------------------------------------------------------------------------------------------------------------------

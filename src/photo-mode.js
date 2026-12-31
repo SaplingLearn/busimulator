@@ -41,7 +41,8 @@ export const PHOTO = {
   selfie: { distance: 1.3, fov: 50, pitch: 0.03, pose: 'wave', wide: 1.2 }, // wide: the least width to height with room for the arm; an upright picture would cut it off
 };
 /** What the player can do with their arms: those of CHARACTER_POSES that make sense here. The first is how they stand anyway. */
-const POSES = [['auto', 'Stand'], ['wait', 'Relax'], ['phone', 'Phone'], ['wave', 'Wave'], ['cheer', 'Cheer'], ['clap', 'Clap'], ['cross', 'Arms crossed'], ['point', 'Point']];
+const POSES = [['auto', 'Stand'], ['wait', 'Relax'], ['phone', 'Phone'], ['wave', 'Wave'], ['cheer', 'Cheer'], ['clap', 'Clap'], ['point', 'Point'], ['cross', 'Sit']];
+const LASTS = new Set(['cross', 'phone']); // gestures that go on until the player ends them (src/gestures.js): marked when the page opens
 const HELD = 'campus-photo-size'; // 'trying:high' while a picture is being taken: the page went under it if that is still there at the next visit; 'most:medium' from then on
 const PASS = new Set(['KeyX', 'KeyP', 'F3']); // sound, wet streets, numbers: as in the game
 const MOVE = { KeyA: [-1, 0, 0], KeyD: [1, 0, 0], KeyW: [0, 0, 1], KeyS: [0, 0, -1], KeyQ: [0, -1, 0], KeyE: [0, 1, 0] }, LOOK = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -119,7 +120,7 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
   function bands() { const f = frameOf(win.innerWidth, win.innerHeight, ratio()), s = P.cut.style; s.left = `${f.x}px`; s.top = `${f.y}px`; s.width = `${f.width}px`; s.height = `${f.height}px`; }
   /** Every control says what is so now. */
   function sync() {
-    const foot = onFoot(); P.time.input.show(clock.hours); P.zoom.input.show(zoomOf(fov)); P.aside.input.show(aside); P.turn.input.show(turned / RAD); P.pose.show(pose ?? 'auto'); P.shape.show(shape);
+    const foot = onFoot(); P.time.input.show(clock.hours); P.zoom.input.show(zoomOf(fov)); P.aside.input.show(aside); P.turn.input.show(turned / RAD); P.pose.show(pose ?? (LASTS.has(player.character?.poseName) ? player.character.poseName : 'auto')); P.shape.show(shape);
     P.pose.hidden = P.turn.hidden = !foot; P.why.hidden = foot; P.tell.textContent = phone() ? 'Drag to look, pinch to come nearer.' : player.indoors ? 'Drag to look, wheel to come nearer.' : 'Drag to look, wheel to come nearer. W A S D and Q E move the lens.';
   }
 
@@ -127,7 +128,9 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
   const face = () => { if (onFoot()) player.yaw = was.yaw + turned; };
   /** The pose; 'auto': none. What somebody else has the player do meanwhile (a wave back) is what they go back to: update(). */
   function strike(id) {
-    const c = player.character; if (!c || !onFoot()) return; if (pose === null) was.pose = c.poseName;
+    const c = player.character; if (!c || !onFoot()) return;
+    if (id === 'cross' && c.poseName !== 'cross') { const why = systems.gestures?.sits() ?? ''; if (why) { sync(); sayOver(why); return; } }
+    if (pose === null) was.pose = c.poseName;
     pose = id === 'auto' ? null : id; if (pose === null) was.pose = 'auto'; player.setPose(id);
   }
   /** Is there room for the lens at arm's length on that side? (Outdoors; rooms are wide enough, and their walls stop the boom.) */
@@ -182,7 +185,8 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
   /** Everything as it was. */
   function close({ lock = true } = {}) {
     if (!open) return; open = false; held.clear(); const shot = phase >= 3; phase = 0; if (shot) { try { size(null); } catch (e) { console.warn('photo:', e); } keep.set(most === 'ultra' ? '' : `most:${most}`); settled(); }
-    if (pose !== null) player.setPose(was.pose); pose = null; if (was.foot && onFoot()) player.yaw = was.yaw;
+    if (pose !== null) player.setPose(!systems.gestures?.now && systems.gestures?.owns(was.pose) ? 'auto' : was.pose); pose = null; // (a gesture that a pose has ended stays over)
+    if (was.foot && onFoot()) player.yaw = was.yaw;
     clock.rate = was.rate; if (clock.hours !== was.hours) { clock.setHours(was.hours); clock.hours = was.hours; } // (setHours turns the sun; to the last bit)
     lensRoom.value = 0; camera.fov = usual(); camera.updateProjectionMatrix(); player.pose(null, was.view.yaw, was.view);
     drop(); root.hidden = true; root.className = ''; bare = false;
