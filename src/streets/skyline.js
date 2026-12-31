@@ -13,6 +13,7 @@
 // and beside them (right half) the light of windows and lamps, a: how far away. Square roots, so that dark stays smooth in 8 bits.
 // Pure up to createSkyline(): tools/test_water.mjs runs it without a browser.
 import * as THREE from 'three';
+import { seasonNow } from '../season-choice.js';
 import { WATER_LOW } from './water-light.js';
 
 export const COLS = 2048, ROWS = 128, BLOCK = 32;
@@ -221,7 +222,7 @@ export function createSkyline() {
     const town = ctx.beyond?.town.geometry, tint = town?.attributes.color; // outside the map
     if (town) yield* enterHouses(map, town.attributes.position, town.index, (i, o) => { o[0] = tint.getX(i); o[1] = tint.getY(i); o[2] = tint.getZ(i); });
     enterDecks(map, ctx.decks); yield;
-    const season = ctx.params?.get('season');
+    const season = seasonNow(ctx.params);
     enterTrees(map, [...(ctx.ground?.treePlan?.trees ?? []), ...(ctx.beyond?.trees ?? [])], season === 'autumn' ? [0.23, 0.12, 0.03] : season === 'winter' ? [0.075, 0.065, 0.055] : undefined); yield;
     const lit = ctx.cityLights?.group.getObjectByName('citylights-windows'), A = lit?.geometry.attributes;
     yield* enterLights(map, { position: A?.position, col: A?.wcol.array, sched: A?.sched.array, n: A ? A.position.count / 4 : 0, gain: lit?.material.uniforms.uIntensity.value ?? 1 }, ctx.cityLights?.headPoints);

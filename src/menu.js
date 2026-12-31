@@ -6,6 +6,7 @@
 //   const menu = createMenu(params)  at once; ?from=<stop> and ?at=<time of day>, or the page itself says them (/kenmore: tools/vite-share.mjs); ?spot= is a link to a spot (src/here.js)
 //   menu.open({ player, collision, bodies, clock, quality, setQuality, moved, camera })   the player stands: the choices work from here on
 //   menu.land(here)                  the world is whole: the spot of a link is looked at once more, now with trees, cars, roads and heights
+//   menu.again()                     he was put back to where he stood before the page was loaded again (src/let-go.js)
 //   menu.settled()                   the streets are full
 //   menu.update(dt)                  each picture; false: it is over, no need to ask again
 //   menu.leave()                     he plays: the view goes over to the usual one behind him
@@ -16,6 +17,7 @@ import { readHour, readWhen } from './clock.js';
 import { toWorld } from './frame.js';
 import { readSpot, sendOn, stopNear } from './here.js';
 import { portrait } from './passport-portrait.js';
+import { seasonRow } from './season-choice.js';
 import { STOPS } from './transit-data.js';
 
 const FIRST = 'bu-central'; // where a new game starts: the square before the chapel (collision.spawn)
@@ -74,6 +76,7 @@ export function createMenu(params = new URLSearchParams()) {
   look.oninput = () => { setLook(); try { localStorage.setItem(LOOK, look.value); } catch { /* private window */ } };
   for (const name in act) for (const input of all(name)) input.onchange = () => { if (name === 'graphics') explain(); if (act[name]) act[name](input.value); else early.add(name); };
   explain();
+  let world = null, placed = () => {}; const seasons = seasonRow({ params, now: () => ({ playing: 'game' in $('loading').dataset, player, clock: world, stop: chosen('stop'), time: chosen('time') }) });
   if (first !== FIRST || spot) early.add('stop');
   const time = [params.get('at'), given === null ? page.startAt : null].find((t) => Object.hasOwn(TIMES, t));
   if (time) { for (const i of all('time')) i.checked = i.value === time; early.add('time'); } else if (given !== null) for (const i of all('time')) i.checked = Math.abs(given - TIMES[i.value]) <= 1;
@@ -85,6 +88,7 @@ export function createMenu(params = new URLSearchParams()) {
   return {
     open({ player: whom, collision, bodies, clock, quality, setQuality, moved, camera }) {
       player = whom; setLook();
+      world = clock; placed = () => { facing(); square = false; sync(false); };
       const facing = () => { behind = player.cameraYaw; player.yaw = behind + Math.PI - 0.45; }; // the body turns to whoever chooses
       if (spot) at = { ...collision.forPlayer.findFree(spot.x, spot.z, player.radius), y: player.position.y };
       act.stop = (id) => {
@@ -138,6 +142,8 @@ export function createMenu(params = new URLSearchParams()) {
       at = ways.find(spot); if (!at) forget();
       if (there) act.stop(first);
     },
+    /** He stands where he was before the page was loaded again, at the same hour: the view behind the signs goes by that. */
+    again() { placed(); },
     /** The streets are full: from now on he can be seen. */
     settled() { ask = 1; },
     update(dt) {
@@ -158,7 +164,7 @@ export function createMenu(params = new URLSearchParams()) {
       const over = () => ['passport', 'overview'].some((id) => $(id) && !$(id).hidden); // (they have their own Tab and Esc)
       const show = () => {
         if (!screen.hidden || over()) return;
-        mouse ||= !!document.pointerLockElement; player.release?.(); document.exitPointerLock?.(); sync();
+        mouse ||= !!document.pointerLockElement; player.release?.(); document.exitPointerLock?.(); sync(); seasons.show();
         clearTimeout(tip); button.classList.remove('new');
         window.__menu();
       };

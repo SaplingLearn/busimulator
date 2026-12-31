@@ -704,6 +704,7 @@ menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality
 { // where the player stood when the graphics were taken away
   const back = cameBack();
   if (back) { const free = collision.forPlayer.findFree(back.x, back.z, player.radius); player.teleport(free.x, free.z, back.yaw); }
+  if (Number.isFinite(back?.hours)) { ctx.clock.setHours(back.hours); ctx.focus.copy(player.position); menu?.again(); } // (another season was chosen: src/season-choice.js)
 }
 const fine = unasked ? null : createCloseLater({ buildings, systems, culling: culling.api, camera, setReach: () => setReach(reach) });
 await theRest();

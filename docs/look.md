@@ -42,7 +42,7 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 |---|---|
 | `wet=0` .. `wet=1` | how wet the ground is; without it the hour decides (dry by day, wet from about 19:00 to the morning). The `P` key steps through by the hour, dry, damp, after rain |
 | `fog=0` .. `fog=1` | how much mist; without it the hour decides (most about 6 in the morning, none by day) |
-| `season=spring`, `autumn`, `winter` | trees, and what falls from them |
+| `season=summer`, `autumn`, `winter`, `spring` | the season for this one page, before what is chosen in Settings (`src/season-choice.js`). Pictures (`view=`, `t=`, `bench=`, `debug=`) are of summer without it |
 | `dof=1`, `dof=0` | the lens blur on or off (from medium) |
 | `surface=0` .. `surface=3` | how much of the walls' relief is drawn: 0 flat, 3 everything |
 | `bloom=0`, `air=0`, `mirror=0`, `ao=0`, `shadows=0` | switches one effect off |

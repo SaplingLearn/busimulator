@@ -1,14 +1,8 @@
-// The one place where the season of the campus is chosen. Everything that grows reads it: leaf
-// colour, how full the crowns are, bare twigs, blossom. `?season=` overrides it for one page load.
+// The season of the campus. Everything that grows reads it: leaf colour, how full the crowns are, bare twigs, blossom; so do the snow
+// (src/snow.js), what people wear and what goes on. It is chosen in Settings (src/season-choice.js); `?season=` overrides that for one page load.
 //
 //   summer   full green (the game's light is a late-spring sun, src/clock.js)
 //   autumn   city peak, mid to late October: every kind in its own colour, crowns a little thinner
-//   winter   bare twigs; pin oaks keep brown leaves, conifers stay green
+//   winter   bare twigs; pin oaks keep brown leaves, conifers stay green; snow
 //   spring   late April: small fresh leaves, red maples hazy red, pears in white bloom
-export const SEASONS = ['summer', 'autumn', 'winter', 'spring'];
-export const SEASON = 'summer';
-
-export function seasonNow(params) {
-  const s = (params ?? new URLSearchParams(globalThis.location?.search ?? '')).get('season');
-  return SEASONS.includes(s) ? s : SEASON;
-}
+export { SEASONS, seasonNow } from '../season-choice.js';

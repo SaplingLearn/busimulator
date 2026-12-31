@@ -121,6 +121,7 @@
       :where(#sign) .switch i { position: relative; width: 2.7em; height: 1.5em; background: var(--ui-soft); border-radius: .75em; transition: background var(--ui-time) var(--ui-ease); }
       :where(#sign) .switch i::before { content: ""; position: absolute; left: .2em; top: .2em; width: 1.1em; height: 1.1em; border-radius: 50%; background: #fff; transition: translate var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
       :where(#sign) .switch[aria-checked="true"] i { background: #fff; } :where(#sign) .switch[aria-checked="true"] i::before { translate: 1.2em 0; background: var(--ui-play-ink); }
+      #sign .go { min-height: 2.2em; margin-top: .7em; padding: 0 1.3em; font-weight: 700; color: var(--ui-play-ink); background: var(--ui-play); border-radius: 1.3em; } #sign .go[hidden] { display: none; }
       #menu-who { display: flex; align-items: center; gap: 1em; } #menu-who svg { display: block; width: 3.4em; border-radius: var(--ui-round-in); } #loading:not(.ready) #menu-who { display: none; }
       :is(#menu-keys, #menu-fingers) { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--ui-line) * .8) var(--ui-gap); margin: 0; } :is(#menu-keys, #menu-fingers) div { grid-column: 1 / 3; display: grid; grid-template-columns: 8.2em 1fr; align-items: center; } #menu-keys .half { grid-column: auto; grid-template-columns: 2.6em 1fr; }
       #menu-keys dt { display: flex; gap: .2em; } #menu-fingers dt { font-weight: 700; } :is(#menu-keys, #menu-fingers) dd { margin: 0; line-height: 1.2; color: var(--ui-quiet); }
