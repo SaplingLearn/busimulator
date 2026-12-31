@@ -13,7 +13,7 @@ export const MARKS = {
   most: 2400,        // pieces: about 100 m of all four wheels
   step: 0.2,         // m: a piece is so long
   least: 0.12,       // so much slip leaves none
-  dark: 0.62,        // the most the road is darkened
+  dark: 0.88,        // the most the road is darkened
   stay: 50, fade: 25, // s
   lift: 0.03,        // m over the ground
   far: 110,          // m: farther off they are too thin to be seen
