@@ -14,8 +14,8 @@ Any parked car can be driven. All of it is in `src/driving.js`; the numbers are 
 | mouse, arrows, wheel | look around, as everywhere, which never steers; a second later the view swings back to the front |
 | F held for a second | back onto the nearest free piece of street, when nothing else helps |
 
-**Which cars.** Sedans, hatchbacks, SUVs and pickups of the parked ones (`traffic.parkedCars`). Not vans, not the cars on the two decks
-of the former hotel (they are walls of the collision).
+**Which cars.** Every parked one (`traffic.parkedCars`): sedans, hatchbacks, SUVs, pickups, vans, and box trucks, step vans, small and city buses, which stand along the
+rows of the car parks. Not the bus in two parts, and not the cars on the two decks of the former hotel (they are walls of the collision). Test: `node tools/test_big_vehicles.mjs`.
 
 **Which model it is.** Every body in `src/vehicle-bodies.js` is a model of one of three invented makers (`src/car-models.js`: name, colours it likes,
 roof, stripe, one line about it). The hint beside a car names it, and who has got in reads its line. `modelOf(body, id)` says all of it, also a `pace` that
@@ -32,7 +32,7 @@ maker, model or business, and nothing that sounds like one; `tools/test_car_mode
   they are shapes, farther off the paint's shader draws them from the same rows. Height and width: `r`, `tw` of the body and `TYRES`; the arches follow `r`. A new model needs a row.
 - Look at them: `dev/vehicles.html`. Test: `node tools/test_car_models.mjs`.
 
-**Getting in and out** (`through` in `src/driving.js`, `poseEnter` in `src/character.js`). E makes a way round the car to the driver's door, on the side where
+**Getting in and out** (`through` in `src/driving.js`, `poseEnter` in `src/character.js`). F makes a way round the car to the driver's door, on the side where
 there is room; where neither door can open he is in at once. The door is a part of the body (`parts` in `src/vehicle-bodies.js`), it opens, he ducks in, sits, takes the
 wheel, it shuts, the motor starts. The sounds hang on the same moments (`opened`, `shut`, `runs`). Nobody ends in a wall or another car. Tests: `node tools/test_car_seat.mjs`
 (does he sit in the seat, are both hands on the wheel, in every body), `node tools/test_car_doors.mjs` (every body, one side blocked, broken off half way).
@@ -87,7 +87,7 @@ them and to the side where there is room, turned along the rails (`offTrack`); o
 - It is the same box as on the road, asked with heights (`boxDepth(..., air)`, `spanAt` in `src/collision.js`). Trees' crowns and what stands up on the roofs are
   bodies of its own. Along a wall it slides; from inside a passage it cannot rise through the ceiling; going up through a tree's leaves is allowed, or it would be caught there.
 - It lands where all four wheels stand level: streets, walks, lawns, and the level empty pieces of 162 roofs that `npm run roofs` finds (`public/data/roofs.json`, after
-  `collision`). Else it hovers and says so. There the roof is ground for the player's feet, and ends at its side as at a wall. Getting out: only when landed. Held E brings it back to a street.
+  `collision`). Else it hovers and says so. There the roof is ground for the player's feet, and ends at its side as at a wall. Getting out: only when landed. Held F brings it back to a street.
 - Who is below neither brakes nor falls (`src/life.js`, `src/obstacles.js`: bodies carry their height).
 - For the sound: `flies`, `air` (0 to 1), `thrust` (0 to 1) of `player.car`.
 - *Trail* (`src/flying-trail.js`): two ribbons of light from the jets along the way really flown, one draw call and only while there is one, 60 points a jet, gone 1.7 s later.

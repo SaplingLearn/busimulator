@@ -89,7 +89,7 @@ function world({ coarse = false } = {}) {
     let rose = 0; w.player.car = { flies: true, aloft: false, rise(now) { rose += now ? 1 : 0; } }; w.touch.update(0.02); assert.deepEqual(w.more.children.map((b) => b.textContent), ['Fly']);
     w.more.children[0].press(); w.more.children[0].release(); assert.equal(rose, 1, 'one tap and it takes off');
     w.player.car.aloft = true; w.touch.update(0.02); assert.equal(w.more.children.length, 2, 'up and down');
-    const out = readHint('E · get out · H · honk · Space twice · fly'); assert.ok(!out.say && out.acts.length === 2); assert.equal(readHint('Space · up · Shift · down, and land').say, '');
+    const out = readHint('F · get out · E · horn (twice: its tune) · Space twice · fly'); assert.ok(!out.say && out.acts.length === 2); assert.equal(readHint('Space · up · Shift · down, and land').say, '');
   }
   w.player.car = false; w.player.rideState = 0; w.player.canFly = true; w.touch.update(0.02); assert.deepEqual(w.more.children.map((b) => b.textContent), ['Fly']);
   w.player.flying = true; w.touch.update(0.02); const up = w.more.children[0]; up.dispatchEvent(ev('pointerdown')); assert.equal(w.keys.at(-1), 'hold:Space');
