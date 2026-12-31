@@ -3,7 +3,8 @@
 // three.js lists the instances to draw; here each is replaced by the runs of its triangles that can show the
 // side the material draws, from where the camera is. For one-sided materials only: a two-sided one, a
 // wireframe or a view this does not know is drawn whole. The triangles of every geometry must stand in the
-// order of their groups (orderByFacing) and must not be moved by the shader, only by the instance's matrix.
+// order of their groups (orderByFacing) and must not be moved by the shader, only by the instance's matrix
+// (an instance whose shader does move some is drawn whole: `whole`).
 import * as THREE from 'three';
 import { MOST_RUNS, groupsOf, orderTriangles, visibleRuns } from './facing.js';
 
@@ -54,7 +55,8 @@ export class FacedBatch extends THREE.BatchedMesh {
     for (let k = 0; k < n; k++) {
       const id = listed[k], part = inst[id].geometryIndex, from = info[part].start / 3;
       let r = 2;
-      if (!this.rigid) r = visibleRuns(F, part, x, y, z, w, runs, 0);
+      if (this.whole?.[id]) { runs[0] = 0; runs[1] = info[part].count / 3; }
+      else if (!this.rigid) r = visibleRuns(F, part, x, y, z, w, runs, 0);
       else {
         // the eye in the instance's own frame: its matrix turned round, by cofactors
         const i = id * 16, a = M[i], b = M[i + 1], c = M[i + 2], d = M[i + 4], f = M[i + 5], g = M[i + 6], h = M[i + 8], j = M[i + 9], l = M[i + 10];
