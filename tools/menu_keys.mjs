@@ -23,7 +23,7 @@ const spot = { x: 0, z: 0, yaw: 0 }, thing = (name) => { const el = document.get
 G.shut = (name) => { G[name] = false; document.getElementById(name).hidden = true; };
 const menu = createMenu(new URLSearchParams());
 menu.open({ player, collision: { spawn: spot, forPlayer: { findFree: (x, z) => ({ x, z }) } }, bodies: { count: 0 }, clock: { hours: 13, setHours(h) { this.hours = h; } }, quality: { name: 'high' }, setQuality(n) { G.quality = n; }, camera: { clearViewOffset() {} } });
-G.play = () => { document.getElementById('loading').hidden = true; menu.leave(); menu.play({ openProgress: thing('passport'), openMap: thing('overview') }); };
+G.play = () => { document.getElementById('loading').hidden = true; menu.leave(); menu.play({ openProgress: thing('passport'), openMap: thing('overview'), openPhoto: thing('photo') }); };
 addEventListener('keydown', (e) => { if (!e.defaultPrevented) G.heard.push(e.code); });`;
 const LAID = `(() => { const W = innerWidth, H = innerHeight, bad = [], seen = (e) => e.getClientRects().length > 0, name = (e) => e.id || e.className || e.tagName;
   const parts = [...document.querySelectorAll('#sign h1, #sign h2, #sign .page:not(#menu-load) > .body, #menu-play, #menu-load, #menu-back, #credit > span, #no-keys')].filter(seen).map((e) => [name(e), e.getBoundingClientRect()]);
@@ -106,14 +106,15 @@ export default async function menuKeys(folder = '') {
     await press('KeyX'); assert.deepEqual(await ev(`[document.getElementById('notice').textContent, document.getElementById('notice').classList.contains('on')]`), ['Sound off', true], 'X in the game says so'); await press('KeyX'); assert.equal(await sound(), true);
     // somewhere else: a wish until Enter; Esc leaves him where he is
     const went = await ev('G.went');
-    await press('Tab'); for (let i = 0; i < 3; i++) await press('ArrowDown'); assert.equal(await on(), 'start'); await press('Enter'); assert.equal(await at(), 'start'); await sizes('goto');
+    await press('Tab'); for (let i = 0; i < 4; i++) await press('ArrowDown'); assert.equal(await on(), 'start'); await press('Enter'); assert.equal(await at(), 'start'); await sizes('goto');
     await press('ArrowDown'); await press('Escape'); assert.deepEqual([await at(), await on(), await ev('G.went')], ['main', 'start', went]);
     await press('Enter'); await press('ArrowUp'); await press('Enter'); assert.deepEqual([await open(), await ev('G.went')], [false, went + 1]);
-    // the passport comes back to the menu, the map to the game; Tab does not open it over them
+    // the passport comes back to the menu, the map and the photo mode to the game; Tab does not open it over them
     await press('Tab'); await press('ArrowDown'); await press('Enter'); assert.deepEqual([await open(), await ev('G.passport')], [false, true]); await press('Tab'); assert.equal(await open(), false);
     await ev('G.shut("passport")'); await wait(250); assert.equal(await open(), true); await press('Escape');
     await press('Tab'); await press('ArrowDown'); await press('ArrowDown'); await press('Enter'); assert.equal(await ev('G.overview'), true); const locks = await ev('G.locks');
     await ev('G.shut("overview")'); await wait(250); assert.deepEqual([await open(), await ev('G.locks')], [false, locks + 1]);
+    await press('Tab'); for (let i = 0; i < 3; i++) await press('ArrowDown'); await press('Enter'); assert.equal(await ev('G.photo'), true); await press('Tab'); assert.equal(await open(), false); await ev('G.shut("photo")'); await wait(250); assert.deepEqual([await open(), await ev('G.locks')], [false, locks + 2]);
     await press('KeyX'); await ev('window.G = null'); await c('Page.reload'); for (let i = 0; i < 100 && !(await ev('!!window.G?.play').catch(() => false)); i++) await wait(100); assert.equal(await sound(), false, 'off after a reload'); await press('KeyX');
     if (folder) console.log(`  the least contrast over white: ${worst[0].toFixed(2)} : 1 ("${worst[1]}", ${worst.slice(2).join(' ')})`);
     assert.deepEqual(faults, []); assert.deepEqual(errors, []);

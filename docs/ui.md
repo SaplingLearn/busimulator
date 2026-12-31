@@ -85,3 +85,17 @@ the view from above, the progress, somebody who speaks) and while nobody has mov
 - The switch "First steps" in the settings ends them for good; turned on again, they begin anew.
 - Something to do near is looked up, not listed: somebody with an errand, a goal of today with a place, else a place without a stamp, each only while it is open (`nearThing`).
 - A new start in `PLACES` (`src/menu.js`) needs a line in `SPOT` of `src/start-bikes.js`: where its bike stands. The test walks there, gets on and rides away.
+
+## Pictures
+
+`src/photo-mode.js`, `src/photo-mode.css`: V, or "Take a picture" in the menu. The page is a page like any other: title, groups and Back at the left on the darkened picture, the white
+button that goes on at the bottom right. What does not get into the picture is darkened too (`.cut`); H leaves nothing but the picture.
+
+- Low, narrow or upright windows, and phones: one group at a time (`.tabs`) under the picture, the round shutter below it, nearer and farther at its sides, Back, Selfie, Character and Hide
+  at the top. An upright window begins with the shape 4:5, whose dark lower part has room for all of it.
+- Tab, Esc and V go back to the game; over the finished card Esc goes back to the lens. The arrows look around until something has the focus, then they go from one to the next; Shift+Tab goes in.
+- The card is a page as well: the picture large, Save white (on a phone Share, where the browser can share a file), Copy only where the browser can. What cannot work is not shown.
+- On the picture itself: the name of the place 5 % of the shorter side, the hour 2.2 %, the credits 1.5 % and never under 14 px, over dark that is .7 or more behind the small words. The switch
+  "Name of the place" leaves the name and the hour out. **There is no switch for the credits**: `CREDITS` in `src/photo-card.js` stands on every card, on a narrow one in more lines.
+- The name comes from the passport's places, the stops, the parts of the campus and, indoors, the names in `src/overview-places.js`. A place without a stamp is called after its part of the
+  campus. "BU Central" and "BU East" are no headline either: the initials belong to somebody.
