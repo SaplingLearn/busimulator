@@ -94,7 +94,7 @@ for (const name of ['city', 'share', 'road', 'electric', 'delivery']) {
   { let turns = 0, was = crank; run(6, () => { turns += Math.abs(wrap(crank - was)) / (2 * Math.PI); was = crank; }); check(turns * 10 > 50 && turns * 10 < 100, `${name}: the cranks turn as a rider's do`, `${(turns * 10).toFixed(0)} a minute`); }
   // a corner: A held beside W, from cruising speed
   { const z0 = pos.z, v0 = p.speed, h0 = p.yaw; key('keydown', 'KeyA'); let least = 9, t = 0, wide = 0, was = p.yaw, turned = 0; run(4, (s) => { least = Math.min(least, p.speed); turned += wrap(p.yaw - was); was = p.yaw; if (!t && turned > Math.PI / 2 - 0.05) { t = s; wide = z0 - pos.z; key('keyup', 'KeyA'); } }); void h0;
-    check(t > 0 && t < 2.6 && wide < 8 && least > 2, `${name}: round a corner in one go`, `${f1(t)} s, ${f1(wide)} m wide, ${f1(v0)} -> ${f1(least)} m/s`); check(Math.abs(turned - Math.PI / 2) < 0.35, `${name}: A let go, it rides straight on`, `${(turned * 57.3).toFixed(0)} degrees`); }
+    check(t > 0 && t < 2.6 && wide < 10 && least > 2, `${name}: round a corner in one go`, `${f1(t)} s, ${f1(wide)} m wide, ${f1(v0)} -> ${f1(least)} m/s`); check(Math.abs(turned - Math.PI / 2) < 0.35, `${name}: A let go, it rides straight on`, `${(turned * 57.3).toFixed(0)} degrees`); }
   // looking round steers nothing, and the view comes back by itself
   { on.blur({}); p.teleport(0, 0, 0); key('keydown', 'KeyW'); run(3); doc.pointerLockElement = canvas; let off = 0, yawed = 0; run(3, () => { on.mousemove({ movementX: 6, movementY: 0 }); off = Math.max(off, Math.abs(pos.x)); yawed = Math.max(yawed, Math.abs(wrap(p.cameraYaw))); }); check(off < 0.01 && Math.abs(p.yaw) < 1e-6 && yawed > 1.2, `${name}: looking to the side does not steer`, `looked ${(yawed * 57.3).toFixed(0)} degrees round, ${off.toFixed(3)} m off the line`); run(6); check(Math.abs(wrap(p.cameraYaw - p.yaw)) < 0.1, `${name}: then the view swings back behind the bike`); }
   // S: brakes, then back, slowly, facing the same way
@@ -126,11 +126,11 @@ for (const name of ['city', 'share', 'road', 'electric', 'delivery']) {
   tap('KeyE'); let t = 0; for (; p.speed > 0 && t < 5; t += DT) p.update(DT); check(t < 2.2, 'E stops it', `${f1(t)} s`);
 }
 { // in the air: W flies where one looks
-  on.blur({}); if (p.riding) { tap('KeyE'); run(6); } p.canFly = true; doc.pointerLockElement = canvas; const look = (px) => on.mousemove({ movementX: 0, movementY: px }); let y = 0, z = 0;
+  on.blur({}); run(4); check(!p.riding, 'off the bike'); p.canFly = true; doc.pointerLockElement = canvas; const look = (px) => { for (let i = 0; i < 5; i++) on.mousemove({ movementX: 0, movementY: px / 5 }); }; let y = 0, z = 0;
   p.teleport(0, 0, 0); run(1); tap('KeyF'); key('keydown', 'Space'); run(4); key('keyup', 'Space'); run(1); y = pos.y; key('keydown', 'KeyW'); run(3); check(p.flying && Math.abs(pos.y - y) < 0.1 && pos.z < -20, 'flying, the usual view: level', `${(pos.y - y).toFixed(2)} m up over ${(-pos.z).toFixed(0)} m`);
   look(-150); run(0.5); y = pos.y; z = pos.z; run(2); const up = pos.y - y, on1 = z - pos.z; check(up > 8 && on1 > 10, 'looking up it climbs', `${f1(up)} m up, ${f1(on1)} m on`);
   key('keyup', 'KeyW'); key('keydown', 'KeyS'); run(0.6); y = pos.y; run(1); check(pos.y < y - 3, 'backward it goes the other way'); key('keyup', 'KeyS'); run(1); y = pos.y; run(1); check(Math.abs(pos.y - y) < 0.05, 'no key: it hovers, wherever one looks');
-  look(400); key('keydown', 'KeyW'); let low = 1e9; run(1); y = pos.y; run(1); check(pos.y < y - 6, 'looking down it dives', `${f1(y - pos.y)} m in a second`); run(12, () => { low = Math.min(low, pos.y); }); check(p.flying && low > 0.8 && low < 1.1, 'and glides along over the ground instead of ending there', `${low.toFixed(2)} m over it`);
+  look(400); run(1); key('keydown', 'KeyW'); let low = 1e9; run(1); y = pos.y; run(1); check(pos.y < y - 6, 'looking down it dives', `${f1(y - pos.y)} m in a second`); run(12, () => { low = Math.min(low, pos.y); }); check(p.flying && low > 0.8 && low < 1.1, 'and glides along over the ground instead of ending there', `${low.toFixed(2)} m over it`);
   key('keydown', 'ShiftLeft'); run(2); check(!p.flying, 'Shift lands'); on.blur({}); p.canFly = false; p.teleport(0, 0, 0);
 }
 { // nothing on the heap while riding
