@@ -11,11 +11,13 @@
 //
 // src/traffic.js draws it (`driven.mine`, with the other vehicles: no draw call of its own) and keeps the list of parked cars;
 // src/life-core.js tells the two simulations of it. Nothing is allocated from picture to picture.
+import { Matrix4 } from 'three';
 import { DRIVEN, KIND, STOREY } from './obstacles.js';
 import { GONE } from './life-core.js';
 import { footing } from './land.js';
 import { cue } from './sound-cue.js';
-import { BODIES, LIGHT, VAR } from './vehicles.js';
+import { BODIES, LIGHT, VAR, WHEEL_TILT, wheelTurn } from './vehicles.js';
+import { REFERENCE_HEIGHT, cabinOf } from './character.js';
 
 export const DRIVE = {
   reach: 1.3,                    // m from the car's side: E takes it
@@ -40,7 +42,7 @@ const LEFT = -1, RIGHT = 1;
 
 export function createDriving(ctx, { traffic, people = null }) {
   const player = ctx.player, col = { ...ctx.collision, ...(ctx.collision.forPlayer ?? {}) }, D = traffic?.driven; if (!player?.setCar || !D || !col.boxDepth) return null;
-  const { park, mine, seats } = D, net = ctx.roadnet, places = people?.places ?? null, O = () => ctx.obstacles;
+  const { park, mine } = D, net = ctx.roadnet, places = people?.places ?? null, O = () => ctx.obstacles;
   const ground = (x, z, from) => (player.groundAt ? player.groundAt(x, z, from) : 0);
   const homes = new Map(); // of the cars taken: where they were parked
   let P = null;            // the inside of src/player.js
@@ -242,7 +244,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   }
 
   // ---- in and out ------------------------------------------------------------------------------------------------------------
-  const spot = { k: -1, d: 0 };
+  const spot = { k: -1, d: 0 }, cabin = {}, lean = new Matrix4();
   const mayDrive = (i) => park.type[i] < 4 && !D.fixed(i) && park.x[i] !== GONE && !(park.type[i] === 0 && D.bits(i) & VAR.rack);
   /** The parked car whose side is within reach. */
   function nearest() {
@@ -281,7 +283,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   const door = { x: 0, z: 0 };
   /** The driver's door, a little farther back, the other side, before and behind. */
   function findDoor() {
-    const s = Math.sin(mine.h), c = Math.cos(mine.h), at = seats[park.body[k]] ? -(seats[park.body[k]].back + seats[park.body[k]].front) / 2 : 0;
+    const s = Math.sin(mine.h), c = Math.cos(mine.h), at = 0.2 - BODIES[park.body[k]].cab.back;
     const test = (u, e, su, se) => { door.x = mine.x - s * u + c * e; door.z = mine.z - c * u - s * e; return free(door.x, door.z, mine.x - s * su + c * se, mine.z - c * su - s * se); };
     for (const sd of [LEFT, RIGHT]) for (const du of [0, -0.7, 0.7, -1.4]) for (const e of [0.45, 0.75]) if (test(at + du, sd * (mine.hw + e), at + du, sd * mine.hw)) return true;
     return test(-mine.hl - 0.55, 0, -mine.hl, 0) || test(mine.hl + 0.55, 0, mine.hl, 0);
@@ -289,7 +291,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   function leave() {
     if (!mine.on) return; api.honk(false);
     mine.on = false; mine.v = 0; D.leave(k, mine.x, mine.z, mine.h, mine.y, mine.slope, steer);
-    P.vel.set(0, 0); P.zoom = zoomWas; if (shown) { shown.position.set(0, 0, 0); shown = null; } seated?.setPose('auto'); seated = null; wantOut = false; k = -1;
+    P.vel.set(0, 0); P.zoom = zoomWas; if (shown) { shown.position.set(0, 0, 0); shown.matrixAutoUpdate = true; shown = null; } seated?.setPose('auto'); seated = null; wantOut = false; k = -1;
     if (places?.railSlack && onRails()) back(mine.k);
   }
   function onRails() { const s = Math.sin(mine.h), c = Math.cos(mine.h); for (let u = -1; u < 2; u++) if (places.railSlack(mine.x - s * u * mine.hl, mine.z - c * u * mine.hl) < mine.hw * 0.7) return true; return false; }
@@ -341,10 +343,16 @@ export function createDriving(ctx, { traffic, people = null }) {
     get h() { return mine.h; }, /** m/s; also what he would drive if nobody stood there: those go out of the way. */ get v() { return Math.abs(mine.v) < Math.abs(wish) ? wish : mine.v; }, get hl() { return mine.hl; }, get hw() { return mine.hw; }, get y() { return mine.y; }, get k() { return mine.k; }, get steer() { return steer; },
     get hint() { return noteT > 0 ? note : !wantOut && Math.abs(mine.v) < 0.3 ? HINT_OUT : ''; },
     press() { wantOut = true; heldT = 0; }, /** The horn, as long as H is held; which one: src/horns.js, by the car (`k`). */ honk(on = true) { if (on !== api.horn) { api.horn = on; cue('horn', mine.x, mine.z, on ? 1 : 0); } }, step, leave, rescue,
-    /** The figure on the driver's seat: src/character.js sits it on a bench 0.45 m high. */
+    /** Before the figure is posed (src/character.js, poseDrive): the car round him, and how far the steering wheel is turned. */
+    drives(motion, who) {
+      if (who && who !== seated) { who.setPose('drive'); seated = who; }
+      motion.cabin = cabinOf(BODIES[park.body[k]].cab, who ? who.height / REFERENCE_HEIGHT : 1, WHEEL_TILT, cabin); motion.wheel = wheelTurn(steer);
+    },
+    /** ... and after it: on his seat, leaning with the car, which src/vehicles.js draws so (put()). */
     sit(visual) {
-      const s = seats[park.body[k]]; if (!s) return; shown = visual; const who = player.character; if (who && who !== seated) { who.setPose('sit'); seated = who; }
-      visual.position.set(s.x, s.top - 1.32 * (who ? who.height / 1.75 : 1), (s.back + s.front) / 2 + 0.06);
+      shown = visual; const c = BODIES[park.body[k]].cab, e = visual.matrix.elements, p = mine.slope, l = mine.lean, d = mine.dip, s = visual.scale.x;
+      visual.matrixAutoUpdate = false; lean.set(1, -l, 0, l * 0.35, l, 1, d, 0, 0, -d, 1, d * 0.35, 0, 0, 0, 1); visual.matrix.makeScale(s, s, s).setPosition(c.x, 0, 0).premultiply(lean);
+      e[1] -= p * e[2]; e[5] -= p * e[6]; e[9] -= p * e[10]; e[13] -= p * e[14]; visual.matrixWorldNeedsUpdate = true;
     },
     body(o) { o.addBox(mine.x, mine.z, mine.h, mine.hl, mine.hw, -Math.sin(mine.h) * api.v, -Math.cos(mine.h) * api.v, KIND.car, mine.y, DRIVEN); },
   };

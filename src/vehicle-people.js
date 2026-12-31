@@ -4,7 +4,7 @@
 // all this is one shape per body. Parked cars are empty (VAR.driver).
 //
 //   sitter(o)   faces. o: x, hip (height of the cushion), z (the back, front is -z), v (variant bits), wheel: [y, z, half
-//               the distance of the hands] or null (hands in the lap), side: 0 driver, 1 passenger, cls
+//               the distance: where the hands hold it] or null (hands in the lap), side: 0 driver, 1 passenger, cls
 // A face carries numbers instead of a colour (`patch`): two places on the part, and which part (PART + 4 for the passenger).
 import { grid, tube } from './vehicle-kit.js';
 
@@ -31,9 +31,9 @@ export function sitter({ x, hip, z, v, cls, wheel = null, side = 0 }) {
   const hang = new Map(cap[0].map((p) => [`${p[0].toFixed(4)},${p[2].toFixed(4)}`, p[8]]));
   put(grid(cap, mat(PART.hair), (a, b) => [(a[0] + b[0]) / 2 - x, 0.02, (a[2] + b[2]) / 2 - hz]), (p) => [(p[0] - x) / 0.2 + 0.5, hang.get(`${p[0].toFixed(4)},${p[2].toFixed(4)}`) && p[1] < hy + 0.05 ? 1 : 0]);
   for (const s of [-1, 1]) {
-    const sh = [x + s * 0.195, hip + 0.45, lean(hip + 0.45)], el = wheel ? [x + s * 0.255, hip + 0.2, z - 0.13] : [x + s * 0.235, hip + 0.18, z - 0.06], ha = wheel ? [x + s * wheel[2], wheel[0], wheel[1] + 0.05] : [x + s * 0.09, hip + 0.09, z - 0.26];
+    const sh = [x + s * 0.195, hip + 0.45, lean(hip + 0.45)], el = wheel ? [x + s * 0.255, hip + 0.2, z - 0.13] : [x + s * 0.235, hip + 0.18, z - 0.06], ha = wheel ? [x + s * (wheel[2] + 0.015), wheel[0], wheel[1] + 0.07] : [x + s * 0.09, hip + 0.09, z - 0.26];
     put(tube([sh, el, ha], 0.047, mat(PART.cloth, 0.9), wheel ? 6 : 5, false), () => [0.02, 0.2]);
-    const d = [ha[0] - el[0], ha[1] - el[1], ha[2] - el[2]], L = Math.hypot(...d);
+    const d = wheel ? [x + s * wheel[2] - ha[0], 0, wheel[1] - 0.02 - ha[2]] : [ha[0] - el[0], ha[1] - el[1], ha[2] - el[2]], L = Math.hypot(...d); // (on the rim, else straight on)
     put(tube([ha, ha.map((q, k) => q + d[k] / L * 0.085)], 0.036, mat(PART.skin), 5), () => [0.5, 0.5]);
   }
   return out;

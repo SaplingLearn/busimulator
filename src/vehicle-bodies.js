@@ -8,7 +8,7 @@
 //
 // Levels: 0 is drawn within about 12 m (seats behind real glass, shut lines, lamps, wheels apart),
 // 1 to about 50 m (the same skin with fewer points), 2 beyond (outline, glass, lamps, wheels).
-import { curve, clamp, lerp, smooth, VIEW, cut, cutLine, cutSeam, cutPatch, cutRing, mend, clipX, circle, arch, rect, inset, shell, probe, mirrorX, inside, move, turn, flat, box, blob, tube, lathe, grid } from './vehicle-kit.js';
+import { curve, clamp, lerp, smooth, VIEW, cut, cutLine, cutSeam, cutPatch, cutRing, mend, clipX, circle, arch, rect, inset, shell, probe, mirrorX, inside, move, turn, flat, box, blob, tube, lathe, grid, faceNormal } from './vehicle-kit.js';
 import { sitter } from './vehicle-people.js';
 
 // ---- materials --------------------------------------------------------------------------------------
@@ -20,6 +20,8 @@ export const PANEL = { wing: 1, front: 2, rear: 3, quarter: 4, bonnet: 5, boot: 
 export const LAMP = { head: 1, tail: 2, drl: 3, cabin: 4, right: 5, display: 6, marker: 7, left: 8, reverse: 9, stop: 10, roof: 11 };
 /** Paint codes: 0 own colour, 1 body paint, 2 band colour, 3 body paint or black (roof, mirror caps). */
 /** Variant bits per vehicle: parts that only some carry. */
+/** Parts that move in the car the player uses (src/vehicle-paint.js turns them): kept in the lamp's byte, 16 x this. */
+export const PARTS = { wheel: 1, door: 2 };
 export const VAR = { rails: 1, permit: 2, blackRoof: 4, driver: 8, rack: 16, cargo: 32, brush: 64, seat: 128, cng: 1, hybrid: 2 };
 const lin = (h) => [16, 8, 0].map((s) => { const c = ((h >> s) & 255) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const M = (hex, cls = 0, o = {}) => ({ c: lin(hex), cls, paint: 0, lamp: 0, var: 0, ao: 1, ...o });
@@ -242,13 +244,14 @@ function car(spec, L) {
   const yAt = (u, v) => lerp(beltY(u), roofC(u) - ghp.rr, v);
 
   // side windows: one dark opening from pillar to pillar, the panes set in it
+  let sill = null, light = null, door = null; // the front door's foot and bow, the side window's outline; the door itself (close)
   const D = S.dlo, blind = D.blind ?? -99, panes = [], seatZ = -(g.ws[0] - (S.van ? 1.05 : 1.25) - (g.ws[0] > 1.3 && !S.van ? 0.15 : 0));
   const midPane = (u) => pane(beltY(u) + 0.03, roofC(u) - ghp.rr - 0.03, seatZ), dark = S.dark ?? (S.type === 2 ? 0.7 : 0.4); // (dark glass behind the front doors of the tall ones)
   {
     const fU = (v) => sideF(v) - (S.van ? 0.08 : 0.028), rU = (v) => sideR(v) + (D.rear ?? 0.15) * (S.van ? 1 : 0.75 + 0.5 * v), vt = 1 - (D.top ?? 0.045) / Math.max(0.6, S.van ? S.hei - 1.45 : 0);
     const uB0 = fU(0.06), uB1 = rU(0.06), uT0 = fU(vt), uT1 = rU(vt), mid = [0.35, 0.65].map((t) => lerp(uT0, uT1, t));
     const poly = [[uB1, yAt(uB1, 0.06)], [uB0, yAt(uB0, 0.06)], [uT0, yAt(uT0, vt)], ...mid.map((u) => [u, yAt(u, vt)]), [uT1, yAt(uT1, vt)]];
-    const dlo = blind > -90 ? clipX(poly, blind, 9) : poly;
+    const dlo = blind > -90 ? clipX(poly, blind, 9) : poly; light = poly;
     if (!far) {
       gh = cut(gh, VIEW.side, dlo, S.chromeDlo ? T.chrome : T.gloss, { pick: isSide });
       const inner = S.chromeDlo ? inset(dlo, -0.012) : dlo;
@@ -348,7 +351,7 @@ function car(spec, L) {
       const top = y1(d[0]), h = top - yb, bow = curve([[yb, d[0] - 0.052], [yb + 0.55 * h, d[0]], [top, d[0] - 0.035]]), p = [], n = near ? 6 : 2;
       for (let k = 0; k <= n; k++) { const y = lerp(top, yb + (near ? 0.085 : 0), k / n); p.push([bow(y), y]); }
       if (near) p.push([d[0] - 0.066, yb + 0.03], [d[0] - 0.12, yb], [d[1], yb]);
-      line(p);
+      line(p); sill = p;
     }
     line([[d[1], y1(d[1])], [d[1] - 0.008, y1(d[1]) - 0.3], [d[1] - 0.02, yb]]);
     if (d.length > 2) {
@@ -436,24 +439,28 @@ function car(spec, L) {
       parts.push(...flat([[mx + 0.06, my + 0.0, -mu - 0.078], [mx + 0.19, my + 0.0, -mu - 0.055], [mx + 0.19, my + 0.012, -mu - 0.055], [mx + 0.06, my + 0.012, -mu - 0.078]].reverse(), T.ambR));
     }
   }
+  const hung = near && S.mirror !== 'tall' ? parts.splice(0) : []; // what hangs on the front door
   if (near) {
     const hs = [S.doors[1] + 0.17, S.doors.length > 2 ? (S.slide ? S.doors[1] - 0.2 : S.doors[2] + 0.17) : null].filter((u) => u !== null);
-    for (const u of hs) {
-      const y = belt(u) - (S.van ? 0.1 : 0.125), p = sideX(u, y);
+    for (const [n, u] of hs.entries()) {
+      const y = belt(u) - (S.van ? 0.1 : 0.125), p = sideX(u, y), from = parts.length;
       parts.push(...flat(circle(-u + 0.01, y - 0.006, 0.085, 10, 0, 0.034).map(([z, yy]) => { const q = sideX(-z, yy); return [q[0] + 0.0015, yy, z]; }).reverse(), as(T.paint, { ao: 0.45 }), [1, 0, 0]));
       parts.push(...blob(p[0] + 0.019, y + 0.002, p[2], 0.026, 0.034, 0.225, S.van ? T.trim : T.paint, { p: 3.4, nu: 8, nv: 4 }));
+      if (!n) hung.push(...parts.splice(from)); // (the front door's)
     }
   } else if (!far) for (const u of [S.doors[1] + 0.17]) { const y = belt(u) - 0.12, p = sideX(u, y); parts.push(...flat([[p[0] + 0.012, y - 0.014, -u + 0.09], [p[0] + 0.012, y - 0.014, -u - 0.09], [p[0] + 0.012, y + 0.014, -u - 0.09], [p[0] + 0.012, y + 0.014, -u + 0.09]], T.jamb, [1, 0, 0])); }
   // underneath
   if (far && S.sill) { const y = S.gc + S.sill + 0.04, x = hw + 0.004; O.push(...flat([[x, S.gc, -axles[1] || hl], [x, S.gc, -axles[0]], [x, y, -axles[0]], [x, y, -axles[1] || hl]], T.trim, [1, 0, 0])); }
   if (!far) { const x = hw - S.tw - 0.13, y = S.gc + 0.03; O.push(...flat([[0, y, -hl + 0.25], [x, y, -hl + 0.3], [x, y, hl - 0.25], [0, y, hl - 0.2]], T.under, [0, -1, 0])); if (axles[1]) O.push(...flat([[x, y, -axles[0] + ra], [hw - 0.1, y, -axles[0] + ra], [hw - 0.1, y, -axles[1] - ra], [x, y, -axles[1] - ra]], T.under, [0, -1, 0])); }
 
+  if (near && !S.van && !S.cab && sill) door = openable();
   if (near) {
     // inner skin of the pillars (those of a flat windscreen too), inner door panels, ceiling
+    if (door) door.more.push(...hung); else parts.push(...hung);
     parts.push(...inside(gh.filter((f) => f.v.every((v) => v[4] < 0.9) && f.v.some((v) => v[4] < 0.5 || v[1] < S.hei - 0.14)), T.trim, 0.03));
     const zf = -(g.ws[0] - 0.42), zr = -(Math.max(g.rg[0] + 0.3, -hl + 0.35)), x = hw * 0.985 - 0.13, fl = S.gc + 0.14, yb = (u) => belt(u) - 0.01;
     const N = 4, P = [[], []]; for (let k = 0; k <= N; k++) { const z = lerp(zf, zr, k / N); P[0].push([x, fl, z]); P[1].push([Math.min(x + 0.04, g.w[0] - 0.055), yb(-z), z]); }
-    parts.push(...grid(P, T.room, () => [-1, 0, 0]));
+    { const wall = grid(P, T.room, () => [-1, 0, 0]); if (door) { const o = door.low.map(([u, y]) => [u, y < S.gc + 0.2 ? fl - 0.05 : y > belt(u) - 0.05 ? y + 0.1 : y]); parts.push(...cut(wall, VIEW.side, o, null, { into: door.card })); } else parts.push(...wall); }
     const bulk = S.van ? S.doors[1] - 0.12 : null, zb = bulk !== null ? -bulk : zr, yr = (u) => roofC(u) - 0.045 - (S.van ? 0.04 : 0);
     { const a = g.ws[1] - (S.van ? 0.2 : 0.12), b = bulk ?? g.rg[1] + 0.12, w = g.w[1] - (S.van ? 0.12 : 0.07), P = [0, 0.5, 1].map((t) => { const u = lerp(a, b, t), y = yr(u); return [[0, y + 0.015, -u], [w, y - 0.015, -u]]; }); parts.push(...grid(P, T.ceil, () => [0, -1, 0])); }
     parts.push(...flat([[0, fl, zb], [x, fl, zb], [x, fl, zf], [0, fl, zf]], T.carpet, [0, 1, 0]));
@@ -463,14 +470,14 @@ function car(spec, L) {
     const yd = belt(g.ws[0] - 0.6) - 0.02, D0 = [[zf - 0.35, yd - 0.05], [zf + 0.02, yd], [zf + 0.14, yd - 0.015], [zf + 0.2, yd - 0.08], [zf + 0.14, yd - 0.3], [zf + 0.05, fl]];
     parts.push(...grid(D0.map(([z, y]) => [[0, y, z], [x - 0.02, y, z]]), T.dash, (a, b) => [0, (a[1] + b[1]) / 2 - (yd - 0.25), (a[2] + b[2]) / 2 - (zf - 0.15)]));
   }
-  if (!far) { tub = mend(tub); gh = mend(gh); numberPanels(tub, gh, S, hl); }
-  const half = [...tub, ...gh, ...O, ...parts, ...bedParts];
+  if (!far) { tub = mend(tub); gh = mend(gh); numberPanels(tub, gh, S, hl); if (door) numberPanels(door.skin, door.frame, S, hl); }
+  const half = [...tub, ...gh, ...O, ...parts, ...bedParts, ...(door ? movable([...door.skin, ...door.frame, ...door.card, ...door.more]) : [])];
   let all = [...half, ...mirrorLamps(mirrorX(half))];
   if (near && S.lampR && !S.bed && !S.slide && S.exhaust) { // the fuel flap, on the right (where a sliding door has its rail there is none)
     const u = axles[1] - (S.trunk ? 0.02 : 0.28), y = topC(u) - 0.17, a = 0.078, r = 0.03, o = [[-a + r, -a], [a - r, -a], [a, -a + r], [a, a - r], [a - r, a], [-a + r, a], [-a, a - r], [-a, -a + r], [-a + r, -a]];
     all = cutSeam(all, VIEW.side, o.map(([p, q]) => [u + p, y + q]), 0.017, seamOf, { pick: (f) => f.v[0][3] > 0.35 && f.v[0][6] < 90 && f.m.cls === CLS.paint });
   }
-  const gl = near ? [...glass, ...mirrorX(glass)] : [];
+  const gl = near ? [...glass, ...mirrorX(glass)] : []; let cab = null;
 
   // ---- one of a kind: plates, aerial, wipers, wheel, seats, exhaust
   const ends = (e, y, x = 0) => { const p = probe(tub, VIEW.front, Math.abs(x), y, e ? isRear : isFront); return p ? p[2] : e ? hl : -hl; };
@@ -490,7 +497,7 @@ function car(spec, L) {
     if (!S.van && !S.bed) { const u = g.rg[1] + 0.3, y = roofC(u) + 0.025; all.push(...turn(blob(0, y + 0.012, -u, 0.045, 0.085, 0.17, T.roof, { p: 2.3, nu: 8, nv: 4 }), 'x', 0.3, [0, y, -u])); } // aerial fin
     // wipers at rest on the screen
     for (const [x0, x1] of [[-0.52, 0.02], [0.1, 0.62]]) { const pt = (x, v, d) => { const s = probe(gl, VIEW.front, x, yAt(ghp.F(v), v), isFront); return s ? [s[0] + s[3] * d, s[1] + s[4] * d, s[2] + s[5] * d] : null; }; const q = []; for (let k = 0; k <= 6; k++) { const t = k / 6, p = pt(lerp(x0, x1, t), 0.1 + 0.02 * t, 0.013); if (p) q.push(p); } if (q.length > 2) all.push(...tube(q, 0.009, T.trim, 4)); }
-    interior(all, S, g, belt, hw);
+    cab = interior(all, S, g, belt, hw, roofC);
     if (S.exhaust) all.push(...move(lathe([[0.03, 0.0, false, T.well], [0.034, 0, false, T.steel], [0.034, -0.16]], 0, 0, 10, T.steel).map((f) => f), 0, 0, 0).map((f) => ({ v: f.v.map((v) => [-0.5 * hw / 0.9 + v[2], S.gc + 0.085 + v[1], hl - 0.13 + v[0], v[5], v[4], v[3], 9, 9]).reverse(), m: f.m })));
     if (S.rack !== false && !S.van && !S.bed) { // roof rails (some)
       const m = as(T.satin, { var: VAR.rails }), mt = as(T.trim, { var: VAR.rails }), a = g.ws[1] - 0.2, b = g.rg[1] + 0.12, pts = []; for (let k = 0; k <= 6; k++) { const u = lerp(a, b, k / 6); pts.push([g.w[1] - 0.05 - 0.02 * Math.abs(k / 3 - 1) ** 2, roofC(u) + (k === 0 || k === 6 ? 0.005 : 0.04), -u]); }
@@ -525,7 +532,41 @@ function car(spec, L) {
     const m = as(T.wood, { var: VAR.cargo }); all.push(...box(-0.3, S.bed[2] + 0.2, 2.0 * S.len / 5.88, 0.7, 0.38, 0.9, m), ...box(0.4, S.bed[2] + 0.13, 1.8 * S.len / 5.88, 0.5, 0.24, 0.6, as(M(0x2f5d8a), { var: VAR.cargo })));
     all.push(...box(0, belt(-1) - 0.08, -S.bed[0] - 0.3 + 0.62, S.wid - 0.3, 0.3, 0.5, as(M(0x303234), { var: VAR.rack }), '-y'));
   }
-  return { faces: all, glass: gl, wheels, S };
+  if (cab && door) cab.hinge = door.hinge;
+  return { faces: all, glass: gl, wheels, S, cab };
+
+  /**
+   * The front door comes off the body as a part of its own (close model only): skin, window frame and pane along the shut line, a card
+   * inside, and round both the door and the opening the depth between skin and card. Shut it is the very same car.
+   */
+  function openable() {
+    const d = S.doors, c0 = Math.min(d[0] - 0.035, light[1][0]), low = [...sill], n = low.length, cardX = hw * 0.985 - 0.13, fl = S.gc + 0.14;
+    low[n - 1] = [d[1] - 0.02, sill[n - 1][1]]; low.push([d[1] - 0.008, belt(d[1]) - 0.3], [d[1], belt(d[1]) + 0.004]); low[0] = [low[0][0], belt(low[0][0]) + 0.004];
+    const up = clipX(light, d[1], c0 + 1e-3).map(([u, y]) => [u, y < belt(u) + 0.12 && Math.abs(y - yAt(u, 0.06)) < 0.03 ? y - 0.14 : y]); // the window, and down to where the skin begins
+    const skin = [], frame = [], more = [], card = [], pick = (f) => f.v[0][6] < 90 && f.v[0][0] > hw * 0.6, take = (into) => ({ pick, into });
+    tub = cut(tub, VIEW.side, low, null, take(skin)); gh = cut(gh, VIEW.side, up, null, take(frame));
+    { const pane = [], rest = cut(glass, VIEW.side, up, null, take(pane)); glass.length = 0; glass.push(...rest, ...movable(pane)); }
+    // round it: the outline from the foot of the rear edge forward, up and back; where the skin is, and how thick the door is there
+    const top = up.reduce((a, p) => Math.max(a, p[1]), 0), rim = up.filter((p) => p[1] > belt(p[0]) + 0.1).sort((a, b) => b[0] - a[0]), P = [];
+    const at = (faces, u, y) => probe(faces, VIEW.side, u, y)?.[0] ?? hw;
+    const lower = (u, y) => { const x = at(skin, u, Math.min(y, belt(u) - 0.01)); P.push([[x, y, -u], [cardX + 0.04 * clamp((y - fl) / (belt(u) - fl), 0, 1), Math.max(y, fl), -u]]); };
+    const upper = (u, y) => { const x = at(frame, u, y); P.push([[x, y, -u], [x - 0.032, y, -u]]); };
+    const foot = low.slice(n - 1), front = low.slice(0, n - 1); // rear edge upward; front edge from the belt down
+    lower(...foot[0]); for (const p of [...front].reverse()) lower(...p);
+    upper(c0, belt(c0) + 0.02); for (const p of rim) upper(...p); upper(d[1], belt(d[1]) + 0.02);
+    for (const p of [...foot].reverse()) lower(...p);
+    const mid = [(d[0] + d[1]) / 2, (S.gc + top) / 2];
+    for (let k = 0; k + 1 < P.length; k++) {
+      const [a, b] = [P[k], P[k + 1]], m = [-(a[0][2] + b[0][2]) / 2 - mid[0], (a[0][1] + b[0][1]) / 2 - mid[1]], e = [-(b[0][2] - a[0][2]), b[0][1] - a[0][1]], L = Math.hypot(...e); if (L < 1e-4) continue;
+      let nu = e[1] / L, ny = -e[0] / L; if (nu * m[0] + ny * m[1] < 0) { nu = -nu; ny = -ny; }
+      const quad = [a[0], b[0], b[1], a[1]], q = faceNormal(quad), turned = q[1] * ny + q[2] * -nu < 0, out = turned ? [...quad].reverse() : quad;
+      more.push(...flat(out, T.trim, [0, ny, -nu])); parts.push(...flat([...out].reverse(), T.jamb, [0, -ny, nu]));
+    }
+    // the top of the card on both sides of the pane, and the frame from inside
+    more.push(...flat([[cardX + 0.04, belt(d[1]) - 0.012, -d[1]], [at(skin, d[1], belt(d[1]) - 0.02), belt(d[1]) - 0.002, -d[1]], [at(skin, c0, belt(c0) - 0.02), belt(c0) - 0.002, -c0], [cardX + 0.04, belt(c0) - 0.012, -c0]], T.trim, [0, 1, 0]));
+    more.push(...inside(frame.filter((f) => f.v.every((v) => v[4] < 0.9)), T.trim, 0.03));
+    return { skin, frame, card, more, low, hinge: [at(skin, d[0] - 0.06, belt(d[0]) - 0.2) - 0.03, -(d[0] - 0.05)] };
+  }
 }
 /** Which panel each painted face belongs to. */
 function numberPanels(tub, gh, S, hl) {
@@ -549,9 +590,12 @@ export function delivery(z, near) {
   return f;
 }
 /** Left-hand indicators are their own lamps. */
-const mirrorLamps = (faces) => faces.map((f) => (f.m === T.ambR ? { v: f.v, m: T.ambL } : f.m === T.redR ? { v: f.v, m: T.redL } : f));
+/** Those faces as parts of the front doors (PARTS.door); `from`: what they are of. */
+const moved = new Map();
+const movable = (faces, m2 = (m) => { if (!moved.has(m)) moved.set(m, as(m, { part: PARTS.door, from: m })); return moved.get(m); }) => faces.map((f) => ({ v: f.v, m: m2(f.m) }));
+const mirrorLamps = (faces) => faces.map((f) => (f.m.from === T.ambR ? movable([{ v: f.v, m: T.ambL }])[0] : f.m === T.ambR ? { v: f.v, m: T.ambL } : f.m === T.redR ? { v: f.v, m: T.redL } : f));
 
-function interior(all, S, g, belt, hw) {
+function interior(all, S, g, belt, hw, roofC) {
   const fl = S.gc + 0.14, front = g.ws[0] - (S.van ? 1.05 : 1.25) - (g.ws[0] > 1.3 && !S.van ? 0.15 : 0), hip = Math.min(fl + 0.38, belt(front) - 0.42), top = Math.min(S.hei - 0.27, belt(front) + 0.33);
   const seat = (x, u, w, m, hr = true, v = 0) => {
     const q = v ? as(m, { var: v }) : m;
@@ -570,14 +614,20 @@ function interior(all, S, g, belt, hw) {
       } }
   }
   // steering wheel (left), its column, the mirror behind the windscreen, a screen on the dash
-  const wu = front + 0.52, wy = belt(wu) - 0.08, P = []; for (let i = 0; i <= 14; i++) { const a = (i / 14) * 2 * Math.PI; P.push([0.185 * Math.cos(a), 0.185 * Math.sin(a), 0]); }
-  const tilt = (f) => move(turn(f, 'x', -0.42), -sx, wy, -wu);
-  all.push(...tilt(tube(P, 0.015, T.trim, 5, false)), ...tilt(blob(0, 0, -0.01, 0.13, 0.12, 0.05, T.dash, { p: 3, nu: 6, nv: 3 })), ...tilt(box(0, 0, -0.005, 0.35, 0.03, 0.015, T.dash)), ...tilt(tube([[0, 0, -0.02], [0, -0.02, -0.3]], 0.03, T.dash, 5)));
-  all.push(...box(0, wy + 0.1, -(wu + 0.1), 0.26, 0.15, 0.02, M(0x0a0d12, CLS.gloss)));
+  // (as far from the seat as arms reach with a bend in the elbow; it turns in the player's car: PARTS.wheel)
+  const wu = front + 0.3, wy = Math.min(hip + 0.35, belt(front + 0.52) - 0.05), R = 0.18, P = []; for (let i = 0; i <= 14; i++) { const a = (i / 14) * 2 * Math.PI; P.push([R * Math.cos(a), R * Math.sin(a), 0]); }
+  const tilt = (f) => move(turn(f, 'x', -WHEEL_TILT), -sx, wy, -wu), own = (m) => as(m, { part: PARTS.wheel }), rim = own(T.trim), hub = own(T.dash);
+  all.push(...tilt(tube(P, 0.015, rim, 5, false)), ...tilt(blob(0, 0, -0.01, 0.13, 0.12, 0.05, hub, { p: 3, nu: 6, nv: 3 })), ...tilt(box(0, 0, -0.005, 0.35, 0.03, 0.015, hub)), ...tilt(box(0, -0.1, -0.005, 0.035, 0.15, 0.015, hub)), ...tilt(tube([[0, 0, -0.03], [0, 0, -0.45]], 0.03, T.dash, 5)));
+  all.push(...box(0, belt(front + 0.52) + 0.02, -(front + 0.62), 0.26, 0.15, 0.02, M(0x0a0d12, CLS.gloss)));
   if (!S.van) { const y = S.hei - 0.17, u = g.ws[1] + 0.12; all.push(...blob(0, y, -u, 0.24, 0.065, 0.04, T.trim, { p: 4, nu: 8, nv: 3 })); }
   // a driver (only in a car that drives)
   const who = { hip: hip - 0.03, z: -front + 0.12, v: VAR.driver, cls: CLS.person };
-  all.push(...sitter({ ...who, x: -sx, wheel: [wy + 0.05, -wu, 0.15] }), ...sitter({ ...who, x: sx, side: 1 }));
+  all.push(...sitter({ ...who, x: -sx, wheel: [wy + 0.045, -wu - 0.02, R * 0.96] }), ...sitter({ ...who, x: sx, side: 1 }));
+  // what src/driving.js needs to put the player there (m, in the car's frame): the seat's middle, the top of its cushion, the front edge of its back,
+  // the floor, the ceiling over the head, the steering wheel [y, z, radius]
+  return { x: -sx, seat: hip + 0.025, back: -front + 0.22, floor: fl, ceil: roofC(front - 0.25) - 0.05 - (S.van ? 0.04 : 0), wheel: [wy, -wu, R] };
 }
+/** How far a steering wheel leans, rad. */
+export const WHEEL_TILT = 0.42;
 
 export { car, CARS, CAB, GRID };

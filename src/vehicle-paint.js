@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { glassUniforms } from './building-glass.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { PEOPLE_GLSL } from './vehicle-people.js';
+import { WHEEL_TILT } from './vehicle-bodies.js';
 
 const VERT_PARS = /* glsl */`#include <common>
 #if defined(VEH_FAR)
@@ -25,6 +26,8 @@ attribute vec4 i0; attribute vec4 i1; attribute vec4 i2; attribute vec4 i3; attr
 #else
 uniform highp sampler2D uVData;
 attribute vec4 aCol; attribute vec4 aMat;
+uniform vec4 uDoor; // its doors: the hinge (x of the right one, z), how far the left and the right one are open, rad
+uniform vec4 uWheel; // the steering wheel of the player's car: its middle, how far it is turned
 #endif
 centroid varying vec4 vCol; centroid varying vec3 vLoc; centroid varying vec3 vWorld; flat varying vec3 vSeed;
 flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet; flat varying vec4 vLack; flat varying vec2 vWho;`;
@@ -42,6 +45,19 @@ const VERT_DATA = /* glsl */`
   vec4 d0 = texelFetch(uVData, ivec2(vj % vw, vj / vw), 0), d1 = texelFetch(uVData, ivec2((vj + 1) % vw, (vj + 1) / vw), 0), d2 = texelFetch(uVData, ivec2((vj + 2) % vw, (vj + 2) / vw), 0), d3 = texelFetch(uVData, ivec2((vj + 3) % vw, (vj + 3) / vw), 0);
   vec3 vehPos = position, vehNor = normal;
 #endif
+  vec3 vehLoc = vehPos; // (where it is on the car while nothing is moved)
+#ifndef VEH_FAR
+  if (aMat.z > 15.5 && d0.a > 127.5) { // a part that moves, of the player's car
+    int part = int(aMat.z / 16.0);
+    if (part == 1) {
+      vec3 k = vec3(0.0, WHEEL_TILT_S, WHEEL_TILT_C), v = vehPos - uWheel.xyz; float c = cos(uWheel.w), s = sin(uWheel.w);
+      vehPos = uWheel.xyz + v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); vehNor = vehNor * c + cross(k, vehNor) * s + k * dot(k, vehNor) * (1.0 - c);
+    } else {
+      float a = vehPos.x < 0.0 ? -uDoor.z : uDoor.w, c = cos(a), s = sin(a); vec2 h = vec2(sign(vehPos.x) * uDoor.x, uDoor.y), v = vehPos.xz - h;
+      vehPos.xz = h + vec2(v.x * c + v.y * s, v.y * c - v.x * s); vehNor.xz = vec2(vehNor.x * c + vehNor.z * s, vehNor.z * c - vehNor.x * s);
+    }
+  }
+#endif
   int vehBits = int(d1.a + 0.5);
   if (aMat.w > 0.5 && (int(aMat.w + 0.5) & vehBits) == 0) vehPos = vec3(0.0, 0.3, 0.0);`;
 const VERT_COLOR = /* glsl */`
@@ -49,7 +65,7 @@ const VERT_COLOR = /* glsl */`
   vCol = asNumbers ? aCol : vec4(aCol.rgb * aCol.rgb, aCol.a);
   vec3 vehPaint = payCode > 2.5 ? ((vehBits & 4) != 0 ? vec3(0.006) : d0.rgb) : payCode > 1.5 ? d1.rgb : payCode > 0.5 ? d0.rgb : vec3(1.0);
   if (!asNumbers) vCol.rgb *= vehPaint;
-  vKind = vec4(aMat.xyz, d0.a); vInst = vec4(d2.yzw, floor(aMat.y / 4.0)); vFade = d2.x; vStreet = d3; vLoc = vehPos;
+  vKind = vec4(aMat.xy, mod(aMat.z, 16.0), d0.a); vInst = vec4(d2.yzw, floor(aMat.y / 4.0)); vFade = d2.x; vStreet = d3; vLoc = vehLoc;
   vSeed = fract(vec3(d2.w * 7.13, d2.w * 31.7, d2.w * 113.3));
   vLack = vec4(vehPaint, 0.0);
   vWho = vec2((vehBits & 8) != 0 ? 1.0 : 0.0, step(vSeed.y, 0.3)); // driven; somebody beside the driver
@@ -457,13 +473,13 @@ export function vehicleMaterial(kind, uniforms, data) {
   if (kind === 'far') m.defines.VEH_FAR = 1; else if (kind === 'glass') m.defines.VEH_GLASS = 1; else m.defines.VEH_DENTS = 1;
   if (kind === 'glass') { m.transparent = true; m.premultipliedAlpha = true; m.depthWrite = false; }
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, cloudUniforms, { uNight: uniforms.uNight, uBlink: uniforms.uBlink, [kind === 'far' ? 'uShapes' : 'uVData']: { value: data } });
+    Object.assign(sh.uniforms, cloudUniforms, { uNight: uniforms.uNight, uBlink: uniforms.uBlink, uWheel: uniforms.uWheel, uDoor: uniforms.uDoor, [kind === 'far' ? 'uShapes' : 'uVData']: { value: data } });
     for (const k of ['skyZenith', 'skyHorizon', 'skyGlow', 'skySun', 'skySunDir', 'skySunVis', 'skyTwilight']) sh.uniforms[k] = glassUniforms[k];
     // the normal too is taken inside the covered part of a pixel: beyond the edge of a thin rolled face it runs wild, and
     // the edge shows as a row of bright dashes
     sh.vertexShader = sh.vertexShader.replace('#include <normal_pars_vertex>', 'centroid varying vec3 vNormal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_pars_fragment>', 'centroid varying vec3 vNormal;');
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', VERT_PARS).replace('#include <uv_vertex>', VERT_DATA)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', VERT_PARS).replace('#include <uv_vertex>', VERT_DATA.replace('WHEEL_TILT_S', Math.sin(WHEEL_TILT).toFixed(5)).replace('WHEEL_TILT_C', Math.cos(WHEEL_TILT).toFixed(5)))
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vehNor;').replace('#include <begin_vertex>', 'vec3 transformed = vehPos;')
       .replace('#include <color_vertex>', VERT_COLOR).replace('#include <fog_vertex>', `#include <fog_vertex>\n${VERT_WORLD}`);
     // (after the lights' own part: the helpers read vViewPosition and lookState)

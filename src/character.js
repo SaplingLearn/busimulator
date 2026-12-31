@@ -825,6 +825,44 @@ export function poseMount(pose, u, phase = 0) {
   return pose;
 }
 
+/**
+ * At the wheel of a car. `turn`: how far the steering wheel is turned, rad to the left; the hands stay on its rim. C: that car for somebody of the
+ * reference size (cabinOf), hair: how much more than usual he has on his head, m: the origin is on the ground below the middle of his seat, the car's front is -z.
+ */
+export function poseDrive(pose, turn, C, hair = 0) {
+  setE(pose.q[BONE.pelvis], 0.27, 0, 0); setE(pose.q[BONE.chest], 0.0, 0, 0); setE(pose.q[BONE.head], -0.25, 0, 0);
+  // as deep in the seat as the roof asks for: what is over the hips when one leans back like this is DRIVE_UP
+  pose.root.set(0, Math.min(C.seat + 0.085, C.ceil - DRIVE_UP - hair), Math.min(C.back - 0.13, C.wheelZ + 0.37)); // (somebody small has the seat farther forward)
+  const fz = pose.root.z - 0.7;
+  legTo(pose, -1, _a.set(-0.17, C.floor + 0.105, fz + 0.03), 0.3, 0.16); legTo(pose, 1, _a.set(0.12, C.floor + 0.105, fz), 0.3, 0.1);
+  for (const side of [-1, 1]) wheelHand(pose, side, turn, C);
+  return pose;
+}
+/** From the hips' joint to the top of the hair, poseDrive (m). */
+export const DRIVE_UP = 0.80;
+const RIM_AT = 0.3, _rim = new THREE.Vector3(), _radial = new THREE.Vector3(), _tangent = new THREE.Vector3(), _down = new THREE.Vector3(), _wristQ = new THREE.Quaternion();
+/** Where a hand holds the rim: into _rim, with _radial (outward) and _tangent (the way the rim runs, anticlockwise as the driver sees it). */
+function rimPoint(side, turn, C) {
+  const a = (side < 0 ? Math.PI - RIM_AT : RIM_AT) + turn, c = Math.cos(a), s = Math.sin(a), C_ = Math.cos(C.tilt), S = Math.sin(C.tilt);
+  _radial.set(c, s * C_, -s * S); _tangent.set(-s, c * C_, -c * S);
+  return _rim.set(0, C.wheelY, C.wheelZ).addScaledVector(_radial, C.wheelR);
+}
+/** Where on the rim that is (for tests and tools). */
+export const rimAt = (side, turn, C, out = new THREE.Vector3()) => out.copy(rimPoint(side, turn, C));
+/** One hand on the rim, the thumb up along it. */
+function wheelHand(pose, side, turn, C) {
+  rimPoint(side, turn, C); _down.set(0, -Math.sin(C.tilt), -Math.cos(C.tilt)); // away from the driver, along the wheel's axle
+  _a.copy(_rim).addScaledVector(_down, -0.075).addScaledVector(_radial, 0.022);
+  armTo(pose, side, _a, _v.set(side * 0.75, -1, 0.35));
+  const u = side < 0 ? BONE.uarmL : BONE.uarmR;
+  _down.copy(_rim).sub(_a).normalize(); _tangent.multiplyScalar(-side); boneBasis(_wristQ, _down, _tangent);
+  _fw.copy(pose.q[0]).multiply(pose.q[1]).multiply(pose.q[u]).multiply(pose.q[u + 1]).invert(); pose.q[u + 2].copy(_fw).multiply(_wristQ);
+}
+/** `cab` of a body of src/vehicle-bodies.js for somebody `h` times the reference size, tilt: how far its steering wheel leans. Into `out`. */
+export function cabinOf(cab, h, tilt, out = {}) {
+  out.seat = cab.seat / h; out.back = cab.back / h; out.floor = cab.floor / h; out.ceil = cab.ceil / h; out.wheelY = cab.wheel[0] / h; out.wheelZ = cab.wheel[1] / h; out.wheelR = cab.wheel[2] / h; out.tilt = tilt; return out;
+}
+
 // ---- the insides (src/interiors-people.js) --------------------------------------------------------------------------
 /** At a table as in poseSitTable, both hands on the keys of a laptop; now and then the eyes go up from the screen. */
 export function poseSitType(pose, t) {
@@ -2735,11 +2773,14 @@ const IDLE_FADE = 0.25;                // s to blend between moving and an idle 
 const AIR_FADE = 0.35;                 // s to blend into and out of flying
 const RIDE_FADE = 0.3;                 // s to blend into and out of the 'ride' pose
 const NO_MOTION = {};
+const TALL = PART2.afro | PART2.bucket | PART2.pompom; // what would go through a low roof
+/** What somebody puts beside him before he sits down at a wheel: bags, and what he had in his hands. */
+const PACKS = PART.backpack | PART.messenger | PART.tote | PART.cup | PART.phone, PACKS2 = PART2.shoulderBag | PART2.sling | PART2.daypack | PART2.rolltop | PART2.straps | PART2.packAny | PART2.bottle | PART2.book | PART2.suitcase | PART2.mug;
 const POSE_FADE = 0.35;                // s to blend between idle poses
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 /** Idle poses the player character can be put in (setPose). */
-export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride', 'sitStep', 'wave', 'give', 'cheer', 'point'];
+export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride', 'drive', 'sitStep', 'wave', 'give', 'cheer', 'point'];
 const IDLE_FN = { stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait(p, t % 8), phone: (p, t) => posePhone(p, t % 6), sit: (p, t) => poseSit(p, t % 4), sitStep: (p, t) => poseSitStep(p, t % 4), wave: (p, t) => poseWave(p, t % 2), give: (p, t) => poseGive(p, t % 4), cheer: (p, t) => poseCheer(p, t % 2), point: (p, t) => posePoint(p, t % 8) };
 
 /**
@@ -2781,11 +2822,11 @@ export function createCharacter(look = LOOKS[0]) {
   object.name = 'character';
   object.add(mesh);
 
-  let compiled = null;
+  let compiled = null, tall = 0;
   function setLook(l) {
     if (typeof l === 'string') l = LOOKS.find((x) => x.name === l) ?? LOOKS[0];
     look = l;
-    compiled = compileLook(l);
+    compiled = compileLook(l); tall = compiled.mask2 & PART2.afro ? 0.14 : compiled.mask2 & TALL ? 0.075 : compiled.mask & (PART.hairBun | PART.hairCurly | PART.beanie | PART.cap) ? 0.03 : 0;
     writeLook(data, 0, compiled);
     buffer.needsUpdate = true;
     body.wear(compiled.mask | PART.phone, (compiled.mask2 ?? 0) | PART2.fist); // (what the phone and the bike ask for too)
@@ -2801,7 +2842,7 @@ export function createCharacter(look = LOOKS[0]) {
   const rows = uniforms.uBones.value;
   let hold = null, heldAs = HOLDS.cup, holdW = 0; const handAt = new THREE.Vector3(0.2, 1.1, -0.3);
 
-  function idleName() { return poseName === 'auto' ? 'stand' : poseName; }
+  function idleName() { return poseName === 'auto' || poseName === 'drive' ? 'stand' : poseName; }
 
   function update(dt, motion = NO_MOTION) {
     if (!(dt > 0)) return;
@@ -2818,6 +2859,7 @@ export function createCharacter(look = LOOKS[0]) {
       else if (pedal >= 1) poseRide(pose, ridePhase);
       else { poseMount(idle, 1, ridePhase); poseRide(moving, ridePhase); blendPose(pose, idle, moving, smoothstep(pedal, 0, 1)); }
       moveW = 0;
+    } else if (poseName === 'drive' && motion.cabin) { poseDrive(pose, motion.wheel ?? 0, motion.cabin, tall); moveW = 0; idleT += dt;
     } else {
       // moving: the generated gait at this speed
       const wantMove = poseName === 'auto' && speed > 0.05 ? 1 : 0;
@@ -2861,9 +2903,9 @@ export function createCharacter(look = LOOKS[0]) {
       handAt.set(0, -0.08, 0).applyQuaternion(_wq[b]).add(_wp[b]);
       if (heldAs.both) handAt.add(_v.set(0, -0.08, 0).applyQuaternion(_wq[BONE.handR]).add(_wp[BONE.handR])).multiplyScalar(0.5);
     }
-    const fist = airW > 0.5 && airLean > 0.3;
-    const mask = poseName === 'phone' ? compiled.mask | PART.phone : poseName === 'ride' || fist ? compiled.mask & ~PART.open : compiled.mask;
-    const mask2 = (compiled.mask2 ?? 0) | (poseName === 'ride' || fist ? PART2.fist : 0);
+    const wheel = poseName === 'drive', fist = (airW > 0.5 && airLean > 0.3) || wheel;
+    const mask = poseName === 'phone' ? compiled.mask | PART.phone : poseName === 'ride' || fist ? compiled.mask & ~(PART.open | (wheel ? PACKS : 0)) : compiled.mask;
+    const mask2 = ((compiled.mask2 ?? 0) & (wheel ? ~PACKS2 : -1)) | (poseName === 'ride' || fist ? PART2.fist : 0);
     const bars = poseName === 'ride' && motion.steer ? steerCode(motion.steer) : 0;
     if (data[10] !== mask || data[7] !== mask2 || data[6] !== bars) { data[10] = mask; data[7] = mask2; data[6] = bars; buffer.needsUpdate = true; }
 
@@ -2877,6 +2919,7 @@ export function createCharacter(look = LOOKS[0]) {
     const rollTarget = riding ? clamp(Math.atan(lat / 9.81), -0.5, 0.5) : clamp(lat * LEAN_PER_LATERAL, -MAX_LEAN_TURN, MAX_LEAN_TURN);
     if (riding && motion.lean != null) roll = motion.lean; // the bike's own lean, so the two never part
     else roll += (rollTarget - roll) * k;
+    if (wheel) pitch = roll = 0; // (the car leans, and he with it: src/driving.js)
     object.rotation.set(pitch, 0, roll);
     object.position.y = riding ? 0 : Math.abs(Math.sin(roll)) * LEAN_FOOT_SIDE + Math.abs(Math.sin(pitch)) * LEAN_FOOT_FRONT;
     object.scale.setScalar(h);
