@@ -90,7 +90,7 @@ async function main() {
   // neighbours together (the ground and the cars near the robot change little), then dealt out in small hands
   const fixed = tasks.filter((t) => !t.at).map((t) => t.id), moving = tasks.filter((t) => t.at).sort((a, b) => a.cell - b.cell || (a.id < b.id ? -1 : 1)).map((t) => t.id);
   const hands = fixed.map((t) => [t]); for (let i = 0; i < moving.length; i += 40) hands.push(moving.slice(i, i + 40));
-  const jobs = Math.max(1, Number(val('--jobs', os.availableParallelism?.() ?? 4))), all = [], kinds = {}; let steps = 0, next = 0, errors = 0;
+  const jobs = Math.max(1, Number(val('--jobs', Math.min(os.availableParallelism?.() ?? 4, Math.max(2, Math.floor((os.freemem() / 2 ** 30 - 4) / 1.2)), 8)))), /* (each has a world of its own, some 1 GB) */ all = [], kinds = {}; let steps = 0, next = 0, errors = 0;
   await Promise.all(Array.from({ length: jobs }, () => new Promise((ok, bad) => {
     const wk = new Worker(fileURLToPath(import.meta.url), { workerData: { drawn, reach, seed: SEED } });
     wk.on('error', bad);
