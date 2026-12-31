@@ -29,6 +29,11 @@ import { createWorld, RADIUS } from '../src/interiors-world.js';
 import { hojoFeet } from '../src/hojo-deck.js';
 import { landY } from '../src/land.js';
 import { createLight } from '../src/interiors-light.js';
+import * as THREE from 'three';
+import { createClock } from '../src/clock.js';
+import { ambientAt } from '../src/daynight.js';
+import { brightness, evening, liftFor, skyBrightness } from '../src/interiors-eyes.js';
+import { toneUniforms, updateLook } from '../src/look.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), dirAt = args.indexOf('--dir');
@@ -37,6 +42,19 @@ const only = args.filter((a) => !a.startsWith('-')), verbose = args.includes('-v
 const MAX_ALL = 25e6, MAX_ONE = (ref) => (LARGE.has(ref) ? 700e3 : 400e3), MAX_TRIS = 250_000;
 const LARGE = new Set(['way/1007090939', 'way/130209090', 'way/130209089', 'way/102384832', 'way/29650741', 'way/93458629', 'way/256604722']); // LARGE of tools/interiors/_format.py
 const GRID = 0.25, BODY = 0.35;
+
+// How light a room looks (0 black .. 100 white, as the eye counts it), at one o'clock and through the evening, the night and the morning.
+const LIGHT_AS_DAY = 0.85, LIGHT = 40;
+const DARK_PLACES = { 'way/300843497': /^film studio/, 'way/408045401': /^theatre$/, 'way/408045310': /^lobby$/, 'way/277434241': /^front hall$/ }; // black walls: may be darker than LIGHT, not darker than by day
+const HOURS = [13, ...Array.from({ length: 62 }, (_, i) => (16 + i / 4) % 24)].map((h) => {
+  const clock = createClock(new URLSearchParams(), () => 0), a = { sky: new THREE.Color(), ground: new THREE.Color(), strength: 0 };
+  clock.setHours(h); updateLook(clock); ambientAt(clock.sunElevation, a);
+  return { h, sky: skyBrightness(a.sky, a.ground, a.strength), on: evening(clock.night, clock.sunElevation, 1), exposure: toneUniforms.lookExposure.value };
+});
+const lightness = (m, { sky, on, exposure }) => { // through the film curve of src/look.js
+  const c = brightness(m, sky, on, exposure, liftFor(m, sky, on, exposure)), y = Math.min(1, (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14));
+  return y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y;
+};
 
 let failures = 0, checks = 0;
 const fail = (what, detail) => { failures++; console.log(`  FAIL ${what}${detail ? `  (${detail})` : ''}`); };
@@ -258,6 +276,14 @@ for (const [ref, bytes, doors] of index.buildings) {
     if (e[1] + e[2] < 0.05) dark.push(`${r.name} at night ${(e[1] + e[2]).toFixed(3)}`);
   }
   check(!dark.length, `${ref}: no room is dark`, dark.slice(0, 4).join(', '));
+  const dim = [];
+  for (const m of light.rooms) {
+    const day = lightness(m, HOURS[0]);
+    let least = Infinity, at = 0;
+    for (const o of HOURS) { const l = lightness(m, o); if (l < least) { least = l; at = o.h; } }
+    if (least < day * LIGHT_AS_DAY || least < LIGHT && !DARK_PLACES[ref]?.test(m.r.name)) dim.push(`${m.r.name} at ${at}: ${least.toFixed(0)}, at one o'clock ${day.toFixed(0)}`);
+  }
+  check(!dim.length, `${ref}: every room is as light in the evening and at night as by day`, `${dim.length}: ${dim.slice(0, 4).join('; ')}`);
 
   // ---- how much there is to draw, if every room of the fullest floor and all its furniture were in view
   const perFloor = b.floors.map(() => 0);

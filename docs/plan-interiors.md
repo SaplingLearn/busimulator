@@ -430,7 +430,8 @@ threshold on the drawn wall in the game's metres, the yaw of the way out, clear 
 - **What is drawn.** From the camera's room through openings, open doors, windows and voids, as far as each shows; near
   parts within 12 m, far ones beyond. Everything of a building goes into two draw calls (solid, see-through), plus shadows.
 - **Light.** Three shares in a light map and at every vertex of furniture: day (from the windows, with what floors and walls
-  throw back), evening (lamps that go on when it is dark), always. The clock only changes their strength; in a room with
+  throw back), evening (lamps that go on while the day fades), always. The clock only changes their strength
+  (`src/interiors-eyes.js`: at no hour is a room darker than by day); in a room with
   little daylight the eyes get used to it (up to 2.2 times). A room without a window is lit
   by its lamps all day, unless its module says `lamps="evening"`: then it is dark, which the test refuses. The sun itself
   comes through the windows by the outdoors' shadow map, in which the rooms' walls stand while somebody is inside.

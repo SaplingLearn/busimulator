@@ -37,7 +37,8 @@ import { decodeBuilding, decodeKit } from './interiors-data.js';
 import { DIM, Inside, PANES } from './interiors-building.js';
 import { CLEAR, LAST, UNCUT, createGlassInside } from './glass-inside.js';
 import { glassUniforms } from './building-glass.js';
-import { EXPOSURE, toneUniforms } from './look.js';
+import { toneUniforms } from './look.js';
+import { alwaysColor, duskFor, evening, eyesFor, lampColor, lampsFrom, liftFor, skyBrightness, skyIn, strengths, windowless } from './interiors-eyes.js';
 import { SURFACE_GATES, surfaceUniforms } from './building-surface.js';
 import { createArenaNight } from './arena/index.js';
 import { createInsiders } from './interiors-people.js';
@@ -70,10 +71,7 @@ const HOLD = 0.9;                 // s a door stays open behind you
 const FACE_OUT = 0.12;            // m: how far the drawn door's hardware stands out from its leaf
 const SLAB = 0.25;               // m of depth, about, into which the inside is squeezed behind an open door
 const deckFeet = (x, y, z) => Math.max(0, hojoFeet(x, y, z)); // what the outdoors' collision is asked with before a front door: 0, but not on the hotel's deck
-const DAY_GAIN = 2.1;             // what the eye makes of a room by day, against the light outdoors
 const STREET = 0.68;               // how bright a room looks by day from the sunny street, against from inside
-const LAMP_GAIN = 2.4;            // and of a room lit by lamps
-const LAMP_COLOR = 0xffe2bc;
 // --------------------------------------------------------------------------------------------
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -117,7 +115,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   eye.matrixAutoUpdate = false; eye.matrixWorldAutoUpdate = false;
   const whole = new THREE.PerspectiveCamera();
   whole.matrixAutoUpdate = false; whole.matrixWorldAutoUpdate = false;
-  const lampColor = new THREE.Color(LAMP_COLOR), tmp = new THREE.Color();
+  const tmp = new THREE.Color();
   const mark = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, fog: false }));
   mark.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
   mark.geometry.setIndex([0, 1, 2, 0, 2, 3]);
@@ -579,12 +577,11 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   }
 
   // ---- the pictures ---------------------------------------------------------------------------------
-  let eyes = 1, inner_ = 0, dusk = 1, dtNow = 0;
-  /** 1 for a room that has nothing but its lamps, 0 for one with daylight. */
-  const windowless = (I, r) => { const b = r >= 0 ? I.light.rooms[r]?.bounce : null; return b && b[2] > 0 ? 1 - smooth(0.08, 0.35, b[0] / (b[0] + b[2])) : 0; };
-  const wantOf = (I, r) => { const room = r >= 0 ? I.light.rooms[r] : null; return room ? clamp((0.27 / Math.max(0.01, (room.bounce[0] + room.bounce[2] / 2) * room.rho)) ** 0.85, 0.75, 3.4) : 1; };
-  /** ... and to one with few lamps or dark walls, where the lamps are all there is: up to half as bright again. */
-  const wantDusk = (I, r) => { const m = r >= 0 ? I.light.rooms[r] : null; return m ? clamp((0.1 / Math.max(0.01, (m.bounce[1] + m.bounce[2]) * Math.max(0.3, m.rho))) ** 0.5, 1, 1.5) : 1; };
+  // (what the eyes make of a room, and how bright that is at which hour: src/interiors-eyes.js)
+  let eyes = 1, inner_ = 0, dusk = 1, wide = 1, within = 0, dtNow = 0, street = 0, doorRoom = null;
+  const power = { day: 0, eve: 0, alw: 0 };
+  /** The room the camera is in, or null. */
+  const roomOf = (I, r) => (r >= 0 ? I.light.rooms[r] ?? null : null);
   /** The same for a camera outdoors: by the front door it is nearest to. */
   function fromStreet(night) {
     let best = 32, in_ = null, port = null;
@@ -594,8 +591,9 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
       const [x, z] = I.toLocal(camera.position.x, camera.position.z);
       for (const e of I.fronts) { const { d, s } = I.world.atEntry(e.port, x, z), g = Math.hypot(d, Math.max(0, Math.abs(s) - e.port.w / 2)); if (g < best) { best = g; in_ = I; port = e.port; } }
     }
-    const by = 1 - smooth(0.3, 4.5, best), sun_ = 1 - smooth(0.12, 0.5, night);
-    const w = in_ ? wantOf(in_, port.a) : 1, near = 1 - smooth(24, 32, best);
+    const by = 1 - smooth(0.3, 4.5, best), sun_ = 1 - lampsFrom(night);
+    doorRoom = in_ ? roomOf(in_, port.a) : null; street = 1 - by;
+    const w = doorRoom ? eyesFor(doorRoom) : 1, near = 1 - smooth(24, 32, best);
     return (1 + (Math.min(1, w) - 1) * near) * (1 - (1 - STREET) * sun_ * (1 - by));
   }
   // Eyes get used to a room: little daylight (small windows, a deep hall) or dark walls look brighter after half a second, a hall all of
@@ -603,19 +601,21 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   // panes beside it (glass-inside.js), and gets brighter as one comes up to the door: nothing leaps at the threshold.
   // Once a picture, both ways, so that the light never leaps, neither coming in nor going out.
   function adapt() {
-    const r = typeof gate === 'number' ? gate : gate?.a ?? -1, want = mode === 'inside' ? wantOf(shown, r) : fromStreet(clock.night), k = fixed ? 1 : 1 - Math.exp(-dtNow / 0.4);
+    const m = mode === 'inside' ? roomOf(shown, typeof gate === 'number' ? gate : gate?.a ?? -1) : null, k = fixed ? 1 : 1 - Math.exp(-dtNow / 0.4);
+    const want = mode !== 'inside' ? fromStreet(clock.night) : m ? eyesFor(m) : 1, at = mode === 'inside' ? m : doorRoom, near = mode === 'inside' ? 1 : 1 - street;
     eyes += (want - eyes) * k;
-    inner_ += ((mode === 'inside' ? windowless(shown, r) : 0) - inner_) * k;
-    dusk += ((mode === 'inside' ? wantDusk(shown, r) : 1) - dusk) * k;
+    inner_ += ((m ? windowless(m) : 0) - inner_) * k;
+    dusk += ((m ? duskFor(m) : 1) - dusk) * k;
+    // the lamps that are on earlier for who is in the house, and the wider eyes at night: both come while one walks up to the door
+    within += (near - within) * k;
+    const full = at ? liftFor(at, skyBrightness(hemi.color, hemi.groundColor, hemi.intensity), evening(clock.night, clock.sunElevation, 1), toneUniforms.lookExposure.value) : 1;
+    wide += (1 + (full - 1) * near - wide) * k;
   }
   function lights(night, sunny = true) {
-    const on = smooth(0.12, 0.5, night), U = uniforms;
-    U.uDay.value.copy(hemi.color).lerp(hemi.groundColor, 0.4).multiplyScalar(hemi.intensity * DAY_GAIN * eyes);
-    // A room without a window looks the same at any hour: its eyes have nothing to get used to, and lamps that burn all day make up for the
-    // picture's own exposure (look.js), which is set for the sun outdoors and 0.64 as wide by day.
-    const lamp = LAMP_GAIN * (on * dusk + (1 - on) * (inner_ * dusk + (1 - inner_) * Math.min(1, eyes)));
-    U.uEve.value.copy(lampColor).multiplyScalar(lamp * on);
-    U.uAlw.value.copy(lampColor).lerp(tmp.setRGB(1, 1, 1), 0.35).multiplyScalar(lamp * EXPOSURE.night / toneUniforms.lookExposure.value);
+    const on = evening(night, clock.sunElevation, within), U = uniforms, p = strengths(power, on, toneUniforms.lookExposure.value, eyes, dusk, inner_, wide);
+    skyIn(U.uDay.value, hemi.color, hemi.groundColor).multiplyScalar(hemi.intensity * p.day);
+    U.uEve.value.copy(lampColor).multiplyScalar(p.eve);
+    U.uAlw.value.copy(alwaysColor).multiplyScalar(p.alw);
     U.uGlow.value.set(on, 1, 1, 0.02 + 0.98 * (1 - smooth(0.05, 0.6, night)));
     sun.color.copy(key.color); sun.intensity = sunny ? key.intensity : 0; sun.visible = key.visible;
     sun.castShadow = key.castShadow; sun.shadow = key.shadow; // the shadow map of the outdoors
@@ -765,7 +765,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   function behindPanes() {
     const t = target(), p = player.position;
     sight.wide = t.width; sight.high = t.height; sight.samples = t.samples;
-    sight.night = smooth(0.12, 0.5, clock.night); sight.horizon = glassUniforms.skyHorizon.value;
+    sight.night = lampsFrom(clock.night); sight.horizon = glassUniforms.skyHorizon.value;
     sight.body = here && player.object.visible && room >= 0 ? player.object : null;
     if (sight.body) lightPlayer(here);
     panes.draw(camera, houses, sight);
