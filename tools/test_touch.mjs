@@ -26,8 +26,8 @@ for (let d = 0, last = 0; d < 200; d++) { const s = at(d, 0), v = Math.hypot(s.x
 assert.deepEqual(readHint(''), { say: '', acts: [] });
 assert.deepEqual(readHint('E · get on the bike'), { say: '', acts: [{ code: 'KeyE', label: 'Get on the bike', hold: false }] });
 assert.deepEqual(readHint('E · get off · R · ring').acts.map((a) => [a.code, a.label]), [['KeyE', 'Get off'], ['KeyR', 'Ring']]);
-assert.deepEqual(readHint('E · get out · H · honk').acts.map((a) => [a.code, a.label]), [['KeyE', 'Get out'], ['KeyH', 'Honk']]);
-assert.deepEqual(readHint('No room to get out here · hold E: back onto the street'), { say: 'No room to get out here', acts: [{ code: 'KeyE', label: 'Hold: back onto the street', hold: true }] });
+assert.deepEqual(readHint('F · get out · E · horn (twice: its tune)').acts.map((a) => [a.code, a.label]), [['KeyF', 'Get out'], ['KeyE', 'Horn (twice: its tune)']]);
+assert.deepEqual(readHint('No room to get out here · hold F: back onto the street'), { say: 'No room to get out here', acts: [{ code: 'KeyF', label: 'Hold: back onto the street', hold: true }] });
 assert.deepEqual(readHint('hold Space: shoot · let go and it flies · E · leave the ice'), { say: 'Let go and it flies', acts: [{ code: 'Space', label: 'Hold: shoot', hold: true }, { code: 'KeyE', label: 'Leave the ice', hold: false }] });
 assert.deepEqual(readHint('Space · five more shots · E · leave the ice').acts.map((a) => [a.code, a.label]), [['Space', 'Five more shots'], ['KeyE', 'Leave the ice']]);
 assert.deepEqual(readHint('The campus ends here'), { say: 'The campus ends here', acts: [] });

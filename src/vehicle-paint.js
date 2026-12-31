@@ -57,7 +57,10 @@ const VERT_DATA = /* glsl */`
       vehPos = uWheel.xyz + v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); vehNor = vehNor * c + cross(k, vehNor) * s + k * dot(k, vehNor) * (1.0 - c);
     } else {
       float a = vehPos.x < 0.0 ? -uDoor.z : uDoor.w, c = cos(a), s = sin(a); vec2 h = vec2(sign(vehPos.x) * uDoor.x, uDoor.y), v = vehPos.xz - h;
-      vehPos.xz = h + vec2(v.x * c + v.y * s, v.y * c - v.x * s); vehNor.xz = vec2(vehNor.x * c + vehNor.z * s, vehNor.z * c - vehNor.x * s);
+      if (uDoor.x < 0.0) { // (one that opens upward, about the edge of the roof: x is given as less than nothing, and y is its height)
+        a = vehPos.x < 0.0 ? -uDoor.z : uDoor.w; c = cos(a); s = sin(a); h = vec2(sign(vehPos.x) * -uDoor.x, uDoor.y); v = vehPos.xy - h;
+        vehPos.xy = h + vec2(v.x * c - v.y * s, v.x * s + v.y * c); vehNor.xy = vec2(vehNor.x * c - vehNor.y * s, vehNor.x * s + vehNor.y * c);
+      } else { vehPos.xz = h + vec2(v.x * c + v.y * s, v.y * c - v.x * s); vehNor.xz = vec2(vehNor.x * c + vehNor.z * s, vehNor.z * c - vehNor.x * s); }
     }
   }
 #endif
@@ -444,6 +447,7 @@ const FRAG_LIGHT = /* glsl */`
   else if (lamp == 2) totalEmissiveRadiance += vec3(1.0, 0.045, 0.03) * ((lampOn ? 0.03 + 0.85 * uNight : 0.0) + ((lights & 2) != 0 ? 0.9 + 1.4 * uNight : 0.0));
   else if (lamp == 10) totalEmissiveRadiance += vec3(1.0, 0.045, 0.03) * ((lights & 2) != 0 ? 0.9 + 1.4 * uNight : 0.0);
   else if (lamp == 5 || lamp == 8) totalEmissiveRadiance += ((lights & (lamp == 5 ? 8 : 4)) != 0 ? amber : 0.0) * (vCol.g > 0.05 ? vec3(1.0, 0.5, 0.06) : vec3(1.0, 0.06, 0.03));
+  else if (lamp == 12) totalEmissiveRadiance += vec3(0.05, 0.62, 1.0) * (lampOn ? 0.45 + 1.5 * uNight : 0.0); // (light of its own colour: src/vehicle-wedge.js)
   else if (lamp == 9) totalEmissiveRadiance += (lights & 32) != 0 ? vec3(1.2) : vec3(0.0);
   else if (lamp == 4) { if (cls == 2) totalEmissiveRadiance += lampOn ? vec3(0.95, 0.88, 0.7) * 0.3 * uNight : vec3(0.0); else totalEmissiveRadiance += lampOn ? diffuseColor.rgb * vec3(1.0, 0.94, 0.8) * 1.5 * uNight : vec3(0.0); }
   else if (lamp == 6) { vec2 q = fract((abs(vLoc.x) > 1.29 ? vLoc.zy : vLoc.xy) / 0.014) - 0.5; float px = fwidth(vLoc.y) / 0.014; totalEmissiveRadiance += lampOn ? vec3(1.0, 0.58, 0.14) * (0.13 + 0.12 * uNight) * mix(0.35, smoothstep(0.42, 0.2, length(q)), smoothstep(0.7, 0.3, px)) : vec3(0.0); } // rows of points, lit, blank

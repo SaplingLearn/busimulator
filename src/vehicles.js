@@ -352,7 +352,7 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
   };
   return {
     /** The player's car (LIGHT.mine): how far its steering wheel is turned, rad to the left; how far its front doors are open, rad. */
-    mine(body, turn, left = 0, right = 0) { const c = BODIES[body].cab; if (!c) return; uniforms.uWheel.value.set(c.x, c.wheel[0], c.wheel[1], turn); uniforms.uDial.value = c.wheel[0] + (c.dial ?? 0); if (c.hinge) uniforms.uDoor.value.set(c.hinge[0], c.hinge[1], left, right); },
+    mine(body, turn, left = 0, right = 0) { const c = BODIES[body].cab; if (!c) return; uniforms.uWheel.value.set(c.x, c.wheel[0], c.wheel[1], turn); uniforms.uDial.value = c.wheel[0] + (c.dial ?? 0); if (c.gull) uniforms.uDoor.value.set(-c.gull[0], c.gull[1], left * 1.52, right * 1.52); else if (c.hinge) uniforms.uDoor.value.set(c.hinge[0], c.hinge[1], left, right); },
     /** Its instruments: miles an hour, how fast the motor turns (0..1), the gear (0: reverse, -1: the motor is off); inside: seen by who sits in it. */
     dash(mph, revs, gear, inside) { uniforms.uDash.value.set(mph, revs, gear, inside ? 1 : 0); },
     group, uniforms, meshes: { batch: batch.mesh, glass: glass.mesh, far }, v,

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Car sound garage</title>
+<meta name="claude:search" content="A listening page for the 28 invented cars of a campus driving game. Pick a car, hold a pedal to hear its engine rise, slam the brakes, and press its two horns. Notes and choices per car can be copied. Looks like a car on a sunny road with pedals below it; a sound board or car configurator.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121b26);--ink:light-dark(#16222e,#f2f6f9);--soft:light-dark(#53626f,#a9b8c5);--key:light-dark(#eaf1f5,#22303f);--sky:light-dark(#7cc4e4,#22405f);--sky2:light-dark(#d5edf6,#57708c);--road:light-dark(#59626b,#2a323b);--line:light-dark(#fff,#c9d3dc);--hot:#ff5b3a;--hotink:#2a0c04}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 Gabarito,ui-rounded,system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+.w{max-width:1160px;margin:auto;padding-inline:max(16px,3vw)}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.05;font-weight:800;margin:0}h2{font-size:26px;line-height:1.1;margin:0 0 6px;font-weight:800}p{margin:0;max-width:66ch}
+#stage{position:relative;background:linear-gradient(var(--sky),var(--sky2) 72%,var(--road) 72%);height:clamp(300px,46vh,460px);overflow:hidden}
+#stage .w{height:100%;position:relative;padding-top:20px}
+#who{position:relative;z-index:2;color:#0c1a26}#who p{font-size:17px}
+:root[data-theme=dark] #who{color:#fff}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) #who{color:#fff}}
+#car{position:absolute;left:50%;bottom:9%;height:56%;max-width:86%;object-fit:contain;object-position:bottom;transform:translateX(-50%);z-index:1}
+#shade{position:absolute;left:50%;bottom:7.5%;width:min(560px,74%);height:22px;border-radius:50%;background:#0006;transform:translateX(-50%);filter:blur(7px)}
+#dash{position:absolute;inset:auto 0 3%;height:7px;background:repeating-linear-gradient(90deg,var(--line) 0 70px,#0000 70px 160px)}
+.nav{position:absolute;top:46%;z-index:3;width:48px;height:48px;border-radius:50%;padding:0;font-size:24px;background:#ffffffd9;color:#16222e}#prev{left:max(10px,1.4vw)}#next{right:max(10px,1.4vw)}
+button{font:inherit;color:inherit;border:0;border-radius:14px;background:var(--key);min-height:48px;padding:9px 16px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+button.on,button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button.down{background:var(--hot);color:var(--hotink)}
+kbd{font:inherit;font-weight:700;opacity:.66;margin-right:7px}
+#gauge{display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;padding-block:14px;font-weight:700}
+#mph{font-size:28px;font-weight:800;min-width:4.4em;font-variant-numeric:tabular-nums}#mph small{font-size:16px;font-weight:500;color:var(--soft)}
+#bar{height:12px;border-radius:9px;background:var(--key);overflow:hidden}#fill{height:100%;width:100%;transform-origin:0 0;transform:scaleX(0);background:var(--hot);border-radius:9px}
+#gear{min-width:7.5em;text-align:right}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.deck{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:26px 34px;padding-block:14px 30px}
+.deck p{color:var(--soft);font-size:15px;margin-bottom:11px}
+.deck .row button{flex:1 1 auto}
+#pick{background:var(--key);padding-block:26px 30px}#pick button{background:var(--bg)}#pick button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#pick .deck{padding-block:16px 0}#pick b{display:block;margin-bottom:8px}
+textarea{width:100%;min-height:96px;font:inherit;font-size:16px;color:inherit;background:var(--bg);border:0;border-radius:14px;padding:12px 14px;resize:vertical;display:block}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(156px,1fr));gap:12px;padding-block:18px 60px}
+#list button{display:flex;flex-direction:column;align-items:flex-start;gap:0;text-align:left;padding:12px 14px;line-height:1.25}
+#list img{width:100%;height:74px;object-fit:contain;margin-bottom:8px}#list span{font-size:14px;opacity:.72}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px;align-items:end;padding-block:22px 18px}.top p{color:var(--soft)}
+#out{white-space:pre-wrap;font-size:14px;margin-top:14px}
+@media(max-width:560px){#stage{height:300px}#gauge{gap:10px}#mph{min-width:3.6em}#gear{min-width:5.4em}.nav{top:52%}}
+.credit{font-size:.85rem;opacity:.75;padding-bottom:2rem}.credit a{color:inherit}
+</style></head><body>
+<header class="w top"><div><h1>Car sound garage</h1><p>Engines, tires and horns are real recordings, apart from the big train horn you kept. All of this is in the game too. Hold W to drive. Press E once for the horn, twice for the tune. Click the page once so the keys work.</p></div><button id="tour">Play a whole drive</button></header>
+<section id="stage"><div class="w"><div id="who"><h2 id="name"></h2><p id="line"></p></div></div><div id="shade"></div><img id="car" alt=""><div id="dash"></div><button class="nav" id="prev" aria-label="Car before">‹</button><button class="nav" id="next" aria-label="Next car">›</button></section>
+<main class="w">
+<div id="gauge"><div id="mph">0 <small>mph</small></div><div id="bar"><div id="fill"></div></div><div id="gear">Off</div></div>
+<div class="deck">
+<section><h2>Engine</h2><p id="eng"></p><div class="row"><button id="key"><kbd>R</kbd>Start</button><button id="gas"><kbd>W</kbd>Hold to drive</button><button id="fly" hidden><kbd>F</kbd>Hold to fly</button></div></section>
+<section><h2>Tires</h2><p><span id="tyr"></span> Get up to speed first, then hold one.</p><div class="row"><button id="slam"><kbd>Space</kbd>Slam the brakes</button><button id="turn"><kbd>D</kbd>Tight corner</button><button id="brake"><kbd>S</kbd>Brake gently</button></div></section>
+<section><h2>Horns</h2><p id="hrn"></p><div class="row"><button id="horn"><kbd>E</kbd>Horn</button><button id="funny"><kbd>E E</kbd><span id="tune">The tune</span></button></div></section>
+<section><h2>Bikes</h2><p>The same two on every bike: R once and R twice in the game.</p><div class="row"><button id="bell">Bell</button><button id="ahooga">Ahooga</button></div></section>
+</div></main>
+<section id="pick"><div class="w"><h2>What should the <span id="n2"></span> keep?</h2><div class="deck">
+<div><b>Engine</b><div class="row" data-k="engine"><button data-v="keep">Keep</button><button data-v="redo">Redo</button></div></div>
+<div><b>Horn</b><div class="row" data-k="horn"><button data-v="keep">Keep</button><button data-v="redo">Redo</button></div></div>
+<div><b>Tune</b><div class="row" data-k="funny"><button data-v="keep">Keep</button><button data-v="redo">Redo</button></div></div>
+<div style="grid-column:1/-1"><label for="note"><b>Note</b></label><textarea id="note" placeholder="Too deep, swap with another car, ..."></textarea></div>
+</div></div></section>
+<section class="w"><div class="top"><div><h2>All 28</h2><p id="count"></p></div><button id="copy">Copy all my choices</button></div><pre id="out" hidden></pre><div id="list"></div></section>
+<p class="w credit">Both organ pieces are played by Norbert Schenk: <a href="https://commons.wikimedia.org/wiki/File:Bach,_Toccata_und_Fuge_d-moll_BWV_565,_Norbert_Schenk.mp3">Bach, Toccata and Fugue in D minor</a> and <a href="https://commons.wikimedia.org/wiki/File:Widor,_Orgelsinfonie_Nr._5_f-moll,_Toccata,_Norbert_Schenk.mp3">Widor, Toccata</a>, shortened, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. All other recordings are in the public domain.</p>
+<script src="voice.js"></script>
+<script src="cars.js"></script>
+<script>
+{ const $=(i)=>document.getElementById(i),KEY='car-sounds-3'; let save={}; try{save=JSON.parse(localStorage.getItem(KEY))??{}}catch{} const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch{}};
+const pickOf=(c)=>({horn:'keep',funny:'keep',note:'',...save[c.id],engine:save[c.id]?.engine==='redo'?'redo':'keep'});
+let at=Math.max(0,CARS.findIndex(c=>c.id===save.at)),on=false,v=0,shift=0,A=null,node=null,out=null,send=null,echo=null,playing=null,tour=null; const held=new Set(),buffers=new Map(); let motor=createMotor(),pace=carPace(CARS[at].id);
+const RATE=32000,recs=(async()=>{const T=await(await fetch('rec/tracks.json')).json(),O=new OfflineAudioContext(1,8,RATE),B={};await Promise.all(RECS.map(async(n)=>{const b=await O.decodeAudioData(await(await fetch(`rec/${n}.mp3`)).arrayBuffer());B[n]={x:b.getChannelData(0).slice(),sr:RATE,...(T[n]??{})}}));return B})(); recs.catch(()=>{});
+// ---- sound: made in an audio thread where the browser lets us, else here
+async function wake(){ if(A){ if(A.state!=='running')A.resume(); return } A=new AudioContext(); const all=A.createDynamicsCompressor(); all.threshold.value=-8; all.ratio.value=8; all.connect(A.destination); out=A.createGain(); out.gain.value=.95; out.connect(all);
+ echo=A.createGain(); echo.gain.value=.2; for(const [s,g] of [[.11,.5],[.19,.32],[.31,.2]]){const d=A.createDelay(1),l=A.createBiquadFilter(),q=A.createGain();d.delayTime.value=s;l.frequency.value=2200;q.gain.value=g;echo.connect(d).connect(l).connect(q).connect(out)}
+ const src=`${makeCarVoice};registerProcessor('car',class extends AudioWorkletProcessor{constructor(){super();this.V=null;this.old=null;this.port.onmessage=({data:d})=>{if(d.bank)this.B=d.bank;else if(d.spec){this.old=this.V;this.fade=1;this.V=makeCarVoice(sampleRate,d.spec,d.seed,this.B);if(d.on)this.V.start()}else if(d.key!==undefined)this.V?.[d.key?'start':'stop']();else this.V?.set(d)};this.b=new Float32Array(128)}process(i,[[o]]){this.V?.fill(o);if(this.old){this.old.fill(this.b);for(let k=0;k<128;k++){this.fade-=.0004;o[k]=o[k]*(1-Math.max(0,this.fade))+this.b[k]*Math.max(0,this.fade)}if(this.fade<=0)this.old=null}return true}})`;
+ try{const u=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));await A.audioWorklet.addModule(u);node=new AudioWorkletNode(A,'car',{numberOfInputs:0,outputChannelCount:[1]});send=(d)=>node.port.postMessage(d)}
+ catch{let V=null,B={};node=A.createScriptProcessor(1024,0,1);node.onaudioprocess=(e)=>{const o=e.outputBuffer.getChannelData(0);V?V.fill(o):o.fill(0)};send=(d)=>{if(d.bank)B=d.bank;else if(d.spec){V=makeCarVoice(A.sampleRate,d.spec,d.seed,B);if(d.on)V.start()}else if(d.key!==undefined)V?.[d.key?'start':'stop']();else V?.set(d)}}
+ node.connect(out); try{send({bank:await recs})}catch{$('eng').textContent='The engine recordings did not load. Reload the page.'} since=performance.now(); spec() }
+const spec=()=>send?.({spec:CARS[at].engine,seed:at*7+1,on});
+async function clip(n){ if(buffers.has(n))return buffers.get(n); const r=await fetch(`horns/${n}.mp3`),b=await A.decodeAudioData(await r.arrayBuffer()); buffers.set(n,b); return b }
+function hush(t=.07){ if(!playing)return; const p=playing; playing=null; p.g.gain.setTargetAtTime(0,A.currentTime,t/2); p.s.stop(A.currentTime+t*4) }
+async function blow(which,btn){ await wake(); const n=CARS[at][which],me=blow.me={}; let b; try{b=await clip(n)}catch{$('hrn').textContent='That horn did not load. Press it again.';return} if(blow.me!==me)return; const flows=n==='boxtruck-t'&&playing?.n==='boxtruck-e'; hush(flows?.3:.02); const s=A.createBufferSource(),g=A.createGain(); s.buffer=b; s.playbackRate.value=which==='funny'||LEAST[n]?1:1+(Math.random()-.5)*.012; if(flows){g.gain.setValueAtTime(0,A.currentTime);g.gain.linearRampToValueAtTime(.8,A.currentTime+.25)}else g.gain.value=.8; s.connect(g); g.connect(out); g.connect(echo); s.start(); playing={n,s,g,held:HELD.includes(n),least:LEAST[n]??.24,ring:LEAST[n]?.5:.1,from:A.currentTime}; if(blow.off===me)letGo(); s.onended=()=>{ if(playing?.s!==s)return; playing=null; if(!HELD.includes(n)&&held.has(btn))setTimeout(()=>held.has(btn)&&!playing&&blow(which,btn),180) } }
+function letGo(){ const p=playing; if(p?.held){const more=p.least-(A.currentTime-p.from); if(more>0)setTimeout(()=>playing===p&&!(held.has('horn'))&&hush(p.ring),more*1000);else hush(p.ring)} else if(!playing)blow.off=blow.me }
+// ---- pedals
+let lastE=0,air=0; const press=(b)=>{ if(held.has(b)||(b==='fly'&&$('fly').hidden))return; held.add(b); $(b).classList.add('down'); wake();
+ if(b==='horn'){const t=performance.now();if(t-lastE<340){lastE=0;blow('funny','horn')}else{lastE=t;blow('horn','horn')}} else if(b==='funny')blow('funny','funny');
+ else { if(tour&&!tour.self)tour=null; if((b==='gas'||b==='fly')&&!on)key(true) } };
+const lift=(b)=>{ if(!held.delete(b))return; $(b).classList.remove('down'); if(b==='horn'||b==='funny')letGo() };
+async function key(yes){ await wake(); on=yes; since=performance.now(); send({key:yes}); if(!yes)motor.on(pace); $('key').innerHTML=`<kbd>R</kbd>${on?'Switch off':'Start'}`; $('key').classList.toggle('on',on) } let since=0;
+for(const b of ['gas','slam','turn','brake','horn','funny','fly']){const e=$(b);e.onpointerdown=(q)=>{q.preventDefault();e.setPointerCapture(q.pointerId);press(b)};e.onpointerup=e.onpointercancel=()=>lift(b);e.oncontextmenu=(q)=>q.preventDefault();e.onkeydown=(q)=>{if(q.key==='Enter')press(b)};e.onkeyup=(q)=>{if(q.key==='Enter')lift(b)}}
+async function bike(n){ await wake(); hush(.02); const b=await clip(n),s=A.createBufferSource(),g=A.createGain(); s.buffer=b; g.gain.value=.8; s.connect(g); g.connect(out); s.start(); playing={s,g} }
+$('bell').onclick=()=>bike('bike-bell'); $('ahooga').onclick=()=>bike('bike-ahooga');
+$('key').onclick=()=>key(!on);
+const K={KeyW:'gas',KeyF:'fly',Space:'slam',KeyD:'turn',KeyA:'turn',KeyS:'brake',KeyE:'horn'};
+addEventListener('keydown',(e)=>{ if(e.target===$('note')||e.ctrlKey||e.metaKey||e.altKey)return; if(K[e.code]){e.preventDefault();if(!e.repeat)press(K[e.code])} else if(e.code==='KeyR'&&!e.repeat)key(!on); else if(e.code==='ArrowRight'){e.preventDefault();show(at+1)} else if(e.code==='ArrowLeft'){e.preventDefault();show(at-1)} });
+addEventListener('keyup',(e)=>{if(K[e.code]){lift(K[e.code]);if(e.target!==$('note'))e.preventDefault()}}); const drop=()=>{for(const b of [...held])lift(b)}; addEventListener('blur',drop); document.addEventListener('visibilitychange',()=>{ if(document.hidden){drop();tour=null;A?.suspend()} else A?.resume() });
+// a drive that shows it all: away, through the gears, a corner, the brakes, both horns
+const PLAN=[[1.6,'gas',4.6],[6.6,'turn',1.3],[8.2,'gas',2.4],[11,'slam',3.2],[14.6,'horn',1.1],[16.6,'funny',.2]];
+$('tour').onclick=async()=>{ if(tour){tour=null;drop();$('tour').textContent='Play a whole drive';return} await wake(); v=0; if(!on)await key(true); tour={t:0,done:new Set(),self:false} };
+// ---- each picture
+let last=performance.now(),road=0,lean=0; const spd=(x)=>Math.round(x*2.23694);
+function frame(t){ requestAnimationFrame(frame); let dt=Math.min(.06,(t-last)/1000); last=t;
+ if(tour){ tour.t+=dt; tour.self=true; PLAN.forEach(([s,b,l],i)=>{ const a=tour?.t>=s,z=tour?.t>=s+l; if(a&&!z&&!tour.done.has(i)){tour.done.add(i);press(b)} if(z&&tour.done.has(i)&&!tour.done.has(i+.5)){tour.done.add(i+.5);lift(b)} }); tour.self=false; if(tour.t>19.5){tour=null} $('tour').textContent=tour?'Stop the drive':'Play a whole drive' }
+ let slip=0,side=0,spin=0; const ready=on&&performance.now()-since>1150;
+ for(let left=dt;left>1e-4;left-=.01){ const d=Math.min(.01,left); if(held.has('slam')&&v>0){v=Math.max(0,v-9.2*d);motor.idle(d,v);slip=v>.4?1:0} else if(held.has('brake')&&v>0){v=Math.max(0,v-4.2*d);motor.idle(d,v)} else if(ready&&held.has('gas')){spin=.85*Math.min(1,Math.max(0,(7.5-v)/4));v=motor.step(d,v,true,true,0)} else v=on?motor.step(d,v,false,false,0):Math.max(0,v-1.4*d) }
+ if(v<.05&&!held.has('gas'))v=0; if(held.has('turn')){side=Math.min(1,Math.max(0,(v-6)/7));v=Math.max(0,v-side*2.4*dt)}
+ air+=((on&&held.has('fly')?1:0)-air)*Math.min(1,dt*2.2); send?.({revs:motor.revs,load:on?motor.load:0,v,slip,side,spin,air,thrust:air*air});
+ road=(road+v*dt*34)%160; $('dash').style.backgroundPositionX=road+'px'; lean+=(((slip?-1.6:0)+(spin&&held.has('gas')?1.1:0))-lean)*Math.min(1,dt*9); $('car').style.transform=`translateX(-50%) rotate(${lean}deg) translateY(${v>1&&!calm?Math.sin(t/70)*Math.min(1.2,v*.05):0}px) skewX(${side*2.5}deg)`;
+ $('mph').firstChild.data=spd(v)+' '; $('fill').style.transform=`scaleX(${!on?0:Math.min(1,motor.revs/125)})`; $('gear').textContent=!on?'Off':v<.1?'Idling':`Gear ${motor.gear+1}` }
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function engine(){ $('eng').textContent=CARS[at].engineText; $('tyr').textContent=CARS[at].tyreText; $('fly').hidden=CARS[at].id!=='hatchF'; spec() }
+function picks(){ const c=CARS[at],p=pickOf(c); document.querySelectorAll('#pick [data-k]').forEach(r=>r.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',p[r.dataset.k]===b.dataset.v))); if(document.activeElement!==$('note'))$('note').value=p.note; const n=CARS.filter(c=>save[c.id]).length; $('count').textContent=n?`You have changed or noted ${n}. The rest stay as I suggest.`:'Each one already has my suggestion. Change only what you want different.'; document.querySelectorAll('#list button').forEach((b,i)=>{b.classList.toggle('on',i===at);const q=pickOf(CARS[i]);b.lastChild.textContent=({fuel:'Fuel',electric:'Electric',redo:'Redo engine'})[q.engine]+(save[CARS[i].id]?', yours':'')}) }
+function show(i){ hush(); at=(i+CARS.length)%CARS.length; save.at=CARS[at].id; keep(); const c=CARS[at]; pace=carPace(c.id); if(v<.1)motor.on(pace); $('name').textContent=c.full; $('line').textContent=c.line; $('n2').textContent=c.name; $('car').src=`cars/${c.id}.webp`; $('car').alt=c.full; $('hrn').textContent=c.hornText; $('tune').textContent=c.tune; engine(); picks(); if(A)for(const h of ['horn','funny'])clip(c[h]).catch(()=>{}) }
+$('prev').onclick=()=>show(at-1); $('next').onclick=()=>show(at+1);
+document.querySelectorAll('#pick [data-k] button').forEach(b=>b.onclick=()=>{const c=CARS[at],k=b.parentNode.dataset.k;save[c.id]={...save[c.id],[k]:b.dataset.v};keep();picks()});
+$('note').oninput=()=>{save[CARS[at].id]={...save[CARS[at].id],note:$('note').value};keep();picks()};
+$('list').innerHTML=CARS.map((c,i)=>`<button data-i="${i}"><img src="cars/${c.id}.webp" alt="" loading="lazy">${c.name}<span></span></button>`).join(''); $('list').onclick=(e)=>{const b=e.target.closest('button');if(b){show(+b.dataset.i);scrollTo({top:0,behavior:calm?'auto':'smooth'})}};
+$('copy').onclick=async()=>{const s='My car sounds:\n'+CARS.map(c=>{const p=pickOf(c);return `${c.name}: engine ${p.engine}, horn ${p.horn}, tune ${p.funny}${p.note?' ('+p.note.trim()+')':''}`}).join('\n'); try{await navigator.clipboard.writeText(s);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy all my choices',1800)}catch{$('out').hidden=false;$('out').textContent=s;getSelection().selectAllChildren($('out'))}};
+motor.on(pace); show(at); requestAnimationFrame(frame); }
+</script></body></html>

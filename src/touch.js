@@ -32,7 +32,7 @@ export function stickOf(dx, dy, out = {}, T = TOUCH) {
   return out;
 }
 
-const KEY = { E: 'KeyE', R: 'KeyR', F: 'KeyF', H: 'KeyH', Space: 'Space' };
+const KEY = { E: 'KeyE', R: 'KeyR', F: 'KeyF', Space: 'Space' };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Hints that speak of keys no finger has, in other words: from the line to { say, acts }. */
 const OWN = [
@@ -49,7 +49,7 @@ export function readHint(text) {
   for (const [is, what] of OWN) if (is.test(text)) return what;
   const acts = [], say = [], parts = text.split(' · ');
   for (let i = 0; i < parts.length; i++) {
-    const p = parts[i], held = /^hold ([ERFH]|Space): (.+)$/.exec(p), one = /^([ERFH])(?::)? (.+)$/.exec(p);
+    const p = parts[i], held = /^hold ([ERF]|Space): (.+)$/.exec(p), one = /^([ERF])(?::)? (.+)$/.exec(p);
     if (KEY[p] && i + 1 < parts.length) acts.push({ code: KEY[p], label: cap(parts[++i]), hold: false });
     else if (held) acts.push({ code: KEY[held[1]], label: `Hold: ${held[2]}`, hold: true });
     else if (one) acts.push({ code: KEY[one[1]], label: cap(one[2]), hold: false });
@@ -167,7 +167,7 @@ export function createTouch({ player, canvas, shut = () => false, doc = document
     shownHint = hint;
     const h = readHint(hint); line.textContent = h.say; line.hidden = !h.say;
     const list = h.acts.map((a, i) => button(i ? '' : 'first', a.code, a.label, { aims: a.hold && a.code === 'Space' }));
-    if (mode === IN_CAR && !list.length) list.push(button('', 'KeyE', 'Get out'), button('', 'KeyH', 'Honk')); // (it brakes first)
+    if (mode === IN_CAR && !list.length) list.push(button('', 'KeyF', 'Get out'), button('', 'KeyE', 'Horn')); // (it brakes first)
     put(acts, list);
   }
 
