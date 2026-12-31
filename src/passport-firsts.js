@@ -12,7 +12,7 @@ import { TRACK } from './sports-data.js';
 export const FIRSTS = [
   { id: 'bike', name: 'Rode a bike', hint: 'One stands at nearly every rack. E.', note: 'It is as they say. One does not forget it.' },
   { id: 'electric', name: 'Rode an electric one', hint: 'Some of the shared bikes hum.', note: 'You will never pedal uphill again.' },
-  { id: 'car', name: 'Drove a car', hint: 'Whoever parked it will not mind. E.', note: 'Nobody asked for a licence.' },
+  { id: 'car', name: 'Drove a car', hint: 'Whoever parked it will not mind. F.', note: 'Nobody asked for a licence.' },
   { id: 'parked', name: 'Brought it back', hint: 'Drive a car away, and park it where you found it.', note: 'Nobody will ever know.' },
   { id: 'seat', name: 'Got a seat', hint: 'Sit down in the trolley.', note: 'By the window, too.' },
   { id: 'lift', name: 'Took the lift', hint: 'Some houses are tall. Arrow keys, then E.', note: 'You looked at the numbers, like everybody.' },

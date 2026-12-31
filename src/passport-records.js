@@ -18,7 +18,7 @@ export const RECORDS = [
   { id: 'stops', name: 'Trolley stops in one go', say: (n) => `${n}`, note: 'Nobody asked for a ticket.', hint: 'Get on, and stay on.' },
   { id: 'floor', name: 'Highest floor', say: (n) => `${n}`, note: 'By lift, it still counts.', hint: 'Any stair will do for a start.' },
   { id: 'height', name: 'Highest flight', say: km, note: 'It was cold up there.', hint: 'You would have to leave the ground.' },
-  { id: 'models', name: 'Car models driven', say: (set) => `${DRIVABLE.filter((_, i) => set & (1 << i)).length} of ${DRIVABLE.length}`, note: 'Each has a horn of its own.', hint: 'E beside a parked one.' }, // (the number kept: a bit for each of DRIVABLE)
+  { id: 'models', name: 'Car models driven', say: (set) => `${DRIVABLE.filter((_, i) => set & (1 << i)).length} of ${DRIVABLE.length}`, note: 'Each has a horn of its own.', hint: 'F beside a parked one.' }, // (the number kept: a bit for each of DRIVABLE)
 ];
 const LOOK_EVERY = 0.25, SAVE_EVERY = 10;                       // s
 const KENMORE = { x: 1064, z: 150, r: 75 }, BEND = PLACES.find((p) => p.id === 'bend');

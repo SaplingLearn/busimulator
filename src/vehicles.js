@@ -239,7 +239,7 @@ export function vehicleShapes({ farMost = 196 } = {}) {
   const lampAt = (faces, lamp, z0) => { let x = 0, y = 0, z = 0, n = 0; for (const f of faces) if (f.m.lamp === lamp) for (const v of f.v) { x += Math.abs(v[0]); y += v[1]; z += v[2]; n++; } return n ? [x / n, y / n, z / n] : [0.6, 0.8, z0]; };
   const bodies = BODIES.map((b, k) => { const f = built[k][1].faces; return {
     lamps: [lampAt(f, LAMP.head, -b.len / 2), lampAt(f, LAMP.tail, b.len / 2)], // [head, tail]: [x, y, z]
-    wheels: built[k][0].wheels.map(({ x, r, u, w }) => ({ x, r, u, w })), rims: [...(b.rims ?? built[k][0].S.rim)], at: anchorsOf(built[k][0], b), cab: built[k][0].cab ?? null,
+    wheels: built[k][0].wheels.map(({ x, r, u, w, dual }) => ({ x, r, u, w, dual: !!dual })), rims: [...(b.rims ?? built[k][0].S.rim)], at: anchorsOf(built[k][0], b), cab: built[k][0].cab ?? null,
   }; });
 
   // ---- far: every body's points in one texture, one row each

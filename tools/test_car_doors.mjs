@@ -20,7 +20,7 @@ const at = (i, f, r) => [park.x[i] - Math.sin(park.h[i]) * f + Math.cos(park.h[i
 /** In from (f, r) of car i: what happened. */
 function getIn(i, f, r, how = {}) {
   const [x, z] = at(i, f, r); player.teleport(x, z, 0); if (Math.hypot(player.position.x - x, player.position.z - z) > 0.3) return null; for (let q = 0; q < 4; q++) frame(); if (!free(player.position.x, player.position.z)) return null;
-  E(); frame(); if (!car.on || mine.k !== i) { if (car.on) car.leave(); player.leaveBike(); return null; } const o = { t: 0, walls: 0, through: 0, leap: 0, door: 0, s: 0, stages: new Set() }; let lx = player.position.x, lz = player.position.z;
+  F(); frame(); if (!car.on || mine.k !== i) { if (car.on) car.leave(); player.leaveBike(); return null; } const o = { t: 0, walls: 0, through: 0, leap: 0, door: 0, s: 0, stages: new Set() }; let lx = player.position.x, lz = player.position.z;
   o.t = run(9, () => { o.stages.add(car.stage); if (car.afoot) { const p = player.position, dx = p.x - mine.x, dz = p.z - mine.z, a = Math.abs(-dx * Math.sin(mine.h) - dz * Math.cos(mine.h)), b = Math.abs(dx * Math.cos(mine.h) - dz * Math.sin(mine.h)); if (!(a < mine.hl + 0.25 && b < mine.hw + 0.25) && !free(p.x, p.z)) { o.walls++; o.where ??= `stage ${car.stage} at ${a.toFixed(2)}, ${b.toFixed(2)} of ${mine.hl.toFixed(2)}, ${mine.hw.toFixed(2)}`; } if (a < mine.hl + 0.05 && b < mine.hw + 0.05) o.through++; o.leap = Math.max(o.leap, Math.hypot(p.x - lx, p.z - lz)); lx = p.x; lz = p.z; } else if (car.stage) { o.door = Math.max(o.door, mine.openL, mine.openR); o.s = mine.openR > 0 ? 1 : mine.openL > 0 ? -1 : o.s; } how.each?.(o); return !car.stage; });
   return o;
 }

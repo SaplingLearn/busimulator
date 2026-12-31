@@ -21,6 +21,7 @@ import { createFalls } from './falls.js';
 import { createHappenings } from './happenings/index.js';
 import { EVENTS } from './happenings/all.js';
 import { createDriving } from './driving.js';
+import { createTireMarks } from './tire-marks.js';
 import { createTramRide } from './tram-ride.js';
 import { createErrands } from './errands/index.js';
 import { createEncounters } from './encounters/index.js';
@@ -155,5 +156,6 @@ export async function* startRest(ctx) {
   await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
   bindHops(people.places, await baked('way-hops', () => wayHops(ctx, people.places))); // how one gets over the squares on foot, for the view from above
   ctx.driving = createDriving(ctx, { traffic, people }); // any parked car
+  yield ['tireMarks', createTireMarks(ctx)]; // where its tyres slide
   ctx.falls = createFalls(ctx, { people, say: happenings.say }); // who runs into whom
 }

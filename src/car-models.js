@@ -83,7 +83,7 @@ export const SHAPE = {
 
 const NAMES = Object.keys(MODELS);
 for (const [body, m] of Object.entries(MODELS)) {
-  m.body = body; m.no = NAMES.indexOf(body); m.full = `${MAKERS[m.maker]} ${m.name}`; m.hint = `E · drive the ${m.full}`; m.hello = `${m.full}. ${m.line}`;
+  m.body = body; m.no = NAMES.indexOf(body); m.full = `${MAKERS[m.maker]} ${m.name}`; m.hint = `F · drive the ${m.full}`; m.hello = `${m.full}. ${m.line}`;
 }
 /** Those the player can drive; what somebody has driven is kept by the place in this list (src/passport-records.js): a new one goes to the end of MODELS. */
 export const DRIVABLE = NAMES.filter((n) => !/^(van|box|step|mini?bus|bus|artic)/.test(n));
