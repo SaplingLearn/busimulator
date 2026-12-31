@@ -33,6 +33,8 @@ import { createPassportBook } from './passport-book.js';
 import { createOverview } from './overview.js';
 import { createTouch } from './touch.js';
 import { createFirstSteps } from './first-steps.js';
+import { createGestures, GESTURES } from './gestures.js';
+import { createGestureRow } from './gesture-row.js';
 import { EVENTS } from './happenings/all.js';
 import { ERRANDS } from './errands/all.js';
 import { ENCOUNTERS } from './encounters/all.js';
@@ -309,6 +311,7 @@ const menuScreen = document.getElementById('loading');
 // played with fingers: a stick, a view to drag, buttons for what the hints offer
 const touch = unasked ? null : createTouch({ player, canvas, shut: () => !playing || !menuScreen.hidden || overview.isOpen || book.isOpen });
 const steps = unasked ? null : createFirstSteps({ ctx, systems, today, touch, shut: () => !menuScreen.hidden || overview.isOpen || book.isOpen }); // one line at a time for who is new
+if (!unasked) systems.gestures = createGestures(ctx, { systems, ready: () => playing && menuScreen.hidden && !overview.isOpen && !book.isOpen, up: () => book.isOpen, row: createGestureRow({ list: GESTURES, side: touch.side, fingers: () => touch.on }) }); // keys 1 to 6 and G: wave, clap, cheer, point, phone, sit
 
 /**
  * What a late system puts into the scene waits outside it until the system is whole; its shaders are asked for (the
@@ -597,6 +600,7 @@ function tick(now) {
   ctx.clock.update(dt);
   systems.ride?.carry(dt); // the trolley he is in is where it is now, and he with it
   touch?.update(dt);
+  systems.gestures?.update(dt); // (before the player: a step ends them)
   player.update(dt);
   // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
   const inside = systems.interiors?.inside;

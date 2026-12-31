@@ -139,7 +139,7 @@ export async function createPeople(ctx) {
   let spots = null; // where they sit, stand and lie (src/seats.js)
   let started = false, lastT = 0, lastFx = 0, lastFz = 0, shadowCheck = 0, fills = 0;
   let nUsed = 0, nUsedB = 0; // slots looked at in the last frame: those since given up are hidden once, then left out
-  let ms = 0, msAcc = 0, msN = 0, nDrawn = 0, nCalls = 0, nTris = 0;
+  let ms = 0, msAcc = 0, msN = 0, nDrawn = 0, nCalls = 0, nTris = 0, late = null;
 
   function applyShadows(on) {
     shadowsOn = on; crowd.setSunShadows(on);
@@ -215,6 +215,7 @@ export async function createPeople(ctx) {
     }
     const lamps = (c.clock.night ?? 0) > NIGHT_LAMPS;
     if (lamps !== lampsOn) { cyclists.setLights(lamps); lampsOn = lamps; }
+    late?.(T, B);                 // who does something else for a moment (src/wave-back.js)
     crowd.update(animDt, c);      // walkers and riders
     cyclists.update(animDt, c);   // the bikes, cranks in step with their riders
 
@@ -245,6 +246,8 @@ export async function createPeople(ctx) {
     /** Walker i, who has just come out of a train, goes on looking as he did in it: look number `look`. lookNo: what one with that number wears. */
     dress(i, look) { worn[i] = look; wornFor[i] = sim.look[i]; shownLook[i] = -1; }, lookNo: (look) => looks[look % LOOK_POOL], wearing: (i) => (wornFor[i] >= 0 && wornFor[i] === sim.look[i] ? worn[i] : sim.look[i]),
     setStanding(list) { standing = list; sim.setPosts?.(allPosts()); }, setMovers(list) { movers = list; sim.setMovers?.(list); }, setKeep(list) { keep = list; sim.setKeep?.(list); }, get spots() { return spots; },
+    /** fn(T, bodies): asked in every picture before the crowd is drawn; null: nobody. */
+    setLate(fn) { late = fn; },
     get sim() { return sim; }, places, crowd, cyclists, object: group,
     stats() {
       return `people ${sim.alive} (${nDrawn} drawn) cyclists ${sim.cyclists} waiting ${sim.waiting}: ${nCalls} calls, ${(nTris / 1000).toFixed(0)}k tris, ${ms.toFixed(2)} ms (sim ${sim.ms.toFixed(2)})`;

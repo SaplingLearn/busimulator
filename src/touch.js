@@ -181,5 +181,5 @@ export function createTouch({ player, canvas, shut = () => false, doc = document
     buttons();
   }
   if (win.matchMedia?.('(hover: none) and (pointer: coarse)').matches) enter();
-  return { update, enter, leave, get on() { return on; }, get stick() { return stick; } };
+  return { update, enter, leave, side, get on() { return on; }, get stick() { return stick; } };
 }

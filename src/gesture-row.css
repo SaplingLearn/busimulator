@@ -1,0 +1,23 @@
+/* The row of gestures (src/gesture-row.js), in the look of docs/ui.md: six words on one soft plate, the one under way white. Nothing here is hit but its buttons. */
+#gestures { position: fixed; left: 0; right: 0; bottom: 2.6em; z-index: 3; display: flex; justify-content: center; gap: .25em; pointer-events: none; font: 500 var(--ui-em)/1.3 var(--ui-font); color: var(--ui-ink); -webkit-user-select: none; user-select: none; }
+#gestures[hidden], body:has(#loading:not([hidden])) #gestures { display: none; }
+#gestures button { display: flex; align-items: center; justify-content: center; gap: .5em; box-sizing: border-box; min-height: 2.9em; padding: .4em .95em; font: inherit; font-weight: 700; color: inherit; background: var(--ui-sheet); border: 0; border-radius: .5em; cursor: pointer; pointer-events: auto; transition: background var(--ui-time) var(--ui-ease), color var(--ui-time) var(--ui-ease); animation: gestures-in var(--ui-time) var(--ui-ease) backwards; }
+#gestures button:first-child { border-radius: var(--ui-round) .5em .5em var(--ui-round); } #gestures button:last-child { border-radius: .5em var(--ui-round) var(--ui-round) .5em; }
+#gestures kbd { box-sizing: border-box; min-width: 1.9em; padding: .22em .5em; text-align: center; font: inherit; font-size: .82em; line-height: 1.15; background: var(--ui-soft); border-radius: var(--ui-round-in); }
+#gestures button.on { color: var(--ui-play-ink); background: var(--ui-play); } #gestures button.on kbd { background: rgba(var(--ui-dark), .14); }
+#gestures button:focus-visible { outline: 3px solid var(--ui-warm); outline-offset: 2px; }
+@media (hover: hover) { #gestures button:not(.on):hover { background: rgba(var(--ui-dark), .95); } }
+@keyframes gestures-in { from { opacity: 0; translate: 0 .5em; } }
+/* what is said there meanwhile stands above it */
+body:not(.touch):has(#gestures:not([hidden])) :is(#hint, #steps, #say) { translate: 0 calc(var(--ui-em) * -3.5); }
+
+/* with fingers: above the thumbs, wide enough to hit; the hand stands above the button of the hint, whose place is kept so that the hand does not jump, and "Fly" beside it */
+#touch .side:has(.hand:not([hidden])) { display: grid; grid-template: "more hand" auto "acts acts" minmax(52px, auto) / auto auto; justify-content: end; align-items: end; justify-items: end; }
+#touch .side:has(.hand:not([hidden])) .more { grid-area: more; } #touch .side:has(.hand:not([hidden])) .acts { grid-area: acts; }
+#touch .hand { grid-area: hand; } #touch .hand[aria-expanded="true"] { color: var(--ui-play-ink); background: var(--ui-play); }
+body.touch #gestures { --side: max(8px, env(safe-area-inset-left), env(safe-area-inset-right)); left: auto; right: var(--side); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 162px); gap: 3px; width: min(100vw - 2 * var(--side), 27em); }
+body.touch #gestures button { flex: 1 1 0; min-width: 0; min-height: 50px; padding: .3em 0; touch-action: manipulation; -webkit-tap-highlight-color: transparent; } body.touch #gestures kbd { display: none; }
+@media (max-aspect-ratio: 1/1) { /* held upright: over the whole width, and the words go above it */
+  body.touch #gestures { left: 0; right: 0; margin: 0 auto; }
+  body.touch:has(#gestures:not([hidden])) :is(#say, #steps) { translate: 0 -48px; } body.touch:has(#gestures:not([hidden])) #touch .line { translate: -50% -48px; }
+}

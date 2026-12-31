@@ -123,8 +123,8 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Own car | Sliding tyres | hard braking, the hand brake, a start with Shift, a fast bend; by how much they slide | `car_skid` | `src/sound.js:146` | done |
 | Own car | The brakes | they sing a little when it comes to a stop gently | `car_squeal` | `src/sound.js:147` | done |
 | Own car | Tyres | by speed and ground; wet | `tyre_dry` `tyre_wet` `tyre_brick` `tyre_grass` | `src/sound.js:145` | done |
-| Own car | A kerb |  | `car_kerb` | `src/driving.js:171` | done |
-| Own car | A wall, another car | by speed | `car_bump` | `src/driving.js:173` | done |
+| Own car | A kerb |  | `car_kerb` | `src/driving.js:173` | done |
+| Own car | A wall, another car | by speed | `car_bump` | `src/driving.js:175` | done |
 | Own car | The horn | H: ten kinds, each car keeps its own; as long as it is held | `horn_bulb` `horn_duck` `horn_squeak` `horn_wah` `horn_wheeze` `horn_ship` `horn_goose` `horn_kazoo` `horn_wobble` `horn_fanfare` | `src/horns.js:8` | done |
 | Funny | Whoever stands near a horn | jumps or laughs, now and then | `yelp` `gasp` `laugh` | `src/sound.js:171` | done |
 | Traffic | Cars and vans | standing with the engine on, going by, with Doppler | `car_idle` `car_electric` `tyre_dry` `tyre_wet` | `src/sound-rules.js:46` | done |
@@ -210,6 +210,8 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Funny | A turkey's gobble | asked for by name | `gobble` | `src/sound-rules.js:151` | done |
 | Encounters | Whatever is asked for by name | ctx.sound?.play(name, x, y, z) | `bark` `goose` `wings` `bird` `squirrel` `talk` `laugh` `cheer` `gift` `bike_bell` `whistle` `page` `car_bump` `splash` | `src/sound-rules.js:150` | done |
 | Encounters | Animals, voices and things of the encounters | their own names in WORDS; the lines on the card are babbled as all others | `cat_meow` `cat_purr` `hawk_cry` `bin_rattle` `cheeky` `squeak` `snore` `land_soft` `breath` `coo_huff` `gobble` `oooh` `yay` `syl_nose` `syl_whisper` `huff` `clank` `typing` `clapper` `rumble` | `src/sound-rules.js:154` | done |
+| Gestures | The player cheers; the first who answers | the cheer begins; somebody has turned round (once a minute a line on the card instead, which is babbled) | `yay` | `src/gestures.js:71` | done |
+| Gestures | Clapping | each time the hands meet | `clapper` | `src/gestures.js:129` | done |
 | Menu | Buttons | once the player has been in | `ui_click` | `src/sound.js:49` | done |
 | Menu | Before the first Play |  | - | `src/sound.js:1` | left out: browsers allow no sound before a press, and nothing is loaded that early |
 | Menu | The effects slider | a bird, to hear how loud | `bird` | `src/sound.js:46` | done |
