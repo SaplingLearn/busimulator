@@ -3,12 +3,14 @@
 //   const E = createEngine({ context, base })      context: an AudioContext, or an OfflineAudioContext for a test
 //   E.need(group)                                  that file, if it is not there yet; until then its sounds are simply not heard
 //   E.hit(name, gain, rate, pan, dull, bus)        something happens
+//   E.step(plan, gain, pan, dull, bus)             a footstep (src/footsteps.js): several pieces in one voice
 //   E.begin(); E.want(key, name, gain, rate, pan, dull, bus); E.end()    ten times a second: all that goes on now; the loudest get a voice
 //   E.notes ...                                    src/sound-music.js
 //
 // Whatever fails (no file, no sound in this browser) is swallowed: then it is quiet. Nothing is allocated but the source that every sound needs.
 import { BANK, FILES } from './sound-bank.js';
 import { LIMIT, MELTS } from './sound-rules.js';
+import { LAYERS } from './footsteps.js';
 
 const WANTS = 64, QUIET = 0.004;
 export function createEngine({ context: C, base = '/', load = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.arrayBuffer(); }), random = Math.random }) {
@@ -27,9 +29,9 @@ export function createEngine({ context: C, base = '/', load = (url) => fetch(url
   }
   const bufferOf = (name) => { const s = BANK[name]; if (!s) return null; const f = files.get(s.g); if (!f) { need(s.g); return null; } return f.buffer; };
   function onto(v, bus) { if (v.bus !== bus) { v.pan.disconnect(); v.pan.connect(buses[bus]); v.bus = bus; } }
-  function start(v, buffer, name, rate, at = C.currentTime) {
-    const s = BANK[name]; let k = 0; if (s.at.length > 1) { const was = last.get(name) ?? -1; k = Math.floor(random() * (s.at.length - 1)); if (k >= was) k++; if (was < 0) k = Math.min(k, s.at.length - 1); last.set(name, k); }
-    const [from, long] = s.at[k], src = C.createBufferSource(); src.buffer = buffer; src.playbackRate.value = rate; src.connect(v.in ? v.in[v.side] : v.dull);
+  function start(v, buffer, name, rate, at = C.currentTime, take = -1, to = null) {
+    const s = BANK[name]; let k = Math.max(0, take); if (take < 0 && s.at.length > 1) { const was = last.get(name) ?? -1; k = Math.floor(random() * (s.at.length - 1)); if (k >= was) k++; if (was < 0) k = Math.min(k, s.at.length - 1); last.set(name, k); }
+    const [from, long] = s.at[k], src = C.createBufferSource(); src.buffer = buffer; src.playbackRate.value = rate; src.connect(to ?? (v.in ? v.in[v.side] : v.dull));
     if (s.loop) { src.loop = true; src.loopStart = from; src.loopEnd = from + long; src.start(at, from + random() * long); v.until = Infinity; } else { src.start(at, from, long + 0.05); v.until = at + (long + 0.05) / rate; }
     v.src = src; v.name = name; return src;
   }
@@ -45,11 +47,13 @@ export function createEngine({ context: C, base = '/', load = (url) => fetch(url
   const stop = (v, fade) => { v.turn = Infinity; try { v.old?.stop(C.currentTime + fade); } catch { /* over */ } v.old = null; const t = C.currentTime; v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, fade / 4); try { v.src?.stop(t + fade); } catch { /* it has not begun */ } v.src = null; v.key = v.name = ''; v.level = 0; v.until = t + fade; };
 
   /** A slot for something that happens; louder than what it takes the place of, or none. */
-  function slot(level, t) {
+  function slot(level, t, meek = false) { // meek: only a free one, or that of another step
     let v = null, least = Infinity; for (const h of hits) { if (h.until <= t) { v = h; break; } if (h.level < least) { least = h.level; v = h; } }
-    if (v.until > t) { if (v.level > level) return null; try { v.src?.stop(); } catch { /* over */ } for (const s of v.more) try { s.stop(); } catch { /* over */ } }
-    v.more.length = 0; return v;
+    if (v.until > t) { if (v.level > level || (meek && !v.foot)) return null; try { v.src?.stop(); } catch { /* over */ } for (const s of v.more) try { s.stop(); } catch { /* over */ } }
+    v.more.length = 0; v.foot = meek; return v;
   }
+  /** The small voices inside one voice, a gain and a dullness each: made when it first carries a step, then used again. */
+  const partsOf = (v) => (v.parts ??= Array.from({ length: LAYERS }, () => { const g = gain(v.dull, 0), dull = C.createBiquadFilter(); dull.type = 'lowpass'; dull.Q.value = 0.4; dull.connect(g); return { g, dull }; }));
   function ready(v, level, pan, dull, bus, t) { onto(v, bus); v.level = level; v.g.gain.cancelScheduledValues(t); v.g.gain.setValueAtTime(level, t); v.pan.pan.value = pan; v.dull.frequency.value = Math.min(dull, C.sampleRate * 0.45); }
 
   const api = {
@@ -71,6 +75,12 @@ export function createEngine({ context: C, base = '/', load = (url) => fetch(url
     phrase(fill, level, pan = 0, dull = 15000, bus = 'near') {
       if (level < QUIET || !bufferOf('syl_plain')) return false; const t = C.currentTime, v = slot(level, t); if (!v) return false; ready(v, level, pan, dull, bus, t);
       fill((name, after, rate) => { const b = bufferOf(name); if (b) v.more.push(start(v, b, name, rate, t + after)); }); return true;
+    },
+    /** A footstep: all pieces of a plan of src/footsteps.js in one voice. It takes nothing else's voice away. */
+    step(p, level, pan = 0, dull = 15000, bus = 'near') {
+      if (level < QUIET) return false; const t = C.currentTime, v = slot(level, t, true); if (!v) return false; ready(v, level, pan, dull, bus, t); const parts = partsOf(v); let until = 0;
+      for (let i = 0; i < p.n; i++) { const b = bufferOf(p.name[i]); if (!b) continue; const q = parts[i]; q.g.gain.cancelScheduledValues(t); q.g.gain.setValueAtTime(p.gain[i], t); q.dull.frequency.value = Math.min(p.dull[i], C.sampleRate * 0.45); v.more.push(start(v, b, p.name[i], p.rate[i], t + p.after[i], p.take[i], q.dull)); until = Math.max(until, v.until); }
+      v.until = until; return until > 0;
     },
     begin() { n = 0; },
     want(key, name, level, rate = 1, pan = 0, dull = 15000, bus = 'bed') { if (level < QUIET || n >= WANTS) return; const w = wants[n++]; w.key = key; w.name = name; w.gain = level; w.rate = rate; w.pan = pan; w.dull = dull; w.bus = bus; w.taken = false; },

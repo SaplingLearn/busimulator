@@ -14,6 +14,7 @@ import { HUMAN, createFunny, gibberish, moodOf, seedOf, voiceOf } from './sound-
 import { HORNS, createHonking, hornOf } from './horns.js';
 import { createSoundGround } from './sound-ground.js';
 import { listen } from './sound-cue.js';
+import { createFeet, plan, shoesOf } from './footsteps.js';
 import { DOORS, ERRAND, EVERY, FULL, HAPPENING, MACHINES, STAMP, TYRES, WHEELS, WORDS, birdsEvery, createGearbox, breeze, createWind, doorOf, doppler, dullAt, floorOf, freewheel, gap, loudness, slide, motorAt, near, pause, roomOf, rush, rushRate, smooth, strideOf, talkEvery, vehicle, windy } from './sound-rules.js';
 import { DRIVEN, KIND } from './obstacles.js';
 import { createFrame, frameAt } from './tram-car.js';
@@ -22,7 +23,7 @@ import { drop } from './happenings/eggdrop.js';
 import { ARENA, PLAY, WARMUP } from './arena/schedule.js';
 import { seasonNow } from './trees/season.js';
 
-const CARS = 14, WALKERS = 3, TAKE = 44, CLAP = 13, HEARD = 70; // cars followed at once; people whose steps one hears; s: src/happenings/filmcrew.js; m
+const STEP = 0.1, CARS = 14, WALKERS = 3, TAKE = 44, CLAP = 13, HEARD = 70; // how loud a step is; cars followed at once; people whose steps one hears; s: src/happenings/filmcrew.js; m
 const keysFor = (p, n) => Array.from({ length: n }, (_, i) => `${p}${i}`), CAR_KEYS = keysFor('car', CARS), PULL_KEYS = keysFor('pull', CARS), TRAM_KEYS = keysFor('tram', 8), MOTOR_KEYS = keysFor('motor', 8), HAPPEN = keysFor('happening', 8), MACHINE = keysFor('machine', 6);
 const hyp = (x, z) => Math.sqrt(x * x + z * z), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -106,6 +107,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   }
 
   // ---- the player's own ------------------------------------------------------------------------------------------------------------------------
+  const takes = (name) => E.bank[name].at.length, PLAN = plan(), TREAD = { floor: 'pave', v: 0, every: 0.5, climb: 0, wet: 0, hard: 0 }, feet = createFeet(takes, random); let stepAt = 0, stepY = 0;
   let half = -1, side = 1, ranFor = 0, breathAt = 0, ride = 0, car = null, flew = false, fast = false, fellY = 0, lx = 0, ly = 0, lz = 0, v3 = 0, vh = 0, turnWas = 0, turnAt = 0, seated = false, floor = 'pave', floorAt = 0, vCar = 0, crying = 0, steps = 0, nextAt = 0; const box = createGearbox(), MOTOR = {}; // steps: 1 door open, 2 shut, 3 it starts, 4 runs; 5, 6: out again
   function underfoot() {
     if (systems.ride?.on) return 'soft'; const I = systems.interiors, H = I?.inside, r = I?.room;
@@ -116,7 +118,8 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     const ph = player.rideState || player.flying ? -1 : player.character?.phase ?? -1, h = ph < 0 ? -1 : ph < 0.5 ? 0 : 1;
     if (h === half) return; half = h; if (h < 0) return;
     const v = player.speed; if (v < 0.25) return; if (now > floorAt) { floor = underfoot(); floorAt = now + 0.28; }
-    side = -side; E.hit(`step_${floor}`, (v > 2.6 ? 0.42 : 0.24) * vary(0.18), vary(0.07) * (v > 2.6 ? 1.05 : 0.97), side * 0.07); if (inside && v > 2.6 && random() < 0.06 && /gym|court/.test(systems.interiors?.room?.use ?? '')) E.hit('squeak', 0.2, vary());
+    side = -side; const every = Math.min(1, now - stepAt), climb = every < 0.9 ? py - stepY : 0; stepAt = now; stepY = py; TREAD.floor = floor; TREAD.v = v; TREAD.every = every; TREAD.climb = climb; TREAD.wet = inside ? 0 : world.wet;
+    E.step(feet.step(PLAN, TREAD), STEP * PLAN.level, side * 0.05); if (inside && v > 2.6 && random() < 0.06 && /gym|court/.test(systems.interiors?.room?.use ?? '')) E.hit('squeak', 0.2, vary());
   }
   function self(dt) {
     // on foot: out of breath after a long run
@@ -154,7 +157,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
       if (!flew) { E.need('air'); E.hit('fly_up', 0.6); F2.react('hup'); turnWas = Math.atan2(dx, dz); } const f = player.flyingFast; if (f && !fast) { E.hit('fly_burst', 0.75); if (nearI >= 0 && nearQ < 400 && up < 25) F2.react('scream', ctx.obstacles.x[nearI], ctx.obstacles.z[nearI]); } fast = f; fellY = Math.min(fellY * 0.9, vh);
       const fastness = smooth(17, 40, v3); E.want('rush', 'wind_fly', rush(v3, up) * (1 - 0.45 * fastness), rushRate(v3), 0, 15000); if (fastness > 0) E.want('rush2', 'wind_fast', FULL.fast * fastness, 0.8 + v3 * 0.007);
       const a = hyp(dx, dz) > 0.3 ? Math.atan2(dx, dz) : turnWas, d = a - turnWas - Math.round((a - turnWas) / 6.2832) * 6.2832; turnWas = a; if (Math.abs(d) / dt * v3 > 13 && v3 > 6 && now > turnAt) { if (now > bentAt) E.hit('fly_turn', clamp(0.06 + v3 * 0.003, 0, 0.18), vary() * (0.85 + v3 * 0.008), clamp(-d * 2, -0.6, 0.6)); bentAt = now + 1.2; turnAt = now + 0.2; } // (going into a bend, not all the way round it)
-    } else if (flew) { const hard = smooth(4, 26, -fellY); E.hit(hard > 0.45 ? 'land_hard' : 'land_soft', 0.4 + 0.5 * hard, vary()); if (!(fellY < -25 && F2.react('boing')) && nearI >= 0 && nearQ < 16) F2.react('yelp', ctx.obstacles.x[nearI], ctx.obstacles.z[nearI]); fellY = 0; fast = false; }
+    } else if (flew) { const hard = smooth(4, 26, -fellY); TREAD.floor = floor = underfoot(); TREAD.hard = hard; TREAD.wet = inside ? 0 : world.wet; E.step(feet.land(PLAN, TREAD), (0.26 + 0.44 * hard) * PLAN.level); if (!(fellY < -25 && F2.react('boing')) && nearI >= 0 && nearQ < 16) F2.react('yelp', ctx.obstacles.x[nearI], ctx.obstacles.z[nearI]); fellY = 0; fast = false; }
     flew = !!player.flying; world.air = flew ? clamp(0.25 + 0.4 * smooth(4, 60, up) + 0.45 * smooth(8, 42, v3), 0, 1) : 0; return up;
   }
   let ridden = '', bentAt = 0, vBike = 0, rubAt = 0, wentAt = 0;
@@ -182,7 +185,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     E.hit(H.sound, level, rate, p, dullAt(D, inside)); if (H.tap > 1 || random() < 0.5) again = { at: now + between(...H.gap), sound: H.sound, level, rate: rate * vary(0.03), pan: p, dull: dullAt(D, inside) };
   }, random); let again = null;
   function traffic(dt) {
-    const o = ctx.obstacles; for (const c of T) c.seen = false; let n = 0, walkers = 0; crowdN = 0; stand = 0; chat = -1; nearI = -1; nearQ = Infinity; let cycling = Infinity;
+    const o = ctx.obstacles; for (const c of T) c.seen = false; let n = 0, walkers = 0; look3++; crowdN = 0; stand = 0; chat = -1; nearI = -1; nearQ = Infinity; let cycling = Infinity;
     for (let i = 0; i < o.count; i++) {
       const k = o.kind[i], dx = o.x[i] - px, dz = o.z[i] - pz, q = dx * dx + dz * dz; if (q > HEARD * HEARD || k === KIND.player || o.open[i] === DRIVEN) continue; const v = hyp(o.vx[i], o.vz[i]);
       if (k === KIND.car || k === KIND.bus) {
@@ -198,7 +201,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
         if (!o.open[i]) { const s = Math.sin(o.heading[i]), e = Math.cos(o.heading[i]), near = !inside && !player.flying && !systems.ride?.on && Math.abs(py - c.y) < 2; honking.see(c, dt, near ? dx * s + dz * e - (player.car ? player.car.hl : 0) : NaN, dz * s - dx * e, now); }
       } else if (k === KIND.person) {
         if (q < nearQ) { nearQ = q; nearI = i; }
-        if (q < 200) { crowdN += q < 80 ? 1 : 0.5; if (v < 0.2 && q < 150 && random() * ++stand < 1) chat = i; } if (q < 81 && v > 0.4 && walkers < WALKERS && !inside) { const w = walkers++; gone[w] += v * dt; if (gone[w] > strideOf(v)) { gone[w] = 0; at(`step_${floor}`, o.x[i], o.z[i], v > 2.2 ? 0.2 : 0.12, 1.6, 9, vary(0.1)); } }
+        if (q < 200) { crowdN += q < 80 ? 1 : 0.5; if (v < 0.2 && q < 150 && random() * ++stand < 1) chat = i; } if (q < 81 && v > 0.4 && walkers < WALKERS && !inside) { walkers++; tread(o.x[i], o.z[i], v, dt); }
       } else if (k === KIND.bike && q < 170) { const close = -(dx * o.vx[i] + dz * o.vz[i]) / (Math.sqrt(q) || 1); if (v > 2 && q < cycling) { cycling = q; freewheel(v, V); goes('cyclist', V.name, o.x[i], o.z[i], 0.14, 2, 11, V.rate); } if (close > 2.6 && close > v * 0.93 && now > bellAt && !inside && !player.flying) { bellAt = now + pause(40, random); if (!(random() < 0.4 && F2.react('whoa', o.x[i], o.z[i]))) at('bike_bell', o.x[i], o.z[i], 0.2, 3, 20, vary(0.05)); } }
     }
     honking.update(now, T); if (again && now > again.at) { E.hit(again.sound, again.level, again.rate, again.pan, again.dull); again = null; }
@@ -206,7 +209,15 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
       if (c.kind === KIND.car && c.pull > 0.5 && c.v > 0.8 && c.seed % 5) { goes(PULL_KEYS[i], c.v < 5 ? 'car_low' : 'car_mid', c.x, c.z, 0.2 * smooth(0.5, 1.6, c.pull) * high, 3.5, 40, (30 + 13 * (c.v % 4.6) + 5 * c.v) / (c.v < 5 ? 48 : 86), 3200); } } // pulling away
     return n;
   }
-  const gone = new Float64Array(WALKERS); let crowdN = 0, stand = 0, chat = -1, laughAt = 30;
+  // people close by: each in his own shoes, softer than the player
+  const WALK = Array.from({ length: WALKERS }, () => ({ x: Infinity, z: 0, gone: 0, stride: 0.7, seen: 0, feet: createFeet(takes, random) })); let look3 = 0;
+  function tread(x, z, v, dt) {
+    let w = null, best = (0.6 + v * dt * 2) ** 2; for (const h of WALK) { const q = (h.x - x) ** 2 + (h.z - z) ** 2; if (h.seen !== look3 && q < best) { best = q; w = h; } }
+    if (!w) { for (const h of WALK) if (h.seen !== look3 && (!w || h.seen < w.seen)) w = h; if (!w) return; w.gone = random() * 0.6; w.feet.wear(shoesOf(1 + Math.floor(random() * 997))); w.stride = strideOf(v) * vary(0.1); } // (somebody else)
+    w.seen = look3; w.x = x; w.z = z; w.gone += v * dt; if (w.gone < w.stride) return; w.gone -= w.stride; w.stride = strideOf(v) * vary(0.05); const p = pan(x, z);
+    TREAD.floor = earth ? earth.under(x, z) : 'pave'; TREAD.v = v; TREAD.every = w.stride / v; TREAD.climb = 0; TREAD.wet = world.wet; E.step(w.feet.step(PLAN, TREAD), 0.55 * STEP * PLAN.level * near(D, 1.6, 9), p, dullAt(D, false));
+  }
+  let crowdN = 0, stand = 0, chat = -1, laughAt = 30;
   /** People who talk with each other: one says something, often another answers, and then for a while nobody. x, z: who has just spoken. */
   const TALKS = Array.from({ length: 2 }, (_, i) => ({ at: 2 + 5 * i, turns: 0, x: 0, z: 0 })), other = { x: 0, z: 0 };
   function beside(x, z) { const o = ctx.obstacles; let n = 0; for (let i = 0; i < o.count; i++) { if (o.kind[i] !== KIND.person || hyp(o.vx[i], o.vz[i]) > 0.2) continue; const q = (o.x[i] - x) ** 2 + (o.z[i] - z) ** 2; if (q > 0.16 && q < 6 && random() * ++n < 1) { other.x = o.x[i]; other.z = o.z[i]; } } return n > 0; }

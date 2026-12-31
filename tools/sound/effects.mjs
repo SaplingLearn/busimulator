@@ -10,7 +10,7 @@ const once = (name, k, make, peak = 0.8) => { E[name] = { x: Array.from({ length
 /** Things that go on: levelled by how loud they are, never over 0.85. */
 const on = (name, x, level = 0.13) => { const y = toPeak(x, 0.85), g = Math.min(1, level / rmsOf(y)); E[name] = { x: [scale(y, g)], loop: true }; };
 
-// ---- steps: the heel, then the ball of the foot -----------------------------------------------------------------------------
+// ---- a knock with some hiss and a second one after it: part of doors, wheels on bricks, the treadmill, a chair (no longer of footsteps) ----
 function step(r, { thump = 0.5, f = 105, d = 0.022, hiss = 0.5, hf = 2200, hq = 0.8, hd = 0.016, toe = 0.55, gap = 0.075, modes = null, grit = 0, long = 0.24 }) {
   const y = buf(long), v = () => 0.88 + r() * 0.24, ff = f * v();
   for (const [at, g] of [[0.004, 1], [gap * v(), toe * v()]]) {
@@ -21,17 +21,36 @@ function step(r, { thump = 0.5, f = 105, d = 0.022, hiss = 0.5, hf = 2200, hq = 
   for (let i = 0; i < grit; i++) add(y, shape(band(white(0.012, r), 2500 + r() * 5000, 2), hit(0.0006, 0.002 + r() * 0.002)), 0.004 + r() * r() * 0.15, 0.12 + r() * 0.3);
   return y;
 }
-once('step_pave', 5, (r) => step(r, { grit: 5 }));
-once('step_brick', 4, (r) => step(r, { hf: 1700, hiss: 0.45, grit: 9, f: 118 }));
-once('step_tile', 4, (r) => step(r, { thump: 0.35, hf: 3000, hd: 0.007, hiss: 0.5, modes: [[1450, 0.006, 0.25], [2380, 0.005, 0.2], [620, 0.01, 0.2]] }));
-once('step_wood', 4, (r) => step(r, { thump: 0.35, hf: 1300, hd: 0.01, hiss: 0.25, modes: [[132, 0.04, 0.5], [218, 0.03, 0.4], [365, 0.02, 0.25], [540, 0.012, 0.12]] }));
-once('step_carpet', 4, (r) => low(step(r, { thump: 0.7, f: 82, hf: 700, hiss: 0.35, hd: 0.03 }), 900));
-once('step_grass', 4, (r) => { const y = buf(0.3); for (const [at, g] of [[0.004, 1], [0.085, 0.8]]) add(y, shape(band(pink(0.18, r), 2300 * (0.9 + r() * 0.2), 0.6), (t) => ease(t / 0.018) * Math.exp(-t / 0.05)), at, g); add(y, low(step(r, { hiss: 0, f: 70 }), 300), 0, 0.35); for (let i = 0; i < 12; i++) add(y, shape(high(white(0.01, r), 3000), hit(0.001, 0.002)), r() * 0.2, 0.1 * r()); return y; });
-once('step_gravel', 4, (r) => step(r, { thump: 0.25, hiss: 0.3, hf: 2600, hd: 0.03, grit: 60, long: 0.27 }));
-once('step_soft', 4, (r) => low(step(r, { thump: 0.6, f: 95, hf: 1100, hiss: 0.3, hd: 0.02, modes: [[180, 0.02, 0.2]] }), 1800)); // rubber
+// ---- footsteps: what src/footsteps.js puts a step together from, anew each time. Nothing in them rings: it is all noise, coloured and shaped, as of
+// soft soles. One pool each for the heel, the sole that rolls, the toes, the forefoot of who runs, and for what the ground adds. ----
+let apart = seed; seed = 90001; // (dice of their own: what comes after them stays as it was)
+const between = (r, a, b) => a + (b - a) * r();
+/** Noise between lo and hi Hz that swells for a s and dies away. */
+const puff = (r, s, lo, hi, a, d, q = 0.6) => shape(low(high(pink(s, r), lo, q), hi, q), (t) => ease(t / a) * Math.exp(-Math.max(0, t - a) / d));
+/** Little grains, n of them within s seconds, more of them early (early > 1): sand under a sole, stones that shift. */
+function grains(r, s, n, lo, hi, d, early = 2, q = 1.2) { const y = buf(s + 0.03); for (let i = 0; i < n; i++) { const f = lo * (hi / lo) ** r(); add(y, shape(band(white(0.02, r), f, q), hit(0.0008, d * between(r, 0.6, 1.6))), s * r() ** early, r() ** 1.6); } return y; }
+/** Uneven, as something that is dragged: between 1 - depth and 1. */
+const rough = (x, r, depth, quick) => { const w = wander(x.length / SR, r, 1 - depth, 1, quick); return shape(x, w); };
+once('step_heel', 10, (r) => mix(0.12, [puff(r, 0.1, 60, between(r, 130, 210), 0.006, between(r, 0.014, 0.028)), 0, between(r, 0.6, 1.4)], [puff(r, 0.08, 160, between(r, 420, 900), between(r, 0.003, 0.006), between(r, 0.008, 0.018)), 0, 1], [puff(r, 0.04, 900, between(r, 1800, 3600), 0.002, between(r, 0.003, 0.007)), between(r, 0, 0.004), between(r, 0.12, 0.4)]), 0.6);
+once('step_sole', 10, (r) => { const s = between(r, 0.07, 0.17), a = s * between(r, 0.2, 0.5), f = between(r, 500, 1400); return rough(puff(r, s + 0.06, f, f * between(r, 2.4, 4.5), a, (s - a) * 0.45), r, between(r, 0.4, 0.85), between(r, 0.006, 0.014)); }, 0.6);
+once('step_toe', 10, (r) => { const s = between(r, 0.03, 0.06), f = between(r, 260, 700); return mix(0.12, [puff(r, 0.09, 120, f, 0.005, s * 0.35), 0, 1], [rough(puff(r, 0.1, 900, between(r, 2200, 4800), between(r, 0.004, 0.016), s * 0.5), r, 0.6, 0.006), between(r, 0, 0.012), between(r, 0.25, 0.8)]); }, 0.6);
+once('step_fore', 10, (r) => mix(0.2, [puff(r, 0.14, 55, between(r, 140, 240), between(r, 0.007, 0.011), between(r, 0.022, 0.04)), 0, between(r, 0.6, 1.3)], [puff(r, 0.14, 170, between(r, 500, 1100), between(r, 0.005, 0.009), between(r, 0.014, 0.03)), 0, 1], [rough(puff(r, 0.18, 700, between(r, 1700, 3400), between(r, 0.008, 0.02), between(r, 0.02, 0.05)), r, 0.6, 0.008), between(r, 0, 0.008), between(r, 0.2, 0.6)]), 0.6);
+once('step_pave', 8, (r) => mix(0.17, [grains(r, between(r, 0.05, 0.13), 3 + Math.floor(r() * 9), 1500, 5200, 0.0022), 0, 1], [rough(puff(r, 0.12, 1100, between(r, 2600, 4200), 0.015, 0.025), r, 0.8, 0.005), between(r, 0, 0.02), between(r, 0.3, 0.8)]), 0.6);
+once('step_brick', 8, (r) => mix(0.19, [grains(r, between(r, 0.08, 0.15), 8 + Math.floor(r() * 14), 1000, 4200, 0.003, 1.5), 0, 1], [rough(puff(r, 0.14, 600, between(r, 1500, 2600), 0.02, 0.035), r, 0.85, 0.007), between(r, 0, 0.02), between(r, 0.6, 1.2)]), 0.6);
+once('step_grass', 8, (r) => { const s = between(r, 0.13, 0.23), f = between(r, 900, 1700); return mix(s + 0.05, [rough(puff(r, s, f, f * between(r, 2.5, 4), s * between(r, 0.2, 0.4), s * 0.25), r, 0.7, 0.012), 0, 1], [puff(r, 0.1, 60, between(r, 200, 380), 0.012, 0.025), 0, between(r, 0.7, 1.4)], [grains(r, s, 6 + Math.floor(r() * 12), 2200, 6500, 0.0018, 1.1), 0, between(r, 0.2, 0.5)]); }, 0.6);
+once('step_gravel', 8, (r) => { const s = between(r, 0.12, 0.22); return mix(s + 0.06, [grains(r, s, 45 + Math.floor(r() * 50), 700, 4800, 0.0045, between(r, 1.1, 1.9), 1.6), 0, 1], [rough(puff(r, s, 260, between(r, 900, 1600), 0.012, s * 0.35), r, 0.8, 0.008), 0, between(r, 0.6, 1.3)]); }, 0.6);
+once('step_wet', 8, (r) => mix(0.17, [rough(puff(r, 0.13, 1900, between(r, 4500, 8000), between(r, 0.004, 0.012), between(r, 0.014, 0.034)), r, 0.6, 0.005), 0, 1], [(() => { const y = buf(0.16); for (let k = 2 + Math.floor(r() * 5); k > 0; k--) { const f = between(r, 700, 1900); add(y, shape(tone(0.02, (t) => f * (1 + 14 * t), [1]), hit(0.002, 0.004)), between(r, 0.01, 0.13), 0.1 * r()); } return y; })(), 0, 1]), 0.6);
+once('step_tile', 8, (r) => room(mix(0.09, [puff(r, 0.05, 700, between(r, 2200, 3800), 0.002, between(r, 0.004, 0.009)), 0, 1], [grains(r, 0.05, 1 + Math.floor(r() * 4), 1800, 4200, 0.002), 0, 0.4]), 0.16, between(r, 0.15, 0.3), 2600, 0.09), 0.6);
+once('step_wood', 8, (r) => { const y = buf(0.2), knock = puff(r, 0.12, 60, 800, 0.006, between(r, 0.014, 0.026)), x = add(buf(0.2), knock); for (const [f, g] of [[between(r, 95, 150), 1.3], [between(r, 170, 260), 1], [between(r, 290, 430), 0.7], [between(r, 480, 760), 0.35]]) add(y, band(x, f, between(r, 1.6, 3)), 0, g * between(r, 0.5, 1.3)); return add(y, rough(puff(r, 0.12, 700, 2200, 0.008, 0.03), r, 0.6, 0.008), 0, 0.3); }, 0.6); // (boards: they give, they do not ring)
+once('step_carpet', 8, (r) => mix(0.17, [puff(r, 0.14, 70, between(r, 300, 560), between(r, 0.008, 0.014), between(r, 0.02, 0.04)), 0, 1], [rough(puff(r, 0.15, 500, between(r, 1100, 2000), 0.03, 0.03), r, 0.6, 0.012), between(r, 0, 0.02), between(r, 0.3, 0.7)]), 0.6);
+once('step_soft', 8, (r) => mix(0.18, [puff(r, 0.1, 80, between(r, 400, 800), 0.006, between(r, 0.012, 0.022)), 0, 1], [rough(puff(r, 0.07, 1100, between(r, 1900, 3000), 0.02, 0.012), r, 0.7, 0.004), between(r, 0.07, 0.1), between(r, 0.15, 0.45)]), 0.6); // rubber: it gives, and lets go again
+[seed, apart] = [apart, seed]; for (let i = 0; i < 33; i++) R();
 once('squeak', 3, (r) => { const f = 1500 + r() * 900; return shape(band(tone(0.14, (t) => f * (1 + 0.5 * t / 0.14) + 90 * Math.sin(t * 700), [1, 0.5, 0.3, 0.2]), f * 1.3, 1.2), gate(0.14, 0.01, 0.06)); });
-once('land_soft', 2, (r) => mix(0.45, [low(step(r, { f: 62, d: 0.05, hf: 900, hiss: 0.8, hd: 0.05, grit: 10, gap: 0.05 }), 2600)], [shape(pink(0.4, r), hit(0.01, 0.07)), 0, 0.3]));
-once('land_hard', 2, (r) => mix(0.8, [soft(step(r, { thump: 1.4, f: 48, d: 0.11, hf: 700, hiss: 0.9, hd: 0.08, grit: 30, gap: 0.035, long: 0.5 }), 1.5)], [shape(low(pink(0.7, r), 700), hit(0.004, 0.16)), 0, 0.8]));
+for (let i = 0; i < 4; i++) R(); [seed, apart] = [apart, seed];
+// coming down on both feet, one a little after the other
+once('land_soft', 4, (r) => { const two = between(r, 0.018, 0.05), foot = () => mix(0.3, [puff(r, 0.25, 45, between(r, 130, 200), 0.01, between(r, 0.035, 0.055)), 0, 1.6], [puff(r, 0.2, 180, between(r, 600, 1000), 0.007, between(r, 0.025, 0.045)), 0, 1], [rough(puff(r, 0.25, 700, between(r, 1800, 3000), 0.02, 0.06), r, 0.6, 0.01), 0, 0.35]); return mix(0.4, [foot(), 0, 1], [foot(), two, between(r, 0.6, 0.95)]); }, 0.7);
+once('land_hard', 4, (r) => { const two = between(r, 0.012, 0.035), foot = () => mix(0.5, [puff(r, 0.45, 35, between(r, 90, 140), 0.008, between(r, 0.07, 0.1)), 0, 2.6], [puff(r, 0.3, 140, between(r, 500, 800), 0.005, between(r, 0.04, 0.06)), 0, 1], [rough(puff(r, 0.4, 600, between(r, 1700, 2600), 0.03, 0.09), r, 0.7, 0.012), 0.01, 0.4]); return soft(mix(0.6, [foot(), 0, 1], [foot(), two, between(r, 0.6, 0.95)], [grains(r, 0.35, 26, 900, 4200, 0.004, 1.4), 0.03, 0.18]), 1.3); }, 0.75);
+seed = apart;
 
 // ---- doors ----------------------------------------------------------------------------------------------------------------
 const latch = (r, f = 1900, g = 1) => mix(0.2, [struck(0.08, [[f, 0.006, 0.6], [f * 1.7, 0.004, 0.4], [f * 0.45, 0.01, 0.4]]), 0, g], [struck(0.1, [[f * 0.8, 0.008, 0.6], [310, 0.02, 0.5]]), 0.045 + r() * 0.012, g], [shape(high(white(0.03, r), 2500), hit(0.0006, 0.004)), 0, 0.4 * g]);
