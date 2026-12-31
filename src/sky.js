@@ -5,7 +5,7 @@
 // Zenith/horizon gradient, twilight glow on the sun's side of the horizon, a sun disc with a
 // soft halo, a lit moon disc (its phase comes from the real sun direction), procedural stars
 // that turn slowly around the celestial pole, and clouds: thin ice, read from the blotches of src/look-grain.js, and
-// before it the heaps of a fair day (src/clouds.js).
+// before it the heaps of a fair day (src/clouds.js); while a shower falls through the low sun, a rainbow opposite it.
 // daynight.js owns it and feeds the uniforms.
 import * as THREE from 'three';
 import { CLOUD_GLSL, cloudUniforms, createClouds } from './clouds.js';
@@ -41,6 +41,7 @@ uniform float starI;
 uniform mat3 starRot;
 uniform sampler2D lookMarks;
 uniform vec4 lookState;
+uniform float uBow;     // the rainbow: src/weather.js
 uniform vec2 drift;
 varying vec3 vDir;
 
@@ -62,6 +63,13 @@ float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);
   return fract((p3.x + p3.y) * p3.z);
+}
+
+const float BOW = 0.11; // how bright at its best: rather too faint than too strong
+/** The colours of a rainbow, violet at 0 to red at 1. */
+vec3 bowBand(float t) {
+  vec3 q = (vec3(t) - vec3(0.80, 0.52, 0.24)) / vec3(0.20, 0.19, 0.19); vec3 c = exp(-q * q); float v = (t - 0.05) / 0.13;
+  return c + vec3(0.28, 0.0, 0.10) * exp(-v * v);
 }
 
 ${CLOUD_GLSL}
@@ -111,6 +119,15 @@ void main() {
     vec4 C = cloudAt(normalize(e), 0.0);
     col = cloudsLit(col, C, d, horizon, zenith, sunColor, glowColor, sunDir, twilight, sunVis);
     open = 1.0 - C.a;
+  }
+
+  // ---- the rainbow: 42 degrees round the point opposite the sun, red outside --------------------
+  if (uBow > 0.0 && h > 0.0) {
+    float a = acos(clamp(-cs, -1.0, 1.0)) * 57.29578;
+    vec3 band = bowBand((a - 40.1) / 2.8);                                                         // (1.4 times as wide as the real one)
+    band += vec3(0.30) * (1.0 - smoothstep(38.5, 41.0, a)) * smoothstep(12.0, 40.0, a);            // the sky within is a little lighter
+    if (LOOK_LEVEL > 1) band += 0.3 * bowBand((54.0 - a) / 3.8);                                   // the second one, its colours turned round
+    col += band * mix(vec3(1.0), sunColor / max(sunColor.r, 1e-3), 0.3) * (uBow * BOW * smoothstep(0.0, 0.12, h)); // the low sun has little blue left
   }
 
   // ---- stars ----------------------------------------------------------------------------------
@@ -169,7 +186,7 @@ export function createSky() {
     zenith: { value: C() }, horizon: { value: C() }, below: { value: C() },
     glowColor: { value: C() }, antiColor: { value: C() }, sunColor: { value: C() },
     sunDir: { value: V() }, moonDir: { value: V() }, moonRight: { value: V() }, moonUp: { value: V() },
-    twilight: { value: 0 }, glowLow: { value: 0 }, sunVis: { value: 1 }, moonVis: { value: 0 }, starI: { value: 0 },
+    twilight: { value: 0 }, glowLow: { value: 0 }, sunVis: { value: 1 }, moonVis: { value: 0 }, starI: { value: 0 }, uBow: { value: 0 },
     starRot: { value: new THREE.Matrix3() },
     lookMarks: lookUniforms.lookMarks, lookState: lookUniforms.lookState, ...cloudUniforms,
     drift: { value: new THREE.Vector2() }, // the wind: clouds come from the west

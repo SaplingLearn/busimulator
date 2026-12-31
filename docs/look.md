@@ -34,6 +34,8 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | Edge light | a thin line of light round people, bicycles, cars and trams: the sky by day, lamps and signs near by after dark | `src/character.js`, `src/bicycle.js`, `src/vehicle-paint.js`, `src/transit.js` (lamp light: `lookLampLight` in `src/look.js`) | low (lamps: medium) |
 | Shape grammar | the background houses grow by rule: lot, mass, storeys, bays, openings, ornament; typical for their street, not surveyed | `tools/closeup/grammar*.py` | low, their fine parts near the camera |
 | Falling leaves and petals | leaves in autumn, petals under blossom in spring, now and then a leaf in summer | `src/drift.js` | medium |
+| Shower and snowflakes | thin streaks that end where a roof is over the ground, rings where they land, glow under the lamps by night; in winter flakes that sway. One instanced draw of at most 2,400 triangles while something falls, nothing otherwise | `src/fall.js`, `src/weather.js`, roofs: `src/open-sky.js` | low (300 pieces), medium (600), high (1,200) |
+| Rainbow | opposite the low sun while it rains, red outside, the sky under it a little lighter; from high a second, fainter one | `bowBand` in `src/sky.js`, `bowAt` in `src/weather.js` | low |
 | Film | ACES-like curve; then fuller colour, cool shadows and warm lights, darker corners, grain | `src/look.js` (`lookTone`, `lookFilm`) | tone: low, finish: medium |
 
 ## Switches
@@ -41,6 +43,7 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | In the address | |
 |---|---|
 | `wet=0` .. `wet=1` | how wet the ground is; without it the hour decides (dry by day, wet from about 19:00 to the morning). The `P` key steps through by the hour, dry, damp, after rain |
+| `rain=0` .. `rain=1` | how much falls, held at any hour; `rain=0`: none. Without it the hour decides (below). In winter it is snow |
 | `fog=0` .. `fog=1` | how much mist; without it the hour decides (most about 6 in the morning, none by day) |
 | `season=spring`, `autumn`, `winter` | trees, and what falls from them |
 | `dof=1`, `dof=0` | the lens blur on or off (from medium) |
@@ -68,6 +71,11 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
   changing one.
 - No draw call is added for haze, bloom or mirrors in the scene itself; the leaves are one.
 - `src/weather.js` only changes the look. Nobody walks or drives differently on wet ground.
+- When something falls (`RAIN`, `SNOWFALL` in `src/weather.js`): rain from 18:09 to 19:00, before the sun is down, so that an evening begins with it; in winter snow
+  about 9:00 to 11:00, 17:30 to 22:24. Never on ground that `P` or `?wet=` holds dry. Mornings and noon stay as wet as they were. It is a table, not a forecast: nothing is asked of any service.
+- Where it falls: `src/fall.js` keeps one box of 26 x 14 x 26 m round the camera; the shader wraps every piece in it and hides what is under the
+  height of the roofs map (blue of `lookDeck`), below the ground, or inside the trolley one rides in. `isCovered()` is the same rule in JavaScript;
+  change both. Rooms are drawn after the street, so the rain seen from inside is behind the panes. `node --expose-gc tools/test_fall.mjs`.
 - `clock.seconds` counts from 1970. In a shader's 32-bit number that moves in steps of 128 seconds: whatever sways or
   drifts by it stands still. Hand a shader `seconds % 3600`, or count from the first frame.
 - Trees: a kind's `colony` says how its wood grows (`stiff`, `light`, `droop`, `push`, `wild`), `wood` the most triangles of
