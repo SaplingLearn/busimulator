@@ -869,8 +869,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     try { storage?.setItem(EYES_STORAGE_KEY, eyes ? '1' : '0'); } catch { /* private window */ }
   }
   /** What the lens is like: only sent when it changes. */
-  const LENS = camera.fov; let wide = 0; // degrees; how much wider it is at speed
-  function lens(near) { const fov = LENS + wide; if (camera.near !== near || Math.abs(camera.fov - fov) > 0.02 || (!wide && camera.fov !== fov)) { camera.near = near; camera.fov = fov; camera.updateProjectionMatrix(); } }
+  const LENS = camera.fov; let wide = 0; // degrees; how much wider it is at speed. The page changes the lens when it changes its shape (a phone is turned)
+  function lens(near) { const fov = (camera.userData.lens ?? LENS) + wide; if (camera.near !== near || Math.abs(camera.fov - fov) > 0.02 || (!wide && camera.fov !== fov)) { camera.near = near; camera.fov = fov; camera.updateProjectionMatrix(); } }
   /** At the wheel the lens widens a little with speed, slowly. */
   function widen(dt, most, snap) { const w = car?.on ? most * ease(clamp((car.share - 0.15) / 0.85, 0, 1)) : 0; wide = snap ? w : Math.abs(w - wide) < 0.01 ? w : wide + (w - wide) * damp(1.6, dt); }
   const drop = new THREE.Vector3(); // the eyes of somebody who falls over, from where they usually are
@@ -1121,7 +1121,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // Fingers (src/touch.js). steer({ x, y, run }): where the thumb pushes, null: it is gone; put down it gets up who has fallen, as a key does. turn(): the view, in radians, times the look
     // speed of the settings; by itself: it follows him, nobody has looked. hold(): a key of the air that is a button there.
     steer(to) { if (to && !stick.on && fall?.on) fall.key(); stick.on = !!to; if (to) { stick.x = to.x; stick.y = to.y; stick.run = !!to.run; } },
-    turn(by, up, itself = false) { const k = itself ? 1 : lookSpeed; lookYaw += by * k; lookPitch = clamp(lookPitch + up * k, CAM_MIN_PITCH, CAM_MAX_PITCH); if (!itself) lookIdle = 0; },
+    turn(by, up, itself = false) { const k = itself ? 1 : lookSpeed; lookYaw += by * k; lookPitch = pitched(lookPitch + up * k); if (!itself) lookIdle = 0; },
     zoomBy(f) { zoom = clamp(zoom * f, CAM_MIN_DISTANCE, CAM_MAX_DISTANCE); },
     hold(code, down) { if (down) keys.add(code); else keys.delete(code); },
     /** The line at the foot of the screen, '' for none. */
