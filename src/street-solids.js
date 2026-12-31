@@ -16,6 +16,7 @@
 
 import { baked, breathe } from './baked.js';
 import { GARDEN, hang } from './furniture/bollards.js';
+import { FINGER } from './furniture/fingerposts.js';
 import { landY } from './land.js';
 import { busStopWalls } from './bus-stops.js';
 import { trunkRadius } from './trees/stand.js';
@@ -57,6 +58,7 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   for (const it of streetFurniture?.items ?? []) {
     if (it.t === 'bollard' && it.v === 3) { const c = Math.cos(it.h), s = Math.sin(it.h), a = hang(0), b = hang(1); walls.push({ ax: it.x + a[0] * c, az: it.z - a[0] * s, bx: it.x + b[0] * c, bz: it.z - b[0] * s, base: (it.y ?? 0) + GARDEN.y - GARDEN.sag, top: (it.y ?? 0) + GARDEN.y, name: 'chain between bollards' }); }
     if (it.t === 'sign' || it.t === 'blade' || (it.t === 'signpost' && it.v !== 1)) walls.push(post(it.x, it.z, 0.04, 3, it.t === 'blade' ? 'street-name post' : 'sign post', (it.y ?? 0) - landY(it.x, it.z)));
+    if (it.t === 'fingerpost') walls.push(post(it.x, it.z, FINGER.r, 3, 'signpost with arms', (it.y ?? 0) - landY(it.x, it.z)));
   }
 
   // ---- the trolley poles beside the tracks ------------------------------------------------------------------

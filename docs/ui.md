@@ -40,7 +40,33 @@ and colours are in `src/ui.css`, which `play.html` links before anything else; t
 - Settings: one more `<fieldset class="group"><legend>Name</legend>` in `#menu-set .body` of `play.html`; a slider is `<label class="slide">Name<input type="range"></label>`, a switch
   `<div class="slide"><span id="x">Name</span><button class="switch" role="switch" aria-checked="true" aria-labelledby="x"><i></i><span data-state>on</span></button></div>`.
 - Sound off, on: every button with `data-sound` turns it and shows it (start screen, menu in the game, settings), like X; `src/sound-settings.js` keeps them the same.
-- A short word over the game: `#notice` (`.on` while it shows), as for X.
+- A short word over the game: `#notice` (`.on` while it shows), as for X. The menu hides it; `sayOver()` of `src/here.js` shows one over the menu as well ("Link copied").
+- Something to give away (a link): `passOn()` of `src/here.js`: a phone's own share sheet, else a copy, else the page's address becomes the link. Only while a click is being answered.
 - A page of the progress: its words and their order in `src/passport-pages.js`, a function of the same name under `draw` in `src/passport-book.js`; everything one can stand on has a `data-key`, then the arrows find it. The lens moves over by `ASIDE`, so that the player stands beside the words.
 - Progress: `openProgress()` in `src/main.js` is the one place that opens it; it returns `{ isOpen, through }` (through: left with Tab, past the menu into the game).
 - Check: `node tools/menu_keys.mjs [folder for pictures]`: keys, focus, nothing cut off or over something else in 17 windows, contrast of every word over white.
+
+## Fingers
+
+`src/touch.js`, `src/touch.css`. There from the start where fingers are all there is, elsewhere from the first touch on; a key or a mouse that moves sends it away.
+While it is there `body` has the class `touch`.
+
+- The left 45 % of the picture is for the thumb that walks; any other finger on the picture looks, two of them zoom. While nobody looks, the view turns after a stick held to the side.
+- A new thing one can do with E, R or F needs nothing of its own: give its hint the usual form, `E · open the door`, parts apart by ` · `, and it becomes a button that presses the key.
+  `hold E: ...` becomes a button to hold. Words without a key stay words. `tools/test_touch.mjs` reads every such line in the source and fails if a key's name is left in what a finger sees.
+- Something that lies over the game and takes its own clicks stands above `#touch` (z-index 2). While the menu, the view from above or the progress is open the layer is away and lets go of everything held.
+- Right below is for buttons, left below for the stick: nothing else goes there under `body.touch`. Nothing one taps is smaller than 44 px.
+- Keys drawn in a `kbd` are left out there. A text with two versions: `data-mouse` and `data-fingers` in `play.html`.
+
+## The first steps
+
+`src/first-steps.js`, `src/first-steps.css`. Whoever is new is told one thing at a time, in `#steps`, where the hint for E stands and above it while there is one: walk, look around, run, the bike
+close by, something to do near. A line goes by being done, else after 40 s; what was done before its turn is never said. The time of a line stands still while it cannot be seen (the menu,
+the view from above, the progress, somebody who speaks) and while nobody has moved yet. After five minutes, or with the first errand, it is over.
+
+- Who comes back sees "Three new things today" for 7 s, once a day, while all three are open, and else nothing. Known are the last lines (`busimulator.first-steps` in localStorage) and the
+  passport: whoever has a mark in it was here before.
+- A line: one more in `LINES` (words; a key in `{ }`; a second one for fingers, without keys) and one in `PLAN` (when it can be said, when it is done). At most 60 letters.
+- The switch "First steps" in the settings ends them for good; turned on again, they begin anew.
+- Something to do near is looked up, not listed: somebody with an errand, a goal of today with a place, else a place without a stamp, each only while it is open (`nearThing`).
+- A new start in `PLACES` (`src/menu.js`) needs a line in `SPOT` of `src/start-bikes.js`: where its bike stands. The test walks there, gets on and rides away.

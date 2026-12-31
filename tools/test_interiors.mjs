@@ -89,7 +89,7 @@ const world = (b, x, z) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw); ret
 const local = (b, x, z) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw), dx = x - b.x, dz = z - b.z; return [dx * c - dz * s, dx * s + dz * c]; };
 const entered = (b) => b.ports.some((o) => o.kind === 'entry');
 // what may stand open in a residence: as tools/interiors/_residences.py has it
-const HOMES = json('tools/interiors/residences.json'), PRIVATE = new RegExp(HOMES.private), SHARED = new Set(HOMES.open), BELOW = new Set(HOMES.ground);
+const HOMES = json('tools/interiors/residences.json'), PRIVATE = new RegExp(HOMES.private), SHARED = new Set(HOMES.open), BELOW = new Set(HOMES.ground), UPPER = HOMES.upper;
 const labelOf = (name) => name.replace(/ \(\d+\)$/, '').replace(/ -?\d+[a-z]?$/, '').replace(/^(\d+|house ?\w+) /, '');
 /** The rooms of a residence one gets into from the street, through every opening, door, stair and lift that is not shut, and should not. */
 function homesOpen(b, kind) {
@@ -102,7 +102,7 @@ function homesOpen(b, kind) {
   return [...seen].map((i) => b.rooms[i]).filter((r) => {
     const what = labelOf(r.name);
     if (kind === 'hall' && (what === 'kitchen' || what === 'pantry')) return false; // (of its dining hall)
-    return PRIVATE.test(what) || (kind === 'house' && r.use !== 'lift' && !SHARED.has(what) && !(BELOW.has(what) && b.floors[r.floor].k <= 0));
+    return PRIVATE.test(what) || (kind === 'house' && r.use !== 'lift' && !SHARED.has(what) && !(BELOW.has(what) && b.floors[r.floor].k <= 0) && !UPPER[b.ref]?.includes(what));
   });
 }
 const downs = new Map(); // how far a house stands under the avenue's level (tools/closeup/land.py DOWN); over it on the hotel's deck, where the outside's own heights have it in them already

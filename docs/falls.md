@@ -18,14 +18,14 @@ says "I'm fine!" now and then and goes on with what he did.
 | running, closing at 3 m/s and more | the other staggers; from 4.5 he falls and the player staggers; from 6.8, or the second one within 1.5 s, both fall. Glancing blows count for less |
 | bike, closing at 2.5 | the other staggers; from 4.5 both go down, the bike lies beside the rider and can be taken again |
 | bike at 4.6 against a wall | off it |
-| car, W held, over 4 m/s | it does not brake for people: they go over the bonnet or aside, each costs it 12 % and 0.8 m/s |
+| car, W held (or a thumb pushed ahead), over 4 m/s | it does not brake for people: they go over the bonnet or aside, each costs it 12 % and 0.8 m/s |
 | car, pedal let go, S, or under 4 m/s | it brakes by itself as before and stops before them (16 m/s² at most; what it still touches over 2.5 m/s goes over) |
 | a car, bus or trolley at 3.5 against the player | he flies aside; slower ones push him |
 | let go in the air, 13 m/s at the ground (some 4 m) | he rolls over it |
 | flying at 6 m/s into people | they fall |
 | indoors | the same at 0.7 times the speeds, and only those who stand: nobody at a table, on a path or on a machine |
 
-The player has his legs back after 2 s at most, about 1.3 with any key. The camera follows him as he walks: it does not turn or roll.
+The player has his legs back after 2 s at most, about 1.3 with any key or a finger put down on the stick. The camera follows him as he walks: it does not turn or roll.
 
 ## Rules
 

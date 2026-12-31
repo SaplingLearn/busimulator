@@ -126,8 +126,8 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Player | Shoes on a court | now and then when running in the gym | `squeak` | `src/sound.js:124` | done |
 | Player | Out of breath | after 13 s of running, until rested | `breath` | `src/sound.js:128` | done |
 | Player | Sitting down, getting up | in a trolley | `sit` | `src/sound.js:256` | done |
-| Player | Jumping |  | - | `src/player.js:158` | left out: there is no jump in the game; Space is for flying |
-| Player | Changing the character |  | - | `src/player.js:155` | left out: nothing moves; the next step sounds as before |
+| Player | Jumping |  | - | `src/player.js:160` | left out: there is no jump in the game; Space is for flying |
+| Player | Changing the character |  | - | `src/player.js:157` | left out: nothing moves; the next step sounds as before |
 | Flying | Taking off | F, or Space twice | `fly_up` | `src/sound.js:163` | done |
 | Flying | The rush of the air | by speed and height | `wind_fly` | `src/sound.js:164` | done |
 | Flying | Fast, like superman | the burst at W twice, then the roar | `fly_burst` `wind_fast` | `src/sound.js:163` | done |
@@ -139,7 +139,7 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Bicycle | Tyres, chain, freewheel | by speed and ground; the chain by the cranks, the freewheel by the wheel when nobody pedals | `bike_tyre` `bike_brick` `bike_chain` `bike_free_slow` `bike_free` `bike_free_fast` | `src/sound.js:134` | done |
 | Bicycle | Braking | a soft rub | `bike_brake` | `src/sound.js:136` | done |
 | Bicycle | The motor of an electric one | while it helps | `bike_motor` | `src/sound.js:135` | done |
-| Bicycle | The player's own bell |  | - | `src/player.js:156` | left out: there is no key for a bell |
+| Bicycle | The player's own bell |  | - | `src/player.js:158` | left out: there is no key for a bell |
 | Bicycle | Other cyclists | going by; a bell for who stands in the way | `bike_free` `bike_bell` | `src/sound.js:211` | done |
 | Own car | Getting in and out | door open, shut | `car_open` `car_close` | `src/sound.js:148` | done |
 | Own car | Starting, switching off | the starter, it catches and settles | `car_start` `car_stop` | `src/sound.js:147` | done |
@@ -147,8 +147,8 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Own car | Sliding tyres | hard braking, the hand brake, a start with Shift, a fast bend; by how much they slide | `car_skid` | `src/sound.js:155` | done |
 | Own car | The brakes | they sing a little when it comes to a stop gently | `car_squeal` | `src/sound.js:156` | done |
 | Own car | Tyres | by speed and ground; wet | `tyre_dry` `tyre_wet` `tyre_brick` `tyre_grass` | `src/sound.js:154` | done |
-| Own car | A kerb |  | `car_kerb` | `src/driving.js:190` | done |
-| Own car | A wall, another car | by speed | `car_bump` | `src/driving.js:192` | done |
+| Own car | A kerb |  | `car_kerb` | `src/driving.js:192` | done |
+| Own car | A wall, another car | by speed | `car_bump` | `src/driving.js:194` | done |
 | Own car | The horn | H: eleven kinds, each model has its own; as long as it is held | `horn_bulb` `horn_duck` `horn_squeak` `horn_wah` `horn_wheeze` `horn_ship` `horn_train` `horn_goose` `horn_kazoo` `horn_wobble` `horn_fanfare` | `src/horns.js:8` | done |
 | Funny | Whoever stands near a horn | jumps or laughs, now and then | `yelp` `gasp` `laugh` | `src/sound.js:180` | done |
 | Traffic | Cars and vans | standing with the engine on, going by, with Doppler | `car_idle` `car_electric` `tyre_dry` `tyre_wet` | `src/sound-rules.js:46` | done |
@@ -229,7 +229,7 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Funny | A cyclist's fright | in place of the bell | `whoa` | `src/sound.js:211` | done |
 | Funny | The busker's wrong note | near him | `wrong_note` | `src/sound-funny.js:33` | done |
 | Funny | The player: taking off, full speed, walls |  | `hup` `wheee` `ow` | `src/sound.js:107` | done |
-| Funny | A grunt at a jump |  | - | `src/player.js:158` | left out: there is no jump; it is at taking off |
+| Funny | A grunt at a jump |  | - | `src/player.js:160` | left out: there is no jump; it is at taking off |
 | Funny | Geese like a brass band, an offended pigeon, a cheeky squirrel | in place of the plain sound, now and then | `honk_band` `coo_huff` `cheeky` | `src/sound.js:89` | done |
 | Funny | A turkey's gobble | asked for by name | `gobble` | `src/sound-rules.js:137` | done |
 | Encounters | Whatever is asked for by name | ctx.sound?.play(name, x, y, z) | `bark` `goose` `wings` `bird` `squirrel` `talk` `laugh` `cheer` `gift` `bike_bell` `whistle` `page` `car_bump` `splash` | `src/sound-rules.js:136` | done |

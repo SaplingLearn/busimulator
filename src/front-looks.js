@@ -24,7 +24,7 @@ const KINDS = [
   [/barber|salon|nails|hair/, 'salon'], [/cloth|boutique|optician|eyewear|shoes/, 'clothes'], [/books?\b|records?\b|artshop|instruments|guitars/, 'books'],
   [/plants|flower/, 'plants'], [/furniture|showroom|movers|gallery/, 'furnishing'], [/phones|copy|print|parcel|post\b/, 'packets'], [/gym|exercise|movement|training/, 'training'],
   [/bank|teller/, 'tellers'], [/reception|check-in|waiting/, 'reception'], [/library|reading|study/, 'reading'], [/lobby|lounge|atrium|hall\b|foyer/, 'lounge'],
-  [/classroom|class\b|seminar|meeting|assembly|lecture/, 'meeting'], [/office|studio|computer|\bpc\b/, 'desks'], [/parking|garage/, 'parking'],
+  [/classroom|class\b|seminar|meeting|multipurpose|assembly|lecture/, 'meeting'], [/office|studio|computer|\bpc\b/, 'desks'], [/parking|garage/, 'parking'],
 ];
 const NEVER = /laundry|cellar|bed ?room|triple|double|single|kitchen|(?<!corner )store\b|bath|washroom|closet|boiler|workshop/;
 const QUIET = [[/living|common room|parlour|drawing room|music room|games room|garden room/, 'parlour'], [/vestibule|stair|passage|corridor|entrance hall|entry|concourse/, 'entry']]; // before the shops: a stair hall is no hall
