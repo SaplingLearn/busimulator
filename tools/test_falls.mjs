@@ -67,10 +67,12 @@ function victims(far, walking = null, r = 0.4) {
 }
 const settle = () => { w.releaseAll(); run(9, () => !downNow() && !player.fallen); run(0.4); };
 /** Goes at somebody with the keys; what came of it. */
+/** On the bike the view does not steer: A and D do. */
+const aim = (x, z) => { const off = turnBy(Math.atan2(-(x - P.x), -(z - P.z)) - player.yaw); for (const [key, on] of [['KeyA', off > 0.03], ['KeyD', off < -0.03]]) (on ? w.press : w.release)(key); };
 function charge(i, keys, most = 4) {
   if (hyp(C.x[i] - P.x, C.z[i] - P.z) > 24) return null; // (the streets have been filled anew)
   keys.forEach(w.press); let hit = null, self = false, before = F.bowled, fell = F.fell, slack = 0;
-  for (let n = 0; n < most * HZ; n++) { look(C.x[i], C.z[i]); frame(); const a = F.down.find((q) => q.at && q.slot === i); if (a && !hit) hit = { reel: a.body.phase === 5, v: player.speed }; if (player.fallen) self = true; if (hit && ++slack > 12) break; }
+  for (let n = 0; n < most * HZ; n++) { look(C.x[i], C.z[i]); if (player.riding) aim(C.x[i], C.z[i]); frame(); const a = F.down.find((q) => q.at && q.slot === i); if (a && !hit) hit = { reel: a.body.phase === 5, v: player.speed }; if (player.fallen) self = true; if (hit && ++slack > 12) break; }
   w.releaseAll(); return { hit, bowled: F.bowled > before, fell: F.fell > fell, self };
 }
 const place = (x, z, i) => { player.teleport(x, z, Math.atan2(-(S.x[i] - x), -(S.z[i] - z))); frame(); };
@@ -93,7 +95,7 @@ if (on('bike')) { // by bike
   const take = () => { const L = player.bikes.list, order = [...L.keys()].filter((k) => L[k]).sort((a, b) => hyp(L[a].x - at0[0], L[a].z - at0[1]) - hyp(L[b].x - at0[0], L[b].z - at0[1])); for (const k of order.slice(0, 60)) { const b = L[k], s = Math.sin(b.h), c = Math.cos(b.h), q = [[-0.7, 0], [0.7, 0], [0, 1.2]].map(([a, u]) => [b.x + c * a - s * u, b.z - s * a - c * u]).find(([x, z]) => clear(x, z, x, z)); if (!q) continue; player.teleport(...q, 0); run(0.2); player.toggleBike(); if (run(4, () => player.riding) >= 0) return true; } return false; };
   const out = [], bikes = []; for (let n = 0; n < 24 && out.length < 6; n++) {
     if (!player.riding && !take()) break; const v = victims(14, null, 0.5)[0]; if (!v) { player.teleport(at0[0] + 30 * (n % 5) - 60, at0[1], 0); run(1.5); continue; }
-    place(v[1], v[2], v[0]); const was = S.look[v[0]], r = charge(v[0], ['KeyW', 'ShiftLeft'], 5); if (!r?.hit) continue; out.push(r); if (r.fell) { const b = player.bikes.list.map((q, k) => [hyp(q.x - P.x, q.z - P.z), k]).sort((a, c) => a[0] - c[0])[0], t = run(4, () => !player.fallen); run(0.6); bikes.push([t, player.rideState, Math.abs(player.bikes.crowd.getLean(b[1])), b[0]]); }
+    place(v[1], v[2], v[0]); const was = S.look[v[0]], r = charge(v[0], ['KeyW', 'ShiftLeft'], 5); if (!r?.hit) continue; out.push(r); if (verbose) console.log('       bike', r.hit.v.toFixed(1), 'm/s after it', r.hit.reel ? 'staggered' : 'fell', r.fell ? 'both' : ''); if (r.fell) { const b = player.bikes.list.map((q, k) => [hyp(q.x - P.x, q.z - P.z), k]).sort((a, c) => a[0] - c[0])[0], t = run(4, () => !player.fallen); run(0.6); bikes.push([t, player.rideState, Math.abs(player.bikes.crowd.getLean(b[1])), b[0]]); }
     gotUp(v[0], was); settle();
   }
   check(out.length > 2 && out.filter((r) => r.fell && r.bowled).length > out.length * 0.6, 'on the bike both go down', tally(out)); check(bikes.length && bikes.every((b) => b[0] >= 0 && b[0] < 2.6 && !b[1] && b[2] > 1), 'the bike lies beside him, and he has his legs back', `${bikes.map((b) => b[0].toFixed(1)).join(', ')} s`);
@@ -102,8 +104,8 @@ if (on('bike')) { // by bike
 
 if (on('car')) { // at the wheel: somebody of ours is set down before the car, on a straight lane
   const { park } = traffic.driven, net = w.net, at = {}, nearCar = [...Array(park.n).keys()].filter((i) => park.type[i] < 4 && !traffic.driven.fixed(i)).sort((a, b) => hyp(park.x[a] - at0[0], park.z[a] - at0[1]) - hyp(park.x[b] - at0[0], park.z[b] - at0[1]));
-  for (const i of nearCar.slice(0, 40)) { const s = Math.sin(park.h[i]), c = Math.cos(park.h[i]); for (const sd of [-1, 1]) { const x = park.x[i] + c * sd * (park.hw[i] + 0.55), z = park.z[i] - s * sd * (park.hw[i] + 0.55); if (car.on || !col.isFree(x, z, 0.35)) continue; player.teleport(x, z, 0); run(0.2); w.press('KeyE'); w.release('KeyE'); frame(); } if (car.on) break; }
-  check(car.on, 'a car is taken');
+  for (const i of nearCar.slice(0, 40)) { const s = Math.sin(park.h[i]), c = Math.cos(park.h[i]); for (const sd of [-1, 1]) { const x = park.x[i] + c * sd * (park.hw[i] + 0.55), z = park.z[i] - s * sd * (park.hw[i] + 0.55); if (car.on || !col.isFree(x, z, 0.35)) continue; player.teleport(x, z, 0); run(0.2); w.press('KeyE'); w.release('KeyE'); frame(); if (car.on) run(9, () => !car.stage); } if (car.on) break; }
+  check(car.on && !car.stage, 'a car is taken');
   let lane = -1, best = 0; for (let i = 0; i < net.lanes.length; i++) { const L = net.lanes[i]; if (L.width < 2.6 || L.layer !== 0 || L.length < 60) continue; net.sampleLane(i, 5, at); const h = at.heading, d = hyp(at.x - at0[0], at.z - at0[1]); net.sampleLane(i, 55, at); if (Math.abs(turnBy(at.heading - h)) < 0.02 && 500 - d > best) { best = 500 - d; lane = i; } }
   const drive = (speed, keys, r, ahead, letGo = 0) => { // in an empty street
     net.sampleLane(lane, 6, at); const s = Math.sin(at.heading), c = Math.cos(at.heading), px = at.x - s * ahead + c * r, pz = at.z - c * ahead - s * r, start = (v) => { mine.x = at.x; mine.z = at.z; mine.h = at.heading; mine.v = v; };
