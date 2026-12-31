@@ -1,22 +1,37 @@
 # Driving a car
 
-Any parked car can be driven. All of it is in `src/driving.js`; the numbers are in `DRIVE` at its top.
+Any parked car can be driven. All of it is in `src/driving.js`; the numbers are in `DRIVE` at its top, those of motor, brakes and grip in `src/car-pace.js`.
 
 | Key | |
 |---|---|
-| E | beside a parked car: get in. At the wheel: brake, stop, get out |
+| E | beside a parked car: round to the driver's door and in. At the wheel: brake, stop, get out. W or a second E makes it quick |
 | W, S | forward; brake, then reverse |
 | A, D | steer |
 | Space | handbrake |
 | H | the horn, as long as it is held (`src/horns.js`: each car has its own) |
-| Shift | up to 50 km/h instead of 40 |
-| mouse, arrows, wheel | look around, as everywhere; a second later the view swings back behind the car |
+| Shift | the foot to the floor: more pull, and up to 70 mph instead of 45 on a long straight |
+| V | through the driver's eyes, and back |
+| mouse, arrows, wheel | look around, as everywhere, which never steers; a second later the view swings back to the front |
 | E held for a second | back onto the nearest free piece of street, when nothing else helps |
 
 **Which cars.** Sedans, hatchbacks, SUVs and pickups of the parked ones (`traffic.parkedCars`). Not vans, not the cars on the two decks
 of the former hotel (they are walls of the collision).
 
-**How it moves.** A bicycle model on the rear axle: the front wheels turn less the faster it goes (`lock`, `grip`). The box is moved in
+**Getting in and out** (`through` in `src/driving.js`, `poseEnter` in `src/character.js`). E makes a way round the car to the driver's door, on the side where
+there is room; where neither door can open he is in at once. The door is a part of the body (`parts` in `src/vehicle-bodies.js`), it opens, he ducks in, sits, takes the
+wheel, it shuts, the motor starts. The sounds hang on the same moments (`opened`, `shut`, `runs`). Nobody ends in a wall or another car. Tests: `node tools/test_car_seat.mjs`
+(does he sit in the seat, are both hands on the wheel, in every body), `node tools/test_car_doors.mjs` (every body, one side blocked, broken off half way).
+
+**From inside** (V; `eyeCamera` in `src/player.js`). The lens sits where the figure's eyes are, turns with the car and stays under its ceiling; his head is left out of the
+picture, not of the shadow. What one sees is the close model of the car itself: no draw call more. The instruments (mph, revs, gear) are drawn by the paint's shader
+(`vehDial` in `src/vehicle-paint.js`), their numbers come through `fleet.dash`. Test: `node tools/test_eyes.mjs`; pictures: `eyes: [yaw, down]` in `dev/vehicles.js`.
+
+**How fast.** `src/car-pace.js`, one row a kind in `CAR_PACE`: the tyres limit the start, then the motor's power, so every mile an hour more takes longer; five gears, a short
+breath at each change; the air; the motor holds back when nobody presses. The sound plays the same motor (`motor`). A sedan: 45 mph with W, 70 with Shift, 20 m/s in 6.4 s
+(72 m), from there to a stand in 24 m; a minivan 41, 60 mph and 9.3 s. With speed the camera falls back and its lens widens a little.
+Test: `node tools/test_car_pace.mjs`.
+
+**How it moves.** A bicycle model on the rear axle: the front wheels turn less the faster it goes (`steerMost`: never past what the tyres hold). The box is moved in
 steps of 14 cm. A step is allowed when it brings the box no deeper into anything than it is now, for what is built and for
 bodies each by itself, so there is always a way back. A flat angle slides along a wall, a steep one stops. Asked are:
 
@@ -41,6 +56,6 @@ them and to the side where there is room, turned along the rails (`offTrack`); o
 
 **Errands.** Who goes along gets in when he is within 14 m, and out with the player; else he waits. Stamps are collected from the car too.
 
-**Not there:** no damage, no blinkers, no traffic rules for the player, no garages, no door that opens.
+**Not there:** no damage, no blinkers, no traffic rules for the player, no garages.
 
 Test: `node --expose-gc tools/test_driving.mjs` (a minute; `--way` prints where the test's driver is, `--memory` who allocates).

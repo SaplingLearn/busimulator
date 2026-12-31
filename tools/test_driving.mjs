@@ -11,6 +11,7 @@ import { listen } from '../src/sound-cue.js';
 import { Session } from 'node:inspector';
 import { loadWorld } from './robot/world.mjs';
 import { createDriving, DRIVE } from '../src/driving.js';
+import { CAR_PACE, MPH } from '../src/car-pace.js';
 import { createErrands } from '../src/errands/index.js';
 import { KIND } from '../src/obstacles.js';
 import { footing } from '../src/land.js';
@@ -114,7 +115,7 @@ take(0, -20); LIVE = false; ob.swap(); ob.swap();
 let runs = 0, stops = {}, trapped = []; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 for (let q = 0; q < 60; q++) { // from a lane, at any angle, with or without the wheel turned, until something stops it
   const x = -1300 + rnd() * 2400, z = -260 + rnd() * 330; if (putInLane(x, z, 12) < 0) continue; if (drv.depth(mine.x, mine.z, mine.h) > 0 || col.border.distance(mine.x, mine.z) < 6) continue; runs++;
-  mine.h += (rnd() - 0.5) * 2.4; if (drv.depth(mine.x, mine.z, mine.h) > 0) continue; let still = 0;
+  mine.h += (rnd() - 0.5) * 2.4; if (drv.depth(mine.x, mine.z, mine.h) > 0) continue; let still = 0; if (q > 19) mine.v = 12 + rnd() * 19; // (two in three of them fast)
   run(7, ['KeyW', ...(rnd() < 0.4 ? [rnd() < 0.5 ? 'KeyA' : 'KeyD'] : []), ...(rnd() < 0.5 ? ['ShiftLeft'] : [])], () => (still = Math.abs(mine.v) < 0.05 ? still + 1 : 0) > 10);
   const by = drv.stoppedBy; stops[by] = (stops[by] ?? 0) + 1; const bx = mine.x, bz = mine.z; run(1.6, ['KeyS']); if (Math.hypot(mine.x - bx, mine.z - bz) < 0.4 && still > 10) trapped.push(`${bx.toFixed(1)}, ${bz.toFixed(1)}: ${by}`);
 }
@@ -125,22 +126,30 @@ check(runs > 30, `${runs} runs from the lanes at things`, Object.entries(stops).
 }
 { const b = col.border, hits = []; let least = 99; // the border and the river
   for (const [name, x, z, h] of [['Beacon Street east', 1150, 60, -Math.PI / 2], ['the west end', -1380, -250, Math.PI / 2], ['Brookline Avenue', 820, 170, Math.PI], ['the bridge', -270, -240, 0], ['the parkway', 200, -190, 0], ['the parkway, west', -560, -260, 0]]) {
-    if (putInLane(x, z, 8) < 0) continue; mine.h = h; if (drv.depth(mine.x, mine.z, mine.h) > 0) continue; let still = 0; run(14, ['KeyW'], () => { least = Math.min(least, b.distance(mine.x, mine.z)); return (still = Math.abs(mine.v) < 0.05 ? still + 1 : 0) > 20; }); hits.push(`${name}: ${drv.stoppedBy || 'glide'}`); const px = mine.x, pz = mine.z; run(1.5, ['KeyS']); if (Math.hypot(mine.x - px, mine.z - pz) < 0.3 && still > 20) hits.push('NO WAY BACK'); }
+    if (putInLane(x, z, 8) < 0) continue; mine.h = h; if (drv.depth(mine.x, mine.z, mine.h) > 0) continue; let still = 0; if (/way/.test(name)) mine.v = 20; run(14, ['KeyW', 'ShiftLeft'], () => { least = Math.min(least, b.distance(mine.x, mine.z)); return (still = Math.abs(mine.v) < 0.05 ? still + 1 : 0) > 20; }); hits.push(`${name}: ${drv.stoppedBy || 'glide'}`); const px = mine.x, pz = mine.z; run(1.5, ['KeyS']); if (Math.hypot(mine.x - px, mine.z - pz) < 0.3 && still > 20) hits.push('NO WAY BACK'); }
   check(least > 0.5 && !hits.includes('NO WAY BACK'), 'the border and the river hold it', `${least.toFixed(1)} m from the border at least; ${hits.join('; ')}`);
+}
+{ // how fast on a long straight, and how far to stand: the real thing, on the avenue
+  let best = 0, way = 0, to20 = 0, stop = 0, turns = 0; for (const [x, z] of [[-1100, -200], [-640, -70], [-200, -40], [420, -20], [900, 30], [200, -190], [-560, -260], [1100, 60]]) for (const back of [0, Math.PI]) {
+    if (putInLane(x, z, 60) < 0) continue; mine.h += back; if (drv.depth(mine.x, mine.z, mine.h) > 0) continue; let t = 0, t20 = 0, was = 0; const x0 = mine.x, z0 = mine.z;
+    w.press('KeyW'); w.press('ShiftLeft'); for (let n = 0; n < 20 * HZ; n++) { const L = net.nearestLane(mine.x, mine.z, {}, (l) => Math.abs(wrap((net.sampleLane(l.id, Math.min(l.length, 5), at), at.heading) - mine.h)) < 0.5); if (!L || L.dist > 6) break; net.sampleLane(L.lane, Math.min(net.lanes[L.lane].length, L.s + 6 + mine.v * 0.8), at); const e = wrap(Math.atan2(-(at.x - mine.x), -(at.z - mine.z)) - mine.h); (e > 0.02 ? w.press : w.release)('KeyA'); (e < -0.02 ? w.press : w.release)('KeyD'); frame(); t += 1 / HZ; if (!t20 && mine.v >= 20) t20 = t; if (mine.v < was - 1.5) break; was = mine.v; if (mine.v > best) { best = mine.v; way = Math.hypot(mine.x - x0, mine.z - z0); to20 = t20; } }
+    w.releaseAll(); turns++; mine.v = 0; frame(); }
+  if (putInLane(-640, -70, 60) >= 0) { mine.v = 20; const x0 = mine.x, z0 = mine.z; run(6, ['KeyS'], () => mine.v <= 0.05); stop = Math.hypot(mine.x - x0, mine.z - z0); mine.v = 0; }
+  check(best > 20 && stop > 14 && stop < 32, 'with the foot to the floor on a straight', `${(best * MPH).toFixed(0)} mph after ${way.toFixed(0)} m (${turns} tries), 20 m/s after ${to20.toFixed(1)} s; stands ${stop.toFixed(0)} m after it`);
 }
 LIVE = true;
 
 // ---- 4: people, and a jam ---------------------------------------------------------------------------------------------------------
 console.log('people and traffic');
-{ watch = false; const L = putInLane(-640, -70, 60); run(1); let far = 1e9, stood = 0, tries = 0;
+{ watch = false; const L = putInLane(-640, -70, 60); run(1); let far = 1e9, stood = 0, tries = 0, how = ''; const hit = [];
   for (const [r, vx] of [[0, 0], [0.6, 0], [-4, 1.3], [5, -1.4], [0, 1]]) { // somebody of ours in the way, whom nothing moves aside
-    for (const speed of [6, 11, 13.9]) {
-      LIVE = false; net.sampleLane(L, 6, at); mine.x = at.x; mine.z = at.z; mine.h = at.heading; mine.v = speed; const s = Math.sin(mine.h), c = Math.cos(mine.h), d0 = 26; let px = mine.x - s * d0 + c * r, pz = mine.z - c * d0 - s * r, near = 99; tries++; const body = car.body;
+    for (const speed of [6, 11, 13.9, 20, 31]) {
+      LIVE = false; net.sampleLane(L, 6, at); mine.x = at.x; mine.z = at.z; mine.h = at.heading; mine.v = speed; const s = Math.sin(mine.h), c = Math.cos(mine.h), d0 = speed > 14 ? 75 : 26; let px = mine.x - s * d0 + c * r, pz = mine.z - c * d0 - s * r, near = 99; tries++; const body = car.body;
       w.press('KeyW'); if (speed > 12) w.press('ShiftLeft');
-      for (let n = 0; n < 4 * HZ; n++) { car.body = (o) => { body(o); const go = Math.abs(vx) > 0 && Math.abs((px - mine.x) * c - (pz - mine.z) * s) < 6 ? 1 : 0; px += (c * vx * go) / HZ; pz -= (s * vx * go) / HZ; o.addCircle(px, pz, 0.28, c * vx * go, -s * vx * go, KIND.person, mine.y); }; frame(); near = Math.min(near, inBox(px - mine.x, pz - mine.z, mine.h, mine.hl, mine.hw)); }
-      car.body = body; w.releaseAll(); far = Math.min(far, near); if (near < 0.28) stood++; mine.v = 0;
+      for (let n = 0; n < (speed > 14 ? 7 : 4) * HZ; n++) { car.body = (o) => { body(o); const go = Math.abs(vx) > 0 && Math.abs((px - mine.x) * c - (pz - mine.z) * s) < 6 && -(px - mine.x) * s - (pz - mine.z) * c > mine.hl - 0.6 ? 1 : 0; /* (who has it beside him does not walk into its side) */ px += (c * vx * go) / HZ; pz -= (s * vx * go) / HZ; o.addCircle(px, pz, 0.28, c * vx * go, -s * vx * go, KIND.person, mine.y); }; frame(); const q = inBox(px - mine.x, pz - mine.z, mine.h, mine.hl, mine.hw); if (q < 0.28 && near >= 0.28) how = `${((-(px - mine.x) * s - (pz - mine.z) * c) - mine.hl).toFixed(1)} m before its bumper, at ${mine.v.toFixed(1)} m/s`; near = Math.min(near, q); }
+      car.body = body; w.releaseAll(); far = Math.min(far, near); if (near < 0.28) { stood++; hit.push(`${r} ${vx} at ${speed}: ${near.toFixed(2)}, ${how}`); } mine.v = 0;
     } }
-  LIVE = true; watch = true; check(stood === 0, `${tries} times somebody stands or walks before it: never touched`, `${far.toFixed(2)} m from the box at least`);
+  LIVE = true; watch = true; check(stood === 0, `${tries} times somebody stands or walks before it: never touched`, `${far.toFixed(2)} m from the box at least${hit.length ? `; ${hit.join(', ')}` : ''}`);
 }
 { // standing across a lane, then off
   const L = putInLane(-560, -30, 80); mine.h += 0.5; for (let i = 0; i < 3; i++) frame(); watch = false; run(1); watch = true; let waits = 0; run(45, [], () => { waits = 0; for (let q = 0, i; i = sim.act[q], q < sim.count; q++) if (sim.speed[i] < 0.3 && Math.hypot(sim.x[i] - mine.x, sim.z[i] - mine.z) < 60) waits++; return false; });
@@ -167,7 +176,7 @@ console.log('people and traffic');
 
 // ---- 5: the hold on E, memory --------------------------------------------------------------------------------------------------------
 console.log('and');
-{ take(-640, -70); player.canFly = true; player.takeOff(); frame(); const up = player.flying; E(); run(1); check(!up && !player.flying && !car.on, 'the flying word at the wheel lifts nobody off, nor afterwards'); player.canFly = false; }
+{ take(-640, -70); player.canFly = true; player.takeOff(); frame(); const up = player.flying; E(); run(2.5); check(!up && !player.flying && !car.on, 'the flying word at the wheel lifts nobody off, nor afterwards'); player.canFly = false; }
 { take(-640, -70); const x = mine.x, z = mine.z; w.press('KeyE'); run(1.5); w.release('KeyE'); frame(); const L = net.nearestLane(mine.x, mine.z); check(car.on && Math.hypot(mine.x - x, mine.z - z) > 1.5 && L.dist < 0.5 && drv.depth(mine.x, mine.z, mine.h) <= 0, 'E held: it stands in a lane, free');
   player.teleport(0, -20, 0); frame(); check(!car.on && player.visual.position.length() < 0.5, 'put somewhere else, he sits in no car'); }
 { // somebody who goes along with him (src/errands/) gets in and out again
@@ -178,5 +187,5 @@ if (globalThis.gc) { take(0, -20); LIVE = false; ob.swap(); ob.swap(); w.press('
   for (let i = 0; i < 1500; i++) { player.update(1 / HZ); if (i % 100 === 50) mine.v = 5; } const { profile } = post('HeapProfiler.stopSampling'); let bytes = 0; const who = {}; (function add(n) { if (n.selfSize) who[`${n.callFrame.functionName} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`] = (who[`${n.callFrame.functionName} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`] ?? 0) + n.selfSize; if (/driving\.js|boxDepth/.test(n.callFrame.url + n.callFrame.functionName)) bytes += n.selfSize; n.children.forEach(add); })(profile.head); w.releaseAll(); if (process.argv.includes('--memory')) console.log(Object.entries(who).sort((a, b) => b[1] - a[1]).slice(0, 14)); check(bytes / 1500 < 4500, 'next to no memory from picture to picture', `${(bytes / 1500).toFixed(0)} bytes, numbers that V8 puts on the heap`); }
 
 for (const [k, what] of [['wall', 'never in anything that is built'], ['person', 'nobody touched'], ['vehicle', 'no vehicle drives through it'], ['fall', 'no fall']]) check(!faults[k].length, what, faults[k].length ? `${faults[k].length}: ${[...new Set(faults[k])].slice(0, 5).join('; ')}` : '');
-check(fastest <= DRIVE.fast + 0.01, `top speed ${(fastest * 3.6).toFixed(0)} km/h`); console.log(`  ${(metres / 1000).toFixed(1)} km in ${pictures} pictures, ${(driveMs / pictures).toFixed(3)} ms each for the player; ${((performance.now() - began) / 1000).toFixed(0)} s`);
+check(fastest <= Math.max(...Object.values(CAR_PACE).map((K) => K.top)) + 0.01, `top speed ${(fastest * 3.6).toFixed(0)} km/h`); console.log(`  ${(metres / 1000).toFixed(1)} km in ${pictures} pictures, ${(driveMs / pictures).toFixed(3)} ms each for the player; ${((performance.now() - began) / 1000).toFixed(0)} s`);
 console.log(bad ? `driving: ${bad} FAILED` : 'driving: all good'); process.exit(bad ? 1 : 0);

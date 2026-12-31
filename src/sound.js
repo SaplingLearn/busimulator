@@ -144,9 +144,9 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     }
     if (c && steps > 2) {
       const s = Math.abs(c.v), pull = (s - vCar) / dt, gas = c.gas ?? (pull > 0.3 ? 1 : 0); if (now > floorAt) { floor = underfoot(); floorAt = now + 0.2; }
-      const revs = box.step(dt, s, gas * (s < 1 ? 1 : 0.35 + 0.65 * clamp(pull / 1.6, 0, 1))), M = motorAt(revs, MOTOR), loud = (0.34 + 0.34 * box.load + 0.1 * smooth(40, 130, revs)) * (steps === 3 ? 0.35 : 1), dull = 1100 + 1500 * smooth(30, 130, revs) + 5200 * box.load; // pulling: open and loud; rolling: dull
+      const B = c.motor ?? box, revs = c.motor ? B.revs : box.step(dt, s, gas * (s < 1 ? 1 : 0.35 + 0.65 * clamp(pull / 1.6, 0, 1))), M = motorAt(revs, MOTOR), loud = (0.34 + 0.34 * B.load + 0.1 * smooth(40, 130, revs)) * (steps === 3 ? 0.35 : 1), dull = 1100 + 1500 * smooth(30, 130, revs) + 5200 * B.load; // pulling: open and loud; rolling: dull
       if (M.ga > 0.02) E.want(M.a, M.a, loud * M.ga, M.ra, 0, dull, 'near'); if (M.gb > 0.02) E.want(M.b, M.b, loud * M.gb, M.rb, 0, dull, 'near');
-      const G = WHEELS[floor] ?? WHEELS.pave, wet = world.wet > 0.3; E.want('tyres', wet && G[0] === 'tyre_dry' ? 'tyre_wet' : G[0], G[1] * smooth(0.4, 13, s), 0.62 + s * 0.04, 0, 15000, 'near');
+      const G = WHEELS[floor] ?? WHEELS.pave, wet = world.wet > 0.3; E.want('tyres', wet && G[0] === 'tyre_dry' ? 'tyre_wet' : G[0], G[1] * smooth(0.4, 13, s), 0.62 + Math.min(s, 13) * 0.04 + Math.max(0, s - 13) * 0.016, 0, 15000, 'near');
       const cry = slide(s, c.turn, c) * G[2] * (wet ? 0.55 : 1); if (cry > 0.06 && s > 0.3) { if (!crying) crying = vary(0.12); E.want('skid', 'car_skid', 0.95 * cry, crying * (0.9 + 0.16 * cry), 0, 15000, 'near'); } else crying = 0;
       if (vCar > 1.5 && s <= 1.5 && pull < -0.8 && cry < 0.06 && random() < 0.55) E.hit('car_squeal', 0.13 * vary(0.3), vary(0.06)); vCar = s;
     }

@@ -117,6 +117,7 @@ export const BIKE_SPRINT = PACE.top; // m/s: no bike is ever faster, downhill ne
 const BIKE_REACH = 2.4;            // m: a parked bike this close can be taken
 const BIKE_LEVEL = 1.5;            // m: and no higher or lower than this (on a bridge, or on the path under it)
 const BIKE_SWAY = 0.05;            // rad: how a bike swings from side to side under a rider who starts as hard as he can
+const CAR_VIEW = 0.3, CAR_WIDER = 9, EYES_WIDER = 6; // a car at its fastest: the camera falls back by this share, and its lens is wider, degrees (from behind, from inside)
 const BIKE_VIEW = 0.16, BIKE_VIEW_FROM = 5, BIKE_VIEW_TO = 10; // the camera falls back by this share between these speeds, m/s
 const BIKE_LATERAL = 6.5;           // m/s^2: the most a turn may pull sideways (the steering lock at speed)
 const BIKE_STEER_MAX = 0.6;        // rad of steering at a crawl
@@ -858,7 +859,10 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     try { storage?.setItem(EYES_STORAGE_KEY, eyes ? '1' : '0'); } catch { /* private window */ }
   }
   /** What the lens is like: only sent when it changes. */
-  function lens(near) { if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); } }
+  const LENS = camera.fov; let wide = 0; // degrees; how much wider it is at speed
+  function lens(near) { const fov = LENS + wide; if (camera.near !== near || Math.abs(camera.fov - fov) > 0.02 || (!wide && camera.fov !== fov)) { camera.near = near; camera.fov = fov; camera.updateProjectionMatrix(); } }
+  /** At the wheel the lens widens a little with speed, slowly. */
+  function widen(dt, most, snap) { const w = car?.on ? most * ease(clamp((car.share - 0.15) / 0.85, 0, 1)) : 0; wide = snap ? w : Math.abs(w - wide) < 0.01 ? w : wide + (w - wide) * damp(1.6, dt); }
   function eyeCamera(dt, snap) {
     const wheel = car?.on && !car.afoot, seat = wheel || fly || ride >= RIDE_MOUNT || (character && character.poseName !== 'auto'), k = snap ? 1 : damp(CAM_LOOK_RATE, dt), h = bodyScale();
     if (wheel) lookYaw = yaw + clamp(wrapAngle(lookYaw - yaw), -EYES_TURN, EYES_TURN);
@@ -874,7 +878,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const lean = ride === RIDE_ON ? bLean * EYES_LEAN : 0; tilt += (lean - tilt) * (snap ? 1 : damp(8, dt));
     if (wheel) { eyeRoot.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw).multiply(eyeLook.setFromEuler(eyeTurn.set(car.nose, 0, car.list))); camera.quaternion.copy(eyeRoot).multiply(eyeLook.setFromEuler(eyeTurn.set(-camPitch, wrapAngle(camYaw - yaw), 0))); }
     else camera.rotation.set(-camPitch, camYaw, tilt, 'YXZ');
-    lens(indoors || wheel ? EYES_NEAR_IN : EYES_NEAR);
+    widen(dt, EYES_WIDER, snap); lens(indoors || wheel ? EYES_NEAR_IN : EYES_NEAR);
     visual.visible = !!character; if (character) character.gone = 0; lensWay.value.x = 0; lensWay.value.y = pos.y;
     focus.set(pos.x, pos.y + (car?.on ? car.eye : CAM_FOCUS_HEIGHT), pos.z); was.copy(focus); wasYaw = camYaw; room_ = indoors ? 1 : 0; if (indoors) roomBoom = indoors.boom; camDistance = boom = Math.min(zoom, indoors ? roomBoom : zoom); // (ready for the usual one)
   }
@@ -885,13 +889,14 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   }
   let gliding = 0; // s: so long the view still goes over gently from where the start menu had it
   function updateCamera(dt, snap = false) {
-    if (own() !== eyesOn) { eyesOn = own(); if (character) character.own = eyesOn; snap = true; steady = 1; if (!eyesOn) lens(FAR_NEAR); }
+    if (own() !== eyesOn) { eyesOn = own(); if (character) character.own = eyesOn; snap = true; steady = 1; }
     if (eyesOn) { if (character && !character.own) character.own = true; eyeCamera(dt, snap); return; }
     const slow = gliding > 0 ? CAM_GLIDE_RATE + (CAM_LOOK_RATE - CAM_GLIDE_RATE) * (1 - gliding / CAM_GLIDE) ** 3 : 0; gliding = snap ? 0 : Math.max(0, gliding - dt);
     const kLook = snap ? 1 : damp(slow || CAM_LOOK_RATE, dt);
     camYaw += wrapAngle(lookYaw - camYaw) * kLook;
     camPitch += (lookPitch - camPitch) * kLook;
-    const back = ride === RIDE_ON ? 1 + BIKE_VIEW * ease(clamp((bSpeed - BIKE_VIEW_FROM) / (BIKE_VIEW_TO - BIKE_VIEW_FROM), 0, 1)) : 1;
+    widen(dt, CAR_WIDER, snap); lens(FAR_NEAR);
+    const back = car?.on ? 1 + CAR_VIEW * ease(clamp((car.share - 0.15) / 0.85, 0, 1)) : ride === RIDE_ON ? 1 + BIKE_VIEW * ease(clamp((bSpeed - BIKE_VIEW_FROM) / (BIKE_VIEW_TO - BIKE_VIEW_FROM), 0, 1)) : 1;
     if (back !== bView) bView = snap ? back : Math.abs(back - bView) < 1e-4 ? back : bView + (back - bView) * damp(1.5, dt);
     // through a door the view comes closer over a second, at a walk's pace, not in one leap
     room_ = snap ? (indoors ? 1 : 0) : clamp(room_ + (indoors ? dt : -dt) / CAM_ROOM_TIME, 0, 1);
