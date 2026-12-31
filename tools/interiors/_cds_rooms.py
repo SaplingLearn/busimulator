@@ -132,12 +132,7 @@ def shell(H):
     I.door(rooms[1], rooms[2], at=1.6, w=0.9, h=2.1, leaf="door_oak", frame=FR, style="flush", into=rooms[1])
     I.door(up, comp, at=80.4, w=0.95, h=2.4, leaf="door_oak", frame=FR, style="vision", into=comp)
 
-    # ---- lifts: three on either side of the hall, two in the east; and the doors that stay shut
-    for i, u in enumerate((22.3, 25.3, 28.3)):
-        I.lift((u - 0.95, 19.75, u + 0.95, 21.45), [(0, lifts0, "front"), (1, lifts1, "front")], f"N{i + 1}")
-        I.lift((u - 0.95, 15.0, u + 0.95, 16.7), [(0, lifts0, "back"), (1, lifts1, "back")], f"S{i + 1}")
-    for i, u in enumerate((72.8, 75.4)):
-        I.lift((u - 0.95, 14.65, u + 0.95, 16.4), [(0, lobby, "front"), (1, up, "front")], f"E{i + 1}")
+    # ---- the doors that stay shut (the lifts: below)
     for r, wall, ats, mat in ((lifts0, "back", (17.6, 19.3), "cds_bronze"), (lifts0, "front", (15.0,), "cds_bronze"), (lobby, "back", (78.3,), "door_oak"), (up, "back", (78.0,), "door_oak"), (lobby, "right", (30.15,), "door_steel"),
                               (lobby, "back", (18.0,), "door_oak"), (back, "front", (14.6, 23.0), "door_oak"), (lobby, "back", (30.95, 31.95), "door_oak")):
         for at in ats:
@@ -146,6 +141,16 @@ def shell(H):
             except Exception as e:                                        # noqa: BLE001
                 I.warnings.append(f"shut door {r.name} {wall} {at}: {e}")
     glazing(H, seats)
+
+
+def lifts(H, stops=()):
+    """Three on either side of the hall, which go on to the rooms of `stops`, [(floor, room), ...]; two in the east, between the first two floors."""
+    I, R = H.I, H.r
+    for i, u in enumerate((22.3, 25.3, 28.3)):
+        for name, wall, v0, v1 in (("N", "front", 19.75, 21.45), ("S", "back", 15.0, 16.7)):
+            I.lift((u - 0.95, v0, u + 0.95, v1), [(k, r, wall) for k, r in ((0, R["lift hall 1"]), (1, R["lift hall 2"]), *stops)], f"{name}{i + 1}")
+    for i, u in enumerate((72.8, 75.4)):
+        I.lift((u - 0.95, 14.65, u + 0.95, 16.4), [(0, R["lobby"], "front"), (1, R["concourse"], "front")], f"E{i + 1}")
 
 
 def glazing(H, seats):
@@ -300,7 +305,7 @@ def stairs(H):
     I.stair_runs.append((m, (front, seats[1], seats[2], up)))
     with I.frame(front, *P(-0.16, 0), 135.0 + 180.0, UP) as f:
         f.box("cds_white", -0.34, 0.60, -0.01, 0.34, 0.90, 0.01)
-        I._letters(f, "FLOORS 3 - 17", 0, 0.80, 0.0, 0.58, 0.055, 0.011, mat="cds_black"), I._letters(f, "CLOSED TODAY", 0, 0.69, 0.0, 0.58, 0.055, 0.011, mat="cds_ink_red")
+        I._letters(f, "FLOORS 3 - 16", 0, 0.80, 0.0, 0.58, 0.055, 0.011, mat="cds_black"), I._letters(f, "CLOSED TODAY", 0, 0.69, 0.0, 0.58, 0.055, 0.011, mat="cds_ink_red")
     m = Mesh()                                                            # beside it the edge of the floor stays guarded
     H.guard(m, (48.4, 10.57), (49.03, 10.57), UP, UP, (0, -1))
     I.stair_runs.append((m, (up, front)))
@@ -465,7 +470,7 @@ def first(H):
     I.wall_put(lobby, "trash_station", "front", 75.4, tint="#c79a62"), I.wall_put(lobby, "extinguisher_cabinet", "front", 72.0)
     H.words(lobby, "back", 57.4, 3.1, "SEMINAR ROOM 102", 0.15, 3.4), H.words(lobby, "front", 70.0, 3.1, "CLASSROOM 101", 0.15, 3.0)
     H.words(lobby, "back", 74.1, 3.0, "ELEVATORS", 0.15, 1.2), H.words(lobby, "back", 66.05, 2.55, "WC", 0.2, 0.6)
-    screen(H, lobby, "back", 21.2, 0.3, ("TODAY", "DEMO NIGHT 6 PM", "STUDY GROUP 4 PM", "ROBOT CLUB 7 PM")), screen(H, lobby, "back", 22.9, 0.3, ("UPSTAIRS", "PROJECT FLOOR 2", "BRING AN IDEA", "ALL WELCOME"))
+    screen(H, lobby, "back", 21.2, 0.3, ("TODAY", "DEMO NIGHT 6 PM", "STUDY GROUP 4 PM", "ROBOT CLUB 7 PM")), screen(H, lobby, "back", 22.9, 0.3, ("UPSTAIRS", "PROJECT FLOOR 2", "THE VIEW 17", "ALL WELCOME"))
 
     # lamps: pairs in the timber ceiling; a line of warm light along the top of the timber walls
     H.lamps(lobby, [7.4, 10.4, 13.0], [6.6, 9.6, 12.4, 15.6, 18.8, 22.0, 25.2, 28.4], 0.8)

@@ -256,6 +256,8 @@ const BY_HAND = {
   'way/277434241': [
     ['lobby', 'staff', 12.86, 23.55, 90, 'work', { rank: 0, talk: 'barista' }], ['lobby', 'staff', 13.35, 25.7, 90, 'work', { rank: 1 }],
     ['lobby', 'line', 11.12, 23.4, 270, 'stand', { rank: 0 }], ['lobby', 'line', 11.1, 22.55, 180, 'phone', { rank: 1 }], ['lobby', 'line', 11.35, 21.7, 180, 'stand', { rank: 2 }], ['lobby', 'line', 11.75, 20.95, 150, 'phone', { rank: 3 }],
+    // floor 17: who looks out over the river, over the avenue, two who talk with their backs to it
+    ['lounge', 'guest', 32.55, 42.15, 0, 'phone', { like: 1.9, talk: 'view' }], ['south lounge', 'guest', 37.2, 8.55, 180, 'stand', { like: 1.9, talk: 'view' }], ['great hall', 'guest', 19.0, 41.7, 270, 'talk', { like: 1.8 }], ['great hall', 'guest', 19.8, 41.7, 90, 'stand', { like: 1.8 }],
   ],
   'relation/20512578': [ // the dining hall: behind the counters that are built in, and who stands in line before them
     ['servery 1', 'staff', 52.3, 19.55, 180, 'work', { rank: 0 }], ['servery 1', 'staff', 54.4, 20.3, 0, 'work', { rank: 1 }], ['servery 1', 'staff', 48.5, 19.55, 180, 'work', { rank: 0 }], ['servery 1', 'staff', 34.0, 19.57, 0, 'work', { rank: 0 }], ['servery 1', 'staff', 32.5, 19.55, 180, 'work', { rank: 1 }],
