@@ -44,7 +44,7 @@ export const DRIVE = {
 };
 const BOWL = { from: HIT.bold, touch: HIT.car, ease: HIT.carEase };
 const SHOVE = { aside: 3.2, turn: 2.2, brush: 0.1, wedged: 0.5 }; // before a tram: m/s to the side, rad/s, m into a post on the way, m in the tram for a quarter of a second: it is put onto the street
-const HINT_OUT = 'E · get out · H · honk', HINT_FULL = 'No room to get out here · hold E: back onto the street', HINT_RAILS = 'Not on the tracks';
+const HINT_OUT = 'F · get out · E · horn (twice: its tune)', HINT_FULL = 'No room to get out here · hold F: back onto the street', HINT_RAILS = 'Not on the tracks';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI, damp = (r, dt) => 1 - Math.exp(-r * dt);
 const EYES_DOWN = 0.07; // rad: how one looks out over the bonnet
 const LEFT = -1, RIGHT = 1, DRIVES = 0, PLANS = 1, WALKS = 2, ENTERS = 3, LEAVES = 4;
@@ -159,8 +159,8 @@ export function createDriving(ctx, { traffic, people = null }) {
     const T0 = P.stick, by = T0?.on && Math.hypot(T0.x, T0.y) > 0.12, W = by ? T0.y > -0.4 : P.held('KeyW'), S = by ? T0.y <= -0.4 : P.held('KeyS'), hand = P.held('Space');
     const quick = by ? T0.run : P.held('ShiftLeft') || P.held('ShiftRight'), side = by ? -Math.sign(T0.x) * Math.min(1, Math.abs(T0.x) * 1.15) : (P.held('KeyA') ? 1 : 0) - (P.held('KeyD') ? 1 : 0), v0 = mine.v;
     let v = v0; const K = motor.kind, go_ = W && !S && !hand && !wantOut && v0 > -0.05;
-    if (noteT > 0) noteT -= dt; if (api.horn && !P.held('KeyH')) api.honk(false);
-    if (W && !by && !P.held('KeyE')) wantOut = false;
+    if (noteT > 0) noteT -= dt; if (api.horn && !P.held('KeyE')) api.honk(false);
+    if (W && !by && !P.held('KeyF')) wantOut = false;
     const slow = (a) => { v = Math.abs(v) <= a * dt ? 0 : v - Math.sign(v) * a * dt; };
     let braking = false;
     if (wantOut) { slow(brakeAt(K, footT)); braking = true; }
@@ -211,8 +211,8 @@ export function createDriving(ctx, { traffic, people = null }) {
     else if (mine.v > 1.5 && P.lookIdle > DRIVE.wait) P.lookYaw += wrap(mine.h - P.lookYaw) * damp(DRIVE.follow * Math.min(2.2, 0.6 + mine.v * 0.16), dt);
     else if (P.lookIdle > DRIVE.wait) P.lookYaw += wrap(mine.h - hWas) * 0.8;
 
-    // E: brake, then get out; held: back onto the street
-    if (P.held('KeyE')) { heldT += dt; if (heldT > DRIVE.rescue && heldT < 90) { heldT = 99; wantOut = false; rescue(); } } else { if (wantOut && Math.abs(mine.v) < 0.05) getOut(); heldT = 0; }
+    // F: brake, then get out; held: back onto the street
+    if (P.held('KeyF')) { heldT += dt; if (heldT > DRIVE.rescue && heldT < 90) { heldT = 99; wantOut = false; rescue(); } } else { if (wantOut && Math.abs(mine.v) < 0.05) getOut(); heldT = 0; }
   }
   /** On its wheels: height and slope from the ground under them. */
   function stand(e) {
@@ -448,14 +448,14 @@ export function createDriving(ctx, { traffic, people = null }) {
   }
 
   const api = {
-    get on() { return mine.on; }, /** Which car it is: src/car-models.js. */ get model() { return modelOf(park.body[k], k + 4096); }, keys: new Set(['Space', 'KeyH']), eye: DRIVE.eye, turn: 0, horn: false, gas: 0, brake: 0, hand: false, hard: false, // (what the pedals do: src/sound.js)
+    get on() { return mine.on; }, /** Which car it is: src/car-models.js. */ get model() { return modelOf(park.body[k], k + 4096); }, keys: new Set(['Space', 'KeyF']), eye: DRIVE.eye, turn: 0, horn: false, gas: 0, brake: 0, hand: false, hard: false, // (what the pedals do: src/sound.js)
     get h() { return mine.h; }, /** m/s; also what he would drive if nobody stood there: those go out of the way. */ get v() { return Math.abs(mine.v) < Math.abs(wish) ? wish : mine.v; }, get hl() { return mine.hl; }, get hw() { return mine.hw; }, get y() { return mine.y; }, get k() { return mine.k; }, get steer() { return steer; },
     get hint() { return noteT > 0 ? note : stage ? '' : !wantOut && Math.abs(mine.v) < 0.3 ? HINT_OUT : ''; },
     /** How the car stands, for the eyes in it: nose up and leaning to its left, rad. */ get nose() { return mine.slope - mine.dip; }, get list() { return mine.lean; }, /** m: they are never higher over the car's feet than this. */ get top() { return BODIES[park.body[k]].cab.ceil - 0.16; },
     /** For the instruments (src/vehicle-paint.js): how fast the motor turns 0..1, the gear (0 back, -1 off). */ revs: 0, gear: 1, get inside() { return !!P?.eyes; },
     /** Its motor, for src/sound.js (revs, load, shifts); share: 0 slow .. 1 as fast as such a car goes (src/player.js: the camera). */ motor, get share() { return Math.max(0, mine.v) / motor.kind.top; },
     opened: 0, shut: 0, /** Does the motor run? opened, shut: how often its doors were (src/sound.js). */ get runs() { return mine.runs; }, /** Still, or again, on his feet beside it. */ get afoot() { return stage === PLANS || stage === WALKS; }, get stage() { return stage; }, get enter() { return enter; },
-    press() { if (stage) { hurried = true; return; } wantOut = true; heldT = 0; }, /** The horn, as long as H is held; which one: src/horns.js, by the car (`k`). */ honk(on = true) { if (stage && on) return; if (on !== api.horn) { api.horn = on; cue('horn', mine.x, mine.z, on ? 1 : 0); } }, step, leave, rescue,
+    press() { if (stage) { hurried = true; return; } wantOut = true; heldT = 0; }, /** The horn, as long as E is held, and its tune for twice quickly: src/car-sound.js. While getting in: hurry. */ honk(on = true) { if (stage && on) { hurried = true; return; } if (on !== api.horn) { api.horn = on; cue('horn', mine.x, mine.z, on ? 1 : 0); } }, step, leave, rescue,
     /** Before the figure is posed (src/character.js, poseDrive): the car round him, and how far the steering wheel is turned. */
     drives(motion, who) {
       if (api.afoot) { motion.cabin = motion.enter = null; return; } motion.enter = enter;

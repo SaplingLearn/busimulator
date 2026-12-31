@@ -11,11 +11,12 @@
 import { createEngine } from './sound-engine.js';
 import { createMusic } from './sound-music.js';
 import { HUMAN, createFunny, gibberish, moodOf, seedOf, voiceOf } from './sound-funny.js';
-import { HORNS, createHonking, hornOf } from './horns.js';
+import { createCarSound } from './car-sound.js';
+import { createHonking } from './horns.js';
 import { createSoundGround } from './sound-ground.js';
 import { listen } from './sound-cue.js';
 import { createFeet, plan, shoesOf } from './footsteps.js';
-import { DOORS, ERRAND, EVERY, FULL, HAPPENING, MACHINES, STAMP, TYRES, WHEELS, WORDS, birdsEvery, createGearbox, breeze, createWind, doorOf, doppler, dullAt, floorOf, freewheel, gap, loudness, slide, motorAt, near, pause, roomOf, rush, rushRate, smooth, strideOf, talkEvery, vehicle, windy } from './sound-rules.js';
+import { DOORS, ERRAND, EVERY, FULL, HAPPENING, MACHINES, STAMP, TYRES, WHEELS, WORDS, birdsEvery, createGearbox, breeze, createWind, doorOf, doppler, dullAt, floorOf, freewheel, gap, loudness, rubber, slide, motorAt, near, pause, roomOf, rush, rushRate, smooth, strideOf, talkEvery, vehicle, windy } from './sound-rules.js';
 import { DRIVEN, KIND } from './obstacles.js';
 import { createFrame, frameAt } from './tram-car.js';
 import { fountainAt } from './com-plaza.js';
@@ -36,7 +37,8 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
 
   // ---- loud, quiet, asleep ----------------------------------------------------------------------------------------------------------
   const paused = () => !!loading && !loading.hidden, silent = () => settings.mute || (settings.music === 0 && settings.effects === 0);
-  function levels(fade = 0.3) { E.level('music', loudness(settings.music) * FULL.music, fade); E.level('effects', hushed ? 0 : loudness(settings.effects) * FULL.effects, fade); E.level('ui', loudness(settings.effects) * FULL.ui, fade); }
+  const cars = createCarSound({ context: C, to: E.buses.near, base, random }); let sings = false; // a car's tune plays: the music makes room
+  function levels(fade = 0.3) { E.level('music', loudness(settings.music) * FULL.music * (sings ? 0.08 : 1), fade); E.level('effects', hushed ? 0 : loudness(settings.effects) * FULL.effects, fade); E.level('ui', loudness(settings.effects) * FULL.ui, fade); }
   /** Awake or not: a hidden page, a mute. The context sleeps then and costs nothing. In the menu the music goes on alone. */
   function look() {
     if (!live) return; const t0 = performance.now(), hidden = !!doc.hidden, still = paused() && t0 > previewing, want = !hidden && !silent() && !(still && settings.music === 0); if (still !== hushed) { hushed = still; levels(0.35); }
@@ -81,7 +83,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   // ---- said by the others (src/sound-cue.js) ------------------------------------------------------------------------------------------------
   listen((what, x, z, n, who) => {
     if (!awake) return;
-    if (what === 'bell') E.hit('bike_bell', 0.44, vary(0.025), 0, 15000);
+    if (what === 'bell') { if (!cars.bell()) E.hit('bike_bell', 0.44, vary(0.025), 0, 15000); }
     else if (what === 'say') duck(0.6 + speak(x, z, 0.75, 2.5, 20, n, seedOf(`${who}`), moodOf(n, library)));
     else if (what === 'bump') { E.hit('car_bump', clamp(0.25 + n * 0.07, 0, 0.9), vary()); if (n > 4) F2.react('ow'); } else if (what === 'kerb') E.hit('car_kerb', 0.5, vary());
     else if (what === 'fall') { const me = who === 'me'; if (me) E.hit('car_bump', 0.3 + 0.35 * n, 1.5 * vary(0.1), 0, 1400); else at('car_bump', x, z, 0.35 + 0.35 * n, 3, 40, 1.5 * vary(0.1)); if (me) F2.react('ow'); else F2.react(random() < 0.6 ? 'oof' : 'yelp', x, z); } // (src/falls.js)
@@ -123,6 +125,13 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     side = -side; const every = Math.min(1, now - stepAt), climb = every < 0.9 ? py - stepY : 0; stepAt = now; stepY = py; TREAD.floor = floor; TREAD.v = v; TREAD.every = every; TREAD.climb = climb; TREAD.wet = inside ? 0 : world.wet;
     E.step(feet.step(PLAN, TREAD), STEP * PLAN.level, side * 0.05); if (inside && v > 2.6 && random() < 0.06 && /gym|court/.test(systems.interiors?.room?.use ?? '')) E.hit('squeak', 0.2, vary());
   }
+  /** The motor starts, stops: as recorded for this car, or (where a browser cannot) the older one. */
+  const starts = () => { if (!cars.on) return E.hit('car_start', 0.5, vary(0.04)); cars.key(true); return true; }, halt = () => { if (cars.on) cars.key(false); else E.hit('car_stop', 0.5); }, RUBBER = { slip: 0, side: 0, spin: 0 };
+  /** In every picture, so that it follows the foot at once. */
+  function motor() {
+    cars.update(); const c = player.car; if (c && cars.on) cars.set(c.motor ?? box, c.v, rubber(c.v, c.turn, c, (WHEELS[floor] ?? WHEELS.pave)[2] * (world.wet > 0.3 ? 0.55 : 1), RUBBER), c.air ?? 0, c.thrust ?? 0);
+    if (cars.tune !== sings) { sings = cars.tune; levels(sings ? 0.5 : 1.6); }
+  }
   function self(dt) {
     // on foot: out of breath after a long run
     const v = player.speed; ranFor = clamp(ranFor + (v > 2.8 && !player.rideState && !player.flying ? dt : -dt * 1.6), 0, 26); if (ranFor > 13 && now > breathAt) { breathAt = now + (v > 2.8 ? between(0.55, 0.85) : between(0.8, 1.5)); E.hit('breath', 0.07 * smooth(13, 24, ranFor) * vary(0.3), 1.15 * vary(0.1)); }
@@ -137,22 +146,24 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     } else vBike = 0;
     // at the wheel: the engine by speed and gear, the tyres by the ground
     const c = player.car; if (!!c !== !!car) {
-      if (c) { box.reset(); vCar = 0; doors[0] = doors[1] = 0; if (c.opened === undefined) { E.hit('car_open', 0.5); steps = 1; nextAt = now + 0.55; } else steps = 0; } else if (car.opened !== undefined) { if (steps > 2) E.hit('car_stop', 0.5); steps = 0; } else { if (steps === 4) E.hit('car_stop', 0.5); steps = 5; nextAt = now + 0.35; } car = c;
+      if (c) { box.reset(); vCar = 0; doors[0] = doors[1] = 0; if (c.model) cars.take(c.model.body, c.k); if (c.opened === undefined) { E.hit('car_open', 0.5); steps = 1; nextAt = now + 0.55; } else steps = 0; } else if (car.opened !== undefined) { if (steps > 2) halt(); steps = 0; cars.leave(); } else { if (steps === 4) halt(); steps = 5; cars.leave(); nextAt = now + 0.35; } car = c;
     }
     if (c && c.opened !== undefined) { // (the doors and the motor as one sees them: src/driving.js)
       if (c.opened !== doors[0]) { doors[0] = c.opened; E.hit('car_open', 0.5); } if (c.shut !== doors[1]) { doors[1] = c.shut; E.hit('car_close', 0.55); }
-      if (c.runs && !steps) { steps = 2; nextAt = now + 0.12; } else if (!c.runs && steps) { if (steps > 2) E.hit('car_stop', 0.5); steps = 0; }
+      if (c.runs && !steps) { steps = 2; nextAt = now + 0.12; } else if (!c.runs && steps) { if (steps > 2) halt(); steps = 0; }
     }
     if (steps && steps !== 4 && now > nextAt) { // the door, the starter, then it runs; and back
-      if (steps === 1) { E.hit('car_close', 0.55); steps = 2; nextAt = now + 0.5; } else if (steps === 2) { if (E.hit('car_start', 0.5, vary(0.04)) || now > nextAt + 6) { steps = 3; nextAt = now + 1.05; } } else if (steps === 3) steps = 4;
+      if (steps === 1) { E.hit('car_close', 0.55); steps = 2; nextAt = now + 0.5; } else if (steps === 2) { if (starts() || now > nextAt + 6) { steps = 3; nextAt = now + 1.05; } } else if (steps === 3) steps = 4;
       else if (steps === 5) { E.hit('car_open', 0.45); steps = 6; nextAt = now + 0.6; } else { E.hit('car_close', 0.55); steps = 0; }
     }
     if (c && steps > 2) {
       const s = Math.abs(c.v), pull = (s - vCar) / dt, gas = c.gas ?? (pull > 0.3 ? 1 : 0); if (now > floorAt) { floor = underfoot(); floorAt = now + 0.2; }
+      let cry = Math.max(RUBBER.slip, RUBBER.side, RUBBER.spin);
+      if (cars.on) { const G = WHEELS[floor] ?? WHEELS.pave, wet = world.wet > 0.3, n = wet && G[0] === 'tyre_dry' ? 'tyre_wet' : G[0]; if (n !== 'tyre_dry') E.want('tyres', n, 0.7 * G[1] * smooth(0.4, 13, s) * (1 - (c.air ?? 0)), 0.62 + Math.min(s, 13) * 0.04, 0, 15000, 'near'); if (!c.motor) box.step(dt, s, gas); } else { // (on asphalt they are in the car's own voice)
       const B = c.motor ?? box, revs = c.motor ? B.revs : box.step(dt, s, gas * (s < 1 ? 1 : 0.35 + 0.65 * clamp(pull / 1.6, 0, 1))), M = motorAt(revs, MOTOR), loud = (0.34 + 0.34 * B.load + 0.1 * smooth(40, 130, revs)) * (steps === 3 ? 0.35 : 1), dull = 1100 + 1500 * smooth(30, 130, revs) + 5200 * B.load; // pulling: open and loud; rolling: dull
       if (M.ga > 0.02) E.want(M.a, M.a, loud * M.ga, M.ra, 0, dull, 'near'); if (M.gb > 0.02) E.want(M.b, M.b, loud * M.gb, M.rb, 0, dull, 'near');
       const G = WHEELS[floor] ?? WHEELS.pave, wet = world.wet > 0.3; E.want('tyres', wet && G[0] === 'tyre_dry' ? 'tyre_wet' : G[0], G[1] * smooth(0.4, 13, s), 0.62 + Math.min(s, 13) * 0.04 + Math.max(0, s - 13) * 0.016, 0, 15000, 'near');
-      const cry = slide(s, c.turn, c) * G[2] * (wet ? 0.55 : 1); if (cry > 0.06 && s > 0.3) { if (!crying) crying = vary(0.12); E.want('skid', 'car_skid', 0.95 * cry, crying * (0.9 + 0.16 * cry), 0, 15000, 'near'); } else crying = 0;
+      cry = slide(s, c.turn, c) * G[2] * (wet ? 0.55 : 1); if (cry > 0.06 && s > 0.3) { if (!crying) crying = vary(0.12); E.want('skid', 'car_skid', 0.95 * cry, crying * (0.9 + 0.16 * cry), 0, 15000, 'near'); } else crying = 0; }
       if (vCar > 1.5 && s <= 1.5 && pull < -0.8 && cry < 0.06 && random() < 0.55) E.hit('car_squeal', 0.13 * vary(0.3), vary(0.06)); vCar = s;
     }
     // in the air
@@ -168,27 +179,17 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   }
   let ridden = '', bentAt = 0, vBike = 0, rubAt = 0, wentAt = 0;
 
-  // ---- the player's horn: each car its own; what follows a press is looked after in every picture ---------------------------------------------------------
-  const mine = { H: null, v: null, src: null, from: 0, held: false, left: 0, tap: 0, next: 0, rate: 1 }; let startleAt = 0, startled = Infinity;
-  function blast() { const v = E.hold(mine.H.sound, 0.62, mine.rate * vary(0.02)); mine.v = v; mine.src = v?.src ?? null; mine.from = C.currentTime; mine.left--; if (mine.H.gap) mine.next = mine.from + between(...mine.H.gap); if (!v) mine.H = null; }
-  function horn(on) {
-    if (!on) { mine.held = false; return; } const c = player.car; if (!c) return; if (mine.v) E.let(mine.v, mine.src, 0.04);
-    mine.H = HORNS[c.model?.horn ?? hornOf(c.k ?? 0, c.hl ?? 2.3)]; mine.held = true; mine.rate = vary(0.06); mine.left = mine.H.way === 'again' ? mine.H.tap : 1; mine.tap = mine.H.tap * vary(0.2); blast();
-    if (nearI >= 0 && nearQ < 170 && now > startleAt) { startleAt = now + 8 + pause(9, random); startled = now + between(0.2, 0.45); } // who stands near by jumps, or laughs
-  }
-  function honks() {
-    if (now > startled) { startled = Infinity; if (nearI >= 0 && nearI < ctx.obstacles.count) { const u = random(); F2.react(u < 0.35 ? 'yelp' : u < 0.65 ? 'gasp' : 'laugh', ctx.obstacles.x[nearI], ctx.obstacles.z[nearI]); } }
-    const H = mine.H; if (!H) return; const t = C.currentTime - mine.from;
-    if (H.way === 'again') { if (C.currentTime >= mine.next) { if (mine.left > 0 || mine.held) blast(); else mine.H = null; } return; }
-    if ((!mine.held && t >= mine.tap) || t >= (H.most ?? 9)) { if (mine.v) E.let(mine.v, mine.src, H.way === 'loop' ? 0.14 : 0.07); mine.H = null; }
-  }
+  // ---- the player's horn (src/car-sound.js): who stands near by jumps, or laughs -----------------------------------------------------------------------
+  let startleAt = 0, startled = Infinity, tuned = false;
+  function horn(on) { const what = cars.horn(!!on && !!player.car); if (what && nearI >= 0 && nearQ < 170 && (now > startleAt || what === 'tune')) { startleAt = now + 8 + pause(9, random); startled = now + between(0.2, 0.45) + (what === 'tune' ? 0.8 : 0); tuned = what === 'tune'; } }
+  function startle() { if (now <= startled) return; startled = Infinity; if (nearI >= 0 && nearI < ctx.obstacles.count) { const u = random() + (tuned ? 0.5 : 0); F2.react(u < 0.35 ? 'yelp' : u < 0.65 ? 'gasp' : 'laugh', ctx.obstacles.x[nearI], ctx.obstacles.z[nearI]); } }
 
   // ---- cars, buses, trucks: found again by where they must be by now; each has one voice ------------------------------------------------------------
   const T = Array.from({ length: CARS }, () => ({ on: false, x: 0, z: 0, vx: 0, vz: 0, v: 0, kind: 0, half: 0, y: 0, stood: 0, seed: 0, open: 0, seen: false, slow: 0, pull: 0, hornAt: 0, blocked: 0, patience: 5, cut: false })); let singAt = 4, cryAt = 0, bellAt = 10;
-  /** Somebody else's horn: a short one, or twice. */
+  /** Somebody else's horn: short, now and then twice. */
   const honking = createHonking((c) => {
-    const H = HORNS[systems.traffic?.modelAt?.(c.x, c.z)?.horn ?? hornOf(c.seed, c.half)], p = pan(c.x, c.z), level = 0.62 * near(D, 7, 95) * (inside ? 0.2 : 1), rate = vary(0.05); if (H.way !== 'again') { E.hold(H.sound, level, rate, p, dullAt(D, inside), 'near', H.tap * between(0.9, 1.7)); return; }
-    E.hit(H.sound, level, rate, p, dullAt(D, inside)); if (H.tap > 1 || random() < 0.5) again = { at: now + between(...H.gap), sound: H.sound, level, rate: rate * vary(0.03), pan: p, dull: dullAt(D, inside) };
+    const p = pan(c.x, c.z), one = { at: 0, body: systems.traffic?.modelAt?.(c.x, c.z)?.body ?? 'sedanA', level: 0.7 * near(D, 7, 95) * (inside ? 0.2 : 1), pan: p, dull: dullAt(D, inside), s: between(0.35, 0.8) };
+    cars.honk(one.body, one.level, p, one.dull, one.s); if (random() < 0.35) { one.at = now + one.s + between(0.12, 0.25); again = one; }
   }, random); let again = null;
   function traffic(dt) {
     const o = ctx.obstacles; for (const c of T) c.seen = false; let n = 0, walkers = 0; look3++; crowdN = 0; stand = 0; chat = -1; nearI = -1; nearQ = Infinity; let cycling = Infinity;
@@ -210,7 +211,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
         if (q < 200) { crowdN += q < 80 ? 1 : 0.5; if (v < 0.2 && q < 150 && random() * ++stand < 1) chat = i; } if (q < 81 && v > 0.4 && walkers < WALKERS && !inside) { walkers++; tread(o.x[i], o.z[i], v, dt); }
       } else if (k === KIND.bike && q < 170) { const close = -(dx * o.vx[i] + dz * o.vz[i]) / (Math.sqrt(q) || 1); if (v > 2 && q < cycling) { cycling = q; freewheel(v, V); goes('cyclist', V.name, o.x[i], o.z[i], 0.14, 2, 11, V.rate); } if (close > 2.6 && close > v * 0.93 && now > bellAt && !inside && !player.flying) { bellAt = now + pause(40, random); if (!(random() < 0.4 && F2.react('whoa', o.x[i], o.z[i]))) at('bike_bell', o.x[i], o.z[i], 0.2, 3, 20, vary(0.05)); } }
     }
-    honking.update(now, T); if (again && now > again.at) { E.hit(again.sound, again.level, again.rate, again.pan, again.dull); again = null; }
+    honking.update(now, T); if (again && now > again.at) { cars.honk(again.body, again.level, again.pan, again.dull, again.s); again = null; }
     for (let i = 0; i < CARS; i++) { const c = T[i]; if (!c.on) continue; if (!c.seen) { c.on = false; continue; } vehicle(c.kind, c.half, c.v, world.wet, c.seed, V); const dx = px - c.x, dz = pz - c.z, d = hyp(dx, dz) || 1, high = Math.abs(py - c.y) > 2.5 ? 0.55 : 1; goes(CAR_KEYS[i], V.name, c.x, c.z, V.gain * high, V.ref, V.far, V.rate * doppler((c.vx * dx + c.vz * dz) / d));
       if (c.kind === KIND.car && c.pull > 0.5 && c.v > 0.8 && c.seed % 5) { goes(PULL_KEYS[i], c.v < 5 ? 'car_low' : 'car_mid', c.x, c.z, 0.2 * smooth(0.5, 1.6, c.pull) * high, 3.5, 40, (30 + 13 * (c.v % 4.6) + 5 * c.v) / (c.v < 5 ? 48 : 86), 3200); } } // pulling away
     return n;
@@ -336,7 +337,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   let cost = 0, first = true; { const s = systems.errands?.state; if (s) { err = s.id; step = s.step; } }
   function update(dt) {
     if (off) return; try { const t0 = performance.now(); wait += dt; now += dt;
-      if (awake && !paused()) { footfall(); honks(); }
+      if (awake && !paused()) { footfall(); motor(); startle(); }
       if (wait >= EVERY - 0.004) { const d = wait; wait = 0; look(); if (awake) round(d); }
       cost += (performance.now() - t0 - cost) * 0.02;
     } catch (e) { off = true; console.warn('sound:', e); E.level('all', 0); } // (whatever it is: the game goes on, quietly)
@@ -349,5 +350,5 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     if (inside && now > countAt) { countAt = now + 1; const c = systems.interiors?.insiders?.info; peopleIn = c ? c.near + c.far * 0.6 : 0; } else if (!inside) peopleIn = 0;
     E.begin(); const up = self(dt); high = inside || systems.ride?.on ? 0 : player.flying ? up : py > 3 ? py : 0; traffic(dt); people(); trolleys(dt); outdoors(up); indoors(); arena(); events(); pages(); funny(dt); E.end();
   }
-  return { update, engine: E, music, world, get ms() { return cost; }, get awake() { return awake; }, get failed() { return off; }, stats: () => (off ? 'sound: failed' : awake ? `sound: ${E.count} effects, ${music.voices} notes, wind ${world.gust.toFixed(1)}, ${cost.toFixed(2)} ms` : 'sound: off') };
+  return { update, engine: E, music, world, cars, get ms() { return cost; }, get awake() { return awake; }, get failed() { return off; }, stats: () => (off ? 'sound: failed' : awake ? `sound: ${E.count} effects, ${music.voices} notes, wind ${world.gust.toFixed(1)}, ${cost.toFixed(2)} ms` : 'sound: off') };
 }
