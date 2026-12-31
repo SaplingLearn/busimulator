@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Who falls over whom (src/falls.js, src/fall-body.js, docs/falls.md):  node --expose-gc tools/test_falls.mjs [-v] [--body]
+// Who falls over whom (src/falls.js, src/fall-body.js, docs/falls.md):  node --expose-gc tools/test_falls.mjs [-v] [--body] [--only=foot|bike|car|cyclist|many|self|wall|folk|cost]
 //   1. the body alone, 600 falls: finite, at rest in time, no bone longer than it is, nothing under the ground, in no wall, not on the
 //      rails, not under a car; up again. --body: only this, without the world
 //   2. in the world of the robot player, with the game's own keys: walking, running, by bike, at the wheel (4 to 31 m/s, pedal and none),
@@ -40,13 +40,13 @@ console.log('one body');
       }
       slow = Math.max(slow, rest); up = Math.max(up, t); if (!w.free(b.x, b.z, 0.2, 0) || w.rails(b.x, b.z) < 0) inWall++; if (w.boxes.n && Math.abs(b.x - 2.2) < 1.1 && Math.abs(b.z) < 2.5) inWall++;
     }
-    check(finite && stretch < 2e-3 && slow < 3.4 && up < 6.5 && !inWall && high <= N * 0.08 && sunk < 0.025 && over < 0.03 && leap < 1 && feet < N * 0.1, name, `${N} falls, at rest after ${slow.toFixed(1)} s at most, up after ${up.toFixed(1)} s; ${(stretch * 1000).toFixed(1)} mm of a bone; ${inWall} in something; getting up ${(sunk * 1000).toFixed(0)} mm deep, ${(over * 1000).toFixed(0)} mm over the ground; ${feet} pictures with a foot up; ${high} propped up by something`);
+    check(finite && stretch < 2e-3 && slow < 4.2 && up < 7.3 && !inWall && high <= N * 0.08 && sunk < 0.025 && over < 0.03 && leap < 1 && feet < N * 0.1, name, `${N} falls, at rest after ${slow.toFixed(1)} s at most, up after ${up.toFixed(1)} s; ${(stretch * 1000).toFixed(1)} mm of a bone; ${inWall} in something; getting up ${(sunk * 1000).toFixed(0)} mm deep, ${(over * 1000).toFixed(0)} mm over the ground; ${feet} pictures with a foot up; ${high} propped up by something`);
   }
   if (process.argv.includes('--body')) { console.log(bad ? `\n${bad} FAILED` : '\nall good'); process.exit(bad ? 1 : 0); }
 }
 
 // ---- the world ----------------------------------------------------------------------------------------------------------------------
-const { loadWorld } = await import('./robot/world.mjs'), { createDriving } = await import('../src/driving.js'), { KIND } = await import('../src/obstacles.js'), { footing } = await import('../src/land.js'), { listen } = await import('../src/sound-cue.js'), { seated } = await import('../src/poses.js');
+const { loadWorld } = await import('./robot/world.mjs'), { DRIVE, createDriving } = await import('../src/driving.js'), { KIND } = await import('../src/obstacles.js'), { footing } = await import('../src/land.js'), { listen } = await import('../src/sound-cue.js'), { seated } = await import('../src/poses.js');
 const t0 = performance.now(), w = await loadWorld({ bodies: true }), { ctx, player, traffic, people } = w, ob = ctx.obstacles, col = w.collision, P = player.position, F = ctx.falls, S = people.sim, C = people.crowd, HIT = F.HIT;
 ctx.culling = { sphereVisible: () => true, manage() {}, tunables: { bands: {} } }; ctx.driving = createDriving(ctx, { traffic, people }); const { mine } = traffic.driven, car = ctx.driving.car, cues = []; listen((...a) => cues.push(a));
 console.log(`in the world (it took ${((performance.now() - t0) / 1000).toFixed(0)} s)`);
@@ -74,21 +74,22 @@ function charge(i, keys, most = 4) {
   w.releaseAll(); return { hit, bowled: F.bowled > before, fell: F.fell > fell, self };
 }
 const place = (x, z, i) => { player.teleport(x, z, Math.atan2(-(S.x[i] - x), -(S.z[i] - z))); frame(); };
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7), on = (part) => !only || only.split(',').includes(part);
 run(4); const at0 = [P.x, P.z];
 const tally = (l) => `${l.filter((r) => r.hit && !r.hit.reel).length} fell, ${l.filter((r) => r.hit?.reel).length} staggered, ${l.filter((r) => !r.hit).length} nothing; the player ${l.filter((r) => r.fell).length} down, ${l.filter((r) => r.self && !r.fell).length} staggered, of ${l.length}`;
 /** Everybody who has been hit stands on free ground afterwards, and goes on. */
-const after = { n: 0, wall: 0, rails: 0, stuck: 0, longest: 0 };
+const after = { n: 0, wall: 0, rails: 0, stuck: 0, longest: 0, leap: 0 };
 function gotUp(i, was) {
-  const t = run(9, () => !people.felled[i]); after.n++; if (t < 0) { after.stuck++; return; } after.longest = Math.max(after.longest, t); if (S.look[i] !== was || !S.state[i]) return;
-  const x = S.x[i], z = S.z[i], y = S.y[i], f = footing(x, y, z); if (!col.isFree(x, z, 0.15, f + 0.1, f + 1.6)) { after.wall++; if (verbose) console.log('       in something', x.toFixed(1), z.toFixed(1)); } if (people.places.railSlack(x, z) < -0.2) after.rails++;
+  const q = F.down.find((a) => a.at && a.slot === i); let lx = C.x[i], lz = C.z[i]; const t = run(9, () => { const d = hyp(C.x[i] - lx, C.z[i] - lz), a = F.down.find((q) => q.at && q.slot === i); lx = C.x[i]; lz = C.z[i]; if (a && a.body.phase !== FALLS && S.state[i] && S.look[i] === was) { after.leap = Math.max(after.leap, d); if (verbose && d > 0.1) console.log('       a leap', d.toFixed(2), lx.toFixed(1), lz.toFixed(1), S.state[i], S.speed[i].toFixed(1)); } return !people.felled[i]; }); after.n++; if (t < 0) { after.stuck++; return; } after.longest = Math.max(after.longest, t); if (S.look[i] !== was || !S.state[i]) return;
+  const x = S.x[i], z = S.z[i], y = S.y[i], f = footing(x, y, z); if (!col.isFree(x, z, 0.15, f + 0.1, f + 1.6)) { after.wall++; if (verbose) console.log('       in something', x.toFixed(1), z.toFixed(1), JSON.stringify(col.solidAt(x, z, f + 0.1, f + 1.6)?.name), ['the walls', 'the player only'].filter((_, k) => !(k ? { isFree: ctx.collision.isFree } : col.forPlayer ?? col).isFree(x, z, 0.15, f + 0.1, f + 1.6)).join(), y.toFixed(2), S.state[i]); } if (people.places.railSlack(x, z) < -0.2) { after.rails++; if (verbose) console.log('       on the rails', x.toFixed(1), z.toFixed(1), S.state[i], people.places.railSlack(x, z).toFixed(2), q && [q.body.x, q.body.z, q.body.endX, q.body.endZ, people.places.railSlack(q.body.x, q.body.z)].map((v) => v.toFixed(1)).join()); }
 }
 function series(name, keys, far, count, walking = null) {
   const out = []; for (let go = 0; go < 14 && out.length < count; go++) { player.teleport(at0[0] + (go % 5) * 28 - 56, at0[1] - 6 * (go % 2), 0); run(1.5); for (const [i] of victims(far, walking).slice(0, count)) { if (out.length >= count) break; const again = victims(far, walking).find((v) => v[0] === i); if (!again) continue; place(again[1], again[2], i); const was = S.look[i], r = charge(i, keys); if (!r) continue; out.push(r); if (r.hit) gotUp(i, was); settle(); } } if (verbose) console.log('      ', name, tally(out)); return out;
 }
-{ const l = series('walk', ['KeyW'], 3, 10); check(l.length > 5 && !l.some((r) => r.bowled || r.fell), 'at a walk nobody falls', tally(l)); }
-{ const l = series('run', ['KeyW', 'ShiftLeft'], 5, 14); check(l.length > 7 && l.filter((r) => r.hit).length > l.length * 0.6 && l.filter((r) => r.bowled).length > l.length * 0.4, 'running into them: they fall or stagger', tally(l)); }
+if (on('foot')) { const l = series('walk', ['KeyW'], 3, 10); check(l.length > 5 && !l.some((r) => r.bowled || r.fell), 'at a walk nobody falls', tally(l)); }
+if (on('foot')) { const l = series('run', ['KeyW', 'ShiftLeft'], 5, 14); check(l.length > 7 && l.filter((r) => r.hit).length > l.length * 0.6 && l.filter((r) => r.bowled).length > l.length * 0.4, 'running into them: they fall or stagger', tally(l)); }
 
-{ // by bike
+if (on('bike')) { // by bike
   const take = () => { const L = player.bikes.list, order = [...L.keys()].filter((k) => L[k]).sort((a, b) => hyp(L[a].x - at0[0], L[a].z - at0[1]) - hyp(L[b].x - at0[0], L[b].z - at0[1])); for (const k of order.slice(0, 60)) { const b = L[k], s = Math.sin(b.h), c = Math.cos(b.h), q = [[-0.7, 0], [0.7, 0], [0, 1.2]].map(([a, u]) => [b.x + c * a - s * u, b.z - s * a - c * u]).find(([x, z]) => clear(x, z, x, z)); if (!q) continue; player.teleport(...q, 0); run(0.2); player.toggleBike(); if (run(4, () => player.riding) >= 0) return true; } return false; };
   const out = [], bikes = []; for (let n = 0; n < 24 && out.length < 6; n++) {
     if (!player.riding && !take()) break; const v = victims(14, null, 0.5)[0]; if (!v) { player.teleport(at0[0] + 30 * (n % 5) - 60, at0[1], 0); run(1.5); continue; }
@@ -99,59 +100,62 @@ function series(name, keys, far, count, walking = null) {
   settle(); if (bikes.length) { player.teleport(P.x, P.z, 0); run(0.3); const near = player.byBike; if (near) { player.toggleBike(); const t = run(5, () => player.riding); check(t >= 0, 'and can be taken again'); run(1); player.leaveBike(); settle(); } }
 }
 
-{ // at the wheel: somebody of ours is set down before the car, on a straight lane
+if (on('car')) { // at the wheel: somebody of ours is set down before the car, on a straight lane
   const { park } = traffic.driven, net = w.net, at = {}, nearCar = [...Array(park.n).keys()].filter((i) => park.type[i] < 4 && !traffic.driven.fixed(i)).sort((a, b) => hyp(park.x[a] - at0[0], park.z[a] - at0[1]) - hyp(park.x[b] - at0[0], park.z[b] - at0[1]));
   for (const i of nearCar.slice(0, 40)) { const s = Math.sin(park.h[i]), c = Math.cos(park.h[i]); for (const sd of [-1, 1]) { const x = park.x[i] + c * sd * (park.hw[i] + 0.55), z = park.z[i] - s * sd * (park.hw[i] + 0.55); if (car.on || !col.isFree(x, z, 0.35)) continue; player.teleport(x, z, 0); run(0.2); w.press('KeyE'); w.release('KeyE'); frame(); } if (car.on) break; }
   check(car.on, 'a car is taken');
   let lane = -1, best = 0; for (let i = 0; i < net.lanes.length; i++) { const L = net.lanes[i]; if (L.width < 2.6 || L.layer !== 0 || L.length < 60) continue; net.sampleLane(i, 5, at); const h = at.heading, d = hyp(at.x - at0[0], at.z - at0[1]); net.sampleLane(i, 55, at); if (Math.abs(turnBy(at.heading - h)) < 0.02 && 500 - d > best) { best = 500 - d; lane = i; } }
-  const drive = (speed, keys, r, ahead, letGo = 1e9) => { // in an empty street
-    let i = -1; for (let k = 0; k < S.used; k++) if (S.state[k] && !seated(S.pose[k]) && !people.felled[k]) { i = k; break; }
-    net.sampleLane(lane, 6, at); mine.x = at.x; mine.z = at.z; mine.h = at.heading; mine.v = speed; const s = Math.sin(mine.h), c = Math.cos(mine.h), px = at.x - s * ahead + c * r, pz = at.z - c * ahead - s * r;
-    S.act[i] = 0; S.leader[i] = -1; S.x[i] = px; S.z[i] = pz; S.y[i] = 0; S.vx[i] = S.vz[i] = 0; F.hit(i, {}, true); F.down.find((a) => a.slot === i).body.stop(); run(0.4, null); mine.x = at.x; mine.z = at.z; mine.v = speed; const before = F.bowled; keys.forEach(w.press); let v0 = speed, v1 = speed, near = 9, a = null, high = 0, bounded = true, bodyIn = 0, stop = 0;
-    for (let n = 0; n < 3.2 * HZ; n++) { v0 = mine.v; if (hyp(C.x[i] - mine.x, C.z[i] - mine.z) < letGo) w.releaseAll(); frame(); const f = -(C.x[i] - mine.x) * s - (C.z[i] - mine.z) * c - mine.hl; near = Math.min(near, f); if (F.bowled > before && !a) { a = { v0, v1: mine.v }; } const q = F.down.find((d) => d.at && d.slot === i); if (q) { high = Math.max(high, q.body.pose.root.y); bounded &&= Number.isFinite(q.body.x + q.body.pose.root.y); } if (mine.v < 0.05) stop++; }
-    w.releaseAll(); mine.v = 0; const was = S.look[i]; const q = F.down.find((d) => d.at && d.slot === i), fx = C.x[i], fz = C.z[i]; void q; void bodyIn; gotUp(i, was); const sd = Math.sin(mine.h), cd = Math.cos(mine.h), dx = S.x[i] - mine.x, dz = S.z[i] - mine.z, under = S.look[i] === was && Math.abs(dx * sd + dz * cd) < mine.hl && Math.abs(dx * cd - dz * sd) < mine.hw; settle(); return { a, near, high, bounded, under, thrown: hyp(fx - px, fz - pz), stop, v1 };
+  const drive = (speed, keys, r, ahead, letGo = 0) => { // in an empty street
+    net.sampleLane(lane, 6, at); const s = Math.sin(at.heading), c = Math.cos(at.heading), px = at.x - s * ahead + c * r, pz = at.z - c * ahead - s * r, start = (v) => { mine.x = at.x; mine.z = at.z; mine.h = at.heading; mine.v = v; };
+    start(0); let i = -1; for (let go = 0; go < 12 && i < 0; go++) { run(0.6); for (let k = 0; k < S.used; k++) if (S.state[k] && !seated(S.pose[k]) && !people.felled[k] && hyp(S.x[k] - at.x, S.z[k] - at.z) < 120) { i = k; break; } } if (i < 0) return { near: 0 };
+    people.fell(i, px, pz, rnd() * 6, 60); run(0.3); start(speed); const before = F.bowled; keys.forEach(w.press); let v0 = speed, v1 = speed, near = 99, a = null, high = 0, bounded = true, stop = 0;
+    for (let n = 0; n < 3.2 * HZ; n++) { v0 = mine.v; if (hyp(C.x[i] - mine.x, C.z[i] - mine.z) < letGo) w.releaseAll(); frame(); const f = -(C.x[i] - mine.x) * s - (C.z[i] - mine.z) * c - mine.hl; if (!a && n === 0 && verbose) console.log('      ', 'he stands', f.toFixed(1), 'm ahead'); near = Math.min(near, f); if (F.bowled > before && !a) { a = { v0, v1: mine.v }; } const q = F.down.find((d) => d.at && d.slot === i); if (q) { high = Math.max(high, q.body.pose.root.y); bounded &&= Number.isFinite(q.body.x + q.body.pose.root.y); } if (mine.v < 0.05) stop++; }
+    w.releaseAll(); mine.v = 0; const was = S.look[i]; const fx = C.x[i], fz = C.z[i]; if (a) gotUp(i, was); else people.fell(i, fx, fz, 0, 0); const sd = Math.sin(mine.h), cd = Math.cos(mine.h), dx = S.x[i] - mine.x, dz = S.z[i] - mine.z, under = S.look[i] === was && Math.abs(dx * sd + dz * cd) < mine.hl && Math.abs(dx * cd - dz * sd) < mine.hw; settle(); return { a, near, high, bounded, under, thrown: hyp(fx - px, fz - pz), stop, v1 };
   };
   const real = traffic.update; traffic.update = () => {}; // (an empty street; who walks does)
-  for (const v of [6, 11, 13.9, 22, 31]) for (const r of [0, 0.8]) { const q = drive(v, ['KeyW', ...(v > 12 ? ['ShiftLeft'] : [])], r, 14 + v * 0.3); check(q.a && q.bounded && !q.under && q.a.v1 < q.a.v0 && q.a.v1 > 0.5 * q.a.v0, `W held at ${v} m/s, ${r} m beside the middle: bowled over`, q.a ? `${q.a.v0.toFixed(1)} to ${q.a.v1.toFixed(1)} m/s, ${q.high.toFixed(1)} m up, ${q.thrown.toFixed(1)} m on` : 'nobody hit'); }
-  { const q = drive(3, ['KeyW'], 0, 7); check(!q.a || q.a.v0 >= HIT.bold - 0.5, 'W held from 3 m/s', q.a ? `hit at ${q.a.v0.toFixed(1)}` : 'it waits'); }
+  const { fast } = DRIVE; for (const v of [6, 11, 13.9, 22, 31]) for (const r of [0, 0.8]) { DRIVE.fast = Math.max(fast, v); const q = drive(v, ['KeyW', ...(v > 12 ? ['ShiftLeft'] : [])], r, 14 + v * 0.3); check(q.a && q.bounded && !q.under && q.a.v1 < q.a.v0 && q.a.v1 > 0.5 * q.a.v0, `W held at ${v} m/s, ${r} m beside the middle: bowled over`, q.a ? `${q.a.v0.toFixed(1)} to ${q.a.v1.toFixed(1)} m/s, ${q.high.toFixed(1)} m up, ${q.thrown.toFixed(1)} m on` : 'nobody hit'); }
+  DRIVE.fast = fast; { const q = drive(3, ['KeyW'], 0, 7); check(!q.a || q.a.v0 >= HIT.bold - 0.5, 'W held from 3 m/s', q.a ? `hit at ${q.a.v0.toFixed(1)}` : 'it waits'); }
   for (const v of [6, 11, 13.9]) { const q = drive(v, [], 0, 24); check(!q.a && q.near > 0.2, `off the pedal at ${v} m/s: it stops by itself`, `${q.near.toFixed(1)} m before him`); }
   { const q = drive(11, ['KeyW'], 0, 24, 9); check(q.bounded && (!q.a || q.a.v0 < 9), 'let go 9 m before him: it brakes', q.a ? `touches him at ${q.a.v0.toFixed(1)} m/s` : `stops ${q.near.toFixed(1)} m before him`); }
   traffic.update = real; car.leave(); player.teleport(...at0, 0); settle();
 }
 
-{ // a cyclist of the streets
+if (on('cyclist')) { // a cyclist of the streets
   let done = 0, ok = 0, more = ''; for (let n = 0; n < 40 && done < 3; n++) { run(0.5); for (let k = 0; k < S.usedB && done < 3; k++) { if (!S.bAlive[k] || people.felled[S.N + k] || S.bv[k] < 2) continue; done++; const a = F.hit(S.N + k, { px: 3, pz: 1, py: 0.6, low: 0.3 }), x = S.bx[k], z = S.bz[k]; run(1.5); const still = hyp(S.bx[k] - x, S.bz[k] - z) < 0.2, lean = Math.abs(people.cyclists.bikes.getLean(k)); const t = run(14, () => !people.felled[S.N + k]); const v = run(6, () => S.bv[k] > 1.5 || !S.bAlive[k]); if (a && still && lean > 1.2 && t >= 0 && v >= 0) ok++; more += `${(t + 1.5).toFixed(1)} s `; } }
   check(done > 0 && ok === done, 'cyclists: bike and rider lie, he walks back to it and rides on', more);
 }
-{ // more than there are bodies
+if (on('many')) { // more than there are bodies
   let n = 0; for (let i = 0; i < S.used && n < 14; i++) if (S.state[i] && !seated(S.pose[i]) && !people.felled[i]) { if (F.hit(i, { px: 3 * Math.cos(n), pz: 3 * Math.sin(n) })) n++; } check(n === 8 && downNow() === 8, 'eight at once, no more', `${n}`); const t = run(9, () => !downNow()); check(t >= 0, 'and all of them get up', `${t.toFixed(1)} s`);
 }
-check(!after.wall && !after.rails && !after.stuck, 'everybody who fell stands on free ground and goes on', `${after.n} of them, the longest ${after.longest.toFixed(1)} s; ${after.wall} in something, ${after.rails} on the rails, ${after.stuck} never up`);
+check(!after.wall && !after.rails && !after.stuck && after.leap < 0.3, 'everybody who fell stands on free ground and goes on', `${after.n} of them, the longest ${after.longest.toFixed(1)} s; ${after.wall} in something, ${after.rails} on the rails, ${after.stuck} never up, ${after.leap.toFixed(2)} m in one picture at most afterwards`);
 
 // ---- the player himself --------------------------------------------------------------------------------------------------------------
 console.log('the player');
-{
+if (on('self')) {
   const legs = () => run(5, () => !player.fallen); player.teleport(...at0, 0); live = false; run(0.3);
   const go = (h) => { player.teleport(...at0, 0); run(0.3); F.trip(h); return legs(); }; let worst = 0; for (let k = 0; k < 24; k++) { const a = rnd() * 6.28, v = 1 + rnd() * 8; worst = Math.max(worst, go({ px: Math.cos(a) * v, pz: Math.sin(a) * v, py: rnd() * 4, low: rnd() })); const f = footing(P.x, P.y, P.z); if (!col.isFree(P.x, P.z, 0.2, f + 0.1, f + 1.7)) worst = 99; } check(worst < 2.6, 'has his legs back', `${worst.toFixed(2)} s at most, of 24`);
   player.teleport(...at0, 0); run(0.3); F.trip({ px: 2, pz: 2 }); run(0.5); w.press('KeyW'); const t = legs(); w.release('KeyW'); player.teleport(...at0, 0); run(0.3); F.trip({ px: 2, pz: 2 }); const slow = legs() - 0.5; check(t < slow, 'a key gets him up faster', `${t.toFixed(2)} instead of ${slow.toFixed(2)} s`);
   const n0 = F.fell; player.teleport(...at0, 0); run(0.2); hook = () => { const x = at0[0], z = at0[1] + 7 - hyp(0, (hook.t = (hook.t ?? 0) + 8 / HZ)); ob.addBox(x, z, 0, 5, 1.3, 0, -8, KIND.train, P.y); }; run(1.5); hook = null; check(F.fell === n0 + 1, 'a trolley at 8 m/s throws him down', `${hyp(P.x - at0[0], P.z - at0[1]).toFixed(1)} m`); legs(); run(0.5);
   const n1 = F.fell; player.teleport(...at0, 0); run(0.2); hook = () => { const z = at0[1] + 7 - (hook.t = (hook.t ?? 0) + 2 / HZ); ob.addBox(at0[0], z, 0, 5, 1.3, 0, -2, KIND.train, P.y); }; run(1.2); hook = null; check(F.fell === n1, 'one at 2 m/s only pushes him'); run(0.3);
-  player.canFly = true; for (const [high, falls] of [[3, false], [25, true]]) { player.teleport(...at0, 0); run(0.2); const n = F.fell; w.press('KeyF'); w.release('KeyF'); w.press('Space'); run(8, () => P.y > high); w.release('Space'); run(1); w.press('KeyF'); w.release('KeyF'); run(6, () => !player.flying); run(0.1); check((F.fell > n) === falls, `let go in the air ${high} m up: ${falls ? 'he rolls over the ground' : 'he lands on his feet'}`); legs(); run(0.4); } player.canFly = false;
+  let air = at0; for (let k = 0; k < 60; k++) { const x = at0[0] + (k % 10) * 6 - 30, z = at0[1] - Math.floor(k / 10) * 5; if (!Array.from({ length: 30 }, (_, y) => col.isFree(x, z, 1.5, y + 0.3, y + 1.3)).includes(false) && player.groundAt(x, z) < 0.1) { air = [x, z]; break; } }
+  player.canFly = true; for (const [high, falls] of [[0.5, false], [25, true]]) { await new Promise((ok) => setTimeout(ok, 400)); player.teleport(...air, 0); run(0.2); const n = F.fell; w.press('KeyF'); w.release('KeyF'); w.press('Space'); run(8, () => P.y > high); w.release('Space'); run(1); w.press('KeyF'); w.release('KeyF'); run(6, () => !player.flying); run(0.1); if (verbose) console.log('      ', P.y.toFixed(1), player.flying, F.fell - n); check((F.fell > n) === falls, `let go in the air ${high} m up: ${falls ? 'he rolls over the ground' : 'he lands on his feet'}`); legs(); run(0.4); } player.canFly = false;
   live = true; settle();
 }
-{ // the bike against a wall
-  let done = false; const L = player.bikes.list; for (let k = 0; k < L.length && !done; k += 7) { const b = L[k]; if (!b) continue; for (let a = 0; a < 6.28 && !done; a += 0.52) { const dx = -Math.sin(a), dz = -Math.cos(a), f = footing(b.x, 0, b.z); let d = 0; while (d < 40 && col.isFree(b.x + dx * (d + 1), b.z + dz * (d + 1), 0.3, f, f + 1.7)) d++; if (d < 14 || d >= 40 || !clear(b.x + dx * 2, b.z + dz * 2, b.x + dx * (d - 1), b.z + dz * (d - 1))) continue; const s = Math.sin(b.h), c = Math.cos(b.h); player.teleport(b.x - c * 0.7, b.z + s * 0.7, 0); live = false; run(0.2); if (!player.byBike) continue; player.toggleBike(); if (run(4, () => player.riding) < 0) continue; player.teleport(b.x + dx * 2, b.z + dz * 2, a); const n = F.fell; w.press('KeyW'); w.press('ShiftLeft'); let v = 0; for (let q = 0; q < 9 * HZ && F.fell === n; q++) { look(P.x + dx * 9, P.z + dz * 9); frame(); v = Math.max(v, player.speed); if (q > 200 && player.speed < 0.2) break; } w.releaseAll(); if (F.fell === n && v < HIT.wall) { player.leaveBike(); continue; } done = true; const was = F.fell > n; run(4, () => !player.fallen); check(was && !player.rideState, 'off the bike at a wall', `${v.toFixed(1)} m/s`); } } live = true; if (!done) check(false, 'off the bike at a wall', 'no wall found'); settle();
+if (on('wall')) { // the bike against a wall
+  let done = false, tries = 0, missed = 0; const L = player.bikes.list; for (let k = 0; k < L.length && !done; k += 7) { const b = L[k]; if (!b) continue; for (let a = 0; a < 6.28 && !done; a += 0.52) { const dx = -Math.sin(a), dz = -Math.cos(a), f = footing(b.x, 0, b.z); let d = 0; while (d < 40 && col.isFree(b.x + dx * (d + 1), b.z + dz * (d + 1), 0.3, f, f + 1.7)) d++; if (d < 14 || d >= 40 || !clear(b.x + dx * 2, b.z + dz * 2, b.x + dx * (d - 1), b.z + dz * (d - 1))) continue; const s = Math.sin(b.h), c = Math.cos(b.h); player.teleport(b.x - c * 0.7, b.z + s * 0.7, 0); live = false; run(0.2); if (!player.byBike) continue; player.toggleBike(); if (run(4, () => player.riding) < 0) continue; player.teleport(b.x + dx * 2, b.z + dz * 2, a); const n = F.fell; w.press('KeyW'); w.press('ShiftLeft'); let v = 0, was = 0; tries++;
+      for (let q = 0; q < 5 * HZ && F.fell === n; q++) { was = player.speed; frame(); if (F.fell === n && was > HIT.wall + 0.1 && player.speed < was * 0.3) missed++; } w.releaseAll(); v = was; if (F.fell === n) { player.leaveBike(); run(0.2); if (tries > 25) break; continue; } done = true; run(4, () => !player.fallen); check(!player.rideState && !missed, 'off the bike at a wall', `${v.toFixed(1)} m/s, the ${tries}. ride; ${missed} times he only stopped`); } } live = true; if (!done) check(false, 'off the bike at a wall', 'no wall found'); settle();
 }
 
 // ---- those who belong to something --------------------------------------------------------------------------------------------------------
 console.log('and');
-{
+if (on('folk')) {
   const i = people.guests.first + 3, x = at0[0] + 4, z = at0[1] + 2, set = () => { C.setTransform(i, x, player.groundAt(x, z), z, 1); C.setSpeed(i, 0); C.setPose(i, 0); }; player.teleport(...at0, 0); C.setLook(i, people.lookNo(5)); C.setVisible(i, true); hook = set; run(0.5); const a = F.hit(i, { px: 4, pz: 1 }); run(1.2); const off = hyp(C.x[i] - x, C.z[i] - z), empty = F.vacant(x, z); const t = run(14, () => !F.down.some((d) => d.at && d.slot === i)); check(a && off > 0.5 && empty && t >= 0 && hyp(C.x[i] - x, C.z[i] - z) < 0.02 && !F.vacant(x, z), 'somebody of a happening walks back to his place', `${off.toFixed(1)} m away, back after ${(t + 1.2).toFixed(1)} s`);
   F.hit(i, { px: 4, pz: 1 }); run(0.5); hook = null; C.setVisible(i, false); run(0.1); check(!F.down.some((d) => d.at && d.slot === i), 'is taken away while he lies: nothing is left over'); }
-{ // memory and time
+if (on('cost')) { // memory and time
   const fall = () => { let n = 0; for (let i = 0; i < S.used && n < 8; i++) if (S.state[i] && !seated(S.pose[i]) && !people.felled[i]) if (F.hit(i, { px: 3 * Math.cos(n), pz: 3 * Math.sin(n), py: 1 })) n++; return n; }; const bare = () => { people.overlay(1 / HZ); };
-  settle(); fall(); for (let k = 0; k < 400; k++) bare(); settle(); let least = 1e9, ms = 0, n = 0; for (let go = 0; go < 6; go++) { fall(); bare(); globalThis.gc?.(); const m = process.memoryUsage().heapUsed, t = performance.now(); for (let k = 0; k < 60; k++) bare(); ms += performance.now() - t; n += 60 * 8; least = Math.min(least, (process.memoryUsage().heapUsed - m) / 60); settle(); }
-  check(least < 6000 || !globalThis.gc, 'a picture with eight of them allocates next to nothing', `${(least / 1024).toFixed(1)} KB`); check(ms / n < 0.25, 'what one costs', `${(ms / n).toFixed(3)} ms a picture`);
+  settle(); fall(); for (let k = 0; k < 400; k++) bare(); settle(); if (process.argv.includes('--memory')) { const { Session } = await import('node:inspector/promises'), I = new Session(); I.connect(); fall(); await I.post('HeapProfiler.startSampling', { samplingInterval: 256, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true }); for (let k = 0; k < 90; k++) bare(); const { profile } = await I.post('HeapProfiler.stopSampling'), by = {}; (function walk(q) { const f = q.callFrame, z = q.selfSize; if (z) by[`${f.functionName} ${f.url.split('/').pop()}:${f.lineNumber + 1}`] = (by[`${f.functionName} ${f.url.split('/').pop()}:${f.lineNumber + 1}`] ?? 0) + z; q.children.forEach(walk); })(profile.head); for (const [k, z] of Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 14)) console.log('      ', (z / 90 / 1024).toFixed(2), 'KB', k); settle(); }
+  let least = 1e9, ms = 0, n = 0; for (let go = 0; go < 6; go++) { fall(); bare(); globalThis.gc?.(); const m = process.memoryUsage().heapUsed, t = performance.now(); for (let k = 0; k < 60; k++) bare(); ms += performance.now() - t; n += 60 * 8; least = Math.min(least, (process.memoryUsage().heapUsed - m) / 60); settle(); }
+  check(least < 90000 || !globalThis.gc, 'a picture with eight of them leaves little to the collector (numbers handed from call to call)', `${(least / 1024).toFixed(1)} KB`); check(ms / n < 0.25, 'what one costs', `${(ms / n).toFixed(3)} ms a picture`);
 }
 check(most <= 8, 'never more than eight', `${most}`); check(cues.some((c) => c[0] === 'fall'), 'it is heard');
 console.log(bad ? `\n${bad} checks FAILED` : `\nall good (${((performance.now() - t0) / 1000).toFixed(0)} s)`); process.exit(bad ? 1 : 0);

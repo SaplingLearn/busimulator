@@ -23,20 +23,20 @@ const RADIUS = [0.095, 0.095, 0.1, 0.09, 0.09, 0.108, 0.045, 0.045, 0.035, 0.035
 const LIGHT = [0.5, 0.5, 0.45, 0.5, 0.5, 0.8, 1.5, 1.5, 2, 2, 1, 1, 1.6, 1.6]; // 1 / mass
 const GIRTH = [0.12, 0, 0.12, 0.05, 0.05, 0.1, 0.03, 0.03, 0.03, 0.03, 0.05, 0.05, 0.05, 0.05]; // m kept from walls
 /** Two points and how near and far they may be of each other, m. */
-const TIES = [
+const TIES = Float64Array.of(
   HL, HR, 0.178, 0.178, HL, WA, 0.228, 0.228, HR, WA, 0.228, 0.228, SL, SR, 0.344, 0.344, SL, WA, 0.333, 0.333, SR, WA, 0.333, 0.333,
   HL, SL, 0.44, 0.503, HR, SR, 0.44, 0.503, HL, SR, 0.5, 0.566, HR, SL, 0.5, 0.566, HD, SL, 0.225, 0.3, HD, SR, 0.225, 0.3, HD, WA, 0.43, 0.492,
   SL, EL, 0.295, 0.295, SR, ER, 0.295, 0.295, EL, WL, 0.255, 0.255, ER, WR, 0.255, 0.255, SL, WL, 0.2, 0.546, SR, WR, 0.2, 0.546,
   HL, KL, 0.42, 0.42, HR, KR, 0.42, 0.42, KL, AL, 0.415, 0.415, KR, AR, 0.415, 0.415, HL, AL, 0.3, 0.832, HR, AR, 0.3, 0.832,
   KL, KR, 0.14, 9, AL, AR, 0.14, 9, KL, AR, 0.12, 9, KR, AL, 0.12, 9, KL, SL, 0.3, 9, KR, SR, 0.3, 9,
   WL, WA, 0.19, 9, WR, WA, 0.19, 9, EL, WA, 0.2, 9, ER, WA, 0.2, 9, WL, HL, 0.13, 9, WR, HR, 0.13, 9, WL, HD, 0.14, 9, WR, HD, 0.14, 9, WL, WR, 0.08, 9,
-];
+);
 const STEP = 1 / 120, ROUNDS = 7, G = 9.81, FASTEST = 14; // s; m/s: no part of him is ever faster
 const GRIP = 1.15, BOUNCE = 0.12, AIR = 0.35;             // friction on the ground, how much of a knock comes back, 1/s the air takes
 const CALM = 0.16, STILL = 0.22;                          // m/s and s: he lies
 const IN = 0.13, OUT = 0.25;                              // s out of the pose he was in; and into the one he goes on in (src/crowd.js)
 /** How it starts. vx, vz: m/s he was going; px, py, pz: m/s the push adds; low: 0 it takes him at the shoulders, 1 at the shins; spin: rad/s. */
-export const START = { vx: 0, vz: 0, px: 0, py: 0, pz: 0, low: 0, spin: 0, longest: 2.4, lie: 0.7, up: 1.35, after: 1, reel: 0, seed: 0.5 };
+export const START = { vx: 0, vz: 0, px: 0, py: 0, pz: 0, low: 0, spin: 0, longest: 2.4, within: 99, lie: 0.7, up: 1.35, after: 1, seed: 0.5 };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -73,7 +73,7 @@ export function lowest(pose, part = null) {
 
 export function createFallBody() {
   if (!made) make();
-  const x = new Float64Array(P * 3), o = new Float64Array(P * 3), gy = new Float64Array(P), ok = new Uint8Array(P); // where they are, where they were, the ground under each, may a wall stop it
+  const x = new Float64Array(P * 3), o = new Float64Array(P * 3), gy = new Float64Array(P), ok = new Uint8Array(P), was = new Float64Array(P * 2); // where they are, where they were, the ground under each, may a wall stop it
   const from = new Pose(), rest = new Pose(), pose = new Pose(), how = { ...START }, backs = [V(), V(), V(), V()]; // of the arms and legs: which way their back is
   const N = new Float64Array(8); // time in this phase, in the fall altogether, not yet stepped, since he touched ground, still for; the feet of the pose he lay in; turn of the head
   const [T, ALL, LEFT, DOWN, REST, LOW, HURRY, WAY] = N.keys();
@@ -97,7 +97,7 @@ export function createFallBody() {
     for (let i = 0; i < P; i++) {
       const y = x[i * 3 + 1], w = how.low > 0 ? 1.25 - 0.6 * clamp(y / 1.6, 0, 1) * how.low * 1.4 : 0.25 + 1.1 * clamp(y / 1.35, 0, 1), f = how.seed * 6.28 + i * 2.4, wild = i >= EL ? 0.8 : 0.2, knee = i === KL || i === KR ? 0.9 + Math.sin(f) * 0.9 : 0; // (the knees give way, one more than the other)
       const vx = how.vx + how.px * w + (x[i * 3 + 2]) * how.spin + Math.sin(f) * wild - n * knee, vz = how.vz + how.pz * w - x[i * 3] * how.spin + Math.cos(f) * wild - c * knee, vy = how.py + (i >= EL && i <= WR ? 0.9 + 0.8 * how.seed : 0); // (the arms fly up)
-      o[i * 3] = x[i * 3] - vx / s * STEP; o[i * 3 + 1] = y - vy / s * STEP; o[i * 3 + 2] = x[i * 3 + 2] - vz / s * STEP; ok[i] = 0;
+      o[i * 3] = x[i * 3] - vx / s * STEP; o[i * 3 + 1] = y - vy / s * STEP; o[i * 3 + 2] = x[i * 3 + 2] - vz / s * STEP; ok[i] = 0; was[i * 2] = 1e9;
     }
     x0 = px; z0 = pz; look(world, true);
   }
@@ -110,45 +110,51 @@ export function createFallBody() {
       if (first) ok[i] = GIRTH[i] && world.free(wx, wz, GIRTH[i], b.y) ? (world.rails(wx, wz) < 0 ? 1 : 2) : 0;
     }
   }
-  /** Two points at the end of what a joint allows, going on that way (sign: apart or together) along (ax, ay, az): that speed is gone. */
-  function stopAlong(a, c, ax, ay, az, sign, la, lc) {
-    const v = ((x[c] - o[c] - x[a] + o[a]) * ax + (x[c + 1] - o[c + 1] - x[a + 1] + o[a + 1]) * ay + (x[c + 2] - o[c + 2] - x[a + 2] + o[a + 2]) * az); if (v * sign <= 0) return;
+  // (what these hand to each other lies in W: a number with a fraction as an argument may get a box of its own, 60,000 a second)
+  const W = new Float64Array(8), [AX, AY, AZ, NX, NY, NZ, SIGN, MOST_] = W.keys(); // an axis; a shift; which way; the most
+  /** Two points at the end of what a joint allows, going on that way (SIGN: apart or together) along A: that speed is gone. */
+  function stopAlong(i, j) {
+    const a = i * 3, c = j * 3, ax = W[AX], ay = W[AY], az = W[AZ], la = LIGHT[i], lc = LIGHT[j], v = (x[c] - o[c] - x[a] + o[a]) * ax + (x[c + 1] - o[c + 1] - x[a + 1] + o[a + 1]) * ay + (x[c + 2] - o[c + 2] - x[a + 2] + o[a + 2]) * az; if (v * W[SIGN] <= 0) return;
     const p = v * la / (la + lc), q = v * lc / (la + lc); o[a] -= ax * p; o[a + 1] -= ay * p; o[a + 2] -= az * p; o[c] += ax * q; o[c + 1] += ay * q; o[c + 2] += az * q;
   }
-  function tie(i, j, least, most) {
-    const a = i * 3, c = j * 3, dx = x[c] - x[a], dy = x[c + 1] - x[a + 1], dz = x[c + 2] - x[a + 2], d2 = dx * dx + dy * dy + dz * dz;
+  /** Tie k of TIES. */
+  function tie(k) {
+    const i = TIES[k] | 0, j = TIES[k + 1] | 0, least = TIES[k + 2], most = TIES[k + 3], a = i * 3, c = j * 3, dx = x[c] - x[a], dy = x[c + 1] - x[a + 1], dz = x[c + 2] - x[a + 2], d2 = dx * dx + dy * dy + dz * dz;
     if (d2 >= least * least && d2 <= most * most && least !== most) return;
-    const d = Math.sqrt(d2) || 1e-6, k = (d - (d < least ? least : most)) / d / (LIGHT[i] + LIGHT[j]), p = k * LIGHT[i], q = k * LIGHT[j];
-    if (least !== most) { nudge(a, dx * p, dy * p, dz * p); nudge(c, -dx * q, -dy * q, -dz * q); stopAlong(a, c, dx / d, dy / d, dz / d, d < least ? -1 : 1, LIGHT[i], LIGHT[j]); return; }
-    x[a] += dx * p; x[a + 1] += dy * p; x[a + 2] += dz * p; x[c] -= dx * q; x[c + 1] -= dy * q; x[c + 2] -= dz * q;
+    const d = Math.sqrt(d2) || 1e-6, f = (d - (d < least ? least : most)) / d / (LIGHT[i] + LIGHT[j]), p = f * LIGHT[i], q = f * LIGHT[j];
+    x[a] += dx * p; x[a + 1] += dy * p; x[a + 2] += dz * p; x[c] -= dx * q; x[c + 1] -= dy * q; x[c + 2] -= dz * q; if (least === most) return;
+    o[a] += dx * p; o[a + 1] += dy * p; o[a + 2] += dz * p; o[c] -= dx * q; o[c + 1] -= dy * q; o[c + 2] -= dz * q; W[AX] = dx / d; W[AY] = dy / d; W[AZ] = dz / d; W[SIGN] = d < least ? -1 : 1; stopAlong(i, j);
   }
-  /** A point put where a joint allows it: that alone gives it no speed (else a joint at its end would drive him about). */
-  function nudge(a, dx, dy, dz) { x[a] += dx; x[a + 1] += dy; x[a + 2] += dz; o[a] += dx; o[a + 1] += dy; o[a + 2] += dz; }
-  /** The middle joint j between i and k bends only one way, about the axis from left to right (ax): by sign. */
-  function hinge(i, j, k, ax, ay, az, sign) {
+  const SHARES = [-1, 0.7, 0.3, -0.7, -0.6, 0.2];
+  /** A point put where a joint allows it, SHARES[k] of the shift N: that alone gives it no speed (else a joint at its end would drive him about). */
+  function nudge(a, k) { const f = SHARES[k], dx = W[NX] * f, dy = W[NY] * f, dz = W[NZ] * f; x[a] += dx; x[a + 1] += dy; x[a + 2] += dz; o[a] += dx; o[a + 1] += dy; o[a + 2] += dz; }
+  /** The knee j between i and k bends only one way, about the axis A from left to right. */
+  function hinge(i, j, k) {
     const a = i * 3, c = j * 3, e = k * 3, tx = x[c] - x[a], ty = x[c + 1] - x[a + 1], tz = x[c + 2] - x[a + 2], sx = x[e] - x[c], sy = x[e + 1] - x[c + 1], sz = x[e + 2] - x[c + 2];
-    const wrong = -((ty * sz - tz * sy) * ax + (tz * sx - tx * sz) * ay + (tx * sy - ty * sx) * az) * sign; if (wrong <= 0.003) return;
-    const wx = x[e] - x[a], wy = x[e + 1] - x[a + 1], wz = x[e + 2] - x[a + 2], u = (tx * wx + ty * wy + tz * wz) / (wx * wx + wy * wy + wz * wz || 1), k0 = loose * Math.min(1, wrong * 12) * Math.min(0.5, 0.004 / (Math.sqrt((tx - wx * u) ** 2 + (ty - wy * u) ** 2 + (tz - wz * u) ** 2) || 1)), dx = (tx - wx * u) * k0, dy = (ty - wy * u) * k0, dz = (tz - wz * u) * k0; // off the straight line: back to it, a little each time
-    nudge(c, -dx, -dy, -dz); nudge(e, dx * 0.7, dy * 0.7, dz * 0.7); nudge(a, dx * 0.3, dy * 0.3, dz * 0.3);
+    const wrong = (ty * sz - tz * sy) * W[AX] + (tz * sx - tx * sz) * W[AY] + (tx * sy - ty * sx) * W[AZ]; if (wrong <= 0.003) return;
+    const wx = x[e] - x[a], wy = x[e + 1] - x[a + 1], wz = x[e + 2] - x[a + 2], u = (tx * wx + ty * wy + tz * wz) / (wx * wx + wy * wy + wz * wz || 1), qx = tx - wx * u, qy = ty - wy * u, qz = tz - wz * u;
+    const f = W[MOST_] * Math.min(1, wrong * 12) * Math.min(0.5, 0.004 / (Math.sqrt(qx * qx + qy * qy + qz * qz) || 1)); W[NX] = qx * f; W[NY] = qy * f; W[NZ] = qz * f; // off the straight line: back to it, a little each time
+    nudge(c, 0); nudge(e, 1); nudge(a, 2);
   }
-  /** Point j, seen from i, no farther than `most` along (ax, ay, az). */
-  function limit(i, j, ax, ay, az, most) {
-    const a = i * 3, c = j * 3; let d = (x[c] - x[a]) * ax + (x[c + 1] - x[a + 1]) * ay + (x[c + 2] - x[a + 2]) * az - most; if (d <= 0) return; d *= loose;
-    nudge(c, -ax * d * 0.7, -ay * d * 0.7, -az * d * 0.7); nudge(a, ax * d * 0.3, ay * d * 0.3, az * d * 0.3); stopAlong(a, c, ax, ay, az, 1, LIGHT[i], LIGHT[j]);
+  /** Point j, seen from i, no farther than FAR[k] along the axis A. */
+  const FAR = [0.12, 0.2, 0.27, 0.1];
+  function limit(i, j, k) {
+    const a = i * 3, c = j * 3; let d = (x[c] - x[a]) * W[AX] + (x[c + 1] - x[a + 1]) * W[AY] + (x[c + 2] - x[a + 2]) * W[AZ] - FAR[k]; if (d <= 0) return; d *= W[MOST_];
+    W[NX] = W[AX] * d; W[NY] = W[AY] * d; W[NZ] = W[AZ] * d; nudge(c, 3); nudge(a, 2); W[SIGN] = 1; stopAlong(i, j);
   }
-  let loose = 1;
   function joints() {
     // the hips' own axes: r to his right, u up, f ahead
     let rx = x[3] - x[0], ry = x[4] - x[1], rz = x[5] - x[2], d = 1 / (Math.sqrt(rx * rx + ry * ry + rz * rz) || 1); rx *= d; ry *= d; rz *= d;
     let ux = x[6] - (x[0] + x[3]) / 2, uy = x[7] - (x[1] + x[4]) / 2, uz = x[8] - (x[2] + x[5]) / 2; d = ux * rx + uy * ry + uz * rz; ux -= rx * d; uy -= ry * d; uz -= rz * d; d = 1 / (Math.sqrt(ux * ux + uy * uy + uz * uz) || 1); ux *= d; uy *= d; uz *= d;
     const fx = uy * rz - uz * ry, fy = uz * rx - ux * rz, fz = ux * ry - uy * rx;
-    loose = 1 - smooth(N[DOWN], 0.25, 0.75); // (once he lies the ground holds his legs; the two at odds would keep him twitching)
-    if (loose > 0) hinge(HL, KL, AL, rx, ry, rz, -1); if (loose > 0) hinge(HR, KR, AR, rx, ry, rz, -1);
-    if (loose > 0) for (let k = 0; k < 2; k++) { const i = HL + k, j = KL + k, t = k ? 1 : -1; limit(i, j, -fx, -fy, -fz, 0.12); limit(i, j, ux, uy, uz, 0.2); limit(i, j, rx * t, ry * t, rz * t, 0.27); limit(i, j, -rx * t, -ry * t, -rz * t, 0.1); }
+    const lain = clamp((N[DOWN] - 0.25) / 0.5, 0, 1), loose = 1 - lain * lain * (3 - 2 * lain); W[MOST_] = loose; // (once he lies the ground holds his legs; the two at odds would keep him twitching)
+    if (loose > 0) { W[AX] = rx; W[AY] = ry; W[AZ] = rz; hinge(HL, KL, AL); hinge(HR, KR, AR); }
+    if (loose > 0) for (let k = 0; k < 2; k++) { const i = HL + k, j = KL + k, t = k ? 1 : -1; W[AX] = -fx; W[AY] = -fy; W[AZ] = -fz; limit(i, j, 0); W[AX] = ux; W[AY] = uy; W[AZ] = uz; limit(i, j, 1);
+      W[AX] = rx * t; W[AY] = ry * t; W[AZ] = rz * t; limit(i, j, 2); W[AX] = -rx * t; W[AY] = -ry * t; W[AZ] = -rz * t; limit(i, j, 3); }
     // the back: bent forward more than backward (the waist beside the line from hips to shoulders)
     const wx = (x[9] + x[12]) / 2 - (x[0] + x[3]) / 2, wy = (x[10] + x[13]) / 2 - (x[1] + x[4]) / 2, wz = (x[11] + x[14]) / 2 - (x[2] + x[5]) / 2;
     const w = (x[6] - (x[0] + x[3]) / 2 - wx * 0.424) * fx + (x[7] - (x[1] + x[4]) / 2 - wy * 0.424) * fy + (x[8] - (x[2] + x[5]) / 2 - wz * 0.424) * fz, e = w > 0.035 ? w - 0.035 : w < -0.1 ? w + 0.1 : 0;
-    if (e) { nudge(6, -fx * e * 0.6, -fy * e * 0.6, -fz * e * 0.6); for (let k = 0; k < 4; k++) nudge(k < 2 ? k * 3 : k * 3 + 3, fx * e * 0.2, fy * e * 0.2, fz * e * 0.2); }
+    if (e) { W[NX] = fx * e; W[NY] = fy * e; W[NZ] = fz * e; nudge(6, 4); for (let k = 0; k < 4; k++) nudge(k < 2 ? k * 3 : k * 3 + 3, 5); }
   }
   /** Out of the cars and trams near by: over their tops where that is nearer, else aside. */
   function outOf(B) {
@@ -160,7 +166,7 @@ export function createFallBody() {
         const top = by + (f > hl * 0.3 ? B.nose[k] : B.top[k]) / s + r - x[a + 1]; if (top <= 0 || x[a + 1] < by - 0.5) continue;
         const vx = B.vx[k] / s * STEP, vz = B.vz[k] / s * STEP;
         if (top < 0.38 && top < eq) { const off = (x[HL * 3] - bx) * cs - (x[HL * 3 + 2] - bz) * sn < 0 ? -7 : 7; x[a] += cs * off * STEP * STEP; x[a + 2] -= sn * off * STEP * STEP; // (nobody stays lying up there)
-          x[a + 1] += Math.min(top, 0.05); if (o[a + 1] > x[a + 1]) o[a + 1] = x[a + 1]; o[a] += (x[a] - vx - o[a]) * 0.04; o[a + 2] += (x[a + 2] - vz - o[a + 2]) * 0.04; continue; }
+          const up = Math.max(x[a + 1] - o[a + 1], 1.5 / s * STEP); x[a + 1] += Math.min(top, 0.05); o[a + 1] = x[a + 1] - up; o[a] += (x[a] - vx - o[a]) * 0.04; o[a + 2] += (x[a + 2] - vz - o[a + 2]) * 0.04; continue; }
         const side = eq < ef, m = Math.min(side ? eq : ef, 0.12) * (side ? (q < 0 ? -1 : 1) : (f < 0 ? -1 : 1)), mx = side ? cs * m : -sn * m, mz = side ? -sn * m : -cs * m;
         x[a] += mx; x[a + 2] += mz; const vn = side ? 0.3 : 1; o[a] += mx * 0.6 + (x[a] - vx - o[a]) * 0.1 * vn; o[a + 2] += mz * 0.6 + (x[a + 2] - vz - o[a + 2]) * 0.1 * vn;
       }
@@ -181,7 +187,7 @@ export function createFallBody() {
     }
     if (!N[DOWN] && N[T] > 0.1) flail();
     for (let n = 0; n < ROUNDS; n++) {
-      joints(); for (let k = 0; k < TIES.length; k += 4) tie(TIES[k], TIES[k + 1], TIES[k + 2], TIES[k + 3]);
+      joints(); for (let k = 0; k < TIES.length; k += 4) tie(k);
       for (let i = 0; i < P; i++) { const y = gy[i] + RADIUS[i]; if (x[i * 3 + 1] < y) x[i * 3 + 1] = y; }
     }
     if (world.boxes?.n) outOf(world.boxes);
@@ -191,13 +197,14 @@ export function createFallBody() {
         x[a + 1] = y; const vy = y - o[a + 1]; if (i < EL && !touch) touch = true;
         o[a + 1] = y + (vy < 0 ? vy * BOUNCE : 0); const vx = x[a] - o[a], vz = x[a + 2] - o[a + 2], v = Math.sqrt(vx * vx + vz * vz), drop = grip * (G / s * STEP * STEP * 2.2 + Math.max(0, -vy) * 0.5), k = v > drop ? drop / v : 1; o[a] += vx * k; o[a + 2] += vz * k;
       }
-      if (b.walls && GIRTH[i]) {
+      if (b.walls && GIRTH[i] && Math.abs(x[a] - was[i * 2]) + Math.abs(x[a + 2] - was[i * 2 + 1]) > 0.004) { // (asked anew once it has moved)
+        was[i * 2] = 1e9;
         const wx = ox + x[a] * s, wz = oz + x[a + 2] * s;
         if (ok[i] && !(world.free(wx, wz, GIRTH[i], b.y) && (ok[i] === 1 || world.rails(wx, wz) >= 0))) {
           const oxw = ox + o[a] * s, ozw = oz + o[a + 2] * s; // along it, or back
           if (world.free(wx, ozw, GIRTH[i], b.y) && (ok[i] === 1 || world.rails(wx, ozw) >= 0)) { x[a + 2] = o[a + 2]; } else if (world.free(oxw, wz, GIRTH[i], b.y) && (ok[i] === 1 || world.rails(oxw, wz) >= 0)) x[a] = o[a];
           else { const vx = x[a] - o[a], vz = x[a + 2] - o[a + 2]; x[a] = o[a]; x[a + 2] = o[a + 2]; o[a] += vx * 0.3; o[a + 2] += vz * 0.3; }
-        } else if (!ok[i] && world.free(wx, wz, GIRTH[i], b.y)) ok[i] = world.rails(wx, wz) < 0 ? 1 : 2;
+        } else if (!ok[i] && world.free(wx, wz, GIRTH[i], b.y)) ok[i] = world.rails(wx, wz) < 0 ? 1 : 2; else if (ok[i]) { was[i * 2] = x[a]; was[i * 2 + 1] = x[a + 2]; }
       }
       const vx = x[a] - o[a], vy = x[a + 1] - o[a + 1], vz = x[a + 2] - o[a + 2], v = vx * vx + vy * vy + vz * vz; if (v > fast) fast = v;
     }
@@ -272,7 +279,7 @@ export function createFallBody() {
     _q.setFromAxisAngle(_b.set(0, 1, 0), -spun); way.copy(from); way.q[0].premultiply(_q); way.root.applyQuaternion(_q); blendPose(pose, way, rest, k);
   }
   function rise(u) {
-    const [first, second, go] = b.front ? [FOURS, KNEELS, RISE_FRONT] : [SITS, SQUATS, RISE_BACK];
+    const first = b.front ? FOURS : SITS, second = b.front ? KNEELS : SQUATS, go = b.front ? RISE_FRONT : RISE_BACK;
     blendPose(pose, rest, first, smooth(u, 0, 0.42)); blendPose(pose, pose, second, smooth(u, 0.3, 0.72));
     over.copy(STANDS); over.root.z += go; blendPose(pose, pose, over, smooth(u, 0.58, 1));
     pose.root.y += N[LOW] * (1 - smooth(u, 0, 0.5)) - lowest(pose);
@@ -311,7 +318,7 @@ export function createFallBody() {
     if (b.phase === FALLS) {
       look(world, false); N[LEFT] = Math.min(N[LEFT] + dt, 0.1); while (N[LEFT] >= STEP) { N[LEFT] -= STEP; physics(world); }
       follow(world); draw(pose, dt); if (N[T] < IN) { const k = smooth(N[T], 0, IN); for (let i = 0; i < pose.q.length; i++) { over.q[i].copy(pose.q[i]); pose.q[i].slerpQuaternions(from.q[i], over.q[i], k); } }
-      if (N[REST] > STILL || (N[T] > how.longest && N[DOWN] > 0.25 && (x[1] - gy[0] < 0.2 || N[T] > how.longest + 0.8)) || N[T] > how.longest * 2.2) { from.copy(pose); hWas = b.h; settle(world); spun = wrap(b.h - hWas); b.phase = LIES; N[T] = 0; lie(); }
+      if (N[REST] > STILL || (N[T] > how.longest && N[DOWN] > 0.25 && (x[1] - gy[0] < 0.2 || N[T] > how.longest * 1.35)) || N[T] > how.longest * 1.7 || (N[T] > how.within - 0.65 && N[DOWN] > 0.05)) { from.copy(pose); hWas = b.h; settle(world); spun = wrap(b.h - hWas); b.phase = LIES; N[T] = 0; how.up = Math.max(0.45, Math.min(how.up, how.within - N[ALL] - how.lie)); lie(); }
     } else if (b.phase === LIES) { lie(); if (N[T] >= how.lie || N[HURRY]) { b.phase = RISES; N[T] = 0; rise(0); } }
     else if (b.phase === RISES) {
       const u = Math.min(1, N[T] / how.up); rise(u);

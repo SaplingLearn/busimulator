@@ -37,7 +37,7 @@ export const HIT = {
   rest: 1.4,                 // s before the same one can be hit again
 };
 const LYING = 9, OUT = 0.25, WALK_BACK = 1.35; // s that the simulation holds somebody unless told otherwise; s into the usual figure; m/s
-const PLAYERS = { longest: 0.95, lie: 0.12, up: 0.75, after: 0 }, STAGGER = 0.55; // he has his legs back after some 2 s at most
+const PLAYERS = { longest: 0.95, within: 2, lie: 0.1, up: 0.75, after: 0 }, STAGGER = 0.55; // he has his legs back after some 2 s at most
 const TOP = [], NOSE = []; TOP[KIND.car] = 1.45; NOSE[KIND.car] = 0.95; TOP[KIND.bus] = NOSE[KIND.bus] = 3; TOP[KIND.train] = NOSE[KIND.train] = 3.4; // m
 const FELL = ['I’m fine!', 'Every time.', 'I meant to do that.', 'Was that a bus?', 'Ten out of ten.', 'Nobody saw that.', 'And I had just sat down for once.', 'My coffee!', 'The ground is nice here.', 'Good morning to you too.', 'This is still better than the exam.', 'Do that again, slower.', 'I will be telling this for weeks.'];
 const SAW = ['Is this a class?', 'Seven. The landing was weak.', 'Did you see that?', 'Again!', 'I thought that only happened to me.', 'Somebody should put up a sign.'], OWN = ['Nothing happened here.', 'I was looking at the map.', 'That was on purpose.', 'The ground came up quickly.'];
@@ -86,7 +86,7 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
     if (again) { x = a.at === TUMBLES ? a.body.x : a.x; z = a.at === TUMBLES ? a.body.z : a.z; y = a.body.y; h = a.at === TUMBLES ? a.body.h : a.h; }
     else { a.bx = x; a.by = y; a.bz = z; a.bh = h; a.crowd = c; a.slot = i; a.p = p; a.I = I; a.mx = a.mz = NaN; a.look = crowd === street && i < N ? people.sim.look[i] : -1; a.side = random() < 0.5 ? -1 : 1; }
     if (again && a.at === TUMBLES) pose.copy(a.body.pose); else if (!c.readPose(i, pose)) poseStand(pose, 0);
-    const v = again ? 0 : c.speed[i]; how.vx = -Math.sin(h) * v; how.vz = -Math.cos(h) * v; how.seed = random(); how.longest = 2.2; how.lie = 0.4 + random() * 0.6; how.up = 1.35; how.after = random() < 0.8 ? 1 : 0;
+    const v = again ? 0 : c.speed[i]; how.vx = -Math.sin(h) * v; how.vz = -Math.cos(h) * v; how.seed = random(); how.longest = 2.2; how.within = 99; how.lie = 0.4 + random() * 0.6; how.up = 1.35; how.after = random() < 0.8 ? 1 : 0;
     a.at = TUMBLES; a.t = 0; a.sent = 0; a.was = 0; a.spoken = false; a.v = 0; a.x = x; a.y = y; a.z = z; a.h = h;
     if (stagger) a.body.reel(pose, x, y, z, h, c.height(i) / 1.75, how.px, how.pz, STAGGER + 0.15 * random(), how.seed);
     else { a.body.start(pose, x, y, z, h, c.height(i) / 1.75, how, worldOf(I, a)); if (!again && !I) spill(c.hands?.(i) ?? 0, x, y, z, h, how); }
@@ -117,7 +117,7 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
       put(a, a.x, a.y, a.z, a.h); c.setPose(i, POSE.walk); c.setSpeed(i, a.v);
       if (d < 0.05 && w <= 0) { if (c.readPose(i, b.pose)) setLive(a.live, b.pose); a.at = FADES; a.t = 0; a.v = 0; }
     } else { // into what he does here
-      const w = 1 - a.t / OUT; if (w <= 0) { release(a); return; } c.setFelled(i, a.live, w); if (!walker) { a.h += wrap(a.bh - a.h) * Math.min(1, dt * 9); put(a, a.bx, a.by, a.bz, a.h); }
+      const w = 1 - a.t / OUT; if (w <= 0) { release(a); return; } c.setFelled(i, a.live, w); if (walker) put(a, a.bx + (a.x - a.bx) * w, a.by + (a.y - a.by) * w, a.bz + (a.z - a.bz) * w, a.bh + wrap(a.h - a.bh) * w); else { a.h += wrap(a.bh - a.h) * Math.min(1, dt * 9); put(a, a.bx, a.by, a.bz, a.h); } // (the simulation hears of the place he got up at a moment later)
     }
     if (i >= N && i < N + NB && c === street) { const e = a.at === FADES ? 1 - Math.min(1, a.t / OUT) : a.at === BACK ? 1 : Math.min(1, a.t / 0.4); people.cyclists.bikes.setLean(i - N, a.side * 1.38 * e * e, 0); } // his bike lies there
     else if (!walker && c === street && a.at !== FADES) ctx.obstacles.addCircle(a.x, a.z, 0.4, 0, 0, KIND.person, a.y);

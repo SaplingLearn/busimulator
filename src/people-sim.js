@@ -425,7 +425,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     downT[i] = Math.max(s, 1e-3); downX[i] = px; downZ[i] = pz; downH[i] = h; return true;
   }
   function lies(i, dt) {
-    downT[i] = Math.max(0, downT[i] - dt); x[i] = downX[i]; z[i] = downZ[i]; hd[i] = tYaw[i] = downH[i]; if (state[i] !== ST.idle) tYaw[i] = hd[i]; vx[i] = vz[i] = speed[i] = 0; still[i] = stuck[i] = since[i] = 0; aim[i] = NaN;
+    downT[i] = Math.max(0, downT[i] - dt); x[i] = downX[i]; z[i] = downZ[i]; hd[i] = tYaw[i] = downH[i]; if (state[i] !== ST.idle) tYaw[i] = hd[i]; vx[i] = vz[i] = speed[i] = 0; still[i] = stuck[i] = since[i] = 0; aim[i] = NaN; onPlat[i] = -1; // (fallen off a platform he is not put back onto it at a jump)
     y[i] = places.groundY(x[i], z[i], y[i]); pose[i] = POSE.stand;
   }
   const over = (i) => y[i] - landY(x[i], z[i]); // over the ground there, as the collision counts (src/land.js)
