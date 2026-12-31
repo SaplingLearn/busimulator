@@ -264,6 +264,7 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
     if (now.far > H.crowded) N[MIDDLE] = Math.max(H.least, N[MIDDLE] - dt * 8); else if (now.far < H.crowded - 8) N[MIDDLE] = Math.min(H.middle, N[MIDDLE] + dt * 2);
     crowd.setMiddle(street ? N[CLOSE] : N[MIDDLE]);
     view.camera = eye;
+    api.overlay?.(dt); // who has been run into (src/falls.js)
     crowd.update(dt, view);
     now = crowd.info; drawn = now.near + now.far + now.distant;
     N[MS] += (performance.now() - t0 - N[MS]) * 0.05;
@@ -280,10 +281,11 @@ export function createInsiders({ inner, uniforms, player, clock, say }) {
     },
   });
 
-  return {
-    settle, update, object: crowd.object, crowd,
+  const api = {
+    settle, update, object: crowd.object, crowd, slots, overlay: null,
     get talker() { return talker; },
     get info() { const c = now; return { drawn, near: c.near, far: c.far, distant: c.distant, ms: N[MS], tris: c.near * c.trianglesNear + c.far * c.trianglesFar + c.distant * c.trianglesDistant }; },
     stats: () => `${drawn} people in the rooms (${now.near} near, ${now.far} middle), ${N[MS].toFixed(2)} ms`,
   };
+  return api;
 }

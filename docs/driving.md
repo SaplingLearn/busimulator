@@ -53,7 +53,8 @@ bodies each by itself, so there is always a way back. A flat angle slides along 
 - the ground under the wheels and before the bumper (`level`): a kerb is climbed slowly, a stair or a drop is not;
 - the border of the player's world: a glide to a stop.
 
-**Nobody is run over.** `before()` gives the most the car may do so that it stands 45 cm before whoever is in its way or will be, also
+**People.** With W held and over 4 m/s the car goes on, and whoever is in its way falls over and gets up again (`docs/falls.md`; `BOWL`, `bold`).
+Else nobody is touched: `before()` gives the most the car may do so that it stands 45 cm before whoever is in its way or will be, also
 round a bend and in reverse. People see it coming (`stepAside` in `src/people-sim.js`), also when it stands and wants to go. Birds fly up.
 
 **Who knows of it.** In `ctx.obstacles` it is a car with `open` = `DRIVEN`. Traffic keeps a list of its own, `env.own`

@@ -17,6 +17,7 @@ import { createCityLights } from './citylights.js';
 import { startLife } from './life.js';
 import { createTraffic } from './traffic.js';
 import { createPeople } from './people.js';
+import { createFalls } from './falls.js';
 import { createHappenings } from './happenings/index.js';
 import { EVENTS } from './happenings/all.js';
 import { createDriving } from './driving.js';
@@ -154,4 +155,5 @@ export async function* startRest(ctx) {
   await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
   bindHops(people.places, await baked('way-hops', () => wayHops(ctx, people.places))); // how one gets over the squares on foot, for the view from above
   ctx.driving = createDriving(ctx, { traffic, people }); // any parked car
+  ctx.falls = createFalls(ctx, { people, say: happenings.say }); // who runs into whom
 }

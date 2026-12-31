@@ -22,6 +22,8 @@ export const FIRSTS = [
   { id: 'goal', name: 'Saw a goal', hint: 'Be in the arena on a game night when one falls.', note: 'You stood up with everybody else.' },
   { id: 'sunrise', name: 'Was up for the sunrise', hint: 'Be outside when it comes up.', note: 'Up early, or up late. It does not ask.' },
   { id: 'air', name: 'Left the ground', hint: 'There is a way. It helps to know every district.', note: 'So that is what the roofs look like.' },
+  { id: 'tumble', name: 'Fell over', hint: 'It happens to everybody. Mostly in front of others.', note: 'You were up again before anybody asked.' },
+  { id: 'skittle', name: 'Bowled somebody over', hint: 'Watch where you run. Or do not.', note: 'They are fine. They said so themselves.' },
 ];
 
 const LOOK_EVERY = 0.25, FAR = 100, DRIVEN = 200, AWAY = 30, BACK = 4; // s; m on a bike, m in a car, m from where it stood (to and fro in its bay is no drive), m from there again
@@ -55,6 +57,7 @@ export function createFirsts({ passport, systems }) {
       const foot = !p.rideState && !p.flying && !ride?.on && !inside;
 
       if (p.flying) { if (open('air')) give('air'); }
+      const F = ctx.falls; if (F) { if (F.fell && open('tumble')) give('tumble'); if (F.bowled && open('skittle')) give('skittle'); } // (src/falls.js counts)
       if (ride?.on && ride.seated && open('seat')) give('seat');
 
       // on a bike

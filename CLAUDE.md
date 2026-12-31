@@ -9,7 +9,7 @@ engine, no other dependencies.
     npm run dev          start the game (vite)
     npm run build        production build
     npm test             world, cover, sports, loading, pace, surface (kerbs), low ground, tree heights, rooms, river, levels, water, collision, border,
-                         insides, people inside, doors, occlusion, transit, riding the trolley, road network, driving, the view from above, people (3 seeds), traffic, street records,
+                         insides, people inside, doors, occlusion, transit, riding the trolley, road network, driving, falling over, the view from above, people (3 seeds), traffic, street records,
                          lanes and flow, robot (quick); about 7 minutes
     npm run robot        the robot player: walks, runs and rides everywhere, writes docs/streets/robot-report.md
 
@@ -165,6 +165,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Through the player's own eyes (V): on foot, on the bike, in the air, in rooms, trolley and car | `eyeCamera`, `EYES_*` in `src/player.js`, `own`, `eyeAt` in `src/character.js` (the head is left out of the picture, not of the shadow), a car's instruments `vehDial` in `src/vehicle-paint.js`; remembered as `busimulator.eyes`. Test: `node tools/test_eyes.mjs` |
 | The player drives a car (E beside a parked one) | `docs/driving.md`; `src/driving.js`; motor, gears, brakes, grip by kind: `src/car-pace.js` (the sound plays the same motor; `node tools/test_car_pace.mjs`); seat, wheel, doors, getting in: `cab` in `src/vehicle-bodies.js`, `poseDrive`, `poseEnter` in `src/character.js` (`node tools/test_car_seat.mjs`, `tools/test_car_doors.mjs`); the horn (H): `src/horns.js`; `boxDepth` in `src/collision.js`, `driven` in `src/traffic.js`, `env.own` in `src/traffic-sim.js`, `IN.car` in `src/life-core.js`. Test: `node --expose-gc tools/test_driving.mjs` |
 | Sound: music, wind, steps, doors, cars, everything | `docs/sound.md` (with a row for each thing, and why something is silent). All made by us: `tools/make_sounds.mjs`, `tools/sound/`. `src/sound.js` looks at what the others show and makes the sound of it; tables `src/sound-rules.js`, voices `src/sound-engine.js`, music `src/sound-music.js` + `src/music-score.js`, the gusts `src/wind.js`, footsteps `src/footsteps.js`, sliders and X `src/sound-settings.js`. What cannot be seen from outside: `cue()` of `src/sound-cue.js`, or `ctx.sound?.play(name, x, y, z)`. A new happening, errand or door kind needs a line in `sound-rules.js` and a row in `tools/sound/rows.mjs`. Hear them: `/dev/sounds.html`. Test: `node --expose-gc tools/test_sound.mjs` |
+| Falling over: people who are run into, and the player himself | `docs/falls.md`; `src/fall-body.js` (the loose body), `src/falls.js` (`HIT`: at which speed who falls), `fell` in `src/people-sim.js`, `setLive` in `src/crowd.js`. Slapstick: nobody is hurt, everybody gets up. Test: `node --expose-gc tools/test_falls.mjs` |
 | Robot player | `tools/robot.mjs`, `tools/robot/` |
 
 Budgets for a busy street view: about 62 draw calls and 450,000 triangles at the high quality
