@@ -17,7 +17,7 @@
     <script>
       // The game's own address is /play. Whoever comes here with an old link to a place in it (?view=, ?inside=, ?hour= ...) goes on there.
       // Not what chat and social apps hang on to a link (utm_source, fbclid ...): that visitor has come for this page.
-      const known = /^(view|inside|room|floor|at|from|spot|when|out|walk|open|door|lng|lat|x|z|yaw|pitch|eye|alt|hour|day|dayrate|t|seed|quality|pixels|fps|steady|shadows|occlusion|worker|beyond|interiors|insiders|wet|fog|snow|bench|debug|stats)$/;
+      const known = /^(view|inside|room|floor|at|from|spot|when|out|walk|open|door|lng|lat|x|z|yaw|pitch|eye|alt|hour|day|dayrate|t|seed|quality|pixels|fps|steady|shadows|occlusion|worker|beyond|interiors|insiders|wet|fog|rain|snow|bench|debug|stats)$/;
       if ([...new URLSearchParams(location.search).keys()].some((k) => known.test(k))) location.replace('/play' + location.search + location.hash);
     </script>
     <link rel="icon" href="/favicon.ico" sizes="32x32" />

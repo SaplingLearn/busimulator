@@ -67,7 +67,8 @@ export const ROWS = [
   ['Outdoors', 'The river', 'within 75 m of a bank', 'river', S, "goes('river'"],
   ['Outdoors', 'The fountain at 640 Commonwealth Avenue', '', 'fountain', S, "goes('fountain'"],
   ['Outdoors', 'Wet ground', 'tyres; the music gets its drops', 'tyre_wet', R, "wet > 0.3 ? 'tyre_wet'"],
-  ['Outdoors', 'Rain, thunder', '', '', 'src/weather.js', 'wet', 'the game has wet ground and mist but no rain that falls'],
+  ['Outdoors', 'Rain', 'while the evening shower falls; duller under a roof, in a car, in a trolley; far off in a room; none by snow', 'rain', S, "E.want('rain'"],
+  ['Outdoors', 'Thunder', '', '', 'src/weather.js', 'RAIN', 'the shower is a light one, out of a sky with the sun in it'],
   ['Outdoors', 'Mist', 'the music gets duller', '', 'src/music-score.js', 'mist'],
   ['Outdoors', 'Boats, bridges, flags, banners', '', '', 'src/streets/water-life.js', 'export', 'farther than one hears, or in the wind anyway'],
   ['Outdoors', 'Lamps, lit windows, the sign over Kenmore', '', '', 'src/roof-sign.js', 'export', 'their hum would be under the street\'s noise'],
@@ -125,6 +126,6 @@ export const ROWS = [
 ];
 /** Every system of the game's loop, and the areas above that speak for it (or why it is silent). */
 export const SYSTEMS = {
-  interiors: 'Doors', signals: 'Traffic', ride: 'Trolley', traffic: 'Traffic', errands: 'Errands', encounters: 'Encounters', happenings: 'Happenings', people: 'People', birds: 'Animals', drift: 'Outdoors', riverBridges: 'Outdoors', roofSign: 'Outdoors', sound: 'Music', parkedBikes: 'Bicycle', forest: 'Outdoors', treesLandscape: 'Outdoors', cityLights: 'Outdoors',
+  interiors: 'Doors', signals: 'Traffic', ride: 'Trolley', traffic: 'Traffic', errands: 'Errands', encounters: 'Encounters', happenings: 'Happenings', people: 'People', birds: 'Animals', drift: 'Outdoors', fall: 'Outdoors', riverBridges: 'Outdoors', roofSign: 'Outdoors', sound: 'Music', parkedBikes: 'Bicycle', forest: 'Outdoors', treesLandscape: 'Outdoors', cityLights: 'Outdoors',
   markings: '-paint on the road', streetFurniture: '-stands still', streets: '-stands still', props: '-stands still', planting: '-stands still', beyond: '-nobody gets there; its traffic is Traffic',
 };

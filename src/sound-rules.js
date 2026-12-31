@@ -21,7 +21,7 @@ export const pause = (mean, random = Math.random) => mean * clamp(-Math.log(1 - 
 /** The same from the least and the usual most of a table; both alike: exactly so (a clock). */
 export const gap = (lo, hi, random = Math.random) => (lo === hi ? lo : lo + pause((hi - lo) * 0.6, random));
 /** Noises that go on: after some seconds they melt into another part of themselves, so that no two stretches are the same (src/sound-engine.js). What has a beat of its own, an engine or a tune, is left as it is. */
-export const MELTS = new Set(['air', 'leaves', 'river', 'fountain', 'crickets', 'tyre_dry', 'tyre_wet', 'tyre_brick', 'tyre_grass', 'car_skid', 'bike_tyre', 'bike_brick', 'bike_chain', 'wind_fly', 'wind_fast', 'room_quiet', 'room_air', 'pool', 'fire', 'crowd', 'claps', 'skates']);
+export const MELTS = new Set(['air', 'leaves', 'rain', 'river', 'fountain', 'crickets', 'tyre_dry', 'tyre_wet', 'tyre_brick', 'tyre_grass', 'car_skid', 'bike_tyre', 'bike_brick', 'bike_chain', 'wind_fly', 'wind_fast', 'room_quiet', 'room_air', 'pool', 'fire', 'crowd', 'claps', 'skates']);
 
 // ---- what is remembered ------------------------------------------------------------------------------------------------------
 export const KEY = 'busimulator.sound', DEFAULT = { music: 0.35, effects: 0.6, mute: false };
@@ -159,6 +159,9 @@ export const WORDS = {
 // ---- outdoors --------------------------------------------------------------------------------------------------------------------
 /** The wind in the ears: on a calm day next to nothing, more over water, on roofs and high up. blow: createWind(). up: m above the ground. */
 export const breeze = (blow, up, overWater, byRiver) => (0.002 + 0.065 * blow) * (1 + 0.9 * smooth(3, 30, up) + 0.8 * overWater + 0.45 * byRiver);
+/** The shower: how loud, and how dull (Hz). where: 'open', 'roof' (a canopy, a shelter), 'car', 'tram', 'room'; ajar 0..1: a door stands open; up: m above the ground. Snow makes none. */
+export const RAIN = { open: [1, 9000], roof: [0.8, 2400], car: [0.55, 1100], tram: [0.35, 900], room: [0.14, 480] };
+export function shower(falls, where, ajar, up, out) { const [g, dull] = RAIN[where], a = where === 'room' ? ajar : 0; out.gain = 0.07 * falls * (g + 0.3 * a) * (1 - 0.75 * smooth(25, 110, up)); out.dull = dull + 1600 * a; return out; }
 /** How windy it is by the weather, 0..1: a wet night a little, a clear day not at all. */
 export const windy = (wet) => 0.5 * smooth(0.5, 1, wet);
 /**
