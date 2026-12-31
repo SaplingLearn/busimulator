@@ -203,6 +203,22 @@ await fill('after a jump to the plaza');
   check(out.hit >= 0 && (Math.abs(dx * s + dz * q) > half + 0.3 || Math.abs(dx * q - dz * s) > c.wid[i] / 2 + 0.3), 'the player is moved out of a car where it is shown');
 }
 
+// ---- somebody knocked over (src/falls.js): the simulation hears of it, he lies where the fall ended, and goes on --------
+{
+  const p = life.people, c = life.cars, hyp = Math.hypot; for (let k = 0; k < 60; k++) await picture(1 / 60);
+  let i = -1; for (let k = 0; k < p.N && i < 0; k++) if (p.state[k] === 1 && p.speed[k] > 0.8 && hyp(p.x[k] - ctx.focus.x, p.z[k] - ctx.focus.z) < 60) i = k; // walks
+  const who = p.look[i], x = p.x[i] + 1, z = p.z[i]; p.fell(i, who, x, z, 1, 2); let off = 0, on = 0; for (let k = 0; k < 110; k++) { await picture(1 / 60); if (k > 20) off = Math.max(off, hyp(p.x[i] - x, p.z[i] - z)); }
+  for (let k = 0; k < 480 && p.look[i] === who && p.state[i]; k++) { await picture(1 / 60); on = Math.max(on, hyp(p.x[i] - x, p.z[i] - z)); if (on > 1.5) break; }
+  check(i >= 0 && off < 0.05 && on > 1.5, 'who has been knocked over lies there and walks on afterwards', `${off.toFixed(2)} m off, then ${on.toFixed(1)} m on`);
+  const b = Array.from(p.bAlive).findIndex((v, k) => v && p.bv[k] > 1.5); let lay = null; if (b >= 0) { p.fell(p.N + b, 0, 0, 0, 0, 2); for (let k = 0; k < 90; k++) { await picture(1 / 60); if (k === 45) lay = [p.bx[b], p.bz[b]]; } }
+  check(b >= 0 && hyp(p.bx[b] - lay[0], p.bz[b] - lay[1]) < 0.05, 'and a cyclist');
+  // on a lane, 25 m before a car: it waits, then drives on
+  let q = -1, d = 1e9; for (let k = 0; k < c.count; k++) { const j = c.act[k], e = hyp(c.x[j] - ctx.focus.x, c.z[j] - ctx.focus.z); if (c.speed[j] > 6 && c.type[j] !== ARTIC && net.lanes[c.lane[j]].layer > DEEP && net.lanes[c.lane[j]].length - c.s?.[j] !== 0 && e < d) { d = e; q = j; } }
+  const id = c.serial[q], h = c.heading[q], fx = c.x[q] - Math.sin(h) * 25, fz = c.z[q] - Math.cos(h) * 25; let j = -1; for (let k = 0; k < p.N && j < 0; k++) if (k !== i && p.state[k] === 1 && p.speed[k] > 0.8) j = k;
+  p.fell(j, p.look[j], fx, fz, 0, 5); let near = 99; for (let k = 0; k < 280 && c.serial[q] === id; k++) { await picture(1 / 60); const dx = fx - c.x[q], dz = fz - c.z[q], s = Math.sin(c.heading[q]), t = Math.cos(c.heading[q]); if (Math.abs(dx * t - dz * s) < c.wid[q] / 2) near = Math.min(near, Math.abs(dx * s + dz * t) - c.len[q] / 2); }
+  check(near > 0, 'a car waits for who lies before it', near === 99 ? 'it went another way' : `${near.toFixed(1)} m before him`);
+}
+
 // ---- how many: said for the first time when the streets are full already ------------------------------------------
 {
   const p = life.people, fills = life.fills, sent = []; const postMessage = port.postMessage;
