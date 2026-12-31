@@ -13,6 +13,8 @@ import { TITLES } from './passport.js';
 import { WEEK } from './clock.js';
 
 export const PAGES = [{ id: 'you', name: 'You' }, { id: 'places', name: 'Places' }, { id: 'found', name: 'Found' }, { id: 'today', name: 'Today' }, { id: 'wear', name: 'Wear' }];
+/** What a hint says about keys is left out where fingers play (src/touch.js). */
+const inHand = (hint) => (globalThis.document?.body?.classList.contains('touch') ? hint.replace(/ (?:Arrow keys, then )?E\.$/, '').replace('Shift helps.', 'Push the stick all the way.') : hint);
 /** The groups of "Found": the kind of mark, and what it is called. pic: they have pictures, the others are lines. */
 export const GROUPS = [
   { id: 'encounter', name: 'Met', say: 'Met on the way', pic: true }, { id: 'gift', name: 'Given', say: 'Given to you', pic: true }, { id: 'event', name: 'Seen', say: 'You were there' },
@@ -88,13 +90,13 @@ export function createPages({ passport, wardrobe, records = null, today = null, 
       const g = GROUPS.find((q) => q.id === group) ?? GROUPS[0];
       return { title: 'Found', group: g, groups: GROUPS.map((q) => ({ id: q.id, name: q.name, ...count(q.id) })), items: lists[g.id].map((e) => {
         const have = has(g.id, e.id), open = g.id === 'errand' && !have && passport.isMet('errand', e.id); // (asked for, and not done yet)
-        return { id: e.id, have, open, name: have || open || !e.secretly && g.id !== 'encounter' && g.id !== 'gift' ? e.name : 'Not yet', text: have ? e.note : open ? passport.isMet('errand', e.id) && errands.find((q) => q.id === e.id)?.blurb || e.hint : e.hint, when: have ? dateOf(passport.when(g.id, e.id)) : '', line: have || open ? e.name : g.id === 'first' ? e.name : e.hint, svg: e.svg ?? '', gift: e.gift ?? null };
+        return { id: e.id, have, open, name: have || open || !e.secretly && g.id !== 'encounter' && g.id !== 'gift' ? e.name : 'Not yet', text: have ? e.note : open ? passport.isMet('errand', e.id) && errands.find((q) => q.id === e.id)?.blurb || inHand(e.hint) : inHand(e.hint), when: have ? dateOf(passport.when(g.id, e.id)) : '', line: have || open ? e.name : g.id === 'first' ? e.name : inHand(e.hint), svg: e.svg ?? '', gift: e.gift ?? null };
       }) };
     },
     today() {
       const day = (((today?.day ?? clock?.day ?? 0) % 7) + 7) % 7, goals = today?.goals ?? [], left = goals.filter((g) => !g.done).length;
       return {
-        title: DAYS[day].name, time: clockOf(clock?.hours ?? 0), goals: goals.map((g) => ({ id: g.id, text: g.text, hint: g.hint, done: !!g.done, part: g.done ? 1 : g.part ?? 0 })),
+        title: DAYS[day].name, time: clockOf(clock?.hours ?? 0), goals: goals.map((g) => ({ id: g.id, text: g.text, hint: g.hint && inHand(g.hint), done: !!g.done, part: g.done ? 1 : g.part ?? 0 })),
         ticket: !goals.length ? '' : left ? `${upper(NUMBERS[left])} more for today's ticket` : DAYS[day].note, whole: !!goals.length && !left,
         week: DAYS.map((d, i) => ({ id: d.id, name: d.name, short: d.name.slice(0, 2), have: has('day', d.id), today: i === day })).sort((a, b) => (DAYS.findIndex((d) => d.id === a.id) + 6) % 7 - (DAYS.findIndex((d) => d.id === b.id) + 6) % 7), // (a week begins on Monday)
         board: (today?.board() ?? []).filter((r) => r.state !== 'over').map((r) => ({ id: r.id, title: r.title, now: r.state === 'now', when: r.always ? 'all day' : r.state === 'now' ? `until ${clockOf(r.to)}` : `from ${clockOf(r.from)}`, seen: has('event', r.id) })),

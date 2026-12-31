@@ -1,0 +1,15 @@
+/* The first steps (src/first-steps.js): one line on the picture, in the look of docs/ui.md, where the hint for E stands; above it while there is one (.up). .did: it has been done, and goes. */
+#steps { position: fixed; left: 0; right: 0; bottom: 2.6em; display: grid; justify-items: center; pointer-events: none; font: 500 var(--ui-em)/1.35 var(--ui-font); color: var(--ui-ink); }
+#steps[hidden], #steps [hidden] { display: none; } #steps.up { bottom: 5.6em; }
+#steps p { display: flex; align-items: center; gap: .7em; box-sizing: border-box; max-width: calc(100% - 24px); margin: 0; padding: .5em 1.2em; background: var(--ui-sheet); border-radius: var(--ui-round); animation: steps-in var(--ui-time) var(--ui-ease) backwards; transition: opacity .3s var(--ui-ease) .15s; } @keyframes steps-in { from { opacity: 0; translate: 0 .4em; } }
+#steps i { flex: none; width: .8em; height: 1em; background: var(--ui-leaf); clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); }
+#steps b { flex: none; min-width: 2.6em; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+#steps kbd { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 2em; margin-right: .25em; padding: .28em .6em; font: inherit; font-size: .82em; font-weight: 700; line-height: 1.15; background: var(--ui-soft); border-radius: var(--ui-round-in); transition: background var(--ui-time), color var(--ui-time); }
+#steps.did p { opacity: 0; } #steps.did kbd { color: var(--ui-play-ink); background: var(--ui-leaf); }
+
+/* with fingers: where words stand there (#say in src/touch.css), between the thumbs, or above them where the picture is held upright. The hint is a button then, so it is only lifted
+   above words that are none (.line). The ring it speaks of is lit. */
+body.touch #steps { --foot: calc(max(16px, env(safe-area-inset-bottom)) + 26px); left: 24vw; right: max(34vw, 24em); bottom: var(--foot); } body.touch #steps p { text-align: center; }
+@media (max-aspect-ratio: 1/1) { body.touch #steps { --foot: calc(max(16px, env(safe-area-inset-bottom)) + 178px); left: 12px; right: 12px; } }
+body.touch:has(#touch .line:not([hidden])) #steps { bottom: calc(var(--foot) + 3.2em); }
+body.touch:has(#steps[data-step="walk"]:not([hidden], .did)) #touch .ring { opacity: 1; box-shadow: inset 0 0 0 3px #fff; }

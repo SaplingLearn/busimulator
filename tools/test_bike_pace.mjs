@@ -125,6 +125,23 @@ for (const name of ['city', 'share', 'road', 'electric', 'delivery']) {
   check(was > near && was < near * 1.35 && jump < 0.05 && camera.fov === fov, 'the camera falls back a little, never at a jump', `${f1(near)} -> ${f1(was)} m, at most ${(jump * 100).toFixed(1)} cm a picture`);
   tap('KeyE'); let t = 0; for (; p.speed > 0 && t < 5; t += DT) p.update(DT); check(t < 2.2, 'E stops it', `${f1(t)} s`);
 }
+{ // a thumb instead of the keys (src/touch.js): up pedals, sideways steers and in between too, back brakes
+  const push = (x, y, hard = false) => p.steer({ x, y, run: hard }), deg = () => p.yaw * 57.3;
+  run(4); mount(BIKE_KIND.city); push(0.12, 0.99); run(20); check(Math.abs(p.speed - BIKE_PACES.city.cruise) < 0.12 && Math.abs(pos.x) < 0.01, 'a thumb pushed up, not quite straight, rides straight on', `${f1(p.speed)} m/s`);
+  { const w = p.yaw; push(-0.3, 0.95); run(1.5); const little = wrap(p.yaw - w), v = p.yaw; push(-1, 0.05); run(1.5); const much = wrap(p.yaw - v); check(little > 0.05 && much > little * 1.8 && p.speed > 2, 'a little to the left turns a little, all the way a lot, and it goes on rolling', `${(little * 57.3).toFixed(0)} and ${(much * 57.3).toFixed(0)} degrees`); }
+  push(0, 1); run(6); { const w = deg(); push(0.2, -0.98); run(6); const back = p.speed; push(0, 0); run(2); check(back > 0.8 && back < 1.3 && p.speed < 0.05 && Math.abs(deg() - w) < 40, 'back brakes and rolls it back, let go it stands', `${f1(back)} m/s`); }
+  push(0, 1, true); { let top = 0; run(12, () => { top = Math.max(top, p.speed); }); check(top > BIKE_SPEED + 1.5, 'past the ring: as hard as with Shift', `${f1(top)} m/s`); }
+  const [X, GAP] = SLALOM[0]; let best = -9;
+  for (const [lead, gain, wide] of HANDS) {
+    p.steer(null); p.teleport(X + 1, 30, 0); let least = 9;
+    for (let t = 0; t < 40 && pos.z > -20 - (POSTS - 1) * GAP - 3; t += DT) {
+      const s = (-20 - pos.z + p.speed * lead) / GAP, want = X + (s < -0.5 ? 0.8 : wide * Math.cos(Math.PI * s)), off = wrap(clamp((pos.x - want) * gain, -0.7, 0.7) - p.yaw), x = clamp(-off * 3, -1, 1), z = pos.z; push(x, Math.sqrt(1 - x * x)); p.update(DT);
+      for (let q = 0; q < POSTS; q++) { const pz = -20 - q * GAP; if (z > pz && pos.z <= pz) least = Math.min(least, (pos.x - X) * (q & 1 ? -1 : 1)); }
+    }
+    best = Math.max(best, least);
+  }
+  check(best > 0.5, 'slalom with a thumb', `${best.toFixed(2)} m past them at the nearest`); p.steer(null); tap('KeyE'); run(4);
+}
 { // in the air: W flies where one looks
   on.blur({}); run(4); check(!p.riding, 'off the bike'); p.canFly = true; doc.pointerLockElement = canvas; const look = (px) => { for (let i = 0; i < 5; i++) on.mousemove({ movementX: 0, movementY: px / 5 }); }; let y = 0, z = 0;
   p.teleport(0, 0, 0); run(1); tap('KeyF'); key('keydown', 'Space'); run(4); key('keyup', 'Space'); run(1); y = pos.y; key('keydown', 'KeyW'); run(3); check(p.flying && Math.abs(pos.y - y) < 0.1 && pos.z < -20, 'flying, the usual view: level', `${(pos.y - y).toFixed(2)} m up over ${(-pos.z).toFixed(0)} m`);

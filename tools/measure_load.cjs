@@ -69,6 +69,7 @@ function send(res, body) {
   setTimeout(() => { line.open.push({ res, body, at: 0 }); line.last ??= performance.now(); line.timer ??= setInterval(pump, 4); }, line.link.rtt);
 }
 function pump() {
+  if (!line.link) { for (const r of line.open.splice(0)) r.res.destroy(); clearInterval(line.timer); line.timer = line.last = null; return; } // the page is closed, with files still on their way (src/close-later.js)
   const now = performance.now();
   let room = ((now - line.last) / 1000) * (line.link.down / 8) + (line.rest ?? 0);
   line.last = now;

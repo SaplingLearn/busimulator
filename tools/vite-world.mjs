@@ -1,11 +1,11 @@
-// Vite plugin: world/<key>/*, baked by tools/bake_world.mjs, for the dev server and the build; and before a
+// Vite plugin: world/*, baked by tools/bake_world.mjs, for the dev server and the build; and before a
 // build the street's close tier, when it does not fit the sources (tools/record-inputs.mjs).
 //
 // The key is a hash of everything the bake depends on: every file of public/ it read or missed, and
 // every module it ran (it is noted while it runs, in inputs.json: there is no list to keep). The result
 // is kept in node_modules/.cache/world/<key>. Before it is used all of that is hashed again: if a
-// single byte differs the bake runs anew, so a stale one can never be built or served. The key is
-// also part of the address, so a browser's cache cannot bring an old one back either.
+// single byte differs the bake runs anew, so a stale one can never be built or served. The key stays here: in the
+// built game each file is called after a hash of its own bytes (src/world-files.js), so most changes of the source rename none.
 import { execFile, execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -20,7 +20,7 @@ const CACHE = path.join(ROOT, 'node_modules/.cache/world'); // may be shared by 
 const KEEP_DAYS = 3;
 
 /**
- * What `make` says of a file's bytes (null: missing), made again only when the file is another: a page asks for five packs, each
+ * What `make` says of a file's bytes (null: missing), made again only when the file is another: a page asks for ten files, each
  * is looked for among all the bakes that are kept, and to read and hash 35 MB each time held the server up for 5 s.
  */
 const notes = new Map();
@@ -101,23 +101,27 @@ function bakeStreets() {
   execFileSync(process.execPath, ['--import', path.join(ROOT, 'tools/record-inputs.mjs'), path.join(ROOT, 'tools/bake_streets.mjs')], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
 }
 
+const shortHash = (bytes) => crypto.createHash('sha1').update(bytes).digest('hex').slice(0, 10);
+/** { 'first.bin': 'first.<hash>.bin' }: what the files of a bake are called in the built game (src/world-files.js). */
+export const worldNames = (dir) => Object.fromEntries(fs.readdirSync(dir).filter((f) => f !== 'inputs.json').sort().map((f) => [f, withHash(f, shortHash(fs.readFileSync(path.join(dir, f))))]));
+
 /** { 'models/a.bin': hash } of what src/file-names.js finds under another name in the built game. */
 function fileNames() {
   const names = {}, all = (d) => fs.readdirSync(path.join(ROOT, 'public', d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? all(`${d}/${e.name}`) : [`${d}/${e.name}`]));
-  for (const f of ['models', 'data', 'interiors'].flatMap(all).sort()) names[f] = crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT, 'public', f))).digest('hex').slice(0, 10);
+  for (const f of ['models', 'data', 'interiors'].flatMap(all).sort()) names[f] = shortHash(fs.readFileSync(path.join(ROOT, 'public', f)));
   return names;
 }
 
 export default function world() {
-  let dir = null, names = {}, out = null;
+  let dir = null, names = {}, world = {}, out = null;
   return {
     name: 'world',
     async config(_, { command }) {
       if (command !== 'build') return undefined;
       bakeStreets();
       dir = await baked();
-      names = fileNames();
-      return { define: { __WORLD_KEY__: JSON.stringify(path.basename(dir)), __FILE_NAMES__: JSON.stringify(names) } };
+      names = fileNames(); world = worldNames(dir);
+      return { define: { __WORLD_FILES__: JSON.stringify(world), __FILE_NAMES__: JSON.stringify(names) } };
     },
     configResolved(c) { out = path.resolve(c.root, c.build.outDir); },
     closeBundle() { // (public/ has been copied by now)
@@ -144,7 +148,7 @@ export default function world() {
     },
     generateBundle() {
       if (fresh() !== dir) this.error('the world was baked from files that have changed since: build again');
-      for (const f of fs.readdirSync(dir)) if (f !== 'inputs.json') this.emitFile({ type: 'asset', fileName: `world/${path.basename(dir)}/${f}`, source: fs.readFileSync(path.join(dir, f)) });
+      for (const [f, name] of Object.entries(world)) this.emitFile({ type: 'asset', fileName: `world/${name}`, source: fs.readFileSync(path.join(dir, f)) });
     },
   };
 }

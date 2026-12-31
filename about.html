@@ -20,7 +20,7 @@
     <link rel="preload" href="/fonts/overpass.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/front/ride.webp" as="image" type="image/webp" />
     <style>
-      /* The front page: the signs of a tram stop, as in the start menu (play.html), and under them the whole line, stop by stop, from morning to night. */
+      /* The page about the game: the signs of a tram stop, as in the start menu (play.html), and under them the whole line, stop by stop, from morning to night. */
       @font-face { font-family: Overpass; src: url(/fonts/overpass.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
       :root { --ink: #17251f; --green: #1d6b45; --deep: #143d2b; --pale: #dfe8e2; --go: #f3c33c; --side: clamp(20px, 4.2vw, 72px); --rail: clamp(104px, 10vw, 168px); color-scheme: light; scroll-behavior: smooth; }
       * { box-sizing: border-box; }
@@ -119,7 +119,7 @@
       </div>
       <div class="band"><p>Walk the campus, from Packard's Corner to Kenmore Square</p><a class="play" href="/play">Play</a></div>
       <nav aria-label="Stops along the line"><div><a href="#packards" style="--x:0"><i></i><span>Packard's Corner</span></a><a href="#babcock" style="--x:0.169"><i></i><span>Babcock Street</span></a><a href="#amory" style="--x:0.338"><i></i><span>Amory Street</span></a><a href="#bu-central" style="--x:0.553"><i></i><span>BU Central</span></a><a href="#bu-east" style="--x:0.686"><i></i><span>BU East</span></a><a href="#blandford" style="--x:0.83"><i></i><span>Blandford Street</span></a><a href="#kenmore" style="--x:1"><i></i><span>Kenmore</span></a><svg viewBox="0 0 92 34" aria-hidden="true"><use href="#tram" /></svg></div></nav>
-      <p id="keys">To play you need a computer with a keyboard.</p>
+      <p id="keys">On a phone one thumb walks and the other looks around.</p>
     </header>
     <main>
       <div id="line">
@@ -127,43 +127,43 @@
         <section id="packards" aria-labelledby="packards-name">
           <div class="stop" aria-hidden="true"><i></i><span>7:30 am</span></div>
           <img src="/front/packards.webp" srcset="/front/packards-small.webp 960w, /front/packards.webp 1920w" sizes="(max-width: 700px) 100vw, 92vw" width="1920" height="1080" alt="A tram taking the bend at Packard's Corner in the early light" loading="lazy" />
-          <div class="band"><h2 id="packards-name">Packard's Corner</h2><a href="/play?from=packards&amp;at=morning">Start here</a></div>
+          <div class="band"><h2 id="packards-name">Packard's Corner</h2><a href="/packards">Start here</a></div>
           <div class="about"><p>The west end of the map. The avenue bends here, and the trams bend with it, a few feet from the cars.</p><div class="stamps" data-stamps="bend turf"></div></div>
         </section>
         <section id="babcock" aria-labelledby="babcock-name">
           <div class="stop" aria-hidden="true"><i></i><span>10:00 am</span></div>
           <img src="/front/babcock.webp" srcset="/front/babcock-small.webp 960w, /front/babcock.webp 1920w" sizes="(max-width: 700px) 100vw, 92vw" width="1920" height="1080" alt="Babcock Street in the morning, with the two tall dormitories" loading="lazy" />
-          <div class="band"><h2 id="babcock-name">Babcock Street</h2><a href="/play?from=babcock&amp;at=morning">Start here</a></div>
+          <div class="band"><h2 id="babcock-name">Babcock Street</h2><a href="/babcock">Start here</a></div>
           <div class="about"><p>The arena, the running track, and two tall dormitories whose shadows reach the other side of the street.</p><div class="stamps" data-stamps="track highrise passer arena"></div></div>
         </section>
         <section id="amory" aria-labelledby="amory-name">
           <div class="stop" aria-hidden="true"><i></i><span>noon</span></div>
           <img src="/front/amory.webp" srcset="/front/amory-small.webp 960w, /front/amory.webp 1920w" sizes="(max-width: 700px) 100vw, 92vw" width="1920" height="1080" alt="The old car showrooms on the avenue at noon" loading="lazy" />
-          <div class="band"><h2 id="amory-name">Amory Street</h2><a href="/play?from=amory&amp;at=midday">Start here</a></div>
+          <div class="band"><h2 id="amory-name">Amory Street</h2><a href="/amory">Start here</a></div>
           <div class="about"><p>Car showrooms from a hundred years ago, now full of paint and pianos. The bridge is a short walk on, with the boathouse below it.</p><div class="stamps" data-stamps="court columns theatre boathouse"></div></div>
         </section>
         <section id="bu-central" aria-labelledby="bu-central-name">
           <div class="stop" aria-hidden="true"><i></i><span>2:30 pm</span></div>
           <img src="/front/bu-central.webp" srcset="/front/bu-central-small.webp 960w, /front/bu-central.webp 1920w" sizes="(max-width: 700px) 100vw, 92vw" width="1920" height="1080" alt="The chapel and its plaza in the afternoon, with students at the tables" loading="lazy" />
-          <div class="band"><h2 id="bu-central-name">BU Central</h2><a href="/play?from=bu-central&amp;at=midday">Start here</a></div>
+          <div class="band"><h2 id="bu-central-name">BU Central</h2><a href="/bu-central">Start here</a></div>
           <div class="about"><p>The chapel, its plaza, and the arcades you can walk through. Behind them a lawn runs down to the river.</p><div class="stamps" data-stamps="chapel doves lawn lawtower"></div></div>
         </section>
         <section id="bu-east" aria-labelledby="bu-east-name">
           <div class="stop" aria-hidden="true"><i></i><span>5:30 pm</span></div>
           <img src="/front/bu-east.webp" srcset="/front/bu-east-small.webp 960w, /front/bu-east.webp 1920w" sizes="(max-width: 700px) 100vw, 92vw" width="1920" height="1080" alt="The tower that looks like a stack of books, in low sun" loading="lazy" />
-          <div class="band"><h2 id="bu-east-name">BU East</h2><a href="/play?from=bu-east&amp;at=evening">Start here</a></div>
+          <div class="band"><h2 id="bu-east-name">BU East</h2><a href="/bu-east">Start here</a></div>
           <div class="about"><p>A tower like a stack of books, three dormitory towers across the avenue, and the brick row houses of Bay State Road one street over.</p><div class="stamps" data-stamps="books towers castle globe"></div></div>
         </section>
         <section id="blandford" aria-labelledby="blandford-name">
           <div class="stop" aria-hidden="true"><i></i><span>6:45 pm</span></div>
           <img src="/front/blandford.webp" srcset="/front/blandford-small.webp 960w, /front/blandford.webp 1920w" sizes="(max-width: 700px) 100vw, 92vw" width="1920" height="1080" alt="The river from the landing at sunset" loading="lazy" />
-          <div class="band"><h2 id="blandford-name">Blandford Street</h2><a href="/play?from=blandford&amp;at=evening">Start here</a></div>
+          <div class="band"><h2 id="blandford-name">Blandford Street</h2><a href="/blandford">Start here</a></div>
           <div class="about"><p>The hall with the green dome, an old motor hotel with cars on its first floor, and a float on the river for the sunset.</p><div class="stamps" data-stamps="dome burst landing deck"></div></div>
         </section>
         <section id="kenmore" aria-labelledby="kenmore-name">
           <div class="stop" aria-hidden="true"><i></i><span>10:00 pm</span></div>
           <img src="/front/kenmore.webp" srcset="/front/kenmore-small.webp 960w, /front/kenmore.webp 1920w" sizes="(max-width: 700px) 100vw, 92vw" width="1920" height="1080" alt="Kenmore Square at night, with the lit glass canopy" loading="lazy" />
-          <div class="band"><h2 id="kenmore-name">Kenmore Square</h2><a href="/play?from=kenmore&amp;at=night">Start here</a></div>
+          <div class="band"><h2 id="kenmore-name">Kenmore Square</h2><a href="/kenmore">Start here</a></div>
           <div class="about"><p>The end of the line. Windows are lit, wet streets shine, and everybody waits for the bus under one glass roof.</p><div class="stamps" data-stamps="canopy"></div></div>
         </section>
       </div>
@@ -193,9 +193,9 @@
       <div class="wide" id="need">
         <h2>Before you get on</h2>
         <dl>
-          <div><dt>A computer with a keyboard</dt><dd>You walk with W A S D and look around with the mouse. Phones have no controls yet.</dd></div>
-          <div><dt>A minute the first time</dt><dd>The whole campus is about 62 MB. After that your browser has most of it already.</dd></div>
-          <div><dt>Nothing to install</dt><dd>It runs in the browser, free and without an account. Your passport is kept on your own computer.</dd></div>
+          <div><dt>A computer, a tablet or a phone</dt><dd>With a keyboard you walk with W A S D and look around with the mouse. On a touch screen one thumb walks and the other looks around. It looks best on a computer.</dd></div>
+          <div><dt>A minute the first time</dt><dd>The whole campus is about 55 MB. After that your browser has most of it already.</dd></div>
+          <div><dt>Nothing to install</dt><dd>It runs in the browser, free and without an account. Your passport is kept on your own device.</dd></div>
         </dl>
       </div>
       <a id="end" href="/play">Play<svg viewBox="0 0 92 34" aria-hidden="true"><use href="#tram" /></svg></a>

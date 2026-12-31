@@ -625,13 +625,13 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     for (let n = 0; n < nN; n++) ncItems[fill[cellOf(n)]++] = n;
   }
   /** Walk nodes off the road that one reaches from (x, z) straight on, the nearest first. */
-  function clearNodes(x, z, maxD) {
+  function clearNodes(x, z, maxD, most = 8) {
     const l = [], r = Math.ceil(maxD / NC), ci = Math.floor((x - B.minX) / NC), cj = Math.floor((z - B.minZ) / NC);
     for (let j = Math.max(0, cj - r); j <= Math.min(nch - 1, cj + r); j++) for (let i = Math.max(0, ci - r); i <= Math.min(ncw - 1, ci + r); i++) for (let k = ncStart[j * ncw + i]; k < ncStart[j * ncw + i + 1]; k++) {
       const n = ncItems[k], d = hyp(nX[n] - x, nZ[n] - z);
       if (d < maxD && deg(n) && roadClear(nX[n], nZ[n]) >= 0.5 && !kerbNode[n]) l.push([d, n]);
     }
-    return l.sort((a, b) => a[0] - b[0]).map((e) => e[1]).filter((n) => straightClear(x, z, nX[n], nZ[n])).slice(0, 8);
+    return l.sort((a, b) => a[0] - b[0]).map((e) => e[1]).filter((n) => straightClear(x, z, nX[n], nZ[n])).slice(0, most);
   }
   function nearestClearNode(x, z, maxD = 40, strict = false) {
     let best = -1, bd = maxD;

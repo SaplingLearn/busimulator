@@ -7,7 +7,7 @@
 //                   (Frozen by ?t=<seconds>.)
 //   clock.hours     time of day, 0..24 (10.5 = 10:30). Advances at clock.rate game hours per real
 //                   second. ?hour=<h> starts there AND freezes it (add &dayrate=<game hours per
-//                   real second> to keep it moving).
+//                   real second> to keep it moving). ?when=17:45 starts there and goes on (src/here.js).
 //   clock.day       which day it is, a whole number that grows by one at midnight; day % 7 is the day of the week,
 //                   0 a Sunday (WEEK). A session starts on a weekday, another one tomorrow than today; ?day=<n> says
 //                   which. Pictures (?t=) are taken on a Wednesday. What goes on that day: src/happenings/.
@@ -49,6 +49,9 @@ export function readHour(text) {
   return Number(m[1]) + (m[2] ? Number(m[2]) / 60 : 0);
 }
 
+/** The hour of ?when=, 0 up to 24, or null. */
+export function readWhen(params) { const h = readHour(params.get('when')); return h !== null && h >= 0 && h < 24 ? h : null; }
+
 /**
  * @param {URLSearchParams} params
  * @param {() => number} secondsFn  where the simulation seconds start (src/transit.js transitClock)
@@ -58,9 +61,9 @@ export function createClock(params, secondsFn) {
   const frozen = !!params.get('t') && Number.isFinite(Number(params.get('t')));
   const saidDay = params.has('day') ? Math.floor(Number(params.get('day'))) : NaN;
   const clock = {
-    day: saidDay >= 0 ? saidDay : frozen ? 3 : 1 + (Math.floor(Date.now() / 864e5) % 5),
+    day: saidDay >= 0 && saidDay < 1e6 ? saidDay : frozen ? 3 : 1 + (Math.floor(Date.now() / 864e5) % 5),
     seconds: secondsFn(),
-    hours: ((fixedHour ?? DEFAULT_HOUR) % 24 + 24) % 24,
+    hours: ((fixedHour ?? readWhen(params) ?? DEFAULT_HOUR) % 24 + 24) % 24,
     rate: params.get('dayrate') && Number.isFinite(Number(params.get('dayrate'))) ? Number(params.get('dayrate')) : (fixedHour != null ? 0 : DEFAULT_RATE),
     sunDir: new THREE.Vector3(), moonDir: new THREE.Vector3(),
     sunElevation: 0, night: 0, twilight: 0,

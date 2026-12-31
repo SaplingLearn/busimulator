@@ -1,7 +1,10 @@
 {
-  "what": "University residences, and what may stand open in one. Read by tools/interiors/_residences.py and tools/test_interiors.mjs. Sources and reasons: refs/survey/university-housing.md. house: the rule draws only what is open, hall: a large hall drawn by hand, its own rooms behind shut doors. A: the university's housing pages, B: its list of residential properties of 2022, ?: NOT RESOLVED, counts as a residence.",
+  "what": "University residences, and what may stand open in one. Read by tools/interiors/_residences.py and tools/test_interiors.mjs. Sources and reasons: refs/survey/university-housing.md. open: on every floor, ground: on the ground floor and below, upper: named rooms of one building that may stand open higher up too, whatever its kind (Warren Towers eats on the fourth floor: refs/survey/warren-dining.md); a private name never. house: the rule draws only what is open, hall: a large hall drawn by hand, its own rooms behind shut doors. A: the university's housing pages, B: its list of residential properties of 2022, ?: NOT RESOLVED, counts as a residence.",
   "open": ["vestibule", "entrance", "entrance hall", "hall", "stair hall", "landing", "attic landing", "cellar stairs", "corridor", "passage", "back passage", "lobby", "lift", "games room", "study room", "music room", "laundry", "lounge"],
   "ground": ["common room", "shared kitchen", "parlour", "dining hall", "library", "washroom", "reception", "parcel room", "bicycle room", "bicycles and bins", "gym", "boiler room", "store", "cellar store", "workshop", "archive", "staff kitchen", "crepes", "cookies", "shop kitchen", "shop washroom"],
+  "upper": {
+    "relation/20512578": ["dining hall", "window hall", "skylight hall", "dining entrance", "servery", "upper lobby"]
+  },
   "private": "bed ?room|living room|bathroom|studio|(single|double|triple|large|guest|family|child's|student|student's|resident's|small) room|^(entry|flat|kitchen|study|closet|linen|pantry|box room|drawing room|dining room|garden room|playroom)$",
   "residences": {
     "way/29889456": ["273 Babcock Street", "hall", "A B"],

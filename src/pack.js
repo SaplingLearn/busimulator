@@ -137,13 +137,12 @@ export function* packsOf(bytes) {
 
 export const isPack = (b) => b.length > 8 && b[0] === 0x57 && b[1] === 0x50 && b[2] === 0x4b && b[3] === 0x31;
 
-/** @param {Uint8Array} bytes inflated  @param {(meta: any) => boolean} [wanted] if not: null, and nothing is unpacked
+/** @param {Uint8Array} bytes inflated
  *  @returns {{ meta: any, arrays: Record<string, any> }} */
-export function decodePack(bytes, wanted) {
+export function decodePack(bytes) {
   if (!isPack(bytes)) throw new Error('not a world pack');
   const jl = new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true);
   const { meta, arrays } = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + jl)));
-  if (wanted && !wanted(meta)) return null;
   const out = {};
   let o = 8 + jl;
   for (const { name, type, n, k, how, q, mesh, rows } of arrays) {
@@ -190,11 +189,22 @@ export function decodePack(bytes, wanted) {
   return { meta, arrays: out };
 }
 
-/** Only for the workers: a file of the bake, unpacked. */
-export async function inflated(url) {
-  const res = await fetch(url);
+/** Only for the workers: a file of the bake, unpacked. tell(got, all or 0): so many of its bytes are here, four times a second. */
+export async function inflated(url, { tell = null, ...how } = {}) {
+  const res = await fetch(url, how);
   if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
-  return unpacked(new Uint8Array(await res.arrayBuffer()));
+  if (!tell || !res.body) return unpacked(new Uint8Array(await res.arrayBuffer()));
+  const all = res.headers.get('content-encoding') ? 0 : Number(res.headers.get('content-length')) || 0, parts = []; // (packed on the way: another number)
+  let got = 0, at = 0, said = 0;
+  for (const reader = res.body.getReader(); ;) {
+    const { done, value } = await reader.read(), now = performance.now();
+    if (value) { parts.push(value); got += value.length; }
+    if (done || now - said > 250) { tell(got, all); said = now; }
+    if (done) break;
+  }
+  const whole = new Uint8Array(got);
+  for (const p of parts) { whole.set(p, at); at += p.length; }
+  return unpacked(whole);
 }
 /** Gzipped by the bake; a host that already inflated it hands over the bare file. */
 export async function unpacked(buf) {
