@@ -59,13 +59,13 @@ void main() { vec3 c = vUv.x < -1.5 ? vC * (0.12 + 9.0 * uGoal) : vUv.x < -0.5 ?
     fragmentShader: `varying vec2 vUv; void main() { vec2 q = vUv / 0.1, w = fwidth(q); vec2 d = abs(fract(q) - 0.5) * 2.0; vec2 l = clamp((0.05 + w * 1.2 - d) / max(w * 1.2, 0.001), 0.0, 1.0) * min(vec2(1.0), 0.05 / max(w, 0.001)); gl_FragColor = vec4(vec3(0.02), 0.05 + 0.4 * max(l.x, l.y)); }` }));
   net.name = 'arena-net'; net.matrixAutoUpdate = false; net.frustumCulled = false; net.renderOrder = 3;
 
-  // more light on the ice than the lamps of a quiet day give: what is drawn there already, lifted; red before the goals after one (uGlow, once and slowly: no flicker)
+  // more light on the ice than the lamps of a quiet day give: what is drawn there already, lifted; red before the goals after one (uGlow, once and slowly: no flicker): times (rgb + alpha)
   const ip = [], iu = [], ro = 6.6, wx = 13.68, wy = 30.45, ring = []; for (let q = 0; q < 4; q++) for (let k = 0; k <= 6; k++) { const a = (q + k / 6) * Math.PI / 2, x = Math.cos(a), y = Math.sin(a), sx = q === 0 || q === 3 ? 1 : -1, sy = q < 2 ? 1 : -1; ring.push([sx * (wx - ro) + x * ro, sy * (wy - ro) + y * ro]); }
   for (let k = 0; k < ring.length; k++) { const a = ring[k], b = ring[(k + 1) % ring.length]; ip.push(...P(0, 0, -4.448), ...P(b[0], b[1], -4.448), ...P(a[0], a[1], -4.448)); iu.push(0, 0, ...b, ...a); }
   const ig = new THREE.BufferGeometry(); ig.setAttribute('position', new THREE.Float32BufferAttribute(ip, 3)); ig.setAttribute('uv', new THREE.Float32BufferAttribute(iu, 2));
   const flood = new THREE.Mesh(ig, new THREE.ShaderMaterial({
-    name: 'arena-flood', uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-    vertexShader: 'varying vec2 vR; void main() { vR = uv; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform float uFlood, uGlow; varying vec2 vR; void main() { vec2 d = vec2(vR.x, abs(vR.y) - 27.1); gl_FragColor = vec4(uFlood * mix(vec3(1.0), vec3(1.0, 0.1, 0.08), uGlow * exp(-dot(d, d) / 70.0)), 1.0); }' }));
+    name: 'arena-flood', uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    vertexShader: 'varying vec2 vR; void main() { vR = uv; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform float uFlood, uGlow; varying vec2 vR; void main() { vec2 d = vec2(vR.x, abs(vR.y) - 27.1); float g = uGlow * exp(-dot(d, d) / 90.0); gl_FragColor = vec4(uFlood * mix(vec3(1.0), vec3(1.0, 0.1, 0.08), g) + vec3(0.55 * g, 0.0, 0.0), 1.0 - 0.55 * g); }' }));
   flood.name = 'arena-flood'; flood.matrixAutoUpdate = false; flood.frustumCulled = false; flood.renderOrder = -2;
 
   let last_ = -1; // what is on it

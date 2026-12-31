@@ -16,7 +16,7 @@ import { DONE, FLIGHT, IN, MISSED, OVER, POST, READY, RESULT, RINK, RULE, SAVED,
 export const RINK_AT = { x: -840, z: -252.5, tilt: Math.atan2(0.1456, 0.9894), y: -4.44 }; // the spot in the middle of the ice, how the hall is turned, the ice
 const C = Math.cos(RINK_AT.tilt), S = Math.sin(RINK_AT.tilt), ICE = RINK_AT.y, FEET = ICE + 0.03;
 const START = 16.2, PITCH = 0.36, BOOM = 3.4, BY_THE_BOARDS = 6, BENCH = 5; // m from the middle where one begins; how the view looks down at first (the goal over the head)
-export const HINT = 'hold Space: shoot · let go and it flies: the longer, the higher · E · leave the ice', AGAIN = 'Space · five more shots · E · leave the ice', COME = 'E · five shots on the ice';
+export const HINT = 'hold Space: shoot · longer hold, higher shot · E · leave the ice', AGAIN = 'Space · five more shots · E · leave the ice', COME = 'E · five shots on the ice';
 const WORD = { [IN]: 'In!', [SAVED]: 'Saved', [MISSED]: 'Wide', [OVER]: 'Over the bar', [POST]: 'Off the post' };
 const SOUND = { [IN]: ['goal_horn', 'cheer'], [SAVED]: ['gasp'], [MISSED]: ['sigh'], [OVER]: ['gasp'], [POST]: ['clank', 'gasp'] };
 const END = ['Not one. The goalkeeper is very polite about it.', 'One of five.', 'Two of five.', 'Three of five.', 'Four of five.', 'Five of five!'];
@@ -26,7 +26,7 @@ const worldX = (t, s) => RINK_AT.x + C * t + S * s, worldZ = (t, s) => RINK_AT.z
 
 export function createShootView({ player, ctx = {}, busy = () => false, way = () => null, room = () => '', doc = globalThis.document, win = globalThis }) {
   const game = createShootout((Math.random() * 1e9) | 0), me = { t: 0, s: 0, a: 0 }, back = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, P = [0, 0], Q = [0, 0];
-  let on = false, held = false, near = false, was = READY, swing = 0, faces = 0, best = 0, bye = 0, shown = '', bar = -1, ringX = NaN, ringY = NaN;
+  let on = false, held = false, near = false, was = READY, swing = 0, faces = 0, best = 0, bye = 0, shown = '', bar = -1, ringX = NaN, ringY = NaN, turned = false;
 
   // ---- on the page: the words, five lamps and the bar; the ring where the puck would come to the goal
   let page = null;
@@ -45,6 +45,7 @@ export function createShootView({ player, ctx = {}, busy = () => false, way = ()
     page.root.className = k === RESULT ? (game.last === IN ? 'goal' : 'miss') : k === DONE ? 'done' : ''; page.marks.hidden = bye > 0; page.rail.hidden = k === DONE || bye > 0;
   }
   function measure(eye) {
+    const round = Math.cos(me.a) < -0.2; if (round !== turned) { turned = round; page.root.style.opacity = round ? '0' : ''; } // (who turns round looks at the big board, which says the same)
     const p = game.power; if (p !== bar) { bar = p; page.fill.style.transform = `scaleX(${p.toFixed(3)})`; page.rail.classList.toggle('over', heightOf(p) > RINK.bar - 0.04); }
     // on the line of the goal, as high as the power says
     const c = Math.cos(me.a), far = RINK.goal - game.puck[1], t = game.puck[0] + Math.tan(me.a) * far, there = game.phase === READY && c > 0.15 && far > 0 && Math.abs(t) < 5 && !!eye; let seen = there;
@@ -89,7 +90,7 @@ export function createShootView({ player, ctx = {}, busy = () => false, way = ()
   function end() {
     if (bye > 0 && page) { bye = 0; page.root.hidden = true; }
     if (!on) return; on = false; held = false; game.drop();
-    for (const [what, fn] of LISTEN) win.removeEventListener?.(what, fn, true); if (page) { page.root.hidden = page.ring.hidden = true; }
+    for (const [what, fn] of LISTEN) win.removeEventListener?.(what, fn, true); if (page) { page.root.hidden = page.ring.hidden = true; page.root.style.opacity = ''; turned = false; }
     const p = player.position; toRink(p.x, p.z, P); const still = Math.abs(p.y - FEET) < 1.5 && !inBoards(P, -1);
     player.setIndoors(way()); player.character?.setHold?.(null); // (what they carry along comes back by itself: src/errands/)
     if (still) { const up_ = back.pitch - player.cameraPitch; player.place(back.x, back.y, back.z, back.yaw); player.turn?.(0, up_ / (player.lookSpeed || 1)); }

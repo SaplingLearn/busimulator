@@ -1,7 +1,7 @@
 /* Five shots in the arena (src/arena/shoot-view.js): how the shots went and the bar of the power, near the goal one looks at; the ring where the puck will come
    to the goal. In the one look of docs/ui.md. Nothing of it can be hit. */
-#shots { position: fixed; top: 12px; left: 50%; z-index: 1; width: max-content; min-width: 15em; max-width: calc(100vw - 24px); box-sizing: border-box; padding: .6em 1.2em .75em; translate: -50% 0; color: var(--ui-ink); background: var(--ui-sheet); border-radius: 1.5em; pointer-events: none; font: 500 var(--ui-em)/1.35 var(--ui-font); }
-#shots[hidden], #shots [hidden], #shot-ring[hidden] { display: none; }
+#shots { position: fixed; top: 12px; left: 50%; z-index: 1; width: max-content; min-width: 15em; max-width: calc(100vw - 24px); box-sizing: border-box; padding: .6em 1.2em .75em; translate: -50% 0; color: var(--ui-ink); background: var(--ui-sheet); border-radius: 1.5em; pointer-events: none; font: 500 var(--ui-em)/1.35 var(--ui-font); transition: opacity var(--ui-time); }
+#shots[hidden], #shots [hidden], #shot-ring[hidden] { display: none !important; }
 #shots .top { display: flex; align-items: center; justify-content: space-between; gap: 1.2em; } #shots b { font-weight: 700; }
 #shots .marks { display: flex; flex: none; gap: .4em; }
 #shots .marks i { position: relative; box-sizing: border-box; width: .85em; height: .85em; border: 2px solid var(--ui-faint, rgba(255, 255, 255, .45)); border-radius: 50%; }
