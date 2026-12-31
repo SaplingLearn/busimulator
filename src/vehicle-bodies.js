@@ -459,7 +459,11 @@ function car(spec, L) {
   if (near) {
     // inner skin of the pillars (those of a flat windscreen too), inner door panels, ceiling
     if (door) door.more.push(...hung); else parts.push(...hung);
-    parts.push(...inside(gh.filter((f) => f.v.every((v) => v[4] < 0.9) && f.v.some((v) => v[4] < 0.5 || v[1] < S.hei - 0.14) && (S.van || f.v.every((v) => v[0] > g.w[1] - 0.2) || !f.v.every((v) => v[1] > S.hei - 0.26 && v[2] < -g.ws[1] + 0.16 && Math.abs(v[5]) > Math.abs(v[3])))), T.trim, 0.03));
+    let posts = inside(gh.filter((f) => f.v.every((v) => v[4] < 0.9) && f.v.some((v) => v[4] < 0.5 || v[1] < S.hei - 0.14) && (S.van || f.v.every((v) => v[0] > g.w[1] - 0.2) || !f.v.every((v) => v[1] > S.hei - 0.26 && v[2] < -g.ws[1] + 0.16 && Math.abs(v[5]) > Math.abs(v[3])))), T.trim, 0.03);
+    if (S.van) { // a van's are broad: from the seat one sees only the half next to the windscreen, as if there were a small pane in it (from outside it is whole)
+      const [, a, b] = light, w = (g.bow[0] + g.cor[0][1]) * 0.5; posts = cut(posts, VIEW.side, [[a[0] - 0.02, a[1] + 0.02], [a[0] + w, a[1] + 0.02], [b[0] + w, b[1]], [b[0] - 0.02, b[1]]], null);
+    }
+    parts.push(...posts);
     const zf = -(g.ws[0] - 0.42), zr = -(Math.max(g.rg[0] + 0.3, -hl + 0.35)), x = hw * 0.985 - 0.13, fl = S.gc + (S.floor ?? 0.14), yb = (u) => belt(u) - 0.01;
     const N = 4, P = [[], []]; for (let k = 0; k <= N; k++) { const z = lerp(door ? Math.min(zf, -S.doors[0] - 0.12) : zf, zr, k / N); P[0].push([x, fl, z]); P[1].push([Math.min(x + 0.04, g.w[0] - 0.055), yb(-z), z]); }
     { const wall = grid(P, T.room, () => [-1, 0, 0]); if (door) { const o = door.low.map(([u, y]) => [u, y < S.gc + 0.2 ? fl - 0.05 : y > belt(u) - 0.05 ? y + 0.1 : y]); parts.push(...cut(wall, VIEW.side, o, null, { into: door.card })); } else parts.push(...wall); }
