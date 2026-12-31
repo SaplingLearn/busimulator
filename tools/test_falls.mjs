@@ -35,12 +35,12 @@ console.log('one body');
         if (b.phase !== phase) { phase = b.phase; if (phase === LIES) { rest = t; if (b.pose.root.y > 0.3) high++; } }
         if (b.phase !== FALLS) { const low = lowest(b.pose); if (w === flat && b.phase !== LIES) { sunk = Math.max(sunk, -low); over = Math.max(over, low); } }
         RIG.pose(b.pose); for (const k in LONG) { const [i, j] = k.split(' ').map(Number); stretch = Math.max(stretch, Math.abs(RIG.at[i].distanceTo(RIG.at[j]) - LONG[k])); }
-        if (b.phase === LIES && w === flat && Math.max(RIG.at[BONE.footL].y, RIG.at[BONE.footR].y) > 0.42) feet++;
+        if (b.phase === LIES && w === flat && Math.max(RIG.at[BONE.footL].y, RIG.at[BONE.footR].y) > 0.26 && t > rest + 0.45) feet++;
         const r = b.pose.root, hx = b.x + (r.x * Math.cos(b.h) + r.z * Math.sin(b.h)) * b.scale, hz = b.z + (r.z * Math.cos(b.h) - r.x * Math.sin(b.h)) * b.scale; if (t > 0.2) leap = Math.max(leap, hyp(hx - lx, hz - lz) * 60 / 15, Math.abs(b.y + r.y - lr) * 60 / 15); lx = hx; lz = hz; lr = b.y + r.y; // the hips, m a picture
       }
       slow = Math.max(slow, rest); up = Math.max(up, t); if (!w.free(b.x, b.z, 0.2, 0) || w.rails(b.x, b.z) < 0) inWall++; if (w.boxes.n && Math.abs(b.x - 2.2) < 1.1 && Math.abs(b.z) < 2.5) inWall++;
     }
-    check(finite && stretch < 2e-3 && slow < 4.2 && up < 7.3 && !inWall && high <= N * 0.08 && sunk < 0.025 && over < 0.03 && leap < 1 && feet < N * 0.1, name, `${N} falls, at rest after ${slow.toFixed(1)} s at most, up after ${up.toFixed(1)} s; ${(stretch * 1000).toFixed(1)} mm of a bone; ${inWall} in something; getting up ${(sunk * 1000).toFixed(0)} mm deep, ${(over * 1000).toFixed(0)} mm over the ground; ${feet} pictures with a foot up; ${high} propped up by something`);
+    check(finite && stretch < 2e-3 && slow < 4.2 && up < 7.3 && !inWall && high <= N * 0.08 && sunk < 0.025 && over < 0.03 && leap < 1 && !feet, name, `${N} falls, at rest after ${slow.toFixed(1)} s at most, up after ${up.toFixed(1)} s; ${(stretch * 1000).toFixed(1)} mm of a bone; ${inWall} in something; getting up ${(sunk * 1000).toFixed(0)} mm deep, ${(over * 1000).toFixed(0)} mm over the ground; ${feet} pictures with a foot up; ${high} propped up by something`);
   }
   if (process.argv.includes('--body')) { console.log(bad ? `\n${bad} FAILED` : '\nall good'); process.exit(bad ? 1 : 0); }
 }

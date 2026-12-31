@@ -6,8 +6,8 @@
 //
 // The car is a box. Against what is built it asks collision.boxDepth (walls, trees, posts, railings, the water), against what
 // moves ctx.obstacles, against the ground its height under the wheels and before the bumper. A move is allowed when it brings the
-// box no deeper into anything, so there is always a way back out. Nobody is ever touched: the speed never exceeds what it can be
-// stopped from before the next person, cyclist, animal or thing in its way (`before`).
+// box no deeper into anything, so there is always a way back out. The speed never exceeds what it can be stopped from before the next person, cyclist, animal
+// or thing in its way (`before`), unless W is held and it is fast: then people fall over (src/falls.js, docs/falls.md).
 //
 // src/traffic.js draws it (`driven.mine`, with the other vehicles: no draw call of its own) and keeps the list of parked cars;
 // src/life-core.js tells the two simulations of it. Nothing is allocated from picture to picture.

@@ -255,7 +255,15 @@ export function createFallBody() {
   }
 
   /** He lies: which way round he gets up, and where he will stand. */
+  /** Point j, held up in the air by nothing, swings down about joint i onto the ground; h: the joint before i, whose limb it goes on from when it had folded back. */
+  function sink(h, i, j) {
+    const a = i * 3, c = j * 3, y = gy[j] + RADIUS[j]; if (x[c + 1] < y + 0.09) return;
+    const dx = x[c] - x[a], dy = x[c + 1] - x[a + 1], dz = x[c + 2] - x[a + 2], l2 = dx * dx + dy * dy + dz * dz, hx = x[a] - x[h * 3], hz = x[a + 2] - x[h * 3 + 2], hl = Math.sqrt(hx * hx + hz * hz) || 1, m = Math.sqrt(dx * dx + dz * dz); let ux = dx, uz = dz;
+    if (dx * hx + dz * hz < 0.3 * m * hl || m < 0.05) { ux = hx; uz = hz; } const u = Math.sqrt(ux * ux + uz * uz); if (u < 1e-3) return;
+    const ny = Math.max(y, x[a + 1] - Math.sqrt(l2) * 0.98), k = Math.sqrt(Math.max(0, l2 - (ny - x[a + 1]) ** 2)) / u; x[c] = x[a] + ux * k; x[c + 1] = ny; x[c + 2] = x[a + 2] + uz * k;
+  }
   function settle(world) {
+    soft = 0.18; if (how.lie > 0.4) for (let k = 0; k < 2; k++) { if (x[(AL + k) * 3 + 1] - gy[AL + k] < 0.2) continue; soft = 0.38; if (x[(AL + k) * 3 + 1] > x[(KL + k) * 3 + 1]) sink(SL + k, HL + k, KL + k); sink(HL + k, KL + k, AL + k); } // no foot stays in the air
     for (let k = 0; k < 2; k++) { // a knee that lies the wrong way: to the other side of the line from hip to ankle
       const a = (HL + k) * 3, c = (KL + k) * 3, e = (AL + k) * 3; _a.set(x[3] - x[0], x[4] - x[1], x[5] - x[2]); _b.set(x[c] - x[a], x[c + 1] - x[a + 1], x[c + 2] - x[a + 2]); _c.set(x[e] - x[c], x[e + 1] - x[c + 1], x[e + 2] - x[c + 2]);
       if (_d.crossVectors(_b, _c).dot(_a) <= 0.004) continue; _c.set(x[e] - x[a], x[e + 1] - x[a + 1], x[e + 2] - x[a + 2]); _b.addScaledVector(_c, -_b.dot(_c) / (_c.lengthSq() || 1));
@@ -273,9 +281,9 @@ export function createFallBody() {
   function inBox(B, px, pz) { if (B) for (let k = 0; k < B.n; k++) { const dx = px - B.x[k], dz = pz - B.z[k], n = Math.sin(B.h[k]), c = Math.cos(B.h[k]); if (Math.abs(dx * n + dz * c) < B.hl[k] + 0.25 && Math.abs(dx * c - dz * n) < B.hw[k] + 0.25) return true; } return false; }
 
   /** Lying: over from the last of the fall into the pose he rests in, which is seen from another heading. */
-  let hWas = 0, spun = 0;
+  let hWas = 0, spun = 0, soft = 0.18;
   function lie() {
-    const k = smooth(N[T], 0, 0.18); if (k >= 1) { pose.copy(rest); return; }
+    const k = smooth(N[T], 0, Math.min(how.lie, soft)); if (k >= 1) { pose.copy(rest); return; }
     _q.setFromAxisAngle(_b.set(0, 1, 0), -spun); way.copy(from); way.q[0].premultiply(_q); way.root.applyQuaternion(_q); blendPose(pose, way, rest, k);
   }
   function rise(u) {

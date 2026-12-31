@@ -89,7 +89,7 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
     const v = again ? 0 : c.speed[i]; how.vx = -Math.sin(h) * v; how.vz = -Math.cos(h) * v; how.seed = random(); how.longest = 2.2; how.within = 99; how.lie = 0.4 + random() * 0.6; how.up = 1.35; how.after = random() < 0.8 ? 1 : 0;
     a.at = TUMBLES; a.t = 0; a.sent = 0; a.was = 0; a.spoken = false; a.v = 0; a.x = x; a.y = y; a.z = z; a.h = h;
     if (stagger) a.body.reel(pose, x, y, z, h, c.height(i) / 1.75, how.px, how.pz, STAGGER + 0.15 * random(), how.seed);
-    else { a.body.start(pose, x, y, z, h, c.height(i) / 1.75, how, worldOf(I, a)); if (!again && !I) spill(c.hands?.(i) ?? 0, x, y, z, h, how); }
+    else { a.body.start(pose, x, y, z, h, c.height(i) / 1.75, how, worldOf(I, a)); if (!again && !I) spill(c.hands?.(i) ?? 0, x, y, z, h, how, i); }
     if (crowd === street && i < N + NB) { people.felled[i] = 1; people.fell(i, x, z, h, stagger ? 1.5 : LYING); if (i >= N) people.cyclists.bikes.setAuto(i - N, 0); } if (p) p.folk.on = false;
     return a;
   }
@@ -107,7 +107,7 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
         if (b.phase === SHAKES || (b.phase === RISES && random() < 0.3)) speak(a, FELL, 0.5, 9);
         a.was = b.phase;
       }
-      if (!on) { a.t = 0; if (walker) { people.fell(i, b.x, b.z, b.h, 0); a.at = FADES; } else { a.at = BACK; c.setPose(i, POSE.walk); } }
+      if (!on) { a.t = 0; for (let n = 0; n < MOST; n++) if (D.of[n] === i && c === street) D.f[n * 9 + 8] = Math.min(D.f[n * 9 + 8], 0.4); /* what fell down is in his hands again */ if (walker) { people.fell(i, b.x, b.z, b.h, 0); a.at = FADES; } else { a.at = BACK; c.setPose(i, POSE.walk); } }
     } else if (a.at === BACK) { // to where he belongs, round what stands in between
       const dx = a.bx - a.x, dz = a.bz - a.z, d = hyp(dx, dz), v = Math.min(5, WALK_BACK + Math.max(0, d - 3) * 0.6), W = worldOf(a.I, a); a.v += (v - a.v) * Math.min(1, dt * 5); let to = toward(dx, dz);
       if (d > 0.5 && a.t < 9) for (const k of ROUND) { const q = to + k; if (W.free(a.x - Math.sin(q) * 0.45, a.z - Math.cos(q) * 0.45, 0.2, a.y) || k === ROUND[ROUND.length - 1]) { to = q; break; } }
@@ -157,12 +157,12 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
   }
 
   // ---- what they had in their hands ------------------------------------------------------------------------------------------------
-  const MOST = 14, D = { n: 0, k: new Uint8Array(MOST), f: new Float64Array(MOST * 9), next: 0 }, things = []; // x, y, z, vx, vy, vz, turn, spin, s left
+  const MOST = 14, D = { n: 0, k: new Uint8Array(MOST), of: new Int16Array(MOST), f: new Float64Array(MOST * 9), next: 0 }, things = []; // x, y, z, vx, vy, vz, turn, spin, s left
   { const mat = new THREE.MeshLambertMaterial({ color: 0xf1ece1 }), cup = new THREE.CylinderGeometry(0.042, 0.03, 0.12, 8), paper = new THREE.BoxGeometry(0.21, 0.004, 0.29);
     for (const g of [cup, paper]) { const m = new THREE.InstancedMesh(g, mat, MOST); m.count = 0; m.visible = false; m.frustumCulled = false; m.name = 'dropped'; ctx.scene?.add(m); things.push(m); } }
   const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), p4 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), size = new THREE.Vector3();
-  function spill(what, x, y, z, h, w) {
-    const put1 = (k) => { const n = D.next = (D.next + 1) % MOST, o = n * 9, f = D.f; D.k[n] = k; f[o] = x - Math.sin(h) * 0.25; f[o + 1] = y + 1.05; f[o + 2] = z - Math.cos(h) * 0.25; f[o + 3] = w.px * 0.4 + (random() - 0.5) * 2; f[o + 4] = 1.4 + random() * 1.8; f[o + 5] = w.pz * 0.4 + (random() - 0.5) * 2; f[o + 6] = random() * 6; f[o + 7] = 6 + random() * 9; f[o + 8] = 14; };
+  function spill(what, x, y, z, h, w, whose) {
+    const put1 = (k) => { const n = D.next = (D.next + 1) % MOST, o = n * 9, f = D.f; D.k[n] = k; D.of[n] = whose; f[o] = x - Math.sin(h) * 0.25; f[o + 1] = y + 1.05; f[o + 2] = z - Math.cos(h) * 0.25; f[o + 3] = w.px * 0.4 + (random() - 0.5) * 2; f[o + 4] = 1.4 + random() * 1.8; f[o + 5] = w.pz * 0.4 + (random() - 0.5) * 2; f[o + 6] = random() * 6; f[o + 7] = 6 + random() * 9; f[o + 8] = 14; };
     if (what & 1) put1(0); if (what & 2) for (let k = 0; k < 4; k++) put1(1);
   }
   function dropped(dt) {
@@ -172,7 +172,7 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
       if (air) { if (paper) { f[o + 3] *= 1 - 1.6 * dt; f[o + 5] *= 1 - 1.6 * dt; f[o + 4] = Math.max(-0.9, f[o + 4] - 9.8 * dt); f[o + 7] *= 1 - 0.8 * dt; } else f[o + 4] -= 9.8 * dt; } else { f[o + 4] = f[o + 4] < -1.5 ? -f[o + 4] * 0.3 : 0; const k = Math.max(0, 1 - (paper ? 9 : 1.8) * dt); f[o + 3] *= k; f[o + 5] *= k; f[o + 7] = paper ? 0 : hyp(f[o + 3], f[o + 5]) * 25; }
       f[o] += f[o + 3] * dt; f[o + 2] += f[o + 5] * dt; f[o + 1] = Math.max(g, f[o + 1] + f[o + 4] * dt); f[o + 6] += f[o + 7] * dt;
       const flat = f[o + 1] < g + 0.05; e4.set(paper ? (flat ? 0 : Math.sin(f[o + 6]) * 0.9) : flat ? 1.44 : f[o + 6], paper ? n * 1.7 : 0, paper ? 0 : flat ? n * 1.3 : 0, 'ZXY'); if (!paper && flat) e4.set(Math.PI / 2, 0, n * 1.3 + 0, 'YXZ');
-      m4.compose(p4.set(f[o], f[o + 1], f[o + 2]), q4.setFromEuler(e4), f[o + 8] > 1 ? one : size.setScalar(Math.max(0.01, f[o + 8]))); things[paper ? 1 : 0].setMatrixAt(paper ? n1++ : n0++, m4);
+      m4.compose(p4.set(f[o], f[o + 1], f[o + 2]), q4.setFromEuler(e4), f[o + 8] > 0.4 ? one : size.setScalar(Math.max(0.01, f[o + 8] * 2.5))); things[paper ? 1 : 0].setMatrixAt(paper ? n1++ : n0++, m4);
     }
     for (let k = 0; k < 2; k++) { const n = k ? n1 : n0; things[k].count = n; things[k].visible = n > 0; if (n) things[k].instanceMatrix.needsUpdate = true; }
   }
