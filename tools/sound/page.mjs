@@ -3,14 +3,26 @@ import fs from 'node:fs';
 import { makeCarVoice } from '../../src/car-voice.js';
 import { VOICES } from '../../src/car-voices.js';
 import { MODELS } from '../../src/car-models.js';
-import { HELD } from './horn-voices.mjs';
+import { spawnSync } from 'node:child_process';
+import { SR } from './dsp.mjs';
+import { EFFECTS } from './effects.mjs';
+import { HORNS2, hornOf, tuneOf } from './horn-voices.mjs';
+import { TUNES } from './horn-tunes.mjs';
+import { take } from './takes.mjs';
 const to = process.argv[2], here = import.meta.dirname;
-const HORN = { train: 'the big train horn, exactly as the Clomper has it', sixth: 'a wide, glad train chord', little: 'the train horn, toy sized', fourth: 'a train chord that settles like an amen', resolve: 'a train chord that leans, then comes to rest', climb: 'train chimes that climb into a chord', triumph: 'a bright train chord that steps up', lydian: 'a far away train chord', lullaby: 'soft chimes, one after the other', north: 'deep open chimes, like a ferry in snow', dream: 'a soft, floating train chord', stars: 'chimes that fall into a chord', twinkle: 'quick chimes that open into a chord', market: 'a small train chord that turns once',
-  ooga: 'an old ah-OO-gah', oogashort: 'a short, cheeky oogah', oogadeep: 'a slow, deep ah-OO-gah', bulb: 'an old rubber ball horn, honk honk', bulblow: 'a fat rubber ball horn', bulbtwo: 'three honks on two rubber ball horns', meep: 'one thin old beep', pair: 'an old two-note horn', pairold: 'an old two-note horn, a bit rusty', parp: 'one old brass parp', tired: 'an old horn with a flat battery' };
-const FUN = { duck: 'a duck that has the last word', goose: 'an angry goose', squeak: 'a squeaky toy', trombone: 'a sad trombone', kazoo: 'a kazoo tune', fanfare: 'a fanfare that goes wrong', jelly: 'a wobbling jelly', boing: 'a big spring', whistle: 'a slide whistle', theremin: 'a flying saucer looking for a space', cough: 'a car clearing its throat', sheep: 'a sheep', cow: 'a cow', chicken: 'a very surprised chicken', elephant: 'an elephant', baby: 'a giggle and a hiccup', yodel: 'a yodel', yawn: 'a long yawn' };
+const up = (t) => t[0].toUpperCase() + t.slice(1);
 const N = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six', '', 'Eight'], fuel = (b) => `${N[b.cyl]} cylinders${b.diesel ? ', diesel, with a clatter' : ''}${b.turbo ? `, ${b.turbo > 0.9 ? 'a big' : 'a small'} turbo that breathes` : ''}${b.pops ? ', crackles when you let go' : ''}${b.miss ? ', old and a bit uneven' : ''}${b.uneven > 0.6 ? ', burbling' : ''}.`;
-const cars = Object.entries(VOICES).map(([id, v]) => { const m = MODELS[id]; return { id, name: m.name, full: m.full, line: m.line, engine: v.engine, horn: v.horn, funny: v.funny, engineText: fuel(v.engine), hornText: `Once: ${HORN[v.horn]}. Twice quickly: ${FUN[v.funny]}.` }; });
+const cars = Object.entries(VOICES).map(([id, v]) => { const m = MODELS[id]; return { id, name: m.name, full: m.full, line: m.line, engine: v.engine, horn: `${id}-e`, funny: `${id}-t`, tune: HORNS2[id].tune ? up(TUNES[HORNS2[id].tune].text) + (HORNS2[id].on === 'whistle' ? ', whistled' : '') : 'A flying saucer', engineText: fuel(v.engine), hornText: `${up(HORNS2[id].text)}.` }; });
 const order = ['hatchB', 'hatchB2', 'hatchA', 'suvD', 'wagon', 'sedanA', 'sedanA2', 'sedanE', 'sedanO', 'sedanB', 'suvA', 'suvA2', 'suvB', 'suvB2', 'suvE', 'suvC', 'minivan', 'pickupB', 'pickupA', 'vanS', 'vanH', 'stepvan', 'minibus', 'boxtruck', 'bus', 'articR']; cars.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+// ---- the horns: as loud as each other where they are loudest (0.3 s), as an ear hears it
+const loud = (x) => { let a = 0, best = 0; const W = Math.round(0.3 * SR), q = new Float64Array(x.length + 1), k = Math.exp((-2 * Math.PI * 350) / SR); for (let i = 0; i < x.length; i++) { a = k * a + (1 - k) * x[i]; const h = x[i] - 0.75 * a; q[i + 1] = q[i] + h * h; } for (let i = 0; i + W <= x.length; i += 800) best = Math.max(best, (q[i + W] - q[i]) / W); return Math.sqrt(best || (q[x.length] / x.length)); };
+const held = []; fs.rmSync(`${to}/horns`, { recursive: true, force: true }); fs.mkdirSync(`${to}/horns`, { recursive: true });
+function put(name, x, raw) {
+  let g = 1; if (!raw) { g = 0.2 / loud(x); let p = 0; for (const v of x) p = Math.max(p, Math.abs(v)); g = Math.min(g, 1.35 / p); } const y = Float32Array.from(x, (v) => { v *= g; const a = Math.abs(v); return a < 0.7 || raw ? v : Math.sign(v) * (0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28)); });
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', `${SR}`, '-ac', '1', '-i', '-', '-b:a', '72k', `${to}/horns/${name}.mp3`], { input: Buffer.from(y.buffer) }); if (r.status) throw new Error(String(r.stderr));
+}
+for (const { id } of cars) { const h = hornOf(id); if (h.held) held.push(`${id}-e`); put(`${id}-e`, h.x); put(`${id}-t`, tuneOf(id).x); }
+put('bike-ahooga', take('ahooga'), true); put('bike-bell', EFFECTS.bike_bell.x[0]);
 fs.writeFileSync(`${to}/voice.js`, `// src/car-voice.js and src/car-pace.js of the game\n${makeCarVoice}\n${fs.readFileSync(`${here}/../../src/car-pace.js`, 'utf8').replace(/^export /gm, '')}`);
-fs.writeFileSync(`${to}/cars.js`, `const HELD = ${JSON.stringify([...HELD])};\nconst CARS = [\n${cars.map((c) => JSON.stringify(c)).join(',\n')}\n];\n`);
+fs.writeFileSync(`${to}/cars.js`, `const HELD = ${JSON.stringify(held)};\nconst CARS = [\n${cars.map((c) => JSON.stringify(c)).join(',\n')}\n];\n`);
 fs.copyFileSync(`${here}/page/cars.html`, `${to}/index.html`); console.log(cars.length, 'cars');

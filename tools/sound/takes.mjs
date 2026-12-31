@@ -1,0 +1,39 @@
+// Real recordings that the cars' sounds are cut from (owner, 31 December 2026: "grab sounds from online and modify them instead of making them from scratch").
+// All of them were given to the public domain by whoever recorded them (Creative Commons Zero). The cuts lie in tools/sound/takes/.
+//
+//   take(name)                       -> samples (mono, SR of dsp.mjs)
+//   node tools/sound/takes.mjs --cut <dir>      cuts them again out of the whole recordings
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync } from 'node:fs';
+import { SR } from './dsp.mjs';
+const FS = (id, by, title) => ({ file: `${id}`, by, title, at: `https://freesound.org/s/${id}/` }), WM = (file, title) => ({ file, by: 'Wikimedia Commons', title, at: `https://commons.wikimedia.org/wiki/File:${file}.ogg` });
+const VC = (file, title) => ({ file, by: 'Versilian Community Sample Library', title, at: 'https://github.com/sgossner/VCSL' });
+/** name: [the recording, from, to (s)] */
+export const TAKES = {
+  // locomotive horns: whole chords of three to five chimes
+  k5la: [WM('AirChime_K5LA', 'AirChime K5LA'), 14.55, 21], p5: [WM('Nathan_P5', 'Nathan P5'), 9.05, 13.3], m5: [WM('Nathan_M5', 'Nathan M5'), 0.58, 6.1], s3l: [WM('Leslie_S-3L', 'Leslie S-3L'), 7.98, 12.3],
+  s5t: [WM('Leslie_S-5T', 'Leslie S-5T'), 13.0, 17.1], pm920: [WM('Prime_PM-920', 'Prime PM-920'), 11.38, 15.3], e2: [WM('WABCO_E2', 'WABCO E2'), 8.25, 15.4],
+  // car horns
+  maxima: [FS(331540, 'jmpeeples', 'Nissan Maxima car horn'), 10.86, 13.0], fiesta: [FS(732545, 'Jokerman83', 'Car horn (Ford Fiesta)'), 2.06, 3.1], alfa: [FS(457425, 'boedie', 'Honking car horn'), 1.08, 1.7], ford57: [FS(437991, 'craigsmith', '1957 Ford with horn'), 25.76, 27.2],
+  oldpair: [FS(438617, 'craigsmith', 'Assorted car horns'), 0.18, 2.3], air: [FS(174819, 'goose278', 'Air horn close and loud'), 3.13, 4.0], ball: [FS(468441, 'Breviceps', 'Vintage bicycle horn'), 0.58, 1.15],
+  ahooga: [FS(480002, 'craigsmith', 'Old car ahooga horn'), 0.42, 2.45], ahooga2: [FS(438614, 'craigsmith', 'Aah-oo-gah'), 4.6, 7.6], ahooga3: [FS(719876, 'Mastersoundboy2005', 'Mini klaxon horn'), 0, 1.3],
+  // rubber on asphalt: a car going round in circles, a burnout, handbrake turns
+  corner: [FS(71739, 'audible-edge', 'Chrysler LHS tire squeal 04'), 3.1, 14.0, 'highpass=f=260'], burnout: [FS(71740, 'audible-edge', 'Nissan Maxima burnout'), 3.25, 5.6, 'highpass=f=260'],
+  slide: [FS(76804, 'audible-edge', 'Volvo 740 GLE handbrake turn 01'), 7.5, 9.5, 'highpass=f=260'], slide2: [FS(76806, 'audible-edge', 'Volvo 740 GLE handbrake turn 03'), 7.4, 9.1, 'highpass=f=260'], slide3: [FS(71741, 'audible-edge', 'Nissan Maxima handbrake turn'), 6.0, 7.1, 'highpass=f=260'],
+  // engines, each from idling to pulling hard
+  petrol: [FS(847763, 'tickle_feet_frida', 'Interior car drive, 2015 Mazda CX-5'), 12, 25.2, 'highpass=f=30'], petrol2: [FS(848361, 'andrewfordham', 'Car internal, idle to fast'), 30, 64, 'highpass=f=30'],
+  diesel: [FS(448217, 'Evilmikie', 'VW diesel engine'), 15.5, 47.4, 'highpass=f=30'], eight: [FS(651534, 'overmedium', 'V8 engine rev'), 2.4, 7.2, 'highpass=f=30'], coach: [FS(438082, 'craigsmith', 'Old bus, complete sequence'), 17.2, 46, 'highpass=f=30,bandreject=f=60:width_type=h:w=4'],
+  saucer: [FS(865652, 'IENBA', 'UFO flying'), 0.3, 5.6], whistle: [VC('ocarina_G5_sustain0', 'Small ocarina, G5'), 0, 3],
+};
+const DIR = `${import.meta.dirname}/takes/`, kept = new Map();
+export function take(name) {
+  if (!kept.has(name)) { const r = spawnSync('ffmpeg', ['-v', 'error', '-i', `${DIR}${name}.ogg`, '-ac', '1', '-ar', `${SR}`, '-f', 'f32le', '-'], { maxBuffer: 1 << 28 }); if (r.status) throw new Error(`${name}: ${r.stderr}`); kept.set(name, new Float32Array(r.stdout.buffer.slice(r.stdout.byteOffset, r.stdout.byteOffset + r.stdout.length))); }
+  return kept.get(name).slice();
+}
+if (process.argv[1] === import.meta.filename && process.argv.includes('--cut')) {
+  const from = process.argv[process.argv.indexOf('--cut') + 1]; mkdirSync(DIR, { recursive: true });
+  for (const [name, [src, a, b, how = 'highpass=f=45']] of Object.entries(TAKES)) {
+    const f = [`${from}/${src.file}.ogg`, `${from}/${src.file}.mp3`, `${from}/${src.file}.wav`].find((q) => existsSync(q)); if (!f) { console.log('missing', name, src.file); continue; }
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-ss', `${a}`, '-to', `${b}`, '-i', f, '-map_metadata', '-1', '-ac', '1', '-ar', '44100', '-af', how, '-c:a', 'libvorbis', '-q:a', '6', '-fflags', '+bitexact', '-flags:a', '+bitexact', `${DIR}${name}.ogg`]); if (r.status) console.log(name, String(r.stderr));
+  }
+}

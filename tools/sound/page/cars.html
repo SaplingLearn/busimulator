@@ -41,26 +41,27 @@ textarea{width:100%;min-height:96px;font:inherit;font-size:16px;color:inherit;ba
 #out{white-space:pre-wrap;font-size:14px;margin-top:14px}
 @media(max-width:560px){#stage{height:300px}#gauge{gap:10px}#mph{min-width:3.6em}#gear{min-width:5.4em}.nav{top:52%}}
 </style></head><body>
-<header class="w top"><div><h1>Car sound garage</h1><p>Hold the pedals, press the horns, pick what each car keeps. Click the page once so the keys work.</p></div><button id="tour">Play a whole drive</button></header>
+<header class="w top"><div><h1>Car sound garage</h1><p>Every horn is a real recording now. Press E once for the horn, twice for the tune. Engines and tyres are still the old ones; recorded ones come next. Click the page once so the keys work.</p></div><button id="tour">Play a whole drive</button></header>
 <section id="stage"><div class="w"><div id="who"><h2 id="name"></h2><p id="line"></p></div></div><div id="shade"></div><img id="car" alt=""><div id="dash"></div><button class="nav" id="prev" aria-label="Car before">‹</button><button class="nav" id="next" aria-label="Next car">›</button></section>
 <main class="w">
 <div id="gauge"><div id="mph">0 <small>mph</small></div><div id="bar"><div id="fill"></div></div><div id="gear">Off</div></div>
 <div class="deck">
 <section><h2>Engine</h2><p id="eng"></p><div class="row"><button id="key"><kbd>R</kbd>Start</button><button id="gas"><kbd>W</kbd>Hold to drive</button></div></section>
 <section><h2>Tyres</h2><p>Get up to speed first, then hold one. Flooring it from standing chirps too.</p><div class="row"><button id="slam"><kbd>Space</kbd>Slam the brakes</button><button id="turn"><kbd>D</kbd>Tight corner</button><button id="brake"><kbd>S</kbd>Brake gently</button></div></section>
-<section><h2>Horns</h2><p id="hrn"></p><div class="row"><button id="horn"><kbd>E</kbd>Horn</button><button id="funny"><kbd>E E</kbd>Funny one</button></div></section>
+<section><h2>Horns</h2><p id="hrn"></p><div class="row"><button id="horn"><kbd>E</kbd>Horn</button><button id="funny"><kbd>E E</kbd><span id="tune">The tune</span></button></div></section>
+<section><h2>Bikes</h2><p>The same two on every bike: R once and R twice in the game.</p><div class="row"><button id="bell">Bell</button><button id="ahooga">Ahooga</button></div></section>
 </div></main>
 <section id="pick"><div class="w"><h2>What should the <span id="n2"></span> keep?</h2><div class="deck">
 <div><b>Engine</b><div class="row" data-k="engine"><button data-v="keep">Keep</button><button data-v="redo">Redo</button></div></div>
 <div><b>Horn</b><div class="row" data-k="horn"><button data-v="keep">Keep</button><button data-v="redo">Redo</button></div></div>
-<div><b>Funny horn</b><div class="row" data-k="funny"><button data-v="keep">Keep</button><button data-v="redo">Redo</button></div></div>
+<div><b>Tune</b><div class="row" data-k="funny"><button data-v="keep">Keep</button><button data-v="redo">Redo</button></div></div>
 <div style="grid-column:1/-1"><label for="note"><b>Note</b></label><textarea id="note" placeholder="Too deep, swap with another car, ..."></textarea></div>
 </div></div></section>
 <section class="w"><div class="top"><div><h2>All 26</h2><p id="count"></p></div><button id="copy">Copy all my choices</button></div><pre id="out" hidden></pre><div id="list"></div></section>
 <script src="voice.js"></script>
 <script src="cars.js"></script>
 <script>
-{ const $=(i)=>document.getElementById(i),KEY='car-sounds-1'; let save={}; try{save=JSON.parse(localStorage.getItem(KEY))??{}}catch{} const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch{}};
+{ const $=(i)=>document.getElementById(i),KEY='car-sounds-2'; let save={}; try{save=JSON.parse(localStorage.getItem(KEY))??{}}catch{} const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch{}};
 const pickOf=(c)=>({horn:'keep',funny:'keep',note:'',...save[c.id],engine:save[c.id]?.engine==='redo'?'redo':'keep'});
 let at=Math.max(0,CARS.findIndex(c=>c.id===save.at)),on=false,v=0,shift=0,A=null,node=null,out=null,send=null,echo=null,playing=null,tour=null; const held=new Set(),buffers=new Map(); let motor=createMotor(),pace=carPace(CARS[at].id);
 // ---- sound: made in an audio thread where the browser lets us, else here
@@ -82,6 +83,8 @@ let lastE=0; const press=(b)=>{ if(held.has(b))return; held.add(b); $(b).classLi
 const lift=(b)=>{ if(!held.delete(b))return; $(b).classList.remove('down'); if(b==='horn'||b==='funny')letGo() };
 async function key(yes){ await wake(); on=yes; since=performance.now(); send({key:yes}); if(!yes)motor.on(pace); $('key').innerHTML=`<kbd>R</kbd>${on?'Switch off':'Start'}`; $('key').classList.toggle('on',on) } let since=0;
 for(const b of ['gas','slam','turn','brake','horn','funny']){const e=$(b);e.onpointerdown=(q)=>{q.preventDefault();e.setPointerCapture(q.pointerId);press(b)};e.onpointerup=e.onpointercancel=()=>lift(b);e.oncontextmenu=(q)=>q.preventDefault();e.onkeydown=(q)=>{if(q.key==='Enter')press(b)};e.onkeyup=(q)=>{if(q.key==='Enter')lift(b)}}
+async function bike(n){ await wake(); hush(.02); const b=await clip(n),s=A.createBufferSource(),g=A.createGain(); s.buffer=b; g.gain.value=.8; s.connect(g); g.connect(out); s.start(); playing={s,g} }
+$('bell').onclick=()=>bike('bike-bell'); $('ahooga').onclick=()=>bike('bike-ahooga');
 $('key').onclick=()=>key(!on);
 const K={KeyW:'gas',Space:'slam',KeyD:'turn',KeyA:'turn',KeyS:'brake',KeyE:'horn'};
 addEventListener('keydown',(e)=>{ if(e.target===$('note')||e.ctrlKey||e.metaKey||e.altKey)return; if(K[e.code]){e.preventDefault();if(!e.repeat)press(K[e.code])} else if(e.code==='KeyR'&&!e.repeat)key(!on); else if(e.code==='ArrowRight'){e.preventDefault();show(at+1)} else if(e.code==='ArrowLeft'){e.preventDefault();show(at-1)} });
@@ -102,11 +105,11 @@ function frame(t){ requestAnimationFrame(frame); let dt=Math.min(.06,(t-last)/10
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function engine(){ $('eng').textContent=CARS[at].engineText; spec() }
 function picks(){ const c=CARS[at],p=pickOf(c); document.querySelectorAll('#pick [data-k]').forEach(r=>r.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',p[r.dataset.k]===b.dataset.v))); if(document.activeElement!==$('note'))$('note').value=p.note; const n=CARS.filter(c=>save[c.id]).length; $('count').textContent=n?`You have changed or noted ${n}. The rest stay as I suggest.`:'Each one already has my suggestion. Change only what you want different.'; document.querySelectorAll('#list button').forEach((b,i)=>{b.classList.toggle('on',i===at);const q=pickOf(CARS[i]);b.lastChild.textContent=({fuel:'Fuel',electric:'Electric',redo:'Redo engine'})[q.engine]+(save[CARS[i].id]?', yours':'')}) }
-function show(i){ hush(); at=(i+CARS.length)%CARS.length; save.at=CARS[at].id; keep(); const c=CARS[at]; pace=carPace(c.id); if(v<.1)motor.on(pace); $('name').textContent=c.full; $('line').textContent=c.line; $('n2').textContent=c.name; $('car').src=`cars/${c.id}.webp`; $('car').alt=c.full; $('hrn').textContent=c.hornText; engine(); picks(); if(A)for(const h of ['horn','funny'])clip(c[h]).catch(()=>{}) }
+function show(i){ hush(); at=(i+CARS.length)%CARS.length; save.at=CARS[at].id; keep(); const c=CARS[at]; pace=carPace(c.id); if(v<.1)motor.on(pace); $('name').textContent=c.full; $('line').textContent=c.line; $('n2').textContent=c.name; $('car').src=`cars/${c.id}.webp`; $('car').alt=c.full; $('hrn').textContent=c.hornText; $('tune').textContent=c.tune; engine(); picks(); if(A)for(const h of ['horn','funny'])clip(c[h]).catch(()=>{}) }
 $('prev').onclick=()=>show(at-1); $('next').onclick=()=>show(at+1);
 document.querySelectorAll('#pick [data-k] button').forEach(b=>b.onclick=()=>{const c=CARS[at],k=b.parentNode.dataset.k;save[c.id]={...save[c.id],[k]:b.dataset.v};keep();picks()});
 $('note').oninput=()=>{save[CARS[at].id]={...save[CARS[at].id],note:$('note').value};keep();picks()};
 $('list').innerHTML=CARS.map((c,i)=>`<button data-i="${i}"><img src="cars/${c.id}.webp" alt="" loading="lazy">${c.name}<span></span></button>`).join(''); $('list').onclick=(e)=>{const b=e.target.closest('button');if(b){show(+b.dataset.i);scrollTo({top:0,behavior:calm?'auto':'smooth'})}};
-$('copy').onclick=async()=>{const s='My car sounds:\n'+CARS.map(c=>{const p=pickOf(c);return `${c.name}: engine ${p.engine}, horn ${p.horn}, funny ${p.funny}${p.note?' ('+p.note.trim()+')':''}`}).join('\n'); try{await navigator.clipboard.writeText(s);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy all my choices',1800)}catch{$('out').hidden=false;$('out').textContent=s;getSelection().selectAllChildren($('out'))}};
+$('copy').onclick=async()=>{const s='My car sounds:\n'+CARS.map(c=>{const p=pickOf(c);return `${c.name}: engine ${p.engine}, horn ${p.horn}, tune ${p.funny}${p.note?' ('+p.note.trim()+')':''}`}).join('\n'); try{await navigator.clipboard.writeText(s);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy all my choices',1800)}catch{$('out').hidden=false;$('out').textContent=s;getSelection().selectAllChildren($('out'))}};
 motor.on(pace); show(at); requestAnimationFrame(frame); }
 </script></body></html>
