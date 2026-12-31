@@ -569,10 +569,12 @@ async function startBench() {
 // ---- Frame loop ------------------------------------------------------------------------------
 // At most 60 pictures a second: a fast screen would only make the computer hot. ?fps=<n> for another limit, 0 for none; ?bench has none.
 const most = params.has('bench') ? 0 : Number(params.get('fps') ?? 60), due = steady ? steady.turn : createPace(most);
+const menuScreen = document.getElementById('loading');
 let last = performance.now(), acc = 0, n = 0, firstFrame = true, atMenu = !!menu; // (its view: src/menu.js)
 function tick(now) {
   requestAnimationFrame(tick); // first: whatever goes wrong in one picture, the next one comes
   if (changing || held) { last = now; return; } // another quality is being made ready; the graphics are behind
+  if (atMenu && !loading && !playing && now - last < 400 && menuScreen.classList.contains('filming')) return; // the film covers everything (play.html): a few pictures a second keep the rest going
   if (!due(now)) return;
   const began = performance.now();
   bench?.begin(began);
