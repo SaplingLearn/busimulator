@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { lookUniforms, skyUniforms, SKY_GLSL } from './look.js';
 import { STYLE } from './beyond-kinds.js';
+import { snowy } from './snow.js';
 
 const S = STYLE;
 /** One bay, in shares of it: window from x0 to x1 and from y0 (sill) to y1; panes across and up; frame, trim over and under; share lit in the evening, its light (0 lamps at home, 1 white). */
@@ -109,5 +110,5 @@ export function beyondMaterial() {
   totalEmissiveRadiance += wGlow + diffuseColor.rgb * vec3(1.0, 0.80, 0.55) * (smoothstep(0.1, 0.4, lookState.x) * 0.30 * exp(-max(cameraPosition.y + lookFromEye(vViewPosition).y, 0.0) * 0.17));`);
   };
   m.customProgramCacheKey = () => 'beyond-walls';
-  return m;
+  return snowy(m, 'far');
 }

@@ -34,7 +34,7 @@ import { decodeValues } from './values.js';
 let world = null, core = null, wanted = null, posts = null, spots = null, electric = null, clear = null;
 
 /** The same steps as startFirst() and startRest() in src/world-start.js, without what is only drawn. */
-async function build({ base, baked: files, seed, busSpacing, warmSeconds, trees, walls }) {
+async function build({ base, baked: files, seed, busSpacing, warmSeconds, trees, walls, year }) {
   const get = async (name, kind = 'json') => { const res = await fetch(base + name); if (!res.ok) throw new Error(`${name} -> HTTP ${res.status}`); return res[kind](); };
   const values = Promise.all(files.map(async (url) => {
     for (const bytes of packsOf(await inflated(url))) { const { meta, arrays } = decodePack(bytes); setBaked(meta.name, decodeValues({ tree: meta.tree, arrays })); } // (just what is read here: src/world-files.js)
@@ -54,7 +54,7 @@ async function build({ base, baked: files, seed, busSpacing, warmSeconds, trees,
   const decks = createDecks(ground);
   ground.trees = trees;
   world = {
-    net, collision, layout, surface, ground, decks: decks.legs.length ? onBank(decks) : null, seed, busSpacing, warmSeconds, signals: createSignals({ roadnet: net, clock: { seconds: 0 } }),
+    net, collision, layout, surface, ground, decks: decks.legs.length ? onBank(decks) : null, seed, busSpacing, warmSeconds, year, signals: createSignals({ roadnet: net, clock: { seconds: 0 } }),
     prepared: baked('traffic-lanes', () => prepareLanes(net)), occluders: await createOccluders({ collision, camera: {}, models }),
   };
 }

@@ -11,6 +11,7 @@
 // signState(seconds) is the sequence, a pure function of clock.seconds (so ?t= holds it). Dusk to midnight, then dark.
 
 import * as THREE from 'three';
+import { snowy } from './snow.js';
 
 const FT = 0.3048;
 export const SIGN = {
@@ -181,7 +182,7 @@ function signMaterial(uniforms) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', () => `#include <common>\n${PARS}`).replace('#include <color_fragment>', () => `#include <color_fragment>\n${PAINT}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += signLight;');
   };
-  m.customProgramCacheKey = () => 'roof-sign';
+  m.customProgramCacheKey = () => 'roof-sign'; snowy(m, 'roofs');
   return m;
 }
 

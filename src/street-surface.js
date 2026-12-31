@@ -26,6 +26,7 @@ import { LOOK_GLSL, NEAR_LAMPS, SKY_GLSL, lookUniforms, skyUniforms } from './lo
 import { MIRROR_GLSL, mirrorUniforms } from './look-mirror.js';
 import { MARKS_TILE, RELIEF_LEAN, RELIEF_MEAN, RELIEF_TILE } from './look-grain.js';
 import { PAINT_BODY, PAINT_HEAD, paintPars } from './street-paint.js';
+import { snowy } from './snow.js';
 
 const K = { plain: 0, base: 1, slab: 2, flag: 3, road: 4, lot: 5, fresh: 6, paint: 7, brick: 8, herring: 9, brickRoad: 10, paver: 11, granite: 12, soil: 13, gravel: 14, grass: 15, turf: 16, water: 17, litter: 18, ballast: 19, fringe: 20, square: 21 };
 /** What a colour of PALETTE (src/ground.js) or MARKING_COLORS (src/markings.js) is made of. One that is not here stays plain. */
@@ -556,7 +557,7 @@ const vec3 gGrain[${KINDS}] = vec3[](${Object.keys(K).map((k) => `vec3(${f(GRAIN
     if (marks) sh.fragmentShader = put(sh.fragmentShader, '#include <dithering_fragment>', '#include <dithering_fragment>\n  if (gGone) discard; // (last: the slopes on the screen need their neighbours)');
   };
   m.customProgramCacheKey = () => (marks ? 'ground-marks' : 'ground-surface');
-  return m;
+  return snowy(m, { ground: K });
 }
 
 // ---- the kerbs (src/street-kerbs.js) ---------------------------------------------------------------------

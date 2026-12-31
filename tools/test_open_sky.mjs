@@ -44,12 +44,14 @@ console.log('for the shaders');
   const t = lookUniforms.lookDeck.value, W = Math.ceil(sky.w / 2), H = Math.ceil(sky.h / 2), was = new Uint8Array(W * H * 2).map((_, i) => (i * 7) % 251);
   check(!sky.intoDecks(), 'before the map of the decks is there nothing happens');
   t.image = { data: was, width: W, height: H }; t.format = THREE.RGFormat;
-  const did = sky.intoDecks(), px = t.image.data; let bad = 0, roofs = 0;
+  const did = sky.intoDecks([[120, 40, 2.5]]), px = t.image.data; let bad = 0, roofs = 0;
   for (let i = 0; i < W * H; i++) { if (px[i * 4] !== was[i * 2] || px[i * 4 + 1] !== was[i * 2 + 1]) bad++; if (px[i * 4 + 2]) roofs++; }
   check(did && t.format === THREE.RGBAFormat && !bad && roofs > 5e4, 'the heights go into its blue, the rest of it stays', `${roofs} texels under a roof`);
   check(!sky.intoDecks() && t.image.data === px, 'asked again it does nothing');
   const [x, z] = [88, -75], i = Math.floor((z - sky.minZ) / 2) * W + Math.floor((x - sky.minX) / 2);
   check(Math.abs(px[i * 4 + 2] * STEP - sky.at(x, z)) <= 1.5, 'the chapel is in its place there', `${px[i * 4 + 2] * STEP} m`);
+  const dug = (x, z) => px[(Math.floor((z - sky.minZ) / 2) * W + Math.floor((x - sky.minX) / 2)) * 4 + 3]; let ways = 0; for (let i = 3; i < px.length; i += 4) if (px[i] < 255) ways++;
+  check(dug(120, 40) < 40 && dug(126, 40) === 255 && dug(120, 46) === 255 && ways > 3 && ways < 20, 'a way dug through the snow is 0 in its alpha, elsewhere that is 1', `${ways} texels`);
   check(!/uniform/.test(SHUT_GLSL) && SHUT_GLSL.includes((255 * STEP).toFixed(1)), 'the shader takes no texture of its own and the same step');
 }
 console.log(failures ? `open sky: ${failures} failed` : 'open sky: all passed');

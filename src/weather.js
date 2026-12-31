@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { NEAR_LAMPS, lookUniforms } from './look.js';
 import { seasonNow } from './trees/season.js';
+import { roadsWet } from './snow.js';
 
 const HOURS = [[0, 0.85], [6, 0.7], [8.5, 0.35], [11, 0], [18.2, 0], [18.95, 0.8], [20, 0.9], [24, 0.85]]; // hour, how wet
 const RAIN = [[0, 0], [18.15, 0], [18.25, 1], [18.8, 1], [19, 0], [24, 0]];                                  // hour, how much falls: 50 s of a day of 24 minutes
@@ -113,7 +114,7 @@ export function createWeather(ctx) {
   return {
     update(dt, c = ctx) {
       const held = STATES[state] ?? fixed, much = STATES[state] === null && rainFixed !== null ? rainFixed : fallAt(c.clock.hours, season, held);
-      const want = held ?? Math.max(wetAt(c.clock.hours), rainFixed !== null && !snows ? much * 0.85 : 0), mist = fogFixed ?? fogAt(c.clock.hours, held), jump = now < 0 || c.params.has('t') || c.params.has('view');
+      const want = held ?? Math.max(roadsWet(), wetAt(c.clock.hours), rainFixed !== null && !snows ? much * 0.85 : 0), mist = fogFixed ?? fogAt(c.clock.hours, held), jump = now < 0 || c.params.has('t') || c.params.has('view');
       now = jump ? want : now + THREE.MathUtils.clamp(want - now, -dt * 0.4, dt * 0.4);
       fog = jump ? mist : fog + THREE.MathUtils.clamp(mist - fog, -dt * 0.15, dt * 0.15);
       lookUniforms.lookWet.value = now; lookUniforms.lookFog.value = fog;

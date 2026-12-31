@@ -84,6 +84,11 @@ export default async function menuKeys(folder = '') {
     assert.ok(await ev('document.activeElement.getBoundingClientRect().height >= 2.39 * parseFloat(getComputedStyle(document.activeElement).fontSize)'), 'high enough to click');
     await press('ArrowDown'); assert.equal(await on(), 'load', 'Play after the choices'); await press('ArrowUp'); await press('ArrowLeft'); await press('ArrowLeft'); assert.equal(await on(), 'settings');
     await press('Enter'); assert.equal(await at(), 'settings'); assert.equal(await on(), 'high'); await sizes('settings');
+    // the season: summer until somebody chooses; another one is kept at once and offers to load the campus again, the one that is there does not
+    const season = () => ev(`[document.querySelector('#menu-season input:checked').value, localStorage.getItem('campus-season'), document.querySelector('#menu-season .go').getClientRects().length > 0, document.activeElement.name]`);
+    await press('ArrowDown'); assert.deepEqual(await season(), ['summer', null, false, 'season'], 'below the graphics'); await press('ArrowRight'); await press('ArrowRight'); assert.deepEqual(await season(), ['winter', 'winter', true, 'season']);
+    assert.ok(await ev(`document.querySelector('#menu-season .go').textContent === 'Load winter' && document.querySelector('#menu-season .go').getBoundingClientRect().height >= 2.39 * parseFloat(getComputedStyle(document.querySelector('#menu-season .go')).fontSize)`), 'high enough to click'); await sizes('season');
+    await press('ArrowDown'); assert.equal(await ev('document.activeElement.className'), 'go', 'the button is the next below'); await press('ArrowUp'); await press('ArrowLeft'); await press('ArrowLeft'); assert.deepEqual(await season(), ['summer', 'summer', false, 'season']);
     await press('Escape'); assert.deepEqual([await at(), await on()], ['main', 'settings']);
     await press('ArrowDown'); await press('Enter'); assert.equal(await at(), 'controls'); await sizes('controls'); await press('Escape'); assert.equal(await on(), 'controls');
     await press('KeyW'); assert.equal(await at(), 'load'); await sizes('load'); await press('Escape'); assert.equal(await on(), 'controls', 'back where one was');

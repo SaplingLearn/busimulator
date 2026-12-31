@@ -30,6 +30,7 @@ import { hash01 } from './trees/hash.js';
 import { leafy } from './foliage.js';
 import { SHRUBS, shrub } from './shrubs.js';
 import { METCALF_TREES, metcalfTree } from './metcalf-plaza.js';
+import { snowy } from './snow.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 export const TREES_LANDSCAPE = {
@@ -769,7 +770,7 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
   geo.setAttribute('position', aPos); geo.setAttribute('normal', aNor); geo.setAttribute('color', aCol);
   geo.setDrawRange(0, 0);
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-  const material = leafy(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), { mulch: true, bright: 0.5, cards: true });
+  const material = snowy(leafy(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), { mulch: true, bright: 0.5, cards: true }), 'green');
   const mesh = new THREE.Mesh(geo, material);
   mesh.name = 'trees-landscape-near';
   mesh.frustumCulled = false;     // the groups were tested one by one when the mesh was built

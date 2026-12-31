@@ -23,6 +23,7 @@ import { lookUniforms, skyUniforms } from '../look.js';
 import { STONE_GLSL, TRACK, trackFenceMaterial } from '../transit-surface.js';
 import { CAUSTIC_GLSL, WATER_LOW, WATER_HIGH, WATER_PART, bankUniforms } from './water-light.js';
 import { landY, sinkPoly } from '../land.js';
+import { snowy } from '../snow.js';
 
 export const FIN = { plain: 0, concrete: 1, asphalt: 2, steel: 3, wood: 4, stone: 5, grass: 6, ballast: 7, mesh: 8, lamp: 9, bars: 10, lattice: 11, picket: 12, crushed: 13, bed: 14, rail: 15 };
 /** What one sees through goes into a batch of its own (nets()), where a pixel gets the share the wires have of it. By finish: how it is woven. */
@@ -119,7 +120,7 @@ export class Kit {
       parts.push({ geometry: g, kind: `river-${c.tier}`, far: c.deep ? Infinity : c.tier === 'main' && !(c.pos[0] > BIG.x[0] && c.pos[0] < BIG.x[1] && c.pos[2] > BIG.z[0] && c.pos[2] < BIG.z[1]) ? SMALL_FAR : TIERS[c.tier].far });
     }
     this.cells.clear();
-    return batchLook(new ChunkedBatch(parts, structureMaterial(), name, { facing: true, small: true, weld: true }));
+    return batchLook(new ChunkedBatch(parts, snowy(structureMaterial(), 'bridges'), name, { facing: true, small: true, weld: true }));
   }
   /** The see-through fences and railings: one more draw call where any is near. They throw no shadow (a sheet would throw a solid one). */
   nets(name = 'river-nets') {

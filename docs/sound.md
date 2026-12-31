@@ -177,7 +177,7 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Doors | Lift | its doors, the ride, the arrival, the buttons | `lift_door` `lift_ride` `lift_arrive` `ui_click` | `src/sound.js:290` | done |
 | People | Steps of others | the three nearest within 9 m, each in shoes of his own | `step_pave` `step_heel` `step_sole` `step_toe` `step_fore` | `src/sound.js:219` | done |
 | People | People who talk with each other | from two on: one says something, often another answers, then a pause; oftener where many are; everybody keeps his voice | `talk` `laugh` `giggle` | `src/sound.js:223` | done |
-| People | Who speaks to the player | syllables without words; wind and beds step back | `talk` | `src/happenings/index.js:355` | done |
+| People | Who speaks to the player | syllables without words; wind and beds step back | `talk` | `src/happenings/index.js:360` | done |
 | People | In the buildings | they talk with each other, by how many are near | `talk` | `src/sound.js:291` | done |
 | Animals | Pigeons, sparrows, gulls taking off | startled | `wings` | `src/birds.js:1113` | done |
 | Animals | Geese | when one comes too near | `goose` | `src/birds.js:1178` | done |
@@ -191,10 +191,10 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Outdoors | The fountain at 640 Commonwealth Avenue |  | `fountain` | `src/sound.js:263` | done |
 | Outdoors | Wet ground | tyres; the music gets its drops | `tyre_wet` | `src/sound-rules.js:48` | done |
 | Outdoors | Rain | while the evening shower falls; duller under a roof, in a car, in a trolley; far off in a room; none by snow | `rain` | `src/sound.js:261` | done |
-| Outdoors | Thunder |  | - | `src/weather.js:16` | left out: the shower is a light one, out of a sky with the sun in it |
+| Outdoors | Thunder |  | - | `src/weather.js:17` | left out: the shower is a light one, out of a sky with the sun in it |
 | Outdoors | Mist | the music gets duller | - | `src/music-score.js:4` | done |
 | Outdoors | Boats, bridges, flags, banners |  | - | `src/streets/water-life.js:9` | left out: farther than one hears, or in the wind anyway |
-| Outdoors | Lamps, lit windows, the sign over Kenmore |  | - | `src/roof-sign.js:16` | left out: their hum would be under the street's noise |
+| Outdoors | Lamps, lit windows, the sign over Kenmore |  | - | `src/roof-sign.js:17` | left out: their hum would be under the street's noise |
 | Rooms | Air of a room | by its use: library quiet, hall, kitchen, plant room | `room_quiet` `room_air` | `src/sound.js:289` | done |
 | Rooms | Pool | the hall and somebody splashing | `pool` `splash` | `src/sound-rules.js:98` | done |
 | Rooms | Gym, courts, weights | weights set down, a ball, shoes | `clank` `ball` `squeak` | `src/sound-rules.js:97` | done |

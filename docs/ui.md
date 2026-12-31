@@ -39,6 +39,8 @@ and colours are in `src/ui.css`, which `play.html` links before anything else; t
 
 - Settings: one more `<fieldset class="group"><legend>Name</legend>` in `#menu-set .body` of `play.html`; a slider is `<label class="slide">Name<input type="range"></label>`, a switch
   `<div class="slide"><span id="x">Name</span><button class="switch" role="switch" aria-checked="true" aria-labelledby="x"><i></i><span data-state>on</span></button></div>`.
+- What needs the campus loaded again (the season, `src/season-choice.js`): the choice is kept at once, a button `.go` beside it loads. Not at the change itself, for with the arrow keys one goes through
+  every choice on the way to the last. `comeBack()` of `src/let-go.js` keeps the place, and the hour if it is told.
 - Sound off, on: every button with `data-sound` turns it and shows it (start screen, menu in the game, settings), like X; `src/sound-settings.js` keeps them the same.
 - A short word over the game: `#notice` (`.on` while it shows), as for X. The menu hides it; `sayOver()` of `src/here.js` shows one over the menu as well ("Link copied").
 - Something to give away (a link): `passOn()` of `src/here.js`: a phone's own share sheet, else a copy, else the page's address becomes the link. Only while a click is being answered.

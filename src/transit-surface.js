@@ -10,6 +10,7 @@
 // The colour of the vertex stays the mean colour of the piece, so the far view is what it always was.
 import { meltBeforeLens } from './lens-way.js';
 import * as THREE from 'three';
+import { snowy } from './snow.js';
 
 export const TRACK = {
   plain: 0, ballast: 1, timber: 2, railTop: 3, rust: 4, asphalt: 5, paint: 6, domes: 7, pavers: 8, concrete: 9,
@@ -226,7 +227,7 @@ vTrackW = (modelMatrix * trackW).xyz; vTrack = aTrack;`);
 
 /** The material of everything fixed and solid on the line. */
 export function trackMaterial() {
-  return patched(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'transit-track', '#include <normal_fragment_maps>', SURFACE);
+  return snowy(patched(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'transit-track', '#include <normal_fragment_maps>', SURFACE), 'line');
 }
 /** Glass, and what one sees through of the fences: [{ pitch, bar, deep? }] pickets, [{ pitch: 0, bar, mesh }] wires or bars crossed on the slant (none given: chain link). */
 export function trackFenceMaterial(fences) {

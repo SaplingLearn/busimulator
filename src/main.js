@@ -33,7 +33,8 @@ import { createPassportBook } from './passport-book.js';
 import { createOverview } from './overview.js';
 import { createTouch } from './touch.js';
 import { createFirstSteps } from './first-steps.js';
-import { EVENTS } from './happenings/all.js';
+import { eventsOf } from './happenings/all.js';
+import { seasonNow } from './season-choice.js';
 import { ERRANDS } from './errands/all.js';
 import { ENCOUNTERS } from './encounters/all.js';
 import { FIRSTS, createFirsts } from './passport-firsts.js';
@@ -119,6 +120,7 @@ mark('script');
 const canvas = document.getElementById('view');
 const statsEl = document.getElementById('stats');
 const params = new URLSearchParams(location.search);
+const EVENTS = eventsOf(seasonNow(params)); // what is closed in this season never opens
 // The screen that is up until everything is there (src/loading.js). First of all: it counts what is fetched, and its
 // listener for keys comes before everybody else's. A picture, a measurement or a debug view needs no click.
 const unasked = ['view', 't', 'bench', 'debug'].some((k) => params.has(k));
@@ -706,6 +708,7 @@ menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality
 { // where the player stood when the graphics were taken away
   const back = cameBack();
   if (back) { const free = collision.forPlayer.findFree(back.x, back.z, player.radius); player.teleport(free.x, free.z, back.yaw); }
+  if (Number.isFinite(back?.hours)) { ctx.clock.setHours(back.hours); ctx.focus.copy(player.position); menu?.again(); } // (another season was chosen: src/season-choice.js)
 }
 const fine = unasked ? null : createCloseLater({ buildings, systems, culling: culling.api, camera, setReach: () => setReach(reach) });
 await theRest();

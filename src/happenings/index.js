@@ -15,6 +15,7 @@
 import { cue } from '../sound-cue.js';
 import * as THREE from 'three';
 import { EVENTS } from './all.js';
+import { nowInYear } from '../season-choice.js';
 import { createKit, Parts, postsOf, solidsOf } from './kit.js';
 import { layPictures, paintSheet } from './sheet.js';
 import { createPocket } from './pocket.js';
@@ -60,6 +61,10 @@ export function keepOf(ev) {
   return [...seen.values()];
 }
 export const openOn = (ev, day) => { for (let h = 0; h < 24; h += 0.25) if (ev.open(h, day)) return true; return false; };
+
+const COLD = nowInYear().cold > 1, WARM = { tshirt: 'hoodie', tank: 'hoodie', polo: 'sweater', raglan: 'sweater', longsleeve: 'hoodie', shorts: 'joggers', skirt: 'leggings' };
+/** The same clothes with sleeves and legs, in the same colours. */
+const inWinter = (look) => { if (!COLD || !look) return look; const l = { ...look }; for (const k of ['top', 'bottom']) if (WARM[l[k]?.kind]) l[k] = { ...l[k], kind: WARM[l[k].kind] }; return l; };
 
 export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   const H = HAPPENINGS, { crowd, places, guests } = people;
@@ -117,7 +122,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   const groundY = (x, z) => places.groundY(x, z);
   /** The ground under a thing or a person, asked for again only when it has moved: the question is dear (src/streets/decks.js). */
   const under = (o) => { const dx = o.x - o.gx, dz = o.z - o.gz; if (!(dx * dx + dz * dz < 0.0144)) { o.gx = o.x; o.gz = o.z; o.gy = groundY(o.x, o.z); } return o.gy; };
-  const lookOf = (ev, day, i, p) => { const l = randomLook(hash(p.as ?? `${ev.id}/${day}/${i}`) + (p.look?.seed ?? 0)); return compileLook({ ...l, ...(p.role === 'host' ? { bag: null, hand: null, headphones: null } : null), ...p.look }); }; // (who looks after a table has put his things down)
+  const lookOf = (ev, day, i, p) => { const l = randomLook(hash(p.as ?? `${ev.id}/${day}/${i}`) + (p.look?.seed ?? 0)); return compileLook({ ...l, ...(p.role === 'host' ? { bag: null, hand: null, headphones: null } : null), ...inWinter(p.look) }); }; // (who looks after a table has put his things down)
   /** His place is x, z now: who is moved by step() comes to where that has him, and leaves from there. */
   function leadTo(f, x, z) { const w = f.way; w.pts[0][0] = x; w.pts[0][1] = z; if (w.pts.length < 2) return; const more = hyp(w.pts[1][0] - x, w.pts[1][1] - z) - w.sum[1]; for (let k = 1; k < w.sum.length; k++) w.sum[k] += more; w.long += more; f.gone += more; }
   /** The way in for somebody: from the end of the event's `way` to his place; lengths added up. */

@@ -42,6 +42,8 @@ import { SPOT, placesSteps } from './people-places.js';
 import { SPOT_FIELDS } from './poses.js';
 import { peopleJumped } from './life-core.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
+import { nowInYear } from './season-choice.js';
+import { snowy } from './snow.js';
 
 // ---- tunables -----------------------------------------------------------------------------
 const LOD_DISTANCE = 5.5;         // m: nearer people get the detailed body (about 7,000 triangles of what they wear; the middle one 900 to 1,300)
@@ -67,7 +69,7 @@ export async function createPeople(ctx) {
   // ---- what the camera can see (people appear and vanish only where it cannot) ----------
   const camPos = new THREE.Vector3(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.2);
   function simulation() {
-    const s = createPeopleSim({ net, signals, collision, layout, places, seed });
+    const s = createPeopleSim({ net, signals, collision, layout, places, seed, options: nowInYear() });
     s.visible = (x, z, r = 1.2) => {
       const cv = ctx.culling?.sphereVisible;
       const y = 1 + landY(x, z);
@@ -289,7 +291,7 @@ function buildFurniture(places) {
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.computeBoundingSphere();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const mesh = new THREE.Mesh(geo, snowy(new THREE.MeshLambertMaterial({ vertexColors: true }), 'roofs'));
   mesh.name = 'people-furniture';
   return mesh;
 }

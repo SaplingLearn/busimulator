@@ -77,16 +77,16 @@ export function letGoPixels(renderer, textures) {
 
 const BACK = 'campus-come-back', SOON = 60_000;
 /** The graphics are there again, their contents are not. Starts the page anew where the player stood; not twice within a minute: then the message with its button stays. */
-export function comeBack(player, asked = false) { // asked: the player wants it (src/updated.js), however soon
+export function comeBack(player, asked = false, more = {}) { // asked: the player wants it (src/updated.js), however soon; more: what else to know then, as the hour (src/season-choice.js)
   let last = null;
   try { last = JSON.parse(sessionStorage.getItem(BACK)); } catch { /* private window */ }
   if (!asked && last && Date.now() - last.at < SOON) return false;
   const p = player?.position;
-  try { sessionStorage.setItem(BACK, JSON.stringify({ at: Date.now(), ...(p ? { x: p.x, z: p.z, yaw: player.cameraYaw } : {}) })); } catch { return false; }
+  try { sessionStorage.setItem(BACK, JSON.stringify({ ...more, at: Date.now(), ...(p ? { x: p.x, z: p.z, yaw: player.cameraYaw } : {}) })); } catch { return false; }
   location.reload();
   return true;
 }
-/** Where the player stood when the page had to start anew, once: { x, z, yaw } or null. */
+/** Where the player stood when the page had to start anew, once: { x, z, yaw, and what comeBack() was told besides } or null. */
 export function cameBack() {
   try {
     const b = JSON.parse(sessionStorage.getItem(BACK));

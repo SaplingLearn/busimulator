@@ -34,6 +34,7 @@ import { Pen, toneAt } from './furniture/shared.js';
 import { payParts, signLayout, signpostParts } from './street-signs.js';
 import { LAMP_LOOKS } from './lamp-looks.js';
 import { FURNITURE_TYPES, placeStreetFurniture, streetFurnitureAvoidList, streetFurnitureWalls, SF_SIGN } from './street-furniture-place.js';
+import { snowy } from './snow.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 export const STREET_FURNITURE = {
@@ -291,6 +292,7 @@ if (aSwap >= 0.0) { // its close-up is drawn: this shape folds up to nothing
 totalEmissiveRadiance += max(0.0, -vGlow) * uNight * diffuseColor.rgb;
 totalEmissiveRadiance += max(0.0, vGlow) * uNight * vec3(${glowC.r.toFixed(4)}, ${glowC.g.toFixed(4)}, ${glowC.b.toFixed(4)}) * 0.8;`);
   };
+  snowy(material, 'roofs');
   const batch = await ChunkedBatch.make(parts, material, 'street-furniture', { facing: true, small: true, weld: true });
   batch.castShadow = true;           // one draw call more; a thing without a shadow floats
   batch.userData.shadowSeen = true;

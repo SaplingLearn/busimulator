@@ -46,7 +46,7 @@ export function dressed(kind, season, leafy = false) {
   const autumn = kind.leaf.autumn;
   if (season === 'winter') {
     if (kind.winter >= 1) return { colors: [kind.leaf.summer] };
-    if (kind.winter > 0) return { colors: [autumn[autumn.length - 1]], leaf: kind.winter, dull: 0.8 };
+    if (kind.winter > 0) return { colors: [autumn[autumn.length - 1]], leaf: kind.winter, dull: 0.45 }; // dead since November: brown, not orange
     return { colors: [kind.bark.hex], tile: [12, 13], leaf: 0.47, spend: 0.55, cardScale: 1.1, bare: true, along: true };
   }
   if (season === 'autumn') return { colors: autumn, leaf: 0.86, uneven: 0.4, dull: 0.9 };

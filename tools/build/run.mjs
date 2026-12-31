@@ -35,6 +35,7 @@ const BAKES = {
   roadnet: { after: ['ground:patch', 'collision'] },
   records: { after: ['roadnet'] },
   cover: { after: ['records'] },
+  'open-sky': { after: ['roadnet'] },
   beyond: { after: ['records'] },
   streets: { after: ['cover', 'beyond', 'rooms'] },
 };
