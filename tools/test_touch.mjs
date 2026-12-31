@@ -10,6 +10,7 @@ import { registerHooks } from 'node:module';
 
 registerHooks({ load: (url, more, next) => (url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, more)) });
 const { createTouch, readHint, stickOf, TOUCH } = await import('../src/touch.js');
+const { DRIVABLE, modelOf } = await import('../src/car-models.js');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // ---- stick
@@ -28,6 +29,7 @@ assert.deepEqual(readHint('E · get off · R · ring').acts.map((a) => [a.code, 
 assert.deepEqual(readHint('E · get out · H · honk').acts.map((a) => [a.code, a.label]), [['KeyE', 'Get out'], ['KeyH', 'Honk']]);
 assert.deepEqual(readHint('No room to get out here · hold E: back onto the street'), { say: 'No room to get out here', acts: [{ code: 'KeyE', label: 'Hold: back onto the street', hold: true }] });
 assert.deepEqual(readHint('The campus ends here'), { say: 'The campus ends here', acts: [] });
+for (const m of DRIVABLE.map((b) => modelOf(b, 0))) { const h = readHint(m.hint); assert.ok(!h.say && h.acts.length === 1 && h.acts[0].code === 'KeyE' && /^Drive the [A-Z]/.test(h.acts[0].label) && h.acts[0].label.length < 34, `a button for every car: ${m.hint}`); }
 // every line in the source that names a key
 const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(path.join(dir, f.name)) : f.name.endsWith('.js') && f.name !== 'touch.js' ? [path.join(dir, f.name)] : []));
 let lines = 0;
