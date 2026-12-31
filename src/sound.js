@@ -26,27 +26,27 @@ const CARS = 14, WALKERS = 3, TAKE = 44, CLAP = 13, HEARD = 70; // cars followed
 const keysFor = (p, n) => Array.from({ length: n }, (_, i) => `${p}${i}`), CAR_KEYS = keysFor('car', CARS), PULL_KEYS = keysFor('pull', CARS), TRAM_KEYS = keysFor('tram', 8), MOTOR_KEYS = keysFor('motor', 8), HAPPEN = keysFor('happening', 8), MACHINE = keysFor('machine', 6);
 const hyp = (x, z) => Math.sqrt(x * x + z * z), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-export function createSound(ctx, { systems, settings, book = null, overview = null, context = null, base = import.meta.env?.BASE_URL ?? '/', doc = globalThis.document, random = Math.random }) {
-  let C = context;
+export function createSound(ctx, { systems, settings, book = null, overview = null, context = null, early = null, base = import.meta.env?.BASE_URL ?? '/', doc = globalThis.document, random = Math.random }) {
+  let C = context ?? early?.context; // early: the music of the start menu goes on (src/menu-music.js)
   if (!C) { const Make = globalThis.AudioContext ?? globalThis.webkitAudioContext; if (!Make) return null; try { C = new Make({ sampleRate: 32000, latencyHint: 'interactive' }); } catch { try { C = new Make(); } catch { return null; } } }
-  const live = !context, E = createEngine({ context: C, base, random }), music = createMusic(E), { player, clock } = ctx, season = seasonNow(ctx.params), wind = createWind(random);
-  const loading = doc?.getElementById?.('loading') ?? null, V = { name: '', rate: 1, gain: 0, ref: 1, far: 1 }, world = { hours: 12, wet: 0, mist: 0, gust: 1, air: 0, inside: false };
-  let earth = null, off = false, awake = true, wait = 0, t = 0, px = 0, py = 0, pz = 0, rx = 1, rz = 0, inside = false, ducked = 0, sleeping = 0, previewing = 0, now = 0;
+  const live = !context, E = early?.engine ?? createEngine({ context: C, base, random }), music = early?.music ?? createMusic(E), { player, clock } = ctx, season = seasonNow(ctx.params), wind = createWind(random);
+  const loading = doc?.getElementById?.('loading') ?? null, V = { name: '', rate: 1, gain: 0, ref: 1, far: 1 }, world = early?.world ?? { hours: 12, wet: 0, mist: 0, gust: 1, air: 0, inside: false };
+  let hushed = false, earth = null, off = false, awake = true, wait = 0, t = 0, px = 0, py = 0, pz = 0, rx = 1, rz = 0, inside = false, ducked = 0, sleeping = 0, previewing = 0, now = 0;
 
   // ---- loud, quiet, asleep ----------------------------------------------------------------------------------------------------------
   const paused = () => !!loading && !loading.hidden, silent = () => settings.mute || (settings.music === 0 && settings.effects === 0);
-  function levels(fade = 0.3) { E.level('music', loudness(settings.music) * FULL.music, fade); E.level('effects', loudness(settings.effects) * FULL.effects, fade); E.level('ui', loudness(settings.effects) * FULL.ui, fade); }
-  /** Awake or not: a hidden page, a mute, the menu. The context sleeps then and costs nothing. */
+  function levels(fade = 0.3) { E.level('music', loudness(settings.music) * FULL.music, fade); E.level('effects', hushed ? 0 : loudness(settings.effects) * FULL.effects, fade); E.level('ui', loudness(settings.effects) * FULL.ui, fade); }
+  /** Awake or not: a hidden page, a mute. The context sleeps then and costs nothing. In the menu the music goes on alone. */
   function look() {
-    if (!live) return; const t0 = performance.now(), hidden = !!doc.hidden, still = paused() && t0 > previewing, want = !hidden && !silent() && !still;
+    if (!live) return; const t0 = performance.now(), hidden = !!doc.hidden, still = paused() && t0 > previewing, want = !hidden && !silent() && !(still && settings.music === 0); if (still !== hushed) { hushed = still; levels(0.35); }
     if (want !== awake) { awake = want; E.level('all', want ? 1 : 0, hidden || settings.mute ? 0.03 : 0.35); if (!want) sleeping = t0 + 450; }
     if (want || (t0 < sleeping && !hidden)) { if (C.state !== 'running' && want) C.resume().catch(() => {}); } else if (C.state === 'running') C.suspend().catch(() => {});
   }
-  levels(0.01); E.level('all', 0, 0.001); E.level('all', 1, live ? 2.5 : 0.05); E.ready('street').then(() => E.ready('air')).then(() => E.need('funny')); E.need('music'); // (what is heard at once first; 0.1 MB for the air, so that taking off is not missed)
+  levels(0.01); if (!early) E.level('all', 0, 0.001); E.level('all', 1, live ? 2.5 : 0.05); E.ready('street').then(() => E.ready('air')).then(() => E.need('funny')); E.need('music'); // (what is heard at once first; 0.1 MB for the air, so that taking off is not missed)
   settings.on((what, by) => { levels(); if (by === 'slider' && paused() && !settings.mute) { previewing = performance.now() + 5000; look(); if (what === 'effects') E.hit('bird', 0.5, 1, 0, 12000, 'ui'); } look(); });
   if (live) {
     doc.addEventListener('visibilitychange', look); for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (awake && C.state !== 'running') C.resume().catch(() => {}); }, true); // (Safari: only out of a press)
-    loading?.addEventListener('click', (e) => { if (settings.mute || !e.target.closest?.('button, a, label')) return; previewing = Math.max(previewing, performance.now() + 350); look(); E.hit('ui_click', 0.6, 1, 0, 9000, 'ui'); }, true);
+    loading?.addEventListener('click', (e) => { if (settings.mute || !e.target.closest?.('button, a, label')) return; if (!awake) previewing = Math.max(previewing, performance.now() + 350); look(); E.hit('ui_click', 0.6, 1, 0, 9000, 'ui'); }, true);
     addEventListener('keydown', (e) => { if (inside && /^Arrow(Up|Down)$/.test(e.code) && /lift/.test(systems.interiors?.room?.use ?? '')) E.hit('ui_click', 0.4, 1, 0, 9000, 'ui'); }, true);
   }
 

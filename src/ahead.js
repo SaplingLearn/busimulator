@@ -1,5 +1,5 @@
 /* global __WORLD_KEY__ */
-// The front page fetches the first files of the game while somebody reads it, so that /play finds them in the browser's
+// The page about the game (about.html) fetches the first files of the game while somebody reads it, so that /play finds them in the browser's
 // store: the game's own scripts (their names stand in play.html) and the world's first two files. One after the other, at the
 // lowest priority, and not on a line that is slow or paid by the byte. The far files stay: who only reads never needs them.
 

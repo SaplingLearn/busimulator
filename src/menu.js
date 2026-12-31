@@ -3,7 +3,7 @@
 // as soon as it is. Then the campus itself shows behind the signs, from the place that is chosen, and the view goes slowly to
 // and fro round the player until he comes in.
 //
-//   const menu = createMenu(params)  at once; ?from=<stop> and ?at=<time of day> come from the front page (index.html)
+//   const menu = createMenu(params)  at once; ?from=<stop> and ?at=<time of day> come from the page about the game (about.html)
 //   menu.open({ player, collision, bodies, clock, quality, setQuality, moved, camera })   the player stands: the choices work from here on
 //   menu.settled()                   the streets are full
 //   menu.update(dt)                  each picture; false: it is over, no need to ask again

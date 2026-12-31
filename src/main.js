@@ -118,6 +118,7 @@ const params = new URLSearchParams(location.search);
 const unasked = ['view', 't', 'bench', 'debug'].some((k) => params.has(k));
 const menu = unasked ? null : createMenu(params);
 const soundSettings = unasked ? null : createSoundSettings();
+const menuMusic = soundSettings && import('./menu-music.js').then(({ createMenuMusic }) => createMenuMusic({ settings: soundSettings })).catch(() => null); // from the menu on
 const screen = createLoading({
   canvas, auto: unasked,
   ahead: params.has('streetsFile') ? [] : ['models/streets-close.bin'], // by far the biggest, and asked for last
@@ -726,7 +727,7 @@ if (!view && !params.has('t')) for (const t of [buildings.close, systems.streets
 if (buildings.loadClose) setTimeout(nearWalls, 4000);
 menu?.leave(); menu?.play({ openProgress, openMap: () => { overview.open(); return overview; } }); // his view goes over to the usual one; from now on the menu opens over the running game
 const soundFile = () => import('./sound.js');
-if (soundSettings) soundFile().catch(() => patience(5).then(soundFile)).catch((e) => { missing('sound.js'); throw e; }).then(({ createSound }) => { systems.sound = createSound(ctx, { systems, settings: soundSettings, book, overview }); }).catch(() => {}); // comes by itself, or not at all
+if (soundSettings) soundFile().catch(() => patience(5).then(soundFile)).catch((e) => { missing('sound.js'); throw e; }).then(async ({ createSound }) => { const early = await menuMusic; systems.sound = createSound(ctx, { systems, settings: soundSettings, book, overview, early: early?.over() }); }).catch(() => {}); // comes by itself, or not at all
 acc = n = 0; quality.slow = 0; quality.settle = AUTO_SETTLE; // slow pictures of the start say nothing about the game
 if (whole) { last = performance.now(); requestAnimationFrame(tick); }
 if (params.has('bench')) startBench();

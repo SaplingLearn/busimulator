@@ -25,8 +25,8 @@
 // when the lock is not available, wheel zooms. E next to a parked bike gets on it, E again gets off.
 //
 // FLYING (canFly: from the start in the development server, else once src/cheat.js has heard its word): F, or Space twice, takes off and lets go
-// again. Space rises, Shift sinks, WASD flies level, W twice flies fast. Buildings stay solid; coming down onto
-// ground one can stand on ends it.
+// again. W flies where one looks, up and down too (level in the usual view), S the other way; Space rises, Shift sinks, W twice flies fast.
+// Buildings stay solid; coming down with Shift onto ground one can stand on ends it.
 //
 // THE CAR: any parked car can be driven. All of it is in src/driving.js, which gets the inside of this file that it
 // needs through setCar(); while it is `on` it moves the player, and what is on foot or on the bike rests.
@@ -35,9 +35,9 @@
 // it costs no draw call: the same instance is rolled out of its rack, ridden, and left on its
 // stand wherever the player gets off (and can be taken again). Getting on is animated
 // (src/character.js poseMount): walk to the bike's left side while it is rolled out, swing the
-// right leg over, and wait astride with a foot down until the first pedal stroke. On the bike the
-// keys still mean "go that way, as the camera sees it": the bike steers toward it as fast as its
-// speed allows, pedals up to speed while a key is held and rolls to a stop when none is. How fast that
+// right leg over, and wait astride with a foot down until the first pedal stroke. On the bike W
+// pedals, A and D turn the handlebars as far as its speed allows, S brakes and then rolls it back; looking round steers nothing
+// (owner, 30 December 2026), and a second later the view swings back behind the bike, as in the car. It rolls to a stop when no key is held. How fast that
 // goes on which kind of bike, uphill, downhill, with a motor: src/bike-pace.js.
 
 import * as THREE from 'three';
@@ -111,6 +111,9 @@ const BIKE_LATERAL = 6.5;           // m/s^2: the most a turn may pull sideways 
 const BIKE_STEER_MAX = 0.6;        // rad of steering at a crawl
 const BIKE_EDGE_TURN = 5;           // 1/s: how fast a bike swings round to follow the border of the world
 const BIKE_STEER_RATE = 7;         // 1/s
+const BIKE_TURN_IN = 4.5, BIKE_SCOOT = 1.7, BIKE_BACK = 1.1; // 1/s: how fast A and D turn the handlebars; rad/s it is turned round on the spot; m/s backward
+const BIKE_TIGHT = 1.3, BIKE_TIGHTEST = 1.5; // rad/s, rad: the longer a turn is held, the slower and tighter it gets (turnLimit)
+const BIKE_LOOK_WAIT = 0.9, BIKE_LOOK_RATE = 1.6; // s after the player last looked round; 1/s the view swings back behind the bike
 const STILL = 0.03;                // m: whoever turns back STILL_TURNS times within this, with the same key held, trembles in a corner
 const STILL_TURNS = 3;             // (one turn alone is a slide that changes its side)
 const BIKE_SLIDE_RATE = 14;        // 1/s: how fast the bike turns along a wall or a post it brushes
@@ -145,11 +148,13 @@ const FLY_RATE = 7;                // 1/s: how fast the flight follows the keys
 const FLY_TOP = 400;               // m: no higher than this
 const FLY_REACH = 0.4;             // m kept between the body's axis and a wall or a roof
 const FLY_STEP = 0.3;              // m: sampling step against the buildings
+const FLY_LOOK_UP = 1.5, FLY_LOOK_DOWN = 1.2, FLY_LEVEL = 0.05; // rad of climb for a rad looked up or down from the usual view (CAM_PITCH); rad beside it that still fly level
+const FLY_SKIM = 0.9;              // m: who only looks down glides along the ground; Shift or F lands
 const LEAN_SPEED = 9;              // m/s: from here on the body lies stretched out in the air
 const FALL = 20, FALL_MAX = 45;    // m/s^2 and m/s after letting go in the air
 const DOUBLE_TAP = 320;            // ms between two taps
 const HINT_CAN_FLY = 'You can fly now · Outdoors, on foot: F, or Space twice';
-const HINT_FLY = 'Flying · Space up · Shift down · W twice: fast · F: land', HINT_NO_LANDING = 'No ground to stand on here: fly over a street or a lawn to land';
+const HINT_FLY = 'Flying · W: where you look · Space up · Shift down · W twice: fast · F: land', HINT_NO_LANDING = 'No ground to stand on here: fly over a street or a lawn to land';
 const FLY_NONE = 0, FLY_ON = 1, FLY_FALL = 2;
 const GAME_KEYS = new Set([...KEY_FORWARD, ...KEY_BACK, ...KEY_LEFT, ...KEY_RIGHT, ...KEY_RUN, ...KEY_LOOK_UP, ...KEY_LOOK_DOWN, ...KEY_LOOK_LEFT, ...KEY_LOOK_RIGHT]);
 
@@ -328,16 +333,18 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   function land(g) { pos.y = g; fly = FLY_NONE; flyFast = false; flyVel.set(0, 0, 0); vel.set(0, 0); }
 
   function updateFly(dt) {
-    noLanding = Math.max(0, noLanding - dt);
+    noLanding = Math.max(0, noLanding - dt); let skim = false;
     if (fly === FLY_FALL) flyVel.y = Math.max(-FALL_MAX, flyVel.y - FALL * dt);
     else {
       const ix = (held(KEY_RIGHT) ? 1 : 0) - (held(KEY_LEFT) ? 1 : 0), iz = (held(KEY_FORWARD) ? 1 : 0) - (held(KEY_BACK) ? 1 : 0);
       const iy = (keys.has(KEY_RISE) ? 1 : 0) - (held(KEY_RUN) ? 1 : 0);
       if (!held(KEY_FORWARD)) flyFast = false;
       const n = (flyFast ? FLY_FAST : FLY_SPEED) / Math.max(1, Math.hypot(ix, iz)), s = Math.sin(lookYaw), c = Math.cos(lookYaw), k = damp(FLY_RATE, dt);
-      flyVel.x += ((-s * iz + c * ix) * n - flyVel.x) * k;
-      flyVel.z += ((-c * iz - s * ix) * n - flyVel.z) * k;
-      flyVel.y += (iy * (flyFast ? FLY_CLIMB_FAST : FLY_CLIMB) - flyVel.y) * k;
+      const up = CAM_PITCH - lookPitch, off = Math.max(0, Math.abs(up) - FLY_LEVEL), climb = up > 0 ? off * FLY_LOOK_UP : -off * FLY_LOOK_DOWN, on = iz * Math.cos(climb);
+      flyVel.x += ((-s * on + c * ix) * n - flyVel.x) * k;
+      flyVel.z += ((-c * on - s * ix) * n - flyVel.z) * k;
+      flyVel.y += (iz * Math.sin(climb) * n + iy * (flyFast ? FLY_CLIMB_FAST : FLY_CLIMB) - flyVel.y) * k;
+      skim = iy >= 0;
     }
     softly(flyVel, 'z', 1);
     const B = collision.bounds, steps = Math.max(1, Math.ceil(flyVel.length() * dt / FLY_STEP)), h = dt / steps;
@@ -348,7 +355,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       const { x, z } = way;
       if (stuck || airFree(x + Math.sign(flyVel.x) * FLY_REACH, pos.y, pos.z)) pos.x = x; else flyVel.x = 0;
       if (stuck || airFree(pos.x, pos.y, z + Math.sign(flyVel.z) * FLY_REACH)) pos.z = z; else flyVel.z = 0;
-      const g = under(pos.x, pos.z, pos.y), y = Math.min(FLY_TOP, pos.y + flyVel.y * h);
+      const g = under(pos.x, pos.z, pos.y); let y = Math.min(FLY_TOP, pos.y + flyVel.y * h);
+      if (skim && y < g + FLY_SKIM && y < pos.y) y = Math.min(pos.y, g + FLY_SKIM);
       if (y <= g) {
         if (flyVel.y < 0 && canStand(g)) land(g); else { pos.y = g; flyVel.y = Math.max(0, flyVel.y); if (fly === FLY_FALL) fly = FLY_ON; }
       } else if (stuck || airFree(pos.x, y, pos.z)) pos.y = y;
@@ -541,6 +549,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   let bikes = null;
   let ride = RIDE_NONE, bikeK = -1, wantOff = false;
   let rideT = 0, rideDur = 1, mountU = 1, pedalW = 0;
+  let bBack = 0, bHeld = 0, bikeAim = null; // rolls backward, m/s; how long a turn has been held, rad; robots only: where to ride, whatever the keys say
   let bSpeed = 0, bSteer = 0, bLean = 0, bWheel = 0, bCrank = 0;   // bCrank in turns
   let bX = 0, bZ = 0, bH = 0;                                       // where the bike is while the rider walks up to it
   let aPX0 = 0, aPZ0 = 0, aPX1 = 0, aPZ1 = 0, aBX0 = 0, aBZ0 = 0, aBX1 = 0, aBZ1 = 0, aRoll = 0, aLean0 = 0, aSteer0 = 0, aWheel0 = 0, aCrank0 = 0;
@@ -631,7 +640,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
         pos.x = aBX1; pos.z = aBZ1; yaw = bH;
         vel.set(0, 0);
         character.setPose('ride', MOUNT_SIDE, -MOUNT_BACK);
-        ride = RIDE_MOUNT; rideT = 0; mountU = 0; pedalW = 0; bSpeed = 0; bSteer = 0; bLean = 0; bCrank = 0; bGrade = 0; bY = NaN;
+        ride = RIDE_MOUNT; rideT = 0; mountU = 0; pedalW = 0; bSpeed = bBack = bHeld = 0; bSteer = 0; bLean = 0; bCrank = 0; bGrade = 0; bY = NaN;
         pace.on(paceAt(bikeK));
       }
     } else if (ride === RIDE_MOUNT) {
@@ -652,27 +661,28 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   function rideBike(dt, h) {
     const ix = (held(KEY_RIGHT) ? 1 : 0) - (held(KEY_LEFT) ? 1 : 0);
     const iz = (held(KEY_FORWARD) ? 1 : 0) - (held(KEY_BACK) ? 1 : 0);
-    const has = (ix !== 0 || iz !== 0) && !wantOff;
+    const aimed = bikeAim !== null, side = wantOff || aimed ? 0 : -ix, stop = !aimed && iz < 0 && !wantOff; // side: 1 left, -1 right
+    const has = (aimed ? ix !== 0 || iz !== 0 : iz > 0) && !wantOff, yaw0 = yaw;
     const wb = (RIDE.rearAxleZ - RIDE.frontAxleZ) * h;
-    let diff = 0;                    // from the bike's heading to where the keys point
-    if (has) {
-      const s = Math.sin(lookYaw), c = Math.cos(lookYaw);
-      diff = wrapAngle(Math.atan2(s * iz - c * ix, c * iz + s * ix) - yaw);
-    }
+    let diff = 0;                    // from the bike's heading to where a robot steers
+    if (aimed && has) diff = wrapAngle(bikeAim - yaw);
+    bHeld = side ? Math.min(BIKE_TIGHTEST, bHeld + BIKE_TIGHT * dt) : 0;
     // speed: what the legs, the motor, the air and the slope make of it; slower into a sharp turn, brakes to get off or to go back
     const rose = pos.y - bY; if (Math.abs(rose) < 0.6) bGrade = feelGrade(bGrade, rose, bSpeed * dt);
     bY = pos.y;
-    const limit = has ? turnLimit(pace.pace, diff) : Infinity;
+    const limit = aimed ? (has ? turnLimit(pace.pace, diff) : Infinity) : side ? turnLimit(pace.pace, bHeld) : Infinity;
     pace.v = bSpeed;
-    bSpeed = pace.step(dt, has, held(KEY_RUN), wantOff || (Math.abs(diff) > 2 && bSpeed > limit) ? PACE.brake : 0, limit, bGrade);
+    bSpeed = pace.step(dt, has, held(KEY_RUN), wantOff || stop || (Math.abs(diff) > 2 && bSpeed > limit) ? PACE.brake : 0, limit, bGrade);
     const pedalling = pace.pedals || (pace.pace.fixed && bSpeed > 1);
     // steering toward it, with less lock the faster the bike goes
     const lock = Math.min(BIKE_STEER_MAX, Math.atan(BIKE_LATERAL * wb / Math.max(0.01, bSpeed * bSpeed)));
-    bSteer += ((has ? clamp(diff * 1.4, -lock, lock) : 0) - bSteer) * damp(BIKE_STEER_RATE, dt);
-    let omega = bSpeed / wb * Math.tan(bSteer);
+    bSteer += ((aimed ? (has ? clamp(diff * 1.4, -lock, lock) : 0) : side * lock) - bSteer) * damp(side ? BIKE_TURN_IN : BIKE_STEER_RATE, dt);
+    bBack += ((stop && bSpeed === 0 ? BIKE_BACK : 0) - bBack) * damp(bSpeed > 0 ? 30 : 5, dt); if (bBack < 0.02 && !stop) bBack = 0;
+    let omega = (bSpeed - bBack) / wb * Math.tan(bSteer);
     if (has && bSpeed < 2) omega += clamp(diff, -1, 1) * 2.2 * (1 - bSpeed / 2); // at a crawl: scoot it round
+    if (side && !stop && bSpeed < 2) omega += side * BIKE_SCOOT * (1 - bSpeed / 2);
     let turn = omega * dt;
-    if (has && turn * diff > 0 && Math.abs(turn) > Math.abs(diff)) turn = diff;
+    if (aimed && has && turn * diff > 0 && Math.abs(turn) > Math.abs(diff)) turn = diff;
     yaw = wrapAngle(yaw + turn);
     way.x = -Math.sin(yaw) * bSpeed; way.z = -Math.cos(yaw) * bSpeed;
     softly(way, 'z', PLAYER_RADIUS);
@@ -694,10 +704,12 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
         else bSpeed += (Math.min(a, bSpeed) - bSpeed) * damp(BIKE_SCRAPE, dt);
       }
     }
-    vel.set(fx * bSpeed, fz * bSpeed);
+    if (bBack > 0) { way.x = -fx * bBack; way.z = -fz * bBack; softly(way, 'z', PLAYER_RADIUS); moveBy(way.x * dt, way.z * dt); }
+    if (!aimed && lookIdle > BIKE_LOOK_WAIT) lookYaw += bSpeed > 1.5 ? wrapAngle(yaw - lookYaw) * damp(BIKE_LOOK_RATE, dt) : wrapAngle(yaw - yaw0);
+    vel.set(fx * (bSpeed - bBack), fz * (bSpeed - bBack));
     const sway = pace.push > 0.3 ? BIKE_SWAY * (pace.push - 0.3) * Math.sin(bCrank * 2 * Math.PI) : 0;
     bLean += (clamp(Math.atan(omega * bSpeed / 9.81), -0.45, 0.45) + sway - bLean) * damp(BIKE_LEAN_RATE, dt);
-    bWheel = (bWheel + bSpeed / (RIDE.wheelRadius * h) * dt) % (2 * Math.PI);
+    bWheel = (bWheel + (bSpeed - bBack) / (RIDE.wheelRadius * h) * dt) % (2 * Math.PI);
     // cranks: turning while pedalling, else brought level (right pedal forward when about to stop)
     if (pedalling) bCrank = (bCrank + bSpeed * pace.turn * dt) % 1;
     else {
@@ -921,7 +933,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     object.rotation.y = yaw;
     if (ride !== RIDE_NONE) { // the bike comes along, rider astride
       if (ride === RIDE_APPROACH) character.setPose('ride');
-      ride = RIDE_ON; mountU = 1; pedalW = 0; bSpeed = 0; bSteer = 0; bLean = 0; wantOff = false; bGrade = 0; bY = NaN;
+      ride = RIDE_ON; mountU = 1; pedalW = 0; bSpeed = bBack = bHeld = 0; bSteer = 0; bLean = 0; wantOff = false; bGrade = 0; bY = NaN;
     }
     lookYaw = camYaw = yaw; keyYaw = keyPitch = 0;
     updateCamera(0, true);
@@ -1009,6 +1021,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     get car() { return car?.on ? car : null; },
     /** What E does: get on the bike within reach, or off the one being ridden. */
     toggleBike,
+    /** Robots (tools/robot): the way to ride with W, as a yaw; null: the keys steer, as for a player. */
+    set bikeAim(v) { bikeAim = v; },
     /** Off it at once, and it stays here. */
     leaveBike: dropBike,
     /** 0 on foot, 1 walking to a bike, 2 getting on, 3 riding, 4 getting off, 5 in a car. */

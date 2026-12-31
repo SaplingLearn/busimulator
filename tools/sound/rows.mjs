@@ -118,7 +118,7 @@ export const ROWS = [
   ['Encounters', 'Whatever is asked for by name', 'ctx.sound?.play(name, x, y, z)', 'bark goose wings bird squirrel talk laugh cheer gift bike_bell whistle page car_bump splash', R, 'export const WORDS'],
   ['Encounters', 'Animals, voices and things of the encounters', 'their own names in WORDS; the lines on the card are babbled as all others', 'cat_meow cat_purr hawk_cry bin_rattle cheeky squeak snore land_soft breath coo_huff gobble oooh yay syl_nose syl_whisper huff clank typing clapper rumble', R, "'squirrel-run'"],
   ['Menu', 'Buttons', 'once the player has been in', 'ui_click', S, "E.hit('ui_click', 0.6"],
-  ['Menu', 'Before the first Play', '', '', S, 'comes after Play', 'browsers allow no sound before a press, and nothing is loaded that early'],
+  ['Menu', 'Before the first Play', 'the music, from the first click or key on', '', 'src/menu-music.js', 'createMenuMusic', ''],
   ['Menu', 'The effects slider', 'a bird, to hear how loud', 'bird', S, "'slider' && paused()"],
   ['Keys', 'Hour, day speed, puddles, shadows, quality', '', '', 'src/daynight.js', "KEY_EARLIER = 'BracketLeft'", 'tools for looking; what they change is heard in the music and the birds'],
   ['Music', 'One piece without an end', 'layers by hour, wet ground, mist, gusts, height, speed, inside', '', 'src/music-score.js', 'export function levels'],

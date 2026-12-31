@@ -8,6 +8,7 @@ import { createMusic } from '../src/sound-music.js';
 import { createSoundSettings } from '../src/sound-settings.js';
 import { JUST_SO, GAP, MOODS, MOST, REACTIONS, SPOKEN, createFunny, gibberish, moodOf, voiceOf } from '../src/sound-funny.js';
 import { createSound } from '../src/sound.js';
+import { createMenuMusic } from '../src/menu-music.js';
 import { cue } from '../src/sound-cue.js';
 import { LAYERS, levels } from '../src/music-score.js';
 import { KIND } from '../src/obstacles.js';
@@ -169,4 +170,16 @@ console.log('all sound off');
   const again = createSoundSettings({ store, doc, target: {} }); check(again.mute && again.music === 0.8 && same(true), 'off after a reload');
   switches[1].onclick(); check(!again.mute && same(false), 'a switch turns it on again'); heard.keydown[0]({ code: 'KeyX', target: {} }); check(settings.mute === false && all.gain.value === 1 && line.textContent === 'Sound on', 'X again: back');
 }
+
+console.log('the music of the start menu');
+{ const asked = [], kept = new Map(), store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) }, heard = {}, target = { addEventListener: (k, f) => { heard[k] = f; }, removeEventListener: (k) => { delete heard[k]; } };
+  globalThis.fetch = async (u) => { asked.push(/sound\/(\w+)\.mp3/.exec(u)[1]); return { ok: true, arrayBuffer: async () => ({ g: 'music' }) }; }; let time = 'morning', clicked = false; const screen = { hidden: false, addEventListener() {}, querySelector: () => ({ value: time }) };
+  const C = { ...fake(), state: 'suspended', resume: async () => { if (clicked) C.state = 'running'; }, suspend: async () => { C.state = 'suspended'; } }; Object.defineProperty(C, 'currentTime', { get: () => T });
+  target.AudioContext = function () { return C; }; const doc = { hidden: false, addEventListener() {}, removeEventListener() {}, getElementById: (id) => (id === 'loading' ? screen : null), querySelectorAll: () => [] }, tick = async (n = 1) => { for (let i = 0; i < n; i++) { T += 0.1; await new Promise((r) => setTimeout(r, 105)); } };
+  const settings = createSoundSettings({ store, doc: null, target: {} }); settings.set('mute', true); const M = createMenuMusic({ settings, screen, doc, target, base: '/' }); await tick(2); check(!asked.length && !M.on, 'muted: not even its file is asked for');
+  settings.set('mute', false); await tick(2); started = []; await tick(2); check(asked.join() === 'music' && !started.length, 'before the first click it waits, with nothing but its own file there');
+  clicked = true; heard.pointerdown(); await tick(4); check(C.state === 'running' && started.length > 0, `the first click: it plays (${started.length} notes)`); time = 'night'; await tick(2); check(M.world.hours === 22, 'the hour chosen in the menu is that of the music');
+  const bar = M.music.bar, P = { position: { x: 0, y: 0, z: 0 }, cameraYaw: 0, speed: 0, flying: false, flyingFast: false, rideState: 0, bikePace: null, car: null, character: { phase: -1 }, groundAt: () => 0 }, G = createSound({ player: P, clock: { hours: 22, seconds: 0 }, obstacles: { count: 0 }, weather: { wet: 0, fog: 0 }, params: new URLSearchParams(''), ground: { data: { areas: { water: [], grass: [] } } } }, { systems: {}, settings, base: '/', doc, early: M.over() });
+  screen.hidden = true; await wait(); for (let i = 0; i < 60; i++) { T += 1 / 60; G.update(1 / 60); } check(!heard.pointerdown && G.music === M.music && G.engine === M.engine && G.music.bar >= bar && G.music.bar <= bar + 2, 'Play: the same piece goes on, driven by one of the two only');
+  const effects = G.engine.buses.near.gain; check(effects.value > 0, 'in the game there are effects'); screen.hidden = false; const was = G.music.bar; for (let i = 0; i < 600; i++) { T += 1 / 60; G.update(1 / 60); } check(effects.value === 0 && G.music.bar > was && C.state === 'running', 'the menu over the game: the street is quiet, the music goes on'); screen.hidden = true; for (let i = 0; i < 12; i++) G.update(1 / 60); check(effects.value > 0, 'closed: the street is back'); }
 console.log(failures ? `${failures} failed` : 'all good'); process.exit(failures ? 1 : 0);

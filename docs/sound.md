@@ -14,7 +14,9 @@ Everything is synthesized by `npm run sounds` from noise and sines with fixed se
 - At most 28 voices: 10 things that go on, 6 that happen, 12 notes. The loudest at the player's ear win. The nodes are kept and used again.
 - Files: `public/sound/street|air|music.mp3` after Play, `inside` in the first building, `events` near a happening or in the arena on a game night.
   `funny` a little after the first. 3.2 MB in all, 69 MB unpacked if all are there. MP3 at 32 kHz mono, which Chrome, Firefox and Safari decode.
-- Sound sleeps (the AudioContext too) when it is off, the page hidden or the menu open.
+- The music begins in the start menu, at the first click or key (browsers allow nothing before; where they do, at once), and goes on into the game without a break:
+  `src/menu-music.js`, whose context and voices `src/sound.js` takes over. With the menu open over the game the music goes on alone.
+- Sound sleeps (the AudioContext too) when it is off or the page hidden.
 - Settings page: all sound off or on, music, effects (`#menu-sound`); off or on also on the start screen, in the menu of the game, and by **X** anywhere (every button with `data-sound`; X says so in `#notice`). Off is silent within 30 ms, the sliders keep their values. Kept in `localStorage` as `busimulator.sound`.
 
 ## Music
@@ -211,7 +213,7 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Encounters | Whatever is asked for by name | ctx.sound?.play(name, x, y, z) | `bark` `goose` `wings` `bird` `squirrel` `talk` `laugh` `cheer` `gift` `bike_bell` `whistle` `page` `car_bump` `splash` | `src/sound-rules.js:150` | done |
 | Encounters | Animals, voices and things of the encounters | their own names in WORDS; the lines on the card are babbled as all others | `cat_meow` `cat_purr` `hawk_cry` `bin_rattle` `cheeky` `squeak` `snore` `land_soft` `breath` `coo_huff` `gobble` `oooh` `yay` `syl_nose` `syl_whisper` `huff` `clank` `typing` `clapper` `rumble` | `src/sound-rules.js:154` | done |
 | Menu | Buttons | once the player has been in | `ui_click` | `src/sound.js:49` | done |
-| Menu | Before the first Play |  | - | `src/sound.js:1` | left out: browsers allow no sound before a press, and nothing is loaded that early |
+| Menu | Before the first Play | the music, from the first click or key on | - | `src/menu-music.js:4` | done |
 | Menu | The effects slider | a bird, to hear how loud | `bird` | `src/sound.js:46` | done |
 | Keys | Hour, day speed, puddles, shadows, quality |  | - | `src/daynight.js:72` | left out: tools for looking; what they change is heard in the music and the birds |
 | Music | One piece without an end | layers by hour, wet ground, mist, gusts, height, speed, inside | - | `src/music-score.js:44` | done |
