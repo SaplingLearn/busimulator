@@ -74,6 +74,15 @@ for (let k = 0; k < GESTURES.length; k++) {
 }
 tell('1 to 6: six poses, and a step ends each before a foot moves');
 
+{ // who is knocked over while sitting or waving falls, and gets up as himself (src/falls.js); lying there nothing begins
+  for (const n of [1, 6]) {
+    home(); key(`Digit${n}`); run(1.6); assert.equal(G.now, n); ctx.falls.trip({ px: 3, pz: 2 }); run(0.1); assert.ok(player.fallen); assert.equal(G.now, 0, `${n} is over`); assert.ok(!G.can); key('Digit1'); assert.equal(G.now, 0, 'not while he lies');
+    let t = 0; while (player.fallen && t < 5) { frame(); t += 1 / 30; } run(1); assert.ok(t < 3); assert.equal(char().poseName, 'auto'); assert.equal(char().low, 0, 'on his feet'); key('Digit1'); assert.equal(G.now, 1, 'and waves again');
+  }
+  G.stop(); home(); run(1);
+  tell('knocked over: the gesture is over, and he stands up from the ground');
+}
+
 // not now
 const not = (what) => { for (let k = 1; k <= 6; k++) { key(`Digit${k}`); assert.equal(G.now, 0, what); } };
 ready = false; not('with the map open'); assert.equal(G.start('wave'), false); ready = true;

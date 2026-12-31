@@ -62,7 +62,7 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
   const ORDER = ['low', 'medium', 'high', 'ultra'], least = (a, b) => ORDER[Math.min(ORDER.indexOf(a), ORDER.indexOf(b))];
   let most = 'ultra'; // the largest that works here
   { const [how, name] = keep.get().split(':'); if (how === 'most' && ORDER.includes(name)) most = name; else if (how === 'trying' && ORDER.includes(name)) { most = smaller(name) ?? 'low'; keep.set(`most:${most}`); } }
-  const ratio = () => SHAPES.find((s) => s.id === shape).ratio, window_ = () => Math.max(1, win.innerWidth) / Math.max(1, win.innerHeight), onFoot = () => player.rideState === 0 && !player.flying;
+  const ratio = () => SHAPES.find((s) => s.id === shape).ratio, window_ = () => Math.max(1, win.innerWidth) / Math.max(1, win.innerHeight), onFoot = () => player.rideState === 0 && !player.flying && !player.fallen;
   const phone = () => document.body.classList.contains('touch');
 
   // ---- the page --------------------------------------------------------------------------------------------------------------------

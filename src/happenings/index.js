@@ -280,7 +280,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       if (vis !== f.shown) { crowd.setVisible(f.slot, vis); f.shown = vis; }
       if (vis) { crowd.setTransform(f.slot, f.x, y, f.z, h); crowd.setSpeed(f.slot, speed); crowd.setPose(f.slot, pose); drawn++; }
       if (!up) continue;
-      if (!f.p.soft && Math.abs(f.x - px) + Math.abs(f.z - pz) < solid) ob.addCircle(f.x, f.z, H.body, f.vx, f.vz, KIND.person, y);
+      if (!f.p.soft && !ctx.falls?.vacant(f.x, f.z) && Math.abs(f.x - px) + Math.abs(f.z - pz) < solid) ob.addCircle(f.x, f.z, H.body, f.vx, f.vz, KIND.person, y);
       if (f.p.moves || f.is !== HERE) addMover(f.x, f.z, f.vx, f.vz);
     }
   }

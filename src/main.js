@@ -612,6 +612,7 @@ function tick(now) {
   touch?.update(dt);
   systems.gestures?.update(dt); // (before the player: a step ends them)
   player.update(dt);
+  if (playing && ctx.falls) { ctx.falls.rooms ??= systems.interiors; ctx.falls.update(dt); } // whom he has run into
   // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
   const inside = systems.interiors?.inside;
   if (inside || player.car || systems.ride?.on) pushTmp.hit = -1; else ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player, player.position.y);

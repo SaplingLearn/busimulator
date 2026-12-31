@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// The evening shower, the snowflakes and the rainbow (src/fall.js, src/weather.js, src/sky.js): when it falls, where it stays dry, what it costs.
-//   node --expose-gc tools/test_fall.mjs        some seconds, without a browser: the shaders' own rules are held against the text
+// The evening shower, the snowflakes and the rainbow (src/shower.js, src/weather.js, src/sky.js): when it falls, where it stays dry, what it costs.
+//   node --expose-gc tools/test_shower.mjs        some seconds, without a browser: the shaders' own rules are held against the text
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import * as THREE from 'three';
 import { createClock } from '../src/clock.js';
-import { BOX, CYCLE, PIECES, createFall, isCovered, pieces, speedOf } from '../src/fall.js';
+import { BOX, CYCLE, PIECES, createShower, isCovered, pieces, speedOf } from '../src/shower.js';
 import { bakeDecks } from '../src/look-fields.js';
 import { lookUniforms } from '../src/look.js';
 import { OPEN_SKY_PATH, readOpenSky } from '../src/open-sky.js';
@@ -20,7 +20,7 @@ const { bowAt, createWeather, fallAt, wetAt } = await import('../src/weather.js'
 const clockAt = (h) => { const c = createClock(new URLSearchParams('t=1'), () => 1); c.setHours(h); return c; }, up = (h) => clockAt(h).sunDir.y;
 
 const params = new URLSearchParams(''), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 3000), player = { position: new THREE.Vector3() }; camera.position.set(100, 1.7, -30); camera.lookAt(140, 1.7, -30); camera.updateMatrixWorld();
-const weatherOf = (query) => { const params = new URLSearchParams(query), uBow = { value: 9 }, ctx = { params, camera, player, clock: clockAt(18), dayNight: { sky: { material: { uniforms: { uBow } } } } }, w = createWeather(ctx); w.fall = createFall(ctx); w.fall.mesh.onBeforeRender({ getCurrentViewport: (v) => v.set(0, 0, 1, 1) }, null, camera); return { ctx, w, uBow, to(h) { ctx.clock.setHours(h); for (let i = 0; i < 200; i++) w.update(0.05); return w; } }; };
+const weatherOf = (query) => { const params = new URLSearchParams(query), uBow = { value: 9 }, ctx = { params, camera, player, clock: clockAt(18), dayNight: { sky: { material: { uniforms: { uBow } } } } }, w = createWeather(ctx); w.fall = createShower(ctx); w.fall.mesh.onBeforeRender({ getCurrentViewport: (v) => v.set(0, 0, 1, 1) }, null, camera); return { ctx, w, uBow, to(h) { ctx.clock.setHours(h); for (let i = 0; i < 200; i++) w.update(0.05); return w; } }; };
 
 console.log('what it costs'); // (first: as in the game, where every function meets one sort of thing only)
 {
@@ -77,7 +77,7 @@ console.log('the pieces');
   check(PIECES[2] * 2 <= 2400 && PIECES[0] <= 300, 'at most 2,400 triangles in one draw call', PIECES.map((n) => n * 2).join(', '));
   let off = 0; for (const snow of [true, false]) for (let own = 0; own < 1; own += 0.01) { const boxes = speedOf(own, snow) * CYCLE / BOX[1]; off = Math.max(off, Math.abs(boxes - Math.round(boxes))); }
   check(off < 1e-9 && speedOf(0, false) > 7 && speedOf(0.99, false) < 9.2 && speedOf(0, true) > 0.8 && speedOf(0.99, true) < 1.5, 'nothing jumps when their time goes round', `rain ${speedOf(0, false).toFixed(1)} to ${speedOf(0.99, false).toFixed(1)} m/s, snow ${speedOf(0, true).toFixed(1)} to ${speedOf(0.99, true).toFixed(1)}`);
-  const fall = createFall({ params }), c = { camera, player }, m = fall.mesh, U = fall.uniforms, sh = { uniforms: {}, vertexShader: THREE.ShaderLib.basic.vertexShader, fragmentShader: THREE.ShaderLib.basic.fragmentShader };
+  const fall = createShower({ params }), c = { camera, player }, m = fall.mesh, U = fall.uniforms, sh = { uniforms: {}, vertexShader: THREE.ShaderLib.basic.vertexShader, fragmentShader: THREE.ShaderLib.basic.fragmentShader };
   m.material.onBeforeCompile(sh); const own = sh.vertexShader + sh.fragmentShader;
   check(/vec4 vFall, vFallC;/.test(sh.fragmentShader) && sh.fragmentShader.includes('diffuseColor = vec4(vFallC.rgb, a);') && sh.vertexShader.includes('fallWrap(p)') && !/undefined|NaN|\$\{/.test(own) && !/\bLOOK_LEVEL\b/.test(own.replace(/#define[^\n]*/g, '')), 'its shader is whole, and the same at every level');
   check((sh.vertexShader.match(/uniform sampler2D ([^;]+)/g) ?? []).join().split(',').length <= 8 && sh.uniforms.lookDeck === lookUniforms.lookDeck, 'it reads the maps that are there, and few');
@@ -92,7 +92,7 @@ console.log('the pieces');
   camera.position.y = 1.7; player.position.y = 0; camera.updateMatrixWorld();
   const frame = { p: new Float64Array(30).map((_, i) => i) }; fall.update(0.016, { camera, player, ride: { on: true, frame } }, 1, false); check(U.uFallCar.value[4].toArray().join() === '24,26,27,29' && U.uFallCarTop.value === 1 + 3.6, 'the trolley he rides in is a roof'); fall.update(0.016, c, 1, false); check(U.uFallCarTop.value < -1000, 'and is none when he is out');
   for (let i = 0; i < 90000; i++) fall.update(0.016, c, 1, i > 45000); const F = U.uFall.value, w = U.uFallWind.value; check(F.x >= 0 && F.x < CYCLE && w.x >= 0 && w.x < BOX[0] && w.y >= 0 && w.y < BOX[2], 'after 24 minutes its numbers are still small enough for a shader');
-  const still = createFall({ params: new URLSearchParams('t=40') }); still.update(0.1, c, 1, false); still.update(0.1, c, 1, false); check(still.uniforms.uFall.value.x === 0 && still.uniforms.uFallWind.value.x === 0, 'in a picture with ?t= they hang still');
+  const still = createShower({ params: new URLSearchParams('t=40') }); still.update(0.1, c, 1, false); still.update(0.1, c, 1, false); check(still.uniforms.uFall.value.x === 0 && still.uniforms.uFallWind.value.x === 0, 'in a picture with ?t= they hang still');
 }
 
 console.log('the weather sees to it');
@@ -107,7 +107,7 @@ console.log('the weather sees to it');
 
 console.log('in the game');
 {
-  const start = text('src/world-start.js'), i = start.indexOf('intoDecks()'), j = start.indexOf('createFall(ctx)'); check(i > 0 && j > i && start.indexOf('bakeDecks(data.bounds') < i, 'the roofs are in the map before anything falls'); check(text('index.html').includes("'/play' + location.search"), 'the first page hands ?rain on to the game');
+  const start = text('src/world-start.js'), i = start.indexOf('intoDecks()'), j = start.indexOf('createShower(ctx)'); check(i > 0 && j > i && start.indexOf('bakeDecks(data.bounds') < i, 'the roofs are in the map before anything falls'); check(text('index.html').includes("'/play' + location.search"), 'the first page hands ?rain on to the game');
 }
 console.log(failures ? `\n${failures} CHECK(S) FAILED` : '\nall checks passed');
 process.exit(failures ? 1 : 0);

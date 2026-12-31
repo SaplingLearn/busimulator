@@ -111,6 +111,7 @@ const EYES_WAIT = 1, EYES_BACK = 3.2; // s after he last looked round on the bik
 const EYES_TURN = 2.3;             // rad: so far round he looks at the wheel
 const EYES_BOW = 0.13;             // m: who looks down at himself bends his neck, the eyes go forward (else one looks into his collar)
 const EYES_LEAN = 0.35;            // of a bike's lean, the picture's
+const EYES_FALL = { rate: 16, up: 9, low: 0.24, aside: 0.55, tilt: 0.42, nod: 0.34 }; // he falls over: 1/s the eyes follow the head down, and come up again; m over the ground at least; so much of its way to the side; rad the picture tilts and nods when he lies
 
 export const BIKE_SPEED = BIKE_PACES.city.cruise; // m/s, about 6: an ordinary bike with a direction key held (the others, and with Shift: src/bike-pace.js)
 export const BIKE_SPRINT = PACE.top; // m/s: no bike is ever faster, downhill neither
@@ -139,6 +140,7 @@ const BIKE_APPROACH_SPEED = 2.2;   // m/s walking round to its left side
 const BIKE_MOUNT_TIME = 1.1;       // s to swing the leg over
 const BIKE_DISMOUNT_TIME = 0.95;   // s to swing it back
 const BIKE_STAND_LEAN = 0.12;      // rad: how a bike left on its stand leans (to its left)
+const BIKE_LIES = 1.38;           // rad: and one that has fallen over
 const BIKE_STAND_STEER = 0.3;      // rad: and how far its front wheel is turned
 const HINT_ON = 'E · get on the bike', HINT_ON_ELECTRIC = 'E · get on the e-bike', HINT_OFF = 'E · get off', HINT_OFF_BELL = 'E · get off · R · ring';
 const HINT_EDGE = 'The campus ends here', EDGE_STAY = 1.2; // s that it stays after the last push
@@ -253,6 +255,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   const typingIn = (el) => !!el && (el.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? '') && el.type !== 'radio')); // (the start menu's choices are radio buttons)
 
   function onKeyDown(e) {
+    if (fall?.on && !typingIn(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) { if (e.code.startsWith('Arrow')) e.preventDefault(); if (!e.repeat) { fall.key(); if (GAME_KEYS.has(e.code)) keys.add(e.code); } return; } // he lies there: any key gets him up
     const wheel = !!car?.on;         // at the wheel of a car: some keys mean something else
     if (!GAME_KEYS.has(e.code) && !(wheel && car.keys.has(e.code)) && !(canFly && (e.code === KEY_FLY || e.code === KEY_RISE)) && e.code !== KEY_NEXT_CHARACTER && e.code !== KEY_BIKE && e.code !== KEY_BELL && e.code !== KEY_EYES) return;
     // Leave the keyboard alone when it is being used for something else: typing in a field, or a
@@ -348,7 +351,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (!fly) toggleFly();
     if (!fly) { note = HINT_CAN_FLY; noteT = 6; }
   }
-  function land(g) { pos.y = g; fly = FLY_NONE; flyFast = false; flyVel.set(0, 0, 0); vel.set(0, 0); }
+  function land(g) { const v = fly === FLY_FALL ? -flyVel.y : 0, x = flyVel.x, z = flyVel.z; pos.y = g; fly = FLY_NONE; flyFast = false; flyVel.set(0, 0, 0); vel.set(0, 0); if (v) fall?.land(v, x, z); }
 
   function updateFly(dt) {
     noLanding = Math.max(0, noLanding - dt); let skim = false;
@@ -579,7 +582,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   let onBike = null, rings = 0; const hasBell = () => bikeK >= 0 && !!(bikes.crowd.getOptions?.(bikeK) & BIKE_OPT.bell);
   /** The numbers of parked bike k. */
   const paceAt = (k) => paceOf(BIKE_KINDS[bikes.crowd.getKind?.(k)]);
-  let settleK = -1, settleT = 0, settleSteer0 = 0;
+  let settleK = -1, settleT = 0, settleSteer0 = 0, settleLean = BIKE_STAND_LEAN; // (it may lie on its side: dropped())
   const hintEl = doc.getElementById?.('hint') ?? null, hintText = hintEl?.firstElementChild ?? hintEl;
   let hintShown = '';
   const bodyScale = () => (character ? character.height / REFERENCE_HEIGHT : 1);
@@ -720,8 +723,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
         const mx = pos.x - x0, mz = pos.z - z0, a = Math.hypot(mx, mz) / dt;
         if (a > 0.02 && mx * fx + mz * fz > 0) yaw = wrapAngle(yaw + wrapAngle(Math.atan2(-mx, -mz) - yaw) * damp(BIKE_SLIDE_RATE, dt));
         // (what the slide costs is taken per second, not per picture: else it crawls at 60 a second and flies at 30)
-        if (!(mx * fx + mz * fz > 0)) bSpeed = 0;
-        else if (a < 0.3 * bSpeed) bSpeed = a;
+        if (!(mx * fx + mz * fz > 0)) { fall?.wall(bSpeed); bSpeed = 0; }
+        else if (a < 0.3 * bSpeed) { fall?.wall(bSpeed); bSpeed = a; }
         else bSpeed += (Math.min(a, bSpeed) - bSpeed) * damp(BIKE_SCRAPE, dt);
       }
     }
@@ -749,7 +752,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   function leaveBike(h) {
     const b = bikes.list[bikeK];
     b.x = pos.x; b.y = pos.y; b.z = pos.z; b.h = yaw;
-    settleK = bikeK; settleT = 0; settleSteer0 = bSteer;
+    settleK = bikeK; settleT = 0; settleSteer0 = bSteer; settleLean = BIKE_STAND_LEAN;
     const x0 = pos.x, z0 = pos.z, s = Math.sin(yaw), c = Math.cos(yaw);
     // (moved there, not put there: with a fence on that side the rider stays on this side of it)
     const r = collision.move(x0, z0, x0 + (-c * MOUNT_SIDE + s * MOUNT_BACK) * h, z0 + (s * MOUNT_SIDE + c * MOUNT_BACK) * h, PLAYER_RADIUS, footing(), footing() + PLAYER_HEIGHT);
@@ -764,9 +767,14 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   function dropBike() {
     if (ride === RIDE_NONE) return;
     if (ride !== RIDE_APPROACH) leaveBike(bodyScale());
-    else { const b = bikes.list[bikeK]; b.x = bX; b.z = bZ; b.h = bH; settleK = bikeK; settleT = 0; settleSteer0 = bSteer; ride = RIDE_NONE; bikeK = -1; }
+    else { const b = bikes.list[bikeK]; b.x = bX; b.z = bZ; b.h = bH; settleK = bikeK; settleT = 0; settleSteer0 = bSteer; settleLean = BIKE_STAND_LEAN; ride = RIDE_NONE; bikeK = -1; }
     wantOff = false;
   }
+
+  // ---- falling over (src/falls.js) ---------------------------------------------------------------
+  let fall = null; // { on, step(dt), fade(dt), key(), stop(), wall(v), land(v, x, z) }
+  /** Off the bike, which falls over to one side (1 left, -1 right) and lies there. */
+  function dropped(side) { dropBike(); settleLean = side * BIKE_LIES; }
 
   /** Put the bike's instance where the bike is now (after the ground height is known). */
   function placeBike(dt) {
@@ -782,7 +790,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (settleK >= 0) { // a bike just left: it tips onto its stand
       settleT += dt;
       const e = ease(Math.min(1, settleT / 0.5));
-      c.setLean(settleK, BIKE_STAND_LEAN * e, 0); c.setSteer(settleK, settleSteer0 + (BIKE_STAND_STEER - settleSteer0) * e);
+      c.setLean(settleK, settleLean * e, 0); c.setSteer(settleK, settleSteer0 + (BIKE_STAND_STEER - settleSteer0) * e);
       if (settleT >= 0.5) settleK = -1;
     }
     if (atEdge > 0) { atEdge -= dt; setHint(HINT_EDGE); return; }
@@ -868,6 +876,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   function lens(near) { const fov = LENS + wide; if (camera.near !== near || Math.abs(camera.fov - fov) > 0.02 || (!wide && camera.fov !== fov)) { camera.near = near; camera.fov = fov; camera.updateProjectionMatrix(); } }
   /** At the wheel the lens widens a little with speed, slowly. */
   function widen(dt, most, snap) { const w = car?.on ? most * ease(clamp((car.share - 0.15) / 0.85, 0, 1)) : 0; wide = snap ? w : Math.abs(w - wide) < 0.01 ? w : wide + (w - wide) * damp(1.6, dt); }
+  const drop = new THREE.Vector3(); // the eyes of somebody who falls over, from where they usually are
   function eyeCamera(dt, snap) {
     const wheel = car?.on && !car.afoot, seat = wheel || fly || ride >= RIDE_MOUNT || (character && character.poseName !== 'auto'), k = snap ? 1 : damp(CAM_LOOK_RATE, dt), h = bodyScale();
     if (wheel) lookYaw = yaw + clamp(wrapAngle(lookYaw - yaw), -EYES_TURN, EYES_TURN);
@@ -875,14 +884,17 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // where they are: in the pose he has; on foot over his feet, at an even height, whichever way the body leans
     if (character) character.eyeAt(eye).applyQuaternion(eyeRoot.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw)); else eye.set(0, EYE_HEIGHT * h, 0);
     if (wheel && !car.stage) eye.y = Math.min(eye.y, car.top); // (it is lower than people sit in it: one sees out)
+    // falling over (src/falls.js) they go down with the head, softly: how far below and beside where they would be
+    { const E = EYES_FALL, on = !!fall?.on && !wheel && !fly, top = EYE_HEIGHT * h, k = snap ? 1 : damp(on ? E.rate : E.up, dt); drop.x += ((on ? eye.x * E.aside : 0) - drop.x) * k; drop.z += ((on ? eye.z * E.aside : 0) - drop.z) * k; drop.y += ((on ? clamp(eye.y - top, E.low - top, 0) : 0) - drop.y) * k; }
     steady = seat ? 0 : snap ? 1 : Math.min(1, steady + dt / 0.5); const w = ease(steady), s = Math.sin(camYaw), c = Math.cos(camYaw);
     if (w > 0) { const bow = ease(clamp((camPitch - 0.5) / 0.9, 0, 1)), on = (0.07 + EYES_BOW * bow) * h; eye.x += (-s * on - eye.x) * w; eye.z += (-c * on - eye.z) * w; const y = (EYE_HEIGHT - 0.04 * bow) * h; eye.y += (y + clamp((eye.y - y) * EYES_BOB, -0.03, 0.03) - eye.y) * w; }
-    eye.add(pos); if (posed || (!wheel && shut(eye.x - s * EYES_WALL, eye.y, eye.z - c * EYES_WALL))) for (let i = 0; i < 5; i++) { eye.x += (pos.x - eye.x) * 0.4; eye.z += (pos.z - eye.z) * 0.4; if (!shut(eye.x - s * EYES_WALL, eye.y, eye.z - c * EYES_WALL)) break; }
+    if (w > 0) eye.addScaledVector(drop, w); eye.add(pos); if (posed || (!wheel && shut(eye.x - s * EYES_WALL, eye.y, eye.z - c * EYES_WALL))) for (let i = 0; i < 5; i++) { eye.x += (pos.x - eye.x) * 0.4; eye.z += (pos.z - eye.z) * 0.4; if (!shut(eye.x - s * EYES_WALL, eye.y, eye.z - c * EYES_WALL)) break; }
     camera.position.copy(eye);
     // which way: in a car with the car, up and down hill
-    const lean = ride === RIDE_ON ? bLean * EYES_LEAN : 0; tilt += (lean - tilt) * (snap ? 1 : damp(8, dt));
+    const side = clamp((drop.x * c - drop.z * s) / 0.6, -1, 1), fore = clamp((-drop.x * s - drop.z * c) / 0.6, -1, 1);
+    const lean = ride === RIDE_ON ? bLean * EYES_LEAN : -side * EYES_FALL.tilt; tilt += (lean - tilt) * (snap ? 1 : damp(8, dt));
     if (wheel) { eyeRoot.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw).multiply(eyeLook.setFromEuler(eyeTurn.set(car.nose, 0, car.list))); camera.quaternion.copy(eyeRoot).multiply(eyeLook.setFromEuler(eyeTurn.set(-camPitch, wrapAngle(camYaw - yaw), 0))); }
-    else camera.rotation.set(-camPitch, camYaw, tilt, 'YXZ');
+    else camera.rotation.set(-clamp(camPitch + fore * EYES_FALL.nod, -EYES_PITCH, EYES_PITCH), camYaw, tilt, 'YXZ');
     widen(dt, EYES_WIDER, snap); lens(indoors || wheel ? EYES_NEAR_IN : EYES_NEAR);
     visual.visible = !!character; if (character) character.gone = 0; lensWay.value.x = 0; lensWay.value.y = pos.y;
     focus.set(pos.x, pos.y + (car?.on ? car.eye : CAM_FOCUS_HEIGHT), pos.z); was.copy(focus); wasYaw = camYaw; room_ = indoors ? 1 : 0; if (indoors) roomBoom = indoors.boom; camDistance = boom = Math.min(zoom, indoors ? roomBoom : zoom); // (ready for the usual one)
@@ -977,7 +989,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     dt = Math.min(dt, 0.1);
     lastX = pos.x; lastZ = pos.z;
     updateLook(dt);
-    if (car?.on) car.step(dt); else if (fly) updateFly(dt); else if (ride === RIDE_NONE) updateMovement(dt); else updateBike(dt);
+    fall?.fade(dt);
+    if (fall?.on) fall.step(dt); else if (car?.on) car.step(dt); else if (fly) updateFly(dt); else if (ride === RIDE_NONE) updateMovement(dt); else updateBike(dt);
     followGround(dt);
     placeBike(dt);
     updateCharacter(dt);
@@ -987,6 +1000,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   /** Put the player at (x, z) (pushed out of any wall), facing `yaw`, camera straight behind. */
   function teleport(x, z, newYaw = yaw) {
     car?.leave(); // (it stays where it is)
+    fall?.stop();
     fly = FLY_NONE; flyFast = false; flyVel.set(0, 0, 0);
     const g = groundAt ? groundAt(x, z) : 0, f = footingAt(x, g, z); // put on a deck: what stands below it does not push
     const r = collision.resolve(x, z, PLAYER_RADIUS, f, f + PLAYER_HEIGHT);
@@ -1087,6 +1101,13 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       return car;
     },
     get car() { return car?.on ? car : null; },
+    /** make(inner) -> what src/player.js asks of src/falls.js. */
+    setFall(make) {
+      motion.felled = null; motion.felledBy = 0;
+      fall = make({ pos, vel, flyVel, motion, dropBike: dropped, slow(k) { bSpeed *= k; }, get character() { return character; }, get riding() { return ride === RIDE_ON; }, get indoors() { return indoors; }, get yaw() { return yaw; }, set yaw(v) { turnRate = 0; yaw = wrapAngle(v); object.rotation.y = yaw; } });
+    },
+    /** Does he lie on the ground just now, or stagger? */
+    get fallen() { return !!fall?.on; },
     /** What E does: get on the bike within reach, or off the one being ridden. */
     toggleBike,
     /** Robots (tools/robot): the way to ride with W, as a yaw; null: the keys steer, as for a player. */
@@ -1102,10 +1123,10 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     characterReady: null,
     /** Let go of every key that is held, as when the window loses the focus (a page over the game: src/passport-book.js); take the mouse again. */
     release: releaseAll, lock: requestLock,
-    // Fingers (src/touch.js). steer({ x, y, run }): where the thumb pushes, null: it is gone. turn(): the view, in radians, times the look
+    // Fingers (src/touch.js). steer({ x, y, run }): where the thumb pushes, null: it is gone; put down it gets up who has fallen, as a key does. turn(): the view, in radians, times the look
     // speed of the settings; by itself: it follows him, nobody has looked. hold(): a key of the air that is a button there.
-    steer(to) { stick.on = !!to; if (to) { stick.x = to.x; stick.y = to.y; stick.run = !!to.run; } },
-    turn(by, up, itself = false) { if (itself && indoors?.face !== undefined) return; const k = itself ? 1 : lookSpeed; lookYaw += by * k; lookPitch = clamp(lookPitch + up * k, CAM_MIN_PITCH, CAM_MAX_PITCH); if (!itself) lookIdle = 0; },
+    steer(to) { if (to && !stick.on && fall?.on) fall.key(); stick.on = !!to; if (to) { stick.x = to.x; stick.y = to.y; stick.run = !!to.run; } },
+    turn(by, up, itself = false) { if (itself && indoors?.face !== undefined) return; const k = itself ? 1 : lookSpeed; lookYaw += by * k; lookPitch = pitched(lookPitch + up * k); if (!itself) lookIdle = 0; },
     zoomBy(f) { zoom = clamp(zoom * f, CAM_MIN_DISTANCE, CAM_MAX_DISTANCE); },
     hold(code, down) { if (down) keys.add(code); else keys.delete(code); },
     /** The line at the foot of the screen, '' for none. */
@@ -1127,7 +1148,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
      *  With `dt`: pushed out of another body, which moves at `speed`. No faster than both go together and a little more,
      *  so that who squeezes out between two parked cars does not jump. */
     displace(dx, dz, dt = 0, speed = 0) {
-      if (fly || car?.on || (ride !== RIDE_NONE && ride !== RIDE_ON)) return; // (getting on or off a bike is one movement, never pushed about)
+      if (fly || car?.on || fall?.on || (ride !== RIDE_NONE && ride !== RIDE_ON)) return; // (getting on or off a bike is one movement, never pushed about)
       const d = Math.hypot(dx, dz), most = dt > 0 ? (vel.length() + speed + PUSH_EASE) * dt : d, k = d > most ? most / d : 1;
       if (pos.x === stillX && pos.z === stillZ && d < STILL) return; // (stands still in a gap with no room to spare: trembles())
       moveBy(dx * k, dz * k);
@@ -1158,7 +1179,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     lift(dy) { pos.y += dy; focus.y += dy; updateCamera(0.001); },
     /** Put the player exactly here, without asking the outdoors' collision. */
     place(x, y, z, newYaw = yaw) {
-      car?.leave();
+      car?.leave(); fall?.stop();
       pos.set(x, y, z); vel.set(0, 0); turnRate = 0; fly = FLY_NONE; flyVel.set(0, 0, 0);
       yaw = lookYaw = camYaw = wrapAngle(newYaw);
       object.rotation.y = yaw;

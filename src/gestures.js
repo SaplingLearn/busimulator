@@ -58,7 +58,7 @@ export function createGestures(ctx, { systems = {}, ready = () => true, up = () 
   const P = () => ctx.player, said = {};
 
   /** On foot, and with nothing under them that goes? */
-  const can = () => { const p = P(); return p.rideState === 0 && !p.flying && !p.car && !ctx.ride?.on; };
+  const can = () => { const p = P(); return p.rideState === 0 && !p.flying && !p.car && !p.fallen && !ctx.ride?.on; };
   function stop() { if (!now) return; const p = P(), g = GESTURES[now - 1]; now = 0; face = NaN; if (p.character?.poseName === g.pose) p.setPose('auto'); row?.show(0); } // (somebody else's by now: they end it)
 
   // ---- others ------------------------------------------------------------------------------------------------------

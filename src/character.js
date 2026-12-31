@@ -213,6 +213,22 @@ function armTo(pose, side, wrist, pole) {
 }
 const _shoulder = new THREE.Vector3(), _armPole = new THREE.Vector3();
 
+/** The skeleton and its inverse kinematics for src/fall-body.js, which moves it by itself. at, turned: after pose() where each joint is and how it is turned (model space). */
+export const RIG = { JOINTS, PARENT, HEAD_SET, HEAD_SIZE, ANKLE_H, THIGH_LEN, SHIN_LEN, UARM_LEN, FARM_LEN, at: _wp, turned: _wq, pose: forward, basis: boneBasis, leg: (p, side, ankle, pole, q) => legAt(p, side, ankle, pole, q), arm: armTo, turn: setE };
+
+/** The pose that 45 skinning rows were written from (f32 at o, as writeSkinRows). */
+export function poseFromRows(f32, o, pose) {
+  for (let b = 0; b < BONE_COUNT; b++) {
+    const k = o + b * 12, j = JOINTS[b];
+    _X.set(f32[k], f32[k + 4], f32[k + 8]); _Y.set(f32[k + 1], f32[k + 5], f32[k + 9]); _Z.set(f32[k + 2], f32[k + 6], f32[k + 10]);
+    if (!b) pose.root.set(f32[k + 3] + f32[k] * j.x + f32[k + 1] * j.y + f32[k + 2] * j.z, f32[k + 7] + f32[k + 4] * j.x + f32[k + 5] * j.y + f32[k + 6] * j.z, f32[k + 11] + f32[k + 8] * j.x + f32[k + 9] * j.y + f32[k + 10] * j.z);
+    _X.normalize(); _Y.addScaledVector(_X, -_X.dot(_Y)).normalize(); _Z.crossVectors(_X, _Y);
+    _wq[b].setFromRotationMatrix(_m.makeBasis(_X, _Y, _Z));
+    if (PARENT[b] < 0) pose.q[b].copy(_wq[b]); else pose.q[b].copy(_qp.copy(_wq[PARENT[b]]).invert()).multiply(_wq[b]);
+  }
+  return pose;
+}
+
 // ==== gaits =======================================================================================
 const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -2974,6 +2990,8 @@ export function createCharacter(look = LOOKS[0]) {
       if (heldAs.both || !heldAs.left) holdArm(pose, 1, heldAs, w);
       if (heldAs.both || heldAs.left) holdArm(pose, -1, heldAs.other ?? heldAs, w);
     }
+    const felled = motion.felled ?? null; // he tumbles (src/falls.js): that pose, by so much
+    if (felled && motion.felledBy > 0) { if (motion.felledBy >= 1) pose.copy(felled); else blendPose(pose, pose, felled, motion.felledBy); }
     writeSkinRows(pose, rows, 0); uniforms.uTime.value = (uniforms.uTime.value + dt) % 3600;
     if (holdW > 0) { // the middle of the hand, 8 cm on from the wrist; of two hands the middle between them
       const l = heldAs.left || heldAs.both, b = l ? BONE.handL : BONE.handR;
@@ -2998,8 +3016,8 @@ export function createCharacter(look = LOOKS[0]) {
     if (riding && motion.lean != null) roll = motion.lean; // the bike's own lean, so the two never part
     else roll += (rollTarget - roll) * k;
     if (poseName === 'drive') pitch = roll = 0; // (the car leans, and he with it: src/driving.js)
-    const lies = riding ? 0 : smoothstep(low, 0, 1); // (on a lawn he sits as the ground lies)
-    object.rotation.set(pitch + tilt.pitch * lies, 0, roll + tilt.roll * lies);
+    const up = felled ? 1 - Math.min(1, motion.felledBy) : 1, lies = riding ? 0 : smoothstep(low, 0, 1); // (on a lawn he sits as the ground lies)
+    object.rotation.set((pitch + tilt.pitch * lies) * up, 0, (roll + tilt.roll * lies) * up);
     object.position.y = riding ? 0 : Math.abs(Math.sin(roll)) * LEAN_FOOT_SIDE + Math.abs(Math.sin(pitch)) * LEAN_FOOT_FRONT;
     object.scale.setScalar(h);
   }

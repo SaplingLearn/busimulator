@@ -23,7 +23,7 @@ const AHEAD_MOST = 0.3;     // s that the worker is asked to run ahead at most, 
 const ON = 0.1;             // s that things move on by themselves when nothing new has come
 const PATIENCE = 30;        // s of pictures without an answer: the worker hangs
 const ROOM = 24;            // frames waiting to be shown
-const FASTEST = 20;         // m/s: the player in a car, and some
+const FASTEST = 36;         // m/s: the player in a car (31 at most, src/car-pace.js), and some
 
 export function startLife(ctx) {
   const p = ctx.params, wish = p?.get('worker');
@@ -59,6 +59,7 @@ export function createLife(port, ctx, files = {}) {
     m.share = k;
   };
   people.setPosts = (posts) => { if (!life.failed) port.postMessage({ posts }); };
+  people.fell = (...f) => { if (!life.failed) port.postMessage({ fell: f }); };
   people.setKeep = (keep) => { if (!life.failed) port.postMessage({ keep }); };
   let movers = null; people.setMovers = (list) => { movers = list; }; // (read at every question)
   people.setElectric = (electric) => { if (!life.failed) port.postMessage({ electric }); };

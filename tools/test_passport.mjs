@@ -154,6 +154,7 @@ console.log('\nfor the first time');
   const ring = []; for (let i = 0; i < TRACK.inner.length; i += 2) { let b = 0, d = 1e9; for (let k = 0; k < TRACK.outer.length; k += 2) { const e = Math.hypot(TRACK.outer[k] - TRACK.inner[i], TRACK.outer[k + 1] - TRACK.inner[i + 1]); if (e < d) { d = e; b = k; } } ring.push([(TRACK.inner[i] + TRACK.outer[b]) / 2, (TRACK.inner[i + 1] + TRACK.outer[b + 1]) / 2]); }
   put(...ring[0]); for (const q of ring.slice(1, ring.length >> 1)) go(...q); for (const q of ring.slice(0, ring.length >> 1).reverse()) go(...q); const half = has('lap'); for (const q of [...ring, ring[0], ring[1]]) go(...q, 5); did.lap = !half && has('lap');
   c.hours = 18.8; c.sunElevation = 0; f.update(0.25, at); const dusk = has('sunrise'); c.hours = 5.3; f.update(0.25, at); did.sunrise = !dusk && has('sunrise'); P.flying = true; f.update(0.25, at); did.air = has('air');
+  P.flying = false; at.falls = { fell: 0, bowled: 0 }; f.update(0.25, at); const upright = has('tumble') || has('skittle'); at.falls.fell = 1; f.update(0.25, at); did.tumble = !upright && has('tumble') && !has('skittle'); at.falls.bowled = 1; f.update(0.25, at); did.skittle = has('skittle');
   none([...(none_ ? [] : ['given for walking']), ...FIRSTS.filter((q) => !did[q.id]).map((q) => q.id)], 'each is given for doing it, and for nothing less', `${FIRSTS.length}`);
 }
 

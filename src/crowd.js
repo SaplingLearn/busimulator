@@ -23,7 +23,7 @@ import { atOnce } from './baked.js';
 import { lean } from './lean.js';
 import * as THREE from 'three';
 import {
-  CLIPS, CLIP, SKIN_ROWS, INSTANCE_FLOATS, RIDE, Pose, writeSkinRows, compileLook, personGeometry,
+  CLIPS, CLIP, SKIN_ROWS, INSTANCE_FLOATS, RIDE, Pose, writeSkinRows, poseFromRows, compileLook, personGeometry,
   createPersonMaterials, createPersonInstanceGeometry, blobMaterial, BLOB_SHADOW_Y, randomLook, PART, PART2, steerCode, lightCode,
 } from './character.js';
 
@@ -56,6 +56,7 @@ export function* animationSteps() {
   const start = [], frames = [];
   let rows = 0;
   for (const c of CLIPS) { start.push(rows); frames.push(c.frames); rows += c.frames + 1; }
+  const live = rows; rows += LIVE; // the last rows are for bodies that move by themselves: setLive()
   const f32 = new Float32Array(rows * SKIN_ROWS * 4);
   const pose = new Pose();
   for (const [ci, c] of CLIPS.entries()) {
@@ -74,8 +75,19 @@ export function* animationSteps() {
   texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
   texture.needsUpdate = true;
   texture.name = 'crowd-animation';
-  _anim = { texture, rows, start, frames, f32 };
+  _anim = { texture, rows, start, frames, f32, live, half, there: false };
+  texture.onUpdate = () => { _anim.there = true; };
   return _anim;
+}
+/** Bodies that move by themselves at once (src/falls.js), in all crowds together. */
+export const LIVE = 8;
+const rowOf = Array.from({ length: LIVE }, () => ({ start: 0, count: SKIN_ROWS * 4 }));
+/** The pose of live body k (0 .. LIVE - 1), for this picture. Only its row is sent. */
+export function setLive(k, pose) {
+  const A = animationTexture(), o = (A.live + k) * SKIN_ROWS * 4; writeSkinRows(pose, A.f32, o);
+  for (let i = o; i < o + SKIN_ROWS * 4; i++) A.half[i] = THREE.DataUtils.toHalfFloat(A.f32[i]);
+  const R = A.texture.updateRanges, r = rowOf[k]; r.start = o; r.count = SKIN_ROWS * 4; if (A.there && !R.includes(r)) R.push(r); // (not sent at all yet: the whole of it goes)
+  A.texture.needsUpdate = true;
 }
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -91,6 +103,7 @@ function sharedMaterials() {
 // What a person in these poses cannot be carrying (the hands are busy or the body is seated).
 const PACKS = PART.backpack, PACKS2 = PART2.daypack | PART2.rolltop | PART2.straps | PART2.packAny; // (off for who leans back: it is under the seat, or a cushion)
 const OFF = POSE_NAMES.map((n) => (/^(sit(?!Step|Forward).*|lie)$/.test(n) ? PACKS : 0) | (/^(sit(?!Step)|work|cross|stretched|knees|lie|arms)/.test(n) ? PART.cup | PART.tote : 0)), OFF2 = POSE_NAMES.map((n, p) => (seated(p) ? PART2.suitcase | PART2.book : 0) | (/^(phone|call|talk|arms|work)$/.test(n) ? PART2.book : 0) | (OFF[p] ? PACKS2 : 0));
+const HANDS = PART.cup | PART.phone | PART.tote, HANDS2 = PART2.suitcase | PART2.book | PART2.mug; // what one drops
 const HOLDS = POSE_NAMES.map((n) => (/^(phone|sitPhone|call)$/.test(n) ? PART.phone : 0)), HOLDS2 = POSE_NAMES.map((n) => (n === 'sitDrink' ? PART2.mug : 0)); // a phone in the left hand, a cup in the right one
 
 /**
@@ -162,6 +175,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   const lieX = new Float32Array(N).fill(NaN), lieZ = new Float32Array(N), lieRoll = new Float32Array(N), liePitch = new Float32Array(N); // on a sloping lawn: where worked out, and how the ground tilts
   const visible = new Uint8Array(N).fill(1), fresh = new Uint8Array(N).fill(1);
   const runGait = new Uint8Array(N);
+  const live = new Int8Array(N).fill(-1), liveW = new Float32Array(N), lastA = new Float32Array(N), lastB = new Float32Array(N), lastW = new Float32Array(N); // whose body moves by itself: which, how much of it; what was drawn last
   const seat = new Int8Array(N).fill(-1), sat = new Float32Array(N); // the seated pose he is in, on the way to or from; how far (s of SIT_TIME, 0..1)
   const LOOK = 27; // mask, inflate, build x4, colours x16, his four (fourMore), mask2
   const looks = new Float32Array(N * LOOK);
@@ -242,9 +256,10 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   function writeRecord(g, slot, i) {
     const dst = g.data; if (lit) for (let k = 0; k < 3; k++) g.lit.array[slot * 3 + k] = lit[i * 3 + k];
     const o = slot * INSTANCE_FLOATS, l = i * LOOK;
-    const e = eff[i], m2 = (looks[l + 26] & ~OFF2[e]) | HOLDS2[e], m1 = (looks[l] & ~OFF[e]) | HOLDS[e], sits = seat[i] >= 0 && LOW[seat[i]] ? SEAT * (1 - looks[l + 2]) * 0.6 * ease(sat[i]) : 0; // a seat is as high for a small one
+    const e = eff[i]; let m2 = (looks[l + 26] & ~OFF2[e]) | HOLDS2[e], m1 = (looks[l] & ~OFF[e]) | HOLDS[e]; const sits = seat[i] >= 0 && LOW[seat[i]] ? SEAT * (1 - looks[l + 2]) * 0.6 * ease(sat[i]) : 0; // a seat is as high for a small one
     dst[o] = px[i]; dst[o + 1] = py[i] + sits; dst[o + 2] = pz[i]; dst[o + 3] = hd[i];
     dst[o + 4] = animOut[2]; dst[o + 5] = animOut[3]; dst[o + 6] = animOut[4] + (e === POSE.ride ? steerCode(steer[i]) : 0);
+    if (live[i] >= 0) { m1 &= ~HANDS; m2 &= ~HANDS2; } // (he has let go of it)
     dst[o + 7] = m2;
     dst[o + 8] = roll[i]; dst[o + 9] = pitch[i]; dst[o + 10] = m1; worn[g.level * 2] |= m1; worn[g.level * 2 + 1] |= m2; dst[o + 11] = looks[l + 1];
     for (let k = 0; k < 24; k++) dst[o + 12 + k] = looks[l + 2 + k];
@@ -303,9 +318,9 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
         if (d > reach) continue;
       }
       if (frustum) {
-        const lies = swims(eff[i]);
+        const lies = swims(eff[i]) || live[i] >= 0;
         sphere.center.set(px[i], py[i] + (lies ? 0 : 0.9 * h), pz[i]);
-        sphere.radius = (riders || lies || eff[i] === POSE.ride ? 1.3 : 1.05) * h;
+        sphere.radius = (live[i] >= 0 ? 2.6 : riders || lies || eff[i] === POSE.ride ? 1.3 : 1.05) * h;
         if (!frustum.intersectsSphere(sphere)) continue;
       }
 
@@ -331,6 +346,11 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
         animOut[3] = vOf(animOut[0], animOut[1]); animOut[2] = va;
         const b = blend[i]; animOut[4] = b * b * (3 - 2 * b);
       }
+
+      if (live[i] >= 0) {
+        const w = liveW[i]; if (w < 1) animOut[3] = animOut[4] < 0.5 ? animOut[2] : animOut[3];
+        animOut[2] = (anim.live + live[i] + 0.5) / anim.rows; if (w >= 1) animOut[3] = animOut[2]; animOut[4] = 1 - w; roll[i] *= 1 - w; pitch[i] *= 1 - w;
+      } else { lastA[i] = animOut[2]; lastB[i] = animOut[3]; lastW[i] = animOut[4]; }
 
       if (!cam || (d < closeUp * tight * fine[i] && (!glass || fine[i] < 1))) writeRecord(near, nNear++, i);
       else if (d < middle * lean.near) writeRecord(far, nFar++, i);
@@ -364,6 +384,9 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     lastMs = performance.now() - t0;
   }
 
+  const mixed = new Float32Array(SKIN_ROWS * 4);
+  /** Number k of the skinning rows at texture v, as the texture filters it. */
+  const sampled = (v, k) => { const r = Math.max(0, v * anim.rows - 0.5), a = Math.floor(r), f = r - a, n = SKIN_ROWS * 4; return anim.f32[a * n + k] * (1 - f) + anim.f32[Math.min(anim.rows - 1, a + 1) * n + k] * f; };
   const poseIndex = (p) => (typeof p === 'number' ? p : POSE[p] ?? POSE.stand);
   const api = {
     object, capacity,
@@ -403,6 +426,14 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     getLook(i) { return lookObj[i]; },
     /** Has person i something in a hand that would go up with it (src/wave-back.js)? */
     carries(i) { return !!(looks[i * LOOK] & PART.cup || looks[i * LOOK + 26] & (PART2.book | PART2.bottle | PART2.suitcase)); },
+    /** Person i is drawn as live body k (setLive), by w of 1; k under 0: as everybody. */
+    setFelled(i, k, w = 1) { live[i] = k; liveW[i] = w; },
+    /** The pose person i was drawn in last. false: he has not been drawn yet. */
+    readPose(i, pose) { if (!lastA[i]) return false; const n = SKIN_ROWS * 4, w = lastW[i]; for (let k = 0; k < n; k++) mixed[k] = sampled(lastA[i], k) * (1 - w) + sampled(lastB[i], k) * w; poseFromRows(mixed, 0, pose); return true; },
+    /** What he has in his hands: 1 a cup, 2 a bag or a book, for src/falls.js. */
+    hands(i) { const l = i * LOOK, e = eff[i], m1 = looks[l] & ~OFF[e], m2 = looks[l + 26] & ~OFF2[e]; return ((m1 & PART.cup) ? 1 : 0) | ((m1 & PART.tote) || (m2 & PART2.book) ? 2 : 0); },
+    /** Where person i is drawn, and what he does. */
+    x: px, y: py, z: pz, h: hd, speed, visible, poseNow: (i) => want[i],
     setVisible(i, v) { visible[i] = v ? 1 : 0; if (v) fresh[i] = 1; },
     /** Convenience for the plan's sketch: any of { x, y, z, heading, speed, phase, look, pose }. */
     set(i, o) {

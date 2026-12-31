@@ -128,7 +128,7 @@ function ringContains(r, x, z) {
 function solidContains(s, x, z, rings = s.rings) {
   if (s.open || x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) return false;
   let inside = false;
-  for (const r of rings) if (ringContains(r, x, z)) inside = !inside;
+  for (let k = 0; k < rings.length; k++) if (ringContains(rings[k], x, z)) inside = !inside; // (no iterator: this is asked thousands of times a picture)
   return inside;
 }
 
@@ -227,9 +227,9 @@ const hitC = { x: 0, z: 0, d2: 0, ex: 0, ez: 0 };
 
 /** Closest point on the solid's edges (outer ring and holes) to (x, z). Fills hitC. */
 function closestOnSolid(s, x, z, rings = s.rings) {
-  let best = Infinity;
-  for (const r of rings) {
-    const n = r.length;
+  let best = Infinity, bx = 0, bz = 0, bex = 0, bez = 0; // (written once: each number put into an object is a new one to the collector)
+  for (let k = 0; k < rings.length; k++) {
+    const r = rings[k], n = r.length;
     // a wall segment is an open 2-point "ring": one edge, not two
     for (let i = s.open ? 2 : 0, j = s.open ? 0 : n - 2; i < n; j = i, i += 2) {
       const ax = r[j], az = r[j + 1];
@@ -242,10 +242,11 @@ function closestOnSolid(s, x, z, rings = s.rings) {
       const d2 = dx * dx + dz * dz;
       if (d2 < best) {
         best = d2;
-        hitC.x = cx; hitC.z = cz; hitC.ex = ex; hitC.ez = ez;
+        bx = cx; bz = cz; bex = ex; bez = ez;
       }
     }
   }
+  if (best < Infinity) { hitC.x = bx; hitC.z = bz; hitC.ex = bex; hitC.ez = bez; }
   hitC.d2 = best;
 }
 
@@ -621,8 +622,9 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
   const cellZ = (z) => Math.min(nz - 1, Math.max(0, Math.floor((z - gz0) / CELL)));
   let indexed = 0;
   function indexNew() {
+    if (box.length < solids.length * 4) { const b = new Float64Array(solids.length * 5); b.set(box); box = b; }
     for (; indexed < solids.length; indexed++) {
-      const s = solids[indexed];
+      const s = solids[indexed]; box[indexed * 4] = s.minX - s.pad; box[indexed * 4 + 1] = s.maxX + s.pad; box[indexed * 4 + 2] = s.minZ - s.pad; box[indexed * 4 + 3] = s.maxZ + s.pad;
       const x0 = cellX(s.minX - s.pad), x1 = cellX(s.maxX + s.pad);
       const z0 = cellZ(s.minZ - s.pad), z1 = cellZ(s.maxZ + s.pad);
       for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) (cells[cz * nx + cx] ??= []).push(indexed);
@@ -631,6 +633,7 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
   }
 
   let stamp = new Int32Array(0);
+  let box = new Float64Array(0); // four numbers a solid: what it reaches over (read here nothing is allocated; read off the solids each number was)
   let stampNow = 0;
   const cand = [];      // the answer of query(): the first candN of it (never shortened: that would throw its memory away)
   let candN = 0;
@@ -833,10 +836,9 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
     const q = radius + WALL_OUT;
     const ids = query(x - q, z - q, x + q, z + q);
     for (let k = 0; k < candN; k++) {
-      const s = solids[ids[k]];
-      if (!blocks(s, feetY, headY)) continue;
+      const q = ids[k] * 4; if (x + radius <= box[q] || x - radius >= box[q + 1] || z + radius <= box[q + 2] || z - radius >= box[q + 3]) continue; // (first what costs nothing)
+      const s = solids[ids[k]]; if (!blocks(s, feetY, headY)) continue;
       const r = radius + s.pad;
-      if (x + r <= s.minX || x - r >= s.maxX || z + r <= s.minZ || z - r >= s.maxZ) continue;
       if (solidContains(s, x, z)) return false;
       closestOnSolid(s, x, z);
       if (hitC.d2 < r * r - 1e-9) return false;

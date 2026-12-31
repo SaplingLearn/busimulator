@@ -17,6 +17,7 @@ import { createCityLights } from './citylights.js';
 import { startLife } from './life.js';
 import { createTraffic } from './traffic.js';
 import { createPeople } from './people.js';
+import { createFalls } from './falls.js';
 import { createHappenings } from './happenings/index.js';
 import { eventsOf } from './happenings/all.js';
 import { createDriving } from './driving.js';
@@ -29,7 +30,7 @@ import { createForest } from './trees/forest.js';
 import { standSteps } from './stand-height.js';
 import { startNursery } from './trees/nursery.js';
 import { createDrift } from './drift.js';
-import { createFall } from './fall.js';
+import { createShower } from './shower.js';
 import { loadOpenSky } from './open-sky.js';
 import { seasonNow } from './trees/season.js';
 import { createStreetFurniture } from './street-furniture.js';
@@ -143,7 +144,7 @@ export async function* startRest(ctx) {
     yield ['forest', forest];
     const drift = createDrift(ctx, { plan: ground.treePlan, season: seasonNow(params), heightAt: (x, z) => (ctx.decks ? ctx.decks.standY(x, z, ctx.surface.surfaceY(x, z)) : ctx.surface.surfaceY(x, z)) });
     if (drift) { scene.add(drift.mesh); yield ['drift', drift]; } // leaves and petals on the wind
-    if (ctx.weather) { (await roofs)?.intoDecks(); ctx.weather.fall = createFall(ctx); scene.add(ctx.weather.fall.mesh); yield ['fall']; } // the evening shower, snowflakes: src/weather.js says when
+    if (ctx.weather) { (await roofs)?.intoDecks(); ctx.weather.fall = createShower(ctx); scene.add(ctx.weather.fall.mesh); yield ['fall']; } // the evening shower, snowflakes: src/weather.js says when
   }
   const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
   yield ['streetFurniture', streetFurniture];
@@ -159,4 +160,5 @@ export async function* startRest(ctx) {
   await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
   bindHops(people.places, await baked('way-hops', () => wayHops(ctx, people.places))); // how one gets over the squares on foot, for the view from above
   ctx.driving = createDriving(ctx, { traffic, people }); // any parked car
+  ctx.falls = createFalls(ctx, { people, say: happenings.say }); // who runs into whom
 }

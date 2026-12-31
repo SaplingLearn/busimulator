@@ -1,6 +1,6 @@
 // How wet the town is, and which street lamps stand in the wet ground as streaks of light.
 //
-// A light shower falls through the low sun early in the evening (src/fall.js), with a rainbow opposite the sun (src/sky.js); the
+// A light shower falls through the low sun early in the evening (src/shower.js), with a rainbow opposite the sun (src/sky.js); the
 // streets shine through the night and have dried by the middle of the morning. In winter it snows a little instead, in the
 // morning and in the evening. ?wet=0 .. ?wet=1 holds one state; the P key goes through by the hour -> dry -> damp -> after
 // rain, and while one is held nothing falls. ?rain=0 .. ?rain=1 holds how much falls. Only the look: nobody walks or drives otherwise for it.
@@ -129,7 +129,7 @@ export function createWeather(ctx) {
     hold(v) { fixed = read(v); },
     holdFog(v) { fogFixed = read(v); },
     holdRain(v) { rainFixed = read(v); },
-    /** src/fall.js, once it is there (src/world-start.js). */
+    /** src/shower.js, once it is there (src/world-start.js). */
     fall: null,
     /** How much falls just now, 0..1, and whether it is snow. */
     get falling() { return falls; }, get snows() { return snows; },

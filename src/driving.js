@@ -6,8 +6,8 @@
 //
 // The car is a box. Against what is built it asks collision.boxDepth (walls, trees, posts, railings, the water), against what
 // moves ctx.obstacles, against the ground its height under the wheels and before the bumper. A move is allowed when it brings the
-// box no deeper into anything, so there is always a way back out. Nobody is ever touched: the speed never exceeds what it can be
-// stopped from before the next person, cyclist, animal or thing in its way (`before`).
+// box no deeper into anything, so there is always a way back out. The speed never exceeds what it can be stopped from before the next person, cyclist, animal
+// or thing in its way (`before`), unless W is held and it is fast: then people fall over (src/falls.js, docs/falls.md).
 //
 // src/traffic.js draws it (`driven.mine`, with the other vehicles: no draw call of its own) and keeps the list of parked cars;
 // src/life-core.js tells the two simulations of it. Nothing is allocated from picture to picture.
@@ -15,6 +15,7 @@ import { Matrix4 } from 'three';
 import { DRIVEN, KIND, STOREY } from './obstacles.js';
 import { GONE } from './life-core.js';
 import { footing } from './land.js';
+import { HIT } from './falls.js';
 import { cue } from './sound-cue.js';
 import { BACK, brakeAt, carPace, createMotor, steerMost, steerSpeed } from './car-pace.js';
 import { BODIES, LIGHT, VAR, WHEEL_TILT, wheelTurn } from './vehicles.js';
@@ -41,6 +42,7 @@ export const DRIVE = {
   hurry: 3.6,                    // times as fast after W or another E
   home: 160,                     // m: a car left in a lane is back at its old place once the player is so far away and does not see it
 };
+const BOWL = { from: HIT.bold, touch: HIT.car, ease: HIT.carEase };
 const SHOVE = { aside: 3.2, turn: 2.2, brush: 0.1, wedged: 0.5 }; // before a tram: m/s to the side, rad/s, m into a post on the way, m in the tram for a quarter of a second: it is put onto the street
 const HINT_OUT = 'E · get out · H · honk', HINT_FULL = 'No room to get out here · hold E: back onto the street', HINT_RAILS = 'Not on the tracks';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI, damp = (r, dt) => 1 - Math.exp(-r * dt);
@@ -66,7 +68,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     const o = O(), sn = Math.sin(h), cs = Math.cos(h), hl = mine.hl, hw = mine.hw, R = Math.sqrt(hl * hl + hw * hw);
     for (let i = 0; i < o.count; i++) {
       const dx = o.x[i] - x, dz = o.z[i] - z, r = R + o.r[i]; if (dx * dx + dz * dz > r * r || o.open[i] === DRIVEN || Math.abs(o.y[i] - mine.y) > STOREY) continue;
-      const kind = o.kind[i]; if (kind === KIND.player || (!soft && kind < KIND.car)) continue;
+      const kind = o.kind[i]; if (kind === KIND.player || (kind < KIND.car && (!soft || (Math.abs(mine.v) >= BOWL.touch && ctx.falls?.bowls(i))))) continue; // (who is hit falls over: src/falls.js)
       const f = -dx * sn - dz * cs, s = dx * cs - dz * sn; let pen, nf = 0, ns = 0;
       if (!o.box[i]) {
         const ef = f - clamp(f, -hl, hl), es = s - clamp(s, -hw, hw), d = Math.sqrt(ef * ef + es * es);
@@ -137,6 +139,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     const o = O(), s = Math.sin(mine.h), c = Math.cos(mine.h), bend = Math.tan(steer) / base, v = Math.max(1, Math.abs(mine.v)), far = 6 + (v * v) / (2 * DRIVE.stop) + v; let most = 99;
     for (let i = 0; i < o.count; i++) {
       const kind = o.kind[i]; if ((kind !== KIND.person && kind !== KIND.bike && kind !== KIND.other) || Math.abs(o.y[i] - mine.y) > STOREY) continue;
+      if (bold && kind !== KIND.other && ctx.falls?.bowls(i)) continue; // (W is held: they go over)
       const dx = o.x[i] - mine.x, dz = o.z[i] - mine.z; if (dx * dx + dz * dz > (far + mine.hl) * (far + mine.hl)) continue;
       const f = (-dx * s - dz * c) * dir, r = dx * c - dz * s, vf = (-o.vx[i] * s - o.vz[i] * c) * dir, vr = o.vx[i] * c - o.vz[i] * s, R = Math.min(o.r[i], 1.2), gap = f - mine.hl - R;
       if (f < mine.hl * 0.6 || gap > far) continue;
@@ -148,6 +151,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     return most;
   }
 
+  let bold = false; // the pedal is down and it is fast: it does not brake for people
   // ---- driving -------------------------------------------------------------------------------------------------------------
   function step(dt) {
     if (stage) { through(dt); return; }
@@ -176,8 +180,9 @@ export function createDriving(ctx, { traffic, people = null }) {
     if (Math.abs(steer) > most) steer += (Math.sign(steer) * most - steer) * damp(8, dt);
 
     // nobody in the way
+    bold = (by ? T0.y > 0.4 : W) && !S && !hand && v > BOWL.from; // (a thumb: only pushed clearly ahead; to the side it is gas too, and he may be steering round them)
     wish = 0;
-    if (v) { const m = before(Math.sign(v)); if (m < 0.6 && (W || S) && !braking) wish = Math.sign(v) * 1.2; if (Math.abs(v) > m) { braking ||= Math.abs(v) > m + 0.05; v = Math.sign(v) * m; } }
+    if (v) { const m = before(Math.sign(v)); if (m < 0.6 && (W || S) && !braking) wish = Math.sign(v) * 1.2; if (Math.abs(v) > m) { braking ||= Math.abs(v) > m + 0.05; v = Math.sign(v) * (ctx.falls ? Math.max(m, Math.abs(v) - BOWL.ease * dt) : m); } }
     // the end of the world: a glide to a stop
     if (v) { const e = toEdge(mine.x, mine.z, mine.h); if (e < 6 + (v * v) / 14) { const a = mine.h, d = toEdge(mine.x - Math.sin(a) * v * 0.1, mine.z - Math.cos(a) * v * 0.1, a); if (d < e) { const m = Math.max(0.2, Math.sqrt(2 * 7 * Math.max(0, e - 0.1))); if (Math.abs(v) > m) v = Math.sign(v) * m; if (e < 1) P.edge(); } } }
 
@@ -465,6 +470,7 @@ export function createDriving(ctx, { traffic, people = null }) {
       e[1] -= p * e[2]; e[5] -= p * e[6]; e[9] -= p * e[10]; e[13] -= p * e[14]; visual.matrixWorldNeedsUpdate = true;
     },
     body(o) { if (api.afoot) o.addCircle(P.pos.x, P.pos.z, 0.35, 0, 0, KIND.player, P.pos.y); o.addBox(mine.x, mine.z, mine.h, mine.hl, mine.hw, -Math.sin(mine.h) * api.v, -Math.cos(mine.h) * api.v, KIND.car, mine.y, DRIVEN); },
+    /** For src/falls.js: m/s that it really goes; whoever it hits takes some of that. */ get speed() { return mine.v; }, lose(k, by) { mine.v = Math.sign(mine.v) * Math.max(0, Math.abs(mine.v) * k - by); kick -= 0.12; },
   };
   player.setCar((inner) => { P = inner; return api; });
   player.setInteract({

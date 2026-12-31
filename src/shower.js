@@ -1,6 +1,6 @@
 // What falls out of the sky: the rain of the evening shower, and in winter snowflakes.
 //
-//   const fall = createFall(ctx)      once, in src/world-start.js; ctx.weather.fall = fall
+//   const fall = createShower(ctx)      once, in src/world-start.js; ctx.weather.fall = fall
 //   fall.update(dt, c, much, snow)    every picture, from src/weather.js: much 0 (dry) .. 1, snow: flakes in place of rain
 //   isCovered(x, y, z)                is there a roof or a bridge over that point? (the same question the shader asks; src/sound.js)
 //
@@ -142,7 +142,7 @@ export function pieces(n = PIECES[PIECES.length - 1]) {
   return a;
 }
 
-export function createFall(ctx) {
+export function createShower(ctx) {
   const max = PIECES[PIECES.length - 1], geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); geometry.setIndex([0, 1, 2, 0, 2, 3]);
   geometry.setAttribute('iPiece', new THREE.InstancedBufferAttribute(pieces(max), 4)); geometry.instanceCount = 0;
