@@ -460,7 +460,7 @@ def warren(I, b):
     P.door(s, sk, at=44.2, w=0.9, leaf="door_steel", style="vision")
     a = P.room(0, "cash machines", "room", None, more.cash_machines, opts=fin("east_tile_slate", "#F3F3F1/plaster", "ceiling_grid", "trim_grey", h=3.9), poly=four(*(29.7, 0.42, 38.86, 4.6)))
     P.gap(s, a, at=3.2, w=1.4, h=2.4)
-    m = P.room(0, "dormitory lobby", "hall", None, more.dormitory_lobby, opts=fin("east_tile_cream", "#E4DFD3/plaster", "ceiling_grid", "trim_dark", h=3.7, walls={"back": "#9A3B34/plaster"}), poly=four(*(86.0, 1.5, 104.0, 11.0)))
+    m = P.room(0, "dormitory lobby", "hall", None, more.dormitory_lobby, opts=fin("tile_dark", "#F0EEE8/plaster", "ceiling_grid", "trim_dark", h=3.7), poly=four(*(86.0, 1.5, 104.0, 11.0)))
     for i in (0, 11, 12):
         I.entry(m, b.doors[i], glazed=1.0, style="glass")
     t = P.room(0, "corner store", "room", None, corner_store, opts=fin("east_tile_cream", "#EFEDE6/plaster", "ceiling_grid", "#1F4E96", dado=("#1F4E96/plaster", 0.3), h=3.7), poly=four(*(130.7, 0.75, 150.9, 11.6)))
@@ -608,58 +608,159 @@ RED, TEAL, BLUE = "#8E2F2B", "#3F7F86", "#2F5E9E"
 
 
 def warren_shared(I, P, lobby):
-    """Rooms without windows between the shops and the alley. That the towers share them is published, where they lie is not: ESTIMATE."""
-    tile = fin("wd_vinyl", "#EAE6DC/plaster", "ceiling_grid", "trim_dark", dado=("#3F7F86/plaster", 0.25), h=3.2)
+    """What the three towers share. In truth it lies on the fourth floor, round the court over the garage (READ, refs/survey/dorms-inside.md);
+    here it stands behind the shops, without windows. Finishes and furniture after the published photographs of the rooms themselves."""
+    tile = fin("hotel_vinyl", "#E5DAC0/plaster", "ceiling_grid", "trim_dark", h=3.2)       # pale squares with teal ones let in, cream walls
     rug = fin("flats_carpet_tile", "#E6E2D8/plaster", "ceiling_grid", "trim_dark", h=3.0)
     glass = dict(leaf="door_glass", style="glass", glazed=1.0)
     room = lambda label, kind, q, what, *a, **o: P.room(0, label, kind, None, what, *a, opts=o, poly=four(*q))
-    hall = room("residents' hall", "hall", (82.0, 11.12, 108.0, 16.4), warren_hall, **{**tile, "walls": {"back": "#7A2E26/wood"}})
+    hall = room("residents' hall", "hall", (82.0, 11.12, 108.0, 16.4), warren_hall, **tile)
     P.gap(lobby, hall, at=90.6, w=3.0, h=2.7)
     common = room("common room", "room", (88.6, 16.52, 108.0, 27.4), warren_common, **tile)
     mail = room("mail room", "room", (77.0, 16.52, 88.48, 23.0), dorm.mail_room, (("front", (78.2, 79.5, 80.8)), ("left", (18.0, 19.3, 20.6, 21.9))), (("back", (79.4, 81.3, 83.2)),), (85.4, 20.4, 90, 2), **tile)
     for at in (93.4, 103.0):
         P.door(common, hall, at=at, w=1.7, h=2.3, leaves=2, **glass)
     P.gap(mail, hall, at=85.2, w=2.0, h=2.4)
-    games = room("games room", "room", (108.12, 11.72, 120.0, 20.0), dorm.game_room, ((111.4, 15.2, 90), (114.6, 15.2, 90)), (117.6, 17.6, 90), (117.6, 13.4, 0), "#2F5E9E", RED,
-                 **{**rug, "walls": {"back": "#2F5E9E/plaster"}})
+    games = room("games room", "room", (108.12, 11.72, 120.0, 20.0), warren_games, **{**tile, "h": 3.0, "walls": {"back": GAMES_RED, "left": GAMES_RED}})
     P.door(games, hall, at=14.0, w=1.7, leaves=2, **glass)
     tv = room("television room", "room", (69.6, 11.12, 81.88, 16.4), warren_television, **{**rug, "walls": {"left": "#7A2E26/plaster"}})
     P.door(tv, hall, at=13.8, w=1.7, leaves=2, **glass)
     study = room("study room", "room", (88.6, 27.52, 100.0, 34.4), warren_study, **rug)
-    music = room("music room", "room", (100.12, 27.52, 108.0, 34.4), warren_music, **{**rug, "walls": {"back": "#3B4A57/plaster"}})
+    music = room("practice room", "room", (100.12, 27.52, 108.0, 34.4), warren_music, **{**rug, "walls": {"back": "#3B4A57/plaster"}})
     P.door(study, common, at=95.0, w=1.7, leaves=2, **glass), P.door(music, common, at=104.0, w=0.95, leaf="door_wood", style="vision")
-    wash = room("laundry", "cellar", (108.12, 20.12, 120.0, 27.4), dorm.laundry, (("back", 109.6, 9), ("front", 109.6, 3)), (("front", 113.4, 8),), ((112.0, 23.8, 0), (116.4, 23.8, 0)), **{**tile, "h": 3.0})
-    bikes = room("bicycle room", "cellar", (77.0, 23.12, 88.48, 30.0), dorm.bicycles, (("left", 25.0), ("back", 80.0), ("back", 83.0)), 3, **{**tile, "h": 3.0})
-    P.door(wash, common, at=24.0, w=1.0, leaf="door_wood", style="vision"), P.door(bikes, mail, at=86.6, w=1.0, leaf="door_wood", style="vision")
-    for r, wall, at in ((hall, "back", 83.2), (hall, "left", 15.7)):
+    # white tiles up to a man's height, terracotta over them, a grey floor; the bicycles stand in the garage itself: bare concrete
+    wash = room("laundry", "cellar", (108.12, 20.12, 120.0, 27.4), warren_laundry, **fin("hotel_lino", "#D8785C/plaster", "ceiling_white", "trim_grey", dado=("tile_white", 2.05), h=3.0))
+    bikes = room("bicycle room", "cellar", (77.0, 23.12, 88.48, 30.0), warren_bicycles, **fin("concrete", "block_white", "#4A4C4E/plaster", "concrete", h=3.1))
+    P.door(wash, common, at=24.0, w=1.0, leaf="door_oak", style="vision", frame="trim_black"), P.door(bikes, mail, at=86.6, w=1.0, leaf="door_steel", style="vision")
+    for r, wall, at in ((hall, "front", 82.68), (hall, "front", 104.65)):          # the stairs, beside the lifts: behind them is no other room
         P.shut(r, wall, at, w=0.9, leaf="door_wood", style="vision"), I.sign(r, wall, at, 2.25, 1.0, 0.18, dorm.SHUT, mat="#F4F2EC", board=dorm.INK)
     for name, at in (("TOWER A", 84.0), ("TOWER B", 100.0), ("TOWER C", 106.2)):
         I.sign(hall, "front", at, 2.6, 1.1, 0.2, name, mat="#F4F2EC", board=dorm.INK)
     return hall
 
 
+GAMES_RED, FLOOR_TEAL, FLOOR_SAGE = "#8F2430/plaster", "#5F9A92/plain", "#B9C3AE/plain"
+
+
+def inlay(D, mat, *rects):
+    """Tiles of another colour in the floor."""
+    m, y = D.I.mesh(D.r), D.r.y + 0.005
+    for u0, v0, u1, v1 in rects:
+        m.quad(mat, (u0, y, v0), (u1, y, v0), (u1, y, v1), (u0, y, v1))
+
+
+def pillar(D, u, v, w=0.6):
+    """A square column in the colour of the walls, a frame of teal tiles round its foot."""
+    r = D.r
+    D.I.item(r, (u - w / 2, v - w / 2, 0, u + w / 2, v + w / 2, r.h), "#EDE6D3/plaster", skip="+y")
+    D.I.item(r, (u - w / 2 - 0.015, v - w / 2 - 0.015, 0, u + w / 2 + 0.015, v + w / 2 + 0.015, 0.1), "trim_dark", solid=False)
+    D._block(four(u - w / 2, v - w / 2, u + w / 2, v + w / 2), r.y, r.y + r.h)
+    a, k = w / 2 + 0.02, w / 2 + 0.325
+    inlay(D, FLOOR_TEAL, (u - k, v - k, u + k, v - a), (u - k, v + a, u + k, v + k), (u - k, v - a, u - a, v + a), (u + a, v - a, u + k, v + a))
+
+
 def warren_hall(D):
-    """Lifts to the three towers, dark red wood and glass before the common room, blue seats."""
-    dorm.lifts(D, "front", (100.0,), sign=None), dorm.fix(D, "copier", "front", 103.4), dorm.fix(D, "noticeboard_large", "front", 97.4, front=0, tint=WOOD_RED), dorm.fix(D, "parcel_lockers", "front", 86.6, tint=TEAL)
+    """Lifts to the three towers; cream walls, a row of teal squares down the middle of the floor, blue seats."""
+    dorm.lifts(D, "front", (100.0,), sign=None), dorm.fix(D, "copier", "front", 103.4), dorm.fix(D, "noticeboard_large", "front", 97.4, front=0, tint="#B98C5C"), dorm.fix(D, "parcel_lockers", "front", 86.6, tint=TEAL)
+    v = 13.72
+    inlay(D, FLOOR_TEAL, *[(u, v - 0.305, u + 0.61, v + 0.305) for u in (83.0 + 1.83 * i for i in range(14)) if u < 107.2])
+    inlay(D, FLOOR_SAGE, *[(u, v - 0.305, u + 0.61, v + 0.305) for u in (83.915 + 1.83 * i for i in range(13)) if u < 107.2])
     for u in (96.4, 99.2):
         D.spot("bench_pad", u, 16.05, 0, tint=BLUE)
-    dorm.fix(D, "vending_drinks", "back", 106.0), dorm.fix(D, "vending_snacks", "back", 107.1)
+    D.spot("bench_pad", 94.4, 11.47, 180, tint=BLUE)
+    for i, u in enumerate((93.4, 94.4, 95.4)):
+        dorm.fix(D, "poster", "front", u, front=0, y=0.2, tint=("#C9982F", TEAL, "#7A2E26")[i])
+    dorm.fix(D, "vending_drinks", "back", 106.0), dorm.fix(D, "vending_snacks", "back", 107.1), dorm.fix(D, "dw_poster_board", "back", 90.4, front=0, tint="#B98C5C", tint2="#E8C25A"), dorm.fix(D, "tv_wall", "back", 97.8, front=0)
+    for u in (91.4, 100.9):
+        D.wall("plant_snake", u - D.r.rect[0], D.side("back"), front=0, tint="#E8E4DA")
     lamps(D, "troffer", [(83.6 + 2.8 * i, 13.8) for i in range(9)])
     dorm.ends(D)
 
 
-WOOD_RED = "#7A2E26"
-
-
 def warren_common(D):
-    """Pale tiles with teal, blue chairs at wooden tables; sofas and a television in the corner."""
-    dorm.tables(D, [(u, v) for u in (90.6, 93.4, 96.2) for v in (19.6, 22.4, 25.2)], "wd_table_round", "wd_chair", 4)
-    dorm.long_tables(D, [(100.0, 19.8), (100.0, 22.8), (100.0, 25.6)], 0, "chair_stack", BLUE, "#B98C5C")
-    dorm.sofas(D, 104.9, 20.6, 270, c1=BLUE, c2=RED, rug=TEAL), dorm.sofas(D, 104.9, 25.2, 270, c1=TEAL, c2=BLUE)
+    """Long tables of oak with blue armchairs between square columns, a floor of pale squares with teal ones; sofas and a television in the
+    corner."""
+    for u in (94.6, 101.2):
+        for v in (20.1, 23.8):
+            pillar(D, u, v)
+    inlay(D, FLOOR_SAGE, (89.4, 21.65, 107.2, 21.955), (89.4, 21.955, 107.2, 22.26))
+    inlay(D, FLOOR_TEAL, *[(u, 21.65, u + 0.305, 21.955) for u in (89.4 + 0.61 * i for i in range(29))], *[(u, 21.955, u + 0.305, 22.26) for u in (89.705 + 0.61 * i for i in range(29)) if u < 107.0])
+    dorm.long_tables(D, [(u, v) for u in (91.4, 97.9) for v in (18.9, 22.0, 25.2)], 0, "chair_sled", BLUE, "#C08A50")
+    dorm.tables(D, [(101.2, 18.2), (101.2, 21.95), (101.2, 25.9)], "wd_table_round", "wd_chair", 4)
+    dorm.sofas(D, 104.9, 20.0, 270, c1=BLUE, c2=RED, rug=TEAL), dorm.sofas(D, 104.9, 25.2, 270, c1=TEAL, c2=BLUE)
     D.wall("tv_wall", "mid", D.side("left"), front=0)
     for _ in range(2):
-        D.wall("plant_palm", "corner", front=0, tint="#E8E4DA")
+        D.wall("plant_snake", "corner", front=0, tint="#E8E4DA")
+    D.wall("noticeboard_large", "any", D.side("right"), front=0, tint="#B98C5C"), D.wall("bin_recycling", "any", front=0.3, step=0.3)
     D.pictures(3, ("picture_abstract",)), D.lamp("troffer", spacing=2.8)
+    dorm.ends(D)
+
+
+def warren_games(D):
+    """Red walls and cream ones with a white band round all of them, posters above it; table tennis, table football, two pool tables, high
+    stools of oak to wait on."""
+    I, r = D.I, D.r
+    for e in range(len(r.ring)):                                        # the band, but for the doors
+        a, b, L, d, n = r.edge(e)
+        t = 0.0
+        for t0, t1 in sorted([(q[1] - 0.14, q[2] + 0.14) for q in D.doors if q[0] == e] + [(L, L)]):
+            if t0 - t > 0.1:
+                p, q = [(a[0] + d[0] * k + n[0] * 0.006, a[1] + d[1] * k + n[1] * 0.006) for k in (t, t0)]
+                I.mesh(r).quad("#F4F2EC/plain", (q[0], r.y + 1.0, q[1]), (p[0], r.y + 1.0, p[1]), (p[0], r.y + 1.2, p[1]), (q[0], r.y + 1.2, q[1]))
+            t = t1
+    for u in (111.4, 114.6):
+        if D.spot("flats_pool", u, 15.2, 90, tint="#2F5E9E", tint2="#5A3E2C"):
+            lamps(D, "pendant_cone", [(u, 15.2 + x) for x in (-0.75, 0, 0.75)], "#2E2D2D")
+    D.spot("table_tennis", 117.6, 17.3, 90, tint="#3A5490"), D.spot("dorm_foosball", 117.8, 12.9, 0, tint="#2E2D2D")
+    for u in (112.4, 113.1, 113.8):                                     # the stools along the red wall
+        dorm.fix(D, "un_stool_back", "back", u, front=0.3)
+    D.wall("un_stool_back", 1.2, D.side("left"), front=0.3), D.wall("rack_cues", "any", D.side("back"), front=0.3, tint="#5A3E2C") if "rack_cues" in I.kit.parts else None
+    D.wall("un_sofa", 2.6, D.side("front"), front=0.7, tint=RED), D.wall("tv_wall", 5.6, D.side("front"), front=0)
+    for side, ats in (("back", (110.0, 111.2, 114.8, 116.0, 118.6)), ("right", (13.6, 14.8, 18.6))):
+        for i, at in enumerate(ats):
+            dorm.fix(D, "poster", side, at, front=0, y=0.25, tint=("#2E2D2D", "#C9982F", "#3F7F86", "#E8E4DA")[(i + len(ats)) % 4])
+    D.wall("bin_swing", "corner", front=0), D.lamp("troffer", spacing=3.0)
+    dorm.ends(D)
+
+
+def warren_laundry(D):
+    """White machines along white tiles, lines of light, tables to fold on."""
+    I, r = D.I, D.r
+    for side, a, n, part in (("back", 109.2, 10, "washer"), ("front", 109.2, 3, "washer"), ("front", 113.0, 8, "dryers_stacked")):
+        for i in range(n):
+            dorm.fix(D, part, side, a + 0.72 * i, front=0.6, tint="#F3F3F0")
+    for u in (111.6, 115.6):
+        t = D.spot("table_laundry", u, 23.7, 0, tint="#F1F1EE")
+        D.on(t, "laundry_basket", 0.35, 0) if t else None
+    for _ in range(4):
+        D.wall("chair_stack", "any", D.side("right") + D.side("left"), front=0.4, tint=BLUE, step=0.2)
+    dorm.fix(D, "poster", "right", 22.0, front=0, tint="#2F6FC0"), D.wall("laundry_cart", "any", front=0.1), D.wall("mop_sink", "any", front=0.4), D.wall("clock_wall", "any", front=0, y=0.1)
+    D.lamp("strip_light_long", spacing=2.8)
+    dorm.ends(D)
+
+
+def warren_bicycles(D):
+    """A cage in the garage: hoops of steel in the bare floor, a wire fence before the wall, lamps in lines."""
+    I, r = D.I, D.r
+    m, y = I.mesh(r), r.y
+    k = 0
+    for v in (25.0, 28.2):
+        for i in range(9):
+            u = 78.6 + 1.05 * i
+            if v < 26 and u > 85.4:                                     # the way in from the letters
+                continue
+            for p, q in (((u, v - 0.38, 0.0), (u, v - 0.38, 0.72)), ((u, v - 0.38, 0.72), (u, v - 0.2, 0.86)), ((u, v - 0.2, 0.86), (u, v + 0.2, 0.86)), ((u, v + 0.2, 0.86), (u, v + 0.38, 0.72)), ((u, v + 0.38, 0.72), (u, v + 0.38, 0.0))):
+                m.rod("steel", (p[0], y + p[2], p[1]), (q[0], y + q[2], q[1]), 0.024, 5)
+            I.solid(r, (u - 0.03, v - 0.4, u + 0.03, v + 0.4), 0, 0.88), D._block(four(u - 0.03, v - 0.4, u + 0.03, v + 0.4), y, y + 0.88)
+            if i * 7 % 5 != 2:
+                D.spot(("flats_bicycle", "flats_bicycle_step", "flats_bicycle_bags")[k % 3], u + 0.36, v, 0 if k % 2 else 180, tint=("#B4322C", "#2B3A4E", "#3F7F86", "#C9982F", "#E8E4DA")[k % 5])
+                k += 1
+    for u in [77.12 + 1.6 * i for i in range(8)]:                       # the fence: posts, rails and wire
+        m.rod("steel", (u, y, 29.86), (u, y + 2.4, 29.86), 0.025, 5)
+    for h in (0.08, 1.2, 2.38):
+        m.rod("steel", (77.12, y + h, 29.86), (88.32, y + h, 29.86), 0.018, 4)
+    D.wall("flats_repair_stand", "any", front=0.5, step=0.3), D.wall("bin_swing", "corner", front=0)
+    D.lamp("strip_light_long", spacing=3.0)
     dorm.ends(D)
 
 
@@ -670,13 +771,14 @@ def warren_television(D):
             D.spot("sofa_modern", u, v, 270, tint=c)
     for u, v in ((71.4, 12.6), (71.6, 15.2), (79.2, 15.6)):
         D.spot("cds_pouffe", u, v, 0, tint=RED)
-    D.lamp("downlight", spacing=2.4), D.pictures(2, ("picture_abstract",))
+    D.lamp("downlight", spacing=2.4), D.pictures(2, ("picture_abstract",)), D.wall("plant_snake", "corner", front=0, tint="#E8E4DA"), D.wall("noticeboard", "any", front=0, tint="#B98C5C", step=0.2)
     dorm.ends(D)
 
 
 def warren_study(D):
     dorm.long_tables(D, [(91.2, 29.6), (91.2, 32.4), (95.4, 29.8), (95.4, 32.4)], 0, tint=RED)
     D.wall("whiteboard", "mid", D.side("right"), front=0), D.wall("bookcase_wide", "any", D.side("back"), front=0.5, tint="#B98C5C"), D.wall("copier", "any", D.side("right"), front=0.6)
+    D.wall("plant_snake", "corner", front=0, tint="#E8E4DA"), D.wall("noticeboard", "any", front=0, tint="#B98C5C", step=0.2)
     D.lamp("troffer", spacing=2.8)
     dorm.ends(D)
 
@@ -684,8 +786,9 @@ def warren_study(D):
 def warren_music(D):
     q = D.spot("piano_grand", 105.4, 31.6, 90, tint="#1C1B1B")
     D.at(q, "stool_piano", 0, 1.35, 180, tint="#2E2D2D") if q else None
-    for part in ("music_stand", "chair_stack", "music_stand", "chair_stack", "guitar"):
-        D.wall(part, "any", front=0.4, step=0.3, **({"tint": BLUE} if part == "chair_stack" else {}))
+    for part in ("music_stand", "chair_stack", "music_stand", "chair_stack", "guitar", "piano_upright"):
+        D.wall(part, "any", front=0.4, step=0.3, **({"tint": BLUE} if part == "chair_stack" else {"tint": "#6B4630"} if part == "piano_upright" else {}))
+    D.wall("plant_snake", "corner", front=0, tint="#E8E4DA"), D.wall("noticeboard", "any", front=0, tint="#B98C5C", step=0.2)
     D.lamp("downlight", spacing=2.4), D.pictures(2, ("picture_abstract",))
     dorm.ends(D)
 

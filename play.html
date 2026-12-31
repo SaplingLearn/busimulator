@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Proto Campus</title>
     <script>var __early = []; __early.hear = function (e) { __early.push(e); }; addEventListener('error', __early.hear, true); // a script or style that fails before the lines at the end of this page are read</script>
     <script>if (location.protocol === 'http:' && location.hostname === 'campus.proto.boston') location.replace('https:' + location.href.slice(5));</script>
@@ -77,7 +77,9 @@
       #sign h2 { margin: 0 0 0 -.03em; font-size: 2.6em; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; outline: none; }
       #loading:not([data-at="main"], [data-at="load"]) h1, #loading:is([data-at="main"], [data-at="load"]) #menu-title, #loading[data-at="main"] #menu-back, #loading[data-game] :is(h1, .before, #menu-picture), #loading:not([data-game]) .ingame { display: none; }
       #sign button { font: inherit; color: inherit; padding: 0; text-align: left; border: 0; cursor: pointer; background: none; transition: color var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
-      #no-keys { display: none; margin: var(--ui-gap) 0 0; } @media (hover: none) and (pointer: coarse) { #no-keys { display: block; } }
+      #no-keys { display: none; margin: var(--ui-gap) 0 0; } @media (hover: none) and (pointer: coarse) { #loading[data-at="main"]:not([data-game]) #no-keys { display: block; } }
+      #sign #no-keys button { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); min-height: 44px; padding: 0 1.2em; font-size: .92em; background: var(--ui-sheet); border-radius: 22px; } body:has(#loading:not([hidden])) #notice.over { display: block; z-index: 12; } /* (src/here.js) */
+      [data-fingers], body.touch #menu-keys, body.touch #sign kbd { display: none !important; } body.touch #menu-fingers { display: grid !important; } body.touch [data-fingers]:not(dl) { display: inline !important; } body.touch [data-mouse] { display: none; } /* (src/touch.js: fingers play) */
       #sign > [role="alert"] { width: 100%; } #loading-trouble { margin-top: var(--ui-gap); padding: .9em 1.3em; overflow-wrap: anywhere; background: rgba(var(--ui-dark), .7); border-radius: var(--ui-round); } #loading-trouble p { margin: 0 0 .5em; }
       #sign :is(#menu-play, #loading-enter) { min-height: 3em; padding: 0 3.4em; font-size: 1.5em; font-weight: 700; text-align: center; color: var(--ui-play-ink); background: var(--ui-play); border-radius: 1.5em; }
       #sign #menu-play { position: fixed; right: max(var(--ui-em) * 1.4, min(var(--ui-em) * 4.8, 6.5vw)); bottom: calc(var(--ui-em) * 3.6); } #sign #loading-enter { min-height: 2.6em; font-size: 1.2em; }
@@ -120,8 +122,8 @@
       :where(#sign) .switch i::before { content: ""; position: absolute; left: .2em; top: .2em; width: 1.1em; height: 1.1em; border-radius: 50%; background: #fff; transition: translate var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
       :where(#sign) .switch[aria-checked="true"] i { background: #fff; } :where(#sign) .switch[aria-checked="true"] i::before { translate: 1.2em 0; background: var(--ui-play-ink); }
       #menu-who { display: flex; align-items: center; gap: 1em; } #menu-who svg { display: block; width: 3.4em; border-radius: var(--ui-round-in); } #loading:not(.ready) #menu-who { display: none; }
-      #menu-keys { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--ui-line) * .8) var(--ui-gap); margin: 0; } #menu-keys div { grid-column: 1 / 3; display: grid; grid-template-columns: 8.2em 1fr; align-items: center; } #menu-keys .half { grid-column: auto; grid-template-columns: 2.6em 1fr; }
-      #menu-keys dt { display: flex; gap: .2em; } #menu-keys dd { margin: 0; line-height: 1.2; color: var(--ui-quiet); }
+      :is(#menu-keys, #menu-fingers) { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--ui-line) * .8) var(--ui-gap); margin: 0; } :is(#menu-keys, #menu-fingers) div { grid-column: 1 / 3; display: grid; grid-template-columns: 8.2em 1fr; align-items: center; } #menu-keys .half { grid-column: auto; grid-template-columns: 2.6em 1fr; }
+      #menu-keys dt { display: flex; gap: .2em; } #menu-fingers dt { font-weight: 700; } :is(#menu-keys, #menu-fingers) dd { margin: 0; line-height: 1.2; color: var(--ui-quiet); }
       :where(#sign) .mouse { width: 1.1em; height: 1.55em; margin-left: .2em; }
       #sign #menu-back { flex: none; display: flex; align-items: center; gap: .6em; min-height: 2.4em; margin-top: calc(var(--ui-group) * .7); font-weight: 700; }
 
@@ -165,7 +167,7 @@
       <div class="shade"></div>
       <div id="sign">
         <h1>Proto Campus</h1><h2 id="menu-title" tabindex="-1"></h2>
-        <p id="no-keys">To play you need a computer with a keyboard: phones and tablets have no controls yet.</p>
+        <p id="no-keys">One thumb walks, the other looks around. <button type="button" data-do="send">Send it to my computer</button></p>
         <div role="alert"><div id="loading-trouble" hidden><p></p><button id="loading-again" type="button">Try again</button></div></div>
         <div id="menu" class="page">
           <div class="body">
@@ -186,6 +188,7 @@
           </div>
           <div class="group mid">
             <button type="button" data-go="start">Start somewhere else</button>
+            <button type="button" data-do="link"><span><span data-mouse>Copy link to this spot</span><span data-fingers>Share a link to this spot</span></span></button>
             <button type="button" data-go="settings">Settings</button>
             <button type="button" data-go="controls">Controls</button>
             <button type="button" role="switch" aria-checked="true" data-sound aria-label="Sound"><span>Sound <span data-state>on</span></span><kbd>X</kbd></button>
@@ -203,11 +206,20 @@
               <label class="slide">Music<input id="menu-music" type="range" min="0" max="1" step="0.05" value="0.35" /></label>
               <label class="slide">Effects<input id="menu-effects" type="range" min="0" max="1" step="0.05" value="0.6" /></label>
             </fieldset>
-            <fieldset class="group"><legend>Mouse</legend><label class="slide">Look speed<input id="menu-look" type="range" min="0.3" max="2.5" step="0.1" value="1" /></label></fieldset>
+            <fieldset class="group"><legend><span data-mouse>Mouse</span><span data-fingers>View</span></legend><label class="slide">Look speed<input id="menu-look" type="range" min="0.3" max="2.5" step="0.1" value="1" /></label></fieldset>
+            <fieldset id="menu-steps" class="group" hidden><legend>Help</legend><div class="slide"><span id="menu-steps-name">First steps</span><button class="switch" type="button" role="switch" aria-checked="true" aria-labelledby="menu-steps-name"><i></i><span data-state>on</span></button></div></fieldset>
             <div id="menu-who" class="group"><div id="menu-photo"></div><button id="menu-character" type="button">Change character</button></div>
           </div>
         </div>
         <div id="menu-help" class="page" data-page="controls" data-title="Controls" hidden><div class="body" tabindex="0" aria-label="Controls">
+        <dl id="menu-fingers" data-fingers>
+          <div><dt>Left thumb</dt><dd>Anywhere on the left: walk, ride, drive</dd></div>
+          <div><dt>Past the ring</dt><dd>Run, or drive faster</dd></div>
+          <div><dt>In a car</dt><dd>Up is gas, sideways steers, down brakes and backs up</dd></div>
+          <div><dt>Other thumb</dt><dd>Drag to look around</dd></div>
+          <div><dt>Two fingers</dt><dd>On the right: closer, further away</dd></div>
+          <div><dt>Buttons</dt><dd>They come with trolleys, bikes, parked cars, doors, lifts and people</dd></div>
+        </dl>
         <dl id="menu-keys">
           <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk, ride, drive</dd></div>
           <div><dt><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></dt><dd>Look around</dd></div>
@@ -220,6 +232,7 @@
           <div><dt><kbd>B</kbd></dt><dd>Your progress</dd></div>
           <div><dt><kbd>C</kbd></dt><dd>Change character</dd></div>
           <div><dt><kbd>R</kbd></dt><dd>Ring the bell of a bike that has one</dd></div>
+          <div><dt><kbd>H</kbd></dt><dd>Honk in a car: each has its own horn</dd></div>
           <div><dt><kbd>Esc</kbd></dt><dd>Free the mouse, close the menu</dd></div>
           <div><dt><kbd>[</kbd><kbd>]</kbd></dt><dd>An hour earlier, later</dd></div>
           <div><dt><kbd>\</kbd></dt><dd>How fast the day passes</dd></div>

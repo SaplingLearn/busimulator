@@ -34,7 +34,7 @@ export const DRIVE = {
   home: 160,                     // m: a car left in a lane is back at its old place once the player is so far away and does not see it
 };
 const SHOVE = { aside: 3.2, turn: 2.2, brush: 0.1, wedged: 0.5 }; // before a tram: m/s to the side, rad/s, m into a post on the way, m in the tram for a quarter of a second: it is put onto the street
-const HINT_IN = 'E · drive', HINT_OUT = 'E · get out', HINT_FULL = 'No room to get out here · hold E: back onto the street', HINT_RAILS = 'Not on the tracks';
+const HINT_IN = 'E · drive', HINT_OUT = 'E · get out · H · honk', HINT_FULL = 'No room to get out here · hold E: back onto the street', HINT_RAILS = 'Not on the tracks';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI, damp = (r, dt) => 1 - Math.exp(-r * dt);
 const LEFT = -1, RIGHT = 1;
 
@@ -140,10 +140,12 @@ export function createDriving(ctx, { traffic, people = null }) {
 
   // ---- driving -------------------------------------------------------------------------------------------------------------
   function step(dt) {
-    const W = P.held('KeyW'), S = P.held('KeyS'), hand = P.held('Space'), quick = P.held('ShiftLeft') || P.held('ShiftRight'), side = (P.held('KeyA') ? 1 : 0) - (P.held('KeyD') ? 1 : 0), v0 = mine.v;
+    // (a thumb on the stick, src/touch.js: anywhere but down is gas, so that one can steer hard and still roll; down brakes and backs)
+    const T0 = P.stick, by = T0?.on && Math.hypot(T0.x, T0.y) > 0.12, W = by ? T0.y > -0.4 : P.held('KeyW'), S = by ? T0.y <= -0.4 : P.held('KeyS'), hand = P.held('Space');
+    const quick = by ? T0.run : P.held('ShiftLeft') || P.held('ShiftRight'), side = by ? -Math.sign(T0.x) * Math.min(1, Math.abs(T0.x) * 1.15) : (P.held('KeyA') ? 1 : 0) - (P.held('KeyD') ? 1 : 0), v0 = mine.v;
     let v = v0; const top = quick ? DRIVE.fast : DRIVE.top;
-    if (noteT > 0) noteT -= dt;
-    if (W && !P.held('KeyE')) wantOut = false;
+    if (noteT > 0) noteT -= dt; if (api.horn && !P.held('KeyH')) api.honk(false);
+    if (W && !by && !P.held('KeyE')) wantOut = false;
     const slow = (a) => { v = Math.abs(v) <= a * dt ? 0 : v - Math.sign(v) * a * dt; };
     let braking = false;
     if (wantOut) { slow(DRIVE.brake); braking = true; }
@@ -287,7 +289,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     return test(-mine.hl - 0.55, 0, -mine.hl, 0) || test(mine.hl + 0.55, 0, mine.hl, 0);
   }
   function leave() {
-    if (!mine.on) return;
+    if (!mine.on) return; api.honk(false);
     mine.on = false; mine.v = 0; D.leave(k, mine.x, mine.z, mine.h, mine.y, mine.slope, steer);
     P.vel.set(0, 0); P.zoom = zoomWas; if (shown) { shown.position.set(0, 0, 0); shown = null; } seated?.setPose('auto'); seated = null; wantOut = false; k = -1;
     if (places?.railSlack && onRails()) back(mine.k);
@@ -337,10 +339,10 @@ export function createDriving(ctx, { traffic, people = null }) {
   }
 
   const api = {
-    get on() { return mine.on; }, keys: new Set(['Space']), eye: DRIVE.eye, turn: 0, gas: 0, brake: 0, hand: false, hard: false, // (what the pedals do: src/sound.js)
+    get on() { return mine.on; }, keys: new Set(['Space', 'KeyH']), eye: DRIVE.eye, turn: 0, horn: false, gas: 0, brake: 0, hand: false, hard: false, // (what the pedals do: src/sound.js)
     get h() { return mine.h; }, /** m/s; also what he would drive if nobody stood there: those go out of the way. */ get v() { return Math.abs(mine.v) < Math.abs(wish) ? wish : mine.v; }, get hl() { return mine.hl; }, get hw() { return mine.hw; }, get y() { return mine.y; }, get k() { return mine.k; }, get steer() { return steer; },
     get hint() { return noteT > 0 ? note : !wantOut && Math.abs(mine.v) < 0.3 ? HINT_OUT : ''; },
-    press() { wantOut = true; heldT = 0; }, step, leave, rescue,
+    press() { wantOut = true; heldT = 0; }, /** The horn, as long as H is held; which one: src/horns.js, by the car (`k`). */ honk(on = true) { if (on !== api.horn) { api.horn = on; cue('horn', mine.x, mine.z, on ? 1 : 0); } }, step, leave, rescue,
     /** The figure on the driver's seat: src/character.js sits it on a bench 0.45 m high. */
     sit(visual) {
       const s = seats[park.body[k]]; if (!s) return; shown = visual; const who = player.character; if (who && who !== seated) { who.setPose('sit'); seated = who; }

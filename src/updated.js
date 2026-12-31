@@ -2,7 +2,7 @@
 // The site is updated while a page is open or on its way: the files of the old version are gone at once, and whatever this page
 // still asks for answers 404. In the built game every such name was there when it was built, so a 404 means just that.
 //
-//   if (gone('world/first.bin')) return;   a file or a worker's script answered 404. true: the page is about to be fetched anew
+//   if (gone('first.bin')) return;   a file or a worker's script answered 404. true: the page is about to be fetched anew
 //                                          (before the player is in; play.html counts how often), so wait and do nothing more
 //   playingNow(reload)                     the player is in: from now on nobody is thrown out. When the site really has another
 //                                          version, a line says so and offers to reload; reload() keeps the place

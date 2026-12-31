@@ -69,7 +69,7 @@ Sources
 - ESTIMATE: who is there and what they do. The words on the boards are plain names of food; the hall's own name is left out.
 
 ## NOT RESOLVED
-Where the escalators, lifts and the turnstiles stand on the plan; how far the hall reaches under tower A; the dish return; the kitchen's plan; whether the laundry, post and games
+Where the turnstiles stand on the plan (the escalators' and the lift's places are known by now from the builders' drawing, `dorms-inside.md` [16], and are not built yet); how far the hall reaches under tower A; the dish return; the kitchen's plan; whether the laundry, post and games
 room of the fourth floor [9] are still there after the works (here they lie on the ground floor, as an ESTIMATE of `dorms-inside.md`).
 
 The floors above are homes: from the dining hall and the upper lobby no door, stair or lift leads to them.

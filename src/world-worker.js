@@ -1,6 +1,6 @@
 // Fetches and unpacks the baked world (tools/bake_world.mjs) off the main thread. No three.js here.
 import './file-names.js'; // first
-import { decodePack, inflated, packsOf, unpacked } from './pack.js';
+import { decodePack, inflated, packsOf } from './pack.js';
 import { isClose, parseClose } from './close-file.js';
 import { decodeValues } from './values.js';
 import { atlasLevels, maskLevels, noisePixels, readPixels, readSurface } from './images.js';
@@ -13,10 +13,11 @@ async function atlas(url, limit) {
   const img = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   return atlasLevels(readPixels(img, limit, () => new OffscreenCanvas(1, 1)));
 }
+const tell = (got, all) => self.postMessage({ got, all }); // (the loading screen counts them)
 self.onmessage = async ({ data: { url, valuesUrl, atlasUrl, surfaceUrl, limit, close } }) => {
   try {
-    if (close) { // a close-up file: its bytes, or where it is
-      const bytes = typeof close === 'string' ? await inflated(close) : await unpacked(close);
+    if (close) { // a close-up file
+      const bytes = await inflated(close, { priority: 'low' });
       if (!isClose(bytes)) throw new Error('not a close-up file'); // a dev server answers a missing file with index.html
       const pack = parseClose(bytes);
       pack.bytes = bytes.length;
@@ -24,7 +25,7 @@ self.onmessage = async ({ data: { url, valuesUrl, atlasUrl, surfaceUrl, limit, c
       return;
     }
     if (valuesUrl) { // one message for each value: the main thread takes them in between frames
-      for (const bytes of packsOf(await inflated(valuesUrl))) {
+      for (const bytes of packsOf(await inflated(valuesUrl, { tell }))) {
         const { meta, arrays } = decodePack(bytes), value = decodeValues({ tree: meta.tree, arrays });
         self.postMessage({ name: meta.name, value }, Object.entries(arrays).filter(([k]) => k[0] === 'a').map(([, a]) => a.buffer));
       }
@@ -38,7 +39,7 @@ self.onmessage = async ({ data: { url, valuesUrl, atlasUrl, surfaceUrl, limit, c
       self.postMessage({ pack: { levels, mask, noise } }, [noise.buffer, ...[...(levels ?? []), ...mask].map((l) => l.data.buffer)]);
       return;
     }
-    const pack = decodePack(await inflated(url));
+    const pack = decodePack(await inflated(url, { tell }));
     self.postMessage({ pack }, Object.values(pack.arrays).map((a) => a.buffer));
   } catch (err) {
     self.postMessage({ error: String(err) });

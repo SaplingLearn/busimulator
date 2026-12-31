@@ -316,3 +316,19 @@ beginning 230927_ were taken 27 Sep 2023; "up." = only the upload date is known.
 - Number and place of skips and carts per alley; number of delivery mopeds.
 - Dining platforms of 2027: rules and places not published yet.
 - The works fences at the Charlesgate overpass: photos exist but could not be opened.
+
+## 7. Not from the real street: the signposts
+
+Eight dark posts with three or four arms each, a place's name and the minutes on foot on every arm: at the plaza before the chapel, at six
+stops and at the square under the sign. No such posts stand there; shape and colours are ours. Names are those of the view from above.
+
+- Shape and letters: `src/furniture/fingerposts.js`. A letter is flat faces, so a post costs 1,700 triangles within 65 m, 66 farther off,
+  and no draw call. It is solid for who walks (`src/street-solids.js`).
+- Places, arms, minutes: `src/furniture/fingerposts-data.js`, written by `node tools/make_signposts.mjs` (50 s, offline). `SITES` there says
+  where a post is wished and where its arms lead; `room()` what it keeps away from. An arm points at the farthest of the next 25 m of its way
+  that one could walk to in a straight line, so along the walk or over the crossing.
+- Minutes: 80 m a minute, whole ones (`src/walk-times.js`), the same on the arms and on the cards of the view from above. The way is the one
+  "Show the way" draws (`src/overview-way.js`). The map's walks end at the edge of a square; `hopsOf()` there joins them straight across.
+- E within 1.8 m of a post or of a campus map table opens the view from above (`src/map-posts.js`); a door, a person, a trolley or a bike that
+  is nearer comes first.
+- After a change of walks, buildings or furniture near a post: `node tools/test_walk_times.mjs`; if it fails, make the file anew.

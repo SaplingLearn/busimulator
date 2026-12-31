@@ -16,8 +16,8 @@
 import { gone } from './updated.js';
 import { AT, carsJumped, IN, MOST, peopleJumped, readFrame, STEP, timeOf } from './life-core.js';
 import { PEOPLE } from './people-sim.js';
+import { worldFile } from './world-files.js';
 
-/* global __WORLD_KEY__ */
 const AHEAD_MOST = 0.3;     // s that the worker is asked to run ahead at most, on slow machines
 const ON = 0.1;             // s that things move on by themselves when nothing new has come
 const PATIENCE = 30;        // s of pictures without an answer: the worker hangs
@@ -30,8 +30,8 @@ export function startLife(ctx) {
   if (wish === '0' || (wish !== '1' && (p.has('t') || p.has('seed')))) return null;
   let port;
   try { port = new Worker(new URL('./life-worker.js', import.meta.url), { type: 'module' }); } catch (err) { console.warn('[life] no worker:', err); return null; }
-  const base = new URL(import.meta.env?.BASE_URL ?? '/', location.href).href, dir = `${base}world/${typeof __WORLD_KEY__ === 'undefined' ? 'dev' : __WORLD_KEY__}/`;
-  return createLife(port, ctx, { base, baked: [`${dir}later.bin`] }); // (nothing in first.bin is needed there)
+  const full = (url) => new URL(url, location.href).href;
+  return createLife(port, ctx, { base: full(import.meta.env?.BASE_URL ?? '/'), baked: [full(worldFile('life.bin'))] });
 }
 
 /** port: { postMessage, onmessage, onerror, terminate }, a Worker or, in tools/test_life.mjs, something like it. */

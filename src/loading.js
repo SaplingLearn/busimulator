@@ -5,6 +5,7 @@
 //   const loading = createLoading({ canvas, auto, ahead })   before anything is fetched and before anybody listens for keys
 //   loading.done(name)      one of STAGES is over
 //   loading.part(n, all)    so much of the stage under way is finished
+//   loading.bytes(name, got, all)   of a file that a worker fetches
 //   loading.breath()        for setBreath() in src/baked.js: lets the page be drawn; not bound to the screen's rate
 //   loading.ready()         everything is there: resolves when the player comes in (auto, or Play was pressed before: at once)
 //   loading.failed          names of the files that did not arrive
@@ -14,8 +15,8 @@
 // first. Whoever still holds a key from before must press it again.
 //
 // Downloads: while the screen is up, fetch() on the main thread counts bytes and tries again, up to TRIES times, when a
-// server fails or nothing comes for STALL s. What a worker fetches (src/world-worker.js, src/life-worker.js) is not seen
-// here: a stage counts it when it is through, the game has its own way round a failure there, and silence is noticed below.
+// server fails or nothing comes for STALL s. Of what src/world-worker.js fetches only the bytes are told here (bytes()), and of
+// src/life-worker.js nothing: the game has its own way round a failure there, and silence is noticed below.
 
 const TRIES = 3, AGAIN = 1;    // s between two tries
 const STALL = 30;              // s without a sign of life before the player is told, and before a download is begun anew
@@ -40,8 +41,8 @@ export const STAGES = [
   ['shaders', 12, 'Preparing the graphics'],
   ['settled', 7, 'Filling the streets'],
 ];
-/** Big files that the main thread fetches: [end of the address, weight]. */
-const FILES = [['models/streets-close.bin', 12], ['models/buildings-charles-river-close.bin', 3]];
+/** Big files: [end of the address, weight]. (Nobody waits for the two close-up files: src/close-later.js.) */
+export const FILES = [['first.bin', 3], ['near.bin', 3], ['detail.bin', 3], ['river.bin', 2], ['life.bin', 2], ['vehicles.bin', 1], ['models/planting-far.bin', 1]];
 
 /** What somebody who plays loses with a file; the names are in the console. */
 const MEANS = [[/^kit\.bin|^(way|relation)-|^index\.json/, 'the inside of the buildings'], [/^roadnet/, 'the traffic'], [/^buildings|^building-|^facade|^lit-|^fronts|^rooms/, 'a part of the buildings'], [/^planting/, 'a part of the trees'],
@@ -159,8 +160,9 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
 
   // ---- downloads ------------------------------------------------------------------------------
   const real = globalThis.fetch, kept = new Map();
+  function bytes(name, got, all) { sign(); if (all) progress.file(name, got / all); if (!all || got === all || performance.now() - drawn > PAINT) { drawn = performance.now(); draw(); } }
   const get = patientFetch(real.bind(globalThis), {
-    bytes(name, got, all) { sign(); if (all) progress.file(name, got / all); if (!all || got === all || performance.now() - drawn > PAINT) { drawn = performance.now(); draw(); } },
+    bytes,
     failed(name, why) {
       failed.set(name, why);
       console.warn(`[loading] ${name}: ${why}`);
@@ -208,13 +210,12 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
   channel.port1.onmessage = () => turns.shift()?.();
   return {
     failed,
-    /** This file comes after the start: the bar does not wait for it. */
-    later(name) { progress.file(name.split('/').pop(), 1); },
     get state() { return state; },
     /** Play is pressed: the page with the bar shows, and he waits. */
     asked,
     sign,
     done(name) { sign(); progress.done(name, performance.now()); draw(); },
+    bytes,
     /** So many pieces of what is being done are finished: the bar and its line say so. */
     part(n, all) { sign(); progress.part(n, all); draw(); },
     breath() {
@@ -238,7 +239,7 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
           state = 'in';
           screen.hidden = true;
           enter.blur();
-          if (e !== 'auto') try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* refused: dragging still works */ }
+          if (e !== 'auto' && !document.body.classList.contains('touch')) try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* refused: dragging still works */ }
           ok();
         };
         if (auto) { come('auto'); return; }

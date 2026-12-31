@@ -23,12 +23,16 @@ import { transitClock } from './transit.js';
 import { startFirst, startRest } from './world-start.js';
 import { breathe, inSteps, setBreath } from './baked.js';
 import { createLoading } from './loading.js';
+import { createCloseLater } from './close-later.js';
 import { createMenu } from './menu.js';
+import { createHere } from './here.js';
 import { createSoundSettings } from './sound-settings.js';
 import { cameBack, comeBack, keptIndices, letGo, letGoPixels, letGoSteps, watchUploads } from './let-go.js';
 import { createPassport } from './passport.js';
 import { createPassportBook } from './passport-book.js';
 import { createOverview } from './overview.js';
+import { createTouch } from './touch.js';
+import { createFirstSteps } from './first-steps.js';
 import { EVENTS } from './happenings/all.js';
 import { ERRANDS } from './errands/all.js';
 import { ENCOUNTERS } from './encounters/all.js';
@@ -42,7 +46,7 @@ import { createWardrobe } from './wardrobe.js';
 import { createPace } from './pace.js';
 import { createSteady } from './steady.js';
 import { standInForMultiDraw } from './multi-draw.js';
-import { readBaked } from './world-pack.js';
+import { onBytes, readBaked } from './world-pack.js';
 import { createClock } from './clock.js';
 import { createFirstDraw } from './first-draw.js';
 import { chipOf, graphicsNote, oneLower, startQuality } from './default-quality.js';
@@ -60,6 +64,8 @@ import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js
 // close-up screenshots of facade detail).
 const UPSCALE_SMOOTH = true;   // true: bilinear upscale, false: hard pixels
 const MAX_CANVAS_DPR = 2;
+// The lens, from the top of the picture to its foot, in degrees. Held upright a phone would show 30 of them from side to side: then it opens further.
+const FOV = 60, UPRIGHT = { below: 0.8, fov: 72 }; // below: width to height
 
 // Quality presets: ?quality=low|medium|high|ultra, the Q key cycles them (remembered in
 // localStorage), shown in the F3 overlay.
@@ -120,9 +126,10 @@ const menu = unasked ? null : createMenu(params);
 const soundSettings = unasked ? null : createSoundSettings();
 const screen = createLoading({
   canvas, auto: unasked,
-  ahead: params.has('streetsFile') ? [] : ['models/streets-close.bin'], // by far the biggest, and asked for last
+  ahead: ['models/planting-far.bin', 'data/lit-windows.bin'], // the biggest of what is needed and asked for late
 });
 const stage = (name) => { mark(name); screen.done(name); };
+onBytes(screen.bytes);
 
 watchUploads();
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -170,7 +177,7 @@ const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !para
 canvas.addEventListener('webglcontextlost', () => { if (quality.source === 'auto') store.set(oneLower(quality.name), QUALITY_LOWERED_KEY); });
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 6000);
+const camera = new THREE.PerspectiveCamera(FOV, 1, 0.3, 6000);
 
 
 // ---- Offscreen low-res target + upscale pass -------------------------------------------------
@@ -207,7 +214,7 @@ function resize() {
   blitMaterial.needsUpdate = true;
   ao.attach(shaded ? target : null, quality.preset);
   picture.attach(target, quality.preset);
-  camera.aspect = w / h;
+  camera.aspect = w / h; camera.fov = w / h < UPRIGHT.below ? UPRIGHT.fov : FOV;
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
@@ -247,9 +254,8 @@ const weather = ctx.weather = createWeather(ctx);
 const props = loadProps();
 props.catch(() => {}); // reported where it is awaited
 const later = readBaked('later'); // asked for at once: nobody walks before all of it is there, and it takes a worker a second to unpack
-const closeLate = !unasked && quality.name === 'low'; // walls close up (5 MB, drawn 25 m far): after Play, see nearWalls()
-if (closeLate) screen.later('models/buildings-charles-river-close.bin');
-const first = startFirst(ctx, { buildings: () => loadBuildings(undefined, { closeLate }), collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
+ctx.closeNow = unasked; // the finest parts of walls and street, 14 MB: who plays does not wait for them (src/close-later.js)
+const first = startFirst(ctx, { buildings: () => loadBuildings(undefined, { closeLate: !unasked }), collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
 let relief = null; // (the skin of the street close up, 22 MB: only for who sees it)
 function needRelief() { if (!relief && quality.name !== 'low' && quality.name !== 'medium') lookUniforms.lookRelief.value = relief = growRelief(renderer); }
 function growSurfaces() { // the surfaces of the street, made by the graphics card: no files
@@ -299,6 +305,10 @@ passport.on((w) => { if (w === null) records.clear(); });
 const book = unasked ? null : createPassportBook({ passport, wardrobe, records, today, secrets: SECRETS, player, clock: ctx.clock, errands: ERRANDS, encounters: ENCOUNTERS, firsts: FIRSTS, ready: () => playing && !overview?.isOpen });
 // the view from above, where places can be clicked (M). Nothing of it is there before it is opened, but its button
 const overview = unasked ? null : createOverview({ ctx, systems, passport, events: EVENTS, errands: ERRANDS, ready: () => playing && !book?.isOpen });
+const menuScreen = document.getElementById('loading');
+// played with fingers: a stick, a view to drag, buttons for what the hints offer
+const touch = unasked ? null : createTouch({ player, canvas, shut: () => !playing || !menuScreen.hidden || overview.isOpen || book.isOpen });
+const steps = unasked ? null : createFirstSteps({ ctx, systems, today, touch, shut: () => !menuScreen.hidden || overview.isOpen || book.isOpen }); // one line at a time for who is new
 
 /**
  * What a late system puts into the scene waits outside it until the system is whole; its shaders are asked for (the
@@ -343,6 +353,7 @@ async function theRest() {
   for await (const [name, system] of startRest(ctx)) {
     await join(name, system);
     if (name === 'encounters' && !params.has('inside')) startInteriors(); // the nearest inside is made in its worker beside the rest
+    if (name === 'streets') fine?.ask(); // all that is needed has come, or is on its way
   }
   await join('street-solids');
   delete scene.add; // three.js's own again
@@ -402,7 +413,7 @@ async function settle() {
   const wide = 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), turns = screen.asked() ? Math.min(SETTLE.turns, Math.max(3, Math.ceil((2 * Math.PI) / (wide * 0.95)))) : SETTLE.turns;
   for (let i = 1; i < turns; i++) { turn = (i * 2 * Math.PI) / turns; await picture(); }
   turn = 0; mark('looked-round');
-  const end = performance.now() + SETTLE.most * 1000, coming = () => (buildings.close?.numbers.waiting ?? 0) + (systems.streets?.tier.numbers.waiting ?? 0) > 0;
+  const end = performance.now() + SETTLE.most * 1000, coming = () => (buildings.close?.numbers.waiting ?? 0) + (systems.streets?.tier?.numbers.waiting ?? 0) > 0;
   for (let still = 0; still < (screen.asked() ? 1 : SETTLE.still);) { await picture(); still = ctx.life?.empty || (coming() && performance.now() < end) ? 0 : still + 1; }
   tiers.forEach((t, i) => { [t.tune.budgetMs, t.tune.budgetQuads] = usual[i]; });
   ctx.settling = false;
@@ -585,6 +596,7 @@ function tick(now) {
 
   ctx.clock.update(dt);
   systems.ride?.carry(dt); // the trolley he is in is where it is now, and he with it
+  touch?.update(dt);
   player.update(dt);
   // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
   const inside = systems.interiors?.inside;
@@ -595,6 +607,7 @@ function tick(now) {
   if (view) applyFixedView();
   if (playing && book) { passport.update(dt, ctx, systems.interiors); firsts.update(dt, ctx); secrets.update(dt, ctx); today.update(dt, ctx); records.update(dt, ctx); }
   if (playing) trail.update(dt);
+  if (playing) steps?.update(dt);
   overview?.update(dt); // lifts the camera out of the player's back
   systems.interiors?.update(dt); // doors, and the camera's part of the picture when it is indoors
   book?.update(dt, camera); // (its view: he stands beside the words, and turns round where clothes are tried on; after the insides, which make the lens whole again)
@@ -692,16 +705,10 @@ menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality
   const back = cameBack();
   if (back) { const free = collision.forPlayer.findFree(back.x, back.z, player.radius); player.teleport(free.x, free.z, back.yaw); }
 }
-/** The walls' close-up parts, where they were not worth waiting for: read in small pieces between the pictures. */
-async function nearWalls() {
-  setBreath(() => new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); }));
-  try { await buildings.loadClose(); } finally { setBreath(null); }
-  if (!buildings.close) return;
-  culling.api.manage(buildings.close); setReach(reach);
-  buildings.close.last.setFromMatrixPosition(camera.matrixWorld); buildings.close.tune.rushMs = 5; // (not all that is near in one picture)
-}
+const fine = unasked ? null : createCloseLater({ buildings, systems, culling: culling.api, camera, setReach: () => setReach(reach) });
 await theRest();
 startInteriors();
+menu?.land(createHere({ ctx, systems })); // a link to a spot: the one he came with, and the button that makes one
 await systems.interiors.ready; // ?inside=
 gone = true;
 { // the far side of the river reads the houses once more when it is first seen (survey() in src/streets/skyline.js): they stay until then
@@ -711,6 +718,7 @@ gone = true;
   ctx.surveyed = () => { for (const o of houses) if (o) letGo(o); };
   console.info(`[let-go] ${(spared / 1e6).toFixed(0)} MB of the world stay on the graphics card alone${keptIndices ? `, ${(keptIndices / 1e6).toFixed(0)} MB of indices here too` : ''}`);
 }
+await fine?.inTime();
 const more = whole ? null : holdBack();
 if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); mark('streets-full'); await inside; mark('inside'); await firstDraw(); }
 menu?.settled();
@@ -718,12 +726,12 @@ letGoPixels(renderer, [buildings.materials?.atlas?.map, surfaceUniforms.surfMask
 loading = false;
 stage('settled');
 mark('complete');
+fine?.goOn();
 await screen.ready(); // until the player comes in
 mark('ready');
 playing = true;
 playingNow(() => { if (!comeBack(ctx.player, true)) location.reload(); });
 if (!view && !params.has('t')) for (const t of [buildings.close, systems.streets?.tier]) if (t) t.tune.rushMs = 5; // a jump from now on is caught up with bit by bit
-if (buildings.loadClose) setTimeout(nearWalls, 4000);
 menu?.leave(); menu?.play({ openProgress, openMap: () => { overview.open(); return overview; } }); // his view goes over to the usual one; from now on the menu opens over the running game
 const soundFile = () => import('./sound.js');
 if (soundSettings) soundFile().catch(() => patience(5).then(soundFile)).catch((e) => { missing('sound.js'); throw e; }).then(({ createSound }) => { systems.sound = createSound(ctx, { systems, settings: soundSettings, book, overview }); }).catch(() => {}); // comes by itself, or not at all

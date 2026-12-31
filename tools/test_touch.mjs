@@ -1,0 +1,95 @@
+// Playing with fingers (src/touch.js): node tools/test_touch.mjs
+//   stick    a little way is a stroll, the rim the full walk, past it a run; up is ahead; never more than 1
+//   hints    every line the game can show for the keyboard comes apart into words and buttons, and no key's name is left in either
+//   layer    comes with the first touch, goes with a key or a mouse; what is held is let go of when it goes or something opens over the game
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { registerHooks } from 'node:module';
+
+registerHooks({ load: (url, more, next) => (url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, more)) });
+const { createTouch, readHint, stickOf, TOUCH } = await import('../src/touch.js');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// ---- stick
+const at = (dx, dy) => stickOf(dx, dy, {});
+assert.deepEqual(at(0, 0), { x: 0, y: 0, run: false });
+assert.deepEqual(at(TOUCH.radius * TOUCH.dead * 0.9, 0), { x: 0, y: 0, run: false }, 'a thumb that trembles walks nowhere');
+{ const s = at(0, -TOUCH.radius); assert.ok(Math.abs(s.y - 1) < 1e-9 && Math.abs(s.x) < 1e-9 && !s.run, 'up to the rim: the full walk ahead'); }
+{ const s = at(0, -TOUCH.radius * 0.5); assert.ok(s.y > 0.2 && s.y < 0.6, 'half way: a stroll'); }
+{ const s = at(TOUCH.radius * 5, TOUCH.radius * 5); assert.ok(Math.hypot(s.x, s.y) < 1 + 1e-9 && s.x > 0 && s.y < 0 && s.run, 'far down to the right: back and right, running, no more than 1'); }
+for (let d = 0, last = 0; d < 200; d++) { const s = at(d, 0), v = Math.hypot(s.x, s.y); assert.ok(v >= last - 1e-9 && v <= 1 + 1e-9, 'never slower for pushing further'); last = v; }
+
+// ---- hints
+assert.deepEqual(readHint(''), { say: '', acts: [] });
+assert.deepEqual(readHint('E · get on the bike'), { say: '', acts: [{ code: 'KeyE', label: 'Get on the bike', hold: false }] });
+assert.deepEqual(readHint('E · get off · R · ring').acts.map((a) => [a.code, a.label]), [['KeyE', 'Get off'], ['KeyR', 'Ring']]);
+assert.deepEqual(readHint('E · get out · H · honk').acts.map((a) => [a.code, a.label]), [['KeyE', 'Get out'], ['KeyH', 'Honk']]);
+assert.deepEqual(readHint('No room to get out here · hold E: back onto the street'), { say: 'No room to get out here', acts: [{ code: 'KeyE', label: 'Hold: back onto the street', hold: true }] });
+assert.deepEqual(readHint('The campus ends here'), { say: 'The campus ends here', acts: [] });
+// every line in the source that names a key
+const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(path.join(dir, f.name)) : f.name.endsWith('.js') && f.name !== 'touch.js' ? [path.join(dir, f.name)] : []));
+let lines = 0;
+for (const f of files(path.join(ROOT, 'src'))) for (const m of fs.readFileSync(f, 'utf8').matchAll(/(['`])((?:[ERFH] · |[^'`\n]* · (?:[ERFH] · |[ERFH] |hold [ERFH]: |[ERFH]: ))(?:(?!\1).)+)\1/g)) {
+  if (process.argv.includes('--lines')) console.log(path.basename(f), '|', m[2]);
+  const text = m[2].replace(/\$\{[^}]*\}/g, 'say something'), h = readHint(text); lines++;
+  assert.ok(h.acts.length || !h.say || /tap/i.test(h.say), `${path.basename(f)}: "${text}" gives nothing to press`);
+  for (const w of [h.say, ...h.acts.map((a) => a.label)]) assert.ok(!/\b(E|R|F|W|Shift|Space|Tab|Esc)\b|[↑↓←→]/.test(w), `${path.basename(f)}: "${w}" speaks of a key`);
+}
+assert.ok(lines >= 10, `only ${lines} lines found: did the hints change their form?`);
+
+// ---- the layer, over a page that is only as much of one as it needs
+class Node extends EventTarget {
+  constructor(tag = 'div') {
+    super(); this.tag = tag; this.children = []; this.style = {}; this.attrs = {}; this.hidden = false; const set = new Set();
+    this.classList = { add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c), toggle: (c, on) => (on ? set.add(c) : set.delete(c)) };
+  }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  append(...l) { for (const n of l) { n.parentNode = this; this.children.push(n); } }
+  replaceChildren(...l) { this.children = []; this.append(...l); }
+  setPointerCapture() {}
+}
+const ev = (type, o = {}) => Object.assign(new Event(type, { cancelable: true }), { pointerType: 'touch', pointerId: 1, clientX: 0, clientY: 0, ...o });
+function world({ coarse = false } = {}) {
+  const doc = new Node(), win = new EventTarget(), canvas = new Node(), said = [], keys = []; doc.body = new Node('body'); doc.createElement = (t) => new Node(t); doc.getElementById = () => null; doc.hidden = false;
+  let now = 0; Object.assign(win, { innerWidth: 800, innerHeight: 400, performance: { now: () => now }, matchMedia: () => ({ matches: coarse }), KeyboardEvent: class extends Event { constructor(t, o) { super(t, o); this.code = o.code; } } });
+  for (const t of ['keydown', 'keyup']) doc.body.addEventListener(t, (e) => keys.push(`${t}:${e.code}`));
+  const player = { hint: '', flying: false, car: false, canFly: false, rideState: 0, indoors: false, stick: null, yaw: 0, zoom: 1, steer(s) { this.stick = s && { ...s }; }, turn(a, b, itself) { this.yaw += a; said.push(itself ? 'follow' : 'look'); }, zoomBy(f) { this.zoom *= f; }, hold(c, d) { keys.push(`${d ? 'hold' : 'let'}:${c}`); } };
+  let shut = false; const store = new Map(), storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const touch = createTouch({ player, canvas, shut: () => shut, doc, win, storage }), root = doc.body.children.at(-1), side = root.children.at(-1);
+  return { doc, win, canvas, player, touch, keys, said, root, more: side.children[0], acts: side.children[1], shut: (v) => { shut = v; }, pass: (ms) => { now += ms; } };
+}
+{ // walking and looking at once, and two fingers that zoom
+  const w = world(); assert.equal(w.touch.on, false, 'a computer sees nothing of it');
+  w.canvas.dispatchEvent(ev('pointerdown', { clientX: 100, clientY: 300 })); assert.ok(w.touch.on && w.doc.body.classList.contains('touch'));
+  w.canvas.dispatchEvent(ev('pointermove', { clientX: 100, clientY: 300 - TOUCH.radius })); assert.ok(w.player.stick.y > 0.99);
+  w.canvas.dispatchEvent(ev('pointerdown', { pointerId: 2, clientX: 600, clientY: 200 })); w.canvas.dispatchEvent(ev('pointermove', { pointerId: 2, clientX: 500, clientY: 200 }));
+  assert.ok(w.player.yaw > 0 && w.player.stick.y > 0.99, 'the second thumb looks, the first walks on');
+  w.canvas.dispatchEvent(ev('pointerdown', { pointerId: 3, clientX: 600, clientY: 200 })); const yaw = w.player.yaw; w.canvas.dispatchEvent(ev('pointermove', { pointerId: 3, clientX: 700, clientY: 200 }));
+  assert.ok(w.player.zoom < 1 && w.player.yaw === yaw, 'fingers that part bring him closer and turn nothing');
+  w.canvas.dispatchEvent(ev('pointerup', { clientX: 100, clientY: 200 })); assert.equal(w.player.stick, null, 'let go: he stands');
+}
+{ // one thumb: the view follows, but not right after somebody has looked
+  const w = world({ coarse: true }); assert.ok(w.touch.on, 'on a phone it is there from the start');
+  w.canvas.dispatchEvent(ev('pointerdown', { clientX: 100, clientY: 300 })); w.canvas.dispatchEvent(ev('pointermove', { clientX: 160, clientY: 300 }));
+  w.touch.update(0.1); assert.deepEqual(w.said, ['follow']); assert.ok(w.player.yaw < 0, 'to the right');
+  w.canvas.dispatchEvent(ev('pointerdown', { pointerId: 2, clientX: 600, clientY: 200 })); w.canvas.dispatchEvent(ev('pointermove', { pointerId: 2, clientX: 610, clientY: 200 })); w.canvas.dispatchEvent(ev('pointerup', { pointerId: 2 }));
+  w.said.length = 0; w.touch.update(0.1); assert.deepEqual(w.said, []); w.touch.update(TOUCH.swingWait + 0.1); assert.deepEqual(w.said, ['follow']);
+}
+{ // buttons: the same key; what is held is let go of
+  const w = world({ coarse: true }); w.player.hint = 'E · get off · R · ring'; w.touch.update(0.02); assert.equal(w.acts.children.length, 2);
+  const [off, bell] = w.acts.children; bell.dispatchEvent(ev('pointerdown')); bell.dispatchEvent(ev('pointerup')); bell.dispatchEvent(ev('lostpointercapture')); assert.deepEqual(w.keys, ['keydown:KeyR', 'keyup:KeyR'], 'once down, once up');
+  off.dispatchEvent(ev('pointerdown')); w.player.hint = 'E · get on the bike'; w.touch.update(0.02); assert.equal(w.keys.at(-1), 'keyup:KeyE', 'the button went under the finger: the key does not hang'); assert.equal(w.acts.children.length, 1);
+  w.player.hint = ''; w.touch.update(0.02); assert.equal(w.acts.children.length, 0);
+  w.player.car = true; w.player.rideState = 5; w.touch.update(0.02); assert.equal(w.acts.children[0].textContent, 'Get out', 'on the road too');
+  w.player.car = false; w.player.rideState = 0; w.player.canFly = true; w.touch.update(0.02); assert.deepEqual(w.more.children.map((b) => b.textContent), ['Fly']);
+  w.player.flying = true; w.touch.update(0.02); const up = w.more.children[0]; up.dispatchEvent(ev('pointerdown')); assert.equal(w.keys.at(-1), 'hold:Space');
+  w.shut(true); w.touch.update(0.02); assert.ok(w.root.hidden && w.keys.at(-1) === 'let:Space', 'the menu opens: nothing stays pressed'); w.shut(false); w.touch.update(0.02); assert.ok(!w.root.hidden);
+}
+{ // a key or a mouse takes over; the mouse that a finger sends behind itself does not
+  const w = world({ coarse: true }); w.win.dispatchEvent(ev('pointerdown')); w.pass(100); w.win.dispatchEvent(ev('pointermove', { pointerType: 'mouse' })); assert.ok(w.touch.on);
+  w.pass(TOUCH.mouse + 1); w.win.dispatchEvent(ev('pointermove', { pointerType: 'mouse' })); assert.ok(!w.touch.on && !w.doc.body.classList.contains('touch') && w.root.hidden);
+  w.win.dispatchEvent(ev('pointerdown')); assert.ok(w.touch.on, 'and back');
+}
+console.log(`touch: the stick, ${lines} hints of the source, the layer and its buttons: all right`);

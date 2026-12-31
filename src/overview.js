@@ -19,7 +19,9 @@ import * as THREE from 'three';
 import { DRAW } from './traffic.js';
 import { edge } from './world-edge.js';
 import { createOverviewPlaces } from './overview-places.js';
-import { createWayLine, findWay } from './overview-way.js';
+import { cardLines, createWayLine, wayTo } from './overview-way.js';
+import { short } from './walk-times.js';
+import { createMapPosts } from './map-posts.js';
 
 export const OVERVIEW = {
   key: 'KeyM',
@@ -201,10 +203,11 @@ export function createOverview({ ctx, systems, passport, events, errands, ready 
   const look = { x: 0, y: 0, wanted: false }; // where the mouse is; once a picture is enough to look what is under it
 
   // ---- the card --------------------------------------------------------------------------------------------------------------------------------
+  const wayFor = (it, g) => wayTo(ctx.roadnet, systems.people.places, player.position, it, g);
   function select(it, byKey = false) {
-    chosen = it; const c = P.card(it), g = it.goal = P.goal(it), shut = el('button', 'shut', '\u00d7'), h = el('h2', '', c.name), act = el('div', 'do'); h.id = 'overview-name';
+    chosen = it; const c = P.card(it), g = it.goal = P.goal(it), walk = wayFor(it, g), shut = el('button', 'shut', '\u00d7'), h = el('h2', '', c.name), act = el('div', 'do'); h.id = 'overview-name';
     shut.type = 'button'; shut.setAttribute('aria-label', 'Close'); shut.onclick = () => { unselect(); surfaceFocus(); };
-    card.setAttribute('aria-labelledby', h.id); card.replaceChildren(h, ...c.lines.map((l) => el('p', '', l)));
+    card.setAttribute('aria-labelledby', h.id); card.replaceChildren(h, ...cardLines(c, walk).map((l, i) => el('p', walk && !i ? 'far' : '', l)));
     if (g) {
       const said = P.company(); if (said) card.append(el('p', 'with', said));
       const b = el('button', 'go', 'Go there'), s = el('button', '', 'Show the way'); b.type = s.type = 'button'; b.onclick = () => go(it); s.onclick = () => showWay(it); act.append(b, s);
@@ -223,10 +226,9 @@ export function createOverview({ ctx, systems, passport, events, errands, ready 
     close(); say(said); return true;
   }
   function showWay(it) {
-    const g = it.goal ?? P.goal(it), p = player.position, l = g && findWay(ctx.roadnet, systems.people.places, p.x, p.z, g.x, g.z);
-    if (!l) { say('There is no way to walk there.'); return false; }
-    let long = 0; for (let i = 1; i < l.length; i++) long += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]);
-    way.show(l, it.id); wayBox.textContent = `Hide the way (${long < 100 ? Math.round(long) : Math.round(long / 10) * 10} m)`; wayBox.hidden = false; select(it, true); return true;
+    const g = it.goal ?? P.goal(it), walk = wayFor(it, g);
+    if (!walk) { say('There is no way to walk there.'); return false; }
+    way.show(walk.way, it.id); wayBox.textContent = `Hide the way (${short(walk.long)})`; wayBox.hidden = false; select(it, true); return true;
   }
 
   // ---- up and down ------------------------------------------------------------------------------------------------------------------------------
@@ -264,6 +266,8 @@ export function createOverview({ ctx, systems, passport, events, errands, ready 
   }, { capture: true });
   globalThis.addEventListener('keyup', (e) => held.delete(e.code));
   globalThis.addEventListener('blur', () => held.clear());
+
+  player.setInteract?.(createMapPosts({ player, systems, ready: () => !open && t === 0 && ready(), open: show })); // E at a signpost or a map table
 
   // ---- every picture --------------------------------------------------------------------------------------------------------------------------------
   const was = new Float64Array(6);

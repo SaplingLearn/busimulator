@@ -6,12 +6,12 @@
 //   4. the player goes to twenty places and more: on the ground, free, off road and rails, reached on foot from the start, and
 //      the keys move him there
 //   5. from a bike (left behind), from a building, with the dog and with somebody who is lost: they come along
-//   6. the way: from the start to each, along the walks, on the ground
+//   6. the way: from the start to each, along the walks, on the ground; the card says how many minutes it is
 import fs from 'node:fs';
 import { loadWorld } from './robot/world.mjs';
 import { reachOf } from './passport_reach.mjs';
 import { createOverviewPlaces, NAMES, until } from '../src/overview-places.js';
-import { dashes, findWay } from '../src/overview-way.js';
+import { cardLines, dashes, findWay, wayTo } from '../src/overview-way.js';
 import { createErrands } from '../src/errands/index.js';
 import { createPassport } from '../src/passport.js';
 import { ERRANDS } from '../src/errands/all.js';
@@ -122,6 +122,13 @@ console.log('\nthe way');
   none(l, `to each from the start (the longest ${longest.toFixed(0)} m, ${most.toFixed(0)} ms at most)`);
   const far = P.goal(kinds('stop').find((m) => m.stop === 'packards')), d = dashes(findWay(w.net, places, s.x, s.z, far.x, far.z), places.groundY, 0); let off = 0;
   for (let i = 0; i < d.pos.length; i += 3) if (!Number.isFinite(d.pos[i + 1]) || Math.abs(d.pos[i + 1]) > 4) off++; check(!off && d.index.length / 3 < 6000, 'drawn on the ground', `${d.index.length / 3} triangles to the far end`);
+}
+{
+  const s = w.collision.spawn, says = (m) => cardLines(P.card(m), wayTo(w.net, places, s, m, P.goal(m))), lib = marks.find((m) => m.name === 'The library'), l = [];
+  for (const m of marks) if (!/^\d+ minutes? on foot$/.test(says(m)[0]) || says(m).length !== P.card(m).lines.length + 1) l.push(m.id);
+  none(l, 'every card says how long the walk is'); check(/^\d+ minutes on foot$/.test(says(lib)[0]), 'the library', says(lib)[0]);
+  const apart = P.houses.filter((b) => !P.goal(b)); check(![...apart, { ...lib, goal: null }].some((b) => cardLines(P.card(b), wayTo(w.net, places, s, b, null)).some((t) => /on foot/.test(t))), 'no such line where there is no way', `${apart.length} buildings`);
+  check(places.hops?.size > 50, 'the squares can be walked over', `${places.hops?.size} ends of walks`);
 }
 console.log(`\n${bad ? `${bad} FAILED` : 'all well'}, ${((performance.now() - t0) / 1000).toFixed(0)} s`);
 process.exit(bad ? 1 : 0);
