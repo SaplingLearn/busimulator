@@ -77,6 +77,10 @@ over midnight must not change at midnight.
 `src/happenings/clubfair.js`: the field of the stadium (its only way in is the gate at the east end), Tuesdays 11:30 to 16:00, not in winter. Its tables are
 `clubTable()` of `club-tables.js`, the same as on the plaza, which is empty that day: no club is in two places. `STARTS` (when each visitor moves on) was found by trial.
 
+The nights before the exams, Wednesday 20:00 to Thursday 5:00: `src/happenings/longnight.js` is the board and the tea before the library's doors. Who sits inside
+is in `src/inside-places.js` (the curve `exams`): every library and reading room, and in the library itself the halls round them and somebody at the desk. The
+people there are those of the evening before until 7:30, so that nobody gets up because it is midnight.
+
 ## Errands: what else the engine can do, and how to write one
 
 An errand (`src/errands/`) is a small job for somebody on the campus. Every place of it (who asks, who waits, a board) is an event as

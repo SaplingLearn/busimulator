@@ -131,6 +131,7 @@ export const HAPPENING = {
   gamecall: { hold: [['crowd', 0.24, 60]] }, // out of the arena's doors
   couch: { silent: 'a couch; who sits on it gets the sound of sitting down' },
   seal: { silent: 'what one hears for stepping on it is a line of text: the babble of whoever says it' },
+  longnight: { voices: [0.3, 14, 9], hits: [['dishes', 0.16, 12, 9, 26]] },
 };
 /** Errands: taking one, each step and the end sound the same for all; this is what is their own at each step. */
 export const ERRAND = { book: 'page', coffee: 'dishes', dog: 'bark', 'first-day': 'page', keys: 'clank', posters: 'page', sample: 'dishes', trumpet: 'bike_stand' };

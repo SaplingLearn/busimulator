@@ -7,6 +7,7 @@
 //   ways      with somebody at every place at once each room can still be walked through, from any of its doors to any other, and
 //             hardly less of its floor can be reached
 //   hours     the same people at the same hour; nobody at night in what is shut; no room fuller than it may be; bedrooms empty
+//   exams     the night from Wednesday to Thursday (src/year.js): the library full till morning, nobody gets up at midnight, everywhere else as on any night
 //   665       somebody behind the counter and a line at noon, people on the project floor and the seat steps, a class at class time
 //   in sight  through a whole day nobody comes or goes in the picture or beside the player; who is near looks up, E gets an answer
 // Exit code 1 if any check fails.
@@ -82,6 +83,7 @@ function walk(b, W, r) {
 }
 
 const sums = {}, all = { seats: 0, stand: 0, soft: 0, busy: 0, rooms: 0, sold: 0 }, wrong = { seat: [], floor: [], body: [], twice: [], door: [], way: [], less: [], full: [], again: [], words: [], private: [], staff: [], chairs: [], laptop: [] };
+const LIBRARY = 'way/130209089', nights = { full: [], leap: [], other: [], read: {}, halls: {}, desk: 0 };
 let campus = null, noon = 0, night = 0, perHouse = 0;
 for (const [ref] of index.buildings) {
   if (only.length && !only.includes(ref)) continue;
@@ -90,6 +92,12 @@ for (const [ref] of index.buildings) {
   const gen = places(b, W, kit); let s; do s = gen.next(); while (!s.done);
   const L = s.value, name = (p) => `${ref} ${b.rooms[p.room].name} at ${p.x.toFixed(2)}, ${(-p.z).toFixed(2)}`;
   if (ref === 'way/277434241') campus = { b, W, L };
+  for (const h of [20.5, 23.9, 24.1, 25, 27, 29.5, 31.4]) { // the exam night: everybody at his place is held against the walls below, here only how many
+    const d = h < 24 ? 3 : 4, t = h % 24, n = new Map();
+    for (const p of L) if (filled(p, d, t)) { n.set(p.room, (n.get(p.room) ?? 0) + 1); if (h > 24 && h < 30 && !p.of.nights && !filled(p, 3, t)) nights.other.push(name(p)); if (ref === LIBRARY && h === 27 && p.role === 'staff') nights.desk++; }
+    for (const [i, k] of n) { if (k > ROOM_MOST) nights.full.push(`${ref} ${b.rooms[i].name}: ${k} at ${t}`); if (kindOf(b, b.rooms[i]) === 'library') nights.read[h] = (nights.read[h] ?? 0) + k; if (ref === LIBRARY) nights.halls[h] = (nights.halls[h] ?? 0) + k; }
+  }
+  { let k = 0, l = 0; for (const p of L) if (p.of.nights) { const a = filled(p, 3, 23.99), b = filled(p, 4, 0.01); if (a || b) k++; if (a !== b) l++; } if (l > 2 + k * 0.1) nights.leap.push(`${ref}: ${l} of ${k}`); }
   const rooms = new Map(); for (const p of L) { if (!rooms.has(p.room)) rooms.set(p.room, []); rooms.get(p.room).push(p); }
   // what is sold needs somebody who sells it, and chairs before a till are for guests: whatever the room or the part is called
   const tills = new Set(), chairs = new Map(), P = b.placed;
@@ -159,6 +167,15 @@ check(!wrong.private.length, 'bedrooms, bathrooms and kitchens are empty', say(w
 check(!wrong.words.length, 'who can be talked to has something to say', say(wrong.words));
 check(!wrong.staff.length, 'somebody behind the counter wherever there is a till', `of ${all.sold}: ${say(wrong.staff)}`);
 check(!wrong.chairs.length, 'and people on the chairs before it', say(wrong.chairs));
+if (!only.length || only.includes(LIBRARY)) {
+  const { halls: H, read: R } = nights;
+  check(H[25] > 80 && H[27] > 70 && H[29.5] < H[27] * 0.5 && H[31.4] < 20, 'exams: the library is full at one and at three, and empties in the morning', JSON.stringify(H));
+  check(nights.desk >= 1, 'exams: and somebody at the desk', String(nights.desk));
+  check(only.length || R[25] > R[20.5] * 0.75, 'exams: and so are the other reading rooms', JSON.stringify(R));
+}
+check(!nights.full.length, 'exams: no room is too full', say(nights.full));
+check(!nights.leap.length, 'exams: nobody gets up because it is midnight', say(nights.leap));
+check(!nights.other.length, 'exams: everywhere else it is a night like any other', say(nights.other));
 // a part of the kit that is called a seat is one, or is known not to be: else a new chair would stay empty and nobody would notice
 const unknown = [...kit.parts.keys()].filter((n) => /chair|stool|booth|banquet|settee|couch|sofa|bench|counter$|_case$/.test(n) && !isSeat(n) && !isCounter(n) && !NOT_FOR_PEOPLE.test(n));
 check(!unknown.length, 'every seat and counter of the kit is known', unknown.join(', '));

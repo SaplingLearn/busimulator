@@ -87,7 +87,7 @@ export const ROWS = [
   ['Arena', 'Five shots at the goalkeeper', 'whistle to begin, the puck, horn and cheer for a goal, else a gasp, a sigh or the post', 'whistle puck goal_horn cheer gasp sigh clank', 'src/arena/shoot-view.js', 'const SOUND'],
   ['Happenings', 'The egg drop', 'as each egg lands', 'egg cheer laugh claps', S, "at('egg'"],
   ['Happenings', 'The film crew', 'before each take', 'clapper megaphone', S, "at('clapper'"],
-  ['Happenings', 'All others', 'see HAPPENING: club tables, club fair, busker, census, alarm, tour, beach, film night, market, brass, dogs, the line at the arena', 'talk laugh guitar squirrel alarm megaphone ball film page brass bark crowd', R, 'export const HAPPENING'],
+  ['Happenings', 'All others', 'see HAPPENING: club tables, club fair, busker, census, alarm, tour, beach, film night, market, brass, dogs, the line at the arena, the tea before the library', 'talk laugh guitar squirrel alarm megaphone ball film page brass bark crowd', R, 'export const HAPPENING'],
   ['Errands', 'Taking one, a step, done', '', 'errand_take errand_step errand_done', S, "E.hit('errand_take'"],
   ['Errands', 'Each errand\'s own thing', 'at each step', 'page dishes bark clank bike_stand', R, 'export const ERRAND'],
   ['Errands', 'Giving one up', '', 'ui_close', S, "E.hit('ui_close', 0.4"],
