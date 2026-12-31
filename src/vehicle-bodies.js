@@ -455,7 +455,7 @@ function car(spec, L) {
   if (far && S.sill) { const y = S.gc + S.sill + 0.04, x = hw + 0.004; O.push(...flat([[x, S.gc, -axles[1] || hl], [x, S.gc, -axles[0]], [x, y, -axles[0]], [x, y, -axles[1] || hl]], T.trim, [1, 0, 0])); }
   if (!far) { const x = hw - S.tw - 0.13, y = S.gc + 0.03; O.push(...flat([[0, y, -hl + 0.25], [x, y, -hl + 0.3], [x, y, hl - 0.25], [0, y, hl - 0.2]], T.under, [0, -1, 0])); if (axles[1]) O.push(...flat([[x, y, -axles[0] + ra], [hw - 0.1, y, -axles[0] + ra], [hw - 0.1, y, -axles[1] - ra], [x, y, -axles[1] - ra]], T.under, [0, -1, 0])); }
 
-  if (near && !S.van && !S.cab && sill) door = openable();
+  if (near && sill) door = openable();
   if (near) {
     // inner skin of the pillars (those of a flat windscreen too), inner door panels, ceiling
     if (door) door.more.push(...hung); else parts.push(...hung);

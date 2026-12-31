@@ -23,7 +23,7 @@ check(BODIES.every((b, k) => { const m = modelOf(k, 5); return m && m === modelO
 check(new Set(ours.map((n) => n.toLowerCase())).size === ours.length && L.every((m) => L.filter((o) => o.body === m.body).length === 1), 'no name twice');
 const like = ours.flatMap((n) => n.toLowerCase().split(' ').flatMap((w) => REAL.filter((r) => (r.length > 3 ? near(w, r) : w === r)).map((r) => `${n} ~ ${r}`))); check(!like.length, `none is that of a real one, or a letter off (${REAL.length} on the list)`, like.join(', '));
 check(L.every((m) => m.line.length < 60 && m.hint === `F · drive the ${MAKERS[m.maker]} ${m.name}` && m.hello.startsWith(m.full)), 'each says one short line'); check(new Set(L.map((m) => m.line)).size === L.length, 'and none that of another');
-check(DRIVABLE.length === BODIES.filter((b) => b.type >= 0 && b.type < 4).length && DRIVABLE.every((n) => BODIES[BODY[n]].type < 4), 'the player can drive', `${DRIVABLE.length} models`);
+check(DRIVABLE.length === BODIES.filter((b) => !/^artic/.test(b.name)).length && DRIVABLE.every((n) => BODIES[BODY[n]]) && DRIVABLE.length < 31, 'the player can drive', `${DRIVABLE.length} models`);
 { const n = {}, N = 6000; for (let t = 0; t < 6; t++) for (let i = 0; i < N; i++) { const b = modelOf(pickBody(t, i), i).body; n[b] = (n[b] ?? 0) + 1 / N; } const all = Object.keys(MODELS).filter((b) => !/^(bus|artic)/.test(b)), few = all.filter((b) => !(n[b] > 0.05)); check(!few.length, 'every model is about: at least one in twenty of its kind', few.join(', ') || all.map((b) => `${MODELS[b].name} ${(100 * n[b]).toFixed(0)}`).join(', ')); }
 
 console.log('one car');

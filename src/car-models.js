@@ -85,8 +85,9 @@ const NAMES = Object.keys(MODELS);
 for (const [body, m] of Object.entries(MODELS)) {
   m.body = body; m.no = NAMES.indexOf(body); m.full = `${MAKERS[m.maker]} ${m.name}`; m.hint = `F · drive the ${m.full}`; m.hello = `${m.full}. ${m.line}`;
 }
-/** Those the player can drive; what somebody has driven is kept by the place in this list (src/passport-records.js): a new one goes to the end of MODELS. */
-export const DRIVABLE = NAMES.filter((n) => !/^(van|box|step|mini?bus|bus|artic)/.test(n));
+/** Those the player can drive; what somebody has driven is kept by the place in this list (src/passport-records.js): a new one goes to the end. */
+export const BIG = ['vanH', 'vanS', 'boxtruck', 'stepvan', 'minibus', 'bus'];
+export const DRIVABLE = [...NAMES.filter((n) => !/^(van|box|step|mini?bus|bus|artic)/.test(n)), ...BIG];
 
 let order = [];
 /** src/vehicles.js says which body has which number. */

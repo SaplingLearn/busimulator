@@ -24,8 +24,10 @@ export const CAR_PACE = {
   suv: { start: 4.0, power: 50, air: 0.00170, cruise: 19.5, brake: 8.0, grip: 5.6 },
   pickup: { start: 3.8, power: 49, air: 0.00180, cruise: 19, brake: 7.7, grip: 5.3 },
   van: { start: 3.4, power: 43, air: 0.00180, cruise: 18.5, brake: 7.7, grip: 5.2 },
+  truck: { start: 2.6, power: 30, air: 0.00190, cruise: 16.5, brake: 6.6, grip: 4.3 },
+  bus: { start: 2.0, power: 22, air: 0.00170, cruise: 15, brake: 5.8, grip: 3.8 },
 };
-const KIND_OF = [[/^sedan/, 'sedan'], [/^hatch/, 'small'], [/^wagon/, 'wagon'], [/^suv/, 'suv'], [/^pickup/, 'pickup'], [/van/i, 'van']];
+const KIND_OF = [[/^sedan/, 'sedan'], [/^hatch/, 'small'], [/^wagon/, 'wagon'], [/^suv/, 'suv'], [/^pickup/, 'pickup'], [/^(boxtruck|stepvan|minibus)/, 'truck'], [/^(bus|artic)/, 'bus'], [/van/i, 'van']];
 export const PEDAL = {
   easy: 0.86, more: 1.2,       // W alone: share of `start`; times the power that holds `cruise`, on top from standing, none left there
   roll: 0.3, motor: 0.75,      // m/s^2: the tyres; the motor when no key is held, at 60 firings a second

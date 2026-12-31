@@ -2,7 +2,7 @@
 // school or shuttle bus, the box truck and the delivery step van. Same skin, levels and materials as
 // src/vehicle-bodies.js. Displays are blank; the invented model names and plate numbers: src/car-badges.js.
 import { shell, cut, cutSeam, cutPatch, arch, mend, VIEW, rect, circle, inset, mirrorX, inside, probe, flat, box, blob, tube, grid, move, lerp, smooth, turn, faceNormal } from './vehicle-kit.js';
-import { MATS as T, CLS, LAMP, VAR, seamOf, tint, pane, grille, car, CAB, delivery } from './vehicle-bodies.js';
+import { MATS as T, CLS, LAMP, VAR, PARTS, DIAL, WHEEL_TILT, seamOf, tint, pane, grille, car, CAB, delivery } from './vehicle-bodies.js';
 import { sitter, HEAD_UP } from './vehicle-people.js';
 
 const BIG_HIP = 0.47; // m: a driver's hip over the floor of the cockpit
@@ -121,7 +121,7 @@ function hull(o, L) {
       }
       for (const x of [-0.42, 0.42]) out.push(...tube([[x, H - 0.38, zs[1] - 0.6], [x, H - 0.38, zs[0] + 1.6]], 0.017, POLE, 5));
     }
-    if (fr) cockpit(out, hl, hw, gc + (o.cockpitY ?? 0.35));
+    if (fr) o.cab = cockpit(out, hl, hw, gc + (o.cockpitY ?? 0.35), H);
   }
   return { out, glass, hl, hw };
 }
@@ -150,12 +150,17 @@ function farHull(o) {
 const faceOff = (f) => { const n = faceNormal(f.v), v = f.v[0]; return n[0] * v[3] + n[1] * v[4] + n[2] * v[5] < 0; };
 const glassOf = (list, sd) => ({ push: (f) => list.push(...(sd > 0 ? [f] : mirrorX([f]))) });
 
-function cockpit(out, hl, hw, y) {
+/** The driver's place in what has no car's front: returns what src/driving.js needs, as `interior` in src/vehicle-bodies.js does. */
+function cockpit(out, hl, hw, y, H) {
   const x = -hw * 0.5, z = -hl + 1.35;
   out.push(...box(0, y + 0.3, -hl + 0.42, hw * 1.8, 0.5, 0.34, T.dash), ...blob(x, y + 0.4, z, 0.5, 0.14, 0.48, T.seat, { p: 5 }), ...blob(x, y + 0.85, z + 0.27, 0.48, 0.85, 0.14, T.seat, { p: 4 }));
-  const R = []; for (let i = 0; i <= 14; i++) { const a = (i / 14) * 2 * Math.PI; R.push([0.23 * Math.cos(a), 0.23 * Math.sin(a), 0]); }
-  out.push(...move(turn(tube(R, 0.016, T.trim, 5, false), 'x', -1.0), x, y + 0.72, z - 0.52), ...tube([[x, y + 0.72, z - 0.52], [x, y + 0.4, z - 0.72]], 0.035, T.dash, 5));
-  out.push(...sitter({ x, hip: y + BIG_HIP, z: z + 0.1, v: VAR.driver, cls: CLS.person, wheel: [y + 0.8, z - 0.42, 0.19] }));
+  const seat = y + BIG_HIP, back = z + 0.2, wy = seat + 0.33, wz = back - 0.52, r = 0.2, own = (m) => as(m, { part: PARTS.wheel }), rim = own(T.trim), hub = own(T.dash), R = []; for (let i = 0; i <= 14; i++) { const a = (i / 14) * 2 * Math.PI; R.push([r * Math.cos(a), r * Math.sin(a), 0]); }
+  const tilt = (f) => move(turn(f, 'x', -WHEEL_TILT), x, wy, wz); // (it turns in the player's: PARTS.wheel)
+  out.push(...tilt(tube(R, 0.016, rim, 5, false)), ...tilt(blob(0, 0, -0.01, 0.13, 0.12, 0.05, hub, { p: 3, nu: 6, nv: 3 })), ...tilt(box(0, 0, -0.005, 2 * r, 0.03, 0.015, hub)), ...tilt(box(0, -r / 2, -0.005, 0.035, r, 0.015, hub)), ...tube([[x, wy - 0.01, wz - 0.03], [x, y + 0.42, wz - 0.3]], 0.035, T.dash, 5));
+  const zf = wz - 0.28, dial = wy + 0.138, q = [[-DIAL.w, -DIAL.h], [DIAL.w, -DIAL.h], [DIAL.w, DIAL.h], [-DIAL.w, DIAL.h]]; // the instruments, over the rim as the driver sees it
+  out.push(...box(x, dial - 0.006, zf - 0.035, 2 * DIAL.w + 0.03, 2 * DIAL.h + 0.02, 0.03, T.dash), ...box(x, dial - 0.2, zf - 0.06, 0.26, 0.3, 0.06, T.dash), ...flat(q.map(([a, b]) => [x + a, dial + b, zf - (b / DIAL.h) * 0.018]), { ...T.dash, c: [0, 0, 0], cls: CLS.dial }, [0, 0.2, 1]));
+  out.push(...sitter({ x, hip: y + BIG_HIP, z: z + 0.1, v: VAR.driver, cls: CLS.person, wheel: [wy + 0.045, wz - 0.02, r * 0.96] }));
+  return { x, seat, back, floor: y, ceil: H - 0.3, wheel: [wy, wz, r], dial: dial - wy };
 }
 
 /** Mirrors on arms, wipers, plates, roof hatches: what every bus front has. */
@@ -210,7 +215,7 @@ function cityBus(L) {
   const o = { len, wid: W, hei: BH, axles, doors: [[h - 1.3, 1.05, 2], [h - 0.66 * len, 1.3, 2]], skirt: 0.62, band: [0.8, 1.06], dest: true, louvre: true };
   const p = hull(o, L); dress(p, o, L); busRoof(p.out, len, W, BH, L);
   if (L === 0) p.out.push(...flat([[1.303, 2.52, -(h - 2.1)], [1.303, 2.52, -(h - 3.0)], [1.303, 2.72, -(h - 3.0)], [1.303, 2.72, -(h - 2.1)]], DEST, [1, 0, 0]));
-  return { faces: p.out, glass: p.glass, wheels: wheelsOf(axles, o, [1]), S: { ...o, rim: [8] } };
+  return { cab: o.cab && { ...o.cab, step: [1, h - 1.3] }, faces: p.out, glass: p.glass, wheels: wheelsOf(axles, o, [1]), S: { ...o, rim: [8] } };
 }
 export const ARTIC_L = 11.0, ARTIC_R = 7.3;
 function articFront(L) {
@@ -230,7 +235,7 @@ function articRear(L) {
 }
 
 /** The cab of a truck or small bus with its front bumper at u = front. */
-function cabAt(front, L) { const c = car(CAB, L), dz = -(front - CAB.len / 2); return { faces: move(c.faces, 0, 0, dz), glass: move(c.glass, 0, 0, dz), wheels: c.wheels.map((w) => ({ ...w, u: w.u + front - CAB.len / 2 })) }; }
+function cabAt(front, L) { const c = car(CAB, L), dz = -(front - CAB.len / 2), b = c.cab; return { cab: b && { ...b, back: b.back + dz, wheel: [b.wheel[0], b.wheel[1] + dz, b.wheel[2]], ...(b.hinge && { hinge: [b.hinge[0], b.hinge[1] + dz], door: [b.door[0] + dz, b.door[1]] }) }, faces: move(c.faces, 0, 0, dz), glass: move(c.glass, 0, 0, dz), wheels: c.wheels.map((w) => ({ ...w, u: w.u + front - CAB.len / 2 })) }; }
 
 function boxTruck(L) {
   const len = 7.6, wid = 2.4, H = 3.3, h = len / 2, near = L === 0, c = cabAt(h, L), out = c.faces, x0 = -h + 0.06, x1 = h - 2.36, mid = -(x0 + x1) / 2, bl = x1 - x0, y0 = 0.98;
@@ -259,7 +264,7 @@ function boxTruck(L) {
     for (let k = -2; k <= 2; k++) out.push(...box(k * 0.2, H - 0.05, -x1 - 0.012, 0.07, 0.035, 0.02, MARK)); out.push(...blob(-0.9, 0.66, -x1 + 0.9, 0.5, 0.44, 0.9, T.alu, { p: 3, nu: near ? 10 : 6, nv: near ? 6 : 3 }));
     out.push(...delivery(h, near));
   } else for (const s of [1, -1]) out.push(...flat([[s * 0.95 - 0.12, 0.78, rear + 0.02], [s * 0.95 + 0.12, 0.78, rear + 0.02], [s * 0.95 + 0.12, 0.94, rear + 0.02], [s * 0.95 - 0.12, 0.94, rear + 0.02]], T.tail));
-  return { faces: out, glass: c.glass, wheels: [...c.wheels, { u: -h + 1.75, r: 0.4, w: 0.25, x: wid / 2 - 0.2, dual: true }], S: { len, wid, hei: H, rim: [7] } };
+  return { cab: c.cab, faces: out, glass: c.glass, wheels: [...c.wheels, { u: -h + 1.75, r: 0.4, w: 0.25, x: wid / 2 - 0.2, dual: true }], S: { len, wid, hei: H, rim: [7] } };
 }
 /** The small bus on a van front: school or shuttle, by its paint. */
 function miniBus(L) {
@@ -268,7 +273,7 @@ function miniBus(L) {
   const out = [...c.faces, ...move(p.out, 0, 0, 1.05)], glass = [...c.glass, ...move(p.glass, 0, 0, 1.05)], z0 = 1.05 - bl / 2;
   out.push(...flat([[1.1, 0.5, z0 - 0.002], [-1.1, 0.5, z0 - 0.002], [-1.1, 2.75, z0 - 0.002], [1.1, 2.75, z0 - 0.002]], T.paint));
   if (L < 2) for (const s of [1, -1]) for (const y of [0.98, 1.36]) out.push(...box(s * 1.18, y, 1.05, 0.02, 0.045, bl - 0.4, T.trim));
-  return { faces: out, glass, wheels: [...c.wheels, ...wheelsOf([ax], o, [0])], S: { len, wid: 2.35, hei: 2.9, rim: [7] } };
+  return { cab: c.cab, faces: out, glass, wheels: [...c.wheels, ...wheelsOf([ax], o, [0])], S: { len, wid: 2.35, hei: 2.9, rim: [7] } };
 }
 /** The parcel step van: a tall box with a snub front, a sliding door each side. */
 function stepVan(L) {
@@ -284,7 +289,7 @@ function stepVan(L) {
       for (const z of [-h + 2.9, h - 0.3]) out.push(...box(s * (hw + 0.004), 0.55, z, 0.02, 0.04, 0.12, z < 0 ? MARK : MARKR, s > 0 ? '-x' : '+x'));
     }
   }
-  return { faces: p.out, glass: p.glass, wheels: wheelsOf(o.axles, o, [1]), S: { ...o, rim: [7] } };
+  return { cab: o.cab && { ...o.cab, step: [-1, h - 1.75] }, faces: p.out, glass: p.glass, wheels: wheelsOf(o.axles, o, [1]), S: { ...o, rim: [7] } };
 }
 
 /** name -> { type (traffic-sim TYPES index), share, build(level), paint: a fixed colour or null } */
