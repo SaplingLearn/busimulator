@@ -9,8 +9,8 @@
 //   menu.settled()                   the streets are full
 //   menu.update(dt)                  each picture; false: it is over, no need to ask again
 //   menu.leave()                     he plays: the view goes over to the usual one behind him
-//   menu.play({ openProgress, openMap })   the player is in: Tab, the button "Menu" and Esc (when the mouse is free) open it over the running game.
-//                                    Both open something that lies over the game and return it: { isOpen }
+//   menu.play({ openProgress, openMap, openPhoto })   the player is in: Tab, the button "Menu" and Esc (when the mouse is free) open it over the running game.
+//                                    All three open something that lies over the game and return it: { isOpen }
 import { lensRoom } from './character.js';
 import { readHour, readWhen } from './clock.js';
 import { toWorld } from './frame.js';
@@ -152,10 +152,10 @@ export function createMenu(params = new URLSearchParams()) {
       return !!who || back > 0;
     },
     leave() { who?.pose(null, behind); who = null; back = BACK; lensRoom.value = 0; },
-    play({ openProgress, openMap } = {}) {
+    play({ openProgress, openMap, openPhoto } = {}) {
       const screen = $('loading'), button = $('menu-open'); forget(); // (from now on its stop is that stop)
       let mouse = false, tip = setTimeout(() => button.classList.remove('new'), NEW * 1000); // was the mouse ever caught? Then it is again when he goes on
-      const over = () => ['passport', 'overview'].some((id) => $(id) && !$(id).hidden); // (they have their own Tab and Esc)
+      const over = () => ['passport', 'overview', 'photo'].some((id) => $(id) && !$(id).hidden); // (they have their own Tab and Esc)
       const show = () => {
         if (!screen.hidden || over()) return;
         mouse ||= !!document.pointerLockElement; player.release?.(); document.exitPointerLock?.(); sync();
@@ -173,7 +173,7 @@ export function createMenu(params = new URLSearchParams()) {
       document.addEventListener('pointerlockchange', () => { mouse ||= !!document.pointerLockElement; });
       screen.addEventListener('resume', goOn);
       screen.addEventListener('start', () => act.stop(chosen('stop')));
-      screen.addEventListener('progress', lend(openProgress, true)); screen.addEventListener('map', lend(openMap, false));
+      screen.addEventListener('progress', lend(openProgress, true)); screen.addEventListener('map', lend(openMap, false)); screen.addEventListener('photo', lend(openPhoto, false));
       for (const input of all('stop')) input.onchange = null; // now it is a wish until "Go there"
       button.hidden = false; button.classList.add('new'); button.onclick = () => { button.blur(); show(); };
       // (not in the capture phase: the passport and the view from above take their keys first)

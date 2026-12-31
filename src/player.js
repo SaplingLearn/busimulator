@@ -976,10 +976,12 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** Where the camera looks (same convention as yaw) and how high it sits, radians. */
     get cameraYaw() { return camYaw; },
     get cameraPitch() { return camPitch; },
-    /** The start menu's view (src/menu.js): round him at yaw, pitch and distance; null: over to the usual one behind `yaw`, gently. */
-    pose(at, behind = yaw) {
+    /** Where the hand has put the view: what pose(null, view.yaw, view) goes back to. */
+    get view() { return { yaw: lookYaw, pitch: lookPitch, distance: zoom }; },
+    /** The start menu's view (src/menu.js): round him at yaw, pitch and distance; null: over to the usual one behind `yaw`, gently, or to `was`, one that view gave. */
+    pose(at, behind = yaw, was = null) {
       posed = !!at;
-      if (at) { lookYaw = at.yaw; lookPitch = at.pitch; zoom = at.distance; } else { lookYaw = wrapAngle(behind); lookPitch = CAM_PITCH; zoom = CAM_DISTANCE; gliding = CAM_GLIDE; }
+      if (at) { lookYaw = at.yaw; lookPitch = at.pitch; zoom = at.distance; } else { lookYaw = wrapAngle(behind); lookPitch = was?.pitch ?? CAM_PITCH; zoom = was?.distance ?? CAM_DISTANCE; gliding = CAM_GLIDE; }
     },
     /** The animated character on screen (src/character.js), or null while the capsule stands in. */
     get character() { return character; },

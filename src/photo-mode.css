@@ -1,0 +1,79 @@
+/* The photo mode (src/photo-mode.js), in the one look of docs/ui.md: words on the picture, whose left side is darkened under them, the title where every page
+   begins, the white button that goes on at the bottom right, as Play in the menu. .cut: the dark over what does not get into the picture. On a phone, and in every
+   window that is low or upright, one group at a time stands under the picture, with the round shutter below. .bare: nothing but the picture; .shown: the finished card. */
+#photo { position: fixed; inset: 0; z-index: 5; overflow: hidden; color: var(--ui-ink); font: 500 var(--ui-em)/1.3 var(--ui-font); -webkit-font-smoothing: antialiased; outline: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+#photo[hidden], #photo [hidden] { display: none !important; }
+body:has(#photo:not([hidden])) :is(#hint, #say, #errand, #found, #steps, #touch, #overview-button, #overview-note, #menu-open) { display: none !important; }
+body:has(#photo:not([hidden])) #credit { z-index: 6; }
+
+#photo .ground { position: absolute; inset: 0; touch-action: none; cursor: grab; } #photo .ground.held { cursor: grabbing; }
+#photo .cut { position: absolute; pointer-events: none; box-shadow: 0 0 0 200vmax rgba(var(--ui-dark), .62); }
+#photo .shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(var(--ui-dark), .84) 0, rgba(var(--ui-dark), .8) 20em, rgba(var(--ui-dark), .7) 29em, rgba(var(--ui-dark), .36) 36em, rgba(var(--ui-dark), .1) 43em, rgba(var(--ui-dark), 0) 49em); }
+#photo .veil { position: absolute; inset: 0; background: rgb(var(--ui-dark)); opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; } #photo .veil.on { opacity: 1; visibility: visible; transition: none; }
+
+#photo button { font: inherit; color: inherit; padding: 0; text-align: left; border: 0; background: none; cursor: pointer; transition: color var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
+#photo kbd { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 2em; margin-left: .6em; padding: .28em .6em; font: inherit; font-size: .82em; font-weight: 700; line-height: 1.15; background: var(--ui-soft); border-radius: var(--ui-round-in); } body.touch #photo kbd { display: none; }
+#photo h2 { margin: 0 0 0 -.03em; font-size: 2.6em; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; }
+#photo .note { margin: .4em 0 0; font-size: .92em; color: var(--ui-quiet); }
+#photo .panel { position: absolute; left: var(--ui-left); top: var(--ui-top); width: var(--ui-width); display: flex; flex-direction: column; align-items: flex-start; }
+#photo .body { width: 100%; margin-top: calc(var(--ui-group) * .8); } #photo .tabs { display: none; }
+#photo .group + .group { margin-top: calc(var(--ui-group) * .6); }
+#photo .slide { display: grid; grid-template-columns: 3.6em 1fr 3.7em; align-items: center; min-height: calc(1.3em + var(--ui-line)); }
+#photo .slide output { text-align: right; color: var(--ui-quiet); font-variant-numeric: tabular-nums; }
+#photo .slide input { appearance: none; -webkit-appearance: none; width: 100%; height: 1.3em; margin: 0; background: linear-gradient(90deg, #fff var(--v, 50%), var(--ui-soft) var(--v, 50%)) center / 100% .36em no-repeat; border-radius: .7em; cursor: pointer; touch-action: none; }
+#photo .slide input::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 1.15em; height: 1.15em; background: #fff; border: 0; border-radius: 50%; } #photo .slide input::-moz-range-thumb { width: 1.15em; height: 1.15em; background: #fff; border: 0; border-radius: 50%; } #photo .slide input::-moz-range-track { background: none; }
+#photo fieldset { min-width: 0; margin: 0; padding: 0; border: 0; } #photo legend { margin: 0 0 calc(var(--ui-line) * .5); padding: 0; font-weight: 700; }
+#photo .pick > div { display: flex; flex-wrap: wrap; gap: .1em; margin-left: -.75em; } #photo .pick label { flex: none; position: relative; cursor: pointer; } #photo .pick input { position: absolute; opacity: 0; }
+#photo .pick span { display: block; padding: .3em .75em; color: var(--ui-quiet); white-space: nowrap; border-radius: 1.2em; transition: color var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); } #photo .pick label:hover span { color: var(--ui-ink); } #photo .pick input:checked + span { font-weight: 700; color: var(--ui-ink); background: var(--ui-soft); }
+#photo .foot { display: flex; flex-wrap: wrap; gap: 0 1.7em; margin-top: calc(var(--ui-group) * .6); } #photo :is(.foot button, .back) { display: flex; align-items: center; min-height: 2.4em; font-weight: 700; } #photo .back { margin-top: calc(var(--ui-group) * .3); }
+
+#photo .shutter { position: absolute; right: max(var(--ui-em) * 1.4, min(var(--ui-em) * 4.8, 6.5vw)); bottom: calc(var(--ui-em) * 3.6); display: flex; align-items: center; min-height: 3em; padding: 0 1.7em; font-size: 1.3em; font-weight: 700; color: var(--ui-play-ink); background: var(--ui-play); border-radius: 1.5em; } #photo .shutter:hover, #photo .do .go:hover { background: #dce6f0; } #photo .shutter kbd { margin-left: .9em; font-size: .62em; background: rgba(var(--ui-dark), .12); }
+#photo .near { position: absolute; right: max(var(--ui-em) * 1.4, min(var(--ui-em) * 4.8, 6.5vw)); bottom: calc(var(--ui-em) * 8.6); display: flex; gap: .6em; } #photo .near button { display: grid; place-items: center; width: 48px; height: 48px; background: var(--ui-sheet); border-radius: 50%; } #photo .near button:hover { background: rgba(var(--ui-dark), .92); } #photo .near button:first-child { order: 2; }
+#photo svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+#photo.bare :is(.panel, .shade, .near, .shutter) { display: none; }
+#photo.shown :is(.panel, .shade, .near, .shutter, .cut) { display: none; }
+#photo :is(button, .slide input):focus-visible, #photo .pick input:focus-visible + span { outline: .13em solid rgba(255, 255, 255, .85); outline-offset: .2em; } #photo :is(.foot button, .back, .switch):focus-visible { outline-offset: .1em; border-radius: .5em; }
+#photo .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* the finished card: large beside the words, in its own shape */
+#photo .done { position: absolute; inset: 0; background: rgba(var(--ui-dark), .84); }
+#photo .side { position: absolute; left: var(--ui-left); top: var(--ui-top); width: min(15em, var(--ui-width)); }
+#photo .do { display: grid; gap: .6em; margin: var(--ui-group) 0 calc(var(--ui-group) * .7); } #photo .do button { min-height: 2.8em; padding: 0 1.4em; font-size: 1.1em; font-weight: 700; background: var(--ui-soft); border-radius: 1.4em; } #photo .do button:hover { background: rgba(255, 255, 255, .32); } #photo .do .go { color: var(--ui-play-ink); background: var(--ui-play); }
+#photo .switch { display: flex; align-items: center; gap: .7em; min-height: 2.4em; } #photo .switch i { flex: none; position: relative; width: 2.7em; height: 1.5em; background: var(--ui-soft); border-radius: .75em; transition: background var(--ui-time) var(--ui-ease); }
+#photo .switch i::before { content: ""; position: absolute; left: .2em; top: .2em; width: 1.1em; height: 1.1em; border-radius: 50%; background: #fff; transition: translate var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); } #photo .switch[aria-checked="true"] i { background: #fff; } #photo .switch[aria-checked="true"] i::before { translate: 1.2em 0; background: var(--ui-play-ink); }
+#photo .side .foot { flex-direction: column; margin-top: calc(var(--ui-group) * .5); }
+#photo .look { --w: calc(100vw - var(--ui-left) - 15em - var(--ui-left) - 2em); --h: calc(100vh - 6.4em); position: absolute; left: calc(var(--ui-left) + 15em + 2em); top: 0; bottom: 0; width: var(--w); display: grid; place-items: center; }
+#photo .look > * { display: block; width: min(var(--w), var(--h) * var(--ratio)); height: auto; aspect-ratio: var(--ratio); border-radius: .5em; box-shadow: 0 1em 3em rgba(0, 0, 0, .35); user-select: auto; -webkit-user-select: auto; -webkit-touch-callout: default; }
+
+/* fingers: everything as large as one needs it */
+body.touch #photo .slide { min-height: 44px; } body.touch #photo .slide input { height: 44px; } body.touch #photo .slide input::-webkit-slider-thumb { width: 26px; height: 26px; } body.touch #photo .slide input::-moz-range-thumb { width: 26px; height: 26px; }
+body.touch #photo .pick span { min-height: 44px; box-sizing: border-box; padding: 0 .9em; line-height: 44px; border-radius: 22px; } body.touch #photo :is(.foot button, .back, .switch, .do button) { min-height: 44px; }
+
+@media (max-width: 760px), (max-height: 520px), (max-aspect-ratio: 1/1) {
+  #photo { --safe: max(34px, env(safe-area-inset-bottom)); --l: max(12px, env(safe-area-inset-left)); --r: max(12px, env(safe-area-inset-right)); --t: max(12px, env(safe-area-inset-top)); }
+  #photo .shade { background: linear-gradient(0deg, rgba(var(--ui-dark), .84) 0, rgba(var(--ui-dark), .78) calc(var(--safe) + 190px), rgba(var(--ui-dark), .3) calc(var(--safe) + 250px), rgba(var(--ui-dark), 0) calc(var(--safe) + 310px)); }
+  #photo .panel { inset: 0; width: auto; pointer-events: none; } #photo .panel > * { pointer-events: auto; } #photo .panel h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #photo .back { position: absolute; left: var(--l); top: var(--t); margin: 0; min-height: 44px; padding: 0 1.1em; background: var(--ui-sheet); border-radius: 22px; }
+  #photo .panel .foot { position: absolute; right: var(--r); top: var(--t); flex-wrap: nowrap; gap: 8px; margin: 0; } #photo .panel .foot button { min-height: 44px; padding: 0 1em; white-space: nowrap; background: var(--ui-sheet); border-radius: 22px; }
+  #photo .panel .tell { position: absolute; left: 0; right: 0; top: calc(var(--t) + 56px); margin: 0 auto; width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; padding: .5em 1.2em; color: var(--ui-ink); background: var(--ui-sheet); border-radius: var(--ui-round); pointer-events: none; transition: opacity .4s; } #photo.moved .tell { opacity: 0; }
+  #photo .tabs { position: absolute; left: 0; right: 0; bottom: calc(var(--safe) + 80px); display: flex; justify-content: center; gap: 4px; } #photo .tabs button { min-width: 84px; min-height: 44px; text-align: center; color: var(--ui-quiet); border-radius: 22px; } #photo .tabs button[aria-pressed="true"] { font-weight: 700; color: var(--ui-ink); background: var(--ui-soft); }
+  #photo .body { position: absolute; left: var(--l); right: var(--r); bottom: calc(var(--safe) + 130px); width: auto; max-width: 30em; margin: 0 auto; } #photo .group { margin: 0 !important; } #photo:not([data-tab="lens"]) [data-tab="lens"], #photo:not([data-tab="pose"]) [data-tab="pose"], #photo:not([data-tab="shape"]) [data-tab="shape"] { display: none; }
+  #photo .body legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #photo .pick > div { flex-wrap: nowrap; width: max-content; max-width: calc(100% + 24px); margin: 0 auto; overflow: auto hidden; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x; }
+  #photo .shutter { left: 50%; right: auto; bottom: var(--safe); width: 68px; height: 68px; min-height: 0; padding: 0; translate: -50% 0; background: #fff; border-radius: 50%; box-shadow: inset 0 0 0 4px #fff, inset 0 0 0 7px var(--ui-play-ink); } #photo .shutter > * { display: none; }
+  #photo .near { left: 50%; right: auto; bottom: calc(var(--safe) + 9px); translate: -50% 0; gap: 124px; } #photo .near button { width: 50px; height: 50px; background: var(--ui-soft); }
+  /* the card above, what one can do with it below */
+  #photo .look { --w: calc(100vw - 24px); --h: calc(100vh - 306px - var(--safe)); inset: 0 0 auto; width: auto; height: calc(100vh - 290px - var(--safe)); }
+  #photo .side { left: max(16px, var(--l)); right: max(16px, var(--r)); top: auto; bottom: var(--safe); width: auto; max-width: 30em; margin: 0 auto; } #photo .side h2 { font-size: 1.6em; }
+  #photo .do { grid-auto-flow: column; grid-auto-columns: 1fr; margin: .8em 0 .4em; } #photo .do button { min-height: 50px; padding: 0 .6em; text-align: center; } #photo .side .foot { flex-direction: row; justify-content: space-between; margin-top: 0; }
+}
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) { /* a phone held level: the shutter at the thumb, the rest along the lower edge */
+  #photo { --safe: max(26px, env(safe-area-inset-bottom)); }
+  #photo .shade { background: linear-gradient(0deg, rgba(var(--ui-dark), .8) 0, rgba(var(--ui-dark), .72) calc(var(--safe) + 90px), rgba(var(--ui-dark), .2) calc(var(--safe) + 140px), rgba(var(--ui-dark), 0) calc(var(--safe) + 180px)); }
+  #photo .shutter { left: auto; right: var(--r); bottom: 50%; translate: 0 50%; } #photo .near { left: auto; right: calc(var(--r) + 9px); bottom: 50%; translate: 0 50%; flex-direction: column; gap: 88px; } #photo .near button:first-child { order: 0; } #photo .near button { background: var(--ui-sheet); }
+  #photo .tabs { left: var(--l); right: auto; bottom: calc(var(--safe) + 2px); flex-direction: column; gap: 0; } #photo .tabs button { min-width: 74px; min-height: 40px; } body.touch #photo .tabs button { min-height: 44px; }
+  #photo .body { left: calc(var(--l) + 96px); right: calc(var(--r) + 92px); bottom: calc(var(--safe) + 2px); margin: 0 auto; }
+  #photo .panel .tell { top: var(--t); max-width: 40vw; }
+  #photo .look { --w: calc(100vw - 20em - var(--l) - var(--r)); --h: calc(100vh - 30px - var(--safe)); inset: 0 auto 0 calc(var(--l) + 18em); width: var(--w); height: auto; }
+  #photo .side { left: max(16px, var(--l)); right: auto; top: 12px; bottom: auto; width: 16em; margin: 0; } #photo .do { grid-auto-flow: row; gap: .4em; } #photo .do button { min-height: 44px; } #photo .side .foot { flex-wrap: nowrap; }
+}
+@media (prefers-reduced-motion: reduce) { #photo .veil { transition: none; } }
