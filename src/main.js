@@ -221,7 +221,7 @@ function resize() {
   blitMaterial.needsUpdate = true;
   ao.attach(shaded ? target : null, quality.preset);
   picture.attach(target, quality.preset);
-  camera.aspect = w / h; if (!shot) camera.fov = usualFov();
+  camera.aspect = w / h; camera.userData.lens = usualFov(); if (!shot) camera.fov = camera.userData.lens; // (userData.lens: what src/player.js goes back to)
   camera.updateProjectionMatrix();
 }
 function usualFov() { return window.innerWidth / Math.max(1, window.innerHeight) < UPRIGHT.below ? UPRIGHT.fov : FOV; }
