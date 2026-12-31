@@ -747,7 +747,7 @@ if (USE_GLB && glb) {
       const yawA = player.yaw; let leanMax = 0, steerMax = 0, wallHit = 0;
       run(1.2, 1 / 60, () => { leanMax = Math.max(leanMax, inst[0].lean); steerMax = Math.max(steerMax, inst[0].steer); if (!clear()) wallHit++; });
       check(wrap(player.yaw - yawA) > 0.8 && leanMax > 0.15 && steerMax > 0.05 && wallHit === 0, 'A swings it round to the left, leaning into the turn', `turned ${f2(wrap(player.yaw - yawA))} rad, lean ${f2(leanMax)}, steering ${f2(steerMax)}`);
-      key('keydown', 'ShiftLeft');
+      key('keyup', 'KeyA'); key('keydown', 'KeyW'); key('keydown', 'ShiftLeft');
       let fastest = 0;
       run(3, 1 / 60, () => { fastest = Math.max(fastest, player.speed); if (!clear()) wallHit++; });
       check(fastest <= BIKE_SPRINT + 1e-6 && fastest > 4.5 && wallHit === 0, 'Shift sprints, never past BIKE_SPRINT, never into a wall', `${f2(fastest)} m/s`);
