@@ -19,8 +19,8 @@
 //
 // Model frame: front toward -z, right +x, ground at y = 0, centred on the footprint.
 // The shading is in src/vehicle-paint.js. Per vertex: position, normal (int16), aCol (square root of the colour, ambient
-// occlusion; some classes keep other numbers there), aMat (surface class CLS, paint code + 4 x panel, lamp code LAMP,
-// variant bits VAR). Per vehicle four texels:
+// occlusion; some classes keep other numbers there), aMat (surface class CLS, paint code + 4 x panel, lamp code LAMP +
+// 16 x PARTS, variant bits VAR). Per vehicle four texels:
 //   paint rgb, lights (LIGHT bits) | band rgb, bits (VAR, from 256 on LOOK) | fade, wheel pattern + 16 metallic + 128 x plate, roll, seed |
 //   where the street lamps about it pull from (world), how strongly
 // fade: 1 whole; 0..1 only the pixels whose dither is below it; -1..0 only those above; 2 shadow only.
@@ -28,7 +28,7 @@ import * as THREE from 'three';
 import { FacedBatch } from './faced-batch.js';
 import { groupsOf, orderTriangles, packFacing } from './facing.js';
 import { TYPES, ARTIC, BUS } from './traffic-sim.js';
-import { CARS, car, CLS, LAMP, VAR, MATS } from './vehicle-bodies.js';
+import { CARS, car, CLS, LAMP, VAR, MATS, WHEEL_TILT } from './vehicle-bodies.js';
 import { BIG } from './vehicle-big.js';
 import { lathe, flat, circle, box, triangles, turn, grid } from './vehicle-kit.js';
 import { vehicleMaterial } from './vehicle-paint.js';
@@ -37,8 +37,10 @@ import { VARIANTS, SHAPE, variantOf, lookOf, markOf, plateOf, colourOf, mixColou
 import { badge, badgeSheet } from './car-badges.js';
 import { EXTRAS, extraOf, anchorsOf } from './car-extras.js';
 
-export { VAR, plateOf };
-export const LIGHT = { on: 1, brake: 2, left: 4, right: 8, cabin: 16, reverse: 32, drl: 64 };
+export { VAR, plateOf, WHEEL_TILT };
+/** How far the driver turns the steering wheel for so much of the front wheels, rad: much for little, or one would not see it at speed; the hands never cross. */
+export const wheelTurn = (steer) => Math.sign(steer) * 1.5 * (Math.abs(steer) / 0.75) ** 0.65;
+export const LIGHT = { on: 1, brake: 2, left: 4, right: 8, cabin: 16, reverse: 32, drl: 64, mine: 128 }; // mine: the player's, its steering wheel turns (uWheel)
 
 const carBody = (name, s) => ({ name, type: s.type, share: s.share, len: s.len, wid: s.wid, hei: s.hei, rims: s.rim ?? [0, 1, 2, 3], paints: null, build: (L) => badge(car(s, L), name, L) });
 export const BODIES = [
@@ -208,9 +210,9 @@ export function pack(faces) {
   for (const f of faces) {
     const m = f.m, c = m.c.map((x) => B(Math.sqrt(x))), ao = B(m.ao), id = f.v.map((v) => {
       const cc = m.disc || m.seam ? [B(v[8] * 0.5 + 0.5), m.disc ? B(v[9] * 0.5 + 0.5) : B(m.grey), m.disc ? 0 : B(m.shine)] : m.patch ? [B(v[8]), B(v[9]), B(m.kind)] : m.asIs ? m.asIs.map(B) : c;
-      const k = `${Math.round(v[0] * 4000)},${Math.round(v[1] * 4000)},${Math.round(v[2] * 4000)},${Math.round(v[3] * 60)},${Math.round(v[4] * 60)},${Math.round(v[5] * 60)},${cc},${m.cls},${m.paint},${m.panel ?? 0},${m.lamp},${m.var},${ao}`;
+      const k = `${Math.round(v[0] * 4000)},${Math.round(v[1] * 4000)},${Math.round(v[2] * 4000)},${Math.round(v[3] * 60)},${Math.round(v[4] * 60)},${Math.round(v[5] * 60)},${cc},${m.cls},${m.paint},${m.panel ?? 0},${m.lamp},${m.part ?? 0},${m.var},${ao}`;
       let i = seen.get(k);
-      if (i === undefined) { i = pos.length / 3; seen.set(k, i); pos.push(v[0], v[1], v[2]); nor.push(I(v[3]), I(v[4]), I(v[5])); col.push(...cc, ao); mat.push(m.cls, m.paint + 4 * (m.panel ?? 0), m.lamp, m.var); }
+      if (i === undefined) { i = pos.length / 3; seen.set(k, i); pos.push(v[0], v[1], v[2]); nor.push(I(v[3]), I(v[4]), I(v[5])); col.push(...cc, ao); mat.push(m.cls, m.paint + 4 * (m.panel ?? 0), m.lamp + 16 * (m.part ?? 0), m.var); }
       return i;
     });
     const t = cutUp(f);
@@ -237,7 +239,7 @@ export function vehicleShapes({ farMost = 196 } = {}) {
   const lampAt = (faces, lamp, z0) => { let x = 0, y = 0, z = 0, n = 0; for (const f of faces) if (f.m.lamp === lamp) for (const v of f.v) { x += Math.abs(v[0]); y += v[1]; z += v[2]; n++; } return n ? [x / n, y / n, z / n] : [0.6, 0.8, z0]; };
   const bodies = BODIES.map((b, k) => { const f = built[k][1].faces; return {
     lamps: [lampAt(f, LAMP.head, -b.len / 2), lampAt(f, LAMP.tail, b.len / 2)], // [head, tail]: [x, y, z]
-    wheels: built[k][0].wheels.map(({ x, r, u, w }) => ({ x, r, u, w })), rims: [...(b.rims ?? built[k][0].S.rim)], at: anchorsOf(built[k][0], b),
+    wheels: built[k][0].wheels.map(({ x, r, u, w }) => ({ x, r, u, w })), rims: [...(b.rims ?? built[k][0].S.rim)], at: anchorsOf(built[k][0], b), cab: built[k][0].cab ?? null,
   }; });
 
   // ---- far: every body's points in one texture, one row each
@@ -278,7 +280,7 @@ function unpack({ index, attributes }) {
 }
 
 export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap = 420, farCap = 900 } = {}) {
-  const uniforms = { uNight: { value: 0 }, uBlink: { value: 0 } }, group = new THREE.Group();
+  const uniforms = { uNight: { value: 0 }, uBlink: { value: 0 }, uWheel: { value: new THREE.Vector4() }, uDoor: { value: new THREE.Vector4() }, uDash: { value: new THREE.Vector4() }, uDial: { value: 0 } }, group = new THREE.Group();
   group.name = 'vehicles';
   BODIES.forEach((b, k) => Object.assign(b, made.bodies[k]));
   // ---- far: every body's points in one texture, one row each
@@ -313,7 +315,7 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
     const TW = 96, data = new Float32Array(TW * Math.ceil((cap * 4) / TW) * 4), tex = new THREE.DataTexture(data, TW, data.length / 4 / TW, THREE.RGBAFormat, THREE.FloatType);
     const mesh = new FacedBatch(cap, gs.reduce((a, g) => a + g.attributes.position.count, 0), gs.reduce((a, g) => a + g.index.count, 0), vehicleMaterial(kind, uniforms, tex, kind === 'batch' ? badgeSheet() : null));
     mesh.name = `vehicles-${kind}`; mesh.frustumCulled = false; mesh.perObjectFrustumCulled = false; mesh.sortObjects = false;
-    mesh.useFacing(facing, true); // (the shader moves nothing of the bodies and wheels)
+    mesh.useFacing(facing, true); const whole = mesh.whole = new Uint8Array(cap); // (the shader moves nothing of the bodies and wheels but parts of the player's car)
     const ids = gs.map((g) => mesh.addGeometry(g)), tris = gs.map((g) => g.index.count / 3), geoOf = new Int16Array(cap), shown = new Uint8Array(cap);
     for (let i = 0; i < cap; i++) { mesh.addInstance(ids[0]); mesh.setVisibleAt(i, false); }
     let n = 0, prev = 0, tri = 0;
@@ -322,7 +324,7 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
       begin() { n = 0; tri = 0; },
       put(g, m4) { // returns the offset of the vehicle's texels, -1 when full
         if (n >= cap) return -1;
-        const k = n++;
+        const k = n++; whole[k] = v.lights & LIGHT.mine ? 1 : 0;
         mesh.setMatrixAt(k, m4);
         if (geoOf[k] !== g) { mesh.setGeometryIdAt(k, ids[g]); geoOf[k] = g; }
         if (!shown[k]) { mesh.setVisibleAt(k, true); shown[k] = 1; }
@@ -349,6 +351,10 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
     D[o + 12] = v.lampX; D[o + 13] = v.lampY; D[o + 14] = v.lampZ; D[o + 15] = v.lamp;
   };
   return {
+    /** The player's car (LIGHT.mine): how far its steering wheel is turned, rad to the left; how far its front doors are open, rad. */
+    mine(body, turn, left = 0, right = 0) { const c = BODIES[body].cab; if (!c) return; uniforms.uWheel.value.set(c.x, c.wheel[0], c.wheel[1], turn); uniforms.uDial.value = c.wheel[0] + (c.dial ?? 0); if (c.hinge) uniforms.uDoor.value.set(c.hinge[0], c.hinge[1], left, right); },
+    /** Its instruments: miles an hour, how fast the motor turns (0..1), the gear (0: reverse, -1: the motor is off); inside: seen by who sits in it. */
+    dash(mph, revs, gear, inside) { uniforms.uDash.value.set(mph, revs, gear, inside ? 1 : 0); },
     group, uniforms, meshes: { batch: batch.mesh, glass: glass.mesh, far }, v,
     begin() { batch.begin(); glass.begin(); nf = ns = nc = nm = 0; farTri = 0; },
     /**
