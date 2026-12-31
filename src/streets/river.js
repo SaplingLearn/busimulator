@@ -27,6 +27,8 @@ import { BANK_CELL, BANK_FAR, BANK_LOW, CAUSTIC_GLSL, WATER_HIGH, WATER_LOW, WAT
 import { RIVER_EDGE, landY } from '../land.js';
 import { FAR_GLSL, farUniforms } from './skyline.js';
 import { FISH, LIFE_GLSL, SHOALS, lifeUniforms } from './water-life.js';
+import { COURSE, DOCKS, LANDINGS, MOORED, TIED, buoysAt } from '../rowing.js';
+import { board, buoy } from '../row-boat-shape.js';
 
 export const WATER_Y = WATER_LOW;
 export const MASK_ORDER = -10.46; // after the plate under the lowered streets (-10.47), before the low ground (-10.45)
@@ -178,7 +180,7 @@ export function* createRiver({ data, river, decks, K }) {
   };
   // The map of the banks: metres from the water's edge, that is from where each kind of bank goes under (PROF below); and from the top of the bank
   const EDGE = { wall: () => 0.53, riprap: (h) => { const p = PROF.riprap(h), [a, b] = [p[p.length - 3], p[p.length - 2]]; return a[0] + (b[0] - a[0]) * ((-h - a[1]) / (b[1] - a[1])); }, earth: () => 1.86 };
-  let nearBank;
+  let nearBank, shoreAt;
   /** The height of the ground at the top of the bank, there. */
   const rims = new Map();
   function rim(e, x, z) {
@@ -223,6 +225,11 @@ export function* createRiver({ data, river, decks, K }) {
     bankUniforms.uBankMap.value = t; bankUniforms.uBankBox.value.set(x0, z0, 1 / (w * BANK_CELL), 1 / (h * BANK_CELL));
     /** Metres to the water's edge at (x, z), 0 on land. */
     nearBank = (x, z) => { const c = Math.floor((x - x0) / BANK_CELL), r = Math.floor((z - z0) / BANK_CELL); return c >= 0 && r >= 0 && c < w && r < h ? Math.max(0, (px[(r * w + c) * 2] / 255) * (BANK_FAR - BANK_LOW) + BANK_LOW) : z < -200 && wet(x, z) ? BANK_FAR : 0; };
+    /** The same without steps, under 0 on the bank: what a boat goes by (src/rowing.js). */
+    shoreAt = (x, z) => {
+      const u = (x - x0) / BANK_CELL - 0.5, v = (z - z0) / BANK_CELL - 0.5, c = Math.floor(u), r = Math.floor(v), f = u - c, g = v - r, i = (r * w + c) * 2; if (!(c >= 0 && r >= 0 && c + 1 < w && r + 1 < h)) return z < -200 && wet(x, z) ? BANK_FAR : BANK_LOW;
+      return (((px[i] * (1 - f) + px[i + 2] * f) * (1 - g) + (px[i + w * 2] * (1 - f) + px[i + w * 2 + 2] * f) * g) / 255) * (BANK_FAR - BANK_LOW) + BANK_LOW;
+    };
   }
   const hash = (a) => { const s = Math.sin(a * 127.1) * 43758.5453; return s - Math.floor(s); };
   const walls = [];
@@ -353,17 +360,16 @@ export function* createRiver({ data, river, decks, K }) {
   }
 
   floats();
-  // ---- docks and boats -------------------------------------------------------------------------------------
+  // ---- docks and boats (where: src/rowing.js, for the player rows between them) ----------------------------------------------------------
   function floats() {
     // a float along the bank in front of the boathouse, reached by a short ramp (position MAP: the
-    // paved apron at the boathouse; sizes ESTIMATE)
-    dock(-213, -237.5, 34, 3.2, 0.03, [-206, -229.6]);
-    // two small public landings along the river path (ESTIMATE)
-    dock(262, -165.4, 12, 2.4, 0.02, [262, -160.6]); dock(705, -154.5, 14, 2.4, 0.42, [708.6, -148.4]);
-    const B = [[-222, -240.6, 0.05, 'dinghy'], [-214, -240.8, 0.02, 'dinghy'], [-205, -240.7, 0.04, 'dinghy'], [-199.6, -240.9, 0.0, 'launch'], [262, -168.3, 0.0, 'launch']];
-    for (const [x, z, a, k] of B) boat(K, x, z, a, k, 'mid');
+    // paved apron at the boathouse; sizes ESTIMATE), two small public landings along the river path (ESTIMATE)
+    DOCKS.forEach((d, i) => dock(...d, LANDINGS[i].gate));
+    for (const [x, z, a, k] of TIED) boat(K, x, z, a, k, 'mid');
     // moorings out on the basin
-    for (const [x, z, a] of [[-60, -290, 0.4], [-20, -268, 0.55], [48, -300, 0.35], [120, -262, 0.5], [205, -290, 0.45], [310, -272, 0.6]]) { boat(K, x, z, a, 'sail', 'main'); K.tier = 'mid'; K.fin = FIN.plain; K.col = 0xd8dad8; K.lathe(x + Math.cos(a) * 5.2, WATER_Y - 0.1, z + Math.sin(a) * 5.2, [[0.26, 0], [0.3, 0.2], [0, 0.42]], 8); }
+    for (const [x, z, a] of MOORED) { boat(K, x, z, a, 'sail', 'main'); K.tier = 'mid'; K.fin = FIN.plain; K.col = 0xd8dad8; K.lathe(x + Math.cos(a) * 5.2, WATER_Y - 0.1, z + Math.sin(a) * 5.2, [[0.26, 0], [0.3, 0.2], [0, 0.42]], 8); }
+    for (const s of COURSE.marks) for (const [x, z] of buoysAt(s)) buoy(K, x, z, s === 0 || s === COURSE.long);
+    for (const { board: [x, z, [c, s]] } of LANDINGS) { board(K, x, z, [c, s]); const g = landY(x, z); walls.push({ ax: x - c * 0.6, az: z - s * 0.6, bx: x + c * 0.6, bz: z + s * 0.6, base: g - 0.5, top: g + 2.1, name: 'board' }); }
   }
   function dock(x, z, len, wid, ang, from) {
     const ax = [Math.cos(ang), Math.sin(ang)], n = [-ax[1], ax[0]], y = WATER_Y + 0.42;
@@ -382,7 +388,7 @@ export function* createRiver({ data, river, decks, K }) {
 
   // where there is water to be seen: middles of the sheet's cells, for switching mask and sheet off
   const { spots } = sheet;
-  return { maskMesh, water, walls, levelAt: (z) => levelOf(z < WATER_PART), edges, level, wet, covered, spots, nearBank, kindAt, reach: CELL * 0.6 };
+  return { maskMesh, water, walls, levelAt: (z) => levelOf(z < WATER_PART), edges, level, wet, covered, spots, nearBank, shoreAt, kindAt, reach: CELL * 0.6 };
 }
 
 /** The rowing boat that passes now and then: one mesh, bow to +x, its waterline at y = 0. */

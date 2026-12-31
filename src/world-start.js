@@ -23,6 +23,7 @@ import { eventsOf } from './happenings/all.js';
 import { createDriving } from './driving.js';
 import { createTireMarks } from './tire-marks.js';
 import { createTramRide } from './tram-ride.js';
+import { createRowBoat } from './row-boat.js';
 import { createErrands } from './errands/index.js';
 import { createEncounters } from './encounters/index.js';
 import { createMarkings } from './markings.js';
@@ -128,6 +129,7 @@ export async function* startRest(ctx) {
   yield ['people', people];
   ctx.ride = createTramRide(ctx, { people });
   yield ['ride', ctx.ride]; // the player and others in the trolleys
+  yield ['boat', ctx.boat = createRowBoat(ctx, { water: riverBridges.plan?.water })]; // the player on the river
   const errands = createErrands(ctx, { people }), encounters = createEncounters(ctx, { people, errands }), happenings = createHappenings(ctx, { people, events: [...eventsOf(seasonNow(params)), ...errands.events, ...encounters.events] });
   errands.setVoice(happenings.say); encounters.attach(happenings);
   yield ['happenings', happenings]; // club tables and whatever else goes on

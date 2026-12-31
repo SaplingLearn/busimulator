@@ -216,7 +216,7 @@ export function createOverviewPlaces({ ctx, systems, passport = null, events = [
 
   /** Who and what goes along, in words; '' if there is nothing to say. */
   function company() {
-    const e = under(), l = []; if (player.car) l.push('The car stays here.'); else if (player.rideState) l.push('The bike stays here.');
+    const e = under(), l = []; if (player.car) l.push('The car stays here.'); else if (player.rideState === 6) l.push('The boat goes back by itself.'); else if (player.rideState) l.push('The bike stays here.');
     if (e && systems.errands.with) l.push(`${e.along.name} comes along.`); else if (e && systems.errands.carrying) l.push('What you carry comes along.');
     return l.join(' ');
   }
