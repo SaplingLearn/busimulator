@@ -24,7 +24,7 @@ Built in `_hotel_ground.py`.
 - PLAN, a drawing in slanting view of the first floor [13]: the lobby takes the whole depth of the link (about 17.4 by 12.4 m), four columns in a
   row behind its middle; the common room lies behind it in the court, which is built over, and in the east wing; seminar room at the back of the east
   wing, offices along its outer wall, lifts and stair in the west wing.
-- PHOTO, lobby [11][13]: white panels, pale planks, a ceiling of white coffers; the desk of oak with a cobalt band before a wall of cobalt and blue glass;
+- PHOTO, lobby [11][13]: grey-beige walls with white rails and mouldings, pale planks, a ceiling of white coffers; the desk of oak with a cobalt band before a wall of cobalt and blue glass;
   white French doors under a half-wheel of glass, a screen on each side; a round arch; one column clad in oak; two islands of grey sofas and
   orange chairs round low tables, over each three lamps of orange ribbons; at the front windows oak chairs with red seats and a rocking chair.
 - PHOTO, common room [3][10]: cork floor, oak wall with a long fire and a screen; beige sofas with navy cushions, blue one-piece chairs, piano,
