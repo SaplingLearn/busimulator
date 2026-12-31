@@ -86,8 +86,12 @@ About 40 buildings of all kinds on a real graphics card, a ground floor, a stair
 - `picture_landscape`, `picture_abstract` and `poster` have a second and a third kind that take turns by themselves (`IN_TURN` in `_builder.py`).
   A shared common room has four arrangements, by the house's own dice.
 - A stair's rail stands on posts where its side is open to the lower room; along a wall it has brackets.
-- A room without windows has the same light at noon and at night (`windowless()` and the lamp's share in `src/interiors.js`: lamps are measured against
+- A room without windows has the same light at noon and at night (`windowless()` and the lamp's share, `strengths()`, in `src/interiors-eyes.js`: lamps are measured against
   the picture's exposure of the hour, `EXPOSURE` in `src/look.js`). Each side of a door leaf has the light of the room it looks into (`itemLight`).
+- No room is darker in the evening or at night than by day (owner, 31 December 2026): `src/interiors-eyes.js`. For who is in the house the lamps go on
+  while the day fades (from 17:00), and a room with weak lamps is made brighter until it has nearly the light of one o'clock (`liftFor()`); both
+  come while one walks up to the door. The test asks it of every room at every quarter of an hour. Rooms with black walls (`DARK_PLACES` there: a
+  theatre, two film studios, a lobby, a front hall) are darker than the others at any hour.
 - Corners are rounded to three places before they are put on the file's grid (`_format.py`): two ways to the same corner gave a gap of 3 mm.
 
 ## People in the rooms
