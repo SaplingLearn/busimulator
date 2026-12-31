@@ -34,6 +34,7 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | Edge light | a thin line of light round people, bicycles, cars and trams: the sky by day, lamps and signs near by after dark | `src/character.js`, `src/bicycle.js`, `src/vehicle-paint.js`, `src/transit.js` (lamp light: `lookLampLight` in `src/look.js`) | low (lamps: medium) |
 | Shape grammar | the background houses grow by rule: lot, mass, storeys, bays, openings, ornament; typical for their street, not surveyed | `tools/closeup/grammar*.py` | low, their fine parts near the camera |
 | Falling leaves and petals | leaves in autumn, petals under blossom in spring, now and then a leaf in summer | `src/drift.js` | medium |
+| Snow in winter | lies on lawns, roofs, sills, hedges, benches, boughs; trodden on the walks, a bank along the kerbs, slush in the gutters, the roads wet and black. Blue in the shade. None under a roof, a bridge or a canopy | `src/snow.js`, `src/open-sky.js` | low (banks and hollows in patches: medium) |
 | Film | ACES-like curve; then fuller colour, cool shadows and warm lights, darker corners, grain | `src/look.js` (`lookTone`, `lookFilm`) | tone: low, finish: medium |
 
 ## Switches
@@ -108,6 +109,29 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
   handed over at dusk without a gap (`SHOP_ON`).
 - Beyond 60 to 85 m, and on low from the start, `glassAfar` draws a pane without its room: the same blind, the same colours. Where a
   pixel covers more than a pane it fades to the average; keep that when you add something, or far walls will flicker.
+
+## Snow
+
+`src/snow.js`. In winter (`src/season-choice.js`) every material that takes snow gets some lines more in its shader; no geometry, no draw call,
+no texture more. In the other seasons `snowy()` hands the material back untouched: the shaders' texts and the programs' keys are letter
+for letter those without snow (`node tools/test_snow.mjs` holds that, and that the ground stays at 13 textures or fewer).
+
+- **Who takes it says so.** Where a material is made, after its own shader text is in: `snowy(material, 'roofs')`. The kinds are in `KINDS`: `roofs`
+  (whatever looks up), `far` (the town outside the map), `green` (hedges, beds, small lawns), `kerbs`, `close` (the street's close parts), `line`
+  (the trolley line), `bridges`, `trees`; the ground goes by its surfaces (`groundSnow`). Nobody else has any: people, animals, vehicles, trams,
+  rooms, the arena. A file that begins to call it must be put on the list in the test.
+- **Where the sky is shut** no snow lies: `src/open-sky.js` keeps the highest roof over every 2 m of the map (`npm run open-sky`, 178 KB, loaded in winter
+  only) in the blue of the texture that tells how high decks lie. What is about 2 m under it is bare, and so is what lies that far below the ground: the
+  turnpike's cutting has no snow, open or not. Between two cells the share is mixed, never the height. In the alpha of the same texture are the
+  ways across: no bank lies where people cross a road (`layRoofs(roadnet.crossings)`).
+- **Its shape** is in the shader too: `snLumps` (hills of a metre, a hand, a finger, each only while a pixel can show it), `snOver` (a sharp edge
+  close by, a soft one far off: snow ends in a crust). Lawns are whole but for a few blades and the steps
+  of those who went across (`snSteps`), and what shows of the grass is straw; walks are cleared, with patches trodden fast; on wide squares fields lie
+  between broad ways; along a kerb there is a bank, and slush before it.
+- **How bright.** `SNOW` 0.86 to 0.92: at noon a lawn comes to about 216 of 255, so that its hollows still show. `SHADE` turns the sky's light on snow
+  blue and `NIGHT` gives more of it after dark. `SLUSH` is the grey in the gutter. The test reckons the four cases through the curve of `src/look.js`.
+- **Wet roads.** `roadsWet()` is the least wetness of the ground in winter (0.29, `src/weather.js`); the evening's own is more.
+- What has no snow though it stands outside: parked and driving cars, signal heads, the player. Nor has the far bank in the river's mirror (`src/streets/skyline.js`).
 
 ## Lamps over the front doors
 

@@ -136,9 +136,9 @@ export function moveParked(park, { k, x, z, h, y }) {
 /** Room for trainBoxes(): one box per car of a train. */
 export const createTrainBoxes = () => Object.assign(Array.from({ length: 16 }, () => ({ x: 0, z: 0, heading: 0, hl: 0, hw: 0, v: 0 })), { count: 0 });
 
-export function createLifeCore({ net, signals, layout, decks = null, places, collision, seed = 1, busSpacing = 0, warmSeconds = TRAFFIC.warmSeconds, prepared, occluders = null }) {
+export function createLifeCore({ net, signals, layout, decks = null, places, collision, seed = 1, busSpacing = 0, warmSeconds = TRAFFIC.warmSeconds, prepared, occluders = null, year = {} }) {
   const cars = createTrafficSim({ net, signals, seed, tunables: trafficTunables(busSpacing), prepared });
-  const people = createPeopleSim({ net, signals, collision, layout, places, seed });
+  const people = createPeopleSim({ net, signals, collision, layout, places, seed, options: year });
   const bodies = createObstacles(), vehicleBodies = createVehicleBodies({ net, decks }), trains = createTrainBoxes();
   const ms = { cars: 0, people: 0, warm: 0 };
   let T = 0, epCars = -1, epPeople = -1, steps = 0;

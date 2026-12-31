@@ -42,6 +42,7 @@ import { maxTextureSize, prepareAtlas, setAtlasLevels } from './atlas.js';
 import { CloseTier, closeSteps, isClose } from './buildings-close.js';
 import { addSurfaceAttributes, addWallAngles, loadSurface, patchSurfaceMaterial, surfaceClass, TABLES_URL, thawWalls } from './building-surface.js';
 import { dropPack, loadImages, loadPack, readClose, packedAngles, thawBatch } from './world-pack.js';
+import { snowy } from './snow.js';
 
 const MODEL_URL = '/models/buildings-charles-river.glb';
 /** Name of the glb node that holds the detail tier (tools/make_building_models.py write_glb). */
@@ -427,7 +428,7 @@ export function makeMaterial(recipe, map, early = false) {
   material.name = map ? 'buildings-atlas' : 'buildings-plain';
   material.userData.recipe = recipe;
   patchSurfaceMaterial(material, early); // brick, stone, weathering; keeps lookups inside their atlas band
-  return material;
+  return transparent ? material : snowy(material, 'roofs');
 }
 
 const opaqueFront = (m) => !m.transparent && m.side === THREE.FrontSide;

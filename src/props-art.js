@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { toWorld } from './frame.js';
 import { ChunkedBatch, splitGeometry, cellIndex, cellKey, keyCell } from './chunks.js';
 import { bearingToRotationY, FENCES, FENCE_DIMS } from './props-data.js';
+import { snowy } from './snow.js';
 
 /** Distance bands (m): the pieces and the fence frame, then the pickets (they are 2 cm wide). */
 export const ART_LOD = { main: 900, detail: 220 };
@@ -238,7 +239,7 @@ export function buildArtProps(props) {
   }
   if (!parts.length) return { batch: null, count, triangles: 0 };
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  material.name = 'props-art';
+  material.name = 'props-art'; snowy(material, 'roofs');
   const batch = new ChunkedBatch(parts, material, 'props-art');
   return { batch, count, triangles: M.triangles + D.triangles };
 }

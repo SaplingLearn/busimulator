@@ -9,6 +9,7 @@
 // ground held dry half as much. Where it lies is one small map (bakeMist); src/picture.js and src/look.js draw it.
 import * as THREE from 'three';
 import { NEAR_LAMPS, lookUniforms } from './look.js';
+import { roadsWet } from './snow.js';
 
 const HOURS = [[0, 0.85], [6, 0.7], [8.5, 0.35], [11, 0], [18.6, 0], [19.4, 0.8], [20, 0.9], [24, 0.85]]; // hour, how wet
 const FOG = [[0, 0.3], [4, 0.45], [5, 0.85], [5.8, 1], [6.6, 0.85], [8.2, 0.3], [9.6, 0], [18.4, 0], [20, 0.2], [24, 0.3]]; // hour, how much mist
@@ -103,7 +104,7 @@ export function createWeather(ctx) {
   }
   return {
     update(dt, c = ctx) {
-      const held = STATES[state] ?? fixed, want = held ?? wetAt(c.clock.hours), mist = fogFixed ?? fogAt(c.clock.hours, held), jump = now < 0 || c.params.has('t') || c.params.has('view');
+      const held = STATES[state] ?? fixed, want = held ?? Math.max(roadsWet(), wetAt(c.clock.hours)), mist = fogFixed ?? fogAt(c.clock.hours, held), jump = now < 0 || c.params.has('t') || c.params.has('view');
       now = jump ? want : now + THREE.MathUtils.clamp(want - now, -dt * 0.4, dt * 0.4);
       fog = jump ? mist : fog + THREE.MathUtils.clamp(mist - fog, -dt * 0.15, dt * 0.15);
       lookUniforms.lookWet.value = now; lookUniforms.lookFog.value = fog;

@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { atOnce, inSteps } from './baked.js';
 import { ChunkedBatch } from './chunks.js';
 import { leafy } from './foliage.js';
+import { snowy } from './snow.js';
 
 /** 0..1, the same for the same place: how light the plants are there, so that no hedge is one flat tone. (A lawn has its patches from lawnAt.) */
 const patchy = (x, z) => { const q = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return q - Math.floor(q); };
@@ -57,7 +58,7 @@ export async function createPlanting(ctx, file = 'planting-far.bin') {
     }
   } catch (err) { console.warn('[planting] unreadable, drawing without it:', err); }
   if (!parts?.length) { console.info(`[planting] no public/models/${file}: npm run streets`); return null; }
-  const batch = await ChunkedBatch.make(parts, leafy(new THREE.MeshLambertMaterial({ vertexColors: true }), { mulch: true, bright: LAWN, lawn: true, cards: true }), 'planting', { small: true });
+  const batch = await ChunkedBatch.make(parts, snowy(leafy(new THREE.MeshLambertMaterial({ vertexColors: true }), { mulch: true, bright: LAWN, lawn: true, cards: true }), 'green'), 'planting', { small: true });
   batch.castShadow = false; batch.receiveShadow = true;
   ctx.scene.add(batch);
   ctx.culling?.manage?.(batch);

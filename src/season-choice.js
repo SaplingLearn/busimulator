@@ -2,6 +2,7 @@
 // page, for the trees are grown for it while the game loads: another season loads the campus again, where one stands and at the same hour.
 //
 //   seasonNow(params)                       src/trees/season.js: what everything that depends on it asks
+//   nowInYear()                             { cold, lawns, seats }: how people dress and sit (src/character.js, src/people-sim.js)
 //   pickSeason({ params, choice, date })    pure: ?season= first, then what is chosen
 //   seasonRow({ params, now }).show()       the row in Settings (src/menu.js); now() says where the player is and what is chosen in the menu
 //
@@ -14,6 +15,8 @@ export const CHOICES = ['calendar', 'summer', 'autumn', 'winter', 'spring'];
 /** What holds until somebody chooses. The one line to change for a campus that goes with the calendar from the start. */
 export const DEFAULT_CHOICE = 'summer';
 const KEY = 'campus-season', PLAIN = ['view', 't', 'bench', 'debug'];
+/** What else changes with it. cold: how many of the people wear something warm, a share, and over 1 it is freezing: coats (randomLook in src/character.js); lawns: how many of those who would sit on the grass do; seats: the same for benches. Summer is what it always was. */
+export const TIMES_OF_YEAR = { spring: { cold: 0.5, lawns: 1, seats: 1 }, summer: { cold: 0.45, lawns: 1, seats: 1 }, autumn: { cold: 0.7, lawns: 0.3, seats: 1 }, winter: { cold: 2, lawns: 0, seats: 0.35 } };
 /** From which day on it is what, in Boston, as month * 100 + day: when it looks like that, not the astronomers' dates. Before the first of them: winter. */
 const FROM = [[321, 'spring'], [521, 'summer'], [926, 'autumn'], [1201, 'winter']];
 
@@ -38,6 +41,10 @@ export function seasonNow(params) {
   return pickSeason({ params: p, choice: chosen ??= pickSeason({ choice: readChoice() }) });
 }
 
+let year = null;
+/** The line of TIMES_OF_YEAR for this page. */
+export const nowInYear = () => (year ??= TIMES_OF_YEAR[seasonNow()]);
+
 /** The address to load the campus with once more: without a season in it, for that would win; before one plays also with the stop and the time of day, where the menu says another than at first. */
 export function addressFor(href, { playing = true, stop = null, time = null } = {}, first = {}) {
   const url = new URL(href), q = url.searchParams; q.delete('season');
@@ -57,9 +64,8 @@ const SAY = { summer: 'Everything green, people on the lawns.', autumn: 'Leaves 
  */
 export function seasonRow({ params, now, date = new Date() }) {
   const make = (tag, more = {}, ...inside) => { const e = Object.assign(document.createElement(tag), more); e.append(...inside); return e; };
-  const has = seasonNow(params), pick = make('div', { className: 'pick' }), note = make('p', { className: 'note' }), go = make('button', { type: 'button', className: 'go', hidden: true });
+  const has = seasonNow(params), pick = make('div', { className: 'pick' }), note = make('p', { className: 'note', ariaLive: 'polite' }), go = make('button', { type: 'button', className: 'go', hidden: true });
   const start = givenSeason(params) ?? readChoice(), first = now(); let choice = start;
-  note.setAttribute('aria-live', 'polite');
   function show() {
     const s = choice === 'calendar' ? seasonOf(date) : choice, other = s !== has;
     note.textContent = `${choice === 'calendar' ? `It is ${s} now. ` : ''}${SAY[s]}${other ? ` The campus has to load again for it${now().playing ? '; you stay where you are' : ''}.` : ''}`;
@@ -67,7 +73,7 @@ export function seasonRow({ params, now, date = new Date() }) {
   }
   for (const c of CHOICES) {
     const input = make('input', { type: 'radio', name: 'season', value: c, checked: c === start });
-    input.onchange = () => { choice = c; keepChoice(c); show(); };
+    input.onchange = () => { choice = c; keepChoice(c); show(); if (!go.hidden) go.scrollIntoView?.({ block: 'nearest' }); }; // (in a low window it would come below what one sees)
     pick.append(make('label', {}, input, make('span', { textContent: NAMES[c] })));
   }
   go.onclick = () => {
@@ -76,7 +82,6 @@ export function seasonRow({ params, now, date = new Date() }) {
     if (!at.playing || !comeBack(at.player, true, { hours: at.clock?.hours })) location.reload();
   };
   show();
-  const row = make('fieldset', { id: 'menu-season', className: 'group' }, make('legend', { textContent: 'Season' }), pick, note, go);
-  document.getElementById('menu-graphics')?.closest('.group')?.after(row);
-  return { row, show };
+  document.getElementById('menu-season').append(pick, note, go);
+  return { show };
 }

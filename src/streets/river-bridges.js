@@ -25,6 +25,7 @@ import { createSkyline } from './skyline.js';
 import { createWaterLife } from './water-life.js';
 import { lookUniforms } from '../look.js';
 import { LIGHTS, MASK_ORDER, WATER_Y, createRiver, bindWaterSky, rowingBoat, waterMaterial } from './river.js';
+import { snowy } from '../snow.js';
 
 export { markDecks, markSteps };
 
@@ -69,7 +70,7 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
   const plan = yield* planSteps({ data, river, surface, collision, net, keep: true });
   if (!plan) return { decks: null, bindSky() {}, attach() {}, update() {}, stats: () => 'river: the map data moved, nothing raised' };
   const { decks, water, counts } = plan;
-  const batch = batchLook(ChunkedBatch.thaw(plan.drawn, structureMaterial())), nets = plan.woven && netsLook(ChunkedBatch.thaw(plan.woven, netsMaterial()));
+  const batch = batchLook(ChunkedBatch.thaw(plan.drawn, snowy(structureMaterial(), 'bridges'))), nets = plan.woven && netsLook(ChunkedBatch.thaw(plan.woven, netsMaterial()));
   plan.drawn = plan.woven = null; // the plan stays, these 54 MB need not
   // the river's openings go into the railway cut's mask (src/transit.js), which so comes before the low ground
   // (src/ground.js has the order): one draw call for both, always drawn (a few hundred triangles and no colour)

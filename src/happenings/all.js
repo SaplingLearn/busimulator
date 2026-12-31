@@ -36,3 +36,11 @@ export const EVENTS = [
   couch,
   seal,
 ];
+
+const by = new Map();
+/** The same list for a season: what does not go on then (`seasons` of an event) never opens, so that nobody is sent there and nothing is set up.
+ *  It stays in the list, with `usual`, the hours it keeps else: the passport goes on naming it, and its mark waits for another season. */
+export function eventsOf(season) {
+  if (!by.has(season)) by.set(season, EVENTS.map((e) => (!e.seasons || e.seasons.includes(season) ? e : { ...e, open: () => false, usual: e.open })));
+  return by.get(season);
+}

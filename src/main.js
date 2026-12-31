@@ -33,7 +33,8 @@ import { createPassportBook } from './passport-book.js';
 import { createOverview } from './overview.js';
 import { createTouch } from './touch.js';
 import { createFirstSteps } from './first-steps.js';
-import { EVENTS } from './happenings/all.js';
+import { eventsOf } from './happenings/all.js';
+import { seasonNow } from './season-choice.js';
 import { ERRANDS } from './errands/all.js';
 import { ENCOUNTERS } from './encounters/all.js';
 import { FIRSTS, createFirsts } from './passport-firsts.js';
@@ -119,6 +120,7 @@ mark('script');
 const canvas = document.getElementById('view');
 const statsEl = document.getElementById('stats');
 const params = new URLSearchParams(location.search);
+const EVENTS = eventsOf(seasonNow(params)); // what is closed in this season never opens
 // The screen that is up until everything is there (src/loading.js). First of all: it counts what is fetched, and its
 // listener for keys comes before everybody else's. A picture, a measurement or a debug view needs no click.
 const unasked = ['view', 't', 'bench', 'debug'].some((k) => params.has(k));

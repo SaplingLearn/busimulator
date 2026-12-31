@@ -222,9 +222,10 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
 
   const SEAT_KIND = (k) => k === SPOT.bench || k === SPOT.sit || k === SPOT.table, seatN = [], restN = []; // the seats round the player; with the places on the lawns
   /** The share of the seats that is taken: about noon more than at breakfast, few at night. */
-  const seatShare = () => (0.06 + 0.42 * busy * (1 - 0.8 * night)) * share;
+  const { lawns = 1, seats = 1 } = options, onLawns = (h) => lawns * lawnFactor(h); // (the season: src/season-choice.js)
+  const seatShare = () => (0.06 + 0.42 * busy * (1 - 0.8 * night)) * share * seats;
   /** At the full share: how likely somebody sits or stands at spot s (not at a stop), how many groups talk on a plaza. */
-  const usualAt = (s) => { const k = spots.kind[s]; return k === SPOT.grass ? lawnFactor(hours) : SEAT_KIND(k) ? seatShare() / share : spots.hot[s] >= 0 && hot[spots.hot[s]].kind === 'dorm' ? 0.3 + 0.25 * night : 0.08 + 0.7 * busy * (1 - night * 0.6); };
+  const usualAt = (s) => { const k = spots.kind[s]; return k === SPOT.grass ? onLawns(hours) : SEAT_KIND(k) ? seatShare() / share : spots.hot[s] >= 0 && hot[spots.hot[s]].kind === 'dorm' ? 0.3 + 0.25 * night : 0.08 + 0.7 * busy * (1 - night * 0.6); };
   const usualGroups = () => (1 + 4 * busy) * (1 - 0.7 * night);
   const atStop = (k) => k === SPOT.platform || k === SPOT.bus, GROUP = 2.6; // people in a group on average (spawnStandingGroup)
   let resting = 0; // so many sit and stand round the focus at the full share, those at the stops left out
@@ -247,7 +248,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     hotSum = 0;
     for (let k = 0; k < hot.length; k++) {
       const h = hot[k], d = hyp(h.x - fx, h.z - fz);
-      hotW[k] = d < R - 10 && h.nodes.length ? (h.day * (1 - night) + h.night * night) * (h.kind === 'lawn' ? lawnFactor(hours) / 0.5 : 1) : 0;
+      hotW[k] = d < R - 10 && h.nodes.length ? (h.day * (1 - night) + h.night * night) * (h.kind === 'lawn' ? onLawns(hours) / 0.5 : 1) : 0;
       if (h.kind === 'platform' || h.kind === 'bus') hotW[k] /= share; // of fewer people more go to the stops
       hotSum += hotW[k];
     }

@@ -5,13 +5,15 @@
 //   const sky = await loadOpenSky();     once for all who ask; null (and a line in the console) without the file
 //   sky.at(x, z)                         metres above the street's level (the world's 0) of the highest thing there, in halves; 0: open sky
 //   sky.intoDecks()                      the same for the shaders: into the blue of lookUniforms.lookDeck, which grows from RG to
-//                                        RGBA. No sampler more. Again and again does no harm; before bakeDecks() it does nothing
+//                                        RGBA. No sampler more. Again and again does no harm; before bakeDecks() it does nothing.
+//                                        With a list of [x, z, r]: circles that are 0 in alpha, 1 elsewhere (ways dug through the snow)
 //   SHUT_GLSL                            float skyShut(vec3 p): 0 under the open sky .. 1 under a roof, p in the world. It wants
-//                                        lookDeck and lookAt() of src/look.js, which every Lambert shader has
+//                                        lookDeck and lookAt() of src/look.js, which every Lambert shader has. The ground itself is a
+//                                        roof too, for what lies under the streets: the turnpike's cutting counts as shut
 //
 // A square metre counts as covered when half of it is, a texel of 2 m when two of its four are: so an edge is on average where it is.
 import * as THREE from 'three';
-import { lookUniforms } from './look.js';
+import { DECK_LOW, lookUniforms } from './look.js';
 import { decodePack, unpacked } from './pack.js';
 
 export const OPEN_SKY_PATH = 'data/open-sky.bin';
@@ -32,11 +34,17 @@ export function openSky(meta, top) {
     }
     return out;
   }
-  function intoDecks() {
+  function intoDecks(ways = []) {
     const t = lookUniforms.lookDeck.value, { data, width: W, height: H } = t.image;
     if (W < 2 || t.format === THREE.RGBAFormat && t.userData.sky) return false;
     const blue = halved(W, H), px = new Uint8Array(W * H * 4);
     for (let i = 0; i < W * H; i++) { px[i * 4] = data[i * 2]; px[i * 4 + 1] = data[i * 2 + 1]; px[i * 4 + 2] = blue[i]; px[i * 4 + 3] = 255; }
+    for (const [x, z, r] of ways) { // from 0 inside to 255 a metre beyond
+      const c0 = (x - minX) / cell / 2 - 0.5, r0 = (z - minZ) / cell / 2 - 0.5, n = (r + 1) / cell / 2;
+      for (let b = Math.max(0, Math.ceil(r0 - n)); b <= Math.min(H - 1, r0 + n); b++) for (let a = Math.max(0, Math.ceil(c0 - n)); a <= Math.min(W - 1, c0 + n); a++) {
+        const i = (b * W + a) * 4 + 3; px[i] = Math.min(px[i], 255 * Math.max(0, (Math.hypot(a - c0, b - r0) * cell * 2 - r + 1) / 2));
+      }
+    }
     t.dispose(); // (a texture on the card keeps its format for good)
     t.image = { data: px, width: W, height: H }; t.format = THREE.RGBAFormat; t.userData.sky = true; t.needsUpdate = true;
     return true;
@@ -58,11 +66,12 @@ export function loadOpenSky() {
 // Heights must not be mixed between two texels (halfway up to a tower would be a roof over the lawn before it): what is
 // mixed is the answer. Four reads without a filter, of a texture that is bound anyway.
 export const SHUT_GLSL = /* glsl */ `
+float skyTop(vec4 deck) { return deck.b > 0.0 ? deck.b * ${(255 * STEP).toFixed(1)} : deck.g * -${DECK_LOW.toFixed(1)}; }
 float skyShut(vec3 p) {
   ivec2 last = textureSize(lookDeck, 0) - 1;
   vec2 q = lookAt(p.xz) * vec2(last + 1) - 0.5, f = fract(q); ivec2 i = ivec2(floor(q));
-  #define SKY_TOP(x, y) texelFetch(lookDeck, clamp(i + ivec2(x, y), ivec2(0), last), 0).b
-  vec4 over = smoothstep(1.4, 2.2, vec4(SKY_TOP(0, 0), SKY_TOP(1, 0), SKY_TOP(0, 1), SKY_TOP(1, 1)) * ${(255 * STEP).toFixed(1)} - p.y);
+  #define SKY_TOP(x, y) skyTop(texelFetch(lookDeck, clamp(i + ivec2(x, y), ivec2(0), last), 0))
+  vec4 over = smoothstep(1.4, 2.2, vec4(SKY_TOP(0, 0), SKY_TOP(1, 0), SKY_TOP(0, 1), SKY_TOP(1, 1)) - p.y);
   #undef SKY_TOP
   vec2 s = mix(over.xz, over.yw, f.x);
   return mix(s.x, s.y, f.y);

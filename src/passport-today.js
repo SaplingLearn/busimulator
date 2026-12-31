@@ -87,7 +87,7 @@ export function goalsFor({ day, hours, wet = 0, x = 0, z = 0, events, places, ha
 export function goalOf(id, { events, places, day = 0 }) {
   const i = id.indexOf('/'), kind = id.slice(0, i), name = id.slice(i + 1);
   if (i < 0) return WAYS[id] ? { id, kind: 'way', text: WAYS[id].text, hint: WAYS[id].hint } : null;
-  if (kind === 'event') { const e = events.find((q) => q.id === name), l = e && spans(e, day); return e ? { id, kind, text: `Be there: ${e.title}`, hint: l.length ? l.map(([a, b]) => `${clockOf(a)} to ${clockOf(b)}`).join(' and ') : '', x: e.at.x, z: e.at.z } : null; }
+  if (kind === 'event') { const e = events.find((q) => q.id === name), l = e && spans(e, day); return e && !e.usual ? { id, kind, text: `Be there: ${e.title}`, hint: l.length ? l.map(([a, b]) => `${clockOf(a)} to ${clockOf(b)}`).join(' and ') : '', x: e.at.x, z: e.at.z } : null; }
   const p = places.find((q) => q.id === name); return p && kind === 'place' ? { id, kind, text: `Go and see: ${p.name.replace(/^The /, 'the ')}`, hint: p.hours ? `${p.hint} From ${clockOf(p.hours[0])}.` : p.hint, x: p.x, z: p.z } : null;
 }
 

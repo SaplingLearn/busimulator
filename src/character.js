@@ -36,6 +36,7 @@
 import * as THREE from 'three';
 import { SKY_GLSL, skyUniforms } from './look.js';
 import { FEET, FOUND, POSE } from './poses.js';
+import { nowInYear } from './season-choice.js';
 import { HEAD_C, HEAD_R, headPoint, buildHead } from './character-head.js';
 import { PAINT_PARS, PAINT_MAIN, GLOW, GLOW_ROOM, TOPS, BOTTOMS, STYLE } from './character-paint.js';
 
@@ -1186,7 +1187,7 @@ function notSkin(color, skin, other) {
  * nothing carried in the hands, no tote or shoulder bag). All the mixes below are ESTIMATES (the
  * survey says nothing about what people wear); plain colours, no prints, no lettering, no logos.
  */
-export function randomLook(seed = 1, { season = 0.45, rider = false } = {}) {
+export function randomLook(seed = 1, { season = nowInYear().cold, rider = false } = {}) {
   const r = typeof seed === 'function' ? seed : makeRng(seed);
   const fem = r() < 0.5;
   const look = { name: 'random' };
@@ -1211,7 +1212,7 @@ export function randomLook(seed = 1, { season = 0.45, rider = false } = {}) {
   const hw = r();
   if (fem && hw < 0.09) { look.headwear = { kind: 'hijab', color: pick(r, TOP_COLORS) }; look.hair.style = 'none'; }
   else if (hw < 0.2) look.headwear = { kind: 'cap', color: pick(r, TOP_COLORS) };
-  else if (winter && hw < 0.36) look.headwear = { kind: 'beanie', color: pick(r, TOP_COLORS), pompom: r() < 0.3 };
+  else if (winter && hw < (season > 1 ? 0.6 : 0.36)) look.headwear = { kind: 'beanie', color: pick(r, TOP_COLORS), pompom: r() < 0.3 };
   else if (!winter && hw < 0.25) look.headwear = { kind: 'bucket', color: pick(r, [CLOTH.cream, CLOTH.beige, CLOTH.khaki, CLOTH.black, CLOTH.olive, CLOTH.navy, CLOTH.sage]) };
   if (look.headwear?.kind === 'cap' && look.hair.style === 'curly') look.hair.style = 'short';
   if (look.headwear && look.headwear.kind !== 'hijab' && (look.hair.style === 'afro' || look.hair.style === 'bob')) look.hair.style = look.hair.style === 'afro' ? 'curly' : 'long';
@@ -1221,7 +1222,7 @@ export function randomLook(seed = 1, { season = 0.45, rider = false } = {}) {
     if (look.hair.style === 'bob') look.hair.style = 'long';
   }
 
-  const tops = winter
+  const tops = season > 1 ? ['coat', 'coat', 'coat', 'coat', 'puffer', 'puffer', 'puffer', 'jacket', 'jacket', 'vest', 'hoodie'] : winter
     ? ['hoodie', 'hoodie', 'jacket', 'puffer', 'vest', 'sweater', 'sweater', 'shirt', 'flannel', 'coat', 'coat', 'cardigan', 'longsleeve', 'blazer']
     : ['tshirt', 'tshirt', 'tshirt', 'tshirt', 'longsleeve', 'raglan', 'polo', 'hoodie', 'shirt', 'sweater', 'jacket', 'flannel', fem ? 'tank' : 'tshirt', fem ? 'cardigan' : 'polo'];
   const topColor = pick(r, TOP_COLORS);

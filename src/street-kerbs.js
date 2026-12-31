@@ -21,6 +21,7 @@ import { sinkPoly } from './land.js';
 import { KERB_GLSL, KERB_PARS, RELIEF_GLSL } from './street-surface.js';
 import { trackRuns } from './ground-paving.js';
 import { onBrick } from './questrom-walks.js';
+import { snowy } from './snow.js';
 
 export const STREET_COLORS = {
   granite: 0xbcbdbb,
@@ -228,7 +229,7 @@ export function streetMaterial() {
     sh.fragmentShader = swap(sh.fragmentShader, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${RELIEF_GLSL}`);
   };
   m.customProgramCacheKey = () => 'streets';
-  return m;
+  return snowy(m, 'kerbs');
 }
 
 /** The batch alone, for the first picture. made() -> { surface, roadnet }: only asked for when nothing is baked. */

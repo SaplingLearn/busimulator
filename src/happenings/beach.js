@@ -22,7 +22,7 @@ const seat = (right, ahead, pose, seed, face = 0) => { const c = Math.cos(PIC.h)
 
 export default {
   id: 'beach', title: 'An afternoon on the lawn', at: { x: 116, z: -138, r: 25 },
-  open: (hours) => hours >= 11 && hours < 18.25,
+  open: (hours) => hours >= 11 && hours < 18.25, seasons: ['spring', 'summer', 'autumn'],
   way: [[92, -133], [76.5, -128]],
   keep: [{ x: 99, z: -134.5, r: 9 }, { x: 115.5, z: -133.3, r: 3 }, { x: 125.6, z: -138.5, r: 2 }, { x: 135.4, z: -135.4, r: 4.2 }],
   pictures: { wake: sign(150, 110, '#f4f1e8', [['WAKE ME', 0.42, 0.24], ['AT FOUR', 0.74, 0.24, '#a8322d'], ['OR IN MAY', 0.93, 0.1]], { shaky: 1 }) },
