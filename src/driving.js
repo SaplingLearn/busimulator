@@ -34,6 +34,7 @@ export const DRIVE = {
   boom: 7.2, eye: 1.5,           // m: the camera
   follow: 1.0, wait: 0.9,        // 1/s it swings behind the car; s after the player last turned it
   rescue: 1.1,                   // s that E is held: back onto the street
+  look: 0.7, patience: 3,         // getting out: so far through (1 seated, 0 out) he looks who comes, and waits so many s at most
   enter: 1.3, exit: 1.15, across: 0.45, // s: in through the driver's door, out; so much more through the other one
   walk: 2.7, jog: 4.2, most: 8.5, // m/s round the car to the door, when it is far, and m that is at most
   open: 1.15, narrow: 0.5,       // rad: a door opens so far, where there is room; with less than the second he takes the other one
@@ -356,6 +357,8 @@ export function createDriving(ctx, { traffic, people = null }) {
     // in, or out
     if (P.eyes && P.lookIdle > 0.3) { P.lookYaw += wrap(mine.h - P.lookYaw) * damp(4, dt); P.lookPitch += (EYES_DOWN - P.lookPitch) * damp(4, dt); }
     const was = enter.u, more = enter.side > 0 ? DRIVE.across : 0; inside();
+    // something drives by just where he would step out: he waits in the open door till it is past
+    if (stage === LEAVES && was <= DRIVE.look && was > DRIVE.look - 0.1 && waited < DRIVE.patience && !free(enter.wx, enter.wz, enter.wx, enter.wz)) { waited += dt; return; }
     enter.u = stage === ENTERS ? Math.min(1, was + dt * fast / (DRIVE.enter + more)) : Math.max(0, was - dt * fast / (DRIVE.exit + more));
     const wide = doorAt(enter.u, enter.side); enter.open = wide * enter.most; mine[enter.side < 0 ? 'openL' : 'openR'] = enter.open;
     if (wide > 0 && !ajar) { ajar = true; api.opened++; } else if (wide === 0 && ajar) { ajar = false; api.shut++; }
@@ -396,7 +399,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   function getOut() {
     wantOut = false;
     if (places?.railSlack && onRails()) return say(HINT_RAILS);
-    if (doorway(LEFT) || doorway(RIGHT)) { stage = LEAVES; hurried = false; enter.u = 1; mine.runs = false; mine.lights = 0; mine.v = 0; api.gas = api.brake = 0; return; }
+    if (doorway(LEFT) || doorway(RIGHT)) { stage = LEAVES; hurried = false; waited = 0; enter.u = 1; mine.runs = false; mine.lights = 0; mine.v = 0; api.gas = api.brake = 0; return; }
     if (!findDoor()) return say(HINT_FULL);
     const { x, z } = door, h = mine.h, y = ground(x, z, mine.y); leave(); P.pos.set(x, y, z); P.yaw = h;
   }
