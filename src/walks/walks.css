@@ -1,0 +1,18 @@
+/* The walks (src/walks/): the line on the picture, in the place and the look of the errand's (#errand in play.html), and the list in the view from above, in the look of its card (src/overview.css). */
+#walk { position: fixed; top: 12px; left: 12px; z-index: 1; display: flex; align-items: center; gap: .7em; max-width: min(calc(100vw - 24px), 34em); padding: .55em 1.2em; box-sizing: border-box; font: 500 var(--ui-em)/1.35 var(--ui-font); color: var(--ui-ink); background: var(--ui-sheet); border-radius: var(--ui-round); pointer-events: none; }
+#walk[hidden], #walk [hidden] { display: none; } #stats:not([hidden]) ~ #walk { top: auto; bottom: 12px; }
+#walk i { flex: none; width: .8em; height: 1em; background: var(--ui-leaf); clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); }
+#walk b { flex: none; min-width: 2.6em; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+body:has(:is(#loading, #overview, #passport, #photo):not([hidden])) #walk { display: none; }
+body.touch #walk { left: max(12px, env(safe-area-inset-left)); max-width: calc(100vw - 13em); }
+
+#overview .walks-button { position: absolute; z-index: 1; left: 12px; bottom: var(--foot, 44px); min-height: 44px; padding: .45em 1.2em; font-weight: 700; background: var(--ui-sheet); border-radius: 22px; }
+#overview .walks-button:is(:hover, [aria-expanded="true"]) { background: rgba(var(--ui-dark), .94); } #overview.flies .walks-button { opacity: 0; visibility: hidden; }
+#overview .card.walks { z-index: 4; display: flex; flex-direction: column; max-height: calc(100vh - 24px - var(--foot, 44px) - 3.4em); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; } #overview .card.walks[hidden] { display: none; }
+#overview .card.walks ul { display: grid; gap: .5em; margin: .3em 0 0; padding: 0; list-style: none; }
+#overview .card.walks li button { display: grid; width: 100%; padding: .7em 1.2em .75em; text-align: left; background: var(--ui-soft); border-radius: 1.3em; } #overview .card.walks li button:hover { background: rgba(255, 255, 255, .32); }
+#overview .card.walks li :is(b, span) { font-weight: 500; } #overview .card.walks li b { font-weight: 700; font-size: 1.1em; } #overview .card.walks li .line { color: var(--ui-quiet); } #overview .card.walks li .on span:not(.line) { color: var(--ui-leaf); }
+#overview .walk { --mark: var(--ui-leaf); } #overview .walk:not(.dot) i { width: auto; height: auto; border: 0; border-radius: 0; font-style: normal; color: var(--mark); } #overview .walk.dot i { overflow: hidden; font-size: 0; }
+@media (max-width: 700px) { #overview .card.walks { max-height: calc(100vh - 12px - var(--foot, 44px) - 6.6em); } #overview:has(.card.walks:not([hidden])) .tell { display: none; } #overview .card.walks .line { display: none; } #overview .card.walks li button { padding: .55em 1.1em .6em; } }
+@media (max-height: 560px) { #overview:has(.card.walks:not([hidden])) .zoom { display: none; } #overview .card.walks .line { display: none; } #overview .card.walks li button { padding: .5em 1.1em .55em; } #overview .card.walks ul { gap: .35em; } } /* a phone on its side: the list in one look */
+@media (pointer: coarse) { #overview .card.walks .do button { min-height: 44px; } #overview .card.walks .shut { top: .35em; right: .35em; width: 44px; height: 44px; } }

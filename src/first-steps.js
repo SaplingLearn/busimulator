@@ -144,7 +144,7 @@ export function createFirstSteps({ ctx, systems = {}, today = null, touch = null
     const { x, y, z } = p.position; let least = Infinity; bike = null;
     if (!steps.has('bike')) for (const b of p.bikes?.list ?? []) { const d = (b.x - x) ** 2 + (b.z - z) ** 2; if (d < least && !(Math.abs(b.y - y) > 3)) { least = d; bike = b; } }
     const goals = today?.goals ?? [], isDone = (id) => !!ctx.passport?.has('errand', id);
-    thing = nearThing({ x, z, hours: ctx.clock.hours, day: ctx.clock.day, isDone, goals, places: ctx.passport?.places, has: (id) => ctx.passport.has('place', id), only: steps.at === 'next' ? thing?.what : null });
+    thing = systems.walks?.now ? null : nearThing({ x, z, hours: ctx.clock.hours, day: ctx.clock.day, isDone, goals, places: ctx.passport?.places, has: (id) => ctx.passport.has('place', id), only: steps.at === 'next' ? thing?.what : null });
     see.goals = 0; for (const g of goals) if (!g.done) see.goals++; see.day = today?.day ?? NaN;
   }
   const flat = (q, p) => (q ? Math.hypot(q.x - p.position.x, q.z - p.position.z) : Infinity);

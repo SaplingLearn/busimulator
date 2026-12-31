@@ -32,6 +32,7 @@ import { createPassport } from './passport.js';
 import { createPassportBook } from './passport-book.js';
 import { createOverview } from './overview.js';
 import { createPhotoMode } from './photo-mode.js';
+import { createWalks } from './walks/index.js';
 import { createTouch } from './touch.js';
 import { createFirstSteps } from './first-steps.js';
 import { createGestures, GESTURES } from './gestures.js';
@@ -319,6 +320,7 @@ const photo = ctx.photo = unasked ? null : createPhotoMode({ ctx, systems, passp
 const menuScreen = document.getElementById('loading');
 // played with fingers: a stick, a view to drag, buttons for what the hints offer
 const touch = unasked ? null : createTouch({ player, canvas, shut: () => !playing || !menuScreen.hidden || overview.isOpen || book.isOpen || photo.isOpen });
+if (!unasked) overview.addWalks(systems.walks = createWalks({ ctx, systems, overview, shut: () => !playing || !menuScreen.hidden || overview.isOpen || overview.flight > 0 || book.isOpen || photo.isOpen })); // walks with a name, chosen in the view from above
 const steps = unasked ? null : createFirstSteps({ ctx, systems, today, touch, shut: () => !menuScreen.hidden || overview.isOpen || book.isOpen || photo.isOpen }); // one line at a time for who is new
 if (!unasked) systems.gestures = createGestures(ctx, { systems, ready: () => playing && menuScreen.hidden && !overview.isOpen && !book.isOpen && !photo.isOpen, up: () => book.isOpen, row: createGestureRow({ list: GESTURES, side: touch.side, fingers: () => touch.on }) }); // keys 1 to 6 and G: wave, clap, cheer, point, phone, sit
 
@@ -633,6 +635,7 @@ function tick(now) {
   ctx.driving?.frame(dt);
   if (playing) steps?.update(dt);
   overview?.update(dt); // lifts the camera out of the player's back
+  systems.walks?.update(dt); // the walk that is under way: four looks a second, else nothing
   photo?.update(dt); // the same for pictures: lens, zoom, and the size of a shot (before the insides: they copy the lens)
   systems.interiors?.update(dt); // doors, and the camera's part of the picture when it is indoors
   book?.update(dt, camera); // (its view: he stands beside the words, and turns round where clothes are tried on; after the insides, which make the lens whole again)
