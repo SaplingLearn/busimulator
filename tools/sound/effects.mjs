@@ -226,4 +226,12 @@ once('errand_take', 1, () => mix(1.3, [felt(N.A4, 0.2)], [felt(N.D5, 0.24), 0.15
 once('errand_step', 1, () => mix(0.9, [felt(N.D5, 0.16)], [felt(N.A4, 0.16), 0, 0.3]), 0.5);
 once('errand_done', 1, () => mix(2, ...[[N.F4, 0], [N.A4, 0.14], [N.C5, 0.28], [N.F5, 0.44]].map(([f, at], i) => [felt(f, 0.3), at, 1 - i * 0.08]), [felt(N.F3, 0.4), 0.44, 0.5]), 0.6);
 once('sit', 2, (r) => mix(0.4, [low(step(r, { thump: 0.7, f: 80, hiss: 0.5, hf: 600, hd: 0.05 }), 900)], [shape(band(pink(0.3, r), 1500, 0.7), gate(0.3, 0.06, 0.2)), 0, 0.25]));
+
+// (Last in the file: the seeds go by the order, and the others keep theirs.) A light shower: a soft bed without hiss, and over it single drops, near and far, on stone, leaves and puddles; each at a moment and a note of its own.
+on('rain', ring(13, (put) => {
+  const r = R(), bed = loop(13, (s) => mix(s, [low(high(pink(s, r), 380, 0.6), wander(s, r, 2300, 3300, 1.7), 0.5), 0, 0.62], [band(brown(s, r), 210, 0.6), 0, 0.12]), 1.2); put(0, bed);
+  for (let i = 0; i < 620; i++) { const l = 0.03 + 0.03 * r(), f = 900 + 2300 * r() ** 1.5, g = 0.02 + 0.13 * r() ** 4; put(r() * 13, shape(tone(l, (t) => f * (1 + 5 * t)), gate(l, 0.002, l * 0.8)), g); } // into water: it rises a little
+  for (let i = 0; i < 520; i++) put(r() * 13, shape(band(pink(0.02, r), 1500 + 1900 * r(), 0.9), hit(0.001, 0.0035)), 0.06 + 0.3 * r() ** 3); // on stone and leaves
+}), 0.085);
+
 export const EFFECTS = E;

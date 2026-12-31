@@ -14,8 +14,9 @@ import { HUMAN, createFunny, gibberish, moodOf, seedOf, voiceOf } from './sound-
 import { HORNS, createHonking, hornOf } from './horns.js';
 import { createSoundGround } from './sound-ground.js';
 import { listen } from './sound-cue.js';
-import { DOORS, ERRAND, EVERY, FULL, HAPPENING, MACHINES, STAMP, TYRES, WHEELS, WORDS, birdsEvery, createGearbox, breeze, createWind, doorOf, doppler, dullAt, floorOf, freewheel, gap, loudness, slide, motorAt, near, pause, roomOf, rush, rushRate, smooth, strideOf, talkEvery, vehicle, windy } from './sound-rules.js';
+import { DOORS, ERRAND, EVERY, FULL, HAPPENING, MACHINES, STAMP, TYRES, WHEELS, WORDS, birdsEvery, createGearbox, breeze, createWind, doorOf, doppler, dullAt, floorOf, freewheel, gap, loudness, slide, motorAt, near, pause, roomOf, rush, rushRate, shower, smooth, strideOf, talkEvery, vehicle, windy } from './sound-rules.js';
 import { DRIVEN, KIND } from './obstacles.js';
+import { isCovered } from './fall.js';
 import { createFrame, frameAt } from './tram-car.js';
 import { fountainAt } from './com-plaza.js';
 import { drop } from './happenings/eggdrop.js';
@@ -240,12 +241,13 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   }
 
   // ---- outdoors: wind, leaves, water, birds, crickets, signals ----------------------------------------------------------------------------------------------
-  const river = { x: 0, z: 0, d: Infinity }, spring = fountainAt(-1.4, 4.4); let leaves = 0, over = false, slow = 0, birdAt = 3, tickAt = 0, sign = null, doorAjar = 0;
+  const river = { x: 0, z: 0, d: Infinity }, drip = { gain: 0, dull: 0 }, spring = fountainAt(-1.4, 4.4); let leaves = 0, over = false, slow = 0, birdAt = 3, tickAt = 0, sign = null, doorAjar = 0;
   function outdoors(up) {
     const { blow, tone } = wind, day = clock.night;
     if (--slow <= 0 && earth) { slow = 7; leaves = season === 'winter' ? 0 : earth.leaves(px, pz); earth.river(px, pz, river); over = river.d < 160 && earth.overWater(px, pz); sign = null; let d = 15 * 15; if (!inside && !flew) for (const h of ctx.signals?.pedHeads ?? []) { const q = (h.x - px) ** 2 + (h.z - pz) ** 2; if (q < d) { d = q; sign = h; } } }
     const w = breeze(blow, flew ? 0 : Math.max(0, py - 1), over && !flew ? 1 : 0, 1 - smooth(12, 50, river.d)), low = inside ? 0.05 + 0.3 * doorAjar : systems.ride?.on ? 0.12 : player.car ? 0.4 : 1;
     E.want('wind', 'air', w * low, 0.95 + 0.12 * tone, 0, inside ? 500 : 2600 + 1400 * tone);
+    if (ctx.weather?.falling > 0 && !ctx.weather.snows) { const s = shower(ctx.weather.falling, inside ? 'room' : systems.ride?.on ? 'tram' : player.car ? 'car' : !flew && isCovered(px, py + 1.7, pz) ? 'roof' : 'open', doorAjar, up, drip); E.want('rain', 'rain', s.gain, 1, 0, s.dull); }
     if (leaves > 0 && up < 25) E.want('leaves', 'leaves', leaves * 0.09 * blow * low * (1 - up / 25), 1 + 0.12 * tone, 0.3 * tone, inside ? 700 : 12000);
     if (river.d < 45 || over) goes('river', 'river', over ? px : river.x, over ? pz : river.z, 0.4 * (1 - smooth(20, 70, up)), 7, 45); goes('fountain', 'fountain', spring[0], spring[1], 0.7 * (1 - smooth(10, 40, up)), 4, 38);
     if (season !== 'winter' && day > 0.5) E.want('crickets', 'crickets', (0.04 + 0.1 * leaves) * smooth(0.5, 1, day) * (1 - smooth(15, 60, up)) * low, 1, 0.3, inside ? 900 : 15000);
