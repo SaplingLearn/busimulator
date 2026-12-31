@@ -13411,7 +13411,7 @@ SPECIAL = {
     "way/1007090941": dict(bands=(B_LIME_STRIP, B_LIME_GROUND, 2.6), top_band=B_LIME),
     "way/485223500": dict(style="limestone", bands=(B_LIME_STRIP, B_LOBBY, 2.8)),          # Redstone Building
     "way/29557600": dict(style="brick", bands=(B_HOTEL, B_HOTEL_BASE, 3.4), lit=0.5),       # Myles Standish
-    "way/29863053": dict(style="brick", bands=(B_HOTEL, B_HOTEL_BASE, 3.4), tint="facade_faded", lit=0.5, storeys=(28.91, 8), parapet=0.62),  # Kilachand: eight of brick, the ninth of glass (closeup/hotel_ninth.py)
+    "way/29863053": dict(style="brick", bands=(B_HOTEL, B_HOTEL_BASE, 3.4), tint="facade_faded", lit=0.5, storeys=(28.91, 8), parapet=0.62, door=False),  # Kilachand: eight of brick, the ninth of glass (closeup/hotel_ninth.py); its one way in is in the court (fronts_kenmore.py)
     "way/337489367": dict(style="glass", fins=(1.3, 0.7, 0.35, "fin_sand", None, None)),   # CILSE
     "way/212128584": dict(style="glass", bands=(B_BLUEGLASS, B_LOBBY, 3.0)),               # 150 Riverway
     "way/212124942": dict(style="limestone", bands=(B_LIME_STRIP, B_LIME_GROUND, 3.0), tint="facade_grey"),  # NEIDL

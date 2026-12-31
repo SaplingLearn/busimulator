@@ -178,9 +178,9 @@ export async function createStreetFurniture(ctx, extra = {}) {
   const typeNames = Object.keys(FURNITURE_TYPES);
   const swapCode = (it) => typeNames.indexOf(it.t) * 65536 + (Math.floor(it.z / 25) + 128) * 256 + Math.floor(it.x / 25) + 128;
   let tier = null, tierTexel = null;
-  /** Called once with src/streets.js's system (or null). */
+  /** With src/streets.js's system (or null), at the start and again when its file has come: until then every shape here stands. */
   function connect(streets) {
-    if (!streets) return;
+    if (!streets?.tier) return;
     tier = streets.tier;
     if (tier.pack.cell !== 25 || typeNames.length > 31) throw new Error('street-furniture: swapCode() no longer fits');
     tierTexel = Int32Array.from({ length: tier.pack.cells }, (_, c) => (tier.pack.cellZ[c] + 128) * 256 + tier.pack.cellX[c] + 128);

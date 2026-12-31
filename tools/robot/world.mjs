@@ -107,6 +107,7 @@ async function build(wantDrawn, bodies) {
   for (const k of ['Posts', 'Spots']) { const set = people[`set${k}`]; people[`set${k}`] = (l) => { told[k.toLowerCase()] = l; set?.(l); }; }
   const solidsFile = path.join(ROOT, 'src/street-solids.js');
   if (fs.existsSync(solidsFile)) await (await src('street-solids.js')).addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape: trees, streetFurniture: furniture });
+  { const { bindHops, wayHops } = await src('overview-way.js'); bindHops(people.places, wayHops(ctx, people.places)); }
 
   if (bodies) ctx.falls = (await src('falls.js')).createFalls(ctx, { people }); // who runs into whom: as long as the test calls ctx.falls.update()
   const parkedBikes = (await src('parked-bikes.js')).createParkedBikes(ctx, { items: furniture.items, places: people.places }); // gives the player its bikes

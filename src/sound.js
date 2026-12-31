@@ -46,7 +46,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   levels(0.01); if (!early) E.level('all', 0, 0.001); E.level('all', 1, live ? 2.5 : 0.05); E.ready('street').then(() => E.ready('air')).then(() => E.need('funny')); E.need('music'); // (what is heard at once first; 0.1 MB for the air, so that taking off is not missed)
   settings.on((what, by) => { levels(); if (by === 'slider' && paused() && !settings.mute) { previewing = performance.now() + 5000; look(); if (what === 'effects') E.hit('bird', 0.5, 1, 0, 12000, 'ui'); } look(); });
   if (live) {
-    doc.addEventListener('visibilitychange', look); for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (awake && C.state !== 'running') C.resume().catch(() => {}); }, true); // (Safari: only out of a press)
+    doc.addEventListener('visibilitychange', look); for (const e of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(e, () => { if (awake && C.state !== 'running') C.resume().catch(() => {}); }, true); // (Safari: only out of a press)
     loading?.addEventListener('click', (e) => { if (settings.mute || !e.target.closest?.('button, a, label')) return; if (!awake) previewing = Math.max(previewing, performance.now() + 350); look(); E.hit('ui_click', 0.6, 1, 0, 9000, 'ui'); }, true);
     addEventListener('keydown', (e) => { if (inside && /^Arrow(Up|Down)$/.test(e.code) && /lift/.test(systems.interiors?.room?.use ?? '')) E.hit('ui_click', 0.4, 1, 0, 9000, 'ui'); }, true);
   }

@@ -6,7 +6,7 @@
 //   startRest(ctx)    everything else, a system at a time: yields [name] or [name, system] when one is
 //                     in the scene. main.js then compiles its shaders, lets it join the picture and calls
 //                     its update() from the next frame on. ctx.transit and others are filled in on the way.
-import { breathe, inSteps } from './baked.js';
+import { baked, breathe, inSteps } from './baked.js';
 import { bakedGround, fetchGround } from './ground.js';
 import { savedSurface } from './surface.js';
 import { streetKerbs } from './street-kerbs.js';
@@ -39,6 +39,7 @@ import { createPlanting } from './planting.js';
 import { bakeDecks, bakeFields, bakeLamps } from './look-fields.js';
 import { createStreets } from './streets.js';
 import { addStreetSolids } from './street-solids.js';
+import { bindHops, wayHops } from './overview-way.js';
 import { edge } from './world-edge.js';
 import { createRoofSign } from './roof-sign.js';
 import { createBeyond, loadBeyond } from './beyond.js';
@@ -152,6 +153,7 @@ export async function* startRest(ctx) {
   yield ['parkedBikes', createParkedBikes(ctx, { items: streetFurniture.items, places: people.places })]; // at every rack and dock
   yield ['birds', await inSteps(birdSteps(ctx, { places: people.places }))];
   await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
+  bindHops(people.places, await baked('way-hops', () => wayHops(ctx, people.places))); // how one gets over the squares on foot, for the view from above
   ctx.driving = createDriving(ctx, { traffic, people }); // any parked car
   ctx.falls = createFalls(ctx, { people, say: happenings.say }); // who runs into whom
 }

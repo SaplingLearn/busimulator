@@ -25,7 +25,7 @@ const KINDS = [
   ['shop', /^(shop|clothes|books|records|phones|optician|bikes|grocer|plants|artshop|furniture|instruments|barber|copy shop|corner shop|record shop|eyewear shop|furniture shop|furniture and lamps|bicycle shop|second-hand clothes|second-hand books|records and guitars|tyres|plant shop|showroom|check-in)$/],
   ['lobby', /^(lobby|reception|main hall|west hall|front hall|lower lobby|narthex|waiting room|atrium|open slot|lift lobby|gallery)$/],
   ['library', /^(library|reading room|study room)$/],
-  ['commons', /^(commons|common room|lounge|students' lounge|games room|great hall|concourse|seat steps|gathering room|break room)$/],
+  ['commons', /^(commons|common room|lounge|students' lounge|games room|great hall|concourse|seat steps|gathering room|multipurpose room|break room)$/],
   ['class', /^(class|classroom|class room|seminar|seminar room|lecture|lecture hall|pc|computer room)$/],
   ['meeting', /^(meeting|meeting room|small meeting room)$/],
   ['office', /^(office|open office|letting office|bank offices|hotel office|director's office|drawing office|faculty room)$/],
@@ -34,7 +34,7 @@ const KINDS = [
   ['church', /^(church|chapel room|lower chapel)$/],
   ['gym', /^(gym|rehearsal|practice|swimming pool|climbing|track|cycling room|exercise room|squash|racquetball|rehabilitation|spectators)$/],
   ['theatre', /^(theatre|club|assembly)$/],
-  ['rest', /^(television room|residents' lounge|breakfast room|party room|vending room|pantry|fruit and bread|dining|hall|staff room|crew room|quiet room|practice room)$/], // seats, nobody serves
+  ['rest', /^(television room|residents' lounge|breakfast room|party room|vending room|pantry|fruit and bread|dining|hall|residents' hall|staff room|crew room|quiet room|practice room)$/], // seats, nobody serves
   ['wash', /^laundry$/],
   ['suite', /^(suite|press)$/], // of the arena: while a game is on
 ];
@@ -250,6 +250,14 @@ const BY_HAND = {
     ['lobby', 'staff', 12.86, 23.55, 90, 'work', { rank: 0, talk: 'barista' }], ['lobby', 'staff', 13.35, 25.7, 90, 'work', { rank: 1 }],
     ['lobby', 'line', 11.12, 23.4, 270, 'stand', { rank: 0 }], ['lobby', 'line', 11.1, 22.55, 180, 'phone', { rank: 1 }], ['lobby', 'line', 11.35, 21.7, 180, 'stand', { rank: 2 }], ['lobby', 'line', 11.75, 20.95, 150, 'phone', { rank: 3 }],
   ],
+  'relation/20512578': [ // the dining hall: behind the counters that are built in, and who stands in line before them
+    ['servery 1', 'staff', 52.3, 19.55, 180, 'work', { rank: 0 }], ['servery 1', 'staff', 54.4, 20.3, 0, 'work', { rank: 1 }], ['servery 1', 'staff', 48.5, 19.55, 180, 'work', { rank: 0 }], ['servery 1', 'staff', 34.0, 19.57, 0, 'work', { rank: 0 }], ['servery 1', 'staff', 32.5, 19.55, 180, 'work', { rank: 1 }],
+    ['servery 1', 'staff', 29.95, 19.55, 180, 'work', { rank: 1 }], ['servery 1', 'staff', 22.1, 19.55, 180, 'work', { rank: 0 }], ['servery 1', 'staff', 24.9, 19.55, 180, 'stand', { rank: 1 }], ['servery 1', 'staff', 18.5, 19.55, 180, 'work', { rank: 0 }],
+    ['servery 1', 'line', 48.5, 17.8, 0, 'stand', { rank: 0, desk: 1 }], ['servery 1', 'line', 48.6, 17.05, 10, 'phone', { rank: 1, desk: 1 }], ['servery 1', 'line', 48.2, 16.35, 350, 'stand', { rank: 2, desk: 1 }], ['servery 1', 'line', 48.45, 15.6, 0, 'phone', { rank: 3, desk: 1 }],
+    ['servery 1', 'line', 32.0, 17.8, 0, 'stand', { rank: 0, desk: 2 }], ['servery 1', 'line', 32.4, 17.05, 30, 'stand', { rank: 1, desk: 2 }], ['servery 1', 'line', 31.75, 15.8, 270, 'phone', { rank: 2, desk: 2 }], ['servery 1', 'line', 30.95, 15.8, 270, 'stand', { rank: 3, desk: 2 }],
+    ['servery 1', 'line', 52.3, 17.8, 0, 'stand', { rank: 0, desk: 3 }], ['servery 1', 'line', 53.1, 17.45, 20, 'phone', { rank: 1, desk: 3 }], ['servery 1', 'line', 22.1, 17.8, 0, 'stand', { rank: 0, desk: 4 }], ['servery 1', 'line', 22.9, 17.4, 30, 'phone', { rank: 2, desk: 4 }],
+    ['servery 1', 'guest', 42.2, 15.2, 0, 'stand', { like: 1.8 }], ['servery 1', 'guest', 45.6, 16.8, 180, 'stand', { like: 1.8 }], ['servery 1', 'guest', 59.0, 16.05, 0, 'stand', { like: 1.4 }], ['servery 1', 'guest', 18.15, 16.0, 90, 'stand', { like: 1.5 }],
+  ],
   'way/130209089': [ // the services desk is 12 m long: two more behind it
     ['services hall', 'staff', 10.72, 38.2, 90, 'work', { rank: 1 }], ['services hall', 'staff', 10.72, 43.3, 90, 'work', { rank: 2 }],
   ],
@@ -258,6 +266,12 @@ const BY_HAND = {
     ['music room 8', 'guest', 8.6, 6.42, 180, 'sitType', { y: 0.05, seat: true, like: 1.8, r: 0.1 }],
     ['lounge 8', 'guest', 11.6, 26.4, 270, 'stand', { like: 1.4 }], ['lounge (3) 8', 'guest', 30.7, 28.6, 90, 'phone', { like: 1.4 }],
     ['study bar 8', 'guest', 13.0, 17.7, 0, 'walk', { lap: [[13, 17.7, 'study bar 8'], [29.3, 17.7, 'study bar 8'], [30.6, 18.3, 'lounge (3) 8'], [32.4, 18.4, 'lounge (3) 8'], [32.4, 18.7, 'lounge (3) 8'], [30.6, 18.6, 'lounge (3) 8'], [29.3, 17.95, 'study bar 8'], [13, 17.95, 'study bar 8'], [11.6, 18.7, 'lounge 8'], [9.4, 18.9, 'lounge 8'], [9.4, 18.4, 'lounge 8'], [11.6, 18.3, 'lounge 8']], pace: 1.2, start: 0.1, busy: true, like: 1.9 }],
+    // the ground floor: who sits at the desk of the lobby, who plays the piano beside the fire
+    ['lobby 0', 'staff', 14.95, 9.1, 270, 'work', { rank: 0 }], ['common room 0', 'guest', 32.67, 21.45, 90, 'sitType', { y: 0.05, seat: true, like: 1.8, r: 0.1 }],
+  ],
+  'relation/20512578': [ // who walks from tower to tower, who plays the piano
+    ["residents' hall 0", 'guest', 84.4, 12.7, 270, 'walk', { lap: [[84.4, 12.7, "residents' hall 0"], [105.2, 12.7, "residents' hall 0"], [105.2, 14.6, "residents' hall 0"], [84.4, 14.6, "residents' hall 0"]], pace: 1.25, start: 0.3, busy: true, like: 1.9 }],
+    ["residents' hall 0", 'guest', 90.9, 15.5, 0, 'stand', { like: 1.5 }], ['practice room 0', 'guest', 106.62, 31.6, 90, 'sitType', { y: 0.05, seat: true, like: 1.8, r: 0.1 }],
   ],
 };
 

@@ -41,6 +41,7 @@ export function createLiftPanel({ go, busy = () => false, doc = globalThis.docum
     rows.forEach((li, i) => { li.classList.toggle('pick', i === pick); li.classList.toggle('here', i === at); });
     now.textContent = floors[at]?.label ?? '';
     root.classList.toggle('riding', riding);
+    if (doc.body.classList.contains('touch')) rows[pick]?.scrollIntoView({ block: 'center' }); // (there a finger pushes the list: src/touch.css)
   }
   /** The keys: before the player's own, which turn the view with the same arrows. */
   function onKey(e) {
@@ -62,7 +63,7 @@ export function createLiftPanel({ go, busy = () => false, doc = globalThis.docum
     get shown() { return !!lift && !root.hidden; },
     show(l, f, i) {
       if (l !== lift) { lift = l; floors = f; at = i; pick = choose(i, 1, f.length); riding = false; build(); draw(); }
-      root.hidden = busy();
+      if (root.hidden && !busy()) { root.hidden = false; draw(); } else root.hidden = busy();
     },
     /** On the way: the car passes floor k; up: 1 or -1. */
     ride(k, up) { if (riding && k === at) return; riding = true; at = k; root.classList.toggle('down', up < 0); draw(); },

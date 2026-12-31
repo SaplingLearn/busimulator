@@ -3,9 +3,9 @@
 //   node tools/bake_world.mjs <outdir>     (vite does this by itself: tools/vite-world.mjs)
 //
 // Writes, cut into cells and ready for the graphics card:
-//   first.bin, later.bin   what the systems wrapped in baked() (src/baked.js): this file runs the game's own
-//                start (src/world-start.js) under node and keeps every value. `first`: asked for before
-//                the player can walk. Nothing about any one system is written down here.
+//   first.bin, and river, life, vehicles, markings, rest .bin   what the systems wrapped in baked() (src/baked.js): this
+//                file runs the game's own start (src/world-start.js) under node and keeps every value. Nothing about any
+//                one system is written down here; which value lies in which file: src/world-files.js.
 //   near.bin     the buildings' silhouettes, and what the walls' numbers were worked out with
 //                (src/building-surface.js); detail.bin their detail tier; atlas.png the facade atlas,
 //                taken out of the glb. These have their own way because the glb is not needed at all then
@@ -28,6 +28,7 @@ import { startFirst, startRest } from '../src/world-start.js';
 import { loadCollision } from '../src/collision.js';
 import { GROUPS } from '../src/facing.js';
 import { createObstacles } from '../src/obstacles.js';
+import { fileOf, LATER } from '../src/world-files.js';
 
 const read = (f) => readPublic(f) ?? (() => { throw new Error(`no public/${f}`); })();
 const inflate = (b) => new Uint8Array(b[0] === 0x1f && b[1] === 0x8b ? zlib.gunzipSync(b) : b);
@@ -188,10 +189,10 @@ export async function playStart(onValue, { vary = false, use = null } = {}) {
 export async function bakeWorld(out) {
   fs.mkdirSync(out, { recursive: true });
   bakeBuildings(out);
-  const packs = { first: [], later: [] }, sizes = [];
+  const packs = Object.fromEntries(['first', ...LATER].map((f) => [f, []])), sizes = [];
   await playStart((name, value, first) => {
     const p = valuePack(name, value);
-    packs[first ? 'first' : 'later'].push(p);
+    packs[fileOf(name, first)].push(p);
     sizes.push(`${name} ${Math.round(zlib.gzipSync(p).length / 1024)}`);
   });
   for (const [name, list] of Object.entries(packs)) fs.writeFileSync(path.join(out, `${name}.bin`), zlib.gzipSync(joinPacks(list), { level: 9 }));

@@ -8,8 +8,8 @@ plans do not meet (`places`). The stairs join the upper floors only. No names: a
 
     way/29557600     the wedge on Beacon Street, renovated in 2018: gates, open lounges along the street, mail, games, study rooms in
                      the round point, a laundry; the students' rooms of the annex
-    way/29863053     the old hotel of 1923 at 91 Bay State Road: a panelled lobby behind the court, the former dining room as common
-                     room with its fire and piano, red chairs in the front lounge
+    way/29863053     the old hotel of 1923 at 91 Bay State Road: a pale lobby with oak, blue glass and orange lamps, the common room with
+                     its fire and piano (_hotel_ground.py); the glass floor on its roof (_hotel_ninth.py)
     way/242272535    two towers and the low glass house between them: a lounge with orange and navy sofas, a wall of letter boxes
     way/316156067    the motor hotel of 1963 at 575: the lobby on its deck, marble and mahogany, three glass gates; games and a lounge
     way/1189270380   the brick apartment house of 1924 round its court at 14 Buswell Street: hall, letters, a lounge, a laundry, flats
@@ -17,12 +17,12 @@ plans do not meet (`places`). The stairs join the upper floors only. No names: a
 """
 import math
 
-from . import _dorm_rooms as d, _dorm_sheets_east as DS, _dorms_kit, _hotel_ninth, _ninth_kit, _plans
+from . import _dorm_rooms as d, _dorm_sheets_east as DS, _dorms_kit, _hotel_ground, _hotel_ninth, _ninth_kit, _plans
 from ._dorm_floors import raise_floors
 from ._dorm_rooms import ends
 from ._food_kit import House, WASH, fin, lamps, line, run, table, washroom  # noqa: F401
-from ._ninth_kit import MATERIALS  # noqa: F401  (make_interiors.py reads it here)
 
+MATERIALS = {**_ninth_kit.MATERIALS, **_hotel_ground.MATERIALS}      # make_interiors.py reads it here
 HERE = {}
 
 
@@ -276,168 +276,16 @@ OAK, WINE, CREAM = "#6B4A30", "#8E2F2B", "#EFE9DC"
 
 @draws("way/29863053")
 def old_hotel(I, b):
+    _hotel_ground.one_way_in(b)
     P = House(I, b, "T7", "U4", "S")
     P.floors((0.02, 3.95))
     true_panes(b)
-    old = fin("row_tile_check", "#E9DFC8/plaster", "ceiling_white", "oak_dark", dado=("oak_dark", 1.5), crown="#EFE9DC")
-    white = fin("fw_pale_boards", "#EFEDE6/plaster", "ceiling_white", "trim_white", dado=("#F4F2EC/wood", 1.0), crown="#EFE9DC", walls={"left": "#22385C/plaster"})
-    plain = fin("wd_vinyl", "#E9E4D8/plaster", "ceiling_grid", "oak_dark", h=3.2)
-    cork = fin("cork", "#E4DCC8/plaster", "ceiling_white", "oak_dark", crown="#EFE9DC")
-    lobby = P.room(0, "lobby", "hall", (12.72, 7.0, 30.2, 13.5), hotel_lobby, opts=old)
-    dining = P.room(0, "common room", "room", (12.72, 13.62, 30.2, 19.46), hotel_common, opts=dict(cork, walls={"front": "#8A6440/wood"}))
-    I.entry(lobby, b.doors[1], glazed=1.0, style="glass")
-    glass = dict(leaf="door_wood", style="lite")
-    for at in (17.0, 25.8):
-        P.door(lobby, dining, at=at, w=1.6, h=2.4, leaves=2, leaf="door_glass", style="glass", glazed=1.0)
-    # the west wing
-    front = P.room(0, "lounge", "room", (None, None, 12.6, 6.9), hotel_lounge, opts=white)
-    lift = P.room(0, "lift lobby", "hall", (5.5, 7.02, 12.6, 12.9), hotel_lifts, "left", (11.0,), opts=old)
-    office = P.room(0, "office", "room", (None, 9.9, 5.38, 12.9), d.work_room, OAK, 1, WINE, opts=cork)
-    mail = P.room(0, "mail room", "room", (None, 13.02, 12.6, 19.6), hotel_mail, opts=plain)
-    wash = P.room(0, "laundry", "cellar", (None, 19.72, 12.6, 26.4), hotel_laundry, opts=dict(plain, walls={"left": "#C9D6DD/plaster"}))
-    bikes = P.room(0, "bicycle room", "cellar", (None, 26.52, 12.6, None), d.bicycles, (("front", 3.0), ("right", 30.0)), 4, opts=BACK)
-    P.gap(lobby, lift, at=10.0, w=2.4, h=2.8), P.door(front, lift, at=9.0, w=1.6, h=2.3, leaves=2, leaf="door_glass", style="glass", glazed=1.0)
-    P.door(office, lift, at=12.2, w=0.9, **STAY), P.gap(mail, lift, at=11.2, w=1.5, h=2.4)
-    P.door(mail, wash, at=6.2, w=0.95, leaf="door_wood", style="vision"), P.door(wash, bikes, at=6.2, w=1.0, leaf="door_wood", style="vision")
-    # the east wing, with the second door to the street
-    hall = P.room(0, "east entrance", "hall", (33.2, None, 40.0, 6.4), hotel_entrance, opts=old)
-    dean = P.room(0, "office", "room", (30.2, None, 33.08, 6.4), d.work_room, OAK, 1, WINE, opts=cork)
-    dean2 = P.room(0, "office", "room", (40.12, None, None, 6.4), d.work_room, OAK, 1, WINE, opts=cork)
-    I.entry(hall, b.doors[0], glazed=1.0, style="glass")
-    P.door(dean, hall, at=5.6, w=0.88, **STAY), P.door(dean2, hall, at=5.6, w=0.88, **STAY)
-    mid = P.room(0, "east lobby", "hall", (30.32, 6.52, 36.4, 13.5), hotel_lifts, "left", (), opts=old)
-    P.gap(lobby, mid, at=10.0, w=2.4, h=2.8), P.gap(hall, mid, at=34.8, w=1.8, h=2.8)
-    life = P.room(0, "office", "room", (36.52, 6.52, None, 10.4), d.work_room, OAK, 2, WINE, opts=cork)
-    P.door(life, mid, at=8.4, w=0.9, leaf="door_wood", style="vision")
-    way = P.room(0, "passage", "hall", (34.5, 13.62, 36.4, 19.6), d.passage, "pendant_globe", 3.0, (), 0, opts=dict(plain, h=3.4))
-    kitchen = P.room(0, "shared kitchen", "kitchen", (36.52, 13.12, None, 19.6), hotel_kitchen, opts=fin("east_tile_green", "#EFE9DC/plaster", "ceiling_white", "oak_dark", h=3.4, walls={"back": "east_tile_teal"}))
-    meet = P.room(0, "meeting room", "room", (30.32, 13.62, 34.38, 19.6), hotel_meeting, opts=white)
-    tv = P.room(0, "lounge", "room", (30.0, 19.72, None, 26.3), hotel_television, opts=dict(cork, walls={"left": "#5B2E35/plaster"}))
-    study = P.room(0, "study room", "room", (30.0, 26.42, None, None), hotel_study, opts=dict(cork, walls={"front": "#33473C/plaster"}))
-    P.gap(mid, way, at=35.45, w=1.4, h=2.5), P.door(way, kitchen, at=16.2, w=1.0, leaf="door_glass", style="glass", glazed=1.0), P.door(way, meet, at=19.0, w=0.95, leaf="door_glass", style="glass", glazed=1.0)
-    P.gap(way, tv, at=35.45, w=1.5, h=2.5), P.door(tv, study, at=36.4, w=1.6, leaves=2, leaf="door_glass", style="glass", glazed=1.0)
-    stairs_shut(P, (lift, "back", 7.0), (mid, "back", 32.4))
+    lift, mid = _hotel_ground.ground(I, b, P, STAY, BACK)
+    stairs_shut(P, (lift, "back", 7.0), (mid, "right", 12.92))
     raise_floors(I, b, {k: (4.35 if k == 1 else 7.9 + 3.56 * (k - 2), 3.05, str(k + 1), DS.HOTEL[k + 1]) for k in range(1, 8)}, dict(accent=WINE, accent2="#33473C", wood=OAK, leaf="door_wood", frame="oak_dark"),
                  {"lift hall w": ("west", [(0, lift, "left", (5.5, 8.6))]), "lift hall e": ("east", [(0, mid, "right", (36.4, 11.7))])},
                  top=lambda stairs, cars, look: _hotel_ninth.ninth(I, b, 8, stairs, cars, look))
     P.dress()
-
-
-def hotel_lobby(D):
-    """Oak half way up the walls, brass lamps; the desk where the hotel's stood, gates to both wings."""
-    d.desk(D, 18.75, 11.4, 0, 3, OAK, "#D9D0BC")
-    for u, a in ((14.6, 90), (28.1, 270)):
-        d.barrier(D, "v", u, 7.2, 13.5, (9.4, 10.6))
-        D.spot("rug_large", u + (2.9 if a == 90 else -2.9), 9.6, 90, tint=WINE, tint2="#C9A55C")
-    for u, a in ((17.0, 0), (25.8, 0)):
-        D.spot("armchair_wing", u - 0.7, 8.6, 180, tint=WINE), D.spot("armchair_wing", u + 0.9, 8.6, 180, tint=WINE), D.spot("table_side", u + 0.1, 8.5, 0, tint=OAK)
-    d.fix(D, "clock_tall", "back", 14.4, front=0.4, tint=OAK), d.fix(D, "noticeboard_large", "back", 19.6 - 0.2, front=0, tint=OAK), d.fix(D, "rack_keys", "back", 21.4, front=0, tint=OAK), d.fix(D, "picture_landscape", "back", 23.4, front=0, tint="#C9A55C")
-    lamps(D, "chandelier", [(17.2, 10.2), (21.4, 9.4), (25.6, 10.2)], "#C9A55C")
-    for u in (13.6, 19.6, 23.2, 29.4):
-        d.fix(D, "sconce_up", "back", u, front=0, y=0.1)
-    ends(D, hooks=())
-
-
-def hotel_common(D):
-    """The dining room of the hotel: a wall of oak with a long fire, sofas round it, a grand piano, white tables with red chairs."""
-    d.fix(D, "dorm_fire_line", "front", 21.4, front=0.9, tint="#8A6440")
-    D.spot("rug_large", 21.4, 15.9, 0, tint="#D8CDB4", tint2=d.NAVY)
-    D.spot("table_coffee", 21.4, 15.9, 0, tint=OAK)
-    D.spot("sofa_3", 21.4, 17.2, 0, tint="#D8CDB4"), D.spot("sofa_2", 19.3, 15.9, 90, tint=d.NAVY), D.spot("sofa_2", 23.5, 15.9, 270, tint=d.NAVY)
-    q = D.spot("piano_grand", 28.2, 17.4, 90, tint="#1C1B1B")
-    D.at(q, "stool_piano", 0, 1.35, 180, tint=INKY) if q else None
-    d.tables(D, [(13.9, 15.0), (13.9, 18.1), (16.2, 16.9)], "table_round", "chair_stack", 4, tint=WINE, wood="#F1F0EC")
-    d.tables(D, [(25.9, 18.2)], "table_round", "chair_stack", 3, tint=WINE, wood="#F1F0EC")
-    lamps(D, "pendant_drum", [(13.9, 15.2), (13.9, 18.0), (17.0, 16.6), (19.8, 16.2), (23.0, 16.2), (26.0, 17.4), (28.4, 15.4)], "#E9DFC9")
-    D.look["curtain"] = "#4E6B4E"
-    D.curtains("long", "#4E6B4E")
-    D.wall("plant_palm", "corner", front=0, tint="#E8E4DA")
-    ends(D)
-
-
-INKY = "#2E2D2D"
-
-
-def hotel_lounge(D):
-    """White panels, a dark blue wall, wooden armchairs with red seats round low white tables; one rocks."""
-    for u, v in ((3.4, 3.6), (8.9, 3.6)):
-        D.spot("rug_round", u, v, 0, tint="#22385C", tint2="#D8D3C4")
-        D.spot("qu_table_low", u, v, 0)
-        for k in range(4):
-            a = 45 + 90 * k
-            D.spot("chair_lounge", u + 1.35 * math.sin(math.radians(a)), v - 1.35 * math.cos(math.radians(a)), a + 180, tint=WINE, tint2="#C9A878")
-    D.spot("generic_chair_rocking", 6.2, 1.5, 200), D.spot("plant_palm", 11.5, 1.3, 0, tint="#E8E4DA")
-    d.fix(D, "bookcase_built", "back", 2.0, tint="#F1F0EC"), d.fix(D, "bookcase_built", "back", 3.2, tint="#F1F0EC"), d.fix(D, "tv_wall", "back", 5.6, front=0)
-    lamps(D, "pendant_drum", [(3.4, 3.6), (8.9, 3.6)], "#F1F0EC"), lamps(D, "downlight", [(u, v) for u in (1.5, 6.2, 11.2) for v in (1.6, 5.6)])
-    ends(D)
-
-
-def hotel_lifts(D, side, ats):
-    """Two lifts in brass, the stairs beside them; both only for who lives here."""
-    if ats:
-        d.lifts(D, side, ats, old=True, tint="#B9975A", tint2="#4A3A2E")
-    [D.wall("bench_wood", "any", D.walls(blank=True), front=0.6, tint=OAK) for _ in range(2)], D.wall("table_console", "any", front=0.6, tint=OAK), D.wall("plant_palm", "corner", front=0, tint="#E8E4DA")
-    m = D.middle(2.6, 3.7, (0, 90), 0.2)
-    D.spot("rug_large", m[0], m[1], m[2] + 90, tint=WINE, tint2="#C9A55C") if m else None
-    D.wall("picture_landscape", "any", front=0, tint="#C9A55C")
-    D.wall("mirror_wall", "any", front=0, tint="#C9A55C") if "mirror_wall" in D.I.kit.parts else None
-    D.lamp("pendant_globe_large", spacing=3.2)
-    ends(D)
-
-
-def hotel_mail(D):
-    d.mail_room(D, (("front", (1.4, 2.7, 4.0, 5.3)), ("right", (15.0, 16.3, 17.6))), (("back", (2.0, 9.4)),), (3.6, 16.6, 90, 2), tint="#B9975A", tint2="#8E2F2B", wood=OAK)
-
-
-def hotel_laundry(D):
-    d.laundry(D, (("back", 1.6, 5), ("front", 7.8, 4)), (("back", 8.4, 5), ("front", 1.6, 5)), ((3.6, 23.0, 0), (8.2, 23.0, 0)), chair=WINE)
-
-
-def hotel_entrance(D):
-    D.spot("doormat", 36.6, 1.4, 0), d.barrier(D, "u", 4.6, 33.2, 40.0, (36.0, 37.2))
-    D.spot("desk_concierge", 38.9, 2.6, 270, tint=OAK), D.at(D.placed[-1], "chair_task", 0, -0.7, 0, tint=WINE) if D.placed else None
-    D.spot("bench_wood", 33.9, 2.6, 90, tint=OAK)
-    lamps(D, "chandelier_small", [(36.6, 2.8)], "#C9A55C"), lamps(D, "pendant_globe", [(34.6, 5.6), (38.4, 5.6)], "#C9A55C")
-    ends(D)
-
-
-def hotel_kitchen(D):
-    """Oak cupboards before green tiles, an island under blue lamps."""
-    d.fix(D, "kitchen_run", "back", 39.6, front=0.8, tint="#A97B4C", tint2="#3A3634"), d.fix(D, "kitchen_run", "front", 39.6, front=0.8, tint="#A97B4C", tint2="#3A3634")
-    t = D.spot("kitchen_island", 39.8, 16.3, 0, tint="#A97B4C", tint2="#EDEBE5")
-    for x in (-0.5, 0.5):
-        D.at(t, "stool_counter", x, 0.72, 180, tint=WINE)
-    lamps(D, "pendant_cone", [(39.3, 16.3), (39.8, 16.3), (40.3, 16.3)], "#2F6E9E"), D.lamp("downlight", spacing=2.4)
-    D.wall("bin_recycling", "any", front=0.4), D.wall("clock_wall", "any", front=0), D.wall("noticeboard", "any", front=0, tint=OAK)
-    ends(D)
-
-
-def hotel_meeting(D):
-    t = D.spot("table_conference", 32.3, 16.9, 90, tint="#F1F0EC")
-    if t:
-        d.chairs(D, t, "qu_chair_shell", [(s, x) for s in "fb" for x in (-1.05, 0, 1.05)], tint="#5B2E35"), D.on(t, "laptop", -0.6, 0.2, 180), D.on(t, "papers", 0.6, -0.2)
-    D.wall("whiteboard", "any", D.walls(blank=True), front=0), D.wall("credenza", "any", front=0.4, tint=OAK)
-    lamps(D, "pendant_drum", [(32.3, 15.9), (32.3, 17.9)], "#F1F0EC")
-    ends(D)
-
-
-def hotel_television(D):
-    d.sofas(D, 33.2, 23.0, 90, "sofa_3", "armchair_club", d.NAVY, WINE, "table_coffee", "#D8CDB4")
-    d.sofas(D, 39.8, 23.0, 270, "sofa_3", "armchair_club", "#D8CDB4", d.NAVY, "table_coffee", "#5B2E35")
-    d.fix(D, "tv_wall", "back", 32.4, front=0), d.fix(D, "vending_drinks", "front", 38.4), d.fix(D, "vending_snacks", "front", 39.6)
-    lamps(D, "pendant_drum", [(33.2, 23.0), (39.8, 23.0)], "#E9DFC9"), D.lamp("downlight", spacing=2.8)
-    D.pictures(2, ("picture_landscape",)), D.wall("plant_palm", "corner", front=0, tint="#E8E4DA")
-    ends(D)
-
-
-def hotel_study(D):
-    """Long oak tables under green lamps, books."""
-    d.long_tables(D, [(33.0, 28.4), (33.0, 31.0), (38.6, 28.4), (38.6, 31.0)], 0, "chair_stack", WINE, OAK, "table_library_plain")
-    for t in [p for p in D.placed if p["part"] == "table_library_plain"]:
-        D.on(t, "lamp_banker", 0.0, -0.1)
-    D.wall("bookcase_wide", "any", D.side("front"), front=0.5, tint=OAK), D.wall("bookcase_wide", "any", D.side("front"), front=0.5, tint=OAK)
-    lamps(D, "pendant_globe_large", [(33.0, 29.7), (38.6, 29.7)], "#C9A55C"), D.lamp("downlight", spacing=3.0)
-    ends(D)
 
 
 # ---- two towers and the glass house between them ------------------------------------------------------------------------

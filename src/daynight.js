@@ -152,13 +152,22 @@ function enableNew(object) { // only meshes not seen before, so later choices by
 
 // ---- The system ----------------------------------------------------------------------------
 
+const lin = (hex) => new THREE.Color(hex); // ColorManagement converts sRGB hex to linear
+const keys = KEYS.map((k) => ({
+  e: k.e * DEG, zen: lin(k.zen), hor: lin(k.hor), below: lin(k.below),
+  hs: lin(k.hs), hg: lin(k.hg), hi: k.hi, sun: lin(k.sun), si: k.si,
+}));
+/** The ambient light with the sun this high (radians): out.sky and out.ground (colours), out.strength. */
+export function ambientAt(e, out) {
+  let i = 1;
+  while (i < keys.length - 1 && keys[i].e < e) i++;
+  const a = keys[i - 1], b = keys[i], t = THREE.MathUtils.clamp((e - a.e) / (b.e - a.e), 0, 1);
+  out.sky.lerpColors(a.hs, b.hs, t); out.ground.lerpColors(a.hg, b.hg, t); out.strength = a.hi + (b.hi - a.hi) * t;
+  return out;
+}
+
 export function createDayNight(ctx) {
   const { scene, renderer, params, clock } = ctx;
-  const lin = (hex) => new THREE.Color(hex); // ColorManagement converts sRGB hex to linear
-  const keys = KEYS.map((k) => ({
-    e: k.e * DEG, zen: lin(k.zen), hor: lin(k.hor), below: lin(k.below),
-    hs: lin(k.hs), hg: lin(k.hg), hi: k.hi, sun: lin(k.sun), si: k.si,
-  }));
   const glowHi = lin(GLOW_COLOR), glowLo = lin(GLOW_COLOR_LOW), moonColor = lin(MOON_COLOR);
 
   // fog: our own object; main.js nulls scene.fog in ?view=top, we put it back otherwise
@@ -288,7 +297,7 @@ export function createDayNight(ctx) {
 
   // ---- per-frame state ----
   const zen = new THREE.Color(), hor = new THREE.Color(), below = new THREE.Color();
-  const hs = new THREE.Color(), hg = new THREE.Color(), sunC = new THREE.Color(), tmp = new THREE.Color();
+  const hs = new THREE.Color(), hg = new THREE.Color(), sunC = new THREE.Color(), tmp = new THREE.Color(), ambient = { sky: hs, ground: hg, strength: 0 };
   const center = new THREE.Vector3(), fwd = new THREE.Vector3(), lx = new THREE.Vector3(), ly = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   let si = 0, ms = 0, msN = 0, msAcc = 0, frameNo = 0, keyIsMoon = false;
 
@@ -298,8 +307,7 @@ export function createDayNight(ctx) {
     const a = keys[i - 1], b = keys[i];
     const t = THREE.MathUtils.clamp((e - a.e) / (b.e - a.e), 0, 1);
     zen.lerpColors(a.zen, b.zen, t); hor.lerpColors(a.hor, b.hor, t); below.lerpColors(a.below, b.below, t);
-    hs.lerpColors(a.hs, b.hs, t); hg.lerpColors(a.hg, b.hg, t); sunC.lerpColors(a.sun, b.sun, t);
-    hemi.intensity = a.hi + (b.hi - a.hi) * t;
+    hemi.intensity = ambientAt(e, ambient).strength; sunC.lerpColors(a.sun, b.sun, t);
     si = a.si + (b.si - a.si) * t;
   }
 

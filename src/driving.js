@@ -155,10 +155,12 @@ export function createDriving(ctx, { traffic, people = null }) {
   // ---- driving -------------------------------------------------------------------------------------------------------------
   function step(dt) {
     if (stage) { through(dt); return; }
-    const W = P.held('KeyW'), S = P.held('KeyS'), hand = P.held('Space'), quick = P.held('ShiftLeft') || P.held('ShiftRight'), side = (P.held('KeyA') ? 1 : 0) - (P.held('KeyD') ? 1 : 0), v0 = mine.v;
+    // (a thumb on the stick, src/touch.js: anywhere but down is gas, so that one can steer hard and still roll; down brakes and backs)
+    const T0 = P.stick, by = T0?.on && Math.hypot(T0.x, T0.y) > 0.12, W = by ? T0.y > -0.4 : P.held('KeyW'), S = by ? T0.y <= -0.4 : P.held('KeyS'), hand = P.held('Space');
+    const quick = by ? T0.run : P.held('ShiftLeft') || P.held('ShiftRight'), side = by ? -Math.sign(T0.x) * Math.min(1, Math.abs(T0.x) * 1.15) : (P.held('KeyA') ? 1 : 0) - (P.held('KeyD') ? 1 : 0), v0 = mine.v;
     let v = v0; const K = motor.kind, go_ = W && !S && !hand && !wantOut && v0 > -0.05;
     if (noteT > 0) noteT -= dt; if (api.horn && !P.held('KeyH')) api.honk(false);
-    if (W && !P.held('KeyE')) wantOut = false;
+    if (W && !by && !P.held('KeyE')) wantOut = false;
     const slow = (a) => { v = Math.abs(v) <= a * dt ? 0 : v - Math.sign(v) * a * dt; };
     let braking = false;
     if (wantOut) { slow(brakeAt(K, footT)); braking = true; }
@@ -178,7 +180,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     if (Math.abs(steer) > most) steer += (Math.sign(steer) * most - steer) * damp(8, dt);
 
     // nobody in the way
-    bold = W && !S && !hand && v > BOWL.from;
+    bold = (by ? T0.y > 0.4 : W) && !S && !hand && v > BOWL.from; // (a thumb: only pushed clearly ahead; to the side it is gas too, and he may be steering round them)
     wish = 0;
     if (v) { const m = before(Math.sign(v)); if (m < 0.6 && (W || S) && !braking) wish = Math.sign(v) * 1.2; if (Math.abs(v) > m) { braking ||= Math.abs(v) > m + 0.05; v = Math.sign(v) * (ctx.falls ? Math.max(m, Math.abs(v) - BOWL.ease * dt) : m); } }
     // the end of the world: a glide to a stop
@@ -341,7 +343,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     stage = ENTERS; enter.u = 0; P.zoom = Math.max(P.zoom, DRIVE.boom); inside();
   }
   function through(dt) {
-    if (noteT > 0) noteT -= dt; if (P.held('KeyW') && !P.held('KeyE')) hurried = true; const fast = hurried ? DRIVE.hurry : 1;
+    if (noteT > 0) noteT -= dt; if ((P.held('KeyW') || (P.stick?.on && P.stick.y > 0.4)) && !P.held('KeyE')) hurried = true; const fast = hurried ? DRIVE.hurry : 1;
     if (stage === PLANS) {
       if (++ticks < 3) return; // (the bodies of this picture and the last still have it parked there)
       let far = doorway(LEFT) ? route(LEFT) : Infinity; if (far === Infinity) far = doorway(RIGHT) ? route(RIGHT) : Infinity;

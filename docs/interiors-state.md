@@ -14,7 +14,9 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
   oyster house, pizza, the Yemeni kitchen, hot pot at 580, 636 Beacon, the four shops of Warren Towers), `_food_shops.py` (shops inside houses that another module draws:
   the parking house way/468538536, 708 to 714, burgers, doughnuts, the tap room and the tandoor), `_food_kit.py` (laying out by hand), `_food_east_kit.py` (furniture).
 - Large halls of residence in the east: `dorms_east.py` (Beacon Street's wedge, 91 and 140 Bay State Road, the former hotel at 575, 14 and 22 Buswell
-  Street), rooms in `_dorm_rooms.py`; Warren's shared rooms are `warren_shared()` in `food_east.py`. Sources: `refs/survey/dorms-inside.md`.
+  Street), rooms in `_dorm_rooms.py`, the whole ground floor of 91 Bay State Road in `_hotel_ground.py`; Warren's shared rooms are `warren_shared()` in `food_east.py`. Sources: `refs/survey/dorms-inside.md`.
+  Warren's dining hall on the fourth floor and the stair up to it: `_warren_dining.py` (`refs/survey/warren-dining.md`); it is the one named exception of
+  `residences.json` (`upper`). Floor 1 of that inside is the fourth of the building, the towers begin at 2.
   The lobby at 575 stands on a deck: `LEVEL` in `_format.py` lifts the whole inside, and in its plan heights count from the deck.
 - Apartment buildings and shops (`flats_shops.py`, 12), other generic buildings (`generic.py`, 15) and the School of Theology (`theology.py`),
   2026-12-26. The two open arcades beside it (way/1007090934, way/1007090938) have nothing inside.
@@ -84,8 +86,12 @@ About 40 buildings of all kinds on a real graphics card, a ground floor, a stair
 - `picture_landscape`, `picture_abstract` and `poster` have a second and a third kind that take turns by themselves (`IN_TURN` in `_builder.py`).
   A shared common room has four arrangements, by the house's own dice.
 - A stair's rail stands on posts where its side is open to the lower room; along a wall it has brackets.
-- A room without windows has the same light at noon and at night (`windowless()` and the lamp's share in `src/interiors.js`: lamps are measured against
+- A room without windows has the same light at noon and at night (`windowless()` and the lamp's share, `strengths()`, in `src/interiors-eyes.js`: lamps are measured against
   the picture's exposure of the hour, `EXPOSURE` in `src/look.js`). Each side of a door leaf has the light of the room it looks into (`itemLight`).
+- No room is darker in the evening or at night than by day (owner, 31 December 2026): `src/interiors-eyes.js`. For who is in the house the lamps go on
+  while the day fades (from 17:00), and a room with weak lamps is made brighter until it has nearly the light of one o'clock (`liftFor()`); both
+  come while one walks up to the door. The test asks it of every room at every quarter of an hour. Rooms with black walls (`DARK_PLACES` there: a
+  theatre, two film studios, a lobby, a front hall) are darker than the others at any hour.
 - Corners are rounded to three places before they are put on the file's grid (`_format.py`): two ways to the same corner gave a gap of 3 mm.
 
 ## People in the rooms

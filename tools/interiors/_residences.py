@@ -12,6 +12,7 @@ LIST = pathlib.Path(__file__).resolve().parent / "residences.json"
 _told = json.loads(LIST.read_text())
 RESIDENCES = _told["residences"]                            # {ref: [address, "house" or "hall", source]}
 OPEN, GROUND, PRIVATE = set(_told["open"]), set(_told["ground"]), re.compile(_told["private"])
+UPPER = _told["upper"]                                      # {ref: names}: what one building may have open higher up as well
 
 PRIVATE_HOUSES_TOO = False                                  # True: the flats of private houses are shut as well. The owner has not decided
 
@@ -26,10 +27,11 @@ def label(name):
     return re.sub(r"^(\d+|house ?\w+) ", "", name)
 
 
-def shared(r):
-    """May this room of a residence stand open?"""
+def shared(r, ref=None):
+    """May this room of the residence ref stand open?"""
     what = label(r.name)
-    return not r.flat and (what in OPEN or what in GROUND and r.k <= 0 or r.o["use"] == "lift")
+    return not r.flat and (what in OPEN or what in GROUND and r.k <= 0 or r.o["use"] == "lift"
+                           or what in UPPER.get(ref, ()) and not PRIVATE.search(what))
 
 
 def _reached(I, without=()):
@@ -57,7 +59,7 @@ def _reached(I, without=()):
 def shut(I):
     kind = RESIDENCES.get(I.b.ref, (None, None))[1]
     if kind == "house":
-        mine = lambda r: not shared(r)
+        mine = lambda r: not shared(r, I.b.ref)
     elif kind is None and PRIVATE_HOUSES_TOO and I.b.kind in ("row", "apt", "shop", "backdrop", "generic"):
         mine = lambda r: r.flat or PRIVATE.search(label(r.name))
     else:

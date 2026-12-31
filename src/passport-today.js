@@ -91,7 +91,7 @@ export function goalOf(id, { events, places, day = 0 }) {
   const p = places.find((q) => q.id === name); return p && kind === 'place' ? { id, kind, text: `Go and see: ${p.name.replace(/^The /, 'the ')}`, hint: p.hours ? `${p.hint} From ${clockOf(p.hours[0])}.` : p.hint, x: p.x, z: p.z } : null;
 }
 
-const [WAIT, X, Z, AMOUNT, STOP, FROM, SIZE] = Array.from({ length: 7 }, (_, i) => i);
+const [WAIT, X, Z, STOP, FROM, AMOUNT] = Array.from({ length: 6 }, (_, i) => i), SIZE = AMOUNT + 3; // (from AMOUNT on: one for each of the three, late in the day two of them are ways)
 
 export function createToday({ passport, clock, systems = {}, storage } = {}) {
   let store = null; try { store = storage === undefined ? globalThis.localStorage ?? null : storage; } catch { /* forbidden */ }
@@ -104,7 +104,7 @@ export function createToday({ passport, clock, systems = {}, storage } = {}) {
   }
   const weekday = () => DAYS[(((Number.isFinite(day) ? day : clock.day ?? 0) % 7) + 7) % 7];
   function begin(ctx) {
-    const p = ctx.player.position; day = clock.day; S[AMOUNT] = 0; S[STOP] = -1;
+    const p = ctx.player.position; day = clock.day; S.fill(0, AMOUNT); S[STOP] = -1;
     ids = goalsFor({ day, hours: clock.hours, wet: ctx.weather?.wet ?? 0, x: p.x, z: p.z, events, places, has: passport.has, last: ids }); done = ids.map(() => false); show(); save();
   }
   function finish(i) {
@@ -127,12 +127,12 @@ export function createToday({ passport, clock, systems = {}, storage } = {}) {
         if (done[i]) continue; const g = list[i], id = g.id;
         if (g.kind === 'way') {
           const need = WAYS[id].need;
-          if (id === 'walk' || id === 'lamps') { if (!foot) { if (id === 'walk') S[AMOUNT] = 0; } else if (!leapt && !inside && (id === 'walk' || (ctx.weather?.wet ?? 0) >= WET)) S[AMOUNT] += d; }
-          else if (id === 'bike') { if (p.riding && !leapt) S[AMOUNT] += d; }
-          else if (id === 'tram') { const s = ride?.on ? ride.place.stop : -2; if (s === -2) { S[STOP] = -1; } else if (s >= 0) { if (S[STOP] >= 0 && s !== S[STOP]) S[AMOUNT]++; S[STOP] = s; } }
-          else if (id === 'high') { if (inside && I.room.y > 0 && floorOver(inside, I.room) >= FLOOR) S[AMOUNT] = 1; }
-          else if (id === 'bridge') { if (!p.flying && !inside && !leapt && x > DECK.x[0] && x < DECK.x[1] && y > DECK.y) { const end = z > DECK.south ? 1 : z < DECK.north ? -1 : 0; if (end) { if (S[FROM] === -end) S[AMOUNT] = 1; S[FROM] = end; } } else S[FROM] = 0; }
-          g.part = Math.min(1, S[AMOUNT] / need); if (S[AMOUNT] >= need) finish(i);
+          if (id === 'walk' || id === 'lamps') { if (!foot) { if (id === 'walk') S[AMOUNT + i] = 0; } else if (!leapt && !inside && (id === 'walk' || (ctx.weather?.wet ?? 0) >= WET)) S[AMOUNT + i] += d; }
+          else if (id === 'bike') { if (p.riding && !leapt) S[AMOUNT + i] += d; }
+          else if (id === 'tram') { const s = ride?.on ? ride.place.stop : -2; if (s === -2) { S[STOP] = -1; } else if (s >= 0) { if (S[STOP] >= 0 && s !== S[STOP]) S[AMOUNT + i]++; S[STOP] = s; } }
+          else if (id === 'high') { if (inside && I.room.y > 0 && floorOver(inside, I.room) >= FLOOR) S[AMOUNT + i] = 1; }
+          else if (id === 'bridge') { if (!p.flying && !inside && !leapt && x > DECK.x[0] && x < DECK.x[1] && y > DECK.y) { const end = z > DECK.south ? 1 : z < DECK.north ? -1 : 0; if (end) { if (S[FROM] === -end) S[AMOUNT + i] = 1; S[FROM] = end; } } else S[FROM] = 0; }
+          g.part = Math.min(1, S[AMOUNT + i] / need); if (S[AMOUNT + i] >= need) finish(i);
         } else if (p.flying) continue; // (from the air is not having been there)
         else if (g.kind === 'event') { const e = g.what; if (e.open(hours, clock.day) && (e.inside ? e.inside === ref : !inside && (x - e.at.x) ** 2 + (z - e.at.z) ** 2 < (e.at.r + AT_EVENT) ** 2)) finish(i); }
         else { if (isAt(g.what, x, y, z, p.cameraYaw, p.cameraPitch, hours, ref, room)) finish(i); }

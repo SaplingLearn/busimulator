@@ -4,7 +4,7 @@
 //   const early = createMenuMusic({ settings, screen })     null where the browser knows no sound
 //   early.over()      -> { context, engine, music, world }: from now on the caller drives it
 //
-// A browser lets nothing sound before the first click or key on the page; where it allows it at once (a site one plays often), it begins at once.
+// A browser lets nothing sound before the first click, tap (Safari: only when the finger is up again) or key on the page; where it allows it at once (a site one plays often), it begins at once.
 // Muted, or with the music at nothing, not even its file is fetched.
 import { createEngine } from './sound-engine.js';
 import { createMusic } from './sound-music.js';
@@ -28,7 +28,7 @@ export function createMenuMusic({ settings, screen = globalThis.document?.getEle
     look(); if (!on || C.state !== 'running') return;
     world.hours = TIMES[screen?.querySelector('input[name="time"]:checked')?.value] ?? 12; music.update(world);
   };
-  const heard = ['pointerdown', 'keydown'], undo = settings.on(look), clock = setInterval(turn, TURN);
+  const heard = ['pointerdown', 'pointerup', 'touchend', 'keydown'], undo = settings.on(look), clock = setInterval(turn, TURN);
   for (const e of heard) target.addEventListener(e, look, true); doc?.addEventListener('visibilitychange', look); look();
   return {
     engine, music, world, context: C, get on() { return on; },
