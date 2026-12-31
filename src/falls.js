@@ -71,8 +71,10 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
   const down = Array.from({ length: LIVE }, (_, live) => ({ live, body: createFallBody(), at: NONE, crowd: null, slot: -1, look: -1, p: null, I: null, x: 0, z: 0, y: 0, h: 0, bx: 0, by: 0, bz: 0, bh: 0, mx: NaN, mz: NaN, t: 0, sent: 0, side: 1, was: 0, spoken: false, v: 0 })); // b: where he belongs; m: where he was put last
   const inUse = () => { let n = 0; for (const a of down) if (a.at) n++; return n; };
   const find = (crowd, i) => { for (const a of down) if (a.at && a.slot === i && a.crowd === crowd) return a; return null; };
+  /** Person a stands, or walks; what he does by himself (a.own) comes back when he is where he belongs. */
+  function act(a, p) { a.crowd.setPose(a.slot, p); a.set = a.crowd.poseNow(a.slot); }
   function release(a) {
-    if (!a.at) return; a.at = NONE; a.crowd.setFelled(a.slot, -1, 0);
+    if (!a.at) return; a.at = NONE; if (a.own !== undefined && (a.crowd !== street || a.slot >= N) && a.crowd.poseNow(a.slot) === a.set) a.crowd.setPose(a.slot, a.own); a.crowd.setFelled(a.slot, -1, 0);
     if (a.crowd === street && a.slot < N + NB) { people.felled[a.slot] = 0; if (a.slot >= N) { people.cyclists.bikes.setLean(a.slot - N, 0, 0); people.cyclists.bikes.setAuto(a.slot - N, 1); people.fell(a.slot, 0, 0, 0, 0); } }
     if (a.p && a.p.slot === a.slot) a.p.folk.on = a.p.on && !a.p.soft && a.p.folk.r > 0;
     a.crowd = a.p = a.I = null; a.slot = -1;
@@ -84,7 +86,7 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
     else if (stagger || (a.at === TUMBLES && a.body.phase === FALLS)) return null;
     const c = crowd; let x = c.x[i], y = c.y[i], z = c.z[i], h = c.h[i];
     if (again) { x = a.at === TUMBLES ? a.body.x : a.x; z = a.at === TUMBLES ? a.body.z : a.z; y = a.body.y; h = a.at === TUMBLES ? a.body.h : a.h; }
-    else { a.bx = x; a.by = y; a.bz = z; a.bh = h; a.crowd = c; a.slot = i; a.p = p; a.I = I; a.mx = a.mz = NaN; a.look = crowd === street && i < N ? people.sim.look[i] : -1; a.side = random() < 0.5 ? -1 : 1; }
+    else { a.bx = x; a.by = y; a.bz = z; a.bh = h; a.crowd = c; a.slot = i; a.own = a.set = c.poseNow(i); a.p = p; a.I = I; a.mx = a.mz = NaN; a.look = crowd === street && i < N ? people.sim.look[i] : -1; a.side = random() < 0.5 ? -1 : 1; }
     if (again && a.at === TUMBLES) pose.copy(a.body.pose); else if (!c.readPose(i, pose)) poseStand(pose, 0);
     const v = again ? 0 : c.speed[i]; how.vx = -Math.sin(h) * v; how.vz = -Math.cos(h) * v; how.seed = random(); how.longest = 2.2; how.within = 99; how.lie = 0.4 + random() * 0.6; how.up = 1.35; how.after = random() < 0.8 ? 1 : 0;
     a.at = TUMBLES; a.t = 0; a.sent = 0; a.was = 0; a.spoken = false; a.v = 0; a.x = x; a.y = y; a.z = z; a.h = h;
@@ -98,24 +100,27 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
     const c = a.crowd, i = a.slot, b = a.body, walker = c === street && i < N;
     if (!c.visible[i] || (a.p && a.p.slot !== i) || (walker && (people.sim.look[i] !== a.look || !people.sim.state[i]))) { release(a); return; } // (he is not there any more, or it is somebody else)
     if (c.x[i] !== a.mx || c.z[i] !== a.mz) { a.bx = c.x[i]; a.by = c.y[i]; a.bz = c.z[i]; a.bh = c.h[i]; } // where he belongs may move meanwhile
+    if (c.poseNow(i) !== a.set) a.own = a.set = c.poseNow(i); // and so may what he does there
     a.t += dt;
     if (a.at === TUMBLES) {
-      const on = b.step(dt, worldOf(a.I, b)); setLive(a.live, b.pose); c.setFelled(i, a.live, 1); c.setSpeed(i, 0); c.setPose(i, POSE.stand); put(a, b.x, b.y, b.z, b.h); a.x = b.x; a.y = b.y; a.z = b.z; a.h = b.h;
+      const on = b.step(dt, worldOf(a.I, b)); setLive(a.live, b.pose); c.setFelled(i, a.live, 1); c.setSpeed(i, 0); act(a, POSE.stand); put(a, b.x, b.y, b.z, b.h); a.x = b.x; a.y = b.y; a.z = b.z; a.h = b.h;
       if (walker && b.phase === FALLS && a.t - a.sent > 0.3) { a.sent = a.t; people.fell(i, b.x, b.z, b.h, LYING); }
       if (b.phase !== a.was) {
         if (walker && b.phase === LIES) people.fell(i, b.endX, b.endZ, b.h, LYING);
         if (b.phase === SHAKES || (b.phase === RISES && random() < 0.3)) speak(a, FELL, 0.5, 9);
         a.was = b.phase;
       }
-      if (!on) { a.t = 0; for (let n = 0; n < MOST; n++) if (D.of[n] === i && c === street) D.f[n * 9 + 8] = Math.min(D.f[n * 9 + 8], 0.4); /* what fell down is in his hands again */ if (walker) { people.fell(i, b.x, b.z, b.h, 0); a.at = FADES; } else { a.at = BACK; c.setPose(i, POSE.walk); } }
+      if (!on) { a.t = 0; for (let n = 0; n < MOST; n++) if (D.of[n] === i && c === street) D.f[n * 9 + 8] = Math.min(D.f[n * 9 + 8], 0.4); /* what fell down is in his hands again */ if (walker) { people.fell(i, b.x, b.z, b.h, 0); a.at = FADES; } else { a.at = BACK; act(a, POSE.walk); } }
     } else if (a.at === BACK) { // to where he belongs, round what stands in between
       const dx = a.bx - a.x, dz = a.bz - a.z, d = hyp(dx, dz), v = Math.min(5, WALK_BACK + Math.max(0, d - 3) * 0.6), W = worldOf(a.I, a); a.v += (v - a.v) * Math.min(1, dt * 5); let to = toward(dx, dz);
       if (d > 0.5 && a.t < 9) for (const k of ROUND) { const q = to + k; if (W.free(a.x - Math.sin(q) * 0.45, a.z - Math.cos(q) * 0.45, 0.2, a.y) || k === ROUND[ROUND.length - 1]) { to = q; break; } }
+      const px = player.position.x - a.x, pz = player.position.z - a.z, pd = hyp(px, pz), stops = pd < 0.85 && d > 0.05 && Math.abs(player.position.y - a.y) < 1.5 && !player.flying && (hyp(player.position.x - a.bx, player.position.z - a.bz) < 0.7 || px * dx + pz * dz > 0.75 * pd * d); // the player stands there, or before him: he waits
+      if (stops) { a.v = 0; a.t = Math.min(a.t, 5); }
       const s = Math.min(d, a.v * dt); a.h = wrap(a.h + clamp(wrap(to - a.h), -7 * dt, 7 * dt)); if (d > 1e-4) { a.x -= Math.sin(d < 0.5 ? toward(dx, dz) : to) * s; a.z -= Math.cos(d < 0.5 ? toward(dx, dz) : to) * s; } a.y = W.ground(a.x, a.z, a.y);
       const w = 1 - a.t / OUT; if (w > 0) c.setFelled(i, a.live, w); else c.setFelled(i, -1, 0);
       if (i >= N && i < N + NB && c === street) people.fell(i, 0, 0, 0, 1);
-      put(a, a.x, a.y, a.z, a.h); c.setPose(i, POSE.walk); c.setSpeed(i, a.v);
-      if (d < 0.05 && w <= 0) { if (c.readPose(i, b.pose)) setLive(a.live, b.pose); a.at = FADES; a.t = 0; a.v = 0; }
+      put(a, a.x, a.y, a.z, a.h); act(a, stops ? POSE.stand : POSE.walk); c.setSpeed(i, a.v);
+      if (d < 0.05 && w <= 0) { if (c.readPose(i, b.pose)) setLive(a.live, b.pose); a.at = FADES; a.t = 0; a.v = 0; if (c !== street || i >= N) { act(a, a.own); c.setSpeed(i, 0); } }
     } else { // into what he does here
       const w = 1 - a.t / OUT; if (w <= 0) { release(a); return; } c.setFelled(i, a.live, w); if (walker) put(a, a.bx + (a.x - a.bx) * w, a.by + (a.y - a.by) * w, a.bz + (a.z - a.bz) * w, a.bh + wrap(a.h - a.bh) * w); else { a.h += wrap(a.bh - a.h) * Math.min(1, dt * 9); put(a, a.bx, a.by, a.bz, a.h); } // (the simulation hears of the place he got up at a moment later)
     }

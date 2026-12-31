@@ -33,10 +33,12 @@ The player has his legs back after 2 s at most, about 1.3 with any key. The came
 - A walker lies in the simulation too: a message to the worker (`docs/worker.md`), a call without it. His own way goes on from where he got up.
 - Everybody else (happenings, errands, encounters, rooms, cyclists) is only DRAWN elsewhere and walks back to his place. What he
   belongs to notices nothing, so nobody can lose his part; `falls.vacant(x, z)` says that his place is empty meanwhile.
+  If the player stands in that place, or before him on the way, he waits; what he did there (`own`) he does again once he is back.
 - He gets up on free ground only: no wall, not on the rails, not in a car (`settle` in `src/fall-body.js` looks round for it).
 - A joint at its limit must not give speed (`nudge`, `stopAlong`): else a body twitches on the ground for ever.
 - No foot stays up in the air (`sink`), no knee lies the wrong way round.
 - Sounds are the cues `fall` and `laughs` (`src/sound.js`), at most every 0.12 s and 7 s; lines at most every 9 s.
-- Nothing is made anew from picture to picture. Eight bodies cost some 0.1 ms each.
+- No objects or arrays are made from picture to picture; what is left for the collector are short-lived numbers, some 7 KB a body and
+  picture (the test allows 90 KB for eight). A body costs some 0.1 ms a picture.
 
 Test: `node --expose-gc tools/test_falls.mjs` (`--body`: only the body, 5 s; `--only=car` one part). The worker's part: `tools/test_life.mjs`.
