@@ -1,5 +1,5 @@
-// The vehicles of a Boston street in the 2020s, made in code: no maker's shape, badge, grille or
-// lettering; plates are blank. Every car, van and cab is one set of numbers (CARS below) run through
+// The vehicles of a Boston street in the 2020s, made in code: no real maker's shape, badge, grille or
+// lettering (the invented ones and the plates' numbers: src/car-badges.js). Every car, van and cab is one set of numbers (CARS below) run through
 // one builder; sizes are those of ordinary vehicles of each class, the rest are ESTIMATES by eye.
 //
 //   BODIES[k]                    { name, type (index into traffic-sim TYPES), share, len, wid, hei, ... }
@@ -13,7 +13,7 @@ import { sitter } from './vehicle-people.js';
 
 // ---- materials --------------------------------------------------------------------------------------
 /** Surface classes (src/vehicle-paint.js). */
-export const CLS = { matte: 0, paint: 1, glass: 2, metal: 3, lens: 4, room: 5, mesh: 6, gloss: 7, face: 8, tyre: 9, seam: 10, head: 11, tail: 12, disc: 13, grille: 14, person: 15 };
+export const CLS = { matte: 0, paint: 1, glass: 2, metal: 3, lens: 4, room: 5, mesh: 6, gloss: 7, face: 8, tyre: 9, seam: 10, head: 11, tail: 12, disc: 13, grille: 14, person: 15, badge: 16 };
 /** Panels, as far as the lacquer tells them apart (each hangs a little differently, one may come from another car). */
 export const PANEL = { wing: 1, front: 2, rear: 3, quarter: 4, bonnet: 5, boot: 6, bumperF: 7, bumperR: 8, roof: 9, pillar: 10 };
 /** Lamp codes. */
@@ -313,7 +313,7 @@ function car(spec, L) {
   if (far) tub = cut(tub, VIEW.arcF, lf, T.lampHead, { pick: pickF });
   else {
     if (near) tub = cut(tub, VIEW.arcF, inset(lf, 0.005), T.seam, { pick: pickF });
-    tub = cutPatch(tub, VIEW.arcF, lf, as(T.headU, { kind: { top: 0, low: 0.1, side: 0.2, none: 0.7 }[S.drl] }), { pick: pickF });
+    tub = cutPatch(tub, VIEW.arcF, lf, as(T.headU, { kind: { top: 0, low: 0.1, side: 0.2, bars: 0.3, ring: 0.4, none: 0.7 }[S.drl] }), { pick: pickF });
   }
   if (S.lampR) {
     const lb = S.lampR, pickR = (f) => f.v[0][6] < 90 && f.v[0][7] < 2.2;
