@@ -21,7 +21,7 @@ import { edge as border } from './world-edge.js';
 const BODY = 0.37, TALL = 1.75, STEP = 0.25; // m: the player (src/player.js: 0.35), and the highest step on foot
 const OFF_ROAD = 0.3, OFF_RAILS = 0.2, STOREY = 2.5; // m; lanes and people so far above or below each other have nothing to do with one another
 const FAR = 16;           // m from the spot to another one that will do
-const WORK = 100000;       // places looked at for one link, at most (a tenth of a second or two): who then has found nothing gets the stop's own start
+const WORK = 100000;      // places looked at for one link, at most (half a second, on the turnpike; nearly everywhere it is a few ms): who then has found nothing gets the stop's own start
 const FLOOR = 6000;       // m2 of floor felt out before one says that there is no way out
 const RAD = Math.PI / 180, hyp = (x, z) => Math.sqrt(x * x + z * z);
 
