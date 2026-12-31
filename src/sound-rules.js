@@ -57,22 +57,8 @@ export function gears(v, each = 4.4) { const g = Math.floor(v / each); return 0.
 
 /** A car's tyres by the ground: sound, how loud at full speed; and how much they cry when they slide. */
 export const WHEELS = { pave: ['tyre_dry', 0.5, 1], brick: ['tyre_brick', 0.55, 0.9], gravel: ['tyre_brick', 0.7, 0.15], grass: ['tyre_grass', 0.62, 0.08] };
-const RATIO = [22, 12.5, 8.5, 6.2], IDLE = 26; // firings of the motor for each metre, by gear; a second when it stands
-/**
- * The gearbox of the player's car. step(dt, v, gas 0..1) -> revs: firings a second. Under load it shifts late, else early; while it shifts the motor hangs free.
- * load: how hard it pulls, 0..1. The three stretches of sound around it: `mix(revs, out)`.
- */
-export function createGearbox() {
-  const G = { gear: 0, revs: IDLE, load: 0, shift: 0, shifts: 0,
-    step(dt, v, gas) {
-      const f = v * RATIO[G.gear], up = 66 + 46 * gas, down = 34 + 10 * gas; G.shift = Math.max(0, G.shift - dt);
-      if (!G.shift && f > up && G.gear < 3) { G.gear++; G.shift = 0.28; G.shifts++; } else if (!G.shift && f < down && G.gear && v * RATIO[G.gear - 1] < up - 8) { G.gear--; G.shift = 0.2; }
-      const slip = G.gear ? 0 : 30 * gas * (1 - smooth(1.5, 4, v)), want = Math.max(IDLE + slip, v * RATIO[G.gear]); // (from standing the clutch slips: it turns faster than the wheels)
-      G.revs += (want - G.revs) * (1 - Math.exp(-dt * (want > G.revs ? 9 : 11))); G.load += ((G.shift > 0.08 ? 0 : gas) - G.load) * (1 - Math.exp(-dt * 12)); return G.revs;
-    },
-    reset() { G.gear = 0; G.revs = IDLE; G.load = 0; G.shift = 0; } };
-  return G;
-}
+/** The gearbox of the player's car is the one that drives it. The stretches of sound round its revs: motorAt(). */
+export { createGearbox } from './car-pace.js';
 const STRETCH = [['car_idle', 26], ['car_low', 48], ['car_mid', 86], ['car_high', 140]];
 /** Which two recordings of the motor, how much of each (equal power) and how fast. */
 export function motorAt(revs, out) {

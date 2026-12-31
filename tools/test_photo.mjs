@@ -96,12 +96,12 @@ await player.characterReady; const who = player.character;
 const state = () => ({ hours: clock.hours, rate: clock.rate, day: clock.day, fov: camera.fov, yaw: player.yaw, pose: who.poseName, view: { ...player.view, yaw: Math.round(Math.atan2(Math.sin(player.view.yaw), Math.cos(player.view.yaw)) * 1e9) / 1e9 }, offset: !!(camera.view && camera.view.enabled), room: lensRoom.value, width: canvas.width, height: canvas.height });
 const change = () => { photo.set({ hours: 22.4, zoom: 30, side: 0.7, turn: 1.1, stance: 'wave', form: 'story', move: [1, 1, 1], yaw: 2, pitch: 0.1, distance: 9 }); tick(3); assert.equal(clock.rate, 0); assert.equal(who.poseName, 'wave'); near(camera.fov, 30, 1e-9, 'zoomed'); near(clock.hours, 22.4, 1e-9, 'the hour stands'); };
 const OUT = {
-  V: () => key('KeyV'), Esc: () => key('Escape'), Tab: () => key('Tab'), 'the menu': () => { screen.hidden = false; screen.dispatchEvent(new Event('page')); screen.hidden = true; }, 'a lost context': () => canvas.dispatchEvent(new Event('webglcontextlost')),
-  'the page goes': () => page.dispatchEvent(new Event('pagehide')), 'close()': () => photo.close(), 'V in the middle of the shot is not heard, the lost context is': () => { photo.shoot(); tick(2); assert.equal(photo.phase, 3); key('KeyV'); assert.ok(photo.isOpen); canvas.dispatchEvent(new Event('webglcontextlost')); shelf.clear(); },
+  T: () => key('KeyT'), Esc: () => key('Escape'), Tab: () => key('Tab'), 'the menu': () => { screen.hidden = false; screen.dispatchEvent(new Event('page')); screen.hidden = true; }, 'a lost context': () => canvas.dispatchEvent(new Event('webglcontextlost')),
+  'the page goes': () => page.dispatchEvent(new Event('pagehide')), 'close()': () => photo.close(), 'T in the middle of the shot is not heard, the lost context is': () => { photo.shoot(); tick(2); assert.equal(photo.phase, 3); key('KeyT'); assert.ok(photo.isOpen); canvas.dispatchEvent(new Event('webglcontextlost')); shelf.clear(); },
 };
 for (const [how, out] of Object.entries(OUT)) for (const locked of [false, true]) {
-  player.turn(0.3, 0.1); player.zoomBy(1.1); tick(60); let asked = 0; const lock = player.lock; player.lock = () => { asked++; }; doc.pointerLockElement = locked ? canvas : null; const was = state(); key('KeyV'); assert.ok(photo.isOpen, `V opens it (${how})`); assert.equal(doc.pointerLockElement, null, 'the mouse is free');
-  tick(2); change(); out(); assert.ok(!photo.isOpen, `${how} shuts it`); assert.deepEqual(state(), was, `${how}: everything is back`); assert.equal(asked, locked && ['V', 'Esc', 'Tab', 'close()'].includes(how) ? 1 : 0, `${how}: the mouse is caught again only where it was`); player.lock = lock;
+  player.turn(0.3, 0.1); player.zoomBy(1.1); tick(60); let asked = 0; const lock = player.lock; player.lock = () => { asked++; }; doc.pointerLockElement = locked ? canvas : null; const was = state(); key('KeyT'); assert.ok(photo.isOpen, `V opens it (${how})`); assert.equal(doc.pointerLockElement, null, 'the mouse is free');
+  tick(2); change(); out(); assert.ok(!photo.isOpen, `${how} shuts it`); assert.deepEqual(state(), was, `${how}: everything is back`); assert.equal(asked, locked && ['T', 'Esc', 'Tab', 'close()'].includes(how) ? 1 : 0, `${how}: the mouse is caught again only where it was`); player.lock = lock;
   clock.update(0.01); near(clock.sunElevation, (() => { const c = createClock(new URLSearchParams(`hour=${clock.hours}`), () => 0); return c.sunElevation; })(), 1e-9, 'the sun too'); tick(120); near(player.cameraPitch, was.view.pitch, 1e-3, 'the view glides back to where it was');
 }
 // (the last one has told it to begin smaller: below it is a new one)
@@ -109,7 +109,7 @@ ok(`${Object.keys(OUT).length} ways out, each with the mouse caught and free: le
 
 { // no key of the game gets through but sound, wet streets and the numbers
   photo.open(); for (const c of ['KeyW', 'KeyE', 'KeyM', 'KeyB', 'KeyF', 'KeyR', 'KeyQ', 'KeyO', 'KeyG', 'Digit1', 'Digit6', 'Backslash', 'KeyC', 'KeyH', 'KeyH', 'BracketLeft']) { assert.equal(key(c), false, `${c} stays here`); key(c, {}, 'keyup'); } for (const c of ['KeyX', 'KeyP', 'F3']) assert.equal(key(c), true, `${c} goes on`);
-  photo.close(); assert.equal(key('KeyW'), true); assert.equal(key('KeyV', { ctrlKey: true }), true); assert.ok(!photo.isOpen, 'not with Ctrl'); ready = false; key('KeyV'); assert.ok(!photo.isOpen, 'not while something else lies over the game'); ready = true; ok('keys: nothing of the game happens meanwhile');
+  photo.close(); assert.equal(key('KeyW'), true); assert.equal(key('KeyT', { ctrlKey: true }), true); assert.ok(!photo.isOpen, 'not with Ctrl'); ready = false; key('KeyT'); assert.ok(!photo.isOpen, 'not while something else lies over the game'); ready = true; ok('keys: nothing of the game happens meanwhile');
 }
 { // when it cannot be opened, and poses only for who stands
   systems.ride.on = true; photo.open(); assert.ok(!photo.isOpen, 'not on the trolley'); systems.ride.on = false; const real = Object.getOwnPropertyDescriptor(player, 'rideState'), ride = (v) => Object.defineProperty(player, 'rideState', { get: () => v, configurable: true });

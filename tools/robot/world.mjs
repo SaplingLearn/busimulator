@@ -127,7 +127,7 @@ async function build(wantDrawn, bodies) {
     release: (code) => page.on.keyup({ code }),
     releaseAll: () => page.on.blur({}),
     /** turn the view by moving the mouse, as a player does */
-    mouse: (dx) => page.on.mousemove({ movementX: dx, movementY: 0 }),
+    mouse: (dx, dy = 0) => page.on.mousemove({ movementX: dx, movementY: dy }),
   };
   // the height the player really follows: whatever was handed to player.setGround
   const groundOf = player.groundAt;

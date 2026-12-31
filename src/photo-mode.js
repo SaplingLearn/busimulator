@@ -1,4 +1,4 @@
-// The photo mode: V, or "Take a picture" in the menu. The lens can be turned round the player, moved up to 12 m away from them and zoomed; hour, pose, turn
+// The photo mode: T, or "Take a picture" in the menu. The lens can be turned round the player, moved up to 12 m away from them and zoomed; hour, pose, turn
 // and character are chosen, and the shape of the picture. The shutter draws the same view anew in the size of the quality preset (2560 x 1440 on high)
 // and makes a card of it with the name of the place and the credits, to be saved, copied or shared. Nothing leaves the browser by itself.
 //
@@ -29,7 +29,7 @@ import { KENMORE_LNGLAT, STOPS } from './transit-data.js';
 import { edge } from './world-edge.js';
 
 export const PHOTO = {
-  key: 'KeyV',
+  key: 'KeyT',
   speed: 2.5, slow: 0.8,       // m/s the lens moves with W A S D Q E, and with Shift
   look: 0.0024,                // rad a px of a mouse that drags, as in the game; a finger: 0.0062 and 0.0046 (src/touch.js)
   finger: [0.0062, 0.0046], keys: 1.1, // rad/s for the arrows
@@ -107,7 +107,7 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
     const done = P.done = el('section', 'done'); done.hidden = true; done.setAttribute('aria-label', 'Your picture'); P.look = el('div', 'look'); const side = el('div', 'side');
     P.switch = button('switch', '', () => { named = !named; P.switch.setAttribute('aria-checked', String(named)); compose(); }); P.switch.setAttribute('role', 'switch'); P.switch.setAttribute('aria-checked', 'true'); P.switch.append(el('i'), el('span', '', 'Name of the place'));
     P.share = button('', 'Share', share); P.save = button('', 'Save', save); P.copy = button('', 'Copy', copy); P.do = el('div', 'do'); P.do.append(P.share, P.save, P.copy);
-    P.again = button('', 'Another one', again, 'Esc'); P.over = button('', 'Back to the game', () => close(), 'V'); const foot = el('div', 'foot'); foot.append(P.again, P.over);
+    P.again = button('', 'Another one', again, 'Esc'); P.over = button('', 'Back to the game', () => close(), 'T'); const foot = el('div', 'foot'); foot.append(P.again, P.over);
     side.append(el('h2', '', 'Your picture'), P.do, P.switch, foot); done.append(P.look, side);
     root.append(P.ground, P.cut, P.shade, panel, P.near, P.shutter, done, P.veil, P.heard); document.body.append(root);
     tab('lens'); pointers(); win.addEventListener('resize', () => { if (open) bands(); });

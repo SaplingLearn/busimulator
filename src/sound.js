@@ -109,7 +109,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
 
   // ---- the player's own ------------------------------------------------------------------------------------------------------------------------
   const takes = (name) => E.bank[name].at.length, PLAN = plan(), TREAD = { floor: 'pave', v: 0, every: 0.5, climb: 0, wet: 0, hard: 0 }, feet = createFeet(takes, random); let stepAt = 0, stepY = 0;
-  let half = -1, side = 1, ranFor = 0, breathAt = 0, ride = 0, car = null, flew = false, fast = false, fellY = 0, lx = 0, ly = 0, lz = 0, v3 = 0, vh = 0, turnWas = 0, turnAt = 0, seated = false, floor = 'pave', floorAt = 0, vCar = 0, crying = 0, steps = 0, nextAt = 0; const box = createGearbox(), MOTOR = {}; // steps: 1 door open, 2 shut, 3 it starts, 4 runs; 5, 6: out again
+  let half = -1, side = 1, ranFor = 0, breathAt = 0, ride = 0, car = null, flew = false, fast = false, fellY = 0, lx = 0, ly = 0, lz = 0, v3 = 0, vh = 0, turnWas = 0, turnAt = 0, seated = false, floor = 'pave', floorAt = 0, vCar = 0, crying = 0, steps = 0, nextAt = 0; const doors = [0, 0], box = createGearbox(), MOTOR = {}; // steps: 1 door open, 2 shut, 3 it starts, 4 runs; 5, 6: out again
   function underfoot() {
     if (systems.ride?.on) return 'soft'; const I = systems.interiors, H = I?.inside, r = I?.room;
     if (H && r) { const m = H.floors?.[r.i] ?? -1; return floorOf(m >= 0 ? H.data.names[m] : r.use); }
@@ -136,7 +136,11 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     } else vBike = 0;
     // at the wheel: the engine by speed and gear, the tyres by the ground
     const c = player.car; if (!!c !== !!car) {
-      if (c) { E.hit('car_open', 0.5); steps = 1; nextAt = now + 0.55; box.reset(); vCar = 0; } else { if (steps === 4) E.hit('car_stop', 0.5); steps = 5; nextAt = now + 0.35; } car = c;
+      if (c) { box.reset(); vCar = 0; doors[0] = doors[1] = 0; if (c.opened === undefined) { E.hit('car_open', 0.5); steps = 1; nextAt = now + 0.55; } else steps = 0; } else if (car.opened !== undefined) { if (steps > 2) E.hit('car_stop', 0.5); steps = 0; } else { if (steps === 4) E.hit('car_stop', 0.5); steps = 5; nextAt = now + 0.35; } car = c;
+    }
+    if (c && c.opened !== undefined) { // (the doors and the motor as one sees them: src/driving.js)
+      if (c.opened !== doors[0]) { doors[0] = c.opened; E.hit('car_open', 0.5); } if (c.shut !== doors[1]) { doors[1] = c.shut; E.hit('car_close', 0.55); }
+      if (c.runs && !steps) { steps = 2; nextAt = now + 0.12; } else if (!c.runs && steps) { if (steps > 2) E.hit('car_stop', 0.5); steps = 0; }
     }
     if (steps && steps !== 4 && now > nextAt) { // the door, the starter, then it runs; and back
       if (steps === 1) { E.hit('car_close', 0.55); steps = 2; nextAt = now + 0.5; } else if (steps === 2) { if (E.hit('car_start', 0.5, vary(0.04)) || now > nextAt + 6) { steps = 3; nextAt = now + 1.05; } } else if (steps === 3) steps = 4;
@@ -144,9 +148,9 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     }
     if (c && steps > 2) {
       const s = Math.abs(c.v), pull = (s - vCar) / dt, gas = c.gas ?? (pull > 0.3 ? 1 : 0); if (now > floorAt) { floor = underfoot(); floorAt = now + 0.2; }
-      const revs = box.step(dt, s, gas * (s < 1 ? 1 : 0.35 + 0.65 * clamp(pull / 1.6, 0, 1))), M = motorAt(revs, MOTOR), loud = (0.34 + 0.34 * box.load + 0.1 * smooth(40, 130, revs)) * (steps === 3 ? 0.35 : 1), dull = 1100 + 1500 * smooth(30, 130, revs) + 5200 * box.load; // pulling: open and loud; rolling: dull
+      const B = c.motor ?? box, revs = c.motor ? B.revs : box.step(dt, s, gas * (s < 1 ? 1 : 0.35 + 0.65 * clamp(pull / 1.6, 0, 1))), M = motorAt(revs, MOTOR), loud = (0.34 + 0.34 * B.load + 0.1 * smooth(40, 130, revs)) * (steps === 3 ? 0.35 : 1), dull = 1100 + 1500 * smooth(30, 130, revs) + 5200 * B.load; // pulling: open and loud; rolling: dull
       if (M.ga > 0.02) E.want(M.a, M.a, loud * M.ga, M.ra, 0, dull, 'near'); if (M.gb > 0.02) E.want(M.b, M.b, loud * M.gb, M.rb, 0, dull, 'near');
-      const G = WHEELS[floor] ?? WHEELS.pave, wet = world.wet > 0.3; E.want('tyres', wet && G[0] === 'tyre_dry' ? 'tyre_wet' : G[0], G[1] * smooth(0.4, 13, s), 0.62 + s * 0.04, 0, 15000, 'near');
+      const G = WHEELS[floor] ?? WHEELS.pave, wet = world.wet > 0.3; E.want('tyres', wet && G[0] === 'tyre_dry' ? 'tyre_wet' : G[0], G[1] * smooth(0.4, 13, s), 0.62 + Math.min(s, 13) * 0.04 + Math.max(0, s - 13) * 0.016, 0, 15000, 'near');
       const cry = slide(s, c.turn, c) * G[2] * (wet ? 0.55 : 1); if (cry > 0.06 && s > 0.3) { if (!crying) crying = vary(0.12); E.want('skid', 'car_skid', 0.95 * cry, crying * (0.9 + 0.16 * cry), 0, 15000, 'near'); } else crying = 0;
       if (vCar > 1.5 && s <= 1.5 && pull < -0.8 && cry < 0.06 && random() < 0.55) E.hit('car_squeal', 0.13 * vary(0.3), vary(0.06)); vCar = s;
     }
