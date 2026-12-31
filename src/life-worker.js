@@ -6,6 +6,7 @@
 //        { parked }             the parked cars; the ways and walls of the ground are complete: build the rest
 //        { moved }              { k, x, z, h, y }: the player has taken or left a parked car (src/driving.js)
 //        { posts }              trunks, lamp posts and the like that people walk round
+//        { fell }               [slot, look, x, z, heading, seconds]: the player has knocked somebody over (src/falls.js)
 //        { keep }               discs where nobody stands about (src/happenings/)
 //        { spots }              where they sit, stand and lie (src/seats.js)
 //        { electric }           which cyclists' bikes have a motor (1 a slot)
@@ -88,6 +89,7 @@ async function take(data) {
   else if (data.walls) world.collision.addWalls(data.walls, data.kind, { extra: data.extra });
   else if (data.parked) begin(data.parked);
   else if (data.moved) core.moved(data.moved);
+  else if (data.fell) core?.fell(data.fell);
   else if (data.posts) { posts = data.posts; core?.posts(posts); }
   else if (data.electric) { electric = data.electric; core?.electric(electric); }
   else if (data.spots) { spots = data.spots; core?.spots(spots); }

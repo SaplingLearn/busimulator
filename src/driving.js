@@ -14,6 +14,7 @@
 import { DRIVEN, KIND, STOREY } from './obstacles.js';
 import { GONE } from './life-core.js';
 import { footing } from './land.js';
+import { HIT } from './falls.js';
 import { cue } from './sound-cue.js';
 import { BODIES, LIGHT, VAR } from './vehicles.js';
 
@@ -33,6 +34,7 @@ export const DRIVE = {
   rescue: 1.1,                   // s that E is held: back onto the street
   home: 160,                     // m: a car left in a lane is back at its old place once the player is so far away and does not see it
 };
+const BOWL = { from: HIT.bold, touch: HIT.car, ease: HIT.carEase };
 const SHOVE = { aside: 3.2, turn: 2.2, brush: 0.1, wedged: 0.5 }; // before a tram: m/s to the side, rad/s, m into a post on the way, m in the tram for a quarter of a second: it is put onto the street
 const HINT_IN = 'E · drive', HINT_OUT = 'E · get out · H · honk', HINT_FULL = 'No room to get out here · hold E: back onto the street', HINT_RAILS = 'Not on the tracks';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI, damp = (r, dt) => 1 - Math.exp(-r * dt);
@@ -56,7 +58,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     const o = O(), sn = Math.sin(h), cs = Math.cos(h), hl = mine.hl, hw = mine.hw, R = Math.sqrt(hl * hl + hw * hw);
     for (let i = 0; i < o.count; i++) {
       const dx = o.x[i] - x, dz = o.z[i] - z, r = R + o.r[i]; if (dx * dx + dz * dz > r * r || o.open[i] === DRIVEN || Math.abs(o.y[i] - mine.y) > STOREY) continue;
-      const kind = o.kind[i]; if (kind === KIND.player || (!soft && kind < KIND.car)) continue;
+      const kind = o.kind[i]; if (kind === KIND.player || (kind < KIND.car && (!soft || (Math.abs(mine.v) >= BOWL.touch && ctx.falls?.bowls(i))))) continue; // (who is hit falls over: src/falls.js)
       const f = -dx * sn - dz * cs, s = dx * cs - dz * sn; let pen, nf = 0, ns = 0;
       if (!o.box[i]) {
         const ef = f - clamp(f, -hl, hl), es = s - clamp(s, -hw, hw), d = Math.sqrt(ef * ef + es * es);
@@ -127,6 +129,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     const o = O(), s = Math.sin(mine.h), c = Math.cos(mine.h), bend = Math.tan(steer) / base, v = Math.max(1, Math.abs(mine.v)), far = 6 + (v * v) / (2 * DRIVE.stop) + v; let most = 99;
     for (let i = 0; i < o.count; i++) {
       const kind = o.kind[i]; if ((kind !== KIND.person && kind !== KIND.bike && kind !== KIND.other) || Math.abs(o.y[i] - mine.y) > STOREY) continue;
+      if (bold && kind !== KIND.other && ctx.falls?.bowls(i)) continue; // (W is held: they go over)
       const dx = o.x[i] - mine.x, dz = o.z[i] - mine.z; if (dx * dx + dz * dz > (far + mine.hl) * (far + mine.hl)) continue;
       const f = (-dx * s - dz * c) * dir, r = dx * c - dz * s, vf = (-o.vx[i] * s - o.vz[i] * c) * dir, vr = o.vx[i] * c - o.vz[i] * s, R = Math.min(o.r[i], 1.2), gap = f - mine.hl - R;
       if (f < mine.hl * 0.6 || gap > far) continue;
@@ -138,6 +141,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     return most;
   }
 
+  let bold = false; // the pedal is down and it is fast: it does not brake for people
   // ---- driving -------------------------------------------------------------------------------------------------------------
   function step(dt) {
     const W = P.held('KeyW'), S = P.held('KeyS'), hand = P.held('Space'), quick = P.held('ShiftLeft') || P.held('ShiftRight'), side = (P.held('KeyA') ? 1 : 0) - (P.held('KeyD') ? 1 : 0), v0 = mine.v;
@@ -160,8 +164,9 @@ export function createDriving(ctx, { traffic, people = null }) {
     if (Math.abs(steer) > most) steer += (Math.sign(steer) * most - steer) * damp(8, dt);
 
     // nobody in the way
+    bold = W && !S && !hand && v > BOWL.from;
     wish = 0;
-    if (v) { const m = before(Math.sign(v)); if (m < 0.6 && (W || S) && !braking) wish = Math.sign(v) * 1.2; if (Math.abs(v) > m) { braking ||= Math.abs(v) > m + 0.05; v = Math.sign(v) * m; } }
+    if (v) { const m = before(Math.sign(v)); if (m < 0.6 && (W || S) && !braking) wish = Math.sign(v) * 1.2; if (Math.abs(v) > m) { braking ||= Math.abs(v) > m + 0.05; v = Math.sign(v) * (ctx.falls ? Math.max(m, Math.abs(v) - BOWL.ease * dt) : m); } }
     // the end of the world: a glide to a stop
     if (v) { const e = toEdge(mine.x, mine.z, mine.h); if (e < 6) { const a = mine.h, d = toEdge(mine.x - Math.sin(a) * v * 0.1, mine.z - Math.cos(a) * v * 0.1, a); if (d < e) { const m = Math.max(0.2, Math.sqrt(2 * 5 * Math.max(0, e - 0.1))); if (Math.abs(v) > m) v = Math.sign(v) * m; if (e < 1) P.edge(); } } }
 
@@ -338,7 +343,7 @@ export function createDriving(ctx, { traffic, people = null }) {
 
   const api = {
     get on() { return mine.on; }, keys: new Set(['Space', 'KeyH']), eye: DRIVE.eye, turn: 0, horn: false, gas: 0, brake: 0, hand: false, hard: false, // (what the pedals do: src/sound.js)
-    get h() { return mine.h; }, /** m/s; also what he would drive if nobody stood there: those go out of the way. */ get v() { return Math.abs(mine.v) < Math.abs(wish) ? wish : mine.v; }, get hl() { return mine.hl; }, get hw() { return mine.hw; }, get y() { return mine.y; }, get k() { return mine.k; }, get steer() { return steer; },
+    get h() { return mine.h; }, /** m/s; also what he would drive if nobody stood there: those go out of the way. */ get v() { return Math.abs(mine.v) < Math.abs(wish) ? wish : mine.v; }, /** m/s that it really goes; somebody it has hit takes some of that. */ get speed() { return mine.v; }, lose(k, by) { mine.v = Math.sign(mine.v) * Math.max(0, Math.abs(mine.v) * k - by); kick -= 0.12; }, get hl() { return mine.hl; }, get hw() { return mine.hw; }, get y() { return mine.y; }, get k() { return mine.k; }, get steer() { return steer; },
     get hint() { return noteT > 0 ? note : !wantOut && Math.abs(mine.v) < 0.3 ? HINT_OUT : ''; },
     press() { wantOut = true; heldT = 0; }, /** The horn, as long as H is held; which one: src/horns.js, by the car (`k`). */ honk(on = true) { if (on !== api.horn) { api.horn = on; cue('horn', mine.x, mine.z, on ? 1 : 0); } }, step, leave, rescue,
     /** The figure on the driver's seat: src/character.js sits it on a bench 0.45 m high. */

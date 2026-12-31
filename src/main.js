@@ -587,6 +587,7 @@ function tick(now) {
   ctx.clock.update(dt);
   systems.ride?.carry(dt); // the trolley he is in is where it is now, and he with it
   player.update(dt);
+  if (playing && ctx.falls) { ctx.falls.rooms ??= systems.interiors; ctx.falls.update(dt); } // whom he has run into
   // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
   const inside = systems.interiors?.inside;
   if (inside || player.car || systems.ride?.on) pushTmp.hit = -1; else ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player, player.position.y);

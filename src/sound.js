@@ -83,6 +83,8 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     if (what === 'bell') E.hit('bike_bell', 0.44, vary(0.025), 0, 15000);
     else if (what === 'say') duck(0.6 + speak(x, z, 0.75, 2.5, 20, n, seedOf(`${who}`), moodOf(n, library)));
     else if (what === 'bump') { E.hit('car_bump', clamp(0.25 + n * 0.07, 0, 0.9), vary()); if (n > 4) F2.react('ow'); } else if (what === 'kerb') E.hit('car_kerb', 0.5, vary());
+    else if (what === 'fall') { const me = who === 'me'; if (me) E.hit('car_bump', 0.3 + 0.35 * n, 1.5 * vary(0.1), 0, 1400); else at('car_bump', x, z, 0.35 + 0.35 * n, 3, 40, 1.5 * vary(0.1)); if (me) F2.react('ow'); else F2.react(random() < 0.6 ? 'oof' : 'yelp', x, z); } // (src/falls.js)
+    else if (what === 'laughs') F2.react(random() < 0.75 ? 'laugh' : 'gasp', x, z);
     else if (what === 'horn') horn(n); else if (what === 'cheat') { E.need('air'); cheats = 25; } else if (what === 'wings') { if (!(random() < 0.2 && F2.react('offended', x, z))) at('wings', x, z, 0.55, 3, 32, vary(), true); } else if (what === 'sparrows') at('wings', x, z, 0.25, 2, 16, 1.7 * vary(), true); else if (what === 'goose') { if (!(random() < 0.4 && F2.react('band', x, z))) at('goose', x, z, 0.5, 4, 40, vary(), true); } else if (what === 'squirrel') { if (!(random() < 0.35 && F2.react('cheeky', x, z))) at('squirrel', x, z, 0.35, 3, 22, vary(), true); }
   });
   let cheats = 0; // (its file may still be on its way)

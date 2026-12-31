@@ -371,7 +371,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     trait[i] = rng();
     pref[i] = 1.12 + rng() * 0.5 + (rng() < 0.08 ? 0.45 : 0);
     lat[i] = (rng() + rng() - 1) * 0.75;
-    aim[i] = NaN; nearWall[i] = 1; rise[i] = 0; round[i] = 0; mode[i] = FRESH; still[i] = 0; stuck[i] = 0; waited[i] = 0; timer[i] = 0;
+    aim[i] = NaN; nearWall[i] = 1; rise[i] = 0; round[i] = 0; mode[i] = FRESH; still[i] = 0; stuck[i] = 0; waited[i] = 0; timer[i] = 0; downT[i] = 0;
     jay[i] = rng() < P.jayShare ? 1 : 0;
     phoneWait[i] = rng() < 0.4 ? 1 : 0;
     look[i] = (rng() * 65535) | 0;
@@ -415,6 +415,19 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   /** Can the camera see (x, z)? Never during the warm start, so it comes out the same however the camera looks. */
   const isVisible = (px, pz, r) => !warming && viewFn(px, pz, r);
   /** Room for walker i at (px, pz) at the height he is at: on a footbridge the walls down below are no concern of his, nor is the next tread of a stair. */
+  // who has been knocked over (fell()): s until he goes on, and where he lies; cyclists after the walkers
+  const downT = new Float32Array(N), downX = new Float32Array(N), downZ = new Float32Array(N), downH = new Float32Array(N), bDown = new Float32Array(NB), LYING = 0.55; // m, instead of BODY
+  /** Walker i, if he still looks like that (from N on: cyclist i - N), lies at (x, z) facing h for s seconds, then goes on with what he was doing. */
+  function fell(i, who, px, pz, h, s) {
+    if (i >= N) { if (bAlive[i - N]) bDown[i - N] = Math.max(s, 1e-3); return true; }
+    if (!state[i] || look[i] !== who || inDoor(i) || (state[i] === ST.idle && seated(idlePose[i]))) return false;
+    if (!downT[i] && state[i] === ST.idle && act[i] !== ACT.wander) { state[i] = ST.goto; tx[i] = x[i]; tz[i] = z[i]; tYaw[i] = hd[i]; ty[i] = y[i]; } // back to where he stood, afterwards
+    downT[i] = Math.max(s, 1e-3); downX[i] = px; downZ[i] = pz; downH[i] = h; return true;
+  }
+  function lies(i, dt) {
+    downT[i] = Math.max(0, downT[i] - dt); x[i] = downX[i]; z[i] = downZ[i]; hd[i] = tYaw[i] = downH[i]; if (state[i] !== ST.idle) tYaw[i] = hd[i]; vx[i] = vz[i] = speed[i] = 0; still[i] = stuck[i] = since[i] = 0; aim[i] = NaN;
+    y[i] = places.groundY(x[i], z[i], y[i]); pose[i] = POSE.stand;
+  }
   const over = (i) => y[i] - landY(x[i], z[i]); // over the ground there, as the collision counts (src/land.js)
   const feet = (h) => (h > 0.4 ? h + 0.3 : h);
   const ASIDE = 3; // m/s: how fast somebody is put out of a wall
@@ -840,7 +853,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
             if (d2 >= gap * gap) continue;
             const d = Math.sqrt(d2) || 1e-3, push = Math.min(gap - d, most);
             const ux = d2 > 1e-8 ? dx / d : ((i * 7 + j) & 1 ? 1 : -1), uz = d2 > 1e-8 ? dz / d : 0;
-            const fi = seated(idlePose[i]) && state[i] === ST.idle, fj = seated(idlePose[j]) && state[j] === ST.idle;
+            const fi = downT[i] > 0 || (seated(idlePose[i]) && state[i] === ST.idle), fj = downT[j] > 0 || (seated(idlePose[j]) && state[j] === ST.idle);
             const si = state[i] === ST.idle, sj = state[j] === ST.idle, wi = fi ? 0 : fj ? 1 : si === sj ? 0.5 : si ? 0.15 : 0.85, wj = fi && fj ? 0 : 1 - wi; // who stands and talks gives way least
             // never pushed through a fence, a screen or a wall: who stands against one stays, and the
             // other takes the whole step; both against one: they slip past each other sideways
@@ -864,7 +877,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const BACK = 0.8; // m/s
   function offTracks(dt) {
     for (let i = 0; i < used; i++) {
-      if (inDoor(i)) continue;
+      if (inDoor(i) || downT[i]) continue;
       if (state[i] === ST.goto || state[i] === ST.waitX) { // on the way to his place on the platform, or to where he waits for the light among many: a little away from the rails, as he walks
         const s0 = places.railSlack(x[i], z[i]); if (s0 >= 0 || places.railSlack(tx[i], tz[i]) < 0) continue;
         const gx = places.railSlack(x[i] + 0.1, z[i]) - s0, gz = places.railSlack(x[i], z[i] + 0.1) - s0, g = hyp(gx, gz); if (g < 0.02 || g > 0.2) continue; // (no way up there, or the end of the tracks' reach)
@@ -970,7 +983,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         if (j === i) continue;
         const dx = x[j] - px, dz = z[j] - pz, d2 = dx * dx + dz * dz;
         if (d2 > SEES * SEES || Math.abs(y[j] - y[i]) > 1.5) continue;
-        const same = (leader[j] >= 0 ? leader[j] : j) === mine, r = same ? 0.52 : 2 * BODY + 0.06 - thin;
+        const same = (leader[j] >= 0 ? leader[j] : j) === mine && !downT[j], r = downT[j] ? BODY + LYING : same ? 0.52 : 2 * BODY + 0.06 - thin;
         if (d2 < r * r) { const d = Math.sqrt(d2) || 1e-3, k = (r - d) / r * (same && leader[i] < 0 ? 0.5 : 1.6); // (his own people make way for the one who leads)
           WAY.sepX -= dx / d * k; WAY.sepZ -= dz / d * k; }
         if (!(same && leader[i] < 0) && (dx * ux + dz * uz > -0.3 || d2 < 1)) other(dx, dz, vx[j], vz[j], same ? 0.33 : r); // (shoulder to shoulder with his own people: no reason to slow down)
@@ -1668,7 +1681,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       net.sampleLane(bw0, s, bq);
       if (OB && nearVehicle(bq.x, bq.z, 2.5)) continue;
       if (nearRider(bq.x, bq.z, 4)) continue; // nor on another rider
-      bAlive[i] = 1; if (i >= usedB) usedB = i + 1;
+      bAlive[i] = 1; bDown[i] = 0; if (i >= usedB) usedB = i + 1;
       bw[i] = b; bl[i] = bNext[i] = -1; bFree[i] = 0; bs[i] = s; bPref[i] = pace(i, 4 + rng() * 3); bv[i] = bPref[i];
       bLat[i] = bw0.kind === 'lane' ? 0.25 : bw0.kind === 'path' ? 0.5 : 0;
       bObey[i] = rng() < 0.88 ? 1 : 0; bFresh[i] = 1; bLook[i] = (rng() * 65535) | 0;
@@ -1855,6 +1868,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   function stepBikes(dt) {
     for (let i = 0; i < usedB; i++) {
       if (!bAlive[i]) continue;
+      if (bDown[i]) { bDown[i] = Math.max(0, bDown[i] - dt); bv[i] = bvx[i] = bvz[i] = 0; continue; }
       const b = trackOf(i);
       let vT = bPref[i];
       // the warm start placed this rider inside a vehicle (the two warm starts are independent):
@@ -2006,6 +2020,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   function show(dt) {
     for (let i = 0; i < used; i++) {
       if (!state[i]) { mode[i] = FRESH; continue; }
+      if (downT[i]) { sx[i] = x[i]; sy[i] = y[i]; sz[i] = z[i]; sh[i] = hd[i]; sv[i] = swx[i] = swz[i] = swh[i] = 0; sPose[i] = POSE.stand; mode[i] = UP; stay[i] = 1; rested[i] = 9; continue; }
       const sits = state[i] === ST.idle && seated(idlePose[i]);
       if (mode[i] === FRESH || warming || !(dt > 0)) {
         if (mode[i] !== FRESH && !warming) continue;
@@ -2081,6 +2096,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     stepTransit(dt);
     nWaiting = 0;
     for (let i = 0; i < used; i++) {
+      if (downT[i]) { if (state[i]) lies(i, dt); continue; }
       switch (state[i]) {
         case ST.walk: stepRoute(i, dt); break;
         case ST.waitX: stepWaitX(i, dt); nWaiting++; break;
@@ -2097,7 +2113,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     }
     relaxOverlaps(dt);
     offTracks(dt);
-    for (let i = 0; i < used; i++) if (state[i] && !inDoor(i)) keepOnPlatform(i);
+    for (let i = 0; i < used; i++) if (state[i] && !inDoor(i) && !downT[i]) keepOnPlatform(i);
     if (frame % 240 === 0) refillPlatforms();
     if (frame % 50 === 25) refillSeats();
     // keep the streets populated: new walkers where nobody can see them appear
@@ -2120,7 +2136,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   /** Warm start: a settled street around (focusX, focusZ) at seconds T. */
   function reset(tNow, h, focusX, focusZ, s = seed, ob = null) {
     rng = mulberry((s * 2654435761) ^ Math.floor(tNow * 10) ^ (Math.round(focusX) * 73856093) ^ (Math.round(focusZ) * 19349663));
-    state.fill(0); alive = used = usedB = 0; spotOcc.fill(-1); busCool.fill(0); waitMask.fill(0); bAlive.fill(0); leader.fill(-1);
+    state.fill(0); downT.fill(0); bDown.fill(0); alive = used = usedB = 0; spotOcc.fill(-1); busCool.fill(0); waitMask.fill(0); bAlive.fill(0); leader.fill(-1);
     fx = focusX; fz = focusZ; hours = h; T = tNow - P.WARM_SECONDS;
     night = nightness(h); busy = busyness(h);
     refreshLists();
@@ -2166,15 +2182,15 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   }
 
   function writeObstacles(ob, kindPerson = K.person, kindBike = K.bike) {
-    for (let i = 0; i < used; i++) if (state[i]) ob.addCircle(x[i], z[i], BODY, vx[i], vz[i], kindPerson, y[i]);
-    for (let i = 0; i < usedB; i++) if (bAlive[i]) ob.addBox(bx[i], bz[i], bh[i], 0.9, 0.32, bvx[i], bvz[i], kindBike, by[i]);
+    for (let i = 0; i < used; i++) if (state[i]) ob.addCircle(x[i], z[i], downT[i] ? LYING : BODY, vx[i], vz[i], kindPerson, y[i]);
+    for (let i = 0; i < usedB; i++) if (bAlive[i]) ob.addBox(bx[i], bz[i], bh[i], 0.9, bDown[i] ? 0.7 : 0.32, bvx[i], bvz[i], kindBike, by[i]);
   }
 
   return {
     N, NB, P,
     ACT, state, act, x, y, z, hd, speed, pose, look, leader, vx, vz, still, enteredX, enteredAt, enteredJay, onEdgeCrossing, rE, rN, rK, rLen, goal, tx, tz, tYaw, spotOf,
     bAlive, bx, by, bz, bh, bv, bLook, bw, bl,
-    shown, step, reset, writeObstacles, setPosts, setMovers, setKeep(list) { keep = list?.length ? list : null; }, setSpots, setElectric, get spots() { return spots; }, setShare, get share() { return share; },
+    shown, step, reset, writeObstacles, fell, down: downT, downBikes: bDown, setPosts, setMovers, setKeep(list) { keep = list?.length ? list : null; }, setSpots, setElectric, get spots() { return spots; }, setShare, get share() { return share; },
     /** Slots in use lie below these. */
     get used() { return used; }, get usedB() { return usedB; },
     set visible(fn) { viewFn = fn; },
