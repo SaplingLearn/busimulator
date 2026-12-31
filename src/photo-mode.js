@@ -38,7 +38,7 @@ export const PHOTO = {
   step: 1.25,                  // one press of nearer or farther
   eye: 1.45,                   // m over the feet: what the lens turns round (src/player.js)
   clear: [1.6, 1.2],           // m: who stands in the lens' way melts, up to so far before the player and never farther than that from the lens
-  selfie: { distance: 1.3, fov: 50, pitch: 0.03, pose: 'wave' },
+  selfie: { distance: 1.3, fov: 50, pitch: 0.03, pose: 'wave', wide: 1.2 }, // wide: the least width to height with room for the arm; an upright picture would cut it off
 };
 /** What the player can do with their arms: those of CHARACTER_POSES that make sense here. The first is how they stand anyway. */
 const POSES = [['auto', 'Stand'], ['wait', 'Relax'], ['phone', 'Phone'], ['wave', 'Wave'], ['cheer', 'Cheer'], ['clap', 'Clap'], ['cross', 'Arms crossed'], ['point', 'Point']];
@@ -135,7 +135,7 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
   /** At arm's length before the player, who looks into the lens. The view stays the one they had chosen, or the nearest with room for it; only who sits on a bike cannot turn round. */
   function selfie() {
     const S = PHOTO.selfie; off.x = off.y = off.z = 0; view.distance = S.distance; view.pitch = S.pitch; fov = S.fov;
-    if (onFoot()) { if (!player.indoors) view.yaw = wrap([0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, Math.PI].map((a) => view.yaw + a).find(roomAt) ?? view.yaw); turned = wrap(view.yaw + Math.PI - was.yaw); face(); strike(S.pose); } else view.yaw = player.yaw + Math.PI;
+    if (onFoot()) { if (!player.indoors) view.yaw = wrap([0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, Math.PI].map((a) => view.yaw + a).find(roomAt) ?? view.yaw); turned = wrap(view.yaw + Math.PI - was.yaw); face(); strike(Math.min(ratio(), window_()) >= S.wide ? S.pose : 'auto'); } else view.yaw = player.yaw + Math.PI;
     sync();
   }
   function dressUp() { Promise.resolve(player.nextCharacter()).catch(() => {}); }

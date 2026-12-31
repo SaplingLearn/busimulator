@@ -16,7 +16,7 @@ export const SHAPES = [
   { id: 'wide', name: 'Wide', ratio: 16 / 9 },
   { id: 'square', name: 'Square', ratio: 1 },
   { id: 'tall', name: 'Tall', ratio: 4 / 5 },
-  { id: 'story', name: 'Phone', ratio: 9 / 16 },
+  { id: 'story', name: 'Slim', ratio: 9 / 16 },
 ];
 export const LENS = {
   near: 1.2, far: 12,         // m from the player: how close and how far the boom goes, and how far the lens may be moved away
