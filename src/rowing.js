@@ -79,11 +79,11 @@ export function createRowing({ water, edge }) {
     r = Math.min(r, edge.distance(x, z) - KEEP.edge);
     for (let i = 0; i < boxes.length; i += 7) if (Math.abs(boxes[i] - x) < 40) r = Math.min(r, toBox(x, z, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], boxes[i + 4], boxes[i + 5]) - boxes[i + 6]);
     for (let i = 0; i < buoys.length; i += 2) if (Math.abs(buoys[i] - x) < 12) r = Math.min(r, Math.hypot(buoys[i] - x, buoys[i + 1] - z) - KEEP.buoy);
-    for (let i = 0; i < others.length; i++) { const o = others[i]; if (o.on && Math.abs(o.x - x) < 25) r = Math.min(r, toBox(x, z, o.x, o.z, o.c, o.s, o.half, 0.3) - (o.keep ?? KEEP.boat)); }
+    for (let i = 0; i < others.length; i++) { const o = others[i]; if (o?.on && Math.abs(o.x - x) < 25) r = Math.min(r, toBox(x, z, o.x, o.z, o.c, o.s, o.half, 0.3) - (o.keep ?? KEEP.boat)); }
     return r;
   }
   let veer = 0; // the way it is turning along something: -1, 1; 0: nothing near
-  const passing = () => { for (let i = 0; i < others.length; i++) if (others[i].on) return true; return false; };
+  const passing = () => { for (let i = 0; i < others.length; i++) if (others[i]?.on) return true; return false; };
   const G = { x: 0, z: 0 }, STEP = 0.4;
   /** The way in which there is more room, into G. */
   function away(x, z) { const gx = room(x + STEP, z) - room(x - STEP, z), gz = room(x, z + STEP) - room(x, z - STEP), l = Math.sqrt(gx * gx + gz * gz); if (l < 1e-6) { G.x = 0; G.z = 1; } else { G.x = gx / l; G.z = gz / l; } }

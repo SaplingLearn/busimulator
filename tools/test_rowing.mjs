@@ -109,7 +109,7 @@ function wrongAt() {
   const taken = []; let rings = 0; const ctx = { player: P, collision, clock: { seconds: 0 }, records: { best: () => 0, take: (id, v) => taken.push([id, v]) } }, boat = createRowBoat(ctx, { water }), run = (s) => { for (let t = 0; t < s; t += DT) boat.update(DT); }, wrap = (a) => a - Math.round(a / 6.2831853) * 6.2831853, ahead = () => Math.abs(wrap(P.cameraYaw - Math.atan2(-Math.cos(boat.a), -Math.sin(boat.a))));
   boat.drops = () => rings++;
   { // the mesh: the hull stays as it is, each oar goes out over its own side and ends where the blade should be
-    const A = boat.mesh.geometry.attributes.position, was = A.array.slice(); boat.out(1); P.wants.y = 1; run(0.7); let still = true, far = [0, 0], low = 9; const n = 156; for (let i = 0; i < (A.count - 2 * n) * 3; i++) still &&= was[i] === A.array[i];
+    const A = boat.mesh.geometry.attributes.position, was = A.array.slice(); boat.out(1); P.wants.y = 1; run(0.7); let still = true, far = [0, 0], low = 9; const n = 192; for (let i = 0; i < (A.count - 2 * n) * 3; i++) still &&= was[i] === A.array[i];
     for (let k = 0; k < 2; k++) for (let i = A.count - (2 - k) * n; i < A.count - (1 - k) * n; i++) { const v = A.array[i * 3 + 2] * (k ? 1 : -1); far[k] = Math.max(far[k], v); low = Math.min(low, A.array[i * 3 + 1]); } check(still && far.every((v) => v > 2.2 && v < 2.75) && low > -0.35 && low < 0, 'the hull lies still in its frame, the oars go out over both sides', `${far.map((v) => v.toFixed(2)).join(' and ')} m, down to ${low.toFixed(2)}, ${still}`); P.wants.y = 0; boat.off(); P.rideState = 0;
   }
   for (const [i, l] of LANDINGS.entries()) {

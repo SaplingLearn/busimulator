@@ -29,6 +29,7 @@ export const AFLOAT = {
   waits: 5,                         // s after he has looked round the view goes back behind him
   seen: 170,                        // m: the empty boat at its landing
   grip: 0.5,                        // m from the rowlock to his hand
+  nod: 0.34,                        // rad: through his own eyes he looks a little down, over his hands and the stern
 };
 const GO = 'E · take a boat out', ASHORE = 'E · go ashore', BACK = 'E · back to the landing', HOW = 'W · row · A D · turn · Shift · harder · E · back to the landing';
 const RUNS = 'The clock runs: 400 metres, to the other flags', MISSED = 'Past the flags on the outside: no time', LEFT = 'Out of the lane: the clock has stopped', TOLD = 'Between the two flags the clock starts';
@@ -91,13 +92,14 @@ export function createRowBoat(ctx, { water }) {
 
   // ---- in, and out again --------------------------------------------------------------------------------------------------------------------------
   function begin(i) {
-    const [x, z, a] = LANDINGS[i].out; R.start(x, z, a); course.stop(); heading = yawOf(a); on = true; eyes = !!player.firstPerson; strokes = finishes = 0; rowed = 0; lx = x; lz = z;
+    const [x, z, a] = LANDINGS[i].out; R.start(x, z, a); course.stop(); heading = yawOf(a); on = true; eyes = !!player.firstPerson; if (eyes) nod(1); strokes = finishes = 0; rowed = 0; lx = x; lz = z;
     put(x, z, a, 0); player.place(x, feet, z, heading + (eyes ? Math.PI : 0)); player.setIndoors(way); player.setPose('row'); player.ashore = { x: LANDINGS[i].stand[0], z: LANDINGS[i].stand[1] };
     const v = player.view.distance; zoomWas = v; player.zoomBy(AFLOAT.boom[(globalThis.innerWidth ?? 2) < (globalThis.innerHeight ?? 1) ? 1 : 0] / v); row(); mesh.visible = true; mesh.castShadow = true; look = 0;
   }
+  const nod = (k) => player.turn?.(0, (k * AFLOAT.nod) / (player.lookSpeed || 1));
   /** Out of it, wherever he is by now. */
   function off() {
-    on = false; course.stop(); player.setIndoors(null); player.setPose('auto'); player.ashore = null; if (zoomWas) player.zoomBy(zoomWas / player.view.distance); zoomWas = 0; laidIn(); mesh.castShadow = false; look = 0; note = '';
+    on = false; course.stop(); if (eyes) nod(-1); player.setIndoors(null); player.setPose('auto'); player.ashore = null; if (zoomWas) player.zoomBy(zoomWas / player.view.distance); zoomWas = 0; laidIn(); mesh.castShadow = false; look = 0; note = '';
   }
   function ashore() {
     if (!on) return; const l = LANDINGS[nearestLanding(R.x, R.z)], [x, z] = l.stand; off(); player.teleport(x, z, Math.atan2(x - l.berth[0], z - l.berth[1]));
@@ -127,7 +129,7 @@ export function createRowBoat(ctx, { water }) {
     if (R.strokes !== strokes) { strokes = R.strokes; touch(0.9); cue('oar', R.x, R.z, W.hard ? 1 : 0.6); } if (R.finishes !== finishes) { finishes = R.finishes; touch(0.55); }
     // the view goes with the boat: through his own eyes at once, from outside a little after it
     const h = yawOf(R.a), by = wrap(h - heading); heading = h; let turn = by;
-    if (own !== eyes) { eyes = own; turn += wrap(h + (own ? Math.PI : 0) - player.cameraYaw - by); }
+    if (own !== eyes) { eyes = own; nod(own ? 1 : -1); turn += wrap(h + (own ? Math.PI : 0) - player.cameraYaw - by); }
     else if (!own) { lag += by; const go_ = lag * damp(2.6, dt); lag -= go_; turn = go_; if (player.lookIdle > AFLOAT.waits && R.v > 0.6) turn += wrap(h - lag - player.cameraYaw - turn) * damp(0.9, dt); } else lag = 0;
     player.carry(R.x, R.z, turn, 0); lx = R.x; lz = R.z;
     // the 400 metres

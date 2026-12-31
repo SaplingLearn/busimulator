@@ -42,3 +42,21 @@ rows) and one more for its shadow. While nobody rows: the empty boat at the near
 only inside the circle that holds it, and not at `low`.
 
 Test: `node --expose-gc tools/test_rowing.mjs` (hours of random rowing on the real river).
+
+## The boat race
+
+On the days `src/year.js` names (Thursdays; who has chosen the calendar in Settings: 10 to 31 October as well) eight boats with four at the oars start at two
+o'clock, one every 12 s, in the east of the basin and row through the arch of the bridge, 1192 m. `src/regatta.js` has the race, `src/happenings/boatrace.js`
+the people on the wall at the middle landing, who clap when a boat is within 88 m. The boat that passes on any other day (`src/streets/river-bridges.js`) rests.
+
+`boatAt(i, t, out)` is pure: boat i, t seconds after the first start. Each has its own pace (`RACE.pace`, found so that six pass somebody, never three
+abreast, never near the arch); whoever passes goes 6.8 m out to the north. A race that has begun is rowed to its end. While the hour stands still
+(`?hour=15&day=4`) the next one follows a minute later.
+
+**The player's boat.** They see it 48 m ahead and go round it, 7.6 m off, at most 1.7 m/s sideways; and it is pushed off by them as by any boat (`meet()`).
+The lane of the 400 metres lies 20 m and more to the south of them.
+
+**Cost.** One mesh, made when the first race begins: 3,440 triangles, one draw call, none while no boat is in sight or nothing is on. Rowers and oars are worked
+out anew in every picture for the boats that are seen: under 0.1 ms. The nearest boat within 170 m has the wake.
+
+Test: `node --expose-gc tools/test_regatta.mjs`.

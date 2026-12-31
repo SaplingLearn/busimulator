@@ -54,6 +54,7 @@ export function oarShape(K) {
   const { inboard: a, outboard: b, blade: l } = BOAT; K.tier = 'main'; K.fin = FIN.wood; K.col = 0xc99b62;
   K.tube([-a + 0.2, 0, 0], [b - l + 0.03, 0, 0], 0.024, 6, 0.019); K.fin = FIN.plain; K.col = 0x2c2a28; K.tube([-a - 0.05, 0, 0], [-a + 0.2, 0, 0], 0.018, 6);
   K.col = 0x6a4a2c; K.tube([-0.07, 0, 0], [0.07, 0, 0], 0.031, 6); // the leather
+  for (const [u, r, col] of [[-a - 0.05, 0.018, 0x2c2a28], [-a + 0.2, 0.024, 0xc99b62]]) { K.col = col; const p = (i) => [u, Math.sin((i * Math.PI) / 3) * r, Math.cos((i * Math.PI) / 3) * r]; for (let i = 0; i < 6; i++) K.tri([u, 0, 0], p(i), p(i + 1)); } // closed towards him: he has both ends before his eyes
   const T = [[b - l, 0.02], [b - l * 0.72, 0.075], [b - 0.05, 0.095], [b, 0.08]]; K.fin = FIN.plain; // the blade, a little hollow, its end painted
   for (let i = 0; i + 1 < T.length; i++) for (const e of [-1, 1]) { const [u, h] = T[i], [v, k] = T[i + 1], z = 0.009 * e, q = [[u, -h, z], [v, -k, z], [v, k, z], [u, h, z]]; K.col = i ? STRIPE : 0xc99b62; if (e > 0) K.quad(...q); else K.quad(...q.reverse()); }
   K.col = OCHRE; for (const e of [-1, 1]) { const q = [[b - 0.16, -0.0885, 0.0105 * e], [b - 0.1, -0.0915, 0.0105 * e], [b - 0.1, 0.0915, 0.0105 * e], [b - 0.16, 0.0885, 0.0105 * e]]; if (e > 0) K.quad(...q); else K.quad(...q.reverse()); }
