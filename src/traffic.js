@@ -340,7 +340,7 @@ export async function createTraffic(ctx) {
   }
   const lampTo = (A, o) => { V.lampX = A[o]; V.lampY = A[o + 1]; V.lampZ = A[o + 2]; V.lamp = A[o + 3]; };
   // ---- how a moving vehicle holds itself: from its speed and heading, smoothed, per simulation slot
-  const CAP = sim.x.length, mSerial = new Int32Array(CAP).fill(-1), mBody = new Uint8Array(CAP), mBits = new Uint32Array(CAP), mColor = new Uint8Array(CAP), mPlate = new Uint32Array(CAP), mH = new Float32Array(CAP), mV = new Float32Array(CAP), mAcc = new Float32Array(CAP), mYaw = new Float32Array(CAP), mRoll = new Float32Array(CAP), mRim = new Uint8Array(CAP), mSeed = new Float32Array(CAP);
+  const CAP = sim.x.length, mSerial = new Int32Array(CAP).fill(-1), mBody = new Uint8Array(CAP), mBits = new Uint32Array(CAP), mColor = new Uint8Array(CAP), mPlate = new Uint32Array(CAP), mH = new Float32Array(CAP), mV = new Float32Array(CAP), mAcc = new Float32Array(CAP), mYaw = new Float32Array(CAP), mRoll = new Float32Array(CAP), mSeed = new Float32Array(CAP);
   // the body on its springs: nose down (rad), leaning (rad), and how fast each changes. It goes a little past where it belongs and settles
   const mDip = new Float32Array(CAP), mDipV = new Float32Array(CAP), mLean = new Float32Array(CAP), mLeanV = new Float32Array(CAP), SPRING = 8.5, DAMP = 0.32;
   const TAXI = new THREE.Color(0xeeeeec), WHITE = new THREE.Color(0xeeeeec);
@@ -352,7 +352,7 @@ export async function createTraffic(ctx) {
       mSerial[i] = id; mBody[i] = t === ARTIC ? BODY.articR : pickBody(t, id); mBits[i] = t >= BUS ? VAR.driver | (1 << sim.variant[i]) : vehicleBits(mBody[i], id, false);
       if (t === 0 && chance(id, 21) < 0.05) { mBody[i] = BODY.sedanB; mBits[i] = VAR.driver | VAR.rack; } // a cab: a blank light on the roof
       mColor[i] = paintOf(mBody[i], id, sim.color[i]); mPlate[i] = plateOf(id, true);
-      const R = BODIES[mBody[i]].rims; mRim[i] = R[Math.floor(chance(id, 9) * R.length)]; mSeed[i] = chance(id, 10);
+      mSeed[i] = chance(id, 10);
       mH[i] = h; mV[i] = v; mAcc[i] = mYaw[i] = mDip[i] = mDipV[i] = mLean[i] = mLeanV[i] = 0; mRoll[i] = chance(id, 11) * 6;
     }
     if (!(dt > 0)) return;
@@ -389,7 +389,7 @@ export async function createTraffic(ctx) {
   function drawMine(cam, night) {
     const k = mine.k, id = k + 4096, B = BODIES[park.body[k]], dx = mine.x - cam.x, dz = mine.z - cam.z;
     V.paint = B.paints ? B.paints[k % B.paints.length] : paint[park.color[k]]; V.band = WHITE; V.metal = park.type[k] !== 4 && park.color[k] !== 0 && chance(id, 12) < 0.75 ? 1 : 0;
-    V.seed = chance(id, 10); V.rim = B.rims[Math.floor(chance(id, 9) * B.rims.length)]; V.roll = mine.roll; V.steer = mine.steer; V.bits = parkBits[k] | (mine.driver ? VAR.driver : 0); V.plate = plateOf(id);
+    V.seed = chance(id, 10); V.roll = mine.roll; V.steer = mine.steer; V.bits = parkBits[k] | (mine.driver ? VAR.driver : 0); V.plate = plateOf(id);
     if (night > 0.02) { lampsAt(mine.x, mine.z); lampTo(lampOut, 0); } else V.lamp = 0;
     V.lights = (mine.runs ? LIGHT.on | LIGHT.drl : 0) | (mine.openL || mine.openR ? LIGHT.cabin : 0) | LIGHT.mine | mine.lights; fleet.mine(park.body[k], wheelTurn(mine.steer), mine.openL, mine.openR); const own = ctx.player?.car; fleet.dash(Math.abs(mine.v) * 2.23694, own?.revs ?? 0, mine.runs ? own?.gear ?? 1 : -1, !!own?.inside); V.dip = mine.dip; V.lean = mine.lean; V.cast = dx * dx + dz * dz < Math.min(DRAW.shadowDistance, lean.cast) ** 2 ? 1 : 0;
     V.x = mine.x; V.y = mine.y; V.z = mine.z; V.h = mine.h; V.slope = mine.slope; V.body = park.body[k];
@@ -469,7 +469,7 @@ export async function createTraffic(ctx) {
       const taxi = !big && t === 0 && (mBits[i] & VAR.rack) !== 0;
       V.paint = B.paints ? B.paints[id % B.paints.length] : taxi ? TAXI : paint[mColor[i]]; V.band = paint[sim.band[i]];
       V.metal = !big && t !== 5 && V.paint !== TAXI && mColor[i] !== 0 && chance(id, 12) < 0.75 ? 1 : 0;
-      V.seed = mSeed[i]; V.rim = mRim[i]; V.roll = mRoll[i]; V.bits = mBits[i] | (t > 3 && t < BUS && sim.brake[i] === 2 ? VAR.rails : 0); V.plate = mPlate[i];
+      V.seed = mSeed[i]; V.roll = mRoll[i]; V.bits = mBits[i] | (t > 3 && t < BUS && sim.brake[i] === 2 ? VAR.rails : 0); V.plate = mPlate[i];
       const br = sim.brake[i];
       V.lights = LIGHT.on | LIGHT.drl | (br === 1 || (br === 2 && chance(id, 13) < 0.5) ? LIGHT.brake : 0) | signalsOf(i) | (br === 2 && night > 0.3 && t < BUS ? LIGHT.cabin : 0);
       if (night > 0.02) { lampsAt(x, z); lampTo(lampOut, 0); } else V.lamp = 0;
@@ -496,7 +496,7 @@ export async function createTraffic(ctx) {
       const k = round[q]; if (!visP[k]) continue;
       const x = park.x[k], z = park.z[k], dx = x - cam.x, dz = z - cam.z, d = Math.sqrt(dx * dx + dz * dz), id = k + 4096, B = BODIES[park.body[k]];
       V.paint = B.paints ? B.paints[k % B.paints.length] : paint[park.color[k]]; V.metal = park.type[k] !== 4 && park.color[k] !== 0 && chance(id, 12) < 0.75 ? 1 : 0;
-      V.seed = chance(id, 10); V.rim = B.rims[Math.floor(chance(id, 9) * B.rims.length)]; V.roll = chance(id, 11) * 6; V.steer = park.steer[k]; V.bits = parkBits[k]; V.plate = plateOf(id); lampTo(parkLamp, k * 4);
+      V.seed = chance(id, 10); V.roll = chance(id, 11) * 6; V.steer = park.steer[k]; V.bits = parkBits[k]; V.plate = plateOf(id); lampTo(parkLamp, k * 4);
       V.x = x; V.y = park.y[k]; V.z = z; V.h = park.h[k]; V.slope = park.py[k]; V.body = park.body[k];
       levels(lvP, k * 2, d, cd, nd, step); V.cast = d * d < SD2 ? 1 : 0; put(lvP, k * 2);
       if (d * d < PD2) pool(x, park.y[k], z, park.h[k], park.py[k], 0, B.len / 2, B.wid / 2, 0, 0, null);

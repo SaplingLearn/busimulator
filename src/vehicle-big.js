@@ -210,14 +210,14 @@ function cityBus(L) {
   const o = { len, wid: W, hei: BH, axles, doors: [[h - 1.3, 1.05, 2], [h - 0.66 * len, 1.3, 2]], skirt: 0.62, band: [0.8, 1.06], dest: true, louvre: true };
   const p = hull(o, L); dress(p, o, L); busRoof(p.out, len, W, BH, L);
   if (L === 0) p.out.push(...flat([[1.303, 2.52, -(h - 2.1)], [1.303, 2.52, -(h - 3.0)], [1.303, 2.72, -(h - 3.0)], [1.303, 2.72, -(h - 2.1)]], DEST, [1, 0, 0]));
-  return { faces: p.out, glass: p.glass, wheels: wheelsOf(axles, o, [1]), S: { ...o, rim: [8] } };
+  return { faces: p.out, glass: p.glass, wheels: wheelsOf(axles, o, [1]), S: { ...o } };
 }
 export const ARTIC_L = 11.0, ARTIC_R = 7.3;
 function articFront(L) {
   const len = ARTIC_L, h = len / 2, axles = [h - 2.65, -h + 1.7];
   const o = { len, wid: W, hei: BH, axles, rear: false, doors: [[h - 1.3, 1.05, 2], [h - 0.6 * len, 1.3, 2]], skirt: 0.62, band: [0.8, 1.06], dest: true, tailSolid: 0.4 };
   const p = hull(o, L); dress(p, o, L); busRoof(p.out, len, W, BH, L);
-  return { faces: p.out, glass: p.glass, wheels: wheelsOf(axles, o, [1]), S: { ...o, rim: [8] } };
+  return { faces: p.out, glass: p.glass, wheels: wheelsOf(axles, o, [1]), S: { ...o } };
 }
 function articRear(L) {
   const L0 = ARTIC_R, h = L0 / 2, len = L0 - 0.9, ax = -(h - 2.0);
@@ -226,7 +226,7 @@ function articRear(L) {
   const out = move(p.out, 0, 0, 0.45), glass = move(p.glass, 0, 0, 0.45), ribs = L === 0 ? 11 : L === 1 ? 5 : 1, st = 0.92 / ribs;
   for (let k = 0; k < ribs; k++) { const z = -h - 0.02 + (k + 0.5) * st, w = W - 0.14; out.push(...box(0, BH / 2 + 0.2, z, w, BH - 0.52, st * 0.55, BELL, '-y'), ...(L < 2 ? box(0, BH / 2 + 0.2, z + st / 2, w - 0.12, BH - 0.6, st * 0.6, BELL2, '-y+z-z') : [])); }
   out.push(...box(0, 0.36, -h + 0.45, W - 0.5, 0.2, 0.9, T.under));
-  return { faces: out, glass, wheels: wheelsOf([ax], o), S: { ...o, len: L0, rim: [8] } };
+  return { faces: out, glass, wheels: wheelsOf([ax], o), S: { ...o, len: L0 } };
 }
 
 /** The cab of a truck or small bus with its front bumper at u = front. */
@@ -259,7 +259,7 @@ function boxTruck(L) {
     for (let k = -2; k <= 2; k++) out.push(...box(k * 0.2, H - 0.05, -x1 - 0.012, 0.07, 0.035, 0.02, MARK)); out.push(...blob(-0.9, 0.66, -x1 + 0.9, 0.5, 0.44, 0.9, T.alu, { p: 3, nu: near ? 10 : 6, nv: near ? 6 : 3 }));
     out.push(...delivery(h, near));
   } else for (const s of [1, -1]) out.push(...flat([[s * 0.95 - 0.12, 0.78, rear + 0.02], [s * 0.95 + 0.12, 0.78, rear + 0.02], [s * 0.95 + 0.12, 0.94, rear + 0.02], [s * 0.95 - 0.12, 0.94, rear + 0.02]], T.tail));
-  return { faces: out, glass: c.glass, wheels: [...c.wheels, { u: -h + 1.75, r: 0.4, w: 0.25, x: wid / 2 - 0.2, dual: true }], S: { len, wid, hei: H, rim: [7] } };
+  return { faces: out, glass: c.glass, wheels: [...c.wheels, { u: -h + 1.75, r: 0.4, w: 0.25, x: wid / 2 - 0.2, dual: true }], S: { len, wid, hei: H } };
 }
 /** The small bus on a van front: school or shuttle, by its paint. */
 function miniBus(L) {
@@ -268,7 +268,7 @@ function miniBus(L) {
   const out = [...c.faces, ...move(p.out, 0, 0, 1.05)], glass = [...c.glass, ...move(p.glass, 0, 0, 1.05)], z0 = 1.05 - bl / 2;
   out.push(...flat([[1.1, 0.5, z0 - 0.002], [-1.1, 0.5, z0 - 0.002], [-1.1, 2.75, z0 - 0.002], [1.1, 2.75, z0 - 0.002]], T.paint));
   if (L < 2) for (const s of [1, -1]) for (const y of [0.98, 1.36]) out.push(...box(s * 1.18, y, 1.05, 0.02, 0.045, bl - 0.4, T.trim));
-  return { faces: out, glass, wheels: [...c.wheels, ...wheelsOf([ax], o, [0])], S: { len, wid: 2.35, hei: 2.9, rim: [7] } };
+  return { faces: out, glass, wheels: [...c.wheels, ...wheelsOf([ax], o, [0])], S: { len, wid: 2.35, hei: 2.9 } };
 }
 /** The parcel step van: a tall box with a snub front, a sliding door each side. */
 function stepVan(L) {
@@ -284,7 +284,7 @@ function stepVan(L) {
       for (const z of [-h + 2.9, h - 0.3]) out.push(...box(s * (hw + 0.004), 0.55, z, 0.02, 0.04, 0.12, z < 0 ? MARK : MARKR, s > 0 ? '-x' : '+x'));
     }
   }
-  return { faces: p.out, glass: p.glass, wheels: wheelsOf(o.axles, o, [1]), S: { ...o, rim: [7] } };
+  return { faces: p.out, glass: p.glass, wheels: wheelsOf(o.axles, o, [1]), S: { ...o } };
 }
 
 /** name -> { type (traffic-sim TYPES index), share, build(level), paint: a fixed colour or null } */

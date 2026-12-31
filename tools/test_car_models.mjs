@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { BADGE, CODE, LINES, badgeSheet, placesOf, words } from '../src/car-badges.js';
 import { EXTRAS, extraOf } from '../src/car-extras.js';
 import { DRIVABLE, LOOK, MAKERS, MARK, MARKS, MODELS, PLATE, STICKERS, STICKER_SHARE, lookOf, markOf, modelOf, plateOf, plateText, stickerOf } from '../src/car-models.js';
+import { LOOKS as WHEEL_LOOKS, TINT, WALL, TREAD, WHEELS, wheelOf } from '../src/car-wheels.js';
 import { HORNS } from '../src/horns.js';
 import { PAINT, TYPES } from '../src/traffic-sim.js';
 import { BODIES, BODY, VAR, createVehicles, paintOf, pickBody, sharesOf, vehicleBits, vehicleShapes } from '../src/vehicles.js';
@@ -31,7 +32,7 @@ const N = 40000, look = (id, t) => { const b = pickBody(t, id); return [b, vehic
 { let same = true, drives = true; for (let id = 0; id < 3000; id++) { const t = id % 5; same &&= `${look(id, t)}` === `${look(id, t)}`; const b = pickBody(t, id); drives &&= vehicleBits(b, id, false) >> 8 === vehicleBits(b, id, true) >> 8; } check(same && drives, 'the same whenever one asks, parked or driving'); }
 check(`${[4096, 4097, 5000, 9000].map((id) => look(id, 2))}` === '2,129,1,79289,2,65,2,103940,23,1,4,52677,3,0,1,56255', 'and after the next start', `${[4096, 4097, 5000, 9000].map((id) => look(id, 2))}`);
 { const seen = new Set(); for (let id = 0; id < 65536; id++) { seen.add(plateOf(id)); seen.add(plateOf(id, true)); } const t = [4096, 4097, 4098].map((id) => plateText(plateOf(id))); check(seen.size === 131072 && [...seen].reduce((a, b) => Math.max(a, b)) < PLATE.count, 'no two plates alike, parked and driving', t.join(', ')); check(t.every((s) => /^\d{3} [A-Z]{2}$/.test(s)) && new Set(Array.from({ length: PLATE.count }, (_, n) => plateText(n))).size === PLATE.count, 'and each reads otherwise'); }
-check(Math.fround(8 + 16 + 128 * (PLATE.count - 1)) === 8 + 16 + 128 * (PLATE.count - 1), 'plate, rim and flakes fit into one number of the texture');
+check(Math.fround(96 + 16 + 128 * (PLATE.count - 1)) === 96 + 16 + 128 * (PLATE.count - 1), 'plate, wheel and flakes fit into one number of the texture');
 
 console.log('the street');
 for (const t of [0, 1, 2, 3]) {
@@ -46,7 +47,7 @@ for (const t of [0, 1, 2, 3]) {
 check(LINES.length === STICKERS && STICKERS < 8 && Object.values(MARK).every((m) => m < 16) && LOOK.sticker + 3 <= 24 && Array.from({ length: 2000 }, (_, id) => lookOf('vanH', id)).every((b) => !b), 'all of it fits; work vans are all alike');
 
 console.log('on the car');
-const made = vehicleShapes(), NB = BODIES.length; check(words().every((w) => w.px <= 256), 'every word fits its place on the sheet', words().sort((a, b) => b.px - a.px).slice(0, 3).map((w) => `${w.text} ${w.px.toFixed(0)}`).join(', '));
+const made = vehicleShapes(), NB = BODIES.length, WHEELS_N = WHEEL_LOOKS.length; check(words().every((w) => w.px <= 256), 'every word fits its place on the sheet', words().sort((a, b) => b.px - a.px).slice(0, 3).map((w) => `${w.text} ${w.px.toFixed(0)}`).join(', '));
 { const gone = [], cost = [0, 0]; let most = [0, 0], far = 0;
   BODIES.forEach((b, k) => { const P = placesOf(b.name); for (const what of ['name', 'rear', 'front']) if (!P?.[what] && !(b.name === 'articF' && what !== 'front') && !(b.name === 'articR' && what === 'front')) gone.push(`${b.name} ${what}`); if (P?.name && P.rear && Math.abs(P.rear[0]) < 1 && P.rear[1] + P.rear[2] > 2.6) gone.push(`${b.name} too high`);
     for (const l of [0, 1]) { const g = made.geos[l * NB + k], M = g.attributes.aMat.array, C = g.attributes.aCol.array; let n = 0; const codes = new Set(); for (let i = 0; i < g.index.length; i += 3) if (M[g.index[i] * 4] === BADGE) { n++; codes.add(C[g.index[i] * 4 + 2]); } most[l] = Math.max(most[l], n); cost[l] += n / NB; if (b.name !== 'articF' && !(codes.has(CODE.plate) && codes.has(CODE.word + MODELS[modelOf(k).body].no) && codes.has(CODE.emblem + modelOf(k).maker))) gone.push(`${b.name} level ${l}`); } });
@@ -54,10 +55,19 @@ const made = vehicleShapes(), NB = BODIES.length; check(words().every((w) => w.p
   const noPlace = BODIES.filter((b) => b.type >= 0 && b.type < 4 && (!placesOf(b.name).sticker || !placesOf(b.name).maker)).map((b) => b.name); console.log(`       without a maker's word or a place for a sticker: ${noPlace.join(', ') || 'none'}`);
   // on the far model none of it: classes are four bits there
   for (let i = 3; i < made.shapes.length; i += 8) far = Math.max(far, made.shapes[i] & 15); check(far < 16 && made.farTris.every((n) => n <= 200), 'nothing of it far off', `at most ${Math.max(...made.farTris)} triangles, as before`); }
-{ const n = EXTRAS.map((e, i) => made.geos[2 * NB + 9 + i].index.length / 3); check(made.geos.length === 2 * NB + 9 + EXTRAS.length && Math.max(...n) < 800 && EXTRAS.every((e, i) => extraOf(e.mark) === i), 'what some carry', EXTRAS.map((e, i) => `${Object.keys(MARK)[e.mark]} ${n[i]}`).join(', '));
+{ const n = EXTRAS.map((e, i) => made.geos[2 * NB + WHEELS_N + i].index.length / 3); check(made.geos.length === 2 * NB + WHEELS_N + EXTRAS.length && Math.max(...n) < 800 && EXTRAS.every((e, i) => extraOf(e.mark) === i), 'what some carry', EXTRAS.map((e, i) => `${Object.keys(MARK)[e.mark]} ${n[i]}`).join(', '));
   check(BODIES.every((b, k) => { const { roof, tail, glass } = made.bodies[k].at; return b.type >= 4 || b.type < 0 ? !roof : roof[0] > b.hei - 0.12 && roof[0] < b.hei + 0.12 && glass && (tail || /^pickup/.test(b.name)); }), 'roofs are where the roofs are'); }
+{ // wheels: each model its own, to be told apart by what one sees of them, and all of them on the road and inside the body
+  const names = Object.keys(WHEELS), sees = (w) => [w.form, w.n, w.split ? 1 : 0, w.twist ? 1 : 0, w.rim, w.hub, w.wall, w.tread, w.glow ? 1 : 0, w.ring ?? '', w.half > 0.15 ? 1 : 0, w.cap > 0.33 ? 1 : 0];
+  check(L.every((m) => WHEELS[m.body]) && names.every((n) => MODELS[n]) && BODIES.every((b) => wheelOf(b.name) >= 0), 'every model has a row of its own for its wheels', `${names.length}`);
+  check(WHEEL_LOOKS.every((w) => TINT[w.rim] && TINT[w.hub] && WALL[w.wall] !== undefined && TREAD[w.tread] !== undefined && w.rr > 0.5 && w.rr < 0.8), 'made of what there is');
+  let least = 99, who = ''; names.forEach((a, i) => names.slice(i + 1).forEach((b) => { const p = sees(WHEELS[a]), q = sees(WHEELS[b]), d = p.filter((v, k) => v !== q[k]).length; if (d < least) { least = d; who = `${a}, ${b}`; } })); check(least >= 2, 'no two of them alike', `the nearest, ${who}, differ in ${least} things`);
+  const tris = WHEEL_LOOKS.map((_, i) => made.geos[2 * NB + i].index.length / 3), mean = tris.reduce((a, b) => a + b, 0) / tris.length; check(mean < 850 && Math.max(...tris) < 1200, 'no heavier than wheels were (751 to 892 triangles)', `${Math.min(...tris)} to ${Math.max(...tris)}, ${mean.toFixed(0)} on average`);
+  let out = 0, wide = 0; for (let i = 0; i < WHEELS_N; i++) { const P = made.geos[2 * NB + i].attributes.position.array; for (let k = 0; k < P.length; k += 3) { out = Math.max(out, Math.hypot(P[k + 1], P[k + 2])); wide = Math.max(wide, P[k]); } } check(out < 0.335 * 1.022 && wide < 0.1125 * 1.12, 'no block stands far out of a tyre', `${(out / 0.335).toFixed(3)} of its radius`);
+  const poke = BODIES.flatMap((b, k) => made.bodies[k].wheels.filter((w) => w.x + w.w * 0.5 * 1.1 > b.wid / 2).map(() => b.name)); check(!poke.length, 'none stands out of the wings', poke.join(', '));
+}
 { // drawn: the same four calls, and a car with a bicycle is one instance more
-  const F = createVehicles(made), V = F.v, put = (name, bits, c, m) => { F.begin(); V.body = BODY[name]; V.bits = bits; V.plate = plateOf(7); V.rim = 0; F.put(c, m); F.end(); return [F.stats.calls, F.stats.triangles]; };
+  const F = createVehicles(made), V = F.v, put = (name, bits, c, m) => { F.begin(); V.body = BODY[name]; V.bits = bits; V.plate = plateOf(7); F.put(c, m); F.end(); return [F.stats.calls, F.stats.triangles]; };
   const plain = put('suvA', 0, 1, 0), rack = put('suvA', MARK.rack << LOOK.mark, 1, 0), dice = put('suvA', MARK.dice << LOOK.mark, 0, 1), mid = put('suvA', 0, 0, 1), truck = put('pickupA', MARK.rack << LOOK.mark, 1, 0), truck0 = put('pickupA', 0, 1, 0);
   check(plain[0] === rack[0] && rack[1] > plain[1] && dice[1] === mid[1] && truck[1] === truck0[1], 'no draw call more; no dice from far, no bicycle on a pickup', `${plain[0]} calls, ${plain[1]} and ${rack[1]} triangles`);
   const t = F.meshes.batch.material, s = badgeSheet(); check(s instanceof THREE.Texture && !!t, 'the sheet is made without a page too'); }

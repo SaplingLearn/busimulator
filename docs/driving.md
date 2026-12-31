@@ -20,7 +20,7 @@ of the former hotel (they are walls of the collision).
 **Which model it is.** Every body in `src/vehicle-bodies.js` is a model of one of three invented makers (`src/car-models.js`: name, horn, colours it likes,
 roof, stripe, one line about it). The hint beside a car names it, and who has got in reads its line. `modelOf(body, id)` says all of it, also a `pace` that
 nothing uses yet; `ctx.systems.driving.model` is the car being driven. How many models somebody has driven stands in the passport (`src/passport-records.js`).
-A new model: a row at the end of `MODELS`, and for a second one on a shape that exists a row in `VARIANTS`. Search the web for the name first: no real
+A new model: a row at the end of `MODELS`, for a second one on a shape that exists a row in `VARIANTS`, and its wheels in `WHEELS`. Search the web for the name first: no real
 maker, model or business, and nothing that sounds like one; `tools/test_car_models.mjs` holds a list against it.
 
 - *Badges and plates* (`src/car-badges.js`): the name, the maker's word and emblem, the plate (three digits, two letters, a design of our own), stickers. One sheet of
@@ -28,6 +28,8 @@ maker, model or business, and nothing that sounds like one; `tools/test_car_mode
 - *One car in nine* has something to know it by (`MARKS`): another door, a faded bonnet, a bicycle, a surfboard, a sign of who delivers soup, a cup left on the
   roof, dice (`src/car-extras.js`). One in eight has a sticker. By its number, so it is the same car tomorrow.
 - The shares of bodies and colours on the street stay those of the survey: what one model has more of, the others have less (`mixColours`).
+- *Wheels* (`src/car-wheels.js`): one row a model for rim, colour, cap, how tall the tyre is and what is on its side (a white wall, a thin line, blocks), its tread; no two alike. Close
+  they are shapes, farther off the paint's shader draws them from the same rows. Height and width: `r`, `tw` of the body and `TYRES`; the arches follow `r`. A new model needs a row.
 - Look at them: `dev/vehicles.html`. Test: `node tools/test_car_models.mjs`.
 
 **Getting in and out** (`through` in `src/driving.js`, `poseEnter` in `src/character.js`). E makes a way round the car to the driver's door, on the side where
