@@ -155,7 +155,7 @@ const KEY_RIGHT = ['KeyD'];
 const KEY_LOOK_UP = ['ArrowUp'], KEY_LOOK_DOWN = ['ArrowDown'], KEY_LOOK_LEFT = ['ArrowLeft'], KEY_LOOK_RIGHT = ['ArrowRight'];
 const KEY_RUN = ['ShiftLeft', 'ShiftRight'];
 const KEY_NEXT_CHARACTER = 'KeyC';
-const KEY_BIKE = 'KeyE', KEY_BELL = 'KeyR', KEY_HORN = 'KeyH';
+const KEY_BIKE = 'KeyE', KEY_BELL = 'KeyR';
 const KEY_EYES = 'KeyV';
 const KEY_FLY = 'KeyF', KEY_RISE = 'Space';
 const FLY_SPEED = 14, FLY_FAST = 45; // m/s level, and after W twice
@@ -264,11 +264,11 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (e.code === KEY_EYES) { if (!e.repeat) setEyes(!eyes); return; }
     if (e.code === KEY_NEXT_CHARACTER) { if (!e.repeat) nextCharacter(); return; }
     // E: a door or a lift first (src/interiors.js), then the bikes; nothing of it in the air
-    if (e.code === KEY_BIKE && wheel) { if (!e.repeat) { keys.add(e.code); car.press(); } return; }
+    if (e.code === KEY_BIKE && wheel) { if (!e.repeat) { keys.add(e.code); car.honk(); } return; } // at the wheel: the horn
+    if (e.code === KEY_FLY && wheel) { if (!e.repeat) { keys.add(e.code); car.press(); } return; } // ... and out
     if (e.code === KEY_BIKE) { if (!e.repeat && !fly && !(ride === RIDE_NONE && taken())) toggleBike(); return; }
     if (e.code === KEY_BELL) { if (!e.repeat && ride === RIDE_ON && hasBell()) { rings++; cue('bell', pos.x, pos.z); } return; }
-    if (e.code === KEY_HORN) { if (!e.repeat && wheel) { keys.add(e.code); car.honk(); } return; }
-    if (e.code === KEY_FLY) { if (!e.repeat && !wheel) toggleFly(); return; }
+    if (e.code === KEY_FLY) { if (!e.repeat) toggleFly(); return; }
     if (e.code === KEY_RISE) e.preventDefault(); // would press the button that has the focus
     if (!e.repeat && canFly && !wheel && (e.code === KEY_RISE || e.code === 'KeyW')) {
       const now = performance.now(), twice = tapCode === e.code && now - tapAt < DOUBLE_TAP;
