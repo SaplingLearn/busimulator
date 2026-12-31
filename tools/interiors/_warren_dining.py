@@ -33,8 +33,8 @@ MATERIALS = {
     "wt_copper": M((150, 86, 52), "wood", gloss=0.3), "wt_tile": M((230, 229, 223), "boards", 0.076, 0.06, 0.4), "wt_tile_black": M((40, 40, 42), "boards", 0.076, 0.05, 0.45),
     "wt_flute": M((140, 86, 60), "boards", 0.05, 0.12, 0.3), "wt_slat": M((178, 126, 82), "boards", 0.045, 0.14, 0.15), "wt_oak": M((214, 182, 140), "wood", gloss=0.15),
     "wt_pearl": M((226, 222, 210), "tile_brick", 0.06, 0.08, 0.5), "wt_marble": M((236, 235, 231), "stone", 1.2, 0.12, 0.5), "wt_red": M((190, 42, 30), gloss=0.4),
-    "wt_teal": M((48, 96, 106), gloss=0.2), "wt_fluted": M((242, 241, 238), "boards", 0.055, 0.08), "wt_wood": M((70, 48, 38), "wood", gloss=0.2), "wt_mesh": M((88, 88, 94)),
-    "wt_top": M((240, 239, 236), gloss=0.3), "wt_pier": M((186, 168, 146), "plaster"), "wt_screen": M((236, 240, 244), glow=0.7, glow_on="always"), "wt_rail": M((120, 84, 62), "wood", gloss=0.2), "wt_fire": M((255, 150, 60), glow=0.9, glow_on="always"),
+    "wt_teal": M((48, 96, 106), gloss=0.2), "wt_wood": M((70, 48, 38), "wood", gloss=0.2), "wt_mesh": M((88, 88, 94)),
+    "wt_top": M((240, 239, 236), gloss=0.3), "wt_sky": M((206, 224, 242), "glass", 0.6, glow=1.3, glow_on="day"), "wt_pier": M((186, 168, 146), "plaster"), "wt_screen": M((236, 240, 244), glow=0.7, glow_on="always"), "wt_rail": M((120, 84, 62), "wood", gloss=0.2), "wt_fire": M((255, 150, 60), glow=0.9, glow_on="always"),
 }
 
 
@@ -127,17 +127,18 @@ class Hall(House):
     def room(self, name, ring, h=TOP, wall=WHITE, floor="wt_floor", ceil="wt_ceiling", use="dining hall", **o):
         return self.cell(name, 1, ring, y=Y, h=h, floor=floor, wall=wall, ceil=ceil, use=use, window_trim=None, **o)
 
-    def glazing(self, u0, u1, n, w, y0=9.05, y1=11.6, v=None, facing=0.0, gap=0.30, bars=1.15):
-        """n windows that the outside does not show (here it hangs behind the works' net): black frames from hand to head height."""
+    def glazing(self, u0, u1, n, w, y0=9.05, y1=11.6, v=None, facing=0.0, gap=0.30, bars=1.15, sky=False):
+        """n windows that the outside does not show (here it hangs behind the works' net): black frames from hand to head height.
+        sky: of the skylight, white bars and milky glass that is bright by day; the view over the roofs would cost 150,000 triangles."""
         for k in range(n):
             u = u0 + (u1 - u0) * (k + 0.5) / n
             at = (u, 0.003 * (u - 16)) if v is None else (u, v - gap if facing == 0 else v + gap) if facing in (0.0, 180.0) else (v + gap * (1 if facing == 90 else -1), u)
             self.win += 1
             self.b.windows.append(_facade.Window(self.win, *at, w, y0, y1, facing, "glass", 3))
-            self.I.window(self.win, draw=lights(bars), light=0.6)               # (0.6: not one that src/glass-inside.js looks for from the street)
+            self.I.window(self.win, draw=lights(bars, "wt_top", glass="wt_sky") if sky else lights(bars), light=0.35 if sky else 0.6)               # (0.6: not one that src/glass-inside.js looks for from the street)
 
 
-def lights(bars, mat=BLACK, rail=False):
+def lights(bars, mat=BLACK, rail=False, glass="glass"):
     """The frame of a window: upright bars, bars metres apart."""
     def draw(m, o):
         W, y0, y1, z1 = o.w, o.y0, o.y1, -o.gap + 0.15
@@ -146,7 +147,7 @@ def lights(bars, mat=BLACK, rail=False):
         for k in range(n + 1):
             x = W * k / n
             m.box(mat, max(0, x - 0.035), y0 + 0.07, z0, min(W, x + 0.035), y1 - 0.06, z1, "-y+y")
-        m.quad("glass", (0.03, y0, z0 + 0.04), (W - 0.03, y0, z0 + 0.04), (W - 0.03, y1, z0 + 0.04), (0.03, y1, z0 + 0.04))
+        m.quad(glass, (0.03, y0, z0 + 0.04), (W - 0.03, y0, z0 + 0.04), (W - 0.03, y1, z0 + 0.04), (0.03, y1, z0 + 0.04))
         if rail:
             m.box("wt_rail", 0, y0 + 0.12, 0.05, W, y0 + 0.24, 0.10)
     return draw
@@ -283,17 +284,18 @@ def shell(H):
         H.glazing(EAST[k] + 0.1, EAST[k + 1] - 0.1, n, 3.3)
     H.glazing(XE + 0.1, X1 - 0.1, 5, 3.3)
     # the skylight: glass all round, over the ceilings beside it
-    H.glazing(XE + 0.3, XW - 0.3, 3, 3.2, Y + 3.62, Y + 4.6, s0 + G, 0.0)
-    H.glazing(XE + 0.3, XW - 0.3, 3, 3.2, Y + 3.62, Y + 4.6, s1 - G, 180.0)
+    H.glazing(XE + 0.3, XW - 0.3, 3, 3.2, Y + 3.62, Y + 4.6, s0 + G, 0.0, sky=True)
+    H.glazing(XE + 0.3, XW - 0.3, 3, 3.2, Y + 3.62, Y + 4.6, s1 - G, 180.0, sky=True)
     for u, f in ((XE + G, 270.0), (XW - G, 90.0)):
-        H.glazing(s0 + 0.3, s1 - 0.3, 2, 2.4, Y + 3.62, Y + 4.6, u, f)
+        H.glazing(s0 + 0.3, s1 - 0.3, 2, 2.4, Y + 3.62, Y + 4.6, u, f, sky=True)
 
 
 # ---- columns, floor, ceiling -----------------------------------------------------------------------------------------
 
 def fluted(m, x, y, r, top=TOP):
     """A round fluted column with a ring of light on top."""
-    m.cyl("wt_fluted", x, -y, 0, top - 0.10, r, n=16, caps=False)
+    ring = [(x + q * math.cos(t), -y + q * math.sin(t)) for k in range(44) for q, t in ((r if k % 2 else r - 0.028, math.pi * k / 22),)]
+    m.prism(WHITE, ring, 0, top - 0.10, caps=False)
     m.cyl("wt_ring", x, -y, top - 0.10, top - 0.002, r - 0.03, n=16, caps=False)
     m.cyl("wt_band", x, -y, 0, 0.06, r + 0.02, n=16)
 
@@ -371,7 +373,7 @@ def ceiling(H):
         I.solid(q, (x - 0.34, BACK - 0.80, x + 0.34, BACK - 0.12), 0, TOP)
     for i, q in enumerate(H.east):
         stripes(H, q, EAST[i] + G + 0.02, EAST[i + 1] - G - 0.02, [(x, 0.5) for x in (22.53, 27.57, 35.13, 40.17) if H.at(x) is q], (IN + 0.02, BACK - G - 0.02))
-    stripes(H, m, XE + G + 0.02, X1 - 0.02, [], (9.4, BACK - G - 0.02))
+    P.flat(m, "wt_band", [(XE + G + 0.02, BACK - 0.46), (X1 - 0.02, BACK - 0.46), (X1 - 0.02, BACK - G - 0.02), (XE + G + 0.02, BACK - G - 0.02)], 0.004)
     stripes(H, v, X0 + 0.02, 56.4, [(x, 0.5) for x in (22.53, 29.0, 40.17, 49.0)], (BACK + G + 0.02, 18.2))
 
 

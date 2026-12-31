@@ -63,6 +63,7 @@ Sources
 - ESTIMATE: the order of the counters, from the way in: pizza, grill, home cooking, vegan, stir fry, pasta, deli and soup, without gluten; salad bar, cereal and milk, cakes,
   fruit in the middle; drinks at the east end; dishes go back beside the way out. That pizza and grill are the first is seen in [7].
 - ESTIMATE: about 400 seats at tables: what fits this plan with tables as in the photos. READ [6] says about 635, so the real hall is larger or fuller than ours.
+- ESTIMATE: the skylight as a white well with a strip of milky glass all round its top. PHOTO [1][3] shows a glass roof with a bright strip; from below nobody sees through it here.
 - ESTIMATE: windows of the hall and the upper lobby to the avenue: 3.3 m wide, black frames. From the street one does not see them: there hangs the net of the works
   before this part of the front (`warren-today.md`), and the outside draws no windows behind it.
 - ESTIMATE: who is there and what they do. The words on the boards are plain names of food; the hall's own name is left out.
