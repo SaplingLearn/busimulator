@@ -25,6 +25,8 @@ import { lean } from './lean.js';
 import * as THREE from 'three';
 import { baked, breathe } from './baked.js';
 import { createTrafficSim, trainBoxes, TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, PALETTE, BUS, ARTIC, ARTIC_FRONT, REASON, prepareLanes } from './traffic-sim.js';
+import { bigsIn } from './lot-bigs.js';
+import { edge } from './world-edge.js';
 import { createVehicles, vehicleShapes, createPoolMesh, BODIES, BODY, LIGHT, VAR, wheelTurn, pickBody, vehicleBits, chance, plateOf, paintOf } from './vehicles.js';
 import { modelOf } from './car-models.js';
 import { createSignalHardware, HARDWARE } from './signal-hardware.js';
@@ -215,6 +217,13 @@ export async function createTraffic(ctx) {
       }
       return false;
     };
+    /** Room for a big vehicle there: where the player gets to, no path, no wall, no other car, level ground. */
+    const bigFits = (x, z, h, body) => {
+      const id = BODY[body], B = BODIES[id], s = Math.sin(h), c = Math.cos(h), y = landY(x, z), box = ctx.collision?.forPlayer?.boxDepth;
+      if (edge.distance(x, z) < 12) return false;
+      for (let u = -B.len / 2; u <= B.len / 2 + 5; u += 2) { const px = x - s * u, pz = z - c * u; if (Math.abs(landY(px, pz) - y) > 0.25 || decks?.cut.open(px, pz, 2.6) || (u <= B.len / 2 && onPath(px, pz, h))) return false; }
+      return !(box && box(x, z, h, B.len / 2 + 0.3, B.wid / 2 + 0.15, y + 0.2, y + B.hei) > 0) && !taken(x, z, h, id);
+    };
     const keep = (x, z, h, t, body, steer, paint) => {
       const n = park.n++, B = BODIES[body];
       park.x[n] = x; park.z[n] = z; park.h[n] = h; park.type[n] = t; park.body[n] = body; park.steer[n] = steer;
@@ -267,11 +276,13 @@ export async function createTraffic(ctx) {
       park.color[n] = t === 4 ? PAINT.length + pickW(PAINT_WORK.map(([, w], i) => [i, w])) : pickW(PAINT.map(([, w], i) => [i, w]));
     }
     // the lots and yards (src/cover.js): a bay each, nose in or backed in; some lots are fuller than others
-    for (const q of ctx.ground?.data?.cover?.stalls ?? []) {
-      await breathe();
+    const stalls = ctx.ground?.data?.cover?.stalls ?? [], bigs = bigsIn(stalls, { fits: bigFits }); // the big ones first, over several bays each (src/lot-bigs.js)
+    for (const b of bigs.list) if (park.n < PARK_CAP) keep(b.x, b.z, b.h, b.type, BODY[b.body], 0, chance(Math.round(b.x) * 7 + Math.round(b.z), 23));
+    for (let i = 0; i < stalls.length; i++) {
+      const q = stalls[i]; await breathe();
       if (park.n >= PARK_CAP) break;
       const full = chance(Math.floor(q.x / 55) * 131 + Math.floor(q.z / 55), 21), take = rnd(), t = pickW(P.types), id = park.n + 4096, back = rnd() < P.backedIn, off = rnd() - 0.5, skew = (rnd() - 0.5) * 0.04, steer = (rnd() - 0.5) * 0.3, tone = rnd();
-      if (take > P.lotFill[0] + (P.lotFill[1] - P.lotFill[0]) * full) continue;
+      if (take > P.lotFill[0] + (P.lotFill[1] - P.lotFill[0]) * full || bigs.used.has(i)) continue;
       const x = q.x + Math.cos(q.h) * off * 0.08, z = q.z - Math.sin(q.h) * off * 0.08, h = q.h + (back ? 0 : Math.PI);
       if (!onPath(x, z, h) && !decks?.cut.open(x, z, 2.6) && !taken(x, z, h + skew, pickBody(t, id))) { keep(x, z, h + skew, t, pickBody(t, id), steer, tone); park.hw[park.n - 1] = Math.min(park.hw[park.n - 1], P.lotWide); }
     }
@@ -281,7 +292,9 @@ export async function createTraffic(ctx) {
   }
 
   const parkBits = new Uint32Array(PARK_CAP);
+  const future = theFuture();
   for (let k = 0; k < park.n; k++) { parkBits[k] = vehicleBits(park.body[k], k + 4096, true); if (k < gasFrom || k >= hotelFrom) park.color[k] = paintOf(park.body[k], k + 4096, park.color[k]); } // (those at the pumps have theirs from src/gas-station.js)
+  if (future >= 0) park.color[future] = 2; // silver-grey
   life?.parked(park); // people walk round them
 
   // ---- per-frame state ----------------------------------------------------------------------------
@@ -289,12 +302,19 @@ export async function createTraffic(ctx) {
   const boxes = createTrainBoxes();
   const sphere = new THREE.Sphere();
   // ctx.culling.sphereVisible (frustum + distance + occlusion by buildings) when present
-  const visible = (x, z, r) => {
+  const visible = (x, z, r, on = landY(x, z)) => {
     const sv = ctx.culling?.sphereVisible;
-    const y = 1.2 + landY(x, z); if (sv) return sv(x, y, z, r);
+    const y = 1.2 + on; if (sv) return sv(x, y, z, r);
     sphere.center.set(x, y, z); sphere.radius = r; return ctx.frustum.intersectsSphere(sphere);
   };
-  const mine = { on: false, k: -1, x: 0, y: 0, z: 0, h: 0, v: 0, hl: 0, hw: 0, slope: 0, roll: 0, steer: 0, dip: 0, lean: 0, lights: 0, driver: false, runs: false, openL: 0, openR: 0 }; // the car the player drives (src/driving.js)
+  /** The one car that flies always stands in the bay nearest to where the player begins, whatever stood there. */
+  function theFuture() {
+    const at = ctx.collision?.spawn, b = BODY.hatchF; let best = 90 * 90, k = -1; if (!at) return -1;
+    for (let i = 0; i < Math.min(park.n, gasFrom); i++) { const d = (park.x[i] - at.x) ** 2 + (park.z[i] - at.z) ** 2; if (d < best && park.type[i] < 3 && BODIES[park.body[i]].len >= BODIES[b].len - 0.2 && park.y[i] > -0.5) { best = d; k = i; } }
+    if (k >= 0) { park.body[k] = b; park.type[k] = BODIES[b].type; park.hl[k] = BODIES[b].len / 2; park.hw[k] = BODIES[b].wid / 2; park.steer[k] = 0; }
+    return k;
+  }
+  const mine = { on: false, k: -1, x: 0, y: 0, z: 0, h: 0, v: 0, hl: 0, hw: 0, slope: 0, roll: 0, steer: 0, dip: 0, lean: 0, lights: 0, driver: false, runs: false, openL: 0, openR: 0, wings: false, air: 0, fold: 0, pitch: 0, bank: 0 }; // the car the player drives (src/driving.js)
   const env = { people: ctx.obstacles ?? null, trains: boxes, own: createOwnCars(), decks, visible };
   const netLanes = net.lanes, bodies = createVehicleBodies({ net, decks });
   let started = false, lastSeconds = 0, lastFX = 0, lastFZ = 0, ms = 0, frames = 0, drawCalls = 0, tris = 0;
@@ -331,7 +351,7 @@ export async function createTraffic(ctx) {
   }
   const lampTo = (A, o) => { V.lampX = A[o]; V.lampY = A[o + 1]; V.lampZ = A[o + 2]; V.lamp = A[o + 3]; };
   // ---- how a moving vehicle holds itself: from its speed and heading, smoothed, per simulation slot
-  const CAP = sim.x.length, mSerial = new Int32Array(CAP).fill(-1), mBody = new Uint8Array(CAP), mBits = new Uint32Array(CAP), mColor = new Uint8Array(CAP), mPlate = new Uint32Array(CAP), mH = new Float32Array(CAP), mV = new Float32Array(CAP), mAcc = new Float32Array(CAP), mYaw = new Float32Array(CAP), mRoll = new Float32Array(CAP), mRim = new Uint8Array(CAP), mSeed = new Float32Array(CAP);
+  const CAP = sim.x.length, mSerial = new Int32Array(CAP).fill(-1), mBody = new Uint8Array(CAP), mBits = new Uint32Array(CAP), mColor = new Uint8Array(CAP), mPlate = new Uint32Array(CAP), mH = new Float32Array(CAP), mV = new Float32Array(CAP), mAcc = new Float32Array(CAP), mYaw = new Float32Array(CAP), mRoll = new Float32Array(CAP), mSeed = new Float32Array(CAP);
   // the body on its springs: nose down (rad), leaning (rad), and how fast each changes. It goes a little past where it belongs and settles
   const mDip = new Float32Array(CAP), mDipV = new Float32Array(CAP), mLean = new Float32Array(CAP), mLeanV = new Float32Array(CAP), SPRING = 8.5, DAMP = 0.32;
   const TAXI = new THREE.Color(0xeeeeec), WHITE = new THREE.Color(0xeeeeec);
@@ -343,7 +363,7 @@ export async function createTraffic(ctx) {
       mSerial[i] = id; mBody[i] = t === ARTIC ? BODY.articR : pickBody(t, id); mBits[i] = t >= BUS ? VAR.driver | (1 << sim.variant[i]) : vehicleBits(mBody[i], id, false);
       if (t === 0 && chance(id, 21) < 0.05) { mBody[i] = BODY.sedanB; mBits[i] = VAR.driver | VAR.rack; } // a cab: a blank light on the roof
       mColor[i] = paintOf(mBody[i], id, sim.color[i]); mPlate[i] = plateOf(id, true);
-      const R = BODIES[mBody[i]].rims; mRim[i] = R[Math.floor(chance(id, 9) * R.length)]; mSeed[i] = chance(id, 10);
+      mSeed[i] = chance(id, 10);
       mH[i] = h; mV[i] = v; mAcc[i] = mYaw[i] = mDip[i] = mDipV[i] = mLean[i] = mLeanV[i] = 0; mRoll[i] = chance(id, 11) * 6;
     }
     if (!(dt > 0)) return;
@@ -380,12 +400,19 @@ export async function createTraffic(ctx) {
   function drawMine(cam, night) {
     const k = mine.k, id = k + 4096, B = BODIES[park.body[k]], dx = mine.x - cam.x, dz = mine.z - cam.z;
     V.paint = B.paints ? B.paints[k % B.paints.length] : paint[park.color[k]]; V.band = WHITE; V.metal = park.type[k] !== 4 && park.color[k] !== 0 && chance(id, 12) < 0.75 ? 1 : 0;
-    V.seed = chance(id, 10); V.rim = B.rims[Math.floor(chance(id, 9) * B.rims.length)]; V.roll = mine.roll; V.steer = mine.steer; V.bits = parkBits[k] | (mine.driver ? VAR.driver : 0); V.plate = plateOf(id);
+    V.seed = chance(id, 10); V.roll = mine.roll; V.steer = mine.steer; V.bits = parkBits[k] | (mine.driver ? VAR.driver : 0); V.plate = plateOf(id);
     if (night > 0.02) { lampsAt(mine.x, mine.z); lampTo(lampOut, 0); } else V.lamp = 0;
     V.lights = (mine.runs ? LIGHT.on | LIGHT.drl : 0) | (mine.openL || mine.openR ? LIGHT.cabin : 0) | LIGHT.mine | mine.lights; fleet.mine(park.body[k], wheelTurn(mine.steer), mine.openL, mine.openR); const own = ctx.player?.car; fleet.dash(Math.abs(mine.v) * 2.23694, own?.revs ?? 0, mine.runs ? own?.gear ?? 1 : -1, !!own?.inside); V.dip = mine.dip; V.lean = mine.lean; V.cast = dx * dx + dz * dz < Math.min(DRAW.shadowDistance, lean.cast) ** 2 ? 1 : 0;
     V.x = mine.x; V.y = mine.y; V.z = mine.z; V.h = mine.h; V.slope = mine.slope; V.body = park.body[k];
-    fleet.put(1, 0);
+    const fly = own?.flies ? own.air : 0; fleet.jets(fly, own?.flies ? own.thrust : 0); V.pitch = mine.pitch; V.bank = mine.bank; V.fold = mine.fold;
+    fleet.put(1, 0); V.pitch = V.bank = V.fold = 0;
+    if (fly > 0) { drawShade(own, B, night); return; }
     pool(mine.x, mine.y, mine.z, mine.h, mine.slope, mine.lights & LIGHT.brake ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 && mine.runs ? 1 : 0, night > 0.02 && mine.runs ? 1 : 0, B.lamps, night > 0.02 ? freeAhead(-1, mine.x, mine.z, mine.h, B.len / 2) : 0);
+  }
+  /** Under the car that flies (src/flying-car.js): the dark on the ground, the less the higher it is; its lamps' haloes stay with it. */
+  function drawShade(own, B, night) {
+    const lit = night > 0.02 && mine.runs ? 0.002 : 0, up = mine.y - own.below; if (up < 7) { pool(mine.x, own.below, mine.z, mine.h, 0, 0, B.len / 2, B.wid / 2, 0, 0, B.lamps, 0, 0.75 * (1 - up / 7) ** 2); }
+    if (lit) pool(mine.x, mine.y, mine.z, mine.h, 0, mine.lights & LIGHT.brake ? 1 : 0, B.len / 2, B.wid / 2, lit, lit, B.lamps, 0, 0);
   }
   const put = (A, k) => fleet.put(A[k], A[k] >= 1 ? 0 : A[k + 1]);
   /** Metres from a vehicle's front to the next one ahead in its way: as far as its light reaches along the road. */
@@ -410,12 +437,12 @@ export async function createTraffic(ctx) {
     }
   }
   let np = 0;
-  function pool(x, y, z, h, slope, brake, hl, hw, head, tail, L, ahead = 10.2) {
+  function pool(x, y, z, h, slope, brake, hl, hw, head, tail, L, ahead = 10.2, dark = 0.75) {
     if (np >= 640) return;
     const o = np * 4, pa = pools.iA.array, pb = pools.iB.array;
     pa[o] = x; pa[o + 1] = z; pa[o + 2] = h; pa[o + 3] = brake;
     pb[o] = hl; pb[o + 1] = hw; pb[o + 2] = ahead; pb[o + 3] = head;
-    pools.iY.array[np * 2] = y; pools.iY.array[np * 2 + 1] = slope; pools.iC.array[np * 2] = 0.75; pools.iC.array[np * 2 + 1] = tail;
+    pools.iY.array[np * 2] = y; pools.iY.array[np * 2 + 1] = slope; pools.iC.array[np * 2] = dark; pools.iC.array[np * 2 + 1] = tail;
     if (head + tail > 0) { const a = pools.iHead.array, b = pools.iTail.array, k = np * 3; for (let j = 0; j < 3; j++) { a[k + j] = L[0][j]; b[k + j] = L[1][j]; } }
     np++;
   }
@@ -438,7 +465,7 @@ export async function createTraffic(ctx) {
     if (!(Math.abs(cam.x - roundX) + Math.abs(cam.z - roundZ) < ROUND)) gather(cam);
     for (let q = 0; q < nRound; q++) {
       const k = round[q], dx = park.x[k] - cam.x, dz = park.z[k] - cam.z, d2 = dx * dx + dz * dz;
-      visP[k] = d2 <= (k < hotelFrom ? PK2 : HOJO_CARS[k - hotelFrom]?.[3] ? DECK2 : GARAGE2) && visible(park.x[k], park.z[k], 3) ? 1 : 0;
+      visP[k] = d2 <= (k < hotelFrom ? PK2 : HOJO_CARS[k - hotelFrom]?.[3] ? DECK2 : GARAGE2) && visible(park.x[k], park.z[k], Math.max(3, park.hl[k]), park.y[k] > 5 ? park.y[k] : undefined) ? 1 : 0; // (over 5 m: the flying car, left on a roof)
       if (visP[k]) rank(d2); else lvP[k * 2] = -1;
     }
     cd = Math.min(cd, Math.sqrt(nearest[DRAW.closeMost]));
@@ -453,7 +480,7 @@ export async function createTraffic(ctx) {
       const taxi = !big && t === 0 && (mBits[i] & VAR.rack) !== 0;
       V.paint = B.paints ? B.paints[id % B.paints.length] : taxi ? TAXI : paint[mColor[i]]; V.band = paint[sim.band[i]];
       V.metal = !big && t !== 5 && V.paint !== TAXI && mColor[i] !== 0 && chance(id, 12) < 0.75 ? 1 : 0;
-      V.seed = mSeed[i]; V.rim = mRim[i]; V.roll = mRoll[i]; V.bits = mBits[i] | (t > 3 && t < BUS && sim.brake[i] === 2 ? VAR.rails : 0); V.plate = mPlate[i];
+      V.seed = mSeed[i]; V.roll = mRoll[i]; V.bits = mBits[i] | (t > 3 && t < BUS && sim.brake[i] === 2 ? VAR.rails : 0); V.plate = mPlate[i];
       const br = sim.brake[i];
       V.lights = LIGHT.on | LIGHT.drl | (br === 1 || (br === 2 && chance(id, 13) < 0.5) ? LIGHT.brake : 0) | signalsOf(i) | (br === 2 && night > 0.3 && t < BUS ? LIGHT.cabin : 0);
       if (night > 0.02) { lampsAt(x, z); lampTo(lampOut, 0); } else V.lamp = 0;
@@ -480,7 +507,7 @@ export async function createTraffic(ctx) {
       const k = round[q]; if (!visP[k]) continue;
       const x = park.x[k], z = park.z[k], dx = x - cam.x, dz = z - cam.z, d = Math.sqrt(dx * dx + dz * dz), id = k + 4096, B = BODIES[park.body[k]];
       V.paint = B.paints ? B.paints[k % B.paints.length] : paint[park.color[k]]; V.metal = park.type[k] !== 4 && park.color[k] !== 0 && chance(id, 12) < 0.75 ? 1 : 0;
-      V.seed = chance(id, 10); V.rim = B.rims[Math.floor(chance(id, 9) * B.rims.length)]; V.roll = chance(id, 11) * 6; V.steer = park.steer[k]; V.bits = parkBits[k]; V.plate = plateOf(id); lampTo(parkLamp, k * 4);
+      V.seed = chance(id, 10); V.roll = chance(id, 11) * 6; V.steer = park.steer[k]; V.bits = parkBits[k]; V.plate = plateOf(id); lampTo(parkLamp, k * 4);
       V.x = x; V.y = park.y[k]; V.z = z; V.h = park.h[k]; V.slope = park.py[k]; V.body = park.body[k];
       levels(lvP, k * 2, d, cd, nd, step); V.cast = d * d < SD2 ? 1 : 0; put(lvP, k * 2);
       if (d * d < PD2) pool(x, park.y[k], z, park.h[k], park.py[k], 0, B.len / 2, B.wid / 2, 0, 0, null);

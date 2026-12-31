@@ -2,13 +2,13 @@
 // body that can be driven, for a small, a usual and a tall figure. No world.   node tools/test_car_seat.mjs
 import * as THREE from 'three';
 import { BODIES, WHEEL_TILT, createVehicles, wheelTurn } from '../src/vehicles.js';
-import { BONE, DRIVE_UP, LOOKS, Pose, REFERENCE_HEIGHT, bonePoint, cabinOf, createCharacter, doorAt, entryOf, jointPosition, poseDrive, poseEnter, rimAt } from '../src/character.js';
+import { BONE, DRIVE_UP, LOOKS, Pose, REFERENCE_HEIGHT, bonePoint, cabinOf, climbTime, createCharacter, doorAt, entryOf, jointPosition, poseDrive, poseEnter, rimAt } from '../src/character.js';
 let bad = 0; const check = (ok, what, note = '') => { if (!ok) bad++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${note ? `: ${note}` : ''}`); };
 createVehicles(); const pose = new Pose(), rest = new Pose(), v = new THREE.Vector3(), hand = new THREE.Vector3(), rim = new THREE.Vector3(), C = {};
 const palm = [BONE.handL, BONE.handR].map((b) => jointPosition(rest, b).add(new THREE.Vector3(0, -0.075, 0))); // the middle of the closed hand
 let off = 0, offAt = '', high = -9, highAt = '', low = 9, seats = 0, right = 0, far = 0, knee = -9, kneeAt = '';
 for (const B of BODIES) {
-  if (B.type < 0 || B.type > 3) continue; const c = B.cab; seats++;
+  if (B.type < 0 || B.type > 6) continue; const c = B.cab; seats++;
   if (!c) { check(false, `${B.name} says where its driver sits`); continue; }
   if (!(c.x < -0.25 && c.x > -B.wid / 2 + 0.3)) right++;
   if (Math.abs(c.wheel[1] - c.back + 0.52) > 0.1 || c.wheel[0] < c.seat + 0.15) far++;
@@ -34,8 +34,8 @@ check(knee < 0.02, 'the knees are no higher than the middle of the wheel', `${(k
   let worst = 0; const box = new THREE.Vector3(); for (const l of LOOKS) { const who = createCharacter(l); who.setPose('drive', 0, 0, null); cabinOf(BODIES[0].cab, who.height / REFERENCE_HEIGHT, WHEEL_TILT, C); who.update(0.02, { speed: 9, turnRate: 1, cabin: C, wheel: 0.6 }); if (who.object.rotation.x || who.object.rotation.z) worst++; bonePoint(who.pose, BONE.handL, palm[0], box); if (box.distanceTo(rimAt(-1, 0.6, C, rim)) > 0.03) worst++; who.dispose?.(); } check(!worst, `each of the ${LOOKS.length} figures holds it`); }
 { // through either door, for every body and size: no leap, the head under the roof, the feet over the ground, the hands of the last picture on the wheel
   let leap = 0, leapAt = '', roof = -9, roofAt = '', foot = 9, end = 0, shut = 0, away = 9; const was = Array.from({ length: 15 }, () => new THREE.Vector3()), end0 = new Pose(), crown = jointPosition(rest, BONE.head).add(new THREE.Vector3(0, 0.23, 0));
-  for (const B of BODIES) if (B.type >= 0 && B.type <= 3) for (const h of [0.93, 1.08]) for (const side of [-1, 1]) for (const rise of [0, 0.15]) {
-    const c = B.cab, W = entryOf(c, h, side, side * (B.wid / 2 + 0.5), -c.door[0] - 0.18, rise), N = side < 0 ? 100 : 135; cabinOf(c, h, WHEEL_TILT, C); if (doorAt(0, side) || doorAt(1, side)) shut++;
+  for (const B of BODIES) if (B.type >= 0 && B.cab?.hinge) for (const h of [0.93, 1.08]) for (const side of [-1, 1]) for (const rise of [0, 0.15]) {
+    const c = B.cab, W = entryOf(c, h, side, side * (B.wid / 2 + 0.5), -c.door[0] - 0.18, rise), N = Math.round((side < 0 ? 100 : 135) * climbTime(c)); cabinOf(c, h, WHEEL_TILT, C); if (doorAt(0, side) || doorAt(1, side)) shut++;
     for (let i = 0; i <= N; i++) {
       W.u = i / N; W.open = 1.15 * doorAt(W.u, side); poseEnter(pose, W.u, W, 0, C);
       for (let b = 0; b < 15; b++) { jointPosition(pose, b, v); if (i && v.distanceTo(was[b]) > leap) { leap = v.distanceTo(was[b]); leapAt = `${B.name} ${h} ${side} u ${W.u.toFixed(2)} joint ${b}`; } was[b].copy(v); }

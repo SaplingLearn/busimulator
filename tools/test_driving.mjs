@@ -101,8 +101,8 @@ for (const [name, x, z] of PLACES) {
   { const l = []; listen((what, _x, _z, n) => { if (what === 'horn') l.push(n); }); w.press('KeyE'); run(0.5); const on = car.horn && l.join() === '1'; w.release('KeyE'); run(0.1); check(on && !car.horn && l.join() === '1,0', 'E is the horn, as long as it is held', l.join()); listen(null); }
   if (!leaveBay()) { boxed++; hold(); check(car.on && drv.depth(mine.x, mine.z, mine.h) <= 0, 'boxed in: F held puts it onto the street', drv.stoppedBy); } else check(true, 'it leaves its bay'); 
   let r = drive(30, laneHere(), k % 3), again = ''; if (r.metres < 60) { boxed++; hold(); again = ', after F held'; r = drive(30, laneHere(), k % 3); } check(r.metres > 60, 'and drives round the blocks', `${r.metres.toFixed(0)} m, ${r.turns} lanes${again}, stopped at last by ${drv.stoppedBy || 'nothing'}`);
-  run(3, ['KeyS'], () => mine.v <= 0); off(); run(2); let out = !car.on;
-  if (!out) { hold(); off(); run(1.5); out = !car.on; }
+  run(3, ['KeyS'], () => mine.v <= 0); off(); run(7, [], () => !car.on); let out = !car.on; // (F again while he climbs out would be: in again)
+  if (!out) { hold(); off(); run(7, [], () => !car.on); out = !car.on; }
   const px = player.position.x, pz = player.position.z, d = inBox(px - park.x[k], pz - park.z[k], park.h[k], park.hl[k], park.hw[k]);
   if (out) { let n = 0; listen((what) => { if (what === 'horn') n++; }); E(); run(0.3); check(!n && !car.horn && !car.on, 'on foot E honks at nobody'); listen(null); if (player.rideState) player.leaveBike(); }
   check(out && free(px, pz) && d > 0.3 && d < 1.6 && ob.blocked(px, pz, 0.3, KIND.player, player.position.y) < 0, 'F gets out beside it on free ground', `${d.toFixed(2)} m from the car`);
