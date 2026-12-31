@@ -42,13 +42,13 @@ textarea{width:100%;min-height:96px;font:inherit;font-size:16px;color:inherit;ba
 @media(max-width:560px){#stage{height:300px}#gauge{gap:10px}#mph{min-width:3.6em}#gear{min-width:5.4em}.nav{top:52%}}
 .credit{font-size:.85rem;opacity:.75;padding-bottom:2rem}.credit a{color:inherit}
 </style></head><body>
-<header class="w top"><div><h1>Car sound garage</h1><p>Engines, tyres and horns are real recordings now, apart from the big train horn you kept. Hold W to drive. Press E once for the horn, twice for the tune. Click the page once so the keys work.</p></div><button id="tour">Play a whole drive</button></header>
+<header class="w top"><div><h1>Car sound garage</h1><p>Engines, tires and horns are real recordings, apart from the big train horn you kept. All of this is in the game too. Hold W to drive. Press E once for the horn, twice for the tune. Click the page once so the keys work.</p></div><button id="tour">Play a whole drive</button></header>
 <section id="stage"><div class="w"><div id="who"><h2 id="name"></h2><p id="line"></p></div></div><div id="shade"></div><img id="car" alt=""><div id="dash"></div><button class="nav" id="prev" aria-label="Car before">‹</button><button class="nav" id="next" aria-label="Next car">›</button></section>
 <main class="w">
 <div id="gauge"><div id="mph">0 <small>mph</small></div><div id="bar"><div id="fill"></div></div><div id="gear">Off</div></div>
 <div class="deck">
-<section><h2>Engine</h2><p id="eng"></p><div class="row"><button id="key"><kbd>R</kbd>Start</button><button id="gas"><kbd>W</kbd>Hold to drive</button></div></section>
-<section><h2>Tyres</h2><p><span id="tyr"></span> Get up to speed first, then hold one.</p><div class="row"><button id="slam"><kbd>Space</kbd>Slam the brakes</button><button id="turn"><kbd>D</kbd>Tight corner</button><button id="brake"><kbd>S</kbd>Brake gently</button></div></section>
+<section><h2>Engine</h2><p id="eng"></p><div class="row"><button id="key"><kbd>R</kbd>Start</button><button id="gas"><kbd>W</kbd>Hold to drive</button><button id="fly" hidden><kbd>F</kbd>Hold to fly</button></div></section>
+<section><h2>Tires</h2><p><span id="tyr"></span> Get up to speed first, then hold one.</p><div class="row"><button id="slam"><kbd>Space</kbd>Slam the brakes</button><button id="turn"><kbd>D</kbd>Tight corner</button><button id="brake"><kbd>S</kbd>Brake gently</button></div></section>
 <section><h2>Horns</h2><p id="hrn"></p><div class="row"><button id="horn"><kbd>E</kbd>Horn</button><button id="funny"><kbd>E E</kbd><span id="tune">The tune</span></button></div></section>
 <section><h2>Bikes</h2><p>The same two on every bike: R once and R twice in the game.</p><div class="row"><button id="bell">Bell</button><button id="ahooga">Ahooga</button></div></section>
 </div></main>
@@ -80,16 +80,16 @@ function hush(t=.07){ if(!playing)return; const p=playing; playing=null; p.g.gai
 async function blow(which,btn){ await wake(); const n=CARS[at][which],me=blow.me={}; let b; try{b=await clip(n)}catch{$('hrn').textContent='That horn did not load. Press it again.';return} if(blow.me!==me)return; const flows=n==='boxtruck-t'&&playing?.n==='boxtruck-e'; hush(flows?.3:.02); const s=A.createBufferSource(),g=A.createGain(); s.buffer=b; s.playbackRate.value=which==='funny'||LEAST[n]?1:1+(Math.random()-.5)*.012; if(flows){g.gain.setValueAtTime(0,A.currentTime);g.gain.linearRampToValueAtTime(.8,A.currentTime+.25)}else g.gain.value=.8; s.connect(g); g.connect(out); g.connect(echo); s.start(); playing={n,s,g,held:HELD.includes(n),least:LEAST[n]??.24,ring:LEAST[n]?.5:.1,from:A.currentTime}; if(blow.off===me)letGo(); s.onended=()=>{ if(playing?.s!==s)return; playing=null; if(!HELD.includes(n)&&held.has(btn))setTimeout(()=>held.has(btn)&&!playing&&blow(which,btn),180) } }
 function letGo(){ const p=playing; if(p?.held){const more=p.least-(A.currentTime-p.from); if(more>0)setTimeout(()=>playing===p&&!(held.has('horn'))&&hush(p.ring),more*1000);else hush(p.ring)} else if(!playing)blow.off=blow.me }
 // ---- pedals
-let lastE=0; const press=(b)=>{ if(held.has(b))return; held.add(b); $(b).classList.add('down'); wake();
+let lastE=0,air=0; const press=(b)=>{ if(held.has(b)||(b==='fly'&&$('fly').hidden))return; held.add(b); $(b).classList.add('down'); wake();
  if(b==='horn'){const t=performance.now();if(t-lastE<340){lastE=0;blow('funny','horn')}else{lastE=t;blow('horn','horn')}} else if(b==='funny')blow('funny','funny');
- else { if(tour&&!tour.self)tour=null; if(b==='gas'&&!on)key(true) } };
+ else { if(tour&&!tour.self)tour=null; if((b==='gas'||b==='fly')&&!on)key(true) } };
 const lift=(b)=>{ if(!held.delete(b))return; $(b).classList.remove('down'); if(b==='horn'||b==='funny')letGo() };
 async function key(yes){ await wake(); on=yes; since=performance.now(); send({key:yes}); if(!yes)motor.on(pace); $('key').innerHTML=`<kbd>R</kbd>${on?'Switch off':'Start'}`; $('key').classList.toggle('on',on) } let since=0;
-for(const b of ['gas','slam','turn','brake','horn','funny']){const e=$(b);e.onpointerdown=(q)=>{q.preventDefault();e.setPointerCapture(q.pointerId);press(b)};e.onpointerup=e.onpointercancel=()=>lift(b);e.oncontextmenu=(q)=>q.preventDefault();e.onkeydown=(q)=>{if(q.key==='Enter')press(b)};e.onkeyup=(q)=>{if(q.key==='Enter')lift(b)}}
+for(const b of ['gas','slam','turn','brake','horn','funny','fly']){const e=$(b);e.onpointerdown=(q)=>{q.preventDefault();e.setPointerCapture(q.pointerId);press(b)};e.onpointerup=e.onpointercancel=()=>lift(b);e.oncontextmenu=(q)=>q.preventDefault();e.onkeydown=(q)=>{if(q.key==='Enter')press(b)};e.onkeyup=(q)=>{if(q.key==='Enter')lift(b)}}
 async function bike(n){ await wake(); hush(.02); const b=await clip(n),s=A.createBufferSource(),g=A.createGain(); s.buffer=b; g.gain.value=.8; s.connect(g); g.connect(out); s.start(); playing={s,g} }
 $('bell').onclick=()=>bike('bike-bell'); $('ahooga').onclick=()=>bike('bike-ahooga');
 $('key').onclick=()=>key(!on);
-const K={KeyW:'gas',Space:'slam',KeyD:'turn',KeyA:'turn',KeyS:'brake',KeyE:'horn'};
+const K={KeyW:'gas',KeyF:'fly',Space:'slam',KeyD:'turn',KeyA:'turn',KeyS:'brake',KeyE:'horn'};
 addEventListener('keydown',(e)=>{ if(e.target===$('note')||e.ctrlKey||e.metaKey||e.altKey)return; if(K[e.code]){e.preventDefault();if(!e.repeat)press(K[e.code])} else if(e.code==='KeyR'&&!e.repeat)key(!on); else if(e.code==='ArrowRight'){e.preventDefault();show(at+1)} else if(e.code==='ArrowLeft'){e.preventDefault();show(at-1)} });
 addEventListener('keyup',(e)=>{if(K[e.code]){lift(K[e.code]);if(e.target!==$('note'))e.preventDefault()}}); const drop=()=>{for(const b of [...held])lift(b)}; addEventListener('blur',drop); document.addEventListener('visibilitychange',()=>{ if(document.hidden){drop();tour=null;A?.suspend()} else A?.resume() });
 // a drive that shows it all: away, through the gears, a corner, the brakes, both horns
@@ -102,11 +102,11 @@ function frame(t){ requestAnimationFrame(frame); let dt=Math.min(.06,(t-last)/10
  let slip=0,side=0,spin=0; const ready=on&&performance.now()-since>1150;
  for(let left=dt;left>1e-4;left-=.01){ const d=Math.min(.01,left); if(held.has('slam')&&v>0){v=Math.max(0,v-9.2*d);motor.idle(d,v);slip=v>.4?1:0} else if(held.has('brake')&&v>0){v=Math.max(0,v-4.2*d);motor.idle(d,v)} else if(ready&&held.has('gas')){spin=.85*Math.min(1,Math.max(0,(7.5-v)/4));v=motor.step(d,v,true,true,0)} else v=on?motor.step(d,v,false,false,0):Math.max(0,v-1.4*d) }
  if(v<.05&&!held.has('gas'))v=0; if(held.has('turn')){side=Math.min(1,Math.max(0,(v-6)/7));v=Math.max(0,v-side*2.4*dt)}
- send?.({revs:motor.revs*(CARS[at].engine.idle??26)/26,load:on?motor.load:0,v,slip,side,spin});
+ air+=((on&&held.has('fly')?1:0)-air)*Math.min(1,dt*2.2); send?.({revs:motor.revs,load:on?motor.load:0,v,slip,side,spin,air,thrust:air*air});
  road=(road+v*dt*34)%160; $('dash').style.backgroundPositionX=road+'px'; lean+=(((slip?-1.6:0)+(spin&&held.has('gas')?1.1:0))-lean)*Math.min(1,dt*9); $('car').style.transform=`translateX(-50%) rotate(${lean}deg) translateY(${v>1&&!calm?Math.sin(t/70)*Math.min(1.2,v*.05):0}px) skewX(${side*2.5}deg)`;
  $('mph').firstChild.data=spd(v)+' '; $('fill').style.transform=`scaleX(${!on?0:Math.min(1,motor.revs/125)})`; $('gear').textContent=!on?'Off':v<.1?'Idling':`Gear ${motor.gear+1}` }
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
-function engine(){ $('eng').textContent=CARS[at].engineText; $('tyr').textContent=CARS[at].tyreText; spec() }
+function engine(){ $('eng').textContent=CARS[at].engineText; $('tyr').textContent=CARS[at].tyreText; $('fly').hidden=CARS[at].id!=='hatchF'; spec() }
 function picks(){ const c=CARS[at],p=pickOf(c); document.querySelectorAll('#pick [data-k]').forEach(r=>r.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',p[r.dataset.k]===b.dataset.v))); if(document.activeElement!==$('note'))$('note').value=p.note; const n=CARS.filter(c=>save[c.id]).length; $('count').textContent=n?`You have changed or noted ${n}. The rest stay as I suggest.`:'Each one already has my suggestion. Change only what you want different.'; document.querySelectorAll('#list button').forEach((b,i)=>{b.classList.toggle('on',i===at);const q=pickOf(CARS[i]);b.lastChild.textContent=({fuel:'Fuel',electric:'Electric',redo:'Redo engine'})[q.engine]+(save[CARS[i].id]?', yours':'')}) }
 function show(i){ hush(); at=(i+CARS.length)%CARS.length; save.at=CARS[at].id; keep(); const c=CARS[at]; pace=carPace(c.id); if(v<.1)motor.on(pace); $('name').textContent=c.full; $('line').textContent=c.line; $('n2').textContent=c.name; $('car').src=`cars/${c.id}.webp`; $('car').alt=c.full; $('hrn').textContent=c.hornText; $('tune').textContent=c.tune; engine(); picks(); if(A)for(const h of ['horn','funny'])clip(c[h]).catch(()=>{}) }
 $('prev').onclick=()=>show(at-1); $('next').onclick=()=>show(at+1);
