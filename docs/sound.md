@@ -246,3 +246,59 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 `node --expose-gc tools/test_sound.mjs` (in `npm test`). By numbers in Chromium on the NVIDIA card, 30 December 2026: 41 loops without a step at their seam;
 standing outdoors music about -30 dB, wind -31 dB (RMS); flying fast wind -21, music -25, together at most 0.64 of full; with both sliders at the top it stays
 under full. A 30 s walk: -27 LUFS, peak -11 dB. Cost on the main thread with the processor slowed 4x: 0.11 ms a picture, at most 2.4 ms; off: 0.01 ms.
+
+## Recordings of the cars, horns and organs
+
+Cut by `tools/sound/takes.mjs` into `tools/sound/takes/`, then bent, joined and mixed by `tools/sound/horn-voices.mjs` and `src/car-voice.js`. Where no licence is named it is Creative Commons Zero.
+**The two organ pieces are CC BY 4.0: wherever they can be heard, Norbert Schenk has to be named, with the licence and that they were shortened.**
+
+| Used as | Recording | By | Licence |
+|---|---|---|---|
+| k5la | [AirChime K5LA](https://commons.wikimedia.org/wiki/File:AirChime_K5LA.ogg) | Wikimedia Commons | CC0 |
+| p5 | [Nathan P5](https://commons.wikimedia.org/wiki/File:Nathan_P5.ogg) | Wikimedia Commons | CC0 |
+| m5 | [Nathan M5](https://commons.wikimedia.org/wiki/File:Nathan_M5.ogg) | Wikimedia Commons | CC0 |
+| s3l | [Leslie S-3L](https://commons.wikimedia.org/wiki/File:Leslie_S-3L.ogg) | Wikimedia Commons | CC0 |
+| s5t | [Leslie S-5T](https://commons.wikimedia.org/wiki/File:Leslie_S-5T.ogg) | Wikimedia Commons | CC0 |
+| pm920 | [Prime PM-920](https://commons.wikimedia.org/wiki/File:Prime_PM-920.ogg) | Wikimedia Commons | CC0 |
+| e2 | [WABCO E2](https://commons.wikimedia.org/wiki/File:WABCO_E2.ogg) | Wikimedia Commons | CC0 |
+| maxima | [Nissan Maxima car horn](https://freesound.org/s/331540/) | jmpeeples | CC0 |
+| fiesta | [Car horn (Ford Fiesta)](https://freesound.org/s/732545/) | Jokerman83 | CC0 |
+| alfa | [Honking car horn](https://freesound.org/s/457425/) | boedie | CC0 |
+| ford57 | [1957 Ford with horn](https://freesound.org/s/437991/) | craigsmith | CC0 |
+| oldpair | [Assorted car horns](https://freesound.org/s/438617/) | craigsmith | CC0 |
+| air | [Air horn close and loud](https://freesound.org/s/174819/) | goose278 | CC0 |
+| ball | [Vintage bicycle horn](https://freesound.org/s/468441/) | Breviceps | CC0 |
+| ahooga | [Old car ahooga horn](https://freesound.org/s/480002/) | craigsmith | CC0 |
+| ahooga2 | [Aah-oo-gah](https://freesound.org/s/438614/) | craigsmith | CC0 |
+| ahooga3 | [Mini klaxon horn](https://freesound.org/s/719876/) | Mastersoundboy2005 | CC0 |
+| corner | [Chrysler LHS tire squeal 04](https://freesound.org/s/71739/) | audible-edge | CC0 |
+| burnout | [Nissan Maxima burnout](https://freesound.org/s/71740/) | audible-edge | CC0 |
+| slide | [Volvo 740 GLE handbrake turn 01](https://freesound.org/s/76804/) | audible-edge | CC0 |
+| slide2 | [Volvo 740 GLE handbrake turn 03](https://freesound.org/s/76806/) | audible-edge | CC0 |
+| slide3 | [Nissan Maxima handbrake turn](https://freesound.org/s/71741/) | audible-edge | CC0 |
+| small | [Renault Duster exhaust, engine rising](https://freesound.org/s/380717/) | semenov_nick | CC0 |
+| honda, starthonda | [Honda engine start and rev](https://freesound.org/s/487553/) | thepodcastdoctor | CC0 |
+| open | [mm4revvin (a small roadster)](https://freesound.org/s/861293/) | Mihacappy | CC0 |
+| boxer | [WRX, exhaust sounds](https://freesound.org/s/273334/) | ulose2piranha | CC0 |
+| plain, startcar | [Car starting and accelerating](https://freesound.org/s/433584/) | jackthemurray | CC0 |
+| six | [2019 Porsche Cayenne slowly revving](https://freesound.org/s/840305/) | Robo9418 | CC0 |
+| diesel | [VW diesel engine](https://freesound.org/s/448217/) | Evilmikie | CC0 |
+| eight | [V8 engine rev](https://freesound.org/s/651534/) | overmedium | CC0 |
+| coach | [Old bus, complete sequence](https://freesound.org/s/438082/) | craigsmith | CC0 |
+| starttruck | [Truck, Mack diesel semi engine, start](https://freesound.org/s/453630/) | kyles | CC0 |
+| saucer | [UFO flying](https://freesound.org/s/865652/) | IENBA | CC0 |
+| whistle | [Small ocarina, G5 (sounds an octave higher)](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
+| moog | [Moog Matriarch heavy bass, single note](https://freesound.org/s/591493/) | AmaZeuSamples | CC0 |
+| brassD2, brassA2, brassD3, brassF3, brassC4, brassE4 | [Detuned Brass Stereo C1-C5](https://freesound.org/s/616540/) | Vanyamba | CC0 |
+| bach | [J. S. Bach, Toccata and Fugue in D minor, church of Albshausen](https://commons.wikimedia.org/wiki/File:Bach,_Toccata_und_Fuge_d-moll_BWV_565,_Norbert_Schenk.mp3) | Norbert Schenk | CC BY 4.0 |
+| widor | [C.-M. Widor, Toccata of the fifth organ symphony, church of Steindorf](https://commons.wikimedia.org/wiki/File:Widor,_Orgelsinfonie_Nr._5_f-moll,_Toccata,_Norbert_Schenk.mp3) | Norbert Schenk | CC BY 4.0 |
+| pipePDs1 | [Pipe organ, loud, pedal D#2](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
+| pipePA1 | [Pipe organ, loud, pedal A2](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
+| pipeDs2 | [Pipe organ, loud, D#3](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
+| pipeA2 | [Pipe organ, loud, A3](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
+| pipeDs3 | [Pipe organ, loud, D#4](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
+| pipeFs3 | [Pipe organ, loud, F#4](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
+| pipeA3 | [Pipe organ, loud, A4](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
+| pipeDs4 | [Pipe organ, loud, D#5](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
+| pipeFs4 | [Pipe organ, loud, F#5](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
+| pipeA4 | [Pipe organ, loud, A5](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |

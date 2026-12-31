@@ -10,6 +10,7 @@
 // 1 to about 50 m (the same skin with fewer points), 2 beyond (outline, glass, lamps, wheels).
 import { curve, clamp, lerp, smooth, VIEW, cut, cutLine, cutSeam, cutPatch, cutRing, mend, clipX, circle, arch, rect, inset, shell, probe, mirrorX, inside, move, turn, flat, box, blob, tube, lathe, grid, faceNormal } from './vehicle-kit.js';
 import { sitter } from './vehicle-people.js';
+import { oldParts } from './vehicle-old.js';
 
 // ---- materials --------------------------------------------------------------------------------------
 /** Surface classes (src/vehicle-paint.js). */
@@ -219,7 +220,7 @@ function car(spec, L) {
   let tub = shell({
     F: () => hl, R: () => -hl, w: (u) => hw * planC(u), y0: (u) => S.gc + 0.09 * smooth(hl - 0.75, hl, Math.abs(u)) * (S.bumper ? 0.3 : 1), y1: topC, bow: S.bow, corner: S.cor, rr: S.rr, crown: crownC,
     ins: (e, c, y, v) => { const a = c * Math.PI / 2, s2 = Math.sin(a) ** 2; return e === 2 ? sideC(v) : lerp((e ? tailC : noseC)(y), sideC(v), s2); },
-    bump: far || S.van ? null : (u, y) => { let b = 0; for (const x of axles) { const d = Math.hypot(u - x, y - S.r); b = Math.max(b, (1 - smooth(ra + 0.02, ra + 0.2, d)) * 0.034 * smooth(0.1, 0.35, y)); } return b; },
+    bump: far || S.van || S.old ? null : (u, y) => { let b = 0; for (const x of axles) { const d = Math.hypot(u - x, y - S.r); b = Math.max(b, (1 - smooth(ra + 0.02, ra + 0.2, d)) * 0.034 * smooth(0.1, 0.35, y)); } return b; },
     n: { f: G.f, c: G.c, s: far ? stations(uF, uR, [S.gh.ws[0]]) : stations(uF, uR, axles.flatMap((u) => [u - ra - 0.02, u, u + ra + 0.02])), v: G.v, r: G.r, lid: G.lid },
   }, T.paint);
 
@@ -313,12 +314,12 @@ function car(spec, L) {
   }
   const lf = S.lampF, lx = lf.map((p) => p[0]), l0 = Math.min(...lx), l1 = Math.max(...lx);
   const pickF = (f) => f.v[0][6] < 90 && f.v[0][6] < l1 + 0.9 && f.v[0][7] > 1.2;
-  if (far) tub = cut(tub, VIEW.arcF, lf, T.lampHead, { pick: pickF });
+  if (S.old) { /* its lamps stand on the wings */ } else if (far) tub = cut(tub, VIEW.arcF, lf, T.lampHead, { pick: pickF });
   else {
     if (near) tub = cut(tub, VIEW.arcF, inset(lf, 0.005), T.seam, { pick: pickF });
     tub = cutPatch(tub, VIEW.arcF, lf, as(T.headU, { kind: { top: 0, low: 0.1, side: 0.2, bars: 0.3, ring: 0.4, none: 0.7 }[S.drl] }), { pick: pickF });
   }
-  if (S.lampR) {
+  if (S.lampR && !S.old) {
     const lb = S.lampR, pickR = (f) => f.v[0][6] < 90 && f.v[0][7] < 2.2;
     const targets = [tub];
     if (S.tailBar && !far) targets[0] = cut(targets[0], VIEW.arcR, [[-0.001, lb[0][1] + 0.03], [lb[0][0] + 0.01, lb[0][1] + 0.03], [lb[0][0] + 0.01, lb[3][1] - 0.02], [-0.001, lb[3][1] - 0.02]], near ? T.tailDark : T.tail, { pick: pickR });
@@ -331,7 +332,7 @@ function car(spec, L) {
     tub = targets[0];
   }
   // dark lower bumpers
-  if (!far && !S.van) {
+  if (!far && !S.van && !S.old) {
     const low = (f) => f.v[0][6] < 90 && (f.m === T.paint || f.m === T.clad), h = S.clad ? 0.22 : 0.135;
     tub = cut(tub, VIEW.arcF, rect(-0.001, 0, 0.75 + (hl - S.axF), S.gc + h - 0.02), S.clad ? T.clad : T.trim, { pick: (f) => low(f) && f.v[0][7] > 2.4 });
     tub = cut(tub, VIEW.arcR, rect(-0.001, 0, 0.6 + (hl + S.axR), S.gc + h + 0.03), S.clad ? T.clad : T.trim, { pick: (f) => low(f) && f.v[0][6] > 2.4 });
@@ -363,11 +364,11 @@ function car(spec, L) {
       if (S.slide && !S.cab) tub = cutLine(tub, VIEW.side, [[rearU, y1(0) - 0.16], [-hl + 0.42, y1(-1) - 0.16]], 0.022, T.seam, { pick: isSide });     // the sliding door's rail
       // bonnet: across the front above the lamps and back along the wings
       const yh = lf[3][1] + 0.03;
-      line([[-0.001, yh + 0.005], [l0 + 0.03, yh], [l1 - 0.06, lf[2][1] + 0.022]], VIEW.arcF, (f) => f.v[0][6] < 90 && isFront(f));
+      if (!S.old) line([[-0.001, yh + 0.005], [l0 + 0.03, yh], [l1 - 0.06, lf[2][1] + 0.022]], VIEW.arcF, (f) => f.v[0][6] < 90 && isFront(f));
       { const xs = (u) => hw * planC(u) - (S.van ? 0.1 : 0.085), a = hl - 0.42, b = S.van ? Math.min(d[0] + 0.12, g.ws[0] - 0.05) : Math.min(d[0], g.ws[0] - g.bow[0] - 0.1), p = [], c = probe(tub, VIEW.arcF, l1 - 0.06, lf[2][1] + 0.022, (f) => f.v[0][6] < 90); if (c) p.push([c[0], -c[2]]); for (let k = 0; k <= 5; k++) { const u = lerp(a, b, k / 5); p.push([xs(u), u]); } line(p, VIEW.top, isUp); }
       // front bumper to wing, rear bumper to wing
-      line([[axles[0] + ra * 0.8, S.r + ra * 0.62], [hl - 0.3, lf[1][1] - 0.02]], VIEW.side, isSide);
-      if (archR > -90 && S.lampR) line([[archR - ra * 0.86, S.r + ra * 0.52], [-hl + 0.2, S.r + ra * 0.55]], VIEW.side, isSide);
+      if (!S.old) line([[axles[0] + ra * 0.8, S.r + ra * 0.62], [hl - 0.3, lf[1][1] - 0.02]], VIEW.side, isSide);
+      if (archR > -90 && S.lampR && !S.old) line([[archR - ra * 0.86, S.r + ra * 0.52], [-hl + 0.2, S.r + ra * 0.55]], VIEW.side, isSide);
       // tailgate or boot
       if (S.lampR && !S.bed) {
         const lb = S.lampR, x = S.trunk ? 0.72 * hw : S.van ? 0.9 * hw : Math.min(0.8 * hw, lb[0][0] < 0.5 ? 0.76 * hw : lb[0][0] - 0.02), y0 = S.van ? 0.66 : S.trunk ? 0.6 : 0.6 * S.plateR + 0.12, rp = (f) => isRear(f) && f.v[0][6] < 90;
@@ -381,8 +382,8 @@ function car(spec, L) {
         const p = probe(tub, VIEW.front, 0, y, isRear); if (p) O.push(...box(0.055, y + 0.012, p[2] + 0.008, 0.11, 0.035, 0.02, T.clad, '-x-z'));
       }
       // side reflectors: amber ahead of the front wheel, red behind the rear
-      tub = cut(tub, VIEW.side, rect(axles[0] + ra + 0.07, S.r + 0.17, axles[0] + ra + 0.17, S.r + 0.2), T.reflA, { pick: isSide });
-      if (archR > -90) tub = cut(tub, VIEW.side, rect(archR - ra - 0.2, S.r + 0.17, archR - ra - 0.08, S.r + 0.2), T.reflR, { pick: (f) => f.v[0][3] > 0.2 });
+      if (!S.old) tub = cut(tub, VIEW.side, rect(axles[0] + ra + 0.07, S.r + 0.17, axles[0] + ra + 0.17, S.r + 0.2), T.reflA, { pick: isSide });
+      if (archR > -90 && !S.old) tub = cut(tub, VIEW.side, rect(archR - ra - 0.2, S.r + 0.17, archR - ra - 0.08, S.r + 0.2), T.reflR, { pick: (f) => f.v[0][3] > 0.2 });
       if (S.van) { // the panel van's side: a pressed swage and the upper shut lines go through the "glasshouse"
         const lg = (pts) => { gh = cutSeam(gh, VIEW.side, pts, W, seamOf, { pick: isSide }); };
         lg([[d[1], beltY(d[1])], [d[1], roofC(d[1]) - 0.16]]); if (d.length > 2) { lg([[d[2], beltY(d[2])], [d[2], roofC(d[2]) - 0.14]]); lg([[d[1], roofC(0) - 0.15], [d[2], roofC(0) - 0.15]]); }
@@ -471,8 +472,9 @@ function car(spec, L) {
     parts.push(...grid(D0.map(([z, y]) => [[0, y, z], [x - 0.02, y, z]]), T.dash, (a, b) => [0, (a[1] + b[1]) / 2 - (yd - 0.25), (a[2] + b[2]) / 2 - (zf - 0.15)]));
   }
   if (!far) { tub = mend(tub); gh = mend(gh); numberPanels(tub, gh, S, hl); if (door) numberPanels(door.skin, door.frame, S, hl); }
-  const half = [...tub, ...gh, ...O, ...parts, ...bedParts, ...(door ? movable([...door.skin, ...door.frame, ...door.card, ...door.more]) : [])];
-  let all = [...half, ...mirrorLamps(mirrorX(half))];
+  const old = S.old ? oldParts(S, L, T, grille(0.42, 2)) : null;
+  const half = [...tub, ...gh, ...O, ...parts, ...bedParts, ...(old?.half ?? []), ...(door ? movable([...door.skin, ...door.frame, ...door.card, ...door.more]) : [])];
+  let all = [...half, ...mirrorLamps(mirrorX(half)), ...(old?.whole ?? [])];
   if (near && S.lampR && !S.bed && !S.slide && S.exhaust) { // the fuel flap, on the right (where a sliding door has its rail there is none)
     const u = axles[1] - (S.trunk ? 0.02 : 0.28), y = topC(u) - 0.17, a = 0.078, r = 0.03, o = [[-a + r, -a], [a - r, -a], [a, -a + r], [a, a - r], [a - r, a], [-a + r, a], [-a, a - r], [-a, -a + r], [-a + r, -a]];
     all = cutSeam(all, VIEW.side, o.map(([p, q]) => [u + p, y + q]), 0.017, seamOf, { pick: (f) => f.v[0][3] > 0.35 && f.v[0][6] < 90 && f.m.cls === CLS.paint });

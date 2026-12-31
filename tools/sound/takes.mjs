@@ -1,5 +1,6 @@
 // Real recordings that the cars' sounds are cut from (owner, 31 December 2026: "grab sounds from online and modify them instead of making them from scratch").
-// All of them were given to the public domain by whoever recorded them (Creative Commons Zero). The cuts lie in tools/sound/takes/.
+// All but two were given to the public domain by whoever recorded them (Creative Commons Zero); the two organ toccatas are played by Norbert Schenk and free
+// for everybody who names them (Creative Commons BY 4.0): the credit stands in docs/sound.md and on the game's page of credits. The cuts lie in tools/sound/takes/.
 //
 //   take(name)                       -> samples (mono, SR of dsp.mjs)
 //   node tools/sound/takes.mjs --cut <dir>      cuts them again out of the whole recordings
@@ -7,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { SR } from './dsp.mjs';
 const FS = (id, by, title) => ({ file: `${id}`, by, title, at: `https://freesound.org/s/${id}/` }), WM = (file, title) => ({ file, by: 'Wikimedia Commons', title, at: `https://commons.wikimedia.org/wiki/File:${file}.ogg` });
+const BY = (file, title, page) => ({ file, by: 'Norbert Schenk', licence: 'CC BY 4.0', title, at: `https://commons.wikimedia.org/wiki/File:${page}` });
 const VC = (file, title) => ({ file, by: 'Versilian Community Sample Library', title, at: 'https://github.com/sgossner/VCSL' });
 /** name: [the recording, from, to (s)] */
 export const TAKES = {
@@ -27,7 +29,23 @@ export const TAKES = {
   diesel: [FS(448217, 'Evilmikie', 'VW diesel engine'), 15.5, 47.4, 'highpass=f=30'], eight: [FS(651534, 'overmedium', 'V8 engine rev'), 2.4, 7.2, 'highpass=f=30'], coach: [FS(438082, 'craigsmith', 'Old bus, complete sequence'), 17.2, 46, 'highpass=f=30,bandreject=f=60:width_type=h:w=4'],
   // an engine being started
   startcar: [FS(433584, 'jackthemurray', 'Car starting and accelerating'), 1.25, 3.9, 'highpass=f=40,bass=g=-15:f=170:w=0.6,treble=g=9:f=900:w=0.6'], starthonda: [FS(487553, 'thepodcastdoctor', 'Honda engine start and rev'), 1.05, 3.4, 'highpass=f=30'], starttruck: [FS(453630, 'kyles', 'Truck, Mack diesel semi engine, start'), 0.65, 3.4, 'highpass=f=30'],
-  saucer: [FS(865652, 'IENBA', 'UFO flying'), 0.3, 5.6], whistle: [VC('ocarina_G5_sustain0', 'Small ocarina, G5 (sounds an octave higher)'), 0, 3],
+  saucer: [FS(865652, 'IENBA', 'UFO flying'), 0.3, 13.5], whistle: [VC('ocarina_G5_sustain0', 'Small ocarina, G5 (sounds an octave higher)'), 0, 3],
+  // synthesizers: a chromatic run on detuned analog brass, one note of a Moog
+  moog: [FS(591493, 'AmaZeuSamples', 'Moog Matriarch heavy bass, single note'), 0, 8.8, 'highpass=f=28'],
+  brassD2: [FS(616540, 'Vanyamba', 'Detuned Brass Stereo C1-C5'), 8.04, 10.89, 'highpass=f=35'], brassA2: [FS(616540, 'Vanyamba', 'Detuned Brass Stereo C1-C5'), 40.04, 42.89, 'highpass=f=35'], brassD3: [FS(616540, 'Vanyamba', 'Detuned Brass Stereo C1-C5'), 60.04, 62.89, 'highpass=f=35'], brassF3: [FS(616540, 'Vanyamba', 'Detuned Brass Stereo C1-C5'), 68.04, 70.89, 'highpass=f=35'], brassC4: [FS(616540, 'Vanyamba', 'Detuned Brass Stereo C1-C5'), 100.04, 102.89, 'highpass=f=35'], brassE4: [FS(616540, 'Vanyamba', 'Detuned Brass Stereo C1-C5'), 116.04, 118.89, 'highpass=f=35'],
+  // organs: two toccatas as they were played in two churches, and single pipes of a third
+  bach: [BY('Schenk_Bach', 'J. S. Bach, Toccata and Fugue in D minor, church of Albshausen', 'Bach,_Toccata_und_Fuge_d-moll_BWV_565,_Norbert_Schenk.mp3'), 0, 23.75, 'highpass=f=28,bass=g=-3:f=75,treble=g=3:f=2500'],
+  widor: [BY('Schenk_Widor', 'C.-M. Widor, Toccata of the fifth organ symphony, church of Steindorf', 'Widor,_Orgelsinfonie_Nr._5_f-moll,_Toccata,_Norbert_Schenk.mp3'), 26.76, 47.4, 'highpass=f=28,treble=g=2:f=2500'],
+  pipePDs1: [VC('Rode_Pedal_Ds1', 'Pipe organ, loud, pedal D#2'), 0, 6.5, 'highpass=f=30'],
+  pipePA1: [VC('Rode_Pedal_A1', 'Pipe organ, loud, pedal A2'), 0, 6.5, 'highpass=f=30'],
+  pipeDs2: [VC('Rode_Man3Open_Ds2', 'Pipe organ, loud, D#3'), 0, 6.5, 'highpass=f=30'],
+  pipeA2: [VC('Rode_Man3Open_A2', 'Pipe organ, loud, A3'), 0, 6.5, 'highpass=f=30'],
+  pipeDs3: [VC('Rode_Man3Open_Ds3', 'Pipe organ, loud, D#4'), 0, 6.5, 'highpass=f=30'],
+  pipeFs3: [VC('Rode_Man3Open_Fs3', 'Pipe organ, loud, F#4'), 0, 6.5, 'highpass=f=30'],
+  pipeA3: [VC('Rode_Man3Open_A3', 'Pipe organ, loud, A4'), 0, 6.5, 'highpass=f=30'],
+  pipeDs4: [VC('Rode_Man3Open_Ds4', 'Pipe organ, loud, D#5'), 0, 6.5, 'highpass=f=30'],
+  pipeFs4: [VC('Rode_Man3Open_Fs4', 'Pipe organ, loud, F#5'), 0, 6.5, 'highpass=f=30'],
+  pipeA4: [VC('Rode_Man3Open_A4', 'Pipe organ, loud, A5'), 0, 6.5, 'highpass=f=30'],
 };
 const DIR = `${import.meta.dirname}/takes/`, kept = new Map();
 export function take(name) {

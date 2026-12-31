@@ -47,6 +47,7 @@ export const MODELS = {
   vanS: { maker: P, name: 'Pomplet', horn: 'goose', pace: 0.9, line: 'It delivers. Mostly itself.', word: 0.065 },
   stepvan: { maker: P, name: 'Waddle', horn: 'duck', pace: 0.7, line: 'Every parcel arrives slightly seasick.', word: 0.1 },
   minibus: { maker: P, name: 'Mufflet', horn: 'bulb', pace: 0.75, line: 'Sit down, please.', word: 0.09 },
+  wagonO: { maker: S, name: 'Dirgel', horn: 'ship', pace: 0.9, line: 'Every arrival is an event.', likes: { [BLACK]: 60, [NAVY]: 3, [MAROON]: 6 }, rails: 0, plain: true }, // (its horn is a church organ; it looks like an old car: owner, 31 December 2026)
 };
 /** The front half of the long shuttle belongs to its rear half. */
 const SAME = { articF: 'articR' };
@@ -61,6 +62,12 @@ export const VARIANTS = {
   hatchB2: { of: 'hatchB', share: 0.4, hei: 1.57, gh: { ws: [1.02, 0.26], rg: [-1.93, -1.72], w: [0.805, 0.625], roof: [[-1.82, 1.5], [-1.1, 1.55], [-0.4, 1.57], [0, 1.565], [0.42, 1.525]], bow: [0.17, 0.07] },
     lampF: [[0.5, 0.62], [0.9, 0.64], [0.93, 0.8], [0.5, 0.78]], drl: 'ring', rim: [5, 4, 2] },
 };
+// a car of the 1940s: a narrow body, an upright screen, a round back; its wings, lamps and chrome: src/vehicle-old.js
+VARIANTS.wagonO = { of: 'wagon', share: 0.14, hei: 1.64, old: true, r: 0.36, tw: 0.19, axF: 1.34, axR: -1.3, gc: 0.27, sill: 0, clad: 0, spoiler: 0, exhaust: false, rack: false, grille: 'plain', drl: 'none', rim: [7], plateF: 0.44, plateR: 0.78, rr: 0.09, trunk: 0,
+  top: [[-2.25, 0.72], [-2.0, 0.93], [-1.6, 1.05], [-0.8, 1.08], [0, 1.08], [0.8, 1.09], [1.5, 1.06], [2.0, 1.0], [2.25, 0.94]], nose: [[0.2, 0.05], [0.4, 0], [0.8, 0], [1.0, 0.06]], tail: [[0.25, 0.1], [0.45, 0], [0.6, 0.03], [0.8, 0.12], [1.0, 0.24]],
+  plan: [[-2.25, 0.74], [-1.8, 0.83], [-1.2, 0.88], [-0.4, 0.89], [0.5, 0.87], [0.9, 0.76], [1.5, 0.56], [2.25, 0.36]], crown: [[-9, 0.05], [0, 0.03], [1, 0.07], [2.25, 0.1]], bow: [0.05, 0.12], cor: [[0.55, 0.12], [0.62, 0.26]],
+  gh: { ws: [0.86, 0.56], rg: [-1.96, -1.26], w: [0.775, 0.6], roof: [[-1.7, 1.38], [-1.35, 1.52], [-0.9, 1.61], [-0.3, 1.64], [0.3, 1.63], [0.7, 1.575]], bow: [0.06, 0.16], rr: 0.1 },
+  dlo: { posts: [[-0.3, 0.1], [-1.0, 0.09]], rear: 0.42, top: 0.12 }, doors: [0.66, -0.3, -1.06], lampF: [[0.46, 0.76], [0.66, 0.76], [0.66, 0.96], [0.46, 0.96]], lampR: [[0.67, 0.61], [0.77, 0.61], [0.77, 0.71], [0.67, 0.71]] };
 /** What a model changes of its own body (no other shares it): the lamps' look by day. */
 export const SHAPE = {
   wagon: { drl: 'bars' }, pickupB: { drl: 'bars' }, sedanB: { drl: 'bars' },

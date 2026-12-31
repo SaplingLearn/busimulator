@@ -40,6 +40,7 @@ textarea{width:100%;min-height:96px;font:inherit;font-size:16px;color:inherit;ba
 .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px;align-items:end;padding-block:22px 18px}.top p{color:var(--soft)}
 #out{white-space:pre-wrap;font-size:14px;margin-top:14px}
 @media(max-width:560px){#stage{height:300px}#gauge{gap:10px}#mph{min-width:3.6em}#gear{min-width:5.4em}.nav{top:52%}}
+.credit{font-size:.85rem;opacity:.75;padding-bottom:2rem}.credit a{color:inherit}
 </style></head><body>
 <header class="w top"><div><h1>Car sound garage</h1><p>Engines, tyres and horns are real recordings now, apart from the big train horn you kept. Hold W to drive. Press E once for the horn, twice for the tune. Click the page once so the keys work.</p></div><button id="tour">Play a whole drive</button></header>
 <section id="stage"><div class="w"><div id="who"><h2 id="name"></h2><p id="line"></p></div></div><div id="shade"></div><img id="car" alt=""><div id="dash"></div><button class="nav" id="prev" aria-label="Car before">‹</button><button class="nav" id="next" aria-label="Next car">›</button></section>
@@ -57,7 +58,8 @@ textarea{width:100%;min-height:96px;font:inherit;font-size:16px;color:inherit;ba
 <div><b>Tune</b><div class="row" data-k="funny"><button data-v="keep">Keep</button><button data-v="redo">Redo</button></div></div>
 <div style="grid-column:1/-1"><label for="note"><b>Note</b></label><textarea id="note" placeholder="Too deep, swap with another car, ..."></textarea></div>
 </div></div></section>
-<section class="w"><div class="top"><div><h2>All 26</h2><p id="count"></p></div><button id="copy">Copy all my choices</button></div><pre id="out" hidden></pre><div id="list"></div></section>
+<section class="w"><div class="top"><div><h2>All 27</h2><p id="count"></p></div><button id="copy">Copy all my choices</button></div><pre id="out" hidden></pre><div id="list"></div></section>
+<p class="w credit">Both organ pieces are played by Norbert Schenk: <a href="https://commons.wikimedia.org/wiki/File:Bach,_Toccata_und_Fuge_d-moll_BWV_565,_Norbert_Schenk.mp3">Bach, Toccata and Fugue in D minor</a> and <a href="https://commons.wikimedia.org/wiki/File:Widor,_Orgelsinfonie_Nr._5_f-moll,_Toccata,_Norbert_Schenk.mp3">Widor, Toccata</a>, shortened, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. All other recordings are in the public domain.</p>
 <script src="voice.js"></script>
 <script src="cars.js"></script>
 <script>
@@ -75,8 +77,8 @@ async function wake(){ if(A){ if(A.state!=='running')A.resume(); return } A=new 
 const spec=()=>send?.({spec:CARS[at].engine,seed:at*7+1,on});
 async function clip(n){ if(buffers.has(n))return buffers.get(n); const r=await fetch(`horns/${n}.mp3`),b=await A.decodeAudioData(await r.arrayBuffer()); buffers.set(n,b); return b }
 function hush(t=.07){ if(!playing)return; const p=playing; playing=null; p.g.gain.setTargetAtTime(0,A.currentTime,t/2); p.s.stop(A.currentTime+t*4) }
-async function blow(which,btn){ await wake(); const n=CARS[at][which],me=blow.me={}; let b; try{b=await clip(n)}catch{$('hrn').textContent='That horn did not load. Press it again.';return} if(blow.me!==me)return; hush(.02); const s=A.createBufferSource(),g=A.createGain(); s.buffer=b; s.playbackRate.value=1+(Math.random()-.5)*.012; g.gain.value=.8; s.connect(g); g.connect(out); g.connect(echo); s.start(); playing={s,g,held:HELD.includes(n),from:A.currentTime}; if(blow.off===me)letGo(); s.onended=()=>{ if(playing?.s!==s)return; playing=null; if(!HELD.includes(n)&&held.has(btn))setTimeout(()=>held.has(btn)&&!playing&&blow(which,btn),180) } }
-function letGo(){ const p=playing; if(p?.held){const more=.24-(A.currentTime-p.from); if(more>0)setTimeout(()=>playing===p&&hush(.1),more*1000);else hush(.1)} else if(!playing)blow.off=blow.me }
+async function blow(which,btn){ await wake(); const n=CARS[at][which],me=blow.me={}; let b; try{b=await clip(n)}catch{$('hrn').textContent='That horn did not load. Press it again.';return} if(blow.me!==me)return; hush(.02); const s=A.createBufferSource(),g=A.createGain(); s.buffer=b; s.playbackRate.value=which==='funny'||LEAST[n]?1:1+(Math.random()-.5)*.012; g.gain.value=.8; s.connect(g); g.connect(out); g.connect(echo); s.start(); playing={s,g,held:HELD.includes(n),least:LEAST[n]??.24,ring:LEAST[n]?.5:.1,from:A.currentTime}; if(blow.off===me)letGo(); s.onended=()=>{ if(playing?.s!==s)return; playing=null; if(!HELD.includes(n)&&held.has(btn))setTimeout(()=>held.has(btn)&&!playing&&blow(which,btn),180) } }
+function letGo(){ const p=playing; if(p?.held){const more=p.least-(A.currentTime-p.from); if(more>0)setTimeout(()=>playing===p&&!(held.has('horn'))&&hush(p.ring),more*1000);else hush(p.ring)} else if(!playing)blow.off=blow.me }
 // ---- pedals
 let lastE=0; const press=(b)=>{ if(held.has(b))return; held.add(b); $(b).classList.add('down'); wake();
  if(b==='horn'){const t=performance.now();if(t-lastE<340){lastE=0;blow('funny','horn')}else{lastE=t;blow('horn','horn')}} else if(b==='funny')blow('funny','funny');
@@ -98,7 +100,7 @@ let last=performance.now(),road=0,lean=0; const spd=(x)=>Math.round(x*2.23694);
 function frame(t){ requestAnimationFrame(frame); let dt=Math.min(.06,(t-last)/1000); last=t;
  if(tour){ tour.t+=dt; tour.self=true; PLAN.forEach(([s,b,l],i)=>{ const a=tour?.t>=s,z=tour?.t>=s+l; if(a&&!z&&!tour.done.has(i)){tour.done.add(i);press(b)} if(z&&tour.done.has(i)&&!tour.done.has(i+.5)){tour.done.add(i+.5);lift(b)} }); tour.self=false; if(tour.t>19.5){tour=null} $('tour').textContent=tour?'Stop the drive':'Play a whole drive' }
  let slip=0,side=0,spin=0; const ready=on&&performance.now()-since>1150;
- for(let left=dt;left>1e-4;left-=.01){ const d=Math.min(.01,left); if(held.has('slam')&&v>0){v=Math.max(0,v-9.2*d);motor.idle(d,v);slip=v>.4?1:0} else if(held.has('brake')&&v>0){v=Math.max(0,v-4.2*d);motor.idle(d,v)} else if(ready&&held.has('gas')){if(v<4.5)spin=.85;v=motor.step(d,v,true,true,0)} else v=on?motor.step(d,v,false,false,0):Math.max(0,v-1.4*d) }
+ for(let left=dt;left>1e-4;left-=.01){ const d=Math.min(.01,left); if(held.has('slam')&&v>0){v=Math.max(0,v-9.2*d);motor.idle(d,v);slip=v>.4?1:0} else if(held.has('brake')&&v>0){v=Math.max(0,v-4.2*d);motor.idle(d,v)} else if(ready&&held.has('gas')){spin=.85*Math.min(1,Math.max(0,(7.5-v)/4));v=motor.step(d,v,true,true,0)} else v=on?motor.step(d,v,false,false,0):Math.max(0,v-1.4*d) }
  if(v<.05&&!held.has('gas'))v=0; if(held.has('turn')){side=Math.min(1,Math.max(0,(v-6)/7));v=Math.max(0,v-side*2.4*dt)}
  send?.({revs:motor.revs*(CARS[at].engine.idle??26)/26,load:on?motor.load:0,v,slip,side,spin});
  road=(road+v*dt*34)%160; $('dash').style.backgroundPositionX=road+'px'; lean+=(((slip?-1.6:0)+(spin&&held.has('gas')?1.1:0))-lean)*Math.min(1,dt*9); $('car').style.transform=`translateX(-50%) rotate(${lean}deg) translateY(${v>1&&!calm?Math.sin(t/70)*Math.min(1.2,v*.05):0}px) skewX(${side*2.5}deg)`;
