@@ -17,6 +17,7 @@ import { createCityLights } from './citylights.js';
 import { startLife } from './life.js';
 import { createTraffic } from './traffic.js';
 import { createPeople } from './people.js';
+import { createFalls } from './falls.js';
 import { createHappenings } from './happenings/index.js';
 import { EVENTS } from './happenings/all.js';
 import { createDriving } from './driving.js';
@@ -152,4 +153,5 @@ export async function* startRest(ctx) {
   yield ['birds', await inSteps(birdSteps(ctx, { places: people.places }))];
   await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
   ctx.driving = createDriving(ctx, { traffic, people }); // any parked car
+  ctx.falls = createFalls(ctx, { people, say: happenings.say }); // who runs into whom
 }

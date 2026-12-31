@@ -151,6 +151,7 @@ export async function createPeople(ctx) {
     furniture.castShadow = on;
   }
 
+  const felled = new Uint8Array(N + NB); // who tumbles, and so is drawn wherever he is (src/falls.js)
   function update(dt, c = ctx) {
     const tStart = performance.now();
     c.camera.getWorldPosition(camPos);
@@ -183,7 +184,7 @@ export async function createPeople(ctx) {
     nUsed = sim.used; nUsedB = sim.usedB;
     crowd.setGap(nUsed, N);
     for (let i = 0; i < last; i++) {
-      const on = st[i] !== 0 && (!cv || cv(B.x[i], B.y[i] + 0.9, B.z[i], 1.0, MAX_DISTANCE));
+      const on = st[i] !== 0 && (felled[i] || !cv || cv(B.x[i], B.y[i] + 0.9, B.z[i], 1.0, MAX_DISTANCE));
       if (!on) { if (shown[i]) { crowd.setVisible(i, false); shown[i] = 0; } continue; }
       if (wornFor[i] !== sim.look[i]) wornFor[i] = -1;
       const lk = (wornFor[i] >= 0 ? worn[i] : sim.look[i]) % LOOK_POOL;
@@ -205,7 +206,7 @@ export async function createPeople(ctx) {
         // and eased, like everybody's height: a kerb takes a bike a moment
         const g = places.groundY(sim.bx[i], sim.bz[i], far ? undefined : bikeY[i]);
         bikeY[i] = far || !(dt > 0) ? g : bikeY[i] + (g - bikeY[i]) * Math.min(1, dt * 10); bikeX[i] = sim.bx[i]; bikeZ[i] = sim.bz[i];
-        if (cv) vis = cv(sim.bx[i], bikeY[i] + 0.9, sim.bz[i], 1.3, BIKE_MAX);
+        if (felled[N + i]) vis = true; else if (cv) vis = cv(sim.bx[i], bikeY[i] + 0.9, sim.bz[i], 1.3, BIKE_MAX);
         else { const dx = sim.bx[i] - camPos.x, dz = sim.bz[i] - camPos.z; vis = dx * dx + dz * dz < BIKE_MAX * BIKE_MAX; }
       }
       if (vis !== !!bShown[i]) { cyclists.setVisible(i, vis); bShown[i] = vis ? 1 : 0; }
@@ -215,6 +216,7 @@ export async function createPeople(ctx) {
     }
     const lamps = (c.clock.night ?? 0) > NIGHT_LAMPS;
     if (lamps !== lampsOn) { cyclists.setLights(lamps); lampsOn = lamps; }
+    api.overlay?.(animDt);        // who has been knocked over is drawn as he tumbles
     crowd.update(animDt, c);      // walkers and riders
     cyclists.update(animDt, c);   // the bikes, cranks in step with their riders
 
@@ -237,8 +239,9 @@ export async function createPeople(ctx) {
 
   console.info(`[people] ready in ${(performance.now() - t0).toFixed(0)} ms: ${places.spots.n} spots, ${places.benches.length} benches, ${places.racks.length} racks`);
 
-  return {
-    update, setCloseUp: (k) => crowd.setCloseUp(k), setGlass: (on) => crowd.setGlass(on, GLASS[0], GLASS[1]), setShare: (k) => sim.setShare?.(k), setPosts(list) { posts = list; sim.setPosts?.(allPosts()); }, setSpots(list) { spots = kept(list); sim.setSpots?.(spots); },
+  const api = {
+    update, felled, overlay: null, /** Walker i (from N on cyclist i - N) lies, or will stand, at (x, z) facing h; back to what he was doing in `s` seconds. */ fell(i, x, z, h, s) { sim.fell?.(i, i < N ? sim.look[i] : 0, x, z, h, s); }, bikeY,
+    setCloseUp: (k) => crowd.setCloseUp(k), setGlass: (on) => crowd.setGlass(on, GLASS[0], GLASS[1]), setShare: (k) => sim.setShare?.(k), setPosts(list) { posts = list; sim.setPosts?.(allPosts()); }, setSpots(list) { spots = kept(list); sim.setSpots?.(spots); },
     // for src/happenings/: slots of the crowd from guests.first; what of theirs people walk round (setPosts of the simulation); who of
     // them moves; where nobody stands about or sits (before setSpots)
     guests: { first: N + NB, most: GUESTS }, riders: { first: N + NB + GUESTS, most: RIDERS },
@@ -251,6 +254,7 @@ export async function createPeople(ctx) {
     },
     get info() { return { walkers: sim.alive, cyclists: sim.cyclists, waiting: sim.waiting, calls: nCalls, triangles: nTris, ms, simMs: sim.ms }; },
   };
+  return api;
 }
 
 /** The planters and the repair station as one merged, flat-coloured mesh (they never move). */

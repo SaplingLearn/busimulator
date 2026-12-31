@@ -19,6 +19,7 @@ import { footing } from '../src/land.js';
 let bad = 0; const check = (ok, what, more = '') => { if (!ok) bad++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''}`); return ok; };
 const began = performance.now(), w = await loadWorld({ bodies: true }), { ctx, player, traffic, people, net } = w, ob = ctx.obstacles, col = w.collision, sim = traffic.sim;
 let seen = () => true; ctx.culling = { sphereVisible: (...a) => seen(...a), manage() {}, tunables: { bands: {} } };
+ctx.falls = null; // (here it stops for everybody; who goes over when W is held: tools/test_falls.mjs)
 const drv = createDriving(ctx, { traffic, people }), car = drv.car, { mine, park } = traffic.driven, wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI, at = {};
 console.log(`driving (the world took ${((performance.now() - began) / 1000).toFixed(0)} s)`);
 

@@ -63,7 +63,7 @@ export function createEncounters(ctx, { people, errands = null, storage, random 
     toPlayer: (x, z) => Math.atan2(x - pl.x, z - pl.z), near: (x, z) => hyp(x - pl.x, z - pl.z), height: (x, z, y) => places.groundY(x, z, y),
     turn(S, h, rate = 5) { S.h += wrap(h - S.h) * Math.min(1, m.dt * rate); }, wrap,
     /** For cars and walkers: somebody is here. */
-    body(x, z, y, vx = 0, vz = 0, r = 0.25) { ctx.obstacles?.addCircle(x, z, r, vx, vz, KIND.person, y); },
+    body(x, z, y, vx = 0, vz = 0, r = 0.25) { if (!ctx.falls?.vacant(x, z)) ctx.obstacles?.addCircle(x, z, r, vx, vz, KIND.person, y); },
     seen: (x, y, z) => spots.seen(x, y, z),
   };
   let pose = 0;
