@@ -257,7 +257,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   function onKeyDown(e) {
     if (fall?.on && !typingIn(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) { if (e.code.startsWith('Arrow')) e.preventDefault(); if (!e.repeat) { fall.key(); if (GAME_KEYS.has(e.code)) keys.add(e.code); } return; } // he lies there: any key gets him up
     const wheel = !!car?.on;         // at the wheel of a car: some keys mean something else
-    if (!GAME_KEYS.has(e.code) && !(wheel && car.keys.has(e.code)) && !(canFly && (e.code === KEY_FLY || e.code === KEY_RISE)) && e.code !== KEY_NEXT_CHARACTER && e.code !== KEY_BIKE && e.code !== KEY_BELL && e.code !== KEY_EYES) return;
+    if (!GAME_KEYS.has(e.code) && !(wheel && car.keys.has(e.code)) && !(canFly && e.code === KEY_RISE) && e.code !== KEY_FLY && e.code !== KEY_NEXT_CHARACTER && e.code !== KEY_BIKE && e.code !== KEY_BELL && e.code !== KEY_EYES) return;
     // Leave the keyboard alone when it is being used for something else: typing in a field, or a
     // browser shortcut (Ctrl+W, Cmd+S, Alt+Left ...).
     if (typingIn(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -266,9 +266,9 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // E: a door or a lift first (src/interiors.js), then the bikes; nothing of it in the air
     if (e.code === KEY_BIKE && wheel) { if (!e.repeat) { keys.add(e.code); car.honk(); } return; } // at the wheel: the horn
     if (e.code === KEY_FLY && wheel) { if (!e.repeat) { keys.add(e.code); car.press(); } return; } // ... and out
-    if (e.code === KEY_BIKE) { if (!e.repeat && !fly && !(ride === RIDE_NONE && taken())) toggleBike(); return; }
+    if (e.code === KEY_BIKE) { if (!e.repeat && !fly && !(ride === RIDE_NONE && taken(KEY_BIKE))) toggleBike(); return; }
     if (e.code === KEY_BELL) { if (!e.repeat && ride === RIDE_ON && hasBell()) { rings++; cue('bell', pos.x, pos.z); } return; }
-    if (e.code === KEY_FLY) { if (!e.repeat) toggleFly(); return; }
+    if (e.code === KEY_FLY) { if (!e.repeat && (fly || ride !== RIDE_NONE || !taken(KEY_FLY))) toggleFly(); return; } // into the car beside him; else up
     if (e.code === KEY_RISE) e.preventDefault(); // would press the button that has the focus
     if (!e.repeat && canFly && !wheel && (e.code === KEY_RISE || e.code === 'KeyW')) {
       const now = performance.now(), twice = tapCode === e.code && now - tapAt < DOUBLE_TAP;
@@ -805,18 +805,22 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   // While the player is inside a building src/interiors.js answers for walls, floors and the camera's
   // boom: { resolve(x, z, fromX, fromZ), feet, reach(focus, dir, wanted), walk, run, boom }. null: outdoors.
   let indoors = null;
-  // Who else wants the E key, before the bikes: { act(): was it meant for him?, hint: '' or what E would do, distance: m, else 0 }.
+  // Who else wants the E key, before the bikes, or with key: 'KeyF' that one, before flying: { act(): was it meant for him?, hint: '' or what the key
+  // would do, distance: m, else 0 }.
   // The nearest one that has something to offer is asked, and says so on the screen.
-  const offers = [];
+  const offers = []; let bothE = '', bothF = '', both = '';
   function hintOffered() {
-    let best = null, d = Infinity;
-    for (let i = 0; i < offers.length; i++) { const o = offers[i], far = o.distance ?? 0; if (far < d && o.hint) { best = o; d = far; } }
-    return best ? best.hint : '';
+    let e = '', f = '', de = Infinity, df = Infinity;
+    for (let i = 0; i < offers.length; i++) { const o = offers[i], far = o.distance ?? 0, own = o.key === KEY_FLY; if (far >= (own ? df : de)) continue; const h = o.hint; if (h) { if (own) { f = h; df = far; } else { e = h; de = far; } } }
+    if (!e && f) { const near = nearestBike(); if (near >= 0) { e = paceAt(near).electric ? HINT_ON_ELECTRIC : HINT_ON; de = 0; } }
+    if (!e || !f) return e || f;
+    if (e !== bothE || f !== bothF) { bothE = e; bothF = f; both = /^E · [^·]+$/.test(e) ? `${e} · ${f}` : de <= df ? e : f; } // each has a key of its own: both can be said
+    return both;
   }
-  /** Does anybody take the E just pressed? The nearest first; those without a hint may still know what it is for (a lift). */
-  function taken() {
+  /** Does anybody take the key just pressed? The nearest first; those without a hint may still know what it is for (a lift). */
+  function taken(key) {
     offers.sort((a, b) => (a.hint ? 0 : 1) - (b.hint ? 0 : 1) || (a.distance ?? 0) - (b.distance ?? 0));
-    return offers.some((o) => o.act());
+    return offers.some((o) => (o.key ?? KEY_BIKE) === key && o.act());
   }
 
   // ---- camera ----------------------------------------------------------------------------------

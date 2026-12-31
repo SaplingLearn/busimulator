@@ -4,8 +4,8 @@ Any parked car can be driven. All of it is in `src/driving.js`; the numbers are 
 
 | Key | |
 |---|---|
-| E | beside a parked car: round to the driver's door and in. At the wheel: the horn, as long as it is held; twice quickly its tune (`docs/sound.md`) |
-| F | brake, stop, get out. W or a second F makes it quick |
+| E | the horn, as long as it is held; twice quickly its tune (`docs/sound.md`) |
+| F | beside a parked car: round to the driver's door and in. At the wheel: brake, stop, get out. W or a second F makes it quick |
 | W, S | forward; brake, then reverse |
 | A, D | steer |
 | Space | handbrake |
