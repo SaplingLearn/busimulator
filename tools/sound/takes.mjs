@@ -21,6 +21,10 @@ export const TAKES = {
   horn416: [FS(164627, 'deleted_user_2104797', 'Car horn long'), 0.36, 1.4], horn409: [FS(254678, 'hsaunier10', 'Car horn beeps'), 0.4, 0.75],
   oldpair: [FS(438617, 'craigsmith', 'Assorted car horns'), 0.18, 2.3], air: [FS(174819, 'goose278', 'Air horn close and loud'), 3.13, 4.0], ball: [FS(468441, 'Breviceps', 'Vintage bicycle horn'), 0.58, 1.15],
   ahooga: [FS(480002, 'craigsmith', 'Old car ahooga horn'), 0.42, 2.45], ahooga2: [FS(438614, 'craigsmith', 'Aah-oo-gah'), 4.6, 7.6], ahooga3: [FS(719876, 'Mastersoundboy2005', 'Mini klaxon horn'), 0, 1.3],
+  // the electric car from the future: a motor, a Tesla coil, arcs, a roar of plasma, and how it charges up
+  evmotor: [FS(697379, 'IENBA', 'Electric scooter'), 13.4, 17.2, 'highpass=f=60'], evdown: [FS(697379, 'IENBA', 'Electric scooter'), 7.5, 9.7, 'highpass=f=60'],
+  coil: [FS(145506, 'Rmutt', 'Tesla coil, ascending'), 14, 24, 'highpass=f=70,lowpass=f=7000'], arcs: [FS(415962, 'follytowers', 'High voltage discharge'), 2.2, 12.6, 'highpass=f=300'], sparks: [FS(871766, 'harrisonlace', 'Sparking electricity bed'), 0.4, 8.8, 'highpass=f=500'],
+  plasma: [FS(196266, 'Insu', 'Plasma engine'), 6, 16], evstart: [FS(375925, 'Glitchedtones', 'Machine charge'), 0, 2.45, 'highpass=f=60,lowpass=f=6500'],
   // rubber on asphalt: a car going round in circles, a burnout, handbrake turns
   corner: [FS(71739, 'audible-edge', 'Chrysler LHS tire squeal 04'), 3.1, 14.0, 'highpass=f=260'], burnout: [FS(71740, 'audible-edge', 'Nissan Maxima burnout'), 3.25, 5.6, 'highpass=f=260'],
   slide: [FS(76804, 'audible-edge', 'Volvo 740 GLE handbrake turn 01'), 7.5, 9.5, 'highpass=f=260'], slide2: [FS(76806, 'audible-edge', 'Volvo 740 GLE handbrake turn 03'), 7.4, 9.1, 'highpass=f=260'], slide3: [FS(71741, 'audible-edge', 'Nissan Maxima handbrake turn'), 6.0, 7.1, 'highpass=f=260'],
