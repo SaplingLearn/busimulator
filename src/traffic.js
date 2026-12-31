@@ -293,7 +293,7 @@ export async function createTraffic(ctx) {
     const y = 1.2 + landY(x, z); if (sv) return sv(x, y, z, r);
     sphere.center.set(x, y, z); sphere.radius = r; return ctx.frustum.intersectsSphere(sphere);
   };
-  const mine = { on: false, k: -1, x: 0, y: 0, z: 0, h: 0, v: 0, hl: 0, hw: 0, slope: 0, roll: 0, steer: 0, dip: 0, lean: 0, lights: 0, driver: false }; // the car the player drives (src/driving.js)
+  const mine = { on: false, k: -1, x: 0, y: 0, z: 0, h: 0, v: 0, hl: 0, hw: 0, slope: 0, roll: 0, steer: 0, dip: 0, lean: 0, lights: 0, driver: false, runs: false, openL: 0, openR: 0 }; // the car the player drives (src/driving.js)
   const env = { people: ctx.obstacles ?? null, trains: boxes, own: createOwnCars(), decks, visible };
   const netLanes = net.lanes, bodies = createVehicleBodies({ net, decks });
   let started = false, lastSeconds = 0, lastFX = 0, lastFZ = 0, ms = 0, frames = 0, drawCalls = 0, tris = 0;
@@ -380,10 +380,10 @@ export async function createTraffic(ctx) {
     V.paint = B.paints ? B.paints[k % B.paints.length] : paint[park.color[k]]; V.band = WHITE; V.metal = park.type[k] !== 4 && park.color[k] !== 0 && chance(id, 12) < 0.75 ? 1 : 0;
     V.seed = chance(id, 10); V.rim = B.rims[Math.floor(chance(id, 9) * B.rims.length)]; V.roll = mine.roll; V.steer = mine.steer; V.bits = parkBits[k] | (mine.driver ? VAR.driver : 0);
     if (night > 0.02) { lampsAt(mine.x, mine.z); lampTo(lampOut, 0); } else V.lamp = 0;
-    V.lights = LIGHT.on | LIGHT.drl | LIGHT.mine | mine.lights; fleet.mine(park.body[k], wheelTurn(mine.steer)); V.dip = mine.dip; V.lean = mine.lean; V.cast = dx * dx + dz * dz < Math.min(DRAW.shadowDistance, lean.cast) ** 2 ? 1 : 0;
+    V.lights = (mine.runs ? LIGHT.on | LIGHT.drl : 0) | (mine.openL || mine.openR ? LIGHT.cabin : 0) | LIGHT.mine | mine.lights; fleet.mine(park.body[k], wheelTurn(mine.steer), mine.openL, mine.openR); V.dip = mine.dip; V.lean = mine.lean; V.cast = dx * dx + dz * dz < Math.min(DRAW.shadowDistance, lean.cast) ** 2 ? 1 : 0;
     V.x = mine.x; V.y = mine.y; V.z = mine.z; V.h = mine.h; V.slope = mine.slope; V.body = park.body[k];
     fleet.put(1, 0);
-    pool(mine.x, mine.y, mine.z, mine.h, mine.slope, mine.lights & LIGHT.brake ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? 1 : 0, night > 0.02 ? 1 : 0, B.lamps, night > 0.02 ? freeAhead(-1, mine.x, mine.z, mine.h, B.len / 2) : 0);
+    pool(mine.x, mine.y, mine.z, mine.h, mine.slope, mine.lights & LIGHT.brake ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 && mine.runs ? 1 : 0, night > 0.02 && mine.runs ? 1 : 0, B.lamps, night > 0.02 ? freeAhead(-1, mine.x, mine.z, mine.h, B.len / 2) : 0);
   }
   const put = (A, k) => fleet.put(A[k], A[k] >= 1 ? 0 : A[k + 1]);
   /** Metres from a vehicle's front to the next one ahead in its way: as far as its light reaches along the road. */

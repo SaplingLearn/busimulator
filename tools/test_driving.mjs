@@ -57,7 +57,7 @@ function beside(i) {
   return false;
 }
 const nearestCar = (x, z, skip = 0) => [...Array(park.n).keys()].filter((i) => park.type[i] < 4 && !traffic.driven.fixed(i)).sort((a, b) => Math.hypot(park.x[a] - x, park.z[a] - z) - Math.hypot(park.x[b] - x, park.z[b] - z))[skip];
-function take(x, z) { for (let q = 0; q < 30; q++) { const i = nearestCar(x, z, q); if (!beside(i)) continue; run(0.3); E(); frame(); if (car.on) return car.k; } return -1; }
+function take(x, z) { for (let q = 0; q < 30; q++) { const i = nearestCar(x, z, q); if (!beside(i)) continue; run(0.3); E(); frame(); if (car.on) { run(9, [], () => !car.stage); return car.k; } } return -1; }
 /** Out of the bay, as anybody does it: forward to the lane, back the other way, until he is free. */
 function leaveBay() {
   const x0 = mine.x, z0 = mine.z, L = net.nearestLane(x0, z0); if (!L) return false; net.sampleLane(L.lane, L.s, at); const right = (at.x - x0) * Math.cos(mine.h) - (at.z - z0) * Math.sin(mine.h) > 0, [a, b] = right ? ['KeyD', 'KeyA'] : ['KeyA', 'KeyD'];

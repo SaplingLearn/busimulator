@@ -524,7 +524,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const i = CHARACTER_NAMES.indexOf(wantedName ?? characterName ?? DEFAULT_CHARACTER);
     return setCharacter(CHARACTER_NAMES[(i + (by < 0 ? CHARACTER_NAMES.length - 1 : 1)) % CHARACTER_NAMES.length]);
   }
-  const motion = { speed: 0, turnRate: 0, quick: 1, mount: 1, pedal: 1, crank: null, lean: null, steer: 0, cabin: null, wheel: 0, air: false, airLean: 0, airUp: 0, airBank: 0, airFast: false };
+  const motion = { speed: 0, turnRate: 0, quick: 1, mount: 1, pedal: 1, crank: null, lean: null, steer: 0, cabin: null, wheel: 0, enter: null, air: false, airLean: 0, airUp: 0, airBank: 0, airFast: false };
   function updateCharacter(dt) {
     motion.speed = vel.length(); motion.turnRate = turnRate;
     motion.quick = WALK_QUICK + (RUN_QUICK - WALK_QUICK) * clamp((motion.speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED), 0, 1);
@@ -537,10 +537,10 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       motion.airLean = fly === FLY_ON ? clamp((flat + Math.max(0, flyVel.y)) / LEAN_SPEED, 0, 1) : 0;
       motion.airUp = Math.atan2(flyVel.y, Math.max(flat, 0.5)); motion.airBank = turnRate; motion.airFast = flyFast;
     }
-    if (car?.on) car.drives(motion, character); else motion.cabin = null;
+    if (car?.on) car.drives(motion, character); else motion.cabin = motion.enter = null;
     character?.update(dt, motion);
     shadow.setLift(character?.lift ?? 0);
-    shadow.mesh.visible = !fly && !car?.on;
+    shadow.mesh.visible = !fly && (!car?.on || car.afoot);
     if (car?.on) car.sit(visual);
   }
 

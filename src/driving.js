@@ -17,7 +17,7 @@ import { GONE } from './life-core.js';
 import { footing } from './land.js';
 import { cue } from './sound-cue.js';
 import { BODIES, LIGHT, VAR, WHEEL_TILT, wheelTurn } from './vehicles.js';
-import { REFERENCE_HEIGHT, cabinOf } from './character.js';
+import { REFERENCE_HEIGHT, cabinOf, doorAt, entryOf } from './character.js';
 
 export const DRIVE = {
   reach: 1.3,                    // m from the car's side: E takes it
@@ -33,12 +33,16 @@ export const DRIVE = {
   boom: 7.2, eye: 1.5,           // m: the camera
   follow: 1.0, wait: 0.9,        // 1/s it swings behind the car; s after the player last turned it
   rescue: 1.1,                   // s that E is held: back onto the street
+  enter: 1.3, exit: 1.15, across: 0.45, // s: in through the driver's door, out; so much more through the other one
+  walk: 2.7, jog: 4.2, most: 8.5, // m/s round the car to the door, when it is far, and m that is at most
+  open: 1.15, narrow: 0.5,       // rad: a door opens so far, where there is room; with less than the second he takes the other one
+  hurry: 3.6,                    // times as fast after W or another E
   home: 160,                     // m: a car left in a lane is back at its old place once the player is so far away and does not see it
 };
 const SHOVE = { aside: 3.2, turn: 2.2, brush: 0.1, wedged: 0.5 }; // before a tram: m/s to the side, rad/s, m into a post on the way, m in the tram for a quarter of a second: it is put onto the street
 const HINT_IN = 'E · drive', HINT_OUT = 'E · get out · H · honk', HINT_FULL = 'No room to get out here · hold E: back onto the street', HINT_RAILS = 'Not on the tracks';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI, damp = (r, dt) => 1 - Math.exp(-r * dt);
-const LEFT = -1, RIGHT = 1;
+const LEFT = -1, RIGHT = 1, DRIVES = 0, PLANS = 1, WALKS = 2, ENTERS = 3, LEAVES = 4;
 
 export function createDriving(ctx, { traffic, people = null }) {
   const player = ctx.player, col = { ...ctx.collision, ...(ctx.collision.forPlayer ?? {}) }, D = traffic?.driven; if (!player?.setCar || !D || !col.boxDepth) return null;
@@ -47,7 +51,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   const homes = new Map(); // of the cars taken: where they were parked
   let P = null;            // the inside of src/player.js
   let k = -1, base = 2.7, front = 1.4, rear = -1.3; // the axles, m before the middle
-  let steer = 0, acc = 0, dipV = 0, leanV = 0, kick = 0, wish = 0, wantOut = false, heldT = 0, note = '', noteT = 0, zoomWas = 5, shown = null, seated = null, frames = 0;
+  let steer = 0, acc = 0, dipV = 0, leanV = 0, kick = 0, wish = 0, wantOut = false, heldT = 0, note = '', noteT = 0, zoomWas = 5, stage = DRIVES, shown = null, seated = null, frames = 0;
 
   // ---- what is in the way -----------------------------------------------------------------------------------------------
   const out = { nx: 0, nz: 0, body: -1, fixed: 0 }; // fixed: the same for what is built alone
@@ -142,6 +146,7 @@ export function createDriving(ctx, { traffic, people = null }) {
 
   // ---- driving -------------------------------------------------------------------------------------------------------------
   function step(dt) {
+    if (stage) { through(dt); return; }
     const W = P.held('KeyW'), S = P.held('KeyS'), hand = P.held('Space'), quick = P.held('ShiftLeft') || P.held('ShiftRight'), side = (P.held('KeyA') ? 1 : 0) - (P.held('KeyD') ? 1 : 0), v0 = mine.v;
     let v = v0; const top = quick ? DRIVE.fast : DRIVE.top;
     if (noteT > 0) noteT -= dt; if (api.horn && !P.held('KeyH')) api.honk(false);
@@ -261,10 +266,92 @@ export function createDriving(ctx, { traffic, people = null }) {
   function getIn(i) {
     const B = BODIES[park.body[i]]; k = i; front = B.wheels[0].u; rear = B.wheels[1].u; base = front - rear;
     if (!homes.has(i)) homes.set(i, { x: park.x[i], z: park.z[i], h: park.h[i], y: ground(park.x[i], park.z[i], P.pos.y), slope: park.py[i], steer: park.steer[i] });
+    stage = PLANS; ticks = 0; hurried = false; waited = 0; mine.runs = false; mine.openL = mine.openR = 0; mine.lights = 0; api.opened = api.shut = 0;
     mine.k = i; put(park.x[i], park.z[i], park.h[i]); mine.v = 0; mine.hl = park.hl[i]; mine.hw = park.hw[i]; mine.y = ground(mine.x, mine.z, P.pos.y); mine.dip = mine.lean = 0; mine.slope = park.py[i]; mine.roll = 0; mine.driver = false;
     api.gas = api.brake = 0; api.hand = api.hard = false; steer = park.steer[i]; acc = dipV = leanV = kick = heldT = noteT = 0; wantOut = false; mine.on = true; D.take(i);
-    stand(1); P.pos.set(mine.x, mine.y, mine.z); P.vel.set(0, 0); P.yaw = mine.h; zoomWas = P.zoom; P.zoom = Math.max(P.zoom, DRIVE.boom); api.turn = 0;
+    stand(1); P.vel.set(0, 0); zoomWas = P.zoom; api.turn = 0;
   }
+
+  // ---- through the door: he walks round to it, opens it, gets in and shuts it; and the same backwards ----------------------------------------------------
+  // The way is looked for when it begins, in free ground only (free()), so nobody is ever led into a wall, a rail or another car; where neither door can
+  // be used it is as it always was: he is in, or he stands where there is room.
+  let ticks = 0, hurried = false, waited = 0; const wp = { n: 0, i: 0, x: [0, 0, 0, 0], z: [0, 0, 0, 0] };
+  const enter = { u: 1, side: LEFT, x: 0, z: 0, shift: 0, hx: 0, hz: 0, len: 1, grip: 1, open: 0, rise: 0, most: 0, wx: 0, wz: 0 };
+  const cabOf = () => BODIES[park.body[k]].cab, wx = (u, r) => mine.x - Math.sin(mine.h) * u + Math.cos(mine.h) * r, wz = (u, r) => mine.z - Math.cos(mine.h) * u - Math.sin(mine.h) * r;
+  /** How far the door on side sd can swing before it meets a wall, a post or another car, rad. */
+  function swing(sd) {
+    const c = cabOf(), L = c.door[0] - c.hinge[1], f = footing(mine.x, mine.y, mine.z), o = O(); let most = 0;
+    for (let a = 0.35; a <= DRIVE.open + 0.01; a += 0.2) {
+      for (let q = 0.5; q <= 1; q += 0.25) {
+        const r = sd * (c.hinge[0] + Math.sin(a) * L * q), u = -c.hinge[1] - Math.cos(a) * L * q, x = wx(u, r), z = wz(u, r);
+        if (!col.isFree(x, z, 0.06, f + 0.25, f + 1.4)) return most;
+        for (let i = 0; i < o.count; i++) {
+          if (o.open[i] === DRIVEN || o.kind[i] === KIND.player || Math.abs(o.y[i] - mine.y) > STOREY) continue; const dx = x - o.x[i], dz = z - o.z[i], s = Math.sin(o.heading[i]), n = Math.cos(o.heading[i]), e = -dx * s - dz * n, g = dx * n - dz * s, hl = o.box[i] ? o.hl[i] : 0, hw = o.box[i] ? o.hw[i] : 0, er = Math.max(0, Math.abs(e) - hl), gr = Math.max(0, Math.abs(g) - hw), rr = o.box[i] ? 0.05 : Math.min(o.r[i], 0.3);
+          if (er * er + gr * gr < rr * rr) return most;
+        }
+      }
+      most = a;
+    }
+    return most;
+  }
+  /** Can the door on side sd be used? Then `enter` has where he stands before it, and all that src/character.js wants to know. */
+  function doorway(sd) {
+    const c = cabOf(); if (!c?.hinge) return false; const most = swing(sd); if (most < DRIVE.narrow) return false; const h = player.character ? player.character.height / REFERENCE_HEIGHT : 1, u0 = -c.door[0] - 0.18;
+    for (const e of [0.5, 0.42, 0.62]) for (const du of [0, -0.2]) {
+      const u = u0 + du, r = sd * (mine.hw + e), x = wx(u, r), z = wz(u, r); if (!free(x, z, wx(u, sd * mine.hw), wz(u, sd * mine.hw))) continue;
+      entryOf(c, h, sd, r, u, ground(x, z, mine.y) - mine.y, enter); enter.most = most; enter.wx = x; enter.wz = z; return true;
+    }
+    return false;
+  }
+  const add = (x, z) => { wp.x[wp.n] = x; wp.z[wp.n++] = z; };
+  /** Free from (ax, az) to (bx, bz)? */
+  function clear(ax, az, bx, bz) { const d = Math.sqrt((bx - ax) ** 2 + (bz - az) ** 2), n = Math.max(1, Math.ceil(d / 0.3)); let x0 = ax, z0 = az; for (let i = 1; i <= n; i++) { const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n; if (!free(x, z, x0, z0)) return false; x0 = x; z0 = z; } return true; }
+  /** The way from where he is round the car to that spot: m, or Infinity. Into `wp`. */
+  function route(sd) {
+    const s = Math.sin(mine.h), c = Math.cos(mine.h), dx = P.pos.x - mine.x, dz = P.pos.z - mine.z, f = -dx * s - dz * c, r = dx * c - dz * s, L = mine.hl + 0.42, W = mine.hw + 0.42; let best = Infinity, end = 0;
+    for (const e of Math.abs(r) >= mine.hw - 0.05 && r * sd > 0 ? [0] : f > 0 ? [1, -1] : [-1, 1]) { // straight there; round the front, round the back
+      wp.n = 0; if (e) { if (Math.abs(f) < mine.hl || f * e < 0) add(wx(e * L, r > 0 ? W : -W), wz(e * L, r > 0 ? W : -W)); if (r * sd < 0 || Math.abs(r) < mine.hw) add(wx(e * L, sd * W), wz(e * L, sd * W)); } add(enter.wx, enter.wz);
+      let d = 0, x = P.pos.x, z = P.pos.z, ok = true; for (let i = 0; i < wp.n && ok; i++) { d += Math.sqrt((wp.x[i] - x) ** 2 + (wp.z[i] - z) ** 2); ok = d < Math.min(best, DRIVE.most) && clear(x, z, wp.x[i], wp.z[i]); x = wp.x[i]; z = wp.z[i]; }
+      if (ok) { best = d; end = e; if (!e) break; }
+    }
+    if (best < Infinity && end) { wp.n = 0; const e = end; if (Math.abs(f) < mine.hl || f * e < 0) add(wx(e * L, r > 0 ? W : -W), wz(e * L, r > 0 ? W : -W)); if (r * sd < 0 || Math.abs(r) < mine.hw) add(wx(e * L, sd * W), wz(e * L, sd * W)); add(enter.wx, enter.wz); }
+    wp.i = 0; return best;
+  }
+  /** At the wheel, the motor runs. */
+  function seat() { stage = DRIVES; enter.u = 1; enter.open = mine.openL = mine.openR = 0; mine.runs = true; P.zoom = Math.max(P.zoom, DRIVE.boom); inside(); }
+  function inside() { P.pos.set(mine.x, mine.y, mine.z); P.vel.set(0, 0); P.yaw = mine.h; }
+  function begin() {
+    const h = player.character ? player.character.height / REFERENCE_HEIGHT : 1, dx = P.pos.x - mine.x, dz = P.pos.z - mine.z, s = Math.sin(mine.h), c = Math.cos(mine.h); // where he stands, as the seat sees it
+    if (player.character) { player.character.setPose('drive', (cabOf().x - (dx * c - dz * s)) / h, -(dx * s + dz * c) / h, wrap(mine.h - P.yaw)); seated = player.character; }
+    stage = ENTERS; enter.u = 0; P.zoom = Math.max(P.zoom, DRIVE.boom); inside();
+  }
+  function through(dt) {
+    if (noteT > 0) noteT -= dt; if (P.held('KeyW') && !P.held('KeyE')) hurried = true; const fast = hurried ? DRIVE.hurry : 1;
+    if (stage === PLANS) {
+      if (++ticks < 3) return; // (the bodies of this picture and the last still have it parked there)
+      let far = doorway(LEFT) ? route(LEFT) : Infinity; if (far === Infinity) far = doorway(RIGHT) ? route(RIGHT) : Infinity;
+      if (far === Infinity) { seat(); return; }
+      stage = WALKS; wp.fast = far > 3.4 ? DRIVE.jog : DRIVE.walk;
+    }
+    if (stage === WALKS) {
+      let go = wp.fast * fast * dt; const x0 = P.pos.x, z0 = P.pos.z;
+      while (go > 1e-6 && wp.i < wp.n) {
+        const dx = wp.x[wp.i] - P.pos.x, dz = wp.z[wp.i] - P.pos.z, d = Math.sqrt(dx * dx + dz * dz); if (d < 1e-3) { wp.i++; continue; } const q = Math.min(go, d), x = P.pos.x + dx / d * q, z = P.pos.z + dz / d * q;
+        if (!free(x + dx / d * 0.1, z + dz / d * 0.1, P.pos.x, P.pos.z) && !(wp.i === wp.n - 1 && d < 0.4)) { waited += dt; go = 0; break; } // somebody came into the way: a moment, then he is in
+        P.pos.x = x; P.pos.z = z; go -= q; P.yaw = P.yaw + wrap(Math.atan2(-dx, -dz) - P.yaw) * damp(16, dt);
+      }
+      P.pos.y += (ground(P.pos.x, P.pos.z, P.pos.y) - P.pos.y) * damp(14, dt); P.vel.set((P.pos.x - x0) / dt, (P.pos.z - z0) / dt); const v = Math.sqrt(P.vel.x ** 2 + P.vel.y ** 2); if (v > DRIVE.jog) P.vel.multiplyScalar(DRIVE.jog / v);
+      if (waited > 0.8) { seat(); return; } if (wp.i >= wp.n) begin(); return;
+    }
+    // in, or out
+    const was = enter.u, more = enter.side > 0 ? DRIVE.across : 0; inside();
+    enter.u = stage === ENTERS ? Math.min(1, was + dt * fast / (DRIVE.enter + more)) : Math.max(0, was - dt * fast / (DRIVE.exit + more));
+    const wide = doorAt(enter.u, enter.side); enter.open = wide * enter.most; mine[enter.side < 0 ? 'openL' : 'openR'] = enter.open;
+    if (wide > 0 && !ajar) { ajar = true; api.opened++; } else if (wide === 0 && ajar) { ajar = false; api.shut++; }
+    if (stage === ENTERS && enter.u >= 1) seat();
+    else if (stage === LEAVES && enter.u <= 0) { const { wx: x, wz: z, side } = enter, y = ground(x, z, mine.y), yaw = mine.h + side * 1.2; leave(); P.pos.set(x, y, z); P.yaw = yaw; }
+  }
+  let ajar = false;
   /** Free ground for somebody at (x, z), who comes from the car's side at (sx, sz)? */
   function free(x, z, sx, sz) {
     const y = ground(x, z, mine.y), f = footing(x, y, z), o = O(); if (Math.abs(y - mine.y) > 0.55 || (col.border && col.border.distance(x, z) < 0.4) || places?.railSlack?.(x, z) < 0.2) return false;
@@ -289,7 +376,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     return test(-mine.hl - 0.55, 0, -mine.hl, 0) || test(mine.hl + 0.55, 0, mine.hl, 0);
   }
   function leave() {
-    if (!mine.on) return; api.honk(false);
+    if (!mine.on) return; api.honk(false); stage = DRIVES; enter.u = 1; ajar = false; mine.runs = false; mine.openL = mine.openR = 0;
     mine.on = false; mine.v = 0; D.leave(k, mine.x, mine.z, mine.h, mine.y, mine.slope, steer);
     P.vel.set(0, 0); P.zoom = zoomWas; if (shown) { shown.position.set(0, 0, 0); shown.matrixAutoUpdate = true; shown = null; } seated?.setPose('auto'); seated = null; wantOut = false; k = -1;
     if (places?.railSlack && onRails()) back(mine.k);
@@ -298,6 +385,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   function getOut() {
     wantOut = false;
     if (places?.railSlack && onRails()) return say(HINT_RAILS);
+    if (doorway(LEFT) || doorway(RIGHT)) { stage = LEAVES; hurried = false; enter.u = 1; mine.runs = false; mine.lights = 0; mine.v = 0; api.gas = api.brake = 0; return; }
     if (!findDoor()) return say(HINT_FULL);
     const { x, z } = door, h = mine.h, y = ground(x, z, mine.y); leave(); P.pos.set(x, y, z); P.yaw = h;
   }
@@ -341,20 +429,23 @@ export function createDriving(ctx, { traffic, people = null }) {
   const api = {
     get on() { return mine.on; }, keys: new Set(['Space', 'KeyH']), eye: DRIVE.eye, turn: 0, horn: false, gas: 0, brake: 0, hand: false, hard: false, // (what the pedals do: src/sound.js)
     get h() { return mine.h; }, /** m/s; also what he would drive if nobody stood there: those go out of the way. */ get v() { return Math.abs(mine.v) < Math.abs(wish) ? wish : mine.v; }, get hl() { return mine.hl; }, get hw() { return mine.hw; }, get y() { return mine.y; }, get k() { return mine.k; }, get steer() { return steer; },
-    get hint() { return noteT > 0 ? note : !wantOut && Math.abs(mine.v) < 0.3 ? HINT_OUT : ''; },
-    press() { wantOut = true; heldT = 0; }, /** The horn, as long as H is held; which one: src/horns.js, by the car (`k`). */ honk(on = true) { if (on !== api.horn) { api.horn = on; cue('horn', mine.x, mine.z, on ? 1 : 0); } }, step, leave, rescue,
+    get hint() { return noteT > 0 ? note : stage ? '' : !wantOut && Math.abs(mine.v) < 0.3 ? HINT_OUT : ''; },
+    opened: 0, shut: 0, /** Does the motor run? opened, shut: how often its doors were (src/sound.js). */ get runs() { return mine.runs; }, /** Still, or again, on his feet beside it. */ get afoot() { return stage === PLANS || stage === WALKS; }, get stage() { return stage; }, get enter() { return enter; },
+    press() { if (stage) { hurried = true; return; } wantOut = true; heldT = 0; }, /** The horn, as long as H is held; which one: src/horns.js, by the car (`k`). */ honk(on = true) { if (stage && on) return; if (on !== api.horn) { api.horn = on; cue('horn', mine.x, mine.z, on ? 1 : 0); } }, step, leave, rescue,
     /** Before the figure is posed (src/character.js, poseDrive): the car round him, and how far the steering wheel is turned. */
     drives(motion, who) {
-      if (who && who !== seated) { who.setPose('drive'); seated = who; }
+      if (api.afoot) { motion.cabin = motion.enter = null; return; } motion.enter = enter;
+      if (who && who !== seated) { who.setPose('drive', 0, 0, null); seated = who; }
       motion.cabin = cabinOf(BODIES[park.body[k]].cab, who ? who.height / REFERENCE_HEIGHT : 1, WHEEL_TILT, cabin); motion.wheel = wheelTurn(steer);
     },
     /** ... and after it: on his seat, leaning with the car, which src/vehicles.js draws so (put()). */
     sit(visual) {
+      if (api.afoot) return;
       shown = visual; const c = BODIES[park.body[k]].cab, e = visual.matrix.elements, p = mine.slope, l = mine.lean, d = mine.dip, s = visual.scale.x;
       visual.matrixAutoUpdate = false; lean.set(1, -l, 0, l * 0.35, l, 1, d, 0, 0, -d, 1, d * 0.35, 0, 0, 0, 1); visual.matrix.makeScale(s, s, s).setPosition(c.x, 0, 0).premultiply(lean);
       e[1] -= p * e[2]; e[5] -= p * e[6]; e[9] -= p * e[10]; e[13] -= p * e[14]; visual.matrixWorldNeedsUpdate = true;
     },
-    body(o) { o.addBox(mine.x, mine.z, mine.h, mine.hl, mine.hw, -Math.sin(mine.h) * api.v, -Math.cos(mine.h) * api.v, KIND.car, mine.y, DRIVEN); },
+    body(o) { if (api.afoot) o.addCircle(P.pos.x, P.pos.z, 0.35, 0, 0, KIND.player, P.pos.y); o.addBox(mine.x, mine.z, mine.h, mine.hl, mine.hw, -Math.sin(mine.h) * api.v, -Math.cos(mine.h) * api.v, KIND.car, mine.y, DRIVEN); },
   };
   player.setCar((inner) => { P = inner; return api; });
   player.setInteract({

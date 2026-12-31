@@ -106,7 +106,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
   }
 
   // ---- the player's own ------------------------------------------------------------------------------------------------------------------------
-  let half = -1, side = 1, ranFor = 0, breathAt = 0, ride = 0, car = null, flew = false, fast = false, fellY = 0, lx = 0, ly = 0, lz = 0, v3 = 0, vh = 0, turnWas = 0, turnAt = 0, seated = false, floor = 'pave', floorAt = 0, vCar = 0, crying = 0, steps = 0, nextAt = 0; const box = createGearbox(), MOTOR = {}; // steps: 1 door open, 2 shut, 3 it starts, 4 runs; 5, 6: out again
+  let half = -1, side = 1, ranFor = 0, breathAt = 0, ride = 0, car = null, flew = false, fast = false, fellY = 0, lx = 0, ly = 0, lz = 0, v3 = 0, vh = 0, turnWas = 0, turnAt = 0, seated = false, floor = 'pave', floorAt = 0, vCar = 0, crying = 0, steps = 0, nextAt = 0; const doors = [0, 0], box = createGearbox(), MOTOR = {}; // steps: 1 door open, 2 shut, 3 it starts, 4 runs; 5, 6: out again
   function underfoot() {
     if (systems.ride?.on) return 'soft'; const I = systems.interiors, H = I?.inside, r = I?.room;
     if (H && r) { const m = H.floors?.[r.i] ?? -1; return floorOf(m >= 0 ? H.data.names[m] : r.use); }
@@ -132,7 +132,11 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     } else vBike = 0;
     // at the wheel: the engine by speed and gear, the tyres by the ground
     const c = player.car; if (!!c !== !!car) {
-      if (c) { E.hit('car_open', 0.5); steps = 1; nextAt = now + 0.55; box.reset(); vCar = 0; } else { if (steps === 4) E.hit('car_stop', 0.5); steps = 5; nextAt = now + 0.35; } car = c;
+      if (c) { box.reset(); vCar = 0; doors[0] = doors[1] = 0; if (c.opened === undefined) { E.hit('car_open', 0.5); steps = 1; nextAt = now + 0.55; } else steps = 0; } else if (car.opened !== undefined) { if (steps > 2) E.hit('car_stop', 0.5); steps = 0; } else { if (steps === 4) E.hit('car_stop', 0.5); steps = 5; nextAt = now + 0.35; } car = c;
+    }
+    if (c && c.opened !== undefined) { // (the doors and the motor as one sees them: src/driving.js)
+      if (c.opened !== doors[0]) { doors[0] = c.opened; E.hit('car_open', 0.5); } if (c.shut !== doors[1]) { doors[1] = c.shut; E.hit('car_close', 0.55); }
+      if (c.runs && !steps) { steps = 2; nextAt = now + 0.12; } else if (!c.runs && steps) { if (steps > 2) E.hit('car_stop', 0.5); steps = 0; }
     }
     if (steps && steps !== 4 && now > nextAt) { // the door, the starter, then it runs; and back
       if (steps === 1) { E.hit('car_close', 0.55); steps = 2; nextAt = now + 0.5; } else if (steps === 2) { if (E.hit('car_start', 0.5, vary(0.04)) || now > nextAt + 6) { steps = 3; nextAt = now + 1.05; } } else if (steps === 3) steps = 4;

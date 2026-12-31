@@ -858,6 +858,61 @@ function wheelHand(pose, side, turn, C) {
   _down.copy(_rim).sub(_a).normalize(); _tangent.multiplyScalar(-side); boneBasis(_wristQ, _down, _tangent);
   _fw.copy(pose.q[0]).multiply(pose.q[1]).multiply(pose.q[u]).multiply(pose.q[u + 1]).invert(); pose.q[u + 2].copy(_fw).multiply(_wristQ);
 }
+/** How far the door is open, 0..1, while somebody gets in (u 0..1); getting out is the same backwards. */
+export const doorAt = (u, side) => { const q = enterAt(u, side); return smoothstep(q, 0.13, 0.4) * (1 - smoothstep(q, 0.82, 0.97)); };
+/** Through the right door he first sits on that seat and then slides over. */
+const enterAt = (u, side) => (side > 0 ? Math.min(1, u / 0.72) : u);
+const ENTER_U = [0, 0.3, 0.5, 0.72, 0.88, 1], EK = ENTER_U.map(() => new Float64Array(15)), _ek = new Float64Array(15), _drive = new Pose(), _outer = Array.from({ length: 3 }, () => new THREE.Quaternion());
+/** That ankle no farther from the hip than a leg reaches with the knee a little bent: from quite straight it would snap. */
+function within(pose, side, ankle) {
+  const j = JOINTS[side < 0 ? BONE.thighL : BONE.thighR]; _hip.subVectors(j, JOINTS[0]).applyQuaternion(pose.q[0]).add(pose.root); return short(ankle, _hip, THIGH_LEN + SHIN_LEN);
+}
+/** p drawn towards `from` as it comes near `length`, never farther. */
+function short(p, from, length) { const d = p.distanceTo(from), L = length * 0.985, over = d - L * 0.9; return over > 0 ? p.sub(from).multiplyScalar((L * 0.9 + L * 0.1 * (1 - Math.exp(-over / (L * 0.1)))) / d).add(from) : p; }
+/**
+ * Getting into a car, u = 0: beside its door, facing it .. 1: poseDrive. W, all of it for the reference size like C: side (-1 the left door, 1 the
+ * right one), x, z: where he stands, x outward from the middle of that seat; shift: that seat's place beside the driver's; hx, hz: the door's hinge,
+ * outward from the same seat; len: its length; grip: the height of the handle; open: how far it is open now, rad; rise: how much higher than the car's
+ * wheels he stands (a kerb). The frame is poseDrive's.
+ */
+export function poseEnter(pose, u, W, turn, C, hair = 0) {
+  poseDrive(_drive, turn, C, hair); if (u >= 1) return pose.copy(_drive);
+  const s = W.side, q = enterAt(u, s), X = W.x, Z = W.z, ry = _drive.root.y, rz = _drive.root.z, fl = C.floor + 0.105, fz = rz - 0.67;
+  // root x (outward) y z, how far he faces the car, the hips' lean ahead, the chest's, the head's | ankles: the one nearer the car x y z, the other x y z | their turn
+  const stand = (k, x, y, z, a, p) => { const K = EK[k], c = Math.cos(a) * 0.1, n = Math.sin(a) * 0.1; K[0] = x; K[1] = y + W.rise; K[2] = z; K[3] = a; K[4] = p; K[5] = p * 0.6; K[6] = -p * 0.8; K[7] = x - c; K[8] = ANKLE_H + W.rise; K[9] = z + n; K[10] = x + c; K[11] = ANKLE_H + W.rise; K[12] = z - n; K[13] = K[14] = a; };
+  const key = (k, ...v) => { for (let i = 0; i < 15; i++) EK[k][i] = v[i]; };
+  stand(0, X, 0.945, Z, 1.2, 0); stand(1, X + 0.03, 0.935, Z + 0.05, 1.05, -0.12);
+  key(2, X * 0.62, Math.min(0.88 + W.rise * 0.6, C.ceil - 0.56), lerp(Z, rz, 0.7), 0.4, -0.36, -0.28, 0.35, 0.26, fl + 0.24, rz - 0.42, X * 0.68, ANKLE_H + W.rise, rz - 0.02, 0.1, 0.5);
+  key(3, 0.2, ry + 0.03, rz + 0.02, 0.12, -0.38, -0.3, 0.35, -0.12, fl, fz, X * 0.54, ANKLE_H + W.rise, rz - 0.36, 0, 0.3);
+  key(4, 0.02, ry + 0.005, rz, 0, 0.05, -0.1, 0, -0.12, fl, fz, 0.32, fl + 0.18, fz + 0.12, 0, 0.1);
+  key(5, 0, ry, rz, 0, 0.27, 0, -0.25, -0.12, fl, fz, 0.17, fl, fz + 0.03, 0, 0);
+  let i = 0; while (i < 4 && q > ENTER_U[i + 1]) i++;
+  const t = (q - ENTER_U[i]) / (ENTER_U[i + 1] - ENTER_U[i]), t2 = t * t, t3 = t2 * t, k0 = EK[Math.max(0, i - 1)], k1 = EK[i], k2 = EK[i + 1], k3 = EK[Math.min(5, i + 2)], m = _ek;
+  for (let n = 0; n < 15; n++) m[n] = 0.5 * (2 * k1[n] + (k2[n] - k0[n]) * t + (2 * k0[n] - 5 * k1[n] + 4 * k2[n] - k3[n]) * t2 + (3 * k1[n] - k0[n] - 3 * k2[n] + k3[n]) * t3); // Catmull-Rom, as in poseMount
+  poseStand(pose, 0);
+  pose.root.set(W.shift + s * m[0], m[1], m[2]); setE(pose.q[BONE.pelvis], m[4], s * m[3], 0); setE(pose.q[BONE.chest], m[5], 0, 0); setE(pose.q[BONE.head], m[6], 0, 0);
+  _lp.set(-Math.sin(s * m[3]), 0.9, -Math.cos(m[3])); // the knees: ahead and up
+  legAt(pose, -s, within(pose, -s, _a.set(W.shift + s * m[7], Math.max(ANKLE_H, m[8]), m[9])), _lp, setE(_fq, 0, s * m[13], 0));
+  _lp.set(-Math.sin(s * m[3]) + s * 0.25, 0.9, -Math.cos(m[3]));
+  legAt(pose, s, within(pose, s, _a.set(W.shift + s * m[10], Math.max(ANKLE_H, m[11]), m[12])), _lp, setE(_fq, 0, s * m[14], 0));
+  // the hand away from the car has the door: the handle, then its edge from inside, until it is shut
+  const w = smoothstep(q, 0, 0.17) * (1 - smoothstep(q, 0.86, 1)), inner = smoothstep(q, 0.36, 0.5), at = lerp(W.len * 0.86, W.len * 0.62, inner), off = lerp(0.05, -0.12, inner), so = Math.sin(W.open), co = Math.cos(W.open);
+  if (w > 0) {
+    const o = s < 0 ? BONE.uarmL : BONE.uarmR; for (let k = 0; k < 3; k++) _outer[k].copy(pose.q[o + k]);
+    _a.set(W.shift + s * (W.hx + at * so + off * co), W.grip + 0.06 * inner, W.hz + at * co - off * so); armTo(pose, s, _a, _v.set(s * 0.8, -0.8, 0.3)); short(_a, _shoulder, UARM_LEN + FARM_LEN); armTo(pose, s, _a, _v.set(s * 0.8, -0.8, 0.3)); hand(pose, s, 0.8, -1.3, 0);
+    if (w < 1) for (let k = 0; k < 3; k++) pose.q[o + k].slerpQuaternions(_outer[k], _q.copy(pose.q[o + k]), w);
+  }
+  if (s < 0) { // the other one goes ahead to the wheel and helps him down
+    const v = smoothstep(q, 0.5, 0.74); if (v > 0) { for (let k = 0; k < 3; k++) _outer[k].copy(pose.q[BONE.uarmR + k]); wheelHand(pose, 1, turn, C); if (v < 1) for (let k = 0; k < 3; k++) pose.q[BONE.uarmR + k].slerpQuaternions(_outer[k], _q.copy(pose.q[BONE.uarmR + k]), v); }
+  }
+  const e = s < 0 ? smoothstep(u, 0.88, 1) : smoothstep(u, 0.7, 1); if (e > 0) blendPose(pose, pose, _drive, e);
+  return pose;
+}
+/** What poseEnter wants to know of a door: `cab` as below, side, the spot before it (r m beside the car's middle, u m ahead of it), `rise` m; for somebody h tall. */
+export function entryOf(cab, h, side, r, u, rise = 0, out = {}) {
+  const sx = -cab.x; out.side = side; out.x = (Math.abs(r) - sx) / h; out.z = -u / h; out.shift = side > 0 ? 2 * sx / h : 0; out.rise = rise / h;
+  out.hx = (cab.hinge[0] - sx) / h; out.hz = cab.hinge[1] / h; out.len = (cab.door[0] - cab.hinge[1]) / h; out.grip = cab.door[1] / h; return out;
+}
 /** `cab` of a body of src/vehicle-bodies.js for somebody `h` times the reference size, tilt: how far its steering wheel leans. Into `out`. */
 export function cabinOf(cab, h, tilt, out = {}) {
   out.seat = cab.seat / h; out.back = cab.back / h; out.floor = cab.floor / h; out.ceil = cab.ceil / h; out.wheelY = cab.wheel[0] / h; out.wheelZ = cab.wheel[1] / h; out.wheelR = cab.wheel[2] / h; out.tilt = tilt; return out;
@@ -2822,7 +2877,7 @@ export function createCharacter(look = LOOKS[0]) {
   object.name = 'character';
   object.add(mesh);
 
-  let compiled = null, tall = 0;
+  let compiled = null, tall = 0, atWheel = true;
   function setLook(l) {
     if (typeof l === 'string') l = LOOKS.find((x) => x.name === l) ?? LOOKS[0];
     look = l;
@@ -2859,7 +2914,7 @@ export function createCharacter(look = LOOKS[0]) {
       else if (pedal >= 1) poseRide(pose, ridePhase);
       else { poseMount(idle, 1, ridePhase); poseRide(moving, ridePhase); blendPose(pose, idle, moving, smoothstep(pedal, 0, 1)); }
       moveW = 0;
-    } else if (poseName === 'drive' && motion.cabin) { poseDrive(pose, motion.wheel ?? 0, motion.cabin, tall); moveW = 0; idleT += dt;
+    } else if (poseName === 'drive' && motion.cabin) { const W = motion.enter; if (W && W.u < 1) poseEnter(pose, W.u, W, motion.wheel ?? 0, motion.cabin, tall); else poseDrive(pose, motion.wheel ?? 0, motion.cabin, tall); atWheel = !W || W.u > 0.8; moveW = 0; idleT += dt;
     } else {
       // moving: the generated gait at this speed
       const wantMove = poseName === 'auto' && speed > 0.05 ? 1 : 0;
@@ -2903,7 +2958,7 @@ export function createCharacter(look = LOOKS[0]) {
       handAt.set(0, -0.08, 0).applyQuaternion(_wq[b]).add(_wp[b]);
       if (heldAs.both) handAt.add(_v.set(0, -0.08, 0).applyQuaternion(_wq[BONE.handR]).add(_wp[BONE.handR])).multiplyScalar(0.5);
     }
-    const wheel = poseName === 'drive', fist = (airW > 0.5 && airLean > 0.3) || wheel;
+    const wheel = poseName === 'drive' && atWheel, fist = (airW > 0.5 && airLean > 0.3) || wheel;
     const mask = poseName === 'phone' ? compiled.mask | PART.phone : poseName === 'ride' || fist ? compiled.mask & ~(PART.open | (wheel ? PACKS : 0)) : compiled.mask;
     const mask2 = ((compiled.mask2 ?? 0) & (wheel ? ~PACKS2 : -1)) | (poseName === 'ride' || fist ? PART2.fist : 0);
     const bars = poseName === 'ride' && motion.steer ? steerCode(motion.steer) : 0;
@@ -2919,7 +2974,7 @@ export function createCharacter(look = LOOKS[0]) {
     const rollTarget = riding ? clamp(Math.atan(lat / 9.81), -0.5, 0.5) : clamp(lat * LEAN_PER_LATERAL, -MAX_LEAN_TURN, MAX_LEAN_TURN);
     if (riding && motion.lean != null) roll = motion.lean; // the bike's own lean, so the two never part
     else roll += (rollTarget - roll) * k;
-    if (wheel) pitch = roll = 0; // (the car leans, and he with it: src/driving.js)
+    if (poseName === 'drive') pitch = roll = 0; // (the car leans, and he with it: src/driving.js)
     object.rotation.set(pitch, 0, roll);
     object.position.y = riding ? 0 : Math.abs(Math.sin(roll)) * LEAN_FOOT_SIDE + Math.abs(Math.sin(pitch)) * LEAN_FOOT_FRONT;
     object.scale.setScalar(h);
@@ -2928,12 +2983,15 @@ export function createCharacter(look = LOOKS[0]) {
   /** One of HOLDS, or null: hands free. */
   function setHold(name) { hold = name && HOLDS[name] ? name : null; if (hold) heldAs = HOLDS[hold]; }
 
-  function setPose(name, shiftX = 0, shiftZ = 0) {
+  function setPose(name, shiftX = 0, shiftZ = 0, turned = 0) {
     if (!CHARACTER_POSES.includes(name) || name === poseName) return;
     if (name === 'ride' || poseName === 'ride') {
       from.copy(pose); from.root.x -= shiftX; from.root.z -= shiftZ;
       fromT = 0;
       if (name !== 'ride') { prevIdle = 'stand'; idleBlend = 1; moveW = 0; }
+    }
+    if (name === 'drive' && turned !== null) { // from where he stood, the object having been moved and turned by so much
+      from.copy(pose); from.root.applyAxisAngle(Y_AXIS, -turned); from.root.x -= shiftX; from.root.z -= shiftZ; from.q[0].premultiply(_q.setFromAxisAngle(Y_AXIS, -turned)); fromT = 0;
     }
     prevIdle = poseName === 'ride' ? 'stand' : idleName();
     poseName = name;
