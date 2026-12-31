@@ -107,7 +107,7 @@ console.log('the weather sees to it');
 
 console.log('in the game');
 {
-  const start = text('src/world-start.js'), i = start.indexOf('intoDecks()'), j = start.indexOf('createFall(ctx)'); check(i > 0 && j > i && start.indexOf('bakeDecks(data.bounds') < i, 'the roofs are in the map before anything falls'); check(/\|fog\|rain\|/.test(text('index.html')), 'the front page hands ?rain on to the game');
+  const start = text('src/world-start.js'), i = start.indexOf('intoDecks()'), j = start.indexOf('createFall(ctx)'); check(i > 0 && j > i && start.indexOf('bakeDecks(data.bounds') < i, 'the roofs are in the map before anything falls'); check(text('index.html').includes("'/play' + location.search"), 'the first page hands ?rain on to the game');
 }
 console.log(failures ? `\n${failures} CHECK(S) FAILED` : '\nall checks passed');
 process.exit(failures ? 1 : 0);
