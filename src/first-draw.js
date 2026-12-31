@@ -35,6 +35,7 @@ export function createFirstDraw(renderer, like, { now = () => performance.now(),
           seen.add(p);
           const was = renderer.getRenderTarget();
           renderer.setRenderTarget(small);
+          p.getUniforms?.(); p.getAttributes?.(); // what three.js asks about a program when it first draws with it: now, while nothing waits before it (in Firefox each question waits for all that was handed over, a whole picture in the end)
           drawOnce(gl, p.program);
           fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); looks = 0;
           gl.flush();

@@ -66,8 +66,8 @@ export const TYRES = {
   stepvan: { pitch: 1.03, takes: ['slide', 'corner'], roll: 1.25, hum: 0.2, blocks: 9, say: 'Old truck tires: a hoarse moan' },
   minibus: { pitch: 1.0, takes: ['corner', 'slide'], roll: 1.2, say: 'Twin tires at the back: two squeals at once' },
   boxtruck: { pitch: 0.98, takes: ['slide2', 'slide'], roll: 1.4, hum: 0.35, blocks: 7.5, say: 'Big truck tires: a deep groan and a loud rumble' },
-  bus: { pitch: 0.96, takes: ['corner', 'slide2'], roll: 1.45, hum: 0.2, blocks: 8, say: 'Bus tires: a low, long moan' },
-  articR: { pitch: 0.92, takes: ['slide', 'corner', 'slide3'], roll: 1.6, hum: 0.25, blocks: 7, say: 'Ten bus tires: the deepest moan of all' },
+  bus: { loud: 1.35, pitch: 0.96, takes: ['corner', 'slide2'], roll: 1.45, hum: 0.2, blocks: 8, say: 'Bus tires: a low, long moan' },
+  articR: { loud: 1.35, pitch: 0.92, takes: ['slide', 'corner', 'slide3'], roll: 1.6, hum: 0.25, blocks: 7, say: 'Ten bus tires: the deepest moan of all' },
 };
 /** What makes all of them equally loud when they pull, as an ear hears it. */
 const LEVEL = {hatchF:0.75,suvA:0.53,suvA2:0.85,suvB:0.5,minivan:0.64,sedanA:0.51,sedanA2:0.54,sedanO:0.66,suvB2:0.93,sedanB:0.68,wagon:0.71,pickupA:0.88,pickupB:0.95,vanH:0.57,boxtruck:0.85,bus:0.73,articR:0.73,suvC:0.89,suvD:0.52,suvE:0.82,sedanE:0.45,hatchA:0.42,hatchB:0.49,hatchB2:0.8,vanS:0.55,stepvan:0.77,minibus:0.69,wagonO:1.01};

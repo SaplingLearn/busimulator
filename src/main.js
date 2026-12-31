@@ -275,7 +275,7 @@ growSurfaces();
 let gone = false; // the arrays of the fixed world (src/let-go.js)
 canvas.addEventListener('webglcontextrestored', () => { if (gone) { if (!comeBack(ctx.player)) document.getElementById('lost').dataset.stay = ''; return; } relief = null; growSurfaces(); dayNight.clouds.again(); systems.forest?.again(); }); // what is drawn only once was on the card alone, and is gone with it
 const cooledDown = warmUp(renderer, camera, scene, target);
-picture.ask(); ao.ask();
+picture.ask(); ao.ask(); renderer.setRenderTarget(null); renderer.compile(blitScene, blitCamera); // (the copy onto the screen: a scene of its own)
 renderer.setRenderTarget(null);
 mark('shaders-asked');
 
@@ -384,11 +384,14 @@ async function theRest() {
 const SETTLE = { turns: 6, still: 3, most: 20 }; // (the player waits already: no more turns than the lens needs, and one still picture)
 /**
  * The first picture of everything would send 300 MB to the graphics card at once, a second in which nothing answers. So
- * the big meshes stay out of the pictures behind the loading screen until it is their turn, some MB at each picture.
+ * the big meshes stay out of the pictures behind the loading screen until it is their turn, some MB at each picture. Such a
+ * picture is only there to send them: it has nothing in it but them, also those the lens does not see (or they would all come
+ * at once when it turns), is small (`sending`) and gets no film, haze or bloom. Whole ones come after the last.
  */
 const SEND = { first: 12e6, least: 6e6, most: 80e6, quick: 30, slow: 80, asked: 220, mesh: 2e5 }, NOWHERE = 1 << 30; // bytes at a time (more after a picture that took less than `quick` ms, less after one over `slow`); asked: ms for a picture once Play is pressed (each costs a whole drawing of the streets besides, so then few and large ones); what a mesh counts for besides its own; a layer that no camera sees
+let sending = false;
 function holdBack() {
-  const queue = [];
+  const queue = [], all = [];
   scene.traverse((o) => {
     if (!o.isMesh || o.layers.mask !== 1) return;
     let bytes = o.geometry.index?.array?.byteLength ?? 0;
@@ -397,15 +400,19 @@ function holdBack() {
   });
   const pictures = new Set(), look = (v) => { if (v?.isTexture && v.image && !v.isRenderTargetTexture) pictures.add(v); };
   scene.traverse((o) => { for (const m of [o.material ?? []].flat()) { for (const v of Object.values(m)) look(v); for (const u of Object.values(m.uniforms ?? {})) look(u?.value); } });
-  let piece = SEND.first, before = 0;
+  let piece = SEND.first, before = 0, shown = []; // shown: what the last picture has sent
   return () => {
+    for (const [o, culled] of shown) { o.layers.mask = NOWHERE; o.frustumCulled = culled; }
+    shown = [];
     const now = performance.now(), took = now - before; before = now;
     if (screen.asked()) piece = Math.min(SEND.most * 2, Math.max(SEND.first * 2, piece * Math.min(3, Math.max(0.5, SEND.asked / took))));
     else piece = took < SEND.quick ? Math.min(SEND.most, piece * 1.6) : took > SEND.slow ? Math.max(SEND.least, piece / 2) : piece; // as much as this computer takes at once
     let sum = 0;
     for (const t of pictures) { if (sum >= piece) break; pictures.delete(t); renderer.initTexture(t); const { width = 1, height = 1, depth = 1 } = t.image; sum += width * height * (depth || 1) * 4; }
-    while (queue.length && sum < piece) { const [o, bytes] = queue.shift(); o.layers.mask = 1; sum += bytes; }
-    return queue.length + pictures.size > 0;
+    while (queue.length && sum < piece) { const [o, bytes] = queue.shift(); shown.push([o, o.frustumCulled]); all.push(o); o.layers.mask = 1; o.frustumCulled = false; sum += bytes; }
+    sending = queue.length + pictures.size + shown.length > 0;
+    if (!sending) for (const o of all) o.layers.mask = 1;
+    return sending;
   };
 }
 const patience = (s) => new Promise((ok) => { setTimeout(ok, s * 1000); });
@@ -421,6 +428,7 @@ async function settle() {
   for (const t of tiers) { t.last.setFromMatrixPosition(camera.matrixWorld); t.tune.budgetMs = 8; t.tune.budgetQuads = 40_000; }
   const picture = async () => { firstDraw(); await nextPicture(); await through(); }; // (shaders that only now came up are drawn with beside the pictures)
   while (more()) await picture();
+  askShaders(scene); await firstDraw(); // no shader is new in the first whole picture: it would wait for all of that picture in the middle of it
   dayNight.stillAgain(); mark('sent');
   const wide = 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), turns = screen.asked() ? Math.min(SETTLE.turns, Math.max(3, Math.ceil((2 * Math.PI) / (wide * 0.95)))) : SETTLE.turns;
   for (let i = 1; i < turns; i++) { turn = (i * 2 * Math.PI) / turns; await picture(); }
@@ -622,6 +630,7 @@ function tick(now) {
   if (view) applyFixedView();
   if (playing && book && !photo.isOpen) { passport.update(dt, ctx, systems.interiors); firsts.update(dt, ctx); secrets.update(dt, ctx); today.update(dt, ctx); records.update(dt, ctx); }
   if (playing) trail.update(dt);
+  ctx.driving?.frame(dt);
   if (playing) steps?.update(dt);
   overview?.update(dt); // lifts the camera out of the player's back
   photo?.update(dt); // the same for pictures: lens, zoom, and the size of a shot (before the insides: they copy the lens)
@@ -631,7 +640,7 @@ function tick(now) {
   camera.updateMatrixWorld();
   ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   if (view || flying || systems.interiors?.fixed) ctx.focus.copy(camera.position).setY(0);
-  else { ctx.focus.copy(player.position); if (player.flying) ctx.focus.y = 0; }
+  else { ctx.focus.copy(player.position); if (player.flying || player.car?.aloft) ctx.focus.y = 0; }
   overview?.aim(ctx.focus);
 
   ctx.obstacles.swap();
@@ -669,6 +678,10 @@ function tick(now) {
   renderer.info.reset();
   systems.interiors?.before();
   picture.before(systems.interiors?.depthCamera() ?? camera);
+  if (sending !== target.scissorTest) { // (holdBack())
+    const part = sending ? 8 : 1;
+    target.viewport.set(0, 0, Math.ceil(target.width / part), Math.ceil(target.height / part)); target.scissor.copy(target.viewport); target.scissorTest = sending;
+  }
   renderer.setRenderTarget(target);
   renderer.render(scene, camera);
   systems.interiors?.render();
@@ -676,8 +689,8 @@ function tick(now) {
   const kept = dayNight.shadowKept;
   frame.calls = renderer.info.render.calls + (kept.now ? kept.calls : 0);
   frame.triangles = renderer.info.render.triangles + (kept.now ? kept.triangles : 0);
-  picture.render(systems.interiors?.depthCamera() ?? camera, scene.fog, ctx);
-  if (!ao.render(systems.interiors?.depthCamera() ?? camera, scene.fog)) {
+  if (!sending) picture.render(systems.interiors?.depthCamera() ?? camera, scene.fog, ctx);
+  if (!sending && !ao.render(systems.interiors?.depthCamera() ?? camera, scene.fog)) {
     renderer.setRenderTarget(null);
     renderer.render(blitScene, blitCamera);
   }

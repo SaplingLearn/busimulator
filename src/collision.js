@@ -852,12 +852,12 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
    */
   const boxOut = { nx: 0, nz: 0, name: null };
   const flat = []; // the bounds and rings of the solids it has met, all of one kind: else V8 puts every number read on the heap
-  function boxDepth(x, z, h, hl, hw, feetY = 0, headY = DEFAULT_HEAD) {
+  function boxDepth(x, z, h, hl, hw, feetY = 0, headY = DEFAULT_HEAD, air = false) { // air: it flies (src/flying-car.js), over water too
     const q = Math.sqrt(hl * hl + hw * hw) + WALL_OUT, ids = query(x - q, z - q, x + q, z + q), sn = Math.sin(h), cs = Math.cos(h);
     let worst = 0;
     for (let k = 0; k < candN; k++) {
-      const s = solids[ids[k]];
-      let F = flat[ids[k]]; if (!F || F.of !== s.rings) F = flat[ids[k]] = { of: s.rings, box: Float64Array.of(s.minX, s.minZ, s.maxX, s.maxZ, s.pad), rings: s.rings.map((ring) => Float64Array.from(ring)) };
+      const s = solids[ids[k]]; if (air && s.walkOnly) continue; const rings = air && s.whole && feetY > OPENING_TOP ? s.whole : s.rings;
+      let F = flat[ids[k]]; if (!F || F.of !== rings) F = flat[ids[k]] = { of: rings, box: Float64Array.of(s.minX, s.minZ, s.maxX, s.maxZ, s.pad), rings: rings.map((ring) => Float64Array.from(ring)) };
       const B = F.box, pad = B[4], m = q + pad;
       if (x + m <= B[0] || x - m >= B[2] || z + m <= B[1] || z - m >= B[3] || !blocks(s, feetY, headY)) continue;
       for (let r = 0; r < F.rings.length; r++) {
@@ -882,6 +882,23 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
       }
     }
     return worst;
+  }
+
+  /**
+   * What is built over and under a point in the air, for src/flying-car.js: out[0], the highest roof below y (a little above it still
+   * counts), out[1], the lowest underside over y, and out[2], the height of the building the point is inside of (else -Infinity).
+   */
+  function spanAt(x, z, y, out, high = 1.4) {
+    out[0] = out[2] = -Infinity; out[1] = Infinity;
+    const ids = query(x - WALL_OUT, z - WALL_OUT, x + WALL_OUT, z + WALL_OUT);
+    for (let k = 0; k < candN; k++) {
+      const s = solids[ids[k]]; if (s.walkOnly || s.open || s.extra) continue;
+      if (x + s.pad <= s.minX || x - s.pad >= s.maxX || z + s.pad <= s.minZ || z - s.pad >= s.maxZ) continue;
+      const rings = s.whole && y > OPENING_TOP ? s.whole : s.rings;
+      if (!solidContains(s, x, z, rings)) { closestOnSolid(s, x, z, rings); if (hitC.d2 >= s.pad * s.pad) continue; }
+      if (y > s.top - 0.35) out[0] = Math.max(out[0], s.top); else if (s.base > 0.5 && y + high < s.base + 0.35) out[1] = Math.min(out[1], s.base); else out[2] = Math.max(out[2], s.top);
+    }
+    return out;
   }
 
   /** Nearest free spot to (x, z), searching outward in rings. Last resort (teleports, bad spawns). */
@@ -1042,18 +1059,22 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
   /** What src/player.js is given: the same world with the extras. (Written out: no allocation per call.) */
   const on = (v) => { extras = false; return v; };
   const stepAt = stepHeights(treads);
+  // Where the player stands on a roof (src/flying-car.js set him down there) the building under his feet does not count:
+  // fn(x, z, feetY) -> the height his feet are taken to be at.
+  let perch = null; const feet = (x, z, y) => (perch !== null && y !== undefined ? perch(x, z, y) : y);
   const forPlayer = {
     stepAt,
     bounds, spawn, pointInSolid,
     get border() { return border; },
-    resolve(x, z, radius, feetY, headY) { extras = true; return on(resolve(x, z, radius, feetY, headY)); },
-    move(x0, z0, x1, z1, radius, feetY, headY) { extras = true; return on(move(x0, z0, x1, z1, radius, feetY, headY)); },
-    isFree(x, z, radius, feetY, headY) { extras = true; return on(isFree(x, z, radius, feetY, headY)); },
-    findFree(x, z, radius, feetY, headY) { extras = true; return on(findFree(x, z, radius, feetY, headY)); },
-    between(x0, z0, x1, z1, feetY, headY, skip) { extras = true; return on(between(x0, z0, x1, z1, feetY, headY, skip)); },
-    clearance(x, z, feetY, headY, reach) { extras = true; return on(clearance(x, z, feetY, headY, reach)); },
-    solidAt(x, z, feetY, headY) { extras = true; return on(solidAt(x, z, feetY, headY)); },
-    boxDepth(x, z, h, hl, hw, feetY, headY) { extras = true; return on(boxDepth(x, z, h, hl, hw, feetY, headY)); }, boxOut,
+    resolve(x, z, radius, feetY, headY) { extras = true; return on(resolve(x, z, radius, feet(x, z, feetY), headY)); },
+    move(x0, z0, x1, z1, radius, feetY, headY) { extras = true; return on(move(x0, z0, x1, z1, radius, feet(x0, z0, feetY), headY)); },
+    isFree(x, z, radius, feetY, headY) { extras = true; return on(isFree(x, z, radius, feet(x, z, feetY), headY)); },
+    findFree(x, z, radius, feetY, headY) { extras = true; return on(findFree(x, z, radius, feet(x, z, feetY), headY)); },
+    between(x0, z0, x1, z1, feetY, headY, skip) { extras = true; return on(between(x0, z0, x1, z1, feet(x0, z0, feetY), headY, skip)); },
+    clearance(x, z, feetY, headY, reach) { extras = true; return on(clearance(x, z, feet(x, z, feetY), headY, reach)); },
+    solidAt(x, z, feetY, headY) { extras = true; return on(solidAt(x, z, feet(x, z, feetY), headY)); },
+    boxDepth(x, z, h, hl, hw, feetY, headY, air) { extras = true; const d = boxDepth(x, z, h, hl, hw, feet(x, z, feetY), headY, air); extras = false; return d; }, boxOut,
+    spanAt, setPerch(fn) { perch = fn; },
   };
 
   return {

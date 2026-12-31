@@ -121,7 +121,8 @@ export function createLife(port, ctx, files = {}) {
     I[IN.cars] = epCars; I[IN.people] = epPeople; I[IN.now] = T; I[IN.target] = T + life.ahead; I[IN.hours] = ctx.clock.hours; I[IN.fx] = f.x; I[IN.fz] = f.z;
     I[IN.px] = playerX + playerVX * life.ahead; I[IN.pz] = playerZ + playerVZ * life.ahead; I[IN.py] = ctx.player?.position.y ?? 0; // where he will be by then, if he goes on like this
     I[IN.occlusion] = cull?.occlusion === false ? 0 : 1; I[IN.near] = cam.near; I[IN.aspect] = cam.aspect;
-    const car = ctx.player?.car, c = IN.car; I[c] = car ? 1 : 0; if (car) { I[c + 1] = car.h + car.turn * life.ahead; I[c + 2] = car.v; I[c + 3] = car.hl; I[c + 4] = car.hw; }
+    const own = ctx.player?.car, car = own && !(own.aloft && own.y - own.below > 3) ? own : null, c = IN.car; // (high up in the air it is nobody's business: src/flying-car.js)
+    I[c] = car ? 1 : 0; if (car) { I[c + 1] = car.h + car.turn * life.ahead; I[c + 2] = car.v; I[c + 3] = car.hl; I[c + 4] = car.hw; }
     const n = I[IN.movers] = movers ? movers[0] : 0;
     for (let k = 1; k <= n * 4; k += 4) { const o = IN.movers + k; I[o] = movers[k] + movers[k + 2] * life.ahead; I[o + 1] = movers[k + 1] + movers[k + 3] * life.ahead; I[o + 2] = movers[k + 2]; I[o + 3] = movers[k + 3]; }
     for (let i = 0; i < 3; i++) I[IN.eye + i] = eye[12 + i];

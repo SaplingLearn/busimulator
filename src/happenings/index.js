@@ -297,7 +297,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
     c.camera.getWorldPosition(camera);
     uNight.value = c.clock.night ?? 0;
     contact.begin(camera); movers[0] = 0; drawn = tris = 0; let shown = 0;
-    const p = c.player?.position ?? null, away = !p || !!c.player.indoors || !!c.player.flying, px = away ? 1e9 : p.x, pz = away ? 1e9 : p.z;
+    const p = c.player?.position ?? null, away = !p || !!c.player.indoors || !!c.player.flying || !!c.player.car?.aloft, px = away ? 1e9 : p.x, pz = away ? 1e9 : p.z;
     let any = false;
     solid = c.player?.car ? 28 : 12;
     for (const e of all) {

@@ -35,7 +35,7 @@ window.show = (o) => {
     const b = BODY[n], B = BODIES[b]; if (k) x += (BODIES[BODY[o.bodies[k - 1]]].len + B.len) / 2 + (o.gap ?? 1.2);
     const id = o.ids ? o.ids[k % o.ids.length] : k + 3, p = o.own ? PALETTE[paintOf(b, id, k % 6)] : o.paint ? o.paint[k % o.paint.length] : [0xeeeeec, 0x17181a, 0x6d7073, 0x274a86, 0xb4b8bc, 0x9b1b1e][k % 6];
     V.cast = 1; V.body = b; V.x = x;  V.y = 0; V.z = 0; V.h = o.h ?? Math.PI / 2; V.slope = 0; V.dip = o.dip ?? 0; V.lean = o.lean ?? 0; V.steer = o.steer ?? 0; V.roll = 0.4 + k;
-    V.paint = B.paints ? B.paints[0] : col(p); V.band = col(0xe2a72e); V.metal = p === 0xeeeeec || B.type > 3 ? 0 : 1; V.seed = o.seed ?? (k * 0.37 + 0.21) % 1; V.rim = o.rim ?? B.rims[k % B.rims.length];
+    V.paint = B.paints ? B.paints[0] : col(p); V.band = col(0xe2a72e); V.metal = p === 0xeeeeec || B.type > 3 ? 0 : 1; V.seed = o.seed ?? (k * 0.37 + 0.21) % 1;
     V.lights = o.lights ?? (o.moving === false ? 0 : LIGHT.on | LIGHT.drl); V.bits = o.bits?.[k] ?? o.bits ?? vehicleBits(b, id, o.moving === false); V.plate = plateOf(id);
     if (o.driver && !k) {
       if (o.look !== undefined) who.setLook(LOOKS[o.look % LOOKS.length]); const w = wheelTurn(V.steer); motion.wheel = w; cabinOf(B.cab, who.height / REFERENCE_HEIGHT, WHEEL_TILT, motion.cabin); motion.enter = null; let open = [o.door?.[0] ?? 0, o.door?.[1] ?? 0];

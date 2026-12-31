@@ -268,8 +268,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (e.code === KEY_FLY && wheel) { if (!e.repeat) { keys.add(e.code); car.press(); } return; } // ... and out
     if (e.code === KEY_BIKE) { if (!e.repeat && !fly && !(ride === RIDE_NONE && taken(KEY_BIKE))) toggleBike(); return; }
     if (e.code === KEY_BELL) { if (!e.repeat && ride === RIDE_ON && hasBell()) { rings++; cue('bell', pos.x, pos.z); } return; }
-    if (e.code === KEY_FLY) { if (!e.repeat && (fly || ride !== RIDE_NONE || !taken(KEY_FLY))) toggleFly(); return; } // into the car beside him; else up
-    if (e.code === KEY_RISE) e.preventDefault(); // would press the button that has the focus
+    if (e.code === KEY_FLY) { if (!e.repeat && !wheel && (fly || ride !== RIDE_NONE || !taken(KEY_FLY))) toggleFly(); return; } // into the car beside him; else up
+    if (e.code === KEY_RISE) { e.preventDefault(); if (wheel && !e.repeat) car.rise?.(); } // would press the button that has the focus
     if (!e.repeat && canFly && !wheel && (e.code === KEY_RISE || e.code === 'KeyW')) {
       const now = performance.now(), twice = tapCode === e.code && now - tapAt < DOUBLE_TAP;
       tapCode = twice ? '' : e.code; tapAt = now;
@@ -838,7 +838,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   function freeBoom(wanted) {
     if (indoors) return indoors.reach(focus, dir, wanted);
     let limit = wanted;
-    if (dir.y < -1e-4) limit = Math.min(limit, Math.max(0, (focus.y - CAM_MIN_Y - (pos.y > 1.5 ? pos.y : Math.min(0, pos.y + 0.15))) / -dir.y));
+    if (dir.y < -1e-4) limit = Math.min(limit, Math.max(0, (focus.y - CAM_MIN_Y - (car?.on && car.aloft ? car.below : pos.y > 1.5 ? pos.y : Math.min(0, pos.y + 0.15))) / -dir.y));
     limit = roofBoom?.(focus, dir, limit, pos.y) ?? limit;
     if (!collision.pointInSolid) return limit;
     const blocked = (s) => shut(focus.x + dir.x * s, focus.y + dir.y * s, focus.z + dir.z * s);
@@ -887,7 +887,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     camYaw += wrapAngle(lookYaw - camYaw) * k; camPitch += (lookPitch - camPitch) * k; gliding = 0; duck = 0; turning = 0;
     // where they are: in the pose he has; on foot over his feet, at an even height, whichever way the body leans
     if (character) character.eyeAt(eye).applyQuaternion(eyeRoot.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw)); else eye.set(0, EYE_HEIGHT * h, 0);
-    if (wheel && !car.stage) eye.y = Math.min(eye.y, car.top); // (it is lower than people sit in it: one sees out)
+    if (wheel && !car.stage) { eye.y = Math.min(eye.y, car.top); if (car.air) car.tip(eye, yaw); } // (it is lower than people sit in it: one sees out)
     // falling over (src/falls.js) they go down with the head, softly: how far below and beside where they would be
     { const E = EYES_FALL, on = !!fall?.on && !wheel && !fly, top = EYE_HEIGHT * h, k = snap ? 1 : damp(on ? E.rate : E.up, dt); drop.x += ((on ? eye.x * E.aside : 0) - drop.x) * k; drop.z += ((on ? eye.z * E.aside : 0) - drop.z) * k; drop.y += ((on ? clamp(eye.y - top, E.low - top, 0) : 0) - drop.y) * k; }
     steady = seat ? 0 : snap ? 1 : Math.min(1, steady + dt / 0.5); const w = ease(steady), s = Math.sin(camYaw), c = Math.cos(camYaw);
@@ -1099,7 +1099,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
         pos, vel, held: (code) => keys.has(code), stick, damp,
         get yaw() { return yaw; }, set yaw(v) { turnRate = 0; yaw = wrapAngle(v); object.rotation.y = yaw; },
         get lookYaw() { return lookYaw; }, set lookYaw(v) { lookYaw = v; }, get lookPitch() { return lookPitch; }, set lookPitch(v) { lookPitch = v; }, get lookIdle() { return lookIdle; }, get eyes() { return own(); }, eyesFront,
-        get zoom() { return zoom; }, set zoom(v) { zoom = v; },
+        get zoom() { return zoom; }, set zoom(v) { zoom = v; }, get up() { return own() ? -lookPitch : CAM_PITCH - lookPitch; }, under, // (how far he looks up, rad: src/flying-car.js)
         edge() { atEdge = EDGE_STAY; }, get still() { return ride === RIDE_NONE && !fly && !indoors; },
       });
       return car;

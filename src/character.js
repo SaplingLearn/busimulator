@@ -877,6 +877,8 @@ function wheelHand(pose, side, turn, C) {
   _fw.copy(pose.q[0]).multiply(pose.q[1]).multiply(pose.q[u]).multiply(pose.q[u + 1]).invert(); pose.q[u + 2].copy(_fw).multiply(_wristQ);
 }
 /** How far the door is open, 0..1, while somebody gets in (u 0..1); getting out is the same backwards. */
+/** A high cab is climbed into: so many times as long as into a car. */
+export const climbTime = (cab) => 1 + Math.max(0, cab.floor - 0.32) * 2.2;
 export const doorAt = (u, side) => { const q = enterAt(u, side); return smoothstep(q, 0.13, 0.4) * (1 - smoothstep(q, 0.82, 0.97)); };
 /** Through the right door he first sits on that seat and then slides over. */
 const enterAt = (u, side) => (side > 0 ? Math.min(1, u / 0.72) : u);
