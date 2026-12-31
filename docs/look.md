@@ -34,6 +34,9 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | Edge light | a thin line of light round people, bicycles, cars and trams: the sky by day, lamps and signs near by after dark | `src/character.js`, `src/bicycle.js`, `src/vehicle-paint.js`, `src/transit.js` (lamp light: `lookLampLight` in `src/look.js`) | low (lamps: medium) |
 | Shape grammar | the background houses grow by rule: lot, mass, storeys, bays, openings, ornament; typical for their street, not surveyed | `tools/closeup/grammar*.py` | low, their fine parts near the camera |
 | Falling leaves and petals | leaves in autumn, petals under blossom in spring, now and then a leaf in summer | `src/drift.js` | medium |
+| Shower and snowflakes | thin streaks that end where a roof is over the ground, rings where they land, glow under the lamps by night; in winter flakes that sway. One instanced draw of at most 2,400 triangles while something falls, nothing otherwise | `src/shower.js`, `src/weather.js`, roofs: `src/open-sky.js` | low (300 pieces), medium (600), high (1,200) |
+| Rainbow | opposite the low sun while it rains, red outside, the sky under it a little lighter; from high a second, fainter one | `bowBand` in `src/sky.js`, `bowAt` in `src/weather.js` | low |
+| Snow in winter | lies on lawns, roofs, sills, hedges, benches, boughs; trodden on the walks, a bank along the kerbs, slush in the gutters, the roads wet and black. Blue in the shade. None under a roof, a bridge or a canopy | `src/snow.js`, `src/open-sky.js` | low (banks and hollows in patches: medium) |
 | Film | ACES-like curve; then fuller colour, cool shadows and warm lights, darker corners, grain | `src/look.js` (`lookTone`, `lookFilm`) | tone: low, finish: medium |
 
 ## Switches
@@ -41,8 +44,9 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | In the address | |
 |---|---|
 | `wet=0` .. `wet=1` | how wet the ground is; without it the hour decides (dry by day, wet from about 19:00 to the morning). The `P` key steps through by the hour, dry, damp, after rain |
+| `rain=0` .. `rain=1` | how much falls, held at any hour; `rain=0`: none. Without it the hour decides (below). In winter it is snow |
 | `fog=0` .. `fog=1` | how much mist; without it the hour decides (most about 6 in the morning, none by day) |
-| `season=spring`, `autumn`, `winter` | trees, and what falls from them |
+| `season=summer`, `autumn`, `winter`, `spring` | the season for this one page, before what is chosen in Settings (`src/season-choice.js`). Pictures (`view=`, `t=`, `bench=`, `debug=`) are of summer without it |
 | `dof=1`, `dof=0` | the lens blur on or off (from medium) |
 | `surface=0` .. `surface=3` | how much of the walls' relief is drawn: 0 flat, 3 everything |
 | `bloom=0`, `air=0`, `mirror=0`, `ao=0`, `shadows=0` | switches one effect off |
@@ -68,6 +72,11 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
   changing one.
 - No draw call is added for haze, bloom or mirrors in the scene itself; the leaves are one.
 - `src/weather.js` only changes the look. Nobody walks or drives differently on wet ground.
+- When something falls (`RAIN`, `SNOWFALL` in `src/weather.js`): rain from 18:09 to 19:00, before the sun is down, so that an evening begins with it; in winter snow
+  about 9:00 to 11:00, 17:30 to 22:24. Never on ground that `P` or `?wet=` holds dry. Mornings and noon stay as wet as they were. It is a table, not a forecast: nothing is asked of any service.
+- Where it falls: `src/shower.js` keeps one box of 26 x 14 x 26 m round the camera; the shader wraps every piece in it and hides what is under the
+  height of the roofs map (blue of `lookDeck`), below the ground, or inside the trolley one rides in. `isCovered()` is the same rule in JavaScript;
+  change both. Rooms are drawn after the street, so the rain seen from inside is behind the panes. `node --expose-gc tools/test_shower.mjs`.
 - `clock.seconds` counts from 1970. In a shader's 32-bit number that moves in steps of 128 seconds: whatever sways or
   drifts by it stands still. Hand a shader `seconds % 3600`, or count from the first frame.
 - Trees: a kind's `colony` says how its wood grows (`stiff`, `light`, `droop`, `push`, `wild`), `wood` the most triangles of
@@ -108,6 +117,29 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
   handed over at dusk without a gap (`SHOP_ON`).
 - Beyond 60 to 85 m, and on low from the start, `glassAfar` draws a pane without its room: the same blind, the same colours. Where a
   pixel covers more than a pane it fades to the average; keep that when you add something, or far walls will flicker.
+
+## Snow
+
+`src/snow.js`. In winter (`src/season-choice.js`) every material that takes snow gets some lines more in its shader; no geometry, no draw call,
+no texture more. In the other seasons `snowy()` hands the material back untouched: the shaders' texts and the programs' keys are letter
+for letter those without snow (`node tools/test_snow.mjs` holds that, and that the ground stays at 13 textures or fewer).
+
+- **Who takes it says so.** Where a material is made, after its own shader text is in: `snowy(material, 'roofs')`. The kinds are in `KINDS`: `roofs`
+  (whatever looks up), `far` (the town outside the map), `green` (hedges, beds, small lawns), `kerbs`, `close` (the street's close parts), `line`
+  (the trolley line), `bridges`, `trees`; the ground goes by its surfaces (`groundSnow`). Nobody else has any: people, animals, vehicles, trams,
+  rooms, the arena. A file that begins to call it must be put on the list in the test.
+- **Where the sky is shut** no snow lies: `src/open-sky.js` keeps the highest roof over every 2 m of the map (`npm run open-sky`, 178 KB, loaded in
+  every season: the rain asks for it too) in the blue of the texture that tells how high decks lie. What is about 2 m under it is bare, and so is what lies that far below the ground: the
+  turnpike's cutting has no snow, open or not. Between two cells the share is mixed, never the height. In the alpha of the same texture are the
+  ways across: no bank lies where people cross a road (`layRoofs(roadnet.crossings)`).
+- **Its shape** is in the shader too: `snLumps` (hills of a metre, a hand, a finger, each only while a pixel can show it), `snOver` (a sharp edge
+  close by, a soft one far off: snow ends in a crust). Lawns are whole but for a few blades and the steps
+  of those who went across (`snSteps`), and what shows of the grass is straw; walks are cleared, with patches trodden fast; on wide squares fields lie
+  between broad ways; along a kerb there is a bank, and slush before it.
+- **How bright.** `SNOW` 0.86 to 0.92: at noon a lawn comes to about 216 of 255, so that its hollows still show. `SHADE` turns the sky's light on snow
+  blue and `NIGHT` gives more of it after dark. `SLUSH` is the grey in the gutter. The test reckons the four cases through the curve of `src/look.js`.
+- **Wet roads.** `roadsWet()` is the least wetness of the ground in winter (0.29, `src/weather.js`); the evening's own is more.
+- What has no snow though it stands outside: parked and driving cars, signal heads, the player. Nor has the far bank in the river's mirror (`src/streets/skyline.js`).
 
 ## Lamps over the front doors
 

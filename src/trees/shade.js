@@ -11,6 +11,7 @@
 // light between the leaves. Wind is a sum of two sines in the vertex shader.
 import * as THREE from 'three';
 import { FORK, HEAD } from './stand.js';
+import { snowy } from '../snow.js';
 
 export const Q = {
   full: 2.8,          // cards: all of them up to here
@@ -294,7 +295,7 @@ export function treeMaterial(U) {
     if (!sh.fragmentShader.includes('float against')) console.warn('[trees] the Lambert light chunk has changed: no light through the leaves');
   };
   m.customProgramCacheKey = () => 'trees';
-  return m;
+  return snowy(m, 'trees');
 }
 
 /** The shadow pass: only the picture quads are drawn, turned to the light. */

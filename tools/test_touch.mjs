@@ -28,6 +28,8 @@ assert.deepEqual(readHint('E · get on the bike'), { say: '', acts: [{ code: 'Ke
 assert.deepEqual(readHint('E · get off · R · ring').acts.map((a) => [a.code, a.label]), [['KeyE', 'Get off'], ['KeyR', 'Ring']]);
 assert.deepEqual(readHint('F · get out · E · horn (twice: its tune)').acts.map((a) => [a.code, a.label]), [['KeyF', 'Get out'], ['KeyE', 'Horn (twice: its tune)']]);
 assert.deepEqual(readHint('No room to get out here · hold F: back onto the street'), { say: 'No room to get out here', acts: [{ code: 'KeyF', label: 'Hold: back onto the street', hold: true }] });
+assert.deepEqual(readHint('hold Space: shoot · let go and it flies · E · leave the ice'), { say: 'Let go and it flies', acts: [{ code: 'Space', label: 'Hold: shoot', hold: true }, { code: 'KeyE', label: 'Leave the ice', hold: false }] });
+assert.deepEqual(readHint('Space · five more shots · E · leave the ice').acts.map((a) => [a.code, a.label]), [['Space', 'Five more shots'], ['KeyE', 'Leave the ice']]);
 assert.deepEqual(readHint('The campus ends here'), { say: 'The campus ends here', acts: [] });
 for (const m of DRIVABLE.map((b) => modelOf(b, 0))) { const h = readHint(m.hint); assert.ok(!h.say && h.acts.length === 1 && h.acts[0].code === 'KeyF' && /^Drive the [A-Z]/.test(h.acts[0].label) && h.acts[0].label.length < 34, `a button for every car: ${m.hint}`); }
 // every line in the source that names a key
@@ -94,6 +96,17 @@ function world({ coarse = false } = {}) {
   w.player.car = false; w.player.rideState = 0; w.player.canFly = true; w.touch.update(0.02); assert.deepEqual(w.more.children.map((b) => b.textContent), ['Fly']);
   w.player.flying = true; w.touch.update(0.02); const up = w.more.children[0]; up.dispatchEvent(ev('pointerdown')); assert.equal(w.keys.at(-1), 'hold:Space');
   w.shut(true); w.touch.update(0.02); assert.ok(w.root.hidden && w.keys.at(-1) === 'let:Space', 'the menu opens: nothing stays pressed'); w.shut(false); w.touch.update(0.02); assert.ok(!w.root.hidden);
+}
+{ // the shot (src/arena/shoot-view.js): the thumb that holds the button turns the view too, the other one walks; letting go is the key let go of, once
+  const w = world({ coarse: true }); w.player.hint = 'hold Space: shoot · let go and it flies · E · leave the ice'; w.touch.update(0.02); const [shoot, leave] = w.acts.children; assert.deepEqual([shoot.textContent, leave.textContent], ['Hold: shoot', 'Leave the ice']);
+  shoot.dispatchEvent(ev('pointermove', { clientX: 90 })); assert.equal(w.player.yaw, 0, 'a finger that passes over it turns nothing'); shoot.dispatchEvent(ev('pointerdown', { pointerId: 4, clientX: 700, clientY: 300 })); shoot.dispatchEvent(ev('pointermove', { pointerId: 4, clientX: 650, clientY: 300 })); assert.ok(w.player.yaw > 0 && w.keys.length === 1);
+  w.touch.update(0.02); assert.deepEqual(w.keys, ['keydown:Space'], 'it stays down'); shoot.dispatchEvent(ev('pointerup', { pointerId: 4 })); shoot.dispatchEvent(ev('lostpointercapture', { pointerId: 4 })); assert.deepEqual(w.keys, ['keydown:Space', 'keyup:Space']);
+  // another finger on the same button: neither its place nor its going away counts, only the one that began
+  shoot.dispatchEvent(ev('pointerdown', { pointerId: 5, clientX: 700, clientY: 300 })); const held = w.player.yaw; shoot.dispatchEvent(ev('pointerdown', { pointerId: 6, clientX: 640, clientY: 300 })); shoot.dispatchEvent(ev('pointermove', { pointerId: 6, clientX: 600, clientY: 300 })); assert.equal(w.player.yaw, held, 'the second finger aims at nothing');
+  shoot.dispatchEvent(ev('pointerup', { pointerId: 6 })); shoot.dispatchEvent(ev('lostpointercapture', { pointerId: 6 })); assert.equal(w.keys.length, 3, 'nor does it let go'); shoot.dispatchEvent(ev('pointermove', { pointerId: 5, clientX: 690, clientY: 300 })); assert.ok(Math.abs(w.player.yaw - held - 10 * TOUCH.look) < 1e-9, 'the first one goes on from its own place');
+  shoot.dispatchEvent(ev('pointerup', { pointerId: 5 })); assert.equal(w.keys.at(-1), 'keyup:Space'); shoot.dispatchEvent(ev('pointerdown', { pointerId: 7 })); shoot.dispatchEvent(ev('pointerup', { pointerId: 7 })); assert.equal(w.keys.length, 6, 'and the next finger is heard again');
+  shoot.hasPointerCapture = () => false; shoot.dispatchEvent(ev('pointerdown', { pointerId: 8 })); shoot.dispatchEvent(ev('pointerdown', { pointerId: 9 })); shoot.dispatchEvent(ev('pointerup', { pointerId: 9 })); assert.deepEqual([w.keys.length, w.keys.at(-1)], [8, 'keyup:Space'], 'a finger that the browser has lost does not hold the button for good');
+  leave.dispatchEvent(ev('pointerdown', { clientX: 5 })); const yaw = w.player.yaw; leave.dispatchEvent(ev('pointermove', { clientX: 50 })); assert.equal(w.player.yaw, yaw, 'no other button does that');
 }
 { // a key or a mouse takes over; the mouse that a finger sends behind itself does not
   const w = world({ coarse: true }); w.win.dispatchEvent(ev('pointerdown')); w.pass(100); w.win.dispatchEvent(ev('pointermove', { pointerType: 'mouse' })); assert.ok(w.touch.on);

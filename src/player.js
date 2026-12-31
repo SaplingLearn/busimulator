@@ -469,7 +469,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       const push = Math.hypot(ix, iz), n = Math.min(1, push) / push;
       const s = Math.sin(lookYaw), c = Math.cos(lookYaw);
       // forward = (-s, -c), right = (c, -s)
-      const speed = quick() ? indoors?.run ?? RUN_SPEED : indoors?.walk ?? WALK_SPEED;
+      const speed = (quick() ? indoors?.run ?? RUN_SPEED : indoors?.walk ?? WALK_SPEED) * (character?.afoot ?? 1); // (from the ground he gets up first)
       wantX = (-s * iz + c * ix) * n * speed;
       wantZ = (-c * iz - s * ix) * n * speed;
     }
@@ -502,6 +502,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       const target = Math.atan2(-vel.x, -vel.y);
       yaw = wrapAngle(yaw + wrapAngle(target - yaw) * damp(TURN_RATE, dt));
     }
+    if (indoors?.face !== undefined) yaw = wrapAngle(indoors.face); // (with the stick on the ice he looks where he aims: src/arena/shoot-view.js)
     object.rotation.y = yaw;
     turnRate = wrapAngle(yaw - yaw0) / dt;
   }
@@ -559,6 +560,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       motion.airLean = fly === FLY_ON ? clamp((flat + Math.max(0, flyVel.y)) / LEAN_SPEED, 0, 1) : 0;
       motion.airUp = Math.atan2(flyVel.y, Math.max(flat, 0.5)); motion.airBank = turnRate; motion.airFast = flyFast;
     }
+    if (indoors?.hold) character?.setHold(indoors.hold); // (what is in his hands there, before what he carries along)
     if (car?.on) car.drives(motion, character); else motion.cabin = motion.enter = null;
     character?.update(dt, motion);
     shadow.setLift(character?.lift ?? 0);
@@ -804,6 +806,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   // ---- indoors ---------------------------------------------------------------------------------
   // While the player is inside a building src/interiors.js answers for walls, floors and the camera's
   // boom: { resolve(x, z, fromX, fromZ), feet, reach(focus, dir, wanted), walk, run, boom }. null: outdoors.
+  // Also, if it likes: face, the way he looks whichever way he goes; hold, what is in his hands (HOLDS of src/character.js).
   let indoors = null;
   // Who else wants the E key, before the bikes, or with key: 'KeyF' that one, before flying: { act(): was it meant for him?, hint: '' or what the key
   // would do, distance: m, else 0 }.
@@ -1068,10 +1071,12 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     get cameraPitch() { return eyesOn ? camPitch + CAM_PITCH : camPitch; },
     /** V: through his own eyes, or from behind him (kept in the browser). `seesOut`: and that is what is on the screen now. */
     get firstPerson() { return eyes; }, set firstPerson(v) { setEyes(v); }, get seesOut() { return eyesOn; },
-    /** The start menu's view (src/menu.js): round him at yaw, pitch and distance; null: over to the usual one behind `yaw`, gently. */
-    pose(at, behind = yaw) {
+    /** Where the hand has put the view: what pose(null, view.yaw, view) goes back to. */
+    get view() { return { yaw: lookYaw, pitch: lookPitch, distance: zoom }; },
+    /** The start menu's view (src/menu.js): round him at yaw, pitch and distance; null: over to the usual one behind `yaw`, gently, or to `was`, one that view gave. */
+    pose(at, behind = yaw, was = null) {
       posed = !!at;
-      if (at) { lookYaw = at.yaw; lookPitch = at.pitch; zoom = at.distance; } else { lookYaw = wrapAngle(behind); lookPitch = eyes ? 0 : CAM_PITCH; zoom = CAM_DISTANCE; gliding = CAM_GLIDE; }
+      if (at) { lookYaw = at.yaw; lookPitch = at.pitch; zoom = at.distance; } else { lookYaw = wrapAngle(behind); lookPitch = was?.pitch ?? (eyes ? 0 : CAM_PITCH); zoom = was?.distance ?? CAM_DISTANCE; gliding = CAM_GLIDE; }
     },
     /** The animated character on screen (src/character.js), or null while the capsule stands in. */
     get character() { return character; },
@@ -1125,7 +1130,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // Fingers (src/touch.js). steer({ x, y, run }): where the thumb pushes, null: it is gone; put down it gets up who has fallen, as a key does. turn(): the view, in radians, times the look
     // speed of the settings; by itself: it follows him, nobody has looked. hold(): a key of the air that is a button there.
     steer(to) { if (to && !stick.on && fall?.on) fall.key(); stick.on = !!to; if (to) { stick.x = to.x; stick.y = to.y; stick.run = !!to.run; } },
-    turn(by, up, itself = false) { const k = itself ? 1 : lookSpeed; lookYaw += by * k; lookPitch = pitched(lookPitch + up * k); if (!itself) lookIdle = 0; },
+    turn(by, up, itself = false) { if (itself && indoors?.face !== undefined) return; const k = itself ? 1 : lookSpeed; lookYaw += by * k; lookPitch = pitched(lookPitch + up * k); if (!itself) lookIdle = 0; },
     zoomBy(f) { zoom = clamp(zoom * f, CAM_MIN_DISTANCE, CAM_MAX_DISTANCE); },
     hold(code, down) { if (down) keys.add(code); else keys.delete(code); },
     /** The line at the foot of the screen, '' for none. */

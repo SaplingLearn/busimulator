@@ -16,6 +16,7 @@
 import { gone } from './updated.js';
 import { AT, carsJumped, IN, MOST, peopleJumped, readFrame, STEP, timeOf } from './life-core.js';
 import { PEOPLE } from './people-sim.js';
+import { nowInYear } from './season-choice.js';
 import { worldFile } from './world-files.js';
 
 const AHEAD_MOST = 0.3;     // s that the worker is asked to run ahead at most, on slow machines
@@ -47,7 +48,7 @@ export function createLife(port, ctx, files = {}) {
     if (!life.failed) port.postMessage({ walls: plain(walls), kind, extra: !!o?.extra });
     return addWalls(walls, kind, o);
   };
-  port.postMessage({ start: { ...files, seed: num('seed') || 1, busSpacing: num('busspacing'), warmSeconds: num('trafficwarm') || undefined, trees: ctx.ground.data.trees, walls: plain(ctx.transit.walls) } });
+  port.postMessage({ start: { ...files, seed: num('seed') || 1, busSpacing: num('busspacing'), warmSeconds: num('trafficwarm') || undefined, trees: ctx.ground.data.trees, walls: plain(ctx.transit.walls), year: nowInYear() } });
   function parked({ n, x, z, h, hl, hw }) { if (!life.failed) port.postMessage({ parked: { n, x: x.slice(0, n), z: z.slice(0, n), h: h.slice(0, n), hl: hl.slice(0, n), hw: hw.slice(0, n) } }); }
   function moved(to) { if (!life.failed) port.postMessage({ moved: to }); }
   for (const [name, m] of [['vehicles', cars], ['people', people]]) m.setShare = (k) => {

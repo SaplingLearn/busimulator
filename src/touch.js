@@ -32,7 +32,7 @@ export function stickOf(dx, dy, out = {}, T = TOUCH) {
   return out;
 }
 
-const KEY = { E: 'KeyE', R: 'KeyR', F: 'KeyF' };
+const KEY = { E: 'KeyE', R: 'KeyR', F: 'KeyF', Space: 'Space' };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Hints that speak of keys no finger has, in other words: from the line to { say, acts }. */
 const OWN = [
@@ -50,7 +50,7 @@ export function readHint(text) {
   for (const [is, what] of OWN) if (is.test(text)) return what;
   const acts = [], say = [], parts = text.replace(' · Space twice · fly', '').split(' · '); // (that is a button of its own)
   for (let i = 0; i < parts.length; i++) {
-    const p = parts[i], held = /^hold ([ERF]): (.+)$/.exec(p), one = /^([ERF])(?::)? (.+)$/.exec(p);
+    const p = parts[i], held = /^hold ([ERF]|Space): (.+)$/.exec(p), one = /^([ERF])(?::)? (.+)$/.exec(p);
     if (KEY[p] && i + 1 < parts.length) acts.push({ code: KEY[p], label: cap(parts[++i]), hold: false });
     else if (held) acts.push({ code: KEY[held[1]], label: `Hold: ${held[2]}`, hold: true });
     else if (one) acts.push({ code: KEY[one[1]], label: cap(one[2]), hold: false });
@@ -137,14 +137,15 @@ export function createTouch({ player, canvas, shut = () => false, doc = document
   // ---- the buttons ---------------------------------------------------------------------------
   const key = (type, code) => doc.body.dispatchEvent(new win.KeyboardEvent(type, { code, key: code.replace('Key', '').toLowerCase(), bubbles: true, cancelable: true }));
   /** A button that is a key: down while the finger is on it. own: said to the player alone, with no word to anybody else (up and down in the air). */
-  function button(cls, code, label, { icon = '', own = false, does = null } = {}) {
+  function button(cls, code, label, { icon = '', own = false, aims = false, does = null } = {}) {
     const b = el('button', cls); b.type = 'button'; b.setAttribute('aria-label', label);
     if (icon) b.innerHTML = icon; else b.textContent = label;
-    let held = false;
+    let held = false, by = null; // the finger it belongs to, as long as the browser has not lost hold of it
     b.press = () => { if (held) return; held = true; down.add(b); b.classList.add('held'); if (does) does(); else if (own) player.hold(code, true); else key('keydown', code); };
-    b.release = () => { if (!held) return; held = false; down.delete(b); b.classList.remove('held'); if (does) return; if (own) player.hold(code, false); else key('keyup', code); };
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* gone already */ } b.press(); });
-    for (const what of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(what, b.release);
+    b.release = () => { by = null; if (!held) return; held = false; down.delete(b); b.classList.remove('held'); if (does) return; if (own) player.hold(code, false); else key('keyup', code); };
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (by !== null && b.hasPointerCapture?.(by) !== false) return; by = e.pointerId; try { b.setPointerCapture(e.pointerId); } catch { /* gone already */ } b.press(); });
+    if (aims) { let x = 0, y = 0; b.addEventListener('pointerdown', (e) => { if (e.pointerId === by) { x = e.clientX; y = e.clientY; } }); b.addEventListener('pointermove', (e) => { if (!held || e.pointerId !== by) return; player.turn(-(e.clientX - x) * TOUCH.look, (e.clientY - y) * TOUCH.lookUp); x = e.clientX; y = e.clientY; }); } // (the thumb that holds it looks around too: the other one walks)
+    for (const what of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(what, (e) => { if (by === null || e.pointerId === by) b.release(); }); // (another finger that comes and goes says nothing)
     b.addEventListener('contextmenu', (e) => e.preventDefault());
     b.addEventListener('click', (e) => { if (e.detail === 0) { b.press(); b.release(); } }); // (a screen reader, a switch)
     return b;
@@ -166,7 +167,7 @@ export function createTouch({ player, canvas, shut = () => false, doc = document
     if ([...acts.children].some((b) => down.has(b)) && hint === '') return; // (held: it stays under the finger)
     shownHint = hint;
     const h = readHint(hint); line.textContent = h.say; line.hidden = !h.say;
-    const list = h.acts.map((a, i) => button(i ? '' : 'first', a.code, a.label));
+    const list = h.acts.map((a, i) => button(i ? '' : 'first', a.code, a.label, { aims: a.hold && a.code === 'Space' }));
     if ((mode === IN_CAR || mode === CAR_FLIES) && !list.length) list.push(button('', 'KeyF', 'Get out'), button('', 'KeyE', 'Horn')); // (it brakes first)
     put(acts, list);
   }
@@ -182,5 +183,5 @@ export function createTouch({ player, canvas, shut = () => false, doc = document
     buttons();
   }
   if (win.matchMedia?.('(hover: none) and (pointer: coarse)').matches) enter();
-  return { update, enter, leave, get on() { return on; }, get stick() { return stick; } };
+  return { update, enter, leave, side, get on() { return on; }, get stick() { return stick; } };
 }

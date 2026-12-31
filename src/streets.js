@@ -20,6 +20,7 @@ import { STREET_KINDS, STREET_MATERIALS } from './street-materials.js';
 import { createStreetLines } from './street-lines.js';
 import { lookUniforms } from './look.js';
 import { KERB_PARS, RELIEF_GLSL, closeSurface } from './street-surface.js';
+import { snowy } from './snow.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 export const STREETS = {
@@ -62,7 +63,7 @@ export function streetMaterial() {
     sh.fragmentShader = put(f, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n  if (abs(vKind.x - ${sheeting}) < 0.5) totalEmissiveRadiance += uStreetNight * 0.42 * diffuseColor.rgb;`);
   };
   m.customProgramCacheKey = () => 'street-close';
-  return m;
+  return snowy(m, 'close');
 }
 
 /** Adds colour and streetKind to a page of quads (CloseTier's addAttributes). Exported for the look page. */

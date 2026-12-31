@@ -1,16 +1,21 @@
 // How wet the town is, and which street lamps stand in the wet ground as streaks of light.
 //
-// There is no rain to see: a shower has just passed when evening comes, the streets shine through the night and
-// have dried by the middle of the morning. ?wet=0 .. ?wet=1 holds one state; the P key goes through
-// by the hour -> dry -> damp -> after rain. Only the look: nobody walks or drives otherwise for it.
+// A light shower falls through the low sun early in the evening (src/shower.js), with a rainbow opposite the sun (src/sky.js); the
+// streets shine through the night and have dried by the middle of the morning. In winter it snows a little instead, in the
+// morning and in the evening. ?wet=0 .. ?wet=1 holds one state; the P key goes through by the hour -> dry -> damp -> after
+// rain, and while one is held nothing falls. ?rain=0 .. ?rain=1 holds how much falls. Only the look: nobody walks or drives otherwise for it.
 //
 // And how much mist there is: a bank over the river and the railway's cut in the early morning, gone by the middle
 // of the morning, a little at night. ?fog=0 .. ?fog=1 holds it. After rain (P, ?wet) there is some at any hour, on
 // ground held dry half as much. Where it lies is one small map (bakeMist); src/picture.js and src/look.js draw it.
 import * as THREE from 'three';
 import { NEAR_LAMPS, lookUniforms } from './look.js';
+import { seasonNow } from './trees/season.js';
+import { roadsWet } from './snow.js';
 
-const HOURS = [[0, 0.85], [6, 0.7], [8.5, 0.35], [11, 0], [18.6, 0], [19.4, 0.8], [20, 0.9], [24, 0.85]]; // hour, how wet
+const HOURS = [[0, 0.85], [6, 0.7], [8.5, 0.35], [11, 0], [18.2, 0], [18.95, 0.8], [20, 0.9], [24, 0.85]]; // hour, how wet
+const RAIN = [[0, 0], [18.15, 0], [18.25, 1], [18.8, 1], [19, 0], [24, 0]];                                  // hour, how much falls: 50 s of a day of 24 minutes
+const SNOWFALL = [[0, 0], [9, 0], [9.4, 0.9], [10.7, 0.9], [11.2, 0], [17.5, 0], [17.8, 0.85], [21.8, 0.9], [22.1, 0.6], [22.4, 0], [24, 0]]; // in winter: less than a third of the day
 const FOG = [[0, 0.3], [4, 0.45], [5, 0.85], [5.8, 1], [6.6, 0.85], [8.2, 0.3], [9.6, 0], [18.4, 0], [20, 0.2], [24, 0.3]]; // hour, how much mist
 const AFTER_RAIN = 0.35;  // mist that a wet town gives off at any hour
 const STATES = [null, 0, 0.45, 1];
@@ -25,6 +30,10 @@ function along(table, hours) {
 /** What P makes of it: the next one, with Shift the one before (so whoever pressed it by mistake can take it back: src/cheat.js). */
 export const nextState = (state, e) => (state + (e.shiftKey ? STATES.length - 1 : 1)) % STATES.length;
 export const wetAt = (hours) => along(HOURS, hours);
+/** How much falls, 0..1: rain, in winter snow. held: how wet somebody wants the ground, or null; ground that is held gets nothing. */
+export const fallAt = (hours, season = 'summer', held = null) => (held === null ? along(season === 'winter' ? SNOWFALL : RAIN, hours) : 0);
+/** How strong the rainbow is, 0..1. rain: how much falls; up: the sine of the sun's height. Gone when the sun touches the horizon. */
+export const bowAt = (rain, up) => rain * THREE.MathUtils.smoothstep(Math.asin(up) * 180 / Math.PI, 0, 3);
 /** held: how wet somebody wants it (0..1), or null: the hour decided that too. */
 export const fogAt = (hours, held = null) => (held === null ? along(FOG, hours) : Math.min(1, along(FOG, hours) * (0.5 + 0.5 * held) + AFTER_RAIN * held * held));
 
@@ -73,7 +82,8 @@ export function bakeMist(data) {
 
 export function createWeather(ctx) {
   const read = (v) => (v === null || v === '' || !Number.isFinite(Number(v)) ? null : THREE.MathUtils.clamp(Number(v), 0, 1));
-  let fixed = read(ctx.params.get('wet')), fogFixed = read(ctx.params.get('fog'));
+  let fixed = read(ctx.params.get('wet')), fogFixed = read(ctx.params.get('fog')), rainFixed = read(ctx.params.get('rain')), falls = 0;
+  const season = seasonNow(ctx.params), snows = season === 'winter', bow = ctx.dayNight?.sky?.material.uniforms.uBow ?? null;
   let state = 0, now = -1, fog = -1, wait = 0, mapped = false;
   addEventListener('keydown', (e) => {
     if (e.code !== KEY || e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '')) return;
@@ -103,10 +113,14 @@ export function createWeather(ctx) {
   }
   return {
     update(dt, c = ctx) {
-      const held = STATES[state] ?? fixed, want = held ?? wetAt(c.clock.hours), mist = fogFixed ?? fogAt(c.clock.hours, held), jump = now < 0 || c.params.has('t') || c.params.has('view');
+      const held = STATES[state] ?? fixed, much = STATES[state] === null && rainFixed !== null && fixed !== 0 ? rainFixed : fallAt(c.clock.hours, season, held);
+      const want = held ?? Math.max(roadsWet(), wetAt(c.clock.hours), rainFixed !== null && !snows ? much * 0.85 : 0), mist = fogFixed ?? fogAt(c.clock.hours, held), jump = now < 0 || c.params.has('t') || c.params.has('view');
       now = jump ? want : now + THREE.MathUtils.clamp(want - now, -dt * 0.4, dt * 0.4);
       fog = jump ? mist : fog + THREE.MathUtils.clamp(mist - fog, -dt * 0.15, dt * 0.15);
       lookUniforms.lookWet.value = now; lookUniforms.lookFog.value = fog;
+      falls = jump ? much : falls + THREE.MathUtils.clamp(much - falls, -dt * 0.5, dt * 0.5);
+      if (bow) bow.value = snows ? 0 : bowAt(falls, c.clock.sunDir.y);
+      this.fall?.update(dt, c, falls, snows);
       if (!mapped && c.ground?.data && lookUniforms.lookBox.value.z > 1e-5) { mapped = true; bakeMist(c.ground.data); } // (the box: src/look-fields.js)
       const heads = c.cityLights?.headPoints;
       if (heads && now > 0 && c.clock.night > 0.02 && (wait -= dt) <= 0) { wait = 0.15; lamps(heads, c.camera); }
@@ -114,6 +128,11 @@ export function createWeather(ctx) {
     /** 0..1 holds one state, null lets the hour decide (for pictures) */
     hold(v) { fixed = read(v); },
     holdFog(v) { fogFixed = read(v); },
+    holdRain(v) { rainFixed = read(v); },
+    /** src/shower.js, once it is there (src/world-start.js). */
+    fall: null,
+    /** How much falls just now, 0..1, and whether it is snow. */
+    get falling() { return falls; }, get snows() { return snows; },
     get wet() { return now; },
     get fog() { return fog; },
   };

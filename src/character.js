@@ -35,7 +35,8 @@
 
 import * as THREE from 'three';
 import { SKY_GLSL, skyUniforms } from './look.js';
-import { FEET, FOUND, POSE } from './poses.js';
+import { FEET, FOUND, POSE, SIT_TIME } from './poses.js';
+import { nowInYear } from './season-choice.js';
 import { HEAD_C, HEAD_R, headPoint, buildHead } from './character-head.js';
 import { PAINT_PARS, PAINT_MAIN, GLOW, GLOW_ROOM, TOPS, BOTTOMS, STYLE } from './character-paint.js';
 
@@ -428,7 +429,7 @@ function hand(pose, side, palm, pitch, yaw = 0) {
 /**
  * What somebody carries while he walks, stands or runs: the hand at a place of the body's own, whatever the legs do. For each:
  * the wrist (right of the middle, up, ahead is -z), where the elbow goes, how the hand lies (hand()); `both`: with two hands,
- * the left one a mirror of the right; `left`: with the left one.
+ * the left one a mirror of the right, or as `other` says; `left`: with the left one.
  */
 export const HOLDS = {
   cup: { at: [0.35, 1.12, -0.27], elbow: [0.25, -1, 0.35], palm: 1.45, pitch: -1.4 },        // out to the side, so that it is seen from behind
@@ -436,6 +437,7 @@ export const HOLDS = {
   arm: { at: [0.245, 0.99, -0.13], elbow: [0.5, -0.4, 0.9], palm: 1.5, pitch: -0.9 },   // against the side: a book, a roll of posters
   down: { at: [0.285, 0.875, -0.01], elbow: [0.5, 0, 0.9], palm: 1.5, pitch: 0 },       // a case by its handle
   lead: { at: [-0.255, 0.97, -0.15], elbow: [-0.6, -0.4, 0.8], palm: 1.5, pitch: -1.0, left: true },
+  stick: { at: [0.03, 1.0, -0.33], elbow: [0.5, -0.9, 0.4], palm: 1.3, pitch: -1.1, both: true, other: { at: [-0.18, 1.12, -0.21], elbow: [-0.4, -1, 0.3], palm: 1.3, pitch: -1.3, left: true } }, // a hockey stick, the left hand at its end (src/arena/shoot-view.js)
 };
 const _ha = new THREE.Vector3(), _hp = new THREE.Vector3(), _hold = Array.from({ length: 3 }, () => new THREE.Quaternion());
 function holdArm(pose, side, H, w) {
@@ -730,7 +732,7 @@ export function poseDown(pose, sit, feet, u) {
   pose.root.x = _s1.root.x * u; pose.root.y = _s0.root.y + (_s1.root.y - _s0.root.y) * u; pose.root.z = (_s0.root.z - feet) * (1 - u) + _s1.root.z * u + away;
   const bow = Math.sin(Math.PI * u) * (low ? 0.75 : 0.42);
   pose.q[BONE.pelvis].multiply(setE(_q, -bow * 0.55, 0, 0)); pose.q[BONE.chest].multiply(setE(_q, -bow * 0.45, 0, 0)); pose.q[BONE.head].multiply(setE(_q, bow * 0.7, 0, 0));
-  for (const side of [-1, 1]) {
+  for (let side = -1; side < 2; side += 2) {
     const foot = side < 0 ? BONE.footL : BONE.footR;
     forward(_s0); _p0.copy(_wp[foot]); _p0.z -= feet; _f0.copy(_wq[foot]); _k0.copy(_wp[foot - 1]).sub(_h.addVectors(_wp[foot - 2], _wp[foot]).multiplyScalar(0.5));
     if (_k0.lengthSq() < 0.0025) _k0.set(0, 0, -1);
@@ -1297,7 +1299,7 @@ function notSkin(color, skin, other) {
  * nothing carried in the hands, no tote or shoulder bag). All the mixes below are ESTIMATES (the
  * survey says nothing about what people wear); plain colours, no prints, no lettering, no logos.
  */
-export function randomLook(seed = 1, { season = 0.45, rider = false } = {}) {
+export function randomLook(seed = 1, { season = nowInYear().cold, rider = false } = {}) {
   const r = typeof seed === 'function' ? seed : makeRng(seed);
   const fem = r() < 0.5;
   const look = { name: 'random' };
@@ -1322,7 +1324,7 @@ export function randomLook(seed = 1, { season = 0.45, rider = false } = {}) {
   const hw = r();
   if (fem && hw < 0.09) { look.headwear = { kind: 'hijab', color: pick(r, TOP_COLORS) }; look.hair.style = 'none'; }
   else if (hw < 0.2) look.headwear = { kind: 'cap', color: pick(r, TOP_COLORS) };
-  else if (winter && hw < 0.36) look.headwear = { kind: 'beanie', color: pick(r, TOP_COLORS), pompom: r() < 0.3 };
+  else if (winter && hw < (season > 1 ? 0.6 : 0.36)) look.headwear = { kind: 'beanie', color: pick(r, TOP_COLORS), pompom: r() < 0.3 };
   else if (!winter && hw < 0.25) look.headwear = { kind: 'bucket', color: pick(r, [CLOTH.cream, CLOTH.beige, CLOTH.khaki, CLOTH.black, CLOTH.olive, CLOTH.navy, CLOTH.sage]) };
   if (look.headwear?.kind === 'cap' && look.hair.style === 'curly') look.hair.style = 'short';
   if (look.headwear && look.headwear.kind !== 'hijab' && (look.hair.style === 'afro' || look.hair.style === 'bob')) look.hair.style = look.hair.style === 'afro' ? 'curly' : 'long';
@@ -1332,7 +1334,7 @@ export function randomLook(seed = 1, { season = 0.45, rider = false } = {}) {
     if (look.hair.style === 'bob') look.hair.style = 'long';
   }
 
-  const tops = winter
+  const tops = season > 1 ? ['coat', 'coat', 'coat', 'coat', 'puffer', 'puffer', 'puffer', 'jacket', 'jacket', 'vest', 'hoodie'] : winter
     ? ['hoodie', 'hoodie', 'jacket', 'puffer', 'vest', 'sweater', 'sweater', 'shirt', 'flannel', 'coat', 'coat', 'cardigan', 'longsleeve', 'blazer']
     : ['tshirt', 'tshirt', 'tshirt', 'tshirt', 'longsleeve', 'raglan', 'polo', 'hoodie', 'shirt', 'sweater', 'jacket', 'flannel', fem ? 'tank' : 'tshirt', fem ? 'cardigan' : 'polo'];
   const topColor = pick(r, TOP_COLORS);
@@ -2860,8 +2862,11 @@ const POSE_FADE = 0.35;                // s to blend between idle poses
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 /** Idle poses the player character can be put in (setPose). */
-export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride', 'drive', 'sitStep', 'wave', 'give', 'cheer', 'point'];
-const IDLE_FN = { stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait(p, t % 8), phone: (p, t) => posePhone(p, t % 6), sit: (p, t) => poseSit(p, t % 4), sitStep: (p, t) => poseSitStep(p, t % 4), wave: (p, t) => poseWave(p, t % 2), give: (p, t) => poseGive(p, t % 4), cheer: (p, t) => poseCheer(p, t % 2), point: (p, t) => posePoint(p, t % 8) };
+export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride', 'drive', 'sitStep', 'wave', 'give', 'cheer', 'point', 'clap', 'cross'];
+const IDLE_FN = { stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait(p, t % 8), phone: (p, t) => posePhone(p, t % 6), sit: (p, t) => poseSit(p, t % 4), sitStep: (p, t) => poseSitStep(p, t % 4), wave: (p, t) => poseWave(p, t % 2), give: (p, t) => poseGive(p, t % 4), cheer: (p, t) => poseCheer(p, t % 2), point: (p, t) => posePoint(p, t % 8), clap: (p, t) => poseClap(p, t % 2), cross: (p) => poseStand(p, 0) }; // (cross: `low` in createCharacter)
+const GET_UP = 0.55, UP = 0.35;        // s from the ground on to the feet (down it takes SIT_TIME); below this much of the way down he can walk
+const HANGING = PART2.hemAny | PART2.coatFar;
+const PUT_DOWN = { wave: [PART.cup, PART2.bottle], clap: [PART.cup | PART.tote, PART2.book | PART2.bottle], cheer: [PART.cup | PART.tote, PART2.book | PART2.bottle], cross: [PART.cup | PART.tote, PART2.book | PART2.bottle | PART2.suitcase] }; // what the hands do not hold meanwhile
 
 /**
  * One detailed, CPU-animated person (the player). Synchronous; no files.
@@ -2920,6 +2925,8 @@ export function createCharacter(look = LOOKS[0]) {
   const air = new Pose(); let airW = 0, airT = 0, airLean = 0, airUp = 0, airBank = 0, airBoth = 0; // flying (poseFly)
   let poseName = 'auto', prevIdle = 'stand', idleBlend = 1;
   const rows = uniforms.uBones.value;
+  let low = 0, sits = poseCross; const tilt = { pitch: 0, roll: 0 }; // on the ground: how far down he is, how he sits, how the ground lies there
+  const seatOf = (p) => sits(p, idleT % 8), seatFor = () => (compiled.mask2 & HANGING ? poseStretched : poseCross); // (in a skirt or a long coat)
   let hold = null, heldAs = HOLDS.cup, holdW = 0; const handAt = new THREE.Vector3(0.2, 1.1, -0.3);
 
   function idleName() { return poseName === 'auto' || poseName === 'drive' ? 'stand' : poseName; }
@@ -2942,7 +2949,7 @@ export function createCharacter(look = LOOKS[0]) {
     } else if (poseName === 'drive' && motion.cabin) { const W = motion.enter; if (W && W.u < 1) poseEnter(pose, W.u, W, motion.wheel ?? 0, motion.cabin, tall); else poseDrive(pose, motion.wheel ?? 0, motion.cabin, tall); atWheel = !W || W.u > 0.8; moveW = 0; idleT += dt;
     } else {
       // moving: the generated gait at this speed
-      const wantMove = poseName === 'auto' && speed > 0.05 ? 1 : 0;
+      const wantMove = poseName === 'auto' && speed > 0.05 && low < UP ? 1 : 0;
       moveW = clamp(moveW + (wantMove ? 1 : -1) * dt / IDLE_FADE, 0, 1);
       idleT += dt;
       if (moveW > 0) {
@@ -2955,6 +2962,14 @@ export function createCharacter(look = LOOKS[0]) {
         idleBlend = Math.min(1, idleBlend + dt / POSE_FADE);
         IDLE_FN[idleName()](idle, idleT);
         if (idleBlend < 1) { IDLE_FN[prevIdle](idlePrev, idleT); blendPose(idle, idlePrev, idle, smoothstep(idleBlend, 0, 1)); }
+      }
+      const down = poseName === 'cross';
+      if (down || low > 0) { // the feet stay where he stood and the body goes back on to the ground behind them; up again it is the same backwards
+        if (low === 0) sits = seatFor();
+        low = clamp(low + (down ? dt / SIT_TIME : -dt / GET_UP), 0, 1);
+        const u = smoothstep(low, 0, 1), feet = FEET[POSE.cross];
+        if (low >= 1) seatOf(idle); else { poseDown(idlePrev, seatOf, feet, u); blendPose(idle, idle, idlePrev, Math.min(1, low * 5)); }
+        idle.root.z += feet * u;
       }
       if (moveW >= 1) pose.copy(moving);
       else if (moveW <= 0) { pose.copy(idle); phase = 0; }
@@ -2975,7 +2990,7 @@ export function createCharacter(look = LOOKS[0]) {
     if (holdW > 0) {
       const w = smoothstep(holdW, 0, 1);
       if (heldAs.both || !heldAs.left) holdArm(pose, 1, heldAs, w);
-      if (heldAs.both || heldAs.left) holdArm(pose, -1, heldAs, w);
+      if (heldAs.both || heldAs.left) holdArm(pose, -1, heldAs.other ?? heldAs, w);
     }
     const felled = motion.felled ?? null; // he tumbles (src/falls.js): that pose, by so much
     if (felled && motion.felledBy > 0) { if (motion.felledBy >= 1) pose.copy(felled); else blendPose(pose, pose, felled, motion.felledBy); }
@@ -2986,8 +3001,9 @@ export function createCharacter(look = LOOKS[0]) {
       if (heldAs.both) handAt.add(_v.set(0, -0.08, 0).applyQuaternion(_wq[BONE.handR]).add(_wp[BONE.handR])).multiplyScalar(0.5);
     }
     const wheel = poseName === 'drive' && atWheel, fist = (airW > 0.5 && airLean > 0.3) || wheel;
-    const mask = poseName === 'phone' ? compiled.mask | PART.phone : poseName === 'ride' || fist ? compiled.mask & ~(PART.open | (wheel ? PACKS : 0)) : compiled.mask;
-    const mask2 = ((compiled.mask2 ?? 0) & (wheel ? ~PACKS2 : -1)) | (poseName === 'ride' || fist ? PART2.fist : 0);
+    const free = low > UP ? PUT_DOWN.cross : PUT_DOWN[poseName];
+    const mask = poseName === 'phone' ? compiled.mask | PART.phone : poseName === 'ride' || fist ? compiled.mask & ~(PART.open | (wheel ? PACKS : 0)) : free ? compiled.mask & ~free[0] : compiled.mask;
+    const mask2 = ((compiled.mask2 ?? 0) & (wheel ? ~PACKS2 : -1) & (free ? ~free[1] : -1)) | (poseName === 'ride' || fist ? PART2.fist : 0);
     const bars = poseName === 'ride' && motion.steer ? steerCode(motion.steer) : 0;
     if (data[10] !== mask || data[7] !== mask2 || data[6] !== bars) { data[10] = mask; data[7] = mask2; data[6] = bars; buffer.needsUpdate = true; }
 
@@ -3002,7 +3018,8 @@ export function createCharacter(look = LOOKS[0]) {
     if (riding && motion.lean != null) roll = motion.lean; // the bike's own lean, so the two never part
     else roll += (rollTarget - roll) * k;
     if (poseName === 'drive') pitch = roll = 0; // (the car leans, and he with it: src/driving.js)
-    const up = felled ? 1 - Math.min(1, motion.felledBy) : 1; object.rotation.set(pitch * up, 0, roll * up);
+    const up = felled ? 1 - Math.min(1, motion.felledBy) : 1, lies = riding ? 0 : smoothstep(low, 0, 1); // (on a lawn he sits as the ground lies)
+    object.rotation.set((pitch + tilt.pitch * lies) * up, 0, (roll + tilt.roll * lies) * up);
     object.position.y = riding ? 0 : Math.abs(Math.sin(roll)) * LEAN_FOOT_SIDE + Math.abs(Math.sin(pitch)) * LEAN_FOOT_FRONT;
     object.scale.setScalar(h);
   }
@@ -3016,7 +3033,9 @@ export function createCharacter(look = LOOKS[0]) {
       from.copy(pose); from.root.x -= shiftX; from.root.z -= shiftZ;
       fromT = 0;
       if (name !== 'ride') { prevIdle = 'stand'; idleBlend = 1; moveW = 0; }
+      low = 0;
     }
+    if (name === 'drive') low = 0; // (at the wheel nobody sits as the lawn lay)
     if (name === 'drive' && turned !== null) { // from where he stood, the object having been moved and turned by so much
       from.copy(pose); from.root.applyAxisAngle(Y_AXIS, -turned); from.root.x -= shiftX; from.root.z -= shiftZ; from.q[0].premultiply(_q.setFromAxisAngle(Y_AXIS, -turned)); fromT = 0;
     }
@@ -3029,7 +3048,7 @@ export function createCharacter(look = LOOKS[0]) {
   data[0] = data[1] = data[2] = data[3] = 0; data[8] = data[9] = 0;
   data[12] = 1; // height is the group's scale (so the shadow camera and bounds see it)
   const writeLookUnscaled = setLook;
-  function setLookPublic(l) { writeLookUnscaled(l); data[12] = 1; buffer.needsUpdate = true; }
+  function setLookPublic(l) { writeLookUnscaled(l); if (low > 0) sits = seatFor(); data[12] = 1; buffer.needsUpdate = true; }
   setLookPublic(look);
   update(1e-3, { speed: 0 });
 
@@ -3039,6 +3058,12 @@ export function createCharacter(look = LOOKS[0]) {
     setLook: setLookPublic,
     get look() { return look; },
     setPose, setHold,
+    /** Sitting on the ground (the pose 'cross'): 0 he stands .. 1 he sits; tilt: how the ground rises there, ahead and to the right, radians (src/gestures.js). */
+    get low() { return smoothstep(low, 0, 1); }, tilt,
+    /** How much of his pace he can walk: 0 until he is up from the ground. */
+    get afoot() { return low > 0 ? clamp(1 - low / UP, 0, 1) : 1; },
+    /** s of the idle loops. */
+    get idleTime() { return idleT; },
     /** Where the hand (or the middle between both) that holds something is, in the frame of `object`; how far it is there, 0..1. */
     handAt, get holding() { return holdW; },
     get poseName() { return poseName; },

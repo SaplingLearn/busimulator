@@ -18,12 +18,12 @@ import { createSoundSettings } from '/src/sound-settings.js';
 createSoundSettings(); window.__trouble.mine = window.__trouble.over = true;
 const G = window.G = { heard: [], locks: 0, went: 0, map: false, book: false };
 const canvas = document.body.appendChild(document.createElement('canvas'));
-const player = { yaw: 0, cameraYaw: 0, position: { x: 0, z: 0 }, radius: 0.3, characterName: 'student', release() {}, lock() { G.locks++; }, pose() {}, teleport() { G.went++; }, nextCharacter() {}, characterReady: true };
+const player = { yaw: 0, cameraYaw: 0, position: { x: 0, z: 0 }, radius: 0.3, characterName: 'student', release() {}, lock() { G.locks++; }, pose() {}, teleport() { G.went++; }, nextCharacter() {}, characterReady: true, firstPerson: false }; G.player = player;
 const spot = { x: 0, z: 0, yaw: 0 }, thing = (name) => { const el = document.getElementById(name) ?? document.body.appendChild(Object.assign(document.createElement('div'), { id: name, hidden: true })); return () => { G[name] = true; el.hidden = false; return { get isOpen() { return G[name]; } }; }; };
 G.shut = (name) => { G[name] = false; document.getElementById(name).hidden = true; };
 const menu = createMenu(new URLSearchParams());
 menu.open({ player, collision: { spawn: spot, forPlayer: { findFree: (x, z) => ({ x, z }) } }, bodies: { count: 0 }, clock: { hours: 13, setHours(h) { this.hours = h; } }, quality: { name: 'high' }, setQuality(n) { G.quality = n; }, camera: { clearViewOffset() {} } });
-G.play = () => { document.getElementById('loading').hidden = true; menu.leave(); menu.play({ openProgress: thing('passport'), openMap: thing('overview') }); };
+G.play = () => { document.getElementById('loading').hidden = true; menu.leave(); menu.play({ openProgress: thing('passport'), openMap: thing('overview'), openPhoto: thing('photo') }); };
 addEventListener('keydown', (e) => { if (!e.defaultPrevented) G.heard.push(e.code); });`;
 const LAID = `(() => { const W = innerWidth, H = innerHeight, bad = [], seen = (e) => e.getClientRects().length > 0, name = (e) => e.id || e.className || e.tagName;
   const parts = [...document.querySelectorAll('#sign h1, #sign h2, #sign .page:not(#menu-load) > .body, #menu-play, #menu-load, #menu-back, #credit > span, #no-keys')].filter(seen).map((e) => [name(e), e.getBoundingClientRect()]);
@@ -84,6 +84,11 @@ export default async function menuKeys(folder = '') {
     assert.ok(await ev('document.activeElement.getBoundingClientRect().height >= 2.39 * parseFloat(getComputedStyle(document.activeElement).fontSize)'), 'high enough to click');
     await press('ArrowDown'); assert.equal(await on(), 'load', 'Play after the choices'); await press('ArrowUp'); await press('ArrowLeft'); await press('ArrowLeft'); assert.equal(await on(), 'settings');
     await press('Enter'); assert.equal(await at(), 'settings'); assert.equal(await on(), 'high'); await sizes('settings');
+    // the season: summer until somebody chooses; another one is kept at once and offers to load the campus again, the one that is there does not
+    const season = () => ev(`[document.querySelector('#menu-season input:checked').value, localStorage.getItem('campus-season'), document.querySelector('#menu-season .go').getClientRects().length > 0, document.activeElement.name]`);
+    await press('ArrowDown'); assert.deepEqual(await season(), ['summer', null, false, 'season'], 'below the graphics'); await press('ArrowRight'); await press('ArrowRight'); assert.deepEqual(await season(), ['winter', 'winter', true, 'season']);
+    assert.ok(await ev(`document.querySelector('#menu-season .go').textContent === 'Load winter' && document.querySelector('#menu-season .go').getBoundingClientRect().height >= 2.39 * parseFloat(getComputedStyle(document.querySelector('#menu-season .go')).fontSize)`), 'high enough to click'); await sizes('season');
+    await press('ArrowDown'); assert.equal(await ev('document.activeElement.className'), 'go', 'the button is the next below'); await press('ArrowUp'); await press('ArrowLeft'); await press('ArrowLeft'); assert.deepEqual(await season(), ['summer', 'summer', false, 'season']);
     await press('Escape'); assert.deepEqual([await at(), await on()], ['main', 'settings']);
     await press('ArrowDown'); await press('Enter'); assert.equal(await at(), 'controls'); await sizes('controls'); await press('Escape'); assert.equal(await on(), 'controls');
     await press('KeyW'); assert.equal(await at(), 'load'); await sizes('load'); await press('Escape'); assert.equal(await on(), 'controls', 'back where one was');
@@ -99,16 +104,21 @@ export default async function menuKeys(folder = '') {
     await press('Tab'); await ev('delete document.pointerLockElement'); await press('Escape'); assert.deepEqual([await open(), await ev('G.locks')], [false, 1]);
     await press('Escape'); assert.equal(await open(), true, 'Esc opens it too'); await press('Enter'); assert.deepEqual([await open(), await ev('G.locks')], [false, 2]);
     await press('KeyX'); assert.deepEqual(await ev(`[document.getElementById('notice').textContent, document.getElementById('notice').classList.contains('on')]`), ['Sound off', true], 'X in the game says so'); await press('KeyX'); assert.equal(await sound(), true);
+    // first person: the switch says what is so, and is what V is for who has no keys
+    const eyes = () => ev(`[G.player.firstPerson, document.getElementById('menu-eyes').getAttribute('aria-checked'), document.querySelector('#menu-eyes [data-state]').textContent]`);
+    await press('Tab'); assert.deepEqual(await eyes(), [false, 'false', 'off']); await ev(`document.getElementById('menu-eyes').click()`); assert.deepEqual([await eyes(), await open()], [[true, 'true', 'on'], true], 'and the menu stays'); await press('Tab');
+    await ev('G.player.firstPerson = false'); await press('Tab'); assert.deepEqual(await eyes(), [false, 'false', 'off'], 'changed by V meanwhile'); await press('Tab');
     // somewhere else: a wish until Enter; Esc leaves him where he is
     const went = await ev('G.went');
-    await press('Tab'); for (let i = 0; i < 3; i++) await press('ArrowDown'); assert.equal(await on(), 'start'); await press('Enter'); assert.equal(await at(), 'start'); await sizes('goto');
+    await press('Tab'); for (let i = 0; i < 4; i++) await press('ArrowDown'); assert.equal(await on(), 'start'); await press('Enter'); assert.equal(await at(), 'start'); await sizes('goto');
     await press('ArrowDown'); await press('Escape'); assert.deepEqual([await at(), await on(), await ev('G.went')], ['main', 'start', went]);
     await press('Enter'); await press('ArrowUp'); await press('Enter'); assert.deepEqual([await open(), await ev('G.went')], [false, went + 1]);
-    // the passport comes back to the menu, the map to the game; Tab does not open it over them
+    // the passport comes back to the menu, the map and the photo mode to the game; Tab does not open it over them
     await press('Tab'); await press('ArrowDown'); await press('Enter'); assert.deepEqual([await open(), await ev('G.passport')], [false, true]); await press('Tab'); assert.equal(await open(), false);
     await ev('G.shut("passport")'); await wait(250); assert.equal(await open(), true); await press('Escape');
     await press('Tab'); await press('ArrowDown'); await press('ArrowDown'); await press('Enter'); assert.equal(await ev('G.overview'), true); const locks = await ev('G.locks');
     await ev('G.shut("overview")'); await wait(250); assert.deepEqual([await open(), await ev('G.locks')], [false, locks + 1]);
+    await press('Tab'); for (let i = 0; i < 3; i++) await press('ArrowDown'); await press('Enter'); assert.equal(await ev('G.photo'), true); await press('Tab'); assert.equal(await open(), false); await ev('G.shut("photo")'); await wait(250); assert.deepEqual([await open(), await ev('G.locks')], [false, locks + 2]);
     await press('KeyX'); await ev('window.G = null'); await c('Page.reload'); for (let i = 0; i < 100 && !(await ev('!!window.G?.play').catch(() => false)); i++) await wait(100); assert.equal(await sound(), false, 'off after a reload'); await press('KeyX');
     if (folder) console.log(`  the least contrast over white: ${worst[0].toFixed(2)} : 1 ("${worst[1]}", ${worst.slice(2).join(' ')})`);
     assert.deepEqual(faults, []); assert.deepEqual(errors, []);

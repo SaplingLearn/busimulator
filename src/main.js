@@ -31,9 +31,13 @@ import { cameBack, comeBack, keptIndices, letGo, letGoPixels, letGoSteps, watchU
 import { createPassport } from './passport.js';
 import { createPassportBook } from './passport-book.js';
 import { createOverview } from './overview.js';
+import { createPhotoMode } from './photo-mode.js';
 import { createTouch } from './touch.js';
 import { createFirstSteps } from './first-steps.js';
-import { EVENTS } from './happenings/all.js';
+import { createGestures, GESTURES } from './gestures.js';
+import { createGestureRow } from './gesture-row.js';
+import { eventsOf } from './happenings/all.js';
+import { seasonNow } from './season-choice.js';
 import { ERRANDS } from './errands/all.js';
 import { ENCOUNTERS } from './encounters/all.js';
 import { FIRSTS, createFirsts } from './passport-firsts.js';
@@ -119,6 +123,7 @@ mark('script');
 const canvas = document.getElementById('view');
 const statsEl = document.getElementById('stats');
 const params = new URLSearchParams(location.search);
+const EVENTS = eventsOf(seasonNow(params)); // what is closed in this season never opens
 // The screen that is up until everything is there (src/loading.js). First of all: it counts what is fetched, and its
 // listener for keys comes before everybody else's. A picture, a measurement or a debug view needs no click.
 const unasked = ['view', 't', 'bench', 'debug'].some((k) => params.has(k));
@@ -191,12 +196,13 @@ blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blitMaterial));
 const ao = createAmbientOcclusion(renderer, params); // draws the upscale itself while it is on
 const picture = createPicture(renderer, params);
 
+let shot = null; // { width, height } while the photo mode takes a picture (src/photo-mode.js): the world is drawn in exactly that size then, whatever the window's is
 function resize() {
-  const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_CANVAS_DPR));
+  const w = shot?.width ?? Math.max(1, window.innerWidth), h = shot?.height ?? Math.max(1, window.innerHeight);
+  renderer.setPixelRatio(shot ? 1 : Math.min(window.devicePixelRatio || 1, MAX_CANVAS_DPR));
   renderer.setSize(w, h, false);
   const bw = renderer.domElement.width, bh = renderer.domElement.height;
-  const all = Math.min(quality.pixels, bw * bh), scale = Math.sqrt(Math.min(all, Math.max(all * (steady?.share ?? 1), LEAST_PIXELS)) / (bw * bh));
+  const all = Math.min(quality.pixels, bw * bh), scale = shot ? 1 : Math.sqrt(Math.min(all, Math.max(all * (steady?.share ?? 1), LEAST_PIXELS)) / (bw * bh));
   const tw = Math.max(1, Math.floor(bw * scale)), th = Math.max(1, Math.floor(bh * scale));
   const shaded = ao.wanted(quality.preset), deep = shaded || picture.wantsDepth(quality.preset);
   target?.dispose();
@@ -215,9 +221,10 @@ function resize() {
   blitMaterial.needsUpdate = true;
   ao.attach(shaded ? target : null, quality.preset);
   picture.attach(target, quality.preset);
-  camera.aspect = w / h; camera.fov = camera.userData.lens = w / h < UPRIGHT.below ? UPRIGHT.fov : FOV; // (userData.lens: what src/player.js goes back to)
+  camera.aspect = w / h; camera.userData.lens = usualFov(); if (!shot) camera.fov = camera.userData.lens; // (userData.lens: what src/player.js goes back to)
   camera.updateProjectionMatrix();
 }
+function usualFov() { return window.innerWidth / Math.max(1, window.innerHeight) < UPRIGHT.below ? UPRIGHT.fov : FOV; }
 window.addEventListener('resize', resize);
 resize();
 
@@ -285,7 +292,7 @@ player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
 /** What the menu's "Progress" opens; returns what is open: { isOpen }. */
 function openProgress() { book.open(); return book; }
 // what the player collects on the campus, and the book that shows it (B). A picture with a fixed camera has neither and keeps nothing.
-const passport = ctx.passport = createPassport({ clock: ctx.clock, events: EVENTS, storage: unasked ? null : undefined,
+const passport = ctx.passport = createPassport({ clock: { get day() { return ctx.clock.day; }, get hours() { return ctx.photo?.hours ?? ctx.clock.hours; } }, events: EVENTS, storage: unasked ? null : undefined,
   known: { gift: giftsOf(EVENTS).map((g) => g.key), errand: ERRANDS.map((e) => e.id), encounter: ENCOUNTERS.map((e) => e.id), first: FIRSTS.map((f) => f.id), secret: SECRETS.map((s) => s.id), day: DAYS.map((d) => d.id) } });
 // what comes of it: things to wear, a bell and a colour for the bike, and flying for who has been everywhere
 const wardrobe = ctx.wardrobe = createWardrobe({ passport, storage: unasked ? null : undefined });
@@ -301,15 +308,19 @@ stage('culling');
 /** What runs every frame. The second part of the start fills it in; until then a system is missing. */
 const systems = { dayNight, culling };
 const firsts = createFirsts({ passport, systems }), secrets = createSecrets({ passport, systems }), records = createRecords({ clock: ctx.clock, systems, storage: unasked ? null : undefined });
+ctx.records = records; // (the arena counts its shots itself: src/arena/shoot-view.js)
 const today = createToday({ passport, clock: ctx.clock, systems, storage: unasked ? null : undefined });
 passport.on((w) => { if (w === null) records.clear(); });
-const book = unasked ? null : createPassportBook({ passport, wardrobe, records, today, secrets: SECRETS, player, clock: ctx.clock, errands: ERRANDS, encounters: ENCOUNTERS, firsts: FIRSTS, ready: () => playing && !overview?.isOpen });
+const book = unasked ? null : createPassportBook({ passport, wardrobe, records, today, secrets: SECRETS, player, clock: ctx.clock, errands: ERRANDS, encounters: ENCOUNTERS, firsts: FIRSTS, ready: () => playing && !overview?.isOpen && !photo?.isOpen });
 // the view from above, where places can be clicked (M). Nothing of it is there before it is opened, but its button
-const overview = unasked ? null : createOverview({ ctx, systems, passport, events: EVENTS, errands: ERRANDS, ready: () => playing && !book?.isOpen });
+const overview = unasked ? null : createOverview({ ctx, systems, passport, events: EVENTS, errands: ERRANDS, ready: () => playing && !book?.isOpen && !photo?.isOpen });
+// pictures (T): shut it is one check for null in tick(). It asks for the size of a shot by itself
+const photo = ctx.photo = unasked ? null : createPhotoMode({ ctx, systems, passport, ready: () => playing && !changing && !book.isOpen && !overview.isOpen, usual: usualFov, size: (s) => { shot = s; resize(); }, settled: () => { quality.slow = 0; quality.settle = AUTO_SETTLE; } });
 const menuScreen = document.getElementById('loading');
 // played with fingers: a stick, a view to drag, buttons for what the hints offer
-const touch = unasked ? null : createTouch({ player, canvas, shut: () => !playing || !menuScreen.hidden || overview.isOpen || book.isOpen });
-const steps = unasked ? null : createFirstSteps({ ctx, systems, today, touch, shut: () => !menuScreen.hidden || overview.isOpen || book.isOpen }); // one line at a time for who is new
+const touch = unasked ? null : createTouch({ player, canvas, shut: () => !playing || !menuScreen.hidden || overview.isOpen || book.isOpen || photo.isOpen });
+const steps = unasked ? null : createFirstSteps({ ctx, systems, today, touch, shut: () => !menuScreen.hidden || overview.isOpen || book.isOpen || photo.isOpen }); // one line at a time for who is new
+if (!unasked) systems.gestures = createGestures(ctx, { systems, ready: () => playing && menuScreen.hidden && !overview.isOpen && !book.isOpen && !photo.isOpen, up: () => book.isOpen, row: createGestureRow({ list: GESTURES, side: touch.side, fingers: () => touch.on }) }); // keys 1 to 6 and G: wave, clap, cheer, point, phone, sit
 
 /**
  * What a late system puts into the scene waits outside it until the system is whole; its shaders are asked for (the
@@ -341,7 +352,7 @@ let inside = null; // the promise of the nearest one
 /** The insides of the buildings (docs/plan-interiors.md). Once. */
 function startInteriors() {
   if (systems.interiors) return;
-  systems.interiors = createInteriors(ctx, () => target, () => systems.happenings?.say, () => !playing || !!overview?.isOpen || !!book?.isOpen);
+  systems.interiors = createInteriors(ctx, () => target, () => systems.happenings?.say, () => !playing || !!overview?.isOpen || !!book?.isOpen || !!photo?.isOpen);
   systems.encounters?.meet(systems.interiors);
   if (!whole) inside = systems.interiors.prepare(60);
 }
@@ -607,6 +618,7 @@ function tick(now) {
   ctx.clock.update(dt);
   systems.ride?.carry(dt); // the trolley he is in is where it is now, and he with it
   touch?.update(dt);
+  systems.gestures?.update(dt); // (before the player: a step ends them)
   player.update(dt);
   if (playing && ctx.falls) { ctx.falls.rooms ??= systems.interiors; ctx.falls.update(dt); } // whom he has run into
   // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
@@ -616,11 +628,12 @@ function tick(now) {
   flying = bench?.camera(now) ?? false;
   if (turn) camera.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP, turn); // settle()
   if (view) applyFixedView();
-  if (playing && book) { passport.update(dt, ctx, systems.interiors); firsts.update(dt, ctx); secrets.update(dt, ctx); today.update(dt, ctx); records.update(dt, ctx); }
+  if (playing && book && !photo.isOpen) { passport.update(dt, ctx, systems.interiors); firsts.update(dt, ctx); secrets.update(dt, ctx); today.update(dt, ctx); records.update(dt, ctx); }
   if (playing) trail.update(dt);
   ctx.driving?.frame(dt);
   if (playing) steps?.update(dt);
   overview?.update(dt); // lifts the camera out of the player's back
+  photo?.update(dt); // the same for pictures: lens, zoom, and the size of a shot (before the insides: they copy the lens)
   systems.interiors?.update(dt); // doors, and the camera's part of the picture when it is indoors
   book?.update(dt, camera); // (its view: he stands beside the words, and turns round where clothes are tried on; after the insides, which make the lens whole again)
   if (atMenu) atMenu = menu.update(dt);
@@ -682,6 +695,7 @@ function tick(now) {
     renderer.render(blitScene, blitCamera);
   }
   bench?.afterDraw();
+  if (shot) photo.drawn(canvas); // in this very task: afterwards the drawing buffer may be empty
 
   if (!statsEl.hidden) {
     const p = player.position;
@@ -696,7 +710,7 @@ function tick(now) {
       `x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}  ${String(Math.floor(ctx.clock.hours)).padStart(2, '0')}:${String(Math.floor(ctx.clock.hours % 1 * 60)).padStart(2, '0')}` +
       Object.values(systems).map((s) => (s.stats ? `\n${s.stats()}` : '')).join('');
   }
-  if (steady && playing && !view && !quality.pixelOverride && !document.hidden) steady.drawn(performance.now() - began);
+  if (steady && playing && !view && !quality.pixelOverride && !document.hidden && !shot) steady.drawn(performance.now() - began);
   if (firstFrame) { firstFrame = false; mark('first-frame'); cooledDown(); }
   if (drawn) { const ok = drawn; drawn = null; if (turn || !ctx.life?.empty) screen.sign(); ok(); } // (pictures of empty streets are no sign of life)
 }
@@ -715,12 +729,13 @@ function autoStep() {
 
 // For debugging and automated screenshots. `loading` is true until everything is
 // there and the streets are full, `playing` once the player is in (src/loading.js).
-window.__sim = { get interiors() { return systems.interiors; }, steady, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, passport, book, overview, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
+window.__sim = { get interiors() { return systems.interiors; }, steady, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, passport, book, overview, photo, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
 menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality, setQuality, camera, moved: () => ctx.focus.copy(player.position) }); // what was chosen meanwhile is done before the streets fill
 { // where the player stood when the graphics were taken away
   const back = cameBack();
   if (back) { const free = collision.forPlayer.findFree(back.x, back.z, player.radius); player.teleport(free.x, free.z, back.yaw); }
+  if (Number.isFinite(back?.hours)) { ctx.clock.setHours(back.hours); ctx.focus.copy(player.position); menu?.again(); } // (another season was chosen: src/season-choice.js)
 }
 const fine = unasked ? null : createCloseLater({ buildings, systems, culling: culling.api, camera, setReach: () => setReach(reach) });
 await theRest();
@@ -749,7 +764,7 @@ mark('ready');
 playing = true;
 playingNow(() => { if (!comeBack(ctx.player, true)) location.reload(); });
 if (!view && !params.has('t')) for (const t of [buildings.close, systems.streets?.tier]) if (t) t.tune.rushMs = 5; // a jump from now on is caught up with bit by bit
-menu?.leave(); menu?.play({ openProgress, openMap: () => { overview.open(); return overview; } }); // his view goes over to the usual one; from now on the menu opens over the running game
+menu?.leave(); menu?.play({ openProgress, openMap: () => { overview.open(); return overview; }, openPhoto: () => { photo.open(); return photo; } }); // his view goes over to the usual one; from now on the menu opens over the running game
 const soundFile = () => import('./sound.js');
 if (soundSettings) soundFile().catch(() => patience(5).then(soundFile)).catch((e) => { missing('sound.js'); throw e; }).then(async ({ createSound }) => { const early = await menuMusic; systems.sound = createSound(ctx, { systems, settings: soundSettings, book, overview, early: early?.over() }); }).catch(() => {}); // comes by itself, or not at all
 acc = n = 0; quality.slow = 0; quality.settle = AUTO_SETTLE; // slow pictures of the start say nothing about the game

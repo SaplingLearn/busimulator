@@ -1,6 +1,6 @@
 // Written by tools/make_sounds.mjs (npm run sounds): where each sound stands in public/sound/<g>.mp3.
 // at: [from, how long] in seconds for each of its variants; loop: it joins its own beginning; note: the key it was made at (MIDI).
-export const FILES = {"street":{"seconds":235.16,"bytes":1411580,"v":"fca093af"},"air":{"seconds":26.49,"bytes":159428,"v":"2cf84862"},"inside":{"seconds":82.21,"bytes":493796,"v":"5fc04eef"},"events":{"seconds":55.72,"bytes":334820,"v":"64f1ef99"},"funny":{"seconds":76.72,"bytes":460964,"v":"4fcef8c2"},"music":{"seconds":57.91,"bytes":347996,"v":"432fd250"}};
+export const FILES = {"street":{"seconds":248.43,"bytes":1491068,"v":"da43164b"},"air":{"seconds":26.49,"bytes":159428,"v":"2cf84862"},"inside":{"seconds":82.21,"bytes":493796,"v":"5fc04eef"},"events":{"seconds":55.72,"bytes":334820,"v":"64f1ef99"},"funny":{"seconds":76.72,"bytes":460964,"v":"4fcef8c2"},"music":{"seconds":57.91,"bytes":347996,"v":"432fd250"}};
 export const BANK = {
   step_heel: {"g":"street","at":[[0.09,0.0892],[0.2692,0.0978],[0.457,0.0971],[0.6441,0.105],[0.8391,0.105],[1.0341,0.105],[1.2291,0.105],[1.4241,0.105],[1.6191,0.1043],[1.8134,0.1036]]},
   step_sole: {"g":"street","at":[[2.007,0.1591],[2.2561,0.2043],[2.5504,0.1911],[2.8315,0.1423],[3.0638,0.1496],[3.3034,0.1958],[3.5892,0.1817],[3.8609,0.2236],[4.1746,0.1419],[4.4065,0.2228]]},
@@ -85,6 +85,7 @@ export const BANK = {
   errand_done: {"g":"street","at":[[230.6713,2]]},
   page: {"g":"street","at":[[232.7613,0.4497],[233.301,0.45],[233.841,0.45]]},
   sit: {"g":"street","at":[[234.381,0.2996],[234.7706,0.2982]]},
+  rain: {"g":"street","loop":1,"at":[[235.2487,13]]},
   wind_fly: {"g":"air","loop":1,"at":[[0.18,11]]},
   wind_fast: {"g":"air","loop":1,"at":[[11.45,8]]},
   fly_up: {"g":"air","at":[[19.63,1.2898]]},

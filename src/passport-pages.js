@@ -11,6 +11,7 @@ import { STRETCHES } from './passport-places.js';
 import { DAYS, clockOf } from './passport-today.js';
 import { TITLES } from './passport.js';
 import { WEEK } from './clock.js';
+import { SEASONS } from './season-choice.js';
 
 export const PAGES = [{ id: 'you', name: 'You' }, { id: 'places', name: 'Places' }, { id: 'found', name: 'Found' }, { id: 'today', name: 'Today' }, { id: 'wear', name: 'Wear' }];
 /** What a hint says about keys is left out where fingers play (src/touch.js). */
@@ -39,12 +40,15 @@ export function whenOpen(ev) {
   return `${name}, ${starts.size > 1 ? 'at different times' : `from ${clockOf(from)}`}`;
 }
 
+/** 'Not in winter.', for what needs a lawn without snow on it. */
+const notIn = (e) => { const shut = e.seasons ? SEASONS.filter((s) => !e.seasons.includes(s)) : []; return shut.length ? ` Not in ${shut.join(' and ')}.` : ''; };
+
 export function createPages({ passport, wardrobe, records = null, today = null, secrets = [], encounters = [], firsts = [], errands = [], player = null, clock = null }) {
   const gifts = giftsOf(passport.events), met = foundList(encounters), has = passport.has;
   const lists = {
     encounter: met.map((e) => ({ id: e.id, name: e.name, hint: e.hint, note: e.note, svg: e.svg })),
     gift: gifts.map((g) => ({ id: g.key, name: g.who ? upper(g.who) : g.name, hint: `A ${g.kind} that somebody gives away.`, note: `A ${g.kind}. It is yours now.`, gift: g })),
-    event: passport.events.map((e) => ({ id: e.id, name: e.title, hint: `${whenOpen(e)}.`, note: e.blurb ?? 'You were there.', secretly: true })),
+    event: passport.events.map((e) => ({ id: e.id, name: e.title, hint: `${whenOpen(e.usual ? { open: e.usual } : e)}.${notIn(e)}`, note: e.blurb ?? 'You were there.', secretly: true })),
     errand: errands.map((e) => ({ id: e.id, name: e.title, hint: passport.isMet('errand', e.id) ? e.blurb : 'Somebody on the campus needs a hand.', note: e.blurb, secretly: true })),
     first: firsts, secret: secrets.map((s) => ({ ...s, secretly: true })),
   };

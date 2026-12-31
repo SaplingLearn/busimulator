@@ -4,7 +4,7 @@ import { board, clipboard, dressed, plain, sign, toward } from './props-more.js'
 const TREE = [399, 92];
 export default {
   id: 'census', title: 'The Squirrel Census', at: { x: 395, z: 95.8, r: 5 },
-  open: (hours, day) => day % 7 !== 0 && day % 7 !== 6 && ((hours >= 8.5 && hours < 13.5) || (hours >= 14.5 && hours < 18)),
+  open: (hours, day) => day % 7 !== 0 && day % 7 !== 6 && ((hours >= 8.5 && hours < 13.5) || (hours >= 14.5 && hours < 18)), seasons: ['spring', 'summer', 'autumn'],
   way: [[401, 89.5], [387.5, 72]],
   pictures: {
     chart: sign(230, 200, '#f4f1e8', [['SQUIRRELS', 0.17, 0.12], ['14', 0.5, 0.3, '#a65a32'], ['OR ONE, FOURTEEN TIMES', 0.62, 0.075]], { border: '#5b6240', extra(g, w, h) { g.fillStyle = '#5b6240'; for (let i = 0; i < 7; i++) { const v = 0.035 * ((i * 5) % 6) + 0.02; g.fillRect(w * 0.14 + i * w * 0.105, h * (0.9 - v), w * 0.07, h * v); } } }),

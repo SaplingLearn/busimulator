@@ -15,6 +15,7 @@ export default {
   id: 'pie-stand', title: 'Pie stand',
   at: { x: 80, z: -32, r: 8 },                 // a circle round all of it, metres of the world (+x east, north -z)
   open: (hours, day) => day % 7 === 3 && hours >= 11 && hours < 14,   // day % 7: 0 Sunday .. 6 Saturday
+  seasons: ['spring', 'summer', 'autumn'],     // optional: in the others it never opens, and its page in the passport says so. Left out: all year
   way: [[72, -44], [100, -58]],                // optional: how its people come (backwards) and go; a last point out of sight
   keep: [{ x: 80, z: -32, r: 5 }],             // optional: ordinary people never stand, sit or lie about in these discs
                                                // (always, also when it is closed). Default: round each thing and person

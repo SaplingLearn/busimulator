@@ -39,6 +39,8 @@ and colours are in `src/ui.css`, which `play.html` links before anything else; t
 
 - Settings: one more `<fieldset class="group"><legend>Name</legend>` in `#menu-set .body` of `play.html`; a slider is `<label class="slide">Name<input type="range"></label>`, a switch
   `<div class="slide"><span id="x">Name</span><button class="switch" role="switch" aria-checked="true" aria-labelledby="x"><i></i><span data-state>on</span></button></div>`.
+- What needs the campus loaded again (the season, `src/season-choice.js`): the choice is kept at once, a button `.go` beside it loads. Not at the change itself, for with the arrow keys one goes through
+  every choice on the way to the last. `comeBack()` of `src/let-go.js` keeps the place, and the hour if it is told.
 - Sound off, on: every button with `data-sound` turns it and shows it (start screen, menu in the game, settings), like X; `src/sound-settings.js` keeps them the same.
 - A short word over the game: `#notice` (`.on` while it shows), as for X. The menu hides it; `sayOver()` of `src/here.js` shows one over the menu as well ("Link copied").
 - Something to give away (a link): `passOn()` of `src/here.js`: a phone's own share sheet, else a copy, else the page's address becomes the link. Only while a click is being answered.
@@ -53,10 +55,23 @@ While it is there `body` has the class `touch`.
 
 - The left 45 % of the picture is for the thumb that walks; any other finger on the picture looks, two of them zoom. While nobody looks, the view turns after a stick held to the side.
 - A new thing one can do with E, R or F needs nothing of its own: give its hint the usual form, `E · open the door`, parts apart by ` · `, and it becomes a button that presses the key.
-  `hold E: ...` becomes a button to hold. Words without a key stay words. `tools/test_touch.mjs` reads every such line in the source and fails if a key's name is left in what a finger sees.
+  `hold E: ...` becomes a button to hold. `Space` works the same way, and the thumb that holds that one also turns the view (the shot in the arena). Words without a key stay words. `tools/test_touch.mjs` reads every such line in the source and fails if a key's name is left in what a finger sees.
 - Something that lies over the game and takes its own clicks stands above `#touch` (z-index 2). While the menu, the view from above or the progress is open the layer is away and lets go of everything held.
 - Right below is for buttons, left below for the stick: nothing else goes there under `body.touch`. Nothing one taps is smaller than 44 px.
 - Keys drawn in a `kbd` are left out there. A text with two versions: `data-mouse` and `data-fingers` in `play.html`.
+
+## Gestures
+
+`src/gestures.js` (what the player does), `src/wave-back.js` (who answers), `src/gesture-row.js` and `.css` (what is shown). Keys 1 to 6: wave, clap, cheer, point, look at the phone, sit down on the
+ground. The menu tells the keys. G shows the six in a row at the foot for 4 s; with fingers a small button with a hand does the same, above the button of the hint. The row never comes by itself.
+
+- On foot and standing only. A step ends a gesture before a foot moves; the phone and sitting last until then, or until the same key once more. The body turns to whoever is greeted, and pointing goes where one looks.
+- A wave, clap or cheer is seen once, by those who stand within 10 m, before the player or in the middle of the picture: one to four turn round after 0.4 to 1.2 s and do the same, and nobody does so
+  again within 20 s. Not those who walk, stand on a road, have a cup or a case in the hand, look the other way (a wave is not heard) or have a part in an encounter. Numbers: `BACK`.
+- One of them says "hey"; once a minute it is a short line instead, from `LINES`, never while somebody else is speaking.
+- Sitting: only where the ground rises by less than 8 degrees and has no kerb or step (`seatAt`), and off the road; the player leans as the ground lies. In a skirt or a long coat the legs are stretched out.
+- One more gesture: a pose in `src/character.js`, a line at the end of `GESTURES`. The order stays: the numbers are the keys.
+- Between two gestures nothing runs. `node --expose-gc tools/test_gestures.mjs`
 
 ## The first steps
 
@@ -70,3 +85,17 @@ the view from above, the progress, somebody who speaks) and while nobody has mov
 - The switch "First steps" in the settings ends them for good; turned on again, they begin anew.
 - Something to do near is looked up, not listed: somebody with an errand, a goal of today with a place, else a place without a stamp, each only while it is open (`nearThing`).
 - A new start in `PLACES` (`src/menu.js`) needs a line in `SPOT` of `src/start-bikes.js`: where its bike stands. The test walks there, gets on and rides away.
+
+## Pictures
+
+`src/photo-mode.js`, `src/photo-mode.css`: T, or "Take a picture" in the menu. The page is a page like any other: title, groups and Back at the left on the darkened picture, the white
+button that goes on at the bottom right. What does not get into the picture is darkened too (`.cut`); H leaves nothing but the picture.
+
+- Low, narrow or upright windows, and phones: one group at a time (`.tabs`) under the picture, the round shutter below it, nearer and farther at its sides, Back, Selfie, Character and Hide
+  at the top. An upright window begins with the shape 4:5, whose dark lower part has room for all of it.
+- Tab, Esc and T go back to the game; over the finished card Esc goes back to the lens. The arrows look around until something has the focus, then they go from one to the next; Shift+Tab goes in.
+- The card is a page as well: the picture large, Save white (on a phone Share, where the browser can share a file), Copy only where the browser can. What cannot work is not shown.
+- On the picture itself: the name of the place 5 % of the shorter side, the hour 2.2 %, the credits 1.5 % and never under 14 px, over dark that is .7 or more behind the small words. The switch
+  "Name of the place" leaves the name and the hour out. **There is no switch for the credits**: `CREDITS` in `src/photo-card.js` stands on every card, on a narrow one in more lines.
+- The name comes from the passport's places, the stops, the parts of the campus and, indoors, the names in `src/overview-places.js`. A place without a stamp is called after its part of the
+  campus. "BU Central" and "BU East" are no headline either: the initials belong to somebody.

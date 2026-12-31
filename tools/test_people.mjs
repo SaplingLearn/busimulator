@@ -36,6 +36,7 @@ import { createSignals } from '../src/signals.js';
 import { createObstacles, KIND } from '../src/obstacles.js';
 import { buildPlaces, SPOT } from '../src/people-places.js';
 import { createPeopleSim, ST } from '../src/people-sim.js';
+import { TIMES_OF_YEAR } from '../src/season-choice.js';
 import { createTrafficSim, trainBoxes, BUS } from '../src/traffic-sim.js';
 import { trainsAt } from '../src/transit-schedule.js';
 
@@ -412,6 +413,21 @@ if ('posts'.includes(SITE_FILTER.toLowerCase())) {
     if (mode === 'blind') blind = { inside, walked }; else if (mode === 'told') told = { inside, walked, still };
   }
   check(cells.size > 50 && blind.inside > 20 && told.inside < blind.inside * 0.1 && told.walked > blind.walked * 0.93, 'people step round trunks and posts', `${cells.size} posts; inside one ${told.inside} times of ${told.walked}, without knowing of them ${blind.inside} of ${blind.walked}`);
+}
+
+// ---- 10. the season (src/season-choice.js) ---------------------------------------------------------
+// By the lawns above the river at 14:00: in summer everything is as without a season; in winter nobody comes to sit on the grass, and fewer sit on benches.
+if ('season'.includes(SITE_FILTER.toLowerCase())) {
+  const lawn = places.hotspots.find((h) => h.kind === 'lawn'), run = (options, at = lawn) => {
+    const sim = createPeopleSim({ net, signals, collision, layout, places, seed: SEED, options }); let grass = 0, seats = 0, sum = 0; sim.reset(T0, 14, at.x, at.z);
+    for (let k = 0; k < 40 * HZ; k++) sim.step(DT, T0 + (k + 1) * DT, 14 + (k + 1) * DT / 3600, at.x, at.z, null);
+    for (let i = 0; i < sim.N; i++) if (sim.state[i]) { const s = sim.spotOf[i], kind = s >= 0 ? places.spots.kind[s] : -1; if (kind === SPOT.grass) grass++; else if (kind === SPOT.bench || kind === SPOT.sit || kind === SPOT.table) seats++; sum += sim.x[i] + sim.z[i]; }
+    return { grass, seats, sum, alive: sim.alive };
+  };
+  const usual = run({}), summer = run(TIMES_OF_YEAR.summer), winter = run(TIMES_OF_YEAR.winter), say = (r) => `${r.grass} on the grass, ${r.seats} on seats, ${r.alive} in all`;
+  check(JSON.stringify(usual) === JSON.stringify(summer), 'summer is what there was without a season', say(usual));
+  check(usual.grass > 5 && winter.grass === 0 && winter.alive > usual.alive * 0.6, 'in winter nobody sits on the lawns', say(winter));
+  const warm = run({}, SITES[0]), cold = run(TIMES_OF_YEAR.winter, SITES[0]); check(warm.seats > 5 && cold.seats < warm.seats * 0.7, 'and fewer on the benches of the square', `${warm.seats}, ${cold.seats}`);
 }
 
 console.log('\nsummary');

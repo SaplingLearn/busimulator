@@ -12,6 +12,7 @@
 import { breathe } from './baked.js';
 import * as THREE from 'three';
 import { ChunkedBatch, splitGeometry } from './chunks.js';
+import { snowy } from './snow.js';
 
 export const LINES = { square: 100, pole: 420, wire: 170, fence: 150, bar: 260, face: 320 }; // m: squares; seen to
 const NAMES = { pole: 'street-pole', wire: 'street-wire', fence: 'street-fence-far', bar: 'street-bar', face: 'street-face' };
@@ -33,7 +34,7 @@ export async function createStreetLines(ctx, list) {
     g.dispose();
   }
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  material.name = 'street-lines';
+  material.name = 'street-lines'; snowy(material, 'roofs');
   const batch = await ChunkedBatch.make(parts, material, 'street-lines');
   batch.castShadow = false; batch.receiveShadow = false;
   ctx.scene.add(batch);

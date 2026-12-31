@@ -19,7 +19,7 @@ import { createTraffic } from './traffic.js';
 import { createPeople } from './people.js';
 import { createFalls } from './falls.js';
 import { createHappenings } from './happenings/index.js';
-import { EVENTS } from './happenings/all.js';
+import { eventsOf } from './happenings/all.js';
 import { createDriving } from './driving.js';
 import { createTireMarks } from './tire-marks.js';
 import { createTramRide } from './tram-ride.js';
@@ -31,6 +31,8 @@ import { createForest } from './trees/forest.js';
 import { standSteps } from './stand-height.js';
 import { startNursery } from './trees/nursery.js';
 import { createDrift } from './drift.js';
+import { createShower } from './shower.js';
+import { loadOpenSky } from './open-sky.js';
 import { seasonNow } from './trees/season.js';
 import { createStreetFurniture } from './street-furniture.js';
 import { createParkedBikes } from './parked-bikes.js';
@@ -38,6 +40,7 @@ import { birdSteps } from './birds.js';
 import { markSteps, riverSteps } from './streets/river-bridges.js';
 import { createPlanting } from './planting.js';
 import { bakeDecks, bakeFields, bakeLamps } from './look-fields.js';
+import { layRoofs } from './snow.js';
 import { createStreets } from './streets.js';
 import { addStreetSolids } from './street-solids.js';
 import { bindHops, wayHops } from './overview-way.js';
@@ -80,6 +83,7 @@ export async function* startRest(ctx) {
   const outside = ctx.renderer.render && params.get('beyond') !== '0' ? loadBeyond() : null; // comes while the rest is made
   const { data, river, roadnet, transit, surface } = await start.street();
   const nursery = ctx.renderer.render ? startNursery(ground.treePlan.trees, seasonNow(params)) : null; // the trees grow meanwhile
+  const roofs = ctx.renderer.render ? loadOpenSky() : null; // what keeps the rain off
   data.trees = ground.trees;
   Object.assign(ground, { data, surface });
   Object.assign(ctx, { roadnet, surface, transit });
@@ -116,6 +120,7 @@ export async function* startRest(ctx) {
   await bakeLamps(data.bounds, cityLights.lights);
   await breathe();
   bakeDecks(data.bounds, ctx.decks);
+  await layRoofs(ctx.roadnet.crossings); // in winter
   yield ['look-fields'];
   const traffic = await createTraffic(ctx);
   yield ['traffic', traffic];
@@ -123,7 +128,7 @@ export async function* startRest(ctx) {
   yield ['people', people];
   ctx.ride = createTramRide(ctx, { people });
   yield ['ride', ctx.ride]; // the player and others in the trolleys
-  const errands = createErrands(ctx, { people }), encounters = createEncounters(ctx, { people, errands }), happenings = createHappenings(ctx, { people, events: [...EVENTS, ...errands.events, ...encounters.events] });
+  const errands = createErrands(ctx, { people }), encounters = createEncounters(ctx, { people, errands }), happenings = createHappenings(ctx, { people, events: [...eventsOf(seasonNow(params)), ...errands.events, ...encounters.events] });
   errands.setVoice(happenings.say); encounters.attach(happenings);
   yield ['happenings', happenings]; // club tables and whatever else goes on
   yield ['errands', errands]; // small jobs for people on the campus; their places are events too
@@ -140,13 +145,13 @@ export async function* startRest(ctx) {
     yield ['forest', forest];
     const drift = createDrift(ctx, { plan: ground.treePlan, season: seasonNow(params), heightAt: (x, z) => (ctx.decks ? ctx.decks.standY(x, z, ctx.surface.surfaceY(x, z)) : ctx.surface.surfaceY(x, z)) });
     if (drift) { scene.add(drift.mesh); yield ['drift', drift]; } // leaves and petals on the wind
+    if (ctx.weather) { (await roofs)?.intoDecks(); ctx.weather.fall = createShower(ctx); scene.add(ctx.weather.fall.mesh); yield ['fall']; } // the evening shower, snowflakes: src/weather.js says when
   }
   const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
   yield ['streetFurniture', streetFurniture];
   const treesLandscape = await createTreesLandscape(ctx, { seats: streetFurniture.items.filter((it) => /^bench/.test(it.t)) }); // mall kerbs and fence, beds, shrubs, hedges
   yield ['treesLandscape', treesLandscape];
   const planting = await createPlanting(ctx); // hedges and front gardens from afar; null until `npm run streets`
-  if (params.get('snow') === '1') await createPlanting(ctx, 'planting-snow.bin'); // banks at the kerbs, white lawns: `npm run streets -- --winter`
   yield ['planting', planting];
   const streets = await createStreets(ctx); // the street's close tier; null until `npm run streets`
   yield ['streets', streets];

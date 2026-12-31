@@ -29,7 +29,7 @@ export function shown(s) { const t = ((s % 32) + 32) % 32; return t < 5 ? 0 : t 
 
 export default {
   id: 'movie', title: 'A film on the lawn', at: { x: 94.5, z: -142.5, r: 13 },
-  open: (hours, day) => day % 7 !== 1 && hours >= 19 && hours < 23.5,
+  open: (hours, day) => day % 7 !== 1 && hours >= 19 && hours < 23.5, seasons: ['spring', 'summer', 'autumn'],
   way: [[85, -133.5], [76.5, -128]],
   keep: [{ x: 95, z: -143, r: 10 }, { x: 88, z: -138.6, r: 2.5 }],
   pictures: {

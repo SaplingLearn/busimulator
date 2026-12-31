@@ -42,6 +42,8 @@ import { SPOT, placesSteps } from './people-places.js';
 import { SPOT_FIELDS } from './poses.js';
 import { peopleJumped } from './life-core.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
+import { nowInYear } from './season-choice.js';
+import { snowy } from './snow.js';
 
 // ---- tunables -----------------------------------------------------------------------------
 const LOD_DISTANCE = 5.5;         // m: nearer people get the detailed body (about 7,000 triangles of what they wear; the middle one 900 to 1,300)
@@ -67,7 +69,7 @@ export async function createPeople(ctx) {
   // ---- what the camera can see (people appear and vanish only where it cannot) ----------
   const camPos = new THREE.Vector3(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.2);
   function simulation() {
-    const s = createPeopleSim({ net, signals, collision, layout, places, seed });
+    const s = createPeopleSim({ net, signals, collision, layout, places, seed, options: nowInYear() });
     s.visible = (x, z, r = 1.2) => {
       const cv = ctx.culling?.sphereVisible;
       const y = 1 + landY(x, z);
@@ -139,7 +141,7 @@ export async function createPeople(ctx) {
   let spots = null; // where they sit, stand and lie (src/seats.js)
   let started = false, lastT = 0, lastFx = 0, lastFz = 0, shadowCheck = 0, fills = 0;
   let nUsed = 0, nUsedB = 0; // slots looked at in the last frame: those since given up are hidden once, then left out
-  let ms = 0, msAcc = 0, msN = 0, nDrawn = 0, nCalls = 0, nTris = 0;
+  let ms = 0, msAcc = 0, msN = 0, nDrawn = 0, nCalls = 0, nTris = 0, late = null;
 
   function applyShadows(on) {
     shadowsOn = on; crowd.setSunShadows(on);
@@ -216,6 +218,7 @@ export async function createPeople(ctx) {
     }
     const lamps = (c.clock.night ?? 0) > NIGHT_LAMPS;
     if (lamps !== lampsOn) { cyclists.setLights(lamps); lampsOn = lamps; }
+    late?.(T, B);                 // who does something else for a moment (src/wave-back.js)
     api.overlay?.(animDt);        // who has been knocked over is drawn as he tumbles
     crowd.update(animDt, c);      // walkers and riders
     cyclists.update(animDt, c);   // the bikes, cranks in step with their riders
@@ -248,6 +251,8 @@ export async function createPeople(ctx) {
     /** Walker i, who has just come out of a train, goes on looking as he did in it: look number `look`. lookNo: what one with that number wears. */
     dress(i, look) { worn[i] = look; wornFor[i] = sim.look[i]; shownLook[i] = -1; }, lookNo: (look) => looks[look % LOOK_POOL], wearing: (i) => (wornFor[i] >= 0 && wornFor[i] === sim.look[i] ? worn[i] : sim.look[i]),
     setStanding(list) { standing = list; sim.setPosts?.(allPosts()); }, setMovers(list) { movers = list; sim.setMovers?.(list); }, setKeep(list) { keep = list; sim.setKeep?.(list); }, get spots() { return spots; },
+    /** fn(T, bodies): asked in every picture before the crowd is drawn; null: nobody. */
+    setLate(fn) { late = fn; },
     get sim() { return sim; }, places, crowd, cyclists, object: group,
     stats() {
       return `people ${sim.alive} (${nDrawn} drawn) cyclists ${sim.cyclists} waiting ${sim.waiting}: ${nCalls} calls, ${(nTris / 1000).toFixed(0)}k tris, ${ms.toFixed(2)} ms (sim ${sim.ms.toFixed(2)})`;
@@ -293,7 +298,7 @@ function buildFurniture(places) {
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.computeBoundingSphere();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const mesh = new THREE.Mesh(geo, snowy(new THREE.MeshLambertMaterial({ vertexColors: true }), 'roofs'));
   mesh.name = 'people-furniture';
   return mesh;
 }

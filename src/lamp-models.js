@@ -10,6 +10,7 @@ import { ChunkedBatch } from './chunks.js';
 import { LAMP_LOOKS } from './lamp-looks.js';
 import { BANNERS, CLOTH, HANG } from './banner-art.js';
 import { PLAIN, streetPrints, uvOf } from './street-prints.js';
+import { snowy } from './snow.js';
 
 export const LAMP_POSTS = { cell: 24, nearFar: 50, far: 380 }; // m: culling squares; near shapes to here (10 m of hysteresis: they are there before the close tier, 40 m, that fits on them); far ones to here
 
@@ -154,7 +155,7 @@ export async function createLampPosts(list, culling) {
     await breathe();
     parts.push({ geometry: merge(cell, 0), kind: 'lamp-post', far: LAMP_POSTS.nearFar }, { geometry: merge(cell, 1), kind: 'lamp-post-far', near: LAMP_POSTS.nearFar, far: LAMP_POSTS.far });
   }
-  const batch = await ChunkedBatch.make(parts, new THREE.MeshLambertMaterial({ vertexColors: true, map: streetPrints() }), 'lamp-posts', { facing: true, small: true, weld: true });
+  const batch = await ChunkedBatch.make(parts, snowy(new THREE.MeshLambertMaterial({ vertexColors: true, map: streetPrints() }), 'roofs'), 'lamp-posts', { facing: true, small: true, weld: true });
   batch.castShadow = false;
   batch.name = 'citylights-posts';
   const bands = culling?.tunables?.bands;
