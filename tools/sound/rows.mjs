@@ -125,6 +125,6 @@ export const ROWS = [
 ];
 /** Every system of the game's loop, and the areas above that speak for it (or why it is silent). */
 export const SYSTEMS = {
-  interiors: 'Doors', tireMarks: '- (the screech is the car'''s own: src/car-voice.js)', signals: 'Traffic', ride: 'Trolley', traffic: 'Traffic', errands: 'Errands', encounters: 'Encounters', happenings: 'Happenings', people: 'People', birds: 'Animals', drift: 'Outdoors', riverBridges: 'Outdoors', roofSign: 'Outdoors', sound: 'Music', parkedBikes: 'Bicycle', forest: 'Outdoors', treesLandscape: 'Outdoors', cityLights: 'Outdoors',
+  interiors: 'Doors', tireMarks: '-the screech is in the voice of the car: src/car-voice.js', signals: 'Traffic', ride: 'Trolley', traffic: 'Traffic', errands: 'Errands', encounters: 'Encounters', happenings: 'Happenings', people: 'People', birds: 'Animals', drift: 'Outdoors', riverBridges: 'Outdoors', roofSign: 'Outdoors', sound: 'Music', parkedBikes: 'Bicycle', forest: 'Outdoors', treesLandscape: 'Outdoors', cityLights: 'Outdoors',
   markings: '-paint on the road', streetFurniture: '-stands still', streets: '-stands still', props: '-stands still', planting: '-stands still', beyond: '-nobody gets there; its traffic is Traffic',
 };
