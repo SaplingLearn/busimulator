@@ -67,6 +67,16 @@ groups left and right of the chapel's axis, 7 m and more between them open. Boar
 After a change `node tools/club_tables.mjs --write` (3 s, offline): is anything too near to anything, is the middle open; it finds the ways round
 the tables and when each visitor goes, and writes them into `src/happenings/club-walks.js`. `--look f.svg` draws the five days from above.
 
+## The big days of the year, and the club fair
+
+`src/year.js`: `feast('fair', day)`, `'race'`, `'exams'` say whether it is that day. Each has a weekday on which it comes round all year; who chose
+"By the calendar" in Settings has it besides on every day of its own weeks. `?date=09-05` says another date. Nothing with `?t=`, `?view=`, `?seed=` or
+`?bench`, so to look at one take `?day=2&hour=13`. A night belongs to the day it begins on: after midnight ask for `day - 1`. An event that is on
+over midnight must not change at midnight.
+
+`src/happenings/clubfair.js`: the field of the stadium (its only way in is the gate at the east end), Tuesdays 11:30 to 16:00, not in winter. Its tables are
+`clubTable()` of `club-tables.js`, the same as on the plaza, which is empty that day: no club is in two places. `STARTS` (when each visitor moves on) was found by trial.
+
 ## Errands: what else the engine can do, and how to write one
 
 An errand (`src/errands/`) is a small job for somebody on the campus. Every place of it (who asks, who waits, a board) is an event as

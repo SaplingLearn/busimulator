@@ -115,7 +115,7 @@ console.log('people and what goes on');
   }
   check(eventsOf('summer').every((e, i) => e === EVENTS[i]), 'in summer it is the very same list');
   const cold = eventsOf('winter'), closed = cold.filter((e) => e.usual).map((e) => e.id), sent = new Set(); for (let day = 0; day < 60; day++) for (const g of goalsFor({ day, hours: 10, x: 80, z: -30, events: cold, places: PLACES })) sent.add(g);
-  check(closed.length === 3 && !closed.some((id) => sent.has(`event/${id}`) || goalOf(`event/${id}`, { events: cold, places: PLACES }) || board(cold, 12, 6).some((r) => r.id === id)) && [...sent].some((g) => g.startsWith('event/')), 'in winter nobody is sent to what is closed, and it is not on the board');
+  check(closed.length === 4 && !closed.some((id) => sent.has(`event/${id}`) || goalOf(`event/${id}`, { events: cold, places: PLACES }) || board(cold, 12, 6).some((r) => r.id === id)) && [...sent].some((g) => g.startsWith('event/')), 'in winter nobody is sent to what is closed, and it is not on the board');
   const lost = EVENTS.filter((e) => !SEASONS.some((s) => days(eventsOf(s), e.id) > 0)).map((e) => e.id); check(!lost.length, `the mark of each of the ${EVENTS.length} can be had in at least one season`, lost.join(' '));
 }
 console.log(failures ? `\n${failures} FAILED` : '\nthe snow holds'); process.exit(failures ? 1 : 0);

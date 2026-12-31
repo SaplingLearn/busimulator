@@ -214,9 +214,9 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Arena | Five shots at the goalkeeper | whistle to begin, the puck, horn and cheer for a goal, else a gasp, a sigh or the post | `whistle` `puck` `goal_horn` `cheer` `gasp` `sigh` `clank` | `src/arena/shoot-view.js:21` | done |
 | Happenings | The egg drop | as each egg lands | `egg` `cheer` `laugh` `claps` | `src/sound.js:325` | done |
 | Happenings | The film crew | before each take | `clapper` `megaphone` | `src/sound.js:326` | done |
-| Happenings | All others | see HAPPENING: club tables, busker, census, alarm, tour, beach, film night, market, brass, dogs, the line at the arena | `talk` `laugh` `guitar` `squirrel` `alarm` `megaphone` `ball` `film` `page` `brass` `bark` `crowd` | `src/sound-rules.js:115` | done |
+| Happenings | All others | see HAPPENING: club tables, club fair, busker, census, alarm, tour, beach, film night, market, brass, dogs, the line at the arena | `talk` `laugh` `guitar` `squirrel` `alarm` `megaphone` `ball` `film` `page` `brass` `bark` `crowd` | `src/sound-rules.js:115` | done |
 | Errands | Taking one, a step, done |  | `errand_take` `errand_step` `errand_done` | `src/sound.js:329` | done |
-| Errands | Each errand's own thing | at each step | `page` `dishes` `bark` `clank` `bike_stand` | `src/sound-rules.js:135` | done |
+| Errands | Each errand's own thing | at each step | `page` `dishes` `bark` `clank` `bike_stand` | `src/sound-rules.js:136` | done |
 | Errands | Giving one up |  | `ui_close` | `src/sound.js:329` | done |
 | Passport | A stamp, a gift, an event seen, an errand |  | `stamp` `gift` `errand_done` | `src/sound.js:95` | done |
 | Passport | Opening, turning a page, closing | B | `page` `ui_close` | `src/sound.js:335` | done |
@@ -243,11 +243,11 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Funny | The player: taking off, full speed, walls |  | `hup` `wheee` `ow` | `src/sound.js:110` | done |
 | Funny | A grunt at a jump |  | - | `src/player.js:160` | left out: there is no jump; it is at taking off |
 | Funny | Geese like a brass band, an offended pigeon, a cheeky squirrel | in place of the plain sound, now and then | `honk_band` `coo_huff` `cheeky` | `src/sound.js:92` | done |
-| Funny | A turkey's gobble | asked for by name | `gobble` | `src/sound-rules.js:142` | done |
-| Encounters | Whatever is asked for by name | ctx.sound?.play(name, x, y, z) | `bark` `goose` `wings` `bird` `squirrel` `talk` `laugh` `cheer` `gift` `bike_bell` `whistle` `page` `car_bump` `splash` | `src/sound-rules.js:141` | done |
-| Encounters | Animals, voices and things of the encounters | their own names in WORDS; the lines on the card are babbled as all others | `cat_meow` `cat_purr` `hawk_cry` `bin_rattle` `cheeky` `squeak` `snore` `land_soft` `breath` `coo_huff` `gobble` `oooh` `yay` `syl_nose` `syl_whisper` `huff` `clank` `typing` `clapper` `rumble` | `src/sound-rules.js:145` | done |
-| Gestures | The player cheers; the first who answers | the cheer begins; somebody has turned round (once a minute a line on the card instead, which is babbled) | `yay` | `src/gestures.js:71` | done |
-| Gestures | Clapping | each time the hands meet | `clapper` | `src/gestures.js:129` | done |
+| Funny | A turkey's gobble | asked for by name | `gobble` | `src/sound-rules.js:143` | done |
+| Encounters | Whatever is asked for by name | ctx.sound?.play(name, x, y, z) | `bark` `goose` `wings` `bird` `squirrel` `talk` `laugh` `cheer` `gift` `bike_bell` `whistle` `page` `car_bump` `splash` | `src/sound-rules.js:142` | done |
+| Encounters | Animals, voices and things of the encounters | their own names in WORDS; the lines on the card are babbled as all others | `cat_meow` `cat_purr` `hawk_cry` `bin_rattle` `cheeky` `squeak` `snore` `land_soft` `breath` `coo_huff` `gobble` `oooh` `yay` `syl_nose` `syl_whisper` `huff` `clank` `typing` `clapper` `rumble` | `src/sound-rules.js:146` | done |
+| Gestures | The player cheers; the first who answers | the cheer begins; somebody has turned round (once a minute a line on the card instead, which is babbled) | `yay` | `src/gestures.js:72` | done |
+| Gestures | Clapping | each time the hands meet | `clapper` | `src/gestures.js:130` | done |
 | Menu | Buttons | once the player has been in | `ui_click` | `src/sound.js:53` | done |
 | Menu | Before the first Play | the music, from the first click or key on | - | `src/menu-music.js:4` | done |
 | Menu | The effects slider | a bird, to hear how loud | `bird` | `src/sound.js:50` | done |
