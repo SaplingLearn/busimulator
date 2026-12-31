@@ -640,6 +640,7 @@ function tick(now) {
   ctx.transit?.update(ctx.clock.seconds, ctx);
   systems.ride?.update(dt); // needs the trains where they are; its riders are drawn with the people
   systems.traffic?.update(dt, ctx);
+  systems.tireMarks?.update(dt);
   systems.errands?.update(dt, ctx); // who goes along with the player, what he carries; drawn by the next line
   systems.encounters?.update(dt, ctx);
   systems.happenings?.update(dt, ctx); // before the people: its own are drawn with them

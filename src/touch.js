@@ -155,7 +155,7 @@ export function createTouch({ player, canvas, shut = () => false, doc = document
   let shownHint = null, shownMode = -1;
   const ON_FOOT = 0, IN_CAR = 1, IN_AIR = 2, CAN_FLY = 3;
   function buttons() {
-    const mode = player.flying ? IN_AIR : player.car ? IN_CAR : player.canFly && player.rideState === 0 && !player.indoors ? CAN_FLY : ON_FOOT;
+    const mode = player.flying ? IN_AIR : player.car ? IN_CAR : player.canFly && player.rideState === 0 && !player.indoors && !/(^|· )F · /.test(player.hint) ? CAN_FLY : ON_FOOT;
     if (mode !== shownMode) {
       shownMode = mode; shownHint = null;
       put(more, mode === IN_AIR ? [button('round', 'Space', 'Up', { icon: ICON.up, own: true }), button('round', 'ShiftLeft', 'Down', { icon: ICON.down, own: true }), button('', 'KeyF', 'Land')]

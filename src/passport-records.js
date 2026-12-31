@@ -19,7 +19,7 @@ export const RECORDS = [
   { id: 'stops', name: 'Trolley stops in one go', say: (n) => `${n}`, note: 'Nobody asked for a ticket.', hint: 'Get on, and stay on.' },
   { id: 'floor', name: 'Highest floor', say: (n) => `${n}`, note: 'By lift, it still counts.', hint: 'Any stair will do for a start.' },
   { id: 'height', name: 'Highest flight', say: km, note: 'It was cold up there.', hint: 'You would have to leave the ground.' },
-  { id: 'models', name: 'Car models driven', say: (set) => `${DRIVABLE.filter((_, i) => set & (1 << i)).length} of ${DRIVABLE.length}`, note: 'Each has a horn of its own.', hint: 'E beside a parked one.' }, // (the number kept: a bit for each of DRIVABLE)
+  { id: 'models', name: 'Car models driven', say: (set) => `${DRIVABLE.filter((_, i) => set & (1 << i)).length} of ${DRIVABLE.length}`, note: 'Each has a horn of its own.', hint: 'F beside a parked one.' }, // (the number kept: a bit for each of DRIVABLE)
   { id: 'shots', name: 'Best of five', say: (n) => `${n} of 5`, note: 'The goalkeeper wants another go.', hint: 'The ice in the arena is open, but not on a game night.' }, // (new ones at the end: update() counts them)
 ];
 const LOOK_EVERY = 0.25, SAVE_EVERY = 10;                       // s

@@ -270,7 +270,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   const mayDrive = (i) => park.type[i] < 4 && !D.fixed(i) && park.x[i] !== GONE && !(park.type[i] === 0 && D.bits(i) & VAR.rack);
   /** The parked car whose side is within reach. */
   function nearest() {
-    spot.k = -1; spot.d = DRIVE.reach; if (!P.still || player.byBike) return;
+    spot.k = -1; spot.d = DRIVE.reach; if (!P.still) return; // (a bike beside it has another key)
     const { x, z } = P.pos;
     for (let i = 0; i < park.n; i++) {
       const dx = x - park.x[i]; if (dx > 5 || dx < -5) continue; const dz = z - park.z[i]; if (dz > 5 || dz < -5) continue;
@@ -285,7 +285,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     if (!homes.has(i)) homes.set(i, { x: park.x[i], z: park.z[i], h: park.h[i], y: ground(park.x[i], park.z[i], P.pos.y), slope: park.py[i], steer: park.steer[i] });
     stage = PLANS; ticks = 0; hurried = false; waited = 0; mine.runs = false; mine.openL = mine.openR = 0; mine.lights = 0; api.opened = api.shut = 0;
     mine.k = i; put(park.x[i], park.z[i], park.h[i]); mine.v = 0; mine.hl = park.hl[i]; mine.hw = park.hw[i]; mine.y = ground(mine.x, mine.z, P.pos.y); mine.dip = mine.lean = 0; mine.slope = park.py[i]; mine.roll = 0; mine.driver = false;
-    api.gas = api.brake = 0; api.hand = api.hard = false; steer = park.steer[i]; acc = dipV = leanV = kick = heldT = noteT = 0; wantOut = false; mine.on = true; D.take(i);
+    api.gas = api.brake = 0; api.hand = api.hard = false; steer = park.steer[i]; acc = dipV = leanV = kick = noteT = 0; heldT = 99; wantOut = false; mine.on = true; D.take(i);
     stand(1); P.vel.set(0, 0); zoomWas = P.zoom; api.turn = 0;
   }
 
@@ -343,7 +343,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     stage = ENTERS; enter.u = 0; P.zoom = Math.max(P.zoom, DRIVE.boom); inside();
   }
   function through(dt) {
-    if (noteT > 0) noteT -= dt; if ((P.held('KeyW') || (P.stick?.on && P.stick.y > 0.4)) && !P.held('KeyE')) hurried = true; const fast = hurried ? DRIVE.hurry : 1;
+    if (noteT > 0) noteT -= dt; if ((P.held('KeyW') || (P.stick?.on && P.stick.y > 0.4)) && !P.held('KeyF')) hurried = true; const fast = hurried ? DRIVE.hurry : 1;
     if (stage === PLANS) {
       if (++ticks < 3) return; // (the bodies of this picture and the last still have it parked there)
       let far = doorway(LEFT) ? route(LEFT) : Infinity; if (far === Infinity) far = doorway(RIGHT) ? route(RIGHT) : Infinity;
@@ -448,7 +448,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   }
 
   const api = {
-    get on() { return mine.on; }, /** Which car it is: src/car-models.js. */ get model() { return modelOf(park.body[k], k + 4096); }, keys: new Set(['Space', 'KeyF']), eye: DRIVE.eye, turn: 0, horn: false, gas: 0, brake: 0, hand: false, hard: false, // (what the pedals do: src/sound.js)
+    get on() { return mine.on; }, /** For src/tire-marks.js: which body it is, where its middle is, how the road climbs. */ get bodyNo() { return park.body[k]; }, mine, /** Which car it is: src/car-models.js. */ get model() { return modelOf(park.body[k], k + 4096); }, keys: new Set(['Space', 'KeyF']), eye: DRIVE.eye, turn: 0, horn: false, gas: 0, brake: 0, hand: false, hard: false, // (what the pedals do: src/sound.js)
     get h() { return mine.h; }, /** m/s; also what he would drive if nobody stood there: those go out of the way. */ get v() { return Math.abs(mine.v) < Math.abs(wish) ? wish : mine.v; }, get hl() { return mine.hl; }, get hw() { return mine.hw; }, get y() { return mine.y; }, get k() { return mine.k; }, get steer() { return steer; },
     get hint() { return noteT > 0 ? note : stage ? '' : !wantOut && Math.abs(mine.v) < 0.3 ? HINT_OUT : ''; },
     /** How the car stands, for the eyes in it: nose up and leaning to its left, rad. */ get nose() { return mine.slope - mine.dip; }, get list() { return mine.lean; }, /** m: they are never higher over the car's feet than this. */ get top() { return BODIES[park.body[k]].cab.ceil - 0.16; },
@@ -473,7 +473,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     /** For src/falls.js: m/s that it really goes; whoever it hits takes some of that. */ get speed() { return mine.v; }, lose(k, by) { mine.v = Math.sign(mine.v) * Math.max(0, Math.abs(mine.v) * k - by); kick -= 0.12; },
   };
   player.setCar((inner) => { P = inner; return api; });
-  player.setInteract({
+  player.setInteract({ key: 'KeyF',
     get hint() { if (mine.on) return ''; if (++frames % 300 === 0) tidy(); nearest(); return spot.k >= 0 ? modelOf(park.body[spot.k], spot.k + 4096).hint : ''; },
     get distance() { return spot.d; },
     act() { if (mine.on) return false; nearest(); if (spot.k < 0) return false; getIn(spot.k); say(api.model.hello); return true; },

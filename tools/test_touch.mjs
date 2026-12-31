@@ -31,7 +31,7 @@ assert.deepEqual(readHint('No room to get out here · hold F: back onto the stre
 assert.deepEqual(readHint('hold Space: shoot · let go and it flies · E · leave the ice'), { say: 'Let go and it flies', acts: [{ code: 'Space', label: 'Hold: shoot', hold: true }, { code: 'KeyE', label: 'Leave the ice', hold: false }] });
 assert.deepEqual(readHint('Space · five more shots · E · leave the ice').acts.map((a) => [a.code, a.label]), [['Space', 'Five more shots'], ['KeyE', 'Leave the ice']]);
 assert.deepEqual(readHint('The campus ends here'), { say: 'The campus ends here', acts: [] });
-for (const m of DRIVABLE.map((b) => modelOf(b, 0))) { const h = readHint(m.hint); assert.ok(!h.say && h.acts.length === 1 && h.acts[0].code === 'KeyE' && /^Drive the [A-Z]/.test(h.acts[0].label) && h.acts[0].label.length < 34, `a button for every car: ${m.hint}`); }
+for (const m of DRIVABLE.map((b) => modelOf(b, 0))) { const h = readHint(m.hint); assert.ok(!h.say && h.acts.length === 1 && h.acts[0].code === 'KeyF' && /^Drive the [A-Z]/.test(h.acts[0].label) && h.acts[0].label.length < 34, `a button for every car: ${m.hint}`); }
 // every line in the source that names a key
 const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(path.join(dir, f.name)) : f.name.endsWith('.js') && f.name !== 'touch.js' ? [path.join(dir, f.name)] : []));
 let lines = 0;
