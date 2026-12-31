@@ -7,6 +7,7 @@
 //   tuneOf(body) -> { x, text }          pressed twice: some 20 seconds of an old tune (horn-tunes.mjs) on the same horn, or of an organ
 //
 // Small cars have locomotives' horns, large ones what small cars had a lifetime ago (owner, 31 December 2026). The Clomper's and the Dollop's is the game's own.
+import { synthHorn, synthTune } from './horn-synth.mjs';
 import { SR, TAU, add, buf, low, peakOf, rng, rmsOf, room, shape } from './dsp.mjs';
 import { EFFECTS } from './effects.mjs';
 import { take } from './takes.mjs';
@@ -40,28 +41,29 @@ export const HORNS2 = {
   pickupA: { own: 1, tune: 'cucaracha', text: 'the big train horn' },
   hatchB2: { of: 'p5', st: 7, tune: 'haircut', text: 'a real locomotive’s five chimes, shrunk to its size' },
   hatchA: { of: 'k5la', st: 5, tune: 'toreador', text: 'a real locomotive horn, five chimes, a little higher' },
-  suvD: { of: 's5t', st: 6, tune: 'susanna', on: 'whistle', text: 'a real locomotive horn, lifted up' },
-  wagon: { of: 'm5', st: 3, tune: 'doodah', text: 'an old locomotive’s five brass chimes' },
-  sedanA: { of: 's3l', st: 2, tune: 'funeral', text: 'three real locomotive chimes' },
-  sedanA2: { of: 'pm920', st: 5, tune: 'races', text: 'a sharp, bright locomotive horn' },
-  sedanE: { of: 'k5la', st: 8, tune: 'peddler', text: 'a locomotive horn for a very small locomotive' },
-  sedanB: { of: 'p5', st: 2, tune: 'joy', text: 'a locomotive’s five chimes, nearly full size' },
-  suvA: { of: 's3l', st: 5, tune: 'bridge', text: 'three locomotive chimes, a bit higher' },
-  suvA2: { of: 'm5', st: 6, tune: 'tell', text: 'an old locomotive’s brass chimes, excited' },
-  suvB: { of: 's5t', st: 3, tune: 'saints', text: 'a locomotive’s five chimes, soft and wide' },
-  suvB2: { of: 'p5', st: 4, tune: 'king', text: 'a locomotive’s five chimes, calling' },
-  suvE: { of: 'pm920', st: 8, on: 'saucer', text: 'a small, bright locomotive horn' },
-  suvC: { of: 'k5la', st: 2, tune: 'entertainer', text: 'a big locomotive horn, just above its true pitch' },
+  suvD: { of: ['modelt', 'oldpair'], on: 'whistle', tune: 'susanna', root: 56, chord: [0, 7, 12, 16, 21], text: 'horns of a very old car, a sweet full chord' },
+  wagon: { of: ['oldpair', 'modelt'], tune: 'doodah', up: 6, root: 52, chord: [0, 7, 12, 16, 19], text: 'old car horns, five notes in one warm chord' },
+  sedanA: { of: ['longB'], tune: 'funeral', root: 55, chord: [0, 3, 7, 12, 15], text: 'long old car horns in a dark, serious chord' },
+  sedanA2: { of: ['horn416', 'alfa'], tune: 'races', up: 5, root: 57, chord: [0, 4, 7, 12, 16], text: 'bright old car horns, close together' },
+  sedanE: { of: ['alfa', 'fiesta'], tune: 'peddler', root: 60, chord: [0, 7, 12, 15, 19], text: 'small, high car horns in one chord' },
+  sedanB: { of: ['alfa'], tune: 'joy', up: -2, root: 54, chord: [0, 7, 12, 16, 19, 24], text: 'old two-note car horns, six notes in a glad chord' },
+  suvA: { of: ['longA'], tune: 'bridge', root: 52, chord: [0, 7, 12, 16, 19], text: 'long old car horns in one open chord' },
+  suvA2: { of: ['horn409', 'longA'], tune: 'tell', up: 3, root: 53, chord: [0, 4, 7, 12, 16, 19], text: 'old car horns, a full, ringing chord' },
+  suvB: { of: ['longB', 'longA'], tune: 'saints', up: 1, root: 50, chord: [0, 7, 12, 16, 19, 24], text: 'four old car horns, deep and wide' },
+  suvB2: { of: ['longA', 'oldpair'], tune: 'king', root: 50, chord: [0, 7, 12, 15, 19], text: 'old car horns in a deep, dark chord' },
+  suvE: { of: ['fiesta', 'horn416'], on: 'saucer', root: 57, chord: [0, 7, 12, 14, 19], text: 'car horns in an open chord that floats' },
+  suvC: { of: ['longB', 'horn409'], tune: 'entertainer', up: -4, root: 48, chord: [0, 7, 12, 16, 19, 24], text: 'big old car horns, the lowest chord of all' },
   sedanO: { of: 'alfa', st: -5, chord: [1, 3 / 2], tune: 'ballgame', text: 'two old two-note car horns, four notes in a warm chord' },
-  pickupB: { of: 'm5', st: 0, tune: 'yankee', text: 'an old locomotive’s five brass chimes at their true pitch' },
+  pickupB: { of: ['longA', 'modelt'], tune: 'yankee', up: -1, root: 48, chord: [0, 7, 12, 16, 19], text: 'old truck and car horns in one broad chord' },
   minivan: { of: 'ball', once: 1, st: -5, chord: MAJOR, tune: 'weasel', text: 'three old rubber ball horns at once' },
   vanS: { of: 'oldpair', st: 0, tune: 'cancan', text: 'an old pair of car horns' },
-  vanH: { of: 'air', city: 1, tune: 'circus', text: 'a deep synthesizer chord that opens slowly, like a city at night in the rain' },
+  vanH: { of: 'air', home: [[48, 1], [55, 0.75], [60, 0.8], [64, 0.7], [67, 0.7], [72, 0.6]], tune: 'circus', text: 'one full chord on the air horn that plays its march, in the march’s own key' },
   stepvan: { of: 'ahooga2', raw: 1, tune: 'villain', on: 'ball', text: 'a real old aah-oo-gah' },
   boxtruck: { full: 'widorchord', on: 'widor', text: 'one full chord on the church organ of its tune' },
   minibus: { of: 'maxima', st: -1, tune: 'bride', text: 'a normal car horn' },
   bus: { of: 'k5la', st: 0, tune: 'fate', text: 'a real locomotive horn, as recorded' },
-  wagonO: { organ: 1, on: 'bach', text: 'a church organ. Its pipes join in one after another, for four seconds, until the whole chord stands' },
+  hatchF: { synth: 1, on: 'dawn', text: 'one wide chord on analog synthesizers, opening like a door of light' },
+  wagonO: { organ: 1, on: 'bach', text: 'the church organ of its tune: the pedal first, then note upon note for four seconds, until the whole chord stands' },
   articR: { of: 'p5', st: 0, tune: 'frere', canon: 1, text: 'another real locomotive horn, as recorded' },
 };
 /** Where a blast stands still: [from, to] as shares of its length, the longest stretch that is nearly as loud as its loud half. */
@@ -74,39 +76,50 @@ function steady(x) {
 function held(x, s, r, short) { if (short) x = x.slice(Math.round(steady(x)[0] * x.length * 0.8)); const [a, b] = steady(x); return hold(x, s, r, a, b); }
 const seedOf = (b) => [...b].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 function note(body, r) { const H = HORNS2[body]; if (H.own) return own(); const x = take(H.of); return H.chord ? stack(bend(x, T(H.st)), H.chord, r) : bend(x, T(H.st)); }
-/** D minor out of single organ pipes, from the pedal upwards: [take, its pitch as recorded (Hz), the note it plays (MIDI), when it joins (s), how loud]. */
-const PIPES = [['pipePDs1', 77.6, 38, 0, 1], ['pipePA1', 110, 45, 0.5, 0.8], ['pipeDs2', 155.5, 50, 1.0, 3.2], ['pipeDs2', 155.5, 53, 1.45, 2.8], ['pipeA2', 219.8, 57, 1.9, 3.2], ['pipeDs3', 310.9, 62, 2.35, 3], ['pipeFs3', 370.2, 65, 2.75, 3], ['pipeA3', 439.3, 69, 3.15, 3], ['pipeDs4', 621.2, 74, 3.5, 4], ['pipeFs4', 740, 77, 3.8, 4], ['pipeA4', 880.8, 81, 4.05, 4.4]];
-function pipes(r) {
-  const y = buf(15); for (const [name, f, m, t, g] of PIPES) add(y, tail(held(bend(take(name), hz(m) / f), 15 - t, r), 0.03, 0.8), t, g);
-  const z = room(y, 2.4, 0.22, 4200, 0), p = peakOf(z); return tail(shape(z.subarray(0, y.length), () => 0.85 / p), 0.004, 0.8);
+/** Out of the very playing of its tune: the pedal, the chord that piles up on it note by note for four seconds, and the D major it opens into, which stands. */
+function organ(r) {
+  const a = take('bachbuild'), b = held(take('bachchord'), 11.2, r), X = 0.28, cut = a.length / SR - X, y = buf(cut + b.length / SR), up = (t, d) => Math.sin((Math.min(1, Math.max(0, t / d)) * Math.PI) / 2);
+  const g = rmsOf(a.subarray(Math.round(3 * SR), Math.round(3.9 * SR))) / rmsOf(b.subarray(SR, 3 * SR)); // (the chord as loud as what it comes out of)
+  add(y, shape(a, (t) => up(cut + X - t, X)), 0, 1); add(y, shape(b, (t) => g * up(t, X)), cut, 1);
+  const z = room(tail(y, 0.012, 0.6), 2.4, 0.16, 4200, 0), p = peakOf(z); return tail(shape(z.subarray(0, y.length), () => 0.9 / p), 0.004, 0.8);
 }
-/** D minor with its seventh and ninth on detuned analog brass over a Moog: powerful, and held back, for its lid opens slowly and never all the way. */
-const CITY = [['moog', 41.6, 38, 1], ['brassD2', 72.5, 38, 0.8], ['brassA2', 112.8, 45, 0.75], ['brassD3', 148.7, 50, 0.7], ['brassF3', 166, 53, 0.62], ['brassC4', 260.7, 60, 0.6], ['brassE4', 323.5, 64, 0.5]];
-function city(r) {
-  const y = buf(9), even1 = (x) => { const e = rmsOf(x); return shape(x, () => 0.12 / e); }; for (const [name, f, m, g] of CITY) add(y, tail(held(bend(even1(take(name)), hz(m) / f), 9, r), 0.05, 0.6), 0, g);
-  const z = new Float32Array(y.length); let a = 0, b = 0; for (let i = 0; i < y.length; i++) { const t = i / SR, open = 260 + 2100 * (1 - Math.exp(-t / 0.75)) * (0.92 + 0.08 * Math.sin(TAU * 0.13 * t)), k = 1 - Math.exp((-TAU * open) / SR); a += k * (y[i] - a); b += k * (a - b); z[i] = b * 0.9 + y[i] * 0.05; }
-  const w = room(z, 1.9, 0.24, 3000, 0), p = peakOf(w); return tail(shape(w.subarray(0, y.length), (t) => (0.85 / p) * (0.72 + 0.28 * Math.min(1, t / 0.9))), 0.03, 0.8);
+/** One chord of real car horns: every note a horn of its own out of the recordings named, bent to its place; in the key its tune ends in, near `root`. */
+function horns(body, H, r) {
+  const s = HOLD, y = buf(s), end = TUNES[H.tune] && !H.on ? tuneNotes(body).at(-1) : null, key = end ? Math.min(end[2], ...end[3]) % 12 : H.root % 12, root = H.root + ((((key - H.root) % 12) + 18) % 12) - 6;
+  H.chord.forEach((q, i) => { const from = H.of[i % H.of.length], f = hz(root + q), near = CHIMES[from].reduce((a, b) => (Math.abs(Math.log(b / f)) < Math.abs(Math.log(a / f)) ? b : a)), c = chime(from, near), x = bend(c.x, (f / c.f) * 2 ** ((r() - 0.5) * 6 / 1200)), [a, b] = steady(x); add(y, tail(hold(x, s, r, a, b), 0.012, 0.2), i ? r() * 0.014 : 0, 1 - 0.075 * i); });
+  return even(tail(room(y, 0.35, 0.1).subarray(0, y.length), 0.004, 0.2));
+}
+/** The chord its tune begins and ends on, all at once, out of the very notes the tune is played with: horn and tune are one. */
+function home(H, r) {
+  const from = H.of, all = CHIMES[from], s = HOLD, y = buf(s);
+  for (const [m, g] of H.home) { const f = hz(m), near = all.reduce((a, b) => (Math.abs(Math.log(b / f)) < Math.abs(Math.log(a / f)) ? b : a)), c = chime(from, near), x = bend(c.x, f / c.f), [a, b] = steady(x); add(y, tail(hold(x, s, r, a, b), 0.012, 0.2), 0, g); }
+  return even(tail(room(y, 0.3, 0.1).subarray(0, y.length), 0.004, 0.2));
 }
 /** One full chord of the organ that plays Widor's Toccata, set to the chord its piece begins with (B major down to F sharp major, and a brighter one above): horn and tune are one. */
 function full(r, s = HOLD + 0.5) {
   const x = take('widorchord'), y = buf(s); for (const [st, g] of [[-5, 1], [7, 0.4]]) add(y, held(bend(x, 2 ** (st / 12)), s, r), 0, g);
   const z = room(tail(y, 0.02, 0.4), 2.2, 0.2, 4200, 0), p = peakOf(z); return tail(shape(z.subarray(0, y.length), () => 0.85 / p), 0.004, 0.5);
 }
-/** Its tune: the horn's chord, out of which the first bar of the piece rises; then, on the bar line, the bars where the pedal comes in under the same music. */
+/**
+ * Its tune: the horn's chord, and out of it the first bar of the piece; then, on the bar line, the bars where the pedal comes in under the very same
+ * music. In this playing the opening comes back 29.99 s later and a bar lasts 3.75 s: so what follows t in the opening is found at t + 26.24.
+ */
 function widor(r) {
-  const chord = full(r, 3), a = take('widoropen'), b = take('widor'), y = buf(1.05 + 3.3 + 17.25), t0 = 1.05, cut = 3.29, from = 0.12, X = 0.03, loud = 0.8 / peakOf(b), ease = (u) => Math.sin((Math.min(1, Math.max(0, u)) * Math.PI) / 2);
-  add(y, shape(chord, (t) => 0.95 * (1 - ease((t - 0.75) / 1.9))), 0, 1);
-  add(y, shape(a, (t) => 1.12 * loud * ease((t + 0.15) / 1.5) * Math.sqrt(1 - Math.min(1, Math.max(0, (t - cut) / X)))), t0, 1);
-  add(y, shape(b, (t) => loud * Math.sqrt(Math.min(1, Math.max(0, (t - from) / X)))), t0 + cut - from, 1);
-  const p = peakOf(y); return tail(shape(y, () => 0.9 / Math.max(0.9, p)), 0.004, 1.3);
+  const chord = full(r, 2), a = take('widoropen'), b = take('widor'), t0 = 1.0, cut = 3.69, from = cut + 26.24 - 29.5, X = 0.02, loud = 0.8 / peakOf(b), y = buf(t0 + cut + b.length / SR - from), c2 = (u) => Math.cos((Math.min(1, Math.max(0, u)) * Math.PI) / 2);
+  add(y, shape(chord, (t) => 0.8 * c2((t - 0.7) / 0.6)), 0, 1);
+  add(y, shape(a, (t) => 1.25 * loud * Math.min(1, t / 0.01) * c2((t - cut) / X)), t0, 1);
+  add(y, shape(b, (t) => (t < from ? 0 : loud * Math.sin((Math.min(1, (t - from) / X) * Math.PI) / 2))), t0 + cut - from, 1);
+  const p = peakOf(y); return tail(shape(y, () => 0.9 / Math.max(0.9, p)), 0.004, 1.1);
 }
+const KIT = { take, hold, steady, bend, tail, chime: (...a) => chime(...a) };
 export function hornOf(body) {
-  const H = HORNS2[body], r = rng(seedOf(body)); if (H.own) return { x: even(own()), held: true, text: H.text }; if (H.city) return { x: city(r), held: true, least: 1.1, text: H.text }; if (H.full) return { x: full(r), held: true, least: 0.7, text: H.text }; if (H.organ) return { x: pipes(r), held: true, least: 6.8, text: H.text }; if (H.once) return { x: even(tail(note(body, r), 0.002, 0.05)), held: false, text: H.text }; if (H.raw) return { x: even(tail(take(H.of), 0.002, 0.03)), held: false, text: H.text };
+  const H = HORNS2[body], r = rng(seedOf(body)); if (H.synth) return { x: synthHorn(KIT, r), held: true, least: 0.9, text: H.text }; if (H.own) return { x: even(own()), held: true, text: H.text }; if (H.home) return { x: home(H, r), held: true, text: H.text }; if (H.full) return { x: full(r), held: true, least: 0.7, text: H.text }; if (H.organ) return { x: organ(r), held: true, least: 6, text: H.text }; if (Array.isArray(H.of)) return { x: horns(body, H, r), held: true, text: H.text }; if (H.once) return { x: even(tail(note(body, r), 0.002, 0.05)), held: false, text: H.text }; if (H.raw) return { x: even(tail(take(H.of), 0.002, 0.03)), held: false, text: H.text };
   return { x: even(tail(held(note(body, r), HOLD, r), 0.003, 0.2)), held: true, text: H.text };
 }
 // ---- tunes: every note is one single chime of a real horn, bent to exactly the pitch the song has there ------------------------------------------------
 /** The notes that sound in each recording (Hz). Two or more: they are taken apart. */
-const CHIMES = { k5la: [321, 424, 522, 644], p5: [267, 314, 427, 519], m5: [285, 333, 388, 463], s3l: [262, 320, 525], s5t: [265, 324, 380, 455], pm920: [302, 422, 514], maxima: [354, 450], alfa: [401, 500], oldpair: [316, 379, 442], air: [314], fiesta: [492], ball: [790], whistle: [1568] };
+const CHIMES = { k5la: [321, 424, 522, 644], p5: [267, 314, 427, 519], m5: [285, 333, 388, 463], s3l: [262, 320, 525], s5t: [265, 324, 380, 455], pm920: [302, 422, 514], maxima: [354, 450], alfa: [401, 500], oldpair: [316, 379, 442], air: [314], fiesta: [492], longA: [330.5, 410], longB: [321, 409], modelt: [344, 387], horn416: [416], horn409: [409], ball: [790], whistle: [1568],
+  brassC4: [262.2, 278.2], brassE4: [322.3, 350.5], brassGs4: [425, 468], brassC5: [531, 590], brassE5: [662.8, 743.4], brassG5: [827.8, 905] }; // (synthesizers: the second is a tone of the machine's own beside the note, which has to go)
 function fft(re, im, back) {
   const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
   for (let len = 2; len <= n; len <<= 1) { const a = ((back ? 1 : -1) * TAU) / len, H = len >> 1, c = new Float64Array(H), s = new Float64Array(H); for (let k = 0; k < H; k++) { c[k] = Math.cos(a * k); s[k] = Math.sin(a * k); } for (let i = 0; i < n; i += len) for (let k = 0; k < H; k++) { const p = i + k, q = p + H, x = re[q] * c[k] - im[q] * s[k], y = re[q] * s[k] + im[q] * c[k]; re[q] = re[p] - x; im[q] = im[p] - y; re[p] += x; im[p] += y; } }
@@ -129,13 +142,13 @@ function chime(name, f0) {
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 /** What the notes are played on where the car's own horn is no recording of single chimes, and how high each car sings: the MIDI note its melody lies round. */
 const PLAYS = { hatchB: 'k5la', pickupA: 'k5la', stepvan: 'oldpair' }, HIGH = { hatchB: 77, hatchB2: 77, hatchA: 76, sedanE: 77, suvD: 91, suvB2: 79, minivan: 76, bus: 64, articR: 69, stepvan: 65 };
-export function tuneNotes(body) { const H = HORNS2[body], N0 = play(H.tune), mid = (Math.min(...N0.map((n) => n[2])) + Math.max(...N0.map((n) => n[2]))) / 2; return play(H.tune, Math.round(((HIGH[body] ?? 71) - mid) / 12)); }
-export function tuneText(body) { const H = HORNS2[body]; return { bach: 'Bach’s Toccata in D minor', widor: 'Widor’s Toccata', saucer: 'a flying saucer' }[H.on] ?? `${TUNES[H.tune].text}${H.on === 'whistle' ? ', whistled' : ''}`; }
+export function tuneNotes(body) { const H = HORNS2[body], N0 = play(H.tune), mid = (Math.min(...N0.map((n) => n[2])) + Math.max(...N0.map((n) => n[2]))) / 2; const up = H.up ?? 0; return play(H.tune, Math.round(((HIGH[body] ?? 71) - mid - up) / 12)).map(([t, d, m, low]) => [t, d, m + up, low.map((v) => v + up)]); } // (up: semitones, so that no two cars play in the same key)
+export function tuneText(body) { const H = HORNS2[body]; return { bach: 'Bach’s Toccata in D minor', widor: 'Widor’s Toccata', saucer: 'a flying saucer', dawn: 'Also sprach Zarathustra, the sunrise, on synthesizers' }[H.on] ?? `${TUNES[H.tune].text}${H.on === 'whistle' ? ', whistled' : ''}`; }
 export function tuneOf(body) {
-  const H = HORNS2[body], r = rng(seedOf(body) + 1); if (H.on === 'widor') return { x: widor(rng(seedOf(body))), clean: true, text: 'Widor’s Toccata, on a church organ' };
+  const H = HORNS2[body], r = rng(seedOf(body) + 1); if (H.on === 'dawn') return { x: synthTune(KIT, r), clean: true, text: tuneText(body) }; if (H.on === 'widor') return { x: widor(rng(seedOf(body))), clean: true, text: 'Widor’s Toccata, on a church organ' };
   if (H.on === 'bach') { const x = take(H.on), p = peakOf(x); return { x: tail(shape(x, () => 0.9 / p), 0.012, H.on === 'bach' ? 0.5 : 1.1), clean: true, text: H.on === 'bach' ? 'Bach’s Toccata in D minor, on a church organ' : 'Widor’s Toccata, on a church organ' }; }
   if (H.on === 'saucer') { const a = take('saucer'), b = bend(a, 0.93), y = buf(20.5), F = 2.2 * SR, at = a.length - F; for (let i = 0; i < y.length; i++) { const u = Math.min(1, Math.max(0, (i - at) / F)); y[i] = (a[i] ?? 0) * Math.cos((u * Math.PI) / 2) + (i > at ? (b[i - at] ?? 0) : 0) * Math.sin((u * Math.PI) / 2); } return { x: even(tail(y, 0.05, 1.6)), text: 'a flying saucer' }; }
-  const from = H.on ?? PLAYS[body] ?? H.of, all = CHIMES[from], N = tuneNotes(body), end = N.at(-1)[0] + N.at(-1)[1], y = buf(end + (H.canon ? (8 * 60) / TUNES[H.tune].bpm : 0) + 0.6), made = new Map();
+  const from = H.on ?? PLAYS[body] ?? [H.of].flat()[0], all = CHIMES[from], N = tuneNotes(body), end = N.at(-1)[0] + N.at(-1)[1], y = buf(end + (H.canon ? (8 * 60) / TUNES[H.tune].bpm : 0) + 0.6), made = new Map();
   const at = (m) => { if (!made.has(m)) { const f = hz(m), near = all.reduce((a, b) => (Math.abs(Math.log(b / f)) < Math.abs(Math.log(a / f)) ? b : a)), c = chime(from, near), x = bend(c.x, f / c.f), [a, b] = steady(x); made.set(m, hold(x, 4.4, r, a, b)); } return made.get(m); };
   const one = (when, len, m, g) => add(y, tail(at(m).slice(0, Math.round(len * SR)), 0.006, Math.min(0.05, len * 0.3)), when, g);
   const sing = (when, chords) => { for (const [t, d, m, low] of N) { const len = Math.max(0.075, d * 0.94); one(when + t, len, m, 1); if (chords) low.forEach((v, i) => one(when + t + 0.002 + r() * 0.005, len, v, i ? 0.34 : 0.4)); } };

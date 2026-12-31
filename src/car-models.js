@@ -48,6 +48,7 @@ export const MODELS = {
   stepvan: { maker: P, name: 'Waddle', horn: 'duck', pace: 0.7, line: 'Every parcel arrives slightly seasick.', word: 0.1 },
   minibus: { maker: P, name: 'Mufflet', horn: 'bulb', pace: 0.75, line: 'Sit down, please.', word: 0.09 },
   wagonO: { maker: S, name: 'Dirgel', horn: 'ship', pace: 0.9, line: 'Every arrival is an event.', likes: { [BLACK]: 60, [NAVY]: 3, [MAROON]: 6 }, rails: 0, plain: true }, // (its horn is a church organ; it looks like an old car: owner, 31 December 2026)
+  hatchF: { maker: P, name: 'Yesterling', horn: 'wah', pace: 1.25, line: 'It left tomorrow.', likes: { [GREY]: 400 }, rails: 0, plain: true }, // (a car from the future as people once drew it; its horn and tune are synthesizers: owner, 31 December 2026)
 };
 /** The front half of the long shuttle belongs to its rear half. */
 const SAME = { articF: 'articR' };
@@ -68,6 +69,12 @@ VARIANTS.wagonO = { of: 'wagon', share: 0.14, hei: 1.64, old: true, r: 0.36, tw:
   plan: [[-2.25, 0.74], [-1.8, 0.83], [-1.2, 0.88], [-0.4, 0.89], [0.5, 0.87], [0.9, 0.76], [1.5, 0.56], [2.25, 0.36]], crown: [[-9, 0.05], [0, 0.03], [1, 0.07], [2.25, 0.1]], bow: [0.05, 0.12], cor: [[0.55, 0.12], [0.62, 0.26]],
   gh: { ws: [0.86, 0.56], rg: [-1.96, -1.26], w: [0.775, 0.6], roof: [[-1.7, 1.38], [-1.35, 1.52], [-0.9, 1.61], [-0.3, 1.64], [0.3, 1.63], [0.7, 1.575]], bow: [0.06, 0.16], rr: 0.1 },
   dlo: { posts: [[-0.3, 0.1], [-1.0, 0.09]], rear: 0.42, top: 0.12 }, doors: [0.66, -0.3, -1.06], lampF: [[0.46, 0.76], [0.66, 0.76], [0.66, 0.96], [0.46, 0.96]], lampR: [[0.67, 0.61], [0.77, 0.61], [0.77, 0.71], [0.67, 0.71]] };
+// a wedge from the future as people once drew it: low, flat faces, doors that open upward; its louvres, lights and jets: src/vehicle-wedge.js
+VARIANTS.hatchF = { of: 'hatchA', share: 0.05, hei: 1.265, wedge: true, floor: 0.03, r: 0.32, tw: 0.24, axF: 1.32, axR: -1.28, gc: 0.175, sill: 0.1, clad: 0, spoiler: 0, exhaust: false, rack: false, grille: 'bar', slats: [0.1, 0], drl: 'none', rim: [6], plateF: 0.33, plateR: 0.46, rr: 0.03, trunk: 0, seats: 1,
+  top: [[-2.15, 0.86], [-1.6, 0.9], [-0.9, 0.88], [0, 0.835], [0.9, 0.8], [1.4, 0.75], [1.8, 0.665], [2.15, 0.575]], nose: [[0.15, 0.1], [0.28, 0.02], [0.4, 0], [0.52, 0.03], [0.62, 0.1]], tail: [[0.2, 0.12], [0.36, 0], [0.62, 0], [0.88, 0.05]],
+  side: [[0, 0.07], [0.16, 0.02], [0.44, 0], [0.5, 0.012], [0.8, 0.03], [1, 0.05]], plan: [[-2.15, 0.94], [-1.4, 0.995], [0, 1], [1.4, 0.985], [2.15, 0.9]], crown: [[-9, 0.012], [0, 0.012], [9, 0.015]], bow: [0.09, 0.03], cor: [[0.8, 0.13], [0.86, 0.09]],
+  gh: { ws: [1.12, 0.14], rg: [-1.8, -0.72], w: [0.835, 0.575], roof: [[-0.95, 1.2], [-0.6, 1.25], [-0.2, 1.265], [0.1, 1.255], [0.3, 1.215]], bow: [0.1, 0.04], rr: 0.035 },
+  dlo: { posts: [[-0.62, 0.12]], rear: 0.5 }, doors: [0.8, -0.56], lampF: [[0.42, 0.455], [0.86, 0.46], [0.87, 0.54], [0.42, 0.535]], lampR: [[0.34, 0.6], [0.84, 0.6], [0.85, 0.74], [0.34, 0.74]] };
 /** What a model changes of its own body (no other shares it): the lamps' look by day. */
 export const SHAPE = {
   wagon: { drl: 'bars' }, pickupB: { drl: 'bars' }, sedanB: { drl: 'bars' },

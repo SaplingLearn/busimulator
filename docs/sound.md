@@ -265,6 +265,10 @@ Cut by `tools/sound/takes.mjs` into `tools/sound/takes/`, then bent, joined and 
 | fiesta | [Car horn (Ford Fiesta)](https://freesound.org/s/732545/) | Jokerman83 | CC0 |
 | alfa | [Honking car horn](https://freesound.org/s/457425/) | boedie | CC0 |
 | ford57 | [1957 Ford with horn](https://freesound.org/s/437991/) | craigsmith | CC0 |
+| longA, longB | [Long old car horns](https://freesound.org/s/479996/) | craigsmith | CC0 |
+| modelt | [Model T](https://freesound.org/s/438013/) | craigsmith | CC0 |
+| horn416 | [Car horn long](https://freesound.org/s/164627/) | deleted_user_2104797 | CC0 |
+| horn409 | [Car horn beeps](https://freesound.org/s/254678/) | hsaunier10 | CC0 |
 | oldpair | [Assorted car horns](https://freesound.org/s/438617/) | craigsmith | CC0 |
 | air | [Air horn close and loud](https://freesound.org/s/174819/) | goose278 | CC0 |
 | ball | [Vintage bicycle horn](https://freesound.org/s/468441/) | Breviceps | CC0 |
@@ -288,17 +292,7 @@ Cut by `tools/sound/takes.mjs` into `tools/sound/takes/`, then bent, joined and 
 | starttruck | [Truck, Mack diesel semi engine, start](https://freesound.org/s/453630/) | kyles | CC0 |
 | saucer | [UFO flying](https://freesound.org/s/865652/) | IENBA | CC0 |
 | whistle | [Small ocarina, G5 (sounds an octave higher)](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
-| moog | [Moog Matriarch heavy bass, single note](https://freesound.org/s/591493/) | AmaZeuSamples | CC0 |
-| brassD2, brassA2, brassD3, brassF3, brassC4, brassE4 | [Detuned Brass Stereo C1-C5](https://freesound.org/s/616540/) | Vanyamba | CC0 |
-| bach | [J. S. Bach, Toccata and Fugue in D minor, church of Albshausen](https://commons.wikimedia.org/wiki/File:Bach,_Toccata_und_Fuge_d-moll_BWV_565,_Norbert_Schenk.mp3) | Norbert Schenk | CC BY 4.0 |
+| brassC4, brassE4, brassGs4, brassC5, brassE5, brassG5 | [Detuned Brass Stereo C1-C5](https://freesound.org/s/616540/) | Vanyamba | CC0 |
+| deepC2 | [Cinematic Brass Waveform Stereo C2](https://freesound.org/s/653549/) | Vanyamba | CC0 |
+| bach, bachbuild, bachchord | [J. S. Bach, Toccata and Fugue in D minor, church of Albshausen](https://commons.wikimedia.org/wiki/File:Bach,_Toccata_und_Fuge_d-moll_BWV_565,_Norbert_Schenk.mp3) | Norbert Schenk | CC BY 4.0 |
 | widoropen, widor, widorchord | [C.-M. Widor, Toccata of the fifth organ symphony, church of Steindorf](https://commons.wikimedia.org/wiki/File:Widor,_Orgelsinfonie_Nr._5_f-moll,_Toccata,_Norbert_Schenk.mp3) | Norbert Schenk | CC BY 4.0 |
-| pipePDs1 | [Pipe organ, loud, pedal D#2](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
-| pipePA1 | [Pipe organ, loud, pedal A2](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
-| pipeDs2 | [Pipe organ, loud, D#3](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
-| pipeA2 | [Pipe organ, loud, A3](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
-| pipeDs3 | [Pipe organ, loud, D#4](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
-| pipeFs3 | [Pipe organ, loud, F#4](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
-| pipeA3 | [Pipe organ, loud, A4](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
-| pipeDs4 | [Pipe organ, loud, D#5](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
-| pipeFs4 | [Pipe organ, loud, F#5](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
-| pipeA4 | [Pipe organ, loud, A5](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
