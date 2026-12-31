@@ -141,7 +141,7 @@ const front = () => { player.teleport(bx - Math.sin(bh) * 6, bz - Math.cos(bh) *
 }
 { // through his own eyes
   front(); player.firstPerson = true; run(0.3); digit(6); run(3); const c = ctx.camera, s = G.chair, up = () => c.position.y - P.y, yaw = player.yaw; assert.ok(s && player.seesOut); assert.ok(Math.abs(wrap(player.cameraYaw - s.h)) < 0.15, 'he looks away from the bench'); const k = char().object.scale.x; assert.ok(up() > 0.98 * k && up() < 1.35 * k, `eyes ${up().toFixed(2)} m over the ground`); const back = (c.position.x - s.sx) * Math.sin(s.h) + (c.position.z - s.sz) * Math.cos(s.h); assert.ok(back > -0.35 && back < 0.35);
-  player.turn(1.2, 0); run(0.5); assert.equal(player.yaw, yaw, 'the body stays'); player.turn(9, 0); run(0.5); assert.ok(Math.abs(wrap(player.cameraYaw - yaw)) < 2.35, 'and he cannot look through his own back'); w.press('KeyW'); run(1.5); w.releaseAll(); assert.equal(G.now, 0); assert.ok(up() > 1.45 * k); player.firstPerson = false; run(0.3); tell('through his own eyes: from where who sits looks out');
+  player.turn(1.2, 0); run(0.5); assert.equal(player.yaw, yaw, 'the body stays'); player.turn(9, 0); run(0.5); assert.ok(Math.abs(wrap(player.cameraYaw - yaw)) < 1.65, 'and he cannot look through his own back'); player.firstPerson = false; player.turn(wrap(yaw + 3 - player.view.yaw), 0); run(0.3); player.firstPerson = true; run(0.3); assert.ok(Math.abs(wrap(player.cameraYaw - yaw)) < 0.1, 'V while he sits: he looks ahead'); w.press('KeyW'); run(1.5); w.releaseAll(); assert.equal(G.now, 0); assert.ok(up() > 1.45 * k); player.firstPerson = false; run(0.3); tell('through his own eyes: from where who sits looks out');
 }
 
 // ---- others

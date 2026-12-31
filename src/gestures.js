@@ -141,6 +141,8 @@ export function createGestures(ctx, { systems = {}, ready = () => true, up = () 
     get now() { return now; }, get can() { return can(); }, get walks() { return P().pushing; }, get back() { return back; }, sit,
     get chair() { const p = P(); return chair && p.character?.poseName === 'cross' && there(p) ? chair : null; },
     start: (id) => ready() && start(id), stop, sits: () => seat(P()), owns: (pose) => GESTURES.some((g) => g.pose === pose),
+    /** Along the row, and the one marked there begins (src/gamepad.js). */
+    mark(by) { if (ready() && can()) row?.mark(by); }, take: () => ready() && !!row?.take(),
     update(dt) {
       row?.update(dt, api); sit.update(dt);
       if (!now) return;

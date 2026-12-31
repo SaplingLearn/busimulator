@@ -108,7 +108,7 @@ const EYES_NEAR = 0.12, EYES_NEAR_IN = 0.05, FAR_NEAR = 0.3; // m, the near plan
 const EYES_WALL = 0.16;            // m kept between the eyes and a wall
 const EYES_BOB = 0.22;             // so much of the head's own up and down is left while he walks
 const EYES_WAIT = 1, EYES_BACK = 3.2; // s after he last looked round on the bike or at the wheel; 1/s the view goes back to the front
-const EYES_TURN = 2.3;             // rad: so far round he looks at the wheel
+const EYES_TURN = 2.3, EYES_SEAT = 1.6; // rad: so far round he looks at the wheel; on a bench (farther round is his own pack)
 const EYES_BOW = 0.13;             // m: who looks down at himself bends his neck, the eyes go forward (else one looks into his collar)
 const EYES_LEAN = 0.35;            // of a bike's lean, the picture's
 const EYES_FALL = { rate: 16, up: 9, low: 0.24, aside: 0.55, tilt: 0.42, nod: 0.34 }; // he falls over: 1/s the eyes follow the head down, and come up again; m over the ground at least; so much of its way to the side; rad the picture tilts and nods when he lies
@@ -248,7 +248,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   const keys = new Set();
   let dragging = false;
   const held = (codes) => codes.some((c) => keys.has(c));
-  const stick = { on: false, x: 0, y: 0, run: false }; // a thumb instead of the keys (src/touch.js): x right, y ahead, together at most 1
+  const stick = { on: false, x: 0, y: 0, run: false, two: false }; // a thumb instead of the keys (src/touch.js): x right, y ahead, together at most 1; two: gas and brake have triggers of their own (src/gamepad.js)
   const sideways = () => (stick.on ? stick.x : (held(KEY_RIGHT) ? 1 : 0) - (held(KEY_LEFT) ? 1 : 0)), forth = () => (stick.on ? stick.y : (held(KEY_FORWARD) ? 1 : 0) - (held(KEY_BACK) ? 1 : 0));
   const quick = () => (stick.on ? stick.run : held(KEY_RUN));
   const isLocked = () => doc.pointerLockElement === domElement;
@@ -586,14 +586,14 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   const paceAt = (k) => paceOf(BIKE_KINDS[bikes.crowd.getKind?.(k)]);
   let settleK = -1, settleT = 0, settleSteer0 = 0, settleLean = BIKE_STAND_LEAN; // (it may lie on its side: dropped())
   const hintEl = doc.getElementById?.('hint') ?? null, hintText = hintEl?.firstElementChild ?? hintEl;
-  let hintShown = '';
+  let hintShown = '', inWords = null; // inWords: the same line in other words (src/gamepad.js)
   const bodyScale = () => (character ? character.height / REFERENCE_HEIGHT : 1);
   const ease = (u) => u * u * (3 - 2 * u);
   function setHint(text) {
     if (text === hintShown) return;
     hintShown = text; if (!hintEl) return;
     hintEl.hidden = !text;
-    if (text) hintText.textContent = text;
+    if (text) hintText.textContent = inWords ? inWords(text) : text;
   }
 
   /** The parked bike within reach, or -1. */
@@ -876,7 +876,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   let eyes = false, eyesOn = false, steady = 1, tilt = 0; const eye = new THREE.Vector3(), eyeRoot = new THREE.Quaternion(), eyeLook = new THREE.Quaternion(), eyeTurn = new THREE.Euler(0, 0, 0, 'YXZ');
   const own = () => eyes && !posed, pitched = (v) => (own() ? clamp(v, -EYES_PITCH, EYES_PITCH) : clamp(v, CAM_MIN_PITCH, CAM_MAX_PITCH));
   function setEyes(on) {
-    if (!!on === eyes) return; const was = own(); eyes = !!on; if (own() !== was) lookPitch = pitched(lookPitch + (was ? CAM_PITCH : -CAM_PITCH));
+    if (!!on === eyes) return; const was = own(); eyes = !!on; if (eyes && settled) lookYaw = yaw; if (own() !== was) lookPitch = pitched(lookPitch + (was ? CAM_PITCH : -CAM_PITCH));
     try { storage?.setItem(EYES_STORAGE_KEY, eyes ? '1' : '0'); } catch { /* private window */ }
   }
   /** What the lens is like: only sent when it changes. */
@@ -887,7 +887,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   const drop = new THREE.Vector3(); // the eyes of somebody who falls over, from where they usually are
   function eyeCamera(dt, snap) {
     const wheel = car?.on && !car.afoot, seat = wheel || fly || ride >= RIDE_MOUNT || (character && character.poseName !== 'auto'), k = snap ? 1 : damp(CAM_LOOK_RATE, dt), h = bodyScale();
-    if (wheel || settled) lookYaw = yaw + clamp(wrapAngle(lookYaw - yaw), -EYES_TURN, EYES_TURN);
+    if (wheel || settled) { const most = settled ? EYES_SEAT : EYES_TURN; lookYaw = yaw + clamp(wrapAngle(lookYaw - yaw), -most, most); }
     camYaw += wrapAngle(lookYaw - camYaw) * k; camPitch += (lookPitch - camPitch) * k; gliding = 0; duck = 0; turning = 0;
     // where they are: in the pose he has; on foot over his feet, at an even height, whichever way the body leans
     if (character) character.eyeAt(eye).applyQuaternion(eyeRoot.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw)); else eye.set(0, EYE_HEIGHT * h, 0);
@@ -1133,9 +1133,11 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     release: releaseAll, lock: requestLock,
     // Fingers (src/touch.js). steer({ x, y, run }): where the thumb pushes, null: it is gone; put down it gets up who has fallen, as a key does. turn(): the view, in radians, times the look
     // speed of the settings; by itself: it follows him, nobody has looked. hold(): a key of the air that is a button there.
-    steer(to) { if (to && !stick.on && fall?.on) fall.key(); stick.on = !!to; if (to) { stick.x = to.x; stick.y = to.y; stick.run = !!to.run; } },
+    steer(to) { if (to && !stick.on && fall?.on) fall.key(); stick.on = !!to; if (to) { stick.x = to.x; stick.y = to.y; stick.run = !!to.run; stick.two = !!to.two; } },
     turn(by, up, itself = false) { if (itself && indoors?.face !== undefined) return; const k = itself ? 1 : lookSpeed; lookYaw += by * k; lookPitch = pitched(lookPitch + up * k); if (!itself) lookIdle = 0; },
     zoomBy(f) { zoom = clamp(zoom * f, CAM_MIN_DISTANCE, CAM_MAX_DISTANCE); },
+    /** Whoever plays with other keys: what the line at the foot of the screen says for them; null: as it is. `hint` stays as it is. */
+    hintWords(fn) { inWords = fn; const t = hintShown; hintShown = ''; setHint(t); },
     hold(code, down) { if (down) keys.add(code); else keys.delete(code); },
     /** The line at the foot of the screen, '' for none. */
     get hint() { return hintShown; },

@@ -60,6 +60,26 @@ While it is there `body` has the class `touch`.
 - Right below is for buttons, left below for the stick: nothing else goes there under `body.touch`. Nothing one taps is smaller than 44 px.
 - Keys drawn in a `kbd` are left out there. A text with two versions: `data-mouse` and `data-fingers` in `play.html`.
 
+## A gamepad
+
+`src/gamepad.js`, made beside the touch layer. Nothing is asked before the browser reports a pad (at the first press of a button), then once a picture. Only pads with the mapping "standard".
+
+- It is not a second way to play: the sticks go the way a thumb goes (`player.steer`, `turn`, `zoomBy`, `hold`), a button is the key that does the same. **What offers itself with E works by itself.**
+
+| | In the game | Over a page |
+|---|---|---|
+| Left stick; pushed in | walk, ride, steer; run | from thing to thing, as the arrow keys; on the map and in photo mode it moves the picture |
+| Right stick; pushed in | look; through your own eyes | photo mode: turns the lens |
+| Triggers | gas and brake (car, bike), up and down (air), run (on foot) | |
+| Lowest, right, left, upper button (A B X Y) | E; F; R, at the wheel Space; M | Enter; Esc; photo mode: X hides the buttons |
+| Cross | left, right: along the gestures, A takes one; up, down: floors in a lift | the arrow keys |
+| Shoulders; the two in the middle | farther, closer; progress, menu | map, photo mode: farther, closer |
+
+- What a browser does by itself for a real key and not for one made here (press the button in focus, move a slider, choose the next word) is done in `native()`. A page that takes its keys with `preventDefault` is left alone.
+- On the map a ring marks the middle of the picture: A takes what lies there, or nearest to it (`overview.pick`), then goes along the card.
+- `body.pad`: it is in hand just now; the line at the foot names its buttons then (`padHint`, `player.hintWords`), the first steps too. A key, a click, a finger: gone, until the pad is used again. `body.has-pad`: one is connected; its lines in Controls show. Element with `data-pad="a"`: gets the name of that button.
+- Pulled out, another window, a page that opens: everything held is let go of. `node tools/test_gamepad.mjs`
+
 ## Gestures
 
 `src/gestures.js` (what the player does), `src/wave-back.js` (who answers), `src/gesture-row.js` and `.css` (what is shown). Keys 1 to 6: wave, clap, cheer, point, look at the phone, sit down on the

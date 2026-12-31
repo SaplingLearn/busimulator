@@ -38,6 +38,8 @@ export const LINES = {
   next: { id: 'next', text: '', aim: true },
   today: { id: 'today', text: 'Three new things today {B}' }, todayThumb: { id: 'today', text: 'Three new things today: Menu, Progress' },
 };
+/** The same for who holds a gamepad (src/gamepad.js), by the line's id. */
+export const PAD_LINES = { walk: 'Left stick to walk', look: 'Right stick to look around', run: 'Push the left stick in to run', today: 'Three new things today: Menu, Progress' };
 export const HAND = 'Somebody there could use a hand';
 
 // ---- which line ------------------------------------------------------------------------------------------------------------------
@@ -131,7 +133,7 @@ export function createFirstSteps({ ctx, systems = {}, today = null, touch = null
   function draw(to, p) {
     if (to !== line) { line = to; if (to) { if (!el) build(); el.dataset.step = to.id; arrow.hidden = far.hidden = !to.aim; metres = -1; turn = 999; text = ''; } if (el) el.hidden = !to; }
     if (!to) return;
-    const said = to === LINES.next ? thing?.text ?? '' : to.text; if (said !== text) { text = said; words.replaceChildren(...said.split(/\{(\w+)\}/).map((s, i) => { if (!(i % 2)) return s; const k = doc.createElement('kbd'); k.textContent = s; return k; }).filter(Boolean)); }
+    const said = to === LINES.next ? thing?.text ?? '' : (doc.body?.classList?.contains?.('pad') && PAD_LINES[to.id]) || to.text; if (said !== text) { text = said; words.replaceChildren(...said.split(/\{(\w+)\}/).map((s, i) => { if (!(i % 2)) return s; const k = doc.createElement('kbd'); k.textContent = s; return k; }).filter(Boolean)); }
     if (did !== steps.did) { did = steps.did; el.classList.toggle('did', did); }
     if (up !== !!hint) { up = !!hint; el.classList.toggle('up', up); }
     if (!to.aim) return; const at = to === LINES.next ? thing : bike; if (!at) return;

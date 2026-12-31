@@ -325,6 +325,7 @@ export function createOverview({ ctx, systems, passport, events, errands, ready 
 
   return {
     update, aim, light: box, air, open: show, close, select, unselect, go, showWay, hover, zoomBy,
+    /** The house there in the picture is chosen, as with a click; false: there is none (src/gamepad.js). */ pick(x, y) { if (!open || t < 1) return false; sight(x, y); const it = P.pick(camera.position.x, camera.position.y, camera.position.z, ray.x, ray.y, ray.z); if (it) select(it, true); return !!it; },
     get isOpen() { return open; }, get flight() { return t; }, get places() { return P; }, get way() { return way; }, get view() { return at; }, get target() { return to; }, get chosen() { return chosen; },
     stats: () => (t > 0 ? `from above: ${camera.position.y.toFixed(0)} m up, ${list.length} signs` : ''),
   };
