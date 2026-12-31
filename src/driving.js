@@ -337,7 +337,7 @@ export function createDriving(ctx, { traffic, people = null }) {
       let go = wp.fast * fast * dt; const x0 = P.pos.x, z0 = P.pos.z;
       while (go > 1e-6 && wp.i < wp.n) {
         const dx = wp.x[wp.i] - P.pos.x, dz = wp.z[wp.i] - P.pos.z, d = Math.sqrt(dx * dx + dz * dz); if (d < 1e-3) { wp.i++; continue; } const q = Math.min(go, d), x = P.pos.x + dx / d * q, z = P.pos.z + dz / d * q;
-        if (!free(x + dx / d * 0.1, z + dz / d * 0.1, P.pos.x, P.pos.z) && !(wp.i === wp.n - 1 && d < 0.4)) { waited += dt; go = 0; break; } // somebody came into the way: a moment, then he is in
+        if (O().blocked(x + dx / d * 0.1, z + dz / d * 0.1, 0.2, KIND.player, P.pos.y) >= 0 && O().blocked(P.pos.x, P.pos.z, 0.2, KIND.player, P.pos.y) < 0) { waited += dt; go = 0; break; } // somebody came into the way: a moment, then he is in
         P.pos.x = x; P.pos.z = z; go -= q; P.yaw = P.yaw + wrap(Math.atan2(-dx, -dz) - P.yaw) * damp(16, dt);
       }
       P.pos.y += (ground(P.pos.x, P.pos.z, P.pos.y) - P.pos.y) * damp(14, dt); P.vel.set((P.pos.x - x0) / dt, (P.pos.z - z0) / dt); const v = Math.sqrt(P.vel.x ** 2 + P.vel.y ** 2); if (v > DRIVE.jog) P.vel.multiplyScalar(DRIVE.jog / v);
