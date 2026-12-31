@@ -7,7 +7,7 @@
 // detail distance) and FAR. Two neighbouring levels are both drawn over a short stretch, each
 // leaving out the pixels the other keeps (a dither), so that nobody sees one replace the other.
 //
-//   BODIES                    every body: { name, type (traffic-sim TYPES), share, len, wid, hei, rims, axles, ... }
+//   BODIES                    every body: { name, type (traffic-sim TYPES), share, len, wid, hei, axles, ... }
 //   pickBody(type, id)        a stable body for a type and an id;  vehicleBits(body, id): its extras
 //   createVehicles(shapes)  { group, begin(), put(...), end(), ... }: the meshes and their per-frame lists
 //     vehicles-batch   BatchedMesh, one multi-draw call: close and middle bodies, close wheels, what some carry (src/car-extras.js)
@@ -21,10 +21,11 @@
 // The shading is in src/vehicle-paint.js. Per vertex: position, normal (int16), aCol (square root of the colour, ambient
 // occlusion; some classes keep other numbers there), aMat (surface class CLS, paint code + 4 x panel, lamp code LAMP +
 // 16 x PARTS, variant bits VAR). Per vehicle four texels:
-//   paint rgb, lights (LIGHT bits) | band rgb, bits (VAR, from 256 on LOOK) | fade, wheel pattern + 16 metallic + 128 x plate, roll, seed |
+//   paint rgb, lights (LIGHT bits) | band rgb, bits (VAR, from 256 on LOOK) | fade, 16 metallic (64, 96: a close wheel, right or left) + 128 x plate, roll, seed |
 //   where the street lamps about it pull from (world), how strongly
 // fade: 1 whole; 0..1 only the pixels whose dither is below it; -1..0 only those above; 2 shadow only.
 import * as THREE from 'three';
+import { LOOKS as WHEEL_LOOKS, TYRES, wheelFaces, wheelOf } from './car-wheels.js';
 import { FacedBatch } from './faced-batch.js';
 import { groupsOf, orderTriangles, packFacing } from './facing.js';
 import { TYPES, ARTIC, BUS } from './traffic-sim.js';
@@ -36,17 +37,18 @@ import { send } from './send.js';
 import { VARIANTS, SHAPE, variantOf, lookOf, markOf, plateOf, colourOf, mixColours, setBodies, railsOf, blackOf } from './car-models.js';
 import { badge, badgeSheet } from './car-badges.js';
 import { EXTRAS, extraOf, anchorsOf } from './car-extras.js';
+import { tilted } from './vehicle-tilt.js';
 
 export { VAR, plateOf, WHEEL_TILT };
 /** How far the driver turns the steering wheel for so much of the front wheels, rad: much for little, or one would not see it at speed; the hands never cross. */
 export const wheelTurn = (steer) => Math.sign(steer) * 1.5 * (Math.abs(steer) / 0.75) ** 0.65;
 export const LIGHT = { on: 1, brake: 2, left: 4, right: 8, cabin: 16, reverse: 32, drl: 64, mine: 128 }; // mine: the player's, its steering wheel turns (uWheel)
 
-const carBody = (name, s) => ({ name, type: s.type, share: s.share, len: s.len, wid: s.wid, hei: s.hei, rims: s.rim ?? [0, 1, 2, 3], paints: null, build: (L) => badge(car(s, L), name, L) });
+const carBody = (name, s) => ({ name, type: s.type, share: s.share, len: s.len, wid: s.wid, hei: s.hei, paints: null, build: (L) => badge(car(s, L), name, L) });
 export const BODIES = [
-  ...Object.entries(CARS).map(([name, s]) => carBody(name, { ...s, ...SHAPE[name] })),
-  ...Object.entries(BIG).map(([name, s]) => ({ name, rims: null, paints: s.paints?.map((h) => new THREE.Color(h)) ?? null, ...s, paints0: s.paints, build: (L) => badge(s.build(L), name, L) })),
-  ...Object.entries(VARIANTS).map(([name, { of, share, ...own }]) => carBody(name, { ...CARS[of], ...own, share: share * 0 })), // (their share is of body `of`)
+  ...Object.entries(CARS).map(([name, s]) => carBody(name, { ...s, ...SHAPE[name], ...TYRES[name] })),
+  ...Object.entries(BIG).map(([name, s]) => ({ name, paints: s.paints?.map((h) => new THREE.Color(h)) ?? null, ...s, paints0: s.paints, build: (L) => badge(s.build(L), name, L) })),
+  ...Object.entries(VARIANTS).map(([name, { of, share, ...own }]) => carBody(name, { ...CARS[of], ...own, ...TYRES[name], share: share * 0 })), // (their share is of body `of`)
 ];
 setBodies(BODIES.map((b) => b.name));
 for (const b of BODIES) if (b.paints0) b.paints = b.paints0.map((h) => new THREE.Color(h));
@@ -89,53 +91,14 @@ export function vehicleBits(body, id, parked) {
 }
 
 // ---- wheels --------------------------------------------------------------------------------------
-const M = MATS, RIMS = 9;
-/** A close wheel: hub at the origin, axle along x, outside toward +x; radius 1/3 m, scaled when placed. */
-function buildWheel(p, w = 0.225, R = 0.335) {
-  const truck = p >= 7, rr = R * (truck ? 0.6 : 0.69), x = w / 2, N = 26, f = [];
-  // tyre: bead, bulging wall, shoulder, tread (its blocks and the ribs of the wall: src/vehicle-paint.js)
-  f.push(...lathe([[rr, x - 0.012], [rr + 0.012, x + 0.002, true], [lerpN(rr, R, 0.5), x + 0.008, true], [R - 0.013, x - 0.006, true], [R, x - 0.032], [R, -x + 0.032], [R - 0.016, -x]], 0, 0, N, M.tyre));
-  const face = p === 4 || p === 2 ? M.gloss : p === 5 ? M.steel : p === 7 ? { ...M.steel, c: [0.09, 0.09, 0.095] } : M.satin, deep = truck ? 0.05 : 0.075;
-  // rim: lip, barrel, disc and drum behind
-  f.push(...lathe([[rr - 0.016, x - 0.008], [rr + 0.002, x - 0.006], [rr + 0.002, x - 0.014]], 0, 0, N, p === 2 ? M.satin : face));
-  f.push(...grid([0, 1].map((k) => Array.from({ length: N + 1 }, (_, i) => { const a = (i / N) * 2 * Math.PI; return [x - 0.008 - k * (deep + 0.05), (rr - 0.016 - k * 0.012) * Math.sin(a), (rr - 0.016 - k * 0.012) * Math.cos(a)]; })), M.steel, (a) => [0, -a[1], -a[2]]));
-  const disc = (r, xx, m) => flat(circle(0, 0, r, 20).map(([z, y]) => [xx, y, z]).reverse(), m, [1, 0, 0]);
-  if (p < 7) {
-    f.push(...disc(rr - 0.014, x - deep - 0.045, M.brakeDisc)); // brake disc and caliper: src/vehicle-paint.js
-    // the spokes, cast: a rounded back, waisted, flaring into the rim, dished toward the hub
-    const n = [5, 10, 5, 7, 5, 6, 6][p], half = [0.13, 0.055, 0.065, 0.09, 0.2, 0.13, 0.17][p], split = p === 2;
-    for (let k = 0; k < n; k++) for (const s of split ? [-1, 1] : [0]) {
-      const rows = [[0.17, 1.25, -0.036, 0], [0.5, 0.82, -0.03, 0.07], [0.8, p === 4 ? 1.5 : 0.92, -0.02, 0.12], [0.955, p === 4 ? 2.1 : 1.35, -0.013, 0.14]].map(([q, wide, dx, lean]) => {
-        const a = (k / n) * 2 * Math.PI, C = Math.cos(a), S = Math.sin(a), r = rr * q, h = rr * half * wide, mid = s * rr * (0.09 + lean);
-        return [[-1.2, -0.024], [-0.86, 0], [0, 0.005], [0.86, 0], [1.2, -0.024]].map(([t, up]) => [x + dx + up, r * S + (mid + t * h) * C, r * C - (mid + t * h) * S, 9, 9, C, -S, mid]);
-      });
-      f.push(...grid(rows, face, (a, b) => { const y = (a[1] + b[1]) / 2, z = (a[2] + b[2]) / 2, t = y * a[5] + z * a[6] - (a[7] + b[7]) / 2; return [0.012 + (a[0] + b[0]) / 2 - x + 0.036, t * a[5], t * a[6]]; }));
-    }
-    f.push(...lathe([[0, x - 0.02], [rr * 0.17, x - 0.022], [rr * 0.24, x - 0.036], [rr * 0.24, x - 0.07]], 0, 0, 14, face));
-    for (let k = 0; k < 5; k++) { const a = ((k + 0.5) / 5) * 2 * Math.PI; f.push(...lathe([[0, x - 0.026], [0.009, x - 0.026], [0.011, x - 0.045]], rr * 0.2 * Math.sin(a), rr * 0.2 * Math.cos(a), 5, M.steel)); }
-  } else {
-    // pressed steel: a dished disc with round holes, a cap or a ring of nuts
-    const m = p === 7 ? { ...M.steel, c: [0.09, 0.09, 0.095] } : { ...M.satin, c: [0.42, 0.42, 0.42] };
-    f.push(...lathe([[rr * 0.3, x - 0.03], [rr * 0.55, x - 0.035, true], [rr * 0.8, x - 0.07, true], [rr - 0.016, x - 0.045]], 0, 0, N, m));
-    for (let k = 0; k < 8; k++) { const a = (k / 8) * 2 * Math.PI, cy = rr * 0.68 * Math.sin(a), cz = rr * 0.68 * Math.cos(a); f.push(...flat(circle(cz, cy, rr * 0.095, 8).map(([z, y]) => [x - 0.034 - 0.03 * ((Math.hypot(y, z) / rr - 0.55) / 0.25) + 0.003, y, z]).reverse(), M.well)); }
-    f.push(...lathe([[0, x - 0.004], [rr * 0.2, x - 0.006], [rr * 0.27, x - 0.03], [rr * 0.32, x - 0.034]], 0, 0, 14, p === 7 ? M.steel : m));
-    for (let k = 0; k < (p === 7 ? 5 : 10); k++) { const a = (k / (p === 7 ? 5 : 10)) * 2 * Math.PI; f.push(...lathe([[0, x - 0.016], [0.012, x - 0.016], [0.013, x - 0.036]], rr * 0.42 * Math.sin(a), rr * 0.42 * Math.cos(a), 5, M.satin)); }
-  }
-  return f;
-}
-const lerpN = (a, b, t) => a + (b - a) * t;
+const M = MATS, LOOK_N = WHEEL_LOOKS.length; // the close ones, one look a model: src/car-wheels.js
 /** The wheels of a middle (or far) body: a tyre and a face whose spokes the shader paints. */
-function flatWheels(wheels, L) {
+function flatWheels(wheels, L, look) {
   const f = [], n = L === 1 ? 14 : 7;
   for (const w of wheels) for (const s of [1, -1]) {
-    const x = s * (w.x + w.w / 2 + (L === 1 ? -0.006 : 0.07)), ring = (r) => circle(0, 0, r, n, 0.2).map(([z, y]) => [x, w.r + y, -w.u + z]);
-    const tyre = L === 1 ? grid([0, 1].map((k) => Array.from({ length: n + 1 }, (_, i) => { const a = 0.2 + (i / n) * 2 * Math.PI; return [x - s * k * (w.w - 0.02), w.r + w.r * Math.sin(a), -w.u + w.r * Math.cos(a)]; })), M.rubberM, (a, b) => [0, (a[1] + b[1]) / 2 - w.r, (a[2] + b[2]) / 2 + w.u]) : [];
-    f.push(...tyre);
-    const order = (v) => (s > 0 ? v.reverse() : v);
-    if (L === 1) f.push(...flat(order(ring(w.r)), M.rubberM, [s, 0, 0]));
-    const q = 1.08, sq = L === 1 ? [[-q, -q], [q, -q], [q, q], [-q, q]] : ring(1).map((p) => [p[2] + w.u, p[1] - w.r]);
-    const r = L === 1 ? w.r * 0.7 : w.r;
-    f.push({ v: order(sq.map(([z, y]) => [x + s * (L === 1 ? 0.004 : 0), w.r + y * r, -w.u + z * r, s, 0, 0, 9, 9, z / 1.1, y / 1.1])), m: { ...M.tyre, cls: CLS.face, ao: L === 1 ? 0 : 1, disc: true } });
+    const x = s * (w.x + w.w / 2 + (L === 1 ? -0.006 : 0.07)), face = circle(0, 0, 1, n, 0.2).map(([z, y]) => [x, w.r + y * w.r, -w.u + z * w.r, s, 0, 0, 9, 9, z / 1.1, y / 1.1]);
+    if (L === 1) f.push(...grid([0, 1].map((k) => Array.from({ length: n + 1 }, (_, i) => { const a = 0.2 + (i / n) * 2 * Math.PI; return [x - s * k * (w.w - 0.02), w.r + w.r * Math.sin(a), -w.u + w.r * Math.cos(a)]; })), M.rubberM, (a, b) => [0, (a[1] + b[1]) / 2 - w.r, (a[2] + b[2]) / 2 + w.u]));
+    f.push({ v: s > 0 ? face.reverse() : face, m: { ...M.tyre, cls: CLS.face, paint: 1, ao: 1, disc: true, look } }); // (paint: some rims have the car's colour)
   }
   return f;
 }
@@ -209,7 +172,7 @@ export function pack(faces) {
   const pos = [], nor = [], col = [], mat = [], idx = [], seen = new Map(), I = (x) => Math.round(Math.max(-1, Math.min(1, x)) * 32767), B = (x) => Math.round(Math.max(0, Math.min(1, x)) * 255);
   for (const f of faces) {
     const m = f.m, c = m.c.map((x) => B(Math.sqrt(x))), ao = B(m.ao), id = f.v.map((v) => {
-      const cc = m.disc || m.seam ? [B(v[8] * 0.5 + 0.5), m.disc ? B(v[9] * 0.5 + 0.5) : B(m.grey), m.disc ? 0 : B(m.shine)] : m.patch ? [B(v[8]), B(v[9]), B(m.kind)] : m.asIs ? m.asIs.map(B) : c;
+      const cc = m.disc || m.seam ? [B(v[8] * 0.5 + 0.5), m.disc ? B(v[9] * 0.5 + 0.5) : B(m.grey), m.disc ? m.look : B(m.shine)] : m.patch ? [B(v[8]), B(v[9]), B(m.kind)] : m.asIs ? m.asIs.map(B) : c;
       const k = `${Math.round(v[0] * 4000)},${Math.round(v[1] * 4000)},${Math.round(v[2] * 4000)},${Math.round(v[3] * 60)},${Math.round(v[4] * 60)},${Math.round(v[5] * 60)},${cc},${m.cls},${m.paint},${m.panel ?? 0},${m.lamp},${m.part ?? 0},${m.var},${ao}`;
       let i = seen.get(k);
       if (i === undefined) { i = pos.length / 3; seen.set(k, i); pos.push(v[0], v[1], v[2]); nor.push(I(v[3]), I(v[4]), I(v[5])); col.push(...cc, ao); mat.push(m.cls, m.paint + 4 * (m.panel ?? 0), m.lamp + 16 * (m.part ?? 0), m.var); }
@@ -231,7 +194,7 @@ export function pack(faces) {
 // ---- the meshes ---------------------------------------------------------------------------------
 /**
  * All the bodies' vertices, as plain data (src/baked.js 'vehicles'): cutting and rounding them takes seconds.
- * @returns {{ bodies: { lamps, wheels, rims, at }[], shapes: Float32Array, FV: number, farTris: number[], geos: object[], glass: object[], facing: object }}
+ * @returns {{ bodies: { lamps, wheels, at }[], shapes: Float32Array, FV: number, farTris: number[], geos: object[], glass: object[], facing: object }}
  */
 export function vehicleShapes({ farMost = 196 } = {}) {
   const built = BODIES.map((b) => [0, 1, 2].map((L) => b.build(L)));
@@ -239,11 +202,11 @@ export function vehicleShapes({ farMost = 196 } = {}) {
   const lampAt = (faces, lamp, z0) => { let x = 0, y = 0, z = 0, n = 0; for (const f of faces) if (f.m.lamp === lamp) for (const v of f.v) { x += Math.abs(v[0]); y += v[1]; z += v[2]; n++; } return n ? [x / n, y / n, z / n] : [0.6, 0.8, z0]; };
   const bodies = BODIES.map((b, k) => { const f = built[k][1].faces; return {
     lamps: [lampAt(f, LAMP.head, -b.len / 2), lampAt(f, LAMP.tail, b.len / 2)], // [head, tail]: [x, y, z]
-    wheels: built[k][0].wheels.map(({ x, r, u, w, dual }) => ({ x, r, u, w, dual: !!dual })), rims: [...(b.rims ?? built[k][0].S.rim)], at: anchorsOf(built[k][0], b), cab: built[k][0].cab ?? null,
+    wheels: built[k][0].wheels.map(({ x, r, u, w, dual }) => ({ x, r, u, w, dual: !!dual })), at: anchorsOf(built[k][0], b), cab: built[k][0].cab ?? null,
   }; });
 
   // ---- far: every body's points in one texture, one row each
-  const farFaces = built.map((l) => [...l[2].faces, ...flatWheels(l[2].wheels, 2)]);
+  const farFaces = built.map((l, b) => [...l[2].faces, ...flatWheels(l[2].wheels, 2, wheelOf(BODIES[b].name))]);
   // every instance of the far mesh costs as much as the largest body, so the few large ones lose their smallest faces
   farFaces.forEach((faces, b) => {
     const area = (f) => { let a = 0; const p = f.v[0]; for (let k = 1; k + 1 < f.v.length; k++) { const q = f.v[k], r = f.v[k + 1], ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], wx = r[0] - p[0], wy = r[1] - p[1], wz = r[2] - p[2]; a += Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx); } return a; };
@@ -256,15 +219,15 @@ export function vehicleShapes({ farMost = 196 } = {}) {
   farFaces.forEach((faces, b) => {
     let i = 0;
     const put = (v, m) => {
-      const o = (b * FV + i++) * 8, q = (x) => Math.round((Math.max(-1, Math.min(1, x)) + 1) * 127), c = m.disc ? [v[8] * 0.5 + 0.5, v[9] * 0.5 + 0.5, 0] : m.c.map(Math.sqrt);
+      const o = (b * FV + i++) * 8, q = (x) => Math.round((Math.max(-1, Math.min(1, x)) + 1) * 127), c = m.disc ? [v[8] * 0.5 + 0.5, v[9] * 0.5 + 0.5, m.look / 255] : m.c.map(Math.sqrt);
       shapes.set([v[0], v[1], v[2], m.cls | (m.paint << 4) | (m.lamp << 6) | (m.var << 10), ...c, q(v[3]) | (q(v[4]) << 8) | (q(v[5]) << 16)], o);
     };
     for (const f of faces) for (let k = 1; k + 1 < f.v.length; k++) { put(f.v[0], f.m); put(f.v[k], f.m); put(f.v[k + 1], f.m); }
   });
   // close and middle bodies, the close wheels, what some cars carry; the close glass
   const NB = BODIES.length, geos = [], plain = (g) => ({ index: g.index.array, attributes: Object.fromEntries(Object.entries(g.attributes).map(([k, a]) => [k, { array: a.array, itemSize: a.itemSize, normalized: a.normalized }])) });
-  for (let L = 0; L < 2; L++) for (let b = 0; b < NB; b++) geos.push(plain(pack(L ? [...built[b][1].faces, ...flatWheels(built[b][1].wheels, 1)] : heal(built[b][0].faces))));
-  for (let p = 0; p < RIMS; p++) geos.push(plain(pack(buildWheel(p))));
+  for (let L = 0; L < 2; L++) for (let b = 0; b < NB; b++) geos.push(plain(pack(L ? [...built[b][1].faces, ...flatWheels(built[b][1].wheels, 1, wheelOf(BODIES[b].name))] : heal(built[b][0].faces))));
+  for (const row of WHEEL_LOOKS) geos.push(plain(pack(wheelFaces(row))));
   for (const e of EXTRAS) geos.push(plain(pack(e.faces())));
   const glass = built.map((l) => plain(pack(l[0].glass.length ? l[0].glass : [{ v: flat([[0, 0, 0], [0.001, 0, 0], [0, 0.001, 0]], M.glass)[0].v, m: M.glass }])));
   const facing = packFacing(geos.map((g) => { const f = groupsOf(g.attributes.position.array, g.index); orderTriangles(g.index, 0, 3, f.group, 0, f.group.length); return f; }));
@@ -280,7 +243,7 @@ function unpack({ index, attributes }) {
 }
 
 export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap = 420, farCap = 900 } = {}) {
-  const uniforms = { uNight: { value: 0 }, uBlink: { value: 0 }, uWheel: { value: new THREE.Vector4() }, uDoor: { value: new THREE.Vector4() }, uDash: { value: new THREE.Vector4() }, uDial: { value: 0 } }, group = new THREE.Group();
+  const uniforms = { uNight: { value: 0 }, uBlink: { value: 0 }, uWheel: { value: new THREE.Vector4() }, uDoor: { value: new THREE.Vector4() }, uDash: { value: new THREE.Vector4() }, uDial: { value: 0 }, uJet: { value: new THREE.Vector2() } }, group = new THREE.Group();
   group.name = 'vehicles';
   BODIES.forEach((b, k) => Object.assign(b, made.bodies[k]));
   // ---- far: every body's points in one texture, one row each
@@ -341,13 +304,13 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
   group.add(batch.mesh, glass.mesh);
   group.traverse((o) => { o.userData.shadowSeen = true; });
 
-  const m4 = new THREE.Matrix4(), w4 = new THREE.Matrix4(), l4 = new THREE.Matrix4(), one = { r: 1, g: 1, b: 1 };
+  const m4 = new THREE.Matrix4(), w4 = new THREE.Matrix4(), l4 = new THREE.Matrix4(), f4 = new THREE.Matrix4(), one = { r: 1, g: 1, b: 1 };
   let nf = 0, ns = 0, nc = 0, nm = 0, farTri = 0;
-  const v = { x: 0, y: 0, z: 0, h: 0, slope: 0, dip: 0, lean: 0, steer: 0, roll: 0, body: 0, paint: one, band: one, lights: 0, bits: 0, rim: 0, metal: 0, plate: 0, seed: 0, lampX: 0, lampY: 6, lampZ: 0, lamp: 0, cast: 1 };
+  const v = { x: 0, y: 0, z: 0, h: 0, slope: 0, dip: 0, lean: 0, steer: 0, roll: 0, body: 0, paint: one, band: one, lights: 0, bits: 0, metal: 0, plate: 0, seed: 0, lampX: 0, lampY: 6, lampZ: 0, lamp: 0, cast: 1, pitch: 0, bank: 0, fold: 0 }; // (the last three: the car that flies, src/flying-car.js)
   const write = (D, o, fade, bits = v.bits) => {
     D[o] = v.paint.r; D[o + 1] = v.paint.g; D[o + 2] = v.paint.b; D[o + 3] = v.lights;
     D[o + 4] = v.band.r; D[o + 5] = v.band.g; D[o + 6] = v.band.b; D[o + 7] = bits;
-    D[o + 8] = fade; D[o + 9] = v.rim + (v.metal ? 16 : 0) + 128 * v.plate; D[o + 10] = v.roll; D[o + 11] = v.seed;
+    D[o + 8] = fade; D[o + 9] = (v.metal ? 16 : 0) + 128 * v.plate; D[o + 10] = v.roll; D[o + 11] = v.seed;
     D[o + 12] = v.lampX; D[o + 13] = v.lampY; D[o + 14] = v.lampZ; D[o + 15] = v.lamp;
   };
   return {
@@ -355,6 +318,8 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
     mine(body, turn, left = 0, right = 0) { const c = BODIES[body].cab; if (!c) return; uniforms.uWheel.value.set(c.x, c.wheel[0], c.wheel[1], turn); uniforms.uDial.value = c.wheel[0] + (c.dial ?? 0); if (c.gull) uniforms.uDoor.value.set(-c.gull[0], c.gull[1], left * 1.52, right * 1.52); else if (c.hinge) uniforms.uDoor.value.set(c.hinge[0], c.hinge[1], left, right); },
     /** Its instruments: miles an hour, how fast the motor turns (0..1), the gear (0: reverse, -1: the motor is off); inside: seen by who sits in it. */
     dash(mph, revs, gear, inside) { uniforms.uDash.value.set(mph, revs, gear, inside ? 1 : 0); },
+    /** Does the player's car fly (0..1), and how hard do its jets push? Its blue lights shine so much brighter. */
+    jets(air, thrust) { uniforms.uJet.value.set(air, thrust); },
     group, uniforms, meshes: { batch: batch.mesh, glass: glass.mesh, far }, v,
     begin() { batch.begin(); glass.begin(); nf = ns = nc = nm = 0; farTri = 0; },
     /**
@@ -366,7 +331,7 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
       const c = Math.cos(v.h), s = Math.sin(v.h), b = v.body, B = BODIES[b];
       // yaw, then the road's slope and the body's own dip and lean as small shears about the ground
       const p = v.slope;
-      m4.set(c, 0, s, v.x, 0, 1, -p, v.y, -s, 0, c, v.z, 0, 0, 0, 1);
+      m4.set(c, 0, s, v.x, 0, 1, -p, v.y, -s, 0, c, v.z, 0, 0, 0, 1); if (v.pitch || v.bank) m4.multiply(tilted(l4, v.pitch, v.bank));
       if (nf < farCap) {
         let k = nf++;
         if (v.cast) { // the first one that casts no shadow makes room at the end
@@ -377,7 +342,7 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
         const f = close + middle >= 1 ? 2 : middle > 0 ? -middle : 1; farTri += FV / 3 * (v.cast ? 2 : 1);
         const o = k * 4, A = farI[0].array, Q = farI[1].array, D = farI[2].array;
         A[o] = v.paint.r; A[o + 1] = v.paint.g; A[o + 2] = v.paint.b; A[o + 3] = v.lights; Q[o] = v.band.r; Q[o + 1] = v.band.g; Q[o + 2] = v.band.b; Q[o + 3] = v.bits;
-        D[o] = f; D[o + 1] = v.rim + (v.metal ? 16 : 0); D[o + 2] = v.roll; D[o + 3] = v.seed;
+        D[o] = f; D[o + 1] = v.metal ? 16 : 0; D[o + 2] = v.roll; D[o + 3] = v.seed;
         const E = farI[3].array; E[o] = v.lampX; E[o + 1] = v.lampY; E[o + 2] = v.lampZ; E[o + 3] = v.lamp;
       }
       if (close + middle <= 0) return;
@@ -387,18 +352,20 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
       if (middle > 0) { const o = batch.put(NB + b, m4); if (o >= 0) { write(batch.data, o, close > 0 ? -close : middle); nm++; } }
       const x = extraOf(markOf(v.bits)), hang = x < 0 ? null : B.at[EXTRAS[x].at];
       if (hang && (close > 0 || EXTRAS[x].at !== 'glass')) { // (dice hang behind real glass only)
-        l4.makeTranslation(0, hang[0], hang[1]).premultiply(m4); const o = batch.put(2 * NB + RIMS + x, l4); if (o >= 0) write(batch.data, o, EXTRAS[x].at === 'glass' ? close : close > 0 ? 1 : middle);
+        l4.makeTranslation(0, hang[0], hang[1]).premultiply(m4); const o = batch.put(2 * NB + LOOK_N + x, l4); if (o >= 0) write(batch.data, o, EXTRAS[x].at === 'glass' ? close : close > 0 ? 1 : middle);
       }
       if (close > 0) {
         const o = batch.put(b, m4);
         if (o >= 0) {
           nc++; write(batch.data, o, close);
           const g = glass.put(b, m4); if (g >= 0) write(glass.data, g, close);
+          const look = wheelOf(B.name);
           for (let i = 0; i < B.wheels.length; i++) for (let sd = -1; sd < 2; sd += 2) {
             const w = B.wheels[i], st = i === 0 && b !== BODY.articR ? v.steer : 0, k = w.r / 0.335, q = w.w / 0.225, C = Math.cos(st), S = Math.sin(st), a = -v.roll * sd, ca = Math.cos(a), sa = Math.sin(a), e = sd * q;
             // spin about the axle, turn the left wheel round (its outside is -x), steer, place
             l4.set(C * e, S * sd * k * sa, S * sd * k * ca, sd * w.x, 0, k * ca, -k * sa, w.r, -S * e, C * sd * k * sa, C * sd * k * ca, -w.u, 0, 0, 0, 1);
-            m4.multiplyMatrices(w4, l4); const j = batch.put(2 * NB + v.rim, m4); if (j >= 0) { write(batch.data, j, close); batch.data[j + 9] = v.rim + (sd < 0 ? 96 : 64); batch.data[j + 10] = v.roll * sd; }
+            if (v.fold) { f4.makeRotationZ(-sd * v.fold * Math.PI / 2).setPosition(sd * (w.x - 0.17 * v.fold), w.r * (1 - 0.3 * v.fold), -w.u); l4.setPosition(0, 0, 0).premultiply(f4); } // (in the air they lie flat under the car)
+            m4.multiplyMatrices(w4, l4); const j = batch.put(2 * NB + look, m4); if (j >= 0) { write(batch.data, j, close); batch.data[j + 9] = sd < 0 ? 96 : 64; batch.data[j + 10] = v.roll * sd; }
           }
         }
       }

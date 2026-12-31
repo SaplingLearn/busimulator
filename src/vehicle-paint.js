@@ -21,6 +21,7 @@ import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { PEOPLE_GLSL } from './vehicle-people.js';
 import { BADGE_FRAG, BADGE_PARS, BADGE_VERT } from './car-badges.js';
 import { DIAL, WHEEL_TILT } from './vehicle-bodies.js';
+import { WHEEL_GLSL } from './car-wheels.js';
 
 const VERT_PARS = /* glsl */`#include <common>
 #if defined(VEH_FAR)
@@ -100,7 +101,8 @@ const VERT_WORLD = /* glsl */`
 const FRAG_PARS = /* glsl */`#include <lights_lambert_pars_fragment>
 centroid varying vec4 vCol; centroid varying vec3 vLoc; centroid varying vec3 vWorld; flat varying vec3 vSeed;
 flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet; flat varying vec4 vLack; flat varying vec4 vWho;
-uniform float uNight; uniform float uBlink; uniform vec4 uDash; uniform vec4 uWheel; uniform float uDial;
+uniform float uNight; uniform float uBlink; uniform vec4 uDash; uniform vec4 uWheel; uniform float uDial; uniform vec2 uJet;
+${WHEEL_GLSL}
 uniform vec3 skyZenith; uniform vec3 skyHorizon; uniform vec3 skyGlow; uniform vec3 skySun; uniform vec3 skySunDir; uniform float skySunVis; uniform float skyTwilight;
 ${CLOUD_GLSL}
 float vh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -283,19 +285,21 @@ const FRAG_START = /* glsl */`
   float vAo = vCol.a; bool wheel = vInst.x > 63.5, left = wheel && vInst.x > 95.5; // (of the close bodies; the frame of vLoc turns with it)
   vehH = wheel ? 0.335 + vLoc.y * cos(vInst.y) + vLoc.z * sin(vInst.y) : vLoc.y;
   if (cls == 2) diffuseColor.rgb = vec3(0.006, 0.008, 0.009); else if (cls < 8 || cls == 9 || cls > 12) diffuseColor.rgb *= vCol.rgb;
-  if (cls == 8) { // a wheel seen from the side: tyre, rim, spokes by pattern
-    vec2 q = (vCol.rg * 2.0 - 1.0) * 1.1; float full = vCol.a, R = length(q) * (full > 0.5 ? 1.43 : 1.0), px = max(fwidth(R), 0.01);
-    if (full < 0.5 && R > 1.0) discard;
-    int pat = int(mod(vInst.x, 16.0) + 0.5); float n = pat == 1 ? 10.0 : pat == 3 ? 7.0 : pat == 5 || pat == 6 ? 6.0 : pat >= 7 ? 8.0 : 5.0;
-    float a = atan(q.y, q.x) + vInst.y, s = abs(fract(a / 6.28318 * n) - 0.5) / n * 6.28318 * R, w = pat == 4 ? 0.13 + 0.22 * R : pat == 1 ? 0.075 : 0.15;
-    if (pat == 2) s = abs(s - 0.13), w = 0.075;
-    float spoke = pat >= 7 ? 1.0 - 0.8 * (1.0 - smoothstep(0.08, 0.08 + px, length(vec2(R - 0.68, s)))) : 1.0 - smoothstep(w - px * 0.7, w + px * 0.7, s);
-    spoke = max(spoke, 1.0 - smoothstep(0.24, 0.24 + px, R)); spoke = max(spoke, smoothstep(0.9 - px, 0.9, R));
-    vec3 rim = pat == 4 || pat == 2 ? vec3(0.02) : pat == 7 ? vec3(0.1) : vec3(0.21, 0.215, 0.225);
-    float disc = smoothstep(0.7 + px, 0.7, R) * smoothstep(0.34, 0.34 + px, R);
-    vec3 c = mix(mix(vec3(0.012), vec3(0.1, 0.095, 0.09), disc), rim, mix(spoke, 0.6, smoothstep(0.25, 0.7, px)));
-    float tyre = smoothstep(1.0 - px * 0.5, 1.0 + px * 0.5, R);
-    diffuseColor.rgb = mix(c, vec3(0.022, 0.0215, 0.021), tyre); vAo = mix(0.55 + 0.45 * spoke, 1.0, tyre); vGloss = 0.55 * (1.0 - tyre) * spoke; vF0 = 0.3; vBlur = 0.5;
+  float ringLight = 0.0;
+  if (cls == 8) { // a wheel seen from the side: tyre, rim, spokes or holes, as src/car-wheels.js says
+    int look = int(vCol.b * 255.0 + 0.5); vec4 A = WHEEL_A[look], B = WHEEL_B[look], C = WHEEL_C[look], D = WHEEL_D[look];
+    vec2 q = (vCol.rg * 2.0 - 1.0) * 1.1; float T = length(q), R = T / A.w, px = max(fwidth(R), 0.01), n = max(A.y, 1.0);
+    float a = atan(q.y, q.x) + vInst.y, s = abs(fract((a - D.y * R * R) / 6.28318 * n) - 0.5) / n * 6.28318 * R, open = 0.0, w = A.z;
+    if (A.x < 0.5) { if (D.x > 0.5) s = abs(s - 0.09 - 0.12 * R); w *= mix(0.95, 1.35 * D.z, smoothstep(0.45, 1.0, R)); open = smoothstep(w - px * 0.7, w + px * 0.7, s) * smoothstep(0.9, 0.9 - px, R); }
+    else if (A.x < 1.5) open = smoothstep(w + px, w, length(vec2(R - 0.7, s / D.z)));
+    else if (A.y > 0.5) open = smoothstep(w + px * 0.7, w - px * 0.7, s) * smoothstep(0.48 - px, 0.48, R) * smoothstep(0.9 + px, 0.9, R);
+    open *= smoothstep(B.w, B.w + px, R);
+    vec3 own = vLack.rgb, rim = B.r < 0.0 ? own : B.rgb * 0.8; if (D.w < 0.0) rim = mix(rim, own, smoothstep(-D.w - px, -D.w + px, R)); rim = mix(C.rgb * 0.8, rim, smoothstep(B.w - px * 0.5, B.w + px * 0.5, R));
+    float disc = A.x < 0.5 ? smoothstep(0.7 + px, 0.7, R) * smoothstep(0.34, 0.34 + px, R) : 0.0;
+    vec3 c = mix(rim, mix(vec3(0.012), vec3(0.1, 0.095, 0.09), disc), mix(open, open * 0.6 + 0.1, smoothstep(0.25, 0.7, px)));
+    float tyre = smoothstep(1.0 - px * 0.5, 1.0 + px * 0.5, R), k = A.w / (1.0 - A.w);
+    if (D.w > 0.0) ringLight = smoothstep(0.045 + px, 0.045, abs(R - D.w)) * min(1.0, 0.09 / px);
+    diffuseColor.rgb = mix(c, vehWall(int(C.w + 0.5), (R - 1.0) * k, a, px * k, vec3(0.022, 0.0215, 0.021)), tyre); vAo = mix(1.0 - 0.45 * open, 1.0, tyre); vGloss = 0.55 * (1.0 - tyre) * (1.0 - open); vF0 = 0.3; vBlur = 0.5;
   }
   if (cls == 1 || cls == 7) vGloss = 1.0;
   if (cls == 2) { vGloss = 1.0; vF0 = 0.07; }
@@ -335,13 +339,16 @@ ${BADGE_FRAG}
       diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.35 * smoothstep(0.7, 1.0, r)), diffuseColor.rgb * 0.02 + 0.0015, seamGap); vGloss *= 1.0 - seamGap;
     }
   }
-  if (cls == 9) { // a tyre, in the wheel's own frame: wall with its bead and shoulder ribs, tread in blocks, dust
-    float r = length(vLoc.yz), a = atan(vLoc.y, vLoc.z), side = smoothstep(0.075, 0.1, abs(vLoc.x)) * smoothstep(0.3335, 0.327, r), px = max(fwidth(r), fwidth(vLoc.x)), fine = smoothstep(0.004, 0.001, px);
+  float tyreT = 0.0; // how far from the rim to the tread
+  if (cls == 9) { // a tyre, in the wheel's own frame: wall with its bead and shoulder ribs, tread in blocks, dust; how high its wall is, what is on it and what tread: the colour
+    float r0 = length(vLoc.yz), a = atan(vLoc.y, vLoc.z), side = smoothstep(0.075, 0.1, abs(vLoc.x)) * smoothstep(0.3335, 0.327, r0), fine = smoothstep(0.004, 0.001, max(fwidth(r0), fwidth(vLoc.x)));
+    int wall = int(vCol.g * 16.0 + 0.5), tread = int(vCol.b * 16.0 + 0.5); tyreT = (r0 / 0.335 - vCol.r) / (1.0 - vCol.r); float r = 0.231 + 0.104 * tyreT;
     float rib = smoothstep(0.4, 0.6, abs(fract(a * 9.55 * (1.0 + step(0.31, r))) - 0.5) * 2.0) * smoothstep(0.302, 0.305, r) * step(r, 0.325);
     float ring = smoothstep(0.0016, 0.0, abs(r - 0.248)) + smoothstep(0.0016, 0.0, abs(r - 0.3)) + 0.6 * smoothstep(0.0012, 0.0, abs(r - 0.281));
-    float across = vLoc.x / 0.04, block = fract(a * 13.0 + 0.35 * abs(across) + 0.5 * step(0.0, vLoc.x)), sipe = smoothstep(0.1, 0.06, block) + 0.6 * smoothstep(0.035, 0.02, abs(block - 0.55)), rain = smoothstep(0.14, 0.09, abs(fract(across + 0.5) - 0.5));
+    float across = vLoc.x / (tread == 1 ? 0.075 : tread == 2 ? 0.028 : 0.04), block = fract(a * (tread == 1 ? 6.5 : 13.0) + 0.35 * abs(across) + 0.5 * step(0.0, vLoc.x)), sipe = tread == 2 ? 0.0 : smoothstep(tread == 1 ? 0.24 : 0.1, tread == 1 ? 0.18 : 0.06, block) + 0.6 * smoothstep(0.035, 0.02, abs(block - 0.55)), rain = smoothstep(0.14, 0.09, abs(fract(across + 0.5) - 0.5));
     diffuseColor.rgb = mix(vec3(0.03, 0.029, 0.028) * (1.0 - 0.75 * fine * max(sipe, rain)), vec3(0.021, 0.0208, 0.0205) * (1.0 + fine * (0.7 * ring - 0.35 * rib)), side);
     float worn = vn(vec2(a * 6.0, r * 40.0) + vSeed.xy * 30.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.108, 0.094), (0.1 + 0.4 * vSeed.x) * (0.25 + 0.75 * worn) * mix(0.8, 0.45, side));
+    if (vLoc.x > 0.08) diffuseColor.rgb = vehWall(wall, tyreT, a, fwidth(tyreT), diffuseColor.rgb);
     vGloss = 0.22 * side; vF0 = 0.05; vBlur = 0.8;
   }
   if (cls == 13) { // behind the spokes: hub, brake disc, the caliper (it stands still while the wheel turns), the dark well
@@ -416,7 +423,7 @@ const FRAG_NORMAL = /* glsl */`
     normal = normalize(normal + (gy / ly * tilt + gx / lx * tiltX) * (1.0 - open) * smoothstep(0.02, 0.006, wide)); vAo *= 1.0 - 0.5 * open;
   }
   if (cls == 9 && vDist < 7.0) { // the wall bulges, the shoulder ribs stand out
-    vehFrame(normal); float r = length(vLoc.yz), px = fwidth(r); if (abs(vLoc.x) > 0.08 && r < 0.327) normal = normalize(normal + normalize(vehGrad(r) + 1e-6) * (0.9 * (smoothstep(0.245, 0.25, r) - smoothstep(0.25, 0.262, r)) * -1.0 + 0.7 * (smoothstep(0.296, 0.3, r) - smoothstep(0.3, 0.304, r))) * smoothstep(0.004, 0.001, px));
+    vehFrame(normal); float r = 0.231 + 0.104 * tyreT, px = fwidth(r); if (abs(vLoc.x) > 0.08 && r < 0.327) normal = normalize(normal + normalize(vehGrad(r) + 1e-6) * (0.9 * (smoothstep(0.245, 0.25, r) - smoothstep(0.25, 0.262, r)) * -1.0 + 0.7 * (smoothstep(0.296, 0.3, r) - smoothstep(0.3, 0.304, r))) * smoothstep(0.004, 0.001, px));
   }
 #ifdef VEH_DENTS
   if (cls == 1) {
@@ -447,12 +454,13 @@ const FRAG_LIGHT = /* glsl */`
   else if (lamp == 2) totalEmissiveRadiance += vec3(1.0, 0.045, 0.03) * ((lampOn ? 0.03 + 0.85 * uNight : 0.0) + ((lights & 2) != 0 ? 0.9 + 1.4 * uNight : 0.0));
   else if (lamp == 10) totalEmissiveRadiance += vec3(1.0, 0.045, 0.03) * ((lights & 2) != 0 ? 0.9 + 1.4 * uNight : 0.0);
   else if (lamp == 5 || lamp == 8) totalEmissiveRadiance += ((lights & (lamp == 5 ? 8 : 4)) != 0 ? amber : 0.0) * (vCol.g > 0.05 ? vec3(1.0, 0.5, 0.06) : vec3(1.0, 0.06, 0.03));
-  else if (lamp == 12) totalEmissiveRadiance += vec3(0.05, 0.62, 1.0) * (lampOn ? 0.45 + 1.5 * uNight : 0.0); // (light of its own colour: src/vehicle-wedge.js)
+  else if (lamp == 12) { vec2 jet = (lights & 128) != 0 ? uJet : vec2(0.0); bool mouth = vLoc.z > 1.6 && vLoc.y > 0.6; vec3 blue = mix(vec3(0.05, 0.62, 1.0), vec3(0.55, 0.92, 1.0), mouth ? 0.75 * jet.y : 0.0); totalEmissiveRadiance += blue * (lampOn ? (0.45 + 1.5 * uNight) * (1.0 + jet.x * (mouth ? 1.2 + 3.0 * jet.y : 1.0)) : 0.0); } // (light of its own colour: src/vehicle-wedge.js)
   else if (lamp == 9) totalEmissiveRadiance += (lights & 32) != 0 ? vec3(1.2) : vec3(0.0);
   else if (lamp == 4) { if (cls == 2) totalEmissiveRadiance += lampOn ? vec3(0.95, 0.88, 0.7) * 0.3 * uNight : vec3(0.0); else totalEmissiveRadiance += lampOn ? diffuseColor.rgb * vec3(1.0, 0.94, 0.8) * 1.5 * uNight : vec3(0.0); }
   else if (lamp == 6) { vec2 q = fract((abs(vLoc.x) > 1.29 ? vLoc.zy : vLoc.xy) / 0.014) - 0.5; float px = fwidth(vLoc.y) / 0.014; totalEmissiveRadiance += lampOn ? vec3(1.0, 0.58, 0.14) * (0.13 + 0.12 * uNight) * mix(0.35, smoothstep(0.42, 0.2, length(q)), smoothstep(0.7, 0.3, px)) : vec3(0.0); } // rows of points, lit, blank
   else if (lamp == 11) totalEmissiveRadiance += lampOn ? vec3(1.0, 0.9, 0.7) * (0.25 + 0.9 * uNight) : vec3(0.0);
   else if (lamp == 7) totalEmissiveRadiance += lampOn ? vec3(1.0, 0.45, 0.06) * 0.9 * uNight : vec3(0.0);
+  if (ringLight > 0.0) totalEmissiveRadiance += vec3(0.05, 0.62, 1.0) * ringLight * (lampOn ? 0.45 + 1.5 * uNight : 0.0); // (the wheels of the car from the future)
   if (cls == 5 && (lights & 16) != 0) totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.86, 0.62) * (0.3 + 1.6 * uNight);
 #include <emissivemap_fragment>`;
 const FRAG_OUT = /* glsl */`
@@ -546,7 +554,7 @@ export function vehicleMaterial(kind, uniforms, data, badges = null) {
   if (kind === 'far') m.defines.VEH_FAR = 1; else if (kind === 'glass') m.defines.VEH_GLASS = 1; else m.defines.VEH_DENTS = 1;
   if (kind === 'glass') { m.transparent = true; m.premultipliedAlpha = true; m.depthWrite = false; }
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, cloudUniforms, { uNight: uniforms.uNight, uBlink: uniforms.uBlink, uWheel: uniforms.uWheel, uDoor: uniforms.uDoor, uDash: uniforms.uDash, uDial: uniforms.uDial, [kind === 'far' ? 'uShapes' : 'uVData']: { value: data } }); if (kind === 'batch') sh.uniforms.uBadge = { value: badges };
+    Object.assign(sh.uniforms, cloudUniforms, { uNight: uniforms.uNight, uBlink: uniforms.uBlink, uWheel: uniforms.uWheel, uDoor: uniforms.uDoor, uDash: uniforms.uDash, uDial: uniforms.uDial, uJet: uniforms.uJet, [kind === 'far' ? 'uShapes' : 'uVData']: { value: data } }); if (kind === 'batch') sh.uniforms.uBadge = { value: badges };
     for (const k of ['skyZenith', 'skyHorizon', 'skyGlow', 'skySun', 'skySunDir', 'skySunVis', 'skyTwilight']) sh.uniforms[k] = glassUniforms[k];
     // the normal too is taken inside the covered part of a pixel: beyond the edge of a thin rolled face it runs wild, and
     // the edge shows as a row of bright dashes

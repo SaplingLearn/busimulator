@@ -14,10 +14,11 @@ for (const [name, K] of Object.entries(CAR_PACE)) {
   const W = run(K, false, 60), F = run(K, true, 90); rows[name] = { W, F, K };
   console.log(`${name}: with W ${f1(W.v * MPH)} mph, 0-10 m/s ${f1(W.at[10][0])} s; with Shift ${f1(F.v * MPH)} mph, 0-10 ${f1(F.at[10][0])} s, 0-20 ${f1(F.at[20][0])} s in ${F.at[20][1].toFixed(0)} m, 0-26 ${F.at[26] ? `${f1(F.at[26][0])} s in ${F.at[26][1].toFixed(0)} m` : '-'}; stands from 20 m/s in ${f1(stopsIn(K, 20))} m, from ${f1(K.top)} in ${f1(stopsIn(K, K.top))} m`);
   check(Math.abs(W.v - K.cruise) < 0.6, 'W alone goes up to its cruise', `${f1(W.v)} of ${K.cruise} m/s`);
-  check(F.v > 26 && F.v < 33 && Math.abs(F.v - K.top) < 1, 'the foot to the floor finds its top where the air holds it', `${f1(F.v)} m/s`);
-  check(F.gain[0] > 2.5 && F.gain[0] > 1.6 * F.gain[7] && F.gain[7] > 1.3 * F.gain[12] && F.gain[12] > F.gain[20] && F.gain[20] < 0.5, 'a strong start, then ever less', F.gain.filter((_, i) => [0, 1, 2, 4, 7, 12, 20].includes(i)).map(f1).join(' ') + ' m/s a second');
-  check(F.shifts === 4 && W.shifts === 4, 'five gears, each taken once', `${W.shifts} and ${F.shifts} changes`);
-  check(stopsIn(K, 20) < 28 && stopsIn(K, 20) > 20, 'its brakes are those of a car');
+  const heavy = name === 'truck' || name === 'bus'; // (nobody races those)
+  check((heavy ? F.v > 19 && F.v < 25 : F.v > 26 && F.v < 33) && Math.abs(F.v - K.top) < 1, 'the foot to the floor finds its top where the air holds it', `${f1(F.v)} m/s`);
+  check(heavy ? F.gain[0] > 1.4 && F.gain[0] < 2.2 && F.gain[2] > 1.2 * F.gain[7] && F.gain[7] > 1.5 * F.gain[12] && F.gain[12] > F.gain[20] : F.gain[0] > 2.5 && F.gain[0] > 1.6 * F.gain[7] && F.gain[7] > 1.3 * F.gain[12] && F.gain[12] > F.gain[20] && F.gain[20] < 0.5, 'a strong start, then ever less', F.gain.filter((_, i) => [0, 1, 2, 4, 7, 12, 20].includes(i)).map(f1).join(' ') + ' m/s a second');
+  check(heavy ? F.shifts > 2 && F.shifts < 5 && W.shifts > 2 && W.shifts < 5 : F.shifts === 4 && W.shifts === 4, heavy ? 'its gears one after the other' : 'five gears, each taken once', `${W.shifts} and ${F.shifts} changes`);
+  check(heavy ? stopsIn(K, 20) > 28 && stopsIn(K, 20) < 40 : stopsIn(K, 20) < 28 && stopsIn(K, 20) > 20, heavy ? 'it needs longer to stand than a car' : 'its brakes are those of a car');
 }
 check(rows.small.F.at[20][0] < rows.suv.F.at[20][0] && rows.suv.F.at[20][0] < rows.van.F.at[20][0] && rows.small.F.v > rows.van.F.v, 'the small one is quick, the van takes its time');
 const K = CAR_PACE.sedan;

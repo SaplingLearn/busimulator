@@ -132,7 +132,7 @@ export function createPassport({ storage, clock = null, places = PLACES, events 
     update(dt, ctx, interiors = null) {
       if ((wait[0] -= dt) > 0) return;
       wait[0] = LOOK_EVERY;
-      const p = ctx.player; if (!p || p.flying) return; // (from the air is not having been there)
+      const p = ctx.player; if (!p || p.flying || p.car?.aloft) return; // (from the air is not having been there)
       const x = p.position.x, y = p.position.y, z = p.position.z, hours = ctx.clock.hours, inside = interiors?.inside ?? null;
       const ref = inside ? inside.ref : '', room = inside ? interiors.room.name : '';
       for (let i = 0; i < places.length; i++) {

@@ -106,7 +106,7 @@ export function makeCarVoice(SR, spec, seed = 1, bank = {}) {
       const t = l.two[l.k]; if (t.i >= t.n - t.f) piece(l);
       for (const v of l.two) if (v.R && v.i < v.n) { const i = v.i++, u = Math.min(1, i / v.f, (v.n - i) / v.f), a = v.p / v.S.h, j = a | 0, e = v.S.e[j] + (v.S.e[j + 1] - v.S.e[j]) * (a - j); y += read(v.R.x, v.p) * Math.sin(u * 1.5708) * e * l.g; v.p += (v.r * slow * v.R.sr) / SR; }
     }
-    return r + dull.low(y) * cry * wob * 1.25;
+    return r + dull.low(y) * cry * wob * 1.25 * (own4.loud ?? 1);
   }
 
   const motor = spec.of === 'plasma' ? plasma() : burner(spec), mute = { engine: 1, tyres: 1 }; let count = 0; const own = spec.level ?? 1;

@@ -56,21 +56,21 @@ const SAME = { articF: 'articR' };
 /** A second model on the same floor: `share` of the cars of body `of`; what it changes of its numbers in src/vehicle-bodies.js (never its length and width: parked rows stay as they are). */
 export const VARIANTS = {
   suvA2: { of: 'suvA', share: 0.4, hei: 1.77, gh: { ws: [1.02, 0.42], rg: [-2.2, -1.98], w: [0.88, 0.67], roof: [[-2.08, 1.7], [-1.2, 1.75], [-0.4, 1.77], [0.2, 1.755], [0.6, 1.715]], bow: [0.18, 0.07] },
-    dlo: { posts: [[-0.22, 0.09], [-1.18, 0.08]], rear: 0.1 }, spoiler: 0.09, lampF: [[0.46, 0.72], [0.96, 0.745], [0.99, 0.86], [0.46, 0.835]], lampR: [[0.66, 0.84], [1.02, 0.84], [1.05, 1.05], [0.7, 1.04]], drl: 'bars', rim: [2, 6, 0] },
-  suvB2: { of: 'suvB', share: 0.35, lampF: [[0.52, 0.79], [0.98, 0.8], [0.99, 0.92], [0.52, 0.91]], lampR: [[0.74, 0.82], [1.0, 0.82], [1.03, 1.12], [0.78, 1.11]], clad: 0.09, sill: 0.2, grille: 'bar', drl: 'bars', rim: [6, 3] },
+    dlo: { posts: [[-0.22, 0.09], [-1.18, 0.08]], rear: 0.1 }, spoiler: 0.09, lampF: [[0.46, 0.72], [0.96, 0.745], [0.99, 0.86], [0.46, 0.835]], lampR: [[0.66, 0.84], [1.02, 0.84], [1.05, 1.05], [0.7, 1.04]], drl: 'bars' },
+  suvB2: { of: 'suvB', share: 0.35, lampF: [[0.52, 0.79], [0.98, 0.8], [0.99, 0.92], [0.52, 0.91]], lampR: [[0.74, 0.82], [1.0, 0.82], [1.03, 1.12], [0.78, 1.11]], clad: 0.09, sill: 0.2, grille: 'bar', drl: 'bars' },
   sedanA2: { of: 'sedanA', share: 0.4, hei: 1.41, gh: { ws: [1.2, 0.2], rg: [-2.02, -0.98], w: [0.845, 0.565], roof: [[-1.55, 1.24], [-1.0, 1.345], [-0.4, 1.4], [0, 1.41], [0.4, 1.375]], bow: [0.22, 0.16] }, trunk: -1.95,
-    lampR: [[0.22, 0.785], [1.02, 0.775], [1.08, 0.87], [0.22, 0.86]], drl: 'low', grille: 'low', tailBar: true, rim: [4, 1, 2] },
+    lampR: [[0.22, 0.785], [1.02, 0.775], [1.08, 0.87], [0.22, 0.86]], drl: 'low', grille: 'low', tailBar: true },
   hatchB2: { of: 'hatchB', share: 0.4, hei: 1.57, gh: { ws: [1.02, 0.26], rg: [-1.93, -1.72], w: [0.805, 0.625], roof: [[-1.82, 1.5], [-1.1, 1.55], [-0.4, 1.57], [0, 1.565], [0.42, 1.525]], bow: [0.17, 0.07] },
-    lampF: [[0.5, 0.62], [0.9, 0.64], [0.93, 0.8], [0.5, 0.78]], drl: 'ring', rim: [5, 4, 2] },
+    lampF: [[0.5, 0.62], [0.9, 0.64], [0.93, 0.8], [0.5, 0.78]], drl: 'ring' },
 };
 // a car of the 1940s: a narrow body, an upright screen, a round back; its wings, lamps and chrome: src/vehicle-old.js
-VARIANTS.wagonO = { of: 'wagon', share: 0.32, hei: 1.64, old: true, r: 0.36, tw: 0.19, axF: 1.34, axR: -1.3, gc: 0.27, sill: 0, clad: 0, spoiler: 0, exhaust: false, rack: false, grille: 'plain', drl: 'none', rim: [7], plateF: 0.44, plateR: 0.78, rr: 0.09, trunk: 0,
+VARIANTS.wagonO = { of: 'wagon', share: 0.32, hei: 1.64, old: true, r: 0.36, tw: 0.19, axF: 1.34, axR: -1.3, gc: 0.27, sill: 0, clad: 0, spoiler: 0, exhaust: false, rack: false, grille: 'plain', drl: 'none', plateF: 0.44, plateR: 0.78, rr: 0.09, trunk: 0,
   top: [[-2.25, 0.72], [-2.0, 0.93], [-1.6, 1.05], [-0.8, 1.08], [0, 1.08], [0.8, 1.09], [1.5, 1.06], [2.0, 1.0], [2.25, 0.94]], nose: [[0.2, 0.05], [0.4, 0], [0.8, 0], [1.0, 0.06]], tail: [[0.25, 0.1], [0.45, 0], [0.6, 0.03], [0.8, 0.12], [1.0, 0.24]],
   plan: [[-2.25, 0.74], [-1.8, 0.83], [-1.2, 0.88], [-0.4, 0.89], [0.5, 0.87], [0.9, 0.76], [1.5, 0.56], [2.25, 0.36]], crown: [[-9, 0.05], [0, 0.03], [1, 0.07], [2.25, 0.1]], bow: [0.05, 0.12], cor: [[0.55, 0.12], [0.62, 0.26]],
   gh: { ws: [0.86, 0.56], rg: [-1.96, -1.26], w: [0.775, 0.6], roof: [[-1.7, 1.38], [-1.35, 1.52], [-0.9, 1.61], [-0.3, 1.64], [0.3, 1.63], [0.7, 1.575]], bow: [0.06, 0.16], rr: 0.1 },
   dlo: { posts: [[-0.3, 0.1], [-1.0, 0.09]], rear: 0.42, top: 0.12 }, doors: [0.66, -0.3, -1.06], lampF: [[0.46, 0.76], [0.66, 0.76], [0.66, 0.96], [0.46, 0.96]], lampR: [[0.67, 0.61], [0.77, 0.61], [0.77, 0.71], [0.67, 0.71]] };
 // a wedge from the future as people once drew it: low, flat faces, doors that open upward; its louvres, lights and jets: src/vehicle-wedge.js
-VARIANTS.hatchF = { of: 'hatchA', share: 0.2, hei: 1.265, wedge: true, floor: 0.03, r: 0.32, tw: 0.24, axF: 1.32, axR: -1.28, gc: 0.175, sill: 0.1, clad: 0, spoiler: 0, exhaust: false, rack: false, grille: 'bar', slats: [0.1, 0], drl: 'none', rim: [6], plateF: 0.33, plateR: 0.46, rr: 0.03, trunk: 0, seats: 1,
+VARIANTS.hatchF = { of: 'hatchA', share: 0.2, hei: 1.265, wedge: true, floor: 0.03, r: 0.32, tw: 0.24, axF: 1.32, axR: -1.28, gc: 0.175, sill: 0.1, clad: 0, spoiler: 0, exhaust: false, rack: false, grille: 'bar', slats: [0.1, 0], drl: 'none', plateF: 0.33, plateR: 0.46, rr: 0.03, trunk: 0, seats: 1,
   top: [[-2.15, 0.86], [-1.6, 0.9], [-0.9, 0.88], [0, 0.835], [0.9, 0.8], [1.4, 0.75], [1.8, 0.665], [2.15, 0.575]], nose: [[0.15, 0.1], [0.28, 0.02], [0.4, 0], [0.52, 0.03], [0.62, 0.1]], tail: [[0.2, 0.12], [0.36, 0], [0.62, 0], [0.88, 0.05]],
   side: [[0, 0.07], [0.16, 0.02], [0.44, 0], [0.5, 0.012], [0.8, 0.03], [1, 0.05]], plan: [[-2.15, 0.94], [-1.4, 0.995], [0, 1], [1.4, 0.985], [2.15, 0.9]], crown: [[-9, 0.012], [0, 0.012], [9, 0.015]], bow: [0.09, 0.03], cor: [[0.8, 0.13], [0.86, 0.09]],
   gh: { ws: [1.12, 0.14], rg: [-1.8, -0.72], w: [0.835, 0.575], roof: [[-0.95, 1.2], [-0.6, 1.25], [-0.2, 1.265], [0.1, 1.255], [0.3, 1.215]], bow: [0.1, 0.04], rr: 0.035 },
@@ -85,8 +85,9 @@ const NAMES = Object.keys(MODELS);
 for (const [body, m] of Object.entries(MODELS)) {
   m.body = body; m.no = NAMES.indexOf(body); m.full = `${MAKERS[m.maker]} ${m.name}`; m.hint = `F · drive the ${m.full}`; m.hello = `${m.full}. ${m.line}`;
 }
-/** Those the player can drive; what somebody has driven is kept by the place in this list (src/passport-records.js): a new one goes to the end of MODELS. */
-export const DRIVABLE = NAMES.filter((n) => !/^(van|box|step|mini?bus|bus|artic)/.test(n));
+/** Those the player can drive; what somebody has driven is kept by the place in this list (src/passport-records.js): a new one goes to the end. */
+export const BIG = ['vanH', 'vanS', 'boxtruck', 'stepvan', 'minibus', 'bus'];
+export const DRIVABLE = [...NAMES.filter((n) => !/^(van|box|step|mini?bus|bus|artic)/.test(n)), ...BIG];
 
 let order = [];
 /** src/vehicles.js says which body has which number. */
