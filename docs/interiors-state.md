@@ -23,6 +23,12 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
 - The arena (way/102384832, 2026-12-28): `arena.py`, `_arena_plan.py` (where everything in the bowl lies), `_arena_bowl.py`, `_arena_halls.py`,
   `_arena_kit.py`: lobby, concourse, bowl with 5,610 seats, ice, the hall at the height of the ice; 101 rooms, 103 kB. A row of up to eight
   seats is one part (`arena_seats_N`), and rows of equal parts are one entry of the file. Game nights: `src/arena/`. Sources: `refs/survey/arena-inside.md`.
+- The ice is free whenever `look()` of `src/arena/schedule.js` says NONE: E in the lobby, or at the boards, gives five shots at a goalkeeper.
+  - The rules are in `src/arena/shootout.js`, without page or three.js. Tune only `RULE`, then `node --expose-gc tools/test_shootout.mjs`: it plays some thousand
+    series and says how many go in, shot by shot. Anywhere at the goal about a quarter, aimed at a corner two thirds, the fifth keeper a third.
+  - Going on the ice is another way of walking (`setIndoors()`), going off it is `end()` in `src/arena/shoot-view.js`, from every phase. `leave()` in `src/interiors.js`
+    calls it first, so whatever takes the player out of the building takes them off the ice. Who was put somewhere else already stays there.
+  - The room does not change while one shoots (the bowl reaches from the ice to the roof), and `feet` of `src/interiors.js` stays where one stood.
 - Food places of Commonwealth Avenue west of the bridge (2026-12-27): nine buildings in `food_west.py`; in the auto buildings and the
   wide block way/1119478979 the rooms behind the food signs. One function for every kind of place in `_food_west_sets.py` (`SHOPS`, `LOOKS`),
   its parts in `kit/west_food.py`. An auto building calls one with `F.z("chicken", "eat chicken", ...)` (`_auto/eat.py`), a wide block with

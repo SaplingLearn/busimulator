@@ -156,7 +156,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     renderer.render(beyond, eye);
     byEye = true;
   }
-  const night = off ? null : createArenaNight({ inner, uniforms, player, clock }); // a game in the arena
+  const night = off ? null : createArenaNight({ inner, uniforms, player, clock, ctx, busy, way: () => (here ? way : null), room: () => (here && room >= 0 ? here.data.rooms[room].name : '') }); // a game in the arena
   const insiders = off || params.get('insiders') === '0' ? null : createInsiders({ inner, uniforms, player, clock, say });
   const planes = [0, 1, 2, 3].map(() => new THREE.Plane());
   const panes = createGlassInside({ renderer, inner, uniforms, quality: () => ctx.preset, shops: glassUniforms.glassShops }); // the same rooms behind the glass of the front
@@ -415,6 +415,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     player.setIndoors(way);
   }
   function leave() {
+    night?.shots.end(); // (off the ice first, back to where he stood)
     here = null; room = -1; lift = null; panel?.hide();
     player.setIndoors(null);
   }

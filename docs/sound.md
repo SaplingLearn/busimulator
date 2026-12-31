@@ -207,6 +207,7 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Rooms | Pianos, drums, televisions, showers |  | - | `src/sound-rules.js:117` | left out: nobody uses them; the reasons are in SILENT |
 | Arena | The crowd | by how full it is, louder when it cheers | `crowd` `cheer` `claps` | `src/sound.js:303` | done |
 | Arena | The game | skates, puck, whistle, horn at a goal | `skates` `puck` `whistle` `goal_horn` | `src/sound.js:304` | done |
+| Arena | Five shots at the goalkeeper | whistle to begin, the puck, horn and cheer for a goal, else a gasp, a sigh or the post | `whistle` `puck` `goal_horn` `cheer` `gasp` `sigh` `clank` | `src/arena/shoot-view.js:21` | done |
 | Happenings | The egg drop | as each egg lands | `egg` `cheer` `laugh` `claps` | `src/sound.js:318` | done |
 | Happenings | The film crew | before each take | `clapper` `megaphone` | `src/sound.js:319` | done |
 | Happenings | All others | see HAPPENING: club tables, busker, census, alarm, tour, beach, film night, market, brass, dogs, the line at the arena | `talk` `laugh` `guitar` `squirrel` `alarm` `megaphone` `ball` `film` `page` `brass` `bark` `crowd` | `src/sound-rules.js:124` | done |

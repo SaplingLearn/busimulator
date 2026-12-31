@@ -84,6 +84,7 @@ export const ROWS = [
   ['Rooms', 'Pianos, drums, televisions, showers', '', '', R, 'export const SILENT', 'nobody uses them; the reasons are in SILENT'],
   ['Arena', 'The crowd', 'by how full it is, louder when it cheers', 'crowd cheer claps', S, "E.want('crowd'"],
   ['Arena', 'The game', 'skates, puck, whistle, horn at a goal', 'skates puck whistle goal_horn', S, "E.hit('goal_horn'"],
+  ['Arena', 'Five shots at the goalkeeper', 'whistle to begin, the puck, horn and cheer for a goal, else a gasp, a sigh or the post', 'whistle puck goal_horn cheer gasp sigh clank', 'src/arena/shoot-view.js', 'const SOUND'],
   ['Happenings', 'The egg drop', 'as each egg lands', 'egg cheer laugh claps', S, "at('egg'"],
   ['Happenings', 'The film crew', 'before each take', 'clapper megaphone', S, "at('clapper'"],
   ['Happenings', 'All others', 'see HAPPENING: club tables, busker, census, alarm, tour, beach, film night, market, brass, dogs, the line at the arena', 'talk laugh guitar squirrel alarm megaphone ball film page brass bark crowd', R, 'export const HAPPENING'],

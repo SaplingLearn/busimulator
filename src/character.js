@@ -413,7 +413,7 @@ function hand(pose, side, palm, pitch, yaw = 0) {
 /**
  * What somebody carries while he walks, stands or runs: the hand at a place of the body's own, whatever the legs do. For each:
  * the wrist (right of the middle, up, ahead is -z), where the elbow goes, how the hand lies (hand()); `both`: with two hands,
- * the left one a mirror of the right; `left`: with the left one.
+ * the left one a mirror of the right, or as `other` says; `left`: with the left one.
  */
 export const HOLDS = {
   cup: { at: [0.35, 1.12, -0.27], elbow: [0.25, -1, 0.35], palm: 1.45, pitch: -1.4 },        // out to the side, so that it is seen from behind
@@ -421,6 +421,7 @@ export const HOLDS = {
   arm: { at: [0.245, 0.99, -0.13], elbow: [0.5, -0.4, 0.9], palm: 1.5, pitch: -0.9 },   // against the side: a book, a roll of posters
   down: { at: [0.285, 0.875, -0.01], elbow: [0.5, 0, 0.9], palm: 1.5, pitch: 0 },       // a case by its handle
   lead: { at: [-0.255, 0.97, -0.15], elbow: [-0.6, -0.4, 0.8], palm: 1.5, pitch: -1.0, left: true },
+  stick: { at: [0.03, 1.0, -0.33], elbow: [0.5, -0.9, 0.4], palm: 1.3, pitch: -1.1, both: true, other: { at: [-0.18, 1.12, -0.21], elbow: [-0.4, -1, 0.3], palm: 1.3, pitch: -1.3, left: true } }, // a hockey stick, the left hand at its end (src/arena/shoot-view.js)
 };
 const _ha = new THREE.Vector3(), _hp = new THREE.Vector3(), _hold = Array.from({ length: 3 }, () => new THREE.Quaternion());
 function holdArm(pose, side, H, w) {
@@ -2867,7 +2868,7 @@ export function createCharacter(look = LOOKS[0]) {
     if (holdW > 0) {
       const w = smoothstep(holdW, 0, 1);
       if (heldAs.both || !heldAs.left) holdArm(pose, 1, heldAs, w);
-      if (heldAs.both || heldAs.left) holdArm(pose, -1, heldAs, w);
+      if (heldAs.both || heldAs.left) holdArm(pose, -1, heldAs.other ?? heldAs, w);
     }
     writeSkinRows(pose, rows, 0); uniforms.uTime.value = (uniforms.uTime.value + dt) % 3600;
     if (holdW > 0) { // the middle of the hand, 8 cm on from the wrist; of two hands the middle between them

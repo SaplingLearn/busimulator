@@ -483,6 +483,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       const target = Math.atan2(-vel.x, -vel.y);
       yaw = wrapAngle(yaw + wrapAngle(target - yaw) * damp(TURN_RATE, dt));
     }
+    if (indoors?.face !== undefined) yaw = wrapAngle(indoors.face); // (with the stick on the ice he looks where he aims: src/arena/shoot-view.js)
     object.rotation.y = yaw;
     turnRate = wrapAngle(yaw - yaw0) / dt;
   }
@@ -540,6 +541,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       motion.airLean = fly === FLY_ON ? clamp((flat + Math.max(0, flyVel.y)) / LEAN_SPEED, 0, 1) : 0;
       motion.airUp = Math.atan2(flyVel.y, Math.max(flat, 0.5)); motion.airBank = turnRate; motion.airFast = flyFast;
     }
+    if (indoors?.hold) character?.setHold(indoors.hold); // (what is in his hands there, before what he carries along)
     character?.update(dt, motion);
     shadow.setLift(character?.lift ?? 0);
     shadow.mesh.visible = !fly && !car?.on;
@@ -778,6 +780,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   // ---- indoors ---------------------------------------------------------------------------------
   // While the player is inside a building src/interiors.js answers for walls, floors and the camera's
   // boom: { resolve(x, z, fromX, fromZ), feet, reach(focus, dir, wanted), walk, run, boom }. null: outdoors.
+  // Also, if it likes: face, the way he looks whichever way he goes; hold, what is in his hands (HOLDS of src/character.js).
   let indoors = null;
   // Who else wants the E key, before the bikes: { act(): was it meant for him?, hint: '' or what E would do, distance: m, else 0 }.
   // The nearest one that has something to offer is asked, and says so on the screen.
@@ -1041,7 +1044,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // Fingers (src/touch.js). steer({ x, y, run }): where the thumb pushes, null: it is gone. turn(): the view, in radians, times the look
     // speed of the settings; by itself: it follows him, nobody has looked. hold(): a key of the air that is a button there.
     steer(to) { stick.on = !!to; if (to) { stick.x = to.x; stick.y = to.y; stick.run = !!to.run; } },
-    turn(by, up, itself = false) { const k = itself ? 1 : lookSpeed; lookYaw += by * k; lookPitch = clamp(lookPitch + up * k, CAM_MIN_PITCH, CAM_MAX_PITCH); if (!itself) lookIdle = 0; },
+    turn(by, up, itself = false) { if (itself && indoors?.face !== undefined) return; const k = itself ? 1 : lookSpeed; lookYaw += by * k; lookPitch = clamp(lookPitch + up * k, CAM_MIN_PITCH, CAM_MAX_PITCH); if (!itself) lookIdle = 0; },
     zoomBy(f) { zoom = clamp(zoom * f, CAM_MIN_DISTANCE, CAM_MAX_DISTANCE); },
     hold(code, down) { if (down) keys.add(code); else keys.delete(code); },
     /** The line at the foot of the screen, '' for none. */

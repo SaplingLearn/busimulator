@@ -1,8 +1,9 @@
-// Seven records against oneself: no marks, nobody else's numbers. Kept in the browser, in an entry of their own.
+// Eight records against oneself: no marks, nobody else's numbers. Kept in the browser, in an entry of their own.
 //
 //   const records = createRecords({ clock, systems })      records.update(dt, ctx) every picture; looks round four times a second
 //   records.list() -> [{ id, name, value, note, day }]      value: in words, '' while there is none; day: of the game, when it was
 //   records.best(id) -> the number, or 0                    records.clear()
+//   records.take(id, value)                                 from who counts it alone; the better one is kept (the shots: src/arena/shoot-view.js)
 //
 // Nothing is allocated from look to look. No page and no three.js: tools/test_records.mjs.
 import { PLACES } from './passport-places.js';
@@ -19,10 +20,11 @@ export const RECORDS = [
   { id: 'floor', name: 'Highest floor', say: (n) => `${n}`, note: 'By lift, it still counts.', hint: 'Any stair will do for a start.' },
   { id: 'height', name: 'Highest flight', say: km, note: 'It was cold up there.', hint: 'You would have to leave the ground.' },
   { id: 'models', name: 'Car models driven', say: (set) => `${DRIVABLE.filter((_, i) => set & (1 << i)).length} of ${DRIVABLE.length}`, note: 'Each has a horn of its own.', hint: 'E beside a parked one.' }, // (the number kept: a bit for each of DRIVABLE)
+  { id: 'shots', name: 'Best of five', say: (n) => `${n} of 5`, note: 'The goalkeeper wants another go.', hint: 'The ice in the arena is open, but not on a game night.' }, // (new ones at the end: update() counts them)
 ];
 const LOOK_EVERY = 0.25, SAVE_EVERY = 10;                       // s
 const KENMORE = { x: 1064, z: 150, r: 75 }, BEND = PLACES.find((p) => p.id === 'bend');
-const LEAST = { walk: 100, speed: 2, stops: 1, floor: 1, height: 3 }; // less than that is none
+const LEAST = { walk: 100, speed: 2, stops: 1, floor: 1, height: 3, shots: 1 }; // less than that is none
 const [WAIT, X, Z, WALKED, TIME, STOPS, STOP, DIRTY, SAVED, SIZE] = Array.from({ length: 10 }, (_, i) => i);
 
 export function createRecords({ clock, systems = {}, storage } = {}) {
@@ -37,6 +39,7 @@ export function createRecords({ clock, systems = {}, storage } = {}) {
     list: () => RECORDS.map((r, i) => ({ id: r.id, name: r.name, value: best[i] > 0 ? r.say(best[i]) : '', note: best[i] > 0 ? r.note : r.hint, day: best[i] > 0 ? when[i] : null })),
     clear() { best.fill(0); when.fill(0); S.fill(0); S[X] = S[Z] = NaN; S[TIME] = S[STOP] = -1; try { store?.removeItem(KEY); } catch { /* forbidden */ } },
     save,
+    take(id, value) { if (at[id] === undefined || RECORDS[at[id]].low) return; more(at[id], value, LEAST[id]); if (S[DIRTY]) save(); },
     update(dt, ctx) {
       if ((S[WAIT] -= dt) > 0) return; const p = ctx.player; if (!p) return; const gone = LOOK_EVERY - S[WAIT]; S[WAIT] = LOOK_EVERY;
       const { x, y, z } = p.position, I = systems.interiors, ride = systems.ride, dx = x - S[X], dz = z - S[Z], d = Math.sqrt(dx * dx + dz * dz), leapt = !(d < 12); S[X] = x; S[Z] = z;
