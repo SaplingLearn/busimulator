@@ -58,7 +58,7 @@ export const HORNS2 = {
   vanS: { of: 'oldpair', st: 0, tune: 'cancan', text: 'an old pair of car horns' },
   vanH: { of: 'air', city: 1, tune: 'circus', text: 'a deep synthesizer chord that opens slowly, like a city at night in the rain' },
   stepvan: { of: 'ahooga2', raw: 1, tune: 'villain', on: 'ball', text: 'a real old aah-oo-gah' },
-  boxtruck: { of: 'fiesta', st: -7, chord: SEVEN, on: 'widor', text: 'four honking car horns in a chord' },
+  boxtruck: { full: 'widorchord', on: 'widor', text: 'one full chord on the church organ of its tune' },
   minibus: { of: 'maxima', st: -1, tune: 'bride', text: 'a normal car horn' },
   bus: { of: 'k5la', st: 0, tune: 'fate', text: 'a real locomotive horn, as recorded' },
   wagonO: { organ: 1, on: 'bach', text: 'a church organ. Its pipes join in one after another, for four seconds, until the whole chord stands' },
@@ -87,8 +87,21 @@ function city(r) {
   const z = new Float32Array(y.length); let a = 0, b = 0; for (let i = 0; i < y.length; i++) { const t = i / SR, open = 260 + 2100 * (1 - Math.exp(-t / 0.75)) * (0.92 + 0.08 * Math.sin(TAU * 0.13 * t)), k = 1 - Math.exp((-TAU * open) / SR); a += k * (y[i] - a); b += k * (a - b); z[i] = b * 0.9 + y[i] * 0.05; }
   const w = room(z, 1.9, 0.24, 3000, 0), p = peakOf(w); return tail(shape(w.subarray(0, y.length), (t) => (0.85 / p) * (0.72 + 0.28 * Math.min(1, t / 0.9))), 0.03, 0.8);
 }
+/** One full chord of the organ that plays Widor's Toccata, set to the chord its piece begins with (B major down to F sharp major, and a brighter one above): horn and tune are one. */
+function full(r, s = HOLD + 0.5) {
+  const x = take('widorchord'), y = buf(s); for (const [st, g] of [[-5, 1], [7, 0.4]]) add(y, held(bend(x, 2 ** (st / 12)), s, r), 0, g);
+  const z = room(tail(y, 0.02, 0.4), 2.2, 0.2, 4200, 0), p = peakOf(z); return tail(shape(z.subarray(0, y.length), () => 0.85 / p), 0.004, 0.5);
+}
+/** Its tune: the horn's chord, out of which the first bar of the piece rises; then, on the bar line, the bars where the pedal comes in under the same music. */
+function widor(r) {
+  const chord = full(r, 3), a = take('widoropen'), b = take('widor'), y = buf(1.05 + 3.3 + 17.25), t0 = 1.05, cut = 3.29, from = 0.12, X = 0.03, loud = 0.8 / peakOf(b), ease = (u) => Math.sin((Math.min(1, Math.max(0, u)) * Math.PI) / 2);
+  add(y, shape(chord, (t) => 0.95 * (1 - ease((t - 0.75) / 1.9))), 0, 1);
+  add(y, shape(a, (t) => 1.12 * loud * ease((t + 0.15) / 1.5) * Math.sqrt(1 - Math.min(1, Math.max(0, (t - cut) / X)))), t0, 1);
+  add(y, shape(b, (t) => loud * Math.sqrt(Math.min(1, Math.max(0, (t - from) / X)))), t0 + cut - from, 1);
+  const p = peakOf(y); return tail(shape(y, () => 0.9 / Math.max(0.9, p)), 0.004, 1.3);
+}
 export function hornOf(body) {
-  const H = HORNS2[body], r = rng(seedOf(body)); if (H.own) return { x: even(own()), held: true, text: H.text }; if (H.city) return { x: city(r), held: true, least: 1.1, text: H.text }; if (H.organ) return { x: pipes(r), held: true, least: 6.8, text: H.text }; if (H.once) return { x: even(tail(note(body, r), 0.002, 0.05)), held: false, text: H.text }; if (H.raw) return { x: even(tail(take(H.of), 0.002, 0.03)), held: false, text: H.text };
+  const H = HORNS2[body], r = rng(seedOf(body)); if (H.own) return { x: even(own()), held: true, text: H.text }; if (H.city) return { x: city(r), held: true, least: 1.1, text: H.text }; if (H.full) return { x: full(r), held: true, least: 0.7, text: H.text }; if (H.organ) return { x: pipes(r), held: true, least: 6.8, text: H.text }; if (H.once) return { x: even(tail(note(body, r), 0.002, 0.05)), held: false, text: H.text }; if (H.raw) return { x: even(tail(take(H.of), 0.002, 0.03)), held: false, text: H.text };
   return { x: even(tail(held(note(body, r), HOLD, r), 0.003, 0.2)), held: true, text: H.text };
 }
 // ---- tunes: every note is one single chime of a real horn, bent to exactly the pitch the song has there ------------------------------------------------
@@ -119,7 +132,8 @@ const PLAYS = { hatchB: 'k5la', pickupA: 'k5la', stepvan: 'oldpair' }, HIGH = { 
 export function tuneNotes(body) { const H = HORNS2[body], N0 = play(H.tune), mid = (Math.min(...N0.map((n) => n[2])) + Math.max(...N0.map((n) => n[2]))) / 2; return play(H.tune, Math.round(((HIGH[body] ?? 71) - mid) / 12)); }
 export function tuneText(body) { const H = HORNS2[body]; return { bach: 'Bach’s Toccata in D minor', widor: 'Widor’s Toccata', saucer: 'a flying saucer' }[H.on] ?? `${TUNES[H.tune].text}${H.on === 'whistle' ? ', whistled' : ''}`; }
 export function tuneOf(body) {
-  const H = HORNS2[body], r = rng(seedOf(body) + 1); if (H.on === 'bach' || H.on === 'widor') { const x = take(H.on), p = peakOf(x); return { x: tail(shape(x, () => 0.9 / p), 0.012, H.on === 'bach' ? 0.5 : 1.1), clean: true, text: H.on === 'bach' ? 'Bach’s Toccata in D minor, on a church organ' : 'Widor’s Toccata, on a church organ' }; }
+  const H = HORNS2[body], r = rng(seedOf(body) + 1); if (H.on === 'widor') return { x: widor(rng(seedOf(body))), clean: true, text: 'Widor’s Toccata, on a church organ' };
+  if (H.on === 'bach') { const x = take(H.on), p = peakOf(x); return { x: tail(shape(x, () => 0.9 / p), 0.012, H.on === 'bach' ? 0.5 : 1.1), clean: true, text: H.on === 'bach' ? 'Bach’s Toccata in D minor, on a church organ' : 'Widor’s Toccata, on a church organ' }; }
   if (H.on === 'saucer') { const a = take('saucer'), b = bend(a, 0.93), y = buf(20.5), F = 2.2 * SR, at = a.length - F; for (let i = 0; i < y.length; i++) { const u = Math.min(1, Math.max(0, (i - at) / F)); y[i] = (a[i] ?? 0) * Math.cos((u * Math.PI) / 2) + (i > at ? (b[i - at] ?? 0) : 0) * Math.sin((u * Math.PI) / 2); } return { x: even(tail(y, 0.05, 1.6)), text: 'a flying saucer' }; }
   const from = H.on ?? PLAYS[body] ?? H.of, all = CHIMES[from], N = tuneNotes(body), end = N.at(-1)[0] + N.at(-1)[1], y = buf(end + (H.canon ? (8 * 60) / TUNES[H.tune].bpm : 0) + 0.6), made = new Map();
   const at = (m) => { if (!made.has(m)) { const f = hz(m), near = all.reduce((a, b) => (Math.abs(Math.log(b / f)) < Math.abs(Math.log(a / f)) ? b : a)), c = chime(from, near), x = bend(c.x, f / c.f), [a, b] = steady(x); made.set(m, hold(x, 4.4, r, a, b)); } return made.get(m); };

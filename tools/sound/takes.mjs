@@ -35,7 +35,9 @@ export const TAKES = {
   brassD2: [FS(616540, 'Vanyamba', 'Detuned Brass Stereo C1-C5'), 8.04, 10.89, 'highpass=f=35'], brassA2: [FS(616540, 'Vanyamba', 'Detuned Brass Stereo C1-C5'), 40.04, 42.89, 'highpass=f=35'], brassD3: [FS(616540, 'Vanyamba', 'Detuned Brass Stereo C1-C5'), 60.04, 62.89, 'highpass=f=35'], brassF3: [FS(616540, 'Vanyamba', 'Detuned Brass Stereo C1-C5'), 68.04, 70.89, 'highpass=f=35'], brassC4: [FS(616540, 'Vanyamba', 'Detuned Brass Stereo C1-C5'), 100.04, 102.89, 'highpass=f=35'], brassE4: [FS(616540, 'Vanyamba', 'Detuned Brass Stereo C1-C5'), 116.04, 118.89, 'highpass=f=35'],
   // organs: two toccatas as they were played in two churches, and single pipes of a third
   bach: [BY('Schenk_Bach', 'J. S. Bach, Toccata and Fugue in D minor, church of Albshausen', 'Bach,_Toccata_und_Fuge_d-moll_BWV_565,_Norbert_Schenk.mp3'), 0, 23.75, 'highpass=f=28,bass=g=-3:f=75,treble=g=3:f=2500'],
-  widor: [BY('Schenk_Widor', 'C.-M. Widor, Toccata of the fifth organ symphony, church of Steindorf', 'Widor,_Orgelsinfonie_Nr._5_f-moll,_Toccata,_Norbert_Schenk.mp3'), 26.76, 47.4, 'highpass=f=28,treble=g=2:f=2500'],
+  widoropen: [BY('Schenk_Widor', 'C.-M. Widor, Toccata of the fifth organ symphony, church of Steindorf', 'Widor,_Orgelsinfonie_Nr._5_f-moll,_Toccata,_Norbert_Schenk.mp3'), 0, 3.4, 'highpass=f=28,treble=g=2:f=2500'],
+  widor: [BY('Schenk_Widor', 'C.-M. Widor, Toccata of the fifth organ symphony, church of Steindorf', 'Widor,_Orgelsinfonie_Nr._5_f-moll,_Toccata,_Norbert_Schenk.mp3'), 29.95, 47.35, 'highpass=f=28,treble=g=2:f=2500'],
+  widorchord: [BY('Schenk_Widor', 'C.-M. Widor, Toccata of the fifth organ symphony, church of Steindorf', 'Widor,_Orgelsinfonie_Nr._5_f-moll,_Toccata,_Norbert_Schenk.mp3'), 286.95, 288.45, 'highpass=f=28,treble=g=2:f=2500'], // (one full chord out of the same playing: B major, held)
   pipePDs1: [VC('Rode_Pedal_Ds1', 'Pipe organ, loud, pedal D#2'), 0, 6.5, 'highpass=f=30'],
   pipePA1: [VC('Rode_Pedal_A1', 'Pipe organ, loud, pedal A2'), 0, 6.5, 'highpass=f=30'],
   pipeDs2: [VC('Rode_Man3Open_Ds2', 'Pipe organ, loud, D#3'), 0, 6.5, 'highpass=f=30'],

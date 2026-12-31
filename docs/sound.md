@@ -291,7 +291,7 @@ Cut by `tools/sound/takes.mjs` into `tools/sound/takes/`, then bent, joined and 
 | moog | [Moog Matriarch heavy bass, single note](https://freesound.org/s/591493/) | AmaZeuSamples | CC0 |
 | brassD2, brassA2, brassD3, brassF3, brassC4, brassE4 | [Detuned Brass Stereo C1-C5](https://freesound.org/s/616540/) | Vanyamba | CC0 |
 | bach | [J. S. Bach, Toccata and Fugue in D minor, church of Albshausen](https://commons.wikimedia.org/wiki/File:Bach,_Toccata_und_Fuge_d-moll_BWV_565,_Norbert_Schenk.mp3) | Norbert Schenk | CC BY 4.0 |
-| widor | [C.-M. Widor, Toccata of the fifth organ symphony, church of Steindorf](https://commons.wikimedia.org/wiki/File:Widor,_Orgelsinfonie_Nr._5_f-moll,_Toccata,_Norbert_Schenk.mp3) | Norbert Schenk | CC BY 4.0 |
+| widoropen, widor, widorchord | [C.-M. Widor, Toccata of the fifth organ symphony, church of Steindorf](https://commons.wikimedia.org/wiki/File:Widor,_Orgelsinfonie_Nr._5_f-moll,_Toccata,_Norbert_Schenk.mp3) | Norbert Schenk | CC BY 4.0 |
 | pipePDs1 | [Pipe organ, loud, pedal D#2](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
 | pipePA1 | [Pipe organ, loud, pedal A2](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
 | pipeDs2 | [Pipe organ, loud, D#3](https://github.com/sgossner/VCSL) | Versilian Community Sample Library | CC0 |
