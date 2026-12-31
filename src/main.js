@@ -300,6 +300,7 @@ stage('culling');
 /** What runs every frame. The second part of the start fills it in; until then a system is missing. */
 const systems = { dayNight, culling };
 const firsts = createFirsts({ passport, systems }), secrets = createSecrets({ passport, systems }), records = createRecords({ clock: ctx.clock, systems, storage: unasked ? null : undefined });
+ctx.records = records; // (the arena counts its shots itself: src/arena/shoot-view.js)
 const today = createToday({ passport, clock: ctx.clock, systems, storage: unasked ? null : undefined });
 passport.on((w) => { if (w === null) records.clear(); });
 const book = unasked ? null : createPassportBook({ passport, wardrobe, records, today, secrets: SECRETS, player, clock: ctx.clock, errands: ERRANDS, encounters: ENCOUNTERS, firsts: FIRSTS, ready: () => playing && !overview?.isOpen });

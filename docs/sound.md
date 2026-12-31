@@ -123,8 +123,8 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Own car | Sliding tyres | hard braking, the hand brake, a start with Shift, a fast bend; by how much they slide | `car_skid` | `src/sound.js:146` | done |
 | Own car | The brakes | they sing a little when it comes to a stop gently | `car_squeal` | `src/sound.js:147` | done |
 | Own car | Tyres | by speed and ground; wet | `tyre_dry` `tyre_wet` `tyre_brick` `tyre_grass` | `src/sound.js:145` | done |
-| Own car | A kerb |  | `car_kerb` | `src/driving.js:171` | done |
-| Own car | A wall, another car | by speed | `car_bump` | `src/driving.js:173` | done |
+| Own car | A kerb |  | `car_kerb` | `src/driving.js:173` | done |
+| Own car | A wall, another car | by speed | `car_bump` | `src/driving.js:175` | done |
 | Own car | The horn | H: ten kinds, each car keeps its own; as long as it is held | `horn_bulb` `horn_duck` `horn_squeak` `horn_wah` `horn_wheeze` `horn_ship` `horn_goose` `horn_kazoo` `horn_wobble` `horn_fanfare` | `src/horns.js:8` | done |
 | Funny | Whoever stands near a horn | jumps or laughs, now and then | `yelp` `gasp` `laugh` | `src/sound.js:171` | done |
 | Traffic | Cars and vans | standing with the engine on, going by, with Doppler | `car_idle` `car_electric` `tyre_dry` `tyre_wet` | `src/sound-rules.js:46` | done |
@@ -176,6 +176,7 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Rooms | Pianos, drums, televisions, showers |  | - | `src/sound-rules.js:117` | left out: nobody uses them; the reasons are in SILENT |
 | Arena | The crowd | by how full it is, louder when it cheers | `crowd` `cheer` `claps` | `src/sound.js:290` | done |
 | Arena | The game | skates, puck, whistle, horn at a goal | `skates` `puck` `whistle` `goal_horn` | `src/sound.js:291` | done |
+| Arena | Five shots at the goalkeeper | whistle to begin, the puck, horn and cheer for a goal, else a gasp, a sigh or the post | `whistle` `puck` `goal_horn` `cheer` `gasp` `sigh` `clank` | `src/arena/shoot-view.js:21` | done |
 | Happenings | The egg drop | as each egg lands | `egg` `cheer` `laugh` `claps` | `src/sound.js:305` | done |
 | Happenings | The film crew | before each take | `clapper` `megaphone` | `src/sound.js:306` | done |
 | Happenings | All others | see HAPPENING: club tables, busker, census, alarm, tour, beach, film night, market, brass, dogs, the line at the arena | `talk` `laugh` `guitar` `squirrel` `alarm` `megaphone` `ball` `film` `page` `brass` `bark` `crowd` | `src/sound-rules.js:124` | done |

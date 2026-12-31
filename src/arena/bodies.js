@@ -243,23 +243,34 @@ export function createSkaters(uniforms, most) {
     name: 'arena-skaters', uniforms, vertexShader: /* glsl */`
 attribute float aK, aB;
 attribute vec4 iP, iM, iJ, iU, iB, iF;   // place, heading; stride, how far (0..1), bent over, 1 sits; jersey (w: keeper), stripe (w: no stick), breeches, face
+// iM.w below 0: a goalkeeper so far down on his pads (to -1), iM.y is then to which side he throws himself; 2: nothing but a stick, as somebody holds it who
+// stands upright, swung to the right and back by iM.z (0..1; below 0: through, to the left), iM.y times as large (the player's: src/arena/shoot-view.js)
+const vec3 S0 = vec3(-0.21, 1.03, -0.4), S1 = vec3(0.83, -0.96, -0.55), H0 = vec3(-0.2, 1.1, -0.27), H1 = vec3(0.68, -1.05, -0.75);
 uniform float uIce;
 ${LIGHT}${TURN}
 vec3 pitch(vec3 v, float y, float a) { float c = cos(a), s = sin(a), dy = v.y - y; return vec3(v.x, y + dy * c + v.z * s, -dy * s + v.z * c); }
 void main() {
-  vec3 p = position, n = normal; float keeper = iJ.w, legs = step(0.5, aB) * step(aB, 2.5), e = aB < 1.5 ? -1.0 : 1.0;
-  if (legs > 0.5) {
-    float w = sin(iM.x + (e > 0.0 ? 3.14159 : 0.0)), a = iM.w > 0.5 ? -1.45 * step(0.4, p.y) : w * 0.62 * iM.y;
+  vec3 p = position, n = normal; float keeper = iJ.w, legs = step(0.5, aB) * step(aB, 2.5), e = aB < 1.5 ? -1.0 : 1.0, down = clamp(-iM.w, 0.0, 1.0), way = down > 0.0 ? iM.y : 0.0, far = iM.w < 0.0 ? 0.0 : iM.y;
+  if (iM.w > 1.5) {
+    if (aB > 2.5 && (aK > 6.5 || position.z < -0.8)) { float u = clamp(dot(p - S0, S1) / dot(S1, S1), 0.0, 1.0); p = H1 * u + (p - S0 - S1 * u) * 1.25; float c = cos(iM.z * 1.5), s = sin(iM.z * 1.5), w = abs(iM.z); p = vec3((p.x * c - p.z * s) * (1.0 + 0.25 * w), p.y * (1.0 - 0.55 * w), (p.x * s + p.z * c) * (1.0 + 0.25 * w)); n = vec3(n.x * c - n.z * s, n.y, n.x * s + n.z * c); p = (p + H0) * iM.y; p.y = max(p.y, 0.02); } else p = vec3(0.0, 1.0, 0.0);
+  } else if (legs > 0.5) {
+    float w = sin(iM.x + (e > 0.0 ? 3.14159 : 0.0)), a = iM.w > 0.5 ? -1.45 * step(0.4, p.y) : w * 0.62 * far;
     if (keeper > 0.5) { p.x = e * 0.13 + (p.x - e * 0.13) * (aK > 5.5 || aK == 1.0 ? 1.75 : 1.2) + e * 0.12; }
     if (iM.w > 0.5) { p = p.y > 0.45 ? vec3(p.x, 0.9 + p.z * 0.6, -(0.98 - p.y)) : vec3(p.x, p.y + 0.4, p.z - 0.42); }
-    else { p = pitch(p, 0.95, a); n = pitch(n, 0.0, a); p.x += e * (0.05 + 0.24 * max(0.0, -w)) * iM.y * (0.95 - position.y); p.y = max(p.y, position.y * 0.5); }
+    else { p = pitch(p, 0.95, a); n = pitch(n, 0.0, a); p.x += e * (0.05 + 0.24 * max(0.0, -w)) * far * (0.95 - position.y); p.y = max(p.y, position.y * 0.5); }
+    if (down > 0.0) { // on his knees, the pads out to both sides along the ice
+      float l = (0.56 - position.y) / 0.56, k = (position.y - 0.5) * 2.1; vec3 q = aK == 2.0 ? vec3(p.x + e * 0.08, mix(0.12, 0.55, k), p.z - 0.22 * (1.0 - k)) : vec3(e * (0.2 + l * 0.38), 0.15 + (p.x - e * 0.25) * e * 1.1, p.z - 0.24 - 0.1 * l);
+      p = mix(p, q, down); p.x += way * 0.16 * down;
+    }
   } else {
-    if (aB > 2.5) { if (iU.w > 0.5 && aK > 6.5 || iU.w > 0.5 && position.z < -0.8) p = vec3(0.0, 1.0, 0.0); p.x += 0.12 * sin(iM.x) * iM.y * step(p.z, -0.3); }
+    if (aB > 2.5) { if (iU.w > 0.5 && aK > 6.5 || iU.w > 0.5 && position.z < -0.8) p = vec3(0.0, 1.0, 0.0); p.x += 0.12 * sin(iM.x) * far * step(p.z, -0.3);
+      if (down > 0.0 && aK < 6.5 && p.z > -0.7) { float to = step(0.0, p.x * way) * abs(way) * down, out_ = clamp((1.42 - p.y) * 2.0, 0.0, 1.0); p.x += way * 0.34 * to * out_; p.y += 0.3 * to * out_; p.z += 0.12 * to * out_; } } // the glove goes out
     if (keeper > 0.5) p.x *= 1.18;
     p = pitch(p, 0.95, iM.z); n = pitch(n, 0.0, iM.z);
+    if (down > 0.0) { p.y -= 0.36 * down; p.x += way * down * (0.1 + 0.42 * max(0.0, p.y - 0.45)); }
     if (aB > 2.5 && iM.w < 0.5) p.y = max(p.y, 0.02);
   }
-  p.y -= (iM.w > 0.5 ? 0.42 : 0.07 * iM.y + 0.1 * keeper) * step(0.45, position.y) ;
+  if (iM.w < 1.5) p.y -= (iM.w > 0.5 ? 0.42 : 0.07 * far + 0.1 * keeper * (1.0 - down)) * step(0.45, position.y);
   n = turned(n, iP.w);
   vec3 c = aK < 0.5 ? iJ.rgb : aK < 1.5 ? iU.rgb : aK < 2.5 ? iB.rgb : aK < 3.5 ? iU.rgb * iB.w + iB.rgb * (1.0 - iB.w) : aK < 4.5 ? iF.rgb : aK < 5.5 ? vec3(0.13) : aK < 6.5 ? iJ.rgb : aK < 7.5 ? vec3(0.62, 0.5, 0.33) : iU.rgb;
   if (keeper > 0.5 && aK > 5.5 && aK < 6.5) c = vec3(0.93);

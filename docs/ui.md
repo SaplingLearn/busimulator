@@ -53,7 +53,7 @@ While it is there `body` has the class `touch`.
 
 - The left 45 % of the picture is for the thumb that walks; any other finger on the picture looks, two of them zoom. While nobody looks, the view turns after a stick held to the side.
 - A new thing one can do with E, R or F needs nothing of its own: give its hint the usual form, `E · open the door`, parts apart by ` · `, and it becomes a button that presses the key.
-  `hold E: ...` becomes a button to hold. Words without a key stay words. `tools/test_touch.mjs` reads every such line in the source and fails if a key's name is left in what a finger sees.
+  `hold E: ...` becomes a button to hold. `Space` works the same way, and the thumb that holds that one also turns the view (the shot in the arena). Words without a key stay words. `tools/test_touch.mjs` reads every such line in the source and fails if a key's name is left in what a finger sees.
 - Something that lies over the game and takes its own clicks stands above `#touch` (z-index 2). While the menu, the view from above or the progress is open the layer is away and lets go of everything held.
 - Right below is for buttons, left below for the stick: nothing else goes there under `body.touch`. Nothing one taps is smaller than 44 px.
 - Keys drawn in a `kbd` are left out there. A text with two versions: `data-mouse` and `data-fingers` in `play.html`.

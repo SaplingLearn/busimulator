@@ -1,9 +1,10 @@
 // The boards that show something: the one hung over the middle of the ice (four faces and a ring round its top), the long ones over the
 // suites along both sides, all out of one painted picture; the net behind the goals; and the brightness on the ice on a game night.
-// Words are ours and general: HOME, GUESTS. Painted anew when something on it changes, at most twice a second.
+// Words are ours and general: HOME, GUESTS; while somebody shoots at the goalkeeper, how that goes (shots of src/arena/shootout.js). Painted anew when something on it changes, at most twice a second.
 import * as THREE from 'three';
 import { textWidth, write } from '../print-letters.js';
 import { AFTER, BREAK, NONE, OPEN, WARMUP } from './schedule.js';
+import { DONE, IN, MISSED, OVER, POST, SAVED, SHOTS } from './shootout.js';
 
 const W = 1024, H = 608, MW = 760, MH = 526, RY = 538, RH = 64; // the picture of a face; the strip
 const INK = '#0b0d12', RED = '#c8202f', PALE = '#f4f1e8', GOLD = '#f0c24a';
@@ -58,21 +59,32 @@ void main() { vec3 c = vUv.x < -1.5 ? vC * (0.12 + 9.0 * uGoal) : vUv.x < -0.5 ?
     fragmentShader: `varying vec2 vUv; void main() { vec2 q = vUv / 0.1, w = fwidth(q); vec2 d = abs(fract(q) - 0.5) * 2.0; vec2 l = clamp((0.05 + w * 1.2 - d) / max(w * 1.2, 0.001), 0.0, 1.0) * min(vec2(1.0), 0.05 / max(w, 0.001)); gl_FragColor = vec4(vec3(0.02), 0.05 + 0.4 * max(l.x, l.y)); }` }));
   net.name = 'arena-net'; net.matrixAutoUpdate = false; net.frustumCulled = false; net.renderOrder = 3;
 
-  // more light on the ice than the lamps of a quiet day give: what is drawn there already, lifted
-  const ip = [], ro = 6.6, wx = 13.68, wy = 30.45, ring = []; for (let q = 0; q < 4; q++) for (let k = 0; k <= 6; k++) { const a = (q + k / 6) * Math.PI / 2, x = Math.cos(a), y = Math.sin(a), sx = q === 0 || q === 3 ? 1 : -1, sy = q < 2 ? 1 : -1; ring.push([sx * (wx - ro) + x * ro, sy * (wy - ro) + y * ro]); }
-  for (let k = 0; k < ring.length; k++) { const a = ring[k], b = ring[(k + 1) % ring.length]; ip.push(...P(0, 0, -4.448), ...P(b[0], b[1], -4.448), ...P(a[0], a[1], -4.448)); }
-  const ig = new THREE.BufferGeometry(); ig.setAttribute('position', new THREE.Float32BufferAttribute(ip, 3));
+  // more light on the ice than the lamps of a quiet day give: what is drawn there already, lifted; red before the goals after one (uGlow, once and slowly: no flicker)
+  const ip = [], iu = [], ro = 6.6, wx = 13.68, wy = 30.45, ring = []; for (let q = 0; q < 4; q++) for (let k = 0; k <= 6; k++) { const a = (q + k / 6) * Math.PI / 2, x = Math.cos(a), y = Math.sin(a), sx = q === 0 || q === 3 ? 1 : -1, sy = q < 2 ? 1 : -1; ring.push([sx * (wx - ro) + x * ro, sy * (wy - ro) + y * ro]); }
+  for (let k = 0; k < ring.length; k++) { const a = ring[k], b = ring[(k + 1) % ring.length]; ip.push(...P(0, 0, -4.448), ...P(b[0], b[1], -4.448), ...P(a[0], a[1], -4.448)); iu.push(0, 0, ...b, ...a); }
+  const ig = new THREE.BufferGeometry(); ig.setAttribute('position', new THREE.Float32BufferAttribute(ip, 3)); ig.setAttribute('uv', new THREE.Float32BufferAttribute(iu, 2));
   const flood = new THREE.Mesh(ig, new THREE.ShaderMaterial({
     name: 'arena-flood', uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-    vertexShader: 'void main() { gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform float uFlood; void main() { gl_FragColor = vec4(vec3(uFlood), 1.0); }' }));
+    vertexShader: 'varying vec2 vR; void main() { vR = uv; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform float uFlood, uGlow; varying vec2 vR; void main() { vec2 d = vec2(vR.x, abs(vR.y) - 27.1); gl_FragColor = vec4(uFlood * mix(vec3(1.0), vec3(1.0, 0.1, 0.08), uGlow * exp(-dot(d, d) / 70.0)), 1.0); }' }));
   flood.name = 'arena-flood'; flood.matrixAutoUpdate = false; flood.frustumCulled = false; flood.renderOrder = -2;
 
-  let last = -1;
+  let last_ = -1; // what is on it
   const two = (n) => (n < 10 ? `0${n}` : `${n}`);
-  /** now: of schedule.look(); goal: just scored; saved for `code`, so that nothing is painted twice. */
-  function paint(now, home, guests, goal, tonight, blink = false) {
+  const FELL = { [IN]: 'GOAL!', [SAVED]: 'SAVED', [MISSED]: 'WIDE', [OVER]: 'TOO HIGH', [POST]: 'THE POST!' };
+  /** Five shots at the goalkeeper (src/arena/shootout.js): a lamp for each, and what became of the last. */
+  function five(g, blink) {
+    const last = g.last, goal = last === IN && g.phase !== DONE; let code = 0; for (let k = 0; k < SHOTS; k++) code = code * 6 + g.marks[k]; code = -2 - code * 40 - g.shot * 4 - (g.phase === DONE ? 2 : 0) - (goal && blink ? 1 : 0);
+    if (code === last_) return; last_ = code; const say = (t, x, y, h, color) => write(c, t, x, y, h, color, { align: 0.5, wide: 1.05 }), [on, off] = goal && blink ? [GOLD, INK] : [RED, PALE];
+    c.fillStyle = INK; c.fillRect(0, 0, W, H); c.fillStyle = on; c.fillRect(0, 0, MW, 120); say('FIVE SHOTS', MW / 2, 88, 58, off);
+    for (let k = 0; k < SHOTS; k++) { const x = MW / 2 + (k - 2) * 128; c.beginPath(); c.arc(x, 204, 40, 0, 7); c.fillStyle = g.marks[k] === IN ? GOLD : '#1d2430'; c.fill(); if (g.marks[k] && g.marks[k] !== IN) { c.fillStyle = '#7d8696'; c.fillRect(x - 24, 199, 48, 10); } }
+    const word = g.phase === DONE ? `${g.scored} OF ${SHOTS}` : FELL[last] ?? `SHOT ${g.shot + 1}`, h = Math.min(130, 660 / textWidth(word, 1, 1.05)); c.fillStyle = goal ? on : '#141a24'; c.fillRect(0, 290, MW, MH - 290); say(word, MW / 2, 290 + (MH - 290 + h) / 2, h, goal ? off : PALE);
+    c.fillStyle = on; c.fillRect(0, RY - 6, W, RH + 12); [goal ? 'GOAL!' : 'FIVE SHOTS', `${g.scored} IN`, goal ? 'GOAL!' : 'OPEN ICE'].forEach((t, i) => say(t, W * (i + 0.5) / 3, RY + 48, 34, off)); tex.needsUpdate = true;
+  }
+  /** now: of schedule.look(); goal: just scored; saved for `code`, so that nothing is painted twice. shots: somebody shoots at the goalkeeper. */
+  function paint(now, home, guests, goal, tonight, blink = false, shots = null) {
+    if (shots) { five(shots, blink); return; }
     const left = Math.ceil(now.left), code = now.phase * 1e7 + (now.phase === NONE ? (tonight ? 1 : 0) : left * 100 + home * 10 + guests + now.period * 1e6) + (goal ? (blink ? 0.5 : 0.25) : 0);
-    if (code === last) return; last = code;
+    if (code === last_) return; last_ = code;
     const say = (t, x, y, h, color, align = 0.5) => write(c, t, x, y, h, color, { align, wide: 1.05 });
     c.fillStyle = INK; c.fillRect(0, 0, W, H);
     if (now.phase === NONE) {
@@ -86,7 +98,7 @@ void main() { vec3 c = vUv.x < -1.5 ? vC * (0.12 + 9.0 * uGoal) : vUv.x < -0.5 ?
       const h = Math.min(120, 660 / textWidth(word, 1, 1.05)); say(word, MW / 2, 318 + (MH - 318 + h) / 2, h, goal ? off : PALE);
     }
     c.fillStyle = goal && !blink ? GOLD : RED; c.fillRect(0, RY - 6, W, RH + 12);
-    const run = now.phase === NONE ? ['HOCKEY', 'FRIDAY + SATURDAY', '7:00'] : goal ? ['GOAL!', 'GOAL!', 'GOAL!'] : ['HOME', `${home} - ${guests}`, 'GUESTS'];
+    const run = now.phase === NONE ? ['THE ICE IS OPEN', 'FIVE SHOTS', 'HOCKEY FRIDAY 7:00'] : goal ? ['GOAL!', 'GOAL!', 'GOAL!'] : ['HOME', `${home} - ${guests}`, 'GUESTS'];
     run.forEach((t, i) => say(t, W * (i + 0.5) / 3, RY + 48, 34, goal && !blink ? INK : PALE));
     tex.needsUpdate = true;
   }
