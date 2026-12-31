@@ -1,38 +1,39 @@
-// Which car sounds how: for every model of src/car-models.js its engine (made by src/car-voice.js) and its two horns (tools/sound/horn-voices.mjs). Pure.
+// Which car sounds how: for every model of src/car-models.js which recorded engines it has (tools/sound/takes.mjs, played by src/car-voice.js). Pure.
 //
-//   voiceOf(body)    { engine, horn, funny }
+//   voiceOf(body)    { engine }
 //
-// engine: cyl; size: over 1 its pipes are short and high, under 1 long and deep; pipe: m; edge, dirt, intake, tick, open: bite, roughness, air box, valves,
-// how open the exhaust is; uneven: how far from even it fires; pops: crackles off the gas; turbo; weight: what presses on its tyres.
+// of; with, share: one recording, and how much of a second lies under it; rest: another one for where the first never turned as slowly; small: over 1 a
+// smaller engine (higher), under 1 a bigger one; deep, edge: more of its lowest and of its sharp tones; start: how it is started; weight: what presses on
+// its tyres (1 a sedan): the heavier, the deeper they squeal.
 export const VOICES = {
-  suvA: { engine: { cyl: 4, size: 0.95, pipe: 2.6, edge: 0.75, intake: 0.4, open: 0.8, weight: 1.15 }, horn: 'fourth', funny: 'sheep' },
-  suvA2: { engine: { cyl: 5, size: 1.02, pipe: 2.3, uneven: 0.35, edge: 1.1, dirt: 0.45, turbo: 0.7, weight: 1.15 }, horn: 'climb', funny: 'goose' },
-  suvB: { engine: { cyl: 4, size: 0.9, pipe: 2.8, edge: 0.7, intake: 0.5, dirt: 0.35, weight: 1.2 }, horn: 'lydian', funny: 'duck' },
-  minivan: { engine: { cyl: 6, size: 0.92, pipe: 2.9, edge: 0.6, intake: 0.55, open: 0.75, weight: 1.3 }, horn: 'bulb', funny: 'trombone' },
-  sedanA: { engine: { cyl: 4, size: 1.0, pipe: 2.5, edge: 0.7, intake: 0.35, open: 0.75 }, horn: 'lullaby', funny: 'yawn' },
-  sedanA2: { engine: { cyl: 4, size: 1.12, pipe: 1.9, edge: 1.35, dirt: 0.4, intake: 0.9, open: 1.25, pops: 0.7 }, horn: 'triumph', funny: 'whistle' },
-  sedanO: { engine: { cyl: 4, size: 0.9, pipe: 3.1, edge: 0.9, dirt: 0.6, tick: 0.75, rough: 0.5, miss: 0.1, idle: 24 }, horn: 'ooga', funny: 'cough' },
-  suvB2: { engine: { cyl: 4, size: 0.86, pipe: 2.7, uneven: 0.8, edge: 0.95, dirt: 0.45, intake: 0.5, weight: 1.2 }, horn: 'north', funny: 'squeak' },
-  sedanB: { engine: { cyl: 6, size: 1.0, pipe: 2.4, edge: 0.85, intake: 0.6, tick: 0.15, rough: 0.12, open: 0.95 }, horn: 'pair', funny: 'kazoo' },
-  wagon: { engine: { cyl: 5, size: 0.96, pipe: 2.5, uneven: 0.3, edge: 0.9, turbo: 0.9, intake: 0.5 }, horn: 'resolve', funny: 'cow' },
-  pickupA: { engine: { cyl: 8, size: 0.72, pipe: 3.4, uneven: 0.95, edge: 0.95, deep: 1.4, dirt: 0.4, intake: 0.8, idle: 40, open: 1.05, weight: 1.5 }, horn: 'train', funny: 'elephant' },
-  pickupB: { engine: { cyl: 6, size: 0.82, pipe: 3.0, uneven: 0.4, edge: 1.0, deep: 1.2, dirt: 0.45, intake: 0.7, idle: 32, weight: 1.35 }, horn: 'oogashort', funny: 'boing' },
-  vanH: { engine: { cyl: 4, diesel: true, size: 0.8, pipe: 3.0, edge: 0.7, dirt: 0.8, tick: 1.3, turbo: 0.8, open: 0.7, weight: 1.5 }, horn: 'parp', funny: 'duck' },
-  boxtruck: { engine: { cyl: 6, diesel: true, size: 0.66, pipe: 3.8, edge: 0.7, deep: 1.4, dirt: 0.8, tick: 1.2, turbo: 1.1, idle: 30, open: 0.65, weight: 1.9 }, horn: 'meep', funny: 'kazoo' },
-  bus: { engine: { cyl: 6, diesel: true, size: 0.6, pipe: 4.2, edge: 0.6, deep: 1.5, dirt: 0.7, tick: 1.0, turbo: 1.2, idle: 30, open: 0.6, weight: 2.1 }, horn: 'oogadeep', funny: 'yodel' },
-  articR: { engine: { cyl: 6, diesel: true, size: 0.56, pipe: 4.6, edge: 0.6, deep: 1.6, dirt: 0.75, tick: 1.0, turbo: 1.3, idle: 28, open: 0.6, weight: 2.2 }, horn: 'bulbtwo', funny: 'trombone' },
-  suvC: { engine: { cyl: 6, size: 0.85, pipe: 2.9, edge: 0.85, deep: 1.15, intake: 0.6, weight: 1.4 }, horn: 'tired', funny: 'cow' },
-  suvD: { engine: { cyl: 3, size: 1.05, pipe: 2.2, uneven: 0.1, edge: 1.0, dirt: 0.4, turbo: 0.6, weight: 1.1 }, horn: 'dream', funny: 'jelly' },
-  suvE: { engine: { cyl: 4, size: 1.0, pipe: 2.3, edge: 0.8, turbo: 0.7, weight: 1.35 }, horn: 'stars', funny: 'theremin' },
-  sedanE: { engine: { cyl: 4, size: 1.1, pipe: 2.1, edge: 0.9, turbo: 0.6 }, horn: 'twinkle', funny: 'jelly' },
-  hatchA: { engine: { cyl: 3, size: 1.15, pipe: 1.9, edge: 1.2, dirt: 0.45, intake: 0.9, open: 1.1 }, horn: 'sixth', funny: 'chicken' },
-  hatchB: { engine: { cyl: 3, size: 1.2, pipe: 1.8, edge: 0.9, dirt: 0.35, intake: 0.6, tick: 0.45 }, horn: 'train', funny: 'baby' },
-  hatchB2: { engine: { cyl: 2, size: 1.1, pipe: 1.8, uneven: 0.7, edge: 1.1, dirt: 0.5, rough: 0.35, intake: 0.7 }, horn: 'little', funny: 'fanfare' },
-  vanS: { engine: { cyl: 4, diesel: true, size: 0.95, pipe: 2.5, edge: 0.7, dirt: 0.7, tick: 1.1, turbo: 0.6, open: 0.75, weight: 1.25 }, horn: 'market', funny: 'goose' },
-  stepvan: { engine: { cyl: 4, diesel: true, size: 0.72, pipe: 3.4, edge: 0.7, deep: 1.2, dirt: 0.9, tick: 1.4, rough: 0.4, idle: 25, open: 0.65, weight: 1.7 }, horn: 'pairold', funny: 'chicken' },
-  minibus: { engine: { cyl: 5, diesel: true, size: 0.75, pipe: 3.3, edge: 0.65, deep: 1.2, dirt: 0.7, tick: 1.1, turbo: 0.7, open: 0.65, weight: 1.7 }, horn: 'bulblow', funny: 'whistle' },
+  suvA: { engine: { of: 'plain', small: 0.95, rest: 'open', deep: 0.3, edge: 0, start: 'startcar', weight: 1.15 } },
+  suvA2: { engine: { of: 'boxer', small: 0.97, deep: 0.2, edge: 0.6, start: 'startcar', weight: 1.15 } },
+  suvB: { engine: { of: 'honda', small: 0.88, rest: 'open', deep: 0.5, edge: 0, start: 'startcar', weight: 1.2 } },
+  minivan: { engine: { of: 'six', small: 0.88, rest: 'boxer', deep: 0.4, edge: 0, start: 'startcar', weight: 1.3 } },
+  sedanA: { engine: { of: 'plain', small: 1.04, rest: 'open', deep: 0.1, edge: 0, start: 'startcar', weight: 1.0 } },
+  sedanA2: { engine: { of: 'open', small: 1.12, with: 'six', share: 0.3, deep: 0, edge: 0.3, start: 'starthonda', weight: 1.0 } },
+  sedanO: { engine: { of: 'honda', small: 0.92, with: 'eight', share: 0.4, rest: 'eight', deep: 0.5, edge: 0.2, start: 'startcar', weight: 1.0 } },
+  suvB2: { engine: { of: 'boxer', small: 0.9, with: 'plain', share: 0.3, deep: 0.4, edge: 0.4, start: 'startcar', weight: 1.2 } },
+  sedanB: { engine: { of: 'six', small: 1.02, rest: 'open', deep: 0.2, edge: 0, start: 'startcar', weight: 1.05 } },
+  wagon: { engine: { of: 'small', small: 0.98, with: 'boxer', share: 0.35, rest: 'boxer', deep: 0.3, edge: 0, start: 'startcar', weight: 1.05 } },
+  pickupA: { engine: { of: 'eight', small: 0.84, deep: 1.0, edge: 0.4, start: 'startcar', weight: 1.5 } },
+  pickupB: { engine: { of: 'eight', small: 0.96, with: 'plain', share: 0.35, deep: 0.7, edge: 0.2, start: 'startcar', weight: 1.35 } },
+  vanH: { engine: { of: 'diesel', small: 0.88, deep: 0.5, edge: 0, start: 'starttruck', weight: 1.5, diesel: true } },
+  boxtruck: { engine: { of: 'diesel', small: 0.74, with: 'coach', share: 0.45, deep: 0.9, edge: 0, start: 'starttruck', weight: 1.9, diesel: true } },
+  bus: { engine: { of: 'coach', small: 0.86, rest: 'diesel', deep: 1.0, edge: 0, start: 'starttruck', weight: 2.1, diesel: true } },
+  articR: { engine: { of: 'coach', small: 0.77, rest: 'diesel', deep: 1.2, edge: 0, start: 'starttruck', weight: 2.2, diesel: true } },
+  suvC: { engine: { of: 'six', small: 0.84, with: 'eight', share: 0.35, rest: 'eight', deep: 0.6, edge: 0, start: 'startcar', weight: 1.4 } },
+  suvD: { engine: { of: 'small', small: 1.06, rest: 'open', deep: 0.2, edge: 0, start: 'starthonda', weight: 1.1 } },
+  suvE: { engine: { of: 'six', small: 0.95, with: 'plain', share: 0.4, rest: 'open', deep: 0.3, edge: 0, start: 'startcar', weight: 1.35 } },
+  sedanE: { engine: { of: 'honda', small: 1.08, rest: 'open', deep: 0.1, edge: 0, start: 'starthonda', weight: 1.0 } },
+  hatchA: { engine: { of: 'open', small: 1.22, deep: 0, edge: 0.2, start: 'starthonda', weight: 0.95 } },
+  hatchB: { engine: { of: 'small', small: 1.26, rest: 'open', deep: 0, edge: 0, start: 'starthonda', weight: 0.9 } },
+  hatchB2: { engine: { of: 'boxer', small: 1.24, deep: 0, edge: 0.8, start: 'starthonda', weight: 0.9 } },
+  vanS: { engine: { of: 'diesel', small: 1.02, deep: 0.3, edge: 0, start: 'startcar', weight: 1.25, diesel: true } },
+  stepvan: { engine: { of: 'diesel', small: 0.8, with: 'eight', share: 0.3, deep: 0.8, edge: 0, start: 'starttruck', weight: 1.7, diesel: true } },
+  minibus: { engine: { of: 'diesel', small: 0.78, with: 'plain', share: 0.25, deep: 0.7, edge: 0, start: 'starttruck', weight: 1.7, diesel: true } },
 };
 /** What makes all of them equally loud when they pull, as an ear hears it. */
-const LEVEL = { suvA: 0.57, suvA2: 0.38, suvB: 0.52, minivan: 0.53, sedanA: 0.59, sedanA2: 0.39, sedanO: 0.38, suvB2: 0.45, sedanB: 0.48, wagon: 0.49, pickupA: 0.4, pickupB: 0.39, vanH: 0.3, boxtruck: 0.29, bus: 0.33, articR: 0.32, suvC: 0.48, suvD: 0.5, suvE: 0.53, sedanE: 0.52, hatchA: 0.44, hatchB: 0.53, hatchB2: 0.47, vanS: 0.31, stepvan: 0.3, minibus: 0.32 };
-for (const [body, v] of Object.entries(VOICES)) v.engine.level = LEVEL[body];
+const LEVEL = {suvA:0.54,suvA2:0.86,suvB:0.51,minivan:0.66,sedanA:0.53,sedanA2:0.55,sedanO:0.67,suvB2:0.91,sedanB:0.69,wagon:0.72,pickupA:0.88,pickupB:0.96,vanH:0.59,boxtruck:0.83,bus:0.74,articR:0.74,suvC:0.89,suvD:0.53,suvE:0.82,sedanE:0.46,hatchA:0.43,hatchB:0.5,hatchB2:0.8,vanS:0.55,stepvan:0.77,minibus:0.7};
+for (const [body, v] of Object.entries(VOICES)) v.engine.level = LEVEL[body] ?? 1;
 export const voiceOf = (body) => VOICES[body === 'articF' ? 'articR' : body];

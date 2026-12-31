@@ -21,8 +21,12 @@ export const TAKES = {
   corner: [FS(71739, 'audible-edge', 'Chrysler LHS tire squeal 04'), 3.1, 14.0, 'highpass=f=260'], burnout: [FS(71740, 'audible-edge', 'Nissan Maxima burnout'), 3.25, 5.6, 'highpass=f=260'],
   slide: [FS(76804, 'audible-edge', 'Volvo 740 GLE handbrake turn 01'), 7.5, 9.5, 'highpass=f=260'], slide2: [FS(76806, 'audible-edge', 'Volvo 740 GLE handbrake turn 03'), 7.4, 9.1, 'highpass=f=260'], slide3: [FS(71741, 'audible-edge', 'Nissan Maxima handbrake turn'), 6.0, 7.1, 'highpass=f=260'],
   // engines, each from idling to pulling hard
-  petrol: [FS(847763, 'tickle_feet_frida', 'Interior car drive, 2015 Mazda CX-5'), 12, 25.2, 'highpass=f=30'], petrol2: [FS(848361, 'andrewfordham', 'Car internal, idle to fast'), 30, 64, 'highpass=f=30'],
+  small: [FS(380717, 'semenov_nick', 'Renault Duster exhaust, engine rising'), 0, 8.6, 'highpass=f=40,bass=g=-15:f=170:w=0.6,treble=g=9:f=900:w=0.6'], honda: [FS(487553, 'thepodcastdoctor', 'Honda engine start and rev'), 2.3, 15.6, 'highpass=f=35'],
+  open: [FS(861293, 'Mihacappy', 'mm4revvin (a small roadster)'), 1, 14.4, 'highpass=f=30'], boxer: [FS(273334, 'ulose2piranha', 'WRX, exhaust sounds'), 1, 29.4, 'highpass=f=25,bass=g=-8:f=130:w=0.6,treble=g=6:f=900:w=0.6'],
+  plain: [FS(433584, 'jackthemurray', 'Car starting and accelerating'), 2.4, 19.8, 'highpass=f=40,bass=g=-15:f=170:w=0.6,treble=g=9:f=900:w=0.6'], six: [FS(840305, 'Robo9418', '2019 Porsche Cayenne slowly revving'), 0, 6.3, 'highpass=f=30'],
   diesel: [FS(448217, 'Evilmikie', 'VW diesel engine'), 15.5, 47.4, 'highpass=f=30'], eight: [FS(651534, 'overmedium', 'V8 engine rev'), 2.4, 7.2, 'highpass=f=30'], coach: [FS(438082, 'craigsmith', 'Old bus, complete sequence'), 17.2, 46, 'highpass=f=30,bandreject=f=60:width_type=h:w=4'],
+  // an engine being started
+  startcar: [FS(433584, 'jackthemurray', 'Car starting and accelerating'), 1.25, 3.9, 'highpass=f=40,bass=g=-15:f=170:w=0.6,treble=g=9:f=900:w=0.6'], starthonda: [FS(487553, 'thepodcastdoctor', 'Honda engine start and rev'), 1.05, 3.4, 'highpass=f=30'], starttruck: [FS(453630, 'kyles', 'Truck, Mack diesel semi engine, start'), 0.65, 3.4, 'highpass=f=30'],
   saucer: [FS(865652, 'IENBA', 'UFO flying'), 0.3, 5.6], whistle: [VC('ocarina_G5_sustain0', 'Small ocarina, G5'), 0, 3],
 };
 const DIR = `${import.meta.dirname}/takes/`, kept = new Map();
