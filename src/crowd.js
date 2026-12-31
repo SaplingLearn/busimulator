@@ -401,6 +401,8 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     /** A look object (LOOKS, randomLook) or a compiled one (compileLook). */
     setLook(i, look) { lookObj[i] = look; setLookData(i, look.colors ? look : compileLook(look)); },
     getLook(i) { return lookObj[i]; },
+    /** Has person i something in a hand that would go up with it (src/wave-back.js)? */
+    carries(i) { return !!(looks[i * LOOK] & PART.cup || looks[i * LOOK + 26] & (PART2.book | PART2.bottle | PART2.suitcase)); },
     setVisible(i, v) { visible[i] = v ? 1 : 0; if (v) fresh[i] = 1; },
     /** Convenience for the plan's sketch: any of { x, y, z, heading, speed, phase, look, pose }. */
     set(i, o) {

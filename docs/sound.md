@@ -241,6 +241,8 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Funny | A turkey's gobble | asked for by name | `gobble` | `src/sound-rules.js:151` | done |
 | Encounters | Whatever is asked for by name | ctx.sound?.play(name, x, y, z) | `bark` `goose` `wings` `bird` `squirrel` `talk` `laugh` `cheer` `gift` `bike_bell` `whistle` `page` `car_bump` `splash` | `src/sound-rules.js:150` | done |
 | Encounters | Animals, voices and things of the encounters | their own names in WORDS; the lines on the card are babbled as all others | `cat_meow` `cat_purr` `hawk_cry` `bin_rattle` `cheeky` `squeak` `snore` `land_soft` `breath` `coo_huff` `gobble` `oooh` `yay` `syl_nose` `syl_whisper` `huff` `clank` `typing` `clapper` `rumble` | `src/sound-rules.js:154` | done |
+| Gestures | The player cheers; the first who answers | the cheer begins; somebody has turned round (once a minute a line on the card instead, which is babbled) | `yay` | `src/gestures.js:71` | done |
+| Gestures | Clapping | each time the hands meet | `clapper` | `src/gestures.js:129` | done |
 | Menu | Buttons | once the player has been in | `ui_click` | `src/sound.js:51` | done |
 | Menu | Before the first Play | the music, from the first click or key on | - | `src/menu-music.js:4` | done |
 | Menu | The effects slider | a bird, to hear how loud | `bird` | `src/sound.js:48` | done |

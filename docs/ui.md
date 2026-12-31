@@ -60,6 +60,19 @@ While it is there `body` has the class `touch`.
 - Right below is for buttons, left below for the stick: nothing else goes there under `body.touch`. Nothing one taps is smaller than 44 px.
 - Keys drawn in a `kbd` are left out there. A text with two versions: `data-mouse` and `data-fingers` in `play.html`.
 
+## Gestures
+
+`src/gestures.js` (what the player does), `src/wave-back.js` (who answers), `src/gesture-row.js` and `.css` (what is shown). Keys 1 to 6: wave, clap, cheer, point, look at the phone, sit down on the
+ground. The menu tells the keys. G shows the six in a row at the foot for 4 s; with fingers a small button with a hand does the same, above the button of the hint. The row never comes by itself.
+
+- On foot and standing only. A step ends a gesture before a foot moves; the phone and sitting last until then, or until the same key once more. The body turns to whoever is greeted, and pointing goes where one looks.
+- A wave, clap or cheer is seen once, by those who stand within 10 m, before the player or in the middle of the picture: one to four turn round after 0.4 to 1.2 s and do the same, and nobody does so
+  again within 20 s. Not those who walk, stand on a road, have a cup or a case in the hand, look the other way (a wave is not heard) or have a part in an encounter. Numbers: `BACK`.
+- One of them says "hey"; once a minute it is a short line instead, from `LINES`, never while somebody else is speaking.
+- Sitting: only where the ground rises by less than 8 degrees and has no kerb or step (`seatAt`), and off the road; the player leans as the ground lies. In a skirt or a long coat the legs are stretched out.
+- One more gesture: a pose in `src/character.js`, a line at the end of `GESTURES`. The order stays: the numbers are the keys.
+- Between two gestures nothing runs. `node --expose-gc tools/test_gestures.mjs`
+
 ## The first steps
 
 `src/first-steps.js`, `src/first-steps.css`. Whoever is new is told one thing at a time, in `#steps`, where the hint for E stands and above it while there is one: walk, look around, run, the bike

@@ -452,7 +452,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       const push = Math.hypot(ix, iz), n = Math.min(1, push) / push;
       const s = Math.sin(lookYaw), c = Math.cos(lookYaw);
       // forward = (-s, -c), right = (c, -s)
-      const speed = quick() ? indoors?.run ?? RUN_SPEED : indoors?.walk ?? WALK_SPEED;
+      const speed = (quick() ? indoors?.run ?? RUN_SPEED : indoors?.walk ?? WALK_SPEED) * (character?.afoot ?? 1); // (from the ground he gets up first)
       wantX = (-s * iz + c * ix) * n * speed;
       wantZ = (-c * iz - s * ix) * n * speed;
     }

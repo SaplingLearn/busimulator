@@ -35,7 +35,7 @@
 
 import * as THREE from 'three';
 import { SKY_GLSL, skyUniforms } from './look.js';
-import { FEET, FOUND, POSE } from './poses.js';
+import { FEET, FOUND, POSE, SIT_TIME } from './poses.js';
 import { nowInYear } from './season-choice.js';
 import { HEAD_C, HEAD_R, headPoint, buildHead } from './character-head.js';
 import { PAINT_PARS, PAINT_MAIN, GLOW, GLOW_ROOM, TOPS, BOTTOMS, STYLE } from './character-paint.js';
@@ -2740,8 +2740,11 @@ const POSE_FADE = 0.35;                // s to blend between idle poses
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 /** Idle poses the player character can be put in (setPose). */
-export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride', 'sitStep', 'wave', 'give', 'cheer', 'point'];
-const IDLE_FN = { stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait(p, t % 8), phone: (p, t) => posePhone(p, t % 6), sit: (p, t) => poseSit(p, t % 4), sitStep: (p, t) => poseSitStep(p, t % 4), wave: (p, t) => poseWave(p, t % 2), give: (p, t) => poseGive(p, t % 4), cheer: (p, t) => poseCheer(p, t % 2), point: (p, t) => posePoint(p, t % 8) };
+export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride', 'sitStep', 'wave', 'give', 'cheer', 'point', 'clap', 'cross'];
+const IDLE_FN = { stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait(p, t % 8), phone: (p, t) => posePhone(p, t % 6), sit: (p, t) => poseSit(p, t % 4), sitStep: (p, t) => poseSitStep(p, t % 4), wave: (p, t) => poseWave(p, t % 2), give: (p, t) => poseGive(p, t % 4), cheer: (p, t) => poseCheer(p, t % 2), point: (p, t) => posePoint(p, t % 8), clap: (p, t) => poseClap(p, t % 2), cross: (p) => poseStand(p, 0) }; // (cross: `low` in createCharacter)
+const GET_UP = 0.55, UP = 0.35;        // s from the ground on to the feet (down it takes SIT_TIME); below this much of the way down he can walk
+const HANGING = PART2.hemAny | PART2.coatFar;
+const PUT_DOWN = { wave: [PART.cup, PART2.bottle], clap: [PART.cup | PART.tote, PART2.book | PART2.bottle], cheer: [PART.cup | PART.tote, PART2.book | PART2.bottle], cross: [PART.cup | PART.tote, PART2.book | PART2.bottle | PART2.suitcase] }; // what the hands do not hold meanwhile
 
 /**
  * One detailed, CPU-animated person (the player). Synchronous; no files.
@@ -2800,6 +2803,8 @@ export function createCharacter(look = LOOKS[0]) {
   const air = new Pose(); let airW = 0, airT = 0, airLean = 0, airUp = 0, airBank = 0, airBoth = 0; // flying (poseFly)
   let poseName = 'auto', prevIdle = 'stand', idleBlend = 1;
   const rows = uniforms.uBones.value;
+  let low = 0, sits = poseCross; const tilt = { pitch: 0, roll: 0 }; // on the ground: how far down he is, how he sits, how the ground lies there
+  const seatOf = (p) => sits(p, idleT % 8);
   let hold = null, heldAs = HOLDS.cup, holdW = 0; const handAt = new THREE.Vector3(0.2, 1.1, -0.3);
 
   function idleName() { return poseName === 'auto' ? 'stand' : poseName; }
@@ -2821,7 +2826,7 @@ export function createCharacter(look = LOOKS[0]) {
       moveW = 0;
     } else {
       // moving: the generated gait at this speed
-      const wantMove = poseName === 'auto' && speed > 0.05 ? 1 : 0;
+      const wantMove = poseName === 'auto' && speed > 0.05 && low < UP ? 1 : 0;
       moveW = clamp(moveW + (wantMove ? 1 : -1) * dt / IDLE_FADE, 0, 1);
       idleT += dt;
       if (moveW > 0) {
@@ -2834,6 +2839,14 @@ export function createCharacter(look = LOOKS[0]) {
         idleBlend = Math.min(1, idleBlend + dt / POSE_FADE);
         IDLE_FN[idleName()](idle, idleT);
         if (idleBlend < 1) { IDLE_FN[prevIdle](idlePrev, idleT); blendPose(idle, idlePrev, idle, smoothstep(idleBlend, 0, 1)); }
+      }
+      const down = poseName === 'cross';
+      if (down || low > 0) { // the feet stay where he stood and the body goes back on to the ground behind them; up again it is the same backwards
+        if (low === 0) sits = compiled.mask2 & HANGING ? poseStretched : poseCross; // (in a skirt or a long coat)
+        low = clamp(low + (down ? dt / SIT_TIME : -dt / GET_UP), 0, 1);
+        const u = smoothstep(low, 0, 1), feet = FEET[POSE.cross];
+        if (low >= 1) seatOf(idle); else { poseDown(idlePrev, seatOf, feet, u); blendPose(idle, idle, idlePrev, Math.min(1, low * 5)); }
+        idle.root.z += feet * u;
       }
       if (moveW >= 1) pose.copy(moving);
       else if (moveW <= 0) { pose.copy(idle); phase = 0; }
@@ -2863,8 +2876,9 @@ export function createCharacter(look = LOOKS[0]) {
       if (heldAs.both) handAt.add(_v.set(0, -0.08, 0).applyQuaternion(_wq[BONE.handR]).add(_wp[BONE.handR])).multiplyScalar(0.5);
     }
     const fist = airW > 0.5 && airLean > 0.3;
-    const mask = poseName === 'phone' ? compiled.mask | PART.phone : poseName === 'ride' || fist ? compiled.mask & ~PART.open : compiled.mask;
-    const mask2 = (compiled.mask2 ?? 0) | (poseName === 'ride' || fist ? PART2.fist : 0);
+    const free = low > UP ? PUT_DOWN.cross : PUT_DOWN[poseName];
+    const mask = poseName === 'phone' ? compiled.mask | PART.phone : poseName === 'ride' || fist ? compiled.mask & ~PART.open : free ? compiled.mask & ~free[0] : compiled.mask;
+    const mask2 = ((compiled.mask2 ?? 0) & (free ? ~free[1] : -1)) | (poseName === 'ride' || fist ? PART2.fist : 0);
     const bars = poseName === 'ride' && motion.steer ? steerCode(motion.steer) : 0;
     if (data[10] !== mask || data[7] !== mask2 || data[6] !== bars) { data[10] = mask; data[7] = mask2; data[6] = bars; buffer.needsUpdate = true; }
 
@@ -2878,7 +2892,8 @@ export function createCharacter(look = LOOKS[0]) {
     const rollTarget = riding ? clamp(Math.atan(lat / 9.81), -0.5, 0.5) : clamp(lat * LEAN_PER_LATERAL, -MAX_LEAN_TURN, MAX_LEAN_TURN);
     if (riding && motion.lean != null) roll = motion.lean; // the bike's own lean, so the two never part
     else roll += (rollTarget - roll) * k;
-    object.rotation.set(pitch, 0, roll);
+    const lies = riding ? 0 : smoothstep(low, 0, 1); // (on a lawn he sits as the ground lies)
+    object.rotation.set(pitch + tilt.pitch * lies, 0, roll + tilt.roll * lies);
     object.position.y = riding ? 0 : Math.abs(Math.sin(roll)) * LEAN_FOOT_SIDE + Math.abs(Math.sin(pitch)) * LEAN_FOOT_FRONT;
     object.scale.setScalar(h);
   }
@@ -2892,6 +2907,7 @@ export function createCharacter(look = LOOKS[0]) {
       from.copy(pose); from.root.x -= shiftX; from.root.z -= shiftZ;
       fromT = 0;
       if (name !== 'ride') { prevIdle = 'stand'; idleBlend = 1; moveW = 0; }
+      low = 0;
     }
     prevIdle = poseName === 'ride' ? 'stand' : idleName();
     poseName = name;
@@ -2912,6 +2928,12 @@ export function createCharacter(look = LOOKS[0]) {
     setLook: setLookPublic,
     get look() { return look; },
     setPose, setHold,
+    /** Sitting on the ground (the pose 'cross'): 0 he stands .. 1 he sits; tilt: how the ground rises there, ahead and to the right, radians (src/gestures.js). */
+    get low() { return smoothstep(low, 0, 1); }, tilt,
+    /** How much of his pace he can walk: 0 until he is up from the ground. */
+    get afoot() { return low > 0 ? clamp(1 - low / UP, 0, 1) : 1; },
+    /** s of the idle loops. */
+    get idleTime() { return idleT; },
     /** Where the hand (or the middle between both) that holds something is, in the frame of `object`; how far it is there, 0..1. */
     handAt, get holding() { return holdW; },
     get poseName() { return poseName; },
