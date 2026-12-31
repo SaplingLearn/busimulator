@@ -23,9 +23,8 @@ on every push to `main`:
 | Deploy command | `npx wrangler deploy` |
 | Worker name | `busimulator` (must match `name` in `wrangler.jsonc`) |
 
-Two pages: `index.html` at `/` (the front page: pictures and a film from the game, `public/front/`) and `play.html` at `/play`
-(the game). An old link into the game (`/?view=...`, `/?inside=...`) goes on to `/play` by itself; what apps hang on to a link
-(`utm_source`, `fbclid`) does not. A wrong address answers 404 with `public/404.html`.
+The game with its one menu is `play.html` at `/play`; `index.html` at `/` only leads there, with whatever the link carries. `about.html` at `/about` is the
+page about the game (pictures and a film, `public/front/`), the front page until 30 December 2026. A wrong address answers 404 with `public/404.html`.
 
 Seven more addresses are the game too, one for each stop: `/packards`, `/babcock`, `/amory`, `/bu-central`, `/bu-east`, `/blandford`, `/kenmore`
 (`src/share-pages.js`). The build writes `play.html` once more for each as `dist/<stop>.html`, with its own title, description and link picture
@@ -39,7 +38,7 @@ By hand, signed in with `npx wrangler login`: `npm run deploy`. To try it in Clo
 - `public/_headers`: names with a hash (`/assets`, `/world`) are asked for again each time as well (a 404 gets the same header, and in the seconds of a deploy a new page can meet one: kept for a day it locked a browser out); so is everything else, that is, asked for
   again and answered with 304 when unchanged. A big new file under a fixed name belongs in the second group.
 - No file may be over 25 MiB (Cloudflare's limit). The largest are the buildings glb (15 MB, not asked for in the built game), `streets-close.bin` (9 MB) and the world's `detail.bin` (8 MB).
-- A first visit to `/play` loads about 55 MB, 41 of them before the player is in; the front page about 5 MB. The `.bin` packs are gzipped by the bakes, so the host cannot make them smaller.
+- A first visit to `/play` loads about 55 MB, 41 of them before the player is in; `/about` about 5 MB. The film behind the start menu comes on top, scene by scene (0.5 to 1.8 MB each, 11 MB for all nine), only while the menu is up. The `.bin` packs are gzipped by the bakes, so the host cannot make them smaller.
 
 ## What a first visit waits for
 

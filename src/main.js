@@ -124,6 +124,7 @@ const params = new URLSearchParams(location.search);
 const unasked = ['view', 't', 'bench', 'debug'].some((k) => params.has(k));
 const menu = unasked ? null : createMenu(params);
 const soundSettings = unasked ? null : createSoundSettings();
+const menuMusic = soundSettings && import('./menu-music.js').then(({ createMenuMusic }) => createMenuMusic({ settings: soundSettings })).catch(() => null); // from the menu on
 const screen = createLoading({
   canvas, auto: unasked,
   ahead: ['models/planting-far.bin', 'data/lit-windows.bin'], // the biggest of what is needed and asked for late
@@ -583,6 +584,7 @@ let last = performance.now(), acc = 0, n = 0, firstFrame = true, atMenu = !!menu
 function tick(now) {
   requestAnimationFrame(tick); // first: whatever goes wrong in one picture, the next one comes
   if (changing || held) { last = now; return; } // another quality is being made ready; the graphics are behind
+  if (atMenu && !loading && !playing && now - last < 400 && menuScreen.classList.contains('filming')) return; // the film covers everything (play.html): a few pictures a second keep the rest going
   if (!due(now)) return;
   const began = performance.now();
   bench?.begin(began);
@@ -734,7 +736,7 @@ playingNow(() => { if (!comeBack(ctx.player, true)) location.reload(); });
 if (!view && !params.has('t')) for (const t of [buildings.close, systems.streets?.tier]) if (t) t.tune.rushMs = 5; // a jump from now on is caught up with bit by bit
 menu?.leave(); menu?.play({ openProgress, openMap: () => { overview.open(); return overview; } }); // his view goes over to the usual one; from now on the menu opens over the running game
 const soundFile = () => import('./sound.js');
-if (soundSettings) soundFile().catch(() => patience(5).then(soundFile)).catch((e) => { missing('sound.js'); throw e; }).then(({ createSound }) => { systems.sound = createSound(ctx, { systems, settings: soundSettings, book, overview }); }).catch(() => {}); // comes by itself, or not at all
+if (soundSettings) soundFile().catch(() => patience(5).then(soundFile)).catch((e) => { missing('sound.js'); throw e; }).then(async ({ createSound }) => { const early = await menuMusic; systems.sound = createSound(ctx, { systems, settings: soundSettings, book, overview, early: early?.over() }); }).catch(() => {}); // comes by itself, or not at all
 acc = n = 0; quality.slow = 0; quality.settle = AUTO_SETTLE; // slow pictures of the start say nothing about the game
 if (whole) { last = performance.now(); requestAnimationFrame(tick); }
 if (params.has('bench')) startBench();

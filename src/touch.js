@@ -2,7 +2,7 @@
 // when a key is pressed or a mouse moves. Whatever is shown lies in #touch (src/touch.css); it costs no draw call.
 //
 // The left thumb walks: a stick appears where it lands (its ring waits at the bottom left). A little way is a stroll, further a
-// walk, past the rim a run. On a bike that is the way it goes, in a car gas, brake and steering at once (src/driving.js).
+// walk, past the rim a run. On a bike sideways steers and back brakes, in a car it is gas, brake and steering at once (src/driving.js).
 // Any other finger on the picture looks around, two of them zoom. While nobody looks, the view swings after him by itself,
 // so that one thumb is enough.
 //

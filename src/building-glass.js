@@ -697,6 +697,12 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
   vec4 built = glassBuilt(a.eye, -a.V.z);      // a room one can walk into, seen from a few metres: that one, and not one made up
   built.rgb *= a.built;
   int look = frontLook(a.at, normalize(a.at - cameraPosition), a.T, 0.5 * (w.rect.xy + w.rect.zw) - w.at); // and farther off one of its kind
+  // The furnished room (glassKit) is asked for in three cases and written once, at the end of them: a driver copies a function in wherever
+  // it is called, and three copies of this one were a third of the time the walls' shader took to make
+  int way = 0, kKit = 0, kLook = 0; // 1 a shop told apart, 2 a garage, 3 any other
+  vec3 kO = vec3(0.0), kLamp = vec3(0.0);
+  vec2 kSize = vec2(1.0);
+  vec4 kHash = vec4(0.0), kWin = vec4(0.0);
   if (a.band == ${UNIT_BAND}) { // a shop told apart: its u says which, and how wide
     float unit = floor(a.p.x / a.bay / ${UNIT_U.toFixed(1)});
     if (unit > 7.5) {
@@ -704,8 +710,10 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
       float wide = (mod(unit, 8.0) + 1.0) * a.bay;
       int shop = int(unit / 8.0);
       if (built.a > 0.995) return built.rgb;
-      if (look > 0 && roomsReady()) return mix(glassKit(o, d, wide, max(a.storey - 0.3, w.rect.w + 0.03), int(texelFetch(glassTable, ivec2(0, ${LOOK_ROW - 1} + look), 0).r + 0.5), look, glassHash(vec3(unit, 3.7, a.key)), w.rect - vec4(unit * ${UNIT_U.toFixed(1)} * a.bay, 0.0, unit * ${UNIT_U.toFixed(1)} * a.bay, 0.0), day, sun, L, lamp + works, a.px, a.eye), built.rgb, built.a);
-      return mix(shop > 5 ? glassTrade(o, d, wide, shop, day + sun * 0.3, lamp + works * 2.2, a.px) : glassUnit(o, d, wide, shop, day + sun * 0.3, lamp + works * 2.2, a.px), built.rgb, built.a);
+      if (look > 0 && roomsReady()) {
+        way = 1; kO = o; kSize = vec2(wide, max(a.storey - 0.3, w.rect.w + 0.03)); kLook = look; kKit = int(texelFetch(glassTable, ivec2(0, ${LOOK_ROW - 1} + look), 0).r + 0.5);
+        kHash = glassHash(vec3(unit, 3.7, a.key)); kWin = w.rect - vec4(unit * ${UNIT_U.toFixed(1)} * a.bay, 0.0, unit * ${UNIT_U.toFixed(1)} * a.bay, 0.0); kLamp = lamp + works;
+      } else return mix(shop > 5 ? glassTrade(o, d, wide, shop, day + sun * 0.3, lamp + works * 2.2, a.px) : glassUnit(o, d, wide, shop, day + sun * 0.3, lamp + works * 2.2, a.px), built.rgb, built.a);
     }
   }
   float bays = max(w.kind.z, 1.0), storey = a.storey;
@@ -717,10 +725,10 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
   vec4 r = glassHash(vec3(room, 3.7, 0.0) + vec3(0.0, w.kind.x, a.key));
   vec4 s = glassHash(vec3(floor(a.p.x / a.bay) * 4.0 + w.number, 11.0, a.key + 0.5));
   vec3 d = vec3(a.V.xy, -a.V.z);
-  if (kind == ${PARK}) {
+  if (way == 0 && kind == ${PARK}) {
     float left = room * bays * a.bay;
     if (!roomsReady() || built.a > 0.995) return mix(vec3(0.02), built.rgb, built.a);
-    return mix(glassKit(vec3(w.at.x - left, w.at.y - 0.02, 0.0), d, bays * a.bay, storey - 0.25, ${KIT_NAMES.indexOf('parking')}, 0, r, w.rect - vec4(left, 0.02, left, 0.02), day, sun, L, vec3(0.5, 0.48, 0.44), a.px, a.eye), built.rgb, built.a);
+    way = 2; kO = vec3(w.at.x - left, w.at.y - 0.02, 0.0); kSize = vec2(bays * a.bay, storey - 0.25); kKit = ${KIT_NAMES.indexOf('parking')}; kHash = r; kWin = w.rect - vec4(left, 0.02, left, 0.02); kLamp = vec3(0.5, 0.48, 0.44);
   }
   float shut = fract(r.x * 7.7 + r.z * 3.1);   // some shops have the blind half down, and a few of them are closed today
   if (kind == ${SHOP} || kind == ${LOBBY} || (kind == ${OFFICE} && r.y > 0.4)) lamp += works; // by day too
@@ -759,7 +767,8 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     cloth = (0.42 + 0.16 * cos(6.283 * (r.y + vec3(0.0, 0.08, 0.2)))) * (1.0 - 0.5 * seen * step(abs(q.y - foot - 0.02), 0.02)) * (1.0 - 0.06 * seen * step(0.5, fract(q.y / 0.35)));
   }
   vec3 seenC = vec3(0.0);
-  if (cover < 0.995 && built.a < 0.995) {
+  bool sills = false;
+  if (way == 0 && cover < 0.995 && built.a < 0.995) {
     float ground = strip ? w.rect.w - (kind == ${HOME} ? 2.3 : ${STRIP_HEAD.toFixed(1)}) : min(0.02, w.rect.y), left = room * bays * a.bay; // (behind a strip: the upper wall, the ceiling and its lamps, never a floor of its own; a home's is a basement)
     float ceiling = max(storey - 0.3, w.rect.w + 0.03);
     vec3 S = vec3(bays * a.bay, ceiling - ground, w.kind.w * (0.8 + 0.45 * r.y));
@@ -768,15 +777,20 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     if (entry) S.z = 2.6;
     // shops, halls and offices are furnished from the painted sheet (src/room-kits.js) once it is there. A hall of more than
     // one storey keeps its galleries (glassHall), and until the sheet has come the rooms are those of src/glass-rooms.js
-    if ((kind != ${HOME} && !entry && (kind != ${LOBBY} || S.y < 5.5) || look > 0) && roomsReady()) seenC = glassKit(from, d, S.x, S.y, look > 0 ? int(texelFetch(glassTable, ivec2(0, ${LOOK_ROW - 1} + look), 0).r + 0.5) : roomPick(kind == ${SHOP} ? 0 : kind == ${OFFICE} ? 2 : 1, a.home > 0.5, S.x, r.w), look, r, win, day, sun, L, lamp, a.px, a.eye);
-    else if (kind == ${SHOP}) seenC = glassStore(from, d, S, r, win, day, sun, L, lamp, a.px);
+    if ((kind != ${HOME} && !entry && (kind != ${LOBBY} || S.y < 5.5) || look > 0) && roomsReady()) {
+      way = 3; kO = from; kSize = S.xy; kLook = look; kHash = r; kWin = win; kLamp = lamp;
+      kKit = look > 0 ? int(texelFetch(glassTable, ivec2(0, ${LOOK_ROW - 1} + look), 0).r + 0.5) : roomPick(kind == ${SHOP} ? 0 : kind == ${OFFICE} ? 2 : 1, a.home > 0.5, S.x, r.w);
+    }
     else if (kind != ${HOME} && kind != ${OFFICE} && !entry) seenC = glassHall(from, d, S, r, win, day, sun, L, lamp, a.px);
     else seenC = glassRoom(from, d, S, kind, r, win, day, sun, L, lamp, a.px);
-    if ((kind == ${HOME} || kind == ${OFFICE}) && size.x > 0.6 && size.y > 0.8) {
-      vec2 sill = w.at + d.xy * (0.14 / max(d.z, 0.05));
-      vec3 on = day * 0.34 + sun * glassSun(sill, w.kind.y + 0.14, w.rect, L) * 0.5 + lamp * 0.25;
-      if (max(max(w.rect.x - sill.x, sill.x - w.rect.z), sill.y - w.rect.w) < 0.0) seenC = glassSill(seenC, sill, w.rect, s, kind == ${HOME}, on, max(a.px, 0.002));
-    }
+    sills = (kind == ${HOME} || kind == ${OFFICE}) && size.x > 0.6 && size.y > 0.8;
+  }
+  if (way > 0) seenC = glassKit(kO, d, kSize.x, kSize.y, kKit, kLook, kHash, kWin, day, sun, L, kLamp, a.px, a.eye);
+  if (way == 1 || way == 2) return mix(seenC, built.rgb, built.a);
+  if (sills) {
+    vec2 sill = w.at + d.xy * (0.14 / max(d.z, 0.05));
+    vec3 on = day * 0.34 + sun * glassSun(sill, w.kind.y + 0.14, w.rect, L) * 0.5 + lamp * 0.25;
+    if (max(max(w.rect.x - sill.x, sill.x - w.rect.z), sill.y - w.rect.w) < 0.0) seenC = glassSill(seenC, sill, w.rect, s, kind == ${HOME}, on, max(a.px, 0.002));
   }
   seenC = mix(seenC, built.rgb, built.a);
   if (GLASS_LEVEL > 2 && (kind == ${SHOP} || kind == ${LOBBY} && a.band == ${ATLAS_BANDS}) && (a.band != ${ATLAS_BANDS} || a.key < 1.0)) { // on the glass of a front at the street

@@ -16,6 +16,7 @@ import { GONE } from './life-core.js';
 import { footing } from './land.js';
 import { cue } from './sound-cue.js';
 import { BODIES, LIGHT, VAR } from './vehicles.js';
+import { modelOf } from './car-models.js';
 
 export const DRIVE = {
   reach: 1.3,                    // m from the car's side: E takes it
@@ -34,7 +35,7 @@ export const DRIVE = {
   home: 160,                     // m: a car left in a lane is back at its old place once the player is so far away and does not see it
 };
 const SHOVE = { aside: 3.2, turn: 2.2, brush: 0.1, wedged: 0.5 }; // before a tram: m/s to the side, rad/s, m into a post on the way, m in the tram for a quarter of a second: it is put onto the street
-const HINT_IN = 'E · drive', HINT_OUT = 'E · get out · H · honk', HINT_FULL = 'No room to get out here · hold E: back onto the street', HINT_RAILS = 'Not on the tracks';
+const HINT_OUT = 'E · get out · H · honk', HINT_FULL = 'No room to get out here · hold E: back onto the street', HINT_RAILS = 'Not on the tracks';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI, damp = (r, dt) => 1 - Math.exp(-r * dt);
 const LEFT = -1, RIGHT = 1;
 
@@ -339,7 +340,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   }
 
   const api = {
-    get on() { return mine.on; }, keys: new Set(['Space', 'KeyH']), eye: DRIVE.eye, turn: 0, horn: false, gas: 0, brake: 0, hand: false, hard: false, // (what the pedals do: src/sound.js)
+    get on() { return mine.on; }, /** Which car it is: src/car-models.js. */ get model() { return modelOf(park.body[k], k + 4096); }, keys: new Set(['Space', 'KeyH']), eye: DRIVE.eye, turn: 0, horn: false, gas: 0, brake: 0, hand: false, hard: false, // (what the pedals do: src/sound.js)
     get h() { return mine.h; }, /** m/s; also what he would drive if nobody stood there: those go out of the way. */ get v() { return Math.abs(mine.v) < Math.abs(wish) ? wish : mine.v; }, get hl() { return mine.hl; }, get hw() { return mine.hw; }, get y() { return mine.y; }, get k() { return mine.k; }, get steer() { return steer; },
     get hint() { return noteT > 0 ? note : !wantOut && Math.abs(mine.v) < 0.3 ? HINT_OUT : ''; },
     press() { wantOut = true; heldT = 0; }, /** The horn, as long as H is held; which one: src/horns.js, by the car (`k`). */ honk(on = true) { if (on !== api.horn) { api.horn = on; cue('horn', mine.x, mine.z, on ? 1 : 0); } }, step, leave, rescue,
@@ -352,9 +353,9 @@ export function createDriving(ctx, { traffic, people = null }) {
   };
   player.setCar((inner) => { P = inner; return api; });
   player.setInteract({
-    get hint() { if (mine.on) return ''; if (++frames % 300 === 0) tidy(); nearest(); return spot.k >= 0 ? HINT_IN : ''; },
+    get hint() { if (mine.on) return ''; if (++frames % 300 === 0) tidy(); nearest(); return spot.k >= 0 ? modelOf(park.body[spot.k], spot.k + 4096).hint : ''; },
     get distance() { return spot.d; },
-    act() { if (mine.on) return false; nearest(); if (spot.k < 0) return false; getIn(spot.k); return true; },
+    act() { if (mine.on) return false; nearest(); if (spot.k < 0) return false; getIn(spot.k); say(api.model.hello); return true; },
   });
   return { car: api, get inner() { return P; }, depth: (x, z, h) => depth(x, z, h), before, tidy, get stoppedBy() { return stoppedBy; }, stats: () => (mine.on ? `driving ${(mine.v * 3.6).toFixed(0)} km/h` : `${park.left?.length ?? 0} cars moved`) };
 }

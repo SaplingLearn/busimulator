@@ -22,7 +22,7 @@ const paramsOf = (url) => new URL(url).searchParams;
 
 // ---- pages
 {
-  const page = read('play.html').toString(), front = read('index.html').toString(), taken = fs.readdirSync(new URL('../public/', import.meta.url)).map((f) => f.split('.')[0]);
+  const page = read('play.html').toString(), about = read('about.html').toString(), taken = fs.readdirSync(new URL('../public/', import.meta.url)).map((f) => f.split('.')[0]);
   assert.deepEqual(SHARE.map((r) => r.id).sort(), Object.keys(PLACES).sort(), 'one page for each stop');
   const seen = { title: new Set(), description: new Set() };
   for (const r of SHARE) {
@@ -34,7 +34,7 @@ const paramsOf = (url) => new URL(url).searchParams;
     for (const line of page.match(/<script[^>]*src=.*|<link rel="stylesheet".*/g)) assert.ok(html.includes(line), `${r.id} has lost ${line}`);
     assert.ok(!html.includes('/menu/campus.webp') && html.split(`/front/${r.id}.webp`).length === page.split('/menu/campus.webp').length, 'its own picture behind the menu, asked for early too');
     assert.doesNotMatch(html.replace(/\s(?:src|href)="(?:\/|https:|#)[^"]*"/g, ''), /\s(?:src|href)="[^"]/, 'every address in it begins at the root');
-    assert.ok(front.includes(`href="/${r.id}"`), 'the front page leads there');
+    assert.ok(about.includes(`href="/${r.id}"`), 'the page about the game leads there');
     assert.ok(fs.existsSync(new URL(`../public/front/${r.id}.webp`, import.meta.url)));
     const jpg = read(`public/share/${r.id}.jpg`); let at = 2; while (![0xc0, 0xc2].includes(jpg[at + 1])) at += 2 + jpg.readUInt16BE(at + 2);
     assert.deepEqual([jpg.readUInt16BE(at + 7), jpg.readUInt16BE(at + 5)], [1200, 630], `${r.id}.jpg`); assert.ok(jpg.length > 70e3 && jpg.length < 140e3, `${r.id}.jpg: ${jpg.length} bytes`);
@@ -42,7 +42,8 @@ const paramsOf = (url) => new URL(url).searchParams;
   assert.equal(seen.title.size, 7); assert.equal(seen.description.size, 7);
   for (const gone of ['<html lang="en">', '<meta property="og:title"', '<meta property="og:url"', '/menu/campus.webp']) assert.throws(() => variant(page.replaceAll(gone, ''), SHARE[0]), /vite-share/, gone);
   assert.throws(() => variant(page.replace('<title>', '<title>x</title><title>'), SHARE[0]), /2 times/);
-  assert.match(/const known = (.*);/.exec(front)[1], /\|spot\|when\|/, 'an old front page address with a spot goes on to /play');
+  assert.ok(read('index.html').toString().includes("location.replace('/play' + location.search + location.hash)"), 'an address without /play goes on there with its spot');
+  assert.match(page, /page\.startFrom/, 'the film behind the menu begins at the stop of the page');
 }
 
 // ---- address

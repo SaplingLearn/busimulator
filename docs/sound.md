@@ -13,8 +13,10 @@ Everything is synthesized by `npm run sounds` from noise and sines with fixed se
   or any sound that does not go on for ever; an unknown name is silent).
 - At most 28 voices: 10 things that go on, 6 that happen, 12 notes. The loudest at the player's ear win. The nodes are kept and used again.
 - Files: `public/sound/street|air|music.mp3` after Play, `inside` in the first building, `events` near a happening or in the arena on a game night.
-  `funny` a little after the first. 3.2 MB in all, 69 MB unpacked if all are there. MP3 at 32 kHz mono, which Chrome, Firefox and Safari decode.
-- Sound sleeps (the AudioContext too) when it is off, the page hidden or the menu open.
+  `funny` a little after the first. 3.3 MB in all, 71 MB unpacked if all are there. MP3 at 32 kHz mono, which Chrome, Firefox and Safari decode.
+- The music begins in the start menu, at the first click or key (browsers allow nothing before; where they do, at once), and goes on into the game without a break:
+  `src/menu-music.js`, whose context and voices `src/sound.js` takes over. With the menu open over the game the music goes on alone.
+- Sound sleeps (the AudioContext too) when it is off or the page hidden.
 - Settings page: all sound off or on, music, effects (`#menu-sound`); off or on also on the start screen, in the menu of the game, and by **X** anywhere (every button with `data-sound`; X says so in `#notice`). Off is silent within 30 ms, the sliders keep their values. Kept in `localStorage` as `busimulator.sound`.
 
 ## Music
@@ -46,6 +48,25 @@ was three things: wind and leaves on two sines (15 and 6 s), a murmur of six sec
 - `node tools/test_sound.mjs` works out ten minutes on a small plaza (`tools/sound/plaza.mjs`) and fails when noise comes near the music, when the loudness has a
   period, or when voices or birds have a beat. `node tools/sound/listen.mjs --mp3 file` does the same in the whole world, layer by layer.
 
+## Footsteps
+
+The owner, 30 December 2026: they are "a bit loud", "too repetitive, they should be random because not every step is the same", "they both sound bad". They were four
+or five takes of one recipe with a sine in it. Now nothing is a finished step any more: `src/footsteps.js` puts each one together from small pieces, all of them noise,
+coloured and shaped (`tools/sound/effects.mjs`), eight to ten takes of each.
+
+- Walking: a dull heel, the sole that rolls over the ground, the toes about a tenth of a second later (a fifth of the time between two steps), and what the ground adds
+  (sand on paving, a swish in grass, stones, boards that give, a wet splash). Running, and up a stair: the forefoot, once, a slip of the sole, now and then the
+  toes as they leave. The jog of W (3 m/s) runs, as it is drawn. Grass and gravel give twice in each step.
+- Each piece has its own moment, pitch, loudness and dullness. No take comes again within three steps, no combination within 64. Left and right are not quite the same foot;
+  about one step in five drags, is light or finds grit; weight, tone and dragging drift over some twenty steps.
+- All pieces of a step have one voice (`E.step`), and a step never takes another sound's voice away.
+- Others wear shoes of their own (`shoesOf`), softer than the player's, and are heard on the ground they walk on.
+- Down from the air: two feet, one after the other, on that ground.
+- What is published: a step's sound is broadband, the heel and the toes that slap down about 100 ms later are its two parts (Ekimov and Sabatier, J. Acoust. Soc. Am. 120,
+  2006, as summarised; the paper itself was not read). No recording was used.
+- `node tools/sound/steps.mjs [file.mp3]` measures the steps alone, through the game's own code. On paving, usual sliders, before and now: strolling -37 and -45 dB RMS, W -30
+  and -43, with Shift -30 and -38 (the music about -35). Of the 50 steps before each one the likest was like it by 0.97, now by 0.72 to 0.75 (1: the same).
+
 ## The bicycle
 
 The owner, 30 December 2026: "the bell sounds weird on the bike and the pedal sound is weird". The bell had two tones 23 Hz apart, which made it warble like an
@@ -72,13 +93,16 @@ brakes waited for the starter. The engine there was lay under 330 Hz besides, wh
 
 H at the wheel honks (owner, 30 December 2026: "add horns for the cars that sound funny"). `src/horns.js` has all of the rules, `src/sound.js` makes it sound.
 
-- Ten kinds: a clown's rubber bulb, a duck, a rubber toy, a sad wah-wah, an old one that dies half way, an ocean liner, a goose, a kazoo, one that wobbles, a small
-  fanfare of our own that ends in a blunder. A car keeps its own (`hornOf`, by its number); large cars tend to the tiny ones, small cars to the huge ones.
+- Eleven kinds: a clown's rubber bulb, a duck, a rubber toy, a sad wah-wah, an old one that dies half way, an ocean liner, a freight train, a goose, a kazoo, one that wobbles, a small
+  fanfare of our own that ends in a blunder. A horn belongs to a model (`horn` in `src/car-models.js`), so one learns who honks how;
+  small cars tend to the huge ones. `hornOf` is only for a car nobody can name.
+- The train (owner, 30 December 2026: "i like the train horn one", which was the liner's until then): five chimes at once and one an octave below, each a
+  little astray by itself, tuned by us. It sits on the Pibbet Wobblet, the commonest small car, and on the Snorvig Clomper, the largest pickup.
 - A short press is a short honk. Held, a `loop` goes on till its breath is out (4 to 5 s), `again` comes again and again, `once` plays to its end.
 - Others honk (`createHonking`) when the player stands in their way for 3.5 to 8 s or cuts in, and seldom after standing for 70 s; one in five gets an answer. The
-  same car at most every 22 s. They are the same ten.
+  same car at most every 22 s. They are the same eleven, by the model of the car (`modelAt` in `src/traffic.js`).
 - Whoever stands within 13 m of the player's horn sometimes jumps or laughs. That people step aside was there before (`stepAside` in `src/people-sim.js`).
-- `node tools/sound/horns.mjs file.mp3`: all ten, pressed and held, with their numbers.
+- `node tools/sound/horns.mjs file.mp3`: all of them, pressed and held, with their numbers.
 
 ## Funny
 
@@ -95,103 +119,103 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 <!-- table -->
 | Area | Thing | When | Sounds | Hook | Status |
 |---|---|---|---|---|---|
-| Player | Steps, walking and running | each heel, from the gait phase of the legs | `step_pave` `step_brick` `step_grass` `step_gravel` `step_tile` `step_wood` `step_carpet` `step_soft` | `src/sound.js:119` | done |
+| Player | Steps, walking and running | each foot, from the gait phase of the legs; put together anew each time (src/footsteps.js) | `step_heel` `step_sole` `step_toe` `step_fore` `step_wet` `step_pave` `step_brick` `step_grass` `step_gravel` `step_tile` `step_wood` `step_carpet` `step_soft` | `src/sound.js:122` | done |
 | Player | What is underfoot outdoors | at a step: road, brick, lawn, path, gravel | `step_grass` `step_brick` `step_gravel` | `src/sound-ground.js:16` | done |
 | Player | What is underfoot indoors | by the material of the room's floor | `step_wood` `step_carpet` `step_tile` `step_soft` | `src/interiors-make.js:275` | done |
-| Player | Steps on stairs | as on the floor they belong to | `step_tile` | `src/sound.js:110` | done |
-| Player | Shoes on a court | now and then when running in the gym | `squeak` | `src/sound.js:119` | done |
-| Player | Out of breath | after 13 s of running, until rested | `breath` | `src/sound.js:123` | done |
-| Player | Sitting down, getting up | in a trolley | `sit` | `src/sound.js:239` | done |
-| Player | Jumping |  | - | `src/player.js:141` | left out: there is no jump in the game; Space is for flying |
-| Player | Changing the character |  | - | `src/player.js:139` | left out: nothing moves; the next step sounds as before |
-| Flying | Taking off | F, or Space twice | `fly_up` | `src/sound.js:154` | done |
-| Flying | The rush of the air | by speed and height | `wind_fly` | `src/sound.js:155` | done |
-| Flying | Fast, like superman | the burst at W twice, then the roar | `fly_burst` `wind_fast` | `src/sound.js:154` | done |
-| Flying | A sharp turn | over 13 m/s2 across | `fly_turn` | `src/sound.js:156` | done |
-| Flying | Coming down | soft or hard, by the speed of the fall | `land_soft` `land_hard` | `src/sound.js:157` | done |
+| Player | Steps on stairs | as on the floor they belong to; up on the toes, down heavier | `step_tile` `step_fore` | `src/sound.js:112` | done |
+| Player | Shoes on a court | now and then when running in the gym | `squeak` | `src/sound.js:122` | done |
+| Player | Out of breath | after 13 s of running, until rested | `breath` | `src/sound.js:126` | done |
+| Player | Sitting down, getting up | in a trolley | `sit` | `src/sound.js:250` | done |
+| Player | Jumping |  | - | `src/player.js:144` | left out: there is no jump in the game; Space is for flying |
+| Player | Changing the character |  | - | `src/player.js:142` | left out: nothing moves; the next step sounds as before |
+| Flying | Taking off | F, or Space twice | `fly_up` | `src/sound.js:157` | done |
+| Flying | The rush of the air | by speed and height | `wind_fly` | `src/sound.js:158` | done |
+| Flying | Fast, like superman | the burst at W twice, then the roar | `fly_burst` `wind_fast` | `src/sound.js:157` | done |
+| Flying | A sharp turn | over 13 m/s2 across | `fly_turn` | `src/sound.js:159` | done |
+| Flying | Coming down | soft or hard, by the speed of the fall | `land_soft` `land_hard` | `src/sound.js:160` | done |
 | Flying | The word that lets one fly | typed | `cheat` | `src/cheat.js:23` | done |
-| Bicycle | Getting on |  | `bike_stand` | `src/sound.js:126` | done |
-| Bicycle | Leaving it, putting it into a dock |  | `bike_stand` `bike_dock` | `src/sound.js:126` | done |
-| Bicycle | Tyres, chain, freewheel | by speed and ground; the chain by the cranks, the freewheel by the wheel when nobody pedals | `bike_tyre` `bike_brick` `bike_chain` `bike_free_slow` `bike_free` `bike_free_fast` | `src/sound.js:129` | done |
-| Bicycle | Braking | a soft rub | `bike_brake` | `src/sound.js:131` | done |
-| Bicycle | The motor of an electric one | while it helps | `bike_motor` | `src/sound.js:130` | done |
-| Bicycle | The player's own bell |  | - | `src/player.js:140` | left out: there is no key for a bell |
-| Bicycle | Other cyclists | going by; a bell for who stands in the way | `bike_free` `bike_bell` | `src/sound.js:202` | done |
-| Own car | Getting in and out | door open, shut | `car_open` `car_close` | `src/sound.js:139` | done |
-| Own car | Starting, switching off | the starter, it catches and settles | `car_start` `car_stop` | `src/sound.js:138` | done |
-| Own car | Engine | revs by speed and gear, louder and brighter when it pulls | `car_idle` `car_low` `car_mid` `car_high` | `src/sound.js:144` | done |
-| Own car | Sliding tyres | hard braking, the hand brake, a start with Shift, a fast bend; by how much they slide | `car_skid` | `src/sound.js:146` | done |
-| Own car | The brakes | they sing a little when it comes to a stop gently | `car_squeal` | `src/sound.js:147` | done |
-| Own car | Tyres | by speed and ground; wet | `tyre_dry` `tyre_wet` `tyre_brick` `tyre_grass` | `src/sound.js:145` | done |
-| Own car | A kerb |  | `car_kerb` | `src/driving.js:171` | done |
-| Own car | A wall, another car | by speed | `car_bump` | `src/driving.js:173` | done |
-| Own car | The horn | H: ten kinds, each car keeps its own; as long as it is held | `horn_bulb` `horn_duck` `horn_squeak` `horn_wah` `horn_wheeze` `horn_ship` `horn_goose` `horn_kazoo` `horn_wobble` `horn_fanfare` | `src/horns.js:8` | done |
-| Funny | Whoever stands near a horn | jumps or laughs, now and then | `yelp` `gasp` `laugh` | `src/sound.js:171` | done |
+| Bicycle | Getting on |  | `bike_stand` | `src/sound.js:129` | done |
+| Bicycle | Leaving it, putting it into a dock |  | `bike_stand` `bike_dock` | `src/sound.js:129` | done |
+| Bicycle | Tyres, chain, freewheel | by speed and ground; the chain by the cranks, the freewheel by the wheel when nobody pedals | `bike_tyre` `bike_brick` `bike_chain` `bike_free_slow` `bike_free` `bike_free_fast` | `src/sound.js:132` | done |
+| Bicycle | Braking | a soft rub | `bike_brake` | `src/sound.js:134` | done |
+| Bicycle | The motor of an electric one | while it helps | `bike_motor` | `src/sound.js:133` | done |
+| Bicycle | The player's own bell |  | - | `src/player.js:143` | left out: there is no key for a bell |
+| Bicycle | Other cyclists | going by; a bell for who stands in the way | `bike_free` `bike_bell` | `src/sound.js:205` | done |
+| Own car | Getting in and out | door open, shut | `car_open` `car_close` | `src/sound.js:142` | done |
+| Own car | Starting, switching off | the starter, it catches and settles | `car_start` `car_stop` | `src/sound.js:141` | done |
+| Own car | Engine | revs by speed and gear, louder and brighter when it pulls | `car_idle` `car_low` `car_mid` `car_high` | `src/sound.js:147` | done |
+| Own car | Sliding tyres | hard braking, the hand brake, a start with Shift, a fast bend; by how much they slide | `car_skid` | `src/sound.js:149` | done |
+| Own car | The brakes | they sing a little when it comes to a stop gently | `car_squeal` | `src/sound.js:150` | done |
+| Own car | Tyres | by speed and ground; wet | `tyre_dry` `tyre_wet` `tyre_brick` `tyre_grass` | `src/sound.js:148` | done |
+| Own car | A kerb |  | `car_kerb` | `src/driving.js:172` | done |
+| Own car | A wall, another car | by speed | `car_bump` | `src/driving.js:174` | done |
+| Own car | The horn | H: eleven kinds, each model has its own; as long as it is held | `horn_bulb` `horn_duck` `horn_squeak` `horn_wah` `horn_wheeze` `horn_ship` `horn_train` `horn_goose` `horn_kazoo` `horn_wobble` `horn_fanfare` | `src/horns.js:8` | done |
+| Funny | Whoever stands near a horn | jumps or laughs, now and then | `yelp` `gasp` `laugh` | `src/sound.js:174` | done |
 | Traffic | Cars and vans | standing with the engine on, going by, with Doppler | `car_idle` `car_electric` `tyre_dry` `tyre_wet` | `src/sound-rules.js:46` | done |
 | Traffic | Trucks and buses | by speed | `diesel_idle` `diesel_run` | `src/sound-rules.js:48` | done |
-| Traffic | Buses at a stop | brake, doors, every third one kneels | `air_brake` `bus_door` `bus_kneel` | `src/sound.js:192` | done |
-| Traffic | Braking | now and then at a light; the tyres when one has to stop hard close by | `car_squeal` `car_brake` `car_chirp` `air_brake` | `src/sound.js:195` | done |
-| Traffic | Pulling away | the motor | `car_low` `car_mid` | `src/sound.js:206` | done |
-| Traffic | The horn | the player stands in its way or cuts in; who has stood for 70 s, seldom; now and then another answers | `horn_bulb` `horn_duck` `horn_squeak` `horn_wah` `horn_wheeze` `horn_ship` `horn_goose` `horn_kazoo` `horn_wobble` `horn_fanfare` | `src/sound.js:180` | done |
-| Traffic | Parked cars |  | - | `src/sound.js:190` | left out: their engines are off |
+| Traffic | Buses at a stop | brake, doors, every third one kneels | `air_brake` `bus_door` `bus_kneel` | `src/sound.js:195` | done |
+| Traffic | Braking | now and then at a light; the tyres when one has to stop hard close by | `car_squeal` `car_brake` `car_chirp` `air_brake` | `src/sound.js:198` | done |
+| Traffic | Pulling away | the motor | `car_low` `car_mid` | `src/sound.js:209` | done |
+| Traffic | The horn | the player stands in its way or cuts in; who has stood for 70 s, seldom; now and then another answers | `horn_bulb` `horn_duck` `horn_squeak` `horn_wah` `horn_wheeze` `horn_ship` `horn_train` `horn_goose` `horn_kazoo` `horn_wobble` `horn_fanfare` | `src/sound.js:183` | done |
+| Traffic | Parked cars |  | - | `src/sound.js:193` | left out: their engines are off |
 | Traffic | Lights for cars |  | - | `src/signals.js:46` | left out: the real ones are silent |
-| Traffic | Signals for walkers | fast ticks for walk, slow ones for wait, within 15 m | `walk_tick` `walk_wait` | `src/sound.js:253` | done |
-| Trolley | Rolling and motor | by speed, outside and within | `tram_roll` `tram_motor` | `src/sound.js:231` | done |
-| Trolley | Brakes |  | `tram_brake` `air_brake` | `src/sound.js:232` | done |
-| Trolley | Doors | open and shut, a tone of our own before | `tram_door` `tram_chime` | `src/sound.js:233` | done |
-| Trolley | The bell | at leaving; our own two strokes | `tram_bell` | `src/sound.js:234` | done |
-| Trolley | Announcements |  | - | `src/sound.js:225` | left out: the real voice and words are the agency's; where the car goes is written in it |
-| Trolley | In the tunnel |  | - | `src/sound.js:228` | left out: nobody gets down there; the train fades with the distance |
-| Doors | Glass, wood, steel, sliding | opening; shutting at the latch; also when others go through | `door_glass_open` `door_glass_close` `door_wood_open` `door_wood_close` `door_steel_open` `door_steel_close` `door_slide` | `src/sound.js:270` | done |
+| Traffic | Signals for walkers | fast ticks for walk, slow ones for wait, within 15 m | `walk_tick` `walk_wait` | `src/sound.js:264` | done |
+| Trolley | Rolling and motor | by speed, outside and within | `tram_roll` `tram_motor` | `src/sound.js:242` | done |
+| Trolley | Brakes |  | `tram_brake` `air_brake` | `src/sound.js:243` | done |
+| Trolley | Doors | open and shut, a tone of our own before | `tram_door` `tram_chime` | `src/sound.js:244` | done |
+| Trolley | The bell | at leaving; our own two strokes | `tram_bell` | `src/sound.js:245` | done |
+| Trolley | Announcements |  | - | `src/sound.js:236` | left out: the real voice and words are the agency's; where the car goes is written in it |
+| Trolley | In the tunnel |  | - | `src/sound.js:239` | left out: nobody gets down there; the train fades with the distance |
+| Doors | Glass, wood, steel, sliding | opening; shutting at the latch; also when others go through | `door_glass_open` `door_glass_close` `door_wood_open` `door_wood_close` `door_steel_open` `door_steel_close` `door_slide` | `src/sound.js:281` | done |
 | Doors | Revolving doors, gates |  | - | `src/sound-rules.js:118` | left out: none of them turns in the game: they stand open |
-| Doors | Lift | its doors, the ride, the arrival, the buttons | `lift_door` `lift_ride` `lift_arrive` `ui_click` | `src/sound.js:277` | done |
-| People | Steps of others | the three nearest within 9 m | `step_pave` | `src/sound.js:201` | done |
-| People | People who talk with each other | from two on: one says something, often another answers, then a pause; oftener where many are; everybody keeps his voice | `talk` `laugh` `giggle` | `src/sound.js:211` | done |
+| Doors | Lift | its doors, the ride, the arrival, the buttons | `lift_door` `lift_ride` `lift_arrive` `ui_click` | `src/sound.js:288` | done |
+| People | Steps of others | the three nearest within 9 m, each in shoes of his own | `step_pave` `step_heel` `step_sole` `step_toe` `step_fore` | `src/sound.js:218` | done |
+| People | People who talk with each other | from two on: one says something, often another answers, then a pause; oftener where many are; everybody keeps his voice | `talk` `laugh` `giggle` | `src/sound.js:222` | done |
 | People | Who speaks to the player | syllables without words; wind and beds step back | `talk` | `src/happenings/index.js:355` | done |
-| People | In the buildings | they talk with each other, by how many are near | `talk` | `src/sound.js:278` | done |
+| People | In the buildings | they talk with each other, by how many are near | `talk` | `src/sound.js:289` | done |
 | Animals | Pigeons, sparrows, gulls taking off | startled | `wings` | `src/birds.js:1113` | done |
 | Animals | Geese | when one comes too near | `goose` | `src/birds.js:1178` | done |
 | Animals | Squirrels | up a trunk | `squirrel` | `src/birds.js:1231` | done |
-| Animals | Song birds | by day, most in the early morning, more under trees | `bird` | `src/sound.js:252` | done |
-| Animals | Crickets | at night, not in winter | `crickets` | `src/sound.js:251` | done |
-| Animals | Dogs | the dog park's, the lost one that comes along | `bark` | `src/sound.js:310` | done |
-| Outdoors | Wind | next to nothing on a calm day, a gust when it pleases, minutes apart; more in the wet, on roofs, on the bridge, by the river | `air` | `src/sound.js:248` | done |
-| Outdoors | Leaves | near trees, when a gust goes through them | `leaves` | `src/sound.js:249` | done |
-| Outdoors | The river | within 75 m of a bank | `river` | `src/sound.js:250` | done |
-| Outdoors | The fountain at 640 Commonwealth Avenue |  | `fountain` | `src/sound.js:250` | done |
+| Animals | Song birds | by day, most in the early morning, more under trees | `bird` | `src/sound.js:263` | done |
+| Animals | Crickets | at night, not in winter | `crickets` | `src/sound.js:262` | done |
+| Animals | Dogs | the dog park's, the lost one that comes along | `bark` | `src/sound.js:321` | done |
+| Outdoors | Wind | next to nothing on a calm day, a gust when it pleases, minutes apart; more in the wet, on roofs, on the bridge, by the river | `air` | `src/sound.js:259` | done |
+| Outdoors | Leaves | near trees, when a gust goes through them | `leaves` | `src/sound.js:260` | done |
+| Outdoors | The river | within 75 m of a bank | `river` | `src/sound.js:261` | done |
+| Outdoors | The fountain at 640 Commonwealth Avenue |  | `fountain` | `src/sound.js:261` | done |
 | Outdoors | Wet ground | tyres; the music gets its drops | `tyre_wet` | `src/sound-rules.js:48` | done |
 | Outdoors | Rain, thunder |  | - | `src/weather.js:1` | left out: the game has wet ground and mist but no rain that falls |
 | Outdoors | Mist | the music gets duller | - | `src/music-score.js:4` | done |
 | Outdoors | Boats, bridges, flags, banners |  | - | `src/streets/water-life.js:9` | left out: farther than one hears, or in the wind anyway |
 | Outdoors | Lamps, lit windows, the sign over Kenmore |  | - | `src/roof-sign.js:16` | left out: their hum would be under the street's noise |
-| Rooms | Air of a room | by its use: library quiet, hall, kitchen, plant room | `room_quiet` `room_air` | `src/sound.js:276` | done |
+| Rooms | Air of a room | by its use: library quiet, hall, kitchen, plant room | `room_quiet` `room_air` | `src/sound.js:287` | done |
 | Rooms | Pool | the hall and somebody splashing | `pool` `splash` | `src/sound-rules.js:98` | done |
 | Rooms | Gym, courts, weights | weights set down, a ball, shoes | `clank` `ball` `squeak` | `src/sound-rules.js:97` | done |
 | Rooms | Cafes and dining halls | dishes | `dishes` | `src/sound-rules.js:99` | done |
 | Rooms | Libraries, offices, classrooms | a page, a keyboard | `page` `typing` | `src/sound-rules.js:100` | done |
-| Rooms | Practice rooms | somebody behind the wall | `practice` | `src/sound.js:280` | done |
+| Rooms | Practice rooms | somebody behind the wall | `practice` | `src/sound.js:291` | done |
 | Rooms | Chapel | the organ, now and then | `organ` | `src/sound-rules.js:104` | done |
 | Rooms | Machines: treadmills, washers, vending, boilers, fire | near them, the nearest of each sort | `treadmill` `washer` `hum` `fire` `room_air` | `src/sound-rules.js:112` | done |
 | Rooms | Coffee machine, copier, clock, weights, dishwasher | now and then | `coffee` `copier` `clock` `clank` `dishes` | `src/sound-rules.js:115` | done |
 | Rooms | Pianos, drums, televisions, showers |  | - | `src/sound-rules.js:117` | left out: nobody uses them; the reasons are in SILENT |
-| Arena | The crowd | by how full it is, louder when it cheers | `crowd` `cheer` `claps` | `src/sound.js:290` | done |
-| Arena | The game | skates, puck, whistle, horn at a goal | `skates` `puck` `whistle` `goal_horn` | `src/sound.js:291` | done |
-| Happenings | The egg drop | as each egg lands | `egg` `cheer` `laugh` `claps` | `src/sound.js:305` | done |
-| Happenings | The film crew | before each take | `clapper` `megaphone` | `src/sound.js:306` | done |
+| Arena | The crowd | by how full it is, louder when it cheers | `crowd` `cheer` `claps` | `src/sound.js:301` | done |
+| Arena | The game | skates, puck, whistle, horn at a goal | `skates` `puck` `whistle` `goal_horn` | `src/sound.js:302` | done |
+| Happenings | The egg drop | as each egg lands | `egg` `cheer` `laugh` `claps` | `src/sound.js:316` | done |
+| Happenings | The film crew | before each take | `clapper` `megaphone` | `src/sound.js:317` | done |
 | Happenings | All others | see HAPPENING: club tables, busker, census, alarm, tour, beach, film night, market, brass, dogs, the line at the arena | `talk` `laugh` `guitar` `squirrel` `alarm` `megaphone` `ball` `film` `page` `brass` `bark` `crowd` | `src/sound-rules.js:124` | done |
-| Errands | Taking one, a step, done |  | `errand_take` `errand_step` `errand_done` | `src/sound.js:309` | done |
+| Errands | Taking one, a step, done |  | `errand_take` `errand_step` `errand_done` | `src/sound.js:320` | done |
 | Errands | Each errand's own thing | at each step | `page` `dishes` `bark` `clank` `bike_stand` | `src/sound-rules.js:144` | done |
-| Errands | Giving one up |  | `ui_close` | `src/sound.js:309` | done |
-| Passport | A stamp, a gift, an event seen, an errand |  | `stamp` `gift` `errand_done` | `src/sound.js:89` | done |
-| Passport | Opening, turning a page, closing | B | `page` `ui_close` | `src/sound.js:315` | done |
-| Map from above | Opening, choosing, closing | M | `ui_open` `ui_close` `ui_click` | `src/sound.js:316` | done |
+| Errands | Giving one up |  | `ui_close` | `src/sound.js:320` | done |
+| Passport | A stamp, a gift, an event seen, an errand |  | `stamp` `gift` `errand_done` | `src/sound.js:90` | done |
+| Passport | Opening, turning a page, closing | B | `page` `ui_close` | `src/sound.js:326` | done |
+| Map from above | Opening, choosing, closing | M | `ui_open` `ui_close` `ui_click` | `src/sound.js:327` | done |
 | Funny | Everybody's own voice | a line on the screen: length and mood of the line; whispered in a library | `syl_plain` `syl_nose` `syl_air` `syl_whisper` | `src/sound-funny.js:16` | done |
-| Funny | Bumping into somebody |  | `oof` | `src/sound.js:101` | done |
-| Funny | Standing in somebody's way | he had to stop | `huff` | `src/sound.js:101` | done |
-| Funny | Flying past low | under 14 m, over 10 m/s, somebody within 12 m | `gasp` `oooh` | `src/sound.js:102` | done |
-| Funny | Flying off fast beside somebody | fades away | `scream` | `src/sound.js:154` | done |
-| Funny | Landing beside somebody | within 4 m | `yelp` | `src/sound.js:157` | done |
-| Funny | Landing from very high | over 25 m/s | `boing` | `src/sound.js:157` | done |
+| Funny | Bumping into somebody |  | `oof` | `src/sound.js:102` | done |
+| Funny | Standing in somebody's way | he had to stop | `huff` | `src/sound.js:102` | done |
+| Funny | Flying past low | under 14 m, over 10 m/s, somebody within 12 m | `gasp` `oooh` | `src/sound.js:103` | done |
+| Funny | Flying off fast beside somebody | fades away | `scream` | `src/sound.js:157` | done |
+| Funny | Landing beside somebody | within 4 m | `yelp` | `src/sound.js:160` | done |
+| Funny | Landing from very high | over 25 m/s | `boing` | `src/sound.js:160` | done |
 | Funny | A sneeze, and a wish from somebody else | now and then | `sneeze` `bless` | `src/sound-funny.js:61` | done |
 | Funny | Hiccups | three or four in a row | `hiccup` | `src/sound-funny.js:28` | done |
 | Funny | A yawn that goes round | 5:30 to 10:00 | `yawn` | `src/sound-funny.js:29` | done |
@@ -200,19 +224,19 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Funny | The player's stomach | 11:00 to 12:40 | `rumble` | `src/sound-funny.js:32` | done |
 | Funny | Snoring in the library | stops with a snort when one comes near | `snore` `snort` | `src/sound-funny.js:57` | done |
 | Funny | Bored in class and office |  | `bored` | `src/sound-funny.js:32` | done |
-| Funny | A sigh in the lift | when it has been going for 2.4 s | `sigh` | `src/sound.js:104` | done |
-| Funny | A tiny cheer | the bicycle is put away and somebody sees it | `yay` | `src/sound.js:126` | done |
-| Funny | A cyclist's fright | in place of the bell | `whoa` | `src/sound.js:202` | done |
+| Funny | A sigh in the lift | when it has been going for 2.4 s | `sigh` | `src/sound.js:105` | done |
+| Funny | A tiny cheer | the bicycle is put away and somebody sees it | `yay` | `src/sound.js:129` | done |
+| Funny | A cyclist's fright | in place of the bell | `whoa` | `src/sound.js:205` | done |
 | Funny | The busker's wrong note | near him | `wrong_note` | `src/sound-funny.js:33` | done |
-| Funny | The player: taking off, full speed, walls |  | `hup` `wheee` `ow` | `src/sound.js:104` | done |
-| Funny | A grunt at a jump |  | - | `src/player.js:141` | left out: there is no jump; it is at taking off |
-| Funny | Geese like a brass band, an offended pigeon, a cheeky squirrel | in place of the plain sound, now and then | `honk_band` `coo_huff` `cheeky` | `src/sound.js:86` | done |
+| Funny | The player: taking off, full speed, walls |  | `hup` `wheee` `ow` | `src/sound.js:105` | done |
+| Funny | A grunt at a jump |  | - | `src/player.js:144` | left out: there is no jump; it is at taking off |
+| Funny | Geese like a brass band, an offended pigeon, a cheeky squirrel | in place of the plain sound, now and then | `honk_band` `coo_huff` `cheeky` | `src/sound.js:87` | done |
 | Funny | A turkey's gobble | asked for by name | `gobble` | `src/sound-rules.js:151` | done |
 | Encounters | Whatever is asked for by name | ctx.sound?.play(name, x, y, z) | `bark` `goose` `wings` `bird` `squirrel` `talk` `laugh` `cheer` `gift` `bike_bell` `whistle` `page` `car_bump` `splash` | `src/sound-rules.js:150` | done |
 | Encounters | Animals, voices and things of the encounters | their own names in WORDS; the lines on the card are babbled as all others | `cat_meow` `cat_purr` `hawk_cry` `bin_rattle` `cheeky` `squeak` `snore` `land_soft` `breath` `coo_huff` `gobble` `oooh` `yay` `syl_nose` `syl_whisper` `huff` `clank` `typing` `clapper` `rumble` | `src/sound-rules.js:154` | done |
-| Menu | Buttons | once the player has been in | `ui_click` | `src/sound.js:49` | done |
-| Menu | Before the first Play |  | - | `src/sound.js:1` | left out: browsers allow no sound before a press, and nothing is loaded that early |
-| Menu | The effects slider | a bird, to hear how loud | `bird` | `src/sound.js:46` | done |
+| Menu | Buttons | once the player has been in | `ui_click` | `src/sound.js:50` | done |
+| Menu | Before the first Play | the music, from the first click or key on | - | `src/menu-music.js:4` | done |
+| Menu | The effects slider | a bird, to hear how loud | `bird` | `src/sound.js:47` | done |
 | Keys | Hour, day speed, puddles, shadows, quality |  | - | `src/daynight.js:72` | left out: tools for looking; what they change is heard in the music and the birds |
 | Music | One piece without an end | layers by hour, wet ground, mist, gusts, height, speed, inside | - | `src/music-score.js:44` | done |
 <!-- /table -->

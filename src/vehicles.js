@@ -1,6 +1,7 @@
 // The vehicles as drawn. The shapes come from src/vehicle-bodies.js (cars, vans, pickups) and
 // src/vehicle-big.js (buses, trucks); this file packs them, shades them and puts them on the street.
-// No badges, names or lettering anywhere; plates, displays and permit cards are blank.
+// Every body is a model of an invented maker (src/car-models.js), with its name, emblem and a plate of its own at its ends
+// (src/car-badges.js). No real maker, badge or plate; displays and permit cards are blank.
 //
 // Three levels: CLOSE (nearest few, to about 12 m), MIDDLE (to a share of the quality preset's
 // detail distance) and FAR. Two neighbouring levels are both drawn over a short stretch, each
@@ -9,7 +10,7 @@
 //   BODIES                    every body: { name, type (traffic-sim TYPES), share, len, wid, hei, rims, axles, ... }
 //   pickBody(type, id)        a stable body for a type and an id;  vehicleBits(body, id): its extras
 //   createVehicles(shapes)  { group, begin(), put(...), end(), ... }: the meshes and their per-frame lists
-//     vehicles-batch   BatchedMesh, one multi-draw call: close and middle bodies, close wheels
+//     vehicles-batch   BatchedMesh, one multi-draw call: close and middle bodies, close wheels, what some carry (src/car-extras.js)
 //     vehicles-glass   BatchedMesh: the clear glass of the close ones
 //     vehicles-far     InstancedMesh, one draw call for ALL kinds: the vertex shader reads the body's
 //                      points from a small texture. It also casts everybody's shadow (its own pass
@@ -20,7 +21,7 @@
 // The shading is in src/vehicle-paint.js. Per vertex: position, normal (int16), aCol (square root of the colour, ambient
 // occlusion; some classes keep other numbers there), aMat (surface class CLS, paint code + 4 x panel, lamp code LAMP,
 // variant bits VAR). Per vehicle four texels:
-//   paint rgb, lights (LIGHT bits) | band rgb, variant bits | fade, wheel pattern + 16 metallic, roll, seed |
+//   paint rgb, lights (LIGHT bits) | band rgb, bits (VAR, from 256 on LOOK) | fade, wheel pattern + 16 metallic + 128 x plate, roll, seed |
 //   where the street lamps about it pull from (world), how strongly
 // fade: 1 whole; 0..1 only the pixels whose dither is below it; -1..0 only those above; 2 shadow only.
 import * as THREE from 'three';
@@ -32,14 +33,20 @@ import { BIG } from './vehicle-big.js';
 import { lathe, flat, circle, box, triangles, turn, grid } from './vehicle-kit.js';
 import { vehicleMaterial } from './vehicle-paint.js';
 import { send } from './send.js';
+import { VARIANTS, SHAPE, variantOf, lookOf, markOf, plateOf, colourOf, mixColours, setBodies, railsOf, blackOf } from './car-models.js';
+import { badge, badgeSheet } from './car-badges.js';
+import { EXTRAS, extraOf, anchorsOf } from './car-extras.js';
 
-export { VAR };
+export { VAR, plateOf };
 export const LIGHT = { on: 1, brake: 2, left: 4, right: 8, cabin: 16, reverse: 32, drl: 64 };
 
+const carBody = (name, s) => ({ name, type: s.type, share: s.share, len: s.len, wid: s.wid, hei: s.hei, rims: s.rim ?? [0, 1, 2, 3], paints: null, build: (L) => badge(car(s, L), name, L) });
 export const BODIES = [
-  ...Object.entries(CARS).map(([name, s]) => ({ name, type: s.type, share: s.share, len: s.len, wid: s.wid, hei: s.hei, rims: s.rim ?? [0, 1, 2, 3], paints: null, build: (L) => car(s, L) })),
-  ...Object.entries(BIG).map(([name, s]) => ({ name, rims: null, paints: s.paints?.map((h) => new THREE.Color(h)) ?? null, ...s, paints0: s.paints })),
+  ...Object.entries(CARS).map(([name, s]) => carBody(name, { ...s, ...SHAPE[name] })),
+  ...Object.entries(BIG).map(([name, s]) => ({ name, rims: null, paints: s.paints?.map((h) => new THREE.Color(h)) ?? null, ...s, paints0: s.paints, build: (L) => badge(s.build(L), name, L) })),
+  ...Object.entries(VARIANTS).map(([name, { of, share, ...own }]) => carBody(name, { ...CARS[of], ...own, share: share * 0 })), // (their share is of body `of`)
 ];
+setBodies(BODIES.map((b) => b.name));
 for (const b of BODIES) if (b.paints0) b.paints = b.paints0.map((h) => new THREE.Color(h));
 export const BODY = Object.fromEntries(BODIES.map((b, k) => [b.name, k]));
 
@@ -53,20 +60,25 @@ const OF_TYPE = TYPES.map((_, t) => BODIES.map((b, k) => k).filter((k) => BODIES
 const TOTAL = OF_TYPE.map((l) => l.reduce((a, k) => a + BODIES[k].share, 0));
 export function pickBody(type, id) {
   const l = OF_TYPE[type]; let r = chance(id, 1) * TOTAL[type];
-  for (let i = 0; i < l.length; i++) { r -= BODIES[l[i]].share; if (r <= 0) return l[i]; }
-  return l[l.length - 1];
+  for (let i = 0; i < l.length; i++) { r -= BODIES[l[i]].share; if (r <= 0) return BODY[variantOf(BODIES[l[i]].name, id)]; }
+  return l[0];
 }
+/** The bodies of a type and how many of a hundred are each. */
+export const sharesOf = (type) => OF_TYPE[type].flatMap((k) => { const { name, share } = BODIES[k], v = Object.keys(VARIANTS).filter((n) => VARIANTS[n].of === name), own = v.reduce((a, n) => a - VARIANTS[n].share, 1); return share ? [[name, share * own], ...v.map((n) => [n, share * VARIANTS[n].share])] : []; });
+mixColours([0, 1, 2, 3].map(sharesOf));
+/** Its colour in PAINT, by model; `given` for what comes as it was painted (work vans, trucks, buses). */
+export const paintOf = (body, id, given) => { const c = colourOf(BODIES[body].name, id); return c < 0 ? given : c; };
 /**
- * The extras of a vehicle (VAR bits). Shares are ESTIMATES: rails on 45 % of SUVs and wagons, a blank
+ * The extras of a vehicle (VAR bits, and those of LOOK in src/car-models.js). Shares are ESTIMATES: rails on 45 % of SUVs and wagons (by model), a blank
  * ride-hail card on 8 % of cars, a roof box on 7 % of the tall ones, a black roof on 12 %, a rack with ladders on 40 % of vans, a load or
  * a tool chest in half the pickups, a snow brush on one back seat in four, a child's seat in one of six.
  */
 export function vehicleBits(body, id, parked) {
-  const t = BODIES[body].type; let b = parked ? 0 : VAR.driver;
-  if (t === 2 || (t === 1 && BODIES[body].name === 'wagon')) b |= chance(id, 2) < 0.45 ? VAR.rails : 0;
+  const { type: t, name } = BODIES[body]; let b = (parked ? 0 : VAR.driver) | lookOf(name, id);
+  if (t === 2 || name === 'wagon') b |= chance(id, 2) < (railsOf(name) ?? 0.45) ? VAR.rails : 0;
   if (t <= 2 && chance(id, 3) < (parked ? 0.03 : 0.08)) b |= VAR.permit;
-  if ((t === 1 || t === 2) && chance(id, 4) < 0.12) b |= VAR.blackRoof;
-  if (t === 2 && chance(id, 22) < 0.07) b |= VAR.rails | VAR.cargo; // a box on the roof
+  if ((t === 1 || t === 2) && chance(id, 4) < blackOf(name)) b |= VAR.blackRoof;
+  if (t === 2 && chance(id, 22) < 0.07 && !markOf(b)) b |= VAR.rails | VAR.cargo; // a box on the roof
   if (t === 4 && chance(id, 5) < 0.4) b |= VAR.rack | (chance(id, 6) < 0.6 ? VAR.cargo : 0);
   if (t === 3) b |= (chance(id, 5) < 0.3 ? VAR.rack : 0) | (chance(id, 6) < 0.35 ? VAR.cargo : 0);
   if (chance(id, 7) < 0.25) b |= VAR.brush;
@@ -217,7 +229,7 @@ export function pack(faces) {
 // ---- the meshes ---------------------------------------------------------------------------------
 /**
  * All the bodies' vertices, as plain data (src/baked.js 'vehicles'): cutting and rounding them takes seconds.
- * @returns {{ bodies: { lamps, wheels, rims }[], shapes: Float32Array, FV: number, farTris: number[], geos: object[], glass: object[], facing: object }}
+ * @returns {{ bodies: { lamps, wheels, rims, at }[], shapes: Float32Array, FV: number, farTris: number[], geos: object[], glass: object[], facing: object }}
  */
 export function vehicleShapes({ farMost = 196 } = {}) {
   const built = BODIES.map((b) => [0, 1, 2].map((L) => b.build(L)));
@@ -225,7 +237,7 @@ export function vehicleShapes({ farMost = 196 } = {}) {
   const lampAt = (faces, lamp, z0) => { let x = 0, y = 0, z = 0, n = 0; for (const f of faces) if (f.m.lamp === lamp) for (const v of f.v) { x += Math.abs(v[0]); y += v[1]; z += v[2]; n++; } return n ? [x / n, y / n, z / n] : [0.6, 0.8, z0]; };
   const bodies = BODIES.map((b, k) => { const f = built[k][1].faces; return {
     lamps: [lampAt(f, LAMP.head, -b.len / 2), lampAt(f, LAMP.tail, b.len / 2)], // [head, tail]: [x, y, z]
-    wheels: built[k][0].wheels.map(({ x, r, u, w }) => ({ x, r, u, w })), rims: [...(b.rims ?? built[k][0].S.rim)],
+    wheels: built[k][0].wheels.map(({ x, r, u, w }) => ({ x, r, u, w })), rims: [...(b.rims ?? built[k][0].S.rim)], at: anchorsOf(built[k][0], b),
   }; });
 
   // ---- far: every body's points in one texture, one row each
@@ -247,10 +259,11 @@ export function vehicleShapes({ farMost = 196 } = {}) {
     };
     for (const f of faces) for (let k = 1; k + 1 < f.v.length; k++) { put(f.v[0], f.m); put(f.v[k], f.m); put(f.v[k + 1], f.m); }
   });
-  // close and middle bodies and the close wheels; the close glass
+  // close and middle bodies, the close wheels, what some cars carry; the close glass
   const NB = BODIES.length, geos = [], plain = (g) => ({ index: g.index.array, attributes: Object.fromEntries(Object.entries(g.attributes).map(([k, a]) => [k, { array: a.array, itemSize: a.itemSize, normalized: a.normalized }])) });
   for (let L = 0; L < 2; L++) for (let b = 0; b < NB; b++) geos.push(plain(pack(L ? [...built[b][1].faces, ...flatWheels(built[b][1].wheels, 1)] : heal(built[b][0].faces))));
   for (let p = 0; p < RIMS; p++) geos.push(plain(pack(buildWheel(p))));
+  for (const e of EXTRAS) geos.push(plain(pack(e.faces())));
   const glass = built.map((l) => plain(pack(l[0].glass.length ? l[0].glass : [{ v: flat([[0, 0, 0], [0.001, 0, 0], [0, 0.001, 0]], M.glass)[0].v, m: M.glass }])));
   const facing = packFacing(geos.map((g) => { const f = groupsOf(g.attributes.position.array, g.index); orderTriangles(g.index, 0, 3, f.group, 0, f.group.length); return f; }));
   return { bodies, shapes, FV, farTris, geos, glass, facing };
@@ -298,7 +311,7 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
   const NB = BODIES.length, geos = made.geos.map(unpack);
   const makeBatch = (gs, cap, kind, facing = null) => {
     const TW = 96, data = new Float32Array(TW * Math.ceil((cap * 4) / TW) * 4), tex = new THREE.DataTexture(data, TW, data.length / 4 / TW, THREE.RGBAFormat, THREE.FloatType);
-    const mesh = new FacedBatch(cap, gs.reduce((a, g) => a + g.attributes.position.count, 0), gs.reduce((a, g) => a + g.index.count, 0), vehicleMaterial(kind, uniforms, tex));
+    const mesh = new FacedBatch(cap, gs.reduce((a, g) => a + g.attributes.position.count, 0), gs.reduce((a, g) => a + g.index.count, 0), vehicleMaterial(kind, uniforms, tex, kind === 'batch' ? badgeSheet() : null));
     mesh.name = `vehicles-${kind}`; mesh.frustumCulled = false; mesh.perObjectFrustumCulled = false; mesh.sortObjects = false;
     mesh.useFacing(facing, true); // (the shader moves nothing of the bodies and wheels)
     const ids = gs.map((g) => mesh.addGeometry(g)), tris = gs.map((g) => g.index.count / 3), geoOf = new Int16Array(cap), shown = new Uint8Array(cap);
@@ -328,11 +341,11 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
 
   const m4 = new THREE.Matrix4(), w4 = new THREE.Matrix4(), l4 = new THREE.Matrix4(), one = { r: 1, g: 1, b: 1 };
   let nf = 0, ns = 0, nc = 0, nm = 0, farTri = 0;
-  const v = { x: 0, y: 0, z: 0, h: 0, slope: 0, dip: 0, lean: 0, steer: 0, roll: 0, body: 0, paint: one, band: one, lights: 0, bits: 0, rim: 0, metal: 0, seed: 0, lampX: 0, lampY: 6, lampZ: 0, lamp: 0, cast: 1 };
+  const v = { x: 0, y: 0, z: 0, h: 0, slope: 0, dip: 0, lean: 0, steer: 0, roll: 0, body: 0, paint: one, band: one, lights: 0, bits: 0, rim: 0, metal: 0, plate: 0, seed: 0, lampX: 0, lampY: 6, lampZ: 0, lamp: 0, cast: 1 };
   const write = (D, o, fade, bits = v.bits) => {
     D[o] = v.paint.r; D[o + 1] = v.paint.g; D[o + 2] = v.paint.b; D[o + 3] = v.lights;
     D[o + 4] = v.band.r; D[o + 5] = v.band.g; D[o + 6] = v.band.b; D[o + 7] = bits;
-    D[o + 8] = fade; D[o + 9] = v.rim + (v.metal ? 16 : 0); D[o + 10] = v.roll; D[o + 11] = v.seed;
+    D[o + 8] = fade; D[o + 9] = v.rim + (v.metal ? 16 : 0) + 128 * v.plate; D[o + 10] = v.roll; D[o + 11] = v.seed;
     D[o + 12] = v.lampX; D[o + 13] = v.lampY; D[o + 14] = v.lampZ; D[o + 15] = v.lamp;
   };
   return {
@@ -366,6 +379,10 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
       l4.set(1, -v.lean, 0, v.lean * 0.35, v.lean, 1, v.dip, 0, 0, -v.dip, 1, v.dip * 0.35, 0, 0, 0, 1);
       m4.multiply(l4);
       if (middle > 0) { const o = batch.put(NB + b, m4); if (o >= 0) { write(batch.data, o, close > 0 ? -close : middle); nm++; } }
+      const x = extraOf(markOf(v.bits)), hang = x < 0 ? null : B.at[EXTRAS[x].at];
+      if (hang && (close > 0 || EXTRAS[x].at !== 'glass')) { // (dice hang behind real glass only)
+        l4.makeTranslation(0, hang[0], hang[1]).premultiply(m4); const o = batch.put(2 * NB + RIMS + x, l4); if (o >= 0) write(batch.data, o, EXTRAS[x].at === 'glass' ? close : close > 0 ? 1 : middle);
+      }
       if (close > 0) {
         const o = batch.put(b, m4);
         if (o >= 0) {
