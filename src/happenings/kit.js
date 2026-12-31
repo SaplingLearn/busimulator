@@ -99,17 +99,18 @@ export function createKit(day = 0) {
         p.quad([-x, 0.5, z + 0.01], [x, 0.5, z + 0.01], [x, y, z], [-x, y, z], cloth); // behind it hangs short
       });
     },
-    /** A pop-up canopy on four legs: roof edge at 2.15 m, its top at 3 m. */
-    canopy(at, { size = 2.9, color = 0xf2efe6, trim = color } = {}) {
+    /** A pop-up canopy on four legs: roof edge at 2.15 m, its top at 3 m. light: no weights at its feet, a plain edge: a third of the triangles, for a row of them. */
+    canopy(at, { size = 2.9, color = 0xf2efe6, trim = color, light = false } = {}) {
       const s = size / 2 - 0.06;
-      return kit.put({ solid: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => ({ x: x * s, z: z * s, r: 0.06 })), key: `canopy/${size}/${color}/${trim}`, ...at }, (p) => {
+      return kit.put({ solid: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => ({ x: x * s, z: z * s, r: 0.06 })), key: `canopy/${size}/${color}/${trim}${light ? '/light' : ''}`, ...at }, (p) => {
         const R = size / 2 + 0.04, lo = 2.15, eave = 2.4, top = [0, 3.02, 0];
-        for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.pole([x * s, 0, z * s], [x * s, eave, z * s], 0.02, 0xc9cbcc); p.box(0.16, 0.02, 0.16, x * s, 0, z * s, 0x8f9598); p.box(0.2, 0.16, 0.2, x * s, 0.02, z * s, 0x3c3f45, { ry: 0.4 }); }
+        for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.pole([x * s, 0, z * s], [x * s, eave, z * s], 0.02, 0xc9cbcc); if (light) continue; p.box(0.16, 0.02, 0.16, x * s, 0, z * s, 0x8f9598); p.box(0.2, 0.16, 0.2, x * s, 0.02, z * s, 0x3c3f45, { ry: 0.4 }); }
         for (let k = 0; k < 4; k++) {
           const a = k * Math.PI / 2, c = Math.round(Math.cos(a)), n = Math.round(Math.sin(a)), t = (x, y, z) => [x * c + z * n, y, -x * n + z * c];
           const A = t(R, eave, -R), B = t(-R, eave, -R);
           p.tri(A, B, top, color, 0); p.tri(B, A, top, darker(color, 0.82), 0);
-          for (let i = 0; i < 6; i++) { // the valance, in scallops
+          if (light) p.sheet([t(R, lo + 0.06, -R), t(-R, lo + 0.06, -R), B, A], trim, { back: darker(trim, 0.85) });
+          else for (let i = 0; i < 6; i++) { // the valance, in scallops
             const x0 = R - (2 * R * i) / 6, x1 = R - (2 * R * (i + 1)) / 6, col = i % 2 ? trim : color;
             p.sheet([t(x0 - 0.05, lo + 0.03, -R), t(x1 + 0.05, lo + 0.03, -R), t(x1, eave, -R), t(x0, eave, -R)], col, { back: darker(col, 0.85) });
           }

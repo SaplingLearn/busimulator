@@ -1,6 +1,7 @@
 // Every event of the campus: one import and one entry a line, so that two branches that add some merge.
 // How to write one: docs/happenings.md.
 import clubTables from './club-tables.js';
+import clubFair from './clubfair.js';
 import busker from './busker.js';
 import eggdrop from './eggdrop.js';
 import census from './census.js';
@@ -19,6 +20,7 @@ import seal from './seal.js';
 
 export const EVENTS = [
   clubTables,
+  clubFair,
   busker,
   eggdrop,
   census,

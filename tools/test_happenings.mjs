@@ -9,7 +9,8 @@
 //   6. walkers go round it: none stays inside a thing while the plaza is busy
 import * as THREE from 'three';
 import { playStart } from './bake_world.mjs';
-import { EVENTS } from '../src/happenings/all.js';
+import { EVENTS, eventsOf } from '../src/happenings/all.js';
+import { CLUBS } from '../src/happenings/clubs.js';
 import { openOn, planOf } from '../src/happenings/index.js';
 import { Parts, postsOf, solidsOf } from '../src/happenings/kit.js';
 import { layPictures } from '../src/happenings/sheet.js';
@@ -134,13 +135,19 @@ for (const ev of events) {
   }
 }
 
+/** Where the people of an event come through a wall or a table on their way in. */
+function walls(ev, d) {
+  const D = planOf(ev, d), hard = D.things.filter((t) => t.solid?.w > 1.5), wall = [];
+  for (const q of D.people) { const pts = [[q.x, q.z], ...q.way]; for (let k = 1; k < pts.length; k++) { const [ax, az] = pts[k - 1], [bx, bz] = pts[k], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2); for (let j = 0; j <= n; j++) { const x = ax + ((bx - ax) * j) / n, z = az + ((bz - az) * j) / n; if (!free.isFree(x, z, 0.2, 0.05, 1.7) || (k > 1 && hard.some((t) => inThing(t, x, z, 0.1)))) { wall.push(`day ${d}, ${q.role} ${name(x, z)}`); break; } } } }
+  return wall;
+}
+
 // ---- walkers and the club tables ---------------------------------------------------------------------------------------------
 if (!only.length || only.includes('club-tables')) {
   console.log('\nwalkers round the club tables');
   const ev = EVENTS.find((e) => e.id === 'club-tables'), sim = people.sim, clock = ctx.clock, day = 3, P = planOf(ev, day), solid = P.things.filter((t) => t.solid);
   Object.assign(clock, { day, hours: 13, seconds: 3000 }); ctx.focus.set(ev.at.x, 0, ev.at.z); sim.visible = () => false;
-  const wall = [];
-  for (const d of [1, 2, 3, 4, 5]) { const D = planOf(ev, d), hard = D.things.filter((t) => t.solid?.w > 1.5); for (const q of D.people) { const pts = [[q.x, q.z], ...q.way]; for (let k = 1; k < pts.length; k++) { const [ax, az] = pts[k - 1], [bx, bz] = pts[k], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2); for (let j = 0; j <= n; j++) { const x = ax + ((bx - ax) * j) / n, z = az + ((bz - az) * j) / n; if (!free.isFree(x, z, 0.2, 0.05, 1.7) || (k > 1 && hard.some((t) => inThing(t, x, z, 0.1)))) { wall.push(`day ${d}, ${q.role} ${name(x, z)}`); break; } } } } }
+  const wall = [1, 2, 3, 4, 5].flatMap((d) => walls(ev, d));
   check(!wall.length, 'their people come by free ways, not through walls or tables', some(wall));
   const inside = new Map(), stuck = []; let near = 0;
   for (let i = 0; i < 30 * 150; i++) {
@@ -153,6 +160,14 @@ if (!only.length || only.includes('club-tables')) {
     }
   }
   check(near > 1000, 'the plaza is busy', `${(near / 4200).toFixed(1)} walkers near`); check(!stuck.length, 'nobody stays in a table or a canopy post', some(stuck));
+}
+if (!only.length || only.includes('clubfair')) {
+  console.log('\nthe club fair');
+  const by = (id) => EVENTS.find((e) => e.id === id), fair = by('clubfair'), P = planOf(fair, 2), at = [...Array(96)].map((_, i) => i / 4), gifts = new Set(P.talk.filter((t) => t.gift).map((t) => `${t.gift.kind}/${t.gift.id}`)), wall = walls(fair, 2);
+  check(!wall.length, 'its people come through the gate, not through walls or tables', some(wall));
+  check(Object.keys(CLUBS).every((id) => gifts.has(`${CLUBS[id].gift.kind}/${CLUBS[id].gift.id}`)) && P.talk.filter((t) => t.gift).length === 12, 'every club is there, on twelve tables, and gives what it gives on the plaza', `${gifts.size} gifts`);
+  check([0, 1, 2, 3, 4, 5, 6].every((d) => at.every((h) => !(fair.open(h, d) && by('club-tables').open(h, d)))) && openOn(fair, 2) && !openOn(by('club-tables'), 2) && openOn(by('club-tables'), 1), 'that day the plaza is empty: no club is in two places');
+  check(eventsOf('winter').find((e) => e.id === 'clubfair').usual && !fair.seasons.includes('winter'), 'and never in the snow');
 }
 { // what the player is given
   const m = new Map(), s = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }, p = createPocket(s);
