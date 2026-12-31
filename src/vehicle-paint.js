@@ -11,12 +11,14 @@
 //   tail  12  the same
 //   grille 14 aCol.r the tone of its slats, b which kind
 //   pane   2  of a middle body: aCol.r the belt, g the window's top (height / 4 m), b where the front seat stands
+//   badge 16  letters, emblems, plates, stickers (src/car-badges.js): aCol.rg the place on it, b which; close and middle bodies only
 //   person 15 who sits in it (src/vehicle-people.js): aCol.rg the place on the part, b which part of whom
 // aMat.y: the paint code, plus 4 x the number of the panel (PANEL).
 import * as THREE from 'three';
 import { glassUniforms } from './building-glass.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { PEOPLE_GLSL } from './vehicle-people.js';
+import { BADGE_FRAG, BADGE_PARS, BADGE_VERT } from './car-badges.js';
 
 const VERT_PARS = /* glsl */`#include <common>
 #if defined(VEH_FAR)
@@ -27,7 +29,7 @@ uniform highp sampler2D uVData;
 attribute vec4 aCol; attribute vec4 aMat;
 #endif
 centroid varying vec4 vCol; centroid varying vec3 vLoc; centroid varying vec3 vWorld; flat varying vec3 vSeed;
-flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet; flat varying vec4 vLack; flat varying vec2 vWho;`;
+flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet; flat varying vec4 vLack; flat varying vec4 vWho;`;
 const VERT_DATA = /* glsl */`
 #if defined(VEH_FAR)
   vec4 d0 = i0, d1 = i1, d2 = i2, d3 = i3;
@@ -42,17 +44,21 @@ const VERT_DATA = /* glsl */`
   vec4 d0 = texelFetch(uVData, ivec2(vj % vw, vj / vw), 0), d1 = texelFetch(uVData, ivec2((vj + 1) % vw, (vj + 1) / vw), 0), d2 = texelFetch(uVData, ivec2((vj + 2) % vw, (vj + 2) / vw), 0), d3 = texelFetch(uVData, ivec2((vj + 3) % vw, (vj + 3) / vw), 0);
   vec3 vehPos = position, vehNor = normal;
 #endif
-  int vehBits = int(d1.a + 0.5);
+  int vehBits = int(d1.a + 0.5); float vehPlate = 0.0; // bits: VAR, and from the ninth on LOOK (src/car-models.js)
+#if !defined(VEH_FAR)
+  vehPlate = floor(d2.y / 128.0); d2.y -= 128.0 * vehPlate;
+#endif
   if (aMat.w > 0.5 && (int(aMat.w + 0.5) & vehBits) == 0) vehPos = vec3(0.0, 0.3, 0.0);`;
 const VERT_COLOR = /* glsl */`
   float payCode = mod(aMat.y, 4.0); int kind = int(aMat.x + 0.5); bool asNumbers = kind == 2 || kind == 8 || (kind > 9 && kind != 13);
   vCol = asNumbers ? aCol : vec4(aCol.rgb * aCol.rgb, aCol.a);
-  vec3 vehPaint = payCode > 2.5 ? ((vehBits & 4) != 0 ? vec3(0.006) : d0.rgb) : payCode > 1.5 ? d1.rgb : payCode > 0.5 ? d0.rgb : vec3(1.0);
+  vec3 vehPaint = payCode > 2.5 ? ((vehBits & 4) != 0 ? vec3(0.006) : (vehBits & 256) != 0 ? vec3(0.79) : d0.rgb) : payCode > 1.5 ? d1.rgb : payCode > 0.5 ? d0.rgb : vec3(1.0);
   if (!asNumbers) vCol.rgb *= vehPaint;
   vKind = vec4(aMat.xyz, d0.a); vInst = vec4(d2.yzw, floor(aMat.y / 4.0)); vFade = d2.x; vStreet = d3; vLoc = vehPos;
   vSeed = fract(vec3(d2.w * 7.13, d2.w * 31.7, d2.w * 113.3));
   vLack = vec4(vehPaint, 0.0);
-  vWho = vec2((vehBits & 8) != 0 ? 1.0 : 0.0, step(vSeed.y, 0.3)); // driven; somebody beside the driver
+  vWho = vec4((vehBits & 8) != 0 ? 1.0 : 0.0, step(vSeed.y, 0.3), vehPlate, float(vehBits >> 8)); // driven; somebody beside the driver; its number; how it looks
+${BADGE_VERT}
   if (kind == 15) {
     int part = int(aCol.b * 8.0 + 0.5); float who = part > 3 ? 1.0 : 0.0, hair = fract(vSeed.y * 5.3 + who * 0.61) * 7.0;
     if (who > 0.5 && vWho.y < 0.5) vehPos = vec3(0.0, 0.3, 0.0);
@@ -73,7 +79,7 @@ const VERT_WORLD = /* glsl */`
 
 const FRAG_PARS = /* glsl */`#include <lights_lambert_pars_fragment>
 centroid varying vec4 vCol; centroid varying vec3 vLoc; centroid varying vec3 vWorld; flat varying vec3 vSeed;
-flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet; flat varying vec4 vLack; flat varying vec2 vWho;
+flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet; flat varying vec4 vLack; flat varying vec4 vWho;
 uniform float uNight; uniform float uBlink;
 uniform vec3 skyZenith; uniform vec3 skyHorizon; uniform vec3 skyGlow; uniform vec3 skySun; uniform vec3 skySunDir; uniform float skySunVis; uniform float skyTwilight;
 ${CLOUD_GLSL}
@@ -172,6 +178,8 @@ void vehHead(vec2 uv, vec3 gu, vec3 gv, vec3 n, vec3 I, float kind, int lights, 
   if (style == 0) strip = vAa(0.78, s.y, P) * (1.0 - vAa(0.9, s.y, P)) * smoothstep(0.03, 0.05, s.x) * (1.0 - smoothstep(0.93, 0.95, s.x));
   else if (style == 1) strip = max(vAa(0.09, s.y, P) * (1.0 - vAa(0.21, s.y, P)) * smoothstep(0.03, 0.05, s.x) * (1.0 - smoothstep(0.93, 0.95, s.x)), vAa(0.03, s.x, px / m.x) * (1.0 - vAa(0.075, s.x, px / m.x)) * step(0.09, s.y) * step(s.y, 0.8));
   else if (style == 2) strip = vAa(0.05, s.x, px / m.x) * (1.0 - vAa(0.15, s.x, px / m.x)) * step(0.06, s.y) * step(s.y, 0.94);
+  else if (style == 3) { float t = (s.x - 0.08) / 0.24; strip = step(0.0, t) * step(t, 2.6) * (1.0 - vAa(0.26, abs(fract(t) - 0.32), px / m.x / 0.24)) * step(0.14, s.y) * step(s.y, 0.86); } // three upright bars
+  else if (style == 4) { vec2 c = vec2((m.y > m.x * 0.45 ? 0.36 : 0.27) * m.x, 0.5 * m.y); float d = length(flatAt - c); strip = vAa(m.y * 0.38, d, px) * (1.0 - vAa(m.y * 0.485, d, px)); } // a ring
   bool drl = (lights & 64) != 0;
   glow = mix(glow, drl ? vec3(1.0, 0.985, 0.95) * (1.25 + 0.9 * uNight) : vehUpright * 0.5 + 0.03, strip);
   // the turn signal at the outer end
@@ -217,7 +225,10 @@ void vehTail(vec2 uv, vec3 gu, vec3 gv, vec3 n, vec3 I, float kind, int lights, 
     glow = mix(glow, even, away);
   }
 }
-${PEOPLE_GLSL}`;
+${PEOPLE_GLSL}
+#ifdef VEH_DENTS
+${BADGE_PARS}
+#endif`;
 
 const FRAG_START = /* glsl */`
   if (vFade < 0.999 && vFade > -0.999) { float d = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); if (vFade >= 0.0 ? d >= vFade : d < -vFade) discard; }
@@ -261,6 +272,7 @@ const FRAG_START = /* glsl */`
   if (cls == 6) { // louvres: dark slots under the lit edge of each blade
     float px = fwidth(vLoc.y) * 38.0, t = fract(vLoc.y * 38.0); diffuseColor.rgb *= mix(mix(0.12, 1.9, smoothstep(0.42, 0.58, t) * (1.0 - smoothstep(0.92, 1.0, t))), 0.85, clamp(px * 1.4, 0.0, 1.0)); vGloss = 0.15;
   }
+${BADGE_FRAG}
   float seamGap = 0.0;
   if (cls == 10) { // a shut line, or the rolled edge of a wheel arch
     float t = vCol.r * 2.0 - 1.0, half_ = 0.0085, px = max(fwidth(t) * half_, 1e-5); bool edge = vCol.b < 0.75 && vCol.b > 0.25;
@@ -307,6 +319,15 @@ const FRAG_START = /* glsl */`
     diffuseColor.rgb *= 1.0 + (each - 0.5) * (panel == 7 || panel == 8 ? 0.09 : 0.025);
     if (vSeed.z > 0.89 && panel == 1 + int(vSeed.y * 2.99) && (vSeed.x > 0.5) == (vLoc.x > 0.0)) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.333))) * 0.9 + 0.012, 0.3); vGloss *= 0.72; }
   }
+  int look = int(vWho.w + 0.5), mark = (look >> 3) & 15;
+  if (cls == 1 && mark == 1 && panel == 2 + int(vSeed.y * 1.99) && (vSeed.x > 0.5) == (vLoc.x > 0.0)) { // a door from quite another car
+    vec3 other = vSeed.z < 0.25 ? vec3(0.6, 0.58, 0.55) : vSeed.z < 0.5 ? vec3(0.02, 0.09, 0.24) : vSeed.z < 0.75 ? vec3(0.4, 0.03, 0.03) : vec3(0.05, 0.16, 0.09);
+    diffuseColor.rgb = distance(other, vLack.rgb) < 0.25 ? vec3(0.55, 0.42, 0.08) : other; vGloss *= 0.7;
+  }
+  if (cls == 1 && mark == 2 && panel == 5) { // a bonnet the sun has eaten
+    float worn = smoothstep(0.25, 0.7, vn(vLoc.xz * 3.1 + vSeed.xy * 30.0) * 0.7 + vn(vLoc.xz * 17.0) * 0.3 + 0.12);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.333))) * 0.6 + vec3(0.2, 0.19, 0.18), 0.25 + 0.55 * worn); vGloss *= 0.55 - 0.45 * worn;
+  }
   vAo *= wheel ? 1.0 - 0.6 * smoothstep(0.3, 0.68, vehH) : mix(0.55, 1.0, smoothstep(0.02, 0.6, vLoc.y));`;
 const FRAG_NORMAL = /* glsl */`
 #include <normal_fragment_maps>
@@ -317,6 +338,15 @@ const FRAG_NORMAL = /* glsl */`
   #if NUM_DIR_LIGHTS > 0
     vehSunC = directionalLights[0].color * RECIPROCAL_PI; vehLevel += vehSunC * max(skySunDir.y, 0.0) * 0.7;
   #endif
+  if ((look & 6) != 0 && cls == 1 && mod(vKind.y, 4.0) > 0.5) { // stripes: 1 two along the middle, 2 one along the flank, 3 one beside the middle
+    int kind = (look >> 1) & 3; float up = dot(normal, vehUp), x = kind == 3 ? vLoc.x - 0.34 : abs(vLoc.x) - 0.2, wide = kind == 1 ? 0.085 : 0.11, on;
+    if (kind == 2) on = smoothstep(0.35, 0.2, abs(up)) * (1.0 - vAa(0.028, abs(vLoc.y - 0.62), fwidth(vLoc.y))) * step(0.55, abs(vLoc.x)) * step(abs(vLoc.z), 1.9);
+    else on = smoothstep(0.45, 0.6, up) * step(vLoc.z > 0.0 ? 0.95 : 0.6, vLoc.y) * (1.0 - vAa(wide, abs(x), fwidth(vLoc.x)));
+    #ifdef VEH_DENTS
+    if (chromed) on = 0.0;
+    #endif
+    diffuseColor.rgb = mix(diffuseColor.rgb, dot(vLack.rgb, vec3(0.3, 0.6, 0.1)) > 0.2 ? vec3(0.025) : vec3(0.76), on * 0.96);
+  }
   if (cls == 10 || cls == 11 || cls == 12 || cls == 14) vehFrame(normal);
   if (cls == 10) { vec3 g = vehGrad(vCol.r); float L = length(g); if (L > 1e-4) normal = normalize(normal + g / L * vBend.x); }
   if (cls == 11 || cls == 12) {
@@ -360,6 +390,9 @@ const FRAG_NORMAL = /* glsl */`
 #endif`;
 const FRAG_LIGHT = /* glsl */`
   bool lampOn = (lights & 1) != 0; float amber = uBlink * (0.9 + 1.4 * uNight);
+  #ifdef VEH_DENTS
+    if (badgeLit > 0.0 && lampOn && (badgeLit > 0.9 || vLoc.z > 0.0)) totalEmissiveRadiance += diffuseColor.rgb * uNight * (badgeLit > 0.9 ? 1.5 : 0.3); // a sign on the roof; the little lamp over the rear plate
+  #endif
   if (cls == 11 || cls == 12) totalEmissiveRadiance += vehGlow;
   else if (cls == 2 && lamp != 4) {}
   else if (lamp == 1) totalEmissiveRadiance += vec3(1.0, 0.96, 0.88) * (lampOn ? 0.25 + 2.6 * uNight : 0.0);
@@ -451,13 +484,13 @@ const FRAG_OUT = /* glsl */`
 #include <opaque_fragment>`;
 
 /** kind: 'batch' | 'glass' | 'far'. `data`: the per-vehicle texture, or the far shapes. */
-export function vehicleMaterial(kind, uniforms, data) {
+export function vehicleMaterial(kind, uniforms, data, badges = null) {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
   m.defines = { VEH: 1, NO_LAMP_MAP: 1 };
   if (kind === 'far') m.defines.VEH_FAR = 1; else if (kind === 'glass') m.defines.VEH_GLASS = 1; else m.defines.VEH_DENTS = 1;
   if (kind === 'glass') { m.transparent = true; m.premultipliedAlpha = true; m.depthWrite = false; }
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, cloudUniforms, { uNight: uniforms.uNight, uBlink: uniforms.uBlink, [kind === 'far' ? 'uShapes' : 'uVData']: { value: data } });
+    Object.assign(sh.uniforms, cloudUniforms, { uNight: uniforms.uNight, uBlink: uniforms.uBlink, [kind === 'far' ? 'uShapes' : 'uVData']: { value: data } }); if (kind === 'batch') sh.uniforms.uBadge = { value: badges };
     for (const k of ['skyZenith', 'skyHorizon', 'skyGlow', 'skySun', 'skySunDir', 'skySunVis', 'skyTwilight']) sh.uniforms[k] = glassUniforms[k];
     // the normal too is taken inside the covered part of a pixel: beyond the edge of a thin rolled face it runs wild, and
     // the edge shows as a row of bright dashes

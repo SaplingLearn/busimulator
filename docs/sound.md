@@ -93,13 +93,16 @@ brakes waited for the starter. The engine there was lay under 330 Hz besides, wh
 
 H at the wheel honks (owner, 30 December 2026: "add horns for the cars that sound funny"). `src/horns.js` has all of the rules, `src/sound.js` makes it sound.
 
-- Ten kinds: a clown's rubber bulb, a duck, a rubber toy, a sad wah-wah, an old one that dies half way, an ocean liner, a goose, a kazoo, one that wobbles, a small
-  fanfare of our own that ends in a blunder. A car keeps its own (`hornOf`, by its number); large cars tend to the tiny ones, small cars to the huge ones.
+- Eleven kinds: a clown's rubber bulb, a duck, a rubber toy, a sad wah-wah, an old one that dies half way, an ocean liner, a freight train, a goose, a kazoo, one that wobbles, a small
+  fanfare of our own that ends in a blunder. A horn belongs to a model (`horn` in `src/car-models.js`), so one learns who honks how;
+  small cars tend to the huge ones. `hornOf` is only for a car nobody can name.
+- The train (owner, 30 December 2026: "i like the train horn one", which was the liner's until then): five chimes at once and one an octave below, each a
+  little astray by itself, tuned by us. It sits on the Pibbet Wobblet, the commonest small car, and on the Snorvig Clomper, the largest pickup.
 - A short press is a short honk. Held, a `loop` goes on till its breath is out (4 to 5 s), `again` comes again and again, `once` plays to its end.
 - Others honk (`createHonking`) when the player stands in their way for 3.5 to 8 s or cuts in, and seldom after standing for 70 s; one in five gets an answer. The
-  same car at most every 22 s. They are the same ten.
+  same car at most every 22 s. They are the same eleven, by the model of the car (`modelAt` in `src/traffic.js`).
 - Whoever stands within 13 m of the player's horn sometimes jumps or laughs. That people step aside was there before (`stepAside` in `src/people-sim.js`).
-- `node tools/sound/horns.mjs file.mp3`: all ten, pressed and held, with their numbers.
+- `node tools/sound/horns.mjs file.mp3`: all of them, pressed and held, with their numbers.
 
 ## Funny
 
@@ -144,16 +147,16 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Own car | Sliding tyres | hard braking, the hand brake, a start with Shift, a fast bend; by how much they slide | `car_skid` | `src/sound.js:149` | done |
 | Own car | The brakes | they sing a little when it comes to a stop gently | `car_squeal` | `src/sound.js:150` | done |
 | Own car | Tyres | by speed and ground; wet | `tyre_dry` `tyre_wet` `tyre_brick` `tyre_grass` | `src/sound.js:148` | done |
-| Own car | A kerb |  | `car_kerb` | `src/driving.js:171` | done |
-| Own car | A wall, another car | by speed | `car_bump` | `src/driving.js:173` | done |
-| Own car | The horn | H: ten kinds, each car keeps its own; as long as it is held | `horn_bulb` `horn_duck` `horn_squeak` `horn_wah` `horn_wheeze` `horn_ship` `horn_goose` `horn_kazoo` `horn_wobble` `horn_fanfare` | `src/horns.js:8` | done |
+| Own car | A kerb |  | `car_kerb` | `src/driving.js:172` | done |
+| Own car | A wall, another car | by speed | `car_bump` | `src/driving.js:174` | done |
+| Own car | The horn | H: eleven kinds, each model has its own; as long as it is held | `horn_bulb` `horn_duck` `horn_squeak` `horn_wah` `horn_wheeze` `horn_ship` `horn_train` `horn_goose` `horn_kazoo` `horn_wobble` `horn_fanfare` | `src/horns.js:8` | done |
 | Funny | Whoever stands near a horn | jumps or laughs, now and then | `yelp` `gasp` `laugh` | `src/sound.js:174` | done |
 | Traffic | Cars and vans | standing with the engine on, going by, with Doppler | `car_idle` `car_electric` `tyre_dry` `tyre_wet` | `src/sound-rules.js:46` | done |
 | Traffic | Trucks and buses | by speed | `diesel_idle` `diesel_run` | `src/sound-rules.js:48` | done |
 | Traffic | Buses at a stop | brake, doors, every third one kneels | `air_brake` `bus_door` `bus_kneel` | `src/sound.js:195` | done |
 | Traffic | Braking | now and then at a light; the tyres when one has to stop hard close by | `car_squeal` `car_brake` `car_chirp` `air_brake` | `src/sound.js:198` | done |
 | Traffic | Pulling away | the motor | `car_low` `car_mid` | `src/sound.js:209` | done |
-| Traffic | The horn | the player stands in its way or cuts in; who has stood for 70 s, seldom; now and then another answers | `horn_bulb` `horn_duck` `horn_squeak` `horn_wah` `horn_wheeze` `horn_ship` `horn_goose` `horn_kazoo` `horn_wobble` `horn_fanfare` | `src/sound.js:183` | done |
+| Traffic | The horn | the player stands in its way or cuts in; who has stood for 70 s, seldom; now and then another answers | `horn_bulb` `horn_duck` `horn_squeak` `horn_wah` `horn_wheeze` `horn_ship` `horn_train` `horn_goose` `horn_kazoo` `horn_wobble` `horn_fanfare` | `src/sound.js:183` | done |
 | Traffic | Parked cars |  | - | `src/sound.js:193` | left out: their engines are off |
 | Traffic | Lights for cars |  | - | `src/signals.js:46` | left out: the real ones are silent |
 | Traffic | Signals for walkers | fast ticks for walk, slow ones for wait, within 15 m | `walk_tick` `walk_wait` | `src/sound.js:264` | done |

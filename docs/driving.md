@@ -8,13 +8,26 @@ Any parked car can be driven. All of it is in `src/driving.js`; the numbers are 
 | W, S | forward; brake, then reverse |
 | A, D | steer |
 | Space | handbrake |
-| H | the horn, as long as it is held (`src/horns.js`: each car has its own) |
+| H | the horn, as long as it is held (`src/horns.js`: each model has its own) |
 | Shift | up to 50 km/h instead of 40 |
 | mouse, arrows, wheel | look around, as everywhere; a second later the view swings back behind the car |
 | E held for a second | back onto the nearest free piece of street, when nothing else helps |
 
 **Which cars.** Sedans, hatchbacks, SUVs and pickups of the parked ones (`traffic.parkedCars`). Not vans, not the cars on the two decks
 of the former hotel (they are walls of the collision).
+
+**Which model it is.** Every body in `src/vehicle-bodies.js` is a model of one of three invented makers (`src/car-models.js`: name, horn, colours it likes,
+roof, stripe, one line about it). The hint beside a car names it, and who has got in reads its line. `modelOf(body, id)` says all of it, also a `pace` that
+nothing uses yet; `ctx.systems.driving.model` is the car being driven. How many models somebody has driven stands in the passport (`src/passport-records.js`).
+A new model: a row at the end of `MODELS`, and for a second one on a shape that exists a row in `VARIANTS`. Search the web for the name first: no real
+maker, model or business, and nothing that sounds like one; `tools/test_car_models.mjs` holds a list against it.
+
+- *Badges and plates* (`src/car-badges.js`): the name, the maker's word and emblem, the plate (three digits, two letters, a design of our own), stickers. One sheet of
+  one channel painted at the start, flat faces in the vehicles' own batch, their places found from the body's shape. Letters are gone at 26 m, a plate's at 20.
+- *One car in nine* has something to know it by (`MARKS`): another door, a faded bonnet, a bicycle, a surfboard, a sign of who delivers soup, a cup left on the
+  roof, dice (`src/car-extras.js`). One in eight has a sticker. By its number, so it is the same car tomorrow.
+- The shares of bodies and colours on the street stay those of the survey: what one model has more of, the others have less (`mixColours`).
+- Look at them: `dev/vehicles.html`. Test: `node tools/test_car_models.mjs`.
 
 **How it moves.** A bicycle model on the rear axle: the front wheels turn less the faster it goes (`lock`, `grip`). The box is moved in
 steps of 14 cm. A step is allowed when it brings the box no deeper into anything than it is now, for what is built and for

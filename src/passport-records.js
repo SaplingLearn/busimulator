@@ -1,4 +1,4 @@
-// Six records against oneself: no marks, nobody else's numbers. Kept in the browser, in an entry of their own.
+// Seven records against oneself: no marks, nobody else's numbers. Kept in the browser, in an entry of their own.
 //
 //   const records = createRecords({ clock, systems })      records.update(dt, ctx) every picture; looks round four times a second
 //   records.list() -> [{ id, name, value, note, day }]      value: in words, '' while there is none; day: of the game, when it was
@@ -6,6 +6,7 @@
 //
 // Nothing is allocated from look to look. No page and no three.js: tools/test_records.mjs.
 import { PLACES } from './passport-places.js';
+import { DRIVABLE } from './car-models.js';
 
 export const KEY = 'busimulator.records', VERSION = 1;
 const km = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`), clockOf = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -17,6 +18,7 @@ export const RECORDS = [
   { id: 'stops', name: 'Trolley stops in one go', say: (n) => `${n}`, note: 'Nobody asked for a ticket.', hint: 'Get on, and stay on.' },
   { id: 'floor', name: 'Highest floor', say: (n) => `${n}`, note: 'By lift, it still counts.', hint: 'Any stair will do for a start.' },
   { id: 'height', name: 'Highest flight', say: km, note: 'It was cold up there.', hint: 'You would have to leave the ground.' },
+  { id: 'models', name: 'Car models driven', say: (set) => `${DRIVABLE.filter((_, i) => set & (1 << i)).length} of ${DRIVABLE.length}`, note: 'Each has a horn of its own.', hint: 'E beside a parked one.' }, // (the number kept: a bit for each of DRIVABLE)
 ];
 const LOOK_EVERY = 0.25, SAVE_EVERY = 10;                       // s
 const KENMORE = { x: 1064, z: 150, r: 75 }, BEND = PLACES.find((p) => p.id === 'bend');
@@ -49,6 +51,7 @@ export function createRecords({ clock, systems = {}, storage } = {}) {
       if (ride?.on) { const s = ride.place.stop; if (s >= 0) { if (S[STOP] >= 0 && s !== S[STOP]) S[STOPS]++; S[STOP] = s; } more(3, S[STOPS], LEAST.stops); } else { S[STOPS] = 0; S[STOP] = -1; }
       if (I?.inside) more(4, I.inside.data.floors?.[I.room.floor]?.k ?? 0, LEAST.floor);
       if (p.flying) more(5, y, LEAST.height);
+      if (p.car?.model) more(6, best[6] | (1 << DRIVABLE.indexOf(p.car.model.body)), 1);
       if ((S[SAVED] += gone) > SAVE_EVERY && S[DIRTY]) save();
     },
   };

@@ -1,6 +1,6 @@
 // The big vehicles: city bus / shuttle (40 ft), the two halves of the articulated shuttle, the small
 // school or shuttle bus, the box truck and the delivery step van. Same skin, levels and materials as
-// src/vehicle-bodies.js. No lettering: displays and plates are blank.
+// src/vehicle-bodies.js. Displays are blank; the invented model names and plate numbers: src/car-badges.js.
 import { shell, cut, cutSeam, cutPatch, arch, mend, VIEW, rect, circle, inset, mirrorX, inside, probe, flat, box, blob, tube, grid, move, lerp, smooth, turn, faceNormal } from './vehicle-kit.js';
 import { MATS as T, CLS, LAMP, VAR, seamOf, tint, pane, grille, car, CAB, delivery } from './vehicle-bodies.js';
 import { sitter, HEAD_UP } from './vehicle-people.js';
