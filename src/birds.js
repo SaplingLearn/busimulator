@@ -1050,10 +1050,10 @@ export function* birdSteps(ctx, extra = {}) {
   const threat = { level: 0, dx: 0, dz: 0, gap: 1e9 };
   const nearIx = new Int16Array(48);
   // the arrays of ctx.obstacles this frame (they are getters over two buffers that swap)
-  let oX, oZ, oR, oL, oW, oH, oVx, oVz, oKind, oBox, oOpen, oN = 0;
+  let oX, oZ, oR, oL, oW, oH, oVx, oVz, oKind, oBox, oOpen, oY, oN = 0;
   function readObstacles(o) {
     oN = o ? o.count : 0; if (!o) return;
-    oX = o.x; oZ = o.z; oR = o.r; oL = o.hl; oW = o.hw; oH = o.heading; oVx = o.vx; oVz = o.vz; oKind = o.kind; oBox = o.box; oOpen = o.open;
+    oX = o.x; oZ = o.z; oR = o.r; oL = o.hl; oW = o.hw; oH = o.heading; oVx = o.vx; oVz = o.vz; oKind = o.kind; oBox = o.box; oOpen = o.open; oY = o.y;
   }
   /** Bodies of last frame that could matter to this site. */
   function gather(s) {
@@ -1075,7 +1075,7 @@ export function* birdSteps(ctx, extra = {}) {
       else gap = hyp(dx, dz) - oR[i];
       let fly, wary;
       const scare = s.way.scare;
-      if (kind === KIND.player || (oOpen[i] === DRIVEN && v > 0.3)) { fly = scare; wary = scare * 1.9; }
+      if (kind === KIND.player || (oOpen[i] === DRIVEN && v > 0.3 && !(oY?.[i] > 12))) { fly = scare; wary = scare * 1.9; }
       else if (kind === KIND.person) { fly = 0.25 * scare; wary = 0.75 * scare; }  // city animals know the passers-by
       else if (kind === KIND.bike) { if (v < 0.5) continue; fly = scare * 1.1; wary = scale2(scare); }
       else { if (v < 0.8) continue; fly = 0.55 * scare; wary = 0.8 * scare; }      // cars keep to their lane, a step away

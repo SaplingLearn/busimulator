@@ -9,7 +9,7 @@ engine, no other dependencies.
     npm run dev          start the game (vite)
     npm run build        production build
     npm test             world, cover, sports, loading, pace, surface (kerbs), low ground, tree heights, rooms, river, levels, water, collision, border,
-                         insides, people inside, doors, occlusion, transit, riding the trolley, road network, driving, falling over, the view from above, people (3 seeds), traffic, street records,
+                         insides, people inside, doors, occlusion, transit, riding the trolley, road network, driving, the flying car, falling over, the view from above, people (3 seeds), traffic, street records,
                          lanes and flow, robot (quick); about 7 minutes
     npm run robot        the robot player: walks, runs and rides everywhere, writes docs/streets/robot-report.md
 
@@ -24,6 +24,7 @@ Bakes, in dependency order. Run the ones downstream of whatever you changed:
     npm run fronts        bake public/data/fronts.json: what the made-up rooms behind the windows look like where a house has a real inside
                           (3 s; after `interiors`; `-- --blanks`: which glass has a wall of its inside behind it)
     npm run collision     re-bake public/data/collision-glb-segments.bin (after `buildings` or props changes)
+    npm run roofs         bake public/data/roofs.json: where the flying car can land on a roof, and what stands up there (20 s; after `collision`)
     npm run roadnet       bake public/data/roadnet.json (after ground, ground:patch, src/transit-data.js or building outline changes)
     npm run records       bake public/data/street-records.json: where trees, lamps, hydrants, signs ... really stand
                           (after ground, ground:patch, roadnet or building changes; offline from tools/city-snapshot/;
@@ -164,6 +165,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | People inside the buildings | `src/inside-places.js` (where: read off the chairs and counters at load, nothing baked; who is there at which day and hour; `BY_HAND` for what the furniture cannot say), `src/interiors-people.js` (draws them with the streets' crowd, E), `src/inside-lines.js` (what they say). Solid like a chair, and never where they would close a way. `?insiders=0` leaves them out. Test: `node --expose-gc tools/test_inside_people.mjs [way/...]`. `docs/plan-interiors.md`, "People" |
 | Through the player's own eyes (V): on foot, on the bike, in the air, in rooms, trolley and car | `eyeCamera`, `EYES_*` in `src/player.js`, `own`, `eyeAt` in `src/character.js` (the head is left out of the picture, not of the shadow), a car's instruments `vehDial` in `src/vehicle-paint.js`; remembered as `busimulator.eyes`. Test: `node tools/test_eyes.mjs` |
 | The player drives a car (E beside a parked one) | `docs/driving.md`; `src/driving.js`; motor, gears, brakes, grip by kind: `src/car-pace.js` (the sound plays the same motor; `node tools/test_car_pace.mjs`); seat, wheel, doors, getting in: `cab` in `src/vehicle-bodies.js`, `poseDrive`, `poseEnter` in `src/character.js` (`node tools/test_car_seat.mjs`, `tools/test_car_doors.mjs`); the horn (H): `src/horns.js`; `boxDepth` in `src/collision.js`, `driven` in `src/traffic.js`, `env.own` in `src/traffic-sim.js`, `IN.car` in `src/life-core.js`. Test: `node --expose-gc tools/test_driving.mjs` |
+| The car that flies (Space twice in the Pibbet Yesterling), its trail | `docs/driving.md`, "Flying"; `src/flying-car.js`, `src/flying-trail.js`, `src/vehicle-tilt.js`, `tools/bake_roofs.mjs` (roofs it can land on); one stands parked near the start (`theFuture` in `src/traffic.js`). Test: `node --expose-gc tools/test_flying_car.mjs` |
 | Sound: music, wind, steps, doors, cars, everything | `docs/sound.md` (with a row for each thing, and why something is silent). All made by us: `tools/make_sounds.mjs`, `tools/sound/`. `src/sound.js` looks at what the others show and makes the sound of it; tables `src/sound-rules.js`, voices `src/sound-engine.js`, music `src/sound-music.js` + `src/music-score.js`, the gusts `src/wind.js`, footsteps `src/footsteps.js`, sliders and X `src/sound-settings.js`. What cannot be seen from outside: `cue()` of `src/sound-cue.js`, or `ctx.sound?.play(name, x, y, z)`. A new happening, errand or door kind needs a line in `sound-rules.js` and a row in `tools/sound/rows.mjs`. Hear them: `/dev/sounds.html`. Test: `node --expose-gc tools/test_sound.mjs` |
 | Falling over: people who are run into, and the player himself | `docs/falls.md`; `src/fall-body.js` (the loose body), `src/falls.js` (`HIT`: at which speed who falls), `fell` in `src/people-sim.js`, `setLive` in `src/crowd.js`. Slapstick: nobody is hurt, everybody gets up. Test: `node --expose-gc tools/test_falls.mjs` |
 | Robot player | `tools/robot.mjs`, `tools/robot/` |

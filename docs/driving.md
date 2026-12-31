@@ -70,6 +70,29 @@ them and to the side where there is room, turned along the rails (`offTrack`); o
 
 **Errands.** Who goes along gets in when he is within 14 m, and out with the player; else he waits. Stamps are collected from the car too.
 
+**Flying.** One model flies, for everybody: the Pibbet Yesterling (body `hatchF`). `src/flying-car.js`, numbers in `AIR` at its top.
+
+| Key | |
+|---|---|
+| Space twice | take off (once: the handbrake, as ever). On a touch screen the button "Fly" |
+| W | push; it goes up and down where one looks, never sideways |
+| S | slow down, then back off |
+| A, D | turn; it leans into it |
+| Space, Shift | up, down. Shift near level ground sets it down |
+
+- One stands parked near the start in every session, in a bay of Commonwealth Avenue 28 m from where the player begins (`theFuture` in `src/traffic.js`: it takes the place of whichever car would be there).
+- Up to 42 m/s (the player's own fast flight: 45), up to 180 m. Nothing held: it comes to rest and hovers.
+- It is the same box as on the road, asked with heights (`boxDepth(..., air)`, `spanAt` in `src/collision.js`). Trees' crowns and what stands up on the roofs are
+  bodies of its own. Along a wall it slides; from inside a passage it cannot rise through the ceiling; going up through a tree's leaves is allowed, or it would be caught there.
+- It lands where all four wheels stand level: streets, walks, lawns, and the level empty pieces of 162 roofs that `npm run roofs` finds (`public/data/roofs.json`, after
+  `collision`). Else it hovers and says so. There the roof is ground for the player's feet, and ends at its side as at a wall. Getting out: only when landed. Held E brings it back to a street.
+- Who is below neither brakes nor falls (`src/life.js`, `src/obstacles.js`: bodies carry their height).
+- For the sound: `flies`, `air` (0 to 1), `thrust` (0 to 1) of `player.car`.
+- *Trail* (`src/flying-trail.js`): two ribbons of light from the jets along the way really flown, one draw call and only while there is one, 60 points a jet, gone 1.7 s later.
+- The wheels fold flat, jets and strips shine brighter (`fleet.jets`, `uJet` in `src/vehicle-paint.js`), the shadow stays on the ground.
+
+Test: `node --expose-gc tools/test_flying_car.mjs` (half a minute).
+
 **Not there:** no damage, no blinkers, no traffic rules for the player, no garages.
 
 Test: `node --expose-gc tools/test_driving.mjs` (a minute; `--way` prints where the test's driver is, `--memory` who allocates).

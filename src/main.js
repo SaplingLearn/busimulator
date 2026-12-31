@@ -610,6 +610,7 @@ function tick(now) {
   if (view) applyFixedView();
   if (playing && book) { passport.update(dt, ctx, systems.interiors); firsts.update(dt, ctx); secrets.update(dt, ctx); today.update(dt, ctx); records.update(dt, ctx); }
   if (playing) trail.update(dt);
+  ctx.driving?.frame(dt);
   if (playing) steps?.update(dt);
   overview?.update(dt); // lifts the camera out of the player's back
   systems.interiors?.update(dt); // doors, and the camera's part of the picture when it is indoors
@@ -618,7 +619,7 @@ function tick(now) {
   camera.updateMatrixWorld();
   ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   if (view || flying || systems.interiors?.fixed) ctx.focus.copy(camera.position).setY(0);
-  else { ctx.focus.copy(player.position); if (player.flying) ctx.focus.y = 0; }
+  else { ctx.focus.copy(player.position); if (player.flying || player.car?.aloft) ctx.focus.y = 0; }
   overview?.aim(ctx.focus);
 
   ctx.obstacles.swap();

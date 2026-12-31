@@ -100,7 +100,7 @@ const VERT_WORLD = /* glsl */`
 const FRAG_PARS = /* glsl */`#include <lights_lambert_pars_fragment>
 centroid varying vec4 vCol; centroid varying vec3 vLoc; centroid varying vec3 vWorld; flat varying vec3 vSeed;
 flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet; flat varying vec4 vLack; flat varying vec4 vWho;
-uniform float uNight; uniform float uBlink; uniform vec4 uDash; uniform vec4 uWheel; uniform float uDial;
+uniform float uNight; uniform float uBlink; uniform vec4 uDash; uniform vec4 uWheel; uniform float uDial; uniform vec2 uJet;
 uniform vec3 skyZenith; uniform vec3 skyHorizon; uniform vec3 skyGlow; uniform vec3 skySun; uniform vec3 skySunDir; uniform float skySunVis; uniform float skyTwilight;
 ${CLOUD_GLSL}
 float vh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -447,7 +447,7 @@ const FRAG_LIGHT = /* glsl */`
   else if (lamp == 2) totalEmissiveRadiance += vec3(1.0, 0.045, 0.03) * ((lampOn ? 0.03 + 0.85 * uNight : 0.0) + ((lights & 2) != 0 ? 0.9 + 1.4 * uNight : 0.0));
   else if (lamp == 10) totalEmissiveRadiance += vec3(1.0, 0.045, 0.03) * ((lights & 2) != 0 ? 0.9 + 1.4 * uNight : 0.0);
   else if (lamp == 5 || lamp == 8) totalEmissiveRadiance += ((lights & (lamp == 5 ? 8 : 4)) != 0 ? amber : 0.0) * (vCol.g > 0.05 ? vec3(1.0, 0.5, 0.06) : vec3(1.0, 0.06, 0.03));
-  else if (lamp == 12) totalEmissiveRadiance += vec3(0.05, 0.62, 1.0) * (lampOn ? 0.45 + 1.5 * uNight : 0.0); // (light of its own colour: src/vehicle-wedge.js)
+  else if (lamp == 12) { vec2 jet = (lights & 128) != 0 ? uJet : vec2(0.0); bool mouth = vLoc.z > 1.6 && vLoc.y > 0.6; vec3 blue = mix(vec3(0.05, 0.62, 1.0), vec3(0.55, 0.92, 1.0), mouth ? 0.75 * jet.y : 0.0); totalEmissiveRadiance += blue * (lampOn ? (0.45 + 1.5 * uNight) * (1.0 + jet.x * (mouth ? 1.2 + 3.0 * jet.y : 1.0)) : 0.0); } // (light of its own colour: src/vehicle-wedge.js)
   else if (lamp == 9) totalEmissiveRadiance += (lights & 32) != 0 ? vec3(1.2) : vec3(0.0);
   else if (lamp == 4) { if (cls == 2) totalEmissiveRadiance += lampOn ? vec3(0.95, 0.88, 0.7) * 0.3 * uNight : vec3(0.0); else totalEmissiveRadiance += lampOn ? diffuseColor.rgb * vec3(1.0, 0.94, 0.8) * 1.5 * uNight : vec3(0.0); }
   else if (lamp == 6) { vec2 q = fract((abs(vLoc.x) > 1.29 ? vLoc.zy : vLoc.xy) / 0.014) - 0.5; float px = fwidth(vLoc.y) / 0.014; totalEmissiveRadiance += lampOn ? vec3(1.0, 0.58, 0.14) * (0.13 + 0.12 * uNight) * mix(0.35, smoothstep(0.42, 0.2, length(q)), smoothstep(0.7, 0.3, px)) : vec3(0.0); } // rows of points, lit, blank
@@ -546,7 +546,7 @@ export function vehicleMaterial(kind, uniforms, data, badges = null) {
   if (kind === 'far') m.defines.VEH_FAR = 1; else if (kind === 'glass') m.defines.VEH_GLASS = 1; else m.defines.VEH_DENTS = 1;
   if (kind === 'glass') { m.transparent = true; m.premultipliedAlpha = true; m.depthWrite = false; }
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, cloudUniforms, { uNight: uniforms.uNight, uBlink: uniforms.uBlink, uWheel: uniforms.uWheel, uDoor: uniforms.uDoor, uDash: uniforms.uDash, uDial: uniforms.uDial, [kind === 'far' ? 'uShapes' : 'uVData']: { value: data } }); if (kind === 'batch') sh.uniforms.uBadge = { value: badges };
+    Object.assign(sh.uniforms, cloudUniforms, { uNight: uniforms.uNight, uBlink: uniforms.uBlink, uWheel: uniforms.uWheel, uDoor: uniforms.uDoor, uDash: uniforms.uDash, uDial: uniforms.uDial, uJet: uniforms.uJet, [kind === 'far' ? 'uShapes' : 'uVData']: { value: data } }); if (kind === 'batch') sh.uniforms.uBadge = { value: badges };
     for (const k of ['skyZenith', 'skyHorizon', 'skyGlow', 'skySun', 'skySunDir', 'skySunVis', 'skyTwilight']) sh.uniforms[k] = glassUniforms[k];
     // the normal too is taken inside the covered part of a pixel: beyond the edge of a thin rolled face it runs wild, and
     // the edge shows as a row of bright dashes

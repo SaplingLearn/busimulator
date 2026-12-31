@@ -281,7 +281,9 @@ export async function createTraffic(ctx) {
   }
 
   const parkBits = new Uint32Array(PARK_CAP);
+  const future = theFuture();
   for (let k = 0; k < park.n; k++) { parkBits[k] = vehicleBits(park.body[k], k + 4096, true); if (k < gasFrom || k >= hotelFrom) park.color[k] = paintOf(park.body[k], k + 4096, park.color[k]); } // (those at the pumps have theirs from src/gas-station.js)
+  if (future >= 0) park.color[future] = 2; // silver-grey
   life?.parked(park); // people walk round them
 
   // ---- per-frame state ----------------------------------------------------------------------------
@@ -289,12 +291,19 @@ export async function createTraffic(ctx) {
   const boxes = createTrainBoxes();
   const sphere = new THREE.Sphere();
   // ctx.culling.sphereVisible (frustum + distance + occlusion by buildings) when present
-  const visible = (x, z, r) => {
+  const visible = (x, z, r, on = landY(x, z)) => {
     const sv = ctx.culling?.sphereVisible;
-    const y = 1.2 + landY(x, z); if (sv) return sv(x, y, z, r);
+    const y = 1.2 + on; if (sv) return sv(x, y, z, r);
     sphere.center.set(x, y, z); sphere.radius = r; return ctx.frustum.intersectsSphere(sphere);
   };
-  const mine = { on: false, k: -1, x: 0, y: 0, z: 0, h: 0, v: 0, hl: 0, hw: 0, slope: 0, roll: 0, steer: 0, dip: 0, lean: 0, lights: 0, driver: false, runs: false, openL: 0, openR: 0 }; // the car the player drives (src/driving.js)
+  /** The one car that flies always stands in the bay nearest to where the player begins, whatever stood there. */
+  function theFuture() {
+    const at = ctx.collision?.spawn, b = BODY.hatchF; let best = 90 * 90, k = -1; if (!at) return -1;
+    for (let i = 0; i < Math.min(park.n, gasFrom); i++) { const d = (park.x[i] - at.x) ** 2 + (park.z[i] - at.z) ** 2; if (d < best && park.type[i] < 3 && BODIES[park.body[i]].len >= BODIES[b].len - 0.2 && park.y[i] > -0.5) { best = d; k = i; } }
+    if (k >= 0) { park.body[k] = b; park.type[k] = BODIES[b].type; park.hl[k] = BODIES[b].len / 2; park.hw[k] = BODIES[b].wid / 2; park.steer[k] = 0; }
+    return k;
+  }
+  const mine = { on: false, k: -1, x: 0, y: 0, z: 0, h: 0, v: 0, hl: 0, hw: 0, slope: 0, roll: 0, steer: 0, dip: 0, lean: 0, lights: 0, driver: false, runs: false, openL: 0, openR: 0, wings: false, air: 0, fold: 0, pitch: 0, bank: 0 }; // the car the player drives (src/driving.js)
   const env = { people: ctx.obstacles ?? null, trains: boxes, own: createOwnCars(), decks, visible };
   const netLanes = net.lanes, bodies = createVehicleBodies({ net, decks });
   let started = false, lastSeconds = 0, lastFX = 0, lastFZ = 0, ms = 0, frames = 0, drawCalls = 0, tris = 0;
@@ -384,8 +393,15 @@ export async function createTraffic(ctx) {
     if (night > 0.02) { lampsAt(mine.x, mine.z); lampTo(lampOut, 0); } else V.lamp = 0;
     V.lights = (mine.runs ? LIGHT.on | LIGHT.drl : 0) | (mine.openL || mine.openR ? LIGHT.cabin : 0) | LIGHT.mine | mine.lights; fleet.mine(park.body[k], wheelTurn(mine.steer), mine.openL, mine.openR); const own = ctx.player?.car; fleet.dash(Math.abs(mine.v) * 2.23694, own?.revs ?? 0, mine.runs ? own?.gear ?? 1 : -1, !!own?.inside); V.dip = mine.dip; V.lean = mine.lean; V.cast = dx * dx + dz * dz < Math.min(DRAW.shadowDistance, lean.cast) ** 2 ? 1 : 0;
     V.x = mine.x; V.y = mine.y; V.z = mine.z; V.h = mine.h; V.slope = mine.slope; V.body = park.body[k];
-    fleet.put(1, 0);
+    const fly = own?.flies ? own.air : 0; fleet.jets(fly, own?.flies ? own.thrust : 0); V.pitch = mine.pitch; V.bank = mine.bank; V.fold = mine.fold;
+    fleet.put(1, 0); V.pitch = V.bank = V.fold = 0;
+    if (fly > 0) { drawShade(own, B, night); return; }
     pool(mine.x, mine.y, mine.z, mine.h, mine.slope, mine.lights & LIGHT.brake ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 && mine.runs ? 1 : 0, night > 0.02 && mine.runs ? 1 : 0, B.lamps, night > 0.02 ? freeAhead(-1, mine.x, mine.z, mine.h, B.len / 2) : 0);
+  }
+  /** Under the car that flies (src/flying-car.js): the dark on the ground, the less the higher it is; its lamps' haloes stay with it. */
+  function drawShade(own, B, night) {
+    const lit = night > 0.02 && mine.runs ? 0.002 : 0, up = mine.y - own.below; if (up < 7) { pool(mine.x, own.below, mine.z, mine.h, 0, 0, B.len / 2, B.wid / 2, 0, 0, B.lamps, 0, 0.75 * (1 - up / 7) ** 2); }
+    if (lit) pool(mine.x, mine.y, mine.z, mine.h, 0, mine.lights & LIGHT.brake ? 1 : 0, B.len / 2, B.wid / 2, lit, lit, B.lamps, 0, 0);
   }
   const put = (A, k) => fleet.put(A[k], A[k] >= 1 ? 0 : A[k + 1]);
   /** Metres from a vehicle's front to the next one ahead in its way: as far as its light reaches along the road. */
@@ -410,12 +426,12 @@ export async function createTraffic(ctx) {
     }
   }
   let np = 0;
-  function pool(x, y, z, h, slope, brake, hl, hw, head, tail, L, ahead = 10.2) {
+  function pool(x, y, z, h, slope, brake, hl, hw, head, tail, L, ahead = 10.2, dark = 0.75) {
     if (np >= 640) return;
     const o = np * 4, pa = pools.iA.array, pb = pools.iB.array;
     pa[o] = x; pa[o + 1] = z; pa[o + 2] = h; pa[o + 3] = brake;
     pb[o] = hl; pb[o + 1] = hw; pb[o + 2] = ahead; pb[o + 3] = head;
-    pools.iY.array[np * 2] = y; pools.iY.array[np * 2 + 1] = slope; pools.iC.array[np * 2] = 0.75; pools.iC.array[np * 2 + 1] = tail;
+    pools.iY.array[np * 2] = y; pools.iY.array[np * 2 + 1] = slope; pools.iC.array[np * 2] = dark; pools.iC.array[np * 2 + 1] = tail;
     if (head + tail > 0) { const a = pools.iHead.array, b = pools.iTail.array, k = np * 3; for (let j = 0; j < 3; j++) { a[k + j] = L[0][j]; b[k + j] = L[1][j]; } }
     np++;
   }
@@ -438,7 +454,7 @@ export async function createTraffic(ctx) {
     if (!(Math.abs(cam.x - roundX) + Math.abs(cam.z - roundZ) < ROUND)) gather(cam);
     for (let q = 0; q < nRound; q++) {
       const k = round[q], dx = park.x[k] - cam.x, dz = park.z[k] - cam.z, d2 = dx * dx + dz * dz;
-      visP[k] = d2 <= (k < hotelFrom ? PK2 : HOJO_CARS[k - hotelFrom]?.[3] ? DECK2 : GARAGE2) && visible(park.x[k], park.z[k], 3) ? 1 : 0;
+      visP[k] = d2 <= (k < hotelFrom ? PK2 : HOJO_CARS[k - hotelFrom]?.[3] ? DECK2 : GARAGE2) && visible(park.x[k], park.z[k], 3, park.y[k] > 5 ? park.y[k] : undefined) ? 1 : 0; // (over 5 m: the flying car, left on a roof)
       if (visP[k]) rank(d2); else lvP[k * 2] = -1;
     }
     cd = Math.min(cd, Math.sqrt(nearest[DRAW.closeMost]));

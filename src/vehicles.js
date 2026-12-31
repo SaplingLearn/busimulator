@@ -36,6 +36,7 @@ import { send } from './send.js';
 import { VARIANTS, SHAPE, variantOf, lookOf, markOf, plateOf, colourOf, mixColours, setBodies, railsOf, blackOf } from './car-models.js';
 import { badge, badgeSheet } from './car-badges.js';
 import { EXTRAS, extraOf, anchorsOf } from './car-extras.js';
+import { tilted } from './vehicle-tilt.js';
 
 export { VAR, plateOf, WHEEL_TILT };
 /** How far the driver turns the steering wheel for so much of the front wheels, rad: much for little, or one would not see it at speed; the hands never cross. */
@@ -280,7 +281,7 @@ function unpack({ index, attributes }) {
 }
 
 export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap = 420, farCap = 900 } = {}) {
-  const uniforms = { uNight: { value: 0 }, uBlink: { value: 0 }, uWheel: { value: new THREE.Vector4() }, uDoor: { value: new THREE.Vector4() }, uDash: { value: new THREE.Vector4() }, uDial: { value: 0 } }, group = new THREE.Group();
+  const uniforms = { uNight: { value: 0 }, uBlink: { value: 0 }, uWheel: { value: new THREE.Vector4() }, uDoor: { value: new THREE.Vector4() }, uDash: { value: new THREE.Vector4() }, uDial: { value: 0 }, uJet: { value: new THREE.Vector2() } }, group = new THREE.Group();
   group.name = 'vehicles';
   BODIES.forEach((b, k) => Object.assign(b, made.bodies[k]));
   // ---- far: every body's points in one texture, one row each
@@ -341,9 +342,9 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
   group.add(batch.mesh, glass.mesh);
   group.traverse((o) => { o.userData.shadowSeen = true; });
 
-  const m4 = new THREE.Matrix4(), w4 = new THREE.Matrix4(), l4 = new THREE.Matrix4(), one = { r: 1, g: 1, b: 1 };
+  const m4 = new THREE.Matrix4(), w4 = new THREE.Matrix4(), l4 = new THREE.Matrix4(), f4 = new THREE.Matrix4(), one = { r: 1, g: 1, b: 1 };
   let nf = 0, ns = 0, nc = 0, nm = 0, farTri = 0;
-  const v = { x: 0, y: 0, z: 0, h: 0, slope: 0, dip: 0, lean: 0, steer: 0, roll: 0, body: 0, paint: one, band: one, lights: 0, bits: 0, rim: 0, metal: 0, plate: 0, seed: 0, lampX: 0, lampY: 6, lampZ: 0, lamp: 0, cast: 1 };
+  const v = { x: 0, y: 0, z: 0, h: 0, slope: 0, dip: 0, lean: 0, steer: 0, roll: 0, body: 0, paint: one, band: one, lights: 0, bits: 0, rim: 0, metal: 0, plate: 0, seed: 0, lampX: 0, lampY: 6, lampZ: 0, lamp: 0, cast: 1, pitch: 0, bank: 0, fold: 0 }; // (the last three: the car that flies, src/flying-car.js)
   const write = (D, o, fade, bits = v.bits) => {
     D[o] = v.paint.r; D[o + 1] = v.paint.g; D[o + 2] = v.paint.b; D[o + 3] = v.lights;
     D[o + 4] = v.band.r; D[o + 5] = v.band.g; D[o + 6] = v.band.b; D[o + 7] = bits;
@@ -355,6 +356,8 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
     mine(body, turn, left = 0, right = 0) { const c = BODIES[body].cab; if (!c) return; uniforms.uWheel.value.set(c.x, c.wheel[0], c.wheel[1], turn); uniforms.uDial.value = c.wheel[0] + (c.dial ?? 0); if (c.gull) uniforms.uDoor.value.set(-c.gull[0], c.gull[1], left * 1.52, right * 1.52); else if (c.hinge) uniforms.uDoor.value.set(c.hinge[0], c.hinge[1], left, right); },
     /** Its instruments: miles an hour, how fast the motor turns (0..1), the gear (0: reverse, -1: the motor is off); inside: seen by who sits in it. */
     dash(mph, revs, gear, inside) { uniforms.uDash.value.set(mph, revs, gear, inside ? 1 : 0); },
+    /** Does the player's car fly (0..1), and how hard do its jets push? Its blue lights shine so much brighter. */
+    jets(air, thrust) { uniforms.uJet.value.set(air, thrust); },
     group, uniforms, meshes: { batch: batch.mesh, glass: glass.mesh, far }, v,
     begin() { batch.begin(); glass.begin(); nf = ns = nc = nm = 0; farTri = 0; },
     /**
@@ -366,7 +369,7 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
       const c = Math.cos(v.h), s = Math.sin(v.h), b = v.body, B = BODIES[b];
       // yaw, then the road's slope and the body's own dip and lean as small shears about the ground
       const p = v.slope;
-      m4.set(c, 0, s, v.x, 0, 1, -p, v.y, -s, 0, c, v.z, 0, 0, 0, 1);
+      m4.set(c, 0, s, v.x, 0, 1, -p, v.y, -s, 0, c, v.z, 0, 0, 0, 1); if (v.pitch || v.bank) m4.multiply(tilted(l4, v.pitch, v.bank));
       if (nf < farCap) {
         let k = nf++;
         if (v.cast) { // the first one that casts no shadow makes room at the end
@@ -398,6 +401,7 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
             const w = B.wheels[i], st = i === 0 && b !== BODY.articR ? v.steer : 0, k = w.r / 0.335, q = w.w / 0.225, C = Math.cos(st), S = Math.sin(st), a = -v.roll * sd, ca = Math.cos(a), sa = Math.sin(a), e = sd * q;
             // spin about the axle, turn the left wheel round (its outside is -x), steer, place
             l4.set(C * e, S * sd * k * sa, S * sd * k * ca, sd * w.x, 0, k * ca, -k * sa, w.r, -S * e, C * sd * k * sa, C * sd * k * ca, -w.u, 0, 0, 0, 1);
+            if (v.fold) { f4.makeRotationZ(-sd * v.fold * Math.PI / 2).setPosition(sd * (w.x - 0.17 * v.fold), w.r * (1 - 0.3 * v.fold), -w.u); l4.setPosition(0, 0, 0).premultiply(f4); } // (in the air they lie flat under the car)
             m4.multiplyMatrices(w4, l4); const j = batch.put(2 * NB + v.rim, m4); if (j >= 0) { write(batch.data, j, close); batch.data[j + 9] = v.rim + (sd < 0 ? 96 : 64); batch.data[j + 10] = v.roll * sd; }
           }
         }

@@ -309,17 +309,21 @@ export function createDecks(g) {
   // which of them can lie at a place at all, by squares: over most of the campus none does, and heights are asked for
   // hundreds of times a picture
   const SQ = 24, ROOM = SLIT + 3, NONE = [];
-  let gx0 = Infinity, gx1 = -Infinity, gz0 = Infinity, gz1 = -Infinity;
-  for (const l of walk) { gx0 = Math.min(gx0, l.x0); gx1 = Math.max(gx1, l.x1); gz0 = Math.min(gz0, l.z0); gz1 = Math.max(gz1, l.z1); }
-  const cols = walk.length ? Math.ceil((gx1 - gx0 + 2 * SQ) / SQ) : 0, rows = walk.length ? Math.ceil((gz1 - gz0 + 2 * SQ) / SQ) : 0, squares = new Array(cols * rows).fill(NONE);
-  const col = (x) => Math.floor((x - gx0) / SQ) + 1, row = (z) => Math.floor((z - gz0) / SQ) + 1;
-  for (const l of walk) for (let i = 0; i + 1 < l.st.length; i++) {
-    const a = l.st[i], b = l.st[i + 1], w = Math.max(a.l, b.l, a.r, b.r) + 0.4 * hyp(b.x - a.x, b.z - a.z) + ROOM; // (0.4: the slack of on())
-    for (let r = Math.max(0, row(Math.min(a.z, b.z) - w)); r <= Math.min(rows - 1, row(Math.max(a.z, b.z) + w)); r++) for (let c = Math.max(0, col(Math.min(a.x, b.x) - w)); c <= Math.min(cols - 1, col(Math.max(a.x, b.x) + w)); c++) {
-      const k = r * cols + c; if (squares[k] === NONE) squares[k] = [l]; else if (squares[k][squares[k].length - 1] !== l) squares[k].push(l);
+  /** (x, z) -> those of `list` that can lie there. */
+  function bySquares(list) {
+    let gx0 = Infinity, gx1 = -Infinity, gz0 = Infinity, gz1 = -Infinity;
+    for (const l of list) { gx0 = Math.min(gx0, l.x0); gx1 = Math.max(gx1, l.x1); gz0 = Math.min(gz0, l.z0); gz1 = Math.max(gz1, l.z1); }
+    const cols = list.length ? Math.ceil((gx1 - gx0 + 2 * SQ) / SQ) : 0, rows = list.length ? Math.ceil((gz1 - gz0 + 2 * SQ) / SQ) : 0, squares = new Array(cols * rows).fill(NONE);
+    const col = (x) => Math.floor((x - gx0) / SQ) + 1, row = (z) => Math.floor((z - gz0) / SQ) + 1;
+    for (const l of list) for (let i = 0; i + 1 < l.st.length; i++) {
+      const a = l.st[i], b = l.st[i + 1], w = Math.max(a.l, b.l, a.r, b.r) + 0.4 * hyp(b.x - a.x, b.z - a.z) + ROOM; // (0.4: the slack of on())
+      for (let r = Math.max(0, row(Math.min(a.z, b.z) - w)); r <= Math.min(rows - 1, row(Math.max(a.z, b.z) + w)); r++) for (let c = Math.max(0, col(Math.min(a.x, b.x) - w)); c <= Math.min(cols - 1, col(Math.max(a.x, b.x) + w)); c++) {
+        const k = r * cols + c; if (squares[k] === NONE) squares[k] = [l]; else if (squares[k][squares[k].length - 1] !== l) squares[k].push(l);
+      }
     }
+    return (x, z) => { const c = col(x), r = row(z); return c >= 0 && r >= 0 && c < cols && r < rows ? squares[r * cols + c] : NONE; };
   }
-  const legsAt = (x, z) => { const c = col(x), r = row(z); return c >= 0 && r >= 0 && c < cols && r < rows ? squares[r * cols + c] : NONE; };
+  const legsAt = bySquares(walk), allAt = bySquares(legs);
   const isOpen = (l, s) => (l.open !== null && s > l.open[0] && s < l.open[1]) || (l.open2 !== null && s > l.open2[0] && s < l.open2[1]);
   const groundY = (x, z, y, low = 0) => { const g = low + landY(x, z), h = hojoY(x, z, y, g); return h === h ? h : overGround(x, z, y, g); }; // (the deck of the former hotel)
   function overGround(x, z, y, low) {
@@ -387,8 +391,8 @@ export function createDecks(g) {
     return false;
   }
   function over(x, z) {
-    let h = Infinity;
-    for (let k = 0; k < legs.length; k++) { on(legs[k], x, z, 0, q); if (q.hit) h = Math.min(h, q.top - legs[k].thick - landY(x, z)); }
+    const at = allAt(x, z); let h = Infinity;
+    for (let k = 0; k < at.length; k++) { on(at[k], x, z, 0, q); if (q.hit) h = Math.min(h, q.top - at[k].thick - landY(x, z)); }
     return h;
   }
 
