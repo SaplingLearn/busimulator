@@ -64,6 +64,7 @@ if (process.argv.includes('--bodies')) process.exit(bad ? 1 : 0);
 const { loadWorld } = await import('./robot/world.mjs'), { createDriving } = await import('../src/driving.js'), { footing } = await import('../src/land.js'), { listen } = await import('../src/sound-cue.js'), { weightOf } = await import('../src/loose.js'), { REASON } = await import('../src/traffic-sim.js'), { BODIES } = await import('../src/vehicles.js');
 const t0 = performance.now(), w = await loadWorld({ bodies: true }), { ctx, player, traffic, people, net } = w, ob = ctx.obstacles, col = w.collision, sim = traffic.sim, P = player.position; let seen = () => true;
 ctx.culling = { sphereVisible: (...a) => seen(...a), manage() {}, tunables: { bands: {} } }; const falls = ctx.falls; ctx.falls = null;
+player.setBodies((x, z, r) => ob.blocked(x, z, r, KIND.player, P.y) >= 0); // (as in src/main.js)
 const drv = createDriving(ctx, { traffic, people }), { car, loose } = drv, { mine, park } = traffic.driven, B = loose.B, cues = []; listen((...a) => cues.push(a)); const at = {}, M = contact();
 console.log(`the world took ${((performance.now() - t0) / 1000).toFixed(0)} s`);
 const grid = new Map(); for (let k = 0; k < park.n; k++) { const q = `${Math.floor(park.x[k] / 60)},${Math.floor(park.z[k] / 60)}`; if (!grid.has(q)) grid.set(q, []); grid.get(q).push(k); }
