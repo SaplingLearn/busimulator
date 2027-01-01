@@ -226,6 +226,9 @@ over a few at a time and answers for the driver (`node tools/test_patient_progra
 quality is made ready behind a page of its own (`remake` in `src/main.js`, `#changing` in `play.html`), and shaders without a word of the level keep theirs (`src/shader-level.js`).
 Shaders are asked for while the rest loads (`askShaders` in `src/main.js`, with the shadow map's and the picture's own): a shader
 first met in a picture stops the game. `renderer.info.programs` before and after the first picture shows what was missed.
+A light is never switched off or taken out (`visible`, `castShadow`), only dimmed to nothing, and every scene that draws the same things has the same
+lights: one light less is another shader for everything lit (at each dusk that was 4 s without a picture on a good card, far more on a small chip).
+Test: `node tools/test_no_late_shaders.mjs`.
 The preset's level is a constant of every shader (`LOOK_LEVEL`, `SURF_LEVEL`, `GLASS_LEVEL`; `src/shader-level.js`), never a uniform:
 what stands behind `if (LOOK_LEVEL > 0)` is not compiled at low. A weak chip spends over a minute on shaders otherwise. A pass of its
 own must have the same fog, number of clipping planes and kind of target as the one its shaders were asked for with, or each

@@ -91,7 +91,7 @@ export function createSunCells(renderer) {
           rooms[n * 6 + 3] = hx; rooms[n * 6 + 4] = r.y + r.h + PAD; rooms[n * 6 + 5] = hz; own[n++] = I;
         }
       }
-      if (!n || !key.visible) { was = 0; return; }
+      if (!n || !(key.intensity > 0.001)) { was = 0; return; }
       dir.copy(key.target.position).sub(key.position).normalize();
       if (sign === was && Math.abs(dir.x - x) + Math.abs(dir.y - y) + Math.abs(dir.z - z) < TURNED) return;
       was = sign; x = dir.x; y = dir.y; z = dir.z;

@@ -618,7 +618,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     U.uEve.value.copy(lampColor).multiplyScalar(p.eve);
     U.uAlw.value.copy(alwaysColor).multiplyScalar(p.alw);
     U.uGlow.value.set(on, 1, 1, 0.02 + 0.98 * (1 - smooth(0.05, 0.6, night)));
-    sun.color.copy(key.color); sun.intensity = sunny ? key.intensity : 0; sun.visible = key.visible;
+    sun.color.copy(key.color); sun.intensity = sunny ? key.intensity : 0;
     sun.castShadow = key.castShadow; sun.shadow = key.shadow; // the shadow map of the outdoors
     sun.matrixWorld.setPosition(key.position); sun.target.matrixWorld.setPosition(key.target.position);
   }
