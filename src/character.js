@@ -876,6 +876,20 @@ function wheelHand(pose, side, turn, C) {
   _down.copy(_rim).sub(_a).normalize(); _tangent.multiplyScalar(-side); boneBasis(_wristQ, _down, _tangent);
   _fw.copy(pose.q[0]).multiply(pose.q[1]).multiply(pose.q[u]).multiply(pose.q[u + 1]).invert(); pose.q[u + 2].copy(_fw).multiply(_wristQ);
 }
+/** Rowing, seated BOAT.seat over the boat's floor (src/row-boat.js says how the oars lie): how far forward the back leans; where each hand holds its oar, [right of the middle, up, back]. */
+export const rowAt = { lean: 0, seat: 0.23, sit: 0.03, feet: 0.79, left: [-0.25, 0.6, -0.35], right: [0.25, 0.6, -0.35] };
+export function poseRow(pose, R = rowAt) {
+  setE(pose.q[BONE.pelvis], 0.05 - R.lean * 0.6, 0, 0); setE(pose.q[BONE.chest], -R.lean * 0.5, 0, 0); setE(pose.q[BONE.head], R.lean * 0.75 - 0.08, 0, 0);
+  pose.root.set(0, R.seat + 0.095, R.sit);
+  legTo(pose, -1, _a.set(-0.11, 0.12, -R.feet), 0.8, 0.1); legTo(pose, 1, _a.set(0.11, 0.12, -R.feet), 0.8, 0.1);
+  for (const side of [-1, 1]) {
+    const h = side < 0 ? R.left : R.right; _rim.set(h[0], h[1], h[2]); _down.set(-0.12 * side, -0.35, -0.9).normalize(); // over the handle from above, the thumbs to the middle
+    armTo(pose, side, _a.copy(_rim).addScaledVector(_down, -0.075).add(_v.set(0, 0.022, 0)), _v.set(side * 0.7, -1, 0.5));
+    const u = side < 0 ? BONE.uarmL : BONE.uarmR; boneBasis(_wristQ, _down, _tangent.set(side, 0, 0));
+    _fw.copy(pose.q[0]).multiply(pose.q[1]).multiply(pose.q[u]).multiply(pose.q[u + 1]).invert(); pose.q[u + 2].copy(_fw).multiply(_wristQ);
+  }
+  return pose;
+}
 /** How far the door is open, 0..1, while somebody gets in (u 0..1); getting out is the same backwards. */
 /** A high cab is climbed into: so many times as long as into a car. */
 export const climbTime = (cab) => 1 + Math.max(0, cab.floor - 0.32) * 2.2;
@@ -2862,8 +2876,8 @@ const POSE_FADE = 0.35;                // s to blend between idle poses
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 /** Idle poses the player character can be put in (setPose). */
-export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride', 'drive', 'sitStep', 'wave', 'give', 'cheer', 'point', 'clap', 'cross'];
-const IDLE_FN = { stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait(p, t % 8), phone: (p, t) => posePhone(p, t % 6), sit: (p, t) => poseSit(p, t % 4), sitStep: (p, t) => poseSitStep(p, t % 4), wave: (p, t) => poseWave(p, t % 2), give: (p, t) => poseGive(p, t % 4), cheer: (p, t) => poseCheer(p, t % 2), point: (p, t) => posePoint(p, t % 8), clap: (p, t) => poseClap(p, t % 2), cross: (p) => poseStand(p, 0) }; // (cross: `low` in createCharacter)
+export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride', 'drive', 'sitStep', 'wave', 'give', 'cheer', 'point', 'clap', 'cross', 'row'];
+const IDLE_FN = { row: (p) => poseRow(p), stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait(p, t % 8), phone: (p, t) => posePhone(p, t % 6), sit: (p, t) => poseSit(p, t % 4), sitStep: (p, t) => poseSitStep(p, t % 4), wave: (p, t) => poseWave(p, t % 2), give: (p, t) => poseGive(p, t % 4), cheer: (p, t) => poseCheer(p, t % 2), point: (p, t) => posePoint(p, t % 8), clap: (p, t) => poseClap(p, t % 2), cross: (p) => poseStand(p, 0) }; // (cross: `low` in createCharacter)
 const GET_UP = 0.55, UP = 0.35;        // s from the ground on to the feet (down it takes SIT_TIME); below this much of the way down he can walk
 const HANGING = PART2.hemAny | PART2.coatFar;
 const PUT_DOWN = { wave: [PART.cup, PART2.bottle], clap: [PART.cup | PART.tote, PART2.book | PART2.bottle], cheer: [PART.cup | PART.tote, PART2.book | PART2.bottle], cross: [PART.cup | PART.tote, PART2.book | PART2.bottle | PART2.suitcase] }; // what the hands do not hold meanwhile
@@ -3000,7 +3014,7 @@ export function createCharacter(look = LOOKS[0]) {
       handAt.set(0, -0.08, 0).applyQuaternion(_wq[b]).add(_wp[b]);
       if (heldAs.both) handAt.add(_v.set(0, -0.08, 0).applyQuaternion(_wq[BONE.handR]).add(_wp[BONE.handR])).multiplyScalar(0.5);
     }
-    const wheel = poseName === 'drive' && atWheel, fist = (airW > 0.5 && airLean > 0.3) || wheel;
+    const wheel = (poseName === 'drive' && atWheel) || poseName === 'row', fist = (airW > 0.5 && airLean > 0.3) || wheel;
     const free = low > UP ? PUT_DOWN.cross : PUT_DOWN[poseName];
     const mask = poseName === 'phone' ? compiled.mask | PART.phone : poseName === 'ride' || fist ? compiled.mask & ~(PART.open | (wheel ? PACKS : 0)) : free ? compiled.mask & ~free[0] : compiled.mask;
     const mask2 = ((compiled.mask2 ?? 0) & (wheel ? ~PACKS2 : -1) & (free ? ~free[1] : -1)) | (poseName === 'ride' || fist ? PART2.fist : 0);

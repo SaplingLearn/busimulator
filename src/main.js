@@ -619,13 +619,14 @@ function tick(now) {
 
   ctx.clock.update(dt);
   systems.ride?.carry(dt); // the trolley he is in is where it is now, and he with it
+  systems.boat?.update(dt); // and so is the boat he rows
   touch?.update(dt);
   systems.gestures?.update(dt); // (before the player: a step ends them)
   player.update(dt);
   if (playing && ctx.falls) { ctx.falls.rooms ??= systems.interiors; ctx.falls.update(dt); } // whom he has run into
   // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
   const inside = systems.interiors?.inside;
-  if (inside || player.car || systems.ride?.on) pushTmp.hit = -1; else ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player, player.position.y);
+  if (inside || player.car || systems.ride?.on || systems.boat?.on) pushTmp.hit = -1; else ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player, player.position.y);
   if (playing && pushTmp.hit >= 0) player.displace(pushTmp.x - player.position.x, pushTmp.z - player.position.z, dt, Math.hypot(ctx.obstacles.vx[pushTmp.hit], ctx.obstacles.vz[pushTmp.hit]));
   flying = bench?.camera(now) ?? false;
   if (turn) camera.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP, turn); // settle()

@@ -24,8 +24,9 @@ import { drawLand } from './land-draw.js';
 import { createSkyline } from './skyline.js';
 import { createWaterLife } from './water-life.js';
 import { lookUniforms } from '../look.js';
-import { LIGHTS, MASK_ORDER, WATER_Y, createRiver, bindWaterSky, rowingBoat, waterMaterial } from './river.js';
+import { LIGHTS, MASK_ORDER, WATER_Y, boat, createRiver, bindWaterSky, rowingBoat, waterMaterial } from './river.js';
 import { snowy } from '../snow.js';
+import { ROW, createRegatta } from '../regatta.js';
 
 export { markDecks, markSteps };
 
@@ -81,24 +82,25 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
   // a rowing boat goes up and down the basin, through the arch, with a long pause at each end
   const rk = new Kit(); rowingBoat(rk);
   const rower = new Mesh(rk.geometry(), structureMaterial()); rower.name = 'river-rowing-boat'; rower.castShadow = false; scene.add(rower);
-  const ROW = [[640, -262], [300, -238], [40, -262], [-150, -290], [-262, -291], [-380, -318], [-520, -400]], rowAt = [0];
+  const rowAt = [0];
   for (let i = 1; i < ROW.length; i++) rowAt.push(rowAt[i - 1] + Math.hypot(ROW[i][0] - ROW[i - 1][0], ROW[i][1] - ROW[i - 1][1]));
   function row(t) {
     const L = rowAt[ROW.length - 1], v = 3.4, go = L / v, pause = 150, u = t % (2 * (go + pause)), back = u > go + pause, w = u - (back ? go + pause : 0);
-    rower.visible = rower.userData.rowing = w < go; if (!rower.visible) return;
+    rower.visible = rower.userData.rowing = w < go; if (!rower.visible) { ctx.boat?.meet(0, false, 0, 0, 0, 0, 0); return; }
     let s = v * w + 0.35 * Math.sin(w * 3); s = Math.max(0, Math.min(L, back ? L - s : s));
     let i = 0; while (i + 2 < ROW.length && s > rowAt[i + 1]) i++;
     const k = (s - rowAt[i]) / (rowAt[i + 1] - rowAt[i]), a = ROW[i], b = ROW[i + 1], x = a[0] + (b[0] - a[0]) * k, z = a[1] + (b[1] - a[1]) * k;
     rower.position.set(x, 0, z); rower.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]) + (back ? Math.PI : 0); rower.rotation.x = 0.012 * Math.sin(w * 1.5);
-    rower.visible = ctx.culling ? ctx.culling.sphereVisible(x, 0, z, 6, 420) : true;
+    ctx.boat?.meet(0, true, x, z, -rower.rotation.y, 4.8, 5.4); rower.visible = ctx.culling ? ctx.culling.sphereVisible(x, 0, z, 6, 420) : true;
   }
+  const race = createRegatta(scene, boat); // eight more on a race day; that one stays in then
   collision.addWalls(plan.walls, 'river');
 
   decks.lamps = (placed) => deckLamps(decks, placed, { data, extra: plan.lamps });
 
   const skyline = createSkyline(), life = createWaterLife(water); // what the river mirrors from beyond the picture; fish, rings, the boat's wake
   const ball = new Sphere(new Vector3(), water.reach + 6);
-  let ctx = null, lampT = 0, heads = null;
+  let ctx = null, lampT = 0, heads = null, plate = null;
   const U = () => water.water.material.uniforms;
   return {
     decks, batch, nets, plan,
@@ -126,6 +128,8 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
       if (!batch.chunks.managed) c.culling?.manage(batch); if (nets && !nets.chunks.managed) c.culling?.manage(nets);
       // (who stands on the low ground looks up at the street's level: from there the cutting's openings would cut into the slopes before them, and the river's and the railway's would cover the sky)
       const above = c.camera.position.y > 0; if (shared) cutMask.visible = above;
+      // (between the street's level and the carriageways' 0.15 m below it, where the camera is behind a rowing boat, those would close what the openings no longer open: a black bar along the horizon)
+      if ((plate ??= c.scene.getObjectByName('road-depth') ?? false)) plate.visible = above;
       hole.visible = false; if (above) for (const s of decks.cut.sections) for (const o of s.openings) { const b = o.ball ??= ballOf(o.ring), d = Math.hypot(b.center.x - c.camera.position.x, b.center.z - c.camera.position.z) - b.radius; if (d < 640 && c.frustum.intersectsSphere(b)) hole.visible = true; }
       // no water in sight: neither mask nor sheet is drawn
       let see = !c.scene.fog || c.camera.position.y > 14; const P = water.spots, cam = c.camera.position;
@@ -136,16 +140,16 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
         see = d2 < 6400 ? c.frustum.intersectsSphere(ball) : c.frustum.containsPoint(ball.center) && !c.culling?.occluded(P[i], y, P[i + 1], 2);
       }
       water.water.visible = see; if (!shared) water.maskMesh.visible = see && above;
-      row(c.clock.seconds);
+      if (!race.update(dt, c)) row(c.clock.seconds); else if (rower.visible || rower.userData.rowing) { rower.visible = rower.userData.rowing = false; ctx.boat?.meet(0, false, 0, 0, 0, 0, 0); }
       const u = U(), night = c.clock.night;
       u.uT.value = bankUniforms.uWaterT.value = c.clock.seconds % 3600; u.uNight.value = night;
       batch.material.userData.uniforms.uNight.value = night;
-      if (see && lookUniforms.lookState.value.y > 0.5) { c.waterBank ??= water.nearBank; skyline.update(c, true); life.update(dt, c, rower); } // not at low
+      if (see && lookUniforms.lookState.value.y > 0.5) { c.waterBank ??= water.nearBank; skyline.update(c, true); if (c.boat) c.boat.drops ??= life.wake.drop; life.update(dt, c, c.boat?.on ? c.boat : race.wake.on ? race.wake : rower); } // not at low
       else if (lookUniforms.lookState.value.y <= 0.5 && c.surveyed) { c.waterBank ??= water.nearBank; skyline.prepare(c); }
       if (!heads && (heads = c.cityLights?.headPoints ?? null)) findWet();
       if (heads && night > 0.02 && (lampT -= dt) <= 0) { lampT = 0.4; nearestLamps(c.camera, u.uLamps.value); }
     },
-    stats() { return `river: ${counts.main} main, ${counts.mid} mid, ${counts.close} close tris, ${plan.walls.length} walls; ${skyline.stats()}, ${life.places} places for fish`; }, skyline, life,
+    stats() { return `river: ${counts.main} main, ${counts.mid} mid, ${counts.close} close tris, ${plan.walls.length} walls; ${skyline.stats()}, ${life.places} places for fish`; }, skyline, life, race,
   };
 
   // the lamps that would be mirrored: near the water, nearest to the eye first

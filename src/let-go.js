@@ -81,7 +81,7 @@ export function comeBack(player, asked = false, more = {}) { // asked: the playe
   let last = null;
   try { last = JSON.parse(sessionStorage.getItem(BACK)); } catch { /* private window */ }
   if (!asked && last && Date.now() - last.at < SOON) return false;
-  const p = player?.position;
+  const p = player?.ashore ?? player?.position; // (from the river: where he got into the boat)
   try { sessionStorage.setItem(BACK, JSON.stringify({ ...more, at: Date.now(), ...(p ? { x: p.x, z: p.z, yaw: player.cameraYaw } : {}) })); } catch { return false; }
   location.reload();
   return true;

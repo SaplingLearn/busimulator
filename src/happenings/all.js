@@ -16,6 +16,7 @@ import arenaline from './arenaline.js';
 import { gameboard, gamecall } from './gamenight.js';
 import couch from './couch.js';
 import seal from './seal.js';
+import boatrace from './boatrace.js';
 
 export const EVENTS = [
   clubTables,
@@ -35,6 +36,7 @@ export const EVENTS = [
   gamecall,
   couch,
   seal,
+  boatrace,
 ];
 
 const by = new Map();

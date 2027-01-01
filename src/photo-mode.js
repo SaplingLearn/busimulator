@@ -172,7 +172,7 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
     if (player.car) return 'Get out of the car first, then take a picture.';
     if (systems.ride?.on) return 'Get off the trolley first, then take a picture.';
     if (player.flyingFast) return 'Too fast for a picture. Slow down first.';
-    if (!onFoot() && !player.flying && player.rideState !== 3) return 'One moment, then take a picture.'; // (getting on a bike or off it)
+    if (!onFoot() && !player.flying && player.rideState !== 3 && player.rideState !== 6) return 'One moment, then take a picture.'; // (getting on a bike or off it)
     return '';
   }
   function show() {

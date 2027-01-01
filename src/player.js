@@ -250,7 +250,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   const held = (codes) => codes.some((c) => keys.has(c));
   const stick = { on: false, x: 0, y: 0, run: false }; // a thumb instead of the keys (src/touch.js): x right, y ahead, together at most 1
   const sideways = () => (stick.on ? stick.x : (held(KEY_RIGHT) ? 1 : 0) - (held(KEY_LEFT) ? 1 : 0)), forth = () => (stick.on ? stick.y : (held(KEY_FORWARD) ? 1 : 0) - (held(KEY_BACK) ? 1 : 0));
-  const quick = () => (stick.on ? stick.run : held(KEY_RUN));
+  const quick = () => (stick.on ? stick.run : held(KEY_RUN)), asks = { x: 0, y: 0, quick: false };
   const isLocked = () => doc.pointerLockElement === domElement;
   const typingIn = (el) => !!el && (el.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? '') && el.type !== 'radio')); // (the start menu's choices are radio buttons)
 
@@ -1118,8 +1118,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     set bikeAim(v) { bikeAim = v; },
     /** Off it at once, and it stays here. */
     leaveBike: dropBike,
-    /** 0 on foot, 1 walking to a bike, 2 getting on, 3 riding, 4 getting off, 5 in a car. */
-    get rideState() { return car?.on ? IN_CAR : ride; },
+    /** 0 on foot, 1 walking to a bike, 2 getting on, 3 riding, 4 getting off, 5 in a car, 6 in a rowing boat. */
+    get rideState() { return car?.on ? IN_CAR : indoors?.state ?? ride; },
     get riding() { return ride === RIDE_ON; },
     /** The bike being ridden: its kind's numbers, cadence, how tired the rider is (src/bike-pace.js); null on foot. */
     get bikePace() { return ride >= RIDE_MOUNT ? pace : null; },
@@ -1130,6 +1130,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // Fingers (src/touch.js). steer({ x, y, run }): where the thumb pushes, null: it is gone; put down it gets up who has fallen, as a key does. turn(): the view, in radians, times the look
     // speed of the settings; by itself: it follows him, nobody has looked. hold(): a key of the air that is a button there.
     steer(to) { if (to && !stick.on && fall?.on) fall.key(); stick.on = !!to; if (to) { stick.x = to.x; stick.y = to.y; stick.run = !!to.run; } },
+    /** What the keys, the thumb or the stick ask for now: x to the right, y ahead, quick (src/row-boat.js). */
+    get wants() { asks.x = sideways(); asks.y = forth(); asks.quick = quick(); return asks; },
     turn(by, up, itself = false) { if (itself && indoors?.face !== undefined) return; const k = itself ? 1 : lookSpeed; lookYaw += by * k; lookPitch = pitched(lookPitch + up * k); if (!itself) lookIdle = 0; },
     zoomBy(f) { zoom = clamp(zoom * f, CAM_MIN_DISTANCE, CAM_MAX_DISTANCE); },
     hold(code, down) { if (down) keys.add(code); else keys.delete(code); },

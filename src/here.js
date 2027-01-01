@@ -157,7 +157,7 @@ export function createHere({ ctx, systems, screen = globalThis.document?.getElem
   }
   /** Where a link made now leads: here; from a room to the front door; from a car, a trolley or the air to a place beside it; null: nowhere near. */
   function spot() {
-    const p = player.position, room = systems.interiors?.inside; if (room) return before(room.ref);
+    const p = player.ashore ?? player.position, room = systems.interiors?.inside; if (room) return before(room.ref);
     const on = systems.ride?.on || player.car || player.flying, at = ground.find({ x: p.x, z: p.z, y: player.flying ? undefined : p.y });
     return at && { ...at, yaw: player.cameraYaw, how: on || at.off > 2 ? 'near' : 'here' };
   }

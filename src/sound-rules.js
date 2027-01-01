@@ -129,6 +129,7 @@ export const HAPPENING = {
   gameboard: { silent: 'a lit board that only shows the score' },
   gamecall: { hold: [['crowd', 0.24, 60]] }, // out of the arena's doors
   couch: { silent: 'a couch; who sits on it gets the sound of sitting down' },
+  boatrace: { voices: [0.35, 20, 5], hits: [['cheer', 0.3, 40, 9, 22]] },
   seal: { silent: 'what one hears for stepping on it is a line of text: the babble of whoever says it' },
 };
 /** Errands: taking one, each step and the end sound the same for all; this is what is their own at each step. */

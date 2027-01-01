@@ -39,6 +39,7 @@ const OWN = [
   [/^Flying /, { say: '', acts: [] }], // (up, down and land stand there anyway)
   [/^Space · up/, { say: '', acts: [] }], [/^Land first/, { say: 'Land first: hold Down', acts: [] }], // (the car that flies)
   [/^You can fly now/, { say: 'You can fly now: outdoors, on foot, tap Fly', acts: [] }],
+  [/^W · row · A D/, { say: 'Push ahead to row, aside to turn', acts: [{ code: 'KeyE', label: 'Back to the landing', hold: false }] }],
   [/^↑ ↓ choose a floor/, { say: 'Tap a floor', acts: [] }], // (the list in the lift: src/lift-panel.js)
 ];
 /**
