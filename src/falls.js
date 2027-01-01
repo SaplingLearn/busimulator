@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { Pose, poseStand } from './character.js';
 import { LIVE, setLive } from './crowd.js';
-import { FALLS, LIES, RISES, SHAKES, createFallBody } from './fall-body.js';
+import { FALLS, LIES, REELS, RISES, SHAKES, createFallBody } from './fall-body.js';
 import { DRIVEN, KIND, STOREY } from './obstacles.js';
 import { POSE, seated, swims } from './poses.js';
 import { footing } from './land.js';
@@ -37,7 +37,7 @@ export const HIT = {
   rest: 1.4,                 // s before the same one can be hit again
 };
 const LYING = 9, OUT = 0.25, WALK_BACK = 1.35; // s that the simulation holds somebody unless told otherwise; s into the usual figure; m/s
-const PLAYERS = { longest: 0.95, within: 2, lie: 0.1, up: 0.75, after: 0 }, STAGGER = 0.55; // he has his legs back after some 2 s at most
+const PLAYERS = { longest: 0.95, within: 2, lie: 0.1, up: 0.75, after: 0, off: 0 }, STAGGER = 0.55; // he has his legs back after some 2 s at most
 const TOP = [], NOSE = []; TOP[KIND.car] = 1.45; NOSE[KIND.car] = 0.95; TOP[KIND.bus] = NOSE[KIND.bus] = 3; TOP[KIND.train] = NOSE[KIND.train] = 3.4; // m
 const FELL = ['I’m fine!', 'Every time.', 'I meant to do that.', 'Was that a bus?', 'Ten out of ten.', 'Nobody saw that.', 'And I had just sat down for once.', 'My coffee!', 'The ground is nice here.', 'Good morning to you too.', 'This is still better than the exam.', 'Do that again, slower.', 'I will be telling this for weeks.'];
 const SAW = ['Is this a class?', 'Seven. The landing was weak.', 'Did you see that?', 'Again!', 'I thought that only happened to me.', 'Somebody should put up a sign.'], OWN = ['Nothing happened here.', 'I was looking at the map.', 'That was on purpose.', 'The ground came up quickly.'];
@@ -46,7 +46,7 @@ const NONE = 0, TUMBLES = 1, BACK = 2, FADES = 3; // what somebody who was hit i
 
 export function createFalls(ctx, { people, say = null, random = Math.random }) {
   const player = ctx.player, col = { ...ctx.collision, ...(ctx.collision.forPlayer ?? {}) }, { places } = people, street = people.crowd, N = people.sim.N, NB = people.sim.NB, FOLK = people.guests.first + people.guests.most;
-  const rails = places.railSlack ? (x, z) => places.railSlack(x, z) : () => 99;
+  const rails = places.trainSlack ? (x, z) => places.trainSlack(x, z) : () => 99;
   const how = {}, pose = new Pose(), T = new Float64Array(12), [NOW, LINE, FELT, LAST, LAUGH, SINCE, OWNLINE] = T.keys(); T.fill(-1e9); T[NOW] = 0;
 
   // ---- where they fall: out of doors, and in a room ---------------------------------------------------------------------------
@@ -106,7 +106,7 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
       const on = b.step(dt, worldOf(a.I, b)); setLive(a.live, b.pose); c.setFelled(i, a.live, 1); c.setSpeed(i, 0); act(a, POSE.stand); put(a, b.x, b.y, b.z, b.h); a.x = b.x; a.y = b.y; a.z = b.z; a.h = b.h;
       if (walker && b.phase === FALLS && a.t - a.sent > 0.3) { a.sent = a.t; tell(a, b.x, b.z); people.fell(i, b.x, b.z, b.h, LYING); }
       if (b.phase !== a.was) {
-        if (walker && b.phase === LIES) { tell(a, b.endX, b.endZ); people.fell(i, b.endX, b.endZ, b.h, LYING); }
+        if (walker && (b.phase === LIES || (b.phase === REELS && a.was === RISES))) { const on = b.phase === LIES, tx = on ? b.upX : b.endX, tz = on ? b.upZ : b.endZ; tell(a, tx, tz); people.fell(i, tx, tz, b.h, LYING); } // (between the rails: trains see him there until he steps off them)
         if (b.phase === SHAKES || (b.phase === RISES && random() < 0.3)) speak(a, FELL, 0.5, 9);
         a.was = b.phase;
       }

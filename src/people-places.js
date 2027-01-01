@@ -552,6 +552,13 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     for (const st of layout.stops) if (p.s > st.s0 - 0.5 && p.s < st.s1 + 0.5 && lat > rq.h + 0.5) return Math.min(lat - (rq.h + D.platformEdge + 0.35), rq.h + backOf(st) - 0.3 - lat + 1.5);
     return lat < rq.h + 0.3 ? -1 : lat - (rq.h + D.fenceOffset);
   }
+  /** Metres to spare beside a train that comes by, whatever stands there (platform, fence, the street behind them); -BESIDE between the tracks; 99 when far from the line. */
+  const BESIDE = 1.7; // m from a track's middle: half a train, and somebody's shoulder
+  function trainSlack(x, z) {
+    const c = ri(x, z); if (!layout || !railNear[c]) return 99;
+    const p = projectWin(x, z, railS[c] - 14, railS[c] + 14, rp); layout.at(p.s, rq); if (rq.y < -0.5) return 99;
+    return Math.max(0, Math.abs(((x - rq.x) * rq.ox + (z - rq.z) * rq.oz) / rq.h) - rq.h) - BESIDE;
+  }
 
   // the short pieces of such a way along the rails go with the long ones; what leads straight across stays (the
   // second half of a crossing)
@@ -884,5 +891,5 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     return null;
   }
 
-  return { onMotorway, platformAt, platformPoint, riverNode, planters, stations, avoid: AVOID, lawnPoint, railSlack, banned, clearNodes, nX, nZ, nearestClearNode, straightClear, roadEdge, roadClear, kerbClear, level, keepOffTracks, hotspots, nodeDay, nodeNight, frontage, onCrossing, spots, platforms, groundY, benches, racks, plazaPoint, isNearMain };
+  return { onMotorway, platformAt, platformPoint, riverNode, planters, stations, avoid: AVOID, lawnPoint, railSlack, trainSlack, banned, clearNodes, nX, nZ, nearestClearNode, straightClear, roadEdge, roadClear, kerbClear, level, keepOffTracks, hotspots, nodeDay, nodeNight, frontage, onCrossing, spots, platforms, groundY, benches, racks, plazaPoint, isNearMain };
 }
