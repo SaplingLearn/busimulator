@@ -31,6 +31,7 @@ import { chosen, lastTime, least, memory, roomOf, startLow, watch } from './memo
 import { createMenu } from './menu.js';
 import { createHere } from './here.js';
 import { createSoundSettings } from './sound-settings.js';
+import { createCrashWatch } from './crash-watch.js';
 import { cameBack, comeBack, keptIndices, letGo, letGoPixels, letGoSteps, watchUploads } from './let-go.js';
 import { createPassport } from './passport.js';
 import { createPassportBook } from './passport-book.js';
@@ -135,6 +136,7 @@ const EVENTS = eventsOf(seasonNow(params)); // what is closed in this season nev
 // The screen that is up until everything is there (src/loading.js). First of all: it counts what is fetched, and its
 // listener for keys comes before everybody else's. A picture, a measurement or a debug view needs no click.
 const unasked = ['view', 't', 'bench', 'debug', 'film'].some((k) => params.has(k));
+const crash = createCrashWatch({ on: !unasked }); // what goes wrong, and when it stands: says so to our own server by itself (docs/crash-reports.md)
 const menu = unasked ? null : createMenu(params);
 const soundSettings = unasked ? null : createSoundSettings();
 const menuMusic = soundSettings && import('./menu-music.js').then(({ createMenuMusic }) => createMenuMusic({ settings: soundSettings })).catch(() => null); // from the menu on
@@ -142,7 +144,7 @@ const screen = createLoading({
   canvas, auto: unasked,
   ahead: ['models/planting-far.bin', 'data/lit-windows.bin'], // the biggest of what is needed and asked for late
 });
-const stage = (name) => { mark(name); screen.done(name); };
+const stage = (name) => { mark(name); screen.done(name); crash.stage(name); };
 onBytes(screen.bytes);
 
 watchUploads();
@@ -186,6 +188,7 @@ const quality = {
   get preset() { return QUALITY[this.name]; },
   get pixels() { return this.pixelOverride || this.preset.pixels; },
 };
+crash.know({ gpu, chip: chipOf(gpu) });
 setShaderLevel(levelOf(quality.name)); // before the first shader is asked for
 // Less is drawn while pictures come unevenly (src/steady.js), whatever the preset: ?steady=0 leaves that out.
 const STEADY_KEY = `busimulator.steady.${chipOf(gpu)}.`; // + preset: where src/steady.js ended last time
@@ -194,7 +197,7 @@ const steady = Number(params.get('fps') ?? 60) > 0 && !params.has('bench') && pa
 // the automatic step down only runs when nobody chose: not with ?quality, a saved choice, ?pixels or ?view
 const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !params.get('view') && !params.get('inside');
 // the graphics driver gave up (play.html says so to the player): the next start is easier on it, unless the player chose a preset
-canvas.addEventListener('webglcontextlost', () => { if (quality.source === 'auto') store.set(oneLower(quality.name), QUALITY_LOWERED_KEY); });
+canvas.addEventListener('webglcontextlost', () => { crash.graphics(); if (quality.source === 'auto') store.set(oneLower(quality.name), QUALITY_LOWERED_KEY); });
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(FOV, 1, 0.3, 6000);
@@ -334,6 +337,11 @@ const overview = unasked ? null : createOverview({ ctx, systems, passport, event
 // pictures (T): shut it is one check for null in tick(). It asks for the size of a shot by itself
 const photo = ctx.photo = unasked ? null : createPhotoMode({ ctx, systems, passport, ready: () => playing && !changing && !book.isOpen && !overview.isOpen, usual: usualFov, size: (s) => { shot = s; resize(); }, settled: () => { quality.slow = 0; quality.settle = AUTO_SETTLE; } });
 const menuScreen = document.getElementById('loading');
+crash.ask(() => { // once a second: where he is and what he does, for a report (docs/crash-reports.md)
+  const p = player.position, c = player.car, I = systems.interiors?.inside, h = ctx.clock.hours, n = ctx.clock.night, q = (v) => Math.round(v * 10) / 10;
+  const mode = photo?.isOpen ? 'taking pictures' : overview?.isOpen ? 'view from above' : book?.isOpen ? 'in the passport' : !menuScreen.hidden ? 'in the menu' : c ? (c.aloft ? 'flying a car' : 'in a car') : systems.ride?.on ? 'on the trolley' : systems.boat?.on ? 'in a boat' : player.flying ? 'flying' : player.riding ? 'on a bike' : 'on foot';
+  return { playing, mode, place: I ? `inside ${I.ref}` : 'outdoors', car: c?.model?.name, quality: quality.name, fps: q(frame.fps), x: Math.round(p.x), z: Math.round(p.z), hour: q(h), night: n <= 0 ? 'day' : n >= 1 ? 'night' : 'dusk or dawn', drawn: target ? `${target.width}x${target.height}` : undefined };
+});
 // played with fingers: a stick, a view to drag, buttons for what the hints offer
 const touch = unasked ? null : createTouch({ player, canvas, shut: () => !playing || !menuScreen.hidden || overview.isOpen || book.isOpen || photo.isOpen });
 if (!unasked) overview.addWalks(systems.walks = createWalks({ ctx, systems, overview, shut: () => !playing || !menuScreen.hidden || overview.isOpen || overview.flight > 0 || book.isOpen || photo.isOpen })); // walks with a name, chosen in the view from above
@@ -535,6 +543,7 @@ let changing = 0;
 async function remake(name, explicit) {
   const mine = ++changing, page = document.getElementById('changing'), bar = document.getElementById('changing-fill'), began = performance.now(), current = () => mine === changing;
   const part = (n, all) => { if (current()) bar.style.width = `${Math.round(100 * Math.min(1, n / Math.max(1, all)))}%`; };
+  crash.step(`the graphics are made ready: ${name}`);
   page.firstElementChild.textContent = explicit ? `Changing the graphics to ${name}` : 'Making the game run smoother';
   bar.style.width = '0%'; page.hidden = false;
   const turned = () => new Promise((ok) => { const late = setTimeout(ok, 250); requestAnimationFrame(() => setTimeout(() => { clearTimeout(late); ok(); })); }); // (a hidden page gets no pictures)
@@ -552,7 +561,7 @@ async function remake(name, explicit) {
   } catch (err) { console.warn('[quality]', err); }
   if (!current()) return;
   changing = 0; last = performance.now(); // (the time behind it did not pass in the game)
-  await nextPicture();
+  await nextPicture(); crash.step('the graphics are ready');
   if (!changing) page.hidden = true;
 }
 /** Fewer or more pixels, details nearer or further: what src/steady.js decided. Before a picture, never after: resize() empties the canvas. */

@@ -125,7 +125,7 @@
       #sign .switch { display: flex; align-items: center; justify-self: start; gap: .7em; min-height: 2.4em; } :where(#sign) .switch [data-state] { text-transform: capitalize; }
       :where(#sign) .switch i { position: relative; width: 2.7em; height: 1.5em; background: var(--ui-soft); border-radius: .75em; transition: background var(--ui-time) var(--ui-ease); }
       :where(#sign) .switch i::before { content: ""; position: absolute; left: .2em; top: .2em; width: 1.1em; height: 1.1em; border-radius: 50%; background: #fff; transition: translate var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
-      :where(#sign) .switch[aria-checked="true"] i { background: #fff; } :where(#sign) .switch[aria-checked="true"] i::before { translate: 1.2em 0; background: var(--ui-play-ink); }
+      :where(#sign) .switch[aria-checked="true"] i { background: #fff; } :where(#sign) .switch[aria-checked="true"] i::before { translate: 109% 0; background: var(--ui-play-ink); }
       #sign .go { min-height: 2.4em; margin-top: .7em; padding: 0 1.3em; font-weight: 700; color: var(--ui-play-ink); background: var(--ui-play); border-radius: 1.3em; } #sign .go[hidden] { display: none; }
       #menu-who { display: flex; align-items: center; gap: 1em; } #menu-who svg { display: block; width: 3.4em; border-radius: var(--ui-round-in); } #loading:not(.ready) #menu-who { display: none; }
       :is(#menu-keys, #menu-fingers) { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--ui-line) * .8) var(--ui-gap); margin: 0; } :is(#menu-keys, #menu-fingers) div { grid-column: 1 / 3; display: grid; grid-template-columns: 8.2em 1fr; align-items: center; } #menu-keys .half { grid-column: auto; grid-template-columns: 2.6em 1fr; }
@@ -223,6 +223,9 @@
               <div class="slide"><span id="menu-eyes-name">First person</span><button id="menu-eyes" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="menu-eyes-name"><i></i><span data-state>off</span></button></div>
             </fieldset>
             <fieldset id="menu-steps" class="group" hidden><legend>Help</legend><div class="slide"><span id="menu-steps-name">First steps</span><button class="switch" type="button" role="switch" aria-checked="true" aria-labelledby="menu-steps-name"><i></i><span data-state>on</span></button></div></fieldset>
+            <fieldset class="group"><legend>Help us fix it</legend><div id="menu-reports" class="slide"><span id="menu-reports-name">Crash reports</span><button class="switch" type="button" role="switch" aria-checked="true" aria-labelledby="menu-reports-name" aria-describedby="menu-reports-note"><i></i><span data-state>on</span></button></div>
+              <p id="menu-reports-note" class="note">If the game breaks or freezes, it tells us what it was doing, and on which browser and graphics chip. Never who you are.</p>
+            </fieldset>
             <div id="menu-who" class="group"><div id="menu-photo"></div><button id="menu-character" type="button">Change character</button></div>
           </div>
         </div>
@@ -416,9 +419,17 @@
             return true;
           } };
         again.onclick = () => { const to = new URL(location.href); to.searchParams.delete('anew'); if (to.href === location.href) location.reload(); else location.replace(to); };
+        // It never began, so src/crash-watch.js is not there to say it (docs/crash-reports.md): only what went wrong, and which browser. Not where somebody has switched reports off.
+        const early = (what) => { try {
+          if (location.hostname !== 'campus.proto.boston' || localStorage.getItem('busimulator.reports') === '0') return;
+          const a = navigator.userAgent, b = /(Edg|OPR|Firefox|FxiOS|Chrome|CriOS|Version)\w*\/(\d+)/.exec(a) || [];
+          fetch('/report', { method: 'POST', keepalive: true, credentials: 'omit', referrerPolicy: 'origin', body: JSON.stringify({ id: crypto.randomUUID(), kind: 'start', what: String(what).replace(/[?#][^\s)]*/g, '').slice(0, 300), playing: false,
+            version: document.querySelector('meta[name="build"]')?.content, browser: `${b[1]} ${b[2]}`, system: (/iPhone|iPad|Android|Windows|CrOS|Mac|Linux/.exec(a) || ['other'])[0], bot: navigator.webdriver === true }) }).catch(() => {});
+        } catch { /* it is bad enough already */ } };
         const stopped = (what) => {
           if (T.over || T.coming) return;
           T.dead = true;
+          if (!window.__crash) early(what);
           T.show(/webgl/i.test(what) ? 'This browser could not start 3D graphics (WebGL). Hardware acceleration may be switched off.'
             : T.lost ? T.lost + ' did not arrive, and the game cannot go on without it.' : 'The game could not start: ' + what.replace(/^Uncaught (Error: )?/, ''));
         };
