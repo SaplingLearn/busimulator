@@ -380,6 +380,8 @@ function startInteriors() {
   systems.encounters?.meet(systems.interiors);
   if (!whole) inside = systems.interiors.prepare(60);
 }
+/** A phone holds the most just before the world is let go: there its rooms and their worker come after that. */
+const roomsLater = memory.room !== 'full' && !whole && !params.has('inside');
 /** The second part of the start: see above. */
 async function theRest() {
   const rooms = loadRooms(); // the furniture behind the windows
@@ -388,7 +390,7 @@ async function theRest() {
   stage('later-files');
   for await (const [name, system] of startRest(ctx)) {
     await join(name, system);
-    if (name === 'encounters' && !params.has('inside')) startInteriors(); // the nearest inside is made in its worker beside the rest
+    if (name === 'encounters' && !params.has('inside') && !roomsLater) startInteriors(); // the nearest inside is made in its worker beside the rest
     if (name === 'streets') fine?.ask(); // all that is needed has come, or is on its way
   }
   await join('street-solids');
@@ -770,10 +772,10 @@ menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality
 }
 const fine = unasked || least() ? null : createCloseLater({ buildings, systems, culling: culling.api, camera, setReach: () => setReach(reach) });
 await theRest();
-startInteriors();
+if (!roomsLater) startInteriors();
 const here = menu && createHere({ ctx, systems });
 menu?.land(here); // a link to a spot: the one he came with, and the button that makes one
-await systems.interiors.ready; // ?inside=
+await systems.interiors?.ready; // ?inside=
 gone = true;
 { // the far side of the river reads the houses once more when it is first seen (survey() in src/streets/skyline.js): they stay until then
   const houses = new Set(surveyed ? [] : [...buildings.group.children.filter((b) => !buildings.detail.includes(b)), ctx.beyond?.town, ctx.cityLights?.group.getObjectByName('citylights-windows')]);
@@ -782,6 +784,7 @@ gone = true;
   ctx.surveyed = () => { for (const o of houses) if (o) letGo(o); };
   console.info(`[let-go] ${(spared / 1e6).toFixed(0)} MB of the world stay on the graphics card alone${keptIndices ? `, ${(keptIndices / 1e6).toFixed(0)} MB of indices here too` : ''}`);
 }
+startInteriors();
 await fine?.inTime();
 const more = whole ? null : holdBack();
 if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); mark('streets-full'); await inside; mark('inside'); await firstDraw(); }
