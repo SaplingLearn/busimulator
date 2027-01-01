@@ -78,7 +78,11 @@ async function ask(S, init) {
   assert.deepEqual(draws, programs.map((p) => p.program)); assert.equal(told.at(-1), '20/20');
   assert.equal(await draw(), true); assert.equal(draws.length, 20);
   programs.push({ program: 21 }); const beside = draw(); programs.push({ program: 22 }); assert.equal(draw(), beside); await beside; assert.deepEqual(draws.slice(20), [21, 22]); // only what is new, also what comes meanwhile
-  slow = true; t = 0; programs.push({ program: 23 }); assert.equal(await draw(), false); assert.ok(t > 29_000 && t < 32_000, `${t}`);
+  slow = true; t = 0; programs.push({ program: 23 }); assert.equal(await draw(), false); assert.ok(t > 74_000 && t < 77_000, `${t}`);
+}
+{ // the empty canvas is not on the page while the driver is at the shaders, and comes with the first whole picture
+  const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  assert.match(read('play.html'), /<canvas id="view" style="visibility: hidden">/); assert.match(read('src/main.js'), /if \(!sending && canvas\.style\.visibility\) canvas\.style\.visibility = '';/);
 }
 { // every stage is a mark that the start sets, and in that order
   const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');

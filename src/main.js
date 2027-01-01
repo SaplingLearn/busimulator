@@ -22,6 +22,8 @@ import { patientPrograms } from './patient-programs.js';
 import { transitClock } from './transit.js';
 import { startFirst, startRest } from './world-start.js';
 import { breathe, inSteps, setBreath } from './baked.js';
+import { TREE_DETAIL } from './trees/forest.js';
+import { askTreePictures } from './trees/pictures.js';
 import { createLoading } from './loading.js';
 import { createCloseLater } from './close-later.js';
 import { createStow } from './stow.js';
@@ -286,6 +288,7 @@ function growSurfaces() { // the surfaces of the street, made by the graphics ca
 growSurfaces();
 let gone = false; // the arrays of the fixed world (src/let-go.js)
 canvas.addEventListener('webglcontextrestored', () => { if (gone) { if (!comeBack(ctx.player)) document.getElementById('lost').dataset.stay = ''; return; } relief = null; growSurfaces(); dayNight.clouds.again(); systems.forest?.again(); }); // what is drawn only once was on the card alone, and is gone with it
+ctx.treePictures = askTreePictures(renderer, TREE_DETAIL[quality.name].picture); // before the many: src/trees/pictures.js
 const cooledDown = warmUp(renderer, camera, scene, target);
 picture.ask(); ao.ask(); renderer.setRenderTarget(null); renderer.compile(blitScene, blitCamera); // (the copy onto the screen: a scene of its own)
 renderer.setRenderTarget(null);
@@ -713,6 +716,9 @@ function tick(now) {
   const kept = dayNight.shadowKept;
   frame.calls = renderer.info.render.calls + (kept.now ? kept.calls : 0);
   frame.triangles = renderer.info.render.triangles + (kept.now ? kept.triangles : 0);
+  // Hidden until there is a picture to see: behind the menu Firefox would put the empty canvas on the page, and wait for the driver to do so, which
+  // is at the shaders then (an Intel chip at high quality, 1 January 2027: nine seconds without an answer, one load in four)
+  if (!sending && canvas.style.visibility) canvas.style.visibility = '';
   if (!sending) picture.render(systems.interiors?.depthCamera() ?? camera, scene.fog, ctx);
   if (!sending && !ao.render(systems.interiors?.depthCamera() ?? camera, scene.fog)) {
     renderer.setRenderTarget(null);

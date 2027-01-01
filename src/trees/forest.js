@@ -18,10 +18,10 @@ import { atOnce, inSteps } from '../baked.js';
 import { drawsAreDear } from '../multi-draw.js';
 import { hash01 } from './hash.js';
 import { growTree, STYLE } from './grow.js';
-import { least } from '../memory.js';
 import { formOf, pruning, standing } from './stand.js';
 import { leafSteps, sheetOf } from './leaves.js';
-import { PARS, Q, VIEWS, VIEW_COUNT, barkShare, cardShare, treeDepthMaterial, treeMaterial, treeUniforms } from './shade.js';
+import { pictureKit, pictureSize } from './pictures.js';
+import { Q, VIEWS, VIEW_COUNT, barkShare, cardShare, treeDepthMaterial, treeMaterial, treeUniforms } from './shade.js';
 
 const MOVE = 1.5, TURN = Math.cos(4 * Math.PI / 180);
 const FOV_MARGIN = 0.12;        // rad: trees this far outside the picture stay in the list
@@ -101,17 +101,16 @@ class DrawList {
 }
 
 /**
+ * @param kit   the shaders of the pictures, if they are made already: askTreePictures()
  * @param plan  { n, trees: [{ x, y?, z, kind, dbh, h, w }] } metres (src/trees/place.js)
  */
-export async function createForest({ renderer, camera, plan, season = 'summer', quality = 'high', culling = null, nursery = null }) {
+export async function createForest({ renderer, camera, plan, season = 'summer', quality = 'high', culling = null, nursery = null, kit = null }) {
   const U = treeUniforms(), D = DETAIL[quality] ?? DETAIL.high;
   const material = treeMaterial(U), depth = treeDepthMaterial(U);
   const trees = plan.trees, NT = trees.length;
   let geometry = null, variants = [], target = null, grownMs = 0, bakeMs = 0;
   U.uLod.value = D.lod;
   let lod0 = D.lod;
-  let software = false; // a renderer without a GPU (every headless picture) gets coarser pictures: four times less to fill
-  try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); software = /swiftshader|llvmpipe|software/i.test(String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER))); } catch { /* unknown */ }
 
   // ---- which form each tree takes -------------------------------------------------------------
   const texN = (n) => Math.max(4, Math.ceil(Math.sqrt(n) / 4) * 4);
@@ -188,62 +187,16 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
 
   // ---- the pictures ----------------------------------------------------------------------------
   function* bakeSteps() {
-    const t0 = performance.now(), px = Math.min(D.picture, software ? 96 : least() ? 64 : 128), SS = software ? 2 : 4, total = variants.length * VIEW_COUNT;
+    const t0 = performance.now(), { px, SS } = pictureSize(renderer, D.picture), total = variants.length * VIEW_COUNT;
     const across = Math.min(32, Math.floor(renderer.capabilities.maxTextureSize / px)), down = Math.ceil(total / across);
     U.uAtlas.value.set(across, down);
     target?.dispose();
     target = new THREE.WebGLRenderTarget(across * px, down * px, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 2 });
     const cols = 7, rows = Math.ceil(VIEW_COUNT / cols);
     const big = new THREE.WebGLRenderTarget(cols * px * SS, rows * px * SS, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
-    const mat = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, uniforms: { uLeaves: U.uLeaves, uLod: { value: 1 }, uTree: U.uTree, uTime: { value: 0 }, uQ: { value: Q.picture + Q.blend * 0.5 }, uCenter: { value: 0 }, uSecond: { value: 0 } },
-      vertexColors: true,
-      vertexShader: /* glsl */`${PARS}
-        uniform float uQ; uniform float uCenter; varying vec4 vLeaf; varying vec3 vN; varying float vLum;
-        void main() {
-          vec3 p = position + aOff * (pieceScale(uQ, 1.0) - 1.0);
-          vLeaf = vec4(uv, aK.y, aK.w); vN = mat3(viewMatrix) * normal; vLum = aK.y > LEAF ? 1.0 : dot(color.rgb, vec3(0.3, 0.5, 0.2)) * 1.594;
-          gl_Position = projectionMatrix * viewMatrix * vec4(p.x, p.y - uCenter, p.z, 1.0);
-        }`,
-      fragmentShader: /* glsl */`
-        uniform sampler2D uLeaves; uniform float uSecond; varying vec4 vLeaf; varying vec3 vN; varying float vLum;
-        void main() {
-          vec3 n = normalize(vN); float r;
-          if (vLeaf.z >= 15.0) {
-            vec4 t = texture2D(uLeaves, vLeaf.xy);
-            // sprays finer than a pixel: leave out as many pixels as are not covered
-            vec2 px = vLeaf.xy * float(textureSize(uLeaves, 0).x);
-            float mip = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
-            float a = t.a * (1.0 + 0.3 * mip), door = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-            if (a < mix(0.42, 0.12 + 0.6 * door, min(1.0, mip))) discard;
-            float two = vLeaf.z > 16.5 ? clamp((t.b - 0.62) * 2.8, 0.0, 1.0) : 0.0; t.b = mix(t.b, 0.5, two);
-            n = normalize(n + vec3((t.gb * 2.0 - 1.0) * vec2(1.0, 0.8), 0.0) * 0.7);
-            // the second colour: so much lighter than the leaves, or (0) twigs, which go with the bark
-            if (two > 0.5 && uSecond == 0.0) r = min(0.44, t.r * vLeaf.w);
-            else r = 0.5 + min(0.5, t.r * 1.85 * vLeaf.w * vLum * mix(1.0, uSecond, two) / 3.8);
-          } else r = min(0.44, 1.04 * vLeaf.w / 2.5);
-          gl_FragColor = vec4(r, n.xy * 0.5 + 0.5, 1.0);
-        }`,
-    });
-    const down4 = new THREE.ShaderMaterial({
-      depthTest: false, depthWrite: false, uniforms: { tBig: { value: big.texture }, uFrom: { value: new THREE.Vector2() } },
-      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: /* glsl */`
-        uniform sampler2D tBig; uniform vec2 uFrom; 
-        void main() {
-          ivec2 cell = ivec2(gl_FragCoord.xy) % ${px}, o = (ivec2(uFrom) * ${px} + cell) * ${SS};
-          ivec2 base = ivec2(uFrom) * ${px * SS};
-          vec4 s = vec4(0.0);
-          for (int y = 0; y < ${SS}; y++) for (int x = 0; x < ${SS}; x++) { vec4 t = texelFetch(tBig, o + ivec2(x, y), 0); s += vec4(t.rgb * t.a, t.a); }
-          vec4 wide = s;
-          if (s.a == 0.0) for (int k = 0; k < 8; k++) { // just outside the outline: the colour of the nearest leaves
-            ivec2 d = ivec2(k % 3 - 1, k / 3 - 1); if (k == 4) d = ivec2(1, 1);
-            vec4 t = texelFetch(tBig, clamp(cell * ${SS} + d * ${SS} + ${SS >> 1}, ivec2(0), ivec2(${px * SS - 1})) + base, 0); wide += vec4(t.rgb * t.a, t.a);
-          }
-          vec3 rgb = wide.a > 0.0 ? wide.rgb / wide.a : vec3(0.68, 0.5, 0.55);
-          gl_FragColor = vec4(rgb, s.a / ${SS * SS}.0);
-        }`,
-    });
+    const { mat, down4 } = kit?.px === px && kit.SS === SS ? kit : pictureKit(px, SS); // (src/trees/pictures.js: made at the start)
+    kit = null;
+    mat.uniforms.uLeaves.value = U.uLeaves.value; mat.uniforms.uTree.value = U.uTree.value; down4.uniforms.tBig.value = big.texture;
     const mesh1 = new THREE.Mesh(geometry, mat), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), down4);
     mesh1.frustumCulled = quad.frustumCulled = false;
     const sc = new THREE.Scene(), sq = new THREE.Scene(); sc.add(mesh1); sq.add(quad);
