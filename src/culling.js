@@ -232,6 +232,7 @@ export async function createCulling(ctx) {
     const noBands = T.bandsNeedFog && !fog;
     let changed = fresh || lean.set !== leanSet; leanSet = lean.set; // look at every instance anew
     const nearer = api.indoors ? Math.max(T.highRoom.least, 1 - (1 - T.highRoom.least) * Math.max(0, 4 * Math.floor(cam.y / 4) - T.highRoom.from) / (T.highRoom.to - T.highRoom.from)) : 1;
+    api.nearer = nearer;
     for (let k = 0; k < kinds.length; k++) {
       const wasNear = kNear[k], wasFar = kFar[k];
       const o = T.bands[kinds[k]];
@@ -243,7 +244,7 @@ export async function createCulling(ctx) {
       const up = o && o.high ? (api.indoors && o.highIn !== undefined ? o.highIn : o.high) * 4 * Math.max(0, Math.floor((cam.y - 3) / 4)) : 0; // in steps of 4 m: every change looks at all instances anew
       kFar[k] = off ? Infinity : Math.min(o && o.far !== undefined ? o.far * small + kPad[k] + up : defFar[k] * small, fogFar);
       if (lean.small < 1 && !off && FLAT_THINGS[kinds[k]]) kFar[k] = Math.min(kFar[k], FLAT_THINGS[kinds[k]] * lean.small + 60 * 4 * Math.max(0, Math.floor((cam.y - 3) / 4)));
-      if (nearer < 1 && !off) { if (T.highRoom.kinds.has(kinds[k])) kFar[k] *= nearer; else if (kinds[k] === 'transit-track') kFar[k] = Math.min(kFar[k], T.highRoom.rails); }
+      if (nearer < 1 && !off) { if (T.highRoom.kinds.has(kinds[k])) kFar[k] = (kFar[k] - kPad[k]) * nearer + kPad[k]; else if (kinds[k] === 'transit-track') kFar[k] = Math.min(kFar[k], T.highRoom.rails); }
       if (kNear[k] !== wasNear || kFar[k] !== wasFar) changed = true;
     }
     if (changed) api.looks++;
@@ -367,6 +368,7 @@ export async function createCulling(ctx) {
     /** The same before the first picture, and without what height adds. */
     reachOf(batch, i) { const s = starts[batches.indexOf(batch)] + i, k = kindOf[s], o = T.bands[kinds[k]]; return never[s] === 1 ? 0 : o?.far !== undefined ? o.far : defFar[k]; },
     /** He is in a room (src/main.js says): see highIn. */ indoors: false,
+    /** How much of their distance the houses' small things keep in a high room (highRoom), 1 elsewhere: the close tier fades by it. */ nearer: 1,
     /** From a room: the widest part of the picture between its panes, where nothing of the outdoors shows (src/interiors.js says; src/pane-gap.js). */ gap: createGap(),
     looks: 0,
     /** Cull the ChunkedBatches under these roots too (systems created after culling: markings). */
