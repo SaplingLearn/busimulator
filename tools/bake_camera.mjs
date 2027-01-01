@@ -16,7 +16,6 @@ import { buildCollision, decodeGlbSegments, readGlbTriangles } from '../src/coll
 import { decodeDetail } from '../src/buildings.js';
 import { CAMERA_FACES_PATH, decodeFaces, encodeFaces, pickFaces } from '../src/camera-faces.js';
 import { edge } from '../src/world-edge.js';
-import { shedRoof } from '../src/warren-works.js';
 import { BAKED_PATH, ROOT, GLB_PATH, INPUTS } from './bake_collision.mjs';
 
 export const FACES_PATH = path.posix.join('public', CAMERA_FACES_PATH), DETAIL_PATH = 'public/models/buildings-charles-river-detail.bin';
@@ -24,7 +23,7 @@ const BEHIND = 0.25;   // m behind a face: is a solid there, it stops the camera
 const OUTSIDE = 25;    // m past the border of the player's world
 const LOW = 0.3;       // m: a level face lower than this is ground (the camera asks for that by itself)
 const WORKS = /^warren_(plank|deck|shed|net|wrap|ply|clad|beam)|awning|canvas|shrub|canopy|fire_escape/;
-const FROM = [GLB_PATH, DETAIL_PATH, INPUTS.models, INPUTS.footprints, BAKED_PATH, 'src/camera-faces.js', 'src/warren-works.js', 'tools/bake_camera.mjs'];
+const FROM = [GLB_PATH, DETAIL_PATH, INPUTS.models, INPUTS.footprints, BAKED_PATH, 'src/camera-faces.js', 'tools/bake_camera.mjs'];
 const file = (rel) => fs.readFileSync(path.join(ROOT, rel)), bare = (b) => (b[0] === 0x1f && b[1] === 0x8b ? zlib.gunzipSync(b) : b);
 
 /** What the file was made from; where it differs, it is stale. */
@@ -44,7 +43,6 @@ function main() {
     return !SPOTS.every(([a, b, c]) => col.pointInSolid(t[0] * a + t[3] * b + t[6] * c - nx * BEHIND, t[1] * a + t[4] * b + t[7] * c - ny * BEHIND, t[2] * a + t[5] * b + t[8] * c - nz * BEHIND));
   };
   const faces = pickFaces(list, keep), drawn = faces.quad.length;
-  pickFaces([{ pos: shedRoof(), idx: null }], undefined, faces);
   const raw = encodeFaces(faces, { made: madeFrom() }), packed = zlib.gzipSync(raw, { level: 9 });
   fs.writeFileSync(path.join(ROOT, FACES_PATH), packed);
   console.log(`${FACES_PATH}: ${drawn} faces (${faces.quad.reduce((a, b) => a + b, 0)} rectangles), ${packed.length} bytes (${raw.length} unpacked) in ${((performance.now() - t0) / 1000).toFixed(1)} s`);

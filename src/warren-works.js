@@ -53,7 +53,9 @@ export function pastWarren(pts) {
 }
 
 /** What hangs under the covered walkway's deck (braces, beams and lamps from 2.62 m up) is too thin to stop the camera and too much to see past: for
- *  tools/bake_camera.mjs a ceiling below it, two triangles that look down. SHED in tools/closeup/warren_works.py: 3.7 m deep. */
+ *  the camera (src/world-start.js) a ceiling below it, two triangles that look down. SHED in tools/closeup/warren_works.py: 3.7 m deep. Nothing is
+ *  drawn there, so it does not count as the room round the lens (`bare` in src/camera-way.js): the picture would begin so close to it that a post
+ *  of the walkway beside the camera, 7 cm wide, stood before a third of the view. */
 export function shedRoof() {
   if (!WALKWAY) return new Float32Array(0);
   const y = 2.6, [a, b, c, d] = [[0, 0], [LENGTH, 0], [LENGTH, 3.9], [0, 3.9]].map(([u, o]) => { const [x, z] = from(u, o); return [x, y, z]; });

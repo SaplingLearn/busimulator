@@ -12,6 +12,8 @@ export const CAMERA_FACES_PATH = 'data/camera-faces.bin';
 export const REACH = 0.8;
 /** Smaller or thinner than this, metres: seen past, or it melts before the lens (src/lens-way.js). */
 export const LEAST = { long: 0.6, wide: 0.25 };
+/** What only stops the camera and is not drawn. */
+export const bareFaces = (pos) => Object.assign(createFaces(pickFaces([{ pos, idx: null }])), { bare: true });
 const MAGIC = 0x31534643; // 'CFS1'
 const CELL = 4, MARGIN = REACH + 0.02, MOST = 256;
 

@@ -6,7 +6,8 @@
 // and where he himself stands closer to a wall than that, the rectangle comes nearer to the lens and so gets smaller.
 //
 //   const W = createCameraWay({ collision })
-//     W.faces.push(F)                     more faces (src/camera-faces.js). F.slim: beams and struts, he is seen past them: the lens stays out of them, no more
+//     W.faces.push(F)                     more faces (src/camera-faces.js). F.slim: beams and struts, he is seen past them: the lens stays out of them, no more.
+//                                         F.bare: nothing is drawn there, it only stops the camera: the picture may begin in it
 //     W.ground = fn(x, z, from)           the height one walks on there
 //     W.river = fn(x, z)                  the river's level there, NaN on land
 //     W.bodies = obstacles                src/obstacles.js: trains and buses are too large to melt
@@ -51,9 +52,9 @@ export function createCameraWay({ collision }) {
   let fx = 0, fy = 0, fz = 0, dx = 0, dy = 0, dz = 0, low = 0, gh = 0, fixed = NaN, crossed = false, hits = 0;
 
   /** Metres to the nearest building or face, at most cap; less than 0: in a building. */
-  function walls(x, y, z, cap) {
+  function walls(x, y, z, cap, drawn = false) {
     let r = solid ? solid(x, y, z, cap) : inSolid?.(x, y, z) ? -1 : cap;
-    for (let i = 0; i < faces.length && r > 0; i++) r = faces[i].room(x, y, z, r);
+    for (let i = 0; i < faces.length && r > 0; i++) if (!drawn || !faces[i].bare) r = faces[i].room(x, y, z, r);
     return r;
   }
   /** The ground at (x, z), for somebody who comes from the height h; over the river its level. */
@@ -244,7 +245,7 @@ export function createCameraWay({ collision }) {
     return best;
   }
 
-  function room(x, y, z, cap) { const r = walls(x, y, z, cap); if (r <= 0) return r; return Math.min(r, Math.max(0, y - Math.max(under(x, z, gh), fixed === fixed ? fixed : -Infinity) + 0.05)); }
+  function room(x, y, z, cap) { const r = walls(x, y, z, cap, true); if (r <= 0) return r; return Math.min(r, Math.max(0, y - Math.max(under(x, z, gh), fixed === fixed ? fixed : -Infinity) + 0.05)); }
 
   /** The farthest near plane whose corners are still in the room there is. */
   function fits(r, fov, aspect) { const h = Math.tan(fov * Math.PI / 360), n = (r - SPARE) / Math.sqrt(1 + h * h * (1 + aspect * aspect)); let k = 0; while (k < NEARS.length - 1 && NEARS[k] > n) k++; return k; }

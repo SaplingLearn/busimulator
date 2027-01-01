@@ -34,7 +34,8 @@ import { startNursery } from './trees/nursery.js';
 import { createDrift } from './drift.js';
 import { createShower } from './shower.js';
 import { loadOpenSky } from './open-sky.js';
-import { loadCameraFaces } from './camera-faces.js';
+import { bareFaces, loadCameraFaces } from './camera-faces.js';
+import { shedRoof } from './warren-works.js';
 import { seasonNow } from './trees/season.js';
 import { createStreetFurniture } from './street-furniture.js';
 import { createParkedBikes } from './parked-bikes.js';
@@ -100,7 +101,7 @@ export async function* startRest(ctx) {
   // until people.js knows the platforms and steps too
   ctx.player?.setGround?.((x, z, from) => { const low = surface.surfaceY(x, z); return ctx.decks ? ctx.decks.groundY(x, z, from, low) : low; });
   riverBridges.attach(ctx);
-  { const F = await walls; if (F) ctx.player.cameraWay.faces.push(F); }
+  { const F = await walls; if (F) ctx.player.cameraWay.faces.push(F, bareFaces(shedRoof())); }
   await breathe();
   add(transit.group);
   yield ['riverBridges', riverBridges];

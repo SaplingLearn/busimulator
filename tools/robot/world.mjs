@@ -96,7 +96,7 @@ async function build(wantDrawn, bodies) {
     clock: { seconds: 40, hours: 13, night: 0 }, focus: new THREE.Vector3(), frustum: always, surface, roadnet, decks: raised.decks, signals: null, culling: null, obstacles,
   };
   raised.attach?.(ctx); player.cameraWay.bodies = obstacles; // what the camera keeps clear of, as src/world-start.js and src/main.js do it
-  { const F = await (await src('camera-faces.js')).loadCameraFaces(); if (F) player.cameraWay.faces.push(F); }
+  { const { bareFaces, loadCameraFaces } = await src('camera-faces.js'), F = await loadCameraFaces(); if (F) player.cameraWay.faces.push(F, bareFaces((await src('warren-works.js')).shedRoof())); }
   ctx.signals = createSignals(ctx);
   const cityLights = await lightsMod.createCityLights(ctx);
   const traffic = await trafficMod.createTraffic(ctx);
