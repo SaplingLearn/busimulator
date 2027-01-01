@@ -4,8 +4,9 @@
 //
 //   const core = createLifeCore({ net, signals, layout, decks, places, collision, seed, prepared, ... })
 //   core.go(input, frame, send)   as many steps as reach input[IN.target]; send(frame()) after each of them
-//   core.parked = { n, x, z, h, hl, hw }      the parked cars: people walk round them
+//   core.parked = { n, x, z, h, hl, hw, y }      the parked cars: people walk round them
 //   core.share({ people, vehicles })          how many of them there are, 0..1, where the simulations can do that
+//   core.struck([slot, serial, x, z, h, what])   the player has run into that vehicle: it stands where src/loose.js says, until it may go on
 //
 // `input` is a Float64Array (see IN), a frame a Float32Array (see readFrame()). Both travel back and forth and
 // are used again.
@@ -95,10 +96,10 @@ export function createVehicleBodies({ net, decks = null }) {
       if (dx * dx + dz * dz > MOVING * MOVING || net.lanes[sim.lane[i]].layer <= DEEP || underDeck(sim, i)) continue; // (down in the cutting: in nobody's way)
       const y = decks ? decks.laneY(x, z, net.lanes[sim.lane[i]].layer) : 0, open = sim.type[i] >= BUS && sim.dwell?.[i] > 0 ? 1 : 0; // (the picture's own list has no stops, nor does anybody need them there)
       if (sim.type[i] === ARTIC) {
-        ob.addBox(x, z, h, ARTIC_FRONT / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, KIND.bus, y, open);
+        ob.addBox(x, z, h, ARTIC_FRONT / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, KIND.bus, y, open, -(i + 1));
         const g = sim.h2[i];
-        ob.addBox(sim.x2[i], sim.z2[i], g, (sim.len[i] - ARTIC_FRONT) / 2, sim.wid[i] / 2, -Math.sin(g) * v, -Math.cos(g) * v, KIND.bus, y);
-      } else ob.addBox(x, z, h, sim.len[i] / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, sim.type[i] >= BUS ? KIND.bus : KIND.car, y, open);
+        ob.addBox(sim.x2[i], sim.z2[i], g, (sim.len[i] - ARTIC_FRONT) / 2, sim.wid[i] / 2, -Math.sin(g) * v, -Math.cos(g) * v, KIND.bus, y, 0, -(i + 1));
+      } else ob.addBox(x, z, h, sim.len[i] / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, sim.type[i] >= BUS ? KIND.bus : KIND.car, y, open, -(i + 1));
     }
     for (let k = 0; k < trains.count; k++) {
       const b = trains[k];
@@ -107,31 +108,36 @@ export function createVehicleBodies({ net, decks = null }) {
     for (let k = 0; k < park.n; k++) {
       const dx = park.x[k] - fx, dz = park.z[k] - fz;
       if (dx * dx + dz * dz > PARKED * PARKED || onHojo(park.x[k], park.z[k])) continue; // (two levels of cars: walls to the player, src/hojo-grounds.js)
-      ob.addBox(park.x[k], park.z[k], park.h[k], park.hl[k], park.hw[k], 0, 0, KIND.car, park.moved?.[k] ? park.y[k] : 0);
+      ob.addBox(park.x[k], park.z[k], park.h[k], park.hl[k], park.hw[k], 0, 0, KIND.car, park.y?.[k] ?? 0, 0, k + 1);
     }
   }
   return { underDeck, add };
 }
 /**
  * The cars that are, or were, the player's (src/driving.js) as src/traffic-sim.js meets them: the one he drives and those he has left
- * somewhere. fill(park, car): park.left lists the latter, car is { on, x, z, h, v, hl, hw, y }.
+ * somewhere, or pushed aside; and of the traffic what he has run into, as long as it stands there (sim.held). fill(park, car, sim, y, x, z):
+ * park.left lists the former, car is { on, x, z, h, v, hl, hw, y }. Are there more than `most`, then those nearest to (x, z).
  */
-export function createOwnCars(most = 33) {
-  const f = () => new Float32Array(most), o = { n: 0, x: f(), z: f(), h: f(), v: f(), hl: f(), hw: f(), y: f(), fill };
-  function put(x, z, h, v, hl, hw, y) { const k = o.n; if (k >= most) return; o.x[k] = x; o.z[k] = z; o.h[k] = h; o.v[k] = v; o.hl[k] = hl; o.hw[k] = hw; o.y[k] = y; o.n++; }
-  function fill(park, car) {
-    o.n = 0; if (car.on) put(car.x, car.z, car.h, car.v, car.hl, car.hw, car.y);
+export function createOwnCars(most = 80) {
+  const f = () => new Float32Array(most), o = { n: 0, x: f(), z: f(), h: f(), v: f(), hl: f(), hw: f(), y: f(), fill }, far = f(); let fx = 0, fz = 0;
+  function put(x, z, h, v, hl, hw, y, d = (x - fx) ** 2 + (z - fz) ** 2) {
+    let k = o.n; if (k < most) o.n++; else { k = 0; for (let i = 1; i < most; i++) if (far[i] > far[k]) k = i; if (!(d < far[k])) return; }
+    far[k] = d; o.x[k] = x; o.z[k] = z; o.h[k] = h; o.v[k] = v; o.hl[k] = hl; o.hw[k] = hw; o.y[k] = y;
+  }
+  function fill(park, car, sim = null, y = null, x = 0, z = 0) {
+    o.n = 0; fx = x; fz = z; if (car.on) put(car.x, car.z, car.h, car.v, car.hl, car.hw, car.y, -1);
+    if (sim?.holds) for (let q = 0; q < sim.count; q++) { const i = sim.act[q]; if (sim.held[i]) put(sim.x[i], sim.z[i], sim.heading[i], 0, sim.len[i] / 2, sim.wid[i] / 2, y ? y(sim, i) : 0); }
     const l = park.left; if (l) for (let i = 0; i < l.length; i++) { const k = l[i]; put(park.x[k], park.z[k], park.h[k], 0, park.hl[k], park.hw[k], park.y[k]); }
     return o;
   }
   return o;
 }
-/** Parked car k has another place now (GONE: somebody drives it), in the list `park` of either side. */
+/** Parked car k has another place now (GONE: somebody drives it; home: its own again, as if nothing had been), in the list `park` of either side. */
 export const GONE = 1e7;
-export function moveParked(park, { k, x, z, h, y }) {
+export function moveParked(park, { k, x, z, h, y, home = false }) {
   park.left ??= []; park.moved ??= new Uint8Array(park.x.length); park.y ??= new Float32Array(park.x.length);
-  const i = park.left.indexOf(k); if (x === GONE) { if (i >= 0) park.left.splice(i, 1); } else if (i < 0) park.left.push(k);
-  park.x[k] = x; park.z[k] = z; park.h[k] = h; park.y[k] = y; park.moved[k] = 1;
+  const i = park.left.indexOf(k); if (x === GONE || home) { if (i >= 0) park.left.splice(i, 1); } else if (i < 0) park.left.push(k);
+  park.x[k] = x; park.z[k] = z; park.h[k] = h; park.y[k] = y; park.moved[k] = home ? 0 : 1;
 }
 /** Room for trainBoxes(): one box per car of a train. */
 export const createTrainBoxes = () => Object.assign(Array.from({ length: 16 }, () => ({ x: 0, z: 0, heading: 0, hl: 0, hw: 0, v: 0 })), { count: 0 });
@@ -172,6 +178,7 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
     for (let k = 0; k < 6; k++) { const p = frustum.planes[k], n = p.normal; if (n.x * x + n.y * y + n.z * z + p.constant < out) return false; }
     return !(hides && occluders.sphereHidden(x, y, z, R));
   }
+  const heightOf = (sim, i) => (decks ? decks.laneY(sim.x[i], sim.z[i], net.lanes[sim.lane[i]].layer) : 0);
   const own = createOwnCars(), mine = { on: false, x: 0, z: 0, h: 0, v: 0, hl: 0, hw: 0, y: 0 };
   const env = { people: bodies, trains, own, decks, visible: (x, z, r) => seen(x, 1.2 + landY(x, z), z, r, Infinity) };
   people.visible = (x, z, r = 1.2) => seen(x, 1 + landY(x, z), z, r, PEOPLE_SEEN);
@@ -186,7 +193,7 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
       mine.on = true; mine.x = px; mine.z = pz; mine.y = py; mine.h = h; mine.v = v; mine.hl = input[o + 3]; mine.hw = input[o + 4];
       bodies.addBox(px, pz, h, mine.hl, mine.hw, -Math.sin(h) * v, -Math.cos(h) * v, KIND.car, py, DRIVEN);
     }
-    own.fill(core.parked, mine);
+    own.fill(core.parked, mine, cars, heightOf, fx, fz);
     if (input) for (let k = 0, o = IN.movers + 1; k < input[IN.movers]; k++, o += 4) { // whom an event moves (src/happenings/): cars stop for them as for the player; near him they are on his level
       const x = input[o], z = input[o + 1]; bodies.addCircle(x, z, 0.25, input[o + 2], input[o + 3], KIND.person, Math.abs(x - px) + Math.abs(z - pz) < 12 ? py : landY(x, z));
     }
@@ -224,11 +231,12 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
 
   const core = {
     go, seen, cars, people, bodies, parked: { n: 0 },
-    posts(list) { people.setPosts?.(list); }, spots(list) { people.setSpots?.(list); }, electric(list) { people.setElectric?.(list); }, keep(list) { people.setKeep?.(list); },
+    posts(list) { people.setPosts?.(list); }, spots(list) { people.setSpots?.(list); }, electric(list) { people.setElectric?.(list); }, keep(list) { people.setKeep?.(list); }, classes(on) { people.setClasses?.(on); },
     /** Somebody has been knocked over (src/falls.js). */
     fell(f) { people.fell?.(f[0], f[1], f[2], f[3], f[4], f[5]); },
     /** The player has taken or left parked car k (moveParked). */
     moved(to) { moveParked(core.parked, to); },
+    struck(a) { cars.struck(a[0], a[1], a[2], a[3], a[4], a[5]); },
     share({ people: p, vehicles: v }) { if (p >= 0) people.setShare?.(p); if (v >= 0) cars.setShare?.(v); },
     get steps() { return steps; }, get time() { return T; },
   };

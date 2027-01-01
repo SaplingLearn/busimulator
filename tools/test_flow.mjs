@@ -8,7 +8,7 @@
 //   2. a vehicle that leaps, that stops dead (over 3 m/s in one step), or that drives into something solid
 //   3. a road full of vehicles that stand for over 45 s, or many of them taken away
 //   4. a walker who leaps, slides on standing legs, or whose speed flips up and down
-//   5. somebody standing in the road (not: on a low platform, on a bridge)
+//   5. somebody standing in the road (not: on a low platform, on a bridge; nor on a crosswalk or where two of them meet between the lanes, for a car or the light)
 import { loadWorld } from './robot/world.mjs';
 import { createLifeCore, FRAME_LENGTH, IN, STEP } from '../src/life-core.js';
 import { ST } from '../src/people-sim.js';
@@ -22,6 +22,7 @@ const PLACES = { kenmore: [820, 120], packards: [-1300, -200], bridge: [-280, -6
 const w = await loadWorld(), { net, decks, places, surface } = w;
 let failed = 0;
 const check = (ok, what, more = '') => { if (!ok) failed++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${more ? `  (${more})` : ''}`); };
+const onCrosswalk = (x, z) => net.crossings.some(({ a: [ax, az], b: [bx, bz] }) => { const u = bx - ax, v = bz - az, f = Math.max(0, Math.min(1, ((x - ax) * u + (z - az) * v) / (u * u + v * v || 1))); return Math.hypot(x - ax - f * u, z - az - f * v) < 2.5; });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 console.log('the map');
@@ -74,7 +75,7 @@ for (const name of opt('--at', 'kenmore,packards,bridge').split(',')) {
       if (walks && c.n > 2 && c.a * b.a < 0 && Math.abs(c.a - b.a) > 6) stutters++;
       if (n % 15) continue;
       const x = people.x[i], z = people.z[i], y = people.y[i];
-      if (people.speed[i] > 0.12 || y > -0.05 || places.kerbClear(x, z) > -0.12) { stands.delete(i); continue; }
+      if (people.speed[i] > 0.12 || y > -0.05 || places.kerbClear(x, z) > -0.12 || (people.state[i] !== ST.idle && onCrosswalk(x, z))) { stands.delete(i); continue; }
       const k = places.platformAt(x, z, at); if (k >= 0 && y > surface.surfaceY(x, z) + 0.05) { stands.delete(i); continue; }
       const t = (stands.get(i) ?? 0) + 0.5; stands.set(i, t);
       if (t === 2) road.push(`${Object.keys(ST).find((s) => ST[s] === people.state[i])} at ${x.toFixed(0)}, ${z.toFixed(0)}`);

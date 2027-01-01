@@ -18,6 +18,7 @@ import { toWorld } from './frame.js';
 import { readSpot, sendOn, stopNear } from './here.js';
 import { portrait } from './passport-portrait.js';
 import { seasonRow } from './season-choice.js';
+import { codeIn, lineOf } from './together/where.js';
 import { STOPS } from './transit-data.js';
 
 const FIRST = 'bu-central'; // where a new game starts: the square before the chapel (collision.spawn)
@@ -67,7 +68,8 @@ export function createMenu(params = new URLSearchParams()) {
   }
   const chosen = (name) => all(name).find((i) => i.checked)?.value;
   const note = (text) => { all('stop').find((i) => i.value === first).parentNode.lastElementChild.textContent = text; }, forget = () => { if (spot) note(LINE[first]); spot = null; };
-  if (spot) note('The spot in your link, near this stop');
+  const invited = !!codeIn(globalThis.location?.hash) && !!lineOf(params); // (src/together/)
+  if (invited) note('You are invited: a friend is near this stop'); else if (spot) note('The spot in your link, near this stop');
   $('loading').addEventListener('send', sendOn);
   const explain = () => { $('menu-graphics').textContent = GRAPHICS[chosen('graphics')] ?? 'Picked for your computer once the campus is loaded.'; };
   const look = $('menu-look'), setLook = () => { if (player) player.lookSpeed = +look.value; };

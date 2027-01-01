@@ -13,6 +13,7 @@
 //   streetPrints()        the texture, made once and shared; null where there is no document (tests, tools): then all is plain
 import * as THREE from 'three';
 import { paintBanners } from './banner-art.js';
+import { sparing } from './memory.js';
 
 export const SHEET = { w: 1536, h: 1024 };
 export { PAD } from './print-letters.js';
@@ -31,7 +32,7 @@ export function streetPrints() {
   canvas.width = SHEET.w; canvas.height = SHEET.h;
   g.fillStyle = '#fff'; g.fillRect(0, 0, SHEET.w, SHEET.h);
   for (const paint of PAINTERS) { g.save(); paint(g); g.restore(); }
-  sheet = new THREE.CanvasTexture(canvas);
+  sheet = sparing(canvas);
   sheet.name = 'street-prints';
   sheet.colorSpace = THREE.SRGBColorSpace;
   sheet.anisotropy = 8; // a banner is mostly seen from the side

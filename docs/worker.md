@@ -16,6 +16,8 @@ The simulations (`src/traffic-sim.js`, `src/people-sim.js`) know nothing of all 
 newly needs from them goes into `writeFrame()` and into the mirror in `src/life.js`.
 Somebody knocked over (`docs/falls.md`) is a message of its own, `{ fell: [slot, look, x, z, heading, seconds] }`: `look` so that
 it never reaches somebody else who has the slot by then.
+A vehicle the player has run into (`docs/driving.md`, "Hits") is one too, `{ struck: [slot, serial, x, z, heading, what] }`, ten times a second while it
+slides; `src/loose.js` moves it, the simulation keeps its place until `what` says it drives on or is gone (`STRUCK` in `src/traffic-sim.js`).
 
 ## Switches
 
@@ -53,6 +55,39 @@ console says why.
 `setShare(k)` of the two simulations (how many people and vehicles a preset has), where they have it, works the same with
 the worker: `systems.traffic.setShare(0.5)` is passed on, and kept for the case that the main thread takes over. Said for the
 first time, when the streets are full already, the people start anew with so many; later on the number changes out of sight.
+
+## When a class ends
+
+Monday to Friday `src/people.js` says `setClasses(true)` to the simulation (here the message `{ classes: true }`), never with `t`, `view`,
+`seed` or `bench` in the address. Without it the streets are what they always were, to the millimetre. The hours are those of the rooms
+inside (`CLASSES` in `src/class-times.js`): 9:15, 10:45, 12:15 and so on. Then, in `src/people-sim.js`:
+
+- **Before the end** a few less are on their way, and nobody new sits down.
+- **For a quarter of an hour** about 1.6 times as many want to walk. They come one party after the other from the doors of the buildings with
+  class rooms (`src/class-doors.js`), the near ones and those with many rooms first of all. Out of a door that the camera sees nobody comes: then it is the
+  nearest way out round a corner. More than half go to another such building. Of those who sit about, four in ten get up.
+- **It is still the same number of people** (`capacity`, 250). On Marsh Plaza every place is taken at any time. Room for the wave is made by
+  those who get up, by those who went in before unseen, and by whoever is more than 155 m away, where nobody is drawn.
+- **Then** one after the other goes in where nobody sees it, until as many walk as before the end (`calm`), and the seats fill again until the next
+  class ends. The last one, at 20:45, lets out half as many.
+
+Somebody who finds no room on an island goes a little further along, with a shoulder between the others (`offRoad()`, on any day). Before, he stood
+in the lane, a car waited for him, he and twenty others for the car, for minutes.
+
+As long as the rush lasts nobody crosses against the light, not even the few who otherwise do. `tools/test_class_change.mjs` counts all that; `--look --series` prints how it goes.
+
+## No line of cars stands for minutes
+
+What held lines of four to twenty-three cars for up to 4.5 minutes, and what is done about it (`src/traffic-sim.js`, `src/signals.js`, `src/people-sim.js`):
+
+- **A double-parked car.** A bus needs 12 m to swing out and stood 11 m behind it; it keeps its distance now (`roomFor`, `keepOff`), puts the blinker on,
+  and the next lane lets one in (`asks`, `letsIn`). Nobody double-parks within 52 m after a crossing, and who does goes soon when three stand behind (`T.doublePark`).
+- **A train over the green of a side street**, turn after turn. The street gets its green after the train (`sig.late`), the main street has its seconds back in the next turn.
+- **Two who wait for each other:** a left turner passed over for a whole green goes first (`isPassedOver`); who stood a whole turn because others fill the piece
+  behind the crossing gets the next room there (`roomFrom`); who has stood for 6 s creeps past somebody who waits beside his way (`T.pastPeople`); and a
+  cyclist with the nose of a standing car before his wheel rolls back two metres and lets it by (`bBack`).
+
+`tools/test_standing_lines.mjs` holds it, `--old <folder>` shows another version.
 
 ## What it saves
 

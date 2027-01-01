@@ -4,12 +4,14 @@
 //   in   { start: { base, baked, seed, busSpacing, warmSeconds, trees, walls } }   first
 //        { walls, kind }        walls that systems add later (src/collision.js addWalls)
 //        { parked }             the parked cars; the ways and walls of the ground are complete: build the rest
-//        { moved }              { k, x, z, h, y }: the player has taken or left a parked car (src/driving.js)
+//        { moved }              { k, x, z, h, y, home }: the player has taken or left a parked car (src/driving.js)
+//        { struck }             [slot, serial, x, z, heading, what]: he has run into that vehicle of the traffic (src/loose.js)
 //        { posts }              trunks, lamp posts and the like that people walk round
 //        { fell }               [slot, look, x, z, heading, seconds]: the player has knocked somebody over (src/falls.js)
 //        { keep }               discs where nobody stands about (src/happenings/)
 //        { spots }              where they sit, stand and lie (src/seats.js)
 //        { electric }           which cyclists' bikes have a motor (1 a slot)
+//        { classes }            is it a day with classes (src/class-times.js)?
 //        { share }              { people, vehicles }: how many of them, 0..1
 //        { input, back }        one per picture: where to, seen from where; `back`: frames that are done with
 //   out  { input, frames }      the answer to each input: `input` to be used again, a frame for every step
@@ -32,7 +34,7 @@ import { prepareLanes } from './traffic-sim.js';
 import { buildTransitLayout } from './transit-data.js';
 import { decodeValues } from './values.js';
 
-let world = null, core = null, wanted = null, posts = null, spots = null, electric = null, clear = null;
+let world = null, core = null, wanted = null, posts = null, spots = null, electric = null, clear = null, classes = false;
 
 /** The same steps as startFirst() and startRest() in src/world-start.js, without what is only drawn. */
 async function build({ base, baked: files, seed, busSpacing, warmSeconds, trees, walls, year }) {
@@ -68,6 +70,7 @@ function begin(parked) {
   if (spots) core.spots(spots);
   if (electric) core.electric(electric);
   if (clear) core.keep(clear);
+  if (classes) core.classes(true);
 }
 
 const free = [], frames = [], transfer = [], answer = { input: null, frames };
@@ -89,10 +92,12 @@ async function take(data) {
   else if (data.parked) begin(data.parked);
   else if (data.moved) core.moved(data.moved);
   else if (data.fell) core?.fell(data.fell);
+  else if (data.struck) core?.struck(data.struck);
   else if (data.posts) { posts = data.posts; core?.posts(posts); }
   else if (data.electric) { electric = data.electric; core?.electric(electric); }
   else if (data.spots) { spots = data.spots; core?.spots(spots); }
   else if (data.keep) { clear = data.keep; core?.keep(clear); }
+  else if (data.classes !== undefined) { classes = data.classes; core?.classes(classes); }
   else if (data.share) { wanted = { ...wanted, ...data.share }; core?.share(data.share); }
 }
 // one after the other, also while the world is still being built

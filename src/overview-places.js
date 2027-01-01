@@ -16,6 +16,7 @@ import { edge } from './world-edge.js';
 import { footing } from './land.js';
 import { KIND } from './obstacles.js';
 import { keepOf } from './happenings/index.js';
+import { raisedRoad } from './overview-way.js';
 
 /** Buildings with a name in the game: [name, importance: 0 from everywhere, 1 from the middle on, 2 only from near]. */
 export const NAMES = {
@@ -39,7 +40,7 @@ const inRing = (r, x, z) => { let odd = false; for (let i = 0, j = r.length - 2;
 const areaOf = (r) => { let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1]; return Math.abs(a / 2); };
 
 export function createOverviewPlaces({ ctx, systems, passport = null, events = [], errands = [] }) {
-  const { collision, player } = ctx, free = collision.forPlayer ?? collision, places = systems.people.places;
+  const { collision, player } = ctx, free = collision.forPlayer ?? collision, places = systems.people.places, raised = raisedRoad(ctx.roadnet, places);
 
   // ---- the buildings: the walls that the collision has, by house -----------------------------------------------------------
   const houses = [], byRef = new Map();
@@ -140,7 +141,7 @@ export function createOverviewPlaces({ ctx, systems, passport = null, events = [
     const y = places.groundY(x, z, from); if (range && (y < range[0] || y > range[1])) return null;
     const f = footing(x, y, z);
     if (!free.isFree(x, z, BODY, f, f + TALL)) return null;
-    if (range && range[0] > 3 && places.roadClear(x, z) < 0.2) return null; // (the bridge's lanes)
+    if (raised(x, z, y)) return null; // (the bridge's lanes)
     if (range && range[0] > 0) return [0, 1.57, 3.14, 4.71].some((a) => walks(x, y, z, x + Math.sin(a) * 3, z + Math.cos(a) * 3)) ? y : null; // (on the bridge, on a deck: what lies below does not count)
     if (places.roadClear(x, z) < 0.5 || places.railSlack(x, z) < 0.4) return null;
     if (keep.some((k) => hyp(k[0] - x, k[1] - z) < k[2] + BODY)) return null;
@@ -216,7 +217,7 @@ export function createOverviewPlaces({ ctx, systems, passport = null, events = [
 
   /** Who and what goes along, in words; '' if there is nothing to say. */
   function company() {
-    const e = under(), l = []; if (player.car) l.push('The car stays here.'); else if (player.rideState) l.push('The bike stays here.');
+    const e = under(), l = []; if (player.car) l.push('The car stays here.'); else if (player.rideState === 6) l.push('The boat goes back by itself.'); else if (player.rideState) l.push('The bike stays here.');
     if (e && systems.errands.with) l.push(`${e.along.name} comes along.`); else if (e && systems.errands.carrying) l.push('What you carry comes along.');
     return l.join(' ');
   }

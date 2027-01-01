@@ -64,6 +64,7 @@ import { BOARDS, NOSE, PAINT, ROWS, doorLeaf, drawCoupler, drawNose, drawRoof, d
 import { CAR, SECTIONS, openAt, served } from './tram-car.js';
 import { CODE, createTramInside, drawCabin } from './tram-inside.js';
 import { ChunkedBatch, splitGeometry, cellIndex, cellKey } from './chunks.js';
+import { sparing } from './memory.js';
 
 /**
  * Distance classes of the static parts, metres to the nearest point of a grid cell's box
@@ -273,6 +274,8 @@ class Builder {
   }
 
   get triangles() { return this.pos.length / 9; }
+  /** Its geometry is where it belongs: what it was made from need not stay (all of them: 45 MB). Only how many triangles it had. */
+  done() { Object.defineProperty(this, 'triangles', { value: this.triangles }); for (const k of ['pos', 'nor', 'col', 'uv', 'trk', 'prints', 'lampArr']) if (this[k]) this[k] = []; this.panes?.done(); }
 
   geometry() {
     const g = new THREE.BufferGeometry();
@@ -1980,6 +1983,7 @@ export function* transitSteps(groundData) {
     glassMesh.matrixAutoUpdate = false;
     group.add(staticMesh, glassMesh, stations.lampBatch(lit.map((B) => B.geometry())));
     stats.triangles.static = S.triangles + Sb.triangles + St.triangles + Ssh.triangles + Sd.triangles + Sp.triangles + Sc.triangles; stats.triangles.glass = G.triangles;
+    for (const B of [S, Sb, St, Ssh, Sd, Sp, Sc, G, ...lit]) B.done();
   }
   /** Grass, ballast or a paved walk from the edge of the trough to the road's kerb. */
   function* verges(surface) {
@@ -2128,6 +2132,7 @@ export function* transitSteps(groundData) {
   const panes = new THREE.BatchedMesh(SLOTS * NSEC, paneSets.reduce((a, set) => a + Object.values(set).reduce((n, g) => n + g.attributes.position.count, 0), 0), 0, trains_glass(trainMat.userData.uniforms));
   panes.name = 'transit-train-glass'; panes.frustumCulled = false; panes.sortObjects = false; panes.visible = false; panes.renderOrder = 7;
   const paneGeo = paneSets.map((set) => { const o = Object.fromEntries(Object.entries(set).map(([k, g]) => [k, panes.addGeometry(g)])); return TRAIN_SECTIONS.map((sec) => o[sec.geo]); });
+  for (const set of [secB, secNearB, secOpenB, secBareB]) for (const b of Object.values(set)) b.done();
   for (let i = 0; i < SLOTS * NSEC; i++) { panes.addInstance(paneGeo[0][i % NSEC]); panes.setColorAt(i, white); panes.setVisibleAt(i, false); }
   trains.onAfterShadow = function () {
     for (let id = 0; id < instLod.length; id++) if (instLod[id]) this.setGeometryIdAt(id, secLodGeo[id % NSEC][instLod[id]]);
@@ -2276,7 +2281,7 @@ function buildSignGeometry(list) {
     while (g.measureText(st.sign).width > RW * 0.9 && size > 40) { size -= 4; g.font = `700 ${size}px Helvetica, Arial, sans-serif`; }
     g.fillText(st.sign, RW / 2, RH * i + RH / 2 + 4);
   });
-  const texture = new THREE.CanvasTexture(canvas);
+  const texture = sparing(canvas, { whole: true });
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
 

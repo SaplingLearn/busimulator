@@ -68,6 +68,7 @@ const NO_SHADOW = new Set(['streets', 'transit-signs', 'transit-trains', 'signal
 const NOT_DRAWN = new Set(['drift', 'birds', 'river-nets', 'transit-wires', 'transit-prints', 'people-furniture', 'crowd-shadows', 'beyond-ground', 'beyond-lines']);
 // ... and what goes too, one after the other, while a wide front on a busy street makes too many draw calls of it; comes back when there are few.
 const LADDER = ['transit-station-lamps', 'river-structures', 'transit-signs', 'signal-ped-heads', 'street-lines', 'transit-near'], MOST_CALLS = 57;
+const OVER_ROOFS = 14;            // m: from a room so high one looks over the houses to the ground round the map: 'beyond-ground' is drawn after all (one call)
 const HOLD = 0.9;                 // s a door stays open behind you
 const FACE_OUT = 0.12;            // m: how far the drawn door's hardware stands out from its leaf
 const SLAB = 0.25;               // m of depth, about, into which the inside is squeezed behind an open door
@@ -698,6 +699,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     const r = outRect = onward(eye, shown.look(eye, gate));
     whole.copy(camera, false); whole.matrixWorld.copy(camera.matrixWorld); whole.matrixWorldInverse.copy(camera.matrixWorldInverse);
     whole.updateProjectionMatrix();
+    whole.userData.shadowRise = 1; // (from the 17th floor shadows end 480 m off, not at 630: through the panes nobody sees more; planesOf in src/chunks.js)
     camera.userData.shadowView = whole;
     const w = t.width, h = t.height;
     let x0 = 0, y0 = 0, x1 = 1, y1 = 1; // nothing of the outdoors shows: one pixel, for the shadow map's sake
@@ -748,7 +750,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     for (let i = 0; i < rungs.length; i++) { const o = rungs[i]; stood[i] = o.visible; if (LADDER.indexOf(o.name) < spared) o.visible = false; }
     for (let i = 0; i < plain.length; i++) {
       const o = plain[i], k = NOT_DRAWN.has(o.name) ? 'visible' : 'castShadow';
-      were[i] = o[k]; o[k] = false;
+      were[i] = o[k]; if (o.name !== 'beyond-ground' || camera.position.y < OVER_ROOFS) o[k] = false;
     }
     const deep = !!outRect && camera.position.y < -1, up = deep ? lowest() : 0;
     for (let i = 0; i < soil.length; i++) { const o = soil[i]; lay[i] = o.visible; if (deep && (o.name === 'ground-low' ? up > 0.01 : o.name === 'river-structures' ? up > -0.1 : true)) o.visible = false; }
@@ -771,12 +773,32 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     for (let i = 0; i < rungs.length; i++) rungs[i].visible = stood[i];
   }
 
+  /** Is his body in the rooms that are looked at (and is drawn with them)? */
+  function withUs() {
+    const p = player.position, [x, z] = shown.toLocal(p.x, p.z);
+    return player.object.visible && (here === shown || !!here && beside.includes(here) || shown.world.roomAt(x, p.y + 1, z) >= 0);
+  }
+  /** The body that is drawn with the rooms leaves out the picture of the outdoors before them: only its shadow falls in there. */
+  let bodies = null, twice = true;
+  function once(on) {
+    twice = !on; if (bodies || twice) return;
+    bodies = [];
+    player.object.traverse((o) => {
+      if (!o.isMesh || !o.geometry.isInstancedBufferGeometry) return; bodies.push(o);
+      let many = 1;
+      o.onBeforeRender = (_, of) => { many = o.geometry.instanceCount; if (!twice && of === scene) o.geometry.instanceCount = 0; };
+      o.onAfterRender = () => { o.geometry.instanceCount = many; };
+    });
+  }
+
   /** Just before the outdoors is drawn. */
   function before() {
+    twice = true;
     if (wallLightUniforms.wallLightOn.value > 0) lightDoors(doors, camera.position.x, camera.position.z, DOOR_LAMP);
     if (mode !== 'inside') { behindPanes(); return; }
     panes.off();
     spare();
+    once(withUs());
     target().viewport.copy(port);
     if (outRect) cutLeaf();
   }
@@ -888,8 +910,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     const auto = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate;
     renderer.autoClear = false; renderer.shadowMap.autoUpdate = false;
     inner.fog = scene.fog;
-    const p = player.position, [lx, lz] = I.toLocal(p.x, p.z);
-    const with_ = body.visible && (here === I || !!here && beside.includes(here) || I.world.roomAt(lx, p.y + 1, lz) >= 0);
+    const with_ = withUs();
     if (with_) { lightPlayer(here && beside.includes(here) ? here : I); inner.children.push(body); }
     if (mode === 'inside') {
       renderer.setRenderTarget(into);

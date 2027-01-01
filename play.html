@@ -85,7 +85,7 @@
       #no-keys { display: none; margin: var(--ui-gap) 0 0; } @media (hover: none) and (pointer: coarse) { #loading[data-at="main"]:not([data-game]) #no-keys { display: block; } }
       #sign #no-keys button { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); min-height: 44px; padding: 0 1.2em; font-size: .92em; background: var(--ui-sheet); border-radius: 22px; } body:has(#loading:not([hidden])) #notice.over { display: block; z-index: 12; } /* (src/here.js) */
       [data-fingers], body.touch #menu-keys, body.touch #sign kbd { display: none !important; } body.touch #menu-fingers { display: grid !important; } body.touch [data-fingers]:not(dl) { display: inline !important; } body.touch [data-mouse] { display: none; } /* (src/touch.js: fingers play) */
-      #sign > [role="alert"] { width: 100%; } #loading-trouble { margin-top: var(--ui-gap); padding: .9em 1.3em; overflow-wrap: anywhere; background: rgba(var(--ui-dark), .7); border-radius: var(--ui-round); } #loading-trouble p { margin: 0 0 .5em; }
+      #sign > [role="alert"] { width: 100%; } #loading-trouble { margin-top: var(--ui-gap); padding: .9em 1.3em; overflow-wrap: anywhere; background: rgba(var(--ui-dark), .7); border-radius: var(--ui-round); } #loading-trouble p { margin: 0 0 .5em; } #loading-trouble p:has(+ [hidden]) { margin: 0; }
       #sign :is(#menu-play, #loading-enter) { min-height: 3em; padding: 0 3.4em; font-size: 1.5em; font-weight: 700; text-align: center; color: var(--ui-play-ink); background: var(--ui-play); border-radius: 1.5em; }
       #sign #menu-play { position: fixed; right: max(var(--ui-em) * 1.4, min(var(--ui-em) * 4.8, 6.5vw)); bottom: calc(var(--ui-em) * 3.6); } #sign #loading-enter { min-height: 2.6em; font-size: 1.2em; }
       #sign :is(#menu-play, #loading-enter):hover { background: #dce6f0; }
@@ -111,7 +111,7 @@
       :where(#sign) .pick input:checked + span { font-weight: 700; background: var(--ui-soft); }
 
       /* over the running game: what one is likely to want large, with its key; the rest below; all keys in one column */
-      #menu-game .body { padding-top: 0; } #menu-game button { position: relative; display: flex; align-items: center; justify-content: space-between; max-width: 100%; }
+      #menu-game .body { padding-top: 0; } #menu-game button { position: relative; display: flex; align-items: center; justify-content: space-between; max-width: 100%; } #menu-game button[hidden] { display: none; }
       #menu-game .big button { width: 10.5em; padding: .24em 0; font-size: 1.75em; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; } #menu-game .big kbd { min-width: 2.4em; font-size: .5em; letter-spacing: 0; }
       #menu-game .mid button { min-height: 2.1em; font-size: 1.15em; color: var(--ui-quiet); } #menu-game .mid button:has(kbd) { width: 15.98em; } #menu-game .mid kbd { min-width: 2.4em; font-size: .76em; color: var(--ui-ink); } #menu-game .mid button:is(:hover, :focus-visible) { color: var(--ui-ink); }
       #menu-game .big button::before { left: -.72em; top: calc(50% - .15em); width: .3em; height: .3em; } #menu-game .mid button::before { left: -1.06em; top: calc(50% - .22em); width: .44em; height: .44em; }
@@ -199,11 +199,13 @@
             <button type="button" data-do="photo">Take a picture<kbd>T</kbd></button>
             <button type="button" data-go="start">Start somewhere else</button>
             <button type="button" data-do="link"><span><span data-mouse>Copy link to this spot</span><span data-fingers>Share a link to this spot</span></span></button>
+            <button type="button" data-go="together" hidden>Walk with a friend</button>
             <button type="button" data-go="settings">Settings</button>
             <button type="button" data-go="controls">Controls</button>
             <button type="button" role="switch" aria-checked="true" data-sound aria-label="Sound"><span>Sound <span data-state>on</span></span><kbd>X</kbd></button>
           </div>
         </nav></div>
+        <div id="menu-together" class="page" data-page="together" data-title="Walk with a friend" hidden><div class="body"><p class="note">One moment.</p></div></div>
         <div id="menu-set" class="page" data-page="settings" data-title="Settings" hidden>
           <div class="body">
             <fieldset class="group"><legend>Graphics</legend>
@@ -226,23 +228,28 @@
         </div>
         <div id="menu-help" class="page" data-page="controls" data-title="Controls" hidden><div class="body" tabindex="0" aria-label="Controls">
         <dl id="menu-fingers" data-fingers>
-          <div><dt>Left thumb</dt><dd>Anywhere on the left: walk, ride, drive</dd></div>
+          <div><dt>Left thumb</dt><dd>Anywhere on the left: walk, ride, row, drive</dd></div>
           <div><dt>Past the ring</dt><dd>Run, or drive faster</dd></div>
           <div><dt>On a bike, in a car</dt><dd>Up goes, sideways steers, down brakes and backs up</dd></div>
           <div><dt>Other thumb</dt><dd>Drag to look around</dd></div>
           <div><dt>Two fingers</dt><dd>On the right: closer, further away</dd></div>
-          <div><dt>Buttons</dt><dd>They come with trolleys, bikes, parked cars, doors, lifts and people</dd></div>
+          <div><dt>Buttons</dt><dd>They come with trolleys, bikes, boats, parked cars, doors, lifts and people</dd></div>
           <div><dt>The hand</dt><dd>Wave, clap, cheer, point, take the phone out, sit down</dd></div>
         </dl>
         <dl id="menu-keys">
-          <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk, ride, drive; fly where you look</dd></div>
+          <div class="pad"><dt>Left stick</dt><dd>Walk, ride, steer; pushed in, run</dd></div>
+          <div class="pad"><dt>Right stick</dt><dd>Look around; pushed in, through your own eyes</dd></div>
+          <div class="pad"><dt><kbd data-pad="r2">RT</kbd><kbd data-pad="l2">LT</kbd></dt><dd>Gas and brake, up and down in the air; <span data-pad="l1">LB</span>, <span data-pad="r1">RB</span>: farther, closer</dd></div>
+          <div class="pad"><dt><kbd data-pad="a">A</kbd><kbd data-pad="b">B</kbd><kbd data-pad="x">X</kbd><kbd data-pad="y">Y</kbd></dt><dd>Do what is offered; into a car, and out; bell or handbrake; see the campus from above</dd></div>
+          <div class="pad"><dt>Cross</dt><dd>Left, right: the gestures; up, down: floors in a lift</dd></div>
+          <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk, ride, row, drive; fly where you look</dd></div>
           <div><dt><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></dt><dd>Look around</dd></div>
           <div><dt><kbd>Shift</kbd></dt><dd>Hold to run</dd></div>
           <div><dt><kbd>Space</kbd></dt><dd>Handbrake in a car; with A or D it drifts</dd></div>
           <div><dt><kbd>W</kbd><kbd>S</kbd></dt><dd>Both at once in a car: a burnout</dd></div>
           <div><dt><svg class="mouse" viewBox="0 0 34 50" aria-label="Mouse"><rect x="1" y="1" width="32" height="48" rx="16" fill="#fff" /><rect x="14.5" y="9" width="5" height="12" rx="2.5" fill="#1b2634" /></svg></dt><dd>Look around, wheel to zoom</dd></div>
           <div><dt><kbd>Tab</kbd></dt><dd>This menu: arrow keys and Enter</dd></div>
-          <div><dt><kbd>E</kbd></dt><dd>Trolleys, bikes, doors, lifts, people</dd></div>
+          <div><dt><kbd>E</kbd></dt><dd>Trolleys, bikes, boats, doors, lifts, people, seats</dd></div>
           <div><dt><kbd>G</kbd> or <kbd>1</kbd> to <kbd>6</kbd></dt><dd>Wave, clap, cheer, point, phone, sit</dd></div>
           <div><dt><kbd>M</kbd></dt><dd>See the campus from above</dd></div>
           <div><dt><kbd>B</kbd></dt><dd>Your progress</dd></div>
@@ -360,7 +367,7 @@
         ];
         const screen = document.getElementById('loading'), where = document.getElementById('menu-where'), players = [...document.querySelectorAll('#menu-film video')], q = new URLSearchParams(location.search);
         const chosen = (n) => document.querySelector(`input[name="${n}"]:checked`)?.value, got = new Map(), FADE = 1.2; // s
-        let at = -1, on = 0, asked = 0, off = matchMedia('(prefers-reduced-motion: reduce)').matches || !!navigator.connection?.saveData || ['view', 't', 'inside', 'bench', 'debug'].some((k) => q.has(k)), live = false;
+        let at = -1, on = 0, asked = 0, off = matchMedia('(prefers-reduced-motion: reduce)').matches || !!navigator.connection?.saveData || ['view', 't', 'inside', 'bench', 'debug', 'film'].some((k) => q.has(k)), live = false;
         // (whole, as a blob: the host sends no parts of files, and Safari plays nothing without them)
         const file = (i) => { if (!got.has(i)) got.set(i, fetch(`/menu/film/${SCENES[i][0]}.mp4`, { priority: 'low' }).then((r) => (r.ok ? r.blob() : Promise.reject(r.status))).then((b) => URL.createObjectURL(b)).catch(() => null)); return got.get(i); };
         const show = () => { if (q.has('spot') && screen.classList.contains('ready')) live = true; const yes = !off && !live && at >= 0 && !(screen.classList.contains('ready') && !['main', 'load'].includes(screen.dataset.at)); if (yes !== screen.classList.contains('filming')) { screen.classList.toggle('filming', yes); if (at >= 0) { if (yes) players[on].play().catch(() => {}); else players[on].pause(); } } };
@@ -384,7 +391,7 @@
       }
       window.__trouble = (() => {
         const box = document.getElementById('loading-trouble'), again = document.getElementById('loading-again');
-        const T = { mine: false, dead: false, over: false, coming: false, lost: '', show(text) { if (T.coming) return; box.firstElementChild.textContent = text; box.hidden = false; }, hide() { box.hidden = true; },
+        const T = { mine: false, dead: false, over: false, coming: false, lost: '', show(text, only = false) { if (T.coming) return; box.firstElementChild.textContent = text; again.hidden = only; box.hidden = false; }, hide() { box.hidden = true; },
           // A file of the game answered 404: the site was updated under this page (src/updated.js). The page is fetched anew under another address, at most three times:
           // the address counts, so it cannot go on for ever, whatever the browser forgets. false: that was all.
           anew(what, workers = []) {

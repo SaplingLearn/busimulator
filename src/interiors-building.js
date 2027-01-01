@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { lightSteps } from './interiors-light.js';
-import { ITEM, makeInside } from './interiors-make.js';
+import { INST_ROW, ITEM, makeInside } from './interiors-make.js';
 import { worldSteps } from './interiors-world.js';
 import { SunCells } from './sun-cells.js';
 import { createInteriorMaterial, materialTexture } from './interiors-material.js';
@@ -68,7 +68,7 @@ export class Inside {
     yield;
     const M = this.uniforms, T = made.parts, I = made.items, n = I.length / ITEM;
     M.tMats.value = materialTexture([...b.mats, ...kit.mats]);
-    M.tInst.value = new THREE.DataTexture(made.inst, 4, made.count, THREE.RGBAFormat);
+    M.tInst.value = new THREE.DataTexture(made.inst, 4 * INST_ROW, made.inst.length / 16 / INST_ROW, THREE.RGBAFormat);
     M.tInst.value.needsUpdate = true;
     const lm = M.tLight.value = new THREE.DataTexture(made.map, made.width, made.height, THREE.RGBAFormat);
     lm.minFilter = lm.magFilter = THREE.LinearFilter;

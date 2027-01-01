@@ -69,7 +69,8 @@ export function createFollower(w, F) {
     }
     return worst;
   }
-  /** m between it and the nearest side of anything that drives, at the worst moment of the next LOOK seconds, if it goes on at ux, uz; < 0 under it. Not over SAFE. */
+  /** m between it and the nearest side of anything that drives, at the worst moment of the next LOOK seconds, if it makes for ux, uz from now on (it takes a
+   *  moment to get going, or to stop); < 0 under it. Not over SAFE. */
   function clearance(ux, uz) {
     const o = w.obstacles; let least = SAFE;
     for (let i = 0; i < o.count; i++) {
@@ -78,11 +79,24 @@ export function createFollower(w, F) {
       if (dx * dx + dz * dz > far * far || Math.abs(o.y[i] - f.y) > STOREY) continue;
       const s = Math.sin(o.heading[i]), c = Math.cos(o.heading[i]);
       for (let t = 0; t <= LOOK; t += 0.2) {
-        const bx = dx + (ux - vx) * t, bz = dz + (uz - vz) * t;
+        const late = (1 - Math.exp(-F.accel * t)) / F.accel, bx = dx + (ux - vx) * t + (f.vx - ux) * late, bz = dz + (uz - vz) * t + (f.vz - uz) * late;
         least = Math.min(least, Math.max(Math.abs(bx * s + bz * c) - o.hl[i], Math.abs(bx * c - bz * s) - o.hw[i]));
       }
     }
     return least;
+  }
+  /** Which way out of the way of what comes, at v m/s: the one that keeps farthest from it; of those that are as good, rather towards px, pz, off the road,
+   *  and into nobody. In `out`; false: nothing is better than to stand. */
+  const out = { x: 0, z: 0 };
+  function flee(v, px, pz) {
+    let most = clearance(0, 0) + 0.05, any = false; // (a car that drives off a metre away is too near for any way to be quite safe: then the best one)
+    for (let q = px || pz ? -1 : 0; q < 8; q++) {
+      const a = f.h + ((q + 1) >> 1) * (q & 1 ? -1 : 1) * (Math.PI / 4), x = q < 0 ? px : -Math.sin(a), z = q < 0 ? pz : -Math.cos(a), X = f.x + x * 0.45, Z = f.z + z * 0.45;
+      if (!room(X, Z, f.y)) continue;
+      const c = clearance(x * v, z * v) + 0.1 * (x * px + z * pz) + 0.1 * Math.min(1, Math.max(-1, w.road(f.x + x, f.z + z) - w.road(f.x, f.z))) - (bodyAt(X, Z, F.r) >= 0 ? 0.3 : 0);
+      if (c > most) { most = c; out.x = x; out.z = z; any = true; }
+    }
+    return any;
   }
   const bodyAt = (x, z, r) => (w.obstacles ? w.obstacles.blocked(x, z, r, KIND.player, f.y) : -1);
 
@@ -207,7 +221,7 @@ export function createFollower(w, F) {
       let ux = (tx - f.x) / d, uz = (tz - f.z) / d;
       const reach = Math.max(0.35, want * 0.25), nx = f.x + ux * reach, nz = f.z + uz * reach, street = onRoad || w.road(f.x + ux * 0.9, f.z + uz * 0.9) < 0.3 || w.road(nx, nz) < 0.3;
       const risk = street ? danger(ux * want, uz * want) : 0;
-      if (risk === 1) { want = 0; f.waiting = true; } else if (risk === 2) want = Math.max(want, Math.min(F.run, 4.5)); // (standing still would be worse)
+      if (risk === 1) { want = 0; f.waiting = true; } else if (risk === 2) { want = Math.max(want, Math.min(F.run, 4.5)); if (flee(want, ux, uz)) { gx = out.x * want; gz = out.z * want; want = 0; } } // (standing still would be worse; on, if that is as good as any way)
       if (want > 0) {
         const b = bodyAt(nx, nz, F.r), inIt = bodyAt(f.x, f.z, F.r * 0.6) >= 0;
         if (b >= 0 && !inIt) { // round it, on the side that worked last
@@ -223,13 +237,7 @@ export function createFollower(w, F) {
       }
     }
     if (gx === 0 && gz === 0 && onRoad && danger(0, 0) === 2) { // it stands in a lane (the player does too) and something comes: out of its way
-      let most = clearance(0, 0) + 0.05, bx = 0, bz = 0; // (a car that drives off a metre away is too near for any way to be quite safe: then the best one)
-      for (let q = 0; q < 8; q++) {
-        const a = f.h + ((q + 1) >> 1) * (q & 1 ? -1 : 1) * (Math.PI / 4), vx = -Math.sin(a), vz = -Math.cos(a);
-        if (!room(f.x + vx * 0.45, f.z + vz * 0.45, f.y)) continue;
-        const c = clearance(vx * DODGE, vz * DODGE); if (c > most) { most = c; bx = vx; bz = vz; if (c >= SAFE) break; }
-      }
-      if (bx || bz) { gx = bx * DODGE; gz = bz * DODGE; want = DODGE; f.waiting = false; }
+      if (flee(DODGE, 0, 0)) { gx = out.x * DODGE; gz = out.z * DODGE; want = DODGE; f.waiting = false; }
     }
     const k = 1 - Math.exp(-F.accel * dt * (want === 0 ? 1.6 : 1)); f.vx += (gx - f.vx) * k; f.vz += (gz - f.vz) * k;
     if (want === 0 && hyp(f.vx, f.vz) < 0.05) f.vx = f.vz = 0;

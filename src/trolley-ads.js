@@ -17,6 +17,7 @@
 //   paintSheet(g)    paints everything; said(): every word that was painted
 import * as THREE from 'three';
 import { PAD, textWidth, write } from './print-letters.js';
+import { sparing } from './memory.js';
 
 export const SHEET = { w: 2048, h: 1810 };
 const row = (x, y, w, h, n, dx, dy = h + 2 * PAD) => Array.from({ length: n }, (_, i) => [x + PAD + (i % dx) * (w + 2 * PAD), y + PAD + Math.floor(i / dx) * dy, w, h]);
@@ -227,6 +228,6 @@ export function trolleySheet() {
   const canvas = document.createElement('canvas'); canvas.width = SHEET.w; canvas.height = SHEET.h;
   const g = canvas.getContext?.('2d'); if (!g?.arcTo) return (sheet = null);
   paintSheet(g);
-  sheet = new THREE.CanvasTexture(canvas); sheet.name = 'trolley-ads'; sheet.colorSpace = THREE.SRGBColorSpace; sheet.anisotropy = 8;
+  sheet = sparing(canvas); sheet.name = 'trolley-ads'; sheet.colorSpace = THREE.SRGBColorSpace; sheet.anisotropy = 8;
   return sheet;
 }

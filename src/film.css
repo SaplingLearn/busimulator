@@ -1,0 +1,26 @@
+/* The panel of the film mode (src/film.js), in the one look of docs/ui.md: words on the dark, the title where every page begins; the picture stands beside them, on a
+   phone and in every upright window above them. Nothing of the game's own interface is to be seen meanwhile but the map's line at the lower edge. */
+body.film { background: rgb(var(--ui-dark)); --film-side: calc(var(--ui-left) + var(--ui-width) + var(--ui-em) * 2); }
+body.film :is(#hint, #say, #errand, #found, #steps, #touch, #overview-button, #overview-note, #menu-open, #gestures) { display: none !important; }
+body.film #view, #film video { position: fixed; inset: 3vh var(--ui-em) calc(var(--ui-em) * 2.6) var(--film-side); width: calc(100vw - var(--film-side) - var(--ui-em)); height: calc(97vh - var(--ui-em) * 2.6); object-fit: contain; pointer-events: none; }
+#film { position: fixed; inset: 0; z-index: 5; overflow: hidden; color: var(--ui-ink); font: 500 var(--ui-em)/1.3 var(--ui-font); -webkit-font-smoothing: antialiased; }
+#film [hidden] { display: none !important; } #film video { pointer-events: auto; background: rgb(var(--ui-dark)); outline: none; }
+#film .words { position: absolute; left: var(--ui-left); top: var(--ui-top); width: calc(var(--ui-width) + 1.6em); max-height: calc(100vh - var(--ui-top) - var(--ui-em) * 3); overflow: hidden auto; padding: .3em .8em; margin: -.3em -.8em; box-sizing: border-box; scrollbar-width: none; }
+#film h2 { margin: 0 0 calc(var(--ui-group) * .8) -.03em; font-size: 2.6em; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; }
+#film fieldset { min-width: 0; margin: 0; padding: 0; border: 0; } #film legend, #film .seasons b { display: block; width: 100%; margin: 0 0 calc(var(--ui-line) * .5); padding: 0; font-weight: 700; }
+#film .shots label { display: block; position: relative; cursor: pointer; } #film .shots input { position: absolute; opacity: 0; }
+#film .shots span, #film .seasons button { display: inline-block; margin-left: -.75em; padding: .3em .75em; color: var(--ui-quiet); border-radius: 1.2em; transition: color var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
+#film .seasons { display: flex; flex-wrap: wrap; margin-top: var(--ui-group); } #film .seasons button { margin: 0; } #film .seasons b + button { margin-left: -.75em; }
+#film .shots label:hover span, #film .seasons button:hover { color: var(--ui-ink); } #film .shots input:checked + span, #film .seasons [aria-pressed="true"] { color: var(--ui-ink); font-weight: 700; background: var(--ui-soft); }
+#film .note { margin: .8em 0 0; color: var(--ui-quiet); } #film .trouble { color: var(--ui-warm); }
+#film button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+#film .bar { margin-top: .4em; } #film .where { margin: 0 0 .6em; font-variant-numeric: tabular-nums; } #film .line { height: .36em; overflow: hidden; background: var(--ui-soft); border-radius: .2em; } #film .line i { display: block; width: 0; height: 100%; background: #fff; border-radius: inherit; }
+#film .do { display: flex; flex-wrap: wrap; align-items: center; gap: .4em 1.6em; margin-top: var(--ui-group); } #film .do button { min-height: 2.6em; padding: 0; font-weight: 700; }
+#film .do .go { padding: 0 1.5em; color: var(--ui-play-ink); background: var(--ui-play); border-radius: 1.6em; }
+#film :is(button, input):focus-visible, #film .shots input:focus-visible + span, #film video:focus-visible { outline: .13em solid rgba(255, 255, 255, .85); outline-offset: .2em; }
+@media (max-aspect-ratio: 1/1), (max-width: 760px) {
+  body.film #view, #film video { inset: var(--ui-em) 0 auto 0; width: 100vw; height: 46vh; }
+  #film .words { top: calc(46vh + var(--ui-em) * 1.8); max-height: calc(54vh - var(--ui-em) * 4.2); } #film h2 { font-size: 1.7em; margin-bottom: .5em; }
+  #film .shots { display: flex; flex-wrap: wrap; margin: 0 -.75em; } #film .shots legend { padding-left: .75em; } #film .shots span { margin-left: 0; } #film .seasons { margin-top: .8em; } #film .do { margin-top: 1em; }
+  #film .note { margin-top: .4em; } #film :is(.shots span, .seasons button) { min-height: 44px; display: inline-flex; align-items: center; padding: 0 .75em; }
+}

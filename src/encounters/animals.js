@@ -223,7 +223,8 @@ export const newBody = () => ({ x: 0, y: 0, z: 0, h: 0, v: 0, gone: 0, pitch: 0 
 const R = new M4(), B = new M4(), C = new M4(), H = new M4(), W = new M4(), L4 = new M4(), O = new M4(), _e = new THREE.Euler(), _q = new THREE.Quaternion();
 const a1 = new V3(), a2 = new V3(), a3 = new V3(), a4 = new V3(), a5 = new V3(), ux = new V3(), uy = new V3(), uz = new V3(), bendTo = new V3(), RIGHT = new V3(1, 0, 0);
 // Numbers go from function to function in these vectors and in `gait`, not as arguments: a number with a fraction that is handed to a function
-// lies on the heap for a moment, and a flock hands over thousands in every picture.
+// lies on the heap for a moment, and a flock hands over thousands in every picture. (So no by.set(x, y, z) in four4() and two2() either: in functions
+// as long as these the calls stay calls. Written one by one, a goose takes a tenth of it.)
 const by = new V3(), turn = new V3(), NONE = new V3(), swell = new V3(1, 1, 1), ONE = new V3(1, 1, 1);
 /** M = P · (moved by `at` and turned: x pitch, y yaw, z roll). */
 function joint(M, P, at, t = NONE, size = ONE) { L4.compose(at, _q.setFromEuler(_e.set(t.x, t.y, t.z, 'YXZ')), size); return M.multiplyMatrices(P, L4); }
@@ -289,18 +290,18 @@ function four4(A, K, S, M, stride) {
   const hipY = K.hip[0] + (K.sitHip - K.hip[0]) * sit + on * bounce + breath * 0.0012, tilt = K.sitTilt * sit + rock + S.pitch, bend = K.sitBend * sit - rock * 1.5 * g - (K.crouch ? 0.06 * (1 - on) : 0);
   // while it climbs (pitch near upright) the whole animal is turned about its middle
   const climb = S.pitch > 0.9; if (climb) { L4.makeRotationX(S.pitch); L4.setPosition(0, 0.02, 0); R.multiply(L4); }
-  joint(B, ID, by.set(0, hipY, -K.hip[1]), turn.set(climb ? rock : tilt, on * 0.05 * Math.sin(w), 0)); draw(A.rear, B);
-  joint(C, B, by.set(0, 0, -K.spine[0]), turn.set(bend, M.look * 0.12 * (1 - on) - on * 0.07 * Math.sin(w), 0)); joint(H, C, NONE, NONE, swell.set(1 + 0.014 * breath, 1 + 0.014 * breath, 1)); draw(A.chest, H);
+  by.x = 0; by.y = hipY; by.z = -K.hip[1]; turn.x = climb ? rock : tilt; turn.y = on * 0.05 * Math.sin(w); turn.z = 0; joint(B, ID, by, turn); draw(A.rear, B);
+  by.x = 0; by.y = 0; by.z = -K.spine[0]; turn.x = bend; turn.y = M.look * 0.12 * (1 - on) - on * 0.07 * Math.sin(w); turn.z = 0; joint(C, B, by, turn); swell.x = 1 + 0.014 * breath; swell.y = 1 + 0.014 * breath; swell.z = 1; joint(H, C, NONE, NONE, swell); draw(A.chest, H);
   // neck and head: the head keeps level by itself
-  const nod = clamp(M.nod), n = K.neck, up = n[1] + (n[2] - n[1]) * nod + tilt * 0.35 * (climb ? 0 : 1), yaw = M.look, base = a1.set(0, K.neckAt[0], -K.neckAt[1]).applyMatrix4(C);
+  const nod = clamp(M.nod), n = K.neck, up = n[1] + (n[2] - n[1]) * nod + tilt * 0.35 * (climb ? 0 : 1), yaw = M.look, base = a1; a1.x = 0; a1.y = K.neckAt[0]; a1.z = -K.neckAt[1]; a1.applyMatrix4(C);
   const q = Math.cos(up) * n[0], hy = base.y + Math.sin(up) * n[0] + on * 0.004 * Math.sin(w * 2 + 1), hx = base.x - Math.sin(yaw * 0.45) * q, hz = base.z - Math.cos(yaw * 0.45) * q;
-  joint(H, ID, by.set(hx, hy, hz), turn.set(-M.nod * 0.85 + (climb ? 0 : S.pitch * 0.4) + 0.015 * breath, yaw, 0.06 * M.look * (1 - on)), swell.set(K.big ?? 1, K.big ?? 1, K.big ?? 1)); draw(A.head, H);
-  span(A.neck[0], base, a2.set(0, -K.neckR[1] * 0.15, K.headBack).applyMatrix4(H), n, 0);
+  by.x = hx; by.y = hy; by.z = hz; turn.x = -M.nod * 0.85 + (climb ? 0 : S.pitch * 0.4) + 0.015 * breath; turn.y = yaw; turn.z = 0.06 * M.look * (1 - on); swell.x = K.big ?? 1; swell.y = K.big ?? 1; swell.z = K.big ?? 1; joint(H, ID, by, turn, swell); draw(A.head, H);
+  a2.x = 0; a2.y = -K.neckR[1] * 0.15; a2.z = K.headBack; span(A.neck[0], base, a2.applyMatrix4(H), n, 0);
   // tail: link after link, each a little later in its swing
-  const N = K.tail, tl = A.tail.length; let el = N.stand[0] + (N.sit[0] - N.stand[0]) * sit + rock * 0.6, tu = N.stand[1] + (N.sit[1] - N.stand[1]) * sit, yw = 0; a3.set(0, N.at[0], -N.at[1]).applyMatrix4(B);
+  const N = K.tail, tl = A.tail.length; let el = N.stand[0] + (N.sit[0] - N.stand[0]) * sit + rock * 0.6, tu = N.stand[1] + (N.sit[1] - N.stand[1]) * sit, yw = 0; a3.x = 0; a3.y = N.at[0]; a3.z = -N.at[1]; a3.applyMatrix4(B);
   for (let i = 0; i < tl; i++) {
     yw += (N.side * M.wag * (i + 1)) / tl * 0.55 + 0.05 * Math.sin(T * 1.3 - i * 0.7) * N.side + sit * N.side * 0.35 * (N.curl ? 0 : 1); const e = N.curl ? el + tu * Math.min(i, 4) - (i > 4 ? (i - 4) * 0.62 : 0) : el + tu * i;
-    const r = Math.cos(e) * N.L, floor = N.r[1] * 1.02; a4.set(a3.x + Math.sin(yw) * r, a3.y + Math.sin(e) * N.L, a3.z + Math.cos(yw) * r); if (!climb && a4.y < floor) a4.y = floor; span(A.tail[i], a3, a4, N.long, 0); a3.copy(a4);
+    const r = Math.cos(e) * N.L, floor = N.r[1] * 1.02; a4.x = a3.x + Math.sin(yw) * r; a4.y = a3.y + Math.sin(e) * N.L; a4.z = a3.z + Math.cos(yw) * r; if (!climb && a4.y < floor) a4.y = floor; span(A.tail[i], a3, a4, N.long, 0); a3.copy(a4);
   }
   // legs: 0 left behind, 1 right behind, 2 left in front, 3 right in front
   const paws = K.pawsUp ? Math.max(M.paws, sit) : M.paws; const fast = soft(0.7, 1.5, S.v); let hx2 = 0, hy2 = 0, hz2 = 0;
@@ -308,17 +309,17 @@ function four4(A, K, S, M, stride) {
     const front = k > 1, s = k & 1 ? 1 : -1, P = A.legs[k], side = front ? K.shoulder[2] : K.hip[2];
     const off = hop ? (front ? 0.52 : 0) + (k & 1 ? 0.07 : 0) : (k & 1) * 0.5 + (front ? 0.25 + 0.25 * fast : 0); gait.ph = ph + off; gait.reach = reach; gait.duty = duty; gait.lift = K.lift * (front ? 0.8 : 1); gait.on = on; gait.least = front ? 0 : 0.62 * on; step();
     if (front) {
-      a1.set(s * side * 0.85, K.shoulder[0] - K.hip[0], -K.spine[1] * 0.93).applyMatrix4(C);
+      a1.x = s * side * 0.85; a1.y = K.shoulder[0] - K.hip[0]; a1.z = -K.spine[1] * 0.93; a1.applyMatrix4(C);
       const stand = K.shoulder[1] + (-a1.z - K.shoulder[1]) * sit, up1 = Math.max(0, paws);
-      a2.set(s * side * (1 - 0.1 * on), K.pawH + foot.up, -(stand + foot.f)); if (up1 > 0) { a5.set(s * side * 0.55, a1.y - (K.front[0] + K.front[1]) * 0.42, a1.z - (K.front[0] + K.front[1]) * 0.62); a2.lerp(a5, up1); hx2 += a2.x / 2; hy2 += a2.y / 2; hz2 += a2.z / 2; }
+      a2.x = s * side * (1 - 0.1 * on); a2.y = K.pawH + foot.up; a2.z = -(stand + foot.f); if (up1 > 0) { a5.x = s * side * 0.55; a5.y = a1.y - (K.front[0] + K.front[1]) * 0.42; a5.z = a1.z - (K.front[0] + K.front[1]) * 0.62; a2.lerp(a5, up1); hx2 += a2.x / 2; hy2 += a2.y / 2; hz2 += a2.z / 2; }
       knee(a1, a2, K.front, -1, a3); span(P[0], a1, a3, K.front, 0); span(P[1], a3, a2, K.front, 1);
-      joint(W, ID, a2, turn.set(foot.tip * 1.1 - up1 * 0.7, -s * 0.06, 0)); draw(P[3], W); A.prints[k].copy(a2);
+      turn.x = foot.tip * 1.1 - up1 * 0.7; turn.y = -s * 0.06; turn.z = 0; joint(W, ID, a2, turn); draw(P[3], W); A.prints[k].copy(a2);
     } else {
-      a1.set(s * side, -0.004, 0).applyMatrix4(B); const flat = Math.max(sit, K.crouch ? 1 - on * 0.75 : 0), out1 = 1 + 0.35 * sit;
+      a1.x = s * side; a1.y = -0.004; a1.z = 0; a1.applyMatrix4(B); const flat = Math.max(sit, K.crouch ? 1 - on * 0.75 : 0), out1 = 1 + 0.35 * sit;
       const at = K.hip[1] + 0.02 * (1 - sit) * (K.crouch ? 0 : -1) + sit * (K.hind[2] * 0.75 + 0.012) + (K.crouch ? 0.045 * (1 - on) * (1 - sit) : 0);
-      a2.set(s * side * out1, K.pawH + foot.up, -(at + foot.f)); const lean = K.heel + (1.42 - K.heel) * flat + (hop ? -0.35 * on * (1 - flat) : 0) - foot.tip * 0.75; // the heel: from upright to flat on the ground
-      a4.set(a2.x, a2.y + Math.cos(lean) * K.hind[2], a2.z + Math.sin(lean) * K.hind[2]); knee(a1, a4, K.hind, 1, a3);
-      span(P[0], a1, a3, K.hind, 0); span(P[1], a3, a4, K.hind, 1); span(P[2], a4, a2, K.hind, 2); joint(W, ID, a2, turn.set(foot.tip, -s * (0.08 + 0.2 * sit), 0)); draw(P[3], W); A.prints[k].copy(a2);
+      a2.x = s * side * out1; a2.y = K.pawH + foot.up; a2.z = -(at + foot.f); const lean = K.heel + (1.42 - K.heel) * flat + (hop ? -0.35 * on * (1 - flat) : 0) - foot.tip * 0.75; // the heel: from upright to flat on the ground
+      a4.x = a2.x; a4.y = a2.y + Math.cos(lean) * K.hind[2]; a4.z = a2.z + Math.sin(lean) * K.hind[2]; knee(a1, a4, K.hind, 1, a3);
+      span(P[0], a1, a3, K.hind, 0); span(P[1], a3, a4, K.hind, 1); span(P[2], a4, a2, K.hind, 2); turn.x = foot.tip; turn.y = -s * (0.08 + 0.2 * sit); turn.z = 0; joint(W, ID, a2, turn); draw(P[3], W); A.prints[k].copy(a2);
     }
   }
   if (paws > 0) A.hands.set(hx2, hy2, hz2 - 0.01).applyMatrix4(R);
@@ -333,28 +334,28 @@ function two2(A, K, S, M, stride) {
   const lo = nod < 0.5 ? K.up : K.mid, hi = nod < 0.5 ? K.mid : K.low, t = nod < 0.5 ? soft(0, 1, nod * 2) : soft(0, 1, Math.min(1, nod * 2 - 1)); for (let i = 0; i < 5; i++) pose[i] = lo[i] + (hi[i] - lo[i]) * t;
   const drop = -K.sitDrop * sit - (nod > 0.5 ? 0.03 * K.hip[0] * t : 0) + on * 0.02 * K.hip[0] * Math.cos(w * 2), pitch = pose[4] + S.pitch - (air && K.stoop ? K.stoop : 0);
   // the body turns about the hips
-  joint(B, ID, by.set(-sway * K.hip[2] * 2, K.hip[0] + drop + breath * 0.001, -K.hip[1]), turn.set(pitch, sway * 0.7, sway)); joint(C, B, by.set(0, -K.hip[0], K.hip[1])); joint(W, C, NONE, NONE, swell.set(1 + 0.012 * breath, 1 + 0.012 * breath, 1)); draw(A.rear, W);
-  joint(W, C, by.set(0, K.tailAt[0], -K.tailAt[1]), turn.set(K.stoop ? sit * -0.5 : 0, M.wag, 0)); draw(A.tail[0], W);
+  by.x = -sway * K.hip[2] * 2; by.y = K.hip[0] + drop + breath * 0.001; by.z = -K.hip[1]; turn.x = pitch; turn.y = sway * 0.7; turn.z = sway; joint(B, ID, by, turn); by.x = 0; by.y = -K.hip[0]; by.z = K.hip[1]; joint(C, B, by); swell.x = 1 + 0.012 * breath; swell.y = 1 + 0.012 * breath; swell.z = 1; joint(W, C, NONE, NONE, swell); draw(A.rear, W);
+  by.x = 0; by.y = K.tailAt[0]; by.z = -K.tailAt[1]; turn.x = K.stoop ? sit * -0.5 : 0; turn.y = M.wag; turn.z = 0; joint(W, C, by, turn); draw(A.tail[0], W);
   // the head stays where it is while the body goes on, then it is there at once
   let bob = 0; if (K.bob && !air) { const u = (A.ph * 2) % 1; bob = on * K.bob * (u < 0.62 ? 1 - (2 * u) / 0.62 : -1 + 2 * soft(0.62, 1, u)); }
-  a1.set(0, K.base[1], -K.base[0]).applyMatrix4(C); let hf = pose[0] + bob, hy = pose[1] + drop * (nod > 0.5 ? 1 - t : 1) + on * 0.004 * Math.sin(w * 2), hp = pose[3];
-  if (nod > 1) { hp -= (nod - 1) * 0.3; } if (air || S.pitch) { a2.set(0, pose[1], -pose[0]).applyMatrix4(C); const e = air ? 1 : 0.6; hf += (-a2.z - hf) * e; hy += (a2.y - hy) * e; hp += S.pitch * 0.3 * e; }
-  const aside = M.look, bx = -a1.z, dx = hf - bx, yaw = aside * 0.45; joint(H, ID, by.set(a1.x - Math.sin(yaw) * dx, hy, a1.z - Math.cos(yaw) * dx), turn.set(hp, aside, 0)); draw(A.head, H);
+  a1.x = 0; a1.y = K.base[1]; a1.z = -K.base[0]; a1.applyMatrix4(C); let hf = pose[0] + bob, hy = pose[1] + drop * (nod > 0.5 ? 1 - t : 1) + on * 0.004 * Math.sin(w * 2), hp = pose[3];
+  if (nod > 1) { hp -= (nod - 1) * 0.3; } if (air || S.pitch) { a2.x = 0; a2.y = pose[1]; a2.z = -pose[0]; a2.applyMatrix4(C); const e = air ? 1 : 0.6; hf += (-a2.z - hf) * e; hy += (a2.y - hy) * e; hp += S.pitch * 0.3 * e; }
+  const aside = M.look, bx = -a1.z, dx = hf - bx, yaw = aside * 0.45; by.x = a1.x - Math.sin(yaw) * dx; by.y = hy; by.z = a1.z - Math.cos(yaw) * dx; turn.x = hp; turn.y = aside; turn.z = 0; joint(H, ID, by, turn); draw(A.head, H);
   const q = Math.hypot(dx, hy - a1.y) * 0.36, w0 = K.base[2] * D + pitch * 0.8, w1 = pose[2] * D + (air ? pitch : 0); neckP[0].copy(a1); neckP[3].setFromMatrixPosition(H);
-  neckP[1].set(a1.x - Math.sin(yaw) * 0.3 * Math.cos(w0) * q, a1.y + Math.sin(w0) * q, a1.z - Math.cos(w0) * q); neckP[2].set(neckP[3].x + Math.sin(yaw) * Math.cos(w1) * q, neckP[3].y - Math.sin(w1) * q, neckP[3].z + Math.cos(yaw) * Math.cos(w1) * q);
+  neckP[1].x = a1.x - Math.sin(yaw) * 0.3 * Math.cos(w0) * q; neckP[1].y = a1.y + Math.sin(w0) * q; neckP[1].z = a1.z - Math.cos(w0) * q; neckP[2].x = neckP[3].x + Math.sin(yaw) * Math.cos(w1) * q; neckP[2].y = neckP[3].y - Math.sin(w1) * q; neckP[2].z = neckP[3].z + Math.cos(yaw) * Math.cos(w1) * q;
   const N = A.neck.length; a2.copy(a1); for (let i = 0; i < N; i++) { bez(i + 1, N, a3); span(A.neck[i], a2, a3, A.link, 0); a2.copy(a3); }
   for (let k = 0; k < 2; k++) {
-    const s = k ? 1 : -1, P = A.legs[k]; a1.set(s * K.hip[2], K.hip[0] + 0.02 * K.hip[0], -K.hip[1]).applyMatrix4(C); gait.ph = A.ph + k * 0.5; gait.reach = reach; gait.duty = duty; gait.lift = K.lift; gait.on = on; step();
-    if (air) { a2.set(s * K.hip[2] * 0.8, K.hip[0] - K.leg[0] * 0.5, -K.hip[1] + K.leg[0] + K.leg[1] * 0.55).applyMatrix4(C); foot.tip = -1.3; } else a2.set(s * K.hip[2] * (1 - 0.25 * on), K.pawH + foot.up, -(K.hip[1] + 0.012 + foot.f)); gait.least = 0;
+    const s = k ? 1 : -1, P = A.legs[k]; a1.x = s * K.hip[2]; a1.y = K.hip[0] + 0.02 * K.hip[0]; a1.z = -K.hip[1]; a1.applyMatrix4(C); gait.ph = A.ph + k * 0.5; gait.reach = reach; gait.duty = duty; gait.lift = K.lift; gait.on = on; step();
+    if (air) { a2.x = s * K.hip[2] * 0.8; a2.y = K.hip[0] - K.leg[0] * 0.5; a2.z = -K.hip[1] + K.leg[0] + K.leg[1] * 0.55; a2.applyMatrix4(C); foot.tip = -1.3; } else { a2.x = s * K.hip[2] * (1 - 0.25 * on); a2.y = K.pawH + foot.up; a2.z = -(K.hip[1] + 0.012 + foot.f); } gait.least = 0;
     if (sit > 0 && !K.stoop) { const u = soft(0.35, 1, sit); a5.copy(a1); a5.y += 0.26 * K.hip[0]; a5.z -= 0.1 * K.leg[0]; a2.lerp(a5, u); gait.least = u; } // (who sits has his legs under his feathers)
-    knee(a1, a2, K.leg, -1, a3); span(P[0], a1, a3, K.leg, 0); span(P[1], a3, a2, K.leg, 1); joint(W, ID, a2, turn.set(foot.tip, -s * 0.12, 0)); draw(P[3], W); A.prints[k].copy(a2);
+    knee(a1, a2, K.leg, -1, a3); span(P[0], a1, a3, K.leg, 0); span(P[1], a3, a2, K.leg, 1); turn.x = foot.tip; turn.y = -s * 0.12; turn.z = 0; joint(W, ID, a2, turn); draw(P[3], W); A.prints[k].copy(a2);
   }
-  for (let k = 0; k < 2; k++) { const F = K.foldAt; if (F) joint(W, C, by.set(0, F[0], -F[1]), turn.set(F[2], 0, 0)); draw(A.folds[k], F ? W : C); }
+  for (let k = 0; k < 2; k++) { const F = K.foldAt; if (F) { by.x = 0; by.y = F[0]; by.z = -F[1]; turn.x = F[2]; turn.y = turn.z = 0; joint(W, C, by, turn); } draw(A.folds[k], F ? W : C); }
   if (A.wings && M.wing > 0.03) {
     const e = soft(0, 1, M.wing), beat = Math.sin(M.beat), late = Math.sin(M.beat - 0.9), un = K.stoop && air ? K.stoop : 0;
     for (let k = 0; k < 2; k++) {
-      const s = k ? 1 : -1, W2 = A.wings[k], f = (1 - e); joint(H2, C, by.set(s * K.shoulder[1], K.shoulder[0], -K.shoulder[2]), turn.set((un ? 0 : -0.1) + f * 1.1 + (K.stoop ? K.stoop * (air ? 1 : 0.4) * e : 0), -s * 1.35 * f, s * (e * (0.62 * beat + 0.16) - (K.stoop ? 0.72 * f : 0))), swell.set(0.55 + 0.45 * e, 0.55 + 0.45 * e, 1)); draw(W2[0], H2);
-      joint(W, H2, by.set(s * K.arm[0], 0, 0), turn.set(0, -s * (0.1 * f + 0.12 * (1 - beat) * e), s * e * (0.42 * late - 0.06))); draw(W2[1], W);
+      const s = k ? 1 : -1, W2 = A.wings[k], f = (1 - e); by.x = s * K.shoulder[1]; by.y = K.shoulder[0]; by.z = -K.shoulder[2]; turn.x = (un ? 0 : -0.1) + f * 1.1 + (K.stoop ? K.stoop * (air ? 1 : 0.4) * e : 0); turn.y = -s * 1.35 * f; turn.z = s * (e * (0.62 * beat + 0.16) - (K.stoop ? 0.72 * f : 0)); swell.x = 0.55 + 0.45 * e; swell.y = 0.55 + 0.45 * e; swell.z = 1; joint(H2, C, by, turn, swell); draw(W2[0], H2);
+      by.x = s * K.arm[0]; by.y = 0; by.z = 0; turn.x = 0; turn.y = -s * (0.1 * f + 0.12 * (1 - beat) * e); turn.z = s * e * (0.42 * late - 0.06); joint(W, H2, by, turn); draw(W2[1], W);
     }
   }
 }

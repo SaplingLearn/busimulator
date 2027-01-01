@@ -122,24 +122,25 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
   /** Every control says what is so now. */
   function sync() {
     const foot = onFoot(); P.time.input.show(clock.hours); P.zoom.input.show(zoomOf(fov)); P.aside.input.show(aside); P.turn.input.show(turned / RAD); P.pose.show(pose ?? (LASTS.has(player.character?.poseName) ? player.character.poseName : 'auto')); P.shape.show(shape);
-    P.pose.hidden = P.turn.hidden = !foot; P.why.hidden = foot; P.tell.textContent = phone() ? 'Drag to look, pinch to come nearer.' : player.indoors ? 'Drag to look, wheel to come nearer.' : 'Drag to look, wheel to come nearer. W A S D and Q E move the lens.';
+    P.pose.hidden = !foot; P.turn.hidden = !foot || onSeat(); P.why.hidden = foot; P.tell.textContent = phone() ? 'Drag to look, pinch to come nearer.' : player.indoors ? 'Drag to look, wheel to come nearer.' : 'Drag to look, wheel to come nearer. W A S D and Q E move the lens.';
   }
 
   // ---- what is chosen ----------------------------------------------------------------------------------------------------------------
-  const face = () => { if (onFoot()) player.yaw = was.yaw + turned; };
+  const onSeat = () => !!systems.gestures?.chair; // (on a bench one does not turn round: src/sit.js)
+  const face = () => { if (onFoot() && !onSeat()) player.yaw = was.yaw + turned; };
   /** The pose; 'auto': none. What somebody else has the player do meanwhile (a wave back) is what they go back to: update(). */
   function strike(id) {
     const c = player.character; if (!c || !onFoot()) return;
     if (id === 'cross' && c.poseName !== 'cross') { const why = systems.gestures?.sits() ?? ''; if (why) { sync(); sayOver(why); return; } }
     if (pose === null) was.pose = c.poseName;
-    pose = id === 'auto' ? null : id; if (pose === null) was.pose = 'auto'; player.setPose(id);
+    pose = id === 'auto' ? null : id; if (pose === null) was.pose = 'auto'; const sat = onSeat(); player.setPose(id); if (onSeat() !== sat) { if (sat) face(); sync(); }
   }
   /** Is there room for the lens at arm's length on that side? (Outdoors; rooms are wide enough, and their walls stop the boom.) */
   const roomAt = (yaw) => { const p = player.position; for (let s = 0.4; s <= PHOTO.selfie.distance + 0.5; s += 0.2) if (ctx.collision.pointInSolid?.(p.x + Math.sin(yaw) * s, p.y + PHOTO.eye, p.z + Math.cos(yaw) * s)) return false; return true; };
   /** At arm's length before the player, who looks into the lens. The view stays the one they had chosen, or the nearest with room for it; only who sits on a bike cannot turn round. */
   function selfie() {
     const S = PHOTO.selfie; off.x = off.y = off.z = 0; view.distance = S.distance; view.pitch = S.pitch; fov = S.fov;
-    if (onFoot()) { if (!player.indoors) view.yaw = wrap([0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, Math.PI].map((a) => view.yaw + a).find(roomAt) ?? view.yaw); turned = wrap(view.yaw + Math.PI - was.yaw); face(); strike(Math.min(ratio(), window_()) >= S.wide ? S.pose : 'auto'); } else view.yaw = player.yaw + Math.PI;
+    if (onFoot() && !onSeat()) { if (!player.indoors) view.yaw = wrap([0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, Math.PI].map((a) => view.yaw + a).find(roomAt) ?? view.yaw); turned = wrap(view.yaw + Math.PI - was.yaw); face(); strike(Math.min(ratio(), window_()) >= S.wide ? S.pose : 'auto'); } else view.yaw = player.yaw + Math.PI;
     sync();
   }
   function dressUp() { Promise.resolve(player.nextCharacter()).catch(() => {}); }
@@ -172,7 +173,7 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
     if (player.car) return 'Get out of the car first, then take a picture.';
     if (systems.ride?.on) return 'Get off the trolley first, then take a picture.';
     if (player.flyingFast) return 'Too fast for a picture. Slow down first.';
-    if (!onFoot() && !player.flying && player.rideState !== 3) return 'One moment, then take a picture.'; // (getting on a bike or off it)
+    if (!onFoot() && !player.flying && player.rideState !== 3 && player.rideState !== 6) return 'One moment, then take a picture.'; // (getting on a bike or off it)
     return '';
   }
   function show() {

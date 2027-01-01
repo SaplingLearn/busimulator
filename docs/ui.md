@@ -60,6 +60,26 @@ While it is there `body` has the class `touch`.
 - Right below is for buttons, left below for the stick: nothing else goes there under `body.touch`. Nothing one taps is smaller than 44 px.
 - Keys drawn in a `kbd` are left out there. A text with two versions: `data-mouse` and `data-fingers` in `play.html`.
 
+## A gamepad
+
+`src/gamepad.js`, made beside the touch layer. Nothing is asked before the browser reports a pad (at the first press of a button), then once a picture. Only pads with the mapping "standard".
+
+- It is not a second way to play: the sticks go the way a thumb goes (`player.steer`, `turn`, `zoomBy`, `hold`), a button is the key that does the same. **What offers itself with E works by itself.**
+
+| | In the game | Over a page |
+|---|---|---|
+| Left stick; pushed in | walk, ride, steer; run | from thing to thing, as the arrow keys; on the map and in photo mode it moves the picture |
+| Right stick; pushed in | look; through your own eyes | photo mode: turns the lens |
+| Triggers | gas and brake (car, bike), up and down (air), run (on foot) | |
+| Lowest, right, left, upper button (A B X Y) | E; F; R, at the wheel Space; M | Enter; Esc; photo mode: X hides the buttons |
+| Cross | left, right: along the gestures, A takes one; up, down: floors in a lift | the arrow keys |
+| Shoulders; the two in the middle | farther, closer; progress, menu | map, photo mode: farther, closer |
+
+- What a browser does by itself for a real key and not for one made here (press the button in focus, move a slider, choose the next word) is done in `native()`. A page that takes its keys with `preventDefault` is left alone.
+- On the map a ring marks the middle of the picture: A takes what lies there, or nearest to it (`overview.pick`), then goes along the card.
+- `body.pad`: it is in hand just now; the line at the foot names its buttons then (`padHint`, `player.hintWords`), the first steps too. A key, a click, a finger: gone, until the pad is used again. `body.has-pad`: one is connected; its lines in Controls show. Element with `data-pad="a"`: gets the name of that button.
+- Pulled out, another window, a page that opens: everything held is let go of. `node tools/test_gamepad.mjs`
+
 ## Gestures
 
 `src/gestures.js` (what the player does), `src/wave-back.js` (who answers), `src/gesture-row.js` and `.css` (what is shown). Keys 1 to 6: wave, clap, cheer, point, look at the phone, sit down on the
@@ -73,6 +93,32 @@ ground. The menu tells the keys. G shows the six in a row at the foot for 4 s; w
 - One more gesture: a pose in `src/character.js`, a line at the end of `GESTURES`. The order stays: the numbers are the keys.
 - Between two gestures nothing runs. `node --expose-gc tools/test_gestures.mjs`
 
+## Walking with a friend
+
+`src/together/` (`docs/together.md`). Only where `WHERE` in `src/together/where.js` has an address: else the button in the menu stays hidden and nothing is fetched.
+
+- The page `#menu-together` is filled by `src/together/page.js`. It is drawn anew only when somebody comes, goes or is hidden, and the focus stays on the same thing; where they are is written twice a second while the page is open.
+- `#friends` (`tags.js`): a name over each friend up to 35 m, what he says under it for 4 s; for who is farther away or out of the picture a line at the right edge below "Menu", the nearest three. Over the map every
+  friend has his name. Gone while the menu, the progress or photo mode is open, so nothing of it gets into a picture.
+- What one can say is the second page of the row of gestures: G, and G again, then 1 to 8; with fingers the hand, then "Say"; with a gamepad along the row to "Say". `row.second(words, say)`, only while there is a friend. It can be
+  used while one walks, rides or drives.
+- News are short words in `#notice`, one line every five seconds at most.
+
+## Sitting down
+
+`src/sit.js`, called by `src/gestures.js`: there is one way to be seated (the gesture "sit") and one way to get up (any step, E, 6, whatever else moves the player). E or 6 beside a bench, a low wall
+or steps sits down on that; 6 elsewhere on the ground, E on the grass while the hint is there.
+
+- The benches and low walls are those of the street's people (`people.spots`); steps are looked for where the player stands (`stepSeat`: the first height of 0.26 to 0.60 m that is level, wide and deep enough).
+- **The player never stands in the bench.** The place stays before it, on free ground, and only the body goes back on to the seat (`sitOn` and `poseSeated` in `src/character.js`: hips on the seat, feet on
+  the floor, before a lower step if there is one). So a step, a jump on the map, a fall or a car needs nothing of its own. On a bench with a back they lean, not with a pack on the back; on a wall or a step they sit forward.
+- **The hint** ("E · sit down") comes 0.7 s after somebody who has walked up to a seat stands still, goes after 7 s and comes again once they have been 2.5 m away. On grass after 3 s, for 5 s, every four minutes at most. It is
+  the `last` offer of `player.setInteract`: doors, people, bikes, cars and trolleys come first. E works without it. Numbers: `SIT`.
+- Not where somebody sits or stands, not on a lawn in winter (the bench stays a bench), not beside the road or the rails. Nobody sits down on the player's lap: `his()` in `src/people-sim.js`.
+- Through the player's own eyes the view turns away from the seat, then the body stays while one looks round. From behind, the view goes round slowly after 9 s without a hand on it; not with less motion asked for.
+- Photo mode's "Sit" finds the same bench again (`gestures.chair`); who sits on one cannot be turned.
+- `node --expose-gc tools/test_sit.mjs`
+
 ## The first steps
 
 `src/first-steps.js`, `src/first-steps.css`. Whoever is new is told one thing at a time, in `#steps`, where the hint for E stands and above it while there is one: walk, look around, run, the bike
@@ -85,6 +131,16 @@ the view from above, the progress, somebody who speaks) and while nobody has mov
 - The switch "First steps" in the settings ends them for good; turned on again, they begin anew.
 - Something to do near is looked up, not listed: somebody with an errand, a goal of today with a place, else a place without a stamp, each only while it is open (`nearThing`).
 - A new start in `PLACES` (`src/menu.js`) needs a line in `SPOT` of `src/start-bikes.js`: where its bike stands. The test walks there, gets on and rides away.
+
+## The walks
+
+`src/walks/`. In the view from above the button "Walks" opens a list; a walk there shows its whole line on the ground and its places with numbers, and begins with "Start" or, from further away, "Go there and start". Down in the street the yellow line of "Show the way" leads from one place to the next, top left stands which one is next and how far it is, and at each place one hears a sentence (`#say`, without a voice).
+
+- No clock, nothing to win, nothing to miss. One may go another way, stop, sit down, come back tomorrow: the walk is kept in the browser (`busimulator.walk`: which one, how far). "End the walk" stands in the view from above.
+- Before a red light and before a train the arrow goes and the words are "The light is red. No hurry." The ways cross roads at crossings only.
+- An errand comes first, and so does "Show the way" to somewhere else; in rooms, in a car, in a trolley and in the air the walk waits. While somebody is speaking the sentence waits too. During a walk the first steps do not show "something to do near".
+- One more walk, or place: `src/walks/all.js`. Stand there in the game first. A sentence is at most 125 letters, true at any hour and in every season for what one sees there, and says nothing of real names, of shut doors or of being quick. `node tools/test_walks.mjs` says what is wrong with it and walks there.
+- A way (`findWay`) ends where one can really step onto the map's walks, on the same storey: not through a railing, not down from a bridge. It takes no short cut over lanes on a bridge (`raisedRoad`), and where two walks of the map lie side by side it does not go to and fro (`unbend`).
 
 ## Pictures
 

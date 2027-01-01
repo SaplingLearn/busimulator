@@ -102,7 +102,7 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   const station = [];
   ctx.transit?.group?.traverse((o) => {
     if (!o.isBatchedMesh || !o.chunks || /train|wire|lamp/i.test(o.name)) return;
-    const g = o.geometry, pos = g.attributes.position.array, idx = g.index?.array ?? null;
+    const g = o.geometry, pos = g.attributes.position.array, idx = g.index?.array ?? null; if (!pos) return; // (only where the baked walls did not come, and the corners are on the graphics card alone: src/stow.js)
     for (let i = 0; i < o.chunks.count; i++) {
       if (o.chunks.near[i] > 0 || /wire|pole|lamp/.test(o.chunks.kind[i])) continue;
       const r = o.getGeometryRangeAt(i);

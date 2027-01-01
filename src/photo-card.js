@@ -42,7 +42,7 @@ export function cardFacts({ x, y = 0, z, inside = '', hours = 0, places = [], fo
 }
 
 /** The credits in lines no wider than that: between two sources where it can, else between two words. */
-function broken(text, width, wide) {
+export function broken(text, width, wide) {
   const lines = []; let line = '';
   for (const part of text.split(' · ')) {
     const more = line ? `${line} · ${part}` : part;
