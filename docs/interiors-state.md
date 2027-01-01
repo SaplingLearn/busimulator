@@ -51,9 +51,12 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
 That is every one of the first 332 buildings. The scores of the houses and the chapel (265) were given by the builder, mostly from the
 automatic test; 27 of the 264 houses were looked at in pictures then, and 34 on 2026-12-26 inside today's game.
 
-## Left: the other 120 buildings
-The schools, halls, science, sport, Kenmore and landmark buildings. No inside has been started. Build an inside only after its outside is
-finished: doors, windows and storeys come from the outside by themselves.
+- The first three of the large ones (2027-01-01): the domed auditorium (`auditorium.py`), the classroom building at Kenmore (`kenmore_class.py`), the
+  Tudor house on Bay State Road (`castle.py`). Known and estimated: `refs/survey/auditorium-inside.md`, `kenmore-classrooms-inside.md`, `castle-inside.md`.
+
+## Left: the other large buildings
+Which ones, in groups, and the order proposed: `docs/plan-interiors-large.md` (124 without an inside, 27 of them outside the player's border). Build an
+inside only after its outside is finished: doors, windows and storeys come from the outside by themselves. Then look whether the door can be reached.
 
 ## The way in (2026-12-26)
 The outsides were redrawn after the 265 insides had been built: 72 of them no longer fitted. Now the way in follows the drawn door by
