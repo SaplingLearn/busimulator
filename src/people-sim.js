@@ -156,6 +156,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   // ---- cyclist state ----------------------------------------------------------------------
   const bAlive = new Uint8Array(NB), bw = new Int32Array(NB).fill(-1), bs = new Float32Array(NB), bv = new Float32Array(NB), bPref = new Float32Array(NB);
   const bx = new Float32Array(NB), bz = new Float32Array(NB), bh = new Float32Array(NB), bLat = new Float32Array(NB), bObey = new Uint8Array(NB);
+  const bNose = new Float32Array(NB), bBack = new Float32Array(NB); // s it has stood before the nose of a car that stands; then: s it still keeps back, and lets it by
   const bvx = new Float32Array(NB), bvz = new Float32Array(NB), bFresh = new Uint8Array(NB), bLook = new Uint16Array(NB);
   const bikes = net.bikeways;
   // where no bikeway leads on a rider takes the car lane (b.exits), near its right edge, until one begins again (b.enter)
@@ -1492,18 +1493,19 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       stepRoute(i, dt);
       return;
     }
-    if (classes && (frame + i) % 30 === 0 && waited[i] > 2 && speed[i] < 0.1 && places.kerbClear(x[i], z[i]) < 0) offRoad(i);
+    // (still: how long he has not got on. So long he keeps to the place he has chosen, and turns a shoulder between the others: slim())
+    if ((frame + i) % 30 === 0 && waited[i] > 2 && speed[i] < 0.1 && (still[i] < 0.1 || still[i] > 6 || waited[i] < 3) && places.kerbClear(x[i], z[i]) < 0) offRoad(i);
     // drift into the waiting place, then stand
     const dx = tx[i] - x[i], dz = tz[i] - z[i], d = hyp(dx, dz);
     if (d > 0.1) {
       const v = Math.min(1.1, d * 1.5);
-      const w = findWay(i, dx / d, dz / d, v, d, false), x0 = x[i], z0 = z[i];
+      const w = findWay(i, dx / d, dz / d, v, d, false), x0 = x[i], z0 = z[i], held = still[i];
       integrate(i, dt, w.x * w.v + w.sepX * 0.5, w.z * w.v + w.sepZ * 0.5, 4);
       // (the others who wait do not push him off the kerb; who stands in the road goes on to his place off it)
       const c0 = places.kerbClear(x0, z0), c1 = places.kerbClear(x[i], z[i]);
       if (c1 < 0.15 && c1 < c0 && (c0 >= 0.15 || places.kerbClear(tx[i], tz[i]) < 0.15)) { x[i] = x0; z[i] = z0; vx[i] = vz[i] = speed[i] = 0; }
-      if (speed[i] < 0.1) still[i] += dt;
-      if (still[i] > 0.8 && places.railSlack(x[i], z[i]) >= 0) { tx[i] = x[i]; tz[i] = z[i]; } // no getting closer: here, then (but not on the tracks)
+      if (speed[i] < 0.1) still[i] = (c0 < 0 ? held : 0) + dt; // (integrate() begins again for all who wait)
+      if (still[i] > 0.8 && places.railSlack(x[i], z[i]) >= 0 && places.kerbClear(x[i], z[i]) >= 0) { tx[i] = x[i]; tz[i] = z[i]; } // no getting closer: here, then (but not on the tracks, nor in the road)
       pose[i] = POSE.walk;
     } else { vx[i] = vz[i] = speed[i] = 0; turnTo(i, dt, tYaw[i]); pose[i] = idlePose[i]; still[i] = 0; }
   }
@@ -1512,12 +1514,12 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   /** Where many come at once, somebody finds no room on the island and waits in the lane: then a car waits for him, he for the car,
    *  and everybody for both. So he goes where there is room, a little further along. */
   function offRoad(i) {
-    const turn = rng() * TAU;
+    const turn = rng() * TAU; still[i] = 0;
     for (let r = 0.6; r <= 4.3; r += 0.6) for (let q = 0; q < 12; q++) {
       const px = x[i] + Math.cos(turn + q * Math.PI / 6) * r, pz = z[i] + Math.sin(turn + q * Math.PI / 6) * r;
       if (!standable(i, px, pz) || trackAt(px, pz) < OFF_TRACK) continue;
       let room = true; for (let j = 0; j < used && room; j++) if (j !== i && state[j] && hyp(x[j] - px, z[j] - pz) < 0.65) room = false;
-      if (room) { tx[i] = px; tz[i] = pz; still[i] = 0; return; }
+      if (room) { tx[i] = px; tz[i] = pz; return; }
     }
   }
   function stepFollow(i, dt) {
@@ -1778,7 +1780,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       net.sampleLane(bw0, s, bq);
       if (OB && nearVehicle(bq.x, bq.z, 2.5)) continue;
       if (nearRider(bq.x, bq.z, 4)) continue; // nor on another rider
-      bAlive[i] = 1; bDown[i] = 0; if (i >= usedB) usedB = i + 1;
+      bAlive[i] = 1; bDown[i] = 0; bNose[i] = bBack[i] = 0; if (i >= usedB) usedB = i + 1;
       bw[i] = b; bl[i] = bNext[i] = -1; bFree[i] = 0; bs[i] = s; bPref[i] = pace(i, 4 + rng() * 3); bv[i] = bPref[i];
       bLat[i] = bw0.kind === 'lane' ? 0.25 : bw0.kind === 'path' ? 0.5 : 0;
       bObey[i] = rng() < 0.88 ? 1 : 0; bFresh[i] = 1; bLook[i] = (rng() * 65535) | 0;
@@ -1962,6 +1964,15 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     }
     return false;
   }
+  const KEEPS = 14; // s
+  /** Nobody right behind bike i, which looks along (fx, fz). */
+  function roomBehind(i, fx, fz) {
+    const near = (px, pz, r) => { const dx = px - bx[i], dz = pz - bz[i], back = -dx * fx - dz * fz; return back > 0 && back < r && Math.abs(dx * fz - dz * fx) < 0.7; };
+    for (let j = 0; j < usedB; j++) if (j !== i && bAlive[j] && near(bx[j], bz[j], 2.4)) return false;
+    for (let j = 0; j < used; j++) if (state[j] && near(x[j], z[j], 1.5)) return false;
+    if (OB) for (let q = 0; q < nV; q++) if (insideBox(vList[q], bx[i] - fx * 1.4, bz[i] - fz * 1.4, 0.3)) return false;
+    return !(player >= 0 && OB && near(OB.x[player], OB.z[player], 1.6));
+  }
   function stepBikes(dt) {
     for (let i = 0; i < usedB; i++) {
       if (!bAlive[i]) continue;
@@ -2017,6 +2028,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         }
       }
       // vehicles and other bikes ahead
+      let nose = false;
       if (OB) {
         for (let q = 0; q < nV; q++) {
           const k = vList[q];
@@ -2024,7 +2036,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
           if (ddx * ddx + ddz * ddz > (OB.r[k] + 9) ** 2) continue;
           if (OB.kind[k] === K.bike) continue; // bikes: below, from this frame
           for (let a = 1.2; a <= 6; a += 1.6) {
-            if (insideBox(k, bx[i] + fwdX * a, bz[i] + fwdZ * a, bl[i] >= 0 ? 0.25 : 0.35)) { vT = Math.min(vT, Math.max(0, a - 1.4) * 0.8); break; }
+            if (insideBox(k, bx[i] + fwdX * a, bz[i] + fwdZ * a, bl[i] >= 0 ? 0.25 : 0.35)) { vT = Math.min(vT, Math.max(0, a - 1.4) * 0.8); if (a < 1.4 && Math.abs(OB.vx[k]) + Math.abs(OB.vz[k]) < 0.1) nose = true; break; }
           }
           // a vehicle about to cross the path ahead (across a junction): where will it be when we
           // get there? Give way if that is about where we will be.
@@ -2051,6 +2063,9 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         const along = bv[j] * Math.cos(bh[j] - bh[i]); if (ahead > 6 && along < 0.7 * bv[j]) continue; // (far off, and it crosses)
         vT = Math.min(vT, ahead > 2.2 ? Math.sqrt(Math.max(0, along) ** 2 + 2 * 2 * (ahead - 2.2)) : Math.max(0, along - 0.6)); // it can stop a wheel's breadth behind that one
       }
+      // a car on its way across stands with its nose in his line: it waits for him, he for it. He rolls back half a step or two, and lets it by
+      if (bBack[i] > 0) { bBack[i] -= dt; vT = 0; if (bBack[i] > KEEPS - 4 && bv[i] < 0.05 && bs[i] > 0.5 && roomBehind(i, fwdX, fwdZ)) bs[i] -= 0.5 * dt; }
+      else if ((bNose[i] = nose && bv[i] < 0.05 && bl[i] < 0 && !bFree[i] ? bNose[i] + dt : 0) > 5) { bNose[i] = 0; bBack[i] = KEEPS; }
       vT = Math.max(0, vT);
       // a hard stop when something is right in the way (a car nosing out of a side street)
       const acc = vT > bv[i] ? 1.4 : vT < bv[i] * 0.4 ? 7 : 3.5;
