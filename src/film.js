@@ -14,6 +14,7 @@
 // THE CREDITS STAND ON EVERY PICTURE, the same words as on every photo: CREDITS of src/photo-card.js. There is no switch for them.
 import './film.css';
 import { FILM, SHOTS, layShot, roomy, spotShot } from './film-path.js';
+import { cloudUniforms } from './clouds.js';
 import { YUV, mp4, toYuv } from './film-mp4.js';
 import { clockText, createHere, readSpot, sayOver } from './here.js';
 import { lensWay } from './lens-way.js';
@@ -26,6 +27,7 @@ const LOOK = { width: 540, height: 960 };       // while one chooses
 const WARM = { most: 25, pictures: 45, ms: 100, large: 3 }; // s that the finest parts of walls and streets may take to come; pictures before the first one, so far apart, the last ones in the clip's size: rain, wet ground and people are where they belong
 const SECONDS = 1_700_000_000;                  // what the clock counts from: the same wind, signals and trams in every clip of a shot
 const RATE = 14e6, KEY_EVERY = 2;               // bits a second; s between whole pictures
+const SKIES = 12;                               // pictures from one whole sky to the next
 const BEHIND = 4;                               // pictures the encoder may be behind
 const END = 1.7;                                // s at the end with the name and the address
 const TREES = 2e6;                              // triangles a picture may have: nobody waits for it, so nothing is drawn less far to save time
@@ -53,15 +55,32 @@ export function hold(win = window, clock = performance) {
   };
 }
 
+/**
+ * A day in ten seconds: the game takes seven seconds for one sky (src/clouds.js), and here the hour is another one in every picture. So a whole new sky comes every
+ * SKIES pictures and the one before it changes over to it evenly until the next one. mix: x says how much of the second of the two is seen.
+ */
+export function lapse(clouds, mix, on) {
+  const usual = clouds.update; let n = 0, k = 1, side = -1, sun = null, at = 0;
+  clouds.update = (renderer, now, hours, seconds, level) => {
+    if (!on()) { n = 0; k = 1; side = -1; usual(renderer, now, hours, seconds, level); return; }
+    if (n++ % SKIES) usual(renderer, sun, at, seconds, level); // (nothing new: they only drift)
+    else {
+      sun = now.clone(); at = hours; if (n === 1 && clouds.busy) usual(renderer, sun, at, seconds, level, true); // (one that was begun before)
+      usual(renderer, sun, at, seconds, level, true); if (side !== mix.x) { k = side < 0 ? 1 : 0; side = mix.x; }
+    }
+    k = Math.min(1, k + 1 / SKIES); mix.x = side ? k : 1 - k;
+  };
+}
+
 /** The words of every picture, and those of the last ones, each on a sheet of its own that is only laid over it. */
 export function sheets(width, height, make = () => document.createElement('canvas')) {
   const k = width / 1080, sheet = () => { const c = make(); c.width = width; c.height = height; const g = c.getContext('2d'); g.scale(k, k); return [c, g]; };
-  /** Soft and dark behind the words; its edge is nowhere to be seen. */
-  const shade = (g, x, y, w, h, much) => { g.save(); g.shadowColor = `rgba(${INK.dark}, ${much})`; g.shadowBlur = 46 * k; g.shadowOffsetX = 4000 * k; g.fillStyle = '#000'; for (let i = 0; i < 2; i++) g.fillRect(x - 4000, y, w, h); g.restore(); };
+  /** Soft and dark behind the words, enough for them before a white sky (5 to 1 and more); its edge is nowhere to be seen. */
+  const shade = (g, x, y, w, h, much) => { g.save(); g.shadowColor = `rgba(${INK.dark}, ${much})`; g.shadowBlur = 70 * k; g.shadowOffsetX = 4000 * k; g.fillStyle = '#000'; g.fillRect(x - 4000, y, w, h); g.restore(); g.shadowColor = `rgba(${INK.dark}, .8)`; g.shadowBlur = 6 * k; };
   const [every, a] = sheet(), lines = broken(CREDITS, 1080 - 2 * INK.left, (t) => measureOn(a)(t, INK.size, 500)), wide = Math.max(...lines.map((t) => measureOn(a)(t, INK.size, 500)));
-  shade(a, INK.left - 6, INK.top - INK.size, wide + 12, lines.length * INK.line, 0.62);
+  shade(a, INK.left - 14, INK.top - INK.size - 12, wide + 28, lines.length * INK.line + 22, 0.7);
   a.font = `500 ${INK.size}px ${INK.font}`; a.fillStyle = 'rgba(255, 255, 255, .95)'; lines.forEach((t, i) => a.fillText(t, INK.left, INK.top + i * INK.line));
-  const [end, b] = sheet(), site = SITE.replace(/^https?:\/\//, ''); shade(b, INK.left, INK.name - 60, Math.max(measureOn(b)(TITLE, 84, 700), measureOn(b)(site, 40, 500)), 130, 0.6);
+  const [end, b] = sheet(), site = SITE.replace(/^https?:\/\//, ''); shade(b, INK.left, INK.name - 60, Math.max(measureOn(b)(TITLE, 84, 700), measureOn(b)(site, 40, 500)), 130, 0.62);
   b.fillStyle = '#fff'; b.font = `700 84px ${INK.font}`; b.fillText(TITLE, INK.left - 4, INK.name); b.font = `500 40px ${INK.font}`; b.fillText(site, INK.left, INK.name + 58);
   return { every, end, lines };
 }
@@ -102,7 +121,7 @@ export function createFilm({ ctx, systems, buildings, size }) {
   const { params, clock, camera, player, renderer, canvas, weather } = ctx, q = {}, fps = Number(params.get('rate')) === 60 ? 60 : FILM.fps, number = (k) => (params.has(k) ? Number(params.get(k)) : NaN);
   const width = Math.max(180, Math.min(FILM.width, (number('width') || FILM.width) & ~1)), height = Math.round((width * FILM.height) / FILM.width) & ~1, groundAt = (x, z, from) => player.groundAt?.(x, z, from) ?? 0;
   const shots = { ...SHOTS }, season = seasonNow(params);
-  let id = '', shot = null, way = null, phase = 'look', u = 0, began = 0, want = false, taken = false, stopped = false, file = null, url = '', note = '', before = 0, time = null, sharp = false; // sharp: in the clip's size, a whole sky for every picture
+  let id = '', shot = null, way = null, phase = 'look', u = 0, began = 0, want = false, taken = false, stopped = false, file = null, url = '', note = '', before = 0, time = null, sharp = false; // sharp: in the clip's size, its skies in time
   const paper = el('canvas'); paper.width = width; paper.height = height; const ink = paper.getContext('2d', { alpha: false, willReadFrequently: true }); let words = null;
 
   // ---- what is in the picture, and what is not ---------------------------------------------------------------------------------------
@@ -110,7 +129,7 @@ export function createFilm({ ctx, systems, buildings, size }) {
   player.object.visible = false; // the player walks along under the lens all the same: people make room for them, and the rooms behind the windows near by are the true ones
   ctx.scene.getObjectByName('roof-sign')?.removeFromParent(); // the sign over Kenmore: in no clip until the owner has said that it may (none of SHOTS has it in view; this is for ?film=spot)
   systems.forest?.setQuality(ctx.preset, TREES); ctx.dayNight.setShadowEvery(1); ctx.dayNight.setShadowStill(false);
-  { const C = ctx.dayNight.clouds, usual = C.update; C.update = (r, sun, hours, seconds, level) => usual(r, sun, hours, seconds, level, sharp); } // a day in ten seconds: a whole sky for every picture, where the game takes seven seconds for one
+  lapse(ctx.dayNight.clouds, cloudUniforms.cloudMix.value, () => sharp);
 
   function choose(name) {
     if (phase === 'draw' || phase === 'warm') return; again(); id = shots[name] ? name : Object.keys(shots)[0]; shot = shots[id];

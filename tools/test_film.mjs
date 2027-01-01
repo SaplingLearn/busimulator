@@ -49,12 +49,18 @@ if (ff) {
 }
 
 // ---- the page's clocks, and the words of the credits ------------------------------------------------------------------------------------
-const { createWriter, hold, sheets } = await import('../src/film.js'), { CREDITS, TITLE } = await import('../src/photo-card.js');
+const { createWriter, hold, lapse, sheets } = await import('../src/film.js'), { CREDITS, TITLE } = await import('../src/photo-card.js');
 {
   let native = [], now = 1000; const win = { requestAnimationFrame: (f) => native.push(f) }, clock = { now: () => now }, seen = [], tick = (t) => { win.requestAnimationFrame(tick); seen.push(t, clock.now()); }; win.requestAnimationFrame(tick);
   const h = hold(win, clock), there = h.caught(); now = 1016; native.shift()(1016); await there; seen.length = 0; now = 5000; const from = clock.now(); for (let i = 0; i < 300; i++) h.step(1000 / 30);
   check(native.length === 0 && seen.length === 600 && seen.every((t, i) => Math.abs(t - from - ((i >> 1) + 1) * (1000 / 30)) < 1e-6), 'a thirtieth of a second for the loop with every picture, however long it takes');
   h.let(); const last = seen.at(-1); now = 5016; native.shift()(5016); check(seen.at(-1) >= last && seen.at(-2) >= last && native.length === 1 && clock.now() >= last, 'afterwards the clocks go again, and never back'); check((await createWriter({ width: 1080, height: 1920, fps: 30 })) === null, 'no encoder: said, not thrown');
+}
+{ // a sky like src/clouds.js: a new one on the other side as soon as the hour is another one
+  let side = 0, last = -1, whole = 0, sharp = false; const mix = { x: 0, y: 1 }, clouds = { busy: false, update(r, sun, hours, seconds, level, still) { if (still && hours !== last) { last = hours; side = 1 - side; whole++; } mix.x = side; } }, sun = { clone: () => sun }, seen = [];
+  lapse(clouds, mix, () => sharp); clouds.update(null, sun, 15, 0, 1); check(whole === 0, 'the small picture has the sky of the game'); sharp = true; for (let i = 0; i < 3; i++) clouds.update(null, sun, 15, 0, 1);
+  const first = mix.x === side; let worst = 0, was = mix.x; for (let i = 0; i < 300; i++) { clouds.update(null, sun, 15.5 + i / 60, 0, 1); worst = Math.max(worst, Math.abs(mix.x - was)); was = mix.x; seen.push(mix.x); }
+  check(first && whole >= 24 && whole <= 30 && worst < 0.1 && Math.max(...seen) === 1 && Math.min(...seen) < 1e-9, 'in a clip one sky goes over into the next evenly', `${whole} skies for 300 pictures`);
 }
 {
   const drawn = [], make = () => { const own = []; drawn.push(own); let size = 16; return { getContext: () => ({ scale() {}, save() {}, restore() {}, fillRect() {}, set font(f) { size = Number(/ (\d+)px/.exec(f)[1]); }, measureText: (t) => ({ width: t.length * size * 0.55 }), fillText(t, x, y) { own.push({ t, x, y, size, right: x + t.length * size * 0.55 }); } }) }; };

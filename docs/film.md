@@ -13,9 +13,9 @@ picture. It is found by its address only (it is not in the menu): it is a tool f
 | `rate=60`, `seconds=5`, `width=540` | more pictures a second, a shorter clip (30 at most), a smaller one for a trial |
 | `quality=high` | where the graphics card has too little memory for the usual `ultra` (phones begin with `medium`) |
 
-One chooses the shot, sees it in a small picture (its clouds come later than in the clip), and presses "Draw the clip". On a computer with a
-graphics card of its own a clip should take about a minute; it may take ten times as long and is just as smooth. The page may
-not be closed meanwhile. Then it plays there, and "Save" and (where the browser can share files) "Share" stand beside it. Sound is added in the app.
+One chooses the shot, sees it in a small picture (its clouds come later than in the clip), and presses "Draw the clip". How long that takes
+depends on the graphics card; the page says how much is left, and a slow computer's clip is just as smooth. The page may not be closed
+meanwhile. Then the clip plays there, with "Save" and (where the browser can share files) "Share" beside it. Sound is added in the app.
 
 ## How it works
 
@@ -24,6 +24,7 @@ not be closed meanwhile. Then it plays there, and "Save" and (where the browser 
   Afterwards they go on from where the film came to, never back.
 - Before the first picture the finest walls and streets come in, and 45 pictures pass so that rain, wet ground and people are where they belong.
   The clock's seconds are the same in every clip of a shot (`SECONDS`), so its trams, signals and wind are too.
+- The hours of a day pass in ten seconds, faster than the game makes clouds: a whole new sky comes every 12 pictures, and the one before goes over into it (`lapse()`).
 - Each picture is copied in the task that drew it, gets the credits (`CREDITS` of `src/photo-card.js`, on every picture, no switch), and goes to the browser's own
   encoder (WebCodecs). `src/film-mp4.js` writes the file. H.264 first; VP9 only where there is no H.264, and the page says so: some apps do not take it.
   Nothing leaves the computer.

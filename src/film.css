@@ -21,6 +21,6 @@ body.film #view, #film video { position: fixed; inset: 3vh var(--ui-em) calc(var
 @media (max-aspect-ratio: 1/1), (max-width: 760px) {
   body.film #view, #film video { inset: var(--ui-em) 0 auto 0; width: 100vw; height: 46vh; }
   #film .words { top: calc(46vh + var(--ui-em) * 1.8); max-height: calc(54vh - var(--ui-em) * 4.2); } #film h2 { font-size: 1.7em; margin-bottom: .5em; }
-  #film .shots { display: flex; flex-wrap: wrap; } #film .shots span { margin-left: 0; } #film .shots label:first-of-type { margin-left: -.75em; } #film .seasons { margin-top: .8em; } #film .do { margin-top: 1em; }
+  #film .shots { display: flex; flex-wrap: wrap; margin: 0 -.75em; } #film .shots legend { padding-left: .75em; } #film .shots span { margin-left: 0; } #film .seasons { margin-top: .8em; } #film .do { margin-top: 1em; }
   #film .note { margin-top: .4em; } #film :is(.shots span, .seasons button) { min-height: 44px; display: inline-flex; align-items: center; padding: 0 .75em; }
 }
