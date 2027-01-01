@@ -67,7 +67,7 @@ export function createLightThings(ctx, { items, solidOf, shapeOf, material }) {
   // ---- who joins, who goes home -------------------------------------------------------------------------------------------------------------
   /** Thing `it` is loose from now on. Its place in the list, -1: there is no room. */
   function take(it) {
-    let i = at.indexOf(null); if (i < 0) { for (let k = 0; k < at.length && i < 0; k++) if (!T.awake[k] && unseen(k)) { home(k); i = k; } if (i < 0) return -1; }
+    let i = at.indexOf(null); if (i < 0) { for (let k = 0; k < at.length && i < 0; k++) if (!T.awake[k] && unseen(k) && free(k)) { home(k); i = k; } if (i < 0) return -1; }
     const shape = shapeOf(it), solid = solidOf(it); if (!shape || !solid) return -1; const off = solid[3] ?? 0, x = it.x + off * Math.sin(it.h), z = it.z + off * Math.cos(it.h), y = it.y ?? 0, walls = [];
     for (const s of col.solids) if (s.kind === 'street-furniture' && s.name === it.t && s.maxX > x - 1.2 && s.minX < x + 1.2 && s.maxZ > z - 1.2 && s.minZ < z + 1.2) { const r = s.rings[0], mx = (r[0] + r[2]) / 2 - x, mz = (r[1] + r[3]) / 2 - z, u = Math.abs(mx * Math.cos(it.h) - mz * Math.sin(it.h)), w = Math.abs(mx * Math.sin(it.h) + mz * Math.cos(it.h)); if (u < solid[0] + 0.01 && w < solid[1] + 0.01 && (u < 0.01 || w < 0.01)) walls.push(s); }
     at[i] = { it, shape, solid, off, x, z, y, walls, tops: walls.map((s) => s.top), from: 0 }; for (const s of walls) s.top = s.base - 1000; T.put(i, x, y, z, it.h, solid[0], solid[2] / 2, solid[1], HEFT[it.t](it.v)); n++; build(); fold(); return i;
@@ -75,6 +75,13 @@ export function createLightThings(ctx, { items, solidOf, shapeOf, material }) {
   function home(i) { const a = at[i]; a.walls.forEach((s, k) => { s.top = a.tops[k]; }); at[i] = null; T.awake[i] = 0; n--; build(); fold(); }
   const far = (x, z) => Math.hypot(x - ctx.focus.x, z - ctx.focus.z), hidden = (x, y, z) => !(ctx.culling?.sphereVisible?.(x, y + 0.5, z, 1.5) ?? true);
   function unseen(i) { const a = at[i], d = Math.min(far(a.x, a.z), far(T.x[i], T.z[i])); return d > LIGHT.lost || (d > LIGHT.home && hidden(a.x, a.y, a.z) && hidden(T.x[i], T.y[i] - 0.5, T.z[i])); }
+
+  /** May it stand in its place again? Not while a car has come to rest there, or somebody is just passing. */
+  function free(i) {
+    const { x, z, y, solid, it } = at[i], o = ctx.obstacles, r = Math.max(solid[0], solid[1]); if (api.taken?.(x, z, it.h, solid[1], solid[0])) return false;
+    if (o) for (let k = 0; k < o.count; k++) { const R = o.r[k] + r; if (o.kind[k] === KIND.other || (o.x[k] - x) ** 2 + (o.z[k] - z) ** 2 > R * R || Math.abs(o.y[k] - y) > STOREY) continue; if (!o.box[k] || meetRound(o.x[k], o.z[k], o.heading[k], o.hl[k], o.hw[k], x, z, r, M) > 0) return false; }
+    return true;
+  }
 
   // ---- blows --------------------------------------------------------------------------------------------------------------------------------------
   /** Body i of B (src/impact.js) has run into a wall called `name` where c says: a light thing? Then both take what is theirs. The speed they met at; 0: it is none. */
@@ -103,7 +110,7 @@ export function createLightThings(ctx, { items, solidOf, shapeOf, material }) {
   const near = new Int32Array(24), squeezed = new Uint8Array(LIGHT.most), spared = new Float64Array(LIGHT.most); let nn = 0;
 
   const api = {
-    mesh, give, T, at, get n() { return n; }, take, home, is: (name) => !!HEFT[name],
+    mesh, give, T, at, /** src/driving.js: does a car that is not where it was parked stand in this box? */ taken: null, get n() { return n; }, take, home, is: (name) => !!HEFT[name],
     update(dt) {
       if (!n) return; dt = Math.min(dt, 0.1); const steps = Math.max(1, Math.ceil(dt / TUMBLE.step - 1e-6)), t = dt / steps;
       for (let i = 0; i < at.length; i++) {
@@ -115,7 +122,7 @@ export function createLightThings(ctx, { items, solidOf, shapeOf, material }) {
         }
         if (T.awake[i] || T.x[i] !== x0 || T.z[i] !== z0) write(i); if (loud > 2.2) cue('bump', T.x[i], T.z[i], loud * 0.3, 'other');
       }
-      if ((left += dt) > 1) { left = 0; for (let i = 0; i < at.length; i++) if (at[i] && !T.awake[i] && unseen(i)) home(i); }
+      if ((left += dt) > 1) { left = 0; for (let i = 0; i < at.length; i++) if (at[i] && !T.awake[i] && unseen(i) && free(i)) home(i); }
     },
   };
   function circles(ax, az, ar, x, z, r) { const dx = x - ax, dz = z - az, d = Math.sqrt(dx * dx + dz * dz); if (d >= ar + r || d < 1e-6) return 0; M.nx = -dx / d; M.nz = -dz / d; M.px = ax + (dx / d) * ar; M.pz = az + (dz / d) * ar; return ar + r - d; }

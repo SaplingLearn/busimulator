@@ -272,14 +272,15 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
     }
   }
 
-  /** A car that slides because his has run into it (src/loose.js): whoever it comes to goes over, or staggers. */
+  /** A car that slides because his has run into it (src/loose.js), or his own, sideways: whoever it comes to goes over, or staggers. How many. */
   function swept(x, y, z, h, hl, hw, vx, vz, dt) {
-    const a = hyp(vx, vz), s = Math.sin(h), c = Math.cos(h); gather(x, z, hl + 1.5 + a * dt);
+    const a = hyp(vx, vz), s = Math.sin(h), c = Math.cos(h); let many = 0; gather(x, z, hl + 1.5 + a * dt);
     for (let n = 0; n < near.n; n++) {
       const dx = near.x[n] - x - vx * dt, dz = near.z[n] - z - vz * dt, i = near.i[n]; if (Math.abs(dx * s + dz * c) > hl + 0.25 || Math.abs(dx * c - dz * s) > hw + 0.25 || Math.abs(near.y[n] - y) > 1.5 || quiet[i] > T[NOW]) continue;
       const falls = a >= HIT.car, d = hyp(dx, dz) || 1, w = Math.min(a, 12) * 0.68; if (!falls && i >= N && i < N + NB) continue; if (falls) set(vx / a * (1 + w) + dx / d, vz / a * (1 + w) + dz / d, Math.min(4, 1.2 + a * 0.2), 0, 0, 0, 1, (random() - 0.5) * 4); else set(vx / a * 0.8 + dx / d * 0.5, vz / a * 0.8 + dz / d * 0.5);
-      if (!knock(street, i, !falls)) continue; quiet[i] = T[NOW] + 0.9; if (falls) felled(i, near.x[n], near.z[n], y, clamp(a / 12, 0.4, 1));
+      if (!knock(street, i, !falls)) continue; quiet[i] = T[NOW] + 0.9; many++; if (falls) felled(i, near.x[n], near.z[n], y, clamp(a / 12, 0.4, 1));
     }
+    return many;
   }
 
   const inRoom = { n: 0, i: new Int16Array(112), x: new Float64Array(112), y: new Float64Array(112), z: new Float64Array(112), vx: new Float64Array(112), vz: new Float64Array(112) };

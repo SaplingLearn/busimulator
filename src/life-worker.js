@@ -4,7 +4,7 @@
 //   in   { start: { base, baked, seed, busSpacing, warmSeconds, trees, walls } }   first
 //        { walls, kind }        walls that systems add later (src/collision.js addWalls)
 //        { parked }             the parked cars; the ways and walls of the ground are complete: build the rest
-//        { moved }              { k, x, z, h, y }: the player has taken or left a parked car (src/driving.js)
+//        { moved }              { k, x, z, h, y, home }: the player has taken or left a parked car (src/driving.js)
 //        { struck }             [slot, serial, x, z, heading, what]: he has run into that vehicle of the traffic (src/loose.js)
 //        { posts }              trunks, lamp posts and the like that people walk round
 //        { fell }               [slot, look, x, z, heading, seconds]: the player has knocked somebody over (src/falls.js)

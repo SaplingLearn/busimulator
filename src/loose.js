@@ -33,9 +33,9 @@ export const LOOSE = {
   rails: 0.9,               // times half its width: no nearer to the rails
   ledge: 0.26, kerb: 0.06,  // m: what no wheel goes up or down; what costs it speed
   slow: 1.2, along: 1.9, across: 3.6, // m/s: whoever leans on a parked car slower than that shoves it aside, as held as this, m/s^2 (else IMPACT.locked: he would stand before it with the engine roaring)
-  turn: 1.7, lock: 0.6, patience: 20, // turning back into the lane: m/s, rad, s
+  turn: 1.7, lock: 0.6, // turning back into the lane: m/s, rad
   hide: 15, near: 12,       // s since he hit it, and m from him: if it still stands there then and he looks elsewhere, it is taken away
-  glide: 32, give: 0.15,    // s since he hit it: if it still stands there then, it goes straight back into its lane, past posts and bumpers if it must: so many m deeper with each s. Only he and people stop it
+  glide: 18, give: 0.15,    // s since he hit it: if it still stands there then, it goes straight back into its lane, past posts and bumpers if it must: so many m deeper with each s. Only he and people stop it
   walk: 1.5, swing: 0.5,    // ... that fast: m/s, rad/s
 };
 const ME = 0, CAR = 1, RIDE = 2, SLIDES = 0, ASKS = 1, TURNS = 2, WAITS = 3;
@@ -59,8 +59,8 @@ export function createLoose(ctx, { D, mine, col, ground, places = null, homes })
     if (id > 0) {
       const k = id - 1; if (liveP[k]) return liveP[k] - 1; if (D.fixed(k) || Math.abs(park.x[k] - ob.x[o]) + Math.abs(park.z[k] - ob.z[o]) > 0.5) return -1;
       const i = B.put(park.x[k], park.z[k], park.h[k], park.hl[k], park.hw[k], weightOf(park.body[k])); if (i < 0) return -1;
-      if (!homes.has(k)) homes.set(k, { x: park.x[k], z: park.z[k], h: park.h[k], y: ob.y[o], slope: park.py[k], steer: park.steer[k] });
-      liveP[k] = i + 1; what[i] = CAR; ref[i] = k; y[i] = ob.y[o]; slope[i] = park.py[k]; fresh(i); return i;
+      if (!homes.has(k)) homes.set(k, { x: park.x[k], z: park.z[k], h: park.h[k], y: park.y[k], slope: park.py[k], steer: park.steer[k] });
+      liveP[k] = i + 1; what[i] = CAR; ref[i] = k; y[i] = park.y[k]; slope[i] = park.py[k]; fresh(i); return i;
     }
     const s = -id - 1, S = D.sim; if (liveT[s]) return liveT[s] - 1; if (ob.kind[o] !== KIND.car) return -1;
     const i = B.put(S.x[s], S.z[s], S.heading[s], S.len[s] / 2, S.wid[s] / 2, weightOf(D.bodyOf(s)), IMPACT.braked); if (i < 0) return -1;
@@ -115,7 +115,7 @@ export function createLoose(ctx, { D, mine, col, ground, places = null, homes })
     let j = c.j; if (j < 0 && c.o >= 0) j = take(c.o);
     if (j < 0 && c.o < 0) { const m = ctx.light?.give(B, i, c, col.boxOut.name, i === ME ? mine.y : y[i]) ?? 0; if (m > 0) { woke(i, m); return m; } } // (a bin: src/light-things.js)
     const met = B.hit(i, j, c, c.ux, c.uz), hard = B.last;
-    if (met > 0) { woke(i, met); if (j >= 0) woke(j, met); const J = hard * Math.max(B.im[i], j >= 0 ? B.im[j] : 0); if (i !== ME && j !== ME && J > loud) { loud = J; lx = c.px; lz = c.pz; } }
+    if (met > 0) { if (i === ME || j === ME) api.met = Math.max(api.met, met); woke(i, met); if (j >= 0) woke(j, met); const J = hard * Math.max(B.im[i], j >= 0 ? B.im[j] : 0); if (i !== ME && j !== ME && J > loud) { loud = J; lx = c.px; lz = c.pz; } }
     return met;
   }
   let loud = 0, lx = 0, lz = 0, heard = 9, last = 0;
@@ -146,7 +146,7 @@ export function createLoose(ctx, { D, mine, col, ground, places = null, homes })
   const reachOf = (i) => { const l = B.hl[i], w = B.hw[i]; return Math.sqrt(l * l + w * w); };
   /** The traffic that has driven into a loose one, or into him. */
   function begin(dt) {
-    api.hit = false; loud = 0; if (nn) { nn = 0; seen.fill(0); } if (!n && !active) return; const o = O(); for (let i = 1; i < B.n; i++) if (B.on[i]) round(i);
+    api.hit = false; api.met = loud = 0; if (nn) { nn = 0; seen.fill(0); } if (!n && !active) return; const o = O(); for (let i = 1; i < B.n; i++) if (B.on[i]) round(i);
     for (let k = 0; k < o.count; k++) {
       const kind = o.kind[k], v = Math.abs(o.vx[k]) + Math.abs(o.vz[k]); if (kind < KIND.car || kind > KIND.train || v < 0.4 || o.open[k] === DRIVEN || skip(k)) continue;
       for (let i = 0; i < B.n; i++) {
@@ -193,7 +193,7 @@ export function createLoose(ctx, { D, mine, col, ground, places = null, homes })
     if (age[i] > LOOSE.hide && unseen(i)) { D.struck(ref[i], who[i], B.x[i], B.z[i], B.h[i], STRUCK.leaves); drop(i); return; }
     if (age[i] > LOOSE.glide) { phase[i] = TURNS; glide(i, dt); return; }
     if (phase[i] === SLIDES) { phase[i] = TURNS; t[i] = 0; dir[i] = 1; went[i] = 0; turns[i] = 0; }
-    if (phase[i] === TURNS && t[i] < LOOSE.patience && turns[i] < 15) turnRound(i, dt); else phase[i] = WAITS;
+    if (phase[i] === TURNS && turns[i] < 15) turnRound(i, dt); else phase[i] = WAITS;
   }
   const unseen = (i) => { const p = ctx.player.position, far = (B.x[i] - p.x) ** 2 + (B.z[i] - p.z) ** 2; return far > LOOSE.near ** 2 && (far > 300 * 300 || !(ctx.culling?.sphereVisible?.(B.x[i], y[i] + 1, B.z[i], B.hl[i] + 1) ?? true)); };
   /** Straight to its place in the lane, turning as it goes; where he or somebody else stands in the way of that, first along the lane, past him. */
@@ -240,12 +240,15 @@ export function createLoose(ctx, { D, mine, col, ground, places = null, homes })
     }
   };
 
+  /** Does one of the traffic that he has hit stand in this box? (the parked ones are in park.left) */
+  function rideIn(x, z, h, hl, hw) { if (n) for (let i = 1; i < B.n; i++) if (B.on[i] && what[i] === RIDE && meet(x, z, h, hl, hw, B.x[i], B.z[i], B.h[i], B.hl[i], B.hw[i], E) > 0.05) return true; return false; }
+
   const api = {
-    B, ME, C, hit: false, get n() { return n; }, take, skip, deep, all, me, begin, sub, end, strike, knocked,
+    B, ME, C, hit: false, /** How fast he and another have met in this picture, m/s. */ met: 0, rideIn, get n() { return n; }, take, skip, deep, all, me, begin, sub, end, strike, knocked,
     has: (k) => liveP[k] > 0, rides: (s) => liveT[s] > 0,
     /** Car k is home again, or somebody has taken it. */ home(k) { knocked[k] = 0; if (liveP[k]) drop(liveP[k] - 1); },
     /** The fastest of them, m/s. */ get speed() { let v = 0; if (n) for (let i = 1; i < B.n; i++) if (B.on[i]) v = Math.max(v, Math.sqrt(B.vx[i] ** 2 + B.vz[i] ** 2) + Math.abs(B.w[i]) * B.hl[i]); return v; },
-    /** A whole picture, when he does not drive himself. */ frame(dt) { if (!n && !active) return; begin(dt); if (n) { const m = stepsFor(dt, api.speed), T = dt / m; for (let q = 0; q < m; q++) sub(T); end(dt); } },
+    /** A whole picture, when he does not drive himself. */ frame(dt) { api.met = 0; if (!n && !active) return; begin(dt); if (n) { const m = stepsFor(dt, api.speed), T = dt / m; for (let q = 0; q < m; q++) sub(T); end(dt); } },
     /** For tests: how it is getting on. */ state: (i) => ({ what: what[i], ref: ref[i], phase: phase[i], t: t[i], turns: turns[i], y: y[i], fit }),
     stats: () => `${n} loose`,
   };

@@ -539,7 +539,7 @@ export async function createTraffic(ctx) {
       life = null; started = false; sim = createTrafficSim({ net, signals, seed, tunables, prepared: lanes() }); mSerial.fill(-1);
       if (k >= 0) sim.setShare?.(k);
     }
-    env.own.fill(park, mine, sim, sim.held ? heightOf : null);
+    env.own.fill(park, mine, sim, sim.held ? heightOf : null, ctx.focus.x, ctx.focus.z);
     if (life) { life.update(); if (started) moved = Math.min(0.1, Math.max(0, secs - lastSeconds)); lastSeconds = secs; started = true; }
     else if (!started || carsJumped(Math.hypot(ctx.focus.x - lastFX, ctx.focus.z - lastFZ), secs - lastSeconds)) reset();
     else {
@@ -557,9 +557,9 @@ export async function createTraffic(ctx) {
     ms = frames < 10 ? el : ms * 0.97 + el * 0.03;
   }
 
-  /** Parked car k stands here now; slope: how far its nose is up, m per m. */
-  function place(k, x, z, h, y, slope, steer) {
-    const to = { k, x, z, h, y }; moveParked(park, to); life?.moved(to); roundX = NaN;
+  /** Parked car k stands here now; slope: how far its nose is up, m per m. home: where it was parked at first. */
+  function place(k, x, z, h, y, slope, steer, home = false) {
+    const to = { k, x, z, h, y, home }; moveParked(park, to); life?.moved(to); roundX = NaN;
     park.py[k] = slope; park.steer[k] = steer; lvP[k * 2] = -1;
     if (x !== GONE) { lampsAt(x, z); parkLamp.set(lampOut, k * 4); }
   }
