@@ -60,30 +60,32 @@ built and for bodies each by itself, so there is always a way back. What refuses
 - *A blow.* Each car is a box with a weight (`WEIGHT`, by the kinds of `src/car-pace.js`: 1250 kg to 13.5 t) and a moment of inertia from its size. Where two touch they get one
   blow along the way out, and one against the rubbing. Momentum is kept, energy never grows. Little comes back, the less the faster (`bounce`). So a hit beside the middle turns
   it, a flat one scrapes along, straight into a wall it comes back at about 1 m/s. What is left across the wheels (`slip`) and as turning (`spin`) the tyres take away within a second.
+  Who stands where it slides to goes over (`swept` in `src/falls.js`). A ledge has no way out: along it it goes with the nose a little aside, straight at it it stands.
 - *Parked cars* are shoved, turned, slide on held tyres, push the next one and stay, solid, where they come to rest. At 16 m/s a sedan goes some 10 m, a truck 1 m, a bus
   30 cm. None ends in a wall, a car, a tree, the river or on the rails (`may`, `all`). Who only leans on one shoves it aside slowly (`LOOSE.slow`). Unseen and 160 m away
-  they are back in their bay. The worker hears of it by the same `moved` message as for a car left behind.
+  they are back in their bay, also while he drives on (`tidy`), if no other car stands in it (`taken`). The worker hears of it by the same `moved` message as for a car
+  left behind (`home` in it: as if nothing had been).
 - *The traffic.* Who is hit, or runs into him, slides, stands with its hazard lights on for 3 s, then drives on from there back into its lane. Turned round too far for that it
   first backs and turns (`turnRound`); walled in, it waits. Nobody blocks a lane for good: from 15 s on it is taken away as soon as it is 12 m off and out of sight; from
-  32 s on, if he stays and looks, it goes straight back into its lane at a walking pace (`glide`), past him if he stands in the way of that, in the end past any post or
+  18 s on, if he stays and looks, it goes straight back into its lane at a walking pace (`glide`), past him if he stands in the way of that, in the end past any post or
   bumper, never through him or anybody on foot. In the simulation: `struck`, `STRUCK`, `laneFit` in `src/traffic-sim.js`.
   Buses and trams that drive are not moved by anybody.
 - *Light things* (`src/light-things.js`, `src/tumble.js`): litter bins, the carts, sacks and cardboard of the alleys, the black boxes at the kerb, electric scooters fly, roll and
-  lie, eight at once at most, and stand in their place again when nobody looks. The batch and the close tier fold up who is gone (`GONE_GLSL`); what lies about is one mesh, one
+  lie, eight at once at most, and stand in their place again when nobody looks and no car stands there. The batch and the close tier fold up who is gone (`GONE_GLSL`); what lies about is one mesh, one
   draw call, and none when nothing does. Another kind: a row in `HEFT`.
 - *Seen and heard.* The view gives way by up to 30 cm (`jolt` in `src/player.js`; not with "less motion"); 'bump' has three levels (`src/sound.js`).
 - Nobody is hurt, nothing breaks, and nothing counts hits. Cars still brake for people.
 
 Nobody gets through anything, at any speed or length of picture: on foot, by bike and in the air `ctx.obstacles.sweep` looks along the whole way of a picture and not
 only at its end, and who flies is held by railings, posts and thin walls too (`brushes` in `src/player.js`). Test: `node --expose-gc tools/test_impact.mjs` (some
-minutes; `--only=walls,parked,light,traffic,fast,foot,drives`, `-v` says where).
+minutes; `--only=walls,parked,light,back,traffic,fast,foot,drives`, `-v` says where).
 
 **People.** With W held and over 4 m/s the car goes on, and whoever is in its way falls over and gets up again (`docs/falls.md`; `BOWL`, `bold`).
 Else nobody is touched: `before()` gives the most the car may do so that it stands 45 cm before whoever is in its way or will be, also
 round a bend and in reverse. People see it coming (`stepAside` in `src/people-sim.js`), also when it stands and wants to go. Birds fly up.
 
 **Who knows of it.** In `ctx.obstacles` it is a car with `open` = `DRIVEN`. Traffic keeps a list of its own, `env.own`
-(`createOwnCars` in `src/life-core.js`): the driven car and all that were left somewhere. It follows or waits for them, changes lanes
+(`createOwnCars` in `src/life-core.js`): the driven car and those that were left somewhere, the 80 nearest to the focus. It follows or waits for them, changes lanes
 before one that stands, and does not come out of nothing beside one. The worker gets the driven car with its input (`IN.car`)
 and each car taken or left as a message (`moved`).
 

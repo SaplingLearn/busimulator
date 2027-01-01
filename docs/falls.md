@@ -20,7 +20,7 @@ says "I'm fine!" now and then and goes on with what he did.
 | bike at 4.6 against a wall or a car | off it; slower it rolls back a little (`bounces` in `src/player.js`) |
 | car, W held (or a thumb pushed ahead), over 4 m/s | it does not brake for people: they go over the bonnet or aside, each costs it 12 % and 0.8 m/s |
 | car, pedal let go, S, or under 4 m/s | it brakes by itself as before and stops before them (16 m/s² at most; what it still touches over 2.5 m/s goes over) |
-| a parked car that somebody has pushed, sliding at 2.5 m/s and more (`swept`) | who stands in its way goes over, slower: staggers |
+| a parked car that somebody has pushed, or his own sideways after a blow, sliding at 2.5 m/s and more (`swept`) | who stands in its way goes over, slower: staggers |
 | a car, bus or trolley at 3.5 against the player | he flies aside; slower ones push him |
 | let go in the air, 13 m/s at the ground (some 4 m) | he rolls over it |
 | flying at 6 m/s into people | they fall |

@@ -1222,7 +1222,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** Put the player exactly here, without asking the outdoors' collision. */
     place(x, y, z, newYaw = yaw) {
       car?.leave(); fall?.stop();
-      pos.set(x, y, z); vel.set(0, 0); turnRate = 0; fly = FLY_NONE; flyVel.set(0, 0, 0);
+      pos.set(x, y, z); vel.set(0, 0); turnRate = bBack = 0; fly = FLY_NONE; flyVel.set(0, 0, 0);
       yaw = lookYaw = camYaw = wrapAngle(newYaw);
       object.rotation.y = yaw;
       updateCamera(0, true);

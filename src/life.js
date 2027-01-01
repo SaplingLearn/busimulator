@@ -8,7 +8,7 @@
 //                                    the same: ?t=, ?seed=; ?worker=1 insists). The simulations then run
 //                                    on the main thread, as they always did under node.
 //   life.update()                    first thing in a frame, before anything reads cars or people
-//   life.parked(park)                what the worker cannot know by itself; life.moved({ k, x, z, h, y }): one of them stands elsewhere now;
+//   life.parked(park)                what the worker cannot know by itself; life.moved({ k, x, z, h, y, home }): one of them stands elsewhere now;
 //                                    life.struck([slot, serial, x, z, heading, what]): the player has run into that vehicle (src/loose.js)
 //   life.cars.setShare(k), life.people.setShare(k)   as of the simulations: how many of them there are, 0..1
 //   life.people.setPosts(list)       and what they walk round
@@ -50,7 +50,7 @@ export function createLife(port, ctx, files = {}) {
     return addWalls(walls, kind, o);
   };
   port.postMessage({ start: { ...files, seed: num('seed') || 1, busSpacing: num('busspacing'), warmSeconds: num('trafficwarm') || undefined, trees: ctx.ground.data.trees, walls: plain(ctx.transit.walls), year: nowInYear() } });
-  function parked({ n, x, z, h, hl, hw }) { if (!life.failed) port.postMessage({ parked: { n, x: x.slice(0, n), z: z.slice(0, n), h: h.slice(0, n), hl: hl.slice(0, n), hw: hw.slice(0, n) } }); }
+  function parked({ n, x, z, h, hl, hw, y }) { if (!life.failed) port.postMessage({ parked: { n, x: x.slice(0, n), z: z.slice(0, n), h: h.slice(0, n), hl: hl.slice(0, n), hw: hw.slice(0, n), y: y?.slice(0, n) } }); }
   function moved(to) { if (!life.failed) port.postMessage({ moved: to }); }
   function struck(what) { if (!life.failed) port.postMessage({ struck: what }); }
   for (const [name, m] of [['vehicles', cars], ['people', people]]) m.setShare = (k) => {
