@@ -539,7 +539,7 @@ export async function createTraffic(ctx) {
       life = null; started = false; sim = createTrafficSim({ net, signals, seed, tunables, prepared: lanes() }); mSerial.fill(-1);
       if (k >= 0) sim.setShare?.(k);
     }
-    env.own.fill(park, mine);
+    env.own.fill(park, mine, sim, sim.held ? heightOf : null);
     if (life) { life.update(); if (started) moved = Math.min(0.1, Math.max(0, secs - lastSeconds)); lastSeconds = secs; started = true; }
     else if (!started || carsJumped(Math.hypot(ctx.focus.x - lastFX, ctx.focus.z - lastFZ), secs - lastSeconds)) reset();
     else {
@@ -549,7 +549,7 @@ export async function createTraffic(ctx) {
       if (sdt > 0 || !frozen) sim.step(sdt, secs, ctx.focus.x, ctx.focus.z, ctx.clock.hours, env);
     }
     lastFX = ctx.focus.x; lastFZ = ctx.focus.z;
-    obstacles();
+    driven.over?.(sim); obstacles();
     draw(moved, dt);
     hardware.update(ctx);
     frames++;
@@ -564,6 +564,25 @@ export async function createTraffic(ctx) {
     if (x !== GONE) { lampsAt(x, z); parkLamp.set(lampOut, k * 4); }
   }
 
+  const heightOf = (s, i) => (ctx.decks ? ctx.decks.laneY(s.x[i], s.z[i], netLanes[s.lane[i]].layer) : 0);
+  /** For src/driving.js and src/loose.js: `mine` is what it fills while the player is at the wheel. */
+  const driven = {
+    mine, park, get own() { return env.own; }, get sim() { return sim; }, fixed: (k) => k >= hotelFrom, // (the two decks of the former hotel are walls and no parked cars)
+    bits: (k) => parkBits[k],
+    take(k) { place(k, GONE, GONE, 0, 0, 0, 0); },
+    leave: place,
+    /** Parked car k has been pushed here; tell: the simulation hears of it as well (now and then, and once it stands). */
+    slide(k, x, z, h, y, slope, tell) {
+      if (!park.moved?.[k] || tell) { const to = { k, x, z, h, y }; moveParked(park, to); if (tell) life?.moved(to); }
+      park.x[k] = x; park.z[k] = z; park.h[k] = h; park.y[k] = y; park.py[k] = slope; if (tell) { lampsAt(x, z); parkLamp.set(lampOut, k * 4); }
+    },
+    /** The body (src/vehicle-bodies.js) of the vehicle in slot i. */
+    bodyOf: (i) => mBody[i],
+    /** The player has run into the vehicle in slot i (STRUCK in src/traffic-sim.js). */
+    struck(i, who, x, z, h, what) { if (life) life.struck([i, who, x, z, h, what]); else sim.struck(i, who, x, z, h, what); },
+    /** src/loose.js: after the simulation, before anybody is drawn: those it moves itself. */ over: null,
+  };
+
   return {
     update, reset, setShare: (k) => sim.setShare?.(k), vehicles, group, hardware,
     get sim() { return sim; },
@@ -573,13 +592,7 @@ export async function createTraffic(ctx) {
       let best = 36, at = -1; for (let q = 0; q < sim.count; q++) { const i = sim.act[q], dx = sim.x[i] - x, dz = sim.z[i] - z, d = dx * dx + dz * dz; if (d < best) { best = d; at = i; } }
       return at < 0 || mSerial[at] !== sim.serial[at] ? null : modelOf(mBody[at], mSerial[at]);
     },
-    /** For src/driving.js: `mine` is what it fills while the player is at the wheel. */
-    driven: {
-      mine, park, own: env.own, fixed: (k) => k >= hotelFrom, // (the two decks of the former hotel are walls and no parked cars)
-      bits: (k) => parkBits[k],
-      take(k) { place(k, GONE, GONE, 0, 0, 0, 0); },
-      leave: place,
-    },
+    driven,
     parkedCars: park,   // { n, x, z, h, hl, hw, type, body } of every parked car: hl, hw half its length and width (tools/robot)
     stats: () => `traffic ${sim.count} vehicles, ${park.n} parked, ${fleet.stats.close} close, ${fleet.stats.middle} middle, ${drawCalls + hardware.drawCalls()} calls, ${((tris + hardware.triangles) / 1000).toFixed(1)}k tris, ${ms.toFixed(2)} ms`,
     info: () => ({ vehicles: sim.count, parked: park.n, near: fleet.stats.middle, close: fleet.stats.close, fleet, drawCalls: drawCalls + hardware.drawCalls(), triangles: tris + hardware.triangles, ms }),

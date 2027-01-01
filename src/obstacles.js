@@ -7,14 +7,17 @@
 //
 //   obstacles.addCircle(x, z, r, vx, vz, kind, y)      y: how high it stands (on a raised bridge), else 0;
 //                                                   NaN: not known, it is in everyone's way
-//   obstacles.addBox(x, z, heading, halfLength, halfWidth, vx, vz, kind, y, open)   open: 1 a bus at its stop, doors open, 2 DRIVEN;
+//   obstacles.addBox(x, z, heading, halfLength, halfWidth, vx, vz, kind, y, open, id)   open: 1 a bus at its stop, doors open, 2 DRIVEN;
+//                                                                           id: which one it is, for who pushes it (src/loose.js): k + 1 parked
+//                                                                           car k, -(i + 1) the vehicle in slot i of the traffic, 0 nobody asks
 //                                                                           heading as in collision.js:
 //                                                                           forward = (-sin h, -cos h)
-//   obstacles.count, .x .z .r .hl .hw .heading .vx .vz .kind .open (typed arrays of LAST frame's bodies;
+//   obstacles.count, .x .z .r .hl .hw .heading .vx .vz .kind .open .id (typed arrays of LAST frame's bodies;
 //       for a circle hl = hw = r; r of a box is its bounding radius)
 //   obstacles.added       the same fields, of what this frame has added so far: for who is set down anew, after a leap
 //   obstacles.forNear(x, z, radius, fn)    fn(i) for last frame's bodies whose bounds reach the disc
 //   obstacles.blocked(x, z, r, ignoreKind?, y?) -> index of a body overlapping the circle, or -1
+//   obstacles.sweep(x0, z0, x, z, r, out, ignoreKind, y, flies?)   the same for who comes from (x0, z0): through no body, however long the picture
 //   obstacles.pushOut(x, z, r, out, ignoreKind?, y?) -> out {x, z, hit}: the circle moved out of every body
 //                                                   (y given: not out of those a storey above or below)
 //
@@ -26,6 +29,7 @@ export const KIND = { player: 0, person: 1, bike: 2, car: 3, bus: 4, train: 5, o
 const CAPACITY = 2048;
 /** Metres: two things whose heights differ by more pass over and under each other. */
 export const STOREY = 2.5;
+const SWEEP = 0.25, TOPS = [-9, -9, -9, 1.5, 3, 3.4, 1.2]; // m: a step of sweep(); by kind, over that one flies (people: always)
 
 function makeBuffer() {
   return {
@@ -33,19 +37,19 @@ function makeBuffer() {
     x: new Float32Array(CAPACITY), z: new Float32Array(CAPACITY), r: new Float32Array(CAPACITY),
     hl: new Float32Array(CAPACITY), hw: new Float32Array(CAPACITY), heading: new Float32Array(CAPACITY),
     vx: new Float32Array(CAPACITY), vz: new Float32Array(CAPACITY), kind: new Uint8Array(CAPACITY),
-    box: new Uint8Array(CAPACITY), y: new Float32Array(CAPACITY), open: new Uint8Array(CAPACITY),
+    box: new Uint8Array(CAPACITY), y: new Float32Array(CAPACITY), open: new Uint8Array(CAPACITY), id: new Int32Array(CAPACITY),
   };
 }
 
 export function createObstacles() {
-  let read = makeBuffer(), write = makeBuffer();
+  let read = makeBuffer(), write = makeBuffer(), air = false;
   const o = {
     KIND,
     get count() { return read.count; },
     get x() { return read.x; }, get z() { return read.z; }, get r() { return read.r; },
     get hl() { return read.hl; }, get hw() { return read.hw; }, get heading() { return read.heading; },
     get vx() { return read.vx; }, get vz() { return read.vz; }, get kind() { return read.kind; },
-    get box() { return read.box; }, get y() { return read.y; }, get open() { return read.open; },
+    get box() { return read.box; }, get y() { return read.y; }, get open() { return read.open; }, get id() { return read.id; },
 
     get added() { return write; },
 
@@ -55,12 +59,12 @@ export function createObstacles() {
     addCircle(x, z, r, vx = 0, vz = 0, kind = KIND.other, y = 0) {
       const i = write.count; if (i >= CAPACITY) return -1;
       write.x[i] = x; write.z[i] = z; write.r[i] = r; write.hl[i] = r; write.hw[i] = r; write.heading[i] = 0;
-      write.vx[i] = vx; write.vz[i] = vz; write.kind[i] = kind; write.box[i] = 0; write.y[i] = y; write.open[i] = 0; write.count = i + 1; return i;
+      write.vx[i] = vx; write.vz[i] = vz; write.kind[i] = kind; write.box[i] = 0; write.y[i] = y; write.open[i] = 0; write.id[i] = 0; write.count = i + 1; return i;
     },
-    addBox(x, z, heading, halfLength, halfWidth, vx = 0, vz = 0, kind = KIND.other, y = 0, open = 0) {
+    addBox(x, z, heading, halfLength, halfWidth, vx = 0, vz = 0, kind = KIND.other, y = 0, open = 0, id = 0) {
       const i = write.count; if (i >= CAPACITY) return -1;
       write.x[i] = x; write.z[i] = z; write.r[i] = Math.hypot(halfLength, halfWidth); write.hl[i] = halfLength; write.hw[i] = halfWidth;
-      write.heading[i] = heading; write.vx[i] = vx; write.vz[i] = vz; write.kind[i] = kind; write.box[i] = 1; write.y[i] = y; write.open[i] = open; write.count = i + 1; return i;
+      write.heading[i] = heading; write.vx[i] = vx; write.vz[i] = vz; write.kind[i] = kind; write.box[i] = 1; write.y[i] = y; write.open[i] = open; write.id[i] = id; write.count = i + 1; return i;
     },
 
     forNear(x, z, radius, fn) {
@@ -80,12 +84,18 @@ export function createObstacles() {
       return -1;
     },
 
+    /** The way from (x0, z0) to (x, z) in steps, out of every body at each: who goes 1.4 m in a picture comes to stand before the car, not behind it.
+     *  flies: only what is as high as he is, and people not (src/falls.js). */
+    sweep(x0, z0, x, z, r, out, ignoreKind = -1, y = NaN, flies = false) {
+      const D = Math.sqrt((x - x0) ** 2 + (z - z0) ** 2), n = D < SWEEP || D > 12 ? 1 : Math.ceil(D / SWEEP), dx = (x - x0) / n, dz = (z - z0) / n; let hit = -1; if (n === 1) { x0 = x - dx; z0 = z - dz; } air = flies;
+      out.x = x0; out.z = z0; for (let q = 0; q < n; q++) { o.pushOut(out.x + dx, out.z + dz, r, out, ignoreKind, y); if (out.hit >= 0) hit = out.hit; } air = false; out.hit = hit; return out;
+    },
     pushOut(x, z, r, out, ignoreKind = -1, y = NaN) {
       out.x = x; out.z = z; out.hit = -1;
       for (let pass = 0; pass < 3; pass++) {
         let moved = false;
         for (let i = 0; i < read.count; i++) {
-          if (read.kind[i] === ignoreKind || Math.abs(read.y[i] - y) > STOREY) continue;
+          if (read.kind[i] === ignoreKind || Math.abs(read.y[i] - y) > STOREY || (air && y - read.y[i] > TOPS[read.kind[i]])) continue;
           const d = depth(i, out.x, out.z, r);
           if (d > 0) {
             if (read.kind[i] === KIND.train || read.kind[i] === KIND.bike) aside(i, out.x, out.z);

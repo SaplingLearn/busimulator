@@ -666,7 +666,8 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
   // nobody else: walkers are routed on the walk network and are not steered round them. The calls
   // of `forPlayer` (below) switch them on for their own duration.
   let extras = false;
-  const blocks = (s, feetY, headY) => s.top > feetY && s.base < headY && (extras || !s.extra);
+  let aloft = false; // (who flies: over water too)
+  const blocks = (s, feetY, headY) => s.top > feetY && s.base < headY && (extras || !s.extra) && !(aloft && (s.walkOnly || s.name === 'water'));
 
   /**
    * Signed distance from (x, z) to the nearest blocking surface within `reach`: the padded
@@ -848,13 +849,14 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
 
   /**
    * How deep a box (the car the player drives: src/driving.js) stands in what blocks its way, m; 0 where it is clear.
-   * h: its heading, hl and hw: half its length and width. The way out of the deepest is in `boxOut` afterwards.
+   * h: its heading, hl and hw: half its length and width. The way out of the deepest is in `boxOut` afterwards, and where they touch:
+   * the middle of that piece of wall inside the box (src/impact.js: a blow beside the middle turns the car).
    */
-  const boxOut = { nx: 0, nz: 0, name: null };
+  const boxOut = { nx: 0, nz: 0, name: null, px: 0, pz: 0 };
   const flat = []; // the bounds and rings of the solids it has met, all of one kind: else V8 puts every number read on the heap
   function boxDepth(x, z, h, hl, hw, feetY = 0, headY = DEFAULT_HEAD, air = false) { // air: it flies (src/flying-car.js), over water too
     const q = Math.sqrt(hl * hl + hw * hw) + WALL_OUT, ids = query(x - q, z - q, x + q, z + q), sn = Math.sin(h), cs = Math.cos(h);
-    let worst = 0;
+    let worst = 0, U0 = 0, V0 = 0, U1 = 0, V1 = 0, W = 0; // (the deepest: its ends in the frame of the box, and its padding)
     for (let k = 0; k < candN; k++) {
       const s = solids[ids[k]]; if (air && s.walkOnly) continue; const rings = air && s.whole && feetY > OPENING_TOP ? s.whole : s.rings;
       let F = flat[ids[k]]; if (!F || F.of !== rings) F = flat[ids[k]] = { of: rings, box: Float64Array.of(s.minX, s.minZ, s.maxX, s.maxZ, s.pad), rings: rings.map((ring) => Float64Array.from(ring)) };
@@ -877,9 +879,14 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
             if (sl >= pad) continue;
             if (sl > best) { best = sl; const t = d > 0 ? -1 : 1; nu = pu * t; nv = pv * t; }
           }
-          if (pad - best > worst) { worst = pad - best; boxOut.nx = -nu * sn + nv * cs; boxOut.nz = -nu * cs - nv * sn; boxOut.name = s.name; }
+          if (pad - best > worst) { worst = pad - best; boxOut.nx = -nu * sn + nv * cs; boxOut.nz = -nu * cs - nv * sn; boxOut.name = s.name; U0 = u0; V0 = v0; U1 = u1; V1 = v1; W = pad; }
         }
       }
+    }
+    if (worst > 0) {
+      let t0 = 0, t1 = 1; const du = U1 - U0, dv = V1 - V0, a = hl + W, b = hw + W;
+      for (let e = 0; e < 4; e++) { const p = e < 2 ? (e ? du : -du) : e > 2 ? dv : -dv, r = e < 2 ? (e ? a - U0 : U0 + a) : e > 2 ? b - V0 : V0 + b; if (Math.abs(p) < 1e-9) continue; const t = r / p; if (p < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t); }
+      const t = Math.min(1, Math.max(0, (t0 + t1) / 2)), u = Math.min(hl, Math.max(-hl, U0 + du * t)), v = Math.min(hw, Math.max(-hw, V0 + dv * t)); boxOut.px = x - sn * u + cs * v; boxOut.pz = z - cs * u - sn * v;
     }
     return worst;
   }
@@ -1068,6 +1075,7 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
     get border() { return border; },
     resolve(x, z, radius, feetY, headY) { extras = true; return on(resolve(x, z, radius, feet(x, z, feetY), headY)); },
     move(x0, z0, x1, z1, radius, feetY, headY) { extras = true; return on(move(x0, z0, x1, z1, radius, feet(x0, z0, feetY), headY)); },
+    /** resolve() for who flies there. */ glide(x, z, radius, feetY, headY) { extras = aloft = true; const r = resolve(x, z, radius, feet(x, z, feetY), headY); extras = aloft = false; return r; },
     isFree(x, z, radius, feetY, headY) { extras = true; return on(isFree(x, z, radius, feet(x, z, feetY), headY)); },
     findFree(x, z, radius, feetY, headY) { extras = true; return on(findFree(x, z, radius, feet(x, z, feetY), headY)); },
     between(x0, z0, x1, z1, feetY, headY, skip) { extras = true; return on(between(x0, z0, x1, z1, feet(x0, z0, feetY), headY, skip)); },

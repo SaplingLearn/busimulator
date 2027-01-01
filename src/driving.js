@@ -9,6 +9,10 @@
 // box no deeper into anything, so there is always a way back out. The speed never exceeds what it can be stopped from before the next person, cyclist, animal
 // or thing in its way (`before`), unless W is held and it is fast: then people fall over (src/falls.js, docs/falls.md).
 //
+// What it runs into gives it a blow (src/impact.js): along the way out of it, at the point where they touch, by the masses of both. That
+// leaves it with a speed along its wheels (mine.v), one across them (`slip`, to the right) and a turning of its own (`spin`), which the tyres
+// take away again within a second. What it has hit moves too: src/loose.js.
+//
 // src/traffic.js draws it (`driven.mine`, with the other vehicles: no draw call of its own) and keeps the list of parked cars;
 // src/life-core.js tells the two simulations of it. Nothing is allocated from picture to picture.
 import { Matrix4 } from 'three';
@@ -21,6 +25,8 @@ import { BACK, brakeAt, carPace, createMotor, steerMost, steerSpeed } from './ca
 import { BODIES, LIGHT, VAR, WHEEL_TILT, wheelTurn } from './vehicles.js';
 import { modelOf } from './car-models.js';
 import { createFlight } from './flying-car.js';
+import { createLoose, weightOf } from './loose.js';
+import { IMPACT, contact, meet, meetRound, stepsFor } from './impact.js';
 import { REFERENCE_HEIGHT, cabinOf, climbTime, doorAt, entryOf } from './character.js';
 
 export const DRIVE = {
@@ -62,15 +68,17 @@ export function createDriving(ctx, { traffic, people = null }) {
   let steer = 0, acc = 0, dipV = 0, leanV = 0, kick = 0, wish = 0, wantOut = false, heldT = 0, note = '', noteT = 0, zoomWas = 5, stage = DRIVES, shown = null, seated = null, frames = 0;
 
   // ---- what is in the way -----------------------------------------------------------------------------------------------
-  const out = { nx: 0, nz: 0, body: -1, fixed: 0 }; // fixed: the same for what is built alone
+  const loose = createLoose(ctx, { D, mine, col, ground, places, homes }), LB = loose.B, ME = loose.ME, hitC = Object.assign(contact(), { j: -1, o: -1, ux: 0, uz: 0 }); // what moves because he has run into it
+  let slip = 0, spin = 0; // m/s across its wheels, to the right, and rad/s to the left that no steering wheel asked for: after a blow
+  const out = { nx: 0, nz: 0, body: -1, fixed: 0, j: -1 }; // fixed: the same for what is built alone; j: one of the loose ones
   /** How deep the box, put there, stands in walls and bodies; the way out of the deepest in `out`. soft: people count too. */
   function depth(x, z, h, soft = true) {
     const f = footing(x, mine.y, z); let worst = col.boxDepth(x, z, h, mine.hl, mine.hw, f + 0.2, f + tall, !!mine.wings);
-    out.body = -1; out.fixed = worst; if (worst > 0) { out.nx = col.boxOut.nx; out.nz = col.boxOut.nz; }
+    out.body = out.j = -1; out.fixed = worst; if (worst > 0) { out.nx = col.boxOut.nx; out.nz = col.boxOut.nz; }
     const o = O(), sn = Math.sin(h), cs = Math.cos(h), hl = mine.hl, hw = mine.hw, R = Math.sqrt(hl * hl + hw * hw);
     for (let i = 0; i < o.count; i++) {
-      const dx = o.x[i] - x, dz = o.z[i] - z, r = R + o.r[i]; if (dx * dx + dz * dz > r * r || o.open[i] === DRIVEN || (mine.wings ? mine.y > (o.y[i] || 0) + (o.kind[i] < KIND.bus ? 1.8 : 3.6) || mine.y + 1.4 < o.y[i] : Math.abs(o.y[i] - mine.y) > STOREY)) continue;
-      const kind = o.kind[i]; if (kind === KIND.player || (kind < KIND.car && !mine.wings && (!soft || (Math.abs(mine.v) >= BOWL.touch && ctx.falls?.bowls(i))))) continue; // (who is hit falls over: src/falls.js)
+      const dx = o.x[i] - x, dz = o.z[i] - z, r = R + o.r[i]; if (dx * dx + dz * dz > r * r || o.open[i] === DRIVEN || (o.id[i] && loose.n && loose.skip(i)) || (mine.wings ? mine.y > (o.y[i] || 0) + (o.kind[i] < KIND.bus ? 1.8 : 3.6) || mine.y + 1.4 < o.y[i] : Math.abs(o.y[i] - mine.y) > STOREY)) continue;
+      const kind = o.kind[i]; if (kind === KIND.player || (kind < KIND.car && !mine.wings && (!soft || (Math.sqrt(mine.v * mine.v + slip * slip) >= BOWL.touch && ctx.falls?.bowls(i))))) continue; // (who is hit falls over: src/falls.js)
       const f = -dx * sn - dz * cs, s = dx * cs - dz * sn; let pen, nf = 0, ns = 0;
       if (!o.box[i]) {
         const ef = f - clamp(f, -hl, hl), es = s - clamp(s, -hw, hw), d = Math.sqrt(ef * ef + es * es);
@@ -85,6 +93,7 @@ export function createDriving(ctx, { traffic, people = null }) {
       }
       if (pen > worst) { worst = pen; out.nx = -nf * sn + ns * cs; out.nz = -nf * cs - ns * sn; out.body = i; }
     }
+    if (loose.n && mine.on) { const d = loose.deep(ME, x, z, h, hitC, worst); if (d > worst) { worst = d; out.nx = hitC.nx; out.nz = hitC.nz; out.body = -1; out.j = hitC.j; } }
     return worst;
   }
   /** May the wheels go there? From (x0, z0, h0) to (x, z, h), dir: which end goes first. Also: does one of them climb a kerb (`climb`)? */
@@ -114,27 +123,57 @@ export function createDriving(ctx, { traffic, people = null }) {
   const deepEnough = 1e-3; let why = '', stoppedBy = ''; // (for the test: what stopped it last)
   /** Is the box there no worse off than here? d0: how deep it stands now. */
   function allowed(x, z, h, dir, d0, f0) {
-    const d = depth(x, z, h); if ((d > deepEnough && d > d0 - 1e-5) || (out.fixed > deepEnough && out.fixed > f0 - 1e-5)) { why = out.body < 0 ? col.boxOut.name ?? 'wall' : 'body' + O().kind[out.body]; return false; }
-    if (toEdge(x, z, h) < 0.05 && toEdge(x, z, h) < toEdge(mine.x, mine.z, mine.h) - 1e-6) { P.edge(); out.nx = out.nz = 0; why = 'border'; return false; }
-    if (!level(mine.x, mine.z, mine.h, x, z, h, dir)) { out.nx = out.nz = 0; why = 'ledge'; return false; }
+    const d = depth(x, z, h); if ((d > deepEnough && d > d0 - 1e-5) || (out.fixed > deepEnough && out.fixed > f0 - 1e-5)) { why = out.j >= 0 ? 'loose' : out.body < 0 ? col.boxOut.name ?? 'wall' : 'body' + O().kind[out.body]; return false; }
+    if (toEdge(x, z, h) < 0.05 && toEdge(x, z, h) < toEdge(mine.x, mine.z, mine.h) - 1e-6) { P.edge(); out.nx = out.nz = 0; out.body = out.j = -1; why = 'border'; return false; }
+    if (!level(mine.x, mine.z, mine.h, x, z, h, dir)) { out.nx = out.nz = 0; out.body = out.j = -1; why = 'ledge'; return false; }
     return true;
   }
   function put(x, z, h) { mine.x = x; mine.z = z; mine.h = h; }
-  /** One small step of `ds` m along the wheels' way; false: something stopped it. */
-  function advance(ds) {
-    const s = Math.sin(mine.h), c = Math.cos(mine.h), dir = ds >= 0 ? 1 : -1, dh = (ds * Math.tan(steer)) / base, h = mine.h + dh; // (to the left over 0, both)
-    const rx = mine.x - s * rear, rz = mine.z - c * rear, x = rx - s * ds + Math.sin(h) * rear, z = rz - c * ds + Math.cos(h) * rear, d0 = depth(mine.x, mine.z, mine.h), f0 = out.fixed;
-    if (allowed(x, z, h, dir, d0, f0)) { put(x, z, h); return true; }
-    stoppedBy = why; const nx = out.nx, nz = out.nz, body = out.body, kind = body < 0 ? -1 : O().kind[body], on = -(s * nx + c * nz) * dir; // under 0: against it
-    if (kind >= 0 && kind < KIND.car) return false; // (nobody is pushed aside)
-    if ((nx || nz) && on > -0.55) { // along it: aside, and the nose turns with it
+  /** One small step of T seconds, `ds` m along the wheels' way and what is left of a blow on top; false: something stopped it. */
+  function advance(ds, T = 0) {
+    const s = Math.sin(mine.h), c = Math.cos(mine.h), dir = ds >= 0 ? 1 : -1, slips = slip !== 0 || spin !== 0, dh = (ds * Math.tan(steer)) / base, hb = mine.h + dh, h = hb + spin * T; // (to the left over 0, both)
+    const rx = mine.x - s * rear, rz = mine.z - c * rear, x = rx - s * ds + Math.sin(hb) * rear + c * slip * T, z = rz - c * ds + Math.cos(hb) * rear - s * slip * T, d0 = depth(mine.x, mine.z, mine.h), f0 = out.fixed;
+    if (allowed(x, z, h, dir, d0, f0)) { put(x, z, h); if (slips) turned(spin * T); return true; }
+    stoppedBy = why; const nx = out.nx, nz = out.nz, body = out.body, j = out.j, kind = body < 0 ? -1 : O().kind[body], on = -(s * nx + c * nz) * dir; // under 0: against it
+    if (kind >= 0 && kind < KIND.car) { slip = spin = 0; return false; } // (nobody is pushed aside)
+    if (!nx && !nz) { slip = spin = 0; return false; } // (a ledge, the end of the world)
+    if (T && struck(x, z, h, nx, nz, body, j)) { // a blow: what is left of this step it stands, as near as it gets
+      for (let q = 0.5; q > 0.2; q /= 2) { const x1 = mine.x + (x - mine.x) * q, z1 = mine.z + (z - mine.z) * q, h1 = mine.h + (h - mine.h) * q; if (Math.abs(ds) > 0.02 && allowed(x1, z1, h1, dir, d0, f0)) { put(x1, z1, h1); break; } }
+      return true;
+    }
+    // it only leans on it: along it, aside, and the nose turns with it
+    if (on > -0.55) {
       const d = depth(x, z, h) + 0.004, turn = clamp((nx * c - nz * s) * dir * 0.02, -0.02, 0.02), hs = h - turn;
       const qx = x + nx * d, qz = z + nz * d;
       const turned = allowed(qx, qz, hs, dir, d0, f0); if (turned || allowed(qx, qz, h, dir, d0, f0)) { put(qx, qz, turned ? hs : h); mine.v *= 1 + on * 0.12; return true; }
     }
     const sx = mine.x - s * ds, sz = mine.z - c * ds;
-    if (Math.abs(dh) > 1e-5 && allowed(sx, sz, mine.h, dir, d0, f0)) { put(sx, sz, mine.h); return true; } // straight on: the tail had touched
-    return false;
+    if (Math.abs(h - mine.h) > 1e-5 && allowed(sx, sz, mine.h, dir, d0, f0)) { put(sx, sz, mine.h); spin = 0; return true; } // straight on: the tail had touched
+    if (slips) { slip = spin = 0; return true; } return false;
+  }
+  /** It has turned by `a` under its own speed: that stays where it was pointing, so along the wheels and across them it is another one now. */
+  function turned(a) { const c = Math.cos(a), s = Math.sin(a), v = mine.v; mine.v = v * c - slip * s; slip = slip * c + v * s; }
+  /** What the tyres do about it: together no more than they hold sideways. */
+  function grips(T) {
+    const arm = base / 2, y = spin * arm, q = Math.sqrt(slip * slip + y * y), a = motor.kind.grip * T; if (q <= a * 0.5 || q < 0.02) { slip = spin = 0; return; }
+    slip -= (slip / q) * Math.min(a, Math.abs(slip)); const b = a * ((arm * arm) / ((mine.hl * mine.hl + mine.hw * mine.hw) / 3)) * (Math.abs(y) / q); spin = Math.abs(y) <= b ? 0 : spin - (Math.sign(spin) * b) / arm;
+  }
+  /** Him as a body, and back: speed along the wheels, across them, turning. The rear wheels only roll, so the middle goes sideways in a bend. */
+  function asBody() { const s = Math.sin(mine.h), c = Math.cos(mine.h), w = (mine.v * Math.tan(steer)) / base, r = slip + w * rear; LB.x[ME] = mine.x; LB.z[ME] = mine.z; LB.h[ME] = mine.h; LB.vx[ME] = -s * mine.v + c * r; LB.vz[ME] = -c * mine.v - s * r; LB.w[ME] = w + spin; }
+  function fromBody() {
+    const s = Math.sin(mine.h), c = Math.cos(mine.h), vx = LB.vx[ME], vz = LB.vz[ME], v = -vx * s - vz * c, w = (v * Math.tan(steer)) / base, d = v - mine.v, e = vx * c - vz * s - w * rear - slip; jolt = Math.max(jolt, Math.sqrt(d * d + e * e)); joltV += d; joltS += e;
+    mine.v = v; slip += e; spin = LB.w[ME] - w;
+  }
+  let jolt = 0, joltV = 0, joltS = 0, met = 0; // m/s that the blows of this picture have changed its speed by, along and across; how fast they met
+  /** It would stand in something at (x, z, h), the way out is (nx, nz): a blow, if they meet fast enough or the other one gives way. */
+  function struck(x, z, h, nx, nz, body, j) {
+    const C = hitC, o = O(); if (j < 0) {
+      C.j = -1; C.o = body; C.ux = C.uz = 0; C.nx = nx; C.nz = nz;
+      if (body < 0) { C.n = 1; C.px = col.boxOut.px; C.pz = col.boxOut.pz; } else { if (o.box[body]) meet(x, z, h, mine.hl, mine.hw, o.x[body], o.z[body], o.heading[body], o.hl[body], o.hw[body], C); else meetRound(x, z, h, mine.hl, mine.hw, o.x[body], o.z[body], o.r[body], C); C.ux = o.vx[body]; C.uz = o.vz[body]; }
+    } else C.n = loose.deep(ME, x, z, h, C) > 0 ? C.n : 0;
+    if (!C.n) return false; asBody(); const rx = (C.n > 1 ? (C.px + C.qx) / 2 : C.px) - mine.x, rz = (C.n > 1 ? (C.pz + C.qz) / 2 : C.pz) - mine.z, into = -((LB.vx[ME] + LB.w[ME] * rz - C.ux) * C.nx + (LB.vz[ME] - LB.w[ME] * rx - C.uz) * C.nz);
+    if (into < (body < 0 && C.j < 0 && ctx.light?.is(col.boxOut.name) ? 0.15 : IMPACT.quiet) && C.j < 0 && !(body >= 0 && o.id[body])) return false;
+    const m = loose.strike(ME, C); if (!(m > 0)) return false; met = Math.max(met, m); fromBody(); return true;
   }
 
   /** The most the car may do now, m/s, so that it stands before whoever is in its way: people, cyclists, animals, tables. */
@@ -154,11 +193,13 @@ export function createDriving(ctx, { traffic, people = null }) {
     return most;
   }
 
+  let bumpT = 9, bumpA = 0; // s since the last one was heard, and how hard it was
+  let weight = 1500, stepped = false; // kg; the loose ones have had their turn in this picture
   let bold = false; // the pedal is down and it is fast: it does not brake for people
   // ---- driving -------------------------------------------------------------------------------------------------------------
   function step(dt) {
     if (stage) { through(dt); return; }
-    if (flight.fly(dt)) { if (wantOut) { wantOut = false; flight.first(); } if (noteT > 0) noteT -= dt; steer = mine.steer; api.gas = flight.thrust; api.brake = 0; api.hand = false; airView(dt); rescueKey(dt); return; }
+    if (flight.fly(dt)) { slip = spin = 0; if (wantOut) { wantOut = false; flight.first(); } if (noteT > 0) noteT -= dt; steer = mine.steer; api.gas = flight.thrust; api.brake = 0; api.hand = false; airView(dt); rescueKey(dt); return; }
     // (a thumb on the stick, src/touch.js: anywhere but down is gas, so that one can steer hard and still roll; down brakes and backs)
     const T0 = P.stick, by = T0?.on && Math.hypot(T0.x, T0.y) > 0.12, W = by ? (T0.two ? T0.y > 0 : T0.y > -0.4) : P.held('KeyW'), S = by ? (T0.two ? T0.y < 0 : T0.y <= -0.4) : P.held('KeyS'), hand = P.held('Space');
     const quick = by ? T0.run : P.held('ShiftLeft') || P.held('ShiftRight'), side = by ? -Math.sign(T0.x) * Math.min(1, Math.abs(T0.x) * 1.15) : (P.held('KeyA') ? 1 : 0) - (P.held('KeyD') ? 1 : 0), v0 = mine.v;
@@ -190,16 +231,24 @@ export function createDriving(ctx, { traffic, people = null }) {
     // the end of the world: a glide to a stop
     if (v) { const e = toEdge(mine.x, mine.z, mine.h); if (e < 6 + (v * v) / 14) { const a = mine.h, d = toEdge(mine.x - Math.sin(a) * v * 0.1, mine.z - Math.cos(a) * v * 0.1, a); if (d < e) { const m = Math.max(0.2, Math.sqrt(2 * 7 * Math.max(0, e - 0.1))); if (Math.abs(v) > m) v = Math.sign(v) * m; if (e < 1) P.edge(); } } }
 
-    mine.v = v; const hWas = mine.h, go = v * dt, n = Math.max(1, Math.ceil(Math.abs(go) / DRIVE.step)); let hit = false;
-    if (go) for (let i = 0; i < n && !hit; i++) {
-      if (!advance(go / n)) { hit = true; break; }
-      if (Math.abs(climb) > 0.06) { const m = Math.max(climb > 0 ? DRIVE.kerb : DRIVE.kerb * 2, Math.abs(v) * (climb > 0 ? 0.4 : 0.75)); if (Math.abs(mine.v) > m) { cue('kerb'); kick += climb > 0 ? -0.25 : 0.18; mine.v = Math.sign(v) * m; break; } }
+    mine.v = v; const hWas = mine.h; jolt = joltV = joltS = met = 0; loose.me(weight); asBody(); loose.begin(dt); if (loose.hit) fromBody(); stepped = true;
+    if (mine.v || slip || spin || loose.n) {
+      const n = stepsFor(dt, Math.max(Math.abs(mine.v) + Math.abs(slip) + Math.abs(spin) * mine.hl, loose.speed)), T = dt / n; let goes = true;
+      for (let i = 0; i < n; i++) {
+        if (slip || spin) grips(T);
+        if (goes && (mine.v || slip || spin)) {
+          const a = Math.abs(mine.v); if (!advance(mine.v * T, T)) { if (a > 0.7) met = Math.max(met, a); kick += clamp(mine.v * 0.05, -0.3, 0.3); mine.v = 0; goes = false; } // somebody, or a ledge: a bump, and it stands
+          else if (Math.abs(climb) > 0.06) { const m = Math.max(climb > 0 ? DRIVE.kerb : DRIVE.kerb * 2, a * (climb > 0 ? 0.4 : 0.75)); if (Math.abs(mine.v) > m) { cue('kerb'); kick += climb > 0 ? -0.25 : 0.18; mine.v = Math.sign(mine.v) * m; slip *= 0.5; goes = false; } }
+        }
+        if (loose.n) { asBody(); loose.hit = false; loose.sub(T); if (loose.hit) fromBody(); }
+      }
+      loose.end(dt);
     }
-    if (hit) { if (Math.abs(v) > 0.7) cue('bump', 0, 0, Math.abs(v)); kick += clamp(v * 0.05, -0.3, 0.3); mine.v = 0; } // a bump, and it stands
+    bumpT += dt; if (met > 0.7) { const a = Math.max(jolt, met * 0.5); if (bumpT > 0.25 || a > bumpA * 1.4) { cue('bump', 0, 0, a); bumpT = 0; bumpA = a; } kick += clamp(-joltV * 0.05, -0.3, 0.3); leanV += clamp(joltS * 0.05, -0.25, 0.25); P.jolt?.(joltV, joltS); }
     shoved(dt);
 
     // how it holds itself
-    acc += ((mine.v - v0) / dt - acc) * damp(9, dt); const turn = wrap(mine.h - hWas) / dt; api.turn = turn;
+    acc += (clamp((mine.v - v0) / dt, -14, 14) - acc) * damp(9, dt); const turn = wrap(mine.h - hWas) / dt; api.turn = turn;
     const T = Math.min(dt, 0.05), w = 8.5, dip = clamp(-acc, -9, 9) * 0.0062, lean = clamp(-turn * mine.v, -7, 7) * 0.0085;
     dipV += ((dip - mine.dip) * w * w - 2 * 0.34 * w * dipV) * T + kick; kick = 0; mine.dip = clamp(mine.dip + dipV * T, -0.09, 0.09);
     leanV += ((lean - mine.lean) * w * w - 2 * 0.34 * w * leanV) * T; mine.lean = clamp(mine.lean + leanV * T, -0.09, 0.09);
@@ -210,7 +259,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     api.revs = clamp((motor.revs - 20) / 125, 0.04, 1); api.gear = v < -0.05 || (S && !W && v <= 0) ? 0 : motor.gear + 1;
 
     // the player sits in it, the view swings round behind it
-    P.pos.set(mine.x, mine.y, mine.z); P.vel.set(-Math.sin(mine.h) * mine.v, -Math.cos(mine.h) * mine.v); P.yaw = mine.h;
+    P.pos.set(mine.x, mine.y, mine.z); P.vel.set(-Math.sin(mine.h) * mine.v + Math.cos(mine.h) * slip, -Math.cos(mine.h) * mine.v - Math.sin(mine.h) * slip); P.yaw = mine.h;
     if (P.eyes) P.eyesFront(dt, wrap(mine.h - hWas), EYES_DOWN);
     else if (mine.v > 1.5 && P.lookIdle > DRIVE.wait) P.lookYaw += wrap(mine.h - P.lookYaw) * damp(DRIVE.follow * Math.min(2.2, 0.6 + mine.v * 0.16), dt);
     else if (P.lookIdle > DRIVE.wait) P.lookYaw += wrap(mine.h - hWas) * 0.8;
@@ -247,7 +296,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     for (let r = 0.5; r < 9; r += 0.5) for (let k = 0; k < 16; k++) for (let q = 0; q < 2; q++) {
       const x = mine.x + Math.cos(k * Math.PI / 8) * r, z = mine.z + Math.sin(k * Math.PI / 8) * r, h = q ? mine.h : along, y = ground(x, z, mine.y);
       if (Math.abs(y - mine.y) > 0.4 || toEdge(x, z, h) < 0.05 || depth(x, z, h, false) > deepEnough) continue;
-      put(x, z, h); mine.v = 0; return true;
+      put(x, z, h); mine.v = slip = spin = 0; return true;
     }
     return false;
   }
@@ -279,7 +328,7 @@ export function createDriving(ctx, { traffic, people = null }) {
 
   // ---- in and out ------------------------------------------------------------------------------------------------------------
   const spot = { k: -1, d: 0 }, cabin = {}, lean = new Matrix4();
-  const mayDrive = (i) => !!BODIES[park.body[i]].cab && park.type[i] >= 0 && !D.fixed(i) && park.x[i] !== GONE && !(park.type[i] === 0 && D.bits(i) & VAR.rack);
+  const mayDrive = (i) => !!BODIES[park.body[i]].cab && park.type[i] >= 0 && !D.fixed(i) && park.x[i] !== GONE && !loose.has(i) && !(park.type[i] === 0 && D.bits(i) & VAR.rack);
   /** The parked car whose side is within reach. */
   function nearest() {
     spot.k = -1; spot.d = DRIVE.reach; if (!P.still) return; // (a bike beside it has another key)
@@ -293,7 +342,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     }
   }
   function getIn(i) {
-    const B = BODIES[park.body[i]]; k = i; motor.on(carPace(B.name)); footT = 0; api.revs = 0.04; api.gear = 1; front = B.wheels[0].u; rear = B.wheels[1].u; base = front - rear;
+    const B = BODIES[park.body[i]]; k = i; motor.on(carPace(B.name)); weight = weightOf(park.body[i]); slip = spin = 0; loose.home(i); footT = 0; api.revs = 0.04; api.gear = 1; front = B.wheels[0].u; rear = B.wheels[1].u; base = front - rear;
     if (!homes.has(i)) homes.set(i, { x: park.x[i], z: park.z[i], h: park.h[i], y: ground(park.x[i], park.z[i], P.pos.y), slope: park.py[i], steer: park.steer[i] });
     stage = PLANS; flight.ready(); mine.air = mine.fold = mine.pitch = mine.bank = 0; mine.wings = false; ticks = 0; hurried = false; waited = 0; mine.runs = false; mine.openL = mine.openR = 0; mine.lights = 0; api.opened = api.shut = 0;
     tall = Math.max(1.5, B.hei - 0.45); longer = Math.max(0, B.len - 5.2);
@@ -419,7 +468,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   function leave() {
     if (!mine.on) return; api.honk(false); stage = DRIVES; enter.u = 1; ajar = false; mine.runs = false; mine.openL = mine.openR = 0;
     const aloft = flight.on; if (aloft) { flight.stop(); mine.y = ground(mine.x, mine.z, 0); } flight.left(k);
-    mine.on = false; mine.v = 0; D.leave(k, mine.x, mine.z, mine.h, mine.y, mine.slope, steer);
+    mine.on = false; mine.v = slip = spin = 0; loose.me(null); D.leave(k, mine.x, mine.z, mine.h, mine.y, mine.slope, steer);
     P.vel.set(0, 0); P.zoom = zoomWas; if (shown) { shown.position.set(0, 0, 0); shown.matrixAutoUpdate = true; shown = null; } seated?.setPose('auto'); seated = null; wantOut = false; k = -1;
     if (aloft || (places?.railSlack && onRails())) back(mine.k);
   }
@@ -435,7 +484,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   function back(i) {
     const h = homes.get(i); if (!h) return false;
     for (let j = 0; j < D.own.n; j++) if ((D.own.x[j] - h.x) ** 2 + (D.own.z[j] - h.z) ** 2 < 25 && (D.own.x[j] !== park.x[i] || D.own.z[j] !== park.z[i])) return false;
-    D.leave(i, h.x, h.z, h.h, h.y, h.slope, h.steer); return true;
+    D.leave(i, h.x, h.z, h.h, h.y, h.slope, h.steer); loose.home(i); return true;
   }
   const lane = {}, at = {};
   /** Does something drive towards (x, z), there within three seconds? */
@@ -455,7 +504,7 @@ export function createDriving(ctx, { traffic, people = null }) {
         if (ok) { best = d; bx = at.x; bz = at.z; bh = at.heading; by = y; }
       }
     }
-    mine.wings = flight.on; if (best < 1e9) { flight.stop(); put(bx, bz, bh); mine.y = by; mine.v = 0; steer = 0; stand(1); P.pos.set(bx, mine.y, bz); P.lookYaw += wrap(bh - h0); }
+    mine.wings = flight.on; if (best < 1e9) { flight.stop(); put(bx, bz, bh); mine.y = by; mine.v = slip = spin = 0; steer = 0; stand(1); P.pos.set(bx, mine.y, bz); P.lookYaw += wrap(bh - h0); }
   }
   /** Now and then: a car left where others drive goes home when nobody looks. */
   function tidy() {
@@ -464,7 +513,7 @@ export function createDriving(ctx, { traffic, people = null }) {
       const i = l[q], x = park.x[i], z = park.z[i], h = homes.get(i); if (!h || (x === h.x && z === h.z)) continue;
       if ((x - P.pos.x) ** 2 + (z - P.pos.z) ** 2 < DRIVE.home ** 2 || (h.x - P.pos.x) ** 2 + (h.z - P.pos.z) ** 2 < 60 ** 2) continue;
       if (ctx.culling?.sphereVisible?.(x, 1, z, 3) || ctx.culling?.sphereVisible?.(h.x, 1, h.z, 3)) continue;
-      if (flight.high(i) || (net.nearestLane(x, z, lane) && lane.dist < net.lanes[lane.lane].width / 2 + park.hw[i] - 0.2)) back(i);
+      if (flight.high(i) || loose.knocked[i] || (net.nearestLane(x, z, lane) && lane.dist < net.lanes[lane.lane].width / 2 + park.hw[i] - 0.2)) back(i);
     }
   }
 
@@ -492,8 +541,8 @@ export function createDriving(ctx, { traffic, people = null }) {
       visual.matrixAutoUpdate = false; lean.set(1, -l, 0, l * 0.35, l, 1, d, 0, 0, -d, 1, d * 0.35, 0, 0, 0, 1); visual.matrix.makeScale(s, s, s).setPosition(c.x, 0, 0).premultiply(lean);
       e[1] -= p * e[2]; e[5] -= p * e[6]; e[9] -= p * e[10]; e[13] -= p * e[14]; if (mine.pitch || mine.bank) visual.matrix.premultiply(flight.tilt(lean)); visual.matrixWorldNeedsUpdate = true;
     },
-    body(o) { if (api.afoot) o.addCircle(P.pos.x, P.pos.z, 0.35, 0, 0, KIND.player, P.pos.y); o.addBox(mine.x, mine.z, mine.h, mine.hl, mine.hw, -Math.sin(mine.h) * api.v, -Math.cos(mine.h) * api.v, KIND.car, mine.y, DRIVEN); },
-    /** For src/falls.js: m/s that it really goes; whoever it hits takes some of that. */ get speed() { return flight.on ? 0 : mine.v; }, lose(k, by) { mine.v = Math.sign(mine.v) * Math.max(0, Math.abs(mine.v) * k - by); kick -= 0.12; },
+    body(o) { if (api.afoot) o.addCircle(P.pos.x, P.pos.z, 0.35, 0, 0, KIND.player, P.pos.y); o.addBox(mine.x, mine.z, mine.h, mine.hl, mine.hw, -Math.sin(mine.h) * api.v + Math.cos(mine.h) * slip, -Math.cos(mine.h) * api.v - Math.sin(mine.h) * slip, KIND.car, mine.y, DRIVEN); },
+    /** For src/falls.js: m/s that it really goes; whoever it hits takes some of that. */ get speed() { return flight.on ? 0 : mine.v; }, lose(k, by) { mine.v = Math.sign(mine.v) * Math.max(0, Math.abs(mine.v) * k - by); slip *= k; spin *= k; kick -= 0.12; },
   };
   player.setCar((inner) => { P = inner; return api; }); depth.out = out;
   player.setInteract({ key: 'KeyF',
@@ -501,5 +550,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     get distance() { return spot.d; },
     act() { if (mine.on) return false; nearest(); if (spot.k < 0) return false; getIn(spot.k); say(api.model.hello); return true; },
   });
-  return { car: api, flight, /** Every picture, in the car or not. */ frame: (dt) => flight.frame(dt), get inner() { return P; }, depth: (x, z, h) => depth(x, z, h), before, tidy, get stoppedBy() { return stoppedBy; }, stats: () => (mine.on ? `driving ${(mine.v * 3.6).toFixed(0)} km/h` : `${park.left?.length ?? 0} cars moved`) };
+  /** Every picture, in the car or not. */
+  function frame(dt) { flight.frame(dt); if (!stepped) { loose.me(mine.on && !flight.on ? (stage ? Infinity : weight) : null); if (mine.on) { LB.vx[ME] = LB.vz[ME] = LB.w[ME] = 0; } loose.frame(dt); } stepped = false; }
+  return { car: api, flight, loose, frame, get slip() { return slip; }, get spin() { return spin; }, get inner() { return P; }, depth: (x, z, h) => depth(x, z, h), before, tidy, get stoppedBy() { return stoppedBy; }, stats: () => (mine.on ? `driving ${(mine.v * 3.6).toFixed(0)} km/h` : `${park.left?.length ?? 0} cars moved`) };
 }

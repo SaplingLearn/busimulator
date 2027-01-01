@@ -12,6 +12,7 @@
 // collision here, from the same file, so the two cannot disagree. That, and what is seen from afar, stands in the
 // file's head, which is worked out with the baked world: nobody walks through a bin whose close-up is still on its way.
 import { meltBeforeLens } from './lens-way.js';
+import { GONE_GLSL, gone } from './light-things.js';
 import * as THREE from 'three';
 import { CLOSE, CloseTier, closeSteps, isClose } from './buildings-close.js';
 import { readClose } from './world-pack.js';
@@ -48,9 +49,9 @@ export function streetMaterial() {
   m.onBeforeCompile = (sh) => {
     meltBeforeLens(sh);
     Object.assign(sh.uniforms, lookUniforms);
-    sh.uniforms.uStreetNight = streetNight;
-    sh.vertexShader = put(put(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec4 streetKind;\nvarying vec2 vUvS;\nflat varying vec2 vKind;'),
-      '#include <begin_vertex>', '#include <begin_vertex>\n  vUvS = uv; vKind = vec2(streetKind.x, streetKind.y / 255.0);');
+    sh.uniforms.uStreetNight = streetNight; Object.assign(sh.uniforms, gone);
+    sh.vertexShader = put(put(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec4 streetKind;\nvarying vec2 vUvS;\nflat varying vec2 vKind;\n' + GONE_GLSL),
+      '#include <begin_vertex>', '#include <begin_vertex>\n  transformed = goneBy(transformed); // (a bin that a car has hit lies somewhere else)\n  vUvS = uv; vKind = vec2(streetKind.x, streetKind.y / 255.0);');
     let f = put(sh.fragmentShader, '#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\nuniform float uStreetNight;\nvarying vec2 vUvS;\nflat varying vec2 vKind;\n${KERB_PARS}`);
     // the holes of a sign tube, 11 mm every 25.4 mm; from afar only the tone they leave
     f = put(f, '#include <color_fragment>', `${closeSurface(STREET_KINDS)}

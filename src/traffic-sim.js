@@ -122,9 +122,31 @@ const CAP = 640;          // vehicle slots
 const P = 8;              // lanes kept in each vehicle's path
 const LOOK = 90;          // m: path planned at least this far ahead
 const PCAP = 1024;        // people read per step
-const R_ = { none: 0, red: 1, lead: 2, yield: 3, box: 4, ped: 5, dwell: 6, stopsign: 7, rail: 8, corridor: 9 };
+const R_ = { none: 0, red: 1, lead: 2, yield: 3, box: 4, ped: 5, dwell: 6, stopsign: 7, rail: 8, corridor: 9, struck: 10 };
 const THIN = 0.5;
 export const REASON = R_;
+/** What src/loose.js says of a vehicle the player has run into: it stands where he shoved it; it may go on; nobody sees it, it can go. */
+export const STRUCK = { stands: 1, goes: 0, leaves: 2 };
+/** How far from its way and how askew (m, rad) a vehicle may stand and still just drive on. */
+export const FIT = { aside: 2.1, turn: 0.5, before: 0.5 };
+/**
+ * Where a vehicle of length L that stands at (x, z), heading h, is on the lanes ids[from .. from + n - 1]: out.k which of them, .s its front on
+ * it, .off m beside it to the right, .turn rad it is turned to the left of it, .gap m its front lies before or behind what the lanes cover. True: it can drive on.
+ */
+export function laneFit(net, ids, from, n, x, z, h, L, out) {
+  const fx = x - Math.sin(h) * L / 2, fz = z - Math.cos(h) * L / 2; let best = Infinity; out.k = -1;
+  for (let k = 0; k < n; k++) {
+    const l = net.lanes[ids[from + k]]; if (!l) break; let near = 0, d1 = Infinity;
+    for (let s = 0; ; s += 1) { const q = Math.min(s, l.length); net.sampleLane(l, q, fitAt); const d = (fitAt.x - fx) ** 2 + (fitAt.z - fz) ** 2; if (d < d1) { d1 = d; near = q; } if (q >= l.length) break; }
+    for (let w = 0.5; w > 0.004; w /= 2) for (let e = -1; e < 2; e += 2) { const q = Math.min(l.length, Math.max(0, near + e * w)); net.sampleLane(l, q, fitAt); const d = (fitAt.x - fx) ** 2 + (fitAt.z - fz) ** 2; if (d < d1) { d1 = d; near = q; } }
+    if (d1 < best - 1e-4) { best = d1; out.k = k; out.s = near; }
+  }
+  if (out.k < 0) return false;
+  net.sampleLane(net.lanes[ids[from + out.k]], out.s, fitAt); const a = fitAt.heading, dx = fx - fitAt.x, dz = fz - fitAt.z, t = h - a;
+  out.off = dx * Math.cos(a) - dz * Math.sin(a); out.gap = -dx * Math.sin(a) - dz * Math.cos(a); out.turn = t - Math.round(t / (2 * Math.PI)) * 2 * Math.PI; out.heading = a;
+  return Math.abs(out.off) < FIT.aside && Math.abs(out.turn) < FIT.turn && Math.abs(out.gap) < FIT.before;
+}
+const fitAt = { x: 0, z: 0, heading: 0 };
 export const PALETTE = PAINT.concat(PAINT_WORK).map(([c]) => c)
   .concat([BUS_COLORS.body, BUS_COLORS.band, SHUTTLE_COLORS.body, SHUTTLE_COLORS.band], SHUTTLE_COLORS.wraps);
 const WORK_OFF = PAINT.length, BUS_COLOR = WORK_OFF + PAINT_WORK.length, BUS_BAND = BUS_COLOR + 1;
@@ -466,6 +488,8 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
   // liveries (buses), double parking, lane changes, the articulated bus's trailing section
   const band = new Uint8Array(CAP), variant = new Uint8Array(CAP), dpark = new Float32Array(CAP);
   const latOff = new Float32Array(CAP), lat0 = new Float32Array(CAP); // a lane change: how far beside the new lane his front is, and was at first (m, to the right)
+  const held = new Uint8Array(CAP), fit = {}; let holds = 0; // the player has run into it (struck)
+  const offOn = new Uint8Array(CAP), offF = new Float32Array(CAP), offR = new Float32Array(CAP), offGo = new Float32Array(CAP), offSpan = new Float32Array(CAP); // ... and afterwards: how far beside its way its front and its rear were when it went on, m it has driven since, on how many it gets back
   const lcGo = new Float32Array(CAP), lcSpan = new Float32Array(CAP), lcTop = new Float32Array(CAP); // lcTop: m/s, no faster on a curve round who stands there (0: a free one, which grows with the speed); m driven since it began; on how many the front gets over
   const lcOn = new Uint8Array(CAP);
   const gLane = new Int32Array(CAP).fill(-1), gRatio = new Float32Array(CAP), lcCool = new Float32Array(CAP);
@@ -593,16 +617,19 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     if (!back) return at(0);
     const f = lcTop[i] ? 1 : lcSpan[i] / Math.max(lcSpan[i], v[i] * 2.6), a = at(0); return a + (at(back) - a) * f; // (faster than when he began: the curve is longer, and flatter)
   }
+  /** Back into its lane after the player has shoved it aside: front and rear along the same kind of curve, the rear later. */
+  const asideBy = (i, back) => { const u = Math.min(1, Math.max(0, (offGo[i] - back) / offSpan[i])); return (back ? offR[i] : offF[i]) * (1 - u * u * (3 - 2 * u)); };
   function shift(p, by) { p.x += Math.cos(p.heading) * by; p.z -= Math.sin(p.heading) * by; }
   function place(i) {
-    pathPoint(i, 0, tmp); if (lcOn[i]) shift(tmp, beside(i, 0)); fx_[i] = tmp.x; fz_[i] = tmp.z;
+    if (held[i]) return; // (src/loose.js says where)
+    pathPoint(i, 0, tmp); if (lcOn[i]) shift(tmp, beside(i, 0)); if (offOn[i]) shift(tmp, asideBy(i, 0)); fx_[i] = tmp.x; fz_[i] = tmp.z;
     const fh = tmp.heading;
-    pathPoint(i, -len[i], tmp2); if (lcOn[i]) shift(tmp2, beside(i, len[i]));
+    pathPoint(i, -len[i], tmp2); if (lcOn[i]) shift(tmp2, beside(i, len[i])); if (offOn[i]) shift(tmp2, asideBy(i, len[i]));
     let dx = tmp.x - tmp2.x, dz = tmp.z - tmp2.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.5) { dx = -Math.sin(fh); dz = -Math.cos(fh); x[i] = tmp.x - dx * len[i] / 2; z[i] = tmp.z - dz * len[i] / 2; heading[i] = fh; return; }
     x[i] = (tmp.x + tmp2.x) / 2; z[i] = (tmp.z + tmp2.z) / 2;
-    heading[i] = Math.atan2(-dx, -dz);
+    heading[i] = Math.atan2(-dx, -dz); if (offOn[i]) { x[i] = tmp.x - dx / d * len[i] / 2; z[i] = tmp.z - dz / d * len[i] / 2; } // (askew its two ends are not its length apart on the lane)
     if (type[i] === ARTIC) {
       // two sections: the front one ends at the pivot, the trailing one follows the path behind it
       pathPoint(i, -ARTIC_FRONT, tmp2); if (lcOn[i]) shift(tmp2, beside(i, ARTIC_FRONT));
@@ -686,7 +713,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       else { color[i] = BUS_COLOR; band[i] = BUS_BAND; }
       variant[i] = shuttle ? 1 : (rand() < T.cngShare ? 0 : 1);
     }
-    dpark[i] = 0; latOff[i] = 0; lat0[i] = 0; lcGo[i] = 0; gLane[i] = -1; lcOn[i] = 0; lcCool[i] = 0;
+    held[i] = offOn[i] = 0; dpark[i] = 0; latOff[i] = 0; lat0[i] = 0; lcGo[i] = 0; gLane[i] = -1; lcOn[i] = 0; lcCool[i] = 0;
     drv[i] = TYPES[t].v0 * (0.9 + rand() * 0.18); amax[i] = TYPES[t].amax * (0.85 + rand() * 0.3);
     path[i * P] = laneId; plen[i] = 1; hist0[i] = -1; hist1[i] = -1; hist2[i] = -1; hist3[i] = -1;
     route[i] = routeId; busRoute[i] = routeId; rpos[i] = rIdx; dwell[i] = 0; rstop[i] = -1;
@@ -707,6 +734,22 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     if (LG < Infinity) v[i] = Math.min(v[i], Math.sqrt(2 * 2.5 * Math.max(0, LG - T.minGap)));
     spawned++;
     return i;
+  }
+  /** The player has run into vehicle i, who: its serial (STRUCK). It is in nobody's lane then; the others meet it as a car of his (env.own). */
+  function struck(i, who, px, pz, h, what) {
+    if (!(alive[i] && serial[i] === who)) return; const was = held[i];
+    if (what === STRUCK.leaves) { held[i] = 0; holds -= was; remove(i); return; }
+    if (what === STRUCK.stands) {
+      if (!was) { held[i] = 1; holds++; lcOn[i] = offOn[i] = 0; latOff[i] = lat0[i] = 0; gLane[i] = -1; goLane[i] = waitLane[i] = -1; dpark[i] = dwell[i] = 0; }
+      x[i] = px; z[i] = pz; heading[i] = h; v[i] = acc[i] = 0; brake[i] = 2; reason[i] = R_.struck; blockBy[i] = -1; return;
+    }
+    if (!was) return; const o = i * P; if (!laneFit(net, path, o, Math.min(plen[i], 3), px, pz, h, len[i], fit)) return; // (src/loose.js asks again)
+    for (let k = 0; k < fit.k; k++) { const old = lane[i]; shiftPath(i); hist3[i] = hist2[i]; hist2[i] = hist1[i]; hist1[i] = hist0[i]; hist0[i] = old; lane[i] = path[o]; if (isConn[lane[i]]) enterT[i] = T_; }
+    held[i] = 0; holds--; s[i] = fit.s; v[i] = acc[i] = 0; stuckT[i] = still[i] = odo[i] = 0; brake[i] = 1; reason[i] = 0; extendPath(i);
+    // its front lies fit.off beside the lane; its rear where it is turned to
+    pathPoint(i, 0, tmp); const a = tmp.heading, X = tmp.x + Math.cos(a) * fit.off, Z = tmp.z - Math.sin(a) * fit.off; pathPoint(i, -len[i], tmp2);
+    const b = tmp2.heading, ux = -Math.sin(h), uz = -Math.cos(h), nx = Math.cos(b), nz = -Math.sin(b), cross = nx * uz - nz * ux;
+    offF[i] = fit.off; offR[i] = Math.abs(cross) > 0.2 ? ((X - tmp2.x) * uz - (Z - tmp2.z) * ux) / cross : fit.off; offGo[i] = 0; offSpan[i] = Math.min(18, 7 + 4 * Math.max(Math.abs(offF[i]), Math.abs(offR[i]))); offOn[i] = Math.abs(offF[i]) + Math.abs(offR[i]) > 0.02 ? 1 : 0; place(i);
   }
   function remove(i) {
     alive[i] = 0;
@@ -731,7 +774,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     if (count <= (nCand ? candCum[nCand - 1] : 0) + 6) return;
     for (let n = 0; n < 8; n++) { // (a few looks a step: visible() is not free)
       const i = act[thinAt++ % count], dx = x[i] - FX, dz = z[i] - FZ, d2 = dx * dx + dz * dz;
-      if (busRoute[i] >= 0 || dpark[i] > 0 || d2 < T.thinBeyond * T.thinBeyond) continue;
+      if (held[i] || busRoute[i] >= 0 || dpark[i] > 0 || d2 < T.thinBeyond * T.thinBeyond) continue;
       if (env?.visible && env.visible(x[i], z[i], Math.max(len[i], TURN * Math.hypot(x[i] - FX, z[i] - FZ)))) continue;
       remove(i); return;
     }
@@ -821,13 +864,13 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
   function rebuildLists() {
     for (let k = 0; k < nTouched; k++) { laneHead[touched[k]] = -1; laneCount[touched[k]] = 0; }
     nTouched = 0;
-    for (let q = 0; q < count; q++) laneInsert(act[q]);
+    for (let q = 0; q < count; q++) if (!held[act[q]]) laneInsert(act[q]);
     // vehicles still partly in the lane they are leaving: a ghost entry there (ascending s)
     for (let k = 0; k < nGhostTouched; k++) ghostHead[ghostTouched[k]] = -1;
     nGhostTouched = 0;
     for (let q = 0; q < count; q++) {
       const i = act[q], g = gLane[i];
-      if (g < 0 || lcGo[i] > (lcSpan[i] + len[i]) * 0.95) continue;
+      if (held[i] || g < 0 || lcGo[i] > (lcSpan[i] + len[i]) * 0.95) continue;
       if (ghostHead[g] === -1) ghostTouched[nGhostTouched++] = g;
       const si = gSof(i);
       let p = -1, c = ghostHead[g];
@@ -835,7 +878,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       ghostNext[i] = c; if (p < 0) ghostHead[g] = i; else ghostNext[p] = i;
     }
     cellHead.fill(-1);
-    for (let q = 0; q < count; q++) addToGrid(act[q]);
+    for (let q = 0; q < count; q++) if (!held[act[q]]) addToGrid(act[q]);
   }
   function readPeople() {
     for (let k = 0; k < pN; k++) pCellHead[pCell[k]] = -1;
@@ -1313,6 +1356,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
   /** Double-parked, a bus at its stop, or behind one of those for long. */
   const standsLong = (j) => dpark[j] > 0 || (type[j] >= BUS && dwell[j] > 0) || (stuckT[j] > 20 && reason[j] === R_.dwell);
   function think(i, dt) {
+    if (held[i]) return;
     const o = i * P;
     const cur = lanes[lane[i]];
     if (dpark[i] > 0) { // double-parked, hazards on; drives off when the time is up
@@ -1327,6 +1371,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     // desired speed with the speed limits ahead
     let v0 = cur.speed * drv[i];
     if (lcOn[i] && lcTop[i]) v0 = Math.min(v0, lcTop[i]);
+    if (offOn[i]) v0 = Math.min(v0, 5);
     let D = cur.length - s[i];
     for (let k = 1; k < plen[i] && D < 80; k++) {
       const vl = lanes[path[o + k]].speed * drv[i];
@@ -1506,7 +1551,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     acc[i] = Math.max(-T.maxDecel, Math.min(amax[i], a));
     gapOut[i] = gapMin;
     reason[i] = why;
-    if (lcCool[i] <= 0 && !lcOn[i] && !isConn[lane[i]] && (leftOf[lane[i]] >= 0 || rightOf[lane[i]] >= 0)) considerLaneChange(i);
+    if (lcCool[i] <= 0 && !lcOn[i] && !offOn[i] && !isConn[lane[i]] && (leftOf[lane[i]] >= 0 || rightOf[lane[i]] >= 0)) considerLaneChange(i);
   }
 
   // ---- lane changes ----------------------------------------------------------------------------
@@ -1591,6 +1636,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     }
   }
   function move(i, dt) {
+    if (held[i]) return;
     if (dpark[i] > 0) { v[i] = 0; brake[i] = 2; still[i] += dt; return; }
     let vn = Math.max(0, v[i] + acc[i] * dt);
     let ds = (v[i] + vn) / 2 * dt;
@@ -1625,6 +1671,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       latOff[i] = beside(i, 0);
       if (lcGo[i] >= lcSpan[i] + len[i]) { gLane[i] = -1; lcOn[i] = 0; latOff[i] = lat0[i] = 0; }
     }
+    if (offOn[i] && (offGo[i] += ds) >= offSpan[i] + len[i]) offOn[i] = 0;
     if (vn < 0.1) still[i] += dt; else still[i] = 0;
     odo[i] += ds;
     if (odo[i] > 3) { odo[i] = 0; stuckT[i] = 0; } else stuckT[i] += dt;
@@ -1647,7 +1694,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
   }
   function cleanup(warm) {
     for (let q = count - 1; q >= 0; q--) {
-      const i = act[q];
+      const i = act[q]; if (held[i]) continue;
       const dx = x[i] - FX, dz = z[i] - FZ, d = Math.hypot(dx, dz);
       const R = radiusOf(lane[i]) + T.keepMargin;
       const hidden = warm || !env?.visible || d > 420 || !env.visible(x[i], z[i], Math.max(len[i], TURN * d));
@@ -1714,7 +1761,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
   function reset(t, fx, fz, hours, e, settle = T.warmSeconds) {
     rand = mulberry(hashStr(`${seed}:${Math.floor(t)}:${Math.round(fx)}:${Math.round(fz)}`));
     for (let q = 0; q < count; q++) alive[act[q]] = 0;
-    count = 0; spawned = 0; removedStuck = 0;
+    count = 0; spawned = 0; removedStuck = 0; holds = 0; held.fill(0);
     FX = fx; FZ = fz; HOURS = hours; env = e; T_ = t - settle;
     buildCandidates();
     rebuildLists();
@@ -1742,6 +1789,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     TYPES, PALETTE, routes,
     get count() { return count; }, act,
     x, z, heading, speed: v, x2, z2, h2, band, variant, dpark, latOff, gLane, get laneChanges() { return lcCount; }, layerOf, blockBy, stuckT, gap: gapOut, path, plen, P, type, color, brake, len, wid, dwell, reason, still, lane, s, near, alive, accel: acc, serial,
+    struck, held, offOn, get holds() { return holds; },
     reset, step, trainBoxes, setShare, get share() { return share; },
     get spawned() { return spawned; }, get removedStuck() { return removedStuck; },
     closed, badTurn, risky, separated, stopPos, stuckLog, waitingLegally,

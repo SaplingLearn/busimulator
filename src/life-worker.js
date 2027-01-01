@@ -5,6 +5,7 @@
 //        { walls, kind }        walls that systems add later (src/collision.js addWalls)
 //        { parked }             the parked cars; the ways and walls of the ground are complete: build the rest
 //        { moved }              { k, x, z, h, y }: the player has taken or left a parked car (src/driving.js)
+//        { struck }             [slot, serial, x, z, heading, what]: he has run into that vehicle of the traffic (src/loose.js)
 //        { posts }              trunks, lamp posts and the like that people walk round
 //        { fell }               [slot, look, x, z, heading, seconds]: the player has knocked somebody over (src/falls.js)
 //        { keep }               discs where nobody stands about (src/happenings/)
@@ -91,6 +92,7 @@ async function take(data) {
   else if (data.parked) begin(data.parked);
   else if (data.moved) core.moved(data.moved);
   else if (data.fell) core?.fell(data.fell);
+  else if (data.struck) core?.struck(data.struck);
   else if (data.posts) { posts = data.posts; core?.posts(posts); }
   else if (data.electric) { electric = data.electric; core?.electric(electric); }
   else if (data.spots) { spots = data.spots; core?.spots(spots); }
