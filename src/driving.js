@@ -172,7 +172,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     const s = Math.sin(mine.h), c = Math.cos(mine.h), vx = LB.vx[ME], vz = LB.vz[ME], v = -vx * s - vz * c, r = vx * c - vz * s, a = tail.angle, w0 = mine.v * tail.bend(steer, base), d = v - mine.v * Math.cos(a), e = r - w0 * rear - slip - mine.v * Math.sin(a);
     jolt = Math.max(jolt, Math.sqrt(d * d + e * e)); joltV += d; joltS += e;
     // It slides in one way at a time: with the tail out (src/car-pace.js) or from a blow. Both at once would push each other along.
-    if (a && v > 1 && !slip && !spin) { const q = r - w0 * rear, b = Math.atan2(q, v); if (Math.abs(b - a) < 0.15) { tail.angle = b; mine.v = Math.sqrt(v * v + q * q); return; } } // (a bin: the tail stays out)
+    if (a && v > 1 && !slip && !spin) { const q = r - w0 * rear, b = Math.atan2(q, v); if (Math.abs(b - a) < 0.15 && Math.abs(LB.w[ME] - w0) < 0.3) { tail.angle = b; mine.v = Math.sqrt(v * v + q * q); return; } } // (a bin: the tail stays out)
     if (a) { tail.calm(); const most = steerMost(motor.kind, v, base, DRIVE.lock); steer = clamp(steer, -most, most); } // (as far round as in a drift the wheels hold nothing now)
     const w = (v * Math.tan(steer)) / base; slip = r - w * rear; mine.v = v; spin = LB.w[ME] - w;
   }
@@ -571,7 +571,7 @@ export function createDriving(ctx, { traffic, people = null }) {
       visual.matrixAutoUpdate = false; lean.set(1, -l, 0, l * 0.35, l, 1, d, 0, 0, -d, 1, d * 0.35, 0, 0, 0, 1); visual.matrix.makeScale(s, s, s).setPosition(c.x, 0, 0).premultiply(lean);
       e[1] -= p * e[2]; e[5] -= p * e[6]; e[9] -= p * e[10]; e[13] -= p * e[14]; if (mine.pitch || mine.bank) visual.matrix.premultiply(flight.tilt(lean)); visual.matrixWorldNeedsUpdate = true;
     },
-    body(o) { if (api.afoot) o.addCircle(P.pos.x, P.pos.z, 0.35, 0, 0, KIND.player, P.pos.y); o.addBox(mine.x, mine.z, mine.h, mine.hl, mine.hw, -Math.sin(mine.h) * api.v + Math.cos(mine.h) * slip, -Math.cos(mine.h) * api.v - Math.sin(mine.h) * slip, KIND.car, mine.y, DRIVEN); },
+    body(o) { if (api.afoot) o.addCircle(P.pos.x, P.pos.z, 0.35, 0, 0, KIND.player, P.pos.y); o.addBox(mine.x, mine.z, mine.h, mine.hl, mine.hw, -Math.sin(mine.h - tail.angle) * api.v + Math.cos(mine.h) * slip, -Math.cos(mine.h - tail.angle) * api.v - Math.sin(mine.h) * slip, KIND.car, mine.y, DRIVEN); },
     /** For src/falls.js: m/s that it really goes; whoever it hits takes some of that. */ get speed() { return flight.on ? 0 : mine.v; }, lose(k, by) { mine.v = Math.sign(mine.v) * Math.max(0, Math.abs(mine.v) * k - by); slip *= k; spin *= k; kick -= 0.12; },
   };
   player.setCar((inner) => { P = inner; return api; }); depth.out = out;
@@ -584,5 +584,5 @@ export function createDriving(ctx, { traffic, people = null }) {
   function frame(dt) {
     flight.frame(dt); if (!stepped) { loose.me(mine.on && !flight.on ? (stage ? Infinity : weight) : null); if (mine.on) { LB.vx[ME] = LB.vz[ME] = LB.w[ME] = 0; } loose.frame(dt); bumpT += dt; if (mine.on && loose.met > 0.7 && bumpT > 0.25) { cue('bump', 0, 0, loose.met * 0.5); bumpT = 0; bumpA = loose.met * 0.5; } } stepped = false;
   }
-  return { car: api, flight, loose, frame, get slip() { return slip; }, get spin() { return spin; }, get inner() { return P; }, depth: (x, z, h) => depth(x, z, h), before, tidy, /** For tests: a blow that changes its speed so, ahead, to the right, turning. */ blow(v, across, turns = 0) { mine.v += v; slip += across; spin += turns; }, get stoppedBy() { return stoppedBy; }, stats: () => (mine.on ? `driving ${(mine.v * 3.6).toFixed(0)} km/h` : `${park.left?.length ?? 0} cars moved`) };
+  return { car: api, flight, loose, frame, tail, get slip() { return slip; }, get spin() { return spin; }, get inner() { return P; }, depth: (x, z, h) => depth(x, z, h), before, tidy, /** For tests: a blow that changes its speed so, ahead, to the right, turning. */ blow(v, across, turns = 0) { mine.v += v; slip += across; spin += turns; }, get stoppedBy() { return stoppedBy; }, stats: () => (mine.on ? `driving ${(mine.v * 3.6).toFixed(0)} km/h` : `${park.left?.length ?? 0} cars moved`) };
 }

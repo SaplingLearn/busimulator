@@ -691,7 +691,7 @@ function tick(now) {
   systems.roofSign?.update(dt, ctx);
   ctx.transit?.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
   systems.riverBridges?.update(dt, ctx);
-  seeRoofs(); culling.update(dt, ctx); stow?.update(camera, loading ? Infinity : undefined);
+  seeRoofs(); culling.indoors = systems.interiors?.mode === 'inside'; culling.update(dt, ctx); stow?.update(camera, loading ? Infinity : undefined);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   systems.streets?.update(dt, camera); // and so does the street's
   systems.forest?.update(ctx.clock.seconds, ctx.clock.night, frame.triangles); keepBudget();

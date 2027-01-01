@@ -263,11 +263,11 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
   }
   /** The car he drives and whoever is before it. */
   function drives(car, dt) {
-    const v = car.speed, a = Math.abs(v); if (a < HIT.car) return; const { x, y, z } = player.position, h = car.h, s = Math.sin(h), c = Math.cos(h), dir = v < 0 ? -1 : 1;
+    const v = car.speed, a = Math.abs(v); if (a < HIT.car) return; const { x, y, z } = player.position, h = car.h, s = Math.sin(h), c = Math.cos(h), dir = v < 0 ? -1 : 1, t = h - (car.drift || 0), ws = Math.sin(t), wc = Math.cos(t); // (t: where it goes, which is not where it points in a drift)
     for (let n = 0; n < near.n; n++) {
       const dx = near.x[n] - x, dz = near.z[n] - z, f = (-dx * s - dz * c) * dir, r = dx * c - dz * s; if (f < -car.hl || f > car.hl + 0.25 + a * dt || Math.abs(r) > car.hw + 0.25 || Math.abs(near.y[n] - y) > 1.5) continue; const i = near.i[n]; if (quiet[i] > T[NOW]) continue;
       const w = Math.min(a, 14), k = r / car.hw, side = (Math.abs(k) < 0.15 ? (random() < 0.5 ? -1 : 1) : Math.sign(k)) * (0.8 + Math.abs(k) * 1.8 + Math.max(0, a - 9) * 0.22), on = (1 + w * 0.68) * dir;
-      set(-s * on + c * Math.min(side, 6), -c * on - s * Math.min(side, 6), Math.min(5.4, 1.6 + a * 0.2), 0, 0, 0, 1, (random() - 0.5) * 6); if (!knock(street, i, false)) continue;
+      set(-ws * on + c * Math.min(side, 6), -wc * on - s * Math.min(side, 6), Math.min(5.4, 1.6 + a * 0.2), 0, 0, 0, 1, (random() - 0.5) * 6); if (!knock(street, i, false)) continue;
       quiet[i] = T[NOW] + 0.9; car.lose(HIT.slows, HIT.costs); felled(i, near.x[n], near.z[n], y, clamp(a / 12, 0.4, 1));
     }
   }

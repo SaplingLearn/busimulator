@@ -1371,7 +1371,6 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       const since = waitLane[i] === id ? T_ - waitAt[i] : 0;
       if (taken > 0 && stopPos[EXIT] - taken < len[i] + 0.3) { if (D < 3 && since > T.roomPatience) { roomFrom[EXIT] = id; roomAt[EXIT] = T_; } WHY = R_.box; return false; }
       if (roomFrom[EXIT] >= 0 && roomFrom[EXIT] !== id && T_ - roomAt[EXIT] < T.roomHeld && since < T.roomPatience) { WHY = R_.box; return false; }
-      if (roomFrom[EXIT] === id) roomFrom[EXIT] = -1;
       BLK = -1;
     }
     if (LG < Infinity && room < len[i] + 1.0 && LV < 3 && !leaving && !(LJ >= 0 && onlyBehind(LJ, i, -1)) && !(impatient && room > len[i] + 0.2)) { WHY = R_.box; BLK = LJ; return false; }
@@ -1379,6 +1378,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     for (const c of st.crossings) if (crossingBlocks(c, id, conn)) { WHY = R_.ped; return false; }
     if (conn >= 0) for (const c of st.yieldCrossings) if (crossings[c].lanes.includes(conn) && crossingBlocks(c, conn, k + 2 < plen[i] ? path[o + k + 2] : -1)) { WHY = R_.ped; return false; }
     if (conflictBlock(i, id, conn, sig, D)) return false;
+    if (EXIT >= 0 && roomFrom[EXIT] === id && D < 3) roomFrom[EXIT] = -1; // (the one at the line goes: not for one behind him who would fit in)
     return true;
   }
 

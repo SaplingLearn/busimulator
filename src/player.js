@@ -357,8 +357,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   function brushes(x0, z0) {
     if (!collision.glide) return; const f = footing(), r = collision.glide(pos.x, pos.z, PLAYER_RADIUS, f, f + PLAYER_HEIGHT); if (!r.hit) return;
     const nx = r.x - pos.x, nz = r.z - pos.z, d = Math.hypot(nx, nz);
-    if (r.wedged || d > FLY_STEP + PLAYER_RADIUS || !airFree(r.x, pos.y, r.z)) { if (!collision.glide(x0, z0, PLAYER_RADIUS - 0.02, f, f + PLAYER_HEIGHT).hit) { pos.x = x0; pos.z = z0; flyVel.x = flyVel.z = 0; } return; } // (he was in it already: let him out)
-    pos.x = r.x; pos.z = r.z; if (d > 1e-6) { const into = (flyVel.x * nx + flyVel.z * nz) / (d * d); if (into < 0) { flyVel.x -= nx * into; flyVel.z -= nz * into; } }
+    if (r.wedged || d > FLY_STEP + PLAYER_RADIUS || !airFree(r.x, pos.y, r.z) || into(r.x, pos.y, r.z)) { if (!collision.glide(x0, z0, PLAYER_RADIUS - 0.02, f, f + PLAYER_HEIGHT).hit) { pos.x = x0; pos.z = z0; flyVel.x = flyVel.z = 0; } return; } // (he was in it already: let him out)
+    pos.x = r.x; pos.z = r.z; if (d > 1e-6) { const on = (flyVel.x * nx + flyVel.z * nz) / (d * d); if (on < 0) { flyVel.x -= nx * on; flyVel.z -= nz * on; } }
   }
 
   function updateFly(dt) {
@@ -1166,8 +1166,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
      *  so that who squeezes out between two parked cars does not jump. */
     displace(dx, dz, dt = 0, speed = 0, solid = false) {
       if (fly && solid) { // a car, a bus, a tram: he flies no farther than that
-        const d = Math.hypot(dx, dz), x0 = pos.x, z0 = pos.z; if (d < 1e-6) return; if (!airFree(x0 + dx, pos.y, z0 + dz)) { pos.x = lastX; pos.z = lastZ; flyVel.x = flyVel.z = 0; return; } pos.x += dx; pos.z += dz; brushes(x0, z0);
-        const into = (flyVel.x * dx + flyVel.z * dz) / (d * d); if (into < 0) { flyVel.x -= dx * into; flyVel.z -= dz * into; } return;
+        const d = Math.hypot(dx, dz), x0 = pos.x, z0 = pos.z; if (d < 1e-6) return; if (!airFree(x0 + dx, pos.y, z0 + dz) || into(x0 + dx, pos.y, z0 + dz)) { pos.x = lastX; pos.z = lastZ; flyVel.x = flyVel.z = 0; return; } pos.x += dx; pos.z += dz; brushes(x0, z0);
+        const on = (flyVel.x * dx + flyVel.z * dz) / (d * d); if (on < 0) { flyVel.x -= dx * on; flyVel.z -= dz * on; } return;
       }
       if (fly || car?.on || fall?.on || settled || (ride !== RIDE_NONE && ride !== RIDE_ON)) return; // (getting on or off a bike is one movement, never pushed about)
       const d = Math.hypot(dx, dz), most = dt > 0 ? (vel.length() + speed + PUSH_EASE) * dt : d, k = d > most ? most / d : 1;
