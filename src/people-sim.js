@@ -438,13 +438,15 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   // (nor if one turns round quickly: 35 degrees of turning are 0.6 m per metre of distance)
   const hidden = (i) => { const r = Math.max(8, 0.6 * hyp(x[i] - fx, z[i] - fz)); return !isVisible(x[i], z[i], r) && (warming || !isVisible(shown.x[i], shown.z[i], r)); };
 
+  /** Does the player sit at place s, or stand right before it? (the focus is where he is: src/sit.js) */
+  const his = (s) => hyp(spots.x[s] - fx, spots.z[s] - fz) < 0.8 && (SEAT_KIND(spots.kind[s]) || spots.kind[s] === SPOT.step || spots.kind[s] === SPOT.grass);
   /** Choose where i goes from node `from` and plan it. */
   function newDestination(i, from) {
     for (let attempt = 0; attempt < 5; attempt++) {
       const r = rng();
       let b = -1, g = GOAL.edge, sp = -1;
       if (attempt === 0 && seatN.length && !warming && gsize[i] === 1 && pref[i] < 2 && rng() < 0.12) { // to a bench, as long as not too many are taken
-        let taken = 0, n = 0; for (const s of seatN) { if (spotOcc[s] >= 0) taken++; else if (spots.kind[s] !== SPOT.table && hyp(spots.x[s] - x[i], spots.z[s] - z[i]) < 120 && rng() * ++n < 1) sp = s; }
+        let taken = 0, n = 0; for (const s of seatN) { if (spotOcc[s] >= 0) taken++; else if (spots.kind[s] !== SPOT.table && hyp(spots.x[s] - x[i], spots.z[s] - z[i]) < 120 && !his(s) && rng() * ++n < 1) sp = s; }
         if (sp >= 0 && taken < seatN.length * seatShare() && plan(i, from, spots.node[sp])) { goal[i] = GOAL.spot; spotOf[i] = sp; spotOcc[sp] = i; state[i] = ST.walk; return true; }
         sp = -1;
       }
@@ -504,7 +506,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   function freeSpotAt(hi, kind, kind2 = -2) {
     let n = 0, pick = -1;
     for (let s = 0; s < spots.n; s++) {
-      if (spots.hot[s] !== hi || spotOcc[s] >= 0 || (kind >= 0 && spots.kind[s] !== kind && spots.kind[s] !== kind2)) continue;
+      if (spots.hot[s] !== hi || spotOcc[s] >= 0 || (kind >= 0 && spots.kind[s] !== kind && spots.kind[s] !== kind2) || his(s)) continue;
       n++; if (rng() * n < 1) pick = s;
     }
     return pick;
@@ -1299,9 +1301,10 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   function stepGoto(i, dt) {
     let dx = tx[i] - x[i], dz = tz[i] - z[i], d = hyp(dx, dz);
     const goal_ = tx[i] + tz[i] * 1.7; if (wayTo[i] !== Math.fround(goal_) || d < nearest[i] - 0.1) { wayTo[i] = goal_; nearest[i] = d; since[i] = 0; } else since[i] += dt;
-    if (still[i] > 5 || since[i] > 6) {
+    const lost = act[i] === ACT.spot && spotOf[i] >= 0 && d < 4 && his(spotOf[i]); // the player was there first
+    if (still[i] > 5 || since[i] > 6 || lost) {
       // cannot get there (someone or something in the way)
-      if (d < 1.0 && act[i] !== ACT.vanish) { tx[i] = x[i]; tz[i] = z[i]; dx = dz = d = 0; }
+      if (d < 1.0 && act[i] !== ACT.vanish && !lost) { tx[i] = x[i]; tz[i] = z[i]; dx = dz = d = 0; }
       else {
         still[i] = since[i] = 0;
         if (act[i] === ACT.vanish && hidden(i)) { kill(i); return; }
@@ -1348,7 +1351,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const REST = [(k) => k === SPOT.table, (k) => k === SPOT.bench || k === SPOT.sit, (k) => k === SPOT.grass];
   function refillSeats() {
     const mine = REST[turn = (turn + 1) % REST.length]; let want = 0, taken = 0, pick = -1, n = 0;
-    for (const s of restN) { if (!mine(spots.kind[s])) continue; want += usualAt(s) * share; if (spotOcc[s] >= 0) taken++; else if (!isVisible(spots.x[s], spots.z[s], 3) && rng() * ++n < 1) pick = s; }
+    for (const s of restN) { if (!mine(spots.kind[s])) continue; want += usualAt(s) * share; if (spotOcc[s] >= 0) taken++; else if (!isVisible(spots.x[s], spots.z[s], 3) && !his(s) && rng() * ++n < 1) pick = s; }
     if (pick >= 0 && taken < want - 0.5) spawnAtSpot(pick, spots.kind[pick] === SPOT.grass ? 60 + rng() * 900 : 60 + rng() * 360);
   }
   function leaveSpot(i) {
@@ -2148,7 +2151,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       const k = spots.kind[s];
       const p = k === SPOT.platform ? (2 + 9 * busy * (1 - 0.6 * night)) / spotsPerHot[spots.hot[s]] : k === SPOT.bus ? 0.15 + 0.45 * busy
         : usualAt(s) * share;
-      if (rng() < p) spawnAtSpot(s, SEAT_KIND(k) || k === SPOT.step || k === SPOT.stand ? 10 + rng() * 300 : k === SPOT.bus ? 30 + rng() * 300 : k === SPOT.grass ? 60 + rng() * 900 : 1e9);
+      if (rng() < p && !his(s)) spawnAtSpot(s, SEAT_KIND(k) || k === SPOT.step || k === SPOT.stand ? 10 + rng() * 300 : k === SPOT.bus ? 30 + rng() * 300 : k === SPOT.grass ? 60 + rng() * 900 : 1e9);
     }
     // groups talking on the plazas
     for (let hi = 0; hi < hot.length; hi++) {

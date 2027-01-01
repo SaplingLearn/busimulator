@@ -744,6 +744,34 @@ export function poseDown(pose, sit, feet, u) {
   return pose;
 }
 
+const _legs = [0, 1].map(() => ({ ankle: new THREE.Vector3(), foot: new THREE.Quaternion(), knee: new THREE.Vector3(), bend: new THREE.Vector3(), wrist: new THREE.Vector3(), hand: new THREE.Quaternion(), elbow: new THREE.Vector3(), along: 0 }));
+const LEG_SPARE = 0.08; // m a seat may be higher than usual before the feet leave the floor
+/**
+ * One of the poses on a seat (`sit`, made for a seat SIT_SEAT_HEIGHT over the floor) on one that is `high` over it: a low wall, two steps. `out`: the
+ * ankles stand at least so far before its front edge (over the step below). The body goes up or down, the feet stay on the floor, the hands go
+ * with the thighs they lie on. Model metres.
+ */
+export function poseSeated(pose, sit, t, high, out = 0) {
+  sit(pose, t); const up = high - SIT_SEAT_HEIGHT; if (Math.abs(up) < 0.004 && !out) return pose;
+  forward(pose);
+  for (let k = 0; k < 2; k++) {
+    const L = _legs[k], thigh = k ? BONE.thighR : BONE.thighL, arm = k ? BONE.uarmR : BONE.uarmL;
+    L.ankle.copy(_wp[thigh + 2]); L.foot.copy(_wq[thigh + 2]); L.knee.copy(_wp[thigh + 1]); L.bend.copy(L.knee).sub(_h.addVectors(_wp[thigh], L.ankle).multiplyScalar(0.5)).normalize();
+    L.wrist.copy(_wp[arm + 2]); L.hand.copy(_wq[arm + 2]); L.elbow.copy(_wp[arm + 1]).sub(_h.addVectors(_wp[arm], L.wrist).multiplyScalar(0.5)).normalize();
+    L.along = clamp((L.wrist.z - _wp[thigh].z) / (L.knee.z - _wp[thigh].z), 0, 1); // where on the thigh the hand lies: 0 at the hip .. 1 at the knee
+  }
+  pose.root.y += up;
+  for (let k = 0; k < 2; k++) {
+    const L = _legs[k]; if (L.ankle.y > ANKLE_H + 0.05) L.ankle.y += up; else { L.ankle.y += Math.max(0, up - LEG_SPARE); L.ankle.z = Math.min(L.ankle.z, -out); } // (the upper one of two crossed legs goes with the body)
+    legAt(pose, k ? 1 : -1, L.ankle, L.bend, L.foot);
+  }
+  forward(pose);
+  for (let k = 0; k < 2; k++) { const L = _legs[k]; _k0.subVectors(_wp[k ? BONE.shinR : BONE.shinL], L.knee).multiplyScalar(L.along); _k0.y += up * (1 - L.along); armTo(pose, k ? 1 : -1, L.wrist.add(_k0), _k1.copy(L.elbow)); }
+  forward(pose);
+  for (let k = 0; k < 2; k++) { const b = k ? BONE.handR : BONE.handL; pose.q[b].copy(_q.copy(_wq[b - 1]).invert()).multiply(_legs[k].hand); }
+  return pose;
+}
+
 /**
  * Sitting on a step, low: the seat is only SIT_STEP_DROP above the feet (two 0.13 m risers), so
  * the knees come up above the hips. The right foot rests on the tread between (one riser up, close
@@ -2880,6 +2908,7 @@ export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride',
 const IDLE_FN = { row: (p) => poseRow(p), stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait(p, t % 8), phone: (p, t) => posePhone(p, t % 6), sit: (p, t) => poseSit(p, t % 4), sitStep: (p, t) => poseSitStep(p, t % 4), wave: (p, t) => poseWave(p, t % 2), give: (p, t) => poseGive(p, t % 4), cheer: (p, t) => poseCheer(p, t % 2), point: (p, t) => posePoint(p, t % 8), clap: (p, t) => poseClap(p, t % 2), cross: (p) => poseStand(p, 0) }; // (cross: `low` in createCharacter)
 const GET_UP = 0.55, UP = 0.35;        // s from the ground on to the feet (down it takes SIT_TIME); below this much of the way down he can walk
 const HANGING = PART2.hemAny | PART2.coatFar;
+const LEANS = [poseSit, poseSitLegs];  // where there is a back to lean on: first the one, then the other
 const PUT_DOWN = { wave: [PART.cup, PART2.bottle], clap: [PART.cup | PART.tote, PART2.book | PART2.bottle], cheer: [PART.cup | PART.tote, PART2.book | PART2.bottle], cross: [PART.cup | PART.tote, PART2.book | PART2.bottle | PART2.suitcase] }; // what the hands do not hold meanwhile
 
 /**
@@ -2940,7 +2969,8 @@ export function createCharacter(look = LOOKS[0]) {
   let poseName = 'auto', prevIdle = 'stand', idleBlend = 1;
   const rows = uniforms.uBones.value;
   let low = 0, sits = poseCross; const tilt = { pitch: 0, roll: 0 }; // on the ground: how far down he is, how he sits, how the ground lies there
-  const seatOf = (p) => sits(p, idleT % 8), seatFor = () => (compiled.mask2 & HANGING ? poseStretched : poseCross); // (in a skirt or a long coat)
+  let chair = null, leans = 0, chairPose = poseSit; // what he sits on: null: the ground (sitOn())
+  const seatOf = (p) => (chair ? poseSeated(p, chairPose, idleT % 8, chair.high / compiled.build[0], chair.out / compiled.build[0]) : sits(p, idleT % 8)), seatFor = () => (compiled.mask2 & HANGING ? poseStretched : poseCross); // (in a skirt or a long coat)
   let hold = null, heldAs = HOLDS.cup, holdW = 0; const handAt = new THREE.Vector3(0.2, 1.1, -0.3);
 
   function idleName() { return poseName === 'auto' || poseName === 'drive' ? 'stand' : poseName; }
@@ -2981,7 +3011,7 @@ export function createCharacter(look = LOOKS[0]) {
       if (down || low > 0) { // the feet stay where he stood and the body goes back on to the ground behind them; up again it is the same backwards
         if (low === 0) sits = seatFor();
         low = clamp(low + (down ? dt / SIT_TIME : -dt / GET_UP), 0, 1);
-        const u = smoothstep(low, 0, 1), feet = FEET[POSE.cross];
+        const u = smoothstep(low, 0, 1), feet = chair ? chair.feet / h : FEET[POSE.cross];
         if (low >= 1) seatOf(idle); else { poseDown(idlePrev, seatOf, feet, u); blendPose(idle, idle, idlePrev, Math.min(1, low * 5)); }
         idle.root.z += feet * u;
       }
@@ -3038,6 +3068,15 @@ export function createCharacter(look = LOOKS[0]) {
     object.scale.setScalar(h);
   }
 
+  /** What the pose 'cross' sits on from now on: null: the ground. Else { high: m over his feet, feet: m from where he stands to its front edge, out: m the feet stay before that, back: has it one to lean on? } (src/sit.js) */
+  function sitOn(what) {
+    if (what === chair) return;
+    if (low > 0) low = 0; // (from one seat to another nobody slides)
+    chair = what; leans++; if (what) chairPose = leaned();
+  }
+  /** Leaning on the back, now this way, now that; with a pack on one does not. */
+  const leaned = () => (chair.back && !(compiled.mask & PART.backpack) && !((compiled.mask2 ?? 0) & PART2.packAny) ? LEANS[leans % LEANS.length] : poseSitForward);
+
   /** One of HOLDS, or null: hands free. */
   function setHold(name) { hold = name && HOLDS[name] ? name : null; if (hold) heldAs = HOLDS[hold]; }
 
@@ -3062,7 +3101,7 @@ export function createCharacter(look = LOOKS[0]) {
   data[0] = data[1] = data[2] = data[3] = 0; data[8] = data[9] = 0;
   data[12] = 1; // height is the group's scale (so the shadow camera and bounds see it)
   const writeLookUnscaled = setLook;
-  function setLookPublic(l) { writeLookUnscaled(l); if (low > 0) sits = seatFor(); data[12] = 1; buffer.needsUpdate = true; }
+  function setLookPublic(l) { writeLookUnscaled(l); if (low > 0) sits = seatFor(); if (chair) chairPose = leaned(); data[12] = 1; buffer.needsUpdate = true; }
   setLookPublic(look);
   update(1e-3, { speed: 0 });
 
@@ -3071,8 +3110,8 @@ export function createCharacter(look = LOOKS[0]) {
     update,
     setLook: setLookPublic,
     get look() { return look; },
-    setPose, setHold,
-    /** Sitting on the ground (the pose 'cross'): 0 he stands .. 1 he sits; tilt: how the ground rises there, ahead and to the right, radians (src/gestures.js). */
+    setPose, setHold, sitOn,
+    /** Sitting (the pose 'cross', on the ground or on what sitOn() said): 0 he stands .. 1 he sits; tilt: how the ground rises there, ahead and to the right, radians (src/gestures.js). */
     get low() { return smoothstep(low, 0, 1); }, tilt,
     /** How much of his pace he can walk: 0 until he is up from the ground. */
     get afoot() { return low > 0 ? clamp(1 - low / UP, 0, 1) : 1; },

@@ -160,7 +160,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     if (stage) { through(dt); return; }
     if (flight.fly(dt)) { if (wantOut) { wantOut = false; flight.first(); } if (noteT > 0) noteT -= dt; steer = mine.steer; api.gas = flight.thrust; api.brake = 0; api.hand = false; airView(dt); rescueKey(dt); return; }
     // (a thumb on the stick, src/touch.js: anywhere but down is gas, so that one can steer hard and still roll; down brakes and backs)
-    const T0 = P.stick, by = T0?.on && Math.hypot(T0.x, T0.y) > 0.12, W = by ? T0.y > -0.4 : P.held('KeyW'), S = by ? T0.y <= -0.4 : P.held('KeyS'), hand = P.held('Space');
+    const T0 = P.stick, by = T0?.on && Math.hypot(T0.x, T0.y) > 0.12, W = by ? (T0.two ? T0.y > 0 : T0.y > -0.4) : P.held('KeyW'), S = by ? (T0.two ? T0.y < 0 : T0.y <= -0.4) : P.held('KeyS'), hand = P.held('Space');
     const quick = by ? T0.run : P.held('ShiftLeft') || P.held('ShiftRight'), side = by ? -Math.sign(T0.x) * Math.min(1, Math.abs(T0.x) * 1.15) : (P.held('KeyA') ? 1 : 0) - (P.held('KeyD') ? 1 : 0), v0 = mine.v;
     let v = v0; const K = motor.kind, go_ = W && !S && !hand && !wantOut && v0 > -0.05;
     if (noteT > 0) noteT -= dt; if (api.horn && !P.held('KeyE')) api.honk(false);

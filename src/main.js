@@ -34,6 +34,7 @@ import { createOverview } from './overview.js';
 import { createPhotoMode } from './photo-mode.js';
 import { createWalks } from './walks/index.js';
 import { createTouch } from './touch.js';
+import { createGamepad } from './gamepad.js';
 import { createFirstSteps } from './first-steps.js';
 import { createGestures, GESTURES } from './gestures.js';
 import { createGestureRow } from './gesture-row.js';
@@ -323,6 +324,7 @@ const touch = unasked ? null : createTouch({ player, canvas, shut: () => !playin
 if (!unasked) overview.addWalks(systems.walks = createWalks({ ctx, systems, overview, shut: () => !playing || !menuScreen.hidden || overview.isOpen || overview.flight > 0 || book.isOpen || photo.isOpen })); // walks with a name, chosen in the view from above
 const steps = unasked ? null : createFirstSteps({ ctx, systems, today, touch, shut: () => !menuScreen.hidden || overview.isOpen || book.isOpen || photo.isOpen }); // one line at a time for who is new
 if (!unasked) systems.gestures = createGestures(ctx, { systems, ready: () => playing && menuScreen.hidden && !overview.isOpen && !book.isOpen && !photo.isOpen, up: () => book.isOpen, row: createGestureRow({ list: GESTURES, side: touch.side, fingers: () => touch.on }) }); // keys 1 to 6 and G: wave, clap, cheer, point, phone, sit
+const pad = unasked ? null : createGamepad({ player, touch, above: overview, gestures: () => systems.gestures, where: () => (!playing || !menuScreen.hidden || book.isOpen ? 'page' : overview.isOpen ? 'map' : photo.isOpen ? 'photo' : '') }); // nothing is asked before one is there
 
 /**
  * What a late system puts into the scene waits outside it until the system is whole; its shaders are asked for (the
@@ -621,6 +623,7 @@ function tick(now) {
   systems.ride?.carry(dt); // the trolley he is in is where it is now, and he with it
   systems.boat?.update(dt); // and so is the boat he rows
   touch?.update(dt);
+  pad?.update(dt);
   systems.gestures?.update(dt); // (before the player: a step ends them)
   player.update(dt);
   if (playing && ctx.falls) { ctx.falls.rooms ??= systems.interiors; ctx.falls.update(dt); } // whom he has run into

@@ -60,6 +60,26 @@ While it is there `body` has the class `touch`.
 - Right below is for buttons, left below for the stick: nothing else goes there under `body.touch`. Nothing one taps is smaller than 44 px.
 - Keys drawn in a `kbd` are left out there. A text with two versions: `data-mouse` and `data-fingers` in `play.html`.
 
+## A gamepad
+
+`src/gamepad.js`, made beside the touch layer. Nothing is asked before the browser reports a pad (at the first press of a button), then once a picture. Only pads with the mapping "standard".
+
+- It is not a second way to play: the sticks go the way a thumb goes (`player.steer`, `turn`, `zoomBy`, `hold`), a button is the key that does the same. **What offers itself with E works by itself.**
+
+| | In the game | Over a page |
+|---|---|---|
+| Left stick; pushed in | walk, ride, steer; run | from thing to thing, as the arrow keys; on the map and in photo mode it moves the picture |
+| Right stick; pushed in | look; through your own eyes | photo mode: turns the lens |
+| Triggers | gas and brake (car, bike), up and down (air), run (on foot) | |
+| Lowest, right, left, upper button (A B X Y) | E; F; R, at the wheel Space; M | Enter; Esc; photo mode: X hides the buttons |
+| Cross | left, right: along the gestures, A takes one; up, down: floors in a lift | the arrow keys |
+| Shoulders; the two in the middle | farther, closer; progress, menu | map, photo mode: farther, closer |
+
+- What a browser does by itself for a real key and not for one made here (press the button in focus, move a slider, choose the next word) is done in `native()`. A page that takes its keys with `preventDefault` is left alone.
+- On the map a ring marks the middle of the picture: A takes what lies there, or nearest to it (`overview.pick`), then goes along the card.
+- `body.pad`: it is in hand just now; the line at the foot names its buttons then (`padHint`, `player.hintWords`), the first steps too. A key, a click, a finger: gone, until the pad is used again. `body.has-pad`: one is connected; its lines in Controls show. Element with `data-pad="a"`: gets the name of that button.
+- Pulled out, another window, a page that opens: everything held is let go of. `node tools/test_gamepad.mjs`
+
 ## Gestures
 
 `src/gestures.js` (what the player does), `src/wave-back.js` (who answers), `src/gesture-row.js` and `.css` (what is shown). Keys 1 to 6: wave, clap, cheer, point, look at the phone, sit down on the
@@ -72,6 +92,21 @@ ground. The menu tells the keys. G shows the six in a row at the foot for 4 s; w
 - Sitting: only where the ground rises by less than 8 degrees and has no kerb or step (`seatAt`), and off the road; the player leans as the ground lies. In a skirt or a long coat the legs are stretched out.
 - One more gesture: a pose in `src/character.js`, a line at the end of `GESTURES`. The order stays: the numbers are the keys.
 - Between two gestures nothing runs. `node --expose-gc tools/test_gestures.mjs`
+
+## Sitting down
+
+`src/sit.js`, called by `src/gestures.js`: there is one way to be seated (the gesture "sit") and one way to get up (any step, E, 6, whatever else moves the player). E or 6 beside a bench, a low wall
+or steps sits down on that; 6 elsewhere on the ground, E on the grass while the hint is there.
+
+- The benches and low walls are those of the street's people (`people.spots`); steps are looked for where the player stands (`stepSeat`: the first height of 0.26 to 0.60 m that is level, wide and deep enough).
+- **The player never stands in the bench.** The place stays before it, on free ground, and only the body goes back on to the seat (`sitOn` and `poseSeated` in `src/character.js`: hips on the seat, feet on
+  the floor, before a lower step if there is one). So a step, a jump on the map, a fall or a car needs nothing of its own. On a bench with a back they lean, not with a pack on the back; on a wall or a step they sit forward.
+- **The hint** ("E · sit down") comes 0.7 s after somebody who has walked up to a seat stands still, goes after 7 s and comes again once they have been 2.5 m away. On grass after 3 s, for 5 s, every four minutes at most. It is
+  the `last` offer of `player.setInteract`: doors, people, bikes, cars and trolleys come first. E works without it. Numbers: `SIT`.
+- Not where somebody sits or stands, not on a lawn in winter (the bench stays a bench), not beside the road or the rails. Nobody sits down on the player's lap: `his()` in `src/people-sim.js`.
+- Through the player's own eyes the view turns away from the seat, then the body stays while one looks round. From behind, the view goes round slowly after 9 s without a hand on it; not with less motion asked for.
+- Photo mode's "Sit" finds the same bench again (`gestures.chair`); who sits on one cannot be turned.
+- `node --expose-gc tools/test_sit.mjs`
 
 ## The first steps
 
