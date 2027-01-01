@@ -44,6 +44,7 @@ import { peopleJumped } from './life-core.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
 import { nowInYear } from './season-choice.js';
 import { snowy } from './snow.js';
+import { placesFor } from './together/where.js';
 
 // ---- tunables -----------------------------------------------------------------------------
 const LOD_DISTANCE = 5.5;         // m: nearer people get the detailed body (about 7,000 triangles of what they wear; the middle one 900 to 1,300)
@@ -82,7 +83,7 @@ export async function createPeople(ctx) {
     return s;
   }
   let life = ctx.life ?? null, sim = life ? life.people : simulation(); // the worker, if there is one
-  const N = sim.N, NB = sim.NB;
+  const N = sim.N, NB = sim.NB, OTHERS = placesFor(params); // (friends who walk along, src/together/: each a cyclist's place beyond the simulation's; 0 where there is no server for it)
 
   const group = new THREE.Group();
   group.name = 'people';
@@ -93,9 +94,9 @@ export async function createPeople(ctx) {
   // walkers are people 0 .. N-1 of the crowd, the cyclists' riders N .. N+NB-1, then come the guests
   await inSteps(animationSteps());
   for (const lod of [0, 1, 2, 3]) { personGeometry(lod); await breathe(); }
-  const crowd = createCrowd({ capacity: N + NB + GUESTS + RIDERS, lodDistance: LOD_DISTANCE, farDistance: FAR_DISTANCE, maxDistance: Math.max(MAX_DISTANCE, BIKE_MAX) + 5, castShadow: shadowsOn, blobShadows: true, groundY: (x, z) => places.groundY(x, z) });
-  crowd.setCount(N + NB + GUESTS + RIDERS);
-  for (let i = N + NB; i < N + NB + GUESTS + RIDERS; i++) crowd.setVisible(i, false);
+  const crowd = createCrowd({ capacity: N + NB + OTHERS + GUESTS + RIDERS, lodDistance: LOD_DISTANCE, farDistance: FAR_DISTANCE, maxDistance: Math.max(MAX_DISTANCE, BIKE_MAX) + 5, castShadow: shadowsOn, blobShadows: true, groundY: (x, z) => places.groundY(x, z) });
+  crowd.setCount(N + NB + OTHERS + GUESTS + RIDERS);
+  for (let i = N + NB; i < N + NB + OTHERS + GUESTS + RIDERS; i++) crowd.setVisible(i, false);
   group.add(crowd.object);
   const looks = [], travellers = [];
   for (let k = 0; k < LOOK_POOL; k++) {
@@ -116,14 +117,14 @@ export async function createPeople(ctx) {
 
   await breathe();
   await inSteps(bikeSteps());
-  const cyclists = createCyclists({ capacity: NB, castShadow: shadowsOn, crowd, offset: N });
-  cyclists.setCount(NB);
+  const cyclists = createCyclists({ capacity: NB + OTHERS, castShadow: shadowsOn, crowd, offset: N });
+  cyclists.setCount(NB + OTHERS);
   const electric = Uint8Array.from({ length: NB }, (_, i) => (paceOf(BIKE_KINDS[cyclists.bikes.getKind(i)]).electric ? 1 : 0)); // they ride a little faster
   sim.setElectric?.(electric);
   let lampsOn = false;
   group.add(cyclists.object);
   const bShown = new Uint8Array(NB), bikeY = new Float32Array(NB), bikeX = new Float32Array(NB).fill(1e9), bikeZ = new Float32Array(NB);
-  for (let i = 0; i < NB; i++) cyclists.setVisible(i, false);
+  for (let i = 0; i < NB + OTHERS; i++) cyclists.setVisible(i, false);
 
   await breathe();
   // ---- planters and the repair station (racks, benches, docks: src/furniture; parked bikes: src/parked-bikes.js)
@@ -247,7 +248,7 @@ export async function createPeople(ctx) {
     setCloseUp: (k) => crowd.setCloseUp(k), setGlass: (on) => crowd.setGlass(on, GLASS[0], GLASS[1]), setShare: (k) => sim.setShare?.(k), setPosts(list) { posts = list; sim.setPosts?.(allPosts()); }, setSpots(list) { spots = kept(list); sim.setSpots?.(spots); },
     // for src/happenings/: slots of the crowd from guests.first; what of theirs people walk round (setPosts of the simulation); who of
     // them moves; where nobody stands about or sits (before setSpots)
-    guests: { first: N + NB, most: GUESTS }, riders: { first: N + NB + GUESTS, most: RIDERS },
+    others: { first: N + NB, bike: NB, most: OTHERS }, guests: { first: N + NB + OTHERS, most: GUESTS }, riders: { first: N + NB + OTHERS + GUESTS, most: RIDERS }, get movers() { return movers; },
     /** Walker i, who has just come out of a train, goes on looking as he did in it: look number `look`. lookNo: what one with that number wears. */
     dress(i, look) { worn[i] = look; wornFor[i] = sim.look[i]; shownLook[i] = -1; }, lookNo: (look) => looks[look % LOOK_POOL], wearing: (i) => (wornFor[i] >= 0 && wornFor[i] === sim.look[i] ? worn[i] : sim.look[i]),
     setStanding(list) { standing = list; sim.setPosts?.(allPosts()); }, setMovers(list) { movers = list; sim.setMovers?.(list); }, setKeep(list) { keep = list; sim.setKeep?.(list); }, get spots() { return spots; },

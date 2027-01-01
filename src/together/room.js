@@ -47,7 +47,7 @@ export function createRooms({ most = ROOM.most, now = () => Date.now(), random =
     const p = again ?? { key, self: m.self, n: 0, name: 0, group: g, look, last: null, x: NaN, z: NaN, away: false, heard: 0, left: 0, filled: 0, over: 0, said: -1e9, sent: null };
     if (again) { const old = p.key; lines.delete(old); p.key = key; p.look = look; if (old !== key) close(old); } else {
       const used = new Set(g.people.map((q) => q.n)); while (used.has(p.n)) p.n++;
-      p.name = freeName(g.people.map((q) => q.name), random); g.people.push(p);
+      p.name = freeName(g.people.map((q) => q.name), random, m.name); g.people.push(p);
     }
     p.heard = p.filled = now(); p.left = ROOM.reserve; p.sent = new Float64Array(8).fill(-1e12); lines.set(key, p);
     send(key, write.you(p.n, p.name, hour(g)));

@@ -66,6 +66,7 @@ console.log('the room');
   take('a'); rooms.leave('ninth'); check(take('a')[0].kind === KIND.gone, 'who leaves is gone for all');
   for (let i = 0; i < 12; i++) { T += 5000; rooms.message('a', state({})); } check(rooms.people === 1 && take('a').filter((m) => m.kind === KIND.gone).length === 6, 'whose line has died without a word is gone after a while, who stands still is not');
   rooms.leave('a'); check(rooms.people === 0 && rooms.groups === 0, 'the last one out: nothing is left');
+  box.clear(); rooms.message('a', hello(1, { name: 1234 })); rooms.message('b', hello(2, { name: 1234 })); rooms.message('k3', hello(3, { name: 5000 })); const [wa, wb] = ['a', 'b'].map((k) => take(k)[0].name); check(wa === 1234 && wb !== 1234 && !take('k3').length, 'another server has forgotten him: he is called as before, if nobody else is'); rooms.leave('a'); rooms.leave('b'); // (a name is a number, like all else)
   let many = 0; for (let i = 0; i < 2000; i++) if (!rooms.message('a', i ? write.say(1) : hello(1))) many++; check(many > 1000, 'who floods the room is told off in the end');
 }
 

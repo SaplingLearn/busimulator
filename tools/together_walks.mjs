@@ -59,3 +59,23 @@ export function watch({ walk, top, secs, fps = 60, seen = 60, line, seed = 5, hi
   const q = (l, f) => { const s = Float64Array.from(l).sort(); return s[Math.min(s.length - 1, Math.floor(s.length * f))]; };
   return { rate: sent / secs, middle: q(errs, 0.5), most99: q(errs, 0.99), most: q(errs, 1), leap: q(leaps, 1), jerk: q(jerks, 0.99), guesses: guesses / errs.length, late: late / errs.length };
 }
+
+/** A room in this very process, with lines as long as one likes: hall.open(key) is what createTogether() wants. hall.run(T) lets everything arrive that is due. */
+export function createHall(createRooms, { delay = () => 0.05, random = rng(11) } = {}) {
+  const lines = new Map(), due = []; let T = 0, heard = 0, said = 0, order = 0;
+  const hall = {
+    rooms: null, down: false,
+    start() { hall.down = false; hall.rooms = createRooms({ now: () => T * 1000, random, send: (key, b) => { const l = lines.get(key); said++; if (l) due.push([l.to = Math.max(l.to, T + delay()), order++, () => l.up && l.got(b)]); }, close: (key) => { const l = lines.get(key); if (l) due.push([T + delay(), order++, () => l.cut(true)]); } }); },
+    /** The server is gone for a while. */
+    stop() { hall.down = true; hall.rooms = null; for (const l of lines.values()) l.cut(false); },
+    open: (key) => ({ hello, got, up, down }) => {
+      const l = { to: 0, from: 0, got, up: false, shut: false, cut(final) { if (!l.up) return; l.up = false; hall.rooms?.leave(key); down(final); }, join() { if (l.shut || l.up || hall.down) return; l.up = true; up(); l.send(hello()); }, send(b) { if (!l.up) return; heard++; due.push([l.from = Math.max(l.from, T + delay()), order++, () => { if (l.up && hall.rooms) hall.rooms.message(key, b); }]); } };
+      lines.set(key, l); queueMicrotask(l.join);
+      return { send: l.send, get busy() { return false; }, close() { l.shut = true; if (l.up) { l.up = false; hall.rooms?.leave(key); } }, rest() { if (l.up) { l.up = false; hall.rooms?.leave(key); } }, wake() { l.join(); } };
+    },
+    again() { for (const l of lines.values()) l.join(); },
+    run(to) { T = to; due.sort((a, b) => a[0] - b[0] || a[1] - b[1]); while (due.length && due[0][0] <= T) due.shift()[2](); },
+    get heard() { return heard; }, get said() { return said; },
+  };
+  hall.start(); return hall;
+}

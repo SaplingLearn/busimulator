@@ -46,20 +46,20 @@ function fakePage() {
   return { on, canvas };
 }
 
-/** bodies: true: cars and people really stand in each other's way (src/obstacles.js), for tests that let them move. */
-export async function loadWorld({ drawn = false, log = false, bodies = false } = {}) {
+/** bodies: true: cars and people really stand in each other's way (src/obstacles.js), for tests that let them move. address: what stands after the ? of the page's address. */
+export async function loadWorld({ drawn = false, log = false, bodies = false, address = '' } = {}) {
   const quiet = console.info; if (!log) console.info = () => {};
   const hadDoc = 'document' in globalThis;
   if (!hadDoc) globalThis.document = { createElement: fakeCanvas, getElementById: () => null, addEventListener() {} };
   try {
-    return await build(drawn, bodies);
+    return await build(drawn, bodies, address);
   } finally {
     console.info = quiet;
     if (!hadDoc) delete globalThis.document;
   }
 }
 
-async function build(wantDrawn, bodies) {
+async function build(wantDrawn, bodies, address) {
   const THREE = await import('three');
   const [{ fetchGround, buildGround }, { loadCollision }, transitMod, { loadRoadnet }, { createSignals }, lightsMod, trafficMod, peopleMod, treesMod, furnMod, playerMod, hwMod, propsData, { buildArtProps }] = await Promise.all([
     src('ground.js'), src('collision.js'), src('transit.js'), src('roadnet.js'), src('signals.js'), src('citylights.js'), src('traffic.js'), src('people.js'),
@@ -72,7 +72,7 @@ async function build(wantDrawn, bodies) {
     hwMod.HARDWARE.drawDistance = far;
   }
 
-  const params = new URLSearchParams();
+  const params = new URLSearchParams(address);
   const base = await fetchGround(), collision = await loadCollision(), river = await src('streets/river-bridges.js');
   river.markDecks(base.data);
   const transit = transitMod.buildTransit(base.data);

@@ -1,7 +1,7 @@
 // What goes over the line between two who walk together (docs/together.md): short binary messages, the first byte says which kind. Pure: also in the
 // server (server/together/) and under node. Nobody can send a word: names, phrases, clothes and poses are numbers of lists that both sides have.
 //
-//   write.hello({ code, self, version, look, day, hours, rate })   the first thing anybody says     .state(s), .say(phrase), .look(look), .hour({ day, hours, rate })
+//   write.hello({ code, self, version, name, look, day, hours, rate })   the first thing anybody says (name: what he was called over his last line, or NONE)     .state(s), .say(phrase), .look(look), .hour({ day, hours, rate })
 //   write.you, .come, .gone, .moves, .says, .wears, .clock, .no    what the room answers and passes on (./room.js)
 //   read(bytes) -> { kind, ... } or null        null for a wrong length, a wrong kind or a number out of its range; never throws
 //   newCode(), isCode(text)                     the group: ten letters and digits without vowels, 31^10, some 50 bits
@@ -17,6 +17,7 @@ export const MODES = ['foot', 'bike', 'inside', 'car', 'tram', 'air'];
 export const POSES = ['stand', 'wave', 'clap', 'cheer', 'point', 'phone', 'sit', 'sitStep', 'sitLegs', 'sitForward', 'cross', 'row', 'stretched', 'knees', 'lie', 'sitPhone'];
 /** Game hours a second: as it goes by itself, a day a minute, standing (src/clock.js, src/daynight.js). */
 export const RATES = [1 / 60, 24 / 60, 0];
+export const NONE = 65535; // no name yet
 export const NO = { full: 1, old: 2, shut: 3, many: 4 };
 export const WRAP = 65536 * 0.004, CODE_LONG = 10, LONGEST = 64; // s; letters; bytes: nothing is ever longer
 const LETTERS = 'bcdfghjklmnpqrstvwxyz0123456789';
@@ -36,7 +37,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), TAU = 2 * Math.PI;
 const open = (n, kind) => { const b = new Uint8Array(n); b[0] = kind; return new DataView(b.buffer); };
 const done = (v) => new Uint8Array(v.buffer);
 const put24 = (v, o, n) => { v.setInt16(o, n >> 8, true); v.setUint8(o + 2, n & 255); }, get24 = (v, o) => v.getInt16(o, true) * 256 + v.getUint8(o + 2);
-const STATE = 20, CLOCK = 5;
+const STATE = 20, CLOCK = 5, FIRST = 10;
 function putState(v, o, s) {
   v.setUint16(o, Math.round(s.t / 0.004) & 65535, true);
   put24(v, o + 2, Math.round(clamp(s.x, -FAR.x, FAR.x) * 100)); put24(v, o + 5, Math.round(clamp(s.z, -FAR.z, FAR.z) * 100)); v.setInt16(o + 8, Math.round(clamp(s.y, FAR.low, FAR.high) * 100), true);
@@ -50,7 +51,7 @@ function putClock(v, o, c) { v.setUint16(o, c.day % 65520, true); v.setUint16(o 
 const codeIn = (v, o, code) => { for (let i = 0; i < CODE_LONG; i++) v.setUint8(o + i, code.charCodeAt(i)); };
 
 export const write = {
-  hello(h) { const v = open(8 + CODE_LONG + CLOCK + lookLong(h.look), KIND.hello); v.setUint8(1, PROTOCOL); v.setUint16(2, h.version, true); v.setUint32(4, h.self >>> 0, true); codeIn(v, 8, h.code); putClock(v, 8 + CODE_LONG, h); putLook(v, 8 + CODE_LONG + CLOCK, h.look); return done(v); },
+  hello(h) { const v = open(FIRST + CODE_LONG + CLOCK + lookLong(h.look), KIND.hello); v.setUint8(1, PROTOCOL); v.setUint16(2, h.version, true); v.setUint32(4, h.self >>> 0, true); v.setUint16(8, h.name ?? NONE, true); codeIn(v, FIRST, h.code); putClock(v, FIRST + CODE_LONG, h); putLook(v, FIRST + CODE_LONG + CLOCK, h.look); return done(v); },
   state(s) { const v = open(STATE, KIND.state); putState(v, 1, s); return done(v); },
   say(phrase) { const v = open(2, KIND.say); v.setUint8(1, phrase); return done(v); },
   hour(c) { const v = open(1 + CLOCK, KIND.hour); putClock(v, 1, c); return done(v); },
@@ -86,7 +87,7 @@ const long = (v, n) => v.byteLength === n;
 const SEATS = 8, whose = (v) => (v.getUint8(1) < SEATS ? v.getUint8(1) : -1);
 
 const READ = {
-  [KIND.hello](v) { if (v.byteLength < 8 + CODE_LONG + CLOCK + 6) return null; const code = getCode(v, 8), c = getClock(v, 8 + CODE_LONG), look = getLook(v, 8 + CODE_LONG + CLOCK); return code && c && look ? { protocol: v.getUint8(1), version: v.getUint16(2, true), self: v.getUint32(4, true), code, ...c, look } : null; },
+  [KIND.hello](v) { if (v.byteLength < FIRST + CODE_LONG + CLOCK + 6) return null; const code = getCode(v, FIRST), c = getClock(v, FIRST + CODE_LONG), look = getLook(v, FIRST + CODE_LONG + CLOCK), name = v.getUint16(8, true); return code && c && look && (name < NUMBERS.name || name === NONE) ? { protocol: v.getUint8(1), version: v.getUint16(2, true), self: v.getUint32(4, true), name, code, ...c, look } : null; },
   [KIND.state](v) { return long(v, STATE) ? getState(v, 1) : null; },
   [KIND.say](v) { return long(v, 2) && v.getUint8(1) < NUMBERS.phrase ? { phrase: v.getUint8(1) } : null; },
   [KIND.hour](v) { return long(v, 1 + CLOCK) ? getClock(v, 1) : null; },
