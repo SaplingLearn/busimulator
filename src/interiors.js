@@ -916,7 +916,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
       renderer.clippingPlanes = NONE;
       if (close) giveDepth();
       if (o.door.away < 0 && o.door.open > 0 && I.onlyDoor(o.door, camera)) { // its leaves stand out over the street: once more, not cut off at the hole
-        leafOnly.fog = scene.fog; leafOnly.children = [I.group];
+        leafOnly.fog = scene.fog; leafOnly.children = [sun, sun.target, sky, I.group]; // (the lights of the inside too: without them it is another shader, and a small graphics chip stood still for 13 s over it, in the middle of the game)
         renderer.clippingPlanes = UNCUT;
         renderer.render(leafOnly, camera);
         renderer.clippingPlanes = NONE;
