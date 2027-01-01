@@ -1675,6 +1675,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     if (!obstacle && !slow && !keepRight) return;
     const full = Math.max(len[i] > 6 ? LC.spanLong : LC.span, v[i] * 2.6); let gap = ownGap, broad = 2; // whom he has to get out from behind: m to him, and his width
     if ((stands || slow) && LG < gap) { gap = LG; broad = wid[LJ]; }
+    if (keepRight && LJ >= 0 && LG + LV * LV / 4 < gap) { gap = LG + LV * LV / 4; broad = wid[LJ]; } // (should that one stop now: or a bus is caught behind him with half its length over)
     for (let j = laneHead[l]; j >= 0; j = nextIn[j]) if (s[j] > s[i] && standsLong(j)) { const g = s[j] - len[j] - s[i]; if (g < gap && g < 45) { gap = g; broad = wid[j]; } break; } // (also behind those who drive before him)
     const keen = still[i] > 8, tight = (keen ? 5 : LC.tight) + (len[i] > 6 ? 2 : 0); // (who has stood there for a while turns the wheel as far as it goes)
     if (gap < (keen ? 4 : LC.room)) return; // too near to turn out: he waits
@@ -1693,7 +1694,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       leaderIn(l2, sT);
       if (LJ2 >= 0 && LG2 < 45 && (dpark[LJ2] > 0 || (type[LJ2] >= BUS && dwell[LJ2] > 0))) continue; // no better there
       if (slow && LG2 < LG + LC.queueGain) continue;
-      if (keepRight && LG2 < 12) continue;
+      if (keepRight && LG2 < 12 || keepRight && LJ2 >= 0 && LG2 + v[LJ2] * v[LJ2] / 4 < full + len[i] + 1) continue; // (should the one ahead stop now, he still gets over whole: half way he would hold up both lanes until the next green)
       net.sampleLane(lanes[l2], sT, tmp2);
       const rx = Math.cos(tmp2.heading), rz = -Math.sin(tmp2.heading);
       const by = Math.abs((tmp.x - tmp2.x) * rx + (tmp.z - tmp2.z) * rz); let span = full;

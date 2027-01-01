@@ -53,8 +53,8 @@ Object.defineProperty(THREE.Material.prototype, 'customProgramCacheKey', {
   configurable: true,
   set(f) { this[KEY] = f; },
   get() {
-    const m = this;
-    return () => { const own = ownKey(m); return plain(m) ? own : `${first.get(textOf(m, own)) ?? shaderLevel.value}/${own}`; };
+    const m = this, key = m[KEY]; // (the one of now: a new one may call it, and would else call itself without end: src/snow.js)
+    return () => { const own = key ? key.call(m) : (m[OWN] ?? nothing).toString(); return plain(m) ? own : `${first.get(textOf(m, own)) ?? shaderLevel.value}/${own}`; };
   },
 });
 

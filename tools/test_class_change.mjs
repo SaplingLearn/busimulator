@@ -142,7 +142,10 @@ for (const seed of SEEDS) {
   check(on.longest <= Math.max(LIGHT, off.longest) && on.kerb <= Math.max(off.kerb * 1.5, KERB) && on.held <= off.held + 2 && !on.twice, 'no jam', `at a kerb ${on.longest.toFixed(0)} s at most (${off.longest.toFixed(0)}), ${on.kerb} people at one (${off.kerb}), held up ${on.held} (${off.held}), two in one place ${on.twice}`);
 }
 console.log('\nall crowds together');
-check(sum(all.on, 'jay') <= sum(all.off, 'jay'), 'no more cross against the light than without classes', `${sum(all.on, 'jay')} of ${sum(all.on, 'entries')}, without ${sum(all.off, 'jay')} of ${sum(all.off, 'entries')}`);
+{ // (out of some 150 in each: as a share, and no more apart than chance takes them)
+  const a = sum(all.on, 'jay'), n = sum(all.on, 'entries'), b = sum(all.off, 'jay'), m = sum(all.off, 'entries'), p = (a + b) / (n + m), chance = 2 * Math.sqrt(p * (1 - p) * (1 / n + 1 / m));
+  check(a / n <= b / m + chance, 'no more cross against the light than without classes', `${a} of ${n}, without ${b} of ${m}; ${((a / n - b / m) * 100).toFixed(1)} in a hundred apart, chance alone up to ${(chance * 100).toFixed(1)}`);
+}
 check(sum(all.on, 'ms') <= SLOWER * sum(all.off, 'ms'), `a step takes no more than ${SLOWER} times as long`, `${(sum(all.on, 'ms') / SEEDS.length).toFixed(2)} ms, without ${(sum(all.off, 'ms') / SEEDS.length).toFixed(2)} ms`);
 { // three classes, one after the other: a queue that does not clear shows only later (somebody who found no room on an island stood in the lane, a car waited for him, and everybody for the car)
   const long = run(11, PLACES[AT[0]], true, { after: 4 }), later = [0, 1.5, 3].map((t) => long.of('walking', t));

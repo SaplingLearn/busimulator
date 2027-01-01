@@ -26,7 +26,7 @@ export const WALKS = [
   ] },
   { id: 'to-the-sign', title: 'East, to the sign', line: 'Down the avenue to the square, past everything that is tall.', stations: [
     S('The chapel', 'way/1007090937', 82, -46.5, 'From here it is one avenue, all the way. You only have to keep the river out of it.', { look: [83, -70] }),
-    S('The three towers', 'place/towers', 253, 10.5, 'Three towers that used to look the same. They are being mended in turn, so for now you can tell them apart.'),
+    S('The three towers', 'place/towers', 253, 9, 'Three towers that used to look the same. They are being mended in turn, so for now you can tell them apart.'),
     S('The stack of books', 'place/books', 352.6, 25.2, 'It does not stand straight from this side. You can walk round and check the others. People do.'),
     S('The rings of brass', 'place/globe', 430, 103.2, 'This is the sky, in brass. The weather was left out.', { r: 7 }),
     S('The hall with the dome', 'place/dome', 540, 95, 'The ivy holds on to the building. After all these years it may be the other way round.'),

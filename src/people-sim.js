@@ -421,8 +421,18 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     const n = places.nearestClearNode(x[i], z[i], 40, true);
     if (n >= 0 && newDestination(i, n)) return true;
     if (hidden(i)) return false;
+    if (toKerb(i)) return true;
     state[i] = ST.idle; act[i] = ACT.wander; timer[i] = 8 + rng() * 12; idlePose[i] = rng() < 0.5 ? POSE.phone : POSE.stand; tYaw[i] = hd[i]; ty[i] = y[i];
     return true;
+  }
+  /** Who would stop in the middle of the road goes to the nearest kerb and stops there. false: he is not on a road. */
+  function toKerb(i) {
+    if (y[i] > -0.05 || places.kerbClear(x[i], z[i]) > -0.12 || places.platformAt(x[i], z[i], pa) >= 0) return false;
+    for (let r = 0.5; r <= 10; r += 0.5) for (let q = 0; q < 16; q++) {
+      const px = x[i] + Math.cos(q * Math.PI / 8) * r, pz = z[i] + Math.sin(q * Math.PI / 8) * r; if (places.kerbClear(px, pz) < 0.4 || trackAt(px, pz) < OFF_TRACK || places.railSlack(px, pz) < 0.3 || !collision.isFree(px, pz, BODY)) continue;
+      state[i] = ST.goto; act[i] = ACT.wander; tx[i] = px; tz[i] = pz; ty[i] = places.groundY(px, pz); tYaw[i] = Math.atan2(x[i] - px, z[i] - pz); timer[i] = 8 + rng() * 12; idlePose[i] = rng() < 0.5 ? POSE.phone : POSE.stand; still[i] = since[i] = 0; return true;
+    }
+    return false;
   }
   let viewFn = () => false;
   /** Can the camera see (x, z)? Never during the warm start, so it comes out the same however the camera looks. */
@@ -1377,7 +1387,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     }
     if ((g === GOAL.front || g === GOAL.edge) && hidden(i)) { kill(i); return; }
     // in view, or passing through: carry on somewhere else
-    if (!newDestination(i, rN[i * MR + rLen[i] - 1])) { if (hidden(i)) kill(i); else { state[i] = ST.idle; act[i] = ACT.wander; timer[i] = 10; idlePose[i] = POSE.phone; tYaw[i] = hd[i]; } }
+    if (!newDestination(i, rN[i * MR + rLen[i] - 1])) { if (hidden(i)) kill(i); else if (!toKerb(i)) { state[i] = ST.idle; act[i] = ACT.wander; timer[i] = 10; idlePose[i] = POSE.phone; tYaw[i] = hd[i]; } }
   }
 
   const OFF_ROAD = 1.25; // m/s at least, while a foot is still on the carriageway
@@ -1406,6 +1416,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       }
       if (act[i] === ACT.route) { act[i] = ACT.none; if (!walkOn(i)) kill(i); return; }
       if (d < 0.12 || act[i] === ACT.spot) { x[i] = tx[i]; z[i] = tz[i]; } // sit down where the seat is
+      if (act[i] === ACT.wander && toKerb(i)) return;
       state[i] = ST.idle;
       if (act[i] === ACT.spot && spotOf[i] >= 0) settleAtSpot(i, spotOf[i]);
       return;

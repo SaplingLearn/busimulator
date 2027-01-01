@@ -83,7 +83,7 @@ export const TUNABLES = {
     planting: { far: PLANTING.far, always: true },            // hedges, front gardens
     // the ground's footpaths (src/ground.js). `high`: metres farther for every metre the eye is above a man's height; highIn: the same from a room
     // (from the top floors the whole town would be drawn with them, behind panes that hide how far they go)
-    'ground-paths': { far: GROUND_OPTIONS.far['ground-paths'], high: 60, highIn: 2 },
+    'ground-paths': { far: GROUND_OPTIONS.far['ground-paths'], high: 60, highIn: 0 },
   },
   hysteresis: 10,          // metres either side of a band edge before an instance switches
   bandsNeedFog: true,      // distance bands only apply while the scene has fog: the fog-free

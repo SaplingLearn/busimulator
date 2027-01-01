@@ -65,6 +65,8 @@ built and for bodies each by itself, so there is always a way back. What refuses
 - *A blow.* Each car is a box with a weight (`WEIGHT`, by the kinds of `src/car-pace.js`: 1250 kg to 13.5 t) and a moment of inertia from its size. Where two touch they get one
   blow along the way out, and one against the rubbing. Momentum is kept, energy never grows. Little comes back, the less the faster (`bounce`). So a hit beside the middle turns
   it, a flat one scrapes along, straight into a wall it comes back at about 1 m/s. What is left across the wheels (`slip`) and as turning (`spin`) the tyres take away within a second.
+  It slides in one way at a time: with the tail out (Drifting, above) or from a blow. A bin leaves the tail where it is, anything heavier turns the drift into `slip` and `spin`
+  (`fromBody`); both at once would push each other along, and the car would get faster from nowhere.
   Who stands where it slides to goes over (`swept` in `src/falls.js`). A ledge has no way out: along it it goes with the nose a little aside, straight at it it stands.
 - *Parked cars* are shoved, turned, slide on held tyres, push the next one and stay, solid, where they come to rest. At 16 m/s a sedan goes some 10 m, a truck 1 m, a bus
   30 cm. None ends in a wall, a car, a tree, the river or on the rails (`may`, `all`). Who only leans on one shoves it aside slowly (`LOOSE.slow`). Unseen and 160 m away
