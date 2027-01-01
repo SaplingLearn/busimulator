@@ -67,6 +67,7 @@ const NO_SHADOW = new Set(['streets', 'transit-signs', 'transit-trains', 'signal
 const NOT_DRAWN = new Set(['drift', 'birds', 'river-nets', 'transit-wires', 'transit-prints', 'people-furniture', 'crowd-shadows', 'beyond-ground', 'beyond-lines']);
 // ... and what goes too, one after the other, while a wide front on a busy street makes too many draw calls of it; comes back when there are few.
 const LADDER = ['transit-station-lamps', 'river-structures', 'transit-signs', 'signal-ped-heads', 'street-lines', 'transit-near'], MOST_CALLS = 57;
+const OVER_ROOFS = 14;            // m: from a room so high one looks over the houses to the ground round the map: 'beyond-ground' is drawn after all (one call)
 const HOLD = 0.9;                 // s a door stays open behind you
 const FACE_OUT = 0.12;            // m: how far the drawn door's hardware stands out from its leaf
 const SLAB = 0.25;               // m of depth, about, into which the inside is squeezed behind an open door
@@ -728,7 +729,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     for (let i = 0; i < rungs.length; i++) { const o = rungs[i]; stood[i] = o.visible; if (LADDER.indexOf(o.name) < spared) o.visible = false; }
     for (let i = 0; i < plain.length; i++) {
       const o = plain[i], k = NOT_DRAWN.has(o.name) ? 'visible' : 'castShadow';
-      were[i] = o[k]; o[k] = false;
+      were[i] = o[k]; if (o.name !== 'beyond-ground' || camera.position.y < OVER_ROOFS) o[k] = false;
     }
     const deep = !!outRect && camera.position.y < -1, up = deep ? lowest() : 0;
     for (let i = 0; i < soil.length; i++) { const o = soil[i]; lay[i] = o.visible; if (deep && (o.name === 'ground-low' ? up > 0.01 : o.name === 'river-structures' ? up > -0.1 : true)) o.visible = false; }

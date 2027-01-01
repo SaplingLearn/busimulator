@@ -142,6 +142,9 @@ console.log('up a house');
   gives('lift', 'one floor up with E', `floor ${r.at} of ${r.high}`);
   r = await up('way/29927783', () => tap('End')); gives('top', 'End, E: to the last floor', `floor ${r.at} of ${r.high}`);
   again(); r = await up('way/813732836', () => { tap('End'); }); gives('lift top', 'and in another tall house', `floor ${r.at} of ${r.high}`);
+  again(); r = await up('way/277434241', () => {}); gives('lift', 'the stack of books: its second floor is not the top', `floor ${r.at} of ${r.high}`); // floors 1, 2 and 17
+  r = await up('way/277434241', () => tap('End')); gives('top', 'and its seventeenth is', `floor ${r.at} of ${r.high}`);
+  const upAt = P.y; tap('Home'); tap('KeyE'); run(60, [], () => interiors.room?.floor === 0 && !player.indoors?.riding); run(1); check(upAt > 74 && P.y < 1 && interiors.room?.floor === 0, 'and down again without a stop', `from ${upAt.toFixed(1)} m to ${P.y.toFixed(1)} m`);
   again(); r = await up('way/102385045', () => tap('End')); gives('lift', 'the last floor of a low one', `floor ${r.at} of ${r.high}`);
   // the arena on a game night
   again(); let day = clock.day; while (!gameDay(day)) day++; const g = goals(day)[0].hours; clock.day = day; hour(g - 0.05); const A = await interiors.visit({ ref: ARENA, walk: true }); void A; run(2); gives('', 'in the arena three minutes before a goal'); hour(g + 0.01); run(1); gives('goal', 'and when it falls'); again(); hour(g + 0.3); run(1); gives('', 'too late for it');

@@ -114,6 +114,7 @@ export const SILENT = { // furniture somebody might expect here, and why not
 /** voices: [how loud, heard from m, s between two that speak]: people talking there, one at a time; hold: [sound, how loud, heard from m]; hits: [sound, how loud, heard from m, least and most s between two]; timed: src/sound.js has the moment from the event itself. */
 export const HAPPENING = {
   'club-tables': { voices: [0.4, 22, 6], hits: [['laugh', 0.22, 22, 20, 60]] },
+  clubfair: { voices: [0.45, 28, 9], hits: [['laugh', 0.24, 26, 12, 40], ['page', 0.2, 14, 5, 14]] },
   busker: { hold: [['guitar', 0.75, 48]] },
   eggdrop: { voices: [0.35, 18, 7], timed: 'the egg lands, and they cheer or not' },
   census: { hits: [['squirrel', 0.3, 18, 6, 15]] },
@@ -131,6 +132,7 @@ export const HAPPENING = {
   couch: { silent: 'a couch; who sits on it gets the sound of sitting down' },
   boatrace: { voices: [0.35, 20, 5], hits: [['cheer', 0.3, 40, 9, 22]] },
   seal: { silent: 'what one hears for stepping on it is a line of text: the babble of whoever says it' },
+  longnight: { voices: [0.3, 14, 9], hits: [['dishes', 0.16, 12, 9, 26]] },
 };
 /** Errands: taking one, each step and the end sound the same for all; this is what is their own at each step. */
 export const ERRAND = { book: 'page', coffee: 'dishes', dog: 'bark', 'first-day': 'page', keys: 'clank', posters: 'page', sample: 'dishes', trumpet: 'bike_stand' };

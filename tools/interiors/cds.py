@@ -1,8 +1,9 @@
-"""665 Commonwealth Avenue, the computing and data sciences tower: its first and second floor, drawn by hand.
+"""665 Commonwealth Avenue, the computing and data sciences tower: its first, second and seventeenth floor, drawn by hand.
 
-READ from the architect's published plans of both floors and from photographs of the opening: where the rooms, stairs, lifts,
+READ from the architect's published plans of these floors and from photographs of the opening: where the rooms, stairs, lifts,
 the cafe, the seat steps, the open slot and the atrium lie, and what stands in them. What is estimated or not known is listed
-item by item in refs/survey/cds-inside.md. The floors above stay closed: their stair and lifts end here.
+item by item in refs/survey/cds-inside.md. The floors between stay closed: the stair ends on the second, and six lifts go on to the
+seventeenth (_cds_top.py).
 
 Plan: u east along the avenue, v into the block. Floor 0 is the first floor, floor 1 the second.
 
@@ -323,8 +324,10 @@ def build(I, b):
     for w in b.windows:                                  # the drawn glass, cut anew to the rooms (House.window)
         I.skip_window(w.i, "cut to the rooms by House.window")
     H = House(I, b)
-    from . import _cds_rooms as rooms
+    from . import _cds_rooms as rooms, _cds_top as top
     rooms.shell(H)
     rooms.stairs(H)
     rooms.first(H)
     rooms.second(H)
+    top.build(H)
+    rooms.lifts(H, [(top.K, H.r["lift hall 17"])])

@@ -11,12 +11,12 @@
 // a date there is not says nothing.
 // Never while a picture or a measurement is made (?t=, ?view=, ?seed=, ?bench): those stay as they are. Without a page (tests, workers): the weekdays.
 //
-// seasons: what is left out goes on all year. No fair on a field full of snow.
+// seasons: what is left out goes on all year. No fair on a field full of snow, no race between white banks.
 import { readChoice, seasonNow } from './season-choice.js';
 
 export const FEASTS = {
   fair: { weekday: 2, weeks: [[901, 920]], days: [1, 2, 3, 4, 5], seasons: ['spring', 'summer', 'autumn'] }, // Tuesdays
-  race: { weekday: 4, weeks: [[1010, 1031]] },                                                               // Thursdays
+  race: { weekday: 4, weeks: [[1010, 1031]], seasons: ['spring', 'summer', 'autumn'] },                       // Thursdays
   exams: { weekday: 3, weeks: [[428, 510], [1208, 1220]] },                                                  // the nights from Wednesday to Thursday
 };
 const PLAIN = ['t', 'view', 'seed', 'bench'], LONG = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];

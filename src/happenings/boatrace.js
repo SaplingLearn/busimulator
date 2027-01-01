@@ -1,14 +1,14 @@
 // The boat race, seen from the landing: people along the wall who clap when a boat goes by, a board, and somebody with a clipboard.
 // The boats themselves and when they start: src/regatta.js. Which days: src/year.js (Thursdays; by the calendar in October too).
 import { RACE, nearest } from '../regatta.js';
-import { feast } from '../year.js';
+import { FEASTS, feast } from '../year.js';
 import { basket, blanket, board, clipboard, dressed, plain, sign } from './props-more.js';
 
 const WALL = [[269.6, 'stand'], [270.9, 'phone'], [273.4, 'talk'], [274.4, 'stand'], [277.0, 'arms'], [279.3, 'wait'], [280.2, 'stand'], [283.1, 'arms']], AT = -160.35, LOUD = ['clap', 'phone', 'cheer', 'clap', 'clap', 'wave', 'cheer', 'clap'];
 const HEAR = 88; // m: so near the boats come by there (they keep to the middle of the river)
 
 export default {
-  id: 'boatrace', title: 'The boat race', at: { x: 275, z: -157, r: 11 },
+  id: 'boatrace', title: 'The boat race', at: { x: 275, z: -157, r: 11 }, seasons: FEASTS.race.seasons,
   open: (hours, day) => hours >= RACE.from && hours < RACE.to && feast('race', day),
   way: [[288, -155], [318, -152.6]],
   keep: [], // (the bank belongs to everybody on all other days)

@@ -9,7 +9,8 @@
 //   6. walkers go round it: none stays inside a thing while the plaza is busy
 import * as THREE from 'three';
 import { playStart } from './bake_world.mjs';
-import { EVENTS } from '../src/happenings/all.js';
+import { EVENTS, eventsOf } from '../src/happenings/all.js';
+import { CLUBS } from '../src/happenings/clubs.js';
 import { openOn, planOf } from '../src/happenings/index.js';
 import { Parts, postsOf, solidsOf } from '../src/happenings/kit.js';
 import { layPictures } from '../src/happenings/sheet.js';
@@ -134,13 +135,19 @@ for (const ev of events) {
   }
 }
 
+/** Where the people of an event come through a wall or a table on their way in. */
+function walls(ev, d) {
+  const D = planOf(ev, d), hard = D.things.filter((t) => t.solid?.w > 1.5), wall = [];
+  for (const q of D.people) { const pts = [[q.x, q.z], ...(q.way ?? ev.way)]; for (let k = 1; k < pts.length; k++) { const [ax, az] = pts[k - 1], [bx, bz] = pts[k], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2); for (let j = 0; j <= n; j++) { const x = ax + ((bx - ax) * j) / n, z = az + ((bz - az) * j) / n; if (!free.isFree(x, z, 0.2, 0.05, 1.7) || (k > 1 && hard.some((t) => inThing(t, x, z, 0.1)))) { wall.push(`day ${d}, ${q.role} ${name(x, z)}`); break; } } } }
+  return wall;
+}
+
 // ---- walkers and the club tables ---------------------------------------------------------------------------------------------
 if (!only.length || only.includes('club-tables')) {
   console.log('\nwalkers round the club tables');
   const ev = EVENTS.find((e) => e.id === 'club-tables'), sim = people.sim, clock = ctx.clock, day = 3, P = planOf(ev, day), solid = P.things.filter((t) => t.solid);
   Object.assign(clock, { day, hours: 13, seconds: 3000 }); ctx.focus.set(ev.at.x, 0, ev.at.z); sim.visible = () => false;
-  const wall = [];
-  for (const d of [1, 2, 3, 4, 5]) { const D = planOf(ev, d), hard = D.things.filter((t) => t.solid?.w > 1.5); for (const q of D.people) { const pts = [[q.x, q.z], ...q.way]; for (let k = 1; k < pts.length; k++) { const [ax, az] = pts[k - 1], [bx, bz] = pts[k], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2); for (let j = 0; j <= n; j++) { const x = ax + ((bx - ax) * j) / n, z = az + ((bz - az) * j) / n; if (!free.isFree(x, z, 0.2, 0.05, 1.7) || (k > 1 && hard.some((t) => inThing(t, x, z, 0.1)))) { wall.push(`day ${d}, ${q.role} ${name(x, z)}`); break; } } } } }
+  const wall = [1, 2, 3, 4, 5].flatMap((d) => walls(ev, d));
   check(!wall.length, 'their people come by free ways, not through walls or tables', some(wall));
   const inside = new Map(), stuck = []; let near = 0;
   for (let i = 0; i < 30 * 150; i++) {
@@ -153,6 +160,26 @@ if (!only.length || only.includes('club-tables')) {
     }
   }
   check(near > 1000, 'the plaza is busy', `${(near / 4200).toFixed(1)} walkers near`); check(!stuck.length, 'nobody stays in a table or a canopy post', some(stuck));
+}
+if (!only.length || only.includes('clubfair')) {
+  console.log('\nthe club fair');
+  const by = (id) => EVENTS.find((e) => e.id === id), fair = by('clubfair'), P = planOf(fair, 2), at = [...Array(96)].map((_, i) => i / 4), gifts = new Set(P.talk.filter((t) => t.gift).map((t) => `${t.gift.kind}/${t.gift.id}`)), wall = walls(fair, 2);
+  check(!wall.length, 'its people come through the gate, not through walls or tables', some(wall));
+  check(Object.keys(CLUBS).every((id) => gifts.has(`${CLUBS[id].gift.kind}/${CLUBS[id].gift.id}`)) && P.talk.filter((t) => t.gift).length === 12, 'every club is there, on twelve tables, and gives what it gives on the plaza', `${gifts.size} gifts`);
+  check([0, 1, 2, 3, 4, 5, 6].every((d) => at.every((h) => !(fair.open(h, d) && by('club-tables').open(h, d)))) && openOn(fair, 2) && !openOn(by('club-tables'), 2) && openOn(by('club-tables'), 1), 'that day the plaza is empty: no club is in two places');
+  check(eventsOf('winter').find((e) => e.id === 'clubfair').usual && !fair.seasons.includes('winter'), 'and never in the snow');
+}
+if (!only.length || only.includes('longnight')) { // the only one that is on over midnight and not every day
+  console.log('\nthe night the library stays open');
+  const ev = EVENTS.find((e) => e.id === 'longnight'), clock = ctx.clock, wall = walls(ev, 3), mine = () => happenings.active.find((e) => e.ev === ev), frame = (dt = 1 / 30) => { clock.seconds += dt; ctx.obstacles.swap(); happenings.update(dt, ctx); };
+  check(!wall.length, 'its people come by a free way', some(wall));
+  check(ev.open(20, 3) && ev.open(23.9, 3) && ev.open(0, 4) && ev.open(4.9, 4) && !ev.open(5, 4) && !ev.open(19.9, 3) && !ev.open(20, 4) && !ev.open(1, 3), 'from Wednesday at eight till Thursday at five');
+  ctx.focus.set(ev.at.x + 5000, 0, ev.at.z); Object.assign(clock, { day: 3, hours: 19.98 }); frame(); ctx.focus.x -= 5000; frame(); ctx.culling.sphereVisible = (x, y, z) => Math.hypot(x - ev.at.x, z - ev.at.z) < ev.at.r + 1; clock.hours = 20;
+  let early = 0; for (let i = 0; i < 30 * 90; i++) { frame(); const e = mine(); if (e && !e.folk.some((f) => f.is === 1) && e.things.some((o) => o.up > 0)) early++; }
+  const e = mine(); check(e && !early && e.folk.every((f) => f.is === 1) && e.things.every((o) => o.up === 1), 'its people walk in, and all is there within 90 s');
+  clock.hours = 23.999; frame(); const who = mine()?.folk.map((f) => f.slot).join(); Object.assign(clock, { day: 4, hours: 0.001 }); for (let i = 0; i < 60; i++) frame();
+  check(e && mine() === e && !e.closing && e.folk.map((f) => f.slot).join() === who && e.folk.every((f) => f.is === 1), 'and nobody goes or comes at midnight');
+  clock.hours = 4.99; for (let i = 0; i < 90; i++) frame(); clock.hours = 5; let s = 0; for (; s < 120 && mine(); s += 1 / 30) frame(); check(!mine() && s > 5, 'in the morning it packs up in sight', `${s.toFixed(0)} s`);
 }
 { // what the player is given
   const m = new Map(), s = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }, p = createPocket(s);
