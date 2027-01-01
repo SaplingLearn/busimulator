@@ -86,6 +86,10 @@ function world({ coarse = false } = {}) {
   const [off, bell] = w.acts.children; bell.dispatchEvent(ev('pointerdown')); bell.dispatchEvent(ev('pointerup')); bell.dispatchEvent(ev('lostpointercapture')); assert.deepEqual(w.keys, ['keydown:KeyR', 'keyup:KeyR'], 'once down, once up');
   off.dispatchEvent(ev('pointerdown')); w.player.hint = 'E · get on the bike'; w.touch.update(0.02); assert.equal(w.keys.at(-1), 'keyup:KeyE', 'the button went under the finger: the key does not hang'); assert.equal(w.acts.children.length, 1);
   w.player.hint = ''; w.touch.update(0.02); assert.equal(w.acts.children.length, 0);
+  // a clock in the line: the words change every second, the button stays the one it was, also under a finger
+  w.player.hint = '0:05 · 320 m to go · E · back to the landing'; w.touch.update(0.02); const back = w.acts.children[0]; back.dispatchEvent(ev('pointerdown')); const n = w.keys.length;
+  w.player.hint = '0:06 · 320 m to go · E · back to the landing'; w.touch.update(0.02); assert.ok(w.acts.children[0] === back && w.keys.length === n, 'the same button, still held'); back.dispatchEvent(ev('pointerup')); assert.equal(w.keys.at(-1), 'keyup:KeyE');
+  w.player.hint = ''; w.touch.update(0.02); assert.equal(w.acts.children.length, 0);
   w.player.car = true; w.player.rideState = 5; w.touch.update(0.02); assert.equal(w.acts.children[0].textContent, 'Get out', 'on the road too');
   { // the car that flies: a button to take off, then up and down
     let rose = 0; w.player.car = { flies: true, aloft: false, rise(now) { rose += now ? 1 : 0; } }; w.touch.update(0.02); assert.deepEqual(w.more.children.map((b) => b.textContent), ['Fly']);
