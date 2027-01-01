@@ -125,6 +125,6 @@ export function newId(crypto = globalThis.crypto) {
   try { return crypto.randomUUID(); } catch { return `${Math.random().toString(36).slice(2, 12)}-${Math.random().toString(36).slice(2, 12)}-0000`; }
 }
 /** The only place where something is sent, from the page (by: its window) and from the worker. Nobody waits for an answer, and it never throws. */
-export function post(to, report, by = globalThis) {
-  try { by.fetch(to, { method: 'POST', body: JSON.stringify(report), keepalive: true, credentials: 'omit', referrerPolicy: 'origin' }).catch(() => {}); } catch { /* not even that */ }
+export function post(to, report, by = globalThis) { // (answers with the status, 0 when it did not get through)
+  try { return by.fetch(to, { method: 'POST', body: JSON.stringify(report), keepalive: true, credentials: 'omit', referrerPolicy: 'origin' }).then((a) => a.status, () => 0); } catch { return Promise.resolve(0); }
 }

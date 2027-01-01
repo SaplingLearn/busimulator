@@ -15,14 +15,14 @@
 //   start      it never began (play.html, before any script is there)
 //
 // Nothing of it says who plays: no name, no number that lasts longer than the visit, nothing typed, no address behind its question mark.
-// Settings, "Crash reports" switches it off: then nothing is sent and nothing noted, in every page that is open.
+// Settings, "Reports" switches it off: then nothing is sent and nothing noted, in every page that is open.
 // Nothing in here may harm the game: whatever throws is caught here, and where a browser lacks something that part is left out.
 import { clean, createJudge, foreign, named, newId, post, RULES, slept, trace, unfinished, whatOf, wordsOf } from './crash-rules.js';
 
 const KEY = 'busimulator.reports', NOTE = 'busimulator.visit.', BEAT = 1000, NOTED = 5000, SURE = 2000; // ms: between two signs, between two notes when nothing happens, until a note left behind is believed
 const STEPS = 20, ERRORS = 6, LOST = 3, MOST = 30, OFTEN = 100, QUICK = 50, IDLE = 60_000;               // most of each in a visit; steps told at once between two beats; ms after which nobody seems to play
 const WATCHED = { mode: '', place: '', quality: 'quality ', night: '' }; // a change of these is a step by itself
-const NONE = { step() {}, ask() {}, know() {}, stage() {}, graphics() {}, on: false, visit: '' };
+const NONE = { async tell() { return 0; }, step() {}, ask() {}, know() {}, stage() {}, graphics() {}, on: false, visit: '' };
 /** Where reports go: from the real site only. A copy on a computer sends when it is asked to (?reports=1), to its own server. */
 export const reportsTo = (at) => (at.hostname === 'campus.proto.boston' || (/^(localhost|127\.0\.0\.1)$/.test(at.hostname) && new URLSearchParams(at.search).get('reports') === '1') ? new URL('/report', at.origin).href : null);
 const safe = (f) => (...a) => { try { return f(...a); } catch { return undefined; } };
@@ -163,6 +163,12 @@ function create({ on = true, win = window, doc = document, make = () => new Work
     step: safe(happened), ask(fn) { ask = fn; }, know: safe((o) => { Object.assign(fixed, plain(o)); }), stage: safe((name) => { stage = clean(name, 40); happened(`loaded ${stage}`); }),
     /** The browser took the graphics away. From a page out of sight phones do that as a matter of course. */
     graphics: safe(() => { if (lost++ < LOST) { look(); send({ ...say(), kind: 'graphics', what: visible() ? whatOf(say(), now() - lastAt) : 'out of sight' }); } happened('graphics lost'); }),
+    /** Something else for the same server (src/count-me.js, src/bug-form.js): whole: with all that is known now. Answers with the status, 0 when it did not get through. */
+    tell(r, whole = false) {
+      const at = reportsTo(win.location); if (!at) return Promise.resolve(0);
+      if (whole) safe(look)(); const { version, browser, system, chip, bot } = fixed;
+      return post(at, { ...(whole ? { ...say(), last: undefined } : { version, browser, system, chip, bot }), ...r }, win);
+    },
     get on() { return wanted && !!to; }, get visit() { return visit; },
   };
 }

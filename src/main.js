@@ -32,6 +32,8 @@ import { createMenu } from './menu.js';
 import { createHere } from './here.js';
 import { createSoundSettings } from './sound-settings.js';
 import { createCrashWatch } from './crash-watch.js';
+import { countMe } from './count-me.js';
+import { createBugForm } from './bug-form.js';
 import { cameBack, comeBack, keptIndices, letGo, letGoPixels, letGoSteps, watchUploads } from './let-go.js';
 import { createPassport } from './passport.js';
 import { createPassportBook } from './passport-book.js';
@@ -337,11 +339,14 @@ const overview = unasked ? null : createOverview({ ctx, systems, passport, event
 // pictures (T): shut it is one check for null in tick(). It asks for the size of a shot by itself
 const photo = ctx.photo = unasked ? null : createPhotoMode({ ctx, systems, passport, ready: () => playing && !changing && !book.isOpen && !overview.isOpen, usual: usualFov, size: (s) => { shot = s; resize(); }, settled: () => { quality.slow = 0; quality.settle = AUTO_SETTLE; } });
 const menuScreen = document.getElementById('loading');
+let doing = ''; // (before he opened the menu)
 crash.ask(() => { // once a second: where he is and what he does, for a report (docs/crash-reports.md)
   const p = player.position, c = player.car, I = systems.interiors?.inside, h = ctx.clock.hours, n = ctx.clock.night, q = (v) => Math.round(v * 10) / 10;
   const mode = photo?.isOpen ? 'taking pictures' : overview?.isOpen ? 'view from above' : book?.isOpen ? 'in the passport' : !menuScreen.hidden ? 'in the menu' : c ? (c.aloft ? 'flying a car' : 'in a car') : systems.ride?.on ? 'on the trolley' : systems.boat?.on ? 'in a boat' : player.flying ? 'flying' : player.riding ? 'on a bike' : 'on foot';
+  if (mode !== 'in the menu') doing = mode;
   return { playing, mode, place: I ? `inside ${I.ref}` : 'outdoors', car: c?.model?.name, quality: quality.name, fps: q(frame.fps), x: Math.round(p.x), z: Math.round(p.z), hour: q(h), night: n <= 0 ? 'day' : n >= 1 ? 'night' : 'dusk or dawn', drawn: target ? `${target.width}x${target.height}` : undefined };
 });
+if (!unasked) { createBugForm({ crash, mode: () => doing }); countMe({ crash, what: () => ({ playing, chip: chipOf(gpu), quality: quality.name }) }); }
 // played with fingers: a stick, a view to drag, buttons for what the hints offer
 const touch = unasked ? null : createTouch({ player, canvas, shut: () => !playing || !menuScreen.hidden || overview.isOpen || book.isOpen || photo.isOpen });
 if (!unasked) overview.addWalks(systems.walks = createWalks({ ctx, systems, overview, shut: () => !playing || !menuScreen.hidden || overview.isOpen || overview.flight > 0 || book.isOpen || photo.isOpen })); // walks with a name, chosen in the view from above

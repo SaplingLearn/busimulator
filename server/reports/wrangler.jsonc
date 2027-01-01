@@ -9,7 +9,11 @@
   "workers_dev": false,
   "preview_urls": false,
   "d1_databases": [{ "binding": "DB", "database_name": "busimulator-reports", "database_id": "6d656dca-958d-4b2d-913c-45b50af89772" }],
-  "ratelimits": [{ "name": "OFTEN", "namespace_id": "26127", "simple": { "limit": 30, "period": 60 } }], // from one address in a minute
+  "ratelimits": [                                 // from one address in a minute
+    { "name": "OFTEN", "namespace_id": "26127", "simple": { "limit": 30, "period": 60 } },  // crashes
+    { "name": "HERE", "namespace_id": "26128", "simple": { "limit": 300, "period": 60 } },  // who plays: many on the campus share one address
+    { "name": "BUGS", "namespace_id": "26129", "simple": { "limit": 5, "period": 60 } }     // what somebody writes
+  ],
   "triggers": { "crons": ["17 8 * * *"] },        // once a day what is old goes
   "vars": {
     "OPEN": "1",                                  // "0" shuts it
