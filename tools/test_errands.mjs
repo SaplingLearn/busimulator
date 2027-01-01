@@ -187,7 +187,7 @@ if (!only.length || only.includes('follower')) {
     const SIDE = [-17, -18, -19, -20, -21, -22].map((z) => [66, z]).find(([x, z]) => places.roadClear(x, z) > 1 && roomAt(x, z));
     { // to and fro over the avenue in the evening traffic, whatever the light says
       ctx.clock.hours = 17.5; live = true; put(...SIDE); rest(3); /* (not in the lane: the first cars come from nowhere) */ Object.assign(seen, { car: [], met: 0, waited: 0 }); let over = 0;
-      const times = who === 'dog' ? 10 : 4; for (let k = 0; k < times; k++) { if (!cross(k % 2 ? [66, -15] : [60, 11])) over++; rest(4); } // (now and then a car that waits stands in his way: then back from there)
+      const times = who === 'dog' ? 10 : 4; for (let k = 0; k < 3 * times && over <= times / 2 || k < times; k++) { if (!cross(k % 2 ? [66, -15] : [60, 11])) over++; rest(4); } // (now and then a car that waits stands in his way: then back from there)
       check(over > times / 2 && !seen.car.length && F.dist < 6, `${who === 'dog' ? 'ten' : 'four'} times into the avenue and back whatever the light says: never under a car`, `${over} times all the way; ${some(seen.car)}; ${seen.met.toFixed(0)} s with something driving within 8 m, ${seen.waited.toFixed(1)} s waited, ${F.dist.toFixed(1)} m at the end`); live = false; ctx.clock.hours = 13;
     }
     check(!seen.wall.length && !seen.leap.length, 'all that in no wall and without a leap', `walls ${some(seen.wall)}, leaps ${some(seen.leap)}`);

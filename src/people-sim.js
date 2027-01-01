@@ -1915,6 +1915,14 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
           }
         }
       }
+      // the player, as anybody else; he may ride along before this one
+      if (player >= 0 && OB && driven < 0) {
+        const dx = OB.x[player] - bx[i], dz = OB.z[player] - bz[i], ahead = dx * fwdX + dz * fwdZ, side = Math.abs(-dx * fwdZ + dz * fwdX);
+        if (ahead > 0.3 && ahead < 9 && side < 1.1 && Math.abs(OB.y[player] - by[i]) < 2.5) {
+          const along = Math.max(0, OB.vx[player] * fwdX + OB.vz[player] * fwdZ), stands = side > 0.8 && hyp(OB.vx[player], OB.vz[player]) < 0.15;
+          vT = Math.min(vT, stands ? Math.max(1.6, (ahead - 1.6) * 0.9) : along + Math.max(0, ahead - 1.8) * 0.9);
+        }
+      }
       // vehicles and other bikes ahead
       if (OB) {
         for (let q = 0; q < nV; q++) {

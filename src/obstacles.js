@@ -88,7 +88,7 @@ export function createObstacles() {
           if (read.kind[i] === ignoreKind || Math.abs(read.y[i] - y) > STOREY) continue;
           const d = depth(i, out.x, out.z, r);
           if (d > 0) {
-            if (read.kind[i] === KIND.train) aside(i, out.x, out.z);
+            if (read.kind[i] === KIND.train || read.kind[i] === KIND.bike) aside(i, out.x, out.z);
             out.x += tmp.nx * d; out.z += tmp.nz * d; out.hit = i; moved = true;
           }
         }
@@ -99,7 +99,7 @@ export function createObstacles() {
   };
 
   const tmp = { nx: 0, nz: 0 };
-  /** Before a train's nose or behind its end: out to the side as well, or he would be carried along before it for as long as it runs. */
+  /** Before the nose of a train or the wheel of a bike, or behind: out to the side as well, or he would be carried along before it for as long as it runs. */
   function aside(i, x, z) {
     const h = read.heading[i], c = Math.cos(h), s = Math.sin(h);
     if (Math.abs(tmp.nx * s + tmp.nz * c) < 0.7) return;
