@@ -38,6 +38,8 @@ export const LINES = {
   next: { id: 'next', text: '', aim: true },
   today: { id: 'today', text: 'Three new things today {B}' }, todayThumb: { id: 'today', text: 'Three new things today: Menu, Progress' },
 };
+/** The same for who holds a gamepad (src/gamepad.js), by the line's id. */
+export const PAD_LINES = { walk: 'Left stick to walk', look: 'Right stick to look around', run: 'Push the left stick in to run', today: 'Three new things today: Menu, Progress' };
 export const HAND = 'Somebody there could use a hand';
 
 // ---- which line ------------------------------------------------------------------------------------------------------------------
@@ -51,7 +53,7 @@ const PLAN = [ // is: done; ready: can it be said now; quiet: it waits, unseen; 
 
 export function createSteps({ store = null, now = Date.now, known = false } = {}) {
   /** walked, ran (m on foot), turned (rad, by themself) since they came in; locked: the mouse is caught; ride: player.rideState; offered: E would take a bike;
-   *  busy: somebody speaks, or something lies over the game; away: indoors, in a car, a trolley or the air; errand: one is under way; goals: how many of the three of today are still
+   *  busy: somebody speaks, something lies over the game, or they row (the boat has a line of its own); away: indoors, in a car, a trolley or the air; errand: one is under way; goals: how many of the three of today are still
    *  open, day: of which day */
   const see = { walked: 0, turned: 0, ran: 0, locked: true, fingers: false, ride: 0, offered: false, busy: false, away: false, errand: false, bikeFar: Infinity, thingFar: Infinity, goals: 0, day: NaN };
   const done = {}; let off = false, day = NaN, back = false, live = true;
@@ -131,7 +133,7 @@ export function createFirstSteps({ ctx, systems = {}, today = null, touch = null
   function draw(to, p) {
     if (to !== line) { line = to; if (to) { if (!el) build(); el.dataset.step = to.id; arrow.hidden = far.hidden = !to.aim; metres = -1; turn = 999; text = ''; } if (el) el.hidden = !to; }
     if (!to) return;
-    const said = to === LINES.next ? thing?.text ?? '' : to.text; if (said !== text) { text = said; words.replaceChildren(...said.split(/\{(\w+)\}/).map((s, i) => { if (!(i % 2)) return s; const k = doc.createElement('kbd'); k.textContent = s; return k; }).filter(Boolean)); }
+    const said = to === LINES.next ? thing?.text ?? '' : (doc.body?.classList?.contains?.('pad') && PAD_LINES[to.id]) || to.text; if (said !== text) { text = said; words.replaceChildren(...said.split(/\{(\w+)\}/).map((s, i) => { if (!(i % 2)) return s; const k = doc.createElement('kbd'); k.textContent = s; return k; }).filter(Boolean)); }
     if (did !== steps.did) { did = steps.did; el.classList.toggle('did', did); }
     if (up !== !!hint) { up = !!hint; el.classList.toggle('up', up); }
     if (!to.aim) return; const at = to === LINES.next ? thing : bike; if (!at) return;
@@ -144,7 +146,7 @@ export function createFirstSteps({ ctx, systems = {}, today = null, touch = null
     const { x, y, z } = p.position; let least = Infinity; bike = null;
     if (!steps.has('bike')) for (const b of p.bikes?.list ?? []) { const d = (b.x - x) ** 2 + (b.z - z) ** 2; if (d < least && !(Math.abs(b.y - y) > 3)) { least = d; bike = b; } }
     const goals = today?.goals ?? [], isDone = (id) => !!ctx.passport?.has('errand', id);
-    thing = nearThing({ x, z, hours: ctx.clock.hours, day: ctx.clock.day, isDone, goals, places: ctx.passport?.places, has: (id) => ctx.passport.has('place', id), only: steps.at === 'next' ? thing?.what : null });
+    thing = systems.walks?.now ? null : nearThing({ x, z, hours: ctx.clock.hours, day: ctx.clock.day, isDone, goals, places: ctx.passport?.places, has: (id) => ctx.passport.has('place', id), only: steps.at === 'next' ? thing?.what : null });
     see.goals = 0; for (const g of goals) if (!g.done) see.goals++; see.day = today?.day ?? NaN;
   }
   const flat = (q, p) => (q ? Math.hypot(q.x - p.position.x, q.z - p.position.z) : Infinity);
@@ -160,8 +162,8 @@ export function createFirstSteps({ ctx, systems = {}, today = null, touch = null
       const p = ctx.player, foot = !p.rideState && !p.flying && !ctx.ride?.on, turned = Math.abs(wrap(p.cameraYaw - yaw)); yaw = p.cameraYaw;
       if (foot && p.pushing) { see.walked += p.speed * dt; if (p.speed > 3.6) see.ran += p.speed * dt; }
       if (p.lookIdle < 0.25 && turned < 1) see.turned += turned;
-      see.fingers = !!touch?.on; see.locked = !!doc.pointerLockElement; see.ride = p.rideState; see.away = p.indoors || p.flying || !!p.car || !!ctx.ride?.on;
-      see.busy = shut() || say?.hidden === false || changing?.hidden === false; see.errand = !!systems.errands?.state;
+      see.fingers = !!touch?.on; see.locked = !!doc.pointerLockElement; const rows = p.rideState === 6; see.ride = rows ? 0 : p.rideState; see.away = p.indoors || p.flying || !!p.car || !!ctx.ride?.on;
+      see.busy = shut() || rows || say?.hidden === false || changing?.hidden === false; see.errand = !!systems.errands?.state;
       if (p.hint !== hint) { hint = p.hint; see.offered = hint.includes('get on the'); }
       if ((seek -= dt) <= 0) { seek = SEEK; look(p); }
       see.bikeFar = flat(bike, p); see.thingFar = flat(thing, p);

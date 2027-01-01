@@ -85,9 +85,10 @@ function closed(windows, panes) {
 }
 export function blanksOf(b, windows, panes) {
   const cos = Math.cos(b.yaw), sin = Math.sin(b.yaw), top = Math.max(...b.rooms.map((r) => r.y)) + 2.5, out = [];
+  const none = b.floors.flatMap((f, i, F) => (F[i + 1]?.k > f.k + 1 ? [[f.y + 2.5, F[i + 1].y]] : [])); // storeys left out between two that are there (the computing tower: 2, then 17) count like those over the top
   for (const [ax, ay, bx, by, low, high] of closed(windows, panes)) {
     const l = Math.hypot(bx - ax, by - ay), y = (low + high) / 2, x = (ax + bx) / 2, z = -(ay + by) / 2, tx = (bx - ax) / l, tz = -(by - ay) / l;
-    if (l * (high - low) < 1.2 || low > top || y < b.down + 0.3) continue;
+    if (l * (high - low) < 1.2 || low > top || y < b.down + 0.3 || none.some(([from, to]) => low > from && high < to)) continue;
     let room = -1, nx = tz, nz = -tx;
     search: for (const d of DEPTH) for (const s of [1, -1]) {
       const dx = x - s * tz * d - b.x, dz = z + s * tx * d - b.z, u = dx * cos - dz * sin, v = dx * sin + dz * cos;

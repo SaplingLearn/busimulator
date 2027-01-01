@@ -23,6 +23,7 @@ import { MOST_RUNS, orderTriangles, packFacing, visibleRuns } from './facing.js'
 import { sameForAll } from './multi-draw.js';
 import { SMALL_PARTS, lean } from './lean.js';
 import { FacedBatch, orderByFacing } from './faced-batch.js';
+import { free, freeAll } from './memory.js';
 
 /** Cell size in metres. 200 was the best measured trade-off, see the report in culling.js. */
 export const CELL_SIZE = 200;
@@ -220,7 +221,7 @@ export class ChunkedBatch extends FacedBatch {
       this.addInstance(gid);
       // without culling.js: the near band of every LOD pair, everything else
       chunks.main[i] = chunks.shadow[i] = chunks.near[i] > 0 ? 0 : 1;
-      g.dispose();
+      g.dispose(); if (later) { if (p.own) freeAll(g); p.geometry = null; }
     };
     const steps = function* () {
       for (let i = 0; i < n; i++) { put(parts[i], i); yield; }
@@ -229,15 +230,23 @@ export class ChunkedBatch extends FacedBatch {
         // indexed: freeze() needs them, a mesh is stored smallest in the order it was made in
         if (indexed) { const all = new Uint8Array(indices / 3); let o = 0; for (const f of sorted) { all.set(f.group, o); o += f.group.length; } chunks.facing.group = all; }
       }
-      if (small) for (const [k, a] of Object.entries(this.geometry.attributes)) { const r = slimming(k, a.array, a.itemSize), b = r && (yield* r); if (b) this.geometry.setAttribute(k, b); }
+      if (small) for (const [k, a] of Object.entries(this.geometry.attributes)) { const r = slimming(k, a.array, a.itemSize), b = r && (yield* r); if (b) { this.geometry.setAttribute(k, b); free(a.array); } }
       this._setChunks(chunks);
     }.call(this);
     if (later) this._steps = steps; else atOnce(steps);
   }
 
-  /** The same batch as `new`, put together a part at a time with pauses: `await ChunkedBatch.make(parts, material, name, options)`. */
+  /**
+   * The same batch as `new`, put together a part at a time with pauses: `await ChunkedBatch.make(parts, material, name, options)`.
+   * parts[].geometry may be a function that makes it, and each part's geometry is let go as soon as it is in the batch (the
+   * parts given have none afterwards): the whole of a large batch never stands in memory three times.
+   */
   static async make(parts, material, name, { weld = false, ...options } = {}) {
-    if (weld) { const all = []; for (const p of parts) { all.push({ ...p, geometry: pairs(p.geometry) }); const pause = breathe(); if (pause) await pause; } parts = all; }
+    for (const p of parts) {
+      const own = typeof p.geometry === 'function', g = own ? p.geometry() : p.geometry, w = weld ? pairs(g) : g;
+      p.geometry = w; p.own = own || w !== g; if (own && w !== g) freeAll(g);
+      const pause = breathe(); if (pause) await pause;
+    }
     const batch = new ChunkedBatch(parts, material, name, { ...options, later: true });
     await inSteps(batch._steps); batch._steps = null;
     return batch;
@@ -337,6 +346,12 @@ export class ChunkedBatch extends FacedBatch {
     this._visibilityChanged = true;
   }
 
+  /** Part i stands elsewhere in the buffers now (the first of its indices, or of its corners where there are none), or is not there: -1 (src/stow.js). */
+  moveTo(i, start) {
+    const g = this._geometryInfo[i]; this._first[i] = start < 0 ? ABSENT : start;
+    g.start = Math.max(0, start); g.count = start < 0 ? 0 : this._size[i];
+  }
+
   /** The instances whose part is inside its distance band, in order: of 15,000 parts a few hundred, and the same ones for many frames. */
   _inBand() {
     const c = this.chunks, live = this._live, of = c.managed ? c.bands : -2;
@@ -353,7 +368,7 @@ export class ChunkedBatch extends FacedBatch {
     planesOf(shadowCamera, lightPlanes, Infinity);
     // indoors only the windows' part of the picture is drawn outside, but the sun comes in from all of it
     camera = camera.userData.shadowView ?? camera;
-    planesOf(camera, viewPlanes, Math.min(SHADOW_VIEW, lean.shadowView) + 3 * Math.max(0, camera.matrixWorld.elements[13]));
+    planesOf(camera, viewPlanes, Math.min(SHADOW_VIEW, lean.shadowView) + (camera.userData.shadowRise ?? 3) * Math.max(0, camera.matrixWorld.elements[13]));
     const e = shadowCamera.matrixWorld.elements; // the light shines along its -z axis
     const reach = this._castTo ??= Float64Array.from(c.kind, (k) => (CAST[k] ?? Infinity) ** 2), eye = camera.matrixWorld.elements, most = lean.castFar ** 2;
     const bare = lean.smallCast ? null : this._tiny ??= Uint8Array.from(c.kind, (k) => (SMALL_PARTS.test(k) ? 1 : 0));
@@ -388,7 +403,7 @@ export class ChunkedBatch extends FacedBatch {
     for (let j = 0, n = this._inBand(); j < n; j++) {
       const i = order[live[j]], from = first[i];
       const other = forShadow ? c.noShadow?.[i] : c.onlyShadow?.[i]; // belongs to the other pass
-      if (mask[i] !== 1 || other) continue;
+      if (mask[i] !== 1 || other || from === ABSENT) continue;
       let r = 2, list = runs, b = 0;
       if (faced) {
         list = kept.runs; b = i * MOST_RUNS * 2;
@@ -425,14 +440,16 @@ export class ChunkedBatch extends FacedBatch {
 }
 
 const ROOM = new Float64Array(1), NEAR = 1e-4; // m: rounding
+const ABSENT = 0xffffffff; // in _first: the part is not on the graphics card just now
 const SHADOW_FLOOR = 15; // metres below the ground: nothing lower receives a shadow
 const PCF_MARGIN = 2;    // metres round the view, for the shadow filter's neighbouring texels
 // Shadows are kept this far (metres) in front of the camera, more from a height. With the sun low a
 // street of buildings up to a kilometre away throws shadows into the map (70,000 triangles at the
 // bridge at 18:00) that nobody can make out: 20 of 230,000 pixels changed, by a shade.
 const SHADOW_VIEW = 400;
-/** What throws no shadow farther than so many metres from the eye, by kind: a ledge's shadow is a line there. */
-const CAST = { 'building-strip': 150 };
+/** What throws no shadow farther than so many metres from the eye, by kind: a ledge's shadow is a line there, and what lies flat on a wall throws it
+ *  on that wall (sizes: SMALL in src/buildings.js). */
+const CAST = { 'building-strip': 150, 'building-flat-2': 150, 'building-flat-4': 150, 'building-small-2': 150, 'building-small-4': 250 };
 const lightPlanes = new Float64Array(28), viewPlanes = new Float64Array(28);
 const planeMatrix = new THREE.Matrix4(), planeFrustum = new THREE.Frustum();
 

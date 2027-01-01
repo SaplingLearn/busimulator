@@ -122,24 +122,25 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
   /** Every control says what is so now. */
   function sync() {
     const foot = onFoot(); P.time.input.show(clock.hours); P.zoom.input.show(zoomOf(fov)); P.aside.input.show(aside); P.turn.input.show(turned / RAD); P.pose.show(pose ?? (LASTS.has(player.character?.poseName) ? player.character.poseName : 'auto')); P.shape.show(shape);
-    P.pose.hidden = P.turn.hidden = !foot; P.why.hidden = foot; P.tell.textContent = phone() ? 'Drag to look, pinch to come nearer.' : player.indoors ? 'Drag to look, wheel to come nearer.' : 'Drag to look, wheel to come nearer. W A S D and Q E move the lens.';
+    P.pose.hidden = !foot; P.turn.hidden = !foot || onSeat(); P.why.hidden = foot; P.tell.textContent = phone() ? 'Drag to look, pinch to come nearer.' : player.indoors ? 'Drag to look, wheel to come nearer.' : 'Drag to look, wheel to come nearer. W A S D and Q E move the lens.';
   }
 
   // ---- what is chosen ----------------------------------------------------------------------------------------------------------------
-  const face = () => { if (onFoot()) player.yaw = was.yaw + turned; };
+  const onSeat = () => !!systems.gestures?.chair; // (on a bench one does not turn round: src/sit.js)
+  const face = () => { if (onFoot() && !onSeat()) player.yaw = was.yaw + turned; };
   /** The pose; 'auto': none. What somebody else has the player do meanwhile (a wave back) is what they go back to: update(). */
   function strike(id) {
     const c = player.character; if (!c || !onFoot()) return;
     if (id === 'cross' && c.poseName !== 'cross') { const why = systems.gestures?.sits() ?? ''; if (why) { sync(); sayOver(why); return; } }
     if (pose === null) was.pose = c.poseName;
-    pose = id === 'auto' ? null : id; if (pose === null) was.pose = 'auto'; player.setPose(id);
+    pose = id === 'auto' ? null : id; if (pose === null) was.pose = 'auto'; const sat = onSeat(); player.setPose(id); if (onSeat() !== sat) { if (sat) face(); sync(); }
   }
   /** Is there room for the lens at arm's length on that side? (Outdoors; rooms are wide enough, and their walls stop the boom.) */
   const roomAt = (yaw) => { const p = player.position; for (let s = 0.4; s <= PHOTO.selfie.distance + 0.5; s += 0.2) if (ctx.collision.pointInSolid?.(p.x + Math.sin(yaw) * s, p.y + PHOTO.eye, p.z + Math.cos(yaw) * s)) return false; return true; };
   /** At arm's length before the player, who looks into the lens. The view stays the one they had chosen, or the nearest with room for it; only who sits on a bike cannot turn round. */
   function selfie() {
     const S = PHOTO.selfie; off.x = off.y = off.z = 0; view.distance = S.distance; view.pitch = S.pitch; fov = S.fov;
-    if (onFoot()) { if (!player.indoors) view.yaw = wrap([0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, Math.PI].map((a) => view.yaw + a).find(roomAt) ?? view.yaw); turned = wrap(view.yaw + Math.PI - was.yaw); face(); strike(Math.min(ratio(), window_()) >= S.wide ? S.pose : 'auto'); } else view.yaw = player.yaw + Math.PI;
+    if (onFoot() && !onSeat()) { if (!player.indoors) view.yaw = wrap([0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, Math.PI].map((a) => view.yaw + a).find(roomAt) ?? view.yaw); turned = wrap(view.yaw + Math.PI - was.yaw); face(); strike(Math.min(ratio(), window_()) >= S.wide ? S.pose : 'auto'); } else view.yaw = player.yaw + Math.PI;
     sync();
   }
   function dressUp() { Promise.resolve(player.nextCharacter()).catch(() => {}); }
@@ -172,13 +173,13 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
     if (player.car) return 'Get out of the car first, then take a picture.';
     if (systems.ride?.on) return 'Get off the trolley first, then take a picture.';
     if (player.flyingFast) return 'Too fast for a picture. Slow down first.';
-    if (!onFoot() && !player.flying && player.rideState !== 3) return 'One moment, then take a picture.'; // (getting on a bike or off it)
+    if (!onFoot() && !player.flying && player.rideState !== 3 && player.rideState !== 6) return 'One moment, then take a picture.'; // (getting on a bike or off it)
     return '';
   }
   function show() {
     if (open || !ready()) return; const no = refusal(); if (no) { sayOver(no); return; } if (!root) build();
     const v = player.view; open = true; bare = false; phase = 0; pose = null; turned = 0; aside = 0; fov = usual(); held.clear(); off.x = off.y = off.z = 0; last.x = camera.position.x; last.y = camera.position.y; last.z = camera.position.z; shape ??= window_() < 1 ? 'tall' : 'wide';
-    was = { locked: !!document.pointerLockElement, focus: document.activeElement, hours: clock.hours, rate: clock.rate, yaw: player.yaw, pose: 'auto', view: v, foot: onFoot() };
+    was = { locked: !!document.pointerLockElement, focus: document.activeElement, hours: clock.hours, rate: clock.rate, yaw: player.yaw, pose: 'auto', view: v, foot: onFoot(), room: lensRoom.value };
     player.release?.(); document.exitPointerLock?.(); clock.rate = 0; real = Math.hypot(camera.position.x - player.position.x, camera.position.y - player.position.y - PHOTO.eye, camera.position.z - player.position.z);
     view.yaw = v.yaw; view.pitch = v.pitch; view.distance = clamp(player.seesOut ? v.distance : Math.min(v.distance, real + 0.3), LENS.near, LENS.far); // (no farther than a wall lets it now; in first person `real` says nothing about walls)
     player.pose(view);
@@ -190,7 +191,7 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
     if (pose !== null) player.setPose(!systems.gestures?.now && systems.gestures?.owns(was.pose) ? 'auto' : was.pose); pose = null; // (a gesture that a pose has ended stays over)
     if (was.foot && onFoot()) player.yaw = was.yaw;
     clock.rate = was.rate; if (clock.hours !== was.hours) { clock.setHours(was.hours); clock.hours = was.hours; } // (setHours turns the sun; to the last bit)
-    lensRoom.value = 0; camera.fov = usual(); camera.updateProjectionMatrix(); player.pose(null, was.view.yaw, was.view);
+    lensRoom.value = was.room; camera.fov = usual(); camera.updateProjectionMatrix(); player.pose(null, was.view.yaw, was.view);
     drop(); root.hidden = true; root.className = ''; bare = false;
     const back = was.focus; if (back?.isConnected && back !== document.body) back.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
     if (was.locked && lock) try { player.lock?.(); } catch { /* refused: a click takes the mouse again */ } was = null;
@@ -214,7 +215,7 @@ export function createPhotoMode({ ctx, systems, passport, ready, size, usual, se
       const l = Math.hypot(x, y, z), k = l ? ((held.has('ShiftLeft') || held.has('ShiftRight') ? PHOTO.slow : PHOTO.speed) * dt) / l : 0, yaw = camera.rotation.y, s = Math.sin(yaw), q = Math.cos(yaw);
       off.x += (x * q - z * s) * k; off.y += y * k; off.z += (-x * s - z * q) * k;
     }
-    if (off.x || off.y || off.z) { want.x = cam.x + off.x; want.y = cam.y + off.y; want.z = cam.z + off.z; const at = keepLens(want, last, world, want); off.x = at.x - cam.x; off.y = at.y - cam.y; off.z = at.z - cam.z; cam.set(at.x, at.y, at.z); }
+    if (off.x || off.y || off.z) { want.x = cam.x + off.x; want.y = cam.y + off.y; want.z = cam.z + off.z; const at = keepLens(want, last, world, want); off.x = at.x - cam.x; off.y = at.y - cam.y; off.z = at.z - cam.z; cam.set(at.x, at.y, at.z); const C = player.cameraWay, n = C && !player.indoors ? C.nearest(C.room(cam.x, cam.y, cam.z, 0.8), camera.fov, camera.aspect) : camera.near; if (n < camera.near) { camera.near = n; camera.updateProjectionMatrix(); } }
     last.x = cam.x; last.y = cam.y; last.z = cam.z;
     const W = window_(), r = ratio(), f = phase === 3 || phase === 4 ? shotFov(fov, W, r) : fov; if (aside) camera.rotation.y += asideAngle(aside, fov, Math.min(W, r));
     if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }

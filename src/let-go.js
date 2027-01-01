@@ -41,24 +41,32 @@ export function* letGoSteps(root, keep = () => false) {
   for (const o of all) {
     yield;
     const g = o.geometry;
-    if (!o.isMesh || !g || done.has(g) || o.isSkinnedMesh || o.userData.grows || keep(o) || o.material?.wireframe) continue;
+    if (!g || done.has(g) || keep(o)) continue;
     done.add(g);
-    const arrays = [...Object.values(g.attributes), ...(g.index && !copiesIndices(o) ? [g.index] : [])];
-    if (arrays.some((a) => !a.isBufferAttribute || a.isInstancedBufferAttribute || a.usage !== THREE.StaticDrawUsage || a.onUploadCallback !== THREE.BufferAttribute.prototype.onUploadCallback)) continue;
+    const arrays = fixedArrays(o); if (!arrays) continue;
     let n = bytesOf(g);
-    if (n < LEAST) continue;
     if (g.index && !arrays.includes(g.index)) { n -= g.index.array.byteLength; keptIndices += g.index.array.byteLength; }
-    // three.js would work these out at the first picture
-    if (o.isBatchedMesh && o._geometryInfo) {
-      const whole = new THREE.Box3();
-      for (let i = 0; i < o._geometryInfo.length; i++) { if (!(i & 63)) yield; if (o._geometryInfo[i].active) { whole.union(o.getBoundingBoxAt(i, box)); o.getBoundingSphereAt(i, ball); } }
-      if (!g.boundingBox) g.boundingBox = whole;
-    } else if (!g.boundingSphere) g.computeBoundingSphere(); // (whatever this object says: another may share the geometry, or ask later)
-    if (!g.boundingBox) g.computeBoundingBox(); // the shadows ask for it (isFlat in src/daynight.js), at a change of the preset as well
+    yield* measure(o);
     for (const a of arrays) { if (sent.has(a)) drop(a); else leave.add(a); }
     bytes += n;
   }
   return bytes;
+}
+/** The attributes of a mesh that nobody changes, its index among them, or null: it is small, or somebody does. */
+export function fixedArrays(o) {
+  const g = o.geometry; if (!o.isMesh || !g || o.isSkinnedMesh || o.userData.grows || o.material?.wireframe) return null;
+  const arrays = [...Object.values(g.attributes), ...(g.index && !copiesIndices(o) ? [g.index] : [])];
+  return arrays.some((a) => !a.isBufferAttribute || a.isInstancedBufferAttribute || a.usage !== THREE.StaticDrawUsage || a.onUploadCallback !== THREE.BufferAttribute.prototype.onUploadCallback) || bytesOf(g) < LEAST ? null : arrays;
+}
+/** What three.js works out from the corners at the first picture, and the game now and then: while they are still here. */
+export function* measure(o) {
+  const g = o.geometry;
+  if (o.isBatchedMesh && o._geometryInfo) {
+    const whole = new THREE.Box3();
+    for (let i = 0; i < o._geometryInfo.length; i++) { if (!(i & 63)) yield; if (o._geometryInfo[i].active) { whole.union(o.getBoundingBoxAt(i, box)); o.getBoundingSphereAt(i, ball); } }
+    if (!g.boundingBox) g.boundingBox = whole;
+  } else if (!g.boundingSphere) g.computeBoundingSphere(); // (whatever this object says: another may share the geometry, or ask later)
+  if (!g.boundingBox) g.computeBoundingBox(); // the shadows ask for it (isFlat in src/daynight.js), at a change of the preset as well
 }
 
 /**
@@ -81,7 +89,7 @@ export function comeBack(player, asked = false, more = {}) { // asked: the playe
   let last = null;
   try { last = JSON.parse(sessionStorage.getItem(BACK)); } catch { /* private window */ }
   if (!asked && last && Date.now() - last.at < SOON) return false;
-  const p = player?.position;
+  const p = player?.ashore ?? player?.position; // (from the river: where he got into the boat)
   try { sessionStorage.setItem(BACK, JSON.stringify({ ...more, at: Date.now(), ...(p ? { x: p.x, z: p.z, yaw: player.cameraYaw } : {}) })); } catch { return false; }
   location.reload();
   return true;

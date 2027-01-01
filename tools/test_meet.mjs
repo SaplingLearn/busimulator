@@ -6,6 +6,8 @@
 //   3. no cyclist rides through a car, none waits for ever, and the cars do not come to a stop behind them
 //   4. after a leap, when everybody is set down anew, no wheel of a cyclist is in a vehicle or in another cyclist, from
 //      the first picture on
+//   5. the player stands in a cyclist's way: it stops before him and rides on when he has gone; and a bike that touches him all the
+//      same moves him aside, not along
 import { landY } from '../src/land.js';
 import fs from 'node:fs';
 import { buildRoadnet } from '../src/roadnet.js';
@@ -17,6 +19,7 @@ import { buildPlaces } from '../src/people-places.js';
 import { applyStreetRecords } from '../src/street-records.js';
 import { createDecks, markDecks } from '../src/streets/decks.js';
 import { DEEP } from '../src/streets/cutting.js';
+import { createObstacles, KIND } from '../src/obstacles.js';
 import { createLifeCore, createVehicleBodies, FRAME_LENGTH, IN } from '../src/life-core.js';
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; };
@@ -128,6 +131,29 @@ if (!ONLY) {
   check(riders / n > 8 && !first, 'nobody is set down in a vehicle or in another cyclist', `${first}`);
   check(later <= 6, 'nor in one within three seconds', `${(later / 30).toFixed(1)} s`);
   for (const s of [...new Set(notes)].slice(0, 6)) console.log(`       ${s}`);
+}
+// ---- the player in a cyclist's way --------------------------------------------------------------------------------
+if (!ONLY || ONLY === 'player') {
+  console.log('the player in the way');
+  for (const [fx, fz] of [[66, -18], [300, 20], [-290, -60]]) {
+    const core = createLifeCore({ net, signals, layout, decks, places, collision, seed: SEED }), I = new Float64Array(IN.length), F = new Float32Array(FRAME_LENGTH), p = core.people; let T = 0;
+    I[IN.cars] = I[IN.people] = 1; I[IN.hours] = 13; I[IN.fx] = I[IN.eye] = fx; I[IN.fz] = I[IN.eye + 2] = fz; I[IN.px] = fx; I[IN.pz] = fz + 400; I[IN.eye + 1] = 2; I[IN.near] = 0.1; I[IN.aspect] = 1.7; for (let k = 0; k < 6; k++) I[IN.planes + k * 4 + 3] = 1e6;
+    const run = (s, see = () => {}) => { for (const end = T + s; T < end; T += 0.1) { I[IN.now] = I[IN.target] = T0 + T; core.go(I, () => F, see); } };
+    let met = 0, touched = 0, stopped = 0, on = 0; const at = [];
+    for (let n = 0; n < 4; n++) {
+      let i = -1; for (let q = 0; q < 100 && i < 0; q++) { run(0.3); for (let k = 0; k < p.NB && i < 0; k++) if (p.bAlive[k] && p.bl[k] < 0 && p.bv[k] > 4.5 && Math.hypot(p.bx[k] - fx, p.bz[k] - fz) < 90) { const x = p.bx[k] - Math.sin(p.bh[k]) * 14, z = p.bz[k] - Math.cos(p.bh[k]) * 14; if (!p.bAlive.some((a, j) => a && j !== k && Math.hypot(p.bx[j] - x, p.bz[j] - z) < 6)) i = k; } }
+      if (i < 0) continue; met++;
+      const x = I[IN.px] = p.bx[i] - Math.sin(p.bh[i]) * 14, z = I[IN.pz] = p.bz[i] - Math.cos(p.bh[i]) * 14; I[IN.py] = p.by[i]; let slow = 9, hit = false;
+      run(7, () => { if (p.bAlive[i]) slow = Math.min(slow, p.bv[i]); for (let k = 0; k < p.NB; k++) if (p.bAlive[k]) { const dx = x - p.bx[k], dz = z - p.bz[k], s = Math.sin(p.bh[k]), c = Math.cos(p.bh[k]); if (Math.hypot(Math.max(0, Math.abs(dx * s + dz * c) - 0.9), Math.max(0, Math.abs(dx * c - dz * s) - 0.32)) < 0.3) hit = true; } });
+      if (hit) { touched++; at.push(`${x.toFixed(0)}, ${z.toFixed(0)}`); } if (slow < 1) stopped++;
+      I[IN.pz] = fz + 400; run(6); if (!p.bAlive[i] || p.bv[i] > 1.5) on++;
+    }
+    check(met > 1 && !touched && stopped >= met - 1 /* (in a bend he may not be in its way) */, `near ${fx}, ${fz}: they stop before him`, `${met} came, ${stopped} stopped, ${touched} touched him ${at.join('; ')}`); check(on >= met - 1, 'and ride on when he has gone', `${on}`);
+  }
+  // all the same: one that does not see him comes up from behind, half beside him
+  const ob = createObstacles(), out = { x: 0, z: 0, hit: -1 }; let x = 0.3, z = 0;
+  for (let t = 0; t < 3; t += 1 / 30) { ob.addBox(0, 4 - 6.8 * t, 0, 0.9, 0.32, 0, -6.8, KIND.bike, 0); ob.swap(); ob.pushOut(x, z, 0.35, out, KIND.player, 0); x = out.x; z = out.z; }
+  check(Math.abs(z) < 2 && x > 0.6, 'a bike that touches him moves him aside, not along', `${x.toFixed(1)} m aside, ${Math.abs(z).toFixed(1)} m along`);
 }
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

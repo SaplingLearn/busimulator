@@ -1,9 +1,10 @@
 // What moves in the river and on it: shoals of small fish by the bank that turn away from whoever comes near, rings where something
-// touches the surface from below, the wake and the oars' marks of the rowing boat. The fish are worked out here, a few numbers each;
-// the water's shader (river.js) draws them on the bed. Medium and up; `low` has none of it.
+// touches the surface from below, the wake and the oars' marks of a rowing boat: the player's own, else the one that passes. The fish and
+// the way the boat has come are worked out here, a few numbers each; the water's shader (river.js) draws them. Medium and up; `low` has none.
 //
 //   const life = createWaterLife(water);   water: what createRiver() returned
-//   life.update(dt, ctx, rower)            once a frame while the river is in sight
+//   life.update(dt, ctx, rower)            once a frame while the river is in sight; rower: { userData: { rowing }, position, rotation } or { on, x, z, a, v, bow }
+//   life.wake.drop(x, z, high)             a blade has touched the water there
 import * as THREE from 'three';
 
 export const SHOALS = 2, FISH = 7;             // shoals near the player, fish in one
@@ -11,16 +12,20 @@ const STEP = 11, SHARE = 0.75;                 // m between the places by the ba
 const LENGTH = 13, OUT = [0.9, 4.6];           // m along the bank and out from it that a shoal keeps to
 const SHY = 5.5;                               // m: closer than this they dart off
 
+const TRACK = [0, 0.4, 0.9, 1.5, 2.3, 3.4, 5, 7.5, 11, 16], DROPS = 10; // s ago: the points of the boat's way that the shader gets; oar marks
+
 const list = (n) => ({ value: Array.from({ length: n }, () => new THREE.Vector4()) });
 export const lifeUniforms = {
   uShoal: list(SHOALS),                        // middle x, z, radius of the circle that holds them all (0: none)
   uFish: list(SHOALS * FISH),                  // x, z, direction (cos, sin)
   uFishB: list(SHOALS * FISH),                 // beat of the tail, how far the body is bent, length, how fast
-  uBoat: { value: new THREE.Vector4() },       // the rowing boat: x, z, the way it goes (cos, sin); all 0: none
+  uWake: { value: new THREE.Vector4() },       // the circle that holds the boat's marks: middle x, z, radius (0: none); how old the water behind its stern is, s
+  uTrack: list(TRACK.length),                  // where its bow was: x, z, s ago, how hard it went through the water (0 .. 1)
+  uDrops: list(DROPS),                         // where the blades went in: x, z, s ago, how high
 };
 
 export const LIFE_GLSL = /* glsl */ `
-uniform vec4 uShoal[${SHOALS}], uFish[${SHOALS * FISH}], uFishB[${SHOALS * FISH}], uBoat;
+uniform vec4 uShoal[${SHOALS}], uFish[${SHOALS * FISH}], uFishB[${SHOALS * FISH}], uWake, uTrack[${TRACK.length}], uDrops[${DROPS}];
 /** How much of a fish of shoal k lies at w: x cover, y how near to the edge of its body. px: a pixel, metres. */
 vec2 fishAt(int k, vec2 w, float px) {
   vec2 best = vec2(0.0);
@@ -45,20 +50,58 @@ vec2 ringsAt(vec2 p, float t) {
   if (age > 5.0 || ringHash(c + n * 1.7) > 0.5) return vec2(0.0);
   return ringOf(p - (c + 0.5 + 0.42 * (vec2(ringHash(c + n + 2.1), ringHash(c + n + 5.9)) - 0.5)) * 8.0, age, 1.2);
 }
-/** The rowing boat's mark on the water at p: slope, and z how much it has smoothed out the ripples. */
+/** The rowing boat's mark on the water at p: slope, and z how much it has smoothed out the ripples. Two arms from the bow, wider the longer ago
+ *  it was there: they bend where the boat has turned, and go flat when it lies still. */
 vec3 wakeAt(vec2 p) {
-  vec2 o = p - uBoat.xy; float u = dot(o, uBoat.zw), v = dot(o, vec2(-uBoat.w, uBoat.z));
-  if (dot(uBoat.zw, uBoat.zw) < 0.5 || u > 6.0 || u < -60.0 || abs(v) > 16.0) return vec3(0.0);
-  vec2 side = vec2(-uBoat.w, uBoat.z) * sign(v); float back = 4.6 - u, w = 0.25 + 0.30 * back, x = (abs(v) - w) / (0.22 + 0.018 * back);  // two arms from the bow
-  vec2 g = back > 0.0 ? (side * 0.9 + uBoat.zw * 0.35) * (0.30 * exp(-x * x * 0.6) * sin(2.4 * x) * exp(-back * 0.045)) : vec2(0.0);
-  float at = dot(p, uBoat.zw) - u, stroke = 7.1, first = floor((at + 1.0) / stroke) * stroke - at;                                 // where the blades went in: these rings stay
-  for (int i = 0; i < 4; i++) { float s = first - float(i) * stroke; g += ringOf(vec2(u - s, abs(v) - 2.8), max(-s, 0.0) / 3.4 * 0.8, 0.6) * mat2(uBoat.z, -uBoat.w * sign(v), uBoat.w, uBoat.z * sign(v)); }
-  return vec3(g, 0.8 * smoothstep(1.1, 0.3, abs(v)) * step(u, -4.0) * exp((u + 4.0) * 0.07));
+  if (distance(p, uWake.xy) > uWake.z) return vec3(0.0);
+  float best = 1e6, v = 0.0, age = 0.0, hard = 0.0; vec2 way = vec2(1.0, 0.0);
+  for (int i = 0; i < ${TRACK.length - 1}; i++) {
+    vec4 a = uTrack[i], b = uTrack[i + 1]; vec2 d = a.xy - b.xy; float l2 = dot(d, d); if (l2 < 1e-4) continue;
+    float t = dot(p - b.xy, d) / l2; if ((i == 0 && t > 1.0) || t < -0.05) continue; t = min(t, 1.0);
+    vec2 o = p - b.xy - d * t; float m = dot(o, o);
+    if (m < best) { best = m; way = d / sqrt(l2); v = dot(o, vec2(-way.y, way.x)); v = (v < 0.0 ? -1.0 : 1.0) * sqrt(m); age = mix(b.z, a.z, t); hard = mix(b.w, a.w, t); }
+  }
+  vec3 mark = vec3(0.0);
+  if (best < 260.0) {
+    float x = (abs(v) - 0.22 - 0.95 * age) / (0.20 + 0.06 * age);
+    mark.xy = (vec2(-way.y, way.x) * sign(v) * 0.9 + way * 0.35) * (0.34 * hard * exp(-x * x * 0.6 - age * 0.15) * sin(2.4 * x));
+    mark.z = 0.8 * hard * smoothstep(1.1, 0.3, abs(v)) * smoothstep(uWake.w - 0.1, uWake.w + 0.15, age) * exp((uWake.w - age) * 0.2);
+  }
+  for (int i = 0; i < ${DROPS}; i++) { vec4 d = uDrops[i]; if (d.w > 0.0 && d.z < 6.0) mark.xy += ringOf(p - d.xy, d.z, d.w); }
+  return mark;
 }
 `;
 
 const hash = (a) => { const s = Math.sin(a * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
+/** The marks of one boat: where its bow was, half a second by half a second, and where its oars went in. */
+function createWake() {
+  const N = 36, STEP = 0.5, H = new Float32Array(N * 3), D = new Float32Array(DROPS * 4), { uWake, uTrack, uDrops } = lifeUniforms; // x, z, how hard
+  let head = 0, since = 0, x0 = 0, z0 = 0, v0 = 0, on = false, drop = 0, quiet = true;
+  const at = (n) => ((head - n + N * 2) % N) * 3;
+  /** From here on, as if it had come straight along (c, s) at v m/s. */
+  function begin(x, z, c, s, v) { on = true; since = 0; for (let n = 0; n < N; n++) { const k = at(n); H[k] = x - c * v * n * STEP; H[k + 1] = z - s * v * n * STEP; H[k + 2] = v / 3.4; } D.fill(0); }
+  function clear() { if (quiet) return; on = false; quiet = true; uWake.value.set(0, 0, 0, 0); for (const u of uDrops.value) u.w = 0; }
+  return {
+    drop(x, z, high) { const k = drop * 4; drop = (drop + 1) % DROPS; D[k] = x; D[k + 1] = z; D[k + 2] = 0; D[k + 3] = high; },
+    clear,
+    /** Its middle, the way it lies, m/s ahead, m from the middle to the bow and to the stern. */
+    follow(x, z, a, v, bow, stern, dt) {
+      const c = Math.cos(a), s = Math.sin(a), bx = x + c * bow, bz = z + s * bow, hard = Math.max(0, Math.min(1.2, v / 3.4));
+      if (!on || (bx - x0) ** 2 + (bz - z0) ** 2 > 9) begin(bx, bz, c, s, Math.max(0, v)); quiet = false; x0 = bx; z0 = bz; v0 = v > v0 ? v : v0 + (v - v0) * Math.min(1, dt * 0.8);
+      since += dt; while (since >= STEP) { since -= STEP; head = (head + 1) % N; const k = at(0); H[k] = bx; H[k + 1] = bz; H[k + 2] = hard; }
+      let x1 = bx, x2 = bx, z1 = bz, z2 = bz;
+      for (let i = 0; i < TRACK.length; i++) { // between the two places it was at nearest to that moment
+        const u = uTrack.value[i], t = TRACK[i]; if (!i) { u.set(bx, bz, 0, hard); continue; }
+        const n = (t - since) / STEP; if (n <= 0) { const k = at(0), f = t / Math.max(since, 1e-3); u.set(bx + (H[k] - bx) * f, bz + (H[k + 1] - bz) * f, t, hard); } else { const k = at(Math.floor(n)), q = at(Math.floor(n) + 1), f = n - Math.floor(n); u.set(H[k] + (H[q] - H[k]) * f, H[k + 1] + (H[q + 1] - H[k + 1]) * f, t, H[k + 2] + (H[q + 2] - H[k + 2]) * f); }
+        x1 = Math.min(x1, u.x); x2 = Math.max(x2, u.x); z1 = Math.min(z1, u.y); z2 = Math.max(z2, u.y);
+      }
+      for (let i = 0; i < DROPS; i++) { D[i * 4 + 2] += dt; uDrops.value[i].set(D[i * 4], D[i * 4 + 1], D[i * 4 + 2], D[i * 4 + 3]); }
+      uWake.value.set((x1 + x2) / 2, (z1 + z2) / 2, Math.hypot(x2 - x1, z2 - z1) / 2 + 9, (bow - stern) / Math.max(v0, 0.6));
+    },
+  };
+}
 export function createWaterLife(water) {
+  const wake = createWake(); let stroke = 0;
   // places by the bank
   const S = []; // x, z of the water's edge there, the way along, the way out
   let left = STEP / 2;
@@ -68,7 +111,7 @@ export function createWaterLife(water) {
     if (hash(x + z * 1.3) < SHARE && !water.covered(x + e.nx * 3, z + e.nz * 3) && water.nearBank(x + e.nx * 5.5, z + e.nz * 5.5) > 2.4) S.push(x + e.nx * 1.9, z + e.nz * 1.9, (e.bx - e.ax) / e.L, (e.bz - e.az) / e.L, e.nx, e.nz);
   }
   const N = SHOALS * FISH, x = new Float64Array(N), z = new Float64Array(N), dir = new Float64Array(N), v = new Float64Array(N), beat = new Float64Array(N), bend = new Float64Array(N), scare = new Float64Array(N), size = new Float64Array(N), own = new Float64Array(N);
-  const place = new Int32Array(SHOALS).fill(-1), { uShoal, uFish, uFishB, uBoat } = lifeUniforms;
+  const place = new Int32Array(SHOALS).fill(-1), { uShoal, uFish, uFishB } = lifeUniforms;
   let last = NaN, look = 0;
   const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
@@ -124,8 +167,13 @@ export function createWaterLife(water) {
         for (let i = f; i < f + FISH; i++) { mx += x[i] / FISH; mz += z[i] / FISH; uFish.value[i].set(x[i], z[i], Math.cos(dir[i]), Math.sin(dir[i])); uFishB.value[i].set(beat[i], bend[i], size[i], Math.min(1, v[i])); }
         for (let i = f; i < f + FISH; i++) r = Math.max(r, Math.hypot(x[i] - mx, z[i] - mz)); uShoal.value[k].set(mx, mz, r + 0.6, 0);
       }
-      if (rower?.userData.rowing) { const a = rower.rotation.y; uBoat.value.set(rower.position.x, rower.position.z, Math.cos(a), -Math.sin(a)); } else uBoat.value.set(0, 0, 0, 0);
+      if (rower?.on) wake.follow(rower.x, rower.z, rower.a, rower.v, rower.bow, rower.stern, step); // (its own oars say where they go in)
+      else if (rower?.userData?.rowing) {
+        const { x, z } = rower.position, a = -rower.rotation.y; wake.follow(x, z, a, 3.4, 4.6, -4.6, step);
+        if ((stroke += step) > 2.1) { stroke = 0; for (const e of [-2.8, 2.8]) wake.drop(x - Math.sin(a) * e, z + Math.cos(a) * e, 0.6); }
+      } else wake.clear();
     },
+    wake,
     fish: { x, z, dir, v, place, spots: S },
   };
 }

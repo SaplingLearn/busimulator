@@ -1,5 +1,5 @@
 // Club tables on Marsh Plaza, before the chapel: Monday to Friday, 10:30 to 15:30, five to seven of the clubs of
-// src/happenings/clubs.js, other ones each day. They stand as students set them up: two loose groups left and right of the
+// src/happenings/clubs.js, other ones each day, but not while all of them are at the club fair (clubfair.js). They stand as students set them up: two loose groups left and right of the
 // chapel's axis, some side by side, some at a corner, turned towards the middle and whoever walks in; each day in another way.
 // Between the groups the view and the way over the seal to the chapel's doors stay open (7 m and more).
 //
@@ -16,6 +16,7 @@ import { WALKS } from './club-walks.js';
 import { route, turning } from './walk.js';
 import { POSE } from '../poses.js';
 import { fit, letter } from './sheet.js';
+import { feast } from '../year.js';
 
 const FRONT = HEAD + Math.PI; // who faces the avenue
 /**
@@ -51,20 +52,24 @@ const frame = (kit, [, u, v, turn]) => {
 };
 const FRAME = { from: (T, r, a) => [T.x + Math.cos(T.h) * r - Math.sin(T.h) * a, T.z - Math.sin(T.h) * r - Math.cos(T.h) * a] }; // as the kit's
 
+/** One club's table with all that belongs to it: T is its frame ({ T, on, by }, as frame() makes it); k: the how manieth of its row, by which neighbours differ.
+ *  more: board, give, cot: as in DAYS; roof: a canopy of this colour; bare: nothing of the club's own lies on it; light: for many of them side by side, without
+ *  what one misses least: sweets, the card, the box under the table, weights at the canopy's feet. Also for src/happenings/clubfair.js. */
+export function clubTable(kit, id, T, more = {}, k = 0) {
+  const c = CLUBS[id], roof = more.roof ?? c.roof, light = !!more.light;
+  kit.table(T.T, { cloth: c.cloth, pic: `${id}-cloth` });
+  kit.poster(T.on(-0.02, -0.2, 0), { pic: `${id}-poster`, w: 0.5, h: 0.44 });
+  kit.flyers(T.on(0.36, 0.22, 0.1), { pic: `${id}-flyer` });
+  if (!light) { if (k % 2 === 0) kit.sweets(T.on(-0.28, 0.2)); else kit.card(T.on(-0.24, 0.27, -0.1), { pic: 'join', w: 0.26, h: 0.15 }); }
+  if (roof !== undefined) kit.canopy(T.by(0, -0.45), { color: roof, trim: c.cloth, light });
+  if (more.board) kit.aboard(T.by(more.board * 1.36, 0.42, more.board * -0.22), { pic: `${id}-board` });
+  if (!light) kit.carton(T.by(k % 2 ? 0.5 : -0.55, -0.02, 0.2)); // under the table
+  if (!more.bare) c.things?.(kit, T);
+  if (more.cot) cot(kit, T.by(more.cot * 1.95, -0.5, 0));
+  if (id === 'planes') kit.put({ x: T.T.x, z: T.T.z, moves: true, small: false, key: 'flying' }, (p) => plane(p, 0xf4f1ea));
+}
 function props(kit, day) {
-  (DAYS[day % 7]?.tables ?? []).forEach((place, k) => {
-    const [id, , , , more] = place, c = CLUBS[id], T = frame(kit, place);
-    kit.table(T.T, { cloth: c.cloth, pic: `${id}-cloth` });
-    kit.poster(T.on(-0.02, -0.2, 0), { pic: `${id}-poster`, w: 0.5, h: 0.44 });
-    kit.flyers(T.on(0.36, 0.22, 0.1), { pic: `${id}-flyer` });
-    if (k % 2 === 0) kit.sweets(T.on(-0.28, 0.2)); else kit.card(T.on(-0.24, 0.27, -0.1), { pic: 'join', w: 0.26, h: 0.15 });
-    if (c.roof !== undefined) kit.canopy(T.by(0, -0.45), { color: c.roof, trim: c.cloth });
-    if (more.board) kit.aboard(T.by(more.board * 1.36, 0.42, more.board * -0.22), { pic: `${id}-board` });
-    kit.carton(T.by(k % 2 ? 0.5 : -0.55, -0.02, 0.2)); // under the table
-    c.things?.(kit, T);
-    if (more.cot) cot(kit, T.by(more.cot * 1.95, -0.5, 0));
-    if (id === 'planes') kit.put({ x: T.T.x, z: T.T.z, moves: true, small: false, key: 'flying' }, (p) => plane(p, 0xf4f1ea));
-  });
+  (DAYS[day % 7]?.tables ?? []).forEach((place, k) => clubTable(kit, place[0], frame(kit, place), place[4], k));
 }
 /** A camp bed, its head towards the chapel; whoever sleeps on it lies at COT m. */
 const COT = 0.36;
@@ -121,36 +126,39 @@ function visitorAt(P, b, seconds) {
   TOLD[0] = -1; return TOLD;
 }
 function step(seconds, out, now) {
-  const P = planOf(now.day), M = P.n; if (!M) return;
-  // ---- visitors
-  for (let b = 0; b < M; b++) {
+  const P = planOf(now.day); if (!P.n) return;
+  visitors(P, seconds, out); if (P.slow) slowly(P.slow, seconds, out); if (P.flight) flight(P.flight, seconds, out);
+}
+/** Everybody who goes from table to table. P: { n, visitors, spots, routes, starts }. */
+export function visitors(P, seconds, out) {
+  for (let b = 0, M = P.n; b < M; b++) {
     const [s, d] = visitorAt(P, b, seconds), i = P.visitors + b, r = Math.floor((seconds - P.starts[b]) / ROUND), left = ROUND - (((seconds - P.starts[b]) % ROUND) + ROUND) % ROUND;
     if (s < 0) out.person(i, W.x, W.z, W.h, POSE.walk, d > 0 ? GOES : 0);
     else out.person(i, W.x, W.z, W.h, left < 2.6 && left > 0.4 ? POSE.give : (b + r) % 3 === 0 && s > 4 ? POSE.arms : s > 3 && (b + r) % 2 ? POSE.talk : POSE.stand, 0);
   }
-  // ---- the one who shows how to walk slowly
-  if (P.slow) {
-    const { there, back, i } = P.slow, V = 0.2, one = there.long / V + 5, T = ((seconds % (2 * one)) + 2 * one) % (2 * one), way = T < one ? there : back, u = T % one, d = (u - 2.5) * V;
-    way.at(d, W);
-    const other = W.h + Math.PI, h = u < 2.5 ? turning(other, W.h, u / 2.5) : W.h;
-    out.person(i, W.x, W.z, h, POSE.walk, d > 0 && d < way.long ? V : 0);
-  }
-  // ---- the plane: held, thrown, caught, thrown back
-  if (P.flight) {
-    const F = P.flight, half = 7, T = ((seconds % (2 * half)) + 2 * half) % (2 * half), first = T < half, u = first ? T : T - half, A = first ? F.A : F.B, B = first ? F.B : F.A;
-    const dx = B.x - A.x, dz = B.z - A.z, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, h = Math.atan2(-dx, -dz), fly = 2.6, k = Math.min(1, Math.max(0, (u - 1.8) / fly));
-    const g = 0.42 + (L - 0.84) * k, bow = Math.sin(k * Math.PI), y = 1.17 + bow * 1.15 + Math.sin(k * 9) * 0.06 * bow, side = Math.sin(k * Math.PI * 2) * 0.25;
-    if (F.k >= 0) out.prop(F.k, A.x + ux * g - uz * side, y, A.z + uz * g + ux * side, h, Math.cos(k * Math.PI) * 0.35 * smooth(0, 0.08, k) * smooth(1, 0.9, k), Math.cos(k * Math.PI * 2) * -0.35 * bow);
-    out.person(first ? F.a : F.b, A.x, A.z, h, u < 2.4 ? POSE.give : u < 5 ? POSE.stand : POSE.clap, 0);
-    out.person(first ? F.b : F.a, B.x, B.z, h + Math.PI, k > 0.75 ? POSE.give : POSE.stand, 0);
-  }
+}
+/** The one who shows how to walk slowly: { i, there, back }. */
+export function slowly({ there, back, i }, seconds, out) {
+  const V = 0.2, one = there.long / V + 5, T = ((seconds % (2 * one)) + 2 * one) % (2 * one), way = T < one ? there : back, u = T % one, d = (u - 2.5) * V;
+  way.at(d, W);
+  const other = W.h + Math.PI, h = u < 2.5 ? turning(other, W.h, u / 2.5) : W.h;
+  out.person(i, W.x, W.z, h, POSE.walk, d > 0 && d < way.long ? V : 0);
+}
+/** The plane: held, thrown, caught, thrown back. F: { a, b, A, B, k }: the two, where they stand, the thing that flies. */
+export function flight(F, seconds, out) {
+  const half = 7, T = ((seconds % (2 * half)) + 2 * half) % (2 * half), first = T < half, u = first ? T : T - half, A = first ? F.A : F.B, B = first ? F.B : F.A;
+  const dx = B.x - A.x, dz = B.z - A.z, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, h = Math.atan2(-dx, -dz), fly = 2.6, k = Math.min(1, Math.max(0, (u - 1.8) / fly));
+  const g = 0.42 + (L - 0.84) * k, bow = Math.sin(k * Math.PI), y = 1.17 + bow * 1.15 + Math.sin(k * 9) * 0.06 * bow, side = Math.sin(k * Math.PI * 2) * 0.25;
+  if (F.k >= 0) out.prop(F.k, A.x + ux * g - uz * side, y, A.z + uz * g + ux * side, h, Math.cos(k * Math.PI) * 0.35 * smooth(0, 0.08, k) * smooth(1, 0.9, k), Math.cos(k * Math.PI * 2) * -0.35 * bow);
+  out.person(first ? F.a : F.b, A.x, A.z, h, u < 2.4 ? POSE.give : u < 5 ? POSE.stand : POSE.clap, 0);
+  out.person(first ? F.b : F.a, B.x, B.z, h + Math.PI, k > 0.75 ? POSE.give : POSE.stand, 0);
 }
 
 // ---- paper -------------------------------------------------------------------------------------------------------------------
 const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`, PAPER = '#f4f1ea', INK = '#26252b';
 const wash = (g, w, h, c) => { g.fillStyle = c; g.fillRect(-9, -9, w + 18, h + 18); };
 const icon = (g, c, x, y, size) => { g.save(); g.translate(x, y); g.scale(size / 100, size / 100); c.icon(g); g.restore(); };
-const pictures = { join: { w: 130, h: 76, paint(g, w, h) { wash(g, w, h, PAPER); letter(g, 'SIGN UP', w / 2, 36, 22, '#b3202c', { align: 0.5, shaky: 1 }); letter(g, 'WE DO NOT BITE', w / 2, 59, fit('WE DO NOT BITE', w - 16, 13), INK, { align: 0.5, shaky: 1 }); } } };
+export const pictures = { join: { w: 130, h: 76, paint(g, w, h) { wash(g, w, h, PAPER); letter(g, 'SIGN UP', w / 2, 36, 22, '#b3202c', { align: 0.5, shaky: 1 }); letter(g, 'WE DO NOT BITE', w / 2, 59, fit('WE DO NOT BITE', w - 16, 13), INK, { align: 0.5, shaky: 1 }); } } };
 for (const [id, c] of Object.entries(CLUBS)) {
   // the front of the cloth: a hand-painted paper sign is pinned on
   pictures[`${id}-cloth`] = { w: 404, h: 150, paint(g, w, h) {
@@ -172,7 +180,7 @@ for (const [id, c] of Object.entries(CLUBS)) {
 const MIDDLE = at(0, 11);
 export default {
   id: 'club-tables', title: 'Club tables on the plaza', at: { x: MIDDLE[0], z: MIDDLE[1], r: 21 },
-  open: (hours, day) => hours >= OPEN && hours < CLOSE && !!DAYS[day % 7],
+  open: (hours, day) => hours >= OPEN && hours < CLOSE && !!DAYS[day % 7] && !feast('fair', day), // (then they are all on the field: ./clubfair.js)
   pictures, step,
   props(kit, day) { props(kit, day); const P = planOf(day); if (P.flight) P.flight.k = kit.things.findIndex((t) => t.key === P.key); },
   people: (day) => planOf(day).people,

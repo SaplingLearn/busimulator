@@ -11,7 +11,8 @@ import { BufferAttribute, BufferGeometry, Mesh, Sphere, Vector3 } from 'three';
 import { atOnce, baked, hasBaked } from '../baked.js';
 import { ChunkedBatch } from '../chunks.js';
 import { KERB, createDecks, markDecks, markSteps } from './decks.js';
-import { hojoBoom } from '../hojo-grounds.js';
+import { big, createFaces, pickFaces } from '../camera-faces.js';
+import { edge } from '../world-edge.js';
 import { deckLamps } from './deck-lamps.js';
 import { splitPaint } from './deck-paint.js';
 import { Kit, MuteKit, batchLook, netsLook, netsMaterial, structureMaterial } from './mesh-kit.js';
@@ -24,8 +25,9 @@ import { drawLand } from './land-draw.js';
 import { createSkyline } from './skyline.js';
 import { createWaterLife } from './water-life.js';
 import { lookUniforms } from '../look.js';
-import { LIGHTS, MASK_ORDER, WATER_Y, createRiver, bindWaterSky, rowingBoat, waterMaterial } from './river.js';
+import { LIGHTS, MASK_ORDER, WATER_Y, boat, createRiver, bindWaterSky, rowingBoat, waterMaterial } from './river.js';
 import { snowy } from '../snow.js';
+import { ROW, createRegatta } from '../regatta.js';
 
 export { markDecks, markSteps };
 
@@ -71,6 +73,8 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
   if (!plan) return { decks: null, bindSky() {}, attach() {}, update() {}, stats: () => 'river: the map data moved, nothing raised' };
   const { decks, water, counts } = plan;
   const batch = batchLook(ChunkedBatch.thaw(plan.drawn, snowy(structureMaterial(), 'bridges'))), nets = plan.woven && netsLook(ChunkedBatch.thaw(plan.woven, netsMaterial()));
+  const picked = facesOf(plan.drawn); yield;
+  const faces = createFaces(picked.broad), beams = createFaces(picked.slim); beams.slim = true; yield; // what the camera must not go through
   plan.drawn = plan.woven = null; // the plan stays, these 54 MB need not
   // the river's openings go into the railway cut's mask (src/transit.js), which so comes before the low ground
   // (src/ground.js has the order): one draw call for both, always drawn (a few hundred triangles and no colour)
@@ -81,51 +85,40 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
   // a rowing boat goes up and down the basin, through the arch, with a long pause at each end
   const rk = new Kit(); rowingBoat(rk);
   const rower = new Mesh(rk.geometry(), structureMaterial()); rower.name = 'river-rowing-boat'; rower.castShadow = false; scene.add(rower);
-  const ROW = [[640, -262], [300, -238], [40, -262], [-150, -290], [-262, -291], [-380, -318], [-520, -400]], rowAt = [0];
+  const rowAt = [0];
   for (let i = 1; i < ROW.length; i++) rowAt.push(rowAt[i - 1] + Math.hypot(ROW[i][0] - ROW[i - 1][0], ROW[i][1] - ROW[i - 1][1]));
   function row(t) {
     const L = rowAt[ROW.length - 1], v = 3.4, go = L / v, pause = 150, u = t % (2 * (go + pause)), back = u > go + pause, w = u - (back ? go + pause : 0);
-    rower.visible = rower.userData.rowing = w < go; if (!rower.visible) return;
+    rower.visible = rower.userData.rowing = w < go; if (!rower.visible) { ctx.boat?.meet(0, false, 0, 0, 0, 0, 0); return; }
     let s = v * w + 0.35 * Math.sin(w * 3); s = Math.max(0, Math.min(L, back ? L - s : s));
     let i = 0; while (i + 2 < ROW.length && s > rowAt[i + 1]) i++;
     const k = (s - rowAt[i]) / (rowAt[i + 1] - rowAt[i]), a = ROW[i], b = ROW[i + 1], x = a[0] + (b[0] - a[0]) * k, z = a[1] + (b[1] - a[1]) * k;
     rower.position.set(x, 0, z); rower.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]) + (back ? Math.PI : 0); rower.rotation.x = 0.012 * Math.sin(w * 1.5);
-    rower.visible = ctx.culling ? ctx.culling.sphereVisible(x, 0, z, 6, 420) : true;
+    ctx.boat?.meet(0, true, x, z, -rower.rotation.y, 4.8, 5.4); rower.visible = ctx.culling ? ctx.culling.sphereVisible(x, 0, z, 6, 420) : true;
   }
+  const race = createRegatta(scene, boat); // eight more on a race day; that one stays in then
   collision.addWalls(plan.walls, 'river');
 
   decks.lamps = (placed) => deckLamps(decks, placed, { data, extra: plan.lamps });
 
   const skyline = createSkyline(), life = createWaterLife(water); // what the river mirrors from beyond the picture; fish, rings, the boat's wake
   const ball = new Sphere(new Vector3(), water.reach + 6);
-  let ctx = null, lampT = 0, heads = null;
+  let ctx = null, lampT = 0, heads = null, plate = null;
   const U = () => water.water.material.uniforms;
   return {
     decks, batch, nets, plan,
     bindSky(sky) { bindWaterSky(sky); water.water.material.dispose(); water.water.material = waterMaterial(); },
     attach(c) {
       ctx = c;
-      // the camera stays on the player's side of a deck
-      const q = {};
+      if (faces) c.player?.cameraWay?.faces.push(faces, beams); // the camera stays out of banks, piers and walls, and on the player's side of a deck
       c.player?.setRiver?.((x, z) => (z < WATER_PART && water.wet(x, z) && !water.covered(x, z) ? WATER_Y + 0.05 : NaN));
-      c.player?.setRoof?.((focus, dir, want, feet) => {
-        want = hojoBoom(focus, dir, want, feet);
-        let lim = want;
-        for (let s = 0.4; s <= want; s += 0.4) {
-          const x = focus.x + dir.x * s, y = focus.y + dir.y * s, z = focus.z + dir.z * s;
-          for (const l of decks.legs) {
-            decks.on(l, x, z, 0.3, q); if (!q.hit) continue;
-            const over = feet > q.top - 1.2; // standing on it, or on one like it
-            if (over ? y < q.top + 0.35 : y > q.top - l.thick - 0.35 && y < q.top + 1.2) return Math.max(0, s - 0.5);
-          }
-        }
-        return lim;
-      });
     },
     update(dt, c) {
       if (!batch.chunks.managed) c.culling?.manage(batch); if (nets && !nets.chunks.managed) c.culling?.manage(nets);
       // (who stands on the low ground looks up at the street's level: from there the cutting's openings would cut into the slopes before them, and the river's and the railway's would cover the sky)
       const above = c.camera.position.y > 0; if (shared) cutMask.visible = above;
+      // (between the street's level and the carriageways' 0.15 m below it, where the camera is behind a rowing boat, those would close what the openings no longer open: a black bar along the horizon)
+      if ((plate ??= c.scene.getObjectByName('road-depth') ?? false)) plate.visible = above;
       hole.visible = false; if (above) for (const s of decks.cut.sections) for (const o of s.openings) { const b = o.ball ??= ballOf(o.ring), d = Math.hypot(b.center.x - c.camera.position.x, b.center.z - c.camera.position.z) - b.radius; if (d < 640 && c.frustum.intersectsSphere(b)) hole.visible = true; }
       // no water in sight: neither mask nor sheet is drawn
       let see = !c.scene.fog || c.camera.position.y > 14; const P = water.spots, cam = c.camera.position;
@@ -136,16 +129,17 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
         see = d2 < 6400 ? c.frustum.intersectsSphere(ball) : c.frustum.containsPoint(ball.center) && !c.culling?.occluded(P[i], y, P[i + 1], 2);
       }
       water.water.visible = see; if (!shared) water.maskMesh.visible = see && above;
-      row(c.clock.seconds);
+      if (!race.update(dt, c)) row(c.clock.seconds); else if (rower.visible || rower.userData.rowing) { rower.visible = rower.userData.rowing = false; ctx.boat?.meet(0, false, 0, 0, 0, 0, 0); }
       const u = U(), night = c.clock.night;
       u.uT.value = bankUniforms.uWaterT.value = c.clock.seconds % 3600; u.uNight.value = night;
       batch.material.userData.uniforms.uNight.value = night;
-      if (see && lookUniforms.lookState.value.y > 0.5) { c.waterBank ??= water.nearBank; skyline.update(c, true); life.update(dt, c, rower); } // not at low
+      if (see && lookUniforms.lookState.value.y > 0.5) { c.waterBank ??= water.nearBank; skyline.update(c, true); if (c.boat) c.boat.drops ??= life.wake.drop; life.update(dt, c, c.boat?.on ? c.boat : race.wake.on ? race.wake : rower); } // not at low
       else if (lookUniforms.lookState.value.y <= 0.5 && c.surveyed) { c.waterBank ??= water.nearBank; skyline.prepare(c); }
       if (!heads && (heads = c.cityLights?.headPoints ?? null)) findWet();
       if (heads && night > 0.02 && (lampT -= dt) <= 0) { lampT = 0.4; nearestLamps(c.camera, u.uLamps.value); }
     },
-    stats() { return `river: ${counts.main} main, ${counts.mid} mid, ${counts.close} close tris, ${plan.walls.length} walls; ${skyline.stats()}, ${life.places} places for fish`; }, skyline, life,
+    stats() { return `river: ${counts.main} main, ${counts.mid} mid, ${counts.close} close tris, ${plan.walls.length} walls; ${skyline.stats()}, ${life.places} places for fish`; }, skyline, life, race,
+    survey(c, pause) { c.waterBank ??= water.nearBank; return skyline.survey(c, pause); },
   };
 
   // the lamps that would be mirrored: near the water, nearest to the eye first
@@ -173,6 +167,14 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
       heads.used[b] = 1; const i = W[b]; out[n].set(heads.x[i], heads.y[i], heads.z[i], 1);
     }
   }
+}
+const BROAD = { long: 0.6, wide: 0.6 }; // m: narrower is a beam: of the bridge's arches he walks through between the posts
+/** The large faces of the structures (not the rails and beams of its finer tiers) in and round the player's world. */
+function facesOf({ attributes, index, chunks, indices, verts }) {
+  const pos = attributes.position.array, list = [], keep = (t) => edge.distance((t[0] + t[3] + t[6]) / 3, (t[2] + t[5] + t[8]) / 3) > -25;
+  for (let i = 0, from = 0; i < chunks.count; i++) { const count = index ? indices[i] : verts[i]; if (chunks.kind[i] === 'river-main') list.push({ pos, idx: index, from, count }); from += count; }
+  const wide = (t) => big(t, BROAD);
+  return { broad: pickFaces(list, (t) => wide(t) && keep(t)), slim: pickFaces(list, (t) => !wide(t) && keep(t)) };
 }
 const ballOf = (ring) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return new Sphere(new Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2), Math.hypot(x1 - x0, z1 - z0) / 2); };
 /** Both masks as one mesh, the river's triangles first: `cut` takes the river's shader (aOpen 1: to the far plane). */

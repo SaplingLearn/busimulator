@@ -49,11 +49,12 @@ void pFace(inout vec3 col, float w, float dist) {
   col = mix(col, col * vec3(1.05, 0.80, 0.77), warm * (0.35 + 0.65 * fair) * (0.6 + 0.6 * pH(3.0)) * step(q.y, 1.70));
   col *= 1.0 - 0.10 * smoothstep(-0.075, -0.10, f.y);                                         // under the chin
   // stubble or beard: from the ear down the jaw, round the mouth
-  float jaw = max(smoothstep(-0.052 - 0.012 * (1.0 - smoothstep(0.02, 0.055, f.x)), -0.074, f.y), 0.0);
+  float jaw = smoothstep(-0.052 - 0.012 * (1.0 - smoothstep(0.02, 0.055, f.x)), -0.074, f.y) * smoothstep(0.02, -0.02, q.z); // (not round the nape)
   jaw = max(jaw, smoothstep(0.050, 0.062, f.x) * smoothstep(-0.008, -0.034, f.y) * smoothstep(-0.02, -0.05, q.z)); 
   jaw = max(jaw, front * pDot(f - vec2(0.012, -0.055), vec2(0.019, 0.0062)) * 1.5);
   float whisk = max(vAge.z, vAge.y * smoothstep(0.35, 0.8, pH(5.0)) * 0.34 * smoothstep(-0.03, -0.06, f.y)), rough = dist < 6.0 ? pN(q.xy * vec2(900.0, 420.0)) : 0.5;
-  col = mix(col, vHairC * (0.55 + 0.7 * rough), clamp(jaw * whisk * (0.70 + 0.7 * rough), 0.0, 0.95) * smoothstep(1.520, 1.545, q.y));
+  vec3 beardC = vHairC.g > vHairC.r || vHairC.b > vHairC.g ? vec3(0.022, 0.015, 0.011) : vHairC; // nobody dyes his stubble (hair as it grows is never greener than red)
+  col = mix(col, beardC * (0.55 + 0.7 * rough), clamp(jaw * whisk * (0.70 + 0.7 * rough), 0.0, 0.95) * smoothstep(1.520, 1.545, q.y));
   if (front > 0.0) {
     // lips
     float hw = 0.0222 * (0.92 + 0.18 * pH(7.0)), xn = f.x / hw, yl = f.y + 0.0685 + (0.0026 * pH(8.0) + 0.0016) * -xn * xn, full = 0.8 + 0.45 * pH(9.0) + 0.12 * fem, rest = max(1.0 - xn * xn, 0.0);

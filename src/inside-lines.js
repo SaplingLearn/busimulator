@@ -22,6 +22,8 @@ export const TALK = {
     'Shh. The book is getting to the good part. I have been told so for two hundred pages.', 'I came in for one footnote. That was on Tuesday.', 'If you need a pencil, there is one in my hair. There usually is.'] },
   commons: { hint: 'say hello', who: 'on a break', lines: [
     'I am studying. With my eyes closed. It goes deeper that way.', 'We are a study group. So far we have studied the menu.', 'Is this seat taken? No, it has been here all along.', 'Sit down. Nobody has ever regretted ten minutes.'] },
+  view: { hint: 'look where they look', who: 'at the glass', lines: [
+    'That is the river. That is the avenue. And that small thing there is your whole week.', 'From up here nobody is late.', 'I came up to look for my bicycle. I can see it. I cannot see who is on it.', 'On a clear day you can see Monday.'] },
   teacher: { hint: 'ask a question', who: 'before the class', lines: [
     'There are no silly questions. That one comes close, and I like it.', 'You are late, but so is my third slide. Sit anywhere.', 'It will be in the exam. Everything is in the exam. Life is in the exam.'] },
 };

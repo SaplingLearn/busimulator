@@ -142,7 +142,7 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
   const say = $('loading-say'), enter = $('loading-enter');
   const progress = createProgress(), failed = new Map();
   let state = 'loading', alive = performance.now(), quiet = false;
-  const trouble = window.__trouble; // of play.html: { show(text), hide(), lost: names of missing files, dead: it has stopped, over: no longer needed }
+  const trouble = window.__trouble; // of play.html: { show(text, only: no button), hide(), lost: names of missing files, dead: it has stopped, over: no longer needed }
   trouble.mine = true;              // from here on this file watches
   if (!trouble.dead) trouble.hide(); // the script was late, but here it is
   if (auto) window.__page('load');

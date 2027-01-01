@@ -379,8 +379,8 @@ def build(I, b):
     I.door(way, white_, at=5.6, w=1.5, h=2.3, leaves=2, **leaf)
     I.door(great, coat, at=9.1, w=0.95, h=2.15, **leaf), I.door(coat, par, at=8.9, w=0.9, h=2.1, **leaf), I.door(great, lib, at=15.3, w=1.0, h=2.2, **leaf)
     I.door(great, up, at=14.6, w=0.95, h=2.1, y=Y1, **leaf)
-    for wall, at, y in (("left", 10.4, Y1), ("front", 15.4, Y1), ("right", 8.9, Y1)):
-        I.shut_door(great, wall, at, w=0.9, h=2.1, leaf="cas_wood", frame="cas_deep", style="panel") if y == Y0 else None
+    for wall, at in (("left", 10.4), ("front", 15.4), ("right", 8.9)):
+        I.shut_door(great, wall, at, w=0.9, h=2.1, y=Y1, leaf="cas_wood", frame="cas_deep", style="panel")
     I.shut_door(way, "left", None, w=1.0, h=2.1, leaf="cas_wood", frame="cas_deep", style="panel")
     # ---- the porch: five steps
     I.platform(porch, (16.4, 7.2, 19.5, 8.05), Y0, "cas_flag", edge="cas_stone")

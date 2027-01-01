@@ -11,6 +11,7 @@ import { LAMP_LOOKS } from './lamp-looks.js';
 import { BANNERS, CLOTH, HANG } from './banner-art.js';
 import { PLAIN, streetPrints, uvOf } from './street-prints.js';
 import { snowy } from './snow.js';
+import { SLIM, meltBeforeLens } from './lens-way.js';
 
 export const LAMP_POSTS = { cell: 24, nearFar: 50, far: 380 }; // m: culling squares; near shapes to here (10 m of hysteresis: they are there before the close tier, 40 m, that fits on them); far ones to here
 
@@ -152,10 +153,11 @@ export async function createLampPosts(list, culling) {
   };
   const parts = [];
   for (const cell of cells.values()) { // a few shapes, a thousand places: quick, and 7 MB if it were baked
-    await breathe();
-    parts.push({ geometry: merge(cell, 0), kind: 'lamp-post', far: LAMP_POSTS.nearFar }, { geometry: merge(cell, 1), kind: 'lamp-post-far', near: LAMP_POSTS.nearFar, far: LAMP_POSTS.far });
+    parts.push({ geometry: () => merge(cell, 0), kind: 'lamp-post', far: LAMP_POSTS.nearFar }, { geometry: () => merge(cell, 1), kind: 'lamp-post-far', near: LAMP_POSTS.nearFar, far: LAMP_POSTS.far });
   }
-  const batch = await ChunkedBatch.make(parts, snowy(new THREE.MeshLambertMaterial({ vertexColors: true, map: streetPrints() }), 'roofs'), 'lamp-posts', { facing: true, small: true, weld: true });
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, map: streetPrints() });
+  material.onBeforeCompile = (sh) => meltBeforeLens(sh, { wide: SLIM }); material.customProgramCacheKey = () => 'lamp-posts';
+  const batch = await ChunkedBatch.make(parts, snowy(material, 'roofs'), 'lamp-posts', { facing: true, small: true, weld: true });
   batch.castShadow = false;
   batch.name = 'citylights-posts';
   const bands = culling?.tunables?.bands;

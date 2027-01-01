@@ -3,19 +3,21 @@
 // no real names.
 //
 // An event says what it needs: pictures: { key: { w, h, paint(g, w, h) } }, w and h in pixels, y down, 0, 0 the upper left
-// corner. A thing shows it with { pic: 'key' } (src/happenings/kit.js). Where in the sheet it lies is worked out here.
+// corner. A thing shows it with { pic: 'key' } (src/happenings/kit.js). Where in the sheet it lies is worked out here. A picture two events have (the very same
+// object: the clubs' on the plaza and at the fair) lies there once.
 //
 //   layPictures(events) -> { w, h, plain: [u, v], uv(eventId, key) -> [u0, v0, u1, v1] }   pure
 //   paintSheet(lay)     -> the texture, or null where nothing can be painted (tests, tools)
 //   letter(g, text, x, y, h, color, opts)   capitals as if by hand: each a little askew. opts as write(), and shaky (0..1)
 import * as THREE from 'three';
+import { sparing } from '../memory.js';
 import { textWidth, write } from '../print-letters.js';
 
 const WIDE = 2048, PAD = 6, PLAIN = 48;
 
 export function layPictures(events) {
-  const all = [];
-  for (const ev of events) for (const [key, p] of Object.entries(ev.pictures ?? {})) all.push({ id: `${ev.id}/${key}`, p });
+  const all = [], first = new Map(), more = [];
+  for (const ev of events) for (const [key, p] of Object.entries(ev.pictures ?? {})) { const id = `${ev.id}/${key}`; if (first.has(p)) more.push([id, first.get(p)]); else { first.set(p, id); all.push({ id, p }); } }
   all.sort((a, b) => b.p.h - a.p.h || (a.id < b.id ? -1 : 1));
   const at = new Map();
   let x = PLAIN, y = 0, row = PLAIN; // in rows, the tall ones first
@@ -25,6 +27,7 @@ export function layPictures(events) {
     at.set(id, { x: x + PAD, y: y + PAD, p }); x += w; row = Math.max(row, h);
   }
   let h = 512; while (h < y + row) h *= 2;
+  for (const [id, same] of more) at.set(id, at.get(same));
   return {
     w: WIDE, h, at, plain: [PLAIN / 2 / WIDE, 1 - PLAIN / 2 / h],
     uv(ev, key) {
@@ -40,13 +43,13 @@ export function paintSheet(lay) {
   if (!g?.arcTo) return null;
   canvas.width = lay.w; canvas.height = lay.h;
   g.fillStyle = '#fff'; g.fillRect(0, 0, lay.w, lay.h);
-  for (const { x, y, p } of lay.at.values()) {
+  for (const { x, y, p } of new Set(lay.at.values())) {
     g.save();
     g.beginPath(); g.rect(x - PAD, y - PAD, p.w + 2 * PAD, p.h + 2 * PAD); g.clip(); // (what is painted past the edge keeps the neighbour's colour out)
     g.translate(x, y); p.paint(g, p.w, p.h);
     g.restore();
   }
-  const t = new THREE.CanvasTexture(canvas);
+  const t = sparing(canvas);
   t.name = 'happenings-sheet'; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }

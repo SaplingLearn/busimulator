@@ -59,7 +59,7 @@ const BOUNDS_MARGIN = 40;    // default bounds = bbox of the building solids + t
 const MAX_ITERS = 8;         // push-out passes per resolve()
 const SKIN = 1e-4;           // the circle is left this far clear of a wall after a push
 const DEFAULT_HEAD = 1.8;
-const OPENING_TOP = 2.4;     // m: recesses and passages are open to the camera up to here
+const OPENING_TOP = 2.4;     // m: recesses and passages are open to the camera up to here, over the floor one stands on there (a porch has steps)
 
 // glb detail: a face counts as an obstacle when it is steeper than GLB_MIN_SLOPE and reaches
 // into [GLB_STEP_UP, GLB_HEAD]: lower things (kerbs, the first step of a stoop, the pitcher's
@@ -666,7 +666,8 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
   // nobody else: walkers are routed on the walk network and are not steered round them. The calls
   // of `forPlayer` (below) switch them on for their own duration.
   let extras = false;
-  const blocks = (s, feetY, headY) => s.top > feetY && s.base < headY && (extras || !s.extra);
+  let aloft = false; // (who flies: over water too)
+  const blocks = (s, feetY, headY) => s.top > feetY && s.base < headY && (extras || !s.extra) && !(aloft && (s.walkOnly || s.name === 'water'));
 
   /**
    * Signed distance from (x, z) to the nearest blocking surface within `reach`: the padded
@@ -751,12 +752,40 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
       const s = solids[ids[k]];
       if (s.walkOnly || s.open || (y < s.base && s.base > 0.5) || y > s.top) continue; // (one that stands on the ground goes down to it where that lies lower, src/land.js)
       if (x + s.pad <= s.minX || x - s.pad >= s.maxX || z + s.pad <= s.minZ || z - s.pad >= s.maxZ) continue;
-      const rings = s.whole && y > OPENING_TOP ? s.whole : s.rings;
+      const rings = s.whole && y > OPENING_TOP && y > OPENING_TOP + stepAt(x, z) ? s.whole : s.rings;
       if (solidContains(s, x, z, rings)) return true;
       closestOnSolid(s, x, z, rings);
       if (hitC.d2 < s.pad * s.pad) return true;
     }
     return false;
+  }
+
+  /**
+   * How much room there is round (x, y, z) before the nearest of the solids of pointInSolid(): metres, at most `cap`; less than 0:
+   * so deep inside. For the camera (src/camera-way.js), whose lens has a size.
+   */
+  function roomAt(x, y, z, cap) {
+    let best = cap;
+    query(x - cap, z - cap, x + cap, z + cap);
+    for (let k = 0; k < candN; k++) {
+      const id = cand[k], b = id * 4;
+      if (x <= box[b] - best || x >= box[b + 1] + best || z <= box[b + 2] - best || z >= box[b + 3] + best) continue;
+      const s = solids[id];
+      if (s.walkOnly || s.open) continue;
+      const over = y > s.top ? y - s.top : y < s.base && s.base > 0.5 ? s.base - y : 0;
+      if (over >= best) continue;
+      let rings = s.rings, lid = Infinity;
+      if (s.whole && y > OPENING_TOP - cap) { // the storey over a passage
+        lid = OPENING_TOP + stepAt(x, z) - y;
+        if (lid < 0) rings = s.whole;
+        else if (lid < best) { const within = solidContains(s, x, z, s.whole); closestOnSolid(s, x, z, s.whole); const beside = within ? 0 : Math.max(0, Math.sqrt(hitC.d2) - s.pad), d = Math.sqrt(beside * beside + lid * lid); if (d < best) best = d; }
+      }
+      const inside = solidContains(s, x, z, rings);
+      closestOnSolid(s, x, z, rings);
+      const far = (inside ? -1 : 1) * Math.sqrt(hitC.d2) - s.pad, d = far > 0 ? (over > 0 ? Math.sqrt(far * far + over * over) : far) : over > 0 ? over : far;
+      if (d < best) best = d;
+    }
+    return best;
   }
 
   /** One pass: clamp to bounds, then push the circle out of every nearby blocking solid. */
@@ -848,13 +877,14 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
 
   /**
    * How deep a box (the car the player drives: src/driving.js) stands in what blocks its way, m; 0 where it is clear.
-   * h: its heading, hl and hw: half its length and width. The way out of the deepest is in `boxOut` afterwards.
+   * h: its heading, hl and hw: half its length and width. The way out of the deepest is in `boxOut` afterwards, and where they touch:
+   * the middle of that piece of wall inside the box (src/impact.js: a blow beside the middle turns the car).
    */
-  const boxOut = { nx: 0, nz: 0, name: null };
+  const boxOut = { nx: 0, nz: 0, name: null, px: 0, pz: 0 };
   const flat = []; // the bounds and rings of the solids it has met, all of one kind: else V8 puts every number read on the heap
   function boxDepth(x, z, h, hl, hw, feetY = 0, headY = DEFAULT_HEAD, air = false) { // air: it flies (src/flying-car.js), over water too
     const q = Math.sqrt(hl * hl + hw * hw) + WALL_OUT, ids = query(x - q, z - q, x + q, z + q), sn = Math.sin(h), cs = Math.cos(h);
-    let worst = 0;
+    let worst = 0, U0 = 0, V0 = 0, U1 = 0, V1 = 0, W = 0; // (the deepest: its ends in the frame of the box, and its padding)
     for (let k = 0; k < candN; k++) {
       const s = solids[ids[k]]; if (air && s.walkOnly) continue; const rings = air && s.whole && feetY > OPENING_TOP ? s.whole : s.rings;
       let F = flat[ids[k]]; if (!F || F.of !== rings) F = flat[ids[k]] = { of: rings, box: Float64Array.of(s.minX, s.minZ, s.maxX, s.maxZ, s.pad), rings: rings.map((ring) => Float64Array.from(ring)) };
@@ -877,9 +907,14 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
             if (sl >= pad) continue;
             if (sl > best) { best = sl; const t = d > 0 ? -1 : 1; nu = pu * t; nv = pv * t; }
           }
-          if (pad - best > worst) { worst = pad - best; boxOut.nx = -nu * sn + nv * cs; boxOut.nz = -nu * cs - nv * sn; boxOut.name = s.name; }
+          if (pad - best > worst) { worst = pad - best; boxOut.nx = -nu * sn + nv * cs; boxOut.nz = -nu * cs - nv * sn; boxOut.name = s.name; U0 = u0; V0 = v0; U1 = u1; V1 = v1; W = pad; }
         }
       }
+    }
+    if (worst > 0) {
+      let t0 = 0, t1 = 1; const du = U1 - U0, dv = V1 - V0, a = hl + W, b = hw + W;
+      for (let e = 0; e < 4; e++) { const p = e < 2 ? (e ? du : -du) : e > 2 ? dv : -dv, r = e < 2 ? (e ? a - U0 : U0 + a) : e > 2 ? b - V0 : V0 + b; if (Math.abs(p) < 1e-9) continue; const t = r / p; if (p < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t); }
+      const t = Math.min(1, Math.max(0, (t0 + t1) / 2)), u = Math.min(hl, Math.max(-hl, U0 + du * t)), v = Math.min(hw, Math.max(-hw, V0 + dv * t)); boxOut.px = x - sn * u + cs * v; boxOut.pz = z - cs * u - sn * v;
     }
     return worst;
   }
@@ -895,6 +930,7 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
       const s = solids[ids[k]]; if (s.walkOnly || s.open || s.extra) continue;
       if (x + s.pad <= s.minX || x - s.pad >= s.maxX || z + s.pad <= s.minZ || z - s.pad >= s.maxZ) continue;
       const rings = s.whole && y > OPENING_TOP ? s.whole : s.rings;
+      if (s.whole && rings !== s.whole && solidContains(s, x, z, s.whole) && !solidContains(s, x, z, rings)) { if (y + high < OPENING_TOP + 0.35) out[1] = Math.min(out[1], OPENING_TOP); } // (the storey over a passage)
       if (!solidContains(s, x, z, rings)) { closestOnSolid(s, x, z, rings); if (hitC.d2 >= s.pad * s.pad) continue; }
       if (y > s.top - 0.35) out[0] = Math.max(out[0], s.top); else if (s.base > 0.5 && y + high < s.base + 0.35) out[1] = Math.min(out[1], s.base); else out[2] = Math.max(out[2], s.top);
     }
@@ -1064,10 +1100,11 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
   let perch = null; const feet = (x, z, y) => (perch !== null && y !== undefined ? perch(x, z, y) : y);
   const forPlayer = {
     stepAt,
-    bounds, spawn, pointInSolid,
+    bounds, spawn, pointInSolid, roomAt,
     get border() { return border; },
     resolve(x, z, radius, feetY, headY) { extras = true; return on(resolve(x, z, radius, feet(x, z, feetY), headY)); },
     move(x0, z0, x1, z1, radius, feetY, headY) { extras = true; return on(move(x0, z0, x1, z1, radius, feet(x0, z0, feetY), headY)); },
+    /** resolve() for who flies there. */ glide(x, z, radius, feetY, headY) { extras = aloft = true; const r = resolve(x, z, radius, feet(x, z, feetY), headY); extras = aloft = false; return r; },
     isFree(x, z, radius, feetY, headY) { extras = true; return on(isFree(x, z, radius, feet(x, z, feetY), headY)); },
     findFree(x, z, radius, feetY, headY) { extras = true; return on(findFree(x, z, radius, feet(x, z, feetY), headY)); },
     between(x0, z0, x1, z1, feetY, headY, skip) { extras = true; return on(between(x0, z0, x1, z1, feet(x0, z0, feetY), headY, skip)); },
@@ -1098,7 +1135,8 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
     between,        // is anything solid between two places
     flights: (flights ?? []).map(([x, z, nx, nz, w, y, foot]) => ({ x, z, nx, nz, w, y, foot })), // the steps before doors (tools/collision_steps.mjs): furniture and gardens leave them free
     stepAt, // (x, z) -> how high a building's step stands there, 0 beside them
-    pointInSolid,   // (x, y, z) inside a drawn building: the camera boom test
+    pointInSolid,   // (x, y, z) inside a drawn building
+    roomAt,         // the same as a distance: the camera boom test
     solidAt,        // the solid whose outline holds (x, z), or null
     outlined,       // (x, z) inside a building's mapped outline: in its open bays too, which are no solid
     clearance,      // signed distance to the nearest blocking surface

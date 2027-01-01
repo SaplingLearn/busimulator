@@ -4,13 +4,14 @@
 // game, and the first picture waited for all that the driver had in hand: eleven seconds without an answer on graphics
 // inside a processor at high quality (1 January 2027).
 import * as THREE from 'three';
+import { least } from '../memory.js';
 import { PARS, Q } from './shade.js';
 
-/** px: of one picture; SS: so many times finer it is drawn first. A renderer without a graphics card (every headless picture) gets coarser ones: four times less to fill. */
+/** px: of one picture; SS: so many times finer it is drawn first. A renderer without a graphics card (every headless picture) gets coarser ones: four times less to fill; a phone with little memory half as wide ones. */
 export function pictureSize(renderer, picture) {
   let software = false;
   try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); software = /swiftshader|llvmpipe|software/i.test(String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER))); } catch { /* unknown */ }
-  return { px: software ? Math.min(96, picture) : picture, SS: software ? 2 : 4 };
+  return { px: Math.min(picture, software ? 96 : least() ? 64 : picture), SS: software ? 2 : 4 };
 }
 
 export function pictureKit(px, SS) {

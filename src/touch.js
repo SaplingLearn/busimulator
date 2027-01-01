@@ -39,6 +39,7 @@ const OWN = [
   [/^Flying /, { say: '', acts: [] }], // (up, down and land stand there anyway)
   [/^Space · up/, { say: '', acts: [] }], [/^Land first/, { say: 'Land first: hold Down', acts: [] }], // (the car that flies)
   [/^You can fly now/, { say: 'You can fly now: outdoors, on foot, tap Fly', acts: [] }],
+  [/^W · row · A D/, { say: 'Push ahead to row, aside to turn', acts: [{ code: 'KeyE', label: 'Back to the landing', hold: false }] }],
   [/^↑ ↓ choose a floor/, { say: 'Tap a floor', acts: [] }], // (the list in the lift: src/lift-panel.js)
 ];
 /**
@@ -153,12 +154,12 @@ export function createTouch({ player, canvas, shut = () => false, doc = document
   /** Other buttons, unless they are these already. One that is held and goes is let go of. */
   function put(where, list) { for (const b of where.children) b.release(); where.replaceChildren(...list); }
 
-  let shownHint = null, shownMode = -1;
+  let shownHint = null, shownMode = -1, shownActs = '';
   const ON_FOOT = 0, IN_CAR = 1, IN_AIR = 2, CAN_FLY = 3, CAR_FLIES = 4, CAR_AIR = 5; // (the last two: the car that flies, src/flying-car.js)
   function buttons() {
     const mode = player.flying ? IN_AIR : player.car ? (player.car.aloft ? CAR_AIR : player.car.flies ? CAR_FLIES : IN_CAR) : player.canFly && player.rideState === 0 && !player.indoors && !/(^|· )F · /.test(player.hint) ? CAN_FLY : ON_FOOT;
     if (mode !== shownMode) {
-      shownMode = mode; shownHint = null;
+      shownMode = mode; shownHint = null; shownActs = '';
       put(more, mode === IN_AIR || mode === CAR_AIR ? [button('round', 'Space', 'Up', { icon: ICON.up, own: true }), button('round', 'ShiftLeft', 'Down', { icon: ICON.down, own: true }), ...(mode === IN_AIR ? [button('', 'KeyF', 'Land')] : [])]
         : mode === CAN_FLY ? [button('', 'KeyF', 'Fly')] : mode === CAR_FLIES ? [button('', '', 'Fly', { does: () => player.car?.rise?.(true) })] : []);
     }
@@ -167,6 +168,8 @@ export function createTouch({ player, canvas, shut = () => false, doc = document
     if ([...acts.children].some((b) => down.has(b)) && hint === '') return; // (held: it stays under the finger)
     shownHint = hint;
     const h = readHint(hint); line.textContent = h.say; line.hidden = !h.say;
+    // (a clock in the line changes it every second: the buttons stay who they are, for a finger that holds one and for a screen reader)
+    const same = h.acts.map((a) => `${a.code} ${a.label} ${a.hold}`).join(); if (same && same === shownActs) return; shownActs = same;
     const list = h.acts.map((a, i) => button(i ? '' : 'first', a.code, a.label, { aims: a.hold && a.code === 'Space' }));
     if ((mode === IN_CAR || mode === CAR_FLIES) && !list.length) list.push(button('', 'KeyF', 'Get out'), button('', 'KeyE', 'Horn')); // (it brakes first)
     put(acts, list);

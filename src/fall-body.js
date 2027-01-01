@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { BONE, Pose, RIG, blendPose, poseGait, poseStand, WALK } from './character.js';
 
+const HURRIES = 2; // m/s off the rails
 export const FALLS = 1, LIES = 2, RISES = 3, SHAKES = 4, REELS = 5;
 const HL = 0, HR = 1, WA = 2, SL = 3, SR = 4, HD = 5, EL = 6, ER = 7, WL = 8, WR = 9, KL = 10, KR = 11, AL = 12, AR = 13, P = 14;
 const RADIUS = [0.095, 0.095, 0.1, 0.09, 0.09, 0.108, 0.045, 0.045, 0.035, 0.035, 0.06, 0.06, 0.066, 0.066];
@@ -36,7 +37,7 @@ const GRIP = 1.15, BOUNCE = 0.12, AIR = 0.35;             // friction on the gro
 const CALM = 0.16, STILL = 0.22;                          // m/s and s: he lies
 const IN = 0.13, OUT = 0.25;                              // s out of the pose he was in; and into the one he goes on in (src/crowd.js)
 /** How it starts. vx, vz: m/s he was going; px, py, pz: m/s the push adds; low: 0 it takes him at the shoulders, 1 at the shins; spin: rad/s. */
-export const START = { vx: 0, vz: 0, px: 0, py: 0, pz: 0, low: 0, spin: 0, longest: 2.4, within: 99, lie: 0.7, up: 1.35, after: 1, seed: 0.5 };
+export const START = { vx: 0, vz: 0, px: 0, py: 0, pz: 0, low: 0, spin: 0, longest: 2.4, within: 99, lie: 0.7, up: 1.35, after: 1, off: 6, seed: 0.5 }; // off: m, so far he stumbles to get off the rails once he is up
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -61,7 +62,7 @@ function make() {
 const RISE_BACK = -0.43, RISE_FRONT = -0.3; // m: so far ahead he stands in the end
 
 /** Points of him that may touch the ground, in the bind pose from the joint of a bone: x, y, z, radius. */
-const TOUCH = [[BONE.pelvis, -0.09, -0.03, 0.0, 0.09], [BONE.pelvis, 0.09, -0.03, 0, 0.09], [BONE.chest, -0.14, 0.27, 0.01, 0.085], [BONE.chest, 0.14, 0.27, 0.01, 0.085], [BONE.chest, 0, 0.05, 0, 0.1], [BONE.head, 0, 0.13, 0, 0.105],
+export const TOUCH = [[BONE.pelvis, -0.09, -0.03, 0.0, 0.09], [BONE.pelvis, 0.09, -0.03, 0, 0.09], [BONE.chest, -0.14, 0.27, 0.01, 0.085], [BONE.chest, 0.14, 0.27, 0.01, 0.085], [BONE.chest, 0, 0.05, 0, 0.1], [BONE.head, 0, 0.13, 0, 0.105],
   ...[3, 4].flatMap((b) => [[b + 1, 0, 0, 0, 0.04], [b + 4, 0, 0, 0, 0.04]]).slice(0, 2), [BONE.handL, 0, 0, 0, 0.03], [BONE.handR, 0, 0, 0, 0.03], [BONE.handL, 0, -0.15, 0, 0.012], [BONE.handR, 0, -0.15, 0, 0.012],
   [BONE.shinL, 0, 0, -0.01, 0.052], [BONE.shinR, 0, 0, -0.01, 0.052], ...[BONE.footL, BONE.footR].flatMap((b) => [[b, 0, -0.085, 0.065, 0], [b, 0, -0.085, -0.175, 0], [b, 0, -0.02, -0.14, 0.02]])];
 /** The lowest part of him in `pose`, m over his ground (under 0: in it). */
@@ -74,11 +75,11 @@ export function lowest(pose, part = null) {
 export function createFallBody() {
   if (!made) make();
   const x = new Float64Array(P * 3), o = new Float64Array(P * 3), gy = new Float64Array(P), ok = new Uint8Array(P), was = new Float64Array(P * 2); // where they are, where they were, the ground under each, may a wall stop it
-  const from = new Pose(), rest = new Pose(), pose = new Pose(), how = { ...START }, backs = [V(), V(), V(), V()]; // of the arms and legs: which way their back is
+  const from = new Pose(), rest = new Pose(), best = new Pose(), pose = new Pose(), how = { ...START }, backs = [V(), V(), V(), V()]; // of the arms and legs: which way their back is
   const N = new Float64Array(8); // time in this phase, in the fall altogether, not yet stepped, since he touched ground, still for; the feet of the pose he lay in; turn of the head
   const [T, ALL, LEFT, DOWN, REST, LOW, HURRY, WAY] = N.keys();
-  const b = { x: 0, y: 0, z: 0, h: 0, pose, phase: 0, front: false, walls: false, start, step, reel, hurry() { N[HURRY] = 1; }, get time() { return N[ALL]; }, get endX() { return endX; }, get endZ() { return endZ; }, get grounded() { return N[DOWN] > 0; }, out: 0, stop() { b.phase = 0; }, points: x, spot, scale: 1, reelX: 0, reelZ: 0 };
-  let ox = 0, oy = 0, oz = 0, s = 1, h0 = 0, endX = 0, endZ = 0, x0 = 0, z0 = 0, y0 = 0, endY = 0; // points are over (ox, oy, oz), in figures' metres
+  const b = { x: 0, y: 0, z: 0, h: 0, pose, phase: 0, front: false, walls: false, start, step, reel, hurry() { N[HURRY] = 1; }, get time() { return N[ALL]; }, get endX() { return endX; }, get endZ() { return endZ; }, get upX() { return upX; }, get upZ() { return upZ; }, get grounded() { return N[DOWN] > 0; }, out: 0, stop() { b.phase = 0; }, points: x, spot, scale: 1, reelX: 0, reelZ: 0 };
+  let ox = 0, oy = 0, oz = 0, s = 1, h0 = 0, endX = 0, endZ = 0, x0 = 0, z0 = 0, y0 = 0, endY = 0, upX = 0, upZ = 0; // points are over (ox, oy, oz), in figures' metres
 
   /** Joint i of him in the world. */
   function spot(i, out) { out.x = ox + x[i * 3] * s; out.y = oy + x[i * 3 + 1] * s; out.z = oz + x[i * 3 + 2] * s; return out; }
@@ -121,9 +122,9 @@ export function createFallBody() {
   function tie(k) {
     const i = TIES[k] | 0, j = TIES[k + 1] | 0, least = TIES[k + 2], most = TIES[k + 3], a = i * 3, c = j * 3, dx = x[c] - x[a], dy = x[c + 1] - x[a + 1], dz = x[c + 2] - x[a + 2], d2 = dx * dx + dy * dy + dz * dz;
     if (d2 >= least * least && d2 <= most * most && least !== most) return;
-    const d = Math.sqrt(d2) || 1e-6, f = (d - (d < least ? least : most)) / d / (LIGHT[i] + LIGHT[j]), p = f * LIGHT[i], q = f * LIGHT[j];
+    const near = d2 < least * least, d = Math.sqrt(d2) || 1e-6, f = (d - (near ? least : most)) / d / (LIGHT[i] + LIGHT[j]), p = f * LIGHT[i], q = f * LIGHT[j];
     x[a] += dx * p; x[a + 1] += dy * p; x[a + 2] += dz * p; x[c] -= dx * q; x[c + 1] -= dy * q; x[c + 2] -= dz * q; if (least === most) return;
-    o[a] += dx * p; o[a + 1] += dy * p; o[a + 2] += dz * p; o[c] -= dx * q; o[c + 1] -= dy * q; o[c + 2] -= dz * q; W[AX] = dx / d; W[AY] = dy / d; W[AZ] = dz / d; W[SIGN] = d < least ? -1 : 1; stopAlong(i, j);
+    o[a] += dx * p; o[a + 1] += dy * p; o[a + 2] += dz * p; o[c] -= dx * q; o[c + 1] -= dy * q; o[c + 2] -= dz * q; W[AX] = dx / d; W[AY] = dy / d; W[AZ] = dz / d; W[SIGN] = near ? -1 : 1; stopAlong(i, j); // (near: asked of the squares as above; the root may round to `least` itself, and he was pulled out to `most`, 9 m)
   }
   const SHARES = [-1, 0.7, 0.3, -0.7, -0.6, 0.2];
   /** A point put where a joint allows it, SHARES[k] of the shift N: that alone gives it no speed (else a joint at its end would drive him about). */
@@ -244,12 +245,12 @@ export function createFallBody() {
 
   /** The pose he rests in, with hands and feet as flat as they get. */
   function lay() { draw(rest, 1); for (const e of [BONE.handL, BONE.handR, BONE.footL, BONE.footR]) for (let k = 0; k < 12; k++) end(rest, e, e === BONE.handL ? WL : e === BONE.handR ? WR : e === BONE.footL ? AL : AR, 0, e < BONE.thighL ? -0.16 : -0.05, e < BONE.thighL ? 0 : -0.17, e < BONE.thighL ? 0.15 : -0.5, e < BONE.thighL ? -0.9 : -1.5, e < BONE.thighL ? 1.3 : 0.3); }
-  /** Knees, feet and head that lie too deep, a little higher; true: something was. */
+  /** Knees, feet, hands and head that lie too deep, a little higher; true: something was. */
   function raise() {
     let any = false; RIG.pose(rest);
     for (let i = 5; i < TOUCH.length; i++) {
-      if (i > 5 && i < 12) continue; const t = TOUCH[i], bone = t[0]; _a.set(t[1], t[2], t[3]).applyQuaternion(RIG.turned[bone]); const d = -(RIG.at[bone].y + _a.y - t[4]) - 0.012 + (gy[HL] - (b.y - oy) / s); if (d <= 0) continue;
-      const p = i === 5 ? HD : i < 14 ? KL + i - 12 : i < 17 ? AL : AR; x[p * 3 + 1] += Math.min(d, 0.08); any = true;
+      if (i === 6 || i === 7) continue; const t = TOUCH[i], bone = t[0]; _a.set(t[1], t[2], t[3]).applyQuaternion(RIG.turned[bone]); const d = -(RIG.at[bone].y + _a.y - t[4]) - 0.012 + (gy[HL] - (b.y - oy) / s); if (d <= 0) continue;
+      const p = i === 5 ? HD : i < 12 ? (i & 1 ? WR : WL) : i < 14 ? KL + i - 12 : i < 17 ? AL : AR; x[p * 3 + 1] += Math.min(d, 0.08); any = true;
     }
     return any;
   }
@@ -272,11 +273,16 @@ export function createFallBody() {
     follow(world); draw(rest, 1); _u.set(0, 1, 0).applyQuaternion(RIG.turned[BONE.chest]); _r.set(0, 0, -1).applyQuaternion(RIG.turned[BONE.chest]); b.front = _r.y < -0.15;
     let hx = _u.x, hz = _u.z; if (!b.front) { hx = -hx; hz = -hz; } // from the belly over the head, from the back over the feet
     if (hx * hx + hz * hz < 0.05) { _u.set(0, 0, -1).applyQuaternion(RIG.turned[BONE.pelvis]); hx = _u.x; hz = _u.z; }
-    b.h = wrap(b.h + Math.atan2(-hx, -hz)); for (let n = 0; n < 3; n++) { lay(); if (!raise()) break; }
-    N[LOW] = lowest(rest); x0 = b.x; z0 = b.z; y0 = b.y;
+    b.h = wrap(b.h + Math.atan2(-hx, -hz)); N[LOW] = -9; for (let n = 0; n < 8; n++) { lay(); const low = lowest(rest); if (low > N[LOW]) { N[LOW] = low; best.copy(rest); } if (!raise()) break; } rest.copy(best); // (a hand that is lifted may turn over: the best of them)
+    x0 = b.x; z0 = b.z; y0 = b.y;
     const go = (b.front ? RISE_FRONT : RISE_BACK) * s, ex = x0 + Math.sin(b.h) * go, ez = z0 + Math.cos(b.h) * go, good = (px, pz) => world.free(px, pz, 0.26, y0) && world.rails(px, pz) >= 0.1 && !inBox(world.boxes, px, pz) && Math.abs(world.ground(px, pz, y0) - y0) < 0.45;
-    endX = ex; endZ = ez; if (!good(ex, ez)) { let found = good(x0, z0); if (found) { endX = x0; endZ = z0; } for (let r = 0.3; r < 3 && !found; r += 0.3) for (let k = 0; k < 12 && !found; k++) { const px = x0 + Math.cos(k * 0.5236) * r, pz = z0 + Math.sin(k * 0.5236) * r; if (good(px, pz)) { found = true; endX = px; endZ = pz; } } }
-    endY = world.ground(endX, endZ, y0);
+    endX = ex; endZ = ez; let found = good(ex, ez); if (!found) { found = good(x0, z0); if (found) { endX = x0; endZ = z0; } for (let r = 0.3; r < 3 && !found; r += 0.3) for (let k = 0; k < 12 && !found; k++) { const px = x0 + Math.cos(k * 0.5236) * r, pz = z0 + Math.sin(k * 0.5236) * r; if (good(px, pz)) { found = true; endX = px; endZ = pz; } } }
+    // nothing free so near, and he lies between the rails: up where he is, and then some quick steps off them
+    upX = endX; upZ = endZ; if (!found && world.rails(ex, ez) < 0.1) for (let r = 3; r <= how.off && !found; r += 0.4) for (let k = 0; k < 16 && !found; k++) {
+      const c = Math.cos(k * 0.3927), n = Math.sin(k * 0.3927), px = ex + c * r, pz = ez + n * r; if (!good(px, pz)) continue;
+      found = true; for (let d = 0.4; d < r && found; d += 0.4) found = world.free(ex + c * d, ez + n * d, 0.24, y0) && Math.abs(world.ground(ex + c * d, ez + n * d, y0) - y0) < 0.4; if (found) { endX = px; endZ = pz; }
+    }
+    endY = world.ground(upX, upZ, y0);
   }
   function inBox(B, px, pz) { if (B) for (let k = 0; k < B.n; k++) { const dx = px - B.x[k], dz = pz - B.z[k], n = Math.sin(B.h[k]), c = Math.cos(B.h[k]); if (Math.abs(dx * n + dz * c) < B.hl[k] + 0.25 && Math.abs(dx * c - dz * n) < B.hw[k] + 0.25) return true; } return false; }
 
@@ -292,7 +298,7 @@ export function createFallBody() {
     over.copy(STANDS); over.root.z += go; blendPose(pose, pose, over, smooth(u, 0.58, 1));
     pose.root.y += N[LOW] * (1 - smooth(u, 0, 0.5)) - lowest(pose);
     // to where he will stand; the body's own way forward is part of the poses
-    const e = smooth(u, 0.2, 1); pose.root.z -= go * e; b.x = x0 + (endX - x0) * e; b.z = z0 + (endZ - z0) * e; b.y = y0 + (endY - y0) * smooth(u, 0.4, 0.9);
+    const e = smooth(u, 0.2, 1); pose.root.z -= go * e; b.x = x0 + (upX - x0) * e; b.z = z0 + (upZ - z0) * e; b.y = y0 + (endY - y0) * smooth(u, 0.4, 0.9);
   }
   /** He brushes his trousers off, or shakes his head and holds it. */
   function shake(u, t) {
@@ -330,7 +336,10 @@ export function createFallBody() {
     } else if (b.phase === LIES) { lie(); if (N[T] >= how.lie || N[HURRY]) { b.phase = RISES; N[T] = 0; rise(0); } }
     else if (b.phase === RISES) {
       const u = Math.min(1, N[T] / how.up); rise(u);
-      if (u >= 1) { b.x = endX; b.z = endZ; b.y = endY; pose.copy(STANDS); pose.root.y -= lowest(pose); N[T] = 0; b.phase = how.after > 0 ? SHAKES : 0; }
+      if (u >= 1) {
+        b.x = upX; b.z = upZ; b.y = endY; pose.copy(STANDS); pose.root.y -= lowest(pose); N[T] = 0; b.phase = how.after > 0 ? SHAKES : 0;
+        if (upX !== endX || upZ !== endZ) { from.copy(pose); b.reelX = endX - upX; b.reelZ = endZ - upZ; how.up = Math.hypot(b.reelX, b.reelZ) / HURRIES; N[WAY] = 0; b.phase = REELS; }
+      }
     } else if (b.phase === SHAKES) { const u = Math.min(1, N[T] / how.after); shake(u, N[T]); pose.root.y -= lowest(pose); if (u >= 1) b.phase = 0; }
     else if (b.phase === REELS) { const u = Math.min(1, N[T] / how.up); reeling(u, dt, world); if (N[T] < IN) blendPose(pose, from, pose, smooth(N[T], 0, IN)); if (u >= 1) b.phase = 0; }
     b.out = b.phase ? 0 : OUT; return b.phase > 0;

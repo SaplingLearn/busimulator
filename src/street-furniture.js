@@ -27,6 +27,7 @@
 // no lettering, logos or marks on anything: plates, blades, screens and box fronts are blank.
 
 import { meltBeforeLens } from './lens-way.js';
+import { GONE_GLSL, createLightThings, gone, goneDepth } from './light-things.js';
 import * as THREE from 'three';
 import { baked, breathe } from './baked.js';
 import { ChunkedBatch } from './chunks.js';
@@ -266,10 +267,9 @@ export async function createStreetFurniture(ctx, extra = {}) {
   }
   const parts = [];
   for (const c of cells.values()) {
-    await breathe();
-    if (c.nearN) parts.push({ geometry: geometryOf(c.near, c.nearN), kind: 'street-furniture', far: SF.nearFar });
-    if (c.farN) parts.push({ geometry: geometryOf(c.far, c.farN), kind: 'street-furniture-far', near: SF.nearFar, far: SF.far });
-    if (c.shadeN) parts.push({ geometry: geometryOf(c.shade, c.shadeN), kind: 'street-furniture-shade', far: SF.shade, onlyShadow: true });
+    if (c.nearN) parts.push({ geometry: () => geometryOf(c.near, c.nearN), kind: 'street-furniture', far: SF.nearFar });
+    if (c.farN) parts.push({ geometry: () => geometryOf(c.far, c.farN), kind: 'street-furniture-far', near: SF.nearFar, far: SF.far });
+    if (c.shadeN) parts.push({ geometry: () => geometryOf(c.shade, c.shadeN), kind: 'street-furniture-shade', far: SF.shade, onlyShadow: true });
   }
   // Lambert with one addition: vertices marked aGlow (pay station screens) are lit from inside
   // after dark (ctx.clock.night), a soft pale blue; below 0, sign faces give back their own colour
@@ -278,12 +278,13 @@ export async function createStreetFurniture(ctx, extra = {}) {
   const glowC = new THREE.Color(K.payGlow);
   material.onBeforeCompile = (sh) => {
     meltBeforeLens(sh);
-    sh.uniforms.uNight = uNight; sh.uniforms.uSwap = uSwap; sh.uniforms.uSwapped = uSwapped;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow;\nattribute float aSwap;\nuniform sampler2D uSwap;\nuniform int uSwapped;\nvarying float vGlow;')
+    sh.uniforms.uNight = uNight; sh.uniforms.uSwap = uSwap; sh.uniforms.uSwapped = uSwapped; Object.assign(sh.uniforms, gone);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow;\nattribute float aSwap;\nuniform sampler2D uSwap;\nuniform int uSwapped;\nvarying float vGlow;\n' + GONE_GLSL)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vGlow = aGlow;
 if (aSwap < -1.5) transformed = vec3(0.0); // for the shadow map only
 if (aSwap >= 0.0) { // its close-up is drawn: this shape folds up to nothing
+  transformed = goneBy(transformed); // (or it lies somewhere else: src/light-things.js)
   int code = int(aSwap + 0.5);
   if (((uSwapped >> (code >> 16)) & 1) == 1 && texelFetch(uSwap, ivec2(code & 255, (code >> 8) & 255), 0).r > 0.5) transformed = vec3(0.0);
 }`);
@@ -297,6 +298,7 @@ totalEmissiveRadiance += max(0.0, vGlow) * uNight * vec3(${glowC.r.toFixed(4)}, 
   batch.castShadow = true;           // one draw call more; a thing without a shadow floats
   batch.userData.shadowSeen = true;
   batch.receiveShadow = true;
+  batch.customDepthMaterial = goneDepth();
   const group = new THREE.Group();
   group.name = 'street-furniture';
   group.add(batch);
@@ -311,6 +313,7 @@ totalEmissiveRadiance += max(0.0, vGlow) * uNight * vec3(${glowC.r.toFixed(4)}, 
 
   // ---- collision: a closed ring of thin walls round each solid item -------------------------
   const nWalls = ctx.collision?.addWalls ? ctx.collision.addWalls(streetFurnitureWalls(items), 'street-furniture') : 0;
+  const light = ctx.light = ctx.collision?.solids ? createLightThings(ctx, { items, material, solidOf: (it) => { const own = FURNITURE_TYPES[it.t]?.solid; return typeof own === 'function' ? own(it) : own; }, shapeOf: (it) => pick(it)[0] }) : null; // what gives way to a car
 
   const counts = {};
   for (const it of items) counts[it.t] = (counts[it.t] ?? 0) + 1;
@@ -320,7 +323,7 @@ totalEmissiveRadiance += max(0.0, vGlow) * uNight * vec3(${glowC.r.toFixed(4)}, 
 
   function update(dt, c = ctx) {
     // nothing moves: culling.js picks the squares; count what it drew (for F3)
-    uNight.value = c.clock?.night ?? 0;
+    uNight.value = c.clock?.night ?? 0; light?.update(dt);
     followTier();
     drawn = 0; tris = 0;
     for (let i = 0; i < ch.count; i++) if (ch.main[i] && !ch.onlyShadow[i]) { drawn++; tris += ch.tris[i]; }

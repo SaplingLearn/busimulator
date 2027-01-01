@@ -418,8 +418,8 @@ if ('posts'.includes(SITE_FILTER.toLowerCase())) {
 // ---- 10. the season (src/season-choice.js) ---------------------------------------------------------
 // By the lawns above the river at 14:00: in summer everything is as without a season; in winter nobody comes to sit on the grass, and fewer sit on benches.
 if ('season'.includes(SITE_FILTER.toLowerCase())) {
-  const lawn = places.hotspots.find((h) => h.kind === 'lawn'), run = (options, at = lawn) => {
-    const sim = createPeopleSim({ net, signals, collision, layout, places, seed: SEED, options }); let grass = 0, seats = 0, sum = 0; sim.reset(T0, 14, at.x, at.z);
+  const lawn = places.hotspots.find((h) => h.kind === 'lawn'), run = (options, at = lawn, seed = SEED) => {
+    const sim = createPeopleSim({ net, signals, collision, layout, places, seed, options }); let grass = 0, seats = 0, sum = 0; sim.reset(T0, 14, at.x, at.z);
     for (let k = 0; k < 40 * HZ; k++) sim.step(DT, T0 + (k + 1) * DT, 14 + (k + 1) * DT / 3600, at.x, at.z, null);
     for (let i = 0; i < sim.N; i++) if (sim.state[i]) { const s = sim.spotOf[i], kind = s >= 0 ? places.spots.kind[s] : -1; if (kind === SPOT.grass) grass++; else if (kind === SPOT.bench || kind === SPOT.sit || kind === SPOT.table) seats++; sum += sim.x[i] + sim.z[i]; }
     return { grass, seats, sum, alive: sim.alive };
@@ -427,7 +427,8 @@ if ('season'.includes(SITE_FILTER.toLowerCase())) {
   const usual = run({}), summer = run(TIMES_OF_YEAR.summer), winter = run(TIMES_OF_YEAR.winter), say = (r) => `${r.grass} on the grass, ${r.seats} on seats, ${r.alive} in all`;
   check(JSON.stringify(usual) === JSON.stringify(summer), 'summer is what there was without a season', say(usual));
   check(usual.grass > 5 && winter.grass === 0 && winter.alive > usual.alive * 0.6, 'in winter nobody sits on the lawns', say(winter));
-  const warm = run({}, SITES[0]), cold = run(TIMES_OF_YEAR.winter, SITES[0]); check(warm.seats > 5 && cold.seats < warm.seats * 0.7, 'and fewer on the benches of the square', `${warm.seats}, ${cold.seats}`);
+  const seats = (options) => [0, 100, 200, 300].reduce((n, k) => n + run(options, SITES[0], SEED + k).seats, 0); // (four crowds: in one there are some seven)
+  const warm = seats({}), cold = seats(TIMES_OF_YEAR.winter); check(warm > 20 && cold < warm * 0.7, 'and fewer on the benches of the square', `${warm}, ${cold}`);
 }
 
 console.log('\nsummary');

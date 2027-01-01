@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { CLOUD_GLSL, cloudUniforms, createClouds } from './clouds.js';
 import { lookUniforms } from './look.js';
+import { TOWN_GLSL } from './town-glow.js';
 
 const LATITUDE = 42.35 * Math.PI / 180;
 const POLE = new THREE.Vector3(0, Math.sin(LATITUDE), -Math.cos(LATITUDE)); // north is -z
@@ -38,6 +39,7 @@ uniform float glowLow;   // 0 sun up .. 1 sun well below: the glow sinks into a 
 uniform float sunVis;
 uniform float moonVis;
 uniform float starI;
+uniform float night;
 uniform mat3 starRot;
 uniform sampler2D lookMarks;
 uniform vec4 lookState;
@@ -73,6 +75,7 @@ vec3 bowBand(float t) {
 }
 
 ${CLOUD_GLSL}
+${TOWN_GLSL}
 void main() {
   vec3 d = normalize(vDir);
   float h = d.y;
@@ -94,6 +97,7 @@ void main() {
   col = mix(col, glowColor, clamp(glow, 0.0, 0.92));
   float anti = twilight * pow(1.0 - az, 2.0) * exp(-abs(h - 0.06) * 9.0) * 0.2;
   col = mix(col, antiColor, clamp(anti, 0.0, 1.0));
+  col += townGlow(d, night);
 
   // ---- sun ------------------------------------------------------------------------------------
   float cs = dot(d, sunDir);
@@ -186,7 +190,7 @@ export function createSky() {
     zenith: { value: C() }, horizon: { value: C() }, below: { value: C() },
     glowColor: { value: C() }, antiColor: { value: C() }, sunColor: { value: C() },
     sunDir: { value: V() }, moonDir: { value: V() }, moonRight: { value: V() }, moonUp: { value: V() },
-    twilight: { value: 0 }, glowLow: { value: 0 }, sunVis: { value: 1 }, moonVis: { value: 0 }, starI: { value: 0 }, uBow: { value: 0 },
+    twilight: { value: 0 }, glowLow: { value: 0 }, sunVis: { value: 1 }, moonVis: { value: 0 }, starI: { value: 0 }, night: { value: 0 }, uBow: { value: 0 },
     starRot: { value: new THREE.Matrix3() },
     lookMarks: lookUniforms.lookMarks, lookState: lookUniforms.lookState, ...cloudUniforms,
     drift: { value: new THREE.Vector2() }, // the wind: clouds come from the west

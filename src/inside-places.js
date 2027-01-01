@@ -15,8 +15,10 @@
 // or lets the player by (`soft`: a few seats in narrow rows, and staff who stand before a door behind their counter).
 
 import { RADIUS } from './interiors-world.js';
+import { CLASSES } from './class-times.js';
 import { GYM } from './inside-gym.js';
 import { ARENA, DOORS, gameDay, gameOn } from './arena/schedule.js';
+import { feast } from './year.js';
 
 /** What sort of room it is, by the use the generator wrote. A room that is not here is known by its furniture (`sells`), or stays
  *  empty: bedrooms, flats, washrooms, stores. */
@@ -96,14 +98,16 @@ const DAY = {
   wash: [[7, 0], [9, 0.2], [15, 0.3], [20, 0.5], [22.5, 0.2], [23.5, 0]],
   suite: [[17.4, 0], [18.9, 0.55], [22, 0.6], [22.7, 0]],
   study: [[8, 0], [9, 0.04], [17, 0.06], [21, 0.08], [23, 0.02], [23.5, 0]], // a classroom between classes
+  exams: [[7.5, 0], [8.5, 0.15], [11, 0.4], [15, 0.55], [18, 0.5], [20.5, 0.75], [24, 0.7], [27, 0.5], [29.5, 0.15], [31.5, 0]], // a library before the exams: on till 7:30 of the next morning
 };
 const WEEKEND = { cafe: 0.85, shop: 1.1, lobby: 0.5, library: 0.6, commons: 0.8, meeting: 0.1, office: 0.04, project: 0.5, workshop: 0.4, church: 1, gym: 0.8, theatre: 1, rest: 1, wash: 1.2, suite: 1, study: 0.6 };
 /** The most people in one room, about: what a place without end (a hall of 200 seats) is filled to. */
 const MOST = { cafe: 22, shop: 9, lobby: 14, library: 18, commons: 18, class: 26, meeting: 7, office: 4, project: 20, workshop: 9, church: 12, gym: 8, theatre: 40, rest: 18, wash: 4, suite: 14 };
 export const ROOM_MOST = 40;
-const CLASSES = [[8, 9.25], [9.5, 10.75], [11, 12.25], [12.5, 13.75], [14, 15.25], [15.5, 16.75], [17, 18.25], [18.5, 20.75]];
 /** A staff's hours. */
 const OPEN = { cafe: [6.8, 22.6], shop: [9.3, 20.1], lobby: [7, 23], library: [8, 23.5], office: [8.5, 17.5] };
+/** The nights before the exams (feast() of src/year.js) every library and reading room fills up and stays so; in this building the halls round it too, and the desk is manned till morning. */
+const LIBRARY = 'way/130209089', MORNING = 7.5;
 export const STAY = 1.4; // h: how long somebody stays at a place
 
 const stir = (h, n) => { h = Math.imul(h ^ (n | 0), 16777619); h ^= h >>> 13; h = Math.imul(h, 1540483477); return h ^ h >>> 15; };
@@ -126,11 +130,14 @@ export function classAt(seed, room, day, hour) {
 
 /** Is somebody at this place at that day and hour? */
 export function filled(p, day, hour) {
-  const d = day % 7, end = d === 0 || d === 6, R = p.of;
+  const R = p.of, late = R.nights && hour < MORNING && feast('exams', day - 1); // the small hours belong to the evening before: nobody gets up at midnight
+  if (late) { day += 6; hour += 24; }
+  const d = day % 7, end = d === 0 || d === 6, exams = late || R.nights && feast('exams', day);
   if (R.game && !(p.role === 'staff' ? gameDay(day) && hour >= DOORS - 0.5 && gameOn(day, Math.max(hour, DOORS)) : gameOn(day, hour))) return false; // the arena's stands sell on game nights only
   if (p.role === 'staff') {
     if (R.game) return true;
     const [a, z] = OPEN[R.kind] ?? OPEN.office;
+    if (exams && hour >= a) return p.rank === 0 || share(R.kind === 'lobby' ? 'lobby' : 'exams', hour) > 0.4;
     return hour >= a && hour < z && !(end && (R.kind === 'office' || R.kind === 'library' && hour < 11)) && (p.rank === 0 || share(R.kind, hour) > 0.4);
   }
   if (p.role === 'teacher') return classAt(R.seed, R.room, day, hour) >= 0;
@@ -139,7 +146,7 @@ export function filled(p, day, hour) {
     const k = classAt(R.seed, R.room, day, hour);
     if (k >= 0) { slot = 100 + k; s = 0.45 + 0.4 * hash(R.seed, R.room, d, k, 6); } else { slot = Math.floor((hour + p.off) / STAY); s = share('study', hour) * (end ? WEEKEND.study : 1); }
   } else {
-    slot = Math.floor((hour + p.off) / STAY); s = share(R.kind, hour) * (end ? WEEKEND[R.kind] : 1);
+    slot = Math.floor((hour + p.off) / STAY); s = exams && R.kind !== 'lobby' ? share('exams', hour) : share(R.kind, hour) * (end ? WEEKEND[R.kind] : 1);
     if (R.kind === 'church' && d === 0 && hour > 10 && hour < 12) s = 0.5;
     if (R.kind === 'theatre' && hour > 18.6 && d !== 4 && d !== 5 && d !== 6) s = 0; // plays: Thursday to Saturday
   }
@@ -249,6 +256,8 @@ const BY_HAND = {
   'way/277434241': [
     ['lobby', 'staff', 12.86, 23.55, 90, 'work', { rank: 0, talk: 'barista' }], ['lobby', 'staff', 13.35, 25.7, 90, 'work', { rank: 1 }],
     ['lobby', 'line', 11.12, 23.4, 270, 'stand', { rank: 0 }], ['lobby', 'line', 11.1, 22.55, 180, 'phone', { rank: 1 }], ['lobby', 'line', 11.35, 21.7, 180, 'stand', { rank: 2 }], ['lobby', 'line', 11.75, 20.95, 150, 'phone', { rank: 3 }],
+    // floor 17: who looks out over the river, over the avenue, two who talk with their backs to it
+    ['lounge', 'guest', 32.55, 42.15, 0, 'phone', { like: 1.9, talk: 'view' }], ['south lounge', 'guest', 37.2, 8.55, 180, 'stand', { like: 1.9, talk: 'view' }], ['great hall', 'guest', 19.0, 41.7, 270, 'talk', { like: 1.8 }], ['great hall', 'guest', 19.8, 41.7, 90, 'stand', { like: 1.8 }],
   ],
   'relation/20512578': [ // the dining hall: behind the counters that are built in, and who stands in line before them
     ['servery 1', 'staff', 52.3, 19.55, 180, 'work', { rank: 0 }], ['servery 1', 'staff', 54.4, 20.3, 0, 'work', { rank: 1 }], ['servery 1', 'staff', 48.5, 19.55, 180, 'work', { rank: 0 }], ['servery 1', 'staff', 34.0, 19.57, 0, 'work', { rank: 0 }], ['servery 1', 'staff', 32.5, 19.55, 180, 'work', { rank: 1 }],
@@ -292,7 +301,7 @@ export function* places(b, world, kit) {
   for (const r of b.rooms) {
     const kind = kindOf(b, r);
     if (!kind) continue;
-    const of = { kind, room: r.i, seed, guests: 0, box: r.box, game: b.ref === ARENA && (kind === 'cafe' || kind === 'shop' || kind === 'suite') }, mine = [], list = byRoom[r.i];
+    const of = { kind, room: r.i, seed, guests: 0, box: r.box, game: b.ref === ARENA && (kind === 'cafe' || kind === 'shop' || kind === 'suite'), nights: kind === 'library' || b.ref === LIBRARY && (kind === 'commons' || kind === 'lobby') }, mine = [], list = byRoom[r.i];
     const name = (i) => b.parts[P.part[i]];
     const local = (i, x, z) => { const c = Math.cos(P.turn[i]), s = Math.sin(P.turn[i]), dx = x - P.x[i], dz = z - P.z[i]; return [dx * c - dz * s, dx * s + dz * c]; };
     const put = (i, x, z) => { const c = Math.cos(P.turn[i]), s = Math.sin(P.turn[i]); return [P.x[i] + x * c + z * s, P.z[i] - x * s + z * c]; };

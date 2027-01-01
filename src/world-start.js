@@ -24,6 +24,7 @@ import { createDriving } from './driving.js';
 import { createTireMarks } from './tire-marks.js';
 import { createTireSmoke } from './tire-smoke.js';
 import { createTramRide } from './tram-ride.js';
+import { createRowBoat } from './row-boat.js';
 import { createErrands } from './errands/index.js';
 import { createEncounters } from './encounters/index.js';
 import { createMarkings } from './markings.js';
@@ -34,6 +35,8 @@ import { startNursery } from './trees/nursery.js';
 import { createDrift } from './drift.js';
 import { createShower } from './shower.js';
 import { loadOpenSky } from './open-sky.js';
+import { bareFaces, loadCameraFaces } from './camera-faces.js';
+import { shedRoof } from './warren-works.js';
 import { seasonNow } from './trees/season.js';
 import { createStreetFurniture } from './street-furniture.js';
 import { createParkedBikes } from './parked-bikes.js';
@@ -82,6 +85,7 @@ export async function startFirst(ctx, load, mark = () => {}) {
 export async function* startRest(ctx) {
   const { scene, start, ground, buildings, dayNight, culling, params } = ctx;
   const outside = ctx.renderer.render && params.get('beyond') !== '0' ? loadBeyond() : null; // comes while the rest is made
+  const walls = ctx.player?.cameraWay ? loadCameraFaces() : null; // what of the houses stops the camera besides their outlines
   const { data, river, roadnet, transit, surface } = await start.street();
   const nursery = ctx.renderer.render ? startNursery(ground.treePlan.trees, seasonNow(params)) : null; // the trees grow meanwhile
   const roofs = ctx.renderer.render ? loadOpenSky() : null; // what keeps the rain off
@@ -98,8 +102,10 @@ export async function* startRest(ctx) {
   // until people.js knows the platforms and steps too
   ctx.player?.setGround?.((x, z, from) => { const low = surface.surfaceY(x, z); return ctx.decks ? ctx.decks.groundY(x, z, from, low) : low; });
   riverBridges.attach(ctx);
+  { const F = await walls; if (F) ctx.player.cameraWay.faces.push(F, bareFaces(shedRoof())); }
   await breathe();
   add(transit.group);
+  culling.manage(riverBridges.batch, riverBridges.nets);
   yield ['riverBridges', riverBridges];
   ctx.props = await start.props();
   add(ctx.props.group);
@@ -129,6 +135,7 @@ export async function* startRest(ctx) {
   yield ['people', people];
   ctx.ride = createTramRide(ctx, { people });
   yield ['ride', ctx.ride]; // the player and others in the trolleys
+  yield ['boat', ctx.boat = createRowBoat(ctx, { water: riverBridges.plan?.water })]; // the player on the river
   const errands = createErrands(ctx, { people }), encounters = createEncounters(ctx, { people, errands }), happenings = createHappenings(ctx, { people, events: [...eventsOf(seasonNow(params)), ...errands.events, ...encounters.events] });
   errands.setVoice(happenings.say); encounters.attach(happenings);
   yield ['happenings', happenings]; // club tables and whatever else goes on

@@ -17,6 +17,6 @@ Drawn by `tools/interiors/auditorium.py`. READ: said by a public source; ESTIMAT
 | Foyer along the avenue with three pairs of doors and a stair in each corner | ESTIMATE, from the outside's doors and windows |
 | The gallery's floor at 4.55 m, between the two lower rows of windows | ESTIMATE |
 | Ceiling at 11.0 m, the dome inside 5.3 m in radius up to 15.3 m, its middle under the one on the roof | ESTIMATE, from the roof |
-| Floor falls 4 cm a row, 0.56 m in all; platform with a bowed front, 0.9 m over the lowest floor | ESTIMATE |
+| Floor falls 4 cm a row, 0.60 m in all; platform with a bowed front, 0.9 m over the lowest floor | ESTIMATE |
 | Cream walls, oak, gold lines, dark red seats, checkered stone in the foyer | ESTIMATE. No sign of the house's first use is drawn: none was seen in a source |
 | The two doors beside the platform are closed | |

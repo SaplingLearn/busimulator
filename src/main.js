@@ -26,6 +26,8 @@ import { TREE_DETAIL } from './trees/forest.js';
 import { askTreePictures } from './trees/pictures.js';
 import { createLoading } from './loading.js';
 import { createCloseLater } from './close-later.js';
+import { createStow } from './stow.js';
+import { chosen, lastTime, least, memory, roomOf, startLow, watch } from './memory.js';
 import { createMenu } from './menu.js';
 import { createHere } from './here.js';
 import { createSoundSettings } from './sound-settings.js';
@@ -34,7 +36,9 @@ import { createPassport } from './passport.js';
 import { createPassportBook } from './passport-book.js';
 import { createOverview } from './overview.js';
 import { createPhotoMode } from './photo-mode.js';
+import { createWalks } from './walks/index.js';
 import { createTouch } from './touch.js';
+import { createGamepad } from './gamepad.js';
 import { createFirstSteps } from './first-steps.js';
 import { createGestures, GESTURES } from './gestures.js';
 import { createGestureRow } from './gesture-row.js';
@@ -49,6 +53,7 @@ import { createRecords } from './passport-records.js';
 import { createTrailRibbon } from './trail.js';
 import { giftsOf } from './passport-gifts.js';
 import { createWardrobe } from './wardrobe.js';
+import { entry } from './together/where.js';
 import { createPace } from './pace.js';
 import { createSteady } from './steady.js';
 import { standInForMultiDraw } from './multi-draw.js';
@@ -125,10 +130,11 @@ mark('script');
 const canvas = document.getElementById('view');
 const statsEl = document.getElementById('stats');
 const params = new URLSearchParams(location.search);
+if (params.has('film')) for (const [k, v] of [['seed', '1'], ['steady', '0'], ['fps', '0'], ['quality', matchMedia('(pointer: coarse)').matches ? 'medium' : 'ultra']]) if (!params.has(k)) params.set(k, v); // clips are drawn picture by picture (src/film.js): always the same, and nothing left out to save time
 const EVENTS = eventsOf(seasonNow(params)); // what is closed in this season never opens
 // The screen that is up until everything is there (src/loading.js). First of all: it counts what is fetched, and its
 // listener for keys comes before everybody else's. A picture, a measurement or a debug view needs no click.
-const unasked = ['view', 't', 'bench', 'debug'].some((k) => params.has(k));
+const unasked = ['view', 't', 'bench', 'debug', 'film'].some((k) => params.has(k));
 const menu = unasked ? null : createMenu(params);
 const soundSettings = unasked ? null : createSoundSettings();
 const menuMusic = soundSettings && import('./menu-music.js').then(({ createMenuMusic }) => createMenuMusic({ settings: soundSettings })).catch(() => null); // from the menu on
@@ -159,10 +165,16 @@ function gpuName() {
   } catch { return ''; }
 }
 const urlQuality = QUALITY[params.get('quality')] ? params.get('quality') : null;
+// how much memory this may take (src/memory.js): less on a phone, and less again where the browser has ended the page before. ?memory=full, short, least: try one anywhere
+const device = { system: navigator.userAgent ?? '', touches: navigator.maxTouchPoints ?? 0, memory: navigator.deviceMemory, died: 0 }, small = !unasked && roomOf(device) !== 'full', before = small ? lastTime(store) : null;
+if (small) device.died = before.died;
+memory.room = ['full', 'short', 'least'].includes(params.get('memory')) ? params.get('memory') : small ? roomOf(device) : 'full';
+const frugal = small && startLow(device);
+if (small) { watch(store); if (before.again) window.__trouble?.show('Your browser closed the game last time, most likely because memory ran out. It starts lighter now. Closing other tabs and apps helps too.', true); }
 const gpu = gpuName(), begin = startQuality({
-  saved: QUALITY[store.get()] ? store.get() : null, savedChip: store.get(QUALITY_CHIP_KEY),
+  saved: QUALITY[store.get()] && !frugal ? store.get() : null, savedChip: store.get(QUALITY_CHIP_KEY),
   gpu, fine: globalThis.matchMedia?.('(pointer: fine)').matches ?? true, mobile: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent ?? ''),
-  cores: navigator.hardwareConcurrency ?? 4, memory: navigator.deviceMemory ?? 8, lowered: store.get(QUALITY_LOWERED_KEY),
+  cores: navigator.hardwareConcurrency ?? 4, memory: navigator.deviceMemory ?? 8, lowered: frugal ? 'low' : store.get(QUALITY_LOWERED_KEY),
 });
 const quality = {
   name: urlQuality ?? begin.name,
@@ -274,7 +286,7 @@ function growSurfaces() { // the surfaces of the street, made by the graphics ca
   needRelief();
 }
 growSurfaces();
-let gone = false; // the arrays of the fixed world (src/let-go.js)
+let gone = false; // the arrays of the fixed world (src/let-go.js, src/stow.js)
 canvas.addEventListener('webglcontextrestored', () => { if (gone) { if (!comeBack(ctx.player)) document.getElementById('lost').dataset.stay = ''; return; } relief = null; growSurfaces(); dayNight.clouds.again(); systems.forest?.again(); }); // what is drawn only once was on the card alone, and is gone with it
 ctx.treePictures = askTreePictures(renderer, TREE_DETAIL[quality.name].picture); // before the many: src/trees/pictures.js
 const cooledDown = warmUp(renderer, camera, scene, target);
@@ -290,6 +302,7 @@ if (params.get('view')) document.getElementById('hint')?.remove(); // fixed came
 for (const lod of [0, 1]) { personGeometry(lod); await screen.breath(); } // (kept: the player's body is made of them)
 const player = ctx.player = createPlayer({ scene, camera, domElement: canvas, collision });
 createCheat({ player });
+player.cameraWay.bodies = ctx.obstacles;
 player.setBodies((x, z, r) => ctx.obstacles.blocked(x, z, r, KIND.player, player.position.y) >= 0); // (no parked bike is rolled out into a car)
 player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
 /** What the menu's "Progress" opens; returns what is open: { isOpen }. */
@@ -307,6 +320,7 @@ const trail = createTrailRibbon(ctx, wardrobe); scene.add(trail.object);
 mark('player');
 dayNight.adopt(ground.group, buildings.group, player.object);
 const culling = await createCulling(ctx);
+const stow = memory.room !== 'full' && !whole ? createStow({ renderer, culling: culling.api, late: () => dayNight.stillAgain() }) : null; // phones: what is only seen close by is on the graphics card only close by
 stage('culling');
 /** What runs every frame. The second part of the start fills it in; until then a system is missing. */
 const systems = { dayNight, culling };
@@ -322,8 +336,10 @@ const photo = ctx.photo = unasked ? null : createPhotoMode({ ctx, systems, passp
 const menuScreen = document.getElementById('loading');
 // played with fingers: a stick, a view to drag, buttons for what the hints offer
 const touch = unasked ? null : createTouch({ player, canvas, shut: () => !playing || !menuScreen.hidden || overview.isOpen || book.isOpen || photo.isOpen });
+if (!unasked) overview.addWalks(systems.walks = createWalks({ ctx, systems, overview, shut: () => !playing || !menuScreen.hidden || overview.isOpen || overview.flight > 0 || book.isOpen || photo.isOpen })); // walks with a name, chosen in the view from above
 const steps = unasked ? null : createFirstSteps({ ctx, systems, today, touch, shut: () => !menuScreen.hidden || overview.isOpen || book.isOpen || photo.isOpen }); // one line at a time for who is new
 if (!unasked) systems.gestures = createGestures(ctx, { systems, ready: () => playing && menuScreen.hidden && !overview.isOpen && !book.isOpen && !photo.isOpen, up: () => book.isOpen, row: createGestureRow({ list: GESTURES, side: touch.side, fingers: () => touch.on }) }); // keys 1 to 6 and G: wave, clap, cheer, point, phone, sit
+const pad = unasked ? null : createGamepad({ player, touch, above: overview, gestures: () => systems.gestures, where: () => (!playing || !menuScreen.hidden || book.isOpen ? 'page' : overview.isOpen ? 'map' : photo.isOpen ? 'photo' : '') }); // nothing is asked before one is there
 
 /**
  * What a late system puts into the scene waits outside it until the system is whole; its shaders are asked for (the
@@ -348,8 +364,13 @@ async function join(name, system = null) {
   }
   if (system) { systems[name] = system; applyQuality(); } // before its first update: it starts with the preset's numbers
   stage(name);
+  if (stow && name === 'beyond') surveyed = await systems.riverBridges?.survey?.(ctx, () => screen.breath()); // (at once: the houses need not be kept for it then)
+  if (stow) { await stow.ready; if (stow.take(scene, surveyed ? undefined : readLater)) gone = true; await stow.calm(); } // (a graphics context that is lost from now on: the page starts anew)
   await screen.breath();
 }
+let surveyed = false;
+/** What the far bank's survey reads once more (src/streets/skyline.js). */
+const readLater = (b) => b === ctx.beyond?.town || b.name === 'citylights-windows' || (buildings.group.children.includes(b) && !buildings.detail.includes(b));
 
 let inside = null; // the promise of the nearest one
 /** The insides of the buildings (docs/plan-interiors.md). Once. */
@@ -359,6 +380,8 @@ function startInteriors() {
   systems.encounters?.meet(systems.interiors);
   if (!whole) inside = systems.interiors.prepare(60);
 }
+/** A phone holds the most just before the world is let go: there its rooms and their worker come after that. */
+const roomsLater = memory.room !== 'full' && !whole && !params.has('inside');
 /** The second part of the start: see above. */
 async function theRest() {
   const rooms = loadRooms(); // the furniture behind the windows
@@ -367,7 +390,7 @@ async function theRest() {
   stage('later-files');
   for await (const [name, system] of startRest(ctx)) {
     await join(name, system);
-    if (name === 'encounters' && !params.has('inside')) startInteriors(); // the nearest inside is made in its worker beside the rest
+    if (name === 'encounters' && !params.has('inside') && !roomsLater) startInteriors(); // the nearest inside is made in its worker beside the rest
     if (name === 'streets') fine?.ask(); // all that is needed has come, or is on its way
   }
   await join('street-solids');
@@ -436,7 +459,7 @@ async function settle() {
   const wide = 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), turns = screen.asked() ? Math.min(SETTLE.turns, Math.max(3, Math.ceil((2 * Math.PI) / (wide * 0.95)))) : SETTLE.turns;
   for (let i = 1; i < turns; i++) { turn = (i * 2 * Math.PI) / turns; await picture(); }
   turn = 0; mark('looked-round');
-  const end = performance.now() + SETTLE.most * 1000, coming = () => (buildings.close?.numbers.waiting ?? 0) + (systems.streets?.tier?.numbers.waiting ?? 0) > 0;
+  const end = performance.now() + SETTLE.most * 1000, coming = () => (buildings.close?.numbers.waiting ?? 0) + (systems.streets?.tier?.numbers.waiting ?? 0) + (stow?.waiting ?? 0) > 0;
   for (let still = 0; still < (screen.asked() ? 1 : SETTLE.still);) { await picture(); still = ctx.life?.empty || (coming() && performance.now() < end) ? 0 : still + 1; }
   tiers.forEach((t, i) => { [t.tune.budgetMs, t.tune.budgetQuads] = usual[i]; });
   ctx.settling = false;
@@ -495,7 +518,7 @@ function applyQuality() {
 function setQuality(name, explicit) {
   if (!QUALITY[name]) return;
   quality.name = name;
-  if (explicit) { quality.source = 'chosen'; store.set(name); store.set(chipOf(gpu), QUALITY_CHIP_KEY); }
+  if (explicit) { quality.source = 'chosen'; if (small) chosen(store); store.set(name); store.set(chipOf(gpu), QUALITY_CHIP_KEY); }
   quality.slow = 0; quality.settle = AUTO_SETTLE;
   steady?.reset(); if (steady) steady.changed = false;
   if (playing && !unasked && firstDraw) { remake(name, explicit); return; }
@@ -620,14 +643,16 @@ function tick(now) {
 
   ctx.clock.update(dt);
   systems.ride?.carry(dt); // the trolley he is in is where it is now, and he with it
+  systems.boat?.update(dt); // and so is the boat he rows
   touch?.update(dt);
+  pad?.update(dt);
   systems.gestures?.update(dt); // (before the player: a step ends them)
   player.update(dt);
   if (playing && ctx.falls) { ctx.falls.rooms ??= systems.interiors; ctx.falls.update(dt); } // whom he has run into
   // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
   const inside = systems.interiors?.inside;
-  if (inside || player.car || systems.ride?.on) pushTmp.hit = -1; else ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player, player.position.y);
-  if (playing && pushTmp.hit >= 0) player.displace(pushTmp.x - player.position.x, pushTmp.z - player.position.z, dt, Math.hypot(ctx.obstacles.vx[pushTmp.hit], ctx.obstacles.vz[pushTmp.hit]));
+  if (inside || player.car || systems.ride?.on || systems.boat?.on) pushTmp.hit = -1; else ctx.obstacles.sweep(player.cameFrom.x, player.cameFrom.z, player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player, player.position.y, player.flying);
+  if (playing && pushTmp.hit >= 0) player.displace(pushTmp.x - player.position.x, pushTmp.z - player.position.z, dt, Math.hypot(ctx.obstacles.vx[pushTmp.hit], ctx.obstacles.vz[pushTmp.hit]), ctx.obstacles.kind[pushTmp.hit] >= KIND.car);
   flying = bench?.camera(now) ?? false;
   if (turn) camera.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP, turn); // settle()
   if (view) applyFixedView();
@@ -636,6 +661,7 @@ function tick(now) {
   ctx.driving?.frame(dt);
   if (playing) steps?.update(dt);
   overview?.update(dt); // lifts the camera out of the player's back
+  systems.walks?.update(dt); // the walk that is under way: four looks a second, else nothing
   photo?.update(dt); // the same for pictures: lens, zoom, and the size of a shot (before the insides: they copy the lens)
   systems.interiors?.update(dt); // doors, and the camera's part of the picture when it is indoors
   book?.update(dt, camera); // (its view: he stands beside the words, and turns round where clothes are tried on; after the insides, which make the lens whole again)
@@ -656,6 +682,7 @@ function tick(now) {
   systems.errands?.update(dt, ctx); // who goes along with the player, what he carries; drawn by the next line
   systems.encounters?.update(dt, ctx);
   systems.happenings?.update(dt, ctx); // before the people: its own are drawn with them
+  systems.together?.update(dt, now); // and so are friends who walk along
   systems.people?.setGlass?.(systems.interiors?.mode === 'inside' || !!systems.ride?.on); // from a room the street's people are seen through panes
   systems.people?.update(dt, ctx);
   overview?.light(); dayNight.update(dt, ctx); overview?.air(scene.fog);
@@ -666,7 +693,7 @@ function tick(now) {
   systems.roofSign?.update(dt, ctx);
   ctx.transit?.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
   systems.riverBridges?.update(dt, ctx);
-  seeRoofs(); culling.update(dt, ctx);
+  seeRoofs(); culling.indoors = systems.interiors?.mode === 'inside'; culling.update(dt, ctx); stow?.update(camera, loading ? Infinity : undefined);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   systems.streets?.update(dt, camera); // and so does the street's
   systems.forest?.update(ctx.clock.seconds, ctx.clock.night, frame.triangles); keepBudget();
@@ -701,7 +728,7 @@ function tick(now) {
     renderer.render(blitScene, blitCamera);
   }
   bench?.afterDraw();
-  if (shot) photo.drawn(canvas); // in this very task: afterwards the drawing buffer may be empty
+  if (shot && photo) photo.drawn(canvas); // in this very task: afterwards the drawing buffer may be empty
 
   if (!statsEl.hidden) {
     const p = player.position;
@@ -735,7 +762,7 @@ function autoStep() {
 
 // For debugging and automated screenshots. `loading` is true until everything is
 // there and the streets are full, `playing` once the player is in (src/loading.js).
-window.__sim = { get interiors() { return systems.interiors; }, steady, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, passport, book, overview, photo, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
+window.__sim = { get interiors() { return systems.interiors; }, steady, stow, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, passport, book, overview, photo, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
 menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality, setQuality, camera, moved: () => ctx.focus.copy(player.position) }); // what was chosen meanwhile is done before the streets fill
 { // where the player stood when the graphics were taken away
@@ -743,19 +770,21 @@ menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality
   if (back) { const free = collision.forPlayer.findFree(back.x, back.z, player.radius); player.teleport(free.x, free.z, back.yaw); }
   if (Number.isFinite(back?.hours)) { ctx.clock.setHours(back.hours); ctx.focus.copy(player.position); menu?.again(); } // (another season was chosen: src/season-choice.js)
 }
-const fine = unasked ? null : createCloseLater({ buildings, systems, culling: culling.api, camera, setReach: () => setReach(reach) });
+const fine = unasked || least() ? null : createCloseLater({ buildings, systems, culling: culling.api, camera, setReach: () => setReach(reach) });
 await theRest();
-startInteriors();
-menu?.land(createHere({ ctx, systems })); // a link to a spot: the one he came with, and the button that makes one
-await systems.interiors.ready; // ?inside=
+if (!roomsLater) startInteriors();
+const here = menu && createHere({ ctx, systems });
+menu?.land(here); // a link to a spot: the one he came with, and the button that makes one
+await systems.interiors?.ready; // ?inside=
 gone = true;
 { // the far side of the river reads the houses once more when it is first seen (survey() in src/streets/skyline.js): they stay until then
-  const houses = new Set([...buildings.group.children.filter((b) => !buildings.detail.includes(b)), ctx.beyond?.town, ctx.cityLights?.group.getObjectByName('citylights-windows')]);
+  const houses = new Set(surveyed ? [] : [...buildings.group.children.filter((b) => !buildings.detail.includes(b)), ctx.beyond?.town, ctx.cityLights?.group.getObjectByName('citylights-windows')]);
   const spared = await inSteps(letGoSteps(scene, (o) => houses.has(o)));
   setBreath(null);
   ctx.surveyed = () => { for (const o of houses) if (o) letGo(o); };
   console.info(`[let-go] ${(spared / 1e6).toFixed(0)} MB of the world stay on the graphics card alone${keptIndices ? `, ${(keptIndices / 1e6).toFixed(0)} MB of indices here too` : ''}`);
 }
+startInteriors();
 await fine?.inTime();
 const more = whole ? null : holdBack();
 if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); mark('streets-full'); await inside; mark('inside'); await firstDraw(); }
@@ -773,6 +802,9 @@ if (!view && !params.has('t')) for (const t of [buildings.close, systems.streets
 menu?.leave(); menu?.play({ openProgress, openMap: () => { overview.open(); return overview; }, openPhoto: () => { photo.open(); return photo; } }); // his view goes over to the usual one; from now on the menu opens over the running game
 const soundFile = () => import('./sound.js');
 if (soundSettings) soundFile().catch(() => patience(5).then(soundFile)).catch((e) => { missing('sound.js'); throw e; }).then(async ({ createSound }) => { const early = await menuMusic; systems.sound = createSound(ctx, { systems, settings: soundSettings, book, overview, early: early?.over() }); }).catch(() => {}); // comes by itself, or not at all
+const friendFile = () => import('./together/start.js'); // walking with a friend (docs/together.md): only where there is a server for it, and fetched when somebody asks or comes by an invitation
+if (!unasked) entry(params, () => friendFile().catch(() => patience(5).then(friendFile)).catch((e) => { missing('together.js'); throw e; }).then(({ createDoor }) => createDoor({ ctx, systems, here, params, photo, overview })));
 acc = n = 0; quality.slow = 0; quality.settle = AUTO_SETTLE; // slow pictures of the start say nothing about the game
 if (whole) { last = performance.now(); requestAnimationFrame(tick); }
 if (params.has('bench')) startBench();
+if (params.has('film')) import('./film.js').then(({ createFilm }) => { if (quality.source === 'auto') quality.source = 'film'; bench = createFilm({ ctx, systems, buildings, size: (s) => { shot = s; resize(); } }); }); // ?film=<shot>: stands where the bench does and takes the loop picture by picture; the loop itself knows nothing of it

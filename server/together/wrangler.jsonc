@@ -1,0 +1,15 @@
+// The little server that lets friends walk together (docs/together.md). It is a Worker of its own: the game's wrangler.jsonc in the root stays files only, and no push publishes this one.
+// Published by hand, from this folder, and only when the owners have decided to: docs/together.md, "Going live".
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "busimulator-together",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-17",
+  "durable_objects": { "bindings": [{ "name": "CAMPUS", "class_name": "Campus" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Campus"] }], // (the kind the free plan has; nothing is ever written into it)
+  "vars": {
+    "OPEN": "1",                                  // "0" shuts it: everybody is told so, and walks alone
+    "ORIGINS": "https://campus.proto.boston"      // pages that may ask, with commas between them
+  },
+  "observability": { "enabled": false }           // nothing is written down about anybody
+}

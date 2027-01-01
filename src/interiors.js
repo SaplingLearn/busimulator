@@ -57,6 +57,7 @@ const NEAR = 0.04;                // m: the near plane indoors
 const BOOM = 2.7;                 // m: the longest boom indoors
 const BEYOND = 60;                // m: how far away the outdoors is taken to be where it shows through a window or a door
 const LEAF = 0.12;                // m before the drawn front door's leaf: nothing of the outdoors nearer than that is seen from indoors (bars of the front)
+const SIDE = 0.1, OVER = 0.06;    // m: so far beside and over the lens, too, it must be free
 const GAP = 0.1;                  // m between the camera and a wall
 const WALK = 2.1, RUN = 4.2;      // m/s indoors
 const FRONT_AT = 1.5;             // m before the door's leaf: it opens for somebody who walks up to it
@@ -67,6 +68,7 @@ const NO_SHADOW = new Set(['streets', 'transit-signs', 'transit-trains', 'signal
 const NOT_DRAWN = new Set(['drift', 'birds', 'river-nets', 'transit-wires', 'transit-prints', 'people-furniture', 'crowd-shadows', 'beyond-ground', 'beyond-lines']);
 // ... and what goes too, one after the other, while a wide front on a busy street makes too many draw calls of it; comes back when there are few.
 const LADDER = ['transit-station-lamps', 'river-structures', 'transit-signs', 'signal-ped-heads', 'street-lines', 'transit-near'], MOST_CALLS = 57;
+const OVER_ROOFS = 14;            // m: from a room so high one looks over the houses to the ground round the map: 'beyond-ground' is drawn after all (one call)
 const HOLD = 0.9;                 // s a door stays open behind you
 const FACE_OUT = 0.12;            // m: how far the drawn door's hardware stands out from its leaf
 const SLAB = 0.25;               // m of depth, about, into which the inside is squeezed behind an open door
@@ -371,34 +373,53 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     },
     /** How long the boom from the player's chest can be. */
     reach(p, dir, wanted) {
-      const I = here, W = I.world, [x, z] = I.toLocal(p.x, p.z);
-      const dx = dir.x * I.cos - dir.z * I.sin, dz = dir.x * I.sin + dir.z * I.cos;
-      const len = wanted + GAP * 2; // (not cut to BOOM here: src/player.js shortens it gently, or the view leaps forward at the door)
-      let t0 = 0;
-      // so far out the boom is clear of the wall round a front door, which the outdoors' outline has in one piece
-      const clear = (e) => { const k = e ? -(dx * e.port.n[0] + dz * e.port.n[1]) : 0; return k > 0.2 && e.reach < 9 ? (e.reach - W.atEntry(e.port, x, z).d) / k : 0; };
-      if (!W.placeAt(x, p.y, z)) { // the chest is outside: does the boom go in at the door?
-        for (const e of I.fronts) {
-          const o = e.port, k = dx * o.n[0] + dz * o.n[1], { d } = W.atEntry(o, x, z);
-          if (d < 0 || k <= 1e-6 || e.door.open < 0.5) continue;
-          const t = (d + 0.01) / k, s = W.atEntry(o, x + dx * t, z + dz * t).s, y = p.y + dir.y * t;
-          if (Math.abs(s) > o.w / 2 - 0.05 || y > o.y1 || y < o.y0) continue;
-          if (t < len) { t0 = t; break; }
-          if (d < e.reach + len) return wanted; // it ends before the leaf, between the sides of the way in
-        }
-        if (!t0) return outside(p, dir, 0, len, clear(frontAt(I, x, z, feet, 0.4)));
-      }
-      let hit = W.ray(x + dx * t0, p.y + dir.y * t0, z + dz * t0, dx, dir.y, dz, len - t0);
-      for (let k = 0; hit.out && hit.port.link && k < 3; k++) { // on in the next building
-        t0 += hit.t + 1e-3;
-        const J = hit.port.link.twin.in, [qx, qz] = J.toLocal(p.x + dir.x * t0, p.z + dir.z * t0);
-        hit = J.world.ray(qx, p.y + dir.y * t0, qz, dir.x * J.cos - dir.z * J.sin, dir.y, dir.x * J.sin + dir.z * J.cos, len - t0);
-      }
-      if (hit.out && !hit.port.link) return outside(p, dir, t0 + hit.t, len, clear(I.fronts.find((f) => f.port === hit.port)));
-      return Math.max(0, Math.min(len, t0 + hit.t) - GAP * 2);
+      const r = along(p, dir, wanted); if (!inside || r < 0.15) return r;
+      return cornersFree(p, dir, r);
     },
     solidAt() { return false; },
   };
+  let inside = false; // the last line of along() began and ended in the rooms of one building
+  function along(p, dir, wanted) {
+    inside = false; const I = here, W = I.world, [x, z] = I.toLocal(p.x, p.z);
+    const dx = dir.x * I.cos - dir.z * I.sin, dz = dir.x * I.sin + dir.z * I.cos;
+    const len = wanted + GAP * 2; // (not cut to BOOM here: src/player.js shortens it gently, or the view leaps forward at the door)
+    let t0 = 0;
+    // so far out the boom is clear of the wall round a front door, which the outdoors' outline has in one piece
+    const clear = (e) => { const k = e ? -(dx * e.port.n[0] + dz * e.port.n[1]) : 0; return k > 0.2 && e.reach < 9 ? (e.reach - W.atEntry(e.port, x, z).d) / k : 0; };
+    if (!W.placeAt(x, p.y, z)) { // the chest is outside: does the boom go in at the door?
+      for (const e of I.fronts) {
+        const o = e.port, k = dx * o.n[0] + dz * o.n[1], { d } = W.atEntry(o, x, z);
+        if (d < 0 || k <= 1e-6 || e.door.open < 0.5) continue;
+        const t = (d + 0.01) / k, s = W.atEntry(o, x + dx * t, z + dz * t).s, y = p.y + dir.y * t;
+        if (Math.abs(s) > o.w / 2 - 0.05 || y > o.y1 || y < o.y0) continue;
+        if (t < len) { t0 = t; break; }
+        if (d < e.reach + len) return wanted; // it ends before the leaf, between the sides of the way in
+      }
+      if (!t0) return outside(p, dir, 0, len, clear(frontAt(I, x, z, feet, 0.4)));
+    }
+    let hit = W.ray(x + dx * t0, p.y + dir.y * t0, z + dz * t0, dx, dir.y, dz, len - t0);
+    for (let k = 0; hit.out && hit.port.link && k < 3; k++) { // on in the next building
+      t0 += hit.t + 1e-3;
+      const J = hit.port.link.twin.in, [qx, qz] = J.toLocal(p.x + dir.x * t0, p.z + dir.z * t0);
+      hit = J.world.ray(qx, p.y + dir.y * t0, qz, dir.x * J.cos - dir.z * J.sin, dir.y, dir.x * J.sin + dir.z * J.cos, len - t0);
+    }
+    if (hit.out && !hit.port.link) return outside(p, dir, t0 + hit.t, len, clear(I.fronts.find((f) => f.port === hit.port)));
+    inside = t0 === 0 && !hit.out;
+    return Math.max(0, Math.min(len, t0 + I.leafOn(x + dx * t0, p.y + dir.y * t0, z + dz * t0, dx, dir.y, dz, Math.min(len - t0, hit.t))) - GAP * 2);
+  }
+  /** The lens is no point (src/camera-way.js): where a corner of its picture is behind a wall, the boom ends where the line from him to that corner does. */
+  function cornersFree(p, dir, r) {
+    const I = here, W = I.world, [x, z] = I.toLocal(p.x, p.z), dx = dir.x * I.cos - dir.z * I.sin, dy = dir.y, dz = dir.x * I.sin + dir.z * I.cos, c = Math.hypot(dx, dz) || 1;
+    for (let k = 0; k < 4 && r > 0.1; k++) {
+      const a = k & 1 ? SIDE : -SIDE, e = k & 2 ? OVER : -OVER;
+      const bx = dz / c * a - dx / c * dy * e, by = c * e, bz = -dx / c * a - dz / c * dy * e, B = Math.hypot(bx, by, bz); // from the lens to the corner
+      const ex = x + dx * r, ey = p.y + dy * r, ez = z + dz * r, h = W.ray(ex, ey, ez, bx / B, by / B, bz / B, B);
+      if (h.out || h.t > B - 1e-4) continue;
+      const vx = dx * r + bx, vy = dy * r + by, vz = dz * r + bz, V = Math.hypot(vx, vy, vz), g = W.ray(x, p.y, z, vx / V, vy / V, vz / V, V);
+      if (!g.out) r = Math.max(0, Math.min(r, g.t / V * r - 0.05));
+    }
+    return r;
+  }
   function outside(p, dir, from, len, free = 0) {
     let t = from;
     const own = Math.max(from + 0.45, free);
@@ -618,7 +639,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     U.uEve.value.copy(lampColor).multiplyScalar(p.eve);
     U.uAlw.value.copy(alwaysColor).multiplyScalar(p.alw);
     U.uGlow.value.set(on, 1, 1, 0.02 + 0.98 * (1 - smooth(0.05, 0.6, night)));
-    sun.color.copy(key.color); sun.intensity = sunny ? key.intensity : 0; sun.visible = key.visible;
+    sun.color.copy(key.color); sun.intensity = sunny ? key.intensity : 0;
     sun.castShadow = key.castShadow; sun.shadow = key.shadow; // the shadow map of the outdoors
     sun.matrixWorld.setPosition(key.position); sun.target.matrixWorld.setPosition(key.target.position);
   }
@@ -678,6 +699,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     const r = outRect = onward(eye, shown.look(eye, gate));
     whole.copy(camera, false); whole.matrixWorld.copy(camera.matrixWorld); whole.matrixWorldInverse.copy(camera.matrixWorldInverse);
     whole.updateProjectionMatrix();
+    whole.userData.shadowRise = 1; // (from the 17th floor shadows end 480 m off, not at 630: through the panes nobody sees more; planesOf in src/chunks.js)
     camera.userData.shadowView = whole;
     const w = t.width, h = t.height;
     let x0 = 0, y0 = 0, x1 = 1, y1 = 1; // nothing of the outdoors shows: one pixel, for the shadow map's sake
@@ -728,7 +750,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     for (let i = 0; i < rungs.length; i++) { const o = rungs[i]; stood[i] = o.visible; if (LADDER.indexOf(o.name) < spared) o.visible = false; }
     for (let i = 0; i < plain.length; i++) {
       const o = plain[i], k = NOT_DRAWN.has(o.name) ? 'visible' : 'castShadow';
-      were[i] = o[k]; o[k] = false;
+      were[i] = o[k]; if (o.name !== 'beyond-ground' || camera.position.y < OVER_ROOFS) o[k] = false;
     }
     const deep = !!outRect && camera.position.y < -1, up = deep ? lowest() : 0;
     for (let i = 0; i < soil.length; i++) { const o = soil[i]; lay[i] = o.visible; if (deep && (o.name === 'ground-low' ? up > 0.01 : o.name === 'river-structures' ? up > -0.1 : true)) o.visible = false; }
@@ -751,12 +773,32 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     for (let i = 0; i < rungs.length; i++) rungs[i].visible = stood[i];
   }
 
+  /** Is his body in the rooms that are looked at (and is drawn with them)? */
+  function withUs() {
+    const p = player.position, [x, z] = shown.toLocal(p.x, p.z);
+    return player.object.visible && (here === shown || !!here && beside.includes(here) || shown.world.roomAt(x, p.y + 1, z) >= 0);
+  }
+  /** The body that is drawn with the rooms leaves out the picture of the outdoors before them: only its shadow falls in there. */
+  let bodies = null, twice = true;
+  function once(on) {
+    twice = !on; if (bodies || twice) return;
+    bodies = [];
+    player.object.traverse((o) => {
+      if (!o.isMesh || !o.geometry.isInstancedBufferGeometry) return; bodies.push(o);
+      let many = 1;
+      o.onBeforeRender = (_, of) => { many = o.geometry.instanceCount; if (!twice && of === scene) o.geometry.instanceCount = 0; };
+      o.onAfterRender = () => { o.geometry.instanceCount = many; };
+    });
+  }
+
   /** Just before the outdoors is drawn. */
   function before() {
+    twice = true;
     if (wallLightUniforms.wallLightOn.value > 0) lightDoors(doors, camera.position.x, camera.position.z, DOOR_LAMP);
     if (mode !== 'inside') { behindPanes(); return; }
     panes.off();
     spare();
+    once(withUs());
     target().viewport.copy(port);
     if (outRect) cutLeaf();
   }
@@ -868,8 +910,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     const auto = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate;
     renderer.autoClear = false; renderer.shadowMap.autoUpdate = false;
     inner.fog = scene.fog;
-    const p = player.position, [lx, lz] = I.toLocal(p.x, p.z);
-    const with_ = body.visible && (here === I || !!here && beside.includes(here) || I.world.roomAt(lx, p.y + 1, lz) >= 0);
+    const with_ = withUs();
     if (with_) { lightPlayer(here && beside.includes(here) ? here : I); inner.children.push(body); }
     if (mode === 'inside') {
       renderer.setRenderTarget(into);

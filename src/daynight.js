@@ -44,6 +44,7 @@ const FOG_NIGHT = [400, 2300];
 
 const MOON_COLOR = 0x9fb6ff;
 const MOON_INTENSITY = 0.55;
+const DARK = 0.001;              // a key light weaker than that throws no shadow
 const KEY_SWITCH = -2 * DEG;     // the key light swaps from sun to moon at this sun elevation
 const MOON_SHADOW = 0.55;        // moon shadows are paler
 
@@ -204,11 +205,12 @@ export function createDayNight(ctx) {
     const map = renderer.shadowMap, e = camera.matrixWorld.elements;
     kept.now = false; mapDrawn = false;
     if (!shadowsOn) { map.autoUpdate = map.needsUpdate = false; key.shadow.intensity = 0; return; }
+    if (key.intensity <= DARK) { map.autoUpdate = map.needsUpdate = false; age = Infinity; return; } // neither sun nor moon: no map, and a new one as soon as one of them shines
     map.autoUpdate = every <= 1 || frozen;
     if (map.autoUpdate) { age = Infinity; return; }
     eye.set(e[12], e[13], e[14]); viewDir.set(-e[8], -e[9], -e[10]).normalize();
     if (++age < every && sh.map && dir.distanceToSquared(drawnDir) < REDRAW_LIGHT ** 2 && viewDir.distanceToSquared(drawnView) < REDRAW_TURN ** 2 && eye.distanceToSquared(drawnEye) < REDRAW_MOVE ** 2) return;
-    map.needsUpdate = true; // stays set until a frame does draw it (not while neither sun nor moon shines)
+    map.needsUpdate = true; // stays set until a frame does draw it
     age = 0; drawnDir.copy(dir); drawnEye.copy(eye); drawnView.copy(viewDir);
   }
   // What the last drawing of the map took. now: this frame kept the map; whoever counts whole frames adds the rest
@@ -220,12 +222,18 @@ export function createDayNight(ctx) {
   function findStill() { stillThings.length = 0; scene.traverse((o) => { if (isStill(o) && (o.layers.mask & 1)) { // (not what waits to be sent: holdBack() in src/main.js)
       o.layers.enable(STILL_LAYER); stillThings.push(o); } }); }
   function signOf() { let n = 0; for (let i = 0; i < stillThings.length; i++) { const o = stillThings[i]; n = (n * 3 + (o.castShadow ? 1 : 0) + (o.visible ? 1 : 0)) % 1000003; } return n; }
+  /** As three.js makes it, but for its colours, which nobody reads: one byte a texel in place of four (two maps of 2048: 25 MB less on the graphics card). */
+  function emptyMap() {
+    const n = sh.mapSize.x, m = new THREE.WebGLRenderTarget(n, n, { format: THREE.RedFormat }), d = m.depthTexture = new THREE.DepthTexture(n, n, THREE.UnsignedIntType);
+    d.name = `${key.name}.shadowMap`; d.format = THREE.DepthFormat; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter;
+    return m;
+  }
   function drawInTwo(map, lights, s, camera) {
     const gl = renderer.getContext(), info = renderer.info.render, sign = signOf(), size = sh.mapSize.x;
     if (stillDue || sign !== stillSign || !stillMap || stillMap.width !== size) {
       const main = sh.map, calls = info.calls, triangles = info.triangles;
       findStill(); stillSign = signOf(); stillDue = false;
-      sh.map = stillMap; sh.camera.layers.set(STILL_LAYER); lean.wholeShadow = true;
+      sh.map = stillMap ?? emptyMap(); sh.camera.layers.set(STILL_LAYER); lean.wholeShadow = true;
       drawMap.call(map, lights, s, camera);
       lean.wholeShadow = false; sh.camera.layers.set(0); stillMap = sh.map; sh.map = main;
       kept.stillCalls = info.calls - calls; kept.stillTriangles = info.triangles - triangles; kept.stillTimes++;
@@ -258,6 +266,7 @@ export function createDayNight(ctx) {
   const drawMap = renderer.shadowMap.render;
   if (drawMap) renderer.shadowMap.render = function (lights, s, camera) {
     const info = renderer.info.render, calls = info.calls, triangles = info.triangles, drawn = this.autoUpdate || this.needsUpdate;
+    if (drawn && lights.length && this.enabled) sh.map ??= emptyMap();
     if (still && drawn && lights.length && this.enabled) drawInTwo(this, lights, s, camera); else drawMap.call(this, lights, s, camera);
     if (!lights.length || !this.enabled || !shadowsOn) return;
     if (drawn) mapDrawn = true;
@@ -364,7 +373,8 @@ export function createDayNight(ctx) {
       key.intensity = MOON_INTENSITY * THREE.MathUtils.smoothstep(-e, -KEY_SWITCH, 7 * DEG) * THREE.MathUtils.smoothstep(clock.moonDir.y, 0.0, 0.2);
       key.shadow.intensity = MOON_SHADOW;
     }
-    key.visible = key.intensity > 0.001;
+    // (the light is never switched off, it only shines with nothing: one light less is another shader for everything, and for the few seconds
+    // between sun and moon, each dusk and dawn, the game made thirty of them: 4 s without a picture on a good card, many more on a small chip)
     dir = dir.y > 0.02 ? dir : tmpDir(dir);
     placeShadow(dir, camera);
     planShadow(dir, camera);
@@ -387,6 +397,7 @@ export function createDayNight(ctx) {
     U.glowLow.value = THREE.MathUtils.smoothstep(-e, 0, 10 * DEG);
     U.sunVis.value = THREE.MathUtils.smoothstep(e, -3 * DEG, 0);
     U.moonVis.value = THREE.MathUtils.smoothstep(clock.moonDir.y, -0.03, 0.02) * (0.3 + 0.7 * night);
+    U.night.value = night; // the light of the city: src/town-glow.js
     U.starI.value = night * THREE.MathUtils.smoothstep(-e, 6 * DEG, 14 * DEG);
     sky.update(camera, clock.hours, renderer, clock.seconds, frozen);
     updateLook(clock);

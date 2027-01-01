@@ -67,13 +67,19 @@ def class_room(D, side, seats, more=0):
     D.at(t, "chair_task", 0, -0.7, 0, tint="cloth"), D.on(t, "papers", 0.2, 0, 10)
     row, left, z = max(4, int((W - 2.0) / 0.72)), seats, 3.1
     step = min(1.3, (L - z - 0.6) / max(1, -(-seats // row) - 1 + 0.35))
+    chair = lambda x, z: bool(D.spot("chair_tablet", *X(x, z), turn + 180, tint="cloth"))
+    rows = []
     while left > 0 and z < L - 0.45:
-        for i in range(min(row, left)):
-            n = min(row, left)
-            if D.spot("chair_tablet", *X(W / 2 + (i - (n - 1) / 2) * 0.72, z), turn + 180, tint="cloth"):
-                left -= 0
-        left -= min(row, left)
+        n = min(row, left)
+        rows.append((z, n))
+        left -= sum(1 for i in range(n) if chair(W / 2 + (i - (n - 1) / 2) * 0.72, z))
         z += step
+    for z, n in reversed(rows):                             # a chair that found no room stands at the end of a row, the last one first
+        for s in (1, -1):
+            if left and chair(W / 2 + s * (n + 1) / 2 * 0.72, z):
+                left -= 1
+    if left:
+        raise ValueError(f"{r.name}: {left} of {seats} chairs found no place")
     mid = X(W / 2, 3.4)
     I.ceil_put(r, "projector", *mid, turn)
     for p in ("clock_wall", "noticeboard", "bin_waste", "coat_hooks", "extinguisher"):

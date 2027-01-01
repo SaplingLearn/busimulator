@@ -28,7 +28,10 @@ const plain = (m) => m.isMeshDepthMaterial || m.isMeshDistanceMaterial || m.isRa
 
 const made = new Set(); // WeakRefs of the materials that have a program
 // A third of all shaders never asks for the level: those keep the program they have (a new one of the same text takes the driver as long as any other).
-const same = new WeakMap(); // material -> the level its first program was made at
+const same = new WeakSet(); // the materials
+const first = new Map(); // what such a shader is made from -> the level its first program was made at. By the text, not by the material: every house brings materials of its own, and after a change of the preset each of them had its shader made anew
+const textOf = (m, own) => `${m.type}|${own}|${m.vertexShader ?? ''}|${m.fragmentShader ?? ''}`;
+const ownKey = (m) => (m[KEY] ? m[KEY].call(m) : (m[OWN] ?? nothing).toString());
 const WORDS = /\b(LOOK_LEVEL|LOOK_F|SURF_LEVEL|GLASS_LEVEL)\b/, INCLUDE = /^[ \t]*#include +<([\w\d./]+)>/gm;
 const asks = (text, deep = 0) => WORDS.test(text) || (deep < 6 && [...text.matchAll(INCLUDE)].some((m) => asks(THREE.ShaderChunk[m[1]] ?? '', deep + 1)));
 const known = new WeakSet(), OWN = Symbol('onBeforeCompile'), KEY = Symbol('cacheKey'), WRAP = Symbol('wrapped');
@@ -41,7 +44,7 @@ Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
     return m[WRAP] ??= (sh, renderer) => {
       own.call(m, sh, renderer);
       if (plain(m)) return;
-      if (!known.has(m)) { known.add(m); if (asks(sh.vertexShader) || asks(sh.fragmentShader)) made.add(new WeakRef(m)); else same.set(m, shaderLevel.value); }
+      if (!known.has(m)) { known.add(m); if (asks(sh.vertexShader) || asks(sh.fragmentShader)) made.add(new WeakRef(m)); else { same.add(m); const t = textOf(m, ownKey(m)); if (!first.has(t)) first.set(t, shaderLevel.value); } }
       for (const k of ['vertexShader', 'fragmentShader']) if (!sh[k].startsWith('#define LOOK_LEVEL')) sh[k] = defines() + sh[k];
     };
   },
@@ -50,8 +53,8 @@ Object.defineProperty(THREE.Material.prototype, 'customProgramCacheKey', {
   configurable: true,
   set(f) { this[KEY] = f; },
   get() {
-    const m = this, key = m[KEY];
-    return () => { const own = key ? key.call(m) : (m[OWN] ?? nothing).toString(); return plain(m) ? own : `${same.get(m) ?? shaderLevel.value}/${own}`; };
+    const m = this, key = m[KEY]; // (the one of now: a new one may call it, and would else call itself without end: src/snow.js)
+    return () => { const own = key ? key.call(m) : (m[OWN] ?? nothing).toString(); return plain(m) ? own : `${first.get(textOf(m, own)) ?? shaderLevel.value}/${own}`; };
   },
 });
 

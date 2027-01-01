@@ -47,6 +47,8 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
   a wide pane with a door in it into the panes beside and over that door: call it before the plan where a front of that kind comes out as a wall.
 - The recreation center (`gym.py` and `_gym_*.py`, way/102385045, 2026-12-28): all five floors, 96 rooms, 175 kB. Round walls: `House.curved`, `join`, `rail`
   in `_gym_kit.py`. People who move (laps, lanes, machines): `src/inside-gym.js`. Known and estimated: `refs/survey/gym-inside.md`.
+- The computing tower (`cds.py`, `_cds_rooms.py`, `_cds_top.py`, way/277434241): floors 1, 2 and, since 31 December 2026, 17, with glass to the river, the east and the avenue. The west is walls: the look that way was 532,000 triangles.
+  `I.floor(16, ...)` after `I.floor(1, ...)` is allowed: the floors between are not there, the lifts have no stop on them, the stair is barred at 2.
 
 That is every one of the first 332 buildings. The scores of the houses and the chapel (265) were given by the builder, mostly from the
 automatic test; 27 of the 264 houses were looked at in pictures then, and 34 on 2026-12-26 inside today's game.

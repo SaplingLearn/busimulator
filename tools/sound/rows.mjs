@@ -8,7 +8,7 @@ export const ROWS = [
   ['Player', 'Steps on stairs', 'as on the floor they belong to; up on the toes, down heavier', 'step_tile step_fore', S, 'function underfoot'],
   ['Player', 'Shoes on a court', 'now and then when running in the gym', 'squeak', S, "E.hit('squeak'"],
   ['Player', 'Out of breath', 'after 13 s of running, until rested', 'breath', S, "E.hit('breath'"],
-  ['Player', 'Sitting down, getting up', 'in a trolley', 'sit', S, "E.hit('sit'"],
+  ['Player', 'Sitting down, getting up', 'in a trolley, on a bench, a wall, steps, the ground', 'sit', S, "E.hit('sit'"],
   ['Player', 'Jumping', '', '', 'src/player.js', "KEY_RISE = 'Space'", 'there is no jump in the game; Space is for flying'],
   ['Player', 'Changing the character', '', '', 'src/player.js', "KEY_NEXT_CHARACTER = 'KeyC'", 'nothing moves; the next step sounds as before'],
   ['Flying', 'Taking off', 'F, or Space twice', 'fly_up', S, "E.hit('fly_up'"],
@@ -72,6 +72,7 @@ export const ROWS = [
   ['Outdoors', 'Mist', 'the music gets duller', '', 'src/music-score.js', 'mist'],
   ['Outdoors', 'Boats, bridges, flags, banners', '', '', 'src/streets/water-life.js', 'export', 'farther than one hears, or in the wind anyway'],
   ['Outdoors', 'Lamps, lit windows, the sign over Kenmore', '', '', 'src/roof-sign.js', 'export', 'their hum would be under the street\'s noise'],
+  ['Outdoors', 'The oars of the player\'s boat', 'each time the blades go in; louder when he gives all he has', 'splash', S, "what === 'oar'"],
   ['Rooms', 'Air of a room', 'by its use: library quiet, hall, kitchen, plant room', 'room_quiet room_air', S, "E.want('room'"],
   ['Rooms', 'Pool', 'the hall and somebody splashing', 'pool splash', R, "'pool', 0.7"],
   ['Rooms', 'Gym, courts, weights', 'weights set down, a ball, shoes', 'clank ball squeak', R, "'clank', 0.16"],
@@ -87,7 +88,7 @@ export const ROWS = [
   ['Arena', 'Five shots at the goalkeeper', 'whistle to begin, the puck, horn and cheer for a goal, else a gasp, a sigh or the post', 'whistle puck goal_horn cheer gasp sigh clank', 'src/arena/shoot-view.js', 'const SOUND'],
   ['Happenings', 'The egg drop', 'as each egg lands', 'egg cheer laugh claps', S, "at('egg'"],
   ['Happenings', 'The film crew', 'before each take', 'clapper megaphone', S, "at('clapper'"],
-  ['Happenings', 'All others', 'see HAPPENING: club tables, busker, census, alarm, tour, beach, film night, market, brass, dogs, the line at the arena', 'talk laugh guitar squirrel alarm megaphone ball film page brass bark crowd', R, 'export const HAPPENING'],
+  ['Happenings', 'All others', 'see HAPPENING: club tables, club fair, busker, census, alarm, tour, beach, film night, market, brass, dogs, the line at the arena, the tea before the library', 'talk laugh guitar squirrel alarm megaphone ball film page brass bark crowd', R, 'export const HAPPENING'],
   ['Errands', 'Taking one, a step, done', '', 'errand_take errand_step errand_done', S, "E.hit('errand_take'"],
   ['Errands', 'Each errand\'s own thing', 'at each step', 'page dishes bark clank bike_stand', R, 'export const ERRAND'],
   ['Errands', 'Giving one up', '', 'ui_close', S, "E.hit('ui_close', 0.4"],
@@ -129,6 +130,6 @@ export const ROWS = [
 ];
 /** Every system of the game's loop, and the areas above that speak for it (or why it is silent). */
 export const SYSTEMS = {
-  interiors: 'Doors', tireMarks: '-the screech is in the voice of the car: src/car-voice.js', tireSmoke: '-the same screech: src/car-voice.js', signals: 'Traffic', ride: 'Trolley', traffic: 'Traffic', errands: 'Errands', encounters: 'Encounters', gestures: 'Gestures', happenings: 'Happenings', people: 'People', birds: 'Animals', drift: 'Outdoors', fall: 'Outdoors', riverBridges: 'Outdoors', roofSign: 'Outdoors', sound: 'Music', parkedBikes: 'Bicycle', forest: 'Outdoors', treesLandscape: 'Outdoors', cityLights: 'Outdoors',
-  markings: '-paint on the road', streetFurniture: '-stands still', streets: '-stands still', props: '-stands still', planting: '-stands still', beyond: '-nobody gets there; its traffic is Traffic',
+  interiors: 'Doors', tireMarks: '-the screech is in the voice of the car: src/car-voice.js', tireSmoke: '-the same screech: src/car-voice.js', signals: 'Traffic', ride: 'Trolley', traffic: 'Traffic', errands: 'Errands', encounters: 'Encounters', gestures: 'Gestures', happenings: 'Happenings', people: 'People', birds: 'Animals', drift: 'Outdoors', fall: 'Outdoors', riverBridges: 'Outdoors', boat: 'Outdoors', roofSign: 'Outdoors', sound: 'Music', parkedBikes: 'Bicycle', forest: 'Outdoors', treesLandscape: 'Outdoors', cityLights: 'Outdoors',
+  markings: '-paint on the road', walks: '-a sentence on the card that nobody says', streetFurniture: '-stands still', streets: '-stands still', props: '-stands still', planting: '-stands still', beyond: '-nobody gets there; its traffic is Traffic', together: '-steps and words of friends are not heard: they are no bodies, and who steps is looked up among the bodies',
 };

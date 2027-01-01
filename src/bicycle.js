@@ -399,7 +399,7 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
     setColor(i, hex) { color[i] = hex; dirty[i] = 1; },
     /** Which kind of bike (BIKE_KIND). */
     setKind(i, k) { kind[i] = k; dirty[i] = 1; },
-    getKind(i) { return kind[i]; },
+    getKind(i) { return kind[i]; }, getColor(i) { return color[i]; },
     /** Everything about a bike but where it is: { kind, color, options, wear } (bikeSpec). */
     setSpec(i, s) { kind[i] = s.kind; color[i] = s.color; opts[i] = s.options; wear[i] = s.wear; seed[i] = s.seed; dirty[i] = 1; },
     /** 0 new .. 1 rusty and dirty. */
