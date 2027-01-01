@@ -95,7 +95,7 @@ export function createLoose(ctx, { D, mine, col, ground, places = null, homes })
     }
     return deep(i, x, z, h, out, worst);
   }
-  const slack = (x, z, h, l) => { const s = Math.sin(h) * l, c = Math.cos(h) * l; return Math.min(places.railSlack(x, z), places.railSlack(x - s, z - c), places.railSlack(x + s, z + c)); };
+  const slack = (x, z, h, l) => { const s = Math.sin(h) * l, c = Math.cos(h) * l; return Math.min(places.railSlack(x, z, true), places.railSlack(x - s, z - c, true), places.railSlack(x + s, z + c, true)); };
   let climb = 0;
   /** The ground there: no ledge, not onto the rails, not out of his world. climb: m that a wheel goes up. */
   function may(i, x, z, h) {

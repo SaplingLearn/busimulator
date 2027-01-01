@@ -540,16 +540,17 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   }
 
   /** Metres to spare before (x, z) is inside the rail reservation fence (or over a platform edge);
-   *  99 when far from the line. */
+   *  99 when far from the line. Who has come over the back of a platform has none either, but for a
+   *  car (car: true): behind it is the street. */
   const rq = {}, rp = { s: 0, d: 0 };
-  function railSlack(x, z) {
+  function railSlack(x, z, car = false) {
     const c = ri(x, z);
     if (!layout || !railNear[c]) return 99;
     const p = projectWin(x, z, railS[c] - 14, railS[c] + 14, rp);
     layout.at(p.s, rq);
     if (rq.y < -0.5) return 99;
     const lat = Math.abs(((x - rq.x) * rq.ox + (z - rq.z) * rq.oz) / rq.h);
-    for (const st of layout.stops) if (p.s > st.s0 - 0.5 && p.s < st.s1 + 0.5 && lat > rq.h + 0.5) return Math.min(lat - (rq.h + D.platformEdge + 0.35), rq.h + backOf(st) - 0.3 - lat + 1.5);
+    for (const st of layout.stops) if (p.s > st.s0 - 0.5 && p.s < st.s1 + 0.5 && lat > rq.h + 0.5) return Math.min(lat - (rq.h + D.platformEdge + 0.35), car ? 99 : rq.h + backOf(st) - 0.3 - lat + 1.5);
     return lat < rq.h + 0.3 ? -1 : lat - (rq.h + D.fenceOffset);
   }
 

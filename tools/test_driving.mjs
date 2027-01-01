@@ -177,6 +177,14 @@ console.log('people and traffic');
   }
   check(n > 20 && !through.length, 'a tram pushes the car off its rails', through.length ? through.slice(0, 6).join(', ') : `${n} places, ${worst.toFixed(2)} m in it at most`); hold(); off(); run(1); watch = LIVE = true;
 }
+{ // ... but the lane right behind a platform is a street: there he gets out
+  if (!car.on) take(0, -20); LIVE = false; watch = false; const L = w.layout, q = {}, shut = []; let n = 0;
+  for (const st of L.stops) for (const dir of [1, -1]) {
+    L.at((st.s0 + st.s1) / 2, q); if (q.y < -0.5) continue; const near = net.nearestLane(q.x + q.ox * dir * 2.2, q.z + q.oz * dir * 2.2, {}, (l) => l.kind === 'lane' && !l.layer); if (!near || near.dist > 12) continue;
+    if (!car.on) { run(0.5); off(); run(20, [], () => car.on && !car.stage); } const { lane, s: at_ } = near; net.sampleLane(lane, at_, at); mine.x = at.x; mine.z = at.z; mine.h = at.heading; mine.v = 0; mine.y = w.groundY(at.x, at.z); if (drv.depth(at.x, at.z, mine.h) > 0.05) continue; n++; run(0.3); off(); run(8, [], () => !car.on); if (car.on) shut.push(`${at.x.toFixed(0)}, ${at.z.toFixed(0)} "${car.hint}"`);
+  }
+  check(n >= 8 && !shut.length, 'beside a platform he gets out', shut.slice(0, 6).join('; ') || `${n} places`); watch = LIVE = true; run(1);
+}
 
 // ---- 5: the hold on E, memory --------------------------------------------------------------------------------------------------------
 console.log('and');

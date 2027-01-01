@@ -453,7 +453,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   let ajar = false;
   /** Free ground for somebody at (x, z), who comes from the car's side at (sx, sz)? */
   function free(x, z, sx, sz) {
-    const y = ground(x, z, mine.y), f = footing(x, y, z), o = O(); if (Math.abs(y - mine.y) > 0.55 || (col.border && col.border.distance(x, z) < 0.4) || places?.railSlack?.(x, z) < 0.2) return false;
+    const y = ground(x, z, mine.y), f = footing(x, y, z), o = O(); if (Math.abs(y - mine.y) > 0.55 || (col.border && col.border.distance(x, z) < 0.4) || places?.railSlack?.(x, z, true) < 0.2) return false;
     if (!col.isFree(x, z, 0.35, f, f + 1.8) || col.between?.(sx, sz, x, z, f + 0.2, f + 1.6)) return false;
     for (let i = 0; i < o.count; i++) {
       if (o.open[i] === DRIVEN || o.kind[i] === KIND.player || Math.abs(o.y[i] - y) > STOREY) continue;
@@ -481,7 +481,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     P.vel.set(0, 0); P.zoom = zoomWas; if (shown) { shown.position.set(0, 0, 0); shown.matrixAutoUpdate = true; shown = null; } seated?.setPose('auto'); seated = null; wantOut = false; k = -1;
     if (aloft || (places?.railSlack && onRails())) back(mine.k);
   }
-  function onRails() { const s = Math.sin(mine.h), c = Math.cos(mine.h); for (let u = -1; u < 2; u++) if (places.railSlack(mine.x - s * u * mine.hl, mine.z - c * u * mine.hl) < mine.hw * 0.7) return true; return false; }
+  function onRails() { const s = Math.sin(mine.h), c = Math.cos(mine.h); for (let u = -1; u < 2; u++) if (places.railSlack(mine.x - s * u * mine.hl, mine.z - c * u * mine.hl, true) < mine.hw * 0.7) return true; return false; }
   function getOut() {
     wantOut = false;
     if (places?.railSlack && onRails()) return say(HINT_RAILS);
@@ -515,7 +515,7 @@ export function createDriving(ctx, { traffic, people = null }) {
       for (let s = 4; s < L[i].length - 4; s += 4) {
         net.sampleLane(i, s, at); const d = (at.x - x0) ** 2 + (at.z - z0) ** 2; if (d >= best || d < 4 || d > 150 * 150) continue;
         if (coming(at.x, at.z)) continue; const y = ground(at.x, at.z, y0); if (Math.abs(y - y0) > 3 || toEdge(at.x, at.z, at.heading) < 1) continue;
-        mine.y = y; const ok = depth(at.x, at.z, at.heading) <= 0 && level(at.x, at.z, at.heading, at.x, at.z, at.heading, 1) && !(places?.railSlack?.(at.x, at.z) < 1.5); mine.y = yWas;
+        mine.y = y; const ok = depth(at.x, at.z, at.heading) <= 0 && level(at.x, at.z, at.heading, at.x, at.z, at.heading, 1) && !(places?.railSlack?.(at.x, at.z, true) < 1.5); mine.y = yWas;
         if (ok) { best = d; bx = at.x; bz = at.z; bh = at.heading; by = y; }
       }
     }
