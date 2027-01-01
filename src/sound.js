@@ -159,7 +159,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
     }
     if (c && steps > 2) {
       const s = Math.abs(c.v), pull = (s - vCar) / dt, gas = c.gas ?? (pull > 0.3 ? 1 : 0); if (now > floorAt) { floor = underfoot(); floorAt = now + 0.2; }
-      let cry = Math.max(RUBBER.slip, RUBBER.side, RUBBER.spin);
+      let cry = Math.max(RUBBER.slip, RUBBER.side, RUBBER.spin, RUBBER.tail ?? 0);
       if (cars.on) { const G = WHEELS[floor] ?? WHEELS.pave, wet = world.wet > 0.3, n = wet && G[0] === 'tyre_dry' ? 'tyre_wet' : G[0]; if (n !== 'tyre_dry') E.want('tyres', n, 0.7 * G[1] * smooth(0.4, 13, s) * (1 - (c.air ?? 0)), 0.62 + Math.min(s, 13) * 0.04, 0, 15000, 'near'); if (!c.motor) box.step(dt, s, gas); } else { // (on asphalt they are in the car's own voice)
       const B = c.motor ?? box, revs = c.motor ? B.revs : box.step(dt, s, gas * (s < 1 ? 1 : 0.35 + 0.65 * clamp(pull / 1.6, 0, 1))), M = motorAt(revs, MOTOR), loud = (0.34 + 0.34 * B.load + 0.1 * smooth(40, 130, revs)) * (steps === 3 ? 0.35 : 1), dull = 1100 + 1500 * smooth(30, 130, revs) + 5200 * B.load; // pulling: open and loud; rolling: dull
       if (M.ga > 0.02) E.want(M.a, M.a, loud * M.ga, M.ra, 0, dull, 'near'); if (M.gb > 0.02) E.want(M.b, M.b, loud * M.gb, M.rb, 0, dull, 'near');

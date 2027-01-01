@@ -3027,7 +3027,7 @@ export function createCharacter(look = LOOKS[0]) {
   /** One of HOLDS, or null: hands free. */
   function setHold(name) { hold = name && HOLDS[name] ? name : null; if (hold) heldAs = HOLDS[hold]; }
 
-  function setPose(name, shiftX = 0, shiftZ = 0, turned = 0) {
+  function setPose(name, shiftX = 0, shiftZ = 0, turned = 0, shiftY = 0) { // (shiftY: m up, where he stood higher or lower, on a kerb)
     if (!CHARACTER_POSES.includes(name) || name === poseName) return;
     if (name === 'ride' || poseName === 'ride') {
       from.copy(pose); from.root.x -= shiftX; from.root.z -= shiftZ;
@@ -3037,7 +3037,7 @@ export function createCharacter(look = LOOKS[0]) {
     }
     if (name === 'drive') low = 0; // (at the wheel nobody sits as the lawn lay)
     if (name === 'drive' && turned !== null) { // from where he stood, the object having been moved and turned by so much
-      from.copy(pose); from.root.applyAxisAngle(Y_AXIS, -turned); from.root.x -= shiftX; from.root.z -= shiftZ; from.q[0].premultiply(_q.setFromAxisAngle(Y_AXIS, -turned)); fromT = 0;
+      from.copy(pose); from.root.applyAxisAngle(Y_AXIS, -turned); from.root.x -= shiftX; from.root.y -= shiftY; from.root.z -= shiftZ; from.q[0].premultiply(_q.setFromAxisAngle(Y_AXIS, -turned)); fromT = 0;
     }
     prevIdle = poseName === 'ride' ? 'stand' : idleName();
     poseName = name;

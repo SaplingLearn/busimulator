@@ -98,6 +98,7 @@ function flatWheels(wheels, L, look) {
   for (const w of wheels) for (const s of [1, -1]) {
     const x = s * (w.x + w.w / 2 + (L === 1 ? -0.006 : 0.07)), face = circle(0, 0, 1, n, 0.2).map(([z, y]) => [x, w.r + y * w.r, -w.u + z * w.r, s, 0, 0, 9, 9, z / 1.1, y / 1.1]);
     if (L === 1) f.push(...grid([0, 1].map((k) => Array.from({ length: n + 1 }, (_, i) => { const a = 0.2 + (i / n) * 2 * Math.PI; return [x - s * k * (w.w - 0.02), w.r + w.r * Math.sin(a), -w.u + w.r * Math.cos(a)]; })), M.rubberM, (a, b) => [0, (a[1] + b[1]) / 2 - w.r, (a[2] + b[2]) / 2 + w.u]));
+    if (L === 1) { const back = circle(0, 0, w.r, n, 0.2).map(([z, y]) => [x - s * (w.w - 0.02), w.r + y, -w.u + z]); f.push(...flat(s > 0 ? back : back.reverse(), M.rubberM, [-s, 0, 0])); } // (its other side, seen under the car)
     f.push({ v: s > 0 ? face.reverse() : face, m: { ...M.tyre, cls: CLS.face, paint: 1, ao: 1, disc: true, look } }); // (paint: some rims have the car's colour)
   }
   return f;

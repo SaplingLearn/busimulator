@@ -47,7 +47,7 @@ export function createCarSound({ context: C, to, base = '/', load = (url) => fet
   }
   function key(yes) { if (runs === yes) return; runs = yes; if (sent) send({ key: yes }); }
   function leave() { key(false); spec = null; leftAt = C.currentTime + 4; if (H.s) hush(0.5); H.down = false; }
-  function set(motor, v, R, air = 0, thrust = 0) { if (!sent) return; D.revs = motor.revs; D.load = motor.load; D.v = v; D.slip = R.slip; D.side = R.side; D.spin = R.spin; D.air = air; D.thrust = thrust; send(D); }
+  function set(motor, v, R, air = 0, thrust = 0) { if (!sent) return; D.revs = motor.revs; D.load = motor.load; D.v = v; D.slip = R.slip; D.side = Math.max(R.side, R.tail ?? 0); D.spin = R.spin; D.air = air; D.thrust = thrust; send(D); }
 
   // ---- horns and tunes -----------------------------------------------------------------------------------------------------------------
   const clips = new Map(), H = { n: '', s: null, g: null, down: false, tune: false, held: false, least: 0, ring: 0.1, from: 0, end: 0, again: 0, me: 0 }; let echo = null, lastE = -9, lastBell = -9;

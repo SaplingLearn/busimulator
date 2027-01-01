@@ -79,6 +79,9 @@ export function wheelFaces(row) {
   // tyre: bead, bulging wall, shoulder, tread; what its side and tread look like the shader paints, from three numbers in its colour
   const tyre = { ...MATS.tyre, c: [row.rr, WALL[row.wall] / 16, TREAD[row.tread] / 16] };
   f.push(...lathe([[rr, x - 0.012], [rr + 0.012, x + 0.002, true], [lerp(rr, R, 0.5), x + 0.008, true], [R - 0.013, x - 0.006, true], [R, x - 0.032], [R, -x + 0.032], [R - 0.016, -x]], 0, 0, N, tyre));
+  // its other side, which one sees under the car from before and behind: wall, the rim's edge, the barrel, and the disc on its hub
+  f.push(...lathe([[R - 0.016, -x], [rr - 0.004, -x + 0.006]], 0, 0, N, tyre));
+  f.push(...lathe([[rr - 0.004, -x + 0.006], [rr - 0.03, -x + 0.075]], 0, 0, N, MATS.steel), ...toward(circle(0, 0, rr - 0.03, N).map(([z, y]) => [-x + 0.075, y, z]), MATS.brakeDisc, [-1, 0, 0]));
   if (lugs) for (let k = 0; k < 14; k++) { // blocks that stand out at the shoulder
     const at = (a, r, xx) => [xx, r * Math.sin(a), r * Math.cos(a)], a = (k / 14) * 2 * Math.PI, b = a + 0.24, r0 = R - 0.034, r1 = R + 0.006, o = x + 0.011, i = x - 0.036;
     f.push(...toward([at(a, r0, o), at(b, r0, o), at(b, r1, o - 0.01), at(a, r1, o - 0.01)], tyre, [1, 0, 0]), ...toward([at(a, r1, o - 0.01), at(b, r1, o - 0.01), at(b, r1, i), at(a, r1, i)], tyre, [0, Math.sin(a + 0.12), Math.cos(a + 0.12)]),
