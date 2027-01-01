@@ -57,6 +57,7 @@ const NEAR = 0.04;                // m: the near plane indoors
 const BOOM = 2.7;                 // m: the longest boom indoors
 const BEYOND = 60;                // m: how far away the outdoors is taken to be where it shows through a window or a door
 const LEAF = 0.12;                // m before the drawn front door's leaf: nothing of the outdoors nearer than that is seen from indoors (bars of the front)
+const SIDE = 0.1, OVER = 0.06;    // m: so far beside and over the lens, too, it must be free
 const GAP = 0.1;                  // m between the camera and a wall
 const WALK = 2.1, RUN = 4.2;      // m/s indoors
 const FRONT_AT = 1.5;             // m before the door's leaf: it opens for somebody who walks up to it
@@ -371,34 +372,53 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     },
     /** How long the boom from the player's chest can be. */
     reach(p, dir, wanted) {
-      const I = here, W = I.world, [x, z] = I.toLocal(p.x, p.z);
-      const dx = dir.x * I.cos - dir.z * I.sin, dz = dir.x * I.sin + dir.z * I.cos;
-      const len = wanted + GAP * 2; // (not cut to BOOM here: src/player.js shortens it gently, or the view leaps forward at the door)
-      let t0 = 0;
-      // so far out the boom is clear of the wall round a front door, which the outdoors' outline has in one piece
-      const clear = (e) => { const k = e ? -(dx * e.port.n[0] + dz * e.port.n[1]) : 0; return k > 0.2 && e.reach < 9 ? (e.reach - W.atEntry(e.port, x, z).d) / k : 0; };
-      if (!W.placeAt(x, p.y, z)) { // the chest is outside: does the boom go in at the door?
-        for (const e of I.fronts) {
-          const o = e.port, k = dx * o.n[0] + dz * o.n[1], { d } = W.atEntry(o, x, z);
-          if (d < 0 || k <= 1e-6 || e.door.open < 0.5) continue;
-          const t = (d + 0.01) / k, s = W.atEntry(o, x + dx * t, z + dz * t).s, y = p.y + dir.y * t;
-          if (Math.abs(s) > o.w / 2 - 0.05 || y > o.y1 || y < o.y0) continue;
-          if (t < len) { t0 = t; break; }
-          if (d < e.reach + len) return wanted; // it ends before the leaf, between the sides of the way in
-        }
-        if (!t0) return outside(p, dir, 0, len, clear(frontAt(I, x, z, feet, 0.4)));
-      }
-      let hit = W.ray(x + dx * t0, p.y + dir.y * t0, z + dz * t0, dx, dir.y, dz, len - t0);
-      for (let k = 0; hit.out && hit.port.link && k < 3; k++) { // on in the next building
-        t0 += hit.t + 1e-3;
-        const J = hit.port.link.twin.in, [qx, qz] = J.toLocal(p.x + dir.x * t0, p.z + dir.z * t0);
-        hit = J.world.ray(qx, p.y + dir.y * t0, qz, dir.x * J.cos - dir.z * J.sin, dir.y, dir.x * J.sin + dir.z * J.cos, len - t0);
-      }
-      if (hit.out && !hit.port.link) return outside(p, dir, t0 + hit.t, len, clear(I.fronts.find((f) => f.port === hit.port)));
-      return Math.max(0, Math.min(len, t0 + hit.t) - GAP * 2);
+      const r = along(p, dir, wanted); if (!inside || r < 0.15) return r;
+      return cornersFree(p, dir, r);
     },
     solidAt() { return false; },
   };
+  let inside = false; // the last line of along() began and ended in the rooms of one building
+  function along(p, dir, wanted) {
+    inside = false; const I = here, W = I.world, [x, z] = I.toLocal(p.x, p.z);
+    const dx = dir.x * I.cos - dir.z * I.sin, dz = dir.x * I.sin + dir.z * I.cos;
+    const len = wanted + GAP * 2; // (not cut to BOOM here: src/player.js shortens it gently, or the view leaps forward at the door)
+    let t0 = 0;
+    // so far out the boom is clear of the wall round a front door, which the outdoors' outline has in one piece
+    const clear = (e) => { const k = e ? -(dx * e.port.n[0] + dz * e.port.n[1]) : 0; return k > 0.2 && e.reach < 9 ? (e.reach - W.atEntry(e.port, x, z).d) / k : 0; };
+    if (!W.placeAt(x, p.y, z)) { // the chest is outside: does the boom go in at the door?
+      for (const e of I.fronts) {
+        const o = e.port, k = dx * o.n[0] + dz * o.n[1], { d } = W.atEntry(o, x, z);
+        if (d < 0 || k <= 1e-6 || e.door.open < 0.5) continue;
+        const t = (d + 0.01) / k, s = W.atEntry(o, x + dx * t, z + dz * t).s, y = p.y + dir.y * t;
+        if (Math.abs(s) > o.w / 2 - 0.05 || y > o.y1 || y < o.y0) continue;
+        if (t < len) { t0 = t; break; }
+        if (d < e.reach + len) return wanted; // it ends before the leaf, between the sides of the way in
+      }
+      if (!t0) return outside(p, dir, 0, len, clear(frontAt(I, x, z, feet, 0.4)));
+    }
+    let hit = W.ray(x + dx * t0, p.y + dir.y * t0, z + dz * t0, dx, dir.y, dz, len - t0);
+    for (let k = 0; hit.out && hit.port.link && k < 3; k++) { // on in the next building
+      t0 += hit.t + 1e-3;
+      const J = hit.port.link.twin.in, [qx, qz] = J.toLocal(p.x + dir.x * t0, p.z + dir.z * t0);
+      hit = J.world.ray(qx, p.y + dir.y * t0, qz, dir.x * J.cos - dir.z * J.sin, dir.y, dir.x * J.sin + dir.z * J.cos, len - t0);
+    }
+    if (hit.out && !hit.port.link) return outside(p, dir, t0 + hit.t, len, clear(I.fronts.find((f) => f.port === hit.port)));
+    inside = t0 === 0 && !hit.out;
+    return Math.max(0, Math.min(len, t0 + I.leafOn(x + dx * t0, p.y + dir.y * t0, z + dz * t0, dx, dir.y, dz, Math.min(len - t0, hit.t))) - GAP * 2);
+  }
+  /** The lens is no point (src/camera-way.js): where a corner of its picture is behind a wall, the boom ends where the line from him to that corner does. */
+  function cornersFree(p, dir, r) {
+    const I = here, W = I.world, [x, z] = I.toLocal(p.x, p.z), dx = dir.x * I.cos - dir.z * I.sin, dy = dir.y, dz = dir.x * I.sin + dir.z * I.cos, c = Math.hypot(dx, dz) || 1;
+    for (let k = 0; k < 4 && r > 0.1; k++) {
+      const a = k & 1 ? SIDE : -SIDE, e = k & 2 ? OVER : -OVER;
+      const bx = dz / c * a - dx / c * dy * e, by = c * e, bz = -dx / c * a - dz / c * dy * e, B = Math.hypot(bx, by, bz); // from the lens to the corner
+      const ex = x + dx * r, ey = p.y + dy * r, ez = z + dz * r, h = W.ray(ex, ey, ez, bx / B, by / B, bz / B, B);
+      if (h.out || h.t > B - 1e-4) continue;
+      const vx = dx * r + bx, vy = dy * r + by, vz = dz * r + bz, V = Math.hypot(vx, vy, vz), g = W.ray(x, p.y, z, vx / V, vy / V, vz / V, V);
+      if (!g.out) r = Math.max(0, Math.min(r, g.t / V * r - 0.05));
+    }
+    return r;
+  }
   function outside(p, dir, from, len, free = 0) {
     let t = from;
     const own = Math.max(from + 0.45, free);

@@ -11,7 +11,8 @@ import { BufferAttribute, BufferGeometry, Mesh, Sphere, Vector3 } from 'three';
 import { atOnce, baked, hasBaked } from '../baked.js';
 import { ChunkedBatch } from '../chunks.js';
 import { KERB, createDecks, markDecks, markSteps } from './decks.js';
-import { hojoBoom } from '../hojo-grounds.js';
+import { createFaces, pickFaces } from '../camera-faces.js';
+import { edge } from '../world-edge.js';
 import { deckLamps } from './deck-lamps.js';
 import { splitPaint } from './deck-paint.js';
 import { Kit, MuteKit, batchLook, netsLook, netsMaterial, structureMaterial } from './mesh-kit.js';
@@ -71,6 +72,8 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
   if (!plan) return { decks: null, bindSky() {}, attach() {}, update() {}, stats: () => 'river: the map data moved, nothing raised' };
   const { decks, water, counts } = plan;
   const batch = batchLook(ChunkedBatch.thaw(plan.drawn, snowy(structureMaterial(), 'bridges'))), nets = plan.woven && netsLook(ChunkedBatch.thaw(plan.woven, netsMaterial()));
+  const picked = facesOf(plan.drawn); yield;
+  const faces = createFaces(picked); yield; // what the camera must not go through
   plan.drawn = plan.woven = null; // the plan stays, these 54 MB need not
   // the river's openings go into the railway cut's mask (src/transit.js), which so comes before the low ground
   // (src/ground.js has the order): one draw call for both, always drawn (a few hundred triangles and no colour)
@@ -105,22 +108,8 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
     bindSky(sky) { bindWaterSky(sky); water.water.material.dispose(); water.water.material = waterMaterial(); },
     attach(c) {
       ctx = c;
-      // the camera stays on the player's side of a deck
-      const q = {};
+      if (faces) c.player?.cameraWay?.faces.push(faces); // the camera stays out of banks, piers and walls, and on the player's side of a deck
       c.player?.setRiver?.((x, z) => (z < WATER_PART && water.wet(x, z) && !water.covered(x, z) ? WATER_Y + 0.05 : NaN));
-      c.player?.setRoof?.((focus, dir, want, feet) => {
-        want = hojoBoom(focus, dir, want, feet);
-        let lim = want;
-        for (let s = 0.4; s <= want; s += 0.4) {
-          const x = focus.x + dir.x * s, y = focus.y + dir.y * s, z = focus.z + dir.z * s;
-          for (const l of decks.legs) {
-            decks.on(l, x, z, 0.3, q); if (!q.hit) continue;
-            const over = feet > q.top - 1.2; // standing on it, or on one like it
-            if (over ? y < q.top + 0.35 : y > q.top - l.thick - 0.35 && y < q.top + 1.2) return Math.max(0, s - 0.5);
-          }
-        }
-        return lim;
-      });
     },
     update(dt, c) {
       if (!batch.chunks.managed) c.culling?.manage(batch); if (nets && !nets.chunks.managed) c.culling?.manage(nets);
@@ -173,6 +162,12 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
       heads.used[b] = 1; const i = W[b]; out[n].set(heads.x[i], heads.y[i], heads.z[i], 1);
     }
   }
+}
+/** The large faces of the structures (not the rails and beams of its finer tiers) in and round the player's world. */
+function facesOf({ attributes, index, chunks, indices, verts }) {
+  const pos = attributes.position.array, list = [], keep = (t) => edge.distance((t[0] + t[3] + t[6]) / 3, (t[2] + t[5] + t[8]) / 3) > -25;
+  for (let i = 0, from = 0; i < chunks.count; i++) { const count = index ? indices[i] : verts[i]; if (chunks.kind[i] === 'river-main') list.push({ pos, idx: index, from, count }); from += count; }
+  return pickFaces(list, keep);
 }
 const ballOf = (ring) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return new Sphere(new Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2), Math.hypot(x1 - x0, z1 - z0) / 2); };
 /** Both masks as one mesh, the river's triangles first: `cut` takes the river's shader (aOpen 1: to the far plane). */

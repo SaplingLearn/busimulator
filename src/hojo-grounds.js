@@ -7,7 +7,6 @@
 //   hojoY(x, z, y, low)       where somebody at height y stands: on the deck or on the ground `low` under it. y undefined: the deck
 //   hojoFeet(x, y, z)         the height src/collision.js is asked with for somebody on the deck; -1: not on it
 //   hojoWalls()               walls, columns, blocks and cars for src/collision.js
-//   hojoBoom(focus, dir, want, feet)   how far the camera may go: it stays on the player's side of the deck
 //   HOJO_CARS                 [x, z, heading, level] of the parked cars (1 on the deck, 0 below): src/traffic.js draws them
 //   onHojo(x, z, pad)         over the plan of the deck, its drives and the ramps, grown by pad: nothing of the street stands or parks there
 //
@@ -15,10 +14,9 @@
 // the street. The deck is kept apart from both: everybody and everything on it is UP metres higher there than it is.
 
 import { HOJO } from './hojo-data.js';
-import { ON, UP, boxed, hojoFeet, hojoTop, within } from './hojo-deck.js';
+import { UP, boxed, hojoFeet, hojoTop, within } from './hojo-deck.js';
 import { landY } from './land.js';
 
-const [X0, Z0, X1, Z1] = HOJO.box;
 export { hojoFeet, hojoTop };
 
 export function hojoY(x, z, y, low) {
@@ -33,17 +31,6 @@ export function onHojo(x, z, pad = 0) {
   if (within(DECK_RING, x, z) || hojoTop(x, z) === hojoTop(x, z) || RAMPS.some((q) => within(q, x, z))) return true;
   if (pad) for (let k = 0; k < 8; k++) if (within(DECK_RING, x + Math.cos(k * Math.PI / 4) * pad, z + Math.sin(k * Math.PI / 4) * pad)) return true;
   return false;
-}
-
-export function hojoBoom(focus, dir, want, feet) {
-  if (!(focus.x > X0 - 45 && focus.x < X1 + 45 && focus.z > Z0 - 45 && focus.z < Z1 + 45)) return want;
-  const up = hojoFeet(focus.x, feet, focus.z) >= 0 || feet > ON;
-  for (let s = 0.3; s <= want; s += 0.3) {
-    const x = focus.x + dir.x * s, y = focus.y + dir.y * s, z = focus.z + dir.z * s, t = hojoTop(x, z);
-    if (t !== t) continue;
-    if (up ? y < t + 0.3 : y > t - 0.55 && y < t + 0.9) return Math.max(0, s - 0.35);
-  }
-  return want;
 }
 
 export function hojoWalls() {

@@ -34,6 +34,7 @@ import { startNursery } from './trees/nursery.js';
 import { createDrift } from './drift.js';
 import { createShower } from './shower.js';
 import { loadOpenSky } from './open-sky.js';
+import { loadCameraFaces } from './camera-faces.js';
 import { seasonNow } from './trees/season.js';
 import { createStreetFurniture } from './street-furniture.js';
 import { createParkedBikes } from './parked-bikes.js';
@@ -82,6 +83,7 @@ export async function startFirst(ctx, load, mark = () => {}) {
 export async function* startRest(ctx) {
   const { scene, start, ground, buildings, dayNight, culling, params } = ctx;
   const outside = ctx.renderer.render && params.get('beyond') !== '0' ? loadBeyond() : null; // comes while the rest is made
+  const walls = ctx.player?.cameraWay ? loadCameraFaces() : null; // what of the houses stops the camera besides their outlines
   const { data, river, roadnet, transit, surface } = await start.street();
   const nursery = ctx.renderer.render ? startNursery(ground.treePlan.trees, seasonNow(params)) : null; // the trees grow meanwhile
   const roofs = ctx.renderer.render ? loadOpenSky() : null; // what keeps the rain off
@@ -98,6 +100,7 @@ export async function* startRest(ctx) {
   // until people.js knows the platforms and steps too
   ctx.player?.setGround?.((x, z, from) => { const low = surface.surfaceY(x, z); return ctx.decks ? ctx.decks.groundY(x, z, from, low) : low; });
   riverBridges.attach(ctx);
+  { const F = await walls; if (F) ctx.player.cameraWay.faces.push(F); }
   await breathe();
   add(transit.group);
   yield ['riverBridges', riverBridges];

@@ -22,6 +22,7 @@ import { PEOPLE_GLSL } from './vehicle-people.js';
 import { BADGE_FRAG, BADGE_PARS, BADGE_VERT } from './car-badges.js';
 import { DIAL, WHEEL_TILT } from './vehicle-bodies.js';
 import { WHEEL_GLSL } from './car-wheels.js';
+import { meltBeforeLens } from './lens-way.js';
 
 const VERT_PARS = /* glsl */`#include <common>
 #if defined(VEH_FAR)
@@ -556,6 +557,7 @@ export function vehicleMaterial(kind, uniforms, data, badges = null) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, cloudUniforms, { uNight: uniforms.uNight, uBlink: uniforms.uBlink, uWheel: uniforms.uWheel, uDoor: uniforms.uDoor, uDash: uniforms.uDash, uDial: uniforms.uDial, uJet: uniforms.uJet, [kind === 'far' ? 'uShapes' : 'uVData']: { value: data } }); if (kind === 'batch') sh.uniforms.uBadge = { value: badges };
     for (const k of ['skyZenith', 'skyHorizon', 'skyGlow', 'skySun', 'skySunDir', 'skySunVis', 'skyTwilight']) sh.uniforms[k] = glassUniforms[k];
+    meltBeforeLens(sh, { wide: 0.6, only: '(int(vKind.w + 0.5) & 128) == 0' }); // (never the car he drives; 0.6: the roof under his view stays)
     // the normal too is taken inside the covered part of a pixel: beyond the edge of a thin rolled face it runs wild, and
     // the edge shows as a row of bright dashes
     sh.vertexShader = sh.vertexShader.replace('#include <normal_pars_vertex>', 'centroid varying vec3 vNormal;');

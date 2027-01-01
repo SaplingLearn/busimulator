@@ -41,10 +41,11 @@
 // goes on which kind of bike, uphill, downhill, with a motor: src/bike-pace.js.
 
 import * as THREE from 'three';
-import { CHARACTER_NAMES, DEFAULT_CHARACTER, LOOKS, MOUNT_BACK, MOUNT_SIDE, EYE_HEIGHT, REFERENCE_HEIGHT, RIDE, createBlobShadow, createCharacter } from './character.js';
+import { CHARACTER_NAMES, DEFAULT_CHARACTER, LOOKS, MOUNT_BACK, MOUNT_SIDE, EYE_HEIGHT, REFERENCE_HEIGHT, RIDE, createBlobShadow, createCharacter, lensRoom } from './character.js';
 import { lensWay } from './lens-way.js';
 import { GLB_STEP_RISE } from './collision.js';
 import { footing as footingAt, landY } from './land.js';
+import { createCameraWay } from './camera-way.js';
 import { BIKE_KINDS } from './bicycle-models.js';
 import { BIKE_OPT } from './bicycle.js';
 import { cue } from './sound-cue.js';
@@ -78,7 +79,6 @@ const CAM_MAX_DISTANCE = 40;
 const CAM_PITCH = 0.3;             // radians at start
 const CAM_MIN_PITCH = -0.45;       // looking up from below chest height
 const CAM_MAX_PITCH = 1.4;         // almost straight down
-const CAM_MIN_Y = 0.35;            // the camera never goes lower than this above the ground
 const CAM_MOUSE_SENS = 0.0024;     // radians per pixel of mouse travel
 const CAM_WHEEL_SENS = 0.0012;     // zoom factor exponent per wheel pixel
 const CAM_KEY_YAW = 2.2;           // rad/s the view turns while the left or right arrow is held
@@ -88,14 +88,12 @@ const CAM_LOOK_RATE = 45;          // 1/s smoothing of the orbit angles (high: n
 const CAM_FOLLOW_RATE = 14;        // 1/s smoothing of the focus following the player
 const CAM_GLIDE = 1.4, CAM_GLIDE_RATE = 2.5; // s and 1/s: the first moments after the start menu
 const CAM_ZOOM_RATE = 10;          // 1/s smoothing of wheel zoom
-const CAM_BOOM_OUT_RATE = 5;       // 1/s: how fast the boom grows back after a wall let go
 const CAM_ROOM_TIME = 1.1;         // s: from the boom outdoors to the one in a room, and back
 const CAM_DUCK_STEP = 0.09, CAM_DUCK_AHEAD = 0.1, CAM_DUCK_RATE = 12; // rad, rad, 1/s: under the head of a doorway
-const CAM_BOOM_STEP = 0.25;        // m: sampling step of the boom-vs-buildings test
-const CAM_WALL_GAP = 0.45;         // m kept between the camera and the wall that shortened it
-const CAM_ROOM_OUT_RATE = 4;       // 1/s: the same in rooms
-const CAM_AHEAD = 0.3, CAM_AHEAD_TURN = 0.9, CAM_AHEAD_RATE = 14; // s, rad at most, 1/s: a wall in a room is seen coming so long before
+const CAM_ROOM_OUT_RATE = 4;       // 1/s: how fast the boom grows back in a room after a wall let go
+const CAM_AHEAD = 0.3, CAM_AHEAD_OUT = 0.45, CAM_AHEAD_TURN = 0.9, CAM_AHEAD_RATE = 14; // s in a room and outdoors, rad at most, 1/s: a wall is seen coming so long before
 const CAM_AHEAD_IN = 14, CAM_AHEAD_LEAST = 1.15; // 1/s towards it, m: never closer than that before it has to be
+const CAM_FOLK = 0.9, CAM_FOLK_KEEP = 1.6; // m round the lens in which people melt away; m before the player where nobody does, himself the least
 const CAM_MELT = 3.2, CAM_MELT_KEEP = 1; // m before the lens in which a sign or a shelter melts away (src/lens-way.js); m before the player where nothing does
 const MELT_BODY_WITHIN = 1.05;     // from here on the character melts away
 const HIDE_BODY_WITHIN = 0.65;     // hide the character when the camera is this close to the focus (it would be inside the head and shoulders)
@@ -104,7 +102,7 @@ const CHARACTER_STORAGE_KEY = 'busimulator.character';
 // Through his own eyes (V)
 const EYES_STORAGE_KEY = 'busimulator.eyes';
 const EYES_PITCH = 1.4;            // rad up and down: 80 degrees
-const EYES_NEAR = 0.12, EYES_NEAR_IN = 0.05, FAR_NEAR = 0.3; // m, the near plane: outdoors, in rooms and at the wheel; the usual view's
+const EYES_NEAR = 0.12, EYES_NEAR_IN = 0.05; // m, the near plane: outdoors, in rooms and at the wheel (the usual view's: src/camera-way.js)
 const EYES_WALL = 0.16;            // m kept between the eyes and a wall
 const EYES_BOB = 0.22;             // so much of the head's own up and down is left while he walks
 const EYES_WAIT = 1, EYES_BACK = 3.2; // s after he last looked round on the bike or at the wheel; 1/s the view goes back to the front
@@ -227,7 +225,6 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   const vel = new THREE.Vector2(); // x, z in m/s
   let yaw = 0;
   let groundAt = null;             // (x, z, from) -> height of the ground (platforms, steps, decks), from setGround()
-  let roofBoom = null;             // from setRoof()
   let atEdge = 0;                  // s: pushing against the border of the world (src/world-edge.js) until just now
   const way = { x: 0, z: 0 };
   /** Take from a velocity what would run into the border, softly. */
@@ -829,36 +826,9 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   // ---- camera ----------------------------------------------------------------------------------
   /** No place for the camera: in a building or, from down on the low ground (src/land.js), in the earth behind its walls. Indoors src/interiors.js answers. */
   const shut = (x, y, z) => !indoors && ((landY(x, z) > y && landY(pos.x, pos.z) < 0) || !!collision.pointInSolid?.(x, y, z));
-  /**
-   * How far the boom can reach from the focus along `dir` before the camera would be inside a
-   * building (or under the ground): walk out in steps, stop at the first blocked sample, bisect,
-   * and keep CAM_WALL_GAP in front of the wall. With a wall right behind the player the answer
-   * can be 0: the camera then sits at the focus, inside the (hidden) character.
-   */
-  function freeBoom(wanted) {
-    if (indoors) return indoors.reach(focus, dir, wanted);
-    let limit = wanted;
-    if (dir.y < -1e-4) limit = Math.min(limit, Math.max(0, (focus.y - CAM_MIN_Y - (car?.on && car.aloft ? car.below : pos.y > 1.5 ? pos.y : Math.min(0, pos.y + 0.15))) / -dir.y));
-    limit = roofBoom?.(focus, dir, limit, pos.y) ?? limit;
-    if (!collision.pointInSolid) return limit;
-    const blocked = (s) => shut(focus.x + dir.x * s, focus.y + dir.y * s, focus.z + dir.z * s);
-    if (blocked(0)) return 0;
-    let reach = limit, free = 0;
-    for (let s = CAM_BOOM_STEP; ; s += CAM_BOOM_STEP) {
-      const t = Math.min(s, limit + CAM_WALL_GAP);
-      if (blocked(t)) {
-        let lo = free, hi = t;
-        for (let i = 0; i < 6; i++) { const mid = (lo + hi) / 2; if (blocked(mid)) hi = mid; else lo = mid; }
-        reach = Math.max(0, Math.min(limit, lo - CAM_WALL_GAP));
-        break;
-      }
-      free = t;
-      if (t >= limit + CAM_WALL_GAP) break;
-    }
-    // a corner thinner than the sampling step can still hold the end point
-    while (reach > 0 && blocked(reach)) reach = Math.max(0, reach - CAM_BOOM_STEP);
-    return reach;
-  }
+  const camWay = createCameraWay({ collision }); // how far the boom may reach outdoors (src/camera-way.js); in rooms src/interiors.js says
+  /** The height the camera stays over: NaN: the ground's own, wherever it is. In the air nobody asks for that. */
+  const floorOf = () => (car?.on && car.aloft ? car.below : fly ? (pos.y > 1.5 ? pos.y : Math.min(0, pos.y + 0.15)) : NaN);
 
   let room_ = 0, roomBoom = CAM_DISTANCE; // 0 outdoors .. 1 indoors, for the length of the boom; the last building's boom
   const ahead = new THREE.Vector3(), dirAhead = new THREE.Vector3(), going = new THREE.Vector3(), was = new THREE.Vector3(), led = new THREE.Vector3(NaN, 0, 0);
@@ -900,7 +870,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (wheel) { eyeRoot.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw).multiply(eyeLook.setFromEuler(eyeTurn.set(car.nose, 0, car.list))); camera.quaternion.copy(eyeRoot).multiply(eyeLook.setFromEuler(eyeTurn.set(-camPitch, wrapAngle(camYaw - yaw), 0))); }
     else camera.rotation.set(-clamp(camPitch + fore * EYES_FALL.nod, -EYES_PITCH, EYES_PITCH), camYaw, tilt, 'YXZ');
     widen(dt, EYES_WIDER, snap); lens(indoors || wheel ? EYES_NEAR_IN : EYES_NEAR);
-    visual.visible = !!character; if (character) character.gone = 0; lensWay.value.x = 0; lensWay.value.y = pos.y;
+    visual.visible = !!character; if (character) character.gone = 0; lensRoom.value = 0; lensWay.value.x = 0; lensWay.value.y = pos.y;
     focus.set(pos.x, pos.y + (car?.on ? car.eye : CAM_FOCUS_HEIGHT), pos.z); was.copy(focus); led.copy(focus); wasYaw = camYaw; room_ = indoors ? 1 : 0; if (indoors) roomBoom = indoors.boom; camDistance = boom = Math.min(zoom, indoors ? roomBoom : zoom); // (ready for the usual one)
   }
   /** On the bike or at the wheel: the view turns with it, and a while after he looked round it goes back to the front. */
@@ -916,7 +886,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const kLook = snap ? 1 : damp(slow || CAM_LOOK_RATE, dt);
     camYaw += wrapAngle(lookYaw - camYaw) * kLook;
     camPitch += (lookPitch - camPitch) * kLook;
-    widen(dt, CAR_WIDER, snap); lens(FAR_NEAR);
+    widen(dt, CAR_WIDER, snap);
     const back = car?.on ? 1 + CAR_VIEW * ease(clamp((car.share - 0.15) / 0.85, 0, 1)) : ride === RIDE_ON ? 1 + BIKE_VIEW * ease(clamp((bSpeed - BIKE_VIEW_FROM) / (BIKE_VIEW_TO - BIKE_VIEW_FROM), 0, 1)) : 1;
     if (back !== bView) bView = snap ? back : Math.abs(back - bView) < 1e-4 ? back : bView + (back - bView) * damp(1.5, dt);
     // through a door the view comes closer over a second, at a walk's pace, not in one leap
@@ -951,34 +921,42 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // from the focus back to the camera: -forward(camYaw), raised by the pitch
     aimAt(camPitch - duck);
 
-    // Pull in at once (never show the inside of a wall), let out gently. Indoors, where a wall is always near, the one that will be behind
-    // him in a moment is seen coming from how the view turns and he walks, and the camera is on its way before it has to leap.
-    let soon = camDistance;
-    if (indoors && !posed && !snap && dt > 0) {
-      const k = damp(CAM_AHEAD_RATE, dt), c = Math.cos(camPitch - duck);
+    // Pull in at once out of a wall (never show its inside), let out gently. The one that will be behind him in a moment is seen coming from
+    // how the view turns and he goes, and the camera is on its way before it has to leap.
+    let soon = camDistance; const floor = indoors ? NaN : floorOf();
+    if (!posed && !snap && dt > 0) {
+      const k = damp(CAM_AHEAD_RATE, dt), c = Math.cos(camPitch - duck), times = indoors ? 3 : 2;
       turning += (wrapAngle(camYaw - wasYaw) / dt - turning) * k;
       going.x += ((focus.x - was.x) / dt - going.x) * k; going.z += ((focus.z - was.z) / dt - going.z) * k;
-      for (let i = 1; i <= 3; i++) {
-        const t = CAM_AHEAD * i / 3, y = camYaw + clamp(turning * t, -CAM_AHEAD_TURN, CAM_AHEAD_TURN);
+      if (indoors || Math.abs(turning) > 0.05 || going.x * going.x + going.z * going.z > 0.04) for (let i = 1; i <= times; i++) {
+        const t = (indoors ? CAM_AHEAD : CAM_AHEAD_OUT) * i / times, y = camYaw + clamp(turning * t, -CAM_AHEAD_TURN, CAM_AHEAD_TURN);
         ahead.set(focus.x + going.x * t, focus.y, focus.z + going.z * t);
+        if (!indoors && !camWay.goes(focus, ahead)) break;
         dirAhead.set(Math.sin(y) * c, dir.y, Math.cos(y) * c);
-        soon = Math.min(soon, Math.max(CAM_AHEAD_LEAST, indoors.reach(ahead, dirAhead, camDistance)));
+        soon = Math.min(soon, Math.max(CAM_AHEAD_LEAST, indoors ? indoors.reach(ahead, dirAhead, camDistance) : camWay.soon(ahead, dirAhead, camDistance, pos.y, floor, boom)));
       }
     } else { turning = 0; going.set(0, 0, 0); }
     wasYaw = camYaw; was.copy(focus);
-    const reach = freeBoom(camDistance);
-    soon = Math.min(soon, reach);
-    boom = snap || reach < boom ? reach : boom + (soon - boom) * damp(soon < boom ? CAM_AHEAD_IN : indoors ? CAM_ROOM_OUT_RATE : CAM_BOOM_OUT_RATE, dt);
-    if (boom !== reach && shut(focus.x + dir.x * boom, focus.y + dir.y * boom, focus.z + dir.z * boom)) boom = reach;
+    if (indoors) {
+      const reach = indoors.reach(focus, dir, camDistance);
+      soon = Math.min(soon, reach);
+      boom = snap || reach < boom ? reach : boom + (soon - boom) * damp(soon < boom ? CAM_AHEAD_IN : CAM_ROOM_OUT_RATE, dt);
+    } else {
+      soon = Math.min(soon, camWay.clearOfBodies(focus, dir, camDistance, pos.y));
+      boom = camWay.follow(dt, boom, camWay.reach(focus, dir, camDistance, pos.y, floor), soon, camDistance, snap);
+    }
 
     camera.position.set(focus.x + dir.x * boom, focus.y + dir.y * boom, focus.z + dir.z * boom);
+    // how close to the lens the picture begins: no farther than there is room round it
+    lens(indoors ? EYES_NEAR_IN : camWay.near(camWay.room(camera.position.x, camera.position.y, camera.position.z, 0.8), camera.fov, camera.aspect, dt, snap));
     // Same as lookAt(focus), but well defined when the boom is 0.
     camera.rotation.set(-(camPitch - duck), camYaw, 0, 'YXZ');
     visual.visible = boom > HIDE_BODY_WITHIN;
     if (character) character.gone = posed ? 0 : clamp((MELT_BODY_WITHIN - boom) / (MELT_BODY_WITHIN - HIDE_BODY_WITHIN), 0, 1); // no blinking in and out
+    if (!posed) lensRoom.value = clamp(boom - CAM_FOLK_KEEP, 0, CAM_FOLK); // who walks right before the lens melts away (posed: src/menu.js and src/photo-mode.js say)
     const melt = indoors || posed ? 0 : clamp(boom - CAM_MELT_KEEP - (car?.on ? 2 : 0), 0, CAM_MELT);
-    const way = lensWay.value;
-    way.x = snap || Math.abs(melt - way.x) < 0.01 ? melt : way.x + (melt - way.x) * damp(4, dt); way.y = pos.y;
+    const L = lensWay.value;
+    L.x = snap || Math.abs(melt - L.x) < 0.01 ? melt : L.x + (melt - L.x) * damp(4, dt); L.y = pos.y;
   }
 
   // ---- api -------------------------------------------------------------------------------------
@@ -1145,11 +1123,11 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** Put the character in an idle pose ('auto' = stand / walk / run from speed; 'wait', 'phone', 'sit', 'ride'). */
     setPose(name) { character?.setPose(name); },
     /** Walk on raised ground: fn(x, z) -> height (src/people-places.js groundY). null: flat. */
-    setGround(fn) { groundAt = fn; if (fn) pos.y = fn(pos.x, pos.z); },
-    /** fn(focus, dir, wanted, feetY) -> boom length that keeps the camera on the player's side of a deck. */
-    setRoof(fn) { roofBoom = fn; },
+    setGround(fn) { groundAt = camWay.ground = fn; if (fn) pos.y = fn(pos.x, pos.z); },
+    /** What the camera keeps clear of outdoors (src/camera-way.js): src/world-start.js gives it the faces, src/main.js the trains and buses. */
+    cameraWay: camWay,
     /** fn(x, z) -> the river's level there, NaN on land: how low one can fly. */
-    setRiver(fn) { riverAt = fn; },
+    setRiver(fn) { riverAt = camWay.river = fn; },
     /** The ground height the player follows (what setGround() was given), or null. */
     get groundAt() { return groundAt; },
     /** Move by (dx, dz) through collision, as normal movement does. Camera and facing are left alone; nothing pushes who flies.

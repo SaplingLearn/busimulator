@@ -159,3 +159,17 @@ player is pushed out of and that vehicles and people brake or steer for.
 - Screenshots with the headless helper `shoot.cjs` at `?hour=` 9, 13, 18.6 (sunset), 21 and 2,
   with `&t=0`, from: Marsh Plaza, Comm Ave at BU Central, the BU Bridge intersection, Kenmore.
 - Each system reports draw calls, triangles and update milliseconds in its own `stats()`.
+
+## The camera
+
+`src/camera-way.js` says where the camera behind the player may be outdoors; `updateCamera` in `src/player.js` asks it, nobody else decides.
+
+- The lens has a size. The way from the player to the camera is a tube of 0.2 m, traced by asking how much room there is (`roomAt`) and
+  going on so far. The near plane is the widest of 0.3, 0.2, 0.13, 0.08 and 0.05 m whose corners (on a screen of any shape) fit into the room
+  round the lens. It is 0.3 in the open, so far layers of the ground are told apart as before; closer only beside something.
+- What takes less than 1.4 m of the way, with the camera in the open behind it, only hides him: the camera stays for 0.35 s, then comes in.
+- It comes in at once only where it would be inside something. A wall is seen coming 0.45 s ahead from how he goes and the view turns, and the
+  boom is on its way on a damped spring by then, the same at every number of pictures. It goes out after 0.35 s, or 1.8 s where it was just let
+  out and called back (a row of bays).
+- Posts, trunks, signals, cars, signs and shelters melt (`src/lens-way.js`), people too (`lensRoom` in `src/character.js`).
+- A new deck, wall or roof by the river or over a street stops it by being drawn there (`src/streets/river-bridges.js`) or through `npm run collision`.

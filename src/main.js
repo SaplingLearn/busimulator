@@ -290,6 +290,7 @@ if (params.get('view')) document.getElementById('hint')?.remove(); // fixed came
 for (const lod of [0, 1]) { personGeometry(lod); await screen.breath(); } // (kept: the player's body is made of them)
 const player = ctx.player = createPlayer({ scene, camera, domElement: canvas, collision });
 createCheat({ player });
+player.cameraWay.bodies = ctx.obstacles;
 player.setBodies((x, z, r) => ctx.obstacles.blocked(x, z, r, KIND.player, player.position.y) >= 0); // (no parked bike is rolled out into a car)
 player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
 /** What the menu's "Progress" opens; returns what is open: { isOpen }. */

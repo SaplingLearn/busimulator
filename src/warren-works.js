@@ -51,3 +51,11 @@ export function pastWarren(pts) {
   }
   return moved ? q.map((p) => from(...p)) : pts;
 }
+
+/** What hangs under the covered walkway's deck (braces, beams and lamps from 2.62 m up) is too thin to stop the camera and too much to see past: for
+ *  tools/bake_camera.mjs a ceiling below it, two triangles that look down. SHED in tools/closeup/warren_works.py: 3.7 m deep. */
+export function shedRoof() {
+  if (!WALKWAY) return new Float32Array(0);
+  const y = 2.6, [a, b, c, d] = [[0, 0], [LENGTH, 0], [LENGTH, 3.9], [0, 3.9]].map(([u, o]) => { const [x, z] = from(u, o); return [x, y, z]; });
+  return Float32Array.from([a, c, b, a, d, c].flat());
+}

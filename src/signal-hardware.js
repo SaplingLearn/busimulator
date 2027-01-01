@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { signalLayout, armY, MAST, POST, HEAD, PED, BUTTON } from './signal-shapes.js';
 import { send } from './send.js';
+import { SLIM, meltBeforeLens } from './lens-way.js';
 
 export const HARDWARE = {
   poleHeight: MAST.height, postHeight: POST.height, bikePost: POST.height, // (read by tools/streets/site.mjs)
@@ -91,7 +92,7 @@ function lampMaterial(kind) {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
   const v3 = (h) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uNight = uniforms.uNight; sh.uniforms.uBlink = uniforms.uBlink;
+    sh.uniforms.uNight = uniforms.uNight; sh.uniforms.uBlink = uniforms.uBlink; meltBeforeLens(sh, { wide: SLIM });
     // iState: vehicle heads: lamp lit (0 red 1 yellow 2 green, -1 dark), plate 0|1|2 (2: yellow edge), arrow 0|1
     //         pedestrian heads: 0 hand 1 flashing 2 walker, bits of the lit segments (tens, ones)
     const lamp = kind === 'ped'
@@ -155,6 +156,7 @@ function metalGeometry() {
 function metalMaterial() {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
   m.onBeforeCompile = (sh) => {
+    meltBeforeLens(sh, { wide: SLIM });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 iShape;\nattribute vec3 aFlat;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal = iShape.y > 0.5 ? aFlat : normal;').replace('#include <begin_vertex>', `vec3 transformed = position;
 if (iShape.y > 0.5) transformed.xz = sign(position.xz) * 0.5;
 if (iShape.y > 1.5) transformed = vec3(0.0); // a shadow only

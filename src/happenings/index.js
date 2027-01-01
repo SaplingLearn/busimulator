@@ -20,6 +20,7 @@ import { createKit, Parts, postsOf, solidsOf } from './kit.js';
 import { layPictures, paintSheet } from './sheet.js';
 import { createPocket } from './pocket.js';
 import { createContact } from './contact.js';
+import { meltBeforeLens } from '../lens-way.js';
 import { KIND } from '../obstacles.js';
 import { PEOPLE } from '../people-sim.js';
 import { POSE } from '../poses.js';
@@ -75,7 +76,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, map: paintSheet(lay) });
   const uNight = { value: 0 };
   material.onBeforeCompile = (sh) => { // a colour's fourth number: 1 plain, less: how much of it shines by itself after dark
-    sh.uniforms.uNight = uNight;
+    sh.uniforms.uNight = uNight; meltBeforeLens(sh);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += (1.0 - clamp(vColor.a, 0.0, 1.0)) * uNight * 1.6 * diffuseColor.rgb;');
   };
