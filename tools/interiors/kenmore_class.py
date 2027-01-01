@@ -172,7 +172,8 @@ def build(I, b):
             I.skip_window(w.i, "part of the front")
         elif w.u < 0 and 25 < w.v < 30:
             I.skip_window(w.i, "behind it lies a closed room")
-    P = Plan(I, b, "T4", "U1", "O", style=dict(accent=("#5E7F8E",)), ceiling="troffer", curtains="roller", cloth="#3E5570", wood="#A9774A")
+    P = Plan(I, b, "T4", "U1", "O", ceiling="troffer", curtains="roller", cloth="#3E5570", wood="#A9774A")
+    P.fin.accent = "#5E7F8E"                               # one wall of every class room: slate blue
     P.floors((0.0, H))
     doors_first(I, b)
     hard = dict(floor_mat="kcl_floor", dado=None)
