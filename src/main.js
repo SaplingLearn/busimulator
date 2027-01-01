@@ -692,6 +692,9 @@ function tick(now) {
   const kept = dayNight.shadowKept;
   frame.calls = renderer.info.render.calls + (kept.now ? kept.calls : 0);
   frame.triangles = renderer.info.render.triangles + (kept.now ? kept.triangles : 0);
+  // Hidden until there is a picture to see: behind the menu Firefox would put the empty canvas on the page, and wait for the driver to do so, which
+  // is at the shaders then (an Intel chip at high quality, 1 January 2027: nine seconds without an answer, one load in four)
+  if (!sending && canvas.style.visibility) canvas.style.visibility = '';
   if (!sending) picture.render(systems.interiors?.depthCamera() ?? camera, scene.fog, ctx);
   if (!sending && !ao.render(systems.interiors?.depthCamera() ?? camera, scene.fog)) {
     renderer.setRenderTarget(null);
