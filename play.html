@@ -111,7 +111,7 @@
       :where(#sign) .pick input:checked + span { font-weight: 700; background: var(--ui-soft); }
 
       /* over the running game: what one is likely to want large, with its key; the rest below; all keys in one column */
-      #menu-game .body { padding-top: 0; } #menu-game button { position: relative; display: flex; align-items: center; justify-content: space-between; max-width: 100%; }
+      #menu-game .body { padding-top: 0; } #menu-game button { position: relative; display: flex; align-items: center; justify-content: space-between; max-width: 100%; } #menu-game button[hidden] { display: none; }
       #menu-game .big button { width: 10.5em; padding: .24em 0; font-size: 1.75em; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; } #menu-game .big kbd { min-width: 2.4em; font-size: .5em; letter-spacing: 0; }
       #menu-game .mid button { min-height: 2.1em; font-size: 1.15em; color: var(--ui-quiet); } #menu-game .mid button:has(kbd) { width: 15.98em; } #menu-game .mid kbd { min-width: 2.4em; font-size: .76em; color: var(--ui-ink); } #menu-game .mid button:is(:hover, :focus-visible) { color: var(--ui-ink); }
       #menu-game .big button::before { left: -.72em; top: calc(50% - .15em); width: .3em; height: .3em; } #menu-game .mid button::before { left: -1.06em; top: calc(50% - .22em); width: .44em; height: .44em; }
@@ -199,11 +199,13 @@
             <button type="button" data-do="photo">Take a picture<kbd>T</kbd></button>
             <button type="button" data-go="start">Start somewhere else</button>
             <button type="button" data-do="link"><span><span data-mouse>Copy link to this spot</span><span data-fingers>Share a link to this spot</span></span></button>
+            <button type="button" data-go="together" hidden>Walk with a friend</button>
             <button type="button" data-go="settings">Settings</button>
             <button type="button" data-go="controls">Controls</button>
             <button type="button" role="switch" aria-checked="true" data-sound aria-label="Sound"><span>Sound <span data-state>on</span></span><kbd>X</kbd></button>
           </div>
         </nav></div>
+        <div id="menu-together" class="page" data-page="together" data-title="Walk with a friend" hidden><div class="body"><p class="note">One moment.</p></div></div>
         <div id="menu-set" class="page" data-page="settings" data-title="Settings" hidden>
           <div class="body">
             <fieldset class="group"><legend>Graphics</legend>

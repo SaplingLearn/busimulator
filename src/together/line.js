@@ -37,6 +37,6 @@ export const openLine = (address, { Socket = globalThis.WebSocket, later = setTi
     close() { shut = true; clear(); drop(ws); ws = null; },
     rest() { resting = true; clear(); drop(ws); ws = null; },
     /** Somebody looks again: at once, not when the next try is due. */
-    wake() { if (shut) return; if (resting) { resting = false; tries = 0; open(); } else if (!ws && timer) { tries = Math.max(0, tries - 1); open(); } else if (ws && now() - heard > LINE.dead) { const s = ws; lost(s); } },
+    wake() { if (shut) return; if (resting) { resting = false; tries = 0; open(); } else if (!ws && timer) { tries = Math.max(0, tries - 1); open(); } else if (ws && (ws.readyState > 1 || now() - heard > LINE.dead)) { drop(ws); ws = null; tries = 0; down(false); open(); } }, // (a phone has let it die meanwhile)
   };
 };
