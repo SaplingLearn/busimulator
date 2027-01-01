@@ -55,9 +55,11 @@ automatic test; 27 of the 264 houses were looked at in pictures then, and 34 on 
 
 - The first three of the large ones (2027-01-01): the domed auditorium (`auditorium.py`), the classroom building at Kenmore (`kenmore_class.py`), the
   Tudor house on Bay State Road (`castle.py`). Known and estimated: `refs/survey/auditorium-inside.md`, `kenmore-classrooms-inside.md`, `castle-inside.md`.
+- The second four (2027-01-01), arts and performance: the studio theatre at 820 (`booth.py`), the concert hall at 685 (`hayden.py`), the college of the arts at
+  855 and the wing behind it (`fine_arts.py`). Known and estimated: `refs/survey/booth-inside.md`, `hayden-inside.md`, `fine-arts-inside.md`.
 
 ## Left: the other large buildings
-Which ones, in groups, and the order proposed: `docs/plan-interiors-large.md` (124 without an inside, 27 of them outside the player's border). Build an
+Which ones, in groups, and the order proposed: `docs/plan-interiors-large.md` (120 without an inside, 27 of them outside the player's border). Build an
 inside only after its outside is finished: doors, windows and storeys come from the outside by themselves. Then look whether the door can be reached.
 
 ## The way in (2026-12-26)
