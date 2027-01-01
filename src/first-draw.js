@@ -4,7 +4,7 @@
 // drawn with every one of them behind the loading screen. Fences tell how far the driver is; nothing here waits for it.
 import * as THREE from 'three';
 
-const STILL = 30;      // s without one that is finished: go on without the rest
+const STILL = 75;      // s without one that is finished: go on without the rest (an Intel chip took 35 s for its first eight; who gives up too early stands still in every picture after)
 const MOST = 240;      // s in all
 const PAUSE = 4;       // ms between two looks at a driver that takes longer
 
