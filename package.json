@@ -31,7 +31,9 @@
     "world": "node tools/bake_world.mjs",
     "robot": "node tools/robot.mjs",
     "deploy": "vite build && wrangler deploy",
-    "preview:cloudflare": "vite build && wrangler dev"
+    "preview:cloudflare": "vite build && wrangler dev",
+    "together:serve": "node tools/together_serve.mjs 8787",
+    "together:dev": "wrangler dev -c server/together/wrangler.jsonc --port 8787"
   },
   "dependencies": {
     "three": "0.187.0"
