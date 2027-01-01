@@ -353,6 +353,14 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   }
   function land(g) { const v = fly === FLY_FALL ? -flyVel.y : 0, x = flyVel.x, z = flyVel.z; pos.y = g; fly = FLY_NONE; flyFast = false; flyVel.set(0, 0, 0); vel.set(0, 0); if (v) fall?.land(v, x, z); }
 
+  /** Walls and roofs are airFree()'s; railings, posts, trunks and thin walls stop him too, where he is no higher than they: along them, from (x0, z0). */
+  function brushes(x0, z0) {
+    if (!collision.glide) return; const f = footing(), r = collision.glide(pos.x, pos.z, PLAYER_RADIUS, f, f + PLAYER_HEIGHT); if (!r.hit) return;
+    const nx = r.x - pos.x, nz = r.z - pos.z, d = Math.hypot(nx, nz);
+    if (r.wedged || d > FLY_STEP + PLAYER_RADIUS || !airFree(r.x, pos.y, r.z)) { if (!collision.glide(x0, z0, PLAYER_RADIUS - 0.02, f, f + PLAYER_HEIGHT).hit) { pos.x = x0; pos.z = z0; flyVel.x = flyVel.z = 0; } return; } // (he was in it already: let him out)
+    pos.x = r.x; pos.z = r.z; if (d > 1e-6) { const into = (flyVel.x * nx + flyVel.z * nz) / (d * d); if (into < 0) { flyVel.x -= nx * into; flyVel.z -= nz * into; } }
+  }
+
   function updateFly(dt) {
     noLanding = Math.max(0, noLanding - dt); let skim = false;
     if (fly === FLY_FALL) flyVel.y = Math.max(-FALL_MAX, flyVel.y - FALL * dt);
@@ -373,9 +381,10 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       const stuck = !airFree(pos.x, pos.y, pos.z); // (an arcade, a doorway: let it out)
       way.x = clamp(pos.x + flyVel.x * h, B.minX + 1, B.maxX - 1); way.z = clamp(pos.z + flyVel.z * h, B.minZ + 1, B.maxZ - 1);
       collision.border?.keep(way, 1);
-      const { x, z } = way;
+      const { x, z } = way, x0 = pos.x, z0 = pos.z;
       if (stuck || airFree(x + Math.sign(flyVel.x) * FLY_REACH, pos.y, pos.z)) pos.x = x; else flyVel.x = 0;
       if (stuck || airFree(pos.x, pos.y, z + Math.sign(flyVel.z) * FLY_REACH)) pos.z = z; else flyVel.z = 0;
+      if (!stuck) brushes(x0, z0);
       const g = under(pos.x, pos.z, pos.y); let y = Math.min(FLY_TOP, pos.y + flyVel.y * h);
       if (skim && y < g + FLY_SKIM && y < pos.y) y = Math.min(pos.y, g + FLY_SKIM);
       if (y <= g) {
@@ -608,7 +617,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     return best;
   }
 
-  let bodyAt = null, lastX = 0, lastZ = 0; // setBodies(); where the frame began
+  const came = { x: 0, z: 0 }; let bodyAt = null, lastX = 0, lastZ = 0; // setBodies(); where the frame began
   /** Is a bike rolled out to (x, z) in a car or in somebody, or the rider (rx, rz) beside it? */
   const inBody = (x, z, rx, rz) => !!bodyAt && (bodyAt(x, z, 0.5) || bodyAt(rx, rz, 0.35));
 
@@ -685,6 +694,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     turnRate = wrapAngle(yaw - yaw0) / dt;
   }
 
+  /** The bike has met something that stands, at v m/s: back a little, or off it (src/falls.js). */
+  function bounces(v) { fall?.wall(v); if (v > 1) bBack = Math.max(bBack, Math.min(1.1, v * 0.28)); }
   function rideBike(dt, h) {
     const ix = Math.abs(sideways()) < BIKE_DEAD ? 0 : sideways(), iz = forth();
     const aimed = bikeAim !== null, side = wantOff || aimed ? 0 : -ix, stop = !aimed && iz < (stick.on ? -BIKE_THUMB_BACK : 0) && !wantOff; // side: 1 left, -1 right; a thumb steers in between too
@@ -725,8 +736,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
         const mx = pos.x - x0, mz = pos.z - z0, a = Math.hypot(mx, mz) / dt;
         if (a > 0.02 && mx * fx + mz * fz > 0) yaw = wrapAngle(yaw + wrapAngle(Math.atan2(-mx, -mz) - yaw) * damp(BIKE_SLIDE_RATE, dt));
         // (what the slide costs is taken per second, not per picture: else it crawls at 60 a second and flies at 30)
-        if (!(mx * fx + mz * fz > 0)) { fall?.wall(bSpeed); bSpeed = 0; }
-        else if (a < 0.3 * bSpeed) { fall?.wall(bSpeed); bSpeed = a; }
+        if (!(mx * fx + mz * fz > 0)) { bounces(bSpeed); bSpeed = 0; }
+        else if (a < 0.3 * bSpeed) { bounces(bSpeed); bSpeed = a; }
         else bSpeed += (Math.min(a, bSpeed) - bSpeed) * damp(BIKE_SCRAPE, dt);
       }
     }
@@ -912,10 +923,18 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     lookYaw += turned; camYaw += turned; if (lookIdle < EYES_WAIT) return;
     lookYaw += wrapAngle(yaw - lookYaw) * damp(EYES_BACK, dt); lookPitch += (rest - lookPitch) * damp(EYES_BACK, dt);
   }
+  /** What a bump does to the view: on for a moment as the car went before, and softly back (m, m/s; nothing while it rests). */
+  const jolt = { x: 0, z: 0, vx: 0, vz: 0, on: false, calm: !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches };
+  function jolted(dt, most) {
+    if (!jolt.on) return; const J = jolt, T = Math.min(dt, 0.05), k = Math.min(1, most / Math.max(most, Math.hypot(J.x, J.z)));
+    J.vx -= (J.x * 90 + J.vx * 11) * T; J.vz -= (J.z * 90 + J.vz * 11) * T; J.x = (J.x + J.vx * T) * k; J.z = (J.z + J.vz * T) * k;
+    if (Math.abs(J.x) + Math.abs(J.z) < 0.002 && Math.abs(J.vx) + Math.abs(J.vz) < 0.02) { J.on = false; J.x = J.z = J.vx = J.vz = 0; return; }
+    const c = camera.position; if (!shut(c.x + J.x, c.y, c.z + J.z)) { c.x += J.x; c.z += J.z; }
+  }
   let gliding = 0; // s: so long the view still goes over gently from where the start menu had it
   function updateCamera(dt, snap = false) {
     if (own() !== eyesOn) { eyesOn = own(); if (character) character.own = eyesOn; snap = true; steady = 1; }
-    if (eyesOn) { if (character && !character.own) character.own = true; eyeCamera(dt, snap); return; }
+    if (eyesOn) { if (character && !character.own) character.own = true; eyeCamera(dt, snap); jolted(dt, 0.1); return; }
     const slow = gliding > 0 ? CAM_GLIDE_RATE + (CAM_LOOK_RATE - CAM_GLIDE_RATE) * (1 - gliding / CAM_GLIDE) ** 3 : 0; gliding = snap ? 0 : Math.max(0, gliding - dt);
     const kLook = snap ? 1 : damp(slow || CAM_LOOK_RATE, dt);
     camYaw += wrapAngle(lookYaw - camYaw) * kLook;
@@ -979,7 +998,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (character) character.gone = posed ? 0 : clamp((MELT_BODY_WITHIN - boom) / (MELT_BODY_WITHIN - HIDE_BODY_WITHIN), 0, 1); // no blinking in and out
     const melt = indoors || posed ? 0 : clamp(boom - CAM_MELT_KEEP - (car?.on ? 2 : 0), 0, CAM_MELT);
     const way = lensWay.value;
-    way.x = snap || Math.abs(melt - way.x) < 0.01 ? melt : way.x + (melt - way.x) * damp(4, dt); way.y = pos.y;
+    way.x = snap || Math.abs(melt - way.x) < 0.01 ? melt : way.x + (melt - way.x) * damp(4, dt); way.y = pos.y; jolted(dt, 0.3);
   }
 
   // ---- api -------------------------------------------------------------------------------------
@@ -1104,6 +1123,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
         get yaw() { return yaw; }, set yaw(v) { turnRate = 0; yaw = wrapAngle(v); object.rotation.y = yaw; },
         get lookYaw() { return lookYaw; }, set lookYaw(v) { lookYaw = v; }, get lookPitch() { return lookPitch; }, set lookPitch(v) { lookPitch = v; }, get lookIdle() { return lookIdle; }, get eyes() { return own(); }, eyesFront,
         get zoom() { return zoom; }, set zoom(v) { zoom = v; }, get up() { return own() ? -lookPitch : CAM_PITCH - lookPitch; }, under, // (how far he looks up, rad: src/flying-car.js)
+        /** A blow has changed its speed by v ahead and s to the right, m/s. */ jolt(v, s) { if (jolt.calm) return; const k = -0.4 * Math.min(1, 10 / Math.max(10, Math.hypot(v, s))), a = Math.sin(yaw), b = Math.cos(yaw); jolt.vx += (-a * v + b * s) * k; jolt.vz += (-b * v - a * s) * k; jolt.on = true; },
         edge() { atEdge = EDGE_STAY; }, get still() { return ride === RIDE_NONE && !fly && !indoors; },
       });
       return car;
@@ -1159,16 +1179,22 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** Move by (dx, dz) through collision, as normal movement does. Camera and facing are left alone; nothing pushes who flies.
      *  With `dt`: pushed out of another body, which moves at `speed`. No faster than both go together and a little more,
      *  so that who squeezes out between two parked cars does not jump. */
-    displace(dx, dz, dt = 0, speed = 0) {
+    displace(dx, dz, dt = 0, speed = 0, solid = false) {
+      if (fly && solid) { // a car, a bus, a tram: he flies no farther than that
+        const d = Math.hypot(dx, dz), x0 = pos.x, z0 = pos.z; if (d < 1e-6) return; if (!airFree(x0 + dx, pos.y, z0 + dz)) { pos.x = lastX; pos.z = lastZ; flyVel.x = flyVel.z = 0; return; } pos.x += dx; pos.z += dz; brushes(x0, z0);
+        const into = (flyVel.x * dx + flyVel.z * dz) / (d * d); if (into < 0) { flyVel.x -= dx * into; flyVel.z -= dz * into; } return;
+      }
       if (fly || car?.on || fall?.on || settled || (ride !== RIDE_NONE && ride !== RIDE_ON)) return; // (getting on or off a bike is one movement, never pushed about)
       const d = Math.hypot(dx, dz), most = dt > 0 ? (vel.length() + speed + PUSH_EASE) * dt : d, k = d > most ? most / d : 1;
       if (pos.x === stillX && pos.z === stillZ && d < STILL) return; // (stands still in a gap with no room to spare: trembles())
       moveBy(dx * k, dz * k);
+      if (solid && ride === RIDE_ON && bSpeed > 0.5 && d > 1e-6) { const on = (Math.sin(yaw) * dx + Math.cos(yaw) * dz) / d; if (on > 0.5) { const v = bSpeed * on; bounces(speed < 0.3 ? v : 0); bSpeed -= v; } } // (the bike against a car)
       // between a car and a post with less room than the body: back to where it had room, not on through
       if (bodyAt?.(pos.x, pos.z, PLAYER_RADIUS - 0.03) && !bodyAt(lastX, lastZ, PLAYER_RADIUS - 0.03)) { pos.x = lastX; pos.z = lastZ; vel.set(0, 0); bSpeed = 0; }
     },
     /** fn(x, z, r) -> does a car or anybody stand there? (a bike is not rolled out into it) */
     setBodies(fn) { bodyAt = fn; },
+    /** Where he was when this picture began. */ get cameFrom() { came.x = lastX; came.z = lastZ; return came; },
     takeOff,
     /** { x, z } m/s: he is walked that way, whatever the keys say; null: they steer again. */
     lead(v) { led = v; },

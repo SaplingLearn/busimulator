@@ -272,6 +272,16 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
     }
   }
 
+  /** A car that slides because his has run into it (src/loose.js): whoever it comes to goes over, or staggers. */
+  function swept(x, y, z, h, hl, hw, vx, vz, dt) {
+    const a = hyp(vx, vz), s = Math.sin(h), c = Math.cos(h); gather(x, z, hl + 1.5 + a * dt);
+    for (let n = 0; n < near.n; n++) {
+      const dx = near.x[n] - x - vx * dt, dz = near.z[n] - z - vz * dt, i = near.i[n]; if (Math.abs(dx * s + dz * c) > hl + 0.25 || Math.abs(dx * c - dz * s) > hw + 0.25 || Math.abs(near.y[n] - y) > 1.5 || quiet[i] > T[NOW]) continue;
+      const falls = a >= HIT.car, d = hyp(dx, dz) || 1, w = Math.min(a, 12) * 0.68; if (!falls && i >= N && i < N + NB) continue; if (falls) set(vx / a * (1 + w) + dx / d, vz / a * (1 + w) + dz / d, Math.min(4, 1.2 + a * 0.2), 0, 0, 0, 1, (random() - 0.5) * 4); else set(vx / a * 0.8 + dx / d * 0.5, vz / a * 0.8 + dz / d * 0.5);
+      if (!knock(street, i, !falls)) continue; quiet[i] = T[NOW] + 0.9; if (falls) felled(i, near.x[n], near.z[n], y, clamp(a / 12, 0.4, 1));
+    }
+  }
+
   const inRoom = { n: 0, i: new Int16Array(112), x: new Float64Array(112), y: new Float64Array(112), z: new Float64Array(112), vx: new Float64Array(112), vz: new Float64Array(112) };
   function update(dt) {
     if (!(dt > 0)) return; T[NOW] += dt; if (!P || ctx.ride?.on) { crash = 0; return; } const car = player.car, pos = player.position, I = api.rooms?.inside ?? null;
@@ -291,7 +301,7 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
   const tick = { t: 0, n: 0 };
   people.overlay = (dt) => { const t0 = performance.now(); let n = 0; for (const a of down) if (a.at && a.crowd === street) { go(a, dt); n++; } for (const w of watch) if (w.i >= 0) watching(w, dt); dropped(dt); if (n) { tick.t += (performance.now() - t0) / n; tick.n++; } };
   const api = {
-    update, rooms: null, fell: 0, bowled: 0, down, body: mine, HIT,
+    update, swept, rooms: null, fell: 0, bowled: 0, down, body: mine, HIT,
     /** src/interiors-people.js: before its crowd is drawn. */ indoors(dt) { for (const a of down) if (a.at && a.p) go(a, dt); },
     bowls(j) {
       const o = ctx.obstacles, x = o.x[j], z = o.z[j], kind = o.kind[j]; if (kind !== KIND.person && kind !== KIND.bike) return false; if (inUse() >= LIVE) return false; if (api.vacant(x, z) || onHisWay(x, z)) return true;

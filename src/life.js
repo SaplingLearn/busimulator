@@ -8,7 +8,8 @@
 //                                    the same: ?t=, ?seed=; ?worker=1 insists). The simulations then run
 //                                    on the main thread, as they always did under node.
 //   life.update()                    first thing in a frame, before anything reads cars or people
-//   life.parked(park)                what the worker cannot know by itself; life.moved({ k, x, z, h, y }): one of them stands elsewhere now
+//   life.parked(park)                what the worker cannot know by itself; life.moved({ k, x, z, h, y }): one of them stands elsewhere now;
+//                                    life.struck([slot, serial, x, z, heading, what]): the player has run into that vehicle (src/loose.js)
 //   life.cars.setShare(k), life.people.setShare(k)   as of the simulations: how many of them there are, 0..1
 //   life.people.setPosts(list)       and what they walk round
 //   life.empty                       true until the streets have been filled for the first time
@@ -39,7 +40,7 @@ export function startLife(ctx) {
 export function createLife(port, ctx, files = {}) {
   const num = (name) => Number(ctx.params?.get(name)) || 0, frozen = !!ctx.params?.has('t');
   const cars = mirrorCars(ctx.roadnet), people = mirrorPeople();
-  const life = { cars, people, update, parked, moved, again, empty: true, failed: false, fills: 0, ahead: 0, warmMs: 0, starved: 0, behind: 0 };
+  const life = { cars, people, update, parked, moved, struck, again, empty: true, failed: false, fills: 0, ahead: 0, warmMs: 0, starved: 0, behind: 0 };
 
   // ---- the world that the worker cannot fetch: what other systems add to it -----------------------------------
   const plain = (list) => Array.from(list, ({ ax, az, bx, bz, base, top, name, pad }) => ({ ax, az, bx, bz, base, top, name, pad }));
@@ -51,6 +52,7 @@ export function createLife(port, ctx, files = {}) {
   port.postMessage({ start: { ...files, seed: num('seed') || 1, busSpacing: num('busspacing'), warmSeconds: num('trafficwarm') || undefined, trees: ctx.ground.data.trees, walls: plain(ctx.transit.walls), year: nowInYear() } });
   function parked({ n, x, z, h, hl, hw }) { if (!life.failed) port.postMessage({ parked: { n, x: x.slice(0, n), z: z.slice(0, n), h: h.slice(0, n), hl: hl.slice(0, n), hw: hw.slice(0, n) } }); }
   function moved(to) { if (!life.failed) port.postMessage({ moved: to }); }
+  function struck(what) { if (!life.failed) port.postMessage({ struck: what }); }
   for (const [name, m] of [['vehicles', cars], ['people', people]]) m.setShare = (k) => {
     if (k !== m.share && !life.failed) port.postMessage({ share: { [name]: k } });
     // told for the first time (src/main.js, before a system's first update), but the streets are full already: anew, with

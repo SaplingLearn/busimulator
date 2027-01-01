@@ -16,6 +16,8 @@ The simulations (`src/traffic-sim.js`, `src/people-sim.js`) know nothing of all 
 newly needs from them goes into `writeFrame()` and into the mirror in `src/life.js`.
 Somebody knocked over (`docs/falls.md`) is a message of its own, `{ fell: [slot, look, x, z, heading, seconds] }`: `look` so that
 it never reaches somebody else who has the slot by then.
+A vehicle the player has run into (`docs/driving.md`, "Hits") is one too, `{ struck: [slot, serial, x, z, heading, what] }`, ten times a second while it
+slides; `src/loose.js` moves it, the simulation keeps its place until `what` says it drives on or is gone (`STRUCK` in `src/traffic-sim.js`).
 
 ## Switches
 
