@@ -5,7 +5,7 @@
 // benches) that nobody sees from more than 50 to 300 m: 200 MB, of which at most 25 are near at once.
 //
 //   const stow = createStow({ renderer, culling, late })
-//   await stow.ready      the workers answer, or there are none: nothing is given away before, and nothing at all then
+//   await stow.ready      the workers answer, or there are none (or they say nothing for ANSWER): nothing is given away before, and nothing at all then
 //   stow.take(root)       the ChunkedBatches under it that culling.manage() knows: their arrays leave the page at once
 //   stow.update(camera)   each picture: what comes near is asked for, what has come is sent, what is left behind gives up its place
 //   stow.waiting          parts that are on their way
@@ -30,6 +30,7 @@ const STEP = 4;                     // m the camera moves before the distances a
 const FARTHEST = 400;               // m: what is seen from farther off stays
 const PART = 2_000, BATCH = 500_000; // bytes: smaller parts stay, a batch with less to give stays whole
 const PICTURE = 1_500_000;          // bytes sent in one picture
+const ANSWER = 20_000;              // ms a worker has for its first word; then nobody waits for it any more, and everything stays on the graphics card
 const WORKERS = 2, BACKLOG = 40_000_000;       // bytes that may lie in the worker as they came, while more of the world is being made
 const AWAY = 0, ASKED = 1, HERE = 2, UNWANTED = 3; // (unwanted: asked for, and no longer near when it comes)
 
@@ -37,13 +38,14 @@ const typeOf = (gl, a, half = false) => (half ? gl.HALF_FLOAT : a instanceof Flo
 const bytesOf = (a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
 
 /** late(): something that should be in sight already has only now come (the shadows that are kept know nothing of it). */
-export function createStow({ renderer, culling, late = () => {} }) {
+export function createStow({ renderer, culling, late = () => {}, patience = ANSWER }) {
   const gl = renderer.getContext(), taken = new WeakSet(), list = [], arrived = [];
   const numbers = { saved: 0, room: 0, here: 0, asked: 0, grown: 0, waited: 0, packed: 0, calm: 0 };
   let waiting = 0, sure = -1, unpacked = 0, calmed = []; const at = new THREE.Vector3(Infinity, 0, 0), eye = new THREE.Vector3();
   const workers = []; // two: packing takes longer than making the world, and a batch goes to who has less to pack
   let answers = false; // all of them have said that they are there. (What they are given is gone from here: a script that does not come must not take it along)
   const start = () => new Promise((ok) => {
+    setTimeout(() => setTimeout(ok, 500, false), patience); // (twice: after a long piece of work here an answer that waits is heard first)
     const port = new Worker(new URL('./stow-worker.js', import.meta.url), { type: 'module' }), w = { port, left: 0 };
     port.onmessage = ({ data }) => {
       if (data.there) { ok(true); return; }
@@ -52,7 +54,7 @@ export function createStow({ renderer, culling, late = () => {} }) {
     };
     port.onerror = (e) => { if (!e.message && gone('stow-worker')) return; console.warn('[stow]', e.message || 'no worker: everything stays on the graphics card'); unpacked -= w.left; w.left = 0; rest(); ok(false); };
     workers.push(w);
-  });
+  }).catch((e) => { console.warn('[stow]', e?.message ?? e); return false; }); // (a browser that does not let one begin)
   const able = !drawsAreDear.value && typeof Worker !== 'undefined'; // (without WEBGL_multi_draw the indices are read here at every change)
   const ready = able ? Promise.all(Array.from({ length: WORKERS }, start)).then((all) => { answers = all.every(Boolean); if (!answers) for (const { port } of workers) port.terminate(); return answers; }) : Promise.resolve(false);
 

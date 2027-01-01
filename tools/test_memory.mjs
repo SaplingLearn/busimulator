@@ -1,5 +1,5 @@
 // How much memory the game takes on which device, and the lighter start after a browser has ended the page (src/memory.js): node tools/test_memory.mjs
-import { chosen, free, lastTime, memory, roomOf, sparing, startLow, watch } from '../src/memory.js';
+import { chosen, free, lastTime, livingPages, memory, pageId, roomOf, sparing, startLow, watch } from '../src/memory.js';
 
 let bad = 0; const check = (ok, what) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); };
 const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1', mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15';
@@ -13,8 +13,10 @@ check(roomOf({ system: pixel, memory: 8, died: 1 }) === 'least' && !startLow({ s
 
 /** One browser: what it stores, and a page in it. */
 const box = new Map(), store = { get: (k) => box.get(k) ?? null, set: (v, k) => box.set(k, v) };
-function open(now) {
-  const on = {}, hear = { addEventListener: (k, f) => { (on[k] ??= []).push(f); } }, page = { ...hear, visibilityState: 'visible' }, r = lastTime(store, now); watch(store, page, hear);
+const held = new Set(), locks = { request: (name, fn) => { held.add(name); return fn(); }, query: async () => ({ held: [...held].map((name) => ({ name })), pending: [] }) }; let all = 0, last = '';
+function open(now, { living, ends = true } = {}) { // (ends: the one before it, if it is still there, was ended)
+  const id = last = `page${++all}`; if (ends) held.clear();
+  const on = {}, hear = { addEventListener: (k, f) => { (on[k] ??= []).push(f); } }, page = { ...hear, visibilityState: 'visible' }, r = lastTime(store, { now, living }); watch(store, id, { page, win: hear, locks });
   return { ...r, hide() { page.visibilityState = 'hidden'; on.visibilitychange.forEach((f) => f()); }, show() { page.visibilityState = 'visible'; on.visibilitychange.forEach((f) => f()); }, leave() { on.pagehide.forEach((f) => f()); } };
 }
 const day = 86_400_000; let t = 1.8e12;
@@ -25,9 +27,18 @@ p = open(t += 1000); check(p.died === 1 && p.again, 'ended in sight: once');
 p = open(t += 1000); check(p.died === 2 && p.again, 'and again: twice'); p.leave();
 p = open(t += day); check(p.died === 2 && !p.again, 'the next day it still starts light, and says nothing'); p.leave();
 p = open(t += 31 * day); check(p.died === 0, 'after a month it is forgotten'); p.leave();
-p = open(t += 1000); p = open(t += 1000); check(p.died === 1, 'ended once more'); chosen(store, t); p.leave(); p = open(t += 1000); check(p.died === 0 && !p.again, 'who chooses a preset himself gets it at the next start');
-chosen(store, t); p = open(t += 1000); check(p.died === 1 && p.again, 'unless the page was ended with it'); p.leave();
+p = open(t += 1000); p = open(t += 1000); check(p.died === 1, 'ended once more'); chosen(store, last, t); p.leave(); p = open(t += 1000); check(p.died === 0 && !p.again, 'who chooses a preset himself gets it at the next start');
+chosen(store, last, t); p = open(t += 1000); check(p.died === 1 && p.again, 'unless the page was ended with it'); p.leave();
 box.set('busimulator.open', '{broken'); p = open(t); check(p.died === 0 && !p.again, 'a note that cannot be read');
+{ // two windows side by side
+  box.clear(); const a = open(t), living = async () => ({ living: await livingPages(locks), ends: false }), b = open(t += 1000, await living()); check(b.died === 0 && !b.again, 'a second window beside the first: nobody was ended');
+  const c = open(t += 1000, await living()); check(c.died === 0 && !c.again, 'nor beside two'); c.leave(); b.leave();
+  held.delete('busimulator.open.page' + (all - 2)); const d = open(t += 1000, await living()); check(d.died === 1 && d.again, 'the first was ended since: that is seen'); d.hide();
+  const e = open(t += 1000, await living()); check(e.died === 1 && !e.again, '... and counted once'); held.delete(`busimulator.open.${last}`); const f = open(t += 1000, await living()); check(f.died === 2 && f.again, 'one of two that live is ended: that one counts'); f.leave(); void a;
+}
+box.set('busimulator.open', JSON.stringify({ died: 1, at: t, open: true })); p = open(t += 1000); check(p.died === 2 && p.again, 'a note of the first version is understood'); p.leave();
+box.set('busimulator.open', JSON.stringify({ died: 1, at: t, open: false })); p = open(t += 1000); check(p.died === 1 && !p.again, '... also of a page that was left'); p.leave();
+check((await livingPages(undefined)).size === 0 && (await livingPages({ query: () => Promise.reject(new Error('no')) })).size === 0 && (await livingPages({ query: () => new Promise(() => {}) })).size === 0 && pageId() !== pageId(), 'a browser without locks, or one that does not answer: it counts as before, and the start goes on');
 { const none = { get: () => null, set: () => {} }, r = lastTime(none); check(r.died === 0 && !r.again, 'a browser that stores nothing'); }
 
 { const a = new Float32Array(100), b = new Float32Array(100), part = b.subarray(10, 20); free(a); free(part); free(null); check(a.length === 0 && b.length === 100, 'an array given back is empty, a view of a part is left alone'); }

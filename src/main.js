@@ -27,7 +27,7 @@ import { askTreePictures } from './trees/pictures.js';
 import { createLoading } from './loading.js';
 import { createCloseLater } from './close-later.js';
 import { createStow } from './stow.js';
-import { chosen, lastTime, least, memory, roomOf, startLow, watch } from './memory.js';
+import { chosen, lastTime, least, livingPages, memory, pageId, roomOf, startLow, watch } from './memory.js';
 import { createMenu } from './menu.js';
 import { createHere } from './here.js';
 import { createSoundSettings } from './sound-settings.js';
@@ -166,11 +166,11 @@ function gpuName() {
 }
 const urlQuality = QUALITY[params.get('quality')] ? params.get('quality') : null;
 // how much memory this may take (src/memory.js): less on a phone, and less again where the browser has ended the page before. ?memory=full, short, least: try one anywhere
-const device = { system: navigator.userAgent ?? '', touches: navigator.maxTouchPoints ?? 0, memory: navigator.deviceMemory, died: 0 }, small = !unasked && roomOf(device) !== 'full', before = small ? lastTime(store) : null;
+const device = { system: navigator.userAgent ?? '', touches: navigator.maxTouchPoints ?? 0, memory: navigator.deviceMemory, died: 0 }, small = !unasked && roomOf(device) !== 'full', own = pageId(), before = small ? lastTime(store, { living: await livingPages() }) : null;
 if (small) device.died = before.died;
 memory.room = ['full', 'short', 'least'].includes(params.get('memory')) ? params.get('memory') : small ? roomOf(device) : 'full';
 const frugal = small && startLow(device);
-if (small) { watch(store); if (before.again) window.__trouble?.show('Your browser closed the game last time, most likely because memory ran out. It starts lighter now. Closing other tabs and apps helps too.', true); }
+if (small) { watch(store, own); if (before.again) window.__trouble?.show('Your browser closed the game last time, most likely because memory ran out. It starts lighter now. Closing other tabs and apps helps too.', true); }
 const gpu = gpuName(), begin = startQuality({
   saved: QUALITY[store.get()] && !frugal ? store.get() : null, savedChip: store.get(QUALITY_CHIP_KEY),
   gpu, fine: globalThis.matchMedia?.('(pointer: fine)').matches ?? true, mobile: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent ?? ''),
@@ -518,7 +518,7 @@ function applyQuality() {
 function setQuality(name, explicit) {
   if (!QUALITY[name]) return;
   quality.name = name;
-  if (explicit) { quality.source = 'chosen'; if (small) chosen(store); store.set(name); store.set(chipOf(gpu), QUALITY_CHIP_KEY); }
+  if (explicit) { quality.source = 'chosen'; if (small) chosen(store, own); store.set(name); store.set(chipOf(gpu), QUALITY_CHIP_KEY); }
   quality.slow = 0; quality.settle = AUTO_SETTLE;
   steady?.reset(); if (steady) steady.changed = false;
   if (playing && !unasked && firstDraw) { remake(name, explicit); return; }
@@ -693,7 +693,7 @@ function tick(now) {
   systems.roofSign?.update(dt, ctx);
   ctx.transit?.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
   systems.riverBridges?.update(dt, ctx);
-  seeRoofs(); culling.indoors = systems.interiors?.mode === 'inside'; culling.update(dt, ctx); stow?.update(camera, loading ? Infinity : undefined);
+  seeRoofs(); culling.api.indoors = systems.interiors?.mode === 'inside'; culling.update(dt, ctx); stow?.update(camera, loading ? Infinity : undefined);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   systems.streets?.update(dt, camera); // and so does the street's
   systems.forest?.update(ctx.clock.seconds, ctx.clock.night, frame.triangles); keepBudget();

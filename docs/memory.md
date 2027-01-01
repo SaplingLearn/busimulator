@@ -16,8 +16,9 @@ finest shape, takes more than 2. So until 1 January 2027 the game did not open o
 
 Try one anywhere: `?memory=full`, `?memory=short`, `?memory=least`.
 
-Nothing tells a page that it was ended. So on phones a note is kept while the page is in sight (`busimulator.open` in the browser's storage: how often, when last, in sight or not; nothing
-else, and it never leaves the device). A start that finds the page "in sight" knows that the one before was ended. Each time, the game starts lighter: one room down, then on the
+Nothing tells a page that it was ended. So on phones a note is kept while the page is in sight (`busimulator.open` in the browser's storage: how often, when last, and which pages are in sight, each by a
+name drawn by lot; nothing else, and it never leaves the device). Each page also keeps a lock of its name (`navigator.locks`) as long as it lives. A start that finds a page "in sight" whose
+lock is gone knows that it was ended; a second window beside a living one is none such. Each time, the game starts lighter: one room down, then on the
 `low` preset, and it says so. A month later that is forgotten.
 
 ## What is near
@@ -25,7 +26,8 @@ else, and it never leaves the device). A start that finds the page "in sight" kn
 `src/stow.js` takes the fixed batches that `src/culling.js` knows. What is seen from more than 400 m, and every small part, stays on the graphics card. The rest (window frames, lamps, benches,
 railings, plants: 360 MB) goes to two of `src/stow-worker.js`, which keep it packed (40 MB). 30 m before a part comes into sight it is asked for; it gets a place in the 20 to 25 MB that the card has
 for such things (`src/stow-room.js`), and gives it up 18 m after it is out of sight again. Nothing looks different: what is not there yet is left out until it is.
-Nothing is given away before both workers have answered (`stow.ready`). When their script does not come, because the site was updated just then, the page is fetched anew; else everything stays on the card.
+Nothing is given away before both workers have answered (`stow.ready`). When their script does not come, because the site was updated just then, the page is fetched anew; else everything stays on the card, as also when they say nothing for 20 s
+or the browser lets none begin: the loading waits for them no longer.
 
 All other fixed meshes give their arrays up as soon as the card has them, not only at the end of the loading (`src/let-go.js` does that for everybody).
 
