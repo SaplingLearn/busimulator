@@ -97,5 +97,5 @@ export function createRooms({ most = ROOM.most, now = () => Date.now(), random =
 
   /** The lines of a person's whole group, his too. */
   const mates = (key) => lines.get(key)?.group.people.map((p) => p.key) ?? [];
-  return { message, mates, leave(key) { const p = lines.get(key); if (p) drop(p); return !!p; }, keep, restore, has: (key) => lines.has(key), get people() { return lines.size; }, get groups() { return groups.size; } };
+  return { message, mates, leave(key) { const p = lines.get(key); if (p) drop(p); return !!p; }, keep, restore, has: (key) => lines.has(key), /** Every group at once: when there is no line left for who comes. */ sweep() { for (const g of [...groups.values()]) sweep(g, null); }, get people() { return lines.size; }, get groups() { return groups.size; } };
 }

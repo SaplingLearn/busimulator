@@ -1,6 +1,7 @@
 // Keeps the parts of the fixed world that are not near (src/stow.js): each packed by itself, and given out when it is asked for.
 //
 //   { take, arrays: [{ array, itemSize }], index, parts: [v, n, i, m] each }   a batch: from corner v n corners, from index i m of them
+//   first of all it says { there: true }
 //   { part, of, base }   -> { part, of, bytes }: the corners' attributes one after the other, then the indices for a place that begins at `base`
 //
 // In a packed part each index stands as the step from the one before: they shrink to a hundredth then. The corners go in as they are.
@@ -29,3 +30,4 @@ self.onmessage = async ({ data }) => {
   try { bytes = place(B, data.part, kept ? (packs ? await through(kept, new DecompressionStream('deflate-raw')) : kept.slice()) : gather(B, data.part), data.base); } catch (e) { console.warn('[stow]', String(e)); }
   self.postMessage({ part: data.part, of: data.of, bytes }, bytes ? [bytes.buffer] : []);
 };
+self.postMessage({ there: true });

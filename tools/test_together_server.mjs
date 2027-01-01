@@ -47,6 +47,10 @@ console.log('the room');
   const c = await guest(cloud); c.say('ping'); check(c.take()[0] === 'pong' && !c.shut, 'a ping is answered');
   const many = []; for (let i = 0; i < CAMPUS.lines + 5; i++) many.push(await guest(cloud)); check(many.filter((g) => g.status === 503).length >= 5 && cloud.sockets.size === CAMPUS.lines, `no more than ${CAMPUS.lines} at once`);
   const was = Date.now; Date.now = () => was() + 60000; const late = await guest(cloud); Date.now = was; check(late.status === 101, 'who never said a word makes room');
+  { // one each in as many groups: nobody of theirs ever says a word that would have them looked at
+    const held = createCloud({ env: own.vars }), code = (i) => 'bcdfg' + [...String(10000 + i)].map((c) => 'bcdfghjkmn'[c]).join(''); let there = 0; for (let i = 0; i < CAMPUS.lines; i++) { const g = await guest(held); g.say(hello(i, { code: code(i) })); if (g.take()[0]?.kind === KIND.you) there++; }
+    const before = (await guest(held)).status, was = Date.now; Date.now = () => was() + 200000; const after = (await guest(held)).status; Date.now = was; check(there === CAMPUS.lines && before === 503 && after === 101, 'who has gone silent makes room, whatever group he was in', `${there}, ${before}, ${after}`);
+  }
   const nine = createCloud({ env: own.vars }); const l = []; for (let i = 0; i < 9; i++) { const g = await guest(nine); g.say(hello(i)); l.push(g); } check(l[8].take()[0].why === NO.full && l[8].shut && !l[7].shut, 'the ninth of a group: full');
 }
 

@@ -25,6 +25,7 @@ else, and it never leaves the device). A start that finds the page "in sight" kn
 `src/stow.js` takes the fixed batches that `src/culling.js` knows. What is seen from more than 400 m, and every small part, stays on the graphics card. The rest (window frames, lamps, benches,
 railings, plants: 360 MB) goes to two of `src/stow-worker.js`, which keep it packed (40 MB). 30 m before a part comes into sight it is asked for; it gets a place in the 20 to 25 MB that the card has
 for such things (`src/stow-room.js`), and gives it up 18 m after it is out of sight again. Nothing looks different: what is not there yet is left out until it is.
+Nothing is given away before both workers have answered (`stow.ready`). When their script does not come, because the site was updated just then, the page is fetched anew; else everything stays on the card.
 
 All other fixed meshes give their arrays up as soon as the card has them, not only at the end of the loading (`src/let-go.js` does that for everybody).
 

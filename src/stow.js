@@ -5,6 +5,7 @@
 // benches) that nobody sees from more than 50 to 300 m: 200 MB, of which at most 25 are near at once.
 //
 //   const stow = createStow({ renderer, culling, late })
+//   await stow.ready      the workers answer, or there are none: nothing is given away before, and nothing at all then
 //   stow.take(root)       the ChunkedBatches under it that culling.manage() knows: their arrays leave the page at once
 //   stow.update(camera)   each picture: what comes near is asked for, what has come is sent, what is left behind gives up its place
 //   stow.waiting          parts that are on their way
@@ -22,6 +23,7 @@ import { drawsAreDear } from './multi-draw.js';
 import { createRoom } from './stow-room.js';
 import { fixedArrays, measure } from './let-go.js';
 import { atOnce } from './baked.js';
+import { gone } from './updated.js';
 
 const AHEAD = 30, BEHIND = 18;      // m beyond a part's distance where it is asked for, and how much farther it must be to go
 const STEP = 4;                     // m the camera moves before the distances are looked at again
@@ -40,15 +42,19 @@ export function createStow({ renderer, culling, late = () => {} }) {
   const numbers = { saved: 0, room: 0, here: 0, asked: 0, grown: 0, waited: 0, packed: 0, calm: 0 };
   let waiting = 0, sure = -1, unpacked = 0, calmed = []; const at = new THREE.Vector3(Infinity, 0, 0), eye = new THREE.Vector3();
   const workers = []; // two: packing takes longer than making the world, and a batch goes to who has less to pack
-  function start() {
+  let answers = false; // all of them have said that they are there. (What they are given is gone from here: a script that does not come must not take it along)
+  const start = () => new Promise((ok) => {
     const port = new Worker(new URL('./stow-worker.js', import.meta.url), { type: 'module' }), w = { port, left: 0 };
     port.onmessage = ({ data }) => {
+      if (data.there) { ok(true); return; }
       if (data.packed === undefined) { arrived.push(data); return; }
       const n = list[data.of].given; numbers.packed += data.packed; unpacked -= n; w.left -= n; rest();
     };
-    port.onerror = (e) => { console.warn('[stow]', e.message); unpacked -= w.left; w.left = 0; rest(); };
+    port.onerror = (e) => { if (!e.message && gone('stow-worker')) return; console.warn('[stow]', e.message || 'no worker: everything stays on the graphics card'); unpacked -= w.left; w.left = 0; rest(); ok(false); };
     workers.push(w);
-  }
+  });
+  const able = !drawsAreDear.value && typeof Worker !== 'undefined'; // (without WEBGL_multi_draw the indices are read here at every change)
+  const ready = able ? Promise.all(Array.from({ length: WORKERS }, start)).then((all) => { answers = all.every(Boolean); if (!answers) for (const { port } of workers) port.terminate(); return answers; }) : Promise.resolve(false);
 
   function rest() { if (unpacked <= BACKLOG) for (const ok of calmed.splice(0)) ok(); }
 
@@ -110,7 +116,6 @@ export function createStow({ renderer, culling, late = () => {} }) {
     }
     E.room = createRoom(v, spareV); E.rows = index ? createRoom(x, spareX) : null; E.goes = Int32Array.from(rest); E.place = new Int32Array(rest.length * 2);
     const parts = new Int32Array(rest.length * 4); rest.forEach((i, r) => { const p = info[i]; parts.set([p.vertexStart, p.vertexCount, index ? p.indexStart : 0, index ? p.indexCount : 0], r * 4); batch.moveTo(i, -1); });
-    while (workers.length < WORKERS) start();
     const own = (a) => (a.byteLength === a.buffer.byteLength ? a : a.slice()), arrays = E.attributes.map((k) => ({ array: own(old[k.name].array), itemSize: k.itemSize })), rows = index ? own(index.array) : null;
     const w = workers.reduce((a, b) => (b.left < a.left ? b : a)); E.port = w.port;
     E.port.postMessage({ take: E.id, arrays, index: rows, parts }, [...arrays.map((a) => a.array.buffer), ...(rows ? [rows.buffer] : [])]);
@@ -184,12 +189,12 @@ export function createStow({ renderer, culling, late = () => {} }) {
   let tardy = false;
 
   return {
-    numbers,
+    numbers, ready,
     get waiting() { return waiting; },
     calm() { if (unpacked <= BACKLOG) return null; const t = performance.now(); return new Promise((ok) => { calmed.push(() => { numbers.calm += performance.now() - t; ok(); }); }); },
     /** Takes what is new under root, but for those keep(mesh) is true of. Returns the bytes that are no longer kept here. */
     take(root, keep = () => false) {
-      if (drawsAreDear.value || typeof Worker === 'undefined') return 0; // (without WEBGL_multi_draw the indices are read here at every change)
+      if (!answers) return 0;
       let bytes = 0;
       for (const b of findChunkedBatches(root)) if (!taken.has(b) && b._geometryInfo && b.chunks.managed && !keep(b)) { taken.add(b); bytes += takeOne(b); }
       root.traverse((o) => { if (o.isMesh && !o.chunks && o.geometry && !taken.has(o.geometry) && !keep(o)) { taken.add(o.geometry); bytes += sendOne(o); } });

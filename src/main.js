@@ -286,7 +286,7 @@ function growSurfaces() { // the surfaces of the street, made by the graphics ca
   needRelief();
 }
 growSurfaces();
-let gone = false; // the arrays of the fixed world (src/let-go.js)
+let gone = false; // the arrays of the fixed world (src/let-go.js, src/stow.js)
 canvas.addEventListener('webglcontextrestored', () => { if (gone) { if (!comeBack(ctx.player)) document.getElementById('lost').dataset.stay = ''; return; } relief = null; growSurfaces(); dayNight.clouds.again(); systems.forest?.again(); }); // what is drawn only once was on the card alone, and is gone with it
 ctx.treePictures = askTreePictures(renderer, TREE_DETAIL[quality.name].picture); // before the many: src/trees/pictures.js
 const cooledDown = warmUp(renderer, camera, scene, target);
@@ -364,7 +364,7 @@ async function join(name, system = null) {
   if (system) { systems[name] = system; applyQuality(); } // before its first update: it starts with the preset's numbers
   stage(name);
   if (stow && name === 'beyond') surveyed = await systems.riverBridges?.survey?.(ctx, () => screen.breath()); // (at once: the houses need not be kept for it then)
-  if (stow) { stow.take(scene, surveyed ? undefined : readLater); await stow.calm(); }
+  if (stow) { await stow.ready; if (stow.take(scene, surveyed ? undefined : readLater)) gone = true; await stow.calm(); } // (a graphics context that is lost from now on: the page starts anew)
   await screen.breath();
 }
 let surveyed = false;

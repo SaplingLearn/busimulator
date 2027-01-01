@@ -89,4 +89,5 @@ object for each group would cost far more. It is awake as long as anybody walks 
 | 100 at the same time, day and night | 10 dollars |
 | 1000 at the same time, day and night (ten objects: `campus-1` in `worker.js` would have to become ten) | 88 dollars |
 
-Measured here: 3.9 messages a second from each of 100 walkers who never rest. One object takes 120 lines (`CAMPUS.lines`); more are told that it is full.
+Measured here: 3.9 messages a second from each of 100 walkers who never rest. One object takes 120 lines (`CAMPUS.lines`); before anybody is told that it is full, whoever has gone silent in any group makes room. Somebody who keeps 120 lines talking could still fill it: that is what the
+rate limiting rule above is for.

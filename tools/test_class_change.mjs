@@ -40,8 +40,9 @@ const w = await loadWorld(), { net, places } = w;
 const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 6000), M = new THREE.Matrix4(), frustum = new THREE.Frustum();
 const occluders = await createOccluders({ collision: w.base, camera: {}, models: readJson('public/data/building-models.json') });
 
-/** One crowd from `before` h before the end of the class to `after` h after it. told: it was a day with classes, and is none now. mine: a seat the player has. */
-function run(seed, [fx, fz], classes, { end = END, before = 0.35, after = AFTER, turning = 90, share = 1, told = false, mine = null } = {}) {
+/** One crowd from `before` h before the end of the class to `after` h after it. told: it was a day with classes, and is none now. mine: a seat the player has.
+ *  slower: from that hour on half as many, as when the quality is turned down. */
+function run(seed, [fx, fz], classes, { end = END, before = 0.35, after = AFTER, turning = 90, share = 1, told = false, mine = null, slower = 0 } = {}) {
   const core = createLifeCore({ net, signals: w.signals, layout: w.layout, decks: w.decks, places, collision: w.base, seed, occluders });
   core.electric(Uint8Array.from({ length: 64 }, (_, i) => (i % 4 === 1 ? 1 : 0)));
   const P = core.people, N = P.N, p = w.parked, I = new Float64Array(IN.length), F = new Float32Array(FRAME_LENGTH);
@@ -67,6 +68,7 @@ function run(seed, [fx, fz], classes, { end = END, before = 0.35, after = AFTER,
   const seen = (x, z) => core.seen(x, 1 + landY(x, z), z, 0.5, 140);
   for (let n = 0; n < steps; n++) {
     for (let i = 0; i < N; i++) { was[i] = P.state[i] ? P.look[i] + 1 : 0; if (was[i] && (P.act[i] === P.ACT.vanish || P.act[i] === P.ACT.board)) was[i] = -was[i]; px[i] = P.shown.x[i]; pz[i] = P.shown.z[i]; }
+    if (slower && h0 + (T - T0) / 60 >= slower) { core.share({ people: 0.5 }); slower = 0; }
     T += STEP; go(T - STEP); took[n] = P.ms;
     const now = core.time;
     for (let i = 0; i < N; i++) {
@@ -152,6 +154,8 @@ check(sum(all.on, 'ms') <= SLOWER * sum(all.off, 'ms'), `a step takes no more th
   check(E[1] >= 1.3 * E[0] && E[2] <= BACK * E[0] && E[2] >= 0.85 * O[2], 'after the last one in the evening a smaller one, and then no fewer are out than on any evening', `${f(E)}, without classes ${f(O)}`);
   const less = run(SEEDS[0], PLACES[AT[0]], true, { share: 0.5 }), W = less.of('walking');
   check(W[1] >= WAVE * W[0] && W[2] <= BACK * W[0] && less.most < 0.7 * less.N && !less.appeared.length && !less.vanished.length, 'the same with half as many people (low quality)', `${f(W)}, ${less.most} at most`);
+  const first = 9.25, turned = run(SEEDS[0], PLACES[AT[0]], true, { end: first, after: 2.5, slower: 10 }), A = turned.of('walking'), Z = turned.of('walking', 1.5);
+  check(Z[0] <= 0.65 * A[0], 'who turns the quality down between two classes has half the crowd before the next', `${f(A)}, then ${f(Z)}`);
   // somebody sits on a bench of the plaza all the while: that place is his
   const seats = w.spots, mine = []; for (let o = 0; o < seats.length; o += SPOT_FIELDS) if (seats[o + 4] === SPOT.bench && Math.hypot(seats[o] - PLACES.marsh[0], seats[o + 1] - PLACES.marsh[1]) < 60) mine.push([seats[o], seats[o + 1]]);
   const seat = mine[mine.length >> 1], r = run(SEEDS[0], seat, true, { mine: seat });

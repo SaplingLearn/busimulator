@@ -649,9 +649,9 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   // at each, and many of those who sit about get up. Out of a door one looks at comes nobody: then it is the next way out that is hidden,
   // round the corner. All of them are among the usual number (capacity).
   let classes = false, letting = 0, doorWays = null, nDoor = 0, wDoor = 0, atMost = N; // (atMost: so many people in all while it lasts; with a share below 1 not every slot)
-  let calm = 0; // so many walked when this one was about to end: so many do afterwards, too, until the next. 0: no class
+  let calm = 0, lulled = false; // so many walked when this one was about to end (of the full share, and not many more than are wanted): no fewer do afterwards, until shortly before the next. In another area it is another number. 0: no class
   const doorN = new Int32Array(CLASS_DOORS.length), doorW = new Float32Array(CLASS_DOORS.length);
-  const setClasses = (on) => { if (classes === !!on) return; classes = !!on; letting = nDoor = calm = 0; lastListH = -1; };
+  const setClasses = (on) => { if (classes === !!on) return; classes = !!on; letting = nDoor = calm = 0; lulled = false; lastListH = -1; };
   /** The nodes within 30 m of node n0 that one gets to from it without crossing a road, the nearest first. */
   function waysOut(n0) {
     const far = new Map([[n0, 0]]), list = [];
@@ -704,7 +704,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   /** Too many are out, because a class begins or the rush is over: one after the other goes in where nobody sees it. And in the rush,
    *  when there is no room for those who come out, whoever is so far off that he is not drawn makes some. */
   function goIn(walking) {
-    const over = calm > 0 && walking > targets() + 2; if (!over && !lull(hours) && sinceClass(hours) > 1.2) calm = 0;
+    const over = calm > 0 && walking > targets() + 2; if (!over && !lull(hours) && sinceClass(hours) > 1) calm = 0;
     if (!over && !(letting > 0.3 && (alive > atMost - 6 || walking > targets() - 4))) return;
     for (let n = 0; n < 16; n++) {
       const i = thinAt++ % used, goes = state[i] === ST.walk || state[i] === ST.waitX;
@@ -717,13 +717,14 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   // ---- population targets -------------------------------------------------------------------
   /** So many walk. Below the full share it is that share of those who really would: where many sit, stand and wait the
    *  slots are all taken before everybody walks who is wanted, and a share of the wish would be nearly all of them. */
+  const wish = () => P.capacity * 0.68 * usual * areaFactor;
   function targets() {
-    let walking = P.capacity * 0.68 * usual * areaFactor;
+    let walking = wish();
     if (share < 1) {
       let waiting = 0; for (let i = 0; i < used; i++) if (state[i] && act[i] === ACT.spot && spotOf[i] >= 0 && atStop(spots.kind[spotOf[i]])) waiting++;
       walking = Math.min(walking, Math.max(0, N - waiting - resting));
     }
-    return Math.round(classes ? Math.max(walking * share, calm) * rush(hours) : walking * share);
+    return Math.round(classes ? Math.max(walking, calm) * share * rush(hours) : walking * share);
   }
   const bikeTarget = () => Math.round(P.bikeCapacity * busy * 0.95 * (0.5 + 0.5 * areaFactor) * share);
   // the share of the usual number (setShare)
@@ -2186,8 +2187,8 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     T = tNow; hours = h; frame++; planCalls = 0; planIters = 0;
     fx = focusX; fz = focusZ;
     night = nightness(h); busy = busyness(h); usual = classes ? allDay(h) : busy;
-    if (classes) { const was = letting; letting = letOut(h); if (!calm && !warming && lull(h)) calm = countWalking(); if (letting && !was && !warming) getUp(); }
-    if (hyp(fx - lfx, fz - lfz) > 15 || Math.abs(h - lastListH) > 0.25) refreshLists();
+    if (classes) { const was = letting; letting = letOut(h); const before = lull(h) > 0; if (before && !lulled && !warming) calm = clamp(countWalking() / Math.max(0.05, share), 1, 1.25 * wish() + 1); lulled = before; if (letting && !was && !warming) getUp(); }
+    { const moved = hyp(fx - lfx, fz - lfz) > 15, was = areaFactor; if (moved || Math.abs(h - lastListH) > 0.25) refreshLists(); if (moved && calm) calm *= areaFactor / was; }
     gatherVehicles(ob);
     while (used > 0 && !state[used - 1]) used--;
     while (usedB > 0 && !bAlive[usedB - 1]) usedB--;
@@ -2246,7 +2247,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     rng = mulberry((s * 2654435761) ^ Math.floor(tNow * 10) ^ (Math.round(focusX) * 73856093) ^ (Math.round(focusZ) * 19349663));
     state.fill(0); downT.fill(0); bDown.fill(0); alive = used = usedB = 0; spotOcc.fill(-1); busCool.fill(0); waitMask.fill(0); bAlive.fill(0); leader.fill(-1);
     fx = focusX; fz = focusZ; hours = h; T = tNow - P.WARM_SECONDS;
-    night = nightness(h); busy = busyness(h); usual = classes ? allDay(h) : busy; if (classes) { letting = letOut(h); calm = letting ? 1 : 0; doorWays?.forEach((d) => { d.next = 0; }); }
+    night = nightness(h); busy = busyness(h); usual = classes ? allDay(h) : busy; if (classes) { letting = letOut(h); calm = letting ? 1 : 0; lulled = false; doorWays?.forEach((d) => { d.next = 0; }); }
     refreshLists();
     warming = true;
     // sitting, standing and waiting at their spots

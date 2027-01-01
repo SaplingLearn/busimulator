@@ -31,7 +31,7 @@ export class Campus {
   keep(keys) { for (const key of keys) { const ws = this.lines.get(key), k = ws && this.keys.get(ws); if (k) try { ws.serializeAttachment({ who: this.rooms.keep(key), wrong: k.wrong, came: k.came }); } catch { /* gone */ } } }
 
   async fetch() {
-    if (this.lines.size >= CAMPUS.lines) { const T = Date.now(); for (const [ws, k] of [...this.keys]) if (!this.rooms.has(k.key) && T - k.came > CAMPUS.hello * 1000) this.shut(k.key, SHUT.wrong); } // who came and never said a word
+    if (this.lines.size >= CAMPUS.lines) { this.rooms.sweep(); const T = Date.now(); for (const [ws, k] of [...this.keys]) if (!this.rooms.has(k.key) && T - k.came > CAMPUS.hello * 1000) this.shut(k.key, SHUT.wrong); } // who has gone silent, in any group, and who came and never said a word
     if (this.lines.size >= CAMPUS.lines) return new Response('full', { status: 503 });
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server); this.know(server); server.serializeAttachment({ who: null, wrong: 0, came: this.keys.get(server).came });

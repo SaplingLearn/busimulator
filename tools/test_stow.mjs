@@ -36,7 +36,8 @@ function fakeCard() {
 const inbox = []; let busy = 0;
 globalThis.self = { postMessage: (m) => inbox.push(m) };
 await import('../src/stow-worker.js');
-globalThis.Worker = class { constructor() { globalThis.__stowWorker = this; } postMessage(m, move = []) { busy++; const c = structuredClone(m, { transfer: move }); setTimeout(() => Promise.resolve(globalThis.self.onmessage({ data: c })).finally(() => { busy--; }), 0); } };
+const says = inbox.splice(0); let comes = true; // (comes: the script of the worker is there)
+globalThis.Worker = class { constructor() { globalThis.__stowWorker = this; const there = comes; setTimeout(() => { if (there) this.onmessage({ data: says[0] }); else this.onerror({}); }, 0); } terminate() {} postMessage(m, move = []) { busy++; const c = structuredClone(m, { transfer: move }); setTimeout(() => Promise.resolve(globalThis.self.onmessage({ data: c })).finally(() => { busy--; }), 0); } };
 const calm = async () => { for (let i = 0; i < 400; i++) { await new Promise((ok) => setTimeout(ok, 1)); while (inbox.length) globalThis.__stowWorker.onmessage({ data: inbox.shift() }); if (!busy && !inbox.length) break; } };
 const { createStow } = await import('../src/stow.js');
 
@@ -54,8 +55,9 @@ for (const indexed of [true, false]) {
   const name = indexed ? 'with indices' : 'without', batch = street(indexed, 1500), C = batch.chunks, n = C.count, info = batch._geometryInfo; C.managed = true;
   const A = Object.fromEntries(Object.entries(batch.geometry.attributes).map(([k, a]) => [k, { array: a.array.slice(), size: a.itemSize }])), I = batch.geometry.index?.array.slice(), was = info.map((g) => ({ v: g.vertexStart, n: g.vertexCount, i: g.indexStart, m: g.indexCount, start: g.start, count: g.count }));
   const { gl, card } = fakeCard(), culling = { looks: 1, farOf: (b, i) => C.far[i], reachOf: (b, i) => C.far[i] }; let late = 0;
-  const stow = createStow({ renderer: { getContext: () => gl }, culling, late: () => { late++; } }), all = Object.values(batch.geometry.attributes).reduce((s, a) => s + a.array.byteLength, 0) + (I?.byteLength ?? 0), saved = stow.take(batch);
+  const stow = createStow({ renderer: { getContext: () => gl }, culling, late: () => { late++; } }), all = Object.values(batch.geometry.attributes).reduce((s, a) => s + a.array.byteLength, 0) + (I?.byteLength ?? 0), early = stow.take(batch), there = await stow.ready, saved = stow.take(batch);
   const camera = new THREE.PerspectiveCamera(), E = stow.of(batch), goes = new Set(E.goes);
+  check(!early && there, `${name}: nothing is given away before the workers answer`);
   check(saved > all * 0.7 && card.bytes < all * 0.45, `${name}: ${(all / 1e6).toFixed(1)} MB of corners, ${(card.bytes / 1e6).toFixed(1)} on the card`);
   /** Every corner of every triangle of a part as the card has it, against what it was. */
   const buffers = () => { const g = batch.geometry, of = {}; for (const [k, a] of Object.entries(g.attributes)) of[k] = new A[k].array.constructor(a.buffer.data.buffer); return { of, ix: g.index ? new Uint32Array(g.index.buffer.data.buffer) : null }; };
@@ -84,7 +86,13 @@ for (const indexed of [true, false]) {
 {
   const batch = street(true, 40); batch.chunks.managed = true; const { gl, card } = fakeCard(), all = Object.values(batch.geometry.attributes).reduce((s, a) => s + a.array.byteLength, 0) + batch.geometry.index.array.byteLength, first = [...batch._first];
   const stow = createStow({ renderer: { getContext: () => gl }, culling: { looks: 1, farOf: () => 1000, reachOf: () => 1000 } });
+  await stow.ready;
   check(stow.take(batch) === all && card.bytes === all && batch.geometry.attributes.position.array === undefined && first.every((x, i) => x === batch._first[i]), 'a batch that stays is sent at once, as it is');
   check(stow.take(batch) === 0, 'and only once');
+}
+{ // the site has just been updated, and the worker's script is gone
+  comes = false; const batch = street(true, 300), { gl, card } = fakeCard(), warn = console.warn; batch.chunks.managed = true; console.warn = () => {};
+  const stow = createStow({ renderer: { getContext: () => gl }, culling: { looks: 1, farOf: () => 60, reachOf: () => 60 } }), there = await stow.ready, saved = stow.take(batch); stow.update(new THREE.PerspectiveCamera()); console.warn = warn;
+  check(!there && !saved && !card.bytes && batch.geometry.attributes.position.array.length > 0 && !stow.waiting, 'a worker that does not come: everything stays where it was, and nobody waits'); comes = true;
 }
 console.log(bad ? `${bad} FAILED` : 'all fine'); process.exit(bad ? 1 : 0);
