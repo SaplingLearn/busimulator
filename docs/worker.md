@@ -66,7 +66,8 @@ inside (`CLASSES` in `src/class-times.js`): 9:15, 10:45, 12:15 and so on. Then, 
   nearest way out round a corner. More than half go to another such building. Of those who sit about, four in ten get up.
 - **It is still the same number of people** (`capacity`, 250). On Marsh Plaza every place is taken at any time. Room for the wave is made by
   those who get up, by those who went in before unseen, and by whoever is more than 155 m away, where nobody is drawn.
-- **Then** one after the other goes in where nobody sees it, and the seats fill again until the next class ends.
+- **Then** one after the other goes in where nobody sees it, until as many walk as before the end (`calm`), and the seats fill again until the next
+  class ends. The last one, at 20:45, lets out half as many.
 
 On such a day somebody who finds no room on an island goes a little further along (`offRoad()`). Before, he stood in the lane, a car waited for him,
 he and twenty others for the car, for minutes.

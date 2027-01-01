@@ -148,6 +148,8 @@ check(sum(all.on, 'ms') <= SLOWER * sum(all.off, 'ms'), `a step takes no more th
   check(long.longest <= LIGHT && long.kerb <= KERB && !long.twice && !long.red, 'and no queue grows', `at a kerb ${long.longest.toFixed(0)} s at most, ${long.kerb} people at one`);
 }
 {
+  const late = run(SEEDS[0], PLACES[AT[0]], true, { end: 20.75 }), without = run(SEEDS[0], PLACES[AT[0]], false, { end: 20.75 }), E = late.of('walking'), O = without.of('walking');
+  check(E[1] >= 1.3 * E[0] && E[2] <= BACK * E[0] && E[2] >= 0.85 * O[2], 'after the last one in the evening a smaller one, and then no fewer are out than on any evening', `${f(E)}, without classes ${f(O)}`);
   const less = run(SEEDS[0], PLACES[AT[0]], true, { share: 0.5 }), W = less.of('walking');
   check(W[1] >= WAVE * W[0] && W[2] <= BACK * W[0] && less.most < 0.7 * less.N && !less.appeared.length && !less.vanished.length, 'the same with half as many people (low quality)', `${f(W)}, ${less.most} at most`);
   // somebody sits on a bench of the plaza all the while: that place is his

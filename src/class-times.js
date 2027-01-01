@@ -5,6 +5,7 @@
 //   isClassDay(day)    day: clock.day (src/clock.js). Monday to Friday, in every season
 //   letOut(hours)      0..1: 1 as a class ends, then less, 0 after OUT hours
 //   lull(hours)        0..1: shortly before the end everybody sits in there, and fewer are out
+//   sinceClass(hours)  hours since the last one ended; 99: none yet today
 
 export const CLASSES = [[8, 9.25], [9.5, 10.75], [11, 12.25], [12.5, 13.75], [14, 15.25], [15.5, 16.75], [17, 18.25], [18.5, 20.75]];
 /** How much of a wave each of them makes: few get up for the first, and few stay for the last (classAt() in src/inside-places.js). */
@@ -24,4 +25,9 @@ export function lull(hours) {
   const h = dayHour(hours);
   for (let k = 0; k < CLASSES.length; k++) { const to = CLASSES[k][1] - h; if (to > 0 && to <= BEFORE) return STRONG[k] * smooth(0, EASY, BEFORE - to); }
   return 0;
+}
+export function sinceClass(hours) {
+  const h = dayHour(hours); let ago = 99;
+  for (const [, to] of CLASSES) if (h >= to) ago = h - to;
+  return ago;
 }
