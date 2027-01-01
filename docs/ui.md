@@ -93,6 +93,17 @@ ground. The menu tells the keys. G shows the six in a row at the foot for 4 s; w
 - One more gesture: a pose in `src/character.js`, a line at the end of `GESTURES`. The order stays: the numbers are the keys.
 - Between two gestures nothing runs. `node --expose-gc tools/test_gestures.mjs`
 
+## Walking with a friend
+
+`src/together/` (`docs/together.md`). Only where `WHERE` in `src/together/where.js` has an address: else the button in the menu stays hidden and nothing is fetched.
+
+- The page `#menu-together` is filled by `src/together/page.js`. It is drawn anew only when somebody comes, goes or is hidden, and the focus stays on the same thing; where they are is written twice a second while the page is open.
+- `#friends` (`tags.js`): a name over each friend up to 35 m, what he says under it for 4 s; for who is farther away or out of the picture a line at the right edge below "Menu", the nearest three. Over the map every
+  friend has his name. Gone while the menu, the progress or photo mode is open, so nothing of it gets into a picture.
+- What one can say is the second page of the row of gestures: G, and G again, then 1 to 8; with fingers the hand, then "Say"; with a gamepad along the row to "Say". `row.second(words, say)`, only while there is a friend. It can be
+  used while one walks, rides or drives.
+- News are short words in `#notice`, one line every five seconds at most.
+
 ## Sitting down
 
 `src/sit.js`, called by `src/gestures.js`: there is one way to be seated (the gesture "sit") and one way to get up (any step, E, 6, whatever else moves the player). E or 6 beside a bench, a low wall

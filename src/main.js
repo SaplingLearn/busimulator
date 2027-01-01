@@ -49,6 +49,7 @@ import { createRecords } from './passport-records.js';
 import { createTrailRibbon } from './trail.js';
 import { giftsOf } from './passport-gifts.js';
 import { createWardrobe } from './wardrobe.js';
+import { entry } from './together/where.js';
 import { createPace } from './pace.js';
 import { createSteady } from './steady.js';
 import { standInForMultiDraw } from './multi-draw.js';
@@ -661,6 +662,7 @@ function tick(now) {
   systems.errands?.update(dt, ctx); // who goes along with the player, what he carries; drawn by the next line
   systems.encounters?.update(dt, ctx);
   systems.happenings?.update(dt, ctx); // before the people: its own are drawn with them
+  systems.together?.update(dt, now); // and so are friends who walk along
   systems.people?.setGlass?.(systems.interiors?.mode === 'inside' || !!systems.ride?.on); // from a room the street's people are seen through panes
   systems.people?.update(dt, ctx);
   overview?.light(); dayNight.update(dt, ctx); overview?.air(scene.fog);
@@ -748,7 +750,8 @@ menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality
 const fine = unasked ? null : createCloseLater({ buildings, systems, culling: culling.api, camera, setReach: () => setReach(reach) });
 await theRest();
 startInteriors();
-menu?.land(createHere({ ctx, systems })); // a link to a spot: the one he came with, and the button that makes one
+const here = menu && createHere({ ctx, systems });
+menu?.land(here); // a link to a spot: the one he came with, and the button that makes one
 await systems.interiors.ready; // ?inside=
 gone = true;
 { // the far side of the river reads the houses once more when it is first seen (survey() in src/streets/skyline.js): they stay until then
@@ -775,6 +778,8 @@ if (!view && !params.has('t')) for (const t of [buildings.close, systems.streets
 menu?.leave(); menu?.play({ openProgress, openMap: () => { overview.open(); return overview; }, openPhoto: () => { photo.open(); return photo; } }); // his view goes over to the usual one; from now on the menu opens over the running game
 const soundFile = () => import('./sound.js');
 if (soundSettings) soundFile().catch(() => patience(5).then(soundFile)).catch((e) => { missing('sound.js'); throw e; }).then(async ({ createSound }) => { const early = await menuMusic; systems.sound = createSound(ctx, { systems, settings: soundSettings, book, overview, early: early?.over() }); }).catch(() => {}); // comes by itself, or not at all
+const friendFile = () => import('./together/start.js'); // walking with a friend (docs/together.md): only where there is a server for it, and fetched when somebody asks or comes by an invitation
+if (!unasked) entry(params, () => friendFile().catch(() => patience(5).then(friendFile)).catch((e) => { missing('together.js'); throw e; }).then(({ createDoor }) => createDoor({ ctx, systems, here, params, photo, overview })));
 acc = n = 0; quality.slow = 0; quality.settle = AUTO_SETTLE; // slow pictures of the start say nothing about the game
 if (whole) { last = performance.now(); requestAnimationFrame(tick); }
 if (params.has('bench')) startBench();

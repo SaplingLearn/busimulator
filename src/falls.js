@@ -189,7 +189,7 @@ export function createFalls(ctx, { people, say = null, random = Math.random }) {
     near.n = 0; const S = people.sim, B = S.shown ?? S, c = street, R2 = R * R;
     for (let i = 0; i < S.used; i++) if (S.state[i]) { const f = people.felled[i], a = f ? c.x[i] : B.x[i], b = f ? c.z[i] : B.z[i]; if ((a - x) ** 2 + (b - z) ** 2 < R2 && !seated(B.pose[i])) add(i, a, B.y[i], b, B.hd[i], f ? 0 : B.speed[i]); }
     for (let k = 0; k < S.usedB; k++) if (S.bAlive[k]) { const i = N + k, f = people.felled[i], a = f ? c.x[i] : S.bx[k], b = f ? c.z[i] : S.bz[k]; if ((a - x) ** 2 + (b - z) ** 2 < R2) add(i, a, people.bikeY[k], b, S.bh[k], f ? 0 : S.bv[k]); }
-    for (let i = N + NB; i < FOLK; i++) if (c.visible[i] && (c.x[i] - x) ** 2 + (c.z[i] - z) ** 2 < R2) { const p = c.poseNow(i); if (!seated(p) && !swims(p) && p !== POSE.ride) add(i, c.x[i], c.y[i], c.z[i], c.h[i], c.speed[i]); }
+    for (let i = people.guests.first; i < FOLK; i++) if (c.visible[i] && (c.x[i] - x) ** 2 + (c.z[i] - z) ** 2 < R2) { const p = c.poseNow(i); if (!seated(p) && !swims(p) && p !== POSE.ride) add(i, c.x[i], c.y[i], c.z[i], c.h[i], c.speed[i]); }
   }
 
   const tell = (a, x, z) => { a.told.copyWithin(2, 0, 4); a.told[0] = x; a.told[1] = z; };

@@ -131,18 +131,18 @@ export function createGestures(ctx, { systems = {}, ready = () => true, up = () 
   // ---- keys --------------------------------------------------------------------------------------------------------
   function onKey(e) {
     const c = e.code; if (c !== 'KeyG' && !(c?.length === 6 && c.startsWith('Digit'))) return;
-    const n = c === 'KeyG' ? 0 : c.charCodeAt(5) - 48; if (!(n >= 0 && n <= GESTURES.length) || (n === 0 && c !== 'KeyG')) return;
+    const n = c === 'KeyG' ? 0 : c.charCodeAt(5) - 48; if (!(n >= 0 && n <= (row?.keys ?? GESTURES.length)) || (n === 0 && c !== 'KeyG')) return;
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || !ready()) return;
-    if (n) start(GESTURES[n - 1].id); else if (can()) row?.toggle();
+    if (n) { if (!row?.speak?.(n - 1)) start(GESTURES[n - 1].id); } else if (can() || row?.more) row?.toggle(); // (row.more: what one says to a friend, also on a bike)
   }
   win.addEventListener?.('keydown', onKey);
 
   const api = {
-    get now() { return now; }, get can() { return can(); }, get walks() { return P().pushing; }, get back() { return back; }, sit,
+    get now() { return now; }, get can() { return can(); }, get walks() { return P().pushing; }, get back() { return back; }, sit, row,
     get chair() { const p = P(); return chair && p.character?.poseName === 'cross' && there(p) ? chair : null; },
     start: (id) => ready() && start(id), stop, sits: () => seat(P()), owns: (pose) => GESTURES.some((g) => g.pose === pose),
     /** Along the row, and the one marked there begins (src/gamepad.js). */
-    mark(by) { if (ready() && can()) row?.mark(by); }, take: () => ready() && !!row?.take(),
+    mark(by) { if (ready() && (can() || row?.more)) row?.mark(by); }, take: () => ready() && !!row?.take(),
     update(dt) {
       row?.update(dt, api); sit.update(dt);
       if (!now) return;
