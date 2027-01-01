@@ -24,7 +24,7 @@ export const SHOTS = {
   bend:    { name: 'The bend', say: 'A tram leans into the bend', hours: [9.2, 9.4], fov: 56, train: { dir: 1, s: 2190, at: 5 }, points: [[-1400, 1.7, -224], [-1407, 1.7, -219.5]], look: [[-1390.6, 4.6, -237.9], [-1401.6, 4.6, -238.4], [-1412.5, 4.6, -237.9], [-1422.8, 4.6, -234.5], [-1431.2, 4.6, -227.7]] },
   books:   { name: 'The stack of books', say: 'The tower in the low sun', hours: [17, 18.1], rain: 0, points: [[259, 2.7, 45.7], [270, 2.7, 47.3]], look: [[376, 34, 0]] },
   landing: { name: 'Sunset on the river', say: 'From the path at the river', hours: [17.6, 18.9], rain: 0, points: [[702, 2, -147.6], [690, 2, -153]], look: [[590, 2, -181]] },
-  shower:  { name: 'After the shower', say: 'Rain in the low sun, and a rainbow', hours: [18.3, 18.55], rain: 1, points: [[150, 2.1, -13.5], [162, 2.1, -11.6]], look: [[340, 62, 6]] },
+  shower:  { name: 'After the shower', say: 'Rain in the low sun, and a rainbow', hours: [18.3, 18.55], rain: 1, points: [[140, 2.1, -15.1], [150.5, 2.1, -13.4]], look: [[340, 62, 6]] },
 };
 
 const curve = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);

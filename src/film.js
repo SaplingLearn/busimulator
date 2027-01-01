@@ -1,5 +1,5 @@
 // Film mode: clips of ten seconds, upright (1080 x 1920), without interface and with the credits in the picture. Loaded only with ?film=<shot> in the
-// address (startFilm() in src/main.js), and nobody finds it who does not know it. docs/film.md says how one uses it and how a shot is added.
+// address (the last line of src/main.js), and nobody finds it who does not know it. docs/film.md says how one uses it and how a shot is added.
 //
 //   const film = createFilm({ ctx, systems, buildings, size })      stands in main.js where ?bench has its own: { begin, camera(now), beforeDraw, afterDraw }
 //     size({ width, height })     the world is drawn in exactly that size from now on (resize() there, as for the photo mode)
