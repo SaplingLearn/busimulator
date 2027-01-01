@@ -1,6 +1,6 @@
 /* Walking with a friend (src/together/), in the look of docs/ui.md: names over heads, lines at the right edge, and the page in the menu. Nothing on the picture is hit. */
 #friends { position: fixed; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; color: var(--ui-ink); font: 500 var(--ui-em)/1.25 var(--ui-font); -webkit-user-select: none; user-select: none; }
-#friends[hidden], #friends [hidden], body:has(#loading:not([hidden])) #friends, body:has(:is(#passport, #photo):not([hidden])) #friends { display: none; } #friends p { margin: 0; }
+#friends[hidden], #friends [hidden], body:has(#loading:not([hidden])) #friends, body:has(:is(#passport, #photo):not([hidden])) #friends { display: none !important; } #friends p { margin: 0; }
 #friends .tag { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: .25em; width: max-content; will-change: transform; }
 #friends .tag b { font-weight: 700; text-shadow: 0 0 .5em rgba(var(--ui-dark), .95), 0 0 .18em rgba(var(--ui-dark), .9), 0 .06em .1em rgba(var(--ui-dark), .8); }
 #friends .tag p { padding: .4em 1em; font-weight: 700; color: var(--ui-play-ink); background: var(--ui-play); border-radius: 1.1em; animation: friends-says var(--ui-time) var(--ui-ease) backwards; }
@@ -16,11 +16,14 @@ body.touch #friends .ways { top: 66px; }
 /* the page in the menu */
 #menu-together p { margin: 0; } #menu-together .who { display: grid; gap: var(--ui-line); margin: 0; padding: 0; list-style: none; }
 #menu-together .who li { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: var(--ui-gap); } #menu-together .who b { font-weight: 700; } #menu-together .who span { grid-column: 1; font-size: .92em; color: var(--ui-quiet); }
-#menu-together .who div { grid-area: 1 / 2 / 3 / 3; display: flex; gap: .4em; } #menu-together :is(.who button, .foot button) { min-height: 2.4em; } #menu-together .who button { padding: 0 1em; font-weight: 700; background: var(--ui-soft); border-radius: 1.2em; }
-#menu-together .off b { color: var(--ui-quiet); } #menu-together .go { display: block; }
+#menu-together .who div { grid-area: 1 / 2 / 3 / 3; display: flex; gap: .4em; } #menu-together :is(.who button, .foot button) { min-height: 2.4em; } #menu-together .who button { padding: 0 1em; font-weight: 700; background: rgba(255, 255, 255, .14); border-radius: 1.2em; } /* (thinner than --ui-soft: they lie where the page lets most of the picture through) */
+#menu-together .off b { color: var(--ui-quiet); } #menu-together .go { display: block; margin-bottom: .8em; }
 
 /* what one can say: the second page of the row of gestures (src/gesture-row.js) */
-#gestures.says { flex-wrap: wrap; padding: 0 1em; } #gestures .turn { background: rgba(var(--ui-dark), .9); }
+#gestures.says { display: grid; grid-template-columns: repeat(5, auto); } #gestures.says[hidden], body:has(#loading:not([hidden])) #gestures.says { display: none; } #gestures.says button { border-radius: .6em; } #gestures .turn { background: rgba(var(--ui-dark), .9); }
+body:not(.touch):has(#gestures.says:not([hidden])) :is(#hint, #steps, #say) { translate: 0 calc(var(--ui-em) * -6.7); }
 body.touch #gestures button.turn { color: var(--ui-quiet); }
-body.touch #gestures.says { display: grid; grid-template-columns: repeat(5, 1fr); width: min(100vw - 2 * var(--side), 36em); padding: 0; } body.touch #gestures.says[hidden], body.touch:has(#loading:not([hidden])) #gestures.says { display: none; } body.touch #gestures.says button { border-radius: .6em; line-height: 1.1; }
+body.touch #gestures.says { grid-template-columns: repeat(5, 1fr); width: min(100vw - 2 * var(--side), 36em); } body.touch #gestures.says button { line-height: 1.1; }
 @media (max-aspect-ratio: 1/1) { body.touch #gestures.says { grid-template-columns: repeat(3, 1fr); } body.touch:has(#gestures.says:not([hidden])) :is(#say, #steps) { translate: 0 -150px; } body.touch:has(#gestures.says:not([hidden])) #touch .line { translate: -50% -150px; } }
+/* a narrow window with keys: three rows, above "From above" */
+@media (max-width: 720px) { body:not(.touch) #gestures.says { grid-template-columns: repeat(3, auto); bottom: 6.2em; } body:not(.touch):has(#gestures.says:not([hidden])) :is(#hint, #steps, #say) { translate: 0 calc(var(--ui-em) * -13.4); } }

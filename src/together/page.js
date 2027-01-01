@@ -7,7 +7,7 @@ import { whereIs } from './tags.js';
 
 export const SAYS = {
   before: 'Send somebody the link, and you walk here together: the same place, the same hour. Up to eight of you.',
-  sees: 'Whoever has the link sees where you walk, what you wear and what you say with the keys. Nothing is stored.',
+  sees: 'Whoever has the link sees where you walk, what you wear and the phrases you choose. Nothing is stored.',
   calls: 'Connecting.', alone: 'Nobody is here yet. Whoever opens your link comes to you; you can go on walking meanwhile.',
   hours: 'The hour and the day are the same for all of you. Whoever turns them turns them for all.',
   lost: 'The connection is gone. It is being tried again.', over: 'The connection is gone. You walk alone.', full: 'There are eight of them already. You walk alone.',

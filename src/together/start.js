@@ -5,7 +5,7 @@
 //     walk: ./index.js, or null       here: src/here.js
 //
 // The code of the group stands in the page's own address after the # (and, with the name, in this tab's history, so that a page that is loaded again comes back to the same group under the same
-// name and stays where it was). Nothing else is kept anywhere.
+// name: beside whoever is there, for the game itself begins at a stop again). Nothing else is kept anywhere.
 import './together.css';
 import { passOn, sayOver } from '../here.js';
 import { KIND } from '../obstacles.js';
@@ -31,7 +31,7 @@ export async function createDoor({ ctx, systems, here, params, photo = null, ove
 
   function begin(code, { name = NONE, comes = false } = {}) {
     leave(true); guest = comes ? { x: player.position.x, z: player.position.z, until: Infinity, next: 0 } : null; lost = false;
-    walk = createTogether(ctx, { code, open, name, systems, shut: () => !!photo?.isOpen }); tags = createTags(ctx, { together: walk, places, hidden: () => !!photo?.isOpen, map: () => !!overview?.isOpen, doc, win });
+    walk = createTogether(ctx, { code, open, name, systems, shut: () => !!photo?.isOpen, waits: () => !!guest }); tags = createTags(ctx, { together: walk, places, hidden: () => !!photo?.isOpen, map: () => !!overview?.isOpen, doc, win });
     systems.together = door; walk.on(heard); keep(); page.draw();
   }
   function heard(what, f) {
@@ -70,6 +70,6 @@ export async function createDoor({ ctx, systems, here, params, photo = null, ove
     stats: () => walk?.stats() ?? '',
   };
   const page = createPage({ doc, door }), code = codeIn(win.location.hash), was = win.history?.state?.together;
-  if (code) begin(code, { name: was?.code === code ? was.name : NONE, comes: was?.code !== code });
+  if (code) begin(code, { name: was?.code === code ? was.name : NONE, comes: true });
   return door;
 }

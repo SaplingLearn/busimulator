@@ -39,7 +39,7 @@ import { personGeometry, randomLook, compileLook, withSuitcase } from './charact
 import { toWorld } from './frame.js';
 import { KIND } from './obstacles.js';
 import { SPOT, placesSteps } from './people-places.js';
-import { SPOT_FIELDS } from './poses.js';
+import { seated, SPOT_FIELDS } from './poses.js';
 import { peopleJumped } from './life-core.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
 import { nowInYear } from './season-choice.js';
@@ -154,6 +154,7 @@ export async function createPeople(ctx) {
     furniture.castShadow = on;
   }
 
+  const seats = new Float64Array(1 + 2 * OTHERS), under = (x, z) => { for (let k = seats[0] * 2 - 1; k > 0; k -= 2) if ((seats[k] - x) ** 2 + (seats[k + 1] - z) ** 2 < 0.16) return true; return false; }; // where friends sit (how many, then x, z of each): who sits there in this world is not drawn
   const felled = new Uint8Array(N + NB); // who tumbles, and so is drawn wherever he is (src/falls.js)
   function update(dt, c = ctx) {
     const tStart = performance.now();
@@ -187,7 +188,7 @@ export async function createPeople(ctx) {
     nUsed = sim.used; nUsedB = sim.usedB;
     crowd.setGap(nUsed, N);
     for (let i = 0; i < last; i++) {
-      const on = st[i] !== 0 && (felled[i] || !cv || cv(B.x[i], B.y[i] + 0.9, B.z[i], 1.0, MAX_DISTANCE));
+      const on = st[i] !== 0 && !(seats[0] && seated(B.pose[i]) && under(B.x[i], B.z[i])) && (felled[i] || !cv || cv(B.x[i], B.y[i] + 0.9, B.z[i], 1.0, MAX_DISTANCE));
       if (!on) { if (shown[i]) { crowd.setVisible(i, false); shown[i] = 0; } continue; }
       if (wornFor[i] !== sim.look[i]) wornFor[i] = -1;
       const lk = (wornFor[i] >= 0 ? worn[i] : sim.look[i]) % LOOK_POOL;
@@ -248,7 +249,7 @@ export async function createPeople(ctx) {
     setCloseUp: (k) => crowd.setCloseUp(k), setGlass: (on) => crowd.setGlass(on, GLASS[0], GLASS[1]), setShare: (k) => sim.setShare?.(k), setPosts(list) { posts = list; sim.setPosts?.(allPosts()); }, setSpots(list) { spots = kept(list); sim.setSpots?.(spots); },
     // for src/happenings/: slots of the crowd from guests.first; what of theirs people walk round (setPosts of the simulation); who of
     // them moves; where nobody stands about or sits (before setSpots)
-    others: { first: N + NB, bike: NB, most: OTHERS }, guests: { first: N + NB + OTHERS, most: GUESTS }, riders: { first: N + NB + OTHERS + GUESTS, most: RIDERS }, get movers() { return movers; },
+    others: { first: N + NB, bike: NB, most: OTHERS, seats }, guests: { first: N + NB + OTHERS, most: GUESTS }, riders: { first: N + NB + OTHERS + GUESTS, most: RIDERS }, get movers() { return movers; },
     /** Walker i, who has just come out of a train, goes on looking as he did in it: look number `look`. lookNo: what one with that number wears. */
     dress(i, look) { worn[i] = look; wornFor[i] = sim.look[i]; shownLook[i] = -1; }, lookNo: (look) => looks[look % LOOK_POOL], wearing: (i) => (wornFor[i] >= 0 && wornFor[i] === sim.look[i] ? worn[i] : sim.look[i]),
     setStanding(list) { standing = list; sim.setPosts?.(allPosts()); }, setMovers(list) { movers = list; sim.setMovers?.(list); }, setKeep(list) { keep = list; sim.setKeep?.(list); }, get spots() { return spots; },

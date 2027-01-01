@@ -1,10 +1,12 @@
 // Friends in the picture: people of the crowd and bikes of the cyclists (src/people.js, `others`), so no draw call is added. Where each one is comes from ./smooth.js.
 //
-//   createOthers(ctx, { people, most }) -> { look(i, look, bike), show(i, s, dt) -> is he drawn?, hide(i), head(i, out), stats }
+//   createOthers(ctx, { people, most }) -> { begin(), look(i, look, bike), show(i, s, dt) -> is he drawn?, hide(i), head(i, out) }
+//     begin(): once a picture, before the first show()
 //     show(): once a picture for each who is there, before people.update(). s: what sample() of ./smooth.js gave
 //
 // He is no body for anybody here: what he walks into on his own screen stands elsewhere on this one. Walkers and cars make way for him (`movers`), and while a car, a bus or a train of this
 // world stands where he is, he is not drawn. Nor is he in a building, a car, a trolley or the air. A bike he has got off stands there until nobody looks.
+// Where he sits the seat is his: who of this world's people sits on it is not drawn (`others.seats`, src/people.js), and nobody else can sit down there (a body, as anybody who sits).
 import { BIKE_KIND, bikeSpec } from '../bicycle.js';
 import { compileLook } from '../character.js';
 import { KIND } from '../obstacles.js';
@@ -40,6 +42,9 @@ export function createOthers(ctx, { people, most = people.others.most }) {
   /** The bike he has got off: on its stand. */
   function leave(f, x, y, z, h) { f.left = true; f.leftT = 0; f.lx = x; f.ly = y; f.lz = z; bikes.setAuto(f.k, 0); bikes.setTransform(f.k, x, y, z, h); bikes.setSpeed(f.k, 0); bikes.setLean(f.k, O.bike[0], 0); bikes.setSteer(f.k, O.bike[1]); bikes.setVisible(f.k, true); }
   function gone(f) { f.left = false; bikes.setVisible(f.k, false); bikes.setAuto(f.k, 1); }
+
+  /** Nobody has moved or sat yet in this picture. */
+  function begin() { own[0] = 0; others.seats[0] = 0; }
 
   function hide(i) { const f = list[i]; visible(f, false); if (f.left) gone(f); f.rides = false; f.at = UP; f.known = false; f.covered = 0; f.ox = f.oz = 0; }
 
@@ -78,7 +83,8 @@ export function createOthers(ctx, { people, most = people.others.most }) {
         crowd.setPose(f.slot, !sits && walks ? POSE.walk : pose === POSE.stand ? POSE.walk : pose, first);
       }
     }
-    if (f.covered <= 0 && s.y > -1) { let m = people.movers; if (!m) people.setMovers(m = own); if (m === own && i === 0) m[0] = 0; if (m[0] < PEOPLE.movers) { const o = 1 + m[0]++ * 4; m[o] = x; m[o + 1] = z; m[o + 2] = -Math.sin(h) * v; m[o + 3] = -Math.cos(h) * v; } }
+    if (f.covered <= 0 && s.y > -1) { let m = people.movers; if (!m) people.setMovers(m = own); if (m[0] < PEOPLE.movers) { const o = 1 + m[0]++ * 4; m[o] = x; m[o + 1] = z; m[o + 2] = -Math.sin(h) * v; m[o + 3] = -Math.cos(h) * v; } }
+    if (sits) { const S = others.seats, o = 1 + S[0]++ * 2; S[o] = s.x; S[o + 1] = s.z; ctx.obstacles?.addCircle?.(s.x, s.z, 0.3, 0, 0, KIND.person, s.y); }
     return vis;
   }
   /** As high as the ground is here, if that is about where he says he is. Asked for again only when he has moved: the question is dear. */
@@ -88,7 +94,7 @@ export function createOthers(ctx, { people, most = people.others.most }) {
   }
 
   return {
-    hide, show, list,
+    begin, hide, show, list,
     look(i, look, bike) {
       const f = list[i]; crowd.setLook(f.slot, compileLook(look)); const kind = bike?.[0] ?? BIKE_KIND.city, shared = kind === BIKE_KIND.share || kind === BIKE_KIND.shareElectric;
       const spec = bikeSpec(kind * 7 + 1, shared ? 'dock' : 'ride', { kind }); bikes.setSpec(f.k, spec); if (bike) bikes.setColor(f.k, bike[1]); bikes.setScale(f.k, crowd.height(f.slot) / 1.76);

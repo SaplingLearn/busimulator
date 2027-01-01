@@ -9,6 +9,7 @@
 //   }
 //     open({ hello, got, up, down }) -> line    ./line.js, ./tabs.js or ./echo.js     shut(): does something lie over the game that keeps the clock (photo mode)?
 //     name                                      the number of the name he had before the page was loaded again, or NONE
+//     waits() -> bool                           is he still being put somewhere (beside his friend: ./start.js)? Then nobody is told where he is
 //
 // A line that breaks and is back within a few seconds is not noticed: the friends stand still meanwhile, and go on.
 //
@@ -33,7 +34,7 @@ const MODE = Object.fromEntries(MODES.map((m, i) => [m, i])), SEAT = { ground: '
 const wrap12 = (h) => h - Math.round(h / 24) * 24;
 const rateOf = (r) => RATES.reduce((a, b, i) => (Math.abs(b - r) < Math.abs(RATES[a] - r) ? i : a), 0);
 
-export function createTogether(ctx, { code, open, player = ctx.player, systems = {}, gestures = () => systems.gestures, wardrobe = ctx.wardrobe, shut = () => false, name = NONE, doc = globalThis.document, clockNow = () => performance.now(), most = systems.people?.others?.most ?? 7, drawn = true }) {
+export function createTogether(ctx, { code, open, player = ctx.player, systems = {}, gestures = () => systems.gestures, wardrobe = ctx.wardrobe, shut = () => false, waits = () => false, name = NONE, doc = globalThis.document, clockNow = () => performance.now(), most = systems.people?.others?.most ?? 7, drawn = true }) {
   const P = TOGETHER, clock = ctx.clock, knots = createKnots(), smooth = createSmooth(8), others = drawn ? createOthers(ctx, { people: systems.people, most }) : null, heard = new Set();
   const hidden = new Set(), friends = [], byNumber = new Array(8).fill(null), places = Array.from({ length: most }, (_, i) => i).reverse(), s = {}, me = { n: -1, name: '', number: NONE }, self = globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
   let line = null, state = 'calls', over = false, bike = PLAIN, wears = '', hiddenAt = 0, timer = null, said = -1e9, broke = 0; // name: the number of one's own, asked for again over another line; broke: since when the line is broken, s
@@ -59,7 +60,7 @@ export function createTogether(ctx, { code, open, player = ctx.player, systems =
     if (p.seesOut && mine.mode === MODE.foot && p.speed > 0.4) { const way = Math.atan2(-p.velocity.x, -p.velocity.y), off = way - p.yaw - Math.round((way - p.yaw) / (2 * Math.PI)) * 2 * Math.PI; mine.h = Math.abs(off) > 1.9 ? way + Math.PI : way; } // (through his own eyes he goes sideways: nobody else does)
     return mine;
   }
-  function send(T, away = false) { if (state !== 'here' || broke) return; const a = look(); a.away = away; const k = knots.step(T, a, line.busy); if (k) line.send(write.state(k)); }
+  function send(T, away = false) { if (state !== 'here' || broke || waits()) return; const a = look(); a.away = away; const k = knots.step(T, a, line.busy); if (k) line.send(write.state(k)); }
   function sendLook() { if (state !== 'here' || line.busy) return; const l = numbers(), t = JSON.stringify(l); if (t === wears) return; wears = t; line.send(write.look(l)); }
 
   // ---- the hour -----------------------------------------------------------------------------------------------------------------------------------
@@ -106,7 +107,7 @@ export function createTogether(ctx, { code, open, player = ctx.player, systems =
   const forget = () => { for (const f of [...friends]) go(f); };
   doc?.addEventListener?.('visibilitychange', onHidden);
 
-  function stop() { clearInterval(timer); timer = null; doc?.removeEventListener?.('visibilitychange', onHidden); line?.close(); line = null; forget(); if (wardrobe && wardrobe.bike !== was) { wardrobe.bike = was; player.setBikeTaken?.(was); } }
+  function stop() { clearInterval(timer); timer = null; doc?.removeEventListener?.('visibilitychange', onHidden); line?.close(); line = null; forget(); others?.begin(); if (wardrobe && wardrobe.bike !== was) { wardrobe.bike = was; player.setBikeTaken?.(was); } }
   line = open({
     hello, got,
     up() { if (!over && state !== 'here') become('calls'); },
@@ -121,7 +122,7 @@ export function createTogether(ctx, { code, open, player = ctx.player, systems =
       const T = now / 1000, p = player.position;
       if (broke && T - broke > P.breaks) { broke = 0; me.n = -1; forget(); become('lost'); }
       if (state === 'here' && !broke) { send(T); if ((lookIn -= dt) <= 0) { lookIn = 1; sendLook(); } hours(dt, T); }
-      for (let k = friends.length - 1; k >= 0; k--) {
+      others?.begin(); for (let k = friends.length - 1; k >= 0; k--) {
         const f = friends[k]; if (f.stale && !broke && T - f.stale > P.breaks) { go(f); changed('gone', f); continue; }
         f.here = smooth.quiet(f.n, T) < (f.away ? P.goneAway : P.gone) && smooth.sample(f.n, T, s);
         if (!f.here && T - f.again < 2) { f.here = true; continue; } // (known again under another number: he stands there until he says where he is)

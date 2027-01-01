@@ -23,7 +23,8 @@ and waking by itself, its limits, its bill, real lines between far places, many 
 - Where they walk, run, sit, ride, what they wear, their bike, their gestures, and the phrases they choose. About half a second late: who walks side by side sees the friend about a metre behind.
 - In a building, a car, a trolley or the air nothing of them is drawn. A line at the right edge says so: name, arrow, metres, "in a building".
 - **What is not shared:** cars, walkers, trolleys, events, the season and the weather are each one's own. So a friend may stand where a car passes on this screen: he is not drawn for that moment. He is
-  no body: one walks through him, nobody falls over him. Who falls on his own screen stands on the others'.
+  no body: one walks through him, nobody falls over him; only where he sits nobody else can sit down, and whoever of this screen's own people sits on that seat is not drawn meanwhile. Who falls on his own
+  screen stands on the others'.
 - **The hour and the weekday are the same for all.** Whoever turns them (`[`, `]`, `\`, the menu) turns them for all. Skipping the wait for the trolley at Kenmore does not.
 - The arrow points as the crow flies. Where a road or the tracks lie between it says "on the other side", and never that one should go.
 - Names come from the server's list, phrases are numbers (`src/together/names.js`). Nobody can type anything; what is unknown is dropped. "Hide" takes away body, name and words of one person.
@@ -33,7 +34,7 @@ and waking by itself, its limits, its bill, real lines between far places, many 
 
 Nothing. The server holds who is in which group in its memory (and, for its sleeps, on the open lines), until the line is shut; it writes no log. The code of a group stands behind the `#` of the link,
 which no browser sends to any server, and goes over the line in the first message, never in an address. In the browser: the code in the page's own address and, with the name, in the tab's history, so that a page
-loaded again comes back to the same group. Cloudflare sees the addresses of the computers, as it does for the page itself; the players do not see each other's.
+loaded again comes back to the same group under the same name. Cloudflare sees the addresses of the computers, as it does for the page itself; the players do not see each other's.
 
 ## How it works
 
@@ -43,7 +44,7 @@ loaded again comes back to the same group. Cloudflare sees the addresses of the 
 | `names.js`, `looks.js` | names, phrases; clothes and bike as numbers into the game's lists |
 | `room.js` | who is told what: the same in the server, in two tabs and in the tests. Limits: `ROOM` |
 | `smooth.js` | when a place is sent (`createKnots`: about four a second while moving, one in five seconds while standing), and how the walk is put together again (`createSmooth`) |
-| `others.js` | friends as people of the crowd and bikes of the cyclists (`people.others`): no draw call |
+| `others.js` | friends as people of the crowd and bikes of the cyclists (`people.others`): no draw call of their own, as for anybody who stands there; each of them about 15,000 triangles while he is near |
 | `index.js` | the running thing: sends, hears, the hour, the hidden window |
 | `line.js`, `tabs.js`, `echo.js` | the line: a WebSocket (again after 2, 5, 15, 60 s, then it says so once), two tabs, an echo |
 | `start.js`, `page.js`, `tags.js`, `arrive.js`, `together.css` | what has to do with the page: the menu, names and arrows, where a guest arrives, what is said |
