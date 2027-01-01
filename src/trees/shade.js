@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { FORK, HEAD } from './stand.js';
 import { snowy } from '../snow.js';
+import { SLIM, meltBeforeLens } from '../lens-way.js';
 
 export const Q = {
   full: 2.8,          // cards: all of them up to here
@@ -188,6 +189,7 @@ export function treeMaterial(U) {
       #endif
       void main() {`);
 
+    meltBeforeLens(sh, { wide: SLIM, only: 'vLeaf.z < 16.0' }); // wood only: leaves are small, and a crown with a hole in it looks odd
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', /* glsl */`#include <common>
         ${READ_PICTURE}

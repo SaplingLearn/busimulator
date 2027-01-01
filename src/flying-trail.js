@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { PIVOT } from './vehicle-tilt.js';
 
-export const STREAM = { points: 60, every: 1 / 36, life: 1.7, jump: 9, x: 0.52, y: 0.8, z: 2.14 }; // kept of each; s between two; s until one is gone; m in one picture that are no flight; the jets' mouths, from the middle of the car
+export const STREAM = { points: 60, every: 1 / 36, life: 1.7, jump: 9, x: 0.52, y: 0.952, z: 2.13 }; // kept of each; s between two; s until one is gone; m in one picture that are no flight; the jets' mouths (src/vehicle-wedge.js), from the middle of the car
 const FLOATS = 8; // of one corner: x, y, z, when it was laid | which way it went, side x strength
 
 export function createFlyingTrail(ctx) {

@@ -64,7 +64,7 @@ void main() { // two darker edges, as a loaded tyre leaves them; the stones' top
     const m = c.mine, v = m.v, B = BODIES[c.bodyNo]; if (!B) return;
     rubber(v, c.turn, c, 1, R); const wet = ctx.weather?.wet ?? 0, soft = 1 - 0.65 * Math.min(1, wet * 1.6), h = c.h, s = Math.sin(h), n = Math.cos(h), x0 = m.x, z0 = m.z, y0 = m.y, slope = m.slope, axles = B.wheels;
     for (let a = 0, k = 0; a < axles.length && k < W.length; a++) for (let sd = -1; sd < 2; sd += 2, k++) {
-      const q = axles[a], w = W[k], going = w.on, rear = a > 0, slip = Math.max(c.hand && !rear ? 0 : R.slip, R.side, rear ? R.spin : 0), half = ((q.dual ? q.w * 2.2 : q.w) / 2) * MARKS.wide, e = sd * q.x;
+      const q = axles[a], w = W[k], going = w.on, rear = a > 0, slip = Math.max(c.hand && !rear ? 0 : R.slip, R.side * (c.drift && !rear ? 0.4 : 1), rear ? Math.max(R.spin, R.tail) : 0), half = ((q.dual ? q.w * 2.2 : q.w) / 2) * MARKS.wide, e = sd * q.x;
       const dark = slip < MARKS.least ? 0 : MARKS.dark * soft * Math.min(1, slip * 1.15) * (rear ? 0.85 : 1), x = x0 - s * q.u + n * e, z = z0 - n * q.u - s * e;
       if (!dark && !w.on) continue; const y = y0 + slope * q.u + MARKS.lift, lx = x - n * half, lz = z + s * half, rx = x + n * half, rz = z - s * half;
       const dx = x - w.x, dz = z - w.z, d = dx * dx + dz * dz; if (w.on && d < MARKS.step * MARKS.step) continue;

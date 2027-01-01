@@ -118,7 +118,7 @@ export function createFlight(ctx, { mine, park, col, depth, onRails, inner, say 
       const g = Math.max(land - 0.4, inner().under(px, pz, under ? land : Math.max(y, land))); // (over the turnpike's cutting it stays up)
       F[LOW] = Math.max(F[LOW], g); if (g > F[0]) { F[0] = g; roofed = false; }
       if (col.spanAt) {
-        const f = footing(px, y, pz), off = y - f; col.spanAt(px, pz, f, S, AIR.high); if (S[1] < 1e6) F[LID] = Math.min(F[LID], S[1] + off);
+        const f = footing(px, y, pz), off = y - f; col.spanAt(px, pz, f, S, AIR.high); if (S[1] < 1e6) F[LID] = Math.min(F[LID], S[1] + (f > 0 ? off : land)); // (close to the ground every height counts as 0: what hangs there does not rise with the car)
         const top = Math.max(S[0], S[2]); if (top > -1e6) { const home = pad >= 0 && onPad(pad, px, pz) && y > roofs.pads[pad * 7 + 5] - 0.3, t = home ? roofs.pads[pad * 7 + 5] : top + off; if (t > F[0]) { F[0] = t; roofed = t > g + 1.5; } }
       }
     }
@@ -229,7 +229,8 @@ export function createFlight(ctx, { mine, park, col, depth, onRails, inner, say 
     }
     if (y + AIR.high > F[LID]) { const under = F[LID] - AIR.high; if (y0 <= under + 0.02) { y = Math.min(y, Math.max(under, Math.min(y0, y))); y = Math.min(y, Math.max(y0, under)); if (V.y > 0) V.y = 0; } }
     if (!(b <= 1e-3 || b < b0 - 1e-5)) { // no way out of it: it is not taken; up is always open
-      V.x *= 0.3; V.z *= 0.3; const up = mine.y + Math.max(V.y, 0) * t; if (up > mine.y && bite(mine.x, up, mine.z, mine.h, false) <= Math.max(1e-3, bite(mine.x, mine.y, mine.z, mine.h, false)) + 1e-6) mine.y = up; else if (V.y < 0) V.y *= 0.3; return b0;
+      V.x *= 0.3; V.z *= 0.3; let up = mine.y + Math.max(V.y, 0) * t; if (up > mine.y) { scan(mine.x, mine.y, mine.z, mine.h); if (mine.y + AIR.high <= F[LID] + 0.02 && up + AIR.high > F[LID]) { up = mine.y; V.y = 0; } } // (but not into what hangs over it)
+      if (up > mine.y && bite(mine.x, up, mine.z, mine.h, false) <= Math.max(1e-3, bite(mine.x, mine.y, mine.z, mine.h, false)) + 1e-6) mine.y = up; else if (V.y < 0) V.y *= 0.3; return b0;
     }
     if (!(x - x === 0 && y - y === 0 && z - z === 0)) return b0;
     mine.x = x; mine.y = y; mine.z = z; mine.h = h; return b;

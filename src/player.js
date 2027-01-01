@@ -41,10 +41,11 @@
 // goes on which kind of bike, uphill, downhill, with a motor: src/bike-pace.js.
 
 import * as THREE from 'three';
-import { CHARACTER_NAMES, DEFAULT_CHARACTER, LOOKS, MOUNT_BACK, MOUNT_SIDE, EYE_HEIGHT, REFERENCE_HEIGHT, RIDE, createBlobShadow, createCharacter } from './character.js';
+import { CHARACTER_NAMES, DEFAULT_CHARACTER, LOOKS, MOUNT_BACK, MOUNT_SIDE, EYE_HEIGHT, REFERENCE_HEIGHT, RIDE, createBlobShadow, createCharacter, lensRoom } from './character.js';
 import { lensWay } from './lens-way.js';
 import { GLB_STEP_RISE } from './collision.js';
 import { footing as footingAt, landY } from './land.js';
+import { createCameraWay } from './camera-way.js';
 import { BIKE_KINDS } from './bicycle-models.js';
 import { BIKE_OPT } from './bicycle.js';
 import { cue } from './sound-cue.js';
@@ -78,7 +79,6 @@ const CAM_MAX_DISTANCE = 40;
 const CAM_PITCH = 0.3;             // radians at start
 const CAM_MIN_PITCH = -0.45;       // looking up from below chest height
 const CAM_MAX_PITCH = 1.4;         // almost straight down
-const CAM_MIN_Y = 0.35;            // the camera never goes lower than this above the ground
 const CAM_MOUSE_SENS = 0.0024;     // radians per pixel of mouse travel
 const CAM_WHEEL_SENS = 0.0012;     // zoom factor exponent per wheel pixel
 const CAM_KEY_YAW = 2.2;           // rad/s the view turns while the left or right arrow is held
@@ -88,14 +88,13 @@ const CAM_LOOK_RATE = 45;          // 1/s smoothing of the orbit angles (high: n
 const CAM_FOLLOW_RATE = 14;        // 1/s smoothing of the focus following the player
 const CAM_GLIDE = 1.4, CAM_GLIDE_RATE = 2.5; // s and 1/s: the first moments after the start menu
 const CAM_ZOOM_RATE = 10;          // 1/s smoothing of wheel zoom
-const CAM_BOOM_OUT_RATE = 5;       // 1/s: how fast the boom grows back after a wall let go
 const CAM_ROOM_TIME = 1.1;         // s: from the boom outdoors to the one in a room, and back
 const CAM_DUCK_STEP = 0.09, CAM_DUCK_AHEAD = 0.1, CAM_DUCK_RATE = 12; // rad, rad, 1/s: under the head of a doorway
-const CAM_BOOM_STEP = 0.25;        // m: sampling step of the boom-vs-buildings test
-const CAM_WALL_GAP = 0.45;         // m kept between the camera and the wall that shortened it
-const CAM_ROOM_OUT_RATE = 4;       // 1/s: the same in rooms
-const CAM_AHEAD = 0.3, CAM_AHEAD_TURN = 0.9, CAM_AHEAD_RATE = 14; // s, rad at most, 1/s: a wall in a room is seen coming so long before
+const CAM_ROOM_OUT_RATE = 4;       // 1/s: how fast the boom grows back in a room after a wall let go
+const CAM_AHEAD = 0.3, CAM_AHEAD_OUT = 0.45, CAM_AHEAD_TURN = 0.9, CAM_AHEAD_RATE = 14; // s in a room and outdoors, rad at most, 1/s: a wall is seen coming so long before
+const CAM_CLOSE = 6;               // m/s: outdoors it comes in that fast without haste, so a wall that is seen coming counts only when it has to begin
 const CAM_AHEAD_IN = 14, CAM_AHEAD_LEAST = 1.15; // 1/s towards it, m: never closer than that before it has to be
+const CAM_FOLK = 0.9, CAM_FOLK_KEEP = 1.6; // m round the lens in which people melt away; m before the player where nobody does, himself the least
 const CAM_MELT = 3.2, CAM_MELT_KEEP = 1; // m before the lens in which a sign or a shelter melts away (src/lens-way.js); m before the player where nothing does
 const MELT_BODY_WITHIN = 1.05;     // from here on the character melts away
 const HIDE_BODY_WITHIN = 0.65;     // hide the character when the camera is this close to the focus (it would be inside the head and shoulders)
@@ -104,7 +103,7 @@ const CHARACTER_STORAGE_KEY = 'busimulator.character';
 // Through his own eyes (V)
 const EYES_STORAGE_KEY = 'busimulator.eyes';
 const EYES_PITCH = 1.4;            // rad up and down: 80 degrees
-const EYES_NEAR = 0.12, EYES_NEAR_IN = 0.05, FAR_NEAR = 0.3; // m, the near plane: outdoors, in rooms and at the wheel; the usual view's
+const EYES_NEAR = 0.12, EYES_NEAR_IN = 0.05; // m, the near plane: outdoors, in rooms and at the wheel (the usual view's: src/camera-way.js)
 const EYES_WALL = 0.16;            // m kept between the eyes and a wall
 const EYES_BOB = 0.22;             // so much of the head's own up and down is left while he walks
 const EYES_WAIT = 1, EYES_BACK = 3.2; // s after he last looked round on the bike or at the wheel; 1/s the view goes back to the front
@@ -227,7 +226,6 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   const vel = new THREE.Vector2(); // x, z in m/s
   let yaw = 0;
   let groundAt = null;             // (x, z, from) -> height of the ground (platforms, steps, decks), from setGround()
-  let roofBoom = null;             // from setRoof()
   let atEdge = 0;                  // s: pushing against the border of the world (src/world-edge.js) until just now
   const way = { x: 0, z: 0 };
   /** Take from a velocity what would run into the border, softly. */
@@ -332,6 +330,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   let riverAt = null;
   const under = (x, z, y) => { const g = groundAt ? groundAt(x, z, y) : 0; if (Math.abs(g) < 0.2 && riverAt) { const w = riverAt(x, z); if (w < g) return w; } return g; }; // (over the river: its water)
   /** Is the body, feet at y, out of every building and of the ground (from the low car park towards the lawn)? */
+  /** Would he fly into something drawn that is no solid, a bay, a canopy, a pier? (Only from its outside: out of it he always may.) */
+  const into = (x, y, z) => { if (indoors) return false; for (let h = 0.3; h < PLAYER_HEIGHT; h += 0.65) if (camWay.enters(pos.x, pos.y + h, pos.z, x, y + h, z)) return true; return false; };
   const airFree = (x, y, z) => under(x, z, y) <= y + 1 && (!collision.pointInSolid || !(collision.pointInSolid(x, y + 0.05, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT / 2, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT, z)));
   /** Can one stand on the ground at height g there? (not in the river, not in a wall) */
   const canStand = (g) => !collision.isFree || collision.isFree(pos.x, pos.z, PLAYER_RADIUS, footing(g), footing(g) + PLAYER_HEIGHT);
@@ -382,14 +382,14 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       way.x = clamp(pos.x + flyVel.x * h, B.minX + 1, B.maxX - 1); way.z = clamp(pos.z + flyVel.z * h, B.minZ + 1, B.maxZ - 1);
       collision.border?.keep(way, 1);
       const { x, z } = way, x0 = pos.x, z0 = pos.z;
-      if (stuck || airFree(x + Math.sign(flyVel.x) * FLY_REACH, pos.y, pos.z)) pos.x = x; else flyVel.x = 0;
-      if (stuck || airFree(pos.x, pos.y, z + Math.sign(flyVel.z) * FLY_REACH)) pos.z = z; else flyVel.z = 0;
+      const ax = x + Math.sign(flyVel.x) * FLY_REACH; if (stuck || (airFree(ax, pos.y, pos.z) && !into(ax, pos.y, pos.z))) pos.x = x; else flyVel.x = 0;
+      const az = z + Math.sign(flyVel.z) * FLY_REACH; if (stuck || (airFree(pos.x, pos.y, az) && !into(pos.x, pos.y, az))) pos.z = z; else flyVel.z = 0;
       if (!stuck) brushes(x0, z0);
       const g = under(pos.x, pos.z, pos.y); let y = Math.min(FLY_TOP, pos.y + flyVel.y * h);
       if (skim && y < g + FLY_SKIM && y < pos.y) y = Math.min(pos.y, g + FLY_SKIM);
       if (y <= g) {
         if (flyVel.y < 0 && canStand(g)) land(g); else { pos.y = g; flyVel.y = Math.max(0, flyVel.y); if (fly === FLY_FALL) fly = FLY_ON; }
-      } else if (stuck || airFree(pos.x, y, pos.z)) pos.y = y;
+      } else if (stuck || airFree(pos.x, y, pos.z)) pos.y = y; // (up through an eave: it would hold whoever takes off beside a house)
       else { flyVel.y = 0; if (fly === FLY_FALL) fly = FLY_ON; } // onto a roof: hovers there
     }
     const yaw0 = yaw;
@@ -469,7 +469,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     stillX = pos.x; stillZ = pos.z; turns = 0;
     return true;
   }
-  let led = null, settled = false; // { x, z } m/s: somebody else walks him; he sits (src/gestures.js): nobody pushes him, and he does not turn with the view
+  let walked = null, settled = false; // { x, z } m/s: somebody else walks him; he sits (src/gestures.js): nobody pushes him, and he does not turn with the view
   function updateMovement(dt) {
     // wish direction from the keys, relative to where the camera looks; a stick pushed a little way walks slower
     const ix = sideways(), iz = forth();
@@ -484,7 +484,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       wantZ = (-c * iz - s * ix) * n * speed;
     }
     if (indoors?.wish) { wantX = indoors.wish.x; wantZ = indoors.wish.z; } // a tram's door lets him in or out
-    if (led) { wantX = led.x; wantZ = led.z; } // the last steps to a seat (src/sit.js)
+    if (walked) { wantX = walked.x; wantZ = walked.z; } // the last steps to a seat (src/sit.js)
     // accelerate toward it
     const dvx = wantX - vel.x, dvz = wantZ - vel.y;
     const dv = Math.hypot(dvx, dvz);
@@ -844,39 +844,12 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   // ---- camera ----------------------------------------------------------------------------------
   /** No place for the camera: in a building or, from down on the low ground (src/land.js), in the earth behind its walls. Indoors src/interiors.js answers. */
   const shut = (x, y, z) => !indoors && ((landY(x, z) > y && landY(pos.x, pos.z) < 0) || !!collision.pointInSolid?.(x, y, z));
-  /**
-   * How far the boom can reach from the focus along `dir` before the camera would be inside a
-   * building (or under the ground): walk out in steps, stop at the first blocked sample, bisect,
-   * and keep CAM_WALL_GAP in front of the wall. With a wall right behind the player the answer
-   * can be 0: the camera then sits at the focus, inside the (hidden) character.
-   */
-  function freeBoom(wanted) {
-    if (indoors) return indoors.reach(focus, dir, wanted);
-    let limit = wanted;
-    if (dir.y < -1e-4) limit = Math.min(limit, Math.max(0, (focus.y - CAM_MIN_Y - (car?.on && car.aloft ? car.below : pos.y > 1.5 ? pos.y : Math.min(0, pos.y + 0.15))) / -dir.y));
-    limit = roofBoom?.(focus, dir, limit, pos.y) ?? limit;
-    if (!collision.pointInSolid) return limit;
-    const blocked = (s) => shut(focus.x + dir.x * s, focus.y + dir.y * s, focus.z + dir.z * s);
-    if (blocked(0)) return 0;
-    let reach = limit, free = 0;
-    for (let s = CAM_BOOM_STEP; ; s += CAM_BOOM_STEP) {
-      const t = Math.min(s, limit + CAM_WALL_GAP);
-      if (blocked(t)) {
-        let lo = free, hi = t;
-        for (let i = 0; i < 6; i++) { const mid = (lo + hi) / 2; if (blocked(mid)) hi = mid; else lo = mid; }
-        reach = Math.max(0, Math.min(limit, lo - CAM_WALL_GAP));
-        break;
-      }
-      free = t;
-      if (t >= limit + CAM_WALL_GAP) break;
-    }
-    // a corner thinner than the sampling step can still hold the end point
-    while (reach > 0 && blocked(reach)) reach = Math.max(0, reach - CAM_BOOM_STEP);
-    return reach;
-  }
+  const camWay = createCameraWay({ collision }); // how far the boom may reach outdoors (src/camera-way.js); in rooms src/interiors.js says
+  /** The height the camera stays over: NaN: the ground's own, wherever it is. In the air nobody asks for that. */
+  const floorOf = () => (car?.on && car.aloft ? car.below : fly ? (pos.y > 1.5 ? pos.y : Math.min(0, pos.y + 0.15)) : NaN);
 
   let room_ = 0, roomBoom = CAM_DISTANCE; // 0 outdoors .. 1 indoors, for the length of the boom; the last building's boom
-  const ahead = new THREE.Vector3(), dirAhead = new THREE.Vector3(), going = new THREE.Vector3(), was = new THREE.Vector3();
+  const ahead = new THREE.Vector3(), dirAhead = new THREE.Vector3(), going = new THREE.Vector3(), was = new THREE.Vector3(), led = new THREE.Vector3(NaN, 0, 0);
   let turning = 0, wasYaw = 0; // rad/s, and where the view was a frame ago
   let posed = false; // the start menu or the page of clothes turns the view: pose()
   let duck = 0; // rad: so much lower than asked for, under a doorway
@@ -915,8 +888,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (wheel) { eyeRoot.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw).multiply(eyeLook.setFromEuler(eyeTurn.set(car.nose, 0, car.list))); camera.quaternion.copy(eyeRoot).multiply(eyeLook.setFromEuler(eyeTurn.set(-camPitch, wrapAngle(camYaw - yaw), 0))); }
     else camera.rotation.set(-clamp(camPitch + fore * EYES_FALL.nod, -EYES_PITCH, EYES_PITCH), camYaw, tilt, 'YXZ');
     widen(dt, EYES_WIDER, snap); lens(indoors || wheel ? EYES_NEAR_IN : EYES_NEAR);
-    visual.visible = !!character; if (character) character.gone = 0; lensWay.value.x = 0; lensWay.value.y = pos.y;
-    focus.set(pos.x, pos.y + (car?.on ? car.eye : CAM_FOCUS_HEIGHT), pos.z); was.copy(focus); wasYaw = camYaw; room_ = indoors ? 1 : 0; if (indoors) roomBoom = indoors.boom; camDistance = boom = Math.min(zoom, indoors ? roomBoom : zoom); // (ready for the usual one)
+    visual.visible = !!character; if (character) character.gone = 0; lensRoom.value = 0; lensWay.value.x = 0; lensWay.value.y = pos.y;
+    focus.set(pos.x, pos.y + (car?.on ? car.eye : CAM_FOCUS_HEIGHT), pos.z); was.copy(focus); led.copy(focus); wasYaw = camYaw; room_ = indoors ? 1 : 0; if (indoors) roomBoom = indoors.boom; camDistance = boom = Math.min(zoom, indoors ? roomBoom : zoom); // (ready for the usual one)
   }
   /** On the bike or at the wheel: the view turns with it, and a while after he looked round it goes back to the front. */
   function eyesFront(dt, turned, rest = 0) {
@@ -929,7 +902,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (!jolt.on) return; const J = jolt, T = Math.min(dt, 0.05), k = Math.min(1, most / Math.max(most, Math.hypot(J.x, J.z)));
     J.vx -= (J.x * 90 + J.vx * 11) * T; J.vz -= (J.z * 90 + J.vz * 11) * T; J.x = (J.x + J.vx * T) * k; J.z = (J.z + J.vz * T) * k;
     if (Math.abs(J.x) + Math.abs(J.z) < 0.002 && Math.abs(J.vx) + Math.abs(J.vz) < 0.02) { J.on = false; J.x = J.z = J.vx = J.vz = 0; return; }
-    const c = camera.position; if (!shut(c.x + J.x, c.y, c.z + J.z)) { c.x += J.x; c.z += J.z; }
+    const c = camera.position, q = eyesOn || indoors ? 1 : Math.min(1, Math.max(0, camWay.room(c.x, c.y, c.z, 0.6) - 0.25) / 0.3); if (!shut(c.x + J.x * q, c.y, c.z + J.z * q)) { c.x += J.x * q; c.z += J.z * q; } // (as far as there is room round the lens)
   }
   let gliding = 0; // s: so long the view still goes over gently from where the start menu had it
   function updateCamera(dt, snap = false) {
@@ -939,7 +912,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const kLook = snap ? 1 : damp(slow || CAM_LOOK_RATE, dt);
     camYaw += wrapAngle(lookYaw - camYaw) * kLook;
     camPitch += (lookPitch - camPitch) * kLook;
-    widen(dt, CAR_WIDER, snap); lens(FAR_NEAR);
+    widen(dt, CAR_WIDER, snap);
     const back = car?.on ? 1 + CAR_VIEW * ease(clamp((car.share - 0.15) / 0.85, 0, 1)) : ride === RIDE_ON ? 1 + BIKE_VIEW * ease(clamp((bSpeed - BIKE_VIEW_FROM) / (BIKE_VIEW_TO - BIKE_VIEW_FROM), 0, 1)) : 1;
     if (back !== bView) bView = snap ? back : Math.abs(back - bView) < 1e-4 ? back : bView + (back - bView) * damp(1.5, dt);
     // through a door the view comes closer over a second, at a walk's pace, not in one leap
@@ -948,14 +921,17 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const open = zoom * bView, near = Math.min(zoom, roomBoom);
     camDistance += (open + (near - open) * ease(room_) - camDistance) * (snap ? 1 : damp(slow ? Math.min(slow, CAM_ZOOM_RATE) : CAM_ZOOM_RATE, dt));
 
-    const fx = pos.x, fy = pos.y + (car?.on ? car.eye : CAM_FOCUS_HEIGHT), fz = pos.z;
+    const fx = pos.x, high = car?.on ? car.eye : CAM_FOCUS_HEIGHT, fy = pos.y + (indoors ? high : camWay.head(pos.x, pos.y, pos.z, high)), fz = pos.z; // (held up against a roof, a flying car would have the camera look at a point in it)
     if (snap) focus.set(fx, fy, fz);
     else {
-      const k = damp(CAM_FOLLOW_RATE, dt);
-      focus.x += (fx - focus.x) * k; focus.y += (fy - focus.y) * k; focus.z += (fz - focus.z) * k;
+      // As far behind him as if it followed without a break: k times what is missing would be another distance after a long picture than
+      // after a short one, 30 cm in a fast car, and the car would jump to and fro before the lens.
+      const k = damp(CAM_FOLLOW_RATE, dt), q = dt > 0 ? 1 - k / (CAM_FOLLOW_RATE * dt) - k : 0, known = led.x === led.x; // (led: where he was a picture ago)
+      focus.x += (fx - focus.x) * k + (known ? (fx - led.x) * q : 0); focus.y += (fy - focus.y) * k + (known ? (fy - led.y) * q : 0); focus.z += (fz - focus.z) * k + (known ? (fz - led.z) * q : 0);
       // the lagging focus must not cut a corner through a building: the player's own chest never does
-      if (shut(focus.x, focus.y, focus.z)) focus.set(fx, fy, fz);
+      if (shut(focus.x, focus.y, focus.z) || (!indoors && camWay.between(ahead.set(fx, fy, fz), focus.x, focus.y, focus.z))) focus.set(fx, fy, fz);
     }
+    led.set(fx, fy, fz);
 
     // Under the head of a doorway the view goes lower, so that it follows him through instead of leaping in front of the wall above it: the
     // least of a few steps down that leaves the boom free. Looked for a little higher than it is (CAM_DUCK_AHEAD), to be low in time.
@@ -971,34 +947,42 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // from the focus back to the camera: -forward(camYaw), raised by the pitch
     aimAt(camPitch - duck);
 
-    // Pull in at once (never show the inside of a wall), let out gently. Indoors, where a wall is always near, the one that will be behind
-    // him in a moment is seen coming from how the view turns and he walks, and the camera is on its way before it has to leap.
-    let soon = camDistance;
-    if (indoors && !posed && !snap && dt > 0) {
-      const k = damp(CAM_AHEAD_RATE, dt), c = Math.cos(camPitch - duck);
+    // Pull in at once out of a wall (never show its inside), let out gently. The one that will be behind him in a moment is seen coming from
+    // how the view turns and he goes, and the camera is on its way before it has to leap.
+    let soon = camDistance; const floor = indoors ? NaN : floorOf();
+    if (!posed && !snap && dt > 0) {
+      const k = damp(CAM_AHEAD_RATE, dt), c = Math.cos(camPitch - duck), times = indoors ? 3 : 2;
       turning += (wrapAngle(camYaw - wasYaw) / dt - turning) * k;
       going.x += ((focus.x - was.x) / dt - going.x) * k; going.z += ((focus.z - was.z) / dt - going.z) * k;
-      for (let i = 1; i <= 3; i++) {
-        const t = CAM_AHEAD * i / 3, y = camYaw + clamp(turning * t, -CAM_AHEAD_TURN, CAM_AHEAD_TURN);
+      if (indoors || Math.abs(turning) > 0.05 || going.x * going.x + going.z * going.z > 0.04) for (let i = 1; i <= times; i++) {
+        const t = (indoors ? CAM_AHEAD : CAM_AHEAD_OUT) * i / times, y = camYaw + clamp(turning * t, -CAM_AHEAD_TURN, CAM_AHEAD_TURN);
         ahead.set(focus.x + going.x * t, focus.y, focus.z + going.z * t);
+        if (!indoors && !camWay.goes(focus, ahead)) break;
         dirAhead.set(Math.sin(y) * c, dir.y, Math.cos(y) * c);
-        soon = Math.min(soon, Math.max(CAM_AHEAD_LEAST, indoors.reach(ahead, dirAhead, camDistance)));
+        soon = Math.min(soon, Math.max(CAM_AHEAD_LEAST, indoors ? indoors.reach(ahead, dirAhead, camDistance) : camWay.soon(ahead, dirAhead, camDistance, pos.y, floor, boom) + CAM_CLOSE * t));
       }
     } else { turning = 0; going.set(0, 0, 0); }
     wasYaw = camYaw; was.copy(focus);
-    const reach = freeBoom(camDistance);
-    soon = Math.min(soon, reach);
-    boom = snap || reach < boom ? reach : boom + (soon - boom) * damp(soon < boom ? CAM_AHEAD_IN : indoors ? CAM_ROOM_OUT_RATE : CAM_BOOM_OUT_RATE, dt);
-    if (boom !== reach && shut(focus.x + dir.x * boom, focus.y + dir.y * boom, focus.z + dir.z * boom)) boom = reach;
+    if (indoors) {
+      const reach = indoors.reach(focus, dir, camDistance);
+      soon = Math.min(soon, reach);
+      boom = snap || reach < boom ? reach : boom + (soon - boom) * damp(soon < boom ? CAM_AHEAD_IN : CAM_ROOM_OUT_RATE, dt);
+    } else {
+      soon = Math.min(soon, camWay.clearOfBodies(focus, dir, camDistance, pos.y));
+      boom = camWay.follow(dt, boom, camWay.reach(focus, dir, camDistance, pos.y, floor), soon, camDistance, snap);
+    }
 
-    camera.position.set(focus.x + dir.x * boom, focus.y + dir.y * boom, focus.z + dir.z * boom);
+    camera.position.set(focus.x + dir.x * boom, focus.y + dir.y * boom, focus.z + dir.z * boom); jolted(dt, 0.3);
+    // how close to the lens the picture begins: no farther than there is room round it
+    lens(indoors ? EYES_NEAR_IN : camWay.near(camWay.room(camera.position.x, camera.position.y, camera.position.z, 0.8), camera.fov, camera.aspect, dt, snap));
     // Same as lookAt(focus), but well defined when the boom is 0.
     camera.rotation.set(-(camPitch - duck), camYaw, 0, 'YXZ');
     visual.visible = boom > HIDE_BODY_WITHIN;
     if (character) character.gone = posed ? 0 : clamp((MELT_BODY_WITHIN - boom) / (MELT_BODY_WITHIN - HIDE_BODY_WITHIN), 0, 1); // no blinking in and out
+    if (!posed) lensRoom.value = clamp(boom - CAM_FOLK_KEEP, 0, CAM_FOLK); // who walks right before the lens melts away (posed: src/menu.js and src/photo-mode.js say)
     const melt = indoors || posed ? 0 : clamp(boom - CAM_MELT_KEEP - (car?.on ? 2 : 0), 0, CAM_MELT);
-    const way = lensWay.value;
-    way.x = snap || Math.abs(melt - way.x) < 0.01 ? melt : way.x + (melt - way.x) * damp(4, dt); way.y = pos.y; jolted(dt, 0.3);
+    const L = lensWay.value;
+    L.x = snap || Math.abs(melt - L.x) < 0.01 ? melt : L.x + (melt - L.x) * damp(4, dt); L.y = pos.y;
   }
 
   // ---- api -------------------------------------------------------------------------------------
@@ -1122,6 +1106,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
         pos, vel, held: (code) => keys.has(code), stick, damp,
         get yaw() { return yaw; }, set yaw(v) { turnRate = 0; yaw = wrapAngle(v); object.rotation.y = yaw; },
         get lookYaw() { return lookYaw; }, set lookYaw(v) { lookYaw = v; }, get lookPitch() { return lookPitch; }, set lookPitch(v) { lookPitch = v; }, get lookIdle() { return lookIdle; }, get eyes() { return own(); }, eyesFront,
+        /** The view from behind turns with the car at once: not through the easing that is there for the mouse, which lags by more or less as pictures come. */ swing(by) { lookYaw += by; camYaw += by; },
         get zoom() { return zoom; }, set zoom(v) { zoom = v; }, get up() { return own() ? -lookPitch : CAM_PITCH - lookPitch; }, under, // (how far he looks up, rad: src/flying-car.js)
         /** A blow has changed its speed by v ahead and s to the right, m/s. */ jolt(v, s) { if (jolt.calm) return; const k = -0.4 * Math.min(1, 10 / Math.max(10, Math.hypot(v, s))), a = Math.sin(yaw), b = Math.cos(yaw); jolt.vx += (-a * v + b * s) * k; jolt.vz += (-b * v - a * s) * k; jolt.on = true; },
         edge() { atEdge = EDGE_STAY; }, get still() { return ride === RIDE_NONE && !fly && !indoors; },
@@ -1169,11 +1154,11 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** Put the character in an idle pose ('auto' = stand / walk / run from speed; 'wait', 'phone', 'sit', 'ride'). */
     setPose(name) { character?.setPose(name); },
     /** Walk on raised ground: fn(x, z) -> height (src/people-places.js groundY). null: flat. */
-    setGround(fn) { groundAt = fn; if (fn) pos.y = fn(pos.x, pos.z); },
-    /** fn(focus, dir, wanted, feetY) -> boom length that keeps the camera on the player's side of a deck. */
-    setRoof(fn) { roofBoom = fn; },
+    setGround(fn) { groundAt = camWay.ground = fn; if (fn) pos.y = fn(pos.x, pos.z); },
+    /** What the camera keeps clear of outdoors (src/camera-way.js): src/world-start.js gives it the faces, src/main.js the trains and buses. */
+    cameraWay: camWay,
     /** fn(x, z) -> the river's level there, NaN on land: how low one can fly. */
-    setRiver(fn) { riverAt = fn; },
+    setRiver(fn) { riverAt = camWay.river = fn; },
     /** The ground height the player follows (what setGround() was given), or null. */
     get groundAt() { return groundAt; },
     /** Move by (dx, dz) through collision, as normal movement does. Camera and facing are left alone; nothing pushes who flies.
@@ -1197,7 +1182,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** Where he was when this picture began. */ get cameFrom() { came.x = lastX; came.z = lastZ; return came; },
     takeOff,
     /** { x, z } m/s: he is walked that way, whatever the keys say; null: they steer again. */
-    lead(v) { led = v; },
+    lead(v) { walked = v; },
     /** He sits, on the ground or on a seat: nobody pushes him about, in his own eyes the body stays as it is when he looks round, and no bike is offered. */
     get settled() { return settled; }, set settled(v) { settled = !!v; },
     /** A line at the foot of the screen for some seconds, outdoors. */
@@ -1214,7 +1199,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** What he stands in has moved (src/tram-ride.js): he is at (x, z) now, dy higher and turned by `turn`, camera and all. */
     carry(x, z, turn, dy) {
       const c = Math.cos(turn), s = Math.sin(turn), dx = x - pos.x, dz = z - pos.z, ax = focus.x - pos.x, az = focus.z - pos.z, vx = vel.x;
-      pos.set(x, pos.y + dy, z); focus.set(x + ax * c + az * s, focus.y + dy, z - ax * s + az * c); vel.set(vx * c + vel.y * s, vel.y * c - vx * s);
+      pos.set(x, pos.y + dy, z); focus.set(x + ax * c + az * s, focus.y + dy, z - ax * s + az * c); led.x = NaN; vel.set(vx * c + vel.y * s, vel.y * c - vx * s);
       yaw = wrapAngle(yaw + turn); lookYaw += turn; camYaw += turn; object.rotation.y = yaw; fromX += dx; fromZ += dz; turnX += dx; turnZ += dz; stillX = NaN;
     },
     /** Up or down by dy at once, camera and all (a lift). */

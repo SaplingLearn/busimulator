@@ -130,6 +130,6 @@ export const ROWS = [
 ];
 /** Every system of the game's loop, and the areas above that speak for it (or why it is silent). */
 export const SYSTEMS = {
-  interiors: 'Doors', tireMarks: '-the screech is in the voice of the car: src/car-voice.js', signals: 'Traffic', ride: 'Trolley', traffic: 'Traffic', errands: 'Errands', encounters: 'Encounters', gestures: 'Gestures', happenings: 'Happenings', people: 'People', birds: 'Animals', drift: 'Outdoors', fall: 'Outdoors', riverBridges: 'Outdoors', boat: 'Outdoors', roofSign: 'Outdoors', sound: 'Music', parkedBikes: 'Bicycle', forest: 'Outdoors', treesLandscape: 'Outdoors', cityLights: 'Outdoors',
+  interiors: 'Doors', tireMarks: '-the screech is in the voice of the car: src/car-voice.js', tireSmoke: '-the same screech: src/car-voice.js', signals: 'Traffic', ride: 'Trolley', traffic: 'Traffic', errands: 'Errands', encounters: 'Encounters', gestures: 'Gestures', happenings: 'Happenings', people: 'People', birds: 'Animals', drift: 'Outdoors', fall: 'Outdoors', riverBridges: 'Outdoors', boat: 'Outdoors', roofSign: 'Outdoors', sound: 'Music', parkedBikes: 'Bicycle', forest: 'Outdoors', treesLandscape: 'Outdoors', cityLights: 'Outdoors',
   markings: '-paint on the road', walks: '-a sentence on the card that nobody says', streetFurniture: '-stands still', streets: '-stands still', props: '-stands still', planting: '-stands still', beyond: '-nobody gets there; its traffic is Traffic', together: '-steps and words of friends are not heard: they are no bodies, and who steps is looked up among the bodies',
 };

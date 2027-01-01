@@ -218,12 +218,16 @@ function car(spec, L) {
 
   // ---- lower body
   const uF = hl - S.bow[0] - S.cor[0][1], uR = -hl + S.bow[1] + S.cor[1][1];
+  const low0 = (u) => S.gc + 0.09 * smooth(hl - 0.75, hl, Math.abs(u)) * (S.bumper ? 0.3 : 1); // its lower edge
   let tub = shell({
-    F: () => hl, R: () => -hl, w: (u) => hw * planC(u), y0: (u) => S.gc + 0.09 * smooth(hl - 0.75, hl, Math.abs(u)) * (S.bumper ? 0.3 : 1), y1: topC, bow: S.bow, corner: S.cor, rr: S.rr, crown: crownC,
+    F: () => hl, R: () => -hl, w: (u) => hw * planC(u), y0: low0, y1: topC, bow: S.bow, corner: S.cor, rr: S.rr, crown: crownC,
     ins: (e, c, y, v) => { const a = c * Math.PI / 2, s2 = Math.sin(a) ** 2; return e === 2 ? sideC(v) : lerp((e ? tailC : noseC)(y), sideC(v), s2); },
     bump: far || S.van || S.old ? null : (u, y) => { let b = 0; for (const x of axles) { const d = Math.hypot(u - x, y - S.r); b = Math.max(b, (1 - smooth(ra + 0.02, ra + 0.2, d)) * 0.034 * smooth(0.1, 0.35, y)); } return b; },
     n: { f: G.f, c: G.c, s: far ? stations(uF, uR, [S.gh.ws[0]]) : stations(uF, uR, axles.flatMap((u) => [u - ra - 0.02, u, u + ra + 0.02])), v: G.v, r: G.r, lid: G.lid },
   }, T.paint);
+
+  /** The lower edge of the body, from the nose to the tail: [x, y, z]. */
+  const edge = []; if (!far) { for (const f of tub) for (const v of f.v) if (v[1] - low0(-v[2]) < 0.03 && !edge.some((p) => Math.hypot(p[0] - v[0], p[2] - v[2]) < 1e-5)) edge.push([v[0], v[1], v[2], v[6]]); edge.sort((a, b) => a[3] - b[3]); }
 
   // ---- glasshouse
   // (cars: the shoulder stands out under the windows, and the roof comes down into both screens in one sweep)
@@ -288,15 +292,15 @@ function car(spec, L) {
     for (const u of axles) tub = cut(tub, VIEW.side, arch(u, S.r, ra, G.arch), null, { pick: pickS });
     for (const u of axles) {
       // the well: from the skin inward over the wheel, and its dark back wall
-      const n = near ? 14 : 7, P = [[], []], low = S.gc + 0.08;
+      const n = near ? 14 : 7, P = [[], []], low = S.gc + 0.08, foot = (q) => low0(q) + 0.002;
       for (let k = -1; k <= n + 1; k++) {
         const a = (clamp(k, 0, n) / n) * Math.PI, end = k < 0 || k > n, at = (r) => [u + r * Math.cos(a), end ? low : S.r + r * Math.sin(a)], [pu, py] = at(ra + (near ? 0.009 : 0.004));
         const s = probe(tub, VIEW.side, ...at(ra + 0.004), pickS), x = s ? s[0] - (near ? 0.006 : 0.002) : hw - 0.05;
-        P[0].push([x, py, -pu]); P[1].push([hw - S.tw - 0.12, py, -pu]);
+        const y = end ? foot(pu) : py; P[0].push([x, y, -pu]); P[1].push([hw - S.tw - 0.12, y, -pu]); // (down to the floor: in the air the wheel is not before the gap)
       }
       O.push(...grid(P, T.liner, (a, b) => [0, S.r - (a[1] + b[1]) / 2, -u - (a[2] + b[2]) / 2]));
       if (near) tub = cutRing(tub, VIEW.side, [u, S.r], ra, ra + 0.017, G.arch, rollOf, { pick: pickS });
-      O.push(...flat([[u + ra + 0.01, low], ...arch(u, S.r, ra + 0.01, n).slice(2), [u - ra - 0.01, low]].map(([q, y]) => [hw - S.tw - 0.12, y, -q]), T.well, [1, 0, 0]));
+      O.push(...flat([[u + ra + 0.01, foot(u + ra)], ...arch(u, S.r, ra + 0.01, n).slice(2), [u - ra - 0.01, foot(u - ra)]].map(([q, y]) => [hw - S.tw - 0.12, y, -q]), T.well, [1, 0, 0]));
     }
   }
 
@@ -453,7 +457,17 @@ function car(spec, L) {
   } else if (!far) for (const u of [S.doors[1] + 0.17]) { const y = belt(u) - 0.12, p = sideX(u, y); parts.push(...flat([[p[0] + 0.012, y - 0.014, -u + 0.09], [p[0] + 0.012, y - 0.014, -u - 0.09], [p[0] + 0.012, y + 0.014, -u - 0.09], [p[0] + 0.012, y + 0.014, -u + 0.09]], T.jamb, [1, 0, 0])); }
   // underneath
   if (far && S.sill) { const y = S.gc + S.sill + 0.04, x = hw + 0.004; O.push(...flat([[x, S.gc, -axles[1] || hl], [x, S.gc, -axles[0]], [x, y, -axles[0]], [x, y, -axles[1] || hl]], T.trim, [1, 0, 0])); }
-  if (!far) { const x = hw - S.tw - 0.13, y = S.gc + 0.03; O.push(...flat([[0, y, -hl + 0.25], [x, y, -hl + 0.3], [x, y, hl - 0.25], [0, y, hl - 0.2]], T.under, [0, -1, 0])); if (axles[1]) O.push(...flat([[x, y, -axles[0] + ra], [hw - 0.1, y, -axles[0] + ra], [hw - 0.1, y, -axles[1] - ra], [x, y, -axles[1] - ra]], T.under, [0, -1, 0])); }
+  if (!far) { // closed from edge to edge, all but the wheels' wells: the car that flies is seen from below, with its wheels folded away
+    const xw = hw - S.tw - 0.12, cuts = axles.flatMap((u) => [u + ra, u - ra]), row = [];
+    for (let k = 0; k < edge.length; k++) {
+      const p = edge[k], q = edge[k + 1]; row.push(p); if (!q) break;
+      for (const c of cuts) if (-p[2] > c && -q[2] < c) { const t = (p[2] + c) / (p[2] - q[2]); row.push([lerp(p[0], q[0], t), lerp(p[1], q[1], t), -c]); }
+    }
+    for (let k = 0; k + 1 < row.length; k++) {
+      const p = row[k], q = row[k + 1], m = -(p[2] + q[2]) / 2, well = axles.some((u) => Math.abs(m - u) < ra), a = well ? Math.min(p[0], xw) : p[0], b = well ? Math.min(q[0], xw) : q[0]; if (q[2] - p[2] < 1e-5) continue;
+      const f = [[0, p[1], p[2]], [a, p[1], p[2]], [b, q[1], q[2]], [0, q[1], q[2]]].filter((v, n, l) => !n || Math.hypot(v[0] - l[n - 1][0], v[2] - l[n - 1][2]) > 1e-6); if (f.length > 2) O.push(...flat(f, T.under, [0, -1, 0]));
+    }
+  }
 
   if (near && sill) door = openable();
   if (near) {
@@ -465,12 +479,16 @@ function car(spec, L) {
     }
     parts.push(...posts);
     const zf = -(g.ws[0] - 0.42), zr = -(Math.max(g.rg[0] + 0.3, -hl + 0.35)), x = hw * 0.985 - 0.13, fl = S.gc + (S.floor ?? 0.14), yb = (u) => belt(u) - 0.01;
-    const N = 4, P = [[], []]; for (let k = 0; k <= N; k++) { const z = lerp(door ? Math.min(zf, -S.doors[0] - 0.12) : zf, zr, k / N); P[0].push([x, fl, z]); P[1].push([Math.min(x + 0.04, g.w[0] - 0.055), yb(-z), z]); }
+    // (behind, the cabin is narrower up to the height of the wheel's well: else its floor and its wall hang in there)
+    const zw = S.van || !axles[1] || zr < -axles[1] - ra ? zr : -axles[1] - ra - 0.012, xw = hw - S.tw - 0.13, yw = S.r + ra + 0.015, out = (z) => Math.min(x + 0.04, g.w[0] - 0.055);
+    const N = 4, P = [[], []]; for (let k = 0; k <= N; k++) { const z = lerp(door ? Math.min(zf, -S.doors[0] - 0.12) : zf, zw, k / N); P[0].push([x, fl, z]); P[1].push([out(z), yb(-z), z]); }
+    if (zw < zr) parts.push(...flat([[xw, fl, zw], [xw, yw, zw], [xw, yw, zr], [xw, fl, zr]], T.room, [-1, 0, 0]), ...flat([[xw, fl, zw], [x, fl, zw], [x, yw, zw], [xw, yw, zw]], T.room, [0, 0, -1]), ...flat([[xw, yw, zw], [x, yw, zw], [x, yw, zr], [xw, yw, zr]], T.carpet, [0, 1, 0]),
+      ...grid([[zw, zr].map((z) => [x, yw, z]), [zw, zr].map((z) => [out(z), yb(-z), z])], T.room, () => [-1, 0, 0]));
     { const wall = grid(P, T.room, () => [-1, 0, 0]); if (door) { const o = door.low.map(([u, y]) => [u, y < S.gc + 0.2 ? fl - 0.05 : y > belt(u) - 0.05 ? y + 0.1 : y]); parts.push(...cut(wall, VIEW.side, o, null, { into: door.card })); } else parts.push(...wall); }
     const bulk = S.van ? S.doors[1] - 0.12 : null, zb = bulk !== null ? -bulk : zr, yr = (u) => roofC(u) - 0.045 - (S.van ? 0.04 : 0);
     { const a = g.ws[1] - (S.van ? 0.2 : 0.12), b = bulk ?? g.rg[1] + 0.12, w = g.w[1] - (S.van ? 0.12 : 0.07), P = [0, 0.5, 1].map((t) => { const u = lerp(a, b, t), y = yr(u); return [[0, y + 0.015, -u], [w, y - 0.015, -u]]; }); if (!S.van) { P[0][1][0] = g.w[1] - 0.01; } if (!S.van) { const u = g.ws[1] - 0.02, y = roofC(g.ws[1]) - ghp.rr * 0.8; P.unshift([[0, y + 0.01, -u], [g.w[1] + 0.01, y - 0.02, -u + 0.06]]); /* (the frame over the screen itself is left out: from in there it would hang before the eyes) */ } parts.push(...grid(P, T.ceil, () => [0, -1, 0])); }
-    parts.push(...flat([[0, fl, zb], [x, fl, zb], [x, fl, zf], [0, fl, zf]], T.carpet, [0, 1, 0]));
-    parts.push(...flat(bulk !== null ? [[0, fl, zb], [0, yr(bulk), zb], [g.w[1] - 0.12, yr(bulk), zb], [x, yb(bulk), zb], [x, fl, zb]] : [[0, fl, zb], [0, yb(-zr), zb], [x, yb(-zr), zb], [x, fl, zb]], T.room, [0, 0, -1]));
+    { const w = zw < zb ? xw : x; parts.push(...flat([[0, fl, zb], [w, fl, zb], [w, fl, zf], [0, fl, zf]], T.carpet, [0, 1, 0])); } if (zw < zb) parts.push(...flat([[xw, fl, zw], [x, fl, zw], [x, fl, zf], [xw, fl, zf]], T.carpet, [0, 1, 0]));
+    parts.push(...flat(bulk !== null ? [[0, fl, zb], [0, yr(bulk), zb], [g.w[1] - 0.12, yr(bulk), zb], [x, yb(bulk), zb], [x, fl, zb]] : [[0, fl, zb], [0, yb(-zr), zb], [x, yb(-zr), zb], ...(zw < zb ? [[x, yw, zb], [xw, yw, zb], [xw, fl, zb]] : [[x, fl, zb]])], T.room, [0, 0, -1]));
     if (S.trunk) parts.push(...flat([[0, yb(g.rg[0]) - 0.05, zr], [x, yb(g.rg[0]) - 0.05, zr], [x, yb(g.rg[0]) - 0.05, zr - 0.35], [0, yb(g.rg[0]) - 0.05, zr - 0.35]], T.dash, [0, 1, 0]));
     // dashboard: a rounded shelf from door to door
     const yd = belt(g.ws[0] - 0.6) - 0.02, D0 = [[zf - 0.35, yd - 0.05], [zf + 0.02, yd], [zf + 0.14, yd - 0.015], [zf + 0.2, yd - 0.08], [zf + 0.14, yd - 0.3], [zf + 0.05, fl]];

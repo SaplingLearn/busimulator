@@ -302,6 +302,7 @@ if (params.get('view')) document.getElementById('hint')?.remove(); // fixed came
 for (const lod of [0, 1]) { personGeometry(lod); await screen.breath(); } // (kept: the player's body is made of them)
 const player = ctx.player = createPlayer({ scene, camera, domElement: canvas, collision });
 createCheat({ player });
+player.cameraWay.bodies = ctx.obstacles;
 player.setBodies((x, z, r) => ctx.obstacles.blocked(x, z, r, KIND.player, player.position.y) >= 0); // (no parked bike is rolled out into a car)
 player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
 /** What the menu's "Progress" opens; returns what is open: { isOpen }. */
@@ -675,7 +676,7 @@ function tick(now) {
   ctx.transit?.update(ctx.clock.seconds, ctx);
   systems.ride?.update(dt); // needs the trains where they are; its riders are drawn with the people
   systems.traffic?.update(dt, ctx);
-  systems.tireMarks?.update(dt);
+  systems.tireMarks?.update(dt); systems.tireSmoke?.update(dt);
   systems.errands?.update(dt, ctx); // who goes along with the player, what he carries; drawn by the next line
   systems.encounters?.update(dt, ctx);
   systems.happenings?.update(dt, ctx); // before the people: its own are drawn with them

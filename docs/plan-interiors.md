@@ -43,7 +43,8 @@ How to build one step by step, with an example and the usual mistakes: docs/inte
   From inside, the building's own outer shell, its glass panes and its night panes must not show or hang in the air.
 - Collision: inside, the building's solid is replaced by the walls, furniture and rails of the player's own floor.
   Stairs are ramps between floors, lifts move between floors with E. Outside behaviour stays exactly as it is.
-- Camera: indoors a short boom that never leaves the room, or the character's own eyes in tight places.
+- Camera: indoors a short boom that never leaves the room, or the character's own eyes in tight places. It ends at walls, furniture, flights
+  and landings (`ray` in `src/interiors-world.js`) and at the leaves of open doors (`leafOn`), and the corners of its picture stay clear too.
 - Light: day light from the windows and lamps, worked out when the building is loaded, following the clock. At night the
   lamps carry it.
 

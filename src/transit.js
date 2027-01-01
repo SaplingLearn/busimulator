@@ -55,6 +55,7 @@ import { FACING, TRACK, trackMaterial, trackFenceMaterial } from './transit-surf
 import { ROAD_Y, KERB_WIDTH, RAIL_DROP, RAIL_PAVING_Y, RESERVATION, CROSSING_END } from './surface-levels.js';
 import { busStopSteps, drawBusStops } from './bus-stops.js';
 import { OPENINGS, stationGlass } from './kenmore-station.js';
+import { meltBeforeLens } from './lens-way.js';
 import { RAMP } from './questrom-walks.js';
 import { trainsAt, B_BRANCH_LINE } from './transit-schedule.js';
 import { KIND } from './obstacles.js';
@@ -2025,7 +2026,7 @@ export function* transitSteps(groundData) {
   maskMesh.matrixAutoUpdate = false;
 
   const signMesh = new THREE.Mesh(signGeo.geometry, new THREE.MeshLambertMaterial({ map: signGeo.texture, side: THREE.FrontSide }));
-  signMesh.name = 'transit-signs';
+  signMesh.name = 'transit-signs'; signMesh.material.onBeforeCompile = (sh) => meltBeforeLens(sh);
   // their shadows only near one of them: far off nobody sees them, and they cost a draw call
   signMesh.onBeforeShadow = (renderer, object, camera) => {
     const e = camera.matrixWorld.elements; let near = false;

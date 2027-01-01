@@ -10,6 +10,7 @@ import { inRing } from './interiors-data.js';
 export const STEP = 0.56;       // m: the highest thing one walks up onto without stairs
 const HEAD = 1.62;              // m above the feet: what is higher is walked under
 export const RADIUS = 0.27;     // m: a person indoors (outdoors 0.35: doors are narrower than streets)
+const SLAB = 0.25;              // m: so thick is a flight or a landing for the camera
 const DROP = 1.2;               // m: nobody walks off anything higher
 const LIP = 0.06;               // m: how far a threshold reaches into the rooms beside it
 const FRONT_FREE = 0.9;         // m of pavement in front of the last step that belong to an open front door
@@ -77,11 +78,11 @@ export function* worldSteps(b, kit) {
     }
   }
   // what is near a point: walls and solids by cells of 2 m, each also in the cells it is a body's width from
-  const cells = new Map(), CELL = 2, MARGIN = 0.4, NOTHING = { walls: [], solids: [], folk: [] };
+  const cells = new Map(), CELL = 2, MARGIN = 0.4, NOTHING = { walls: [], solids: [], folk: [], slabs: [] };
   const file = (what, o, x0, x1, z0, z1) => {
     for (let i = Math.floor((x0 - MARGIN) / CELL); i <= Math.floor((x1 + MARGIN) / CELL); i++) for (let j = Math.floor((z0 - MARGIN) / CELL); j <= Math.floor((z1 + MARGIN) / CELL); j++) {
       const k = i * 4096 + j;
-      if (!cells.has(k)) cells.set(k, { walls: [], solids: [], folk: [] });
+      if (!cells.has(k)) cells.set(k, { walls: [], solids: [], folk: [], slabs: [] });
       cells.get(k)[what].push(o);
     }
   };
@@ -100,6 +101,13 @@ export function* worldSteps(b, kit) {
     if (!w.dir) continue;
     const d = w.ring.map(([x, z]) => x * w.dir[0] + z * w.dir[1]);
     w.from = Math.min(...d); w.len = Math.max(...d) - w.from;
+  }
+  // flights, landings and platforms from all sides: the camera's way ends at them (ray() below)
+  for (const w of b.walks) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, a = 0;
+    w.ring.forEach(([x, z], i) => { const [px, pz] = w.ring.at(i - 1); a += px * z - x * pz; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); });
+    const k = w.dir && w.len ? (w.y1 - w.y0) / w.len : 0;
+    file('slabs', { ring: a < 0 ? [...w.ring].reverse() : w.ring, h: w.y0 - k * (w.from ?? 0), kx: k * (w.dir?.[0] ?? 0), kz: k * (w.dir?.[1] ?? 0) }, x0, x1, z0, z1);
   }
   const entries = b.ports.filter((o) => o.kind === 'entry').map((o) => ({ port: o, run: 0 }));
 
@@ -238,23 +246,31 @@ export function* worldSteps(b, kit) {
 
   const sees = (o) => passable(o) && (!o.link || o.link.twin) && (!o.door || o.door.open > 0.5 || o.door.clear);
 
+  /** Where a ray meets a solid from outside, or `stop` where it does not do so before. */
+  function meets(s, x, y, z, dx, dy, dz, stop) { // convex and upright: cut the ray to what is inside
+    let t0 = 0, t1 = stop;
+    const slab = s.h !== undefined, top = slab ? s.h + s.kx * x + s.kz * z : s.y1, low = slab ? top - SLAB : s.y0, v = slab ? dy - s.kx * dx - s.kz * dz : dy;
+    if (Math.abs(v) < 1e-9) { if (y < low || y > top) return stop; } else { const p = (low - y) / v, q = (top - y) / v; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); }
+    for (let i = 0, j = s.ring.length - 1; i < s.ring.length && t0 < t1; j = i++) {
+      const ax = s.ring[j][0], az = s.ring[j][1], ex = s.ring[i][0] - ax, ez = s.ring[i][1] - az, a = (x - ax) * ez - (z - az) * ex, k = dx * ez - dz * ex; // a + k t <= 0
+      if (Math.abs(k) < 1e-9) { if (a > 0) return stop; } else if (k > 0) t1 = Math.min(t1, -a / k); else t0 = Math.max(t0, -a / k);
+    }
+    return t0 > 0 && t0 < t1 ? t0 : stop;
+  }
+
   /**
    * How far a ray from inside goes before it meets a wall, floor, ceiling or a solid (d: a unit vector).
    * { t, out, port }: out is true when it left through an open front door, or into the next building, at t,
    * still short of `len`.
    */
   function ray(x, y, z, dx, dy, dz, len) {
-    let stop = len;
-    for (const s of solids) { // convex and upright: cut the ray to what is inside
-      if (Math.max(x, x + dx * len) < s.x0 || Math.min(x, x + dx * len) > s.x1 || Math.max(z, z + dz * len) < s.z0 || Math.min(z, z + dz * len) > s.z1) continue;
-      let t0 = -Infinity, t1 = Infinity;
-      const cut = (a, k) => { if (Math.abs(k) < 1e-9) { if (a > 0) t1 = -Infinity; } else if (k > 0) t1 = Math.min(t1, -a / k); else t0 = Math.max(t0, -a / k); }; // a + k t <= 0
-      cut(s.y0 - y, -dy); cut(y - s.y1, dy);
-      for (let i = 0, j = s.ring.length - 1; i < s.ring.length; j = i++) {
-        const [ax, az] = s.ring[j], ex = s.ring[i][0] - ax, ez = s.ring[i][1] - az;
-        cut((x - ax) * ez - (z - az) * ex, dx * ez - dz * ex);
-      }
-      if (t0 < t1 && t0 > 0) stop = Math.min(stop, t0);
+    let stop = len, last = null;
+    for (let i = 0, n = Math.ceil(len * Math.hypot(dx, dz) / (MARGIN * 2)); i <= n; i++) { // by the cells it goes through
+      const near = nearTo(x + dx * len * i / Math.max(1, n), z + dz * len * i / Math.max(1, n));
+      if (near === last) continue;
+      last = near;
+      for (const s of near.solids) stop = meets(s, x, y, z, dx, dy, dz, stop);
+      for (const s of near.slabs) stop = meets(s, x, y, z, dx, dy, dz, stop);
     }
     const from = placeAt(x, y, z);
     if (!from) return { t: 0, out: false };

@@ -44,6 +44,7 @@ const FOG_NIGHT = [400, 2300];
 
 const MOON_COLOR = 0x9fb6ff;
 const MOON_INTENSITY = 0.55;
+const DARK = 0.001;              // a key light weaker than that throws no shadow
 const KEY_SWITCH = -2 * DEG;     // the key light swaps from sun to moon at this sun elevation
 const MOON_SHADOW = 0.55;        // moon shadows are paler
 
@@ -204,11 +205,12 @@ export function createDayNight(ctx) {
     const map = renderer.shadowMap, e = camera.matrixWorld.elements;
     kept.now = false; mapDrawn = false;
     if (!shadowsOn) { map.autoUpdate = map.needsUpdate = false; key.shadow.intensity = 0; return; }
+    if (key.intensity <= DARK) { map.autoUpdate = map.needsUpdate = false; age = Infinity; return; } // neither sun nor moon: no map, and a new one as soon as one of them shines
     map.autoUpdate = every <= 1 || frozen;
     if (map.autoUpdate) { age = Infinity; return; }
     eye.set(e[12], e[13], e[14]); viewDir.set(-e[8], -e[9], -e[10]).normalize();
     if (++age < every && sh.map && dir.distanceToSquared(drawnDir) < REDRAW_LIGHT ** 2 && viewDir.distanceToSquared(drawnView) < REDRAW_TURN ** 2 && eye.distanceToSquared(drawnEye) < REDRAW_MOVE ** 2) return;
-    map.needsUpdate = true; // stays set until a frame does draw it (not while neither sun nor moon shines)
+    map.needsUpdate = true; // stays set until a frame does draw it
     age = 0; drawnDir.copy(dir); drawnEye.copy(eye); drawnView.copy(viewDir);
   }
   // What the last drawing of the map took. now: this frame kept the map; whoever counts whole frames adds the rest
@@ -371,7 +373,8 @@ export function createDayNight(ctx) {
       key.intensity = MOON_INTENSITY * THREE.MathUtils.smoothstep(-e, -KEY_SWITCH, 7 * DEG) * THREE.MathUtils.smoothstep(clock.moonDir.y, 0.0, 0.2);
       key.shadow.intensity = MOON_SHADOW;
     }
-    key.visible = key.intensity > 0.001;
+    // (the light is never switched off, it only shines with nothing: one light less is another shader for everything, and for the few seconds
+    // between sun and moon, each dusk and dawn, the game made thirty of them: 4 s without a picture on a good card, many more on a small chip)
     dir = dir.y > 0.02 ? dir : tmpDir(dir);
     placeShadow(dir, camera);
     planShadow(dir, camera);

@@ -21,7 +21,7 @@ import { GONE } from './life-core.js';
 import { footing } from './land.js';
 import { HIT } from './falls.js';
 import { cue } from './sound-cue.js';
-import { BACK, brakeAt, carPace, createMotor, steerMost, steerSpeed } from './car-pace.js';
+import { BACK, brakeAt, carPace, createMotor, steerMost, steerSpeed, DRIFT, createTail } from './car-pace.js';
 import { BODIES, LIGHT, VAR, WHEEL_TILT, wheelTurn } from './vehicles.js';
 import { modelOf } from './car-models.js';
 import { createFlight } from './flying-car.js';
@@ -63,7 +63,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   const ground = (x, z, from) => (player.groundAt ? player.groundAt(x, z, from) : 0);
   const homes = new Map(); // of the cars taken: where they were parked
   let P = null;            // the inside of src/player.js
-  const motor = createMotor(); let footT = 0; // the motor and its gears (src/sound.js plays the same one); s the brake has been pressed
+  const motor = createMotor(), tail = createTail(), HOW = { gas: 0, hard: false, hand: false, wet: 0, both: false, turning: 0 }; let footT = 0; // the motor and its gears (src/sound.js plays the same one); s the brake has been pressed
   let tall = 1.5, longer = 0; // m: how high what it runs into may begin; how much longer it is than a car
   let k = -1, base = 2.7, front = 1.4, rear = -1.3; // the axles, m before the middle
   let steer = 0, acc = 0, dipV = 0, leanV = 0, kick = 0, wish = 0, wantOut = false, heldT = 0, note = '', noteT = 0, zoomWas = 5, stage = DRIVES, shown = null, seated = null, frames = 0;
@@ -130,22 +130,23 @@ export function createDriving(ctx, { traffic, people = null }) {
     if (!level(mine.x, mine.z, mine.h, x, z, h, dir)) { out.nx = out.nz = 0; out.body = out.j = -1; why = 'ledge'; return false; }
     return true;
   }
+  let course = 0; // 1/m: how the way bends, for who stands in it
   function put(x, z, h) { mine.x = x; mine.z = z; mine.h = h; }
   /** One small step of T seconds, `ds` m along the wheels' way and what is left of a blow on top; false: something stopped it. */
   function advance(ds, T = 0) {
-    const s = Math.sin(mine.h), c = Math.cos(mine.h), dir = ds >= 0 ? 1 : -1, slips = slip !== 0 || spin !== 0, dh = (ds * Math.tan(steer)) / base, hb = mine.h + dh, h = hb + spin * T; // (to the left over 0, both)
-    const rx = mine.x - s * rear, rz = mine.z - c * rear, x = rx - s * ds + Math.sin(hb) * rear + c * slip * T, z = rz - c * ds + Math.cos(hb) * rear - s * slip * T, d0 = depth(mine.x, mine.z, mine.h), f0 = out.fixed;
-    if (allowed(x, z, h, dir, d0, f0)) { put(x, z, h); if (slips) turned(spin * T); return true; }
+    const way = mine.h - tail.angle, s = Math.sin(way), c = Math.cos(way), s0 = Math.sin(mine.h), c0 = Math.cos(mine.h), dir = ds >= 0 ? 1 : -1, slips = slip !== 0 || spin !== 0, dh = ds * tail.bend(steer, base), hb = mine.h + dh, h = hb + spin * T; // (to the left over 0, both; way: where it goes, which is not where it points while the tail is out)
+    const rx = mine.x - s0 * rear, rz = mine.z - c0 * rear, x = rx - s * ds + Math.sin(hb) * rear + c0 * slip * T, z = rz - c * ds + Math.cos(hb) * rear - s0 * slip * T, d0 = depth(mine.x, mine.z, mine.h), f0 = out.fixed;
+    if (allowed(x, z, h, dir, d0, f0)) { put(x, z, h); if (slips) turned(spin * T); else tail.went(dh, T, mine.v); return true; }
     stoppedBy = why; const nx = out.nx, nz = out.nz, body = out.body, j = out.j, kind = body < 0 ? -1 : O().kind[body], on = -(s * nx + c * nz) * dir; // under 0: against it
     if (kind >= 0 && kind < KIND.car) { slip = spin = 0; return false; } // (nobody is pushed aside)
     if (!nx && !nz) { // a ledge, the end of the world: straight on, or along it as along a wall, the nose a little to this side or to that
-      slip = spin = 0; const a = Math.min(0.02, Math.abs(ds) * 0.4); for (let q = 0; q < 3; q++) { const h1 = mine.h + (q ? (q > 1 ? a : -a) : 0), x1 = mine.x - Math.sin(h1) * ds, z1 = mine.z - Math.cos(h1) * ds; if (allowed(x1, z1, h1, dir, d0, f0)) { put(x1, z1, h1); return true; } } return false;
+      slip = spin = 0; const a = Math.min(0.02, Math.abs(ds) * 0.4); for (let q = 0; q < 3; q++) { const e = q ? (q > 1 ? a : -a) : 0, x1 = mine.x - Math.sin(way + e) * ds, z1 = mine.z - Math.cos(way + e) * ds; if (allowed(x1, z1, mine.h + e, dir, d0, f0)) { put(x1, z1, mine.h + e); tail.angle *= 0.6; return true; } } return false;
     }
     const blown = T ? struck(x, z, h, nx, nz, body, j) : 0; if (blown) { // a blow: what is left of this step it stands, as near as it gets
       for (let q = 0.5; q > 0.2; q /= 2) { const x1 = mine.x + (x - mine.x) * q, z1 = mine.z + (z - mine.z) * q, h1 = mine.h + (h - mine.h) * q; if (Math.abs(ds) > 0.02 && allowed(x1, z1, h1, dir, d0, f0)) { put(x1, z1, h1); return true; } }
       if (blown > IMPACT.quiet || on <= -0.55) return true;
     }
-    // it only leans on it: along it, aside, and the nose turns with it
+    tail.angle *= 0.6; // it only leans on it: along it, aside, and the nose turns with it
     if (on > -0.55) {
       const d = depth(x, z, h) + 0.004, turn = clamp((nx * c - nz * s) * dir * 0.02, -0.02, 0.02), hs = h - turn;
       const qx = x + nx * d, qz = z + nz * d;
@@ -162,11 +163,18 @@ export function createDriving(ctx, { traffic, people = null }) {
     const arm = base / 2, y = spin * arm, q = Math.sqrt(slip * slip + y * y), a = motor.kind.grip * T; if (q <= a * 0.5 || q < 0.02) { slip = spin = 0; return; }
     slip -= (slip / q) * Math.min(a, Math.abs(slip)); const b = a * ((arm * arm) / ((mine.hl * mine.hl + mine.hw * mine.hw) / 3)) * (Math.abs(y) / q); spin = Math.abs(y) <= b ? 0 : spin - (Math.sign(spin) * b) / arm;
   }
-  /** Him as a body, and back: speed along the wheels, across them, turning. The rear wheels only roll, so the middle goes sideways in a bend. */
-  function asBody() { const s = Math.sin(mine.h), c = Math.cos(mine.h), w = (mine.v * Math.tan(steer)) / base, r = slip + w * rear; LB.x[ME] = mine.x; LB.z[ME] = mine.z; LB.h[ME] = mine.h; LB.vx[ME] = -s * mine.v + c * r; LB.vz[ME] = -c * mine.v - s * r; LB.w[ME] = w + spin; }
+  /** Him as a body, and back: speed along him, across him (what is left of a blow, and his own while the tail is out), turning. The rear wheels only roll, so the middle goes sideways in a bend. */
+  function asBody() {
+    const s = Math.sin(mine.h), c = Math.cos(mine.h), a = tail.angle, v = mine.v * Math.cos(a), w = mine.v * tail.bend(steer, base), r = slip + mine.v * Math.sin(a) + w * rear;
+    LB.x[ME] = mine.x; LB.z[ME] = mine.z; LB.h[ME] = mine.h; LB.vx[ME] = -s * v + c * r; LB.vz[ME] = -c * v - s * r; LB.w[ME] = w + spin;
+  }
   function fromBody() {
-    const s = Math.sin(mine.h), c = Math.cos(mine.h), vx = LB.vx[ME], vz = LB.vz[ME], v = -vx * s - vz * c, w = (v * Math.tan(steer)) / base, d = v - mine.v, e = vx * c - vz * s - w * rear - slip; jolt = Math.max(jolt, Math.sqrt(d * d + e * e)); joltV += d; joltS += e;
-    mine.v = v; slip += e; spin = LB.w[ME] - w;
+    const s = Math.sin(mine.h), c = Math.cos(mine.h), vx = LB.vx[ME], vz = LB.vz[ME], v = -vx * s - vz * c, r = vx * c - vz * s, a = tail.angle, w0 = mine.v * tail.bend(steer, base), d = v - mine.v * Math.cos(a), e = r - w0 * rear - slip - mine.v * Math.sin(a);
+    jolt = Math.max(jolt, Math.sqrt(d * d + e * e)); joltV += d; joltS += e;
+    // It slides in one way at a time: with the tail out (src/car-pace.js) or from a blow. Both at once would push each other along.
+    if (a && v > 1 && !slip && !spin) { const q = r - w0 * rear, b = Math.atan2(q, v); if (Math.abs(b - a) < 0.15) { tail.angle = b; mine.v = Math.sqrt(v * v + q * q); return; } } // (a bin: the tail stays out)
+    if (a) { tail.calm(); const most = steerMost(motor.kind, v, base, DRIVE.lock); steer = clamp(steer, -most, most); } // (as far round as in a drift the wheels hold nothing now)
+    const w = (v * Math.tan(steer)) / base; slip = r - w * rear; mine.v = v; spin = LB.w[ME] - w;
   }
   let jolt = 0, joltV = 0, joltS = 0, met = 0; // m/s that the blows of this picture have changed its speed by, along and across; how fast they met
   /** It would stand in something at (x, z, h), the way out is (nx, nz): a blow, if they meet fast enough or the other one gives way. How fast they met, m/s; 0: none. */
@@ -182,7 +190,7 @@ export function createDriving(ctx, { traffic, people = null }) {
 
   /** The most the car may do now, m/s, so that it stands before whoever is in its way: people, cyclists, animals, tables. */
   function before(dir) {
-    const o = O(), s = Math.sin(mine.h), c = Math.cos(mine.h), bend = Math.tan(steer) / base, v = Math.max(1, Math.abs(mine.v)), far = 6 + (v * v) / (2 * DRIVE.stop) + v; let most = 99;
+    const o = O(), s = Math.sin(mine.h), c = Math.cos(mine.h), bend = tail.angle ? course : Math.tan(steer) / base, v = Math.max(1, Math.abs(mine.v)), far = 6 + (v * v) / (2 * DRIVE.stop) + v; let most = 99;
     for (let i = 0; i < o.count; i++) {
       const kind = o.kind[i]; if ((kind !== KIND.person && kind !== KIND.bike && kind !== KIND.other) || Math.abs(o.y[i] - mine.y) > STOREY) continue;
       if (bold && kind !== KIND.other && ctx.falls?.bowls(i)) continue; // (W is held: they go over)
@@ -205,30 +213,33 @@ export function createDriving(ctx, { traffic, people = null }) {
   function step(dt) {
     if (++frames % 300 === 0) tidy(); // (on foot: with the hint)
     if (stage) { through(dt); return; }
-    if (flight.fly(dt)) { slip = spin = 0; if (wantOut) { wantOut = false; flight.first(); } if (noteT > 0) noteT -= dt; steer = mine.steer; api.gas = flight.thrust; api.brake = 0; api.hand = false; airView(dt); rescueKey(dt); return; }
+    if (flight.fly(dt)) { slip = spin = 0; if (tail.slides || tail.burn) { tail.calm(); api.drift = api.burn = api.loose = 0; } if (wantOut) { wantOut = false; flight.first(); } if (noteT > 0) noteT -= dt; steer = mine.steer; api.gas = flight.thrust; api.brake = 0; api.hand = false; airView(dt); rescueKey(dt); return; }
     // (a thumb on the stick, src/touch.js: anywhere but down is gas, so that one can steer hard and still roll; down brakes and backs)
     const T0 = P.stick, by = T0?.on && Math.hypot(T0.x, T0.y) > 0.12, W = by ? (T0.two ? T0.y > 0 : T0.y > -0.4) : P.held('KeyW'), S = by ? (T0.two ? T0.y < 0 : T0.y <= -0.4) : P.held('KeyS'), hand = P.held('Space');
     const quick = by ? T0.run : P.held('ShiftLeft') || P.held('ShiftRight'), side = by ? -Math.sign(T0.x) * Math.min(1, Math.abs(T0.x) * 1.15) : (P.held('KeyA') ? 1 : 0) - (P.held('KeyD') ? 1 : 0), v0 = mine.v;
-    let v = v0; const K = motor.kind, go_ = W && !S && !hand && !wantOut && v0 > -0.05;
+    let v = v0; const K = motor.kind, go_ = W && !S && !hand && !wantOut && v0 > -0.05, both = W && S && !hand && !wantOut && v0 > -0.05 && tail.much > 0.3;
     if (noteT > 0) noteT -= dt; if (api.horn && !P.held('KeyE')) api.honk(false);
     if (W && !by && !P.held('KeyF')) wantOut = false;
     const slow = (a) => { v = Math.abs(v) <= a * dt ? 0 : v - Math.sign(v) * a * dt; };
     let braking = false;
     if (wantOut) { slow(brakeAt(K, footT)); braking = true; }
     else if (hand) { slow(DRIVE.hand); braking = v !== 0; }
+    else if (both) { if (v > DRIFT.from) { slow(brakeAt(K, footT)); braking = true; } else { slow(4); v = Math.max(v, DRIFT.creep); } } // gas and brake at once: the front holds it, the back wheels spin
     else if (go_) v = motor.step(dt, Math.max(0, v), true, quick, mine.slope);
     else if (W && !S) { slow(brakeAt(K, footT)); braking = true; }
     else if (S && !W) { if (v > 0.05) { slow(brakeAt(K, footT)); braking = true; } else v = Math.max(-BACK.top, v - BACK.push * dt); }
     else if (v > 0) v = motor.step(dt, v, false, false, Math.max(-0.02, mine.slope)); // (it does not roll away down a hill)
     else slow(1.1 + Math.abs(v) * 0.09);
-    footT = braking && !hand ? footT + dt : 0; if (!go_ && !(v0 > 0 && !W && !S && !wantOut && !hand)) motor.idle(dt, v, S && !W && v <= 0 ? 0.5 : 0);
+    const burns = both && v <= DRIFT.from; HOW.gas = go_ ? 1 : 0; HOW.hard = quick; HOW.hand = hand; HOW.wet = ctx.weather?.wet ?? 0; HOW.both = burns; HOW.turning = side; tail.grip(dt, v, HOW); v = tail.scrub(dt, v); const slides = tail.slides && !slip && !spin;
+    motor.spin = Math.max(tail.burn, go_ ? 0.8 * tail.loose * Math.min(1, Math.abs(tail.angle) * 4) : 0);
+    footT = braking && !hand ? footT + dt : 0; if (!go_ && !(v0 > 0 && !W && !S && !wantOut && !hand)) motor.idle(dt, v, burns ? 1 : S && !W && v <= 0 ? 0.5 : 0);
 
-    api.gas = (W && !S && v0 > -0.05) || (S && !W && v0 <= 0.05) ? 1 : 0; api.hard = quick; api.hand = hand && v0 !== 0; api.brake = braking && !hand ? 1 : 0;
+    api.gas = (W && !S && v0 > -0.05) || (S && !W && v0 <= 0.05) ? 1 : 0; api.hard = quick; api.hand = hand && v0 !== 0; api.brake = braking && !hand ? 1 : 0; api.burn = tail.burn; api.loose = tail.loose;
 
     // the front wheels
-    const most = steerMost(K, v, base, DRIVE.lock), want = side * most, rate = steerSpeed(most, side ? DRIVE.steerRate : DRIVE.steerBack, !!side) * dt * 0.5;
+    const most = steerMost(K, v, base, DRIVE.lock), want = slides ? tail.ask(side, most, DRIVE.lock) : side * most, rate = (slides ? 3.4 : steerSpeed(most, side ? DRIVE.steerRate : DRIVE.steerBack, !!side)) * dt * (slides ? 1 : 0.5);
     steer += clamp(want - steer, -rate, rate); steer = clamp(steer, -DRIVE.lock, DRIVE.lock);
-    if (Math.abs(steer) > most) steer += (Math.sign(steer) * most - steer) * damp(8, dt);
+    course = tail.angle ? tail.bend(steer, base) * 0.6 : 0; if (Math.abs(steer) > most && !slides) steer += (Math.sign(steer) * most - steer) * damp(8, dt);
 
     // nobody in the way
     bold = (by ? T0.y > 0.4 : W) && !S && !hand && v > BOWL.from; // (a thumb: only pushed clearly ahead; to the side it is gas too, and he may be steering round them)
@@ -238,14 +249,17 @@ export function createDriving(ctx, { traffic, people = null }) {
     if (v) { const e = toEdge(mine.x, mine.z, mine.h); if (e < 6 + (v * v) / 14) { const a = mine.h, d = toEdge(mine.x - Math.sin(a) * v * 0.1, mine.z - Math.cos(a) * v * 0.1, a); if (d < e) { const m = Math.max(0.2, Math.sqrt(2 * 7 * Math.max(0, e - 0.1))); if (Math.abs(v) > m) v = Math.sign(v) * m; if (e < 1) P.edge(); } } }
 
     mine.v = v; const hWas = mine.h; jolt = joltV = joltS = met = 0; loose.me(weight); asBody(); loose.begin(dt); if (loose.hit) fromBody(); stepped = true;
+    if (tail.burn > 0.5 && burns && side) { // round its front wheels
+      const dh = side * DRIFT.donut * tail.much * tail.burn * dt, h = mine.h + dh, x = mine.x - Math.sin(mine.h) * front + Math.sin(h) * front, z = mine.z - Math.cos(mine.h) * front + Math.cos(h) * front, d = depth(mine.x, mine.z, mine.h), f = out.fixed; if (allowed(x, z, h, 1, d, f)) put(x, z, h);
+    }
     const xWas = mine.x, zWas = mine.z; if (mine.v || slip || spin || loose.n) {
       const n = stepsFor(dt, Math.max(Math.abs(mine.v) + Math.abs(slip) + Math.abs(spin) * mine.hl, loose.speed)), T = dt / n; let goes = true, slid = 0, sx = 0, sz = 0; // the fastest it slid at, and which way
       for (let i = 0; i < n; i++) {
         late = (i + 1) * T; if (slip || spin) grips(T);
         if (goes && (mine.v || slip || spin)) {
-          const a = Math.abs(mine.v), q = Math.sqrt(a * a + slip * slip); if (q >= BOWL.touch && (Math.abs(slip) > 0.5 || a < BOWL.touch) && q > slid) { const s = Math.sin(mine.h), c = Math.cos(mine.h); slid = q; sx = -s * mine.v + c * slip; sz = -c * mine.v - s * slip; }
-          if (!advance(mine.v * T, T)) { if (a > 0.7) met = Math.max(met, a); kick += clamp(mine.v * 0.05, -0.3, 0.3); mine.v = 0; goes = false; } // somebody, or a ledge: a bump, and it stands
-          else if (Math.abs(climb) > 0.06) { const m = Math.max(climb > 0 ? DRIVE.kerb : DRIVE.kerb * 2, a * (climb > 0 ? 0.4 : 0.75)); if (Math.abs(mine.v) > m) { cue('kerb'); kick += climb > 0 ? -0.25 : 0.18; mine.v = Math.sign(mine.v) * m; slip *= 0.5; goes = false; } }
+          const a = Math.abs(mine.v), l = mine.v * Math.cos(tail.angle), r = slip + mine.v * Math.sin(tail.angle), q = Math.sqrt(l * l + r * r); if (q >= BOWL.touch && (Math.abs(r) > 0.5 || a < BOWL.touch) && q > slid) { const s = Math.sin(mine.h), c = Math.cos(mine.h); slid = q; sx = -s * l + c * r; sz = -c * l - s * r; } // (along it and across)
+          if (!advance(mine.v * T, T)) { if (a > 0.7) met = Math.max(met, a); kick += clamp(mine.v * 0.05, -0.3, 0.3); mine.v = 0; tail.calm(); goes = false; } // somebody, or a ledge: a bump, and it stands
+          else if (Math.abs(climb) > 0.06) { const m = Math.max(climb > 0 ? DRIVE.kerb : DRIVE.kerb * 2, a * (climb > 0 ? 0.7 : 0.9)); if (Math.abs(mine.v) > m) { cue('kerb'); kick += climb > 0 ? -0.25 : 0.18; mine.v = Math.sign(mine.v) * m; slip *= 0.5; goes = false; } }
         }
         if (loose.n) { asBody(); loose.hit = false; loose.sub(T); if (loose.hit) fromBody(); }
       }
@@ -257,28 +271,29 @@ export function createDriving(ctx, { traffic, people = null }) {
     shoved(dt);
 
     // how it holds itself
-    acc += (clamp((mine.v - v0) / dt, -14, 14) - acc) * damp(9, dt); const turn = wrap(mine.h - hWas) / dt; api.turn = turn;
-    const T = Math.min(dt, 0.05), w = 8.5, dip = clamp(-acc, -9, 9) * 0.0062, lean = clamp(-turn * mine.v, -7, 7) * 0.0085;
+    acc += (clamp((mine.v - v0) / dt, -14, 14) - acc) * damp(9, dt); const turn = wrap(mine.h - hWas) / dt; api.turn = burns ? 0 : turn; api.drift = tail.angle;
+    const T = Math.min(dt, 0.05), w = 8.5, dip = clamp(-acc, -9, 9) * 0.0062, lean = clamp(-turn * mine.v, -7, 7) * 0.0085 * (burns ? 0 : 1);
     dipV += ((dip - mine.dip) * w * w - 2 * 0.34 * w * dipV) * T + kick; kick = 0; mine.dip = clamp(mine.dip + dipV * T, -0.09, 0.09);
     leanV += ((lean - mine.lean) * w * w - 2 * 0.34 * w * leanV) * T; mine.lean = clamp(mine.lean + leanV * T, -0.09, 0.09);
     mine.roll = (mine.roll + (mine.v * dt) / BODIES[park.body[k]].wheels[0].r) % (Math.PI * 2); mine.steer = steer;
-    mine.lights = (braking || (!mine.v && !W && !S) ? LIGHT.brake : 0) | (mine.v < -0.05 || (S && !W && mine.v <= 0) ? LIGHT.reverse : 0);
+    mine.lights = (braking || both || (!mine.v && !W && !S) ? LIGHT.brake : 0) | (mine.v < -0.05 || (S && !W && mine.v <= 0) ? LIGHT.reverse : 0);
     stand(damp(16, dt));
 
     api.revs = clamp((motor.revs - 20) / 125, 0.04, 1); api.gear = v < -0.05 || (S && !W && v <= 0) ? 0 : motor.gear + 1;
 
     // the player sits in it, the view swings round behind it
-    P.pos.set(mine.x, mine.y, mine.z); P.vel.set(-Math.sin(mine.h) * mine.v + Math.cos(mine.h) * slip, -Math.cos(mine.h) * mine.v - Math.sin(mine.h) * slip); P.yaw = mine.h;
+    P.pos.set(mine.x, mine.y, mine.z); const to = mine.h - tail.angle; P.vel.set(-Math.sin(to) * mine.v + Math.cos(mine.h) * slip, -Math.cos(to) * mine.v - Math.sin(mine.h) * slip); P.yaw = mine.h; const faces = mine.h - 0.55 * tail.angle; // (the view follows the way more than the nose)
     if (P.eyes) P.eyesFront(dt, wrap(mine.h - hWas), EYES_DOWN);
-    else if (mine.v > 1.5 && P.lookIdle > DRIVE.wait) P.lookYaw += wrap(mine.h - P.lookYaw) * damp(DRIVE.follow * Math.min(2.2, 0.6 + mine.v * 0.16), dt);
-    else if (P.lookIdle > DRIVE.wait) P.lookYaw += wrap(mine.h - hWas) * 0.8;
+    else if (mine.v > 1.5 && P.lookIdle > DRIVE.wait) { // (as if it followed without a break: see the camera's focus in src/player.js)
+      const r = DRIVE.follow * Math.min(2.2, 0.6 + mine.v * 0.16), k = damp(r, dt); P.swing(wrap(faces - P.lookYaw) * k + wrap(mine.h - hWas) * (1 - k / (r * dt) - k));
+    } else if (P.lookIdle > DRIVE.wait) P.swing(wrap(mine.h - hWas) * 0.8);
 
     rescueKey(dt);
   }
   /** In the air the view turns with the car, and comes round behind it when the player lets it. Up and down stays as he looks: he steers with it. */
   function airView(dt) {
     const turned = flight.turn * dt; api.turn = flight.turn; P.yaw = mine.h;
-    if (P.eyes) P.eyesFront(dt, turned, P.lookPitch); else { P.lookYaw += turned; if (Math.abs(mine.v) > 1.5 && P.lookIdle > DRIVE.wait) P.lookYaw += wrap(mine.h - P.lookYaw) * damp(1.6, dt); }
+    if (P.eyes) P.eyesFront(dt, turned, P.lookPitch); else { P.swing(turned); if (Math.abs(mine.v) > 1.5 && P.lookIdle > DRIVE.wait) P.swing(wrap(mine.h - P.lookYaw) * damp(1.6, dt)); }
   }
   function rescueKey(dt) {
     // F: brake, then get out; held: back onto the street
@@ -355,7 +370,7 @@ export function createDriving(ctx, { traffic, people = null }) {
     if (!homes.has(i)) homes.set(i, { x: park.x[i], z: park.z[i], h: park.h[i], y: ground(park.x[i], park.z[i], P.pos.y), slope: park.py[i], steer: park.steer[i] });
     stage = PLANS; flight.ready(); mine.air = mine.fold = mine.pitch = mine.bank = 0; mine.wings = false; ticks = 0; hurried = false; waited = 0; mine.runs = false; mine.openL = mine.openR = 0; mine.lights = 0; api.opened = api.shut = 0;
     tall = Math.max(1.5, B.hei - 0.45); longer = Math.max(0, B.len - 5.2);
-    mine.k = i; put(park.x[i], park.z[i], park.h[i]); mine.v = 0; mine.hl = park.hl[i]; mine.hw = park.hw[i]; mine.y = ground(mine.x, mine.z, P.pos.y); mine.dip = mine.lean = 0; mine.slope = park.py[i]; mine.roll = 0; mine.driver = false;
+    mine.k = i; put(park.x[i], park.z[i], park.h[i]); mine.v = 0; mine.hl = park.hl[i]; mine.hw = park.hw[i]; mine.y = ground(mine.x, mine.z, P.pos.y); mine.dip = mine.lean = 0; tail.on(motor.kind); api.drift = api.burn = api.loose = 0; mine.slope = park.py[i]; mine.roll = 0; mine.driver = false;
     api.gas = api.brake = 0; api.hand = api.hard = false; steer = park.steer[i]; acc = dipV = leanV = kick = noteT = 0; heldT = 99; wantOut = false; mine.on = true; D.take(i);
     stand(1); P.vel.set(0, 0); zoomWas = P.zoom; api.turn = 0;
   }
@@ -417,7 +432,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   function inside() { P.pos.set(mine.x, mine.y, mine.z); P.vel.set(0, 0); P.yaw = mine.h; }
   function begin() {
     const h = player.character ? player.character.height / REFERENCE_HEIGHT : 1, dx = P.pos.x - mine.x, dz = P.pos.z - mine.z, s = Math.sin(mine.h), c = Math.cos(mine.h); // where he stands, as the seat sees it
-    if (player.character) { player.character.setPose('drive', (cabOf().x - (dx * c - dz * s)) / h, -(dx * s + dz * c) / h, wrap(mine.h - P.yaw)); seated = player.character; }
+    if (player.character) { player.character.setPose('drive', (cabOf().x - (dx * c - dz * s)) / h, -(dx * s + dz * c) / h, wrap(mine.h - P.yaw), (mine.y - P.pos.y) / h); seated = player.character; }
     stage = ENTERS; enter.u = 0; P.zoom = Math.max(P.zoom, boom()); inside();
   }
   function through(dt) {
@@ -477,7 +492,7 @@ export function createDriving(ctx, { traffic, people = null }) {
   function leave() {
     if (!mine.on) return; api.honk(false); stage = DRIVES; enter.u = 1; ajar = false; mine.runs = false; mine.openL = mine.openR = 0;
     const aloft = flight.on; if (aloft) { flight.stop(); mine.y = ground(mine.x, mine.z, 0); } flight.left(k);
-    mine.on = false; mine.v = slip = spin = 0; loose.me(null); D.leave(k, mine.x, mine.z, mine.h, mine.y, mine.slope, steer);
+    mine.on = false; mine.v = slip = spin = 0; loose.me(null); tail.calm(); api.drift = api.burn = api.loose = 0; D.leave(k, mine.x, mine.z, mine.h, mine.y, mine.slope, steer);
     P.vel.set(0, 0); P.zoom = zoomWas; if (shown) { shown.position.set(0, 0, 0); shown.matrixAutoUpdate = true; shown = null; } seated?.setPose('auto'); seated = null; wantOut = false; k = -1;
     if (aloft || (places?.railSlack && onRails())) back(mine.k);
   }
@@ -519,7 +534,7 @@ export function createDriving(ctx, { traffic, people = null }) {
         if (ok) { best = d; bx = at.x; bz = at.z; bh = at.heading; by = y; }
       }
     }
-    mine.wings = flight.on; if (best < 1e9) { flight.stop(); put(bx, bz, bh); mine.y = by; mine.v = slip = spin = 0; steer = 0; stand(1); P.pos.set(bx, mine.y, bz); P.lookYaw += wrap(bh - h0); }
+    mine.wings = flight.on; if (best < 1e9) { flight.stop(); put(bx, bz, bh); mine.y = by; mine.v = slip = spin = 0; tail.calm(); steer = 0; stand(1); P.pos.set(bx, mine.y, bz); P.lookYaw += wrap(bh - h0); }
   }
   /** Now and then: a car left where others drive goes home when nobody looks. */
   function tidy() {

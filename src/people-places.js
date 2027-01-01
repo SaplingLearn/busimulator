@@ -489,7 +489,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     }
     if (x > 70 && x < 100 && z > -62 && z < -48) { const y = stepY(x, z); if (y > 0) return y; }
     let low = surface ? surface.surfaceY(x, z) : 0;
-    if (stepAt) low = Math.max(low, stepAt(x, z)); // the stoops of the houses
+    if (stepAt) { const h = stepAt(x, z); if (h > 0) low = Math.max(low, h); } // the stoops of the houses (0 beside them, which is no height: the road lies lower)
     return decks ? decks.groundY(x, z, from, low) : low;
   }
 

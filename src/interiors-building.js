@@ -19,6 +19,7 @@ export const FINE = { far: 12, tiny: 0.004, rooms: 14, glass: true, fronts: true
 /** The same through a pane, from the street (src/glass-inside.js). */
 export const PANES = { far: 4, tiny: 0.012, rooms: 2, glass: true, fronts: false, frames: false }; // (the outdoors has a leaf and a frame of its own there)
 const DOOR_TURN = 88 * Math.PI / 180;
+const LEAF_NEAR = 4.5, LEAF_ROOM = 0.05; // m: farther away no leaf is in the camera's way; handles and the lens' own size
 const FULL = [-1, -1, 1, 1];
 export const DIM = 0.45;          // a window that lets less light by (coloured, painted over) shows nothing of the outdoors
 
@@ -111,7 +112,7 @@ export class Inside {
     for (const d of b.doors) for (const l of d.leaves) {
       if (!kit.parts.has(l.part)) continue;
       const o = d.port, k = this.leaves.length;
-      const it = { u: T[made.leafParts[k]], id: n + 1 + k, room: o.a, x: (o.pa[0][0] + o.pb[1][0]) / 2, y: (o.y0 + o.y1) / 2, z: (o.pa[0][1] + o.pb[1][1]) / 2, door: d, leaf: l, at: -1 };
+      const it = { u: T[made.leafParts[k]], id: n + 1 + k, room: o.a, x: (o.pa[0][0] + o.pb[1][0]) / 2, y: (o.y0 + o.y1) / 2, z: (o.pa[0][1] + o.pb[1][1]) / 2, door: d, leaf: l, box: kit.parts.get(l.part).box, at: -1 };
       this.leaves.push(it); this._leaf(it);
     }
     b.moves.forEach((m, i) => this._matrix(moved + i, m[0], m[1], m[2], 1, 0));
@@ -190,6 +191,21 @@ export class Inside {
     const e = d.open * d.open * (3 - 2 * d.open);
     const a = l.turn + (d.slides ? 0 : d.away * l.sign * DOOR_TURN * e);
     this._matrix(it.id, l.x + l.dx * e, l.y, l.z + l.dz * e, Math.cos(a), Math.sin(a));
+  }
+
+  /** Where a line of the camera (src/interiors.js) meets a leaf that stands open, or `stop`. So thick is it all round: LEAF_ROOM. A shut one is the wall's, which the world knows. */
+  leafOn(x, y, z, dx, dy, dz, stop) {
+    for (const { leaf: l, door: d, box } of this.leaves) {
+      const ax = x - l.x, az = z - l.z; if (!(d.open > 0) || d.slides || ax > LEAF_NEAR || ax < -LEAF_NEAR || az > LEAF_NEAR || az < -LEAF_NEAR) continue;
+      const a = l.turn + d.away * l.sign * DOOR_TURN * d.open * d.open * (3 - 2 * d.open), c = Math.cos(a), n = Math.sin(a), ox = ax * c - az * n, oy = y - l.y, oz = ax * n + az * c, vx = dx * c - dz * n, vz = dx * n + dz * c;
+      let t0 = 0, t1 = stop;
+      for (let k = 0; k < 3; k++) {
+        const o = k === 0 ? ox : k === 1 ? oy : oz, v = k === 0 ? vx : k === 1 ? dy : vz, p = box[k * 2] - LEAF_ROOM - o, q = box[k * 2 + 1] + LEAF_ROOM - o;
+        if (Math.abs(v) < 1e-9) { if (p > 0 || q < 0) t1 = -1; } else { t0 = Math.max(t0, Math.min(p / v, q / v)); t1 = Math.min(t1, Math.max(p / v, q / v)); }
+      }
+      if (t0 > 0 && t0 < t1) stop = t0;
+    }
+    return stop;
   }
 
   /** Swing the doors towards what is wanted. True when one of them moved. */
