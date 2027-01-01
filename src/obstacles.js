@@ -29,7 +29,7 @@ export const KIND = { player: 0, person: 1, bike: 2, car: 3, bus: 4, train: 5, o
 const CAPACITY = 2048;
 /** Metres: two things whose heights differ by more pass over and under each other. */
 export const STOREY = 2.5;
-const SWEEP = 0.25, TOPS = [-9, -9, -9, 1.5, 3, 3.4, 1.2]; // m: a step of sweep(); by kind, over that one flies (people: always)
+const SWEEP = 0.25, WEDGED = 0.02, TOPS = [-9, -9, -9, 1.5, 3, 3.4, 1.2]; // m: a step of sweep(); so deep between two of them: no farther; by kind, over that one flies (people: always)
 
 function makeBuffer() {
   return {
@@ -88,7 +88,8 @@ export function createObstacles() {
      *  flies: only what is as high as he is, and people not (src/falls.js). */
     sweep(x0, z0, x, z, r, out, ignoreKind = -1, y = NaN, flies = false) {
       const D = Math.sqrt((x - x0) ** 2 + (z - z0) ** 2), n = D < SWEEP || D > 12 ? 1 : Math.ceil(D / SWEEP), dx = (x - x0) / n, dz = (z - z0) / n; let hit = -1; if (n === 1) { x0 = x - dx; z0 = z - dz; } air = flies;
-      out.x = x0; out.z = z0; for (let q = 0; q < n; q++) { o.pushOut(out.x + dx, out.z + dz, r, out, ignoreKind, y); if (out.hit >= 0) hit = out.hit; } air = false; out.hit = hit; return out;
+      out.x = x0; out.z = z0; for (let q = 0; q < n; q++) { const px = out.x, pz = out.z; o.pushOut(px + dx, pz + dz, r, out, ignoreKind, y); if (out.hit < 0) continue; hit = out.hit;
+        if (D <= 12) { const e = inside(out.x, out.z, r, ignoreKind, y); if (e > WEDGED && e >= inside(px, pz, r, ignoreKind, y)) { out.x = px; out.z = pz; break; } } } air = false; out.hit = hit; return out;
     },
     pushOut(x, z, r, out, ignoreKind = -1, y = NaN) {
       out.x = x; out.z = z; out.hit = -1;
@@ -109,6 +110,10 @@ export function createObstacles() {
   };
 
   const tmp = { nx: 0, nz: 0 };
+  /** How deep a circle there is in the worst of them, m: two cars that stand in a V push him to and fro, and he would work his way in between. */
+  function inside(x, z, r, ignoreKind, y) {
+    let worst = 0; for (let i = 0; i < read.count; i++) { if (read.kind[i] === ignoreKind || Math.abs(read.y[i] - y) > STOREY || (air && y - read.y[i] > TOPS[read.kind[i]])) continue; const d = depth(i, x, z, r); if (d > worst) worst = d; } return worst;
+  }
   /** Before the nose of a train or the wheel of a bike, or behind: out to the side as well, or he would be carried along before it for as long as it runs. */
   function aside(i, x, z) {
     const h = read.heading[i], c = Math.cos(h), s = Math.sin(h);

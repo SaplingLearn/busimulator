@@ -64,7 +64,9 @@ built and for bodies each by itself, so there is always a way back. What refuses
   30 cm. None ends in a wall, a car, a tree, the river or on the rails (`may`, `all`). Who only leans on one shoves it aside slowly (`LOOSE.slow`). Unseen and 160 m away
   they are back in their bay. The worker hears of it by the same `moved` message as for a car left behind.
 - *The traffic.* Who is hit, or runs into him, slides, stands with its hazard lights on for 3 s, then drives on from there back into its lane. Turned round too far for that it
-  first backs and turns (`turnRound`); walled in, it waits, and is taken away only when nobody looks. In the simulation: `struck`, `STRUCK`, `laneFit` in `src/traffic-sim.js`.
+  first backs and turns (`turnRound`); walled in, it waits. Nobody blocks a lane for good: from 15 s on it is taken away as soon as it is 12 m off and out of sight; from
+  32 s on, if he stays and looks, it goes straight back into its lane at a walking pace (`glide`), past him if he stands in the way of that, in the end past any post or
+  bumper, never through him or anybody on foot. In the simulation: `struck`, `STRUCK`, `laneFit` in `src/traffic-sim.js`.
   Buses and trams that drive are not moved by anybody.
 - *Light things* (`src/light-things.js`, `src/tumble.js`): litter bins, the carts, sacks and cardboard of the alleys, the black boxes at the kerb, electric scooters fly, roll and
   lie, eight at once at most, and stand in their place again when nobody looks. The batch and the close tier fold up who is gone (`GONE_GLSL`); what lies about is one mesh, one

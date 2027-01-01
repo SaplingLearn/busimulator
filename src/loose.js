@@ -14,7 +14,8 @@
 //   A parked car      slides on locked wheels, stands, and is a parked car again, where it is. Driven home far away and out of sight (tidy() in
 //                     src/driving.js).
 //   One of the traffic  stands with its hazard lights on for a few seconds and drives on from there, back into its lane (struck() in
-//                     src/traffic-sim.js). Turned round too far for that, it first backs and turns (turnRound); walled in, it waits until nobody looks.
+//                     src/traffic-sim.js). Turned round too far for that, it first backs and turns (turnRound); walled in, it waits. It is out of the
+//                     way after a minute at most, whether he stays and looks or not (LOOSE.hide, LOOSE.glide).
 import { DRIVEN, KIND, STOREY } from './obstacles.js';
 import { footing } from './land.js';
 import { cue } from './sound-cue.js';
@@ -32,7 +33,10 @@ export const LOOSE = {
   rails: 0.9,               // times half its width: no nearer to the rails
   ledge: 0.26, kerb: 0.06,  // m: what no wheel goes up or down; what costs it speed
   slow: 1.2, along: 1.9, across: 3.6, // m/s: whoever leans on a parked car slower than that shoves it aside, as held as this, m/s^2 (else IMPACT.locked: he would stand before it with the engine roaring)
-  turn: 1.7, lock: 0.6, patience: 30, // turning back into the lane: m/s, rad, s
+  turn: 1.7, lock: 0.6, patience: 20, // turning back into the lane: m/s, rad, s
+  hide: 15, near: 12,       // s since he hit it, and m from him: if it still stands there then and he looks elsewhere, it is taken away
+  glide: 32, give: 0.15,    // s since he hit it: if it still stands there then, it goes straight back into its lane, past posts and bumpers if it must: so many m deeper with each s. Only he and people stop it
+  walk: 1.5, swing: 0.5,    // ... that fast: m/s, rad/s
 };
 const ME = 0, CAR = 1, RIDE = 2, SLIDES = 0, ASKS = 1, TURNS = 2, WAITS = 3;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
@@ -41,7 +45,7 @@ export const weightOf = (body) => WEIGHT[carPace(BODIES[body].name).name];
 
 export function createLoose(ctx, { D, mine, col, ground, places = null, homes }) {
   const B = createBodies(LOOSE.most + 1), { park } = D, O = () => ctx.obstacles, N = B.most, f = () => new Float64Array(N);
-  const what = new Uint8Array(N), ref = new Int32Array(N), who = new Int32Array(N), y = f(), slope = f(), phase = new Uint8Array(N), t = f(), told = f(), since = f(), dir = new Int8Array(N), went = f(), turns = new Uint8Array(N), moved = new Uint8Array(N), fast = f();
+  const what = new Uint8Array(N), ref = new Int32Array(N), who = new Int32Array(N), y = f(), slope = f(), phase = new Uint8Array(N), t = f(), told = f(), since = f(), dir = new Int8Array(N), went = f(), turns = new Uint8Array(N), moved = new Uint8Array(N), fast = f(), age = f();
   const liveP = new Uint8Array(park.x.length), liveT = new Uint8Array(1024); // place in the list, and one, of parked car k and of the vehicle in slot i
   const knocked = new Uint8Array(park.x.length); // ... was pushed at some time and is not home yet
   B.on[ME] = 1; B.n = 1; const near = new Int32Array(1024), seen = new Uint8Array(4096); let n = 0, nn = 0, active = false; // n: loose ones
@@ -63,7 +67,7 @@ export function createLoose(ctx, { D, mine, col, ground, places = null, homes })
     const v = S.speed[s], h = S.heading[s]; B.vx[i] = -Math.sin(h) * v; B.vz[i] = -Math.cos(h) * v; B.w[i] = 0; // (how it turned just now does not matter to it any more)
     liveT[s] = i + 1; what[i] = RIDE; ref[i] = s; who[i] = S.serial[s]; y[i] = ob.y[o]; fresh(i); D.struck(s, who[i], B.x[i], B.z[i], h, STRUCK.stands); return i;
   }
-  function fresh(i) { n++; phase[i] = SLIDES; t[i] = told[i] = since[i] = went[i] = 0; dir[i] = 1; turns[i] = 0; moved[i] = 1; fast[i] = 0; round(i); }
+  function fresh(i) { n++; phase[i] = SLIDES; t[i] = told[i] = since[i] = went[i] = age[i] = 0; dir[i] = 1; turns[i] = 0; moved[i] = 1; fast[i] = 0; round(i); }
   /** What stands or drives round it goes into `near`. */
   function round(i) {
     const o = O(), r0 = reachOf(i) + 2.5 + (Math.abs(B.vx[i]) + Math.abs(B.vz[i])) * 0.1; for (let k = 0; k < o.count; k++) {
@@ -183,28 +187,47 @@ export function createLoose(ctx, { D, mine, col, ground, places = null, homes })
   function lanesOf(i) { const S = D.sim, s = ref[i], o = s * S.P; ids[0] = S.lane[s]; ids[1] = S.plen[s] > 1 ? S.path[o + 1] : -1; return ids[1] >= 0 ? 2 : 1; }
   const fits = (i) => laneFit(ctx.roadnet, ids, 0, lanesOf(i), B.x[i], B.z[i], B.h[i], B.hl[i] * 2, fit);
   function recover(i, dt, still) {
-    if (!still) { t[i] = 0; return; } t[i] += dt; if (phase[i] === SLIDES && t[i] < LOOSE.hazard) return;
-    if (phase[i] === SLIDES || phase[i] === TURNS) {
-      if (fits(i)) { phase[i] = ASKS; t[i] = 0; went[i] = 0; D.struck(ref[i], who[i], B.x[i], B.z[i], B.h[i], STRUCK.goes); return; }
-      if (phase[i] === SLIDES) { phase[i] = TURNS; t[i] = 0; dir[i] = 1; went[i] = 0; turns[i] = 0; }
-      if (t[i] > LOOSE.patience || turns[i] > 14) { phase[i] = WAITS; went[i] = 0; return; } turnRound(i, dt); return;
-    }
+    age[i] += dt; if (!still) { t[i] = 0; return; } t[i] += dt; if (phase[i] === SLIDES && t[i] < LOOSE.hazard) return;
     if (phase[i] === ASKS) { if (t[i] > 1.5) { phase[i] = TURNS; t[i] = 0; } return; } // (over() sees it drive off)
-    const far = (B.x[i] - ctx.player.position.x) ** 2 + (B.z[i] - ctx.player.position.z) ** 2; went[i] = 0; // walled in: until nobody looks
-    if (t[i] > 1 && far > 40 * 40 && (far > 300 * 300 || !(ctx.culling?.sphereVisible?.(B.x[i], y[i] + 1, B.z[i], 6) ?? true))) { D.struck(ref[i], who[i], B.x[i], B.z[i], B.h[i], STRUCK.leaves); drop(i); } else if (t[i] > 12) { phase[i] = TURNS; t[i] = 0; turns[i] = 0; }
+    if (fits(i)) { phase[i] = ASKS; t[i] = 0; went[i] = 0; D.struck(ref[i], who[i], B.x[i], B.z[i], B.h[i], STRUCK.goes); return; }
+    if (age[i] > LOOSE.hide && unseen(i)) { D.struck(ref[i], who[i], B.x[i], B.z[i], B.h[i], STRUCK.leaves); drop(i); return; }
+    if (age[i] > LOOSE.glide) { phase[i] = TURNS; glide(i, dt); return; }
+    if (phase[i] === SLIDES) { phase[i] = TURNS; t[i] = 0; dir[i] = 1; went[i] = 0; turns[i] = 0; }
+    if (phase[i] === TURNS && t[i] < LOOSE.patience && turns[i] < 15) turnRound(i, dt); else phase[i] = WAITS;
+  }
+  const unseen = (i) => { const p = ctx.player.position, far = (B.x[i] - p.x) ** 2 + (B.z[i] - p.z) ** 2; return far > LOOSE.near ** 2 && (far > 300 * 300 || !(ctx.culling?.sphereVisible?.(B.x[i], y[i] + 1, B.z[i], B.hl[i] + 1) ?? true)); };
+  /** Straight to its place in the lane, turning as it goes; where he or somebody else stands in the way of that, first along the lane, past him. */
+  function glide(i, dt) {
+    const T = Math.min(dt, 0.1), l = B.hl[i], a = fit.heading, s = Math.sin(a), c = Math.cos(a), h0 = B.h[i], far = Math.sqrt(fit.off ** 2 + fit.gap ** 2), m = Math.min(1, (LOOSE.walk * T) / Math.max(far, 1e-6)), h = h0 + clamp(wrap(a - h0), -LOOSE.swing * T, LOOSE.swing * T);
+    const X = B.x[i] - Math.sin(h0) * l - m * (fit.off * c - fit.gap * s), Z = B.z[i] - Math.cos(h0) * l + m * (fit.off * s + fit.gap * c); // (fit: of its front)
+    if (slides(i, X + Math.sin(h) * l, Z + Math.cos(h) * l, h, T)) return; const q = dir[i] * LOOSE.walk * T; if (!slides(i, B.x[i] - s * q, B.z[i] - c * q, h0, T)) dir[i] = -dir[i];
+  }
+  function slides(i, x, z, h, T) {
+    const x0 = B.x[i], z0 = B.z[i], h0 = B.h[i], l = B.hl[i], w = B.hw[i]; if (folkIn(i, x, z, h)) return false;
+    if (active) { const d = meet(x, z, h, l, w, mine.x, mine.z, mine.h, mine.hl, mine.hw, E); if (d > 0 && d > meet(x0, z0, h0, l, w, mine.x, mine.z, mine.h, mine.hl, mine.hw, E)) return false; }
+    const e = all(i, x, z, h, C); if (e > 0.02 + (age[i] - LOOSE.glide) * LOOSE.give && e > all(i, x0, z0, h0, Q) + 1e-6) return false;
+    fast[i] = (-(x - x0) * Math.sin(h) - (z - z0) * Math.cos(h)) / T; go(i, x, z, h); return true;
   }
   /** Forwards and back with the wheels turned, as one turns in a narrow street, until it stands in its lane well enough. */
   function turnRound(i, dt) {
     const want = clamp(fit.off * 0.4, -0.8, 0.8), err = wrap(fit.heading + want - B.h[i]), T = Math.min(dt, 0.1), base = B.hl[i] * 1.2, d = dir[i], steer = clamp(err * 2, -LOOSE.lock, LOOSE.lock) * d;
     went[i] += T; if (went[i] < 0) return; const v = LOOSE.turn * Math.min(1, went[i] / 0.5 + 0.1), ds = d * v * T, h = B.h[i] + (ds * Math.tan(steer)) / base, r = -B.hl[i] * 0.6;
     const x = B.x[i] - Math.sin(B.h[i]) * r - Math.sin(B.h[i]) * ds + Math.sin(h) * r, z = B.z[i] - Math.cos(B.h[i]) * r - Math.cos(B.h[i]) * ds + Math.cos(h) * r;
-    const no = folkBefore(i, d) || (() => { const e = all(i, x, z, h, C); return e > 0.02 && e >= all(i, B.x[i], B.z[i], B.h[i], Q) - 1e-6; })() || !may(i, x, z, h);
-    if (no || went[i] > 4.5) { if (no && folkBefore(i, d)) { went[i] = -0.5; return; } dir[i] = -d; went[i] = -0.4; turns[i]++; return; }
+    if (folkBefore(i, d)) { went[i] = -0.5; return; }
+    const e = all(i, x, z, h, C); if ((e > 0.02 && e >= all(i, B.x[i], B.z[i], B.h[i], Q) - 1e-6) || !may(i, x, z, h) || went[i] > 4.5) { dir[i] = -d; went[i] = -0.4; turns[i]++; return; }
     go(i, x, z, h); fast[i] = d * v;
   }
   /** Somebody on foot or on a bike right before its front, or behind it? */
   function folkBefore(i, d) {
     const o = O(), s = Math.sin(B.h[i]), c = Math.cos(B.h[i]); for (let k = 0; k < o.count; k++) { const kind = o.kind[k]; if (kind >= KIND.car && kind !== KIND.other) continue; const dx = o.x[k] - B.x[i], dz = o.z[k] - B.z[i]; if (dx * dx + dz * dz > 36 || Math.abs(o.y[k] - y[i]) > STOREY) continue; const a = (-dx * s - dz * c) * d; if (a > 0 && a < B.hl[i] + 1.2 && Math.abs(dx * c - dz * s) < B.hw[i] + 0.5) return true; }
+    return false;
+  }
+  /** ... or would it go nearer to somebody than a hand's breadth, at (x, z), turned by h? */
+  function folkIn(i, x, z, h) {
+    const o = O(); for (let k = 0; k < o.count; k++) {
+      if (o.kind[k] >= KIND.car && o.kind[k] !== KIND.other) continue; const dx = o.x[k] - x, dz = o.z[k] - z, r = o.r[k] + 0.2; if (dx * dx + dz * dz > 64 || Math.abs(o.y[k] - y[i]) > STOREY) continue;
+      const d = meetRound(x, z, h, B.hl[i], B.hw[i], o.x[k], o.z[k], r, E); if (d > 0 && d > meetRound(B.x[i], B.z[i], B.h[i], B.hl[i], B.hw[i], o.x[k], o.z[k], r, E)) return true;
+    }
     return false;
   }
   /** src/traffic.js, after the simulation: these it draws where they are here. */

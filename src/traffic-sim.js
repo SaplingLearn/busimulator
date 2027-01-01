@@ -743,7 +743,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       if (!was) { held[i] = 1; holds++; lcOn[i] = offOn[i] = 0; latOff[i] = lat0[i] = 0; gLane[i] = -1; goLane[i] = waitLane[i] = -1; dpark[i] = dwell[i] = 0; }
       x[i] = px; z[i] = pz; heading[i] = h; v[i] = acc[i] = 0; brake[i] = 2; reason[i] = R_.struck; blockBy[i] = -1; return;
     }
-    if (!was) return; const o = i * P; if (!laneFit(net, path, o, Math.min(plen[i], 3), px, pz, h, len[i], fit)) return; // (src/loose.js asks again)
+    if (!was) return; const o = i * P; if (!laneFit(net, path, o, Math.min(plen[i], 2), px, pz, h, len[i], fit)) return; // (two lanes, as many as src/loose.js knows of; it asks again)
     for (let k = 0; k < fit.k; k++) { const old = lane[i]; shiftPath(i); hist3[i] = hist2[i]; hist2[i] = hist1[i]; hist1[i] = hist0[i]; hist0[i] = old; lane[i] = path[o]; if (isConn[lane[i]]) enterT[i] = T_; }
     held[i] = 0; holds--; s[i] = fit.s; v[i] = acc[i] = 0; stuckT[i] = still[i] = odo[i] = 0; brake[i] = 1; reason[i] = 0; extendPath(i);
     // its front lies fit.off beside the lane; its rear where it is turned to
