@@ -125,10 +125,11 @@ mark('script');
 const canvas = document.getElementById('view');
 const statsEl = document.getElementById('stats');
 const params = new URLSearchParams(location.search);
+if (params.has('film')) for (const [k, v] of [['seed', '1'], ['steady', '0'], ['fps', '0'], ['quality', matchMedia('(pointer: coarse)').matches ? 'medium' : 'ultra']]) if (!params.has(k)) params.set(k, v); // clips are drawn picture by picture (src/film.js): always the same, and nothing left out to save time
 const EVENTS = eventsOf(seasonNow(params)); // what is closed in this season never opens
 // The screen that is up until everything is there (src/loading.js). First of all: it counts what is fetched, and its
 // listener for keys comes before everybody else's. A picture, a measurement or a debug view needs no click.
-const unasked = ['view', 't', 'bench', 'debug'].some((k) => params.has(k));
+const unasked = ['view', 't', 'bench', 'debug', 'film'].some((k) => params.has(k));
 const menu = unasked ? null : createMenu(params);
 const soundSettings = unasked ? null : createSoundSettings();
 const menuMusic = soundSettings && import('./menu-music.js').then(({ createMenuMusic }) => createMenuMusic({ settings: soundSettings })).catch(() => null); // from the menu on
@@ -702,7 +703,7 @@ function tick(now) {
     renderer.render(blitScene, blitCamera);
   }
   bench?.afterDraw();
-  if (shot) photo.drawn(canvas); // in this very task: afterwards the drawing buffer may be empty
+  if (shot && photo) photo.drawn(canvas); // in this very task: afterwards the drawing buffer may be empty
 
   if (!statsEl.hidden) {
     const p = player.position;
@@ -777,3 +778,4 @@ if (soundSettings) soundFile().catch(() => patience(5).then(soundFile)).catch((e
 acc = n = 0; quality.slow = 0; quality.settle = AUTO_SETTLE; // slow pictures of the start say nothing about the game
 if (whole) { last = performance.now(); requestAnimationFrame(tick); }
 if (params.has('bench')) startBench();
+if (params.has('film')) import('./film.js').then(({ createFilm }) => { if (quality.source === 'auto') quality.source = 'film'; bench = createFilm({ ctx, systems, buildings, size: (s) => { shot = s; resize(); } }); }); // ?film=<shot>: stands where the bench does and takes the loop picture by picture; the loop itself knows nothing of it

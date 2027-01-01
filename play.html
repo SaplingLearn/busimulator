@@ -364,7 +364,7 @@
         ];
         const screen = document.getElementById('loading'), where = document.getElementById('menu-where'), players = [...document.querySelectorAll('#menu-film video')], q = new URLSearchParams(location.search);
         const chosen = (n) => document.querySelector(`input[name="${n}"]:checked`)?.value, got = new Map(), FADE = 1.2; // s
-        let at = -1, on = 0, asked = 0, off = matchMedia('(prefers-reduced-motion: reduce)').matches || !!navigator.connection?.saveData || ['view', 't', 'inside', 'bench', 'debug'].some((k) => q.has(k)), live = false;
+        let at = -1, on = 0, asked = 0, off = matchMedia('(prefers-reduced-motion: reduce)').matches || !!navigator.connection?.saveData || ['view', 't', 'inside', 'bench', 'debug', 'film'].some((k) => q.has(k)), live = false;
         // (whole, as a blob: the host sends no parts of files, and Safari plays nothing without them)
         const file = (i) => { if (!got.has(i)) got.set(i, fetch(`/menu/film/${SCENES[i][0]}.mp4`, { priority: 'low' }).then((r) => (r.ok ? r.blob() : Promise.reject(r.status))).then((b) => URL.createObjectURL(b)).catch(() => null)); return got.get(i); };
         const show = () => { if (q.has('spot') && screen.classList.contains('ready')) live = true; const yes = !off && !live && at >= 0 && !(screen.classList.contains('ready') && !['main', 'load'].includes(screen.dataset.at)); if (yes !== screen.classList.contains('filming')) { screen.classList.toggle('filming', yes); if (at >= 0) { if (yes) players[on].play().catch(() => {}); else players[on].pause(); } } };
