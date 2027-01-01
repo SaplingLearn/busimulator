@@ -39,6 +39,7 @@
 // The ground's areas (lawns, yards, courts: src/ground.js) went to 100 m once there were many more of them: a fifth fewer
 // triangles in busy views; at 50 m their own cuts cost what they save.
 
+import { createGap } from './pane-gap.js';
 import * as THREE from 'three';
 import { SUB, findChunkedBatches } from './chunks.js';
 import { GROUND_OPTIONS } from './ground.js';
@@ -85,6 +86,9 @@ export const TUNABLES = {
     // (from the top floors the whole town would be drawn with them, behind panes that hide how far they go)
     'ground-paths': { far: GROUND_OPTIONS.far['ground-paths'], high: 60, highIn: 0 },
   },
+  // From a room high up (from 14 m on, fully at 40 m) the small things of the houses end nearer, at half the distance, and the rails at `rails` m: from there one looks at all the
+  // campus at once, through a pane, and they are a few pixels of it (floor 17 of the computing tower: src/interiors.js)
+  highRoom: { from: 14, to: 40, least: 0.5, kinds: new Set(['building-detail', 'building-aloft', 'building-strip', 'building-small-4', 'building-small-8', 'building-close', 'planting']), rails: 900 },
   hysteresis: 10,          // metres either side of a band edge before an instance switches
   bandsNeedFog: true,      // distance bands only apply while the scene has fog: the fog-free
                            // ?view=top overview then draws everything, as before
@@ -194,10 +198,12 @@ export async function createCulling(ctx) {
   }
 
   /** Is it the view of the last call? Exact: a camera that is still easing into place is a new view. */
+  let gapSeen = 0;
   function sameView(doOcc) {
     const V = camera.matrixWorldInverse.elements, P = camera.projectionMatrix.elements, on = doOcc ? 1 : 2;
     let eq = seen[32] === on;
     seen[32] = on;
+    if (gapSeen !== api.gap.turn) { gapSeen = api.gap.turn; eq = false; }
     for (let i = 0; i < 16; i++) {
       if (seen[i] !== V[i]) { seen[i] = V[i]; eq = false; }
       if (seen[16 + i] !== P[i]) { seen[16 + i] = P[i]; eq = false; }
@@ -225,6 +231,7 @@ export async function createCulling(ctx) {
     const fogFar = T.fogCull && fog && fog.isFog ? fog.far : Infinity;
     const noBands = T.bandsNeedFog && !fog;
     let changed = fresh || lean.set !== leanSet; leanSet = lean.set; // look at every instance anew
+    const nearer = api.indoors ? Math.max(T.highRoom.least, 1 - (1 - T.highRoom.least) * Math.max(0, 4 * Math.floor(cam.y / 4) - T.highRoom.from) / (T.highRoom.to - T.highRoom.from)) : 1;
     for (let k = 0; k < kinds.length; k++) {
       const wasNear = kNear[k], wasFar = kFar[k];
       const o = T.bands[kinds[k]];
@@ -236,6 +243,7 @@ export async function createCulling(ctx) {
       const up = o && o.high ? (api.indoors && o.highIn !== undefined ? o.highIn : o.high) * 4 * Math.max(0, Math.floor((cam.y - 3) / 4)) : 0; // in steps of 4 m: every change looks at all instances anew
       kFar[k] = off ? Infinity : Math.min(o && o.far !== undefined ? o.far * small + kPad[k] + up : defFar[k] * small, fogFar);
       if (lean.small < 1 && !off && FLAT_THINGS[kinds[k]]) kFar[k] = Math.min(kFar[k], FLAT_THINGS[kinds[k]] * lean.small + 60 * 4 * Math.max(0, Math.floor((cam.y - 3) / 4)));
+      if (nearer < 1 && !off) { if (T.highRoom.kinds.has(kinds[k])) kFar[k] *= nearer; else if (kinds[k] === 'transit-track') kFar[k] = Math.min(kFar[k], T.highRoom.rails); }
       if (kNear[k] !== wasNear || kFar[k] !== wasFar) changed = true;
     }
     if (changed) api.looks++;
@@ -280,7 +288,7 @@ export async function createCulling(ctx) {
         if (all) { if (wake[s] < first) first = wake[s]; if (!inBand) continue; live[s0 + nLive++] = i; }
 
         occludedNow[s] = 0;
-        let vis = inFrustum(bx, i * 6);
+        let vis = inFrustum(bx, i * 6) && !api.gap.box(bx, i * 6);
         if (!vis) N[5] += tris[i];
         if (vis && doOcc) {
           // the whole box first (cheap, and settles far cells at once), then its tight sub-boxes
@@ -350,7 +358,7 @@ export async function createCulling(ctx) {
       if (dx * dx + dy * dy + dz * dz > lim * lim) return false;
       sphere.center.set(x, y, z);
       sphere.radius = r;
-      if (!ctx.frustum.intersectsSphere(sphere)) return false;
+      if (!ctx.frustum.intersectsSphere(sphere) || api.gap.sphere(x, y, z, r)) return false;
       return !(T.occlusion && occ.enabled && occ.sphereHidden(x, y, z, r));
     },
     pointVisible(x, y, z, maxDist = Infinity) { return api.sphereVisible(x, y, z, 0, maxDist); },
@@ -359,6 +367,7 @@ export async function createCulling(ctx) {
     /** The same before the first picture, and without what height adds. */
     reachOf(batch, i) { const s = starts[batches.indexOf(batch)] + i, k = kindOf[s], o = T.bands[kinds[k]]; return never[s] === 1 ? 0 : o?.far !== undefined ? o.far : defFar[k]; },
     /** He is in a room (src/main.js says): see highIn. */ indoors: false,
+    /** From a room: the widest part of the picture between its panes, where nothing of the outdoors shows (src/interiors.js says; src/pane-gap.js). */ gap: createGap(),
     looks: 0,
     /** Cull the ChunkedBatches under these roots too (systems created after culling: markings). */
     manage(...roots) {
