@@ -1,0 +1,19 @@
+// The little server that takes in crash reports (docs/crash-reports.md). It is a Worker of its own: the game's wrangler.jsonc in the root stays files only, and no push publishes this one.
+// Published by hand: npm run reports:deploy. Its route is more exact than the game's (campus.proto.boston/*), so it gets this one address and nothing else.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "busimulator-reports",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-17",
+  "routes": [{ "pattern": "campus.proto.boston/report", "zone_name": "saplinglearn.com" }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "d1_databases": [{ "binding": "DB", "database_name": "busimulator-reports", "database_id": "6d656dca-958d-4b2d-913c-45b50af89772" }],
+  "ratelimits": [{ "name": "OFTEN", "namespace_id": "26127", "simple": { "limit": 30, "period": 60 } }], // from one address in a minute
+  "triggers": { "crons": ["17 8 * * *"] },        // once a day what is old goes
+  "vars": {
+    "OPEN": "1",                                  // "0" shuts it
+    "ORIGINS": "https://campus.proto.boston"      // pages that may send, with commas between them
+  },
+  "observability": { "enabled": false }           // no log of who asked
+}
