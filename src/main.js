@@ -24,6 +24,8 @@ import { startFirst, startRest } from './world-start.js';
 import { breathe, inSteps, setBreath } from './baked.js';
 import { createLoading } from './loading.js';
 import { createCloseLater } from './close-later.js';
+import { createStow } from './stow.js';
+import { chosen, lastTime, least, memory, roomOf, startLow, watch } from './memory.js';
 import { createMenu } from './menu.js';
 import { createHere } from './here.js';
 import { createSoundSettings } from './sound-settings.js';
@@ -161,10 +163,16 @@ function gpuName() {
   } catch { return ''; }
 }
 const urlQuality = QUALITY[params.get('quality')] ? params.get('quality') : null;
+// how much memory this may take (src/memory.js): less on a phone, and less again where the browser has ended the page before. ?memory=full, short, least: try one anywhere
+const device = { system: navigator.userAgent ?? '', touches: navigator.maxTouchPoints ?? 0, memory: navigator.deviceMemory, died: 0 }, small = !unasked && roomOf(device) !== 'full', before = small ? lastTime(store) : null;
+if (small) device.died = before.died;
+memory.room = ['full', 'short', 'least'].includes(params.get('memory')) ? params.get('memory') : small ? roomOf(device) : 'full';
+const frugal = small && startLow(device);
+if (small) { watch(store); if (before.again) window.__trouble?.show('Your browser closed the game last time, most likely because memory ran out. It starts lighter now. Closing other tabs and apps helps too.', true); }
 const gpu = gpuName(), begin = startQuality({
-  saved: QUALITY[store.get()] ? store.get() : null, savedChip: store.get(QUALITY_CHIP_KEY),
+  saved: QUALITY[store.get()] && !frugal ? store.get() : null, savedChip: store.get(QUALITY_CHIP_KEY),
   gpu, fine: globalThis.matchMedia?.('(pointer: fine)').matches ?? true, mobile: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent ?? ''),
-  cores: navigator.hardwareConcurrency ?? 4, memory: navigator.deviceMemory ?? 8, lowered: store.get(QUALITY_LOWERED_KEY),
+  cores: navigator.hardwareConcurrency ?? 4, memory: navigator.deviceMemory ?? 8, lowered: frugal ? 'low' : store.get(QUALITY_LOWERED_KEY),
 });
 const quality = {
   name: urlQuality ?? begin.name,
@@ -308,6 +316,7 @@ const trail = createTrailRibbon(ctx, wardrobe); scene.add(trail.object);
 mark('player');
 dayNight.adopt(ground.group, buildings.group, player.object);
 const culling = await createCulling(ctx);
+const stow = memory.room !== 'full' && !whole ? createStow({ renderer, culling: culling.api, late: () => dayNight.stillAgain() }) : null; // phones: what is only seen close by is on the graphics card only close by
 stage('culling');
 /** What runs every frame. The second part of the start fills it in; until then a system is missing. */
 const systems = { dayNight, culling };
@@ -351,8 +360,13 @@ async function join(name, system = null) {
   }
   if (system) { systems[name] = system; applyQuality(); } // before its first update: it starts with the preset's numbers
   stage(name);
+  if (stow && name === 'beyond') surveyed = await systems.riverBridges?.survey?.(ctx, () => screen.breath()); // (at once: the houses need not be kept for it then)
+  if (stow) { stow.take(scene, surveyed ? undefined : readLater); await stow.calm(); }
   await screen.breath();
 }
+let surveyed = false;
+/** What the far bank's survey reads once more (src/streets/skyline.js). */
+const readLater = (b) => b === ctx.beyond?.town || b.name === 'citylights-windows' || (buildings.group.children.includes(b) && !buildings.detail.includes(b));
 
 let inside = null; // the promise of the nearest one
 /** The insides of the buildings (docs/plan-interiors.md). Once. */
@@ -439,7 +453,7 @@ async function settle() {
   const wide = 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), turns = screen.asked() ? Math.min(SETTLE.turns, Math.max(3, Math.ceil((2 * Math.PI) / (wide * 0.95)))) : SETTLE.turns;
   for (let i = 1; i < turns; i++) { turn = (i * 2 * Math.PI) / turns; await picture(); }
   turn = 0; mark('looked-round');
-  const end = performance.now() + SETTLE.most * 1000, coming = () => (buildings.close?.numbers.waiting ?? 0) + (systems.streets?.tier?.numbers.waiting ?? 0) > 0;
+  const end = performance.now() + SETTLE.most * 1000, coming = () => (buildings.close?.numbers.waiting ?? 0) + (systems.streets?.tier?.numbers.waiting ?? 0) + (stow?.waiting ?? 0) > 0;
   for (let still = 0; still < (screen.asked() ? 1 : SETTLE.still);) { await picture(); still = ctx.life?.empty || (coming() && performance.now() < end) ? 0 : still + 1; }
   tiers.forEach((t, i) => { [t.tune.budgetMs, t.tune.budgetQuads] = usual[i]; });
   ctx.settling = false;
@@ -498,7 +512,7 @@ function applyQuality() {
 function setQuality(name, explicit) {
   if (!QUALITY[name]) return;
   quality.name = name;
-  if (explicit) { quality.source = 'chosen'; store.set(name); store.set(chipOf(gpu), QUALITY_CHIP_KEY); }
+  if (explicit) { quality.source = 'chosen'; if (small) chosen(store); store.set(name); store.set(chipOf(gpu), QUALITY_CHIP_KEY); }
   quality.slow = 0; quality.settle = AUTO_SETTLE;
   steady?.reset(); if (steady) steady.changed = false;
   if (playing && !unasked && firstDraw) { remake(name, explicit); return; }
@@ -673,7 +687,7 @@ function tick(now) {
   systems.roofSign?.update(dt, ctx);
   ctx.transit?.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
   systems.riverBridges?.update(dt, ctx);
-  seeRoofs(); culling.update(dt, ctx);
+  seeRoofs(); culling.update(dt, ctx); stow?.update(camera, loading ? Infinity : undefined);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   systems.streets?.update(dt, camera); // and so does the street's
   systems.forest?.update(ctx.clock.seconds, ctx.clock.night, frame.triangles); keepBudget();
@@ -739,7 +753,7 @@ function autoStep() {
 
 // For debugging and automated screenshots. `loading` is true until everything is
 // there and the streets are full, `playing` once the player is in (src/loading.js).
-window.__sim = { get interiors() { return systems.interiors; }, steady, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, passport, book, overview, photo, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
+window.__sim = { get interiors() { return systems.interiors; }, steady, stow, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, passport, book, overview, photo, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
 menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality, setQuality, camera, moved: () => ctx.focus.copy(player.position) }); // what was chosen meanwhile is done before the streets fill
 { // where the player stood when the graphics were taken away
@@ -747,7 +761,7 @@ menu?.open({ player, collision, bodies: ctx.obstacles, clock: ctx.clock, quality
   if (back) { const free = collision.forPlayer.findFree(back.x, back.z, player.radius); player.teleport(free.x, free.z, back.yaw); }
   if (Number.isFinite(back?.hours)) { ctx.clock.setHours(back.hours); ctx.focus.copy(player.position); menu?.again(); } // (another season was chosen: src/season-choice.js)
 }
-const fine = unasked ? null : createCloseLater({ buildings, systems, culling: culling.api, camera, setReach: () => setReach(reach) });
+const fine = unasked || least() ? null : createCloseLater({ buildings, systems, culling: culling.api, camera, setReach: () => setReach(reach) });
 await theRest();
 startInteriors();
 const here = menu && createHere({ ctx, systems });
@@ -755,7 +769,7 @@ menu?.land(here); // a link to a spot: the one he came with, and the button that
 await systems.interiors.ready; // ?inside=
 gone = true;
 { // the far side of the river reads the houses once more when it is first seen (survey() in src/streets/skyline.js): they stay until then
-  const houses = new Set([...buildings.group.children.filter((b) => !buildings.detail.includes(b)), ctx.beyond?.town, ctx.cityLights?.group.getObjectByName('citylights-windows')]);
+  const houses = new Set(surveyed ? [] : [...buildings.group.children.filter((b) => !buildings.detail.includes(b)), ctx.beyond?.town, ctx.cityLights?.group.getObjectByName('citylights-windows')]);
   const spared = await inSteps(letGoSteps(scene, (o) => houses.has(o)));
   setBreath(null);
   ctx.surveyed = () => { for (const o of houses) if (o) letGo(o); };

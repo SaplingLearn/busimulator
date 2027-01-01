@@ -35,6 +35,7 @@ export function frontRooms(b, eye, far, panes) {
 }
 
 const SOON = 1.6e7;          // points of light looked at before the first result, about
+export const INST_ROW = 256; // so many pieces stand in a row of the table that src/interiors-material.js reads (INST)
 export const ITEM = 10;    // numbers of a piece of furniture: which part, room, where its foot is (3), its turn (cos, sin), its middle (3)
 
 export function* makeInside(b, kit, { empty = false, front = null } = {}) {
@@ -208,7 +209,7 @@ export function* makeInside(b, kit, { empty = false, front = null } = {}) {
   };
 
   const moved = 1 + items.length + leaves.length, count = moved + b.moves.length + spare;
-  const inst = new Uint8Array(4 * 4 * count), col = new THREE.Color();
+  const inst = new Uint8Array(4 * 4 * INST_ROW * Math.ceil(count / INST_ROW)), col = new THREE.Color();
   const tint = (i, k, t) => { if (!t) return; col.set(b.tints[t - 1]); inst.set([col.r, col.g, col.b].map((x) => Math.round(Math.sqrt(x) * 255)).concat(255), i * 16 + k * 4); };
   const firsts = new Map(); // the ids of each room's furniture begin here; that of like rooms comes in the same order
   for (const it of items) { if (!firsts.has(it.room)) firsts.set(it.room, it.id); }

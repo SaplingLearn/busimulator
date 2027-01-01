@@ -237,6 +237,7 @@ export async function createCulling(ctx) {
       if (lean.small < 1 && !off && FLAT_THINGS[kinds[k]]) kFar[k] = Math.min(kFar[k], FLAT_THINGS[kinds[k]] * lean.small + 60 * 4 * Math.max(0, Math.floor((cam.y - 3) / 4)));
       if (kNear[k] !== wasNear || kFar[k] !== wasFar) changed = true;
     }
+    if (changed) api.looks++;
     const doOcc = T.occlusion && occ.enabled;
     // the same view as the last frames, and everything that was to be hidden after a few of them is: nothing to do
     if (sameView(doOcc) && !changed && !debugTint && !tinted) same++; else same = 0;
@@ -352,6 +353,11 @@ export async function createCulling(ctx) {
       return !(T.occlusion && occ.enabled && occ.sphereHidden(x, y, z, r));
     },
     pointVisible(x, y, z, maxDist = Infinity) { return api.sphereVisible(x, y, z, 0, maxDist); },
+    /** How far off (m) part i of a batch is drawn now; 0: never. `looks` counts up whenever that has changed for anybody. (src/stow.js) */
+    farOf(batch, i) { const s = starts[batches.indexOf(batch)] + i; return never[s] === 1 ? 0 : kFar[kindOf[s]]; },
+    /** The same before the first picture, and without what height adds. */
+    reachOf(batch, i) { const s = starts[batches.indexOf(batch)] + i, k = kindOf[s], o = T.bands[kinds[k]]; return never[s] === 1 ? 0 : o?.far !== undefined ? o.far : defFar[k]; },
+    looks: 0,
     /** Cull the ChunkedBatches under these roots too (systems created after culling: markings). */
     manage(...roots) {
       let added = 0;

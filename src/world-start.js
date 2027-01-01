@@ -100,6 +100,7 @@ export async function* startRest(ctx) {
   riverBridges.attach(ctx);
   await breathe();
   add(transit.group);
+  culling.manage(riverBridges.batch, riverBridges.nets);
   yield ['riverBridges', riverBridges];
   ctx.props = await start.props();
   add(ctx.props.group);

@@ -150,6 +150,7 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
       if (heads && night > 0.02 && (lampT -= dt) <= 0) { lampT = 0.4; nearestLamps(c.camera, u.uLamps.value); }
     },
     stats() { return `river: ${counts.main} main, ${counts.mid} mid, ${counts.close} close tris, ${plan.walls.length} walls; ${skyline.stats()}, ${life.places} places for fish`; }, skyline, life, race,
+    survey(c, pause) { c.waterBank ??= water.nearBank; return skyline.survey(c, pause); },
   };
 
   // the lamps that would be mirrored: near the water, nearest to the eye first

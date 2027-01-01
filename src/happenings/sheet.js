@@ -10,6 +10,7 @@
 //   paintSheet(lay)     -> the texture, or null where nothing can be painted (tests, tools)
 //   letter(g, text, x, y, h, color, opts)   capitals as if by hand: each a little askew. opts as write(), and shaky (0..1)
 import * as THREE from 'three';
+import { sparing } from '../memory.js';
 import { textWidth, write } from '../print-letters.js';
 
 const WIDE = 2048, PAD = 6, PLAIN = 48;
@@ -48,7 +49,7 @@ export function paintSheet(lay) {
     g.translate(x, y); p.paint(g, p.w, p.h);
     g.restore();
   }
-  const t = new THREE.CanvasTexture(canvas);
+  const t = sparing(canvas);
   t.name = 'happenings-sheet'; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }

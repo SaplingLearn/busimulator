@@ -10,6 +10,7 @@ attribute vec4 aM;                 // material (low, high byte), shade, flags: 1
 attribute vec4 aL;                 // light by the vertex, or the place in the light map (two 16 bit numbers)
 uniform sampler2D tMats;           // per material: colour + kind; scale, tone, gloss, glow (+ 2 per way it glows)
 uniform sampler2D tInst;           // per instance: light + own? (0.75: a door's leaf); tint 1, or the light on the leaf's far side; tint 2; the side the day comes from, or where the leaf's near side looks
+#define INST(k) texelFetch(tInst, ivec2((id & 255) * 4 + (k), id >> 8), 0) // (256 to a row, INST_ROW: a hall has 9,000, and many phones take no picture taller than 4,096)
 varying vec4 vLight;               // rgb light, or uv; w: 1 light map
 varying vec3 vP;
 flat varying vec3 vPN;
@@ -22,23 +23,23 @@ const VERT = /* glsl */`
 {
   int id = int(getIndirectIndex(gl_DrawID)), m = int(aM.x + aM.y * 256.0 + 0.5);
   vec4 a = texelFetch(tMats, ivec2(0, m), 0), b = texelFetch(tMats, ivec2(1, m), 0), c = texelFetch(tMats, ivec2(2, m), 0);
-  vec4 own = texelFetch(tInst, ivec2(0, id), 0);
-  if (c.y > 1.5) { vec4 t = texelFetch(tInst, ivec2(2, id), 0); if (t.a > 0.5) a.rgb = t.rgb * t.rgb; }
-  else if (c.y > 0.5) { vec4 t = texelFetch(tInst, ivec2(1, id), 0); if (t.a > 0.5) a.rgb = t.rgb * t.rgb; }
+  vec4 own = INST(0);
+  if (c.y > 1.5) { vec4 t = INST(2); if (t.a > 0.5) a.rgb = t.rgb * t.rgb; }
+  else if (c.y > 0.5) { vec4 t = INST(1); if (t.a > 0.5) a.rgb = t.rgb * t.rgb; }
   vMatA = a; vMatB = b;
   float flags = floor(aM.w + 0.5), lit = mod(flags, 2.0);
   vWay = vec3(c.x, mod(floor(flags / 2.0), 2.0), floor(flags / 4.0));
   vShade = aM.z / 255.0;
   vP = position; vPN = normal;
   if (own.a > 0.5 && own.a < 0.9) { // a door's leaf: each side has the light of the room it looks to, an open one that of the room it stands in
-    mat3 turn = mat3(batchingMatrix); vec4 far = texelFetch(tInst, ivec2(1, id), 0), way = texelFetch(tInst, ivec2(3, id), 0);
+    mat3 turn = mat3(batchingMatrix); vec4 far = INST(1), way = INST(3);
     vec2 to = normalize(way.xy * 2.0 - 1.0);
     float out_ = clamp(dot((turn * position).xz, to) / 0.3, -1.0, 1.0), k = clamp(0.5 + 0.5 * mix(dot(normalize(turn * normal).xz, to), sign(out_), abs(out_)), 0.0, 1.0);
     vWay.z = way.z;
     vLight = vec4(sqrt(mix(far.rgb * far.rgb, own.rgb * own.rgb, k)), 0.0);
   } else if (own.a > 0.5) {        // furniture: one light for the piece, turned to its faces
     vec3 n = normalize(mat3(batchingMatrix) * normal);
-    vec4 way = texelFetch(tInst, ivec2(3, id), 0);
+    vec4 way = INST(3);
     vWay.z = way.z;
     way = way * 2.0 - 1.0;
     vec3 e = own.rgb * own.rgb * 4.0;

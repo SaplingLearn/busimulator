@@ -32,6 +32,7 @@ import { SHEET, SHEET_GLSL, SHEET_VERTEX, SHEET_VERTEX_PARS } from './glass-shee
 import { SURFACE_KIND, surfaceHooks, surfaceRects, surfaceUniforms } from './building-surface.js';
 import { KIT_NAMES, KIT_ROWS, KIT_W, kitTable } from './room-kits.js';
 import { SHEET as ROOM_SHEET } from './room-sheet.js';
+import { least, memory } from './memory.js';
 import { roomGlsl } from './room-shader.js';
 import { INSIDE_GLSL, insideUniforms } from './glass-inside.js';
 import { FRONTS_GLSL, MOST_LOOKS, frontUniforms, loadFronts } from './front-looks.js';
@@ -115,11 +116,12 @@ export async function loadRooms(url = ROOM_SHEET.url) {
   try {
     const res = await fetch(url);
     if (!res.ok) return;
-    const image = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const image = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(least() ? { resizeWidth: ROOM_SHEET.w >> 1, resizeQuality: 'medium' } : {}) });
     const t = new THREE.Texture(image);
     t.colorSpace = THREE.SRGBColorSpace;
     t.flipY = false;
     t.minFilter = THREE.LinearMipmapLinearFilter;
+    if (memory.room !== 'full') t.onUpdate = () => { t.onUpdate = null; t.image = { width: image.width, height: image.height }; image.close(); }; // (the graphics card has it)
     t.needsUpdate = true;
     glassUniforms.roomSheet.value = t;
   } catch (err) {

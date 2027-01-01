@@ -152,8 +152,7 @@ export async function createLampPosts(list, culling) {
   };
   const parts = [];
   for (const cell of cells.values()) { // a few shapes, a thousand places: quick, and 7 MB if it were baked
-    await breathe();
-    parts.push({ geometry: merge(cell, 0), kind: 'lamp-post', far: LAMP_POSTS.nearFar }, { geometry: merge(cell, 1), kind: 'lamp-post-far', near: LAMP_POSTS.nearFar, far: LAMP_POSTS.far });
+    parts.push({ geometry: () => merge(cell, 0), kind: 'lamp-post', far: LAMP_POSTS.nearFar }, { geometry: () => merge(cell, 1), kind: 'lamp-post-far', near: LAMP_POSTS.nearFar, far: LAMP_POSTS.far });
   }
   const batch = await ChunkedBatch.make(parts, snowy(new THREE.MeshLambertMaterial({ vertexColors: true, map: streetPrints() }), 'roofs'), 'lamp-posts', { facing: true, small: true, weld: true });
   batch.castShadow = false;

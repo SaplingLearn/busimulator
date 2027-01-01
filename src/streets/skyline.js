@@ -263,6 +263,8 @@ export function createSkyline() {
   return {
     /** Low quality shows none of it, but until it has been surveyed the houses' arrays must stay, 60 MB: a little a frame once he plays, so that a better quality can still be chosen. */
     prepare(ctx) { if (!spare && ctx.surveyed) goOn(ctx, 1); },
+    /** All of the survey at once, with pauses: behind the loading screen of a phone, which then need not keep what is read here (src/stow.js). */
+    async survey(ctx, pause) { for (let was = -1; !goOn(ctx, 12) && took > was; await pause()) was = took; return ready; },
     update(ctx, seen) {
       if (!seen) return;
       const still = ctx.params?.has('t') ?? false; // (a frozen picture has all of it at once)

@@ -220,12 +220,18 @@ export function createDayNight(ctx) {
   function findStill() { stillThings.length = 0; scene.traverse((o) => { if (isStill(o) && (o.layers.mask & 1)) { // (not what waits to be sent: holdBack() in src/main.js)
       o.layers.enable(STILL_LAYER); stillThings.push(o); } }); }
   function signOf() { let n = 0; for (let i = 0; i < stillThings.length; i++) { const o = stillThings[i]; n = (n * 3 + (o.castShadow ? 1 : 0) + (o.visible ? 1 : 0)) % 1000003; } return n; }
+  /** As three.js makes it, but for its colours, which nobody reads: one byte a texel in place of four (two maps of 2048: 25 MB less on the graphics card). */
+  function emptyMap() {
+    const n = sh.mapSize.x, m = new THREE.WebGLRenderTarget(n, n, { format: THREE.RedFormat }), d = m.depthTexture = new THREE.DepthTexture(n, n, THREE.UnsignedIntType);
+    d.name = `${key.name}.shadowMap`; d.format = THREE.DepthFormat; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter;
+    return m;
+  }
   function drawInTwo(map, lights, s, camera) {
     const gl = renderer.getContext(), info = renderer.info.render, sign = signOf(), size = sh.mapSize.x;
     if (stillDue || sign !== stillSign || !stillMap || stillMap.width !== size) {
       const main = sh.map, calls = info.calls, triangles = info.triangles;
       findStill(); stillSign = signOf(); stillDue = false;
-      sh.map = stillMap; sh.camera.layers.set(STILL_LAYER); lean.wholeShadow = true;
+      sh.map = stillMap ?? emptyMap(); sh.camera.layers.set(STILL_LAYER); lean.wholeShadow = true;
       drawMap.call(map, lights, s, camera);
       lean.wholeShadow = false; sh.camera.layers.set(0); stillMap = sh.map; sh.map = main;
       kept.stillCalls = info.calls - calls; kept.stillTriangles = info.triangles - triangles; kept.stillTimes++;
@@ -258,6 +264,7 @@ export function createDayNight(ctx) {
   const drawMap = renderer.shadowMap.render;
   if (drawMap) renderer.shadowMap.render = function (lights, s, camera) {
     const info = renderer.info.render, calls = info.calls, triangles = info.triangles, drawn = this.autoUpdate || this.needsUpdate;
+    if (drawn && lights.length && this.enabled) sh.map ??= emptyMap();
     if (still && drawn && lights.length && this.enabled) drawInTwo(this, lights, s, camera); else drawMap.call(this, lights, s, camera);
     if (!lights.length || !this.enabled || !shadowsOn) return;
     if (drawn) mapDrawn = true;

@@ -266,10 +266,9 @@ export async function createStreetFurniture(ctx, extra = {}) {
   }
   const parts = [];
   for (const c of cells.values()) {
-    await breathe();
-    if (c.nearN) parts.push({ geometry: geometryOf(c.near, c.nearN), kind: 'street-furniture', far: SF.nearFar });
-    if (c.farN) parts.push({ geometry: geometryOf(c.far, c.farN), kind: 'street-furniture-far', near: SF.nearFar, far: SF.far });
-    if (c.shadeN) parts.push({ geometry: geometryOf(c.shade, c.shadeN), kind: 'street-furniture-shade', far: SF.shade, onlyShadow: true });
+    if (c.nearN) parts.push({ geometry: () => geometryOf(c.near, c.nearN), kind: 'street-furniture', far: SF.nearFar });
+    if (c.farN) parts.push({ geometry: () => geometryOf(c.far, c.farN), kind: 'street-furniture-far', near: SF.nearFar, far: SF.far });
+    if (c.shadeN) parts.push({ geometry: () => geometryOf(c.shade, c.shadeN), kind: 'street-furniture-shade', far: SF.shade, onlyShadow: true });
   }
   // Lambert with one addition: vertices marked aGlow (pay station screens) are lit from inside
   // after dark (ctx.clock.night), a soft pale blue; below 0, sign faces give back their own colour

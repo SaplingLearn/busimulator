@@ -18,6 +18,7 @@ import { atOnce, inSteps } from '../baked.js';
 import { drawsAreDear } from '../multi-draw.js';
 import { hash01 } from './hash.js';
 import { growTree, STYLE } from './grow.js';
+import { least } from '../memory.js';
 import { formOf, pruning, standing } from './stand.js';
 import { leafSteps, sheetOf } from './leaves.js';
 import { PARS, Q, VIEWS, VIEW_COUNT, barkShare, cardShare, treeDepthMaterial, treeMaterial, treeUniforms } from './shade.js';
@@ -187,7 +188,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
 
   // ---- the pictures ----------------------------------------------------------------------------
   function* bakeSteps() {
-    const t0 = performance.now(), px = software ? Math.min(96, D.picture) : D.picture, SS = software ? 2 : 4, total = variants.length * VIEW_COUNT;
+    const t0 = performance.now(), px = Math.min(D.picture, software ? 96 : least() ? 64 : 128), SS = software ? 2 : 4, total = variants.length * VIEW_COUNT;
     const across = Math.min(32, Math.floor(renderer.capabilities.maxTextureSize / px)), down = Math.ceil(total / across);
     U.uAtlas.value.set(across, down);
     target?.dispose();

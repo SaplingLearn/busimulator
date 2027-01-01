@@ -220,7 +220,7 @@ export class ChunkedBatch extends FacedBatch {
       this.addInstance(gid);
       // without culling.js: the near band of every LOD pair, everything else
       chunks.main[i] = chunks.shadow[i] = chunks.near[i] > 0 ? 0 : 1;
-      g.dispose();
+      g.dispose(); if (later) p.geometry = null;
     };
     const steps = function* () {
       for (let i = 0; i < n; i++) { put(parts[i], i); yield; }
@@ -235,9 +235,13 @@ export class ChunkedBatch extends FacedBatch {
     if (later) this._steps = steps; else atOnce(steps);
   }
 
-  /** The same batch as `new`, put together a part at a time with pauses: `await ChunkedBatch.make(parts, material, name, options)`. */
+  /**
+   * The same batch as `new`, put together a part at a time with pauses: `await ChunkedBatch.make(parts, material, name, options)`.
+   * parts[].geometry may be a function that makes it, and each part's geometry is let go as soon as it is in the batch (the
+   * parts given have none afterwards): the whole of a large batch never stands in memory three times.
+   */
   static async make(parts, material, name, { weld = false, ...options } = {}) {
-    if (weld) { const all = []; for (const p of parts) { all.push({ ...p, geometry: pairs(p.geometry) }); const pause = breathe(); if (pause) await pause; } parts = all; }
+    for (const p of parts) { const g = typeof p.geometry === 'function' ? p.geometry() : p.geometry; p.geometry = weld ? pairs(g) : g; const pause = breathe(); if (pause) await pause; }
     const batch = new ChunkedBatch(parts, material, name, { ...options, later: true });
     await inSteps(batch._steps); batch._steps = null;
     return batch;
@@ -337,6 +341,12 @@ export class ChunkedBatch extends FacedBatch {
     this._visibilityChanged = true;
   }
 
+  /** Part i stands elsewhere in the buffers now (the first of its indices, or of its corners where there are none), or is not there: -1 (src/stow.js). */
+  moveTo(i, start) {
+    const g = this._geometryInfo[i]; this._first[i] = start < 0 ? ABSENT : start;
+    g.start = Math.max(0, start); g.count = start < 0 ? 0 : this._size[i];
+  }
+
   /** The instances whose part is inside its distance band, in order: of 15,000 parts a few hundred, and the same ones for many frames. */
   _inBand() {
     const c = this.chunks, live = this._live, of = c.managed ? c.bands : -2;
@@ -388,7 +398,7 @@ export class ChunkedBatch extends FacedBatch {
     for (let j = 0, n = this._inBand(); j < n; j++) {
       const i = order[live[j]], from = first[i];
       const other = forShadow ? c.noShadow?.[i] : c.onlyShadow?.[i]; // belongs to the other pass
-      if (mask[i] !== 1 || other) continue;
+      if (mask[i] !== 1 || other || from === ABSENT) continue;
       let r = 2, list = runs, b = 0;
       if (faced) {
         list = kept.runs; b = i * MOST_RUNS * 2;
@@ -425,6 +435,7 @@ export class ChunkedBatch extends FacedBatch {
 }
 
 const ROOM = new Float64Array(1), NEAR = 1e-4; // m: rounding
+const ABSENT = 0xffffffff; // in _first: the part is not on the graphics card just now
 const SHADOW_FLOOR = 15; // metres below the ground: nothing lower receives a shadow
 const PCF_MARGIN = 2;    // metres round the view, for the shadow filter's neighbouring texels
 // Shadows are kept this far (metres) in front of the camera, more from a height. With the sun low a
