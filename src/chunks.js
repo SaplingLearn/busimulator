@@ -353,7 +353,7 @@ export class ChunkedBatch extends FacedBatch {
     planesOf(shadowCamera, lightPlanes, Infinity);
     // indoors only the windows' part of the picture is drawn outside, but the sun comes in from all of it
     camera = camera.userData.shadowView ?? camera;
-    planesOf(camera, viewPlanes, Math.min(SHADOW_VIEW, lean.shadowView) + 3 * Math.max(0, camera.matrixWorld.elements[13]));
+    planesOf(camera, viewPlanes, Math.min(SHADOW_VIEW, lean.shadowView) + (camera.userData.shadowRise ?? 3) * Math.max(0, camera.matrixWorld.elements[13]));
     const e = shadowCamera.matrixWorld.elements; // the light shines along its -z axis
     const reach = this._castTo ??= Float64Array.from(c.kind, (k) => (CAST[k] ?? Infinity) ** 2), eye = camera.matrixWorld.elements, most = lean.castFar ** 2;
     const bare = lean.smallCast ? null : this._tiny ??= Uint8Array.from(c.kind, (k) => (SMALL_PARTS.test(k) ? 1 : 0));
@@ -431,8 +431,9 @@ const PCF_MARGIN = 2;    // metres round the view, for the shadow filter's neigh
 // street of buildings up to a kilometre away throws shadows into the map (70,000 triangles at the
 // bridge at 18:00) that nobody can make out: 20 of 230,000 pixels changed, by a shade.
 const SHADOW_VIEW = 400;
-/** What throws no shadow farther than so many metres from the eye, by kind: a ledge's shadow is a line there. */
-const CAST = { 'building-strip': 150 };
+/** What throws no shadow farther than so many metres from the eye, by kind: a ledge's shadow is a line there, and what lies flat on a wall throws it
+ *  on that wall (sizes: SMALL in src/buildings.js). */
+const CAST = { 'building-strip': 150, 'building-flat-2': 150, 'building-flat-4': 150, 'building-small-2': 150, 'building-small-4': 250 };
 const lightPlanes = new Float64Array(28), viewPlanes = new Float64Array(28);
 const planeMatrix = new THREE.Matrix4(), planeFrustum = new THREE.Frustum();
 
