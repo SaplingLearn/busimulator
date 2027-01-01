@@ -51,7 +51,7 @@ const PLAN = [ // is: done; ready: can it be said now; quiet: it waits, unseen; 
 
 export function createSteps({ store = null, now = Date.now, known = false } = {}) {
   /** walked, ran (m on foot), turned (rad, by themself) since they came in; locked: the mouse is caught; ride: player.rideState; offered: E would take a bike;
-   *  busy: somebody speaks, or something lies over the game; away: indoors, in a car, a trolley or the air; errand: one is under way; goals: how many of the three of today are still
+   *  busy: somebody speaks, something lies over the game, or they row (the boat has a line of its own); away: indoors, in a car, a trolley or the air; errand: one is under way; goals: how many of the three of today are still
    *  open, day: of which day */
   const see = { walked: 0, turned: 0, ran: 0, locked: true, fingers: false, ride: 0, offered: false, busy: false, away: false, errand: false, bikeFar: Infinity, thingFar: Infinity, goals: 0, day: NaN };
   const done = {}; let off = false, day = NaN, back = false, live = true;
@@ -160,8 +160,8 @@ export function createFirstSteps({ ctx, systems = {}, today = null, touch = null
       const p = ctx.player, foot = !p.rideState && !p.flying && !ctx.ride?.on, turned = Math.abs(wrap(p.cameraYaw - yaw)); yaw = p.cameraYaw;
       if (foot && p.pushing) { see.walked += p.speed * dt; if (p.speed > 3.6) see.ran += p.speed * dt; }
       if (p.lookIdle < 0.25 && turned < 1) see.turned += turned;
-      see.fingers = !!touch?.on; see.locked = !!doc.pointerLockElement; see.ride = p.rideState; see.away = p.indoors || p.flying || !!p.car || !!ctx.ride?.on;
-      see.busy = shut() || say?.hidden === false || changing?.hidden === false; see.errand = !!systems.errands?.state;
+      see.fingers = !!touch?.on; see.locked = !!doc.pointerLockElement; const rows = p.rideState === 6; see.ride = rows ? 0 : p.rideState; see.away = p.indoors || p.flying || !!p.car || !!ctx.ride?.on;
+      see.busy = shut() || rows || say?.hidden === false || changing?.hidden === false; see.errand = !!systems.errands?.state;
       if (p.hint !== hint) { hint = p.hint; see.offered = hint.includes('get on the'); }
       if ((seek -= dt) <= 0) { seek = SEEK; look(p); }
       see.bikeFar = flat(bike, p); see.thingFar = flat(thing, p);
