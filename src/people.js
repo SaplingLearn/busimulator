@@ -42,6 +42,7 @@ import { SPOT, placesSteps } from './people-places.js';
 import { seated, SPOT_FIELDS } from './poses.js';
 import { peopleJumped } from './life-core.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
+import { isClassDay } from './class-times.js';
 import { nowInYear } from './season-choice.js';
 import { snowy } from './snow.js';
 import { placesFor } from './together/where.js';
@@ -84,6 +85,10 @@ export async function createPeople(ctx) {
   }
   let life = ctx.life ?? null, sim = life ? life.people : simulation(); // the worker, if there is one
   const N = sim.N, NB = sim.NB, OTHERS = placesFor(params); // (friends who walk along, src/together/: each a cyclist's place beyond the simulation's; 0 where there is no server for it)
+  // is it a day with classes? Not in a picture or a measurement: they stay as they are
+  const still = ['t', 'view', 'seed', 'bench'].some((k) => params?.has(k)); let day = NaN;
+  const today = (d) => { if (still || d === day) return; day = d; sim.setClasses?.(isClassDay(d)); };
+  today(ctx.clock?.day);
 
   const group = new THREE.Group();
   group.name = 'people';
@@ -162,7 +167,9 @@ export async function createPeople(ctx) {
     const T = c.clock.seconds, hours = c.clock.hours, fx = c.focus.x, fz = c.focus.z;
     const jumped = peopleJumped(Math.hypot(fx - lastFx, fz - lastFz), T - lastT);
     let animDt = 0;
+    if (life?.failed) day = NaN; // (said again to the one that goes on)
     if (life?.failed) { const k = sim.share; life = null; started = false; sim = simulation(); if (k >= 0) sim.setShare?.(k); sim.setPosts(allPosts()); if (keep) sim.setKeep(keep); if (movers) sim.setMovers(movers); if (spots) sim.setSpots(spots); sim.setElectric(electric); } // go on here
+    today(c.clock.day);
     if (life) { // src/traffic.js has asked for this frame's people already
       if (started) animDt = Math.min(0.1, Math.max(0, T - lastT));
       if (life.fills !== fills) { fills = life.fills; shownLook.fill(-1); } // other people

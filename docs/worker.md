@@ -54,6 +54,26 @@ console says why.
 the worker: `systems.traffic.setShare(0.5)` is passed on, and kept for the case that the main thread takes over. Said for the
 first time, when the streets are full already, the people start anew with so many; later on the number changes out of sight.
 
+## When a class ends
+
+Monday to Friday `src/people.js` says `setClasses(true)` to the simulation (here the message `{ classes: true }`), never with `t`, `view`,
+`seed` or `bench` in the address. Without it the streets are what they always were, to the millimetre. The hours are those of the rooms
+inside (`CLASSES` in `src/class-times.js`): 9:15, 10:45, 12:15 and so on. Then, in `src/people-sim.js`:
+
+- **Before the end** a few less are on their way, and nobody new sits down.
+- **For a quarter of an hour** about 1.6 times as many want to walk. They come one party after the other from the doors of the buildings with
+  class rooms (`src/class-doors.js`), the near ones and those with many rooms first of all. Out of a door that the camera sees nobody comes: then it is the
+  nearest way out round a corner. More than half go to another such building. Of those who sit about, four in ten get up.
+- **It is still the same number of people** (`capacity`, 250). On Marsh Plaza every place is taken at any time. Room for the wave is made by
+  those who get up, by those who went in before unseen, and by whoever is more than 155 m away, where nobody is drawn.
+- **Then** one after the other goes in where nobody sees it, until as many walk as before the end (`calm`), and the seats fill again until the next
+  class ends. The last one, at 20:45, lets out half as many.
+
+On such a day somebody who finds no room on an island goes a little further along (`offRoad()`). Before, he stood in the lane, a car waited for him,
+he and twenty others for the car, for minutes.
+
+As long as the rush lasts nobody crosses against the light, not even the few who otherwise do. `tools/test_class_change.mjs` counts all that; `--look --series` prints how it goes.
+
 ## What it saves
 
 Main-thread time of both systems per picture, in ms. Built game in headless Chromium, nothing drawn (no graphics card

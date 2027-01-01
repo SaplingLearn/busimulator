@@ -10,6 +10,7 @@
 //        { keep }               discs where nobody stands about (src/happenings/)
 //        { spots }              where they sit, stand and lie (src/seats.js)
 //        { electric }           which cyclists' bikes have a motor (1 a slot)
+//        { classes }            is it a day with classes (src/class-times.js)?
 //        { share }              { people, vehicles }: how many of them, 0..1
 //        { input, back }        one per picture: where to, seen from where; `back`: frames that are done with
 //   out  { input, frames }      the answer to each input: `input` to be used again, a frame for every step
@@ -32,7 +33,7 @@ import { prepareLanes } from './traffic-sim.js';
 import { buildTransitLayout } from './transit-data.js';
 import { decodeValues } from './values.js';
 
-let world = null, core = null, wanted = null, posts = null, spots = null, electric = null, clear = null;
+let world = null, core = null, wanted = null, posts = null, spots = null, electric = null, clear = null, classes = false;
 
 /** The same steps as startFirst() and startRest() in src/world-start.js, without what is only drawn. */
 async function build({ base, baked: files, seed, busSpacing, warmSeconds, trees, walls, year }) {
@@ -68,6 +69,7 @@ function begin(parked) {
   if (spots) core.spots(spots);
   if (electric) core.electric(electric);
   if (clear) core.keep(clear);
+  if (classes) core.classes(true);
 }
 
 const free = [], frames = [], transfer = [], answer = { input: null, frames };
@@ -93,6 +95,7 @@ async function take(data) {
   else if (data.electric) { electric = data.electric; core?.electric(electric); }
   else if (data.spots) { spots = data.spots; core?.spots(spots); }
   else if (data.keep) { clear = data.keep; core?.keep(clear); }
+  else if (data.classes !== undefined) { classes = data.classes; core?.classes(classes); }
   else if (data.share) { wanted = { ...wanted, ...data.share }; core?.share(data.share); }
 }
 // one after the other, also while the world is still being built

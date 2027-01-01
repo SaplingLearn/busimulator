@@ -15,6 +15,7 @@
 // or lets the player by (`soft`: a few seats in narrow rows, and staff who stand before a door behind their counter).
 
 import { RADIUS } from './interiors-world.js';
+import { CLASSES } from './class-times.js';
 import { GYM } from './inside-gym.js';
 import { ARENA, DOORS, gameDay, gameOn } from './arena/schedule.js';
 import { feast } from './year.js';
@@ -103,7 +104,6 @@ const WEEKEND = { cafe: 0.85, shop: 1.1, lobby: 0.5, library: 0.6, commons: 0.8,
 /** The most people in one room, about: what a place without end (a hall of 200 seats) is filled to. */
 const MOST = { cafe: 22, shop: 9, lobby: 14, library: 18, commons: 18, class: 26, meeting: 7, office: 4, project: 20, workshop: 9, church: 12, gym: 8, theatre: 40, rest: 18, wash: 4, suite: 14 };
 export const ROOM_MOST = 40;
-const CLASSES = [[8, 9.25], [9.5, 10.75], [11, 12.25], [12.5, 13.75], [14, 15.25], [15.5, 16.75], [17, 18.25], [18.5, 20.75]];
 /** A staff's hours. */
 const OPEN = { cafe: [6.8, 22.6], shop: [9.3, 20.1], lobby: [7, 23], library: [8, 23.5], office: [8.5, 17.5] };
 /** The nights before the exams (feast() of src/year.js) every library and reading room fills up and stays so; in this building the halls round it too, and the desk is manned till morning. */
