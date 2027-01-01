@@ -1315,7 +1315,7 @@ export function randomLook(seed = 1, { season = nowInYear().cold, rider = false 
   const styles = fem ? ['long', 'long', 'long', 'bun', 'ponytail', 'ponytail', 'curly', 'short', 'bob', 'bob', dark ? 'afro' : 'long']
     : ['short', 'short', 'short', 'buzz', 'curly', 'long', 'bun', dark ? 'afro' : 'short', dark ? 'buzz' : 'curly'];
   look.hair = { style: pick(r, styles), color: hairColor };
-  if (!fem && r() < 0.22) look.beard = true;
+  if (!fem && r() < 0.22 && !DYED_HAIR.includes(hairColor)) look.beard = true; // (a beard has the colour of the hair: none in green)
   const gl = r();
   if (gl < 0.18) look.glasses = true;
   else if (gl < 0.27 && !rider) look.glasses = 'shades';
