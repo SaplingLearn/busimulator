@@ -16,8 +16,8 @@ function frame(dt = 1 / HZ) { ctx.clock.seconds += dt; player.update(dt); ctx.fo
 const run = (s, stop) => { for (let i = 0; i < s * HZ; i++) { frame(); if (stop?.()) return i / HZ; } return s; }, E = () => { w.press('KeyE'); w.release('KeyE'); }, F = () => { w.press('KeyF'); w.release('KeyF'); }; // E gets in, F out
 const side = (x, z, i) => (x - mine.x) * Math.cos(mine.h) - (z - mine.z) * Math.sin(mine.h);
 const free = (x, z) => { const y = player.groundAt(x, z, player.position.y), f = footing(x, y, z); return col.isFree(x, z, 0.3, f, f + 1.7) && ob.blocked(x, z, 0.25, KIND.player, y) < 0; };
-/** Only somebody who walks by brushes him: nothing he has walked into himself. */
-const passer = (x, z) => { const y = player.groundAt(x, z, player.position.y), f = footing(x, y, z), j = ob.blocked(x, z, 0.25, KIND.player, y); return col.isFree(x, z, 0.3, f, f + 1.7) && j >= 0 && ob.kind[j] === KIND.person && Math.hypot(ob.vx[j], ob.vz[j]) > 0.3; };
+/** Only somebody who walks or drives by brushes him (the test puts him down beside the traffic): nothing he has walked into himself. */
+const passer = (x, z) => { const y = player.groundAt(x, z, player.position.y), f = footing(x, y, z), j = ob.blocked(x, z, 0.25, KIND.player, y); return col.isFree(x, z, 0.3, f, f + 1.7) && j >= 0 && Math.hypot(ob.vx[j], ob.vz[j]) > 0.3; };
 const at = (i, f, r) => [park.x[i] - Math.sin(park.h[i]) * f + Math.cos(park.h[i]) * r, park.z[i] - Math.cos(park.h[i]) * f - Math.sin(park.h[i]) * r];
 /** In from (f, r) of car i: what happened. */
 function getIn(i, f, r, how = {}) {
