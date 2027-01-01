@@ -8,11 +8,16 @@ Any parked car can be driven. All of it is in `src/driving.js`; the numbers are 
 | F | beside a parked car: round to the driver's door and in. At the wheel: brake, stop, get out. W or a second F makes it quick |
 | W, S | forward; brake, then reverse |
 | A, D | steer |
-| Space | handbrake |
+| Space | handbrake; with A or D the tail comes round |
+| W and S together | a burnout: the front holds the car, the back wheels spin; with A or D it goes round its front wheels |
 | Shift | the foot to the floor: more pull, and up to 70 mph instead of 45 on a long straight |
 | V | through the driver's eyes, and back |
 | mouse, arrows, wheel | look around, as everywhere, which never steers; a second later the view swings back to the front |
 | F held for a second | back onto the nearest free piece of street, when nothing else helps |
+
+**Drifting.** The back wheels lose their grip (`createTail` in `src/car-pace.js`, numbers in `DRIFT`): a little with W in a bend, much with Shift or the handbrake. All of it is one
+angle between where the car points and where it goes; the front wheels are turned against it by themselves, and past 30 degrees it is caught, so nobody spins round by accident. How
+much by kind: `TAIL` (a bus not at all). What one hears (`src/car-voice.js`), the marks (`src/tire-marks.js`) and the smoke (`src/tire-smoke.js`) all ask `rubber` in `src/sound-rules.js`. Test: `node tools/test_drift.mjs`.
 
 **Which cars.** Every parked one (`traffic.parkedCars`): sedans, hatchbacks, SUVs, pickups, vans, and box trucks, step vans, small and city buses, which stand along the
 rows of the car parks. Not the bus in two parts, and not the cars on the two decks of the former hotel (they are walls of the collision). Test: `node tools/test_big_vehicles.mjs`.

@@ -47,7 +47,7 @@ export function makeCarVoice(SR, spec, seed = 1, bank = {}) {
       step() {
         load += (now.load - load) * 0.06; const low = 1 - smooth(idle * 1.1, idle * 2, now.revs), up = smooth(idle, idle * 4.4, f); let to = Math.max(idle * (1 + 0.018 * hunt() * low), now.revs) * (1 + 0.004 * flow()); if (!on) to = idle * Math.max(0.35, 1 - ended / 0.7); f += (to - f) * (on ? 0.08 : 0.03);
         const cranks = start ? S.cranks ?? 0.75 : 0; mix = on ? smooth(cranks, cranks + 0.7, since + 0.02) : Math.max(0, 1 - ended / 0.55); sg = on ? 1 - smooth(cranks + 0.3, cranks + 1.3, since) : 0; if (now.revs > idle * 1.4) { mix = Math.max(mix, 0.8); sg *= 0.5; }
-        A.set(f, load); B?.set(f, load); if (C) { C.set(f, load); low3 = 1 - smooth(34, 52, f / (S.small ?? 1)); } g = (0.3 + 0.42 * up) * (0.62 + 0.55 * load); gw = (S.deep ?? 0) * (0.6 + 0.4 * up); gb = (S.edge ?? 0) * (0.3 + 0.7 * load) * (0.5 + 0.5 * up); roof.set((2600 + 2200 * up + 6500 * load) * (S.open ?? 1), 0.6); end.set(30, 0.7);
+        A.set(f, load); B?.set(f, load); if (C) { C.set(f, load); low3 = 1 - smooth(34, 52, f / (S.small ?? 1)); } g = (0.46 + 0.34 * up) * (0.8 + 0.37 * load); gw = (S.deep ?? 0) * (0.6 + 0.4 * up); gb = (S.edge ?? 0) * (0.3 + 0.7 * load) * (0.5 + 0.5 * up); roof.set((2600 + 2200 * up + 6500 * load) * (S.open ?? 1), 0.6); end.set(30, 0.7);
       },
       next() { let x = low3 < 1 ? A.next() : 0; if (B) x = x * (1 - share) + B.next() * share; if (low3 > 0) x = x * Math.sqrt(1 - low3) + C.next() * Math.sqrt(low3); const y = end.high(roof.low(x + warm.low(x) * gw + bite.band(x) * gb)); return Math.tanh(y * g * mix * 5.2) * 0.62 + (sg > 0.001 && start ? start.next() * sg * (S.startLevel ?? 1) : 0); },
     };
@@ -98,7 +98,7 @@ export function makeCarVoice(SR, spec, seed = 1, bank = {}) {
   function tyreStep() {
     const v = now.v, m = (1 - now.air) * Math.max(now.slip, now.side * 0.9, now.spin * 0.8), hot = m * smooth(0.6, 3.5, now.spin > 0.05 ? 6 : v), is = want.spin > Math.max(want.slip, want.side) ? 'spin' : want.slip >= want.side ? 'slip' : 'side';
     if (Math.max(want.slip, want.side, want.spin) > 0.05 && is !== kind) { kind = is; for (const l of V) { const q = l.two[l.k]; if (q.R && q.n - q.i > q.f) q.n = q.i + q.f; } } cry += (hot - cry) * (hot > cry ? 0.045 : 0.0075); wob = 1 + 0.09 * quake(); slow += (0.86 + 0.16 * smooth(2, 18, v) - slow) * 0.01; dull.set((2600 + 3800 * smooth(0, 16, v)) / Math.sqrt(heavy), 0.6);
-    rolls = (0.05 * smooth(0.4, 14, v) + 0.045 * smooth(12, 32, v)) * (own4.roll ?? 1) * (1 - now.air); hums = (own4.hum ?? 0) * smooth(2, 12, v) * (1 - now.air); if (hums) tread.set(clamp(v * (own4.blocks ?? 9), 40, 420), 5); roll.set(420 + 14 * v, 0.6); roll2.set(150 + 5 * v, 0.7);
+    rolls = (0.1 * smooth(0.4, 12, v) + 0.06 * smooth(12, 32, v)) * (own4.roll ?? 1) * (1 - now.air); hums = (own4.hum ?? 0) * smooth(2, 12, v) * (1 - now.air); if (hums) tread.set(clamp(v * (own4.blocks ?? 9), 40, 420), 5); roll.set(420 + 14 * v, 0.6); roll2.set(150 + 5 * v, 0.7);
   }
   function tyreNext() {
     const n = hiss(), r = roll.band(n) * rolls * 1.1 + roll2.low(n) * rolls * 1.1 + (hums ? tread.band(n) * hums * 0.3 : 0); if (cry < 0.002) { for (const l of V) for (const v of l.two) v.i = v.n; return r; } let y = 0;

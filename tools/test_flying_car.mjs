@@ -12,6 +12,7 @@ import { createDriving } from '../src/driving.js';
 import { AIR, setRoofs } from '../src/flying-car.js';
 import { STREAM } from '../src/flying-trail.js';
 import { BODIES } from '../src/vehicles.js';
+import { MATS } from '../src/vehicle-bodies.js';
 import { KIND } from '../src/obstacles.js';
 import { footing, landY } from '../src/land.js';
 
@@ -56,6 +57,9 @@ LIVE = false;
 
 // ---- flying ----------------------------------------------------------------------------------------------------------------------------
 hang(-150, 90, -40, Math.PI / 2); run(1); { let a = 0, v0 = 0, most = 0; run(9, ['KeyW'], () => { const v = speed(); a = Math.max(a, (v - v0) * HZ); v0 = v; most = Math.max(most, v); }); check(most > 36 && most < 46 && a < 18, 'W: fast, and gently so', `${most.toFixed(0)} m/s, ${a.toFixed(0)} m/s² at most`); check(trail.count > 30 && trail.length > 30 && trail.strength > 0.8, 'two ribbons of light behind it', `${trail.count} points, ${trail.length.toFixed(0)} m`); }
+{ // it starts in the jets' mouths, as they are built
+  const B = BODIES[mine.k >= 0 ? park.body[mine.k] : 0], V = B.build(0).faces.filter((f) => f.m === MATS.glow).flatMap((f) => f.v), P = V.filter((v) => v[0] > 0.2 && v[2] > 1.5), mid = [0, 1].map((a) => (Math.min(...P.map((v) => v[a])) + Math.max(...P.map((v) => v[a]))) / 2), z = Math.max(...P.map((v) => v[2]));
+  check(P.length > 0 && Math.abs(mid[0] - STREAM.x) < 0.03 && Math.abs(mid[1] - STREAM.y) < 0.03 && Math.abs(z - STREAM.z) < 0.08, 'the trail starts in the mouths of the jets', P.length ? `built at ${mid.map((v) => v.toFixed(2))}, ${z.toFixed(2)}; starts at ${STREAM.x}, ${STREAM.y}, ${STREAM.z}` : 'no jets found'); }
 { let gap = 0; for (let i = 0; i + 1 < trail.count; i++) gap = Math.max(gap, Math.hypot(...[0, 1, 2].map((q) => trail.data[i * 32 + q] - trail.data[(i + 1) * 32 + q]))); check(gap < 3.2, 'without a gap', `${gap.toFixed(1)} m between two points at most`); }
 { const t = run(6, ['KeyS'], () => mine.v < 0.3); check(t < 4.5, 'S: it stands', `${t.toFixed(1)} s`); run(4, ['KeyS']); check(mine.v < -4 && mine.v > -10, 'and backs off', `${mine.v.toFixed(1)} m/s`); run(4); }
 hang(-300, 60, -60, Math.PI / 2); run(1); { const h = mine.h; w.press('KeyW'); for (let i = 0; i < 90; i++) { w.mouse(14, 0); frame(); } w.release('KeyW'); check(Math.abs(wrap(mine.h - h)) < 1e-6 && Math.abs(wrap(Math.atan2(-fly.velocity.x, -fly.velocity.z) - h)) < 0.02 && Math.abs(wrap(player.cameraYaw - h)) > 0.8, 'looking sideways turns the view and not the car', `${wrap(player.cameraYaw - h).toFixed(1)} rad`); }

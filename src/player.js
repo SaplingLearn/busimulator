@@ -861,7 +861,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   }
 
   let room_ = 0, roomBoom = CAM_DISTANCE; // 0 outdoors .. 1 indoors, for the length of the boom; the last building's boom
-  const ahead = new THREE.Vector3(), dirAhead = new THREE.Vector3(), going = new THREE.Vector3(), was = new THREE.Vector3();
+  const ahead = new THREE.Vector3(), dirAhead = new THREE.Vector3(), going = new THREE.Vector3(), was = new THREE.Vector3(), led = new THREE.Vector3(NaN, 0, 0);
   let turning = 0, wasYaw = 0; // rad/s, and where the view was a frame ago
   let posed = false; // the start menu or the page of clothes turns the view: pose()
   let duck = 0; // rad: so much lower than asked for, under a doorway
@@ -901,7 +901,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     else camera.rotation.set(-clamp(camPitch + fore * EYES_FALL.nod, -EYES_PITCH, EYES_PITCH), camYaw, tilt, 'YXZ');
     widen(dt, EYES_WIDER, snap); lens(indoors || wheel ? EYES_NEAR_IN : EYES_NEAR);
     visual.visible = !!character; if (character) character.gone = 0; lensWay.value.x = 0; lensWay.value.y = pos.y;
-    focus.set(pos.x, pos.y + (car?.on ? car.eye : CAM_FOCUS_HEIGHT), pos.z); was.copy(focus); wasYaw = camYaw; room_ = indoors ? 1 : 0; if (indoors) roomBoom = indoors.boom; camDistance = boom = Math.min(zoom, indoors ? roomBoom : zoom); // (ready for the usual one)
+    focus.set(pos.x, pos.y + (car?.on ? car.eye : CAM_FOCUS_HEIGHT), pos.z); was.copy(focus); led.copy(focus); wasYaw = camYaw; room_ = indoors ? 1 : 0; if (indoors) roomBoom = indoors.boom; camDistance = boom = Math.min(zoom, indoors ? roomBoom : zoom); // (ready for the usual one)
   }
   /** On the bike or at the wheel: the view turns with it, and a while after he looked round it goes back to the front. */
   function eyesFront(dt, turned, rest = 0) {
@@ -928,11 +928,14 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const fx = pos.x, fy = pos.y + (car?.on ? car.eye : CAM_FOCUS_HEIGHT), fz = pos.z;
     if (snap) focus.set(fx, fy, fz);
     else {
-      const k = damp(CAM_FOLLOW_RATE, dt);
-      focus.x += (fx - focus.x) * k; focus.y += (fy - focus.y) * k; focus.z += (fz - focus.z) * k;
+      // As far behind him as if it followed without a break: k times what is missing would be another distance after a long picture than
+      // after a short one, 30 cm in a fast car, and the car would jump to and fro before the lens.
+      const k = damp(CAM_FOLLOW_RATE, dt), q = dt > 0 ? 1 - k / (CAM_FOLLOW_RATE * dt) - k : 0, known = led.x === led.x; // (led: where he was a picture ago)
+      focus.x += (fx - focus.x) * k + (known ? (fx - led.x) * q : 0); focus.y += (fy - focus.y) * k + (known ? (fy - led.y) * q : 0); focus.z += (fz - focus.z) * k + (known ? (fz - led.z) * q : 0);
       // the lagging focus must not cut a corner through a building: the player's own chest never does
       if (shut(focus.x, focus.y, focus.z)) focus.set(fx, fy, fz);
     }
+    led.set(fx, fy, fz);
 
     // Under the head of a doorway the view goes lower, so that it follows him through instead of leaping in front of the wall above it: the
     // least of a few steps down that leaves the boom free. Looked for a little higher than it is (CAM_DUCK_AHEAD), to be low in time.
@@ -1099,6 +1102,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
         pos, vel, held: (code) => keys.has(code), stick, damp,
         get yaw() { return yaw; }, set yaw(v) { turnRate = 0; yaw = wrapAngle(v); object.rotation.y = yaw; },
         get lookYaw() { return lookYaw; }, set lookYaw(v) { lookYaw = v; }, get lookPitch() { return lookPitch; }, set lookPitch(v) { lookPitch = v; }, get lookIdle() { return lookIdle; }, get eyes() { return own(); }, eyesFront,
+        /** The view from behind turns with the car at once: not through the easing that is there for the mouse, which lags by more or less as pictures come. */ swing(by) { lookYaw += by; camYaw += by; },
         get zoom() { return zoom; }, set zoom(v) { zoom = v; }, get up() { return own() ? -lookPitch : CAM_PITCH - lookPitch; }, under, // (how far he looks up, rad: src/flying-car.js)
         edge() { atEdge = EDGE_STAY; }, get still() { return ride === RIDE_NONE && !fly && !indoors; },
       });
@@ -1176,7 +1180,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** What he stands in has moved (src/tram-ride.js): he is at (x, z) now, dy higher and turned by `turn`, camera and all. */
     carry(x, z, turn, dy) {
       const c = Math.cos(turn), s = Math.sin(turn), dx = x - pos.x, dz = z - pos.z, ax = focus.x - pos.x, az = focus.z - pos.z, vx = vel.x;
-      pos.set(x, pos.y + dy, z); focus.set(x + ax * c + az * s, focus.y + dy, z - ax * s + az * c); vel.set(vx * c + vel.y * s, vel.y * c - vx * s);
+      pos.set(x, pos.y + dy, z); focus.set(x + ax * c + az * s, focus.y + dy, z - ax * s + az * c); led.x = NaN; vel.set(vx * c + vel.y * s, vel.y * c - vx * s);
       yaw = wrapAngle(yaw + turn); lookYaw += turn; camYaw += turn; object.rotation.y = yaw; fromX += dx; fromZ += dz; turnX += dx; turnZ += dz; stillX = NaN;
     },
     /** Up or down by dy at once, camera and all (a lift). */

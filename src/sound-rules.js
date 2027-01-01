@@ -71,9 +71,10 @@ export function slide(v, turn, { gas = 0, brake = 0, hand = false, hard = false 
   return Math.min(1, Math.max(side * 0.7, stop, go) + 0.3 * Math.min(side, stop));
 }
 /** The same in three kinds, for src/car-voice.js: slip the wheels stand, side it slides through a bend, spin they turn on the spot. grip: of the ground (WHEELS), less when wet. */
-export function rubber(v, turn, { gas = 0, brake = 0, hand = false, hard = false }, grip, out) {
+/** tail: what the back wheels alone do, out in a drift (`drift` rad, src/car-pace.js) or spinning while the car stands (`burn` 0..1). */
+export function rubber(v, turn, { gas = 0, brake = 0, hand = false, hard = false, drift = 0, burn = 0, loose = 0 }, grip, out) {
   const s = Math.abs(v); out.slip = grip * Math.max(brake * smooth(5.5, 12.5, s), hand ? smooth(1.5, 6, s) : 0); out.side = grip * smooth(4.3, 6.4, Math.abs(turn) * s) * smooth(3.5, 7, s);
-  out.spin = v > 0.05 ? grip * gas * (hard ? 0.85 : 0.22) * clamp((7.5 - v) / 4, 0, 1) : 0; return out;
+  out.tail = grip * smooth(0.05, 0.34, Math.abs(drift)) * smooth(1.5, 5, s); out.spin = Math.max(grip * burn, v > 0.05 ? grip * Math.max(gas * (hard ? 0.85 : 0.22) * clamp((7.5 - v) / 4, 0, 1), gas * loose * 0.6 * smooth(0.04, 0.2, Math.abs(drift))) : 0); return out;
 }
 
 // ---- doors ---------------------------------------------------------------------------------------------------------------------

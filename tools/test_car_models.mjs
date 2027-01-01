@@ -9,6 +9,7 @@ import { DRIVABLE, LOOK, MAKERS, MARK, MARKS, MODELS, PLATE, STICKERS, STICKER_S
 import { LOOKS as WHEEL_LOOKS, TINT, WALL, TREAD, WHEELS, wheelOf } from '../src/car-wheels.js';
 import { SECONDS } from '../src/car-clips.js';
 import { PAINT, TYPES } from '../src/traffic-sim.js';
+import { MATS } from '../src/vehicle-bodies.js';
 import { BODIES, BODY, VAR, createVehicles, paintOf, pickBody, sharesOf, vehicleBits, vehicleShapes } from '../src/vehicles.js';
 
 let bad = 0; const check = (ok, what, more = '') => { if (!ok) bad++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''}`); };
@@ -62,10 +63,20 @@ const made = vehicleShapes(), NB = BODIES.length, WHEELS_N = WHEEL_LOOKS.length;
   check(L.every((m) => WHEELS[m.body]) && names.every((n) => MODELS[n]) && BODIES.every((b) => wheelOf(b.name) >= 0), 'every model has a row of its own for its wheels', `${names.length}`);
   check(WHEEL_LOOKS.every((w) => TINT[w.rim] && TINT[w.hub] && WALL[w.wall] !== undefined && TREAD[w.tread] !== undefined && w.rr > 0.5 && w.rr < 0.8), 'made of what there is');
   let least = 99, who = ''; names.forEach((a, i) => names.slice(i + 1).forEach((b) => { const p = sees(WHEELS[a]), q = sees(WHEELS[b]), d = p.filter((v, k) => v !== q[k]).length; if (d < least) { least = d; who = `${a}, ${b}`; } })); check(least >= 2, 'no two of them alike', `the nearest, ${who}, differ in ${least} things`);
-  const tris = WHEEL_LOOKS.map((_, i) => made.geos[2 * NB + i].index.length / 3), mean = tris.reduce((a, b) => a + b, 0) / tris.length; check(mean < 850 && Math.max(...tris) < 1200, 'no heavier than wheels were (751 to 892 triangles)', `${Math.min(...tris)} to ${Math.max(...tris)}, ${mean.toFixed(0)} on average`);
-  let out = 0, wide = 0; for (let i = 0; i < WHEELS_N; i++) { const P = made.geos[2 * NB + i].attributes.position.array; for (let k = 0; k < P.length; k += 3) { out = Math.max(out, Math.hypot(P[k + 1], P[k + 2])); wide = Math.max(wide, P[k]); } } check(out < 0.335 * 1.022 && wide < 0.1125 * 1.12, 'no block stands far out of a tyre', `${(out / 0.335).toFixed(3)} of its radius`);
+  const tris = WHEEL_LOOKS.map((_, i) => made.geos[2 * NB + i].index.length / 3), mean = tris.reduce((a, b) => a + b, 0) / tris.length; check(mean < 900 && Math.max(...tris) < 1200, 'no heavier than wheels were (751 to 892 triangles, and 72 for the side one sees under the car)', `${Math.min(...tris)} to ${Math.max(...tris)}, ${mean.toFixed(0)} on average`);
+  let out = 0, wide = 0; for (let i = 0; i < WHEELS_N; i++) { const P = made.geos[2 * NB + i].attributes.position.array; for (let k = 0; k < P.length; k += 3) { out = Math.max(out, Math.hypot(P[k + 1], P[k + 2])); wide = Math.max(wide, P[k]); } } { const bare = WHEEL_LOOKS.filter((_, i) => { const g = made.geos[2 * NB + i], P = g.attributes.position.array, I = g.index, rings = [0.1, 0.19, 0.28].map(() => 0); for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], nx = (P[b + 1] - P[a + 1]) * (P[c + 2] - P[a + 2]) - (P[b + 2] - P[a + 2]) * (P[c + 1] - P[a + 1]); if (nx > -1e-7) continue; [0.1, 0.19, 0.28].forEach((r, k) => { for (let q = 0; q < 12; q++) { const y = r * Math.sin(q * 0.5236 + 0.1), z = r * Math.cos(q * 0.5236 + 0.1), s = (i, j) => (P[j + 1] - P[i + 1]) * (z - P[i + 2]) - (P[j + 2] - P[i + 2]) * (y - P[i + 1]); if (s(a, b) <= 1e-9 && s(b, c) <= 1e-9 && s(c, a) <= 1e-9 && P[a] < 0) rings[k] |= 1 << q; } }); } return rings.some((r) => r !== 4095); }); check(!bare.length, 'seen from under the car every wheel has an inner side without a hole', bare.length ? `${bare.length} have none` : ''); }
+  check(out < 0.335 * 1.022 && wide < 0.1125 * 1.12, 'no block stands far out of a tyre', `${(out / 0.335).toFixed(3)} of its radius`);
   const poke = BODIES.flatMap((b, k) => made.bodies[k].wheels.filter((w) => w.x + w.w * 0.5 * 1.1 > b.wid / 2).map(() => b.name)); check(!poke.length, 'none stands out of the wings', poke.join(', '));
 }
+{ // from below, its wheels taken away (one of them folds them up): nobody looks into a car
+  const same = (m, n) => m.cls === MATS[n].cls && m.c.every((v, i) => v === MATS[n].c[i]), DARK = ['liner', 'under', 'well'], open = []; // (behind a back there may be another dark side of the chassis: that is no look into the car)
+  for (const b of BODIES.filter((q) => /^(hatch|sedan|suv|wagon$|pickup|minivan)/.test(q.name))) {
+    const T = []; for (const f of b.build(0).faces) for (let i = 1; i + 1 < f.v.length; i++) T.push([f.v[0], f.v[i], f.v[i + 1], f.m]); let holes = 0, n = 0;
+    for (let u = -b.len / 2 + 0.25; u < b.len / 2 - 0.2; u += 0.21) for (let x = 0.07; x < b.wid / 2 - 0.12; x += 0.13) { // straight up
+      let front = 1e9, back = 1e9, m = null; for (const [p, q, r, mat] of T) { const d = (q[0] - p[0]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[0] - p[0]); if (Math.abs(d) < 1e-9) continue; const s = ((x - p[0]) * (r[2] - p[2]) - (u - p[2]) * (r[0] - p[0])) / d, t = ((q[0] - p[0]) * (u - p[2]) - (q[2] - p[2]) * (x - p[0])) / d; if (s < 0 || t < 0 || s + t > 1) continue; const y = p[1] + s * (q[1] - p[1]) + t * (r[1] - p[1]); if (d > 0) { if (y < front) { front = y; m = mat; } } else back = Math.min(back, y); }
+      n++; if (back < front - 0.01 && (!m || !DARK.some((d) => same(m, d)))) holes++; }
+    if (holes > n * 0.01) open.push(`${b.name} ${holes} of ${n}`); }
+  check(!open.length, 'from below nobody looks into a car, wheels or no wheels', open.join(', ')); }
 { // drawn: the same four calls, and a car with a bicycle is one instance more
   const F = createVehicles(made), V = F.v, put = (name, bits, c, m) => { F.begin(); V.body = BODY[name]; V.bits = bits; V.plate = plateOf(7); F.put(c, m); F.end(); return [F.stats.calls, F.stats.triangles]; };
   const plain = put('suvA', 0, 1, 0), rack = put('suvA', MARK.rack << LOOK.mark, 1, 0), dice = put('suvA', MARK.dice << LOOK.mark, 0, 1), mid = put('suvA', 0, 0, 1), truck = put('pickupA', MARK.rack << LOOK.mark, 1, 0), truck0 = put('pickupA', 0, 1, 0);
