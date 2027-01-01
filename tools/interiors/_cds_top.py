@@ -1,4 +1,7 @@
-"""Floor 17 of cds.py, the highest one can get to: a ring of rooms round the core with the lifts, glass on all four sides.
+"""Floor 17 of cds.py, the highest one can get to: a ring of rooms round the core with the lifts, glass to the river, the east and the avenue.
+
+The west is walls, though the real floor has glass there: from 75 m one looks down the whole campus that way, 532,000 triangles at
+the high quality (measured 1 January 2027, the budget is 450,000).
 
 READ from the architect's plan of that floor: the hall and the lounge towards the river, the court in the north-east corner, the
 two meeting rooms, the lounges and corridors in the south and west, washrooms, pantry, lifts. What stands in them is partly read, partly
@@ -27,16 +30,16 @@ def build(H):
 def shell(H):
     I, cell = H.I, H.cell
     con, dry = dict(floor="cds_concrete"), dict(floor="cds_carpet", ceil="ceiling_white")
-    hall = cell("great hall", K, (W0, 32.1, 28.7, N1), floor="cds_oak_floor", walls={0: "cds_board"})
+    hall = cell("great hall", K, (W0, 32.1, 28.7, N1), floor="cds_oak_floor", walls={0: "cds_board", 3: "cds_board"})
     lounge = cell("lounge", K, (28.78, 32.1, 36.2, N1), floor="cds_oak_floor")
     court = cell("sky court", K, (36.35, 32.1, E1, N1), h=COURT, floor="oak_boards_dark", wall="cds_white", ceil="cds_white")
     landing = cell("landing", K, [(30.35, 15.02, FR), (38.32, 15.02, FR), (38.32, 28.75, "cds_board"), (E1, 28.75), (E1, 31.98), (30.35, 31.98, "cds_slats"),
                                   (30.35, 28.72, "cds_slats"), (35.62, 28.72, "cds_slats"), (35.62, 19.82, "cds_slats"), (30.35, 19.82, "cds_slats")], **con)
     passage = cell("passage", K, (30.35, 19.9, 31.82, 28.64), wall="cds_slats", **con)
     river = cell("river corridor", K, (W0, 29.65, 30.27, 31.92), walls={0: "cds_slats"}, **con)
-    west = cell("west corridor", K, (W0, 18.3, 9.85, 29.57), walls={1: "cds_slats"}, **con)
+    west = cell("west corridor", K, (W0, 18.3, 9.85, 29.57), walls={1: "cds_slats", 3: "cds_board"}, **con)
     pantry = cell("pantry", K, (10.0, 19.7, 13.5, 29.5), h=2.9, floor="cds_concrete", ceil="ceiling_white")
-    corner = cell("west lounge", K, (W0, 12.12, 12.42, 18.2), use="lounge", **dry)
+    corner = cell("west lounge", K, (W0, 12.12, 12.42, 18.2), use="lounge", walls={3: "cds_board"}, **dry)
     south = cell("south corridor", K, (12.5, 12.12, 28.87, 13.62), h=3.2, walls={2: "cds_slats"}, **dry)
     avenue = cell("south lounge", K, [(28.95, S0), (38.32, S0), (38.32, 14.86), (30.35, 14.86), (30.35, 13.62), (28.95, 13.62)], use="lounge", **dry)
     meet = [cell(f"meeting room 17{n}", K, (38.42, v0, E1, v1), h=3.4, walls={0: "cds_board", 2: "cds_board"}, use="meeting room", **dry) for n, v0, v1 in (("a", 21.75, 28.65), ("b", 14.72, 21.65))]
@@ -66,12 +69,10 @@ def shell(H):
 
 
 def glazing(H):
-    """Every outer wall is glass from the floor to the ceiling, cut to the rooms."""
+    """The outer walls but the west one are glass from the floor to the ceiling, cut to the rooms."""
     y0, y1, w = TOP + 0.08, TOP + HIGH - 0.1, H.window
     for a, z in ((7.45, 12.1), (12.2, 17.3), (17.4, 22.5), (22.6, 28.6), (28.9, 36.1), (36.45, 42.8)):
         w("n", 43.0, a, z, y0, y1)
-    for a, z in ((32.2, 37.3), (37.4, 42.48), (29.75, 31.82), (18.4, 23.9), (24.0, 29.45), (12.22, 18.1)):
-        w("w", 6.93, a, z, y0, y1)
     w("s", 7.64, 29.05, 33.6, y0, y1), w("s", 7.64, 33.7, 38.22, y0, y1)
     w("e", 43.33, 28.85, 31.88, y0, y1), w("e", 43.33, 21.85, 28.55, y0, TOP + 3.3), w("e", 43.33, 14.82, 21.55, y0, TOP + 3.3), w("e", 43.33, 32.2, 42.48, y0, y1)
     for y in (79.25, 83.72):                                             # the two storeys of plant above: only the court goes up through them
@@ -116,7 +117,7 @@ def great_hall(H, rng):
         for k, h in enumerate((0.25, 0.4, 0.32, 0.55, 0.45, 1.25, 0.5, 0.36, 0.42, 0.28)):
             f.box("cds_ink_red" if k == 5 else "cds_ink", -1.6 + 0.32 * k, 0.6, 0.126, -1.34 + 0.32 * k, 0.6 + h, 0.13)
     I.put(r, "lectern_media", 16.4, 33.3, 160, tint="#e4e2dc")
-    I.wall_put(r, "cds_plan", "front", 20.6)
+    I.wall_put(r, "cds_plan", "front", 20.6), I.wall_put(r, "cds_plan", "left", 34.9), I.wall_put(r, "cds_plan", "left", 39.6)
     for i, (u, v) in enumerate(((21.6, 35.0), (25.7, 35.0), (21.6, 37.9), (25.7, 37.9), (21.6, 40.7), (25.7, 40.7))):
         table_of_four(H, r, rng, u, v, i % 3 == 1)
     m = Mesh()                                                               # the curtain that can close the hall, gathered at the wall, and its rail
@@ -230,8 +231,10 @@ def west_side(H, rng):
         a = math.radians(45 + 90 * k)
         I.put(r, "cds_shell", 10.0 + 0.95 * math.cos(a), 15.5 + 0.95 * math.sin(a), (math.degrees(a) + 270) % 360 + rng.uniform(-9, 9), y=0.014, tint=TEAL)
     I.put(r, "plant_palm", 11.5, 17.3, tint="#3a3c40", loose=True), lamps(H, r, [8.8, 11.2], [13.4, 15.4, 17.2], 0.9)
-    for v in (20.4, 23.0, 27.0):                                             # to sit and look at the bridge and the evening
-        I.put(c, "cds_cube_long", 8.3, v, 270, tint=SAND)
+    for v in (21.2, 26.4):                                                   # boards to write on, and seats before them
+        I.wall_put(c, "cds_plan", "left", v), I.put(c, "cds_cube_long", 9.45, v, 270, tint=SAND)
+    for v in (14.2, 16.2):
+        I.wall_put(r, "bookcase_low", "left", v, tint="#c79a62")
     lamps(H, c, [8.6], [19.6, 22.4, 25.2, 28.0], 0.9)
     # the pantry: a counter with the urn and two basins along the core, three small tables
     I.item(p, (12.85, 20.6, 0, 13.48, 26.2, 0.92), "cds_board"), I.item(p, (12.82, 20.57, 0.92, 13.48, 26.23, 0.96), "cds_black_stone"), I.item(p, (13.15, 20.6, 1.5, 13.48, 26.2, 2.2), "cds_oak", solid=False)

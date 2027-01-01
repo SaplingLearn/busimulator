@@ -64,7 +64,7 @@ those of `cds.py`: metres to the east and to the north.
 | East: two meeting rooms with a long table | READ | 1 for the place and twelve seats, ours have ten; the screens ESTIMATE |
 | South: six rooms in a row along the avenue, and two in the east | READ | 1; not built: their doors are shut and say nothing |
 | South: a lounge with a rug, open to the corridor, with glass and a door to the east zone | READ | 1 |
-| West: a passage along the glass, a pantry beside it, a small lounge with a round table | READ | 1; what stands on the counter ESTIMATE |
+| West: a passage along the glass, a pantry beside it, a small lounge with a round table | READ | 1; what stands on the counter ESTIMATE. **Ours has walls in the west, not glass**, also in the hall: the look down the whole campus was 532,000 triangles at high. The boards to write on and the shelves before these walls are ours |
 | Outside in the west: a planted roof with a small deck | READ | 1; not built, no door leads there |
 | Height of the floor and of its rooms | ESTIMATE | 74.8 m and 4.0 m, from the glass of the outside (74.7 to 79.03) |
 | The glass on the avenue side | READ | 1 shows glass; the outside has a toothed wall there without panes of its own on this storey, ours are cut into it |
