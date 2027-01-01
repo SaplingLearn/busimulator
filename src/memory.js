@@ -5,6 +5,8 @@
 //   full    a computer: everything stays
 //   short   what is only seen close by is on the graphics card only close by (src/stow.js)
 //   least   the same, without the finest parts (src/close-later.js: 110 MB, and 14 MB less to fetch), pictures half as wide
+//   bare    only after the browser has ended the page: no window frames and doors, no town round the map, no insides, the lowest preset.
+//           Safari starts a page that it has ended anew once, and the second time it gives up: that one start has to succeed
 //
 // memory.room is set once, in src/main.js, before anything is made; whoever can do with less asks it. Pure but for sparing(): tools/test_memory.mjs.
 //
@@ -12,32 +14,35 @@
 // closed takes it away again. Who finds it at the start knows that the page before was ended in the middle of something: each time, the start is lighter.
 import * as THREE from 'three';
 
-const ROOMS = ['full', 'short', 'least'];
+export const ROOMS = ['full', 'short', 'least', 'bare'];
 export const memory = { room: 'full' };
-export const least = () => memory.room === 'least';
+export const bare = () => memory.room === 'bare';
+export const least = () => memory.room === 'least' || bare();
 
 /** What this device has room for. An iPad calls itself a Mac, but Macs have no touch. memory: GB as the browser says, 8 at most; Safari and Firefox say nothing. */
 export function roomOf({ system = '', touches = 0, memory: gb, died = 0 }) {
   const apple = /iPhone|iPod|iPad/.test(system) || (/Macintosh/.test(system) && touches > 1), phone = apple || /Android|Mobi/i.test(system);
   const at = apple || (phone && !(gb > 4)) ? 2 : phone || gb <= 4 ? 1 : 0;
-  return ROOMS[Math.min(2, at + (at ? died : 0))];
+  return ROOMS[Math.min(3, at + (at ? died : 0))];
 }
-/** Does it start with the lowest preset, whatever was chosen before? Only where the lightest room was not enough. */
-export const startLow = ({ died = 0, ...device }) => roomOf(device) !== 'full' && ROOMS.indexOf(roomOf(device)) + died > 2;
+/** Does it start with the lowest preset, whatever was chosen before? Only where `least` was not enough. */
+export const startLow = (device) => roomOf(device) === 'bare';
 
-const KEY = 'busimulator.open', KEEP = 30 * 86_400_000, READ = { died: 0, at: 0, open: false };
+const KEY = 'busimulator.open', KEEP = 30 * 86_400_000, READ = { died: 0, at: 0, open: false, step: '' };
 /**
- * The note: { died: how often the page was ended, at: when last, open: it is in sight }. Returns { died, again }: how often, this time counted in; whether it was this time.
+ * The note: { died: how often the page was ended, at: when last, open: it is in sight, step: how far it had come }. Returns { died, again, step }: how often, this time counted in; whether it was this time; where.
  * store: { get(key), set(value, key) }; now: ms. What is a month old is forgotten.
  */
 export function lastTime(store, now = Date.now()) {
   let was = READ; try { was = { ...READ, ...JSON.parse(store.get(KEY)) }; } catch { /* nothing, or not ours */ }
   const old = now - was.at > KEEP, died = Math.min(9, (old ? 0 : was.died) + (was.open && !old ? 1 : 0));
   store.set(JSON.stringify({ died, at: died ? (was.open ? now : was.at) : now, open: false }), KEY);
-  return { died, again: was.open && !old };
+  return { died, again: was.open && !old, step: String(was.step || '') };
 }
 /** He has chosen a preset himself: the next start takes it, unless the page is ended with it. */
 export const chosen = (store, now = Date.now()) => { if (store.get(KEY)) store.set(JSON.stringify({ ...READ, at: now, open: true }), KEY); };
+/** How far the start has come: the next one can say where this one was ended. */
+export const reached = (store, step) => { try { const was = JSON.parse(store.get(KEY)); if (was) store.set(JSON.stringify({ ...was, step }), KEY); } catch { /* blocked storage */ } };
 /** From now on the note says whether the page is in sight. */
 export function watch(store, page = document, win = window) {
   const write = (open) => { try { store.set(JSON.stringify({ ...READ, ...JSON.parse(store.get(KEY)), open }), KEY); } catch { /* blocked storage */ } };

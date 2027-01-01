@@ -41,6 +41,7 @@ import { breathe, inSteps } from './baked.js';
 import { maxTextureSize, prepareAtlas, setAtlasLevels } from './atlas.js';
 import { CloseTier, closeSteps, isClose } from './buildings-close.js';
 import { addSurfaceAttributes, addWallAngles, loadSurface, patchSurfaceMaterial, surfaceClass, TABLES_URL, thawWalls } from './building-surface.js';
+import { bare, memory } from './memory.js';
 import { dropPack, loadImages, loadPack, readClose, packedAngles, thawBatch } from './world-pack.js';
 import { snowy } from './snow.js';
 
@@ -79,7 +80,8 @@ export async function loadBuildings(url = MODEL_URL, { closeLate = false } = {})
     return bytes && inSteps(closeSteps(bytes)).catch((err) => { console.warn('[buildings] close file unreadable, drawing without the close tier:', err); return null; });
   };
   let closeBytes = closeLate ? null : askClose();
-  let detailPack = loadPack('detail');
+  const frugal = memory.room !== 'full'; // a phone unpacks the 60 MB of frames and doors when their turn has come, or does without them
+  let detailPack = frugal ? null : loadPack('detail');
   let out, detailBytes = null, atlas = null;
   if (near && levels) {
     // worked out at build time (tools/bake_world.mjs)
@@ -109,7 +111,7 @@ export async function loadBuildings(url = MODEL_URL, { closeLate = false } = {})
   near = nearPack = images = surface = null; // loadTiers() lives as long as the game and would keep all of this scope: 130 MB of files unpacked
   /** The two finer tiers, added to the group when they are ready. The silhouette stands without them. Once. */
   out.loadTiers = async (pause = () => {}) => {
-    const pack = await detailPack, bytes = detailBytes && await detailBytes;
+    const pack = await (frugal ? (bare() ? null : loadPack('detail')) : detailPack), bytes = detailBytes && await detailBytes;
     detailPack = detailBytes = null;
     await pause();
     if (pack && !bytes) {
