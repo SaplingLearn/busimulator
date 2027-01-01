@@ -92,6 +92,7 @@ const CAM_ROOM_TIME = 1.1;         // s: from the boom outdoors to the one in a 
 const CAM_DUCK_STEP = 0.09, CAM_DUCK_AHEAD = 0.1, CAM_DUCK_RATE = 12; // rad, rad, 1/s: under the head of a doorway
 const CAM_ROOM_OUT_RATE = 4;       // 1/s: how fast the boom grows back in a room after a wall let go
 const CAM_AHEAD = 0.3, CAM_AHEAD_OUT = 0.45, CAM_AHEAD_TURN = 0.9, CAM_AHEAD_RATE = 14; // s in a room and outdoors, rad at most, 1/s: a wall is seen coming so long before
+const CAM_CLOSE = 6;               // m/s: outdoors it comes in that fast without haste, so a wall that is seen coming counts only when it has to begin
 const CAM_AHEAD_IN = 14, CAM_AHEAD_LEAST = 1.15; // 1/s towards it, m: never closer than that before it has to be
 const CAM_FOLK = 0.9, CAM_FOLK_KEEP = 1.6; // m round the lens in which people melt away; m before the player where nobody does, himself the least
 const CAM_MELT = 3.2, CAM_MELT_KEEP = 1; // m before the lens in which a sign or a shelter melts away (src/lens-way.js); m before the player where nothing does
@@ -329,6 +330,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   let riverAt = null;
   const under = (x, z, y) => { const g = groundAt ? groundAt(x, z, y) : 0; if (Math.abs(g) < 0.2 && riverAt) { const w = riverAt(x, z); if (w < g) return w; } return g; }; // (over the river: its water)
   /** Is the body, feet at y, out of every building and of the ground (from the low car park towards the lawn)? */
+  /** Would he fly into something drawn that is no solid, a bay, a canopy, a pier? (Only from its outside: out of it he always may.) */
+  const into = (x, y, z) => { if (indoors) return false; for (let h = 0.3; h < PLAYER_HEIGHT; h += 0.65) if (camWay.enters(pos.x, pos.y + h, pos.z, x, y + h, z)) return true; return false; };
   const airFree = (x, y, z) => under(x, z, y) <= y + 1 && (!collision.pointInSolid || !(collision.pointInSolid(x, y + 0.05, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT / 2, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT, z)));
   /** Can one stand on the ground at height g there? (not in the river, not in a wall) */
   const canStand = (g) => !collision.isFree || collision.isFree(pos.x, pos.z, PLAYER_RADIUS, footing(g), footing(g) + PLAYER_HEIGHT);
@@ -371,13 +374,13 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       way.x = clamp(pos.x + flyVel.x * h, B.minX + 1, B.maxX - 1); way.z = clamp(pos.z + flyVel.z * h, B.minZ + 1, B.maxZ - 1);
       collision.border?.keep(way, 1);
       const { x, z } = way;
-      if (stuck || airFree(x + Math.sign(flyVel.x) * FLY_REACH, pos.y, pos.z)) pos.x = x; else flyVel.x = 0;
-      if (stuck || airFree(pos.x, pos.y, z + Math.sign(flyVel.z) * FLY_REACH)) pos.z = z; else flyVel.z = 0;
+      const ax = x + Math.sign(flyVel.x) * FLY_REACH; if (stuck || (airFree(ax, pos.y, pos.z) && !into(ax, pos.y, pos.z))) pos.x = x; else flyVel.x = 0;
+      const az = z + Math.sign(flyVel.z) * FLY_REACH; if (stuck || (airFree(pos.x, pos.y, az) && !into(pos.x, pos.y, az))) pos.z = z; else flyVel.z = 0;
       const g = under(pos.x, pos.z, pos.y); let y = Math.min(FLY_TOP, pos.y + flyVel.y * h);
       if (skim && y < g + FLY_SKIM && y < pos.y) y = Math.min(pos.y, g + FLY_SKIM);
       if (y <= g) {
         if (flyVel.y < 0 && canStand(g)) land(g); else { pos.y = g; flyVel.y = Math.max(0, flyVel.y); if (fly === FLY_FALL) fly = FLY_ON; }
-      } else if (stuck || airFree(pos.x, y, pos.z)) pos.y = y;
+      } else if (stuck || airFree(pos.x, y, pos.z)) pos.y = y; // (up through an eave: it would hold whoever takes off beside a house)
       else { flyVel.y = 0; if (fly === FLY_FALL) fly = FLY_ON; } // onto a roof: hovers there
     }
     const yaw0 = yaw;
@@ -895,7 +898,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const open = zoom * bView, near = Math.min(zoom, roomBoom);
     camDistance += (open + (near - open) * ease(room_) - camDistance) * (snap ? 1 : damp(slow ? Math.min(slow, CAM_ZOOM_RATE) : CAM_ZOOM_RATE, dt));
 
-    const fx = pos.x, fy = pos.y + (car?.on ? car.eye : CAM_FOCUS_HEIGHT), fz = pos.z;
+    const fx = pos.x, high = car?.on ? car.eye : CAM_FOCUS_HEIGHT, fy = pos.y + (indoors ? high : camWay.head(pos.x, pos.y, pos.z, high)), fz = pos.z; // (held up against a roof, a flying car would have the camera look at a point in it)
     if (snap) focus.set(fx, fy, fz);
     else {
       // As far behind him as if it followed without a break: k times what is missing would be another distance after a long picture than
@@ -903,7 +906,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       const k = damp(CAM_FOLLOW_RATE, dt), q = dt > 0 ? 1 - k / (CAM_FOLLOW_RATE * dt) - k : 0, known = led.x === led.x; // (led: where he was a picture ago)
       focus.x += (fx - focus.x) * k + (known ? (fx - led.x) * q : 0); focus.y += (fy - focus.y) * k + (known ? (fy - led.y) * q : 0); focus.z += (fz - focus.z) * k + (known ? (fz - led.z) * q : 0);
       // the lagging focus must not cut a corner through a building: the player's own chest never does
-      if (shut(focus.x, focus.y, focus.z)) focus.set(fx, fy, fz);
+      if (shut(focus.x, focus.y, focus.z) || (!indoors && camWay.between(ahead.set(fx, fy, fz), focus.x, focus.y, focus.z))) focus.set(fx, fy, fz);
     }
     led.set(fx, fy, fz);
 
@@ -933,7 +936,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
         ahead.set(focus.x + going.x * t, focus.y, focus.z + going.z * t);
         if (!indoors && !camWay.goes(focus, ahead)) break;
         dirAhead.set(Math.sin(y) * c, dir.y, Math.cos(y) * c);
-        soon = Math.min(soon, Math.max(CAM_AHEAD_LEAST, indoors ? indoors.reach(ahead, dirAhead, camDistance) : camWay.soon(ahead, dirAhead, camDistance, pos.y, floor, boom)));
+        soon = Math.min(soon, Math.max(CAM_AHEAD_LEAST, indoors ? indoors.reach(ahead, dirAhead, camDistance) : camWay.soon(ahead, dirAhead, camDistance, pos.y, floor, boom) + CAM_CLOSE * t));
       }
     } else { turning = 0; going.set(0, 0, 0); }
     wasYaw = camYaw; was.copy(focus);

@@ -167,9 +167,18 @@ player is pushed out of and that vehicles and people brake or steer for.
 - The lens has a size. The way from the player to the camera is a tube of 0.2 m, traced by asking how much room there is (`roomAt`) and
   going on so far. The near plane is the widest of 0.3, 0.2, 0.13, 0.08 and 0.05 m whose corners (on a screen of any shape) fit into the room
   round the lens. It is 0.3 in the open, so far layers of the ground are told apart as before; closer only beside something.
-- What takes less than 1.4 m of the way, with the camera in the open behind it, only hides him: the camera stays for 0.35 s, then comes in.
+- What is thin does not end the way but cuts it into stretches, and the boom always stands on one of them (`from`, `till` in `reach`, `follow`).
+  Thin is what takes less than 1.4 m of the way with the open behind it, and anything that is no wall to both sides (`broad`: looked at 0.9 m to
+  his left and right). What covers him (`covered`: from 0.45 m to both sides of him too) brings the camera in after 0.35 s. What he is seen past,
+  a strut, a post, the edge of an awning, never brings it closer than 1.3 m: it steps over to the stretch behind. Beams (`F.slim`, narrower
+  than 0.6 m, `src/streets/river-bridges.js`) only keep the lens out; on the river bridge he walks through them.
 - It comes in at once only where it would be inside something. A wall is seen coming 0.45 s ahead from how he goes and the view turns, and the
-  boom is on its way on a damped spring by then, the same at every number of pictures. It goes out after 0.35 s, or 1.8 s where it was just let
-  out and called back (a row of bays).
+  boom is on its way on a damped spring by then, the same at every number of pictures. What is still to come in t seconds counts only for what
+  6 m/s (`CAM_CLOSE`) could not make good until then: so it does not shy at walls it never reaches. It goes out after 0.35 s, or 1.8 s where it
+  was just let out and called back (a row of bays).
+- The point it looks at stays 0.25 m under what hangs over him (`head`): a flying car held up against a roof has its own eye in it.
+- Who flies hands over the floor under him; the ground under the camera counts as well (`sunk`).
+- Of the detail tier only what reaches out from a wall stops the camera: Warren's works, awnings, canopies, hedges, the landings of fire escapes
+  (`WORKS` in `tools/bake_camera.mjs`). Railings and scaffold tubes do not, and do not melt: that material has no `discard`, which would cost every wall.
 - Posts, trunks, signals, cars, signs and shelters melt (`src/lens-way.js`), people too (`lensRoom` in `src/character.js`).
 - A new deck, wall or roof by the river or over a street stops it by being drawn there (`src/streets/river-bridges.js`) or through `npm run collision`.

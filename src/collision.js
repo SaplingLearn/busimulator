@@ -923,6 +923,7 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
       const s = solids[ids[k]]; if (s.walkOnly || s.open || s.extra) continue;
       if (x + s.pad <= s.minX || x - s.pad >= s.maxX || z + s.pad <= s.minZ || z - s.pad >= s.maxZ) continue;
       const rings = s.whole && y > OPENING_TOP ? s.whole : s.rings;
+      if (s.whole && rings !== s.whole && solidContains(s, x, z, s.whole) && !solidContains(s, x, z, rings)) { if (y + high < OPENING_TOP + 0.35) out[1] = Math.min(out[1], OPENING_TOP); } // (the storey over a passage)
       if (!solidContains(s, x, z, rings)) { closestOnSolid(s, x, z, rings); if (hitC.d2 >= s.pad * s.pad) continue; }
       if (y > s.top - 0.35) out[0] = Math.max(out[0], s.top); else if (s.base > 0.5 && y + high < s.base + 0.35) out[1] = Math.min(out[1], s.base); else out[2] = Math.max(out[2], s.top);
     }

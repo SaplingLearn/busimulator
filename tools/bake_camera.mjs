@@ -5,8 +5,8 @@
 //
 // The camera (src/camera-way.js) knows a building by its outline and height. What is drawn outside of that, piers, bays, porches,
 // canopies, decks, roofs, it went through. Here every drawn triangle of some size that has no such solid right behind it is kept,
-// two that make a rectangle as one. The detail tier is mostly frames and sills: of it only Warren Towers' works are read, whose
-// planks and nets stand metres before the house. tools/test_camera.mjs fails when the file is stale.
+// two that make a rectangle as one. The detail tier is mostly frames and sills: of it only what reaches out from the wall is
+// read: Warren Towers' works, whose planks and nets stand metres before the house, awnings, canopies, hedges, the landings of fire escapes. tools/test_camera.mjs fails when the file is stale.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -23,7 +23,7 @@ export const FACES_PATH = path.posix.join('public', CAMERA_FACES_PATH), DETAIL_P
 const BEHIND = 0.25;   // m behind a face: is a solid there, it stops the camera already
 const OUTSIDE = 25;    // m past the border of the player's world
 const LOW = 0.3;       // m: a level face lower than this is ground (the camera asks for that by itself)
-const WORKS = /^warren_(plank|deck|shed|net|wrap|ply|clad|beam)/;
+const WORKS = /^warren_(plank|deck|shed|net|wrap|ply|clad|beam)|awning|canvas|shrub|canopy|fire_escape/;
 const FROM = [GLB_PATH, DETAIL_PATH, INPUTS.models, INPUTS.footprints, BAKED_PATH, 'src/camera-faces.js', 'src/warren-works.js', 'tools/bake_camera.mjs'];
 const file = (rel) => fs.readFileSync(path.join(ROOT, rel)), bare = (b) => (b[0] === 0x1f && b[1] === 0x8b ? zlib.gunzipSync(b) : b);
 
