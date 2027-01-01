@@ -387,6 +387,7 @@ export function createDayNight(ctx) {
     U.glowLow.value = THREE.MathUtils.smoothstep(-e, 0, 10 * DEG);
     U.sunVis.value = THREE.MathUtils.smoothstep(e, -3 * DEG, 0);
     U.moonVis.value = THREE.MathUtils.smoothstep(clock.moonDir.y, -0.03, 0.02) * (0.3 + 0.7 * night);
+    U.night.value = night; // the light of the city: src/town-glow.js
     U.starI.value = night * THREE.MathUtils.smoothstep(-e, 6 * DEG, 14 * DEG);
     sky.update(camera, clock.hours, renderer, clock.seconds, frozen);
     updateLook(clock);
