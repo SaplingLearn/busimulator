@@ -71,10 +71,23 @@ inside (`CLASSES` in `src/class-times.js`): 9:15, 10:45, 12:15 and so on. Then, 
 - **Then** one after the other goes in where nobody sees it, until as many walk as before the end (`calm`), and the seats fill again until the next
   class ends. The last one, at 20:45, lets out half as many.
 
-On such a day somebody who finds no room on an island goes a little further along (`offRoad()`). Before, he stood in the lane, a car waited for him,
-he and twenty others for the car, for minutes.
+Somebody who finds no room on an island goes a little further along, with a shoulder between the others (`offRoad()`, on any day). Before, he stood
+in the lane, a car waited for him, he and twenty others for the car, for minutes.
 
 As long as the rush lasts nobody crosses against the light, not even the few who otherwise do. `tools/test_class_change.mjs` counts all that; `--look --series` prints how it goes.
+
+## No line of cars stands for minutes
+
+What held lines of four to twenty-three cars for up to 4.5 minutes, and what is done about it (`src/traffic-sim.js`, `src/signals.js`, `src/people-sim.js`):
+
+- **A double-parked car.** A bus needs 12 m to swing out and stood 11 m behind it; it keeps its distance now (`roomFor`, `keepOff`), puts the blinker on,
+  and the next lane lets one in (`asks`, `letsIn`). Nobody double-parks within 52 m after a crossing, and who does goes soon when three stand behind (`T.doublePark`).
+- **A train over the green of a side street**, turn after turn. The street gets its green after the train (`sig.late`), the main street has its seconds back in the next turn.
+- **Two who wait for each other:** a left turner passed over for a whole green goes first (`isPassedOver`); who stood a whole turn because others fill the piece
+  behind the crossing gets the next room there (`roomFrom`); who has stood for 6 s creeps past somebody who waits beside his way (`T.pastPeople`); and a
+  cyclist with the nose of a standing car before his wheel rolls back two metres and lets it by (`bBack`).
+
+`tools/test_standing_lines.mjs` holds it, `--old <folder>` shows another version.
 
 ## What it saves
 

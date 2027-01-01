@@ -35,11 +35,11 @@ The player has his legs back after 2 s at most, about 1.3 with any key or a fing
 - Everybody else (happenings, errands, encounters, rooms, cyclists) is only DRAWN elsewhere and walks back to his place. What he
   belongs to notices nothing, so nobody can lose his part; `falls.vacant(x, z)` says that his place is empty meanwhile.
   If the player stands in that place, or before him on the way, he waits; what he did there (`own`) he does again once he is back.
-- He gets up on free ground only: no wall, not on the rails, not in a car (`settle` in `src/fall-body.js` looks round for it).
+- He gets up on free ground only: no wall, not on the rails, not in a car (`settle` in `src/fall-body.js` looks round for it). Between two tracks, with nothing free within 3 m: up where he lies, then some quick steps off them (`off` in `START`, 6 m at most; not the player).
 - A joint at its limit must not give speed (`nudge`, `stopAlong`): else a body twitches on the ground for ever.
 - No foot stays up in the air (`sink`), no knee lies the wrong way round.
 - Sounds are the cues `fall` and `laughs` (`src/sound.js`), at most every 0.12 s and 7 s; lines at most every 9 s.
 - No objects or arrays are made from picture to picture; what is left for the collector are short-lived numbers, some 7 KB a body and
   picture (the test allows 90 KB for eight). A body costs some 0.1 ms a picture.
 
-Test: `node --expose-gc tools/test_falls.mjs` (`--body`: only the body, 5 s; `--only=car` one part). The worker's part: `tools/test_life.mjs`.
+Test: `node --expose-gc tools/test_falls.mjs` (`--body`: only the body, 5 s; `--only=car` one part; `--seed=2` other lots, each seed always the same). The worker's part: `tools/test_life.mjs`.

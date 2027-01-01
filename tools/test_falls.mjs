@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Who falls over whom (src/falls.js, src/fall-body.js, docs/falls.md):  node --expose-gc tools/test_falls.mjs [-v] [--body] [--only=foot|bike|car|cyclist|many|self|wall|folk|cost]
+// Who falls over whom (src/falls.js, src/fall-body.js, docs/falls.md):  node --expose-gc tools/test_falls.mjs [-v] [--body] [--seed=1] [--only=foot|bike|car|cyclist|many|self|wall|folk|cost]
 //   1. the body alone, 600 falls: finite, at rest in time, no bone longer than it is, nothing under the ground, in no wall, not on the
 //      rails, not under a car; up again. --body: only this, without the world
 //   2. in the world of the robot player, with the game's own keys: walking, running, by bike, at the wheel (4 to 31 m/s, pedal and none),
@@ -12,7 +12,10 @@ import { BONE, Pose, RIG, poseRide, poseStand } from '../src/character.js';
 import { FALLS, LIES, createFallBody, lowest } from '../src/fall-body.js';
 
 let bad = 0; const verbose = process.argv.includes('-v'), check = (ok, what, more = '') => { if (!ok) bad++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''}`); return ok; };
-let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, hyp = Math.hypot, turnBy = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+const SEED = Number(process.argv.find((a) => a.startsWith('--seed='))?.slice(7)) || 1; let sd = 7 * SEED; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, hyp = Math.hypot, lots = { s: SEED * 7919 }, turnBy = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+
+// The game draws lots as well, all day: they come from here, so that a run can be had again. (--seed=2 and so on: other ones)
+Math.random = () => { let t = (lots.s = (lots.s + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 // ---- 1 ----------------------------------------------------------------------------------------------------------------------------
 console.log('one body');
@@ -20,7 +23,7 @@ console.log('one body');
   const none = { n: 0 }, flat = { ground: () => 0, free: () => true, rails: () => 99, boxes: none };
   const worlds = {
     'flat ground': flat, 'a slope of 12 %': { ...flat, ground: (x, z) => x * 0.12 }, 'a kerb': { ...flat, ground: (x) => (x > 1 ? -0.15 : 0) },
-    'a wall 1.2 m away': { ...flat, free: (x, z, r) => x + r < 1.2 }, 'beside the rails': { ...flat, rails: (x) => 1.1 - x },
+    'a wall 1.2 m away': { ...flat, free: (x, z, r) => x + r < 1.2 }, 'beside the rails': { ...flat, rails: (x) => 1.1 - x }, 'between the rails': { ...flat, rails: (x) => Math.max(0, Math.abs(x) - 3.2) - 1.7, more: 2.6 }, // (two tracks with room between them: 4.9 m to where no train comes)
     'a parked car': { ...flat, boxes: { n: 1, x: [2.2], y: [0], z: [0], h: [0], hl: [2.3], hw: [0.9], top: [1.45], nose: [0.95], vx: [0], vz: [0] } },
   };
   const LONG = { [`${BONE.thighL} ${BONE.shinL}`]: RIG.THIGH_LEN, [`${BONE.shinL} ${BONE.footL}`]: RIG.SHIN_LEN, [`${BONE.uarmR} ${BONE.farmR}`]: RIG.UARM_LEN, [`${BONE.farmR} ${BONE.handR}`]: RIG.FARM_LEN };
@@ -40,7 +43,7 @@ console.log('one body');
       }
       slow = Math.max(slow, rest); up = Math.max(up, t); if (!w.free(b.x, b.z, 0.2, 0) || w.rails(b.x, b.z) < 0) inWall++; if (w.boxes.n && Math.abs(b.x - 2.2) < 1.1 && Math.abs(b.z) < 2.5) inWall++;
     }
-    check(finite && stretch < 2e-3 && slow < 4.2 && up < 7.3 && !inWall && high <= N * 0.08 && sunk < 0.025 && over < 0.03 && leap < 1 && !feet, name, `${N} falls, at rest after ${slow.toFixed(1)} s at most, up after ${up.toFixed(1)} s; ${(stretch * 1000).toFixed(1)} mm of a bone; ${inWall} in something; getting up ${(sunk * 1000).toFixed(0)} mm deep, ${(over * 1000).toFixed(0)} mm over the ground; ${feet} pictures with a foot up; ${high} propped up by something`);
+    check(finite && stretch < 2e-3 && slow < 4.2 && up < 7.3 + (w.more ?? 0) && !inWall && high <= N * 0.08 && sunk < 0.025 && over < 0.03 && leap < 1 && !feet, name, `${N} falls, at rest after ${slow.toFixed(1)} s at most, up after ${up.toFixed(1)} s; ${(stretch * 1000).toFixed(1)} mm of a bone; ${inWall} in something; getting up ${(sunk * 1000).toFixed(0)} mm deep, ${(over * 1000).toFixed(0)} mm over the ground; ${feet} pictures with a foot up; ${high} propped up by something; hips at most ${(leap * 15).toFixed(0)} m/s${finite ? '' : '; NOT A NUMBER'}`);
   }
   if (process.argv.includes('--body')) { console.log(bad ? `\n${bad} FAILED` : '\nall good'); process.exit(bad ? 1 : 0); }
 }
@@ -85,7 +88,8 @@ const tally = (l) => `${l.filter((r) => r.hit && !r.hit.reel).length} fell, ${l.
 const after = { n: 0, wall: 0, rails: 0, stuck: 0, longest: 0, leap: 0 };
 function gotUp(i, was) {
   const q = F.down.find((a) => a.at && a.slot === i); let lx = C.x[i], lz = C.z[i]; const t = run(9, () => { const d = hyp(C.x[i] - lx, C.z[i] - lz), a = F.down.find((q) => q.at && q.slot === i); lx = C.x[i]; lz = C.z[i]; if (a && a.body.phase !== FALLS && S.state[i] && S.look[i] === was) { after.leap = Math.max(after.leap, d); if (verbose && d > 0.1) console.log('       a leap', d.toFixed(2), lx.toFixed(1), lz.toFixed(1), S.state[i], S.speed[i].toFixed(1)); } return !people.felled[i]; }); after.n++; if (t < 0) { after.stuck++; return; } after.longest = Math.max(after.longest, t); if (S.look[i] !== was || !S.state[i]) return;
-  const x = S.x[i], z = S.z[i], y = S.y[i], f = footing(x, y, z); if (!col.isFree(x, z, 0.15, f + 0.1, f + 1.6)) { after.wall++; if (verbose) console.log('       in something', x.toFixed(1), z.toFixed(1), JSON.stringify(col.solidAt(x, z, f + 0.1, f + 1.6)?.name), ['the walls', 'the player only'].filter((_, k) => !(k ? { isFree: ctx.collision.isFree } : col.forPlayer ?? col).isFree(x, z, 0.15, f + 0.1, f + 1.6)).join(), y.toFixed(2), S.state[i]); } if (people.places.railSlack(x, z) < -0.2) { after.rails++; if (verbose) console.log('       on the rails', x.toFixed(1), z.toFixed(1), S.state[i], people.places.railSlack(x, z).toFixed(2), q && [q.body.x, q.body.z, q.body.endX, q.body.endZ, people.places.railSlack(q.body.x, q.body.z)].map((v) => v.toFixed(1)).join()); }
+  const x = S.x[i], z = S.z[i], y = S.y[i], f = footing(x, y, z); if (!col.isFree(x, z, 0.15, f + 0.1, f + 1.6)) { after.wall++; if (verbose) console.log('       in something', x.toFixed(1), z.toFixed(1), JSON.stringify(col.solidAt(x, z, f + 0.1, f + 1.6)?.name), ['the walls', 'the player only'].filter((_, k) => !(k ? { isFree: ctx.collision.isFree } : col.forPlayer ?? col).isFree(x, z, 0.15, f + 0.1, f + 1.6)).join(), y.toFixed(2), S.state[i]); } if (people.places.trainSlack(x, z) < 0) { // (a train would touch him)
+    after.rails++; if (verbose) console.log('       on the rails', x.toFixed(1), z.toFixed(1), S.state[i], people.places.trainSlack(x, z).toFixed(2), q && [q.body.x, q.body.z, q.body.endX, q.body.endZ, people.places.trainSlack(q.body.x, q.body.z)].map((v) => v.toFixed(1)).join()); }
 }
 function series(name, keys, far, count, walking = null) {
   const out = []; for (let go = 0; go < 14 && out.length < count; go++) { player.teleport(at0[0] + (go % 5) * 28 - 56, at0[1] - 6 * (go % 2), 0); run(1.5); for (const [i] of victims(far, walking).slice(0, count)) { if (out.length >= count) break; const again = victims(far, walking).find((v) => v[0] === i); if (!again) continue; place(again[1], again[2], i); const was = S.look[i], r = charge(i, keys); if (!r) continue; out.push(r); if (r.hit) gotUp(i, was); settle(); } } if (verbose) console.log('      ', name, tally(out)); return out;

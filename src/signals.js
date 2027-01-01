@@ -82,9 +82,43 @@ export function createSignals(ctx) {
   const crossRail = new Int32Array(crossings.length).fill(-1);
   for (const c of crossings) if (c.rail) crossRail[c.id] = c.id;
 
+  // ---- a green that a train has eaten --------------------------------------------------------------
+  // A hold lasts 28 s and the side streets have 11 to 20 s of green: now and then a train takes all of it, and the street stood red for
+  // three minutes. So, as real lights do after a train: it gets its green when the train is through. Till then the main street, which
+  // runs beside the tracks, keeps its own (and its walkers theirs), and gives the seconds back in the next turn; where the walkers have
+  // a phase of their own, they have it first.
+  // sig.late: by how many seconds turn (cycle) n is late, -1 not at all, over the n after which turns and trains repeat; sig.keep: where it waits.
+  const LATE = { least: 8, main: 8 }; // s of green a side street must have left; s of green the main street keeps
+  const atTracks = list.map(() => []); // per signal: [phase, rail crossing] of the lanes that cross
+  for (const l of lanes) if (l.stop?.signal >= 0 && l.stop.phase > 0 && laneRail[l.id] >= 0 && !atTracks[l.stop.signal].some((q) => q[0] === l.stop.phase && q[1] === laneRail[l.id])) atTracks[l.stop.signal].push([l.stop.phase, laneRail[l.id]]);
+  for (const sig of list) {
+    const ways = atTracks[sig.id], P = sig.phases; if (!ways.length || sig.cycle % 1 || H % 1) continue;
+    let a = H, b = sig.cycle; while (b) [a, b] = [b, a % b];
+    const turns = H / a; sig.keep = P[0].green - 0.5; sig.first = P.length === 3 && sig.pedPhase === 2 ? sig.cycle - P[2].start : 0; // (the walkers' own phase before the street's: how long it is)
+    for (const c of crossings) if (c.signal === sig.id && c.walkTimes) for (const w of c.walkTimes) if (w[0] < P[0].green) sig.keep = Math.min(sig.keep, w[1] - 0.5);
+    /** s of green that phase p has in turn n when it comes d s late. */
+    const green = (n, d, p, rc) => { let g = 0; for (let u = 0.25; u < p.green; u += 0.5) { const t = sig.offset + n * sig.cycle + p.start + d + u; if (!holdAt(rc, t) && !holdAt(rc, t + RAIL.YELLOW_BEFORE)) g += 0.5; } return g; };
+    const enough = (n, d, least) => ways.every(([k, rc]) => green(n, d, P[k], rc) >= Math.min(P[k].green, least));
+    sig.late = new Float32Array(turns).fill(-1);
+    for (let n = 0; n < turns; n++) {
+      if (!enough(n, 0, LATE.least)) for (let d = 0; d <= sig.keep - LATE.main; d += 0.5) if (enough(n, d + sig.first, 99)) { sig.late[n] = d; break; }
+    }
+  }
+  /** s into the turn, as the phases count them. */
+  function turnAt(sig, t) {
+    const u = mod(t - sig.offset, sig.cycle); if (!sig.late) return u;
+    const n = Math.round((t - sig.offset - u) / sig.cycle), K = sig.late.length, was = sig.late[mod(n - 1, K)], d = sig.late[mod(n, K)];
+    if (was >= 0 && u < sig.keep) return u < was ? inLate(sig, u + sig.cycle, was) : u - was;
+    return d >= 0 ? inLate(sig, u, d) : u;
+  }
+  function inLate(sig, u, d) { // d s late
+    if (u >= sig.keep) u = Math.max(sig.keep, u - d); const s1 = sig.phases[1].start; if (!sig.first || u < s1) return u;
+    return u < s1 + sig.first ? sig.cycle - sig.first + u - s1 : u - sig.first;
+  }
+
   // ---- pure state functions ----------------------------------------------------------------------
   function phaseAt(sig, t, out) {
-    const u = mod(t - sig.offset, sig.cycle);
+    const u = turnAt(sig, t);
     let i = sig.phases.length - 1;
     while (i > 0 && sig.phases[i].start > u) i--;
     const p = sig.phases[i], v = u - p.start;
@@ -129,7 +163,7 @@ export function createSignals(ctx) {
     const c = crossings[crossId];
     if (!c) return null;
     let base = null;
-    if (c.signal >= 0 && c.walkTimes) base = walkState(c, mod(t - list[c.signal].offset, list[c.signal].cycle));
+    if (c.signal >= 0 && c.walkTimes) base = walkState(c, turnAt(list[c.signal], t));
     if (c.rail) return railWalk(c, base ?? 'walk', t);
     return base;
   }

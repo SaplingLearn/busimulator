@@ -161,7 +161,7 @@ export function createLoose(ctx, { D, mine, col, ground, places = null, homes })
     const o = O(), x = o.x[k] + o.vx[k] * dt, z = o.z[k] + o.vz[k] * dt, d = meet(B.x[i], B.z[i], B.h[i], B.hl[i], B.hw[i], x, z, o.heading[k], o.hl[k], o.hw[k], Q); if (d < 0.01) return;
     const j = take(k); Q.j = j; Q.o = -1; Q.ux = o.vx[k]; Q.uz = o.vz[k]; strike(i, Q);
     if (j >= 0) { aside(j, -Q.nx, -Q.nz, d); return; } if (i === ME) return; // (out of a bus he goes slowly: shoved())
-    if (!aside(i, Q.nx, Q.nz, d + 0.01)) { const s = Math.sin(o.heading[k]), c = Math.cos(o.heading[k]), e = ((B.x[i] - x) * c - (B.z[i] - z) * s) < 0 ? -1 : 1, m = Math.min(1, 4 * dt); aside(i, c * e, -s * e, m) || aside(i, -c * e, s * e, m); }
+    if (!aside(i, Q.nx, Q.nz, Math.min(d + 0.01, 7.5 * dt))) { const s = Math.sin(o.heading[k]), c = Math.cos(o.heading[k]), e = ((B.x[i] - x) * c - (B.z[i] - z) * s) < 0 ? -1 : 1, m = Math.min(1, 4 * dt); aside(i, c * e, -s * e, m) || aside(i, -c * e, s * e, m); }
   }
   /** Out of the way along (nx, nz), if it can be. */
   function aside(i, nx, nz, d) { const x = B.x[i] + nx * d, z = B.z[i] + nz * d, g = footing(x, y[i], z); if (col.boxDepth(x, z, B.h[i], B.hl[i], B.hw[i], g + 0.2, g + 1.5) > LOOSE.over || !may(i, x, z, B.h[i])) return false; go(i, x, z, B.h[i]); return true; }

@@ -379,7 +379,8 @@ export async function createTraffic(ctx) {
   }
   /** Indicators: before and through a turn, pulling into and out of a stop, and the hazards. */
   function signalsOf(i) {
-    if (sim.brake[i] === 2) return LIGHT.left | LIGHT.right;
+    const b = sim.brake[i]; if (b === 2) return LIGHT.left | LIGHT.right;
+    if (b & 12) return b & 4 ? LIGHT.left : LIGHT.right; // wants to get over to the next lane, or is on the way
     if (sim.reason[i] === REASON.dwell) return LIGHT.right;
     const o = i * sim.P, L = netLanes[sim.lane[i]]; let turn = L.turn;
     if (!turn && sim.plen[i] > 1 && L.length - sim.s[i] < 32) turn = netLanes[sim.path[o + 1]].turn;
@@ -481,7 +482,7 @@ export async function createTraffic(ctx) {
       V.paint = B.paints ? B.paints[id % B.paints.length] : taxi ? TAXI : paint[mColor[i]]; V.band = paint[sim.band[i]];
       V.metal = !big && t !== 5 && V.paint !== TAXI && mColor[i] !== 0 && chance(id, 12) < 0.75 ? 1 : 0;
       V.seed = mSeed[i]; V.roll = mRoll[i]; V.bits = mBits[i] | (t > 3 && t < BUS && sim.brake[i] === 2 ? VAR.rails : 0); V.plate = mPlate[i];
-      const br = sim.brake[i];
+      const br = sim.brake[i] & 3;
       V.lights = LIGHT.on | LIGHT.drl | (br === 1 || (br === 2 && chance(id, 13) < 0.5) ? LIGHT.brake : 0) | signalsOf(i) | (br === 2 && night > 0.3 && t < BUS ? LIGHT.cabin : 0);
       if (night > 0.02) { lampsAt(x, z); lampTo(lampOut, 0); } else V.lamp = 0;
       const v = sim.speed[i];
