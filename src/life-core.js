@@ -224,7 +224,7 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
 
   const core = {
     go, seen, cars, people, bodies, parked: { n: 0 },
-    posts(list) { people.setPosts?.(list); }, spots(list) { people.setSpots?.(list); }, electric(list) { people.setElectric?.(list); }, keep(list) { people.setKeep?.(list); },
+    posts(list) { people.setPosts?.(list); }, spots(list) { people.setSpots?.(list); }, electric(list) { people.setElectric?.(list); }, keep(list) { people.setKeep?.(list); }, classes(on) { people.setClasses?.(on); },
     /** Somebody has been knocked over (src/falls.js). */
     fell(f) { people.fell?.(f[0], f[1], f[2], f[3], f[4], f[5]); },
     /** The player has taken or left parked car k (moveParked). */

@@ -63,6 +63,7 @@ export function createLife(port, ctx, files = {}) {
   people.setKeep = (keep) => { if (!life.failed) port.postMessage({ keep }); };
   let movers = null; people.setMovers = (list) => { movers = list; }; // (read at every question)
   people.setElectric = (electric) => { if (!life.failed) port.postMessage({ electric }); };
+  people.setClasses = (on) => { if (!life.failed) port.postMessage({ classes: !!on }); };
   people.setSpots = (spots) => { if (!life.failed) port.postMessage({ spots }); };
 
   function fail(why) {
