@@ -1,5 +1,5 @@
 // How much memory the game takes on which device, and the lighter start after a browser has ended the page (src/memory.js): node tools/test_memory.mjs
-import { chosen, lastTime, memory, roomOf, sparing, startLow, watch } from '../src/memory.js';
+import { chosen, free, lastTime, memory, roomOf, sparing, startLow, watch } from '../src/memory.js';
 
 let bad = 0; const check = (ok, what) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); };
 const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1', mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15';
@@ -29,6 +29,8 @@ p = open(t += 1000); p = open(t += 1000); check(p.died === 1, 'ended once more')
 chosen(store, t); p = open(t += 1000); check(p.died === 1 && p.again, 'unless the page was ended with it'); p.leave();
 box.set('busimulator.open', '{broken'); p = open(t); check(p.died === 0 && !p.again, 'a note that cannot be read');
 { const none = { get: () => null, set: () => {} }, r = lastTime(none); check(r.died === 0 && !r.again, 'a browser that stores nothing'); }
+
+{ const a = new Float32Array(100), b = new Float32Array(100), part = b.subarray(10, 20); free(a); free(part); free(null); check(a.length === 0 && b.length === 100, 'an array given back is empty, a view of a part is left alone'); }
 
 // ---- painted sheets
 const canvas = (width, height) => ({ width, height, ownerDocument: { createElement: () => canvas(300, 150) }, getContext: () => ({ drawImage(c, x, y, w, h) { this.drawn = [c.width, c.height, w, h]; } }) });

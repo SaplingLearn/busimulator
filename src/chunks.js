@@ -23,6 +23,7 @@ import { MOST_RUNS, orderTriangles, packFacing, visibleRuns } from './facing.js'
 import { sameForAll } from './multi-draw.js';
 import { SMALL_PARTS, lean } from './lean.js';
 import { FacedBatch, orderByFacing } from './faced-batch.js';
+import { free, freeAll } from './memory.js';
 
 /** Cell size in metres. 200 was the best measured trade-off, see the report in culling.js. */
 export const CELL_SIZE = 200;
@@ -220,7 +221,7 @@ export class ChunkedBatch extends FacedBatch {
       this.addInstance(gid);
       // without culling.js: the near band of every LOD pair, everything else
       chunks.main[i] = chunks.shadow[i] = chunks.near[i] > 0 ? 0 : 1;
-      g.dispose(); if (later) p.geometry = null;
+      g.dispose(); if (later) { if (p.own) freeAll(g); p.geometry = null; }
     };
     const steps = function* () {
       for (let i = 0; i < n; i++) { put(parts[i], i); yield; }
@@ -229,7 +230,7 @@ export class ChunkedBatch extends FacedBatch {
         // indexed: freeze() needs them, a mesh is stored smallest in the order it was made in
         if (indexed) { const all = new Uint8Array(indices / 3); let o = 0; for (const f of sorted) { all.set(f.group, o); o += f.group.length; } chunks.facing.group = all; }
       }
-      if (small) for (const [k, a] of Object.entries(this.geometry.attributes)) { const r = slimming(k, a.array, a.itemSize), b = r && (yield* r); if (b) this.geometry.setAttribute(k, b); }
+      if (small) for (const [k, a] of Object.entries(this.geometry.attributes)) { const r = slimming(k, a.array, a.itemSize), b = r && (yield* r); if (b) { this.geometry.setAttribute(k, b); free(a.array); } }
       this._setChunks(chunks);
     }.call(this);
     if (later) this._steps = steps; else atOnce(steps);
@@ -241,7 +242,11 @@ export class ChunkedBatch extends FacedBatch {
    * parts given have none afterwards): the whole of a large batch never stands in memory three times.
    */
   static async make(parts, material, name, { weld = false, ...options } = {}) {
-    for (const p of parts) { const g = typeof p.geometry === 'function' ? p.geometry() : p.geometry; p.geometry = weld ? pairs(g) : g; const pause = breathe(); if (pause) await pause; }
+    for (const p of parts) {
+      const own = typeof p.geometry === 'function', g = own ? p.geometry() : p.geometry, w = weld ? pairs(g) : g;
+      p.geometry = w; p.own = own || w !== g; if (own && w !== g) freeAll(g);
+      const pause = breathe(); if (pause) await pause;
+    }
     const batch = new ChunkedBatch(parts, material, name, { ...options, later: true });
     await inSteps(batch._steps); batch._steps = null;
     return batch;

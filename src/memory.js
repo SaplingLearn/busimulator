@@ -46,6 +46,14 @@ export function watch(store, page = document, win = window) {
 }
 
 /**
+ * Gives the memory of an array back now. Without this it goes when the browser next looks for what nobody uses, and while the world is put together that
+ * was 150 MB late. Only for who has made the array and knows that nobody else reads it: it is empty afterwards. A view of a part of a buffer is left alone.
+ */
+export const free = (array) => { const b = array?.buffer; if (b instanceof ArrayBuffer && b.transfer && array.byteLength === b.byteLength) b.transfer(0); };
+/** All arrays of a geometry. */
+export const freeAll = (g) => { for (const a of Object.values(g.attributes)) free(a.array); free(g.index?.array); };
+
+/**
  * The picture of a painted canvas. Where memory is short the canvas is let go once the graphics card has it, and where it is shortest it is half
  * as wide (whole: it stays as sharp as it is, for what is read).
  */

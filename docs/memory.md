@@ -34,6 +34,8 @@ All other fixed meshes give their arrays up as soon as the card has them, not on
 - A batch that `culling.manage()` only learns of in the first picture is not stowed: call it where the batch is made.
 - What is made for a batch must not outlive it. A builder that a `stats()` function holds on to held 45 MB (trolley line), 27 (planting). `ChunkedBatch.make()` takes functions as `geometry` and
   lets each part go as it is put in.
+- What nobody uses any more still takes its place until the browser looks for it, and while the world is put together that is late. Who has made a large array and is through with it gives it back
+  with `free()` or `freeAll()` (`src/memory.js`).
 - A canvas that is painted once becomes a texture with `sparing()`, a shadow map's colour is one byte (`emptyMap()` in `src/daynight.js`).
 
 Tests: `node tools/test_stow.mjs`, `node tools/test_memory.mjs`.
