@@ -32,9 +32,13 @@ const KEY = 'busimulator.open', KEEP = 30 * 86_400_000, WAIT = 500; // ms: a mon
 /** A name for this page, in the note and among the browser's locks: two windows side by side must not take each other for one that was ended. */
 export const pageId = () => Math.random().toString(36).slice(2, 10);
 const lockOf = (id) => `${KEY}.${id}`;
-/** Which pages of the game live just now: a page keeps a lock of its own name until it is gone, however it goes. A browser without locks says nothing: then none do. */
-export async function livingPages(locks = globalThis.navigator?.locks) {
-  try { const all = await Promise.race([locks.query(), new Promise((ok) => { setTimeout(ok, WAIT); })]); return new Set(all.held.map((l) => l.name).filter((n) => n.startsWith(`${KEY}.`)).map((n) => n.slice(KEY.length + 1))); } catch { return new Set(); }
+/** The page that was in this tab before, if this one is it loaded anew: that one is gone, even if its lock is not yet. (A browser that has ended a page loads it anew at once.) */
+export function replaced(id, tab = () => globalThis.sessionStorage, how = globalThis.performance?.getEntriesByType?.('navigation')[0]?.type) {
+  try { const was = tab().getItem(KEY); tab().setItem(KEY, id); return how === 'reload' ? was : null; } catch { return null; }
+}
+/** Which pages of the game live just now, but for `gone`: a page keeps a lock of its own name until it is gone, however it goes. A browser without locks says nothing: then none do. */
+export async function livingPages(locks = globalThis.navigator?.locks, gone = null) {
+  try { const all = await Promise.race([locks.query(), new Promise((ok) => { setTimeout(ok, WAIT); })]); return new Set(all.held.map((l) => l.name).filter((n) => n.startsWith(`${KEY}.`)).map((n) => n.slice(KEY.length + 1)).filter((n) => n !== gone)); } catch { return new Set(); }
 }
 /** What the note says; open: the pages in sight. (true: one without a name, as it was written until 1 January 2027.) */
 function noteOf(store) {

@@ -1,5 +1,5 @@
 // How much memory the game takes on which device, and the lighter start after a browser has ended the page (src/memory.js): node tools/test_memory.mjs
-import { chosen, free, lastTime, livingPages, memory, pageId, reached, roomOf, sparing, startLow, watch } from '../src/memory.js';
+import { chosen, free, lastTime, livingPages, memory, pageId, reached, replaced, roomOf, sparing, startLow, watch } from '../src/memory.js';
 import { sweep } from '../src/sweep.js';
 import fs from 'node:fs';
 
@@ -39,6 +39,11 @@ box.set('busimulator.open', '{broken'); p = open(t); check(p.died === 0 && !p.ag
   const c = open(t += 1000, await living()); check(c.died === 0 && !c.again, 'nor beside two'); c.leave(); b.leave();
   held.delete('busimulator.open.page' + (all - 2)); const d = open(t += 1000, await living()); check(d.died === 1 && d.again, 'the first was ended since: that is seen'); d.hide();
   const e = open(t += 1000, await living()); check(e.died === 1 && !e.again, '... and counted once'); held.delete(`busimulator.open.${last}`); const f = open(t += 1000, await living()); check(f.died === 2 && f.again, 'one of two that live is ended: that one counts'); f.leave(); void a;
+}
+{ // ended and loaded anew at once, while the old lock is still held; and a tab that was doubled takes the name of a page that lives along
+  const shelf = new Map(), tab = () => ({ getItem: (k) => shelf.get(k) ?? null, setItem: (k, v) => shelf.set(k, v) }); box.clear(); open(t); const old = last; check(replaced(old, tab, 'navigate') === null, 'the first page in a tab replaces nobody');
+  const gone = replaced('next', tab, 'reload'), now = open(t += 1000, { living: await livingPages(locks, gone), ends: false }); check(gone === old && now.died === 1 && now.again, 'ended and loaded anew at once: that counts, even while its lock is still there'); now.leave();
+  check(replaced('double', tab, 'navigate') === null && shelf.get('busimulator.open') === 'double' && replaced('x', () => { throw new Error('blocked'); }, 'reload') === null, 'a doubled tab replaces nobody, and where nothing is kept the start goes on');
 }
 box.set('busimulator.open', JSON.stringify({ died: 1, at: t, open: true })); p = open(t += 1000); check(p.died === 2 && p.again, 'a note of the first version is understood'); p.leave();
 box.set('busimulator.open', JSON.stringify({ died: 1, at: t, open: false })); p = open(t += 1000); check(p.died === 1 && !p.again, '... also of a page that was left'); p.leave();

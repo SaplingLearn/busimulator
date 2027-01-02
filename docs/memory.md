@@ -19,7 +19,8 @@ Try one anywhere: `?memory=full`, `?memory=short`, `?memory=least`, `?memory=bar
 
 Nothing tells a page that it was ended. So on phones a note is kept while the page is in sight (`busimulator.open` in the browser's storage: how often, when last, how far the start had come, and which
 pages are in sight, each by a name drawn by lot; nothing else, and it never leaves the device). Each page also keeps a lock of its name (`navigator.locks`) as long as it lives. A start that finds a page
-"in sight" whose lock is gone knows that it was ended; a second window beside a living one is none such. Each time, the game starts lighter: one room down, and it says so,
+"in sight" whose lock is gone knows that it was ended; a second window beside a living one is none such.
+(The browser loads an ended page anew at once, perhaps before its lock is given back: so a tab also remembers the name of its last page, and a page loaded anew counts that one as gone.) Each time, the game starts lighter: one room down, and it says so,
 and where the page before was ended. A month later that is forgotten. (`play.html` reads the note too, before any script: then no film behind the menu.)
 
 ## What is near

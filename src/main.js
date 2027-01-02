@@ -27,7 +27,7 @@ import { askTreePictures } from './trees/pictures.js';
 import { createLoading, STAGES } from './loading.js';
 import { createCloseLater } from './close-later.js';
 import { createStow } from './stow.js';
-import { bare, chosen, lastTime, least, livingPages, memory, pageId, reached, roomOf, ROOMS, startLow, watch } from './memory.js';
+import { bare, chosen, lastTime, least, livingPages, memory, pageId, reached, replaced, roomOf, ROOMS, startLow, watch } from './memory.js';
 import { sweep } from './sweep.js';
 import { createMenu } from './menu.js';
 import { createHere } from './here.js';
@@ -171,7 +171,7 @@ function gpuName() {
 }
 const urlQuality = QUALITY[params.get('quality')] ? params.get('quality') : null;
 // how much memory this may take (src/memory.js): less on a phone, and less again where the browser has ended the page before. ?memory=full, short, least: try one anywhere
-const device = { system: navigator.userAgent ?? '', touches: navigator.maxTouchPoints ?? 0, memory: navigator.deviceMemory, died: 0 }, small = (!unasked || params.has('film')) && roomOf(device) !== 'full', own = pageId(), before = small ? lastTime(store, { living: await livingPages() }) : null;
+const device = { system: navigator.userAgent ?? '', touches: navigator.maxTouchPoints ?? 0, memory: navigator.deviceMemory, died: 0 }, small = (!unasked || params.has('film')) && roomOf(device) !== 'full', own = pageId(), before = small ? lastTime(store, { living: await livingPages(undefined, replaced(own)) }) : null;
 if (small) device.died = before.died;
 memory.room = ROOMS.includes(params.get('memory')) ? params.get('memory') : small ? roomOf(device) : 'full';
 const frugal = small && startLow(device);
