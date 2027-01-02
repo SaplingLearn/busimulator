@@ -59,6 +59,7 @@ compression); that is fine, but always re-run `npm run collision` after regenera
   or logos, and no lettering of real organisations, on anything. (The arena's existing painted
   name and the CITGO sign over Kenmore Square are the two exceptions the owner allowed, the second on 27 December 2026:
   it is built as it really is, `src/roof-sign.js`. No other roof sign there.)
+  The tab's icon is Proto's own mark (owner, 1 January 2027: `public/icon.svg`, `favicon.ico`, `icon-180.png`, the files of proto.boston).
 - Shop signs carry words: each keeps the real sign's kind, shape, place, main colours and light, and says a word of
   the trade or an invented name that hints at it, never the real name, logo, mascot, slogan or letter style.
 - Reference photos, Street View and maps are for looking only. Nothing from them ships as a
