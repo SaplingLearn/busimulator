@@ -9,12 +9,14 @@
 // level pieces are looked for on which nothing stands. Only on those does the car land, and only there does anybody walk.
 //
 //   pads: [[x, z, h, half length, half width, y, sill, osm]]   level and empty; sill: how much higher than y the collision has the building
-//   tall: [x, z, half width east, half width south (quarter metres), top (tenths), ...]   what reaches more than 1.2 m over the building's own height
+//   tall: [x, z (tenths), heading (thousandths), half length, half width, base, top (tenths), ...]   what reaches more than 1.2 m over the building's
+//         own height, and what stands out of its outline over people's heads: bays, cornices, canopies, scaffolds
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { buildCollision, decodeGlbSegments, readGlbTriangles } from '../src/collision.js';
 import { decodeDetail } from '../src/buildings.js';
 import { edge } from '../src/world-edge.js';
+import { landY } from '../src/land.js';
 
 const CELL = 0.5, LOW = 2.4;                      // m: of the raster; lower than that is no roof
 const FLAT = 0.1, ROOM = [3.4, 2.6];              // m a pad may be uneven; half its length and width at least (the car: 2.15 and 0.9)
@@ -29,7 +31,7 @@ const solids = col.solids.filter((s) => !s.open && !s.walkOnly);
 
 // ---- from above: the highest thing over every point, and how level it is -------------------------------------------------------------
 const { minX, maxX, minZ, maxZ } = edge.box, X0 = minX - 20, Z0 = minZ - 20, W = Math.ceil((maxX - minX + 40) / CELL), D = Math.ceil((maxZ - minZ + 40) / CELL);
-const H = new Float32Array(W * D), put = (i, j, y) => { if (i >= 0 && j >= 0 && i < W && j < D && y > H[j * W + i]) H[j * W + i] = y; };
+const H = new Float32Array(W * D), Lo = new Float32Array(W * D).fill(1e9), put = (i, j, y) => { if (i < 0 || j < 0 || i >= W || j >= D) return; const q = j * W + i; if (y > H[q]) H[q] = y; if (y < Lo[q]) Lo[q] = y; };
 function face(P, a, b, c) {
   const ax = (P[a] - X0) / CELL, az = (P[a + 2] - Z0) / CELL, bx = (P[b] - X0) / CELL, bz = (P[b + 2] - Z0) / CELL, cx = (P[c] - X0) / CELL, cz = (P[c + 2] - Z0) / CELL, ay = P[a + 1], by = P[b + 1], cy = P[c + 1];
   if (Math.max(ay, by, cy) < LOW) return;
@@ -80,24 +82,35 @@ for (const s of solids) {
   }
 }
 
-// ---- what is higher than the outlines say --------------------------------------------------------------------------------------------
-// By squares of 1 m: how high the drawn thing is there, and how high the collision has it within a metre and a half (eaves and
-// sills stand out over the outline). What is more than OVER higher is joined with its neighbours to boxes no longer than BOX.
-const K = 2, w = Math.floor(W / K), d = Math.floor(D / K), M = new Float32Array(w * d), T = new Float32Array(w * d), tall = [], BOX = 6;
-for (let j = 0; j < d * K; j++) for (let i = 0; i < w * K; i++) { const q = (j / K | 0) * w + (i / K | 0); M[q] = Math.max(M[q], H[j * W + i]); }
-for (const s of solids) for (let j = Math.max(0, Math.floor(s.minZ - Z0 - 2)); j <= Math.min(d - 1, s.maxZ - Z0 + 2); j++) for (let i = Math.max(0, Math.floor(s.minX - X0 - 2)); i <= Math.min(w - 1, s.maxX - X0 + 2); i++) {
-  if (!(s.top > T[j * w + i])) continue; const x = X0 + i + 0.25, z = Z0 + j + 0.25, y = Math.max(s.base, s.top - 0.05), ring = (s.whole ?? s.rings)[0]; let near = inside(ring, x, z);
-  for (let k = 0, l = ring.length - 2; k < ring.length && !near; l = k, k += 2) { const ex = ring[k] - ring[l], ez = ring[k + 1] - ring[l + 1], t = Math.max(0, Math.min(1, ((x - ring[l]) * ex + (z - ring[l + 1]) * ez) / (ex * ex + ez * ez || 1))); near = Math.hypot(ring[l] + ex * t - x, ring[l + 1] + ez * t - z) < 1.9; }
-  if (near) T[j * w + i] = s.top;
+// ---- what is higher than the outlines say, and what stands out of them ------------------------------------------------------------------
+// Of every building, in squares of 1 m along its longest wall (a box that lies aslant before a wall would be a stair to who flies along it):
+// how high the drawn thing is there, how low it begins, and how high the collision has it. What is more than OVER higher than the outline,
+// and what is drawn outside of any (bays, cornices, canopies, scaffolds, awnings), is joined with its neighbours to boxes no longer than BOX.
+const BOX = 8, EDGE = 0.45, JUTS = 0.6, FAR = 5, tall = [], T = new Float32Array(W * D), what = new Uint8Array(W * D).fill(2); // what: 0 nothing (or taken), 1 over its building, 2 outside of every outline
+const gap = (ring, x, z) => { let m = 1e9; for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) { const ex = ring[i] - ring[j], ez = ring[i + 1] - ring[j + 1], t = Math.max(0, Math.min(1, ((x - ring[j]) * ex + (z - ring[j + 1]) * ez) / (ex * ex + ez * ez || 1))); m = Math.min(m, Math.hypot(ring[j] + ex * t - x, ring[j + 1] + ez * t - z)); } return m; };
+const cells = (x0, x1, z0, z1, fn) => { for (let j = Math.max(1, Math.floor((z0 - Z0) / CELL)); j <= Math.min(D - 2, (z1 - Z0) / CELL); j++) for (let i = Math.max(1, Math.floor((x0 - X0) / CELL)); i <= Math.min(W - 2, (x1 - X0) / CELL); i++) fn(j * W + i, X0 + i * CELL, Z0 + j * CELL); };
+for (const s of solids) { const ring = (s.whole ?? s.rings)[0]; cells(s.minX - 1, s.maxX + 1, s.minZ - 1, s.maxZ + 1, (q, x, z) => { const top = s.top + landY(x, z), d = inside(ring, x, z) ? 0 : gap(ring, x, z); if (d < JUTS) what[q] = 1; if (d < EDGE || (d < JUTS && !T[q])) T[q] = Math.max(T[q], top); }); }
+for (let q = 0; q < W * D; q++) if (what[q] === 1 ? !(H[q] > T[q] + OVER && H[q] > 3.5) : !(H[q] > LOW + 0.4)) what[q] = 0;
+/** One kind of them, near one building, in its frame. */
+function boxes(kind, x0, z0, h, l, near) {
+  const sn = Math.sin(h), cs = Math.cos(h), M = new Map();
+  cells(near[0], near[1], near[2], near[3], (q, x, z) => {
+    if (what[q] !== kind || (near[4] && !(kind === 1 ? inside(near[4], x, z) || gap(near[4], x, z) < JUTS : gap(near[4], x, z) < FAR)) || edge.distance(x, z) < -30) return; what[q] = 0; const dx = x - x0, dz = z - z0, u = -dx * sn - dz * cs, v = dx * cs - dz * sn, a = Math.floor(u + l), b = Math.floor(v + l), k = a * 8192 + b;
+    const g = kind === 1 ? T[q] - 0.5 : Lo[q], m = M.get(k); if (!m) M.set(k, [a, b, g, H[q], u, u, v, v]); else { m[2] = Math.min(m[2], g); m[3] = Math.max(m[3], H[q]); m[4] = Math.min(m[4], u); m[5] = Math.max(m[5], u); m[6] = Math.min(m[6], v); m[7] = Math.max(m[7], v); }
+  });
+  for (const m of [...M.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
+    const [a, b] = m; if (M.get(a * 8192 + b) !== m) continue; const like = (c, d) => { const o = M.get(c * 8192 + d); return o && Math.abs(o[3] - m[3]) < 1.2 && Math.abs(o[2] - m[2]) < 1.2; };
+    const grow = (first) => { let n = 1, k = 1; const row = (c, along) => { for (let d = 0; d < along; d++) if (!(first ? like(a + d, b + c) : like(a + c, b + d))) return false; return true; }; while (n < BOX && row(0, n + 1)) n++; while (k < BOX && row(k, n)) k++; return first ? [n, k] : [k, n]; };
+    const A = grow(true), B = grow(false), [n, k] = A[0] * A[1] >= B[0] * B[1] ? A : B, e = m.slice(2); for (let c = a; c < a + n; c++) for (let d = b; d < b + k; d++) { const o = M.get(c * 8192 + d); M.delete(c * 8192 + d); for (const q of [0, 2, 4]) { e[q] = Math.min(e[q], o[q + 2]); e[q + 1] = Math.max(e[q + 1], o[q + 3]); } }
+    const u = (e[2] + e[3]) / 2, v = (e[4] + e[5]) / 2; tall.push([x0 - sn * u + cs * v, z0 - cs * u - sn * v, h, (e[3] - e[2]) / 2 + 0.25, (e[5] - e[4]) / 2 + 0.25, e[0], e[1]]);
+  }
 }
-const high = (i, j) => i < w && j < d && M[j * w + i] > T[j * w + i] + OVER && M[j * w + i] > 3.5, done = new Uint8Array(w * d);
-for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
-  if (done[j * w + i] || !high(i, j) || edge.distance(X0 + i, Z0 + j) < -30) continue; const y = M[j * w + i], like = (a, b) => high(a, b) && !done[b * w + a] && Math.abs(M[b * w + a] - y) < 1.5;
-  let nx = 1, nz = 1; while (nx < BOX && like(i + nx, j)) nx++; for (let more = true; nz < BOX && more;) { for (let a = 0; a < nx && more; a++) more = like(i + a, j + nz); if (more) nz++; }
-  let top = 0, base = 1e9; for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const q = (j + b) * w + i + a; done[q] = 1; top = Math.max(top, M[q]); base = Math.min(base, T[q]); }
-  tall.push([X0 + i + nx / 2 - 0.25, Z0 + j + nz / 2 - 0.25, nx / 2, nz / 2, base, top]);
+for (const s of [...solids].sort((a, b) => (b.maxX - b.minX) * (b.maxZ - b.minZ) - (a.maxX - a.minX) * (a.maxZ - a.minZ))) {
+  const ring = (s.whole ?? s.rings)[0], x0 = (s.minX + s.maxX) / 2, z0 = (s.minZ + s.maxZ) / 2; if (edge.distance(x0, z0) < -60) continue; let long = 0, h = 0; for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) { const dx = ring[i] - ring[j], dz = ring[i + 1] - ring[j + 1], l = Math.hypot(dx, dz); if (l > long) { long = l; h = Math.atan2(-dx, -dz); } }
+  for (const kind of [1, 2]) boxes(kind, x0, z0, h, 1000, [s.minX - FAR, s.maxX + FAR, s.minZ - FAR, s.maxZ + FAR, ring]);
 }
-const out = { pads: pads.map((p) => [r2(p.x), r2(p.z), Math.round(p.h * 1e4) / 1e4, r2(p.l), r2(p.w), Math.round(p.y * 1000) / 1000, r2(p.sill), p.of]), tall: tall.flatMap((t) => [...t.slice(0, 4).map((v) => Math.round(v * 4)), Math.ceil(t[5] * 10)]) };
+for (const kind of [1, 2]) boxes(kind, (minX + maxX) / 2, (minZ + maxZ) / 2, 0, 3000, [minX - 20, maxX + 20, minZ - 20, maxZ + 20, null]); // and what stands by itself
+const out = { pads: pads.map((p) => [r2(p.x), r2(p.z), Math.round(p.h * 1e4) / 1e4, r2(p.l), r2(p.w), Math.round(p.y * 1000) / 1000, r2(p.sill), p.of]), tall: tall.flatMap((t) => [Math.round(t[0] * 10), Math.round(t[1] * 10), Math.round(t[2] * 1000), Math.round(t[3] * 10), Math.round(t[4] * 10), Math.floor(t[5] * 10), Math.ceil(t[6] * 10)]) };
 const look = process.argv.indexOf('--look'); if (look > 0) { const [x, z] = process.argv[look + 1].split(',').map(Number); for (let b = -8; b <= 8; b++) console.log(Array.from({ length: 17 }, (_, a) => at(x + (a - 8) * 1.5, z + b * 1.5).toFixed(1).padStart(6)).join('')); console.log('collision', topAt(x, z)); process.exit(); }
 fs.writeFileSync(new URL('../public/data/roofs.json', import.meta.url), `{"pads":[\n${out.pads.map((p) => JSON.stringify(p)).join(',\n')}\n],"tall":${JSON.stringify(out.tall)}}\n`);
 console.log(`roofs: ${out.pads.length} level pieces on ${new Set(pads.map((p) => p.of)).size} buildings, ${tall.length} things higher than their building`);
