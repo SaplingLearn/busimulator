@@ -6,7 +6,8 @@
 // and rectangles that collision.js reads), not here.
 import * as THREE from 'three';
 import { toWorld } from './frame.js';
-import { ChunkedBatch, splitGeometry, cellIndex, cellKey, keyCell } from './chunks.js';
+import { atOnce } from './baked.js';
+import { ChunkedBatch, splitSteps, cellIndex, cellKey, keyCell } from './chunks.js';
 import { bearingToRotationY, FENCES, FENCE_DIMS } from './props-data.js';
 import { snowy } from './snow.js';
 
@@ -215,7 +216,9 @@ function art_fences(M, D, C) {
  * Build every code-drawn prop of `props` (entries with a `shape`) and the fence runs.
  * @returns {{ batch: ChunkedBatch|null, count: number, triangles: number }}
  */
-export function buildArtProps(props) {
+export const buildArtProps = (props) => atOnce(artSteps(props));
+/** The same, for inSteps() (src/baked.js). */
+export function* artSteps(props) {
   const C = {};
   const M = new ArtBuilder(), D = new ArtBuilder();
   for (const [k, v] of Object.entries(ART_COLORS)) C[k] = M.rgb(v);
@@ -228,18 +231,21 @@ export function buildArtProps(props) {
     const [x, z] = toWorld(p.lnglat[0], p.lnglat[1]);
     art_place(L, M, x, z, p.bearing ?? 0);
     count++;
+    yield;
   }
   art_fences(M, D, C);
+  yield;
   const parts = [];
   for (const [B, kind, far] of [[M, 'prop-art', ART_LOD.main], [D, 'prop-art-detail', ART_LOD.detail]]) {
     if (!B.triangles) continue;
     const g = B.geometry();
-    for (const [key, piece] of splitGeometry(g, (x, z) => cellKey(cellIndex(x), cellIndex(z)))) parts.push({ geometry: piece, kind, far, cell: keyCell(key) });
+    yield;
+    for (const [key, piece] of yield* splitSteps(g, (x, z) => cellKey(cellIndex(x), cellIndex(z)))) parts.push({ geometry: piece, kind, far, cell: keyCell(key) });
     g.dispose();
   }
   if (!parts.length) return { batch: null, count, triangles: 0 };
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   material.name = 'props-art'; snowy(material, 'roofs');
-  const batch = new ChunkedBatch(parts, material, 'props-art');
+  const batch = yield* ChunkedBatch.makeSteps(parts, material, 'props-art');
   return { batch, count, triangles: M.triangles + D.triangles };
 }

@@ -10,6 +10,7 @@
 //
 // Opt in, by the KINDS below: a material nobody named has no snow. So people, animals, vehicles, trams and what is in them, rooms, the arena
 // and everything one can carry never turn white. Look and numbers: docs/look.md. Test: tools/test_snow.mjs.
+import { inSteps } from './baked.js';
 import { DECK_CELL } from './look.js';
 import { SHUT_GLSL, loadOpenSky } from './open-sky.js';
 import { seasonNow } from './season-choice.js';
@@ -149,5 +150,5 @@ export function snowy(material, kind) {
   return material;
 }
 
-export async function layRoofs(crossings = []) { if (lies()) (await loadOpenSky())?.intoDecks(crossings.flatMap((c) => [c.a, c.b].map(([x, z]) => [x, z, c.width / 2 + 0.6]))); }
+export async function layRoofs(crossings = []) { const sky = lies() && await loadOpenSky(); if (sky) await inSteps(sky.deckSteps(crossings.flatMap((c) => [c.a, c.b].map(([x, z]) => [x, z, c.width / 2 + 0.6])))); }
 export const roadsWet = () => (lies() ? 0.29 : 0);

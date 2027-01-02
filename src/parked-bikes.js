@@ -9,6 +9,7 @@
 //     places  src/people-places.js: what it places itself (places.parked), if anything
 //     room(x, z, h)  is there room for a bike with its middle at (x, z)?
 //     more    what else stands somewhere, last in the list: one by each place to start from (src/start-bikes.js)
+import { atOnce, eachOf } from './baked.js';
 import { createBicycleCrowd, bikeSpec, BIKE_KIND, BIKE_OPT, RACK_OFFSET, RACK_LEAN } from './bicycle.js';
 import { startBikes, startsOf } from './start-bikes.js';
 
@@ -39,7 +40,7 @@ export function placeParkedBikes(items, places = null, room = () => true, more =
   for (const b of places?.parked ?? []) put(b);
   // something else so near that the walk round to the saddle would go through it
   const others = items.filter((o) => ['scooter', 'bench', 'benchOther', 'streetbox', 'bin', 'compactor'].includes(o.t));
-  const tight = (it, g) => { const x = it.x + Math.sin(it.h) * 0.9 * g, z = it.z + Math.cos(it.h) * 0.9 * g; return others.some((o) => Math.hypot(o.x - x, o.z - z) < 0.95 || Math.hypot(o.x - it.x, o.z - it.z) < (/bench/.test(o.t) ? 2.4 : 1.8)); };
+  const tight = (it, g) => { const x = it.x + Math.sin(it.h) * 0.9 * g, z = it.z + Math.cos(it.h) * 0.9 * g; return others.some((o) => Math.abs(o.x - it.x) < 2.5 && Math.abs(o.z - it.z) < 2.5 && (Math.hypot(o.x - x, o.z - z) < 0.95 || Math.hypot(o.x - it.x, o.z - it.z) < (/bench/.test(o.t) ? 2.4 : 1.8))); }; // (2.5: no farther than any of them asks)
   for (const it of items) {
     if (it.t === 'dock') {
       const x = it.x + Math.sin(it.h) * T.dock, z = it.z + Math.cos(it.h) * T.dock;
@@ -70,19 +71,24 @@ function startSpec(k) {
   for (let n = 0, kind = LEFT.kinds[k % LEFT.kinds.length]; ; n++) { const s = bikeSpec(90001 + k * 1000 + n, 'rack', { kind }); if (s.ride && s.wear < LEFT.wear && (s.options & LEFT.has) === LEFT.has && !(s.options & LEFT.not)) return s; }
 }
 
-export function createParkedBikes(ctx, { items, places }) {
+export const createParkedBikes = (...o) => atOnce(parkedSteps(...o));
+/** The same, for inSteps() (src/baked.js). */
+export function* parkedSteps(ctx, { items, places }) {
   const T = PARKED_BIKES, col = ctx.collision ? { ...ctx.collision, ...(ctx.collision.forPlayer ?? {}) } : null, S = ctx.surface ?? null;
   // the bike's two ends: clear of walls, trunks and posts, and on the sidewalk
   const room = (x, z, h) => [-0.62, 0.62].every((u) => { const px = x + Math.sin(h) * u, pz = z + Math.cos(h) * u; return (!col?.isFree || col.isFree(px, pz, 0.12)) && !S?.isRoad?.(px, pz); });
   const starts = ctx.collision?.spawn ? startBikes(startsOf(ctx.collision.spawn), room) : [];
-  const all = placeParkedBikes(items, places, room, starts).map((b, i) => ({ b, spec: b.start ? startSpec(starts.indexOf(b)) : bikeSpec(i + 7001, b.dock ? 'dock' : 'rack', { rackSide: b.side }) }));
+  const stand = placeParkedBikes(items, places, room, starts), all = [];
+  yield;
+  yield* eachOf(stand, 32, (b, i) => all.push({ b, spec: b.start ? startSpec(starts.indexOf(b)) : bikeSpec(i + 7001, b.dock ? 'dock' : 'rack', { rackSide: b.side }) }));
   // the ones the player can take come first; those with a wheel or the saddle gone, children's bikes and
   // kick scooters after them
   all.sort((p, q) => Number(q.spec.ride) - Number(p.spec.ride));
   const list = all.map((p) => p.b), n = list.length, nRide = all.filter((p) => p.spec.ride).length;
   let shadows = !!ctx.renderer?.shadowMap?.enabled, check = 0;
   const crowd = createBicycleCrowd({ capacity: Math.max(1, n), maxDistance: T.max, castShadow: shadows, occlude: true });
-  all.forEach(({ b, spec }, i) => {
+  yield;
+  yield* eachOf(all, 32, ({ b, spec }, i) => {
     b.y = places.groundY(b.x, b.z);
     crowd.setScale(i, b.dock || !spec.ride ? 1 : 0.95 + ((i * 37) % 11) / 100);
     crowd.setSpec(i, spec);

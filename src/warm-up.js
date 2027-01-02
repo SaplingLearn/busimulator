@@ -19,8 +19,8 @@ function standIn(material, attributes = {}) {
   return mesh;
 }
 
-/** @returns {() => void} call it when the real ones have been drawn */
-export function warmUp(renderer, camera, scene, target) {
+/** For inSteps() (src/baked.js), a shader a step. @returns {() => void} call it when the real ones have been drawn */
+export function* warmSteps(renderer, camera, scene, target) {
   const plain = { side: THREE.FrontSide, transparent: false, opacity: 1, alphaTest: 0, emissive: null };
   const atlas = new THREE.Texture();
   atlas.colorSpace = THREE.SRGBColorSpace;
@@ -33,10 +33,12 @@ export function warmUp(renderer, camera, scene, target) {
     standIn(streetMaterial(), { aStreet: 3 }), // the kerbs
     new THREE.Mesh(new THREE.PlaneGeometry(), ground.plate),
   );
-  const was = renderer.getRenderTarget();
-  renderer.setRenderTarget(target); // the program depends on where it draws
-  renderer.compile(group, camera, scene);
-  renderer.compile(scene, camera);
-  renderer.setRenderTarget(was);
+  for (const o of [...group.children, null]) {
+    yield;
+    const was = renderer.getRenderTarget();
+    renderer.setRenderTarget(target); // the program depends on where it draws
+    if (o) renderer.compile(o, camera, scene); else renderer.compile(scene, camera);
+    renderer.setRenderTarget(was);
+  }
   return () => group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); if (o.isBatchedMesh) o.dispose(); });
 }

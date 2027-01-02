@@ -29,6 +29,7 @@
 // with occlusion on and off and comparing the pictures pixel by pixel.
 
 import * as THREE from 'three';
+import { breathe } from './baked.js';
 import { lean } from './lean.js';
 import { landY } from './land.js';
 
@@ -129,9 +130,11 @@ export async function createOccluders(ctx) {
     console.warn('[occlusion] no building manifest, occlusion off:', err);
     return disabled();
   }
+  await breathe();
   const occ = outlinesOf(solids, skip), bySolid = new Map(occ.map((o) => [o.solid, o]));
   for (const [solid, edge] of hiding.bare) { const o = bySolid.get(solid); if (o) o.ok[edge] = 0; }
   for (const [solid, top] of hiding.lower) { const o = bySolid.get(solid); if (o) o.box[4] = o.y1 = top; }
+  await breathe();
   // sheets: { x: [a, b], z: [a, b], y0, y1, box }, see tools/collision_sheets.mjs
   const sheets = hiding.sheets.map(([ax, az, bx, bz, h]) => {
     const x = Float64Array.of(ax / 20, bx / 20), z = Float64Array.of(az / 20, bz / 20), y1 = h / 20;

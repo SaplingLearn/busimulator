@@ -12,14 +12,15 @@ import { createWeather } from './weather.js';
 import { growLook, growRelief } from './look-grain.js';
 import { bindGlassSky, loadRooms } from './building-glass.js';
 import { setMaxTextureSize } from './atlas.js';
-import { warmUp } from './warm-up.js';
+import { warmSteps } from './warm-up.js';
 import { loadProps } from './props.js';
-import { personGeometry } from './character.js';
+import { personSteps } from './character.js';
 import { loadCollision } from './collision.js';
 import { createPlayer } from './player.js';
 import { createCheat } from './cheat.js';
 import { patientPrograms } from './patient-programs.js';
 import { transitClock } from './transit.js';
+import './turn.js';
 import { startFirst, startRest } from './world-start.js';
 import { breathe, inSteps, setBreath } from './baked.js';
 import { TREE_DETAIL } from './trees/forest.js';
@@ -151,6 +152,7 @@ const stage = (name) => { mark(name); screen.done(name); crash.stage(name); if (
 onBytes(screen.bytes);
 
 watchUploads();
+await screen.breath(); // the page's own first picture
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.info.autoReset = false;
 standInForMultiDraw(renderer);
@@ -281,24 +283,28 @@ const dayNight = ctx.dayNight = createDayNight(ctx), sunCells = createSunCells(r
 bindGlassSky(dayNight.sky.material.uniforms); // what the windows mirror
 bindLookSky(dayNight.sky.material.uniforms); // what wet ground mirrors
 const weather = ctx.weather = createWeather(ctx);
+// what comes over the line is asked for first; from here on the page is drawn between two pieces of work
 const props = loadProps();
 props.catch(() => {}); // reported where it is awaited
 let later = memory.room === 'full' ? readBaked('later') : null; // (a phone: when the first is through) asked for at once: nobody walks before all of it is there, and it takes a worker a second to unpack
 ctx.closeNow = unasked && !least(); // the finest parts of walls and street, 14 MB: who plays does not wait for them (src/close-later.js)
 const first = startFirst(ctx, { buildings: () => loadBuildings(undefined, { closeLate: !unasked || least() }), collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
+first.catch(() => {}); // (so is this)
+await breathe();
 let relief = null; // (the skin of the street close up, 22 MB: only for who sees it)
 function needRelief() { if (!relief && quality.name !== 'low' && quality.name !== 'medium') lookUniforms.lookRelief.value = relief = growRelief(renderer); }
-function growSurfaces() { // the surfaces of the street, made by the graphics card: no files
-  const grown = growLook(renderer);
-  for (const k of ['lookGrain', 'lookMarks']) lookUniforms[k].value = grown[k];
-  needRelief();
-}
-growSurfaces();
+function growGrain() { const grown = growLook(renderer); for (const k of ['lookGrain', 'lookMarks']) lookUniforms[k].value = grown[k]; }
+function growSurfaces() { growGrain(); needRelief(); } // the surfaces of the street, made by the graphics card: no files
+growGrain(); await breathe();
+needRelief(); await breathe();
 let gone = false; // the arrays of the fixed world (src/let-go.js, src/stow.js)
 canvas.addEventListener('webglcontextrestored', () => { if (gone) { if (!comeBack(ctx.player)) document.getElementById('lost').dataset.stay = ''; return; } relief = null; growSurfaces(); dayNight.clouds.again(); systems.forest?.again(); }); // what is drawn only once was on the card alone, and is gone with it
 ctx.treePictures = askTreePictures(renderer, TREE_DETAIL[quality.name].picture); // before the many: src/trees/pictures.js
-const cooledDown = warmUp(renderer, camera, scene, target);
-picture.ask(); ao.ask(); renderer.setRenderTarget(null); renderer.compile(blitScene, blitCamera); // (the copy onto the screen: a scene of its own)
+await breathe();
+const cooledDown = await inSteps(warmSteps(renderer, camera, scene, target));
+await breathe();
+picture.ask(); await breathe();
+ao.ask(); renderer.setRenderTarget(null); renderer.compile(blitScene, blitCamera); // (the copy onto the screen: a scene of its own)
 renderer.setRenderTarget(null);
 mark('shaders-asked');
 
@@ -308,7 +314,7 @@ const { buildings, ground, collision } = ctx;
 stage('world-files');
 
 if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
-for (const lod of [0, 1]) { personGeometry(lod); await screen.breath(); } // (kept: the player's body is made of them)
+for (const lod of [0, 1]) { await inSteps(personSteps(lod)); await screen.breath(); } // (kept: the player's body is made of them)
 const player = ctx.player = createPlayer({ scene, camera, domElement: canvas, collision });
 createCheat({ player });
 player.cameraWay.bodies = ctx.obstacles;
@@ -327,10 +333,12 @@ if (wardrobe.flying) player.canFly = true;
 passport.on((w) => { if (w?.kind === 'district' && wardrobe.flying) player.canFly = true; });
 const trail = createTrailRibbon(ctx, wardrobe); scene.add(trail.object);
 mark('player');
+await breathe();
 dayNight.adopt(ground.group, buildings.group, player.object);
 const culling = await createCulling(ctx);
 const stow = memory.room !== 'full' && !whole ? createStow({ renderer, culling: culling.api, late: () => dayNight.stillAgain() }) : null; // phones: what is only seen close by is on the graphics card only close by
 stage('culling');
+await breathe();
 /** What runs every frame. The second part of the start fills it in; until then a system is missing. */
 const systems = { dayNight, culling };
 const firsts = createFirsts({ passport, systems }), secrets = createSecrets({ passport, systems }), records = createRecords({ clock: ctx.clock, systems, storage: unasked ? null : undefined });
@@ -371,7 +379,7 @@ function askShaders(o) {
   renderer.setRenderTarget(was);
   firstDraw?.(); // beside the work here
 }
-askShaders(player.object); askShaders(ground.group); askShaders(buildings.group);
+for (const o of [player.object, ground.group, buildings.group]) { await breathe(); askShaders(o); }
 async function join(name, system = null) {
   for (const o of waiting.splice(0)) {
     await breathe();

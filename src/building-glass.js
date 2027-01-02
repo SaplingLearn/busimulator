@@ -147,19 +147,21 @@ function panesOf(b) {
   return (out.length ? out : windows).slice(0, MAX_PANES);
 }
 
+/** A byte of the picture as light: what Color.setRGB() makes of it, for all 256 once. */
+let bytes_ = null;
+const lightOf = () => (bytes_ ??= Float64Array.from({ length: 256 }, (_, v) => new THREE.Color().setRGB(v / 255, v / 255, v / 255, THREE.SRGBColorSpace).r));
 /** Average colour (linear) of the painted glass and of the frame round it, per band. */
 function paintOf(map, b) {
   const img = map?.image, mask = surfaceUniforms.surfMask.value?.image;
   const glass = [0, 0, 0, 0], frame = [0, 0, 0, 0];
   if (img?.data && mask?.data && img.width === mask.width && img.height === mask.height) {
-    const w = img.width, bh = img.height / ATLAS_BANDS, c = new THREE.Color();
+    const w = img.width, bh = img.height / ATLAS_BANDS, px = img.data, kind = mask.data, light = lightOf();
     for (let y = 1; y < bh; y += 3) {
       for (let x = 0; x < w; x += 3) {
         const i = ((b * bh + y) * w + x) * 4;
-        const to = mask.data[i] > 250 ? glass : mask.data[i + 1] > 250 ? frame : null;
+        const to = kind[i] > 250 ? glass : kind[i + 1] > 250 ? frame : null;
         if (!to) continue;
-        c.setRGB(img.data[i] / 255, img.data[i + 1] / 255, img.data[i + 2] / 255, THREE.SRGBColorSpace);
-        to[0] += c.r; to[1] += c.g; to[2] += c.b; to[3]++;
+        to[0] += light[px[i]]; to[1] += light[px[i + 1]]; to[2] += light[px[i + 2]]; to[3]++;
       }
     }
   }

@@ -65,7 +65,8 @@ function region({ box, cells, level, outline }) {
   const rim = R.rim = new Map();
   outline.forEach(([ax, az, k], i) => {
     if (k !== 'water') return; const [bx, bz] = outline[(i + 1) % outline.length], mx = (ax + bx) / 2, mz = (az + bz) / 2, ex = bx - ax, ez = bz - az, L = Math.hypot(ex, ez);
-    const c = low.find((q) => [0, 2, 4].some((n) => Math.hypot(q.t[n] - ax, q.t[n + 1] - az) < 1e-6) && [0, 2, 4].some((n) => Math.hypot(q.t[n] - bx, q.t[n + 1] - bz) < 1e-6)); if (!c || L < 1e-6) return;
+    const xa = Math.min(ax, bx) + 1e-6, xb = Math.max(ax, bx) - 1e-6, za = Math.min(az, bz) + 1e-6, zb = Math.max(az, bz) - 1e-6; // (its box holds both ends: asked first, this is done before anything is on the screen)
+    const c = low.find((q) => q.x0 <= xa && q.x1 >= xb && q.z0 <= za && q.z1 >= zb && [0, 2, 4].some((n) => Math.hypot(q.t[n] - ax, q.t[n + 1] - az) < 1e-6) && [0, 2, 4].some((n) => Math.hypot(q.t[n] - bx, q.t[n + 1] - bz) < 1e-6)); if (!c || L < 1e-6) return;
     for (let q = Math.floor((Math.min(ax, bx) - RIM - x0) / CELL); q <= (Math.max(ax, bx) + RIM - x0) / CELL; q++) for (let r = Math.floor((Math.min(az, bz) - RIM - z0) / CELL); r <= (Math.max(az, bz) + RIM - z0) / CELL; r++) { const n = r * W + q; let l = rim.get(n); if (!l) rim.set(n, (l = [])); l.push({ mx, mz, ux: ex / L, uz: ez / L, h: L / 2 + RIM / 2, c }); }
   });
   return R;

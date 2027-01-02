@@ -482,7 +482,7 @@ export async function createCityLights(ctx) {
   // ---- lamps ----
   const { placed, chapel } = await inSteps(cityLampSteps(groundData, footprints, ctx.roadnet, ctx.surface, true));
   await breathe();
-  ctx.decks?.lamps?.(placed); // lamps on bridges stand on their decks (src/streets/river-bridges.js)
+  if (ctx.decks?.lamps) await inSteps(ctx.decks.lamps(placed)); // lamps on bridges stand on their decks (src/streets/river-bridges.js)
   const S = LAMPS.street, P = LAMPS.path;
   const nL = placed.length;
   const lamps = new Float32Array(nL * 4), lampDirs = new Float32Array(nL * 2), lampHeads = new Float32Array(nL * 4), banners = new Uint8Array(nL), bannerY = new Float32Array(nL);
@@ -516,7 +516,8 @@ export async function createCityLights(ctx) {
   // light sources ("heads"): every lamp's lantern, then the extras (platforms, floodlights, chapel)
   await breathe();
   const heads = []; // init-time only: { x, y, z, ang, kind, thr, lamp, light: LAMP_LIGHT name|null, lens:[s,h]|null, glow:size|null }
-  placed.forEach((L, i) => {
+  for (const [i, L] of placed.entries()) {
+    if (!(i & 63)) await breathe();
     const highway = /^(motorway|trunk)/.test(L.cls);   // recorded lamps of the parkway and the turnpike
     const main = L.kind === 0 && (highway || S.mainClasses.includes(L.cls));
     const kind = L.kind === 1 ? KIND_PATH : main ? KIND_MAIN : KIND_SIDE;
@@ -539,7 +540,7 @@ export async function createCityLights(ctx) {
       glow: Math.max(look.lens.r, look.lens.h) * GLOW.haloPerLens[look.arm && look.lantern.long ? 'flat' : look.arm ? 'bell' : 'globe'],
     });
     for (const [x, y, z] of look.globes ?? []) heads.push({ x: L.x + x, y: y0 + y, z: L.z + z, ang, kind, thr: lampThr[i], lamp: i, light: null, lens: [look.lens.r, look.lens.h], glow: look.lens.r * GLOW.haloPerLens.globe });
-  });
+  }
 
   { // some stay bare: those that would hang deepest in a tree
     const trees = ctx.ground.treePlan?.trees ?? [];

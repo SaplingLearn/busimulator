@@ -6,7 +6,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { toWorld } from './frame.js';
 import { mergeBuildings } from './buildings.js';
 import { PROPS, bearingToRotationY } from './props-data.js';
-import { buildArtProps } from './props-art.js';
+import { breathe, inSteps } from './baked.js';
+import { artSteps } from './props-art.js';
 
 /** @returns {Promise<{ group: THREE.Group, stats: { props: number, drawCalls: number, triangles: number } }>} */
 export async function loadProps() {
@@ -28,6 +29,7 @@ export async function loadProps() {
     gltf.scene.traverse(({ material: m }) => { // the blocks of stone are jointed like the buildings' (building-surface.js)
       if (m?.name.startsWith('granite')) m.name = `blk_${m.name}`;
     });
+    await breathe();
     const merged = mergeBuildings(gltf.scene); // bakes the placement into the vertices
     merged.group.name = prop.id;
     group.add(merged.group);
@@ -35,7 +37,8 @@ export async function loadProps() {
     stats.drawCalls += merged.stats.drawCalls;
     stats.triangles += merged.stats.triangles;
   }));
-  const art = buildArtProps(PROPS);
+  await breathe();
+  const art = await inSteps(artSteps(PROPS));
   if (art.batch) {
     group.add(art.batch);
     stats.props += art.count;
