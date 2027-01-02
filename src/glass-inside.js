@@ -156,7 +156,7 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
 
   let into = null, n = 0, pull = 1; // pull: how much of their reach the panes have, by what they cost
   const shown = [], share = { wall: 0, lit: 0 }; // shown: the Insides in the last picture
-  const chosen = [], ways = [], black = new THREE.Color(), was = new THREE.Color(), dim = new THREE.Color(), sky = new THREE.Color(), rect = [0, 0, 0, 0], WHOLE = [-1, -1, 1, 1];
+  const chosen = [], ways = [], black = new THREE.Color(), was = new THREE.Color(), dim = new THREE.Color(), sky = new THREE.Color(), rect = [0, 0, 0, 0], old = [0, 0, 0, 0], WHOLE = [-1, -1, 1, 1];
   const numbers = { calls: 0, tris: 0, houses: 0, ms: 0 };
 
   function quad(p, r, g_, b, k) {
@@ -255,11 +255,15 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
       if (!into || into.width !== w || into.height !== h_) {
         into?.dispose();
         into = new THREE.WebGLRenderTarget(w, h_, { type: THREE.HalfFloatType, samples, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+        old[0] = old[1] = old[2] = old[3] = 0;
       }
-      // only the part of it with panes in it
+      // only the part of it with panes in it, and where the last picture had some: with more than one sample a pixel only what lies inside the scissor
+      // gets from the samples into the texture, and another house's room would stay there for a pane that happens to be as far off
       const x0 = Math.max(0, Math.floor((rect[0] + 1) / 2 * w) - 2), y0 = Math.max(0, Math.floor((rect[1] + 1) / 2 * h_) - 2);
       into.scissorTest = true;
-      into.scissor.set(x0, y0, Math.min(w, Math.ceil((rect[2] + 1) / 2 * w) + 2) - x0, Math.min(h_, Math.ceil((rect[3] + 1) / 2 * h_) + 2) - y0);
+      const x1 = Math.min(w, Math.ceil((rect[2] + 1) / 2 * w) + 2), y1 = Math.min(h_, Math.ceil((rect[3] + 1) / 2 * h_) + 2), L = Math.min(x0, old[0]), B = Math.min(y0, old[1]);
+      into.scissor.set(L, B, Math.max(x1, old[2]) - L, Math.max(y1, old[3]) - B);
+      old[0] = x0; old[1] = y0; old[2] = x1; old[3] = y1;
       const target = renderer.getRenderTarget(), auto = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate, alpha = renderer.getClearAlpha(), fog = inner.fog;
       renderer.getClearColor(was);
       renderer.setRenderTarget(into);
