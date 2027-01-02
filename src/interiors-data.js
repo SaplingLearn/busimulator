@@ -56,13 +56,18 @@ export function decodeQuads(cols, unit) {
  *  near / far: { first, opaque, glass } in quads, the see-through ones last. */
 export async function decodeKit(buffer, { faces = true } = {}) {
   const { json, cols } = await unpack(buffer, 'BKT1');
+  return { mats: json.mats, names: json.names, parts: partsOf(json.parts), quads: faces ? decodeQuads(cols, json.unit) : null };
+}
+function partsOf(rows) {
   const parts = new Map();
-  for (const [name, mount, a, ao, ag, b, bo, bg, box, solids, lights] of json.parts) {
+  for (const [name, mount, a, ao, ag, b, bo, bg, box, solids, lights] of rows) {
     const near = { first: a, opaque: ao, glass: ag };
     parts.set(name, { name, mount: ['floor', 'wall', 'ceiling'][mount], near, far: bo + bg ? { first: b, opaque: bo, glass: bg } : near, box, solids, lights });
   }
-  return { mats: json.mats, names: json.names, parts, quads: faces ? decodeQuads(cols, json.unit) : null };
+  return parts;
 }
+/** A part that a house names: the kit's, or one that is this house's alone (the leaves of its front doors: `~front|...`). */
+export const partOf = (b, kit, name) => b.own?.parts.get(name) ?? kit.parts.get(name);
 
 /** One building. Plan coordinates: x = u, z = -v (model space), y up. faces false: without its faces (`quads` null).
  *  pause(): waited for between the parts of the work, where nobody may notice it. */
@@ -102,18 +107,24 @@ export async function decodeBuilding(buffer, { faces = true, pause = null } = {}
     const q = pairs(p.slice(0, 8)), o = { i, kind: KINDS[kind], a, b, pa: [q[0], q[1]], pb: [q[2], q[3]], y0: p[8], y1: p[9], light: p[10] ?? 1, door: null }; // light: the share a pane lets by
     o.w = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]);
     const nx = q[0][0] - q[2][0], nz = q[0][1] - q[2][1], g = Math.hypot(nx, nz);
-    o.gap = g;
     // the normal towards room a: a's left end and right end as seen from a
     o.n = [-(q[1][1] - q[0][1]) / o.w, (q[1][0] - q[0][0]) / o.w];
     if (g > 1e-3 && nx * o.n[0] + nz * o.n[1] < 0) o.n = [-o.n[0], -o.n[1]];
+    // (of a front door the two ends may lie aside of each other, and the outer one is turned with the facade: in its middle, where atEntry() measures from too)
+    o.gap = kind === 2 ? Math.abs((nx + q[1][0] - q[3][0]) * o.n[0] + (nz + q[1][1] - q[3][1]) * o.n[1]) / 2 : g;
     rooms[a].ports.push(o);
     if (b >= 0) rooms[b].ports.push(o);
     return o;
   });
-  const doors = j.doors.map(([port, state, leaves], i) => {
-    const d = { i, port: ports[port], state: ['auto', 'open', 'shut'][state], leaves: leaves.map(([part, x, y, z, turn, sign, dx = 0, dz = 0]) => ({ part: j.parts[part], x, y, z, turn, sign, dx, dz })) };
+  const doors = j.doors.map(([port, state, leaves, face = 0, y0 = null, y1 = null, cover = 0, pad = 0, lift = 0], i) => {
+    const d = { i, port: ports[port], state: ['auto', 'open', 'shut'][state], leaves: leaves.map(([part, x, y, z, turn, sign, dx = 0, dz = 0, thick = 0]) => ({ part: j.parts[part], x, y, z, turn, sign, dx, dz, thick })) };
     d.slides = d.leaves[0].part.startsWith('~slide');
-    d.clear = /^~leaf\|(glass|half|vision)/.test(d.leaves[0].part);
+    d.front = d.leaves[0].part.startsWith('~front'); // the very leaves that the outside shows while it is shut (tools/bake_front_doors.mjs)
+    d.face = face;                                    // m: how far these stand out before the outer end of the hole
+    d.hole = y0 === null ? null : [y0, y1];           // from its threshold to its head outdoors; the room's ceiling may hang lower
+    d.cover = cover;                                  // and how far before them something of the wall runs across
+    d.pad = pad; d.lift = lift;                       // how far beside and over the hole something of them is drawn outdoors
+    d.clear = /^~(leaf|front)\|(glass|half|vision)/.test(d.leaves[0].part);
     ports[port].door = d;
     return d;
   });
@@ -126,6 +137,7 @@ export async function decodeBuilding(buffer, { faces = true, pause = null } = {}
   });
   const down = j.down ?? 0; // a house that stands whole on low ground (tools/closeup/land.py DOWN): the file counts from its own ground
   return letDown({
+    own: j.own ? { parts: partsOf(j.own), quads: faces ? decodeQuads({ qp: cols.fp, qm: cols.fm, qf: cols.ff, qs: cols.fs, qh: cols.fh }, j.fine) : null } : null,
     down, ref: j.ref, x: j.x, z: j.z, yaw: j.yaw, mats: j.mats, names: j.names, parts: j.parts, tints: j.tints,
     floors: j.floors.map(([k, y, h, label]) => ({ k, y, h, label })),
     rooms, ports, doors, links, voids, moves, runs: j.runs, glass: j.glass, opaque: j.opaque, surfaces: surf,
@@ -143,6 +155,7 @@ function letDown(b) {
   const d = b.down; if (!d) return b;
   for (const o of [...b.floors, ...b.rooms, ...b.lamps, ...b.doors.flatMap((q) => q.leaves)]) o.y += d;
   for (const o of [...b.ports, ...b.voids, ...b.walks, ...b.solids]) { o.y0 += d; o.y1 += d; }
+  for (const q of b.doors) if (q.hole) { q.hole[0] += d; q.hole[1] += d; }
   for (const e of b.extra) e.o[1] += d;
   for (let i = 0; i < b.placed.n; i++) b.placed.y[i] += d;
   if (b.quads) for (let i = 1; i < b.quads.pos.length; i += 3) b.quads.pos[i] += d;

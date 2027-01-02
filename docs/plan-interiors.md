@@ -208,6 +208,23 @@ and light, sight and walking go from room to room only through the openings you 
                                  I.entry(r, wall="front", at=u, w=1.8, h=2.2, leaves=2, style="glass") and say so in your report
     I.skip_window(i, why)        a window of the facade that stays blind on purpose (behind a stair, a shaft, a stage)
 
+### Front doors
+
+A front door is one door. What is shut is part of the outside; what turns was once another door, made up by the inside, and the two never
+looked alike. Now `npm run front-doors` reads the leaves of every front door off the outside as it is drawn (all three tiers, whichever
+lies in front) and writes them, face by face in millimetres, to `tools/interiors/front-doors.json`; `tools/interiors/_doors.py` makes the
+leaf `~front|<style>|<number>|<L or R>` of them, with an inner side, edges and seals, kept in the house's own file (not in the kit).
+`w`, `h`: the clear hole between the posts and under the head, which may be narrower than `facades.json` says; `face`: how far the leaves
+stand out before the wall; `cover`: something of the wall that runs across the door before them (a base course: a fault of the outside);
+`pad`, `lift`: how far beside and over the hole something of the leaves is drawn. Rows of doors with posts between become pairs, each
+an opening of its own. In the game the hole is marked at the leaves' own plane with the depth of a plane 25 cm behind, so that what is
+indoors lies right among what is outdoors (frame, steps, shade), and the shut leaves are folded away by the walls' shader from the
+first moment to the last. A leaf's outer side has the light of the street until it has turned into the room, and never glares there.
+
+A leaf under an arch goes up to the crown (`archOf()` in `tools/bake_front_doors.mjs`; `h` and `arch` of the door), the hole stays closed
+beside it. A pane laid on a solid leaf gets a hole behind it, since one looks through it while the door is shut. Edges that were one before
+they were rounded to the millimetre are made one again in `front()`, else the room shines through between two rails.
+
 ### Stairs, lifts
 
     I.stair(low, high, rect, up="back", kind="straight" | "dogleg" | "quarter", turn="left", mat="stair_wood",

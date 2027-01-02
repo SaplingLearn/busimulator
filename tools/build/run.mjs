@@ -31,7 +31,8 @@ const BAKES = {
   'ground:patch': { after: ['buildings'] },
   collision: { after: ['buildings'] },
   roofs: { after: ['collision'] },
-  interiors: { after: ['buildings'], reads: ['tools/make_interiors.py', 'tools/interiors', 'tools/closeup'], writes: ['public/interiors'] },
+  'front-doors': { after: ['buildings'] },
+  interiors: { after: ['front-doors'], reads: ['tools/make_interiors.py', 'tools/interiors', 'tools/closeup'], writes: ['public/interiors'] },
   fronts: { after: ['interiors'], reads: ['dev/fronts.js', 'src/front-pictures.js', 'src/interiors-building.js', 'src/interiors-material.js', 'src/interiors-light.js', 'src/interiors-make.js'], // (a browser reads these)
     writes: ['public/models/fronts.webp', 'public/models/fronts-half.webp', 'public/data/front-pictures.json', 'public/data/fronts.json'] },
   roadnet: { after: ['ground:patch', 'collision'] },

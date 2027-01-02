@@ -9,7 +9,7 @@ engine, no other dependencies.
     npm run dev          start the game (vite)
     npm run build        production build
     npm test             world, cover, sports, loading, pace, surface (kerbs), low ground, tree heights, rooms, river, levels, water, collision, border,
-                         insides, people inside, doors, occlusion, the camera, transit, riding the trolley, road network, driving, the flying car, falling over, the view from above, people (3 seeds), traffic, street records,
+                         insides, people inside, doors, front doors inside and out, occlusion, the camera, transit, riding the trolley, road network, driving, the flying car, falling over, the view from above, people (3 seeds), traffic, street records,
                          lanes and flow, robot (quick); about 7 minutes
     npm run robot        the robot player: walks, runs and rides everywhere, writes docs/streets/robot-report.md
 
@@ -19,7 +19,9 @@ Bakes, in dependency order. Run the ones downstream of whatever you changed:
     npm run ground:patch  widen Commonwealth Ave in ground.json       (after `ground`, and after `buildings`: the lawns; idempotent)
     npm run buildings     tools/make_building_models.py --lights --facades -> buildings glb, the detail file, building json,
                           lit-windows.bin, and tools/interiors/facades.json (where the doors and windows really are)
-    npm run interiors     tools/make_interiors.py -> public/interiors/ (after `buildings`, or a change in tools/interiors/;
+    npm run front-doors   bake tools/interiors/front-doors.json: the leaves of every front door as the outside draws them (10 s; after `buildings`,
+                          before `interiors`, which builds the doors that turn from it)
+    npm run interiors     tools/make_interiors.py -> public/interiors/ (after `front-doors`, or a change in tools/interiors/;
                           draws only what changed, `-- --anew` everything; a faulty building is named at the end and stays as it was or closed)
     npm run fronts        what one sees through the glass of a house with an inside, from farther off than its built rooms are drawn: pictures of them
                           (public/models/fronts.webp, fronts-half.webp, public/data/front-pictures.json: tools/bake_front_pictures.mjs, in a browser without a
@@ -161,6 +163,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Who gives way to whom | Bodies in `src/obstacles.js` carry their height, so nobody stops for what is on the bridge above. Cyclists leave a bikeway that ends for the car lane beside it and join the next one (`x` and `e` of a bikeway in `roadnet.json`). `tools/test_meet.mjs`: nobody inside a moving car, no cyclist vanishes in sight |
 | Traffic and people in a worker | `docs/worker.md`; `src/life.js` (main thread), `src/life-worker.js`, `src/life-core.js` (both simulations as one step, pure), `tools/test_life.mjs`. `?worker=0` switches it off |
 | 808 Commonwealth Avenue (the common ground center, gallery): arcade with canopy at the corner; first and second floor inside | `_corner` in `tools/closeup/auto_row.py`; `tools/interiors/thurman.py` with `_thurman_*.py`; `refs/survey/thurman-center.md` (known and invented) |
+| Front doors: one door, shut and open. The leaves that turn are those the outside shows, face by face | `tools/bake_front_doors.mjs` (finds them in the three tiers of the outside: `tools/front_faces.mjs`), `front()` in `tools/interiors/_doors.py`, `src/door-swing.js` (how a leaf turns), `surfGate` in `src/building-surface.js` (folds the shut one away, and nothing of its frame), the light on the outer side `vOut`, `vLeaf` in `src/interiors-material.js`; mode `door` in `src/interiors.js`. A door looks wrong: mend the outside (`tools/closeup/`), then `buildings`, `front-doors`, `interiors`. Test: `node tools/test_door_match.mjs` (`--list`); `docs/plan-interiors.md`, "Front doors" |
 | Insides of buildings | `tools/make_interiors.py`, `tools/interiors/*.py` (one module per area, `kit/` the furniture), `src/interiors*.js` (what takes long is made in a worker: `src/interiors-make.js`, `src/interiors-worker.js`; how bright a room looks at which hour, never darker at night than by day: `src/interiors-eyes.js`). `docs/plan-interiors.md` is the contract |
 | The domed auditorium (602), the classroom building at Kenmore (565), the Tudor house (225 Bay State Road) from inside; which large buildings have no inside yet, and in which order | `tools/interiors/auditorium.py` (sloped floor, gallery, dome), `kenmore_class.py` (sloped hall, tiers), `castle.py` (two-storey hall, stair, gallery); `docs/plan-interiors-large.md`; `refs/survey/auditorium-inside.md`, `kenmore-classrooms-inside.md`, `castle-inside.md` |
 | No student's room and no flat of a university residence can be entered (owner, 28 December 2026) | `tools/interiors/residences.json` (the one list: which buildings, which rooms may stand open), `_residences.py` (the rule, for every module; `PRIVATE_HOUSES_TOO` is off), checked in `tools/test_interiors.mjs`; `refs/survey/university-housing.md`; `docs/plan-interiors.md`, "Residences" |

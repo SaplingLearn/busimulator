@@ -136,24 +136,31 @@ def r3(x):
 
 # ---- the kit --------------------------------------------------------------------------------------
 
+def put_part(q, faces):
+    """[first quad, how many, how many see-through ones after them] of a part's faces."""
+    first = len(q)
+    for f, m, s in faces:
+        if not q.table.glass(m):
+            q.add(f, m, s)
+    mid = len(q)
+    for f, m, s in faces:
+        if q.table.glass(m):
+            q.add(f, m, s)
+    return [first, mid - first, len(q) - mid]
+
+
+def part_row(n, p, at):
+    """A part's row in a file. at: near and far, as put_part() gives them."""
+    return [n, ("floor", "wall", "ceiling").index(p.mount), *at[0], *at[1], [r3(x) for x in p.box_], [[r3(x) for x in s] for s in p.solids], [[r3(x) for x in l] for l in p.lights]]
+
+
 def kit_file(parts, names, mats):
     """kit.bin with these parts. parts: {name: KitPart}."""
     table = Table(mats)
     q, rows = Quads(table, KIT_UNIT), []
     for n in names:
         p = parts[n]
-        at = []                                          # near and far: first quad, how many, how many see-through ones after them
-        for faces in (p.faces, p.far.faces):
-            first = len(q)
-            for f, m, s in faces:
-                if not table.glass(m):
-                    q.add(f, m, s)
-            mid = len(q)
-            for f, m, s in faces:
-                if table.glass(m):
-                    q.add(f, m, s)
-            at += [first, mid - first, len(q) - mid]
-        rows.append([n, ("floor", "wall", "ceiling").index(p.mount), *at, [r3(x) for x in p.box_], [[r3(x) for x in s] for s in p.solids], [[r3(x) for x in l] for l in p.lights]])
+        rows.append(part_row(n, p, [put_part(q, p.faces), put_part(q, p.far.faces)]))
     return pack(b"BKT1", {"unit": KIT_UNIT, "mats": table.values(), "names": table.names, "parts": rows}, q.columns("q")), len(q)
 
 
@@ -366,17 +373,19 @@ def building_file(I, mats):
             m = b.world((o.pb[0][0] + o.pb[1][0]) / 2, (o.pb[0][1] + o.pb[1][1]) / 2)
             links.append([k, o.link, r3(m[0]), r3(m[1])])
         if o.leaves:
-            f = math.atan2(o.n[0], -o.n[1])          # the way the opening's frame faces
+            f = math.atan2((o.turned or o.n)[0], -(o.turned or o.n)[1])          # the way the opening's frame faces
             L = []
             for name, x, z, left, to_a, sign in o.leaves:
-                p = o.model((x, o.y0, z))
+                p = o.model((x, o.hole[0] if o.hole else o.y0, z))
                 slide = name.startswith("~slide")
                 full = name if slide else f"{name}|{'L' if sign > 0 else 'R'}"
                 t = f if slide or not to_a else f + math.pi
                 dx = sign * o.w / 2 if slide else 0
                 e = o.model((x + dx, o.y0, z)) if slide else None
                 L.append([part(full), r3(p[0]), r3(p[1]), r3(p[2]), round(t % (2 * math.pi), 5), sign] + ([r3(e[0] - p[0]), r3(e[2] - p[2])] if slide else []))
-            doors.append([k, ("auto", "open", "shut").index(o.state), L])
+                if name.startswith("~front"):
+                    L[-1] += [0, 0, r3(I.fronts[full][1])]
+            doors.append([k, ("auto", "open", "shut").index(o.state), L] + ([r3(o.face), r3(o.hole[0]), r3(o.hole[1])] + ([r3(v) for v in (o.cover, o.pad, o.lift)] if o.pad or o.lift else [r3(o.cover)] if o.cover else []) if o.hole else []))
     for m, rooms in I.stair_runs:
         run([(p, c, s, NONE) for p, c, s in m.faces], (rooms[0].i, rooms[-1].i))
     ng = len(q)
@@ -404,11 +413,19 @@ def building_file(I, mats):
     cols += [("i" + k, split([a[j] & 0xFFFF for a, _, _ in pieces])) for j, k in enumerate("ixyztrcd")]
     if any(n > 1 for _, n, _ in pieces):
         cols += [("in", split([n for _, n, _ in pieces]))] + [("j" + k, split([z[j] & 0xFFFF for _, n, z in pieces if n > 1])) for j, k in enumerate("xyz")]
+    # the leaves of its front doors, to half a millimetre, like the kit's parts
+    fine, own = Quads(table, KIT_UNIT), []
+    for n in sorted(I.fronts):
+        p = I.fronts[n][0]
+        own.append(part_row(n, p, [put_part(fine, p.faces), [0, 0, 0]]))
+    if own:
+        cols += fine.columns("f")
     again = [[i, j, move(d)] for i, (j, d) in enumerate(like) if j != i]
     ks = sorted(I.floors)
     ring = lambda r: [r3(x) for p in r for x in p]
     head = {"v": 1, "ref": b.ref, "unit": unit, "x": round(b.x, 3), "z": round(b.z, 3), "yaw": round(b.yaw, 6), **({"down": LEVEL[b.ref]} if b.ref in LEVEL else {}), "quads": len(q), "opaque": ng, "placed": len(pieces),
             "mats": table.values(), "names": table.names, "parts": parts, "tints": tints,
+            **({"own": own, "fine": KIT_UNIT} if own else {}),
             "floors": [[k, r3(I.floors[k][0]), r3(I.floors[k][1]), I.floors[k][2]] for k in ks],
             "rooms": [[ks.index(r.k), r.name, r.o["use"], r3(r.y), r3(r.h), 1 if r.o["lamps"] == "always" else 0, ring(r.ring), [[r3(x) for x in v] for v in r.floor_voids], [[r3(x) for x in v] for v in r.ceil_voids],
                        *[r3(sum(mats[r.o[m] or "ceiling_white"].rgb) / 765) for m in ("floor", "wall", "ceil")]] for r in I.rooms],

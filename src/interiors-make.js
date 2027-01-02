@@ -7,7 +7,7 @@
 //
 // So the rooms behind the panes that somebody stands before are there in a fraction of the time.
 import * as THREE from 'three';
-import { inRing } from './interiors-data.js';
+import { inRing, partOf } from './interiors-data.js';
 import { createWorld } from './interiors-world.js';
 import { LAPTOP, places, seatsOf } from './inside-places.js';
 import { cellsOf, inOrder } from './sun-cells.js';
@@ -45,11 +45,11 @@ export function* makeInside(b, kit, { empty = false, front = null } = {}) {
   let total = own.n, work = 0;
   const need = (name) => {
     if (used.has(name)) return used.get(name);
-    const p = kit.parts.get(name);
+    const p = partOf(b, kit, name);
     if (!p) { console.warn(`interiors: ${b.ref} needs ${name}, which the kit does not have`); used.set(name, null); return null; }
     const put = (r) => { const at = { first: total, opaque: r.opaque, glass: r.glass, from: r.first }; total += r.opaque + r.glass; return at; };
     const near = put(p.near), [x0, x1, y0, y1, z0, z1] = p.box;
-    const u = { n: used.size, mount: p.mount, near, far: p.far === p.near ? near : put(p.far), r: Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2, c: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2] };
+    const u = { n: used.size, mount: p.mount, mine: !!b.own?.parts.has(name), near, far: p.far === p.near ? near : put(p.far), r: Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2, c: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2] };
     used.set(name, u);
     return u;
   };
@@ -165,7 +165,8 @@ export function* makeInside(b, kit, { empty = false, front = null } = {}) {
   // ---- the parts
   for (const u of used.values()) {
     if (!u) continue;
-    for (const r of u.near === u.far ? [u.near] : [u.near, u.far]) for (let i = 0; i < r.opaque + r.glass; i++) { copy(kit.quads, r.from + i, r.first + i, kit.quads.mat[r.from + i] + shift, 0); if (++work % 6000 === 0) yield; }
+    const from = u.mine ? b.own.quads : kit.quads, by = u.mine ? 0 : shift; // (a house's own parts are of its own materials)
+    for (const r of u.near === u.far ? [u.near] : [u.near, u.far]) for (let i = 0; i < r.opaque + r.glass; i++) { copy(from, r.from + i, r.first + i, from.mat[r.from + i] + by, 0); if (++work % 6000 === 0) yield; }
   }
   for (const { room: r, first, list } of under) {
     list.forEach((t, i) => {
@@ -227,7 +228,7 @@ export function* makeInside(b, kit, { empty = false, front = null } = {}) {
       const side = (r, s) => { const g = s * (p.gap / 2 + 0.06), X = x + p.n[0] * g, Z = z + p.n[1] * g; lit(r, X, y, Z, p.n[0] * s, 0, p.n[1] * s); return e.map((v) => encode(soft(v) * 0.94)); };
       const a = side(p.a, 1);
       inst.set([...a, 191], o); inst.set([...(two ? side(p.b, -1) : a), 0], o + 4);
-      inst.set([Math.round((p.n[0] * 0.5 + 0.5) * 255), Math.round((p.n[1] * 0.5 + 0.5) * 255), r0.always ? 255 : 0, 255], o + 12);
+      inst.set([Math.round((p.n[0] * 0.5 + 0.5) * 255), Math.round((p.n[1] * 0.5 + 0.5) * 255), r0.always ? 255 : 0, it.door.front ? 0 : 255], o + 12);
       return;
     }
     if (m === 'wall') { x += it.s * 0.12; z += it.c * 0.12; }

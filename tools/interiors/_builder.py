@@ -6,7 +6,7 @@ space, X = u, Y = y, Z = -v, which src/interiors.js turns and moves into the wor
 import contextlib
 import math
 
-from . import _facade
+from . import _doors, _facade
 from ._mesh import Mesh, convex
 
 FACES = {"front": (0, 1), "back": (0, -1), "left": (1, 0), "right": (-1, 0)}      # a wall's inward normal
@@ -189,6 +189,8 @@ class Opening:
         self.made = {}                         # how its leaf and case were asked for, see Interior.close()
         self.link = None                       # the building an opening leads to, see Interior.link()
         self.light = 1.0                       # the share of the light a window's glass lets by
+        self.turned = None                     # the way a front door faces, into the room: the wall may run a degree or two off it
+        self.face, self.hole, self.cover, self.pad, self.lift = 0.0, None, 0.0, 0.0, 0.0       # a front door: how far its leaves stand out before the outer end, and its height outdoors
 
     def model(self, p):
         """From the opening's own frame (x right, y up, z towards room a) to model space."""
@@ -208,6 +210,7 @@ class Interior:
         self.floors, self.rooms, self.ports, self.placed = {}, [], [], []
         self.stairs, self.walks, self.solids, self.lamps, self.lifts, self.extra = [], [], [], [], [], []
         self.stair_runs = []          # (mesh, (rooms))
+        self.fronts = {}              # the leaves of its front doors: {part: (KitPart, thickness)}, in the building's own file
         self.hand_rails = []          # along walls, for what hangs there: (a, b, height at a, at b)
         self.rails, self.ends = [], []        # guard rails, drawn by finish(); foot and head of every stair: (room, a, b, way in, what)
         self.voids, self.skipped, self.errors, self.warnings = [], {}, [], []
@@ -460,7 +463,7 @@ class Interior:
         """The lining of the hole and the case round it, on the walls it goes through."""
         m, W, g = o.trim, o.w, o.gap
         lin = lining or mat
-        if g > 1e-3:
+        if g > 1e-3 and lining != "":                  # ("": it has one already)
             y0, y1 = o.y0, o.y1
             m.quad(lin, (0, y0, 0), (0, y0, -g), (0, y1, -g), (0, y1, 0))
             m.quad(lin, (W, y0, -g), (W, y0, 0), (W, y1, 0), (W, y1, -g))
@@ -577,9 +580,11 @@ class Interior:
         self.stairs, self.ends, self.voids, self.rails = [[x for x in part if x[0] not in gone] for part in (self.stairs, self.ends, self.voids, self.rails)]
         self.stair_runs = [x for x in self.stair_runs if not any(r in gone for r in x[1])]
 
-    def entry(self, r, door=0, wall=None, at=None, w=1.0, h=2.2, leaves=None, frame="trim_dark", glazed=None, leaf=None, style=None, y=None):
+    def entry(self, r, door=0, wall=None, at=None, w=1.0, h=2.2, leaves=None, frame=None, glazed=None, leaf=None, style=None, y=None):
         """Room r is joined to a facade door: the way in from the street. y: the height of the landing one steps on to
-        behind it, where that is a platform and not the room's floor."""
+        behind it, where that is a platform and not the room's floor. Its leaves and the lining of the hole are the outside's own
+        (front-doors.json), whatever leaves, glazed, leaf and style say: those are for a door that the outside does not draw.
+        frame: the case round it in the room (usually the outside's colour too)."""
         if wall is not None:
             e, t = self._on_wall(r, wall, at)
             a, b, L, d, n = r.edge(e)
@@ -588,6 +593,9 @@ class Interior:
             D = _facade.Door(-1, p[0] - n[0] * k, p[1] - n[1] * k, w, h, r.y, rot_of((-n[0], -n[1])), leaf or "#4a3a30", False, "made", 0.0, 0.0)
         else:
             D = door if isinstance(door, _facade.Door) else self.b.doors[door]
+            if len(D.pairs()) > 1:                     # a post stands between them: two ways in
+                return [self.entry(r, q, None, None, w, h, leaves, frame, glazed, leaf, style, y) for q in D.pairs()][0]
+        F = D.front
         f = math.radians(D.facing)
         out = (math.sin(f), -math.cos(f))
         best = None
@@ -603,8 +611,8 @@ class Interior:
             raise PlanError(f"entry: no wall of {r.name} is behind {D!r}")
         gap, e, t = best
         a, b, L, d, n = r.edge(e)
-        gap = max(gap, 0.06)
-        W = min(D.w, L - 0.02)
+        real, gap = gap, max(gap, 0.06)
+        W, true = min(D.w, L - 0.02), t
         t = min(max(t, W / 2 + 0.01), L - W / 2 - 0.01)
         y0, y1 = max(D.y, r.y), min(D.y + D.h, r.y + r.h - 0.02)
         on = r.y if y is None else y
@@ -612,16 +620,56 @@ class Interior:
             self.error(f"entry: the floor of {r.name} is {on - D.y:+.2f} m off the threshold")
         P = lambda t: (a[0] + d[0] * t, a[1] + d[1] * t)
         pa = (P(t + W / 2), P(t - W / 2))
-        o = Opening("entry", r, e, (t - W / 2, t + W / 2), None, None, None, y0, y1, pa, tuple((p[0] - n[0] * gap, p[1] - n[1] * gap) for p in pa), n)
-        o.facade = D
+        # a room whose wall ends beside the door, or does not run quite along the front, has the reveal run askew to where the door is
+        k = 1 if -out[1] * d[0] + out[0] * d[1] > 0 else -1
+        along, mid = (-out[1] * k, out[0] * k), (D.u - n[0] * (gap - real), D.v - n[1] * (gap - real))
+        o = Opening("entry", r, e, (t - W / 2, t + W / 2), None, None, None, y0, y1, pa, tuple((p[0] - n[0] * gap, p[1] - n[1] * gap) for p in pa) if not F else tuple((mid[0] + along[0] * s, mid[1] + along[1] * s) for s in (D.w / 2, -D.w / 2)), n)
+        o.gap, o.facade = gap, D
         self.ports.append(o)
         r.openings[e].append((t - W / 2, t + W / 2, y0, y1, o))
+        if F:
+            self._front(o, D, F, frame, t + W / 2 - true, out, gap - real)
+            self._sill(o, r.o["floor"])
+            return o
+        frame = frame or "trim_dark"
         self._case(o, frame, ("a",), lining=frame)
         self._sill(o, r.o["floor"])
         nl = leaves or D.leaves or (2 if W > 1.3 else 1)
         gl = glazed if glazed is not None else 1.0 if D.glazed else 0.0
         self._leaves(o, leaf or D.leaf, nl, "right" if D.hand == "l" else "left", True, gl, "auto", style or D.look or (None if gl else "panel"), plane=-gap + 0.07)
         return o
+
+    def _front(self, o, D, F, frame, mid, out, more):
+        """The leaves of a front door as the outside draws them, and the hole lined up to their face in the colour of its frame.
+        mid: where the door's middle is in the opening's own frame; out: the way the door faces; more: m that the hole ends farther out than it stands."""
+        color, face, m = F["frame"] or "trim_dark", F["face"] / 1000 - more, o.trim
+        self._case(o, frame or color, ("a",), lining="")
+        p, q, t0, t1 = o.model((0, 0, 0)), o.model((1, 0, 0)), D.y, D.y + D.h
+        ux, uz = q[0] - p[0], p[2] - q[2]                  # the frame's own x in the plan
+        e = (-out[1], out[0]) if -out[1] * ux + out[0] * uz > 0 else (out[1], -out[0])
+        at = lambda h: (mid + h * (e[0] * ux + e[1] * uz) + face * (out[0] * ux + out[1] * uz), -o.gap + h * (e[0] * o.n[0] + e[1] * o.n[1]) + face * (out[0] * o.n[0] + out[1] * o.n[1]))
+        (x0, z0), (x1, z1) = at(-D.w / 2), at(D.w / 2)
+        m.quad(color, (0, o.y0, 0), (x0, t0, z0), (x0, t1, z0), (0, o.y1, 0))
+        m.quad(color, (x1, t0, z1), (o.w, o.y0, 0), (o.w, o.y1, 0), (x1, t1, z1))
+        m.quad(color, (x0, t1, z0), (x1, t1, z1), (o.w, o.y1, 0), (0, o.y1, 0))
+        arch = [(*at(-s / 1000), t0 + y / 1000) for s, y in F.get("arch") or ()]       # the hole's two corners beside the head of an arched leaf
+        for (ax, az, ay), (bx, bz, by) in zip(arch, arch[1:]):
+            q = [(ax, ay, az), (bx, by, bz), (bx, t1, bz), (ax, t1, az)]
+            m.quad(color, *q), m.quad(color, *q[::-1])
+        o.turned = (-out[0], -out[1])
+        o.state, o.face, o.hole = "auto", face, (t0, t1)
+        o.cover, o.pad, o.lift = (F.get(k, 0) / 1000 for k in ("cover", "pad", "lift"))
+        for k, (part, s) in enumerate(F["leaves"]):
+            leaf = F["parts"][part]
+            name = f"~front|{leaf[0]}|{part}"
+            full = f"{name}|{leaf[1]}"
+            if full not in self.fronts:
+                self.fronts[full] = _doors.front(full, leaf, F["mats"])
+            left = leaf[1] == "R"                      # seen from inside
+            o.leaves.append((name, *at(-s / 1000), left, True, 1 if not left else -1))
+        swing = max(abs(F["parts"][p][2]) for p, _ in F["leaves"]) / 1000 + 0.05
+        p, n = o.pa, o.n
+        self.zones.append(([p[0], p[1], (p[1][0] + n[0] * swing, p[1][1] + n[1] * swing), (p[0][0] + n[0] * swing, p[0][1] + n[1] * swing)], o.y0 + 0.02, o.y1, f"the swing of the door {o.a.name} - street"))
 
     def _outside(self, p, n):
         """Metres from p along n to the drawn face of the building's outer wall."""

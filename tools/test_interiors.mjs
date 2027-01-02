@@ -5,7 +5,7 @@
 //   node tools/test_interiors.mjs --dir <folder>       another folder than public/interiors (make_interiors.py --out)
 //
 // docs/plan-interiors.md. For the whole set: the size limits, an index that agrees with the files, and a
-// check of the exact door sizes against what the facade drew (tools/interiors/facades.json). For every
+// check of the exact door sizes against what the facade drew (tools/interiors/facades.json, front-doors.json). For every
 // building:
 //   files     reads back; every part it asks for is in kit.bin; numbers in range
 //   faces     floors look up, ceilings down, walls into their room
@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildCollision, decodeGlbSegments, BAKED_SEGMENTS_PATH } from '../src/collision.js';
-import { decodeBuilding, decodeKit, inRing } from '../src/interiors-data.js';
+import { decodeBuilding, decodeKit, inRing, partOf } from '../src/interiors-data.js';
 import { createWorld, RADIUS } from '../src/interiors-world.js';
 import { hojoFeet } from '../src/hojo-deck.js';
 import { landY } from '../src/land.js';
@@ -118,7 +118,7 @@ for (const [ref, bytes, doors] of index.buildings) {
   const size = fs.statSync(file).size;
   check(size === bytes && size <= MAX_ONE(ref), `${ref}: size`, `${(size / 1000).toFixed(0)} kB`);
   const b = await decodeBuilding(read(file));
-  const missing = b.parts.filter((p) => !kit.parts.has(p));
+  const missing = b.parts.filter((p) => !partOf(b, kit, p));
   if (!check(!missing.length, `${ref}: its parts are in the kit`, missing.slice(0, 5).join(', '))) continue;
   const Q = b.quads;
   check(Q.mat.every((m) => m < b.mats.length) && b.rooms.length > 0 && Q.pos.every(Number.isFinite), `${ref}: numbers in range`);
@@ -298,14 +298,20 @@ console.log(`doors that swing: ${swings.front[0]} front doors, ${swings.front[1]
 
 // ---- the doors are the ones the facade drew
 const drawn = new Map(fs.readFileSync(path.join(ROOT, 'tools/interiors/facades.json'), 'utf8').split('\n').filter((l) => l.includes('"ref"')).map((l) => { const o = JSON.parse(l.trim().replace(/,$/, '')); return [o.ref, o]; }));
+// how wide they are really drawn, and a bank of them in its separate doors (tools/bake_front_doors.mjs): [middle x, middle z, width, foot]
+const fronts = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/interiors/front-doors.json'), 'utf8')).doors;
+const parts = (ref) => (drawn.get(ref)?.doors ?? []).flatMap((d, n) => {
+  const f = fronts[`${ref}#${n}`], half = (f?.w ?? d[4] * 1000) / 2;
+  return (f?.groups ?? [[-half, half]]).map(([a, b]) => { const s = ((a + b) / 2 + (f?.shift ?? 0)) / 1000; return [d[0] - d[3] * s, -(d[1] + d[2] * s), (b - a) / 1000, d[5]]; });
+});
 const NEXT = { 'way/130209089': 'way/130209090' }; // its main doors stand in the outline of the building next door: the library's in the Link
 for (const [ref, , doors] of index.buildings) {
   if (only.length && !only.includes(ref)) continue;
-  const f = drawn.get(ref), more = drawn.get(NEXT[ref])?.doors ?? [];
+  const f = drawn.get(ref), all = [...parts(ref), ...parts(NEXT[ref])];
   if (!check(!!f, `${ref} is in facades.json`) || !f.doors.length) continue;
   // or a pane of glass down to the ground, which the inside turns into a door (the third hall of West Campus)
   const pane = (x, z, w) => f.windows.some((g) => g[4] < 0.05 && Math.hypot((g[0] + g[2]) / 2 - x, (g[1] + g[3]) / 2 + z) < 0.75 && Math.hypot(g[0] - g[2], g[1] - g[3]) > w - 0.05);
-  for (const [x, y, z, , w] of doors) check(pane(x, z, w) || [...f.doors, ...more].some((d) => Math.hypot(d[0] - x, d[1] + z) < 0.75 && Math.abs(d[4] - w) < 0.1 && Math.abs(d[5] + Math.min(0, downs.get(ref) ?? 0) - y) < 0.3), `${ref}: its front door is one that is drawn`, `at ${x}, ${z}, ${w} m wide`);
+  for (const [x, y, z, , w] of doors) check(pane(x, z, w) || all.some((d) => Math.hypot(d[0] - x, d[1] - z) < 0.75 && Math.abs(d[2] - w) < 0.1 && Math.abs(d[3] + Math.min(0, downs.get(ref) ?? 0) - y) < 0.3), `${ref}: its front door is one that is drawn`, `at ${x}, ${z}, ${w} m wide`);
 }
 
 console.log(failures ? `${failures} of ${checks} checks FAILED` : `all ${checks} checks passed`);
