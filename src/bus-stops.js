@@ -117,6 +117,9 @@ export function busStopWalls(places) {
   return out;
 }
 
+/** Their roofs, for who comes from above (src/flying-car.js): fn(x, z, half along h, half across, lowest, top, h). */
+export function busShelterRoofs(places, fn) { const B = BUS_SHELTER; for (const p of places ?? []) if (p.shelter) fn(p.shelter.x, p.shelter.z, B.D / 2 + B.over, B.L / 2 + B.over, B.H - B.roof, B.H, p.shelter.h); }
+
 const LIT_FACE = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; // where on the panel, for the shader (src/transit.js litFace)
 const COLOR = { silver: 0xb9bbbb, black: 0x15171a, case: 0x1b1d20, face: 0xdadcd6, lit: 0xc9cdc4, seat: 0x8e3a3e, plate: 0xe9ebe8, disc: 0xe8b32c, post: 0x9aa0a2 };
 
