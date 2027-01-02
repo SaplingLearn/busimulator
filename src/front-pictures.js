@@ -23,23 +23,24 @@ export const SHEET_URL = 'models/fronts.webp', HALF_URL = 'models/fronts-half.we
 export const TEXELS = 6;                      // of glassTable, a picture
 export const FULL = { day: 1.9, eve: 2.4, alw: 2.4, top: 1.6 }; // the three lights while the pictures were taken; the brightest thing that is kept
 export const LEAST = 0.25;                     // alpha is never less: a browser may multiply the colours with it on the way
-const WIDE = 8, DEEP = [2.6, 5];              // m: no picture shows more of a front; the eye stood so far before it
+const WIDE = 8, DEEP = [3.2, 7.5];              // m: no picture shows more of a front; the eye stood so far before it
 const ASIDE = 0.36;                           // of that distance: so much more than the panes is in it on both sides, for who looks in aslant
 const OVER = 0.8;                             // m over and under the eye, at least
 const EYE = 1.6;                              // m over the floor
 export const LOW = 4.6;                       // m over the house's own ground: what has its middle higher is upstairs
+const HIGH = 14, LARGE = 7;                   // m, m2: upstairs only large sheets of glass have one, and not higher than that
 const AWAY = 0.45, WALL = 0.75;               // m: how thick a wall without an opening is taken to be; panes of one front are no farther apart than this
 
 /**
  * Which pictures a house needs. rooms: [{ room, panes, kit }] of tools/bake_fronts.mjs; down: the house's own ground; toWorld(x, z).
  * Each: { room, x, z (the plane's origin), tx, tz, d, ey, y (floor), x0, y0, w, h (what is in it, metres), c0, c1 (the panes that are its own), first, last, panes, area }.
  */
-export function plan(b, rooms, toWorld, { low = LOW } = {}) {
+export function plan(b, rooms, toWorld) {
   const out = [], cos = Math.cos(b.yaw), sin = Math.sin(b.yaw);
   for (const r of rooms) {
     const rows = [];
     for (const p of r.panes) {
-      if (p.y - b.down > low || p.blank && p.room < 0) continue;
+      if (p.y - b.down > HIGH || p.blank && p.room < 0) continue;
       const l = Math.hypot(p.nx, p.nz) || 1, nx = -p.nx / l, nz = -p.nz / l; // into the room
       // (everything from the first pane of its row: a hair of a turn about the middle of the campus is metres out here)
       let row = rows.find((q) => q.nx * nx + q.nz * nz > 0.995 && Math.abs((p.x - q.x) * q.nx + (p.z - q.z) * q.nz) < WALL);
@@ -55,17 +56,19 @@ export function plan(b, rooms, toWorld, { low = LOW } = {}) {
       for (const s of spans) { if (run && s.b - run.a <= WIDE && s.a - run.b < 3) { run.b = Math.max(run.b, s.b); run.list.push(s); } else parts.push((run = { a: s.a, b: s.b, list: [s] })); }
       const all = parts.flatMap((q) => { const n = Math.max(1, Math.ceil((q.b - q.a) / (WIDE * 1.25))), w = (q.b - q.a) / n; return Array.from({ length: n }, (_, i) => ({ a: q.a + w * i, b: q.a + w * (i + 1), list: q.list })); });
       for (const q of all) {
-        const y = r.room.y, d = Math.min(DEEP[1], Math.max(DEEP[0], (q.b - q.a) * 0.75)), more = d * ASIDE;
+        const area = q.list.reduce((s, p) => s + Math.max(0, Math.min(p.b, q.b) - Math.max(p.a, q.a)) * (p.y1 - p.y0), 0), up = Math.min(...q.list.map((s) => s.p.y)) - b.down > LOW;
+        if (up && area < LARGE) continue;
+        const y = r.room.y, d = Math.min(DEEP[1], Math.max(DEEP[0], (q.b - q.a) * 0.95)), more = d * ASIDE;
         const y0 = Math.min(...q.list.map((s) => s.y0)), y1 = Math.max(...q.list.map((s) => s.y1)), ey = Math.min(Math.max(y + EYE, y0 - 0.5), y1 + 0.5);
         const low_ = Math.max(Math.min(y0, ey - OVER), Math.min(y0, y)), top = Math.max(y1, ey + OVER), mid = (q.a + q.b) / 2;
         out.push({ room: r.room.i, kit: r.kit, x: row.x + nx * at + tx * mid, z: row.z + nz * at + tz * mid, tx, tz, d, y: low_, ey: ey - low_, x0: q.a - mid - more, w: q.b - q.a + more * 2, h: top - low_,
-          c0: -1e6, c1: 1e6, half: (q.b - q.a) / 2, top: Math.max(y1, y + 1), panes: q.list.map((s) => s.p), area: q.list.reduce((s, p) => s + (Math.min(p.b, q.b) - Math.max(p.a, q.a)) * (p.y1 - p.y0), 0) });
+          c0: -1e6, c1: 1e6, half: (q.b - q.a) / 2, top: Math.max(y1, y + 1), panes: q.list.map((s) => s.p), area, up });
       }
     }
   }
   // those of one wall stand side by side in the list, whatever room they are of, and each knows where the next begins: a cell of the grid may be another's
   let walls = [];
-  const beside = (q, p) => q.tx * p.tx + q.tz * p.tz > 0.95 && Math.abs((p.x - q.x) * q.tz - (p.z - q.z) * q.tx) < 1.5 && Math.abs((p.x - q.x) * q.tx + (p.z - q.z) * q.tz) < 14 && q.y < p.top && p.y < q.top;
+  const beside = (q, p) => q.tx * p.tx + q.tz * p.tz > 0.95 && Math.abs((p.x - q.x) * q.tz - (p.z - q.z) * q.tx) < 1.5 && Math.abs((p.x - q.x) * q.tx + (p.z - q.z) * q.tz) < 14 && q.up === p.up && Math.min(p.top, q.top) - Math.max(p.y, q.y) > (q.up ? 0.5 * Math.min(p.top - p.y, q.top - q.y) : 0);
   for (const p of out) {
     const own = walls.filter((w) => w[0].tx * p.tx + w[0].tz * p.tz > 0.7 && w.some((q) => beside(q, p))); // (a round front too)
     walls = walls.filter((w) => !own.includes(w)); walls.push([...own.flat(), p]);
@@ -157,7 +160,7 @@ vec4 frontPicture(int n, vec3 at, vec3 V, vec2 along, vec2 over, float px, float
     O = frontRow(n, 0);
   }
   float high = at.y + over.y - O.z; // or of the floor over this one: a raised ground floor and its basement
-  if (high < 0.0 || high > frontRow(n, 2).w) { vec4 to = frontRow(n, 5); int m = int(high < 0.0 ? to.w : to.z) - 1; if (m >= 0) n = m; }
+  if (high < 0.0 || high > frontRow(n, 2).w) { vec4 to = frontRow(n, 5); int m = int(high < 0.0 ? to.w : to.z) - 1; if (m >= 0) n = m; else if (high < -1.0 || high > frontRow(n, 2).w + 1.0) return vec4(0.0); }
   O = frontRow(n, 0); W = frontRow(n, 1); C = frontRow(n, 4);
   s = dot(at.xz + along * over.x - O.xy, W.xy);
   // the pane is the next picture's: a cell of the grid is as wide as two panes
@@ -171,22 +174,23 @@ vec4 frontPicture(int n, vec3 at, vec3 V, vec2 along, vec2 over, float px, float
   p.xy -= d.xy * p.z;                                   // where the ray comes through the plane of the glass
   vec2 a = (p.xy - R.xy) / R.zw, e = (vec2(0.0, W.w) + d.xy * W.z - R.xy) / R.zw; // there, and where it would end: as parts of the picture
   float fine = log2(max(px / C.z, 1e-3)), lod = clamp(fine, 0.0, 5.0);
-  int many = int(clamp(length((a - e) * R.zw) * 7.0, 3.0, 14.0));
-  float was = 1.0, one = 1.0, w = 1.0, by = 0.9 / float(many);
-  for (int i = 0; i < many; i++) { // along it until something is nearer than the ray
+  int many = int(clamp(length((a - e) * R.zw) * 7.0, 4.0, 15.0));
+  float by = 0.9 / float(many), w = 1.0, last = 1.0, was = frontFar(a, part, lod) - 1.0, rise = by;
+  bool behind = false, met = false;
+  for (int i = 0; i < many && !met; i++) { // along it until something is nearer than the ray
     w -= by;
-    one = frontFar(mix(e, a, w), part, lod) - w;
-    if (one > 0.0) break;
-    was = one;
+    float one = frontFar(mix(e, a, w), part, lod) - w;
+    if (one <= 0.0) { behind = false; rise = max(one - was, by); was = one; last = w; }
+    else if (!behind) { // where between the two? If there is a gap even there, the ray goes behind the edge of a thing, which the picture shows and the ray
+      float lo = last, hi = w, g = was; // does not meet: on behind it, until it is out again
+      for (int k = 0; k < 4; k++) { float m = (lo + hi) * 0.5, f = frontFar(mix(e, a, m), part, lod) - m; if (f > 0.0) { hi = m; one = f; } else { lo = m; g = f; } }
+      last = lo; met = one < rise * 0.35; behind = !met;
+      if (met) w = mix(lo, hi, g / min(g - one, -1e-4));
+    }
   }
-  if (one > 0.0) { // between the last two steps
-    float from = w + by, k;
-    was = min(was, 0.0);
-    for (int i = 0; i < 2; i++) { k = mix(from, w, was / min(was - one, -1e-4)); float f = frontFar(mix(e, a, k), part, lod) - k; if (f > 0.0) { w = k; one = f; } else { from = k; was = f; } }
-    w = mix(from, w, was / min(was - one, -1e-4));
-  }
-  vec2 q = clamp(mix(e, a, w), 0.004, 0.996);
-  float grow = clamp(fine + log2(w * (1.0 + W.z * (1.0 / max(w, 0.05) - 1.0) / max(eye, 0.3))), 0.0, 6.0);
+  if (behind) w = last; // never out again: what was to be seen just beside the thing
+  vec2 off = mix(e, a, w), q = clamp(off, 0.004, 0.996); // past the picture's side: what is at its edge, out of focus
+  float grow = clamp(fine + log2(w * (1.0 + W.z * (1.0 / max(w, 0.05) - 1.0) / max(eye, 0.3))) + min(length(off - q) * R.z * 2.0, 3.0), 0.0, 5.0);
   vec3 c = textureLod(frontSheet, part.xy + q * part.zw, grow).rgb;
   float y = clamp(q.y, 0.03, 0.97) * 0.25, day = frontAlpha(vec2(q.x, 0.5 + y), part, min(grow, 3.0)), alw = frontAlpha(vec2(q.x, 0.75 + y), part, min(grow, 3.0));
   return vec4(c * (frontDay.rgb * day + frontAlw * alw + frontEve * max(1.0 - day - alw, 0.0)), 1.0);

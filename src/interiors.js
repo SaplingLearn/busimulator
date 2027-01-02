@@ -216,7 +216,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     houses.set(ref, h);
     if (away) {
       const p = fixed ?? (params.has('view') ? camera.position : player.position);
-      maker.postMessage({ ref, job: h.job, url: new URL(`${BASE}${ref.replace('/', '-')}.bin`, location.href).href, eye: { x: p.x, z: p.z }, far: LAST + 4, empty: !insiders });
+      maker.postMessage({ ref, job: h.job, url: new URL(`${BASE}${ref.replace('/', '-')}.bin`, location.href).href, eye: { x: p.x, z: p.z }, far: LAST * 1.45 + 4, empty: !insiders });
       file(ref).then((b) => { if (houses.get(ref) === h) { h.inside = new Inside(b, kit, uniforms, !insiders); begin(h); } }).catch((e) => later(h, e));
       return h;
     }
@@ -1054,7 +1054,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
         if (fixed.fov) { camera.fov = fixed.fov; camera.updateProjectionMatrix(); }
         for (const d of fixed.I.data.doors) if (d.state === 'open') d.want = 1;
       }
-      panes.melt(houses, camera, dt, !!fixed);
+      panes.melt(houses, camera, dt, !!fixed, ctx.frame?.triangles || Infinity);
       aim();
       if (mode === 'none' && panes.shown.length) camera.updateMatrixWorld();
       insiders?.update(dt, shown, beside, mode, mode === 'none' ? camera : eye, panes.shown);

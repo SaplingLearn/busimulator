@@ -20,12 +20,12 @@ export const stamp = (ref) => sha(read(`public/interiors/${ref.replace('/', '-')
 export const kitStamp = () => sha(read('public/interiors/kit.bin'));
 
 /** Metres a pixel, on the glass: rooms one goes to are finer than homes and stairs. Everything is then made coarser together until it fits. */
-const FINE = { shop: 0.045, home: 0.085, blank: 0.09 };
+const FINE = { shop: 0.045, home: 0.085, blank: 0.09, up: 0.08 };
 export async function planAll() {
   const all = [];
   for await (const h of fronts()) {
     const b = h.b, cos = Math.cos(b.yaw), sin = Math.sin(b.yaw), pictures = plan(b, h.rooms, (x, z) => [b.x + x * cos + z * sin, b.z - x * sin + z * cos]);
-    for (const p of pictures) p.per = homes[h.ref]?.[1] === 'house' || !p.kit ? FINE.home : p.panes.every((q) => q.blank) ? FINE.blank : FINE.shop;
+    for (const p of pictures) p.per = p.up ? FINE.up : homes[h.ref]?.[1] === 'house' || !p.kit ? FINE.home : p.panes.every((q) => q.blank) ? FINE.blank : FINE.shop;
     if (pictures.length) all.push({ ref: h.ref, pictures });
   }
   const list = all.flatMap((h) => h.pictures);

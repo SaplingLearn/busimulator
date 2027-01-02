@@ -122,7 +122,7 @@ export function collectLooks() {
       for (let i = 0; i <= m; i++) for (const deep of [STEP - CELL / 2, STEP, STEP + CELL / 2]) {
         const x = p.x0 + ((p.x1 - p.x0) * i) / m - p.nx * deep, z = p.z0 + ((p.z1 - p.z0) * i) / m - p.nz * deep, sure = deep === STEP && i > 0 && i < m && !p.blank;
         for (const by of [0, -0.6, 0.6]) { // one near the line between two storeys goes into both
-          const c = `${Math.floor(x / CELL)},${Math.floor(z / CELL)},${layerOf(p.y + by)}`, had = cells.get(c), s = rank + (sure && !by ? 2 : 0);
+          const c = `${Math.floor(x / CELL)},${Math.floor(z / CELL)},${layerOf(p.y + by)}`, had = cells.get(c), s = rank + (by ? 0 : sure ? 2 : 0.9);
           if (!had || s > had[1]) cells.set(c, [n, s]);
         }
       }
@@ -137,8 +137,8 @@ export function collectLooks() {
       mark(n, panes, 1);
       return true;
     },
-    /** The panes of picture n (0 the first; src/front-pictures.js): they have that, and no look. */
-    picture(n, panes) { mark(MOST_LOOKS + 1 + n, panes, 4); },
+    /** The panes of picture n (0 the first; src/front-pictures.js): they have that, and no look. up: upstairs; the ground floor comes first. */
+    picture(n, panes, up) { mark(MOST_LOOKS + 1 + n, panes, up ? 2.8 : 4); },
     /** What the shader finds for a pane whose middle is there: a number, or 0. */
     found: (x, y, z, nx, nz) => cells.get(`${Math.floor((x - nx * STEP) / CELL)},${Math.floor((z - nz * STEP) / CELL)},${layerOf(y)}`)?.[0] ?? 0,
     /** Which look stands for a room while its picture is not there. 0: none. */
