@@ -135,10 +135,10 @@ The front is the main door's wall, or the longest edge when no door is drawn. A 
 `FRONT = {"way/123": 180}` (compass bearing the front looks to, any number) or `{"way/123": ("door", 1)}` (that door of
 `facades.json`).
 
-26 buildings have no drawn door: `--facade` lists none, and their modules give the place to `I.entry(r, wall=...,
-at=...)` where the outside shows an entrance. relation/ 65401, 9712520, 18354422; way/ 29580235, 29680682, 29680728,
-29827118, 29887049, 29904687, 212129920, 212273577, 277434241, 286531247, 308329579, 337210330, 813954295, 825276170,
-825276177, 825285416, 1007090933, 1007090934, 1007090938, 1007090939, 1007090940, 1026274040, 1284919694.
+25 buildings have no drawn door: `--facade` lists none, and their modules give the place to `I.entry(r, wall=...,
+at=...)` where the outside shows an entrance. relation/ 9712520, 18354422; way/ 29580235, 29586325, 29680728, 29889456,
+29927783, 155291470, 212129920, 308329579, 408045321, 485216309, 485216313, 813732836, 813732837, 813954295, 825276170,
+825276177, 832992981, 835548605, 835548607, 1007090934, 1007090938, 1026274040, 1284919694.
 
 ## Rooms are cells
 

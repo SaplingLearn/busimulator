@@ -1,6 +1,6 @@
 # Inside of the College of Arts and Sciences, 705 to 725 Commonwealth Avenue (way/1007090939)
 
-Research of 1 January 2027, before anything is built. The outside is in `realism/cas-castle-722.md` and `realism/cas_hayden.md`.
+Research of 1 January 2027, before anything was built; what was made of it stands at the end ("Built"). The outside is in `realism/cas-castle-722.md` and `realism/cas_hayden.md`.
 STATED: a text says it. SEEN: in a photograph, only looked at. ESTIMATE: ours, with the reason. NOT RESOLVED: nothing found.
 Nothing from a source ships: no picture, text, name or mark. Names of people were left out on purpose.
 **No floor plan was found.** Which rooms exist, their seats, boards, seating and looks are well known; where along the corridor each one lies is not.
@@ -232,3 +232,33 @@ stairwells (STATED, 12). Before the lounge opened students sat on the corridor f
 - The university's own map with the accessible entrances opens only in a browser with its data service and was not read.
 - The newest look at the corridor is of 2013, of most rooms 2013 to 2019. Boards and chairs may have changed.
 - Level of floor 1 over the pavement, and of the ground at the back (the real one is lower than the avenue, the basement has full windows there).
+
+## Built (1 January 2027)
+
+`tools/interiors/cas.py`, `_cas_plan.py`, `_cas_low.py`, `_cas_halls.py`, `_cas_upper.py`. Basement and floors 1 to 6, 94 rooms besides corridors and stairs, and 72 doors that stay shut.
+
+**Known, and built so**
+
+| What | From |
+|---|---|
+| Which rooms there are, on which floor; their seats, kind of seating, boards (length, colour, on which side of the windows) | 1, tables above |
+| The six lecture halls with 708 seats as published: 211, 313 and B12 sloping, B18, B20 and 522 on steps; gangways, colours of seats, fronts, panels | 1, 8 |
+| Lounge 105 on the avenue opposite the dean (106): glass wall, raised strip, three huddle places, two meeting rooms, its furniture | 7 |
+| Graduate office 112 at 705; advisers 402; astronomy 514; space physics 506; stair to the observatory beside 520 | 2, 3, 4, 5 |
+| The corridor: teal lockers, dark red base, light grey tile with inlays, brown doors in teal frames with a pane over them | 12 |
+| Lifts at the west end up to floor 5; steps at every way in from the avenue | 3, 9 |
+
+**Invented (ESTIMATE), because nothing was found**
+
+- The place of every room along the corridor, only the order of the numbers and the sides follow a rule; all widths; the three stairs and two lifts; the two lobbies and vestibules.
+- The heights of the floors (basement -1.80 m, floor 1 at 2.05 m, then every 3.86 m) are fitted to the windows of our own outside.
+- Rise and depth of the rows in the halls, and how many seats stand in which row. The lower windows of 522 behind the last rows are closed from inside.
+- Everything in offices, washrooms, the dean's three inner rooms, B02, B04, B05, 303A, 306, 500, 502, 521, the window bays and the sixth floor.
+- B08A and B08B as rooms for archaeology. The oak counter with three screens (14) stands in the lobby of 705; where the real one is, is not known.
+- Every word on a board, a screen, a wall or a notice. Single words on the glass of the lounge are ours, not the real ones.
+
+**Left out or different**
+
+- Lounge 105 has about 100 seats with its two meeting rooms, the university says 134: more would have closed the ways between them.
+- The double doors at the east end of every corridor, towards Hayden, stay shut: that house has no inside. So do the doors with numbers nobody mentions, and the door to the domes on the roof.
+- The way in without steps at the back (9 speaks of Hayden's) is not built: whether 725 has one is NOT RESOLVED.

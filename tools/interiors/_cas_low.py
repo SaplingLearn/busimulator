@@ -203,7 +203,7 @@ def lounge(H):
     I.put(r, "whiteboard_mobile", 27.6, 8.75, 0), I.put(r, "whiteboard_mobile", 19.3, 8.85, 4)
     I.put(r, "cas_low_charger", 25.85, 8.9, 0)
     I.wall_put(r, "bin_recycling", "left", 5.6, off=0.27), I.put(r, "plant_floor", 12.5, 8.85, 20, tint="#d8d8d2"), I.put(r, "plant_snake", 12.3, 3.3, tint="#c8642c")
-    small(H, r, ("switch_double", "left", 4.62), ("switch", "left", 8.05), ("clock_wall", "left", 5.6, 0.35))
+    small(H, r, ("switch_double", "left", 4.62), ("switch", "left", 8.05), ("clock_wall", "left", 5.6, 0.18))
     # grey panels between the windows, colour over the huddle places, words
     for a, b in spans(H, r, "front", UP + 0.1, 3.25, 0.2):
         with I.on_wall(r, "front", (a + b) / 2) as m:
@@ -211,7 +211,8 @@ def lounge(H):
     with I.on_wall(r, "right", 6.13) as m:
         for k, mat in enumerate(("cas_low_ochre", "cas_low_grey", "cas_low_ochre")):
             m.box(mat, -2.97 + 2.0 * k, 1.9, 0, -1.03 + 2.0 * k, 3.1, 0.025, "-z")
-        I._letters(m, "ROOM TO THINK", 0, 2.5, 0.0, 4.6, 0.42, 0.045, mat="paint_white")
+        for k, word in enumerate(("ROOM", "TO", "THINK")):     # a word to a panel: none runs over the gap between two
+            I._letters(m, word, -2.0 + 2.0 * k, 2.5, 0.0, 1.7, 0.4, 0.045, mat="paint_white")
     H.text(r, "left", 5.6, 2.82, "LOUNGE 105", 0.15, 1.6)
     cell, here = H.corridor(0, 20), []
     here += [(12.1 + 11.35 * (i + 0.5) / 9, w) for i, w in ((0, "READ"), (1, "ASK"), (3, "ARGUE"), (4, "MEET"), (6, "DRAW"), (7, "LISTEN"))]
