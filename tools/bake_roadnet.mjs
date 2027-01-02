@@ -2773,6 +2773,13 @@ function approachesConflict(l1, l2) {
   }
   return false;
 }
+/**
+ * Kenmore, westbound: from the inner lane every way leads across the oncoming avenue. With its green beside theirs it mostly stood and gave way at rush
+ * hour (in some turns one car got over), and the line behind it stood for up to six minutes. So it has its green with the street from the south, whose way turns off beside it, and the
+ * seconds are shared out anew. line, beside: where the two stop lines are, m; green: s of each phase.
+ */
+const OWN_GREEN = [{ line: [886, 116], beside: [852, 156], green: [24, 16, 39] }];
+const lineAt = (l, [x, z]) => Math.hypot(l.pts.at(-1)[0] - x, l.pts.at(-1)[1] - z) < 2.5;
 const RANK_W = (l) => (l.main ? 1.2 : { 9: 1.2, 8: 1.1, 7: 1, 6: 0.9, 5: 0.8, 4: 0.9, 3: 0.5, 2: 0.4, 1: 0.3 }[l.rank] ?? 0.5);
 const signals = [];
 for (const l of lanes) if (l.stop) l.stop.signal = null;
@@ -2796,6 +2803,8 @@ for (const g of groups) {
     phases[p].push(u);
     phaseOf.set(u.l.id, p);
   }
+  const own = OWN_GREEN.find((o) => appr.some((l) => lineAt(l, o.line)));
+  if (own) phaseOf.set(appr.find((l) => lineAt(l, own.line)).id, phaseOf.get(appr.find((l) => lineAt(l, own.beside)).id));
   const used = [...new Set(phaseOf.values())].sort((a, b) => a - b);
   const remap = new Map(used.map((p, i) => [p, i]));
   for (const [li, p] of phaseOf) { phaseOf.set(li, remap.get(p)); lanes[li].stop.phase = remap.get(p); }
@@ -2839,6 +2848,7 @@ for (const g of groups) {
     if (extra > 0) ph[0].green += extra;
     cycle = ph.reduce((s, p) => s + p.green + p.yellow + p.allRed, 0);
   }
+  if (own) { if (ph.length !== own.green.length || own.green.reduce((a, g, i) => a + g + ph[i].yellow + ph[i].allRed, 0) !== cycle) throw new Error('OWN_GREEN: the phases there are others now'); ph.forEach((p, i) => { p.green = own.green[i]; }); }
   // centre and green-wave offset
   let cx = 0, cz = 0; for (const ni of g.nodes) { cx += nodes[ni].x; cz += nodes[ni].z; } cx /= g.nodes.size; cz /= g.nodes.size;
   let offset = (g.id * 29) % cycle;

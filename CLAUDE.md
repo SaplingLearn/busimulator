@@ -98,6 +98,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Snow in winter | `src/snow.js`: `snowy(material, kind)` where a material is made; other seasons get the material back untouched. Look and numbers: "Snow" in `docs/look.md`. How people dress and sit by season: `TIMES_OF_YEAR` in `src/season-choice.js`; what does not go on: `seasons` of an event. Test: `node tools/test_snow.mjs` |
 | Roofs over every place | `src/open-sky.js`, baked by `tools/bake_open_sky.mjs`. Test: `node tools/test_open_sky.mjs` |
 | Static world, culling | `src/buildings.js`, `src/atlas.js`, `src/ground.js`, `src/chunks.js`, `src/culling.js`, `src/occlusion.js` |
+| From a room: what of the outdoors is not drawn because a wall stands between two windows | `src/pane-gap.js` (the widest part of the picture without a pane), read by `src/culling.js`; `highRoom` there: from high up the houses' small things end nearer. Test: `node tools/test_pane_gap.mjs` |
 | Ground the map does not name (yards, courts, lots, rail yard), its trees and parking bays | `tools/bake_cover.mjs` (from `tools/city-snapshot/massgis-land-cover.bin.gz`), `tools/cover/`, `src/cover.js`; painted in `src/ground.js`, trees through `src/trees-landscape.js`, cars in lots `src/traffic.js`. Rules in `tools/cover/`: clean outlines, `slits.mjs` (thin strips of lawn along a walk are paved), `plaza_trees.mjs` and `lawn_trees.mjs` (large empty squares and lawns get trees); benches on them `src/furniture/plaza_seats.js`, `park_seats.js` (never on a playing field) No tree within 1 m of the open cutting of the turnpike (`stand` in `bake_cover.mjs`). |
 | What the scan of the whole map found, which rule mended it, what is open | `docs/map-scan.md` |
 | Road and sidewalk heights, kerbs | `src/surface.js` (`surfaceY(x, z)`: 0 sidewalk, -0.15 road; kerb lines, ramps, aprons; pure), `src/surface-levels.js` (the heights), `src/street-kerbs.js` (draws kerbs, ramps, aprons). The drawing order that makes the step work is at the top of `src/ground.js` |
@@ -293,6 +294,8 @@ seem to hang in mid-air (that was the "floating frames" once reported at Theolog
   30 December 2026, ten minutes each at Marsh Plaza, the BU Bridge, Kenmore and at night: 6 cars removed in all seven runs, none
   stood over two minutes (58 and 9 before nobody drove round a block of short lanes back to where he came from: `leadsBack`). With some seeds the bus check of the
   thinned-out traffic at St Mary's St fails (seed 1). Packard's Corner (about 130 at 17:30) was not measured again.
+- Kenmore at 17:30, westbound: cars still wait for two or three lights (61 over two minutes in three runs of six minutes; 155 before 1 January 2027, `OWN_GREEN` in
+  `tools/bake_roadnet.mjs`). Two lanes become one there.
 - A truck that turns into the narrow service road at Kenmore (995, -45) and a car that comes up to its end can stand in each other: one run of
   18 (`tools/test_traffic.mjs 3 seed=3 site=Kenmore`, 31 December 2026). The car does not see the truck's tail, which is still in the junction.
 - Triangles at the high preset, the most in any frame while the game runs, once `keepBudget` has settled (headless, software
