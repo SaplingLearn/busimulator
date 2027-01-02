@@ -5,7 +5,7 @@
 // benches) that nobody sees from more than 50 to 300 m: 200 MB, of which at most 25 are near at once.
 //
 //   const stow = createStow({ renderer, culling, late })
-//   await stow.ready      the workers answer, or there are none (or they say nothing for ANSWER): nothing is given away before, and nothing at all then
+//   await stow.ready      the workers answer, or there are none (or they say nothing for PATIENCE): nothing is given away before, and nothing at all then
 //   stow.take(root)       the ChunkedBatches under it that culling.manage() knows: their arrays leave the page at once
 //   stow.update(camera)   each picture: what comes near is asked for, what has come is sent, what is left behind gives up its place
 //   stow.waiting          parts that are on their way
@@ -23,6 +23,7 @@ import { drawsAreDear } from './multi-draw.js';
 import { createRoom } from './stow-room.js';
 import { fixedArrays, measure } from './let-go.js';
 import { atOnce } from './baked.js';
+import { free } from './memory.js';
 import { gone } from './updated.js';
 
 const AHEAD = 30, BEHIND = 18;      // m beyond a part's distance where it is asked for, and how much farther it must be to go
@@ -30,15 +31,15 @@ const STEP = 4;                     // m the camera moves before the distances a
 const FARTHEST = 400;               // m: what is seen from farther off stays
 const PART = 2_000, BATCH = 500_000; // bytes: smaller parts stay, a batch with less to give stays whole
 const PICTURE = 1_500_000;          // bytes sent in one picture
-const ANSWER = 20_000;              // ms a worker has for its first word; then nobody waits for it any more, and everything stays on the graphics card
 const WORKERS = 2, BACKLOG = 40_000_000;       // bytes that may lie in the worker as they came, while more of the world is being made
+const PATIENCE = 15_000;            // ms without a word from the workers: then nobody waits for them any more, and what they have not been given stays on the graphics card
 const AWAY = 0, ASKED = 1, HERE = 2, UNWANTED = 3; // (unwanted: asked for, and no longer near when it comes)
 
 const typeOf = (gl, a, half = false) => (half ? gl.HALF_FLOAT : a instanceof Float32Array ? gl.FLOAT : a instanceof Int16Array ? gl.SHORT : a instanceof Uint16Array ? gl.UNSIGNED_SHORT : a instanceof Int8Array ? gl.BYTE : a instanceof Uint8Array ? gl.UNSIGNED_BYTE : a instanceof Uint32Array ? gl.UNSIGNED_INT : gl.INT);
 const bytesOf = (a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
 
 /** late(): something that should be in sight already has only now come (the shadows that are kept know nothing of it). */
-export function createStow({ renderer, culling, late = () => {}, patience = ANSWER }) {
+export function createStow({ renderer, culling, late = () => {}, patience = PATIENCE }) {
   const gl = renderer.getContext(), taken = new WeakSet(), list = [], arrived = [];
   const numbers = { saved: 0, room: 0, here: 0, asked: 0, grown: 0, waited: 0, packed: 0, calm: 0 };
   let waiting = 0, sure = -1, unpacked = 0, calmed = []; const at = new THREE.Vector3(Infinity, 0, 0), eye = new THREE.Vector3();
@@ -50,14 +51,17 @@ export function createStow({ renderer, culling, late = () => {}, patience = ANSW
     port.onmessage = ({ data }) => {
       if (data.there) { ok(true); return; }
       if (data.packed === undefined) { arrived.push(data); return; }
-      const n = list[data.of].given; numbers.packed += data.packed; unpacked -= n; w.left -= n; rest();
+      const n = list[data.of].given; numbers.packed += data.packed; heard = performance.now(); unpacked = Math.max(0, unpacked - n); w.left = Math.max(0, w.left - n); rest();
     };
-    port.onerror = (e) => { if (!e.message && gone('stow-worker')) return; console.warn('[stow]', e.message || 'no worker: everything stays on the graphics card'); unpacked -= w.left; w.left = 0; rest(); ok(false); };
+    port.onerror = (e) => { if (!e.message && gone('stow-worker')) return; console.warn('[stow]', e.message || 'no worker: everything stays on the graphics card'); stop(); unpacked = Math.max(0, unpacked - w.left); w.left = 0; rest(); ok(false); };
     workers.push(w);
   }).catch((e) => { console.warn('[stow]', e?.message ?? e); return false; }); // (a browser that does not let one begin)
   const able = !drawsAreDear.value && typeof Worker !== 'undefined'; // (without WEBGL_multi_draw the indices are read here at every change)
-  const ready = able ? Promise.all(Array.from({ length: WORKERS }, start)).then((all) => { answers = all.every(Boolean); if (!answers) for (const { port } of workers) port.terminate(); return answers; }) : Promise.resolve(false);
+  const ready = able ? Promise.all(Array.from({ length: WORKERS }, start)).then((all) => { answers = !ended && all.every(Boolean); if (!answers) for (const { port } of workers) port.terminate(); return answers; }) : Promise.resolve(false);
 
+  let ended = false, heard = 0;
+  /** One of them has failed: nothing more is given to them. What they have and still answer for goes on coming. */
+  function stop() { ended = true; answers = false; }
   function rest() { if (unpacked <= BACKLOG) for (const ok of calmed.splice(0)) ok(); }
 
   /** A buffer for so many bytes. An index may never have been anything else before (WebGL 2), and binding it must not change who is drawn. */
@@ -91,7 +95,7 @@ export function createStow({ renderer, culling, late = () => {}, patience = ANSW
       E.verts = old.position.count; E.indices = index ? index.count : 0;
       for (const [name, a] of Object.entries(old)) E.attributes.push({ name, itemSize: a.itemSize, size: a.array.BYTES_PER_ELEMENT, normalized: a.normalized, type: typeOf(gl, a.array), buffer: buffer(0, false, a.array) });
       if (index) E.index = { size: iw, type: typeOf(gl, index.array), buffer: buffer(0, true, index.array), bare: new index.array.constructor(0) };
-      show(batch, E); return old.position.count * wide + (index ? index.count * iw : 0);
+      show(batch, E); for (const a of Object.values(old)) free(a.array); free(index?.array); return old.position.count * wide + (index ? index.count * iw : 0); // (now, and not when the browser next looks: see free())
     }
     // what stays moves together at the start; the rest gets half as much room as will be needed at the most crowded place, or grows
     let v = 0, x = 0; const rest = [];
@@ -114,7 +118,7 @@ export function createStow({ renderer, culling, late = () => {}, patience = ANSW
         }
         vo += count; i = j - 1;
       }
-      if (index) send(E.index.buffer, 0, stays);
+      if (index) { send(E.index.buffer, 0, stays); free(stays); }
     }
     E.room = createRoom(v, spareV); E.rows = index ? createRoom(x, spareX) : null; E.goes = Int32Array.from(rest); E.place = new Int32Array(rest.length * 2);
     const parts = new Int32Array(rest.length * 4); rest.forEach((i, r) => { const p = info[i]; parts.set([p.vertexStart, p.vertexCount, index ? p.indexStart : 0, index ? p.indexCount : 0], r * 4); batch.moveTo(i, -1); });
@@ -193,7 +197,10 @@ export function createStow({ renderer, culling, late = () => {}, patience = ANSW
   return {
     numbers, ready,
     get waiting() { return waiting; },
-    calm() { if (unpacked <= BACKLOG) return null; const t = performance.now(); return new Promise((ok) => { calmed.push(() => { numbers.calm += performance.now() - t; ok(); }); }); },
+    calm() { if (unpacked <= BACKLOG) return null; const t = performance.now(); heard = t; return new Promise((ok) => {
+      const look = setInterval(() => { if (performance.now() - heard < patience) return; console.warn('[stow] the workers say nothing: the rest stays on the graphics card'); stop(); unpacked = 0; rest(); }, 1000);
+      calmed.push(() => { clearInterval(look); numbers.calm += performance.now() - t; ok(); });
+    }); },
     /** Takes what is new under root, but for those keep(mesh) is true of. Returns the bytes that are no longer kept here. */
     take(root, keep = () => false) {
       if (!answers) return 0;

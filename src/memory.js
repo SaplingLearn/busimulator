@@ -5,6 +5,8 @@
 //   full    a computer: everything stays
 //   short   what is only seen close by is on the graphics card only close by (src/stow.js)
 //   least   the same, without the finest parts (src/close-later.js: 110 MB, and 14 MB less to fetch), pictures half as wide
+//   bare    only after the browser has ended the page: no window frames and doors, no town round the map, no insides, the lowest preset.
+//           Safari starts a page that it has ended anew once, and the second time it gives up: that one start has to succeed
 //
 // memory.room is set once, in src/main.js, before anything is made; whoever can do with less asks it. Pure but for sparing(): tools/test_memory.mjs.
 //
@@ -12,18 +14,19 @@
 // closed takes it away again. Who finds it at the start knows that the page before was ended in the middle of something: each time, the start is lighter.
 import * as THREE from 'three';
 
-const ROOMS = ['full', 'short', 'least'];
+export const ROOMS = ['full', 'short', 'least', 'bare'];
 export const memory = { room: 'full' };
-export const least = () => memory.room === 'least';
+export const bare = () => memory.room === 'bare';
+export const least = () => memory.room === 'least' || bare();
 
 /** What this device has room for. An iPad calls itself a Mac, but Macs have no touch. memory: GB as the browser says, 8 at most; Safari and Firefox say nothing. */
 export function roomOf({ system = '', touches = 0, memory: gb, died = 0 }) {
   const apple = /iPhone|iPod|iPad/.test(system) || (/Macintosh/.test(system) && touches > 1), phone = apple || /Android|Mobi/i.test(system);
   const at = apple || (phone && !(gb > 4)) ? 2 : phone || gb <= 4 ? 1 : 0;
-  return ROOMS[Math.min(2, at + (at ? died : 0))];
+  return ROOMS[Math.min(3, at + (at ? died : 0))];
 }
-/** Does it start with the lowest preset, whatever was chosen before? Only where the lightest room was not enough. */
-export const startLow = ({ died = 0, ...device }) => roomOf(device) !== 'full' && ROOMS.indexOf(roomOf(device)) + died > 2;
+/** Does it start with the lowest preset, whatever was chosen before? Only where `least` was not enough. */
+export const startLow = (device) => roomOf(device) === 'bare';
 
 const KEY = 'busimulator.open', KEEP = 30 * 86_400_000, WAIT = 500; // ms: a month; for the browser's answer which pages live
 /** A name for this page, in the note and among the browser's locks: two windows side by side must not take each other for one that was ended. */
@@ -36,20 +39,23 @@ export async function livingPages(locks = globalThis.navigator?.locks) {
 /** What the note says; open: the pages in sight. (true: one without a name, as it was written until 1 January 2027.) */
 function noteOf(store) {
   let n = null; try { n = JSON.parse(store.get(KEY)); } catch { /* nothing, or not ours */ }
-  return { died: n?.died || 0, at: n?.at || 0, open: Array.isArray(n?.open) ? n.open : n?.open ? [''] : [] };
+  return { died: n?.died || 0, at: n?.at || 0, open: Array.isArray(n?.open) ? n.open : n?.open ? [''] : [], step: String(n?.step || '') };
 }
 const put = (store, note) => store.set(JSON.stringify(note), KEY);
 /**
- * The note: { died: how often a page was ended, at: when last, open: who is in sight }. Returns { died, again }: how often, this time counted in; whether it was this time.
+ * The note: { died: how often a page was ended, at: when last, open: who is in sight, step: how far the last start had come }. Returns { died, again, step }: how often, this time counted in; whether it was
+ * this time; where. (play.html reads it too.)
  * store: { get(key), set(value, key) }; now: ms; living: livingPages(). What is a month old is forgotten.
  */
 export function lastTime(store, { now = Date.now(), living = new Set() } = {}) {
   const was = noteOf(store), old = now - was.at > KEEP, open = was.open.filter((id) => living.has(id)), again = !old && open.length < was.open.length, died = Math.min(9, (old ? 0 : was.died) + (again ? 1 : 0));
   put(store, { died, at: died && !again ? was.at : now, open });
-  return { died, again };
+  return { died, again, step: was.step };
 }
 /** He has chosen a preset himself: the next start takes it, unless the page is ended with it. */
-export const chosen = (store, id, now = Date.now()) => { if (store.get(KEY)) put(store, { died: 0, at: now, open: [...noteOf(store).open.filter((o) => o !== id), id] }); };
+export const chosen = (store, id, now = Date.now()) => { if (store.get(KEY)) { const n = noteOf(store); put(store, { ...n, died: 0, at: now, open: [...n.open.filter((o) => o !== id), id] }); } };
+/** How far the start has come: the next one can say where this one was ended. */
+export const reached = (store, step) => { if (store.get(KEY)) put(store, { ...noteOf(store), step }); };
 /** From now on the note says whether the page is in sight, and the browser that it lives. */
 export function watch(store, id, { page = document, win = window, locks = globalThis.navigator?.locks } = {}) {
   const write = (open) => { const n = noteOf(store), others = n.open.filter((o) => o !== id); put(store, { ...n, open: open ? [...others, id] : others }); };

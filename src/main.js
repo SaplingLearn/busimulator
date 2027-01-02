@@ -24,10 +24,11 @@ import { startFirst, startRest } from './world-start.js';
 import { breathe, inSteps, setBreath } from './baked.js';
 import { TREE_DETAIL } from './trees/forest.js';
 import { askTreePictures } from './trees/pictures.js';
-import { createLoading } from './loading.js';
+import { createLoading, STAGES } from './loading.js';
 import { createCloseLater } from './close-later.js';
 import { createStow } from './stow.js';
-import { chosen, lastTime, least, livingPages, memory, pageId, roomOf, startLow, watch } from './memory.js';
+import { bare, chosen, lastTime, least, livingPages, memory, pageId, reached, roomOf, ROOMS, startLow, watch } from './memory.js';
+import { sweep } from './sweep.js';
 import { createMenu } from './menu.js';
 import { createHere } from './here.js';
 import { createSoundSettings } from './sound-settings.js';
@@ -146,7 +147,7 @@ const screen = createLoading({
   canvas, auto: unasked,
   ahead: ['models/planting-far.bin', 'data/lit-windows.bin'], // the biggest of what is needed and asked for late
 });
-const stage = (name) => { mark(name); screen.done(name); crash.stage(name); };
+const stage = (name) => { mark(name); screen.done(name); crash.stage(name); if (small) { const i = STAGES.findIndex(([n]) => n === name); if (i >= 0) reached(store, STAGES[i + 1]?.[2] ?? 'The menu'); } };
 onBytes(screen.bytes);
 
 watchUploads();
@@ -170,11 +171,11 @@ function gpuName() {
 }
 const urlQuality = QUALITY[params.get('quality')] ? params.get('quality') : null;
 // how much memory this may take (src/memory.js): less on a phone, and less again where the browser has ended the page before. ?memory=full, short, least: try one anywhere
-const device = { system: navigator.userAgent ?? '', touches: navigator.maxTouchPoints ?? 0, memory: navigator.deviceMemory, died: 0 }, small = !unasked && roomOf(device) !== 'full', own = pageId(), before = small ? lastTime(store, { living: await livingPages() }) : null;
+const device = { system: navigator.userAgent ?? '', touches: navigator.maxTouchPoints ?? 0, memory: navigator.deviceMemory, died: 0 }, small = (!unasked || params.has('film')) && roomOf(device) !== 'full', own = pageId(), before = small ? lastTime(store, { living: await livingPages() }) : null;
 if (small) device.died = before.died;
-memory.room = ['full', 'short', 'least'].includes(params.get('memory')) ? params.get('memory') : small ? roomOf(device) : 'full';
+memory.room = ROOMS.includes(params.get('memory')) ? params.get('memory') : small ? roomOf(device) : 'full';
 const frugal = small && startLow(device);
-if (small) { watch(store, own); if (before.again) window.__trouble?.show('Your browser closed the game last time, most likely because memory ran out. It starts lighter now. Closing other tabs and apps helps too.', true); }
+if (small) { watch(store, own); if (before.again) window.__trouble?.show('Your browser closed the game last time, most likely because memory ran out' + (before.step ? ` (it had come as far as "${before.step}")` : '') + '. It starts lighter now' + (bare() ? ', without some details and without the insides of buildings' : '') + '. Closing other tabs and apps helps too.', true); }
 const gpu = gpuName(), begin = startQuality({
   saved: QUALITY[store.get()] && !frugal ? store.get() : null, savedChip: store.get(QUALITY_CHIP_KEY),
   gpu, fine: globalThis.matchMedia?.('(pointer: fine)').matches ?? true, mobile: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent ?? ''),
@@ -254,7 +255,9 @@ resize();
 // does without those: whoever takes it waits for what he needs.
 const whole = params.has('view') || params.has('t');
 let loading = true, playing = false;
-setBreath(screen.breath, screen.asked); // long work lets the loading screen be drawn
+const SWEEP = 1200, SWEEP_ON = [2500, 10_000]; // ms between two: while the world is put up; afterwards, behind the menu and in the game (insides of houses are made and thrown away)
+if (memory.room !== 'full') setInterval(() => { if (!loading && !document.hidden) sweep(playing ? SWEEP_ON[1] : SWEEP_ON[0]); }, SWEEP_ON[0]);
+setBreath(memory.room === 'full' ? screen.breath : () => { if (loading) sweep(SWEEP); return screen.breath(); }, screen.asked); // long work lets the loading screen be drawn; a phone is swept meanwhile
 
 // ---- Systems ---------------------------------------------------------------------------------
 // Everything that lives in the world gets the same context. See docs/plan-life-and-light.md.
@@ -280,9 +283,9 @@ bindLookSky(dayNight.sky.material.uniforms); // what wet ground mirrors
 const weather = ctx.weather = createWeather(ctx);
 const props = loadProps();
 props.catch(() => {}); // reported where it is awaited
-const later = readBaked('later'); // asked for at once: nobody walks before all of it is there, and it takes a worker a second to unpack
-ctx.closeNow = unasked; // the finest parts of walls and street, 14 MB: who plays does not wait for them (src/close-later.js)
-const first = startFirst(ctx, { buildings: () => loadBuildings(undefined, { closeLate: !unasked }), collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
+let later = memory.room === 'full' ? readBaked('later') : null; // (a phone: when the first is through) asked for at once: nobody walks before all of it is there, and it takes a worker a second to unpack
+ctx.closeNow = unasked && !least(); // the finest parts of walls and street, 14 MB: who plays does not wait for them (src/close-later.js)
+const first = startFirst(ctx, { buildings: () => loadBuildings(undefined, { closeLate: !unasked || least() }), collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
 let relief = null; // (the skin of the street close up, 22 MB: only for who sees it)
 function needRelief() { if (!relief && quality.name !== 'low' && quality.name !== 'medium') lookUniforms.lookRelief.value = relief = growRelief(renderer); }
 function growSurfaces() { // the surfaces of the street, made by the graphics card: no files
@@ -300,6 +303,7 @@ renderer.setRenderTarget(null);
 mark('shaders-asked');
 
 await first;
+later ??= readBaked('later');
 const { buildings, ground, collision } = ctx;
 stage('world-files');
 
@@ -378,7 +382,7 @@ async function join(name, system = null) {
   if (system) { systems[name] = system; applyQuality(); } // before its first update: it starts with the preset's numbers
   stage(name);
   if (stow && name === 'beyond') surveyed = await systems.riverBridges?.survey?.(ctx, () => screen.breath()); // (at once: the houses need not be kept for it then)
-  if (stow) { await stow.ready; if (stow.take(scene, surveyed ? undefined : readLater)) gone = true; await stow.calm(); } // (a graphics context that is lost from now on: the page starts anew)
+  if (stow) { await stow.ready; if (stow.take(scene, surveyed ? undefined : readLater)) gone = true; await stow.calm(); sweep(); } // (a graphics context that is lost from now on: the page starts anew)
   await screen.breath();
 }
 let surveyed = false;
@@ -809,6 +813,7 @@ stage('settled');
 mark('complete');
 fine?.goOn();
 await screen.ready(); // until the player comes in
+if (small) reached(store, 'Playing');
 mark('ready');
 playing = true;
 playingNow(() => { if (!comeBack(ctx.player, true)) location.reload(); });

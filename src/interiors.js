@@ -30,6 +30,7 @@
 //   &walk=1 puts the player there with the normal camera   &out=4 looks at the open front door from the
 //   street, this many metres in front of it (&door=1: the second one)
 
+import { bare } from './memory.js';
 import { askShadows } from './daynight.js';
 import { gone } from './updated.js';
 import * as THREE from 'three';
@@ -86,7 +87,7 @@ const BASE = 'interiors/';
  *  else has the keys now, the map or the passport. */
 export function createInteriors(ctx, target, say = () => null, busy = () => false) {
   const { renderer, scene, camera, params, player, collision, clock } = ctx;
-  const off = params.get('interiors') === '0';
+  const off = params.get('interiors') === '0' || bare();
   let index = null, kit = null, kitWanted = null;
   const known = new Set();         // the refs of the index
   const doors = [];                // { ref, x, y, z, yaw, w, h, run, port }
