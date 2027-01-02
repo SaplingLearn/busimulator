@@ -58,7 +58,8 @@ const f = (v) => v.toFixed(6), at = (r) => { const [u0, v0, u1, v1] = uvOf(cell(
 const fields = [...KINGS, ...QUEENS, ...WRAPS, ...SHORTS].map((q) => { const [u0, v0, u1, v1] = uvOf(q); return new THREE.Vector4(u0, v0, u1 - u0, v1 - v0); });
 const FIRST_WRAP = KINGS.length + QUEENS.length, FIRST_SHORT = FIRST_WRAP + WRAPS.length;
 let blank;
-const sheetOr = () => trolleySheet() ?? (blank ??= new THREE.DataTexture(new Uint8Array([40, 40, 44, 255]), 1, 1));
+/** The sheet, or one grey pixel where there is nothing to paint on. */
+export const sheetOr = () => trolleySheet() ?? (blank ??= new THREE.DataTexture(new Uint8Array([40, 40, 44, 255]), 1, 1));
 
 const VERTEX_HEAD = `
 attribute vec3 aPrint;

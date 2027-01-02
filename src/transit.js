@@ -2456,7 +2456,7 @@ function trains_truck(B, x, motor) {
     for (const s of [-1, 1]) trains_wheel(B, ax, r * Math.cos(Math.PI / 6), r, s * zw0, s * zw1, 6, R.wheel, R.wheelFace); // flat edge on the rail
   }
   for (const s of [-1, 1]) {
-    trains_box(B, x - wb / 2 - 0.42, x + wb / 2 + 0.42, 0.3, 0.5, s * 0.86, s * 0.97, R.truck); // side frame
+    trains_box(B, x - wb / 2 - 0.42, x + wb / 2 + 0.42, 0.3, 0.44, s * 0.86, s * 0.97, R.truck); // side frame
     for (const ax of [x - wb / 2, x + wb / 2]) trains_post(B, ax - 0.14, ax + 0.14, 0.2, 0.46, s, 0.97, 0.05, R.equip); // axle boxes
   }
   if (motor) trains_box(B, x - 0.55, x + 0.55, 0.2, 0.44, -0.52, 0.52, R.motor);
@@ -2571,10 +2571,10 @@ function trains_buildSectionNear({ id, len, cab, pantograph, doors, role = null,
   const openSide = facing, pane = (sgn, a, b, c, d) => (sgn > 0 ? B.panes.quad(a, b, c, d, col.glass) : B.panes.quad(d, c, b, a, col.glass)); // a b along +x at the foot, c d back at the head
   const doorSpan = doors.map((d) => { const xd = x0 + len * d.at; return [xd - d.w / 2, xd + d.w / 2, d]; });
 
-  // ---- straight body: each side in runs that skip the open doorways
+  // ---- straight body: each side in runs that skip the doorways, also behind shut doors: their glass comes down lower than the windows
   const ends = cab ? [x0, xc] : [x0, x1];
   for (const sgn of [-1, 1]) {
-    const gaps = open && sgn === openSide ? doorSpan.map(([a, b]) => [a, b]) : [];
+    const gaps = doorSpan;
     const runs = [];
     let xa = ends[0];
     for (const [a, b] of gaps) { runs.push([xa, a]); xa = b; }
@@ -2779,7 +2779,7 @@ else if (aLamp > 3.5) vTrainE = (aLamp > 4.1 ? color.rgb * 2.0 : vec3(1.0, 0.95,
 vTrainE *= 1.0 - tOff;
 #endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-if (aLamp > 5.05 && aLamp < 5.45 && ((aLamp < 5.3 && (tOff > 0.5 || (aLamp > 5.1 && aLamp > 5.11 + 0.18 * tFill))) || (tFill > 1.5 && aLamp > 5.1))) transformed = vec3(0.0, 0.6, 0.0); // nobody rides a train that is put away
+if ((aLamp > 5.05 && aLamp < 5.3 && (tOff > 0.5 || (aLamp > 5.1 && aLamp > 5.11 + 0.18 * tFill))) || (tFill > 1.5 && aLamp > 5.1)) transformed = vec3(0.0, 0.6, 0.0); // nobody rides a train that is put away; the plain room goes where the close one is drawn
 #ifdef USE_BATCHING
 if (aLamp > 0.2 && aLamp < 0.4) {
   float down = clamp((${f(W.from)} - dot((batchingMatrix * vec4(position, 1.0)).xz - vec2(${f(o.x)}, ${f(o.z)}), vec2(${f(o.tx)}, ${f(o.tz)}))) / ${f(W.from - W.to)}, 0.0, 1.0);

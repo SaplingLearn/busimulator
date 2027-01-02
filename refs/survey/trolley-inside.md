@@ -23,7 +23,7 @@ windows of one in September 2026 the wood is still brown. The room is still a pl
 - **The floor.** A Type 7 has its floor high over the rails and steps at its doors; a Type 8 is low over about three quarters and rises at
   the ends. Both bodies of `src/transit.js` have one level floor 0.5 m over the rails, so there are no steps inside.
 - Where the poles stand in the doorways, form of the straps, height of the handrails.
-- How many small posters there are and their size (here 0.66 x 0.30 m).
+- How many small posters there are and their size (here 0.55 x 0.30 m).
 
 To settle it: photos of both insides from Wikimedia Commons, looked at in a session with access to it.
 

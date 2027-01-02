@@ -258,7 +258,7 @@ export function createSound(ctx, { systems, settings, book = null, overview = nu
       M.v = tr.v; M.stood = tr.dwelling; M.u = tr.dwelling ? tr.u : -1; j++;
     }
     for (const [id, M] of trains) if (now - M.seen > 20) trains.delete(id);
-    if (R) { if (R.seated !== seated) { seated = R.seated; E.hit('sit', 0.3, vary()); } }
+    if (R) { if (R.sits !== seated) { seated = R.sits; E.hit('sit', 0.3, vary()); } }
   }
 
   // ---- outdoors: wind, leaves, water, birds, crickets, signals ----------------------------------------------------------------------------------------------

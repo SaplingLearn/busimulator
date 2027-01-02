@@ -819,7 +819,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   // ---- indoors ---------------------------------------------------------------------------------
   // While the player is inside a building src/interiors.js answers for walls, floors and the camera's
   // boom: { resolve(x, z, fromX, fromZ), feet, reach(focus, dir, wanted), walk, run, boom }. null: outdoors.
-  // Also, if it likes: face, the way he looks whichever way he goes; hold, what is in his hands (HOLDS of src/character.js).
+  // Also, if it likes: aim, what the camera looks at instead of the place over his feet (on a seat: src/tram-ride.js); face, the way he looks whichever way he goes; hold, what is in his hands (HOLDS of src/character.js).
   let indoors = null;
   // Who else wants the E key, before the bikes, or with key: 'KeyF' that one, before flying: { act(): was it meant for him?, hint: '' or what the key
   // would do, distance: m, else 0 }.
@@ -921,7 +921,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const open = zoom * bView, near = Math.min(zoom, roomBoom);
     camDistance += (open + (near - open) * ease(room_) - camDistance) * (snap ? 1 : damp(slow ? Math.min(slow, CAM_ZOOM_RATE) : CAM_ZOOM_RATE, dt));
 
-    const fx = pos.x, high = car?.on ? car.eye : CAM_FOCUS_HEIGHT, fy = pos.y + (indoors ? high : camWay.head(pos.x, pos.y, pos.z, high)), fz = pos.z; // (held up against a roof, a flying car would have the camera look at a point in it)
+    const aim = indoors?.aim, high = car?.on ? car.eye : CAM_FOCUS_HEIGHT, fx = aim ? aim.x : pos.x, fy = aim ? aim.y : pos.y + (indoors ? high : camWay.head(pos.x, pos.y, pos.z, high)), fz = aim ? aim.z : pos.z; // (held up against a roof, a flying car would have the camera look at a point in it)
     if (snap) focus.set(fx, fy, fz);
     else {
       // As far behind him as if it followed without a break: k times what is missing would be another distance after a long picture than

@@ -2706,6 +2706,14 @@ const EYES = new THREE.Vector3(0, 1.664, -0.085); // between them, on the body a
 export const EYE_HEIGHT = EYES.y;
 /** m from the lens: who comes closer melts away, so that nobody stands before the picture of the start menu. 0: nobody does (the game). */
 export const lensRoom = { value: 0 };
+/** The trolley whose room is drawn close up (src/tram-inside.js says): who is inside it stands in the light of its lamps, not only in that of the street.
+ *  At: the middle, x and z, and the way along; Is: half its length (0: there is none), how much it bends, what comes in from outside; Lamp: their light. */
+export const cabin = { cabinAt: { value: new THREE.Vector4() }, cabinIs: { value: new THREE.Vector3() }, cabinLamp: { value: new THREE.Vector3() } };
+const CABIN = /* glsl */`
+if (cabinIs.x > 0.0) {
+  vec2 d = cameraPosition.xz - (vec4(vViewPosition, 0.0) * viewMatrix).xz - cabinAt.xy; float a = dot(d, cabinAt.zw), b = dot(d, vec2(-cabinAt.w, cabinAt.z)) - cabinIs.y * a * a;
+  if (abs(a) < cabinIs.x && abs(b) < 1.32) { reflectedLight.directDiffuse *= cabinIs.z; reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * cabinIs.z + diffuseColor.rgb * cabinLamp * (0.66 + 0.34 * (vec4(normal, 0.0) * viewMatrix).y); }
+}`;
 const OWN_NEAR = 0.21; // m before his own eyes in which nothing of himself is drawn
 
 /**
@@ -2738,7 +2746,7 @@ export function createPersonMaterials({ texture = null, room = null } = {}) {
       .replace('#include <common>', `#include <common>\n${PAINT_PARS}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${PAINT_MAIN}`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse * vPersonColor, opacity );')
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${room ? GLOW_ROOM : GLOW}`);
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${room ? GLOW_ROOM : CABIN + GLOW}`);
     if (room) {
       Object.assign(shader.uniforms, room);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${ROOM_VERTEX}`)
@@ -2747,8 +2755,8 @@ export function createPersonMaterials({ texture = null, room = null } = {}) {
         .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal )', 'mix( vRoomDown, vRoomUp, 0.5 * dot( geometryNormal, hemisphereLights[ i ].direction ) + 0.5 )'));
       return;
     }
-    Object.assign(shader.uniforms, skyUniforms, { lensRoom });
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform float lensRoom;\n${SKY_GLSL}`)
+    Object.assign(shader.uniforms, skyUniforms, cabin, { lensRoom });
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform float lensRoom; uniform vec4 cabinAt; uniform vec3 cabinIs, cabinLamp;\n${SKY_GLSL}`)
       .replace('void main() {', `void main() {
         if (lensRoom > 0.0 && length(vViewPosition) < lensRoom * (0.72 + 0.28 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))))) discard;`);
     if (!texture) shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float uGone; uniform float uOwn;
