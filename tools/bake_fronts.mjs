@@ -27,7 +27,7 @@ export function looksOf(houses, pictures = null) {
       const p = unpack(row), nx = p.tz, nz = -p.tx, own = [];
       for (const q of h ? [...h.panes, ...h.blanks.filter((o) => o.room >= 0)] : []) {
         const s = (q.x - p.x) * p.tx + (q.z - p.z) * p.tz, deep = (q.x - p.x) * nx + (q.z - p.z) * nz, from = Math.max(s - q.r, p.c0), to = Math.min(s + q.r, p.c1);
-        if (q.y < p.y - 0.3 || q.y > p.y + p.h + 0.3 || (q.o?.a ?? q.room) !== p.room || -(q.nx * nx + q.nz * nz) / Math.hypot(q.nx, q.nz) < 0.99 || Math.abs(deep) > 2.2 || to - from < 0.15 || to < p.x0 || from > p.x0 + p.w) continue;
+        if (q.y < p.y - 0.3 || q.y > p.y + p.h + 0.3 || (q.o?.a ?? q.room) !== p.room || -(q.nx * nx + q.nz * nz) / Math.hypot(q.nx, q.nz) < 0.955 || Math.abs(deep) > 2.2 || to - from < 0.15 || to < p.x0 || from > p.x0 + p.w) continue;
         const at = (t) => [q.x + (t - s) * p.tx, q.z + (t - s) * p.tz], [x0, z0] = at(from), [x1, z1] = at(to); // (only its part of a pane that two pictures share)
         own.push({ ...q, x0, z0, x1, z1, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: (to - from) / 2 });
       }

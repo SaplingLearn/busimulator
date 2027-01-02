@@ -31,6 +31,21 @@ export const LOW = 4.6;                       // m over the house's own ground: 
 const HIGH = 14, LARGE = 7;                   // m, m2: upstairs only large sheets of glass have one, and not higher than that
 const AWAY = 0.45, WALL = 0.75;               // m: how thick a wall without an opening is taken to be; panes of one front are no farther apart than this
 
+/** A round front is many short walls: as many of them together as one picture may show of it, taken square to their middle. */
+function bent(rows) {
+  const end = (r) => { const tx = -r.nz, tz = r.nx; let a = Infinity, b = -Infinity; for (const p of r.panes) { const t = (p.x - r.x) * tx + (p.z - r.z) * tz; a = Math.min(a, t - p.r); b = Math.max(b, t + p.r); } return { r, long: b - a, a: [r.x + tx * a, r.z + tz * a], b: [r.x + tx * b, r.z + tz * b], y0: Math.min(...r.panes.map((p) => p.y0)), y1: Math.max(...r.panes.map((p) => p.y1)) }; };
+  const open = rows.map(end), short = open.filter((e) => e.long < 4), out = open.filter((e) => e.long >= 4).map((e) => e.r), used = new Set();
+  const next = (e, back) => short.find((f) => !used.has(f) && f !== e && f.r.nx * e.r.nx + f.r.nz * e.r.nz > 0.93 && f.y0 < e.y1 && e.y0 < f.y1 && (back ? Math.hypot(f.b[0] - e.a[0], f.b[1] - e.a[1]) : Math.hypot(f.a[0] - e.b[0], f.a[1] - e.b[1])) < 1.2);
+  for (let s; (s = short.find((q) => !used.has(q)));) {
+    for (const seen = new Set([s]); ;) { const f = next(s, true); if (!f || seen.has(f)) break; seen.add(f); s = f; } // to its left end
+    const run = [s]; let long = s.long; used.add(s);
+    for (let f; (f = next(run.at(-1), false)) && long + f.long < WIDE && f.r.nx * s.r.nx + f.r.nz * s.r.nz > 0.89;) { used.add(f); run.push(f); long += f.long; }
+    if (run.length === 1) { out.push(run[0].r); continue; }
+    const nx = run.reduce((t, q) => t + q.r.nx * q.long, 0), nz = run.reduce((t, q) => t + q.r.nz * q.long, 0), l = Math.hypot(nx, nz), m = run[run.length >> 1].r;
+    out.push({ nx: nx / l, nz: nz / l, x: m.x, z: m.z, panes: run.flatMap((q) => q.r.panes) });
+  }
+  return out;
+}
 /**
  * Which pictures a house needs. rooms: [{ room, panes, kit }] of tools/bake_fronts.mjs; down: the house's own ground; toWorld(x, z).
  * Each: { room, x, z (the plane's origin), tx, tz, d, ey, y (floor), x0, y0, w, h (what is in it, metres), c0, c1 (the panes that are its own), first, last, panes, area }.
@@ -38,15 +53,19 @@ const AWAY = 0.45, WALL = 0.75;               // m: how thick a wall without an 
 export function plan(b, rooms, toWorld) {
   const out = [], cos = Math.cos(b.yaw), sin = Math.sin(b.yaw);
   for (const r of rooms) {
-    const rows = [];
+    let rows = [];
     for (const p of r.panes) {
       if (p.y - b.down > HIGH || p.blank && p.room < 0) continue;
       const l = Math.hypot(p.nx, p.nz) || 1, nx = -p.nx / l, nz = -p.nz / l; // into the room
       // (everything from the first pane of its row: a hair of a turn about the middle of the campus is metres out here)
       let row = rows.find((q) => q.nx * nx + q.nz * nz > 0.995 && Math.abs((p.x - q.x) * q.nx + (p.z - q.z) * q.nz) < WALL);
-      if (!row) rows.push((row = { nx, nz, x: p.x, z: p.z, in: -Infinity, panes: [] }));
-      if (!p.blank) for (const [u, v] of p.o.pa) { const [x, z] = toWorld(u, v); row.in = Math.max(row.in, (x - row.x) * row.nx + (z - row.z) * row.nz); }
+      if (!row) rows.push((row = { nx, nz, x: p.x, z: p.z, panes: [] }));
       row.panes.push(p);
+    }
+    rows = bent(rows);
+    for (const row of rows) { // the room's side of its innermost opening
+      row.in = -Infinity;
+      for (const p of row.panes) if (!p.blank) for (const [u, v] of p.o.pa) { const [x, z] = toWorld(u, v); row.in = Math.max(row.in, (x - row.x) * row.nx + (z - row.z) * row.nz); }
     }
     for (const row of rows) {
       const { nx, nz } = row, tx = -nz, tz = nx, at = Number.isFinite(row.in) ? row.in + 0.01 : Math.max(...row.panes.map((p) => (p.x - row.x) * nx + (p.z - row.z) * nz)) + AWAY;

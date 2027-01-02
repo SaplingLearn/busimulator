@@ -36,7 +36,7 @@ const LOW = 2.6, SMALL = 0.9;           // m above the house's own ground: what 
 // scale: of the picture's size, each way; reach: of reachOf(); many: triangles behind panes in one picture, and up to `more` in a view whose
 // other triangles leave room under `all`; most: houses in it
 const DRAWN = {
-  low: { scale: 0.7, reach: 0.6, many: 16000, more: 40000, all: 180000, most: 1 }, medium: { scale: 0.75, reach: 0.9, many: 26000, more: 70000, all: 280000, most: 2 },
+  low: { scale: 0.7, reach: 0.6, many: 16000, more: 40000, all: 180000, most: 1 }, medium: { scale: 0.75, reach: 0.9, many: 26000, more: 90000, all: 320000, most: 2 },
   high: { scale: 0.8, reach: 1.35, many: 45000, more: 100000, all: 400000, most: 3 }, ultra: { scale: 1, reach: 1.45, many: 45000, more: 120000, all: 450000, most: 3 } };
 const DAY = 0.86, LAMPS = 0.8;          // the light of the built rooms as it is taken over: what a pane lets through, so that the room looks the same as through the open door beside it (how bright it looks from the street: fromStreet() in interiors.js)
 const WIDER = 0.07, END = 0.4;          // m: a mark reaches over its opening, so that no edge of it lies on glass; and at the end of a front
