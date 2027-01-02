@@ -5,7 +5,7 @@
 //   node tools/test_door_match.mjs            [--list: every door that is not right, by what is wrong]   [--dir <another public/interiors>]
 import fs from 'node:fs';
 import { decodeBuilding, decodeKit, partOf } from '../src/interiors-data.js';
-import { leafPose } from '../src/door-swing.js';
+import { leafPose, lineOut } from '../src/door-swing.js';
 import { doorsAt, facadeDoors } from './front_faces.mjs';
 import { folded, leavesOf, picture } from './bake_front_doors.mjs';
 
@@ -111,6 +111,8 @@ for (const p of pairs) {
     const r = folded(d.faces, { m: m0, w: o.w, y0: door.hole[0], y1: door.hole[1], face: L.face, cover: door.cover, pad: door.pad, lift: door.lift });
     if (r.bent > (TIGHT[p.ref] ?? 0.1)) say('the frame bends with it', p, `${r.bent.toFixed(2)} m2, ${r.what}`);
     if (r.stays > 0.08) say('something of the shut one stays', p, `${r.stays.toFixed(2)} m2, ${r.what}`);
+    // the edge of the doorway lies before the eye wherever that is, and at the leaves' faces as soon as there is room for it
+    for (let away = -0.002; away < 1; away += 0.01) if (away - lineOut(L.face, away) < 0.0009 || away > 0.7 && lineOut(L.face, away) !== L.face) { say('the doorway behind the eye', p, `${away.toFixed(2)} m`); break; }
   }
   if ([...wrong.values()].reduce((a, l) => a + l.length, 0) > before) bad.add(p);
 }

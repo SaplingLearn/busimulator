@@ -13,3 +13,10 @@ export function leafPose(l, d, open, away, out) {
   }
   return out;
 }
+
+/**
+ * How far out of the wall the edge of the doorway is laid through which the inside is drawn, for an eye `away` metres before the wall:
+ * where the shut leaves' faces are, but never behind the eye. (A camera that followed somebody in was for a moment between the face of a
+ * door that stands out 9 cm and its wall: all it saw was a brown wall.)
+ */
+export const lineOut = (face, away) => Math.min(face, away - Math.max(0.001, away * 0.5));

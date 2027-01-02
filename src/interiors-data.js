@@ -110,7 +110,8 @@ export async function decodeBuilding(buffer, { faces = true, pause = null } = {}
     // the normal towards room a: a's left end and right end as seen from a
     o.n = [-(q[1][1] - q[0][1]) / o.w, (q[1][0] - q[0][0]) / o.w];
     if (g > 1e-3 && nx * o.n[0] + nz * o.n[1] < 0) o.n = [-o.n[0], -o.n[1]];
-    o.gap = kind === 2 ? Math.abs(nx * o.n[0] + nz * o.n[1]) : g; // (of a front door the two ends may lie aside of each other)
+    // (of a front door the two ends may lie aside of each other, and the outer one is turned with the facade: in its middle, where atEntry() measures from too)
+    o.gap = kind === 2 ? Math.abs((nx + q[1][0] - q[3][0]) * o.n[0] + (nz + q[1][1] - q[3][1]) * o.n[1]) / 2 : g;
     rooms[a].ports.push(o);
     if (b >= 0) rooms[b].ports.push(o);
     return o;

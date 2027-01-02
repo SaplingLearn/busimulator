@@ -47,6 +47,7 @@ import { landY } from './land.js';
 import { floorsOf, rideTime } from './lift-floors.js';
 import { createLiftPanel } from './lift-panel.js';
 import { DOOR_LAMP, lightDoors, wallLightUniforms } from './wall-lights.js';
+import { lineOut } from './door-swing.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 const FETCH = 60;                 // m from a front door: its building is loaded (a front reaches far to both sides of it, and shows its rooms from up to 28 m)
@@ -690,7 +691,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
       if (r >= 0 || o) { mode = 'inside'; shown = I; gate = o ?? r; break; }
       for (const e of I.fronts) {
         const { d, s } = W.atEntry(e.port, x, z);
-        if (e.door.open <= 0 || d < 0 || d > 60) continue;
+        if (e.door.open <= 0 || d < -0.002 || d > 60) continue; // (who is less far in and yet not in the hole stands on its very edge)
         const g = Math.hypot(d, s);
         if (g < best) { best = g; mode = 'door'; shown = I; gate = e.port; }
       }
@@ -885,14 +886,17 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
 
   function backdrop(I) {
     const a = holes.geometry.attributes.position;
+    const e = I.cam;
     let k = 0;
     const cut = (J) => {
       for (const o of outer(J)) {
         if (k >= HOLES) break;
+        // the hole the eye is in, as it leaves it: nearer than the near plane its edge would not be drawn, and a wall in its stead. Farther off along the lines of sight it looks the same
+        const d = o === gate ? (e[0] - (o.pb[0][0] + o.pb[1][0]) / 2) * o.n[0] + (e[2] - (o.pb[0][1] + o.pb[1][1]) / 2) * o.n[1] : 1, far = d < 0.1 ? 0.1 / Math.max(1e-4, d) : 1;
         for (let i = 0; i < 4; i++) {
           let q = o.pb[i === 1 || i === 2 ? 1 : 0];
           if (J !== I) q = I.toLocal(...J.toWorld(q[0], q[1]));
-          a.setXYZ(k * 4 + i, q[0], i < 2 ? o.y0 : o.y1, q[1]);
+          a.setXYZ(k * 4 + i, e[0] + (q[0] - e[0]) * far, e[1] + ((i < 2 ? o.y0 : o.y1) - e[1]) * far, e[2] + (q[1] - e[2]) * far);
         }
         k++;
       }
@@ -941,7 +945,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     } else {
       // the door's rectangle: where the leaves' faces are while it is shut, between the sides of its frame. (Of a door that the outside
       // does not draw: in the wall, pulled a little towards the camera so that it clears whatever is there)
-      const o = gate, D = o.door, c = camera.position, [cx, cz] = I.toLocal(c.x, c.z), out = D.front ? D.face : 0, d = Math.max(0.02, I.world.atEntry(o, cx, cz).d - out);
+      const o = gate, D = o.door, c = camera.position, [cx, cz] = I.toLocal(c.x, c.z), away = I.world.atEntry(o, cx, cz).d, out = lineOut(D.front ? D.face : 0, away), d = away - out;
       const k = Math.max(0.02, d - Math.min(D.front ? 0.002 + D.cover : FACE_OUT, d * 0.5)) / d, y0 = D.hole?.[0] ?? o.y0, y1 = D.hole?.[1] ?? o.y1;
       for (let i = 0; i < 4; i++) { const a = o.pb[i === 1 || i === 2 ? 1 : 0], [x, z] = I.toWorld(a[0] - o.n[0] * out, a[1] - o.n[1] * out); v[i].set(x, i < 2 ? y0 : y1, z).sub(c).multiplyScalar(k).add(c); }
       for (let i = 0; i < 4; i++) {
