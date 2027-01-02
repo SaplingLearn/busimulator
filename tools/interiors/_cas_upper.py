@@ -13,7 +13,7 @@ from ._cas_upper_kit import BLACK, GREEN, MATERIALS, NAVY, SHELL, SLATE, WHITE, 
 STRIPED = dict(floor="cas_upper_stripe")
 LOOK = {
     "classroom 201": {}, "classroom 203": dict(wall="cas_upper_buff_wall"), "classroom 204A": dict(walls={"right": "cas_upper_blue"}), "classroom 204B": dict(walls={"right": "cas_upper_blue"}),
-    "classroom 208": dict(walls={"left": "cas_upper_blue"}), "classroom 218": dict(walls={"left": "cas_upper_blue"}), "classroom 213": dict(wall="cas_upper_buff_wall"), "classroom 220": dict(wall="cas_white"),
+    "classroom 208": dict(walls={"left": "cas_upper_blue"}), "classroom 218": dict(walls={"left": "cas_upper_blue"}), "classroom 213": dict(wall="cas_upper_buff_wall"), "classroom 220": dict(wall="arts_white"),
     "classroom 212": STRIPED, "classroom 214": STRIPED, "classroom 306": dict(floor="cas_upper_moss"), "classroom 303A": dict(wall="cas_upper_buff_wall"),
     **{f"{n}": STRIPED for n in ("seminar room 310", "classroom 312", "classroom 314", "classroom 316", "classroom 318", "classroom 320")},
     "office 400": dict(floor="cas_upper_sea"), "office 400B": dict(floor="cas_upper_sea", walls={"left": "cas_upper_green_wall"}), "office 402": dict(walls={"left": "cas_upper_rust_wall"}), "office 402B": dict(wall="cas_cream"),
@@ -25,7 +25,7 @@ LOOK = {
     "office 506": dict(walls={"left": "cas_upper_night"}), "office 506A": dict(floor="cas_upper_moss"), "office 506D": dict(wall="cas_cream"), "office 508": dict(floor="cas_vinyl", wall="cas_cream"),
     "office 513": dict(floor="cas_upper_sea"), "office 514": dict(walls={"right": "cas_upper_rust_wall"}), "office 514B": dict(wall="cas_cream"), "office 514C": dict(floor="cas_upper_sand"),
     "office 515": dict(floor="cas_vinyl", wall="cas_cream"), "office 517": dict(wall="cas_upper_green_wall"), "office 518": dict(wall="cas_cream", floor="cas_upper_rust"), "office 519": dict(floor="cas_upper_moss"),
-    "workshop 520": dict(floor="cas_floor", wall="cas_cream"), "lab 521": dict(wall="cas_white"), "office 524": dict(walls={"left": "cas_upper_blue"}),
+    "workshop 520": dict(floor="cas_floor", wall="cas_cream"), "lab 521": dict(wall="arts_white"), "office 524": dict(walls={"left": "cas_upper_blue"}),
     "office 603": dict(floor="cas_vinyl"), "office 604": dict(floor="cas_upper_sea", wall="cas_cream"), "office 605": dict(floor="cas_vinyl", wall="cas_cream"),
 }
 OWN_LIGHT = set()

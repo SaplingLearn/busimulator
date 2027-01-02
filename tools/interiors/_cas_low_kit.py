@@ -103,7 +103,7 @@ def parts(K):
     def _(m, P):
         for x in (-1, 1):
             for z in (-1, 1):
-                m.rod("cas_oak", (x * 0.31, 0, z * 0.30), (x * 0.28, 0.20, z * 0.26), 0.018, 4 if P else 3)
+                m.rod("arts_oak", (x * 0.31, 0, z * 0.30), (x * 0.28, 0.20, z * 0.26), 0.018, 4 if P else 3)
         m.box("fabric_tint", -0.27, 0.20, -0.28, 0.27, 0.43, 0.34, "" if P else "-y-z")
         for x in (-1, 1):
             m.box("fabric_tint2", min(x * 0.27, x * 0.37), 0.20, -0.34, max(x * 0.27, x * 0.37), 0.60, 0.32, "" if P else "-y")
@@ -132,7 +132,7 @@ def parts(K):
 
     @part("bench")                                         # corridors and lobbies: an oak board on two steel cheeks
     def _(m, P):
-        m.box("cas_oak", -0.90, 0.40, -0.21, 0.90, 0.45, 0.21)
+        m.box("arts_oak", -0.90, 0.40, -0.21, 0.90, 0.45, 0.21)
         for x in (-0.66, 0.66):
             m.box("cas_low_black", x - 0.03, 0, -0.17, x + 0.03, 0.40, 0.17, "+y")
         if P:
@@ -164,7 +164,7 @@ def parts(K):
 
     @part("long_table")                                    # of the lounge: twelve places, two lamps
     def _(m, P):
-        m.box("cas_oak", -1.80, 0.70, -0.45, 1.80, 0.745, 0.45)
+        m.box("arts_oak", -1.80, 0.70, -0.45, 1.80, 0.745, 0.45)
         for x in (-1.5, 1.5) if not P else (-1.5, 0, 1.5):
             m.box("cas_low_black", x - 0.03, 0, -0.36, x + 0.03, 0.70, 0.36, "+y")
         if P:
@@ -181,7 +181,7 @@ def parts(K):
         if P:
             P.solid(-r * 0.9, -r * 0.9, r * 0.9, r * 0.9, h)
 
-    part("table_drum")(lambda m, P: drum(m, P, 0.38, 0.40, "cas_oak"))
+    part("table_drum")(lambda m, P: drum(m, P, 0.38, 0.40, "arts_oak"))
     part("table_drum_small")(lambda m, P: drum(m, P, 0.24, 0.50, "cas_low_clay_dark"))
 
     def table(w, d, top, h=0.735, leg="steel_dark", post=False):
@@ -259,10 +259,10 @@ def parts(K):
 
     @part("front_counter", tags="reception")               # who comes in stands at +z
     def _(m, P):
-        m.box("cas_oak", -1.15, 0.08, 0.20, 1.15, 1.06, 0.28), m.box("cas_low_speckle", -1.20, 1.06, 0.06, 1.20, 1.10, 0.34)
+        m.box("arts_oak", -1.15, 0.08, 0.20, 1.15, 1.06, 0.28), m.box("cas_low_speckle", -1.20, 1.06, 0.06, 1.20, 1.10, 0.34)
         m.box("cas_low_line", -1.13, 0, 0.20, 1.13, 0.08, 0.25, "+y")
         for x in (-1, 1):
-            m.box("cas_oak", min(x * 1.10, x * 1.15), 0, -0.36, max(x * 1.10, x * 1.15), 1.06, 0.20, "+z")
+            m.box("arts_oak", min(x * 1.10, x * 1.15), 0, -0.36, max(x * 1.10, x * 1.15), 1.06, 0.20, "+z")
         m.box("cas_low_white", -1.10, 0.70, -0.36, 1.10, 0.735, 0.20, "-x+x+z")
         if P:
             for x in (-0.575, 0, 0.575):
@@ -271,7 +271,7 @@ def parts(K):
 
     @part("stand_bar", mount="wall")                       # the oak front with the grey top on a white wall, 1.24 m of it: a place to stand at a screen
     def _(m, P):
-        m.box("cas_oak", -0.62, 0.10, 0, 0.62, 1.05, 0.42, "-z"), m.box("cas_low_grey", -0.62, 1.05, 0, 0.62, 1.10, 0.50, "-z")
+        m.box("arts_oak", -0.62, 0.10, 0, 0.62, 1.05, 0.42, "-z"), m.box("cas_low_grey", -0.62, 1.05, 0, 0.62, 1.10, 0.50, "-z")
         m.box("cas_low_black", -0.62, 0, 0, 0.62, 0.10, 0.36, "-z+y")
         if P:
             m.box("cas_low_line", -0.004, 0.11, 0.42, 0.004, 1.04, 0.422, "-z"), m.box("cas_low_line", -0.62, 0.10, 0.42, -0.612, 1.05, 0.422, "-z")
@@ -284,7 +284,7 @@ def parts(K):
     @part("nook")                                          # a huddle place: three felt walls, 1.95 wide, 2.05 deep, open at +z
     def _(m, P):
         for x0, z0, x1, z1 in ((-0.99, -1.03, -0.92, 1.03), (0.92, -1.03, 0.99, 1.03), (-0.92, -1.03, 0.92, -0.96)):
-            m.box("cas_low_felt", x0, 0, z0, x1, 1.72, z1), m.box("cas_oak", x0 - 0.008, 1.72, z0 - 0.008, x1 + 0.008, 1.745, z1 + 0.008, "-y")
+            m.box("cas_low_felt", x0, 0, z0, x1, 1.72, z1), m.box("arts_oak", x0 - 0.008, 1.72, z0 - 0.008, x1 + 0.008, 1.745, z1 + 0.008, "-y")
             if P:
                 P.solid(x0, z0, x1, z1, 1.74)
         if P:
@@ -367,7 +367,7 @@ def parts(K):
         return f
 
     part("board_notes", mount="wall")(board(1.24, 1))
-    part("board_notes_long", mount="wall")(board(2.20, 3, "cas_oak"))
+    part("board_notes_long", mount="wall")(board(2.20, 3, "arts_oak"))
     part("board_black", mount="wall")(board(0.62, 2, back="cas_low_black"))
 
     @part("blind", mount="wall")                           # a grey roller blind, let down a little; its y is the window's head

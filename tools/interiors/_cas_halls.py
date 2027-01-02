@@ -18,9 +18,9 @@ from ._mesh import Mesh
 
 MATERIALS = kit.MATERIALS
 B12, B18, B20, H211, H313, H522 = "lecture hall B12", "lecture hall B18", "case room B20", "lecture hall 211", "lecture hall 313", "lecture hall 522"
-LOOK = {H211: dict(floor="cas_halls_green", walls={"left": "cas_oak"}), H313: dict(floor="cas_halls_green", walls={"left": "cas_oak"}),
+LOOK = {H211: dict(floor="cas_halls_green", walls={"left": "arts_oak"}), H313: dict(floor="cas_halls_green", walls={"left": "arts_oak"}),
         B12: dict(floor="cas_halls_brownfloor", ceil="ceiling_white", walls={"right": "cas_halls_front"}),
-        B18: dict(floor="cas_halls_dark", wall="cas_white"), B20: dict(floor="cas_halls_dark", wall="cas_white"),
+        B18: dict(floor="cas_halls_dark", wall="arts_white"), B20: dict(floor="cas_halls_dark", wall="arts_white"),
         H522: dict(floor="cas_halls_plumfloor", ceil="ceiling_white")}
 OWN_LIGHT = {B12, H522}
 
@@ -265,7 +265,7 @@ def bowed(H):
                     steps.append((*[(u, p[1] + (q[1] - p[1]) * (u - p[0]) / (q[0] - p[0])) for u in (s, e)], y))
     nosings(H, r, steps)
     with I.on_wall(r, "front", 69.50) as f:
-        f.box("cas_oak", -4.05, 0.0, 0, 3.90, 0.86, 0.022, "-z"), f.box("cas_oak", -4.05, 0.86, 0, 3.90, 0.895, 0.045, "-z")
+        f.box("arts_oak", -4.05, 0.0, 0, 3.90, 0.86, 0.022, "-z"), f.box("arts_oak", -4.05, 0.86, 0, 3.90, 0.895, 0.045, "-z")
         white(H, f, rng, -3.65, 3.65, 0.97, 2.30, 6, (("UNIT 4", None), ("", None), ("TO READ", None), ("", None), ("", "tree"), ("PAGES 60-85", None)))
         screen(H, f, rng, -0.6, 1.62, 3.26, 2.85, 0.20, "HOW CITIES GROW", "bars")
         speaker(f, 2.4, 2.75), speaker(f, -3.4, 2.75)
@@ -273,10 +273,10 @@ def bowed(H):
         u = u0 if wall == "left" else u1
         lo = lambda a: BOW[1] + math.sqrt((a - BOW[1]) ** 2 - (u - BOW[0]) ** 2)
         side = [(v0 + 0.02, lo(rows[1][0]), r.y)] + [(lo(a), lo(b) if b < rows[-1][1] else v1, y) for a, b, y in rows[1:]]
-        stepped(H, r, wall, side[:1], 0.0, 0.86, "cas_oak", 0.02, "cas_oak"), stepped(H, r, wall, side[1:], 0.0, 0.72, "cas_oak", 0.02, "cas_oak")      # low enough for the rail over its steps
+        stepped(H, r, wall, side[:1], 0.0, 0.86, "arts_oak", 0.02, "arts_oak"), stepped(H, r, wall, side[1:], 0.0, 0.72, "arts_oak", 0.02, "arts_oak")      # low enough for the rail over its steps
         out = (1 if wall == "left" else -1, 0)
         rail(H, r, [(u + out[0] * 0.02, side[1][0] - 0.25, r.y), (u + out[0] * 0.02, side[-1][0] - 0.1, side[-1][2] - rise)], 1.05, out)
-    stepped(H, r, "back", [(u0, u1, rows[-1][2])], 0.0, 0.72, "cas_oak", 0.02, "cas_oak")
+    stepped(H, r, "back", [(u0, u1, rows[-1][2])], 0.0, 0.72, "arts_oak", 0.02, "arts_oak")
     I.put(r, "lectern_media", 71.9, 14.45, 180), I.put(r, "table_class", 69.9, 14.55, 0), I.put(r, "papers", 69.7, 14.55, 10, y=0.745, loose=True)
     I.put(r, "bin_waste", 73.2, 13.45), I.ceil_put(r, "projector", 70.1, 18.1, 0), I.ceil_put(r, "exit_ceiling", 64.6, v0 + 0.6, 0)
     I.wall_put(r, "clock_wall", "left", 15.9, y=0.4), I.wall_put(r, "thermostat", "left", 14.3)
@@ -303,7 +303,7 @@ def case_room(H):
                 steps.append((p, q, y))
     nosings(H, r, steps)
     with I.on_wall(r, "front", 79.44) as f:
-        f.box("cas_oak", -3.48, 0.0, 0, 3.45, 0.82, 0.022, "-z"), f.box("cas_oak", -3.48, 0.82, 0, 3.45, 0.855, 0.045, "-z")
+        f.box("arts_oak", -3.48, 0.0, 0, 3.45, 0.82, 0.022, "-z"), f.box("arts_oak", -3.48, 0.82, 0, 3.45, 0.855, 0.045, "-z")
         white(H, f, rng, -3.30, 3.30, 0.93, 2.02, 4, (("CASE 7", None), ("FOR", None), ("AGAINST", None), ("", "market")))
         for s, t in ((-1, ("TWO TOWNS", "bars")), (1, ("ONE RIVER", "curve"))):
             screen(H, f, rng, s * 1.72, 2.12, 3.34, 2.10, 0.14, *t, case=0.10)
@@ -314,8 +314,8 @@ def case_room(H):
         edge = lambda v: v - (mid - u0) * k
         end = v1 if wall == "left" else 21.38
         side = [(v0 + 0.02, edge(rows[1][0]), r.y)] + [(edge(a), edge(b) if b < rows[-1][1] - 0.01 else end, y) for a, b, y in rows[1:]]
-        stepped(H, r, wall, side[:1], 0.0, 0.82, "cas_oak", 0.02, "cas_oak"), stepped(H, r, wall, side[1:], 0.0, 0.72, "cas_oak", 0.02, "cas_oak")
-    stepped(H, r, "back", [(77.55, u1, rows[-1][2])], 0.0, 0.72, "cas_oak", 0.02, "cas_oak")
+        stepped(H, r, wall, side[:1], 0.0, 0.82, "arts_oak", 0.02, "arts_oak"), stepped(H, r, wall, side[1:], 0.0, 0.72, "arts_oak", 0.02, "arts_oak")
+    stepped(H, r, "back", [(77.55, u1, rows[-1][2])], 0.0, 0.72, "arts_oak", 0.02, "arts_oak")
     for v, y in ((17.0, 0.36), (18.8, 0.54), (20.3, 0.72)):
         for wall in ("left", "right"):
             I.wall_put(r, "cas_halls_panel", wall, v, y=y + 1.2, tint=("#b9b2a2", "#7f8894")[v == 18.8])

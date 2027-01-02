@@ -15,7 +15,7 @@ from ._cas_low_kit import MATERIALS, parts                  # noqa: F401  (cas.p
 from ._cas_plan import C0, C1, F1, FB, G
 from ._cds_kit import face
 
-OAK, TEAL, MAROON, BASE, LINE = "cas_oak", "cas_teal", "cas_maroon", "cas_base", "cas_low_line"
+OAK, TEAL, MAROON, BASE, LINE = "arts_oak", "cas_teal", "cas_maroon", "cas_base", "cas_low_line"
 GREEN, BLACK = "#3f6a54", "#2b3034"                         # the boards
 NAVY, TABLET = "#2c3a5e", "#cdb282"                         # the old classrooms' chairs
 RED, ORANGE, RUST = "#9c4636", "#b9693a", "#7c483c"

@@ -109,9 +109,9 @@ def parts(K):
         p, w = K.part(f"cas_halls_table_{n}", tags="table lecture"), n * 0.57 / 2 + 0.03
         for q, near in ((p, True), (p.far, False)):
             q.box("laminate_white", -w, 0.715, -0.21, w, 0.745, 0.21)
-            q.box("cas_oak", -w + 0.02, 0.06, 0.165, w - 0.02, 0.715, 0.19, "+y")
+            q.box("arts_oak", -w + 0.02, 0.06, 0.165, w - 0.02, 0.715, 0.19, "+y")
             for x in (-w + 0.03, w - 0.03) if not near else [-w + 0.03 + (2 * w - 0.06) * k / 3 for k in range(4)]:
-                q.box("cas_oak" if abs(x) > w - 0.1 else "steel_dark", x - 0.02, 0, -0.14, x + 0.02, 0.715, 0.165, "+y")
+                q.box("arts_oak" if abs(x) > w - 0.1 else "steel_dark", x - 0.02, 0, -0.14, x + 0.02, 0.715, 0.165, "+y")
             if near:                                       # a strip with sockets
                 q.box("plastic_black", -w + 0.10, 0.745, 0.13, w - 0.10, 0.765, 0.17, "-y")
         p.solid(-w, -0.21, w, 0.21, 0.745)
@@ -221,7 +221,7 @@ def boards(H, f, rng, columns, w, rows, lessons, x=0.0, h=1.14, sill=0.86):
         a = x + (k - columns / 2) * w
         f.box("steel_dark", a - 0.03, sill - 0.10, 0, a + 0.03, top + 0.06, 0.15, "-z")
     f.box("steel_dark", x - columns * w / 2 - 0.03, top + 0.06, 0, x + columns * w / 2 + 0.03, top + 0.12, 0.16, "-z")
-    f.box("cas_oak", x - columns * w / 2 - 0.03, sill - 0.09, 0, x + columns * w / 2 + 0.03, sill - 0.05, 0.22, "-z")          # the chalk ledge
+    f.box("arts_oak", x - columns * w / 2 - 0.03, sill - 0.09, 0, x + columns * w / 2 + 0.03, sill - 0.05, 0.22, "-z")          # the chalk ledge
     for k in range(3):
         f.box("cas_halls_chalk", x - w * 0.3 + 0.12 * k, sill - 0.05, 0.18, x - w * 0.3 + 0.12 * k + 0.08, sill - 0.038, 0.192, "-z-y")
     f.box("cas_halls_dust", x + w * 0.2, sill - 0.05, 0.165, x + w * 0.2 + 0.13, sill - 0.015, 0.215, "-z-y")
@@ -301,7 +301,7 @@ def rail(H, r, pts, h=0.92, out=(0, 0), step=1.4):
     m = Mesh()
     P = lambda p, k, y: (p[0] + out[0] * k, p[2] + y, -(p[1] + out[1] * k))
     for a, b in zip(pts, pts[1:]):
-        m.rod("cas_oak", P(a, 0.075, h), P(b, 0.075, h), 0.023, 6, True)
+        m.rod("arts_oak", P(a, 0.075, h), P(b, 0.075, h), 0.023, 6, True)
         L = math.dist(a[:2], b[:2])
         n = max(1, round(L / step))
         for k in range(n + 1):

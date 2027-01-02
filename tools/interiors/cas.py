@@ -25,11 +25,11 @@ from ._mesh import Mesh
 REF = "way/1007090939"
 BUILDINGS = {REF}
 
-CREAM, FLOOR, BASE, TEAL, DOOR, OAK, GREEN = "cas_cream", "cas_floor", "cas_base", "cas_teal", "cas_door", "cas_oak", "cas_window"
+CREAM, FLOOR, BASE, TEAL, DOOR, OAK, GREEN = "cas_cream", "cas_floor", "cas_base", "cas_teal", "cas_door", "arts_oak", "cas_window"
 MATERIALS = {
-    "cas_cream": M((226, 220, 208), "plaster"), "cas_white": M((236, 234, 228), "plaster"), "cas_floor": M((166, 166, 162), "tile", 0.305, 0.03, 0.4),
+    "cas_cream": M((226, 220, 208), "plaster"), "arts_white": M((236, 234, 228), "plaster"), "cas_floor": M((166, 166, 162), "tile", 0.305, 0.03, 0.4),
     "cas_maroon": M((112, 56, 58), "tile", 0.305, 0.03, 0.4), "cas_base": M((84, 36, 40), gloss=0.2), "cas_teal": M((79, 138, 130), gloss=0.2),
-    "cas_teal_dark": M((52, 98, 94), gloss=0.2), "cas_door": M((88, 58, 42), "wood", gloss=0.2), "cas_oak": M((204, 168, 120), "wood", gloss=0.15),
+    "cas_teal_dark": M((52, 98, 94), gloss=0.2), "cas_door": M((88, 58, 42), "wood", gloss=0.2), "arts_oak": M((204, 168, 120), "wood", gloss=0.15),
     "cas_window": M((44, 78, 70), gloss=0.25), "cas_sill": M((42, 42, 46), "stone", 0.6, 0.1, 0.4), "cas_light": M((236, 238, 226), glow=0.35),
     "cas_tread": M((150, 146, 140), "terrazzo", gloss=0.25), "cas_vinyl": M((206, 200, 186), "tile", 0.305, 0.05, 0.3), "cas_carpet": M((112, 118, 128), "carpet"),
     "cas_plate": M((104, 30, 38), gloss=0.2),
@@ -40,10 +40,10 @@ GRID, PLAIN = "ceiling_grid", "ceiling_white"
 LOOKS = {
     "old": (dict(floor="cas_vinyl", wall=CREAM, ceil=GRID), ("troffer", 2.9), (DOOR, "vision")),
     "wheels": (dict(floor="cas_carpet", wall=CREAM, ceil=GRID), ("troffer", 2.9), (DOOR, "vision")),
-    "new": (dict(floor="cas_carpet", wall="cas_white", ceil=GRID), ("troffer_square", 2.4), (OAK, "half")),
+    "new": (dict(floor="cas_carpet", wall="arts_white", ceil=GRID), ("troffer_square", 2.4), (OAK, "half")),
     "hall": (dict(floor="cas_carpet", wall=CREAM, ceil=GRID), ("troffer", 2.6), (DOOR, "vision")),
-    "office": (dict(floor="cas_carpet", wall="cas_white", ceil=GRID), ("troffer_square", 2.4), (DOOR, "vision")),
-    "lounge": (dict(floor="cas_carpet", wall="cas_white", ceil=GRID), ("troffer", 2.9), (OAK, "glass")),
+    "office": (dict(floor="cas_carpet", wall="arts_white", ceil=GRID), ("troffer_square", 2.4), (DOOR, "vision")),
+    "lounge": (dict(floor="cas_carpet", wall="arts_white", ceil=GRID), ("troffer", 2.9), (OAK, "glass")),
     "wash": (dict(floor="tile_grey", wall="tile_white", ceil=PLAIN), ("troffer_square", 2.2), (DOOR, "flush")),
     "corridor": (dict(floor=FLOOR, wall=CREAM, ceil=PLAIN), ("strip_light", 3.0), (DOOR, "vision")),
     "stair": (dict(floor=FLOOR, wall=CREAM, ceil=PLAIN), ("strip_light", 3.0), (DOOR, "vision")),
