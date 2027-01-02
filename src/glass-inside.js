@@ -17,6 +17,7 @@
 // if there is glass in it, one for the marks; only as far as the panes
 // reach. Over about so many triangles (DRAWN) all reaches shrink until it is less.
 import * as THREE from 'three';
+import { pictured } from './front-pictures.js';
 /** Air without haze. Not null: without fog every material would need a second program. */
 export const CLEAR = new THREE.Fog(0x000000, 1e6, 2e6);
 /** Four planes that cut nothing away. The insides are always drawn with four, an open door's or these: their number is part of the program. */
@@ -183,12 +184,12 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
       const c = camera.position, Q = DRAWN[quality()], on = !!Q;
       const many = Q ? Math.min(Q.more, Math.max(Q.many, Q.all - drawn + numbers.tris)) : 0;
       pull = numbers.tris > many ? Math.max(FEWER, pull - dt * 0.5) : numbers.tris < many * 0.7 ? Math.min(1, pull + dt * 0.1) : pull;
-      for (const h of houses.values()) {
+      for (const [ref, h] of houses) {
         h.melt = 0;
         if (!h.inside?.ready || !h.inside.fronts) continue;
-        h.panes ??= panesOf(h.inside.data, (x, z) => h.inside.toWorld(x, z));
+        if (!h.panes) { h.panes = panesOf(h.inside.data, (x, z) => h.inside.toWorld(x, z)); for (const p of h.panes) p.never = p.up && !pictured(ref, p.o.a, p.x, p.y, p.z); }
         for (const p of h.panes) {
-          const d = on && !h.leaves ? toPane(p, c.x, c.z, c.y) : Infinity, r = Math.max(NEAR * 0.4, p.reach * Q?.reach * (p.door ? Math.min(1, pull * DOOR) : p.up ? pull * pull : Math.sqrt(pull))), to = d < r || d < r * SLACK && p.melt > 0 ? 1 : 0;
+          const d = on && !h.leaves && !p.never ? toPane(p, c.x, c.z, c.y) : Infinity, r = Math.max(NEAR * 0.4, p.reach * Q?.reach * (p.door ? Math.min(1, pull * DOOR) : p.up ? pull * pull : Math.sqrt(pull))), to = d < r || d < r * SLACK && p.melt > 0 ? 1 : 0;
           p.melt = now || !on ? to : p.melt < to ? Math.min(1, p.melt + dt / MELT) : Math.max(0, p.melt - dt / MELT);
           h.melt = Math.max(h.melt, p.melt);
         }

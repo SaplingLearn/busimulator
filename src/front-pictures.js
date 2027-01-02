@@ -115,9 +115,20 @@ export const pictureUniforms = {
 };
 for (const k of ['frontDay', 'frontEve', 'frontAlw']) pictureUniforms[k].value.clone = function clone() { return this; }; // shared by all materials
 const BASE = import.meta.env?.BASE_URL ?? '/', STRIPS = 8;
+const lists = new Map();
+/**
+ * Is there a picture of what is behind this pane of house ref? room: its number; x, y, z: the pane's middle. True as long as the list is not there.
+ * Where there is none, upstairs, a window shows a room that is made up, lit or dark as it happens: it keeps that from close by too, or it would light up because somebody walks past.
+ */
+export function pictured(ref, room, x, y, z) {
+  const list = lists.get(ref);
+  if (!list) return lists.size === 0;
+  return list.some((p) => { const s = (x - p.x) * p.tx + (z - p.z) * p.tz; return p.room === room && y > p.y - 0.3 && y < p.y + p.h + 0.3 && s > Math.max(p.c0, p.x0) && s < Math.min(p.c1, p.x0 + p.w) && Math.abs((x - p.x) * p.tz - (z - p.z) * p.tx) < 2.2; });
+}
 /** The list of pictures into the table: write(texel, [r, g, b, a]). most: for how many there is room. */
 export function readPictures(file, most, write) {
   let n = 0;
+  for (const [ref, , list] of file.houses) lists.set(ref, list.map(unpack));
   for (const [, , list] of file.houses) for (const r of list) { if (n < most) texels(unpack(r), file.side).forEach((t, i) => write(n * TEXELS + i, t)); n++; }
   return n;
 }
