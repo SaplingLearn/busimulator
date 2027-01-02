@@ -1,6 +1,6 @@
 # As built: 718 to 726 Commonwealth Avenue, the College of Arts and Sciences, the Castle
 
-26 December 2026. Where older notes differ (`cas_hayden.md` on CAS, `lawtower_castle.md` on the Castle, `bay_state.md` on
+26 December 2026; the College of Arts and Sciences anew on 1 January 2027 (the section at the end, which wins over the one below). Where older notes differ (`cas_hayden.md` on CAS, `lawtower_castle.md` on the Castle, `bay_state.md` on
 the glass room, `landmark-corrections.md` on the CAS tower, `warren.md` on 722), this note wins. World metres, z south.
 STATED: text, drawing or public data. SEEN: in a photograph, only looked at. ESTIMATE: ours.
 
@@ -78,3 +78,83 @@ Widths are the map's. Heights are scaled from the photographs against them: a me
   front bays and whether they repeat all along; the main door of 725; the river side (left as it was).
 - Castle: what changed between the drawings of 2016 and the finished house; Leventhal's uncovered wall; the roof
   behind the ridge and the party wall.
+
+## College of Arts and Sciences, second pass (1 January 2027)
+
+Before the inside was built. `tools/closeup/cas_plaza.py` now draws every outside wall, the back too; `cas_hayden.py` keeps the pieces that
+it shares with Hayden. `u` is metres along a wall from its west end, heights are over the pavement.
+
+### Sources
+
+| What | Where |
+|---|---|
+| Front, west part, 7 October 2025 and 12 November 2026; the small doorway at the corner; the basement | City of Boston sign photographs (open data, dataset 82e683a0-b2bb-4caf-b34c-7a6cbeadba0e): 6_65, 6_66, 6_67, image_1794503261375, image_1794503275650 |
+| The joint of the two wings, the small east doorway, the stone walls of the stoop at 725 from the side | the same: 5_60, image_1794502751936 |
+| Doorway 705, its stone walls and number; the slim window with its label | the same, October 2023: 230927_1a_1a56070f..., 230927_30_309dbac6... |
+| The whole front and the roof from the east | Wikimedia Commons, "BU East Station.jpg" |
+| The back | Wikimedia Commons, "BU Beach.jpg" |
+| Bays under hoods, pairs of slim windows, the pavilion, the new windows | https://www.bu.edu/cpo/project/comm-ave-window-replacement (two pictures; the one after the work is taken to be printed mirrored, an inference: only so does it agree with the others) |
+| Ways in without steps | https://www.bu.edu/tsai/visit/accessibility/ and the accessibility layer of the university's map |
+| Roof height | city roof data (PDDL): 22.5 m over its own ground, for the range in one piece; the ground is lower at the back. 21.6 kept |
+| 705's place | OpenStreetMap node 8748261851, at world x 193.2; footways end at x 117, 144.1 and 174.5 |
+
+Pictures were only looked at; nothing of them is in the game.
+
+### Heights
+
+Two photographs of the front were solved together against surveyed lamp posts and the map's wall (camera 13.2 m from it). Good to about 5 %.
+
+| Part | Height |
+|---|---|
+| Basement windows | 0.5 to 1.5 |
+| Top of the base course | 2.04 |
+| Windows of the first floor | 2.97 to 5.35 |
+| String course, sill of the tall bays | 6.7 |
+| One storey | 3.86 |
+| The tall bay | **three** storeys, not four: panes from 6.7, 10.6 and 14.4; springing 16.2, top 17.45 |
+| Wide windows over the bays | from 18.25 |
+| Parapet | 23.1 +- 0.7 measured, 21.6 kept (city data) |
+| So the floors lie at | basement about -1.8, then **2.05, 5.9, 9.8, 13.6, 17.5**, roof 20.6: ESTIMATE from the sills, and it agrees with the room numbers B, 1xx to 5xx |
+
+Before, everything of the ground storey stood 1.5 to 2 m too low. `FLOORS` in `cas_plaza.py` hands these floors to `facades.json`
+(`ys`: 0, 2.05, 5.9, 9.76, 13.62, 17.48, 20.6). The first line is the pavement, not a floor.
+
+### Doorways (`tools/interiors/facades.json`)
+
+World metres, z south; the middle of the leaves, all of them facing the avenue (outward normal x -0.158, z 0.987). Width: clear. Floor: over the pavement.
+
+| Doorway | x, z | Floor | Width | Leads to | Word |
+|---|---|---|---|---|---|
+| West corner, small and pointed | 117.06, -27.55 | 0.35 | 1.44 (pair) | stair at the plaza end, where the lifts are said to be | place and form SEEN, leaves ESTIMATE |
+| **725**, main | 144.27, -23.19 | 1.25 | 1.82 (pair) | entrance hall of the long wing, first floor 2.05 | place: footway; stone walls of the steps SEEN; the rest ESTIMATE after 705 |
+| Joint of the wings, small and pointed | 174.71, -17.64 | 0.35 | 0.91 | stair between the wings | place and form SEEN, leaf ESTIMATE |
+| **705**, main | 191.94, -14.89 | 1.25 | 1.82 (pair) | entrance hall of the east pavilion, first floor 2.05 | form SEEN from the side, place +- 1 m, threshold ESTIMATE |
+
+- Every way in on the avenue has steps (STATED). The way in without steps is at Hayden's back (STATED, `HAYDEN_REAR_DOOR`), none is known on this
+  building's own back: NOT RESOLVED, no door is drawn there.
+- The two small ones light their stairs with slim windows whose heads lie half way between the floors (SEEN), so a stair stands behind each.
+- From the threshold of the main ones (1.25, ESTIMATE: seven risers) it is another 0.8 m up to the first floor, inside. The real ones have been
+  seen only from the side and in part: height of the stone walls about 1.2 to 1.9 (built 1.45 and 1.95, so that nobody climbs on to them from the steps), springing of the arch and number at about 4 m.
+
+### What was wrong and is mended
+
+- Heights of the whole front, three storeys in the bays instead of four, first-floor windows with corbelled corners (SEEN), air grilles under some.
+- East wing: six plain bays and a bare wall where there are three bays under joined wavy hoods with finials, a pair of slim windows over each, and a
+  pavilion with a raised parapet, two pinnacles, one taller bay and slim windows either side (SEEN). Its carved arms and ornaments are left as
+  plain flutes and lozenges. Places along the wall are good to a metre.
+- 705 stood at the small doorway at x 174.7. It is the large one of the pavilion.
+- 725 and 705 had two risers; they have a flight between stone walls.
+- The string course steps over the stair's window like a label (SEEN in the east; in the west and on the plaza ESTIMATE).
+- The back was an old guess (arcade, four rows of small windows): it has the bays of the front (SEEN at its west end; the count is an ESTIMATE),
+  piers with sloped heads between the first-floor windows (SEEN).
+- Steel and panels are a stronger blue-green than Hayden's (SEEN 2025): `cas_steel`, `cas_teal`.
+- The frieze of the long wing carries the university's name in reality: left blank on purpose.
+
+### NOT RESOLVED
+
+- The doorway of 725 itself and its exact bay; the real thresholds; what the leaves look like (705: dark, with a grille pattern).
+- The back: its doors, the joints between its parts, the east half. The real ground there is lower and the basement has full windows; the game's is level.
+- The east side of the pavilion: SEEN from the station it is a free wall of several windows, going back from the avenue. On the map Hayden starts
+  a metre behind, as high as this building, so the game has nothing to show there.
+- The observatory on the roof (STATED) and its domes: no picture of their place found. The set-back storey over the east third stays an ESTIMATE.
+- The shrubs along the foot of the front (SEEN 2025: evergreens and flowering ones, about a metre high) are not there; parts of its lawn are paving in the game.

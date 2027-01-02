@@ -1,10 +1,12 @@
-"""The College of Arts and Sciences (705 to 725 Commonwealth Avenue) towards the avenue and Marsh Plaza: the tall
-pointed bays of the front, the blank end wall with its one tall window, and the tower.
+"""The College of Arts and Sciences (705 to 725 Commonwealth Avenue): the tall bays of the avenue and of the
+back, the doorways, the blank end wall on Marsh Plaza with its one tall window, and the tower.
 
-From photographs of 1956 and 2009 (the end wall, the tower) and of 2025 and 2026 (the front), only looked at:
-refs/survey/realism/cas-castle-722.md. The widths come from the map's outline; heights are scaled from the
-photographs against them and good to a metre or so. The front is built with the pieces of the Hayden Memorial
-next to it (cas_hayden.py), which is of the same family. The back of the building is cas_hayden.py.
+From photographs of 1956 and 2009 (the end wall, the tower) and of 2023 to 2026 (the front and the back), only
+looked at: refs/survey/realism/cas-castle-722.md. The widths come from the map's outline; the heights of the front
+were worked out from two photographs against surveyed lamp posts and are good to about 5 %. The building is put
+together from the pieces of the Hayden Memorial next to it (cas_hayden.py), which is of the same family.
+
+Its floors, over the pavement (from those heights): the basement about -1.8, then 2.05, 5.9, 9.8, 13.6 and 17.5, roof 20.6.
 """
 import math
 import types
@@ -15,94 +17,231 @@ from . import cas_hayden as H
 G = None
 LIME, TRIM, STEEL = H.LIME, H.TRIM, H.STEEL
 
-# Walls by the edge of the outline: 20 the north block, 0 a step, 1 the tower's shaft, 2 its return, 3 the south
-# block; 4 the long wing on the avenue, 5 a step, 6 the east wing, 7 its end.
-OWN = (20, 0, 1, 2, 3, 4, 5, 6, 7)
-BASE = 1.25                                             # the base course's top
-ARCHES = 14.3, 1.9, 3.15, 2.2, 4                        # of a bay (cas_hayden.py, TALL): springing, rise, storey, glass, storeys
-HALF, HEAD = 1.05, 16.9                                 # half a bay's clear width; where the wall over the arches begins
-TOPS = 17.4, 19.9                                       # the wide windows over the arches
-# The avenue: first bay and how many, one every PITCH; the small pointed doorway under a column of small windows; the
-# bay with the main doorway. Mapped footways end on all three doorways; the pitch is an ESTIMATE from two photographs.
+# Walls by the edge of the outline: 9 to 18 the back, from Hayden to the cloister; 19 over the cloister, 20 the north
+# block, 0 a step, 1 the tower's shaft, 2 its return, 3 the south block; 4 the long wing on the avenue, 5 a step, 6 the
+# east wing, 7 its end.
+OWN = (*range(9, 21), 0, 1, 2, 3, 4, 5, 6, 7)
+FLOORS = 0.0, 2.05, 5.9, 9.76, 13.62, 17.48, 20.6       # for the inside (tools/interiors/facades.json); the first is the pavement, not a floor
+BASE = 2.04                                             # the base course's top
+SILL, GROUND = 6.7, (2.97, 5.35)                        # the string course under the tall bays; the windows of the first floor
+ARCHES = 16.2, 1.25, 3.86, 2.65, 3, SILL, GROUND, .95   # of a bay (cas_hayden.py, TALL): springing, rise, storey, glass, storeys
+HALF, HEAD = 1.05, 17.7                                 # half a bay's clear width; where the wall over the arches begins
+TOPS = 18.25, 20.15                                     # the windows over the arches
+GRILLE = .5, 1.5                                        # the basement's low windows
 PITCH = 3.3
-FRONTS = {4: (7.25, 16, 2.85, 7), 6: (5.6, 6, 1.45, None)}
-SMALL = 17.7, 13.9, 10.2                                # heads of those small windows
-GRILLE = .28, 1.0                                       # the basement's low windows
+# The avenue. Wall 4: sixteen equal bays (ESTIMATE from two photographs). Wall 6, as SEEN from the east: three bays under joined
+# hoods with a pair of slim windows over each, then a pavilion with a raised parapet and one taller bay. The small pointed
+# doorways (SEEN) stand under a column of slim windows, which light a stair: their heads are half way between floors.
+LONG, EAST = [7.4 + PITCH * k for k in range(16)], [5.0 + PITCH * k for k in range(3)]
+SMALL = {4: (2.95, .8, .38, (19.1, 15.1, 11.1, 7.1)), 6: (1.45, .77, .3, (15.1, 11.1, 7.1))}       # axis, half the doorway, half a window, heads
+SLIM = 2.0                                              # height of those windows
+MAIN = 7                                                # the long wing's bay over the doorway of 725
+PAVILION = 13.7, 18.9, 3.15                             # where it begins, its axis, the slim windows left and right of that
+TALLER = 18.8, 1.08, 3.86, 2.65, 4, SILL, GROUND, .95   # its bay
+RAISED = 23.9
+# The main doorways (705 SEEN from the side: seven or so steps between solid stone walls, tall dark doors, the number four
+# metres up; 725: its stone walls SEEN at the end of the footway, the doorway itself an ESTIMATE after 705)
+STOOP, RISERS, TREAD, LEAVES = 1.25, 7, .32, 2.6
+# The back: (first bay, how many) by wall. SEEN at its west end: the same bays as in front; the count is an ESTIMATE.
+BACK = {9: (3.3, 2), 11: (2.7, 4), 13: (2.0, 14), 15: (1.85, 2), 17: (2.73, 1)}
 # The end wall
-PLAZA_ARCH = 19.6, 1.1, 3.3, 2.3, 5                     # the tall window of the north block
-COLUMN = .95, .6, 2.2, (19.3, 15.6, 11.9, 8.2, 4.5)     # the south block's one column: from the return, half width, height, heads
+PLAZA_ARCH = 19.6, 1.1, 3.86, 2.65, 4, SILL, GROUND, .95        # the tall window of the north block
+COLUMN = .95, .6, SMALL[4][3]                           # the south block's one column: from the return, half width, heads
 NORTH_TOP, SHOULDER = 22.8, 24.7
 
 
 def close(mesh, b, ctx):
     """Every wall of OWN, in all three tiers (called by cas_hayden.py while it finishes the building)."""
     m, d = mesh.close, ctx.cas_walls
+    d["v"].floors_at = FLOORS
     edges = {e["i"]: e for e in d["edges"]}
     walls = [H._wall(edges[i]) for i in OWN]
-    rng, gaps = K.rng(b, "cas_plaza"), {}
+    rng, gaps, over, high = K.rng(b, "cas_plaza"), {}, {}, {}        # gaps: in the base; over: windows that the string course steps over; high: none of the frieze's band
     for k, (i, w) in enumerate(zip(OWN, walls)):
-        if i in FRONTS:
+        if i in SMALL:
             gaps[k] = _front(mesh, ctx, d, rng, w, i)
+            u, _, half, heads = SMALL[i]
+            over[k] = [(u, half, heads[-1])]
+        elif i in BACK:
+            gaps[k] = _back(mesh, ctx, d, rng, w, i)
         elif i == 20:
             _north_block(mesh, ctx, d, rng, w)
         else:
             w.rect(mesh, LIME, 0, w.L, -.2, d["y_roof"])
         if i == 3:
             _column(mesh, ctx, d, rng, w)
-    H._base(mesh, m, H._runs(walls, gaps), h=BASE, d=.1)
-    H._course(mesh, walls)
+            over[k] = [(COLUMN[0], COLUMN[1], COLUMN[2][-1])]
+        if i == 6:
+            high[k] = [(PAVILION[0], w.L)]
+    doors = {k: [(u - h, u + h) for u, h in ((SMALL[i][0], SMALL[i][1]), (LONG[MAIN] if i == 4 else PAVILION[1], 1.05))] for k, i in enumerate(OWN) if i in SMALL}
+    H._base(mesh, m, H._runs(walls, gaps), h=BASE, d=.1, lip=H._runs(walls, doors))
+    _string(mesh, walls, over)
     # a flat band under the parapet, and the coping's moulding
     y = d["y_top"] - 1.3
-    K.sweep(mesh.detail, walls, [(0, y), (.05, y + .04), (.05, y + .16), (0, y + .2)], TRIM, ends=False)
+    c = walls[OWN.index(20)].L / 2                      # the plaza's window reaches up into it
+    for line in H._runs(walls, {**high, OWN.index(20): [(c - 1.45, c + 1.45)]}):
+        K.sweep(mesh.detail, line, [(0, y), (.05, y + .04), (.05, y + .16), (0, y + .2)], TRIM, ends=False)
     y = d["y_top"] - .3
-    K.sweep(m, walls, [(0, y - .2), (.03, y - .2), (.03, y - .15), (.07, y - .08), (.13, y - .03), (.13, y)], LIME, ends=False)
+    for line in H._runs(walls, high):
+        K.sweep(m, line, [(0, y - .2), (.03, y - .2), (.03, y - .15), (.07, y - .08), (.13, y - .03), (.13, y)], LIME, ends=False)
     _tower_close(mesh, ctx)
+
+
+def _string(mesh, walls, over):
+    """The string course under the tall bays, its top sloped back to their sills. Over a stair's window that stands in
+    its way it steps up, as a label (SEEN at the east end). over: {number of the wall: [(axis, half width, head)]}."""
+    y, gaps = SILL, {k: [(u - h - .16, u + h + .16) for u, h, _ in v] for k, v in over.items()}
+    for line in H._runs(walls, gaps):
+        K.sweep(mesh, line, [(0, y - .28), (.12, y - .24), (.12, y - .12), (0, y)], TRIM, tops=True)
+        K.sweep(mesh.close, line, [(0, y - .42), (.03, y - .42), (.03, y - .37), (.06, y - .31), (.11, y - .27), (.11, y - .24)], LIME, ends=False)
+    for k, v in over.items():
+        for u, h, top in v:
+            a, t = h + .1, top + .12
+            K.trim(mesh.detail, walls[k], [(u + a, y - .28), (u + a, t), (u - a, t), (u - a, y - .28)], [(0, 0), (0, .1), (.12, .07), (.16, 0)], TRIM)
+
+
+def _bays(mesh, ctx, d, rng, w, a, z, mids, form, head, top, doors=(), front=True):
+    """Tall bays in the stretch a..z of a wall, and the plain stone over them up to the roof (top)."""
+    H._tall_block(mesh, ctx, dict(d, y_arch=head - .1), rng, w.out(-H.PIER), a, z, HALF, mids, doors, front, form, False)
+    w.rect(mesh, LIME, a, z, head, top)
+
+
+def _grilles(mesh, w, mids, front=True):
+    """The basement's wide low windows in the base course, barred. Returns the gaps they leave in it."""
+    m, low = mesh.close, [K.Rect(c - .95, c + .95, *GRILLE) for c in mids]
+    for r in low:
+        w.box(mesh, TRIM, r.u0 - .01, r.u1 + .01, -.2, r.y0, 0, .1, "ft")
+        w.box(mesh, TRIM, r.u0 - .01, r.u1 + .01, r.y1, BASE, 0, .1, "ftb")
+        back, _ = K.recess(mesh, w, r, .3, LIME, "glass_dark", floor=TRIM)
+        if front:
+            K.frame(mesh.detail, back, STEEL, r, r.grow(-.06), .06)
+        for k in range(1, 8 if front else 5):
+            x = r.u0 + r.w * k / (8 if front else 5)
+            back.box(m, STEEL, x - .02, x + .02, r.y0, r.y1, 0, .05, "flr" if front else "f")
+        back.box(m, STEEL, r.u0, r.u1, (r.y0 + r.y1) / 2 - .02, (r.y0 + r.y1) / 2 + .02, 0, .055, "ft")
+    return low, [(r.u0, r.u1) for r in low]
 
 
 def _front(mesh, ctx, d, rng, w, i):
     """One wing on the avenue. Returns the gaps its doorways leave in the base course."""
-    m, v = mesh.close, d["v"]
-    first, n, small, main = FRONTS[i]
-    mids = [first + PITCH * k for k in range(n)]
-    doors = () if main is None else (mids[main],)
-    H._tall_block(mesh, ctx, dict(d, y_arch=HEAD - .1), rng, w.out(-H.PIER), 0, w.L, HALF, mids, doors, True, ARCHES, False)
-    w.rect(mesh, LIME, 0, w.L, HEAD, d["y_roof"])
-    tops = [K.Rect(c - 1.0, c + 1.0, *TOPS) for c in mids]
-    low = [K.Rect(c - 1.0, c + 1.0, *GRILLE) for c in mids if c not in doors]
-    slim = [K.Rect(small - .45, small + .45, y - 1.9, y) for y in SMALL]
-    K.cut(mesh, ctx, w, tops + low + slim)
-    for r in tops:
-        H._low_window(mesh, ctx, v, rng, w, r, .28, 5)
-    for k, r in enumerate(slim):
-        _slim(mesh, ctx, v, rng, w, r, 4 - k)
-    gaps = [(small - .8, small + .8)] + [(r.u0, r.u1) for r in low]
-    for r in low:                                       # wide low windows in the base, barred
-        w.box(mesh, TRIM, r.u0 - .01, r.u1 + .01, -.2, r.y0, 0, .1, "ft")
-        w.box(mesh, TRIM, r.u0 - .01, r.u1 + .01, r.y1, BASE, 0, .1, "ftb")
-        back, _ = K.recess(mesh, w, r, .3, LIME, "glass_dark", floor=TRIM)
-        K.frame(mesh.detail, back, STEEL, r, r.grow(-.06), .06)
-        for k in range(1, 8):
-            x = r.u0 + r.w * k / 8
-            back.box(m, STEEL, x - .02, x + .02, r.y0, r.y1, 0, .05, "flr")
-        back.box(m, STEEL, r.u0, r.u1, (r.y0 + r.y1) / 2 - .02, (r.y0 + r.y1) / 2 + .02, 0, .055, "ft")
-    H._doorway(mesh, ctx, w, small, .8, 1.05, .45, plan="1" if i == 6 else "2", leaf=.91 if i == 6 else .72, side=.15 if i == 6 else 0, base=BASE)
-    a, z = max(.12, small - 1.35), small + 1.35
-    H._landing(mesh, w, a, z, (a + .1, z - .1))
-    H._lamp(m, ctx, w, small + 1.15)
-    if i == 6:
-        K.numerals(m, w, small + 1.55, 1.95, "705", h=.18, mat="kit_bronze", o=.012, effort=2)
-    K.bell_push(m, w, small + 1.15, 1.45, "kit_black", "reader")
-    for c in doors:
-        H._doorway(mesh, ctx, w, c, 1.05, 1.5, .45, base=BASE)
-        H._landing(mesh, w, c - 1.7, c + 1.7, (c - 1.6, c + 1.6))
-        for u in (c - 1.5, c + 1.5):
-            H._lamp(m, ctx, w, u)
-        K.numerals(m, w, c + 1.5, 1.95, "725", h=.18, mat="kit_bronze", o=.012, effort=2)
-        K.intercom(m, w, c + 1.5, 1.45)
-        gaps.append((c - 1.05, c + 1.05))
+    m, v, roof = mesh.close, d["v"], d["y_roof"]
+    mids, small = (LONG, EAST)[i == 6], SMALL[i]
+    p0, axis, side = PAVILION
+    main = LONG[MAIN] if i == 4 else axis
+    end = w.L if i == 4 else p0
+    _bays(mesh, ctx, d, rng, w, 0, end, mids, ARCHES, HEAD, roof, (main,))
     if i == 4:
+        tops, slim = [K.Rect(c - .95, c + .95, *TOPS) for c in mids], []
+    else:
+        _bays(mesh, ctx, d, rng, w, p0, w.L, [axis], TALLER, 20.0, roof, (axis,))
+        tops = []
+        slim = [(K.Rect(c + s * .62 - .36, c + s * .62 + .36, *TOPS), 5) for c in mids for s in (-1, 1)]
+        slim += [(K.Rect(axis + s * side - .36, axis + s * side + .36, *ys), k) for s in (-1, 1)
+                 for k, ys in enumerate([GROUND] + [(SILL + 3.86 * n + .05, SILL + 3.86 * n + 2.55) for n in range(3)] + [(18.35, 19.85)])]
+    slim += [(K.Rect(small[0] - small[2], small[0] + small[2], y - SLIM, y), 4 - k) for k, y in enumerate(small[3])]
+    low = [K.Rect(c - .95, c + .95, *GRILLE) for c in mids if c != main]
+    K.cut(mesh, ctx, w, tops + low + [r for r, _ in slim])
+    for r in tops:
+        H._low_window(mesh, ctx, v, rng, w, r, .28, 5, (G.B_BLUEGLASS, *H.CLEAR))
+    for r, k in slim:
+        _slim(mesh, ctx, v, rng, w, r, k)
+    low, gaps = _grilles(mesh, w, [c for c in mids if c != main])
+    for k, r in enumerate(low):                         # the first floor's windows: corbels in their upper corners; grilles for air under some (SEEN)
+        for s, x in ((1, r.u0), (-1, r.u1)):
+            a, z = sorted((x, x + s * .13))
+            w.bracket(m, LIME, [(-.28, GROUND[1] - .24), (-.1, GROUND[1] - .24), (0, GROUND[1] - .13), (0, GROUND[1])], a, z)
+        if k % 3 == 1:
+            K.louvre(m, w, K.Rect(r.u0 + .55, r.u0 + 1.35, BASE + .3, BASE + .62), mat="kit_steel", pitch=.07, depth=.03, effort=1)
+    # the small doorway to a stair
+    u, half = small[:2]
+    H._doorway(mesh, ctx, w, u, half, 1.02, .45, plan="1" if i == 6 else "2", leaf=.91 if i == 6 else .72, side=.15 if i == 6 else 0, base=BASE)
+    a, z = max(.12, u - 1.35), u + 1.35
+    H._landing(mesh, w, a, z, (a + .1, z - .1))
+    H._lamp(m, ctx, w, u + 1.15)
+    K.bell_push(m, w, u + 1.15, 1.45, "kit_black", "reader")
+    gaps.append((u - half, u + half))
+    _stoop(mesh, ctx, w, main, "705" if i == 6 else "725")
+    gaps.append((main - 1.05, main + 1.05))
+    if i == 6:
+        _hoods(mesh, w, mids)
+        _pavilion(mesh, w, axis)
+        K.downspout(m, w, p0 - .3, 20.1, foot=BASE, mat="kit_lead", hopper=True, over=[(SILL - .42, SILL, .13)], effort=1)
+    else:
         K.sprinkler_connection(m, w.out(.1), mids[9] + PITCH / 2, .62)
         K.hose_bib(m, w.out(.1), mids[12] + PITCH / 2, .6)
+    return gaps
+
+
+def _stoop(mesh, ctx, w, c, number):
+    """A main doorway up its flight of steps between two solid walls that step down with it."""
+    m, r = mesh.close, 1.5
+    H._doorway(mesh, ctx, w, c, 1.05, 1.5, .45, base=BASE, foot=STOOP, tall=LEAVES)
+    K.nosings(m, w, c - r, c + r, K.steps(mesh, w, c - r, c + r, STOOP, RISERS, tread=TREAD, landing=1.3, effort=0))
+    t = K.Wall(w.a, w.b, tops=True)
+    out = 1.3 + TREAD * (RISERS - 1)
+    for s in (-1, 1):
+        a, z = sorted((c + s * r, c + s * (r + .5)))
+        for o0, o1, y in ((0, 1.75, STOOP + .7), (1.75, out + .12, STOOP + .2)):         # (too high to step on to from the treads)
+            t.box(mesh, LIME, a, z, -.2, y - .12, o0, o1, "flr")
+            t.box(mesh, TRIM, a - .04, z + .04, y - .12, y, o0, o1 + .04, "flrtb")
+        H._lamp(m, ctx, w, c + s * 1.75, 3.1)
+    K.numerals(m, w, c + 1.75, 3.9, number, h=.2, mat="kit_bronze", o=.012, effort=2)           # SEEN at this height
+    K.intercom(m, w, c + 1.3, STOOP + 1.2)
+
+
+def _hoods(mesh, w, mids):
+    """One label over the three bays, rising and falling like a wave, and a small finial on each pier."""
+    lo, hi, n = 16.6, 17.75, 10
+    path = [(c + PITCH / 2 * (1 - 2 * k / n), lo + (hi - lo) * (.5 - .5 * math.cos(2 * math.pi * k / n))) for c in reversed(mids) for k in range(n)]
+    path.append((mids[0] - PITCH / 2, lo))
+    K.trim(mesh.detail, w, path, [(0, 0), (0, .2), (.1, .26), (.2, .1), (.2, 0)], K.laid(LIME))
+    for k in range(len(mids) + 1):
+        _finial(mesh.detail, w, mids[0] + PITCH * (k - .5), lo + .15, 1.5)
+
+
+def _finial(m, w, u, y, tall):
+    """A slender shaft on the wall with a knop and a pointed end."""
+    t = K.Wall(w.a, w.b, tops=True)
+    w.box(m, TRIM, u - .06, u + .06, y, y + tall * .7, 0, .13, "flr")
+    for f in (.3, .6):
+        w.box(m, TRIM, u - .12, u + .12, y + tall * f, y + tall * f + .12, 0, .2, "flrtb")
+    q, tip = [(u - .06, y + tall * .7, 0), (u - .06, y + tall * .7, .13), (u + .06, y + tall * .7, .13), (u + .06, y + tall * .7, 0)], (u, y + tall, .03)
+    for a, e in zip(q, q[1:]):
+        t.face(m, TRIM, [a, e, tip])
+
+
+def _pavilion(mesh, w, axis):
+    """What tells the pavilion from the wing: shallow piers beside its bay, the label over it, a fluted field and two blank
+    lozenges in the raised parapet. Real carving is left plain."""
+    far = mesh.detail
+    spr, rise, p = *TALLER[:2], w.out(.17)
+    K.trim(far, w, K.arch_points("pointed", axis - 1.3, axis + 1.3, spr, H._outside(HALF, rise, .25), 8), [(0, 0), (0, .16), (.1, .2), (.18, .05), (.18, 0)], K.laid(LIME), ends=False)
+    for s in (-1, 1):
+        w.box(far, LIME, axis + s * 1.5 - .11, axis + s * 1.5 + .11, SILL, 21.0, 0, .12, "flrb")
+        u, y = axis + s * PAVILION[2], 22.2
+        p.shape(far, TRIM, [(u, y - .34), (u + .34, y), (u, y + .34), (u - .34, y)], .03)
+    for k in range(-2, 3):
+        p.box(far, TRIM, axis + k * .42 - .05, axis + k * .42 + .05, 21.3, RAISED - .45, 0, .07, "flrb")
+
+
+def _back(mesh, ctx, d, rng, w, i):
+    """One wall of the back: the bays of the front, plainer. Between the windows of the first floor stand piers with
+    sloped heads (SEEN). The real ground is lower here and the basement has full windows; the game's ground is level."""
+    first, n = BACK[i]
+    m, mids = mesh.close, [first + PITCH * k for k in range(n)]
+    _bays(mesh, ctx, d, rng, w, 0, w.L, mids, ARCHES, HEAD, d["y_roof"], front=False)
+    K.cut(mesh, ctx, w, [K.Rect(c - .95, c + .95, *GRILLE) for c in mids])
+    for c in mids:
+        H._low_window(mesh, ctx, d["v"], rng, w, K.Rect(c - .95, c + .95, *TOPS), 0, 5, (G.B_BLUEGLASS, *H.CLEAR))
+    _, gaps = _grilles(mesh, w, mids, False)
+    for k in range(1, n):
+        u = mids[k] - PITCH / 2
+        w.bracket(mesh, LIME, [(.28, -.2), (.28, 5.4), (0, 5.95)], u - .36, u + .36)
+    if i == 13:                                         # the rear has the rain pipes, beside the piers
+        for k in (3, 7, 11):
+            K.downspout(m, w, mids[k] + PITCH / 2 + .48, 20.1, foot=BASE, mat="kit_lead", hopper=True, over=[(SILL - .42, SILL, .13)], effort=1)
+        K.hose_bib(m, w.out(.1), mids[5] + 1.12, .9)
+        K.electric_meter(m, w.out(.1), mids[9] + 1.12, 1.5)
     return gaps
 
 
@@ -123,8 +262,8 @@ def _slim(mesh, ctx, v, rng, w, r, floor):
 
 def _column(mesh, ctx, d, rng, w):
     """The south block: blank but for one column of windows close to the tower."""
-    off, h, tall, heads = COLUMN
-    rs = [K.Rect(off - h, off + h, y - tall, y) for y in heads]
+    off, h, heads = COLUMN
+    rs = [K.Rect(off - h, off + h, y - SLIM, y) for y in heads]
     K.cut(mesh, ctx, w, rs)
     for k, r in enumerate(rs):
         _slim(mesh, ctx, d["v"], rng, w, r, 4 - k)
@@ -139,13 +278,13 @@ def _north_block(mesh, ctx, d, rng, w):
     t = K.Wall(w.a, w.b, tops=True)
     for u in (c - 1.8, c + 1.8):
         w.box(mesh, LIME, u - .25, u + .25, -.2, top, 0, .3, "flr")
-        for y in (H.SILL, top - .12):
+        for y in (4.75, top - .12):
             w.box(mesh.detail, TRIM, u - .3, u + .3, y, y + .14, 0, .36, "flrtb")
         tip, q = (u, top + 1.35, .1), [(u - .27, top, -.04), (u - .27, top, .33), (u + .27, top, .33), (u + .27, top, -.04)]
         for a, e in zip(q, q[1:]):
             t.face(mesh, TRIM, [a, e, tip])
         for s in (-1, 1):                               # its sunk faces
-            w.box(mesh.close, LIME, u + s * .2 - .04, u + s * .2 + .04, 1.4, H.SILL - .1, .3, .34, "flrtb")
+            w.box(mesh.close, LIME, u + s * .2 - .04, u + s * .2 + .04, BASE + .2, 4.65, .3, .34, "flrtb")
 
 
 # ---- the tower ------------------------------------------------------------------------------------
@@ -168,6 +307,12 @@ def main(mesh, b, ctx, spec, axis, y_top):
     for t in (.25, .75):
         p = e[20].at(e[20].L * t, -.16)
         _pinnacle(mesh, p, e[20].eu, .17, NORTH_TOP, 1.15)
+    # the pavilion over 705: its parapet stands higher, with two pinnacles over the bay (SEEN; the depth an ESTIMATE)
+    w, (u0, mid, _) = e[6], PAVILION
+    _raised(mesh, w, u0, w.L + .15, 4.6, y_top - .4, RAISED, .17)
+    K.Wall(w.a, w.b, tops=True).bracket(mesh, LIME, [(0, y_top - .65), (.17, y_top - .4)], u0, w.L + .15, caps=False)
+    for s in (-1, 1):
+        _pinnacle(mesh, w.at(mid + s * 1.5, .0), w.eu, .24, RAISED, 1.3)
     c = ctx.frame.to_local(*spec["ll"])
     L = math.hypot(*axis)
     eu = (axis[0] / L, axis[1] / L)
@@ -229,10 +374,10 @@ def main(mesh, b, ctx, spec, axis, y_top):
     return TIP + .5
 
 
-def _raised(mesh, w, u0, u1, deep, y0, y1):
-    """A raised piece of the parapet with its coping."""
-    w.box(mesh, LIME, u0, u1, y0, y1 - .25, -deep, .005, "flrk")
-    w.box(mesh, TRIM, u0 - .08, u1 + .08, y1 - .25, y1, -deep - .06, .09, "flrtbk")
+def _raised(mesh, w, u0, u1, deep, y0, y1, o=.005):
+    """A raised piece of the parapet with its coping, its front o before the wall."""
+    w.box(mesh, LIME, u0, u1, y0, y1 - .25, -deep, o, "flrk")
+    w.box(mesh, TRIM, u0 - .08, u1 + .08, y1 - .25, y1, -deep - .06, o + .085, "flrtbk")
 
 
 def _pinnacle(mesh, p, eu, half, y, tall):
