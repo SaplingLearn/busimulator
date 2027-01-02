@@ -16,7 +16,7 @@
 //   quad of a window takes over (src/citylights-windows.js), so a window that is dark stays dark and none is lit twice.
 // COST: one picture of a room or two in their simple form (PANES in src/interiors-building.js): one draw call a house, one more
 // if there is glass in it, one for the marks; only as far as the panes
-// reach. Over about MANY triangles all reaches shrink until it is less. Nothing on the low and medium presets.
+// reach. Over about so many triangles (DRAWN) all reaches shrink until it is less.
 import * as THREE from 'three';
 /** Air without haze. Not null: without fog every material would need a second program. */
 export const CLEAR = new THREE.Fog(0x000000, 1e6, 2e6);
@@ -27,12 +27,13 @@ const NONE = [];
 // ---- Tunables ----------------------------------------------------------------------------------
 export const NEAR = 11, MORE = 7, LAST = 28, SLACK = 1.18; // m from the eye to a pane where it begins to show the built room: MORE times the side of a square as
                                         // large as its row of glass, from NEAR to LAST; SLACK times that: there it lets go of it
-const MANY = 45000, FEWER = 0.35;       // triangles behind panes in one picture; the least that the reaches shrink to
+const FEWER = 0.35;                      // the least that the reaches shrink to when there is too much to draw
 const DOOR = 1.8;                        // the panes round a front door and over it: their reach shrinks so much later
 const MELT = 0.6;                       // s
-const MOST = 3;                         // houses in one picture
 const LOW = 2.6, SMALL = 0.9;           // m above the house's own ground: what begins higher is no ground floor, and has to be so large (m2)
-const SCALE = { high: 0.8, ultra: 1 };  // of the picture's size, each way; a preset that is not here keeps the worked out rooms
+// Every preset shows the built rooms, the weaker ones from nearer by; beyond that there is their picture (src/front-pictures.js).
+// scale: of the picture's size, each way; reach: of reachOf(); many: triangles behind panes in one picture; most: houses in it
+const DRAWN = { low: { scale: 0.7, reach: 0.5, many: 16000, most: 1 }, medium: { scale: 0.75, reach: 0.7, many: 26000, most: 2 }, high: { scale: 0.8, reach: 1, many: 45000, most: 3 }, ultra: { scale: 1, reach: 1.15, many: 45000, most: 3 } };
 const DAY = 0.86, LAMPS = 0.8;          // the light of the built rooms as it is taken over: what a pane lets through, so that the room looks the same as through the open door beside it (how bright it looks from the street: fromStreet() in interiors.js)
 const WIDER = 0.07, END = 0.4;          // m: a mark reaches over its opening, so that no edge of it lies on glass; and at the end of a front
 const BETWEEN = 3.6;                    // m: openings of one front no farther apart are one sheet of glass, as far as anybody can tell
@@ -166,7 +167,9 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
   function off() { insideUniforms.glassInsideInfo.value.x = 0; numbers.calls = numbers.tris = numbers.houses = 0; shown.length = 0; }
 
   return {
-    numbers, off, shown,
+    numbers, off, shown, built: true, // false: none is drawn, so that one sees what stands for them farther off (tools/compare_fronts.mjs)
+    /** How brightly the rooms behind panes are shown, for a picture in which none is drawn. */
+    shares(night) { sharesOf(night, shops.value, share); insideUniforms.glassInsideInfo.value.z = share.wall; insideUniforms.glassInsideInfo.value.w = share.lit; },
     /** compile(): with the marks in the scene. */
     warm(compile) { marks.visible = true; compile(); marks.visible = false; },
     /**
@@ -174,14 +177,14 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
      * any of its panes, is 0. now: at once, for a camera that has just been put there.
      */
     melt(houses, camera, dt, now) {
-      const c = camera.position, on = !!SCALE[quality()];
-      pull = numbers.tris > MANY ? Math.max(FEWER, pull - dt * 0.5) : numbers.tris < MANY * 0.7 ? Math.min(1, pull + dt * 0.1) : pull;
+      const c = camera.position, Q = DRAWN[quality()], on = !!Q;
+      pull = numbers.tris > Q?.many ? Math.max(FEWER, pull - dt * 0.5) : numbers.tris < Q?.many * 0.7 ? Math.min(1, pull + dt * 0.1) : pull;
       for (const h of houses.values()) {
         h.melt = 0;
         if (!h.inside?.ready || !h.inside.fronts) continue;
         h.panes ??= panesOf(h.inside.data, (x, z) => h.inside.toWorld(x, z));
         for (const p of h.panes) {
-          const d = on && !h.leaves ? toPane(p, c.x, c.z, c.y) : Infinity, r = Math.max(NEAR * 0.6, p.reach * (p.door ? Math.min(1, pull * DOOR) : pull)), to = d < r || d < r * SLACK && p.melt > 0 ? 1 : 0;
+          const d = on && !h.leaves ? toPane(p, c.x, c.z, c.y) : Infinity, r = Math.max(NEAR * 0.4, p.reach * Q?.reach * (p.door ? Math.min(1, pull * DOOR) : pull)), to = d < r || d < r * SLACK && p.melt > 0 ? 1 : 0;
           p.melt = now || !on ? to : p.melt < to ? Math.min(1, p.melt + dt / MELT) : Math.max(0, p.melt - dt / MELT);
           h.melt = Math.max(h.melt, p.melt);
         }
@@ -192,12 +195,13 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
      * lights(): sets the lamps of the insides; body: the player who stands in one of the rooms, or null; horizon: colour of the sky low down.
      */
     draw(camera, houses, { wide, high, lights, night, horizon, body, samples, look }) {
-      const scale = SCALE[quality()];
+      const { scale, most } = DRAWN[quality()] ?? {};
       off();
+      this.shares(night);
       if (!scale) { into?.dispose(); into = null; insideUniforms.glassInside.value = nothing; return; }
       const c = camera.position;
       chosen.length = 0;
-      for (const h of houses.values()) {
+      if (this.built) for (const h of houses.values()) {
         if (!(h.melt > 0)) continue;
         h.near = Infinity;
         for (const p of h.panes) if (p.melt > 0) h.near = Math.min(h.near, toPane(p, c.x, c.z, c.y));
@@ -216,7 +220,7 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
       for (const h of chosen) {
         const I = h.inside;
         I.group.visible = false;
-        if (seen >= MOST) continue;
+        if (seen >= most) continue;
         ways.length = 0;
         for (const p of h.panes) if (p.melt > 0 && toPane(p, c.x, c.z) < Infinity) ways.push(p.wide, WHOLE);
         if (!ways.length) continue;
@@ -272,8 +276,7 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
       renderer.setRenderTarget(target);
 
       insideUniforms.glassInside.value = into.texture;
-      sharesOf(night, shops.value, share);
-      insideUniforms.glassInsideInfo.value.set(w / wide, 1 / w, share.wall, share.lit);
+      insideUniforms.glassInsideInfo.value.x = w / wide; insideUniforms.glassInsideInfo.value.y = 1 / w;
       numbers.calls = info.calls - calls; numbers.tris = info.triangles - tris; numbers.houses = seen;
       numbers.ms += (performance.now() - t0 - numbers.ms) * 0.05;
     },

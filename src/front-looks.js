@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { inRing } from './interiors-data.js';
 import { KIT_NAMES } from './room-kits.js';
+import { LIST_URL } from './front-pictures.js';
 
 export const CELL = 2, STEP = 1.2;       // m
 export const MOST_LOOKS = 255;
@@ -103,30 +104,45 @@ export function blanksOf(b, windows, panes) {
 /** Where a look belongs, collected: put(kit, wall, floor, ways) for the panes of a room; done() -> what the file holds. */
 export function collectLooks() {
   const looks = [], of = new Map(), cells = new Map(), many = new Map(); // many: how many looks a kind has already
+  const hex = (c) => c.map((v) => (srgb(v) >> 5 << 5 | 16).toString(16).padStart(2, '0')).join('');
+  function numberOf(kit, wall, floor) {
+    const key = `${kit} ${hex(wall)} ${hex(floor)}`; // (8 steps a colour: rooms that are alike share a look)
+    let n = of.get(key);
+    if (!n && looks.length < MOST_LOOKS && (many.get(kit) ?? 0) < MOST_KIND) { many.set(kit, (many.get(kit) ?? 0) + 1); looks.push([kit, hex(wall), hex(floor)]); of.set(key, (n = looks.length)); }
+    if (!n) { // no number left: the one of its kind that is nearest
+      const far = (a, h) => a.reduce((d, v, i) => d + Math.abs(srgb(v) - parseInt(h.slice(i * 2, i * 2 + 2), 16)), 0); let best = Infinity;
+      looks.forEach(([k, w, f], i) => { const d = far(wall, w) + far(floor, f); if (k === kit && d < best) { best = d; n = i + 1; } });
+    }
+    return n ?? 0;
+  }
+  /** rank: a picture's own panes take a cell from a look, and a pane that lies in it for certain from one that only might. */
+  function mark(n, panes, rank) {
+    for (const p of panes) {
+      const l = p.r * 2, m = Math.max(1, Math.ceil(l / (CELL / 2)));
+      for (let i = 0; i <= m; i++) for (const deep of [STEP - CELL / 2, STEP, STEP + CELL / 2]) {
+        const x = p.x0 + ((p.x1 - p.x0) * i) / m - p.nx * deep, z = p.z0 + ((p.z1 - p.z0) * i) / m - p.nz * deep, sure = deep === STEP && i > 0 && i < m && !p.blank;
+        for (const by of [0, -0.6, 0.6]) { // one near the line between two storeys goes into both
+          const c = `${Math.floor(x / CELL)},${Math.floor(z / CELL)},${layerOf(p.y + by)}`, had = cells.get(c), s = rank + (sure && !by ? 2 : 0);
+          if (!had || s > had[1]) cells.set(c, [n, s]);
+        }
+      }
+    }
+  }
   return {
     put(kit, wall, floor, all) {
       const panes = kit === 'entry' || kit === 'parlour' ? all.filter((p) => p.y < STOREYS[0]) : all; // (homes upstairs keep their curtains)
       if (!panes.length) return true;
-      const hex = (c) => c.map((v) => (srgb(v) >> 5 << 5 | 16).toString(16).padStart(2, '0')).join(''), key = `${kit} ${hex(wall)} ${hex(floor)}`; // (8 steps a colour: rooms that are alike share a look)
-      let n = of.get(key);
-      if (!n && looks.length < MOST_LOOKS && (many.get(kit) ?? 0) < MOST_KIND) { many.set(kit, (many.get(kit) ?? 0) + 1); looks.push([kit, hex(wall), hex(floor)]); of.set(key, (n = looks.length)); }
-      if (!n) { // no number left: the one of its kind that is nearest
-        const far = (a, h) => a.reduce((d, v, i) => d + Math.abs(srgb(v) - parseInt(h.slice(i * 2, i * 2 + 2), 16)), 0); let best = Infinity;
-        looks.forEach(([k, w, f], i) => { const d = far(wall, w) + far(floor, f); if (k === kit && d < best) { best = d; n = i + 1; } });
-        if (!n) return false;
-      }
-      for (const p of panes) {
-        const l = p.r * 2, m = Math.max(1, Math.ceil(l / (CELL / 2)));
-        for (let i = 0; i <= m; i++) for (const deep of [STEP - CELL / 2, STEP, STEP + CELL / 2]) {
-          const x = p.x0 + ((p.x1 - p.x0) * i) / m - p.nx * deep, z = p.z0 + ((p.z1 - p.z0) * i) / m - p.nz * deep, sure = deep === STEP && i > 0 && i < m && !p.blank;
-          for (const by of [0, -0.6, 0.6]) { // one near the line between two storeys goes into both
-            const c = `${Math.floor(x / CELL)},${Math.floor(z / CELL)},${layerOf(p.y + by)}`, had = cells.get(c), s = sure && !by;
-            if (!had || (s && !had[1])) cells.set(c, [n, s]);
-          }
-        }
-      }
+      const n = numberOf(kit, wall, floor);
+      if (!n) return false;
+      mark(n, panes, 1);
       return true;
     },
+    /** The panes of picture n (0 the first; src/front-pictures.js): they have that, and no look. */
+    picture(n, panes) { mark(MOST_LOOKS + 1 + n, panes, 4); },
+    /** What the shader finds for a pane whose middle is there: a number, or 0. */
+    found: (x, y, z, nx, nz) => cells.get(`${Math.floor((x - nx * STEP) / CELL)},${Math.floor((z - nz * STEP) / CELL)},${layerOf(y)}`)?.[0] ?? 0,
+    /** Which look stands for a room while its picture is not there. 0: none. */
+    lookOf(kit, wall, floor) { return numberOf(kit, wall, floor); },
     done() {
       const all = [...cells].map(([c, [n]]) => [...c.split(',').map(Number), n]).sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]), rows = [];
       let last = null;
@@ -137,7 +153,11 @@ export function collectLooks() {
 }
 
 // ---- in the game -------------------------------------------------------------------------------------------------------
-const nothing = new THREE.DataTexture(new Uint8Array(4), 1, 1); nothing.needsUpdate = true;
+function grid(data, w, h) { // four storeys a cell, whole numbers
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAIntegerFormat, THREE.UnsignedShortType); t.internalFormat = 'RGBA16UI'; t.unpackAlignment = 2; t.needsUpdate = true;
+  return t;
+}
+const nothing = grid(new Uint16Array(4), 1, 1);
 export const frontUniforms = { glassFronts: { value: nothing }, glassFrontsAt: { value: new THREE.Vector2(1e6, 1e6) } }; // the grid; the cell its corner is
 frontUniforms.glassFrontsAt.value.clone = function clone() { return this; }; // shared by all materials
 const hexes = (h) => [0, 2, 4].map((i) => linear(parseInt(h.slice(i, i + 2), 16) / 255));
@@ -147,22 +167,25 @@ export function useFronts(file, write) {
   if (file?.cell !== CELL || !file.runs.length) return 0;
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const [x, z, n] of file.runs) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + n); z0 = Math.min(z0, z); z1 = Math.max(z1, z + 1); }
-  const w = x1 - x0, h = z1 - z0, D = new Uint8Array(w * h * 4);
+  const w = x1 - x0, h = z1 - z0, D = new Uint16Array(w * h * 4);
   for (const [x, z, n, k, l] of file.runs) for (let i = 0; i < n; i++) D[((z - z0) * w + x - x0 + i) * 4 + l] = k;
-  const t = new THREE.DataTexture(D, w, h); t.needsUpdate = true;
+  const t = grid(D, w, h);
   file.looks.forEach(([kit, wall, floor], i) => { write(i, 0, [Math.max(0, KIT_NAMES.indexOf(kit)), ...hexes(wall)]); write(i, 1, [...hexes(floor), 0]); });
   frontUniforms.glassFronts.value = t; frontUniforms.glassFrontsAt.value.set(x0, z0);
   return file.looks.length;
 }
-export async function loadFronts(write) {
-  const res = await fetch(`${import.meta.env?.BASE_URL ?? '/'}${FRONTS_URL}`).catch(() => null), type = res?.headers.get('content-type') ?? '';
-  return res?.ok && type.includes('json') ? useFronts(await res.json(), write) : 0; // without the file every front keeps the room it had
+/** write: see useFronts(); pictures(file): told of the list of pictures, before the grid names any. */
+export async function loadFronts(write, pictures = null) {
+  const get = async (url) => { const res = await fetch(`${import.meta.env?.BASE_URL ?? '/'}${url}`).catch(() => null), type = res?.headers.get('content-type') ?? ''; return res?.ok && type.includes('json') ? res.json() : null; };
+  const [file, list] = await Promise.all([get(FRONTS_URL), pictures ? get(LIST_URL) : null]); // without the first every front keeps the room it had, without the second it has one of its kind
+  if (list) pictures(list);
+  return file ? useFronts(file, write) : 0;
 }
 
 export const FRONTS_GLSL = /* glsl */ `
-uniform highp sampler2D glassFronts;
+uniform highp usampler2D glassFronts;
 uniform vec2 glassFrontsAt;
-/** The number of the look the room behind a pane has to have, 0: any. at: a point on the glass, V: from the eye to it (length 1), T: along the wall, over: from there to the pane's middle (along the wall, up). */
+/** The number of the look the room behind a pane has to have, 0: any, over ${MOST_LOOKS}: the picture of its real room (src/front-pictures.js). at: a point on the glass, V: from the eye to it (length 1), T: along the wall, over: from there to the pane's middle (along the wall, up). */
 int frontLook(vec3 at, vec3 V, vec2 T, vec2 over) {
   float y = at.y + over.y;
   int storey = int(y > ${STOREYS[0].toFixed(1)}) + int(y > ${STOREYS[1].toFixed(1)}) + int(y > ${STOREYS[2].toFixed(1)});
@@ -170,6 +193,6 @@ int frontLook(vec3 at, vec3 V, vec2 T, vec2 over) {
   into /= max(length(into), 1e-4);
   ivec2 c = ivec2(floor((at.xz + T * over.x + into * ${STEP.toFixed(2)}) / ${CELL.toFixed(1)}) - glassFrontsAt), size = textureSize(glassFronts, 0);
   if (c.x < 0 || c.y < 0 || c.x >= size.x || c.y >= size.y) return 0;
-  return int(texelFetch(glassFronts, c, 0)[storey] * 255.0 + 0.5);
+  return int(texelFetch(glassFronts, c, 0)[storey]);
 }
 `;

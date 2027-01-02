@@ -36,6 +36,7 @@ import { least, memory } from './memory.js';
 import { roomGlsl } from './room-shader.js';
 import { INSIDE_GLSL, insideUniforms } from './glass-inside.js';
 import { FRONTS_GLSL, MOST_LOOKS, frontUniforms, loadFronts } from './front-looks.js';
+import { TEXELS, loadPictures, pictureUniforms, picturesGlsl, readPictures } from './front-pictures.js';
 import { LIFE_GLSL, NOTICE_GLSL, lifeOf } from './glass-life.js';
 
 // ---- which band has which glass ----------------------------------------------------------------
@@ -69,7 +70,8 @@ const MAX_PANES = 4, ENTRY = 3.6; // m: a hall's band with one bay up to so wide
 const STRIP = 2.1, STRIP_HEAD = 3.5;   // m: a pane painted for a whole storey but squeezed lower than STRIP is the light over a door; its head is so high above the floor
 const TABLE_W = Math.max(4 + MAX_PANES, KIT_W); // the furnished rooms' rows are longer (src/room-kits.js)
 const LOOK_ROW = ATLAS_BANDS + KIT_ROWS;        // from here on: the looks of rooms that are really there (src/front-looks.js)
-const TABLE_H = LOOK_ROW + MOST_LOOKS;         // (glass without paint has no row: src/glass-sheets.js)
+const PICTURE_ROW = LOOK_ROW + MOST_LOOKS, MOST_PICTURES = 4500; // and then the pictures of real rooms (src/front-pictures.js), TEXELS each
+const TABLE_H = PICTURE_ROW + Math.ceil((MOST_PICTURES * TEXELS) / TABLE_W); // (glass without paint has no row: src/glass-sheets.js)
 // The furnished room of each kind of shop told apart, 1 to 11: a convenience store, a sandwich counter, a sushi counter, a coffee bar, cash machines
 // (tools/closeup/warren.py), a cookie counter, chairs before mirrors, a grill and pizza counter, a cafe, a florist, a dining room (comm_shops.py).
 // (Until January 2027 each had its own lines in the shader, glassUnit() and glassTrade(). With them a driver for graphics inside a processor took 12 s for the walls' shader, and 4 without.)
@@ -102,7 +104,7 @@ export const glassUniforms = {
   // the sky's own (src/sky.js), once bindGlassSky() has been called
   skyZenith: colour(0x6fa8dc), skyHorizon: colour(0xdcebf5), skyGlow: colour(0xff8a3c), skySun: colour(0xfff3dc),
   skySunDir: { value: new THREE.Vector3(0.4, 0.8, 0.4) }, skyTwilight: { value: 0 }, skySunVis: { value: 1 }, ...cloudUniforms,
-  ...insideUniforms, ...frontUniforms,
+  ...insideUniforms, ...frontUniforms, ...pictureUniforms,
 };
 /** Share the sky dome's uniforms, before the first frame. @param U  uniforms of src/sky.js createSky() */
 export function bindGlassSky(U) {
@@ -116,7 +118,9 @@ export function bindGlassSky(U) {
 /** Fetch the sheet of furniture; decoded off the main thread. Never rejects: without it the rooms have two plain boxes.
  *  With it comes what the rooms look like that are really there (src/front-looks.js). */
 export async function loadRooms(url = ROOM_SHEET.url) {
-  loadFronts((i, texel, v) => table.image.data.set(v, ((LOOK_ROW + i) * TABLE_W + texel) * 4)).then((n) => { if (n) table.needsUpdate = true; }).catch((err) => console.warn('[fronts]', err));
+  const put = (row, i) => (v) => table.image.data.set(v, (row * TABLE_W + i) * 4);
+  loadFronts((i, texel, v) => put(LOOK_ROW + i, texel)(v), (file) => readPictures(file, MOST_PICTURES, (i, v) => put(PICTURE_ROW, i)(v)))
+    .then((n) => { if (n) { table.needsUpdate = true; return loadPictures(); } return null; }).catch((err) => console.warn('[fronts]', err));
   try {
     const res = await fetch(url);
     if (!res.ok) return;
@@ -188,7 +192,7 @@ export const GLASS_GLSL = /* glsl */ `
 uniform highp sampler2D glassTable;
 
 /** One place: which storey of which wall, and where on it. */
-struct GlassAt { int band; float bay, storey, key, home; vec2 p; vec3 V; float px, eye, built; vec3 at; vec2 T; }; // built: how brightly a room that is really there is to be shown (src/glass-inside.js); at, T: the place on the glass and the way along the wall, in the world; life: with what src/glass-life.js adds
+struct GlassAt { int band; float bay, storey, key, home; vec2 p; vec3 V; float px, eye, built; vec3 at; vec2 T; vec4 real; int look; }; // real, look: what glassReal() says; built: how brightly a room that is really there is to be shown (src/glass-inside.js); at, T: the place on the glass and the way along the wall, in the world; life: with what src/glass-life.js adds
 /** The pane there, and what the eye meets first: the glass, or a side of the reveal. */
 struct GlassPane { vec4 rect; vec4 kind; vec2 at; float side, deep; vec2 face; float number; };
 
@@ -374,6 +378,28 @@ vec3 glassRoom(vec3 o, vec3 d, vec3 S, int kind, vec4 r, vec4 win, vec3 day, vec
 ${ROOMS_GLSL}
 ${INSIDE_GLSL}
 ${FRONTS_GLSL}
+${picturesGlsl(PICTURE_ROW, TABLE_W)}
+/**
+ * The room that is really there, where a house has an inside: a.real, its light and how much of it is seen. Near by it is the built one
+ * (src/glass-inside.js), farther off its picture (src/front-pictures.js), the same room in the same light. a.look: how a room worked out here has to look.
+ */
+void glassReal(inout GlassAt a, GlassPane w) {
+  vec3 V = normalize(a.at - cameraPosition);
+  vec2 mid = 0.5 * (w.rect.xy + w.rect.zw) - w.at;
+  a.real = glassBuilt(a.eye, -a.V.z);
+  a.look = frontLook(a.at, V, a.T, mid);
+  if (a.look > ${MOST_LOOKS}) {
+    int n = a.look - ${MOST_LOOKS + 1};
+    a.look = int(frontRow(n, 0).w + 0.5);
+    float more = (1.0 - a.real.a) * frontDay.w;
+    if (more > 0.004) {
+      vec4 c = frontPicture(n, a.at, V, a.T, mid, a.px, a.eye);
+      more *= c.a;
+      a.real = vec4((a.real.rgb * a.real.a + c.rgb * more) / max(a.real.a + more, 0.001), a.real.a + more);
+    }
+  }
+  a.real.rgb *= a.built;
+}
 ${NOTICE_GLSL}
 /**
  * What is behind a pane: the room, and the blind or the curtains that hang in front of it.
@@ -391,9 +417,8 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     vec3 tint = mix(vec3(0.6, 0.55, 0.42), 0.42 + 0.3 * cos(6.283 * (h + vec3(0.0, 0.3, 0.62))), 0.35 * seen) * (0.75 + 0.5 * mix(0.5, fract(h * 5.7), seen));
     return tint * mix(1.0 - 0.14, 1.0 - lead, seen) * (day * 0.035 + lamp * 1.5);
   }
-  vec4 built = glassBuilt(a.eye, -a.V.z);      // a room one can walk into, seen from a few metres: that one, and not one made up
-  built.rgb *= a.built;
-  int look = frontLook(a.at, normalize(a.at - cameraPosition), a.T, 0.5 * (w.rect.xy + w.rect.zw) - w.at); // and farther off one of its kind
+  vec4 built = a.real;                         // a room one can walk into: that one, and not one made up
+  int look = a.look;                           // and where there is no picture of it one of its kind
   // The furnished room (glassKit) is asked for in three cases and written once, at the end of them: a driver copies a function in wherever
   // it is called, and three copies of this one were a third of the time the walls' shader took to make
   int way = 0, kKit = 0, kLook = 0; // 1 a shop told apart, 2 a garage, 3 any other
@@ -668,7 +693,7 @@ const after = /* glsl */ `
     vec3 V = vec3(surfV.xy, min(surfV.z, -0.004));
     mat3 axes = mat3(surfT, surfB, surfN);
     vec3 behind, film = vec3(0.0);
-    float f0 = 0.09, side = 0.0;
+    float f0 = 0.09, side = 0.0, real = 0.0;            // real: how much of a room that is really there is seen
     vec3 hue = vec3(0.0);
     vec2 tilt = vec2(0.0), at = surfP;
     #ifdef USE_MAP
@@ -696,6 +721,9 @@ const after = /* glsl */ `
         // shops and lobbies keep their lights on by day; after dark the lit quads do it
         vec3 works = vec3(1.0, 0.86, 0.68) * 0.3 * (1.0 - smoothstep(0.08, 0.3, lookState.x));
         if (!(full && near >= 1.0) && w.kind.x > 0.5 && w.kind.x != ${CHURCH}.0 && w.kind.x != ${PARK}.0) behind = mix(behind, glassAfar(a, w, skyOn, sunOn, works), 1.0 - smoothstep(0.35, 0.6, px));
+        glassReal(a, w);
+        real = a.real.a;
+        if (real > 0.0 && !(full && near >= 1.0)) behind = mix(behind, a.real.rgb, real * (1.0 - smoothstep(0.35, 0.6, px)) * max(near, 1.0 - smoothstep(0.08, 0.3, lookState.x))); // (at night a far window is the lit quad's alone)
         side = w.side * near;
         at = surfP + (w.at - a.p);
         float hot = sunOn.r + sunOn.g > 0.004 ? glassSun(w.at, w.kind.y, w.rect, surfL) : 0.0;
@@ -757,6 +785,9 @@ const after = /* glsl */ `
           if (room == ${SHEET.lobby}) works = max(works, vec3(0.8, 0.74, 0.62) * glassShops);  // no lit quads there: src/citylights-windows.js
           vec3 body = behind * 0.3;                                       // what the glass itself sends back
           if (!(full && near >= 1.0)) behind = mix(vec3(0.03) * skyOn + works * (room == ${SHEET.shop} || room == ${SHEET.lobby} ? 0.25 : 0.0), glassAfar(a, w, skyOn, sunOn, works), 1.0 - smoothstep(0.35, 0.6, px));
+          glassReal(a, w);
+          real = a.real.a;
+          if (real > 0.0 && !(full && near >= 1.0)) behind = mix(behind, a.real.rgb, real * (1.0 - smoothstep(0.35, 0.6, px)) * max(near, 1.0 - smoothstep(0.08, 0.3, lookState.x)));
           if (GLASS_LEVEL > 1 && full) behind = mix(behind, glassBehind(a, w, surfL, skyOn, sunOn, vec3(0.0), works), near);
           behind = behind * glassHue(paint) + body;
           if (vSheet.x > 0.05) { // the bead of rubber that holds it
@@ -810,7 +841,7 @@ const after = /* glsl */ `
       float g1024 = g64 * g64; g1024 *= g1024; g1024 *= g1024; g1024 *= g1024;
       mirror += skySun * skySunVis * (0.35 * g64 + 14.0 * g1024 + (life ? lifeFlash(one, skySunDir.y, g64) : 0.0)) * min(1.0, sunOn.r * 8.0);
     }
-    if (glassInsideInfo.x > 0.0 && f0 > 0.07) fresnel *= 1.0 - (1.0 - 0.07 / f0) * (1.0 - g) * glassBuilt(dist, -V.z).a; // looked at straight, a pane before a built room is as clear as a shop's
+    if (f0 > 0.07) fresnel *= 1.0 - (1.0 - 0.07 / f0) * (1.0 - g) * real; // looked at straight, a pane before a real room is as clear as a shop's
     if (f0 < 0.0) { fresnel = 0.0; film = vec3(0.0); } // an opening without glass
     fresnel *= (1.0 - side) * dull;
     vec3 pane = mix(behind, mirror, fresnel) + film * (1.0 - side);
@@ -850,7 +881,7 @@ ${SHEET_VERTEX_PARS}#endif
 `;
 
 Object.assign(surfaceHooks, {
-  key: `glass-8`,
+  key: `glass-9`,
   vertexPars, vertex, pars, after,
   glass: '',
   prepare(material) { if (material.map) fillTable(material.map); },
