@@ -57,8 +57,16 @@ built and for bodies each by itself, so there is always a way back. What refuses
 
 - `collision.forPlayer.boxDepth` in `src/collision.js`: walls, trees, posts, railings, water, everything that stops the player on foot;
 - `ctx.obstacles`: vehicles, people, things of the happenings;
-- the ground under the wheels and before the bumper (`level`): a kerb is climbed slowly, a stair or a drop is not;
+- the ground under the wheels and before the bumper (`level`): a kerb is driven over (below), a stair, a ledge over 26 cm or a drop is not;
 - the border of the player's world: a glide to a stop.
+
+**Kerbs.** A kerb is a thump, not a wall (`bumped` in `src/driving.js`, numbers in `KERB`). Each wheel that goes over an edge pays for itself, once: squarely 2 to 5 % of the
+speed an axle, the more the faster, aslant next to nothing, down 40 % of that; a small wheel pays more than a large one; at a walk it is held back for a moment. The lift itself is
+paid by the slope between the axles. What is owed goes within a third of a second, never at a blow, and is the same at any number of pictures a second. Along an edge with
+two wheels up it costs nothing. The body tips over each axle, leans by what the ground under its wheels leans (`cant`, drawn as `mine.bank`), and from 9 m/s straight at the
+edge it leaves the ground for an instant (`mine.hop`, up to some 10 cm: only what is drawn and the eyes in it, never what collision asks). One thump an axle, by how hard it was, and
+none of it while a wheel scrapes along. The traffic has no such thing: its speed never asks the ground, its springs are in `src/traffic.js` (`ride`); a car that has been hit pays
+only the lift (`src/loose.js`). Test: `node tools/test_kerbs.mjs` (3 s, on a test ground of its own; `-v` every number).
 
 **Hits.** `src/impact.js` is the arithmetic (pure), `src/loose.js` says who is a body and for how long, `advance` and `struck` in `src/driving.js` are his own car.
 

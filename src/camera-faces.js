@@ -8,6 +8,8 @@
 //                                      the line begins, -1 from its far end
 // Nothing is allocated by either.
 
+import { atOnce, inSteps } from './baked.js';
+
 export const CAMERA_FACES_PATH = 'data/camera-faces.bin';
 export const REACH = 0.8;
 /** Smaller or thinner than this, metres: seen past, or it melts before the lens (src/lens-way.js). */
@@ -15,15 +17,18 @@ export const LEAST = { long: 0.6, wide: 0.25 };
 /** What only stops the camera and is not drawn. */
 export const bareFaces = (pos) => Object.assign(createFaces(pickFaces([{ pos, idx: null }])), { bare: true });
 const MAGIC = 0x31534643; // 'CFS1'
+const AT_ONCE = 4096; // faces between two pauses: about a millisecond
 const CELL = 4, MARGIN = REACH + 0.02, MOST = 256;
 
 /** Triangles (pos: x y z ..., idx: three a triangle, or null) -> flat records of nine numbers: a corner and the two sides from it. Two triangles in a row that make a rectangle become one (quad 1). */
-export function pickFaces(list, keep = () => true, out = { at: [], quad: [] }) {
+export const pickFaces = (...o) => atOnce(pickSteps(...o));
+/** The same, for inSteps() (src/baked.js). */
+export function* pickSteps(list, keep = () => true, out = { at: [], quad: [] }) {
   const t = new Float64Array(18);
   for (const { pos, idx, from = 0, count = Infinity } of list) {
     const n = Math.min(count, (idx ? idx.length : pos.length / 3) - from);
     const read = (i, o) => { for (let c = 0; c < 3; c++) { const a = (idx ? idx[i + c] : i + c) * 3; t[o + c * 3] = pos[a]; t[o + c * 3 + 1] = pos[a + 1]; t[o + c * 3 + 2] = pos[a + 2]; } };
-    for (let i = from; i < from + n; i += 3) {
+    const pick = (i, end) => { for (; i < end; i += 3) { // (a function of its own: a loop inside a generator runs slower); -> where it stopped
       read(i, 0); if (!big(t)) { continue; } if (!keep(t)) continue;
       let quad = -1;
       if (i + 3 < from + n) { read(i + 3, 9); quad = rectangle(t); if (quad >= 0) i += 3; }
@@ -32,7 +37,8 @@ export function pickFaces(list, keep = () => true, out = { at: [], quad: [] }) {
       for (let d = 0; d < 3; d++) out.at.push(t[b * 3 + d] - t[a * 3 + d]);
       for (let d = 0; d < 3; d++) out.at.push(t[c * 3 + d] - t[a * 3 + d]);
       out.quad.push(quad < 0 ? 0 : 1);
-    }
+    } return i; };
+    for (let i = from; i < from + n;) { i = pick(i, Math.min(from + n, i + 3 * AT_ONCE)); yield; }
   }
   return out;
 }
@@ -57,23 +63,27 @@ function rectangle(t) {
   return -1;
 }
 
-export function createFaces({ at, quad }) {
+export const createFaces = (o) => atOnce(faceSteps(o));
+/** The same, for inSteps() (src/baked.js). */
+export function* faceSteps({ at, quad }) {
   const n = quad.length, P = Float32Array.from(at), N = new Float32Array(n * 3), L = new Float32Array(n * 2), Q = Uint8Array.from(quad);
   let gx = Infinity, gz = Infinity, hx = -Infinity, hz = -Infinity;
   const box = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) {
+  yield;
+  const measure = (from, to) => { for (let i = from; i < to; i++) {
     const o = i * 9, ux = P[o + 3], uy = P[o + 4], uz = P[o + 5], vx = P[o + 6], vy = P[o + 7], vz = P[o + 8];
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz) || 1;
     N[i * 3] = nx / l; N[i * 3 + 1] = ny / l; N[i * 3 + 2] = nz / l; L[i * 2] = ux * ux + uy * uy + uz * uz; L[i * 2 + 1] = vx * vx + vy * vy + vz * vz;
     const both = Q[i] ? ux + vx : 0, bothZ = Q[i] ? uz + vz : 0;
     const x0 = box[i * 4] = P[o] + Math.min(0, ux, vx, both), x1 = box[i * 4 + 1] = P[o] + Math.max(0, ux, vx, both), z0 = box[i * 4 + 2] = P[o + 2] + Math.min(0, uz, vz, bothZ), z1 = box[i * 4 + 3] = P[o + 2] + Math.max(0, uz, vz, bothZ);
     gx = Math.min(gx, x0); hx = Math.max(hx, x1); gz = Math.min(gz, z0); hz = Math.max(hz, z1);
-  }
+  } };
+  for (let i = 0; i < n; i += AT_ONCE) { measure(i, Math.min(n, i + AT_ONCE)); yield; }
   gx -= MARGIN; gz -= MARGIN;
   const nx = n ? Math.ceil((hx + MARGIN - gx) / CELL) + 1 : 0, nz = n ? Math.ceil((hz + MARGIN - gz) / CELL) + 1 : 0, start = new Uint32Array(nx * nz + 1);
   /** Each face lies in every cell that it comes within REACH of: whoever asks looks into one cell only. A slanting one leaves out the corners of its box. */
-  const each = (fn) => {
-    for (let i = 0; i < n; i++) {
+  const each = (fn, from, to) => {
+    for (let i = from; i < to; i++) {
       const b = i * 4, o = i * 9, h = Math.hypot(N[i * 3], N[i * 3 + 2]), a = N[i * 3], c = N[i * 3 + 2], upright = h > 0.999, k0 = Math.floor((box[b] - MARGIN - gx) / CELL), k1 = Math.floor((box[b + 1] + MARGIN - gx) / CELL), m0 = Math.floor((box[b + 2] - MARGIN - gz) / CELL), m1 = Math.floor((box[b + 3] + MARGIN - gz) / CELL);
       for (let m = m0; m <= m1; m++) for (let k = k0; k <= k1; k++) {
         if (upright && Math.abs((gx + (k + 0.5) * CELL - P[o]) * a + (gz + (m + 0.5) * CELL - P[o + 2]) * c) > MARGIN + CELL / 2 * (Math.abs(a) + Math.abs(c))) continue;
@@ -81,8 +91,10 @@ export function createFaces({ at, quad }) {
       }
     }
   };
-  each((c) => start[c + 1]++); for (let i = 0; i < nx * nz; i++) start[i + 1] += start[i];
-  const list = new Uint32Array(n ? start[nx * nz] : 0); { const fill = start.slice(); each((c, i) => { list[fill[c]++] = i; }); }
+  const count = (c) => { start[c + 1]++; };
+  for (let i = 0; i < n; i += AT_ONCE) { each(count, i, Math.min(n, i + AT_ONCE)); yield; }
+  for (let i = 0; i < nx * nz; i++) start[i + 1] += start[i];
+  const list = new Uint32Array(n ? start[nx * nz] : 0); { const fill = start.slice(), put = (c, i) => { list[fill[c]++] = i; }; for (let i = 0; i < n; i += AT_ONCE) { each(put, i, Math.min(n, i + AT_ONCE)); yield; } }
   const cellOf = (x, z) => { const k = Math.floor((x - gx) / CELL), m = Math.floor((z - gz) / CELL); return k >= 0 && m >= 0 && k < nx && m < nz ? m * nx + k : -1; };
 
   function room(x, y, z, cap) {
@@ -154,6 +166,6 @@ export async function loadCameraFaces() {
   try {
     const res = await fetch((import.meta.env?.BASE_URL ?? '/') + CAMERA_FACES_PATH); if (!res.ok) throw new Error(`HTTP ${res.status}`);
     let b = new Uint8Array(await res.arrayBuffer()); if (b[0] === 0x1f && b[1] === 0x8b) b = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-    return createFaces(decodeFaces(b));
+    return await inSteps(faceSteps(decodeFaces(b)));
   } catch (err) { console.warn('[camera] the faces outside the outlines are not there (npm run collision):', err); return null; }
 }

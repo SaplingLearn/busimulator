@@ -385,13 +385,14 @@ export async function createMarkings(ctx) {
   signSheet(sheet);
   const group = new THREE.Group();
   group.name = 'markings';
-  const batches = [[frozen[0], -10.6], [frozen[1], -10.8], [frozen[2], -10.4]].map(([f, order]) => {
-    const batch = ChunkedBatch.thaw(f, groundMaterial(f.name, PALETTE.road, f !== frozen[0], true));
+  const batches = [];
+  for (const [f, order] of [[frozen[0], -10.6], [frozen[1], -10.8], [frozen[2], -10.4]]) {
+    const batch = await ChunkedBatch.thawing(f, groundMaterial(f.name, PALETTE.road, f !== frozen[0], true));
     batch.renderOrder = order;
     batch.receiveShadow = true;
     group.add(batch);
-    return batch;
-  });
+    batches.push(batch);
+  }
   ctx.scene.add(group);
   ctx.culling?.manage?.(group);
 

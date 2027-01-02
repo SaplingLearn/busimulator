@@ -26,7 +26,7 @@
       #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; image-rendering: auto; }
       #stats { position: fixed; top: 8px; left: 8px; padding: 8px 12px; color: #fff; background: var(--ui-sheet); border-radius: 12px; font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre; pointer-events: none; }
       /* what lies on the picture alone: soft plates */
-      #hint, #say, #errand, #notice, #menu-open, #updated { font: 500 var(--ui-em)/1.35 var(--ui-font); color: var(--ui-ink); }
+      #hint, #say, #errand, #notice, #corner button, #updated { font: 500 var(--ui-em)/1.35 var(--ui-font); color: var(--ui-ink); }
       #changing { position: fixed; inset: 0; z-index: 12; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .9em; color: var(--ui-ink); font: 700 calc(var(--ui-em) * 1.3)/1.3 var(--ui-font); background: rgba(var(--ui-dark), .72); }
       #changing[hidden] { display: none; } #changing p { margin: 0; } #changing > div { width: min(17em, 70vw); height: .36em; overflow: hidden; background: var(--ui-soft); border-radius: .2em; } #changing-fill { height: 100%; background: #fff; border-radius: inherit; transform: translateX(-100%); transition: transform .3s linear; will-change: transform; }
       [hidden]:is(#hint, #say, #found, #overview-note) { display: none; }
@@ -40,11 +40,13 @@
       #errand[hidden] { display: none; } #stats:not([hidden]) ~ #errand { top: auto; bottom: 12px; }
       #errand i { display: block; width: .8em; height: 1em; background: var(--ui-leaf); clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); }
       #errand b { flex: none; min-width: 2.6em; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; } #errand b:empty { display: none; }
-      :is(#menu-open, #sign) kbd { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 2em; padding: .28em .6em; font: inherit; font-size: .82em; font-weight: 700; line-height: 1.15; background: var(--ui-soft); border-radius: var(--ui-round-in); }
-      #menu-open { position: fixed; top: 12px; right: 12px; display: flex; align-items: center; gap: .6em; padding: .45em .6em .45em 1.1em; font-weight: 700; background: var(--ui-sheet); border: 0; border-radius: var(--ui-round); cursor: pointer; transition: background var(--ui-time) var(--ui-ease); }
-      #menu-open[hidden] { display: none; } #menu-open kbd { transition: background var(--ui-time), color var(--ui-time); } #menu-open.new kbd { color: var(--ui-play-ink); background: var(--ui-warm); }
-      #menu-open:hover { background: rgba(var(--ui-dark), .92); } #menu-open:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-      body:has(:is(#overview, #passport):not([hidden])) #menu-open { display: none; }
+      :is(#corner, #sign) kbd { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 2em; padding: .28em .6em; font: inherit; font-size: .82em; font-weight: 700; line-height: 1.15; background: var(--ui-soft); border-radius: var(--ui-round-in); }
+      #corner { position: fixed; top: 12px; right: 12px; display: flex; gap: .5em; } #corner:has(#menu-open[hidden]) { display: none; } /* the menu and the sound, while playing */
+      #corner button { display: flex; align-items: center; gap: .6em; padding: .45em .6em .45em 1.1em; font-weight: 700; background: var(--ui-sheet); border: 0; border-radius: var(--ui-round); cursor: pointer; transition: background var(--ui-time) var(--ui-ease); }
+      #corner #sound-open { padding-left: .85em; } #sound-open svg { width: 1.3em; height: 1.3em; } #sound-open[aria-checked="true"] .mute, #sound-open[aria-checked="false"] .waves { display: none; } #sound-open [data-state] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      #menu-open kbd { transition: background var(--ui-time), color var(--ui-time); } #menu-open.new kbd { color: var(--ui-play-ink); background: var(--ui-warm); }
+      #corner button:hover { background: rgba(var(--ui-dark), .92); } #corner button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+      body:has(:is(#overview, #passport):not([hidden])) #corner { display: none; }
 
       #credit { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; pointer-events: none; font-family: var(--ui-font); }
       #credit > span { display: inline-block; padding: 3px 9px; }
@@ -57,7 +59,7 @@
          reaches as far as they do in every window, and it is dark enough for the quiet ones over a white wall (tools/menu_keys.mjs measures it). Every page begins
          at the same place; Play, or how far the loading is, stands at the bottom right. What is too long scrolls. No blur: that is worked out anew for every picture. */
       #loading { --lines: 2; --credits: calc(var(--ui-em) * 1.1 + clamp(12px, var(--ui-em) * .68, 18px) * 1.4 * var(--lines)); position: fixed; inset: 0; z-index: 10; overflow: hidden; color: var(--ui-ink); font: 500 var(--ui-em)/1.3 var(--ui-font); -webkit-font-smoothing: antialiased; }
-      body:has(#loading:not([hidden])) :is(#hint, #say, #stats, #errand, #notice, #menu-open, #overview-button) { display: none; }
+      body:has(#loading:not([hidden])) :is(#hint, #say, #stats, #errand, #notice, #corner, #overview-button) { display: none; }
       #menu-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #bfd9ee; transition: opacity .9s, visibility .9s; }
       [data-at="load"] #menu-picture { animation: drift 40s ease-in-out infinite alternate; } @keyframes drift { to { transform: scale(1.12) translate(-3%, 1.5%); } } /* who waits looks slowly over the campus */
       @media (prefers-reduced-motion: reduce) { [data-at="load"] #menu-picture { animation: none; } }
@@ -180,7 +182,10 @@
     <div id="notice" role="status"><span></span></div>
     <div id="updated" role="status" hidden><p>The game was updated while you were playing, and a part of it can no longer be loaded here. Reload to get the new version. You stay where you are.</p><button type="button" data-do="reload">Reload</button> <button type="button" data-do="later">Later</button></div>
     <div id="lost" role="alert" hidden><b>The 3D graphics stopped</b><p>The graphics driver reset, so nothing can be drawn. Reload the game. If this comes back, quit the browser completely and open it again.</p><button type="button" onclick="location.reload()">Reload the game</button></div>
-    <button id="menu-open" type="button" aria-keyshortcuts="Tab" hidden><span>Menu</span><kbd>Tab</kbd></button>
+    <div id="corner">
+      <button id="sound-open" type="button" role="switch" aria-checked="true" aria-label="Sound" aria-keyshortcuts="X" title="Sound on or off" data-sound><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.500V5.500L7.5 9.500Z" fill="currentColor"/><path class="waves" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.300a8 8 0 0 1 0 11.4"/><path class="mute" d="m16 9.5 5 5m0-5-5 5"/></svg><span data-state>on</span><kbd>X</kbd></button>
+      <button id="menu-open" type="button" aria-keyshortcuts="Tab" hidden><span>Menu</span><kbd>Tab</kbd></button>
+    </div>
     <main id="loading" data-at="main">
       <img id="menu-picture" src="/menu/campus.webp" alt="" fetchpriority="high" />
       <div id="menu-film" aria-hidden="true"><video muted playsinline disablepictureinpicture></video><video muted playsinline disablepictureinpicture></video></div>
@@ -267,10 +272,12 @@
             <div class="pad"><dt>Right stick</dt><dd>Look; pushed in, your own eyes</dd></div>
             <div class="pad"><dt><kbd data-pad="a">A</kbd></dt><dd>Do what is offered</dd></div>
             <div class="pad"><dt><kbd data-pad="b">B</kbd></dt><dd>Into a parked car</dd></div>
+            <div class="pad"><dt><kbd data-pad="x">X</kbd></dt><dd>Jump</dd></div>
             <div class="pad"><dt><span data-pad="l1">LB</span> <span data-pad="r1">RB</span></dt><dd>Farther, closer</dd></div>
             <div class="pad"><dt>Cross</dt><dd>Gestures; floors in a lift</dd></div>
             <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk</dd></div>
             <div><dt><kbd>Shift</kbd></dt><dd>Run</dd></div>
+            <div><dt><kbd>Space</kbd></dt><dd>Jump; over a bench, a railing or a hedge</dd></div>
             <div><dt><svg class="mouse" viewBox="0 0 34 50" aria-label="Mouse"><rect x="1" y="1" width="32" height="48" rx="16" fill="#fff" /><rect x="14.5" y="9" width="5" height="12" rx="2.5" fill="#1b2634" /></svg></dt><dd>Look around; the wheel zooms</dd></div>
             <div><dt><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></dt><dd>Look around, without a mouse</dd></div>
             <div><dt><kbd>E</kbd></dt><dd>Doors, lifts, trolleys, seats, people</dd></div>

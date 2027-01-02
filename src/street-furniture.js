@@ -35,6 +35,7 @@ import { Pen, toneAt } from './furniture/shared.js';
 import { payParts, signLayout, signpostParts } from './street-signs.js';
 import { LAMP_LOOKS } from './lamp-looks.js';
 import { FURNITURE_TYPES, placeStreetFurniture, streetFurnitureAvoidList, streetFurnitureWalls, SF_SIGN } from './street-furniture-place.js';
+import { addWallsSlowly } from './collision.js';
 import { snowy } from './snow.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -312,7 +313,10 @@ totalEmissiveRadiance += max(0.0, vGlow) * uNight * vec3(${glowC.r.toFixed(4)}, 
   ctx.culling?.manage(group);
 
   // ---- collision: a closed ring of thin walls round each solid item -------------------------
-  const nWalls = ctx.collision?.addWalls ? ctx.collision.addWalls(streetFurnitureWalls(items), 'street-furniture') : 0;
+  await breathe();
+  const ring = ctx.collision?.addWalls ? streetFurnitureWalls(items) : []; await breathe();
+  const nWalls = ring.length ? await addWallsSlowly(ctx.collision, ring, 'street-furniture') : 0;
+  await breathe();
   const light = ctx.light = ctx.collision?.solids ? createLightThings(ctx, { items, material, solidOf: (it) => { const own = FURNITURE_TYPES[it.t]?.solid; return typeof own === 'function' ? own(it) : own; }, shapeOf: (it) => pick(it)[0] }) : null; // what gives way to a car
 
   const counts = {};

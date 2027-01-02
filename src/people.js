@@ -143,7 +143,7 @@ export async function createPeople(ctx) {
   let posts = null, standing = null, keep = null, movers = null; // what people walk round: posts of the street (src/street-solids.js), standing those of src/happenings/
   const allPosts = () => { const a = posts ?? new Float32Array(0), b = standing ?? new Float32Array(0), all = new Float32Array(a.length + b.length); all.set(a); all.set(b, a.length); return all; };
   /** Without the seats and places inside the discs of setKeep(); whoever waits for a train or a bus stays. */
-  const kept = (list) => { if (!keep) return list; const out = []; for (let o = 0; o < list.length; o += SPOT_FIELDS) { let free = true; if (list[o + 4] !== SPOT.platform && list[o + 4] !== SPOT.bus) for (let k = 0; k < keep.length && free; k += 3) free = Math.hypot(keep[k] - list[o], keep[k + 1] - list[o + 1]) > keep[k + 2]; if (free) for (let f = 0; f < SPOT_FIELDS; f++) out.push(list[o + f]); } return Float32Array.from(out); };
+  const kept = (list) => { if (!keep) return list; const out = []; for (let o = 0; o < list.length; o += SPOT_FIELDS) { let free = true; if (list[o + 4] !== SPOT.platform && list[o + 4] !== SPOT.bus) for (let k = 0; k < keep.length && free; k += 3) free = Math.abs(keep[k] - list[o]) > keep[k + 2] || Math.hypot(keep[k] - list[o], keep[k + 1] - list[o + 1]) > keep[k + 2]; if (free) for (let f = 0; f < SPOT_FIELDS; f++) out.push(list[o + f]); } return Float32Array.from(out); };
   let spots = null; // where they sit, stand and lie (src/seats.js)
   let started = false, lastT = 0, lastFx = 0, lastFz = 0, shadowCheck = 0, fills = 0;
   let nUsed = 0, nUsedB = 0; // slots looked at in the last frame: those since given up are hidden once, then left out

@@ -70,7 +70,7 @@ export function createTouch({ player, canvas, shut = () => false, doc = document
   const root = el('div'), ring = el('div', 'ring'), knob = el('div', 'knob'); // (who is new is told by src/first-steps.js)
   const side = el('div', 'side'), acts = el('div', 'acts'), more = el('div', 'more'), line = el('p', 'line');
   root.id = 'touch'; root.hidden = true; ring.append(knob); side.append(more, acts); root.append(ring, line, side);
-  doc.getElementById('menu-open')?.before(root); if (!root.parentNode) doc.body.append(root);
+  doc.getElementById('corner')?.before(root); if (!root.parentNode) doc.body.append(root);
 
   let on = false, walk = null, lookAt = 99, touched = -1e9; // walk: the thumb on the stick { id, x, y }
   const looks = new Map(), stick = { x: 0, y: 0, run: false }, down = new Set(); // the fingers that look; the buttons that are held
@@ -155,13 +155,13 @@ export function createTouch({ player, canvas, shut = () => false, doc = document
   function put(where, list) { for (const b of where.children) b.release(); where.replaceChildren(...list); }
 
   let shownHint = null, shownMode = -1, shownActs = '';
-  const ON_FOOT = 0, IN_CAR = 1, IN_AIR = 2, CAN_FLY = 3, CAR_FLIES = 4, CAR_AIR = 5; // (the last two: the car that flies, src/flying-car.js)
+  const ELSE = -2, ON_FOOT = 0, IN_CAR = 1, IN_AIR = 2, CAN_FLY = 3, CAR_FLIES = 4, CAR_AIR = 5; // (the last two: the car that flies, src/flying-car.js)
   function buttons() {
-    const mode = player.flying ? IN_AIR : player.car ? (player.car.aloft ? CAR_AIR : player.car.flies ? CAR_FLIES : IN_CAR) : player.canFly && player.rideState === 0 && !player.indoors && !/(^|· )F · /.test(player.hint) ? CAN_FLY : ON_FOOT;
+    const mode = player.flying ? IN_AIR : player.car ? (player.car.aloft ? CAR_AIR : player.car.flies ? CAR_FLIES : IN_CAR) : player.canFly && player.rideState === 0 && !player.indoors && !/(^|· )F · /.test(player.hint) ? CAN_FLY : player.rideState || /\bSpace\b/.test(player.hint) ? ELSE : ON_FOOT;
     if (mode !== shownMode) {
       shownMode = mode; shownHint = null; shownActs = '';
       put(more, mode === IN_AIR || mode === CAR_AIR ? [button('round', 'Space', 'Up', { icon: ICON.up, own: true }), button('round', 'ShiftLeft', 'Down', { icon: ICON.down, own: true }), ...(mode === IN_AIR ? [button('', 'KeyF', 'Land')] : [])]
-        : mode === CAN_FLY ? [button('', 'KeyF', 'Fly')] : mode === CAR_FLIES ? [button('', '', 'Fly', { does: () => player.car?.rise?.(true) })] : []);
+        : mode === CAN_FLY ? [button('', 'Space', 'Jump'), button('', 'KeyF', 'Fly')] : mode === ON_FOOT ? [button('', 'Space', 'Jump')] : mode === CAR_FLIES ? [button('', '', 'Fly', { does: () => player.car?.rise?.(true) })] : []);
     }
     const hint = player.hint;
     if (hint === shownHint) return;

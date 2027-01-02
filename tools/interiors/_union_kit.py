@@ -15,7 +15,7 @@ MATERIALS = {
     "un_beam": M((244, 243, 239), "plaster"), "un_teal": M((38, 112, 120), gloss=0.25), "un_taupe": M((186, 170, 150), "tile", 0.6, 0.03, 0.2), "un_brown": M((110, 98, 88), "tile", 0.6, 0.03, 0.2),
     "un_oak": M((214, 172, 116), "wood", gloss=0.2), "un_rustic": M((132, 92, 64), "wood", gloss=0.2), "un_walnut": M((92, 62, 44), "wood", gloss=0.25), "un_frame": M((44, 45, 48), "metal", gloss=0.35),
     "un_wire": M((190, 192, 192), gloss=0.5), "un_leg": M((150, 146, 124), "metal", gloss=0.35), "un_black": M((36, 36, 38), gloss=0.25),
-    "un_green": M((82, 124, 84), "plaster"), "un_slate": M((104, 116, 130), "plaster"), "un_crimson": M((172, 32, 40), gloss=0.15), "un_white": M((242, 242, 238), gloss=0.25), "un_counter": M((58, 56, 58), "stone", 0.9, 0.2, 0.6),
+    "un_green": M((104, 138, 104), "plaster"), "un_slate": M((104, 116, 130), "plaster"), "un_crimson": M((172, 32, 40), gloss=0.15), "un_go": M((26, 104, 72), glow=0.3, glow_on="always"), "un_shopred": M((176, 44, 48), gloss=0.2), "un_white": M((242, 242, 238), gloss=0.25), "un_counter": M((58, 56, 58), "stone", 0.9, 0.2, 0.6),
     "un_glow": M((255, 250, 238), glow=1.0, glow_on="always"), "un_glow_warm": M((255, 232, 190), glow=1.0, glow_on="always"), "un_screen": M((66, 132, 178), glow=0.7, glow_on="screen"),
     "un_screen_red": M((198, 60, 62), glow=0.7, glow_on="screen"), "un_screen_pale": M((226, 234, 238), glow=0.7, glow_on="screen"), "un_ink": M((36, 38, 42)), "un_letter": M((250, 248, 240), glow=0.5, glow_on="always"),
     "un_felt": M((34, 34, 38), "fabric"), "un_seat": M((112, 108, 104), "fabric"), "un_leaf": M((70, 118, 62)), "un_leaf_dark": M((50, 92, 52)),

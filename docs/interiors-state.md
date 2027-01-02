@@ -47,6 +47,9 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
   a wide pane with a door in it into the panes beside and over that door: call it before the plan where a front of that kind comes out as a wall.
 - The recreation center (`gym.py` and `_gym_*.py`, way/102385045, 2026-12-28): all five floors, 96 rooms, 175 kB. Round walls: `House.curved`, `join`, `rail`
   in `_gym_kit.py`. People who move (laps, lanes, machines): `src/inside-gym.js`. Known and estimated: `refs/survey/gym-inside.md`.
+- The college of arts and sciences (`cas.py`, `_cas_plan.py`, `_cas_low.py`, `_cas_halls.py`, `_cas_upper.py`, way/1007090939, 1 January 2027): basement and six floors.
+  No plan of the house is published: which rooms there are, their seats and boards are known, their places along the corridor are not. Doors nobody knows anything of stay shut
+  (`SHUT`), and so do the double doors at the east end of every corridor, towards way/1007090940 (`hayden.py`; the two are not joined yet). Sources, and what is invented: `refs/survey/cas-inside.md`.
 - The computing tower (`cds.py`, `_cds_rooms.py`, `_cds_top.py`, way/277434241): floors 1, 2 and, since 31 December 2026, 17, with glass to the river, the east and the avenue. The west is walls: the look that way was 532,000 triangles.
   `I.floor(16, ...)` after `I.floor(1, ...)` is allowed: the floors between are not there, the lifts have no stop on them, the stair is barred at 2.
 
@@ -59,7 +62,7 @@ automatic test; 27 of the 264 houses were looked at in pictures then, and 34 on 
   855 and the wing behind it (`fine_arts.py`). Known and estimated: `refs/survey/booth-inside.md`, `hayden-inside.md`, `fine-arts-inside.md`.
 
 ## Left: the other large buildings
-Which ones, in groups, and the order proposed: `docs/plan-interiors-large.md` (120 without an inside, 27 of them outside the player's border). Build an
+Which ones, in groups, and the order proposed: `docs/plan-interiors-large.md` (119 without an inside, 27 of them outside the player's border). Build an
 inside only after its outside is finished: doors, windows and storeys come from the outside by themselves. Then look whether the door can be reached.
 
 ## The way in (2026-12-26)

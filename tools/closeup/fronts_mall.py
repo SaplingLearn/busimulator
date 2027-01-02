@@ -182,6 +182,7 @@ def auditorium(mesh, b, ctx, vols):
     # out: two black slabs with a bar across
     mine = lambda mat, pts: mat in ("door", "morse_frame") and (lambda q: u - hw - .05 < q[0] and q[1] < u + hw + .05 and q[3] < spring + .1)(K.on(deep, pts))
     K.take(mesh, ctx, mine)
+    K.take(mesh, ctx, lambda mat, pts: mine("door" if mat in ("blk_panel", "glass_dark") else mat, pts), "close")   # and the panels and lights they wear close up
     frame = "mall_morse_bronze_frame"
     K.door(mesh.close, deep, u, 0, .86, 2.5, 2, "panel6", "mall_morse_door", frame, handle="pull", metal="kit_brass", kick=True, closed_by=False, transom=0, far=mesh.detail)
     for s in (-1, 1):

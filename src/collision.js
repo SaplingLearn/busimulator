@@ -38,7 +38,7 @@
 //   * The river (river.json) is a walk-only barrier when BLOCK_RIVER: it stops the player, not
 //     the camera.
 
-import { atOnce, inSteps } from './baked.js';
+import { atOnce, breathe, inSteps } from './baked.js';
 import { PROPS, bearingToRotationY } from './props-data.js';
 import { toWorld } from './frame.js';
 import { aboveLand } from './land.js';
@@ -610,6 +610,7 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
     if (addSolid(ring, 0, prop.solid.top, null, prop.id, 'prop')) stats.props++;
   }
 
+  yield;
   // ---- uniform grid ----------------------------------------------------------------------------
   // Sized over the building solids (+ margin) before the glb segments and the river are added;
   // anything beyond it is clamped into the edge cells.
@@ -716,9 +717,11 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
     const drawn = glb ? glbWallSegments(aboveLand(readGlbTriangles(glb)), covered, GLB_STEP_UP, true) : glbSegments;
     for (const g of glb && treads ? withoutRisers(drawn, treads, (x, z) => solidAt(x, z)) : drawn) {
       addSolid(Float64Array.of(g.ax, g.az, g.bx, g.bz), Math.max(0, g.base), g.top, null, null, 'glb', { open: true });
-      stats.glbSegments++;
+      if (!(++stats.glbSegments & 511)) yield;
     }
+    yield;
     indexNew();
+    yield;
   }
 
   if (BLOCK_RIVER && river?.polygons) {
@@ -858,6 +861,19 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
     if (x < bounds.minX + radius || x > bounds.maxX - radius || z < bounds.minZ + radius || z > bounds.maxZ - radius) return false;
     if (extras && border && border.distance(x, z) < radius) return false;
     return isClear(x, z, radius, feetY, headY);
+  }
+
+  /** How high the highest of what blocks a circle at (x, z) reaches; -Infinity: nothing does; Infinity: one of `never(solid)` (src/leap.js). */
+  function topOver(x, z, radius, feetY = 0, headY = DEFAULT_HEAD, never = null) {
+    const q = radius + WALL_OUT, ids = query(x - q, z - q, x + q, z + q); let top = -Infinity;
+    for (let k = 0; k < candN; k++) {
+      const s = solids[ids[k]]; if (!blocks(s, feetY, headY)) continue;
+      const r = radius + s.pad; if (x + r <= s.minX || x - r >= s.maxX || z + r <= s.minZ || z - r >= s.maxZ) continue;
+      if (!solidContains(s, x, z)) { closestOnSolid(s, x, z); if (hitC.d2 >= r * r - 1e-9) continue; }
+      if (never?.(s)) return Infinity;
+      if (s.top > top) top = s.top;
+    }
+    return top;
   }
 
   /** Is a circle at (x, z) clear of every blocking solid (the bounds aside)? */
@@ -1094,7 +1110,9 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
 
   /** What src/player.js is given: the same world with the extras. (Written out: no allocation per call.) */
   const on = (v) => { extras = false; return v; };
+  yield;
   const stepAt = stepHeights(treads);
+  yield;
   // Where the player stands on a roof (src/flying-car.js set him down there) the building under his feet does not count:
   // fn(x, z, feetY) -> the height his feet are taken to be at.
   let perch = null; const feet = (x, z, y) => (perch !== null && y !== undefined ? perch(x, z, y) : y);
@@ -1106,6 +1124,7 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
     move(x0, z0, x1, z1, radius, feetY, headY) { extras = true; return on(move(x0, z0, x1, z1, radius, feet(x0, z0, feetY), headY)); },
     /** resolve() for who flies there. */ glide(x, z, radius, feetY, headY) { extras = aloft = true; const r = resolve(x, z, radius, feet(x, z, feetY), headY); extras = aloft = false; return r; },
     isFree(x, z, radius, feetY, headY) { extras = true; return on(isFree(x, z, radius, feet(x, z, feetY), headY)); },
+    topOver(x, z, radius, feetY, headY, never) { extras = true; return on(topOver(x, z, radius, feet(x, z, feetY), headY, never)); },
     findFree(x, z, radius, feetY, headY) { extras = true; return on(findFree(x, z, radius, feet(x, z, feetY), headY)); },
     between(x0, z0, x1, z1, feetY, headY, skip) { extras = true; return on(between(x0, z0, x1, z1, feet(x0, z0, feetY), headY, skip)); },
     clearance(x, z, feetY, headY, reach) { extras = true; return on(clearance(x, z, feet(x, z, feetY), headY, reach)); },
@@ -1185,4 +1204,11 @@ export async function loadCollision(given = {}) {
     import('three'),
   ]);
   return inSteps(collisionSteps({ models, footprints, river, ...glbDetail }, { THREE }));
+}
+
+/** collision.addWalls() for a long list while the world loads: the same walls in the same order, some hundred at a time (src/baked.js). */
+export async function addWallsSlowly(collision, walls, kind, o, n = 400) {
+  let added = 0;
+  for (let i = 0; i < walls.length; i += n) { added += collision.addWalls(walls.slice(i, i + n), kind, o); await breathe(); }
+  return added;
 }

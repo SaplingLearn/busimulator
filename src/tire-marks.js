@@ -64,13 +64,13 @@ void main() { // two darker edges, as a loaded tyre leaves them; the stones' top
   function update(dt) {
     now += dt; uniforms.uNow.value = now; const p = ctx.player, c = p?.car;
     if (used && now - last > MARKS.stay + MARKS.fade) { used = head = 0; } g.setDrawRange(0, used * 6); mesh.visible = used > 0;
-    if (!c?.model || !c.runs || (c.air ?? 0) > 0.01) { lift(); return; }
+    if (!c?.model || !c.runs || (c.air ?? 0) > 0.01 || c.mine.hop > 0.02) { lift(); return; }
     const m = c.mine, v = m.v, B = BODIES[c.bodyNo]; if (!B) return;
     rubber(v, c.turn, c, 1, R); const wet = ctx.weather?.wet ?? 0, soft = 1 - 0.65 * Math.min(1, wet * 1.6), h = c.h, s = Math.sin(h), n = Math.cos(h), x0 = m.x, z0 = m.z, y0 = m.y, slope = m.slope, axles = B.wheels;
     for (let a = 0, k = 0; a < axles.length && k < W.length; a++) for (let sd = -1; sd < 2; sd += 2, k++) {
       const q = axles[a], w = W[k], rear = a > 0, slip = Math.max(c.hand && !rear ? 0 : R.slip, R.side * (c.drift && !rear ? 0.4 : 1), rear ? Math.max(R.spin, R.tail) : 0), half = ((q.dual ? q.w * 2.2 : q.w) / 2) * MARKS.wide, e = sd * q.x; // (dx, dz: the way the last piece went; none yet: 0)
       const dark = slip < MARKS.least ? 0 : MARKS.dark * soft * Math.min(1, slip * 1.15) * (rear ? 0.85 : 1), x = x0 - s * q.u + n * e, z = z0 - n * q.u - s * e;
-      if (!dark && !w.on) continue; const y = y0 + slope * q.u + MARKS.lift;
+      if (!dark && !w.on) continue; const y = y0 + slope * q.u + (m.bank || 0) * e + MARKS.lift; // (bank: two wheels on a kerb)
       if (!w.on) { w.on = true; w.x = x; w.z = z; w.ly = w.ry = y; w.dx = w.dz = 0; w.dark = 0; continue; } // (it begins and ends thin)
       const dx = x - w.x, dz = z - w.z, d = Math.sqrt(dx * dx + dz * dz); if (d < MARKS.step) continue;
       if (d < 2) { const ux = dx / d, uz = dz / d, along = Math.abs(ux * s + uz * n), a = half * along + (MARKS.long / 2) * Math.sqrt(Math.max(0, 1 - along * along)), ox = uz * a, oz = -ux * a; // across the way

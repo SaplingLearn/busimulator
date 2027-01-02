@@ -1,14 +1,14 @@
 """The limestone range on Commonwealth Avenue: the College of Arts and Sciences (705-725), the Charles
 Hayden Memorial (685) and Stone Science (675). Notes: refs/survey/realism/cas_hayden.md.
 
-What is surveyed: pointed arches at the ground only on CAS, with plain windows above; tall arched bays
-with teal lattice spandrels on Hayden; metal casements throughout; where mapped footways end on the
-walls. That a doorway stands at each of those ends is an ESTIMATE, and so are mouldings, glazing bars,
-door designs, lamps, numbers' places and services: plain generic ones of the period, chamfers and
-rolls, no carving and no lettering.
+What is surveyed: tall arched bays with lattice spandrels on CAS (cas_plaza.py, built with the pieces
+here) and on Hayden; metal casements throughout; where mapped footways end on the walls. That a doorway
+stands at each of those ends is an ESTIMATE, and so are mouldings, glazing bars, door designs, lamps,
+numbers' places and services: plain generic ones of the period, chamfers and rolls, no carving and no
+lettering.
 
 The generator (landmark_cas, landmark_hayden, landmark_named_stone) builds the massing and leaves its
-wall records on ctx; this module cuts the arcade and the doorways into the walls and dresses them.
+wall records on ctx; this module cuts the bays and the doorways into the walls and dresses them.
 """
 import math
 
@@ -21,6 +21,9 @@ PLAIN = {
     "hayden_teal_dk": (118, 137, 127),
     "hayden_steel": (140, 162, 160),     # window steel, a little bluer
     "hayden_bronze": (84, 68, 46),       # doors and grilles
+    "cas_steel": (112, 152, 158),        # the steel of CAS, painted anew with its new windows: stronger than Hayden's (SEEN 2025)
+    "cas_teal": (118, 150, 144),
+    "cas_teal_dk": (84, 116, 111),
     "cas_joint": (174, 166, 148),        # joints between the stones of an arch, as dark as those the game draws on the walls
 }
 CAS, HAYDEN, STONE = "way/1007090939", "way/1007090940", "way/1007090941"
@@ -34,7 +37,6 @@ LEAF = 2.13
 # (r, o) profiles for trim(), from the opening's edge outward. The rolls lap 2 cm into the reveal: the
 # tiers are stored to different steps, and daylight showed along an edge that only met it
 ROLL = [(-.002, -.02), (-.002, .035), (.02, .055), (.05, .055), (.065, .03), (.125, .03), (.155, -.004)]
-ROLL_1 = [(-.002, -.02), (-.002, .05), (.055, .05), (.055, .025), (.125, .025), (.155, -.004)]
 LABEL = [(yy, oo) for oo, yy in K.drip_profile(.1, .09)]
 LABEL_1 = [(0, 0), (.01, .08), (.09, 0)]
 ROLL_2 = [(-.002, -.02), (-.002, .03), (.022, .05), (.05, .05), (.07, .025), (.13, .025), (.145, 0)]          # on Hayden's tall windows
@@ -43,21 +45,28 @@ SURROUND_2 = [(-.002, -.02), (-.002, .045), (.022, .07), (.1, .07), (.12, .05), 
 SURROUND_1 = [(-.01, .004), (.01, .065), (.12, .065), (.12, 0)]
 
 
+OF_CAS = {"hayden_steel": "cas_steel", "hayden_teal": "cas_teal", "hayden_teal_dk": "cas_teal_dk"}
+
+
 def finish(mesh, b, ctx, vols, top):
-    close = mesh.close
-    draw = close.face
+    close, detail = mesh.close, mesh.detail
+    draw, paint = close.face, OF_CAS if b.ref == CAS else {}             # CAS: the same windows in their own paint
 
     def face(mat, pts, uvs=None):
+        mat = paint.get(mat, mat)
         p = close.prim(mat)
         n = p.n
         draw(mat, pts if uvs or mat == "cas_joint" else _lapped(pts), uvs)
         if p.n > n:
             _upright(p.nrm, 3 * n)
     close.face = face
+    for m in (mesh, detail) if paint else ():
+        m.face = lambda mat, *a, f=m.face, **k: f(paint.get(mat, mat), *a, **k)
     try:
         {CAS: _cas, HAYDEN: _hayden, STONE: _stone}[b.ref](mesh, b, ctx)
     finally:
-        del close.face
+        for m in (close, mesh, detail):
+            m.__dict__.pop("face", None)
 
 
 # ---- shared pieces ---------------------------------------------------------------------------
@@ -152,12 +161,13 @@ def _runs(walls, gaps):
     return out
 
 
-def _base(mesh, m, runs, h=.9, d=.14):
-    """The base course along plan lines (_runs), its top edge moulded on the close tier m."""
+def _base(mesh, m, runs, h=.9, d=.14, lip=None):
+    """The base course along plan lines (_runs), its top edge moulded on the close tier m; lip: where that
+    runs, if it goes on over openings in the base."""
     for line in runs:
         K.sweep(mesh, line, [(d, -.2), (d, h), (0, h)], TRIM, tops=True)
-        if m:
-            K.sweep(m, line, [(d, h - .1), (d + .025, h - .08), (d + .025, h - .045), (d - .03, h + .012), (0, h + .03)], TRIM)
+    for line in (lip or runs) if m else ():
+        K.sweep(m, line, [(d, h - .1), (d + .025, h - .08), (d + .025, h - .045), (d - .03, h + .012), (0, h + .03)], TRIM)
 
 
 def _turns(edges, e, least=0.0):
@@ -329,40 +339,40 @@ def _landing(mesh, w, u0, u1, rails, depth=1.3, start=.19):
         _rail(mesh, w, [(u, FOOT, start), (u, FOOT, depth - .05), (u, FOOT / 2, depth + .27)])
 
 
-def _hall(mesh, ctx, back, c, half, spr, rise):
+def _hall(mesh, ctx, back, c, half, spr, rise, foot=FOOT):
     """What closes a doorway behind its leaves and its head: one sheet of glass with an entrance hall
     behind it, and the light of that hall. The light is a little wider than the opening, behind the
     stone: the game keeps panes of 2.2 m and more at a building's foot lit all evening."""
-    _pane(mesh, back, _coarse(c, half, FOOT, spr, rise), G.B_CONCRETE_GROUND, (66, 109), (14, 63.4))         # right of the mullion painted at 62 to 65
-    K.glow(ctx, back, K.Rect(c - 1.15, c + 1.15, FOOT + .02, spr + rise), o=.006, mat="lit_soft", on=15.5, off=29.0)
+    _pane(mesh, back, _coarse(c, half, foot, spr, rise), G.B_CONCRETE_GROUND, (66, 109), (14, 63.4))         # right of the mullion painted at 62 to 65
+    K.glow(ctx, back, K.Rect(c - 1.15, c + 1.15, foot + .02, spr + rise), o=.006, mat="lit_soft", on=15.5, off=29.0)
 
 
-def _cheeks(m, back, frame, u0, u1, y1, metal):
+def _cheeks(m, back, frame, u0, u1, y1, metal, foot=FOOT):
     """What the frame of a pair of doors leaves open at either side, closed: lamplight showed through it."""
     for a, b in ((u0 - .02, frame.u0 + .01), (frame.u1 - .01, u1 + .02)):
-        back.rect(m, metal, a, b, FOOT, y1, .075)
+        back.rect(m, metal, a, b, foot, y1, .075)
 
 
-def _doorway(mesh, ctx, w, c, half, rise, depth, plan="2", leaf=.91, side=.15, base=.93, metal=METAL):
+def _doorway(mesh, ctx, w, c, half, rise, depth, plan="2", leaf=.91, side=.15, base=.93, metal=METAL, foot=FOOT, tall=LEAF):
     """A pointed doorway through the flat stone face at w: the hole and its reveal on the main mesh,
     a glazed metal pair with its hardware at the back, a glazed head with a Y, moulded jambs that stand on
-    the base course (its top: base), a hood. Foot at FOOT, springing over the door's head."""
+    the base course (its top: base), a hood. Its floor at foot, leaves `tall` high, springing over their head."""
     m = mesh.close
-    spr, n = FOOT + LEAF + .075, _sides(half, rise, .08)
-    hole = _coarse(c, half, FOOT, spr, rise)
+    spr, n = foot + tall + .075, _sides(half, rise, .08)
+    hole = _coarse(c, half, foot, spr, rise)
     K.cut(mesh, ctx, w, [hole])
     back = _opening(mesh, w, hole, depth, "blk_granite")
     _soffit(m, w, c, half, spr, rise, depth, n)
-    _hall(mesh, ctx, back, c, half, spr, rise)
-    frame = K.door_bank(_Without(m, "glass_dark"), back, c, plan, FOOT, leaf, LEAF, side=side, transom=0, style="entrance", mat=metal, metal="kit_steel", handle="pull",
+    _hall(mesh, ctx, back, c, half, spr, rise, foot)
+    frame = K.door_bank(_Without(m, "glass_dark"), back, c, plan, foot, leaf, tall, side=side, transom=0, style="entrance", mat=metal, metal="kit_steel", handle="pull",
                         effort=2)
-    _cheeks(m, back, frame, c - half, c + half, spr, metal)
+    _cheeks(m, back, frame, c - half, c + half, spr, metal, foot)
     for x in (-half, 0):                                       # what is seen of it from across the street
-        back.rect(mesh.detail, metal, c + x + (0 if x else -.05), c + x + (.1 if x else .05), FOOT, spr, .05)
-    back.rect(mesh.detail, metal, c + half - .1, c + half, FOOT, spr, .05)
-    back.rect(mesh.detail, metal, c - half, c + half, FOOT, FOOT + .28, .046)
+        back.rect(mesh.detail, metal, c + x + (0 if x else -.05), c + x + (.1 if x else .05), foot, spr, .05)
+    back.rect(mesh.detail, metal, c + half - .1, c + half, foot, spr, .05)
+    back.rect(mesh.detail, metal, c - half, c + half, foot, foot + .28, .046)
     back.rect(mesh.detail, metal, c - half, c + half, spr - .1, spr + .03, .052)
-    _glazing(m, back, c, half, FOOT, spr, rise, metal, [], 2, n, lower=False)
+    _glazing(m, back, c, half, foot, spr, rise, metal, [], 2, n, lower=False)
     K.mould(_Arched(m, spr), w, c - half, c + half, spr, "pointed", ROLL, LIME, rise=rise, legs=spr - base, n=n)
     _hood(m, w, c, half, spr, rise, 2, n, far=mesh.detail)
     _stones(m, w, c, half, spr, rise, depth, n, (.01, .33, .67))
@@ -427,150 +437,11 @@ def _roof(m, w, y, hatch, vents, fans):
 
 # ---- College of Arts and Sciences --------------------------------------------------------------
 
-# Doorways by wall (edge of the outline) and bay, counted from the wall's west end. On wall 4 a mapped
-# footway ends on the pier between bays 9 and 10: both are doorways, on one landing.
-# (The avenue and the plaza side: cas_plaza.py. What is left here is the back.)
-CAS_DOORS = {}
-CAS_STREET, CAS_PLAZA = (), ()
-ARC_SPRING, ARC_RISE, ARC_DEPTH = 2.5, 2.15, .45
-
-
 def _cas(mesh, b, ctx):
-    m = mesh.close
-    d = ctx.cas_walls
-    v, edges, bays = d["v"], d["edges"], d["bays"]
-    faces = K.painted(mesh, ctx)
-    # every wall that is not against Hayden, in the order they follow each other round the building
-    at = next(k for k, e in enumerate(edges) if e["party"] or e["shared"])
-    chain = [e for e in edges[at + 1:] + edges[:at] if not e.get("own")]
-    lit, gaps = G._floor_plan(ctx, v, 1), {}
-    for k, e in enumerate(chain):
-        i, nb, w = e["i"], bays.get(id(e), 0), _wall(e)
-        f = next((f for f in faces if math.dist(f.w.a, w.a) < .02 and math.dist(f.w.b, w.b) < .02), None)
-        if not nb or f is None:
-            continue
-        close = i in CAS_STREET + CAS_PLAZA
-        if e.get("recessed"):
-            gaps[k] = _arcade(mesh, b, ctx, e, nb, CAS_DOORS.get(i, ()), close, lit)
-        for s in f.storeys:
-            if s.band != G.B_CAS_1:
-                continue
-            row, deep = s.y1 - (s.y1 - s.y0) * 31 / 64, close and s.y0 < 6
-            if deep:                                    # the first floor on the avenue and the plaza: real reveals
-                for r in s.windows:
-                    r.fx = r.fy = .045                  # a hole that its frame fills
-                K.cut(mesh, ctx, f.w, [r.opening for r in s.windows])
-            for j, r in enumerate(s.windows):
-                back = _sunk(mesh, ctx, f.w, r, G.B_BLUEGLASS, (10, 42), CLEAR[1], 7 * i + j) if deep else None
-                _casement(mesh, m, f.w, r, METAL, (2 if deep else 1 if s.y0 < 12 else 0) if close else 1 if s.y0 < 6 else 0, (row - r.y0) / r.h, back=back)
-        if nb > 1:                        # the strips between the windows: chamfered face, sloped foot
-            w = f.w
-            y0, y1 = d["y_arc"] + .32, d["y_fr"]
-            for k in range(1, nb):
-                u = w.L * k / nb
-                if close:
-                    w.plan(m, LIME, [(u - .17, .16), (u - .13, .195), (u + .13, .195), (u + .17, .16)], y0 + .12, y1)
-                w.bracket(m, TRIM, [(.0, y0 - .06), (.24, y0 - .06), (.24, y0), (.16, y0 + .16)], u - .24, u + .24)
-    # what runs round the corners: the base course, two string courses and their mouldings, the coping's
-    walls = [_wall(e) for e in chain]
-    _base(mesh, m, _runs(walls, gaps))
-    y = d["y_arc"] - .05
-    K.sweep(mesh, walls, [(0, y), (.14, y), (.14, y + .3), (0, y + .3)], TRIM, tops=True)
-    K.sweep(m, walls, [(0, y - .16), (.03, y - .16), (.03, y - .12), (.06, y - .07), (.12, y - .03), (.12, y)], LIME, ends=False)
-    K.sweep(m, walls, [(.14, y + .3), (.1, y + .33), (.03, y + .4), (0, y + .4)], TRIM, ends=False)
-    y = d["y_fr"]
-    K.sweep(mesh, walls, [(0, y), (.12, y), (.12, y + .22), (0, y + .22)], TRIM, tops=True)
-    K.sweep(m, walls, [(0, y - .12), (.03, y - .12), (.09, y - .03), (.1, y)], LIME, ends=False)
-    y = d["y_top"] - .3
-    K.sweep(m, walls, [(0, y - .2), (.03, y - .2), (.03, y - .15), (.07, y - .08), (.13, y - .03), (.13, y)], LIME, ends=False)
+    """Its walls, doorways and tower: cas_plaza.py, built with the pieces of the Hayden Memorial below."""
     G.CLOSEUP.cas_plaza.close(mesh, b, ctx)
-    _cas_services(m, edges, bays)
-    w = _wall(next(e for e in edges if e["i"] == 4))
+    w = _wall(next(e for e in ctx.cas_walls["edges"] if e["i"] == 4))
     _roof(mesh.detail, w, G.CAS_TOP_STOREY + .05, (44, 9.5), ((46, 8), (49, 12), (56, 8)), ((52, 10.5), (54.5, 8.5)))
-
-
-def _arcade(mesh, b, ctx, e, nb, doors, close, lit):
-    """The ground arcade of one wall, cut into it and glazed; doorways in the bays `doors`. Returns the
-    gaps they leave in the base course."""
-    m, far, w, i = mesh.close, mesh.detail, _wall(e), e["i"]
-    bw = w.L / nb
-    half = .245 * bw
-    n = _sides(half, ARC_RISE, .07 if close else .1)
-    at = lambda k: (k + .5) * bw
-    K.cut(mesh, ctx, w, [_coarse(at(k), half, FOOT, ARC_SPRING, ARC_RISE) for k in range(nb) if k not in doors])
-    rng = K.rng(b, f"arcade{i}")
-    gaps = []
-    for k in range(nb):
-        c = at(k)
-        if k in doors:
-            gaps.append((c - 1, c + 1))
-            continue
-        gaps.append((c - half, c + half))
-        r = K.Rect(c - half, c + half, FOOT, ARC_SPRING)
-        hole = _coarse(c, half, FOOT, ARC_SPRING, ARC_RISE)
-        back = _opening(mesh, w, hole, ARC_DEPTH, TRIM)
-        _soffit(m, w, c, half, ARC_SPRING, ARC_RISE, ARC_DEPTH, n)
-        # the arcade's own band has a mullion painted up into the point, between the forks of the Y
-        _pane(mesh, back, hole, G.B_QUESTROM_BASE, *PLAIN_GLASS, k)
-        rows = [FOOT + (ARC_SPRING - FOOT) * t for t in (.34, .68)]
-        w.box(mesh, TRIM, c - half - .01, c + half + .01, -.2, FOOT, 0, .1, "ft")
-        # from across the street: the mullion and one transom, and the label over the arch
-        back.rect(far, METAL, c - .025, c + .025, FOOT, ARC_SPRING, .04)
-        if close:
-            _fork(far, back, c, half, ARC_SPRING, ARC_RISE, METAL, [(-.018, .04), (.018, .04)], 3)
-        back.rect(far, METAL, c - half, c + half, ARC_SPRING - .03, ARC_SPRING + .03, .042)
-        if close:
-            _glazing(m, back, c, half, FOOT, ARC_SPRING, ARC_RISE, METAL, rows, 2, n)
-            back.bracket(m, LIME, [(ARC_DEPTH + .14, FOOT - .05), (ARC_DEPTH + .14, FOOT + .015), (.05, FOOT + .09), (.0, FOOT + .09)], r.u0, r.u1, caps=False)
-        else:
-            _glazing(m, back, c, half, FOOT, ARC_SPRING, ARC_RISE, METAL, rows[1:], 1, n)
-        K.mould(_Arched(m, ARC_SPRING), w, r.u0, r.u1, ARC_SPRING, "pointed", ROLL if close else ROLL_1, LIME, rise=ARC_RISE, legs=ARC_SPRING - .93, n=n)
-        _hood(m, w, c, half, ARC_SPRING, ARC_RISE, 2 if close else 0, n, far if close else None)
-        _stones(m, w, c, half, ARC_SPRING, ARC_RISE, ARC_DEPTH, n, (.01, .25, .5, .75), *(() if close else (ROLL_1, LABEL_1)))
-        if lit and lit[0] and rng.random() > .12:           # one light an arch: the stone hides its corners
-            K.glow(ctx, back, K.Rect(r.u0, r.u1, FOOT + .02, ARC_SPRING + ARC_RISE), o=.006, mat="lit_neutral", on=lit[1] + rng.random() * .3, off=lit[2] + rng.random() * .3)
-    for k in doors:
-        _doorway(mesh, ctx, w, at(k), 1.0, 2.05, ARC_DEPTH)
-    if i == 4:
-        _landing(mesh, w, at(9) - 1.35, at(10) + 1.35, (at(9) - 1.25, at(10) + 1.25))
-        _landing(mesh, w, at(1) - 2.2, at(1) + 1.2, (at(1) - 2.1, at(1) + 1.1))
-        for u in (at(9) - 1.5, at(9) + bw / 2, at(10) + 1.5, at(1) - 1.5, at(1) + 1.5):
-            _lamp(m, ctx, w, u)
-        K.numerals(m, w, at(9) + bw / 2, 1.95, "725", h=.18, mat="kit_bronze", o=.012, effort=2)
-        K.intercom(m, w, at(10) + 1.5, 1.45)
-        K.bell_push(m, w, at(1) + 1.5, 1.2, "kit_black", "reader")
-    elif doors:
-        _landing(mesh, w, .12, at(0) + 1.2, (.2, at(0) + 1.1))
-        _lamp(m, ctx, w, at(0) + 1.43)
-        _lamp(m, ctx, w, at(0) - 1.43)
-        K.numerals(m, w, at(0) + 1.5, 1.95, "705", h=.18, mat="kit_bronze", o=.012, effort=2)
-        K.bell_push(m, w, at(0) + 1.5, 1.2, "kit_black", "reader")
-    return gaps
-
-
-def _cas_services(m, edges, bays):
-    for e in edges:
-        i, nb = e["i"], bays.get(id(e), 0)
-        if e["party"] or e["shared"] or not e.get("recessed"):
-            continue
-        w, bw = _wall(e), e["L"] / nb
-        doors = CAS_DOORS.get(i, ())
-        p = w.out(.14)
-        busy = {k + t for k in doors for t in (0, 1)}
-        if i in CAS_STREET:
-            for k in range(3, nb, 4):               # basement air: small grilles in the base course
-                if k not in busy:
-                    K.louvre(m, p, K.Rect(k * bw - .3, k * bw + .3, .28, .6), mat=METAL, pitch=.05, depth=.02)
-        if i == 4:
-            K.sprinkler_connection(m, p, 12 * bw, .62)
-            K.hose_bib(m, p, 14 * bw, .6)
-        if i == 13:                                 # the rear has the rain pipes
-            for k in (3, 8, 13):                   # beside the strips between the windows
-                K.downspout(m, w, k * bw + .33, 20.9, foot=.9, mat="kit_lead", hopper=True, over=[(5.0, 5.5, .15), (19.3, 19.7, .13)], effort=1)
-            K.hose_bib(m, p, 6 * bw, .6)
-            K.electric_meter(m, w, 10 * bw, 1.6)
-        if i == 9:
-            K.louvre(m, w, K.Rect(bw - .35, bw + .35, 1.5, 2.3), mat="kit_steel")
 
 
 # ---- Charles Hayden Memorial ---------------------------------------------------------------------
@@ -591,7 +462,8 @@ PIER = .45                                  # m: piers and ground storey stand t
 SILL, SPRING, RISE = 4.75, 16.0, 2.1        # the tall windows: sill of the first, springing and rise of the arch
 LEVEL, LIGHT = 3.45, 2.4                    # a storey of them, and the glass in it (ESTIMATE: four up to the arch)
 LOW = (1.45, 3.95)                          # the ground storey's own windows: 2.3 m high or more in the photograph (sill ESTIMATE)
-TALL = SPRING, RISE, LEVEL, LIGHT, 4         # of a tall window: springing, rise, a storey, its glass, how many storeys
+TALL = SPRING, RISE, LEVEL, LIGHT, 4, SILL, LOW, 1     # of a tall window: springing, rise, a storey, its glass, how many storeys, sill of the first;
+                                            # of the low window under it: sill and head, half its width
 BUTTRESS = .36
 MULLIONS = (0, .29, .71, 1)                 # a narrow, a wide and a narrow light
 STEEL, BRONZE = "hayden_steel", "hayden_bronze"
@@ -677,17 +549,17 @@ def _tall_block(mesh, ctx, d, rng, w, a, z, hw, mids, doors, front, form=TALL, w
     """A block of tall arched bays on the glass line w: the stone before it, cut open at each bay, the
     glazed columns in the openings, a low window under each bay that has no doorway. form: see TALL; weathered:
     whether the wall over the bays stands back."""
-    SPRING, RISE = form[:2]
+    SPRING, RISE, SILL, LOW, wide = *form[:2], *form[5:]
     m, f, y1, n = mesh.close, w.out(PIER), d["y_arch"] + .1, _sides(hw, RISE, .12 if front else .33)
     f.rect(mesh, LIME, a, z, -.2, SILL)
     f.rect(mesh, LIME, a, z, SILL, y1)
     w.box(mesh, LIME, a, z, -.2, y1, 0, PIER, "lr")
     K.cut(mesh, ctx, f, [_coarse(c, hw, SILL, SPRING, RISE) for c in mids])
-    low = [K.Rect(c - 1, c + 1, *LOW) for c in mids if all(abs(c - x) > .1 for x in doors)]
+    low = [K.Rect(c - wide, c + wide, *LOW) for c in mids if all(abs(c - x) > .1 for x in doors)]
     if front:
         K.cut(mesh, ctx, f, low)
     for r in low:
-        _low_window(mesh, ctx, d["v"], rng, f, r, .28 if front else 0)
+        _low_window(mesh, ctx, d["v"], rng, f, r, .28 if front else 0, 0, None if form is TALL else (G.B_BLUEGLASS, *CLEAR))
     for c in mids:
         hole = _coarse(c, hw, SILL, SPRING, RISE)
         back = _opening(mesh, f, hole, PIER, TRIM)
@@ -711,7 +583,7 @@ def _column(mesh, ctx, v, rng, w, c, hw, inset, path, front, hole, form=TALL):
     lattice panels between them. path: the opening, hole: as the main mesh has it; inset: how much of each
     side the stone covers."""
     m, far = mesh.close, mesh.detail
-    SPRING, _, LEVEL, LIGHT, n = form
+    SPRING, _, LEVEL, LIGHT, n, SILL = form[:6]
     last = n - 1
     head = path[2:]                                                     # from the right springing over the top
     top = max(y for _, y in head)
@@ -723,8 +595,8 @@ def _column(mesh, ctx, v, rng, w, c, hw, inset, path, front, hole, form=TALL):
             _pane(mesh, w, [(c - hw, y), (c + hw, y), (c + hw, y1), (c - hw, y1)], G.B_BLUEGLASS, *CLEAR, turn)
             w.rect(mesh, "hayden_teal", c - hw, c + hw, y1, y + LEVEL)
         else:
-            _pane(mesh, w, [(c - hw, y), (c + hw, y)] + hole[2:], G.B_BLUEGLASS, *CLEAR, turn)
-            y1 = top
+            y1 = top                            # on CAS a whole sheet, its corners behind the stone: the inside finds its windows by them (tools/interiors/_facade.py)
+            _pane(mesh, w, [(c - hw, y), (c + hw, y)] + (hole[2:] if form is TALL else [(c + hw, y1), (c - hw, y1)]), G.B_BLUEGLASS, *CLEAR, turn)
         _room(ctx, v, rng, w, K.Rect(c - hw + .02, c + hw - .02, y + .02, y1), k + 1)
     g = hw - inset
     xs = [c - g + 2 * g * t for t in MULLIONS]
@@ -814,14 +686,14 @@ def _honeycomb(m, w, mat, o, bar, r, cells, rows, inside):
         _strip(m, w, mat, p0, p1, bar, o)
 
 
-def _low_window(mesh, ctx, v, rng, f, r, depth, floor=0):
+def _low_window(mesh, ctx, v, rng, f, r, depth, floor=0, sheet=None):
     """A low window of the ground storey, three lights in the steel of the tall ones, a row of small panes over them
-    and one under them, under a flat stone head."""
+    and one under them, under a flat stone head. sheet: of the atlas, if not the plain glass of an office."""
     m, far = mesh.close, mesh.detail
     back = f
     if depth:
         back, _ = K.recess(mesh, f, r, depth, LIME, None, floor=TRIM)
-    _pane(mesh, back, [(r.u0, r.y0), (r.u1, r.y0), (r.u1, r.y1), (r.u0, r.y1)], G.B_QUESTROM_BASE, *PLAIN_GLASS, rng.randrange(40), 0 if depth else .012)
+    _pane(mesh, back, [(r.u0, r.y0), (r.u1, r.y0), (r.u1, r.y1), (r.u0, r.y1)], *(sheet or (G.B_QUESTROM_BASE, *PLAIN_GLASS)), rng.randrange(40), 0 if depth else .012)
     _room(ctx, v, rng, back.out(0 if depth else .012), K.Rect(r.u0 + .02, r.u1 - .02, r.y0 + .02, r.y1 - .02), floor)
     if not depth:
         K.trim(m, f, K.around(r), SURROUND_1, LIME, ends=False)

@@ -37,7 +37,7 @@ How to build one step by step, with an example and the usual mistakes: docs/inte
 - Doors: the real front door of the facade opens with E or on walking up to it, and the inside is seen through it from
   the street. The outer shell itself is never changed: the inside is drawn over the door's rectangle in a pass of its own
   (see "Runtime"). Leaving puts the player back on the pavement.
-- From the street the ground floor is seen through its panes too, from 11 m on (high and ultra): `src/glass-inside.js`. It asks the
+- From the street the ground floor is seen through its panes too, from 15 to 38 m on (less on weaker presets): `src/glass-inside.js`; from farther off a picture of it, `npm run fronts`. It asks the
   building for what shows through its front openings (`isPane`), without the front doors' leaves and with the simple furniture (`PANES`).
 - Windows: openings in the inside wall match the facade's windows, storey by storey, so the street is seen through them.
   From inside, the building's own outer shell, its glass panes and its night panes must not show or hang in the air.
@@ -135,10 +135,10 @@ The front is the main door's wall, or the longest edge when no door is drawn. A 
 `FRONT = {"way/123": 180}` (compass bearing the front looks to, any number) or `{"way/123": ("door", 1)}` (that door of
 `facades.json`).
 
-26 buildings have no drawn door: `--facade` lists none, and their modules give the place to `I.entry(r, wall=...,
-at=...)` where the outside shows an entrance. relation/ 65401, 9712520, 18354422; way/ 29580235, 29680682, 29680728,
-29827118, 29887049, 29904687, 212129920, 212273577, 277434241, 286531247, 308329579, 337210330, 813954295, 825276170,
-825276177, 825285416, 1007090933, 1007090934, 1007090938, 1007090939, 1007090940, 1026274040, 1284919694.
+25 buildings have no drawn door: `--facade` lists none, and their modules give the place to `I.entry(r, wall=...,
+at=...)` where the outside shows an entrance. relation/ 9712520, 18354422; way/ 29580235, 29586325, 29680728, 29889456,
+29927783, 155291470, 212129920, 308329579, 408045321, 485216309, 485216313, 813732836, 813732837, 813954295, 825276170,
+825276177, 832992981, 835548605, 835548607, 1007090934, 1007090938, 1026274040, 1284919694.
 
 ## Rooms are cells
 
@@ -207,6 +207,23 @@ and light, sight and walking go from room to room only through the openings you 
                                  yard, and a door that no room is joined to stays shut. Without a drawn door:
                                  I.entry(r, wall="front", at=u, w=1.8, h=2.2, leaves=2, style="glass") and say so in your report
     I.skip_window(i, why)        a window of the facade that stays blind on purpose (behind a stair, a shaft, a stage)
+
+### Front doors
+
+A front door is one door. What is shut is part of the outside; what turns was once another door, made up by the inside, and the two never
+looked alike. Now `npm run front-doors` reads the leaves of every front door off the outside as it is drawn (all three tiers, whichever
+lies in front) and writes them, face by face in millimetres, to `tools/interiors/front-doors.json`; `tools/interiors/_doors.py` makes the
+leaf `~front|<style>|<number>|<L or R>` of them, with an inner side, edges and seals, kept in the house's own file (not in the kit).
+`w`, `h`: the clear hole between the posts and under the head, which may be narrower than `facades.json` says; `face`: how far the leaves
+stand out before the wall; `cover`: something of the wall that runs across the door before them (a base course: a fault of the outside);
+`pad`, `lift`: how far beside and over the hole something of the leaves is drawn. Rows of doors with posts between become pairs, each
+an opening of its own. In the game the hole is marked at the leaves' own plane with the depth of a plane 25 cm behind, so that what is
+indoors lies right among what is outdoors (frame, steps, shade), and the shut leaves are folded away by the walls' shader from the
+first moment to the last. A leaf's outer side has the light of the street until it has turned into the room, and never glares there.
+
+A leaf under an arch goes up to the crown (`archOf()` in `tools/bake_front_doors.mjs`; `h` and `arch` of the door), the hole stays closed
+beside it. A pane laid on a solid leaf gets a hole behind it, since one looks through it while the door is shut. Edges that were one before
+they were rounded to the millimetre are made one again in `front()`, else the room shines through between two rails.
 
 ### Stairs, lifts
 
@@ -315,6 +332,8 @@ entry, whatever its length.
   the room's corners and of furniture on floor and walls, and the ambient occlusion works on top.
 - Budgets: ordinary part up to 400 triangles, a hero piece (organ, grand piano, espresso machine) up to 2,000; far
   versions 12 to 60. The whole kit at most 1.5 MB in `kit.bin`.
+  (1 January 2027: 1.53 MB, 2,020 parts; the college of arts and sciences brought 76 of them, 39 kB. It is over by 2 %: no new parts without taking some out.
+  The same content is 0.5 % larger from a Python whose zlib is zlib-ng; so files of buildings nobody touched may change in size from one machine to another.)
 
 ## Materials
 

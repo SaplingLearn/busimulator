@@ -1,13 +1,12 @@
-// The real room behind the panes of a front, upstairs too. A house that can be walked into has two insides: the one that the walls'
-// shader works out behind every window (src/building-glass.js), which costs nothing, and the built one (src/interiors.js). Within
-// a few metres of the glass one has to see the built one, or the room beside an open door is another than the one inside.
+// The real room behind the panes of a front, upstairs too. From across the street the glass of a house that can be walked into shows a
+// picture of its rooms, baked (src/front-pictures.js); that is coarse, and nobody is in it. From nearer by one sees the built rooms themselves (src/interiors.js).
 //
 // HOW. Before the outdoors is drawn, the rooms behind the panes near the camera are drawn, as they are seen from it, into a
 // picture of their own (glassInside). The walls' shader and the lit windows take the room behind a pane out of that picture, at the
-// same pixel, instead of working one out. So everything that makes it a window stays as it is: frames and bars, the reveal, blinds,
+// same pixel, instead of the baked one or of working one out. So everything that makes it a window stays as it is: frames and bars, the reveal, blinds,
 // neon, dust, what the glass mirrors, and whatever stands before it. Nothing is cut into the walls and nothing is sorted.
 //   Which panes: last of all every opening of these rooms to the street writes its distance from the eye into the picture's alpha
-//   (`marks`). A pane that lies elsewhere than where the picture says one lies keeps its own room.
+//   (`marks`). A pane that lies elsewhere than where the picture says one lies keeps what it had.
 //   How much: a pane that comes nearer than its reach (reachOf: the larger the row of glass, the farther) melts from the one room
 //   into the other in MELT seconds, and back a little beyond (or before its house is let go): nobody who stands still ever sees both at once. That share is in the alpha too: SHARES steps + distance.
 //   A front of glass goes on where the room has a post or a wall between two openings: a mark reaches half-way to the next one, and
@@ -16,8 +15,9 @@
 //   quad of a window takes over (src/citylights-windows.js), so a window that is dark stays dark and none is lit twice.
 // COST: one picture of a room or two in their simple form (PANES in src/interiors-building.js): one draw call a house, one more
 // if there is glass in it, one for the marks; only as far as the panes
-// reach. Over about MANY triangles all reaches shrink until it is less. Nothing on the low and medium presets.
+// reach. Over about so many triangles (DRAWN) all reaches shrink until it is less.
 import * as THREE from 'three';
+import { pictured } from './front-pictures.js';
 /** Air without haze. Not null: without fog every material would need a second program. */
 export const CLEAR = new THREE.Fog(0x000000, 1e6, 2e6);
 /** Four planes that cut nothing away. The insides are always drawn with four, an open door's or these: their number is part of the program. */
@@ -27,12 +27,17 @@ const NONE = [];
 // ---- Tunables ----------------------------------------------------------------------------------
 export const NEAR = 11, MORE = 7, LAST = 28, SLACK = 1.18; // m from the eye to a pane where it begins to show the built room: MORE times the side of a square as
                                         // large as its row of glass, from NEAR to LAST; SLACK times that: there it lets go of it
-const MANY = 45000, FEWER = 0.35;       // triangles behind panes in one picture; the least that the reaches shrink to
+const FEWER = 0.35;                      // the least that the reaches shrink to when there is too much to draw
 const DOOR = 1.8;                        // the panes round a front door and over it: their reach shrinks so much later
 const MELT = 0.6;                       // s
-const MOST = 3;                         // houses in one picture
+const LOW_ = 4.6;                       // m above that ground: a pane whose middle is higher is upstairs, and lets go first when there is too much to draw
 const LOW = 2.6, SMALL = 0.9;           // m above the house's own ground: what begins higher is no ground floor, and has to be so large (m2)
-const SCALE = { high: 0.8, ultra: 1 };  // of the picture's size, each way; a preset that is not here keeps the worked out rooms
+// Every preset shows the built rooms, the weaker ones from nearer by; beyond that there is their picture (src/front-pictures.js).
+// scale: of the picture's size, each way; reach: of reachOf(); many: triangles behind panes in one picture, and up to `more` in a view whose
+// other triangles leave room under `all`; most: houses in it
+const DRAWN = {
+  low: { scale: 0.7, reach: 0.6, many: 16000, more: 40000, all: 180000, most: 1 }, medium: { scale: 0.75, reach: 0.9, many: 26000, more: 90000, all: 320000, most: 2 },
+  high: { scale: 0.8, reach: 1.35, many: 45000, more: 100000, all: 400000, most: 3 }, ultra: { scale: 1, reach: 1.45, many: 45000, more: 120000, all: 450000, most: 3 } };
 const DAY = 0.86, LAMPS = 0.8;          // the light of the built rooms as it is taken over: what a pane lets through, so that the room looks the same as through the open door beside it (how bright it looks from the street: fromStreet() in interiors.js)
 const WIDER = 0.07, END = 0.4;          // m: a mark reaches over its opening, so that no edge of it lies on glass; and at the end of a front
 const BETWEEN = 3.6;                    // m: openings of one front no farther apart are one sheet of glass, as far as anybody can tell
@@ -100,7 +105,7 @@ export function panesOf(b, toWorld) {
     const reach = ([p, q]) => [[p[0] - tx * left, p[1] - tz * left], [q[0] + tx * right, q[1] + tz * right]];
     const wide = { i: o.i, a: o.a, b: o.b, n: o.n, gap: o.gap, pa: reach(o.pa), pb: reach(o.pb), y0: o.y0 - WIDER, y1: top + WIDER };
     const [x0, z0] = toWorld(...wide.pb[0]), [x1, z1] = toWorld(...wide.pb[1]), [mx, mz] = toWorld(o.pb[0][0] - o.n[0], o.pb[0][1] - o.n[1]), [fx, fz] = toWorld(...o.pb[0]);
-    return { o, wide, x0, z0, x1, z1, y0: wide.y0, y1: wide.y1, y: (o.y0 + o.y1) / 2, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(x1 - x0, z1 - z0) / 2, nx: mx - fx, nz: mz - fz, melt: 0, reach: reachOf(areas.get(rowOf(own_))), door: door(own_) };
+    return { o, wide, x0, z0, x1, z1, y0: wide.y0, y1: wide.y1, y: (o.y0 + o.y1) / 2, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(x1 - x0, z1 - z0) / 2, nx: mx - fx, nz: mz - fz, melt: 0, reach: reachOf(areas.get(rowOf(own_))), door: door(own_), up: (o.y0 + o.y1) / 2 - b.down > LOW_ };
   });
 }
 /** Metres from (x, y, z) to a pane, or Infinity for whoever stands behind it. */
@@ -151,7 +156,7 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
 
   let into = null, n = 0, pull = 1; // pull: how much of their reach the panes have, by what they cost
   const shown = [], share = { wall: 0, lit: 0 }; // shown: the Insides in the last picture
-  const chosen = [], ways = [], black = new THREE.Color(), was = new THREE.Color(), dim = new THREE.Color(), sky = new THREE.Color(), rect = [0, 0, 0, 0], WHOLE = [-1, -1, 1, 1];
+  const chosen = [], ways = [], black = new THREE.Color(), was = new THREE.Color(), dim = new THREE.Color(), sky = new THREE.Color(), rect = [0, 0, 0, 0], old = [0, 0, 0, 0], WHOLE = [-1, -1, 1, 1];
   const numbers = { calls: 0, tris: 0, houses: 0, ms: 0 };
 
   function quad(p, r, g_, b, k) {
@@ -166,22 +171,25 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
   function off() { insideUniforms.glassInsideInfo.value.x = 0; numbers.calls = numbers.tris = numbers.houses = 0; shown.length = 0; }
 
   return {
-    numbers, off, shown,
+    numbers, off, shown, built: true, // false: none is drawn, so that one sees what stands for them farther off (tools/compare_fronts.mjs)
+    /** How brightly the rooms behind panes are shown, for a picture in which none is drawn. */
+    shares(night) { sharesOf(night, shops.value, share); insideUniforms.glassInsideInfo.value.z = share.wall; insideUniforms.glassInsideInfo.value.w = share.lit; },
     /** compile(): with the marks in the scene. */
     warm(compile) { marks.visible = true; compile(); marks.visible = false; },
     /**
      * Let the panes melt in or out, by where the camera is. h.leaves: the house is to be dropped; it can be once h.melt, the most of
-     * any of its panes, is 0. now: at once, for a camera that has just been put there.
+     * any of its panes, is 0. now: at once, for a camera that has just been put there; drawn: triangles in the last picture, these among them.
      */
-    melt(houses, camera, dt, now) {
-      const c = camera.position, on = !!SCALE[quality()];
-      pull = numbers.tris > MANY ? Math.max(FEWER, pull - dt * 0.5) : numbers.tris < MANY * 0.7 ? Math.min(1, pull + dt * 0.1) : pull;
-      for (const h of houses.values()) {
+    melt(houses, camera, dt, now, drawn = Infinity) {
+      const c = camera.position, Q = DRAWN[quality()], on = !!Q;
+      const many = Q ? Math.min(Q.more, Math.max(Q.many, Q.all - drawn + numbers.tris)) : 0;
+      pull = numbers.tris > many ? Math.max(FEWER, pull - dt * 0.5) : numbers.tris < many * 0.7 ? Math.min(1, pull + dt * 0.1) : pull;
+      for (const [ref, h] of houses) {
         h.melt = 0;
         if (!h.inside?.ready || !h.inside.fronts) continue;
-        h.panes ??= panesOf(h.inside.data, (x, z) => h.inside.toWorld(x, z));
+        if (!h.panes) { h.panes = panesOf(h.inside.data, (x, z) => h.inside.toWorld(x, z)); for (const p of h.panes) p.never = p.up && !pictured(ref, p.o.a, p.x, p.y, p.z); }
         for (const p of h.panes) {
-          const d = on && !h.leaves ? toPane(p, c.x, c.z, c.y) : Infinity, r = Math.max(NEAR * 0.6, p.reach * (p.door ? Math.min(1, pull * DOOR) : pull)), to = d < r || d < r * SLACK && p.melt > 0 ? 1 : 0;
+          const d = on && !h.leaves && !p.never ? toPane(p, c.x, c.z, c.y) : Infinity, r = Math.max(NEAR * 0.4, p.reach * Q?.reach * (p.door ? Math.min(1, pull * DOOR) : p.up ? pull * pull : Math.sqrt(pull))), to = d < r || d < r * SLACK && p.melt > 0 ? 1 : 0;
           p.melt = now || !on ? to : p.melt < to ? Math.min(1, p.melt + dt / MELT) : Math.max(0, p.melt - dt / MELT);
           h.melt = Math.max(h.melt, p.melt);
         }
@@ -192,12 +200,13 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
      * lights(): sets the lamps of the insides; body: the player who stands in one of the rooms, or null; horizon: colour of the sky low down.
      */
     draw(camera, houses, { wide, high, lights, night, horizon, body, samples, look }) {
-      const scale = SCALE[quality()];
+      const { scale, most } = DRAWN[quality()] ?? {};
       off();
+      this.shares(night);
       if (!scale) { into?.dispose(); into = null; insideUniforms.glassInside.value = nothing; return; }
       const c = camera.position;
       chosen.length = 0;
-      for (const h of houses.values()) {
+      if (this.built) for (const h of houses.values()) {
         if (!(h.melt > 0)) continue;
         h.near = Infinity;
         for (const p of h.panes) if (p.melt > 0) h.near = Math.min(h.near, toPane(p, c.x, c.z, c.y));
@@ -216,7 +225,7 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
       for (const h of chosen) {
         const I = h.inside;
         I.group.visible = false;
-        if (seen >= MOST) continue;
+        if (seen >= most) continue;
         ways.length = 0;
         for (const p of h.panes) if (p.melt > 0 && toPane(p, c.x, c.z) < Infinity) ways.push(p.wide, WHOLE);
         if (!ways.length) continue;
@@ -246,11 +255,15 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
       if (!into || into.width !== w || into.height !== h_) {
         into?.dispose();
         into = new THREE.WebGLRenderTarget(w, h_, { type: THREE.HalfFloatType, samples, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+        old[0] = old[1] = old[2] = old[3] = 0;
       }
-      // only the part of it with panes in it
+      // only the part of it with panes in it, and where the last picture had some: with more than one sample a pixel only what lies inside the scissor
+      // gets from the samples into the texture, and another house's room would stay there for a pane that happens to be as far off
       const x0 = Math.max(0, Math.floor((rect[0] + 1) / 2 * w) - 2), y0 = Math.max(0, Math.floor((rect[1] + 1) / 2 * h_) - 2);
       into.scissorTest = true;
-      into.scissor.set(x0, y0, Math.min(w, Math.ceil((rect[2] + 1) / 2 * w) + 2) - x0, Math.min(h_, Math.ceil((rect[3] + 1) / 2 * h_) + 2) - y0);
+      const x1 = Math.min(w, Math.ceil((rect[2] + 1) / 2 * w) + 2), y1 = Math.min(h_, Math.ceil((rect[3] + 1) / 2 * h_) + 2), L = Math.min(x0, old[0]), B = Math.min(y0, old[1]);
+      into.scissor.set(L, B, Math.max(x1, old[2]) - L, Math.max(y1, old[3]) - B);
+      old[0] = x0; old[1] = y0; old[2] = x1; old[3] = y1;
       const target = renderer.getRenderTarget(), auto = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate, alpha = renderer.getClearAlpha(), fog = inner.fog;
       renderer.getClearColor(was);
       renderer.setRenderTarget(into);
@@ -272,8 +285,7 @@ export function createGlassInside({ renderer, inner, uniforms, quality, shops })
       renderer.setRenderTarget(target);
 
       insideUniforms.glassInside.value = into.texture;
-      sharesOf(night, shops.value, share);
-      insideUniforms.glassInsideInfo.value.set(w / wide, 1 / w, share.wall, share.lit);
+      insideUniforms.glassInsideInfo.value.x = w / wide; insideUniforms.glassInsideInfo.value.y = 1 / w;
       numbers.calls = info.calls - calls; numbers.tris = info.triangles - tris; numbers.houses = seen;
       numbers.ms += (performance.now() - t0 - numbers.ms) * 0.05;
     },

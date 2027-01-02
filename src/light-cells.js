@@ -2,6 +2,7 @@
 // away, and from one place most of them are behind the camera, on a side turned away or behind other houses. They are put in
 // order by square of the map and by the way they look, and each such group is drawn or left out as a whole. Pure: the
 // test asks it too (tools/test_light_cells.mjs).
+import { atOnce } from './baked.js';
 
 export const SQUARE = 32;        // m
 const SIDES = 16;                // directions a group is told apart by
@@ -17,19 +18,27 @@ function groupOf(pos, i) {
 }
 
 /** The order to put n quads in: order[k] is the number of the quad that comes k-th. */
-export function orderOf(pos, n) {
-  const key = new Float64Array(n), order = new Uint32Array(n);
-  for (let i = 0; i < n; i++) { key[i] = groupOf(pos, i); order[i] = i; }
-  return order.sort((a, b) => key[a] - key[b] || a - b);
+export const orderOf = (pos, n) => atOnce(orderSteps(pos, n));
+/** The same, for inSteps() (src/baked.js). */
+export function* orderSteps(pos, n) {
+  // by group, in a group as they came: both in one number (a group is under 2^29), which sorts without a function to call
+  const key = new Float64Array(n), order = new Uint32Array(n), MANY = 2 ** 24;
+  for (let i = 0; i < n; i++) { key[i] = groupOf(pos, i) * MANY + i; if ((i & 1023) === 1023) yield; }
+  key.sort(); yield;
+  for (let i = 0; i < n; i++) order[i] = key[i] % MANY;
+  return order;
 }
 
 /** The groups of quads that stand in that order: { count, first, size (in quads), ball: x, y, z, r of each, box: least and greatest x, y, z of each, side: x, z the way each looks (0, 0: any) }. */
-export function groupsOf(pos, n) {
+export const groupsOf = (pos, n) => atOnce(groupSteps(pos, n));
+/** The same, for inSteps() (src/baked.js). */
+export function* groupSteps(pos, n) {
   const at = []; let last = NaN;
-  for (let i = 0; i < n; i++) { const g = groupOf(pos, i); if (g !== last) { at.push(i); last = g; } }
+  for (let i = 0; i < n; i++) { const g = groupOf(pos, i); if (g !== last) { at.push(i); last = g; } if ((i & 1023) === 1023) yield; }
   const count = at.length, first = Uint32Array.from(at), size = first.map((f, k) => (k + 1 < count ? at[k + 1] : n) - f);
   const box = new Float32Array(count * 6), ball = new Float32Array(count * 4), side = new Float32Array(count * 2);
   for (let k = 0; k < count; k++) {
+    if ((k & 255) === 255) yield;
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let c = first[k] * 12, e = (first[k] + size[k]) * 12; c < e; c += 3) {
       x0 = Math.min(x0, pos[c]); x1 = Math.max(x1, pos[c]); y0 = Math.min(y0, pos[c + 1]); y1 = Math.max(y1, pos[c + 1]); z0 = Math.min(z0, pos[c + 2]); z1 = Math.max(z1, pos[c + 2]);

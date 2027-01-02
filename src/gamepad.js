@@ -109,7 +109,7 @@ export function createGamepad({ player, touch = null, where = () => '', gestures
   // ---- in the game --------------------------------------------------------------------------------------------------------------------------
   function play(dt) {
     const wheel = !!player.car, air = player.flying || !!player.car?.aloft, codes = wheel && !air ? WHEEL : KEYS, G = gestures();
-    for (const b in codes) if (pressed(b)) { if (b === 'a' && G?.take?.()) continue; hold(b, b === 'x' && /\bSpace\b/.test(player.hint) ? 'Space' : codes[b]); } else if (now.gone & bit(b)) free(b); // (the line at the foot says Space: on the ice)
+    for (const b in codes) if (pressed(b)) { if (b === 'a' && G?.take?.()) continue; hold(b, b === 'x' && (/\bSpace\b/.test(player.hint) || (!wheel && !player.rideState && !/(^|· )R · /.test(player.hint))) ? 'Space' : codes[b]); } else if (now.gone & bit(b)) free(b); // (the line at the foot says Space: on the ice; on foot it jumps, unless R is offered)
     if (pressed('left')) G?.mark?.(-1); else if (pressed('right')) G?.mark?.(1);
     if (pressed('l1')) player.zoomBy(PAD.zoom); else if (pressed('r1')) player.zoomBy(1 / PAD.zoom);
     own('climbs', 'Space', air && now.gas > 0); own('sinks', 'ShiftLeft', air && now.brake > 0);

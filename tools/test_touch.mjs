@@ -97,7 +97,8 @@ function world({ coarse = false } = {}) {
     w.player.car.aloft = true; w.touch.update(0.02); assert.equal(w.more.children.length, 2, 'up and down');
     const out = readHint('F · get out · E · horn (twice: its tune) · Space twice · fly'); assert.ok(!out.say && out.acts.length === 2); assert.equal(readHint('Space · up · Shift · down, and land').say, '');
   }
-  w.player.car = false; w.player.rideState = 0; w.player.canFly = true; w.touch.update(0.02); assert.deepEqual(w.more.children.map((b) => b.textContent), ['Fly']);
+  w.player.car = false; w.player.rideState = 0; w.touch.update(0.02); assert.deepEqual(w.more.children.map((b) => b.textContent), ['Jump']); w.player.hint = 'hold Space: shoot'; w.touch.update(0.02); assert.equal(w.more.children.length, 0, 'on the ice Space is the shot'); w.player.hint = '';
+  w.player.canFly = true; w.touch.update(0.02); assert.deepEqual(w.more.children.map((b) => b.textContent), ['Jump', 'Fly']);
   w.player.flying = true; w.touch.update(0.02); const up = w.more.children[0]; up.dispatchEvent(ev('pointerdown')); assert.equal(w.keys.at(-1), 'hold:Space');
   w.shut(true); w.touch.update(0.02); assert.ok(w.root.hidden && w.keys.at(-1) === 'let:Space', 'the menu opens: nothing stays pressed'); w.shut(false); w.touch.update(0.02); assert.ok(!w.root.hidden);
 }

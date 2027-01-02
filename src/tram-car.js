@@ -45,17 +45,21 @@ function rowsOf(S) {
   }
   return out;
 }
-/** Benches: { k section, d of its middle, side (-1, 1), turn: looks forward (1) or back }; places: { k, d, w, turn, stand, rank 0..1: who comes first, side, lean }. */
+/** Of a seat, m: its front edge before the bench's middle; how high it is over the floor; how far before that edge one stands who is about to sit down. */
+export const SEAT = { front: 0.25, high: 0.45, feet: 0.21 };
+/** Benches: { k section, d of its middle, side (-1, 1), turn: looks forward (1) or back }; places: { k, d, w, turn, stand, rank 0..1: who comes first, side, lean }.
+ *  d of a seat is its front edge, as the seated poses have it (src/character.js); foot: d of where the player stands before it, `feet` m from that edge, and stays while he sits. */
 export const BENCHES = [], PLACES = [];
 SECTIONS.forEach((S, k) => {
   S.rows = rowsOf(S);
   const turn = S.facing;
   for (const r of S.rows) for (let i = 0; i < r.n; i++) for (const side of [-1, 1]) {
-    const d = turn > 0 ? r.from + r.pitch * (i + 0.58) : r.from + r.pitch * (i + 0.42); BENCHES.push({ k, d, side, turn });
-    for (const w of [1.05, 0.67]) PLACES.push({ k, d: d + turn * 0.03, w: w * side, turn, stand: false, rank: 0 });
+    const d = turn > 0 ? r.from + r.pitch * (i + 0.58) : r.from + r.pitch * (i + 0.42), first = turn > 0 ? i === 0 : i === r.n - 1; BENCHES.push({ k, d, side, turn });
+    const feet = Math.max(0.1, Math.min(SEAT.feet, (first ? r.pitch * 0.58 : Infinity) - SEAT.front - 0.14)), at = d - turn * SEAT.front; // (before the first of a row there is a screen)
+    for (const w of [1.055, 0.67]) PLACES.push({ k, d: at, w: w * side, turn, stand: false, rank: 0, feet, foot: at - turn * feet });
   }
   // standing: beside the closed doors, never before those that open; and beside the bellows
-  for (const [dd, w] of [[-0.42, -0.98], [0.42, -0.98]]) PLACES.push({ k, d: S.door + dd, w, turn: dd < 0 ? 1 : -1, stand: true, rank: 0 });
+  for (const [dd, w] of [[-0.42, -0.98], [0.42, -0.98]]) PLACES.push({ k, d: S.door + dd, w, turn: dd < 0 ? 1 : -1, stand: true, rank: 0, feet: 0, foot: S.door + dd });
 });
 PLACES.forEach((p, i) => { const h = hash(i, 5); p.rank = p.stand ? 0.45 + 0.55 * h : h; p.id = i; });
 { const by = [...PLACES].sort((a, b) => a.rank - b.rank); by.forEach((p, i) => { p.rank = i / by.length; }); }

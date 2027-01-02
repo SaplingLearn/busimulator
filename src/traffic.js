@@ -23,11 +23,11 @@
 // shadows) + 1 for headlight pools and the dark under each vehicle + 3 signal hardware.
 import { lean } from './lean.js';
 import * as THREE from 'three';
-import { baked, breathe } from './baked.js';
+import { baked, breathe, inSteps } from './baked.js';
 import { createTrafficSim, trainBoxes, TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, PALETTE, BUS, ARTIC, ARTIC_FRONT, REASON, prepareLanes } from './traffic-sim.js';
 import { bigsIn } from './lot-bigs.js';
 import { edge } from './world-edge.js';
-import { createVehicles, vehicleShapes, createPoolMesh, BODIES, BODY, LIGHT, VAR, wheelTurn, pickBody, vehicleBits, chance, plateOf, paintOf } from './vehicles.js';
+import { vehicleSteps, vehicleShapes, createPoolMesh, BODIES, BODY, LIGHT, VAR, wheelTurn, pickBody, vehicleBits, chance, plateOf, paintOf } from './vehicles.js';
 import { modelOf } from './car-models.js';
 import { createSignalHardware, HARDWARE } from './signal-hardware.js';
 import { carsJumped, createOwnCars, createTrainBoxes, createVehicleBodies, GONE, moveParked, trafficTunables } from './life-core.js';
@@ -88,13 +88,15 @@ export async function createTraffic(ctx) {
   const group = new THREE.Group();
   group.name = 'traffic';
   const shapes = await baked('vehicles', vehicleShapes);
-  const fleet = createVehicles(shapes), V = fleet.v;
+  const fleet = await inSteps(vehicleSteps(shapes)), V = fleet.v;
   group.add(fleet.group);
   await breathe();
   const pools = createPoolMesh(640);
   group.add(pools.mesh);
   await breathe();
+  await breathe();
   const hardware = createSignalHardware(ctx);
+  await breathe();
   enableShadows(hardware.group, { cast: true, receive: true });
   group.add(hardware.group);
   ctx.scene.add(group);
@@ -314,7 +316,7 @@ export async function createTraffic(ctx) {
     if (k >= 0) { park.body[k] = b; park.type[k] = BODIES[b].type; park.hl[k] = BODIES[b].len / 2; park.hw[k] = BODIES[b].wid / 2; park.steer[k] = 0; }
     return k;
   }
-  const mine = { on: false, k: -1, x: 0, y: 0, z: 0, h: 0, v: 0, hl: 0, hw: 0, slope: 0, roll: 0, steer: 0, dip: 0, lean: 0, lights: 0, driver: false, runs: false, openL: 0, openR: 0, wings: false, air: 0, fold: 0, pitch: 0, bank: 0 }; // the car the player drives (src/driving.js)
+  const mine = { on: false, k: -1, x: 0, y: 0, z: 0, h: 0, v: 0, hl: 0, hw: 0, slope: 0, roll: 0, steer: 0, dip: 0, lean: 0, lights: 0, driver: false, runs: false, openL: 0, openR: 0, wings: false, air: 0, fold: 0, pitch: 0, bank: 0, hop: 0 }; // the car the player drives (src/driving.js)
   const env = { people: ctx.obstacles ?? null, trains: boxes, own: createOwnCars(), decks, visible };
   const netLanes = net.lanes, bodies = createVehicleBodies({ net, decks });
   let started = false, lastSeconds = 0, lastFX = 0, lastFZ = 0, ms = 0, frames = 0, drawCalls = 0, tris = 0;
@@ -404,7 +406,7 @@ export async function createTraffic(ctx) {
     V.seed = chance(id, 10); V.roll = mine.roll; V.steer = mine.steer; V.bits = parkBits[k] | (mine.driver ? VAR.driver : 0); V.plate = plateOf(id);
     if (night > 0.02) { lampsAt(mine.x, mine.z); lampTo(lampOut, 0); } else V.lamp = 0;
     V.lights = (mine.runs ? LIGHT.on | LIGHT.drl : 0) | (mine.openL || mine.openR ? LIGHT.cabin : 0) | LIGHT.mine | mine.lights; fleet.mine(park.body[k], wheelTurn(mine.steer), mine.openL, mine.openR); const own = ctx.player?.car; fleet.dash(Math.abs(mine.v) * 2.23694, own?.revs ?? 0, mine.runs ? own?.gear ?? 1 : -1, !!own?.inside); V.dip = mine.dip; V.lean = mine.lean; V.cast = dx * dx + dz * dz < Math.min(DRAW.shadowDistance, lean.cast) ** 2 ? 1 : 0;
-    V.x = mine.x; V.y = mine.y; V.z = mine.z; V.h = mine.h; V.slope = mine.slope; V.body = park.body[k];
+    V.x = mine.x; V.y = mine.y + mine.hop; V.z = mine.z; V.h = mine.h; V.slope = mine.slope; V.body = park.body[k];
     const fly = own?.flies ? own.air : 0; fleet.jets(fly, own?.flies ? own.thrust : 0); V.pitch = mine.pitch; V.bank = mine.bank; V.fold = mine.fold;
     fleet.put(1, 0); V.pitch = V.bank = V.fold = 0;
     if (fly > 0) { drawShade(own, B, night); return; }

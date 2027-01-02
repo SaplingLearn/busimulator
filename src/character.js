@@ -34,6 +34,7 @@
 // This file imports only three.js, so it also runs under node.
 
 import * as THREE from 'three';
+import { atOnce } from './baked.js';
 import { SKY_GLSL, skyUniforms } from './look.js';
 import { FEET, FOUND, POSE, SIT_TIME } from './poses.js';
 import { nowInYear } from './season-choice.js';
@@ -419,7 +420,7 @@ export function posePhone(pose, t) {
  * A hand as it lies in the world, whatever the forearm does: `palm` 0 = the palm down (or, held up, forward) .. turned
  * inward by that much, `pitch` -PI/2 = the fingers forward and level, 0 = hanging, PI = pointing up; `yaw` to the left.
  */
-const Y_AXIS = new THREE.Vector3(0, 1, 0), _hq = new THREE.Quaternion(), _fw = new THREE.Quaternion();
+const X_AXIS = new THREE.Vector3(1, 0, 0), Y_AXIS = new THREE.Vector3(0, 1, 0), _hq = new THREE.Quaternion(), _fw = new THREE.Quaternion();
 function hand(pose, side, palm, pitch, yaw = 0) {
   const u = side < 0 ? BONE.uarmL : BONE.uarmR;
   _fw.copy(pose.q[0]).multiply(pose.q[1]).multiply(pose.q[u]).multiply(pose.q[u + 1]).invert();
@@ -607,6 +608,35 @@ export function poseFly(pose, t, lean, up, bank, both) {
   setE(pose.q[BONE.uarmR], 0.1 * h + 2.95 * l, 0, 0.38 * h + 0.04 * l, 'ZXY'); setE(pose.q[BONE.uarmR + 1], 0.4 * h + 0.06 * l, 0, 0);
   setE(pose.q[BONE.uarmL], 0.1 * h + lerp(-0.12, 2.95, both) * l, 0, -0.38 * h - 0.1 * l, 'ZXY'); setE(pose.q[BONE.uarmL + 1], 0.4 * h + 0.1 * l, 0, 0);
   setE(pose.q[BONE.handL], 0, 0, 0); setE(pose.q[BONE.handR], 0, 0, 0);
+  return pose;
+}
+/** A hop (src/leap.js). v: 1 as he leaves the ground .. 0 at the top .. -1 as he comes down; speed: m/s over the ground: running, one knee leads. */
+export function poseHop(pose, v, speed = 0) {
+  const top = 1 - Math.abs(v), run = smoothstep(speed, 1.5, 4.5), up = Math.max(0, v), down = Math.max(0, -v);
+  pose.root.set(0, 0.945, 0);
+  setE(pose.q[BONE.pelvis], -0.06 - 0.1 * run, 0, 0); setE(pose.q[BONE.chest], -0.04 - 0.05 * down, 0, 0); setE(pose.q[BONE.head], 0.06 + 0.1 * run - 0.06 * down, 0, 0);
+  const l = 0.25 + 0.4 * top + 0.5 * run, r = 0.12 + 0.35 * top - 0.45 * run;
+  setE(pose.q[BONE.thighL], l, 0, -0.04); setE(pose.q[BONE.shinL], -l * 1.35 + 0.3 * run * down, 0, 0); setE(pose.q[BONE.thighL + 2], -0.45 * up - 0.15 * top, 0, 0);
+  setE(pose.q[BONE.thighR], r, 0, 0.04); setE(pose.q[BONE.thighR + 1], -0.3 - 0.5 * top - 0.35 * run, 0, 0); setE(pose.q[BONE.thighR + 2], -0.6 * up - 0.2 * top, 0, 0);
+  const a = 0.35 + 0.35 * top;
+  setE(pose.q[BONE.uarmL], 0.25 * up - 0.5 * run, 0, -a, 'ZXY'); setE(pose.q[BONE.farmL], 0.7, 0, 0);
+  setE(pose.q[BONE.uarmR], 0.25 * up + 0.7 * run, 0, a, 'ZXY'); setE(pose.q[BONE.farmR], 0.7, 0, 0);
+  setE(pose.q[BONE.handL], 0, 0, 0); setE(pose.q[BONE.handR], 0, 0, 0);
+  return pose;
+}
+/** Over something low (src/leap.js). k: 0 upright .. 1 knees drawn up; hand: where the left one rests on it, in his own frame, and how much (w). */
+export function poseVault(pose, k, hand) {
+  const w = hand.w;
+  pose.root.set(-0.05 * k * w, 0.945, 0);
+  setE(pose.q[BONE.pelvis], -0.42 * k, 0, 0.8 * k * w); setE(pose.q[BONE.chest], -0.14 * k, 0.12 * k * w, 0.15 * k * w); setE(pose.q[BONE.head], 0.34 * k, 0, -0.60 * k * w);
+  setE(pose.q[BONE.thighL], 0.1 + 1.72 * k, 0, 0.1 * k); setE(pose.q[BONE.shinL], -0.15 - 2.2 * k, 0, 0); setE(pose.q[BONE.thighL + 2], -0.35 * k, 0, 0);
+  setE(pose.q[BONE.thighR], 0.05 + 1.95 * k, 0, 0.16 * k); setE(pose.q[BONE.thighR + 1], -0.1 - 1.85 * k, 0, 0); setE(pose.q[BONE.thighR + 2], -0.35 * k, 0, 0);
+  setE(pose.q[BONE.uarmR], 0.1 + 0.25 * k, 0, 0.25 + 0.65 * k, 'ZXY'); setE(pose.q[BONE.farmR], 0.6, 0, 0); setE(pose.q[BONE.handR], 0, 0, 0);
+  setE(pose.q[BONE.uarmL], 0.1 + 0.3 * k, 0, -0.25 - 0.4 * k, 'ZXY'); setE(pose.q[BONE.farmL], 0.6, 0, 0); setE(pose.q[BONE.handL], 0, 0, 0);
+  if (w > 0) {
+    _tp.copy(pose); armTo(pose, -1, _a.set(hand.x, hand.y + 0.06, hand.z), _v.set(-0.9, 0.1, 0.5)); setE(pose.q[BONE.handL], 1.1, 0, 0);
+    for (const b of [BONE.uarmL, BONE.farmL, BONE.handL]) pose.q[b].copy(_q2.copy(_tp.q[b]).slerp(pose.q[b], w));
+  }
   return pose;
 }
 /** Standing and telling something, with the hands. Loop 8 s. */
@@ -1829,7 +1859,7 @@ function settle(B) {
  * Build the body geometry. lod 0: near (the player and people within ~11 m), 1: middle distance,
  * 2: distant (beyond ~23 m, 284 triangles; see people_distantGeometry).
  */
-export function buildPersonGeometry(lod = 0) {
+function* personGeometrySteps(lod = 0) {
   if (lod === 3) return people_shadowGeometry();
   if (lod >= 2) return people_distantGeometry();
   const near = lod === 0;
@@ -1880,6 +1910,7 @@ export function buildPersonGeometry(lod = 0) {
   ]), { segs: near ? 14 : 6, exp: 2.1, caps: [false, false] });
   B.end();
 
+  yield;
   // ---- arms, hands ----
   for (const side of [-1, 1]) {
     const [ua, fa, ha] = side < 0 ? [P_.uarmL, P_.farmL, P_.handL] : [P_.uarmR, P_.farmR, P_.handR];
@@ -1939,6 +1970,7 @@ export function buildPersonGeometry(lod = 0) {
     }
   }
 
+  yield;
   // ---- legs, shoes ----
   for (const side of [-1, 1]) {
     const [th, sh, ft] = side < 0 ? [P_.thighL, P_.shinL, P_.footL] : [P_.thighR, P_.shinR, P_.footR];
@@ -1995,10 +2027,12 @@ export function buildPersonGeometry(lod = 0) {
     }
   }
 
+  yield;
   // ---- head, ears, hair, beard: src/character-head.js ----
   buildHead(B, { tube, gridTris, pathTube, ellipsoid, PART, PART2, SLOT, BONE, REGION }, lod);
   const onHead = (phi, th, s, out = [0, 0, 0]) => headPoint(phi, th, s, out);
 
+  yield;
   // ---- headwear ----
   B.begin({ region: REGION.none, part: PART.cap });
   headShell(B, { s: near ? 1.105 : 1.17, segs: S.hair, rings: S.hairRings, phiMax: edge(1.17, 1.40, 1.52), slot: T.headwear, hem: near, bump: (ph) => 0.03 * smoothstep(ph, 0.2, 0.9) });
@@ -2050,6 +2084,7 @@ export function buildPersonGeometry(lod = 0) {
     B.end();
   }
 
+  yield;
   // ---- clothes on the torso ----
   const cloth = torso;
   const torsoZ = (y, back, x = 0) => { // front (or back) surface z of the torso at height y, x to the side
@@ -2110,6 +2145,7 @@ export function buildPersonGeometry(lod = 0) {
   ]), { segs: near ? 14 : 6, exp: 2.2, caps: [false, false], bindFn: legBind });
   B.end();
 
+  yield;
   // ---- bags ----
   B.begin({ region: REGION.torso, part: PART.backpack });
   tube(B, keep([
@@ -2165,8 +2201,11 @@ export function buildPersonGeometry(lod = 0) {
 
   people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead });
 
+  yield;
   return packGeometry(settle(B), `person-lod${lod}`);
 }
+
+export const buildPersonGeometry = (lod = 0) => atOnce(personGeometrySteps(lod));
 
 function packGeometry(B, name) {
   const geo = new THREE.BufferGeometry();
@@ -2527,6 +2566,8 @@ export function personGeometry(lod = 0) {
   if (!_geoCache.has(lod)) _geoCache.set(lod, buildPersonGeometry(lod));
   return _geoCache.get(lod);
 }
+/** The same, for inSteps() (src/baked.js): made ahead, so that nobody waits for it later. */
+export function* personSteps(lod) { if (!_geoCache.has(lod)) { const g = yield* personGeometrySteps(lod); if (!_geoCache.has(lod)) _geoCache.set(lod, g); } return _geoCache.get(lod); }
 
 /**
  * Count the triangles that are actually drawn (not collapsed) for a given look mask.
@@ -2706,6 +2747,14 @@ const EYES = new THREE.Vector3(0, 1.664, -0.085); // between them, on the body a
 export const EYE_HEIGHT = EYES.y;
 /** m from the lens: who comes closer melts away, so that nobody stands before the picture of the start menu. 0: nobody does (the game). */
 export const lensRoom = { value: 0 };
+/** The trolley whose room is drawn close up (src/tram-inside.js says): who is inside it stands in the light of its lamps, not only in that of the street.
+ *  At: the middle, x and z, and the way along; Is: half its length (0: there is none), how much it bends, what comes in from outside; Lamp: their light. */
+export const cabin = { cabinAt: { value: new THREE.Vector4() }, cabinIs: { value: new THREE.Vector3() }, cabinLamp: { value: new THREE.Vector3() } };
+const CABIN = /* glsl */`
+if (cabinIs.x > 0.0) {
+  vec2 d = cameraPosition.xz - (vec4(vViewPosition, 0.0) * viewMatrix).xz - cabinAt.xy; float a = dot(d, cabinAt.zw), b = dot(d, vec2(-cabinAt.w, cabinAt.z)) - cabinIs.y * a * a;
+  if (abs(a) < cabinIs.x && abs(b) < 1.32) { reflectedLight.directDiffuse *= cabinIs.z; reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * cabinIs.z + diffuseColor.rgb * cabinLamp * (0.66 + 0.34 * (vec4(normal, 0.0) * viewMatrix).y); }
+}`;
 const OWN_NEAR = 0.21; // m before his own eyes in which nothing of himself is drawn
 
 /**
@@ -2738,7 +2787,7 @@ export function createPersonMaterials({ texture = null, room = null } = {}) {
       .replace('#include <common>', `#include <common>\n${PAINT_PARS}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${PAINT_MAIN}`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse * vPersonColor, opacity );')
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${room ? GLOW_ROOM : GLOW}`);
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${room ? GLOW_ROOM : CABIN + GLOW}`);
     if (room) {
       Object.assign(shader.uniforms, room);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${ROOM_VERTEX}`)
@@ -2747,8 +2796,8 @@ export function createPersonMaterials({ texture = null, room = null } = {}) {
         .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal )', 'mix( vRoomDown, vRoomUp, 0.5 * dot( geometryNormal, hemisphereLights[ i ].direction ) + 0.5 )'));
       return;
     }
-    Object.assign(shader.uniforms, skyUniforms, { lensRoom });
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform float lensRoom;\n${SKY_GLSL}`)
+    Object.assign(shader.uniforms, skyUniforms, cabin, { lensRoom });
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform float lensRoom; uniform vec4 cabinAt; uniform vec3 cabinIs, cabinLamp;\n${SKY_GLSL}`)
       .replace('void main() {', `void main() {
         if (lensRoom > 0.0 && length(vViewPosition) < lensRoom * (0.72 + 0.28 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))))) discard;`);
     if (!texture) shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float uGone; uniform float uOwn;
@@ -2965,7 +3014,7 @@ export function createCharacter(look = LOOKS[0]) {
   const moving = new Pose(), idle = new Pose(), idlePrev = new Pose(), pose = new Pose(), from = new Pose();
   let fromT = 1;                   // 0..1 through the blend into or out of 'ride'
   let phase = 0, idleT = 0, moveW = 0, lastSpeed = 0, pitch = 0, roll = 0, ridePhase = 0;
-  const air = new Pose(); let airW = 0, airT = 0, airLean = 0, airUp = 0, airBank = 0, airBoth = 0; // flying (poseFly)
+  let aloft = 0; const air = new Pose(); let airW = 0, airT = 0, airLean = 0, airUp = 0, airBank = 0, airBoth = 0; // flying (poseFly)
   let poseName = 'auto', prevIdle = 'stand', idleBlend = 1;
   const rows = uniforms.uBones.value;
   let low = 0, sits = poseCross; const tilt = { pitch: 0, roll: 0 }; // on the ground: how far down he is, how he sits, how the ground lies there
@@ -3030,6 +3079,9 @@ export function createCharacter(look = LOOKS[0]) {
       airBank += ((on ? clamp(-motion.airBank * 0.3, -0.7, 0.7) : 0) - airBank) * k; airBoth += ((on && motion.airFast ? 1 : 0) - airBoth) * k;
       poseFly(air, airT, airLean, airUp, airBank, airBoth); blendPose(pose, pose, air, smoothstep(airW, 0, 1));
     } else airLean = airUp = airBank = airBoth = 0;
+    const L = motion.leap ?? null; aloft = L ? L.by : 0; // a hop, a vault (src/leap.js); and the knees give when he lands
+    if (aloft > 0) blendPose(pose, pose, L.pose, smoothstep(aloft, 0, 1));
+    if (L && L.dip > 0.001) { pose.root.y -= Math.min(0.12, L.dip); for (const b of [BONE.thighL, BONE.thighR]) { const a = Math.acos(1 - Math.min(0.12, L.dip) / (THIGH_LEN + SHIN_LEN)); pose.q[b].multiply(_q2.setFromAxisAngle(X_AXIS, a)); pose.q[b + 1].multiply(_q2.setFromAxisAngle(X_AXIS, -2 * a)); pose.q[b + 2].multiply(_q2.setFromAxisAngle(X_AXIS, a)); } }
     holdW = clamp(holdW + (hold && poseName === 'auto' && !motion.air ? 1 : -1) * dt / 0.25, 0, 1);
     if (holdW > 0) {
       const w = smoothstep(holdW, 0, 1);
@@ -3125,7 +3177,7 @@ export function createCharacter(look = LOOKS[0]) {
     /** How far the pelvis is above its standing height, m (for the blob shadow). */
     get lift() { return Math.max(0, (pose.root.y - 0.948) * compiled.build[0]); },
     get height() { return REFERENCE_HEIGHT * compiled.build[0]; },
-    get phase() { return moveW > 0.3 ? phase : -1; }, // 0 the left heel comes down, 0.5 the right one; -1: stands
+    get phase() { return moveW > 0.3 && aloft < 0.4 ? phase : -1; }, // 0 the left heel comes down, 0.5 the right one; -1: stands
     /** 0: there, towards 1: melting away (the camera has come close). */
     set gone(k) { uniforms.uGone.value = k; },
     /** Seen through his own eyes: his head is not drawn, but it throws its shadow. */

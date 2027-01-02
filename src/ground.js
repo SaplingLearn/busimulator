@@ -63,9 +63,10 @@
 
 import * as THREE from 'three';
 import { toWorld } from './frame.js';
-import { baked } from './baked.js';
+import { atOnce, baked, breathe, inSteps } from './baked.js';
 import { CELL_SIZE, ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
 import { applyStreetRecords, RECORDS_PATH } from './street-records.js';
+import { sportsPlan } from './sports-fields.js';
 import { COVER_PATH, EDGE, isStub, paintCover, withCover } from './cover.js';
 import { joinWays, WAYS_PATH } from './beyond-ways.js';
 import { KIND, groundMaterial } from './street-surface.js';
@@ -548,7 +549,7 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   const col = Object.fromEntries(Object.entries(P).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, Object.assign(b.color(v), { kind: KIND[k] })]));
   const lanes = lanesOf(net, surface), cut = createCutting(data), fronts = collision ? walkFronts({ surface, collision }) : [];
 
-  // 1. base plane; round it lies a skirt (assembleGround), until the town outside is there (src/beyond.js)
+  // 1. base plane; round it lies a skirt (assembleSteps), until the town outside is there (src/beyond.js)
   b.rect(minX, minZ, maxX, maxZ, Y, col.base);
 
   // 1a. the low strip beside the river is green where the map says nothing: lawn, and the dark belt of trees behind the
@@ -924,7 +925,7 @@ export function maskPieces(surface) {
  */
 export function buildGround(data, river = null, options = {}) {
   const surface = options.surface ?? createSurface({ ground: data });
-  const ground = assembleGround(groundValue(data, river, { ...options, surface }));
+  const ground = atOnce(assembleSteps(groundValue(data, river, { ...options, surface })));
   return Object.assign(ground, { data, surface });
 }
 
@@ -934,7 +935,7 @@ export function buildGround(data, river = null, options = {}) {
  * not here yet: src/world-start.js adds them (`data`, `surface`) when the rest of the world is made.
  */
 export async function bakedGround(args) {
-  return assembleGround(await baked('ground', async () => groundValue(...await args())));
+  return inSteps(assembleSteps(await baked('ground', async () => groundValue(...await args()))));
 }
 
 /** Everything about the ground that takes work, as plain data. */
@@ -996,13 +997,13 @@ function geometryOf({ index, attributes }) {
   return g;
 }
 
-function assembleGround({ bounds, attribution, trees, treePlan, batches, triangles, under }) {
+function* assembleSteps({ bounds, attribution, trees, treePlan, batches, triangles, under }) {
   const group = new THREE.Group();
   group.name = 'ground';
   const { pave, road, opening, plate: plateMaterial, low, lowDepth } = groundMaterials();
   const HOW = { 'ground-flat': [pave, -10.5, true], 'ground-depth': [opening, -11, false], 'ground-road': [road, -10.7, true], 'low-depth': [lowDepth, -10.45, false], 'ground-low': [low, -10.35, true] }; // material, renderOrder, shadows on it
   for (const frozen of batches) {
-    const [material, order, receives] = HOW[frozen.name], batch = ChunkedBatch.thaw(frozen, material);
+    const [material, order, receives] = HOW[frozen.name], batch = yield* ChunkedBatch.thawSteps(frozen, material);
     batch.renderOrder = order; batch.receiveShadow = receives;
     group.add(batch);
   }
@@ -1032,7 +1033,12 @@ export async function fetchGround() {
     return res.json();
   };
   const [data, river, records, cover, beyond] = await Promise.all([getJson('data/ground.json'), getJson('data/river.json', true), getJson(RECORDS_PATH, true), getJson(COVER_PATH, true), getJson(WAYS_PATH, true)]);
+  await breathe();
   joinWays(data, river, beyond); // the streets and the river go on past the edge
+  sportsPlan(); // (asked for by the two that follow: made ahead, in a step of its own)
+  await breathe();
   // recorded trees replace the map's list; lamps and furniture read data.records
-  return { data: withCover(applyStreetRecords(data, records), cover), river };
+  const recorded = applyStreetRecords(data, records);
+  await breathe();
+  return { data: withCover(recorded, cover), river };
 }

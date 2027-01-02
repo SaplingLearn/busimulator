@@ -25,6 +25,7 @@ import random
 import sys
 
 FILE = pathlib.Path(__file__).with_name("facades.json")
+FRONTS = FILE.with_name("front-doors.json")        # the leaves of its doors: tools/bake_front_doors.mjs
 VERSION = 1
 FACE = 0.3                  # the walls are drawn this far outside the outline (WALL_OUT), a little more on tall ones
 
@@ -554,6 +555,21 @@ class Door:
         self.i, self.u, self.v, self.w, self.h, self.y, self.facing = i, u, v, w, h, y, facing
         self.leaf, self.glazed, self.kind, self.run, self.recess, self.main = leaf, glazed, kind, run, recess, False
         self.look, self.leaves, self.hand = look, leaves, hand
+        self.front = None                      # its leaves as they are drawn outdoors: dict(w, face, frame, leaves, groups, parts, mats) of front-doors.json
+
+    def pairs(self):
+        """A bank of doors with posts between them: each pair (or single door) as a door of its own. Else itself alone."""
+        F = self.front
+        if not F or not F.get("groups"):
+            return [self]
+        out, f = [], math.radians(self.facing)
+        for g, (a, b) in enumerate(F["groups"]):
+            m = (a + b) / 2000                 # to the right of who stands outside: against u of who looks out
+            d = Door(self.i, self.u + math.cos(f) * m, self.v + math.sin(f) * m, (b - a) / 1000, self.h, self.y, self.facing, self.leaf, self.glazed, self.kind, self.run, self.recess, self.look, 2, self.hand)
+            d.main = self.main
+            d.front = {**F, "w": b - a, "leaves": [[p, s - (a + b) / 2] for p, s, k in F["leaves"] if k == g], "groups": None}
+            out.append(d)
+        return out
 
     def __repr__(self):
         return f"Door({self.i}: u={self.u:.2f} v={self.v:.2f} w={self.w:.2f} h={self.h:.2f} y={self.y:.2f} facing={self.facing:.0f} {self.kind}{' main' if self.main else ''})"
@@ -623,6 +639,10 @@ class Facade:
         self.outline = self.volumes[row["volumes"].index(big)].ring
         self.storeys = [max(0.0, y) if k == 0 else y for k, y in enumerate(big["ys"])]
         self.doors = [Door(i, *self._plan(d), d[4], d[6] - d[5], d[5], self._rot(d[2], d[3]), *d[7:]) for i, d in enumerate(ds)]
+        for d in self.doors:
+            d.front = row.get("fronts", {}).get(str(d.i))
+            if d.front:
+                d.w, d.h = d.front["w"] / 1000, d.front.get("h", d.h * 1000) / 1000
         if main is not None:
             self.doors[main].main = True
             self.doors.sort(key=lambda d: (not d.main, d.i))
@@ -745,4 +765,13 @@ def load(path=FILE):
         head = json.loads(f.readline())
         if head.get("version") != VERSION:
             raise SystemExit("facades.json is of another version: run npm run buildings")
-        return {r["ref"]: r for r in map(json.loads, f)}
+        rows = {r["ref"]: r for r in map(json.loads, f)}
+    if FRONTS.exists():
+        F = json.loads(FRONTS.read_text())
+        for at, d in F["doors"].items():
+            ref, i = at.split("#")
+            if ref in rows:                    # (with the row, so that the cache sees a change of it)
+                s, row = d.get("shift", 0) / 1000, rows[ref]["doors"][int(i)]
+                row[0], row[1] = row[0] - s * row[3], row[1] + s * row[2]      # beside a light, not in the middle of both
+                rows[ref].setdefault("fronts", {})[i] = {**d, "parts": {p[0]: F["parts"][p[0]] for p in d["leaves"]}, "mats": F["mats"]}
+    return rows

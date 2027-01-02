@@ -16,13 +16,14 @@
 // THE ENDS: west, the last stop inside the border is Packard's Corner: everybody out, and who does not go is put there. East, the
 // train goes down into the tunnel, it gets dark, and he stands at the head of Kenmore's stairs. From there E takes him back: it is
 // dark for a moment, in which the clock goes on to when the next train comes up.
-import { CAR, CARS, DOORS, PLACES, SECTIONS, chainage, createFrame, doorS, doorway, frameAt, fullness, headingOf, keepIn, openAt, railAt, served, toCar, toWorld } from './tram-car.js';
+import { CAR, CARS, DOORS, PLACES, SEAT, SECTIONS, chainage, createFrame, doorS, doorway, frameAt, fullness, headingOf, keepIn, openAt, railAt, served, toCar, toWorld } from './tram-car.js';
 import { STOPS } from './transit-data.js';
 import { createPlace, placeOf, whenAt } from './transit-schedule.js';
 import { createTramRiders } from './tram-riders.js';
 import { busyness } from './people-sim.js';
 import { KIND } from './obstacles.js';
 
+const ALONG = 1, INTO = 2, TURN = 3, SITS = 4, RISE = 5, OUTWARD = 6; // the way to a seat and from it (go; 0: none)
 export const RIDE = {
   walk: 1.7, run: 2.6, boom: 2.6,   // m/s in the car; m of the camera behind him
   reach: 2.6,                       // m: a seat, or a door seen from the platform, that E takes
@@ -31,6 +32,7 @@ export const RIDE = {
   dark: [38, -2],                   // m before the tunnel's front: it begins to get dark, and is
   start: -6,                        // where he is when he comes back out of it
   stairs: { x: 987.2, z: 122.6, yaw: 0.6, r: 5 }, // the head of the stair at Kenmore, seen from beside its canopy
+  seat: { walk: 1.45, rise: 0.34, most: 2.5, turn: 7, view: 1.1, down: 0.95, high: 1.27, aside: 0.32, boom: 2.1 }, // to a seat: m/s, s until he can walk again, s a leg of the way takes at most, 1/s he turns round, rad the view may be off before it comes round by itself; the camera: s it takes, m over the floor and beside the middle what it looks at, m behind it
   hold: 1.1,                        // s that it stays dark after a leap
 };
 // Seen through the car's windows these need no shadow (as from a room, src/interiors.js): each costs a draw call. The train itself keeps its own: it shades the room.
@@ -49,8 +51,8 @@ export function createTramRide(ctx, { people = null } = {}) {
   const HINT_ON = 'E · get on', HINT_SIT = 'E · sit down', HINT_UP = 'E · stand up', LAST_STOP = 'Last stop: everybody gets off here', NO_FARTHER = 'This train leaves the campus · to Kenmore from the other side', OTHER_DOOR = 'Get off by the other door', TUNNEL = 'Next stop: Kenmore, the end of the ride', DOWN = 'E · down to the trains', HOLDS = 'The door waits for you', GONE_DOWN = 'Kenmore';
 
   // ---- the ride's own state -------------------------------------------------------------------------------------------------
-  let on = false, car = 0, seat = -1, auto = -1, heading = 0, ph = 0, open = 0, holding = -1, note = '', noteT = 0, glide = 0, gd = 0, gw = 0, near = null, nearK = -1, shut = 0, word = null, rides = 0, from = -1;
-  const me = { d: 0, w: 0 }, A = new Float64Array(6), CX = 0, CZ = 1, HELD = 2, COVER = 3, DARK_T = 4, FAR = 5; // (numbers of every picture in an array: no new objects)
+  let on = false, car = 0, seat = -1, auto = -1, heading = 0, ph = 0, open = 0, holding = -1, note = '', noteT = 0, go = 0, last_ = -1, near = null, nearK = -1, shut = 0, word = null, rides = 0, from = -1;
+  const me = { d: 0, w: 0 }, A = new Float64Array(12), CX = 0, CZ = 1, HELD = 2, COVER = 3, DARK_T = 4, FAR = 5, FACE = 6, LEG = 7, LOW = 8, AIM = 9, SIDE = 10; // (numbers of every picture in an array: no new objects)
   let after = null; // what to do once it is dark
   const border = ctx.collision.forPlayer?.border ?? ctx.collision.border ?? null, usable = new Map(); // `${dir}${stop}` -> bits of the doors one can get out at
   for (const dir of [1, -1]) stops.forEach((st, i) => {
@@ -69,12 +71,22 @@ export function createTramRide(ctx, { people = null } = {}) {
 
   // ---- what src/player.js asks while he is in the car ----------------------------------------------------------------------------
   const way = {
-    get walk() { return seat >= 0 || glide > 0 ? 0 : RIDE.walk; }, get run() { return seat >= 0 || glide > 0 ? 0 : RIDE.run; }, boom: RIDE.boom, get wish() { return wish.on ? wish : null; },
+    get walk() { return go ? 0 : RIDE.walk; }, get run() { return go ? 0 : RIDE.run; }, get boom() { return RIDE.boom + (RIDE.seat.boom - RIDE.boom) * ease(A[LOW]); },
+    /** Which way he looks while he goes to a seat and sits: between the rows he steps aside, with his back to it. Through his own eyes the view says. */
+    get face() { return go > ALONG && go !== SITS && !player.seesOut ? heading + A[FACE] : undefined; },
+    /** What the camera looks at while he sits: him, seen from over the aisle, where no rail and no head is before the lens. */
+    get aim() { return go || A[LOW] > 0 ? sees : null; },
+    /** His own eyes while he goes down on to a seat and comes up: back first and then down, not through the head of who sits before him. How much of his own body, which bows under them, is left out: 0..1. */
+    eyes(e) {
+      if (go !== SITS && go !== RISE) return 0; const p = PLACES[last_]; toCar(F, e.x, e.z, c2);
+      const over = (p.d - c2.d) * p.turn + 0.02 - 0.34 * smooth(1.3, 1.6, e.y - at.y); if (over > 0) { e.x -= at.tx * over * p.turn; e.z -= at.tz * over * p.turn; }
+      return clamp(over * 9, 0, 1);
+    }, get wish() { return wish.on ? wish : null; },
     get feet() { toWorld(F, me.d, me.w, floorAt(me.d, me.w), o); return o.y; },
     resolve(x, z, px, pz) {
       const dx = x - px, dz = z - pz; toWorld(F, me.d, me.w, 0, o);
       let d = me.d - (dx * o.tx + dz * o.tz), w = me.w - dx * o.tz + dz * o.tx; const wd = d, ww = w;
-      if (auto < 0) {
+      if (auto < 0 && !go) {
         me.d = d; me.w = w; riders?.push(me); d = me.d; w = me.w;
         const k = me.w > 1.03 ? doorBeside(d) : -1; // in the doorway: aside first, then through
         if (k >= 0 && open & (1 << k)) {
@@ -95,6 +107,9 @@ export function createTramRide(ctx, { people = null } = {}) {
       if (vy > 1e-4) t = Math.min(t, (CAR.ceiling - 0.06 - y) / vy); else if (vy < -1e-4) t = Math.min(t, (y - (w > CAR.half ? platformH(chainage(F, me.d)) : CAR.floor) - 0.3) / -vy);
       if (w <= CAR.half) {
         const c = CARS[car]; if (vd > 1e-4) t = Math.min(t, (c.to - 0.05 - d) / vd); else if (vd < -1e-4) t = Math.min(t, (d - c.from - 0.05) / -vd);
+        for (let k = c.a; k + 1 < c.b; k++) for (let e = 0; e < 2; e++) { // the walls at the bellows: only through the passage
+          const b = e ? SECTIONS[k + 1].room[0] : SECTIONS[k].room[1], tb = (b - d) / (Math.abs(vd) > 1e-4 ? vd : 1e-4); if (tb > 0 && tb < t && (Math.abs(w + vw * tb) > CAR.gangway - 0.1 || y + vy * tb > 2.42)) t = tb + 0.08;
+        }
         const room = CAR.wall - 0.2, tw = vw > 1e-4 ? (room - w) / vw : vw < -1e-4 ? (room + w) / -vw : Infinity;
         if (tw < t) { const k = vw > 0 ? doorBeside(d + vd * tw) : -1; if (!(k >= 0 && open & (1 << k) && Math.abs(d + vd * tw - SECTIONS[k].door) < SECTIONS[k].width / 2 - 0.15 && y + vy * tw < 2.35)) t = tw; else t = Math.min(t, tw + (CAR.edge + 0.2 - room) / Math.abs(vw)); } // (no further out than the platform's edge: at Packard's Corner a shelter stands close to it)
       }
@@ -105,12 +120,13 @@ export function createTramRide(ctx, { people = null } = {}) {
   const doorBeside = (d) => { for (let k = CARS[car].a; k < CARS[car].b; k++) if (Math.abs(d - SECTIONS[k].door) < SECTIONS[k].width / 2 + 0.2) return k; return -1; };
 
   function board(dir, n, d, w) {
-    on = true; car = d < SECTIONS[3].d0 ? 0 : 1; me.d = d; me.w = w; seat = -1; glide = 0; auto = -1; holding = -1; rides++; placeOf(dir, n, T(), P); frameAt(L, dir, P.s, F); from = P.stop;
+    if (seat >= 0) { riders?.leave(seat); player.settled = false; player.setPose('auto'); }
+    on = true; car = d < SECTIONS[3].d0 ? 0 : 1; me.d = d; me.w = w; seat = -1; go = 0; A[LOW] = 0; auto = -1; holding = -1; rides++; placeOf(dir, n, T(), P); frameAt(L, dir, P.s, F); from = P.stop;
     toWorld(F, d, w, floorAt(d, w), at); heading = headingOf(at); ph = at.y; A[CX] = player.position.x; A[CZ] = player.position.z; open = openBits();
     player.setIndoors(way); want(dir, n, car); shades(false);
   }
   function off() {
-    on = false; auto = -1; wish.on = false; holding = -1; A[HELD] = 0; if (seat >= 0) unsit(); glide = 0; player.setIndoors(null); from = -1; shades(true);
+    on = false; auto = -1; wish.on = false; holding = -1; A[HELD] = 0; if (seat >= 0) unsit(); go = 0; A[LOW] = 0; player.setIndoors(null); from = -1; shades(true);
   }
   const bare = [];
   function shades(back_) {
@@ -120,15 +136,45 @@ export function createTramRide(ctx, { people = null } = {}) {
   function openBits() { let b = 0; if (P.stop >= 0) { const may = leaves(P) || true ? doorsAt(P) : 0; for (let k = CARS[car].a; k < CARS[car].b; k++) if (may & (1 << k) && Math.max(openOf(P, k), holding === k ? A[HELD] : 0) > 0.7) b |= 1 << k; } return b; }
 
   // ---- seats ------------------------------------------------------------------------------------------------------------------------
+  const AHEAD = PLACES.map((p) => (p.stand ? -1 : PLACES.findIndex((q) => !q.stand && q.turn === p.turn && Math.abs(q.w - p.w) < 0.01 && (p.d - q.d) * p.turn > 0.5 && (p.d - q.d) * p.turn < 1))); // the seat before each
   function freeSeat() {
-    let best = -1, bd = 1.25; if (me.w > 1.05) return -1;
-    for (let q = 0; q < PLACES.length; q++) { const p = PLACES[q]; if (p.stand || SECTIONS[p.k].car !== car || (riders && riders.car === car && !riders.isFree(q))) continue; const e = Math.abs(p.d - me.d) * 1.1 + Math.abs(p.w - me.w) * 0.6 + (Math.sign(p.w) === Math.sign(Math.cos(player.cameraYaw - heading) > 0.5 ? me.w || 1 : -Math.sin(player.cameraYaw - heading)) ? 0 : 0.12); if (e < bd) { bd = e; best = q; } }
+    let best = -1, bd = Infinity; if (me.w > 1.05) return -1; const crowd = riders && riders.car === car;
+    for (let q = 0; q < PLACES.length; q++) {
+      const p = PLACES[q]; if (p.stand || SECTIONS[p.k].car !== car || (crowd && (!riders.isFree(q) || (Math.abs(p.w) > 1 && !riders.isFree(q + 1))))) continue; // (nobody climbs over who sits at the aisle)
+      let e = Math.abs(p.foot + p.turn * 0.3 - me.d) * 1.1 + Math.abs(p.w - me.w) * 0.6; if (e > 1.25) continue;
+      if (Math.sign(p.w) !== Math.sign(Math.cos(player.cameraYaw - heading) > 0.5 ? me.w || 1 : -Math.sin(player.cameraYaw - heading))) e += 0.12;
+      if (crowd && AHEAD[q] >= 0 && !riders.isFree(AHEAD[q])) e += 0.3; // rather one with nobody's head before it
+      if (e < bd) { bd = e; best = q; }
+    }
     return best;
   }
-  function sit(q) { const p = PLACES[q]; seat = q; riders?.take(q); glide = 1; gd = me.d; gw = me.w; player.velocity.set(0, 0); player.setPose('sit'); player.yaw = heading + (p.turn > 0 ? 0 : Math.PI); }
-  function unsit() { const p = PLACES[seat]; riders?.leave(seat); seat = -1; player.setPose('auto'); glide = 1; gd = me.d; gw = me.w; SEAT.d = p.d - p.turn * 0.1; SEAT.w = Math.sign(p.w) * 0.15; }
-  const SEAT = { d: 0, w: 0 };
-
+  // He walks there on his own feet: along the aisle, in between the rows with his back to the seat, and only then he sits down; his place stays
+  // before the seat, the body goes back on to it (poseDown, poseSeated in src/character.js). Up again it is the same, backwards.
+  const sees = { x: 0, y: 0, z: 0 }, out = { d: 0, w: 0 }, ease = (t) => t * t * (3 - 2 * t);
+  function sit(q) { seat = last_ = q; riders?.take(q); go = ALONG; A[LEG] = 0; A[FACE] = wrap(player.yaw - heading); A[AIM] = 1; }
+  function unsit() {
+    riders?.leave(seat); seat = -1; A[LEG] = 0; if (go === SITS) A[FACE] = PLACES[last_].turn > 0 ? 0 : Math.PI;
+    go = go === SITS ? RISE : go === ALONG ? 0 : OUTWARD; player.settled = false; if (player.character?.poseName !== 'auto') player.setPose('auto');
+  }
+  function lower(p) { player.character?.sitOn?.({ high: SEAT.high, feet: p.feet, out: 0, back: true }); player.setPose('cross'); player.settled = true; }
+  /** The way to the seat and from it, step by step; where he wants to go: wish. */
+  function guide(dt) {
+    const p = PLACES[last_], R = RIDE.seat, side = Math.sign(p.w), ahead = p.turn > 0 ? 0 : Math.PI; let d = me.d, w = me.w, there = true; wish.on = true; wish.x = wish.z = 0; A[LEG] += dt;
+    if (go === ALONG) { w = side * 0.12; if (Math.abs(me.w - w) < 0.2) d = p.foot; there = false; } else if (go === INTO) { d = p.foot; w = p.w; there = false; } else if (go === OUTWARD) { out.d = p.foot; out.w = side * 0.12; keepIn(car, out, open); d = out.d; w = out.w; there = false; } // (before the first row that is a hand's breadth on)
+    if (!there) {
+      const x = d - me.d, y = w - me.w, l = Math.hypot(x, y), v = Math.min(R.walk, 0.35 + l * 6, l / dt); there = l < 0.02 && (go !== ALONG || d === p.foot); if (A[LEG] > R.most) { me.d = go === ALONG ? p.foot : d; me.w = w; there = true; }
+      if (!there && l > 1e-4) { const a = (x / l) * v, b = (y / l) * v; wish.x = -a * at.tx - b * at.tz; wish.z = -a * at.tz + b * at.tx; }
+    }
+    if (go > ALONG && go < SITS) { // round, and through his own eyes the view with him
+      const k = 1 - Math.exp(-R.turn * dt), e = wrap(ahead - (player.seesOut ? wrap(player.cameraYaw - heading) : A[FACE])); if (player.seesOut) player.turn(e * k, 0, true); else A[FACE] += e * k;
+      if (go === TURN) there = Math.abs(e) < 0.06 || A[LEG] > R.most;
+    }
+    if (go === SITS) {
+      const k = Math.min(1, dt * 5); me.d += (p.foot - me.d) * k; me.w += (p.w - me.w) * k; // (the last two centimetres while he goes down)
+      if (player.character && player.character.poseName !== 'cross') lower(p); // (somebody else by now: C)
+      const e = wrap(heading + ahead - side * p.turn * 0.25 - player.cameraYaw); if (!player.seesOut && A[AIM] && player.lookIdle > A[LEG]) { if (Math.abs(e) < 0.05 || (A[LEG] < 0.1 && Math.abs(e) < R.view)) A[AIM] = 0; else player.turn(Math.sign(e) * Math.min(Math.abs(e) * 2.4, 1.9) * Math.min(1, A[LEG] * 2) * dt, 0, true); } else A[AIM] = 0;
+    } else if (go === RISE) { if (A[LEG] > R.rise) { go = OUTWARD; A[LEG] = 0; } } else if (there) { A[LEG] = 0; if (go === OUTWARD) { go = 0; wish.on = false; } else if (++go === SITS) lower(p); }
+  }
   // ---- before the player moves --------------------------------------------------------------------------------------------------------
   function carry(dt) {
     cover(dt);
@@ -139,18 +185,22 @@ export function createTramRide(ctx, { people = null } = {}) {
     placeOf(P.dir, P.n, T(), P); if (!P.on) { off(); return; }
     if (P.stop >= 0) from = P.stop;
     frameAt(L, P.dir, P.s, F);
-    // onto the seat, off it
-    if (glide > 0) { glide = Math.max(0, glide - dt / 0.55); const e = 1 - glide * glide * (3 - 2 * glide), t = seat >= 0 ? PLACES[seat] : SEAT; me.d = gd + (t.d - gd) * e; me.w = gw + (t.w - gw) * e; }
     toWorld(F, me.d, me.w, floorAt(me.d, me.w), at); const h = headingOf(at);
     player.carry(at.x, at.z, wrap(h - heading), at.y - ph); heading = h; ph = at.y; A[CX] = at.x; A[CZ] = at.z;
-    if (seat >= 0) player.yaw = heading + (PLACES[seat].turn > 0 ? 0 : Math.PI);
+    if (go === SITS) player.yaw = wrap(heading + (PLACES[seat].turn > 0 ? 0 : Math.PI));
+    A[LOW] = Math.max(0, Math.min(1, A[LOW] + (go === SITS ? dt : -dt * 1.6) / RIDE.seat.down));
+    // what the camera looks at stays over the aisle, so that the way behind it is free, and comes down with him
+    if (go || A[LOW] > 0) {
+      const q = PLACES[last_], e = ease(A[LOW]), a = RIDE.seat.aside; A[SIDE] += clamp(clamp(me.w, -a, a) - A[SIDE], -dt * 1.6, dt * 1.6);
+      toWorld(F, me.d + q.turn * (q.feet + 0.2) * e, A[SIDE], floorAt(me.d, me.w), sees); sees.y += 1.45 + (RIDE.seat.high - 1.45) * e;
+    } else A[SIDE] = me.w;
     // the doors, and who stands in one
-    const k = me.w > 0.98 ? doorBeside(me.d) : -1;
+    const k = me.w > 0.98 && !go ? doorBeside(me.d) : -1;
     if (P.stop >= 0 && k >= 0 && P.u >= DOORS.close - 0.05 && P.u < DOORS.latest && openOf(P, k) > 0) holding = k;
     if (holding >= 0) A[HELD] = P.stop >= 0 && P.u < DOORS.latest && k === holding ? 1 : Math.max(0, A[HELD] - dt / 0.9);
     if (holding >= 0 && A[HELD] <= 0) holding = -1;
-    open = openBits(); wish.on = false;
-    if (auto === -1 && k >= 0 && P.stop >= 0 && P.u >= DOORS.latest - 0.05 && me.w < 1.75) auto = me.w < 1.36 ? 10 + k : 20 + k; // in or out, whatever is nearer
+    open = openBits(); wish.on = false; if (go) guide(dt);
+    if (auto === -1 && !go && k >= 0 && P.stop >= 0 && P.u >= DOORS.latest - 0.05 && me.w < 1.75) auto = me.w < 1.36 ? 10 + k : 20 + k; // in or out, whatever is nearer
     if (auto >= 0) {
       const q = auto % 10, D = SECTIONS[q].door, outward = auto >= 20; let ad = clamp(D - me.d, -1, 1), aw = outward ? 2 - me.w : 0.7 - me.w; if (!outward && me.w > 1.5 && Math.abs(ad) > 0.3) aw = Math.max(1.75 - me.w, -0.2);
       const l = Math.hypot(ad, aw), v = 1.9; if (l < 0.12 || (Math.abs(aw) < 0.08)) auto = -1; else { ad *= v / l; aw *= v / l; wish.on = true; wish.x = -ad * at.tx - aw * at.tz; wish.z = -ad * at.tz + aw * at.tx; }
@@ -209,13 +259,13 @@ export function createTramRide(ctx, { people = null } = {}) {
       const v = player.velocity; toWorld(F2f(near), SECTIONS[nearK].door, 1.4, 0, o); toCar(F2, p.x, p.z, c2); const into = v.x * o.tz - v.y * o.tx;
       if (!leaves(P2) && into > 0.4 && c2.w < 1.95 && Math.abs(c2.d - SECTIONS[nearK].door) < SECTIONS[nearK].width / 2 + 0.1 && P2.u < DOORS.close - 0.1) { boardedAt = P2.stop; board(near.dir, near.n, c2.d, c2.w); slot = list.indexOf(near); }
     }
-    show.slot = slot; inside?.show(slot, show.car); inside?.end();
+    show.slot = slot; shownT = slot >= 0 ? list[slot] : null; inside?.show(slot, show.car, doorOf); inside?.lens(on && !player.seesOut && !still); inside?.end();
     if (riders && slot >= 0) {
       if (on) riders.step(dt, F, P, me.d, me.w, busyness(ctx.clock.hours)); else { const t = list[slot]; placeOf(t.dir, t.n, T(), P2); frameAt(L, t.dir, P2.s, F2); toCar(F2, p.x, p.z, c2); riders.step(frozen ? 0 : dt, F2, P2, c2.w > 1.6 ? NaN : c2.d, c2.w, busyness(ctx.clock.hours)); }
     }
     void ob;
   }
-  let boardedAt = -1;
+  let boardedAt = -1, shownT = null; const doorOf = (k) => (shownT ? transit.hooks.open(shownT, k) : 0);
   const F2f = (t) => { placeOf(t.dir, t.n, T(), P2); return frameAt(L, t.dir, P2.s, F2); };
   /** m from the player (or a fixed camera) to car c of the train that is shown. */
   function distTo(c, list) { for (let j = 0; j < list.length; j++) { const t = list[j]; if (t.dir !== show.dir || t.n !== show.n) continue; const q = still ? ctx.camera.position : player.position; frameAt(L, t.dir, t.s, F2); toCar(F2, q.x, q.z, c2); return Math.abs(c2.w) + Math.max(0, CARS[c].from - c2.d, c2.d - CARS[c].to); } return Infinity; }
@@ -228,10 +278,10 @@ export function createTramRide(ctx, { people = null } = {}) {
   // ---- the ends of the ride, and the dark ---------------------------------------------------------------------------------------------------
   function ends() {
     if (after) return;
-    if (leaves(P) && (P.stop < 0 || P.u > DOORS.close - 1.4)) { if (!frozen) go(setDown); }
-    else if (P.dir < 0 && P.next < 0 && P.stop < 0 && chainage(F, me.d) < RIDE.dark[1]) { A[COVER] = 1; go(kenmore); }
+    if (leaves(P) && (P.stop < 0 || P.u > DOORS.close - 1.4)) { if (!frozen) darken(setDown); }
+    else if (P.dir < 0 && P.next < 0 && P.stop < 0 && chainage(F, me.d) < RIDE.dark[1]) { A[COVER] = 1; darken(kenmore); }
   }
-  function go(fn) { after = fn; A[DARK_T] = 0; }
+  function darken(fn) { after = fn; A[DARK_T] = 0; }
   function setDown() {
     if (!on) return; // (somebody has put him elsewhere in the half second it took to get dark)
     const st = last, bits = usable.get(P.dir * (st + 1)); let k = 0; while (!(bits & (1 << k)) && k < 4) k++;
@@ -265,15 +315,15 @@ export function createTramRide(ctx, { people = null } = {}) {
       if (holding >= 0 && A[HELD] >= 1) return HOLDS;
       if (leaves(P)) return P.stop >= 0 && P.u > DOORS.from && me.w > 0.4 && !(open & (1 << doorBeside(me.d))) && doorBeside(me.d) >= 0 ? OTHER_DOOR : LAST_STOP;
       if (P.stop >= 0 && P.u > DOORS.from && P.u < DOORS.close && P.stop !== boardedAt) return HERE[P.stop];
-      if (seat < 0 && glide <= 0 && P.stop < 0 && freeSeat() >= 0 && player.speed < 0.3 && since() > 7) return HINT_SIT;
+      if (!go && P.stop < 0 && freeSeat() >= 0 && player.speed < 0.3 && since() > 7) return HINT_SIT;
       if (P.next >= 0) return seat >= 0 && since() > 12 && P.v > 5 ? HINT_UP : NEXT[P.next];
       return P.dir < 0 ? TUNNEL : LAST_STOP;
     },
     act() {
       if (on) {
         if (after || auto >= 0) return true;
-        if (seat >= 0) { if (glide <= 0) unsit(); return true; }
-        const q = glide <= 0 ? freeSeat() : -1; if (q >= 0) { sit(q); return true; }
+        if (go) { if (seat >= 0) unsit(); return true; }
+        const q = freeSeat(); if (q >= 0) { sit(q); return true; }
         if (P.stop < 0) say(P.next >= 0 ? OPENS[P.next] : TUNNEL); return true;
       }
       if (still) return false;
@@ -281,7 +331,7 @@ export function createTramRide(ctx, { people = null } = {}) {
         if (P2f().stop < 0) return false; if (leaves(P2)) { say(NO_FARTHER); return true; } if (P2.u > DOORS.close - 1) return false;
         toCar(F2, player.position.x, player.position.z, c2); const k = nearK; boardedAt = P2.stop; board(near.dir, near.n, c2.d, c2.w); auto = 10 + k; return true;
       }
-      if (byStairs()) { go(down); return true; }
+      if (byStairs()) { darken(down); return true; }
       return false;
     },
   };
@@ -319,7 +369,7 @@ export function createTramRide(ctx, { people = null } = {}) {
     carry, update, escort, stats: () => (on ? `on the trolley ${P.dir > 0 ? 'west' : 'east'}, ${(P.v * 3.6).toFixed(0)} km/h, car ${car + 1} at ${me.d.toFixed(1)}, ${me.w.toFixed(1)}, ${riders?.count ?? 0} riders` : `rode ${rides} times`),
     /** Has somebody just got on with him ('on') or stayed behind ('stays')? Once. */
     word() { const v = word; word = null; return v; },
-    get on() { return on; }, get at() { return { d: me.d, w: me.w, car, dir: P.dir, n: P.n, stop: P.stop, next: P.next, u: P.u, v: P.v }; }, get seated() { return seat >= 0; }, get dark() { return A[COVER]; }, get frame() { return F; }, get place() { return P; }, get mate() { return mate.state; }, get holding() { return holding; }, get openDoors() { return open; }, get going() { return !!after; }, riders, inside, usable, offer, show, RADIUS, KIND, doorS,
+    get on() { return on; }, get at() { return { d: me.d, w: me.w, car, dir: P.dir, n: P.n, stop: P.stop, next: P.next, u: P.u, v: P.v }; }, get seated() { return seat >= 0; }, /** Does he sit by now, and not only go there? */ get sits() { return go === SITS; }, /** On the way to a seat, on it or on the way from it. */ get byself() { return go > 0; }, get dark() { return A[COVER]; }, get frame() { return F; }, get place() { return P; }, get mate() { return mate.state; }, get holding() { return holding; }, get openDoors() { return open; }, get going() { return !!after; }, riders, inside, usable, offer, show, RADIUS, KIND, doorS,
     /** For tests and the console: into the train of direction dir that stands or drives where he is, or trip n. */
     enter(dir, n, d = 17.4, w = 0) { boardedAt = -1; placeOf(dir, n, T(), P); if (!P.on) return false; frameAt(L, dir, P.s, F); toWorld(F, d, w, CAR.floor, o); player.place(o.x, o.y, o.z, headingOf(o)); board(dir, n, d, w); return true; },
   };

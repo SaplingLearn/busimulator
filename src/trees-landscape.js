@@ -323,7 +323,9 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
   const data = ctx.ground.data;
   const plan = ctx.ground.treePlan ?? trees_landscape_plan(data);
   const ix = plan.index ?? trees_landscape_index(data);
+  await breathe();
   const tpl = makeTemplates();
+  await breathe();
   const tplTris = tpl.map((a) => a.length / 21);
 
   // pieces: template, 3x4 affine (row-major: m0 m1 m2 tx / m4 m5 m6 ty / m8 m9 m10 tz), colour
