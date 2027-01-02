@@ -7,6 +7,7 @@
 //                     in the scene. main.js then compiles its shaders, lets it join the picture and calls
 //                     its update() from the next frame on. ctx.transit and others are filled in on the way.
 import { baked, breathe, inSteps } from './baked.js';
+import { bare } from './memory.js';
 import { bakedGround, fetchGround } from './ground.js';
 import { savedSurface } from './surface.js';
 import { streetKerbs } from './street-kerbs.js';
@@ -18,7 +19,7 @@ import { startLife } from './life.js';
 import { createTraffic } from './traffic.js';
 import { createPeople } from './people.js';
 import { createFalls } from './falls.js';
-import { createHappenings } from './happenings/index.js';
+import { happeningSteps } from './happenings/index.js';
 import { eventsOf } from './happenings/all.js';
 import { createDriving } from './driving.js';
 import { createTireMarks } from './tire-marks.js';
@@ -29,7 +30,7 @@ import { createErrands } from './errands/index.js';
 import { createEncounters } from './encounters/index.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
-import { createForest } from './trees/forest.js';
+import { TREE_DETAIL, createForest } from './trees/forest.js';
 import { standSteps } from './stand-height.js';
 import { startNursery } from './trees/nursery.js';
 import { createDrift } from './drift.js';
@@ -39,7 +40,7 @@ import { bareFaces, loadCameraFaces } from './camera-faces.js';
 import { shedRoof } from './warren-works.js';
 import { seasonNow } from './trees/season.js';
 import { createStreetFurniture } from './street-furniture.js';
-import { createParkedBikes } from './parked-bikes.js';
+import { parkedSteps } from './parked-bikes.js';
 import { birdSteps } from './birds.js';
 import { markSteps, riverSteps } from './streets/river-bridges.js';
 import { createPlanting } from './planting.js';
@@ -84,10 +85,10 @@ export async function startFirst(ctx, load, mark = () => {}) {
 
 export async function* startRest(ctx) {
   const { scene, start, ground, buildings, dayNight, culling, params } = ctx;
-  const outside = ctx.renderer.render && params.get('beyond') !== '0' ? loadBeyond() : null; // comes while the rest is made
+  const outside = ctx.renderer.render && params.get('beyond') !== '0' && !bare() ? loadBeyond() : null; // comes while the rest is made
   const walls = ctx.player?.cameraWay ? loadCameraFaces() : null; // what of the houses stops the camera besides their outlines
   const { data, river, roadnet, transit, surface } = await start.street();
-  const nursery = ctx.renderer.render ? startNursery(ground.treePlan.trees, seasonNow(params)) : null; // the trees grow meanwhile
+  const nursery = ctx.renderer.render ? startNursery(ground.treePlan.trees, seasonNow(params), (TREE_DETAIL[ctx.preset] ?? TREE_DETAIL.high).leaf) : null; // the trees grow meanwhile
   const roofs = ctx.renderer.render ? loadOpenSky() : null; // what keeps the rain off
   data.trees = ground.trees;
   Object.assign(ground, { data, surface });
@@ -133,10 +134,15 @@ export async function* startRest(ctx) {
   yield ['traffic', traffic];
   const people = await createPeople(ctx);
   yield ['people', people];
+  await breathe();
   ctx.ride = createTramRide(ctx, { people });
   yield ['ride', ctx.ride]; // the player and others in the trolleys
   yield ['boat', ctx.boat = createRowBoat(ctx, { water: riverBridges.plan?.water })]; // the player on the river
-  const errands = createErrands(ctx, { people }), encounters = createEncounters(ctx, { people, errands }), happenings = createHappenings(ctx, { people, events: [...eventsOf(seasonNow(params)), ...errands.events, ...encounters.events] });
+  const errands = createErrands(ctx, { people });
+  await breathe();
+  const encounters = createEncounters(ctx, { people, errands });
+  await breathe();
+  const happenings = await inSteps(happeningSteps(ctx, { people, events: [...eventsOf(seasonNow(params)), ...errands.events, ...encounters.events] }));
   errands.setVoice(happenings.say); encounters.attach(happenings);
   yield ['happenings', happenings]; // club tables and whatever else goes on
   yield ['errands', errands]; // small jobs for people on the campus; their places are events too
@@ -150,11 +156,11 @@ export async function* startRest(ctx) {
     const forest = await createForest({ renderer: ctx.renderer, camera: ctx.camera, plan: everyTree, season: seasonNow(params), quality: ctx.preset, culling, nursery, kit: ctx.treePictures });
     ctx.treePictures = null;
     scene.add(forest.mesh); // every tree
-    forest.setLamps(cityLights.lamps, cityLights.lampHeads, cityLights.bannerY); // light on the crowns, and room in them for the lanterns and banners
+    await inSteps(forest.lampSteps(cityLights.lamps, cityLights.lampHeads, cityLights.bannerY)); // light on the crowns, and room in them for the lanterns and banners
     yield ['forest', forest];
     const drift = createDrift(ctx, { plan: ground.treePlan, season: seasonNow(params), heightAt: (x, z) => (ctx.decks ? ctx.decks.standY(x, z, ctx.surface.surfaceY(x, z)) : ctx.surface.surfaceY(x, z)) });
     if (drift) { scene.add(drift.mesh); yield ['drift', drift]; } // leaves and petals on the wind
-    if (ctx.weather) { (await roofs)?.intoDecks(); ctx.weather.fall = createShower(ctx); scene.add(ctx.weather.fall.mesh); yield ['fall']; } // the evening shower, snowflakes: src/weather.js says when
+    if (ctx.weather) { const sky = await roofs; if (sky) await inSteps(sky.deckSteps()); ctx.weather.fall = createShower(ctx); scene.add(ctx.weather.fall.mesh); yield ['fall']; } // the evening shower, snowflakes: src/weather.js says when
   }
   const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
   yield ['streetFurniture', streetFurniture];
@@ -165,7 +171,7 @@ export async function* startRest(ctx) {
   const streets = await createStreets(ctx); // the street's close tier; null until `npm run streets`
   yield ['streets', streets];
   streetFurniture.connect(streets);         // where a close-up is drawn, the shape seen from afar steps aside
-  yield ['parkedBikes', createParkedBikes(ctx, { items: streetFurniture.items, places: people.places })]; // at every rack and dock
+  yield ['parkedBikes', await inSteps(parkedSteps(ctx, { items: streetFurniture.items, places: people.places }))]; // at every rack and dock
   yield ['birds', await inSteps(birdSteps(ctx, { places: people.places }))];
   await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
   bindHops(people.places, await baked('way-hops', () => wayHops(ctx, people.places))); // how one gets over the squares on foot, for the view from above

@@ -3,7 +3,7 @@
 // is a tone averages 0.5, so it vanishes with distance on its own, through the mipmaps.
 //
 //   lookGrain  512 x 512   r asphalt: stones in a dark binder (0.75 m a tile)   g concrete: sand and clouds of tone (2.2 m)
-//                          b granite: crystals (0.6 m)                          a grass: blades laid over each other (1.7 m)
+//                          b granite: crystals (0.6 m)                          a grass: short blades, how high they reach (1 m)
 //   lookMarks  512 x 512   MARKS_TILE m a tile. r metres / 0.25 to the nearest crack, g metres / 0.1 to the nearest line of a
 //                          finer net, b slow blotches, a torn streaks: the high cloud of src/sky.js
 //   lookRelief 1024 x 1024, four layers (22 MB of graphics memory, nothing to download), only from medium on: growRelief()
@@ -16,7 +16,7 @@ import { atOnce } from './baked.js';
 
 export const MARKS_TILE = 12;
 /** What the channels average before they are centred on 0.5 (measured; a change of a formula below changes them). */
-const MEAN = { stone: 0.33, concrete: 0, crystal: 0.1, grass: 0.5 };
+export const MEAN = { stone: 0.33, concrete: 0, crystal: 0.1, grass: 0.3 };
 
 /** Metres of ground one tile of each layer covers; the slope its first two channels end at; what its tone averages (measured: dev/street.html). */
 export const RELIEF_TILE = [1.28, 1.28, 0.64, 5.12], RELIEF_LEAN = 1.2, RELIEF_MEAN = [0.411, 0.496, 0.482];
@@ -44,6 +44,22 @@ vec3 cells(vec2 u, float k, float s) {
 }
 `;
 const GRAIN = /* glsl */ `${COMMON}
+/** Mown grass from above: how high it stands there, 0 the earth .. 1 the tips. Four rounds of blades, 2 to 5 cm long, each by itself, rooted low and
+ *  rising to its tip, a little bent, with a fold along its middle; in tufts that lie more or less one way. */
+float turf(vec2 u) {
+  const float n = 34.0; float top = 0.1 + 0.08 * lat(u, vec2(60.0), 21.0);
+  for (int l = 0; l < 4; l++) {
+    vec2 q = u * n + 0.31 * float(l), i = floor(q);
+    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+      vec2 c = i + vec2(x, y); vec3 a = rnd(c, vec2(n), 30.0 + float(l)), b = rnd(c, vec2(n), 40.0 + float(l)), t = rnd(floor(mod(c, n) / 4.25), vec2(8.0), 50.0);
+      float w = 6.2832 * (t.x + 0.55 * (a.z - 0.5)), len = 0.75 + 0.95 * b.x; vec2 d = vec2(cos(w), sin(w)), p = q - c - a.xy; // the tuft's way, and its own
+      float s = dot(p, d) / len; if (s < 0.0 || s > 1.0) continue; float side = p.y * d.x - p.x * d.y - (b.y - 0.5) * 0.5 * s * s, wide = 0.085 * (1.0 - s * s) + 0.012;
+      float on = 1.0 - smoothstep(wide * 0.75, wide * 1.15, abs(side)), h = (0.22 + 0.38 * b.z + 0.4 * s) * (0.82 + 0.18 * smoothstep(0.0, wide, side + 0.3 * wide));
+      top = max(top, h * on);
+    }
+  }
+  return top;
+}
 void main() {
   vec3 c = cells(vUv, 100.0, 1.0); float stone = min(1.0, c.x * 3.0) * (c.y < 0.62 ? 0.75 : 1.1) * c.y;
   c = cells(vUv, 190.0, 2.0);
@@ -51,8 +67,7 @@ void main() {
   float r = 0.8 * stone + 0.3 * min(1.0, c.x * 2.5) * c.y + 0.1 * f;
   float g = 0.34 * f + 0.3 * k + 0.4 * lat(vUv, vec2(9.0), 5.0) + 0.3 * lat(vUv, vec2(21.0), 6.0) + 0.24 * (rnd(gl_FragCoord.xy, vec2(512.0), 7.0).x - 0.5);
   float q = cells(vUv, 150.0, 8.0).y, b = (q < 0.17 ? -1.0 : q < 0.6 ? 0.05 : 0.55) + 0.25 * k + 0.1 * f;
-  vec2 w = vUv + 0.02 * vec2(lat(vUv, vec2(11.0), 9.0), lat(vUv, vec2(11.0), 10.0));
-  float blades = max(max(lat(w, vec2(22.0, 150.0), 11.0), lat(w, vec2(140.0, 26.0), 12.0)), lat(vec2(w.x + w.y, w.y - w.x), vec2(18.0, 110.0), 13.0));
+  float blades = turf(vUv);
   gl_FragColor = vec4(0.5) + vec4(0.59 * (r - ${MEAN.stone}), 0.39 * (g - ${MEAN.concrete.toFixed(2)}), 0.37 * (b - ${MEAN.crystal}), 0.5 * (blades - ${MEAN.grass}));
 }`;
 const MARKS = /* glsl */ `${COMMON}

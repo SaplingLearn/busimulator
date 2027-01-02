@@ -517,22 +517,23 @@ class Interior:
             p = o.pa if to_a else o.pb
             self.zones.append(([p[0], p[1], (p[1][0] + n[0] * swing, p[1][1] + n[1] * swing), (p[0][0] + n[0] * swing, p[0][1] + n[1] * swing)], o.y0 + 0.02, o.y1, f"the swing of the door {o.a.name} - {o.b.name if o.b else 'street'}"))
 
-    def shut_door(self, r, wall, at=None, w=0.86, h=2.05, leaf="door_panel", sign=None, frame="trim_white", style=None, glazed=0.0):
-        """A closed door on a wall with nothing behind it."""
+    def shut_door(self, r, wall, at=None, w=0.86, h=2.05, leaf="door_panel", sign=None, frame="trim_white", style=None, glazed=0.0, y=None):
+        """A closed door on a wall with nothing behind it; y: its sill, where it is not the room's own floor (a gallery)."""
+        y = r.y if y is None else y
         e, t = self._on_wall(r, wall, at)
         a, b, L, d, n = r.edge(e)
         if t - w / 2 - CASE < 0 or t + w / 2 + CASE > L:
             raise PlanError(f"shut door in {r.name}: does not fit on that wall")
         P = lambda t: (a[0] + d[0] * t, a[1] + d[1] * t)
         pa = (P(t + w / 2), P(t - w / 2))
-        o = Opening("shut", r, e, (t - w / 2, t + w / 2), None, None, None, r.y, r.y + h, pa, tuple((p[0] - n[0] * 0.05, p[1] - n[1] * 0.05) for p in pa), n)
+        o = Opening("shut", r, e, (t - w / 2, t + w / 2), None, None, None, y, y + h, pa, tuple((p[0] - n[0] * 0.05, p[1] - n[1] * 0.05) for p in pa), n)
         self.ports.append(o)
-        r.openings[e].append((t - w / 2, t + w / 2, r.y, r.y + h, o))
+        r.openings[e].append((t - w / 2, t + w / 2, y, y + h, o))
         self._case(o, frame, ("a",))
         self._leaves(o, leaf, 1, "left", False, glazed, "shut", style)
         self.zones.pop() if o.b else None
         if sign:
-            self._letters(o.trim, sign, w / 2, r.y + 1.55, 0.0, 0.16, 0.055, -0.04)
+            self._letters(o.trim, sign, w / 2, y + 1.55, 0.0, 0.16, 0.055, -0.04)
         return o
 
     def close(self, rooms):

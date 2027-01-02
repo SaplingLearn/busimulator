@@ -13,7 +13,7 @@
 // Three tiles belong to a season (SEASONAL): bare twigs in winter, flowers in spring and summer.
 //
 // A new shape: a path in SHAPES (unit leaf, stem at 0,0, tip at 0,-1) and a line in TILES.
-import * as THREE from 'three';
+// No three.js here: src/trees/tree-worker.js draws the sheet, away from the main thread; where it cannot, src/trees/forest.js does.
 import { rng } from './grow.js';
 
 const SHAPES = {
@@ -169,9 +169,9 @@ function drawTile(g, T, seed) {
 
 /** Which sheet of tiles a season needs: the same name, the same picture. */
 export const sheetOf = (season) => (SEASONAL[season] ? season : 'autumn');
-/** The leaf texture, `tile` pixels a tile, with that season's twigs and flowers. Needs a DOM. */
-export function* leafSteps(tile = 512, season = 'summer') {
-  const n = tile * 4, canvas = document.createElement('canvas');
+/** The pixels of the leaf texture (RGBA), `tile` of them a tile each way, with that season's twigs and flowers. canvas: an OffscreenCanvas will do. */
+export function* leafSteps(tile, season, canvas) {
+  const n = tile * 4;
   canvas.width = canvas.height = n;
   const g = canvas.getContext('2d', { willReadFrequently: true });
   for (let i = 0; i < TILES.length; i++) {
@@ -184,11 +184,8 @@ export function* leafSteps(tile = 512, season = 'summer') {
     yield; // a frame may pass here (src/baked.js inSteps)
   }
   const d = g.getImageData(0, 0, n, n).data;
-  yield;
   // no black fringe in the smaller mip levels: empty pixels take a leaf's middle colour
-  for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 8) { d[i] = 175; d[i + 1] = 128; d[i + 2] = 134; d[i + 3] = 0; }
-  const t = new THREE.DataTexture(new Uint8Array(d.buffer), n, n, THREE.RGBAFormat);
-  t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-  t.anisotropy = 4; t.needsUpdate = true;
-  return t;
+  for (let y = 0; y < n; y += 256) { yield; fringe(d, y * n * 4, Math.min(n, y + 256) * n * 4); }
+  return new Uint8Array(d.buffer);
 }
+function fringe(d, from, to) { for (let i = from; i < to; i += 4) if (d[i + 3] < 8) { d[i] = 175; d[i + 1] = 128; d[i + 2] = 134; d[i + 3] = 0; } }

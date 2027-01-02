@@ -26,6 +26,7 @@
 // fade: 1 whole; 0..1 only the pixels whose dither is below it; -1..0 only those above; 2 shadow only.
 import * as THREE from 'three';
 import { LOOKS as WHEEL_LOOKS, TYRES, wheelFaces, wheelOf } from './car-wheels.js';
+import { atOnce, eachOf } from './baked.js';
 import { FacedBatch } from './faced-batch.js';
 import { groupsOf, orderTriangles, packFacing } from './facing.js';
 import { TYPES, ARTIC, BUS } from './traffic-sim.js';
@@ -243,7 +244,9 @@ function unpack({ index, attributes }) {
   return g;
 }
 
-export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap = 420, farCap = 900 } = {}) {
+export const createVehicles = (...o) => atOnce(vehicleSteps(...o));
+/** The same, for inSteps() (src/baked.js). */
+export function* vehicleSteps(made = vehicleShapes(), { closeCap = 16, batchCap = 420, farCap = 900 } = {}) {
   const uniforms = { uNight: { value: 0 }, uBlink: { value: 0 }, uWheel: { value: new THREE.Vector4() }, uDoor: { value: new THREE.Vector4() }, uDash: { value: new THREE.Vector4() }, uDial: { value: 0 }, uJet: { value: new THREE.Vector2() } }, group = new THREE.Group();
   group.name = 'vehicles';
   BODIES.forEach((b, k) => Object.assign(b, made.bodies[k]));
@@ -274,13 +277,15 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
   group.add(far);
 
   // ---- close and middle bodies and the close wheels: one batch; the close glass: another
-  const NB = BODIES.length, geos = made.geos.map(unpack);
-  const makeBatch = (gs, cap, kind, facing = null) => {
+  const NB = BODIES.length, geos = [];
+  yield; yield* eachOf(made.geos, 8, (g) => geos.push(unpack(g)));
+  const makeBatch = function* (gs, cap, kind, facing = null) {
     const TW = 96, data = new Float32Array(TW * Math.ceil((cap * 4) / TW) * 4), tex = new THREE.DataTexture(data, TW, data.length / 4 / TW, THREE.RGBAFormat, THREE.FloatType);
     const mesh = new FacedBatch(cap, gs.reduce((a, g) => a + g.attributes.position.count, 0), gs.reduce((a, g) => a + g.index.count, 0), vehicleMaterial(kind, uniforms, tex, kind === 'batch' ? badgeSheet() : null));
     mesh.name = `vehicles-${kind}`; mesh.frustumCulled = false; mesh.perObjectFrustumCulled = false; mesh.sortObjects = false;
     mesh.useFacing(facing, true); const whole = mesh.whole = new Uint8Array(cap); // (the shader moves nothing of the bodies and wheels but parts of the player's car)
-    const ids = gs.map((g) => mesh.addGeometry(g)), tris = gs.map((g) => g.index.count / 3), geoOf = new Int16Array(cap), shown = new Uint8Array(cap);
+    const ids = []; yield; yield* eachOf(gs, 4, (g) => ids.push(mesh.addGeometry(g)));
+    const tris = gs.map((g) => g.index.count / 3), geoOf = new Int16Array(cap), shown = new Uint8Array(cap);
     for (let i = 0; i < cap; i++) { mesh.addInstance(ids[0]); mesh.setVisibleAt(i, false); }
     let n = 0, prev = 0, tri = 0;
     return {
@@ -298,8 +303,8 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
       data, get count() { return n; }, get triangles() { return tri; },
     };
   };
-  const batch = makeBatch(geos, batchCap, 'batch', made.facing);
-  const glass = makeBatch(made.glass.map(unpack), closeCap, 'glass');
+  const batch = yield* makeBatch(geos, batchCap, 'batch', made.facing);
+  const glass = yield* makeBatch(made.glass.map(unpack), closeCap, 'glass');
   glass.mesh.renderOrder = 1;
   batch.mesh.castShadow = false; batch.mesh.receiveShadow = true; glass.mesh.castShadow = glass.mesh.receiveShadow = false;
   group.add(batch.mesh, glass.mesh);

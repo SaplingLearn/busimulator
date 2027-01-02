@@ -37,8 +37,12 @@ export const recordBaked = (fn) => { record = fn; };
  * every few ms of work (SLICE: the least and the most). It costs nothing where nobody watches (fixed views, tests, bakes).
  */
 export const SLICE = [6, 12];
-/** The same once the player has pressed Play: now only the bar has to move, and every pause makes him wait longer. */
-export const SLICE_ASKED = 100;
+/**
+ * The same once the player has pressed Play. It was 100, and then the page drew ten pictures a second and the bar jerked. A pause is
+ * mostly no wait for a picture then (src/loading.js, breath()), only a turn in which the browser draws if a picture is due: 12 cost no time.
+ */
+export const SLICE_ASKED = 12;
+const FEW = 8;
 let slice = SLICE[0], asked = () => false;
 export function breathe() {
   const t0 = performance.now();
@@ -48,14 +52,20 @@ export function breathe() {
 }
 /** A long builder written as a generator, with a bare `yield` where a frame may pass: its result, a step at a time... */
 export async function inSteps(steps) {
-  // the clock is not looked at after every step: where steps are short that took longer than the steps
+  // the clock is not looked at after every step: where steps are short that took longer than the steps. (After FEW of them at the
+  // latest: long ones may follow short ones, and 256 of those once held the page for half a second)
   for (let n = 0, each = 1, t0 = performance.now(); ;) {
     const r = steps.next(); if (r.done) return r.value;
     if (++n < each) continue;
-    const t = performance.now(); each = t - t0 > 2 ? Math.max(1, each >> 2) : t - t0 < 0.5 ? Math.min(256, each * 2) : each; n = 0;
+    const t = performance.now(); each = t - t0 > 2 ? Math.max(1, each >> 2) : t - t0 < 0.5 ? Math.min(FEW, each * 2) : each; n = 0;
     const pause = breathe(); if (pause) await pause;
     t0 = pause ? performance.now() : t;
   }
+}
+/** A long list of small things: fn(item, index) for each, with a pause after every `n` of them. `yield* eachOf(list, 64, fn)`. */
+export function* eachOf(list, n, fn) {
+  let i = 0;
+  for (const v of list) { fn(v, i); if (++i % n === 0) yield; }
 }
 /** ... or in one go, for who cannot wait (tools, tests). */
 export function atOnce(steps) {

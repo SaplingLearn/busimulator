@@ -9,6 +9,7 @@
 //     - along the parkway and on the bridges they are the tall green ones ('river', src/lamp-looks.js)
 //     - lamps by rule that would stand under a deck go; `extra` are the rule's own where no list covers the ground
 
+import { atOnce } from '../baked.js';
 import { BRIDGE, archChords } from './decks.js';
 import { landY } from '../land.js';
 import { bankY } from './bank.js';
@@ -19,10 +20,13 @@ const FOOT = 0.3;                  // m from a flyover's edge to its lamps: thei
 const EDGE = 0.55;                 // m from an opening over the cutting: its parapet and half a lamp's foot
 const PAIR = 12;                   // m along the bridge: closer ones are one pair
 
-export function deckLamps(decks, placed, { data, extra = [] }) {
+export const deckLamps = (...o) => atOnce(deckLampSteps(...o));
+/** The same, for inSteps() (src/baked.js). */
+export function* deckLampSteps(decks, placed, { data, extra = [] }) {
   const q = {}, listed = (x, z) => !!data.records?.covered('lamps', x, z);
   const own = new Map(); // leg -> recorded lamps on it
   for (let i = placed.length - 1; i >= 0; i--) {
+    if (!(i & 31)) yield;
     const L = placed[i]; let leg = null, near = false, beside = false;
     for (const l of decks.legs) {
       const big = l.kind === 'bridge' || l.kind === 'flyover';
@@ -39,6 +43,7 @@ export function deckLamps(decks, placed, { data, extra = [] }) {
 
   const put = (l, s, u, more = {}) => { const p = decks.station(l, s), e = u < 0 ? -1 : 1; placed.push({ x: p.x + p.nx * u, z: p.z + p.nz * u, kind: 0, cls: 'trunk', look: l.pike || l.slip ? 'highway' : 'river', dx: -p.nx * e, dz: -p.nz * e, ax: p.tx, az: p.tz, layer: l.layer ?? 1, y: p.y, floor: p.y, slope: (decks.station(l, Math.min(l.length, s + 4)).y - decks.station(l, Math.max(0, s - 4)).y) / 8, ...more }); };
   for (const l of decks.legs) {
+    yield;
     const list = own.get(l) ?? [];
     if (l.kind === 'bridge') {
       const [t0, t1] = decks.arch(l), pairs = [];
@@ -57,9 +62,11 @@ export function deckLamps(decks, placed, { data, extra = [] }) {
       }
     } else if (l.kind === 'footbridge' && l.length > 15) { const p = decks.station(l, l.length / 2); put(l, l.length / 2, -p.l + 0.12, { kind: 1, look: 'path', cls: 'path' }); }
   }
+  yield;
   // none in the parapet of an opening over the cutting: a step back from it
   for (const L of placed) if (L.y === undefined && decks.cut.open(L.x, L.z, EDGE)) for (let k = 0; k < 32; k++) { const r = 0.25 * (1 + (k >> 3)), a = (k & 7) * Math.PI / 4, x = L.x + Math.cos(a) * r, z = L.z + Math.sin(a) * r; if (!decks.cut.open(x, z, EDGE)) { L.x = x; L.z = z; break; } }
   // on the ground that lies lower than the avenue (src/land.js), on the noise bank and in a raised bed: their foot and their pool of light
+  yield;
   for (const L of placed) if (L.y === undefined) { const y = landY(L.x, L.z) + bankY(L.x, L.z) + soilY(L.x, L.z); if (y) L.y = y; }
   return placed;
 }

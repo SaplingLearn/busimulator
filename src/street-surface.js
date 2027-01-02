@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { LOOK_GLSL, NEAR_LAMPS, SKY_GLSL, lookUniforms, skyUniforms } from './look.js';
 import { MIRROR_GLSL, mirrorUniforms } from './look-mirror.js';
-import { MARKS_TILE, RELIEF_LEAN, RELIEF_MEAN, RELIEF_TILE } from './look-grain.js';
+import { MARKS_TILE, MEAN as GRAIN_MEAN, RELIEF_LEAN, RELIEF_MEAN, RELIEF_TILE } from './look-grain.js';
 import { PAINT_BODY, PAINT_HEAD, paintPars } from './street-paint.js';
 import { snowy } from './snow.js';
 
@@ -170,18 +170,33 @@ vec4 wetLight(vec3 p, vec3 E, float px) {
 /** Mown grass. The flat ground has it, and what is laid on it: the lawns of the front gardens (src/foliage.js) and the noise
  *  bank (src/streets/mesh-kit.js), or each would be a lawn of another make. After lights_lambert_pars_fragment; it wants lookGrain and lookMarks. */
 export const LAWN_GLSL = /* glsl */ `
-/** Patches of dry and lush, blades near by. dry: 0 on a playing field. */
-vec3 lawnTone(vec3 c, float grain, float mid, float slow, float dry) {
-  c *= (1.0 + grain) * (1.0 + 0.3 * mid + 0.25 * slow);
-  c = mix(c, c * vec3(1.18, 1.01, 0.8), dry * smoothstep(-0.02, 0.3, slow + 0.7 * mid));
-  return c * mix(vec3(1.0), vec3(0.46, 0.44, 0.50), lookState.x); // after dark the light comes from the side: it catches the tips, and between the blades it is dark
+/** Near by single blades, dark down between them; from a few steps on tufts, then only patches, drier and lusher.
+ *  P metres in the world, Dx and Dy from one pixel to the next, E from the eye to it; mid, slow: lookMarks; dry: 0 on a playing field. lean: how the blades tilt, 0 from afar. */
+vec3 lawnAt(vec3 c, vec2 P, vec2 Dx, vec2 Dy, vec3 E, float mid, float slow, float dry, out vec2 lean) {
+  float px = max(length(Dx), length(Dy)), see = 1.0 - smoothstep(0.008, 0.034, px); lean = vec2(0.0);
+  c *= vec3(0.77, 0.71, 0.86); // (the palette's green is that of a map)
+  vec4 T = textureGrad(lookMarks, P.yx / 3.1 + 0.17, Dx.yx / 3.1, Dy.yx / 3.1); float tuft = T.b - 0.5;
+  c *= (1.0 + 0.4 * tuft) * (1.0 + 0.16 * mid + 0.16 * slow);
+  c = mix(c, c * vec3(0.84, 0.97, 0.86), smoothstep(0.02, 0.3, tuft - 0.5 * slow));
+  c = mix(c, c * vec3(1.09, 1.0, 0.86), dry * smoothstep(0.0, 0.5, slow + 0.7 * mid + 0.3 * tuft));
+  if (see > 0.0 && LOOK_F < 0.5) { // low: the same blades, looked up once
+    float k = smoothstep(0.06, 0.8, textureGrad(lookGrain, P, Dx, Dy).a); c = mix(c, c * mix(vec3(0.60, 0.66, 0.58), vec3(1.78, 1.70, 1.52), k), see);
+  } else if (see > 0.0) {
+    const mat2 R = mat2(0.799, 0.602, -0.602, 0.799) / 1.27; // the same blades once more, turned, so that no tile is seen again
+    vec2 to = E.xz / max(abs(E.y), 0.5 * length(E.xz)) * 0.022; // the tips stand nearer to the eye than the earth between them
+    float h = ${f(GRAIN_MEAN.grass)} - 1.0 + 2.0 * max(textureGrad(lookGrain, P, Dx, Dy).a, textureGrad(lookGrain, R * P, R * Dx, R * Dy).a - 0.03);
+    vec2 Q = P - to * (1.0 - h) * see;
+    float a = textureGrad(lookGrain, Q, Dx, Dy).a; h = ${f(GRAIN_MEAN.grass)} - 1.0 + 2.0 * max(a, textureGrad(lookGrain, R * Q, R * Dx, R * Dy).a - 0.03);
+    float k = smoothstep(0.08, 0.92, h); vec3 blade = c * mix(vec3(0.42, 0.50, 0.40), vec3(1.88, 1.80, 1.58), k); // (so far as it averages out it is c)
+    c = mix(c, blade, see);
+    if (px < 0.007) lean = vec2(textureGrad(lookGrain, Q + vec2(0.004, 0.0), Dx, Dy).a - a, textureGrad(lookGrain, Q + vec2(0.0, 0.004), Dx, Dy).a - a) * 1.1 * (1.0 - smoothstep(0.003, 0.007, px));
+  }
+  return c * mix(vec3(1.0), vec3(0.62, 0.62, 0.64), lookState.x); // after dark the light comes from the side: it catches the tips, and between the blades it is dark
 }
-/** The same at P (metres in the world), Dx and Dy from one pixel to the next. lean: how the blades tilt, 0 from afar. */
-vec3 lawnAt(vec3 c, vec2 P, vec2 Dx, vec2 Dy, out vec2 lean) {
-  float mid = textureGrad(lookMarks, P / ${f(MARKS_TILE)}, Dx / ${f(MARKS_TILE)}, Dy / ${f(MARKS_TILE)}).b - 0.5, slow = textureLod(lookMarks, P.yx / 71.0 + 0.3, 1.0).b - 0.5;
-  vec4 G = LOOK_F > 0.5 ? textureGrad(lookGrain, P / ${f(GRAIN.grass[0])}, Dx / ${f(GRAIN.grass[0])}, Dy / ${f(GRAIN.grass[0])}) * 2.0 - 1.0 : vec4(0.0);
-  lean = G.rb * 0.22 * (1.0 - smoothstep(0.003, 0.009, max(length(Dx), length(Dy))));
-  return lawnTone(c, G.${GRAIN.grass[1]} * ${f(GRAIN.grass[2])}, mid, slow, 1.0);
+/** The same for what is not the flat ground: W, where it is in the world. */
+vec3 lawnAt(vec3 c, vec3 W, vec2 Dx, vec2 Dy, out vec2 lean) {
+  float mid = textureGrad(lookMarks, W.xz / ${f(MARKS_TILE)}, Dx / ${f(MARKS_TILE)}, Dy / ${f(MARKS_TILE)}).b - 0.5, slow = textureLod(lookMarks, W.zx / 71.0 + 0.3, 1.0).b - 0.5;
+  return lawnAt(c, W.xz, Dx, Dy, W - cameraPosition, mid, slow, 1.0, lean);
 }
 `;
 
@@ -488,7 +503,7 @@ const body = /* glsl */ `
       }
     }
   } else { // lawn, playing field
-    c = lawnTone(c, grain, mid, slow, kind == ${K.turf} ? 0.0 : 1.0);
+    vec2 lean_; c = lawnAt(c, P, Dx, Dy, E, mid, slow, kind == ${K.turf} ? 0.0 : 1.0, lean_); rough = vec2(0.0); skin = lean_; grain = 0.0;
   }
   if (full && rim.z > 0.0 && px < 0.02) c = mix(c, c * vec3(0.62, 0.8, 0.42), rim.z * (1.0 - tread) * smoothstep(-0.12, 0.2, mid + slow)); // moss where nobody walks
   gE = E; gPx = px;

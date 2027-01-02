@@ -6,13 +6,16 @@
 // order of their groups (orderByFacing) and must not be moved by the shader, only by the instance's matrix
 // (an instance whose shader does move some is drawn whole: `whole`).
 import * as THREE from 'three';
-import { MOST_RUNS, groupsOf, orderTriangles, visibleRuns } from './facing.js';
+import { atOnce } from './baked.js';
+import { MOST_RUNS, groupSteps, orderTriangles, visibleRuns } from './facing.js';
 
 /** Puts the triangles of a geometry in order of the direction they face; returns what packFacing() wants, and their groups. */
-export function orderByFacing(g) {
-  const index = g.index?.array ?? null, facing = groupsOf(g.attributes.position.array, index), n = facing.group.length;
+export const orderByFacing = (g) => atOnce(orderSteps(g));
+/** The same, for inSteps() (src/baked.js). */
+export function* orderSteps(g) {
+  const index = g.index?.array ?? null, facing = yield* groupSteps(g.attributes.position.array, index), n = facing.group.length;
   if (index) orderTriangles(index, 0, 3, facing.group, 0, n);
-  else for (const a of Object.values(g.attributes)) orderTriangles(a.array, 0, 3 * a.itemSize, facing.group, 0, n);
+  else for (const a of Object.values(g.attributes)) { orderTriangles(a.array, 0, 3 * a.itemSize, facing.group, 0, n); yield; }
   return facing;
 }
 

@@ -24,6 +24,7 @@
 // Each section is laid out along a line half way between the two carriageways (or down the middle of its only one). At every station the ways that
 // belong to it are looked up in the map (`own`), so its walls follow the map. u: metres to the right of the line.
 
+import { atOnce } from '../baked.js';
 import { PIKE, isPike as motorway, pikeLine } from './viaduct.js';
 
 export const DEEP = -2;
@@ -103,10 +104,13 @@ function cross(p, q, a, b) {
   return t >= 0 && t <= 1 && s >= 0 && s <= 1 ? [t, s] : null;
 }
 
-export function createCutting(g) {
-  const sections = SECTIONS.map(build).filter(Boolean), west = sections.find((c) => c.id === 'west'), pit = west && railPit(west); if (pit) sections.push(pit);
+export const createCutting = (g) => atOnce(cuttingSteps(g));
+/** The same, for inSteps() (src/baked.js). */
+export function* cuttingSteps(g) {
+  const sections = []; for (const spec of SECTIONS) { const c = yield* build(spec); if (c) sections.push(c); }
+  const west = sections.find((c) => c.id === 'west'), pit = west && railPit(west); if (pit) sections.push(pit);
 
-  function build(spec) {
+  function* build(spec) {
     const line = spec.line, cum = [0];
     for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + hyp(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
     const total = cum[cum.length - 1];
@@ -128,6 +132,7 @@ export function createCutting(g) {
     const s0 = spec.from ? project(...spec.from) : 0, s1 = spec.to ? project(...spec.to) : total, st = [], n = Math.ceil((s1 - s0) / STEP);
     let up = null, down = null, t1 = null, t2 = null; // the last known: a way that ends in a tunnel goes on as it was
     for (let k = 0; k <= n; k++) {
+      if (!(k & 7)) yield;
       const s = s0 + ((s1 - s0) * k) / n, p = at(s), a = at(Math.max(0, s - 6)), b = at(Math.min(total, s + 6)), L = hyp(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, nx = -tz, nz = tx;
       const R = hits(roads, p, [nx, nz], (w) => w.w / 2), T = hits(rails, p, [nx, nz], () => 0).filter((t) => t.u > 5);
       const one = spec.lanes && R.reduce((a, b) => (!a || Math.abs(b.u) < Math.abs(a.u) ? b : a), null), l = spec.lanes ? one : R.filter((r) => r.u < 0).pop(), r = spec.lanes ? one : R.find((q) => q.u > 0);

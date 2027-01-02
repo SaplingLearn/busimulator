@@ -37,7 +37,7 @@ export function createWalksPanel({ walks, ctx, systems, root, before, changed, s
     const r = walks.routeOf(w), on = walks.now?.walk === w, act = el('div', 'do'), all = does('All walks', list), said = company(), errand = systems.errands?.state; shown = w; line.show(r.points, 'walks', true);
     const far = on ? 0 : walks.toBegin(w), name = low(w.stations[0].name), here = far < 60;
     const where = on ? `You are on it: ${walks.now.step + 1} of ${w.stations.length}.` : here ? 'It begins where you are.' : `It begins at ${name}, ${minutes(far)} minute${minutes(far) === 1 ? '' : 's'} from here.`;
-    if (on) act.append(does('Go on', leave, 'go'), does('End the walk', () => { walks.stop(); show(w); }), all);
+    if (on) act.append(does('Go on', () => { walks.first(); leave(); }, 'go'), does('End the walk', () => { walks.stop(); show(w); }), all);
     else if (here) act.append(does('Start', () => begin(w), 'go'), all);
     else act.append(does('Go there and start', () => begin(w, true), 'go'), does('Start from here', () => begin(w)), all);
     fill(w.title, el('p', 'far', times(w)), el('p', '', w.line), el('p', '', where), errand && el('p', 'with', 'Your errand comes first. The walk waits for you.'), !here && !on && said && el('p', 'with', said), act); frame(r.points);

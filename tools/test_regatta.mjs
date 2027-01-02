@@ -69,6 +69,12 @@ const make = () => { let mesh = null; const R = createRowing({ water, edge }), b
   check(near > 1.6, 'nobody runs into the player, not even when chased', `${near.toFixed(1)} m between the middles of the hulls at the least`); check(!side && rel < 7.5, 'and going round him they stay on the water, without a jump', `${rel.toFixed(1)} m/s at most`);
   check(spent / n < 0.35, 'it costs little', `${((spent / n) * 1000).toFixed(0)} µs a picture`);
 }
+{ // broken off while its boats are in sight, and the next one seen from the start only: nobody lies where the last race left him
+  const w = make(), each = () => w.mesh().geometry.attributes.position.array.length / N, drawn = (i) => { const a = w.mesh().geometry.attributes.position.array; let x = 0, n = 0; for (let k = i * each(); k < (i + 1) * each(); k += 3) if (a[k]) { x += a[k]; n++; } return n ? x / n : null; };
+  w.c.camera.position.x = 300; w.c.camera.position.z = -170; w.c.culling = { sphereVisible: () => true }; w.c.clock.hours = 14; for (let k = 0; k < 30 * 110; k++) w.step(); const before = RACE.pace.filter((_, i) => drawn(i) !== null).length;
+  w.c.clock.hours = 9; for (let k = 0; k < 30; k++) w.step(); const gone = !w.mesh().visible; w.c.clock.hours = 14; w.c.culling.sphereVisible = (x) => x > 640; let off = 0, seen = 0; for (let k = 0; k < 30 * 40; k++) { w.step(); if (k % 30 === 0 && w.mesh().visible) FLEET.forEach((b, i) => { const x = drawn(i); if (x === null) return; seen++; off = Math.max(off, Math.abs(x - b.x)); }); }
+  check(before > 3 && gone && seen > 20 && off < 8, 'broken off and begun anew, each boat is drawn where it is, and nowhere else', `${before} were in sight, then at most ${off.toFixed(1)} m off`); w.c.clock.hours = 9; w.step();
+}
 { // memory
   const w = make(); w.c.clock.hours = 15; for (let k = 0; k < 3000; k++) w.step(); globalThis.gc?.(); const m = process.memoryUsage().heapUsed; for (let k = 0; k < 6000; k++) w.step(); const used = (process.memoryUsage().heapUsed - m) / 6000; if (globalThis.gc) check(used < 1200, 'and next to no memory', `${used.toFixed(0)} bytes a picture`);
 }

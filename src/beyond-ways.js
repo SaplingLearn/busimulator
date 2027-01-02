@@ -4,6 +4,8 @@
 // there. Farther off the ground is painted (src/beyond.js).
 //
 //   joinWays(ground, river, json)      ground.json and river.json as parsed, or null; both are changed
+import { atOnce, eachOf } from './baked.js';
+
 export const WAYS_PATH = 'data/beyond.json';
 
 const pairs = (p) => { const o = []; for (let i = 0; i < p.length; i += 2) o.push([p[i], p[i + 1]]); return o; };
@@ -31,7 +33,9 @@ export function joinWays(ground, river, json) {
  * so that vehicles come and go some 100 m away from the nearest place where anybody can stand. raw: roadnet.json as parsed
  * (changed), before buildRoadnet(). Every distance along a lane that is counted from its start moves with it.
  */
-export function joinLanes(raw, json) {
+export const joinLanes = (raw, json) => atOnce(joinSteps(raw, json));
+/** The same, for inSteps() (src/baked.js). */
+export function* joinSteps(raw, json) {
   if (!json || raw.beyond) return;
   raw.beyond = true;
   const hyp = Math.hypot, streets = json.roads.filter((r) => /^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|service)/.test(r.k)).map((r) => { const p = []; for (let i = 0; i < r.pts.length; i += 2) p.push([r.pts[i], r.pts[i + 1]]); return { p, w: r.w }; });
@@ -75,16 +79,18 @@ export function joinLanes(raw, json) {
     return L;
   };
   const moved = new Float64Array(raw.lanes.length); let n = 0;
-  raw.lanes.forEach((l, i) => {
+  const go = (l, i) => {
     if (l.k) return;
     if (raw.nodes[l.t].k === 3 && !l.n.length) { const m = grow(l.p, false); if (m) { l.past = m; n++; } }
     if (raw.nodes[l.f].k !== 3) return;
     const m = moved[i] = grow(l.p, true); if (!m) return; n++; l.past = (l.past ?? 0) + m; // (metres outside the map)
     if (l.st) l.st[0] += m;
     if (l.u) for (let k = 0; k < l.u.length; k++) l.u[k] += m;
-  });
+  };
+  yield* eachOf(raw.lanes, 16, go);
   const shift = (list) => { for (const e of list ?? []) e[1] += moved[e[0]]; };
   for (const b of raw.bikeways) {
+    yield;
     shift(b.x); shift(b.e);
     if (b.snk) grow(b.p, false);
     if (b.src) { const m = grow(b.p, true); if (m && b.st) b.st[0] += m; }

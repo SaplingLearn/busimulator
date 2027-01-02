@@ -38,7 +38,7 @@
 //   * The river (river.json) is a walk-only barrier when BLOCK_RIVER: it stops the player, not
 //     the camera.
 
-import { atOnce, inSteps } from './baked.js';
+import { atOnce, breathe, inSteps } from './baked.js';
 import { PROPS, bearingToRotationY } from './props-data.js';
 import { toWorld } from './frame.js';
 import { aboveLand } from './land.js';
@@ -610,6 +610,7 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
     if (addSolid(ring, 0, prop.solid.top, null, prop.id, 'prop')) stats.props++;
   }
 
+  yield;
   // ---- uniform grid ----------------------------------------------------------------------------
   // Sized over the building solids (+ margin) before the glb segments and the river are added;
   // anything beyond it is clamped into the edge cells.
@@ -716,9 +717,11 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
     const drawn = glb ? glbWallSegments(aboveLand(readGlbTriangles(glb)), covered, GLB_STEP_UP, true) : glbSegments;
     for (const g of glb && treads ? withoutRisers(drawn, treads, (x, z) => solidAt(x, z)) : drawn) {
       addSolid(Float64Array.of(g.ax, g.az, g.bx, g.bz), Math.max(0, g.base), g.top, null, null, 'glb', { open: true });
-      stats.glbSegments++;
+      if (!(++stats.glbSegments & 511)) yield;
     }
+    yield;
     indexNew();
+    yield;
   }
 
   if (BLOCK_RIVER && river?.polygons) {
@@ -1094,7 +1097,9 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
 
   /** What src/player.js is given: the same world with the extras. (Written out: no allocation per call.) */
   const on = (v) => { extras = false; return v; };
+  yield;
   const stepAt = stepHeights(treads);
+  yield;
   // Where the player stands on a roof (src/flying-car.js set him down there) the building under his feet does not count:
   // fn(x, z, feetY) -> the height his feet are taken to be at.
   let perch = null; const feet = (x, z, y) => (perch !== null && y !== undefined ? perch(x, z, y) : y);
@@ -1185,4 +1190,11 @@ export async function loadCollision(given = {}) {
     import('three'),
   ]);
   return inSteps(collisionSteps({ models, footprints, river, ...glbDetail }, { THREE }));
+}
+
+/** collision.addWalls() for a long list while the world loads: the same walls in the same order, some hundred at a time (src/baked.js). */
+export async function addWallsSlowly(collision, walls, kind, o, n = 400) {
+  let added = 0;
+  for (let i = 0; i < walls.length; i += n) { added += collision.addWalls(walls.slice(i, i + n), kind, o); await breathe(); }
+  return added;
 }

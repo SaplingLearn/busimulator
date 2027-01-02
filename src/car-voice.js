@@ -83,7 +83,7 @@ export function makeCarVoice(SR, spec, seed = 1, bank = {}) {
   // ---- rubber -------------------------------------------------------------------------------------------------------------------------------------------
   // Real squeals, played on and on as they were recorded, each for a second or more, and one sinks into the next: short snippets sounded chopped. Their own
   // swells are evened out, so that only the car says how loud they are. A heavy car's are slower and so deeper, by the square root of what presses on its tyres.
-  const heavy = spec.weight ?? 1, own4 = spec.tyre ?? {}, deep = (own4.pitch ?? 1) / Math.sqrt(heavy), KIND = own4.takes ? { side: own4.takes, slip: [...own4.takes].reverse(), spin: ['burnout', ...own4.takes] } : { side: ['corner'], slip: ['slide', 'corner', 'slide2'], spin: ['burnout', 'corner'] }, LAYERS = heavy > 1.6 ? [[1, 1], [0.6, 0.93], [0.5, 0.8]] : [[1, 1], [0.55, 0.94]], FADE = 0.32;
+  const heavy = spec.weight ?? 1, own4 = spec.tyre ?? {}, deep = (own4.pitch ?? 1) / Math.sqrt(heavy), KIND = own4.takes ? { side: own4.takes, slip: [...own4.takes].reverse(), spin: ['burnout', ...own4.takes] } : { side: ['corner'], slip: ['slide', 'corner', 'slide2'], spin: ['burnout', 'corner'] }, LAYERS = heavy > 1.6 ? [[1, 1], [0.6, 0.93], [0.5, 0.8]] : [[1, 1], [0.55, 0.94]], FADE = 0.32, QUICKEST = 1.02;
   const V = LAYERS.map(([g, r], at) => ({ g, r, at, n: 0, two: [0, 1].map(() => ({ R: null, p: 0, i: 0, n: 0, r: 1, f: 1 })), k: 0 })), flat = new Map();
   /** How loud a recording is, every hundredth of a second, over an eighth. */
   function swells(R) {
@@ -93,18 +93,18 @@ export function makeCarVoice(SR, spec, seed = 1, bank = {}) {
   const roll = filter(), roll2 = filter(), dull = filter(), tread = filter(), quake = drift(0.55); let cry = 0, kind = 'corner', rolls = 0, hums = 0, wob = 1, slow = 1;
   function piece(l) {
     const list = KIND[kind] ?? KIND.side, R = bank[list[(l.at + l.n++) % list.length]] ?? bank.corner; l.k ^= 1; const v = l.two[l.k]; v.R = R ?? null; v.i = 0; if (!R) { v.n = SR; return; }
-    v.r = deep * l.r * (0.97 + 0.06 * rnd()); const all = (R.x.length - 8) / R.sr / v.r, s = Math.min(all * 0.98, 1.5 + 1.6 * rnd()); v.n = Math.round(s * SR); v.f = Math.round(Math.min(FADE, s * 0.3) * SR); v.p = 4 + rnd() * (all - s) * v.r * R.sr; v.S = swells(R);
+    v.r = deep * l.r * (0.97 + 0.06 * rnd()); const all = (R.x.length - 8) / R.sr / (v.r * QUICKEST), s = Math.min(all * 0.98, 1.5 + 1.6 * rnd()); v.n = Math.round(s * SR); v.f = Math.round(Math.min(FADE, s * 0.3) * SR); v.p = 4 + rnd() * (all - s) * v.r * QUICKEST * R.sr; v.S = swells(R);
   }
   function tyreStep() {
-    const v = now.v, m = (1 - now.air) * Math.max(now.slip, now.side * 0.9, now.spin * 0.8), hot = m * smooth(0.6, 3.5, now.spin > 0.05 ? 6 : v), is = want.spin > Math.max(want.slip, want.side) ? 'spin' : want.slip >= want.side ? 'slip' : 'side';
-    if (Math.max(want.slip, want.side, want.spin) > 0.05 && is !== kind) { kind = is; for (const l of V) { const q = l.two[l.k]; if (q.R && q.n - q.i > q.f) q.n = q.i + q.f; } } cry += (hot - cry) * (hot > cry ? 0.045 : 0.0075); wob = 1 + 0.09 * quake(); slow += (0.86 + 0.16 * smooth(2, 18, v) - slow) * 0.01; dull.set((2600 + 3800 * smooth(0, 16, v)) / Math.sqrt(heavy), 0.6);
+    const v = now.v, m = (1 - now.air) * Math.max(now.slip, now.side * 0.9, now.spin), hot = m * smooth(0.6, 3.5, now.spin > 0.05 ? 6 : v), is = want.spin > Math.max(want.slip, want.side) ? 'spin' : want.slip >= want.side ? 'slip' : 'side';
+    if (Math.max(want.slip, want.side, want.spin) > 0.05 && is !== kind) { kind = is; for (const l of V) { const q = l.two[l.k]; if (q.R && q.n - q.i > q.f) q.n = q.i + q.f; } } cry += (hot - cry) * (hot > cry ? 0.045 : 0.0075); wob = 1 + 0.09 * quake(); slow += (QUICKEST - 0.16 * (1 - smooth(2, 18, v)) - slow) * 0.01; dull.set((2600 + 3800 * smooth(0, 16, v)) / Math.sqrt(heavy), 0.6);
     rolls = (0.1 * smooth(0.4, 12, v) + 0.06 * smooth(12, 32, v)) * (own4.roll ?? 1) * (1 - now.air); hums = (own4.hum ?? 0) * smooth(2, 12, v) * (1 - now.air); if (hums) tread.set(clamp(v * (own4.blocks ?? 9), 40, 420), 5); roll.set(420 + 14 * v, 0.6); roll2.set(150 + 5 * v, 0.7);
   }
   function tyreNext() {
     const n = hiss(), r = roll.band(n) * rolls * 1.1 + roll2.low(n) * rolls * 1.1 + (hums ? tread.band(n) * hums * 0.3 : 0); if (cry < 0.002) { for (const l of V) for (const v of l.two) v.i = v.n; return r; } let y = 0;
     for (const l of V) {
       const t = l.two[l.k]; if (t.i >= t.n - t.f) piece(l);
-      for (const v of l.two) if (v.R && v.i < v.n) { const i = v.i++, u = Math.min(1, i / v.f, (v.n - i) / v.f), a = v.p / v.S.h, j = a | 0, e = v.S.e[j] + (v.S.e[j + 1] - v.S.e[j]) * (a - j); y += read(v.R.x, v.p) * Math.sin(u * 1.5708) * e * l.g; v.p += (v.r * slow * v.R.sr) / SR; }
+      for (const v of l.two) if (v.R && v.i < v.n) { const i = v.i++, u = Math.min(1, i / v.f, (v.n - i) / v.f), a = Math.min(v.S.e.length - 2, v.p / v.S.h), j = a | 0, e = v.S.e[j] + (v.S.e[j + 1] - v.S.e[j]) * (a - j); y += read(v.R.x, v.p) * Math.sin(u * 1.5708) * e * l.g; v.p += (v.r * slow * v.R.sr) / SR; }
     }
     return r + dull.low(y) * cry * wob * 1.25 * (own4.loud ?? 1);
   }
@@ -116,7 +116,7 @@ export function makeCarVoice(SR, spec, seed = 1, bank = {}) {
     fill(out) {
       for (let i = 0; i < out.length; i++) {
         if (!count--) { count = STEP - 1; since += STEP / SR; ended += STEP / SR; const k = 1 - Math.exp((-STEP / SR) * 28); for (const q in now) now[q] += (want[q] - now[q]) * k; power += ((on || ended < (spec.of === 'plasma' ? 2 : 0.9) ? 1 : 0) - power) * 0.03; motor?.step(); tyreStep(); }
-        out[i] = Math.tanh((power > 0.001 && motor ? motor.next() * own * power * mute.engine : 0) + tyreNext() * mute.tyres);
+        out[i] = Math.tanh((power > 0.001 && motor ? motor.next() * own * power * mute.engine * (1 - 0.32 * Math.min(1, cry)) : 0) + tyreNext() * mute.tyres);
       }
       return out;
     },

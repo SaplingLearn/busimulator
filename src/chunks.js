@@ -18,12 +18,12 @@
 // No DOM use here: ground.js imports this under node (tools/test_transit.mjs).
 
 import * as THREE from 'three';
-import { atOnce, baked, breathe, inSteps } from './baked.js';
+import { atOnce, baked, inSteps } from './baked.js';
 import { MOST_RUNS, orderTriangles, packFacing, visibleRuns } from './facing.js';
 import { sameForAll } from './multi-draw.js';
 import { SMALL_PARTS, lean } from './lean.js';
-import { FacedBatch, orderByFacing } from './faced-batch.js';
-import { free, freeAll } from './memory.js';
+import { FacedBatch, orderSteps } from './faced-batch.js';
+import { free, freeAll, memory } from './memory.js';
 
 /** Cell size in metres. 200 was the best measured trade-off, see the report in culling.js. */
 export const CELL_SIZE = 200;
@@ -38,25 +38,30 @@ export const keyCell = (k) => [Math.floor(k / 32768) - 16384, (k % 32768) - 1638
  * non-indexed geometry and any attribute set; triangle order inside a group is kept.
  * @returns {Map<any, THREE.BufferGeometry>}
  */
-export function splitGeometry(geometry, keyOf) {
+export const splitGeometry = (geometry, keyOf) => atOnce(splitSteps(geometry, keyOf));
+/** The same, for inSteps() (src/baked.js). */
+export function* splitSteps(geometry, keyOf) {
   const pos = geometry.attributes.position;
   const index = geometry.index;
   const triCount = (index ? index.count : pos.count) / 3;
   const vi = (t, k) => (index ? index.getX(t * 3 + k) : t * 3 + k);
   const groups = new Map();
-  for (let t = 0; t < triCount; t++) {
-    const a = vi(t, 0), b = vi(t, 1), c = vi(t, 2);
-    const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
-    const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
-    const key = keyOf(cx, cz, t);
-    let list = groups.get(key);
-    if (!list) groups.set(key, (list = []));
-    list.push(t);
-  }
+  const file = (from, to) => { // (a function of its own: a loop inside a generator runs slower)
+    for (let t = from; t < to; t++) {
+      const a = vi(t, 0), b = vi(t, 1), c = vi(t, 2);
+      const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
+      const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+      const key = keyOf(cx, cz, t);
+      let list = groups.get(key);
+      if (!list) groups.set(key, (list = []));
+      list.push(t);
+    }
+  };
+  for (let t = 0; t < triCount; t += AT_ONCE) { file(t, Math.min(triCount, t + AT_ONCE)); yield; }
   const names = Object.keys(geometry.attributes);
   const out = new Map();
   const remap = new Int32Array(pos.count).fill(-1);
-  for (const [key, tris] of groups) {
+  const cut = (key, tris) => {
     const g = new THREE.BufferGeometry();
     if (index) {
       // compact the vertices this group uses
@@ -90,9 +95,11 @@ export function splitGeometry(geometry, keyOf) {
     g.computeBoundingBox();
     g.computeBoundingSphere();
     out.set(key, g);
-  }
+  };
+  for (const [key, tris] of groups) { cut(key, tris); yield; }
   return out;
 }
+const AT_ONCE = 8192; // triangles or corners between two pauses: a millisecond
 
 /** Group by grid cell of the triangle centroid. */
 export const splitByCell = (geometry) => splitGeometry(geometry, (x, z) => cellKey(cellIndex(x), cellIndex(z)));
@@ -128,30 +135,51 @@ function* slimSteps(name, a) {
   return new THREE.BufferAttribute(b, size, true);
 }
 
+/** What ChunkedBatch._thaw() would do to every corner and triangle, done to the frozen batch itself: it finds nothing left to do then. */
+function* easeThaw(f) {
+  for (const [k, a] of Object.entries(f.attributes)) { const r = slimming(k, a.array, a.itemSize), b = r && (yield* r); if (b) f.attributes[k] = { array: b.array, itemSize: b.itemSize, normalized: b.normalized }; }
+  const group = f.chunks.facing?.group;
+  if (group) {
+    for (let i = 0, x = 0, done = 0; i < f.chunks.count; i++) {
+      orderTriangles(f.index, x, 3, group, x / 3, f.indices[i] / 3);
+      x += f.indices[i];
+      if (x - done > AT_ONCE * 3) { done = x; yield; }
+    }
+    f.chunks.facing.group = null;
+  }
+  return f;
+}
+
 /**
  * A corner that the triangle before has as well, exactly, is kept once (the two halves of a quad: four corners and an index
  * instead of six). A third fewer corners to keep, to send and to work out, for the same picture. The geometry given is disposed.
  */
-export function pairs(g) {
+export const pairs = (g) => atOnce(pairSteps(g));
+/** The same, for inSteps() (src/baked.js). */
+export function* pairSteps(g) {
   if (g.index) return g;
   const list = Object.values(g.attributes), n = g.attributes.position.count, index = new Uint32Array(n), from = new Uint32Array(n);
   const P = g.attributes.position.array, kp = g.attributes.position.itemSize; // looked at first: nearly every pair already differs there
   const same = (i, j) => { if (P[i * kp + 1] !== P[j * kp + 1]) return false; for (const { array: a, itemSize: k } of list) for (let c = 0; c < k; c++) if (a[i * k + c] !== a[j * k + c]) return false; return true; };
   let m = 0;
-  for (let i = 0; i < n; i += 3) {
-    for (let k = i; k < i + 3; k++) {
-      let at = -1; const x = P[k * kp];
-      for (let j = i ? i - 3 : 0; at < 0 && j < i; j++) if (x === P[j * kp] && same(k, j)) at = index[j];
-      if (at < 0) { at = m; from[m++] = k; }
-      index[k] = at;
+  const join = (first, end) => {
+    for (let i = first; i < end; i += 3) {
+      for (let k = i; k < i + 3; k++) {
+        let at = -1; const x = P[k * kp];
+        for (let j = i ? i - 3 : 0; at < 0 && j < i; j++) if (x === P[j * kp] && same(k, j)) at = index[j];
+        if (at < 0) { at = m; from[m++] = k; }
+        index[k] = at;
+      }
     }
-  }
+  };
+  for (let i = 0; i < n; i += AT_ONCE * 3) { join(i, Math.min(n, i + AT_ONCE * 3)); yield; }
   const out = new THREE.BufferGeometry();
   for (const [name, { array: a, itemSize: k, normalized }] of Object.entries(g.attributes)) {
     const b = new a.constructor(m * k);
     if (k === 3) for (let i = 0, o = 0; i < m; i++, o += 3) { const s = from[i] * 3; b[o] = a[s]; b[o + 1] = a[s + 1]; b[o + 2] = a[s + 2]; }
     else for (let i = 0, o = 0; i < m; i++) for (let c = 0, s = from[i] * k; c < k; c++) b[o++] = a[s + c];
     out.setAttribute(name, new THREE.BufferAttribute(b, k, normalized));
+    yield;
   }
   out.setIndex(new THREE.BufferAttribute(index, 1));
   g.dispose();
@@ -201,9 +229,9 @@ export class ChunkedBatch extends FacedBatch {
       camera: null,   // the camera `main` is for
     };
     const sorted = [];
-    const put = (p, i) => {
+    const put = function* (p, i) {
       const g = p.geometry;
-      if (facing) sorted.push(orderByFacing(g));
+      if (facing) sorted.push(yield* orderSteps(g));
       if (!g.boundingBox) g.computeBoundingBox();
       const b = g.boundingBox;
       chunks.box.set([b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z], i * 6);
@@ -215,16 +243,16 @@ export class ChunkedBatch extends FacedBatch {
       chunks.onlyShadow[i] = p.onlyShadow ? 1 : 0;
       if (p.cell) { chunks.cellX[i] = p.cell[0]; chunks.cellZ[i] = p.cell[1]; } else chunks.outside[i] = 1;
       chunks.tris[i] = (indexed ? g.index.count : g.attributes.position.count) / 3;
-      subBoxes(g, b, chunks.sub, i * SUB * SUB * 6);
+      yield* subBoxes(g, b, chunks.sub, i * SUB * SUB * 6);
       const gid = this.addGeometry(g);
       { const info = this._geometryInfo[gid]; info.boundingBox = b; info.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); } // (known already; the box's own sphere is a little larger)
       this.addInstance(gid);
       // without culling.js: the near band of every LOD pair, everything else
       chunks.main[i] = chunks.shadow[i] = chunks.near[i] > 0 ? 0 : 1;
       g.dispose(); if (later) { if (p.own) freeAll(g); p.geometry = null; }
-    };
+    }.bind(this);
     const steps = function* () {
-      for (let i = 0; i < n; i++) { put(parts[i], i); yield; }
+      for (let i = 0; i < n; i++) { yield* put(parts[i], i); yield; }
       if (facing) {
         chunks.facing = packFacing(sorted);
         // indexed: freeze() needs them, a mesh is stored smallest in the order it was made in
@@ -241,14 +269,18 @@ export class ChunkedBatch extends FacedBatch {
    * parts[].geometry may be a function that makes it, and each part's geometry is let go as soon as it is in the batch (the
    * parts given have none afterwards): the whole of a large batch never stands in memory three times.
    */
-  static async make(parts, material, name, { weld = false, ...options } = {}) {
+  static make(parts, material, name, options) { return inSteps(ChunkedBatch.makeSteps(parts, material, name, options)); }
+  /** The same as a generator, for inSteps() (src/baked.js). */
+  static* makeSteps(parts, material, name, { weld = false, ...options } = {}) {
     for (const p of parts) {
-      const own = typeof p.geometry === 'function', g = own ? p.geometry() : p.geometry, w = weld ? pairs(g) : g;
+      const own = typeof p.geometry === 'function', g = own ? p.geometry() : p.geometry;
+      if (own) yield;
+      const w = weld ? yield* pairSteps(g) : g;
       p.geometry = w; p.own = own || w !== g; if (own && w !== g) freeAll(g);
-      const pause = breathe(); if (pause) await pause;
+      yield;
     }
     const batch = new ChunkedBatch(parts, material, name, { ...options, later: true });
-    await inSteps(batch._steps); batch._steps = null;
+    yield* batch._steps; batch._steps = null;
     return batch;
   }
 
@@ -290,10 +322,13 @@ export class ChunkedBatch extends FacedBatch {
     };
   }
   static thaw(frozen, material) { return new ChunkedBatch({ frozen }, material); }
+  /** The same with pauses: what goes through every corner and triangle is done ahead, a piece at a time. */
+  static thawing(frozen, material) { return inSteps(ChunkedBatch.thawSteps(frozen, material)); }
+  static* thawSteps(frozen, material) { return ChunkedBatch.thaw(yield* easeThaw(frozen), material); }
   _thaw(f) {
     this.name = f.name;
     const g = this.geometry, n = f.chunks.count, bx = f.chunks.box;
-    for (const [k, a] of Object.entries(f.attributes)) g.setAttribute(k, slim(k, a) ?? new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
+    for (const [k, a] of Object.entries(f.attributes)) { const b = slim(k, a); g.setAttribute(k, b ?? new THREE.BufferAttribute(a.array, a.itemSize, a.normalized)); if (b && memory.room !== 'full') free(a.array); } // (a baked value has one owner)
     if (f.index) g.setIndex(new THREE.BufferAttribute(f.index, 1));
     this._geometryInitialized = true;
     let v = 0, x = 0;
@@ -478,12 +513,16 @@ function boxReaches(planes, bx, o, mx, my, mz) {
 /** Sub-boxes per part for the occlusion test (see ChunkedBatch chunks.sub). */
 export const SUB = 4;
 
-function subBoxes(g, b, out, o) {
+function* subBoxes(g, b, out, o) {
+  const tri = (g.index ? g.index.count : g.attributes.position.count) / 3;
   for (let k = 0; k < SUB * SUB; k++) out.set([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], o + k * 6);
+  for (let t = 0; t < tri; t += AT_ONCE) { subBoxesOf(g, b, out, o, t, Math.min(tri, t + AT_ONCE)); yield; }
+}
+function subBoxesOf(g, b, out, o, from, to) {
   const pos = g.attributes.position, index = g.index, P = pos.array, I = index?.array, plain = pos.isBufferAttribute && !pos.normalized && pos.itemSize === 3 && P instanceof Float32Array;
-  const tri = (index ? index.count : pos.count) / 3, corners = [0, 0, 0];
+  const corners = [0, 0, 0];
   const sx = (b.max.x - b.min.x) / SUB || 1, sz = (b.max.z - b.min.z) / SUB || 1;
-  for (let t = 0; t < tri; t++) {
+  for (let t = from; t < to; t++) {
     const a = I ? I[t * 3] : t * 3, c = I ? I[t * 3 + 1] : t * 3 + 1, d = I ? I[t * 3 + 2] : t * 3 + 2;
     corners[0] = a; corners[1] = c; corners[2] = d;
     const mx = plain ? (P[a * 3] + P[c * 3] + P[d * 3]) / 3 : (pos.getX(a) + pos.getX(c) + pos.getX(d)) / 3, mz = plain ? (P[a * 3 + 2] + P[c * 3 + 2] + P[d * 3 + 2]) / 3 : (pos.getZ(a) + pos.getZ(c) + pos.getZ(d)) / 3;
@@ -516,5 +555,5 @@ export function findChunkedBatches(...roots) {
  * @param parts  () => [{ geometry, kind, near?, far?, cell? }], or a promise of it: what the constructor takes
  */
 export async function bakedBatch(name, parts, material, options) {
-  return ChunkedBatch.thaw(await baked(name, async () => new ChunkedBatch(await parts(), material, name, options).freeze()), material);
+  return ChunkedBatch.thawing(await baked(name, async () => new ChunkedBatch(await parts(), material, name, options).freeze()), material);
 }

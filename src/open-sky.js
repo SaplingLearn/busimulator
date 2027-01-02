@@ -14,6 +14,7 @@
 // A square metre counts as covered when half of it is, a texel of 2 m when two of its four are: so an edge is on average where it is.
 import * as THREE from 'three';
 import { DECK_CELL, DECK_LOW, lookUniforms } from './look.js';
+import { atOnce } from './baked.js';
 import { decodePack, unpacked } from './pack.js';
 
 export const OPEN_SKY_PATH = 'data/open-sky.bin';
@@ -25,20 +26,27 @@ export function openSky(meta, top) {
   const { minX, minZ, w, h, cell } = meta;
   const at = (x, z) => { const c = Math.floor((x - minX) / cell), r = Math.floor((z - minZ) / cell); return c < 0 || r < 0 || c >= w || r >= h ? 0 : top[r * w + c] * STEP; };
   /** For a map of W x H texels that begins at the same corner and has two cells to a texel: the second highest of each four. */
-  function halved(W, H) {
+  const halved = (W, H) => atOnce(halfSteps(W, H));
+  function* halfSteps(W, H) {
     const out = new Uint8Array(W * H), of = (c, r) => (c < w && r < h ? top[r * w + c] : 0);
-    for (let r = 0, i = 0; r < H; r++) for (let c = 0; c < W; c++, i++) {
+    for (let r = 0; r < H; r += 64) { half(out, of, W, r, Math.min(H, r + 64)); yield; }
+    return out;
+  }
+  function half(out, of, W, r0, r1) {
+    for (let r = r0, i = r0 * W; r < r1; r++) for (let c = 0; c < W; c++, i++) {
       const a = of(c * 2, r * 2), b = of(c * 2 + 1, r * 2), d = of(c * 2, r * 2 + 1), e = of(c * 2 + 1, r * 2 + 1);
       const x = Math.max(a, b), y = Math.max(d, e); // the second highest: the lower of the two winners, or what the higher one beat
       out[i] = Math.max(Math.min(x, y), x >= y ? Math.min(a, b) : Math.min(d, e));
     }
-    return out;
   }
-  function intoDecks(ways = []) {
+  const intoDecks = (ways) => atOnce(deckSteps(ways));
+  /** The same, for inSteps() (src/baked.js). */
+  function* deckSteps(ways = []) {
     const t = lookUniforms.lookDeck.value, { data, width: W, height: H } = t.image;
     if (W < 2 || t.format === THREE.RGBAFormat && t.userData.sky) return false;
-    const blue = halved(W, H), px = new Uint8Array(W * H * 4);
-    for (let i = 0; i < W * H; i++) { px[i * 4] = data[i * 2]; px[i * 4 + 1] = data[i * 2 + 1]; px[i * 4 + 2] = blue[i]; px[i * 4 + 3] = 255; }
+    const blue = yield* halfSteps(W, H), px = new Uint8Array(W * H * 4), N = W * H, all = (i, to) => { for (; i < to; i++) { px[i * 4] = data[i * 2]; px[i * 4 + 1] = data[i * 2 + 1]; px[i * 4 + 2] = blue[i]; px[i * 4 + 3] = 255; } };
+    for (let i = 0; i < N; i += 65536) { all(i, Math.min(N, i + 65536)); yield; }
+    if (t.format === THREE.RGBAFormat && t.userData.sky) return false; // (somebody else did it meanwhile)
     for (const [x, z, r] of ways) { // from 0 inside to 255 a metre beyond
       const c0 = (x - minX) / cell / 2 - 0.5, r0 = (z - minZ) / cell / 2 - 0.5, n = (r + 1) / cell / 2;
       for (let b = Math.max(0, Math.ceil(r0 - n)); b <= Math.min(H - 1, r0 + n); b++) for (let a = Math.max(0, Math.ceil(c0 - n)); a <= Math.min(W - 1, c0 + n); a++) {
@@ -49,7 +57,7 @@ export function openSky(meta, top) {
     t.image = { data: px, width: W, height: H }; t.format = THREE.RGBAFormat; t.userData.sky = true; t.needsUpdate = true;
     return true;
   }
-  return { ...meta, top, at, halved, intoDecks };
+  return { ...meta, top, at, halved, intoDecks, deckSteps };
 }
 
 export async function readOpenSky(bytes) { const { meta, arrays } = decodePack(await unpacked(new Uint8Array(bytes))); return openSky(meta, arrays.top); }

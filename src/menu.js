@@ -172,6 +172,7 @@ export function createMenu(params = new URLSearchParams()) {
         if (!screen.hidden || over()) return;
         mouse ||= !!document.pointerLockElement; player.release?.(); document.exitPointerLock?.(); sync(); seasons.show(); eyes();
         clearTimeout(tip); button.classList.remove('new');
+        const c = player.car, doing = c ? (c.aloft ? 'air' : 'car') : player.riding || player.seat?.boat ? 'bike' : 'foot', keys = document.querySelector(`#menu-keys [value="${doing}"]`); if (keys) keys.checked = true; // (the controls: those he needs now)
         window.__menu();
       };
       const hide = () => { screen.hidden = true; document.activeElement?.blur?.(); };

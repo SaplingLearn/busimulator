@@ -502,7 +502,7 @@ def garden(t):
         m.box(STONE, q, (1, 0), .3, .3, -.2, 2.6), m.box(TRIM, q, (1, 0), .37, .37, 2.6, 2.74, top_mat=TRIM, bottom=True)
         ball(t, q, 2.98, .2)
     ball(t, east[2], GARDEN + 1.2, .18)
-    K.iron_gate(m, (321.0, 83.4), (1, 0), 2.0, 2.2, .02, piers=0, effort=0)
+    K.iron_gate(m, (321.0, 83.4), (1, 0), 2.0, 2.2, .02, ajar=88, piers=0, effort=0)            # open: one walks up to the front door
     s = K.Wall((319.95, 83.6), (322.05, 83.6), tops=True)       # seven steps between two walls
     n = 8
     for i in range(n):

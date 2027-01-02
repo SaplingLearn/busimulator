@@ -981,6 +981,7 @@ export function* birdSteps(ctx, extra = {}) {
       }
     }
     sites.push(site); total += count;
+    yield;
   }
   const N = total;
   const F = () => new Float32Array(N);
@@ -1003,7 +1004,8 @@ export function* birdSteps(ctx, extra = {}) {
   }
 
   // ---- everyone's first place and pose ----
-  sites.forEach((s, si) => {
+  for (const [si, s] of sites.entries()) {
+    yield;
     if (s.p) { pickCell(s, s.x, s.z, 2.5, false); s.fx = pick.x; s.fz = pick.z; s.timer = 15 + rnd() * 25; }
     for (let i = s.first; i < s.first + s.count; i++) {
       const k = i - s.first;
@@ -1024,18 +1026,20 @@ export function* birdSteps(ctx, extra = {}) {
       if (state[i] === S.walk) { sp[i] = speedWant[i]; hd[i] = Math.atan2(-(tx[i] - px[i]), -(tz[i] - pz[i])); }
       py[i] = restY(s, px[i], pz[i]);
     }
-  });
+  }
 
   // ---- drawing: one batch -----------------------------------------------------------------------
   const geos = [], triOf = new Uint16Array(20);
   let nv = 0, ni = 0;
-  for (let k = 0; k < 5; k++) for (let l = 0; l < 4; l++) { const g = buildAnimal(k, l); geos.push(g); nv += g.attributes.position.count; ni += g.index.count; triOf[k * 4 + l] = g.index.count / 3; }
+  for (let k = 0; k < 5; k++) for (let l = 0; l < 4; l++) { yield; const g = buildAnimal(k, l); geos.push(g); nv += g.attributes.position.count; ni += g.index.count; triOf[k * 4 + l] = g.index.count / 3; }
   const pose = new Float32Array(BIRDS.slots * TEXELS * 4);
   const poseTex = new THREE.DataTexture(pose, TEXELS, BIRDS.slots, THREE.RGBAFormat, THREE.FloatType);
   poseTex.needsUpdate = true;
   const uniforms = { uPose: { value: poseTex }, uSun: { value: new THREE.Vector3(0.3, 0.8, 0.3) } };
   const batch = new THREE.BatchedMesh(BIRDS.slots, nv, ni, createMaterial(uniforms));
+  yield;
   const ids = geos.map((g) => batch.addGeometry(g));
+  yield;
   for (let i = 0; i < BIRDS.slots; i++) { batch.addInstance(ids[0]); batch.setVisibleAt(i, false); }
   geos.forEach((g) => g.dispose());
   const slotGeo = new Int16Array(BIRDS.slots).fill(0);
