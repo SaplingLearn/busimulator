@@ -155,13 +155,54 @@ def _beside(p, holes):
     return left
 
 
+def _without(p, holes):
+    """What of a flat piece lies outside convex outlines [(x, y), ...], counter-clockwise, in pieces."""
+    left = [p]
+    for hole in holes:
+        rest = []
+        for p in left:
+            if max(q[0] for q in p) <= min(q[0] for q in hole) or min(q[0] for q in p) >= max(q[0] for q in hole) or max(q[1] for q in p) <= min(q[1] for q in hole) or min(q[1] for q in p) >= max(q[1] for q in hole):
+                rest.append(p)
+                continue
+            for (ax, ay), (bx, by) in zip(hole, hole[1:] + hole[:1]):
+                side = lambda q: (bx - ax) * (q[1] - ay) - (by - ay) * (q[0] - ax)          # over 0: inside
+                out, in_ = [], []
+                for a, b in zip(p, p[1:] + p[:1]):
+                    da, db = side(a), side(b)
+                    if da <= 0:
+                        out.append(a)
+                    if da >= 0:
+                        in_.append(a)
+                    if da * db < 0:
+                        c = tuple(a[j] + (b[j] - a[j]) * da / (da - db) for j in range(3))
+                        out.append(c), in_.append(c)
+                if len(out) > 2 and _normal(out)[1] > 1:
+                    rest.append(out)
+                p = in_
+                if len(p) < 3:
+                    break
+        left = rest
+    return left
+
+
 def front(name, leaf, mats):
     """(KitPart, its thickness in m) of a leaf as the outside shows it: that is its outer side. The inner side is the same turned round,
     with the handle but without what only hangs outside: numbers, letter plates, knockers, closers."""
-    style, side, width, height, rows = leaf
+    style, side, width, height, rows = leaf[:5]
+    arch = leaf[5] if len(leaf) > 5 else None          # its head under an arch, from edge to edge
     faces = []
+    # edges that were one before they were rounded to the millimetre are one again: else the room shines through between two rails
+    # (the large pieces say where; a wreath has corners everywhere)
+    large = [c for _, *c in rows if max(c[2::3]) - min(c[2::3]) < 1 and (max(c[0::3]) - min(c[0::3])) * (max(c[1::3]) - min(c[1::3])) > 4000]
+    snap = []
+    for k in (0, 1):
+        at, first = {}, None
+        for v in sorted({v for c in large for v in c[k::3]}):
+            first = v if first is None or v > first + 2 else first
+            at[v] = first
+        snap.append({v + d: to for d in (-1, 1, 0) for v, to in at.items()})      # (and what ends beside one of them ends there: the bevel round a panel)
     for m, *c in rows:
-        p = [tuple(c[i:i + 3]) for i in range(0, len(c), 3)]
+        p = [(snap[0].get(c[i], c[i]), snap[1].get(c[i + 1], c[i + 1]), c[i + 2]) for i in range(0, len(c), 3)]
         glass = mats[m][1]
         n, area = _normal(p)
         faces.append((PANE if glass else mats[m][0], p, n, area))
@@ -177,6 +218,15 @@ def front(name, leaf, mats):
         faces = [(m, [(x, y, (-at if mean(p) <= -4 else q) if m == PANE else max(q, 2 - at)) for x, y, q in p], n, a) for m, p, n, a in faces]
     else:
         faces = [(m, [(x, y, max(q, -DEEP)) for x, y, q in p], n, a) for m, p, n, a in faces]
+    # a pane laid on a whole sheet: one looks through it while the door is shut, so there is a hole behind it also when it moves
+    flat_ = lambda p: [c[:2] for c in p]
+    under = lambda p: sum(b - sum(_normal(r)[1] for r in _without(q, [flat_(p)])) for k, q, o, b in faces if k != PANE and o[2] > 0.95 and -4 < mean(q) < mean(p))
+    laid = [(p, mean(p)) for m, p, n, a in faces if m == PANE and n[2] > 0.95 and mean(p) > -4 and under(p) > 0.5 * a]
+    kept = {id(p) for p, _ in laid}
+    laid = [(q, at) for p, at in laid for q in _without(p, [flat_(h) for h, o in laid if o > at + 1])]     # (only what shows of one behind another)
+    if laid:
+        faces = [f for f in faces if id(f[1]) not in kept] + [(PANE, p, *_normal(p)) for p, _ in laid]
+        faces = [g for f in faces for g in ([f] if f[0] == PANE or f[2][2] < 0.05 else [(f[0], p, *_normal(p)) for p in _without(f[1], [flat_(h) for h, at in laid if at > mean(f[1])])])]
     flat = [f for f in faces if f[2][2] > 0.95]
     panes = collections.Counter()
     for m, p, _, a in flat:
@@ -210,18 +260,26 @@ def front(name, leaf, mats):
         low = c1 <= 0.5
         wide = a1 - a0 > 0.5 * size or b1 - b0 > 600 or (a1 - a0) * (b1 - b0) > 60000
         grip = abs((a0 + a1) / 2 - free) < 0.24 * size and 650 < (b0 + b1) / 2 < 1500
-        if low or wide or grip:
+        bar = any(min(q[0] for q in h) - 1 < (a0 + a1) / 2 < max(q[0] for q in h) + 1 and min(q[1] for q in h) - 1 < (b0 + b1) / 2 < max(q[1] for q in h) + 1 for h, _ in laid)
+        if low or wide or grip or bar:
             for i in piece:
                 put(solid[i][0], [back(c) for c in solid[i][1]][::-1])
     # and its edges
     z = -thick
-    for p in ([(x0, y0, z), (x0, y0, 0), (x0, y1, 0), (x0, y1, z)], [(x1, y0, 0), (x1, y0, z), (x1, y1, z), (x1, y1, 0)],
-              [(x0, y1, 0), (x1, y1, 0), (x1, y1, z), (x0, y1, z)], [(x0, y0, z), (x1, y0, z), (x1, y0, 0), (x0, y0, 0)]):
+    head = [(x0, y1), (x1, y1)] if not arch else [(min(max(x, x0), x1), y - 1) for x, y in arch]
+    h0, h1 = head[0][1], head[-1][1]
+    for p in ([(x0, y0, z), (x0, y0, 0), (x0, h0, 0), (x0, h0, z)], [(x1, y0, 0), (x1, y0, z), (x1, h1, z), (x1, h1, 0)],
+              *([(*a, 0), (*b, 0), (*b, z), (*a, z)] for a, b in zip(head, head[1:])), [(x0, y0, z), (x1, y0, z), (x1, y0, 0), (x0, y0, 0)]):
         put(main, p)
+    # the sides of the holes: every edge of such a pane that is not one of its neighbour's
+    edges = {(a[:2], b[:2]): at for h, at in laid for a, b in zip(h, h[1:] + h[:1])}
+    for (a, b), at in edges.items():
+        if (b, a) not in edges:
+            put(main, [(*a, at), (*b, at), (*b, z), (*a, z)][::-1])
     # seals round it: no light comes through the gap over it, under it and where two leaves meet
     z, e0, e1 = -thick / 2, min(0, w) - (6 if w < 0 else 0), max(0, w) + (6 if w > 0 else 0)
     x0, x1, y0, y1 = min(x0, e0 + 18), max(x1, e1 - 18), min(y0, 16), max(y1, height - 16)   # (where a stile is missing in the outside, not across the pane)
-    for r in ((e0, 1, x0, height), (x1, 1, e1, height), (x0, y1, x1, height), (x0, 1, x1, y0)):
+    for r in ((e0, 1, x0, min(height, h0 + 2)), (x1, 1, e1, min(height, h1 + 2)), (x0, height if arch else y1, x1, height), (x0, 1, x1, y0)):
         if r[2] - r[0] > 0.5 and r[3] - r[1] > 0.5:
             q = [(r[0], r[1], z), (r[2], r[1], z), (r[2], r[3], z), (r[0], r[3], z)]
             put(SEAL, q)

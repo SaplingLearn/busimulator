@@ -6,6 +6,7 @@
 // own faces: taken out of the three tiers here, every face in front of which nothing else stands, and cut up into leaves.
 //
 // The file: { mats: [[#rrggbb, glass?]], parts: { id: [style, hinge L|R, width, height, faces] },
+//             arched ones have a sixth: the arch over them from edge to edge, [[x, height], ...]; and so has their door, `arch`,
 //             doors: { "ref#n": { w, face, frame: #rrggbb|null, leaves: [[part, s of its hinge]], groups?, h? (where it is lower than the facade says), cover? (how far before the leaves something of the wall runs across them), pad?, lift? (how far beside and over the hole something of the leaves is drawn; pad + 64: at any depth), shift? } } }, lengths in mm.
 // s runs to the right of who stands before the door outside, 0 is its middle; `face`: how far the leaves stand out before the door's
 // place in facades.json, `shift`: how far to the right of it they are. A part has its hinge at x = 0 and its outer face at z = 0: [mat, x, y, z, x, y, z, ...] of every face.
@@ -86,8 +87,30 @@ export function folded(faces, o) {
   return r;
 }
 
+/** The head of a leaf under an arch (arched_door() in tools/closeup/kit.py): facades.json gives the height of the straight part, about, and its sheet goes on up
+ *  over that, narrower and narrower. [[s, y], ...] from the left to the right along the arch, or null. */
+function archOf(d) {
+  const by = new Map();
+  for (const f of d.faces) if (f.tier && f.n[2] > 0.95 && !glassy(f.m) && !f.m.textured && mid(f, 2) > -0.5 && mid(f, 2) < 0.4 && f.p.every((p) => Math.abs(p[0]) < d.w / 2 + 0.02)) { const k = `${f.m.name} ${f.tier} ${Math.round(mid(f, 2) * 500)}`; if (!by.has(k)) by.set(k, { P: [], area: 0 }); by.get(k).P.push(...f.p); by.get(k).area += f.area; }
+  for (const { P, area } of by.values()) {
+    const lo = Math.min(...P.map((p) => p[1])), top = Math.max(...P.map((p) => p[1]));
+    if (top < d.y1 + 0.05 || lo > d.y0 + 0.1) continue;
+    // the upper edge of all its corners: the convex outline over them
+    const q = P.map((p) => [p[0], p[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]), up = [];
+    for (const c of q) { while (up.length > 1) { const [a, b] = up.slice(-2); if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < -1e-6) break; up.pop(); } up.push(c); }
+    while (up.length > 1 && up[1][0] - up[0][0] < 1e-3) up.shift();
+    while (up.length > 1 && up.at(-1)[0] - up.at(-2)[0] < 1e-3) up.splice(-2, 1, up.at(-2)[1] > up.at(-1)[1] ? up.at(-2) : up.at(-1)), up.pop();
+    const flat = up.filter((p) => p[1] > top - 0.01);
+    const full = up.slice(1).reduce((v, q, i) => v + (q[0] - up[i][0]) * ((q[1] + up[i][1]) / 2 - lo), 0); // (one sheet all over: not stiles with a gable over them, not letters)
+    if (Math.abs(area / full - 1) > 0.06) continue;
+    if (up.length > 3 && up.at(-1)[0] - up[0][0] > d.w * 0.9 && flat.at(-1)[0] - flat[0][0] < d.w * 0.5 && Math.max(up[0][1], up.at(-1)[1]) < top - 0.08) return up;
+  }
+  return null;
+}
+
 /** The leaves of one door: { w, face, frame, leaves: [{ s0, s1, hinge, faces }], groups } or null; why says what is odd about it. */
 export function leavesOf(d, why = []) {
+  if (d.arch === undefined) { const arch = d.kind === 'kit' && !(d.leaves > 2) ? archOf(d) : null; if (arch) { const L = leavesOf({ ...d, arch, y1: Math.max(...arch.map((p) => p[1])) }, why); return L && { ...L, arch }; } }
   const h = d.y1 - d.y0;
   // what belongs to the door: as the walls' shader folds it away
   const box = (f, w) => f.p.every((p) => Math.abs(p[0]) < w / 2 + 0.03) && Math.abs(mid(f, 0)) < w / 2 && f.p.some((p) => p[1] > d.y0 + LOW) && mid(f, 1) < d.y1 + 0.005 && mid(f, 2) > -0.5 && mid(f, 2) < 0.4;
@@ -177,6 +200,7 @@ export function leavesOf(d, why = []) {
       const wide = lo < left - 0.03 || hi > right + 0.03;
       if (!wide && (m < left || m > right)) continue;
       const ys = f.p.map((p) => p[1]), os = f.p.map((p) => p[2]), tall = Math.max(...ys) - Math.min(...ys) > h * 0.6, far = Math.max(...os);
+      if (d.arch && f.n[2] < 0.05 && Math.max(...os) > face + 0.12 && !/^kit_/.test(f.m.name)) continue; // the soffit of the arch it stands under
       if (Math.min(...os) > face + 0.2) continue;                                    // a rail or a sill before the door
       if (tall && far > face + 0.012 && hi - lo < 0.16 && (lo < a + 0.008 && i === 0 || hi > b - 0.008 && i === g.length - 1)) continue; // a post or the side of the frame
       if (Math.abs(f.n[1]) > 0.9 && hi - lo > (b - a) * 0.5 && (Math.min(...ys) > top - 0.005 && far > face + 0.004 || Math.max(...ys) < d.y0 + 0.008)) continue; // the head of the frame from below, the threshold
@@ -235,6 +259,12 @@ function styleOf(l, h) {
   return glass > 0.4 ? 'glass' : glass > 0.1 ? 'half' : glass > 0.01 ? 'vision' : /steel|grey|alum/.test(l.faces.find((f) => f.area > 0.2)?.m.name ?? '') ? 'flush' : 'panel';
 }
 
+/** An arch between a and b, with its height at both. */
+function under(arch, a, b) {
+  const at = (s) => { let i = 1; while (i < arch.length - 1 && arch[i][0] < s) i++; const [p, q] = [arch[i - 1], arch[i]], t = Math.min(1, Math.max(0, (s - p[0]) / (q[0] - p[0] || 1))); return p[1] + (q[1] - p[1]) * t; };
+  return [[a, at(a)], ...arch.filter((p) => p[0] > a + 0.003 && p[0] < b - 0.003), [b, at(b)]];
+}
+
 export function bake() {
   const D = doorsAt(facadeDoors()), mats = [], parts = {}, known = new Map(), doors = {}, odd = [];
   const mat = (m) => { const g = glassy(m) ? 1 : 0, c = m.textured ? '#808080' : hex(m.color); let i = mats.findIndex((x) => x[0] === c && x[1] === g); if (i < 0) i = mats.push([c, g]) - 1; return i; };
@@ -245,11 +275,12 @@ export function bake() {
     const leaves = L.leaves.map((l) => {
       const x = l.hinge === 'L' ? l.s0 : l.s1, h = L.top - d.y0;
       const faces = l.faces.map((f) => [mat(f.m), ...f.p.flatMap((p) => [mm(p[0] - x), mm(p[1] - d.y0), mm(p[2] - L.face)])]).filter((f) => f.length > 9).sort((a, b) => { for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return a.length - b.length; });
-      const row = [styleOf(l, h), l.hinge, mm(l.s1 - l.s0), mm(h), faces], key = JSON.stringify(row);
+      // (the part of the arch over it, from one of its edges to the other)
+      const row = [styleOf(l, h), l.hinge, mm(l.s1 - l.s0), mm(h), faces, ...(L.arch ? [under(L.arch, l.s0, l.s1).map(([s, y]) => [mm(s - x), mm(y - d.y0)])] : [])], key = JSON.stringify(row);
       if (!known.has(key)) { known.set(key, `f${known.size}`); parts[known.get(key)] = row; }
       return [known.get(key), mm(x), ...(L.groups ? [l.group] : [])];
     });
-    doors[at] = { w: mm(L.w), face: mm(L.face), frame: L.frame, leaves, ...(L.top < d.y1 ? { h: mm(L.top - d.y0) } : {}), ...(L.cover ? { cover: mm(L.cover) } : {}), ...(L.pad ? { pad: mm(L.pad) } : {}), ...(L.lift ? { lift: mm(L.lift) } : {}), ...(d.shift ? { shift: mm(d.shift) } : {}), ...(L.groups ? { groups: L.groups.map((g) => g.map(mm)) } : {}) };
+    doors[at] = { w: mm(L.w), face: mm(L.face), frame: L.frame, leaves, ...(L.top < d.y1 || L.arch ? { h: mm(L.top - d.y0) } : {}), ...(L.arch ? { arch: under(L.arch, -L.w / 2, L.w / 2).map(([s, y]) => [mm(s), mm(y - d.y0)]) } : {}), ...(L.cover ? { cover: mm(L.cover) } : {}), ...(L.pad ? { pad: mm(L.pad) } : {}), ...(L.lift ? { lift: mm(L.lift) } : {}), ...(d.shift ? { shift: mm(d.shift) } : {}), ...(L.groups ? { groups: L.groups.map((g) => g.map(mm)) } : {}) };
     if (why.length) odd.push([at, d.kind, ...why]);
   }
   return { mats, parts, doors, odd };

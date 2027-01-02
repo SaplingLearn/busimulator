@@ -46,6 +46,28 @@ function plane(faces) {
   return Math.max(...faces.filter((f) => f.n[2] > 0.95 && Math.round(f.p[0][2] * 250) === k).map((f) => f.p[0][2]));
 }
 
+/** Is a point of the leaf's plane on this face? */
+const over = (f, x, y) => { let l = 0, r = 0; f.p.forEach((a, i) => { const b = f.p[(i + 1) % f.p.length], s = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]); if (s > 1e-7) l++; else if (s < -1e-7) r++; }); return !l || !r; };
+
+/** How much of the glass one sees in a leaf from outside has something solid straight behind it in the same leaf. */
+function opaqueBehind(faces) {
+  const flat = faces.filter((f) => Math.abs(f.n[2]) > 0.5), panes = flat.filter((f) => glassy(f.m) && f.area > 0.002), solid = flat.filter((f) => !glassy(f.m));
+  let all = 0, shut = 0;
+  for (const f of panes) { const xs = f.p.map((v) => v[0]), ys = f.p.map((v) => v[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0;
+    for (let i = 0; i < 7; i++) for (let j = 0; j < 9; j++) { const x = x0 + w * (i + 0.47) / 7, y = y0 + h * (j + 0.53) / 9; if (!over(f, x, y)) continue; const at = mid(f, 2), on = solid.filter((g) => over(g, x, y)); if (on.some((g) => mid(g, 2) > at)) continue; all += w * h; if (on.length) shut += w * h; } }
+  return all ? shut / all : 0;
+}
+
+/** A slit of a millimetre between two pieces of a leaf, through which the room shines: where, or null. */
+function slit(faces) {
+  const flat = faces.filter((f) => Math.abs(f.n[2]) > 0.4 && f.area > 0.002).map((f) => ({ p: f.p, x0: Math.min(...f.p.map((v) => v[0])), x1: Math.max(...f.p.map((v) => v[0])), y0: Math.min(...f.p.map((v) => v[1])), y1: Math.max(...f.p.map((v) => v[1])) }));
+  const any = (x, y) => flat.some((f) => over(f, x, y));
+  for (const f of flat) { const x = (f.x0 + f.x1) / 2 + 0.0013, y = (f.y0 + f.y1) / 2 + 0.0013;
+    if (!any(x, f.y1 + 0.0005) && any(x, f.y1 + 0.0022)) return `over ${f.y1.toFixed(3)}`;
+    if (!any(f.x1 + 0.0005, y) && any(f.x1 + 0.0022, y)) return `beside ${f.x1.toFixed(3)}`; }
+  return null;
+}
+
 const wrong = new Map(), say = (what, p, more = '') => { if (!wrong.has(what)) wrong.set(what, []); wrong.get(what).push(`${p.ref} door ${p.e[7]} (#${p.d.i})${more && `: ${more}`}`); };
 // where a leaf's edge and its jamb are one face outdoors, a strip of some centimetres goes along with the leaf (m2)
 const TIGHT = { 'relation/20512578': 0.26, 'way/29939094': 0.14, 'way/468538536': 0.25 };
@@ -88,6 +110,9 @@ for (const p of pairs) {
     if (off / u.at.length > 0.05) say('stands farther in or out', p, `${Math.round(100 * off / u.at.length)} % of it, ${[...why].sort((a, b) => b[1] - a[1])[0][0]}`);
     if (grip > 2 && held < grip * 0.4) say('handle', p, lost);
     if (other / u.at.length > 0.05) say('another picture', p, `${Math.round(100 * other / u.at.length)} %, ${[...how].sort((a, b) => b[1] - a[1])[0][0]}`);
+    // shut one looks through its panes into the house (src/glass-inside.js), so there is nothing behind them in the leaf that turns either
+    const clear = opaqueBehind(q.faces); if (clear > 0.1) say('something solid behind a pane', p, `${Math.round(100 * clear)} % of the glass`);
+    const gap = slit(q.faces.slice()); if (gap) say('a slit in a leaf', p, gap);
     // it turns on its hinge: inwards and outwards, and through nothing
     for (const away of [1, -1]) {
       const open = facesOf(q.l, 1, away), body = open.filter((f) => f.area > 0.01).flatMap((f) => f.p).filter((v) => v[2] > L.face - 0.3 && v[2] < L.face + 0.045).map((v) => v[0]), lo = Math.min(...body), hi = Math.max(...body); // (only so far as the frame reaches: a handle in the room meets nothing)

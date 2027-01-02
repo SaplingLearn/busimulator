@@ -652,6 +652,10 @@ class Interior:
         m.quad(color, (0, o.y0, 0), (x0, t0, z0), (x0, t1, z0), (0, o.y1, 0))
         m.quad(color, (x1, t0, z1), (o.w, o.y0, 0), (o.w, o.y1, 0), (x1, t1, z1))
         m.quad(color, (x0, t1, z0), (x1, t1, z1), (o.w, o.y1, 0), (0, o.y1, 0))
+        arch = [(*at(-s / 1000), t0 + y / 1000) for s, y in F.get("arch") or ()]       # the hole's two corners beside the head of an arched leaf
+        for (ax, az, ay), (bx, bz, by) in zip(arch, arch[1:]):
+            q = [(ax, ay, az), (bx, by, bz), (bx, t1, bz), (ax, t1, az)]
+            m.quad(color, *q), m.quad(color, *q[::-1])
         o.turned = (-out[0], -out[1])
         o.state, o.face, o.hole = "auto", face, (t0, t1)
         o.cover, o.pad, o.lift = (F.get(k, 0) / 1000 for k in ("cover", "pad", "lift"))

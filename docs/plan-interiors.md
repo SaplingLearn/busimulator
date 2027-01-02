@@ -221,6 +221,10 @@ an opening of its own. In the game the hole is marked at the leaves' own plane w
 indoors lies right among what is outdoors (frame, steps, shade), and the shut leaves are folded away by the walls' shader from the
 first moment to the last. A leaf's outer side has the light of the street until it has turned into the room, and never glares there.
 
+A leaf under an arch goes up to the crown (`archOf()` in `tools/bake_front_doors.mjs`; `h` and `arch` of the door), the hole stays closed
+beside it. A pane laid on a solid leaf gets a hole behind it, since one looks through it while the door is shut. Edges that were one before
+they were rounded to the millimetre are made one again in `front()`, else the room shines through between two rails.
+
 ### Stairs, lifts
 
     I.stair(low, high, rect, up="back", kind="straight" | "dogleg" | "quarter", turn="left", mat="stair_wood",
