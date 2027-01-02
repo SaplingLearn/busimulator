@@ -95,4 +95,9 @@ for (const indexed of [true, false]) {
   const stow = createStow({ renderer: { getContext: () => gl }, culling: { looks: 1, farOf: () => 60, reachOf: () => 60 } }), there = await stow.ready, saved = stow.take(batch); stow.update(new THREE.PerspectiveCamera()); console.warn = warn;
   check(!there && !saved && !card.bytes && batch.geometry.attributes.position.array.length > 0 && !stow.waiting, 'a worker that does not come: everything stays where it was, and nobody waits'); comes = true;
 }
+for (const [what, Kind] of [['a browser that lets no worker begin', class { constructor() { throw new Error('blocked'); } }], ['a worker that never says a word', class { postMessage() {} terminate() { this.over = true; } }]]) { // the start of the game waits for stow.ready
+  const was = globalThis.Worker, warn = console.warn, batch = street(true, 300), { gl, card } = fakeCard(); batch.chunks.managed = true; globalThis.Worker = Kind; console.warn = () => {};
+  const stow = createStow({ renderer: { getContext: () => gl }, culling: { looks: 1, farOf: () => 60, reachOf: () => 60 }, patience: 20 }), there = await Promise.race([stow.ready.catch(() => 'broke'), new Promise((ok) => setTimeout(ok, 3000, 'waits'))]); console.warn = warn; globalThis.Worker = was;
+  check(there === false && !stow.take(batch) && !card.bytes && batch.geometry.attributes.position.array.length > 0, `${what}: the game goes on, and everything stays where it was`);
+}
 console.log(bad ? `${bad} FAILED` : 'all fine'); process.exit(bad ? 1 : 0);

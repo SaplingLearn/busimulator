@@ -130,6 +130,7 @@ export function createRegatta(scene, boat) {
     if (any || seen) { mesh.geometry.attributes.position.needsUpdate = true; mesh.geometry.attributes.normal.needsUpdate = true; } seen = any; mesh.visible = any > 0; follow = near;
     const w = G.wake; w.on = near >= 0; if (w.on) { const b = B[near]; w.x = b.x; w.z = b.z; w.a = b.a; w.v = b.v; } return true;
   }
-  function stop(c) { RACE.now.on = false; RACE.now.t = 0; if (mesh) mesh.visible = false; seen = 0; G.wake.on = false; for (let i = 0; i < N; i++) { FLEET[i].on = 0; c.boat?.meet(1 + i, false, 0, 0, 0, 0, 0); } }
+  /** (Their corners go too: whoever is out of sight when the next race begins would be drawn where this one left him.) */
+  function stop(c) { RACE.now.on = false; RACE.now.t = 0; if (mesh) { mesh.visible = false; mesh.geometry.attributes.position.array.fill(0); } seen = 0; G.wake.on = false; for (let i = 0; i < N; i++) { FLEET[i].on = 0; c.boat?.meet(1 + i, false, 0, 0, 0, 0, 0); } }
   return G;
 }
