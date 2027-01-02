@@ -134,8 +134,14 @@
       :where(#sign) .switch[aria-checked="true"] i { background: #fff; } :where(#sign) .switch[aria-checked="true"] i::before { translate: 109% 0; background: var(--ui-play-ink); }
       #sign .go { min-height: 2.4em; margin-top: .7em; padding: 0 1.3em; font-weight: 700; color: var(--ui-play-ink); background: var(--ui-play); border-radius: 1.3em; } #sign .go[hidden] { display: none; }
       #menu-who { display: flex; align-items: center; gap: 1em; } #menu-who svg { display: block; width: 3.4em; border-radius: var(--ui-round-in); } #loading:not(.ready) #menu-who { display: none; }
-      :is(#menu-keys, #menu-fingers) { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--ui-line) * .8) var(--ui-gap); margin: 0; } :is(#menu-keys, #menu-fingers) div { grid-column: 1 / 3; display: grid; grid-template-columns: 8.2em 1fr; align-items: center; } #menu-keys .half { grid-column: auto; grid-template-columns: 2.6em 1fr; }
-      #menu-keys dt { display: flex; gap: .2em; } #menu-fingers dt { font-weight: 700; } :is(#menu-keys, #menu-fingers) dd { margin: 0; line-height: 1.2; color: var(--ui-quiet); }
+      /* Controls: what one is doing (chips), and only the keys for that. src/menu.js chooses the chip when it opens over the game */
+      #loading[data-at="controls"] #sign { width: min(max(var(--ui-width), 33em), 100vw - 2 * var(--ui-left)); }
+      [data-at="controls"] .shade { background: linear-gradient(90deg, rgba(var(--ui-dark), .86) 0, rgba(var(--ui-dark), .84) 40em, rgba(var(--ui-dark), .5) 50em, rgba(var(--ui-dark), .16) 60em, rgba(var(--ui-dark), 0) 70em); } /* (wider words, so the dark reaches farther) */
+      #menu-keys .pick { margin-bottom: var(--ui-group); } #menu-keys dl, #menu-fingers { display: grid; gap: .62em; margin: 0; } #menu-keys dl { display: none; }
+      #menu-help:has([value="foot"]:checked) [data-keys="foot"], #menu-help:has([value="car"]:checked) [data-keys="car"], #menu-help:has([value="air"]:checked) [data-keys="air"], #menu-help:has([value="bike"]:checked) [data-keys="bike"], #menu-help:has([value="more"]:checked) [data-keys="more"] { display: grid; }
+      :is(#menu-keys, #menu-fingers) dl > div, #menu-fingers > div { display: grid; grid-template-columns: 9.6em 1fr; align-items: center; min-height: 2em; } #menu-keys dt { display: flex; flex-wrap: wrap; align-items: center; gap: .28em; color: var(--ui-quiet); } #menu-keys kbd { min-width: 2.3em; } #menu-fingers dt { font-weight: 700; } :is(#menu-keys, #menu-fingers) dd { margin: 0; line-height: 1.25; }
+      @media (min-width: 761px) { #menu-keys [data-keys="more"] { grid-template-columns: 1fr 1fr; column-gap: 1.2em; } #menu-keys [data-keys="more"] > div { grid-template-columns: 5.2em 1fr; } }
+      @media (max-width: 560px) { #menu-keys dl > div { grid-template-columns: 8em 1fr; } }
       :where(#sign) .mouse { width: 1.1em; height: 1.55em; margin-left: .2em; }
       #sign #menu-back { flex: none; display: flex; align-items: center; gap: .6em; min-height: 2.4em; margin-top: calc(var(--ui-group) * .7); font-weight: 700; }
 
@@ -244,7 +250,7 @@
             <div id="menu-who" class="group"><div id="menu-photo"></div><button id="menu-character" type="button">Change character</button></div>
           </div>
         </div>
-        <div id="menu-help" class="page" data-page="controls" data-title="Controls" hidden><div class="body" tabindex="0" aria-label="Controls">
+        <div id="menu-help" class="page" data-page="controls" data-title="Controls" hidden><div class="body">
         <dl id="menu-fingers" data-fingers>
           <div><dt>Left thumb</dt><dd>Anywhere on the left: walk, ride, row, drive</dd></div>
           <div><dt>Past the ring</dt><dd>Run, or drive faster</dd></div>
@@ -254,37 +260,71 @@
           <div><dt>Buttons</dt><dd>They come with trolleys, bikes, boats, parked cars, doors, lifts and people</dd></div>
           <div><dt>The hand</dt><dd>Wave, clap, cheer, point, take the phone out, sit down</dd></div>
         </dl>
-        <dl id="menu-keys">
-          <div class="pad"><dt>Left stick</dt><dd>Walk, ride, steer; pushed in, run</dd></div>
-          <div class="pad"><dt>Right stick</dt><dd>Look around; pushed in, through your own eyes</dd></div>
-          <div class="pad"><dt><kbd data-pad="r2">RT</kbd><kbd data-pad="l2">LT</kbd></dt><dd>Gas and brake, up and down in the air; <span data-pad="l1">LB</span>, <span data-pad="r1">RB</span>: farther, closer</dd></div>
-          <div class="pad"><dt><kbd data-pad="a">A</kbd><kbd data-pad="b">B</kbd><kbd data-pad="x">X</kbd><kbd data-pad="y">Y</kbd></dt><dd>Do what is offered; into a car, and out; bell or handbrake; see the campus from above</dd></div>
-          <div class="pad"><dt>Cross</dt><dd>Left, right: the gestures; up, down: floors in a lift</dd></div>
-          <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk, ride, row, drive; fly where you look</dd></div>
-          <div><dt><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></dt><dd>Look around</dd></div>
-          <div><dt><kbd>Shift</kbd></dt><dd>Hold to run</dd></div>
-          <div><dt><kbd>Space</kbd></dt><dd>Handbrake in a car; with A or D it drifts</dd></div>
-          <div><dt><kbd>W</kbd><kbd>S</kbd></dt><dd>Both at once in a car: a burnout</dd></div>
-          <div><dt><svg class="mouse" viewBox="0 0 34 50" aria-label="Mouse"><rect x="1" y="1" width="32" height="48" rx="16" fill="#fff" /><rect x="14.5" y="9" width="5" height="12" rx="2.5" fill="#1b2634" /></svg></dt><dd>Look around, wheel to zoom</dd></div>
-          <div><dt><kbd>Tab</kbd></dt><dd>This menu: arrow keys and Enter</dd></div>
-          <div><dt><kbd>E</kbd></dt><dd>Trolleys, bikes, boats, doors, lifts, people, seats</dd></div>
-          <div><dt><kbd>G</kbd> or <kbd>1</kbd> to <kbd>6</kbd></dt><dd>Wave, clap, cheer, point, phone, sit</dd></div>
-          <div><dt><kbd>M</kbd></dt><dd>See the campus from above</dd></div>
-          <div><dt><kbd>B</kbd></dt><dd>Your progress</dd></div>
-          <div><dt><kbd>T</kbd></dt><dd>Take a picture</dd></div>
-          <div><dt><kbd>V</kbd></dt><dd>Through your own eyes, and back</dd></div>
-          <div><dt><kbd>C</kbd></dt><dd>Change character</dd></div>
-          <div><dt><kbd>R</kbd></dt><dd>Ring a bike's bell, twice for its old horn</dd></div>
-          <div><dt><kbd>F</kbd></dt><dd>Into a parked car, and out again</dd></div>
-          <div><dt><kbd>E</kbd></dt><dd>In a car: the horn, twice for its tune</dd></div>
-          <div><dt><kbd>Esc</kbd></dt><dd>Free the mouse, close the menu</dd></div>
-          <div><dt><kbd>[</kbd><kbd>]</kbd></dt><dd>An hour earlier, later</dd></div>
-          <div><dt><kbd>\</kbd></dt><dd>How fast the day passes</dd></div>
-          <div class="half"><dt><kbd>P</kbd></dt><dd>Puddles</dd></div>
-          <div class="half"><dt><kbd>O</kbd></dt><dd>Shadows</dd></div>
-          <div class="half"><dt><kbd>Q</kbd></dt><dd>Graphics quality</dd></div>
-          <div class="half"><dt><kbd>X</kbd></dt><dd>Sound off, on</dd></div>
-        </dl>
+        <div id="menu-keys">
+          <div class="pick" role="radiogroup" aria-label="Which keys"><label><input type="radio" name="keys" value="foot" checked /><span>On foot</span></label><label><input type="radio" name="keys" value="car" /><span>Driving</span></label><label><input type="radio" name="keys" value="air" /><span>Flying</span></label><label><input type="radio" name="keys" value="bike" /><span>Bikes, boats</span></label><label><input type="radio" name="keys" value="more" /><span>Any time</span></label></div>
+          <dl data-keys="foot" aria-label="On foot">
+            <div class="pad"><dt>Left stick</dt><dd>Walk; pushed in, run</dd></div>
+            <div class="pad"><dt>Right stick</dt><dd>Look; pushed in, your own eyes</dd></div>
+            <div class="pad"><dt><kbd data-pad="a">A</kbd></dt><dd>Do what is offered</dd></div>
+            <div class="pad"><dt><kbd data-pad="b">B</kbd></dt><dd>Into a parked car</dd></div>
+            <div class="pad"><dt><span data-pad="l1">LB</span> <span data-pad="r1">RB</span></dt><dd>Farther, closer</dd></div>
+            <div class="pad"><dt>Cross</dt><dd>Gestures; floors in a lift</dd></div>
+            <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk</dd></div>
+            <div><dt><kbd>Shift</kbd></dt><dd>Run</dd></div>
+            <div><dt><svg class="mouse" viewBox="0 0 34 50" aria-label="Mouse"><rect x="1" y="1" width="32" height="48" rx="16" fill="#fff" /><rect x="14.5" y="9" width="5" height="12" rx="2.5" fill="#1b2634" /></svg></dt><dd>Look around; the wheel zooms</dd></div>
+            <div><dt><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></dt><dd>Look around, without a mouse</dd></div>
+            <div><dt><kbd>E</kbd></dt><dd>Doors, lifts, trolleys, seats, people</dd></div>
+            <div><dt><kbd>F</kbd></dt><dd>Into a parked car</dd></div>
+            <div><dt><kbd>G</kbd> or <kbd>1</kbd> to <kbd>6</kbd></dt><dd>Wave, clap, cheer, point, phone, sit</dd></div>
+            <div><dt><kbd>V</kbd></dt><dd>Through your own eyes, and back</dd></div>
+          </dl>
+          <dl data-keys="car" aria-label="Driving">
+            <div class="pad"><dt><kbd data-pad="r2">RT</kbd><kbd data-pad="l2">LT</kbd></dt><dd>Gas and brake; both: a burnout</dd></div>
+            <div class="pad"><dt>Left stick</dt><dd>Steer</dd></div>
+            <div class="pad"><dt><kbd data-pad="x">X</kbd></dt><dd>Handbrake</dd></div>
+            <div class="pad"><dt><kbd data-pad="a">A</kbd></dt><dd>Horn, twice for its tune</dd></div>
+            <div class="pad"><dt><kbd data-pad="b">B</kbd></dt><dd>Get out</dd></div>
+            <div><dt><kbd>W</kbd><kbd>S</kbd></dt><dd>Gas; brake and back up</dd></div>
+            <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>Steer</dd></div>
+            <div><dt><kbd>Shift</kbd></dt><dd>Go faster</dd></div>
+            <div><dt><kbd>Space</kbd></dt><dd>Handbrake; with A or D it drifts</dd></div>
+            <div><dt><kbd>W</kbd>+<kbd>S</kbd></dt><dd>A burnout; steer to swing the tail round</dd></div>
+            <div><dt><kbd>E</kbd></dt><dd>In a car: the horn, twice for its tune</dd></div>
+            <div><dt><kbd>F</kbd></dt><dd>Get out; held, back onto the street</dd></div>
+          </dl>
+          <dl data-keys="air" aria-label="Flying">
+            <div class="pad"><dt><kbd data-pad="r2">RT</kbd><kbd data-pad="l2">LT</kbd></dt><dd>Up and down</dd></div>
+            <div><dt><kbd>Space</kbd> twice</dt><dd>Take off, in the Yesterling</dd></div>
+            <div><dt><kbd>Space</kbd></dt><dd>Up</dd></div>
+            <div><dt><kbd>Shift</kbd></dt><dd>Down, and land</dd></div>
+            <div><dt><kbd>W</kbd><kbd>S</kbd></dt><dd>Ahead, where you look; brake</dd></div>
+            <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>Turn</dd></div>
+          </dl>
+          <dl data-keys="bike" aria-label="Bikes, boats">
+            <div class="pad"><dt>Left stick</dt><dd>Ride and steer, row</dd></div>
+            <div class="pad"><dt><kbd data-pad="x">X</kbd></dt><dd>Bell</dd></div>
+            <div class="pad"><dt><kbd data-pad="a">A</kbd></dt><dd>Get on, get off</dd></div>
+            <div><dt><kbd>E</kbd></dt><dd>Get on, get off</dd></div>
+            <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Ride, row, steer, brake</dd></div>
+            <div><dt><kbd>Shift</kbd></dt><dd>Pedal harder</dd></div>
+            <div><dt><kbd>R</kbd></dt><dd>Ring a bike's bell, twice for its old horn</dd></div>
+          </dl>
+          <dl data-keys="more" aria-label="Any time">
+            <div class="pad"><dt><kbd data-pad="y">Y</kbd></dt><dd>See the campus from above</dd></div>
+            <div><dt><kbd>Tab</kbd></dt><dd>This menu</dd></div>
+            <div><dt><kbd>M</kbd></dt><dd>The campus from above</dd></div>
+            <div><dt><kbd>B</kbd></dt><dd>Your progress</dd></div>
+            <div><dt><kbd>T</kbd></dt><dd>Take a picture</dd></div>
+            <div><dt><kbd>C</kbd></dt><dd>Change character</dd></div>
+            <div><dt><kbd>X</kbd></dt><dd>Sound off, on</dd></div>
+            <div><dt><kbd>[</kbd><kbd>]</kbd></dt><dd>An hour earlier, later</dd></div>
+            <div><dt><kbd>\</kbd></dt><dd>How fast the day passes</dd></div>
+            <div><dt><kbd>Q</kbd></dt><dd>Graphics quality</dd></div>
+            <div><dt><kbd>O</kbd></dt><dd>Shadows</dd></div>
+            <div><dt><kbd>P</kbd></dt><dd>Puddles</dd></div>
+            <div><dt><kbd>Esc</kbd></dt><dd>Free the mouse</dd></div>
+          </dl>
+        </div>
         </div></div>
         <div id="menu-load" class="page" data-page="load" data-title="Loading" hidden>
           <div id="loading-now"><span id="loading-text">Loading the game</span><span id="loading-percent">0%</span></div>
@@ -368,9 +408,7 @@
           if (step || (side && line)) { // along the line; at its ends, and everywhere else, from one thing to the next
             e.preventDefault();
             if (line) { const r = stops[stops.findIndex((x) => x.checked) + (step ?? side)]; if (r) { pick(r); stand(r); return; } if (side) return; }
-            if (at === 'controls' && on === $('menu-help').firstElementChild) { // the list of keys is read, not chosen from
-              const y = on.scrollTop; on.scrollTop += step * 60; if (on.scrollTop !== y) return;
-            }
+            if (at === 'controls') { const box = $('menu-help').firstElementChild, y = box.scrollTop; box.scrollTop += step * 60; if (box.scrollTop !== y) return; } // the list of keys is read, not chosen from
             const l = spots(), i = l.indexOf(line ? stops.find((x) => x.checked) : on), n = i < 0 ? 0 : i + step;
             if (l[n]) stand(l[n]);
           } else if (side && on?.closest?.('.foot')) { const l = spots(), to = l[l.indexOf(on) + side]; if (to?.closest('.foot')) stand(to); }
