@@ -3,7 +3,7 @@
    window that is low or upright, one group at a time stands under the picture, with the round shutter below. .bare: nothing but the picture; .shown: the finished card. */
 #photo { position: fixed; inset: 0; z-index: 5; overflow: hidden; color: var(--ui-ink); font: 500 var(--ui-em)/1.3 var(--ui-font); -webkit-font-smoothing: antialiased; outline: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 #photo[hidden], #photo [hidden] { display: none !important; }
-body:has(#photo:not([hidden])) :is(#hint, #say, #errand, #found, #steps, #touch, #overview-button, #overview-note, #menu-open, #gestures) { display: none !important; }
+body:has(#photo:not([hidden])) :is(#hint, #say, #errand, #found, #steps, #touch, #overview-button, #overview-note, #corner, #gestures) { display: none !important; }
 body:has(#photo:not([hidden])) #credit { z-index: 6; }
 
 #photo .ground { position: absolute; inset: 0; touch-action: none; cursor: grab; } #photo .ground.held { cursor: grabbing; }
