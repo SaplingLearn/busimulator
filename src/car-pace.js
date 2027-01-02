@@ -95,13 +95,18 @@ export function createMotor() {
  *   T.bend(steer, base) -> 1/m          how much the nose turns on a metre of the way, which goes along heading - angle
  *   T.went(dh, dt, v)                   it has turned so far
  *   T.scrub(dt, v) -> v                 sliding sideways costs speed
+ *   T.whirl(dt, steer, base, on) -> rad/s   the burnout: how fast the tail swings round the front wheels, which the brakes hold. Nothing pushes the tail aside.
+ *       The front wheels point to a side and take the nose along; the back ones spin, and a tyre that slides has one friction only, against the way it
+ *       slides: nearly all of it goes into the spinning, so sideways it holds like a tyre on oil (swing / spinning speed of it). So the swing grows slowly, goes
+ *       on when the wheels are straight again, has to be steered against, and ends soon once the wheels stop spinning and grip.
+ *       With the weight where cars have it, the grip turns it by mu * g / base.
  */
 const TAIL = { small: 1, sedan: 1, wagon: 0.9, suv: 0.8, pickup: 1, van: 0.6, truck: 0.35, bus: 0.12 };
-export const DRIFT = { most: 0.7, lock: 1.1, side: 0.11, ease: 0.1, floor: 0.68, far: 0.52, catch: 3.4, free: 1.1, hand: 0.92, quick: 7, back: 4.5, push: 3.2, burn: 3.2, creep: 0.35, donut: 1.5, from: 2.5 };
+export const DRIFT = { most: 0.7, lock: 1.1, side: 0.11, ease: 0.1, floor: 0.68, far: 0.52, catch: 3.4, free: 1.1, hand: 0.92, quick: 7, back: 4.5, push: 3.2, burn: 3.2, creep: 0.35, from: 2.5, pull: 2.15, rub: 7.4, skim: 7 }; // (pull: rad/s^2 the front wheels give at most, rub: m/s^2 of a sliding tyre, skim: m/s the back wheels spin faster than the road)
 export function createTail() {
   let K = CAR_PACE.sedan, much = 1, hold = 0, push = 0, keys = 0;
-  const T = { angle: 0, loose: 0, burn: 0,
-    on(pace) { K = pace; much = TAIL[pace.name] ?? 1; T.calm(); }, calm() { T.angle = T.loose = T.burn = push = 0; keys = 0; hold = K.grip * 1.2; }, get much() { return much; },
+  const T = { angle: 0, loose: 0, burn: 0, swing: 0,
+    on(pace) { K = pace; much = TAIL[pace.name] ?? 1; T.calm(); }, calm() { T.angle = T.loose = T.burn = T.swing = push = 0; keys = 0; hold = K.grip * 1.2; }, get much() { return much; },
     ask(side, most, lock) {
       keys = side;
       const a = Math.abs(T.angle), out = side * T.angle > 0 ? 1 - 0.92 * smooth(0.3, DRIFT.most, a) : 1; // (far out already: no more of it)
@@ -113,7 +118,12 @@ export function createTail() {
       hold = K.grip * (1.28 - 0.8 * T.loose) * (1 - 0.25 * wet); push = gas && !hand ? DRIFT.push * T.loose : 0; if (v < 0.5 || (Math.abs(T.angle) < 0.012 && T.loose < 0.04)) T.angle = 0;
     },
     get slides() { return T.angle !== 0 || T.loose > 0.04; },
-    bend(steer, base) { return (Math.cos(T.angle) * Math.tan(steer) + Math.sin(T.angle)) / base; },
+    bend(steer, base) { return (Math.cos(T.angle) * Math.tan(steer) + Math.sin(T.angle)) / base * (1 - T.burn); }, // (the back wheels lead nothing while they spin on the spot)
+    whirl(dt, steer, base, on, wet = 0) {
+      if (!on && !T.swing) return 0; const n = Math.max(1, Math.ceil(dt * 120)), q = dt / n, rub = DRIFT.rub * (1 - 0.3 * wet) / base, pull = on ? DRIFT.pull * much * T.burn * Math.sin(steer) * (1 - 0.3 * wet) * 2.7 / base : 0;
+      for (let i = 0; i < n; i++) { const w = T.swing + pull * q, s = Math.abs(w) * base, r = rub * s / Math.max(1e-6, Math.hypot(s, DRIFT.skim * T.burn)) * q; T.swing = Math.abs(w) <= r ? 0 : w - Math.sign(w) * r; }
+      return T.swing;
+    },
     went(dh, dt, v) { if (!T.slides || v < 0.5) return; const a = T.angle + dh, out = Math.abs(a), more = (DRIFT.catch * Math.max(0, out - DRIFT.far) + (keys * a > 0 ? 0 : DRIFT.free) * out) * Math.sign(a); // (beyond `far`, and when he steers no more into it, it is caught: nobody spins round by accident)
       T.angle = clamp(a - ((hold * Math.tanh(a / DRIFT.side) + push * Math.sin(a)) / Math.max(v, 2) + more) * dt, -1.15, 1.15); if (a * T.angle < 0 && Math.abs(dh) < 0.02) T.angle = 0; },
     scrub(dt, v) { return T.angle && v > 0 ? Math.max(0, v - hold * 0.75 * Math.abs(Math.sin(T.angle)) * dt) : v; },

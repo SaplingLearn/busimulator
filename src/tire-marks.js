@@ -3,6 +3,9 @@
 //
 //   createTireMarks(ctx) -> { update(dt), count, group }      ctx: scene, player, ctx.weather?, places
 //
+// A mark lies along the way the tyre goes, not along the car, and is as wide as what touches the ground is seen from there: in a spin the tail goes
+// sideways, along its own axle.
+//
 // One mesh, one draw call, and none while there is nothing to see. A ring of MOST short pieces: the oldest give way to the new ones, and each fades
 // after a while by itself (in the shader, nothing is sent for it). Nothing is allocated while driving.
 import * as THREE from 'three';
@@ -18,6 +21,7 @@ export const MARKS = {
   lift: 0.03,        // m over the ground
   far: 110,          // m: farther off they are too thin to be seen
   wide: 0.86,        // share of the tyre that touches
+  long: 0.2,         // m of it that touch: so wide is a mark when the tyre goes sideways
 };
 
 export function createTireMarks(ctx) {
@@ -48,7 +52,7 @@ void main() { // two darker edges, as a loaded tyre leaves them; the stones' top
   });
   const mesh = new THREE.Mesh(g, material); mesh.name = 'tire-marks'; mesh.frustumCulled = false; mesh.renderOrder = -2; mesh.userData.noShadow = true; ctx.scene.add(mesh);
 
-  const W = Array.from({ length: 6 }, () => ({ on: false, lx: 0, ly: 0, lz: 0, rx: 0, ry: 0, rz: 0, x: 0, z: 0, dark: 0 })), R = { slip: 0, side: 0, spin: 0 }; // the wheels: where the last piece ended
+  const W = Array.from({ length: 6 }, () => ({ on: false, lx: 0, ly: 0, lz: 0, rx: 0, ry: 0, rz: 0, x: 0, z: 0, dx: 0, dz: 0, dark: 0 })), R = { slip: 0, side: 0, spin: 0 }; // the wheels: where the last piece ended
   let now = 0, head = 0, used = 0, last = -1e9, from = -1, sent = 0;
   const lift = () => { for (const w of W) w.on = false; };
   function piece(w, lx, ly, lz, rx, ry, rz, dark) {
@@ -64,12 +68,15 @@ void main() { // two darker edges, as a loaded tyre leaves them; the stones' top
     const m = c.mine, v = m.v, B = BODIES[c.bodyNo]; if (!B) return;
     rubber(v, c.turn, c, 1, R); const wet = ctx.weather?.wet ?? 0, soft = 1 - 0.65 * Math.min(1, wet * 1.6), h = c.h, s = Math.sin(h), n = Math.cos(h), x0 = m.x, z0 = m.z, y0 = m.y, slope = m.slope, axles = B.wheels;
     for (let a = 0, k = 0; a < axles.length && k < W.length; a++) for (let sd = -1; sd < 2; sd += 2, k++) {
-      const q = axles[a], w = W[k], going = w.on, rear = a > 0, slip = Math.max(c.hand && !rear ? 0 : R.slip, R.side * (c.drift && !rear ? 0.4 : 1), rear ? Math.max(R.spin, R.tail) : 0), half = ((q.dual ? q.w * 2.2 : q.w) / 2) * MARKS.wide, e = sd * q.x;
+      const q = axles[a], w = W[k], rear = a > 0, slip = Math.max(c.hand && !rear ? 0 : R.slip, R.side * (c.drift && !rear ? 0.4 : 1), rear ? Math.max(R.spin, R.tail) : 0), half = ((q.dual ? q.w * 2.2 : q.w) / 2) * MARKS.wide, e = sd * q.x; // (dx, dz: the way the last piece went; none yet: 0)
       const dark = slip < MARKS.least ? 0 : MARKS.dark * soft * Math.min(1, slip * 1.15) * (rear ? 0.85 : 1), x = x0 - s * q.u + n * e, z = z0 - n * q.u - s * e;
-      if (!dark && !w.on) continue; const y = y0 + slope * q.u + MARKS.lift, lx = x - n * half, lz = z + s * half, rx = x + n * half, rz = z - s * half;
-      const dx = x - w.x, dz = z - w.z, d = dx * dx + dz * dz; if (w.on && d < MARKS.step * MARKS.step) continue;
-      if (w.on && d < 4) piece(w, lx, y, lz, rx, y, rz, dark);
-      w.on = dark > 0; w.lx = lx; w.ly = w.ry = y; w.lz = lz; w.rx = rx; w.rz = rz; w.x = x; w.z = z; w.dark = going && d < 4 ? dark : 0; // (it begins and ends thin)
+      if (!dark && !w.on) continue; const y = y0 + slope * q.u + MARKS.lift;
+      if (!w.on) { w.on = true; w.x = x; w.z = z; w.ly = w.ry = y; w.dx = w.dz = 0; w.dark = 0; continue; } // (it begins and ends thin)
+      const dx = x - w.x, dz = z - w.z, d = Math.sqrt(dx * dx + dz * dz); if (d < MARKS.step) continue;
+      if (d < 2) { const ux = dx / d, uz = dz / d, along = Math.abs(ux * s + uz * n), a = half * along + (MARKS.long / 2) * Math.sqrt(Math.max(0, 1 - along * along)), ox = uz * a, oz = -ux * a; // across the way
+        if (ux * w.dx + uz * w.dz < 0.3) { w.lx = w.x + ox; w.lz = w.z + oz; w.rx = w.x - ox; w.rz = w.z - oz; } // (the first piece, or it turned back: from here on across the new way)
+        piece(w, x + ox, y, z + oz, x - ox, y, z - oz, dark); w.lx = x + ox; w.lz = z + oz; w.rx = x - ox; w.rz = z - oz; w.dx = ux; w.dz = uz; w.dark = dark; } else { w.dx = w.dz = 0; w.dark = 0; }
+      w.on = dark > 0; w.ly = w.ry = y; w.x = x; w.z = z;
     }
     if (from < 0) return; // only what is new goes to the graphics card
     P.clearUpdateRanges(); L.clearUpdateRanges(); const one = Math.min(sent, N - from), two = sent - one;

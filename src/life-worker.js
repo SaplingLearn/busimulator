@@ -32,6 +32,7 @@ import { createDecks, markDecks } from './streets/decks.js';
 import { savedSurface } from './surface.js';
 import { prepareLanes } from './traffic-sim.js';
 import { buildTransitLayout } from './transit-data.js';
+import { sweep } from './sweep.js';
 import { decodeValues } from './values.js';
 
 let world = null, core = null, wanted = null, posts = null, spots = null, electric = null, clear = null, classes = false;
@@ -87,9 +88,9 @@ function go({ input, back }) {
 
 async function take(data) {
   if (data.input) go(data);
-  else if (data.start) await build(data.start);
+  else if (data.start) { await build(data.start); sweep(); }
   else if (data.walls) world.collision.addWalls(data.walls, data.kind, { extra: data.extra });
-  else if (data.parked) begin(data.parked);
+  else if (data.parked) { begin(data.parked); sweep(); }
   else if (data.moved) core.moved(data.moved);
   else if (data.fell) core?.fell(data.fell);
   else if (data.struck) core?.struck(data.struck);

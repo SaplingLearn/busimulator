@@ -13,6 +13,8 @@ The address hangs on both Cloudflare accounts, because the game is in one and th
 | Saplinglearn, `saplinglearn.com`, Rules, Redirect Rules | `busim.saplinglearn.com` to `campus.proto.boston`, path and query kept |
 | Andres's account, zone `proto.boston`, DNS | `campus`, CNAME `campus-origin.saplinglearn.com`, DNS only (not proxied) |
 
+One address of the site is not the game's: `/report` belongs to the Worker `busimulator-reports` (`server/reports/`, `docs/crash-reports.md`), published by hand.
+
 The game is static files on Cloudflare Workers (`wrangler.jsonc`, no Worker script). Workers Builds makes and publishes it
 on every push to `main`:
 
