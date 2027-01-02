@@ -18,7 +18,9 @@ SPLIT = 33.24                                             # u: between the count
 PIERS = (28.05, 34.75, 41.45, 48.15)                      # v: middles of the piers between the three bays
 BACK = 24.58                                              # u: the back wall of the bays' kitchens
 TEAL, COAL, RUSTIC, OAK = "#6cb0ac", "#55585c", "#8a6248", "#cda66f"
-LOW = (38.3, 51.7, 1.15)                                  # the low walls round the booths: from u, to u, height
+LOW = (38.3, 42.6, 1.15)                                  # the low walls round the booths: from u, to u, height
+TILES, DEEP = 44.72, 42.72                                # u: where the blue tiles end at the coffee bar, booths and hall at the shop
+SHOPS, NORTH, EAST, SIDE = 30.84, 42.78, 53.98, 53.7      # the shop's front and back wall (v), its east wall, the lobby's wall (u)
 TILE, HIGH = "un_tile", 3.95
 
 
@@ -26,23 +28,20 @@ TILE, HIGH = "un_tile", 3.95
 
 def shell(H, ring):
     """The six cells of the hall and the wide ways between them."""
-    us, vs = [p[0] for p in ring], [p[1] for p in ring]
-    H.fu0, H.fu1, H.fv0, H.fv1 = min(us), max(us), min(vs), max(vs)
-    u0, u1, v0, v1 = H.fu0, H.fu1, H.fv0, H.fv1
-    e, n = ring[2]                                         # where the wing towards the windows begins
-    H.feast = e
+    H.fu0, H.fv0, H.fu1, H.fv1 = u0, v0, u1, v1 = ring
+    n = 35.8                                               # v: where the hall with the carpet begins
     a, g = SPLIT - G / 2, G / 2
     o = dict(use="dining hall", h=HIGH)
     low = dict(o, floor="un_carpet", dado=("un_taupe", 1.15))
     W = H.cell("food west court", 0, [(u0, v0), (a, v0), (a, 27.86), (BACK - G, 27.86), (BACK - G, 30.6), (u0, 30.6)], **o)
     B = H.cell("food counters", 0, [(BACK, 27.94), (a, 27.94), (a, v1), (BACK, v1)], **o)
-    C = H.cell("food high tables", 0, [(a + G, v0), (e, v0), (e, 25.5), (a + G, 25.5)], **o)
-    D = H.cell("food booths", 0, [(a + G, 25.58), (e, 25.58), (e, n - G), (a + G, n - G)], **low)
-    E = H.cell("food hall", 0, [(a + G, n), (50.0 - g, n), (50.0 - g, v1), (a + G, v1)], **low)
-    F = H.cell("food window side", 0, [(50.0 + g, n), (u1, n), (u1, v1), (50.0 + g, v1)], **low)
+    C = H.cell("food high tables", 0, [(a + G, v0), (TILES, v0), (TILES, 25.5), (a + G, 25.5)], **o)
+    D = H.cell("food booths", 0, [(a + G, 25.58), (SIDE, 25.58), (SIDE, SHOPS), (DEEP, SHOPS), (DEEP, n - G), (a + G, n - G)], **low)
+    E = H.cell("food hall", 0, [(a + G, n), (DEEP, n), (DEEP, NORTH), (50.0 - g, NORTH), (50.0 - g, v1), (a + G, v1)], **low)
+    F = H.cell("food window side", 0, [(50.0 + g, NORTH), (EAST, NORTH), (EAST, n), (u1, n), (u1, v1), (50.0 + g, v1)], **low)
     for p, q in ((W, C), (W, D), (B, D), (B, E), (E, F)):
         H.join(p, q, 0.0, HIGH, mat="un_beam")
-    for p, q, lo, hi, low in ((C, D, a, LOW[0], 0), (C, D, LOW[0], LOW[1], LOW[2]), (C, D, LOW[1], e, 0), (D, E, a, LOW[0], 0), (D, E, LOW[0], 50.0, LOW[2]), (D, F, 50.0, LOW[1], LOW[2]), (D, F, LOW[1], e, 0)):
+    for p, q, lo, hi, low in ((C, D, a, LOW[0], 0), (C, D, LOW[0], LOW[1], LOW[2]), (C, D, LOW[1], TILES, 0), (D, E, a, LOW[0], 0), (D, E, LOW[0], DEEP, LOW[2])):
         H.way(p, q, lo, hi, HIGH, mat="uf_cap" if low else "un_beam", y0=low)      # low walls on both sides of the booths
     H.way(W, B, FRONT + 0.02, a, HIGH)                     # only before the piers
 
@@ -57,8 +56,9 @@ def floors(H, P, W, B, C, D, E, F):
     for r, v0, v1 in ((C, H.fv0, 25.5), (D, 25.58, 35.72), (E, 35.8, H.fv1)):
         flat(P, r, "un_plank", a, v0, z, v1)
         flat(P, r, "un_floor_dark", z, v0, z + 0.25, v1)
-    flat(P, C, "un_blue", 38.0, 16.6, 52.6, 25.0)
-    flat(P, D, "un_stone", z + 0.25, 27.75, H.feast, 30.2)   # from the aisle to the passage
+    flat(P, C, "un_blue", 38.0, 16.6, TILES - 0.02, 25.0)
+    flat(P, D, "un_stone", z + 0.25, 27.75, DEEP, 30.2)      # from the aisle to where one comes in, between the two shops
+    flat(P, D, "un_stone", DEEP, 25.6, SIDE, SHOPS - 0.3), flat(P, D, "un_floor_dark", DEEP, SHOPS - 0.3, SIDE, SHOPS)
     flat(P, F, "un_plank", 63.4, 35.8, H.fu1, H.fv1)
     flat(P, B, "uf_mosaic", FRONT - 3.95, PIERS[0] + 0.85, FRONT, PIERS[1] - 0.85)
 
@@ -71,15 +71,16 @@ def ceiling(H, P, W, B, C, D, E, F):
         H.beam(r, 37.3, v0 + 0.01, 37.9, v1 - 0.01, 3.6)
         k = round((v1 - v0) / 2.6)
         H.lines(r, (35.2,), [v0 + (v1 - v0) * (i + 0.5) / k for i in range(k)])
-    for r, u0, u1, vs in ((C, 37.9, H.feast, (22.6,)), (D, 37.9, H.feast, (31.0,)), (E, 37.9, 49.96, (39.5, 47.9)), (F, 50.04, H.fu1, (39.5, 47.9))):
+    for r, u0, u1, vs in ((C, 37.9, TILES, (22.6,)), (D, 37.9, DEEP, (31.0,)), (E, 37.9, DEEP, (39.5,)), (E, 37.9, 49.96, (47.9,)), (F, EAST, H.fu1, (39.5,)), (F, 50.04, H.fu1, (47.9,))):
         for v in vs:
             H.beam(r, u0 + 0.01, v - 0.3, u1 - 0.01, v + 0.3, 3.6)
-    for r, us, vs in ((D, (40.6, 45.0, 49.4), (26.9, 33.4)), (E, (41.0, 45.6), (37.4, 42.0, 45.4)), (F, (52.4, 57.0, 61.6), (37.4, 42.0, 45.4))):
+    H.lines(D, (45.2, 48.4, 51.6), (26.9, 29.2))
+    for r, us, vs in ((D, (40.6,), (26.9, 33.4)), (E, (41.0,), (37.4, 42.0)), (E, (41.0, 46.0), (45.4,)), (F, (57.0, 61.6), (37.4, 42.0)), (F, (52.4, 57.0, 61.6), (45.4,))):
         for u in us:
             for v in vs:
                 P.ceil(r, "uf_line_hung", u, v, 0)
     k = 0
-    for r, us, vs in ((C, (39.8, 42.2, 44.6, 47.0, 49.4, 51.6), (17.4, 19.7, 24.0)), (W, (18.6, 21.0, 23.4), (16.0, 18.2, 20.3))):
+    for r, us, vs in ((C, (39.6, 41.6, 43.6), (17.4, 19.7, 24.0)), (W, (18.6, 21.0, 23.4), (16.0, 18.2, 20.3))):
         for u in us:
             for v in vs:
                 k += 1
@@ -388,39 +389,41 @@ def seats(H, P, W, C, D, E, F):
             around(H, W, P, "un_table_bar", "un_stool", u, v, 0, circle(0.68))
     around(H, W, P, "un_table_high", "un_stool", 27.0, 17.2, 0, SIX)
     # the blue tiles: long oak tables, round ones towards the aisle and the booths
-    for v, us in ((18.2, (42.4, 45.2, 48.0, 50.8)), (21.6, (43.2, 45.7, 50.4))):
-        for u in us:
-            around(H, C, P, "un_table_high", "un_stool_back", u, v, 90, SIX)
-    for u, v in ((39.6, 18.0), (39.6, 20.4), (41.1, 24.1), (44.4, 24.2)):
+    for v in (18.2, 21.6):
+        around(H, C, P, "un_table_high", "un_stool_back", 42.7, v, 90, SIX)
+    for u, v in ((39.6, 18.0), (39.6, 20.4), (41.1, 24.1), (43.6, 24.2)):
         around(H, C, P, "un_table_bar", "un_stool", u, v, 0, circle(0.68))
-    # booths in three rows, the way to the stairs between the first and the second
+    # booths in three rows, the way in from the Link between the first and the second
     partition(H, D, P, LOW[0], 25.68, LOW[1], 25.68)
     for mat, y0, y1 in (("un_brown", 0.12, 0.55), ("un_taupe", 0.55, 1.06), ("uf_coral", 1.06, 1.08)):
         P.box(C, mat, LOW[0] + 0.02, 25.485, y0, LOW[1] - 0.02, 25.498, y1, solid=False)
-    for us, v in ((range(6), 26.5), (range(6), 34.75)):
-        for k in us:
+    for v in (26.5, 34.75):
+        for k in range(2):
             booth(H, D, P, 39.4 + 1.98 * k, v)
-    for u in (41.3, 43.28, 45.26, 49.6):
-        booth(H, D, P, u, 31.35)
-    partition(H, D, P, LOW[0], 35.62, LOW[1], 35.62)
+    booth(H, D, P, 41.3, 31.35)
+    partition(H, D, P, LOW[0], 35.62, DEEP - 0.01, 35.62)
     # the hall: high tables along the aisle, tables for four on the carpet
     partition(H, E, P, 37.6, 36.1, 37.6, 38.7)
     for v in (42.4, 45.5):
         around(H, E, P, "un_table_high", "un_stool", 38.75, v, 90, SIX)
     rows = (37.1, 39.2, 41.3, 43.4, 45.5)
     for v in rows:
-        for u in (41.8, 44.6) if v == 39.2 else (41.3, 43.9, 46.5, 48.75):
+        for u in (41.8,) if v == 39.2 else (41.3,):
             if v == 37.1 and u == 41.3:
                 around(H, E, P, "un_table_round", "un_chair", 40.4, v + 0.2, 0, circle(0.84, 0), mix, OAK)
-            elif u == 48.75:
-                around(H, E, P, "un_table_two", "un_chair", u, v, 0, TWO, mix, RUSTIC)
             else:
                 around(H, E, P, "un_table", "un_chair", u, v, 0, FOUR, mix, g.choice((RUSTIC, RUSTIC, OAK)))
                 meal(H, E, P, u, v, 0.25)
+    for v in (44.3, 46.3):                                 # behind the shop
+        for u in (43.9, 46.4):
+            around(H, E, P, "un_table", "un_chair", u, v, 0, FOUR, mix, g.choice((RUSTIC, RUSTIC, OAK)))
+            meal(H, E, P, u, v, 0.25)
+        around(H, E, P, "un_table_two", "un_chair", 48.75, v, 0, TWO, mix, RUSTIC)
+        around(H, F, P, "un_table", "un_chair", 51.6, v, 0, FOUR, mix, RUSTIC)
     # towards the windows
     for v in rows:
-        for u in (51.6, 54.1, 58.5, 60.9) if v == 39.2 else (51.6, 54.1, 56.6, 59.1, 61.6):
-            if v == 43.4 and u in (54.1, 59.1):
+        for u in (54.9, 58.5, 60.9) if v == 39.2 else (54.9, 57.2, 59.4, 61.6):
+            if v == 43.4 and u in (54.9, 59.4):
                 around(H, F, P, "un_table_round", "un_chair", u, v, 0, circle(0.84, 0), mix, OAK)
             else:
                 around(H, F, P, "un_table", "un_chair", u, v, 0, FOUR, mix, g.choice((RUSTIC, RUSTIC, OAK)))
@@ -433,13 +436,15 @@ def things(H, P, W, C, D, E, F):
     """Where one orders alone, takes a drink, leaves the tray."""
     for u, rot in ((21.75, 270), (23.25, 90)):             # on both sides of the column before the wok
         P.put(W, "uf_kiosk", u, 22.6, rot)
-    S = Plan(H.I, (47.9, H.fv0 + 0.86), 180)               # drinks, between the ways to the lobby and to the coffee
-    line(C, S, "self", 0, 5, on=((0.7, "uf_soda"), (1.9, "uf_soda"), (3.1, "uf_soda"), (4.2, "uf_cutlery"), (4.9, "glasses_row"), (5.6, "condiments")))
-    H.I.sign(C, "front", 44.9, 2.55, 1.6, 0.30, "DRINKS", mat="uf_sign_white", board="un_slate")
-    for r, u, v in ((W, 28.6, 19.4), (C, 48.0, 24.3), (E, 41.5, 47.7), (F, 52.8, 47.7), (F, 61.6, 47.7)):
+    S = Plan(H.I, (TILES - 0.02, H.fv0 + 0.86), 180)       # drinks, beside the way to the lounge
+    line(C, S, "self", 0, 3, on=((0.7, "uf_soda"), (1.9, "uf_soda"), (2.7, "glasses_row"), (3.2, "uf_cutlery")))
+    H.I.sign(C, "front", 42.9, 2.55, 1.6, 0.30, "DRINKS", mat="uf_sign_white", board="un_slate")
+    for r, u, v in ((W, 28.6, 19.4), (E, 41.5, 47.7), (F, 52.8, 47.7), (F, 61.6, 47.7)):
         P.put(r, "un_bins", u, v)
-    H.I.wall_put(C, "clock_wall", "right", 20.0, y=0.2)
-    for r, u, v in ((W, 25.0, 15.4), (C, 52.5, 24.3), (F, 58.1, 47.9), (E, 46.3, 47.7)):
+    P.put(C, "un_bins", TILES - 0.3, 16.6, 270)
+    H.I.wall_put(C, "clock_wall", "right", 18.6, y=0.2)
+    H.I.wall_put(C, "fw_mural_leaf", "right", 22.4)
+    for r, u, v in ((W, 25.0, 15.4), (C, 44.35, 19.9), (F, 58.1, 47.9), (E, 46.3, 47.7)):
         P.put(r, "un_plant", u, v, 30)
 
 

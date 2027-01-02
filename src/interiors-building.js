@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { lightSteps } from './interiors-light.js';
 import { INST_ROW, ITEM, makeInside } from './interiors-make.js';
 import { worldSteps } from './interiors-world.js';
+import { createSpans } from './pane-gap.js';
 import { SunCells } from './sun-cells.js';
 import { createInteriorMaterial, materialTexture } from './interiors-material.js';
 
@@ -46,6 +47,7 @@ export class Inside {
     this.group.matrixAutoUpdate = false;
     this.group.matrix.copy(this.matrix);
     this.entered = new Uint32Array(data.ports.length); this.looks = 0; // by which look() one last saw in through each opening
+    this.outs = createSpans();      // of the last look(): from where to where in the picture each opening to the outdoors shows (src/pane-gap.js)
     this.passed = [];               // of the last look(): ways into the next building that show, each with its part of the picture
     this.out = this.through = null; // and the parts of the picture that the outdoors shows in, and that one looks in through
     this.parts = []; this.used = 0; this.cam = [0, 0, 0]; this.clip = new Float64Array(12); this.late = []; this.nLate = 0; this.end = -1; // room to work in
@@ -239,7 +241,7 @@ export class Inside {
     for (const s of this.seen) s.on = false;
     this.used = 0;
     this.out = null; this.through = null;
-    this.passed.length = 0; this.looks++;
+    this.passed.length = 0; this.looks++; this.outs.clear();
     if (through) {
       for (let i = 0; i < through.length; i += 2) {
         const rect = this._rect(through[i], 'b', through[i + 1]);
@@ -252,7 +254,7 @@ export class Inside {
     else {
       this._visit(from.a, FULL, 0, from, fine.rooms);
       if (from.b >= 0) this._visit(from.b, FULL, 0, from, fine.rooms);
-      else if (from.link) { if (from.link.twin) this.passed.push(from, FULL); } else this.out = this._more(null, FULL);
+      else if (from.link) { if (from.link.twin) this.passed.push(from, FULL); } else { this.out = this._more(null, FULL); this.outs.add(-1, 1); }
     }
     this._list(camera, fine);
     return this.out;
@@ -282,7 +284,7 @@ export class Inside {
       if (((cx - face[0][0]) * o.n[0] + (cz - face[0][1]) * o.n[1]) * k < -0.01 && this.hole !== o) continue; // seen from behind
       const q = this._rect(o, side, rect);
       if (!q) continue;
-      if (o.link) { if (o.link.twin) this.passed.push(o, q); } else if (o.b < 0) { if (o.kind !== 'window' || o.light >= DIM) this.out = this._more(this.out, q); }
+      if (o.link) { if (o.link.twin) this.passed.push(o, q); } else if (o.b < 0) { if (o.kind !== 'window' || o.light >= DIM) { this.out = this._more(this.out, q); this.outs.add(q[0], q[2]); } }
       else this._visit(side === 'a' ? o.b : o.a, q, depth + 1, o, most);
     }
     for (const v of r.voids) {

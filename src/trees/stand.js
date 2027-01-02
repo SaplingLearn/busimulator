@@ -58,3 +58,8 @@ export function trunkRadius(t) {
   const low = HEAD - (size.clear ?? size.h * 0.3) * s.high, out = size.skirt ? size.skirt * s.wide : low > 0 ? Math.min(FORK, low * 2) : 0;
   return Math.max(r, out, size.stakes ? 0.36 * s.wide : 0);
 }
+
+/** ... and over people's heads (src/street-solids.js, for who flies): { r, top }, the trunk up to where it is lost among the limbs; null: it ends lower. */
+export function trunkOver(t) {
+  if (t.kind === 'shrub' || !(t.h > 5)) return null; const { size } = formOf(t), s = standing(t, size); return { r: Math.max(0.08, (size.dbh / 2) * s.girth * s.wide * 0.8), top: t.h * 0.7 };
+}

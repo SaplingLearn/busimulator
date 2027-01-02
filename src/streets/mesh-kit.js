@@ -190,7 +190,7 @@ float rbLine(float v, float w) { float d = abs(fract(v - 0.5) - 0.5), a = fwidth
     k += (id - 0.5) * 0.16 * midF + (rbNoise(q * 24.0) - 0.5) * 0.12 * nearF;
     if (!flatTop) { k -= max(rbLine(q.y / 0.6, 0.014), rbLine(c, 0.007)) * 0.30; k -= smoothstep(0.62, 0.95, rbNoise(vec2(q.x * 1.8, q.y * 0.2))) * 0.18 * midF; k -= smoothstep(0.5, -0.9, up) * 0.22; }
   } else if (f == 6.0) { // grass
-    if (flatTop) { diffuseColor.rgb = lawnAt(diffuseColor.rgb, vWp.xz, wx, wz, rbTilt); rbTilt = -rbTilt; } // mown, as on the flat ground beside it
+    if (flatTop) { diffuseColor.rgb = lawnAt(diffuseColor.rgb, vWp, wx, wz, rbTilt); rbTilt = -rbTilt; } // mown, as on the flat ground beside it
     else k += (rbNoise(q * 42.0) - 0.5) * 0.34 * nearF + (rbNoise(q * 0.8) - 0.5) * 0.18;
   } else if (f == 7.0) { // ballast and rip-rap
     float s = rbNoise(q * 17.0) * 0.6 + rbNoise(q * 41.0) * 0.4; k += (s - 0.5) * 0.75 * nearF + (rbNoise(q * 2.0) - 0.5) * 0.15;

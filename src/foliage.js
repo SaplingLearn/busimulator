@@ -59,7 +59,7 @@ export function leafy(material, { mulch = false, bright = 0.3, lawn = false, car
   vec3 C = diffuseColor.rgb;
   bool green = C.g > C.r * 1.12 && C.g > C.b * 1.25 && C.g < ${bright.toFixed(2)}, chips = ${mulch ? 'C.r > C.g * 1.15 && C.g > C.b && C.r < 0.13' : 'false'};
 ${lawn ? `  vec2 G = lookFromEye(vViewPosition).xz, Gx = dFdx(G), Gy = dFdy(G);
-  vec2 bow; if (C.g >= ${bright.toFixed(2)} && C.g > C.r * 1.12 && C.g > C.b * 1.25) { diffuseColor.rgb = lawnAt(C, cameraPosition.xz + G, Gx, Gy, bow); normal = normalize(normal - (viewMatrix * vec4(bow.x, 0.0, bow.y, 0.0)).xyz); }
+  vec2 bow; if (C.g >= ${bright.toFixed(2)} && C.g > C.r * 1.12 && C.g > C.b * 1.25) { diffuseColor.rgb = lawnAt(C, cameraPosition + lookFromEye(vViewPosition), Gx, Gy, bow); normal = normalize(normal - (viewMatrix * vec4(bow.x, 0.0, bow.y, 0.0)).xyz); }
 ` : ''}  if ((green || chips)${cards ? ' && vCard < 0.5' : ''}) {
     vec3 E = lookFromEye(vViewPosition), P = cameraPosition + E, N = abs((vec4(normal, 0.0) * viewMatrix).xyz);
     vec2 p = N.y > max(N.x, N.z) ? P.xz : N.x > N.z ? P.zy : P.xy;

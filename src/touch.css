@@ -17,10 +17,11 @@
 #touch .line { position: absolute; left: 50%; bottom: calc(var(--thumb) + 26px); translate: -50% 0; width: max-content; max-width: 36vw; padding: .5em 1.2em; box-sizing: border-box; text-align: center; background: var(--ui-sheet); border-radius: var(--ui-round); }
 
 /* what lies there for a keyboard makes room: the hint is the button, the map stands beside the menu, words come above the thumbs */
-body.touch #hint, body.touch :is(#menu-open, #overview-button, #overview, #found, #passport) kbd { display: none; }
-body.touch #menu-open { min-height: 44px; padding: .45em 1.2em; right: max(12px, env(safe-area-inset-right)); }
-body.touch:not(:has(#overview:not([hidden]))) #overview-button { top: 12px; bottom: auto; right: calc(max(12px, env(safe-area-inset-right)) + 5.6em); min-width: 44px; min-height: 44px; padding: .45em .8em; } body.touch:not(:has(#overview:not([hidden]))) #overview-button span { display: none; }
-body.touch #errand { left: max(12px, env(safe-area-inset-left)); max-width: calc(100vw - 13em); }
+body.touch #hint, body.touch :is(#corner, #overview-button, #overview, #found, #passport) kbd { display: none; }
+body.touch #corner { right: max(12px, env(safe-area-inset-right)); } body.touch #corner button { min-width: 44px; min-height: 44px; justify-content: center; padding: .45em 1.2em; } body.touch #corner #sound-open { padding: .45em .7em; }
+body.touch:not(:has(#overview:not([hidden]))) #overview-button { top: 12px; bottom: auto; right: calc(max(12px, env(safe-area-inset-right)) + 6.1em + 44px); min-width: 44px; min-height: 44px; padding: .45em .8em; } body.touch:not(:has(#overview:not([hidden]))) #overview-button span { display: none; }
+body.touch #errand { left: max(12px, env(safe-area-inset-left)); max-width: calc(100vw - 13.5em - 44px); }
+@media (max-width: 560px) { body.touch #errand { top: 64px; max-width: calc(100vw - 24px); } body.touch:has(#errand:not([hidden])) #found { top: 124px; } body.touch #notice { left: 12px; right: calc(13.5em + 44px); text-align: left; } } /* (upright: the three buttons fill the corner; a word goes beside them, an errand below) */
 body.touch #say { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 26px); left: 24vw; right: 34vw; }
 @media (max-aspect-ratio: 1/1) { /* held upright: the words above both thumbs */
   #touch .line { bottom: calc(var(--thumb) + 178px); max-width: calc(100vw - 32px); } #touch .side { max-width: 58vw; }

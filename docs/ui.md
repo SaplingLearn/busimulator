@@ -138,7 +138,7 @@ the view from above, the progress, somebody who speaks) and while nobody has mov
 
 - No clock, nothing to win, nothing to miss. One may go another way, stop, sit down, come back tomorrow: the walk is kept in the browser (`busimulator.walk`: which one, how far). "End the walk" stands in the view from above.
 - Before a red light and before a train the arrow goes and the words are "The light is red. No hurry." The ways cross roads at crossings only.
-- An errand comes first, and so does "Show the way" to somewhere else; in rooms, in a car, in a trolley and in the air the walk waits. While somebody is speaking the sentence waits too. During a walk the first steps do not show "something to do near".
+- An errand comes first, and so does "Show the way" to somewhere else that is asked for during a walk (who then presses "Start" or "Go on" in the list has the walk, and that way goes); in rooms, in a car, in a trolley and in the air the walk waits. While somebody is speaking the sentence waits too. During a walk the first steps do not show "something to do near".
 - One more walk, or place: `src/walks/all.js`. Stand there in the game first. A sentence is at most 125 letters, true at any hour and in every season for what one sees there, and says nothing of real names, of shut doors or of being quick. `node tools/test_walks.mjs` says what is wrong with it and walks there.
 - A way (`findWay`) ends where one can really step onto the map's walks, on the same storey: not through a railing, not down from a bridge. It takes no short cut over lanes on a bridge (`raisedRoad`), and where two walks of the map lie side by side it does not go to and fro (`unbend`).
 

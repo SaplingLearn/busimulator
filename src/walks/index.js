@@ -3,7 +3,7 @@
 //
 //   const walks = createWalks({ ctx, systems, overview, shut })     src/main.js; shut(): does something lie over the game?
 //   walks.update(dt)                 every picture; four looks a second while one is on, else nothing
-//   walks.start(id), walks.stop()    walks.now -> { walk, step } or null      walks.leads: is the line on the ground ours?
+//   walks.start(id), walks.first() (the one under way goes on, before any other way that is shown), walks.stop()    walks.now -> { walk, step } or null      walks.leads: is the line on the ground ours?
 //   walks.routeOf(walk) -> { points, long }      all of it, for the list and for the line seen from above
 //   follow(points, x, z, near, ahead, out), gatesOf(points, net)     pure
 //
@@ -77,7 +77,9 @@ export function createWalks({ ctx, systems, overview, shut = () => false, storag
     if (!points) return; long = metres(points); gates = gatesOf(points, ctx.roadnet); at.s = 0; overview.wayLine().show(points, `walk/${now.walk.id}`, true);
   }
   function forget() { points = null; since = Infinity; if (leads()) overview.way.clear(); line.hide(); }
-  function start(id, step = 0) { const w = walks.find((q) => q.id === id); if (!w) return false; forget(); now = { walk: w, step }; told = null; waits = ''; tick = 0; save(); return true; }
+  /** He has chosen the walk: the way to another place that is still shown goes, or the walk would wait for it and nothing would seem to happen. */
+  function first() { if (overview.way?.on && !leads()) { overview.way.clear(); forget(); } }
+  function start(id, step = 0) { const w = walks.find((q) => q.id === id); if (!w) return false; forget(); first(); now = { walk: w, step }; told = null; waits = ''; tick = 0; save(); return true; }
   function stop() { if (!now) return; forget(); now = told = null; save(); }
   /** What comes first, in a word, or ''. */
   function before() {
@@ -103,7 +105,7 @@ export function createWalks({ ctx, systems, overview, shut = () => false, storag
   }
 
   return {
-    list: walks, routeOf, toBegin, start, stop, get now() { return now; }, get leads() { return !!now && leads(); }, get waits() { return waits; }, get points() { return points; }, get place() { return at; },
+    list: walks, routeOf, toBegin, start, stop, first, get now() { return now; }, get leads() { return !!now && leads(); }, get waits() { return waits; }, get points() { return points; }, get place() { return at; },
     update(dt) {
       if (!now && !told) return; if (shut()) { line.hide(); return; }
       if ((tick -= dt) <= 0) { tick = WALK.look; look(); }

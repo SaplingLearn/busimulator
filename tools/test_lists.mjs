@@ -54,6 +54,13 @@ for (let step = 0; step < 6000; step++) {
   });
   lists[0].forEach((l, k) => { if (l !== lists[1][k] && bad++ < 5) console.log(`  WRONG: picture ${step}, list ${k} (house, its shadow, street, its shadow) is another one`); });
 }
+{ // from a room high up what has highIn is drawn no farther than from the street (the footpaths of the whole town would be too much there); and src/main.js says so where it is read
+  const part = (kind, x) => ({ geometry: new THREE.BoxGeometry(4, 1, 4).translate(x, 0, 0), kind, cell: [Math.floor(x / 200), 0], far: 100 }), b = new ChunkedBatch([10, 1200].map((x) => part('ground-paths', x)), new THREE.MeshBasicMaterial(), 'paths'), group = new THREE.Group(); group.add(b);
+  const camera = new THREE.PerspectiveCamera(65, 16 / 9, 0.1, 6000), ctx = { camera, frustum: new THREE.Frustum(), scene: { fog: new THREE.Fog(0, 500, 9000) }, buildings: { group }, collision, models, params: new URLSearchParams('occlusion=0') }, c = await createCulling(ctx), far = () => { c.update(1 / 60); return [0, 1].map((i) => c.api.farOf(b, i)); };
+  const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'); camera.position.set(0, 76, 0); camera.updateMatrixWorld(true); const out = far(); c.api.indoors = true; const inside = far(); c.api.indoors = false; const again = far();
+  if (!(out[1] > 3000 && inside[1] < 1000 && again[1] === out[1])) { bad++; console.log(`  WRONG: from a room footpaths are drawn to ${inside[1]} m, from the air to ${out[1]}, and then ${again[1]}`); }
+  if (!/culling\.api\.indoors = systems\.interiors\?\.mode === 'inside'/.test(main)) { bad++; console.log('  WRONG: src/main.js does not tell the culling that he is in a room'); }
+}
 if (pieces / views < 20) { bad++; console.log('  WRONG: next to nothing was drawn, this proves nothing'); }
 console.log(`${views / 2} pictures, ${(pieces / views).toFixed(0)} pieces in the first list; ${(msKept / views * 2).toFixed(3)} ms a picture remembering, ${(msAnew / views * 2).toFixed(3)} anew`);
 console.log(bad ? `${bad} wrong` : 'all lists the same');
