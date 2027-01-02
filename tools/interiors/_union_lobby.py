@@ -1,5 +1,5 @@
 """The entry lobby of union.py: where one comes in from the Link (whose own stair leads up). Lift, washrooms, bank machines, the way to the food hall."""
-from .union import LINK, LOBBY
+from .union import LINK, LOBBY, TO_LOBBY
 
 
 def shell(H):
@@ -21,10 +21,13 @@ def furnish(H):
     H.flat(r, "un_plank", (u0, 27.6, u1, 30.4))
     H.flat(r, "un_floor_dark", (u0, 27.3, u1, 27.6)), H.flat(r, "un_floor_dark", (u0, 30.4, u1, 30.7))
     H.lines(r, (56.0, 59.3, 62.6), (26.2, 29.0, 31.6))
-    H.words(r, "LIBRARY", 62.4, 27.0, 3.25, 270, 0.2, 2.4, "un_letter", "un_base"), H.words(r, "FOOD HALL", 56.0, 31.0, 3.25, 90, 0.2, 2.6, "un_letter", "un_base")
-    for u, v in ((62.4, 27.0), (56.0, 31.0)):
-        for k in (-0.6, 0.6):
-            H.box(r, "un_base", u - 0.012, v + k - 0.012, 3.38, u + 0.012, v + k + 0.012, r.h - 0.002, False, "+y-y")
+    H.words(r, "LIBRARY", 62.4, 27.0, 3.25, 270, 0.2, 2.4, "un_letter", "un_base")
+    for k in (-0.6, 0.6):
+        H.box(r, "un_base", 62.4 - 0.012, 27.0 + k - 0.012, 3.38, 62.4 + 0.012, 27.0 + k + 0.012, r.h - 0.002, False, "+y-y")
+    lo, hi = TO_LOBBY[:2]                                  # over the way into the food hall: what lies left, ahead, right
+    H.box(r, "un_base", u0, lo + 0.1, 3.14, u0 + 0.03, hi - 0.1, 3.62, False, "-u")
+    for text, v, w in (("< COFFEE", lo + 1.2, 1.9), ("FOOD HALL", (lo + hi) / 2, 2.4), ("SHOP >", hi - 1.0, 1.5)):
+        H.words(r, text, u0 + 0.032, v, 3.38, 90, 0.24, w, "un_letter")
     H.flat(r, "un_mat", (u1 - 2.3, 27.62, u1 - 0.05, 30.38), 0.012), I.ceil_put(r, "exit_ceiling", u1 - 1.6, 29.0, 270)
     # the bank's machines before a field of slate, and what lies on which floor
     H.box(r, "un_slate", 58.3, v1 - 0.03, 0.15, 61.8, v1, 2.75, False, "+v"), H.words(r, "BANK MACHINES", 60.1, v1 - 0.035, 2.48, 0, 0.16, 2.4, "un_letter")
@@ -40,7 +43,7 @@ def furnish(H):
     I.wall_put(r, "lift_front", "front", 63.3)
     H.words(r, "NO ELEVATOR TODAY", 63.3, v0 + 0.012, 2.72, 180, 0.12, 1.7, "un_crimson")
     I.wall_put(r, "un_notices", "front", 55.9), I.wall_put(r, "un_screen_week", "back", 56.4)
-    I.put(r, "un_plant", 54.5, 32.2), I.put(r, "un_plant", 54.45, 24.05), I.put(r, "un_bins", 54.4, 25.35, 90)
+    I.put(r, "un_bins", 55.2, 32.35, 0)
     # the washrooms
     for w, near_u in (("washroom 1", 1), ("washroom 2", 0)):
         q = H.r[w]
