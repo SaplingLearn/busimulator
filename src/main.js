@@ -846,7 +846,7 @@ const lots = whole ? null : holdBack();
 if (!whole) { lots.next(); await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); }); last = performance.now(); requestAnimationFrame(tick); await settle(); /* (the page is painted in between: all before this is one piece of work, and the first picture is another) */ mark('streets-full'); await inside; mark('inside'); await firstDraw(true); }
 menu?.settled();
 letGoPixels(renderer, [buildings.materials?.atlas?.map, surfaceUniforms.surfMask.value, lookUniforms.lookLamps.value]); // (lookField is read by the leaves in the wind: src/drift.js)
-loading = false;
+loading = false; ctx.settling = false; // (also where there was no settle())
 stage('settled');
 mark('complete');
 fine?.goOn();

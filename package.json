@@ -10,7 +10,7 @@
     "ground": "node tools/fetch_ground.mjs",
     "buildings": "python tools/make_building_models.py --lights --facades",
     "interiors": "python tools/make_interiors.py",
-    "fronts": "node tools/bake_fronts.mjs",
+    "fronts": "node tools/bake_front_pictures.mjs && node tools/bake_fronts.mjs",
     "ground:patch": "node tools/patch_ground.mjs",
     "records": "node tools/fetch_street_records.mjs",
     "cover": "node tools/bake_cover.mjs",

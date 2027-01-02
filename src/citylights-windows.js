@@ -221,11 +221,12 @@ void main() {
       GlassPane w;
       if (sheet >= 0) w = glassSheet(a, vPane.zw - vPane.xy, vAt - vPane.xy, vAt, sheet, vWho.y, glassWay(T.xz) * 97.0);
       else w = glassFind(a, vPane);
+      if (sheet != 0 && sheet != 7) glassReal(a, w);
       vec3 room = sheet == 0 ? vColor * vFar : sheet == 7 ? vColor * 0.5 * (1.0 - 0.3 * smoothstep(0.55, 1.0, fract(vAt.y / 0.05)) * (1.0 - smoothstep(0.012, 0.04, a.px)))
         #if GLASS_LEVEL > 1
         : glassBehind(a, w, vec3(0.0), vec3(0.0), vec3(0.0), vColor, vec3(0.0));
         #else // the light of the room alone: more of it above, less toward the sides
-        : vColor * vec3(0.62, 0.45, 0.28) * (0.42 + 0.5 * smoothstep(0.0, 1.0, (w.at.y - w.rect.y) / max(w.rect.w - w.rect.y, 0.1))) * (1.0 - 0.3 * abs(2.0 * (w.at.x - w.rect.x) / max(w.rect.z - w.rect.x, 0.1) - 1.0));
+        : mix(vColor * vec3(0.62, 0.45, 0.28) * (0.42 + 0.5 * smoothstep(0.0, 1.0, (w.at.y - w.rect.y) / max(w.rect.w - w.rect.y, 0.1))) * (1.0 - 0.3 * abs(2.0 * (w.at.x - w.rect.x) / max(w.rect.z - w.rect.x, 0.1) - 1.0)), a.real.rgb, a.real.a);
         #endif
       // the reveal catches a little of it
       room = mix(room, vColor * vec3(0.21, 0.165, 0.12) * (1.0 - 0.45 * w.deep), w.side);
@@ -611,7 +612,7 @@ export async function buildWindows(buf, T) {
       uT: { value: 12 }, uFade: { value: 0 }, uSec: { value: 0 }, uIntensity: { value: T.intensity },
     }]),
   });
-  for (const k of ['glassTable', 'roomSheet', 'glassInside', 'glassInsideInfo', 'glassFronts', 'glassFrontsAt']) material.uniforms[k] = glassUniforms[k]; // shared, not copies
+  for (const k of ['glassTable', 'roomSheet', 'glassInside', 'glassInsideInfo', 'glassFronts', 'glassFrontsAt', 'frontSheet', 'frontDay', 'frontEve', 'frontAlw']) material.uniforms[k] = glassUniforms[k]; // shared, not copies
   for (const k of ['surfMask']) material.uniforms[k] = surfaceUniforms[k];
   const mesh = new WindowMesh(geometry, material, await inSteps(groupSteps(pos, n)), T.drawDistance);
   mesh.name = 'citylights-windows';

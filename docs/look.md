@@ -28,7 +28,8 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | Light through things | leaves against the sun, falling petals, blinds, awnings, sign boards, frosted lamp glass (hot middle, warm rim) | `src/trees/shade.js`, `src/drift.js`, `src/building-glass.js`, `src/citylights.js` | low |
 | Glass | every pane has a room behind it: homes and offices with blinds, curtains and things on the sill, shops of five trades, halls with lifts, desk and seats; the glass shows the sky, houses, trees and pavement of a made-up street, each pane a little out of line with its neighbour. Invented, not surveyed | `src/building-glass.js`, `src/glass-rooms.js`, `src/glass-sheets.js` | low (a flat back wall and a plain sky), medium in full |
 | Furnished ground floors | shops, halls, ways in, offices and open parking levels behind the glass: flat pictures of things, 3 to 15 m deep, people among them; also behind plain glass up to 4 m above the street; within 85 m | `src/room-kits.js`, `src/room-shader.js`, `src/building-glass.js` | medium |
-| Built rooms behind the glass | within 11 to 28 m of a pane of a house one can walk into (the larger the row of glass, the farther; upper floors too), its real room takes the place of the made-up one: it is drawn first, into a picture of its own, and the glass takes it from there; blinds, bars, mirrors and lamps stay the glass's | `src/glass-inside.js`, `glassBuilt` in `src/building-glass.js` | high |
+| Built rooms behind the glass | within 15 to 38 m of a pane of a house one can walk into (the larger the row of glass, the farther; upper floors too; less on weaker presets: `DRAWN`), its real room takes the place of its picture: it is drawn first, into a picture of its own, and the glass takes it from there; blinds, bars, mirrors and lamps stay the glass's | `src/glass-inside.js`, `glassBuilt` in `src/building-glass.js` | low |
+| Pictures of the rooms | farther off than that, behind all glass of a ground floor and large sheets upstairs: the real room as it was drawn once at the bake, with its depth, so it shifts as one walks past, and with the day's, the evening's and the always burning lamps' share, so the clock lights it like the room itself | `src/front-pictures.js`, `npm run fronts` | low |
 | Neon | a coloured tube round some shop panes, or a blank ring in one; it colours the pavement too | `neonLight` in `src/citylights-windows.js`, `WINDOWS.neonLight` in `src/citylights.js` | low |
 | Grown trees | limbs that fork toward the light (space colonization), as thick as the twigs they carry; blossom in spring | `src/trees/colony.js`, `src/trees/kinds/`, `src/trees/leaves.js` | low |
 | Leaves up close | leaves of their true size on forked twigs, each folded along its midrib, rolled and with its shadow on those below; sprays bent, not flat cards; of each spray the upper leaves catch the sun, the fewer the deeper in the crown and away from the sun; no spray in the camera's face | `src/trees/leaves.js`, `src/trees/grow.js`, `sunlit` in `src/trees/shade.js` | low |
@@ -102,10 +103,14 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
   In that picture the inside's own frame, bars and glass of a pane are left out, the outside has its own (`PANES.frames`, `_framed` in `src/interiors-building.js`),
   and a dark sheet under each upper floor hides what stands on it from below. The people in there are drawn too, the nearest 17 at most, about 5,000
   triangles (`src/interiors-people.js`). Which rooms are ready first: "Loading" in `docs/plan-interiors.md`.
-- Farther off than that the made-up room is one of the same kind, with the walls' and the floor's colour of the real one:
+- Farther off than that, and while a house's inside is still on its way, the glass shows a picture of that very room (`src/front-pictures.js`, `glassReal` in
+  `src/building-glass.js`). It is in the same light as the built one (`lightPictures`, by the same shares), so the change is not seen but in sharpness, and in the
+  people: nobody is in a picture. What the picture cannot know, what stood behind a chair, is taken from beside it. Seen very aslant it is soft.
+  One sheet for all, 4096 pixels wide, on phones half of that; homes have coarser pictures than shops. `npm run fronts` after every change of an inside.
+- Small windows upstairs have no picture. Their made-up room is one of the same kind, with the walls' and the floor's colour of the real one:
   `src/front-looks.js`, from `public/data/fronts.json` (`npm run fronts`). Without the file every front has the room it had. A new kind of shop
-  inside needs a line in `KINDS` there, or its windows show any shop. Each storey has a layer of its own. Glass with a wall of the inside behind it can
-  only have the made-up room: `node tools/bake_fronts.mjs --blanks` lists the houses with the most of it.
+  inside needs a line in `KINDS` there, or its windows show any shop. Each storey has a layer of its own. Glass with a wall of the inside behind it shows
+  the picture as if that wall were not there; `node tools/bake_fronts.mjs --blanks` lists the houses with the most of it.
 - The glass itself (`src/glass-life.js`, high and ultra only: `life` in `src/building-glass.js`): what it is like goes by the band of the
   facade atlas (`KINDS`, `OF`) or by the room behind a plain pane (`SHEET_KINDS`): how many houses have old wavy sashes, how dirty, how far
   its mirror takes the colour of the glass, single or double. From that come the waves, dust and rain marks, the dark seal and bright spacer,

@@ -38,6 +38,7 @@ import { decodeBuilding, decodeKit } from './interiors-data.js';
 import { DIM, Inside, PANES } from './interiors-building.js';
 import { CLEAR, LAST, UNCUT, createGlassInside } from './glass-inside.js';
 import { glassUniforms } from './building-glass.js';
+import { feedPictures, lightPictures } from './front-pictures.js';
 import { toneUniforms } from './look.js';
 import { alwaysColor, duskFor, evening, eyesFor, lampColor, lampsFrom, liftFor, skyBrightness, skyIn, strengths, windowless } from './interiors-eyes.js';
 import { SURFACE_GATES, surfaceUniforms } from './building-surface.js';
@@ -217,7 +218,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     houses.set(ref, h);
     if (away) {
       const p = fixed ?? (params.has('view') ? camera.position : player.position);
-      maker.postMessage({ ref, job: h.job, url: new URL(`${BASE}${ref.replace('/', '-')}.bin`, location.href).href, eye: { x: p.x, z: p.z }, far: LAST + 4, empty: !insiders });
+      maker.postMessage({ ref, job: h.job, url: new URL(`${BASE}${ref.replace('/', '-')}.bin`, location.href).href, eye: { x: p.x, z: p.z }, far: LAST * 1.45 + 4, empty: !insiders });
       file(ref).then((b) => { if (houses.get(ref) === h) { h.inside = new Inside(b, kit, uniforms, !insiders); begin(h); } }).catch((e) => later(h, e));
       return h;
     }
@@ -646,6 +647,17 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     sun.castShadow = key.castShadow; sun.shadow = key.shadow; // the shadow map of the outdoors
     sun.matrixWorld.setPosition(key.position); sun.target.matrixWorld.setPosition(key.target.position);
   }
+  const streetLight = { power: { day: 0, eve: 0, alw: 0 }, eyes: 1, dusk: 1, inner: 0, wide: 1, day: new THREE.Color(), eve: new THREE.Color(), alw: new THREE.Color() };
+  /** The light of the rooms in the pictures behind the fronts (src/front-pictures.js): what lights() makes of the rooms themselves for who stands in the street. */
+  function lightStreet(night) {
+    const O = streetLight, out = mode !== 'inside';
+    if (out) { O.eyes = eyes; O.dusk = dusk; O.inner = inner_; O.wide = wide; }
+    const p = strengths(O.power, evening(night, clock.sunElevation, out ? within : 0), toneUniforms.lookExposure.value, O.eyes, O.dusk, O.inner, O.wide);
+    skyIn(O.day, hemi.color, hemi.groundColor).multiplyScalar(hemi.intensity * p.day);
+    lightPictures(O.day, O.eve.copy(lampColor).multiplyScalar(p.eve), O.alw.copy(alwaysColor).multiplyScalar(p.alw));
+    panes.shares(lampsFrom(night));
+    feedPictures(renderer, dtNow, !!fixed || params.has('view'), ctx.settling === undefined); // (not before settle() in src/main.js)
+  }
   const e0 = [0, 0, 0];
   /** The light round the player, for his own materials. */
   function lightPlayer(I) {
@@ -798,6 +810,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   /** Just before the outdoors is drawn. */
   function before() {
     twice = true;
+    lightStreet(clock.night);
     if (wallLightUniforms.wallLightOn.value > 0) lightDoors(doors, camera.position.x, camera.position.z, DOOR_LAMP);
     if (mode !== 'inside') { behindPanes(); return; }
     panes.off();
@@ -1045,7 +1058,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
         if (fixed.fov) { camera.fov = fixed.fov; camera.updateProjectionMatrix(); }
         for (const d of fixed.I.data.doors) if (d.state === 'open') d.want = 1;
       }
-      panes.melt(houses, camera, dt, !!fixed);
+      panes.melt(houses, camera, dt, !!fixed, ctx.frame?.triangles || Infinity);
       aim();
       if (mode === 'none' && panes.shown.length) camera.updateMatrixWorld();
       insiders?.update(dt, shown, beside, mode, mode === 'none' ? camera : eye, panes.shown);
