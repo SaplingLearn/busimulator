@@ -52,7 +52,7 @@ def way(D):
     D.finish()
 
 
-def class_room(D, side, seats, more=0):
+def class_room(D, side, seats, more=0, seat="chair_tablet", board="whiteboard_large"):
     """Tablet chairs in rows, all of them counted, before a wide board on `side`, with a screen, a desk and a lectern with a computer."""
     r, I = D.r, D.I
     u0, v0, u1, v1 = r.rect
@@ -61,13 +61,13 @@ def class_room(D, side, seats, more=0):
     X = {"left": lambda x, z: (u0 + z, v0 + x), "right": lambda x, z: (u1 - z, v0 + x), "front": lambda x, z: (u0 + x, v0 + z), "back": lambda x, z: (u0 + x, v1 - z)}[side]
     turn = {"left": 90, "right": 270, "front": 0, "back": 180}[side]
     wall = D.side(side)
-    D.wall("whiteboard_large", "mid", wall, front=0)
+    D.wall(board, "mid", wall, front=0)
     D.spot("lectern_media", *X(W / 2 - 2.1, 1.25), turn, tint="wood")
     t = D.spot("desk_teacher", *X(W / 2 + 1.5, 1.35), turn, tint="wood")
     D.at(t, "chair_task", 0, -0.7, 0, tint="cloth"), D.on(t, "papers", 0.2, 0, 10)
     row, left, z = max(4, int((W - 2.0) / 0.72)), seats, 3.1
     step = min(1.3, (L - z - 0.6) / max(1, -(-seats // row) - 1 + 0.35))
-    chair = lambda x, z: bool(D.spot("chair_tablet", *X(x, z), turn + 180, tint="cloth"))
+    chair = lambda x, z: bool(D.spot(seat, *X(x, z), turn + 180, tint="cloth"))
     rows = []
     while left > 0 and z < L - 0.45:
         n = min(row, left)

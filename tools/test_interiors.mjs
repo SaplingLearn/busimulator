@@ -45,7 +45,7 @@ const GRID = 0.25, BODY = 0.35;
 
 // How light a room looks (0 black .. 100 white, as the eye counts it), at one o'clock and through the evening, the night and the morning.
 const LIGHT_AS_DAY = 0.85, LIGHT = 40;
-const DARK_PLACES = { 'way/300843497': /^film studio/, 'way/408045401': /^theatre$/, 'way/408045310': /^lobby$/, 'way/277434241': /^front hall$/ }; // black walls: may be darker than LIGHT, not darker than by day
+const DARK_PLACES = { 'way/300843497': /^film studio/, 'way/408045401': /^theatre$/, 'way/408045310': /^lobby$/, 'way/277434241': /^front hall$/, 'way/29787983': /^studio (east|west)/ }; // black walls: may be darker than LIGHT, not darker than by day
 const HOURS = [13, ...Array.from({ length: 62 }, (_, i) => (16 + i / 4) % 24)].map((h) => {
   const clock = createClock(new URLSearchParams(), () => 0), a = { sky: new THREE.Color(), ground: new THREE.Color(), strength: 0 };
   clock.setHours(h); updateLook(clock); ambientAt(clock.sunElevation, a);

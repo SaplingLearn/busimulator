@@ -1,11 +1,11 @@
 # The large buildings without an inside: what is left, in which order
 
 1 January 2027. Of the 490 buildings in `tools/interiors/facades.json`, 363 had an inside and 127 had none. The first batch gave three of them one, the second four,
-and the college of arts and sciences came on the same day (`cas.py`), so 119 are left. How an inside is made: `docs/plan-interiors.md` (the contract) and `docs/interiors-kit.md`.
+and the college of arts and sciences came on the same day (`cas.py`); two of the schools followed on 2 January, so 117 are left. How an inside is made: `docs/plan-interiors.md` (the contract) and `docs/interiors-kit.md`.
 
-**Who can be entered at all.** The player stays within `BORDER` (`src/world-edge.js`). 27 of the 119 lie wholly outside it (group 9): nobody ever
+**Who can be entered at all.** The player stays within `BORDER` (`src/world-edge.js`). 27 of the 117 lie wholly outside it (group 9): nobody ever
 reaches their doors, so they need no inside. Another 16 within it are open structures or have no door the outside draws (group 8).
-That leaves 76 to build, of which about 35 are large.
+That leaves 74 to build, of which about 35 are large.
 
 Areas are of the ground floor, from the outline. "Doors" are those the outside draws.
 
@@ -15,7 +15,7 @@ Areas are of the ground floor, from the outline. "Doors" are those the outside d
 |---|---|---|---|
 | 1 | Small halls and rooms of the university | 3, **built** | Tries the sloped floors, galleries and tiers that the larger ones need |
 | 2 | Arts and performance | 4, **built** | Same pieces as 1 (seats, stages, tiers); each of them is something to find |
-| 3 | The schools along the avenue | 8 | On the way of every player; much is repeated floors |
+| 3 | The schools along the avenue | 6, 2 **built** | On the way of every player; much is repeated floors |
 | 4 | Science buildings | 12 | One set of furniture for all; laboratories stay closed doors, so lobbies, corridors, class rooms and lounges |
 | 5 | Students' services and the riverside | 5 | Small, close to things already built |
 | 6 | Sport in the west | 5 | Very large rooms with little in them; the arena's and the recreation center's pieces serve again |
@@ -47,10 +47,13 @@ Areas are of the ground floor, from the outline. "Doors" are those the outside d
 | way/485223500 Redstone Building, law | 2,324 | 3 |
 | way/485223499 law tower | 875 (105 m high) | 1 |
 | way/277435862 Wheelock College | 1,422 | 3 |
-| way/29579939 Sargent College | 1,384 | 1 |
-| way/29787983 College of Communication | 1,889 | 7 |
 | way/29922737 the academy | 2,883 | 2 |
 | way/29680807 Cummington Mall, west | 2,744 | 9 |
+
+| Built | Inside |
+|---|---|
+| way/29787983, the college of communication, 640 Commonwealth Avenue | `tools/interiors/communication.py`: three floors with lecture hall (240), lounges, class rooms, two studios, edit bays, rooms with microphones, radio station. Not built: the basement |
+| way/29579939, the college of health and rehabilitation sciences, 635 Commonwealth Avenue | `tools/interiors/sargent.py`: three floors with lobby, class rooms, a room to practise treatment in, study center with four quiet rooms, lounges. Not built: the floors above |
 
 The two law buildings join on several floors and are one piece of work. The Stone Science Building (675) goes on from the corridors of the college of arts and sciences
 (`cas.py`, built) through way/1007090940 (`hayden.py`).

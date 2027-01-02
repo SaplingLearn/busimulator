@@ -60,6 +60,8 @@ automatic test; 27 of the 264 houses were looked at in pictures then, and 34 on 
   Tudor house on Bay State Road (`castle.py`). Known and estimated: `refs/survey/auditorium-inside.md`, `kenmore-classrooms-inside.md`, `castle-inside.md`.
 - The second four (2027-01-01), arts and performance: the studio theatre at 820 (`booth.py`), the concert hall at 685 (`hayden.py`), the college of the arts at
   855 and the wing behind it (`fine_arts.py`). Known and estimated: `refs/survey/booth-inside.md`, `hayden-inside.md`, `fine-arts-inside.md`.
+- The third batch (2027-01-02), two schools on the avenue, three floors each: communication at 640 (`communication.py`) and health sciences at 635 (`sargent.py`).
+  The two black studios of the first are darker than other rooms on purpose (`DARK_PLACES` in `tools/test_interiors.mjs`). Known and estimated: `refs/survey/communication-inside.md`, `sargent-inside.md`.
 
 ## Left: the other large buildings
 Which ones, in groups, and the order proposed: `docs/plan-interiors-large.md` (119 without an inside, 27 of them outside the player's border). Build an
