@@ -22,14 +22,14 @@
 // They stand in groups by place and by the way they look (src/light-cells.js). Just before the picture is drawn each group that
 // is out of it, farther than T.drawDistance, turned away or hidden behind houses is left out; the rest is one multi-draw. No
 // allocation from picture to picture.
-import { breathe } from './baked.js';
+import { breathe, inSteps } from './baked.js';
 import * as THREE from 'three';
 import { ATLAS_BANDS, atlasLookupGlsl } from './atlas.js';
 import { SHEET, SHEET_BAND, SHEET_WAY, isHall, isShopfront, litRoom, paneNumber } from './glass-sheets.js';
 import { GLASS_GLSL, GLASS_KEY, glassRow, glassUniforms, isGlassUnit } from './building-glass.js';
 import { isHallPane, surfaceRects, surfaceUniforms, wallNumbers } from './building-surface.js';
 import { hash01 } from './citylights-place.js';
-import { groupsOf, listCells, orderOf } from './light-cells.js';
+import { groupSteps, listCells, orderSteps } from './light-cells.js';
 import { sameForAll } from './multi-draw.js';
 
 /** Colours of the generator's lamp materials (LIT_MATERIALS there): warm, soft, neutral, cool. As bright
@@ -569,7 +569,7 @@ export async function buildWindows(buf, T) {
   const index = new Uint32Array(n * 6);
   const raw = new Float32Array(n * 12);
   for (let k = 0; k < n; k++) corners(d, keepIdx[k], raw, k * 12);
-  const order = orderOf(raw, n);
+  const order = await inSteps(orderSteps(raw, n));
   const onT = new Float32Array(n), offT = new Float32Array(n);
   await breathe();
   for (let qi = 0; qi < n; qi++) {
@@ -613,7 +613,7 @@ export async function buildWindows(buf, T) {
   });
   for (const k of ['glassTable', 'roomSheet', 'glassInside', 'glassInsideInfo', 'glassFronts', 'glassFrontsAt']) material.uniforms[k] = glassUniforms[k]; // shared, not copies
   for (const k of ['surfMask']) material.uniforms[k] = surfaceUniforms[k];
-  const mesh = new WindowMesh(geometry, material, groupsOf(pos, n), T.drawDistance);
+  const mesh = new WindowMesh(geometry, material, await inSteps(groupSteps(pos, n)), T.drawDistance);
   mesh.name = 'citylights-windows';
   mesh.renderOrder = 5;
 

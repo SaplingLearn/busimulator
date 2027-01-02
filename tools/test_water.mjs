@@ -18,7 +18,7 @@ const house = (x0, x1, z0, z1, h) => { const v = [], q = (a, b, c, d) => v.push(
   q([x0, h, z1], [x1, h, z1], [x1, h, z0], [x0, h, z0]); return new THREE.Float32BufferAttribute(v, 3); };
 all(enterHouses(M, house(-10, 10, -260, -240, 40), null, (i, o) => { o[0] = 0.5; o[1] = o[2] = 0.05; }));
 all(enterHouses(M, house(-30, 30, -330, -300, 60), null, (i, o) => { o[0] = o[1] = o[2] = 0.3; }));
-enterTrees(M, [{ x: 60, z: -215, h: 12, w: 8, kind: 'elm' }]);
+all(enterTrees(M, [{ x: 60, z: -215, h: 12, w: 8, kind: 'elm' }]));
 const window_ = [-1, 20, -240, 1, 20, -240, 1, 22, -240, -1, 22, -240]; // two metres of light on the red house, on from 18:00 to 23:00
 all(enterLights(M, { position: new THREE.Float32BufferAttribute(window_, 3), col: new Uint8Array(16).fill(255), sched: new Uint8Array([60, 110, 60, 110, 60, 110, 60, 110]), n: 1, gain: 1 }, { n: 1, x: [60], y: [6], z: [-203] }));
 
@@ -47,7 +47,7 @@ const rowFor = (y, d) => rowOf((y - (2 * WATER - eye[1])) / d); // the row where
 }
 { // a bridge: air under it, and what stands beyond shows there
   const B = surveyMap(box); all(enterWater(B, (x, z) => (z > -400 && z < 0 ? 5 : 0)));
-  enterDecks(B, { legs: [{ length: 700, thick: 1, kind: 'bridge' }], station: (l, s) => ({ x: -350 + s, z: -100, y: 7, nx: 0, nz: 1, l: 6, r: 6 }) });
+  all(enterDecks(B, { legs: [{ length: 700, thick: 1, kind: 'bridge' }], station: (l, s) => ({ x: -350 + s, z: -100, y: 7, nx: 0, nz: 1, l: 6, r: 6 }) }));
   const c = colAt(0, -100); column(B, out, c, ...eye, sun, 1, -1);
   const r = (y, d) => out[c * ROWS * 8 + Math.floor(rowFor(y, d)) * 4 + 3];
   check(r(7, 105) === 255 && r(3.5, 105) === 0, 'a bridge is a slab with air under it');

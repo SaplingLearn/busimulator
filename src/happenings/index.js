@@ -14,10 +14,11 @@
 // (ctx.obstacles). Nothing is allocated from picture to picture.
 import { cue } from '../sound-cue.js';
 import * as THREE from 'three';
+import { atOnce, eachOf } from '../baked.js';
 import { EVENTS } from './all.js';
 import { nowInYear } from '../season-choice.js';
 import { createKit, Parts, postsOf, solidsOf } from './kit.js';
-import { layPictures, paintSheet } from './sheet.js';
+import { layPictures, sheetSteps } from './sheet.js';
 import { createPocket } from './pocket.js';
 import { createContact } from './contact.js';
 import { meltBeforeLens } from '../lens-way.js';
@@ -67,13 +68,16 @@ const COLD = nowInYear().cold > 1, WARM = { tshirt: 'hoodie', tee: 'hoodie', tan
 /** The same clothes with sleeves and legs, in the same colours. */
 const inWinter = (look) => { if (!COLD || !look) return look; const l = { ...look }; for (const k of ['top', 'bottom']) if (WARM[l[k]?.kind]) l[k] = { ...l[k], kind: WARM[l[k].kind] }; return l; };
 
-export function createHappenings(ctx, { people, events = EVENTS } = {}) {
+export const createHappenings = (ctx, o) => atOnce(happeningSteps(ctx, o));
+/** The same, for inSteps() (src/baked.js). */
+export function* happeningSteps(ctx, { people, events = EVENTS } = {}) {
   const H = HAPPENINGS, { crowd, places, guests } = people;
   const lay = layPictures(events);
   const all = events.map((ev) => ({ ev, y: places.groundY(ev.at.x, ev.at.z), on: false, day: -1, things: [], folk: [], talk: [], dist: Infinity, since: 0, closing: false, asked: null, heard: false, times: 0 }));
 
   // ---- the batch -----------------------------------------------------------------------------------------------
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, map: paintSheet(lay) });
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, map: yield* sheetSteps(lay) });
+  yield;
   const uNight = { value: 0 };
   material.onBeforeCompile = (sh) => { // a colour's fourth number: 1 plain, less: how much of it shines by itself after dark
     sh.uniforms.uNight = uNight; meltBeforeLens(sh);
@@ -181,7 +185,8 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   const movers = new Float64Array(1 + PEOPLE.movers * 4);
   const addMover = (x, z, vx, vz) => { if (movers[0] >= PEOPLE.movers) return; const o = 1 + movers[0]++ * 4; movers[o] = x; movers[o + 1] = z; movers[o + 2] = vx; movers[o + 3] = vz; };
   people.setMovers(movers);
-  const keep = all.flatMap((e) => keepOf(e.ev)); people.setKeep(Float32Array.from(keep.flat()));
+  const keep = []; yield* eachOf(all, 4, (e) => { keep.push(...keepOf(e.ev)); });
+  people.setKeep(Float32Array.from(keep.flat()));
 
   // ---- what an event's step() writes to ------------------------------------------------------------------------------
   let cur = null, stepDt = 0;
@@ -306,7 +311,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       const want = e.dist < (e.on ? H.leave : H.near) && !!e.ev.open(hours, day) && (!e.on || e.day === day || !!e.ev.everyDay || (e.day === day - 1 && hours < 6 && e.ev.open(0, day))), quick = held || jumped || !!e.ev.atOnce || e.dist > H.near || !inSight(e);
       // (another day: other clubs; only what runs past midnight stays as it was)
       if (want && e.closing) takeDown(e);
-      if (want && !e.on) { const all = makeShapes(e, held ? Infinity : t0 + H.making); if (quick) e.next.quick = true; if (all) setUp(e, e.next.quick); } else if (e.next) forgetShapes(e);
+      if (want && !e.on) { if (c.pictures < 4) continue; const all = makeShapes(e, held ? Infinity : t0 + H.making); if (quick) e.next.quick = true; if (all) setUp(e, e.next.quick); } else if (e.next) forgetShapes(e);
       else if (!want && e.on && !e.closing) { if (quick) takeDown(e); else { e.closing = true; e.since = 0; e.folk.forEach((f, i) => { if (f.p.moves && f.is === HERE) leadTo(f, f.x, f.z); f.is = GOING; f.gone = f.way.long ? -i * 1.3 : 1e9; }); } }
       if (e.on && (e.things.length || e.folk.length || e.ev.encounter)) any = true;
     }

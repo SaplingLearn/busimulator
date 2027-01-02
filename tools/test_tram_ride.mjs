@@ -41,14 +41,14 @@ function frame(dt = 1 / HZ, tick = true) {
     L.at(Math.max(-60, Math.min(L.length, t.s)), o); if (Math.abs(o.x - p.x) + Math.abs(o.z - p.z) > 60) continue; frameAt(L, t.dir, t.s, F); toCar(F, p.x, p.z, far); if (far.d < 0.4 || far.d > CAR.length - 0.4) continue;
     if (ride.on && t.dir === ride.at.dir && t.n === ride.at.n) {
       const { d, w: W, car } = ride.at; toWorld(F, d, W, CAR.floor, o); if (W < 1.3 && Math.abs(p.y - o.y) > 0.36) faults.height.push(`${where()} ${(p.y - o.y).toFixed(2)}`);
-      if (W < 1.04 && !ride.seated && !ride.mate) { const free = FREE[car].some((r) => d > r[0] - 0.03 && d < r[1] + 0.03 && W > r[2] - 0.03 && W < r[3] + 0.03) || SECTIONS.some((S) => Math.abs(d - S.door) < S.width / 2 && W > 0); if (!free && !gliding()) faults.between.push(`in a bench at ${where()}`); }
+      if (W < 1.04 && !ride.byself && !ride.mate) { const free = FREE[car].some((r) => d > r[0] - 0.03 && d < r[1] + 0.03 && W > r[2] - 0.03 && W < r[3] + 0.03) || SECTIONS.some((S) => Math.abs(d - S.door) < S.width / 2 && W > 0); if (!free) faults.between.push(`in a bench at ${where()}`); }
       if (t.v > 0.05 && W > 1.06) faults.between.push(`in a door of a moving train at ${where()}`);
       cam.copy(ctx.camera.position); toCar(F, cam.x, cam.z, far); if (W < 1.0 && far.w < -CAR.wall + 0.02) faults.camera.push(where()); if (W < 1.3 && cam.y > o.y + CAR.ceiling - CAR.floor) faults.camera.push(`through the roof ${where()}`);
     } else if (Math.abs(far.w) < CAR.half - 0.05 && t.v < 0.01) faults.under.push(`${where()} w ${far.w.toFixed(2)}`);
     else if (Math.abs(far.w) < CAR.half - 0.25) deep++; else deep = 0; if (deep > 20) { faults.under.push(`${where()} under a moving one`); deep = 0; }
   }
 }
-let deep = 0, slideFor = 0; const gliding = () => slideFor-- > 0;
+let deep = 0;
 const bodies = { q: {} };
 function trainsInto(B, T) { for (const t of trainsAt(T)) for (const c of [11.85, -11.85]) { const s = t.s + t.dir * c; if (s < 40 || s > L.length + 40) continue; L.at(s, bodies.q); const q = bodies.q, tx = q.tx * t.dir, tz = q.tz * t.dir, h = Math.atan2(-tx, -tz); B.addBox(q.x + q.ox * t.dir, q.z + q.oz * t.dir, h, 11.9, 1.35, tx * t.v, tz * t.v, KIND.train); } }
 const run = (s, keys = [], until = null) => { keys.forEach(w.press); let n = 0; for (; n < s * HZ; n++) { frame(); if (until?.()) break; } keys.forEach(w.release); return n / HZ; };
@@ -92,7 +92,7 @@ for (const [dir, list] of [[1, [0, 1, 2, 3, 4]], [-1, [5, 4, 3, 2, 1]]]) {
     const n = ride.at.n; const c = ride.at.car; run(17, [], () => ride.at.stop < 0); hints.add(ride.offer.hint);
     // about the car: to both ends, turned any way
     face(0); const d0 = ride.at.d; run(6, ['KeyW']); const a = ride.at.d; face(Math.PI); run(9, ['KeyW']); const b = ride.at.d; walked += Math.abs(d0 - a) + Math.abs(b - a); if (b - a < 6) why.push(`walked only from ${a.toFixed(1)} to ${b.toFixed(1)}`);
-    run(1.2); hints.add(ride.offer.hint); for (let z = 0; z < 5 && !ride.seated; z++) { E(); if (!ride.seated) { face(0); run(0.5, ['KeyW']); run(0.3); } } if (ride.seated) { sat++; slideFor = 25; run(3); const at = ride.at; if (!PLACES.some((p) => Math.abs(p.d - at.d) < 0.01 && Math.abs(p.w - at.w) < 0.01)) why.push('not on the seat'); E(); slideFor = 30; run(1); if (ride.seated) why.push('stays seated'); } else why.push('no seat');
+    run(1.2); hints.add(ride.offer.hint); for (let z = 0; z < 5 && !ride.seated; z++) { E(); if (!ride.seated) { face(0); run(0.5, ['KeyW']); run(0.3); } } if (ride.seated) { sat++; run(4); const at = ride.at; if (!PLACES.some((p) => Math.abs(p.foot - at.d) < 0.01 && Math.abs(p.w - at.w) < 0.01)) why.push('not on the seat'); if (!ride.sits || !player.settled) why.push('does not sit'); E(); run(2.2); if (ride.seated || ride.byself) why.push('stays seated'); } else why.push('no seat');
     const next = [0, 1, 2, 3, 4].filter((d) => ride.usable.get(dir * (j + 1)) & (1 << d) && SECTIONS[d].car === c).sort((x, y) => Math.abs(SECTIONS[x].door - ride.at.d) - Math.abs(SECTIONS[y].door - ride.at.d))[0];
     if (next === undefined) why.push('no door out'); else { doorBeside(next); if (ride.at.n !== n || !ride.on) why.push('lost'); run(200, [], () => ride.at.stop === j && ride.at.u > DOORS.open + 0.2); hints.add(ride.offer.hint); walkOut(); run(0.6); if (!onPlatform(dir, j)) why.push(`not on the platform: ${where()}`); }
     if (why.length) res.push(`${L.stops[i].id} to ${L.stops[j].id}: ${why.join(', ')}`);

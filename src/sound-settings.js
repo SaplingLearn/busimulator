@@ -22,7 +22,7 @@ export function createSoundSettings({ store = null, doc = globalThis.document, t
   };
   if (music) music.oninput = () => api.set('music', +music.value, 'slider');
   if (effects) effects.oninput = () => api.set('effects', +effects.value, 'slider');
-  for (const s of switches) s.onclick = () => api.set('mute', !now.mute, 'slider');
+  for (const s of switches) s.onclick = () => { api.set('mute', !now.mute, 'slider'); if (s.id === 'sound-open') { s.blur(); tell(); } }; // (while playing Space is a key of the game's: the button must not keep it)
   target.addEventListener?.('keydown', (e) => {
     if (e.code !== KEY_MUTE || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '') && !/^(radio|range)$/.test(e.target.type))) return;
     e.preventDefault?.(); api.set('mute', !now.mute, 'key'); tell();

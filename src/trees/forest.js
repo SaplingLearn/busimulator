@@ -14,7 +14,8 @@
 // which they take over, 21 directions for each variant (red: light and dark, under 0.5 bark, over 0.5
 // leaf; green, blue: normal in the picture's axes; alpha: how much of the pixel is covered).
 import * as THREE from 'three';
-import { atOnce, inSteps } from '../baked.js';
+import { atOnce, eachOf, inSteps } from '../baked.js';
+import { sendGeometry, sendTexture } from '../send.js';
 import { drawsAreDear } from '../multi-draw.js';
 import { hash01 } from './hash.js';
 import { growTree, STYLE } from './grow.js';
@@ -57,9 +58,11 @@ export function dressed(kind, season, leafy = false) {
 }
 
 /** Which forms these trees want in a season: key -> { kind, K, si, size, rngSeed, key, leafy, look, list: their numbers }. */
-export function formsOf(trees, season) {
+export const formsOf = (trees, season) => atOnce(formSteps(trees, season));
+/** The same, for inSteps() (src/baked.js). */
+export function* formSteps(trees, season) {
   const wanted = new Map();
-  trees.forEach((t, i) => {
+  yield* eachOf(trees, 512, (t, i) => {
     const o = formOf(t), leafy = season === 'spring' && t.bloom === -1 && !!o.K.flower, key = leafy ? `${o.key}/leafy` : o.key; // (Japanese maples and others that borrow the cherry's shape)
     let v = wanted.get(key); if (!v) { o.K.bark.rgb ??= linear(o.K.bark.hex); wanted.set(key, (v = { ...o, key, leafy, look: dressed(o.K, season, leafy), list: [] })); }
     v.list.push(i);
@@ -123,10 +126,19 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
   /** Grow the forms and paint their pictures; a frame may pass at every yield (src/baked.js). */
   function* seasonSteps(name) {
     const t0 = performance.now();
-    if (!U.uLeaves.value || sheetOf(name) !== sheetOf(season)) { U.uLeaves.value?.dispose(); U.uLeaves.value = yield* leafSteps(D.leaf, sheetOf(name)); }
+    if (!U.uLeaves.value || sheetOf(name) !== sheetOf(season)) {
+      U.uLeaves.value?.dispose();
+      const had = drawn?.tile === D.leaf && drawn.sheet === sheetOf(name) ? drawn.pixels : null; drawn = null;
+      const t = new THREE.DataTexture(had ?? (yield* leafSteps(D.leaf, sheetOf(name), document.createElement('canvas'))), D.leaf * 4, D.leaf * 4, THREE.RGBAFormat);
+      t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true;
+      U.uLeaves.value = t;
+      yield* sendTexture(renderer, t);
+    }
     season = name;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), e = new THREE.Euler();
-    variants = [...formsOf(trees, season).values()];
+    yield;
+    variants = [...(yield* formSteps(trees, season)).values()];
+    yield;
     // ---- grow them ----
     let nv = 0, ni = 0;
     for (const v of variants) {
@@ -161,8 +173,10 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
     // ---- set them in place ----
     const c = new THREE.Color(), hsl = {};
-    variants.forEach((v, vi) => {
-      for (const i of v.list) {
+    for (const [vi, v] of variants.entries()) {
+      yield;
+      for (const [n, i] of v.list.entries()) {
+        if ((n & 255) === 255) yield;
         const t = trees[i], h = (salt) => hash01(t.x, t.z, salt), o = standing(t, v.size);
         q.setFromEuler(e.set(o.rx, o.yaw, o.rz));
         m.compose(p.set(t.x, t.y ?? 0, t.z), q, s.set(o.sx, o.sy, o.sz));
@@ -178,7 +192,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
         // the card tint is stored at 160 of 255
         colors.image.data.set([c.r, c.g, c.b, 1], i * 4);
       }
-    });
+    }
     matrices.needsUpdate = colors.needsUpdate = U.uTree.value.needsUpdate = true;
     grownMs = performance.now() - t0;
     yield* bakeSteps();
@@ -211,6 +225,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
     target.scissorTest = big.scissorTest = false;
     target.texture.generateMipmaps = false; // once, with the last picture: three.js would make them after every one
     enter(); renderer.setRenderTarget(target); renderer.clear(); leave();
+    yield* sendGeometry(renderer, geometry);
     for (const [vi, v] of variants.entries()) {
       enter();
       const S_ = v.S / 0.98; // the quad's picture coordinates stop at 0.49 of a cell
@@ -245,7 +260,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
   // ---- mesh and lists --------------------------------------------------------------------------
   let mesh = null;
   const last = new THREE.Vector3(1e9, 0, 0), lastDir = new THREE.Vector3(), eye = new THREE.Vector3(), dir = new THREE.Vector3();
-  let grown = nursery?.season === season ? await nursery.ready(trees) : null; // (src/trees/nursery.js)
+  let { grown = null, leaves: drawn = null } = nursery?.season === season ? await nursery.ready(trees) : {}; // (src/trees/nursery.js)
   await inSteps(seasonSteps(season));
   grown = null;
   mesh = new ForestMesh(geometry, material);
@@ -333,13 +348,16 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
      * width of each lamp's lantern (src/citylights.js). Each tree is lit by the nearest one, and is pruned round
      * the one that hangs deepest in its crown, and round that one's banners. bannerY: height of their middle, 0 without.
      */
-    setLamps(lamps, heads = null, bannerY = null) {
+    setLamps(...o) { return atOnce(this.lampSteps(...o)); },
+    /** The same, for inSteps() (src/baked.js). */
+    * lampSteps(lamps, heads = null, bannerY = null) {
       let pruned = 0;
       const hx = (k) => (heads ? heads[k] : lamps[k]), hz = (k) => (heads ? heads[k + 2] : lamps[k + 1]);
       // the lamps by squares of 16 m: a tree asks its own and the eight round it
       const CELL = 16, squares = new Map(), key = (x, z) => Math.floor(x / CELL) * 100003 + Math.floor(z / CELL);
       for (let k = 0; k < lamps.length; k += 4) { const at = key(hx(k), hz(k)); if (!squares.has(at)) squares.set(at, []); squares.get(at).push(k); }
       for (let i = 0; i < NT; i++) {
+        if (!(i & 255)) yield;
         if (trees[i].out) { data.fill(0, i * 16 + 4, i * 16 + 16); continue; } // far outside the map: no lamp of ours
         let bd = 14 * 14, b = -1, inn = 0, c = -1; const t = trees[i];
         for (let sx = -1; sx <= 1; sx++) for (let sz = -1; sz <= 1; sz++) for (const k of squares.get(key(X[i] + sx * CELL, Z[i] + sz * CELL)) ?? []) {

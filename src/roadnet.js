@@ -141,8 +141,8 @@
 //   bikeHeads: [[signal, x, z, heading, bikeway]],
 //   busRoutes: [ { dir, line, l: [lanes], s: [[lane, s]] } ], places: [ { kind, x, z, r, h?, len?, far? } ] }
 
-import { breathe } from './baked.js';
-import { WAYS_PATH, joinLanes } from './beyond-ways.js';
+import { atOnce, breathe, inSteps } from './baked.js';
+import { WAYS_PATH, joinSteps } from './beyond-ways.js';
 import { onStationWalk } from './kenmore-station.js';
 
 const LANE_KIND = ['lane', 'connector'];
@@ -159,7 +159,9 @@ function cumulative(pts) {
 }
 
 /** Unpack the baked JSON into the roadnet object (see the header). Pure. */
-export function buildRoadnet(raw) {
+export const buildRoadnet = (raw) => atOnce(roadnetSteps(raw));
+/** The same, for inSteps() (src/baked.js). */
+export function* roadnetSteps(raw) {
   const bounds = raw.bounds;
   const lanes = raw.lanes.map((r, id) => {
     const pts = Float32Array.from(r.p), cum = cumulative(pts);
@@ -183,6 +185,7 @@ export function buildRoadnet(raw) {
     if (intersections[l.from].kind === 'edge') l.isSource = true;
     if (intersections[l.to].kind === 'edge' && l.next.length === 0) l.isSink = true;
   }
+  yield; // a frame may pass here (src/baked.js inSteps)
   // walk graph
   const nN = raw.walk.n.length >> 1;
   const nodeX = new Float32Array(nN), nodeZ = new Float32Array(nN);
@@ -193,6 +196,7 @@ export function buildRoadnet(raw) {
     if (at) [nodeX[i], nodeZ[i]] = at;
     wnodes[i] = { id: i, x: nodeX[i], z: nodeZ[i], layer: raw.walk.y ? raw.walk.y[i] : 0 };
   }
+  yield;
   const E = raw.walk.e, wedges = [];
   for (let k = 0; k < E.length; k += 4) {
     const a = E[k], b = E[k + 1];
@@ -206,6 +210,7 @@ export function buildRoadnet(raw) {
   for (const e of wedges) { adjEdge[fill[e.a]++] = e.id; adjEdge[fill[e.b]++] = e.id; }
   const walk = { nodes: wnodes, edges: wedges, adjStart, adjEdge, nodeX, nodeZ };
 
+  yield;
   const crossings = raw.crossings.map((c, id) => ({
     id, a: c.a, b: c.b, width: c.w, walk: !c.road, road: !!c.road, walkA: c.wa ?? -1, walkB: c.wb ?? -1,
     signal: c.s, lanes: c.l, intersections: c.n, rail: !!c.r, railS: c.r ? c.r[0] : 0, railHalf: c.r ? c.r[1] : 0,
@@ -221,6 +226,7 @@ export function buildRoadnet(raw) {
   const busRoutes = raw.busRoutes.map((r, id) => ({ id, dir: r.dir, line: r.line ?? 'main', lanes: r.l, stops: r.s.map(([lane, s]) => ({ lane, s })) }));
   const places = raw.places.map((p) => ({ kind: p.kind, x: p.x, z: p.z, r: p.r, ...(p.h != null ? { heading: p.h } : {}), ...(p.len ? { length: p.len } : {}), ...(p.far ? { far: true } : {}), ...(p.line ? { line: p.line } : {}) }));
 
+  yield;
   // ---- spatial grids: lane segments, walk nodes, bikeway segments (CSR, built once) -----------
   const gw = Math.ceil((bounds.maxX - bounds.minX) / CELL) + 1, gh = Math.ceil((bounds.maxZ - bounds.minZ) / CELL) + 1;
   const cellOf = (x, z) => {
@@ -248,7 +254,8 @@ export function buildRoadnet(raw) {
     for (const [c, a] of buckets) items.set(a, start[c]);
     return { start, items };
   }
-  const laneGrid = segGrid(lanes), bikeGrid = segGrid(bikeways);
+  const laneGrid = segGrid(lanes); yield;
+  const bikeGrid = segGrid(bikeways); yield;
   const nodeStart = new Int32Array(gw * gh + 1), nodeCell = new Int32Array(nN);
   for (let i = 0; i < nN; i++) { nodeCell[i] = cellOf(nodeX[i], nodeZ[i]); nodeStart[nodeCell[i] + 1]++; }
   for (let i = 0; i < gw * gh; i++) nodeStart[i + 1] += nodeStart[i];
@@ -359,9 +366,9 @@ export async function loadRoadnet(ctx) {
   if (!res.ok) throw new Error(`roadnet: data/roadnet.json -> HTTP ${res.status}`);
   const raw = await res.json(), more = await fetch(`${base}${WAYS_PATH}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   await breathe();
-  joinLanes(raw, more); // out over the edge of the map
+  await inSteps(joinSteps(raw, more)); // out over the edge of the map
   await breathe();
-  const net = buildRoadnet(raw);
+  const net = await inSteps(roadnetSteps(raw));
   if (ctx?.params?.get('debug') === 'roadnet' && ctx.THREE && ctx.scene) {
     const { buildRoadnetDebug } = await import('./roadnet-debug.js');
     ctx.scene.add(buildRoadnetDebug(ctx.THREE, net));

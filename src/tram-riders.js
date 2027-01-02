@@ -29,6 +29,8 @@ export function createTramRiders({ people }) {
   }
   function drop(i) { if (!st[i]) return; st[i] = 0; if (pl[i] >= 0 && taken[pl[i]] === i) taken[pl[i]] = -1; pl[i] = -1; crowd.setVisible(R.first + i, false); count--; }
   const free = () => { for (let i = 0; i < M; i++) if (!st[i]) return i; return -1; };
+  /** m along the car from the edge of a seat to where one stands before he sits down. */
+  const before = (p) => (p.stand ? 0 : p.turn * Math.min(0.26, p.feet + 0.05));
   const settledPose = (i) => { const p = PLACES[pl[i]], l = p.stand ? STANDS : SITS; return l[look[i] % l.length]; };
   function clear() { for (let i = 0; i < M; i++) drop(i); taken.fill(-1); was.fill(0); car = -1; askedStop = -1; }
   /** Fill car c as full as the train P is. */
@@ -64,6 +66,7 @@ export function createTramRiders({ people }) {
   }
   const show = (i, p) => { if (pose[i] !== p) { pose[i] = p; crowd.setPose(R.first + i, p); } };
 
+  const place = (F, i) => { toWorld(F, d[i], w[i], CAR.floor, at); crowd.setTransform(R.first + i, at.x, at.y, at.z, headingOf(at) + h[i]); };
   /** Every picture. F: the frame of the train P; pd, pw: where the player is in the car's metres (NaN: far away). */
   function step(dt, F, P, pd, pw, busy) {
     if (car < 0) return;
@@ -82,18 +85,22 @@ export function createTramRiders({ people }) {
     for (let i = 0; i < M; i++) {
       if (!st[i]) continue; const s = R.first + i;
       if (st[i] === HERE) {
-        const p = PLACES[pl[i]]; if (sat[i] < 1) { sat[i] = Math.min(1, sat[i] + dt / 1.1); d[i] = p.d - (p.stand ? 0 : p.turn * 0.26 * (1 - sat[i])); }
+        const p = PLACES[pl[i]]; if (sat[i] < 1) { sat[i] = Math.min(1, sat[i] + dt / 1.1); d[i] = p.d - before(p) * (1 - sat[i]); }
         const to = p.turn > 0 ? 0 : Math.PI; let e = to - h[i]; e -= Math.round(e / (2 * Math.PI)) * 2 * Math.PI; h[i] += e * Math.min(1, dt * 6);
         if (Math.abs(e) < 0.25 || sat[i] >= 1) show(i, settledPose(i));
       } else if (st[i] === IN) {
         show(i, POSE.walk); const p = PLACES[pl[i]];
-        if (walk(i, p.d - (p.stand ? 0 : p.turn * 0.26), p.w, dt, pd, pw)) { st[i] = HERE; sat[i] = p.stand ? 1 : 0; crowd.setSpeed(s, 0); show(i, POSE.stand); }
+        if (walk(i, p.d - before(p), p.w, dt, pd, pw)) { st[i] = HERE; sat[i] = p.stand ? 1 : 0; crowd.setSpeed(s, 0); show(i, POSE.stand); }
         else if (held[i] > 1.5 && held[i] < 4) { const q = freePlace(d[i], pd); if (q >= 0) { taken[pl[i]] = -1; pl[i] = q; taken[q] = i; } held[i] = q >= 0 ? 0 : 4; }
       } else if (st[i] === OUT) {
-        if (pose[i] !== POSE.walk) { show(i, POSE.walk); if (pl[i] >= 0) { const p = PLACES[pl[i]]; if (!p.stand) d[i] = p.d - p.turn * 0.26; taken[pl[i]] = -1; pl[i] = -1; } }
+        if (pl[i] >= 0) { // up first, then off
+          const p = PLACES[pl[i]]; if (!p.stand && sat[i] > 0) { show(i, POSE.stand); sat[i] = Math.max(0, sat[i] - dt / 0.7); d[i] = p.d - before(p) * (1 - sat[i]); if (sat[i] > 0) { place(F, i); continue; } }
+          taken[pl[i]] = -1; pl[i] = -1;
+        }
+        show(i, POSE.walk);
         if (walk(i, SECTIONS[door[i]].door, CAR.body + 0.05, dt, pd, pw)) { st[i] = WAITS; show(i, POSE.stand); }
       } else { let e = -Math.PI / 2 - h[i]; e -= Math.round(e / (2 * Math.PI)) * 2 * Math.PI; h[i] += e * Math.min(1, dt * 6); }
-      toWorld(F, d[i], w[i], CAR.floor, at); crowd.setTransform(s, at.x, at.y, at.z, headingOf(at) + h[i]);
+      place(F, i);
     }
   }
   function exchange(F, a, b) {

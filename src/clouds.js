@@ -129,21 +129,39 @@ void main() {
 }`;
 
 export function createClouds() {
-  let scene = null, cam = null, quad = null, march = null, map = null, lumps = null, size = 0;
+  let scene = null, cam = null, quad = null, lumpy = null, march = null, map = null, lumps = null, size = 0;
   let side = 1, tile = -1, first = true, rush = false, last = 0, wait = 0, soft = 1;
   const drawn = [{ at: 0 }, { at: 0 }], next = { at: 0 }, // the second each was drawn for
      was = { sun: new THREE.Vector3(9, 9, 9), hours: NaN, level: -1 };
 
-  function setUp(renderer) {
+  /**
+   * Its two shaders and the noise, ahead of the first picture, which would else come upon them while they are being made and wait.
+   * In steps: gently() in src/first-draw.js.
+   */
+  function* ahead(renderer) {
+    if (scene) return;
+    make(); const into = lumps, mine = [lumpy, march];
+    const to = (i, draw) => { const before = renderer.getRenderTarget(); renderer.setRenderTarget(into, i); draw(); renderer.setRenderTarget(before); };
+    for (const m of mine) { quad.material = m; to(0, () => renderer.compile(scene, cam)); }
+    for (const m of mine) { yield m; if (lumps !== into) return; } // (the graphics were lost meanwhile)
+    for (let i = 0; i < NOISE && lumpy && lumps === into; i++) { to(i, () => slice(renderer, i)); if (i % 8 === 7) yield; }
+    if (lumpy && lumps === into) { lumpy.dispose(); lumpy = null; }
+  }
+  function slice(renderer, i) { quad.material = lumpy; lumpy.uniforms.slice.value = (i + 0.5) / NOISE; renderer.render(scene, cam); }
+  function make() {
+    if (scene) return;
     scene = new THREE.Scene(); cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; scene.add(quad);
     const how = { vertexShader: VERT, depthTest: false, depthWrite: false, blending: THREE.NoBlending };
     lumps = new THREE.WebGL3DRenderTarget(NOISE, NOISE, NOISE, { depthBuffer: false });
     Object.assign(lumps.texture, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, wrapR: THREE.RepeatWrapping });
-    quad.material = new THREE.ShaderMaterial({ ...how, fragmentShader: LUMPS, uniforms: { slice: { value: 0 } } });
-    for (let i = 0; i < NOISE; i++) { quad.material.uniforms.slice.value = (i + 0.5) / NOISE; renderer.setRenderTarget(lumps, i); renderer.render(scene, cam); }
-    quad.material.dispose();
-    march = quad.material = new THREE.ShaderMaterial({ ...how, fragmentShader: MARCH, uniforms: { lumps: { value: lumps.texture }, sun: { value: new THREE.Vector3(0, 1, 0) }, at: { value: new THREE.Vector2() }, hour: { value: 0 }, cover: { value: 0 }, steps: { value: 40 } } });
+    lumpy = new THREE.ShaderMaterial({ ...how, fragmentShader: LUMPS, uniforms: { slice: { value: 0 } } });
+    march = new THREE.ShaderMaterial({ ...how, fragmentShader: MARCH, uniforms: { lumps: { value: lumps.texture }, sun: { value: new THREE.Vector3(0, 1, 0) }, at: { value: new THREE.Vector2() }, hour: { value: 0 }, cover: { value: 0 }, steps: { value: 40 } } });
+  }
+  function setUp(renderer) {
+    make();
+    for (let i = 0; i < NOISE; i++) { renderer.setRenderTarget(lumps, i); slice(renderer, i); }
+    lumpy.dispose(); lumpy = null;
   }
   /** More of them in the afternoon than in the morning, few at night. */
   const coverAt = (h) => 0.262 + 0.045 * Math.exp(-(((h - 15) / 4) ** 2)) - 0.03 * Math.exp(-(((h - 8) / 2.5) ** 2));
@@ -159,6 +177,7 @@ export function createClouds() {
   function draw(renderer) {
     const n = size / TILE, x = tile % n, y = Math.floor(tile / n);
     map.viewport.set(side * size, 0, size, size); map.scissor.set(side * size + x * TILE, y * TILE, TILE, TILE); map.scissorTest = true;
+    quad.material = march;
     map.texture.generateMipmaps = tile === n * n - 1; // the smaller ones, for mirrors, once a sky is whole
     renderer.setRenderTarget(map); renderer.render(scene, cam);
     if (++tile < n * n) return;
@@ -173,7 +192,7 @@ export function createClouds() {
       was.level = level; map?.dispose(); size = SIZE[level] ?? SIZE[1]; first = true; tile = -1;
       map = new THREE.WebGLRenderTarget(size * 2, size, { depthBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
       cloudUniforms.cloudMap.value = map.texture; cloudUniforms.cloudMix.value.y = 0;
-      if (!scene) setUp(renderer);
+      if (!scene || lumpy) setUp(renderer);
       touched = true;
     }
     wait -= dt;
@@ -191,6 +210,6 @@ export function createClouds() {
     for (let i = 0; i < 2; i++) { const t = (seconds - drawn[i].at) / BASE; U.cloudDrift.value.setComponent(i * 2, t * WIND[0]).setComponent(i * 2 + 1, t * WIND[1]); }
   }
   /** The graphics card has forgotten everything (its context was lost and is back): the noise and the map are drawn anew. */
-  function again() { lumps?.dispose(); march?.dispose(); quad?.geometry.dispose(); scene = null; was.level = -1; }
-  return { update, again, get busy() { return tile >= 0; }, get size() { return size; } };
+  function again() { lumps?.dispose(); lumpy?.dispose(); march?.dispose(); quad?.geometry.dispose(); scene = lumpy = null; was.level = -1; }
+  return { update, again, ahead, get busy() { return tile >= 0; }, get size() { return size; } };
 }

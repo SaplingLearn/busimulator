@@ -11,7 +11,8 @@
 | `src/tram-car.js` | the plan: rooms, doors, benches, places, where a train stands at a moment, when its doors open, how many ride. Pure, also in the worker |
 | `src/tram-ride.js` | the player: on, about, sitting, off, the two ends, who goes along with him |
 | `src/tram-riders.js` | the people in the car beside him, drawn with the streets' crowd |
-| `src/tram-inside.js` | what is drawn of the inside: the plain one seen from the street, the close one, moving door leaves, the fields for posters |
+| `src/tram-inside.js` | what is drawn of the inside: the plain one seen from the street, which room is shown close up, door leaves, the light on who rides, the fields for posters |
+| `src/tram-room.js` | the room close up: its shapes (`drawRoom`, `drawLeaf`) and the one material that shades them (`roomMaterial`) |
 | `stepDoors`, `stepBoard` in `src/people-sim.js` | people on the platform: beside the door, let out, walk in over the sill |
 
 **Coordinates.** `d` metres behind the front of the train, `w` metres to the right of the way it goes: the platform is always at `+w`.
@@ -36,10 +37,22 @@ without a message. Whoever waits stands beside where a door will be. Up to 34 pe
 clothes and goes to a seat; who gets off gets up in time and is handed over to the simulation in the door. All other trains have painted riders, shown up to
 the train's `fill`, which falls and rises at every stop. Riders wait for the player, look for another seat, and only after some seconds squeeze past.
 
+**The room close up.** One mesh, one draw call, about 30,000 triangles a car, with a light of its own: the trains' material counted the inside as a thing of the
+street (sky from above, the train's own shadow, dust of the road) and everything in it came out flat. `roomMaterial()` knows two lines of lamps, the windows by day, the sun through
+the windows of its side, and what steel mirrors; a vertex carries the kind of its surface, its gloss and its baked shade (`soften()`: under seats, in corners). Each kind is a few
+instructions, drawn from metres in the car's frame, so nothing stretches; a pattern fades out before it is finer than the pixels (`finer()`). It asks for none of the scene's lights and
+is in the scene from the start, so it is compiled behind the loading page. The insides of the doors are in the same mesh, drawn for the inside; the outer leaves are only there while they move.
+Where it is shown the plain room and the lamps of `drawCabin()` go (`fill` 2). Who stands or sits in the car is lit by its lamps: `cabin` in `src/character.js`.
+Poles, straps and backs right before the lens of the camera behind the player melt away (`lens()`).
+
+**Taking a seat.** `guide()` in `src/tram-ride.js`: along the aisle, in between the rows with the back to the seat, round, and only then down, each on his own feet; up again the same way
+backwards. He stays where he stood (`foot` of the place in `src/tram-car.js`) and his body goes back on to the seat (`character.sitOn`, as on the benches of the streets). `d` of a seat is its
+front edge, which is where the seated poses have their origin. The camera comes down meanwhile and looks at him from over the aisle (`aim`). A window seat is offered only while nobody sits at the aisle.
+
 **Hooks in `src/transit.js`.** `hooks.fill(train, section, slot)`: 0..1 how full, 2: the room is drawn close up instead. `hooks.open(train, section)`: 0..1.
 `sectionAt(slot, section, matrix, tone)`: a section as drawn. LOD 3 is a section whose open doors have no leaves: they are moving and drawn by the inside.
 
 **Posters.** `ctx.transit.inside.setPosters(texture, rects)`: `rects` is a list of `[u0, v0, u1, v1]`; card i shows `rects[i % rects.length]`, u from left to right as one
-looks at it. `inside.fields` says how many cards there are, 0.66 x 0.30 m each. `null` brings the plain colours back. One draw call while a room is shown.
+looks at it. `inside.fields` says how many cards there are, 0.55 x 0.30 m each. `null` brings the invented ones of `src/trolley-ads.js` back. One draw call while a room is shown.
 
 Test: `node --expose-gc tools/test_tram_ride.mjs` (half a minute; `--memory`: who allocates).

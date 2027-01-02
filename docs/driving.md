@@ -57,8 +57,16 @@ built and for bodies each by itself, so there is always a way back. What refuses
 
 - `collision.forPlayer.boxDepth` in `src/collision.js`: walls, trees, posts, railings, water, everything that stops the player on foot;
 - `ctx.obstacles`: vehicles, people, things of the happenings;
-- the ground under the wheels and before the bumper (`level`): a kerb is climbed slowly, a stair or a drop is not;
+- the ground under the wheels and before the bumper (`level`): a kerb is driven over (below), a stair, a ledge over 26 cm or a drop is not;
 - the border of the player's world: a glide to a stop.
+
+**Kerbs.** A kerb is a thump, not a wall (`bumped` in `src/driving.js`, numbers in `KERB`). Each wheel that goes over an edge pays for itself, once: squarely 2 to 5 % of the
+speed an axle, the more the faster, aslant next to nothing, down 40 % of that; a small wheel pays more than a large one; at a walk it is held back for a moment. The lift itself is
+paid by the slope between the axles. What is owed goes within a third of a second, never at a blow, and is the same at any number of pictures a second. Along an edge with
+two wheels up it costs nothing. The body tips over each axle, leans by what the ground under its wheels leans (`cant`, drawn as `mine.bank`), and from 9 m/s straight at the
+edge it leaves the ground for an instant (`mine.hop`, up to some 10 cm: only what is drawn and the eyes in it, never what collision asks). One thump an axle, by how hard it was, and
+none of it while a wheel scrapes along. The traffic has no such thing: its speed never asks the ground, its springs are in `src/traffic.js` (`ride`); a car that has been hit pays
+only the lift (`src/loose.js`). Test: `node tools/test_kerbs.mjs` (3 s, on a test ground of its own; `-v` every number).
 
 **Hits.** `src/impact.js` is the arithmetic (pure), `src/loose.js` says who is a body and for how long, `advance` and `struck` in `src/driving.js` are his own car.
 
@@ -117,15 +125,24 @@ them and to the side where there is room, turned along the rails (`offTrack`); o
 - One stands parked near the start in every session, in a bay of Commonwealth Avenue 28 m from where the player begins (`theFuture` in `src/traffic.js`: it takes the place of whichever car would be there).
 - Up to 42 m/s (the player's own fast flight: 45), up to 180 m. Nothing held: it comes to rest and hovers.
 - It is the same box as on the road, asked with heights (`boxDepth(..., air)`, `spanAt` in `src/collision.js`). Trees' crowns and what stands up on the roofs are
-  bodies of its own. Along a wall it slides; from inside a passage it cannot rise through the ceiling; going up through a tree's leaves is allowed, or it would be caught there.
+  bodies of its own (`gather()`): crowns as eggs, and as boxes whatever is drawn higher than its building's outline or stands out of it (towers on a podium, bays, cornices,
+  scaffolds, canopies: `tall` in `roofs.json`, 22,500 of them) and the roofs of the shelters at the stops. From inside a passage it cannot rise through the ceiling; going up
+  through a tree's leaves is allowed, or it would be caught there. Rising under a cornice or a lamp's arm it slips out to the side (`AIR.slips`).
+- *Hits* are those of the ground ("Hits" above), by the same code: `inAir()` in `src/driving.js` is what the flight asks of it, and `asBody()`/`fromBody()` take the speed from
+  the flight instead of the wheels. It bounces off a little, turns when it is hit off its middle (3.5 rad/s at most; the view follows a little later), one hears and feels it. Slower than `IMPACT.quiet` it only
+  leans on what is there and slides along. Leaves and edges of roofs give a blow in space (`brushes()` in `src/flying-car.js`), leaves a softer one.
+- Who counts is a question of height (`passes()`): from `AIR.onto` under a car's real roof upwards it comes over it and hovers there; lower it runs into it and shoves it, parked or
+  driving. People at its height fall as before a car on the road (W held and faster than `HIT.bold`); else it stops before them. Well over them nothing happens.
+- A bus or a tram that drives into it takes it along; pinned between that and a wall it goes up and out (`AIR.lifts`), never into the wall.
 - It lands where all four wheels stand level: streets, walks, lawns, and the level empty pieces of 162 roofs that `npm run roofs` finds (`public/data/roofs.json`, after
   `collision`). Else it hovers and says so. There the roof is ground for the player's feet, and ends at its side as at a wall. Getting out: only when landed. Held F brings it back to a street.
-- Who is below neither brakes nor falls (`src/life.js`, `src/obstacles.js`: bodies carry their height).
+- Who is well below neither brakes nor falls (`src/life.js`, `src/obstacles.js`: bodies carry their height).
 - For the sound: `flies`, `air` (0 to 1), `thrust` (0 to 1) of `player.car`.
 - *Trail* (`src/flying-trail.js`): two ribbons of light from the jets along the way really flown, one draw call and only while there is one, 60 points a jet, gone 1.7 s later.
 - The wheels fold flat, jets and strips shine brighter (`fleet.jets`, `uJet` in `src/vehicle-paint.js`), the shadow stays on the ground.
 
-Test: `node --expose-gc tools/test_flying_car.mjs` (half a minute).
+Test: `node --expose-gc tools/test_flying_car.mjs` (a minute; `--only=hits`: what it runs into; `--drawn`: also where it fits into anything that is drawn, all over the campus).
+Still open: the wires over the tracks, and a few sign panels and eaves it can touch with a side; the boxes are as rough as the metre they are measured in.
 
 **Not there:** no damage, no signs or posts that bend, no car that falls over, no blinkers, no traffic rules for the player, no garages.
 

@@ -141,7 +141,7 @@ async function build(wantDrawn, bodies, address) {
     traffic.hardware.update();
     trees.update(0.016, ctx);
     const { collectDrawn } = await import('./drawn.mjs');
-    world.drawn = await collectDrawn({ THREE, world, ground, transit, cityLights, traffic, trees, furniture, people, buildArtProps, propsData, zlib, PUBLIC, src });
+    world.drawn = await collectDrawn({ THREE, world, ground, transit, cityLights, traffic, trees, furniture, people, buildArtProps, propsData, zlib, PUBLIC, src, raw: typeof wantDrawn === 'function' ? wantDrawn : null });
   }
   return world;
 }

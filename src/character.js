@@ -34,6 +34,7 @@
 // This file imports only three.js, so it also runs under node.
 
 import * as THREE from 'three';
+import { atOnce } from './baked.js';
 import { SKY_GLSL, skyUniforms } from './look.js';
 import { FEET, FOUND, POSE, SIT_TIME } from './poses.js';
 import { nowInYear } from './season-choice.js';
@@ -1829,7 +1830,7 @@ function settle(B) {
  * Build the body geometry. lod 0: near (the player and people within ~11 m), 1: middle distance,
  * 2: distant (beyond ~23 m, 284 triangles; see people_distantGeometry).
  */
-export function buildPersonGeometry(lod = 0) {
+function* personGeometrySteps(lod = 0) {
   if (lod === 3) return people_shadowGeometry();
   if (lod >= 2) return people_distantGeometry();
   const near = lod === 0;
@@ -1880,6 +1881,7 @@ export function buildPersonGeometry(lod = 0) {
   ]), { segs: near ? 14 : 6, exp: 2.1, caps: [false, false] });
   B.end();
 
+  yield;
   // ---- arms, hands ----
   for (const side of [-1, 1]) {
     const [ua, fa, ha] = side < 0 ? [P_.uarmL, P_.farmL, P_.handL] : [P_.uarmR, P_.farmR, P_.handR];
@@ -1939,6 +1941,7 @@ export function buildPersonGeometry(lod = 0) {
     }
   }
 
+  yield;
   // ---- legs, shoes ----
   for (const side of [-1, 1]) {
     const [th, sh, ft] = side < 0 ? [P_.thighL, P_.shinL, P_.footL] : [P_.thighR, P_.shinR, P_.footR];
@@ -1995,10 +1998,12 @@ export function buildPersonGeometry(lod = 0) {
     }
   }
 
+  yield;
   // ---- head, ears, hair, beard: src/character-head.js ----
   buildHead(B, { tube, gridTris, pathTube, ellipsoid, PART, PART2, SLOT, BONE, REGION }, lod);
   const onHead = (phi, th, s, out = [0, 0, 0]) => headPoint(phi, th, s, out);
 
+  yield;
   // ---- headwear ----
   B.begin({ region: REGION.none, part: PART.cap });
   headShell(B, { s: near ? 1.105 : 1.17, segs: S.hair, rings: S.hairRings, phiMax: edge(1.17, 1.40, 1.52), slot: T.headwear, hem: near, bump: (ph) => 0.03 * smoothstep(ph, 0.2, 0.9) });
@@ -2050,6 +2055,7 @@ export function buildPersonGeometry(lod = 0) {
     B.end();
   }
 
+  yield;
   // ---- clothes on the torso ----
   const cloth = torso;
   const torsoZ = (y, back, x = 0) => { // front (or back) surface z of the torso at height y, x to the side
@@ -2110,6 +2116,7 @@ export function buildPersonGeometry(lod = 0) {
   ]), { segs: near ? 14 : 6, exp: 2.2, caps: [false, false], bindFn: legBind });
   B.end();
 
+  yield;
   // ---- bags ----
   B.begin({ region: REGION.torso, part: PART.backpack });
   tube(B, keep([
@@ -2165,8 +2172,11 @@ export function buildPersonGeometry(lod = 0) {
 
   people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead });
 
+  yield;
   return packGeometry(settle(B), `person-lod${lod}`);
 }
+
+export const buildPersonGeometry = (lod = 0) => atOnce(personGeometrySteps(lod));
 
 function packGeometry(B, name) {
   const geo = new THREE.BufferGeometry();
@@ -2527,6 +2537,8 @@ export function personGeometry(lod = 0) {
   if (!_geoCache.has(lod)) _geoCache.set(lod, buildPersonGeometry(lod));
   return _geoCache.get(lod);
 }
+/** The same, for inSteps() (src/baked.js): made ahead, so that nobody waits for it later. */
+export function* personSteps(lod) { if (!_geoCache.has(lod)) { const g = yield* personGeometrySteps(lod); if (!_geoCache.has(lod)) _geoCache.set(lod, g); } return _geoCache.get(lod); }
 
 /**
  * Count the triangles that are actually drawn (not collapsed) for a given look mask.
@@ -2706,6 +2718,14 @@ const EYES = new THREE.Vector3(0, 1.664, -0.085); // between them, on the body a
 export const EYE_HEIGHT = EYES.y;
 /** m from the lens: who comes closer melts away, so that nobody stands before the picture of the start menu. 0: nobody does (the game). */
 export const lensRoom = { value: 0 };
+/** The trolley whose room is drawn close up (src/tram-inside.js says): who is inside it stands in the light of its lamps, not only in that of the street.
+ *  At: the middle, x and z, and the way along; Is: half its length (0: there is none), how much it bends, what comes in from outside; Lamp: their light. */
+export const cabin = { cabinAt: { value: new THREE.Vector4() }, cabinIs: { value: new THREE.Vector3() }, cabinLamp: { value: new THREE.Vector3() } };
+const CABIN = /* glsl */`
+if (cabinIs.x > 0.0) {
+  vec2 d = cameraPosition.xz - (vec4(vViewPosition, 0.0) * viewMatrix).xz - cabinAt.xy; float a = dot(d, cabinAt.zw), b = dot(d, vec2(-cabinAt.w, cabinAt.z)) - cabinIs.y * a * a;
+  if (abs(a) < cabinIs.x && abs(b) < 1.32) { reflectedLight.directDiffuse *= cabinIs.z; reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * cabinIs.z + diffuseColor.rgb * cabinLamp * (0.66 + 0.34 * (vec4(normal, 0.0) * viewMatrix).y); }
+}`;
 const OWN_NEAR = 0.21; // m before his own eyes in which nothing of himself is drawn
 
 /**
@@ -2738,7 +2758,7 @@ export function createPersonMaterials({ texture = null, room = null } = {}) {
       .replace('#include <common>', `#include <common>\n${PAINT_PARS}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${PAINT_MAIN}`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse * vPersonColor, opacity );')
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${room ? GLOW_ROOM : GLOW}`);
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${room ? GLOW_ROOM : CABIN + GLOW}`);
     if (room) {
       Object.assign(shader.uniforms, room);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${ROOM_VERTEX}`)
@@ -2747,8 +2767,8 @@ export function createPersonMaterials({ texture = null, room = null } = {}) {
         .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal )', 'mix( vRoomDown, vRoomUp, 0.5 * dot( geometryNormal, hemisphereLights[ i ].direction ) + 0.5 )'));
       return;
     }
-    Object.assign(shader.uniforms, skyUniforms, { lensRoom });
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform float lensRoom;\n${SKY_GLSL}`)
+    Object.assign(shader.uniforms, skyUniforms, cabin, { lensRoom });
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform float lensRoom; uniform vec4 cabinAt; uniform vec3 cabinIs, cabinLamp;\n${SKY_GLSL}`)
       .replace('void main() {', `void main() {
         if (lensRoom > 0.0 && length(vViewPosition) < lensRoom * (0.72 + 0.28 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))))) discard;`);
     if (!texture) shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float uGone; uniform float uOwn;

@@ -4,13 +4,16 @@
 // game, and the first picture waited for all that the driver had in hand: eleven seconds without an answer on graphics
 // inside a processor at high quality (1 January 2027).
 import * as THREE from 'three';
+import { atOnce } from '../baked.js';
 import { least } from '../memory.js';
 import { PARS, Q } from './shade.js';
 
+const drawnBy = new WeakMap(); // renderer -> by the processor alone
 /** px: of one picture; SS: so many times finer it is drawn first. A renderer without a graphics card (every headless picture) gets coarser ones: four times less to fill; a phone with little memory half as wide ones. */
 export function pictureSize(renderer, picture) {
-  let software = false;
-  try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); software = /swiftshader|llvmpipe|software/i.test(String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER))); } catch { /* unknown */ }
+  let software = drawnBy.get(renderer); // (asked once, at the start: later the question waits for every shader that is being made)
+  if (software === undefined) try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); software = /swiftshader|llvmpipe|software/i.test(String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER))); } catch { software = false; /* unknown */ }
+  drawnBy.set(renderer, software);
   return { px: Math.min(picture, software ? 96 : least() ? 64 : picture), SS: software ? 2 : 4 };
 }
 
@@ -67,17 +70,24 @@ export function pictureKit(px, SS) {
   return { px, SS, mat, down4 };
 }
 
-/** Makes them and draws with both once, so that nothing is asked about them later. Before any other shader is handed over. */
-export function askTreePictures(renderer, picture) {
+/** Makes them and draws with both once, so that nothing is asked about them later. Before any other shader is handed over. beside: gently() of src/first-draw.js, where the page can go on until the driver has them. */
+export function askTreePictures(renderer, picture, beside = atOnce) {
   const { px, SS } = pictureSize(renderer, picture), kit = pictureKit(px, SS);
   const g = new THREE.BufferGeometry(), sizes = { position: 3, aOff: 3, normal: 3, uv: 2, aK: 4, color: 4 }; // (as the trees have them: four numbers a colour are another shader than three)
   for (const [name, n] of Object.entries(sizes)) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * n), n));
   const small = new THREE.WebGLRenderTarget(4, 4), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), mesh = new THREE.Mesh(g, kit.mat);
   mesh.frustumCulled = false; scene.add(mesh);
-  const was = renderer.getRenderTarget(), shadows = renderer.shadowMap.enabled;
-  renderer.shadowMap.enabled = false; renderer.setRenderTarget(small);
-  renderer.render(scene, cam); mesh.material = kit.down4; renderer.render(scene, cam);
-  renderer.setRenderTarget(was); renderer.shadowMap.enabled = shadows;
-  small.dispose(); g.dispose();
+  const alone = (material, draw) => { // without the shadows of the scene: as src/trees/forest.js draws them
+    const was = renderer.getRenderTarget(), shadows = renderer.shadowMap.enabled;
+    renderer.shadowMap.enabled = false; renderer.setRenderTarget(small); mesh.material = material;
+    if (draw) renderer.render(scene, cam); else renderer.compile(scene, cam);
+    renderer.setRenderTarget(was); renderer.shadowMap.enabled = shadows;
+  };
+  function* steps() {
+    for (const m of [kit.mat, kit.down4]) alone(m, false);
+    for (const m of [kit.mat, kit.down4]) { yield m; alone(m, true); }
+    small.dispose(); g.dispose();
+  }
+  beside(steps());
   return kit;
 }
