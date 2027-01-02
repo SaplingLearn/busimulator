@@ -491,14 +491,16 @@ async function through() { if (!patient) return; held = true; await patient.thro
 async function settle() {
   ctx.pictures = 0; ctx.settling = true; // what comes near him is set up one after the other (src/happenings/index.js), the close tiers too: not all of it in the first picture
   const tiers = [buildings.close, systems.streets?.tier].filter(Boolean), usual = tiers.map((t) => [t.tune.budgetMs, t.tune.budgetQuads]);
-  for (const t of tiers) { t.last.setFromMatrixPosition(camera.matrixWorld); t.tune.budgetMs = t.tune.rushMs = 6; t.tune.budgetQuads = 40_000; } // (rushMs: he has come from nowhere, a jump, and all that is near would be unpacked in the very first picture)
+  const unpack = (ms) => { for (const t of tiers) t.tune.budgetMs = t.tune.rushMs = ms; };
+  for (const t of tiers) { t.last.setFromMatrixPosition(camera.matrixWorld); t.tune.budgetQuads = 40_000; }
+  unpack(10); // (rushMs: he has come from nowhere, a jump, and all that is near would be unpacked in the very first picture)
   const picture = async () => { firstDraw(); await nextPicture(); await through(); }; // (shaders that only now came up are drawn with beside the pictures)
   do { await picture(); lots.sent(); } while (lots.next()); // (the first lot is in the scene since before the first picture)
   askShaders(scene); await firstDraw(true); // no shader is new in the first whole picture: it would wait for all of that picture in the middle of it
   dayNight.stillAgain(); mark('sent');
   const wide = 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), turns = screen.asked() ? Math.min(SETTLE.turns, Math.max(3, Math.ceil((2 * Math.PI) / (wide * 0.95)))) : SETTLE.turns;
   for (let i = 1; i < turns; i++) { turn = (i * 2 * Math.PI) / turns; await picture(); }
-  turn = 0; mark('looked-round');
+  turn = 0; mark('looked-round'); unpack(20); // (only they are missing now)
   const end = performance.now() + SETTLE.most * 1000, coming = () => (buildings.close?.numbers.waiting ?? 0) + (systems.streets?.tier?.numbers.waiting ?? 0) + (stow?.waiting ?? 0) > 0;
   for (let still = 0; still < (screen.asked() ? 1 : SETTLE.still);) { await picture(); still = ctx.life?.empty || (coming() && performance.now() < end) ? 0 : still + 1; }
   tiers.forEach((t, i) => { [t.tune.budgetMs, t.tune.budgetQuads] = usual[i]; });
