@@ -110,7 +110,7 @@ export const texels = (p, side) => [[p.x, p.z, p.y, p.look], [p.tx, p.tz, p.d, p
 const nothing = new THREE.DataTexture(new Uint8Array(4), 1, 1); nothing.needsUpdate = true;
 export const pictureUniforms = {
   frontSheet: { value: nothing },
-  frontDay: { value: new THREE.Vector4() },  // the light of the insides as it is now, against that of the pictures; w: how far they are there, 0 .. 1
+  frontDay: { value: new THREE.Vector4(0, 0, 0, 0) },  // (a new Vector4 has a 1 in w) the light of the insides as it is now, against that of the pictures; w: how far they are there, 0 .. 1
   frontEve: { value: new THREE.Color() }, frontAlw: { value: new THREE.Color() },
 };
 for (const k of ['frontDay', 'frontEve', 'frontAlw']) pictureUniforms[k].value.clone = function clone() { return this; }; // shared by all materials
@@ -132,18 +132,17 @@ export function readPictures(file, most, write) {
   for (const [, , list] of file.houses) for (const r of list) { if (n < most) texels(unpack(r), file.side).forEach((t, i) => write(n * TEXELS + i, t)); n++; }
   return n;
 }
-let packed = null, image = null, strip = 0, sheet = null;    // the sheet on its way to the card
+let image = null, strip = 0, sheet = null;    // the sheet on its way to the card
 /** Fetch the sheet; decoded off the main thread. A device with little memory takes the one half as wide. */
 export async function loadPictures() {
   const res = await fetch(`${BASE}${memory.room === 'full' ? SHEET_URL : HALF_URL}`, { priority: 'low' }); // (what the game cannot start without comes first)
   if (!res.ok) return;
-  packed = await res.blob();
+  image = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 }
 /** Once a picture: a part of the sheet to the card, and when all of it is there the rooms come up. now: for a camera that holds still.
- * wait: the game is still loading. Unpacking 16 million points and sending them would take the time from what it cannot start without. */
+ * wait: the world is still being put together; the sheet is sent while the first pictures are drawn behind the loading screen (settle() in src/main.js), so that who comes in finds it there. */
 export function feedPictures(renderer, dt, now = false, wait = false) {
   if (wait && !now) return;
-  if (packed) { createImageBitmap(packed, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).then((i) => { image = i; }, (err) => console.warn('[fronts]', err)); packed = null; }
   const D = pictureUniforms.frontDay.value;
   while (image) {
     const { width: w, height: h } = image, high = h / STRIPS;

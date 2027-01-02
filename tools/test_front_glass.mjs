@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { INSIDE_GLSL, LAST, NEAR, SLACK, isPane, reachOf, sharesOf, toPane } from '../src/glass-inside.js';
 import { fronts, homes, looksOf, student } from './bake_fronts.mjs';
 import { CELL, STEP, STOREYS, frontUniforms, kitFor, layerOf, useFronts } from '../src/front-looks.js';
-import { HALF_URL, LIST_URL, LOW, SHEET_URL, TEXELS, readPictures, unpack } from '../src/front-pictures.js';
+import { HALF_URL, LIST_URL, LOW, SHEET_URL, TEXELS, feedPictures, loadPictures, pictureUniforms, readPictures, unpack } from '../src/front-pictures.js';
 import { stamp } from './bake_front_pictures.mjs';
 import fs from 'node:fs';
 import { KIT_NAMES } from '../src/room-kits.js';
@@ -109,6 +109,19 @@ for (const [p, kit] of asked) {
   ok(none < n * 0.01, `${none.toFixed(0)} of ${n.toFixed(0)} m2 of ground-floor glass have no picture of their room: ${worst}`);
   ok(other < n * 0.02, `${other.toFixed(0)} of ${n.toFixed(0)} m2 of ground-floor glass show the picture of another room: ${worst}`);
   console.log(`front pictures: ${listed.length}, ${none.toFixed(0)} of ${n.toFixed(0)} m2 without one, ${other.toFixed(0)} with another room's`);
+}
+// THE SHEET'S WAY to the card as a player meets it (no ?view, no ?t): nothing of it counts before all of it is there, nothing is sent while the world is put together, then it comes up bit by bit.
+{
+  const U = pictureUniforms, D = U.frontDay.value, blank = U.frontSheet.value, was = [globalThis.fetch, globalThis.createImageBitmap]; let sent = 0, closed = false;
+  const card = { initTexture() { sent++; }, copyTextureToTexture() { sent++; } };
+  ok(D.w === 0, `before the sheet is there its pictures count ${D.w}, not 0: the glass shows an empty sheet`);
+  globalThis.fetch = async () => ({ ok: true, blob: async () => ({}) }); globalThis.createImageBitmap = async () => ({ width: 64, height: 64, close() { closed = true; } });
+  await loadPictures(); [globalThis.fetch, globalThis.createImageBitmap] = was;
+  feedPictures(card, 0.016, false, true); ok(sent === 0 && D.w === 0, 'the sheet is sent while the world is still being put together');
+  let n = 0; for (; U.frontSheet.value === blank && n < 60; n++) { feedPictures(card, 0.016); ok(sent <= n + 1 && D.w === 0, 'more than one part of the sheet in a picture, or it counts before it is whole'); }
+  ok(n < 60 && closed, 'the sheet never gets to the card');
+  feedPictures(card, 0.016); ok(D.w > 0 && D.w < 0.1, `the pictures come at once (${D.w}), not bit by bit`);
+  for (let i = 0; i < 80; i++) feedPictures(card, 0.016); ok(D.w === 1, 'the pictures never come up fully');
 }
 const houses = all.length;
 ok(asked.length > 100 && wrong < asked.length * 0.05, `${wrong} of ${asked.length} wide panes find another kind of room`);
