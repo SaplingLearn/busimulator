@@ -593,6 +593,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
       for (const [ref, g] of order.slice(0, KEEP)) if (g < FETCH && !houses.has(ref)) { want(ref); break; }
       for (const ref of [...houses.keys()]) if (!keep.has(ref)) drop(ref);
     }
+    if (ctx.pictures < 3) return; // (the first pictures of all have enough to do: settle() in src/main.js)
     let next = null; // the nearest first
     for (const h of houses.values()) if ((h.steps || h.inside?.fronts && !h.whole && (h.rest || h.inside.places)) && (!next || h.way < next.way)) next = h;
     if (next?.steps) make(next, next.now); else if (next) finish(next);

@@ -12,6 +12,7 @@
 //     3 what ages all of them: r metres / 0.04 to the nearest line of a crazed net, g metres / 0.06 to a long crack, b shreds
 //       (what has flaked, frayed edges), a loose grit: stones that lie by themselves, 0 none
 import * as THREE from 'three';
+import { atOnce } from './baked.js';
 
 export const MARKS_TILE = 12;
 /** What the channels average before they are centred on 0.5 (measured; a change of a formula below changes them). */
@@ -117,37 +118,50 @@ void main() {
 }`;
 
 /** @returns the texture with the relief, drawn when this returns. */
-export function growRelief(renderer, n = 1024) {
+export const growRelief = (...o) => atOnce(growReliefSteps(...o));
+/** The same in steps: a bare yield where a picture may pass, and a material where it is better to wait until the driver has it (gently() in src/first-draw.js). */
+export function* growReliefSteps(renderer, n = 1024) {
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), before = renderer.getRenderTarget();
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; scene.add(quad);
   const make = (fragmentShader) => new THREE.ShaderMaterial({ uniforms: { layer: { value: 0 }, steep: { value: 1 }, shape: { value: null } }, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false });
   const shape = make(SHAPE), relief = make(RELIEF), plain = { depthBuffer: false, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
   const heights = new THREE.WebGLRenderTarget(n, n, plain);
   const rt = new THREE.WebGLArrayRenderTarget(n, n, 4, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: Math.min(4, renderer.capabilities.getMaxAnisotropy()) });
+  yield* asked(renderer, quad, scene, cam, [shape, relief], heights, before);
   for (let layer = 0; layer < 4; layer++) {
+    const was = renderer.getRenderTarget();
     if (layer < 3) { quad.material = shape; shape.uniforms.layer.value = layer; renderer.setRenderTarget(heights); renderer.render(scene, cam); }
     quad.material = relief; Object.assign(relief.uniforms, { layer: { value: layer }, steep: { value: (HIGH[layer] ?? 0) / (2 * RELIEF_TILE[layer] / n) / RELIEF_LEAN }, shape: { value: heights.texture } });
     rt.texture.mipmapsAutoUpdate = layer === 3; // once, for all of them
     renderer.setRenderTarget(rt, layer); renderer.render(scene, cam);
+    renderer.setRenderTarget(was);
+    yield;
   }
   for (const o of [shape, relief, heights, quad.geometry]) o.dispose();
-  renderer.setRenderTarget(before);
   return rt.texture;
+}
+/** Has the driver begin with all of them, then waits for one after the other. */
+function* asked(renderer, quad, scene, cam, materials, into, before) {
+  for (const m of materials) { quad.material = m; renderer.setRenderTarget(into); renderer.compile(scene, cam); }
+  renderer.setRenderTarget(before);
+  yield* materials;
 }
 
 /** @returns {{ lookGrain, lookMarks }} textures, drawn when this returns */
-export function growLook(renderer, n = 512) {
+export const growLook = (...o) => atOnce(growLookSteps(...o));
+export function* growLookSteps(renderer, n = 512) {
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), before = renderer.getRenderTarget();
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; scene.add(quad);
-  const out = {};
-  for (const [name, fragmentShader] of [['lookGrain', GRAIN], ['lookMarks', MARKS]]) {
-    const rt = new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: Math.min(4, renderer.capabilities.getMaxAnisotropy()) });
-    quad.material = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false });
-    renderer.setRenderTarget(rt); renderer.render(scene, cam);
-    quad.material.dispose();
+  const out = {}, of = (fragmentShader) => new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false });
+  const parts = [['lookGrain', of(GRAIN)], ['lookMarks', of(MARKS)]].map(([name, material]) => [name, material, new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: Math.min(4, renderer.capabilities.getMaxAnisotropy()) })]);
+  yield* asked(renderer, quad, scene, cam, parts.map(([, m]) => m), parts[0][2], before);
+  for (const [name, material, rt] of parts) {
+    const was = renderer.getRenderTarget();
+    quad.material = material; renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(was);
+    material.dispose();
     out[name] = rt.texture;
+    yield;
   }
   quad.geometry.dispose();
-  renderer.setRenderTarget(before);
   return out;
 }

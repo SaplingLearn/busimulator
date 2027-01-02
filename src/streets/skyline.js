@@ -95,7 +95,7 @@ export function enterDecks(M, decks, tint = [0.16, 0.155, 0.14]) {
 }
 /** Where there is water: near(x, z) metres to the bank in the water, 0 on land. */
 export function* enterWater(M, near) {
-  for (let r = 0, o = 0; r < M.h; r++) { if (r % 60 === 59) yield; for (let c = 0; c < M.w; c++, o++) if (M.top[o] === LAND && near(M.box.x0 + (c + 0.5) * CELL, M.box.z0 + (r + 0.5) * CELL) > 0.5) M.top[o] = 0; }
+  for (let r = 0, o = 0; r < M.h; r++) { if (r % 8 === 7) yield; /* a millisecond: who goes on has 3 a picture */ for (let c = 0; c < M.w; c++, o++) if (M.top[o] === LAND && near(M.box.x0 + (c + 0.5) * CELL, M.box.z0 + (r + 0.5) * CELL) > 0.5) M.top[o] = 0; }
 }
 /**
  * Lights: quads of n lit windows (position: 4 vertices each, one after the other; col: rgb of a vertex; on, off: hours 12..36, 2 values a vertex

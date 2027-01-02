@@ -110,10 +110,12 @@ const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE
 /**
  * Have the shadow map's shaders for everything under `object` made ahead of the first picture: renderer.compile() leaves
  * them out. What three.js will set on the depth material (getDepthMaterial in its WebGLShadowMap) is set here too, or the
- * program would be another one. Returns a promise: they are ready.
+ * program would be another one, and a target like the map: what a driver makes of them is for that one alone (src/first-draw.js).
+ * Returns a promise: they are ready.
  */
+let mapLike = null;
 export function askShadows(renderer, object, camera, scene) {
-  const casters = [];
+  const casters = [], was = renderer.getRenderTarget();
   object.traverse((o) => {
     if (!o.material) return;
     // (what throws none stays out: without the fog it would get a second program that no picture ever uses)
@@ -124,7 +126,8 @@ export function askShadows(renderer, object, camera, scene) {
     casters.push(o, m); o.material = d;
   });
   const fog = scene.fog; scene.fog = null; // (the shadow map is drawn without)
-  try { return renderer.compileAsync(object, camera, scene); } finally { scene.fog = fog; for (let i = 0; i < casters.length; i += 2) casters[i].material = casters[i + 1]; }
+  renderer.setRenderTarget(mapLike ??= new THREE.WebGLRenderTarget(1, 1, { format: THREE.RedFormat }));
+  try { return renderer.compileAsync(object, camera, scene); } finally { scene.fog = fog; renderer.setRenderTarget(was); for (let i = 0; i < casters.length; i += 2) casters[i].material = casters[i + 1]; }
 }
 
 /**

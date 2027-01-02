@@ -306,7 +306,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
       const want = e.dist < (e.on ? H.leave : H.near) && !!e.ev.open(hours, day) && (!e.on || e.day === day || !!e.ev.everyDay || (e.day === day - 1 && hours < 6 && e.ev.open(0, day))), quick = held || jumped || !!e.ev.atOnce || e.dist > H.near || !inSight(e);
       // (another day: other clubs; only what runs past midnight stays as it was)
       if (want && e.closing) takeDown(e);
-      if (want && !e.on) { const all = makeShapes(e, held ? Infinity : t0 + H.making); if (quick) e.next.quick = true; if (all) setUp(e, e.next.quick); } else if (e.next) forgetShapes(e);
+      if (want && !e.on) { if (c.pictures < 4) continue; const all = makeShapes(e, held ? Infinity : t0 + H.making); if (quick) e.next.quick = true; if (all) setUp(e, e.next.quick); } else if (e.next) forgetShapes(e);
       else if (!want && e.on && !e.closing) { if (quick) takeDown(e); else { e.closing = true; e.since = 0; e.folk.forEach((f, i) => { if (f.p.moves && f.is === HERE) leadTo(f, f.x, f.z); f.is = GOING; f.gone = f.way.long ? -i * 1.3 : 1e9; }); } }
       if (e.on && (e.things.length || e.folk.length || e.ev.encounter)) any = true;
     }

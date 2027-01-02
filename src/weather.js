@@ -121,7 +121,7 @@ export function createWeather(ctx) {
       falls = jump ? much : falls + THREE.MathUtils.clamp(much - falls, -dt * 0.5, dt * 0.5);
       if (bow) bow.value = snows ? 0 : bowAt(falls, c.clock.sunDir.y);
       this.fall?.update(dt, c, falls, snows);
-      if (!mapped && c.ground?.data && lookUniforms.lookBox.value.z > 1e-5) { mapped = true; bakeMist(c.ground.data); } // (the box: src/look-fields.js)
+      if (!mapped && !(c.pictures < 2) && c.ground?.data && lookUniforms.lookBox.value.z > 1e-5) { mapped = true; bakeMist(c.ground.data); } // (the box: src/look-fields.js)
       const heads = c.cityLights?.headPoints;
       if (heads && now > 0 && c.clock.night > 0.02 && (wait -= dt) <= 0) { wait = 0.15; lamps(heads, c.camera); }
     },

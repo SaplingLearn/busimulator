@@ -9,7 +9,7 @@ import { surfaceUniforms } from './building-surface.js';
 import { bindLookSky, lookUniforms, setLookQuality, softSun, toneBlit } from './look.js';
 import { createPicture } from './picture.js';
 import { createWeather } from './weather.js';
-import { growLook, growRelief } from './look-grain.js';
+import { growLook, growLookSteps, growRelief, growReliefSteps } from './look-grain.js';
 import { bindGlassSky, loadRooms } from './building-glass.js';
 import { setMaxTextureSize } from './atlas.js';
 import { warmUp } from './warm-up.js';
@@ -62,7 +62,8 @@ import { createSteady } from './steady.js';
 import { standInForMultiDraw } from './multi-draw.js';
 import { onBytes, readBaked } from './world-pack.js';
 import { createClock } from './clock.js';
-import { createFirstDraw } from './first-draw.js';
+import { createFirstDraw, gently } from './first-draw.js';
+import { sendPieces } from './send-pieces.js';
 import { chipOf, graphicsNote, oneLower, startQuality } from './default-quality.js';
 import { askShadows, createDayNight } from './daynight.js';
 import { createSunCells } from './sun-cells.js';
@@ -269,6 +270,7 @@ const ctx = {
   clock: createClock(params, transitClock(params)), // ?t=<seconds> freezes it
   focus: new THREE.Vector3(), frustum: new THREE.Frustum(),
   surface: null, roadnet: null, signals: null, decks: null,
+  pictures: Infinity, // how many have been drawn behind the loading screen, while there are any: what a system does only once need not all be in the first (settle())
   get preset() { return quality.name; }, // low, medium, high or ultra, now
   obstacles: createObstacles(), // moving bodies, see src/obstacles.js
 };
@@ -283,18 +285,30 @@ props.catch(() => {}); // reported where it is awaited
 const later = readBaked('later'); // asked for at once: nobody walks before all of it is there, and it takes a worker a second to unpack
 ctx.closeNow = unasked; // the finest parts of walls and street, 14 MB: who plays does not wait for them (src/close-later.js)
 const first = startFirst(ctx, { buildings: () => loadBuildings(undefined, { closeLate: !unasked }), collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
-let relief = null; // (the skin of the street close up, 22 MB: only for who sees it)
-function needRelief() { if (!relief && quality.name !== 'low' && quality.name !== 'medium') lookUniforms.lookRelief.value = relief = growRelief(renderer); }
+let relief = null, growing = false; // (the skin of the street close up, 22 MB: only for who sees it)
+const seesRelief = () => quality.name !== 'low' && quality.name !== 'medium';
+function needRelief() { if (!relief && !growing && seesRelief()) lookUniforms.lookRelief.value = relief = growRelief(renderer); }
 function growSurfaces() { // the surfaces of the street, made by the graphics card: no files
   const grown = growLook(renderer);
   for (const k of ['lookGrain', 'lookMarks']) lookUniforms[k].value = grown[k];
   needRelief();
 }
-growSurfaces();
+// Where the browser can say when a shader is ready (not Firefox) the page does not stop for these either: half a second on a first visit
+const beside = patient || whole ? undefined : gently(renderer);
+async function growBeside() {
+  growing = true;
+  const grown = await beside(growLookSteps(renderer));
+  for (const k of ['lookGrain', 'lookMarks']) lookUniforms[k].value = grown[k];
+  if (seesRelief()) lookUniforms.lookRelief.value = relief = await beside(growReliefSteps(renderer));
+  growing = false; needRelief(); // (chosen meanwhile)
+  await beside(dayNight.clouds.ahead(renderer));
+}
+const grown = beside ? growBeside() : growSurfaces();
 let gone = false; // the arrays of the fixed world (src/let-go.js, src/stow.js)
 canvas.addEventListener('webglcontextrestored', () => { if (gone) { if (!comeBack(ctx.player)) document.getElementById('lost').dataset.stay = ''; return; } relief = null; growSurfaces(); dayNight.clouds.again(); systems.forest?.again(); }); // what is drawn only once was on the card alone, and is gone with it
-ctx.treePictures = askTreePictures(renderer, TREE_DETAIL[quality.name].picture); // before the many: src/trees/pictures.js
+ctx.treePictures = askTreePictures(renderer, TREE_DETAIL[quality.name].picture, beside); // before the many: src/trees/pictures.js
 const cooledDown = warmUp(renderer, camera, scene, target);
+const firstDraw = whole ? null : createFirstDraw(renderer, target, { patient }); // src/first-draw.js: every shader once, before the player is in. From here on it hears what is asked for
 picture.ask(); ao.ask(); renderer.setRenderTarget(null); renderer.compile(blitScene, blitCamera); // (the copy onto the screen: a scene of its own)
 renderer.setRenderTarget(null);
 mark('shaders-asked');
@@ -359,7 +373,6 @@ const pad = unasked ? null : createGamepad({ player, touch, above: overview, ges
  * driver makes them beside the work that goes on here), then it joins.
  */
 const waiting = [];
-const firstDraw = whole ? null : createFirstDraw(renderer, target, { patient }); // src/first-draw.js: every shader once, before the player is in
 function askShaders(o) {
   const was = renderer.getRenderTarget();
   renderer.setRenderTarget(target); // the program depends on where it draws
@@ -410,7 +423,7 @@ async function theRest() {
   delete scene.add; // three.js's own again
   keepAmbientAlpha(scene);
   askShaders(scene); // whatever has changed since it joined
-  await rooms;
+  await rooms; await grown;
   await firstDraw?.(screen.part);
   stage('shaders');
 }
@@ -427,7 +440,7 @@ const SETTLE = { turns: 6, still: 3, most: 20 }; // (the player waits already: n
  * picture is only there to send them: it has nothing in it but them, also those the lens does not see (or they would all come
  * at once when it turns), is small (`sending`) and gets no film, haze or bloom. Whole ones come after the last.
  */
-const SEND = { first: 12e6, least: 6e6, most: 80e6, quick: 30, slow: 80, asked: 220, mesh: 2e5 }, NOWHERE = 1 << 30; // bytes at a time (more after a picture that took less than `quick` ms, less after one over `slow`); asked: ms for a picture once Play is pressed (each costs a whole drawing of the streets besides, so then few and large ones); what a mesh counts for besides its own; a layer that no camera sees
+const SEND = { first: 12e6, least: 6e6, most: 80e6, quick: 30, slow: 80, asked: 60, mesh: 2e5 }, NOWHERE = 1 << 30; // bytes at a time (more after a picture that took less than `quick` ms, less after one over `slow`); asked: ms for a picture once Play is pressed (it was 220, for fewer of them; the page stood still for each); what a mesh counts for besides its own; a layer that no camera sees
 let sending = false;
 function holdBack() {
   const queue = [], all = [];
@@ -440,16 +453,18 @@ function holdBack() {
   const pictures = new Set(), look = (v) => { if (v?.isTexture && v.image && !v.isRenderTargetTexture) pictures.add(v); };
   scene.traverse((o) => { for (const m of [o.material ?? []].flat()) { for (const v of Object.values(m)) look(v); for (const u of Object.values(m.uniforms ?? {})) look(u?.value); } });
   let piece = SEND.first, before = 0, shown = []; // shown: what the last picture has sent
+  const pieces = patient ? null : sendPieces(renderer.getContext()); // (not in Firefox: as it was measured there)
   return () => {
     for (const [o, culled] of shown) { o.layers.mask = NOWHERE; o.frustumCulled = culled; }
     shown = [];
     const now = performance.now(), took = now - before; before = now;
     if (screen.asked()) piece = Math.min(SEND.most * 2, Math.max(SEND.first * 2, piece * Math.min(3, Math.max(0.5, SEND.asked / took))));
     else piece = took < SEND.quick ? Math.min(SEND.most, piece * 1.6) : took > SEND.slow ? Math.max(SEND.least, piece / 2) : piece; // as much as this computer takes at once
-    let sum = 0;
+    let sum = pieces?.send(piece) ?? 0;
     for (const t of pictures) { if (sum >= piece) break; pictures.delete(t); renderer.initTexture(t); const { width = 1, height = 1, depth = 1 } = t.image; sum += width * height * (depth || 1) * 4; }
     while (queue.length && sum < piece) { const [o, bytes] = queue.shift(); shown.push([o, o.frustumCulled]); all.push(o); o.layers.mask = 1; o.frustumCulled = false; sum += bytes; }
-    sending = queue.length + pictures.size + shown.length > 0;
+    sending = queue.length + pictures.size + shown.length + (pieces?.waiting ?? 0) > 0;
+    if (!sending) pieces?.stop();
     if (!sending) for (const o of all) o.layers.mask = 1;
     return sending;
   };
@@ -462,12 +477,12 @@ const nextPicture = () => new Promise((ok) => { drawn = ok; });
 let held = false;
 async function through() { if (!patient) return; held = true; await patient.through(); held = false; }
 async function settle() {
-  ctx.settling = true; // what comes near him is set up one after the other (src/happenings/index.js), the close tiers too: not all of it in the first picture
+  ctx.pictures = 0; ctx.settling = true; // what comes near him is set up one after the other (src/happenings/index.js), the close tiers too: not all of it in the first picture
   const tiers = [buildings.close, systems.streets?.tier].filter(Boolean), usual = tiers.map((t) => [t.tune.budgetMs, t.tune.budgetQuads]);
-  for (const t of tiers) { t.last.setFromMatrixPosition(camera.matrixWorld); t.tune.budgetMs = 8; t.tune.budgetQuads = 40_000; }
+  for (const t of tiers) { t.last.setFromMatrixPosition(camera.matrixWorld); t.tune.budgetMs = t.tune.rushMs = 6; t.tune.budgetQuads = 40_000; } // (rushMs: he has come from nowhere, a jump, and all that is near would be unpacked in the very first picture)
   const picture = async () => { firstDraw(); await nextPicture(); await through(); }; // (shaders that only now came up are drawn with beside the pictures)
   while (more()) await picture();
-  askShaders(scene); await firstDraw(); // no shader is new in the first whole picture: it would wait for all of that picture in the middle of it
+  askShaders(scene); await firstDraw(true); // no shader is new in the first whole picture: it would wait for all of that picture in the middle of it
   dayNight.stillAgain(); mark('sent');
   const wide = 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), turns = screen.asked() ? Math.min(SETTLE.turns, Math.max(3, Math.ceil((2 * Math.PI) / (wide * 0.95)))) : SETTLE.turns;
   for (let i = 1; i < turns; i++) { turn = (i * 2 * Math.PI) / turns; await picture(); }
@@ -475,7 +490,7 @@ async function settle() {
   const end = performance.now() + SETTLE.most * 1000, coming = () => (buildings.close?.numbers.waiting ?? 0) + (systems.streets?.tier?.numbers.waiting ?? 0) + (stow?.waiting ?? 0) > 0;
   for (let still = 0; still < (screen.asked() ? 1 : SETTLE.still);) { await picture(); still = ctx.life?.empty || (coming() && performance.now() < end) ? 0 : still + 1; }
   tiers.forEach((t, i) => { [t.tune.budgetMs, t.tune.budgetQuads] = usual[i]; });
-  ctx.settling = false;
+  ctx.settling = false; ctx.pictures = Infinity;
 }
 
 // The parts of a preset that live in other systems: the two building bands and the shadow map.
@@ -655,6 +670,7 @@ function tick(now) {
     if (playing && autoQuality && quality.source === 'auto') autoStep();
   }
 
+  ctx.pictures++;
   ctx.clock.update(dt);
   systems.ride?.carry(dt); // the trolley he is in is where it is now, and he with it
   systems.boat?.update(dt); // and so is the boat he rows
@@ -706,7 +722,7 @@ function tick(now) {
   systems.cityLights?.update(dt, ctx);
   systems.roofSign?.update(dt, ctx);
   ctx.transit?.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
-  systems.riverBridges?.update(dt, ctx);
+  if (!(ctx.pictures < 5)) systems.riverBridges?.update(dt, ctx);
   seeRoofs(); culling.indoors = systems.interiors?.mode === 'inside'; culling.update(dt, ctx); stow?.update(camera, loading ? Infinity : undefined);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   systems.streets?.update(dt, camera); // and so does the street's
@@ -801,7 +817,7 @@ gone = true;
 startInteriors();
 await fine?.inTime();
 const more = whole ? null : holdBack();
-if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); mark('streets-full'); await inside; mark('inside'); await firstDraw(); }
+if (!whole) { more(); await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); }); last = performance.now(); requestAnimationFrame(tick); await settle(); /* (the page is painted in between: all before this is one piece of work, and the first picture is another) */ mark('streets-full'); await inside; mark('inside'); await firstDraw(true); }
 menu?.settled();
 letGoPixels(renderer, [buildings.materials?.atlas?.map, surfaceUniforms.surfMask.value, lookUniforms.lookLamps.value]); // (lookField is read by the leaves in the wind: src/drift.js)
 loading = false;
