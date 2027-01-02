@@ -223,8 +223,8 @@ def main(I, b):
     hall = P.room(0, "corridor", "hall", (None, 12.15, None, 14.7), passage, 4, always=True, opts={**plain, "h": 3.4})
     art = room("art gallery", (None, None, 31.35, 12.0), gallery, wall_mat="far_white", ceil_mat="far_white")
     dance = room("movement studio", (44.95, None, None, 12.0), movement, floor_mat="far_sprung")
-    back = [room("modelling studio", (None, 14.85, 15.85, None), atelier, "model"), room("painting studio", (16.0, 14.85, 31.35, None), atelier, "paint"),
-            room("students lounge", (31.5, 14.85, 44.8, None), lounge), room("print studio", (53.3, 14.85, None, None), atelier, "prints")]
+    back = [room("modelling studio", (None, 14.85, 15.85, None), atelier, "model", use="sculpt"), room("painting studio", (16.0, 14.85, 31.35, None), atelier, "paint", use="paint"),
+            room("students lounge", (31.5, 14.85, 44.8, None), lounge, use="students' lounge"), room("print studio", (53.3, 14.85, None, None), atelier, "prints", use="print")]
     wash = [P.room(0, "washroom", "bath", (a, 14.85, c, 20.0), _sets.toilets, n, always=True) for a, c, n in ((44.95, 49.05, 2), (49.2, 53.15, 2))]
     I.entry(front, wall="front", at=38.13, w=1.8, h=2.2, leaves=2, style="glass", glazed=1.0, leaf="#423932", frame="trim_black")
     P.gap(front, hall, w=4.4, h=2.9)
@@ -253,9 +253,9 @@ def wing(I, b):
         I.door(hall, r, at=a + 1.5, w=1.0, h=2.05, style="vision", **oak)
     r = P.room(0, "class room", "best", (48.65, None, 62.0, c0 - G), class_room, "left", 40, always=True, opts=dict(floor_mat="kcl_carpet"))
     I.door(hall, r, at=61.0, w=1.0, h=2.05, style="vision", **oak)
-    r = P.room(0, "teaching studio", "best", (62.15, None, 71.0, c0 - G), ensemble, 1, always=True, opts=dict(floor_mat="far_sprung"))
+    r = P.room(0, "teaching studio", "best", (62.15, None, 71.0, c0 - G), ensemble, 1, always=True, opts=dict(use="practice room", floor_mat="far_sprung"))
     I.door(hall, r, at=69.9, w=1.0, h=2.05, style="vision", **oak)
-    r = P.room(0, "rehearsal room", "best", (51.0, c1 + G, 66.5, 23.5), ensemble, 3, always=True, opts=dict(floor_mat="far_sprung"))
+    r = P.room(0, "rehearsal room", "best", (51.0, c1 + G, 66.5, 23.5), ensemble, 3, always=True, opts=dict(use="practice room", floor_mat="far_sprung"))
     I.door(hall, r, at=52.3, w=1.7, h=2.2, leaves=2, style="vision", **oak)
     r = P.room(0, "washroom", "bath", (44.0, c1 + G, 50.85, 14.5), _sets.toilets, 4, always=True)
     I.door(hall, r, at=46.0, w=0.9, h=2.05, style="flush", **oak)

@@ -154,7 +154,7 @@ def build(I, b):
     rooms = []
     for a, c, name, job, args in ((80.15, u1, "paint shop", workshop, ("paint",)), (64.15, 80.0, "costume shop", workshop, ("costume",)), (52.15, 64.0, "design studio", workshop, ("design",)),
                                   (40.15, 52.0, "class room", class_room, ("left", 36)), (25.15, 40.0, "design laboratory", workshop, ("design",)), (13.15, 25.0, "class room", class_room, ("left", 30))):
-        rooms.append(P.room(0, name, "best", (a, 52.55, c, top), job, *args, always=True, opts=soft))
+        rooms.append(P.room(0, name, "best", (a, 52.55, c, top), job, *args, always=True, opts=dict(use={"paint shop": "paint", "costume shop": "sew", "design studio": "design", "design laboratory": "design"}.get(name, name), **soft)))
 
     # ---- ways
     for d in b.doors:

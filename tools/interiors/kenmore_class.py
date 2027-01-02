@@ -202,7 +202,7 @@ def build(I, b):
         P.door(hall, r, at=v0 + 0.8)
     big = P.room(0, "lecture hall", "best", (13.95 + G, 25.05 + G, None, None), always=True, opts=dict(use="theatre", **soft))
     P.door(garden, big, at=17.6, w=1.6, leaves=2, glazed=0.5)
-    tier = P.room(0, "tiered class room", "best", (20.0 + G, None, None, 25.05), always=True, opts=soft)
+    tier = P.room(0, "tiered class room", "best", (20.0 + G, None, None, 25.05), always=True, opts=dict(use="class room", **soft))
     P.door(garden, tier, at=24.15, glazed=0.5)
     ways_in(I, b)
     theatre(I, big)
