@@ -863,6 +863,19 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
     return isClear(x, z, radius, feetY, headY);
   }
 
+  /** How high the highest of what blocks a circle at (x, z) reaches; -Infinity: nothing does; Infinity: one of `never(solid)` (src/leap.js). */
+  function topOver(x, z, radius, feetY = 0, headY = DEFAULT_HEAD, never = null) {
+    const q = radius + WALL_OUT, ids = query(x - q, z - q, x + q, z + q); let top = -Infinity;
+    for (let k = 0; k < candN; k++) {
+      const s = solids[ids[k]]; if (!blocks(s, feetY, headY)) continue;
+      const r = radius + s.pad; if (x + r <= s.minX || x - r >= s.maxX || z + r <= s.minZ || z - r >= s.maxZ) continue;
+      if (!solidContains(s, x, z)) { closestOnSolid(s, x, z); if (hitC.d2 >= r * r - 1e-9) continue; }
+      if (never?.(s)) return Infinity;
+      if (s.top > top) top = s.top;
+    }
+    return top;
+  }
+
   /** Is a circle at (x, z) clear of every blocking solid (the bounds aside)? */
   function isClear(x, z, radius, feetY = 0, headY = DEFAULT_HEAD) {
     const q = radius + WALL_OUT;
@@ -1111,6 +1124,7 @@ export function* collisionSteps({ models, footprints, river = null, glb = null, 
     move(x0, z0, x1, z1, radius, feetY, headY) { extras = true; return on(move(x0, z0, x1, z1, radius, feet(x0, z0, feetY), headY)); },
     /** resolve() for who flies there. */ glide(x, z, radius, feetY, headY) { extras = aloft = true; const r = resolve(x, z, radius, feet(x, z, feetY), headY); extras = aloft = false; return r; },
     isFree(x, z, radius, feetY, headY) { extras = true; return on(isFree(x, z, radius, feet(x, z, feetY), headY)); },
+    topOver(x, z, radius, feetY, headY, never) { extras = true; return on(topOver(x, z, radius, feet(x, z, feetY), headY, never)); },
     findFree(x, z, radius, feetY, headY) { extras = true; return on(findFree(x, z, radius, feet(x, z, feetY), headY)); },
     between(x0, z0, x1, z1, feetY, headY, skip) { extras = true; return on(between(x0, z0, x1, z1, feet(x0, z0, feetY), headY, skip)); },
     clearance(x, z, feetY, headY, reach) { extras = true; return on(clearance(x, z, feet(x, z, feetY), headY, reach)); },

@@ -124,7 +124,7 @@ console.log('in the trolley');
   again(); const times = stopTimes(), T0 = 1_700_000_000, dir = 1, i = 1, st = times.outbound.stops.find((s) => s.id === L.stops[i].id), n = Math.ceil((T0 - st.phase - st.arrive) / SERVICE.headway), at = st.phase + st.arrive + n * SERVICE.headway;
   const bits = ride.usable.get(dir * (i + 1)), k = [0, 1, 2, 3, 4].find((d) => bits & (1 << d)); clock.seconds = at - 3; frameAt(L, dir, L.stops[i].s, F); toWorld(F, SECTIONS[k].door, 2.4, 0, o); player.teleport(o.x, o.z, headingOf(o) + Math.PI / 2);
   run(3 + DOORS.open + 1); tap('KeyE'); run(3, [], () => ride.on && ride.at.w < 0.8); check(ride.on, 'E gets on'); run(20, [], () => ride.at.stop < 0); run(6); gives('', 'standing, from the stop and on');
-  for (let q = 0; q < 12 && !ride.seated; q++) { tap('KeyE'); run(0.5); if (!ride.seated) { w.mouse(180); run(0.5, ['KeyW']); run(0.3); } } check(ride.seated, 'E sits down'); run(2); gives('seat', 'on a seat');
+  for (let q = 0; q < 12 && !ride.seated; q++) { run(4, [], () => /sit down/.test(player.hint)); /* (not before the train is well away from the stop) */ tap('KeyE'); run(0.5); if (!ride.seated) { w.mouse(180); run(0.5, ['KeyW']); run(0.3); } } check(ride.seated, 'E sits down'); run(2); gives('seat', 'on a seat');
   run(2, ['KeyW']); clock.seconds = at + 1e5; run(1); if (ride.on) { ride.off?.(); player.teleport(col.spawn.x, col.spawn.z, 0); run(1); }
 }
 

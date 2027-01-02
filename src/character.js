@@ -420,7 +420,7 @@ export function posePhone(pose, t) {
  * A hand as it lies in the world, whatever the forearm does: `palm` 0 = the palm down (or, held up, forward) .. turned
  * inward by that much, `pitch` -PI/2 = the fingers forward and level, 0 = hanging, PI = pointing up; `yaw` to the left.
  */
-const Y_AXIS = new THREE.Vector3(0, 1, 0), _hq = new THREE.Quaternion(), _fw = new THREE.Quaternion();
+const X_AXIS = new THREE.Vector3(1, 0, 0), Y_AXIS = new THREE.Vector3(0, 1, 0), _hq = new THREE.Quaternion(), _fw = new THREE.Quaternion();
 function hand(pose, side, palm, pitch, yaw = 0) {
   const u = side < 0 ? BONE.uarmL : BONE.uarmR;
   _fw.copy(pose.q[0]).multiply(pose.q[1]).multiply(pose.q[u]).multiply(pose.q[u + 1]).invert();
@@ -608,6 +608,35 @@ export function poseFly(pose, t, lean, up, bank, both) {
   setE(pose.q[BONE.uarmR], 0.1 * h + 2.95 * l, 0, 0.38 * h + 0.04 * l, 'ZXY'); setE(pose.q[BONE.uarmR + 1], 0.4 * h + 0.06 * l, 0, 0);
   setE(pose.q[BONE.uarmL], 0.1 * h + lerp(-0.12, 2.95, both) * l, 0, -0.38 * h - 0.1 * l, 'ZXY'); setE(pose.q[BONE.uarmL + 1], 0.4 * h + 0.1 * l, 0, 0);
   setE(pose.q[BONE.handL], 0, 0, 0); setE(pose.q[BONE.handR], 0, 0, 0);
+  return pose;
+}
+/** A hop (src/leap.js). v: 1 as he leaves the ground .. 0 at the top .. -1 as he comes down; speed: m/s over the ground: running, one knee leads. */
+export function poseHop(pose, v, speed = 0) {
+  const top = 1 - Math.abs(v), run = smoothstep(speed, 1.5, 4.5), up = Math.max(0, v), down = Math.max(0, -v);
+  pose.root.set(0, 0.945, 0);
+  setE(pose.q[BONE.pelvis], -0.06 - 0.1 * run, 0, 0); setE(pose.q[BONE.chest], -0.04 - 0.05 * down, 0, 0); setE(pose.q[BONE.head], 0.06 + 0.1 * run - 0.06 * down, 0, 0);
+  const l = 0.25 + 0.4 * top + 0.5 * run, r = 0.12 + 0.35 * top - 0.45 * run;
+  setE(pose.q[BONE.thighL], l, 0, -0.04); setE(pose.q[BONE.shinL], -l * 1.35 + 0.3 * run * down, 0, 0); setE(pose.q[BONE.thighL + 2], -0.45 * up - 0.15 * top, 0, 0);
+  setE(pose.q[BONE.thighR], r, 0, 0.04); setE(pose.q[BONE.thighR + 1], -0.3 - 0.5 * top - 0.35 * run, 0, 0); setE(pose.q[BONE.thighR + 2], -0.6 * up - 0.2 * top, 0, 0);
+  const a = 0.35 + 0.35 * top;
+  setE(pose.q[BONE.uarmL], 0.25 * up - 0.5 * run, 0, -a, 'ZXY'); setE(pose.q[BONE.farmL], 0.7, 0, 0);
+  setE(pose.q[BONE.uarmR], 0.25 * up + 0.7 * run, 0, a, 'ZXY'); setE(pose.q[BONE.farmR], 0.7, 0, 0);
+  setE(pose.q[BONE.handL], 0, 0, 0); setE(pose.q[BONE.handR], 0, 0, 0);
+  return pose;
+}
+/** Over something low (src/leap.js). k: 0 upright .. 1 knees drawn up; hand: where the left one rests on it, in his own frame, and how much (w). */
+export function poseVault(pose, k, hand) {
+  const w = hand.w;
+  pose.root.set(-0.05 * k * w, 0.945, 0);
+  setE(pose.q[BONE.pelvis], -0.42 * k, 0, 0.8 * k * w); setE(pose.q[BONE.chest], -0.14 * k, 0.12 * k * w, 0.15 * k * w); setE(pose.q[BONE.head], 0.34 * k, 0, -0.60 * k * w);
+  setE(pose.q[BONE.thighL], 0.1 + 1.72 * k, 0, 0.1 * k); setE(pose.q[BONE.shinL], -0.15 - 2.2 * k, 0, 0); setE(pose.q[BONE.thighL + 2], -0.35 * k, 0, 0);
+  setE(pose.q[BONE.thighR], 0.05 + 1.95 * k, 0, 0.16 * k); setE(pose.q[BONE.thighR + 1], -0.1 - 1.85 * k, 0, 0); setE(pose.q[BONE.thighR + 2], -0.35 * k, 0, 0);
+  setE(pose.q[BONE.uarmR], 0.1 + 0.25 * k, 0, 0.25 + 0.65 * k, 'ZXY'); setE(pose.q[BONE.farmR], 0.6, 0, 0); setE(pose.q[BONE.handR], 0, 0, 0);
+  setE(pose.q[BONE.uarmL], 0.1 + 0.3 * k, 0, -0.25 - 0.4 * k, 'ZXY'); setE(pose.q[BONE.farmL], 0.6, 0, 0); setE(pose.q[BONE.handL], 0, 0, 0);
+  if (w > 0) {
+    _tp.copy(pose); armTo(pose, -1, _a.set(hand.x, hand.y + 0.06, hand.z), _v.set(-0.9, 0.1, 0.5)); setE(pose.q[BONE.handL], 1.1, 0, 0);
+    for (const b of [BONE.uarmL, BONE.farmL, BONE.handL]) pose.q[b].copy(_q2.copy(_tp.q[b]).slerp(pose.q[b], w));
+  }
   return pose;
 }
 /** Standing and telling something, with the hands. Loop 8 s. */
@@ -2985,7 +3014,7 @@ export function createCharacter(look = LOOKS[0]) {
   const moving = new Pose(), idle = new Pose(), idlePrev = new Pose(), pose = new Pose(), from = new Pose();
   let fromT = 1;                   // 0..1 through the blend into or out of 'ride'
   let phase = 0, idleT = 0, moveW = 0, lastSpeed = 0, pitch = 0, roll = 0, ridePhase = 0;
-  const air = new Pose(); let airW = 0, airT = 0, airLean = 0, airUp = 0, airBank = 0, airBoth = 0; // flying (poseFly)
+  let aloft = 0; const air = new Pose(); let airW = 0, airT = 0, airLean = 0, airUp = 0, airBank = 0, airBoth = 0; // flying (poseFly)
   let poseName = 'auto', prevIdle = 'stand', idleBlend = 1;
   const rows = uniforms.uBones.value;
   let low = 0, sits = poseCross; const tilt = { pitch: 0, roll: 0 }; // on the ground: how far down he is, how he sits, how the ground lies there
@@ -3050,6 +3079,9 @@ export function createCharacter(look = LOOKS[0]) {
       airBank += ((on ? clamp(-motion.airBank * 0.3, -0.7, 0.7) : 0) - airBank) * k; airBoth += ((on && motion.airFast ? 1 : 0) - airBoth) * k;
       poseFly(air, airT, airLean, airUp, airBank, airBoth); blendPose(pose, pose, air, smoothstep(airW, 0, 1));
     } else airLean = airUp = airBank = airBoth = 0;
+    const L = motion.leap ?? null; aloft = L ? L.by : 0; // a hop, a vault (src/leap.js); and the knees give when he lands
+    if (aloft > 0) blendPose(pose, pose, L.pose, smoothstep(aloft, 0, 1));
+    if (L && L.dip > 0.001) { pose.root.y -= Math.min(0.12, L.dip); for (const b of [BONE.thighL, BONE.thighR]) { const a = Math.acos(1 - Math.min(0.12, L.dip) / (THIGH_LEN + SHIN_LEN)); pose.q[b].multiply(_q2.setFromAxisAngle(X_AXIS, a)); pose.q[b + 1].multiply(_q2.setFromAxisAngle(X_AXIS, -2 * a)); pose.q[b + 2].multiply(_q2.setFromAxisAngle(X_AXIS, a)); } }
     holdW = clamp(holdW + (hold && poseName === 'auto' && !motion.air ? 1 : -1) * dt / 0.25, 0, 1);
     if (holdW > 0) {
       const w = smoothstep(holdW, 0, 1);
@@ -3145,7 +3177,7 @@ export function createCharacter(look = LOOKS[0]) {
     /** How far the pelvis is above its standing height, m (for the blob shadow). */
     get lift() { return Math.max(0, (pose.root.y - 0.948) * compiled.build[0]); },
     get height() { return REFERENCE_HEIGHT * compiled.build[0]; },
-    get phase() { return moveW > 0.3 ? phase : -1; }, // 0 the left heel comes down, 0.5 the right one; -1: stands
+    get phase() { return moveW > 0.3 && aloft < 0.4 ? phase : -1; }, // 0 the left heel comes down, 0.5 the right one; -1: stands
     /** 0: there, towards 1: melting away (the camera has come close). */
     set gone(k) { uniforms.uGone.value = k; },
     /** Seen through his own eyes: his head is not drawn, but it throws its shadow. */
