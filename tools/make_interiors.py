@@ -120,7 +120,7 @@ def work(ref):
         t, r = most_in_view(I, k)
         if t > MOST_FLOOR:
             I.error(f"floor {k}, round {r}: {t:,} triangles of furniture, at most {MOST_FLOOR:,}")
-    return ref, name, data, doors, list(parts), st, list(I.errors), list(I.warnings)
+    return ref, name, data, doors, [p for p in parts if not p.startswith("~front")], st, list(I.errors), list(I.warnings)
 
 
 def work_apart(ref):
@@ -173,7 +173,7 @@ def fits(entry, row):
 
 def parts_of(file):
     raw = gzip.decompress(file.read_bytes())
-    return json.loads(raw[8:8 + int.from_bytes(raw[4:8], "little")])["parts"]
+    return [p for p in json.loads(raw[8:8 + int.from_bytes(raw[4:8], "little")])["parts"] if not p.startswith("~front")]      # (those are in the file itself)
 
 
 def most_in_view(I, k):

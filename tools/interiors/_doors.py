@@ -3,7 +3,10 @@
     ~leaf|<style>|<width mm>|<height mm>|<material>|<handle>|<L or R>    hinged at x = 0, reaching to +x (L) or -x (R),
                                                                          0 <= z <= 0.042, front +z
     ~slide|<width mm>|<height mm>|<material>                             half of a lift's doors
+    ~front|<style>|<its number in the house>|<L or R>                    a leaf of a front door: front(); in the house's own file
 """
+import collections
+
 from ._mesh import KitPart
 
 THICK = 0.042
@@ -91,3 +94,136 @@ def make(name):
     else:
         p.far.box(mat, x0, y0, 0, x1, h, THICK)
     return p
+
+
+# ---- front doors: the outside's own leaves (tools/bake_front_doors.mjs) ----------------------------
+DEEP = 45                                          # mm: what lies farther back in a leaf than this stood behind it: a pane of the whole front
+PANE = "glass"
+SEAL = "#1d1e1f"
+
+
+def _normal(p):
+    a = [0.0, 0.0, 0.0]
+    for (ax, ay, az), (bx, by, bz) in zip(p, p[1:] + p[:1]):
+        a[0] += (ay - by) * (az + bz)
+        a[1] += (az - bz) * (ax + bx)
+        a[2] += (ax - bx) * (ay + by)
+    L = (a[0] ** 2 + a[1] ** 2 + a[2] ** 2) ** 0.5
+    return [v / L for v in a] if L > 1e-9 else a, L / 2
+
+
+def _pieces(faces):
+    """What hangs together by its corners: lists of numbers of faces."""
+    top, at = list(range(len(faces))), {}
+
+    def find(i):
+        while top[i] != i:
+            i = top[i]
+        return i
+    for i, (_, p) in enumerate(faces):
+        for c in p:
+            j = at.setdefault(c, i)
+            top[find(i)] = find(j)
+    out = collections.defaultdict(list)
+    for i in range(len(faces)):
+        out[find(i)].append(i)
+    return list(out.values())
+
+
+def _beside(p, holes):
+    """What of a flat piece lies beside upright rectangles (x0, x1, y0, y1)."""
+    def cut(p, i, at, s):
+        out = []
+        for a, b in zip(p, p[1:] + p[:1]):
+            da, db = (a[i] - at) * s, (b[i] - at) * s
+            if da <= 0:
+                out.append(a)
+            if da * db < 0:
+                t = da / (da - db)
+                out.append(tuple(a[j] + (b[j] - a[j]) * t for j in range(3)))
+        return out
+    left = [p]
+    for x0, x1, y0, y1 in holes:
+        rest = []
+        for p in left:
+            for i, at, s in ((0, x0, 1), (0, x1, -1), (1, y0, 1), (1, y1, -1)):
+                rest.append(cut(p, i, at, s))
+                p = cut(p, i, at, -s)
+                if len(p) < 3:
+                    break
+        left = [p for p in rest if len(p) > 2 and _normal(p)[1] > 20]
+    return left
+
+
+def front(name, leaf, mats):
+    """(KitPart, its thickness in m) of a leaf as the outside shows it: that is its outer side. The inner side is the same turned round,
+    with the handle but without what only hangs outside: numbers, letter plates, knockers, closers."""
+    style, side, width, height, rows = leaf
+    faces = []
+    for m, *c in rows:
+        p = [tuple(c[i:i + 3]) for i in range(0, len(c), 3)]
+        glass = mats[m][1]
+        n, area = _normal(p)
+        faces.append((PANE if glass else mats[m][0], p, n, area))
+    # the pane behind all that holds it, and nothing deeper than that
+    mean = lambda p: sum(q[2] for q in p) / len(p)
+    back = [mean(p) for m, p, n, a in faces if m == PANE and n[2] > 0.95 and mean(p) <= -4]
+    if back:
+        # a dark sheet behind the panes, for when one is far away: only what of it shows beside them
+        holes = [(min(q[0] for q in p) + 9, max(q[0] for q in p) - 9, min(q[1] for q in p) + 9, max(q[1] for q in p) - 9) for m, p, n, a in faces if m == PANE and n[2] > 0.95]
+        faces = [g for f in faces for g in ([f] if f[0] == PANE or f[2][2] < 0.9 or mean(f[1]) > max(back) - 1 else [(f[0], p, *_normal(p)) for p in _beside(f[1], holes)])]
+        held = min((mean(p) for m, p, n, a in faces if m != PANE and n[2] > 0.3 and a > 400 and mean(p) > min(back)), default=0)
+        at = min(27, max(20, 3 - held)) if min(back) < -20 or held < max(back) else -min(back)
+        faces = [(m, [(x, y, (-at if mean(p) <= -4 else q) if m == PANE else max(q, 2 - at)) for x, y, q in p], n, a) for m, p, n, a in faces]
+    else:
+        faces = [(m, [(x, y, max(q, -DEEP)) for x, y, q in p], n, a) for m, p, n, a in faces]
+    flat = [f for f in faces if f[2][2] > 0.95]
+    panes = collections.Counter()
+    for m, p, _, a in flat:
+        if m == PANE and p[0][2] <= -4:
+            panes[round(sum(q[2] for q in p) / len(p))] += a
+    pane = panes.most_common(1)[0][0] if panes else None
+    sunk = min((min(q[2] for q in p) for m, p, n, a in flat if m != PANE and a > 400), default=0)
+    thick = max(34, -2 * sunk + 4, 0 if pane is None else -2 * pane)
+    body = collections.Counter()
+    for m, p, _, a in flat:
+        if m != PANE and abs(p[0][2]) < 3:
+            body[m] += a
+    flush = [q for m, p, _, _ in flat if abs(p[0][2]) < 3 for q in p] or [q for _, p, _, _ in flat for q in p]
+    x0, x1, y0, y1 = (f(q[i] for q in flush) for i in (0, 1) for f in (min, max))
+    w = width if side == "L" else -width
+    x0, x1, y0, y1 = max(x0, min(0, w)), min(x1, max(0, w)), max(y0, 4), min(y1, height - 2)
+    main = body.most_common(1)[0][0] if body else "#9db0ab"
+    free, size = w * 0.94, abs(w)
+    p_ = KitPart(name, "wall", "door")
+    p_._ground = lambda y: False
+    k = 1 / 1000
+    put = lambda m, p: [p_.quad(m, *[tuple(v * k for v in q) for q in (p[0], *p[i:i + 3])]) if i + 2 < len(p) else p_.quad(m, *[tuple(v * k for v in q) for q in (p[0], p[i], p[i + 1], p[i + 1])]) for i in range(1, len(p) - 1, 2)]
+    for m, p, _, _ in faces:
+        put(m, p)                                      # (one sheet for a pane: what is see-through is drawn from both sides)
+    # the inner side
+    solid = [(m, p) for m, p, _, _ in faces if m != PANE]
+    back = lambda q: (q[0], q[1], pane if pane is not None and abs(q[2] - pane) < 1.5 else -thick - q[2])
+    for piece in _pieces(solid):
+        q = [c for i in piece for c in solid[i][1]]
+        a0, a1, b0, b1, c1 = min(c[0] for c in q), max(c[0] for c in q), min(c[1] for c in q), max(c[1] for c in q), max(c[2] for c in q)
+        low = c1 <= 0.5
+        wide = a1 - a0 > 0.5 * size or b1 - b0 > 600 or (a1 - a0) * (b1 - b0) > 60000
+        grip = abs((a0 + a1) / 2 - free) < 0.24 * size and 650 < (b0 + b1) / 2 < 1500
+        if low or wide or grip:
+            for i in piece:
+                put(solid[i][0], [back(c) for c in solid[i][1]][::-1])
+    # and its edges
+    z = -thick
+    for p in ([(x0, y0, z), (x0, y0, 0), (x0, y1, 0), (x0, y1, z)], [(x1, y0, 0), (x1, y0, z), (x1, y1, z), (x1, y1, 0)],
+              [(x0, y1, 0), (x1, y1, 0), (x1, y1, z), (x0, y1, z)], [(x0, y0, z), (x1, y0, z), (x1, y0, 0), (x0, y0, 0)]):
+        put(main, p)
+    # seals round it: no light comes through the gap over it, under it and where two leaves meet
+    z, e0, e1 = -thick / 2, min(0, w) - (6 if w < 0 else 0), max(0, w) + (6 if w > 0 else 0)
+    x0, x1, y0, y1 = min(x0, e0 + 18), max(x1, e1 - 18), min(y0, 16), max(y1, height - 16)   # (where a stile is missing in the outside, not across the pane)
+    for r in ((e0, 1, x0, height), (x1, 1, e1, height), (x0, y1, x1, height), (x0, 1, x1, y0)):
+        if r[2] - r[0] > 0.5 and r[3] - r[1] > 0.5:
+            q = [(r[0], r[1], z), (r[2], r[1], z), (r[2], r[3], z), (r[0], r[3], z)]
+            put(SEAL, q)
+            put(SEAL, q[::-1])
+    return p_, thick * k

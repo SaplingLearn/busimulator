@@ -6,6 +6,8 @@
 // narrowing the view at each, and lists only the rooms that show.
 
 import * as THREE from 'three';
+import { leafPose } from './door-swing.js';
+import { partOf } from './interiors-data.js';
 import { lightSteps } from './interiors-light.js';
 import { INST_ROW, ITEM, makeInside } from './interiors-make.js';
 import { worldSteps } from './interiors-world.js';
@@ -18,7 +20,7 @@ import { createInteriorMaterial, materialTexture } from './interiors-material.js
 export const FINE = { far: 12, tiny: 0.004, rooms: 14, glass: true, fronts: true, frames: true };
 /** The same through a pane, from the street (src/glass-inside.js). */
 export const PANES = { far: 4, tiny: 0.012, rooms: 2, glass: true, fronts: false, frames: false }; // (the outdoors has a leaf and a frame of its own there)
-const DOOR_TURN = 88 * Math.PI / 180;
+const POSE = { x: 0, y: 0, z: 0, c: 1, s: 0 };
 const LEAF_NEAR = 4.5, LEAF_ROOM = 0.05; // m: farther away no leaf is in the camera's way; handles and the lens' own size
 const FULL = [-1, -1, 1, 1];
 export const DIM = 0.45;          // a window that lets less light by (coloured, painted over) shows nothing of the outdoors
@@ -110,9 +112,9 @@ export class Inside {
     }
     this.leaves = [];
     for (const d of b.doors) for (const l of d.leaves) {
-      if (!kit.parts.has(l.part)) continue;
+      if (!partOf(b, kit, l.part)) continue;
       const o = d.port, k = this.leaves.length;
-      const it = { u: T[made.leafParts[k]], id: n + 1 + k, room: o.a, x: (o.pa[0][0] + o.pb[1][0]) / 2, y: (o.y0 + o.y1) / 2, z: (o.pa[0][1] + o.pb[1][1]) / 2, door: d, leaf: l, box: kit.parts.get(l.part).box, at: -1 };
+      const it = { u: T[made.leafParts[k]], id: n + 1 + k, room: o.a, x: (o.pa[0][0] + o.pb[1][0]) / 2, y: (o.y0 + o.y1) / 2, z: (o.pa[0][1] + o.pb[1][1]) / 2, door: d, leaf: l, box: partOf(b, kit, l.part).box, at: -1 };
       this.leaves.push(it); this._leaf(it);
     }
     b.moves.forEach((m, i) => this._matrix(moved + i, m[0], m[1], m[2], 1, 0));
@@ -188,16 +190,16 @@ export class Inside {
     const { leaf: l, door: d } = it;
     if (it.at === d.open) return;
     it.at = d.open;
-    const e = d.open * d.open * (3 - 2 * d.open);
-    const a = l.turn + (d.slides ? 0 : d.away * l.sign * DOOR_TURN * e);
-    this._matrix(it.id, l.x + l.dx * e, l.y, l.z + l.dz * e, Math.cos(a), Math.sin(a));
+    d.before = d.front && d.away < 0 && d.open > 0.26; // (from 9 degrees on: its panes have left the wall)
+    const p = leafPose(l, d, d.open, d.away, POSE);
+    this._matrix(it.id, p.x, p.y, p.z, p.c, p.s);
   }
 
   /** Where a line of the camera (src/interiors.js) meets a leaf that stands open, or `stop`. So thick is it all round: LEAF_ROOM. A shut one is the wall's, which the world knows. */
   leafOn(x, y, z, dx, dy, dz, stop) {
     for (const { leaf: l, door: d, box } of this.leaves) {
       const ax = x - l.x, az = z - l.z; if (!(d.open > 0) || d.slides || ax > LEAF_NEAR || ax < -LEAF_NEAR || az > LEAF_NEAR || az < -LEAF_NEAR) continue;
-      const a = l.turn + d.away * l.sign * DOOR_TURN * d.open * d.open * (3 - 2 * d.open), c = Math.cos(a), n = Math.sin(a), ox = ax * c - az * n, oy = y - l.y, oz = ax * n + az * c, vx = dx * c - dz * n, vz = dx * n + dz * c;
+      const { c, s: n, x: px, z: pz } = leafPose(l, d, d.open, d.away, POSE), bx = x - px, bz = z - pz, ox = bx * c - bz * n, oy = y - l.y, oz = bx * n + bz * c, vx = dx * c - dz * n, vz = dx * n + dz * c;
       let t0 = 0, t1 = stop;
       for (let k = 0; k < 3; k++) {
         const o = k === 0 ? ox : k === 1 ? oy : oz, v = k === 0 ? vx : k === 1 ? dy : vz, p = box[k * 2] - LEAF_ROOM - o, q = box[k * 2 + 1] + LEAF_ROOM - o;
@@ -254,7 +256,7 @@ export class Inside {
       if (from.b >= 0) this._visit(from.b, FULL, 0, from, fine.rooms);
       else if (from.link) { if (from.link.twin) this.passed.push(from, FULL); } else this.out = this._more(null, FULL);
     }
-    this._list(camera, fine);
+    this._list(camera, fine, through);
     return this.out;
   }
 
@@ -296,7 +298,10 @@ export class Inside {
   /** The part of `rect` seen through an opening: through its near and its far edge. */
   _rect(o, side, rect) {
     const p = side === 'a' ? o.pa : o.pb, q = side === 'a' ? o.pb : o.pa;
-    const r = this._clip(rect, p[0][0], o.y0, p[0][1], p[1][0], o.y0, p[1][1], p[1][0], o.y1, p[1][1], p[0][0], o.y1, p[0][1]);
+    const x = this.cam[0] - p[0][0], z = this.cam[2] - p[0][1], y = this.cam[1], t = (x * (p[1][0] - p[0][0]) + z * (p[1][1] - p[0][1])) / (o.w * o.w);
+    // with the eye in the hole's own plane nothing of its edge lies before it: one picture was black whenever somebody walked out
+    const in_ = Math.abs(x * o.n[0] + z * o.n[1]) < 0.04 && t > 0 && t < 1 && y > o.y0 && y < o.y1;
+    const r = in_ ? rect : this._clip(rect, p[0][0], o.y0, p[0][1], p[1][0], o.y0, p[1][1], p[1][0], o.y1, p[1][1], p[0][0], o.y1, p[0][1]);
     return !r || o.gap < 0.01 ? r : this._clip(r, q[0][0], o.y0, q[0][1], q[1][0], o.y0, q[1][1], q[1][0], o.y1, q[1][1], q[0][0], o.y1, q[0][1]);
   }
 
@@ -321,7 +326,7 @@ export class Inside {
     c[o] = e[0] * x + e[4] * y + e[8] * z + e[12]; c[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; c[o + 2] = e[3] * x + e[7] * y + e[11] * z + e[15];
   }
 
-  _list(camera, fine) {
+  _list(camera, fine, through) {
     const S = this.solid, G = this.sheet, N = this.numbers, P = camera.projectionMatrix.elements;
     const wx = P[0] + 1, wy = P[5] + 1; // a ball against a part of the picture: conservative, by the four planes through the eye
     N.tris = 0; N.rooms = 0;
@@ -334,7 +339,7 @@ export class Inside {
       N.rooms++;
       for (const it of this.byRoom[i]) this._item(it, s.rect, wx, wy, fine);
     }
-    for (const l of this.leaves) { const o = l.door.port; if (o.b < 0 && !fine.fronts) continue; if (this.seen[o.a].on || o.b >= 0 && this.seen[o.b].on) this._item(l, FULL, wx, wy, fine); }
+    for (const l of this.leaves) { const o = l.door.port; if (o.b < 0 && !fine.fronts) continue; if (this.seen[o.a].on || o.b >= 0 && this.seen[o.b].on) this._item(l, FULL, wx, wy, fine, through !== null && l.door.before); }
     if (fine.glass) {
       for (const r of this.sheets) if ((this.seen[r.a].on || this.seen[r.b].on) && this._framed(r, fine)) this._draw(G, r.first, r.count, r.id);
       for (let i = 0; i < this.nLate; i += 3) this._draw(G, this.late[i], this.late[i + 1], this.late[i + 2]);
@@ -342,13 +347,14 @@ export class Inside {
     G.visible = G._multiDrawCount > 0;
     N.draws = S._multiDrawCount + G._multiDrawCount;
   }
-  /** Draw nothing but the leaves of one door. False: they are not in the picture. */
+  /** Draw nothing but the leaves of one door. False: they are not in the picture. The panes only where they stand before the wall:
+   *  behind it they are drawn with the rooms, and a pane drawn twice is twice as dark. */
   onlyDoor(door, camera) {
     const S = this.solid, G = this.sheet, P = camera.projectionMatrix.elements;
     this.end = -1; this.nLate = 0;
     S._multiDrawCount = G._multiDrawCount = 0;
     for (const l of this.leaves) if (l.door === door) this._item(l, FULL, P[0] + 1, P[5] + 1, FINE);
-    for (let i = 0; i < this.nLate; i += 3) this._draw(G, this.late[i], this.late[i + 1], this.late[i + 2]);
+    if (door.before || !door.front) for (let i = 0; i < this.nLate; i += 3) this._draw(G, this.late[i], this.late[i + 1], this.late[i + 2]);
     G.visible = G._multiDrawCount > 0;
     return S._multiDrawCount + G._multiDrawCount > 0;
   }
@@ -367,7 +373,7 @@ export class Inside {
     this.end = id === 0 && m === this.solid ? first + count : -1;
   }
   /** A piece of furniture, if any of it lies in the part q of the picture. */
-  _item(it, q, wx, wy, fine) {
+  _item(it, q, wx, wy, fine, bare = false) { // bare: without its panes
     if (it.off) return;
     const e = this.view.m.elements, x = it.x, y = it.y, z = it.z, u = it.u, r = u.r, d = Math.hypot(x - this.cam[0], y - this.cam[1], z - this.cam[2]);
     if (r < fine.tiny * d) return;
@@ -377,7 +383,7 @@ export class Inside {
     if (!(X + sx > q[0] * W && X - sx < q[2] * W && Y + sy > q[1] * W && Y - sy < q[3] * W)) return;
     const l = d - r > (it.door?.clear ? FINE.far : fine.far) ? u.far : u.near; // (a glass door in its simple form is a dark board)
     if (l.opaque) this._draw(this.solid, l.first, l.opaque, it.id);
-    if (l.glass && fine.glass) { const t = this.late, n = this.nLate; t[n] = l.first + l.opaque; t[n + 1] = l.glass; t[n + 2] = it.id; this.nLate = n + 3; }
+    if (l.glass && fine.glass && !bare) { const t = this.late, n = this.nLate; t[n] = l.first + l.opaque; t[n + 1] = l.glass; t[n + 2] = it.id; this.nLate = n + 3; }
   }
 
   dispose() {

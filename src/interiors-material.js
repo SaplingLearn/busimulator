@@ -4,12 +4,13 @@
 // in the same order. No textures but the light map and three small tables.
 
 import * as THREE from 'three';
+import { WALL_LIGHT_GLSL } from './wall-lights.js';
 
 const VERT_PARS = /* glsl */`
 attribute vec4 aM;                 // material (low, high byte), shade, flags: 1 light map, 2 grain along s, 4 lamps always on
 attribute vec4 aL;                 // light by the vertex, or the place in the light map (two 16 bit numbers)
 uniform sampler2D tMats;           // per material: colour + kind; scale, tone, gloss, glow (+ 2 per way it glows)
-uniform sampler2D tInst;           // per instance: light + own? (0.75: a door's leaf); tint 1, or the light on the leaf's far side; tint 2; the side the day comes from, or where the leaf's near side looks
+uniform sampler2D tInst;           // per instance: light + own? (0.75: a door's leaf); tint 1, or the light on the leaf's far side; tint 2; the side the day comes from, or where the leaf's near side looks (a 0: a front door's, whose outer side is lit by the street)
 #define INST(k) texelFetch(tInst, ivec2((id & 255) * 4 + (k), id >> 8), 0) // (256 to a row, INST_ROW: a hall has 9,000, and many phones take no picture taller than 4,096)
 varying vec4 vLight;               // rgb light, or uv; w: 1 light map
 varying vec3 vP;
@@ -18,6 +19,8 @@ flat varying vec4 vMatA;
 flat varying vec4 vMatB;
 flat varying vec3 vWay;            // glow on; grain along s?; are the lamps here always on?
 varying float vShade;
+varying float vOut;                // 1: what of a front door looks to the street
+varying float vLeaf;               // 1: the outer side of a front door, wherever it looks
 `;
 const VERT = /* glsl */`
 {
@@ -30,13 +33,14 @@ const VERT = /* glsl */`
   float flags = floor(aM.w + 0.5), lit = mod(flags, 2.0);
   vWay = vec3(c.x, mod(floor(flags / 2.0), 2.0), floor(flags / 4.0));
   vShade = aM.z / 255.0;
-  vP = position; vPN = normal;
+  vP = position; vPN = normal; vOut = vLeaf = 0.0;
   if (own.a > 0.5 && own.a < 0.9) { // a door's leaf: each side has the light of the room it looks to, an open one that of the room it stands in
     mat3 turn = mat3(batchingMatrix); vec4 far = INST(1), way = INST(3);
     vec2 to = normalize(way.xy * 2.0 - 1.0);
     float out_ = clamp(dot((turn * position).xz, to) / 0.3, -1.0, 1.0), k = clamp(0.5 + 0.5 * mix(dot(normalize(turn * normal).xz, to), sign(out_), abs(out_)), 0.0, 1.0);
     vWay.z = way.z;
     vLight = vec4(sqrt(mix(far.rgb * far.rgb, own.rgb * own.rgb, k)), 0.0);
+    if (way.w < 0.5) { vOut = 1.0 - k; vLeaf = smoothstep(-0.1, 0.5, normal.z); }
   } else if (own.a > 0.5) {        // furniture: one light for the piece, turned to its faces
     vec3 n = normalize(mat3(batchingMatrix) * normal);
     vec4 way = INST(3);
@@ -55,6 +59,9 @@ const FRAG_PARS = /* glsl */`
 uniform sampler2D tLight;
 uniform vec3 uDay, uEve, uAlw;     // what the clock makes of the three lights
 uniform vec4 uGlow;                // how strongly things glow: with the lamps, always, screens, with the day outside
+uniform vec3 uOutSky, uOutGround;  // the light outdoors, for the outer side of the front doors: the very one of the walls beside them (src/building-surface.js)
+uniform vec4 uOutAir;              // the sky at the horizon; how high the ground lies before the door
+uniform vec3 uOutTop;              // and overhead
 varying vec4 vLight;
 varying vec3 vP;
 flat varying vec3 vPN;
@@ -62,6 +69,8 @@ flat varying vec4 vMatA;
 flat varying vec4 vMatB;
 flat varying vec3 vWay;
 varying float vShade;
+varying float vOut, vLeaf;
+${WALL_LIGHT_GLSL}
 float h21(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y); }
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -161,6 +170,21 @@ vec3 surface(int kind, vec3 c, float scale, float tone, vec2 st, float px, bool 
 }
 `;
 
+// The pane of a front door seen from the street: the hue and the mirror of the panes beside it (glassHue() and glassMirror() in src/building-glass.js,
+// with the plain row of houses across the street).
+const PANE = /* glsl */`
+        if (vOut > 0.0 && gl_FrontFacing) {
+          vec3 to = normalize(outAt - cameraPosition), R = reflect(to, outN);
+          float F = 0.09 + 0.91 * pow(1.0 - clamp(-dot(to, outN), 0.0, 1.0), 5.0), away = 25.0 / max(dot(R, outN), 0.1);
+          vec3 amb = (uOutSky + uOutGround) * 0.5 * RECIPROCAL_PI, houses = vec3(0.34, 0.26, 0.205) * amb;
+          houses = mix(vec3(0.24) * amb, houses, smoothstep(-0.4, 0.4, outAt.y + R.y * away));
+          vec3 mirror = mix(houses, mix(uOutAir.rgb, uOutTop, sqrt(max(R.y, 0.0))), smoothstep(-0.3, 0.3, outAt.y + R.y * away - 13.0));
+          float through = 0.83 * (1.0 - F), a = 1.0 - through;
+          diffuseColor.a = mix(diffuseColor.a, a, vOut);
+          reflectedLight.directDiffuse *= 1.0 - vOut; reflectedLight.indirectDiffuse *= 1.0 - vOut;
+          totalEmissiveRadiance = mix(totalEmissiveRadiance, mirror * F / a, vOut);
+        }`;
+
 /** see-through: the pane's own share of what is seen. */
 export function createInteriorMaterial(uniforms, glass) {
   const m = new THREE.MeshLambertMaterial(glass ? { transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true } : {});
@@ -185,12 +209,25 @@ export function createInteriorMaterial(uniforms, glass) {
         ${glass ? 'diffuseColor.a = vMatB.x < 0.95 ? 0.82 : 0.1;' : ''}
       `)
       // corners and the floor by the furniture are shaded already: only half of the occlusion on top
-      .replace('#include <opaque_fragment>', `#include <opaque_fragment>${glass ? '' : '\ngl_FragColor.a *= 0.5;'}`)
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>${glass ? '' : '\ngl_FragColor.a *= mix(0.5, 1.0, vOut);'}`)
       .replace('#include <lights_fragment_end>', /* glsl */`#include <lights_fragment_end>
         vec3 lm = vLight.w > 0.5 ? texture2D(tLight, vLight.xy).rgb : vLight.rgb;
         lm = lm * lm * 4.0;
         vec3 room = uDay * lm.r + uEve * lm.g + uAlw * lm.b;
+        vec3 outAt = vec3(0.0), outN = vec3(0.0);
         reflectedLight.indirectDiffuse = room * BRDF_Lambert(diffuseColor.rgb);
+        if (vOut + vLeaf > 0.0) { // as on the walls: sky and ground, less near the ground, and the lamps over the doors
+          outAt = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz; outN = inverseTransformDirection(normal, viewMatrix);
+          float up = max(outAt.y - uOutAir.w, 0.0);
+          vec3 soil = 1.0 - 0.07 * (1.0 - smoothstep(0.05, 0.75, up)) * vec3(0.86, 0.94, 1.0);
+          vec3 open_ = mix(uOutGround, uOutSky, 0.5 * outN.y + 0.5) * (1.0 - 0.42 * exp(-4.0 * up));
+          if (wallLightOn > 0.0) open_ += wallLights(outAt, outN) * PI;
+          // a room is lit far brighter than a front in the shade: swung in, a grey door would turn white
+          const vec3 eyeLight = vec3(0.21, 0.72, 0.07);
+          float bright = dot(room, eyeLight), most = max(1.25 * dot(open_, eyeLight), 0.4 * bright);
+          reflectedLight.indirectDiffuse *= mix(1.0, min(1.0, most / max(bright, 1e-4)), vLeaf);
+          reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, soil * open_ * BRDF_Lambert(diffuseColor.rgb), vOut);
+        }
         if (vMatB.w > 0.0) {                                     // lamps, signs, screens
           float g = vWay.x < 0.5 ? (vWay.z > 0.5 ? uGlow.y : uGlow.x) : vWay.x < 1.5 ? uGlow.y : vWay.x < 2.5 ? uGlow.z : uGlow.w;
           totalEmissiveRadiance += vMatA.rgb * vMatB.w * g;
@@ -199,12 +236,13 @@ export function createInteriorMaterial(uniforms, glass) {
         }
         if (vMatB.z > 0.0) {                                     // polish: the room's light at a flat angle
           float f = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);
-          totalEmissiveRadiance += room * RECIPROCAL_PI * vMatB.z * (0.05 + 0.6 * f);
+          totalEmissiveRadiance += room * RECIPROCAL_PI * vMatB.z * (0.05 + 0.6 * f) * (1.0 - vOut);
           ${glass ? 'diffuseColor.a = min(1.0, diffuseColor.a + 0.35 * f);' : ''}
         }
+        ${glass ? PANE : ''}
       `);
   };
-  m.customProgramCacheKey = () => (glass ? 'interior-glass-4' : 'interior-4');
+  m.customProgramCacheKey = () => (glass ? 'interior-glass-6' : 'interior-6');
   return m;
 }
 

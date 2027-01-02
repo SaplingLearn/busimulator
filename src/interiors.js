@@ -71,7 +71,7 @@ const LADDER = ['transit-station-lamps', 'river-structures', 'transit-signs', 's
 const OVER_ROOFS = 14;            // m: from a room so high one looks over the houses to the ground round the map: 'beyond-ground' is drawn after all (one call)
 const HOLD = 0.9;                 // s a door stays open behind you
 const FACE_OUT = 0.12;            // m: how far the drawn door's hardware stands out from its leaf
-const SLAB = 0.25;               // m of depth, about, into which the inside is squeezed behind an open door
+const SLAB = 0.25;               // m of depth, about, into which the inside is squeezed behind the plane of an open door
 const deckFeet = (x, y, z) => Math.max(0, hojoFeet(x, y, z)); // what the outdoors' collision is asked with before a front door: 0, but not on the hotel's deck
 const STREET = 0.68;               // how bright a room looks by day from the sunny street, against from inside
 // --------------------------------------------------------------------------------------------
@@ -112,7 +112,8 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   sky.updateMatrixWorld();
   inner.add(sun, sun.target, sky);
   const hemi = scene.getObjectByName('daynight-hemi'), key = scene.getObjectByName('daynight-key');
-  const uniforms = { uDay: { value: new THREE.Color() }, uEve: { value: new THREE.Color() }, uAlw: { value: new THREE.Color() }, uGlow: { value: new THREE.Vector4() } };
+  // (uOut*: the light outdoors, for the outer side of a front door's leaves; the lamps over the doors: those of the walls)
+  const uniforms = { ...wallLightUniforms, uOutSky: { value: new THREE.Color() }, uOutGround: { value: new THREE.Color() }, uOutTop: { value: new THREE.Color() }, uOutAir: { value: new THREE.Vector4() }, uDay: { value: new THREE.Color() }, uEve: { value: new THREE.Color() }, uAlw: { value: new THREE.Color() }, uGlow: { value: new THREE.Vector4() } };
   const eye = new THREE.PerspectiveCamera();
   eye.matrixAutoUpdate = false; eye.matrixWorldAutoUpdate = false;
   const whole = new THREE.PerspectiveCamera();
@@ -122,12 +123,20 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   mark.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
   mark.geometry.setIndex([0, 1, 2, 0, 2, 3]);
   mark.frustumCulled = false; mark.matrixAutoUpdate = false;
+  // ... in two steps: where nothing of the outdoors stands before the doorway (a bit of the stencil the ground does not use), and there the
+  // depth goes back by SLAB, so that what is in the doorway has room behind its plane and a shut leaf lies just where the outside's lay.
+  // (Drawn before the plane instead, leaves covered the jambs, and the shade in the corners of a porch left the door at its first move)
+  const seen = mark.material.clone(), back = new THREE.Mesh(mark.geometry.clone(), mark.material.clone());
+  Object.assign(seen, { depthWrite: false, stencilWrite: true, stencilRef: 128, stencilWriteMask: 128, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
+  Object.assign(back.material, { depthFunc: THREE.AlwaysDepth, stencilWrite: true, stencilRef: 128, stencilFuncMask: 128, stencilWriteMask: 128, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.ZeroStencilOp });
+  const clear = mark.material; // (of the holes below)
+  mark.material = seen; back.renderOrder = 1; back.frustumCulled = false; back.matrixAutoUpdate = false;
   const marks = new THREE.Scene();
   marks.matrixWorldAutoUpdate = false;
-  marks.add(mark);
+  marks.add(mark, back);
   // Behind the inside: a plain dim colour everywhere but in the holes to the outdoors, so that hair cracks
   // between faces do not sparkle with sky.
-  const holes = new THREE.Mesh(new THREE.BufferGeometry(), mark.material);
+  const holes = new THREE.Mesh(new THREE.BufferGeometry(), clear);
   const HOLES = 96;
   holes.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(HOLES * 12), 3));
   holes.geometry.setIndex(Array.from({ length: HOLES * 6 }, (_, i) => Math.floor(i / 6) * 4 + [0, 1, 2, 0, 2, 3][i % 6]));
@@ -639,6 +648,8 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     U.uEve.value.copy(lampColor).multiplyScalar(p.eve);
     U.uAlw.value.copy(alwaysColor).multiplyScalar(p.alw);
     U.uGlow.value.set(on, 1, 1, 0.02 + 0.98 * (1 - smooth(0.05, 0.6, night)));
+    U.uOutSky.value.copy(hemi.color).multiplyScalar(hemi.intensity); U.uOutGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity);
+    const air = glassUniforms.skyHorizon.value; U.uOutAir.value.set(air.r, air.g, air.b, Math.min(0, landY(camera.position.x, camera.position.z))); U.uOutTop.value.copy(glassUniforms.skyZenith.value);
     sun.color.copy(key.color); sun.intensity = sunny ? key.intensity : 0;
     sun.castShadow = key.castShadow; sun.shadow = key.shadow; // the shadow map of the outdoors
     sun.matrixWorld.setPosition(key.position); sun.target.matrixWorld.setPosition(key.target.position);
@@ -795,7 +806,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   function before() {
     twice = true;
     if (wallLightUniforms.wallLightOn.value > 0) lightDoors(doors, camera.position.x, camera.position.z, DOOR_LAMP);
-    if (mode !== 'inside') { behindPanes(); return; }
+    if (mode !== 'inside') { behindPanes(); if (mode === 'door' && gate.door.front) { ways.length = 1; ways[0] = gate; setFolds(shown, true); } return; }
     panes.off();
     spare();
     once(withUs());
@@ -856,12 +867,17 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
   function foldDoors(I, c, at) {
     ways.length = 0;
     for (const o of outer(I)) if (o.kind === 'entry') { const d = Math.hypot((o.pb[0][0] + o.pb[1][0]) / 2 - c[0], (o.pb[0][1] + o.pb[1][1]) / 2 - c[1]); let i = ways.length; while (i > 0 && ways[i - 1].fold > d) i--; o.fold = d; ways.splice(i, 0, o); }
+    setFolds(I, false);
+  }
+  /** The doors in `ways`. just: nothing but the leaves (somebody outdoors looks on: frame, threshold and posts stay; folded() of tools/bake_front_doors.mjs). */
+  function setFolds(I, just) {
     for (let i = 0; i < SURFACE_GATES; i++) {
       const o = ways[i], g = folds[i * 2], q = folds[i * 2 + 1];
       if (!o) { q.w = 0; continue; }
       const [x, z] = I.toWorld((o.pb[0][0] + o.pb[1][0]) / 2, (o.pb[0][1] + o.pb[1][1]) / 2), nx = -o.n[0], nz = -o.n[1];
-      g.set(x, o.y0, z, o.y1 - o.y0);
-      q.set(nx * I.cos + nz * I.sin, -nx * I.sin + nz * I.cos, o.w / 2, 1);
+      const y0 = o.door.hole?.[0] ?? o.y0, y1 = o.door.hole?.[1] ?? o.y1, w = Math.hypot(o.pb[1][0] - o.pb[0][0], o.pb[1][1] - o.pb[0][1]);
+      g.set(x, y0, z, y1 - y0 + (o.door.front ? o.door.lift || -0.001 : 0.1));
+      q.set(nx * I.cos + nz * I.sin, -nx * I.sin + nz * I.cos, w / 2 - (o.door.front ? 0.0015 : -0.02), (just ? 1.496 + o.door.face : 1) + 8 * Math.round((o.door.pad ?? 0) * 1000));
     }
   }
   /** And the doors stand where they are again, for everything else that is drawn. */
@@ -923,21 +939,22 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
       renderer.clippingPlanes = NONE;
       giveDepth();
     } else {
-      // the door's rectangle, pulled a little towards the camera so that it clears the drawn door
-      const o = gate, c = camera.position, [cx, cz] = I.toLocal(c.x, c.z), { d } = I.world.atEntry(o, cx, cz);
-      const k = Math.max(0.02, d - Math.min(FACE_OUT, d * 0.5)) / d;
-      [[o.pb[0], o.y0], [o.pb[1], o.y0], [o.pb[1], o.y1], [o.pb[0], o.y1]].forEach(([a, y], i) => { const [x, z] = I.toWorld(a[0], a[1]); v[i].set(x, y, z).sub(c).multiplyScalar(k).add(c); });
+      // the door's rectangle: where the leaves' faces are while it is shut, between the sides of its frame. (Of a door that the outside
+      // does not draw: in the wall, pulled a little towards the camera so that it clears whatever is there)
+      const o = gate, D = o.door, c = camera.position, [cx, cz] = I.toLocal(c.x, c.z), out = D.front ? D.face : 0, d = Math.max(0.02, I.world.atEntry(o, cx, cz).d - out);
+      const k = Math.max(0.02, d - Math.min(D.front ? 0.002 + D.cover : FACE_OUT, d * 0.5)) / d, y0 = D.hole?.[0] ?? o.y0, y1 = D.hole?.[1] ?? o.y1;
+      for (let i = 0; i < 4; i++) { const a = o.pb[i === 1 || i === 2 ? 1 : 0], [x, z] = I.toWorld(a[0] - o.n[0] * out, a[1] - o.n[1] * out); v[i].set(x, i < 2 ? y0 : y1, z).sub(c).multiplyScalar(k).add(c); }
       for (let i = 0; i < 4; i++) {
         planes[i].setFromCoplanarPoints(c, v[i], v[(i + 1) % 4]);
         if (planes[i].distanceToPoint(v[(i + 2) % 4]) < 0) planes[i].negate();
       }
       const close = d < 0.45;
       if (close) { renderer.setRenderTarget(into); renderer.clearDepth(); eye.near = NEAR; eye.updateProjectionMatrix(); } else {
-        const a = mark.geometry.attributes.position;
-        v.forEach((x, i) => a.setXYZ(i, x.x, x.y, x.z));
-        a.needsUpdate = true;
+        const a = mark.geometry.attributes.position, b = back.geometry.attributes.position, d0 = d * k, far = (d0 + SLAB) / d0;
+        for (let i = 0; i < 4; i++) { const p = v[i]; a.setXYZ(i, p.x, p.y, p.z); p.sub(c).multiplyScalar(far).add(c); b.setXYZ(i, p.x, p.y, p.z); } // (the same place in the picture)
+        a.needsUpdate = b.needsUpdate = true;
         renderer.render(marks, camera);
-        // depth of the marked plane as a straight function of the clip coordinates: z = A x + B y + C w
+        // depth of the plane behind as a straight function of the clip coordinates: z = A x + B y + C w
         const [nx, nz] = [o.n[0] * I.cos + o.n[1] * I.sin, -o.n[0] * I.sin + o.n[1] * I.cos];
         n.set(nx, 0, nz); q.copy(v[0]);
         const V = camera.matrixWorldInverse.elements;
@@ -947,8 +964,8 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
         const P = camera.projectionMatrix.elements;          // clip x = P0 x + P8 z, y = P5 y + P9 z, w = -z, z = P10 z + P14
         // on the plane 1 = (vn . p) / dist, so P14 = P14 (vn . p) / dist, and x, y, z follow from clip x, y, w
         const g = P[14] / dist, A = g * vn[0] / P[0], B = g * vn[1] / P[5], C = -P[10] - g * vn[2] + A * P[8] + B * P[9];
-        const s = SLAB / Math.max(0.5, d);
-        const E = eye.projectionMatrix.elements, R = m4.copy(eye.projectionMatrix).elements;
+        const E = eye.projectionMatrix.elements, s = SLAB / (d0 + SLAB) * P[14] / E[14], // (so much nearer that the doorway's own plane comes out where it is)
+           R = m4.copy(eye.projectionMatrix).elements;
         for (let i = 0; i < 4; i++) { const w = E[i * 4 + 3], z = E[i * 4 + 2]; R[i * 4 + 2] = A * E[i * 4] + B * E[i * 4 + 1] + C * w - s * (w - z); }
         eye.projectionMatrix.copy(m4);
       }
@@ -956,7 +973,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
       renderer.render(inner, eye);
       renderer.clippingPlanes = NONE;
       if (close) giveDepth();
-      if (o.door.away < 0 && o.door.open > 0 && I.onlyDoor(o.door, camera)) { // its leaves stand out over the street: once more, not cut off at the hole
+      if ((D.front || D.away < 0) && D.open > 0 && I.onlyDoor(D, camera)) { // what of its leaves stands out over the street, if only the handles: once more, not cut off at the hole
         leafOnly.fog = scene.fog; leafOnly.children = [sun, sun.target, sky, I.group]; // (the lights of the inside too: without them it is another shader, and a small graphics chip stood still for 13 s over it, in the middle of the game)
         renderer.clippingPlanes = UNCUT;
         renderer.render(leafOnly, camera);

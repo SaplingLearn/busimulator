@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildCollision, decodeGlbSegments, BAKED_SEGMENTS_PATH } from '../src/collision.js';
-import { decodeBuilding, decodeKit, inRing } from '../src/interiors-data.js';
+import { decodeBuilding, decodeKit, inRing, partOf } from '../src/interiors-data.js';
 import { createWorld, RADIUS } from '../src/interiors-world.js';
 import { hojoFeet } from '../src/hojo-deck.js';
 import { landY } from '../src/land.js';
@@ -118,7 +118,7 @@ for (const [ref, bytes, doors] of index.buildings) {
   const size = fs.statSync(file).size;
   check(size === bytes && size <= MAX_ONE(ref), `${ref}: size`, `${(size / 1000).toFixed(0)} kB`);
   const b = await decodeBuilding(read(file));
-  const missing = b.parts.filter((p) => !kit.parts.has(p));
+  const missing = b.parts.filter((p) => !partOf(b, kit, p));
   if (!check(!missing.length, `${ref}: its parts are in the kit`, missing.slice(0, 5).join(', '))) continue;
   const Q = b.quads;
   check(Q.mat.every((m) => m < b.mats.length) && b.rooms.length > 0 && Q.pos.every(Number.isFinite), `${ref}: numbers in range`);
