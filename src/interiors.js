@@ -653,7 +653,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     skyIn(O.day, hemi.color, hemi.groundColor).multiplyScalar(hemi.intensity * p.day);
     lightPictures(O.day, O.eve.copy(lampColor).multiplyScalar(p.eve), O.alw.copy(alwaysColor).multiplyScalar(p.alw));
     panes.shares(lampsFrom(night));
-    feedPictures(renderer, dtNow, !!fixed || params.has('view'));
+    feedPictures(renderer, dtNow, !!fixed || params.has('view'), ctx.settling !== false); // (not before settle() in src/main.js is through)
   }
   const e0 = [0, 0, 0];
   /** The light round the player, for his own materials. */

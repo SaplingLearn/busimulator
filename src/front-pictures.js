@@ -132,15 +132,18 @@ export function readPictures(file, most, write) {
   for (const [, , list] of file.houses) for (const r of list) { if (n < most) texels(unpack(r), file.side).forEach((t, i) => write(n * TEXELS + i, t)); n++; }
   return n;
 }
-let image = null, strip = 0, sheet = null;    // the sheet on its way to the card
+let packed = null, image = null, strip = 0, sheet = null;    // the sheet on its way to the card
 /** Fetch the sheet; decoded off the main thread. A device with little memory takes the one half as wide. */
 export async function loadPictures() {
   const res = await fetch(`${BASE}${memory.room === 'full' ? SHEET_URL : HALF_URL}`, { priority: 'low' }); // (what the game cannot start without comes first)
   if (!res.ok) return;
-  image = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  packed = await res.blob();
 }
-/** Once a picture: a part of the sheet to the card, and when all of it is there the rooms come up. now: for a camera that holds still. */
-export function feedPictures(renderer, dt, now = false) {
+/** Once a picture: a part of the sheet to the card, and when all of it is there the rooms come up. now: for a camera that holds still.
+ * wait: the game is still loading. Unpacking 16 million points and sending them would take the time from what it cannot start without. */
+export function feedPictures(renderer, dt, now = false, wait = false) {
+  if (wait && !now) return;
+  if (packed) { createImageBitmap(packed, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).then((i) => { image = i; }, (err) => console.warn('[fronts]', err)); packed = null; }
   const D = pictureUniforms.frontDay.value;
   while (image) {
     const { width: w, height: h } = image, high = h / STRIPS;

@@ -804,7 +804,7 @@ const more = whole ? null : holdBack();
 if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); mark('streets-full'); await inside; mark('inside'); await firstDraw(); }
 menu?.settled();
 letGoPixels(renderer, [buildings.materials?.atlas?.map, surfaceUniforms.surfMask.value, lookUniforms.lookLamps.value]); // (lookField is read by the leaves in the wind: src/drift.js)
-loading = false;
+loading = false; ctx.settling = false; // (also where there was no settle())
 stage('settled');
 mark('complete');
 fine?.goOn();
