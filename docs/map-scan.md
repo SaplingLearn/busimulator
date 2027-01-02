@@ -37,7 +37,7 @@ ones remain, mostly single places without a shared cause.
 
 Kerbs flush with the ground, thin grass at the edges of lawns and the footpaths are kinds of the ground of their own
 (`FlatBuilder.thin` in `src/ground.js`), because the distance at which something stops being drawn belongs to a kind
-(`src/culling.js`): 160 m for kerbs and grass, 700 m for footpaths, farther the higher the eye (not from a room: `highIn`). Pieces are sorted by layer first and
+(`src/culling.js`): 160 m for kerbs and grass, 700 m for footpaths, farther the higher the eye (not from a room: `highIn`; from a room high up the houses' small things end nearer too: `highRoom`; and what lies behind the wall between two windows is left out: `src/pane-gap.js`). Pieces are sorted by layer first and
 by cell second, so that neighbours stay in one run of the draw list.
 
 ## Together with the work on main of the same day

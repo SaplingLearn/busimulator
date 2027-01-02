@@ -68,6 +68,17 @@ check(wait < 75, 'who comes up behind one gets past', `at most ${wait} s, ${whos
 check(reach > TRAFFIC.doublePark.busStopClear + 15, 'and he leaves room for a line behind him', `at least ${reach.toFixed(0)} m to the crossing`);
 check(blinked > 0, 'who waits behind him has his blinker on', `${blinked} s`);
 
+console.log('Kenmore at half past five');
+{ // the inner lane westbound crosses the oncoming avenue: with its green beside theirs 3 to 13 cars got over in five minutes, and the line stood back to the next light
+  const l = net.lanes.find((q) => q.kind === 'lane' && q.stop?.signal >= 0 && Math.hypot(q.pts.at(-2) - 886, q.pts.at(-1) - 116) < 2.5), over = [];
+  for (const seed of [1, 2]) {
+    const sim = createTrafficSim({ net, signals, seed }), T0 = 1_780_000_000 + seed * 37, env = { people: null, trains: boxes }, was = new Map(); let n = 0; trainBoxes(trainsAt(T0), layout, boxes); sim.reset(T0, 920, 30, 17.5, env);
+    for (let k = 0; k < 300 * HZ; k++) { const t = T0 + (k + 1) / HZ; trainBoxes(trainsAt(t), layout, boxes); sim.step(1 / HZ, t, 920, 30, 17.5, env); if (k % 6) continue; for (let q = 0; q < sim.count; q++) { const i = sim.act[q], id = sim.serial[i]; if (was.get(id) === l.id && sim.lane[i] !== l.id) n++; was.set(id, sim.lane[i]); } }
+    over.push(n);
+  }
+  check(Math.min(...over) >= 20, 'who turns across the oncoming avenue gets over', `${over.join(' and ')} cars in five minutes`);
+}
+
 console.log('past people who wait at the kerb');
 { // they wait for him to leave the crossing, he for them to step aside: each where such a pair stood for minutes. The third is a cyclist, long and narrow, who keeps back (see below)
   const at = [[198.46, 39.54], [63.3, 3.8], [-149.87, -18.09, 0.31]], n = at.length, bike = at.map((p) => p.length > 2), zero = at.map(() => 0);
