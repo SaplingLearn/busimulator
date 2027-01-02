@@ -440,7 +440,7 @@ const SETTLE = { turns: 6, still: 3, most: 20 }; // (the player waits already: n
  * picture is only there to send them: it has nothing in it but them, also those the lens does not see (or they would all come
  * at once when it turns), is small (`sending`) and gets no film, haze or bloom. Whole ones come after the last.
  */
-const SEND = { first: 12e6, least: 6e6, most: 80e6, quick: 30, slow: 80, asked: 60, mesh: 2e5 }, NOWHERE = 1 << 30; // bytes at a time (more after a picture that took less than `quick` ms, less after one over `slow`); asked: ms for a picture once Play is pressed (it was 220, for fewer of them; the page stood still for each); what a mesh counts for besides its own; a layer that no camera sees
+const SEND = { first: 12e6, least: 6e6, most: 80e6, quick: 30, slow: 80, asked: 60, mesh: 2e5, idle: 30 }, NOWHERE = 1 << 30; // bytes at a time (more after a picture that took less than `quick` ms, less after one over `slow`); asked: ms for a picture once Play is pressed (it was 220, for fewer of them; the page stood still for each); what a mesh counts for besides its own; a layer that no camera sees; idle: pictures that wait for the graphics at most
 let sending = false;
 function holdBack() {
   const queue = [], all = [];
@@ -454,9 +454,20 @@ function holdBack() {
   scene.traverse((o) => { for (const m of [o.material ?? []].flat()) { for (const v of Object.values(m)) look(v); for (const u of Object.values(m.uniforms ?? {})) look(u?.value); } });
   let piece = SEND.first, before = 0, shown = []; // shown: what the last picture has sent
   const pieces = patient ? null : sendPieces(renderer.getContext()); // (not in Firefox: as it was measured there)
-  return () => {
+  // Chrome hands what is sent to its graphics process through memory that the two share. Is that process still at the last lot, or at new shaders, the
+  // next one stands still until there is room (a third of a second here): so nothing more goes out before a fence is through. (Firefox: through())
+  const gl = renderer.getContext(); let fence = null, idle = 0;
+  const busy = () => {
+    if (!fence || gl.isContextLost()) return false;
+    if (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED && ++idle < SEND.idle) return true;
+    gl.deleteSync(fence); fence = null; idle = 0; return false;
+  };
+  /** The picture with the last lot has been drawn. */
+  const sent = () => { if (!patient && !fence && !gl.isContextLost()) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); } };
+  const next = () => {
     for (const [o, culled] of shown) { o.layers.mask = NOWHERE; o.frustumCulled = culled; }
     shown = [];
+    if (busy()) return true;
     const now = performance.now(), took = now - before; before = now;
     if (screen.asked()) piece = Math.min(SEND.most * 2, Math.max(SEND.first * 2, piece * Math.min(3, Math.max(0.5, SEND.asked / took))));
     else piece = took < SEND.quick ? Math.min(SEND.most, piece * 1.6) : took > SEND.slow ? Math.max(SEND.least, piece / 2) : piece; // as much as this computer takes at once
@@ -468,6 +479,7 @@ function holdBack() {
     if (!sending) for (const o of all) o.layers.mask = 1;
     return sending;
   };
+  return { next, sent };
 }
 const patience = (s) => new Promise((ok) => { setTimeout(ok, s * 1000); });
 let turn = 0, drawn = null;
@@ -481,7 +493,7 @@ async function settle() {
   const tiers = [buildings.close, systems.streets?.tier].filter(Boolean), usual = tiers.map((t) => [t.tune.budgetMs, t.tune.budgetQuads]);
   for (const t of tiers) { t.last.setFromMatrixPosition(camera.matrixWorld); t.tune.budgetMs = t.tune.rushMs = 6; t.tune.budgetQuads = 40_000; } // (rushMs: he has come from nowhere, a jump, and all that is near would be unpacked in the very first picture)
   const picture = async () => { firstDraw(); await nextPicture(); await through(); }; // (shaders that only now came up are drawn with beside the pictures)
-  while (more()) await picture();
+  do { await picture(); lots.sent(); } while (lots.next()); // (the first lot is in the scene since before the first picture)
   askShaders(scene); await firstDraw(true); // no shader is new in the first whole picture: it would wait for all of that picture in the middle of it
   dayNight.stillAgain(); mark('sent');
   const wide = 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), turns = screen.asked() ? Math.min(SETTLE.turns, Math.max(3, Math.ceil((2 * Math.PI) / (wide * 0.95)))) : SETTLE.turns;
@@ -816,8 +828,8 @@ gone = true;
 }
 startInteriors();
 await fine?.inTime();
-const more = whole ? null : holdBack();
-if (!whole) { more(); await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); }); last = performance.now(); requestAnimationFrame(tick); await settle(); /* (the page is painted in between: all before this is one piece of work, and the first picture is another) */ mark('streets-full'); await inside; mark('inside'); await firstDraw(true); }
+const lots = whole ? null : holdBack();
+if (!whole) { lots.next(); await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); }); last = performance.now(); requestAnimationFrame(tick); await settle(); /* (the page is painted in between: all before this is one piece of work, and the first picture is another) */ mark('streets-full'); await inside; mark('inside'); await firstDraw(true); }
 menu?.settled();
 letGoPixels(renderer, [buildings.materials?.atlas?.map, surfaceUniforms.surfMask.value, lookUniforms.lookLamps.value]); // (lookField is read by the leaves in the wind: src/drift.js)
 loading = false;
